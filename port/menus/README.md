@@ -158,7 +158,8 @@ all of this is true:
 - every press of the script came, and the game read it on the screen its comment names, with the
   focus on the row it names when it names one;
 - every d-pad press moved the focus once;
-- the newest picture before the next press is not black (one pixel in 300 is lit);
+- the newest picture before the next press is not black (one pixel in 300 is lit); a level fades in
+  from black, so a press that began one is held to the picture after the next press instead;
 - the run ended on the screen the path ends on;
 - every measurement in it says yes.
 
@@ -283,6 +284,8 @@ it. With `--ready` the runner makes the steps itself:
   takes none for a film that began while a map was still being copied, so that one plays to its end;
 - the main menu opens on the last run's choice when the run keeps its preferences; the runner brings
   the focus to the row the script begins on;
+- a game whose answers come more than two seconds apart goes off the games list for a moment, and the
+  game then puts the focus on "a new game"; the runner moves it down again;
 - 12 s after the last step the runner ends the run, once the last screen is up.
 
 `--pace` and `--draw-frames` go with it: when most frames are not drawn the game keeps 20 to 30 a
@@ -329,6 +332,16 @@ copied does nothing, as on the console. The Windows program needs the film decod
 it ([port/library/README.md](../library/README.md)); without them it shows no film, which the check
 says. It does not listen to the sound or look at the picture. With `HALO2_PORT_KEEP_COPIES=1` in the
 environment it shows what a start with a kept copy does.
+
+### The film over an idle menu
+
+When nobody has pressed for 75 seconds the game opens another film over its title or its main menu,
+and over no other screen (`attract_movie_due`). The music stops before it and comes back after it.
+Any of ten buttons ends it, and the press goes no further: the screen behind the film takes none
+while one plays (`window_manager_dispatch_controller_event`). The next film comes 75 seconds after the last one was over.
+While the game still copies maps none comes: it opens once they are there. The seconds are the menus'
+own, which run slower than the clock's on a machine too slow for them. `idle-film` holds the running
+game to all of this.
 
 ## One tap, one move
 
@@ -392,6 +405,7 @@ they stay under `build/`; delete them once you have looked.
 | `split-screen-two`, `split-screen-four`, `split-screen-pick` | two and four players signing in on the sign-in screen; a second player out and in again with its saved profile |
 | `player-two-pages` | the second player's own edit pages |
 | `lobby-join-in`, `lobby-pick-saved`, `lobby-hand-over` | a second player signing in from the lobby itself, with a saved profile, and staying when the first one leaves |
+| `idle-film` | nobody presses: the film over the title and over the main menu, to its end and ended by a button; none over the settings |
 | `gamepad-unplug`, `split-screen-unplug-two` | a gamepad out and in again in the menus, for one player and for a second |
 
 ### Two and three copies in a lobby (`--part lobbies`)
@@ -428,6 +442,7 @@ they stay under `build/`; delete them once you have looked.
 | `end-rounds` | a game that goes on until one has won two rounds, the first of them a tie; one of four rounds |
 | `end-ties` | a game that ends with nobody ahead, without the setting that settles ties and with it |
 | `end-pads` | three players: two gamepads out at once, one out at the results, one that stays out until the game is over |
+| `rules-respawn` | four players: a team that comes back together and one that comes back in waves; no more than two at once; teams of three and one |
 | `rules-types-a`, `rules-types-b` | a game of each of the other six types, held to its variant and ended by its time |
 
 ### The campaign's menus (`--part campaign`)
@@ -470,6 +485,8 @@ they stay under `build/`; delete them once you have looked.
 | `lead-host`, `lead-guest` | the host leaves its lobby to a guest with two players, joins it as a guest, and leaves again at the results |
 | `lobby-host`, `lobby-guest`; `results-host`, `results-guest` | the host's program stops in the lobby after a game; at the results |
 | `guest-lobby-host`, `-guest`; `guest-results-host`, `-guest` | the same with the guest's |
+| `three-host`, `-guest`, `-third` | three copies: the host's program stops in the game, and the two others play on and again |
+| `three-lobby-host`, `-guest`, `-third`; `three-results-host`, `-guest`, `-third` | the same in the lobby after a game; at the results |
 
 ## What the game does
 
@@ -589,14 +606,18 @@ take everybody back to the lobby and hand the lead on. At first they are the sam
 - **One guest alone:** when the host quits, its player is the last one, and the game ends by itself.
 - **A machine that vanishes** (its program ended) is missed after about 22 s, in the lobby, in a game
   and at the results alike. If it hosted, another takes the session over, which is settled some 20 s
-  later, and the lobby, the results or the game goes on there.
+  later, and the lobby, the results or the game goes on there. The round's clock stands still while
+  nobody hosts, so that round lasts longer than its limit (10 and 23 s in two runs).
+- **With two or more others left**, each of them asks to be the host, and the others follow the one that
+  reaches the most machines; of those that reach as many, the one with the better line, and then the
+  one that joined first (`network_session_handle_election`).
 - **The first host can come back** as a guest: it finds the new host's lobby in its games list.
 
 ### Map copies and preferences
 
 At its start the game copies six maps to its cache drives, and the first level waits for them:
 minutes on a loaded machine. `--cache` keeps the copies from run to run (it sets
-`HALO2_PORT_KEEP_COPIES`, or each start would begin without most of them). The game's preferences lie
+`HALO2_PORT_KEEP_COPIES`, or each start would copy the menu's map again). The game's preferences lie
 beside them: the last game type, the last profile of each gamepad, the main menu's last choice.
 `--preferences` says what a run does with them:
 
@@ -676,7 +697,7 @@ for a verdict, given before the press is made:
 
 | In the comment | What is said |
 | --- | --- |
-| `{game ends WHY}` | on the results: why the game ended (`time`, `score`, `left`: too few players or teams, `menu`: the pause screen's end game), and whether its rounds, its clock, the waits and the lives went by its variant |
+| `{game ends WHY}` | on the results: why the game ended (`time`, `score`, `left`: too few players or teams, `menu`: the pause screen's end game), and whether its rounds, its clock, the waits and the lives went by its variant. A guest's copy shows the host's clock and counts ticks of its own, more or fewer of them as the host or it is the slower one, so there the clock is only held to have run down to 0 |
 | `{game holds NAME}` | in the game: whether it shows what its variant sets; with the name of a variant the path made, whether it is that one, value for value |
 | `{game dies N}` | the runner has the step's player end N of its own lives, with grenades at its feet; it is given up once those are gone |
 | `{game kills N}` | the runner walks the step's player and the nearest other to each other, straight on and round what is in the way, and the first ends N lives of others (an open map serves best: row 9 of the maps) |
@@ -689,6 +710,7 @@ for a verdict, given before the press is made:
 | `{game places NAME}` | on the results: whether the players' places are those of the game's own order |
 | `{session N}`, `{session N host}`, `{session N guest}` | the step waits until the session has N machines, and this copy is its host, or a guest; the table has the seconds |
 | `{page N}` | the results show their page N |
+| `{film comes}`, `{film ends BUTTON}`, `{film stays away}` | the runner leaves the film alone that the game opens when nobody presses: whether it opens after the game's own wait, with the music over; that it runs to its last picture, or ends at one press of the step's gamepad; that the music comes back and the screen behind it is as it was. `stays away`: that none comes over this screen in that time |
 | `{campaign WHAT}` | `plays N`: a level runs at difficulty N; `subtitles`: a scene's spoken lines are drawn, or not, as the profiles say; `skips`: A leaves the opening scene out, and the level goes back to where it was as the scene began, or another level runs; `saved`: the step waits until five seconds after the last save the level made by itself; `checkpoint`: the runner walks through the level, by another way after a fall, until the level makes one; `reverted`, `restarted`, `resumed`: the level stands where the pause screen's entry or the main menu's saved game must put it |
 
 What `{game holds NAME}` reads, and what the game's code asks for:
@@ -696,6 +718,8 @@ What `{game holds NAME}` reads, and what the game's code asks for:
 | Setting | Asked by | What is read |
 | --- | --- | --- |
 | teams 0x5b, lives 0x10, time 0xa | the type, `game_engine_update_round_clock` | the players' teams, the lives left, the round's clock against the level's ticks |
+| respawn time 0x11 0x12, with the team 0x19 | `game_engine_player_death`, `player_join_team_respawn` | each death's wait: with teams the one of the first of the side that is to come back, or the round's next whole number of waits, or its own |
+| most active players 0x5a, even sides 0x6f | `player_respawn_is_queued`, `player_respawn_is_balance_limited`, `game_engine_update_player_respawn` | how many of a side play at once: so many, of each side with teams; no more than the smallest side has, and two at least. Whoever died first comes in first, and its wait runs only while there is a place for it |
 | shields 0x13 and the handicap | `game_engine_get_maximum_shield` | each player's shields as its life begins: 1, none or 3 of them, times 1, 0.75, 0.5 or 0.25 |
 | motion sensor 0x14 | `game_engine_player_has_motion_sensor` | what each player's display is told to show |
 | camouflage 0x15 | `function_24dda0` | how far each player is hidden |
@@ -860,8 +884,9 @@ like the game stand in for it. They hold:
   the commands for both programs;
 - **the measurements**: a stand-in level where one setting at a time does something else, which must
   be caught; every step of a save, a rename and a delete; damaged and copied saves;
-- **the opening film**: made-up starts in the console's order and in the wrong ones, each of which is
-  named, and the reading of a stand-in's memory;
+- **the films**: made-up starts in the console's order and in the wrong ones, each of which is named;
+  an idle title whose film is early, cut off or missing, or plays under the music; and the reading of a
+  stand-in's memory;
 - **the frames of a press**: made-up frames with a known answer, and a running stand-in;
 - **the set**: every script in a group with the partners its settings name, never more than three
   copies, no two runs on one tag or cache, a stopped set that goes on, a path that is good on its

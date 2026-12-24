@@ -209,6 +209,12 @@ static enum port_texel_kind port_texel_kind(DWORD format)
 	return PORT_TEXEL_NONE;
 }
 
+/* how a format is read, for a sampler made by hand (a test's) */
+int port_sampler_kind_of(DWORD format)
+{
+	return port_texel_kind(format);
+}
+
 /* the offset of a texel in a swizzled level (bitmap_get_swizzled_offsets's order;
    graphics_target.c's swizzled targets use it too) */
 /* a number's low 16 bits spread to the even bits */
@@ -1302,6 +1308,137 @@ void port_sampler_decode(struct port_sampler const *sampler, DWORD level, DWORD 
 	for (y = 0; y < s.height; y++)
 		for (x = 0; x < s.width; x++, out += 4)
 			port_texel(&s, x, y, out);
+}
+
+/* a compressed block's sixteen texels, a word each with blue lowest, as the
+   eight-pixel reads take them (below) */
+static inline __attribute__((always_inline)) void port_wide_block_texels(uint32_t texels[16], BYTE const *block, int kind);
+
+/* a compressed level as bytes, red first */
+static inline __attribute__((always_inline)) void port_block_bytes(struct port_sampler const *s, int kind, uint32_t *out)
+{
+	__m128i const middle = _mm_set1_epi32((int)0xff00ff00u), low = _mm_set1_epi32(0xff);
+	DWORD const block_bytes = kind == PORT_TEXEL_DXT1 ? 8 : 16;
+	DWORD x, y, j;
+	for (y = 0; y < s->height; y += 4)
+	{
+		BYTE const *block = s->bits + (size_t)(y / 4) * s->pitch;
+		for (x = 0; x < s->width; x += 4, block += block_bytes)
+		{
+			uint32_t __attribute__((aligned(16))) texels[16];
+			port_wide_block_texels(texels, block, kind);
+			for (j = 0; j < 4 && y + j < s->height; j++)
+			{
+				uint32_t *to = out + (size_t)(y + j) * s->width + x;
+				__m128i v = _mm_load_si128((__m128i const *)(void const *)(texels + 4 * j));
+				v = _mm_or_si128(_mm_and_si128(v, middle), _mm_or_si128(_mm_and_si128(_mm_srli_epi32(v, 16), low),
+					_mm_slli_epi32(_mm_and_si128(v, low), 16)));
+				if (x + 4 <= s->width)
+					_mm_storeu_si128((__m128i *)(void *)to, v);
+				else
+				{
+					_mm_store_si128((__m128i *)(void *)(texels + 4 * j), v);
+					memcpy(to, texels + 4 * j, (s->width - x) * sizeof(*to));
+				}
+			}
+		}
+	}
+}
+
+/* a level's face as port_sampler_decode gives it, but as whole numbers: a
+   byte for each channel, red first, that is the channel's value times the
+   steps its format has (15, 31, 63 or 255; an alpha the format has not is 255).
+   0, with nothing written, for what has no such numbers (a volume, a depth,
+   a pair of signed bytes, any texture under a colour sign), for a level too
+   wide, and with HALO2_PORT_PIXEL_DECODE=0. The Vulkan backend fills its
+   images with it: a new screen's textures are all made at its first frame, on
+   the game's own thread, and a texel through four floats takes many times as
+   long (host/decode_test.c holds the two together) */
+#define PORT_DECODE_WIDEST 4096
+int port_sampler_decode_bytes(struct port_sampler const *sampler, DWORD level, DWORD face, uint32_t *out)
+{
+	static DWORD across[PORT_DECODE_WIDEST];
+	struct port_sampler s;
+	DWORD x, y;
+	port_sampler_level_of(sampler, level, &s);
+	if (!port_decode_blocks() || s.volume || s.signs || s.width > PORT_DECODE_WIDEST || s.kind == PORT_TEXEL_NONE ||
+		(s.kind >= PORT_TEXEL_DEPTH24 && s.kind < PORT_TEXEL_DXT1))
+		return 0;
+	s.bits += (size_t)face * s.face_bytes;
+	if (s.kind >= PORT_TEXEL_DXT1)
+	{
+		if (s.kind == PORT_TEXEL_DXT1)
+			port_block_bytes(&s, PORT_TEXEL_DXT1, out);
+		else if (s.kind == PORT_TEXEL_DXT3)
+			port_block_bytes(&s, PORT_TEXEL_DXT3, out);
+		else
+			port_block_bytes(&s, PORT_TEXEL_DXT5, out);
+		return 1;
+	}
+	/* a texel's place in a swizzled level is its column's bits and its row's
+	   beside each other, so each is worked out once */
+	for (x = 0; x < s.width; x++)
+		across[x] = (!s.swizzled ? x : s.depth > 1 ? port_swizzle3(x, 0, 0, s.width, s.height, s.depth) :
+			port_swizzle(x, 0, s.width, s.height)) * s.bytes;
+	for (y = 0; y < s.height; y++, out += s.width)
+	{
+		BYTE const *row = s.bits + (size_t)(!s.swizzled ? y * s.pitch : (s.depth > 1 ?
+			port_swizzle3(0, y, 0, s.width, s.height, s.depth) : port_swizzle(0, y, s.width, s.height)) * s.bytes);
+#define PORT_DECODE_ROW(TYPE, TEXEL) \
+		for (x = 0; x < s.width; x++) \
+		{ \
+			TYPE part; \
+			uint32_t v; \
+			memcpy(&part, row + across[x], sizeof(part)); \
+			v = part; \
+			out[x] = (TEXEL); \
+		}
+		switch (s.kind)
+		{
+		case PORT_TEXEL_ARGB8888:
+			PORT_DECODE_ROW(uint32_t, (v & 0xff00ff00u) | ((v >> 16) & 0xff) | ((v & 0xff) << 16))
+			break;
+		case PORT_TEXEL_XRGB8888:
+			PORT_DECODE_ROW(uint32_t, 0xff000000u | (v & 0xff00u) | ((v >> 16) & 0xff) | ((v & 0xff) << 16))
+			break;
+		case PORT_TEXEL_ARGB4444:
+			PORT_DECODE_ROW(uint16_t, ((v >> 8) & 15) | ((v & 0xf0) << 4) | ((v & 15) << 16) | ((v >> 12) << 24))
+			break;
+		case PORT_TEXEL_ARGB1555:
+			PORT_DECODE_ROW(uint16_t, ((v >> 10) & 31) | ((v & 0x3e0) << 3) | ((v & 31) << 16) |
+				(v & 0x8000 ? 0xff000000u : 0))
+			break;
+		case PORT_TEXEL_XRGB1555:
+			PORT_DECODE_ROW(uint16_t, ((v >> 10) & 31) | ((v & 0x3e0) << 3) | ((v & 31) << 16) | 0xff000000u)
+			break;
+		case PORT_TEXEL_RGB565:
+			PORT_DECODE_ROW(uint16_t, (v >> 11) | ((v & 0x7e0) << 3) | ((v & 31) << 16) | 0xff000000u)
+			break;
+		case PORT_TEXEL_Y8:
+			PORT_DECODE_ROW(uint8_t, v * 0x010101u | 0xff000000u)
+			break;
+		case PORT_TEXEL_AY8:
+			PORT_DECODE_ROW(uint8_t, v * 0x01010101u)
+			break;
+		case PORT_TEXEL_A8:
+			PORT_DECODE_ROW(uint8_t, v << 24 | 0xffffffu)
+			break;
+		case PORT_TEXEL_A8Y8:
+			PORT_DECODE_ROW(uint16_t, (v & 0xff) * 0x010101u | (v & 0xff00u) << 16)
+			break;
+		default:   /* PORT_TEXEL_P8 */
+			if (s.palette)
+			{
+				PORT_DECODE_ROW(uint8_t, (s.palette[v] & 0xff00ff00u) | ((s.palette[v] >> 16) & 0xff) |
+					((s.palette[v] & 0xff) << 16))
+			}
+			else
+				memset(out, 0, s.width * sizeof(*out));
+			break;
+		}
+#undef PORT_DECODE_ROW
+	}
+	return 1;
 }
 
 /* ---- a cube map's faces, and the level of detail of the reads whose

@@ -141,7 +141,8 @@ void *port_video_alloc(size_t size, size_t alignment)
 	}
 	pthread_mutex_unlock(&port_video_lock);
 	if (!result)
-		port_graphics_note("graphics: the video memory window is full or could not be mapped");
+		port_graphics_note("graphics: the video memory window is full or could not be mapped: pictures will be missing. End other "
+			"programs and start the game again");
 	return result;
 }
 

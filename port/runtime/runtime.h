@@ -115,11 +115,52 @@ int port_root_folder(char *folder, size_t size);
 int port_drive_folder(char drive, char *folder, size_t size);
 /* makes a folder and those above it, where they are missing */
 void port_make_folders(const char *folder);
+#ifndef _WIN32
+/* the player's home; -1 when it does not fit */
+int port_home_path(char *folder, size_t size);
+#endif
 /* makes a drive's folder and those above it, once for each place it is given: one
    that was there and has gone (a drive unplugged) is not made again, where
    the game would write to an empty folder in its place. 0 when it is there,
    else errno's number (drives.c) */
 int port_drive_make(char drive, const char *folder);
+
+/* ---- the settings (settings.c; host_settings.h has the reading) ---- */
+
+/* the settings file read, its values put into the environment where the
+   player's own are not: before anything else reads a setting, on Windows from
+   the start-up (windows/start.c). It writes nothing and says nothing */
+void PORT_HOST_CALL port_settings_load(void);
+/* what of the file could not be used, a line each, once */
+void port_settings_say(void);
+/* the file written where there is none, or this version's new settings added
+   to it: at the game's start, when the folders are its own (drives.c) */
+void port_settings_start(void);
+
+enum port_setting_from
+{
+	PORT_SETTING_USUAL,      /* the value built into the code */
+	PORT_SETTING_START_FILE, /* a start file's choice: the settings file goes before it */
+	PORT_SETTING_FILE,
+	PORT_SETTING_ENVIRONMENT /* the player's own word: no line of the file changes it */
+};
+/* where the value of a setting comes from */
+enum port_setting_from port_settings_from(const char *name);
+/* the file's name, "" with none */
+const char *port_settings_file(void);
+/* how much of the file could not be used, lines or the whole file */
+unsigned port_settings_unusable(void);
+/* the settings, and the variables for work on the port, that are not as the
+   game has them by itself or that the player's file names, one at a call: *AT
+   is 0 for the first; NULL past the last. VALUE is as a file that goes to
+   somebody else may have it: no folder's or file's name, no address */
+const char *port_settings_differing(int *at, const char **value, enum port_setting_from *from);
+/* a line for each of them on the standard error */
+void port_settings_tell(void);
+/* for a program that is not the game and stands in another place
+   (windows/pc_check.c): the file's name, or null for the usual place. No
+   other program has this function */
+const char *port_settings_place(void) __attribute__((weak));
 
 /* ---- what is wrong with the drives, for the player (drives.c) ---- */
 
@@ -192,6 +233,9 @@ void port_player_keep(void);
 /* the game has crashed, said in a message window where nobody reads the
    lines: from the fault's handler, once its own line is written */
 void port_player_crashed(void);
+/* whether make-report.sh is beside the program, which makes the file to send
+   to somebody who helps (linux/folder.py puts it there). Any handler may ask */
+int port_player_has_report(void);
 #endif
 
 /* ---- the fixed places (memory.c, places_windows.c; host_memory.h) ---- */

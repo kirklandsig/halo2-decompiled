@@ -13,6 +13,8 @@
 #include <string.h>
 #include <math.h>
 
+extern "C" void __cdecl port_vulkan_end(void);
+
 enum { WIDTH = 640, HEIGHT = 480, FRAMES = 64 };
 
 int main()
@@ -91,5 +93,6 @@ int main()
 	D3DDevice_Swap(0);
 	D3DResource_Release(depth);
 	printf("done %u failures\n", failures);
+	port_vulkan_end();                   /* (as test.h's test_end) */
 	return failures != 0;
 }

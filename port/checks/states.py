@@ -29,6 +29,11 @@ of its first tick and at each beginning, so the runs draw the same numbers.
 What follows "--" goes to port/play/run.py as it is, after this file's own
 options for it: another script, more seconds.
 
+With --play PADS that many gamepads play in the level: what each holds on a
+tick is worked out from the tick alone (host/states.cpp), so every run has the
+same buttons on the same ticks. A gamepad script's own presses are read a
+frame earlier or later in every run, so a script is for the menus only.
+
 Each run also writes its whole state once, after the tick --whole names, and
 the words in which the two builds' states differ, and the two runs of one
 build do not, are named by their table, their record and their place in it.
@@ -195,6 +200,7 @@ def run_command(args, name, other, rest):
     # (a frame a second is drawn: the states are what is looked at)
     states = checks.OUT / args.tag / (name + ".tsv")
     cmd += ["--env", "HALO2_PORT_CHECKS_STATES=%s" % states, "--env", "HALO2_PORT_DRAW_FRAMES=1s"]
+    cmd += ["--env", "HALO2_PORT_CHECKS_STATES_PLAY=%d" % args.play] if args.play else []
     env = dict(os.environ)
     env[checks.OVERRIDE_SETTING] = "# " + " ".join(
         ["+-Wl,--wrap=" + checks.link_name(n) for n in NAMES] + ["+-Wno-unused-command-line-argument"])
@@ -225,6 +231,8 @@ def main(argv=None):
                     "the first build's second run's, whose differences are left out)")
     ap.add_argument("--whole", type=int, default=WHOLE, metavar="TICK", help="the first column's value at which every "
                     "run writes its whole state (%d, near the opening's end)" % WHOLE)
+    ap.add_argument("--play", type=int, default=0, choices=range(5), metavar="PADS", help="how many gamepads play in the "
+                    "level, 0 to 4, with the same buttons on the same ticks in every run (0: nothing is pressed)")
     ap.add_argument("--game-opt", choices=["0", "1", "2", "3", "s"], default="2",
                     help="the other build's level (2; 0: as the usual build's)")
     ap.add_argument("--flag", action="append", default=[], help="an option of the compiler's for the other build's "

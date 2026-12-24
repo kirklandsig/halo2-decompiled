@@ -668,5 +668,5 @@ int main()
 		printf("frames checked %lu, different %lu\n", counts[6], counts[7]);
 	}
 	printf("done %d failures\n", test_failures);
-	return test_failures != 0;
+	return test_end();
 }

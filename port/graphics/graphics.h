@@ -438,6 +438,7 @@ struct port_triangle
 	float texture[3][4][4];
 	float fog[3];                /* the fog output's first part */
 };
+struct port_pixel_state;
 /* the triangles of a primitive's vertices (a list, a strip, a fan, a list
    of quads; a list or a strip of lines, each line two triangles a
    stroke_width wide (port_line_triangles); a list of points, each point a
@@ -461,14 +462,25 @@ int port_primitive_culled(D3DPRIMITIVETYPE primitive);
    has room for room of them (a list of n vertices makes at most n) */
 int port_assemble_places(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count,
 	unsigned (*places)[3], unsigned room, unsigned *made);
+/* the same with the cut triangles too, from the draw's different vertices
+   and the order it names them in (graphics_raster.c says what is answered) */
+int port_assemble_named(D3DPRIMITIVETYPE primitive, struct port_vertex_out *vertices, unsigned used, unsigned room,
+	unsigned const *order, unsigned count, struct port_pixel_state const *pixel, int pixel_on, DWORD const rectangle[4],
+	unsigned (**places)[3], unsigned made[5]);
+unsigned port_named_inside(unsigned made);
+int port_named_on(void);
+/* the vertices of the primitive being given that are not run yet, run now
+   (graphics_draw.c): before the vertex program or its constants change */
+void port_draw_held_run(void);
 /* the software rasteriser: the triangles into the target's memory, within
    the rectangle x0, y0 to x1, y1 (not included), the colour word's bytes
    that mask covers alone; the pixels written. With a pixel stage (not
    NULL) each pixel goes through it: textures, the pixel program, the
    alpha test and the blend (graphics_pixel.c). */
-struct port_pixel_state;
 unsigned long port_raster(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel);
+/* the processors the program may run on */
+long port_raster_processors(void);
 /* round 354 (lane 2's request of its round 239, so the software path
    can draw behind the device's thread): graphics_raster.c's wait until
    every draw port_raster has queued is drawn (lane 2's; round 365: no
@@ -905,6 +917,10 @@ int port_pixel_clip_planes(float *near_plane, float *far_plane);
    alpha), the level's width a row, rows from the top (the drawing
    backend's copy of it) */
 void port_sampler_decode(struct port_sampler const *sampler, DWORD level, DWORD face, float *out);
+/* the same as bytes, a word a texel, red lowest: each channel's step, not its
+   value; 0: this kind has none. And the kind a format is read as */
+int port_sampler_decode_bytes(struct port_sampler const *sampler, DWORD level, DWORD face, uint32_t *out);
+int port_sampler_kind_of(DWORD format);
 /* a triangle's texture coordinate planes on the screen: each stage's four
    coordinates' change across one pixel (x, then y), taken through the
    three corners as the rasteriser takes its planes (graphics_raster.c) */
@@ -1330,6 +1346,10 @@ int port_surface_taken(void const *surface);
    render target within the viewport: in memory, or by the drawing backend
    on its image */
 void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count);
+/* the same from the draw's different vertices, USED of them in an array of
+   ROOM the call may write to, named in ORDER (NULL: in their own order) */
+void port_target_draw_named(D3DPRIMITIVETYPE primitive, struct port_vertex_out *vertices, unsigned used, unsigned room,
+	unsigned const *order, unsigned count);
 /* D3DDevice_Clear on the render target and the depth target, within the
    viewport: the colour part (flags 0xf0, or some of its bits), the depth
    (flag 1) and the stencil (flag 2) */
@@ -1457,8 +1477,8 @@ void port_backend_draw_counts(unsigned long counts[10]);
 
 /* whether the backend is on (the first call tries to start it) */
 int port_vulkan_on(void);
-/* the backend's end: the program's own exit calls it before any exit-time
-   function (graphics_vulkan.c says why the order of those is not enough) */
+/* the backend's end: the program calls it before any exit-time function runs,
+   and nothing else does it (graphics_vulkan.c says why) */
 void port_vulkan_end(void);
 /* whether the backend is on and its pixel stage weighs a pixel's colours,
    texture coordinates and fog in the software path's own steps (unless
@@ -1555,6 +1575,8 @@ void port_vulkan_shadow_raw_counts(unsigned long counts[4]);
 /* round 353: depth images parked with their words carried on the host
    device (no copy back) */
 unsigned long port_vulkan_depth_carried(void);
+/* whether the host device's queue runs compute shaders */
+int port_vulkan_computes(void);
 /* round 352: the textures' bytes compared at a draw with the copy kept
    from their last filling, of them found changed (the image filled
    again), textures with no room for a copy (the hash for them), and the
@@ -1900,6 +1922,9 @@ unsigned port_raster_snap_corners(float const x[3], float const y[3], long step_
    twelve, and since round 346 the plane of the window z in one). */
 uint32_t *port_shader_vertex(size_t *count);
 uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count);
+/* whether the shaders pass no more parts from one to the next than every
+   device takes (set before the first is made) */
+void port_shader_few_parts(int few);
 /* makes the draw's pixel stage into a host shader and pipeline once per
    shape (graphics_vulkan.c); 1 when the host device took it */
 int port_vulkan_pixel_shader(struct port_pixel_state const *state);

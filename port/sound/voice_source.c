@@ -14,14 +14,16 @@
    send of a talk holds only 60 ms, and the next comes 83 ms after it.
    - A queue that runs dry in the middle of a word goes on with 60 ms, so
      the silence is short, and the next talk waits 20 ms longer, up to
-     400 ms. What comes more than half a second later is the next talk. After each talk that did not run dry in a word, and each six
-     seconds of one, the wait is 20 ms shorter again.
+     400 ms. What comes more than half a second later is the next talk.
+     After each talk that did not run dry in a word, and each six seconds
+     of one, the wait is 20 ms shorter again.
    - What came late stays late: the queue would keep it until the talker is
      quiet for longer than it holds. So the least that a talker held in six
-     seconds is looked at. What that is over 40 ms, and over what its breaks
+     seconds is looked at. What that is over 80 ms, and over what its breaks
      have added to its lead, nobody needed: as much is left out of the
-     pauses that follow. (A lost send or a slow frame comes every few
-     seconds on a poor network, and what waits is what covers it: with two
+     pauses that follow. The 80 ms are one send of the game's: a lost one
+     comes every few seconds on a poor network, and what waits covers it.
+     (With 40 ms a talk ran dry up to twice as often there, and with two
      seconds in the place of six there was twice the silence.) Past 600 ms
      every fifth block goes, whatever it holds. */
 enum {
@@ -34,7 +36,7 @@ enum {
     voice_apart = sound_output_rate / 2, /* the frames after which a talk is another */
     voice_change = 20 * voice_ms, /* a longer or a shorter wait */
     voice_window = 6000 * voice_ms,
-    voice_spare = 40 * voice_ms,
+    voice_spare = 80 * voice_ms,
     voice_too_late = 600 * voice_ms,
     voice_join = 5 * voice_ms,  /* two pieces run into one another over this */
     voice_tail = 10 * voice_ms, /* what a word that breaks off fades over */
@@ -263,6 +265,31 @@ unsigned SOUND_VOICE_CALL sound_voice_held(unsigned talker)
     unsigned held = talkers[talker].held;
     sound_unlock();
     return held;
+}
+
+/* The engine holds a talk back while a piece of it is missing, and has to
+   know how long it may: until the speakers have played what they hold. A
+   talk that has just run dry in a word has nothing left, and needs the
+   next piece at once: only one that is over, or never began, says -1. */
+int SOUND_VOICE_CALL sound_voice_left(unsigned talker)
+{
+    if (talker >= sound_voice_talkers)
+        return -1;
+    sound_lock();
+    const struct talker *t = &talkers[talker];
+    uint64_t now = sound_device.frame;
+    int left = -1;
+    if (t->on && t->broken && !t->playing && now - t->dry_at < voice_apart) {
+        left = 0;
+    } else if (t->on && t->held) {
+        unsigned lead = voice_lead_least + t->waits;
+        uint64_t starts = t->waited_from + (uint64_t)lead * voice_step;
+        left = (int)(t->held / voice_ms);
+        if (!t->playing && t->held < lead && starts > now && t->waited_from <= now)
+            left += (int)((starts - now) / (sound_output_rate / 1000));
+    }
+    sound_unlock();
+    return left;
 }
 
 /* Adds what is left of a word that broke off, from frame FROM of the block

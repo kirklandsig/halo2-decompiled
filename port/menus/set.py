@@ -47,6 +47,9 @@ CACHE_OUT = os.path.join(ROOT, "build", "play", "cache")      # port/play's kept
 # on its settings line is in one of these, and test.py holds the two together.
 # (join-host-waits hosts three guests in turn, each a group of its own.)
 GROUPS = [g.split() for g in """
+end-link-three-host end-link-three-guest end-link-three-third
+end-link-three-lobby-host end-link-three-lobby-guest end-link-three-lobby-third
+end-link-three-results-host end-link-three-results-guest end-link-three-results-third
 end-link-rules-host end-link-rules-guest
 end-link-two-host end-link-two-guest
 end-link-lead-host end-link-lead-guest
@@ -166,10 +169,11 @@ def first_wrong(runner, table):
     none did): its line, the step's own comment and what happened."""
     if not table.get("wrong"):
         return ""
-    for r in table.get("presses") or []:
+    presses = table.get("presses") or []
+    black = runner.black_presses(presses)
+    for r in presses:
         why = None
         read = r.get("read") or {}
-        frame = r.get("frame") or {}
         if r["as expected"] == "not read":
             why = "the game did not read it"
         elif r["as expected"] in ("no", "no screen read"):
@@ -179,7 +183,7 @@ def first_wrong(runner, table):
             why = "read on %s" % (runner.row_words(*r["row"]) if r.get("row") else "no row")
         elif read.get("moves", 1) > 1:
             why = "moved %d times" % read["moves"]
-        elif frame and frame.get("lit", 0) * runner.BLACK_PART < frame.get("pixels", 0):
+        elif r in black:
             why = "left a black picture"
         if why:
             return "line %s, %s: %s" % (r["line"], r["note"], why)

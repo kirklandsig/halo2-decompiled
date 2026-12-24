@@ -65,6 +65,11 @@ int port_disc_folders(char *path);
    loads, and its length; 1, one of another build of the game, whose number
    goes to build (32 bytes); -1, no map of this game. */
 int port_link_map_header(const unsigned char *header, unsigned long *length, char *build);
+/* Whether the contents of a map file agree with the checksum in its header,
+   as the game asks when it has copied one: 1, or 0; -1 when it cannot be
+   read (errno, 0 where it ends early); 2 when more than so many seconds
+   went by (0: no limit). */
+int port_link_map_sum(const char *path, unsigned seconds);
 #define PORT_LINK_MAP_HEADER 0x800
 #define PORT_LINK_MAP_BUILD 32
 

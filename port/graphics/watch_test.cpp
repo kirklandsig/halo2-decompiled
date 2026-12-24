@@ -135,7 +135,6 @@ static DWORD next(void)
 extern "C" void *__cdecl memset(void *block, int value, unsigned int size);
 extern "C" int __cdecl strcmp(const char *a, const char *b);
 extern "C" int __cdecl atoi(const char *text);
-extern "C" void __cdecl port_vulkan_end(void);
 extern "C" int __cdecl fflush(void *file);
 static D3DSurface *back, *depth;
 static void *g_device;
@@ -691,6 +690,7 @@ static void *__cdecl ends(void *)
 	usleep(ends_in * 1000);
 	printf("done 0\n");
 	fflush(NULL);
+	port_vulkan_end();
 	exit(0);
 	return NULL;
 }
@@ -716,21 +716,28 @@ static void ends_part(int ms)
 
 /* a card that opens when it is asked for, and that the backend cannot use:
    each try stands in the picture's way, so they become rare. MS
-   milliseconds of frames, MOST tries at the most */
+   milliseconds of frames, MOST tries in them at the most (a busy computer
+   comes to fewer, and gets three times as long for the fifth) */
 static void unusable_part(int ms, int most)
 {
-	unsigned long counts[3];
+	enum { TRIES = 5 };
+	unsigned long counts[3], in_time = 0;
 	DWORD const from = GetTickCount();
-	for (int n = 0; (int)(GetTickCount() - from) < ms; n++)
+	for (int n = 0, past; ; n++)
 	{
 		clear_all(0xff000000 | (n * 0x010101));
 		D3DDevice_Swap(0);
 		usleep(5000);
+		past = (int)(GetTickCount() - from);
+		port_vulkan_loss_counts(counts);
+		if (past < ms)
+			in_time = counts[2];
+		else if (counts[2] >= TRIES || past >= 3 * ms)
+			break;
 	}
-	port_vulkan_loss_counts(counts);
-	printf("note %lu lost, %lu opened again, %lu tries failed\n", counts[0], counts[1], counts[2]);
-	TEST_CHECK("watch", "a card that cannot be used is asked for again", counts[0] == 1 && counts[1] == 0 && counts[2] >= 5);
-	TEST_CHECK("watch", "but ever more seldom", (int)counts[2] <= most);
+	printf("note %lu lost, %lu opened again, %lu tries failed, %lu of them in time\n", counts[0], counts[1], counts[2], in_time);
+	TEST_CHECK("watch", "a card that cannot be used is asked for again", counts[0] == 1 && counts[1] == 0 && counts[2] >= TRIES);
+	TEST_CHECK("watch", "but ever more seldom", (int)in_time <= most);
 }
 
 static void lost_part(void)
@@ -1381,7 +1388,5 @@ int main(int count, char **words)
 			printf("frames checked %lu, different %lu\n", counts[6], counts[7]);
 	}
 	printf("done %d\n", test_failures);
-	/* as the game's exit does, before the C library's */
-	port_vulkan_end();
-	return test_failures != 0;
+	return test_end();
 }

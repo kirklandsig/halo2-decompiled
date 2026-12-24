@@ -26,6 +26,10 @@
              another opening of it draws; "twice" of it, or one of the
              processor's own, is the last
      stuck   the same while its driver keeps a thread of the port as well
+     slow    a driver that draws on the processor was given up, but was only
+             slow: the program's end comes after it is done
+     leave   the program ends on a thread of its own while a draw's pipeline
+             takes such a driver four seconds: it is waited for
      asks    the window's question whether a piece of memory still fits:
              what no draw reads goes before the answer is no
      bound   past a number of megabytes the textures go that no draw reads,
@@ -50,6 +54,8 @@ extern "C" int __cdecl port_vulkan_room(int what, unsigned megabytes);
 extern "C" void __cdecl port_vulkan_room_asks(unsigned long counts[3]);
 extern "C" void __cdecl port_vulkan_level_handed(unsigned long counts[2]);
 extern "C" int __cdecl port_test_clock(int which, long long out[2]);
+extern "C" int __cdecl test_end_beside(void (__cdecl *end)(void));
+extern "C" void __cdecl test_end_answers(long answers[2]);
 extern "C" int __cdecl fflush(void *file);
 extern "C" void __cdecl _exit(int status);
 
@@ -311,7 +317,7 @@ static void hang_part(int times, int again)
 	DWORD want = 0;
 	unsigned long losses[3], before = 0;
 	double longest = 0;
-	int wrong = 0, after = 0, last = -1;
+	int wrong = 0, after = 0, last = -1, right = 0;
 	level_there(0);
 	for (int n = 0; n < FRAMES; n++)
 	{
@@ -319,15 +325,15 @@ static void hang_part(int times, int again)
 		DWORD const hash = frame(0, 0);
 		double const took = seconds() - from;
 		port_vulkan_loss_counts(losses);
-		if (n == 0)
-			want = hash;
 		if (losses[0] != before)
 		{
 			longest = took > longest ? took : longest;
-			last = n;
+			last = n;                            /* (the frame it hangs in may be whole or not: the first may be it) */
 		}
+		else if (!right++)
+			want = hash;
 		else
-			wrong += hash != want;               /* (the frame it hangs in may be whole or not) */
+			wrong += hash != want;
 		before = losses[0];
 		after += last >= 0 && last < n && port_vulkan_on() != 0;
 		usleep(last >= 0 ? 30000 : 0);
@@ -341,6 +347,32 @@ static void hang_part(int times, int again)
 		!port_vulkan_on());
 	TEST_CHECK("hang", "one frame each time, and each device that hung is opened again but the last", losses[0] == (unsigned long)times &&
 		losses[1] == (unsigned long)(again ? times : times - 1));
+}
+
+static void slow_part(void)
+{
+	int n;
+	level_there(0);
+	for (n = 0; n < 200 && port_vulkan_on(); n++)
+		frame(0, 0);
+	long const before = test_ask("silent");
+	double const from = seconds();
+	port_vulkan_end();
+	printf("note given up after %d frames; the end took %.1f s\n", n, seconds() - from);
+	TEST_CHECK("slow", "the driver is given up while it still works", before == 1 && !port_vulkan_on());
+	TEST_CHECK("slow", "and is done when the program's end goes on", test_ask("silent") == 0);
+}
+
+static void leave_part(void)
+{
+	long answers[2];
+	load_level(0);
+	if (!test_end_beside(port_vulkan_end))
+		return;
+	some_frames(0, 0, 1, 0, 1);
+	test_end_answers(answers);
+	printf("note the end took %ld ms with a thread in the driver, and %ld were left there\n", answers[0], answers[1]);
+	TEST_CHECK("leave", "a driver that draws on the processor has nobody inside when the end goes on", answers[1] == 0);
 }
 
 static void stuck_part(void)
@@ -543,7 +575,7 @@ int main(int count, char **words)
 	else if (!strcmp(part, "exit"))
 	{
 		off_part(1);
-		return 0;
+		return test_end();
 	}
 	else if (!strcmp(part, "second"))
 		TEST_CHECK("second", "the next card is taken where the first cannot be opened", port_backend_name()[0] == 'v');
@@ -557,6 +589,10 @@ int main(int count, char **words)
 		hang_part(count > 2 ? atoi(words[2]) : 1, count > 3 ? atoi(words[3]) : 1);
 	else if (!strcmp(part, "stuck"))
 		stuck_part();
+	else if (!strcmp(part, "slow"))
+		slow_part();
+	else if (!strcmp(part, "leave"))
+		leave_part();
 	else if (!strcmp(part, "asks"))
 		asks_part(count > 2 ? atoi(words[2]) : 0, count > 2);
 	else if (!strcmp(part, "bound"))
@@ -570,5 +606,6 @@ int main(int count, char **words)
 	level_there(0);
 	printf("done %d\n", test_failures);
 	port_vulkan_end();
+	test_ask("rest");
 	return test_failures != 0;
 }

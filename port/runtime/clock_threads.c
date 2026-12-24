@@ -11,6 +11,8 @@
      game in havok_processor_clock.cpp): havok_clock_get_ticks_per_second measures the time stamp
      counter's rate as clock ticks per counter tick times the frequency, so
      only the counter's rate has to be right.
+   - the time stamp counter itself: timing_ticks_to_seconds takes it to count
+     733,333,333 a second (port_time_stamp).
    - async.cpp: one worker thread (CreateThread with a 0x4000-byte stack,
      priority 1), two mutexes taken and released around list changes, and a
      semaphore counting queued tasks (at most 150), all waited on with
@@ -82,6 +84,46 @@ int __stdcall port_QueryPerformanceFrequency(long long *frequency)
 	*frequency = PORT_COUNTER_FREQUENCY;
 	return TRUE;
 }
+
+/* the processor's time stamp counter as the console has it: 733,333,333 a
+   second, 11 for every 15 nanoseconds. compat/msvc.h puts a call of
+   port_time_stamp where the game's assembly blocks read the counter; the game
+   counts seconds with the console's rate as a number, and a PC's counter goes
+   several times as fast. */
+__attribute__((used)) uint64_t port_time_stamp_count(void)
+{
+	uint64_t now = port_monotonic_ns();
+	return now / 15u * 11u + now % 15u * 11u / 15u;
+}
+
+#if defined(__i386__)
+#define PORT_STAMP_TEXT_(x) #x
+#define PORT_STAMP_TEXT(x) PORT_STAMP_TEXT_(x)
+#define PORT_STAMP_NAME(name) PORT_STAMP_TEXT(__USER_LABEL_PREFIX__) #name
+/* in the instruction's place: the count in edx and eax, everything else as it
+   was (the compiler takes the block to write these two alone). The C function
+   runs with an emptied float unit and a stack on a multiple of 16. */
+__asm__(
+	".text\n"
+	".globl " PORT_STAMP_NAME(port_time_stamp) "\n"
+	PORT_STAMP_NAME(port_time_stamp) ":\n"
+	"\tpushfl\n"
+	"\tpushl %ecx\n"
+	"\tpushl %ebp\n"
+	"\tmovl %esp, %ebp\n"
+	"\tsubl $512, %esp\n"
+	"\tandl $-16, %esp\n"
+	"\tfxsave (%esp)\n"
+	"\tfninit\n"
+	"\tcld\n"
+	"\tcall " PORT_STAMP_NAME(port_time_stamp_count) "\n"
+	"\tfxrstor (%esp)\n"
+	"\tmovl %ebp, %esp\n"
+	"\tpopl %ebp\n"
+	"\tpopl %ecx\n"
+	"\tpopfl\n"
+	"\tret\n");
+#endif
 
 /* debug output (c_havok_debug_writer.cpp passes whole lines): the host's
    standard error (the port's choice) */

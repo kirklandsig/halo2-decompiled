@@ -1,0 +1,18 @@
+# port/menus/scripts/idle-film.txt: a scripted gamepad (port/runtime's format)
+# for the film that the game opens over its title and its main menu when nobody
+# presses for 75 seconds: over the title one plays to its end, over the main
+# menu one is ended by start and the next one by A; each time the music is over
+# before the film and comes again after it, and the press that ends the film
+# does nothing on the screen behind it (window_manager_dispatch_controller_event). Over the settings
+# none comes. Each step's comment names the screen the press is meant for and,
+# in brackets, the screen id the game source gives it, with the row in focus;
+# what stands in braces is a reading the runner makes before the step
+# (port/menus/README.md).
+# menus: --seconds 700 --ends 0x6
+60    press start-button 8    # title screen [0x9 1/1]: start, once a film has come and gone {film comes}
+105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7 41/47]: start (ends it with the offered name)
+210   tap dpad-up             # main menu [0x6 1/5]: focus up, past the first entry to the last (settings; the list wraps) {film ends start-button}
+222   press a-button 8        # main menu [0x6 5/5]: A on settings {film ends a-button}
+247   press b-button 8        # settings [0x13 1/2]: B back to the main menu {film stays away}
+272   tap dpad-up             # main menu [0x6 5/5]: the menu still answers (focus moves up)

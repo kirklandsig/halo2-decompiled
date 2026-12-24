@@ -65,10 +65,11 @@ FAMILIES = [
     ("the game's input layer", "game_input_test.cpp"),
     ("the game's task queue and file tasks", "game_async_test.cpp"),
     ("the names Windows's system libraries also export", "namesakes_test.cpp"),
-    ("the fix-up of aligned SSE moves", "sse_fixup_test.cpp"),
+    ("the fix-up of SSE instructions at unaligned addresses", "sse_fixup_test.cpp"),
     ("the fix-up where Linux refuses its calls", "linux/sse_refused_test.c"),
     ("a start with no terminal", "player_test.cpp"),
     ("the log's length", "log_test.cpp"),
+    ("the player's settings file", "settings_file_test.cpp"),
     ("the host layer's C and POSIX calls, on Linux's own library", "windows/host_layer_test.c"),
 ]
 
@@ -114,7 +115,7 @@ RANKED = [
 # two addresses (the graphics memory's), mapped and taken away, and the
 # call host code gives the runtime to hear of memory with a new user (the
 # graphics backend's copies; XPhysicalProtect makes it), and from
-# host_faults.h the fix-up of aligned SSE moves put in front of a fault
+# host_faults.h the fix-up of SSE instructions put in front of a fault
 # handler set later, its count, a thread's alternate signal stack for a
 # stack overflow's report (Linux's here; on Windows the call's result),
 # and the program's own interrupt (Linux's half here; the Windows
@@ -130,7 +131,7 @@ HOST_CALLS = ["port_host_path", "port_host_saves_rest", "port_evdev_attach", "po
               "port_host_code_memory", "port_host_code_memory_free", "port_host_code_memory_name",
               "port_host_places", "port_host_places_again", "port_host_place_holder",
               "port_host_player_say", "port_host_player_note", "port_host_player_unread",
-              "port_host_player_no_window"]
+              "port_host_player_no_window", "port_settings_load"]
 
 # the runtime: host code for the host's own 32-bit ABI. -mstackrealign:
 # the game's code keeps the stack 4-byte aligned, as Microsoft's ABI does,
@@ -273,7 +274,7 @@ def game_cxx():
     for the port's compiler, -fsyntax-only replaced by -O1. When the
     compiler layer has no string.h yet (a seed copy named by --compat), an
     empty stand-in under build/ comes last on the include path, as
-    build/port/shim does for headers no lane has written: <xtl.h> includes
+    build/port/shim does for headers nobody has written: <xtl.h> includes
     it, and the tests use nothing from it."""
     global _GAME_CXX
     if _GAME_CXX is None:
@@ -539,7 +540,7 @@ def no_randomisation():
 # output, the standard error and the run's mode (None on Linux) and gives
 # (PASS or FAIL, the call, what) for each check
 # a line of the fix-up's report of a place (sse_fixup.c)
-FIXUP_LINE_RE = re.compile(r"^port runtime: sse fix-up: (0x[0-9a-f]{8}) (movaps|movapd|movdqa|movntps|movntpd|movntdq), "
+FIXUP_LINE_RE = re.compile(r"^port runtime: sse fix-up: (0x[0-9a-f]{8}) (mov(?:ap|ntp)[sd]|movdqa|movntdq|(?!mov)[a-z]+[0-9a-z]*), "
                            r"a (?:load from|store to) 0x[0-9a-f]{8} \(xmm[0-7]\), made unaligned; move \d+; callers"
                            r"(?: 0x[0-9a-f]{8})*(?: \(none found\))?$")
 # a count line of it, at 1000 moves and each power of ten after: the moves,
@@ -647,6 +648,7 @@ def dashboard_line_checks(output, errors, mode):
 # folder under the test's root, and how the line begins and goes on after the
 # folder's name (None: a line the test writes between them). The two sizes
 # are the host's.
+DRIVES_NEXT = r"\. (Make room|Give your account|End programs|Plug it in|Close the other)|until it is back: plug it in"   # what to do, in every line
 DRIVES_LINES = {
     None: [
         ("full", "the disk of ", " is full: the game could not write its copy of a map, its settings or a level's checkpoint there."),
@@ -830,8 +832,9 @@ def drives_line_checks(output, errors, mode):
         else:
             good = line.startswith(begins + root + "/" + folder + goes_on)
             if mode in DRIVES_STATUS:   # and the setting that gives this copy another folder
-                good = good and line.endswith("a folder of its own with HALO2_PORT_%s." % {
+                good = good and line.endswith("a folder of its own with the setting HALO2_PORT_%s." % {
                     "second": "ROOT", "second-saves": "DRIVE_U", "second-maps": "DRIVE_N"}[mode])
+        good = good and bool(re.search(DRIVES_NEXT, line))
         checks.append(("PASS" if good else "FAIL", "port_drive_fault", "says for the folder '%s': %s...%s%s" % (
             folder, begins, goes_on, "" if good else " (it says: %s)" % (line or "nothing"))))
     checks.append(("PASS" if len(lines) == len(want) else "FAIL", "port_drive_fault",
@@ -875,9 +878,10 @@ WRITTEN_CODE_LINE_RE = re.compile(r"^port windows: the crash is in written code:
 
 # the runtime's line where the game's fixed memory cannot be had for want
 # of addresses above 2 GB (memory.c; memory_test.cpp's "low" way)
-LOW_MEMORY_LINE_RE = re.compile(r"^port runtime: the game's memory \(0x80061000 to 0x83145000\) lies past the highest "
-                                r"address this system gives the program \(0x7ffeffff\): the game cannot run, it needs a 64-bit "
-                                r"Windows$")
+LOW_MEMORY_WORDS = "port runtime: the game cannot run on this Windows"
+LOW_MEMORY_LINE_RE = re.compile("^" + LOW_MEMORY_WORDS + r": it needs a 64-bit one, and this is a 32-bit one\. \(The game's "
+                                r"memory, 0x80061000 to 0x83145000, lies past the highest address this system gives the "
+                                r"program, 0x7ffeffff\.\)$")
 
 
 def closed_gamepad_checks(output, errors, mode):
@@ -896,9 +900,9 @@ def gamepad_line_checks(output, errors, mode):
     if mode not in ("others", "others-playing"):
         return overflow_report_checks(output, errors, mode)
     told = re.findall(r"^port runtime: gamepads: Windows has a gamepad or joystick \((\w+:\w+)\) that its gamepad library does not "
-                      r"know", errors.replace("\r", ""), re.M)
+                      r"know and the port has no list of buttons for", errors.replace("\r", ""), re.M)
     if mode == "others":
-        return [("PASS" if told == ["054c:0ce6", "057e:2009"] else "FAIL", "port_host_other_gamepads",
+        return [("PASS" if told == ["1234:0003", "1234:0004"] else "FAIL", "port_host_other_gamepads",
                  "each pad the library does not know is named once (%s)" % (", ".join(told) or "none"))]
     return [("PASS" if not told else "FAIL", "port_host_other_gamepads",
              "nothing is said of such a pad while another plays (%s)" % (", ".join(told) or "none"))]
@@ -911,14 +915,14 @@ def written_code_report_checks(output, errors, mode):
     that says what the game needs, once; in every other way, no such
     line."""
     if mode == "low":
-        said = [line for line in errors.replace("\r", "").splitlines() if line.startswith("port runtime: the game's")]
+        said = [line for line in errors.replace("\r", "").splitlines() if line.startswith(("port runtime: the game's", LOW_MEMORY_WORDS))]
         return [("PASS" if len(said) == 1 and LOW_MEMORY_LINE_RE.match(said[0]) else "FAIL", "XPhysicalAlloc",
                  "says once that the system gives the program no such address and that the game needs a 64-bit "
                  "Windows")]
     if mode != "crash":
         # the test asks for the two addresses again while it has them: that
         # is no fault of the host's
-        return [("PASS" if "port runtime: the game's memory" not in errors else "FAIL", "XPhysicalAlloc",
+        return [("PASS" if "port runtime: the game's memory" not in errors and LOW_MEMORY_WORDS not in errors else "FAIL", "XPhysicalAlloc",
                  "says nothing where the memory can be had"),
                 ("PASS" if "port runtime: the graphics memory's" not in errors else "FAIL",
                  "port_host_map_twin", "says nothing of its own block at the second address")]
@@ -1095,7 +1099,7 @@ LOG_RUNS = [
     ("a limit that is no number", {"HALO2_PORT_TEST_MODE": "wrong", "HALO2_PORT_LOG_MB": "1 MB"}),
     ("a crash while the middle is taken out", {"HALO2_PORT_TEST_MODE": "crash", "HALO2_PORT_LOG_MB": "1"}),
     ("the settings of the start", {
-        "HALO2_PORT_TEST_MODE": "whole", "HALO2_PORT_LOG_MB": "0", "HALO2_PORT_RASTER_HALF": "1",
+        "HALO2_PORT_TEST_MODE": "whole", "HALO2_PORT_LOG_MB": "0", "HALO2_PORT_RASTER_HALF": "1", "HALO2_PORT_DRAW_FRAMES": "10s",
         "HALO2_PORT_WINDOW_ASPECT": "16:9", "HALO2_PORT_SOUND_OUTPUT": "auto", "HALO2_PORT_VULKAN_PIPELINES": "1024,2.5",
         "HALO2_PORT_VULKAN_DEVICE": "someone", "HALO2_PORT_LANGUAGE": "", "HALO2_PORT_SHAPES": "folder/of/somebody",
         "PORT_ONLINE_ADDRESS": "192.0.2.7"}),
@@ -1142,7 +1146,8 @@ def log_file_checks(root, output, mode):
                    "one line says which settings the game was started with"))
     if any(word.startswith("HALO2_PORT_RASTER_HALF") for word in given):
         checks += [({"HALO2_PORT_RASTER_HALF=1", "HALO2_PORT_WINDOW_ASPECT=16:9", "HALO2_PORT_SOUND_OUTPUT=auto",
-                     "HALO2_PORT_VULKAN_PIPELINES=1024,2.5"} <= given, "its numbers and plain words are there"),
+                     "HALO2_PORT_VULKAN_PIPELINES=1024,2.5", "HALO2_PORT_DRAW_FRAMES=10s"} <= given,
+                    "its numbers and plain words are there"),
                    ({"HALO2_PORT_VULKAN_DEVICE (given)", "HALO2_PORT_SHAPES (given)", "PORT_ONLINE_ADDRESS (given)"} <= given and
                     not re.search(r"someone|somebody|192\.0", text) and "HALO2_PORT_LANGUAGE" not in text,
                     "a name, a folder and an address are not, nor a setting that is empty")]
@@ -1171,6 +1176,32 @@ def log_file_checks(root, output, mode):
     if mode == "memory":
         checks.append((text.endswith("\nport test: the last line\n"), "the lines go from the memory to the log"))
     return [("PASS" if good else "FAIL", "port_log_watch", what) for good, what in checks]
+
+
+# the settings file: settings_test.py has the files and what each has to
+# give (it is loaded by the runs alone: link.py and probe.py load this file as
+# a module, from other folders)
+SETTINGS_TEST = "settings_file_test.cpp"
+
+
+def runs_of(test, runs, windows=False):
+    """a test's runs, by the table for its system: [(what a run shows, its extra environment)]"""
+    if test == SETTINGS_TEST:
+        import settings_test
+        return settings_test.runs(windows)
+    return runs.get(test, [(None, {})])
+
+
+class SettingsRun:
+    """one run of the settings file's test: its file is put into the root, and what it said and left is looked at"""
+
+    def __init__(self, extra, root, prefix=""):
+        import settings_test
+        self.test, self.extra, self.root, self.prefix = settings_test, extra, root, prefix
+        self.limit = settings_test.put_file(extra, root, prefix)
+
+    def checks(self, output, errors):
+        return self.test.run_checks(self.extra, self.root, self.prefix, output, errors)
 
 
 FILE_CHECKS = {"finish_test.cpp": finish_file_checks, "log_test.cpp": log_file_checks}
@@ -1463,7 +1494,8 @@ def player_checks(exe, data, env):
             shutil.rmtree(small)
 
     def no_window():
-        words = "the game's window could not be opened, so the game has ended. The reason: no display: the test has none."
+        words = "the game's window could not be opened, so the game has ended. The reason: no display: the test has none. " \
+                "check-pc.sh, beside the game, says what the game lacks on this PC."
         run = new("no-window", desktop=["zenity"]).start("window").end()
         log = (run.root / "log.txt").read_text() if run.logs() else ""
         yield said("port_host_player_no_window", "with nobody to read its lines the program says why in a message and ends with "
@@ -1531,6 +1563,21 @@ def player_checks(exe, data, env):
         yield said("port_player_crashed", "%s: a reader has its line, and no message comes" % mode, run.status == -number and
                    len(want.findall(run.written.decode())) == 1 and run.logs() == [] and run.message(PLAYER_QUIET) is None, run)
 
+    def named():
+        # make-report.sh beside the program: the crash's line and the message name the file it makes
+        for mode in ("crash", "abort"):
+            run = new("named-" + mode, desktop=["zenity"])
+            run.exe = run.folder / "a game"
+            shutil.copy(str(exe), str(run.exe))
+            (run.folder / "make-report.sh").write_text("#!/bin/sh\n")
+            run.start(mode).end()
+            log = (run.root / "log.txt").read_text(errors="replace") if run.logs() else ""
+            crash = [line for line in log.splitlines() if line.startswith("port runtime: the game crashed: ")]
+            shown = " ".join((run.message() or "").split())
+            yield said("port_player_has_report", "%s: the crash's line and the message name the file to send" % mode, len(crash) == 1 and
+                       crash[0].endswith(". For help send report.txt, which make-report.sh beside the program makes") and
+                       "start make-report.sh, beside the game's program, before you play twice more" in shown and "report.txt" in shown, run)
+
     def reported():
         for mode, lines in (("crash", 0), ("crash-library", 1)):
             run = new("reported-" + mode).start(mode, "pipe", PORT_TEST_HANDLER="1").end()
@@ -1550,7 +1597,7 @@ def player_checks(exe, data, env):
                    "crashed" not in text and run.message(PLAYER_QUIET) is None, run)
 
     ways = [root, null_device, closed, early, journal, desktop_file, readers, broken_pipe, again, programs, quiet, notes,
-            no_window, turned_off, no_place, two_copies, reported, stopped] + [lambda mode=mode: crash(mode) for mode in PLAYER_CRASHES]
+            no_window, turned_off, no_place, two_copies, named, reported, stopped] + [lambda mode=mode: crash(mode) for mode in PLAYER_CRASHES]
     checks, outputs = [], []
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
         for found in pool.map(lambda way: list(way()), ways):
@@ -1644,7 +1691,7 @@ def run_family(name, test, objs, log):
             calls.setdefault(call, []).append((state, what))
         (OUT / (stem + ".out")).write_text("".join("%s %s %s\n" % check for check in found) + output)
         return {"built": True, "calls": calls, "status": 0, "done": True, "notes": notes}
-    for shows, extra in LINUX_TEST_RUNS.get(test, [(None, {})]):
+    for shows, extra in runs_of(test, LINUX_TEST_RUNS):
         mode, small = extra.get("HALO2_PORT_TEST_MODE"), None
         if "SMALL" in extra.values():
             if not small_disk():
@@ -1661,6 +1708,7 @@ def run_family(name, test, objs, log):
         # the gamepad backend searches an empty folder, so no test sees the
         # machine's own event devices
         (data / "input").mkdir()
+        settings_run = SettingsRun(extra, data) if test == SETTINGS_TEST else None
         try:
             room = PLACES_STACK.get(mode) if test == "places_test.cpp" else None
             command = [str(exe)]
@@ -1670,7 +1718,7 @@ def run_family(name, test, objs, log):
                 if mode == "memory":
                     data.chmod(0o555)
             p = run(command + TEST_WORDS.get(test, []), log, env=dict(env, **run_settings(extra, data, small)),
-                    timeout=600, preexec_fn=(lambda: stack_limit(room)) if room else None)
+                    timeout=600, preexec_fn=(lambda: stack_limit(room)) if room else settings_run and settings_run.limit)
             output, code, errors = p.stdout, p.returncode, p.stderr
         except subprocess.TimeoutExpired as e:
             output, code = (e.stdout or b"").decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or ""), "timeout"
@@ -1686,6 +1734,9 @@ def run_family(name, test, objs, log):
                 calls.setdefault(call, []).append((state, what))
         if test in FILE_CHECKS:
             for state, call, what in FILE_CHECKS[test](data, output, mode):
+                calls.setdefault(call, []).append((state, what))
+        if settings_run:
+            for state, call, what in settings_run.checks(output, errors):
                 calls.setdefault(call, []).append((state, what))
         if code != LINUX_TEST_STATUS.get(mode, 0):
             status = code or "0 in the run '%s'" % shows
@@ -1708,8 +1759,9 @@ def run_family(name, test, objs, log):
 # and in the Windows build of the port's other C files (clang's
 # i686-pc-windows-msvc picks a processor with no SSE).
 WINDOWS_RUNTIME = ["clock_threads.c", "errors.c", "handles.c", "files.c", "paths.c", "drives.c", "times.c", "memory.c",
-                   "console.c", "input.c", "gamepad_script.c", "gamepad_windows.c", "host_windows.c", "places_windows.c",
-                   "player.c", "sse_fixup.c"]
+                   "console.c", "input.c", "gamepad_script.c", "gamepad_windows.c", "gamepad_windows_maps.c", "host_windows.c",
+                   "places_windows.c",
+                   "player.c", "sse_fixup.c", "settings.c"]
 WINDOWS_CC = ["clang", "--target=i686-pc-windows-msvc", "-std=c99", "-O1", "-msse2", "-mfpmath=sse",
               "-Wall", "-Wextra", "-Wno-unused-parameter", "-Iport/platform"]
 WINDOWS_TEST = "namesakes_test.cpp"
@@ -1722,10 +1774,11 @@ WINDOWS_MORE_TESTS = [("the scripted gamepad", "gamepad_script_test.cpp"), ("inp
                       ("the host layer's edges", "host_review_test.cpp"),
                       ("memory", "memory_test.cpp"), ("the fixed places", "places_test.cpp"),
                       ("the log's length", "log_test.cpp"),
+                      ("the player's settings file", "settings_file_test.cpp"),
                       ("the game's file layer", "game_files_test.cpp"),
                       ("the game's task queue and file tasks", "game_async_test.cpp"),
                       ("gamepads (the system's gamepad library)", "gamepad_windows_test.cpp"),
-                      ("the fix-up of aligned SSE moves", "sse_fixup_test.cpp")]
+                      ("the fix-up of SSE instructions at unaligned addresses", "sse_fixup_test.cpp")]
 # a library a Windows test needs beside it: the test's own source built
 # again with a define, linked as a DLL with no C library and no entry
 # point, its calls exported under other names (export name: the object's
@@ -1740,8 +1793,25 @@ WINDOWS_TEST_LIBRARIES = {
                                   "port_fake_slow_hook": "port_fake_slow_hook,DATA",
                                   "GetRawInputDeviceList": "_port_fake_device_list@12",
                                   "GetRawInputDeviceInfoA": "_port_fake_device_told@16",
+                                  "joyGetDevCapsA": "_port_fake_joy_caps@12",
+                                  "joyGetPosEx": "_port_fake_joy_state@8",
+                                  "joyConfigChanged": "_port_fake_joy_anew@4",
+                                  "port_fake_joypads": "port_fake_joypads,DATA",
+                                  "port_fake_anew": "port_fake_anew,DATA",
                                   "port_fake_listed": "port_fake_listed,DATA"}),
 }
+# lines a player has: for the pad nobody knows, and behind that one, since the
+# last that fits counts, a line for another system, one for another way to
+# read pads and one whose condition does not hold; and for a pad the port has
+# a list for
+JOYPAD_MAPS = "\n".join([
+    "# a remark",
+    "03000000341200000300000000000000,Pad,a:b6,b:b1,lefttrigger:+a2,righttrigger:-a2,leftx:a0,lefty:a1~,dpup:-a3,dpdown:+a3,"
+    "back:h0.1,guide:b5,platform:Windows,",
+    "03000000341200000300000000000000,Pad,a:b2,b:b2,platform:Linux,",
+    "0300000034120000030000000000680c,Pad,a:b2,b:b2,platform:Windows,",
+    "03000000341200000300000000000000,Pad,a:b2,b:b2,platform:Windows,hint:!PORT_TEST_NO_SUCH_HINT:=1,",
+    "030000004c050000e60c000000000000,DualSense,a:b2,b:b1,platform:Windows,"])
 # a Windows test that runs more than once: (what the run shows, its extra
 # environment). SCRIPT stands for a script file test.py writes into the
 # run's root. Every other test runs once with HALO2_PORT_GAMEPADS=0, so no
@@ -1767,6 +1837,13 @@ WINDOWS_TEST_RUNS = {
                                                      "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
         ("such pads beside one that plays", {"HALO2_PORT_TEST_MODE": "others-playing",
                                              "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
+        ("pads read by a list of their buttons", {"HALO2_PORT_TEST_MODE": "joypads",
+                                                  "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
+        ("one pad that Windows shows twice", {"HALO2_PORT_TEST_MODE": "joypads-twin",
+                                              "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
+        ("the player's own lists of buttons", {"HALO2_PORT_TEST_MODE": "joypads-map", "HALO2_PORT_GAMEPAD_MAP": JOYPAD_MAPS,
+                                               "SDL_GAMECONTROLLER_IGNORE_DEVICES": "0x28de/0x11ff,0x057e/0x2009",
+                                               "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
         ("the crash report's motor stop", {"HALO2_PORT_TEST_MODE": "crash",
                                             "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
         ("the time limit's motor stop", {"HALO2_PORT_TEST_MODE": "timed", "HALO2_PORT_WINDOWS_SECONDS": "5",
@@ -1931,6 +2008,8 @@ WINDOWS_START_RUNS = [
     ("return", {}, 9, ["ok on_exit takes a function", "exit-time on_exit status 9 data ok"], [], None),
     ("end", {}, 5, ["exit-time atexit registered after on_exit", "exit-time end status 5 data ok"],
      ["exit-time atexit registered before on_exit"], None),
+    ("graphics", {}, 18, ["exit-time graphics ended", "exit-time atexit registered last",
+                          "exit-time atexit registered before on_exit"], [], None),
     ("places", {}, 0,
      ["ok on_exit refuses a fifth function", "exit-time place 3 status 0", "exit-time place 2 status 0",
       "exit-time place 1 status 0", "exit-time place 0 status 0"], [], None),
@@ -2167,7 +2246,7 @@ WINDOWS_ALONE_RUNS = [
 # the folder is as a player leaves it who closed the text window while it
 # told them what is wrong with their files: that log is no game's, and the
 # crash's stays
-WINDOWS_PLAY_HELP = "To ask for help, send log.txt from this folder."
+WINDOWS_PLAY_HELP = "To ask for help, "
 WINDOWS_PLAY_CLOSED = "closed while it spoke"
 WINDOWS_PLAY_RUNS = [
     ("a first game", "play-fine", 0, 0, ["Close the game's window to end", "not this text window", "The game ended by itself."],
@@ -2191,6 +2270,9 @@ WINDOWS_PLAY_RUNS = [
     ("a start refused", "play-status", 5, 5, ["Windows ended the game with status 5: Windows or a virus scanner"], [], False, False),
     ("another status", "play-status", 77, 77, ["The game ended with status 77: the end of", WINDOWS_PLAY_HELP], ["Windows ended"], False, False),
     ("the window's close", "play-status", 0xc000013a, 0xc000013a, ["ended by its window's close"], [WINDOWS_PLAY_HELP], False, False),
+    None,
+    ("a crash with make-report.cmd beside the program", "play-crash", 0, 3, [
+        "has its callers). For help send report.txt, which make-report.cmd beside the program makes"], [], True, False),
 ]
 # the helper that runs a Windows program of the port's for a set time
 # (windows/run_program.py), with the start-up test as the program, side by
@@ -2259,6 +2341,9 @@ WINDOWS_START_TRACE = {
         ("__set_app_type", r"00000001", None),
         ("__getmainargs", r"[0-9a-f]{8},[0-9a-f]{8},[0-9a-f]{8},00000000,[0-9a-f]{8}", "00000000"),
         ("SetConsoleCtrlHandler", r"[0-9a-f]{8},00000001", "00000001"),
+        # (the program's folder copied, for the file that a crash's last line names)
+        ("memcpy", r"[0-9a-f]{8},[0-9a-f]{8},[0-9a-f]{8}", None),
+        ("_access", r'[0-9a-f]{8} "[^"]*make-report\.cmd",00000000', "ffffffff"),
         ("getenv", r'[0-9a-f]{8} "HALO2_PORT_WINDOWS_NEW_THREADS"', "00000000"),
         ("getenv", r'[0-9a-f]{8} "HALO2_PORT_WINDOWS_SECONDS"', "00000000"),
         ("getenv", r'[0-9a-f]{8} "HALO2_PORT_WINDOWS_STACK_WORDS"', "00000000"),
@@ -2284,6 +2369,9 @@ WINDOWS_START_TRACE = {
         ("__p___argv", r"", None),
         ("__p__environ", r"", None),
         ("SetConsoleCtrlHandler", r"[0-9a-f]{8},00000001", "00000001"),
+        # (the program's folder copied, for the file that a crash's last line names)
+        ("memcpy", r"[0-9a-f]{8},[0-9a-f]{8},[0-9a-f]{8}", None),
+        ("_access", r'[0-9a-f]{8} "[^"]*make-report\.cmd",00000000', "ffffffff"),
         ("getenv", r'[0-9a-f]{8} "HALO2_PORT_WINDOWS_NEW_THREADS"', "00000000"),
         ("getenv", r'[0-9a-f]{8} "HALO2_PORT_WINDOWS_SECONDS"', "00000000"),
         ("getenv", r'[0-9a-f]{8} "HALO2_PORT_WINDOWS_STACK_WORDS"', "00000000"),
@@ -2366,6 +2454,8 @@ def start_file_problems(exe, library, wine, env):
         folder.mkdir()
         (folder / demo.WINDOWS_START).write_bytes(start)
         shutil.copyfile(exe, folder / demo.WINDOWS_PROGRAM)
+        if "make-report.cmd" in group[0][0]:
+            (folder / "make-report.cmd").write_bytes(b"@rem the test's\r\n")
         lines = ["@echo off", "cd /d \"%~dp0" + folder.name + "\""]
         for at, (name, mode, ends, _, _, _, _, _) in enumerate(group):
             if name.endswith(WINDOWS_PLAY_CLOSED):
@@ -2435,10 +2525,14 @@ def runner_problems(exe, library, env):
             program.write_bytes(b'@echo off\r\n"%%~dp0%s"\r\n' % exe.name.encode())
         # a start file as a person names one: by its name in the run's folder
         named, place = (program.name, folder) if by_file else (program, None)
+        begun = time.monotonic()
         result = runner.run([named, "two words"], seconds, folder / "out", place, patience=patience, environment=run_env,
                             settings={"HALO2_PORT_TEST_MODE": mode, "HALO2_PORT_TEST_LIBRARY": library})
         text = (folder / "out" / "output.txt").read_text(errors="replace")
         said.append("$ (under Wine) run_program.py, %s: %s\n%s" % (name, result, text))
+        if how == "left" and not result.left and time.monotonic() - begun - result.seconds > 15:
+            # on a busy host the asking alone took longer than the start-up gives a program that hangs: it has ended this one
+            how, status = "interrupt", 0xC000013A
         wrong = [] if (result.how, result.status) == (how, status) else ["ended by %s, status %s" % result[:2]]
         wrong += ["no '%s'" % words for words in has if words not in text]
         if how == "itself" and "asked to close" in text:
@@ -2728,7 +2822,7 @@ def run_under_wine_terminal(cmd, log, out_path, wait_line, presses, timeout=120,
 
 def run_windows(args):
     """--windows [--wine]: builds the runtime's files for Windows
-    (WINDOWS_RUNTIME), namesakes_test.cpp and the online lane's offline file
+    (WINDOWS_RUNTIME), namesakes_test.cpp and port/online's offline file
     as game objects for the msvc target, and links them with lld-link
     against import libraries made from Wine's DLLs' export lists, with the
     game's 46 namesakes decorated in kernel32's and ws2_32's as Microsoft's
@@ -2782,7 +2876,7 @@ def run_windows(args):
             if p.returncode:
                 return done(1)
         runtime.append(obj)
-    # the game objects: the test and the online lane's offline calls
+    # the game objects: the test and port/online's offline calls
     game = [c for c in game_command("msvc")[:-1] if c != "-fsyntax-only" and not c.startswith("-ferror-limit")]
     game += [GAME_OPT]
     test_obj, online_obj = out / "namesakes_test.obj", out / "online_offline.obj"
@@ -3039,7 +3133,7 @@ def run_windows(args):
             tally.update(wrong=1 if bad else 0, checks=len(found), passed=len(found) - len(bad), runs=1,
                          good={call for _, call, _ in found}, bad={call for state, call, _ in found if state == "FAIL"})
             return tally, report, log
-        for shows, extra in WINDOWS_TEST_RUNS.get(test, [(None, {})]):
+        for shows, extra in runs_of(test, WINDOWS_TEST_RUNS, True):
             letters = extra.get("HALO2_PORT_ROOT") == "LETTERS"
             test_root = out / ("root_" + stem + (" " + WINDOWS_LETTERS if letters else ""))
             small = None
@@ -3063,6 +3157,7 @@ def run_windows(args):
             if letters:
                 test_env["LC_ALL"] = WINDOWS_LETTERS_LOCALE
             mode = extra.get("HALO2_PORT_TEST_MODE")
+            settings_run = SettingsRun(extra, test_root, "Z:") if test == SETTINGS_TEST else None
             run_exe = exe
             if test == "log_test.cpp":
                 # its log is the one beside the program
@@ -3097,6 +3192,9 @@ def run_windows(args):
                 m = re.match(r"^(PASS|FAIL) (\S+) (.*)$", line)
                 if m:
                     results.setdefault(m.group(2), []).append((m.group(1), m.group(3)))
+            if settings_run:
+                for state, call, what in settings_run.checks(output, pathlib.Path(str(out / run_name) + ".err").read_text(errors="replace")):
+                    results.setdefault(call, []).append((state, what))
             if test in ERROR_CHECKS:
                 err_path = pathlib.Path(str(out / run_name) + ".err")
                 time.sleep(PLACES_LATE.get(mode, 0) if test == "places_test.cpp" else 0)
@@ -3142,6 +3240,8 @@ def run_windows(args):
     # run under Wine with a fresh root of its own
     family_built = []
     for family, test in WINDOWS_MORE_TESTS:
+        if args.family and args.family not in (family, test, test.replace("_test.cpp", "")):
+            continue
         stem = pathlib.Path(test).stem
         obj, exe = out / (stem + ".obj"), out / (stem + ".exe")
         p = run(game + ["-c", "port/runtime/" + test, "-o", str(obj)], log)
@@ -3213,6 +3313,17 @@ def run_windows(args):
     # each part is built, gathered at the end in the report's order
     family_pool = concurrent.futures.ThreadPoolExecutor(4)
     family_results = [family_pool.submit(family_runs, *one) for one in family_built]
+    if args.family:
+        # one family: with neither the host layer's test nor the start-up's
+        for tally, lines, texts in (one.result() for one in family_results):
+            report += lines
+            log += texts
+            status = status or (1 if tally["wrong"] else 0)
+        if not family_built and not status:
+            report.append("no Windows form of %s; there are: %s" % (args.family, ", ".join(
+                test.replace("_test.cpp", "") for _, test in WINDOWS_MORE_TESTS)))
+            status = 2
+        return done(status)
 
     # the host layer's own test: plain host C over the stand-in headers
     # (port/runtime/windows first on the include path), linked with

@@ -1257,6 +1257,11 @@ READY_STILL, READY_KEPT = 1.2, 0.7
 # run's. The scripts are written for a first start, so the runner brings the
 # focus to the row the first step there names, with moves of its own.
 MAIN_MENU = 0x6
+# The games list puts its focus back on its first entry, a new game, when a
+# game goes off it, which one does whose answers come two seconds apart
+# (port/online/README.md, "The game's own limits"). The runner then moves it down again, as
+# a person would, so many times at the most for a step.
+GAMES_LIST, FINDS_MOST = 0xd, 20
 PROGRAM_STOPS = "program stops"     # {program stops} in a step's comment: the program ends there, without a word
 READY_COMMENT = "# made by port/menus/run.py when the game is ready for it: "
 
@@ -1416,10 +1421,10 @@ class StepDriver:
         self.marked = self.stands = False
         self.turns_level = self.turns_menus = None
         self.pictures, self.number, self.new_at, self.still_at = pictures, None, None, None
-        self.kept, self.moves = kept, []
+        self.kept, self.moves, self.finds = kept, [], []
         self.prober = None      # a settings.Probe: measures before a step that names a measurement
         self.film = self.stood = None       # (what films.read_film gave last; how long a step had waited as a film began)
-        self.films = showing.Films(lambda: self.put({"text": "+0 tap " + showing.BUTTON, "line": None}))
+        self.films = showing.Films(self.end_film)
         self.stopped = False    # (the step {program stops} was made)
 
     def see(self, now, top, row, tick):
@@ -1493,6 +1498,22 @@ class StepDriver:
         self.made_at, self.turns_then = now, self.turns
         return True
 
+    def find_again(self, step, now, second):
+        """Whether STEP waits for a game on the games list whose focus is
+        back on a row above it, and a tap down was made: no step of the
+        script's (its line is None)."""
+        want = (step["row"] or (None,))[0]
+        if step["screen"] != GAMES_LIST or want is None or not self.row or None in self.row:
+            return False
+        row, rows = self.row
+        if row >= want or rows < want or len(self.finds) >= FINDS_MOST or now - self.row_at < READY_ROW or \
+                not self.ready(dict(step, row=None, probe=None), now):
+            return False
+        self.finds.append([round(second, 2), step["line"]])
+        self.put({"text": "+0 tap dpad-down", "line": None})
+        self.made_at, self.turns_then = now, self.turns
+        return True
+
     def pass_film(self, now, second):
         """While a film plays every wait stands still, and a button ends the
         film as soon as the game takes one for it. A step's own wait goes on
@@ -1512,6 +1533,11 @@ class StepDriver:
             self.clock.hold(self.who, now)
         self.hold_from = now
         return True
+
+    def end_film(self):
+        """The tap that ends a film, but for one that a measurement watches."""
+        if self.prober is None or not (self.prober.active and self.prober.name.startswith("film ")):
+            self.put({"text": "+0 tap " + showing.BUTTON, "line": None})
 
     def put(self, step):
         self.add(step["text"] + "\n")
@@ -1552,7 +1578,7 @@ class StepDriver:
             if self.hold_from is None:
                 self.hold_from = now
                 self.clock.hold(self.who, now)
-            if self.move(step, now, second) or now - self.hold_from < (
+            if self.move(step, now, second) or self.find_again(step, now, second) or now - self.hold_from < (
                     READY_LEVEL if step["level"] else self.most + (measuring.PROBE_MOST if step.get("probe") else 0)):
                 return
             self.failed.append(step["line"])
@@ -1616,6 +1642,10 @@ def ready_words(ready):
         text += "; the main menu opened on row %d of %d, the choice made last in the kept preferences: %d move%s of " \
                 "the runner's own brought the focus to row %d for line %d" % (
                     moves[0][2], moves[0][4], len(moves), "" if len(moves) == 1 else "s", moves[0][3], moves[0][5])
+    finds = ready.get("finds")
+    if finds:
+        text += "; the games list lost its focus to its first entry: %d move%s of the runner's own brought it back for " \
+                "line %s" % (len(finds), "" if len(finds) == 1 else "s", ", ".join(sorted(set(str(f[1]) for f in finds))))
     if ready.get("films"):
         text += "; films in front of the screens, which no step's wait counts: %s" % ", ".join(
             "from %.1f s to %s" % (a, "the end" if b is None else "%.1f s" % b) for a, b in ready["films"])
@@ -2593,6 +2623,23 @@ def write_table(name, run_dir, out_dir, steps, settings, names, since=None, watc
 BLACK_PART = 300
 
 
+def black_presses(presses):
+    """The presses that left a black picture. A level fades in from black,
+    and the newest picture before the first step in it can be of that fade:
+    a press that took the last screen away for a level is held to the
+    picture after the next press instead, when there is one."""
+    def is_black(r):
+        frame = r.get("frame") or {}
+        return frame.get("lit", 0) * BLACK_PART < frame.get("pixels", 0)
+    out = []
+    for i, r in enumerate(presses):
+        began = r.get("top before") is not None and r.get("top after") is None
+        after = presses[i + 1] if began and i + 1 < len(presses) else {}
+        if is_black(r) and (not after.get("frame") or is_black(after)):
+            out.append(r)
+    return out
+
+
 def path_faults(d):
     """Everything in a path's table that says its run did not go as its
     script is written, in words (none: the path is good): how the run
@@ -2641,8 +2688,7 @@ def path_faults(d):
         out.append("%d d-pad press%s moved more than once, the first line %s (%s)" % (
             len(twice), "" if len(twice) == 1 else "es", twice[0]["line"], twice[0]["note"]))
     # (a screen can be open and read its presses with nothing drawn)
-    black = [r for r in d["presses"] if r.get("frame") and r["frame"].get("lit", 0) * BLACK_PART <
-             r["frame"].get("pixels", 0)]
+    black = black_presses(d["presses"])
     if black:
         out.append("%d press%s left a black picture, the first line %s (%s)" % (
             len(black), "" if len(black) == 1 else "es", black[0]["line"], black[0]["note"]))
@@ -3737,7 +3783,8 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
                         lambda text: driver.put({"text": text.rstrip("\n"), "line": None}), program.address,
                         lambda m: sess and read_word(m, sess + MANAGER_SESSION),
                         put=lambda at, data: write_memory(game, at, data), page=lambda: read_page(mem, base),
-                        members=lambda: read_members(mem, sess), shared=driver.clock.shared)
+                        members=lambda: read_members(mem, sess), shared=driver.clock.shared,
+                        front=lambda: (driver.top, driver.row) if driver.top is not None else None)
                 if driver is not None and tapped is None:
                     tapped = {"second": second(), "lines": driver.lines}
                     driver.clock.begin(driver.who, t0)
@@ -3872,6 +3919,7 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
             "ended": ended, "settings": None if driver is None or driver.prober is None else driver.prober.results,
             "ready": None if driver is None else {
                 "made": driver.made, "failed": driver.failed, "most": driver.most, "moves": driver.moves,
+                "finds": driver.finds,
                 "films": driver.films.played}}
 
 

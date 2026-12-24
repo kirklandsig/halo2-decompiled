@@ -104,6 +104,9 @@ void PORT_HOST_CALL port_host_player_say(const char *prefix, const char *text)
 { fprintf(stderr, "SAY|%s%s\\n", prefix, text); fflush(stderr); }
 void PORT_HOST_CALL port_host_player_note(const char *prefix, const char *text)
 { fprintf(stderr, "%s%s\\n", prefix, text); fflush(stderr); }
+void port_player_say_end(const char *prefix, const char *text);
+void port_player_say_end(const char *prefix, const char *text)
+{ fprintf(stderr, "END|%s%s\\n", prefix, text); fflush(stderr); }
 int port_root_folder(char *folder, size_t size);
 int port_root_folder(char *folder, size_t size)
 {
@@ -117,14 +120,27 @@ int port_root_folder(char *folder, size_t size)
 int PORT_HOST_CALL port_host_path(const char *console_path, char *host_path, size_t size)
 {
 	const char *folder = getenv("HALO2_PORT_DRIVE_D");
-	(void)console_path;
-	snprintf(host_path, size, "%s/maps", folder ? folder : "none");
+	char *at;
+	snprintf(host_path, size, "%s/%s", folder ? folder : "none", console_path + sizeof("d:"));
+	for (at = host_path + strlen(host_path); at > host_path && at[-1] != ':'; at--)
+		if (at[-1] == '\\\\')
+			at[-1] = '/';
 	return 0;
 }
+void port_link_map_given_up(const char *path, int ends);
 int main(void)
 {
 	const char *folder = getenv("HALO2_PORT_DRIVE_D");
+	char *given_up = getenv("PORT_TEST_GIVEN_UP");
 	printf("main ran [%s]\\n", folder ? folder : "");
+	while (given_up)
+	{
+		char *end = strchr(given_up, '|');
+		if (end)
+			*end++ = 0;
+		port_link_map_given_up(given_up, !getenv("PORT_TEST_RUNS"));
+		given_up = end;
+	}
 	return 0;
 }
 """
@@ -723,6 +739,61 @@ def check_asking(check, image):
     check("a folder with no maps folder", ended(Place("bare", image).start("ask:%s" % bare), "There is no maps folder in"))
 
 
+# what the program says at its end of each map the game gave up: (the file, what is done to it, the words)
+def hole(data):
+    middle = len(data) // 2 & ~7
+    return data[:middle] + b"\0" * 64 + data[middle + 64:]
+
+
+GIVEN_UP = [("shared.map", hole, "shared.map is damaged: its contents do not agree with the checksum in it"),
+            ("a.map", lambda data: data[:0x2d0] + b"\1\2\3\4" + data[0x2d4:], "a.map is damaged: "),
+            ("b.map", lambda data: data[:-1], "b.map is cut short: 2055 of its 2056 bytes are there"),
+            ("mainmenu.map", lambda data: hole(data).replace(BUILD, b"02.01.07.4998".ljust(len(BUILD), b"\0")),
+             "mainmenu.map is of build 02.01.07.4998 of the game, and this program loads 02.09.27.09809 alone"),
+            ("d.map", lambda data: data[:0x175] + b"\1" + data[0x176:0x188] + b"another" + data[0x18f:],
+             "d.map and shared.map are of two different discs"),
+            ("c.map", None, "there is no c.map in ")]
+
+
+def check_given_up(check, name, said):
+    """SAID: what the program said, by file; whole.map is not among the ones it speaks of"""
+    for file, _, words in GIVEN_UP:
+        lines = [line for line in said(file) if words in line]
+        check("%s: a map the game gave up, %s" % (name, file), len(lines) == 1 and lines[0].startswith("END|port link: game data: ") and
+              ("dirty or damaged disc" in lines[0] or "cut short" in lines[0]) and "opy " in lines[0], file, said(file))
+    check("%s: a whole map, and one of another drive" % name, said("single_player_shared.map") == [], said("single_player_shared.map"))
+
+
+def spoiled(path):
+    """a copy of the game in which each of those files is as the game gives it up"""
+    files = game_files()
+    for file, change, _ in GIVEN_UP:
+        if change:
+            files["maps/" + file] = change(files.get("maps/" + file) or files["maps/single_player_shared.map"])
+    return make_folder(path, files)
+
+
+def check_damaged(check, image):
+    p = Place("given up", image)
+    folder = spoiled(p.base / "my game")
+
+    def said(*files):
+        got = p.start(folder, PORT_TEST_GIVEN_UP="|".join("d:\\maps\\" + f for f in files) + "|t:\\maps\\a.map")
+        return [line for line in got[2].splitlines() if line.startswith("END|")]
+    check_given_up(check, "Linux", said)
+    got = p.start(folder, PORT_TEST_GIVEN_UP="d:\\maps\\shared.map|d:\\maps\\a.map")
+    lines = got[2].splitlines()[-2:]
+    check("Linux: two maps, one window", lines[0].startswith("END|port link: game data: shared.map is damaged") and
+          lines[1].startswith("port link: game data: a.map is damaged"), got)
+    got = p.start(folder, PORT_TEST_GIVEN_UP="d:\\maps\\shared.map|d:\\maps\\a.map|d:\\maps\\shared.map", PORT_TEST_RUNS="1")
+    lines = got[2].splitlines()[-2:]
+    check("Linux: while the game runs, a window for each file, once", got[2].count("shared.map is damaged") == 1 and
+          [line.startswith("SAY|port link: game data: ") for line in lines] == [True, True], got)
+    whole = make_folder(p.base / "whole", game_files())
+    got = p.start(whole, PORT_TEST_GIVEN_UP="|".join("d:\\maps\\" + f for f, change, _ in GIVEN_UP if "maps/" + f in game_files()))
+    check("Linux: a whole copy, given up for the disk's sake", got[0] == 0 and got[2] == "", got)
+
+
 def in_terminal(p, typed):
     """a start in a terminal, with a line typed for each question"""
     master, slave = pty.openpty()
@@ -850,7 +921,12 @@ def check_windows(check, link, port):
         ("large image", base, "ask:" + w(base / "large.iso"), [], {}),
         ("plain", base, w(base / "cut.iso"), [], {}),
         ("saves", new, "ask:" + w(whole), [], {"HALO2_PORT_ROOT": "", "LOCALAPPDATA": w(base / "local")}),
-        ("saves again", new, "ask", [], {"HALO2_PORT_ROOT": "", "LOCALAPPDATA": w(base / "local")})]
+        ("saves again", new, "ask", [], {"HALO2_PORT_ROOT": "", "LOCALAPPDATA": w(base / "local")}),
+        ("said before", base, w(base / "damaged"), [], {"PORT_TEST_GIVEN_UP": "d:\\maps\\shared.map", "PORT_TEST_RUNS": "1",
+                                                         "HALO2_PORT_DATA_SAID": "1"})]
+    damaged = spoiled(base / "damaged")
+    cases += [("given up " + f, base, w(damaged), [], {"PORT_TEST_GIVEN_UP": "d:\\maps\\" + f})
+              for f in [f for f, _, _ in GIVEN_UP] + ["single_player_shared.map"]]
     batch = ["@echo off"]
     for name, folder, setting, answers, more in cases:
         at = w(base / name)
@@ -898,6 +974,10 @@ def check_windows(check, link, port):
           listing(old)["drives/u/profile/name"] == b"mine", got("saves"), sorted(saves))
     check("Windows: and only once", went("saves again", whole) and "older version" not in got("saves again")[2],
           got("saves again"))
+    check("Windows: a window for it, though the start file showed the look's lines",
+          "SAY|port link: game data: shared.map is damaged" in got("said before")[2] and
+          "\nport link: game data: b.map is cut short" in "\n" + got("said before")[2], got("said before"))
+    check_given_up(check, "Windows", lambda f: [x for x in got("given up " + f)[2].splitlines() if x.startswith("END|")])
     return "%d starts" % len(cases)
 
 
@@ -916,7 +996,7 @@ def main():
         plain, checked = pool.map(lambda c: build(port, c), (False, True))
         jobs = [pool.submit(check_images, check, plain), pool.submit(check_wrong, check, plain),
                 pool.submit(check_stopped, check, plain), pool.submit(check_asking, check, plain),
-                pool.submit(check_terminal, check, plain)]
+                pool.submit(check_terminal, check, plain), pool.submit(check_damaged, check, plain)]
         reads, rounds = check_random(check, checked)
         windows = "left out" if args.no_wine else check_windows(check, load_link(), port)
         for job in jobs:

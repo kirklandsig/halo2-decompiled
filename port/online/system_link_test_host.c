@@ -214,6 +214,19 @@ void PORT_LINK_TEST_CALL port_link_test_exit(int status)
 	ExitProcess((unsigned int)status);
 }
 
+/* the time limit ends the program through exit, on a thread of its own
+   (port/runtime/windows/start.c). The start-up object the test takes the
+   place of (port/link/start.cpp) leaves there before the game's static
+   destructors, which would close the connections of a game that is still
+   being played; so does this */
+extern int __cdecl on_exit(void (__cdecl *function)(int status, void *data), void *data);
+
+static void __cdecl end_before_destructors(int status, void *data)
+{
+	(void)data;
+	port_link_test_exit(status);
+}
+
 /* the filter in place before the test's: the start-up's crash report */
 static long (__stdcall *next_filter)(void *information);
 
@@ -278,6 +291,7 @@ void PORT_LINK_TEST_CALL port_link_test_report_faults(void)
 		port_sse_fixup_install();
 	}
 	next_filter = (long (__stdcall *)(void *))SetUnhandledExceptionFilter(fault_report);
+	on_exit(end_before_destructors, 0);
 }
 
 #else

@@ -2,7 +2,7 @@
 
 Two tables for work on the port's picture and pace: **where the game counts on a picture of 640 by 480 dots**, and
 **what of the game moves by its update, by the drawn picture or by the clock**. Every address is a function of the
-console's program; the source has it under `function_<address>` in the file beside it. A `g_` name is a variable.
+console's program; the source marks it with a line `@retail 0x...` in the file beside it. A `g_` name is a variable.
 
 The tests in this folder are listed in `port/README.md`; the one that counts the second table in the running program is
 at the end of this page.
@@ -99,7 +99,7 @@ code's numbers is not enough: a larger or wider picture needs one scale and one 
 |---|---|---|---|---|---|
 | 0x1396c7 | new_hud_anchors.cpp | the HUD's anchors: corners of the safe area, middle, crosshair, a followed point | right as soon as the safe area is | - | - |
 | 0x13a690, 0x22aa16 | new_hud_state_and_layouts.cpp, new_hud_text_drawing.cpp | which of three HUD sizes (window under 640 or 480 dots) and its offsets from the maps | a half window can count as a whole one | a quarter window (960 by 720) counts as a whole screen | - |
-| 0x24e59f, 0x24e9c7, 0x24ecae, 0x162550 | the files of these names | names and arrows over players: size and distance from the edge in dots, the letters by the number of windows | - | a third as large | nearer the edge, else right |
+| 0x24e59f, 0x24e9c7, 0x24ecae, 0x162550 | hud_marker_projection.cpp, hud_marker_pointer.cpp, hud_marker_icons.cpp, player_hud_markers.cpp | names and arrows over players: size and distance from the edge in dots, the letters by the number of windows | - | a third as large | nearer the edge, else right |
 | 0x15e530 | game_engine_shared_rules.cpp | messages, 300 dots to each side; the font by the number of windows | - | narrow and small | - |
 | 0x1f070, 0x1fa50 | render_device.cpp | text: letters dot by dot | - | a third as large | - |
 | 0x235d69, 0x2360c3 | ui_drawing_and_resources.cpp | a menu's parts in depth, around the middle of the given rectangle | right with the right rectangle | parts a third as far apart | - |
@@ -223,6 +223,8 @@ between two updates, 60 pictures show a smooth turn and a walk in 30 steps.
 | `python3 port/compat/update_rate_test.py` | the second table. Without game data: that it finds a function of each kind in a small program of its own |
 | `python3 port/compat/start_order_test.py --tag TAG` | whether the order of the game's start-up code matters in a linked program |
 | `python3 port/compat/game_build_blocks_test.py`, `console_data_test.py`, `two_forms_test.py` | places where a newer compiler would do something else with the game's source than the console's did |
+| `python3 port/compat/evaluation_order_test.py` | every expression of the game's source whose parts C++ leaves unordered, each part followed through the functions it calls: that no part writes what another one reads. It builds nothing and takes about a minute. A place it names needs the console's order written out under `GAME_BUILD`, or a row in its `KNOWN` with the reason why the order does not matter |
+| `python3 port/compat/same_code.py COMMIT` | nothing by itself: it builds every game file from COMMIT's source and from this one, with the player's flags, and names each function whose code differs, with the new names carried over (`docs/RENAMES.tsv`). For a clean-up that is to change no behaviour: the console's checker does not see the lines under `GAME_BUILD`. About two minutes; it checks itself first |
 | `port/compat/host_differences_test.c`, `msvc_runtime_test.cpp` | the C library as the game meets it (`port/README.md`) |
 
 The count in the running game needs a program with a call at the start of each function, a script for the gamepad that

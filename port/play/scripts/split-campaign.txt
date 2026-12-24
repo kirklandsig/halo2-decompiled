@@ -1,0 +1,34 @@
+# port/play/scripts/split-campaign.txt: a scripted gamepad (port/runtime's
+# format) for two players on one copy: from start-up through the main menu's
+# split screen entry to its lobby, the lobby switched from a custom game to
+# the campaign (the fourth row of its settings), and the campaign begun. The
+# first level offered there is the third of the list, the first one that two
+# can play. The second gamepad is plugged in by its first press. With --drive
+# the driver makes these presses as the screens come, and walks the second
+# player after the first (drive.py's SHARED, second.py).
+# The second gamepad's profile is a new one, and its keyboard leads to that
+# profile's own screen, which B leaves. Times are seconds after the game's
+# input start-up; a tap is down for one read of the game, however slow.
+30    tap start-button           # title screen: start
+50    tap a-button               # choose profile: A on the new profile (the first entry)
+65    tap start-button           # profile name keyboard: start (ends it with the offered name)
+85    tap dpad-down              # main menu: down one entry (to the second)
+90    tap dpad-down              # main menu: down one more (to the third, split screen)
+95    tap a-button               # main menu: A on the third entry
+115   pad 2 tap a-button         # sign-in screen: the second player's A
+130   pad 2 tap a-button         # choose profile: the second player's A on the new profile (the first entry)
+145   pad 2 tap start-button     # profile name keyboard: the second player's start
+160   pad 2 tap b-button         # the new profile: B, back to the sign-in screen
+175   tap a-button               # sign-in screen: A (both players go to the lobby)
+195   tap dpad-right             # lobby: to its second entry, the settings
+200   tap a-button               # lobby: A on the settings
+215   tap dpad-down              # lobby's settings: down one row
+219   tap dpad-down              # lobby's settings: down one more
+223   tap dpad-down              # lobby's settings: down to the fourth row, the campaign for two
+228   tap a-button               # lobby's settings: A on it; the lobby comes back
+245   tap a-button               # lobby: A on the settings again (the focus stayed there)
+260   tap dpad-down              # lobby's settings: down to the second row, the difficulty
+265   tap a-button               # lobby's settings: A on it
+280   tap a-button               # choose difficulty: A on the entry offered (the second of four)
+300   tap dpad-left              # lobby: to its first entry, the start
+305   tap a-button               # lobby: A on the start; the level follows after a count of some seconds

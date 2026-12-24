@@ -193,6 +193,7 @@ static void port_vertex_constants_set(int address, void const *data, DWORD count
 	if (!data)
 		return;
 	port_push_run();
+	port_draw_held_run();
 	for (i = 0; i < count; i++)
 	{
 		long slot = (long)address + 96 + (long)i;
@@ -225,6 +226,7 @@ PORT_GFX_EXPORT(D3DDevice_LoadVertexShaderProgram, "_D3DDevice_LoadVertexShaderP
 void WINAPI port_D3DDevice_LoadVertexShaderProgram(DWORD const *program, DWORD address)
 {
 	port_push_run();
+	port_draw_held_run();
 	port_graphics.vertex_program = program;
 	port_graphics.vertex_program_address = address;
 	port_program_load(program, address);
@@ -240,6 +242,7 @@ PORT_GFX_EXPORT(D3DDevice_SelectVertexShaderDirect, "_D3DDevice_SelectVertexShad
 void WINAPI port_D3DDevice_SelectVertexShaderDirect(D3DVERTEXATTRIBUTEFORMAT *attributes, DWORD address)
 {
 	port_push_run();
+	port_draw_held_run();
 	port_graphics.vertex_attributes = attributes;
 	port_graphics.vertex_program_address = address;
 	port_program_select(address);

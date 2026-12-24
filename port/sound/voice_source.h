@@ -2,7 +2,7 @@
    voice engine (port/online) with the talkers the game plays on the
    speakers, and mixed into the device's stream at each talker's own mix
    bins, so every output carries it with the game's sound. Host C; the
-   engine calls the first four, the mixer the last. */
+   engine calls the first five, the mixer the last. */
 #ifndef PORT_SOUND_VOICE_SOURCE_H
 #define PORT_SOUND_VOICE_SOURCE_H
 
@@ -43,13 +43,21 @@ void SOUND_VOICE_CALL sound_voice_enable(unsigned talker, int on);
    give way). A talker starts to play when it holds 120 ms, or when its
    first sample has waited that long. When its queue runs dry it plays
    nothing and waits again: for 60 ms when that was in the middle of a word,
-   and then a little longer before the next talk. A game's talker that has held more than it needs for six seconds
-   leaves as much out of its pauses (voice_source.c). Samples fed at a moment
-   play after the sound the device has rendered up to that moment. */
+   and then a little longer before the next talk. A game's talker that has
+   held more than it needs for six seconds leaves as much out of its pauses
+   (voice_source.c). Samples fed at a moment play after the sound the device
+   has rendered up to that moment. */
 void SOUND_VOICE_CALL sound_voice_feed(unsigned talker, const int16_t *samples, unsigned count);
 
 /* The samples the talker holds and has not played. */
 unsigned SOUND_VOICE_CALL sound_voice_held(unsigned talker);
+
+/* The milliseconds until the talker has played all that it holds, its wait
+   before a talk counted; 0 when it has just run dry in the middle of a
+   word; -1 when nothing of a talk is there. An engine that holds later
+   pieces back for a missing one gives the missing one up when this gets
+   low. */
+int SOUND_VOICE_CALL sound_voice_left(unsigned talker);
 
 /* The mixer's call, under the device's lock, once for every block it
    renders, after the game's voices and streams and before the input

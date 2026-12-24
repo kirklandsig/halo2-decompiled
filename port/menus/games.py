@@ -24,6 +24,8 @@ when the next life began) and its end. A step of a script asks for a verdict in 
     {page N}           the results screen shows its page N (1 to 6)
     {session N}        waits until the session has N machines; {session N host} until this copy is its host too, {session N
                        guest} until another is
+    {film comes}       the film over an idle title or main menu opens after the game's own wait and is left to its end;
+                       {film ends BUTTON} ends one with a press, {film stays away} wants none (idle_film)
     {campaign WHAT}    a campaign's step did what the game's own code says (campaign_steps)
 
 What each setting should do is read out of the game's source; test.py holds the offsets here to it.
@@ -38,6 +40,7 @@ import struct
 import time
 import zlib
 
+import films as showing
 import settings as measuring
 from settings import block, word
 
@@ -93,7 +96,12 @@ HUDS, HUD_SIZE, HUD_SENSOR = "g_new_hud_drawn_statuses", 0x270, 0x3f      # what
 LINE, SCENE_AT, LINE_AT, TEXT, TEXT_SIZE = "g_cutscene_globals", 0x5, 0x18, "g_text_draw_state", 0x20      # (SCENE_AT: a scene runs)
 # (text_set_color darkens a colour that is brighter than 0.68 in all three parts)
 LINE_COLOUR = tuple(x * 0.68 / 0.76078433 for x in (0.76078433, 0.92941177, 1.0))
-NAMES = (OPTIONS, ENGINE, PLAYERS, STORE, HUDS, LINE, TEXT, ROWS, ROW_COUNT)
+# the menus' own time, the time of the last press, the music that was asked for (all in the window manager), the time the
+# last film was over, and how long the title and the main menu wait for a film (attract_movie_due)
+MENUS, MENU_TIME, LAST_PRESS, MUSIC, LAST_FILM, IDLE_WAIT = measuring.MANAGER, 0x20, 0x24, 0x1248, "g_attract_mode_idle_start_time", "g_attract_mode_delay"
+FILM_SLACK, FILM_LONGEST = 500, 900.0                    # milliseconds, and seconds
+NAMES = (OPTIONS, ENGINE, PLAYERS, STORE, HUDS, LINE, TEXT, ROWS, ROW_COUNT, LAST_FILM, IDLE_WAIT)
+WAYS_BACK = {0: "with the first of its side", 1: "in waves", 2: "each for itself"}        # setting 0x19
 WAIT_SLACK, BACK_SLACK, CLOCK_SLACK = 3, 40, 1.5         # ticks, ticks (a slow frame is many of them) and seconds
 
 
@@ -175,13 +183,16 @@ class Rules:
                 return              # (the game that is over, seen once more on the way out)
             raw = got["variant"]
             self.now = {"bytes": raw[measuring.ENGINE_AT:].hex(), "began": tick, "players": len(got["players"]),
-                        "rounds": [], "deaths": [], "hills": [], "finish": None, "over": None}
+                        "rounds": [], "deaths": [], "hills": [], "alive": [], "finish": None, "over": None}
             self.games.append(self.now)
         self.now["over"] = tick
         self.now["table"] = [list(p["table"]) for _, p in sorted(got["players"].items())]
         self.now["players"] = max(self.now["players"], len(got["players"]))
         self.rounds(got, tick)
         self.lives(got, tick)
+        sides = sorted([p["team"], i, p["unit"] != -1] for i, p in got["players"].items())
+        if got["going"] == 1 and (not self.now["alive"] or self.now["alive"][-1][1:] != [got["round"], sides]):
+            self.now["alive"].append([tick, got["round"], sides])
         hills = self.now["hills"]
         if got["going"] == 1 and (not hills or hills[-1][:2] != [got["round"], got["hill"][0]]):
             # (the tick it came, from what is left of its time)
@@ -205,6 +216,8 @@ class Rules:
             now["began"] = got["began"]
             if tick - got["began"] >= TICKS:            # what stands at the map's places as the round begins, and as it ends
                 now.setdefault("came", got["stands"])
+                if got["guest"]:
+                    now.setdefault("found", [tick, got["clock"]])
             now["went"] = got["stands"]
         elif now["ended"] is None and "went" in now:            # (a round has its number a second before it begins)
             self.end(now, got, tick)
@@ -220,7 +233,7 @@ class Rules:
     def end(self, entry, got, tick):
         """A round that is over: its clock and scores as it ended."""
         playing = [p for p in got["players"].values() if p["lives"] != 0 or p["unit"] != -1]      # (not out of lives)
-        entry.update(ended=tick, clock=got["clock"], left=len(playing), teams=sorted(set(p["team"] for p in playing if p["team"] >= 0)),
+        entry.update(ended=tick, clock=got["clock"], guest=got["guest"], left=len(playing), teams=sorted(set(p["team"] for p in playing if p["team"] >= 0)),
                      **self.scores(got))
 
     def lives(self, got, tick):
@@ -297,10 +310,17 @@ def judge_end(game, asked):
         got = [wins_of(b, teams) - (wins_of(a, teams) if a else 0) for a, b in tied]
         out.append(("a tie", "nobody wins the round, and another follows", "%d of %d tied rounds won; %d rounds in all" % (
             sum(n > 0 for n in got), len(got), len(rounds)), not any(got) and rounds[-1] is not tied[-1][1]))
-    timed = [(r["ended"] - r["began"]) / TICKS for r, why in zip(whole, whys) if why == "time"]
+    # (the clock is the host's. A guest counts ticks of its own from the moment it came in, more of them than the host's clock
+    # where the host is slow and fewer where it is slow itself, so there only the clock can be held: it ran down to 0)
+    timed = [r for r, why in zip(whole, whys) if why == "time"]
     if timed:
-        out.append(("the clock", "%d s a round" % values[0xa], ", ".join("%.1f s" % t for t in timed),
-                    all(abs(t - values[0xa]) <= CLOCK_SLACK for t in timed)))
+        lasted = [(r["ended"] - (r["found"][0] if r.get("guest") and r.get("found") else r["began"])) / TICKS for r in timed]
+        out.append(("the clock", "%d s a round" % values[0xa], ", ".join(
+            "from %d s as this guest came in to %d, in %.1f s of its own" % (r["found"][1], r["clock"], t)
+            if r.get("guest") and r.get("found") else
+            "%.1f s" % t for r, t in zip(timed, lasted)),
+            all(r["clock"] <= 0 < r["found"][1] <= values[0xa] if r.get("guest") and r.get("found") else
+                abs(t - values[0xa]) <= CLOCK_SLACK for r, t in zip(timed, lasted))))
     scored = [r for r, why in zip(whole, whys) if why == "score"]
     if scored:
         out.append(("the score", "%d to win" % limit_of(values), "; ".join(
@@ -369,26 +389,42 @@ def judge_hills(game, seconds):
             bool(stood) and all(abs(n - seconds * TICKS) <= WAIT_SLACK for n in stood) if seconds else not stood)
 
 
+def wait_of(d, game, values, teams):
+    """The wait game_engine_player_death gives death D of GAME, in ticks. With teams setting 0x19 says how: 0 with the first of its
+    own side that is to come back (player_join_team_respawn), 1 at the round's next whole number of waits, 2 each for itself."""
+    base = values[0x11] * TICKS
+    more = (values[0x12] * TICKS if d["own"] else 0) + d["owes"]
+    least, most, way = max(more, TICKS), max(base + more, TICKS), values.get(0x19, 2) if teams else 2
+    if way == 1 and base:
+        now = d["tick"] - next((r["began"] for r in game["rounds"] if r["number"] == d["round"]), 0)
+        due = (now // base + 1) * base
+        while due < now + least:
+            due += base
+        return due - now
+    if way == 0:
+        left = [o["tick"] + o["asked"] - d["tick"] for o in game["deaths"] if o is not d and o["asked"] is not None and
+                o["round"] == d["round"] and o["team"] == d["team"] and o["tick"] <= d["tick"]]
+        most = min([n for n in left if n > 0 and least <= n < most] or [most])
+    return most
+
+
 def judge_deaths(game, values, teams):
     """The waits for the next life and the lives of a game's deaths (game_engine_player_death, player_is_out_of_lives)."""
     out, deaths = [], [d for d in game["deaths"] if d["asked"] is not None]
-    base = values[0x11] * TICKS
-
-    def wait(d):
-        return max(base + (values[0x12] * TICKS if d["own"] else 0) + d["owes"], TICKS)
     if deaths:
-        # (with teams the game may bring a team's players back together, setting 0x19: only its own way is judged)
-        plain = [d for d in deaths if not teams or values.get(0x19) == 2]
-        wrong = [d for d in plain if abs(d["asked"] - wait(d)) > WAIT_SLACK]
-        out.append(("respawn time", "setting 0x11 at %d s, 0x12 at %d s more for the player's own doing" % (
-            values[0x11], values[0x12]), "%d deaths, waits of %s s" % (len(deaths), ", ".join(sorted(set(
+        wrong = [d for d in deaths if abs(d["asked"] - wait_of(d, game, values, teams)) > WAIT_SLACK]
+        out.append(("respawn time", "setting 0x11 at %d s, 0x12 at %d s more for the player's own doing%s" % (
+            values[0x11], values[0x12], ", 0x19 at %d: %s" % (values[0x19], WAYS_BACK[values[0x19]]) if teams else ""),
+            "%d deaths, waits of %s s" % (len(deaths), ", ".join(sorted(set(
                 "%.1f%s" % (d["asked"] / TICKS, " (own)" if d["own"] else "") for d in deaths)))), not wrong))
         owed = [d["owes"] for d in deaths if d["owes"]]
         if owed:
             out.append(("betrayal", "setting 0x1a: %d s more for each" % values[0x1a], "%s s owed" % ", ".join(
                 "%.1f" % (n / TICKS) for n in owed), values[0x1a] and all(n % (values[0x1a] * TICKS) == 0 for n in owed)))
         back = [d for d in deaths if d["back"] is not None]
-        if back:
+        if game.get("alive") and places_of(game["alive"][-1][2], values, teams):
+            out += judge_active(game, deaths, values, teams)
+        elif back:
             late = [d["back"] - d["tick"] - d["asked"] for d in back]
             out.append(("the next life", "as the wait is over", "%d came, %.1f to %.1f s after it" % (
                 len(back), min(late) / TICKS, max(late) / TICKS), -WAIT_SLACK <= min(late) and max(late) <= BACK_SLACK))
@@ -405,6 +441,49 @@ def judge_deaths(game, values, teams):
                     "; ".join("player %d has %d of %d" % row for row in rows), all(shows == asks for _, shows, asks in rows)))
     if values[0x10] and game["deaths"]:
         out.append(judge_lives(game, values[0x10]))
+    return out
+
+
+def places_of(players, values, teams):
+    """How many players of each side may play at once, {side: number}, where fewer than it has: by setting 0x5a
+    (player_respawn_is_queued: so many, of each side with teams) and 0x6f (player_respawn_is_balance_limited: with teams no side more than the smallest
+    has, and never fewer than two). PLAYERS: [side, player, whether it plays] of each. The side is None without teams."""
+    sides, caps = [side for side, _, _ in players], {}
+    for side in set(sides) if teams else (None,):
+        size = sides.count(side) if teams else len(sides)
+        least = [values[0x5a]] if values[0x5a] else []
+        if teams and values.get(0x6f) and len(set(sides)) > 1:
+            least.append(max(2, min(map(sides.count, set(sides)))))
+        if least and min(least) < size:
+            caps[side] = min(least)
+    return caps
+
+
+def judge_active(game, deaths, values, teams):
+    """A side with more players than may play at once (places_of): nobody comes in while so many of it play, and the wait
+    for the next life runs only while a place is free for the player (game_engine_update_player_respawn): whoever died before it goes first."""
+    out, looks = [], [(tick, players, places_of(players, values, teams)) for tick, _, players in game["alive"]]
+
+    def play(players, side):
+        return sum(on for of, _, on in players if side in (None, of))
+    for side, most in sorted(looks[-1][2].items(), key=str):
+        grew = [play(b, side) for (_, a, _), (_, b, caps) in zip(looks, looks[1:]) if side in caps and play(b, side) > play(a, side)]
+        mine, kept, wrong = [d for d in deaths if side in (None, d["team"])], 0, []
+        for d in mine:
+            end, ran = game["over"] if d["back"] is None else d["back"], 0
+            for (tick, players, caps), after in zip(looks, [look[0] for look in looks[1:]] + [end]):
+                died = dict((o["player"], o["tick"]) for o in deaths if o["tick"] <= tick)
+                first = [i for of, i, on in players if not on and i != d["player"] and side in (None, of) and
+                         (died.get(i, -1), i) < (d["tick"], d["player"])]
+                if side not in caps or play(players, side) + len(first) < caps[side]:
+                    ran += max(0, min(after, end) - max(tick, d["tick"]))
+            kept += end - d["tick"] > d["asked"] + BACK_SLACK
+            if ran > d["asked"] + BACK_SLACK or d["back"] is not None and ran < d["asked"] - BACK_SLACK:
+                wrong.append("player %d waited %.1f s with a place free" % (d["player"] + 1, ran / TICKS))
+        out.append(("players at once", "%d of %s" % (most, "all" if side is None else "side %d" % side),
+                    "%d at the most as one came in; %d of %d had to wait for a place%s" % (
+                        max(grew or [0]), kept, len(mine), "".join("; " + w for w in wrong)),
+                    bool(mine) and max(grew or [0]) <= most and not wrong))
     return out
 
 
@@ -826,15 +905,18 @@ def kills(probe, times, spares=False, hits=False):
     fired, hurt, falls, whole, down, who, struck, strikes, quiet = 0, False, [], {}, False, None, -99, False, probe.tick
     wanted = feet(probe)[1]
     fire, melee = (measuring.BUTTONS[wanted["actions"][n]] for n in (7, 4))
-    began = read(probe.mem, probe.at)
-    began = began["players"][player_at(probe)]["score"] if began and player_at(probe) is not None else 0
+    began = None
     while done < times and probe.now < most:
         got, level, me = read(probe.mem, probe.at), Level(probe), player_at(probe)
         if not got or me is None or got["going"] != 1:
+            if got and me is not None and began is not None:    # (the last one may have ended the round, or the game)
+                done = max(done, got["players"][me]["score"] - began)
             if got and got["finish"]:
                 break
             yield probe.ticks(10)
             continue
+        if began is None:
+            began = got["players"][me]["score"]
         fired += 4 / TICKS if down else 0
         if spares and (hurt or fired >= times):
             break
@@ -889,8 +971,6 @@ def kills(probe, times, spares=False, hits=False):
         walker.stop()
     probe.pad_line("up %s" % fire)
     yield probe.ticks(5)
-    if got and me is not None and got["finish"]:        # (the last one may have ended the game)
-        done = max(done, got["players"][me]["score"] - began)
     if hits:
         now = read(probe.mem, probe.at)
         values, engine = values_of({"bytes": now["variant"][measuring.ENGINE_AT:].hex()})
@@ -1051,6 +1131,8 @@ def steps(probe, name):
     what, asked = name.split(" ", 1)
     if what == "session":
         yield from session(probe, asked)
+    elif what == "film":
+        yield from idle_film(probe, asked)
     elif what == "page":
         most = probe.now + 4
         yield lambda: str(probe.page()) == asked or probe.now > most
@@ -1151,6 +1233,84 @@ def session(probe, asked):
                      got["members"], "" if got["members"] == 1 else "s", got["players"], "" if got["players"] == 1 else "s",
                      "hosts" if got["hosts"] else "is a guest", "leads" if got["leads"] else "does not lead", probe.now - began),
                  right())])
+
+
+def idle_film(probe, asked):
+    """{film comes}, {film ends BUTTON}, {film stays away}: the film the game opens over its title and its main menu once
+    nobody has pressed for a while (attract_movie_due), left to its end or ended by one press of the step's gamepad, and
+    another screen of the menus, over which none comes."""
+    def number(name, at=0):
+        base = probe.at(name)
+        return word(probe.mem, base + at) if base else None
+
+    def shown():
+        return showing.read_film(probe.mem, probe.at(showing.FILM)) is not None
+
+    def idle():
+        """The menus' own time since the last press, or since the last film was over (whichever came later)."""
+        return number(MENUS, MENU_TIME) - max(number(MENUS, LAST_PRESS), number(LAST_FILM))
+
+    def music():
+        return number(MENUS, MUSIC) == 1
+
+    def picture():
+        """(the picture the film is at, how many it has)."""
+        movie = number(showing.FILM, showing.FILM_PLAYS)
+        return (word(probe.mem, movie + 0xc), word(probe.mem, movie + 0x8)) if movie else (0, 0)
+    wait, seen = number(IDLE_WAIT) or 0, {"idle": 0, "at": (0, 0), "music": None, "quiet": 0}
+    # (the game opens none while it still copies maps, and the menus' own time is behind the clock on a slow machine)
+    most = probe.now + wait / 1000.0 * 2.5
+
+    def look():
+        """Keeps the last reading from before the film; whether one has opened (or none has in that time)."""
+        if shown():
+            return True
+        now = idle()
+        if music():
+            seen["quiet"] = now + 100
+        seen.update(idle=now, music=music(), front=(probe.front() if probe.front else None))
+        return probe.now > most or asked.startswith("stays") and now >= wait + 10000
+    yield look
+    if asked.startswith("stays"):
+        probe.said([("the film", "none over this screen", "one came" if shown() else "none, %.1f s after the last press" % (
+            seen["idle"] / 1000.0), not shown() and seen["idle"] >= wait)])
+        return
+    if not shown():
+        probe.said([("the film", "after %.1f s with no press" % (wait / 1000.0), "none in %.1f s" % (seen["idle"] / 1000.0), False)])
+        return
+    out = [("the film", "after %.1f s with no press" % (wait / 1000.0), "after %.1f s" % (seen["idle"] / 1000.0),
+            abs(seen["idle"] - wait) <= FILM_SLACK),
+           ("the music", "over before the film", "it plays" if seen["music"] else "silent for the last %.1f s" % (
+               (seen["idle"] - seen["quiet"]) / 1000.0), not seen["music"] and seen["quiet"] > 0)]
+    before, began, front = seen["at"], probe.now, seen["front"]
+    if asked != "comes":
+        button = asked.split()[1]
+        yield lambda: probe.now > began + 5 or not shown()
+        at = picture()
+        out.append(("the film", "goes on until a press", "at picture %d of %d" % at if shown() else "it was over by itself", shown()))
+        probe.pad_line("tap " + button)
+        pressed = probe.now
+        yield lambda: not shown() or probe.now > pressed + 10
+        out.append(("the press", "ends the film", "after %.1f s" % (probe.now - pressed) if not shown() else "it goes on", not shown()))
+    else:
+        last = [before]
+
+        def over():
+            if shown():
+                last[0] = picture()
+            return not shown() or probe.now > began + FILM_LONGEST
+        yield over
+        at, count = last[0]
+        out.append(("the film", "to its last picture, and over by itself", "%d of %d pictures in %.1f s%s" % (
+            at, count, probe.now - began, ", and it still plays" if shown() else ""), not shown() and count and at >= count - 5))
+    closed = probe.now
+    yield lambda: music() or probe.now > closed + 20
+    out.append(("the music", "again after the film", "%.1f s after it" % (probe.now - closed) if music() else "silent", music()))
+    yield lambda: probe.now > closed + 5
+    out.append(("the screen", "the one the film came over, with the same row", "%s, and %s before" % tuple(
+        "none" if x is None else "screen 0x%x, row %s" % (x[0], x[1]) for x in (probe.front and probe.front(), front)),
+        front is not None and probe.front() == front))
+    probe.said(out)
 
 
 def results_page(mem, screen):

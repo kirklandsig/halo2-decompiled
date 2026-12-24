@@ -84,30 +84,45 @@ struct port_spirv
 	                                  1.3 and its two capabilities) */
 };
 
+/* room for n words more; 0 with no memory */
+static __attribute__((noinline)) int port_more(struct port_spirv *s, struct port_words *w, size_t n)
+{
+	size_t room = w->room ? 2 * w->room : 1024;
+	uint32_t *more;
+	while (room < w->count + n)
+		room *= 2;
+	more = realloc(w->words, room * sizeof(uint32_t));
+	if (!more)
+	{
+		s->failed = 1;
+		return 0;
+	}
+	w->words = more;
+	w->room = room;
+	return 1;
+}
+
 static void port_put(struct port_spirv *s, struct port_words *w, uint32_t word)
 {
-	if (w->count == w->room)
-	{
-		size_t room = w->room ? 2 * w->room : 256;
-		uint32_t *more = realloc(w->words, room * sizeof(uint32_t));
-		if (!more)
-		{
-			s->failed = 1;
-			return;
-		}
-		w->words = more;
-		w->room = room;
-	}
+	if (w->count == w->room && !port_more(s, w, 1))
+		return;
 	w->words[w->count++] = word;
 }
 
-/* an instruction: its operation and operands (the word count is put first) */
-static void port_op(struct port_spirv *s, struct port_words *w, uint32_t code, int n, uint32_t const *operands)
+/* an instruction: its operation and operands (the word count is put first).
+   A level's shaders are some millions of words, written while the game
+   waits */
+static inline void port_op(struct port_spirv *s, struct port_words *w, uint32_t code, int n, uint32_t const *operands)
 {
+	uint32_t *to;
 	int i;
-	port_put(s, w, ((uint32_t)(n + 1) << 16) | code);
+	if (w->room - w->count < (size_t)n + 1 && !port_more(s, w, (size_t)n + 1))
+		return;
+	to = w->words + w->count;
+	to[0] = ((uint32_t)(n + 1) << 16) | code;
 	for (i = 0; i < n; i++)
-		port_put(s, w, operands[i]);
+		to[i + 1] = operands[i];
+	w->count += (size_t)n + 1;
 }
 
 #define PORT_OP(s, w, code, ...) \
@@ -246,10 +261,21 @@ static uint32_t port_bin(struct port_spirv *s, uint32_t code, uint32_t type, uin
 	return id;
 }
 
-static uint32_t port_add(struct port_spirv *s, uint32_t a, uint32_t b) { return port_bin(s, OP_FADD, s->t_float, a, b); }
-static uint32_t port_sub(struct port_spirv *s, uint32_t a, uint32_t b) { return port_bin(s, OP_FSUB, s->t_float, a, b); }
-static uint32_t port_mul(struct port_spirv *s, uint32_t a, uint32_t b) { return port_bin(s, OP_FMUL, s->t_float, a, b); }
-static uint32_t port_exact(struct port_spirv *s, uint32_t id);
+/* a result no later step may be joined with (decoration 42,
+   NoContraction): the host device's compiler then does each multiply and
+   add as written. Every sum, difference, product and quotient of the shaders
+   is marked: with the combiners' left to it, a compiler took
+   A x B + (1 - A) x C in another order, and about one pixel in a million
+   came out a step from the software path's (combine_test.cpp) */
+static uint32_t port_exact(struct port_spirv *s, uint32_t id)
+{
+	PORT_OP(s, &s->notes, OP_DECORATE, id, 42);
+	return id;
+}
+
+static uint32_t port_add(struct port_spirv *s, uint32_t a, uint32_t b) { return port_exact(s, port_bin(s, OP_FADD, s->t_float, a, b)); }
+static uint32_t port_sub(struct port_spirv *s, uint32_t a, uint32_t b) { return port_exact(s, port_bin(s, OP_FSUB, s->t_float, a, b)); }
+static uint32_t port_mul(struct port_spirv *s, uint32_t a, uint32_t b) { return port_exact(s, port_bin(s, OP_FMUL, s->t_float, a, b)); }
 
 /* one over a number, by the card's own division (port_over is the exact
    one). The interface lets a card round a division up to two and a half
@@ -268,15 +294,6 @@ static uint32_t port_card_over(struct port_spirv *s, uint32_t b)
 		port_bin(s, OP_BITWISE_AND, s->t_int, port_un(s, OP_BITCAST, s->t_int, b), port_i(s, 1))));
 }
 static uint32_t port_cmp(struct port_spirv *s, uint32_t code, uint32_t a, uint32_t b) { return port_bin(s, code, s->t_bool, a, b); }
-
-/* a result no later step may be joined with (decoration 42,
-   NoContraction): the host device's compiler then does each multiply and
-   add as written */
-static uint32_t port_exact(struct port_spirv *s, uint32_t id)
-{
-	PORT_OP(s, &s->notes, OP_DECORATE, id, 42);
-	return id;
-}
 
 static uint32_t port_neg(struct port_spirv *s, uint32_t a)
 {
@@ -424,17 +441,36 @@ static int port_corner_row(int r, int *in_record)
 typedef char port_check_corner_rows[PORT_PIXEL_RECORD_PLANE == 4 && PORT_PIXEL_RECORD_LOD_PLANES == 12 &&
 	PORT_PIXEL_RECORD_Z_PLANE == PORT_PIXEL_RECORD_LOD_PLANES + 48 && PORT_PIXEL_CORNER_FOG == 28 &&
 	PORT_PIXEL_CORNER_X == 30 && PORT_PIXEL_CORNER_Y == 31 ? 1 : -1];
+/* Every device passes 64 parts from one shader to the next; the rows are 92.
+   A device that has no more than it must (port_shader_few_parts) gets the
+   colours, the coordinates and the fog row, 28 parts, and in the place of the
+   flat rows one whole number: the vector in the corners' buffer where the
+   triangle's record begins, from which the fragment shader reads those rows
+   itself. The numbers are the same either way */
+static int port_shader_few;
+void port_shader_few_parts(int few)
+{
+	port_shader_few = few;
+}
+/* the location of that number: the first flat row's */
+#define PORT_FEW_LOCATION 6
+typedef char port_check_record_vectors[PORT_PIXEL_RECORD % 4 == 0 && PORT_PIXEL_RECORD_LODS % 4 == 0 &&
+	PORT_PIXEL_RECORD_LOD_PLANES % 4 == 0 && PORT_PIXEL_TRIANGLE_FLOATS % 4 == 0 ? 1 : -1];
+
 uint32_t *port_shader_vertex(size_t *count)
 {
 	struct port_spirv s;
-	uint32_t outputs[PORT_CORNER_VECTORS], interface[PORT_CORNER_VECTORS + 1], function, i;
+	uint32_t outputs[PORT_CORNER_VECTORS], interface[PORT_CORNER_VECTORS + 2], function, i, n = 0, number = 0;
 	uint32_t t_floats, t_block, p_block, p_float, p_in_int, corners, vertex_index;
 	uint32_t index, triangle, which, start, corner, record;
 	port_spirv_start(&s);
 	for (i = 0; i < PORT_CORNER_VECTORS; i++)
 	{
+		outputs[i] = 0;
+		if (port_shader_few && ((i >= 7 && i <= 9) || i >= 11))
+			continue;
 		outputs[i] = port_variable(&s, s.p_out_vec4, 3);
-		interface[i] = outputs[i];
+		interface[n++] = outputs[i];
 		if (i == 0)
 			PORT_OP(&s, &s.notes, OP_DECORATE, outputs[i], 11, 0);      /* BuiltIn Position */
 		else
@@ -442,13 +478,22 @@ uint32_t *port_shader_vertex(size_t *count)
 		if ((i >= 7 && i <= 9) || i >= 11)
 			PORT_OP(&s, &s.notes, OP_DECORATE, outputs[i], 14);         /* Flat */
 	}
+	if (port_shader_few)
+	{
+		uint32_t p_out_int = port_id(&s);
+		PORT_OP(&s, &s.globals, OP_POINTER, p_out_int, 3, s.t_int);      /* Output */
+		number = port_variable(&s, p_out_int, 3);
+		PORT_OP(&s, &s.notes, OP_DECORATE, number, 30, PORT_FEW_LOCATION);
+		PORT_OP(&s, &s.notes, OP_DECORATE, number, 14);                 /* Flat */
+		interface[n++] = number;
+	}
 	/* the vertex's number (the draw's first vertex counted in: three a
 	   triangle, from the triangle's number in the buffer, graphics_vulkan.c) */
 	p_in_int = port_id(&s);
 	PORT_OP(&s, &s.globals, OP_POINTER, p_in_int, 1, s.t_int);           /* Input */
 	vertex_index = port_variable(&s, p_in_int, 1);
 	PORT_OP(&s, &s.notes, OP_DECORATE, vertex_index, 11, 42);           /* BuiltIn VertexIndex */
-	interface[PORT_CORNER_VECTORS] = vertex_index;
+	interface[n++] = vertex_index;
 	/* the corners' buffer, as the fragment shader's: a block of floats,
 	   read only, set 0, binding 5 */
 	t_floats = port_id(&s);
@@ -467,7 +512,7 @@ uint32_t *port_shader_vertex(size_t *count)
 	PORT_OP(&s, &s.notes, OP_DECORATE, corners, 34, 0);                 /* DescriptorSet 0 */
 	PORT_OP(&s, &s.notes, OP_DECORATE, corners, 33, 5);                 /* Binding 5 */
 	function = port_id(&s);
-	port_spirv_head(&s, 0, function, interface, PORT_CORNER_VECTORS + 1);
+	port_spirv_head(&s, 0, function, interface, (int)n);
 	PORT_OP(&s, &s.code, OP_FUNCTION, s.t_void, function, 0, s.t_function);
 	PORT_OP(&s, &s.code, OP_LABEL, port_id(&s));
 	/* the triangle (the vertex's number over three), the corner (what is
@@ -478,10 +523,15 @@ uint32_t *port_shader_vertex(size_t *count)
 	start = port_bin(&s, OP_IMUL, s.t_int, triangle, port_int(&s, PORT_PIXEL_TRIANGLE_FLOATS));
 	corner = port_bin(&s, OP_IADD, s.t_int, start, port_bin(&s, OP_IMUL, s.t_int, which, port_i(&s, PORT_PIXEL_CORNER_FLOATS)));
 	record = port_bin(&s, OP_IADD, s.t_int, start, port_int(&s, PORT_PIXEL_RECORD));
+	if (number)
+		PORT_OP(&s, &s.code, OP_STORE, number, port_bin(&s, OP_SDIV, s.t_int, record, port_i(&s, 4)));
 	for (i = 0; i < PORT_CORNER_VECTORS; i++)
 	{
 		int in_record, at = port_corner_row((int)i, &in_record), c;
-		uint32_t part[4], vector = port_id(&s);
+		uint32_t part[4], vector;
+		if (!outputs[i])
+			continue;
+		vector = port_id(&s);
 		for (c = 0; c < 4; c++)
 		{
 			uint32_t pointer = port_id(&s);
@@ -637,9 +687,10 @@ static uint32_t port_uniform_vector(struct port_fragment *f, int index)
 
 /* ---- single steps, none of them joined with another, and quotients ---- */
 
-static uint32_t port_xadd(struct port_spirv *s, uint32_t a, uint32_t b) { return port_exact(s, port_add(s, a, b)); }
-static uint32_t port_xsub(struct port_spirv *s, uint32_t a, uint32_t b) { return port_exact(s, port_sub(s, a, b)); }
-static uint32_t port_xmul(struct port_spirv *s, uint32_t a, uint32_t b) { return port_exact(s, port_mul(s, a, b)); }
+/* (the same operations, by the names these steps have them under) */
+static uint32_t port_xadd(struct port_spirv *s, uint32_t a, uint32_t b) { return port_add(s, a, b); }
+static uint32_t port_xsub(struct port_spirv *s, uint32_t a, uint32_t b) { return port_sub(s, a, b); }
+static uint32_t port_xmul(struct port_spirv *s, uint32_t a, uint32_t b) { return port_mul(s, a, b); }
 
 static uint32_t port_bool2(struct port_spirv *s, uint32_t code, uint32_t a, uint32_t b)
 {
@@ -2452,9 +2503,9 @@ static uint32_t port_depth_whole_ids(struct port_fragment *f, uint32_t loaded[PO
 	uint32_t row = port_xsub(s, port_extract(s, place, 1), port_f(s, 0.5f));
 	if (f->key->depth == 2)
 	{
-		uint32_t across = port_exact(s, port_mul(s, loaded[7][1], port_exact(s, port_sub(s, column, loaded[7][3]))));
-		uint32_t down = port_exact(s, port_mul(s, loaded[7][2], port_exact(s, port_sub(s, row, loaded[8][0]))));
-		uint32_t over = port_exact(s, port_add(s, port_exact(s, port_add(s, loaded[7][0], across)), down));
+		uint32_t across = port_mul(s, loaded[7][1], port_sub(s, column, loaded[7][3]));
+		uint32_t down = port_mul(s, loaded[7][2], port_sub(s, row, loaded[8][0]));
+		uint32_t over = port_add(s, port_add(s, loaded[7][0], across), down);
 		/* (exact: the depth word hangs on it, and the levels of detail go on
 		   from it) */
 		uint32_t w = port_select(s, port_cmp(s, OP_FGREATER, over, zero), f->w = port_over(s, over), zero);
@@ -2474,9 +2525,9 @@ static uint32_t port_depth_whole_ids(struct port_fragment *f, uint32_t loaded[PO
 	}
 	else
 	{
-		uint32_t across = port_exact(s, port_mul(s, loaded[22][1], port_exact(s, port_sub(s, column, loaded[7][3]))));
-		uint32_t down = port_exact(s, port_mul(s, loaded[22][2], port_exact(s, port_sub(s, row, loaded[8][0]))));
-		uint32_t d = port_exact(s, port_add(s, port_exact(s, port_add(s, loaded[22][0], across)), down));
+		uint32_t across = port_mul(s, loaded[22][1], port_sub(s, column, loaded[7][3]));
+		uint32_t down = port_mul(s, loaded[22][2], port_sub(s, row, loaded[8][0]));
+		uint32_t d = port_add(s, port_add(s, loaded[22][0], across), down);
 		whole = port_ext1(s, GLSL_FLOOR, port_xadd(s, d, port_f(s, 0.5f)));
 		whole = port_select(s, port_cmp(s, OP_FGREATEREQUAL, d, port_f(s, 16777215.0f)), port_f(s, 16777215.0f), whole);
 		whole = port_select(s, port_cmp(s, OP_FLESSEQUAL, d, zero), zero, whole);
@@ -2593,7 +2644,7 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 	struct port_fragment fragment;
 	struct port_fragment *f = &fragment;
 	struct port_spirv *s = &f->s;
-	uint32_t inputs[PORT_FRAGMENT_INPUTS], output, depth_output = 0, frag_coord, interface[PORT_FRAGMENT_INPUTS + 3];
+	uint32_t inputs[PORT_FRAGMENT_INPUTS], output, depth_output = 0, frag_coord, interface[PORT_FRAGMENT_INPUTS + 4], number = 0;
 	uint32_t loaded[PORT_FRAGMENT_INPUTS][4], t_struct, t_array, p_struct, t_image[2], p_sampled[2], p_four_sampled[2] = { 0, 0 }, function, entry;
 	uint32_t out[4], zero, whole = 0;
 	uint32_t dots[PORT_TEXTURE_STAGES], vectors[PORT_TEXTURE_STAGES][3];
@@ -2609,8 +2660,20 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 	   same), the fog factor, the planes of each coordinate over w (flat),
 	   the colour output, the fragment's place (its pixel), and with the
 	   depth on w (or since round 346 on z from the plane) its depth */
+	if (port_shader_few)
+	{
+		uint32_t p_in_int = port_id(s);
+		PORT_OP(s, &s->globals, OP_POINTER, p_in_int, 1, s->t_int);           /* Input */
+		number = port_variable(s, p_in_int, 1);
+		PORT_OP(s, &s->notes, OP_DECORATE, number, 30, PORT_FEW_LOCATION);
+		PORT_OP(s, &s->notes, OP_DECORATE, number, 14);                       /* Flat */
+		interface[n++] = number;
+	}
 	for (i = 0; i < PORT_FRAGMENT_INPUTS; i++)
 	{
+		inputs[i] = 0;
+		if (port_shader_few && ((i >= 6 && i <= 8) || i >= 10))
+			continue;
 		inputs[i] = port_variable(s, s->p_in_vec4, 1);
 		PORT_OP(s, &s->notes, OP_DECORATE, inputs[i], 30, (uint32_t)i);
 		if ((i >= 6 && i <= 8) || i >= 10)
@@ -2722,7 +2785,7 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 	/* with key->weigh, the corners' buffer: a block of vectors of four
 	   floats (one after another, 16 bytes apart; round 240, before of
 	   floats 4 bytes apart), read only, set 0, binding 5 */
-	if (key->weigh)
+	if (key->weigh || port_shader_few)
 	{
 		uint32_t t_vectors = port_id(s), t_block = port_id(s), p_block = port_id(s);
 		PORT_OP(s, &s->globals, OP_RUNTIME_ARRAY, t_vectors, s->t_vec4);
@@ -2776,9 +2839,22 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 	entry = port_id(s);
 	PORT_OP(s, &s->code, OP_LABEL, entry);
 	zero = port_f(s, 0.0f);
+	if (number)
+		number = port_load(s, s->t_int, number);
 	for (i = 0; i < PORT_FRAGMENT_INPUTS; i++)
 	{
-		uint32_t vector = port_load(s, s->t_vec4, inputs[i]);
+		uint32_t vector;
+		if (inputs[i])
+			vector = port_load(s, s->t_vec4, inputs[i]);
+		else
+		{
+			/* the flat row of the triangle's record (above port_shader_vertex) */
+			int in_record, at = port_corner_row(i + 1, &in_record);
+			uint32_t pointer = port_id(s);
+			PORT_OP(s, &s->code, OP_ACCESS, f->p_corner_vector, pointer, f->corners, port_i(s, 0),
+				port_bin(s, OP_IADD, s->t_int, number, port_i(s, at / 4)));
+			vector = port_load(s, s->t_vec4, pointer);
+		}
 		/* round 360: with key->first_lane, the triangle's place in the
 		   corners' buffer and its other flat numbers (input 8) as the
 		   subgroup's first lane has them: the host device shades one

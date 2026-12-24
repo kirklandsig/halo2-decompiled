@@ -21,7 +21,12 @@ how it reads the checkers' reports and how it sorts them against the list;
 and the list itself: each row names a function that is in the file it names.
 
 The two builds compared. states.py's comparison of two runs' lines and of two
-whole states, on made-up ones, and what it gives the two builds.
+whole states, on made-up ones, what it gives the two builds, and the gamepads
+that play by the tick (states_play_test.cpp).
+
+The source's promises. A small program with promises kept and broken
+(promises_test.cpp), built as a checked game file is: a report for each broken
+one, none for the others.
 
 The faults mended. For each one, the game's own file built with the checker
 that found it, and the place run with the values that showed it
@@ -191,6 +196,9 @@ def checked_words(found):
             i += 1
         elif args[i].startswith("--flag="):
             game.append(args[i][len("--flag="):])
+        elif args[i] == "--define":
+            game.append("-D" + args[i + 1])
+            i += 1
         elif args[i] == "--source":
             i += 1
         i += 1
@@ -209,7 +217,7 @@ def link_copy(obj, log):
 
 
 def test_pools(checks, probe, log):
-    found = checks.settings(address=True, undefined=list(checks.UNDEFINED_DEFAULT))
+    found = checks.settings(address=True, undefined=[w for w in checks.UNDEFINED_DEFAULT if w != "promises"])
     driver, link_words, game_words = checked_words(found)
     game = game_command(probe) + driver + game_words
     objects = []
@@ -271,6 +279,48 @@ def test_faults(checks, probe, log):
         got = [f["kind"] for f in checks.findings(p.stdout + "\n" + p.stderr)]
         check(p.returncode == 0 and kind not in got, "fault %d: %s: the console's result, and no %s finding" % (
             number, what, kind), "exit %d, found %s" % (p.returncode, got))
+
+
+def test_promises(checks, probe, log):
+    """The promises of the game's source: port/compat/msvc.h's form of __assume in a checked program, and the reports of
+    promises.c, with a checker's library in the program and without one."""
+    broken = [("promises", "promise_pointer"), ("promises", "promise_case"), ("promises", "s_promise_test::promise_member")]
+    for words, what in ((["null", "promises"], "with the undefined-behaviour checker"), (["promises"], "alone")):
+        found = checks.settings(undefined=words)
+        driver, _, game_words = checked_words(found)
+        stem = OUT / ("promises_%d" % len(words))
+        obj, own = stem.with_suffix(".o"), stem.with_name(stem.name + "_own.o")
+        must(game_command(probe) + driver + game_words + ["-c", "-o", obj, CHECKS / "promises_test.cpp"], log)
+        must(HOST_CC + driver + ["-DPORT_CHECKS_PROMISES", "-c", "-o", own, CHECKS / "promises.c"], log)
+        must(HOST_LINK + driver + ["-o", stem, link_copy(obj, log), own], log)
+        for old in OUT.glob(stem.name + "_log.*"):
+            old.unlink()
+        p = run([stem], log, env={"UBSAN_OPTIONS": "print_stacktrace=1:log_path=%s_log" % stem}, timeout=60)
+        text = "\n".join(f.read_text() for f in sorted(OUT.glob(stem.name + "_log.*")))
+        got = checks.findings(text)
+        names = [(f["kind"], f["function"]) for f in got]
+        want = broken if len(words) > 1 else [(k, n.split("::")[-1]) for k, n in broken]
+        check(p.returncode == 0 and names == want and all(f["count"] == 1 for f in got),
+              "promises, %s: each broken promise of the source is one report, and the program goes on" % what,
+              "exit %d, %s" % (p.returncode, names))
+        check(p.stdout.split("\n")[0] == "kept" and p.stdout.count("reached in promise_case") == 3 and
+              p.stdout.count("reached in") == 3,
+              "promises, %s: a promise that is kept says nothing, and the runtime still hears of an __assume(0)" % what,
+              p.stdout[-300:])
+    p = run([OUT / "promises_1"], log, env={"UBSAN_OPTIONS": "", "ASAN_OPTIONS": ""}, timeout=60)
+    check(p.returncode == 0 and len(checks.findings(p.stderr)) == 3,
+          "promises: with no file named for them the reports go to the standard error", p.stderr[-300:])
+
+
+def test_play(log):
+    """The gamepads that play by the tick in states.py's runs."""
+    program = OUT / "states_play_test"
+    must(HOST_CC[:1] + ["-O1", "-Wall", "-Werror", "-o", program, CHECKS / "states_play_test.cpp"], log)
+    p = run([program], log, timeout=60)
+    lines = p.stdout.splitlines()
+    check(p.returncode == 0 and len(lines) == 6 and all(l.startswith("right ") for l in lines),
+          "states: the gamepads that play hold the same on a tick in every run, press no list open and let go of every button",
+          "exit %d, %s" % (p.returncode, "; ".join(l for l in lines if not l.startswith("right "))))
 
 
 def test_thread(log):
@@ -376,6 +426,11 @@ def test_command(checks):
     check(checks.undefined_words("bounds,alignment") == ["bounds", "alignment"] and
           checks.settings(undefined=["bounds", "alignment"])["tag"] == "u-bounds-alignment",
           "command: --undefined=LIST gives the list")
+    promises = checks.settings(undefined=["promises"])
+    check(promises["override"] is None and promises["link_args"][-2:] == ["--define", "PORT_CHECKS_PROMISES"] and
+          "UBSAN_OPTIONS" in promises["run"] and promises["tag"] == "u-promises" and
+          "PORT_CHECKS_PROMISES" in undefined["link_args"] and "None" not in undefined["override"],
+          "command: the source's promises are asked by a macro and no option of the compiler's", str(promises))
     try:
         checks.undefined_words("everything")
         refused = False
@@ -504,15 +559,18 @@ def test_states(states):
     check(states.fields(bytes(whole), bytes(whole)) == ["fields: 0 of the state's 128 words differ, at 0 kinds of place"],
           "states: two equal states differ in no field")
     # the command: the functions of states.cpp in front of the game's, and the level for the other build alone
-    args = argparse.Namespace(tag="states", jobs=6, data=None, xbe=None, game_opt="2", flag=[])
+    args = argparse.Namespace(tag="states", jobs=6, data=None, xbe=None, game_opt="2", flag=[], play=0)
     usual, env = states.run_command(args, "first", False, ["--seconds", "9"])
     other, _ = states.run_command(args, "other", True, [])
     source = (CHECKS / "host" / "states.cpp").read_text()
     check(all("__wrap_%s" % n in source and "--wrap=" + n.replace("@", "~") in env["CCC_OVERRIDE_OPTIONS"]
               for n in states.NAMES), "states: the command has the linker put states.cpp's functions before the game's")
     linked = sorted(f.name for f in CHECKS.iterdir() if f.suffix in (".c", ".cpp") and "_test" not in f.name)
-    check(linked == ["checks.c"] and states.START.endswith("=port/checks/host/states.cpp"),
+    check(linked == ["checks.c", "promises.c"] and states.START.endswith("=port/checks/host/states.cpp"),
           "states: states.cpp lies deeper than the files every program is linked from", " ".join(linked))
+    check(not any("STATES_PLAY" in w for w in usual), "states: nothing is pressed in a level unless --play asks for it")
+    played = [states.run_command(argparse.Namespace(**dict(vars(args), play=2)), "first", which, [])[0] for which in (False, True)]
+    check(all("HALO2_PORT_CHECKS_STATES_PLAY=2" in cmd for cmd in played), "states: --play gives both builds the same gamepads")
     check("--link-arg=--game-opt" not in usual and "--link-arg=--game-opt" in other and
           usual[usual.index("--tag") + 1] != other[other.index("--tag") + 1] and usual[-2:] == ["--seconds", "9"],
           "states: the two builds have a folder each, and what is asked for the play comes last")
@@ -537,8 +595,10 @@ def main():
             test_command(checks)
             test_states(states)
             test_thread(log)
+            test_play(log)
             test_pools(checks, probe, log)
             test_faults(checks, probe, log)
+            test_promises(checks, probe, log)
         except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
             check(False, "the tests could be built and run", str(error))
     print("%d checks failed" % len(failed) if failed else "all checks passed")

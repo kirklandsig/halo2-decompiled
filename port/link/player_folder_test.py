@@ -242,7 +242,7 @@ def check_needs(check):
                 # what the C library's package brings: the loader, which starts here, and the mathematical part
                 (root / "lib" / "ld-linux.so.2").write_text("#!/bin/sh\nexit 0\n")
                 (root / "lib" / "ld-linux.so.2").chmod(0o755)
-                (root / "usr" / "lib32" / "libm.so.6").write_bytes(b"\x7fELF\x01\x01\x01" + bytes(57))
+                (root / "usr" / "lib32" / "libm.so.6").write_bytes(b"\x7fELF\x01\x01\x01" + bytes(11) + b"\x03" + bytes(45))  # (3: this processor's 32-bit kind)
             for name, (data, program) in files.items():
                 (folder / name).write_bytes(data)
                 (folder / name).chmod(0o755 if program else 0o644)
@@ -274,11 +274,14 @@ def check_changes(check):
                                                                         "named", "start"}, goes ^ marks)
     check("changes: play.sh", maker.changed(linux, maker.LINUX_CHANGES, "f") == linux and "$data" not in linux)
     asked = {"HALO2_PORT_VULKAN_DEVICE": "50% Card (2)"}
-    part = maker.linux_start(asked).split("# the settings this folder was made with\n")[1].split("\n\n")[0]
+    text = maker.linux_start(asked)
+    part = "choose()" + text.split("\nchoose()")[1].split("\n}\n")[0] + "\n}\n"
+    part += text.split("# the settings this folder was made with\n")[1].split("\n\n")[0]
     got = [subprocess.run(["sh", "-c", part + "\nenv"], env=dict(more, PATH="/usr/bin:/bin"), capture_output=True, text=True).stdout
            for more in ({}, {"HALO2_PORT_VULKAN_DEVICE": "mine"})]
     check("changes: a setting", "\nHALO2_PORT_VULKAN_DEVICE=50% Card (2)\n" in "\n" + got[0] and
-          "\nHALO2_PORT_VULKAN_DEVICE=mine\n" in "\n" + got[1] and
+          "\nHALO2_PORT_FILE_FIRST=HALO2_PORT_VULKAN_DEVICE\n" in "\n" + got[0] and
+          "\nHALO2_PORT_VULKAN_DEVICE=mine\n" in "\n" + got[1] and "FILE_FIRST" not in got[1] and
           'if not defined HALO2_PORT_VULKAN_DEVICE set "HALO2_PORT_VULKAN_DEVICE=50%% Card (2)"\n' in
           maker.windows_start(demo, asked), part, got)
 

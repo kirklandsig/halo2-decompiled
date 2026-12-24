@@ -244,7 +244,7 @@ int main(int count, char **words)
 		TEST_CHECK("passed", "without the setting no set is counted", row_is(-1, D3DRS_FILLMODE, 0, 0, 0, 0, 0) &&
 			row_is(-1, D3DRS_SRCBLEND, 0, 0, 0, 0, 0) && row_is(0, D3DTSS_COLORKEYOP, 0, 0, 0, 0, 0));
 		printf("done %d\n", test_failures);
-		return test_failures != 0;
+		return test_end();
 	}
 
 	/* ---- the four kinds ---- */
@@ -456,5 +456,5 @@ int main(int count, char **words)
 		fflush(NULL);
 		_exit(test_failures != 0);
 	}
-	return test_failures != 0;
+	return test_end();
 }

@@ -179,16 +179,19 @@ def followed_text(play, driver, script, opts, difficulty):
 
 
 def with_presses(driver):
-    """The presses of ONLINE_MENUS added to the driver's table: to the one of
-    the copy of its file that plays, which it loads again when it changes."""
-    get = driver.Beside.get
+    """The presses of ONLINE_MENUS added to the driver's table, and the
+    flight of flight.py to its later levels: to those of the copy of its file
+    that plays, which it loads again when it changes."""
+    get, flight = driver.Beside.get, load("driven_flight", os.path.join(HERE, "flight.py"))
 
     def got(self):
         made = get(self)
         if made is not None:
-            table = type(made).menus.__globals__["MENUS"]
+            names = type(made).menus.__globals__
             for number, press in ONLINE_MENUS.items():
-                table.setdefault(number, press)
+                names["MENUS"].setdefault(number, press)
+            if names.get("later"):
+                flight.add(type(made), names["later"])
         return made
     driver.Beside.get = got
 

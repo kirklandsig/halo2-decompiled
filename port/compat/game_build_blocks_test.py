@@ -29,7 +29,11 @@ TESTS = ((1, "the Live player's name"), (2, "the clock's block"), (3, "the empty
          (4, "the pair filter's block"), (5, "the slot a script's behaviour hands on"),
          (6, "the network's shutdown"),
          (7, "a damage report's kind"), (8, "a melee hit's kind"), (9, "a melee hit's kind, for other machines"),
-         (10, "a unit's aiming mode"), (11, "a light's kind with no case"))
+         (10, "a unit's aiming mode"), (11, "a light's kind with no case"), (12, "the waits for memory"),
+         (13, "the fog of a model in the menus"), (14, "a sound's marker"),
+         (15, "a blow's sound"))
+# what a part needs of the port's own code, built for the host
+HOST_SOURCES = {12: ["port/runtime/clock_threads.c", "port/compat/msvc_runtime.c"]}
 
 
 def load(name, path):
@@ -61,32 +65,48 @@ def rename(path):
     path.write_bytes(data)
 
 
-def library_calls(stem):
-    """An assembler file with a function that does nothing for each call of the console's libraries the object leaves open:
-    the number at the end of such a name is the size of the arguments the called function takes off the stack."""
-    names = subprocess.run(["nm", "-u", stem + ".o"], capture_output=True, text=True).stdout.split()
-    calls = [(name, name.rpartition("~")[2]) for name in names if re.fullmatch(r"_\w+~\d+", name)]
+def library_calls(stem, host=()):
+    """An assembler file with a function that does nothing for each call of the console's libraries the object leaves open
+    and no object of HOST has: the number at the end of such a name is the size of the arguments the called function takes
+    off the stack."""
+    def names(objects, which):
+        return subprocess.run(["nm", which] + objects, capture_output=True, text=True).stdout.split()
+    there = set(names(list(host), "--defined-only")) if host else set()
+    calls = [(name, name.rpartition("~")[2]) for name in names([stem + ".o"], "-u")
+             if re.fullmatch(r"_\w+~\d+", name) and name not in there]
     Path(stem + "-calls.s").write_text('.section .note.GNU-stack,"",@progbits\n.text\n' + "".join(
         '.globl "%s"\n"%s": ret $%s\n' % (name, name, size) for name, size in calls))
     return stem + "-calls.s"
 
 
-def build_and_run(command, stem, text=True):
-    """Builds one test at one level, links it for the host and runs it; the last program run, with its output (as bytes
-    with text=False)."""
+def host_objects(sources, stem):
+    """Files of the port built for the host, as port/runtime/test.py builds them, their names written as rename() does."""
+    out = ["%s-host%d.o" % (stem, i) for i in range(len(sources))]
+    for source, name in zip(sources, out):
+        subprocess.run(["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-mstackrealign", "-msse2", "-mfpmath=sse",
+                        "-Iport/platform", "-c", "-o", name, source], check=True)
+        rename(Path(name))
+    return out
+
+
+def build_and_run(command, stem, text=True, sources=()):
+    """Builds one test at one level, links it for the host, with the port's own SOURCES where it needs some, and runs it;
+    the last program run, with its output (as bytes with text=False)."""
+    host = host_objects(sources, stem)
     join = ["clang", "--target=i686-linux-gnu", "-no-pie", "-Wl,--unresolved-symbols=ignore-all", stem + ".o",
-            stem + "-calls.s", "-o", stem, "-lm"]
+            stem + "-calls.s"] + host + ["-o", stem, "-lm"]
     for step in (command + ["-c", "-o", stem + ".o"], join, [stem]):
         if step is join:
             rename(Path(stem + ".o"))
-            library_calls(stem)
+            library_calls(stem, host)
         done = subprocess.run(step, capture_output=True, **({"text": True, "errors": "replace"} if text else {}))
         if done.returncode:
             break
     return done
 
 
-def main(tests=TESTS, source="port/compat/game_build_blocks_test.cpp", number_name="PORT_BLOCK_TEST", title="game build blocks"):
+def main(tests=TESTS, source="port/compat/game_build_blocks_test.cpp", number_name="PORT_BLOCK_TEST", title="game build blocks",
+         sources=HOST_SOURCES):
     """Also console_data_test.py's, with its own parts and file."""
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(ROOT / "port"))
@@ -97,7 +117,7 @@ def main(tests=TESTS, source="port/compat/game_build_blocks_test.cpp", number_na
     with tempfile.TemporaryDirectory() as folder, concurrent.futures.ThreadPoolExecutor(4) as pool:
         base = game_command(probe, source, folder)
         runs = [(what, level, pool.submit(build_and_run, base + flags + ["-D%s=%d" % (number_name, number)],
-                                          "%s/%d%s" % (folder, number, level[1:3])))
+                                          "%s/%d%s" % (folder, number, level[1:3]), True, sources.get(number, ())))
                 for number, what in tests for level, flags in levels]
         for what, level, run in runs:
             done = run.result()

@@ -51,6 +51,7 @@
 #endif
 
 #include "runtime.h"
+#include "host_settings.h"
 
 char port_path_drive(const char *path)
 {
@@ -98,6 +99,12 @@ static const char *port_home_folder(void)
 	pthread_once(&port_home_once, port_home_ask);
 	return port_home;
 }
+
+int port_home_path(char *folder, size_t size)
+{
+	const int length = snprintf(folder, size, "%s", port_home_folder());
+	return length < 0 || (size_t)length >= size ? -1 : 0;
+}
 #else
 /* the folder for the user's own files of a program, where the environment
    does not name it (a service, a task, a start with an environment of its
@@ -128,9 +135,9 @@ static const char *port_local_folder(void)
 
 int port_root_folder(char *folder, size_t size)
 {
-	const char *value = getenv("HALO2_PORT_ROOT");
+	const char *value = port_setting("HALO2_PORT_ROOT");
 	int length;
-	if (value && *value)
+	if (value)
 		length = snprintf(folder, size, "%s", value);
 #ifdef _WIN32
 	/* the user's local application data, as Windows programs keep theirs */
@@ -152,8 +159,8 @@ int port_drive_folder(char letter, char *folder, size_t size)
 	const char *value;
 	int length;
 	snprintf(name, sizeof(name), "HALO2_PORT_DRIVE_%c", letter - 'a' + 'A');
-	value = getenv(name);
-	if (value && *value)
+	value = port_setting(name);
+	if (value)
 		length = snprintf(folder, size, "%s", value);
 	else if (port_root_folder(folder, size) != 0)
 		return -1;

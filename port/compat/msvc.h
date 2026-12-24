@@ -147,8 +147,23 @@ inline unsigned long long operator"" ui64(unsigned long long value) { return val
 #endif
 extern "C" void __cdecl port_assume_reached(const char *file, int line, const char *function)
 	PORT_ASSUME_LABEL;
+#ifndef PORT_CHECKS_PROMISES
 #define __assume(e) \
 	(__builtin_constant_p(e) && !(e) ? port_assume_reached(__FILE__, __LINE__, __FUNCTION__) : (void)0)
+#else
+/* a program built to look for broken promises (port/checks/promises.c) evaluates each one and reports the place; the
+   runtime's own report of an __assume(0), and its stop, are as in every other program */
+#if defined(__USER_LABEL_PREFIX__)
+#define PORT_PROMISE_LABEL __asm__(PORT_ASSUME_PREFIX(__USER_LABEL_PREFIX__) "port_checks_promise")
+#else
+#define PORT_PROMISE_LABEL __asm__("port_checks_promise")
+#endif
+extern "C" void __cdecl port_checks_promise(const char *file, int line, const char *function, const char *text)
+	PORT_PROMISE_LABEL;
+#define __assume(e) \
+	((__builtin_constant_p(e) && !(e) ? port_assume_reached(__FILE__, __LINE__, __FUNCTION__) : (void)0), \
+		(e) ? (void)0 : port_checks_promise(__FILE__, __LINE__, __FUNCTION__, #e))
+#endif
 #endif
 
 /* Functions that wait for another thread by reading plain memory again and
@@ -224,6 +239,26 @@ void __cdecl port_rcpss_xmm0_from(void);   /* rcpss xmm0, a real in memory */
 #define PORT_RSQRTSS_XMM0_FROM(real_in_memory) push dword ptr real_in_memory __asm call port_rsqrtss_xmm0_from __asm movaps xmm0, xmm0
 #define PORT_RCPSS_XMM1_XMM0 call port_rcpss_xmm1_xmm0 __asm movaps xmm1, xmm1
 #define PORT_RCPSS_XMM0_FROM(real_in_memory) push dword ptr real_in_memory __asm call port_rcpss_xmm0_from __asm movaps xmm0, xmm0
+#endif
+
+/* The processor's time stamp counter. The game turns it into seconds with
+   the console's rate as a plain number, 733,333,333 a second
+   (timing_ticks_to_seconds, src/timing_counters_and_fixups.cpp), and waits by
+   it for memory that a late picture still holds: up to a tenth of a second or
+   a second (include/texture_cache_allocation_retry.h). A PC's counter goes
+   several times as fast (four times at 3 GHz), so each of these waits would
+   end that much too soon. The instruction therefore becomes a call of a
+   routine of runtime/clock_threads.c that gives the time at the console's
+   rate, in edx and eax as the instruction does, and keeps every other
+   register and the flags. The two moves tell the compiler which registers the
+   block writes, as above. The game writes the instruction in assembly blocks
+   only. */
+#if defined(__clang__) && defined(__i386__)
+#ifdef __cplusplus
+extern "C"
+#endif
+void __cdecl port_time_stamp(void);
+#define rdtsc call port_time_stamp __asm mov eax, eax __asm mov edx, edx
 #endif
 
 /* The console's headers give every game file the two-argument min and max

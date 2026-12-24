@@ -10,6 +10,7 @@ something, and has a PC that sleeps. This folder tries all of that:
 | `evening.py` | plays the whole game for hours as a person does, and measures it | your copy of the game's data |
 | `trouble.py` | closes the window on every screen, puts the PC to sleep, takes the sound card away, closes or fills the folder of the saves | the same |
 | `campaign.py` | holds a campaign's saves against the game's own rules | the same |
+| `keys.py` | presses every key and button of the window's default map in a real game, and checks what the game did | the same |
 
 No script opens a window you can see. Contents:
 
@@ -21,6 +22,7 @@ No script opens a window you can see. Contents:
 - [What holds the addresses](#what-holds-the-addresses)
 - [A campaign, held against the game's own rules](#a-campaign-held-against-the-games-own-rules)
 - [What the game asks for when a gamepad goes](#what-the-game-asks-for-when-a-gamepad-goes)
+- [Every key, in a real game](#every-key-in-a-real-game)
 
 ## Counters that come round
 
@@ -128,7 +130,8 @@ begins and ends within one long frame is not seen.
   setting and loses a press;
 - the measure of the addresses, and `campaign.py`'s rules against made-up campaigns;
 - `trouble.py`: its way to the first screens, each of its rules, the clock and the card it puts before the
-  game, the program that is gone in the middle of a save, the folders it closes and the small disk it fills.
+  game, the program that is gone in the middle of a save, the folders it closes and the small disk it fills;
+- `keys.py`: that no key of the default map is left out, and each of its rules on made-up readings.
 
 ## Four players
 
@@ -309,3 +312,26 @@ With two out, the dialog names one at a time and closes when both are back.
 Out and in again within one look of the game: nothing is asked. A gamepad
 that arrives in a game is seen, and its start button does nothing there:
 players join in the lobby.
+
+## Every key, in a real game
+
+    python3 port/longrun/keys.py --image build/port/TAG/image-run.elf --data FOLDER --xbe FILE
+    python3 port/longrun/keys.py --image build/port/TAG/windows/image-ucrtbase.exe \
+        --wine-prefix WINEFOLDER --data FOLDER --xbe FILE
+
+The window's own tests show that a key moves the right part of a gamepad. This one shows that the game then
+does what `port/window/README.md` ("The controls") tells the player. No gamepad is there: the window's
+scripted keyboard and mouse do everything, from the title on. One key after another is pressed, and the
+player's own records are read from the game's memory before, during and after it.
+
+| Case | Where | Keys and what must come of them |
+| --- | --- | --- |
+| `keys-campaign` | a campaign level that begins with two weapons and four grenades; the profile is given the levels for that, and the player two grenades of the second kind | the ways, the walk and the crouch at less than full speed; the view with the mouse and with keys; the jump; the shot, the reload with R and with E; the other weapon with 1 and both ways of the wheel; the zoom; the strike; the throw, and the other kind of grenade; the light on and off; the pause screen, its rows, both ways out of it |
+| `keys-shared` | a split screen game of one player | the lobby's settings opened and left with the arrow keys, Enter and Backspace; the list of scores while Tab is held; a weapon off the ground into the left hand with 1 held, a shot from each hand, the left one put down, the one on the ground taken with E held; the pause screen and its rows |
+
+The next press waits until the window has said that it made the one before and 2.5 seconds of the game's own
+time have gone by, so that no two overlap on a slow machine. The script ends with 1 when a key did not do its
+work. Its options and its way of starting the game are those of `trouble.py`.
+
+What it cannot tell is whether a press feels right, and whether the picture shows it. The rules read numbers:
+that the light is on, and not that the wall ahead gets brighter.

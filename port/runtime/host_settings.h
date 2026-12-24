@@ -1,0 +1,69 @@
+/* port/runtime/host_settings.h: a setting's value, as plain C calls for the
+   port's host code.
+
+   Every setting of the port is one line of settings_table.h. Its value is the
+   environment's. The few that a player may put into the settings file
+   (settings.txt) are there too: settings.c reads the file before anything else
+   runs and puts its values into the environment, where the player's own word is
+   not. With neither, the value is the one the reading code has built in.
+
+   The header stands alone and includes no platform type, so host code and game
+   objects can include it, and a program without settings.c too. */
+#ifndef PORT_HOST_SETTINGS_H
+#define PORT_HOST_SETTINGS_H
+
+#include "host_paths.h" /* PORT_HOST_CALL */
+
+#if defined(_WIN32) || defined(__cplusplus)
+#ifdef __cplusplus
+extern "C" {
+#endif
+char *PORT_HOST_CALL getenv(const char *name);
+unsigned long PORT_HOST_CALL strtoul(const char *text, char **end, int base);
+#ifdef __cplusplus
+}
+#endif
+#else
+#include <stdlib.h>
+#endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* The value of a setting, or null for the one the caller has built in: also
+   for a setting that is there and empty. A value of the file has been checked
+   against the table; the environment's comes as it is, and the caller says
+   what it cannot use. The text stays where it is until the program ends.
+   Any thread may ask. */
+static inline const char *port_setting(const char *name)
+{
+	const char *value = getenv(name);
+	return value && *value ? value : (const char *)0;
+}
+
+/* whether a setting that is on by itself was turned off, by the value 0 */
+static inline int port_setting_off(const char *name)
+{
+	const char *value = port_setting(name);
+	return value && value[0] == '0' && !value[1];
+}
+
+/* a setting that is a whole number (0x in front: a hexadecimal one), or
+   USUAL where it is not set or no such number */
+static inline unsigned long port_setting_number(const char *name, unsigned long usual)
+{
+	const char *value = port_setting(name);
+	char *end;
+	unsigned long number;
+	if (!value)
+		return usual;
+	number = strtoul(value, &end, 0);
+	return *end ? usual : number;
+}
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

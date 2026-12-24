@@ -17,7 +17,10 @@ script, the seconds, the data, the player's executable).
              hand (port/checks/checks.c), so a use of a record that is free is
              a finding too.
 --undefined  the undefined-behaviour checker: UNDEFINED_DEFAULT below, or the
-             list after "=" (--undefined=bounds,shift).
+             list after "=" (--undefined=bounds,shift). One of its words is
+             no check of the compiler's: "promises" has the macro in
+             port/compat/msvc.h ask each promise of the game's own source
+             (__assume), and promises.c report one that is broken.
 
 How the program is made. port/link.py builds it, with nothing changed there:
 the compiler's driver reads its own setting for added options, which link.py
@@ -69,6 +72,8 @@ UNDEFINED = collections.OrderedDict([
     ("bounds", ("array-bounds", "an index past the end of an array whose size the compiler knows")),
     ("float", ("float-cast-overflow", "a float turned into a whole number that cannot hold it")),
     ("bool", ("bool", "a bool that holds neither 0 nor 1")),
+    # the compiler has no check for this one: port/compat/msvc.h asks each promise, port/checks/promises.c reports it
+    ("promises", (None, "a promise of the game's own source (__assume) that is not kept")),
     # the three that are not in the default set, each for its reason
     ("return", ("return", "a function that ends without a value: the checker ends the program there, as no code "
                           "follows that place")),
@@ -77,7 +82,8 @@ UNDEFINED = collections.OrderedDict([
     ("shift-base", ("shift-base", "a negative number shifted left: the compiler makes the processor's own shift of "
                                   "it, as the console's did")),
 ])
-UNDEFINED_DEFAULT = ("shift", "overflow", "divide", "null", "bounds", "float", "bool")
+UNDEFINED_DEFAULT = ("shift", "overflow", "divide", "null", "bounds", "float", "bool", "promises")
+PROMISES_DEFINE = "PORT_CHECKS_PROMISES"
 
 # the place of the checker's map of the memory in the host's library, for
 # the game's files (built for a system whose map lies elsewhere), and no
@@ -130,11 +136,11 @@ def settings(address=False, undefined=None, pools=True, game_opt=None):
      "run": {the checkers' own settings for the run}, "tag": the folder's
      ending}. With no checker all of it is empty, but for a --game-opt
      that was asked for."""
-    checks = (["address"] if address else []) + [UNDEFINED[w][0] for w in undefined or ()]
+    checks = (["address"] if address else []) + [UNDEFINED[w][0] for w in undefined or () if UNDEFINED[w][0]]
     found = {"override": None, "link_args": ["--game-opt", game_opt] if game_opt else [], "run": {}, "tag": "plain"}
-    if not checks:
+    if not checks and not undefined:
         return found
-    words = ["-fsanitize=" + ",".join(checks), "-fsanitize-recover=all"]
+    words = ["-fsanitize=" + ",".join(checks), "-fsanitize-recover=all"] if checks else []
     link_args = ["--game-opt", game_opt or CHECKED_GAME_OPT] + ["--flag=" + f for f in CHECKED_GAME_FLAGS]
     if address:
         words += ADDRESS_DRIVER_WORDS
@@ -147,9 +153,11 @@ def settings(address=False, undefined=None, pools=True, game_opt=None):
     if undefined:
         if "overflow" in undefined:
             link_args.append("--flag=-fno-wrapv")
+        if "promises" in undefined:
+            link_args += ["--define", PROMISES_DEFINE]
         found["run"]["UBSAN_OPTIONS"] = UNDEFINED_RUN
     # "#" first: the driver does not say each word again at every call
-    found["override"] = "# " + " ".join("+" + w for w in words)
+    found["override"] = "# " + " ".join("+" + w for w in words) if words else None
     found["link_args"] = link_args
     found["tag"] = ("a" if address else "") + ("p" if address and pools else "") + \
         ("" if not undefined else "u" if tuple(undefined) == UNDEFINED_DEFAULT else "u-" + "-".join(undefined))
@@ -177,6 +185,7 @@ UB_KINDS = (
     ("alignment", re.compile(r"misaligned address")),
     ("null", re.compile(r"null pointer")),
     ("return", re.compile(r"reached the end of a value-returning function")),
+    ("promises", re.compile(r"the source's promise \(")),
 )
 
 

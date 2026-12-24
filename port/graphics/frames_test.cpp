@@ -334,7 +334,7 @@ static int heavy_frames(void)
 	   still have the one before) */
 	TEST_CHECK("frames", "with the host far behind the frame file still gets the drawn frames", written[5] >= 3);
 	printf("done %d failures\n", test_failures);
-	return test_failures != 0;
+	return test_end();
 }
 
 /* test.py's runs with the setting in the environment: 23 plain frames */
@@ -352,7 +352,7 @@ static int plain_frames(void)
 	printf("frames drawn %lu left out %lu\n", c.drawn, c.left_out);
 	TEST_CHECK("frames", "in the plain run some frames are drawn and more are left out", c.drawn >= 3 && c.left_out > c.drawn);
 	printf("done %d failures\n", test_failures);
-	return test_failures != 0;
+	return test_end();
 }
 
 int main()
@@ -915,5 +915,5 @@ int main()
 		printf("frames checked %lu, different %lu\n", checked[6], checked[7]);
 	}
 	printf("done %d failures\n", test_failures);
-	return test_failures != 0;
+	return test_end();
 }

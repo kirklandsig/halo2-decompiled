@@ -7,11 +7,16 @@
 #     sh check-pc.sh                      what the PC has; whether the game's
 #                                         program beside this file, halo2-port,
 #                                         starts on it; and the player's own
-#                                         copy of the game that play.sh
+#                                         copy of the game that the program
 #                                         remembers (or HALO2_PORT_DRIVE_D's)
 #     sh check-pc.sh PROGRAM              the same with another program
 #     sh check-pc.sh PROGRAM FOLDER       and with the folder that holds
 #                                         another maps folder
+#     sh check-pc.sh --report ...         the same check, and with its text the
+#                                         last games' logs, the settings and
+#                                         the build in one file to send,
+#                                         report.txt. make-report.sh, for a
+#                                         double click, does this
 #
 # Why a script of the shell. The port is a 32-bit program, and most of what
 # can be missing on a 64-bit desktop is the 32-bit half of its libraries: a
@@ -30,6 +35,12 @@
 # folder, and nothing out of the game's files: every line is a text of this
 # file with numbers, a library's name or the system's own name in it.
 #
+# report.txt holds lines of the game's log, and those name folders. What may
+# not be in it, who the player is, goes out by the rules that
+# windows/report.c explains: names_out below is the same in awk, and
+# port/runtime/report_cases.py has the lines both are held to. Large and small
+# letters are taken for the same in plain letters only.
+#
 # Started with no terminal (a double click in a file manager), it shows its
 # words in a message window. It ends with 0 when all passed, 1 when
 # something did not.
@@ -38,19 +49,34 @@
 # that stands in front of every place of the system's; the text says so.
 
 root=${PORT_PC_CHECK_ROOT:-}
+whole=
+[ "${1:-}" = --report ] && whole=1 && shift
 program=${1:-}
-data=${2:-${HALO2_PORT_DRIVE_D:-}}
+data=${2:-}
 report=
 failures=0
 packages=
+words=
+started=
 # the system's small programs in one language, and its folders for them
 LC_ALL=C
 export LC_ALL
 PATH=$PATH:/usr/sbin:/sbin
 # a double click gives no words: the program is the one beside this file
 # (port/runtime/linux/folder.py puts it there)
-beside=$(dirname "$(readlink -f "$0")")/halo2-port
+own=$(dirname "$(readlink -f "$0")")
+beside=$own/halo2-port
 [ -z "$program" ] && [ -e "$beside" ] && program=$beside
+# the build's name in the program, and in the start file beside it when that
+# starts this one (play.sh has the reason)
+build=
+start_build=
+if [ "$program" ] && [ -r "$program" ]
+then
+	build=$(grep -a -o 'port build: [A-Za-z0-9][A-Za-z0-9 .()-]*' "$program" | sed -n '1s/^port build: //p')
+	[ "$(readlink -f "$program")" = "$(readlink -f "$beside")" ] && [ -r "$own/play.sh" ] &&
+		start_build=$(sed -n "s/^build='\\([A-Za-z0-9][A-Za-z0-9 .()-]*\\)'\$/\\1/p" "$own/play.sh" | head -n 1)
+fi
 
 # ---- the text ----
 
@@ -127,10 +153,11 @@ then
 	esac
 fi
 
-# the first five bytes say a library's kind: 1 at the end for a 32-bit one
+# a library's kind stands in its first twenty bytes: 01 for a 32-bit one, and
+# 03 for this processor's. (The x32 ones of a developer's PC have the 01 too)
 is_32()
 {
-	[ -r "$1" ] && [ "$(head -c 5 "$1" | od -An -tx1 | tr -d ' \n')" = 7f454c4601 ]
+	[ -r "$1" ] && [ "$(head -c 20 "$1" | od -An -tx1 | tr -d ' \n' | cut -c 1-10,37-40)" = 7f454c46010300 ]
 }
 
 listed=$(ldconfig -p 2> /dev/null)
@@ -165,19 +192,19 @@ machine=$(uname -m)
 case $machine in
 x86_64) passed "A 64-bit system for x86 processors: $system." ;;
 i?86) failed "This is a 32-bit system. The game's graphics memory lies above the addresses it gives a program: the game needs a 64-bit one." ;;
-*) failed "This PC's processor is no x86 one ($machine), and the port is a program for those." ;;
+*) failed "This PC's processor is no x86 one ($machine), and the game's program is for those: it cannot run here." ;;
 esac
 library=$(getconf GNU_LIBC_VERSION 2> /dev/null | sed -n 's/^glibc //p')
 if [ -z "$library" ]
 then
-	failed "This system's C library is not the GNU one, which the game's program needs."
+	failed "This system's C library is not the GNU one, which the game's program needs. The game cannot run here; it runs on the usual desktop systems (Debian, Ubuntu, Fedora, Arch and their like)."
 elif [ "$program" ] && [ -r "$program" ]
 then
 	needed=$(grep -a -o 'GLIBC_2\.[0-9]*' "$program" | sed 's/^GLIBC_2\.//' | sort -n | tail -n 1)
 	have=$(printf '%s\n' "$library" | sed 's/^2\.\([0-9]*\).*/\1/')
 	if [ "${needed:-0}" -gt "${have:-0}" ] 2> /dev/null
 	then
-		failed "The game's program was made for a newer system: it needs version 2.$needed of the C library, and this system has $library. No package changes that: it takes a newer release of the system, or a program made on an older one."
+		failed "The game's program was made for a newer system: it needs version 2.$needed of the C library, and this system has $library. No package changes that: install a newer release of the system, or ask for a program made on an older one."
 	else
 		passed "The C library is new enough ($library; the game's program needs 2.${needed:-0})."
 	fi
@@ -221,7 +248,8 @@ opens()
 	lacks=
 	[ "$place" ] || return 1
 	[ "$runs" ] || return 0
-	lacks=$("$root$loader" --list "$root$place" 2> /dev/null | sed -n 's/^[[:space:]]*\([^ ]*\) => not found.*/\1/p' | sort -u | tr '\n' ' ' | sed 's/ $//')
+	# (some loaders list what is missing, others end at the first with an error)
+	lacks=$("$root$loader" --list "$root$place" 2>&1 | sed -n 's/^[[:space:]]*\([^ ]*\) => not found.*/\1/p; s/.*error while loading shared libraries: \([^ :]*\): .*/\1/p' | sort -u | tr '\n' ' ' | sed 's/ $//')
 	[ -z "$lacks" ]
 }
 
@@ -242,7 +270,7 @@ if [ "$DISPLAY$WAYLAND_DISPLAY" ]
 then
 	passed "There is a desktop to open a window on."
 else
-	failed "This was not started from a desktop: there is no display to open a window on."
+	failed "This was not started from a desktop: there is no display to open a window on. Start it from the desktop: by a double click, or in a terminal opened there."
 fi
 
 part "The graphics card"
@@ -332,7 +360,7 @@ do
 	then
 		passed "Your account may use the graphics card."
 	else
-		failed "Your account may not use the graphics card: it is not in the group the card's device belongs to (render or video on most systems)."
+		failed "Your account may not use the graphics card: it is not in the group the card's device belongs to (render or video on most systems). Add it with sudo usermod -aG render,video \"\$USER\" in a terminal, then log out and in again."
 	fi
 	break
 done
@@ -438,11 +466,76 @@ part "The folder for saves and settings"
 home=${HOME:-$(getent passwd "$(id -u)" 2> /dev/null | cut -d : -f 6)}
 [ "$home" ] || home=$(dirname "$(readlink -f "${program:-$0}")")
 case ${XDG_DATA_HOME:-} in
-/*) folder=$XDG_DATA_HOME/halo2-port ;;
-*) folder=$home/.local/share/halo2-port ;;
+/*) shares=$XDG_DATA_HOME ;;
+*) shares=$home/.local/share ;;
 esac
-folder=${HALO2_PORT_ROOT:-$folder}
-# the player's copy of the game, as play.sh wrote it down
+# With a folder named drives beside this file and play.sh they are in that one: two
+# copies of the game that run at once on one PC need one each
+drives=$shares/halo2-port
+[ -d "$own/drives" ] && drives=$own/drives
+
+# ---- the player's settings file, by the game's own rules
+# (port/runtime/settings.c; settings_test.py holds the two against each
+# other, and this part is the same in play.sh and check-pc.sh) ----
+
+# the value of the last line for a name, or nothing
+in_file()
+{
+	[ "$settings" ] && [ -f "$settings" ] && [ -r "$settings" ] || return 0
+	case $(od -An -tx1 -N2 "$settings" | tr -d ' ') in
+	fffe | feff) iconv -f UTF-16 -t UTF-8 "$settings" ;;
+	*) cat "$settings" ;;
+	esac 2> /dev/null | LC_ALL=C awk -v name="$1" '
+		NR == 1 { sub(/^\357\273\277/, "") }
+		{
+			count = split($0, parts, "\r")
+			for (i = 1; i <= count; i++) {
+				line = parts[i]
+				gsub(/^[ \t]+|[ \t]+$/, "", line)
+				at = index(line, "=")
+				left = substr(line, 1, at - 1)
+				sub(/[ \t]+$/, "", left)
+				if (!at || left != name)
+					continue
+				value = substr(line, at + 1)
+				sub(/^[ \t]+/, "", value)
+				mark = substr(value, 1, 1)
+				if (length(value) > 1 && (mark == "\"" || mark == "\047") && mark == substr(value, length(value)))
+					value = substr(value, 2, length(value) - 2)
+			}
+		}
+		END { print value }'
+}
+
+# a folder or a file: the name in the environment, else the settings file's
+place()
+{
+	eval "named=\${$1:-}"
+	[ "$named" ] && { printf '%s\n' "$named"; return; }
+	named=$(in_file "$1")
+	case $named in
+	'' | /*) ;;
+	\~ | \~/*) named=$home${named#?} ;;
+	*) named=${settings%"${settings##*/}"}$named ;;
+	esac
+	printf '%s\n' "$named"
+}
+
+# the file is where the saves are when nothing in it says otherwise
+settings=${HALO2_PORT_SETTINGS_FILE:-${HALO2_PORT_ROOT:-$drives}/settings.txt}
+[ "$settings" = 0 ] && settings=
+folder=$(place HALO2_PORT_ROOT)
+[ "$folder" ] || folder=$drives
+# (the program is started below as play.sh would: with the same folder)
+if [ -d "$own/drives" ] && [ -z "${HALO2_PORT_ROOT:-}" ]
+then
+	HALO2_PORT_ROOT=$drives
+	HALO2_PORT_FILE_FIRST="${HALO2_PORT_FILE_FIRST:+$HALO2_PORT_FILE_FIRST }HALO2_PORT_ROOT"
+	export HALO2_PORT_ROOT HALO2_PORT_FILE_FIRST
+fi
+# the player's copy of the game: as a setting names it, or as the program
+# wrote it down
+[ "$data" ] || data=$(place HALO2_PORT_DRIVE_D)
 [ -z "$data" ] && [ -r "$folder/data-folder.txt" ] && data=$(cat "$folder/data-folder.txt")
 nearest=$folder
 while [ ! -d "$nearest" ] && [ "$nearest" != / ] && [ "$nearest" != . ]
@@ -453,7 +546,7 @@ if [ -w "$nearest" ]
 then
 	passed "The folder can be written to."
 else
-	failed "The folder cannot be written to: the game can keep no profile and no saved game."
+	failed "The folder cannot be written to: the game can keep no profile and no saved game. Give your account the right to write there, or name another folder with HALO2_PORT_ROOT."
 fi
 room=$(df -Pk "$nearest" 2> /dev/null | awk 'NR == 2 { print int($4 / 1024) }')
 if [ -z "$room" ]
@@ -484,9 +577,16 @@ done
 if [ "$program" ]
 then
 	part "The game's program"
+	if [ "$start_build" ] && [ "$build" != "$start_build" ]
+	then
+		failed "The game's program is not the one of $start_build, which play.sh here belongs to${build:+: it is of $build}. One of the two stayed from another version. Unpack the whole file you downloaded into a new folder and start play.sh there."
+	elif [ "$build" ]
+	then
+		passed "This is $build${start_build:+: the program and play.sh are of one build}."
+	fi
 	if [ ! -r "$program" ]
 	then
-		failed "The game's program could not be opened."
+		failed "The game's program could not be opened. Unpack the whole folder again and start it there."
 	elif [ ! -x "$program" ] && case $(ls -ld "$program") in -??x*) ;; *) false ;; esac
 	then
 		failed "This folder is on a disk that runs no programs (a USB stick, a disk shared with Windows or a system folder is often set up so). Move the whole folder into your home folder and start it there."
@@ -495,13 +595,19 @@ then
 		failed "The game's program is not marked as one: some ways of unpacking lose the mark. In the file manager: its properties, \"executable as a program\"; in a terminal: chmod +x and its name."
 	elif [ -z "$runs" ]
 	then
-		failed "The game's program does not start here: no 32-bit program does."
+		failed "The game's program does not start here: no 32-bit program does. What to do is said above, where the system is looked at."
 	else
-		# its look at the player's data, which ends before the game begins
-		words=$(HALO2_PORT_DATA_CHECK=1 HALO2_PORT_DRIVE_D="$data" timeout 60 "$program" 2>&1 < /dev/null)
+		# its look at the player's data, which ends before the game begins,
+		# and for the file to send the settings that are not its own too.
+		# With no folder named the program becomes play.sh, which asks the
+		# player for one: so it gets one, though no copy of the game is there
+		look=1
+		[ "$whole" ] && look=settings
+		words=$(HALO2_PORT_DATA_CHECK=$look HALO2_PORT_DRIVE_D="${data:-$folder}" timeout 60 "$program" 2>&1 < /dev/null)
 		status=$?
 		case $status in
 		0 | 1)
+			started=1
 			passed "The game's program starts here."
 			if [ -z "$data" ]
 			then
@@ -510,13 +616,13 @@ then
 			then
 				passed "The folder of your copy of the game's files is in order."
 			else
-				failed "Something is wrong with the folder of your copy of the game's files. Its words, with the folder's name, are on the screen when you start the game's program in a terminal with HALO2_PORT_DATA_CHECK=1 and HALO2_PORT_DRIVE_D set to the folder."
+				failed "Something is wrong with the folder of your copy of the game's files. Start the game: it says at once which file it is and what to do. Mostly the copy stopped half way: copy the whole maps folder again."
 			fi
 			;;
 		2) failed "The game's program starts and cannot have the memory it needs at its fixed places. A program that adds itself to every other one takes them (an overlay, LD_PRELOAD): start the game without it." ;;
 		*)
 			lacks=$(printf '%s\n' "$words" | sed -n 's/.*error while loading shared libraries: \([A-Za-z0-9_.+-]*\):.*/\1/p' | head -n 1)
-			failed "The game's program does not start here (status $status${lacks:+: the library $lacks is not here in its 32-bit form})."
+			failed "The game's program does not start here (status $status${lacks:+: the library $lacks is not here in its 32-bit form}). Unpack the whole folder again and start it there. If it comes again, start make-report.sh and send report.txt when you ask for help."
 			;;
 		esac
 	fi
@@ -532,7 +638,7 @@ do
 	[ -d "$name" ] && maps=$name
 	[ -f "$name" ] && executable=$name
 done
-if [ "$data" ] && [ "$maps" ] && [ -z "${HALO2_PORT_XBE:-}" ]
+if [ "$data" ] && [ "$maps" ] && [ -z "$(place HALO2_PORT_XBE)" ]
 then
 	if [ "$executable" ]
 	then
@@ -586,14 +692,497 @@ then
 	esac
 fi
 
+# ---- the file to send ----
+
+# names of users and PCs that are left as they are: words of the port's own
+# lines, and names that many PCs have (windows/report.h has the same)
+plain_words="port runtime link game games gamer halo player user users admin administrator owner guest test tester \
+home root default public local localhost pc computer desktop laptop steam deck steamdeck linux ubuntu debian \
+fedora arch windows wine program window sound music picture graphics online name report saves copy folder address \
+this the and of for file files log line lines settings on in is it no not workgroup"
+
+# the names to take out, a line each: what it is, the words in its place, the
+# name. F a folder, H one below which every folder is the player's, N a name,
+# P a person's, of which each word is a name too
+names=
+name_row()
+{
+	[ "$3" ] && names="$names$1	$2	$3
+"
+}
+
+folder_row()
+{
+	case $3 in /?*) ;; *) return ;; esac
+	name_row "$1" "$2" "$3"
+	name_row "$1" "$2" "$(readlink -f "$3" 2> /dev/null)"
+}
+
+learn_names()
+{
+	account=$(getent passwd "$(id -u)" 2> /dev/null)
+	folder_row F "(the port's folder)" "$own"
+	[ "$program" ] && folder_row F "(the port's folder)" "$(dirname "$program")"
+	folder_row F "(your copy of the game)" "$data"
+	folder_row F "(your copy of the game)" \
+		"$(sed -n 's/^port runtime: your copy of the game: //p' "$folder/log.txt" 2> /dev/null | head -n 1 | tr -d '\r')"
+	folder_row F "(saves)" "$folder"
+	for at in "$home" "${HOME:-}" "$(printf '%s\n' "$account" | cut -d : -f 6)"
+	do
+		folder_row H "(home)" "$at"
+		name_row N "(user)" "$(basename "/$at")"
+	done
+	for at in "$(id -un 2> /dev/null)" "${USER:-}" "${LOGNAME:-}"
+	do
+		name_row N "(user)" "$at"
+	done
+	# the person's name, and what else the list of users has with it
+	name_row P "(user)" "$(printf '%s\n' "$account" | cut -d : -f 5)"
+	for at in "$(uname -n 2> /dev/null)" "${HOSTNAME:-}" "$(cat "$root/etc/hostname" 2> /dev/null)"
+	do
+		name_row N "(this PC)" "$at"
+		name_row N "(this PC)" "${at%%.*}"
+	done
+}
+
+# lines as they may be sent (report_cases.py lists what may be in none of them)
+names_out()
+{
+	tr -d '\000-\010\013-\037' | PORT_REPORT_NAMES=$names PORT_REPORT_PLAIN=$plain_words awk '
+		function letter(c) { return c != "" && (index(alnum, c) > 0 || index(ascii, c) == 0) }
+		function put(kind, word, text,    i, at) {
+			sub(/\/+$/, "", text)
+			gsub(/^[ \t]+|[ \t]+$/, "", text)
+			if (text == "" || ((kind text) in known))
+				return
+			if (kind == "N" && (length(text) < 2 || (tolower(text) in plain)))
+				return
+			known[kind text] = 1
+			for (at = count; at > 0 && length(name[at]) < length(text); at--) {
+				name[at + 1] = name[at]; kinds[at + 1] = kinds[at]; put_in[at + 1] = put_in[at]; anywhere[at + 1] = anywhere[at]
+			}
+			at++
+			count++
+			name[at] = tolower(text)
+			kinds[at] = kind
+			put_in[at] = word
+			gsub(/[^\001-\177]/, "z", text) # (a letter of two bytes counts once)
+			i = gsub(/zz/, "z", text)
+			anywhere[at] = length(text) >= 5
+		}
+		# the word for a thing by its number, the same for the same one
+		function counted(word, text) {
+			if (!((word text) in numbers))
+				numbers[word text] = ++last[word]
+			return "(" word " " numbers[word text] ")"
+		}
+		# LINE with TEXTS words for what stands between two of its own
+		function hide(line, from, to, words,    start, end, text) {
+			if (!(start = index(line, from)))
+				return line
+			start += length(from)
+			if (!(end = index(substr(line, start), to)))
+				return line
+			text = substr(line, start, end - 1)
+			if (words == "film file") {
+				words = counted(words, tolower(text))
+				end += 4
+			} else if (words == "map file") {
+				sub(/\.[Mm][Aa][Pp]$/, "", text)
+				if (text ~ /[\/\\(]/ || (tolower(text) in needed))
+					return line
+				words = counted(words, tolower(text))
+				if (to == ".map ")
+					end += 4
+			} else if (text == "default" || text ~ /^\(its name /)
+				return line
+			return substr(line, 1, start - 1) words substr(line, start + end - 1)
+		}
+		# the length of a number that only one disk, device or account has and
+		# that begins REST; 0 for none. KEEP: how much of it stays, in front
+		function own_number(rest,    low, t, part, n, i, sizes) {
+			keep = 0
+			low = tolower(rest)
+			if (low ~ /^(serial|s\/n|sn)/) {
+				if (match(low, /^(serial|s\/n|sn)([ _-]?(number|no\.?|nr\.?))?["\047]?[ \t]*([:=#]+|is )[ \t]*["\047(]?/) ||
+					match(low, /^((serial|s\/n|sn)[ _-]?(number|no\.?|nr\.?)|s\/n|sn)[ \t]+["\047(]?/)) {
+					keep = RLENGTH
+					if (match(substr(rest, keep + 1), /^[^ \t,;"\047()]+/) && substr(rest, keep + 1, RLENGTH) ~ /[0-9]/)
+						return RLENGTH
+				}
+			}
+			if (match(low, /^vid_[0-9a-f]+&pid_[0-9a-f]+/) || match(low, /^usb-/) || (low !~ /^by-hand\.txt/ && match(low, /^by-/))) {
+				keep = RLENGTH
+				if (match(substr(rest, keep + 1), /^[^ \t,;"\047()]+/))
+					return RLENGTH
+			}
+			keep = 0
+			if (match(rest, /^S-1-[0-9]+(-[0-9]+)+/))
+				return RLENGTH
+			if (match(rest, /^[0-9A-Za-z]+(-[0-9A-Za-z]+)+/)) {
+				t = substr(rest, 1, RLENGTH)
+				n = split(t, part, "-")
+				for (i = 1; i <= n; i++)
+					sizes = sizes length(part[i]) " "
+				if ((sizes == "8 4 4 4 12 " || sizes == "4 4 ") && t !~ /[^0-9A-Fa-f-]/)
+					return length(t)
+				if (sizes ~ /^5 5 5 (5 )+$/)
+					return length(t)
+			}
+			# ten or more capital letters and digits, and no name of a colour form
+			if (match(rest, /^[0-9A-Z]+/) && RLENGTH >= 10 && !letter(substr(rest, RLENGTH + 1, 1))) {
+				t = substr(rest, 1, RLENGTH)
+				if (t ~ /[G-Z]/ && t ~ /[0-9].*[0-9].*[0-9]/ && t !~ /^([A-Z][0-9]+)+$/)
+					return RLENGTH
+			}
+			return 0
+		}
+		# the length of an address that begins REST, 0 for none, or less than 0
+		# for a row of bytes
+		function address(rest,    t, copy, marks, twice, size, part, i) {
+			if (match(rest, /^[A-Za-z][0-9A-Za-z+.-]*:\/\/[^ \t"\047<>]+/)) {
+				t = substr(rest, 1, RLENGTH)
+				sub(/[.,;:)]+$/, "", t)
+				return length(t)
+			}
+			if (match(rest, /^[0-9A-Za-z._%+-]+@[0-9A-Za-z.-]+/)) {
+				t = substr(rest, 1, RLENGTH)
+				if (substr(t, index(t, "@") + 1) ~ /[0-9A-Za-z-]\.[A-Za-z][0-9A-Za-z]/) {
+					sub(/[.-]+$/, "", t)
+					return length(t)
+				}
+			}
+			if (match(rest, /^[0-9A-Fa-f]+/) && RLENGTH >= 12 && !letter(substr(rest, RLENGTH + 1, 1)))
+				return -RLENGTH
+			if (match(rest, /^0[xX][0-9A-Fa-f]+/) && RLENGTH >= 14 && !letter(substr(rest, RLENGTH + 1, 1)))
+				return -RLENGTH
+			# (bytes one by one: six or more, or four with 0x)
+			if (match(rest, /^[0-9A-Fa-f][0-9A-Fa-f]( [0-9A-Fa-f][0-9A-Fa-f])+/)) {
+				size = RLENGTH
+				if (letter(substr(rest, size + 1, 1)))
+					size -= 3
+				if (size >= 17)
+					return -size
+			}
+			if (match(rest, /^0[xX][0-9A-Fa-f][0-9A-Fa-f](,? 0[xX][0-9A-Fa-f][0-9A-Fa-f])+/)) {
+				size = RLENGTH
+				if (letter(substr(rest, size + 1, 1)))
+					size -= substr(rest, size - 5, 1) == "," ? 6 : 5
+				if (size >= 19)
+					return -size
+			}
+			if (match(rest, /^[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*\.(local|lan|home)/) && substr(rest, RLENGTH + 1, 1) !~ /[0-9A-Za-z_-]/)
+				return RLENGTH
+			if (match(rest, /^[0-9A-Fa-f:]+/) && !letter(substr(rest, RLENGTH + 1, 1))) {
+				t = substr(rest, 1, RLENGTH)
+				if (t ~ /[^:]:$/)
+					t = substr(t, 1, length(t) - 1)
+				copy = t
+				marks = gsub(/:/, ":", copy)
+				twice = index(t, "::")
+				if (marks == 5 && t ~ /^[^:][^:]:[^:][^:]:[^:][^:]:[^:][^:]:[^:][^:]:[^:][^:]$/)
+					return length(t)
+				if (length(t) > 2 && (twice || marks == 7) && t !~ /[^:][^:][^:][^:][^:]/) {
+					size = length(t)
+					if (twice && match(substr(rest, size + 1), /^(\.[0-9]+)+/))
+						size += RLENGTH
+					return size
+				}
+			}
+			if (rest ~ /^[0-9A-Fa-f][0-9A-Fa-f][_-][0-9A-Fa-f][0-9A-Fa-f][_-][0-9A-Fa-f][0-9A-Fa-f][_-][0-9A-Fa-f][0-9A-Fa-f][_-][0-9A-Fa-f][0-9A-Fa-f][_-][0-9A-Fa-f][0-9A-Fa-f]/ && !letter(substr(rest, 18, 1)))
+				return 17
+			if (match(rest, /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/)) {
+				size = RLENGTH
+				split(substr(rest, 1, size), part, ".")
+				for (i = 1; i <= 4; i++)
+					if (length(part[i]) > 3 || part[i] + 0 > 255)
+						return 0
+				if (letter(substr(rest, size + 1, 1)) || substr(rest, size + 1) ~ /^\.[0-9]/)
+					return 0
+				return size
+			}
+			return 0
+		}
+		BEGIN {
+			alnum = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+			for (i = 1; i < 128; i++)
+				ascii = ascii sprintf("%c", i)
+			n = split(ENVIRON["PORT_REPORT_PLAIN"], row, " ")
+			for (i = 1; i <= n; i++)
+				plain[row[i]] = 1
+			n = split(ENVIRON["PORT_REPORT_NAMES"], row, "\n")
+			for (i = 1; i <= n; i++) {
+				if (split(row[i], cell, "\t") < 3)
+					continue
+				if (cell[1] != "P") {
+					put(cell[1], cell[2], cell[3])
+					continue
+				}
+				parts = split(cell[3], one, ",")
+				for (j = 1; j <= parts; j++)
+					put("N", cell[2], one[j])
+				gsub(/[]\001-\057:-@[\\^_`{|}~]+/, " ", cell[3])
+				parts = split(cell[3], one, " ")
+				for (j = 1; j <= parts; j++)
+					put("N", cell[2], one[j])
+			}
+			left_out = "(a folder: the rest of this line is left out)"
+			nameless = "(its name is left out)"
+			needed["mainmenu"] = needed["shared"] = needed["single_player_shared"] = 1
+		}
+		/^port link: stack 0x/ { skipped++; next }
+		{
+			line = $0
+			if (index(line, "port link: game data: ") == 1) {
+				# (the names of files, and what is read out of them)
+				line = hide(line, " game data: the font ", " is missing from ", nameless)
+				line = hide(line, " game data: the font ", " in ", nameless)
+				line = hide(line, " of another build of the game (", "): ", "left out")
+				line = hide(line, " map files (", " and others)", "map file")
+				line = hide(line, " game data: ", ".map ", "map file")
+			}
+			# (a film with the console folder: the rest of the line says how it ended)
+			if (index(line, "film: ") == 1)
+				line = hide(line, "film: ", ".bik: ", "film file")
+			if (index(line, " map ")) {
+				line = hide(line, " map for \"", "\" (", nameless)
+				line = hide(line, " mouse map \"", "\" (", nameless)
+			}
+			low = tolower(line)
+			active = 0
+			for (i = 1; i <= count; i++)
+				if (index(low, name[i]))
+					use[++active] = i
+			if (!active && line !~ /[\/\\@\200-\377]|:[0-9A-Fa-f]*:|[0-9]\.[0-9]+\.[0-9]+\.[0-9]|[0-9A-Fa-f][0-9A-Fa-f][ _-](0x)?[0-9A-Fa-f][0-9A-Fa-f][, _-]|[0-9A-Za-z]-[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]|[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]|[0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z]|\.(local|lan|home)/ &&
+				low !~ /serial|sn[ _:=#-]|&pid_|usb-|by-|s-1-|\.map/) {
+				print line
+				next
+			}
+			flat = line
+			gsub(/[^\001-\177]/, "z", flat)
+			# (letters of another form than the system: their word may be a name)
+			broken = line
+			gsub(/[\302-\337][\200-\277]|[\340-\357][\200-\277][\200-\277]|[\360-\364][\200-\277][\200-\277][\200-\277]/, "", broken)
+			broken = broken ~ /[\200-\377]/
+			size = length(line)
+			out = ""
+			replaced = 0
+			for (at = 1; at <= size; ) {
+				before = at > 1 ? substr(line, at - 1, 1) : ""
+				c = substr(line, at, 1)
+				first = !letter(before)
+				hit = 0
+				for (i = 1; i <= active && !hit; i++) {
+					which = use[i]
+					after = substr(line, at + length(name[which]), 1)
+					if (kinds[which] == "N" || substr(low, at, length(name[which])) != name[which])
+						continue
+					if ((first || c == "/") && !letter(after) && after != "_" && after != "-")
+						hit = which
+				}
+				if (hit) {
+					out = out put_in[hit]
+					at += length(name[hit])
+					replaced = at
+					if (kinds[hit] == "H" && substr(flat, at) ~ /^\/[^ ]/) {
+						out = out "/" left_out
+						break
+					}
+					continue
+				}
+				rest = first || c == ":" ? substr(flat, at) : ""
+				if (first && ((at != replaced && c == "/" && before != "/" && rest ~ /^\/[^ \/,;]/ &&
+					rest !~ /^\/(usr|lib|lib32|lib64|etc|dev|proc|sys|bin|sbin)([^0-9A-Za-z_.-]|$)/) ||
+					rest ~ /^([A-Za-z]:\\[Uu]sers\\|[Ff][Ii][Ll][Ee]:\/\/)/)) {
+					out = out left_out
+					break
+				}
+				if (first && match(rest, /^[^ \t\/\\"\047():,]+\.[Mm][Aa][Pp]/) && !letter(substr(rest, RLENGTH + 1, 1))) {
+					found = RLENGTH
+					text = substr(low, at, found - 4)
+					out = out (text in needed ? substr(line, at, found) : counted("map file", text))
+					at += found
+					continue
+				}
+				if (first && (found = own_number(rest)) != 0) {
+					out = out substr(line, at, keep) counted("number", substr(low, at + keep, found))
+					at += keep + found
+					continue
+				}
+				if (rest != "" && (found = address(rest)) != 0) {
+					if (found < 0) {
+						found = -found
+						out = out "(bytes left out)"
+					} else
+						out = out counted("address", substr(low, at, found))
+					at += found
+					continue
+				}
+				for (i = 1; i <= active && !hit; i++) {
+					which = use[i]
+					if (kinds[which] != "N" || substr(low, at, length(name[which])) != name[which])
+						continue
+					if (anywhere[which] || (first && !letter(substr(line, at + length(name[which]), 1))))
+						hit = which
+				}
+				if (hit) {
+					out = out put_in[hit]
+					at += length(name[hit])
+					continue
+				}
+				if (broken && first && match(rest, /^[0-9A-Za-z]+/) && (text = substr(line, at, RLENGTH)) ~ /[\200-\377]/) {
+					found = RLENGTH
+					gsub(/[\302-\337][\200-\277]|[\340-\357][\200-\277][\200-\277]|[\360-\364][\200-\277][\200-\277][\200-\277]/, "", text)
+					if (text ~ /[\200-\377]/) {
+						out = out "(a word left out)"
+						at += found
+						continue
+					}
+				}
+				out = out c
+				at++
+			}
+			print out
+		}
+		END {
+			if (skipped)
+				print "(" skipped " lines with the stack\047s words are left out)"
+		}'
+}
+
+# a log: how old it is, its first part and its last, whole lines
+log_part()
+{
+	put_file ""
+	put_file "==== $1 ($2) ===="
+	if [ ! -r "$folder/$2" ]
+	then
+		put_file "(there is none)"
+		return
+	fi
+	size=$(wc -c < "$folder/$2")
+	age=$((($(date +%s) - $(stat -c %Y "$folder/$2")) / 60))
+	if [ $age -lt 0 ]
+	then
+		:
+	elif [ $age -lt 120 ]
+	then
+		put_file "(written $age minutes before this report)"
+	else
+		put_file "(written $((age / 60)) hours before this report)"
+	fi
+	if [ "$size" -le $((480 * 1024)) ]
+	then
+		cat "$folder/$2"
+		[ -z "$(tail -c 1 "$folder/$2")" ] || echo
+	else
+		head -c $((96 * 1024)) "$folder/$2" | sed '$d'
+		put_file "($((size / 1024 - 480)) KB of this file are left out here)"
+		tail -c $((384 * 1024)) "$folder/$2" | sed 1d
+	fi
+}
+put_file() { printf '%s\n' "$1"; }
+
+# the settings that are not the game's own: as its program says them, or, when
+# that does not start, the lines the player's file has. A text there may be a
+# folder's name or an account's, so only what is none is given
+settings_part()
+{
+	if [ "$started" ]
+	then
+		printf '%s\n' "$words" | sed -n 's/^port runtime: settings: \([A-Z0-9_]* = .*\), from the \(.*\)$/\1 (the \2)/p' |
+			sed 's/ (the settings file)$/ (settings.txt)/; s/ (the start file)$/ (a start file)/' |
+			grep -v '^HALO2_PORT_DATA_CHECK \|^HALO2_PORT_DRIVE_D '
+	elif [ "$settings" ] && [ -r "$settings" ]
+	then
+		put_file "(the game's program does not start, so these are the lines of settings.txt)"
+		tr '\r' '\n' < "$settings" | sed -n 's/^[ 	]*\([A-Z][A-Z0-9_]*\)[ 	]*=[ 	]*\(.*[^ 	]\)[ 	]*$/\1 = \2/p' | while IFS= read -r at
+		do
+			case ${at#* = } in
+			*[!0-9.x+-]*) case ${at#* = } in auto | vulkan | software | pulse | alsa | first | host) ;; *) at="${at%% = *} = (a text, left out here)" ;; esac ;;
+			*.*.*.*) at="${at%% = *} = (an address)" ;;
+			esac
+			put_file "$at"
+		done
+	else
+		put_file "(not known: the game's program does not start, and there is no settings.txt)"
+	fi
+}
+
+whole_report()
+{
+	put_file "A report on Halo 2 (native port), for whoever helps you (text form 1)
+
+It holds which build this is, the settings you changed, the last two games' logs and what
+the check of this PC found. You can read all of it before you send it. Your name, this PC's
+name, your folders, network addresses and serial numbers were taken out: words in brackets,
+such as (user), (home) and (address 1), stand where they were. Nothing in it comes out of
+the game's files. Should you see a name in it that you don't want to send, delete it.
+
+Made on $(date '+%Y-%m-%d at %H:%M') by make-report.sh.
+
+==== The build ===="
+	{
+		if [ -r "$own/version.txt" ]
+		then
+			head -c 2000 "$own/version.txt"
+		else
+			put_file "(version.txt is not here, so the source it was made from is not known)"
+		fi
+		if [ "$program" ] && [ -r "$program" ]
+		then
+			cksum < "$program" | {
+				read -r sum size
+				put_file "The game's program: ${program##*/}, $size bytes, checksum $sum (cksum)"
+			}
+			if [ "$start_build" ] && [ "$build" != "$start_build" ]
+			then
+				put_file "NOT OF ONE BUILD: the program is ${build:-one with no name}, play.sh is $start_build"
+			else
+				put_file "The build's name: ${build:-none}"
+			fi
+		else
+			put_file "The game's program is not here, or cannot be opened."
+		fi
+		put_file ""
+		put_file "==== Settings that are not the game's own ===="
+		at=$(settings_part)
+		put_file "${at:-none: every setting is as the game has it by itself}"
+		log_part "The last game" log.txt
+		log_part "The game before it" log-before.txt
+		put_file ""
+		put_file "==== The check of this PC ===="
+		printf '%s' "$report"
+	} | names_out
+}
+
 printf '%s' "$report"
 here=$(dirname "$0")
-if ! printf '%s' "$report" 2> /dev/null > "$here/pc-check.txt"
+name=pc-check.txt
+if [ "$whole" ]
+then
+	name=report.txt
+	learn_names
+	text=$(whole_report)
+else
+	text=$report
+fi
+if ! printf '%s\n' "${text%
+}" 2> /dev/null > "$here/$name"
 then
 	here=$nearest
-	printf '%s' "$report" 2> /dev/null > "$here/pc-check.txt" || here=
+	printf '%s\n' "${text%
+}" 2> /dev/null > "$here/$name" || here=
 fi
-[ "$here" ] && printf '\nThe same words are in %s: that is the file to send.\n' "$here/pc-check.txt"
+if [ "$whole" ] && [ "$here" ]
+then
+	printf '\nThese words, the last games'"'"' logs, your settings and the build are in %s:\n' "$here/$name"
+	printf 'that is the file to send. Your name, your folders, network addresses and serial numbers were left out of it.\n'
+	printf 'Open it and read it first, if you like.\n'
+elif [ "$here" ]
+then
+	printf '\nThe same words are in %s: that is the file to send.\n' "$here/$name"
+fi
 
 # started with no terminal: a message window. (Older desktops collect every
 # program's words in one file, which nobody reads)
@@ -606,13 +1195,24 @@ if [ -z "$read_by_somebody" ] && [ "$DISPLAY$WAYLAND_DISPLAY" ]
 then
 	if command -v zenity > /dev/null
 	then
-		printf '%s' "$report" | zenity --text-info --title "Halo 2 (native port)" --width 860 --height 640 > /dev/null 2>&1
+		{
+			[ "$whole" ] && [ "$here" ] && printf 'The file to send is %s. This is what it holds:\n\n' "$here/$name"
+			printf '%s\n' "${text%
+}"
+		} | zenity --text-info --title "Halo 2 (native port)" --width 860 --height 640 > /dev/null 2>&1
 	elif command -v kdialog > /dev/null && [ "$here" ]
 	then
-		kdialog --title "Halo 2 (native port)" --textbox "$here/pc-check.txt" 860 640 > /dev/null 2>&1
+		kdialog --title "Halo 2 (native port)" --textbox "$here/$name" 860 640 > /dev/null 2>&1
 	elif command -v xmessage > /dev/null
 	then
-		xmessage -center "$report" > /dev/null 2>&1
+		if [ "$whole" ]
+		then
+			xmessage -center "The file to send is ${here:+$here/}$name. Open it and read it first, if you like." > /dev/null 2>&1
+		else
+			xmessage -center "$report" > /dev/null 2>&1
+		fi
 	fi
 fi
+# (for the file to send, that it is there is what counts)
+[ "$whole" ] && { [ "$here" ]; exit; }
 [ $failures = 0 ]

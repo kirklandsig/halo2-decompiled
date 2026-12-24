@@ -17,7 +17,7 @@
    - XGetLaunchInfo: launch_data_check_demo wants ERROR_SUCCESS, LDT_TITLE and the
      text "XDEMOS" before it marks a demo launch.
    - XCreateSaveGame: ERROR_SUCCESS (0) on success, anything else a failure
-     (saved_game_file_allocate_disk_slot, function_216b60, saved_game_file_tasks.cpp); the game passes
+     (saved_game_file_allocate_disk_slot, saved_game_find_free_name); the game passes
      CREATE_NEW (1) for a new save and OPEN_EXISTING (3) for an old one. The
      directory it returns, and szSaveGameDirectory, get file names appended
      with no separator (saved_game_compose_file_path, file_copy_open), so they end in a
@@ -47,22 +47,11 @@
 #endif
 
 #include "runtime.h"
+#include "host_settings.h"
 
 #define PORT_PATH_SIZE 1024
 
 /* ---- settings ---- */
-
-/* a number from the environment, or the default */
-static DWORD port_setting(const char *name, DWORD fallback)
-{
-	const char *value = getenv(name);
-	char *end;
-	unsigned long number;
-	if (!value || !*value)
-		return fallback;
-	number = strtoul(value, &end, 0);
-	return *end ? fallback : (DWORD)number;
-}
 
 /* the languages the game has, by language_from_console_setting's numbers; 0 for one it
    has not */
@@ -90,7 +79,7 @@ PORT_EXPORT(XGetLanguage, "_XGetLanguage@0");
 DWORD WINAPI port_XGetLanguage(void)
 {
 	const char *locale;
-	DWORD language = port_setting("HALO2_PORT_LANGUAGE", 0);
+	DWORD language = port_setting_number("HALO2_PORT_LANGUAGE", 0);
 	if (language >= 1 && language <= 9)
 		return language;
 	locale = getenv("LC_ALL");
@@ -121,7 +110,7 @@ DWORD WINAPI port_XGetLanguage(void)
 PORT_EXPORT(XGetVideoStandard, "_XGetVideoStandard@0");
 DWORD WINAPI port_XGetVideoStandard(void)
 {
-	return port_setting("HALO2_PORT_VIDEO_STANDARD", 1);
+	return port_setting_number("HALO2_PORT_VIDEO_STANDARD", 1);
 }
 
 /* the video flags: $HALO2_PORT_VIDEO_FLAGS (video_settings_read's bits 1, 8,
@@ -129,7 +118,7 @@ DWORD WINAPI port_XGetVideoStandard(void)
 PORT_EXPORT(XGetVideoFlags, "_XGetVideoFlags@0");
 DWORD WINAPI port_XGetVideoFlags(void)
 {
-	return port_setting("HALO2_PORT_VIDEO_FLAGS", 0);
+	return port_setting_number("HALO2_PORT_VIDEO_FLAGS", 0);
 }
 
 /* the game's own reading of the two (video_settings_read) */
@@ -142,7 +131,7 @@ int port_video_fifty(void)
 PORT_EXPORT(XGetGameRegion, "_XGetGameRegion@0");
 DWORD WINAPI port_XGetGameRegion(void)
 {
-	return port_setting("HALO2_PORT_GAME_REGION", XC_GAME_REGION_NA);
+	return port_setting_number("HALO2_PORT_GAME_REGION", XC_GAME_REGION_NA);
 }
 
 /* automatic sign-in to the online service (online_can_sign_in_automatically signs in when
@@ -151,7 +140,7 @@ DWORD WINAPI port_XGetGameRegion(void)
 unsigned long __stdcall port_XGetAutoLogonFlag(void) __asm__("_XGetAutoLogonFlag@0");
 unsigned long __stdcall port_XGetAutoLogonFlag(void)
 {
-	return port_setting("HALO2_PORT_AUTO_LOGON", 0);
+	return port_setting_number("HALO2_PORT_AUTO_LOGON", 0);
 }
 
 /* ---- launching ---- */
@@ -162,7 +151,7 @@ unsigned long __stdcall port_XGetAutoLogonFlag(void)
 PORT_EXPORT(XGetLaunchInfo, "_XGetLaunchInfo@8");
 DWORD WINAPI port_XGetLaunchInfo(DWORD *type, LAUNCH_DATA *data)
 {
-	const char *text = getenv("HALO2_PORT_LAUNCH_DATA");
+	const char *text = port_setting("HALO2_PORT_LAUNCH_DATA");
 	if (!text)
 		return PORT_ERROR_HOST(ENOENT);
 	*type = LDT_TITLE;
@@ -225,8 +214,8 @@ static void port_dashboard_say(const LD_LAUNCH_DASHBOARD *dashboard)
 	case XLD_LAUNCH_DASHBOARD_NEW_ACCOUNT_SIGNUP:
 	case XLD_LAUNCH_DASHBOARD_ACCOUNT_MANAGEMENT:
 	case XLD_LAUNCH_DASHBOARD_ONLINE_MENU:
-		line = "the game asked for the console's page for online accounts. The port has no online service, so there is no "
-			"such page, and the game has ended. Start it again and choose anything but the online game.";
+		line = "the game asked for the console's page for online accounts. There is no online service here, so there is no "
+			"such page, and the game has ended. Start it again; to play with others, choose split screen or system link.";
 		break;
 	default:
 		return;

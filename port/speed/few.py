@@ -5,6 +5,7 @@
     python3 port/speed/few.py --image IMAGE.exe --processors 2 --graphics quiet --script campaign --name two
     python3 port/speed/few.py --analyse four --window opening:100-150 --window steady:=697
     python3 port/speed/few.py --analyse four --by 10
+    python3 port/speed/few.py --image IMAGE.exe --plain --processors 2 --graphics quiet --name bare --by 10
 
 Runs a kept image of the whole game, Linux's or Windows's (by Wine, when its
 name ends in .exe), held to a number of the host's processors, and has the
@@ -16,6 +17,12 @@ the frame's work was (its time less the waits for the blank) and which of its
 parts were the longest. A frame of 33 to 40 ms is not late: on a busy host a
 thread that slept until a blank wakes a few ms after it, and the next frame is
 as much shorter.
+
+Writing the times costs time itself, on Windows most, where each look at the
+clock is a call of the system (0.3 us and more under Wine), several a draw.
+--plain asks the device for no times and counts the frames in the program's
+memory, once a second: the table then has the frames a second and the
+processor time a frame alone.
 
 The processors are the ones least at work when the run begins, all beside one
 memory. Other programs still get their share of them, and the table says how
@@ -105,8 +112,9 @@ def environment(args, folder, windows, base=None):
     """The run's settings; no display, so that no window can open."""
     env = {k: v for k, v in (base if base is not None else os.environ).items()
            if not k.startswith("HALO2_PORT_") and k not in ("DISPLAY", "WAYLAND_DISPLAY")}
-    env.update({"HALO2_PORT_ROOT": host_path(args.root or os.path.join(folder, "root"), windows), "HALO2_PORT_GAMEPADS": "0",
-                "HALO2_PORT_GRAPHICS_TIMES": host_path(os.path.join(folder, "times.tsv"), windows)})
+    env.update({"HALO2_PORT_ROOT": host_path(args.root or os.path.join(folder, "root"), windows), "HALO2_PORT_GAMEPADS": "0"})
+    if not getattr(args, "plain", False):
+        env["HALO2_PORT_GRAPHICS_TIMES"] = host_path(os.path.join(folder, "times.tsv"), windows)
     if args.data:
         env["HALO2_PORT_DRIVE_D"] = host_path(args.data, windows)
     if args.xbe:
@@ -146,17 +154,33 @@ def children(pid):
 
 
 def game_process(pid, image):
-    """The game's process: the one started, or under Wine the one of those it
-    started that has the program's name; None while there is none."""
-    name = os.path.basename(image)[:15]
-    for p in children(pid):
+    """The game's process: the one started, or under Wine one that has the
+    program's name, among those it started or, when Wine started it some
+    other way, with this very program in its command. More than one may have
+    the name, as the one that only started the game keeps it: the one that
+    has worked the longest. None while there is none."""
+    name, path = os.path.basename(image)[:15], os.path.abspath(image)
+
+    def named(p):
         try:
             with open("/proc/%d/comm" % p) as f:
-                if f.read().strip() == name:
-                    return p
+                return f.read().strip() == name
         except OSError:
-            pass
-    return None
+            return False
+
+    def commanded(p):
+        try:
+            with open("/proc/%d/cmdline" % p, "rb") as f:
+                return path in f.read().decode(errors="replace").replace("\\", "/")
+        except OSError:
+            return False
+
+    def worked(p):
+        return sum(ran for _, ran, _ in thread_times(p).values())
+    own = children(pid)
+    found = [p for p in set(own + [int(d) for d in os.listdir("/proc") if d.isdigit()])
+             if named(p) and (p in own or commanded(p))]
+    return max(found, key=lambda p: (worked(p), p)) if found else None
 
 
 def thread_times(pid):
@@ -185,6 +209,37 @@ def memory_of(pid):
         return None
 
 
+def frame_counter(image, map_file=None):
+    """The address of the device's count of frames in a program: from its
+    symbols, or a Windows one's from the map the link writes (IMAGE's name
+    with .map unless MAP_FILE is given)."""
+    if not image.lower().endswith(".exe"):
+        at = turns.symbols(image, {"port_graphics"})["port_graphics"]
+    else:
+        map_file = map_file or os.path.splitext(image)[0] + ".map"
+        try:
+            with open(map_file, errors="replace") as f:
+                found = re.search(r"^\s*[0-9a-f]+:[0-9a-f]+\s+_port_graphics\s+([0-9a-f]{8,16})\b", f.read(), re.M | re.I)
+        except OSError:
+            found = None
+        if not found:
+            raise SystemExit("few: --plain needs the program's link map (%s, or --map)" % map_file)
+        at = int(found.group(1), 16)
+    return at + turns.swaps_offset()
+
+
+def counted(pid, address):
+    """The count at ADDRESS of a program this one started; None when it
+    cannot be read (not there yet, or gone)."""
+    try:
+        with open("/proc/%d/mem" % pid, "rb", 0) as f:
+            f.seek(address)
+            got = f.read(4)
+    except (OSError, ValueError, OverflowError):
+        return None
+    return int.from_bytes(got, "little") if len(got) == 4 else None
+
+
 def rows_of(path, at=0):
     """The number of whole lines in the times' file past byte AT, and the
     byte the next look begins at."""
@@ -203,6 +258,7 @@ def go(args, folder):
     device's), looks.tsv (a look a second at the frames, the processors, the
     memory) and threads.tsv."""
     windows = args.image.lower().endswith(".exe")
+    counter = frame_counter(args.image, args.map) if args.plain else None
     # a time limit around this one ends the run too, by the way below
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
     allowed = sorted(os.sched_getaffinity(0))
@@ -218,8 +274,7 @@ def go(args, folder):
     for d in ("root", "run"):
         os.makedirs(os.path.join(folder, d))
     image = os.path.join(folder, "image-run.exe" if windows else "image-run.elf")
-    shutil.copyfile(args.image, image)
-    os.chmod(image, 0o755)
+    run.keep_program(args.image, image)
     env = environment(args, folder, windows)
     if args.graphics == "quiet":
         if windows:
@@ -247,8 +302,11 @@ def go(args, folder):
             while proc.poll() is None and time.time() - t0 < args.seconds:
                 time.sleep(args.look)
                 pid = game_process(proc.pid, image) or pid
-                more, at = rows_of(times, at)
-                frames += more
+                if counter is None:
+                    more, at = rows_of(times, at)
+                    frames += more
+                elif pid:
+                    frames = counted(pid, counter) or frames
                 if not pid:
                     continue
                 threads.update(thread_times(pid))
@@ -284,7 +342,9 @@ def go(args, folder):
     for d in ("root", "run"):
         shutil.rmtree(os.path.join(folder, d), ignore_errors=True)
     if not args.keep_image:
-        os.unlink(image)
+        for p in (image, image + ".debug"):
+            if os.path.exists(p):
+                os.unlink(p)
     for f in held.values():
         f.close()
     return "was ended at its time" if stopped else "ended by itself with %s" % proc.returncode
@@ -426,9 +486,35 @@ def table(rows):
     return out
 
 
+def plain_table(looks, windows=(), by=None):
+    """The table of a run that wrote no times: from its looks alone."""
+    out = ["| Part of the run | Seconds | Frames a second | The main thread's processor time a frame | All threads' | "
+           "Processors: ours, others' | Load |", "| " + " | ".join(["---"] * 7) + " |"]
+    windows = list(windows)
+    if by:
+        t = by * int(looks[0]["seconds"] / by)
+        while t < looks[-1]["seconds"]:
+            windows.append({"name": "%.0f s" % t, "from": t, "to": t + by})
+            t += by
+    for w in windows or [{"name": "all", "from": looks[0]["seconds"], "to": looks[-1]["seconds"]}]:
+        if "from" not in w:
+            raise SystemExit("few: a run without times has no draws to tell a scene by; give the window's seconds")
+        got = processors_in(looks, w["from"], w["to"])
+        k = [x for x in looks if w["from"] <= x["seconds"] <= w["to"]]
+        if got:
+            out.append("| %s | %.0f to %.0f | %.1f | %.1f ms | %.1f ms | %.1f, %.1f | %.0f |" % (
+                w["name"], k[0]["seconds"], k[-1]["seconds"],
+                (k[-1]["frames"] - k[0]["frames"]) / (k[-1]["seconds"] - k[0]["seconds"]), got[3], got[2], got[0], got[1], got[4]))
+    return "\n".join(out + ["", "The main thread's time has the game's wait for the blank in it, which does not sleep: where "
+                            "the frames come at the game's own pace it is no measure of the work."]) + "\n"
+
+
 def analyse(folder, windows=(), by=None, most=None):
     path = os.path.join(folder, "times.tsv")
     if not os.path.exists(path):
+        looks = read_looks(os.path.join(folder, "looks.tsv")) if os.path.exists(os.path.join(folder, "looks.tsv")) else []
+        if looks and looks[-1]["frames"] > 0:
+            return plain_table(looks, windows, by)
         return "The run wrote no frame times (HALO2_PORT_GRAPHICS_TIMES), so there is no table; looks.tsv has its seconds.\n"
     parts, rows = read_times(path)
     looks = read_looks(os.path.join(folder, "looks.tsv"))
@@ -476,6 +562,9 @@ def main(argv=None):
                     help="a Wine folder that is ready (port/winplay's own unless told otherwise)")
     ap.add_argument("--sample", action="store_true", help="Linux: the sampler too, for run.py --analyse")
     ap.add_argument("--keep-image", action="store_true", help="leave the program beside its times")
+    ap.add_argument("--plain", action="store_true", help="no times from the device, which cost time themselves: the frames "
+                    "are counted in the program's memory")
+    ap.add_argument("--map", help="--plain with a Windows program: its link map (default: its name with .map)")
     ap.add_argument("--look", type=float, default=1.0, help=argparse.SUPPRESS)
     ap.add_argument("--analyse", metavar="NAME", help="write the table of a run again")
     ap.add_argument("--window", action="append", default=[], help="NAME:FROM-TO in seconds, or NAME:=DRAWS (repeatable)")

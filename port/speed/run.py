@@ -99,6 +99,9 @@ SYSTEM = "system calls (the host's kernel entry)"
 # the host device's compiled shaders, the other anonymous code
 CODE_MAP = "[anon:port pixel code]"
 CODE = "software pixel stage's machine code (graphics_pixel.c's combiners)"
+# and the vertex stage's (graphics_program.c's), named the same way
+VERTEX_MAP = "[anon:port vertex code]"
+VERTEX = "vertex stage's machine code (graphics_program.c's programs)"
 
 
 # ---------------------------------------------------------------- the sampler
@@ -247,17 +250,36 @@ def elf_type(path):
     return struct.unpack_from("<H", head, 16)[0]
 
 
+def with_lines(path):
+    """The file that has a program's source lines: the one the link puts
+    beside it (NAME.debug), as the program itself keeps only its functions'
+    names; or the program."""
+    return path + ".debug" if os.path.exists(path + ".debug") else path
+
+
+def keep_program(source, image):
+    """A program copied to IMAGE, with the file of its source lines."""
+    if os.path.abspath(source) != os.path.abspath(image):
+        shutil.copyfile(source, image)
+        if os.path.exists(source + ".debug"):
+            shutil.copyfile(source + ".debug", image + ".debug")
+    os.chmod(image, 0o755)
+
+
 class Symbols:
     """A file's functions by address (nm), named and placed in a source file
     (addr2line) on demand."""
 
     def __init__(self, path, dynamic=False):
         self.path = path
-        self.addresses, self.names = [], []
-        args = ["nm", "-n", "--defined-only"] + (["-D"] if dynamic else []) + [path]
+        self.addresses, self.names, self.ends = [], [], []
+        args = ["nm", "-n", "-S", "--defined-only"] + (["-D"] if dynamic else []) + [path]
         p = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, universal_newlines=True)
         for line in p.stdout.splitlines():
             parts = line.split()
+            size = 0
+            if len(parts) >= 4 and re.match(r"^[0-9a-f]+$", parts[1]):
+                size = int(parts.pop(1), 16)
             if len(parts) >= 3 and parts[1] in "tTwWiI":
                 try:
                     a = int(parts[0], 16)
@@ -265,12 +287,19 @@ class Symbols:
                     continue
                 self.addresses.append(a)
                 self.names.append(parts[2])
+                self.ends.append(a + size if dynamic and size else None)
         self.files = {}
 
     def function(self, address):
+        """The function an address lies in, (its start, its name). A library
+        names only what others may call: an address past the end of the
+        function before it is said to have no name there (the C library's
+        copies and fills are such), not given that one's."""
         i = bisect.bisect_right(self.addresses, address) - 1
         if i < 0:
             return None, None
+        if self.ends[i] is not None and address >= self.ends[i]:
+            return self.addresses[i], "(no name in %s)" % os.path.basename(self.path)
         return self.addresses[i], self.names[i]
 
     def place(self, starts):
@@ -278,7 +307,7 @@ class Symbols:
         todo = [a for a in starts if a not in self.files]
         if not todo:
             return
-        p = subprocess.run(["addr2line", "-e", self.path], input="".join("0x%x\n" % a for a in todo),
+        p = subprocess.run(["addr2line", "-e", with_lines(self.path)], input="".join("0x%x\n" % a for a in todo),
                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, universal_newlines=True)
         lines = p.stdout.splitlines()
         for a, line in zip(todo, lines):
@@ -375,6 +404,9 @@ class Namer:
                 continue
             if path == CODE_MAP:
                 out[a] = (CODE, "the combiners' machine code", "")
+                continue
+            if path == VERTEX_MAP:
+                out[a] = (VERTEX, "the vertex programs' machine code", "")
                 continue
             if not path or path.startswith("["):
                 out[a] = (JIT, path or "(anonymous)", "")
@@ -696,10 +728,10 @@ def queue_counts(run_dir):
 
 
 PIPE_LINE = re.compile(r"raster pipe: (\d+) draws handed to (\d+) bands \((\d+) threads\), (\d+) of them with nothing "
-                       r"to draw; (\d+) waited for earlier draws whose memory they met, (\d+) for a free plan; (\d+) "
+                       r"to draw; (\d+) waited for earlier draws whose memory they met; (\d+) "
                        r"bands' draws drawn; check: (\d+) queued draws whose fog colour")
 PIPE_KEYS = ("draws handed over", "bands", "threads", "draws with nothing to draw", "waits for earlier draws",
-             "waits for a free plan", "bands' draws", "fog colour changed while queued")
+             "bands' draws", "fog colour changed while queued")
 PIPE_CHECK_LINE = re.compile(r"raster pipe check: (\d+) stages compared, (\d+) changed while drawn, (\d+) passed over "
                              r".*waits by what was met: (\d+) writes laid out another way, (\d+) reads of what the "
                              r"draw writes, (\d+) writes of what the draw reads")
@@ -734,6 +766,27 @@ def pipe_counts(run_dir):
     if last_check:
         got.update(zip(PIPE_CHECK_KEYS, (int(v) for v in last_check.groups())))
     return got
+
+
+LIST_LINE = re.compile(r"raster list: mode (\d+), (\d+) times a band was left waiting, (\d+) opened by the end of what it "
+                       r"waited for; (\d+) times a drawing thread slept, (\d+) were called")
+LIST_KEYS = ("mode", "times a band was left waiting", "bands opened by the end of what they waited for",
+             "times a drawing thread slept", "drawing threads called")
+
+
+def list_counts(run_dir):
+    """The bands that wait and the threads that are called
+    (graphics_raster.c, HALO2_PORT_RASTER_LIST, with the queue's notes): the
+    last counts the run printed, or None when it printed none."""
+    last = None
+    for name in ("run.out", "run.txt"):
+        path = os.path.join(run_dir, name)
+        if not os.path.exists(path):
+            continue
+        with open(path, errors="replace") as f:
+            for line in f:
+                last = (LIST_LINE.search(line) if line.startswith("raster list: ") else None) or last
+    return dict(zip(LIST_KEYS, (int(v) for v in last.groups()))) if last else None
 
 
 AHEAD_LINE = re.compile(r"raster pipe ahead: (\d+) of (\d+) draws set up by another thread than the queue's")
@@ -974,30 +1027,24 @@ def order_lines(order):
 
 
 WAITS_LINE = re.compile(r"raster waits: (\d+) ms since the queue began; the device's thread waited (\d+) ms for every "
-                        r"queued draw, (\d+) ms for some memory's draws, (\d+) ms for a free slot; the hand-over waited "
-                        r"(\d+) ms for an earlier draw it meets, (\d+) ms for a free plan")
+                        r"queued draw, (\d+) ms for some memory's draws, (\d+) ms for a free slot")
 WAITS_KEYS = ("ms since the queue began", "the device's thread: every queued draw",
-              "the device's thread: some memory's draws", "the device's thread: a free slot",
-              "the hand-over: an earlier draw it meets", "the hand-over: a free plan")
-# (the line goes on: the meets' time by what was met, and
-# the hand-overs each of two ways of telling draws apart spared a wait or let wait for
+              "the device's thread: some memory's draws", "the device's thread: a free slot")
+# (the line goes on: the hand-overs each of two ways of telling draws apart spared a wait or let wait for
 # an earlier draw: a depth buffer only tested, counted as read; writes in
 # the same rows, from the same start with the same pitch, laid out alike)
-WAITS_MORE = re.compile(r"; the meets: (\d+) ms writes laid out another way, (\d+) ms reads of what the draw writes, "
-                        r"(\d+) ms writes of what the draw reads; a depth buffer only tested, read: (\d+) waits "
+WAITS_MORE = re.compile(r"; a depth buffer only tested, read: (\d+) waits "
                         r"spared, (\d+) shortened(?:; writes in the same rows, alike: (\d+) waits spared, (\d+) "
                         r"shortened)?")
-WAITS_MORE_KEYS = ("the meets: writes laid out another way", "the meets: reads of what the draw writes",
-                   "the meets: writes of what the draw reads", "spared", "shortened", "rows spared", "rows shortened")
+WAITS_MORE_KEYS = ("spared", "shortened", "rows spared", "rows shortened")
 
 
 def wait_counts(run_dir):
     """The waits' wall time (graphics_raster.c, with the queue's
-    notes): each line's six numbers, in the run's order, as dicts of
+    notes): each line's numbers, in the run's order, as dicts of
     WAITS_KEYS (the ms since the queue began, then the ms the device's
     thread waited for every queued draw, for some memory's draws and for a
-    free slot, and the ms the hand-over waited for an earlier draw and for
-    a free plan, all summed from the queue's start); [] for a run with
+    free slot, all summed from the queue's start); [] for a run with
     none."""
     rows = []
     for name in ("run.out", "run.txt"):
@@ -1035,14 +1082,14 @@ def wait_lines(rows, span=None):
     base = dict((k, 0) for k in WAITS_KEYS + WAITS_MORE_KEYS) if first is None else first
     wall = last[WAITS_KEYS[0]] - base[WAITS_KEYS[0]]
     lines = ["## The waits", "",
-             "The wall time the device's thread and the queue's hand-over spent in the waits that waited (the queue's "
+             "The wall time the device's thread spent in the waits that waited, drawing meanwhile (the queue's "
              "notes; the clock read only around such a wait), %s: %.1f s." % (
                  "over the span, from the notes' line at %.1f s since the queue began to the one at %.1f s" % (
                      base[WAITS_KEYS[0]] / 1000.0, last[WAITS_KEYS[0]] / 1000.0) if first is not None else
                  "over the run, from the queue's start to its last notes' line", wall / 1000.0), "",
              "| Wait | Milliseconds | Share of the wall time |", "| --- | --- | --- |"]
-    more = all(k in last and k in base for k in WAITS_MORE_KEYS[:5])
-    for k in WAITS_KEYS[1:] + (WAITS_MORE_KEYS[:3] if more else ()):
+    more = all(k in last and k in base for k in WAITS_MORE_KEYS[:2])
+    for k in WAITS_KEYS[1:]:
         ms = last[k] - base[k]
         lines.append("| %s | %d | %s |" % (k[0].upper() + k[1:], ms, "%.1f%%" % (100.0 * ms / wall) if wall > 0 else "-"))
     lines.append("")
@@ -1050,7 +1097,7 @@ def wait_lines(rows, span=None):
         lines += ["Hand-overs that a depth buffer the draw only tests, counted as read and not written, spared a wait: "
                   "%d; let wait for an earlier draw: %d." % (last["spared"] - base["spared"],
                                                               last["shortened"] - base["shortened"]), ""]
-    if all(k in last and k in base for k in WAITS_MORE_KEYS[5:]):
+    if all(k in last and k in base for k in WAITS_MORE_KEYS[2:]):
         lines += ["Hand-overs that writes in the same rows (memory in rows from the same start with the same pitch), "
                   "counted as laid out alike whatever their sizes and formats, spared a wait: %d; let wait for an "
                   "earlier draw: %d." % (last["rows spared"] - base["rows spared"],
@@ -1500,7 +1547,7 @@ def line_table(run_dir, image, span=None, functions=(), top=40, thread=None):
     addresses = sorted(set(a for _, a in counts))
     places = {}
     if addresses:
-        p = subprocess.run(["addr2line", "-e", image], input="".join("0x%x\n" % a for a in addresses),
+        p = subprocess.run(["addr2line", "-e", with_lines(image)], input="".join("0x%x\n" % a for a in addresses),
                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, universal_newlines=True)
         for a, line in zip(addresses, p.stdout.splitlines()):
             path, _, number = line.partition(" ")[0].rpartition(":")
@@ -1847,6 +1894,15 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
             lines.append("| " + " | ".join("---" for _ in PIPE_CHECK_KEYS) + " |")
             lines.append("| %s |" % " | ".join(str(pipe[k]) for k in PIPE_CHECK_KEYS))
             lines.append("")
+    waiting = list_counts(run_dir)
+    if waiting:
+        lines += ["## The bands that wait and the threads that are called (HALO2_PORT_RASTER_LIST)", "",
+                  "A band whose next draw waits for an earlier one is left until that one's end opens it, and a drawing "
+                  "thread sleeps until there is something for it (the last counts the run printed with the queue's "
+                  "notes; mode 1 this, 0 the hand-over that waits):", "",
+                  "| " + " | ".join(k[0].upper() + k[1:] for k in LIST_KEYS) + " |",
+                  "| " + " | ".join("---" for _ in LIST_KEYS) + " |",
+                  "| %s |" % " | ".join(str(waiting[k]) for k in LIST_KEYS), ""]
     ahead = ahead_counts(run_dir)
     if ahead:
         lines.append("## The set-up ahead and the calls in the queue's order")
@@ -2228,9 +2284,7 @@ def main(argv=None):
             [build_quiet_card(run_dir)] + [p for p in (os.environ.get("LD_LIBRARY_PATH"),) if p]))
     if args.image:
         image = os.path.join(run_dir, "image-run.elf")
-        if os.path.abspath(args.image) != os.path.abspath(image):
-            shutil.copyfile(args.image, image)
-            os.chmod(image, 0o755)
+        keep_program(args.image, image)
         args.image = image
         status = run_image_direct(args, run_dir, preload, samples)
         text = analyse(run_dir, image, args.top, every=args.every)
@@ -2253,7 +2307,7 @@ def main(argv=None):
     image = os.path.join(args.port_out, tag, "image-run.elf")
     if os.path.exists(image):
         # a copy, so --analyse still names the code after the tag is built again
-        shutil.copyfile(image, os.path.join(run_dir, "image-run.elf"))
+        keep_program(image, os.path.join(run_dir, "image-run.elf"))
         image = os.path.join(run_dir, "image-run.elf")
     if not os.path.exists(samples):
         raise SystemExit("speed: no samples (port/play's exit %d; see %s)" % (

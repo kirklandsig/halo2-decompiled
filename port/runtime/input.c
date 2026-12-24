@@ -62,6 +62,7 @@ struct port_input_button
 	BYTE waiting; /* presses the game has not had yet, two at most */
 	BYTE highest; /* an analog button's highest value in those presses */
 	BYTE threshold; /* an analog button is down above this */
+	BYTE held_over; /* down since the player was away: up for the game until it is let go */
 };
 
 struct port_input_presses
@@ -115,6 +116,8 @@ static int port_gamepad_lent = -1;
 static DWORD port_gamepad_insertions;
 static DWORD port_gamepad_removals;
 static pthread_mutex_t port_input_lock = PTHREAD_MUTEX_INITIALIZER;
+/* the ports whose gamepad the player is away from (port_gamepad_away) */
+static unsigned port_gamepad_away_ports;
 /* the calls of a backend that reads its devices when asked
    (port_gamepad_backend_calls), copied under the input lock */
 static void (PORT_HOST_CALL *port_gamepad_before_read)(int port);
@@ -207,6 +210,10 @@ static int port_gamepad_take(unsigned ports)
 		port_gamepad_second[result].presses = port_gamepads[result].presses;
 		memset(&port_gamepads[result], 0, sizeof(port_gamepads[result]));
 		port_gamepads[result].connected = 1;
+		/* the keyboard's port was none the player is away from; the new
+		   gamepad's is one, as long as the others' are */
+		if (port_gamepad_away_ports)
+			port_gamepad_away_ports |= 1u << result;
 	}
 	pthread_mutex_unlock(&port_input_lock);
 	return result;
@@ -268,6 +275,8 @@ static void port_input_look(struct port_input_presses *presses, const struct por
 		const int down = i < 8 ? port_input_analog_down(button, pad->bAnalogButtons[i]) : pad->wButtons >> (i - 8) & 1;
 		if (down && !button->down && button->waiting < (button->given ? 1 : 2))
 			button->waiting++;
+		if (!down)
+			button->held_over = 0;
 		button->down = (BYTE)down;
 		if (i < 8 && down && pad->bAnalogButtons[i] > button->highest)
 			button->highest = pad->bAnalogButtons[i];
@@ -371,6 +380,25 @@ static struct port_input_gamepad port_input_taken(struct port_input_presses *pre
 	presses->read = now;
 	presses->look = now;
 	return taken;
+}
+
+/* a gamepad's state as the game is to have it: all let go while the player
+   is away from it, and after that without the buttons still held from then.
+   Such a button was given as up, so its next press comes at once; lock held */
+static void port_input_leave_out(struct port_input_presses *presses, struct port_input_gamepad *taken, int away)
+{
+	int i;
+	if (away)
+		memset(taken, 0, sizeof(*taken));
+	for (i = 0; i < PORT_INPUT_BUTTONS; i++)
+		if (away || presses->button[i].held_over)
+		{
+			presses->button[i].given = 0;
+			if (i < 8)
+				taken->bAnalogButtons[i] = 0;
+			else
+				taken->wButtons &= (WORD)~(1u << (i - 8));
+		}
 }
 
 /* whether a press waits for the game's next reads; lock held */
@@ -578,14 +606,62 @@ int PORT_HOST_CALL port_gamepad_state_read(int port)
 	return read;
 }
 
+/* whether the player is away from a port's gamepad (port_gamepad_away). The
+   scripts' ports are asked for outside the lock: before a script starts its
+   file is read for them */
+static int port_gamepad_is_away(int port)
+{
+	int away;
+	pthread_mutex_lock(&port_input_lock);
+	away = port_gamepad_away_ports >> port & 1;
+	pthread_mutex_unlock(&port_input_lock);
+	return away && !(port_gamepad_script_ports() >> port & 1);
+}
+
 void PORT_HOST_CALL port_gamepad_rumble(int port, WORD *left, WORD *right)
 {
+	int away;
 	if (port < 0 || port >= PORT_GAMEPAD_PORTS)
 		return;
+	away = port_gamepad_is_away(port);
 	pthread_mutex_lock(&port_input_lock);
-	*left = port_gamepads[port].rumble_left;
-	*right = port_gamepads[port].rumble_right;
+	*left = away ? 0 : port_gamepads[port].rumble_left;
+	*right = away ? 0 : port_gamepads[port].rumble_right;
 	pthread_mutex_unlock(&port_input_lock);
+}
+
+void PORT_HOST_CALL port_gamepad_away(unsigned ports)
+{
+	void (PORT_HOST_CALL *send)(void);
+	unsigned back;
+	int port, i;
+	ports &= (1u << PORT_GAMEPAD_PORTS) - 1;
+	pthread_mutex_lock(&port_input_lock);
+	back = port_gamepad_away_ports & ~ports;
+	i = port_gamepad_away_ports != ports;
+	port_gamepad_away_ports = ports;
+	if (!i)
+	{
+		pthread_mutex_unlock(&port_input_lock);
+		return;
+	}
+	for (port = 0; port < PORT_GAMEPAD_PORTS; port++)
+	{
+		/* (a real gamepad was looked at last when the game read it) */
+		if (back >> port & 1)
+			port_input_look(&port_gamepads[port].presses, &port_gamepads[port].state.Gamepad);
+		for (i = 0; i < PORT_INPUT_BUTTONS && back >> port & 1; i++)
+		{
+			struct port_input_button *button = &port_gamepads[port].presses.button[i];
+			button->held_over = button->down;
+			button->given = button->waiting = 0;
+		}
+	}
+	send = port_gamepad_send_rumble;
+	pthread_mutex_unlock(&port_input_lock);
+	/* the motors, at once (outside the lock, as port_gamepad_stop_rumble) */
+	if (send)
+		send();
 }
 
 void PORT_HOST_CALL port_gamepad_backend_calls(void (PORT_HOST_CALL *before_read)(int port),
@@ -754,7 +830,7 @@ DWORD WINAPI port_XInputGetCapabilities(HANDLE device, XINPUT_CAPABILITIES *capa
 PORT_EXPORT(XInputGetState, "_XInputGetState@8");
 DWORD WINAPI port_XInputGetState(HANDLE device, XINPUT_STATE *state)
 {
-	int port = port_device_port(device);
+	int port = port_device_port(device), away;
 	DWORD result = (DWORD)E_FAIL;
 	void (PORT_HOST_CALL *port_call)(int port);
 	void (PORT_HOST_CALL *backend)(int port);
@@ -773,11 +849,13 @@ DWORD WINAPI port_XInputGetState(HANDLE device, XINPUT_STATE *state)
 		port_call(port);
 	if (backend)
 		backend(port);
+	away = port_gamepad_is_away(port);
 	pthread_mutex_lock(&port_input_lock);
 	if (port_gamepads[port].connected || port_gamepad_second[port].there)
 	{
 		*state = port_gamepads[port].state;
 		state->Gamepad = port_input_taken(&port_gamepads[port].presses, port_gamepads[port].device, &port_gamepads[port].state.Gamepad);
+		port_input_leave_out(&port_gamepads[port].presses, &state->Gamepad, away);
 		if (port_gamepad_second[port].there)
 		{
 			const struct port_input_gamepad second = port_input_taken(&port_gamepad_second[port].presses, 0, &port_gamepad_second[port].state);

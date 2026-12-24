@@ -13,6 +13,11 @@
 //   9  and the event other machines are told of the hit with (src/object_attachment.cpp)
 //  10  a unit's aiming mode decides whether its walking speed is spread out (src/bipeds.cpp)
 //  11  a light's kind the source has no case for, as when a level gives way to the next (src/light_shadow_constants.cpp)
+//  12  the game's waits for memory last as long as on the console (src/timing_counters_and_fixups.cpp,
+//      include/texture_cache_allocation_retry.h)
+//  13  a model of the menus is drawn with no fog, whatever the stack held (src/render_single_views.cpp)
+//  14  two sounds on the same place of an object have the same marker, whatever the stack held (src/sound_play_requests.cpp)
+//  15  the first child of a body with several shapes, for the sound a blow makes (src/physics_model_shapes.cpp)
 // Parts 2 to 4 and 6 are one difference: a newer compiler clears an object made with `new T()`, the console's does not. The
 // size of a block is written into it before its constructor runs, and the block is given back with that size.
 // Parts 7 to 9 are another: a kind of damage in a byte the console's build calls a bool. The
@@ -20,6 +25,12 @@
 // byte that is only tested: a level's recorded animation puts any number there, and the console tests all of it.
 // Part 11 is a third: a switch whose default the source says is never reached. The console's code tests for the first case
 // alone, so any other value runs the second; this compiler went on with a distance nobody had set.
+// Part 12 is a fourth: the game counts seconds by the processor's time stamp counter, with the console's rate as a plain
+// number. A PC's counter goes several times as fast; msvc.h gives the game one with the console's rate.
+// Parts 13 and 14 are a fifth: a record on the stack with fields that nobody sets and that are read. What lies there is
+// another thing with each compiler and each build.
+// Part 15 is a sixth: two calls in a row through a class that declares them with other arguments than the real functions
+// take. The console's stack made it come out right; an unoptimised build of the port lost its own variables by it.
 
 #if PORT_BLOCK_TEST == 1
 #include "../../src/user_interface_text_parser.cpp"
@@ -41,6 +52,15 @@
 #include "../../src/bipeds.cpp"
 #elif PORT_BLOCK_TEST == 11
 #include "../../src/light_shadow_constants.cpp"
+#elif PORT_BLOCK_TEST == 12
+#include "../../src/timing_counters_and_fixups.cpp"
+#include "../../include/texture_cache_allocation_retry.h"
+#elif PORT_BLOCK_TEST == 13
+#include "../../src/render_single_views.cpp"
+#elif PORT_BLOCK_TEST == 14
+#include "../../src/sound_play_requests.cpp"
+#elif PORT_BLOCK_TEST == 15
+#include "../../src/physics_model_shapes.cpp"
 #else
 #include "../../src/object_attachment.cpp"
 #endif
@@ -476,6 +496,191 @@ static void port_test(void)
 			kinds[i] == 1 ? "kind 1 has the offset" : "any other has none");
 	}
 	port_check(!port_unreached, "no place is reached that the source says is not");
+}
+#elif PORT_BLOCK_TEST == 12
+/* the texture cache's memory, all of it in use by a picture that is late */
+static s_physical_object port_cache;
+s_physical_object *g_texture_cache_physical_memory = &port_cache;
+static int port_asked, port_updates;
+
+long __stdcall texture_cache_borrow_memory(long, long, long, long) { port_asked++; return 0; }
+void texture_cache_update_frame(void) { port_updates++; }
+extern "C" int __stdcall QueryPerformanceCounter(__int64 *count); /* the runtime's: 1,000,000,000 a second */
+
+static double port_seconds(void)
+{
+	__int64 count;
+
+	QueryPerformanceCounter(&count);
+	return (double)count * 1.0e-9;
+}
+
+static void port_test(void)
+{
+	/* the two waits the game has: so many looks at once, then others until the time is over */
+	static struct { long looks; real seconds; } const waits[] = { { 30, 0.1f }, { 90, 1.0f } };
+
+	port_cache.page_count = 1;
+	for (int i = 0; i < 2; i++)
+	{
+		port_asked = port_updates = 0;
+		double const start = port_seconds();
+		long const memory = texture_cache_borrow_with_timeout(0x10000, 0, 0, 0, waits[i].looks, waits[i].seconds);
+		double const length = port_seconds() - start;
+		printf("a wait of up to %g seconds is given up after %.3f, having asked %s than %ld times\n", waits[i].seconds, length,
+			port_asked > waits[i].looks ? "more" : "no more", waits[i].looks);
+		port_check(!memory && port_updates == waits[i].looks, "the cache is asked to let go of old pictures first");
+		port_check(length >= waits[i].seconds - 0.001, "the wait is not given up too soon");
+	}
+
+	timing_counter counter;
+	double const start = port_seconds();
+	timing_counter_start(&counter);
+	double const inside = port_seconds();
+	while (port_seconds() < inside + 0.05)
+		;
+	double const least = port_seconds() - inside, counted = timing_ticks_to_seconds(timing_counter_stop(&counter));
+	double const most = port_seconds() - start;
+	printf("%.4f to %.4f seconds are %.4f to the game\n", least, most, counted);
+	port_check(counted >= least - 1.0e-6 && counted <= most + 1.0e-6, "a counter's seconds are seconds");
+}
+
+#elif PORT_BLOCK_TEST == 13
+long g_render_world_view_count;
+dword g_render_default_near_clip, g_render_default_far_clip;
+static s_saved_frame_view port_frame;
+static int port_frames;
+
+void location_find_for_position(s_location *, point3f const *) {}
+void view_compute_projection_matrices(s_view_camera_fields const *, box2f const *, byte *) {}
+bool render_camera_get_clip_bounds(s_render_camera_viewport const *, real *) { return true; }
+void first_person_render_models_update(void) {}
+void sky_model_build_nodes(void) {}
+void lights_update_distance_fades(void) {}
+void __stdcall render_view_passes(long, bool, bool, bool, long, long, real) {}
+void view_stack_pop(void) { g_render_view_stack_top--; }
+void __stdcall view_stack_activate_frame(s_saved_frame_view const *frame)
+{
+	port_frame = *frame;
+	port_frames++;
+}
+
+/* what an earlier call leaves on the stack (under 4 KB: a larger frame would call the console's stack check) */
+static __declspec(noinline) dword port_fill_stack(dword value)
+{
+	dword volatile words[0x3e0];
+	for (int i = 0; i < 0x3e0; i++)
+		words[i] = value;
+	return words[0x3df];
+}
+
+static void port_test(void)
+{
+	static dword const left[] = { 0, 0xffffffff, 0x3f3f3f3f, 0x42000995 };
+	static vector3f const up = { 0.0f, 1.0f, 0.0f }, forward = { 0.0f, 0.0f, 1.0f };
+	static point3f const position = { 0.0f, 0.0f, 0.0f };
+
+	for (int i = 0; i < (int)(sizeof(left) / sizeof(left[0])); i++)
+	{
+		int fog = 0;
+
+		port_fill_stack(left[i]);
+		render_scene_in_rectangle(0, 0, 640, 240, &up, 1.0f, &forward, &position);
+		for (int j = 0; j < (int)sizeof(port_frame.records); j++)
+			fog += port_frame.records[j] != 0;
+		printf("over %08x: fog of its own %d, bytes of it that are not 0: %d; the whole picture cleared %d\n", left[i],
+			port_frame.view_effects[0], fog, port_frame.scaled);
+		port_check(port_frame.view_effects[0] != 0 && !fog, "the view has fog of its own, and that is none");
+		port_check(!port_frame.scaled, "and only its own part of a picture is cleared");
+	}
+	port_check(port_frames == 4 && g_render_view_stack_top == NONE, "each view was drawn once");
+}
+
+#elif PORT_BLOCK_TEST == 14
+static void port_test(void)
+{
+	static byte const left[] = { 0, 0xff, 0x3f, 0xcd };
+	static point3f const position = { 1.0f, 2.0f, 3.0f };
+	static vector3f const direction = { 0.0f, 0.0f, 1.0f };
+	s_sound_source_description markers[4];
+
+	for (int i = 0; i < 4; i++)
+	{
+		memset(&markers[i], left[i], sizeof(markers[i]));
+		markers[i].flags = 0; /* the callers set this one */
+		sound_marker_initialize(3, &position, &direction, NONE, NONE, &markers[i]);
+	}
+	port_check(sizeof(markers[0]) == 0x28, "a marker is as long as the game's comparison of two");
+	for (int i = 1; i < 4; i++)
+	{
+		int differ = 0;
+
+		for (int j = 0; j < (int)sizeof(markers[0]); j++)
+			differ += ((byte *)&markers[i])[j] != ((byte *)&markers[0])[j];
+		printf("over %02x: %d of the marker's 40 bytes differ\n", left[i], differ);
+		port_check(!memcmp(&markers[i], &markers[0], sizeof(markers[0])), "the same place gives the same marker");
+	}
+}
+#elif PORT_BLOCK_TEST == 15
+s_tag_instance *g_tag_instances;
+static void *port_given;
+static long port_asked_key;
+
+s_globals_element *global_material_get_by_key(long key) { return (s_globals_element *)key; }
+
+/* a shape as the physics library's are: the slots of a list of shapes, with what they really take */
+struct s_port_shape
+{
+	virtual void v0() {}
+	virtual void v1() {}
+	virtual void v2() {}
+	virtual void v3() {}
+	virtual void v4() {}
+	virtual long kind() const { return shape_kind; }
+	virtual void v6() {}
+	virtual void v7() {}
+	virtual void v8() {}
+	virtual void v9() {}
+	virtual long child_count() { return 2; }
+	virtual long first_key() const { return 0x1234; }
+	virtual unsigned long next_key(unsigned long key) const { return NONE; }
+	virtual void const *make_shape(unsigned long key, void *buffer) const { port_asked_key = key; port_given = buffer; return child; }
+	long field_4;
+	byte *user;
+	s_port_shape *child;
+	long shape_kind;
+};
+
+/* a block that no constructor of the test has to set up: the table of functions is written by placement */
+static s_port_shape *port_shape(void *place, long kind, byte *user, s_port_shape *child)
+{
+	s_port_shape *shape = ::new (place) s_port_shape;
+
+	shape->shape_kind = kind;
+	shape->user = user;
+	shape->child = child;
+	return shape;
+}
+
+static void port_test(void)
+{
+	static long places[2][16], definition[32], body[36], material[2], entries[6] = { 11, 22, 33, 44, 55, 66 };
+	static s_tag_instance tags[1];
+	short index = -7;
+
+	((short *)material)[2] = 1; /* the second of the body's materials */
+	((short *)material)[3] = 9;
+	s_port_shape *one = port_shape(places[0], 7, (byte *)material, NULL);
+	body[0x38 / 4] = (long)port_shape(places[1], 2, NULL, one);
+	definition[0x3c / 4] = (long)body;
+	definition[0x44 / 4] = (long)entries;
+	tags[0].bytes = (byte *)definition;
+	g_tag_instances = tags;
+	long const key = physics_model_get_body_material(0, 0, &index);
+	printf("the material is %ld with the index %d; the child asked for is %#lx, its room %s\n", key, index, port_asked_key,
+		port_given ? "given" : "not given");
+	port_check(port_asked_key == 0x1234 && port_given, "the first child is made in the room meant for it");
+	port_check(key == 55 && index == 9, "and its material is the one found");
 }
 #endif
 

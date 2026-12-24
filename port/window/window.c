@@ -408,7 +408,8 @@ static int port_window_parse_line(const char *line, struct port_window_binding *
 			{
 				if (report)
 				{
-					snprintf(note, sizeof(note), "map: \"%.*s\" has no colon; left out", (int)length, at);
+					snprintf(note, sizeof(note), "map: \"%.*s\" has no colon; left out. Write element:key, as in a:space",
+						(int)length, at);
 					port_window_note(strdup(note));
 				}
 			}
@@ -429,7 +430,8 @@ static int port_window_parse_line(const char *line, struct port_window_binding *
 					   (its halves take keys) or the mouse's motion on a button */
 					if (report)
 					{
-						snprintf(note, sizeof(note), "map: \"%.*s\" binds nothing the window knows; left out",
+						snprintf(note, sizeof(note), "map: \"%.*s\" binds nothing the window knows; left out. "
+							"port/window/README.md lists the names",
 							(int)length, at);
 						port_window_note(strdup(note));
 					}
@@ -2352,7 +2354,7 @@ static void port_window_switch(int on)
 	}
 	pthread_mutex_unlock(&port_window_lock);
 	if (!done)
-		port_window_note(on ? "full screen cannot be had here; the window stays as it is"
+		port_window_note(on ? "full screen cannot be had here; the window stays as it is. Maximise it instead"
 						: "full screen cannot be left here");
 }
 
@@ -2368,14 +2370,15 @@ static void port_window_read_map(void)
 	const char *path = port_window_setting("HALO2_PORT_WINDOW_MAP_FILE");
 	const char *lines = port_window_setting("HALO2_PORT_WINDOW_MAP");
 	struct port_window_binding scratch[PORT_WINDOW_BINDINGS];
-	char name[64], note[160];
+	char name[64], note[260];
 	int found = 0, count;
 	if (path)
 	{
 		FILE *file = fopen(path, "r");
 		if (!file)
 		{
-			snprintf(note, sizeof(note), "map: the file %.100s cannot be read; the default map stands", path);
+			snprintf(note, sizeof(note), "map: the file %.100s cannot be read; the default map stands. "
+				"See whether it is there under that name", path);
 			port_window_note(strdup(note));
 		}
 		else
@@ -2394,7 +2397,8 @@ static void port_window_read_map(void)
 			fclose(file);
 			if (!found)
 			{
-				snprintf(note, sizeof(note), "map: the file %.100s has no keyboard line for this host", path);
+				snprintf(note, sizeof(note), "map: the file %.100s has no keyboard line for this host: "
+					"one begins with keyboard,", path);
 				port_window_note(strdup(note));
 			}
 		}
@@ -2423,7 +2427,7 @@ static void port_window_read_map(void)
 				at++;
 		}
 		if (!here)
-			port_window_note("map: HALO2_PORT_WINDOW_MAP has no keyboard line for this host");
+			port_window_note("map: HALO2_PORT_WINDOW_MAP has no keyboard line for this host: one begins with keyboard,");
 	}
 	if (!found)
 	{

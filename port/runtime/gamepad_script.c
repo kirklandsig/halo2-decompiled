@@ -186,6 +186,7 @@
 #endif
 
 #include "runtime.h"
+#include "host_settings.h"
 #include "host_faults.h" /* port_host_fault_stack */
 
 #define PORT_SCRIPT_PORT 0          /* the first pad's port */
@@ -1434,7 +1435,7 @@ static void port_script_start_once(void)
 	pthread_attr_t attributes;
 	int lines, pad;
 	char others[16];
-	const char *follow = getenv("HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW");
+	const char *follow = port_setting("HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW");
 	/* a copy of the file's name: the thread reads the file again by it,
 	   and host code may change the environment while the game runs (on
 	   Windows that frees the old value) */
@@ -1492,7 +1493,7 @@ int PORT_HOST_CALL port_gamepad_script_port(void)
 	if (started != PORT_SCRIPT_NOT_STARTED)
 		return started;
 	/* before the start: the file tested as the script's read opens it */
-	path = getenv("HALO2_PORT_GAMEPAD_SCRIPT");
+	path = port_setting("HALO2_PORT_GAMEPAD_SCRIPT");
 	file = path && *path ? fopen(path, "rb") : NULL;
 	if (!file)
 		return -1;
@@ -1513,7 +1514,7 @@ unsigned port_gamepad_script_ports(void)
 	/* before the start: the first port while the file can be opened (as
 	   port_gamepad_script_port), and each pad its lines name, read
 	   quietly (the start reports the lines it cannot read) */
-	path = getenv("HALO2_PORT_GAMEPAD_SCRIPT");
+	path = port_setting("HALO2_PORT_GAMEPAD_SCRIPT");
 	if (!path || !*path || port_script_read(path, &script, 0, &used, &line, 1) < 0)
 		return 0;
 	ports = 1u << PORT_SCRIPT_PORT | script.pads;
@@ -1523,7 +1524,7 @@ unsigned port_gamepad_script_ports(void)
 
 int port_gamepad_script_start(void)
 {
-	const char *path = getenv("HALO2_PORT_GAMEPAD_SCRIPT");
+	const char *path = port_setting("HALO2_PORT_GAMEPAD_SCRIPT");
 	if (!path || !*path)
 		return 0;
 	pthread_once(&port_script_once, port_script_start_once);

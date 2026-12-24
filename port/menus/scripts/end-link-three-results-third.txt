@@ -1,0 +1,48 @@
+# port/menus/scripts/end-link-three-results-third.txt: a scripted gamepad
+# (port/runtime's format) for the third copy of a system link game of three
+# copies: the host's machine goes without a word while the results are up, and
+# the two others play again (run with end-link-three-results-host.txt and
+# end-link-three-results-guest.txt at the same time: python3 port/menus/run.py
+# end-link-three-results-host end-link-three-results-guest
+# end-link-three-results-third --parallel). It is the first to join, so it
+# takes the session over once the host is missed (network_session_handle_election: of machines
+# that reach as many others the one that joined first), at the results; its B
+# takes both copies back to the lobby, and it starts a second game from it.
+# Each step's comment names the screen the press is meant for and, in brackets,
+# the screen id the game source gives it, with the row in focus; what stands in
+# braces is a reading the runner makes before the step (port/menus/README.md).
+# Needs the player's executable for the physics library's start-up values.
+# menus: --seconds 2400 --tag menus-e --online-loopback 51700,51500,51600 --game-start --cache menus-game-e
+60    press start-button 8    # title screen [0x9 1/1]: start
+105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7 41/47]: start (ends it with the offered name)
+207   press a-button 8        # online account choice [0x14 1/2]: A on its first entry (go on without signing in)
+232   tap dpad-up             # main menu [0x6 1/5]: focus up to the last entry (settings; the list wraps)
+257   tap dpad-up             # main menu [0x6 5/5]: focus up to the fourth entry (system link)
+269   press a-button 8        # main menu [0x6 4/5]: A on system link
+294   press a-button 8        # sign-in [0x1e]: A goes on (the first controller is signed in)
+717   tap dpad-down           # system link games [0xd 1/?]: focus down to the second entry (the hosting copy's game)
+718   tap a-button            # system link games [0xd 2/?]: A joins it (made after the move's release is read)
+level mark                    # [any]: this copy's level begins (its tick 0)
++60   tap dpad-left           # in the game [any]: a press the game has no use for {session 3 guest}
++130  tap dpad-right          # post-game statistics [0x10 ?/?]: the first page; right to the next {game ends menu}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right to the next page {page 3}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right to the next page {page 4}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right to the next page {page 5}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right from the last page to the first {page 6}
++45   tap dpad-left           # post-game statistics [0x10 ?/?]: left to the page before; the host's machine is missed, and this copy took the session over {session 2 host}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right to the first page again {page 6}
++15   tap b-button            # post-game statistics [0x10 ?/?]: B, the leader's way back to the lobby for every copy {page 2}
++35   tap a-button            # system link lobby [0xe 1/2]: A on the start entry (this copy leads now), the second copy in: the countdown
++180  tap dpad-right          # post-game statistics [0x10 ?/?]: the first page; right to the next {game ends time}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right to the next page {page 3}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right to the next page {page 4}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right to the next page {page 5}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right from the last page to the first {page 6}
++30   tap b-button            # post-game statistics [0x10 ?/?]: B, the leader's way back to the lobby for every copy {page 2}
++165  tap dpad-right          # system link lobby [0xe 1/2]: focus right to its second entry; the second copy has left {session 1 host}
++5    tap dpad-left           # system link lobby [0xe 2/2]: focus left to the start entry
++25   tap b-button            # system link lobby [0xe 1/2]: B leaves (alone)
++25   tap b-button            # system link games [0xd 1/?]: B back to the sign-in
++25   tap b-button            # sign-in [0x1e]: B back to the main menu
++25   tap dpad-up             # main menu [0x6 4/5]: the menu still answers (focus moves up)

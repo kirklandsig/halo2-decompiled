@@ -8,11 +8,14 @@
    runs them on the backend with its check, which holds each frame against
    the software path's bit for bit, and once more with
    HALO2_PORT_PIXEL_SPREAD=0, one read each, whose pictures have to be
-   others. */
+   others. With the word "mean" the program first holds single pixels to
+   what the console's reads give: a texture that shrinks one to sixteen
+   times one way and not the other, against the mean of its reads worked out
+   here, and the level the reads come from. */
 
 #include "test.h"
 
-enum { WIDTH = 640, HEIGHT = 480, FRAMES = 6, DRAWS = 60, SIDE = 128, LEVELS = 8 };
+enum { WIDTH = 640, HEIGHT = 480, FRAMES = 6, FEW = 2 /* after the mean */, MOST = 4 /* reads */, DRAWS = 60, SIDE = 128, LEVELS = 8 };
 
 static D3DPRESENT_PARAMETERS present_parameters(void)
 {
@@ -232,6 +235,138 @@ static void random_draw(void)
 	quad(corners);
 }
 
+/* a texture that shrinks a little less than `times` along x and not along
+   y (a whole number would lie on the edge between two counts), read up to
+   four times: each pixel of a flat strip against the mean of the reads
+   worked out here. The columns' colours are their own; the reads lie
+   evenly along the pixel's step */
+static bool strip_right(D3DSurface *back, int times, int *worst)
+{
+	enum { ACROSS = 32, DOWN = 8 };
+	D3DTexture *t = D3DDevice_CreateTexture2(512, 16, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
+	D3DLOCKED_RECT locked;
+	unsigned char greys[512];
+	int const count = times < MOST ? times : MOST;
+	float const step = (float)times - 0.25f;
+	corner_of corners[4];
+	*worst = 0;
+	seed = 0x1234567u + times;
+	D3DTexture_LockRect(t, 0, &locked, NULL, 0);
+	for (int x = 0; x < 512; x++)
+	{
+		greys[x] = (unsigned char)(next() >> 8);
+		for (int y = 0; y < 16; y++)
+			((DWORD *)((BYTE *)locked.pBits + y * locked.Pitch))[x] = 0xff000000u | greys[x] * 0x10101u;
+	}
+	D3DTexture_UnlockRect(t, 0);
+	for (int stage = 0; stage < 4; stage++)
+		D3DDevice_SetTexture(stage, stage ? NULL : t);
+	sampler_states(0, 3, 4, 0, 3, 3);
+	use_pixel_program(0, 0);
+	/* a texel to a pixel down, `times` across: the coordinates are counted in
+	   texels here */
+	for (int i = 0; i < 4; i++)
+	{
+		corner_of &c = corners[i];
+		c.x = 100.0f + (i == 1 || i == 2 ? ACROSS : 0);
+		c.y = 100.0f + (i < 2 ? 0 : DOWN);
+		c.w = 1000.0f;
+		for (int set = 0; set < 4; set++)
+		{
+			c.sets[set][0] = i == 1 || i == 2 ? ACROSS * step : 0.0f;
+			c.sets[set][1] = (float)(i < 2 ? 0 : DOWN) + 4.0f;
+			c.sets[set][2] = 0.0f;
+			c.sets[set][3] = 1.0f;
+		}
+	}
+	quad(corners);
+	D3DSurface_LockRect(back, &locked, NULL, 0);
+	for (int y = 0; y < DOWN; y++)
+		for (int x = 0; x < ACROSS; x++)
+		{
+			double const middle = (x + 0.5) * step;
+			double sum = 0.0;
+			for (int i = 1; i <= count; i++)
+			{
+				double at = middle + step * (count > 1 ? (double)i / (count + 1) - 0.5 : 0.0) - 0.5;
+				int low = at < 0.0 ? 0 : (int)at;
+				double part = at < 0.0 ? 0.0 : at - low;
+				int high = low < 511 ? low + 1 : 511;
+				sum += greys[low] * (1.0 - part) + greys[high] * part;
+			}
+			int const wanted = (int)(sum / count + 0.5);
+			int const got = ((unsigned char const *)locked.pBits)[(100 + y) * locked.Pitch + 4 * (100 + x)];
+			int const apart = got > wanted ? got - wanted : wanted - got;
+			if (apart > *worst)
+				*worst = apart;
+		}
+	D3DSurface_UnlockRect(back);
+	D3DDevice_SetTexture(0, NULL);
+	D3DResource_Release(t);
+	return *worst <= 1;
+}
+
+/* a floor of a texture whose levels each have a grey of their own, twelve
+   times shorter one way: the grey says which level its reads came from */
+static int level_read(D3DSurface *back)
+{
+	D3DTexture *t = D3DDevice_CreateTexture2(SIDE, SIDE, 1, LEVELS, 0, (D3DFORMAT)6, D3DRTYPE_TEXTURE);
+	D3DLOCKED_RECT locked;
+	corner_of corners[4];
+	for (int level = 0; level < LEVELS; level++)
+	{
+		D3DTexture_LockRect(t, level, &locked, NULL, 0);
+		for (int i = 0; i < (SIDE >> level) * (SIDE >> level); i++)
+			((DWORD *)locked.pBits)[i] = 0xff000000u | (DWORD)(level * 32) * 0x10101u;
+		D3DTexture_UnlockRect(t, level);
+	}
+	for (int stage = 0; stage < 4; stage++)
+		D3DDevice_SetTexture(stage, stage ? NULL : t);
+	sampler_states(0, 3, 4, D3DTEXF_LINEAR, 1, 1);
+	use_pixel_program(0, 0);
+	for (int i = 0; i < 4; i++)
+	{
+		corner_of &c = corners[i];
+		c.x = 200.0f + (i == 1 || i == 2 ? 64 : 0);
+		c.y = 200.0f + (i < 2 ? 0 : 64);
+		c.w = 1000.0f;
+		for (int set = 0; set < 4; set++)
+		{
+			c.sets[set][0] = i == 1 || i == 2 ? 64.0f * 12.0f / SIDE : 0.0f;
+			c.sets[set][1] = i < 2 ? 0.0f : 64.0f / SIDE;
+			c.sets[set][2] = 0.0f;
+			c.sets[set][3] = 1.0f;
+		}
+	}
+	quad(corners);
+	D3DSurface_LockRect(back, &locked, NULL, 0);
+	int const grey = ((unsigned char const *)locked.pBits)[230 * locked.Pitch + 4 * 230];
+	D3DSurface_UnlockRect(back);
+	D3DDevice_SetTexture(0, NULL);
+	D3DResource_Release(t);
+	return grey;
+}
+
+/* the word "mean" */
+static void mean_of_reads(D3DSurface *back)
+{
+	bool right = true;
+	int worst, level;
+	for (int times = 1; times <= 16; times++)
+		if (!strip_right(back, times, &worst))
+		{
+			printf("note a texture %d times shorter one way: %d steps from the mean of its reads\n", times, worst);
+			right = false;
+		}
+	TEST_CHECK("spread", "a texture one to sixteen times shorter one way: each pixel is the mean of as many reads as the "
+		"slant asks for, four at most, laid evenly along the pixel's step", right);
+	/* twelve times shorter, four reads: each stands for three texels, so they
+	   come from between the first level and the second, log2(3) */
+	level = level_read(back);
+	printf("note twelve times shorter one way: a grey of %d, 32 a level\n", level);
+	TEST_CHECK("spread", "the level the reads come from is that of the part each stands for", level > 49 && level < 53);
+}
+
 static DWORD checksum(D3DSurface *surface)
 {
 	D3DLOCKED_RECT locked;
@@ -246,8 +381,10 @@ static DWORD checksum(D3DSurface *surface)
 
 int main(int argc, char **argv)
 {
-	/* (a number: so many frames, for a run whose shaders take the driver long) */
-	int const frames = argc > 1 && argv[1][0] >= '1' && argv[1][0] <= '0' + FRAMES ? argv[1][0] - '0' : FRAMES;
+	/* (a number: so many frames, for a run whose shaders take the driver
+	   long; the word "mean": the part before them, and FEW after it) */
+	int const mean = argc > 1 && argv[1][0] == 'm';
+	int const frames = mean ? FEW : argc > 1 && argv[1][0] >= '1' && argv[1][0] <= '0' + FRAMES ? argv[1][0] - '0' : FRAMES;
 	D3DPRESENT_PARAMETERS parameters = present_parameters();
 	D3DVIEWPORT8 viewport = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f };
 	void *device = NULL;
@@ -271,6 +408,8 @@ int main(int argc, char **argv)
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
 	D3DDevice_SetRenderTarget(back, depth);
 	D3DDevice_SetViewport(&viewport);
+	if (mean)
+		mean_of_reads(back);
 	D3DDevice_Swap(0);
 	D3DResource_Release(back);
 	for (int frame = 0; frame < frames; frame++)
@@ -288,11 +427,14 @@ int main(int argc, char **argv)
 		D3DResource_Release(back);
 	}
 	{
-		unsigned long counts[8];
+		unsigned long counts[8], drawn[PORT_VULKAN_PIXEL_COUNTS];
 		port_backend_counts(counts);
-		printf("frames checked %lu, different %lu, draws on the backend %lu\n", counts[6], counts[7], counts[0]);
+		port_vulkan_pixel_counts(drawn);
+		printf("frames checked %lu, different %lu, draws on the backend %lu, left to the software path %lu (%lu %lu %lu %lu %lu)\n", counts[6],
+			counts[7], drawn[0], drawn[1] + drawn[2] + drawn[3] + drawn[4] + drawn[5], drawn[1],
+			drawn[2], drawn[3], drawn[4], drawn[5]);
 	}
 	D3DResource_Release(depth);
 	printf("done %d failures\n", test_failures);
-	return test_failures != 0;
+	return test_end();
 }

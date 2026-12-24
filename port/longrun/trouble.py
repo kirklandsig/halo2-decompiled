@@ -302,13 +302,18 @@ class Careful(evening.Player):
     def played(self, seconds=600):
         """Until the level itself is played: scenes skipped as a player does, and the next level read. (A film that was left goes on
         with its end: the game's time then stands until the level behind it is there.)"""
-        end = self.now + seconds
+        end, began = self.now + seconds, None
         while self.now < end and self.game.state == CAMPAIGN:
             tick = self.game.tick or 0
             if self.game.scene:
                 self.say("+0 press a-button 1")
             yield from self.wait(6)
-            if not self.game.scene and (self.game.tick or 0) > tick + 40:
+            now = self.game.tick or 0
+            if self.game.scene or now < tick:
+                began = None
+                continue
+            began = tick if began is None else began        # (a slow machine needs several turns for these ticks)
+            if now > began + 40:
                 return
         raise GaveUp("no level to play came")
 
@@ -726,6 +731,7 @@ class Run:
         self.process = self.closed_at = self.memory = self.player = self.key = None
         self.cards = ((8, ""), (3, "1,2,3,7,5,6"), (3, "1,2"))      # card: seconds without one, the speakers of the next
 
+    person = Careful                    # who plays (keys.py has one without a gamepad)
     usual_end = -signal.SIGINT          # the program's status when it ends as at Ctrl+C
     killed_end = -signal.SIGKILL        # and when it is gone at once
 
@@ -858,7 +864,7 @@ class Run:
                     if self.memory is None:
                         time.sleep(0.5)
                         continue
-                    player = self.player = Careful(evening.Game(self.memory), self)
+                    player = self.player = self.person(evening.Game(self.memory), self)
                     player.look(now)
                     steps = self.step(player)
                 elif player:
@@ -1047,6 +1053,14 @@ class UnderWine(Run):
             time.sleep(1)
 
 
+def empty(drives):
+    """The drives of a case deleted, also where it closed a folder of theirs."""
+    for path in drives.rglob("*") if drives.is_dir() else ():
+        if path.is_dir() and not path.is_symlink():
+            os.chmod(path, 0o755)
+    shutil.rmtree(drives, ignore_errors=True)
+
+
 def one(args, case):
     """A case from its first start to its last: (faults, what is to be told)."""
     kind = UnderWine if args.windows else Run
@@ -1104,10 +1118,7 @@ def one(args, case):
         for line in told + ["FAULT " + fault for fault in faults]:
             print("%s: %s" % (case, line), flush=True)
     if not args.keep:
-        for path in top.rglob("*"):
-            if path.is_dir() and not path.is_symlink():
-                os.chmod(path, 0o755)
-        shutil.rmtree(drives, ignore_errors=True)
+        empty(drives)
     return faults, told
 
 
@@ -1169,8 +1180,8 @@ def build_windows(out):
           ["/EXPORT:%s=%s" % pair for pair in sorted(exports.items())] + [card, host] + imports)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+def main(cases=CASES, one=one, doc=__doc__, places=CLOSES):
+    parser = argparse.ArgumentParser(description=doc.split("\n\n")[0])
     parser.add_argument("--list", action="store_true", help="the cases and their places; run nothing")
     parser.add_argument("--image", type=pathlib.Path, help="the linked game (image-run.elf of a port/link.py tag, or its "
                         "windows/image-ucrtbase.exe, which runs under Wine)")
@@ -1179,7 +1190,7 @@ def main():
     parser.add_argument("--data", help="the folder that holds the maps folder")
     parser.add_argument("--xbe", default=os.environ.get("HALO2_PORT_XBE", ""), help="the player's executable, read in place")
     parser.add_argument("--out", type=pathlib.Path, default=ROOT / "build" / "port" / "longrun" / "trouble")
-    parser.add_argument("--only", nargs="+", metavar="NAME", choices=CASES, help="these cases alone")
+    parser.add_argument("--only", nargs="+", metavar="NAME", choices=cases, help="these cases alone")
     parser.add_argument("--place", nargs="+", help="these places of a closes case alone")
     parser.add_argument("--jobs", type=int, default=2, help="copies of the game at a time (default 2)")
     parser.add_argument("--stopped", type=float, default=40, help="sleep-stop: how many seconds the program stands still (default 40)")
@@ -1188,8 +1199,8 @@ def main():
     parser.add_argument("--keep", action="store_true", help="keep the runs' drives")
     args = parser.parse_args()
     if args.list:
-        for case in CASES:
-            print("%-16s %s" % (case, ", ".join(CLOSES.get(case, ()))))
+        for case in cases:
+            print("%-16s %s" % (case, ", ".join(places.get(case, ()))))
         return 0
     if not args.image or not args.image.exists() or not args.data or not os.path.isdir(os.path.join(args.data, "maps")):
         parser.error("needs --image and --data, the folder with the player's own maps folder")
@@ -1207,7 +1218,7 @@ def main():
     else:
         args.symbols = evening.symbols(str(args.image), NAMES)
     with concurrent.futures.ThreadPoolExecutor(max(1, args.jobs)) as pool:
-        results = list(pool.map(lambda case: one(args, case), args.only or CASES))
+        results = list(pool.map(lambda case: one(args, case), args.only or cases))
     faults = sum(len(f) for f, _ in results)
     print("%d cases, %d faults" % (len(results), faults))
     return 1 if faults else 0

@@ -6,7 +6,9 @@ Windows PC, and tests it.
 
 builds port/runtime/windows/pc_check.c as check-pc.exe and puts it into
 FOLDER with by-hand.txt, the list of what only a person can see (the items
-under "What a person looks at" in port/README.md). FOLDER is best the one
+under "What a person looks at" in port/README.md), make-report.cmd, which
+starts it to make the one file to send to a helper (windows/report.c), and
+version.txt. FOLDER is best the one
 port/window/demo.py --windows-folder made: the check then looks at the
 game's program beside it too. The player starts check-pc.exe with a double
 click, or drags the folder that holds the game's maps folder onto it, and
@@ -45,10 +47,15 @@ import threading
 import time
 
 sys.dont_write_bytecode = True
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import build_version
+import report_cases
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUT = ROOT / "build" / "port" / "pc-check"
 PROGRAM, REPORT, LIST = "check-pc.exe", "pc-check.txt", "by-hand.txt"
 SOURCE = "port/runtime/windows/pc_check.c"
+REPORT_SOURCE = "port/runtime/windows/report.c"
 # the network's host part, the port's own (its shared part needs the voice's
 # files too, and pc_check.c has the few calls this check needs of it)
 NETWORK = "port/online/online_host_windows.c"
@@ -157,7 +164,7 @@ class Builder:
         """check-pc.exe: the check, the whole runtime (so the game's memory is
         reserved before main as in the game), the network's host part and the
         start-up"""
-        files = [(SOURCE, FLAGS), (NETWORK, FLAGS)] + [("port/runtime/" + n, ()) for n in self.runtime.WINDOWS_RUNTIME]
+        files = [(SOURCE, FLAGS), (REPORT_SOURCE, FLAGS), (NETWORK, FLAGS)] + [("port/runtime/" + n, ()) for n in self.runtime.WINDOWS_RUNTIME]
         files += [("port/runtime/" + n, ()) for n in (self.runtime.WINDOWS_START,
                                                       self.runtime.WINDOWS_START_LIBRARY[self.library])]
         with concurrent.futures.ThreadPoolExecutor(8) as pool:
@@ -170,7 +177,7 @@ class Builder:
         self.host_layer = self.out / "host_windows.obj"
         self.libraries = self.import_libraries(objects)
         self.objects = objects
-        self.runtime_objects = [obj for obj in objects if obj.stem not in (pathlib.Path(SOURCE).stem, pathlib.Path(NETWORK).stem)]
+        self.runtime_objects = [obj for obj in objects if obj.stem not in [pathlib.Path(source).stem for source in (SOURCE, REPORT_SOURCE, NETWORK)]]
         return self.link(PROGRAM, objects)
 
     def link(self, name, objects):
@@ -187,8 +194,40 @@ class Builder:
         return self.out / name
 
 
+# a double click that makes the file to send (windows/report.c). Its window
+# stays open; the start with the folder's own name in quotes holds for every
+# folder a batch file can name
+MAKE_REPORT, REPORT_WHOLE = "make-report.cmd", "report.txt"
+MAKE_REPORT_TEXT = """@echo off
+rem Makes report.txt, the one file to send when you ask for help.
+if not exist "%~dp0check-pc.exe" goto alone
+"%~dp0check-pc.exe" --report
+if errorlevel 2 goto none
+echo.
+pause
+exit /b 0
+:alone
+echo check-pc.exe is not beside this file. Unpack the whole ZIP file into a
+echo folder first, and start make-report.cmd there.
+pause
+exit /b 1
+:none
+echo The file was not made. Copy the game's folder to a place of your own, such as
+echo Documents, and start make-report.cmd there again.
+pause
+exit /b 1
+"""
+
+
+def put_report_files(folder):
+    """make-report.cmd and version.txt"""
+    (folder / MAKE_REPORT).write_bytes(MAKE_REPORT_TEXT.replace("\n", "\r\n").encode("ascii"))
+    build_version.write(folder, "\r\n")
+
+
 def make_folder(folder, windows_dlls=None):
-    """check-pc.exe and by-hand.txt into the player's folder"""
+    """check-pc.exe, by-hand.txt, make-report.cmd and version.txt into the
+    player's folder"""
     if folder.exists() and not folder.is_dir():
         print("pc_check.py: %s is not a folder" % folder, file=sys.stderr)
         return 2
@@ -196,10 +235,13 @@ def make_folder(folder, windows_dlls=None):
     folder.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(image, folder / PROGRAM)
     (folder / LIST).write_bytes(by_hand_text().replace("\n", "\r\n").encode("ascii"))
+    put_report_files(folder)
     print("pc_check.py: %s has %s (%d KB) and %s (%d items)" % (folder, PROGRAM, image.stat().st_size // 1024, LIST,
                                                                len(by_hand_items())))
     print("  on the PC start %s first, with a double click, or drag the folder that holds the game's maps folder onto it; "
           "%s, which it leaves beside itself, is the file to send" % (PROGRAM, REPORT))
+    print("  %s makes %s, the file to send when something went wrong: the logs, the settings, the build and the check, "
+          "without a name of the player's" % (MAKE_REPORT, REPORT_WHOLE))
     return 0
 
 
@@ -237,10 +279,10 @@ GOOD = {
     "free": "The game's ports (%d to %d) are free.",
 }
 # lines that come only in the case that asks for them
-ONLY_WHEN_ASKED = ("This folder is in a synced one", "This program runs from Windows's temporary folder",
+ONLY_WHEN_ASKED = ("This folder is in a synced one", "The settings file", "This program runs from Windows's temporary folder",
                    "Windows has marked the game's program as downloaded", "The last game ", "The processor drew the last game",
                    "Windows's firewall ", "Windows's privacy settings", "The microphone is switched off",
-                   "The battery saver is on", "The battery is low", "A keyboard layout of this PC", "This is a remote desktop",
+                   "This is test build", "The battery saver is on", "The battery is low", "A keyboard layout of this PC", "This is a remote desktop",
                    "The way out of this PC is a tunnel", "Windows keeps programs from writing here", "In 10 of the 10 ")
 # what depends on the host the test runs on, not on the check: how evenly it
 # waits under load, and the kind of network it is on
@@ -271,9 +313,10 @@ LOG_FAULT = "port windows: crash: exception 0xc0000005 at 0x00401000 in C:\\User
 # a line of its own that must come
 CASES = [
     ("as it is", {}, ["not checked:No game was played from this folder yet."], []),
-    ("a PC in order, after a good game", {"settings": IN_ORDER, "log": LOG_START + LOG_CARD, "window": "open: 640 x 480\n",
+    ("a PC in order, after a good game", {"build": ("test build 5", "test build 5"), "settings": IN_ORDER, "log": LOG_START + LOG_CARD, "window": "open: 640 x 480\n",
                                           "PORT_PC_CHECK_NETWORK": "one"},
-     ["passed:The last game opened its window.", "passed:The last game was drawn through the graphics driver.",
+     ["passed:This is test build 5: the program and play.cmd are of one build.",
+      "passed:The last game opened its window.", "passed:The last game was drawn through the graphics driver.",
       "passed:Windows's privacy settings let the game use a microphone.",
       "passed:Windows's firewall lets the game's program take part in network games.", "spared:16, 21, 22"], []),
     ("a notebook on two networks, a no to the firewall", {
@@ -286,14 +329,16 @@ CASES = [
       "Ctrl+C did not end a program of the port as it should (status c000013a, its things not put away)", "spared:"],
      ["keys", "break"]),
     ("a tunnel, a Japanese keyboard, a deaf text window", {
+        "build": ("test build 4", None),
         "settings": ["HKLM|%s|Value|Deny" % MICROPHONE] + OTHER_RULES, "PORT_PC_CHECK_NETWORK": "tunnel",
         "PORT_PC_CHECK_PC": "japanese pad-still deaf"},
-     ["The way out of this PC is a tunnel (a VPN)", "The microphone is switched off for programs",
+     ["passed:This is test build 4.", "to know:The way out of this PC is a tunnel (a VPN)", "The microphone is switched off for programs",
       "to know:Windows's firewall has no rule for the game's program yet.",
       "to know:A keyboard layout of this PC writes in a window of its own", "1 of them did not take a speed for the motors",
       "Ctrl+C did not end a program of the port as it should (status 4c)", "spared:21"], ["keys", "break"]),
-    ("a last game that stopped at a fault", {"log": LOG_START + LOG_CARD + LOG_FAULT, "folder": "names left"},
-     ["The last game ended before its window opened", "The last game stopped at a fault.",
+    ("an older build's program, and a last game that stopped at a fault", {"build": ("test build 4", "test build 5"), "log": LOG_START + LOG_CARD + LOG_FAULT, "folder": "names left"},
+     ["The game's program is not the one of test build 5, which play.cmd here belongs to: it is of test build 4. One of the two",
+      "The last game ended before its window opened", "The last game stopped at a fault.",
       "2 files with a name that begins with port~ are left", "passed:The last game was drawn through the graphics driver."], ["left"]),
     ("a last game on a full disk, in a folder it may not write in, with its stick pulled out", {
         "window": "open: 640 x 480\n", "log": LOG_START + LOG_CARD + "".join("port runtime: drives: " + line + "\n" for line in (
@@ -302,12 +347,13 @@ CASES = [
             "the folder of your copy of the game, E:\\@USER@, is no longer there: its drive was unplugged, or its network is down."))},
      ["The disk ran full in the last game.", "The last game could not write in the folder it keeps its saves",
       "In the last game a disk went away or failed"], []),
-    ("a last game with no window, card or sound", {
+    ("a program with no build's name, and a last game with no window, card or sound", {
+        "build": (None, "test build 5"),
         "window": "none: no display\n", "log": LOG_START + "graphics: Vulkan backend off, the headless device goes on: none\n" +
         "sound: windows output: no sound device now, silence until one opens\nsound: windows output: a sound device opened, playing "
         "on it\nsound: windows output: no sound device now, silence until one opens\n" +
         "port online: ERROR: cannot bind the game's port 1001 (the host's port 31001): taken\n" * 3},
-     ["The last game could open no window", "The processor drew the last game",
+     ["The game's program is not the one of test build 5, which play.cmd here belongs to. One of the two", "The last game could open no window", "The processor drew the last game",
       "to know:The last game was without a sound device 2 times and found one again 1 times.",
       "to know:3 of the last game's network ports were taken"], []),
     ("something in the graphics memory's place as each program starts", {
@@ -343,10 +389,11 @@ CASES = [
      ["data", "executable"]),
     ("a folder without a maps folder", {"data": "maps itself"},
      ["The folder given for the game's files holds no maps folder."], ["data", "executable"]),
-    ("a file given for the folder", {"data": "a file"},
-     ["What was given as the folder with the game's files is a file."], ["data", "executable"]),
-    ("the folder around the right one", {"data": "one further out"},
-     ["holds no maps folder, but a folder in it does. Give that one."], ["data", "executable"]),
+    ("a file given for the folder, and a lock that keeps nobody out", {"data": "a file", "PORT_PC_CHECK_PC": "no-lock"},
+     ["What was given as the folder with the game's files is a file.", "Two copies held the saves at once."], ["data", "executable", "lock"]),
+    ("the folder around the right one, on a PC with much to do", {"data": "one further out", "PORT_PC_CHECK_PC": "busy"},
+     ["holds no maps folder, but a folder in it does. Give that one.", "not checked:Whether two copies on one folder take turns was not seen"],
+     ["data", "executable", "lock"]),
     ("a maps folder with no map file", {"folder": "other files"}, ["holds files, but no map file."], ["data"]),
     ("a map file with nothing in it", {"folder": "empty map"}, ["1 of the map files are empty"], ["data"]),
     ("no fonts folder", {"folder": "no fonts"}, ["The fonts folder is missing from the maps folder"], []),
@@ -354,6 +401,10 @@ CASES = [
      ["(default.xbe) is not beside the maps folder. The menus work without it"], ["executable"]),
     ("a file that may not be opened", {"folder": "shut file"},
      ["1 of the files in the maps folder may not be opened by this user"], ["data"]),
+    ("the folder named in the settings file", {"data": None, "file": "\ufeffHALO2_PORT_DRIVE_D = \"@DATA@\"\r\n"}, [], []),
+    ("the folder given goes before the settings file's, which has two lines nobody can use", {
+        "file": "HALO2_PORT_DRIVE_D = C:\\none\r\nHALO2_PORT_LOG = yes\r\nHALO2_PORT_NONE = 1\r\n"},
+     ["to know:The settings file, settings.txt, has 2 lines the game cannot use"], []),
     ("no folder given", {"data": None}, ["not checked:No folder with the game's files was given."],
      ["data", "executable"]),
     ("a folder that cannot be written to", {"folder": "read only", "temp": "own"},
@@ -374,6 +425,14 @@ CASES = [
     ("a sound device that plays nothing", {"SOUND_STAND_IN_LOSE": "0:600000:stuck"},
      ["The sound device took half a second of silence and had not played it after 5 s."], ["sound"]),
     ("no network", {"PORT_PC_CHECK_NETWORK": "none"}, ["This PC is on no network now"], []),
+    ("an address for system link that this PC does not have", {"file": "PORT_ONLINE_ADDRESS = 198.51.100.200\r\n"},
+     ["This PC does not have the address that PORT_ONLINE_ADDRESS in settings.txt names"], []),
+    ("one that it has, on two networks", {"file": "PORT_ONLINE_ADDRESS = @ADDRESS@\r\n", "PORT_PC_CHECK_NETWORK": "two"},
+     ["passed:This PC has the address that PORT_ONLINE_ADDRESS in settings.txt names", "spared:16, 21, 22"], []),
+    ("the address that every PC has for itself alone", {"file": "PORT_ONLINE_ADDRESS = 127.0.0.1\r\n"},
+     ["This PC does not have the address that PORT_ONLINE_ADDRESS in settings.txt names"], []),
+    ("system link switched off in the settings file", {"file": "PORT_ONLINE_ADDRESS = off\r\n"},
+     ["to know:System link is switched off"], []),
     ("no sockets", {"PORT_PC_CHECK_NETWORK": "refused"}, ["Windows gives the game no network"], ["ports", "packets", "free"]),
     ("one of the game's ports held by another program", {"hold port": 31003},
      ["1 of the 7 ports the game uses (31000 to 31006) are held by another program"], ["free"]),
@@ -396,10 +455,15 @@ CASES = [
     ("no gamepad library", {"HALO2_PORT_GAMEPAD_LIBRARY": "port_no_such_library.dll"},
      ["Windows's gamepad library is not here"], ["pad"]),
     ("no gamepad", {"PORT_PC_CHECK_PC": "pad-none"}, ["not checked:No gamepad is plugged in or switched on."], ["pad"]),
-    ("a gamepad the library does not know", {"PORT_PC_CHECK_PC": "pad-none pad-other"},
-     ["A gamepad or joystick is plugged in (054c:0ce6) that Windows's gamepad library does not know"], ["pad"]),
-    ("the same beside one that it knows", {"PORT_PC_CHECK_PC": "pad-other"},
-     ["to know:Windows also has 1 gamepad or joystick that its gamepad library does not know (054c:0ce6)."], []),
+    ("a gamepad nobody knows", {"PORT_PC_CHECK_PC": "pad-none pad-other"},
+     ["A gamepad or joystick is plugged in (1234:5678) that neither Windows's gamepad library nor the game knows"], ["pad"]),
+    ("the same beside one that Windows knows", {"PORT_PC_CHECK_PC": "pad-other"},
+     ["to know:Windows also has 1 gamepad or joystick that neither its gamepad library nor the game knows (1234:5678)."], []),
+    ("a gamepad the game alone knows", {"PORT_PC_CHECK_PC": "pad-none pad-mapped"},
+     ["passed:Windows has a gamepad that its gamepad library does not know (054c:0ce6), and the game has a list of its buttons"], ["pad"]),
+    ("the same beside one that Windows knows, and one nobody does", {"PORT_PC_CHECK_PC": "pad-mapped pad-other"},
+     ["passed:Windows also has a gamepad that its gamepad library does not know (054c:0ce6)",
+      "to know:Windows also has 1 gamepad or joystick that neither its gamepad library nor the game knows (1234:5678)."], []),
 ]
 LABELS = {"passed": "passed", "DID NOT PASS": "failed", "to know": "to know", "not checked": "not checked"}
 
@@ -434,7 +498,10 @@ def make_case(folder, images, changes):
     data = folder / (FOLDER_WORD + "data" if plain else FOLDER_WORD + " data")
     (own / "drives" / "u").mkdir(parents=True)
     (own / "drives" / "u" / "kept.bin").write_bytes(BYTES_WORD)
-    (own / "play.cmd").write_text("@rem %s\r\n" % FILE_WORD)
+    # (the build's name, where the case gives the two files one: in the program's first line for the log, and
+    # where play.cmd looks for that line, port/window/demo.py)
+    name, start_name = changes.get("build", (None, None))
+    (own / "play.cmd").write_text("@rem %s\r\n" % FILE_WORD + ("\"%%SystemRoot%%\\System32\\find.exe\" \"port build: %s\" < log.txt\r\n" % start_name if start_name else ""))
     names = {GAME_STAND_IN: GAME_PROGRAM, SITS_PROGRAM: PROGRAM if "sits" in changes else None}
     for image in images: # (the check itself comes first)
         if names.get(image.name, image.name):
@@ -442,6 +509,8 @@ def make_case(folder, images, changes):
     if "sits" in changes:
         (folder / changes["sits"].replace("@USER@", getpass.getuser()).rstrip("*+")).write_bytes(BYTES_WORD * 100)
     with open(own / GAME_PROGRAM, "ab") as f:
+        # (across the end of a block of the reader's, after a name that is none and right after a word like its beginning)
+        f.write(b"port build: ?\0" + bytes(-(f.tell() + 24) % 65536) + b"port port build: %s\n" % name.encode() if name else b"")
         f.write(BYTES_WORD)
     (data / "maps" / "fonts").mkdir(parents=True)
     for name in ("a.map", "b.map", "c.map"):
@@ -478,10 +547,23 @@ def make_case(folder, images, changes):
     for key, name in (("log", "log.txt"), ("window", "window.txt")):
         if key in changes:
             (own / name).write_bytes(changes[key].replace("@USER@", getpass.getuser()).replace("\n", "\r\n").encode())
+    if "file" in changes:
+        (own / "drives" / "settings.txt").write_bytes(changes["file"].replace("@DATA@", windows_path(data)).replace(
+            "@ADDRESS@", own_address()).encode())
     given = changes.get("data", "whole")
     given = {"whole": data, "gone": folder / (FOLDER_WORD + " gone"), "maps itself": data / "maps",
              "a file": data / "default.xbe", "one further out": folder, None: None}[given]
     return own, given
+
+
+def own_address():
+    """an address this PC has now; on a PC with no network one that nobody has"""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as one:
+        try:
+            one.connect(("192.0.2.1", 9))      # (a datagram socket: nothing is sent)
+            return one.getsockname()[0]
+        except OSError:
+            return "192.0.2.1"
 
 
 def listing(folder):
@@ -505,6 +587,29 @@ def still_running(word):
 FIRST_PORT, PORT_STEP = 31000, 1000
 
 
+def ports_free(first):
+    """whether no program of this host holds one of the seven ports a run
+    takes, from first on"""
+    try:
+        for port in range(first, first + 7):
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as one:
+                one.bind(("0.0.0.0", port))
+    except OSError:
+        return False
+    return True
+
+
+def wait_for_ports(seconds=600):
+    """waits until no other game or test on this host holds the game's own
+    ports: a run that needs them would tell of that one, not of its case"""
+    end = time.time() + seconds
+    while not ports_free(FIRST_PORT):
+        if time.time() > end:
+            sys.exit("another program on this PC, a game most likely, has held the game's own ports, %d to %d, for %d s: "
+                     "end it, and start this test again" % (FIRST_PORT, FIRST_PORT + 6, seconds))
+        time.sleep(0.5)
+
+
 def run_case(case, images, wine, out, before_start, first_port=FIRST_PORT):
     """one run; its problems, its seconds and its report. before_start: the
     host's address randomisation off, without which Wine's own host side
@@ -513,6 +618,7 @@ def run_case(case, images, wine, out, before_start, first_port=FIRST_PORT):
     its seven for a moment"""
     name, changes, wanted, unwanted = case
     folder = out / re.sub(r"\W+", "-", name)
+    shutil.rmtree(folder, ignore_errors=True)   # (of a run before it, where the case is run again)
     own, data = make_case(folder, images, changes)
     before = listing(own)
     problems = []
@@ -653,6 +759,107 @@ def run_case(case, images, wine, out, before_start, first_port=FIRST_PORT):
     return problems, seconds, text
 
 
+# the player's settings file for the runs of make-report.cmd, and what the
+# file to send must say of it
+REPORT_SETTINGS = [
+    ("HALO2_PORT_DRIVE_D = \"@DATA@\"", None), ("HALO2_PORT_LOG_MB = 20", "HALO2_PORT_LOG_MB = 20 (settings.txt)"),
+    ("HALO2_PORT_GAMEPAD_MAP_FILE = @HOME@\\pads of @USER@.txt", "HALO2_PORT_GAMEPAD_MAP_FILE = (a file) (settings.txt)"),
+    ("HALO2_PORT_VULKAN_DEVICE = Card of @USER@", "HALO2_PORT_VULKAN_DEVICE = (a text, left out here) (settings.txt)"),
+    ("PORT_ONLINE_ADDRESS = 192.0.2.7", "PORT_ONLINE_ADDRESS = (an address) (settings.txt)"),
+    ("HALO2_PORT_GAMEPADS = 0", "HALO2_PORT_GAMEPADS = 0 (settings.txt)")]
+# what is changed in the folder: nothing; it may not be written in; the check
+# is not there; a log that is far too long
+REPORT_RUNS = ("as it is", "read only", "no check", "a long log")
+# the names of the builds of the program and of play.cmd in them, and what the file says of them
+REPORT_BUILDS = {"as it is": (("test build 5", "test build 5"), "The build's name: test build 5"),
+                 "a long log": (("test build 4", "test build 5"), "NOT OF ONE BUILD: the program is test build 4, play.cmd is test build 5")}
+
+
+def run_report(how, images, wine, out, before_start, first_port):
+    """make-report.cmd as a made-up player starts it (report_cases.py): what is
+    wrong, the seconds and the file"""
+    folder = out / re.sub(r"\W+", "-", "report " + how)
+    names, named = REPORT_BUILDS.get(how, ((None, None), "The build's name: none"))
+    own, data = make_case(folder, images, {"temp": True, "build": names})
+    of_the_game = report_cases.put_game(data)
+    home = "C:\\users\\" + report_cases.USER
+    places = {"own": windows_path(own), "saves": windows_path(own / "drives"), "copy": windows_path(data), "home": home}
+    lines = [line for line, _ in report_cases.lines(True, places)]
+    log = "port runtime: your copy of the game: %s\n" % places["copy"]
+    if how == "a long log":
+        log += "".join("a line of the beginning, %d of %s\n" % (i, report_cases.USER) for i in range(40000))
+    (own / "log.txt").write_bytes((log + "\n".join(lines)).replace("\n", "\r\n").encode())
+    # the game before in the letters of an older Windows
+    (own / "log-before.txt").write_bytes(("written by %s.\r\n" % report_cases.PERSON).encode("cp1252"))
+    (own / "window.txt").write_bytes(("open: 640 x 480 on %s, C:\\Users\\%s\\x\r\n" % (report_cases.PC, report_cases.USER)).encode())
+    (own / "drives" / "settings.txt").write_bytes("\r\n".join(line for line, _ in REPORT_SETTINGS).replace("@DATA@", places["copy"]).replace(
+        "@HOME@", home).replace("@USER@", report_cases.USER).encode())
+    put_report_files(own)
+    if how == "no check":
+        (own / PROGRAM).unlink()
+    if how == "read only":
+        own.chmod(0o555)
+    temporary = folder / "temp"
+    temporary.mkdir()
+    # Wine sets these from the host, so a batch file gives them the made-up person's
+    start = folder / "start.cmd"
+    start.write_bytes("".join("@set \"%s=%s\"\r\n" % pair for pair in (
+        ("TEMP", windows_path(temporary)), ("USERNAME", report_cases.USER), ("USERPROFILE", home), ("USERDOMAIN", report_cases.PC),
+        ("COMPUTERNAME", report_cases.PC))).encode() + ("@call \"%s\"\r\n@exit /b %%errorlevel%%\r\n" % windows_path(own / MAKE_REPORT)).encode())
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("HALO2_PORT_", "PORT_", "SOUND_STAND_IN_"))
+           and k not in ("DISPLAY", "WAYLAND_DISPLAY")}
+    env.update(WINEDEBUG="-all", LC_ALL=LETTERS_LOCALE, HALO2_PORT_GAMEPAD_LIBRARY=PAD_LIBRARY, WINEDLLOVERRIDES="winepulse.drv,"
+               "winealsa.drv,wineoss.drv,winecoreaudio.drv=d", PULSE_SERVER="unix:/nonexistent/port-pc-check",
+               HALO2_PORT_SOUND_WINDOWS_LIBRARY="port_test_sound_wave.dll", PORT_PC_CHECK_GRAPHICS=CARD_LIBRARY,
+               PORT_PC_CHECK_CARD="Card of " + report_cases.USER, SOUND_STAND_IN_RECORD=windows_path(folder / "sound.pcm"),
+               PORT_PC_CHECK_NAME=report_cases.PERSON, PORT_ONLINE_PORT_BASE=str(first_port - PORT_STEP))
+    began = time.time()
+    p = subprocess.run([wine, "cmd", "/c", windows_path(start)], cwd=folder, env=env, stdin=subprocess.DEVNULL, capture_output=True,
+                       timeout=CASE_SECONDS, preexec_fn=before_start)
+    seconds = time.time() - began
+    own.chmod(0o755)
+    screen = p.stdout.decode("latin-1")
+    path = (temporary if how == "read only" else own) / REPORT_WHOLE
+    if how == "no check":
+        good = p.returncode == 1 and "check-pc.exe is not beside this file" in screen and not path.exists()
+        return [] if good else ["with no check beside it: status %d, %r" % (p.returncode, screen[-300:])], seconds, screen
+    if not path.is_file():
+        return ["no %s (status %d, %r)" % (REPORT_WHOLE, p.returncode, screen[-600:])], seconds, screen
+    raw = path.read_bytes()
+    text = raw.decode("utf-8", "replace").replace("\r\n", "\n")
+    found = report_cases.problems(text, True, places, [getpass.getuser(), socket.gethostname(), FOLDER_WORD, FILE_WORD, BYTES_WORD.decode()] + of_the_game)
+    if p.returncode:
+        found.append("exit status %d" % p.returncode)
+    if raw.count(b"\n") != raw.count(b"\r\n") or "\ufffd" in text:
+        found.append("the file is not UTF-8 with Windows's line ends")
+    for word in ("That is the file to send.", "in your temporary folder" if how == "read only" else "beside this program"):
+        if word not in screen:
+            found.append("the screen does not say %r" % word)
+    if any((own / name).exists() for name in (REPORT,)):
+        found.append("%s was written too" % REPORT)
+    parts = {title: report_cases.section(text, title) or "" for title in (
+        "The build", "Settings", "What the last game's window said", "The game before it", "The check of this PC")}
+    settings = [want for _, want in REPORT_SETTINGS if want]
+    if sorted(row for row in parts["Settings"].splitlines() if row and not row.startswith(("HALO2_PORT_SOUND_WINDOWS_LIBRARY",
+            "HALO2_PORT_GAMEPAD_LIBRARY", "PORT_ONLINE_PORT_BASE"))) != sorted(settings):
+        found.append("the settings: %r" % parts["Settings"])
+    program = own / GAME_PROGRAM
+    size, total = program.stat().st_size, subprocess.run(["cksum"], stdin=open(program, "rb"), capture_output=True, text=True).stdout.split()[0]
+    if "Source: " not in parts["The build"] or "The game's program: %s, %d bytes, checksum %s (cksum)" % (GAME_PROGRAM, size, total) not in parts["The build"] or \
+            named + "\n" not in parts["The build"]:
+        found.append("the build: %r" % parts["The build"])
+    if "open: 640 x 480 on (this PC), (home)\\" not in parts["What the last game's window said"]:
+        found.append("the window's words: %r" % parts["What the last game's window said"])
+    if "written by (user) (user) (user)-(a word left out)." not in parts["The game before it"]:
+        found.append("the log in older letters: %r" % parts["The game before it"])
+    if "What check-pc.exe found on this PC" not in parts["The check of this PC"] or "In short: " not in parts["The check of this PC"]:
+        found.append("the check's text is not whole")
+    if how == "a long log" and (len(raw) > 700000 or not re.search(r"^\(\d+ KB of this file are left out here\)$", text, re.M) or
+                                "a line of the beginning, 0 of (user)" not in text):
+        found.append("a long log is not cut as it should be: %d bytes" % len(raw))
+    return found, seconds, text
+
+
 def test(args):
     libraries = [args.windows_library] if args.windows_library else list(LIBRARIES)
     items = by_hand_items()
@@ -698,9 +905,29 @@ def test(args):
         return status or 3
     runs = [(library, case) for case in CASES if not args.case or args.case in case[0] for library in libraries]
 
+    free, taking = (first for first in range(20000, 31000, 10) if ports_free(first)), threading.Lock()
+
+    def own_ports():
+        with taking:
+            return next(free)
+
     def one(run, first_port=FIRST_PORT):
         library, case = run
-        return run_case(case, built[library][1], wine, OUT / library, builder.runtime.no_randomisation, first_port)
+        taken = False
+        for _ in range(4):
+            if first_port == FIRST_PORT:
+                taken = taken or not ports_free(first_port)
+                wait_for_ports()
+            made = run_case(case, built[library][1], wine, OUT / library, builder.runtime.no_randomisation, first_port)
+            # a game that somebody starts on this PC meanwhile takes these ports too: such a run says nothing, and the case
+            # is run again
+            if first_port != FIRST_PORT or not any("ports the game uses" in problem for problem in made[0]):
+                return made
+            taken = taken or not ports_free(first_port)
+        if not taken:
+            return made         # nobody else had them: the check's own fault
+        print("%s, %s: NOT CHECKED: another program on this PC takes the game's own ports again and again" % (library, case[0]))
+        return [], made[1], made[2]
 
     # the game's own ports are the whole host's: the run with no fault and
     # the case that holds one take them one after another; every other run
@@ -709,8 +936,19 @@ def test(args):
     together = [run for run in runs if run not in alone]
     with concurrent.futures.ThreadPoolExecutor(1) as chain, concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
         after = chain.map(one, alone)
-        ran = list(zip(together, pool.map(one, together, range(21000, 31000, 10))))
+        ran = list(zip(together, pool.map(lambda run: one(run, own_ports()), together)))
         ran += list(zip(alone, after))
+    if not args.case or args.case == "report":
+        with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+            whole = [(library, ("make-report.cmd, " + how,)) for library in libraries for how in REPORT_RUNS]
+            ran += list(zip(whole, pool.map(lambda run: run_report(run[1][0].split(", ", 1)[1], built[run[0]][1], wine, OUT / run[0],
+                                                                         builder.runtime.no_randomisation, own_ports()), whole)))
+    failing = re.findall(r'result\(FAILED,\s*((?:"(?:[^"\\\n]|\\.)*"\s*)+)', (ROOT / SOURCE).read_text())
+    texts = ["".join(re.findall(r'"((?:[^"\\]|\\.)*)"', text)) for text in failing]
+    for problem in report_cases.same_texts((ROOT / "port/runtime/windows/report.h").read_text(), (ROOT / "port/runtime/linux/check-pc.sh").read_text()) + \
+            report_cases.without_a_step(texts) + (["only %d failing lines were found" % len(texts)] if len(texts) < 60 else []):
+        print("the texts: " + problem)
+        status = 1
     good = 0
     for (library, case), (problems, seconds, _) in ran:
         good += not problems
@@ -730,7 +968,8 @@ def main():
     ap.add_argument("folder", nargs="?", help="the folder check-pc.exe and by-hand.txt are put into")
     ap.add_argument("--test", action="store_true", help="build it for both C libraries and run it under Wine")
     ap.add_argument("--windows-library", choices=LIBRARIES, help="with --test: only this C library")
-    ap.add_argument("--case", help="with --test: only the cases with these words in their name")
+    ap.add_argument("--case", help="with --test: only the cases with these words in their name (report: "
+                                   "those of make-report.cmd)")
     ap.add_argument("--jobs", type=int, default=8, help="with --test: the runs at a time (default 8)")
     ap.add_argument("--windows-dlls", help="the folder of 32-bit Windows DLLs whose export lists make the import "
                                            "libraries (default: Wine's)")

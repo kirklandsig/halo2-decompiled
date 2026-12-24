@@ -4105,8 +4105,9 @@ int __cdecl system(const char *command);
 /* the start file of a Windows PC's folder (demo.py --windows-folder), with
    this program in the game's place and started as the start file starts the
    game, with no argument: PORT_WINDOW_TEST_PLAY says how it ends ("own",
-   "closed" as at the window's close, "fault", or "limit", a status the
-   start file has no words of its own for) and what it says of the graphics
+   "closed" as at the window's close, "fault", "limit", the status of a time
+   limit, or "held", the same one with no window's line, as when the system
+   does not let the program start) and what it says of the graphics
    device ("on" or "off"). It writes the settings it was given, the window's
    state file as the game's window would, and the lines of the log the start
    file looks for ("data": two on the folder of the game's data, as
@@ -4120,7 +4121,7 @@ static int play_stand_in(const char *how, const char *self)
 	static const char *const names[] = { "HALO2_PORT_DRIVE_D", "HALO2_PORT_ROOT", "HALO2_PORT_GRAPHICS",
 		"HALO2_PORT_WINDOW", "HALO2_PORT_WINDOW_SCALE", "HALO2_PORT_WINDOW_TITLE_RATE" };
 	const char *state = getenv("HALO2_PORT_WINDOW_STATE_FILE");
-	FILE *file = state ? fopen(state, "w") : NULL;
+	FILE *file = state && !strstr(how, "held") ? fopen(state, "w") : NULL;
 	unsigned i;
 	/* U with two dots, "karty" in Russian letters and "Japan" in Japanese
 	   ones, as the port writes every name: in UTF-8 */
@@ -4160,8 +4161,8 @@ static int play_stand_in(const char *how, const char *self)
 		printf("the second start's status %d\n", status);
 		fflush(stdout);
 	}
-	return strstr(how, "fault") ? 3 : strstr(how, "closed") ? (int)0xC000013Au : strstr(how, "limit") ? 5 :
-		strstr(how, "second") ? 2 : 0;
+	return strstr(how, "fault") ? 3 : strstr(how, "closed") ? (int)0xC000013Au : 
+		strstr(how, "limit") || strstr(how, "held") ? 5 : strstr(how, "second") ? 2 : 0;
 }
 
 int main(int argc, char **argv)
