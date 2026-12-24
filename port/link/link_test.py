@@ -96,6 +96,8 @@ call, and links it with port/link.py's generated stand-ins three times:
            no program the checks start gets one of them, and
            each gets the script's own root; a program started with no
            root, or with the player's, is refused (port/test_settings.py)
+  network  which runs are on the network: none with no window unless a
+           setting of the network's is given, and a game in a window
   files    port/link.py's file trace (--trace-files): a traced run's opens
            of files in its drive folders, by drive, with failed opens and
            opens for writing (skipped without strace)
@@ -372,6 +374,11 @@ call, and links it with port/link.py's generated stand-ins three times:
            bridges the members and the table, and renames the datum). Each
            result and the stack pointer come out as the calls' own; linked
            without the replacement, the hand-built object's calls do not
+  replaced a Microsoft-named link only: a port file takes the place of a
+           game's function that has a decorated name (the mark
+           port_link_replaces_<name>): the program calls the port's in
+           either order of the objects, whichever tool copies them, and the
+           log's count says so; without the mark the first one is taken
   runtime  the game's C runtime calls: a game file calls each name
            port/link/game_runtime.c defines as the game does (memcpy as
            an aggregate's copy, atexit as a static object's destructor
@@ -471,8 +478,9 @@ call, and links it with port/link.py's generated stand-ins three times:
            Wine; the port's compiler alone, as winnames)
   winnames the Windows image of the port's own files alone, for
            each C library DLL, by the link's own steps: it lacks no name but
-           the game's own, and a compiler's call of exp2 put into one file
-           is named, for msvcrt.dll alone
+           the game's own, and a compiler's call of cbrt put into one file
+           is named, for msvcrt.dll alone; the log of a link that keeps the
+           objects still has the command that built each
   player port/window/demo.py's one command and its folder for a
            Windows PC ask the link for the optimised build, for the plain
            one with --unoptimised, and an option given after -- counts;
@@ -3050,6 +3058,23 @@ def check_settings(link, out):
     return 0
 
 
+def check_network(link):
+    """Whether a run is on the network (off_the_network): one with no window is not, unless a setting of the network's is
+    given; a game in a window is. The number of failures (0 or 1)."""
+    off, wrong = {"PORT_ONLINE_ADDRESS": "off"}, []
+    for env, want in (({}, off), ({"HALO2_PORT_WINDOW": ""}, off), ({"HALO2_PORT_WINDOW": "0"}, off), ({"HALO2_PORT_WINDOW_SCALE": "2"}, off),
+                      ({"HALO2_PORT_WINDOW": "1"}, {}), ({"PORT_ONLINE_ADDRESS": "127.0.0.1"}, {}), ({"PORT_ONLINE_PORT_BASE": "47300"}, {}),
+                      ({"HALO2_PORT_WINDOW": "1", "PORT_ONLINE_ADDRESS": "off"}, {})):
+        got = link.off_the_network(env)
+        if got != want:
+            wrong.append("%s: %s" % (env, got))
+    if wrong:
+        print("FAIL network: %s" % "; ".join(wrong))
+        return 1
+    print("ok   network: a run with no window is off the network unless it is told of one; a game in a window is on it")
+    return 0
+
+
 def load_link():
     spec = importlib.util.spec_from_file_location("port_link", ROOT / "port" / "link.py")
     mod = importlib.util.module_from_spec(spec)
@@ -5148,7 +5173,11 @@ def data_folder(ddir, name, maps="maps", **words):
     return ddir / name, maps
 
 
-THE_FOLDER = "Set HALO2_PORT_DRIVE_D to the folder that holds the maps folder of your own copy of the game."
+# what a line about the folder itself says to do, on each system: the start file first, then the setting
+THE_FOLDER = "Start the game with %s and the folder of your own copy of the game, which has maps in it, and beside maps default.xbe " \
+    "and bink, the films' folder (%s). Without %s, set HALO2_PORT_DRIVE_D to that folder."
+LINUX_FOLDER = THE_FOLDER % ("play.sh", "sh play.sh FOLDER, in a terminal", "play.sh")
+WINDOWS_FOLDER = THE_FOLDER % ("play.cmd", "drop that folder on play.cmd", "play.cmd")
 
 
 def data_cases(ddir):
@@ -5183,14 +5212,15 @@ def data_cases(ddir):
     one("longer", longer, [])
     one("a name with spaces ", nothing, [])
     # the folder itself
-    cases.append(("no setting", None, ["none. " + THE_FOLDER]))
-    cases.append(("an empty setting", "", ["none. " + THE_FOLDER]))
-    cases.append(("not there", ddir / "nowhere", ["there is no folder %s. %s" % (ddir / "nowhere", THE_FOLDER)]))
+    cases.append(("no setting", None, ["none. " + LINUX_FOLDER]))
+    cases.append(("an empty setting", "", ["none. " + LINUX_FOLDER]))
+    cases.append(("not there", ddir / "nowhere", ["there is no folder %s. %s" % (ddir / "nowhere", LINUX_FOLDER)]))
     (ddir / "file").write_text("no folder")
-    cases.append(("a file", ddir / "file", ["%s is a file, not a folder. %s" % (ddir / "file", THE_FOLDER)]))
+    cases.append(("a file", ddir / "file", ["%s is a file, not a folder. %s" % (ddir / "file", LINUX_FOLDER)]))
     (ddir / "bare").mkdir()
-    cases.append(("no maps", ddir / "bare", ["there is no maps folder in %s. Set " % (ddir / "bare")]))
-    one("the maps folder", nothing, ["is the maps folder itself. Set HALO2_PORT_DRIVE_D to the folder it is in."],
+    cases.append(("no maps", ddir / "bare", ["there is no maps folder in %s. %s" % (ddir / "bare", LINUX_FOLDER)]))
+    one("the maps folder", nothing, ["is the maps folder itself. Start the game with play.sh and the folder it is in (sh play.sh "
+                                     "FOLDER, in a terminal). Without play.sh, set HALO2_PORT_DRIVE_D to that folder."],
         lambda whole: whole / "maps")
     one("the maps folder, no menus", lambda maps: (maps / "MainMenu.map").unlink(), ["is the maps folder itself"],
         lambda whole: whole / "MAPS", maps="MAPS")
@@ -5278,8 +5308,7 @@ def data_cases(ddir):
     for i in range(12):
         deep = deep / ("n" * 100)
     deep.mkdir(parents=True)
-    cases.append(("a long name", deep, ["there is no maps folder in %s. Set HALO2_PORT_DRIVE_D to the folder that "
-                                        "holds it." % deep]))
+    cases.append(("a long name", deep, ["there is no maps folder in %s. %s" % (deep, LINUX_FOLDER)]))
     # what the account may not read (root may read everything)
     if os.getuid():
         right = "may not be opened: your account has no right to read it"
@@ -5572,16 +5601,15 @@ def check_data_windows(link, probe, out):
     both = ["the font two-13, which font_table.txt names, is missing from", "a.map is not whole"]
     cases = [                    # name, the setting as a player types it, what each line must hold, the look alone
         ("whole", w(whole), [], False), ("whole, the look alone", w(whole), [], True),
-        ("none", None, ["none. " + THE_FOLDER], False),
-        ("not there", w(ddir / "nowhere"), ["there is no folder %s. " % w(ddir / "nowhere")], False),
+        ("none", None, ["none. " + WINDOWS_FOLDER], False),
+        ("not there", w(ddir / "nowhere"), ["there is no folder %s. %s" % (w(ddir / "nowhere"), WINDOWS_FOLDER)], False),
         ("marks", '"%s"' % w(whole), ["Take it off; %s is there." % w(whole)], False),
         ("a space", w(whole) + " ", ["Take it off; %s is there." % w(whole)], False),
         ("bare", w(ddir / "bare"), ["there is no maps folder in %s. " % w(ddir / "bare")], False),
-        ("maps itself", w(disc / "disc"), ["is the maps folder itself"], False),
+        ("maps itself", w(disc / "disc"), ["is the maps folder itself. Start the game with play.cmd and the folder it is in ("], False),
         ("another build", w(other), ["4 of the 4 map files ("], False),
         ("faulty", w(faulty), both, False), ("faulty, the look alone", w(faulty), both, True),
-        ("a long name", w(deep), ["there is no maps folder in %s. Set HALO2_PORT_DRIVE_D to the folder that holds it."
-                                  % w(deep)], False)]
+        ("a long name", w(deep), ["there is no maps folder in %s. %s" % (w(deep), WINDOWS_FOLDER)], False)]
     # the start file, with this program in the game's place: name, its argument, the setting, its status, the words
     # its output has in this order, those it has not
     spec = importlib.util.spec_from_file_location("port_link_test_demo_w", ROOT / "port" / "window" / "demo.py")
@@ -5683,7 +5711,9 @@ def check_windows_names(link, probe, out, jobs):
     the round that brings it, without a build of the whole game. Then once more
     with a port file in which the compiler makes a call of cbrt, which the
     older library lacks too and no port file gives: it must be named, for
-    msvcrt alone. The number of failures (0 or 1)."""
+    msvcrt alone. That second link keeps every other object, and its log
+    must still hold the command that built each one: port/online's tests
+    compile their own file with it. The number of failures (0 or 1)."""
     rt, lacking = link.windows_owners(probe)
     if rt is None or not probe.windows_tools() or not probe.windows_dll_dir(windows_names_args(jobs)):
         print("ok   winnames: skipped (%s)" % (", ".join(lacking) or "no lld-link and its tools, or no folder of DLLs"))
@@ -5706,6 +5736,15 @@ def check_windows_names(link, probe, out, jobs):
             return {}
         rows = [r.split("\t") for r in table.read_text().splitlines()[1:]]
         return dict((r[2], (r[1], r[4], r[6])) for r in rows if not game_defines(text, r[2], r[1]))
+
+    def not_logged(scratch):
+        """The built port files the link's log has no compile command of
+        (scratch: {port file: the file built in its place})"""
+        ran = [l.split() for l in (wout / "windows" / "link.log").read_text(errors="replace").splitlines()
+               if l.startswith("$ ")]
+        logged = set(w[w.index("-c") + 1] for w in ran if "-c" in w[:-1])
+        rows = [r.split("\t") for r in (wout / "windows" / "port-files.tsv").read_text().splitlines()[1:]]
+        return sorted(r[0] for r in rows if r[1] == "built" and scratch.get(r[0], r[0]) not in logged)
     for name, (demangled, refs, libraries) in sorted(lacked([]).items()):
         wrong.append("%s, which %s refers to, is in no object, not the game's, and not in %s" % (
             demangled, refs, libraries))
@@ -5716,19 +5755,27 @@ def check_windows_names(link, probe, out, jobs):
         got = lacked(["port/link/pad.c=%s" % planted])
         if [(d, r, l) for d, r, l in got.values()] != [("cbrt", "port/link/pad.c", "msvcrt")]:
             wrong.append("a compiler's call of cbrt in a port file is not told: %s" % got)
+        silent = not_logged({"port/link/pad.c": str(planted)})
+        kept = "# kept from an earlier build" in (wout / "windows" / "link.log").read_text(errors="replace")
+        if silent or not kept:
+            wrong.append("a relink's log has no command of %s" % ", ".join(silent[:5]) if silent else
+                         "the second link kept no object")
         planted.unlink()
     if wrong:
         print("FAIL winnames: %s" % "; ".join(wrong)[:1500])
         return 1
     print("ok   winnames: the Windows images of the port's own files alone, for msvcrt.dll and for ucrtbase.dll, lack "
-          "no name but the game's own; a compiler's call of cbrt put into one file is named, for msvcrt.dll alone")
+          "no name but the game's own; a compiler's call of cbrt put into one file is named, for msvcrt.dll alone; the "
+          "log of a link that keeps the objects still has the command that built each")
     return 0
 
 
 def check_work_list(link):
     """platform_work: undefined.tsv's rows of the platform's group, the most
     referenced first; a weak name is left out when only the port's own code
-    names it, and stays when the game does. The number of failures (0 or 1)."""
+    names it, and stays when the game does. And optional_line: the summary
+    names such a name, and has no line when there is none. The number of
+    failures (0 or 1)."""
     def row(name, count, weak="", by=link.NAMED_BY_GAME, group="platform"):
         return (group, name, name, count, "", "", weak, by)
     rows = [row("two", 2), row("asked", 9, "weak", link.NAMED_BY_PORT), row("host", 9, group="runtime"), row("nine", 9),
@@ -5737,8 +5784,13 @@ def check_work_list(link):
     if got != ["nine", "port", "two", "both", "game"]:
         print("FAIL worklist: %s" % got)
         return 1
+    asked = ("platform", "port_made", "port_made", 1, "port/made/up.c", link.OPTIONAL_WHERE, "weak", link.NAMED_BY_PORT)
+    said, none = link.optional_line(rows + [asked]), link.optional_line(rows)
+    if none is not None or "port_made (called by port/made/up.c)" not in said or said.count("called by") != 1:
+        print("FAIL worklist: a function of the port's that no file gives: %s, %s" % (said, none))
+        return 1
     print("ok   worklist: the platform's names by how many objects reference them; a weak name of the port's own code alone "
-          "is left out")
+          "is left out, and the summary names it")
     return 0
 
 
@@ -7037,6 +7089,89 @@ def check_members(link, compile_cmd, out, drv, asm, compiler):
           "a member, a static datum and a table of 3 slots the port's C code defines under Microsoft names "
           "are bridged, each result and the stack pointer as the calls' own; the table of a class with a virtual "
           "destructor is left alone; without the replacement: %s" % control)
+    return 0
+
+
+# the replaced function: a game file's own, by its decorated name, with a call from the same file; and a port file that
+# defines that name and marks it
+REPLACED_GAME = """extern "C" int printf(const char *, ...);
+long __stdcall port_test_decorated(long value, long *more) { *more = 7; return value + 1; }
+int main(int count, char **words)
+{
+	long more = 0, got;
+	(void)words;
+	got = port_test_decorated(count, &more);
+	printf("port test: replaced %ld %ld\\n", got, more);
+	return 0;
+}
+"""
+REPLACED_PORT = """#define NAME "?port_test_decorated@@YGJJPAJ@Z"
+long __attribute__((stdcall)) port_test_ours(long value, long *more) __asm__(NAME);
+long __attribute__((stdcall)) port_test_ours(long value, long *more) { *more = 40; return value + 100; }
+extern const char port_test_mark __asm__("port_link_replaces_" NAME);
+const char port_test_mark = 1;
+"""
+
+
+def check_replaced(link, compile_cmd, out, drv, asm):
+    """A port file that takes the place of a game's function with a decorated name (port_replacements, rename_objects,
+    replaced_in_image): the game's definition is weak in the link's copy, whichever tool makes it, the program calls the
+    port's in either order of the objects, and the count that goes into the log says so. Without the mark the program
+    has the game's, and the count sees that too. The number of failures (0 or 1)."""
+    rdir = out / "replaced"
+    shutil.rmtree(rdir, ignore_errors=True)
+    rdir.mkdir(parents=True)
+
+    def rel(p):
+        return os.path.relpath(p, ROOT)
+    game, port = rdir / "game.cpp", rdir / "port.c"
+    game.write_text(REPLACED_GAME)
+    port.write_text(REPLACED_PORT)
+    for src, cmd in ((game, list(compile_cmd)), (port, asm + ["-std=c99", "-O1"])):
+        q = link.run(cmd + ["-c", "-o", rel(src.with_suffix(".o")), rel(src)])
+        if q.returncode:
+            print("FAIL replaced: %s does not compile: %s" % (src.name, q.stderr[-500:]))
+            return 1
+    name = "?port_test_decorated@@YGJJPAJ@Z"
+    keys = [rel(game.with_suffix(".o")), rel(port.with_suffix(".o"))]
+    built, port_built = ([{"file": rel(f), "status": "built", "object": k}] for f, k in zip((game, port), keys))
+    tables = dict((k, link.read_symbols(ROOT / k)) for k in keys)
+    rows, weaken = link.port_replacements(tables, built, port_built)
+    if dict(weaken) != {keys[0]: {name}} or [r[5].split(" (")[0] for r in rows] != ["replaced"]:
+        print("FAIL replaced: the marks read as %s, %s" % (rows, dict(weaken)))
+        return 1
+    names, unlink = link.link_name_map(tables)
+    tools = [t for t in ("objcopy", "llvm-objcopy") if shutil.which(t)] + [
+        t for t in ("llvm-objcopy-%d" % v for v in range(30, 10, -1)) if shutil.which(t)][:1]
+    find = link.find_tool
+    for tool in tools:
+        for marked in (True, False):
+            for order in ((0, 1), (1, 0)):
+                what = "%s, the %s's object first, %s" % (tool, ("game", "port")[order[0]], "marked" if marked else "not marked")
+                link.find_tool = lambda wanted: tool if wanted == "objcopy" else find(wanted)
+                try:
+                    copies, _ = link.rename_objects([ROOT / keys[i] for i in order], [keys[i] for i in order], tables, names,
+                                                    rdir / "objects", 1, weaken if marked else None)
+                finally:
+                    link.find_tool = find
+                kind = dict((n, t) for n, t, _ in link.read_symbols(copies[order.index(0)]))[names[name]]
+                image = rdir / "replaced.elf"
+                image.unlink(missing_ok=True)
+                q = link.run(drv + ["-no-pie", "-o", rel(image)] + [rel(c) for c in copies] + ["-Wl,--allow-multiple-definition"])
+                if q.returncode or not image.exists():
+                    print("FAIL replaced: %s: the link failed: %s" % (what, q.stderr[-500:]))
+                    return 1
+                said = subprocess.run([str(image)], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL).stdout.strip()
+                table = [list(r[:6]) for r in rows]
+                count = link.replaced_in_image(image, table, tables, port_built, unlink)
+                ours = marked or order[0] == 1
+                if kind != ("W" if marked else "T") or said != "port test: replaced %s" % ("101 40" if ours else "2 7") or \
+                        count != ours or table[0][7].startswith("the port's") != ours:
+                    print("FAIL replaced: %s: the game's definition is %s, the program says %r, the count is %d of 1, %s" % (
+                        what, kind, said, count, table[0][6:]))
+                    return 1
+    print("ok   replaced: a port file's function in the place of the game's with a decorated name: the program calls it in either "
+          "order of the objects, with %s, and is counted so; without the mark the first one is taken" % " and with ".join(tools))
     return 0
 
 
@@ -10834,6 +10969,9 @@ def main():
         failures += check_bridge(link, compile_cmd, out, drv, asm, args.compiler)
         # members: the objects and members of classes in such a link
         failures += check_members(link, compile_cmd, out, drv, asm, args.compiler)
+    elif not args.no_rename:
+        # replaced: a port file's function in the place of a game's with a decorated name
+        failures += check_replaced(link, compile_cmd, out, drv, asm)
     # runtime: the game's C runtime calls, through port/link/game_runtime.c (and --count-calls)
     failures += check_runtime(link, compile_cmd, out, drv, asm, args.compiler, ms_names)
     # standin: a stand-in for a global nothing in the source sets (--stand-in)
@@ -10846,6 +10984,8 @@ def main():
     failures += check_stand_in_own(link, out)
     # settings: the caller's settings of the port's, which reach no check's program
     failures += check_settings(link, out)
+    # network: which runs are on the network
+    failures += check_network(link)
     # files: the file trace of a run (--trace-files)
     failures += check_files(link, out, asm)
     # progress: what a run reached, read from the devices' counters (--run)

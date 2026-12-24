@@ -2,7 +2,8 @@
    call and no game file defines, for the port's link: the 27 a run with
    the game's data reaches, the 18 no run has reached yet (the file,
    print and scan calls, asin, atoi, calloc, free, strchr, strcpy,
-   strncmp), and exp2, which only an optimised build's objects call; and,
+   strncmp), and exp2, which clang writes for pow(2.0, x) where nothing keeps
+   it from that (port/probe.py's flag does, for both systems); and,
    in a link whose game objects carry the host's names (GCC, clang's linux
    target), the 11 such a link's objects call besides (the last part).
 
@@ -236,8 +237,8 @@ PORT_GAME int port_game_atoi(const char *text)
    value or of a radius over a longer distance. The last bits of a
    result are the host's (the console's library has its own algorithms;
    port/README.md, "Host differences"). No game file calls exp2 itself:
-   clang makes it of pow(2.0, x) when the game's files are built optimised
-   (src/liquid_draw.cpp, src/sound_speaker_gains.cpp). */
+   clang would make it of pow(2.0, x) in optimised files, and the probe's
+   flag keeps it at pow, as on Windows. */
 
 #define PORT_GAME_MATH1(name) \
 	PORT_GAME double port_game_##name(double x) \

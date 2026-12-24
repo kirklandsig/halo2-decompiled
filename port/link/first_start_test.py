@@ -224,7 +224,8 @@ def game_files(**more):
              "maps/shared.map": made_map(2500001, 3, seed=3), "maps/single_player_shared.map": made_map(1048584, 4, seed=4),
              "maps/a.map": made_map(70000, 0, seed=5), "maps/b.map": made_map(8, 1, seed=6),
              "maps/fonts/font_table.txt": b"one-12\r\n", "maps/fonts/one-12": b"\0" * 0x200 +
-             struct.pack("<I", 0xf0000001) + b"\1" * 60, "films/title.bik": b"\3" * 3000, "r\xe9ad me?.txt": b"not taken"}
+             struct.pack("<I", 0xf0000001) + b"\1" * 60, "bink/intro.bik": b"\4" * 300001, "bink/end.bik": b"\5" * 7,
+             "extras/title.bik": b"\3" * 3000, "r\xe9ad me?.txt": b"not taken"}
     files.update({name.replace("__", "/"): data for name, data in more.items()})
     return {name: data for name, data in files.items() if data is not None}
 
@@ -318,7 +319,7 @@ def listing(folder):
 def taken(files):
     """what a copy of these files holds"""
     return {name: data for name, data in files.items() if name.lower() == "default.xbe" or
-            name.lower().startswith("maps/")}
+            name.lower().startswith(("maps/", "bink/"))}
 
 
 # ---- the program ----
@@ -418,7 +419,9 @@ def ended(got, *words):
 def check_images(check, image):
     files = game_files()
     shout = {name.upper() if name.count("/") < 2 else name: data for name, data in files.items()}
+    filmless = {name: data for name, data in files.items() if not name.startswith("bink/")}
     for name, held, base, far in (("the game's part", files, 0, 0), ("a whole disc", files, WHOLE_DISC, 0), ("capitals", shout, 0, 0),
+                                  ("a disc without its films", filmless, 0, 0),
                                   ("a whole disc of 7 GB", files, WHOLE_DISC, FAR)):
         p = Place(name, image)
         iso = p.base / "my disc (1).iso"
@@ -478,7 +481,7 @@ def wrong_images(folder):
     image("cut before the list", ["cut short or damaged", "list of its files", again], cut=33 * SECTOR)
     image("cut in the files", ["is cut short: it has 0.0 GB", again], cut=lambda at: at["maps/shared.map"] + 5000)
     image("cut by one sector", ["is cut short"], cut=lambda at: max(at[n] + len(files[n]) for n in taken(files)) - 1,
-          held={k: v for k, v in files.items() if k != "films/title.bik"})
+          held={k: v for k, v in files.items() if k != "extras/title.bik"})
     image("cut before a list behind the files", ["cut short or damaged", "list of its files"], last=True,
           cut=lambda at: at["maps/shared.map"])
     image("a whole disc, cut", ["is the image of a disc, but the game is not in it"], base=WHOLE_DISC, cut=WHOLE_DISC // 2)

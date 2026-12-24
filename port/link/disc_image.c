@@ -2,8 +2,8 @@
    player's own disc.
 
    A player has the game as a disc, and a copy of a disc is one file, its
-   image. The game wants the disc's maps folder and its executable as files
-   of their own. This file finds them in the image, looks whether they are
+   image. The game wants the disc's maps folder, its executable and the folder
+   with its films as files of their own. This file finds them in the image, looks whether they are
    all there and whole, and copies them. It only reads the image, and it
    asks and says nothing itself: first_start.c does that.
 
@@ -72,6 +72,9 @@ enum
 };
 
 static const char mark[] = "MICROSOFT*XBOX*MEDIA";
+/* What is taken from the disc's top. The game plays without its films and leaves them out, so an image without them is no
+   fault. */
+static const char *const taken_folders[] = {"maps", "bink"}, *const taken_files[] = {"default.xbe"};
 /* where the game's part can begin (tools/xiso_extract.py, PARTITION_OFFSETS) */
 static const long long parts[] = {0, 0x18300000};
 
@@ -134,8 +137,19 @@ static int is_plain_name(const unsigned char *name, size_t length)
 
 /* ---- the folders ---- */
 
-/* one folder's entries. In the first folder only the maps folder and the
-   executable count. 0, or -1 when the image is damaged or cut there. */
+/* whether a name at the disc's top is one of the above */
+static int is_taken(const char *name, int is_folder)
+{
+	const char *const *names = is_folder ? taken_folders : taken_files;
+	size_t count = is_folder ? sizeof(taken_folders) / sizeof(taken_folders[0]) : sizeof(taken_files) / sizeof(taken_files[0]);
+	size_t i;
+	for (i = 0; i < count && strcasecmp(name, names[i]) != 0; i++)
+		;
+	return i < count;
+}
+
+/* one folder's entries, of the first folder only what is_taken names. 0, or
+   -1 when the image is damaged or cut there. */
 static int read_folder(struct port_disc *disc, const char *folder, unsigned long sector, unsigned long size, int depth)
 {
 	unsigned char *table = NULL, *seen = NULL;
@@ -184,8 +198,8 @@ static int read_folder(struct port_disc *disc, const char *folder, unsigned long
 		else
 			snprintf(name, sizeof(name), "%s%s%.*s", folder, *folder ? "/" : "", (int)length,
 				(const char *)entry + ENTRY);
-		/* what the disc has beside the two is not looked at */
-		if (depth == 0 && strcasecmp(name, is_folder ? "maps" : "default.xbe") != 0)
+		/* what the disc has beside these is not looked at */
+		if (depth == 0 && !is_taken(name, is_folder))
 			continue;
 		if (name[0] == '?' || !is_plain_name(entry + ENTRY, length))
 			goto done;

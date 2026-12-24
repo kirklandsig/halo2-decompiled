@@ -14,11 +14,19 @@ time:
          (compat's headers name them), a short copy or length that the compiler writes out on one side (WRITTEN_OUT), and
          a call that stands in the function on one side and in a game function it calls on the other, put inline in one
          program only. Any other difference fails the test, with the source file, the function and the names.
-  code   how many functions have the same instructions once the addresses the linker fills in are left out. Some differ
+  order  the calls of a game function must be made in the same order. The compiler works out the arguments of a call from
+         the last to the first, as the console's does, but those of a C library function it knows itself from the first to
+         the last; and which functions it knows depends on the system (compat's headers give some another name on Linux).
+         So copy(a(), b(), size) may call b first in one program and a first in the other. Only an unoptimised build has
+         its calls in the order they are made, so only there is this looked at.
+  code   how many functions have the same instructions once the addresses the linker fills in are left out. (The compiler
+         fills in some itself: a call of a function beside it in the Linux object. Such a call is the same when it leads
+         to the function the Windows object names there.) Some functions differ
          (another register, a copy written out on one side), so this fails only below SAME_AT_LEAST: then something, a
          flag or a header, makes the compiler treat the two systems differently everywhere.
   plant  the check itself: a small file with a power of two, compiled for both systems without the flag that keeps
-         exp2 out (port/probe.py), must be reported, and with the flag it must not.
+         exp2 out (port/probe.py), must be reported, and with the flag it must not; and a copy with two calls among its
+         arguments must be reported for their order.
 
     python3 port/link/two_programs_test.py                  # the objects of build/port/link
     python3 port/link/two_programs_test.py --tag TAG        # of another link made with --windows
@@ -31,6 +39,8 @@ import argparse
 import collections
 import concurrent.futures
 import importlib.util
+import itertools
+import json
 import os
 import re
 import shutil
@@ -47,6 +57,11 @@ SAME_AT_LEAST = 0.98
 OWN_NAME = re.compile(r"PORT_(?:WIDE|MICROSOFT|RUNTIME)\((\w+)\)")
 WRITTEN_OUT = {"memcpy", "memmove", "memset", "memcmp", "strlen", "strcmp", "strcpy", "wcslen"}
 PLANT = "#include <math.h>\ndouble plant_power_of_two(double x) { return pow(2.0, x); }\n"
+PLANT_ORDER = """#include <string.h>
+void *plant_to(void *); void *plant_from(void *);
+void plant_copy(void *a, size_t size) { memcpy(plant_to(a), plant_from(a), size); }
+void plant_copy_in_steps(void *a, size_t size) { void *from = plant_from(a); memcpy(plant_to(a), from, size); }
+"""
 
 
 def text_at(data, at):
@@ -70,7 +85,9 @@ def without_addresses(code, places):
 
 
 def elf_functions(path):
-    """{name: (its code without the addresses, the names it calls)} of an ELF object"""
+    """({name: (its code without the addresses, the names it calls)}, {name: {a place in the code: the names of the function
+    that the call there leads to}} for the calls the compiler has filled in itself, the same for those it has left open) of
+    an ELF object"""
     data = Path(path).read_bytes()
     table, = struct.unpack_from("<I", data, 32)
     size, count = struct.unpack_from("<HH", data, 46)
@@ -87,7 +104,11 @@ def elf_functions(path):
             for at in range(head[4], head[4] + head[5], 8):
                 place, info = struct.unpack_from("<II", data, at)
                 fields[head[7]].append((place, info & 255, info >> 8))
-    found = {}
+    begins = collections.defaultdict(set)
+    for name, value, _, kind, section in symbols:
+        if kind == 2 and name:
+            begins[section, value].add(name)
+    found, filled, left_open = {}, {}, {}
     for name, value, length, kind, section in symbols:
         if kind != 2 or not length or not 0 < section < 0xff00:
             continue
@@ -95,12 +116,24 @@ def elf_functions(path):
         mine = [(place - value, how, symbols[which]) for place, how, which in fields[section]
                 if value <= place < value + length]
         calls = {s[0] for _, how, s in mine if how in (2, 4) and s[0]}      # R_386_PC32 and R_386_PLT32
-        found[name] = without_addresses(data[start:start + length], [m[0] for m in mine]), frozenset(calls)
-    return found
+        code = data[start:start + length]
+        open_ = {m[0] for m in mine}
+        # a call of a function that only this file has may be written as a distance into its section
+        left_open[name] = {place: {s[0]} if s[0] else begins[s[4], s[1] + 4 + struct.unpack_from("<i", code, place)[0]]
+                           for place, how, s in mine if how in (2, 4)}
+        filled[name] = {}
+        for place in range(1, length - 3):
+            if code[place - 1] in (0xe8, 0xe9) and place not in open_:      # call and jmp, by a distance
+                there = begins.get((section, value + place + 4 + struct.unpack_from("<i", code, place)[0]))
+                if there:
+                    filled[name][place] = there
+        found[name] = without_addresses(code, open_), frozenset(calls)
+    return found, filled, left_open
 
 
 def coff_functions(path, lengths):
-    """the same of a COFF object, whose functions have no length: lengths gives the Linux object's"""
+    """the first of these for a COFF object, whose functions have no length (lengths gives the Linux object's), and {name: {a
+    place in the code: the name of the function the call there is of}}"""
     data = Path(path).read_bytes()
     _, sections, _, symtab, count, optional, _ = struct.unpack_from("<HHIIIHH", data, 0)
     strings = symtab + 18 * count
@@ -118,7 +151,7 @@ def coff_functions(path, lengths):
     for name, value, section, kind in symbols.values():
         if section > 0:
             starts[section].add(value)
-    found = {}
+    found, named = {}, {}
     for name, value, section, kind in symbols.values():
         if section <= 0 or kind != 0x20:
             continue
@@ -134,10 +167,10 @@ def coff_functions(path, lengths):
             place, which, how = struct.unpack_from("<IIH", data, at)
             if value <= place < value + length:
                 mine.append((place - value, how, symbols[which]))
-        calls = {plain(s[0]) for _, how, s in mine if how == 20}        # IMAGE_REL_I386_REL32
+        named[name] = {place: plain(s[0]) for place, how, s in mine if how == 20}       # IMAGE_REL_I386_REL32
         found[name] = (without_addresses(data[begin + value:begin + value + length], [m[0] for m in mine]),
-                       frozenset(calls))
-    return found
+                       frozenset(named[name].values()))
+    return found, named
 
 
 def own_names():
@@ -148,9 +181,36 @@ def own_names():
     return names
 
 
+def first_turned(linux, windows, own):
+    """(the function Linux calls, the one Windows calls) where the calls of one function first differ, or None: linux, [the
+    names of the function called], windows, [its name]; without what is written out on one side"""
+    ours = [{own.get(n, n) for n in names} for names in linux]
+    ours = [names for names in ours if not names & WRITTEN_OUT]
+    theirs = [n for n in (own.get(n, n) for n in windows) if n not in WRITTEN_OUT]
+    for names, name in itertools.zip_longest(ours, theirs):
+        if not names or name not in names:
+            return min(names or {"nothing"}), name or "nothing"
+    return None
+
+
 def read_pair(job):
-    linux = elf_functions(job[0])
-    return linux, coff_functions(job[1], {n: len(f[0]) for n, f in linux.items()})
+    """(the functions of a file's two objects, {function: first_turned's answer}); a call that only the Linux object has
+    filled in counts as open there too when it leads to the function the Windows object names in that place"""
+    linux, filled, left_open = elf_functions(job[0])
+    windows, named = coff_functions(job[1], {n: len(f[0]) for n, f in linux.items()})
+    turned = {}
+    for name in set(linux) & set(named) if job[2] is not None else ():
+        theirs = [to for _, to in sorted(named[name].items())]
+        # what looks like a call the compiler filled in may be a number: it counts when Windows calls that function here too
+        ours = {**left_open[name], **{at: to for at, to in filled[name].items() if to & set(theirs)}}
+        first = first_turned([to for _, to in sorted(ours.items())], theirs, job[2])
+        if first:
+            turned[name] = first
+    for name, (code, calls) in linux.items():
+        same = [(at, to) for at, to in named.get(name, {}).items() if to in filled[name].get(at, ())]
+        if same:
+            linux[name] = without_addresses(code, [at for at, _ in same]), calls | {to for _, to in same}
+    return linux, windows, turned
 
 
 def other_calls(name, linux, windows, own):
@@ -164,15 +224,19 @@ def other_calls(name, linux, windows, own):
     return result
 
 
-def compare(pairs, jobs=1):
-    """(functions in both programs, with the same instructions, [(object, function, only on Linux, only on Windows)])"""
+def compare(pairs, jobs=1, in_order=False):
+    """(functions in both programs, with the same instructions, [(object, function, only on Linux, only on Windows)], [(object,
+    function, what Linux calls, what Windows calls in its place)]); the last only with in_order, for unoptimised objects"""
     own, linux, windows, where = own_names(), {}, {}, []
+    pairs = [tuple(p[:2]) + (own if in_order else None,) for p in pairs]
     if jobs > 1:
         with concurrent.futures.ProcessPoolExecutor(jobs) as pool:
             read = list(pool.map(read_pair, pairs, chunksize=16))
     else:
         read = [read_pair(p) for p in pairs]
-    for (path, _), (a, b) in zip(pairs, read):
+    turned = []
+    for (path, _, _), (a, b, other) in zip(pairs, read):
+        turned += [(Path(path).stem, n) + other[n] for n in sorted(other)]
         where += [(Path(path).stem, n, a, b) for n in a if n in b]
         for n, f in a.items():
             linux.setdefault(n, f)
@@ -183,19 +247,23 @@ def compare(pairs, jobs=1):
         left, right = other_calls(name, collections.ChainMap(a, linux), collections.ChainMap(b, windows), own)
         if left or right:
             rows.append((stem, name, left, right))
-    return len(where), sum(a[n][0] == b[n][0] for _, n, a, b in where), rows
+    return len(where), sum(a[n][0] == b[n][0] for _, n, a, b in where), rows, turned
 
 
-def show(rows, limit=20):
+def show(rows, words="only on Linux: %s; only on Windows: %s", limit=20):
     for where, name, left, right in rows[:limit]:
-        print("  src/%s.cpp: %s: only on Linux: %s; only on Windows: %s"
-              % (where, name, ", ".join(left) or "nothing", ", ".join(right) or "nothing"))
+        print("  src/%s.cpp: %s: %s" % (where, name, words % tuple(
+            side if isinstance(side, str) else ", ".join(side) or "nothing" for side in (left, right))))
     if len(rows) > limit:
         print("  and %d more" % (len(rows) - limit))
 
 
-def compile_command(target):
-    """the probe's own command for a game file of this target, as the player's build has it (-O2)"""
+def optimised(command):
+    return any(re.match(r"-O[1-9sz]", word) for word in command)
+
+
+def compile_command(target, level="-O2"):
+    """the probe's own command for a game file of this target, as the player's build has it (-O2), or as the plain one has"""
     spec = importlib.util.spec_from_file_location("probe", ROOT / "port" / "probe.py")
     probe = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(probe)
@@ -203,7 +271,7 @@ def compile_command(target):
                               host_dirs=[], strip_asm=False, compat="port/compat", platform="port/platform",
                               platform_from=None, game_build=None, no_game_build=False, opt="2", tag="two-programs",
                               objects=False)
-    return [w for w in probe.command(args, "", ROOT) if w and w != "-fsyntax-only"] + ["-O2"]
+    return [w for w in probe.command(args, "", ROOT) if w and w != "-fsyntax-only" and not (w.startswith("-O") and level != "-O2")] + [level]
 
 
 def plant():
@@ -222,11 +290,24 @@ def plant():
                 if q.returncode:
                     print("plant: the small file does not compile for %s: %s" % (target, q.stderr.strip()[:300]))
                     return False
-            both, _, rows = compare([objects])
+            both, _, rows, _ = compare([objects])
             good = both == 1 and bool(rows) == wanted
             ok = ok and good
             print("plant: a power of two %s the flag: %s%s"
                   % ("with" if flag else "without", "reported" if rows else "nothing reported", "" if good else "  FAIL"))
+        source.write_text(PLANT_ORDER)
+        objects = [str(Path(folder) / ("order-%s.o" % target)) for target in ("msvc-elf", "msvc")]
+        for target, made in zip(("msvc-elf", "msvc"), objects):
+            q = subprocess.run(compile_command(target, "-O0") + ["-c", "-o", made, str(source)], cwd=str(ROOT), capture_output=True,
+                               text=True)
+            if q.returncode:
+                print("plant: the small file does not compile for %s: %s" % (target, q.stderr.strip()[:300]))
+                return False
+        turned = [name.split("@")[0] for _, name, _, _ in compare([objects], in_order=True)[3]]
+        good = turned == ["?plant_copy"]
+        ok = ok and good
+        print("plant: a copy with two calls among its arguments: %s%s" % (
+            "their order reported, and not that of the same calls one after the other" if good else turned, "" if good else "  FAIL"))
     return ok
 
 
@@ -251,17 +332,24 @@ def main():
               "--windows" % (os.path.relpath(folder, ROOT), args.tag), file=sys.stderr)
         return 2
     alone = sorted(set(linux) ^ set(windows))
-    total, same, rows = compare([(str(linux[s]), str(windows[s])) for s in pairs], max(1, args.jobs))
+    try:
+        plain = not optimised(json.loads((folder / "results.json").read_text())["command"])
+    except (OSError, ValueError, KeyError):
+        plain = False
+    total, same, rows, turned = compare([(str(linux[s]), str(windows[s])) for s in pairs], max(1, args.jobs), plain)
     print("files: %d in both programs, %d in one only%s" % (len(pairs), len(alone), "  FAIL" if alone else ""))
     if alone:
         print("  " + ", ".join(alone[:20]))
     print("calls: %d functions held against each other, %d ask for something else%s"
           % (total, len(rows), "  FAIL" if rows else ""))
     show(rows)
+    print("order: %s" % ("not looked at: the build is optimised" if not plain else "%d functions make their calls in another "
+                         "order%s" % (len(turned), "  FAIL" if turned else "")))
+    show(turned, "Linux calls %s where Windows calls %s")
     enough = total and same >= SAME_AT_LEAST * total
     print("code: %d of %d functions have the same instructions (%.1f %%; at least %.0f %%)%s"
           % (same, total, 100 * same / max(total, 1), 100 * SAME_AT_LEAST, "" if enough else "  FAIL"))
-    return 0 if ok and enough and not rows and not alone else 1
+    return 0 if ok and enough and not rows and not turned and not alone else 1
 
 
 if __name__ == "__main__":

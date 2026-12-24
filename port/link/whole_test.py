@@ -13,7 +13,8 @@ Every source file here is made up by the test. The checks:
 - known: the two lists of known names are readable, each row is about the source as it is, and is found for a link with
   Linux names;
 - link: port/link.py itself on a made-up game of one file, for both systems: a whole one, one with a hole, the hole
-  accepted, and the link told to go on.
+  accepted, and the link told to go on; the network, which is in a program unless it is left out; and a game that asks
+  Linux for one function and Windows for another, or makes two calls the other way round, which the last line must name.
 
     python3 port/link/whole_test.py              # all, about a minute
     python3 port/link/whole_test.py --quick      # without the last one, seconds
@@ -319,6 +320,11 @@ long __stdcall zlib_pack_buffer(byte *destination, long *size, byte const *sourc
     return made_unwritten(*size);
 }
 long made_uncalled(long value) { return made_unwritten_too(value); }
+extern "C" double __cdecl floor(double);
+extern "C" double __cdecl ceil(double);
+double made_number;
+long made_first(long value) { return value + 1; }
+long made_second(long value) { return value * 2; }
 byte made_room[64];
 /* what the port's start asks the game for */
 long g_415440; char *g_415444, *g_415448, *g_415460, *g_4154d8, *g_46fbf0; unsigned long g_445470;
@@ -354,10 +360,16 @@ def check_link(jobs):
     windows = bool(probe.windows_tools() and probe.windows_dll_dir(argparse.Namespace(windows_dlls=None)))
     row = "?made_unwritten@@YIJJ@Z\treached\tmade up\n"
     hole = "size += made_unwritten(size);"
+    # what a compiler does by itself where one system's C library has a function that the other's lacks
+    apart = "\n#ifdef __ELF__\n    made_number = floor(made_number);\n#else\n    made_number = ceil(made_number);\n#endif\n"
+    # and where it works out the arguments of one call from the other end
+    order = "\n#ifdef __ELF__\n    size += made_first(size), size += made_second(size);\n#else\n    size += made_second(size), size += made_first(size);\n#endif\n"
     for case, more, known, flags, want in (
             ("a whole game", "", "", [], 0), ("a game with a hole", hole, "", [], 4),
-            ("a hole that is accepted", hole, row, [], 0), ("a hole, and the link told to go on", hole, "", ["--allow-missing"], 0),
-            ("a hole accepted only as long as nothing comes to it", hole, row.replace("reached", "not reached"), [], 4)):
+            ("a hole that is accepted, and no network", hole, row, ["--no-online-native"], 0), ("a hole, and the link told to go on", hole, "", ["--allow-missing"], 0),
+            ("a hole accepted only as long as nothing comes to it", hole, row.replace("reached", "not reached"), [], 4),
+            *([("a game that asks each system for another function", apart, "", [], 0),
+               ("a game that makes two calls the other way round on one system", order, "", [], 0)] if windows else [])):
         (tree / "src" / "made.cpp").write_text(MADE_GAME.replace("@MORE@", more))
         (tree / "port" / "link" / "missing_known.tsv").write_text(known)
         for path in (tree / "build/port/small/image-run.elf", tree / "build/port/small/windows/image-msvcrt.exe"):
@@ -372,11 +384,19 @@ def check_link(jobs):
         named = "made_unwritten (from program_run" in last and "made_unwritten_too" not in last
         right = q.returncode == want and made == [True if not want else None] * len(made) and (
             last.startswith("failed: ") and named if want else
-            last.startswith("NOT A WHOLE GAME: ") and named and (last.count("made_unwritten (") == 1 + windows) if flags else
-            last.startswith("time: "))
+            last.startswith("NOT A WHOLE GAME: ") and named and (last.count("made_unwritten (") == 1 + windows) if "--allow-missing" in flags else
+            last.startswith("NOT THE SAME GAME ON BOTH SYSTEMS: ") and "program_run (src/made.cpp) asks for floor on Linux and ceil on Windows" in last
+            if more == apart else
+            last.startswith("NOT THE SAME GAME ON BOTH SYSTEMS: ") and
+            "program_run (src/made.cpp) calls made_first on Linux where it calls made_second on Windows" in last if more == order else
+            last.startswith("time: ") and ("all ask the system for the same; all make their calls in the same order" in q.stdout or not windows))
         check("link: %s: status %d, %s%s" % (case, want, "the last line names the function, no program" if want else
-                                             "a program", "" if windows else " (Linux alone: no lld-link or no DLLs)"),
+                                             "programs, and the last line names the function" if more in (apart, order) else "a program", "" if windows else " (Linux alone: no lld-link or no DLLs)"),
               right, q.returncode, made, last, q.stderr[-500:])
+        commands = [(tree / "build/port/small" / folder / "port" / "port__online__online_native.cmd").read_text()
+                    for folder in ["obj"] + ["windows"] * windows]
+        check("link: %s: the network is %s" % (case, "left out" if "--no-online-native" in flags else "in the program"),
+              all((link.ONLINE_NATIVE_DEFINE in text) == ("--no-online-native" not in flags) for text in commands), commands)
         if case == "a whole game":
             rows = [r.split("\t") for r in (tree / "build/port/small/doubled.tsv").read_text().splitlines()[1:]]
             check("link: the block writer is the port's in both programs", [(r[2], r[9]) for r in rows if "zlib_pack_buffer" in r[1]] ==

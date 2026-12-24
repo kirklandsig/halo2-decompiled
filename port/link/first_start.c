@@ -17,8 +17,8 @@
 
    What the player is asked for is one file, since the desktops' windows
    choose either files or folders: the disc image, or default.xbe in the
-   folder that has the disc's files. Of an image the maps folder and the
-   executable are copied, once, to the folder d beside the saves
+   folder that has the disc's files. Of an image the maps folder, the films'
+   folder and the executable are copied, once, to the folder d beside the saves
    (disc_image.c looks at the image first and says what is wrong with it).
    Then HALO2_PORT_DRIVE_D is the folder, for the rest of this program, and
    data-folder.txt has it for the next start. A player who gives none ends
@@ -729,8 +729,9 @@ static void no_copy(const char *text)
 
 #define NEEDS "The game needs the files of your own copy of Halo 2 for the Xbox. They are not part of this program."
 #define CHOOSE "Choose one of these:\n" \
-	"- the image of your disc, a file whose name mostly ends in .iso. The game's files are copied out of it once (about 4 GB)\n   to %s\n" \
-	"- the file default.xbe, in the folder that holds your disc's files and the folder maps. That folder is then used as it is."
+	"- the image of your disc, a file whose name mostly ends in .iso. The game's files are copied out of it once (about 4.5 GB)\n   to %s\n" \
+	"- the file default.xbe, in the folder that holds your disc's files: the folder maps, and the folder bink with the films. That folder is " \
+	"then used as it is."
 
 static void __attribute__((constructor(150))) first_start(void)
 {

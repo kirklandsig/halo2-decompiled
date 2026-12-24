@@ -23,9 +23,12 @@ A player needs only the first part of this page. The rest is for the port's make
 
 ## Building and running the port
 
-What it gives: the game in a window with its menus, its campaign from the first level, split-screen games and its
-sound, played with a gamepad or with the keyboard and mouse. It needs your own copy of the game's disc: the `maps`
-folder and the executable, `default.xbe`. Neither is part of this repository, and the port only reads them.
+What it gives: the game in a window with its menus, its films, its campaign from the first level, split-screen games,
+System Link and its sound, played with a gamepad or with the keyboard and mouse. It needs your own copy of the game's
+disc: one folder with the disc's `maps` folder, the executable `default.xbe`, and the folder `bink`, which has the films,
+side by side. None of it is part of this repository, and the port only reads it. Without `bink` the game plays and
+leaves its films out. On Linux the films need the music's library; on Windows a decoder of their own
+(`port/library/README.md`, "Movies"), without which they are passed over.
 
 | Step | Time on a 32-thread machine | Disk space |
 | --- | --- | --- |
@@ -36,7 +39,7 @@ folder and the executable, `default.xbe`. Neither is part of this repository, an
 | the folder for a player, for both systems | 2 to 3 minutes | 70 MB, and 7 MB in each folder |
 
 About 1.5 GB of free space is enough for all of it, beside the tools and your copy of the data. A machine with
-fewer threads builds longer. A player who gives the game a disc image needs about 4 GB more, for the files that are
+fewer threads builds longer. A player who gives the game a disc image needs about 4.5 GB more, for the files that are
 copied out of it.
 
 ### On Linux
@@ -69,13 +72,14 @@ copied out of it.
 
        python3 port/window/demo.py --data /path/to/copy --sound
 
-   `/path/to/copy` is the folder that holds `maps`, with `default.xbe` beside `maps`.
+   `/path/to/copy` is the folder that holds `maps`, with `default.xbe` and `bink` beside `maps`.
 
 **What you see.** The command first looks at the host (the 32-bit libraries, the tools) and at your copy of the
 data, and says what to install or to copy when something is missing. The first start then builds the game: the
 terminal counts the files, and the window opens when the program is linked. The terminal prints the controls and
 the first steps in the game above the line "the window is open", and at the end how the game ended.
 
+- With the films in the copy the game begins with one, about 19 seconds long. A press ends it.
 - The title waits for the start button (Escape on the keyboard, or the gamepad's own).
 - A campaign level begins with an opening scene. A (the space bar, Enter or the gamepad's A) skips it, start does
   not, and only once the game has copied the next level to its cache: 47 seconds to 3.5 minutes at the first
@@ -102,7 +106,8 @@ once more.
 
 `--jobs` is how many files are compiled at once (0: one for each processor; about 150 MB of memory each).
 `--game-opt 2` and `--port-opt 3` build the game's files and the port's own optimised; without them the game's own
-code takes half as long again and the port draws slower. The program is `build/port/play/image-run.elf`, 7 MB. The
+code takes half as long again and the port draws slower. The networking is in the program, as system link is part of the
+game; `--no-online-native` leaves it out. The program is `build/port/play/image-run.elf`, 7 MB. The
 file beside it, `image-run.elf.debug`, is for a debugger and the program does not need it. Started by hand it keeps
 its drives in `~/.local/share/halo2-port`.
 
@@ -139,7 +144,7 @@ are read: Wine's (`sudo apt install libwine:i386`). Beside the folder it writes 
 - **The same bytes.** Two builds of one commit with the same tools are the same file, wherever the source lies: the
   files' dates and the Windows programs' own are the commit's. With changes in the tree that are in no commit
   `built-from.txt` names the changed files and says that the build is one to try, not one to hand on.
-- **The networking is in it.** System Link works without a further option.
+- **The networking is in it**, as in every program of the link's. System Link works without a further option.
 - **The settings** a player wants (the window, the graphics card, the sound) are in the start files, each only where
   the player has set none. `--set NAME=VALUE` adds one, `--jobs N` limits the compiles at once, and what stands behind
   `--` goes to `port/link.py`.
@@ -201,10 +206,12 @@ copy, before anything else of the program wants it:
   disc's files. The question says what the game needs, what was wrong with the last answer, and where the files go. It
   comes in Windows's own windows, on Linux in the desktop's (`zenity` or `kdialog`), without a desktop in the terminal.
   With nobody to ask, the program says how to give the name.
-- **Of an image** the `maps` folder and `default.xbe` are copied, about 4 GB, to the folder `d` with the saves. Lines
-  in the text window, or a window on a Linux desktop, say how far it is. Then the image is not needed any more.
+- **Of an image** the `maps` folder, `default.xbe` and the films in `bink` are copied, about 4.5 GB, to the folder `d` with
+  the saves. An image without films is taken as it is. Lines in the text window, or a window on a Linux desktop, say how
+  far it is. Then the image is not needed any more.
 - **A folder** is used where it is and never written to.
-- **A copy that was broken off** goes on at the next try: files that are there and whole are kept.
+- **A copy that was broken off** goes on at the next try: files that are there and whole are kept. So a copy that lacks
+  its films gets them when the same image is chosen again.
 - **A player who gives none** ends the program, with status 6.
 
 An image is one file with the disc's own list of files in it, either of the game's part alone or of the whole disc. The
@@ -231,16 +238,18 @@ lists that lead in a circle are refused, and nothing is written outside the fold
 On the console the disc is always there and whole, so the game has no words for a file that is not: with a wrong
 folder it shows a black picture. `port/link/data_folder.c` looks at the folder once, before the game's main, and
 writes a line on the standard error for each thing that is wrong, with what to do. Each begins "port link: game
-data:".
+data:". Where the folder itself is the wrong one, the line names the start file first, `play.sh` or on Windows
+`play.cmd`: start it with the right folder, which it then remembers. The setting comes after that, for who starts the
+program by itself. The same line says what belongs into the folder: `maps`, and beside it `default.xbe` and `bink`.
 
 | The folder | What the line says |
 | --- | --- |
-| none named, and none in the drives' folder | to set `HALO2_PORT_DRIVE_D` to the folder that holds the maps folder |
+| none named, and none in the drives' folder | to start `play.sh` or `play.cmd` with the folder that has `maps` in it, or to set `HALO2_PORT_DRIVE_D` |
 | not there, or a file | which, and the same advice |
 | there, but for a quotation mark or a space at an end of the name | which name has it, and that the folder is there without it |
 | one the account may not open, or a `maps` or `fonts` folder so | that the account has no right to read it |
-| the `maps` folder itself | to name the folder it is in |
-| without a `maps` folder, or with a file of that name | which |
+| the `maps` folder itself | to give the folder it is in |
+| without a `maps` folder, or with a file of that name | which, and what to do |
 | no map file at all | to copy the whole folder |
 | `mainmenu.map`, `shared.map` or `single_player_shared.map` missing | which one, and what needs it |
 | those three there and no level's map | that the menus work and no game can start |
@@ -258,7 +267,8 @@ data:".
 The game loads build 02.09.27.09809 of the maps and no other. The look reads each map's header and its last 4 KB,
 takes 2 to 5 milliseconds for a whole copy, and ends after 20 seconds: a synced folder may fetch a file whole when
 its first byte is read. Eight files are named, then only counted. The case of the letters in a name does not
-matter, for the executable neither. The look changes nothing, and a whole folder gets no line.
+matter, for the executable neither. The look changes nothing, and a whole folder gets no line. It says nothing of missing
+films.
 
 With `HALO2_PORT_DATA_CHECK=1` the program looks, writes its lines and ends, with status 1 when there was one and 0
 when there was none; `play.cmd` starts it so first. A player who started the game with no terminal gets the first
@@ -287,7 +297,8 @@ game defines is taken from there, and only what neither defines is looked for in
 | `inside.py`, `past.py`, `reach.py`, `loops.py`, `whole.py` | the checks of the objects, each described below |
 | `inside_known.tsv`, `reach_known.tsv`, `names_known.tsv`, `doubled_known.tsv`, `missing_known.tsv` | what those checks found and a person has read through, each row with its reason |
 | `player_folder.py` | the folder for a player |
-| `link_test.py`, `whole_test.py`, `start_test.py`, `library_windows_test.py`, `two_programs_test.py` | the tests |
+| `same_objects_test.py` | whether a change of the source or of the port's headers leaves every game object as it was |
+| `link_test.py`, `whole_test.py`, `start_test.py`, `library_windows_test.py`, `two_programs_test.py`, `first_start_test.py`, `player_folder_test.py` | the tests |
 
 A program is made in these steps: the game's files and the port's files compiled side by side; the generated units
 for inline-only functions; the copies of the objects with their names and records mended; the link with every
@@ -345,8 +356,8 @@ names cannot be whole and only lists.
 
 The console linked its C library into the game. The port's compiler layer (`port/compat/`) gives the names whose
 host meaning differs in a way the game relies on. The other 46 that the game's objects call (`memset`, `sqrt`,
-`strncpy`, `fgets`, `exp2` among them, the last one made by clang from a power of two) have definitions of the
-port's in `game_runtime.c`, `port_game_<name>`, and the link points the game's copies at them. Each hands the call
+`strncpy` and `fgets` among them) have definitions of the port's in `game_runtime.c`, `port_game_<name>`, and the link
+points the game's copies at them. Each hands the call
 to the host's function after it has realigned the stack, since the game's code keeps 4 bytes and the host's library
 is built for 16, and reads its arguments one by one first, since the compiler would otherwise move two doubles in
 one aligned step that faults on the game's stack. The port's own code keeps the host's names.
@@ -358,7 +369,7 @@ one aligned step that faults on the game's stack. The port's own code keeps the 
 A function that is inline in its own file and called from other files gets no copy a linker could take. For each file
 that defines one, link.py compiles a generated unit (`keep/<file>.cpp`) that includes the game file and uses each
 such function; the unit's object takes the file's place. `keep.tsv` says which form kept each. In the port's link
-these are 68 functions of 49 files, and 105 of 73 with `--game-opt 2`, where more functions are expanded in place
+these are 72 functions of 50 files, and 109 of 74 with `--game-opt 2`, where more functions are expanded in place
 and lose their copy. No compiler flag does the same.
 
 ### An optimised game build
@@ -511,7 +522,8 @@ order the game calls them.
 
 `undefined.tsv` lists every name an image lacks, by group: a game name whose file does not compile, one that has
 another signature, one without a source, a platform name, a runtime name, a compiler's helper. `platform-todo.tsv`
-is the platform's part of it, without the names the port's own code calls only where there is one.
+is the platform's part of it, without the names the port's own code calls only where there is one. Nothing fails for
+such a name, and what the function is for does not happen, so the summary names each one that no file of the port gives.
 `python3 -c "import ast; print(ast.get_docstring(ast.parse(open('port/link.py').read())))"`
 prints the description of every file a link writes.
 
@@ -531,6 +543,19 @@ A name that one of the port's own files uses and an image lacks fails the step, 
 as a function of the game's does ("A program with a function missing"); `--allow-missing` goes on. A port file that
 does not compile, for Linux or for Windows, fails its link too (status 3), named with the compiler's first error;
 `--allow-left-out` goes on without it.
+
+**Both programs are held against each other at every such link** (`two_programs_test.py`, a few seconds), because one
+line of the game's source may not become the same in both, and then a network game between the two systems drifts
+apart, which no run says. Two things are looked for:
+
+- a call of one C library function for Linux and of another for Windows: the two may round differently. A flag in
+  `port/probe.py` or a name in compat's headers mends it;
+- two calls made the other way round, as in `memcpy(a(), b(), size)`: which of the two comes first depends on whether the
+  compiler knows the function around them. Written as two lines it is the same everywhere. An optimised build moves
+  its code about, so only a plain one is looked at for this.
+
+Such a function is named, and the output ends with `NOT THE SAME GAME ON BOTH SYSTEMS`. The link does not fail for it,
+since each program is good by itself.
 
 `--windows-run SECONDS` runs the first image under Wine, in a prefix that needs no update. link.py starts no
 `wineboot` and never stops a Wine process: the program ends itself at the time limit. `--windows-desktop` gives it a
@@ -586,6 +611,9 @@ afterwards. It is the port makers' way to run: a player's program is started by 
   stopped. `--sample-command` and `--sample-module` call a program or a Python file of yours after each sample, so a
   driver can play by what it reads (`port/play/`).
 - **Files opened.** `--trace-files` lists what the run opened on each drive.
+- **The network.** A run with no window is off it (`PORT_ONLINE_ADDRESS=off`): runs side by side would take the game's
+  ports from each other, and a test has nothing to send. Any setting of the network's (`port/online/README.md`) lets it
+  on, and a game in a window is on it.
 
 The run ends at its time limit through `exit`, as at Ctrl+C: the sound and the graphics are closed, then `run.txt` and
 the lists are written. A second Ctrl+C ends the program at once. The limit goes by a clock nobody sets, so a PC whose
@@ -666,7 +694,7 @@ switches among them.
 
 | Setting | What it does | Without it |
 | --- | --- | --- |
-| `HALO2_PORT_DRIVE_D` | the folder that holds the game's `maps`; read only. `ask`, `ask:NAME` or the name of a disc image: "The first start" | the folder `d` among the drives, which is empty until an image was copied there |
+| `HALO2_PORT_DRIVE_D` | the folder that holds the game's `maps`, with `default.xbe` and the films' folder `bink` beside it; read only. `ask`, `ask:NAME` or the name of a disc image: "The first start" | the folder `d` among the drives, which is empty until an image was copied there |
 | `HALO2_PORT_DRIVE_<LETTER>` | the host folder of another console drive | a folder under the drives' root |
 | `HALO2_PORT_ROOT` | the folder of the console's writable drives; two games at once need one each | `~/.local/share/halo2-port`; `%LOCALAPPDATA%\halo2-port` |
 | `HALO2_PORT_XBE` | the game's executable | `default.xbe` beside `maps` |
@@ -693,14 +721,14 @@ switches among them.
 
 | For | Options |
 | --- | --- |
-| what is built | `--tag`, `--files`, `--jobs`, `--reuse`, `--relink`, `--short`, `--check-tools` |
+| what is built | `--tag`, `--files`, `--jobs`, `--reuse`, `--relink`, `--short`, `--check-tools`, `--no-online-native` (and `--online-native`, the default) |
 | the compiler | `--compiler`, `--target`, `--std`, `--cc`, `--host-headers`, `--ms-native`, `--game-build`, `--no-game-build`, `--define`, `--flag`, `--port-flags`, `--gcc-probe-flags` |
 | speed | `--game-opt`, `--port-opt`, `--port-flag`, `--host-fp` |
 | the lists | `--compare`, `--loops`, `--no-loops`, `--reach`, `--no-types`, `--count-calls` |
 | what a link does about a fault | `--allow-left-out`, `--allow-missing`, `--allow-apart` |
 | leaving a step out, to measure it | `--no-host-link`, `--no-keep-inline`, `--no-linux-names`, `--no-member-tables`, `--no-rename`, `--no-join`, `--no-global-stand-ins` |
 | a scratch form of a port file | `--source PORTFILE=FILE`, `--windows-source PORTFILE=FILE` |
-| a run | `--run`, `--run-through`, `--fake-objects`, `--online-native`, `--stand-in`, `--port-root`, `--keep-run-files`, `--stack-words`, `--stack-limit`, `--trace-files`, `--frame` |
+| a run | `--run`, `--run-through`, `--fake-objects`, `--stand-in`, `--port-root`, `--keep-run-files`, `--stack-words`, `--stack-limit`, `--trace-files`, `--frame` |
 | its gamepad | `--press`, `--pad-script` |
 | its samples | `--sample`, `--sample-chains`, `--sample-command`, `--sample-module`, `--watch`, `--watch-file`, `--script-body`, `--script-depth` |
 | Windows | `--windows`, `--windows-library`, `--windows-dlls`, `--windows-run`, `--windows-desktop` |
@@ -719,17 +747,16 @@ file in them is made up by the test itself.
 | `python3 port/link/start_test.py` | the program's start and end: every way a run ends, two ends at once, threads' stacks, the scripted gamepad | seconds |
 | `python3 port/link/first_start_test.py` | the search for the player's copy: whole, wrong and damaged images, every way to answer, on Linux and under Wine | 15 seconds |
 | `python3 port/link/player_folder_test.py` | the folder a player gets, what must not be in it, what a PC lacks for it, and both start files from the double click to the game, on Linux and under Wine | half a minute |
-| `python3 port/link/whole_test.py` | what a program comes to, whose definition is kept, and link.py on a made-up game with and without a hole, for both systems | 1 minute |
+| `python3 port/link/whole_test.py` | what a program comes to, whose definition is kept, and link.py on a made-up game with and without a hole, with and without the network, and two that are another game on each system | 1 minute |
+| `python3 port/link/same_objects_test.py` | that a change leaves every game object as it was, against the last commit ("A change that must change nothing") | seconds; 2 minutes when a header that every file reads is another one |
 | `python3 port/link/link_test.py` | link.py and every file here, with the port's compiler | 2 to 5 minutes |
 | `python3 port/link/link_test.py --target linux` | the same in a clang link with Linux names | 2 to 3 minutes |
 | `python3 port/link/link_test.py --compiler gcc` | the same with GCC | 2 minutes |
 | `python3 port/link/library_windows_test.py` | the library's tests as Windows programs under Wine, for both C libraries | 1 minute |
-| `python3 port/link/two_programs_test.py --tag TAG` | that the Linux and the Windows program ask the same functions, read from the objects of a link made with `--windows` | seconds |
+| `python3 port/link/two_programs_test.py --tag TAG` | that the Linux and the Windows program ask the same functions, in the same order, read from the objects of a link made with `--windows` | seconds |
 
-two_programs_test.py is run after a link made with `--windows`, on that link's tag: one source line may become a call of
-one C library function for Linux and of another for Windows, the two may round differently, and then a network game
-between the two systems drifts apart. A difference it reports is mended with a flag in port/probe.py or a name in
-compat's headers. `--plant-only` tests the check itself and needs no link.
+two_programs_test.py is what every link with `--windows` asks by itself ("The Windows image"), for a link that is there
+already. `--plant-only` tests the check itself and needs no link.
 
 link_test.py compiles small files as the game's are compiled, links them with link.py's own steps, runs them and looks at
 what comes out. Its description at the top of the file says what each check does. By subject:
@@ -739,16 +766,40 @@ what comes out. Its description at the top of the file says what each check does
 | calls and stand-ins | `through`, `stop`, `globals`, `objects`, `standin`, `standown`, `runtime` |
 | faults and their reports | `fault`, `chain`, `overflow`, `runline`, `traps`, `abort`, `threadstack`, `stacklimit` |
 | the end of a run | `exit`, `time`, `timeend`, `signalend`, `stopped`, `cleanup`, `output` |
-| names and records | `names`, `bridge`, `members`, `symbols`, `worklist`, `alignment`, `inside`, `past`, `reach`, `gamereach`, `loops` |
+| names and records | `names`, `bridge`, `members`, `replaced`, `symbols`, `worklist`, `alignment`, `inside`, `past`, `reach`, `gamereach`, `loops` |
 | what is built, and with what | `reuse`, `refused`, `sources`, `source`, `leftout`, `portopt`, `nopic`, `hostfp`, `ownlibs`, `splitdebug`, `tools` |
 | the player's start | `early`, `data`, `windata`, `player` |
-| runs that are read | `sample`, `samplemod`, `chains`, `watchadd`, `bodies`, `progress`, `files`, `pad`, `settings` |
+| runs that are read | `sample`, `samplemod`, `chains`, `watchadd`, `bodies`, `progress`, `files`, `pad`, `settings`, `network` |
 | the Windows step | `windows`, `winwork`, `windrives`, `winsample`, `winplaces`, `winnames` |
 
 `gamereach` reads every game file (about a minute; `--no-game-reach` leaves it out) and fails on a new variable that is
 shorter than its use, or a new name two files disagree about. `windata` and `library_windows_test.py` need Wine in a
 prefix that is up to date; without it `windata` says that it was left out. `library_windows_test.py --build-only` runs
 nothing.
+
+### A change that must change nothing
+
+The game's source is held to the console's program function by function. The port may change it only where the program
+would not run or would answer differently, and then under `GAME_BUILD`, which the checker leaves undefined. Such a line
+has to be nothing in the matching build, and a comment or a header of the port's nothing in either.
+`same_objects_test.py` shows it without the console's compiler:
+
+    python3 port/link/same_objects_test.py                            # the tree as it lies, against its last commit
+    python3 port/link/same_objects_test.py --from COMMIT --to COMMIT  # two commits; a folder will do for either
+
+It finds the game files that read a changed text, compiles each from both trees with that tree's own command, and
+compares the objects: each function's code, each variable's start value, where every address in them leads, and their
+order. Lines may move. In the matching build every object must be the same, or the test fails and names the functions.
+In the game build it lists the functions the change reaches, which is what a mend is for; `--game-too` holds that build
+to the same rule. Each time it first tries itself on a made-up game with 17 changes, harmless ones and others, each of
+which it has to tell rightly.
+
+The compiler is the port's, and the proof is the console's (`tools/check.py`). "The same" is a good sign. A difference is a
+fault in a change of the kind above. In one that only writes the code another way (a `volatile` or a block of assembly
+taken out, a helper split) it is a question: of one such change, in which every function still matched, this test called
+21 of 42 objects other ones.
+
+### More than the tests
 
 A change of the link is held to more than the tests: the link with `--windows --reach --loops` must end with status 0
 and no new row in a list, a run with the game's data must light every pixel of frame 200 (`--run 150 --frame 200`), and
