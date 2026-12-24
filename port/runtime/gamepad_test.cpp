@@ -136,7 +136,7 @@ int main()
 	TEST_CHECK("port_evdev_attach", "the left stick right and up reads +x and +y (up positive)",
 		g_state.Gamepad.sThumbLX == 32767 && g_state.Gamepad.sThumbLY == 32767);
 	TEST_CHECK("port_evdev_attach", "the right stick left and down reads -x and -y",
-		g_state.Gamepad.sThumbRX == -32768 && g_state.Gamepad.sThumbRY == -32767);
+		g_state.Gamepad.sThumbRX == -32768 && g_state.Gamepad.sThumbRY == -32768);
 
 	/* nothing shows before the report that ends it */
 	send_event(fds[1], EV_KEY, BTN_B, 1);
@@ -161,7 +161,7 @@ int main()
 	send_event(fds[1], EV_ABS, ABS_HAT0Y, 1);
 	send_event(fds[1], EV_ABS, ABS_HAT0X, 1);
 	send_event(fds[1], EV_ABS, ABS_X, 0);
-	send_event(fds[1], EV_ABS, ABS_Y, 0);
+	send_event(fds[1], EV_ABS, ABS_Y, -1);
 	send_event(fds[1], EV_ABS, ABS_Z, 0);
 	send_event(fds[1], EV_ABS, ABS_RZ, 0);
 	report(fds[1]);
@@ -170,7 +170,7 @@ int main()
 		analog_only(0, 0, 0, 0xff, 0xff, 0, 0, 0));
 	TEST_CHECK("port_evdev_attach", "back, the thumbs, the pad down and right are bits 0x20, 0x40, 0x80, 0x02, 0x08",
 		g_state.Gamepad.wButtons == (0x20 | 0x40 | 0x80 | 0x02 | 0x08));
-	TEST_CHECK("port_evdev_attach", "a centred stick reads 0", g_state.Gamepad.sThumbLX == 0 && g_state.Gamepad.sThumbLY == 0);
+	TEST_CHECK("port_evdev_attach", "a centred stick reads 0 (the Xbox pads' driver turns every bit of y over, so 0 comes as -1)", g_state.Gamepad.sThumbLX == 0 && g_state.Gamepad.sThumbLY == 0);
 
 	/* the pad as buttons, and triggers as buttons or as the other axes */
 	send_event(fds[1], EV_KEY, BTN_Y, 0);

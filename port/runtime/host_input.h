@@ -30,6 +30,13 @@ void PORT_HOST_CALL port_gamepad_disconnect(int port);
    ports, and a window or a backend that claims early gets the next free
    one */
 int PORT_HOST_CALL port_gamepad_claim(void);
+/* the port's gamepad is a real one, until it is taken out: the game gets of
+   its buttons what the console's game would have seen, which read them once
+   a picture. A tap that came and went between two reads at that pace is
+   lost, as there. Of a source that does not say this every press counts,
+   however short: a script's, a program's. The runtime's two backends call
+   it as they plug a gamepad in */
+void PORT_HOST_CALL port_gamepad_device(int port);
 /* a gamepad's state, in the game's terms (function_124c00 reads them):
    buttons, the eight digital buttons' bits (dpad up 0x01, down 0x02, left
    0x04, right 0x08, start 0x10, back 0x20, left thumb 0x40, right thumb
@@ -43,10 +50,10 @@ void PORT_HOST_CALL port_gamepad_set_state(int port, unsigned short buttons, con
    read it, or a press still waits for a read. For what must stay until the
    game has seen it: the scripted gamepad's tap (gamepad_script.c), the
    window's keys (port/window/window.c). A button that a source's states show
-   down and up again between two reads reaches the next read without it
-   (port_gamepad_set_state keeps it), and pressed twice there it reaches the
-   next read, is up at the one after and down again at the third; a stick's
-   push is not kept */
+   down and up again between two reads reaches the next read without it, but
+   for a real gamepad's (port_gamepad_device); pressed twice there it reaches
+   the next read, is up at the one after and down again at the third; a
+   stick's push is not kept */
 int PORT_HOST_CALL port_gamepad_state_read(int port);
 /* the motor speeds the game last asked for (function_124ee0) */
 void PORT_HOST_CALL port_gamepad_rumble(int port, unsigned short *left, unsigned short *right);

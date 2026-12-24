@@ -50,38 +50,40 @@ struct port_xdevice_type port_xdevice_voice_headphone = {4};
 
 #define PORT_GAMEPAD_PORTS 4
 
-/* A button's presses, as the game is to see them (port_input_pressed,
+/* A button's presses, as the game is to see them (port_input_look,
    port_input_taken). The eight analog buttons come first, then the sixteen
    bits of the others */
 #define PORT_INPUT_BUTTONS (8 + 16)
 struct port_input_button
 {
-	BYTE down; /* as the source has it now */
+	BYTE down; /* as the last look had it */
 	BYTE given; /* as the game's last read had it */
 	BYTE waiting; /* presses the game has not had yet, two at most */
 	BYTE highest; /* an analog button's highest value in those presses */
 	BYTE threshold; /* an analog button is down above this */
-	uint64_t let_go; /* when it last came up (milliseconds) */
 };
 
 struct port_input_presses
 {
 	struct port_input_button button[PORT_INPUT_BUTTONS];
-	uint64_t read; /* the game's last read (milliseconds) */
+	uint64_t look; /* the console's last look (port_input_console_looks) */
+	uint64_t read; /* the game's last read; both in nanoseconds, 0: none yet */
 };
 
-/* a button let go for less than this (milliseconds) and pressed again before
-   the game has read it as up was not let go for the game: a worn contact
-   does that by itself while the button is held. The time is one frame of the
-   console's 30 a second, whose reads always saw a longer gap */
-#define PORT_INPUT_GAP 33
+/* the console's game reads its gamepads once a picture, and a picture lasts
+   two of the television's fields: nanoseconds at 59.94 fields a second, and
+   at the 50 of the 50 Hz standard (port_video_fifty) */
+#define PORT_INPUT_PICTURE_60 33366667ull
+#define PORT_INPUT_PICTURE_50 40000000ull
+static uint64_t port_input_picture = PORT_INPUT_PICTURE_60;
 /* a game that read nothing for longer than this was not in a long frame but
-   away (a level's loading): of all that was pressed one press is left */
-#define PORT_INPUT_AWAY 1000
+   away (a level's loading), as the console's game is then */
+#define PORT_INPUT_AWAY 1000000000ull
 
 struct port_gamepad
 {
 	int connected;
+	int device; /* a real gamepad's (port_gamepad_device) */
 	XINPUT_STATE state;
 	WORD rumble_left;
 	WORD rumble_right;
@@ -186,12 +188,21 @@ int port_gamepad_claim_port(int port)
 	return port >= 0 && port < PORT_GAMEPAD_PORTS ? port_gamepad_take(1u << port) : -1;
 }
 
-/* milliseconds, for the times above */
+void PORT_HOST_CALL port_gamepad_device(int port)
+{
+	if (port < 0 || port >= PORT_GAMEPAD_PORTS)
+		return;
+	pthread_mutex_lock(&port_input_lock);
+	port_gamepads[port].device = 1;
+	pthread_mutex_unlock(&port_input_lock);
+}
+
+/* nanoseconds, for the times above */
 static uint64_t port_input_now(void)
 {
 	struct timespec now;
 	clock_gettime(CLOCK_MONOTONIC, &now);
-	return (uint64_t)now.tv_sec * 1000 + (uint64_t)now.tv_nsec / 1000000;
+	return (uint64_t)now.tv_sec * 1000000000u + (uint64_t)now.tv_nsec;
 }
 
 /* whether an analog button's new value has it down, by the game's own rule
@@ -211,43 +222,61 @@ static int port_input_analog_down(struct port_input_button *button, BYTE value)
 	return down;
 }
 
-/* a source's new state in place of its last one; lock held.
-
-   A press the player has let go of before the game reads again still counts
-   at that read. The game reads once a frame, and a quick tap lasts 50 to
-   80 ms: below some 15 frames a second, or in one long frame, taps came and
-   went between two reads. So each press is counted, and port_input_taken
-   gives the game one after the other */
-static void port_input_pressed(struct port_input_presses *presses, struct port_input_gamepad *pad, WORD buttons,
-	const BYTE analog[8], short left_x, short left_y, short right_x, short right_y)
+/* one look at a source as it is: a button that is down and was not at the
+   look before is a press. Of the presses the game has not had it is owed
+   the first and one more, no longer a row; lock held */
+static void port_input_look(struct port_input_presses *presses, const struct port_input_gamepad *pad)
 {
-	const uint64_t now = port_input_now();
 	int i;
 	for (i = 0; i < PORT_INPUT_BUTTONS; i++)
 	{
 		struct port_input_button *button = &presses->button[i];
-		const int down = i < 8 ? port_input_analog_down(button, analog[i]) : buttons >> (i - 8) & 1;
-		if (down && !button->down)
-		{
-			/* a new press, unless the game still has it (or will have it)
-			   as down and it was up for a moment only. The game is given
-			   the press it has not seen and one more, no longer a row */
-			const int seen = button->given || button->waiting;
-			if ((!seen || now - button->let_go >= PORT_INPUT_GAP) && button->waiting < (button->given ? 1 : 2))
-				button->waiting++;
-		}
-		else if (!down && button->down)
-			button->let_go = now;
+		const int down = i < 8 ? port_input_analog_down(button, pad->bAnalogButtons[i]) : pad->wButtons >> (i - 8) & 1;
+		if (down && !button->down && button->waiting < (button->given ? 1 : 2))
+			button->waiting++;
 		button->down = (BYTE)down;
-		if (i < 8 && down && analog[i] > button->highest)
-			button->highest = analog[i];
+		if (i < 8 && down && pad->bAnalogButtons[i] > button->highest)
+			button->highest = pad->bAnalogButtons[i];
 	}
+}
+
+/* the looks the console's game would have had at a real gamepad up to NOW,
+   one a picture since the last read; the source has been as PAD says since
+   its last change. lock held.
+
+   At the console's pace there are none between two of the game's reads:
+   what a player does between them the game does not see, as there. A tap
+   shorter than a picture is seen when it is down at a read and lost when it
+   is not, and a button let go and pressed again between two reads stays
+   down. In a longer frame the console would have read once or more in the
+   middle, and these looks keep what it would have seen for the next reads
+   (port_input_taken) */
+static void port_input_console_looks(struct port_input_presses *presses, const struct port_input_gamepad *pad, uint64_t now)
+{
+	if (!presses->read || now < presses->look + port_input_picture)
+		return;
+	presses->look += (now - presses->look) / port_input_picture * port_input_picture;
+	port_input_look(presses, pad); /* (nothing changed: one look is as good as several) */
+}
+
+/* a source's new state in place of its last one, since WHEN; lock held. A
+   real gamepad is looked at as the console would have, before the change
+   comes in. Any other source (a script, a program's presses, keys that hold
+   a press until it is read) is looked at at every change, so each of its
+   presses counts */
+static void port_input_change(struct port_input_presses *presses, int device, uint64_t when, struct port_input_gamepad *pad,
+	WORD buttons, const BYTE analog[8], short left_x, short left_y, short right_x, short right_y)
+{
+	if (device)
+		port_input_console_looks(presses, pad, when);
 	pad->wButtons = buttons;
 	memcpy(pad->bAnalogButtons, analog, sizeof(pad->bAnalogButtons));
 	pad->sThumbLX = left_x;
 	pad->sThumbLY = left_y;
 	pad->sThumbRX = right_x;
 	pad->sThumbRY = right_y;
+	if (!device)
+		port_input_look(presses, pad);
 }
 
 /* the game's read of a source: its state, with the presses the game has not
@@ -258,18 +287,27 @@ static void port_input_pressed(struct port_input_presses *presses, struct port_i
    down once, at the highest value it had if it is over. Where the read
    before gave the button as down too, the game would take the second press
    for the first one still held, so this read gives it as up and the next one
-   as down: the player did let go between the two */
-static struct port_input_gamepad port_input_taken(struct port_input_presses *presses, const struct port_input_gamepad *pad)
+   as down: the player did let go between the two.
+
+   A game that was away saw nothing on the console either: what was pressed
+   and let go in that time is lost. A script's presses are a test's, whose
+   pictures can take seconds, so one of those is left */
+static struct port_input_gamepad port_input_taken(struct port_input_presses *presses, int device, const struct port_input_gamepad *pad)
 {
 	struct port_input_gamepad taken = *pad;
 	const uint64_t now = port_input_now();
 	const int away = presses->read && now - presses->read > PORT_INPUT_AWAY;
 	int i;
+	if (device && !away)
+		port_input_console_looks(presses, pad, now);
+	if (away)
+		for (i = 0; i < PORT_INPUT_BUTTONS; i++)
+			if (presses->button[i].waiting > (device ? 0 : 1))
+				presses->button[i].waiting = device ? 0 : 1;
+	port_input_look(presses, pad); /* this read's own */
 	for (i = 0; i < PORT_INPUT_BUTTONS; i++)
 	{
 		struct port_input_button *button = &presses->button[i];
-		if (away && button->waiting > 1)
-			button->waiting = 1;
 		if (!button->waiting)
 			button->given = button->down;
 		else if (button->given)
@@ -293,6 +331,7 @@ static struct port_input_gamepad port_input_taken(struct port_input_presses *pre
 			button->highest = button->down ? pad->bAnalogButtons[i] : 0;
 	}
 	presses->read = now;
+	presses->look = now;
 	return taken;
 }
 
@@ -308,10 +347,16 @@ static int port_input_waiting(const struct port_input_presses *presses)
 
 void PORT_HOST_CALL port_gamepad_set_state(int port, WORD buttons, const BYTE analog[8], short left_x, short left_y, short right_x, short right_y)
 {
+	port_gamepad_set_state_at(port, 0, buttons, analog, left_x, left_y, right_x, right_y);
+}
+
+void port_gamepad_set_state_at(int port, uint64_t when, WORD buttons, const BYTE analog[8], short left_x, short left_y, short right_x, short right_y)
+{
 	if (port < 0 || port >= PORT_GAMEPAD_PORTS)
 		return;
 	pthread_mutex_lock(&port_input_lock);
-	port_input_pressed(&port_gamepads[port].presses, &port_gamepads[port].state.Gamepad, buttons, analog, left_x, left_y, right_x, right_y);
+	port_input_change(&port_gamepads[port].presses, port_gamepads[port].device, when ? when : port_input_now(),
+		&port_gamepads[port].state.Gamepad, buttons, analog, left_x, left_y, right_x, right_y);
 	/* the first word counts the changes (the port's choice; the game does
 	   not read it) */
 	port_gamepads[port].state.port_unknown00++;
@@ -335,7 +380,7 @@ void PORT_HOST_CALL port_gamepad_beside(int port, WORD buttons, const BYTE analo
 			port_gamepad_insertions |= 1u << port;
 		}
 	}
-	port_input_pressed(&port_gamepad_second[port].presses, &port_gamepad_second[port].state, buttons, analog, left_x, left_y, right_x, right_y);
+	port_input_change(&port_gamepad_second[port].presses, 0, 0, &port_gamepad_second[port].state, buttons, analog, left_x, left_y, right_x, right_y);
 	port_gamepad_changes[port]++;
 	pthread_mutex_unlock(&port_input_lock);
 }
@@ -526,6 +571,7 @@ static int port_device_port(HANDLE device)
 PORT_EXPORT(XInputOpen, "_XInputOpen@16");
 HANDLE WINAPI port_XInputOpen(struct port_xdevice_type *type, DWORD port, DWORD slot, void *parameters)
 {
+	const int fifty = port_video_fifty();
 	int connected;
 	(void)slot;
 	(void)parameters;
@@ -535,6 +581,7 @@ HANDLE WINAPI port_XInputOpen(struct port_xdevice_type *type, DWORD port, DWORD 
 		return NULL;
 	}
 	pthread_mutex_lock(&port_input_lock);
+	port_input_picture = fifty ? PORT_INPUT_PICTURE_50 : PORT_INPUT_PICTURE_60;
 	connected = port_gamepads[port].connected || port_gamepad_second[port].there;
 	pthread_mutex_unlock(&port_input_lock);
 	if (!connected)
@@ -590,10 +637,10 @@ DWORD WINAPI port_XInputGetState(HANDLE device, XINPUT_STATE *state)
 	if (port_gamepads[port].connected || port_gamepad_second[port].there)
 	{
 		*state = port_gamepads[port].state;
-		state->Gamepad = port_input_taken(&port_gamepads[port].presses, &port_gamepads[port].state.Gamepad);
+		state->Gamepad = port_input_taken(&port_gamepads[port].presses, port_gamepads[port].device, &port_gamepads[port].state.Gamepad);
 		if (port_gamepad_second[port].there)
 		{
-			const struct port_input_gamepad second = port_input_taken(&port_gamepad_second[port].presses, &port_gamepad_second[port].state);
+			const struct port_input_gamepad second = port_input_taken(&port_gamepad_second[port].presses, 0, &port_gamepad_second[port].state);
 			port_gamepad_join(&state->Gamepad, &second);
 		}
 		port_gamepad_read_change[port] = port_gamepad_changes[port];

@@ -132,6 +132,12 @@ DWORD WINAPI port_XGetVideoFlags(void)
 	return port_setting("HALO2_PORT_VIDEO_FLAGS", 0);
 }
 
+/* the game's own reading of the two (function_123b0) */
+int port_video_fifty(void)
+{
+	return port_XGetVideoStandard() == 3 && !(port_XGetVideoFlags() & 0x40);
+}
+
 /* the game region: $HALO2_PORT_GAME_REGION, else North America (1) */
 PORT_EXPORT(XGetGameRegion, "_XGetGameRegion@0");
 DWORD WINAPI port_XGetGameRegion(void)

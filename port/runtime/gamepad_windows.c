@@ -48,12 +48,14 @@
    XInputGetState copies a port's state (input.c calls the backend then),
    so the game reads the gamepad as it is at that moment, with nothing
    added to the time between a button and the game. And from threads of
-   its own: every 8 ms for the gamepads plugged in, so a press that begins
-   and ends between two of the game's reads is seen and kept for the next
-   (port_gamepad_set_state), and one that is unplugged is taken out of its
-   port even when the game is not reading it; and once a second for the
-   numbers with no gamepad (the library is slow to answer for those, so the
-   game's thread never asks). The two have a thread each: with one thread
+   its own: every 8 ms for the gamepads plugged in, so that in a picture
+   that takes longer than the console's a press is known at the moments the
+   console would have read it (port_gamepad_device), and one that is
+   unplugged is taken out of its port even when the game is not reading it;
+   and once a second for the numbers with no gamepad, or four times for one
+   that had a gamepad, whose player is asked to put it back (the library is
+   slow to answer for those, so the game's thread never asks). The two have
+   a thread each: with one thread
    for both, the plugged-in gamepads were not read while the library took
    its time over an empty number or over motor speeds, and of 20 presses of
    50 ms 6 or 7 went unseen with a library that took 100 ms.
@@ -155,6 +157,7 @@ static const struct
 #define PORT_WINPAD_COUNT 4          /* the library's gamepads, 0 to 3 */
 #define PORT_WINPAD_TICK_MS 8        /* the threads' step */
 #define PORT_WINPAD_SEARCH_MS 1000   /* between two searches for new gamepads */
+#define PORT_WINPAD_RETURN_MS 250    /* and for one that was pulled out */
 
 struct port_winpad
 {
@@ -316,9 +319,10 @@ void PORT_HOST_CALL port_windows_gamepads_motors_off(void)
 
 /* ---- the search ---- */
 
-/* asks the library about each number with no gamepad in a port, and plugs
-   in the ones it finds; only one of the backend's threads searches */
-static void port_winpad_search(void)
+/* asks the library about each number with no gamepad in a port (or only
+   those that had one), and plugs in the ones it finds; only one of the
+   backend's threads searches */
+static void port_winpad_search(int lost_only)
 {
 	const char *swap = getenv("HALO2_PORT_GAMEPAD_SWAP_XY");
 	int number;
@@ -330,7 +334,7 @@ static void port_winpad_search(void)
 		pthread_mutex_lock(&port_winpad_lock);
 		plugged_in = pad->port >= 0;
 		pthread_mutex_unlock(&port_winpad_lock);
-		if (plugged_in)
+		if (plugged_in || (lost_only && pad->last_port < 0))
 			continue;
 		/* without the lock: the library may take a while to say no */
 		memset(&state, 0, sizeof(state));
@@ -357,6 +361,7 @@ static void port_winpad_search(void)
 		{
 			pad->port = port;
 			pad->last_port = port;
+			port_gamepad_device(port);
 			pad->swap_xy = swap && swap[0] == '1';
 			pad->last = state;
 			port_winpad_publish(pad, &state);
@@ -404,15 +409,18 @@ static void *port_winpad_read_thread(void *unused)
 /* the thread for the rest: the search and the motors */
 static void *port_winpad_thread(void *unused)
 {
-	long long searched = -PORT_WINPAD_SEARCH_MS;
+	long long searched = -PORT_WINPAD_SEARCH_MS, returned = 0;
 	(void)unused;
 	for (;;)
 	{
 		long long now = port_winpad_milliseconds();
-		if (now - searched >= PORT_WINPAD_SEARCH_MS)
+		if (now - searched >= PORT_WINPAD_SEARCH_MS || now - returned >= PORT_WINPAD_RETURN_MS)
 		{
-			port_winpad_search();
-			searched = now;
+			const int all = now - searched >= PORT_WINPAD_SEARCH_MS;
+			port_winpad_search(!all);
+			returned = now;
+			if (all)
+				searched = now;
 		}
 		if (!port_winpad_reads_apart)
 			port_winpad_read_all();

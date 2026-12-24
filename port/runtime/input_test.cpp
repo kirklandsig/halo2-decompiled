@@ -168,22 +168,7 @@ static void check_two_taps(HANDLE pad)
 	reads(pad, found + 2, 2);
 	TEST_CHECK("XInputGetState", "a button that is held is down at every read", !strcmp(found, "DDDD"));
 	change(0, let_go, 0);
-	change(1, 0, 0);
-	change(0, 0, 0);
-	change(1, 0, 0);
-	reads(pad, found, 4);
-	TEST_CHECK("XInputGetState", "and stays so while a worn contact lets it go for a moment", !strcmp(found, "DDDD"));
-	change(0, let_go, 0);
-	change(1, 0, 0);
-	change(0, 0, 0);
-	reads(pad, found, 3);
-	TEST_CHECK("XInputGetState", "such a contact's moments as the button comes up are no press", !strcmp(found, "..."));
-	change(1, let_go, 0);
-	change(0, 0, 0);
-	change(1, 0, 0);
-	change(0, let_go, 0);
-	reads(pad, found, 4);
-	TEST_CHECK("XInputGetState", "and as it goes down they are the same press", !strcmp(found, "D..."));
+	reads(pad, found, 1);
 
 	change(1, let_go, 0);
 	change(0, 5, 90);
@@ -212,6 +197,149 @@ static void check_two_taps(HANDLE pad)
 	reads(pad, found, 4);
 	TEST_CHECK("XInputGetState", "of the presses made while the game read nothing for over a second one is left",
 		!strcmp(found, "D..."));
+}
+
+/* the runtime's own call (runtime.h): a state with the moment it began, in
+   nanoseconds of the clock the performance counter gives */
+extern "C" void __cdecl port_gamepad_set_state_at(int port, unsigned __int64 when, WORD buttons, const BYTE analog[8],
+	short left_x, short left_y, short right_x, short right_y);
+
+extern "C" int __stdcall QueryPerformanceCounter(__int64 *count);
+
+static unsigned __int64 nanoseconds(void)
+{
+	__int64 now = 0;
+	QueryPerformanceCounter(&now);
+	return (unsigned __int64)now;
+}
+
+/* one long picture of a real gamepad's: a read, then the button, the analog
+   button and the trigger down and up by turns at the milliseconds AT gives
+   (up to a -1), then the next reads, the first of them UNTIL milliseconds
+   after the one before the changes. The changes are told with their times,
+   as a backend tells them; a busy PC makes the picture longer, never
+   shorter. UNTIL 0: no wait. The read must then come within one of the
+   console's pictures, and is tried again when the PC was too busy for that */
+static BYTE g_first_trigger; /* the trigger at the first of those reads */
+
+static void picture(HANDLE pad, const int *at, int until, char *found, int count)
+{
+	for (int tries = 0; tries < 50; tries++)
+	{
+		XINPUT_STATE state;
+		unsigned __int64 before = nanoseconds(), start;
+		BYTE analog[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+		int down = 0, i;
+		XInputGetState(pad, &state);
+		start = nanoseconds();
+		for (i = 0; at[i] >= 0; i++)
+		{
+			down = !down;
+			analog[0] = down ? 255 : 0;
+			analog[6] = down ? 200 : 0;
+			port_gamepad_set_state_at(2, start + (unsigned __int64)at[i] * 1000000, down ? 0x10 : 0, analog, 0, 0, 0, 0);
+		}
+		if (until)
+			while (nanoseconds() - start < (unsigned __int64)until * 1000000)
+				Sleep(1);
+		reads(pad, found, 1);
+		g_first_trigger = g_trigger_highest;
+		const bool fit = start - before < 2000000 && (until || nanoseconds() - before < 30000000);
+		reads(pad, found + 1, count - 1);
+		if (fit)
+			return;
+		analog[0] = analog[6] = 0;
+		port_gamepad_set_state_at(2, 0, 0, analog, 0, 0, 0, 0);
+		reads(pad, found, 4);
+	}
+	found[0] = 0;
+}
+
+/* a real gamepad's presses are what the console's game would have seen, one
+   look in 33.4 ms */
+static void check_console_looks(HANDLE pad)
+{
+	static const int quick[] = {1, 2, -1}, between[] = {8, 26, -1}, across[] = {20, 45, -1}, two[] = {25, 42, 92, 110, -1},
+		tap_and_hold[] = {24, 43, 72, -1}, hold[] = {20, -1}, five[] = {20, 45, 90, 110, 160, 180, 220, 240, 290, 310, -1},
+		loading[] = {100, 300, 500, 700, -1}, loading_held[] = {100, 300, 900, -1};
+	char found[16];
+	BYTE none[8] = {0, 0, 0, 0, 0, 0, 0, 0}, full[8] = {255, 0, 0, 0, 0, 0, 200, 0};
+	port_gamepad_device(2);
+	port_gamepad_device(4);
+	port_gamepad_device(-1);
+	port_gamepad_set_state(2, 0, none, 0, 0, 0, 0);
+	reads(pad, found, 2);
+
+	picture(pad, quick, 0, found, 3);
+	TEST_CHECK("port_gamepad_device", "at the console's pace a tap between two reads is lost, as there", !strcmp(found, "..."));
+	picture(pad, between, 90, found, 3);
+	TEST_CHECK("port_gamepad_device", "and in a long picture one between two of the console's looks", !strcmp(found, "..."));
+	picture(pad, across, 90, found, 3);
+	TEST_CHECK("port_gamepad_device", "one that was down at such a look is a press, at its highest", !strcmp(found, "D..") && g_first_trigger == 200);
+	picture(pad, two, 130, found, 5);
+	TEST_CHECK("port_gamepad_device", "two that were are two, with a read between them that has the button up", !strcmp(found, "D.D.."));
+	picture(pad, five, 330, found, 6);
+	TEST_CHECK("port_gamepad_device", "and five are two", !strcmp(found, "D.D..."));
+	picture(pad, hold, 90, found, 4);
+	TEST_CHECK("port_gamepad_device", "a button that stays down is down at every read", !strcmp(found, "DDDD"));
+
+	/* the button is held: let go and pressed again within one long picture */
+	for (int longer = 0; longer < 2; longer++)
+	{
+		const int up_at = longer ? 24 : 6, down_at = longer ? 43 : 24;
+		bool fit = false;
+		port_gamepad_set_state(2, 0x10, full, 0, 0, 0, 0);
+		for (int tries = 0; tries < 50 && !fit; tries++)
+		{
+			XINPUT_STATE state;
+			const unsigned __int64 before = nanoseconds();
+			XInputGetState(pad, &state);
+			const unsigned __int64 start = nanoseconds();
+			port_gamepad_set_state_at(2, start + (unsigned __int64)up_at * 1000000, 0, none, 0, 0, 0, 0);
+			port_gamepad_set_state_at(2, start + (unsigned __int64)down_at * 1000000, 0x10, full, 0, 0, 0, 0);
+			while (nanoseconds() - start < 60000000)
+				Sleep(1);
+			reads(pad, found, 3);
+			fit = start - before < 2000000;
+		}
+		if (longer)
+			TEST_CHECK("port_gamepad_device", "and one that was up at a look was let go", !strcmp(found, ".DD"));
+		else
+			TEST_CHECK("port_gamepad_device", "one let go and pressed again between two looks was not, for the console's game", !strcmp(found, "DDD"));
+	}
+	port_gamepad_set_state(2, 0, none, 0, 0, 0, 0);
+	reads(pad, found, 3);
+	picture(pad, tap_and_hold, 90, found, 4);
+	TEST_CHECK("port_gamepad_device", "a tap and a hold are a press and a hold", !strcmp(found, "D.DD"));
+	port_gamepad_set_state(2, 0, none, 0, 0, 0, 0);
+	reads(pad, found, 3);
+	picture(pad, loading, 1100, found, 3);
+	TEST_CHECK("port_gamepad_device", "what is pressed and let go while the game reads nothing for over a second is lost, as in the "
+		"console's loading", !strcmp(found, "..."));
+	picture(pad, loading_held, 1100, found, 3);
+	TEST_CHECK("port_gamepad_device", "and what is held at its end is down", !strcmp(found, "DDD"));
+	port_gamepad_set_state(2, 0, none, 0, 0, 0, 0);
+	reads(pad, found, 3);
+
+	/* the console's pictures last 40 ms with the 50 Hz standard, unless it is told to show 60 */
+	static const int early[] = {30, 36, -1}, late[] = {37, 43, -1};
+	static const char *const standard[] = {"1", "3", "3"}, *const flags[] = {"0", "0", "0x40"};
+	for (int i = 0; i < 3; i++)
+	{
+		setenv("HALO2_PORT_VIDEO_STANDARD", standard[i], 1);
+		setenv("HALO2_PORT_VIDEO_FLAGS", flags[i], 1);
+		HANDLE again = XInputOpen(XDEVICE_TYPE_GAMEPAD, 2, XDEVICE_NO_SLOT, NULL);
+		char other[16];
+		picture(again, early, 60, found, 3);
+		picture(again, late, 60, other, 3);
+		TEST_CHECK("port_gamepad_device", i == 1 ? "with the 50 Hz standard the looks are 40 ms apart" :
+			i ? "and 33.4 ms where that console shows 60" : "the looks are 33.4 ms apart",
+			!strcmp(found, i == 1 ? "..." : "D..") && !strcmp(other, i == 1 ? "D.." : "..."));
+		XInputClose(again);
+	}
+	setenv("HALO2_PORT_VIDEO_STANDARD", "1", 1);
+	setenv("HALO2_PORT_VIDEO_FLAGS", "0", 1);
+	XInputClose(XInputOpen(XDEVICE_TYPE_GAMEPAD, 2, XDEVICE_NO_SLOT, NULL));
 }
 
 int main()
@@ -299,6 +427,7 @@ int main()
 	}
 
 	check_two_taps(pad);
+	check_console_looks(pad);
 
 	static XINPUT_FEEDBACK feedback;
 	test_fill(&feedback, 0, sizeof(feedback));

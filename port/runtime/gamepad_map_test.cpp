@@ -603,7 +603,7 @@ int main()
 	TEST_CHECK("port_evdev_attach", "a0 right and a1 up (0 of 0-255) are the left stick's +x and +y",
 		g_state.Gamepad.sThumbLX == 32767 && g_state.Gamepad.sThumbLY == 32767);
 	TEST_CHECK("port_evdev_attach", "a3 (ABS_RZ) is the right stick's x, a2 (ABS_Z) its y: left and down",
-		g_state.Gamepad.sThumbRX == -32768 && g_state.Gamepad.sThumbRY == -32767);
+		g_state.Gamepad.sThumbRX == -32768 && g_state.Gamepad.sThumbRY == -32768);
 	send_event(plain_end, EV_KEY, BTN_A, 1);
 	send_event(plain_end, EV_ABS, ABS_RX, 255);
 	report(plain_end, pad, &counter);
@@ -704,7 +704,7 @@ int main()
 	send_event(halves_end, EV_ABS, ABS_PRESSURE, 1023);
 	report(halves_end, second, &second_counter);
 	TEST_CHECK("port_evdev_attach", "a6 is ABS_PRESSURE, the hats' codes not counted (0-1023 at its end: the right stick down)",
-		g_state.Gamepad.sThumbRY == -32767);
+		g_state.Gamepad.sThumbRY == -32768);
 	XInputClose(second);
 	XInputClose(pad);
 
@@ -763,14 +763,14 @@ int main()
 		add_axis(radio, ABS_GAS, 0, 1023, 0);
 		visit v = visit_begin(radio);
 		TEST_CHECK("port_evdev_attach", "ABS_Z and ABS_RZ beside ABS_BRAKE and ABS_GAS, with no ABS_RX: at rest no trigger is pressed",
-			v.plugged && triggers(0, 0) && g_state.Gamepad.sThumbRX == 0 && g_state.Gamepad.sThumbRY == 0);
+			v.plugged && triggers(0, 0) && g_state.Gamepad.sThumbRX == 0 && g_state.Gamepad.sThumbRY == -1);
 		send_event(v.other, EV_ABS, ABS_Z, 65535);
 		send_event(v.other, EV_ABS, ABS_RZ, 0);
 		send_event(v.other, EV_ABS, ABS_BRAKE, 512);
 		send_event(v.other, EV_ABS, ABS_GAS, 1023);
 		report(v.other, v.handle, &v.counter);
 		TEST_CHECK("port_evdev_attach", "and they are the right stick (right and up), the triggers BRAKE and GAS",
-			g_state.Gamepad.sThumbRX == 32767 && g_state.Gamepad.sThumbRY == 32767 && triggers(127, 255));
+			g_state.Gamepad.sThumbRX == 32767 && g_state.Gamepad.sThumbRY == 32767 && triggers(128, 255));
 		visit_end(radio, &v);
 
 		/* the same stick beside trigger keys alone */
