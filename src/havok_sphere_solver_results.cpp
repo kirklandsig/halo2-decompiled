@@ -24,7 +24,7 @@ __forceinline void c_havok_sphere_motion::havok_sphere_motion_replay_velocities(
 	float length = duration * fraction;
 	previous_centre_and_sweep = world_centre_and_fraction;
 	havok_motion_as_vector(world_centre_and_fraction).add_mul(havok_motion_broadcast_scalar(length), saved_40);
-	previous_centre_and_sweep.m128_f32[3] = MOTION_UNROUNDED havok_motion_as_vector(saved_50).xyz_length() * field_c * length;
+	previous_centre_and_sweep.m128_f32[3] = MOTION_UNROUNDED havok_motion_as_vector(saved_50).xyz_length() * sweep_radius * length;
 	c_havok_rotation_quaternion change;
 	{
 		c_havok_rotation_quaternion spin;

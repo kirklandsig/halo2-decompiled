@@ -98,17 +98,17 @@ c_havok_world::~c_havok_world()
 	}
 	released.size = 0;
 	havok_world_notify_destruction((s_havok_contact_event_world *)this);
-	havok_world_release_reference(counted_c4);
-	counted_c4 = 0;
-	havok_world_release_reference(counted_c8);
-	counted_c8 = 0;
-	havok_world_release_reference(counted_250);
+	havok_world_release_reference(axis_sweep_reference);
+	axis_sweep_reference = 0;
+	havok_world_release_reference(dispatcher_reference);
+	dispatcher_reference = 0;
+	havok_world_release_reference(pair_filter_reference);
 	delete helper;
 	if (owned_13c != 0)
 	{
 		owned_13c->destroy(1);
 	}
-	havok_world_release_reference(counted_d0);
+	havok_world_release_reference(collision_filter_reference);
 	void *settings_block = settings->block;
 	g_havok_block_allocator->release_block(settings_block, 0x20, 0x1a);
 	s_havok_world_query_settings *settings_itself = settings;

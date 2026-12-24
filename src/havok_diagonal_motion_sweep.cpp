@@ -31,7 +31,7 @@ void c_havok_motion_force_view::interpolate_sweep(float fraction, float delta_ti
 		double step = -delta_time * havok_motion_as_vector(world_centre_and_fraction)(3);
 		previous_centre_and_sweep = world_centre_and_fraction;
 		havok_motion_as_vector(world_centre_and_fraction).add_mul(havok_motion_broadcast_scalar(step), saved_linear);
-		havok_motion_as_vector(previous_centre_and_sweep)(3) = havok_motion_as_vector(saved_angular).xyz_length() * field_c * step;
+		havok_motion_as_vector(previous_centre_and_sweep)(3) = havok_motion_as_vector(saved_angular).xyz_length() * sweep_radius * step;
 		{
 			c_havok_rotation_quaternion spin;
 			havok_motion_as_vector(spin.vector).set_mul(havok_motion_broadcast_scalar(0.5f), saved_angular);
@@ -53,7 +53,7 @@ void c_havok_motion_force_view::interpolate_sweep(float fraction, float delta_ti
 		double step = fraction * delta_time;
 		previous_centre_and_sweep = world_centre_and_fraction;
 		havok_motion_as_vector(world_centre_and_fraction).add_mul(havok_motion_broadcast_scalar(step), saved_linear);
-		havok_motion_as_vector(previous_centre_and_sweep)(3) = havok_motion_as_vector(saved_angular).xyz_length() * field_c * step;
+		havok_motion_as_vector(previous_centre_and_sweep)(3) = havok_motion_as_vector(saved_angular).xyz_length() * sweep_radius * step;
 		{
 			c_havok_rotation_quaternion spin;
 			havok_motion_as_vector(spin.vector).set_mul(havok_motion_broadcast_scalar(0.5f), saved_angular);

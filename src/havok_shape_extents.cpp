@@ -32,7 +32,7 @@ struct s_extent_shape_data
 {
 	void *vtable;
 	byte field_4[8];
-	union { real radius; long count; c_extent_shape *nested; } field_c;
+	union { real radius; long count; c_extent_shape *nested; } shape_parameter;
 	__m128 vectors[4];
 };
 
@@ -67,12 +67,12 @@ real __stdcall havok_shape_accumulate_extents(c_extent_shape *shape, real radius
 	{
 		s_extent_transform combined;
 		combined.compose(&local, (s_extent_transform *)data->vectors);
-		c_extent_shape *local_1 = data->field_c.nested;
+		c_extent_shape *local_1 = data->shape_parameter.nested;
 		result = havok_shape_accumulate_extents(local_1, radius, &combined, minimum, maximum);
 	}
 	else if (shape->shape_kind() == 9)
 	{
-		for (long i = 0; i < data->field_c.count; i++)
+		for (long i = 0; i < data->shape_parameter.count; i++)
 		{
 			__m128 const *local_3 = data->vectors + i;
 			real extent = extent_length(*local_3);
@@ -95,16 +95,16 @@ real __stdcall havok_shape_accumulate_extents(c_extent_shape *shape, real radius
 		}
 		else if (shape->shape_kind() == 19)
 		{
-			c_extent_shape *child = data->field_c.nested;
+			c_extent_shape *child = data->shape_parameter.nested;
 			result = havok_shape_accumulate_extents(child, radius, &local, minimum, maximum);
 		}
 		else if (shape->shape_kind() == 17)
 		{
-			c_extent_shape *child = data->field_c.nested;
+			c_extent_shape *child = data->shape_parameter.nested;
 			result = havok_shape_accumulate_extents(child, radius, &local, minimum, maximum);
 		}
 		else if (shape->shape_kind() == 20)
-			result = havok_shape_accumulate_extents(data->field_c.nested, radius, &local, minimum, maximum);
+			result = havok_shape_accumulate_extents(data->shape_parameter.nested, radius, &local, minimum, maximum);
 		else if (shape->shape_kind() == 23)
 		{
 			c_extent_shape *child = *(c_extent_shape **)((byte *)shape + 0x30);
@@ -116,9 +116,9 @@ real __stdcall havok_shape_accumulate_extents(c_extent_shape *shape, real radius
 			{
 			case 4:
 				{
-					result = data->field_c.radius + extent_length(local.rows[3]);
-					*minimum = EXTENT_MIN(*minimum, data->field_c.radius);
-					real width = data->field_c.radius * 2.0f;
+					result = data->shape_parameter.radius + extent_length(local.rows[3]);
+					*minimum = EXTENT_MIN(*minimum, data->shape_parameter.radius);
+					real width = data->shape_parameter.radius * 2.0f;
 					*maximum = EXTENT_MAX(*maximum, width);
 					break;
 				}
@@ -145,7 +145,7 @@ real __stdcall havok_shape_accumulate_extents(c_extent_shape *shape, real radius
 				goto done;
 			case 7:
 				{
-					real shape_radius = data->field_c.radius;
+					real shape_radius = data->shape_parameter.radius;
 					real extent = extent_length(_mm_sub_ps(data->vectors[0], data->vectors[1]));
 					real offset = extent_length(local.rows[3]);
 					result = extent * 0.5f + offset + shape_radius;

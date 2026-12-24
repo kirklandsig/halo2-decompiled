@@ -65,7 +65,7 @@ struct s_havok_body_motion_description : s_havok_entity_description
 	float inertial_mass;
 	long linear_damping;
 	long angular_damping;
-	long field_ac;
+	long friction;
 	long restitution;
 	char dynamics_kind;
 	char deactivator_type;

@@ -108,8 +108,8 @@ struct s_ppr_source
 	s_block40 display_name;
 	s_block10 gamertag;
 	byte unknown58[0xec - 0x58];
-	s_block10 unknownec;
-	s_con_source unknownfc;
+	s_block10 levels_by_difficulty;
+	s_con_source controller_settings;
 	byte unknown104[0x118 - 0x104];
 	s_pap_source appearance;
 	byte unknown120[0x1e0 - 0x120];
@@ -157,8 +157,8 @@ struct s_packed_pap
 	long colors;
 	byte model;
 	byte emblem_foreground;
-	byte unknowna;
-	byte unknownb;
+	byte emblem_background;
+	byte emblem_flags;
 	dword end;
 };
 
@@ -168,7 +168,7 @@ struct s_packed_con
 	long controller_flags;
 	byte button_layout;
 	byte thumbstick_layout;
-	byte unknowna;
+	byte look_sensitivity;
 	dword end;
 };
 
@@ -201,7 +201,7 @@ struct s_packed_pgd
 	s_packed_pcn configuration;
 	byte standing;
 	byte unknowna9;
-	short unknownaa;
+	short score;
 	dword end;
 };
 
@@ -279,8 +279,8 @@ void packed_pap_write(s_pap_source const *source, s_packed_pap *packed)
 		packed->colors = source->colors;
 		packed->model = source->model;
 		packed->emblem_foreground = source->emblem_foreground;
-		packed->unknowna = source->emblem_background;
-		packed->unknownb = source->emblem_flags;
+		packed->emblem_background = source->emblem_background;
+		packed->emblem_flags = source->emblem_flags;
 	}
 	packed->begin = 'bpap';
 	packed->end = 'epap';
@@ -298,7 +298,7 @@ void packed_con_write(s_con_source const *source, s_packed_con *packed)
 		packed->controller_flags = source->controller_flags;
 		packed->button_layout = source->button_layout;
 		packed->thumbstick_layout = source->thumbstick_layout;
-		packed->unknowna = source->look_sensitivity;
+		packed->look_sensitivity = source->look_sensitivity;
 	}
 	packed->begin = 'bcon';
 	packed->end = 'econ';
@@ -334,7 +334,7 @@ void packed_pgd_write(s_pgd_source const *source, s_packed_pgd *packed)
 	packed_pcn_write(&source->configuration, &packed->configuration);
 	packed->standing = source->standing;
 	packed->unknowna9 = source->unknowna1;
-	packed->unknownaa = source->score;
+	packed->score = source->score;
 	packed->end = 'egpd';
 }
 
@@ -351,8 +351,8 @@ void packed_ppr_write(s_ppr_source const *source, s_packed_ppr *packed)
 	{
 		packed->display_name = source->display_name;
 		packed->gamertag = source->gamertag;
-		packed->levels_by_difficulty = source->unknownec;
-		packed_con_write(&source->unknownfc, &packed->controller_settings);
+		packed->levels_by_difficulty = source->levels_by_difficulty;
+		packed_con_write(&source->controller_settings, &packed->controller_settings);
 		packed_pap_write(&source->appearance, &packed->appearance);
 	}
 	packed->begin = 'bppr';
@@ -641,10 +641,10 @@ struct s_packed_mac
 {
 	dword begin;
 	s_mac_address mac;
-	byte unknowna;
-	byte unknownb;
-	byte unknownc;
-	byte unknownd;
+	byte is_used;
+	byte has_connection;
+	byte hosts_game;
+	byte was_initial_host;
 	byte unknowne;
 	dword end;
 };
@@ -754,10 +754,10 @@ void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 			memset(&profile, 0, sizeof(profile));
 		}
 		packed_con = &packed->controller_settings[index];
-		packed_con->controller_flags = profile.unknownfc.controller_flags;
-		packed_con->button_layout = profile.unknownfc.button_layout;
-		packed_con->thumbstick_layout = profile.unknownfc.thumbstick_layout;
-		packed_con->unknowna = profile.unknownfc.look_sensitivity;
+		packed_con->controller_flags = profile.controller_settings.controller_flags;
+		packed_con->button_layout = profile.controller_settings.button_layout;
+		packed_con->thumbstick_layout = profile.controller_settings.thumbstick_layout;
+		packed_con->look_sensitivity = profile.controller_settings.look_sensitivity;
 		packed_con->begin = 'bcon';
 		packed_con->end = 'econ';
 	}
@@ -770,10 +770,10 @@ void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 		mac = &packed->machines[i];
 		mac_source = &source->machines[i];
 		mac->mac = mac_source->mac;
-		mac->unknowna = mac_source->is_used;
-		mac->unknownb = mac_source->has_connection;
-		mac->unknownc = mac_source->hosts_game;
-		mac->unknownd = mac_source->was_initial_host;
+		mac->is_used = mac_source->is_used;
+		mac->has_connection = mac_source->has_connection;
+		mac->hosts_game = mac_source->hosts_game;
+		mac->was_initial_host = mac_source->was_initial_host;
 		mac->unknowne = mac_source->unknowna;
 		mac->end = 'emac';
 	}

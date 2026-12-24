@@ -1194,8 +1194,8 @@ real shader_input_get_scalar(long selector)
     case 34: result = g_frame_storage.plane_viewer_depth; break;
     case 37: result = object_get_biped_transparency(*(long *)g_shader_input_context); break;
     case 39:
-        if (g_render_view_storage.view_context.fog_sheet_index != NONE && g_render_view_storage.view_context.sheet_end_distance > g_render_view_storage.view_context.field_ac)
-            result = 0.0f - (1.0f / (g_render_view_storage.view_context.sheet_end_distance - g_render_view_storage.view_context.field_ac)) * g_render_view_storage.view_context.field_ac;
+        if (g_render_view_storage.view_context.fog_sheet_index != NONE && g_render_view_storage.view_context.sheet_end_distance > g_render_view_storage.view_context.sheet_start_distance)
+            result = 0.0f - (1.0f / (g_render_view_storage.view_context.sheet_end_distance - g_render_view_storage.view_context.sheet_start_distance)) * g_render_view_storage.view_context.sheet_start_distance;
         else
             result = 0.0f;
         break;

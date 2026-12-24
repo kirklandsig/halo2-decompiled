@@ -15,7 +15,7 @@ struct s_game_engine_globals_update
 	word playing_teams;
 	word teams_ever_present;
 	short team_indices[9];
-	byte field_c_4;
+	byte round_state;
 	bool game_finished;
 	short current_round;
 	short round_timer;

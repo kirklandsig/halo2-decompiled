@@ -144,8 +144,8 @@ struct s_hud_shield_status_view
 	real body_vitality;
 	real shield_vitality;
 	byte unknown30[0xad - 0x30];
-	bool flagad;
-	bool flagae;
+	bool is_locking_on;
+	bool has_target_lock;
 };
 
 struct s_interface_sound_block;
@@ -182,11 +182,11 @@ void new_hud_update_warning_sounds(long user_index, s_hud_shield_status_view con
 				status_flags |= 8;
 			else
 				status_flags &= ~8;
-			if (status->flagad)
+			if (status->is_locking_on)
 				status_flags |= 0x100;
 			else
 				status_flags &= ~0x100;
-			if (status->flagae)
+			if (status->has_target_lock)
 				status_flags |= 0x200;
 			else
 				status_flags &= ~0x200;
@@ -207,7 +207,7 @@ struct s_hud_target_status_view
 	byte unknown14[0x4c - 0x14];
 	dword flags;
 	byte unknown50[0xab - 0x50];
-	bool flagab;
+	bool is_primary_weapon_charging;
 	byte unknownac[0xe3 - 0xac];
 	bool is_secondary_weapon_charging;
 };
@@ -272,7 +272,7 @@ void new_hud_status_set_target_flags(long object_index, s_hud_target_status_view
 				}
 			}
 		}
-		if (((status->primary_weapon_layout_index != NONE && status->flagab) || (status->secondary_weapon_layout_index != NONE && status->is_secondary_weapon_charging)) &&
+		if (((status->primary_weapon_layout_index != NONE && status->is_primary_weapon_charging) || (status->secondary_weapon_layout_index != NONE && status->is_secondary_weapon_charging)) &&
 			weapon_charged_shot_can_track((s_entry_pair *)pair) && pair->value >= 1.0f)
 			status->flags |= 8;
 	}
@@ -785,7 +785,7 @@ struct s_ammunition_state
 	byte unknown04[2];
 	short loaded_round_count;
 	short rounds;
-	short field_a;
+	short magazine_capacity;
 	short magazine;
 	byte unknown0e[2];
 	real charge;
@@ -865,7 +865,7 @@ void new_hud_update_ammunition_warning(long arg_1, byte const *arg_2, byte *arg_
 		s_ammunition_definition *definition = (s_ammunition_definition *)g_tag_instances[arg_4 & 0xffff].bytes;
 		byte previous = record->warning_kind;
 		byte local_1 = 0;
-		if (state->field_a == 0)
+		if (state->magazine_capacity == 0)
 		{
 			if (definition->minimum_charge >= (1.0f - state->charge) * 100.0f)
 				local_1 = 2;
@@ -890,7 +890,7 @@ void new_hud_update_ammunition_warning(long arg_1, byte const *arg_2, byte *arg_
 				if (local_3 != NONE)
 					new_hud_flash_warning_icon(arg_1, local_3, 1, NONE);
 			}
-			if (state->field_a != 0 && state->is_primary_trigger_pressed)
+			if (state->magazine_capacity != 0 && state->is_primary_trigger_pressed)
 			{
 				if (state->rounds == 0)
 				{
@@ -1026,7 +1026,7 @@ struct s_new_hud_layout_view
 {
     byte field_0[8];
     long bitmap_widget_count;
-    byte *field_c;
+    byte *bitmap_widgets;
     long text_widget_count;
     byte *text_widgets;
     byte field_18[8];
@@ -1084,7 +1084,7 @@ bool new_hud_layout_is_loaded(long arg_1, long arg_2, byte const *arg_3, long ar
         long local_11 = local_2->bitmap_widget_count;
         do
         {
-            byte const *local_9 = local_2->field_c + local_8;
+            byte const *local_9 = local_2->bitmap_widgets + local_8;
             if (new_hud_widget_conditions_met((s_condition_masks const *)(local_9 + 8), local_3, local_4,
                 local_6, (s_condition_subject const *)local_7, local_5))
             {
@@ -1154,7 +1154,7 @@ void new_hud_layout_draw(long arg_1, long arg_2, byte const *arg_3, long arg_4)
         long local_11 = local_2->bitmap_widget_count;
         do
         {
-            byte const *local_9 = local_2->field_c + local_8;
+            byte const *local_9 = local_2->bitmap_widgets + local_8;
             if (new_hud_widget_conditions_met((s_condition_masks const *)(local_9 + 8), local_3, local_4,
                 local_6, (s_condition_subject const *)item, local_5))
             {

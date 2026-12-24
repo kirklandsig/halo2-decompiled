@@ -97,7 +97,7 @@ struct s_bitmap_quad_request
 {
 	dword pixel_shader_parameters;
 	byte field_4[8];
-	byte *field_c;
+	byte *first_bitmap;
 	byte field_10[0x18];
 	real shader_scale_x;
 	real shader_scale_y;
@@ -149,6 +149,6 @@ void bitmap_draw_about_origin(byte const *arg_1, s_bitmap_screen_position const 
 	local_16.shader_scale_y = 1.0f;
 	local_16.shader_scale_x = 1.0f;
 	*(word *)((byte *)&local_16 + 0x94) = 7;
-	local_16.field_c = (byte *)arg_1;
+	local_16.first_bitmap = (byte *)arg_1;
 	interface_quad_draw(&local_16, local_10);
 }

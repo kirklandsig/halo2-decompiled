@@ -232,7 +232,7 @@ struct s_projectile_definition
 			dword flags;
 			byte unknownc0[0xd8 - 0xc0];
 			real maximum_fuse_time;
-			real unknowndc;
+			real minimum_speed;
 			byte unknowne0[0xec - 0xe0];
 			long attached_effect_index;
 			byte unknownf0[0x128 - 0xf0];
@@ -2636,7 +2636,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 
 	real speed_squared = length_sq3f(velocity);
 
-	if (response_type != 3 && speed_squared < definition->projectile.unknowndc * definition->projectile.unknowndc)
+	if (response_type != 3 && speed_squared < definition->projectile.minimum_speed * definition->projectile.minimum_speed)
 		projectile_request_end_action(projectile_index, 1);
 	if (speed_squared < 0.09f)
 	{

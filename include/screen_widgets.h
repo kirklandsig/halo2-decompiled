@@ -317,18 +317,18 @@ struct s_widget_event
    dword, rather than as a bitfield: this gives retail's zero-extended byte
    load, shr and test of the low byte (xor ecx, ecx; mov cl, [x + 0x42];
    shr ecx, 1; test cl, 1) */
-#define ANIMATION_FLAG(animation, bit) ((bool)(((dword)(animation).valuee >> (bit)) & 1))
+#define ANIMATION_FLAG(animation, bit) ((bool)(((dword)(animation).transition_options >> (bit)) & 1))
 
 struct s_ui_transition_state
 {
 	long type;
 	long target;
 	short keyframe_count;
-	short valuea;
+	short keyframe_index;
 	short direction;
 	union
 	{
-		short valuee;
+		short transition_options;
 		/* the window channels test these at widget +0x42 */
 		struct
 		{

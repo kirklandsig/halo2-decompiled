@@ -288,7 +288,7 @@ struct s_ai_assault_globals_view
 {
 	byte field_0[0xc8];
 	long ai_globals_count;
-	s_ai_assault_settings *field_cc;
+	s_ai_assault_settings *assault_settings;
 };
 
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra);
@@ -301,9 +301,9 @@ void ai_assault_update()
 	s_ai_assault_globals_view *settings = (s_ai_assault_globals_view *)g_globals_tag;
 	long game_time = g_game_time_globals->game_time;
 
-	if (settings->ai_globals_count > 0 && settings->field_cc->timing_block_count > 0)
+	if (settings->ai_globals_count > 0 && settings->assault_settings->timing_block_count > 0)
 	{
-		real *limits = settings->field_cc->time_limits;
+		real *limits = settings->assault_settings->time_limits;
 
 		((s_ai_assault_state *)g_ai_assault_state)->phase_ticks++;
 		if (((s_ai_assault_state *)g_ai_assault_state)->phase_ticks > 5000)

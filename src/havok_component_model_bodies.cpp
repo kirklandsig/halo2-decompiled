@@ -37,7 +37,7 @@ struct s_havok_model_body_tables
  s_havok_model_body_definition *rigid_bodies;
  byte field_40[0xc8 - 0x40];
  long node_count;
- byte *field_cc;
+ byte *nodes;
 };
 struct s_havok_node_body_groups
 {
@@ -95,7 +95,7 @@ long __stdcall havok_component_build_from_model(s_havok_component *arg_0, bool a
    if (arg_1)
     local_11 = 7;
    if (arg_2 && local_11 != 7 &&
-       (local_10->node_index == NONE || !(local_8->field_cc[local_10->node_index * 12 + 4] & 1)))
+       (local_10->node_index == NONE || !(local_8->nodes[local_10->node_index * 12 + 4] & 1)))
     local_11 = 6;
    local_4[local_9] = (char)local_11;
   }

@@ -63,8 +63,8 @@ struct s_unit_request
 		{
 			long object_index;
 			short seat_index;
-			bool unknowna;
-			bool unknownb;
+			bool skips_entry_animation;
+			bool forces_seat_entry;
 		} vehicle_entry;
 		struct
 		{

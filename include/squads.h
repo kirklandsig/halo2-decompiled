@@ -34,8 +34,8 @@ struct s_squad_datum
 	word : 6;
 	byte substitution_balance[4];
 	short actor_count;
-	short count_a;
-	short count_c;
+	short unit_count;
+	short swarm_creature_count;
 	byte unknown0e[2];
 	real average_vitality;
 	byte unknown14[2];

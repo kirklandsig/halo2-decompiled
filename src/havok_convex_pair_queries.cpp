@@ -24,7 +24,7 @@ void c_havok_convex_pair_agent::havok_convex_cached_penetrations(s_havok_convex_
 	c_query_transform transform;
 	transform.inverse_product(&a->placement->transform, &b->placement->transform);
 	c_havok_convex_feature_search search;
-	search.field_c = true;
+	search.skips_penetration_search = true;
 	s_havok_convex_search_result closest;
 	int status = search.havok_convex_find_closest_features(first, second, &transform, &state, &closest);
 	havok_timer_try_append("Et");
@@ -63,7 +63,7 @@ void __cdecl havok_convex_query_penetrations(void const *a_, void const *b_, voi
 		state.start(first, second, &transform);
 	}
 	c_havok_convex_feature_search search;
-	search.field_c = true;
+	search.skips_penetration_search = true;
 	s_havok_convex_search_result closest;
 	int status = search.havok_convex_find_closest_features(first, second, &transform, &state, &closest);
 	havok_timer_try_append("Et");
@@ -105,7 +105,7 @@ void __cdecl havok_convex_query_closest_points(void const *a_, void const *b_, v
 	first = a->shape;
 	second = b->shape;
 	c_havok_convex_feature_search search;
-	search.field_c = false;
+	search.skips_penetration_search = false;
 	{
 		s_havok_convex_search_result closest;
 		if (search.havok_convex_find_closest_features(first, second, &transform, &state, &closest) == 0)

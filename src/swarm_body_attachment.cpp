@@ -18,7 +18,7 @@ struct s_swarm_attachment_marker
     point3f position;
 };
 struct s_swarm_attachment_object { byte field_0[0x134]; long controller_type; byte field_138[2]; short ai_offset; };
-struct s_swarm_pending_animation { byte field_0[0xa4]; bool has_pending_animation; byte field_a5[3]; long animation_name; long field_ac; };
+struct s_swarm_pending_animation { byte field_0[0xa4]; bool has_pending_animation; byte field_a5[3]; long animation_name; long animation_mode; };
 
 // Aligns a creature with a body marker, attaches it to the marker node and queues its animation.
 // @retail 0x28f0e0
@@ -49,7 +49,7 @@ local_6:
         if (local_5)
         {
             local_5->has_pending_animation = true;
-            local_5->field_ac = 0x6000086;
+            local_5->animation_mode = 0x6000086;
             local_5->animation_name = 0x60005b6;
         }
     }

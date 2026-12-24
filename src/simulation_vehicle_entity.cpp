@@ -73,7 +73,7 @@ void c_object_type_definition::v26(long object_index, long unused, s_entity_stat
 	state->definition_index = *(long *)object;
 	state->placement_index = *(short *)(object + 0x1a);
 	state->map_item_index = object[0xaf];
-	state->fieldc = *(long *)(object + 0x24);
+	state->emblem_settings = *(long *)(object + 0x24);
 
 	definition = TAG_DATA_FROM_INDEX(*(long *)first);
 	if (first[0xb1] != 0xff && *(long *)(definition + 0x38) != NONE)

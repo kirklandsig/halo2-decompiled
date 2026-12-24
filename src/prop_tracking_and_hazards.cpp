@@ -58,11 +58,11 @@ void __stdcall actor_update_tracked_hazard(long actor_index)
 	if (actor_get_perception_origin(actor_index, &context, &position))
 	{
 		vector3f offset;
-		vector3d_from_points3d(&context.field_c, &position, &offset);
+		vector3d_from_points3d(&context.position, &position, &offset);
 		*(real *)(actor + 0x394) = (real)sqrt(length_sq3f(&offset));
-		real dx = midpoint.x - context.field_c.x;
-		real dy = midpoint.y - context.field_c.y;
-		real dz = midpoint.z - context.field_c.z;
+		real dx = midpoint.x - context.position.x;
+		real dy = midpoint.y - context.position.y;
+		real dz = midpoint.z - context.position.z;
 		*(real *)(actor + 0x398) = dx * dx + dy * dy + dz * dz;
 	}
 	point3f &prediction = *(point3f *)(actor + 0x388);
@@ -301,9 +301,9 @@ void __stdcall prop_ref_update_tracking(long actor_index, long prop_ref_index, s
 	if (view)
 	{
 		vector3f *direction = (vector3f *)((byte *)view + 0x2c);
-		direction->i = known_state->position.x - context->field_c.x;
-		direction->j = known_state->position.y - context->field_c.y;
-		direction->k = known_state->position.z - context->field_c.z;
+		direction->i = known_state->position.x - context->position.x;
+		direction->j = known_state->position.y - context->position.y;
+		direction->k = known_state->position.z - context->position.z;
 		reference->distance = vector3f_normalize_get_length(direction);
 		if (reference->distance == 0.0f) *direction = *g_real_math_forward3d;
 		if (view->unreachable_time != NONE && view->unreachable_time + real_to_long((real)g_game_time_globals->ticks_per_second * 5.0f) < time)
@@ -311,9 +311,9 @@ void __stdcall prop_ref_update_tracking(long actor_index, long prop_ref_index, s
 	}
 	else
 	{
-		real x = known_state->position.x - context->field_c.x;
-		real y = known_state->position.y - context->field_c.y;
-		real z = known_state->position.z - context->field_c.z;
+		real x = known_state->position.x - context->position.x;
+		real y = known_state->position.y - context->position.y;
+		real z = known_state->position.z - context->position.z;
 		reference->distance = (real)sqrt(z * z + y * y + x * x);
 	}
 	if (view && update)
@@ -367,9 +367,9 @@ void __stdcall prop_ref_update_tracking(long actor_index, long prop_ref_index, s
 			s_prop_datum *related = prop_ref_get(related_index);
 			point3f position;
 			object_get_world_position(related->object_index, &position);
-			real x = position.x - context->field_c.x;
-			real y = position.y - context->field_c.y;
-			real z = position.z - context->field_c.z;
+			real x = position.x - context->position.x;
+			real y = position.y - context->position.y;
+			real z = position.z - context->position.z;
 			related->distance = (real)sqrt(z * z + y * y + x * x);
 			actor_consider_vehicle_hazard(actor_index, related_index);
 		}
@@ -465,7 +465,7 @@ void actor_refresh_sight_and_memory(long actor_index)
 			if (sampled)
 			{
 				prop_sample_object_motion(node->object_index, (s_object_motion_view *)&motion);
-				if (actor_get_perception_origin(actor_index, &sample, &motion.field_c))
+				if (actor_get_perception_origin(actor_index, &sample, &motion.position))
 				{
 					if (full && prop_ref_can_test_perception(node))
 						prop_ref_update_awareness(actor_index, iterator.index, &sample, &motion);
@@ -727,7 +727,7 @@ void __stdcall actor_select_tracked_props(long actor_index)
 				byte *actor_record = g_actors->data + (actor_index & 0xffff) * 0x888;
 				bool sampled = true;
 				if (actor_record[7] && *(long *)(actor_record + 0x1c) != NONE)
-					sampled = swarm_sample_nearest_creature(*(long *)(actor_record + 0x1c), &motion.field_c, (s_actor_object_sample *)&sample);
+					sampled = swarm_sample_nearest_creature(*(long *)(actor_record + 0x1c), &motion.position, (s_actor_object_sample *)&sample);
 				else
 					memcpy(&sample, actor_record + 0x22c, sizeof(sample));
 				if (sampled)
@@ -886,7 +886,7 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index, 
 				}
 			}
 			short object_priority = prop_rate_audibility(actor_index, reference->object_index, reference->recent_event_type,
-				sample, &motion->field_c, &motion->location, sight);
+				sample, &motion->position, &motion->location, sight);
 			short extra_priority = prop_ref_get_event_priority(prop_ref_index);
 			reference->visual_detection_level = (char)priority;
 			if (view)

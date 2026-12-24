@@ -94,11 +94,11 @@ struct s_unit
 	byte unknowncc[0xd4 - 0xcc];
 	long replication_entity_index;
 	byte unknownd8[0xec - 0xd8];
-	real unknownec;
+	real body_vitality;
 	real shield_vitality;
 	real recent_shield_damage;
 	real recent_body_damage;
-	real unknownfc;
+	real lingering_shield_damage;
 	real lingering_body_damage;
 	byte unknown104[0x10a - 0x104];
 	byte vitality_flags;
@@ -2324,8 +2324,8 @@ void unit_follow_network_seat(long unit_index)
 			request.type = 0x1c;
 			request.vehicle_entry.object_index = unit->replicated_parent_index;
 			request.vehicle_entry.seat_index = unit->replicated_seat_index;
-			request.vehicle_entry.unknowna = unit_action_active(unit_index, 0x1f) != false;
-			request.vehicle_entry.unknownb = true;
+			request.vehicle_entry.skips_entry_animation = unit_action_active(unit_index, 0x1f) != false;
+			request.vehicle_entry.forces_seat_entry = true;
 			unit_request_dispatch(unit_index, &request);
 		}
 	}
@@ -2399,7 +2399,7 @@ void unit_apply_starting_profile(long unit_index, short starting_profile_index, 
 		{
 			unit_strip_weapons(unit_index);
 			unit->shield_vitality = 1.0f;
-			unit->unknownec = 1.0f;
+			unit->body_vitality = 1.0f;
 			*(word *)unit->grenade_counts = 0;
 		}
 		s_unit_starting_weapon *weapon = (s_unit_starting_weapon *)(profile + 0x28);
@@ -2416,7 +2416,7 @@ void unit_apply_starting_profile(long unit_index, short starting_profile_index, 
 			}
 		}
 		unit->shield_vitality -= *(real *)(profile + 0x24);
-		unit->unknownec -= *(real *)(profile + 0x20);
+		unit->body_vitality -= *(real *)(profile + 0x20);
 		for (long j = 0; j < 2; j++)
 		{
 			unit->grenade_counts[j] += profile[0x40 + j];
@@ -2482,7 +2482,7 @@ void __stdcall unit_apply_placement(long unit_index, void const *placement)
 
 	if (data->initial_body_vitality > 0.0f)
 	{
-		unit->unknownec = data->initial_body_vitality;
+		unit->body_vitality = data->initial_body_vitality;
 	}
 	if (data->flags & 4)
 	{
@@ -2499,7 +2499,7 @@ void __stdcall unit_apply_placement(long unit_index, void const *placement)
 		{
 			unit_animation_seek(unit_index, 0.1f, true);
 		}
-		unit->unknownec = 0.0f;
+		unit->body_vitality = 0.0f;
 		unit->shield_vitality = 0.0f;
 		object_mark_body_depleted(unit_index, g_damage_owner_none, false, false);
 		object_mark_shield_depleted(unit_index);
@@ -6885,7 +6885,7 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 				report->scale, report->feedback_scale, (report->flags >> 3) & 1);
 		}
 	}
-	real shield = unit->lingering_body_damage + unit->unknownfc;
+	real shield = unit->lingering_body_damage + unit->lingering_shield_damage;
 	if (shield > 0.0f)
 	{
 		unit->pending_damage_category = *(word *)(definition + 0x12);

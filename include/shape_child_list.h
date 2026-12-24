@@ -49,7 +49,7 @@ struct s_shape_child_storage
 		s_list_child *initial_children;
 		struct
 		{
-			union { s_havok_indexed_child_shape *entries; s_vehicle_sphere_set_child *field_c; };
+			union { s_havok_indexed_child_shape *entries; s_vehicle_sphere_set_child *sphere_set_children; };
 			union { long child_count; long shape_count; long count; };
 			dword capacity_and_flags;
 		};

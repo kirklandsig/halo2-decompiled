@@ -52,7 +52,7 @@ c_havok_contact_constraint_manager::c_havok_contact_constraint_manager(c_havok_c
 	world = owner;
 	constraint.set_entity_a(first);
 	constraint.set_entity_b(second);
-	unknownc = 1;
+	remaining_update_count = 1;
 }
 
 // Maintains the contact constraint for two bodies and notifies listeners when their contacts change.

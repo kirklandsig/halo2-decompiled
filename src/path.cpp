@@ -589,7 +589,7 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 			else
 			{
 				long object_index = NONE, type = NONE;
-				bool avoid = state->unknownac;
+				bool avoid = state->forces_obstacle_avoidance;
 				if (!avoid && result->location.flags > 0)
 					avoid = (result->location.flags / (1 << (byte)result->location.count)) % 2 == 1;
 				success = avoidance_build_path_steps(actor_index, state, smoothed_count, simplified_route, avoid,
@@ -697,7 +697,7 @@ PRIVATE bool path_search_seed(s_path_search_state *state)
 		if (quantized < 32767)
 		{
 			s_pathfinding_node *sector = &((s_pathfinding_data *)state->pathfinding)->nodes[input->start_node_index];
-			short index = state->unknownae++;
+			short index = state->node_count++;
 			s_path_lookup_view *lookup = (s_path_lookup_view *)state;
 			s_path_node_key_view *node = &lookup->nodes[index];
 			node->parent = NONE;
@@ -739,7 +739,7 @@ bool path_search_run(byte *buffer)
 	s_path_lookup_view *lookup = (s_path_lookup_view *)state;
 	s_path_closest_view *closest = (s_path_closest_view *)state;
 	bool result = false;
-	state->unknownae = 0;
+	state->node_count = 0;
 	state->heap_count = 1;
 	memset(lookup->hash_table, 0xff, sizeof(lookup->hash_table));
 	closest->node_index = NONE;
@@ -832,9 +832,9 @@ static __forceinline short path_link_child_node(s_path_search_state *state, s_pa
 		hash = (short)((hash + 1) & 4095);
 		next = lookup->hash_table[hash];
 	}
-	if (state->unknownae < 1024)
+	if (state->node_count < 1024)
 	{
-		result = state->unknownae++;
+		result = state->node_count++;
 		lookup->hash_table[hash] = result;
 		lookup->nodes[result].heap_index = NONE;
 	}

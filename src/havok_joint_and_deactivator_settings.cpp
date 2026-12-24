@@ -143,7 +143,7 @@ void c_havok_motion_deactivator::export_description(s_havok_deactivation_setting
 {
 	description->strict_distance_limit = distance_a;
 	description->strict_angle_limit = angle_a;
-	description->field_c = distance_b;
+	description->relaxed_distance_limit = distance_b;
 	description->relaxed_angle_limit = angle_b;
 	description->radius_squared = *(long const *)&radius_squared;
 }
@@ -152,7 +152,7 @@ void c_havok_motion_deactivator::import_description(s_havok_deactivation_setting
 {
 	distance_a = description->strict_distance_limit;
 	angle_a = description->strict_angle_limit;
-	distance_b = description->field_c;
+	distance_b = description->relaxed_distance_limit;
 	angle_b = description->relaxed_angle_limit;
 	radius_squared = *(float const *)&description->radius_squared;
 }

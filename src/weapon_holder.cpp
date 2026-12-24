@@ -101,7 +101,7 @@ struct s_object_tag
 	long model_tag_index;
 	byte unknown3c[0x80];
 	dword : 26;
-	dword flagbc_26 : 1;
+	dword inherits_weapon_control : 1;
 	dword : 5;
 	byte unknownc0[0x198];
 	real heat_delay_scale;
@@ -200,7 +200,7 @@ long weapon_find_operating_unit(long object_index)
 		if (parent)
 		{
 			s_object_tag *tag = OBJECT_TAG(parent);
-			if (!(TEST_FIELD_BIT(tag->flagbc_26) && parent->parent_index != NONE
+			if (!(TEST_FIELD_BIT(tag->inherits_weapon_control) && parent->parent_index != NONE
 				&& ((1 << OBJECT_HEADER(parent->parent_index)->type) & 3)))
 			{
 				result = parent->gunner_index;

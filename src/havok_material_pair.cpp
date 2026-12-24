@@ -13,7 +13,7 @@ struct s_havok_material_body
 {
 	c_material_shape *collision_shape;
 	byte field_4[8];
-	s_havok_material_body *field_c;
+	s_havok_material_body *parent;
 	byte field_10[8];
 	long collidable_kind;
 	long field_1c;
@@ -22,8 +22,8 @@ struct s_havok_material_body
 
 __forceinline hkEntity *havok_material_get_root_entity(s_havok_material_body *arg_0)
 {
-	while (arg_0->field_c)
-		arg_0 = arg_0->field_c;
+	while (arg_0->parent)
+		arg_0 = arg_0->parent;
 	return arg_0->collidable_kind == 1 ? arg_0->entity : NULL;
 }
 

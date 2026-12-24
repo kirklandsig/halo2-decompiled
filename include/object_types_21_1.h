@@ -63,7 +63,7 @@ struct s_unit_entity_state
 	long definition_index;
 	byte map_item_index;
 	byte unknown09[3];
-	long fieldc;
+	long emblem_settings;
 	s_long4 colors_and_emblem;
 	short team_index;
 };

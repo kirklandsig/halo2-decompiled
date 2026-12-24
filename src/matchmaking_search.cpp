@@ -34,7 +34,7 @@ struct s_matchmaking_join_details
 	long join_type;
 	long host_downstream_bandwidth;
 	long host_upstream_bandwidth;
-	long field_c;
+	long search_time;
 	long median_round_trip_time;
 	long average_level;
 	long maximum_level;
@@ -105,7 +105,7 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 					data.host_downstream_bandwidth = players->first;
 					data.host_upstream_bandwidth = players->second;
 					data.median_round_trip_time = *(long *)((byte *)state + 0xa60);
-					data.field_c = (long)time(NULL) - state->search_epoch_time;
+					data.search_time = (long)time(NULL) - state->search_epoch_time;
 					memcpy(data.common_group_id, players->common, sizeof(data.common_group_id));
 					s_session_id id = *network_session_get_id(session);
 					if (network_session_join(other, 2, snapshot.uses_lan_transport,

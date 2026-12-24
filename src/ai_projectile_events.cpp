@@ -28,7 +28,7 @@ void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, 
 struct s_ai_projectile_event_search
 {
  byte field_0[0xc];
- real field_c;
+ real old_position_weight;
  real new_position_weight;
  byte field_14[2];
  bool is_nearby_match;
@@ -91,10 +91,10 @@ void __stdcall ai_report_projectile_event(long arg_0, void const *arg_1, short a
      else
      {
       local_11.new_position_weight = 1.0f / local_11.selected_entry->sample_count;
-      local_11.field_c = 1.0f - local_11.new_position_weight;
-      local_11.selected_entry->position.x = local_11.field_c * local_11.selected_entry->position.x + local_11.new_position_weight * ((point3f const *)arg_1)->x;
-      local_11.selected_entry->position.y = local_11.field_c * local_11.selected_entry->position.y + local_11.new_position_weight * ((point3f const *)arg_1)->y;
-      local_11.selected_entry->position.z = local_11.field_c * local_11.selected_entry->position.z + local_11.new_position_weight * ((point3f const *)arg_1)->z;
+      local_11.old_position_weight = 1.0f - local_11.new_position_weight;
+      local_11.selected_entry->position.x = local_11.old_position_weight * local_11.selected_entry->position.x + local_11.new_position_weight * ((point3f const *)arg_1)->x;
+      local_11.selected_entry->position.y = local_11.old_position_weight * local_11.selected_entry->position.y + local_11.new_position_weight * ((point3f const *)arg_1)->y;
+      local_11.selected_entry->position.z = local_11.old_position_weight * local_11.selected_entry->position.z + local_11.new_position_weight * ((point3f const *)arg_1)->z;
      }
      break;
     }

@@ -189,9 +189,9 @@ void shader_external_vector_get(long selector, vector3f *out)
 		break;
 	}
 	case 41:
-		if (g_render_view_storage.view_context.fog_sheet_index != NONE && g_render_view_storage.view_context.sheet_end_distance > g_render_view_storage.view_context.field_ac)
+		if (g_render_view_storage.view_context.fog_sheet_index != NONE && g_render_view_storage.view_context.sheet_end_distance > g_render_view_storage.view_context.sheet_start_distance)
 		{
-			real inverse = 1.0f / (g_render_view_storage.view_context.sheet_end_distance - g_render_view_storage.view_context.field_ac);
+			real inverse = 1.0f / (g_render_view_storage.view_context.sheet_end_distance - g_render_view_storage.view_context.sheet_start_distance);
 			out->i = 0.0f - g_render_view_storage.camera.forward.i * inverse;
 			out->j = 0.0f - g_render_view_storage.camera.forward.j * inverse;
 			out->k = 0.0f - g_render_view_storage.camera.forward.k * inverse;

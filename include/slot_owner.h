@@ -16,7 +16,7 @@ struct s_slot
 	short child_index;
 	byte unknown6[2];
 	long time;
-	byte unknownc[0x34];
+	byte local_variables[0x34];
 };
 
 struct s_slot_entry

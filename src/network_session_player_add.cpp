@@ -21,7 +21,7 @@ struct s_network_message_player_add
 	dword identity[3];
 	long controller_index;
 	byte properties[0x90];
-	long unknownac;
+	long voice_flags;
 };
 
 struct s_network_message_player_refuse
@@ -53,7 +53,7 @@ bool __stdcall network_session_handle_player_add(c_network_game_session *session
 				s_network_session_player *player = &session->players[player_index];
 				player->controller_index = message->controller_index;
 				memcpy(player->requested_properties, message->properties, sizeof(player->requested_properties));
-				player->voice_flags = message->unknownac;
+				player->voice_flags = message->voice_flags;
 			}
 			else
 			{

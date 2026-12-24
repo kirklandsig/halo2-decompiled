@@ -13,10 +13,10 @@ struct s_command_script
 	short type;
 	short value_short;
 	real primary_argument;
-	real valuec;
+	real secondary_argument;
 	byte unknown10[0x28 - 0x10];
-	long index_a;
-	long index_b;
+	long reference;
+	long second_reference;
 	byte unknown30[4];
 	long name_index;
 	byte unknown38[4];
@@ -66,12 +66,12 @@ struct s_command_script
 	byte unknown8c[0x94 - 0x8c];
 	long animation_mode_name;
 	byte unknown98[0xac - 0x98];
-	bool flagac;
+	bool is_follow_pending;
 	byte unknownad[3];
 	long follow_target_index;
 	real stop_distance_squared;
 	real acquisition_radius_squared;
-	real valuebc;
+	real follow_radius_squared;
 	byte unknownc0[0xd0 - 0xc0];
 	bool waits_for_arrival;
 	byte unknownd1[3];

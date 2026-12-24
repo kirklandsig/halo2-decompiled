@@ -216,8 +216,8 @@ long online_message_get_details_tag(long state)
 // @retail 0x8eeb0
 void online_message_block_initialize(s_state_block *block)
 {
-	block->unknownc = 0;
-	memset(&block->unknownc, 0, sizeof(block->unknownc));  /* retail stores this twice */
+	block->message_text = 0;
+	memset(&block->message_text, 0, sizeof(block->message_text));  /* retail stores this twice */
 	block->voice_size = 0;
 	block->voice_recording = 0;
 	block->message_kind = 0;

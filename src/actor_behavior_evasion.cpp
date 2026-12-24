@@ -436,7 +436,7 @@ struct s_character_evade_settings
     real minimum_pressure;
     real cooldown_time;
     real evade_chance;
-    real field_c;
+    real proximity_threshold;
 };
 
 void *actor_get_character_evasion_settings(long actor_index);
@@ -457,7 +457,7 @@ short __stdcall actor_behavior_evade_trigger(long arg_0, s_slot *arg_1)
         if (local_3 != NONE && local_4->visibility >= 1 &&
             !local_1->firing_line_flags[1] && !local_1->firing_line_flags[0] &&
             (local_5 > g_math_real_zero && local_1->smoothed_threat > local_5 ||
-                local_2->field_c > local_4->distance))
+                local_2->proximity_threshold > local_4->distance))
         {
             long local_6 = local_1->times[10];
             if (local_6 == NONE || (real)(g_game_time_globals->game_time - local_6) * g_game_time_globals->rate > local_2->cooldown_time)

@@ -116,7 +116,7 @@ struct s_havok_solver_step_times
 	float scaled_delta;
 	float inverse_substep_time;
 	float full_step_time;
-	float field_c;
+	float inverse_full_step_time;
 
 	inline void set_from(s_havok_solver_timing const *terms);
 };
@@ -127,7 +127,7 @@ struct s_havok_solver_timing
 	float scaled_delta;
 	float inverse_substep_time;
 	char unknown8[0xc - 8];
-	long field_c;
+	long solver_iteration_count;
 	float iteration_time_fraction;
 	char unknown14[0x28 - 0x14];
 	s_havok_solver_step_times products;
@@ -135,7 +135,7 @@ struct s_havok_solver_timing
 	void scale_by(s_havok_step_timing const *description)
 	{
 		scaled_delta = description->delta * iteration_time_fraction;
-		inverse_substep_time = field_c * description->inverse_delta_time;
+		inverse_substep_time = solver_iteration_count * description->inverse_delta_time;
 		products.set_from(this);
 	}
 };
@@ -146,8 +146,8 @@ inline void s_havok_solver_step_times::set_from(s_havok_solver_timing const *ter
 {
 	scaled_delta = terms->scaled_delta;
 	inverse_substep_time = terms->inverse_substep_time;
-	full_step_time = terms->field_c * terms->scaled_delta;
-	field_c = terms->iteration_time_fraction * terms->inverse_substep_time;
+	full_step_time = terms->solver_iteration_count * terms->scaled_delta;
+	inverse_full_step_time = terms->iteration_time_fraction * terms->inverse_substep_time;
 }
 struct s_havok_step_collision_input
 {
@@ -298,7 +298,7 @@ void c_havok_world_stepper::function_30fcb0(s_havok_step_timing const *descripti
 		products.scaled_delta = terms.scaled_delta;
 		products.inverse_substep_time = terms.scaled_field_4;
 		products.full_step_time = terms.scaled_delta * terms.solver_iteration_count;
-		products.field_c = terms.scaled_field_4 * terms.iteration_time_fraction;
+		products.inverse_full_step_time = terms.scaled_field_4 * terms.iteration_time_fraction;
 	}
 	stepping = true;
 	if (pending_count > 0)

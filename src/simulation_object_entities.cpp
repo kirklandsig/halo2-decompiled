@@ -300,8 +300,8 @@ void c_turret_entity_definition::v26(long index, long b, s_entity_state *state)
 	s_object_view *current = OBJECT(index);
 	state->definition_index = current->definition_index;
 	state->placement_index = current->scenario_placement_index;
-	state->map_item_index = current->field_af;
-	state->fieldc = current->emblem_settings;
+	state->map_item_index = current->map_item_index;
+	state->emblem_settings = current->emblem_settings;
 	state->variant_or_parent_index = simulation_object_get_owned_entity(object->parent_index);
 }
 
@@ -316,7 +316,7 @@ bool c_object_type_definition::v28(long index)
 {
 	s_object_view *object = OBJECT(index);
 	bool result = false;
-	if (object->field_ab != 2 || !TEST_FIELD_BIT(object->is_body_depleted))
+	if (object->placement_source != 2 || !TEST_FIELD_BIT(object->is_body_depleted))
 	{
 		result = true;
 	}
@@ -418,7 +418,7 @@ bool c_generic_type::v28(long index)
 {
 	s_object_view *object = OBJECT(index);
 	bool result = false;
-	if (object->field_ab != 2 || (((1 << object->type) & 2) && !TEST_FIELD_BIT(object->is_body_depleted)))
+	if (object->placement_source != 2 || (((1 << object->type) & 2) && !TEST_FIELD_BIT(object->is_body_depleted)))
 		result = true;
 	return result;
 }

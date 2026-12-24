@@ -93,7 +93,7 @@ struct c_shape_library_base_a : c_shape_reference
 	union
 	{
 		long handle;
-		c_havok_counted_tree *counted;
+		c_havok_counted_tree *tree_reference;
 		void const *tree;
 	};
 	s_havok_tree_cast_answer havok_tree_shape_cast_ray(void const *ray, void *output);

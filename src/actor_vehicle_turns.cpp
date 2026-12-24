@@ -23,7 +23,7 @@ struct s_actor_vehicle_turn
 	byte field_2[2];
 	real arc_angle;
 	real score;
-	point2f field_c;
+	point2f exit_direction;
 	byte field_14[4];
 	short candidate_index;
 	byte field_1a[0xe];
@@ -55,7 +55,7 @@ void actor_vehicle_score_turn(long arg_0, s_actor_vehicle_turn_settings const *a
 		local_3 *= 0.8f;
 	local_3 = (real)(local_3 / (fabs(arg_4->arc_angle) * 0.2f + 1.0f));
 	if (arg_5)
-		arg_4->score = (arg_4->field_c.y * arg_5->y + arg_4->field_c.x * arg_5->x + 3.0f) * local_3 * 0.25f;
+		arg_4->score = (arg_4->exit_direction.y * arg_5->y + arg_4->exit_direction.x * arg_5->x + 3.0f) * local_3 * 0.25f;
 	else
 		arg_4->score = local_3;
 }
@@ -108,7 +108,7 @@ __forceinline void actor_vehicle_add_turn(bool arg_1, real const *arg_2, point2f
 	else
 		local_0 = *arg_3;
 	g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].ends_moving_away = local_0.y * arg_4->y + local_0.x * arg_4->x < 0.0f;
-	g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_c = *arg_3;
+	g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].exit_direction = *arg_3;
 	actor_vehicle_score_turn(arg_5, arg_6, arg_7, arg_8, &g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count], arg_9);
 	g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].candidate_index = g_actor_vehicle_turn_candidate_count;
 	g_actor_vehicle_turn_candidate_count++;
@@ -147,13 +147,13 @@ void actor_vehicle_generate_turns(long arg_0, long arg_1, s_actor_vehicle_turn_s
 				{
 					real _c = cosf(1.5707963705062866f);
 					real _s = sinf(-1.5707963705062866f);
-					point2f_set(&g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_c, _c * arg_3->x - _s * arg_3->y, arg_3->x * _s + arg_3->y * _c);
+					point2f_set(&g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].exit_direction, _c * arg_3->x - _s * arg_3->y, arg_3->x * _s + arg_3->y * _c);
 				}
 			else
 				{
 					real _c = cosf(1.5707963705062866f);
 					real _s = sinf(1.5707963705062866f);
-					point2f_set(&g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_c, _c * arg_3->x - _s * arg_3->y, arg_3->x * _s + arg_3->y * _c);
+					point2f_set(&g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].exit_direction, _c * arg_3->x - _s * arg_3->y, arg_3->x * _s + arg_3->y * _c);
 				}
 			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].uses_left_circle = local_10;
 			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].ends_moving_away = false;
@@ -165,13 +165,13 @@ void actor_vehicle_generate_turns(long arg_0, long arg_1, s_actor_vehicle_turn_s
 				{
 					real _c = cosf(-1.5707963705062866f);
 					real _s = sinf(1.5707963705062866f);
-					point2f_set(&g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_c, _c * arg_3->x - _s * arg_3->y, arg_3->x * _s + arg_3->y * _c);
+					point2f_set(&g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].exit_direction, _c * arg_3->x - _s * arg_3->y, arg_3->x * _s + arg_3->y * _c);
 				}
 			else
 				{
 					real _c = cosf(-1.5707963705062866f);
 					real _s = sinf(-1.5707963705062866f);
-					point2f_set(&g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_c, _c * arg_3->x - _s * arg_3->y, arg_3->x * _s + arg_3->y * _c);
+					point2f_set(&g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].exit_direction, _c * arg_3->x - _s * arg_3->y, arg_3->x * _s + arg_3->y * _c);
 				}
 			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].uses_left_circle = local_10;
 			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].ends_moving_away = false;
@@ -232,7 +232,7 @@ struct s_vehicle_turn_obstacles
 	short field_0;
 	short entry_count;
 	byte field_4[8];
-	s_vehicle_turn_obstacle field_c[64]; // 0x2c0d00 adds no more than 64; verified at 0x2c0d04
+	s_vehicle_turn_obstacle obstacles[64]; // 0x2c0d00 adds no more than 64; verified at 0x2c0d04
 };
 
 short path_get_sector_node_index(long arg_0);
@@ -416,7 +416,7 @@ bool actor_vehicle_is_turn_clear(long arg_0, s_actor_vehicle_turn *arg_1, s_acto
 			real local_36 = 0.0f;
 			for (short local_37 = 0; local_37 < arg_7->entry_count; local_37++)
 			{
-				s_vehicle_turn_obstacle const *local_38 = &arg_7->field_c[local_37];
+				s_vehicle_turn_obstacle const *local_38 = &arg_7->obstacles[local_37];
 				s_slot_object_view *local_39 = object_get(local_38->object_index);
 				if (local_39->type == 0)
 				{
@@ -590,12 +590,12 @@ void actor_vehicle_steer_by_arc(long arg_0, long arg_1, vector3f const *arg_2, v
 			bool local_21 = true;
 			if (!*(bool *)(local_0 + 0x40) && *(bool *)(local_0 + 0x678))
 			{
-				real local_17 = dot_product2d((vector2f const *)&local_15->field_c, (vector2f const *)&local_5);
+				real local_17 = dot_product2d((vector2f const *)&local_15->exit_direction, (vector2f const *)&local_5);
 				if (!(local_17 > 0.0f))
 					local_16 = false;
 				else if (!(local_17 > 0.93f))
 				{
-					bool local_18 = dot_product2d((vector2f const *)&local_15->field_c, (vector2f const *)&local_11) > 0.0f;
+					bool local_18 = dot_product2d((vector2f const *)&local_15->exit_direction, (vector2f const *)&local_11) > 0.0f;
 					if (local_15->uses_left_circle)
 						local_16 = (local_15->arc_angle > 0.0f && !local_18) || (local_15->arc_angle < 0.0f && local_18);
 					else
@@ -644,7 +644,7 @@ void actor_vehicle_steer_by_arc(long arg_0, long arg_1, vector3f const *arg_2, v
 					local_15->ends_moving_away = g_actor_vehicle_turn_candidates[local_22].ends_moving_away;
 					local_15->arc_angle = g_actor_vehicle_turn_candidates[local_22].arc_angle;
 					local_15->score = g_actor_vehicle_turn_candidates[local_22].score;
-					local_15->field_c = g_actor_vehicle_turn_candidates[local_22].field_c;
+					local_15->exit_direction = g_actor_vehicle_turn_candidates[local_22].exit_direction;
 					local_15->candidate_index = g_actor_vehicle_turn_candidates[local_22].candidate_index;
 					*(bool *)(local_0 + 0x678) = true;
 					break;

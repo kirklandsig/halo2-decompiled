@@ -190,7 +190,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 	}
 
 	if (!close_enough && !reachable && !request->uses_flight_paths && !actor->is_airborne &&
-		(actor->location.sector_index == NONE || (*path_found && count > 0 && ((s_path_search_state *)scratch)->unknownae < 8)))
+		(actor->location.sector_index == NONE || (*path_found && count > 0 && ((s_path_search_state *)scratch)->node_count < 8)))
 		actor->isolated_search_count++;
 	else
 		actor->isolated_search_count = 0;

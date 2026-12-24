@@ -14,17 +14,17 @@ void c_havok_simulation_island::add(c_havok_indexed_island_entity *entity, const
 {
 	peak = havok_island_usage_maximum(peak, amount->maximum_term_bytes);
 	peak = havok_island_usage_maximum(peak, amount->term_bytes);
-	field_c += amount->term_bytes;
+	term_bytes += amount->term_bytes;
 	operation_bytes += amount->operation_bytes;
-	result_count += amount->field_c;
+	result_count += amount->result_count;
 }
 
 // @retail 0x315fb0
 void c_havok_simulation_island::remove(c_havok_indexed_island_entity *entity, const s_havok_constraint_storage_requirements *amount)
 {
-	field_c -= amount->term_bytes;
+	term_bytes -= amount->term_bytes;
 	operation_bytes -= amount->operation_bytes;
-	result_count -= amount->field_c;
+	result_count -= amount->result_count;
 }
 
 // @retail 0x315fe0

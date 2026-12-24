@@ -12,9 +12,9 @@ struct s_actor_firing_position_state
     bool needs_new_position;
     bool is_inside_minimum_range;
     bool is_fire_line_blocked;
-    bool field_a;
-    bool field_b;
-    s_path_node_position field_c;
+    bool has_cover_goal;
+    bool was_pose_requested;
+    s_path_node_position point;
     vector3f cover_facing;
     signed char cover_pose_type;
 };

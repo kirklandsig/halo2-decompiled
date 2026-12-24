@@ -76,7 +76,7 @@ bool swarm_creature_get_script_movement(long arg_0, vector3f *arg_1, vector3f *a
 struct s_swarm_creature_motion
 {
 	byte field_0[0xc];
-	long field_c;
+	long next_creature_index;
 	long field_10;
 	point3f position;
 	long field_20;
@@ -275,7 +275,7 @@ PRIVATE __forceinline void swarm_recompute_center(s_swarm_center_view *arg_0)
 		swarm_creature_reset_position(local_2, (s_object_ai_data *)local_4);
 		swarm_add_creature_position(&arg_0->position, &local_4->position, &arg_0->position);
 		arg_0->creature_count++;
-		local_2 = local_4->field_c;
+		local_2 = local_4->next_creature_index;
 	}
 	if (arg_0->creature_count > 0)
 	{

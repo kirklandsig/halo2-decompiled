@@ -90,7 +90,7 @@ struct s_action_event_data
     long slot;
     long definition;
     long group;
-    bool field_c_9;
+    bool has_relative_position;
     byte unknown0d;
     short node;
     point3f point;
@@ -168,7 +168,7 @@ void simulation_event_send_weapon_fire(long index, long group, long target, long
                         objects[1] = target;
                         data.node = (short)node;
                         data.point = *point;
-                        data.field_c_9 = true;
+                        data.has_relative_position = true;
                     }
                     if (source != NONE)
                     {

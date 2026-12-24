@@ -231,7 +231,7 @@ static void decoded_stream(s_sound_stream *channel)
 {
     const long base = 0x61000, bytes = 2 * 0x10000;
     XPhysicalAlloc(bytes, base, 0, PAGE_READWRITE);
-    g_physical_memory_stages.field_c_6[0] = base;
+    g_physical_memory_stages.stage_bottoms[0] = base;
     g_physical_memory_stages.stage_tops[0] = base + bytes;
     sound_wma_allocate_packets((s_sound_wma_codec_view *)&g_sound_stream_wma_codec);
     byte *decoded = (byte *)(base | 0x80000000ul);

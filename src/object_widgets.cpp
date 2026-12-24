@@ -34,7 +34,7 @@ struct s_widget_type
 	long key;
 	long unknown04;
 	void (*initialize)(void);
-	void (*field_c_5)(void);
+	void (*activate)(void);
 	void (*deactivate)(void);
 	void *unknown14;
 	long (__stdcall *create)(long arg, long object_index);
@@ -205,8 +205,8 @@ void object_widgets_on_map_load(void)
 
 	for (i = 0; i < 3; i++)
 	{
-		if (g_object_widget_type_table[i].field_c_5)
-			g_object_widget_type_table[i].field_c_5();
+		if (g_object_widget_type_table[i].activate)
+			g_object_widget_type_table[i].activate();
 	}
 }
 

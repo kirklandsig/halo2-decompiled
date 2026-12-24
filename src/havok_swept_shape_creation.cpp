@@ -17,7 +17,7 @@ struct s_havok_sweep_settings
 {
 	byte field_0[8];
 	long wrapped_target;
-	real field_c;
+	real speed_threshold;
 	real speed_reduction;
 	s_havok_sweep_settings();
 };
@@ -42,7 +42,7 @@ c_havok_swept_shape *havok_shape_create_swept_child(long arg_0, void *arg_1, rea
 	local_0->memory_size = 0x40;
 	local_0 = new (local_0) c_havok_swept_shape(arg_0, arg_1, 10.0f);
 	s_havok_sweep_settings local_1;
-	local_1.field_c = arg_2;
+	local_1.speed_threshold = arg_2;
 	local_1.wrapped_target = arg_0;
 	local_1.speed_reduction = arg_2 * 0.25f;
 	local_0->havok_swept_shape_set_settings(&local_1);

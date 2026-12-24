@@ -73,7 +73,7 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 {
 	byte *actor = g_actors->data + (actor_index & 0xffff) * 0x888;
 	short result = g_actor_behavior_group_assault_continue;
-	short *timer = (short *)slot->unknownc;
+	short *timer = (short *)slot->local_variables;
 	--*timer;
 	if (*timer <= 0)
 	{

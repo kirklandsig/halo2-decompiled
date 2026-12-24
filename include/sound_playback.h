@@ -119,7 +119,7 @@ struct s_sound_playback
 	char mixbin;
 	byte unknown_a5[3];
 	long effect_index;
-	short value_ac;
+	short voice_index;
 	short fade_curve;
 	long fade_gain;		/* decibels, as real bits */
 	long fade_start_time;

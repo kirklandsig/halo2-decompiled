@@ -9,10 +9,10 @@ void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, 
 struct s_ai_noise_source
 {
  byte field_0[0xc];
- long field_c;
+ long next_sibling_index;
  long first_child_index;
  byte field_14[0xaa - 0x14];
- byte field_aa;
+ byte object_type;
  byte field_ab[0x12c - 0xab];
  long actor_index;
  byte field_130[0xa];
@@ -50,18 +50,18 @@ void ai_report_weapon_noise(long arg_0, long arg_1, long arg_2)
   memset(&local_5.data, 0, sizeof(local_5.data));
   local_0->last_noise_time = local_2;
   local_0->last_noise_priority = (short)arg_1;
-  if (local_0->field_aa == 1)
+  if (local_0->object_type == 1)
   {
    long local_6 = local_0->first_child_index;
    while (local_6 != NONE)
    {
     s_ai_noise_source *local_7 = ai_noise_source_get(local_6);
-    if (local_7->field_aa == 0)
+    if (local_7->object_type == 0)
      ai_event_dispatch(local_7->actor_index, local_6, 3, 1, &local_5);
-    local_6 = local_7->field_c;
+    local_6 = local_7->next_sibling_index;
    }
   }
-  else if (local_0->field_aa == 0)
+  else if (local_0->object_type == 0)
    ai_event_dispatch(local_0->actor_index, arg_0, 3, 1, &local_5);
  }
 }

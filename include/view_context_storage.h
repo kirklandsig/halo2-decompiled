@@ -31,7 +31,7 @@ struct s_view_context_storage
             long fog_sheet_index;
             byte unknown8c[0x18];
             real minimum_sheet_opacity, maximum_sheet_opacity;
-            real field_ac, sheet_end_distance;
+            real sheet_start_distance, sheet_end_distance;
             byte draws_sheets_early;
             byte unknownb5[3];
             long planar_fog_index;
@@ -71,7 +71,7 @@ typedef char assert_view_context_offset_84[(offsetof(s_view_context_storage, sky
 typedef char assert_view_context_offset_88[(offsetof(s_view_context_storage, fog_sheet_index) == 0x88) ? 1 : -1];
 typedef char assert_view_context_offset_a4[(offsetof(s_view_context_storage, minimum_sheet_opacity) == 0xa4) ? 1 : -1];
 typedef char assert_view_context_offset_a8[(offsetof(s_view_context_storage, maximum_sheet_opacity) == 0xa8) ? 1 : -1];
-typedef char assert_view_context_offset_ac[(offsetof(s_view_context_storage, field_ac) == 0xac) ? 1 : -1];
+typedef char assert_view_context_offset_ac[(offsetof(s_view_context_storage, sheet_start_distance) == 0xac) ? 1 : -1];
 typedef char assert_view_context_offset_b0[(offsetof(s_view_context_storage, sheet_end_distance) == 0xb0) ? 1 : -1];
 typedef char assert_view_context_offset_b4[(offsetof(s_view_context_storage, draws_sheets_early) == 0xb4) ? 1 : -1];
 typedef char assert_view_context_offset_b8[(offsetof(s_view_context_storage, planar_fog_index) == 0xb8) ? 1 : -1];

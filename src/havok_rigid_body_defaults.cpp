@@ -41,7 +41,7 @@ s_havok_body_description::s_havok_body_description()
 	linear_damping = 0;
 	// floats, though the description copies them as words
 	*(float *)&angular_damping = 0.05f;
-	*(float *)&field_ac = 0.5f;
+	*(float *)&friction = 0.5f;
 	*(float *)&restitution = 0.4f;
 	dynamics_kind = 1;
 	deactivator_type = 2;

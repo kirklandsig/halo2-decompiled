@@ -39,7 +39,7 @@ c_havok_motion_deactivator::c_havok_motion_deactivator(s_havok_deactivation_sett
 {
 	distance_a = description->strict_distance_limit;
 	angle_a = description->strict_angle_limit;
-	distance_b = description->field_c;
+	distance_b = description->relaxed_distance_limit;
 	angle_b = description->relaxed_angle_limit;
 	__m128 outside = _mm_set_ss(FLT_MAX);
 	outside = _mm_shuffle_ps(outside, outside, 0);

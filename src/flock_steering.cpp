@@ -54,7 +54,7 @@ struct s_flock_steering_view
 struct s_flock_destination
 {
     point3f position;
-    real field_c;
+    real arrival_radius;
 };
 struct s_flock_steering_definition
 {
@@ -78,8 +78,8 @@ struct s_flock_member_steering
     short destination_index;
     byte field_6[2];
     long field_8;
-    bool field_c;
-    bool field_d;
+    bool is_pending_deletion;
+    bool is_moving;
     byte field_e[0xa];
     s_ai_wander_state wander_state;
 };
@@ -266,8 +266,8 @@ void flock_member_update_steering(long arg_0, long arg_1)
         if (local_37 > 0.0f)
         {
             real local_38 = 1.0f;
-            if (local_36->field_c > 0.0f) local_38 = local_36->field_c;
-            if (local_38 > local_37) local_3->field_c = true;
+            if (local_36->arrival_radius > 0.0f) local_38 = local_36->arrival_radius;
+            if (local_38 > local_37) local_3->is_pending_deletion = true;
             else
             {
                 real target_strength = local_1->destination_weight;
@@ -278,16 +278,16 @@ void flock_member_update_steering(long arg_0, long arg_1)
     if (!(local_12 > local_18)) local_12 = local_18;
     local_6.i = local_12;
     if (local_7) { local_6.k = 0.0f; local_19.k = 0.0f; }
-    if (local_3->field_d ? local_5 >= local_1->movement_threshold * 0.7f : local_5 >= local_1->movement_threshold)
+    if (local_3->is_moving ? local_5 >= local_1->movement_threshold * 0.7f : local_5 >= local_1->movement_threshold)
     {
         if (vector3f_normalize_get_length(&local_19) == 0.0f) object_get_facing_in_world(arg_1, &local_19, NULL);
-        local_3->field_d = true;
+        local_3->is_moving = true;
     }
     else
     {
         local_6 = *g_real_math_zero_vector3d;
         object_get_forward(arg_1, &local_19);
-        local_3->field_d = false;
+        local_3->is_moving = false;
     }
     s_creature_control_request local_39;
     creature_control_set_defaults(&local_39);

@@ -948,7 +948,7 @@ struct s_havok_eviction_search
 	bool did_evict;
 	long best_priority;
 	long candidate_object_index;
-	s_simulation_island_array *field_c;
+	s_simulation_island_array *islands;
 	long island_index;
 };
 
@@ -964,7 +964,7 @@ bool havok_evict_object(long attempt, bool active, bool any_object, bool even_if
 {
 	s_havok_eviction_search local_0;
 	s_physics_world_view *world = (s_physics_world_view *)g_physics_simulation_world;
-	local_0.field_c = active ? &world->active_islands : &world->inactive_islands;
+	local_0.islands = active ? &world->active_islands : &world->inactive_islands;
 	local_0.best_priority = 0x80000000;
 	local_0.candidate_object_index = NONE;
 	local_0.did_evict = false;
@@ -991,9 +991,9 @@ bool havok_evict_object(long attempt, bool active, bool any_object, bool even_if
 			}
 		}
 	}
-	for (local_0.island_index = 0; local_0.island_index < local_0.field_c->count; local_0.island_index++)
+	for (local_0.island_index = 0; local_0.island_index < local_0.islands->count; local_0.island_index++)
 	{
-		c_havok_body_group *island = local_0.field_c->data[local_0.island_index];
+		c_havok_body_group *island = local_0.islands->data[local_0.island_index];
 
 		for (i = 0; i < island->m_entity_count; i++)
 		{

@@ -65,7 +65,7 @@ void c_saved_variant_menu::handle_item(s_controller_reference **controller, long
 	s_variant_item *entry = &((s_variant_item *)data->data)[*item & 0xffff];
 	byte name[0x100];
 	long selected = entry->variant;
-	if (selected != NONE && !(flag_a && (bool)(((dword)entry->variant >> 21) & 1)))
+	if (selected != NONE && !(is_edit_mode && (bool)(((dword)entry->variant >> 21) & 1)))
 	{
 		if (entry->load_status != NONE)
 		{
@@ -73,7 +73,7 @@ void c_saved_variant_menu::handle_item(s_controller_reference **controller, long
 			if (game_variant_load(selected, &variant))
 			{
 				s_screen_parameters parameters;
-				if (flag_a)
+				if (is_edit_mode)
 				{
 					g_game_variant_edit_file_index = entry->variant;
 					g_game_variant_edit_buffer = variant;
@@ -82,7 +82,7 @@ void c_saved_variant_menu::handle_item(s_controller_reference **controller, long
 						3, 4, (long)actions_screen_load_game_variant);
 					parameters.load(&parameters);
 				}
-				else if (flag_b)
+				else if (opens_map_selection)
 				{
 					parameters.field_c = 0;
 					screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index,
@@ -96,7 +96,7 @@ void c_saved_variant_menu::handle_item(s_controller_reference **controller, long
 				}
 				return;
 			}
-			flag_c = true;
+			refreshes_after_deletion = true;
 			g_saved_variant_delete_index = entry->variant;
 		}
 		else g_saved_variant_delete_index = selected;
@@ -153,8 +153,8 @@ public:
 
 	c_saved_variant_menu list;
 	long game_type;
-	bool flag_a;
-	bool flag_b;
+	bool is_edit_mode;
+	bool opens_map_selection;
 };
 
 c_ui_screen *__stdcall variant_slayer_screen_load_edit(s_screen_parameters *parameters);
@@ -184,8 +184,8 @@ c_custom_game_profile_screen::c_custom_game_profile_screen(long screen_id, long 
 	c_screen_with_menu(screen_id, a, b, user_flags, &list),
 	list(user_flags),
 	game_type(1),
-	flag_a(false),
-	flag_b(false)
+	is_edit_mode(false),
+	opens_map_selection(false)
 {
 }
 
@@ -193,8 +193,8 @@ c_custom_game_profile_screen::c_custom_game_profile_screen(long screen_id, long 
 void c_custom_game_profile_screen::v17()
 {
 	list.game_type = game_type;
-	list.flag_a = flag_a;
-	list.flag_b = flag_b;
+	list.is_edit_mode = is_edit_mode;
+	list.opens_map_selection = opens_map_selection;
 }
 
 // Lists the variants of one game type and opens the action for the selected entry.
@@ -210,9 +210,9 @@ c_saved_variant_menu::c_saved_variant_menu(word user_flags) :
 	game_type(1),
 	value49a0(NONE),
 	previous_edit_file_index(NONE),
-	flag_a(false),
-	flag_b(false),
-	flag_c(false),
+	is_edit_mode(false),
+	opens_map_selection(false),
+	refreshes_after_deletion(false),
 	handler(this, (list_item_method)&c_saved_variant_menu::handle_item)
 {
 	data = user_interface_data_new("custom game profile list", 0x1066, sizeof(s_variant_item));
@@ -226,7 +226,7 @@ void c_saved_variant_menu::v1()
 	fill_and_select_first();
 	game_variant_commit_changes();
 	((c_widget *)this)->c_widget::v9();
-	if (!flag_a && !flag_b)
+	if (!is_edit_mode && !opens_map_selection)
 	{
 		select_last_variant();
 	}
@@ -299,10 +299,10 @@ void c_saved_variant_menu::v20(c_ui_widget *item, long unused)
 // @retail 0x2ca091
 void c_saved_variant_menu::v3()
 {
-	if (previous_edit_file_index != NONE && g_game_variant_edit_file_index == NONE || flag_c && g_saved_variant_delete_index == NONE)
+	if (previous_edit_file_index != NONE && g_game_variant_edit_file_index == NONE || refreshes_after_deletion && g_saved_variant_delete_index == NONE)
 	{
 		fill_and_keep_focus();
-		flag_c = false;
+		refreshes_after_deletion = false;
 	}
 	previous_edit_file_index = g_game_variant_edit_file_index;
 	((c_widget *)this)->c_widget::v11();
@@ -341,37 +341,37 @@ screen_load_proc c_custom_game_profile_screen::get_load_proc()
                 if (game_type != 5) {
                     if (game_type > 7) {
                         if (game_type != 8) {
-                            if (flag_a) return variant_territories_screen_load_edit;
-                            if (flag_b) return variant_territories_screen_load_maps;
+                            if (is_edit_mode) return variant_territories_screen_load_edit;
+                            if (opens_map_selection) return variant_territories_screen_load_maps;
                             return variant_territories_screen_load_squad;
                         } else {
-                            if (flag_a) return variant_assault_screen_load_edit;
-                            if (flag_b) return variant_assault_screen_load_maps;
+                            if (is_edit_mode) return variant_assault_screen_load_edit;
+                            if (opens_map_selection) return variant_assault_screen_load_maps;
                             return variant_assault_screen_load_squad;
                         }
                     } else {
-                        if (flag_a) return variant_ctf_screen_load_edit;
-                        if (flag_b) return variant_ctf_screen_load_maps;
+                        if (is_edit_mode) return variant_ctf_screen_load_edit;
+                        if (opens_map_selection) return variant_ctf_screen_load_maps;
                         return variant_ctf_screen_load_squad;
                     }
                 } else {
-                    if (flag_a) return variant_juggernaut_screen_load_edit;
-                    if (flag_b) return variant_juggernaut_screen_load_maps;
+                    if (is_edit_mode) return variant_juggernaut_screen_load_edit;
+                    if (opens_map_selection) return variant_juggernaut_screen_load_maps;
                     return variant_juggernaut_screen_load_squad;
                 }
             } else {
-                if (flag_a) return variant_oddball_screen_load_edit;
-                if (flag_b) return variant_oddball_screen_load_maps;
+                if (is_edit_mode) return variant_oddball_screen_load_edit;
+                if (opens_map_selection) return variant_oddball_screen_load_maps;
                 return variant_oddball_screen_load_squad;
             }
         } else {
-            if (flag_a) return variant_hill_screen_load_edit;
-            if (flag_b) return variant_hill_screen_load_maps;
+            if (is_edit_mode) return variant_hill_screen_load_edit;
+            if (opens_map_selection) return variant_hill_screen_load_maps;
             return variant_hill_screen_load_squad;
         }
     } else {
-        if (flag_a) return variant_slayer_screen_load_edit;
-        if (flag_b) return variant_slayer_screen_load_maps;
+        if (is_edit_mode) return variant_slayer_screen_load_edit;
+        if (opens_map_selection) return variant_slayer_screen_load_maps;
         return variant_slayer_screen_load_squad;
     }
 }
@@ -386,8 +386,8 @@ c_ui_screen *__stdcall variant_slayer_screen_load_edit(s_screen_parameters *para
 
 	screen->is_heap_allocated = true;
 	screen->game_type = 1;
-	screen->flag_a = true;
-	screen->flag_b = false;
+	screen->is_edit_mode = true;
+	screen->opens_map_selection = false;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -400,8 +400,8 @@ c_ui_screen *__stdcall variant_slayer_screen_load_squad(s_screen_parameters *par
 
 	screen->is_heap_allocated = true;
 	screen->game_type = 1;
-	screen->flag_a = false;
-	screen->flag_b = false;
+	screen->is_edit_mode = false;
+	screen->opens_map_selection = false;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -414,8 +414,8 @@ c_ui_screen *__stdcall variant_slayer_screen_load_maps(s_screen_parameters *para
 
 	screen->is_heap_allocated = true;
 	screen->game_type = 1;
-	screen->flag_a = false;
-	screen->flag_b = true;
+	screen->is_edit_mode = false;
+	screen->opens_map_selection = true;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -428,8 +428,8 @@ c_ui_screen *__stdcall variant_hill_screen_load_edit(s_screen_parameters *parame
 
 	screen->is_heap_allocated = true;
 	screen->game_type = 2;
-	screen->flag_a = true;
-	screen->flag_b = false;
+	screen->is_edit_mode = true;
+	screen->opens_map_selection = false;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -442,8 +442,8 @@ c_ui_screen *__stdcall variant_hill_screen_load_squad(s_screen_parameters *param
 
 	screen->is_heap_allocated = true;
 	screen->game_type = 2;
-	screen->flag_a = false;
-	screen->flag_b = false;
+	screen->is_edit_mode = false;
+	screen->opens_map_selection = false;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -456,8 +456,8 @@ c_ui_screen *__stdcall variant_hill_screen_load_maps(s_screen_parameters *parame
 
 	screen->is_heap_allocated = true;
 	screen->game_type = 2;
-	screen->flag_a = false;
-	screen->flag_b = true;
+	screen->is_edit_mode = false;
+	screen->opens_map_selection = true;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -470,8 +470,8 @@ c_ui_screen *__stdcall variant_oddball_screen_load_edit(s_screen_parameters *par
 
 	screen->is_heap_allocated = true;
 	screen->game_type = 4;
-	screen->flag_a = true;
-	screen->flag_b = false;
+	screen->is_edit_mode = true;
+	screen->opens_map_selection = false;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -484,8 +484,8 @@ c_ui_screen *__stdcall variant_oddball_screen_load_squad(s_screen_parameters *pa
 
 	screen->is_heap_allocated = true;
 	screen->game_type = 4;
-	screen->flag_a = false;
-	screen->flag_b = false;
+	screen->is_edit_mode = false;
+	screen->opens_map_selection = false;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -498,8 +498,8 @@ c_ui_screen *__stdcall variant_oddball_screen_load_maps(s_screen_parameters *par
 
 	screen->is_heap_allocated = true;
 	screen->game_type = 4;
-	screen->flag_a = false;
-	screen->flag_b = true;
+	screen->is_edit_mode = false;
+	screen->opens_map_selection = true;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -512,8 +512,8 @@ c_ui_screen *__stdcall variant_juggernaut_screen_load_edit(s_screen_parameters *
 
 	screen->is_heap_allocated = true;
 	screen->game_type = 5;
-	screen->flag_a = true;
-	screen->flag_b = false;
+	screen->is_edit_mode = true;
+	screen->opens_map_selection = false;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -526,8 +526,8 @@ c_ui_screen *__stdcall variant_juggernaut_screen_load_squad(s_screen_parameters 
 
 	screen->is_heap_allocated = true;
 	screen->game_type = 5;
-	screen->flag_a = false;
-	screen->flag_b = false;
+	screen->is_edit_mode = false;
+	screen->opens_map_selection = false;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -540,8 +540,8 @@ c_ui_screen *__stdcall variant_juggernaut_screen_load_maps(s_screen_parameters *
 
 	screen->is_heap_allocated = true;
 	screen->game_type = 5;
-	screen->flag_a = false;
-	screen->flag_b = true;
+	screen->is_edit_mode = false;
+	screen->opens_map_selection = true;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -554,8 +554,8 @@ c_ui_screen *__stdcall variant_ctf_screen_load_edit(s_screen_parameters *paramet
 
 	screen->is_heap_allocated = true;
 	screen->game_type = 7;
-	screen->flag_a = true;
-	screen->flag_b = false;
+	screen->is_edit_mode = true;
+	screen->opens_map_selection = false;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -568,8 +568,8 @@ c_ui_screen *__stdcall variant_ctf_screen_load_squad(s_screen_parameters *parame
 
 	screen->is_heap_allocated = true;
 	screen->game_type = 7;
-	screen->flag_a = false;
-	screen->flag_b = false;
+	screen->is_edit_mode = false;
+	screen->opens_map_selection = false;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -582,8 +582,8 @@ c_ui_screen *__stdcall variant_ctf_screen_load_maps(s_screen_parameters *paramet
 
 	screen->is_heap_allocated = true;
 	screen->game_type = 7;
-	screen->flag_a = false;
-	screen->flag_b = true;
+	screen->is_edit_mode = false;
+	screen->opens_map_selection = true;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -596,8 +596,8 @@ c_ui_screen *__stdcall variant_assault_screen_load_edit(s_screen_parameters *par
 
 	screen->is_heap_allocated = true;
 	screen->game_type = 8;
-	screen->flag_a = true;
-	screen->flag_b = false;
+	screen->is_edit_mode = true;
+	screen->opens_map_selection = false;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -610,8 +610,8 @@ c_ui_screen *__stdcall variant_assault_screen_load_squad(s_screen_parameters *pa
 
 	screen->is_heap_allocated = true;
 	screen->game_type = 8;
-	screen->flag_a = false;
-	screen->flag_b = false;
+	screen->is_edit_mode = false;
+	screen->opens_map_selection = false;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -624,8 +624,8 @@ c_ui_screen *__stdcall variant_assault_screen_load_maps(s_screen_parameters *par
 
 	screen->is_heap_allocated = true;
 	screen->game_type = 8;
-	screen->flag_a = false;
-	screen->flag_b = true;
+	screen->is_edit_mode = false;
+	screen->opens_map_selection = true;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -638,8 +638,8 @@ c_ui_screen *__stdcall variant_territories_screen_load_edit(s_screen_parameters 
 
 	screen->is_heap_allocated = true;
 	screen->game_type = 9;
-	screen->flag_a = true;
-	screen->flag_b = false;
+	screen->is_edit_mode = true;
+	screen->opens_map_selection = false;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -652,8 +652,8 @@ c_ui_screen *__stdcall variant_territories_screen_load_squad(s_screen_parameters
 
 	screen->is_heap_allocated = true;
 	screen->game_type = 9;
-	screen->flag_a = false;
-	screen->flag_b = false;
+	screen->is_edit_mode = false;
+	screen->opens_map_selection = false;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -666,8 +666,8 @@ c_ui_screen *__stdcall variant_territories_screen_load_maps(s_screen_parameters 
 
 	screen->is_heap_allocated = true;
 	screen->game_type = 9;
-	screen->flag_a = false;
-	screen->flag_b = true;
+	screen->is_edit_mode = false;
+	screen->opens_map_selection = true;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -688,7 +688,7 @@ void c_saved_variant_menu::fill()
     saved_game_list_by_type(get_controller_index(), game_type, &count, indices, true);
     record_pool_release_all(data);
     memset(variants, 0xff, sizeof(variants));
-    if (flag_a)
+    if (is_edit_mode)
     {
         long index = record_pool_allocate(data);
         s_variant_item *item = &((s_variant_item *)data->data)[index & 0xffff];

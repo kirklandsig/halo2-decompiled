@@ -7,7 +7,7 @@ struct s_swarm_perception_member
 {
 	word attachment_flags;
 	byte field_2[0xa];
-	long field_c;
+	long next_creature_index;
 	long field_10;
 	point3f position;
 };
@@ -15,7 +15,7 @@ struct s_swarm_perception_member
 struct s_swarm_observer_context
 {
 	byte field_0[0xc];
-	point3f field_c;
+	point3f position;
 };
 
 struct s_actor_object_sample;
@@ -40,7 +40,7 @@ __forceinline s_handler_object_view *swarm_perception_iterator_next(s_ai_object_
 		arg_0->index = arg_0->next_index;
 		s_swarm_perception_member *local_1;
 		if (!local_0->creature_controller_type && (local_1 = (s_swarm_perception_member *)((byte *)local_0 + local_0->ai_offset)) != NULL)
-			arg_0->next_index = local_1->field_c;
+			arg_0->next_index = local_1->next_creature_index;
 		else
 			arg_0->next_index = NONE;
 	}
@@ -102,7 +102,7 @@ long swarm_choose_tracked_creature(long arg_0, s_swarm_observer_context const *a
 	while ((local_3 = swarm_perception_iterator_next(&local_0)) != NULL)
 	{
 		s_swarm_perception_member *local_4 = swarm_get_perception_member(local_3);
-		real local_8 = swarm_target_distance_squared(&arg_1->field_c, &local_4->position);
+		real local_8 = swarm_target_distance_squared(&arg_1->position, &local_4->position);
 		if (local_4->attachment_flags & 1)
 			local_8 *= 2.25f;
 		else if (local_0.index == arg_2)

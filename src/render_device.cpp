@@ -6273,7 +6273,7 @@ void lens_flares_render_additive()
 struct s_sprite_strip_point
 {
     point3f position;
-    real field_c;
+    real half_width;
     real half_height;
     dword color;
 };
@@ -6402,7 +6402,7 @@ bool __stdcall sprite_strip_draw(long tag, s_sprite_strip_point const *points, l
                         transforms[3].rows[1].z = 0.0f;
                         transforms[3].rows[1].w = 0.0f;
                         D3DDevice_SetVertexShaderConstant(-78, transforms, 8);
-                        real width = points[i].field_c > points[i].half_height ? points[i].field_c : points[i].half_height;
+                        real width = points[i].half_width > points[i].half_height ? points[i].half_width : points[i].half_height;
                         sprite_draw_at_depth(&position, adjusted_depth, width * scale, points[i].half_height * scale,
                             rotations[i].x, rotations[i].y, points[i].color);
                     }
@@ -6410,7 +6410,7 @@ bool __stdcall sprite_strip_draw(long tag, s_sprite_strip_point const *points, l
             }
             else
             {
-                real const &span = points[i].field_c;
+                real const &span = points[i].half_width;
                 real const &radius = points[i].half_height;
                 real width = span > radius ? span : radius;
                 sprite_draw(&points[i].position, width, radius,
@@ -6798,7 +6798,7 @@ void __stdcall light_beam_draw(void *payload)
                 point3f point;
                 point_offset_along_vector(&state->position, &state->first, length, &point);
                 points[i].position = point;
-                points[i].field_c = width * output[0];
+                points[i].half_width = width * output[0];
                 points[i].half_height = width * output[1];
                 points[i].color = pack_color4f(&colour);
             }

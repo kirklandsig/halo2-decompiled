@@ -848,7 +848,7 @@ static void port_test(void)
 	for (int i = 0; i < 6; i++)
 	{
 		memset(port_motion, 0, sizeof(port_motion));
-		memcpy(&motion->field_c, &steps[i][0], 4);
+		memcpy(&motion->sweep_radius, &steps[i][0], 4);
 #if PORT_RESULT_TEST == 13
 		memset(&result, 0, sizeof(result));
 		for (int j = 0; j < 3; j++)

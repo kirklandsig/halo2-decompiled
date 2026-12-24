@@ -617,8 +617,8 @@ struct s_line_b
 
 struct s_line_list
 {
-	short count_a;
-	short count_b;
+	short sphere_count;
+	short cylinder_count;
 	byte unknown04[4];
 	s_line_a lines_a[0x100];
 	s_line_b lines_b[0x100];
@@ -635,9 +635,9 @@ PRIVATE inline void collision_set_capsule_point(point3f *arg_0, real arg_1, real
 // @retail 0x244ca0
 void collision_add_vertical_capsule(real height, real radius, s_line_list *list, long a, long b, long c, byte d, byte e, point3f const *position, short f)
 {
-	if (list->count_a < 0x100)
+	if (list->sphere_count < 0x100)
 	{
-		s_line_a *line = &list->lines_a[list->count_a++];
+		s_line_a *line = &list->lines_a[list->sphere_count++];
 
 		line->a = a;
 		line->b = b;
@@ -653,9 +653,9 @@ void collision_add_vertical_capsule(real height, real radius, s_line_list *list,
 	{
 		real z = position->z - height;
 
-		if (list->count_a < 0x100)
+		if (list->sphere_count < 0x100)
 		{
-			s_line_a *line = &list->lines_a[list->count_a++];
+			s_line_a *line = &list->lines_a[list->sphere_count++];
 
 			line->a = a;
 			line->b = b;
@@ -667,9 +667,9 @@ void collision_add_vertical_capsule(real height, real radius, s_line_list *list,
 			line->radius = radius;
 		}
 
-		if (list->count_b < 0x100)
+		if (list->cylinder_count < 0x100)
 		{
-			s_line_b *line = &list->lines_b[list->count_b++];
+			s_line_b *line = &list->lines_b[list->cylinder_count++];
 
 			line->a = a;
 			line->b = b;
@@ -2033,7 +2033,7 @@ struct s_ctf_object_placement_view
 {
 	dword field_0;
 	dword field_4 : 8;
-	dword field_c : 1;
+	dword is_in_clusters : 1;
 	dword field_d : 23;
 };
 
@@ -2129,7 +2129,7 @@ void __stdcall ctf_objective_update(long arg_0)
 
 				if (g_ctf_objective_table->d[local_2] == 0)
 				{
-					if (!local_8 && TEST_FIELD_BIT(((s_ctf_object_placement_view const *)local_0)->field_c))
+					if (!local_8 && TEST_FIELD_BIT(((s_ctf_object_placement_view const *)local_0)->is_in_clusters))
 					{
 						if (!(ctf_options()->engine_type == 9 && (g_ctf_objective_table->flags[local_2] & 2)) && (g_ctf_objective_table->flags[local_2] & 1))
 						{

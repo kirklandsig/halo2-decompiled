@@ -7,7 +7,7 @@ struct s_havok_pending_island
 	hkRigidBody **bodies;
 	long body_count;
 	byte field_44[0x6a];
-	bool field_ae;
+	bool needs_recovery;
 };
 
 struct s_havok_island_array
@@ -66,12 +66,12 @@ void havok_recover_pending_islands()
 			for (long island_index = 0; island_index < local_3->island_count; island_index++)
 			{
 				s_havok_pending_island *local_5 = local_3->islands[island_index];
-				if (!local_5->field_ae)
+				if (!local_5->needs_recovery)
 					continue;
 				island_index--;
 				do
 				{
-					local_5->field_ae = false;
+					local_5->needs_recovery = false;
 					long local_7 = 0;
 					long local_8 = 0;
 					long local_9 = 0;

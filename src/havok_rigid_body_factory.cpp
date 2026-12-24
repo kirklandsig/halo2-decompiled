@@ -28,7 +28,7 @@ public:
 struct s_havok_shape_wrapper : c_havok_shape_type
 {
  byte field_4[8];
- s_havok_shape_wrapper *field_c;
+ s_havok_shape_wrapper *wrapped_shape;
  hkTransform local_transform;
 };
 
@@ -53,7 +53,7 @@ struct s_havok_body_description
  long collision_filter;
  s_havok_shape_wrapper *collision_shape;
  long field_8;
- void *field_c;
+ void *properties;
  long field_10;
  dword property_capacity_and_flags;
  byte field_18[8];
@@ -62,13 +62,13 @@ struct s_havok_body_description
  byte field_40[0x20];
  hkRotation rotational_inertia_matrix;
  hkVector4 local_center_of_mass;
- real inertial_mass, linear_damping, angular_damping, field_ac, restitution;
+ real inertial_mass, linear_damping, angular_damping, friction, restitution;
  byte dynamics_mode;
  s_havok_body_description();
  ~s_havok_body_description()
  {
   if (!(property_capacity_and_flags & 0x80000000))
-   g_havok_memory_allocator->allocate((long)field_c, (property_capacity_and_flags & 0x7fffffff) * 8, 0x12);
+   g_havok_memory_allocator->allocate((long)properties, (property_capacity_and_flags & 0x7fffffff) * 8, 0x12);
  }
 };
 class c_havok_rigid_body
@@ -105,7 +105,7 @@ c_havok_rigid_body *havok_component_create_rigid_body(s_havok_component *arg_0, 
  if (arg_11 == 10) local_0 = 0x802;
  ((s_havok_rotation_quaternion *)&local_2)->havok_quaternion_normalize();
  local_1.local_center_of_mass = *arg_4;
- local_1.field_ac = arg_5;
+ local_1.friction = arg_5;
  local_1.restitution = arg_6;
  local_1.rotational_inertia_matrix = **local_8;
  local_1.inertial_mass = arg_8;
@@ -117,11 +117,11 @@ c_havok_rigid_body *havok_component_create_rigid_body(s_havok_component *arg_0, 
  local_1.linear_damping = arg_13;
  local_1.angular_damping = arg_14;
  if (!arg_3 && local_1.collision_shape->havok_shape_get_kind() == 0x13)
-  local_1.collision_shape = local_1.collision_shape->field_c;
+  local_1.collision_shape = local_1.collision_shape->wrapped_shape;
  if (arg_2 && local_1.collision_shape->havok_shape_get_kind() == 0x15)
  {
   s_havok_shape_wrapper *local_4 = local_1.collision_shape;
-  local_1.collision_shape = local_4->field_c;
+  local_1.collision_shape = local_4->wrapped_shape;
   s_extent_transform local_5;
   local_5.compose((const s_extent_transform *)arg_10, (const s_extent_transform *)&local_4->local_transform);
   local_1.position.m_quad = local_5.rows[3];

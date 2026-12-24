@@ -64,7 +64,7 @@ short actor_get_target_threat_level(s_actor_view *actor);
 short __stdcall actor_behavior_tracking_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_slot_24_data *state = (s_slot_24_data *)slot->unknownc;
+	s_slot_24_data *state = (s_slot_24_data *)slot->local_variables;
 	short result = g_actor_behavior_result_continue;
 
 	if (state->is_finished)
@@ -121,7 +121,7 @@ bool actor_set_point_goal(long actor_index, s_path_node_position const *point, l
 // @retail 0x1b2770
 bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 {
-	s_slot_24_data *state = (s_slot_24_data *)slot->unknownc;
+	s_slot_24_data *state = (s_slot_24_data *)slot->local_variables;
 	s_actor_view *actor = actor_get(actor_index);
 	s_prop_node_view *node = prop_node_get(actor_get(actor_index)->prop_index);
 	s_prop_view_fields *view = prop_node_view(node);
@@ -240,7 +240,7 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 // @retail 0x1b2bb0
 void __stdcall actor_behavior_tracking_trail_aim(long actor_index, s_slot *slot)
 {
-	s_slot_24_data *state = (s_slot_24_data *)slot->unknownc;
+	s_slot_24_data *state = (s_slot_24_data *)slot->local_variables;
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (actor->prop_index != NONE)
@@ -300,7 +300,7 @@ bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot)
 {
     volatile bool result = true;
     s_actor_view *actor = actor_get(actor_index);
-    s_slot_24_data *state = (s_slot_24_data *)slot->unknownc;
+    s_slot_24_data *state = (s_slot_24_data *)slot->local_variables;
     s_prop_node_view *node = prop_node_get(actor->prop_index);
     s_prop_state_view *target_observation = prop_node_state(node);
     s_prop_view_fields *view = prop_node_view(node);

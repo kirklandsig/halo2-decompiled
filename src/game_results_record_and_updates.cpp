@@ -167,7 +167,7 @@ void game_results_take_snapshot(s_input_record *record)
 	byte flag8 = g_game_results_ended_at.flag;
 	record->has_end_time = flag8;
 	if (flag8)
-		record->valuec = g_game_results_ended_at.value;
+		record->end_time = g_game_results_ended_at.value;
 	record->is_final = g_game_results_final;
 	memcpy(record->devices, input_device(0), sizeof(record->devices));
 	memcpy(record->groups, &g_game_results_counters, sizeof(g_game_results_counters));
@@ -223,7 +223,7 @@ void game_results_update_encode(s_bitstream *stream, void *results)
 		bitstream_write_buffer(stream, &update->start_time, 32);
 	stream_write_bit(stream, update->is_final);
 	if (update->is_final)
-		bitstream_write_buffer(stream, &update->valuec, 32);
+		bitstream_write_buffer(stream, &update->end_time, 32);
 
 	for (i = 0; i < 16; i++)
 	{
@@ -348,7 +348,7 @@ byte game_results_update_decode(s_bitstream *stream, void *results)
 		bitstream_read_buffer(stream, &update->start_time, 32);
 	update->is_final = bitstream_read_flag(stream);
 	if (update->is_final)
-		bitstream_read_buffer(stream, &update->valuec, 32);
+		bitstream_read_buffer(stream, &update->end_time, 32);
 
 	for (i = 0; i < 16; i++)
 	{
@@ -486,7 +486,7 @@ void __stdcall game_results_build_update(s_input_record const *previous, s_input
 		update->start_time = current->start_time;
 	update->is_final = current->is_final;
 	if (update->is_final)
-		update->valuec = current->valuec;
+		update->end_time = current->end_time;
 
 	for (i = 0; i < 16; i++)
 	{
@@ -611,7 +611,7 @@ void game_results_apply_update(s_input_record *record, s_input_update *update)
 		record->start_time = update->start_time;
 	record->is_final = update->is_final;
 	if (record->is_final)
-		record->valuec = update->valuec;
+		record->end_time = update->end_time;
 
 	for (long i = 0; i < 16; i++)
 	{
@@ -1180,7 +1180,7 @@ void game_results_load_snapshot(s_input_record *record)
 		g_game_results_began_at.flag = record->has_start_time;
 		g_game_results_began_at.value = record->start_time;
 		g_game_results_ended_at.flag = record->has_end_time;
-		g_game_results_ended_at.value = record->valuec;
+		g_game_results_ended_at.value = record->end_time;
 		memcpy(input_device(0), record->devices, sizeof(record->devices));
 		memcpy(&g_game_results_counters, record->groups, sizeof(g_game_results_counters));
 		memcpy(g_game_results_teams, record->entries, sizeof(record->entries));

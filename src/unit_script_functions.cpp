@@ -507,8 +507,8 @@ void unit_enter_seat_with_label(long unit_index, long vehicle_index, long label)
 						request.type = 0x1c;
 						request.vehicle_entry.object_index = vehicle_index;
 						request.vehicle_entry.seat_index = seat_index;
-						request.vehicle_entry.unknowna = false;
-						request.vehicle_entry.unknownb = false;
+						request.vehicle_entry.skips_entry_animation = false;
+						request.vehicle_entry.forces_seat_entry = false;
 						unit_request_dispatch(unit_index, &request);
 						break;
 					}
@@ -612,8 +612,8 @@ short vehicle_load_units_from_list(long vehicle_index, long filter_range, long l
 							request.type = 0x1c;
 							request.vehicle_entry.object_index = seat->object_index;
 							request.vehicle_entry.seat_index = seat->seat_index;
-							request.vehicle_entry.unknowna = false;
-							request.vehicle_entry.unknownb = false;
+							request.vehicle_entry.skips_entry_animation = false;
+							request.vehicle_entry.forces_seat_entry = false;
 							if (unit_request_dispatch(object_index, &request))
 							{
 								seat->object_index = NONE;

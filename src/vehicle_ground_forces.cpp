@@ -175,8 +175,8 @@ struct s_impact
 	byte unknown00[8];
 	short reference_count;
 	byte unknown0a[3];
-	char unknownd;
-	bool unknowne;
+	char ground_contact_index;
+	bool is_shared_sound;
 	byte unknown0f[0x2c - 0xf];
 	c_surface_material_index material_a;
 	c_surface_material_index material_b;
@@ -624,7 +624,7 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 		long impact_index = havok_impact_list_get(component->impact_list_index)->impact_indices[i];
 		s_impact *impact = impact_get(impact_index);
 
-		if (impact->unknowne)
+		if (impact->is_shared_sound)
 		{
 			bool active = false;
 
@@ -639,7 +639,7 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 					{
 						s_impact *other = impact_get(havok_impact_list_get(component->impact_list_index)->impact_indices[j]);
 
-						if (other->unknownd != NONE && !other->unknowne &&
+						if (other->ground_contact_index != NONE && !other->is_shared_sound &&
 							other->material_a == c_surface_material_index(impact->material_a) &&
 							other->material_b == c_surface_material_index(impact->material_b))
 						{

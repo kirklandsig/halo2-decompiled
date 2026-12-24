@@ -55,7 +55,7 @@ struct c_shape_first_vector
 // radius at +0xc. Derived shapes provide the support vertex used by reach.
 struct __declspec(novtable) c_convex_shape : c_model_shape
 {
-	union { float radius; long field_c; };
+	union { float radius; long collision_radius; };
 
 	c_convex_shape() {}
 	c_convex_shape(word references) : c_model_shape(references) {}

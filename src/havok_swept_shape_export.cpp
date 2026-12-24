@@ -19,7 +19,7 @@ public:
 struct s_havok_swept_shape_values : s_havok_rounded_shape_values
 {
 	long wrapped_target;
-	long field_c;
+	long speed_threshold;
 	long speed_reduction;
 };
 
@@ -41,6 +41,6 @@ void c_havok_swept_shape_values_view::havok_swept_shape_get_settings(s_havok_swe
 {
 	havok_shape_export_common_fields(out);
 	out->wrapped_target = wrapped_target;
-	out->field_c = speed_threshold;
+	out->speed_threshold = speed_threshold;
 	out->speed_reduction = speed_reduction;
 }

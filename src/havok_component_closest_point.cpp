@@ -71,7 +71,7 @@ public:
 struct s_havok_query_body_view
 {
  byte field_0[0xc];
- c_havok_query_shape_view *field_c;
+ c_havok_query_shape_view *collision_shape;
  byte field_10[0x30];
  byte is_immovable;
 };
@@ -107,7 +107,7 @@ struct __declspec(align(16)) s_havok_distance_context
 struct s_havok_query_world_view
 {
  byte field_0[0xcc];
- s_havok_distance_context *field_cc;
+ s_havok_distance_context *collision_settings;
 };
 struct s_havok_distance_contact
 {
@@ -128,7 +128,7 @@ struct s_havok_distance_collector
 // @retail 0x183910
 bool havok_component_find_closest_point(long arg_0, point3f const *arg_1, point3f *arg_2, vector3f *arg_3)
 {
- s_havok_distance_context *p = ((s_havok_query_world_view *)g_physics_simulation_world)->field_cc;
+ s_havok_distance_context *p = ((s_havok_query_world_view *)g_physics_simulation_world)->collision_settings;
  s_havok_distance_context local_0 = *p;
  s_havok_query_component_view *local_1 = &((s_havok_query_component_view *)g_havok_components->data)[arg_0 & 0xffff];
  bool local_2 = false;
@@ -163,7 +163,7 @@ bool havok_component_find_closest_point(long arg_0, point3f const *arg_1, point3
     local_10.entries.capacity_and_flags = 0x80000008;
     local_10.entries.count = 0;
     local_10.maximum = FLT_MAX;
-    c_havok_query_shape_view **local_12 = &local_1->rigid_bodies[local_8].rigid_body->field_c;
+    c_havok_query_shape_view **local_12 = &local_1->rigid_bodies[local_8].rigid_body->collision_shape;
     long local_13 = (*local_12)->function_5();
     long local_14 = local_6->function_5();
     local_0.dispatcher->closest_point_queries[local_14][local_13]((byte *)&local_5 + 0xc, local_12, &local_0, &local_10);

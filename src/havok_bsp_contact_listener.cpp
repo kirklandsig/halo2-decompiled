@@ -21,7 +21,7 @@ struct s_havok_bsp_collision_body
 {
 	c_havok_bsp_triangle_view *collision_shape;
 	byte field_4[8];
-	s_havok_bsp_collision_body *field_c;
+	s_havok_bsp_collision_body *parent;
 	byte field_10[8];
 	long owner_kind;
 	long field_1c;
@@ -34,7 +34,7 @@ struct s_havok_bsp_contact_event
 	long field_0;
 	void *contact_manager;
 	s_havok_bsp_collision_body *first_body;
-	s_havok_bsp_collision_body *field_c;
+	s_havok_bsp_collision_body *second_body;
 	void *receiving_entity;
 };
 
@@ -58,7 +58,7 @@ __forceinline hkEntity *s_havok_bsp_collision_body::havok_bsp_get_root_entity()
 	s_havok_bsp_collision_body *local_0 = this;
 	for (;;)
 	{
-		s_havok_bsp_collision_body *const &next = local_0->field_c;
+		s_havok_bsp_collision_body *const &next = local_0->parent;
 		if (!next)
 			break;
 		local_0 = next;
@@ -72,12 +72,12 @@ void c_havok_bsp_contact_listener::havok_bsp_on_contact(s_havok_bsp_contact_even
 {
 	s_havok_bsp_collision_body *const &local_6 = arg_0->first_body;
 	hkEntity *local_0 = local_6->havok_bsp_get_root_entity();
-	hkEntity *local_1 = arg_0->field_c->havok_bsp_get_root_entity();
+	hkEntity *local_1 = arg_0->second_body->havok_bsp_get_root_entity();
 	if (local_0 && local_1 && *((byte *)local_0 + 0x48) == 1 && *((byte *)local_1 + 0x48) == 1 &&
-		(local_6->collision_shape->havok_bsp_get_shape_type() == 0x18 || arg_0->field_c->collision_shape->havok_bsp_get_shape_type() == 0x18))
+		(local_6->collision_shape->havok_bsp_get_shape_type() == 0x18 || arg_0->second_body->collision_shape->havok_bsp_get_shape_type() == 0x18))
 	{
 		bool local_2 = arg_0->first_body->collision_shape->havok_bsp_get_shape_type() != 0x18;
-		c_havok_bsp_triangle_view *local_3 = local_2 ? arg_0->field_c->collision_shape : arg_0->first_body->collision_shape;
+		c_havok_bsp_triangle_view *local_3 = local_2 ? arg_0->second_body->collision_shape : arg_0->first_body->collision_shape;
 		hkEntity *entity = local_0;
 		if (!local_2)
 			entity = local_1;

@@ -53,7 +53,7 @@ short __stdcall actor_behavior_retreat_priority(long actor_index)
 bool __stdcall actor_behavior_retreat_start(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_slot_3a_data *state = (s_slot_3a_data *)slot->unknownc;
+	s_slot_3a_data *state = (s_slot_3a_data *)slot->local_variables;
 	bool result = false;
 
 	actor->uses_search_areas = false;

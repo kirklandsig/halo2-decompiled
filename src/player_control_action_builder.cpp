@@ -63,7 +63,7 @@ struct s_player_input_sample
 {
     vector2f movement; /* a pair of angles */
     real main_fire_pressure;
-    real field_c;
+    real offhand_fire_pressure;
     real yaw_delta;
     real pitch_delta;
     dword action_buttons;
@@ -111,7 +111,7 @@ struct s_player_control_action_output
     dword action_buttons;
     real facing_yaw;
     real facing_pitch;
-    real field_c;
+    real move_forward;
     real move_left;
     real main_fire_pressure;
     real offhand_fire_pressure;
@@ -313,7 +313,7 @@ void __stdcall player_control_build_action(long arg_0, real arg_1, real arg_2, s
     local_1->interaction_flags = local_3.interaction_flags;
     local_1->movement = local_3.movement;
     local_1->main_fire_pressure = local_3.main_fire_pressure;
-    local_1->offhand_fire_pressure = local_3.field_c;
+    local_1->offhand_fire_pressure = local_3.offhand_fire_pressure;
     if (local_1->unit_index != NONE)
     {
         s_player_control_object_header *local_4 = (s_player_control_object_header *)g_object_headers->data + (local_1->unit_index & 0xffff);
@@ -338,7 +338,7 @@ void __stdcall player_control_build_action(long arg_0, real arg_1, real arg_2, s
     local_4->desired_weapons = *(long *)&local_1->weapon_set_identifier;
     local_4->next_grenade_index = local_1->next_grenade_index;
     local_4->desired_zoom_level = local_1->desired_zoom_level;
-    local_4->field_c = local_1->movement.i;
+    local_4->move_forward = local_1->movement.i;
     local_4->move_left = local_1->movement.j;
     local_4->main_fire_pressure = local_1->main_fire_pressure;
     local_4->offhand_fire_pressure = local_1->offhand_fire_pressure;

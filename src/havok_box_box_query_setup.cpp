@@ -10,7 +10,7 @@ public:
 	long first_body;
 	long second_body;
 	long collision_input;
-	long field_c;
+	long contact_manager;
 	long contact_output;
 	long first_transform;
 	long second_transform;
@@ -27,7 +27,7 @@ public:
 // Tests a box pair for the deepest contact or updates its saved manifold of face and edge contacts.
 // @retail 0x2ef260
 c_havok_box_box_query::c_havok_box_box_query(long a, long b, long c, long d, long e, long f, __m128 const &from_, long g, __m128 const &to_, float radius_)
-	: first_body(a), second_body(b), collision_input(c), field_c(d), contact_output(e), first_transform(f), second_transform(g)
+	: first_body(a), second_body(b), collision_input(c), contact_manager(d), contact_output(e), first_transform(f), second_transform(g)
 {
 	_mm_store_ps((float *)&from, from_);
 	_mm_store_ps((float *)&to, to_);

@@ -1323,7 +1323,7 @@ bool prop_state_update_from_object(s_actor_object_observation *arg_0, long arg_1
 			arg_3 = &local_5.motion_sample;
 		}
 		*(point3f *)((byte *)arg_0 + 0x30) = arg_3->sight_point;
-		arg_0->position = arg_3->field_c;
+		arg_0->position = arg_3->position;
 		*(s_location *)((byte *)arg_0 + 0x28) = arg_3->location;
 		*(vector3f *)((byte *)arg_0 + 0x1c) = arg_3->velocity;
 		if (local_3)
@@ -1430,7 +1430,7 @@ bool __stdcall actor_notice_prop(long arg_0, long arg_1, short arg_2)
 		s_prop_motion_sample local_5;
 		s_actor_perception_origin local_6;
 		prop_sample_object_motion(local_0->object_index, (s_object_motion_view *)&local_5);
-		if (actor_get_perception_origin(arg_0, &local_6, &local_5.field_c))
+		if (actor_get_perception_origin(arg_0, &local_6, &local_5.position))
 			prop_ref_update_tracking(arg_0, arg_1, &local_6, &local_5, false);
 		actor_on_prop_noticed(arg_0, arg_1, local_3);
 	}

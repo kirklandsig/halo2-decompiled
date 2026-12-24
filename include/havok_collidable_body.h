@@ -9,11 +9,11 @@ struct s_havok_collidable_body
 	c_havok_referenced_object *shape;
 	long key;
 	long placement;
-	long field_c;
+	long parent;
 
 	s_havok_collidable_body(c_havok_referenced_object *shape_) : shape(shape_), placement(0)
 	{
-		field_c = 0;
+		parent = 0;
 		key = -1;
 	}
 };

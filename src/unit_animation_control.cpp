@@ -2085,7 +2085,7 @@ struct s_dialogue_sound_play
     long label;
     long tag_index;
     real scale;
-    void const *field_c;
+    void const *permutation;
 };
 
 void sound_choose_permutation(long arg_0, s_sound_permutation_reference *arg_1, bool *arg_2);
@@ -2134,7 +2134,7 @@ void unit_dialogue_spoken_line_advance(long arg_0)
                 local_8.tag_index = *(long *)(local_1 + 0x10);
                 local_8.scale = 1.0f;
                 local_8.label = local_7;
-                local_8.field_c = local_1 + 0x18;
+                local_8.permutation = local_1 + 0x18;
                 *(long *)(local_1 + 0x54) = sound_play_on_marker(arg_0, 0x4000095, (s_sound_label_play const *)&local_8);
             }
             vocalization_on_playback_start(*(long *)(local_1 + 0x1c), arg_0, *(word *)(local_1 + 0xe), (long const *)(local_1 + 0x20));

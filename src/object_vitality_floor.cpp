@@ -8,7 +8,7 @@
 struct s_object_vitality_floor_view
 {
 	byte unknown00[0xec];
-	real valueec;
+	real body_vitality;
 	byte unknownf0[0x10a - 0xf0];
 	word unknown10a : 14;
 	word is_death_protected : 1;
@@ -43,7 +43,7 @@ bool object_is_at_vitality_floor(long object_index)
 
 		if (TEST_FIELD_BIT(object->is_death_protected) || (definition && TEST_FIELD_BIT(definition->prevents_death)))
 		{
-			if (0.0002f >= object->valueec)
+			if (0.0002f >= object->body_vitality)
 				result = true;
 		}
 	}

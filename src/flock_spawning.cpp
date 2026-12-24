@@ -16,7 +16,7 @@ struct s_flock_spawn_state
 struct s_flock_spawn_point
 {
 	point3f position;
-	real field_c;
+	real yaw;
 	byte field_10[4];
 	real axis_spread;
 	real weight;
@@ -25,7 +25,7 @@ struct s_flock_spawn_point
 struct s_flock_spawn_definition
 {
 	byte field_0[0xc];
-	long field_c;
+	long source_count;
 	s_flock_spawn_point *sources;
 	long destination_count;
 	byte field_18[8];
@@ -69,9 +69,9 @@ struct s_flock_member_initial_state
 	long flock_index;
 	short destination_index;
 	byte field_6[6];
-	bool field_c;
-	bool field_d;
-	bool field_e;
+	bool is_pending_deletion;
+	bool is_moving;
+	bool can_steer;
 	byte field_f;
 	short inactive_ticks;
 	short field_12;
@@ -126,7 +126,7 @@ long __stdcall flock_spawn_member(long arg_0)
 	short source_index = local_2->definition_index;
 	s_flock_spawn_definition *local_3 = &definition->flocks[source_index];
 	long local_0 = NONE;
-	if (local_3->creature_definition_index != NONE && local_3->field_c > 0 && local_2->active_source_mask > 0)
+	if (local_3->creature_definition_index != NONE && local_3->source_count > 0 && local_2->active_source_mask > 0)
 	{
 		real local_5 = 0.0f;
 		real total_weight = 0.0f;
@@ -134,7 +134,7 @@ long __stdcall flock_spawn_member(long arg_0)
 		short local_7;
 		short local_17;
 		short local_8 = NONE;
-		for (local_7 = 0; local_7 < local_3->field_c; local_7++)
+		for (local_7 = 0; local_7 < local_3->source_count; local_7++)
 		{
 			if (local_2->active_source_mask & (1 << local_7))
 			{
@@ -147,7 +147,7 @@ long __stdcall flock_spawn_member(long arg_0)
 		{
 			real random_fraction = _random(&g_random_seeds->deterministic_seed, NULL, 0) * (1.0f / 65535.0f);
 			real selection_weight = total_weight * random_fraction;
-			for (local_7 = 0; local_7 < local_3->field_c; local_7++)
+			for (local_7 = 0; local_7 < local_3->source_count; local_7++)
 			{
 				if (local_2->active_source_mask & (1 << local_7))
 				{
@@ -165,7 +165,7 @@ long __stdcall flock_spawn_member(long arg_0)
 		{
 			short local_9 = random_index(&g_random_seeds->deterministic_seed, local_6);
 			short local_10 = 0;
-			for (local_17 = 0; local_17 < local_3->field_c; local_17++)
+			for (local_17 = 0; local_17 < local_3->source_count; local_17++)
 			{
 				if (local_2->active_source_mask & (1 << local_17))
 				{
@@ -199,7 +199,7 @@ long __stdcall flock_spawn_member(long arg_0)
 				local_13.position.z = local_11->position.z;
 			else
 				local_13.position.z = random_real_between(&g_random_seeds->deterministic_seed, NULL, 0, -local_11->axis_spread, local_11->axis_spread) + local_11->position.z;
-			real local_18 = local_11->field_c;
+			real local_18 = local_11->yaw;
 			local_13.forward = *g_real_math_forward3d;
 			vector3f_rotate_in_place(local_18, g_real_math_up3d, &local_13.forward);
 			local_0 = object_new_from_placement(&local_13);
@@ -215,9 +215,9 @@ long __stdcall flock_spawn_member(long arg_0)
 					local_15->destination_index = NONE;
 					local_15->field_12 = NONE;
 					local_15->field_14 = NONE;
-					local_15->field_c = false;
-					local_15->field_d = false;
-					local_15->field_e = true;
+					local_15->is_pending_deletion = false;
+					local_15->is_moving = false;
+					local_15->can_steer = true;
 					local_15->inactive_ticks = 0;
 					s_ai_wander_state *state = &local_15->wander_state;
 					state->duration = NONE;

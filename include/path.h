@@ -119,9 +119,9 @@ struct s_path_search_state
 	void *pathfinding;
 	short closest_node_index;
 	byte unknown92[0xac - 0x92];
-	bool unknownac;
+	bool forces_obstacle_avoidance;
 	byte unknownad;
-	short unknownae;
+	short node_count;
 	byte unknownb0[0xf0 - 0xb0];
 	s_path_node_heap_view nodes[1023];
 	byte unknown_pad[4];

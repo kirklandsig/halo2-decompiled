@@ -237,7 +237,7 @@ void __stdcall simulation_before_load(dword flags)
 struct s_game_options_mode_view
 {
 	byte field_0[0xc];
-	signed long field_c : 8;
+	signed long mode : 8;
 };
 
 // Joins the simulation to the loaded state, starting it anew as a local game when a saved copy was loaded.
@@ -265,7 +265,7 @@ void __stdcall simulation_after_load(dword flags)
 					game_engine_on_authority_change(proc);
 			}
 			s_game_options_mode_view *local_0 = (s_game_options_mode_view *)g_current_game_options;
-			long local_1 = local_0->field_c;
+			long local_1 = local_0->mode;
 			if (local_1 >= 4 && local_1 <= 5)
 			{
 				game_engine_clear_simulation_entities();

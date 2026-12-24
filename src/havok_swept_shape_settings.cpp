@@ -16,7 +16,7 @@ struct s_havok_sweep_settings
 	long user_value;
 	char field_4[4];
 	long field_8;
-	float field_c;
+	float speed_threshold;
 	float speed_reduction;
 };
 
@@ -37,8 +37,8 @@ public:
 void c_havok_swept_shape::havok_swept_shape_set_settings(s_havok_sweep_settings const *arg_0)
 {
 	((c_havok_shape_user_value *)this)->havok_shape_set_user_value(&arg_0->user_value);
-	distance = arg_0->field_c;
-	distance_squared = arg_0->field_c * arg_0->field_c;
+	distance = arg_0->speed_threshold;
+	distance_squared = arg_0->speed_threshold * arg_0->speed_threshold;
 	float second = arg_0->speed_reduction;
 	second_distance = second;
 	float gap = distance - second;

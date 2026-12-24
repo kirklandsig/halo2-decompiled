@@ -71,7 +71,7 @@ struct s_visible_item_list_view
     short object_count;
     byte field_6[2];
     short *flags;
-    long *field_c;
+    long *object_indices;
     long *field_10;
     short *cluster_mask_indices;
 };
@@ -80,13 +80,13 @@ struct s_visible_object_view
 {
     long definition_index;
     byte field_4[8];
-    long field_c;
+    long next_sibling_index;
     long first_child_index;
     byte field_14[0x30-0x14];
     point3f center;
     real radius;
     byte field_40[0xaa-0x40];
-    byte field_aa;
+    byte object_kind;
 };
 
 struct s_visible_object_header_view
@@ -141,7 +141,7 @@ bool visibility_submit_object(s_bit_vector_pool *arg_1, short arg_2, bool arg_3,
     bool local_1 = arg_1->mode == 2 || arg_3;
     s_visible_item_list_view *local_2 = (s_visible_item_list_view *)arg_1->lists[2];
     long local_11 = arg_2;
-    long local_3 = local_2->field_c[local_11];
+    long local_3 = local_2->object_indices[local_11];
     s_visible_object_view const *local_4 = ((s_visible_object_header_view *)g_object_headers->data)[local_3 & 0xffff].instance;
     s_object_render_request local_5;
     local_5.object_index = local_3;
@@ -303,7 +303,7 @@ void s_bit_vector_pool::submit_object_with_children(s_object_render_request *arg
             if (local_8.depth_group_type == 1)
             {
                 s_visible_object_view const *local_9 = ((s_visible_object_header_view *)g_object_headers->data)[local_7 & 0xffff].instance;
-                if (local_9->field_aa == 2 ? (bool)*(short *)(g_tag_instances[local_9->definition_index & 0xffff].bytes + 0x290) : false)
+                if (local_9->object_kind == 2 ? (bool)*(short *)(g_tag_instances[local_9->definition_index & 0xffff].bytes + 0x290) : false)
                 {
                     local_8.has_depth_group = false;
                     local_8.depth_group_index = 0x1f;
@@ -318,7 +318,7 @@ void s_bit_vector_pool::submit_object_with_children(s_object_render_request *arg
             object_render_batch_prepare(arg_5, this->mode, local_7, *(real *)local_8.camera_distance,
                 local_8.projected_diameter, (s_object_render_request *)((byte *)&local_8 + 4), &local_8.bounds_center, *(bool *)(local_8.sky_projection_options + 4));
             submit_object_with_children(&local_8, true, arg_4, arg_5);
-            local_7 = ((s_visible_object_header_view *)g_object_headers->data)[local_7 & 0xffff].instance->field_c;
+            local_7 = ((s_visible_object_header_view *)g_object_headers->data)[local_7 & 0xffff].instance->next_sibling_index;
         }
     }
 }

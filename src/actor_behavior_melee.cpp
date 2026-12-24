@@ -419,7 +419,7 @@ struct s_actor_melee_slot
 struct s_character_melee_reach
 {
 	byte field_0[0xc];
-	real field_c;
+	real strike_distance;
 	real maximum_pursuit_distance;
 	real maximum_pursuit_time;
 };
@@ -447,11 +447,11 @@ struct s_actor_melee_state
 	bool has_recovered;
 	bool should_abort;
 	char strike_type;
-	bool field_a;
-	bool field_b;
-	bool field_c;
+	bool is_attack_restricted;
+	bool has_leaped;
+	bool is_leap_pending;
 	byte field_d;
-	short field_e;
+	short grounded_ticks;
 	point2f launch_direction;
 	real horizontal_speed;
 	real vertical_speed;
@@ -473,7 +473,7 @@ bool __stdcall actor_behavior_melee_move(long arg_0, s_slot *arg_1)
 	s_character_melee_reach *local_1 = (s_character_melee_reach *)actor_get_character_melee_settings(arg_0);
 	if (local_1 && !((s_actor_melee_slot *)arg_1)->has_recovered && !((s_actor_melee_slot *)arg_1)->should_abort && !((s_actor_melee_slot *)arg_1)->approach_failed)
 	{
-		s_actor_melee_state *local_2 = (s_actor_melee_state *)arg_1->unknownc;
+		s_actor_melee_state *local_2 = (s_actor_melee_state *)arg_1->local_variables;
 		s_prop_node_view *local_3 = NULL;
 		if (local_0->prop_index != NONE)
 		{
@@ -520,8 +520,8 @@ bool __stdcall actor_behavior_melee_move(long arg_0, s_slot *arg_1)
 				vector3f const *local_8 = &local_7->direction_to_prop;
 				vector3f local_9;
 				if (-0.4f > dot3f(&local_7->direction_to_prop, &local_0->forward) &&
-					local_1->field_c > local_3->distance && !local_0->is_airborne &&
-					unit_animation_has_action(local_0->unit_index, 0x7000101, 0xa0005b9) && !local_2->field_a)
+					local_1->strike_distance > local_3->distance && !local_0->is_airborne &&
+					unit_animation_has_action(local_0->unit_index, 0x7000101, 0xa0005b9) && !local_2->is_attack_restricted)
 				{
 					local_2->strike_type = 1;
 					local_9.i = -1.0f * local_8->i;
@@ -530,7 +530,7 @@ bool __stdcall actor_behavior_melee_move(long arg_0, s_slot *arg_1)
 				else if (0.8f > local_3->distance)
 				{
 					local_9 = *local_8;
-					local_2->strike_type = local_2->field_a ? 2 : 0;
+					local_2->strike_type = local_2->is_attack_restricted ? 2 : 0;
 				}
 				else
 				{
@@ -555,8 +555,8 @@ bool __stdcall actor_behavior_melee_move(long arg_0, s_slot *arg_1)
 							local_9 = *local_8;
 					}
 					if (local_2->strike_reach > local_13)
-						local_2->strike_type = local_2->field_a ? 2 : 0;
-					else if (local_2->extended_strike_reach > 0.0f && !local_2->field_a)
+						local_2->strike_type = local_2->is_attack_restricted ? 2 : 0;
+					else if (local_2->extended_strike_reach > 0.0f && !local_2->is_attack_restricted)
 					{
 						vector3f local_14;
 						point3f predicted2;
@@ -604,9 +604,9 @@ bool __stdcall actor_behavior_melee_move(long arg_0, s_slot *arg_1)
 			actor_hold_position(arg_0);
 		}
 		else
-			actor_melee_update_approach(arg_0, local_1->field_c, &local_2->is_approaching, &local_2->approach_failed);
+			actor_melee_update_approach(arg_0, local_1->strike_distance, &local_2->is_approaching, &local_2->approach_failed);
 		if (!local_2->has_started_strike)
-			actor_melee_update_target_score(arg_0, local_1->field_c, local_2->approach_failed);
+			actor_melee_update_target_score(arg_0, local_1->strike_distance, local_2->approach_failed);
 		if (!local_2->should_abort && !local_2->has_recovered && !local_2->approach_failed)
 		{
 			return true;
@@ -648,7 +648,7 @@ bool __stdcall actor_behavior_leap_melee_move(long arg_0, s_slot *arg_1)
 		local_2 = !((s_actor_melee_slot *)arg_1)->should_abort && !((s_actor_melee_slot *)arg_1)->approach_failed;
 		if (local_2)
 		{
-			s_actor_melee_state *data = (s_actor_melee_state *)arg_1->unknownc;
+			s_actor_melee_state *data = (s_actor_melee_state *)arg_1->local_variables;
 			s_actor_view *local_1 = actor_get(arg_0);
 			s_character_leap_melee_settings *local_3 = (s_character_leap_melee_settings *)actor_get_character_melee_settings(arg_0);
 			s_prop_node_view *local_4 = NULL;
@@ -659,7 +659,7 @@ bool __stdcall actor_behavior_leap_melee_move(long arg_0, s_slot *arg_1)
 					local_4 = prop_node_get(local_1->prop_index);
 					real local_5 = 3.402823466e+38f;
 					bool local_6 = true;
-					if (!data->has_started_strike && !data->field_b && !data->field_c)
+					if (!data->has_started_strike && !data->has_leaped && !data->is_leap_pending)
 					{
 						if (local_1->is_pursuing_aggressively || !actor_can_fire(arg_0))
 							local_5 = local_3->maximum_pursuit_distance;
@@ -684,7 +684,7 @@ bool __stdcall actor_behavior_leap_melee_move(long arg_0, s_slot *arg_1)
 		local_7:
 			if (data->has_started_strike)
 				data->has_recovered = local_1->unit_index == NONE || !unit_animation_blocks_new_action(local_1->unit_index);
-			else if (!data->field_c)
+			else if (!data->is_leap_pending)
 			{
 				s_melee_target_motion *local_8 = (s_melee_target_motion *)prop_state_get_from_ref((s_prop_datum *)local_4);
 				s_prop_view_fields *local_9 = (s_prop_view_fields *)prop_view_get_from_node((s_prop_node *)local_4);
@@ -718,7 +718,7 @@ bool __stdcall actor_behavior_leap_melee_move(long arg_0, s_slot *arg_1)
 						if (local_17 == 0.0f)
 							local_11 = local_9->direction_to_prop;
 					}
-					if (!data->field_b)
+					if (!data->has_leaped)
 					{
 						if (local_3->minimum_leap_distance > local_17 && !prop_is_marked_unreachable(local_1->prop_index) && !((s_prop_state_64 *)local_8)->is_flying)
 						{
@@ -741,7 +741,7 @@ bool __stdcall actor_behavior_leap_melee_move(long arg_0, s_slot *arg_1)
 										local_22 = *g_real_math_forward3d;
 								}
 								data->horizontal_speed = local_20;
-								data->field_c = true;
+								data->is_leap_pending = true;
 								data->launch_direction = *(point2f *)&local_22;
 								data->vertical_speed = local_19;
 							}
@@ -765,15 +765,15 @@ bool __stdcall actor_behavior_leap_melee_move(long arg_0, s_slot *arg_1)
 							local_10 = true;
 					}
 				}
-				if (data->field_c || (local_10 && !data->can_ignore_facing))
+				if (data->is_leap_pending || (local_10 && !data->can_ignore_facing))
 				{
 					point2f local_25 = *(point2f const *)&local_11;
 					if (normalize2d(&local_25) > 0.0f)
 					{
-						real local_26 = data->field_b ? 0.0f : 0.95f;
+						real local_26 = data->has_leaped ? 0.0f : 0.95f;
 						if (local_26 > local_1->forward.i * local_25.x + local_1->forward.j * local_25.y)
 						{
-							data->field_c = false;
+							data->is_leap_pending = false;
 							goto local_27;
 						}
 					}
@@ -802,11 +802,11 @@ bool __stdcall actor_behavior_leap_melee_move(long arg_0, s_slot *arg_1)
 			}
 		local_27:
 			long local_30 = g_game_time_globals->game_time;
-			if (!data->has_started_strike && !data->field_c)
+			if (!data->has_started_strike && !data->is_leap_pending)
 			{
-				if (data->field_b)
+				if (data->has_leaped)
 				{
-					if ((real)data->field_e * g_game_time_globals->rate > 0.5f)
+					if ((real)data->grounded_ticks * g_game_time_globals->rate > 0.5f)
 						data->should_abort = true;
 				}
 				else
@@ -816,11 +816,11 @@ bool __stdcall actor_behavior_leap_melee_move(long arg_0, s_slot *arg_1)
 						data->should_abort = true;
 				}
 			}
-			if (!data->has_started_strike && !data->field_b && !data->field_c)
+			if (!data->has_started_strike && !data->has_leaped && !data->is_leap_pending)
 				actor_melee_update_approach(arg_0, local_3->minimum_leap_distance, &data->is_approaching, &data->approach_failed);
 			else
 				actor_hold_position(arg_0);
-			if (!data->field_b && !data->field_c && !data->has_started_strike)
+			if (!data->has_leaped && !data->is_leap_pending && !data->has_started_strike)
 				actor_melee_update_target_score(arg_0, data->strike_reach, data->approach_failed);
 		}
 	}
@@ -903,14 +903,14 @@ bool __stdcall actor_melee_initialize_attack(long arg_0, s_slot *arg_1, bool arg
 		memset(local_3, 0, 0x30);
 		local_3->start_time = g_game_time_globals->game_time;
 		local_3->next_type = NONE;
-		local_3->field_a = (local_2->attack_restrictions & 1) != 0;
+		local_3->is_attack_restricted = (local_2->attack_restrictions & 1) != 0;
 		local_3->extended_strike_delay_ticks = 0;
 		local_3->extended_strike_reach = 0.0f;
 		if (local_1)
 		{
-			local_3->strike_reach = local_1->field_c;
+			local_3->strike_reach = local_1->strike_distance;
 			long unit_index = local_0->unit_index;
-			long local_8 = arg_2 ? 0xa000040 : local_3->field_a ? 0xe00067d : 0x500000a;
+			long local_8 = arg_2 ? 0xa000040 : local_3->is_attack_restricted ? 0xe00067d : 0x500000a;
 			if (unit_animation_get_timing(unit_index, 0x7000101, local_8, &local_4, &local_6, &local_5, &local_7))
 			{
 				short local_16 = local_4;
@@ -942,7 +942,7 @@ bool __stdcall actor_melee_initialize_attack(long arg_0, s_slot *arg_1, bool arg
 					local_10 = local_9->radius + 0.2f;
 				local_10 += local_6;
 				local_3->strike_reach = local_3->strike_reach > local_10 ? local_3->strike_reach : local_10;
-				local_8 = local_3->field_a ? 0xe00067d : 0xc0006cd;
+				local_8 = local_3->is_attack_restricted ? 0xe00067d : 0xc0006cd;
 				real local_15 = 0.0f;
 				short local_14;
 				real local_13;

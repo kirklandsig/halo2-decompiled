@@ -56,7 +56,7 @@ struct s_recent_players_file
 	long format_version;
 	long checksum;
 	long entry_count;
-	long field_c;
+	long newest_used_index;
 	long oldest_used_index;
 	long newest_met_index;
 	long oldest_met_index;
@@ -93,7 +93,7 @@ extern s_recent_players_file g_recent_players_file;
 #define g_player_configuration_cache_version (g_recent_players_file.format_version)
 #define g_player_configuration_cache_checksum (g_recent_players_file.checksum)
 #define g_player_configuration_cache_count (g_recent_players_file.entry_count)
-#define g_player_configuration_cache_newest_used (g_recent_players_file.field_c)
+#define g_player_configuration_cache_newest_used (g_recent_players_file.newest_used_index)
 #define g_player_configuration_cache_oldest_used (g_recent_players_file.oldest_used_index)
 #define g_player_configuration_cache_newest_met (g_recent_players_file.newest_met_index)
 #define g_player_configuration_cache_oldest_met (g_recent_players_file.oldest_met_index)

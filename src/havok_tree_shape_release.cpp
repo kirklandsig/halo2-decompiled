@@ -12,5 +12,5 @@ public:
 // @retail 0x2df680
 c_shape_library_base_a::~c_shape_library_base_a()
 {
-	counted->drop_one_reference();
+	tree_reference->drop_one_reference();
 }

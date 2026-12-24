@@ -431,7 +431,7 @@ struct s_session_state_9_data
 {
 	long time;
 	long unknown04;
-	long time2;
+	long selection_time;
 	long host_member_index;
 	s_session_peer_map map;
 	dword host_mask;
@@ -447,7 +447,7 @@ void network_session_enter_state_9(c_network_game_session *session)
 	memset(&data, 0, sizeof(data));
 	data.time = network_clock_now();
 	data.host_member_index = network_session_build_peer_map(session, &data.map);
-	data.time2 = network_clock_now();
+	data.selection_time = network_clock_now();
 	data.host_mask = 1 << session->current_member;
 	data.local_mask = 1 << session->member_index;
 	network_session_reset_7620(session);

@@ -68,7 +68,7 @@ struct s_player_control_globals
 	byte unknown01[3];
 	dword recorded_actions;
 	dword blocked_actions;
-	dword flagsc;
+	dword input_restrictions;
 	dword look_restrictions;
 	s_player_control_entry entries[k_maximum_local_players];
 };
@@ -352,7 +352,7 @@ void player_control_reset_users(void)
 
 	globals->blocked_actions = 0;
 	globals->recorded_actions = 0;
-	globals->flagsc = 0;
+	globals->input_restrictions = 0;
 	globals->look_restrictions = 0;
 	for (long i = 0; i < k_maximum_local_players; i++)
 	{
@@ -610,7 +610,7 @@ void player_control_update_action_flags(s_player_action *action, s_player_action
 	}
 	else if (TEST_FIELD_BIT(g_player_control_globals->bitsc.has_requested_interaction))
 	{
-		SET_FLAG(globals->flagsc, 0, TEST_FIELD_BIT(action->interaction_bits.primary_pressed));
+		SET_FLAG(globals->input_lock_mask, 0, TEST_FIELD_BIT(action->interaction_bits.primary_pressed));
 		action->interaction_flags = (action->interaction_flags & ~(FLAG(1) | FLAG(2))) | FLAG(3);
 	}
 
@@ -620,7 +620,7 @@ void player_control_update_action_flags(s_player_action *action, s_player_action
 	}
 	else if (TEST_FIELD_BIT(g_player_control_globals->bitsc.has_confirmed))
 	{
-		SET_FLAG(globals->flagsc, 2, TEST_FIELD_BIT(action->request_bits.is_confirm_down));
+		SET_FLAG(globals->input_lock_mask, 2, TEST_FIELD_BIT(action->request_bits.is_confirm_down));
 		action->request_flags &= ~FLAG(4);
 	}
 
@@ -630,7 +630,7 @@ void player_control_update_action_flags(s_player_action *action, s_player_action
 	}
 	else if (TEST_FIELD_BIT(g_player_control_globals->bitsc.has_cancelled))
 	{
-		SET_FLAG(globals->flagsc, 3, TEST_FIELD_BIT(action->request_bits.is_cancel_down));
+		SET_FLAG(globals->input_lock_mask, 3, TEST_FIELD_BIT(action->request_bits.is_cancel_down));
 		action->request_flags &= ~FLAG(5);
 	}
 

@@ -49,7 +49,7 @@ struct s_unit_object_view
 	byte unknown1c[8];
 	long emblem_settings;
 	byte unknown28[0xaf - 0x28];
-	byte field_af;
+	byte map_item_index;
 	byte unknownb0[0x138 - 0xb0];
 	short team_index;
 	byte unknown13a[2];
@@ -119,7 +119,7 @@ static void unit_state_clear(s_unit_entity_state *state)
 	state->scenario_index = 0;
 	state->definition_index = 0;
 	*(long *)&state->map_item_index = 0;
-	state->fieldc = 0;
+	state->emblem_settings = 0;
 	long4_clear(&state->colors_and_emblem);
 	*(long *)&state->team_index = 0;
 }
@@ -236,8 +236,8 @@ void c_unit_type::v26(long index, long b, s_entity_state *state)
 	object = UNIT_OBJECT(index);
 	unit_state->definition_index = object->definition_index;
 	unit_state->scenario_index = object->scenario_placement_index;
-	unit_state->map_item_index = object->field_af;
-	unit_state->fieldc = object->emblem_settings;
+	unit_state->map_item_index = object->map_item_index;
+	unit_state->emblem_settings = object->emblem_settings;
 
 	memset(&unit_state->colors_and_emblem, 0, sizeof(unit_state->colors_and_emblem));
 	if (first->controlling_player_index != NONE)
@@ -839,8 +839,8 @@ struct s_unit_enter_seat_request
 	long type;
 	long vehicle_index;
 	short seat_index;
-	bool unknowna;
-	bool unknownb;
+	bool skips_entry_animation;
+	bool forces_entry;
 	byte unknown0c[0x20 - 0xc];
 };
 
@@ -967,8 +967,8 @@ bool c_unit_board_vehicle_event_definition::v11(long a, long const *entities, lo
 								request.type = 0x1c;
 								request.vehicle_index = vehicle_index;
 								request.seat_index = (short)*seat_index;
-								request.unknowna = false;
-								request.unknownb = false;
+								request.skips_entry_animation = false;
+								request.forces_entry = false;
 								unit_request_dispatch(unit_index, (s_unit_request *)&request);
 							}
 							if (unit->object.parent_index == vehicle_index && unit->seat_index == *seat_index)
@@ -1984,7 +1984,7 @@ struct s_unit_update_record_weapon
 	short loaded_round_count;
 	short reserve_round_count;
 	byte field_a[2];
-	real field_c;
+	real heat;
 };
 
 struct s_unit_update_record
@@ -1999,9 +1999,9 @@ struct s_unit_update_record
 	real desired_aim_y;
 	real desired_aim_z;
 	long requested_loadout;
-	s_unit_update_record_weapon field_ac[4];
-	short field_ec;
-	byte field_ee;
+	s_unit_update_record_weapon weapons[4];
+	short grenade_counts;
+	byte has_active_camouflage;
 	byte field_ef;
 	real camouflage_strength;
 	real camouflage_fade_rate;
@@ -2109,25 +2109,25 @@ long c_unit_type::v27(long arg_0, long arg_1, long arg_2, long arg_3)
 					local_12 = *(short *)(local_14 + 0x22a);
 				}
 			}
-			if ((local_3 & (1 << (local_5 + 14))) && (local_2->field_ac[local_5].definition_index != local_9 || local_2->field_ac[local_5].objective_index != local_10))
+			if ((local_3 & (1 << (local_5 + 14))) && (local_2->weapons[local_5].definition_index != local_9 || local_2->weapons[local_5].objective_index != local_10))
 			{
-				local_2->field_ac[local_5].definition_index = local_9;
-				local_2->field_ac[local_5].objective_index = local_10;
+				local_2->weapons[local_5].definition_index = local_9;
+				local_2->weapons[local_5].objective_index = local_10;
 				local_4 |= 1 << (local_5 + 14);
 			}
-			if ((local_3 & (1 << (local_5 + 18))) && (local_2->field_ac[local_5].loaded_round_count != local_11 || local_2->field_ac[local_5].reserve_round_count != local_12 || local_2->field_ac[local_5].field_c != local_13))
+			if ((local_3 & (1 << (local_5 + 18))) && (local_2->weapons[local_5].loaded_round_count != local_11 || local_2->weapons[local_5].reserve_round_count != local_12 || local_2->weapons[local_5].heat != local_13))
 			{
-				local_2->field_ac[local_5].loaded_round_count = (short)local_11;
-				local_2->field_ac[local_5].reserve_round_count = (short)local_12;
-				local_2->field_ac[local_5].field_c = local_13;
+				local_2->weapons[local_5].loaded_round_count = (short)local_11;
+				local_2->weapons[local_5].reserve_round_count = (short)local_12;
+				local_2->weapons[local_5].heat = local_13;
 				local_4 |= 1 << (local_5 + 18);
 			}
 		}
 		local_5++;
 	}
-	if ((local_3 & 0x400000) && memcmp(&local_2->field_ec, local_1 + 0x23e, sizeof(short)))
+	if ((local_3 & 0x400000) && memcmp(&local_2->grenade_counts, local_1 + 0x23e, sizeof(short)))
 	{
-		local_2->field_ec = *(short *)(local_1 + 0x23e);
+		local_2->grenade_counts = *(short *)(local_1 + 0x23e);
 		local_4 |= 0x400000;
 	}
 	if (local_3 & 0x800000)
@@ -2138,9 +2138,9 @@ long c_unit_type::v27(long arg_0, long arg_1, long arg_2, long arg_3)
 		real local_5 = PIN(*(real *)(local_1 + 0x2b0), 0.0f, 1.0f);
 		real local_6 = PIN(*(real *)(local_1 + 0x2b8), 0.0f, 1.0f);
 		byte local_7 = (byte)((*(dword *)(local_1 + 0x134) >> 3) & 1);
-		if (local_2->field_ee != local_7)
+		if (local_2->has_active_camouflage != local_7)
 		{
-			local_2->field_ee = local_7;
+			local_2->has_active_camouflage = local_7;
 			local_8 = true;
 		}
 		if (local_2->camouflage_strength != local_5)

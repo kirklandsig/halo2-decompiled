@@ -340,7 +340,7 @@ void c_online_task_screen::v3()
 	{
 		finished(this);
 	}
-	else if (!((bool)(((dword)animation.valuee >> 1) & 1)))
+	else if (!((bool)(((dword)animation.transition_options >> 1) & 1)))
 	{
 		online_task_screen_dispose_task(this);
 		widget_start_animation(3);

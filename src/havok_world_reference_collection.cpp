@@ -62,7 +62,7 @@ struct s_havok_enumerated_body
 	long field_0;
 	long field_4;
 	long field_8;
-	long field_c;
+	long collision_shape;
 };
 
 // an object a member lists at +0x58; slot 8 says its kind
@@ -131,7 +131,7 @@ static void __cdecl havok_world_collect_bodies(s_havok_world_reference_source co
 	{
 		out->havok_pointer_array_insert_range(0, &owner->fixed_island->entities);
 	}
-	if (((s_havok_enumerated_body *)out->data[0])->field_c == 0)
+	if (((s_havok_enumerated_body *)out->data[0])->collision_shape == 0)
 	{
 		out->size--;
 		out->data[0] = out->data[out->size];

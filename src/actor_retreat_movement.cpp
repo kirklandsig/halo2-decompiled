@@ -12,7 +12,7 @@ struct s_actor_retreat_route
     s_reference destination_reference;
     bool can_reuse_position;
     bool has_given_up;
-    bool field_a;
+    bool has_reached_safety;
     byte field_b[5];
     long threat_actor_index;
 };
@@ -57,11 +57,11 @@ long __stdcall actor_behavior_retreat_move(long arg_0, s_slot *arg_1)
         }
         local_1->destination_reference = local_0->claimed_firing_position;
         local_1->can_reuse_position = local_0->can_reuse_firing_position;
-        local_1->field_a = true;
+        local_1->has_reached_safety = true;
         local_1->needs_new_position = false;
     }
 local_4:
-    if (local_0->can_update_path && !local_1->field_a)
+    if (local_0->can_update_path && !local_1->has_reached_safety)
     {
         if (!REFERENCE_EQUAL(local_1->destination_reference, g_firing_position_none) && local_1->forced_retreat_ticks == 0 &&
             actor_retreat_position_is_exposed(arg_0, (s_follow_search_state *)local_1))

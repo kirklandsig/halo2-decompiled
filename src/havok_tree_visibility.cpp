@@ -26,14 +26,14 @@ struct s_havok_tree_walk_state
 	long node_offset;
 	long command_value;
 	long corner_x;
-	long field_c;
+	long corner_y;
 	long corner_z;
 	long coordinate_shift;
 
 	s_havok_tree_walk_state()
 	{
 		corner_x = 0;
-		field_c = 0;
+		corner_y = 0;
 		corner_z = 0;
 		coordinate_shift = 0x10;
 		node_offset = 0;

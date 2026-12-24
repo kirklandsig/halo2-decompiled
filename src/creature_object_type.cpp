@@ -535,7 +535,7 @@ struct s_creature_animation_request
     bool uses_move_animation;
     bool has_explicit_request;
     bool field_a;
-    bool field_b;
+    bool forces_restart;
 };
 
 void __stdcall object_play_animation_event(long arg_0, real arg_1, s_animation_frame_event const *arg_2);
@@ -570,7 +570,7 @@ bool creature_animation_update(long arg_0, s_creature_animation_request *arg_1)
             if (TEST_FIELD_BIT(local_0->flags.is_playing_request) && !TEST_FIELD_BIT(local_0->flags.keeps_request_active))
             {
                 *((byte *)local_0 + 0x12c) &= ~2;
-                arg_1->field_b = true;
+                arg_1->forces_restart = true;
                 if (*(long *)((byte *)local_0 + 0x134) != NONE)
                     creature_on_animation_end(arg_0, local_1->active_stance, local_1->current_set);
             }
@@ -958,7 +958,7 @@ struct s_creature_move_output
     long direction;
     byte field_8;
     byte field_9[3];
-    vector3f field_c;
+    vector3f linear_velocity;
     vector3f forward;
     vector3f up;
     byte field_30[0x40];
@@ -1035,8 +1035,8 @@ bool __stdcall creature_update(long arg_0)
         bool local_13 = length_sq3f(&local_3.velocity) > 0.0f;
         forward_flags_set(&local_0->flags, 0x10, local_13);
         bool local_force = creature_is_moving(arg_0);
-        object_velocities_store(arg_0, &local_11.field_c, NULL);
-        havok_object_set_velocity(arg_0, &local_11.field_c, NULL, local_force);
+        object_velocities_store(arg_0, &local_11.linear_velocity, NULL);
+        havok_object_set_velocity(arg_0, &local_11.linear_velocity, NULL, local_force);
         creature_choose_move_animation(arg_0, local_11.direction, (s_creature_control_request *)&local_6);
         creature_animation_apply_request(arg_0, (s_creature_control_request *)&local_6);
         if (!TEST_FIELD_BIT(local_0->frozen) && (*((byte *)local_0 + 0x144) & 8)

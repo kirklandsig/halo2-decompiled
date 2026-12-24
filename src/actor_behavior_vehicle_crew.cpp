@@ -68,7 +68,7 @@ short __stdcall actor_behavior_vehicle_escape_trigger(long actor_index, s_slot *
 				if (point_to_segment_distance_squared(&actor->position, local_0, &direction) < radius * radius)
 					goto trigger;
 			}
-			if (vehicle->unknownec < 0.1f)
+			if (vehicle->body_vitality < 0.1f)
 				goto trigger;
 		}
 		if (actor->hazard_type == 2)

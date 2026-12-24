@@ -957,7 +957,7 @@ struct s_cell_tag
 	real minimum_strength;
 	real maximum_strength;
 	real yaw_range;
-	real valuec;
+	real vertical_angle_span;
 };
 
 struct s_cell_globals
@@ -1065,8 +1065,8 @@ void particle_direction_cells_update(void)
 			cell->strength_fraction += random_step();
 			cell->strength_fraction = pin_real(cell->strength_fraction, 0.0f, 1.0f);
 
-			cell->valuec += random_step();
-			cell->valuec = pin_real(cell->valuec, -1.0f, 1.0f);
+			cell->pitch_variation += random_step();
+			cell->pitch_variation = pin_real(cell->pitch_variation, -1.0f, 1.0f);
 
 			cell->yaw_variation += random_step();
 			cell->yaw_variation = pin_real(cell->yaw_variation, -1.0f, 1.0f);
@@ -1074,7 +1074,7 @@ void particle_direction_cells_update(void)
 			cell->interpolation = (tag->maximum_strength - tag->minimum_strength) * cell->strength_fraction + tag->minimum_strength;
 
 			vector3f_get_yaw_and_pitch(&angles, &direction);
-			angles.j += tag->valuec * cell->valuec * 0.5f;
+			angles.j += tag->vertical_angle_span * cell->pitch_variation * 0.5f;
 
 			direction_from_angles(&cell->direction, angles.i + cell->yaw_variation * tag->yaw_range * 0.5f, angles.j);
 
@@ -2797,8 +2797,8 @@ struct s_unit_dialogue_queued_request
     short entry_index;
     long sound_tag_index;
     short notification_delay_ticks;
-    short field_a;
-    short field_c;
+    short post_playback_delay_ticks;
+    short permutation;
     byte field_e[2];
     long record_index;
     byte event_details[0x1c];
@@ -2858,10 +2858,10 @@ void vocalization_queues_update(void)
                         local_14.entry_index = *(short *)(local_6 + 2);
                         local_14.sound_tag_index = *(long *)(local_6 + 8);
                         local_14.notification_delay_ticks = *(short *)(local_6 + 0x18);
-                        local_14.field_a = *(short *)(local_6 + 0x1a);
+                        local_14.post_playback_delay_ticks = *(short *)(local_6 + 0x1a);
                         local_14.record_index = local_5;
                         memcpy(local_14.event_details, local_6 + 0x24, sizeof(local_14.event_details));
-                        local_14.field_c = *(short *)(local_6 + 0x20);
+                        local_14.permutation = *(short *)(local_6 + 0x20);
                         unit_dialogue_start(*(long *)(local_6 + 4), &local_14);
                         local_6[0x40] = true;
                     }

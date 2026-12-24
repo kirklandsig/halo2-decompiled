@@ -36,7 +36,7 @@ struct s_havok_body_description
  long collision_filter;
  s_havok_shape_wrapper *collision_shape;
  long field_8;
- void *field_c;
+ void *properties;
  long field_10;
  dword property_capacity_and_flags;
  byte field_18[8];
@@ -51,7 +51,7 @@ struct s_havok_body_description
  ~s_havok_body_description()
  {
   if (!(property_capacity_and_flags & 0x80000000))
-   g_havok_memory_allocator->allocate((long)field_c, (property_capacity_and_flags & 0x7fffffff) * 8, 0x12);
+   g_havok_memory_allocator->allocate((long)properties, (property_capacity_and_flags & 0x7fffffff) * 8, 0x12);
  }
 };
 class c_havok_rigid_body
@@ -87,7 +87,7 @@ void havok_bsp_create_fixed_body()
   local_6->flags = 0x10;
   local_6->reference_count = 1;
   local_6 = new (local_6) c_havok_child_shape_wrapper;
-  local_6->field_c = (c_havok_reference_counted *)local_1;
+  local_6->wrapped_shape = (c_havok_reference_counted *)local_1;
   ++local_1->reference_count;
   local_2 = local_6;
   local_6->user_value = 0xcabcabb0;

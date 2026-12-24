@@ -510,7 +510,7 @@ void sound_driver_apply_effect_blocks(dword size, dword const *buffer)
 {
 	if (buffer && size)
 	{
-		struct { s_bit_iterator motion_sample; dword parameter_byte_count; dword field_c; long payload_word_count; } local_2;
+		struct { s_bit_iterator motion_sample; dword parameter_byte_count; dword parameter_offset; long payload_word_count; } local_2;
 		local_2.payload_word_count = (size - 4) >> 2;
 
 		for (long i = 0; i < local_2.payload_word_count; i += (EFFECT_DATA(i)->size + 0xf) >> 2)
@@ -531,11 +531,11 @@ void sound_driver_apply_effect_blocks(dword size, dword const *buffer)
 					else
 					{
 						local_2.parameter_byte_count = EFFECT_DATA(i)->size;
-						local_2.field_c = EFFECT_DATA(i)->offset;
+						local_2.parameter_offset = EFFECT_DATA(i)->offset;
 						if ((dword)(EFFECT_DATA(i)->offset + EFFECT_DATA(i)->size) <= g_sound_effects_image->description->aEffectMaps[effect_index].dwStateSize * 4 &&
-							memcmp(EFFECT_DATA(i)->data, (byte *)g_sound_effects_image->description->aEffectMaps[effect_index].lpvStateSegment + local_2.field_c, local_2.parameter_byte_count) != 0)
+							memcmp(EFFECT_DATA(i)->data, (byte *)g_sound_effects_image->description->aEffectMaps[effect_index].lpvStateSegment + local_2.parameter_offset, local_2.parameter_byte_count) != 0)
 						{
-							IDirectSound_SetEffectData(SOUND_DRIVER_GLOBALS->direct_sound, effect_index, local_2.field_c,
+							IDirectSound_SetEffectData(SOUND_DRIVER_GLOBALS->direct_sound, effect_index, local_2.parameter_offset,
 								EFFECT_DATA(i)->data, local_2.parameter_byte_count, DSFX_IMMEDIATE);
 						}
 					}

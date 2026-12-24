@@ -9,7 +9,7 @@ struct s_havok_world_step_options
 	char unknown1[3];
 	long contact_merge_distance;
 	long contact_slide_limit;
-	long field_c;
+	long weld_plane_tolerance;
 	long field_10;
 	char flag_14;
 	char unknown15[3];
@@ -110,7 +110,7 @@ void c_havok_world_settings_reader::havok_world_get_description(s_havok_world_se
 	out->collision_tolerance = link->collision_tolerance;
 	out->contact_merge_distance = link->detail->contact_merge_distance;
 	out->contact_slide_limit = link->detail->contact_slide_limit;
-	out->weld_plane_tolerance = link->detail->field_c;
+	out->weld_plane_tolerance = link->detail->weld_plane_tolerance;
 	out->flag_64 = link->detail->flag_0;
 	out->flag_78 = link->detail->flag_14;
 	out->linear_cast_tolerance = link->detail->linear_cast_tolerance;

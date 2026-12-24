@@ -34,7 +34,7 @@ struct s_flight_path_step
     long node_index;
     short link_index;
     byte field_a[2];
-    s_path_node_position field_c;
+    s_path_node_position point;
 };
 struct s_flight_path_result
 {
@@ -66,8 +66,8 @@ PRIVATE __forceinline void path_initialize_world_step(s_flight_path_step *arg_0,
 {
     arg_0->transition_type = NONE;
     arg_0->link_index = NONE;
-    arg_0->field_c.point = *arg_1;
-    arg_0->field_c.output_index = NONE;
+    arg_0->point.point = *arg_1;
+    arg_0->point.output_index = NONE;
     arg_0->node_index = NONE;
     arg_0->field_2 = 0;
 }
@@ -252,7 +252,7 @@ struct s_actor_flight_request
 {
     short goal_type;
     byte field_2[0xa];
-    s_reference field_c;
+    s_reference firing_position_reference;
     bool is_final_perch_approach;
     byte field_11[0x18];
     bool has_facing_override;
@@ -284,11 +284,11 @@ bool __stdcall path_build_flight_route(s_actor_flight_request *arg_0, long arg_1
         point3f local_9;
         {
             point3f local_5;
-            if (!firing_position_get_perch_target(arg_0->field_c, &local_5, &local_4)) goto local_20;
+            if (!firing_position_get_perch_target(arg_0->firing_position_reference, &local_5, &local_4)) goto local_20;
             if (!path_align_animation_starts(arg_1, 0xf000545, 0x5000049, 0x6000542, 0x400000c,
                 &local_5, &local_4, &local_9, NULL, &local_8, NULL)) goto local_20;
         }
-        s_firing_position_definition_view *local_10 = firing_position_resolve_reference(arg_0->field_c);
+        s_firing_position_definition_view *local_10 = firing_position_resolve_reference(arg_0->firing_position_reference);
         vector3f local_11;
         if (!path_node_vector_from_world(((s_path_node_position *)local_10)->output_index, &local_8, &local_11)) goto local_20;
         if (!path_node_point_from_world(((s_path_node_position *)local_10)->output_index, &local_9, &local_3.point)) goto local_20;
@@ -314,13 +314,13 @@ bool __stdcall path_build_flight_route(s_actor_flight_request *arg_0, long arg_1
     {
         long local_12 = character_general_settings_get(local_1->character_index);
         if (!local_12 || (*(byte *)local_12 & 2)) goto local_20;
-        s_firing_position_definition_view *local_10 = firing_position_resolve_reference(arg_0->field_c);
+        s_firing_position_definition_view *local_10 = firing_position_resolve_reference(arg_0->firing_position_reference);
         if (!local_10 || !((byte)local_10->flags & 0x40)) goto local_20;
         vector3f local_4;
         point3f local_5;
         vector3f local_8;
         point3f local_9;
-        if (!firing_position_get_landing_target(arg_0->field_c, &local_5, &local_8)) goto local_20;
+        if (!firing_position_get_landing_target(arg_0->firing_position_reference, &local_5, &local_8)) goto local_20;
         if (!path_align_animation_starts(arg_1, 0x6000542, 0x400069d, 0x6000542, 0x400000c,
             &local_5, &local_8, &local_9, NULL, &local_4, NULL)) goto local_20;
         if (!path_node_point_from_world(((s_path_node_position *)local_10)->output_index, &local_9, &local_3.point)) goto local_20;
@@ -349,7 +349,7 @@ local_21:
     if (path_is_flight_segment_clear(arg_2, &local_7, local_2, arg_6))
     {
         arg_7->steps[0].transition_type = NONE;
-        arg_7->steps[0].field_c = local_3;
+        arg_7->steps[0].point = local_3;
         arg_7->steps[0].node_index = NONE;
         arg_7->steps[0].link_index = NONE;
         arg_7->waypoint_count = 1;
@@ -376,7 +376,7 @@ local_21:
             if (local_13 && arg_7->is_complete && arg_7->waypoint_count > 0)
             {
                 arg_7->steps[arg_7->waypoint_count - 1].transition_type = NONE;
-                arg_7->steps[arg_7->waypoint_count - 1].field_c = local_3;
+                arg_7->steps[arg_7->waypoint_count - 1].point = local_3;
                 arg_7->steps[arg_7->waypoint_count - 1].node_index = NONE;
                 arg_7->steps[arg_7->waypoint_count - 1].link_index = NONE;
             }
@@ -394,7 +394,7 @@ local_21:
         s_flight_path_step *local_19 = &arg_7->steps[local_18];
         local_19->transition_type = NONE;
         local_19->link_index = NONE;
-        local_19->field_c = local_6;
+        local_19->point = local_6;
         local_19->node_index = NONE;
         local_19->field_2 = 0;
     }

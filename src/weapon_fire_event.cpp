@@ -51,7 +51,7 @@ struct s_weapon_fire_event_data
     long slot;
     long definition_index;
     long barrel;
-    bool field_c;
+    bool has_relative_aim_point;
     short node;
     point3f point;
     vector3f direction;
@@ -156,7 +156,7 @@ bool c_weapon_fire_event::v11(long a, long const *entities, long c, void const *
                             weapon->target_object_index = attachment_object;
                         }
                     }
-                    if (event->field_c && entities[1] != NONE)
+                    if (event->has_relative_aim_point && entities[1] != NONE)
                     {
                         long target = simulation_entity_get_object(entities[1]);
 
@@ -177,7 +177,7 @@ bool c_weapon_fire_event::v11(long a, long const *entities, long c, void const *
                 weapon_barrel_take_shot(weapon_index, (short)event->barrel);
                 weapon_barrel_begin_recovery(weapon_index, (short)event->barrel);
                 weapon_fire_pending_barrels(weapon_index);
-                if (unit_index != NONE && event->field_c)
+                if (unit_index != NONE && event->has_relative_aim_point)
                 {
                     s_fire_event_unit *unit = (s_fire_event_unit *)((s_z_event_header *)g_object_headers->data)[unit_index & 0xffff].object;
                     s_object_relevance_source *relevance = &unit->aim_target;

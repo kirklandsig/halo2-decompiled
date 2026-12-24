@@ -42,11 +42,11 @@ struct s_view_fog_state
 	byte field_99[3];
 	long plane_tag_index;
 	byte field_a0[0xc];
-	real field_ac;
+	real plane_amount;
 	byte field_b0[0x30];
 	real gamma_weight;
 	byte field_e4[8];
-	real field_ec;
+	real target_gamma;
 	byte field_f0[0x1c];
 	real plane_viewer_depth;
 	byte field_110[4];
@@ -110,7 +110,7 @@ void fog_state_compute_for_view(long arg_1, byte *arg_6, point3f const *arg_2, v
 				arg_0->third_layer_amount = 1.0f;
 			}
 		}
-		else if (arg_0->field_ac == 0.0f)
+		else if (arg_0->plane_amount == 0.0f)
 		{
 			if (arg_0->first_layer_amount == 1.0f && (arg_0->second_layer_amount == 0.0f || arg_0->first_layer_priority == 1.0f))
 			{
@@ -149,7 +149,7 @@ void fog_state_compute_for_view(long arg_1, byte *arg_6, point3f const *arg_2, v
 		if (arg_0->sheets_tag_index != NONE)
 			arg_0->field_98 = (bool)((s_fog_tag_flags *)g_tag_instances[arg_0->sheets_tag_index & 0xffff].bytes)->draws_sheets_early;
 		g_fog_gamma_weight = arg_0->gamma_weight;
-		g_fog_gamma = arg_0->field_ec;
+		g_fog_gamma = arg_0->target_gamma;
 	}
 	g_4e64b8 = false;
 	g_4e64b9 = false;

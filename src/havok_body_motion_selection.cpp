@@ -84,7 +84,7 @@ struct s_havok_body_description
 	float inertial_mass;
 	float linear_damping;
 	float angular_damping;
-	long field_ac;
+	long friction;
 	long restitution;
 	char kind;
 	char deactivator_type;
@@ -212,7 +212,7 @@ c_havok_rigid_body::c_havok_rigid_body(s_havok_body_description const *descripti
 			((c_havok_motion_radius_calculator *)this)->havok_motion_compute_bounding_radius();
 		}
 	}
-	friction = description->field_ac;
+	friction = description->friction;
 	restitution = description->restitution;
 }
 

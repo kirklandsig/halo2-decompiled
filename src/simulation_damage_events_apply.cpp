@@ -112,7 +112,7 @@ struct s_melee_event_hit
     long object_index;
     long breakable_index;
     long instance_index;
-    long field_c;
+    long bsp_surface_index;
     short material_index;
     byte field_12[2];
     real scale;
@@ -171,7 +171,7 @@ bool c_unit_melee_damage_event_definition::v11(long arg_0, long const *arg_1, lo
             local_10.object_index = local_1;
             local_10.breakable_index = local_3;
             local_10.instance_index = local_4;
-            local_10.field_c = local_5;
+            local_10.bsp_surface_index = local_5;
             local_10.material_index = local_7.material_index;
             local_10.scale = *(real const *)(local_2 + 0x14);
             local_10.damage_kind = local_6;
@@ -193,7 +193,7 @@ struct s_damage_aftermath_report
     byte field_1[3];
     dword flags;
     long definition_index;
-    long field_c;
+    long attacker_index;
     long owner_object_index;
     short owner_team;
     byte field_16[2];
@@ -216,9 +216,9 @@ struct s_damage_aftermath_payload
     long definition_index;
     byte field_4[4];
     short attacker_slot_index;
-    byte field_a;
+    byte has_direction;
     byte field_b;
-    vector3f field_c;
+    vector3f direction;
     real scale;
     real feedback_scale;
     dword flags;
@@ -262,11 +262,11 @@ bool c_damage_aftermath_event_definition::v11(long arg_0, long const *arg_1, lon
             s_damage_aftermath_report local_10;
             memset(&local_10, 0, sizeof(local_10));
             local_10.owner_object_index = local_2;
-            local_10.field_c = local_4;
+            local_10.attacker_index = local_4;
             local_10.owner_team = local_11;
             local_10.definition_index = input->definition_index;
-            if (input->field_a)
-                local_10.direction = input->field_c;
+            if (input->has_direction)
+                local_10.direction = input->direction;
             local_10.flags = input->flags;
             local_10.scale = input->scale;
             local_10.feedback_scale = input->feedback_scale;
@@ -283,7 +283,7 @@ bool c_damage_aftermath_event_definition::v11(long arg_0, long const *arg_1, lon
                 object_mark_shield_depleted(local_1);
             damage_apply_aftermath((s_damage_report const *)&local_10, local_1);
             if (g_object_headers->data[(local_1 & 0xffff) * 12 + 3] == 0 && (input->flags & 0x80))
-                biped_on_death(local_1, input->node_index, (point3f const *)&input->field_c, false);
+                biped_on_death(local_1, input->node_index, (point3f const *)&input->direction, false);
         }
         local_0 = true;
     }

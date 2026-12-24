@@ -86,7 +86,7 @@ public:
 struct s_havok_deactivation_settings : s_havok_constraint_aggregate
 {
 	long radius_squared;
-	real strict_distance_limit, strict_angle_limit, field_c, relaxed_angle_limit;
+	real strict_distance_limit, strict_angle_limit, relaxed_distance_limit, relaxed_angle_limit;
 	s_havok_deactivation_settings();
 };
 

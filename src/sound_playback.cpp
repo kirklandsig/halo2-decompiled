@@ -1486,10 +1486,10 @@ void __stdcall sound_playback_stop(long sound_index, long reason)
 {
 	s_sound_playback *sound = SOUND_PLAYBACK_GET(sound_index);
 
-	if (sound->value_ac != NONE)
+	if (sound->voice_index != NONE)
 	{
-		sound_voice_free(sound->value_ac);
-		sound->value_ac = NONE;
+		sound_voice_free(sound->voice_index);
+		sound->voice_index = NONE;
 	}
 	sound_playback_release_reference(sound);
 	if (sound->source && sound->source->stop)
@@ -1866,8 +1866,8 @@ short sound_voice_acquire(long sound_index, long *reason)
 	s_sound_definition *definition;
 
 	*reason = 0;
-	if (sound->value_ac != NONE)
-		return sound->value_ac;
+	if (sound->voice_index != NONE)
+		return sound->voice_index;
 	definition = sound_definition_get(sound->definition_index);
 	if (TEST_FIELD_BIT(((s_sound_class_flags_view *)sound_class_by_index(definition->promotion_index))->shares_object_voice) && sound->object_index != NONE)
 	{
@@ -2325,7 +2325,7 @@ long sound_playback_new(long tag_index, long listener_index, s_sound_play_state 
 			long chunk_index;
 
 			sound->state = 0;
-			sound->value_ac = NONE;
+			sound->voice_index = NONE;
 			sound->priority = state->priority;
 			sound->listener_index = (char)listener_index;
 			sound->pitch = sound_definition_random_pitch(definition, &g_random_seeds->seed);
@@ -2811,7 +2811,7 @@ void sound_playbacks_update(void)
 		s_sound_playback *sound = (s_sound_playback *)sounds->data + (sound_index & 0xffff);
 		s_sound_definition *definition = sound_definition_get(sound->definition_index);
 		s_sound_rate_limit *limit = sound_rate_limit_get(definition->rate_limit_index);
-		short voice_index = sound->value_ac;
+		short voice_index = sound->voice_index;
 		if (voice_index != NONE && g_sound_voices[voice_index].stream_reset)
 			goto skip_to_next;
 		if ((bool)(((dword)sound->flags >> 9) & 1) && TEST_FIELD_BIT(sound->stop_requested) &&
@@ -3030,7 +3030,7 @@ void sound_playbacks_assign_voices(void)
 						}
 						voice->sound_index = sound_index;
 						sound->start_time = SOUND_SYSTEM->time;
-						sound->value_ac = voice_index;
+						sound->voice_index = voice_index;
 					}
 					if (!TEST_FIELD_BIT(sound->source_updated) && sound->source && sound->source->proc1)
 						sound->source->proc1(sound->object_index, sound->definition_index, sound_index, (long)&sound->marker);
@@ -3038,7 +3038,7 @@ void sound_playbacks_assign_voices(void)
 				else
 					sound_playback_stop(sound_index, 7);
 			}
-			else if (sound->value_ac == NONE)
+			else if (sound->voice_index == NONE)
 				pending = sound;
 		}
 		if (pending)
@@ -3077,7 +3077,7 @@ struct s_sound_channel_spatial_state
 	dword output_flags;
 	long voice_gain;
 	long nonspatial_gain;
-	long field_c;
+	long left_gain;
 	long right_gain;
 	real doppler_scale;
 	real position_gain;
@@ -3199,7 +3199,7 @@ void sound_voice_spatialize(short arg_0, long *arg_1, s_looping_channel_spatiali
 		local_2->voice_gain = local_24;
 	}
 	local_2->output_flags = local_0->output_flags;
-	local_2->field_c = 0;
+	local_2->left_gain = 0;
 	local_2->right_gain = 0;
 	if (SOUND_FLAG(local_1->location.flags, 11))
 	{
@@ -3307,7 +3307,7 @@ struct s_sound_channel_settings
 	dword field_0;
 	long field_4;
 	real pitch;
-	long field_c;
+	long gain;
 	byte field_10[0x1c];
 	long controller_index;
 	dword routing_flags;
@@ -3361,7 +3361,7 @@ void sound_voice_update_one_shot(short arg_0, s_decibels arg_1, s_looping_channe
 		s_decibels local_12;
 		local_12 = s_decibels((real)local_8->gain);
 		local_12 = local_12 + local_6;
-		local_3.field_c = decibels_pin(*(long *)&local_12);
+		local_3.gain = decibels_pin(*(long *)&local_12);
 		sound_driver_channel_prepare(g_sound_voices[arg_0].channel_index, (s_looping_channel_properties *)&local_3, (s_looping_effect_playback *)local_3.playback_effects);
 		sound_driver_trigger_impulse((s_looping_impulse_parameters *)local_3.impulse_parameters);
 		sound_voice_queue_chunk(arg_0, local_8, local_1->chunk_index);
@@ -3384,7 +3384,7 @@ void sound_voice_update_one_shot(short arg_0, s_decibels arg_1, s_looping_channe
 		s_decibels local_15;
 		local_15 = s_decibels((real)local_0->permutation->gain);
 		local_15 = local_15 + local_6;
-		local_3.field_c = decibels_pin(*(long *)&local_15);
+		local_3.gain = decibels_pin(*(long *)&local_15);
 		sound_driver_channel_update(g_sound_voices[arg_0].channel_index, (s_looping_channel_properties *)&local_3, (s_looping_effect_playback *)local_3.playback_effects, true);
 	}
 	if (!TEST_FIELD_BIT(local_1->stop_requested))

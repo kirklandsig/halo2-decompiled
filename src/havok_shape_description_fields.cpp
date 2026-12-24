@@ -27,7 +27,7 @@ class c_havok_rounded_shape_view
 {
 public:
 	char field_0[0xc];
-	long field_c;
+	long radius;
 
 	void havok_shape_export_common_fields(s_havok_rounded_shape_values *out) const;
 };
@@ -37,7 +37,7 @@ public:
 void c_havok_rounded_shape_view::havok_shape_export_common_fields(s_havok_rounded_shape_values *out) const
 {
 	((c_havok_shape_user_value const *)this)->havok_shape_get_user_value(&out->user_value);
-	out->radius = field_c;
+	out->radius = radius;
 }
 
 struct s_havok_empty_shape_pair : s_havok_shape_description

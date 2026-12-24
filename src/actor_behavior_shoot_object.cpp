@@ -38,7 +38,7 @@ short __stdcall actor_behavior_shoot_obstacle_priority(long actor_index)
 	short result = 0;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->blocking_object_index != NONE && actor->obstacle_action == 6 && object_get(actor->blocking_object_index)->unknownec > 0.0f)
+	if (actor->blocking_object_index != NONE && actor->obstacle_action == 6 && object_get(actor->blocking_object_index)->body_vitality > 0.0f)
 		result = 3;
 	return result;
 }
@@ -73,7 +73,7 @@ bool __stdcall actor_behavior_shoot_obstacle_move(long actor_index, s_slot *slot
 {
 	bool result = true;
 	s_actor_view *actor = actor_get(actor_index);
-	s_slot_09_data *state = (s_slot_09_data *)slot->unknownc;
+	s_slot_09_data *state = (s_slot_09_data *)slot->local_variables;
 
 	if (actor->can_update_path)
 	{
@@ -160,7 +160,7 @@ short __stdcall actor_behavior_shoot_blocker_priority(long actor_index)
 		s_slot_object_view *object = object_get(actor->sight_blocker_index);
 		s_object_tag_view *tag = (s_object_tag_view *)g_tag_instances[object->tag_index & 0xffff].bytes;
 
-		if (tag->count > 0 && (tag->elements[0] & 1) && object->unknownec > 0.0f)
+		if (tag->count > 0 && (tag->elements[0] & 1) && object->body_vitality > 0.0f)
 			result = 3;
 	}
 	return result;

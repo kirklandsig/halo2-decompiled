@@ -106,9 +106,9 @@ static __forceinline void *physical_memory_malloc_low(long size, dword protect)
 {
 	void *result = NULL;
 	long stage = g_physical_memory_stages.heap_depth;
-	long *bottom = &g_physical_memory_stages.field_c_6[stage];
+	long *bottom = &g_physical_memory_stages.stage_bottoms[stage];
 	long aligned_size = (size + 0xfff) & 0xfffff000;
-	long address = g_physical_memory_stages.field_c_6[stage];
+	long address = g_physical_memory_stages.stage_bottoms[stage];
 	long top = address + aligned_size;
 
 	if (top <= g_physical_memory_stages.stage_tops[stage])

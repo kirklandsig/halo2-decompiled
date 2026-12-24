@@ -8,7 +8,7 @@ c_motion_dispatch::c_motion_dispatch(void const *a, void const *b)
 {
 	world_linear_velocity = _mm_setzero_ps();
 	world_angular_velocity = _mm_setzero_ps();
-	field_c = 1.0f;
+	sweep_radius = 1.0f;
 	linear_damping_rate = 0;
 	angular_damping_rate = 0;
 	local_centre_inverse_mass = _mm_setzero_ps();

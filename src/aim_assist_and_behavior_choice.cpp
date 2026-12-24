@@ -377,7 +377,7 @@ void actor_behavior_stamp_running(long owner_index)
 			short type = owner->slots[i].type;
 
 			if (ACTION_ID_VALID(type))
-				g_actor_behavior_handler_table[type]->unknownc = stamp;
+				g_actor_behavior_handler_table[type]->running_stamp = stamp;
 			i++;
 		}
 		while (i <= owner->current);
@@ -1164,7 +1164,7 @@ void aim_assist_get_object_velocity(long object_index, vector3f *velocity)
 		if (unit->parent_index == NONE && !(unit->motion_state & 1) && unit->movement_type == 1 && !biped_is_airborne(object_index))
 		{
 			/* The queried support velocity uses a separate scratch vector in retail. */
-			struct s_support_velocity_scratch { vector3f reference_velocity; point3f field_c; vector3f platform_velocity; };
+			struct s_support_velocity_scratch { vector3f reference_velocity; point3f sample_point; vector3f platform_velocity; };
 			s_support_velocity_scratch local_3;
 			local_3.reference_velocity = *g_real_math_zero_vector3d;
 			if (!object_get_platform_velocity(object_index, &local_3.platform_velocity, false) && unit->support_index != NONE)
@@ -1177,8 +1177,8 @@ void aim_assist_get_object_velocity(long object_index, vector3f *velocity)
 					long clamped = body_index < 0 ? 0 : body_index > component->rigid_bodies.size - 1 ? component->rigid_bodies.size - 1 : body_index;
 					if (clamped == body_index)
 					{
-						object_get_world_position(object_index, &local_3.field_c);
-						havok_component_rigid_body_point_velocity_get(&local_3.platform_velocity, body_index, component, &local_3.field_c);
+						object_get_world_position(object_index, &local_3.sample_point);
+						havok_component_rigid_body_point_velocity_get(&local_3.platform_velocity, body_index, component, &local_3.sample_point);
 					}
 				}
 			}
@@ -1465,11 +1465,11 @@ struct s_target_link_view
 	long definition_index;
 	dword object_flags;
 	byte field_8[4];
-	long field_c;
+	long next_sibling_index;
 	long first_child_index;
 	long parent_index;
 	byte field_18[0xaa - 0x18];
-	byte field_aa;
+	byte object_type;
 	byte field_ab[0x10a - 0xab];
 	struct { word : 2; word body_depleted : 1; word : 13; } vitality_bits;
 	byte field_10c[0x138 - 0x10c];
@@ -1479,7 +1479,7 @@ struct s_target_link_view
 struct s_target_link_definition
 {
 	byte field_0[0xbc];
-	dword field_bc;
+	dword unit_flags;
 	byte field_c0[0x1ec - 0xc0];
 	dword vehicle_flags;
 };
@@ -1507,10 +1507,10 @@ bool __stdcall aim_assist_target_is_valid(long object_index, long excluded_index
 			s_target_link_definition **local_2 = &definition;
 			*local_2 = (s_target_link_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 			short object_team = object->team;
-			result = !(bool)object->vitality_bits.body_depleted && !(bool)((definition->field_bc >> 21) & 1);
+			result = !(bool)object->vitality_bits.body_depleted && !(bool)((definition->unit_flags >> 21) & 1);
 			if (result)
 			{
-				if (((1 << object->field_aa) & 2) && object_team == NONE)
+				if (((1 << object->object_type) & 2) && object_team == NONE)
 					result = aim_assist_vehicle_is_valid(object_index, excluded_index, team, has_hostile);
 				else
 					*has_hostile = !game_is_team_hostile(team, object_team);
@@ -1541,12 +1541,12 @@ bool aim_assist_vehicle_is_valid(long object_index, long excluded_index, short t
 	while (child_index != NONE)
 	{
 		object = (s_target_link_view *)OBJECT_HEADER(child_index)->object;
-		if ((bool)((object->object_flags >> 26) & 1) && ((1 << object->field_aa) & 3))
+		if ((bool)((object->object_flags >> 26) & 1) && ((1 << object->object_type) & 3))
 		{
 			if (vehicle_check_riders_allegiance(child_index, team, has_hostile))
 				return true;
 		}
-		child_index = object->field_c;
+		child_index = object->next_sibling_index;
 	}
 	return false;
 }
@@ -1763,8 +1763,8 @@ long aim_assist_add_object_candidates(s_sort_weight_view const *weights, long ob
 	s_target_link_view *object = (s_target_link_view *)OBJECT_HEADER(object_index)->object;
 	byte *definition = g_tag_instances[object->definition_index & 0xffff].bytes;
 	real scale = 1.0f;
-	if (((1 << object->field_aa) & 3) &&
-		(bool)((object_get_targeting_definition(object_index)->field_bc >> 19) & 1))
+	if (((1 << object->object_type) & 3) &&
+		(bool)((object_get_targeting_definition(object_index)->unit_flags >> 19) & 1))
 		scale = ((s_candidate_scale_globals *)g_globals_tag)->player_control_settings->aim_assist_scale;
 	if (count < 64)
 	{
@@ -1850,7 +1850,7 @@ long __stdcall aim_assist_add_object_tree(s_sort_weight_view const *weights, lon
 				}
 			}
 		}
-		object_index = object->field_c;
+		object_index = object->next_sibling_index;
 	}
 	while (object_index != NONE);
 	return count;

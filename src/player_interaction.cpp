@@ -1297,8 +1297,8 @@ bool player_interaction_use_target(long player_index, s_target_candidate *candid
 							request.type = 0x1c;
 							request.vehicle_entry.object_index = candidate->object_index;
 							request.vehicle_entry.seat_index = seat;
-							request.vehicle_entry.unknowna = false;
-							request.vehicle_entry.unknownb = false;
+							request.vehicle_entry.skips_entry_animation = false;
+							request.vehicle_entry.forces_seat_entry = false;
 							unit_request_dispatch(player->unit_index, &request);
 						}
 						result = true;

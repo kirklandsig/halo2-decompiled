@@ -14,7 +14,7 @@ struct s_game_variant_flag_settings
 	dword flags;          // 8 bits
 	long reset_time;       // 0..0x7fff
 	long carrier_speed;       // 0..2
-	long unknownfc;       // 0..1
+	long carrier_damage;       // 0..1
 	long marker_mode;      // 0..3
 	long objective_mode;      // 0..2
 	short bomb_arming_time;     // 0..15 (assault)
@@ -28,7 +28,7 @@ struct s_game_variant_ball_settings
 	short ball_count;      // 0..3
 	short carrier_damage;      // 0..1
 	short carrier_speed;      // 0..2
-	short unknownfa;      // 0..3
+	short marker_mode;      // 0..3
 };
 
 /* the settings of king of the hill (4) and juggernaut (7) */
@@ -79,14 +79,14 @@ struct s_game_variant
 	byte unknown8c[0xa4 - 0x8c];
 	long team_scoring;
 	long team_respawn_mode;
-	long unknownac;
+	long betrayal_penalty_time;
 	long unknownb0;
 	long team_limit;
 	byte unknownb8[0xcc - 0xb8];
-	char unknowncc;
-	char unknowncd;
-	char unknownce;
-	char unknowncf;
+	char vehicle_respawn_rate;
+	char first_vehicle_choice;
+	char second_vehicle_choice;
+	char third_vehicle_choice;
 	char fourth_vehicle_choice;
 	char fifth_vehicle_choice;
 	char sixth_vehicle_choice;
@@ -230,12 +230,12 @@ __forceinline s_game_variant *variant_defaults_initialize(s_game_variant *varian
 	result.shield_mode = 0;
 	result.team_scoring = 0;
 	result.team_respawn_mode = 2;
-	result.unknownac = 10;
+	result.betrayal_penalty_time = 10;
 	result.unknownb0 = 0;
-	result.unknowncc = 0;
-	result.unknowncd = 0;
-	result.unknownce = 0;
-	result.unknowncf = 0;
+	result.vehicle_respawn_rate = 0;
+	result.first_vehicle_choice = 0;
+	result.second_vehicle_choice = 0;
+	result.third_vehicle_choice = 0;
 	result.fourth_vehicle_choice = 0;
 	result.fifth_vehicle_choice = 0;
 	result.sixth_vehicle_choice = 0;
@@ -262,11 +262,11 @@ __forceinline s_game_variant *variant_defaults_initialize(s_game_variant *varian
 		result.ball.ball_count = 1;
 		result.ball.carrier_damage = 0;
 		result.ball.carrier_speed = 0;
-		result.ball.unknownfa = 0;
+		result.ball.marker_mode = 0;
 		break;
 	case 5:
 		result.flag.flags = (result.flag.flags & ~0xdc) | 0x22;
-		result.flag.unknownfc = 0;
+		result.flag.carrier_damage = 0;
 		result.flag.bomb_arming_time = 5;
 		result.flag.bomb_fuse_time = 3;
 		result.flag.reset_time = 0x1e;
@@ -276,7 +276,7 @@ __forceinline s_game_variant *variant_defaults_initialize(s_game_variant *varian
 		break;
 	case 4:
 		result.flag.flags = (result.flag.flags & ~0xfc) | 2;
-		result.flag.unknownfc = 0;
+		result.flag.carrier_damage = 0;
 		result.flag.bomb_arming_time = 0;
 		result.flag.bomb_fuse_time = 0;
 		result.flag.reset_time = 0x1e;

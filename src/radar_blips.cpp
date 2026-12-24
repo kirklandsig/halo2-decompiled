@@ -104,7 +104,7 @@ struct s_sensor_definition
 {
 	byte unknown00[0xbc];
 	dword : 6;
-	dword flagbc_6 : 1;
+	dword is_hidden_from_sensor : 1;
 	dword : 25;
 	byte unknownc0[2];
 	short creature_blip_size;
@@ -421,7 +421,7 @@ bool motion_sensor_object_valid(long object_index)
 	{
 		if (!(mask & 0x1000))
 			goto local_0;
-		if (TEST_FIELD_BIT(SENSOR_DEFINITION(object->definition_index)->flagbc_6))
+		if (TEST_FIELD_BIT(SENSOR_DEFINITION(object->definition_index)->is_hidden_from_sensor))
 			goto local_0;
 	}
 	if (!TEST_FIELD_BIT(object->is_body_depleted))

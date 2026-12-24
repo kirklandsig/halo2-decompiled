@@ -28,8 +28,8 @@ bool actor_choose_firing_position(long arg_0, s_actor_firing_position_state *arg
     dword *local_4 = (dword *)actor_get_character_crouch_settings(arg_0);
     bool local_6 = false;
     arg_1->needs_new_position = local_6;
-    arg_1->field_a = local_6;
-    arg_1->field_b = local_6;
+    arg_1->has_cover_goal = local_6;
+    arg_1->was_pose_requested = local_6;
     arg_1->cover_pose_type = local_6;
     arg_1->is_inside_minimum_range = local_6;
     bool local_5 = true;
@@ -72,11 +72,11 @@ bool actor_choose_firing_position(long arg_0, s_actor_firing_position_state *arg
             *(long *)((byte *)local_16 + 0x14) != NONE && *(long *)((byte *)local_16 + 0x14) != 0xffff)
         {
             local_18 = actor_set_cover_pose_goal((s_actor_cover_pose const *)&local_12, arg_0, local_15, (s_actor_cover_marker const *)local_10,
-                true, &arg_1->field_c, &arg_1->cover_facing, &arg_1->cover_pose_type, &local_17);
+                true, &arg_1->point, &arg_1->cover_facing, &arg_1->cover_pose_type, &local_17);
             if (local_18)
             {
-                arg_1->field_a = true;
-                arg_1->field_b = false;
+                arg_1->has_cover_goal = true;
+                arg_1->was_pose_requested = false;
             }
             else if (local_17)
                 local_15 = g_firing_position_none;

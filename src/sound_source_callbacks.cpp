@@ -82,7 +82,7 @@ bool __stdcall sound_source_on_spatialization(long object_index, long tag_index,
 			if (TEST_FIELD_BIT(class_spatialization->bits.overrides_nonspatial_gain))
 			{
 				spatialization->flags |= 1;
-				spatialization->nonspatial_gain = class_spatialization->valuec;
+				spatialization->nonspatial_gain = class_spatialization->nonspatial_gain;
 			}
 		}
 	}
@@ -91,7 +91,7 @@ bool __stdcall sound_source_on_spatialization(long object_index, long tag_index,
 		spatialization->flags = 1;
 		spatialization->nonspatial_gain = 0.0f;
 		spatialization->voice_gain = -64.0f;
-		spatialization->valuec = source->left_gain;
+		spatialization->left_gain = source->left_gain;
 		spatialization->right_gain = source->right_gain;
 	}
 	return source->flags != 0;

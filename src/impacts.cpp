@@ -43,11 +43,11 @@ struct s_impact
 	real priority;
 	short reference_count;
 	char age;
-	char unknownb;
+	char sound_size;
 	char type;
-	char unknownd;
-	bool unknowne;
-	byte unknownf;
+	char ground_contact_index;
+	bool is_shared_sound;
+	byte is_braking_or_locked;
 	char impulse_ticks;
 	bool has_pending_impulse;
 	byte unknown12[2];
@@ -524,7 +524,7 @@ void impact_set_contact(
 	impact->contact_impulse = 0.0f;
 	impact->tangential_speed = unknown44;
 	impact->motion_direction = *vector;
-	impact->unknownf = unknownf;
+	impact->is_braking_or_locked = unknownf;
 }
 
 // @retail 0x22a4b0
@@ -601,7 +601,7 @@ bool impact_matches_data(
 
 	if (impacts_match(impact->component_a, impact->component_b, data->component_a, local_0,
 		impact->material_a, impact->material_b, data->material_a, data->material_b,
-		impact->unknownd, data->type, impact->unknowne, data->is_shared_sound, impact->shape.type, data->shape.type))
+		impact->ground_contact_index, data->type, impact->is_shared_sound, data->is_shared_sound, impact->shape.type, data->shape.type))
 	{
 		if (check_position)
 		{
@@ -745,7 +745,7 @@ void impact_rigid_body_indices_get(
 		}
 		havok_component_contact_properties_get(component, contact_index, rigid_body_index_a, rigid_body_index_b);
 	}
-	else if (impact->unknownd != NONE)
+	else if (impact->ground_contact_index != NONE)
 	{
 		*rigid_body_index_a = havok_component_main_rigid_body_index_get(component);
 		*rigid_body_index_b = NONE;
@@ -825,7 +825,7 @@ struct s_impact_contact_bounds
 	real max_x_a;
 	real min_x_b;
 	real min_y_b;
-	real field_c;
+	real max_y_a;
 	real min_x_a;
 	real min_y_a;
 	real max_y_b;
@@ -866,7 +866,7 @@ void impact_orientation_get(
 		*half_width = 0.0f;
 		*half_length = 0.0f;
 	}
-	else if (impact->reference_count <= 1 && !(impact->unknowne && unknown))
+	else if (impact->reference_count <= 1 && !(impact->is_shared_sound && unknown))
 	{
 		*half_width = 0.0f;
 		*half_length = 0.0f;
@@ -888,7 +888,7 @@ void impact_orientation_get(
 		local_1.min_x_a = 3.4028235e+38f;
 		local_1.max_x_a = -3.4028235e+38f;
 		local_1.min_y_a = 3.4028235e+38f;
-		local_1.field_c = -3.4028235e+38f;
+		local_1.max_y_a = -3.4028235e+38f;
 		local_1.min_x_b = 3.4028235e+38f;
 		local_1.max_x_b = -3.4028235e+38f;
 		local_1.min_y_b = 3.4028235e+38f;
@@ -923,8 +923,8 @@ void impact_orientation_get(
 					local_1.max_x_a = x;
 				if (local_1.min_x_a > x)
 					local_1.min_x_a = x;
-				if (!(local_1.field_c > y))
-					local_1.field_c = y;
+				if (!(local_1.max_y_a > y))
+					local_1.max_y_a = y;
 				if (local_1.min_y_a > y)
 					local_1.min_y_a = y;
 				if (has_component_b)
@@ -942,7 +942,7 @@ void impact_orientation_get(
 				}
 			}
 		}
-		if (has_component_b && !((local_1.field_c - local_1.min_y_a) * (local_1.max_x_a - local_1.min_x_a) > (local_1.max_x_b - local_1.min_x_b) * (local_1.max_y_b - local_1.min_y_b)))
+		if (has_component_b && !((local_1.max_y_a - local_1.min_y_a) * (local_1.max_x_a - local_1.min_x_a) > (local_1.max_x_b - local_1.min_x_b) * (local_1.max_y_b - local_1.min_y_b)))
 		{
 			real x_center;
 			real y_center;
@@ -966,14 +966,14 @@ void impact_orientation_get(
 			real y_center;
 
 			*half_width = (local_1.max_x_a - local_1.min_x_a) * 0.5f;
-			*half_length = (local_1.field_c - local_1.min_y_a) * 0.5f;
+			*half_length = (local_1.max_y_a - local_1.min_y_a) * 0.5f;
 			*forward = matrix_a.forward;
 			*left = matrix_a.left;
 			x_center = (local_1.max_x_a + local_1.min_x_a) * 0.5f;
 			position->x += forward->i * x_center;
 			position->y += forward->j * x_center;
 			position->z += forward->k * x_center;
-			y_center = (local_1.field_c + local_1.min_y_a) * 0.5f;
+			y_center = (local_1.max_y_a + local_1.min_y_a) * 0.5f;
 			position->x += left->i * y_center;
 			position->y += left->j * y_center;
 			position->z += left->k * y_center;
@@ -999,7 +999,7 @@ void impact_type_update(
 	s_impact *impact)
 {
 	s_havok_component *component = havok_component_get(impact->component_a);
-	long physics_type = impact_get_physics_type(impact->unknownd, impact->component_b, impact->component_a);
+	long physics_type = impact_get_physics_type(impact->ground_contact_index, impact->component_b, impact->component_a);
 	real maximum_impulse;
 	real minimum_impulse;
 	real rotation_threshold;
@@ -1066,7 +1066,7 @@ void impact_type_update(
 		}
 		strength = (impulse - minimum_impulse) / (maximum_impulse - minimum_impulse);
 	}
-	else if (impact->unknowne)
+	else if (impact->is_shared_sound)
 	{
 		long list_index = component->impact_list_index;
 		long sliding_count = 0;
@@ -1083,10 +1083,10 @@ void impact_type_update(
 			{
 				s_impact *other = &((s_impact *)g_impacts->data)[other_index & 0xffff];
 
-				if (!other->unknowne &&
+				if (!other->is_shared_sound &&
 					impact->material_a == c_surface_material_index(other->material_a) &&
 					impact->material_b == c_surface_material_index(other->material_b) &&
-					other->unknownd != NONE)
+					other->ground_contact_index != NONE)
 				{
 					switch (other->type)
 					{
@@ -1126,11 +1126,11 @@ void impact_type_update(
 		vector3f velocity;
 		real speed;
 
-		if (impact->unknownd == NONE)
+		if (impact->ground_contact_index == NONE)
 		{
 			maximum_speed = 0.5f;
 		}
-		speed_ratio = impact->unknownd != NONE ? 8.0f : 1.25f;
+		speed_ratio = impact->ground_contact_index != NONE ? 8.0f : 1.25f;
 		rigid_body = component_a->rigid_bodies.data[rigid_body_index_a].rigid_body;
 		if (!rigid_body->m_fixed)
 		{
@@ -1153,7 +1153,7 @@ void impact_type_update(
 			velocity.k -= velocity_b.k;
 		}
 		speed = (real)sqrt(length_sq3f(&velocity));
-		if (speed > 0.05f && !impact->unknownf &&
+		if (speed > 0.05f && !impact->is_braking_or_locked &&
 			(impact->tangential_speed < 0.001f || speed / impact->tangential_speed > speed_ratio))
 		{
 			impact->type = 2;
@@ -1260,7 +1260,7 @@ void impact_delete(
 	impact_sounds_stop(impact, true, true);
 	if (impact->reference_count != 0)
 	{
-		if (impact->unknownd != NONE)
+		if (impact->ground_contact_index != NONE)
 		{
 			impact_release(impact_index, impact);
 		}
@@ -1321,11 +1321,11 @@ long impact_new(
 	{
 		byte *definition_b = impact_component_definition_get(data->component_b);
 
-		impact->unknownb = MIN(definition_a[0x1a], definition_b[0x1a]);
+		impact->sound_size = MIN(definition_a[0x1a], definition_b[0x1a]);
 	}
 	else
 	{
-		impact->unknownb = definition_a[0x1a];
+		impact->sound_size = definition_a[0x1a];
 	}
 	impact->flags = 0;
 	impact->priority = impact_distance_squared_to_nearest_player(&data->position, type);
@@ -1334,9 +1334,9 @@ long impact_new(
 	impact->age = 0;
 	impact->component_a = data->component_a;
 	impact->component_b = data->component_b;
-	impact->unknownd = (char)data->type;
-	impact->unknowne = data->is_shared_sound;
-	impact->unknownf = false;
+	impact->ground_contact_index = (char)data->type;
+	impact->is_shared_sound = data->is_shared_sound;
+	impact->is_braking_or_locked = false;
 	impact->material_a = data->material_a;
 	impact->material_b = data->material_b;
 	impact->impulse_age_ticks = 0x7f;
@@ -1505,7 +1505,7 @@ void impact_material_effects_get(
 		component_index = impact->component_b;
 	else
 		component_index = impact->component_a;
-	impact_material_effects_get_for_component(component_index, impact->unknownd, &impact->normal, impact->unknownb, impact->component_b != NONE,
+	impact_material_effects_get_for_component(component_index, impact->ground_contact_index, &impact->normal, impact->sound_size, impact->component_b != NONE,
 		position, second_material, first_material, type,
 		first_value04, second_value04, first_value, second_value, first_value0c, second_value0c);
 }
@@ -1724,8 +1724,8 @@ void impact_update_sounds_and_effects(
 				}
 				if (g_impacts_effects_enabled && (!impact_has_sounds_or_effects(impact) || continuing))
 				{
-					bool start_looping_sounds = impact->unknownd == NONE || impact->unknowne;
-					bool start_effects = (impact->unknownd == NONE || !impact->unknowne) && impact->shape.type == NONE;
+					bool start_looping_sounds = impact->ground_contact_index == NONE || impact->is_shared_sound;
+					bool start_effects = (impact->ground_contact_index == NONE || !impact->is_shared_sound) && impact->shape.type == NONE;
 					scale = impact_level_get(impact, impact->type);
 					long looping_sound_a = NONE;
 					long looping_sound_b = NONE;
@@ -1872,7 +1872,7 @@ void impact_update(
 	point3f position;
 
 	impact_rigid_body_indices_get(impact, impact_index, &rigid_body_index_a, &rigid_body_index_b);
-	if (impact->unknownd != NONE)
+	if (impact->ground_contact_index != NONE)
 	{
 		impact_type_update(impact_index, rigid_body_index_a, rigid_body_index_b, impact);
 		impact_update_sounds_and_effects(impact_index, rigid_body_index_a, rigid_body_index_b, impact);
@@ -2405,7 +2405,7 @@ void impact_sound_location_get(s_impact const *impact, s_impact_sound_location *
 	s_impact_object *object = impact_object_header_get(component->object_index)->object;
 	real value = impact->playback_mode == 3 ? impact->rolling_level : impact->sliding_level;
 
-	if (impact->unknowne)
+	if (impact->is_shared_sound)
 	{
 		s_object_marker marker;
 

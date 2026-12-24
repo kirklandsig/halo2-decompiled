@@ -179,7 +179,7 @@ public:
 
 	long unknown4;
 	long maximum_term_bytes;
-	long field_c;
+	long term_bytes;
 	long operation_bytes;
 	long body_bytes;
 	long result_count;
@@ -196,7 +196,7 @@ public:
 	s_havok_sorted_collision_pairs pairs;
 	s_havok_deferred_pairs values;
 	char unknown80[0xae - 0x80];
-	bool field_ae;
+	bool needs_recovery;
 };
 
 ELEMENTS_2D91D0(s_havok_active_island_list, c_havok_body_group *);
@@ -263,7 +263,7 @@ void *c_havok_island_merger::havok_world_merge_islands(void *island_, void *othe
 		}
 
 		island->maximum_term_bytes = island->maximum_term_bytes > other->maximum_term_bytes ? island->maximum_term_bytes : other->maximum_term_bytes;
-		island->field_c += other->field_c;
+		island->term_bytes += other->term_bytes;
 		island->operation_bytes += other->operation_bytes;
 		island->result_count += other->result_count;
 		island->body_bytes += other->body_bytes;
@@ -281,9 +281,9 @@ void *c_havok_island_merger::havok_world_merge_islands(void *island_, void *othe
 		active_islands.size--;
 
 		island->needs_split = island->needs_split || other->needs_split;
-		if (other->field_ae)
+		if (other->needs_recovery)
 		{
-			island->field_ae = true;
+			island->needs_recovery = true;
 		}
 		other->destroy(1);
 	}

@@ -246,7 +246,7 @@ struct s_system_link_search_reply
 	word query_identifier;
 	word field_2;
 	s_session_id search_nonce;
-	byte field_c[0x714];
+	byte browser_summary[0x714];
 };
 
 // Answers another machine's system link search with a description of the session hosted here.
@@ -277,7 +277,7 @@ void __stdcall network_message_handler_answer_search(c_session_message_dispatche
 					local_4.search_nonce = local_0->session_id;
 					void *local_6 = arg_0->link;
 					local_4.query_identifier = 2;
-					memcpy(local_4.field_c, local_3, sizeof(local_4.field_c));
+					memcpy(local_4.browser_summary, local_3, sizeof(local_4.browser_summary));
 					s_network_address_and_port local_5;
 					local_5.address_length = 4;
 					local_5.ipv4_address = NONE;

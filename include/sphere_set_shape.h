@@ -18,7 +18,7 @@ struct s_havok_sphere_set_hit
 // Each entry holds a centre and a radius in its fourth component.
 struct c_sphere_set_shape : c_model_shape
 {
-	union { long count; long field_c; };
+	union { long count; long sphere_count; };
 	__m128 spheres[8];
 
 	c_sphere_set_shape() {}

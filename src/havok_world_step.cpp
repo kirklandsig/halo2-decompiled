@@ -59,7 +59,7 @@ struct s_havok_step_body_queue
 {
  byte field_0[8];
  c_havok_reference_counted **retained_entities;
- long field_c;
+ long retained_entity_count;
  long field_10;
  long last_released_index;
  byte is_collecting_deactivations;
@@ -116,7 +116,7 @@ void havok_world_step()
     : local_3.groups->second[local_3.group]->entities[local_3.index]);
   }
   --g_havok_entity_iteration_depth;
-  while (local_2->last_released_index + 1 < local_2->field_c)
+  while (local_2->last_released_index + 1 < local_2->retained_entity_count)
   {
    ++local_2->last_released_index;
    c_havok_reference_counted *local_6 = local_2->retained_entities[local_2->last_released_index];

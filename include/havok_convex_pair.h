@@ -289,7 +289,7 @@ __forceinline s_havok_convex_contact_result havok_convex_query_cached_contact(c_
 		transform.inverse_product(&a->placement->transform, &b->placement->transform);
 		{
 			c_havok_convex_feature_search search;
-			search.field_c = false;
+			search.skips_penetration_search = false;
 			s_havok_convex_search_result closest;
 			if (search.havok_convex_find_closest_features(first, second, &transform, &pair->state, &closest) != 0)
 			{

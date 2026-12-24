@@ -17,7 +17,7 @@ inline c_havok_shape_list::c_havok_shape_list(s_vehicle_sphere_set_child *arg_0,
 {
     *(long volatile *)&user_value = 0;
     *(long volatile *)&shape_count = arg_1;
-    *(s_vehicle_sphere_set_child *volatile *)&field_c = arg_0;
+    *(s_vehicle_sphere_set_child *volatile *)&sphere_set_children = arg_0;
     *(dword volatile *)&capacity_and_flags = arg_1 | 0x80000000;
 }
 

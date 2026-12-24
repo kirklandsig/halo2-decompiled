@@ -125,7 +125,7 @@ struct s_damage_object
 	real shield_vitality;
 	real recent_shield_damage;
 	real recent_body_damage;
-	real unknownfc;
+	real lingering_shield_damage;
 	real lingering_body_damage;
 	short shield_stun_ticks;
 	short body_stun_ticks;
@@ -340,10 +340,10 @@ struct s_damage_info
 	long node_count;
 	byte *nodes;
 	c_surface_material_index shield_material;
-	short unknownce;
+	short default_material_index;
 	byte unknownd0[8];
 	long seat_count;
-	byte *unknowndc;
+	byte *seats;
 	long joint_count;
 	byte *constraints;
 };
@@ -2726,7 +2726,7 @@ void damage_apply_aftermath(s_damage_report const *report, long object_index)
 			shield_damage = 1.0f;
 		if (shield_damage > 0.0001f)
 		{
-			object->unknownfc = CEILING(shield_damage + object->unknownfc, 1.0f);
+			object->lingering_shield_damage = CEILING(shield_damage + object->lingering_shield_damage, 1.0f);
 			object->recent_shield_damage = CEILING(object->recent_shield_damage + shield_damage, 1.0f);
 			object->shield_damage_ticks = 0;
 		}
@@ -3039,7 +3039,7 @@ void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, s
 			{
 				if (region_entry_index == NONE)
 				{
-					data->material_index.m_index = info->unknownce;
+					data->material_index.m_index = info->default_material_index;
 				}
 				else
 				{
@@ -3051,7 +3051,7 @@ void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, s
 			}
 			else if (data->flags & 1)
 			{
-				data->material_index.m_index = info->unknownce;
+				data->material_index.m_index = info->default_material_index;
 			}
 
 			if (i == 0)
@@ -3208,7 +3208,7 @@ void __stdcall damage_propagate_to_riders(s_damage_event const *data, long vehic
 
 		for (long i = 0; i < info->seat_count; i++)
 		{
-			byte *entry = info->unknowndc + i * 0x14;
+			byte *entry = info->seats + i * 0x14;
 
 			if (*(long *)entry == *(long *)(seat + 4))
 			{
@@ -3950,7 +3950,7 @@ bool object_advance_timers(long object_index)
 			if ((char)object->shield_damage_ticks > 0)
 			{
 				object->shield_damage_ticks--;
-				object->recent_shield_damage = object->unknownfc + object->recent_shield_damage;
+				object->recent_shield_damage = object->lingering_shield_damage + object->recent_shield_damage;
 			}
 			changed = true;
 		}
@@ -3958,7 +3958,7 @@ bool object_advance_timers(long object_index)
 		{
 			bool shield_depleted = TEST_FIELD_BIT(object->damage_flags.shield_depleted);
 
-			changed |= damage_decay_recent_amounts(shield_depleted, &object->recent_shield_damage, &object->unknownfc, (char *)&object->shield_damage_ticks, bounds);
+			changed |= damage_decay_recent_amounts(shield_depleted, &object->recent_shield_damage, &object->lingering_shield_damage, (char *)&object->shield_damage_ticks, bounds);
 		}
 	}
 	return changed;
@@ -4185,7 +4185,7 @@ struct s_damage_object_creation
 	byte unknownb4[4];
 	bool has_location;
 	byte unknownb9[3];
-	long unknownbc;
+	long leaf_index;
 	long cluster_and_bsp_indices;
 };
 
@@ -4266,7 +4266,7 @@ void __stdcall damage_apply_constraint_changes(long object_index, short section_
 
 					detached_nodes &= ~piece_nodes;
 					object_placement_set_defaults(&creation, object_definition->crate_object.tag_index, object_index, 0);
-					creation.unknownbc = *(long *)((byte *)object + 0x28);
+					creation.leaf_index = *(long *)((byte *)object + 0x28);
 					creation.cluster_and_bsp_indices = *(long *)((byte *)object + 0x2c);
 					creation.has_location = true;
 					object_get_world_position(object_index, &creation.position);

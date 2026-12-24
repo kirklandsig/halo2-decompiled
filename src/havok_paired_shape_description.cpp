@@ -44,7 +44,7 @@ class c_havok_paired_shape_source
 {
 public:
 	char field_0[0xc];
-	long field_c;
+	long bounding_shape;
 	long ray_target;
 
 	void havok_paired_shape_export_description(s_havok_paired_shape_description *out) const;
@@ -55,6 +55,6 @@ public:
 void c_havok_paired_shape_source::havok_paired_shape_export_description(s_havok_paired_shape_description *out) const
 {
 	((c_havok_shape_user_value const *)this)->havok_shape_get_user_value(&out->user_value);
-	out->bounding_shape = field_c;
+	out->bounding_shape = bounding_shape;
 	out->ray_target = ray_target;
 }

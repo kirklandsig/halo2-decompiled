@@ -250,7 +250,7 @@ void __stdcall squad_group_aggregate_statistics(long group_index)
 	for (long squad_index = group->first_squad_index; squad_index != NONE; )
 	{
 		s_squad_datum *squad = squad_get(squad_index);
-		count += squad->count_a;
+		count += squad->unit_count;
 		remaining_count += squad->combatant_count;
 		active |= (*(signed char const *)((byte const *)squad + 2) & 0x10) != 0;
 		group->actor_count += squad->actor_count;
@@ -440,9 +440,9 @@ struct s_squad_iterator
 	short next;
 	short palette_index;
 	short flags;
-	bool flag_a;
+	bool uses_vehicle_areas;
 	bool flag_b;
-	bool flag_c;
+	bool ignores_vehicle_filter;
 	byte unknown0d[3];
 	s_squad_definition_entry *definition;
 };
@@ -524,12 +524,12 @@ void squad_begin_area_search(s_squad_iterator *iterator, short squad_index, shor
 	}
 	iterator->flags = flags;
 	iterator->flag_b = false;
-	iterator->flag_a = false;
-	iterator->flag_c = false;
+	iterator->uses_vehicle_areas = false;
+	iterator->ignores_vehicle_filter = false;
 	if (mode == 2)
-		iterator->flag_c = true;
+		iterator->ignores_vehicle_filter = true;
 	else if (mode == 1)
-		iterator->flag_a = true;
+		iterator->uses_vehicle_areas = true;
 }
 
 struct s_squad_object_state
@@ -821,7 +821,7 @@ short squad_find_next_area(s_squad_iterator *iterator)
 					iterator->next++;
 					if (iterator->next >= *(signed char *)(squad + 0x30))
 						iterator->next = NONE;
-					if (iterator->flag_c || (*(dword *)(entry + 0x20) & 1) == iterator->flag_a)
+					if (iterator->ignores_vehicle_filter || (*(dword *)(entry + 0x20) & 1) == iterator->uses_vehicle_areas)
 					{
 						iterator->palette_index = palette_index;
 						result = entry_index;
@@ -859,7 +859,7 @@ short squad_find_next_area(s_squad_iterator *iterator)
 								if (entry_index >= 0 && entry_index < *(long *)(palette + 0x30))
 								{
 									byte *entry = *(byte **)(palette + 0x34) + entry_index * 0x88;
-									if (iterator->flag_c || (*(dword *)(entry + 0x20) & 1) == iterator->flag_a)
+									if (iterator->ignores_vehicle_filter || (*(dword *)(entry + 0x20) & 1) == iterator->uses_vehicle_areas)
 									{
 										iterator->palette_index = palette_index;
 										result = entry_index;
@@ -888,7 +888,7 @@ short squad_find_next_area(s_squad_iterator *iterator)
 					palette = *(byte **)((byte *)g_scenario + 0x16c) + (word)iterator->palette_index * 0x38;
 					if (iterator->next >= *(long *)(palette + 0x30))
 						iterator->next = NONE;
-					if (iterator->flag_c || (*(dword *)(entry + 0x20) & 1) == iterator->flag_a)
+					if (iterator->ignores_vehicle_filter || (*(dword *)(entry + 0x20) & 1) == iterator->uses_vehicle_areas)
 					{
 						result = entry_index;
 						break;
@@ -1597,8 +1597,8 @@ PRIVATE __forceinline bool squad_transfer_request(long unit_index, long object_i
     request.type = 0x1c;
     request.vehicle_entry.object_index = object_index;
     request.vehicle_entry.seat_index = seat;
-    request.vehicle_entry.unknowna = true;
-    request.vehicle_entry.unknownb = false;
+    request.vehicle_entry.skips_entry_animation = true;
+    request.vehicle_entry.forces_seat_entry = false;
     s_unit_request_definition *definition = g_unit_request_definition_table[0x1c];
     object_wake_with_parents(unit_index);
     bool result = definition->perform(unit_index, &request);
@@ -1880,8 +1880,8 @@ void squad_update_statistics(long squad_index)
     bool hostile = false;
     *(word *)((byte *)squad + 2) &= ~0x10;
     squad->combatant_count = 0;
-    squad->count_c = 0;
-    squad->count_a = 0;
+    squad->swarm_creature_count = 0;
+    squad->unit_count = 0;
     squad->average_vitality = 0.0f;
     squad->alertness_and_orders[0] = 0;
     s_squad_actor_iterator iterator;
@@ -1899,7 +1899,7 @@ void squad_update_statistics(long squad_index)
 #endif
         if (actor->unit_index != NONE)
         {
-            health = object_get(actor->unit_index)->unknownec;
+            health = object_get(actor->unit_index)->body_vitality;
             count = 1;
         }
         else if (actor->perception_index != NONE)
@@ -1908,8 +1908,8 @@ void squad_update_statistics(long squad_index)
             health = (real)*(short *)(perception + 0x14) / (real)*(short *)(perception + 0x16);
             count = *(word *)(perception + 0x14);
         }
-        squad->count_a += count;
-        squad->count_c += actor->swarm * count;
+        squad->unit_count += count;
+        squad->swarm_creature_count += actor->swarm * count;
         squad->average_vitality += health;
         /* retail calls the actor test here */
 #pragma inline_depth(0)
@@ -1946,7 +1946,7 @@ void squad_update_statistics(long squad_index)
         position->y += actor->position.y;
         position->z += actor->position.z;
     }
-    real scale = (real)squad->count_a;
+    real scale = (real)squad->unit_count;
     position->x *= scale;
     position->y *= scale;
     position->z *= scale;
@@ -2810,8 +2810,8 @@ void squad_spawn(short arg_0, long arg_1, short arg_2, bool arg_3, bool arg_4)
                             request.type = 0x1c;
                             request.vehicle_entry.object_index = actor;
                             request.vehicle_entry.seat_index = seat;
-                            request.vehicle_entry.unknowna = true;
-                            request.vehicle_entry.unknownb = false;
+                            request.vehicle_entry.skips_entry_animation = true;
+                            request.vehicle_entry.forces_seat_entry = false;
                             if (unit_request_dispatch(*(long *)(actor_view + 0x18), &request))
                             {
                                 byte *actor_bytes = squad_transfer_object(actor);

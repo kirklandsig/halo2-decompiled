@@ -667,7 +667,7 @@ void c_session_state_joining::enter(long a, long b, long c)
 			network_session_leave(s, false);
 		}
 	}
-	unknownfc = 0;
+	party_transfer_start_time = 0;
 	party_ready_time = 0;
 	join_result = 0;
 }

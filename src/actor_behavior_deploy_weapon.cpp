@@ -274,7 +274,7 @@ bool __stdcall actor_behavior_deploy_weapon_start(long actor_index, s_slot *slot
 short __stdcall actor_behavior_deploy_weapon_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	short result = g_actor_behavior_result_continue;
-	s_slot_82_data *state = (s_slot_82_data *)slot->unknownc;
+	s_slot_82_data *state = (s_slot_82_data *)slot->local_variables;
 
 	if (actor_get(actor_index)->route_status == 2)
 	{
@@ -333,8 +333,8 @@ short __stdcall actor_behavior_deploy_weapon_evaluate(long actor_index, s_slot *
 								action.vehicle_entry.object_index = vehicle_index;
 								action.type = 0x1c;
 								action.vehicle_entry.seat_index = seat_index;
-								action.vehicle_entry.unknowna = false;
-								action.vehicle_entry.unknownb = false;
+								action.vehicle_entry.skips_entry_animation = false;
+								action.vehicle_entry.forces_seat_entry = false;
 								unit_request_dispatch(request_unit, &action);
 							}
 							break;
@@ -357,7 +357,7 @@ bool __stdcall actor_behavior_deploy_weapon_move(long actor_index, s_slot *slot)
 		!(actor_get(actor_index)->has_valid_path && actor_get(actor_index)->route_status == 1) &&
 		actor_get(actor_index)->route_status != 2)
 	{
-		s_slot_82_data *state = (s_slot_82_data *)slot->unknownc;
+		s_slot_82_data *state = (s_slot_82_data *)slot->local_variables;
 		s_actor_point_target target;
 		long target_index = NONE;
 		long position_reference = NONE;

@@ -919,7 +919,7 @@ struct s_ai_conversation_unit_definition
 {
 	byte unknown00[0xbc];
 	dword unknownbc_0 : 19;
-	dword unknownbc_19 : 1;
+	dword is_close_range_threat : 1;
 	dword unknownbc_20 : 12;
 };
 
@@ -1032,7 +1032,7 @@ long ai_find_actor_threatening_player(bool unknown)
 			ignore = true;
 		}
 		if (!actor->is_swarm &&
-			TEST_FIELD_BIT(((s_ai_conversation_unit_definition *)g_tag_instances[ai_conversation_object_get(actor->unit_index)->definition_index & 0xffff].bytes)->unknownbc_19) &&
+			TEST_FIELD_BIT(((s_ai_conversation_unit_definition *)g_tag_instances[ai_conversation_object_get(actor->unit_index)->definition_index & 0xffff].bytes)->is_close_range_threat) &&
 			node->distance > 4.0f)
 		{
 			ignore = true;

@@ -272,7 +272,7 @@ bool __stdcall actor_behavior_path_recovery_start(long actor_index, s_slot *slot
 // @retail 0x1c2130
 bool __stdcall actor_behavior_path_recovery_move(long actor_index, s_slot *slot)
 {
-	s_slot_81_data *state = (s_slot_81_data *)slot->unknownc;
+	s_slot_81_data *state = (s_slot_81_data *)slot->local_variables;
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (!actor->has_movement_override && !actor->is_airborne && actor->can_update_path)

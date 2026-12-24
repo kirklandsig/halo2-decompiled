@@ -33,7 +33,7 @@ struct s_sound_stream
 	char chunk_count : 3;
 	char started_count : 3;
 	char unknown02_6 : 2;
-	byte unknown03_0 : 2;
+	byte is_initialized : 2;
 	byte flushing : 1;
 	byte is_last_chunk : 1;
 	byte unknown03_4 : 4;

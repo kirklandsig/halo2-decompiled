@@ -46,7 +46,7 @@ struct s_projectile_object
 	byte unknown1c[8];
 	long emblem;
 	byte unknown28[0xaf - 0x28];
-	byte field_af;
+	byte map_item_index;
 	byte unknownb0[0xc4 - 0xb0];
 	long firing_player_index;
 	byte unknownc8[0xd4 - 0xc8];
@@ -65,7 +65,7 @@ struct s_projectile_state
 	long placement_index;
 	long definition_index;
 	byte map_item_index;
-	long fieldc;
+	long emblem_settings;
 	long firing_player_index;
 	long target_entity_index;
 	long target_node_index;
@@ -83,7 +83,7 @@ struct s_simple_state
 		byte map_item_index;
 		long field8_long;
 	};
-	long fieldc;
+	long emblem_settings;
 };
 
 static void simple_state_clear(s_simple_state *state)
@@ -100,7 +100,7 @@ struct s_simple_object
 	byte unknown1c[8];
 	long emblem;
 	byte unknown28[0xaf - 0x28];
-	byte field_af;
+	byte map_item_index;
 };
 
 /* the entity info of a projectile: the identifier is at +0x14 */
@@ -135,7 +135,7 @@ struct s_event_data
 	byte unknown00[4];
 	long subtype;
 	long recipient_player_index;
-	long fieldc;
+	long cause_player_index;
 	long cause_team;
 	long effect_player_index;
 	long effect_team;
@@ -157,7 +157,7 @@ struct s_event_mask
 struct s_boot_event_data
 {
 	byte unknown00[0xc];
-	bool field_c;
+	bool has_relative_position;
 	byte unknownd[0x38 - 0xd];
 	bool has_linked_entity;
 };
@@ -220,8 +220,8 @@ void c_item_type::v26(long index, long b, s_entity_state *state)
 	s_simple_object *object = (s_simple_object *)OBJECT_FROM_INDEX(index);
 	s->definition_index = object->definition_index;
 	s->placement_index = object->placement_index;
-	s->map_item_index = object->field_af;
-	s->fieldc = object->emblem;
+	s->map_item_index = object->map_item_index;
+	s->emblem_settings = object->emblem;
 }
 
 // ---- projectile ----
@@ -281,8 +281,8 @@ void c_projectile_type::v26(long index, long b, s_entity_state *state)
 	s_projectile_object *object = (s_projectile_object *)OBJECT_FROM_INDEX(index);
 	s->definition_index = object->definition_index;
 	s->placement_index = object->placement_index;
-	s->map_item_index = object->field_af;
-	s->fieldc = object->emblem;
+	s->map_item_index = object->map_item_index;
+	s->emblem_settings = object->emblem;
 	if (definition->firing_player_index != NONE)
 		s->firing_player_index = definition->firing_player_index & 0xffff;
 	else
@@ -336,8 +336,8 @@ void c_weapon_type::v26(long index, long b, s_entity_state *state)
 	s_simple_object *object = (s_simple_object *)OBJECT_FROM_INDEX(index);
 	s->definition_index = object->definition_index;
 	s->placement_index = object->placement_index;
-	s->map_item_index = object->field_af;
-	s->fieldc = object->emblem;
+	s->map_item_index = object->map_item_index;
+	s->emblem_settings = object->emblem;
 }
 
 // ---- device ----
@@ -462,7 +462,7 @@ void c_weapon_fire_event::v6(void *a, long b, long *size)
 {
 	s_boot_event_data *data = ((s_boot_event_holder *)a)->data;
 	*size = 0xf;
-	if (data->field_c)
+	if (data->has_relative_position)
 		*size = 0x3b;
 	if (data->has_linked_entity)
 		*size += 0x13;
@@ -559,8 +559,8 @@ bool c_game_engine_event::v5(s_event_holder *a, s_event_mask *b)
 	bool result = true;
 	if (a->data->recipient_player_index != NONE)
 		result = (b->mask & (1 << a->data->recipient_player_index)) != 0;
-	if (a->data->fieldc != NONE)
-		result = result && (b->mask & (1 << a->data->fieldc));
+	if (a->data->cause_player_index != NONE)
+		result = result && (b->mask & (1 << a->data->cause_player_index));
 	if (a->data->effect_player_index != NONE)
 		result = result && (b->mask & (1 << a->data->effect_player_index));
 	return result;
@@ -578,7 +578,7 @@ void c_game_engine_event::v6(void *a, long b, long *size)
 	long t18 = data->effect_team == NONE ? 0 : 4;
 	long t14 = data->effect_player_index == NONE ? 0 : 4;
 	long t10 = data->cause_team == NONE ? 0 : 4;
-	long t0c = data->fieldc == NONE ? 0 : 4;
+	long t0c = data->cause_player_index == NONE ? 0 : 4;
 	long t08 = data->recipient_player_index == NONE ? 0 : 4;
 	long result = t08 + ((t0c + base) + (t18 + t14 + t10)) + 0x10;
 	if (data->subtype == 9)

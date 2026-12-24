@@ -358,15 +358,15 @@ void network_configuration_set_simulation_defaults()
 	g_network_configuration.full_relevance_cosine = 0.99f;
 	g_network_configuration.minimum_facing_cosine = 0.5f;
 	g_network_configuration.nearby_relevance_radius = 5.0f;
-	g_network_configuration.valuecdc = 6;
+	g_network_configuration.quality_level_count = 6;
 	g_network_configuration.best_delay_time = 60;
 	g_network_configuration.worst_delay_time = 800;
 	g_network_configuration.best_packet_rate = 20;
-	g_network_configuration.valuecec = 2;
+	g_network_configuration.worst_packet_rate = 2;
 	g_network_configuration.best_receive_rate = 30;
 	g_network_configuration.worst_receive_rate = 6;
 	g_network_configuration.best_loss_percent = 0;
-	g_network_configuration.valuecfc = 20;
+	g_network_configuration.worst_loss_percent = 20;
 	g_network_configuration.results_update_time = 10000;
 	g_network_configuration.control_expiry_time = 2.0f;
 	g_network_configuration.maximum_join_buffer_count = 8;
@@ -568,11 +568,11 @@ void network_configuration_set_defaults()
 		configuration->host_bandwidth_caps[i] = value84;
 	}
 	configuration->minimum_host_player_count = 8;
-	configuration->valuecc = 131072;
+	configuration->minimum_host_upload = 131072;
 	configuration->minimum_host_download = 131072;
 	configuration->host_bandwidth_margin = 10240;
 	configuration->search_upload_threshold = 262144;
-	configuration->valuedc = 262144;
+	configuration->search_download_threshold = 262144;
 	configuration->minimum_relay_upload = 131072;
 	configuration->minimum_relay_download = 131072;
 

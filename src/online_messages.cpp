@@ -197,7 +197,7 @@ void online_message_block_reset(s_state_block *block)
 	XONLINE_MSG_HANDLE message = (XONLINE_MSG_HANDLE)block->outgoing_message;
 	if (message && message != (XONLINE_MSG_HANDLE)NONE && SUCCEEDED(XOnlineMessageDestroy(message)))
 		block->outgoing_message = 0;
-	block->unknownc = 0;
+	block->message_text = 0;
 	block->voice_recording = 0;
 	block->active = false;
 }
@@ -206,7 +206,7 @@ void online_message_block_reset(s_state_block *block)
 // @retail 0x8ef40
 void online_message_block_set_text(s_state_block *block, const wchar_t *text)
 {
-	wchar_t *block_text = (wchar_t *)&block->unknownc;
+	wchar_t *block_text = (wchar_t *)&block->message_text;
 	wcsncpy(block_text, text, 255);
 	block_text[255] = 0;
 }
@@ -462,14 +462,14 @@ void online_message_block_create(s_state_block *block, long controller_index)
 		flags = 0;
 		if (block->voice_size > 0)
 			flags = 4;
-		if (wcslen((wchar_t *)&block->unknownc) > 0)
+		if (wcslen((wchar_t *)&block->message_text) > 0)
 			flags |= 8;
 		if (block->message_kind == 2)
 			flags |= 0x40;
 		property_count = 0;
 		if (block->voice_size > 0)
 			property_count = 3;
-		if (wcslen((wchar_t *)&block->unknownc) > 0)
+		if (wcslen((wchar_t *)&block->message_text) > 0)
 			property_count += 2;
 		if (block->message_kind == 3 || block->message_kind == 2)
 			property_count++;
@@ -563,7 +563,7 @@ PRIVATE __forceinline s_long_pair *online_message_get_current_session_id(void)
 // @retail 0x8f170
 void online_message_block_set_properties(s_state_block *block, long controller_index)
 {
-	wchar_t *text = (wchar_t *)&block->unknownc;
+	wchar_t *text = (wchar_t *)&block->message_text;
 	DWORD value;
 	s_message_team_identity identity;
 
@@ -837,7 +837,7 @@ long online_message_send_to_users(s_state_block *block, long controller_index, c
 {
 	long kind = block->message_kind;
 
-	if (kind > 0 && (kind <= 3 || kind == 4 && (block->voice_size > 0 || wcslen((wchar_t *)&block->unknownc) > 0)))
+	if (kind > 0 && (kind <= 3 || kind == 4 && (block->voice_size > 0 || wcslen((wchar_t *)&block->message_text) > 0)))
 		online_message_block_create(block, controller_index);
 	if (block->send_state == 1)
 	{

@@ -7,7 +7,7 @@
 struct s_ai_cleanup_unit
 {
  byte field_0[0xaa];
- char field_aa;
+ char object_type;
  byte field_ab[7];
  byte ai_flags;
  byte field_b3[0x12c - 0xb3];
@@ -51,7 +51,7 @@ void __stdcall ai_on_object_deleted(long arg_0)
  if (g_ai_shared_state->active)
  {
   s_ai_cleanup_unit *local_0 = (s_ai_cleanup_unit *)object_get(arg_0);
-  short local_1 = local_0->field_aa;
+  short local_1 = local_0->object_type;
   long local_2 = 1 << local_1;
   if ((local_2 & 0x1003) || (local_0->ai_flags & 2))
   {
@@ -63,7 +63,7 @@ void __stdcall ai_on_object_deleted(long arg_0)
      simulation_unit_release_actor_slot(arg_0);
     if (local_3->actor_index != NONE)
      actor_release_and_unlink(local_3->actor_index, 0);
-    if (local_3->field_aa == 1 && local_3->squad_index != NONE)
+    if (local_3->object_type == 1 && local_3->squad_index != NONE)
      squad_unlink_vehicle_member(local_3->squad_index, arg_0);
     s_data_datum_iterator local_4;
     local_4.data = g_prop_trackings;

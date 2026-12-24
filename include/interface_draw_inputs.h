@@ -11,7 +11,7 @@
 struct s_shader_player_values
 {
 	color3f marker_color;
-	point3f field_c;
+	point3f secondary_marker_color;
 	real value18, marker_opacity, icon_timer_fraction, marker_fill_fraction;
 	long bitmap_tag;	/* set by 0x22a664 and 0x22b8e2, read by 0x19530 */
 	long bitmap_index;

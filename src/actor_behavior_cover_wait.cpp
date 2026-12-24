@@ -71,7 +71,7 @@ long game_time_seconds_to_ticks(real seconds);
 // @retail 0x1bf0f0
 short __stdcall actor_behavior_cover_wait_evaluate(long actor_index, s_slot *slot, bool active)
 {
-	s_slot_0a_data *state = (s_slot_0a_data *)slot->unknownc;
+	s_slot_0a_data *state = (s_slot_0a_data *)slot->local_variables;
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_result_continue;
 	if (REFERENCE_EQUAL(state->reference, g_firing_position_none))

@@ -101,7 +101,7 @@ struct s_sound_playback_pitch_bounds
 {
 	byte field_0[8];
 	short pitch_lower;
-	short field_a;
+	short pitch_upper;
 	byte field_c[8];
 };
 
@@ -114,7 +114,7 @@ real sound_permutation_duration(s_sound_definition const *definition, s_sound_pi
 	long natural_pitch = SOUND_GLOBALS_DEFINITIONS->pitch_bounds[permutation_set->bounds_index].natural_pitch;
 	short local_3 = local_1->pitch_lower;
 	long pitch = (short)(local_3 > local_1->pitch_upper ? local_1->pitch_upper : local_3) +
-		(short)(local_2->pitch_lower > local_2->field_a ? local_2->field_a : local_2->pitch_lower);
+		(short)(local_2->pitch_lower > local_2->pitch_upper ? local_2->pitch_upper : local_2->pitch_lower);
 	real rate = sound_pitch_to_rate(natural_pitch);
 	return rate * g_sound_samples_per_byte_table[(char)definition->format] * g_sound_inverse_channel_count_table[(char)definition->type] * sample_count * 1000.0f /
 		(g_sound_sample_rate_table[(char)definition->sample_rate_index] * sound_pitch_to_rate(pitch));

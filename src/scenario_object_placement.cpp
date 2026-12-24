@@ -123,7 +123,7 @@ struct s_placement_object
 	byte unknown3c[0xaa - 0x3c];
 	char type;
 	char placement_source;
-	short unknownac;
+	short name_index;
 	char bsp_index;
 	byte unknownaf;
 	char bsp_policy;
@@ -539,7 +539,7 @@ void object_placement_hide_or_delete(long object_index)
 {
 	s_record_pool *objects = g_object_headers;
 	s_placement_object *object = PLACEMENT_OBJECT(object_index);
-	bool persistent = object->unknownac != NONE || object_placement_can_persist(object->type, object->tag_index);
+	bool persistent = object->name_index != NONE || object_placement_can_persist(object->type, object->tag_index);
 
 	if (persistent)
 	{

@@ -734,7 +734,7 @@ extern long *g_havok_scenery_map;
 struct c_child_transform : c_havok_reference_counted
 {
  dword user;
- long field_c;
+ long wrapped_shape;
  c_query_transform transform;
  c_child_transform(c_havok_reference_counted *child);
  float havok_transform_shape_get_reach(__m128 const &direction) const;
@@ -853,7 +853,7 @@ void c_physics_model_shape_tree::query_bounds(s_query_bounds const *bounds, s_su
 }
 
 typedef char assert_part_child_storage[
-	(offsetof(c_child_transform, field_c) == offsetof(c_part_b, owner)) ? 1 : -1];
+	(offsetof(c_child_transform, wrapped_shape) == offsetof(c_part_b, owner)) ? 1 : -1];
 typedef char assert_part_matrix_storage[
 	(offsetof(c_child_transform, transform) == offsetof(c_part_b, transform)) ? 1 : -1];
 

@@ -152,7 +152,7 @@ struct s_vehicle_flip_place
     long vehicle_index;
     word place_index;
     byte field_a[2];
-    s_path_node_position field_c;
+    s_path_node_position approach_goal;
     long sector_index;
 };
 
@@ -208,7 +208,7 @@ bool vehicle_flip_choose_side(s_vehicle_flip_place *arg_0, long arg_1, s_vehicle
             }
             if (local_0)
             {
-                arg_0->field_c = local_6;
+                arg_0->approach_goal = local_6;
                 arg_0->sector_index = local_7;
                 arg_2->push_direction.i = local_5.i * -1.0f;
                 arg_2->push_direction.j = local_5.j * -1.0f;
@@ -363,7 +363,7 @@ bool __stdcall actor_behavior_vehicle_flip_move(long actor_index, s_slot *slot, 
 				{
 					long prop_index = actor_resolve_object_prop(object_index, actor_index, false);
 					real distance = path_point_distance((s_path_node_position const *)&actor->location,
-						&movement->field_c);
+						&movement->approach_goal);
 					if (prop_index != NONE && *(short *)((byte *)prop_node_get(prop_index) + 0x1c) == 0 && distance < 0.4f)
 						(*(short *)movement) |= 0xa;
 					if (!((*(short *)movement) & 2) && ((*(short *)movement) & 8) && distance < 0.4f)
@@ -420,10 +420,10 @@ bool __stdcall actor_behavior_vehicle_flip_move(long actor_index, s_slot *slot, 
 			s_path_node_position destination;
 			long node_index;
 			bool alternate = false;
-			path_point_get_world_position(&movement->field_c, &world);
+			path_point_get_world_position(&movement->approach_goal, &world);
 			if (vehicle_find_approach_point(actor_index, movement->vehicle_index, &world, &destination, &node_index, false, &alternate))
 			{
-				result = actor_set_point_goal(actor_index, &movement->field_c, movement->sector_index,
+				result = actor_set_point_goal(actor_index, &movement->approach_goal, movement->sector_index,
 					alternate ? NONE : movement->vehicle_index, false);
 				if (!result)
 					actor_get(actor_index)->can_update_path = false;

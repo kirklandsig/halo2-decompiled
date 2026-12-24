@@ -90,7 +90,7 @@ public:
 	long ring_capacity;
 	long ring_storage;
 	byte unknowna4[0xac - 0xa4];
-	long unknownac;
+	long queued_chunk_count;
 	long next_action_sequence;
 
 	void initialize(long unknown04, short type, s_simulation_view_data *data, const s_machine_address *address, long unknown1c);

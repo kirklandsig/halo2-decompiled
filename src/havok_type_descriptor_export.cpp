@@ -6,7 +6,7 @@ struct s_havok_type_description
 	long type_name;
 	long callbacks;
 	long parent_type;
-	long field_c;
+	long description_size;
 	long field_10;
 	long field_14;
 	long members;
@@ -19,7 +19,7 @@ public:
 	long field_0;
 	long field_4;
 	long type_name;
-	long field_c;
+	long parent_type;
 	long callbacks;
 	long description_size;
 	long field_18;
@@ -34,9 +34,9 @@ public:
 void c_havok_type_descriptor_values::get(s_havok_type_description *out) const
 {
 	out->type_name = type_name;
-	out->parent_type = field_c;
+	out->parent_type = parent_type;
 	out->callbacks = callbacks;
-	out->field_c = description_size;
+	out->description_size = description_size;
 	out->members = members;
 	out->member_count = member_count;
 }

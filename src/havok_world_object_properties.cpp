@@ -11,7 +11,7 @@ typedef char assert_array_312530_size[(sizeof(s_havok_entity_property_array) == 
 // @retail 0x312430
 void c_havok_object_property_view::havok_world_object_get_description(s_havok_world_object_description *description) const
 {
-	description->collision_shape = field_c;
+	description->collision_shape = collision_shape;
 	description->broadphase_type = broadphase_type;
 	description->pairs.ensure_capacity(pairs.size);
 	for (int i = 0; i < pairs.size; i++)

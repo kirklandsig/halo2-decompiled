@@ -83,12 +83,12 @@ long __stdcall global_preferences_get_game_variant(byte *buffer)
 		result.shield_mode = 0;
 		result.team_scoring = 0;
 		result.team_respawn_mode = 2;
-		result.unknownac = 10;
+		result.betrayal_penalty_time = 10;
 		result.unknownb0 = 0;
-		result.unknowncc = 0;
-		result.unknowncd = 0;
-		result.unknownce = 0;
-		result.unknowncf = 0;
+		result.vehicle_respawn_rate = 0;
+		result.first_vehicle_choice = 0;
+		result.second_vehicle_choice = 0;
+		result.third_vehicle_choice = 0;
 		result.fourth_vehicle_choice = 0;
 		result.fifth_vehicle_choice = 0;
 		result.sixth_vehicle_choice = 0;

@@ -86,7 +86,7 @@ struct s_ai_scene_role
 {
 	byte field_0[8];
 	long variant_count;
-	long *field_c;
+	long *variant_names;
 };
 
 struct s_ai_scene_partial_cast
@@ -144,7 +144,7 @@ real ai_scene_score_candidate(long arg_0, s_ai_scene_role const *arg_1, s_ai_sce
 		}
 		for (short local_7 = 0; local_7 < local_17; local_7++)
 		{
-			if (arg_1->field_c[local_7] == local_5[1])
+			if (arg_1->variant_names[local_7] == local_5[1])
 			{
 				*arg_4 = local_5[1];
 				goto local_14;
@@ -158,7 +158,7 @@ local_8:
 				goto local_16;
 			for (short local_10 = 0; local_10 < local_17; local_10++)
 			{
-				long const *local_21 = &arg_1->field_c[local_10];
+				long const *local_21 = &arg_1->variant_names[local_10];
 				for (short local_11 = 0; local_11 < arg_3; local_11++)
 				{
 					if (arg_2->variant_names[local_11] == *local_21)
@@ -667,7 +667,7 @@ struct s_ai_trigger_condition_parameters
 	short squad_group_index;
 	short count_or_tick_limit;
 	real value_threshold;
-	short field_c;
+	short trigger_volume_index;
 	byte field_e[0x22];
 	short script_index;
 	short field_32;
@@ -679,7 +679,7 @@ struct s_ai_trigger_squad_state
 	byte field_0[2];
 	short state_flags;
 	byte field_4[6];
-	short field_a;
+	short unit_count;
 	byte field_c[4];
 	real average_vitality;
 	short field_14;
@@ -719,13 +719,13 @@ bool ai_squad_condition_is_met(s_ai_trigger_condition *arg_0, long arg_2, bool *
 	switch (local_0->condition_type)
 	{
 	case 0:
-		if (local_2 && local_2->field_a >= local_0->count_or_tick_limit)
+		if (local_2 && local_2->unit_count >= local_0->count_or_tick_limit)
 			local_1 = true;
 		else
 			local_1 = false;
 		break;
 	case 1:
-		if (local_2 && local_2->field_a <= local_0->count_or_tick_limit)
+		if (local_2 && local_2->unit_count <= local_0->count_or_tick_limit)
 			local_1 = true;
 		else
 			local_1 = false;
@@ -779,14 +779,14 @@ bool ai_squad_condition_is_met(s_ai_trigger_condition *arg_0, long arg_2, bool *
 			local_1 = false;
 		break;
 	case 9:
-		if (local_0->field_c != NONE)
-			local_1 = ai_trigger_has_players_inside(local_0->field_c, false);
+		if (local_0->trigger_volume_index != NONE)
+			local_1 = ai_trigger_has_players_inside(local_0->trigger_volume_index, false);
 		else
 			*arg_1 = true;
 		break;
 	case 10:
-		if (local_0->field_c != NONE)
-			local_1 = ai_trigger_has_players_inside(local_0->field_c, true);
+		if (local_0->trigger_volume_index != NONE)
+			local_1 = ai_trigger_has_players_inside(local_0->trigger_volume_index, true);
 		else
 			*arg_1 = true;
 		break;
@@ -915,11 +915,11 @@ bool __stdcall ai_group_condition_is_met(s_ai_trigger_condition *arg_0, long arg
 			local_0 = false;
 		break;
 	case 9:
-		if (local_1->field_c != NONE) local_0 = ai_trigger_has_players_inside(local_1->field_c, false);
+		if (local_1->trigger_volume_index != NONE) local_0 = ai_trigger_has_players_inside(local_1->trigger_volume_index, false);
 		else **local_10 = true;
 		break;
 	case 10:
-		if (local_1->field_c != NONE) local_0 = ai_trigger_has_players_inside(local_1->field_c, true);
+		if (local_1->trigger_volume_index != NONE) local_0 = ai_trigger_has_players_inside(local_1->trigger_volume_index, true);
 		else **local_10 = true;
 		break;
 	case 11: if (local_3) local_0 = local_3->maximum_alert_level >= local_1->count_or_tick_limit; break;

@@ -30,7 +30,7 @@ struct s_session_membership_view
     long field_0;
     long leader_index;
     long member_count;
-    s_session_member field_c[16];
+    s_session_member members[16];
     long player_count;
     dword player_mask;
     s_network_session_player players[16];
@@ -134,7 +134,7 @@ bool __stdcall network_session_build_browser_summary(s_session_browser_summary *
    s_session_membership_view *membership = (s_session_membership_view *)&current->membership_version;
    byte *variant = 0;
    if (SESSION_STATE_IS_LIVE(current->state)) variant = current->multiplayer_rules;
-   const wchar_t *name = membership->field_c[membership->leader_index].properties.description;
+   const wchar_t *name = membership->members[membership->leader_index].properties.description;
    current->get_values_4d08(&map, &map_variant, &map_data);
    memset(output, 0, sizeof(*output));
    output->version = 2;
@@ -154,7 +154,7 @@ bool __stdcall network_session_build_browser_summary(s_session_browser_summary *
     summary_name[31] = 0;
    }
    network_session_get_key(session, &output->id, output->key, 0, 0);
-   memcpy(output->identity, membership->field_c[member_index].words, sizeof(output->identity));
+   memcpy(output->identity, membership->members[member_index].words, sizeof(output->identity));
    long maximum = 16;
    if (SESSION_STATE_IS_LIVE(session->state)) maximum = session->max_member_count;
    if (membership->member_count >= maximum)

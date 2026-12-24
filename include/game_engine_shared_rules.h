@@ -61,7 +61,7 @@ struct s_game_engine_globals
 {
 	dword flags;
 	word present_teams;
-	word field_c_2;
+	word teams_in_play;
 	word assigned_teams;
 	word team_flags;
 	word playing_teams;

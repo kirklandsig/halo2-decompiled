@@ -80,7 +80,7 @@ It uses the names of:
   `s_prop_view_fields` (`unknown3c`) and `s_actor_view` (`unknown004`,
   `unknown07c`, `unknown267`, `unknown268`, `prop_index`).
 - `include/ai_clumps.h`: `s_clump_node` (`state`).
-- `include/prop_tracking_samples.h`: `s_prop_motion_sample` and `s_actor_perception_origin` (`field_c`).
+- `include/prop_tracking_samples.h`: `s_prop_motion_sample` and `s_actor_perception_origin` (`position`).
 - `include/globals.h`: `g_game_time_globals` (`s_game_time_globals`: `ticks_per_second`,
   `game_time`), `g_real_math_zero_vector3d`, `g_prop_trackings` and `g_prop_references`
   (`g_prop_pool_storage`).
@@ -171,7 +171,7 @@ with the pushes, but its L-offset does not. For example, `arg4` is
 | L+0x0 | `s_actor_object_observation *` | The prop's state (`0x25d0bd`, `0x25d13a`). `esi` holds it too and is reloaded from here (`0x25d1c2`, `0x25d1ec`). The countdown's `fistp` reuses the slot (`0x25d218`) |
 | L+0x4 | bool | Set when this call noticed the prop (`0x25d13e`). It is cleared from `bl` (`0x25d03e`), and loaded as a dword and pushed for `actor_announce_heard_prop` (`0x25d3c8`, `0x25d3da`) |
 | L+0x8 | `s_prop_datum *` | The reference's datum, or NULL (`0x25d031`, `0x25d05c`). Reused as a float temporary (`0x25d20e`, `0x25d2b3`) |
-| L+0xc | 0x38 bytes | On the reference path, `actor_get_perception_origin`'s sample (`0x25d1d1`), whose `field_c` is L+0x18 (`0x25d1e0`). On the other path, `prop_sample_object_motion`'s result (`0x25d251`) |
+| L+0xc | 0x38 bytes | On the reference path, `actor_get_perception_origin`'s sample (`0x25d1d1`), whose `position` is L+0x18 (`0x25d1e0`). On the other path, `prop_sample_object_motion`'s result (`0x25d251`) |
 | L+0x44 | `s_actor_perception_origin` | The sample for `prop_ref_update_tracking` (`0x25d26c`, `0x25d28d`) |
 
 **Registers.**
@@ -243,7 +243,7 @@ the same 0x3c bytes: `s_prop_node_view` (`include/slot_handler.h:322`) and
   (`src/prop_tracking_and_hazards.cpp:426`).
 
 **`distance` is a distance.** `prop_ref_update_tracking` sets it to the distance from
-the sample's `field_c` to the state's position
+the sample's `position` to the state's position
 (`src/prop_tracking_and_hazards.cpp:301`, `:307`). This function does the same with
 `distance3d` (`0x25d1e4`).
 

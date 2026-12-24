@@ -78,7 +78,7 @@ public:
 	c_havok_motion_parameter_base() : c_havok_reference_base(count_untouched), solver_body_offset(0) {}
 
 	long solver_body_offset;
-	float field_c;
+	float sweep_radius;
 	union
 	{
 		c_motion_inertia_word scalar_inverse_inertia;

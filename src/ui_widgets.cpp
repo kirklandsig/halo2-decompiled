@@ -187,7 +187,7 @@ void c_ui_widget::update(dword time)
 
 	if (animation.keyframe_count > 0 && animation.cycle_time > 0 && animation.end_time <= g_window_manager_time_ms)
 	{
-		word playback_flags = animation.valuee;
+		word playback_flags = animation.transition_options;
 		long elapsed;
 		dword next_time;
 		long frame_time;
@@ -199,7 +199,7 @@ void c_ui_widget::update(dword time)
 
 		while (time >= next_time)
 		{
-			short frame = animation.valuea + animation.direction;
+			short frame = animation.keyframe_index + animation.direction;
 
 			dispose = false;
 			if (frame < 0)
@@ -213,7 +213,7 @@ void c_ui_widget::update(dword time)
 				switch (animation.loop_mode)
 				{
 				case 0:
-					frame = animation.valuea;
+					frame = animation.keyframe_index;
 					if (restart) goto finished_advancing;
 					goto commit_frame;
 				case 1:
@@ -221,12 +221,12 @@ void c_ui_widget::update(dword time)
 					if (restart) goto finished_advancing;
 					goto commit_frame;
 				case 2:
-					frame = animation.valuea;
+					frame = animation.keyframe_index;
 					if (restart) goto finished_advancing;
 					goto commit_frame;
 				default:
 					animation.direction = -animation.direction;
-					frame = animation.valuea;
+					frame = animation.keyframe_index;
 					if (restart) goto finished_advancing;
 					goto commit_frame;
 				}
@@ -242,18 +242,18 @@ void c_ui_widget::update(dword time)
 				switch (animation.loop_mode)
 				{
 				case 0:
-					frame = animation.valuea;
+					frame = animation.keyframe_index;
 					break;
 				case 1:
 					frame = 0;
 					break;
 				case 2:
 					animation.direction = -animation.direction;
-					frame = animation.valuea;
+					frame = animation.keyframe_index;
 					break;
 				default:
 					animation.direction = -animation.direction;
-					frame = animation.valuea;
+					frame = animation.keyframe_index;
 					break;
 				}
 			}
@@ -264,7 +264,7 @@ void c_ui_widget::update(dword time)
 		commit_frame:
 			if (!(playback_flags & 8))
 			{
-				animation.valuea = frame;
+				animation.keyframe_index = frame;
 			}
 			next_time += frame_time;
 			animation.end_time = time;
@@ -274,7 +274,7 @@ void c_ui_widget::update(dword time)
 	finished_advancing:
 		if (!dispose)
 		{
-			short next = animation.valuea + animation.direction;
+			short next = animation.keyframe_index + animation.direction;
 			vector3f delta;
 			real t;
 
@@ -283,18 +283,18 @@ void c_ui_widget::update(dword time)
 				switch (animation.loop_mode)
 				{
 				case 0:
-					next = animation.valuea;
+					next = animation.keyframe_index;
 					break;
 				case 1:
-					animation.valuea = animation.keyframe_count - 1;
-					next = animation.valuea - 1;
+					animation.keyframe_index = animation.keyframe_count - 1;
+					next = animation.keyframe_index - 1;
 					break;
 				case 2:
-					next = animation.valuea;
+					next = animation.keyframe_index;
 					break;
 				default:
 					animation.direction = -animation.direction;
-					next = animation.valuea + animation.direction;
+					next = animation.keyframe_index + animation.direction;
 					break;
 				}
 			}
@@ -303,19 +303,19 @@ void c_ui_widget::update(dword time)
 				switch (animation.loop_mode)
 				{
 				case 0:
-					next = animation.valuea;
+					next = animation.keyframe_index;
 					break;
 				case 1:
-					animation.valuea = 0;
+					animation.keyframe_index = 0;
 					next = 1;
 					break;
 				case 2:
 					animation.direction = -animation.direction;
-					next = animation.valuea + animation.direction;
+					next = animation.keyframe_index + animation.direction;
 					break;
 				default:
 					animation.direction = -animation.direction;
-					next = animation.valuea + animation.direction;
+					next = animation.keyframe_index + animation.direction;
 					break;
 				}
 			}
@@ -324,17 +324,17 @@ void c_ui_widget::update(dword time)
 				elapsed = 1;
 			}
 			t = (real)elapsed / (real)frame_time;
-			vector3d_from_points3d(&((s_widget_animation_key *)animation.target)[animation.valuea].offset,
+			vector3d_from_points3d(&((s_widget_animation_key *)animation.target)[animation.keyframe_index].offset,
 				&((s_widget_animation_key *)animation.target)[next].offset, &delta);
-			point3d_add_scaled_vector(&((s_widget_animation_key *)animation.target)[animation.valuea].offset, &delta, t, &animation.offset);
+			point3d_add_scaled_vector(&((s_widget_animation_key *)animation.target)[animation.keyframe_index].offset, &delta, t, &animation.offset);
 			animation.scale = (((s_widget_animation_key *)animation.target)[next].scale -
-				((s_widget_animation_key *)animation.target)[animation.valuea].scale) * t +
-				((s_widget_animation_key *)animation.target)[animation.valuea].scale;
+				((s_widget_animation_key *)animation.target)[animation.keyframe_index].scale) * t +
+				((s_widget_animation_key *)animation.target)[animation.keyframe_index].scale;
 		}
 	}
 	else
 	{
-		word playback_flags = animation.valuee;
+		word playback_flags = animation.transition_options;
 		dispose = (playback_flags & 2) && type == 0;
 		restart = type == 0 && ((playback_flags & 1) || (playback_flags & 2));
 	}
@@ -381,7 +381,7 @@ void c_ui_widget::set_animation(s_ui_transition_state *definition)
 	animation.type = definition->type;
 	animation.target = definition->target;
 	animation.keyframe_count = definition->keyframe_count;
-	animation.valuea = definition->valuea;
+	animation.keyframe_index = definition->keyframe_index;
 	if (definition->direction)
 	{
 		direction = definition->direction >= 0 ? 1 : -1;
@@ -391,7 +391,7 @@ void c_ui_widget::set_animation(s_ui_transition_state *definition)
 		direction = 0;
 	}
 	animation.direction = direction >= 0 ? 1 : -1;
-	animation.valuee = definition->valuee;
+	animation.transition_options = definition->transition_options;
 	animation.duration = definition->duration;
 	animation.loop_mode = definition->loop_mode;
 	animation.start_time = time;
@@ -786,17 +786,17 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 		animation->type = type;
 		animation->target = 0;
 		animation->keyframe_count = 0;
-		animation->valuea = 0;
+		animation->keyframe_index = 0;
 		animation->direction = 1;
-		animation->valuee = 0;
+		animation->transition_options = 0;
 		animation->duration = 0;
 		if (type > 1)
 		{
-			animation->valuee = (type > 3) * 2 + 2;
+			animation->transition_options = (type > 3) * 2 + 2;
 		}
 		else
 		{
-			animation->valuee = 1;
+			animation->transition_options = 1;
 			animation->duration = v6();
 		}
 		animation->offset.z = 0.0f;
@@ -820,7 +820,7 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 			animation->cycle_time = value;
 			animation->keyframe_count = frames;
 			animation->target = (long)keys;
-			animation->valuea = direction >= 0 ? 0 : frames - 1;
+			animation->keyframe_index = direction >= 0 ? 0 : frames - 1;
 		}
 		else if (this->type == 2 && type == 4)
 		{
@@ -847,14 +847,14 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 			case 1:
 				animation->target = definition->b.target;
 				animation->keyframe_count = definition->b.frames;
-				animation->valuea = animation->keyframe_count > 0 ? animation->keyframe_count - 1 : 0;
+				animation->keyframe_index = animation->keyframe_count > 0 ? animation->keyframe_count - 1 : 0;
 				animation->direction = -1;
 				animation->cycle_time = definition->b.value;
 				break;
 			case 2:
 				animation->target = definition->a.target;
 				animation->keyframe_count = definition->a.frames;
-				animation->valuea = animation->keyframe_count > 0 ? animation->keyframe_count - 1 : 0;
+				animation->keyframe_index = animation->keyframe_count > 0 ? animation->keyframe_count - 1 : 0;
 				animation->direction = -1;
 				animation->cycle_time = definition->a.value;
 				break;
@@ -1344,9 +1344,9 @@ void c_ui_list_entry::v13()
 		animation.type = 4;
 		animation.target = item_animation->target;
 		animation.keyframe_count = item_animation->frame_count;
-		animation.valuea = 0;
+		animation.keyframe_index = 0;
 		animation.direction = 1;
-		animation.valuee = 0;
+		animation.transition_options = 0;
 		animation.duration = 0;
 		animation.loop_mode = 0;
 		animation.start_time = 0;
@@ -1388,9 +1388,9 @@ void c_ui_list_entry::v14()
 				animation.type = 4;
 				animation.target = item_animation->target;
 				animation.keyframe_count = item_animation->frame_count;
-				animation.valuea = 0;
+				animation.keyframe_index = 0;
 				animation.direction = 1;
-				animation.valuee = 0;
+				animation.transition_options = 0;
 				animation.duration = 0;
 				animation.loop_mode = 0;
 				animation.start_time = 0;

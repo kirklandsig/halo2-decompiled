@@ -35,7 +35,7 @@ extern "C" void _ReadWriteBarrier(void);
 bool simulation_connection_get_quality(s_player_connection_statistics *entry, long *quality)
 {
 	bool result = false;
-	long minimum = g_network_configuration.valuecdc;
+	long minimum = g_network_configuration.quality_level_count;
 	if (g_simulation_initialized)
 	{
 		c_network_game_session *session = ((s_simulation_world_owner *)g_simulation_session_tracker)->session;
@@ -75,7 +75,7 @@ bool simulation_connection_get_quality(s_player_connection_statistics *entry, lo
 			else if (value >= (real)worst) fraction = 0.0f;
 			else { _ReadWriteBarrier(); worst = g_network_configuration.quality_ranges[i][1]; fraction = ((real)worst - value) / (real)(worst - best); }
 		}
-		real scaled = (real)(g_network_configuration.valuecdc - 1) * fraction;
+		real scaled = (real)(g_network_configuration.quality_level_count - 1) * fraction;
 		long rounded;
 		__asm
 		{
@@ -2149,7 +2149,7 @@ struct s_simulation_tick_controls
 {
  dword unknown00[2];
  dword player_mask;
- s_player_action field_c_10[16];
+ s_player_action actions[16];
  dword actor_mask;
  long actor_indices[16];
  dword actor_states[16][0x1f];
@@ -2165,7 +2165,7 @@ void __stdcall simulation_world_collect_controls(c_simulation_world_state *world
  for (long i = 0; i < 16; i++, player++)
  {
   if (player->player_index != NONE &&
-   simulation_controller_get_action((s_simulation_controller *)player, &input->field_c_10[i]))
+   simulation_controller_get_action((s_simulation_controller *)player, &input->actions[i]))
    input->player_mask |= 1 << i;
  }
  const long *state_cursor = &world->players[0].control_mode;

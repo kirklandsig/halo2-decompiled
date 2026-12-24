@@ -44,7 +44,7 @@ public:
 	word particle_count;
 	long first_particle_index;
 	long next_index;
-	real field_c;
+	real emission_accumulator;
 	matrix3x3 field_10;
 	point3f field_34;
 	point3f field_40;
@@ -105,7 +105,7 @@ void particle_location_update_emitters(s_particle_location_datum *arg_0, bool ar
 				local_16->next_index = NONE;
 				local_16->particle_count = 0;
 				local_16->first_particle_index = NONE;
-				local_16->field_c = 0.f;
+				local_16->emission_accumulator = 0.f;
 			}
 			head = child_index;
 			if (head == NONE)

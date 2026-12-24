@@ -33,7 +33,7 @@ struct s_players_globals
 	long respawn_delay_ticks;
 	short bsp_switch_trigger_index;
 	byte unknowna6[0xac - 0xa6];
-	long unknownac;
+	long reserved_unit_index;
 	byte unknownb0[0x130 - 0xb0];
 };
 
@@ -92,7 +92,7 @@ void players_reset_on_map_load(void)
 		memset(globals, 0, sizeof(s_players_globals));
 		players_globals_reset(globals);
 		globals->bsp_switch_trigger_index = NONE;
-		globals->unknownac = NONE;
+		globals->reserved_unit_index = NONE;
 		globals->respawn_block_reason = 0;
 		players->valid = true;
 		record_pool_release_all(players);
@@ -805,7 +805,7 @@ struct s_unit_vehicle_view
 	byte unknown08[0x14 - 0x8];
 	long parent_index;
 	byte unknown18[0xaa - 0x18];
-	byte unknownaa;
+	byte object_kind;
 	byte unknownab[0x348 - 0xab];
 	byte biped_flags;
 	byte unknown349[3];
@@ -874,7 +874,7 @@ bool __stdcall players_find_ungrounded_unit(long *unit_index)
 
 		if (unit_object->parent_index == NONE)
 		{
-			if (unit_object->unknownaa == 0)
+			if (unit_object->object_kind == 0)
 			{
 				if (biped_is_airborne(player->unit_index) || (unit_object->biped_flags & 1))
 				{
@@ -882,7 +882,7 @@ bool __stdcall players_find_ungrounded_unit(long *unit_index)
 					return true;
 				}
 			}
-			else if (unit_object->unknownaa == 1 && unit_object->airborne_ticks > 0)
+			else if (unit_object->object_kind == 1 && unit_object->airborne_ticks > 0)
 			{
 				*unit_index = player->unit_index;
 				return true;
@@ -1341,7 +1341,7 @@ bool __stdcall player_spawn_unit(long player_index)
 				s_players_globals *globals = players_get_globals();
 				bool reused = false;
 
-				if (globals->unknownac != NONE && object_try_get(globals->unknownac, 3))
+				if (globals->reserved_unit_index != NONE && object_try_get(globals->reserved_unit_index, 3))
 				{
 					s_scenario_spawn_view *scenario = (s_scenario_spawn_view *)g_scenario;
 					s_marker_position_angle const *location = (s_marker_position_angle const *)&scenario->starting_locations[location_index];
@@ -1353,12 +1353,12 @@ bool __stdcall player_spawn_unit(long player_index)
 					forward.i = (real)cos(facing);
 					forward.j = (real)sin(facing);
 					forward.k = 0.0f;
-					object_set_position_and_axes(players_get_globals()->unknownac, &position, &forward, g_real_math_up3d, NULL, false);
+					object_set_position_and_axes(players_get_globals()->reserved_unit_index, &position, &forward, g_real_math_up3d, NULL, false);
 					globals = players_get_globals();
-					object_hide_or_show(globals->unknownac, false);
-					object_make_active(globals->unknownac);
-					unit_index = players_get_globals()->unknownac;
-					players_get_globals()->unknownac = NONE;
+					object_hide_or_show(globals->reserved_unit_index, false);
+					object_make_active(globals->reserved_unit_index);
+					unit_index = players_get_globals()->reserved_unit_index;
+					players_get_globals()->reserved_unit_index = NONE;
 					reused = true;
 				}
 				else

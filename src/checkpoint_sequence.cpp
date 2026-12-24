@@ -237,12 +237,12 @@ void checkpoint_sequence_update(void)
 			{
 				if (checkpoint_can_save())
 				{
-					if (++g_checkpoint_sequence_globals.unknownc >= 3)
+					if (++g_checkpoint_sequence_globals.safe_check_count >= 3)
 						save = true;
 				}
 				else
 				{
-					g_checkpoint_sequence_globals.unknownc = 0;
+					g_checkpoint_sequence_globals.safe_check_count = 0;
 				}
 				g_checkpoint_sequence_globals.retry_delay_ticks = real_to_long(game_time->ticks_per_second * 0.33f);
 			}

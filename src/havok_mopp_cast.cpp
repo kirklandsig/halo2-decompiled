@@ -112,7 +112,7 @@ struct s_havok_grid_sweep_input
 	__m128 end;
 	__m128 direction;
 	s_havok_mopp_cast_input const *cast;
-	c_havok_swept_shape_type **counted;
+	c_havok_swept_shape_type **swept_body;
 	s_havok_sweep_grid_holder **holder;
 };
 
@@ -160,7 +160,7 @@ void __cdecl havok_mopp_query_linear_cast(void const *a, void const *b, void con
 	__m128 const half = havok_vector_splat(0.5f);
 	walk.start = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, half), bounds.minimum), _mm_mul_ps(half, bounds.maximum));
 	walk.end = _mm_add_ps(walk.start, path.value);
-	walk.counted = (c_havok_swept_shape_type **)first;
+	walk.swept_body = (c_havok_swept_shape_type **)first;
 	walk.holder = (s_havok_sweep_grid_holder **)second;
 	walk.direction = _mm_add_ps(_mm_mul_ps(havok_vector_splat(0.5f), _mm_sub_ps(bounds.maximum, bounds.minimum)), _mm_set1_ps(cast->tolerance));
 	walk.cast = cast;

@@ -72,13 +72,13 @@ struct s_session_state_joining_view
 	bool has_started_party_join;
 	bool is_cancel_requested;
 	byte unknownea[2];
-	long unknownec;
+	long last_cancel_request_time;
 	long lookup_task_index;
 	long qos_lookup_index;
 	bool is_target_ready;
 	bool has_started_connection;
 	byte unknownfa[2];
-	long unknownfc;
+	long party_transfer_start_time;
 	long party_ready_time;
 	long join_result;
 };

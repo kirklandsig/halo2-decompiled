@@ -34,7 +34,7 @@ public:
 	word field_2;
 	long first_particle_index;
 	long field_8;
-	real field_c;
+	real emission_accumulator;
 	matrix3x3 rotation;
 	point3f position;
 	point3f previous_position;
@@ -76,14 +76,14 @@ void c_particle_spawn_controller::particle_emitter_update_emission(real arg_0, s
 		position.z += local_3.k;
 	}
 	if (!(byte)particle_definition_emits_only_when_empty((s_flag_holder *)local_0) || first_particle_index == NONE)
-		field_c += particle_emitter_get_rate((s_particle_rate_definition const *)arg_2, (real const *)arg_3) * arg_0;
-	if (field_c + 0.0001f >= 1.f)
+		emission_accumulator += particle_emitter_get_rate((s_particle_rate_definition const *)arg_2, (real const *)arg_3) * arg_0;
+	if (emission_accumulator + 0.0001f >= 1.f)
 	{
 		real local_5 = 0.f;
 		real local_6;
 		if ((byte)particle_system_has_previous_emission((s_particle_emission_flags const *)arg_1) && (byte)particle_definition_can_interpolate((s_particle_emission_flags const *)arg_1->particle_system_lookup_source_block()))
 		{
-			local_6 = 1.f / field_c;
+			local_6 = 1.f / emission_accumulator;
 			local_5 = 0.f;
 		}
 		else
@@ -92,11 +92,11 @@ void c_particle_spawn_controller::particle_emitter_update_emission(real arg_0, s
 			local_5 = 1.f;
 			arg_0 = 0.f;
 		}
-		while (field_c + 0.0001f >= 1.f)
+		while (emission_accumulator + 0.0001f >= 1.f)
 		{
 			long local_7; /* unreferenced; retail's frame keeps its slot at -0x48 */
 
-			field_c -= 1.f;
+			emission_accumulator -= 1.f;
 			particle_emitter_spawn_from_shape(arg_1, (s_particle_spawn_definition const *)arg_2, arg_5, local_5, arg_0, local_1, (s_particle_spawn_frame *)this, arg_3);
 			local_5 += local_6;
 		}

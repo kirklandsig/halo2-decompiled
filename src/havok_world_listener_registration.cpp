@@ -39,7 +39,7 @@ struct s_havok_removable_constraint
 	unsigned short unknown0[3];
 	unsigned short reference_count;
 	char unknown8[0xc - 8];
-	s_havok_constrained_body *field_c;
+	s_havok_constrained_body *first_body;
 	s_havok_constrained_body *second_body;
 };
 
@@ -67,7 +67,7 @@ hkBool c_havok_component_removal_view::havok_world_remove_constraint(void *arg_0
 		result.m_bool = false;
 		return result;
 	}
-	c_havok_constraint_owner_island *handler = entry->field_c->handler;
+	c_havok_constraint_owner_island *handler = entry->first_body->handler;
 	if (handler->island_index == -1)
 	{
 		handler = entry->second_body->handler;

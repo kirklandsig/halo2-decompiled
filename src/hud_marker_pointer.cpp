@@ -127,7 +127,7 @@ real hud_marker_draw_pointer(s_hud_marker_pointer_view const *marker, s_hud_mark
 				points[3].x += offset_x;
 				points[3].y += offset_y;
 				g_interface_draw_inputs.marker_color = marker->color;
-				g_interface_draw_inputs.field_c = marker->point;
+				g_interface_draw_inputs.secondary_marker_color = marker->point;
 				g_interface_draw_inputs.value18 = 0.0f;
 				g_interface_draw_inputs.marker_fill_fraction = marker->fill_fraction;
 				real alpha;

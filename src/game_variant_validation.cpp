@@ -40,7 +40,7 @@ static __forceinline void flag_settings_verify(s_game_variant_flag_settings *set
 	settings->flags &= 0xff;
 	pin_value(&settings->reset_time, 0, 0x7fff);
 	pin_value(&settings->carrier_speed, 0, 2);
-	pin_value(&settings->unknownfc, 0, 1);
+	pin_value(&settings->carrier_damage, 0, 1);
 	pin_value(&settings->marker_mode, 0, 3);
 	pin_value(&settings->objective_mode, 0, 2);
 }
@@ -75,13 +75,13 @@ bool game_variant_validate_or_reset(s_game_variant *variant)
 	pin_value(&variant->shield_mode, 0, 2);
 	pin_value(&variant->team_scoring, 0, 2);
 	pin_value(&variant->team_respawn_mode, 0, 2);
-	pin_value(&variant->unknownac, 0, 0x7fff);
+	pin_value(&variant->betrayal_penalty_time, 0, 0x7fff);
 	variant->unknownb0 = 0;
 	variant->team_limit = PIN(variant->team_limit, 0, 8);
-	pin_value(&variant->unknowncc, 0, 3);
-	pin_value(&variant->unknowncd, 0, 7);
-	pin_value(&variant->unknownce, 0, 7);
-	pin_value(&variant->unknowncf, 0, 4);
+	pin_value(&variant->vehicle_respawn_rate, 0, 3);
+	pin_value(&variant->first_vehicle_choice, 0, 7);
+	pin_value(&variant->second_vehicle_choice, 0, 7);
+	pin_value(&variant->third_vehicle_choice, 0, 4);
 	pin_value(&variant->fourth_vehicle_choice, 0, 4);
 	pin_value(&variant->fifth_vehicle_choice, 0, 4);
 	pin_value(&variant->sixth_vehicle_choice, 0, 6);
@@ -110,7 +110,7 @@ bool game_variant_validate_or_reset(s_game_variant *variant)
 			pin_value(&variant->ball.ball_count, 0, 3);
 			pin_value(&variant->ball.carrier_damage, 0, 1);
 			pin_value(&variant->ball.carrier_speed, 0, 2);
-			pin_value(&variant->ball.unknownfa, 0, 3);
+			pin_value(&variant->ball.marker_mode, 0, 3);
 			break;
 		case 4:
 			king_settings_verify(&variant->king, 0x1f, 0x7fff);

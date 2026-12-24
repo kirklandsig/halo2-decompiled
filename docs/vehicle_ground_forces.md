@@ -390,10 +390,10 @@ in `havok_component_impact_add` (`src/havok_component_impact_list.cpp:59`); NONE
 an empty list. For each listed impact j (`S+0x38`), with the impact in `edi`
 and its index at `S+0x40`:
 
-1. An impact whose unknowne (`+0xe`) is 0 is passed over (`0x2076da`).
+1. An impact whose is_shared_sound (`+0xe`) is 0 is passed over (`0x2076da`).
 2. Otherwise it is found when an entry of the collected list equals its index
-   (`0x2077f0`) and the same impact list holds an impact with unknownd (`+0xd`)
-   not −1, unknowne 0, and the same material_a (`+0x2c`) and material_b
+   (`0x2077f0`) and the same impact list holds an impact with ground_contact_index (`+0xd`)
+   not −1, is_shared_sound 0, and the same material_a (`+0x2c`) and material_b
    (`+0x2e`) (`0x207810`–`0x207860`). After a match the scan of the component's
    impact list stops and sets the found flag (`S+0x13`); the outer scan over
    the collected list still runs to its end before the flag is tested.
@@ -410,10 +410,10 @@ and its index at `S+0x40`:
    falls by 1. Retail's `impact_release` (`0x2277b0`) lowers it once; this loop
    takes it to 0.
 
-`impact_new` stores the impact data's type in unknownd and its is_shared_sound in
-unknowne (`src/impacts.cpp:1222`–1223). So an impact from the second
-`vehicle_update_contact_impact` call (unknowne 1) lives on only while this update returned it
-and the list holds an impact made for a contact (unknownd not −1, unknowne 0)
+`impact_new` stores the impact data's type in ground_contact_index and its is_shared_sound in
+is_shared_sound (`src/impacts.cpp:1222`–1223). So an impact from the second
+`vehicle_update_contact_impact` call (is_shared_sound 1) lives on only while this update returned it
+and the list holds an impact made for a contact (ground_contact_index not −1, is_shared_sound 0)
 with the same materials (inferred).
 
 ### The result (`0x20789b`–`0x2078eb`)
@@ -467,7 +467,7 @@ except `0x17c900` (`near`) and `0x1d1010` and `0x22a4b0` (`matched`).
 
 Two fields have different names in different files. The result's `+0x2c` is
 type in `s_vehicle_contact_result` and flag2c in `s_query_batch_result`. Impact
-`+0xd` is unknownd in `s_impact` and type in `s_component_impact_view`
+`+0xd` is ground_contact_index in `s_impact` and type in `s_component_impact_view`
 (`src/havok_component_impact_list.cpp:93`); here it holds the contact's index.
 
 ## Evidence

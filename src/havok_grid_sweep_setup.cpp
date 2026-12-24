@@ -37,7 +37,7 @@ struct s_havok_grid_sweep_input
 	__m128 end;
 	__m128 direction;
 	char unknown30[0x34 - 0x30];
-	c_havok_swept_shape_type **counted;
+	c_havok_swept_shape_type **swept_body;
 	s_havok_sweep_grid_holder **holder;
 };
 
@@ -104,7 +104,7 @@ void c_havok_grid_sweep_walker::havok_grid_sweep_box(s_havok_grid_sweep_input co
 	grid = (*input_->holder)->grid;
 	collector = arg_1;
 	start_collector = arg_2;
-	count = (*input_->counted)->count();
+	count = (*input_->swept_body)->count();
 	fraction = 1.0f;
 	last_fraction = 1.0f;
 	s_havok_grid_sweep_state walk;

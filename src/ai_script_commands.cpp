@@ -1214,13 +1214,13 @@ long ai_get_population_statistics(long ai_index, short mode, long *actor_count, 
 			switch (mode)
 			{
 			case 0:
-				result += squad->count_a;
+				result += squad->unit_count;
 				break;
 			case 1:
-				result += squad->count_c;
+				result += squad->swarm_creature_count;
 				break;
 			default:
-				result += squad->count_a - squad->count_c < 0 ? 0 : squad->count_a - squad->count_c;
+				result += squad->unit_count - squad->swarm_creature_count < 0 ? 0 : squad->unit_count - squad->swarm_creature_count;
 				break;
 			}
 			count += squad->actor_count;
@@ -1370,8 +1370,8 @@ PRIVATE __forceinline bool unit_request_immediate_boarding(long arg_0, s_object_
 	arg_2->type = 0x1c;
 	arg_2->vehicle_entry.object_index = arg_1->object_index;
 	arg_2->vehicle_entry.seat_index = arg_1->seat_index;
-	arg_2->vehicle_entry.unknowna = true;
-	arg_2->vehicle_entry.unknownb = false;
+	arg_2->vehicle_entry.skips_entry_animation = true;
+	arg_2->vehicle_entry.forces_seat_entry = false;
 	return unit_request_dispatch(arg_0, arg_2);
 }
 
@@ -1463,8 +1463,8 @@ void ai_load_vehicle(long ai_index, long vehicle_index, long filter_range, bool 
 						request.type = 0x1c;
 						request.vehicle_entry.object_index = seat->object_index;
 						request.vehicle_entry.seat_index = seat->seat_index;
-						request.vehicle_entry.unknowna = true;
-						request.vehicle_entry.unknownb = false;
+						request.vehicle_entry.skips_entry_animation = true;
+						request.vehicle_entry.forces_seat_entry = false;
 						success = unit_request_dispatch(candidate_actor->unit_index, &request);
 					}
 					else
@@ -1551,7 +1551,7 @@ struct s_unit_resupply_view
 	byte unknown000[0xe4];
 	real maximum_body_vitality;
 	real maximum_shield_vitality;
-	real valueec;
+	real body_vitality;
 	real shield_vitality;
 	byte unknown0f4[0x23c - 0xf4];
 	char current_grenade_index;
@@ -1632,7 +1632,7 @@ void ai_restore_vitality_and_grenades(long ai_index)
 			s_character_grenade_supply *grenades = actor_get_grenade_properties(iterator.actor_index);
 			s_unit_resupply_view *unit = ai_unit_get(unit_index);
 
-			unit->valueec = unit->maximum_body_vitality > 0.0f ? 1.0f : 0.0f;
+			unit->body_vitality = unit->maximum_body_vitality > 0.0f ? 1.0f : 0.0f;
 			unit->shield_vitality = unit->maximum_shield_vitality > 0.0f ? 1.0f : 0.0f;
 			if (grenades)
 			{
@@ -2486,7 +2486,7 @@ void command_script_move_to_point(long point_reference)
 	{
 		s_command_script *script = command_script_get(script_index);
 		script->type = 1;
-		script->index_a = point_reference;
+		script->reference = point_reference;
 		script->primary_argument = 0.0f;
 	}
 }
@@ -2693,10 +2693,10 @@ void command_script_approach_object(long object_index, real a, real b, real c)
 		script->stop_distance_squared = a * a;
 		script->acquisition_radius_squared = b * b;
 		script->type = 0x14;
-		script->flagac = true;
+		script->is_follow_pending = true;
 		script->waits_for_arrival = true;
 		script->follow_target_index = object_index;
-		script->valuebc = c * c;
+		script->follow_radius_squared = c * c;
 
 		if (object_index != NONE)
 		{
@@ -2729,10 +2729,10 @@ void command_script_approach_nearest_player(real a, real b, real c)
 		script->stop_distance_squared = a * a;
 		script->acquisition_radius_squared = b * b;
 		script->type = 0x14;
-		script->flagac = true;
+		script->is_follow_pending = true;
 		script->waits_for_arrival = true;
 		script->follow_target_index = NONE;
-		script->valuebc = c * c;
+		script->follow_radius_squared = c * c;
 	}
 }
 

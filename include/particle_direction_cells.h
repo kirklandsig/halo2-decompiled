@@ -11,7 +11,7 @@ struct s_cell
 	byte unknown01[3];
 	real strength_fraction;
 	real yaw_variation;
-	real valuec;
+	real pitch_variation;
 	real interpolation;
 	vector3f direction;
 };

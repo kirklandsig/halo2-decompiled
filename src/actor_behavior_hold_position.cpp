@@ -175,7 +175,7 @@ struct s_slot_05_data
 bool __stdcall actor_behavior_hold_position_move(long actor_index, s_slot *slot)
 {
     s_actor_view *actor = actor_get(actor_index);
-    s_slot_05_data *state = (s_slot_05_data *)slot->unknownc;
+    s_slot_05_data *state = (s_slot_05_data *)slot->local_variables;
     if (actor->is_swarm)
     {
         state->position_mode = 1;

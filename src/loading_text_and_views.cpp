@@ -104,7 +104,7 @@ struct s_view_camera_fields;
 struct s_render_view_setup
 {
 	long is_interface_view, view_index, local_player_index;
-	byte field_c[0x74];
+	byte view_camera[0x74];
 	byte camera[0x30];
 	short_rect outer_bounds, inner_bounds;
 	byte field_c0[0x34];
@@ -175,5 +175,5 @@ void render_view_initialize(long arg_0, long arg_1, long arg_2, s_render_view_se
 		arg_3->inner_bounds = g_render_display_setup.rects.b;
 		view_camera_from_placement((s_view_camera_fields *)arg_3->camera, (s_camera_placement *)arg_6, 0, 0);
 	}
-	memcpy(arg_3->field_c, arg_3->camera, sizeof(arg_3->field_c));
+	memcpy(arg_3->view_camera, arg_3->camera, sizeof(arg_3->view_camera));
 }

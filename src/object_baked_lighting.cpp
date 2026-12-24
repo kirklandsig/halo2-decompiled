@@ -9,8 +9,8 @@ struct s_object_hdr
 	byte unknown04[0xa0];
 	dword key;
 	short subkey;
-	byte byte_aa;
-	byte byte_ab;
+	byte object_kind;
+	byte placement_source;
 	byte unknownac[7];
 	byte awake_count;
 	byte unknownb4[0x1c];
@@ -57,8 +57,8 @@ void object_match_baked_lighting(long object_index)
 		{
 			s_match_entry const *entry = &globals->match_entries[i];
 			bool match = true;
-			match &= entry->object_type == object->byte_aa;
-			match &= entry->placement_source == object->byte_ab;
+			match &= entry->object_type == object->object_kind;
+			match &= entry->placement_source == object->placement_source;
 			match &= entry->key == object->key;
 			if (match && entry->placement_source == 0)
 				match &= entry->subkey == object->subkey;
@@ -228,9 +228,9 @@ struct s_model_pair_ab
 struct s_render_blocks_ab
 {
     byte unknown00[0x74];
-    long count_a;
+    long extra_geometry_count;
     byte unknown78[4];
-    long count_b;
+    long section_group_count;
 };
 
 // Gets the render model of an object and a second tag its model names; returns if both can be used.
@@ -247,7 +247,7 @@ bool object_get_lightmap_models(long object_index, long *render_index, long *ani
         if (render != NONE && model->animation_index != NONE)
         {
             s_render_blocks_ab *data = (s_render_blocks_ab *)g_tag_instances[render & 0xffff].bytes;
-            result = data->count_a > 0 && data->count_b > 0;
+            result = data->extra_geometry_count > 0 && data->section_group_count > 0;
             *render_index = render;
             *animation_index = model->animation_index;
         }

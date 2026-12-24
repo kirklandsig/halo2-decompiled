@@ -324,7 +324,7 @@ struct s_bloom_overrides
 	byte unknown02[2];
 	real blur_pass_count;
 	real distortion;
-	real valuec;
+	real strength;
 	real falloff;
 	real blur_scale;
 	bool source_blending_enabled;
@@ -351,7 +351,7 @@ void bloom_overrides_allocate(void)
 	state->reset_requested = false;
 	state->blur_pass_count = -1.0f;
 	state->distortion = -1.0f;
-	state->valuec = -1.0f;
+	state->strength = -1.0f;
 	state->falloff = -1.0f;
 	state->blur_scale = -1.0f;
 	state->source_blending_enabled = true;
@@ -1642,7 +1642,7 @@ void __stdcall render_filter_bloom(real passes, real distortion, real strength, 
             state->reset_requested = false;
             state->blur_pass_count = -1.0f;
             state->distortion = -1.0f;
-            state->valuec = -1.0f;
+            state->strength = -1.0f;
             state->falloff = -1.0f;
             state->blur_scale = -1.0f;
             state->source_blending_enabled = true;
@@ -1655,7 +1655,7 @@ void __stdcall render_filter_bloom(real passes, real distortion, real strength, 
         {
             if (state->blur_pass_count != -1.0f) passes = state->blur_pass_count;
             if (state->distortion != -1.0f) distortion = state->distortion;
-            if (state->valuec != -1.0f) strength = state->valuec;
+            if (state->strength != -1.0f) strength = state->strength;
             if (state->falloff != -1.0f) falloff = state->falloff;
             if (state->blur_scale != -1.0f) scale = state->blur_scale;
             blend = state->source_blending_enabled;

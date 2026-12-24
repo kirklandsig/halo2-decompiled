@@ -21,7 +21,7 @@ struct s_swarm_creature_links_view
 	long field_0;
 	long actor_index;
 	long swarm_handle;
-	long field_c;
+	long next_creature_index;
 };
 
 void creature_set_controlled(long arg_0, bool arg_1);
@@ -38,7 +38,7 @@ bool swarm_add_creature(long arg_0, long arg_1)
 	s_swarm_creature_links_view *local_3;
 	if (!local_1->creature_controller_type && (local_3 = (s_swarm_creature_links_view *)((byte *)local_1 + local_1->ai_offset)) != NULL && local_3->swarm_handle == NONE)
 	{
-		local_3->field_c = local_0->first_creature_index;
+		local_3->next_creature_index = local_0->first_creature_index;
 		local_0->first_creature_index = arg_1;
 		local_3->swarm_handle = arg_0;
 		local_3->actor_index = local_0->actor_index;

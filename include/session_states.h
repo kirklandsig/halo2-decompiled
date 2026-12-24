@@ -267,7 +267,7 @@ public:
 	byte unknownea[0xf8 - 0xea];
 	byte is_target_ready;
 	byte unknownf9[3];
-	long unknownfc;
+	long party_transfer_start_time;
 	long party_ready_time;
 	long join_result;
 };

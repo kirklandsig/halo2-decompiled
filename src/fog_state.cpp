@@ -34,7 +34,7 @@ struct s_fog_state
 	byte unknown98[0xa0 - 0x98];
 	s_fog_layer pending;
 	real fade_start_distance;
-	real valuebc;
+	real fade_end_distance;
 	bool uses_fallback_fade;
 	byte unknownc1[0xf0 - 0xc1];
 	dword flags;
@@ -213,8 +213,8 @@ void fog_state_validate_layers(s_fog_state *fog)
 		fog->pending.height = 0.0001f > fog->pending.height ? 0.0001f : fog->pending.height;
 		if (!fog->uses_fallback_fade)
 		{
-			fog->valuebc = 0.0001f > fog->valuebc ? 0.0001f : fog->valuebc;
-			fog->fade_start_distance = fog->valuebc * 0.125f;
+			fog->fade_end_distance = 0.0001f > fog->fade_end_distance ? 0.0001f : fog->fade_end_distance;
+			fog->fade_start_distance = fog->fade_end_distance * 0.125f;
 		}
 		if (fog->pending.intensity > 0.9999f)
 		{
@@ -232,7 +232,7 @@ void fog_state_validate_layers(s_fog_state *fog)
 		fog->pending.distance = 0.0f;
 		fog->pending.height = 0.0f;
 		fog->fade_start_distance = 0.0f;
-		fog->valuebc = 0.0f;
+		fog->fade_end_distance = 0.0f;
 	}
 
 	if (fog->layers[2].intensity > 0.0001f)
@@ -278,13 +278,13 @@ struct s_fog_plane_view
 	long tag_index;
 	s_fog_layer pending;
 	real fade_start_distance;
-	real valuebc;
+	real fade_end_distance;
 	bool uses_fallback_fade;
 	byte unknownc1[3];
 	real height_offset_scale;
 	byte unknownc8[0x10];
 	real plane_blend_offset;
-	real valuedc;
+	real plane_blend_weight;
 	byte unknowne0[0x14];
 	plane3f plane;
 	byte unknown104[4];
@@ -370,17 +370,17 @@ void fog_state_blend_by_plane_depth(point3f const *point, long cluster_index, s_
 				}
 			}
 		}
-		fog->offset += fog->valuedc * fog->plane_blend_offset;
+		fog->offset += fog->plane_blend_weight * fog->plane_blend_offset;
 		if (fog->uses_fallback_fade)
 		{
-			fog->valuebc = 1024.0f;
+			fog->fade_end_distance = 1024.0f;
 			fog->fade_start_distance = 1023.0f;
 		}
 		fog->fade_start_distance = fog->fade_start_distance > 0.0f ? fog->fade_start_distance : 0.0f;
 		real end = fog->fade_start_distance + 0.0001f;
-		fog->valuebc = fog->valuebc > end ? fog->valuebc : end;
+		fog->fade_end_distance = fog->fade_end_distance > end ? fog->fade_end_distance : end;
 		if (fog->layers[0].intensity > 0.0f || fog->layers[1].intensity > 0.0f)
-			fog->fade = fog_pin_unit((fog->plane_distance - fog->fade_start_distance) / (fog->valuebc - fog->fade_start_distance));
+			fog->fade = fog_pin_unit((fog->plane_distance - fog->fade_start_distance) / (fog->fade_end_distance - fog->fade_start_distance));
 		else
 			fog->fade = 0.0f;
 	}

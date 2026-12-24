@@ -3117,6 +3117,34 @@ def team_bits_from_the_source():
         assert re.search(r"#define k_game_finish_countdown_seconds 7\.0f", f.read())
 
 
+def field_places(header, record, names):
+    """{name: its offset} of RECORD's fields (a.b for a field of a field), by the compiler under the console's layout; {} without a compiler"""
+    clang = shutil.which("clang++")
+    if not clang or not names:
+        return {}
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        src = os.path.join(d, "places.cpp")
+        with open(src, "w") as f:
+            f.write('#include "%s"\n' % header + "".join(
+                "extern unsigned const place_%d = offsetof(%s, %s);\n" % (i, record, name) for i, name in enumerate(names)))
+        cmd = [clang, "--target=i686-pc-windows-msvc-elf", "-fms-compatibility-version=13.10", "-msse", "-msse2", "-std=gnu++98",
+               "-S", "-o", "-", "-fms-extensions", "-fms-compatibility", "-fasm-blocks", "-Xclang", "-fno-wchar", "-fno-exceptions",
+               "-fno-rtti", "-fmax-type-align=4", "-w", "-include", "port/compat/msvc.h", "-Iport/compat", "-Iport/platform", "-Iinclude", src]
+        p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+        assert p.returncode == 0, p.stderr[-2000:]
+    found = dict((int(i), int(at)) for i, at in re.findall(r"place_(\d+)[^\n]*:\n\s*\.long\s+(\d+)", p.stdout))
+    assert len(found) == len(names), p.stdout[-2000:]
+    return dict((name, found[i]) for i, name in enumerate(names))
+
+
+def bit_place(file, name, first="{"):
+    """the place of the bit NAME in the last record of FILE that has it: the widths of the bits before it, summed"""
+    with open(os.path.join(ROOT, file)) as f:
+        text = f.read()
+    text = text[:text.rindex(" %s : 1;" % name)]
+    return sum(int(width) for width in re.findall(r":\s*(\d+)\s*;", text[text.rindex(first):]))
+
+
 @check
 def session_player_records_in_the_consoles_layout():
     """The reading of the session's player records
@@ -3141,7 +3169,7 @@ def session_player_records_in_the_consoles_layout():
              menus.PLAYER_RECORD_ASKED,
              "typedef char r7[(offsetof(s_network_session_player, assigned_properties) == 0x%x) ? 1 : -1];" %
              menus.PLAYER_RECORD_SET,
-             "typedef char r8[(sizeof(s_player_properties) == sizeof(((s_network_session_player *)0)->properties18)) "
+             "typedef char r8[(sizeof(s_player_properties) == sizeof(((s_network_session_player *)0)->requested_properties)) "
              "? 1 : -1];",
              "typedef char r9[(offsetof(s_player_properties, team) == 0x%x) ? 1 : -1];" % menus.PROPERTIES_TEAM,
              "typedef char ra[(offsetof(s_player_properties, handicap) == 0x%x) ? 1 : -1];" %
@@ -3180,8 +3208,8 @@ def session_player_records_in_the_consoles_layout():
     assert "memcpy(player->requested_properties, properties" in asked and "assigned_properties" not in asked, asked
     set_ = session[session.index("bool network_session_host_set_player_properties("):]
     set_ = set_[:set_.index("\n}")]
-    assert "memcpy(session->players[player_index].propertiesa8, properties" in set_ and \
-        "properties18" not in set_, set_
+    assert "memcpy(session->players[player_index].assigned_properties, properties" in set_ and \
+        "requested_properties" not in set_, set_
     # this copy's member and the host's (the field names read the other way
     # round): a
     # copy adds its own players on current_member, sends its leave to
@@ -6201,17 +6229,22 @@ def every_value_put_into_a_variant_is_one_the_game_keeps():
     body = text[text.index("\nbool game_variant_validate_or_reset("):]
     body = body[:body.index("\n}")]
     ranges, engines = {}, {"": None, "ball.": (3,), "territories.": (8,), "flag.": (9,)}
-    pinned = r"(?:pin_value\(&|PIN\()%s(\w+\.)?unknown([0-9a-f]+), (\w+), (\w+)\)"
-    for part, at, least, most in re.findall(pinned % "variant->", body):
+    pinned = re.findall(r"(?:pin_value\(&|PIN\()variant->((\w+\.)?\w+), (\w+), (\w+)\)", body)
+    flags = text[text.index("void flag_settings_verify("):text.index("void king_settings_verify(")]
+    of_flag = re.findall(r"pin_value\(&settings->(\w+), (\w+), (\w+)\)", flags)
+    assert len(pinned) > 30 and len(of_flag) > 2, (pinned, of_flag)
+    places = field_places("game_variant_validation.h", "s_game_variant", [row[0] for row in pinned] + ["flag." + row[0] for row in of_flag])
+    if not places:
+        raise Skip("no clang++")
+    for name, part, least, most in pinned:
         for engine in engines[part] or tuple(measuring.OFFERED):
-            ranges[engine, int(at, 16)] = number(least), number(most)
+            ranges[engine, places[name]] = number(least), number(most)
     for engine, most in ((4, 0x7fff), (7, 2)):
         assert re.search(r"king_settings_verify\(&variant->king, 0x[0-9a-f]+, %s\)" % (hex(most) if most > 9 else most), body)
         ranges[engine, 0xf4] = 0, most
-    flags = text[text.index("void flag_settings_verify("):text.index("void king_settings_verify(")]
-    for at, least, most in re.findall(r"pin_value\(&settings->unknown([0-9a-f]+), (\w+), (\w+)\)", flags):
+    for name, least, most in of_flag:
         for engine in (1, 9):
-            ranges[engine, int(at, 16)] = number(least), number(most)
+            ranges[engine, places["flag." + name]] = number(least), number(most)
     lost = [(engine, hex(i)) for engine, own in measuring.OFFERED.items() for i in measuring.EVERY + own
             if measuring.FIELDS[i][0] != "bit" and (engine, measuring.FIELDS[i][1]) not in ranges]
     assert not lost, lost
@@ -6855,7 +6888,8 @@ def who_carries_a_thing_is_held_to_the_types_settings():
         with open(os.path.join(ROOT, "src", name + ".cpp")) as f:
             body = f.read().split("bool %s::v5(" % own)[1].split("\n}")[0]
         asks = dict((int(kind), what) for kind, what in re.findall(r"type == (\d)\)\s*result = ([^;]*);", body))
-        bits.update((e, (int(re.search(r"bit(\d)", asks[1]).group(1)), int(re.search(r"bit(\d)", asks[3]).group(1)))) for e in engines)
+        declared = "src/ctf_assault.cpp" if name == "ctf_assault" else "include/globals.h"
+        bits.update((e, tuple(bit_place(declared, re.search(r"(\w+)$", asks[kind]).group(1)) for kind in (1, 3))) for e in engines)
         assert asks[2].endswith("== 0"), asks
     for engine, (speed, hides, harm, takes) in g.CARRIERS.items():
         assert (m.FIELDS[hides], m.FIELDS[takes]) == (("bit", 0xf0, bits[engine][0]), ("bit", 0xf0, bits[engine][1])), engine

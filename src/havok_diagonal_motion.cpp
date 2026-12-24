@@ -18,7 +18,7 @@ s_havok_solver_motion_result const *c_havok_diagonal_inertia_motion::havok_diago
 	saved_50 = world_angular_velocity;
 	previous_centre_and_sweep = world_centre_and_fraction;
 	havok_motion_as_vector(world_centre_and_fraction).add_mul(havok_motion_broadcast_scalar(*step), world_linear_velocity);
-	havok_motion_as_vector(previous_centre_and_sweep)(3) = field_c * *step * havok_motion_as_vector(world_angular_velocity).xyz_length();
+	havok_motion_as_vector(previous_centre_and_sweep)(3) = sweep_radius * *step * havok_motion_as_vector(world_angular_velocity).xyz_length();
 	c_havok_rotation_quaternion spin;
 	havok_motion_as_vector(spin.vector).set_mul(havok_motion_broadcast_scalar(0.5f), world_angular_velocity);
 	havok_clear_w(spin.vector);

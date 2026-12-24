@@ -114,7 +114,7 @@ void c_motion_dispatch::set_position_rotation(__m128 const *position, __m128 con
 #define LANE_A_INTEGRATE_COMPUTATIONS \
 	previous_centre_and_sweep = world_centre_and_fraction; \
 	havok_motion_as_vector(world_centre_and_fraction).add_mul(havok_motion_broadcast_scalar(step->delta_time), world_linear_velocity); \
-	havok_motion_as_vector(previous_centre_and_sweep)(3) = MOTION_UNROUNDED field_c * step->delta_time * havok_motion_as_vector(world_angular_velocity).xyz_length(); \
+	havok_motion_as_vector(previous_centre_and_sweep)(3) = MOTION_UNROUNDED sweep_radius * step->delta_time * havok_motion_as_vector(world_angular_velocity).xyz_length(); \
 	{ \
 		c_havok_rotation_quaternion omega, product; \
 		havok_motion_as_vector(omega.vector).set_mul(havok_motion_broadcast_scalar(0.5f), world_angular_velocity); \

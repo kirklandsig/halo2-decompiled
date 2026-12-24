@@ -26,14 +26,14 @@ void c_havok_contact_constraint_manager::processed(s_havok_contact_entity_body c
 		point.position = entry->point.position;
 		point.normal = entry->point.normal;
 	}
-	if (--unknownc == 0)
+	if (--remaining_update_count == 0)
 	{
 		s_havok_contact_entity *entity_a = first->entity;
 		s_havok_contact_entity *entity_b = second->entity;
 		unsigned short delay = havok_contact_delay(entity_b);
 		if (havok_contact_delay(entity_a) < delay)
 			delay = havok_contact_delay(entity_a);
-		unknownc = delay + 1;
+		remaining_update_count = delay + 1;
 		s_havok_contact_event_header event;
 		s_havok_contact_processed_payload payload = {this, first, second, input};
 		memcpy(event.contact_payload,&payload.manager,4);

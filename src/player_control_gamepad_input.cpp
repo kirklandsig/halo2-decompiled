@@ -28,7 +28,7 @@ struct s_player_input_sample
     real movement;
     real move_left;
     real main_fire_pressure;
-    real field_c;
+    real offhand_fire_pressure;
     real yaw_delta;
     real pitch_delta;
     dword action_buttons;
@@ -63,8 +63,8 @@ struct s_player_control_input_state
 {
     long unit_index;
     byte field_4[8];
-    word field_c;
-    word field_e;
+    word blocked_buttons;
+    word blocked_until_release;
     byte field_10[0x2e - 0x10];
     short desired_zoom_level;
     byte field_30[4];
@@ -295,21 +295,21 @@ void __stdcall player_control_read_gamepad(long arg_0, long arg_1, real arg_2, r
             arg_5->pitch_delta = 0.0f;
             arg_5->uninverted_pitch = 0.0f;
         }
-        word local_8 = local_1->field_e & local_1->field_c;
+        word local_8 = local_1->blocked_until_release & local_1->blocked_buttons;
         if (local_8)
         {
             for (long local_9 = 0; local_9 < 16; ++local_9)
             {
                 if ((local_8 & (1 << local_9)) && !local_2.button_frame_count[local_9])
                 {
-                    local_1->field_c &= ~(1 << local_9);
-                    local_1->field_e &= ~(1 << local_9);
+                    local_1->blocked_buttons &= ~(1 << local_9);
+                    local_1->blocked_until_release &= ~(1 << local_9);
                 }
             }
         }
         for (long local_24 = 0; local_24 < 16; local_24++)
         {
-            if (!(local_1->field_c & (1 << local_24)))
+            if (!(local_1->blocked_buttons & (1 << local_24)))
             {
                 local_3[local_24] = local_2.button_frame_count[local_24];
                 local_4[local_24] = local_2.button_hold_time[local_24];
@@ -336,12 +336,12 @@ void __stdcall player_control_read_gamepad(long arg_0, long arg_1, real arg_2, r
         if (local_2.are_triggers_swapped)
         {
             arg_5->main_fire_pressure = local_2.left_trigger_pressure;
-            arg_5->field_c = local_2.right_trigger_pressure;
+            arg_5->offhand_fire_pressure = local_2.right_trigger_pressure;
         }
         else
         {
             arg_5->main_fire_pressure = local_2.right_trigger_pressure;
-            arg_5->field_c = local_2.left_trigger_pressure;
+            arg_5->offhand_fire_pressure = local_2.left_trigger_pressure;
         }
         long local_11 = local_3[local_2.dual_fire_button_index];
         byte *local_12 = &local_3[local_2.dual_fire_button_index];

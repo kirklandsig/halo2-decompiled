@@ -91,6 +91,6 @@ void c_havok_body_motion_view::havok_body_apply_motion_settings(s_havok_body_mot
 		((c_havok_entity_deactivator_view *)this)->update(description->deactivator_type);
 	}
 after_update:
-	friction = description->field_ac;
+	friction = description->friction;
 	restitution = description->restitution;
 }

@@ -81,7 +81,7 @@ void havok_component_add_to_world(s_havok_component *arg_0)
     local_3->export_description(&local_8);
     local_8.strict_distance_limit *= *(real *)(local_7 + 8);
     local_8.strict_angle_limit *= *(real *)(local_7 + 8);
-    local_8.field_c *= *(real *)(local_7 + 0xc);
+    local_8.relaxed_distance_limit *= *(real *)(local_7 + 0xc);
     local_8.relaxed_angle_limit *= *(real *)(local_7 + 0xc);
     local_3->import_description(&local_8);
    }

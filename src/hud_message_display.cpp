@@ -72,7 +72,7 @@ struct s_hud_message
 	word text[0x3f];
 	bool active;
 	byte sequence;
-	bool counted;
+	bool has_count;
 	bool expired;
 	short count;
 };
@@ -317,7 +317,7 @@ s_hud_message *hud_message_select_slot(s_hud_player *player, word const *text, w
 
 		if (!message->active)
 			return message;
-		if (message->counted && !message->expired && text && plural_text &&
+		if (message->has_count && !message->expired && text && plural_text &&
 			!wcsncmp((wchar_t const *)message->text, (wchar_t const *)(message->count > 1 ? plural_text : text), 0x3f))
 			return message;
 		if (!message->active)
@@ -348,7 +348,7 @@ void hud_message_add_count(long player_index, word const *text, word const *plur
 			message->count = 0;
 		message->count += count;
 		unicode_string_copy(message->text, message->count > 1 ? plural_text : text, 0x3f);
-		message->counted = true;
+		message->has_count = true;
 		message->expired = false;
 		message->time = g_game_time_globals->game_time;
 		message->active = true;
@@ -369,7 +369,7 @@ void hud_message_expire_count(long player_index, word const *text, word const *p
 		{
 			s_hud_message *message = &player->messages[i];
 
-			if (message->active && message->counted && !message->expired && text && plural_text &&
+			if (message->active && message->has_count && !message->expired && text && plural_text &&
 				!wcsncmp((wchar_t const *)message->text, (wchar_t const *)(message->count > 1 ? plural_text : text), 0x3f))
 				message->expired = true;
 		}
@@ -388,7 +388,7 @@ void hud_message_queue_text(long player_index, word const *text)
 		unicode_string_copy(message->text, text, 0x3f);
 		message->time = g_game_time_globals->game_time;
 		message->active = true;
-		message->counted = false;
+		message->has_count = false;
 		message->expired = false;
 		message->sequence = g_hud_state->next_sequence++;
 		player->prompt_visibility_changed = false;
@@ -724,7 +724,7 @@ void hud_draw_player_messages(long local_player_index)
 			long message_height = 0;
 			text_set_style(font, NONE, 0, 0, &color, &field_24);
 
-			if (message->counted)
+			if (message->has_count)
 			{
 				if (message->count)
 				{

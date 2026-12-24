@@ -8,9 +8,9 @@
 c_havok_type_descriptor::c_havok_type_descriptor(s_havok_type_descriptor_settings const &values)
 {
 	type_name = values.type_name;
-	field_c = values.parent;
+	parent_type = values.parent;
 	callbacks = values.callbacks;
-	description_size = values.value_c;
+	description_size = values.description_size;
 	declared_items = values.declared_items;
 	declared_item_count = values.declared_item_count;
 	members = values.members;

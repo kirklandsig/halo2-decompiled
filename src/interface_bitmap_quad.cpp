@@ -27,7 +27,7 @@ void vertex_shader_apply_current(void);
 
 struct s_widget_bitmap_corner
 {
-	real screen_x, screen_y, depth, field_c;
+	real screen_x, screen_y, depth, position_w;
 	real texture_u, texture_v;
 	dword vertex_color;
 };
@@ -55,7 +55,7 @@ void interface_render_textured_widget(s_widget_quad const *quad, s_float_rect co
 		vertices[3].screen_x = points[3].x;
 		vertices[3].screen_y = points[3].y;
 		vertices[0].depth = vertices[1].depth = vertices[2].depth = vertices[3].depth = 16777215.0f;
-		vertices[0].field_c = vertices[1].field_c = vertices[2].field_c = vertices[3].field_c = 16777215.0f;
+		vertices[0].position_w = vertices[1].position_w = vertices[2].position_w = vertices[3].position_w = 16777215.0f;
 		vertices[0].vertex_color = vertices[1].vertex_color = vertices[2].vertex_color = vertices[3].vertex_color = 0xffffffff;
 		vertices[0].texture_u = coordinates->x0 * width;
 		vertices[1].texture_v = vertices[0].texture_v = coordinates->y0 * height;
@@ -80,7 +80,7 @@ void interface_render_textured_widget(s_widget_quad const *quad, s_float_rect co
 		{
 			D3DDevice_SetVertexData2f(3, vertex->texture_u, vertex->texture_v);
 			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, vertex->screen_x,
-				vertex->screen_y, vertex->depth, vertex->field_c);
+				vertex->screen_y, vertex->depth, vertex->position_w);
 			++vertex;
 		} while (--bitmap_index);
 

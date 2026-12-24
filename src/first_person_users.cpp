@@ -111,8 +111,8 @@ struct s_first_person_indices
 	short sway_graph_index;
 	short sway_animation_index;
 	short ammo_graph_index;
-	short unknowna;
-	real unknownc;
+	short ammo_animation_index;
+	real recoil_weight;
 	real recoil_velocity;
 };
 
@@ -145,8 +145,8 @@ struct s_first_person_weapon
 	c_animation_channel movement_overlay;
 	c_animation_channel charged_overlay;
 	s_first_person_indices indices;
-	short unknownec;
-	short unknownee;
+	short idle_ticks;
+	short idle_delay_ticks;
 	short resource_request_ticks;
 	short fire_hold_ticks;
 	long weapon_model_index;
@@ -1293,8 +1293,8 @@ void __stdcall first_person_weapon_rebuild(long user_index, long equipped_slot_i
 						long mode = first_person_weapon_mode_name(user_index);
 
 						first_person_weapon_set_object(user_index, equipped_slot_index, weapon_index);
-						weapon->unknownec = 0;
-						weapon->indices.unknownc = 0.0f;
+						weapon->idle_ticks = 0;
+						weapon->indices.recoil_weight = 0.0f;
 						weapon->indices.recoil_velocity = 0.0f;
 						first_person_weapon_set_animation(user_index, equipped_slot_index, 0x400000c, true);
 						weapon->sound_index = NONE;
@@ -1569,14 +1569,14 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 					}
 				}
 
-				real_approach_with_acceleration(&weapon->indices.unknownc, &weapon->indices.recoil_velocity, 0.0f, g_game_time_globals->rate, 6.0f, 9.0f, false, 0.0f, 1.0f);
-				if (weapon->indices.unknownc == 1.0f)
+				real_approach_with_acceleration(&weapon->indices.recoil_weight, &weapon->indices.recoil_velocity, 0.0f, g_game_time_globals->rate, 6.0f, 9.0f, false, 0.0f, 1.0f);
+				if (weapon->indices.recoil_weight == 1.0f)
 				{
 					weapon->indices.recoil_velocity = 0.0f;
 				}
 				weapon->animation.blend_counters_update();
 				if (player_control_get_aim_score(user_index) == 0.0f && player_control_current_magnification_index(user_index) == NONE &&
-					weapon->indices.unknownc == 0.0f && *(real *)&user->sway_state[0x0] == 0.0f &&
+					weapon->indices.recoil_weight == 0.0f && *(real *)&user->sway_state[0x0] == 0.0f &&
 					*(real *)&user->sway_state[0x4] == 0.0f && *(real *)&user->sway_state[0x10] == 0.0f &&
 					*(real *)&user->sway_state[0x14] == 0.0f)
 				{
@@ -1584,14 +1584,14 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 					{
 						s_first_person_weapon_globals *globals = ((s_first_person_idle_globals_view *)g_globals_tag)->player_settings;
 
-						if (weapon->unknownee == 0)
+						if (weapon->idle_delay_ticks == 0)
 						{
-							weapon->unknownee = (short)game_time_seconds_to_ticks(random_real_between(&g_random_seeds->seed, NULL, 0,
+							weapon->idle_delay_ticks = (short)game_time_seconds_to_ticks(random_real_between(&g_random_seeds->seed, NULL, 0,
 								globals->idle_delay.lo, globals->idle_delay.hi));
 						}
-						if (++weapon->unknownec > weapon->unknownee)
+						if (++weapon->idle_ticks > weapon->idle_delay_ticks)
 						{
-							weapon->unknownee = 0;
+							weapon->idle_delay_ticks = 0;
 							if (random_next_real(&g_random_seeds->seed, NULL, 0) >= globals->idle_chance)
 							{
 								first_person_weapon_set_animation(user_index, equipped_slot_index, 0x600005f, true);
@@ -1600,12 +1600,12 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 					}
 					else
 					{
-						weapon->unknownec = 0;
+						weapon->idle_ticks = 0;
 					}
 				}
 				else
 				{
-					weapon->unknownec = 0;
+					weapon->idle_ticks = 0;
 					if (weapon->animation.animation_name == 0x600005f)
 					{
 						first_person_weapon_set_animation(user_index, equipped_slot_index, 0x400000c, true);
@@ -1818,10 +1818,10 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 								FIRST_PERSON_CHANNEL_SAMPLE_SWAY(channel, *(real const *)&user->sway_state[0x10], 4.0f, 5.0f, weight, weapon->orientation_count, orientations);
 								FIRST_PERSON_CHANNEL_SAMPLE_SWAY(channel, *(real const *)&user->sway_state[0x14], 7.0f, 6.0f, weight, weapon->orientation_count, orientations);
 							}
-							if (weapon->indices.unknownc > 0.0f)
+							if (weapon->indices.recoil_weight > 0.0f)
 							{
 								channel.set_frame_position(8.0f);
-								channel.sample(NULL, weapon->indices.unknownc * weight, NULL, weapon->orientation_count,
+								channel.sample(NULL, weapon->indices.recoil_weight * weight, NULL, weapon->orientation_count,
 									(real_quaternion_transform *)orientations, 0, 0);
 							}
 						}
@@ -1833,7 +1833,7 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 					}
 				}
 			}
-			if (weapon->indices.unknowna != NONE &&
+			if (weapon->indices.ammo_animation_index != NONE &&
 				state->channel_play(&channel, *(c_animation_in_graph *)&weapon->indices.ammo_graph_index, 0))
 			{
 				s_animation *ammo_animation = channel.animation_channel_get_clip();

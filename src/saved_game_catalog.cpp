@@ -430,7 +430,7 @@ void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant)
     case 2: dword_flag_set(&variant->rule_flags, 0, true); break;
     case 7:
         variant->score_limit = 10; variant->map_pickup_palette = 11; variant->primary_starting_weapon = 13; variant->secondary_starting_weapon = 4;
-        variant->unknowncf = 4; variant->fourth_vehicle_choice = 4; variant->fifth_vehicle_choice = 4;
+        variant->third_vehicle_choice = 4; variant->fourth_vehicle_choice = 4; variant->fifth_vehicle_choice = 4;
         break;
     case 3:
     case 4:
@@ -443,20 +443,20 @@ void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant)
         variant->secondary_starting_weapon = 1;
         break;
     case 5:
-        variant->unknowncf = 4; variant->fourth_vehicle_choice = 4; variant->fifth_vehicle_choice = 4;
+        variant->third_vehicle_choice = 4; variant->fourth_vehicle_choice = 4; variant->fifth_vehicle_choice = 4;
         variant->round_time_limit = 360; variant->map_pickup_palette = 3; variant->primary_starting_weapon = 9; variant->secondary_starting_weapon = 1;
         variant->sixth_vehicle_choice = 6; variant->seventh_vehicle_choice = 6;
         break;
     case 9:
         variant->map_pickup_palette = 4; variant->score_limit = 10; variant->primary_starting_weapon = 17; variant->secondary_starting_weapon = 1;
-        variant->shield_mode = 2; variant->unknowncd = 7; variant->unknownce = 7; variant->unknowncf = 4;
+        variant->shield_mode = 2; variant->first_vehicle_choice = 7; variant->second_vehicle_choice = 7; variant->third_vehicle_choice = 4;
         variant->fourth_vehicle_choice = 4; variant->fifth_vehicle_choice = 4; variant->sixth_vehicle_choice = 6; variant->seventh_vehicle_choice = 6;
         break;
     case 6: variant->map_pickup_palette = 14; variant->primary_starting_weapon = 4; variant->secondary_starting_weapon = 1; break;
     case 8: variant->map_pickup_palette = 5; variant->primary_starting_weapon = 11; variant->secondary_starting_weapon = 1; break;
     case 10:
         variant->map_pickup_palette = 12; dword_flag_set(&variant->rule_flags, 1, false); variant->secondary_starting_weapon = 4; variant->primary_starting_weapon = 10;
-        variant->unknowncd = 7; variant->unknownce = 7; variant->unknowncf = 4; variant->fourth_vehicle_choice = 4;
+        variant->first_vehicle_choice = 7; variant->second_vehicle_choice = 7; variant->third_vehicle_choice = 4; variant->fourth_vehicle_choice = 4;
         variant->fifth_vehicle_choice = 4; variant->sixth_vehicle_choice = 6; variant->seventh_vehicle_choice = 6;
         break;
     case 11: variant->score_limit = 0; variant->round_limit = 5; variant->starting_lives = 1; break;
@@ -471,7 +471,7 @@ void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant)
     case 13: variant->engine_flags |= 12; break;
     case 14:
         variant->engine_flags |= 12; variant->map_pickup_palette = 3; variant->primary_starting_weapon = 9; variant->secondary_starting_weapon = 1;
-        variant->unknowncf = 4; variant->fifth_vehicle_choice = 4;
+        variant->third_vehicle_choice = 4; variant->fifth_vehicle_choice = 4;
         break;
     case 15:
         variant->round_limit = 2; variant->round_time_limit = 180; variant->score_limit = 1; variant->flag.objective_mode = 1;

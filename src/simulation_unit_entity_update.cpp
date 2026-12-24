@@ -19,7 +19,7 @@ void __stdcall unit_strip_weapons(long arg_0);
 struct s_unit_entity_update
 {
     byte field_0[0xc];
-    vector3f field_c;
+    vector3f forward;
     byte field_18[0x90-0x18];
     short controlling_player_index;
     short actor_slot_index;
@@ -28,8 +28,8 @@ struct s_unit_entity_update
     byte field_9a[2];
     vector3f desired_aim_direction;
     short weapon_set_identifier;
-    char field_aa;
-    char field_ab;
+    char desired_primary_slot;
+    char desired_secondary_slot;
     struct s_unit_entity_update_weapon
     {
         long definition_index;
@@ -37,9 +37,9 @@ struct s_unit_entity_update
         short loaded_round_count;
         short reserve_round_count;
         byte field_a[2];
-        real field_c;
-    } field_ac[4];
-    byte field_ec[4];
+        real heat;
+    } weapons[4];
+    byte grenade_counts[4];
     real camouflage_strength;
     real camouflage_fade_rate;
 };
@@ -55,9 +55,9 @@ bool c_unit_type::v16(long arg_0, long arg_1, long arg_2)
     long local_3 = 0;
     do
     {
-        local_2 = local_2 && fabs(local_1->field_ac[local_3].field_c - local_0->field_ac[local_3].field_c) < 0.007936508394777775f;
-        local_1->field_ac[local_3].field_c = 0.0f;
-        local_0->field_ac[local_3].field_c = 0.0f;
+        local_2 = local_2 && fabs(local_1->weapons[local_3].heat - local_0->weapons[local_3].heat) < 0.007936508394777775f;
+        local_1->weapons[local_3].heat = 0.0f;
+        local_0->weapons[local_3].heat = 0.0f;
         ++local_3;
     } while (local_3 < 4);
     local_2 = local_2 && fabs(local_1->camouflage_strength - local_0->camouflage_strength) < 0.016129031777381897f;
@@ -106,18 +106,18 @@ bool c_unit_type::v19(long arg_0, long arg_1, long arg_2, s_entity_data *arg_3)
     if (simulation_object_build_initial_state((s_entity_info const *)arg_1, (s_z_initial_state *)arg_3, this))
     {
         local_1->controlling_player_index = -1;
-        local_1->desired_aim_direction = local_1->field_c;
+        local_1->desired_aim_direction = local_1->forward;
         local_1->actor_slot_index = -1;
         local_1->vehicle_entity_index = -1;
         local_1->seat_index = -1;
         local_1->weapon_set_identifier = -1;
-        local_1->field_aa = -1;
-        local_1->field_ab = -1;
+        local_1->desired_primary_slot = -1;
+        local_1->desired_secondary_slot = -1;
         long local_2 = 0;
         do
         {
-            local_1->field_ac[local_2].definition_index = -1;
-            local_1->field_ac[local_2].objective_index = -1;
+            local_1->weapons[local_2].definition_index = -1;
+            local_1->weapons[local_2].objective_index = -1;
             ++local_2;
         } while (local_2 < 4);
         long local_3 = ((long *)arg_1)[1];
@@ -126,7 +126,7 @@ bool c_unit_type::v19(long arg_0, long arg_1, long arg_2, s_entity_data *arg_3)
             byte *local_4 = g_tag_instances[local_3 & 0xffff].bytes;
             short local_5 = *(short *)(local_4 + 0x1b4);
             if (local_5 >= 0 && local_5 < 2 && *(short *)(local_4 + 0x1b6) >= 0)
-                local_1->field_ec[local_5] = local_4[0x1b6];
+                local_1->grenade_counts[local_5] = local_4[0x1b6];
         }
         local_0 = true;
     }
@@ -247,10 +247,10 @@ bool c_unit_type::v15(long arg_0, long arg_1, long arg_2, long arg_3, s_bitstrea
     if (bitstream_read_flag(arg_4))
     {
         local_2->weapon_set_identifier = (short)(bitstream_read_number(arg_4, 5) - 1);
-        local_2->field_aa = (byte)(bitstream_read_number(arg_4, 3) - 1);
-        local_2->field_ab = (byte)(bitstream_read_number(arg_4, 3) - 1);
+        local_2->desired_primary_slot = (byte)(bitstream_read_number(arg_4, 3) - 1);
+        local_2->desired_secondary_slot = (byte)(bitstream_read_number(arg_4, 3) - 1);
         *local_1 |= 0x2000;
-        if (local_2->field_aa != -1 && local_2->field_aa == local_2->field_ab)
+        if (local_2->desired_primary_slot != -1 && local_2->desired_primary_slot == local_2->desired_secondary_slot)
             local_0 = false;
     }
     long local_5 = 0;
@@ -258,29 +258,29 @@ bool c_unit_type::v15(long arg_0, long arg_1, long arg_2, long arg_3, s_bitstrea
     {
         if (stream_read_bit(arg_4))
         {
-            local_2->field_ac[local_5].definition_index = unit_update_read_weapon_definition(arg_4);
-            local_2->field_ac[local_5].objective_index = (short)(bitstream_read_number(arg_4, 4) - 1);
+            local_2->weapons[local_5].definition_index = unit_update_read_weapon_definition(arg_4);
+            local_2->weapons[local_5].objective_index = (short)(bitstream_read_number(arg_4, 4) - 1);
             *local_1 |= 1 << (local_5 + 14);
-            local_0 = local_0 && (local_2->field_ac[local_5].objective_index == -1 ||
-                (local_2->field_ac[local_5].objective_index >= 0 && local_2->field_ac[local_5].objective_index < 9));
+            local_0 = local_0 && (local_2->weapons[local_5].objective_index == -1 ||
+                (local_2->weapons[local_5].objective_index >= 0 && local_2->weapons[local_5].objective_index < 9));
         }
         if (stream_read_bit(arg_4))
         {
-            local_2->field_ac[local_5].loaded_round_count = (short)bitstream_read_number(arg_4, 8);
-            local_2->field_ac[local_5].reserve_round_count = (short)bitstream_read_number(arg_4, 11);
-            local_2->field_ac[local_5].field_c = unit_update_dequantize_real(bitstream_read_number(arg_4, 7), 126, 0.0f, 1.0f);
+            local_2->weapons[local_5].loaded_round_count = (short)bitstream_read_number(arg_4, 8);
+            local_2->weapons[local_5].reserve_round_count = (short)bitstream_read_number(arg_4, 11);
+            local_2->weapons[local_5].heat = unit_update_dequantize_real(bitstream_read_number(arg_4, 7), 126, 0.0f, 1.0f);
             *local_1 |= 1 << (local_5 + 18);
         }
         ++local_5;
     } while (local_5 < 4);
     if (stream_read_bit(arg_4))
     {
-        bitstream_read_buffer(arg_4, local_2->field_ec, 16);
+        bitstream_read_buffer(arg_4, local_2->grenade_counts, 16);
         *local_1 |= 0x400000;
         long local_6 = 0;
         do
         {
-            local_0 = local_0 && (char)local_2->field_ec[local_6] >= 0;
+            local_0 = local_0 && (char)local_2->grenade_counts[local_6] >= 0;
             ++local_6;
         } while (local_6 < 2);
     }
@@ -298,7 +298,7 @@ bool c_unit_type::v15(long arg_0, long arg_1, long arg_2, long arg_3, s_bitstrea
         if (next_position <= capacity)
             bit = (arg_4->data[next_position / 8] & (1 << (next_position % 8))) != 0;
         arg_4->bit_position = next_position + 1;
-        local_2->field_ec[2] = bit;
+        local_2->grenade_counts[2] = bit;
         local_2->camouflage_strength = unit_update_dequantize_real(bitstream_read_number(arg_4, 6), 62, 0.0f, 1.0f);
         local_2->camouflage_fade_rate = unit_update_dequantize_real(bitstream_read_number(arg_4, 6), 62, 0.0f, 1.0f);
         *local_1 |= 0x800000;
@@ -395,35 +395,35 @@ bool c_unit_type::v14(long arg_0, long arg_1, long arg_2, long arg_3, long arg_4
             if (flags_writer_begin(&local_1, 13, "desired-weapon-set-exists"))
             {
                 unit_update_write_checked(local_2, local_3->weapon_set_identifier + 1, 5);
-                unit_update_write_checked(local_2, local_3->field_aa + 1, 3);
-                unit_update_write_checked(local_2, local_3->field_ab + 1, 3);
+                unit_update_write_checked(local_2, local_3->desired_primary_slot + 1, 3);
+                unit_update_write_checked(local_2, local_3->desired_secondary_slot + 1, 3);
             }
             flags_writer_end(&local_1);
             local_5 = 0;
             do
             {
-                short const *local_10 = &local_3->field_ac[local_5].loaded_round_count;
+                short const *local_10 = &local_3->weapons[local_5].loaded_round_count;
                 if (flags_writer_begin(&local_1, local_5 + 14, "weapon-type-exists"))
                 {
-                    scenario_object_name_encode(local_3->field_ac[local_5].definition_index, local_2);
-                    unit_update_write_checked(local_2, local_3->field_ac[local_5].objective_index + 1, 4);
+                    scenario_object_name_encode(local_3->weapons[local_5].definition_index, local_2);
+                    unit_update_write_checked(local_2, local_3->weapons[local_5].objective_index + 1, 4);
                 }
                 flags_writer_end(&local_1);
                 if (flags_writer_begin(&local_1, local_5 + 18, "weapon-state-exists"))
                 {
                     unit_update_write_checked(local_2, local_10[0], 8);
                     unit_update_write_checked(local_2, local_10[1], 11);
-                    stream_write_scaled_real(local_2, local_3->field_ac[local_5].field_c, 126.0f, 7);
+                    stream_write_scaled_real(local_2, local_3->weapons[local_5].heat, 126.0f, 7);
                 }
                 flags_writer_end(&local_1);
                 ++local_5;
             } while (local_5 < 4);
             if (flags_writer_begin(&local_1, 22, "grenade-counts-exists"))
-                bitstream_write_buffer(local_2, local_3->field_ec, 16);
+                bitstream_write_buffer(local_2, local_3->grenade_counts, 16);
             flags_writer_end(&local_1);
             if (flags_writer_begin(&local_1, 23, "active-camo-exists"))
             {
-                stream_append_bit(local_2, local_3->field_ec[2] != 0);
+                stream_append_bit(local_2, local_3->grenade_counts[2] != 0);
                 stream_write_scaled_real(local_2, local_3->camouflage_strength, 62.0f, 6);
                 stream_write_scaled_real(local_2, local_3->camouflage_fade_rate, 62.0f, 6);
             }
@@ -502,7 +502,7 @@ void c_unit_type::v31(long arg_0, long arg_1, long arg_2, long arg_3)
     dword local_14;
     do
     {
-        s_unit_entity_update::s_unit_entity_update_weapon const *local_21 = &local_2->field_ac[local_13];
+        s_unit_entity_update::s_unit_entity_update_weapon const *local_21 = &local_2->weapons[local_13];
         local_14 = local_1 & (1 << (local_13 + 14));
         if (local_14)
         {
@@ -511,7 +511,7 @@ void c_unit_type::v31(long arg_0, long arg_1, long arg_2, long arg_3)
                 unit_replace_slot_weapon(arg_0, local_13, local_21->definition_index, local_21->objective_index, (dword const *)&local_2->weapon_set_identifier);
         }
         if ((local_1 & (1 << (local_13 + 14))) || (local_1 & (1 << (local_13 + 18))))
-            unit_update_weapon_ammunition(arg_0, local_21->loaded_round_count, local_21->reserve_round_count, local_21->field_c, local_13);
+            unit_update_weapon_ammunition(arg_0, local_21->loaded_round_count, local_21->reserve_round_count, local_21->heat, local_13);
         ++local_13;
     } while ((dword)local_13 < 4);
     if (local_1 & 0x400000)
@@ -520,7 +520,7 @@ void c_unit_type::v31(long arg_0, long arg_1, long arg_2, long arg_3)
         long local_17 = 0;
         do
         {
-            local_16[local_17 + 0x23e] = local_2->field_ec[local_17];
+            local_16[local_17 + 0x23e] = local_2->grenade_counts[local_17];
             ++local_17;
         } while (local_17 < 2);
     }
@@ -528,7 +528,7 @@ void c_unit_type::v31(long arg_0, long arg_1, long arg_2, long arg_3)
     {
         byte *local_18 = unit_update_get_object(arg_0);
         *(real *)(local_18 + 0x2b0) = local_2->camouflage_strength;
-        if (local_2->field_ec[2])
+        if (local_2->grenade_counts[2])
         {
             byte *local_19 = unit_update_get_object(arg_0);
             *(dword *)(local_19 + 0x134) |= 8;

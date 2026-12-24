@@ -35,7 +35,7 @@ union s_breakable_surface_query_sphere
 		real x;
 		real y;
 		real z;
-		real field_c;
+		real radius;
 	};
 	__m128 quad;
 };
@@ -55,7 +55,7 @@ struct s_breakable_surface_hit_list
 struct s_breakable_surface_query_buffer
 {
 	s_breakable_surface_hit_list hits;
-	long field_c[0x200];
+	long bounds_indices[0x200];
 };
 
 class c_breakable_surface_spatial_index
@@ -118,11 +118,11 @@ void __stdcall breakable_surface_apply_area_damage(s_damage_event const *arg_0)
 		local_4.x = local_0->origin.x;
 		local_4.y = local_0->origin.y;
 		local_4.z = local_0->origin.z;
-		local_4.field_c = 0.0f;
+		local_4.radius = 0.0f;
 		{
 			s_breakable_surface_query_buffer local_5;
 			s_breakable_surface_hit_list &local_6 = local_5.hits;
-			local_6.data = local_5.field_c;
+			local_6.data = local_5.bounds_indices;
 			local_6.size = 0;
 			local_6.capacity_and_flags = 0x80000200;
 			voice_fpu_enter();
@@ -130,7 +130,7 @@ void __stdcall breakable_surface_apply_area_damage(s_damage_event const *arg_0)
 			{
 				s_breakable_surface_query_sphere local_7;
 				local_7.quad = local_4.quad;
-				local_7.field_c = radius;
+				local_7.radius = radius;
 				((c_breakable_surface_spatial_index *)g_havok_bsp_surface_shape)->breakable_surface_query_sphere(&local_7, &local_6);
 			}
 			voice_fpu_leave();

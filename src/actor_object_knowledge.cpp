@@ -96,7 +96,7 @@ bool __stdcall actor_update_object_knowledge(long actor_index, long object_index
 					}
 					s_actor_perception_origin sample;
 					if (actor_get_perception_origin(actor_index, &sample, &state->position))
-						datum->distance = distance3d(&sample.field_c, &state->position);
+						datum->distance = distance3d(&sample.position, &state->position);
 				}
 			}
 			else if (state->sample_ticks < g_game_time_globals->game_time)

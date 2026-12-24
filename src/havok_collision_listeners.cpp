@@ -120,7 +120,7 @@ struct s_havok_contact_removal_event
 {
 	byte field_0[8];
 	hkEntity *entity_a;
-	hkEntity *field_c;
+	hkEntity *entity_b;
 	hkEntity *receiving_entity;
 };
 
@@ -132,7 +132,7 @@ void c_havok_component_listener::event1(void *arg_0)
 {
 	s_havok_contact_removal_event *local_0 = (s_havok_contact_removal_event *)arg_0;
 	hkEntity *local_1 = local_0->entity_a;
-	hkEntity *local_2 = local_0->field_c;
+	hkEntity *local_2 = local_0->entity_b;
 	long local_3 = havok_entity_property_get(local_1, 0x2001);
 	long local_4 = havok_entity_property_get(local_2, 0x2001);
 	if (local_0->receiving_entity == local_1)
@@ -789,7 +789,7 @@ struct s_havok_contact_body_link
 {
 	void *field_0;
 	byte field_4[8];
-	s_havok_contact_body_link *field_c;
+	s_havok_contact_body_link *parent;
 	byte field_10[8];
 	long collidable_kind;
 	long field_1c;
@@ -801,7 +801,7 @@ struct s_havok_contact_added_event
 	byte field_2[2];
 	c_havok_contact_manager_view *contact_manager;
 	s_havok_contact_body_link *body_a;
-	s_havok_contact_body_link *field_c;
+	s_havok_contact_body_link *second_body;
 	hkEntity *receiving_entity;
 	byte field_14[0xc];
 	long is_rejected;
@@ -815,7 +815,7 @@ long __stdcall havok_component_record_contact_and_impact(void *arg_0, bool arg_1
 
 PRIVATE __forceinline hkEntity *havok_contact_get_root_entity(s_havok_contact_body_link *arg_0)
 {
-	while (arg_0->field_c) arg_0 = arg_0->field_c;
+	while (arg_0->parent) arg_0 = arg_0->parent;
 	return arg_0->collidable_kind == 1 ? arg_0->entity : NULL;
 }
 
@@ -826,7 +826,7 @@ void c_havok_component_listener::event0(void *arg_0)
 	if (local_0->is_rejected != 1)
 	{
 		hkEntity *local_1 = havok_contact_get_root_entity(local_0->body_a);
-		hkEntity *local_2 = havok_contact_get_root_entity(local_0->field_c);
+		hkEntity *local_2 = havok_contact_get_root_entity(local_0->second_body);
 		if (local_1 && local_2)
 		{
 			real local_3 = 1.0f;
@@ -844,11 +844,11 @@ void c_havok_component_listener::event0(void *arg_0)
 			}
 			if (local_0->receiving_entity == local_1)
 				havok_component_record_contact_and_impact(this, false, local_3, local_0->contact_manager, local_0->contact_id,
-					(s_havok_material_body *)local_0->body_a, (s_havok_material_body *)local_0->field_c,
-					local_1, local_2, (c_havok_impact_shape_view **)local_0->field_c);
+					(s_havok_material_body *)local_0->body_a, (s_havok_material_body *)local_0->second_body,
+					local_1, local_2, (c_havok_impact_shape_view **)local_0->second_body);
 			else
 				havok_component_record_contact_and_impact(this, true, local_4, local_0->contact_manager, local_0->contact_id,
-					(s_havok_material_body *)local_0->field_c, (s_havok_material_body *)local_0->body_a,
+					(s_havok_material_body *)local_0->second_body, (s_havok_material_body *)local_0->body_a,
 					local_2, local_1, (c_havok_impact_shape_view **)local_0->body_a);
 		}
 	}

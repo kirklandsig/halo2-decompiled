@@ -14,7 +14,7 @@ struct s_havok_type_descriptor_settings
 	long type_name;
 	descriptor_callback const *callbacks;
 	long parent;
-	long value_c;
+	long description_size;
 	long declared_items;
 	long declared_item_count;
 	long members;
@@ -44,7 +44,7 @@ public:
 	s_havok_descriptor_own_type *havok_type_descriptor_get_own_type();
 
 	union { long type_name; char const *text; };
-	union { long field_c; c_havok_type_descriptor *parent; };
+	union { long parent_type; c_havok_type_descriptor *parent; };
 	descriptor_callback const *callbacks;
 	long description_size;
 	union { long declared_items; long *items; };

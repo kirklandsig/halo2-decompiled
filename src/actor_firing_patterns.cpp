@@ -183,7 +183,7 @@ struct s_combat_blend_values
 	real firing_rate;
 	real tracking_fraction;
 	real lead_fraction;
-	real field_c;
+	real origin_radius;
 	real origin_angle;
 	real minimum_return_length;
 	real maximum_return_length;
@@ -231,7 +231,7 @@ bool actor_blend_firing_patterns(long actor_index, real blend, s_combat_blend_va
 				out->firing_rate = local_0;
 				out->tracking_fraction = lower->tracking_fraction * (1.0f - blend) + upper->tracking_fraction * blend;
 				out->lead_fraction = lower->lead_fraction * (1.0f - blend) + upper->lead_fraction * blend;
-				out->field_c = lower->field_c * (1.0f - blend) + upper->field_c * blend;
+				out->origin_radius = lower->origin_radius * (1.0f - blend) + upper->origin_radius * blend;
 				out->origin_angle = lower->origin_angle * (1.0f - blend) + upper->origin_angle * blend;
 				out->minimum_return_length = lower->minimum_return_length * (1.0f - blend) + upper->minimum_return_length * blend;
 				out->maximum_return_length = lower->maximum_return_length * (1.0f - blend) + upper->maximum_return_length * blend;

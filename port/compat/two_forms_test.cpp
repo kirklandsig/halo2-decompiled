@@ -300,7 +300,7 @@ static void port_test(void)
 	g_object_headers = &pool;
 	list.object_count = 1;
 	list.flags = &flags;
-	list.field_c = &objects;
+	list.object_indices = &objects;
 	list.cluster_mask_indices = &markers;
 	port_pool.lists[2] = (c_entry_list *)&list;
 	for (unsigned int i = 0; i < sizeof(g_render_view_storage) / 4; i++)

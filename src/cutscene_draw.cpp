@@ -102,8 +102,8 @@ struct s_cutscene_title_definition
 {
 	long text_id;
 	short_rectangle2d text_bounds;
-	short field_c;
-	short field_e;
+	short justification;
+	short font_index;
 	dword foreground_tint;
 	dword backdrop_tint;
 	real fade_in_time;
@@ -169,10 +169,10 @@ void cutscene_draw_overlay(void)
 						local_15.alpha = local_13;
 						local_16.alpha = local_13;
 						text_style_reset();
-						long local_17 = local_9->field_e;
+						long local_17 = local_9->font_index;
 						font_get(g_font_index_table[local_17]);
 						g_text_draw_state.font = local_17;
-						long local_18 = local_9->field_c;
+						long local_18 = local_9->justification;
 						g_text_draw_state.style = NONE;
 						g_text_draw_state.justification = local_18;
 						g_text_draw_state.flags = 1;

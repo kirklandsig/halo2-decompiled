@@ -1124,7 +1124,7 @@ struct s_portal_projection_cache
 	} *geometry;
 	s_portal_view_context::s_planes *planes;
 	byte *view;
-	plane3f field_c_8;
+	plane3f camera_plane;
 	dword visited[16];
 	s_portal_projection polygons[512];
 	long point_count;
@@ -1182,7 +1182,7 @@ s_portal_projection *portal_get_projection(long polygon_index, s_portal_projecti
 		{
 			s_portal_polygon_view const *polygon = &cache->geometry->polygons[polygon_index];
 			matrix4x3_apply_to_point_array((transform4x3f const *)(cache->view + 4), polygon->count, polygon->points, transformed);
-			long count = polygon_clip_to_plane(&cache->field_c_8, true, 0.0078125f, polygon->count, transformed, 64, clipped);
+			long count = polygon_clip_to_plane(&cache->camera_plane, true, 0.0078125f, polygon->count, transformed, 64, clipped);
 			bool inside;
 			result->state = (byte)portal_get_view_side((s_portal_view_context const *)cache, polygon, count, &inside);
 			result->back_cluster_index = ((short const *)polygon)[0];
@@ -1420,10 +1420,10 @@ void __stdcall visibility_find_clusters_through_portals(long camera_count, byte 
 			pool.count = 0;
 			pool.data_used = 0;
 			cache.point_count = 0;
-			cache.field_c_8.i = 0.0f;
-			cache.field_c_8.j = 0.0f;
-			cache.field_c_8.k = -1.0f;
-			cache.field_c_8.d = 0.0f;
+			cache.camera_plane.i = 0.0f;
+			cache.camera_plane.j = 0.0f;
+			cache.camera_plane.k = -1.0f;
+			cache.camera_plane.d = 0.0f;
 			queue.head = 0;
 			short index = visibility_window_add_full_view(&pool, (s_pool_source *)camera, (short)cluster_index, group);
 			short_list_table_push(&lists, (short)cluster_index, index);

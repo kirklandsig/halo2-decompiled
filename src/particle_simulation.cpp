@@ -31,7 +31,7 @@ struct s_particle_simulation_state
     };
     long next_index;
     real normalized_age;
-    real field_c;
+    real inverse_lifetime;
     byte field_10[0xc];
     point3f position;
     vector3f velocity;
@@ -54,7 +54,7 @@ struct s_particle_position_bounds
     real minimum_x;
     real maximum_x;
     real minimum_y;
-    real field_c;
+    real maximum_y;
     real minimum_z;
     real maximum_z;
 };
@@ -126,7 +126,7 @@ void particle_emitter_update_particles(s_particle_emitter_chain_entry *arg_1,
         {
             s_particle_simulation_state *local_5 = &((s_particle_simulation_state *)g_particle_pool->data)[local_2 & 0xffff];
             long local_6 = local_5->next_index;
-            local_5->normalized_age += local_5->field_c * arg_5;
+            local_5->normalized_age += local_5->inverse_lifetime * arg_5;
             if (local_5->normalized_age > 1.0f)
             {
                 if (TEST_FIELD_BIT(local_21->recycles_particles) && local_20->is_emitting)
@@ -168,7 +168,7 @@ void particle_emitter_update_particles(s_particle_emitter_chain_entry *arg_1,
                 arg_6->minimum_y = arg_6->minimum_y > local_5->position.y ? local_5->position.y : arg_6->minimum_y;
                 arg_6->minimum_z = arg_6->minimum_z > local_5->position.z ? local_5->position.z : arg_6->minimum_z;
                 arg_6->maximum_x = arg_6->maximum_x > local_5->position.x ? arg_6->maximum_x : local_5->position.x;
-                arg_6->field_c = arg_6->field_c > local_5->position.y ? arg_6->field_c : local_5->position.y;
+                arg_6->maximum_y = arg_6->maximum_y > local_5->position.y ? arg_6->maximum_y : local_5->position.y;
                 arg_6->maximum_z = arg_6->maximum_z > local_5->position.z ? arg_6->maximum_z : local_5->position.z;
             }
             else
@@ -242,7 +242,7 @@ void c_particle_location_updater::particle_location_update_particles(s_particle_
     real local_0 = 0.0f;
     s_particle_position_bounds local_1;
     local_1.minimum_x = local_1.maximum_x = *(real *)(arg_1 + 0x10);
-    local_1.minimum_y = local_1.field_c = *(real *)(arg_1 + 0x14);
+    local_1.minimum_y = local_1.maximum_y = *(real *)(arg_1 + 0x14);
     local_1.minimum_z = local_1.maximum_z = *(real *)(arg_1 + 0x18);
     long local_2 = 0;
     long local_3 = *(long *)(arg_1 + 4);
@@ -270,11 +270,11 @@ void c_particle_location_updater::particle_location_update_particles(s_particle_
         }
     }
     *(real *)(arg_1 + 0x20) = (local_1.minimum_x + local_1.maximum_x) * 0.5f;
-    *(real *)(arg_1 + 0x24) = (local_1.minimum_y + local_1.field_c) * 0.5f;
+    *(real *)(arg_1 + 0x24) = (local_1.minimum_y + local_1.maximum_y) * 0.5f;
     *(real *)(arg_1 + 0x28) = (local_1.minimum_z + local_1.maximum_z) * 0.5f;
     vector3f local_13;
     local_13.i = local_1.maximum_x - *(real *)(arg_1 + 0x20);
-    local_13.j = local_1.field_c - *(real *)(arg_1 + 0x24);
+    local_13.j = local_1.maximum_y - *(real *)(arg_1 + 0x24);
     local_13.k = local_1.maximum_z - *(real *)(arg_1 + 0x28);
     c_particle_size_interface *local_14 = (c_particle_size_interface *)particle_object_for_tag(arg_0->tag_index);
     *(real *)(arg_1 + 0x2c) = local_14->function_248763() * local_0 +

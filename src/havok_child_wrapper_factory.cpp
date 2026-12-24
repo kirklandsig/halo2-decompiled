@@ -10,9 +10,9 @@ struct s_havok_child_wrapper_info : s_havok_shape_description_header
 };
 
 inline c_havok_child_shape_wrapper::c_havok_child_shape_wrapper(s_havok_child_wrapper_info const &info)
-	: c_shape_query_base(info), field_c((c_havok_reference_counted *)info.child)
+	: c_shape_query_base(info), wrapped_shape((c_havok_reference_counted *)info.child)
 {
-	field_c->reference_count++;
+	wrapped_shape->reference_count++;
 }
 
 typedef c_havok_child_shape_wrapper c_havok_single_child_shape;

@@ -123,7 +123,7 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 					points[vertex].y += height * dy;
 				}
 				g_interface_draw_inputs.marker_color = *(color3f const *)&list->items[index].a;
-				g_interface_draw_inputs.field_c = *(point3f const *)&list->items[index].b;
+				g_interface_draw_inputs.secondary_marker_color = *(point3f const *)&list->items[index].b;
 				g_interface_draw_inputs.value18 = 0.0f;
 				g_interface_draw_inputs.marker_opacity = g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user] * list->alpha * alpha;
 				g_interface_draw_inputs.icon_timer_fraction = list->items[index].r;

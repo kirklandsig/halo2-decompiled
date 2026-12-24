@@ -177,7 +177,7 @@ PRIVATE __forceinline void local_1(real seconds, short *timer)
 // @retail 0x1ac090
 bool __stdcall actor_behavior_peek_start(long actor_index, s_slot *slot)
 {
-	s_actor_cover_state *state = (s_actor_cover_state *)slot->unknownc;
+	s_actor_cover_state *state = (s_actor_cover_state *)slot->local_variables;
 
 	local_1(g_game_time_globals->ticks_per_second * ((random_next_real(&g_random_seeds->deterministic_seed, 0, 0) + 1.0f) * 2.0f), &state->ticks);
 	state->should_keep_pose = false;
@@ -192,7 +192,7 @@ short __stdcall actor_behavior_peek_evaluate(long actor_index, s_slot *slot, s_s
 {
 	short result = g_actor_behavior_result_continue;
 	s_actor_view *actor = actor_get(actor_index);
-	s_actor_cover_state *state = (s_actor_cover_state *)slot->unknownc;
+	s_actor_cover_state *state = (s_actor_cover_state *)slot->local_variables;
 	long unit_index = actor->unit_index;
 	short mode = UNIT_MODE(unit_index);
 	if (mode != 0 && ((real *)actor->vitality_losses)[1] + ((real *)actor->vitality_losses)[0] > g_math_real_zero)
@@ -413,7 +413,7 @@ void __stdcall actor_behavior_cover_tick(long actor_index, s_slot *slot)
 void __stdcall actor_behavior_cover_face_and_take(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_actor_cover_state *state = (s_actor_cover_state *)slot->unknownc;
+	s_actor_cover_state *state = (s_actor_cover_state *)slot->local_variables;
 	if (actor_get(actor_index)->route_status == 2)
 	{
 		if (state->has_pose)
@@ -598,7 +598,7 @@ short __stdcall actor_behavior_vehicle_reposition_evaluate(long actor_index, s_s
 
 	if (actor->vehicle_index != NONE)
 	{
-		s_slot_54_data *state = (s_slot_54_data *)slot->unknownc;
+		s_slot_54_data *state = (s_slot_54_data *)slot->local_variables;
 		s_tag_element_54 *element = (s_tag_element_54 *)actor_get_character_vehicle_entry(actor_index, ai_object_get(actor->vehicle_index)->definition_index);
 		if (actor->prop_index != NONE && element)
 		{

@@ -64,7 +64,7 @@ struct s_state_block
 	byte unknown1[3];
 	long message_kind;
 	long send_state;
-	short unknownc;
+	short message_text;
 	byte unknownE[0x1fe];
 	long voice_recording;
 	long voice_size;

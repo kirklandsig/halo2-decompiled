@@ -20,7 +20,7 @@ struct s_hud_marker_player_iterator
 	s_hud_marker_player_view *player;
 	s_record_pool *player_pool;
 	long player_index;
-	long field_c;
+	long current_slot;
 };
 
 bool player_iterator_next(long *arg_0);
@@ -47,7 +47,7 @@ void c_kill_scoring_engine::v36(long arg_0)
 			{
 				s_hud_marker_player_iterator local_2;
 				local_2.player_pool = g_player_records;
-				local_2.field_c = NONE;
+				local_2.current_slot = NONE;
 				local_2.player_index = NONE;
 				while (player_iterator_next((long *)&local_2))
 				{

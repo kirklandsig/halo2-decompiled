@@ -18,12 +18,12 @@ void command_script_start_player_follow(real a, real b, real c)
 	{
 		s_command_script *script = command_script_get(script_index);
 		script->type = 0x14;
-		script->flagac = true;
+		script->is_follow_pending = true;
 		script->waits_for_arrival = false;
 		script->follow_target_index = NONE;
 		script->stop_distance_squared = a * a;
 		script->acquisition_radius_squared = b * b;
-		script->valuebc = c * c;
+		script->follow_radius_squared = c * c;
 	}
 }
 inline void command_script_set_look(bool enable, short type, long index)
@@ -60,12 +60,12 @@ void command_script_start_object_follow(long object_index, real a, real b, real 
 	{
 		s_command_script *script = command_script_get(script_index);
 		script->type = 0x14;
-		script->flagac = true;
+		script->is_follow_pending = true;
 		script->waits_for_arrival = false;
 		script->follow_target_index = object_index;
 		script->stop_distance_squared = a * a;
 		script->acquisition_radius_squared = b * b;
-		script->valuebc = c * c;
+		script->follow_radius_squared = c * c;
 		if (object_index != NONE)
 		{
 			s_command_script *look_script = command_script_get(script_index);
@@ -201,8 +201,8 @@ void command_script_move_by_heading(real a, real b, real c)
 		s_command_script *script = command_script_get(script_index);
 		script->primary_argument = b;
 		script->type = 4;
-		script->index_a = NONE;
-		script->valuec = a;
+		script->reference = NONE;
+		script->secondary_argument = a;
 		if (fabs(c) <= 45.0f)
 			script->value_short = 0;
 		else if (c > 0.0f && c < 135.0f)
@@ -293,8 +293,8 @@ void command_script_set_formation(short value, long index_a, long index_b, long 
 		script->value_short = value;
 		*(long *)&script->primary_argument = index_a;
 		script->type = 0x12;
-		script->index_a = index_b;
-		script->index_b = index_c;
+		script->reference = index_b;
+		script->second_reference = index_c;
 		script->is_crouching = true;
 	}
 }

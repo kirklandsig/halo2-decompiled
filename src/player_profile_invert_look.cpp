@@ -14,7 +14,7 @@ struct s_player_profile_controller_view
 struct __declspec(align(8)) s_player_profile_look_settings
 {
 	byte field_0[0xfc];
-	dword field_fc;
+	dword controller_flags;
 	byte field_100[0x1e0 - 0x100];
 };
 
@@ -66,9 +66,9 @@ void __stdcall player_profile_set_invert_look(bool arg_0)
 				local_6 = NONE;
 			}
 			if (arg_0)
-				local_0.field_fc |= 1;
+				local_0.controller_flags |= 1;
 			else
-				local_0.field_fc &= ~1;
+				local_0.controller_flags &= ~1;
 			player_slot_change_profile(local_4, (s_player_profile *)&local_0, local_6);
 			main_request_profile_save();
 		}

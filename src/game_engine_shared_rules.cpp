@@ -254,7 +254,7 @@ void game_engine_refresh_teams(void)
 {
 	if (g_current_game_options->mode != 4 && game_engine_is_team_variant())
 	{
-		if (game_engine_multiplayer_state()->field_c_2 == 0)
+		if (game_engine_multiplayer_state()->teams_in_play == 0)
 		{
 			game_engine_choose_teams_in_play();
 		}
@@ -337,7 +337,7 @@ void game_engine_assign_team_designators(void)
 		{
 			team = 0;
 		}
-		if (globals->field_c_2 & (1 << team))
+		if (globals->teams_in_play & (1 << team))
 		{
 			long i;
 
@@ -421,7 +421,7 @@ void game_engine_choose_teams_in_play(void)
 			}
 		}
 	}
-	globals->field_c_2 = teams;
+	globals->teams_in_play = teams;
 	if (game_engine_get() && globals->globals_entity_index != NONE)
 	{
 		simulation_entity_mark_changed(globals->globals_entity_index, 1);

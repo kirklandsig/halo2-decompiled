@@ -22,7 +22,7 @@ class c_havok_contact_constraint_manager : public c_havok_referenced_object
 {
 public:
 	c_havok_component_removal_view *world;
-	long unknownc;
+	long remaining_update_count;
 	c_havok_default_contact_constraint constraint;
 	REFERENCED_NEW_2D88A0(0x1d)
 	c_havok_contact_constraint_manager(c_havok_component_removal_view *, hkEntity *, hkEntity *);

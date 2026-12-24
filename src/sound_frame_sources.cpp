@@ -26,7 +26,7 @@ struct s_looping_sound_frame_view
 	};
 	short field_6;
 	real field_8;
-	long field_c;
+	long tag_index;
 	long source_or_end_time;
 	long field_14;
 };
@@ -120,14 +120,14 @@ void __stdcall game_looping_sounds_update(real arg_0)
 		}
 		else if ((local_3->loop_flags & 1) && !object_try_get(local_3->source_or_end_time, (dword)NONE))
 		{
-			if (looping_sound_find_by_tag(local_3->field_c) == local_2.datum_index)
+			if (looping_sound_find_by_tag(local_3->tag_index) == local_2.datum_index)
 			{
-				long local_5 = local_3->field_c;
+				long local_5 = local_3->tag_index;
 				long local_6 = looping_sound_find_by_tag(local_5);
 				if (local_6 != NONE)
 				{
 					s_looping_sound_frame_view *local_7 = (s_looping_sound_frame_view *)g_object_looping_sounds->data + (local_6 & 0xffff);
-					if (local_7->field_c == local_5)
+					if (local_7->tag_index == local_5)
 						local_7->loop_flags &= ~0x20;
 				}
 			}

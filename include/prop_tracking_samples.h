@@ -7,7 +7,7 @@
 struct s_prop_motion_sample
 {
 	point3f sight_point;
-	point3f field_c;
+	point3f position;
 	byte field_18[0xc];
 	s_location location;
 	vector3f velocity;
@@ -16,7 +16,7 @@ struct s_prop_motion_sample
 struct s_actor_perception_origin
 {
 	byte field_0[0xc];
-	point3f field_c;
+	point3f position;
 	byte field_18[0x20];
 };
 

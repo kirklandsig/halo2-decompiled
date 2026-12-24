@@ -23,7 +23,7 @@ void path_search_initialize(s_path_search_state *state, s_path_location const *l
 
 	state->destination_valid = 0;
 	state->closest_node_index = NONE;
-	state->unknownae = 0;
+	state->node_count = 0;
 	state->heap_count = 0;
 	if (location)
 	{
@@ -43,7 +43,7 @@ void path_search_initialize(s_path_search_state *state, s_path_location const *l
 	state->pathfinding = pathfinding;
 	state->source = *source;
 	state->flags = flags;
-	state->unknownac = 0;
+	state->forces_obstacle_avoidance = 0;
 	if (settings)
 	{
 		state->settings = *settings;

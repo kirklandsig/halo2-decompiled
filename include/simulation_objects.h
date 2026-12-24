@@ -29,9 +29,9 @@ struct s_object_view
 	long emblem_settings;
 	byte unknown28[0xaa - 0x28];
 	signed char type;
-	byte field_ab;
+	byte placement_source;
 	byte unknownac[3];
-	byte field_af;
+	byte map_item_index;
 	byte unknownb0[0xd4 - 0xb0];
 	long network_entity_index;
 	byte smoothing_flags;
@@ -103,7 +103,7 @@ struct s_entity_state
 		byte map_item_index;
 		long field8_long;
 	};
-	long fieldc;
+	long emblem_settings;
 	long variant_or_parent_index;
 };
 

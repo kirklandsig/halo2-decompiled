@@ -11,10 +11,10 @@ struct s_flock_update_state
 	short definition_index;
 	long first_member_index;
 	short member_count;
-	short field_a;
-	bool field_c;
+	short spawn_delay_ticks;
+	bool has_activity;
 	byte field_d;
-	bool field_e;
+	bool can_spawn;
 	byte field_f;
 	short active_spawn_mask;
 	word field_12;
@@ -54,9 +54,9 @@ struct s_flock_member_activity
 	long field_0;
 	long field_4;
 	long field_8;
-	bool field_c;
+	bool is_pending_deletion;
 	byte field_d;
-	bool field_e;
+	bool can_steer;
 	byte field_f;
 	short inactive_ticks;
 };
@@ -96,10 +96,10 @@ void flock_update(long arg_0)
 		{
 			if (flock_update_activity(arg_0))
 			{
-				if (local_0->field_a > 0)
-					local_0->field_a--;
+				if (local_0->spawn_delay_ticks > 0)
+					local_0->spawn_delay_ticks--;
 				if (local_0->active_spawn_mask > 0 && local_0->member_count < local_2->maximum_member_count &&
-					local_0->field_a <= 0 && local_0->field_e)
+					local_0->spawn_delay_ticks <= 0 && local_0->can_spawn)
 				{
 					real local_3 = 1.0f;
 					if (local_2->spawn_rate > 0.0f)
@@ -108,7 +108,7 @@ void flock_update(long arg_0)
 					{
 						long local_4 = game_time_seconds_to_ticks(1.0f / local_3);
 						short local_5 = (short)((3 * local_4) / 2);
-						local_0->field_a = flock_random_spawn_delay((short)local_4, local_5);
+						local_0->spawn_delay_ticks = flock_random_spawn_delay((short)local_4, local_5);
 					}
 				}
 			}
@@ -125,9 +125,9 @@ void flock_update(long arg_0)
 						(s_flock_member_activity *)((byte *)local_7 + local_7->flock_member_offset) : NULL;
 					if (local_8)
 					{
-						if (local_8->field_c)
+						if (local_8->is_pending_deletion)
 							object_request_deletion(local_6.object_index);
-						else if (local_8->field_e)
+						else if (local_8->can_steer)
 						{
 							flock_member_update_steering(arg_0, local_6.object_index);
 							local_8->inactive_ticks = 0;
@@ -136,13 +136,13 @@ void flock_update(long arg_0)
 						{
 							local_8->inactive_ticks++;
 							if (local_8->inactive_ticks > real_to_long((real)g_game_time_globals->ticks_per_second * 3.0f))
-								local_8->field_c = true;
+								local_8->is_pending_deletion = true;
 						}
 					}
 				}
 			}
 		}
 		else
-			local_0->field_c = false;
+			local_0->has_activity = false;
 	}
 }

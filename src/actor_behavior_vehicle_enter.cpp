@@ -102,7 +102,7 @@ struct s_vehicle_tag_flags
 struct s_vehicle_tag_view
 {
 	byte unknown000[0xbc];
-	byte flagsbc;
+	byte unit_flags;
 	byte unknownbd[0x1c8 - 0xbd];
 	long seat_count;
 	s_vehicle_seat_definition *seats;
@@ -378,7 +378,7 @@ bool vehicle_gun_can_face_prop(long object_index, long prop_index)
 	{
 		/* Each arm sets the result: with one store ahead of the test the scan's
 		   count and index trade registers and the cleared seat takes its own zero. */
-		if (tag->flagsbc & 1)
+		if (tag->unit_flags & 1)
 		{
 			result = true;
 		}
@@ -489,7 +489,7 @@ short __stdcall actor_behavior_vehicle_crouch_trigger(long actor_index, s_slot *
 			{
 				wanted = true;
 			}
-			else if (elapsed > element->unknownac)
+			else if (elapsed > element->maximum_crouch_time)
 			{
 				wanted = false;
 			}
@@ -626,7 +626,7 @@ struct s_vehicle_reach_view
 	real up_z;
 	vector3f velocity;
 	byte unknown094[0xec - 0x94];
-	real unknownec;
+	real body_vitality;
 	byte unknownf0[0x10a - 0xf0];
 	word unknown10a_0 : 2;
 	word body_depleted : 1;
@@ -662,7 +662,7 @@ bool actor_vehicle_is_in_reach(long actor_index, long unit_index, bool force, re
 	{
 		result = true;
 	}
-	else if (0.1f > unit->unknownec)
+	else if (0.1f > unit->body_vitality)
 	{
 		result = false;
 	}
@@ -1562,8 +1562,8 @@ submit_request:
         local_7.type = 0x1c;
         local_7.vehicle_entry.object_index = local_2->object_index;
         local_7.vehicle_entry.seat_index = local_2->seat_index;
-        local_7.vehicle_entry.unknowna = false;
-        local_7.vehicle_entry.unknownb = false;
+        local_7.vehicle_entry.skips_entry_animation = false;
+        local_7.vehicle_entry.forces_seat_entry = false;
         local_4 = unit_request_dispatch(local_0->unit_index, &local_7);
     }
     else if (local_5.close)

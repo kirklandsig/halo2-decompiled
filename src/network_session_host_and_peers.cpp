@@ -166,7 +166,7 @@ struct s_network_message_player_add
 	dword identity[3];
 	long controller_index;
 	byte properties[0x90];
-	long unknownac;
+	long voice_flags;
 };
 
 /* player-properties (0xa4 bytes) */
@@ -891,7 +891,7 @@ bool network_session_player_add(c_network_game_session *session, long slot, cons
 			message.identity[2] = identity[2];
 			message.controller_index = unknown18;
 			memcpy(message.properties, properties, sizeof(message.properties));
-			message.unknownac = unknownac;
+			message.voice_flags = unknownac;
 			network_session_send_to_host(session, _network_message_type_player_add, sizeof(message), &message);
 			result = true;
 		}

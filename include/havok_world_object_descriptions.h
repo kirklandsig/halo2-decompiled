@@ -45,7 +45,7 @@ class c_havok_object_property_view
 {
 public:
 	char unknown0[0xc];
-	void *field_c;
+	void *collision_shape;
 	char unknown10[0x24 - 0x10];
 	unsigned char broadphase_type;
 	long collision_filter;

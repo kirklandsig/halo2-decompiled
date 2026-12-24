@@ -30,7 +30,7 @@ struct s_particle_sprite_draw_context
 	s_interface_definition const *sprite_definition;
 	byte const *bitmap;
 	byte const *sequence;
-	real field_c;
+	real aspect_ratio;
 };
 
 struct s_particle_input_cache
@@ -78,7 +78,7 @@ void __stdcall particle_render_sprite_pass(s_interface_definition *arg_0, long a
 			local_1.location = 0;
 			local_1.particle = 0;
 			local_0.sprite_definition = arg_0;
-			local_0.field_c = 1.0f;
+			local_0.aspect_ratio = 1.0f;
 			local_0.bitmap = 0;
 			local_0.sequence = 0;
 			long local_4 = **(short const *const *)(local_3 + 0x60);
@@ -98,7 +98,7 @@ void __stdcall particle_render_sprite_pass(s_interface_definition *arg_0, long a
 					short local_9 = *(short const *)(local_8 + 4);
 					short local_10 = *(short const *)(local_8 + 6);
 					if (local_9 != local_10)
-						local_0.field_c = (real)local_9 / (real)local_10;
+						local_0.aspect_ratio = (real)local_9 / (real)local_10;
 				}
 			}
 			{

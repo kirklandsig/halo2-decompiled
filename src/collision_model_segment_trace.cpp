@@ -54,7 +54,7 @@ struct s_bsp_trace_context
  dword flags;
  s_bsp_collision_tree const *geometry;
  short breakable_surface_count;
- dword const *field_c;
+ dword const *breakable_surface_mask;
  point3f const *origin;
  vector3f const *direction;
  s_bsp_trace_result *hit_output;
@@ -133,7 +133,7 @@ bool collision_model_trace_segment(s_lookup *lookup, long flags, const point3f *
   query.flags = flags;
   query.geometry = (s_bsp_collision_tree const *)iterator.current;
   query.breakable_surface_count = 0;
-  query.field_c = NULL;
+  query.breakable_surface_mask = NULL;
   query.origin = &local_point;
   query.direction = &local_direction;
   query.hit_output = hit;

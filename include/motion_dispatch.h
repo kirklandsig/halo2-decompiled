@@ -19,7 +19,7 @@ struct s_havok_motion_output
 {
 	unsigned char kind;
 	unsigned char metadata[11];
-	union { unsigned char enabled; char flag_c; };
+	union { unsigned char enabled; char axes_already_local; };
 	union
 	{
 		__m128 rows[7];

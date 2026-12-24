@@ -19,7 +19,7 @@ class __declspec(align(16)) c_havok_convex_feature_search
 {
 public:
 	char unknown0[0xc];
-	bool field_c;
+	bool skips_penetration_search;
 	// Retail 0x30348e stores movaps [ecx+0x160], xmm1: bytes 0x160..0x16f.
 	char unknownd[0x170 - 0xd];
 

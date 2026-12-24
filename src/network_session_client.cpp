@@ -260,7 +260,7 @@ void session_state_joining_initialize(c_session_state_joining *state_, s_session
 	state->has_started_party_join = false;
 	state->has_started_connection = false;
 	state->is_cancel_requested = false;
-	state->unknownec = 0;
+	state->last_cancel_request_time = 0;
 }
 
 // @retail 0x6fc80
@@ -297,7 +297,7 @@ static inline void session_state_joining_reset(s_session_state_joining_view *sta
 	state->has_started_party_join = false;
 	state->has_started_connection = false;
 	state->is_cancel_requested = false;
-	state->unknownec = 0;
+	state->last_cancel_request_time = 0;
 }
 
 // Ends the joining: releases the search and probe, leaves the target session and clears the progress.
@@ -498,7 +498,7 @@ void session_state_joining_request_host_mode(c_session_state_joining *state_)
 		else if (target_state > 2 && target_state <= 8)
 		{
 			network_session_set_mode(session, 17);
-			state->unknownfc = session_time_get();
+			state->party_transfer_start_time = session_time_get();
 		}
 	}
 }
@@ -537,11 +537,11 @@ void __stdcall session_state_joining_set_mode(c_session_state_joining *state_)
 	c_network_game_session *session = state->owner->session_a;
 	if (session->type != 1)
 	{
-		long last = state->unknownec;
+		long last = state->last_cancel_request_time;
 		if (!last || session_time_get() - last > g_network_configuration.join_cancel_retry_time)
 		{
 			network_session_parameters_set_mode(session, 1);
-			state->unknownec = session_time_get();
+			state->last_cancel_request_time = session_time_get();
 		}
 	}
 }
@@ -981,7 +981,7 @@ void session_state_joining_transfer_party(c_session_state_joining *self)
      network_session_set_mode(current, 18);
      state->party_ready_time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
     }
-    else if (network_clock_elapsed(state->unknownfc) > g_network_configuration.party_transfer_time)
+    else if (network_clock_elapsed(state->party_transfer_start_time) > g_network_configuration.party_transfer_time)
      state->join_result = 16;
    }
    else

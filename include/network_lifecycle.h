@@ -73,7 +73,7 @@ struct s_network_message_gateway
 	virtual bool read_packet(const s_network_address_and_port *address, s_bitstream *stream);
 	byte is_initialized[4];
 	c_packet_link *link;
-	c_network_message_type_table *field_c_7;
+	c_network_message_type_table *codec_table;
 	c_session_message_dispatcher *handler;
 	bool outgoing_packet_pending;
 	byte outgoing_packet_storage[0x603];
@@ -99,7 +99,7 @@ public:
 	{
 		network_gateway_initialize_bitstream(&outgoing_packet, outgoing_packet_storage);
 		link = 0;
-		field_c_7 = 0;
+		codec_table = 0;
 		handler = 0;
 		is_initialized[0] = false;
 	}
@@ -113,7 +113,7 @@ public:
 				link = 0;
 			}
 			handler = 0;
-			field_c_7 = 0;
+			codec_table = 0;
 			is_initialized[0] = false;
 		}
 	}

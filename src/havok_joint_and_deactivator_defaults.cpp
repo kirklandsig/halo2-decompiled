@@ -25,7 +25,7 @@ s_havok_deactivation_settings::s_havok_deactivation_settings()
 	*(float *)&radius_squared = -1.0f;
 	strict_distance_limit = 0.01f;
 	strict_angle_limit = 0.005f;
-	field_c = 0.1f;
+	relaxed_distance_limit = 0.1f;
 	relaxed_angle_limit = 0.2f;
 }
 

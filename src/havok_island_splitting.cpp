@@ -197,7 +197,7 @@ public:
 	char unknown64[4];
 	s_havok_island_links links;
 	char unknown74[0xae - 0x74];
-	char flag_ae;
+	char needs_recovery;
 
 	// whether the island was taken out of its world
 	bool taken_out_of_world() const
@@ -343,9 +343,9 @@ void c_havok_world_stepper::havok_world_split_disconnected_islands()
 						havok_array_set_capacity(&moved, groups.data[g].size, sizeof(s_havok_island_member *));
 					}
 					moved.resize(groups.data[g].size);
-					if (island->flag_ae)
+					if (island->needs_recovery)
 					{
-						created->flag_ae = 1;
+						created->needs_recovery = 1;
 					}
 					for (int j = 0; j < groups.data[g].size; j++)
 					{

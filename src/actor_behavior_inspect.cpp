@@ -102,7 +102,7 @@ void actor_remember_firing_position(long actor_index, s_reference reference, boo
 void __stdcall actor_behavior_inspect_tick(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_slot_23_data *state = (s_slot_23_data *)slot->unknownc;
+	s_slot_23_data *state = (s_slot_23_data *)slot->local_variables;
 
 	if (actor->prop_index != NONE)
 	{
@@ -147,7 +147,7 @@ void __stdcall actor_behavior_inspect_check_position_look(long actor_index, s_sl
 	if (actor->prop_index != NONE)
 	{
 		s_prop_view_fields *view = prop_node_view(prop_node_get(actor->prop_index));
-		s_slot_23_data *state = (s_slot_23_data *)slot->unknownc;
+		s_slot_23_data *state = (s_slot_23_data *)slot->local_variables;
 
 		actor->wants_weapon_raised = true;
 		if (view->visibility_rating != 2)
@@ -229,7 +229,7 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
 {
     bool result = true;
     s_actor_view *actor = actor_get(actor_index);
-    s_slot_23_data *state = (s_slot_23_data *)slot->unknownc;
+    s_slot_23_data *state = (s_slot_23_data *)slot->local_variables;
     if (actor->prop_index == NONE)
         result = false;
     else if (*((bool *)actor + 0x40))

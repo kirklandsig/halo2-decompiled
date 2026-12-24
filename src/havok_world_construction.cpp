@@ -102,7 +102,7 @@ struct s_havok_collision_step_settings
 	bool can_cache_separation;
 	float contact_merge_distance;
 	float contact_slide_limit;
-	long field_c;
+	long weld_plane_tolerance;
 	long weld_alignment_limit;
 	bool field_14;
 	float cast_tolerance;
@@ -113,7 +113,7 @@ struct s_havok_collision_step_settings
 		can_cache_separation = true;
 		contact_merge_distance = 0.1f;
 		contact_slide_limit = 0.1f;
-		field_c = 0;
+		weld_plane_tolerance = 0;
 		field_14 = true;
 		cast_tolerance = 0.01f;
 		cast_iteration_count = 20;
@@ -205,7 +205,7 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 	settings->values = new s_havok_collision_step_settings();
 	settings->values->contact_merge_distance = description.contact_merge_distance;
 	settings->values->contact_slide_limit = description.contact_slide_limit;
-	settings->values->field_c = description.weld_plane_tolerance;
+	settings->values->weld_plane_tolerance = description.weld_plane_tolerance;
 	settings->values->weld_alignment_limit = description.weld_alignment_limit;
 	settings->values->can_cache_separation = description.can_cache_separation;
 	settings->values->field_14 = description.field_78;
@@ -229,7 +229,7 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 	steps.field_0 = 1.0f;
 	steps.error_scale = description.solver_error_scale;
 	steps.velocity_scale = description.solver_velocity_scale;
-	steps.field_c = description.solver_error_scale * 0.5f;
+	steps.friction_scale = description.solver_error_scale * 0.5f;
 	steps.iteration_count = description.solver_iteration_count;
 	steps.inverse_iteration_count = 1.0f / description.solver_iteration_count;
 	steps.coupling_scale = 0.99f;

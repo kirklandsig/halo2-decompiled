@@ -230,7 +230,7 @@ void c_simulation_view::initialize(long unknown04_, short type_, s_simulation_vi
 		state_send_attempt_count = 0;
 		buffer = 0;
 		buffer_size = 0;
-		unknownac = 0;
+		queued_chunk_count = 0;
 		is_stalling = false;
 	}
 	else if (type_ == 1)
@@ -472,7 +472,7 @@ local_0:
   if (!has_pending_entity())
    result = true;
  }
- else if (!buffer || unknownac <= 0)
+ else if (!buffer || queued_chunk_count <= 0)
   result = true;
 	return result;
 }
@@ -856,7 +856,7 @@ bool simulation_view_queue_game_state(dword capacity, c_simulation_view *view, d
    {
     offset += header.size;
     remaining -= header.size;
-    view->unknownac++;
+    view->queued_chunk_count++;
    }
   }
   else
@@ -868,7 +868,7 @@ bool simulation_view_queue_game_state(dword capacity, c_simulation_view *view, d
    s_ring_buffer *buffer = (s_ring_buffer *)&view->ring_capacity;
    header.offset = offset;
    if (view_buffer_write(buffer, sizeof(header), &header) != NONE)
-    view->unknownac++;
+    view->queued_chunk_count++;
    else
     result = false;
    break;
@@ -911,7 +911,7 @@ bool simulation_view_start_sending_state(c_simulation_view *view)
    buffer->data = memory;
    buffer->start = 0;
    buffer->used = 0;
-   view->unknownac = 0;
+   view->queued_chunk_count = 0;
    struct { short kind; short size; long value; } header;
    memset(&header, 0, sizeof(header));
    result = true;
@@ -919,7 +919,7 @@ bool simulation_view_start_sending_state(c_simulation_view *view)
    header.size = 0;
    header.value = view->world->expected_tick_sequence;
    if (view_buffer_write((s_ring_buffer *)&view->ring_capacity, sizeof(header), &header) != NONE)
-    view->unknownac++;
+    view->queued_chunk_count++;
    else
     result = false;
    if (result)
@@ -960,7 +960,7 @@ bool simulation_view_queue_update(c_simulation_view *view, void *block)
   if (view_buffer_write(buffer, sizeof(header), &header) != NONE &&
    buffer->write(encoded_size, encoded) != NONE)
   {
-   view->unknownac++;
+   view->queued_chunk_count++;
    result = true;
   }
  }
@@ -976,7 +976,7 @@ void __stdcall simulation_view_send_queued_data(c_simulation_view *view)
 {
  struct { short kind; short size; long value; } header;
  byte payload[1024];
- while (view->established() && view->unknownac != 0)
+ while (view->established() && view->queued_chunk_count != 0)
  {
   s_link_connection *connection = link_connection_get(view->connection_index);
   if (connection->state != 5 || !(connection->flags & 0x10)) break;
@@ -1018,7 +1018,7 @@ void __stdcall simulation_view_send_queued_data(c_simulation_view *view)
    break;
   default: __assume(0);
   }
-  view->unknownac--;
+  view->queued_chunk_count--;
  }
 }
 

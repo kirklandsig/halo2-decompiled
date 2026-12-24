@@ -2854,7 +2854,7 @@ struct s_havok_contact_update_event
  c_havok_contact_manager_view *contact_manager;
  s_havok_contact_body_view *body_a;
  void **body_b;
- s_havok_contact_point_list **field_c;
+ s_havok_contact_point_list **contact_points;
  void *receiving_entity;
 };
 
@@ -2863,9 +2863,9 @@ struct s_havok_contact_update_event
 void havok_component_refresh_pair_contacts(s_havok_contact_update_event *arg_0, s_havok_component *arg_1, long arg_2,
  long arg_3, long arg_4, long arg_5)
 {
- for (long local_0 = 0; local_0 < (*arg_0->field_c)->point_count; ++local_0)
+ for (long local_0 = 0; local_0 < (*arg_0->contact_points)->point_count; ++local_0)
  {
-  s_havok_contact_point_entry *local_1 = &(*arg_0->field_c)->points[local_0];
+  s_havok_contact_point_entry *local_1 = &(*arg_0->contact_points)->points[local_0];
   for (long local_2 = 0; local_2 < arg_1->contacts.size; ++local_2)
   {
    byte *local_3 = (byte *)&arg_1->contacts.data[local_2];
@@ -2943,7 +2943,7 @@ public:
 struct s_havok_placement_ray
 {
  point3f origin;
- vector3f field_c;
+ vector3f displacement;
  real field_18;
  vector3f field_1c;
 };
@@ -3041,7 +3041,7 @@ bool s_havok_component::havok_component_find_clear_position(point3f *arg_11, lon
   {
    s_havok_placement_ray local_20;
    local_20.origin = *arg_9;
-   vector3d_from_points3d(&local_20.origin, &local_19, &local_20.field_c);
+   vector3d_from_points3d(&local_20.origin, &local_19, &local_20.displacement);
    if (((c_bounded_query_world *)local_1)->havok_bounded_ray_find_nearest((s_vehicle_ray *)&local_20, local_2) && !local_0) continue;
   }
   transform4x3f local_21;

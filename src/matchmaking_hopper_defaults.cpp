@@ -25,7 +25,7 @@ struct s_variant_team_settings
 	long team_size;
 	long first_team;
 	long last_team;
-	bool flag_c;
+	bool allows_uneven_teams;
 	byte unknown0d[3];
 };
 
@@ -35,7 +35,7 @@ struct s_variant_type4_settings
 	long team_size;
 	long first_team;
 	long last_team;
-	long field_c;
+	long maximum_imbalance;
 	long minimum_party_size;
 	long maximum_party_size;
 	bool has_party_team_limits;
@@ -51,7 +51,7 @@ struct s_variant_type5_settings
 	long team_size;
 	long first_team;
 	long last_team;
-	long field_c;
+	long maximum_imbalance;
 };
 
 /* the variant word at +8, which the builders pass by value */
@@ -281,7 +281,7 @@ void matchmaking_hopper_build_default(s_built_variant *variant, long index)
 		settings.team_size = 2;
 		settings.first_team = 3;
 		settings.last_team = 4;
-		settings.field_c = 0;
+		settings.maximum_imbalance = 0;
 		settings.minimum_party_size = 1;
 		settings.maximum_party_size = 4;
 		settings.has_party_team_limits = true;
@@ -310,7 +310,7 @@ void matchmaking_hopper_build_default(s_built_variant *variant, long index)
 		settings.team_size = 2;
 		settings.first_team = 5;
 		settings.last_team = 8;
-		settings.field_c = 1;
+		settings.maximum_imbalance = 1;
 		settings.minimum_party_size = 1;
 		settings.maximum_party_size = 5;
 		settings.has_party_team_limits = true;
@@ -327,7 +327,7 @@ void matchmaking_hopper_build_default(s_built_variant *variant, long index)
 		type5_settings.team_size = 2;
 		type5_settings.first_team = 3;
 		type5_settings.last_team = 4;
-		type5_settings.field_c = 0;
+		type5_settings.maximum_imbalance = 0;
 		matchmaking_hopper_build_whole_teams(variant, 0x1a0007ac, 0x200007ad, field_8, &type5_settings, 0x1d4c0);
 		break;
 	}
@@ -338,7 +338,7 @@ void matchmaking_hopper_build_default(s_built_variant *variant, long index)
 		type5_settings.team_size = 2;
 		type5_settings.first_team = 6;
 		type5_settings.last_team = 8;
-		type5_settings.field_c = 2;
+		type5_settings.maximum_imbalance = 2;
 		matchmaking_hopper_build_whole_teams(variant, 0x180007ae, 0x1e0007af, field_8, &type5_settings, 0x1d4c0);
 		break;
 	}
@@ -349,7 +349,7 @@ void matchmaking_hopper_build_default(s_built_variant *variant, long index)
 		team_settings.team_size = 2;
 		team_settings.first_team = 2;
 		team_settings.last_team = 4;
-		team_settings.flag_c = true;
+		team_settings.allows_uneven_teams = true;
 		matchmaking_hopper_build_teams(variant, 0x190007b0, 0x1f0007b1, field_8, 0x7530, &team_settings, 0x249f0);
 		break;
 	}

@@ -25,7 +25,7 @@ bool __stdcall object_set_placement(long arg_0, point3f const *arg_1, vector3f c
 struct s_actor_relocation_view
 {
     byte field_0[0xa];
-    bool field_a;
+    bool is_unassigned;
     byte field_b[9];
     long last_active_cluster_time;
     long unit_index;
@@ -183,7 +183,7 @@ void ai_relocate_disabled_units(long arg_0)
                                 s_actor_relocation_view *local_16 = (s_actor_relocation_view *)actor_datum_get(local_8);
                                 local_16->next_actor_index = g_ai_shared_state->first_unassigned_actor_index;
                                 g_ai_shared_state->first_unassigned_actor_index = local_8;
-                                local_16->field_a = true;
+                                local_16->is_unassigned = true;
                                 local_16->last_active_cluster_time = g_game_time_globals->game_time;
                                 actor_release_position_claims(local_8,false);
                             }

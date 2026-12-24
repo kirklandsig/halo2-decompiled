@@ -31,8 +31,8 @@ class c_havok_convex_feature_reducer
 {
 public:
 	// the corners of each side's feature, and their count
-	long count_a;
-	long count_b;
+	long first_corner_count;
+	long second_corner_count;
 	char unknown8[0x20 - 0x8];
 	__m128 corners_a[3];
 	char unknown50[0xa0 - 0x50];
@@ -49,33 +49,33 @@ public:
 void c_havok_convex_feature_reducer::havok_convex_reduce_feature_pair()
 {
 	int i;
-	if (count_b == 3)
+	if (second_corner_count == 3)
 	{
-		for (i = 0; i < count_a; i++)
+		for (i = 0; i < first_corner_count; i++)
 		{
 			if (havok_convex_test_triangle_edges(&corners_a[i], (s_havok_oriented_triangle *)corners_b, 0) == 7)
 			{
 				corners_a[0] = corners_a[i];
-				count_a = 1;
+				first_corner_count = 1;
 				return;
 			}
 		}
 	}
-	if (count_a == 3)
+	if (first_corner_count == 3)
 	{
-		for (i = 0; i < count_b; i++)
+		for (i = 0; i < second_corner_count; i++)
 		{
 			if (havok_convex_test_triangle_edges(&corners_b[i], (s_havok_oriented_triangle *)corners_a, 0) == 7)
 			{
 				_mm_store_ps(sources_b[0].m128_f32, sources_b[i]);
 				corners_b[0] = corners_b[i];
-				count_b = 1;
+				second_corner_count = 1;
 				return;
 			}
 		}
 	}
-	int const edges_a = (count_a == 3) * 2 + 1;
-	int const edges_b = (count_b == 3) * 2 + 1;
+	int const edges_a = (first_corner_count == 3) * 2 + 1;
+	int const edges_b = (second_corner_count == 3) * 2 + 1;
 	float best = 3.40282347e+38f;
 	int best_a = 0;
 	int best_b = 0;
@@ -97,14 +97,14 @@ void c_havok_convex_feature_reducer::havok_convex_reduce_feature_pair()
 	}
 	if (edges_a == 3)
 	{
-		count_a--;
-		corners_a[g_triangle_corner_tables.indices[best_a]] = corners_a[count_a];
+		first_corner_count--;
+		corners_a[g_triangle_corner_tables.indices[best_a]] = corners_a[first_corner_count];
 	}
 	if (edges_b == 3)
 	{
-		count_b--;
+		second_corner_count--;
 		int const replace_b = g_triangle_corner_tables.indices[best_b];
-		sources_b[replace_b] = sources_b[count_b];
-		corners_b[replace_b] = corners_b[count_b];
+		sources_b[replace_b] = sources_b[second_corner_count];
+		corners_b[replace_b] = corners_b[second_corner_count];
 	}
 }

@@ -197,8 +197,8 @@ struct s_hs_cutscene_state
 struct s_timed_effect_view
 {
 	byte current_parameters[0xac];
-	bool flagac;
-	bool flagad;
+	bool is_enabled;
+	bool is_initialized;
 	byte unknownae[0x170 - 0xae];
 	bool fade_start_pending;
 	byte unknown171[3];
@@ -249,7 +249,7 @@ struct s_bloom_overrides
 	byte unknown02[2];
 	real blur_pass_count;
 	real distortion;
-	real valuec;
+	real strength;
 	real falloff;
 	real blur_scale;
 	bool source_blending_enabled;
@@ -266,7 +266,7 @@ s_bloom_overrides *g_bloom_overrides;
 struct s_flock_activation_view
 {
 	byte unknown00[0xe];
-	bool flag_e;
+	bool is_enabled;
 	byte unknown0f[0x28 - 0xf];
 };
 
@@ -5391,7 +5391,7 @@ inline void command_script_set_point(short type, long index, real value)
 	{
 		s_command_script *script = command_script_get(script_index);
 		script->type = type;
-		script->index_a = index;
+		script->reference = index;
 		script->primary_argument = value;
 	}
 }
@@ -5403,8 +5403,8 @@ inline void command_script_set_points(short type, long index_a, long index_b, re
 	{
 		s_command_script *script = command_script_get(script_index);
 		script->type = type;
-		script->index_a = index_a;
-		script->index_b = index_b;
+		script->reference = index_a;
+		script->second_reference = index_b;
 		script->primary_argument = value;
 	}
 }
@@ -5416,8 +5416,8 @@ inline void command_script_set_index_pair(short type, long index_a, long index_b
 	{
 		s_command_script *script = command_script_get(script_index);
 		script->type = type;
-		script->index_a = index_a;
-		script->index_b = index_b;
+		script->reference = index_a;
+		script->second_reference = index_b;
 	}
 }
 
@@ -5428,7 +5428,7 @@ inline void command_script_set_index(short type, long index)
 	{
 		s_command_script *script = command_script_get(script_index);
 		script->type = type;
-		script->index_a = index;
+		script->reference = index;
 	}
 }
 
@@ -5472,7 +5472,7 @@ inline void command_script_set_index_short(short type, long index, short value)
 	{
 		s_command_script *script = command_script_get(script_index);
 		script->type = type;
-		script->index_a = index;
+		script->reference = index;
 		script->value_short = value;
 	}
 }
@@ -5485,7 +5485,7 @@ inline void command_script_set_reals(short type, real value8, real valuec)
 		s_command_script *script = command_script_get(script_index);
 		script->type = type;
 		script->primary_argument = value8;
-		script->valuec = valuec;
+		script->secondary_argument = valuec;
 	}
 }
 
@@ -5794,7 +5794,7 @@ inline bool flock_set_active_named(long name, bool active)
 	if (index != NONE)
 	{
 		s_record_pool *flocks = g_ai_flock_pool;
-		((s_flock_activation_view *)flocks->data)[index & 0xffff].flag_e = active;
+		((s_flock_activation_view *)flocks->data)[index & 0xffff].is_enabled = active;
 		result = true;
 	}
 	return result;
@@ -8037,8 +8037,8 @@ inline void flag_set(dword &flags, long bit, bool value)
 void __stdcall hs_player_force_positive_yaw(short function_index, long thread_index, bool initialize)
 {
 	s_player_control_globals_view *globals = g_player_control_globals;
-	flag_set(globals->flagsc, 12, true);
-	flag_set(globals->flagsc, 13, true);
+	flag_set(globals->input_lock_mask, 12, true);
+	flag_set(globals->input_lock_mask, 13, true);
 	globals->action_mask |= FLAG(21);
 	hs_thread_return_value(thread_index, 0);
 }
@@ -8050,8 +8050,8 @@ extern s_hs_builtin_signature const g_hs_force_positive_yaw_signature = { _hs_ty
 void __stdcall hs_player_force_negative_yaw(short function_index, long thread_index, bool initialize)
 {
 	s_player_control_globals_view *globals = g_player_control_globals;
-	flag_set(globals->flagsc, 12, true);
-	flag_set(globals->flagsc, 13, true);
+	flag_set(globals->input_lock_mask, 12, true);
+	flag_set(globals->input_lock_mask, 13, true);
 	globals->action_mask |= FLAG(22);
 	hs_thread_return_value(thread_index, 0);
 }
@@ -8063,8 +8063,8 @@ extern s_hs_builtin_signature const g_hs_force_negative_yaw_signature = { _hs_ty
 void __stdcall hs_player_unlock_pitch(short function_index, long thread_index, bool initialize)
 {
 	s_player_control_globals_view *globals = g_player_control_globals;
-	flag_set(globals->flagsc, 12, false);
-	flag_set(globals->flagsc, 13, false);
+	flag_set(globals->input_lock_mask, 12, false);
+	flag_set(globals->input_lock_mask, 13, false);
 	hs_thread_return_value(thread_index, 0);
 }
 
@@ -8368,7 +8368,7 @@ inline void sequence_start_stage(long stage)
 		g_checkpoint_sequence_globals.stage = stage;
 		g_checkpoint_sequence_globals.retry_delay_ticks = 0;
 		g_checkpoint_sequence_globals.start_time = g_game_time_globals->game_time;
-		g_checkpoint_sequence_globals.unknownc = 0;
+		g_checkpoint_sequence_globals.safe_check_count = 0;
 	}
 }
 
@@ -9562,12 +9562,12 @@ void __stdcall hs_effect_begin(short function_index, long thread_index, bool ini
 		s_timed_effect_view *globals = (s_timed_effect_view *)g_timed_effect_globals;
 		if (globals)
 		{
-			if (*(bool *)&arguments[0] || !globals->flagad)
+			if (*(bool *)&arguments[0] || !globals->is_initialized)
 			{
 				memset(globals->current_parameters, 0, sizeof(globals->current_parameters));
-				globals->flagad = true;
+				globals->is_initialized = true;
 			}
-			globals->flagac = true;
+			globals->is_enabled = true;
 		}
 		hs_thread_return_value(thread_index, 0);
 	}
@@ -10692,7 +10692,7 @@ void __stdcall hs_bloom_set_strength(short function_index, long thread_index, bo
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		g_bloom_overrides->valuec = *(real *)&arguments[0];
+		g_bloom_overrides->strength = *(real *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }

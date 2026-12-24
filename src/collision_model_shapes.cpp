@@ -9,7 +9,7 @@ struct s_permutation_physics_shapes
 {
     byte field_0[8];
     byte *bsps;
-    long field_c;
+    long bsp_tree_count;
     byte *bsp_trees;
 };
 
@@ -38,7 +38,7 @@ void collision_model_construct_shapes(long arg_0)
         for (long local_3 = 0; local_3 < local_2->permutation_count; local_3++)
         {
             s_permutation_physics_shapes *local_4 = &local_2->permutations[local_3];
-            for (long local_5 = 0; local_5 < local_4->field_c; local_5++)
+            for (long local_5 = 0; local_5 < local_4->bsp_tree_count; local_5++)
             {
                 byte *blocks = local_4->bsps;
 

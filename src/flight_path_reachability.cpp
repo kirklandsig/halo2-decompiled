@@ -156,7 +156,7 @@ bool __stdcall firing_position_has_reachable_waypoint(point3f const *arg_0, long
     return local_0;
 }
 
-struct s_firing_position_path_point { point3f point; short field_c; };
+struct s_firing_position_path_point { point3f point; short output_index; };
 struct s_firing_position_source_record;
 
 PRIVATE __forceinline long firing_position_reference_value(s_reference arg_0)
@@ -172,7 +172,7 @@ bool firing_position_has_flight_access(byte *arg_0, long arg_1, s_firing_positio
     bool local_4 = false;
     point3f local_0;
     s_firing_position_path_point *local_3 = (s_firing_position_path_point *)arg_2;
-    if (local_3->field_c == NONE || !path_node_point_to_world(local_3->field_c, &local_3->point, &local_0))
+    if (local_3->output_index == NONE || !path_node_point_to_world(local_3->output_index, &local_3->point, &local_0))
         local_0 = local_3->point;
     bool local_1 = !path_is_flight_segment_clear((point3f *)arg_0, &local_0, arg_1, NONE);
     if (local_1 && arg_4 && firing_position_reference_value(arg_3) != firing_position_reference_value(g_firing_position_none) &&

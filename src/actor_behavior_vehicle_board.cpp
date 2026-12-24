@@ -287,7 +287,7 @@ bool __stdcall actor_behavior_vehicle_board_start(long actor_index, s_slot *slot
 struct s_boarding_approach
 {
     point3f point;
-    vector3f field_c;
+    vector3f direction;
     real field_18;
     bool is_close;
     bool is_facing_seat;
@@ -308,7 +308,7 @@ bool __stdcall actor_behavior_vehicle_board_move(long arg_0, s_slot *arg_1)
     s_actor_view *local_0 = actor_get(arg_0);
     long local_2 = local_0->unit_index;
     s_slot_object_view *local_3 = object_get(local_2);
-    s_slot_50_data *local_1 = (s_slot_50_data *)arg_1->unknownc;
+    s_slot_50_data *local_1 = (s_slot_50_data *)arg_1->local_variables;
     s_slot_object_view *local_4 = object_get(prop_node_get(local_0->prop_index)->object_index);
     if (local_1->boarding)
     {
@@ -353,8 +353,8 @@ bool __stdcall actor_behavior_vehicle_board_move(long arg_0, s_slot *arg_1)
                 local_11.type = 0x1c;
                 local_11.vehicle_entry.object_index = local_1->vehicle_index;
                 local_11.vehicle_entry.seat_index = local_1->vehicle_seat_index;
-                local_11.vehicle_entry.unknowna = false;
-                local_11.vehicle_entry.unknownb = false;
+                local_11.vehicle_entry.skips_entry_animation = false;
+                local_11.vehicle_entry.forces_seat_entry = false;
                 if (!unit_request_dispatch(local_0->unit_index, &local_11))
                     local_5 = false;
             }
@@ -384,7 +384,7 @@ bool __stdcall actor_behavior_vehicle_board_move(long arg_0, s_slot *arg_1)
                 if ((real)sqrt(distance_squared) < 1.5f)
                 {
                     local_1->has_look_point = true;
-                    local_1->look_point = *(point3f *)&local_10.field_c;
+                    local_1->look_point = *(point3f *)&local_10.direction;
                 }
                 else
                     local_1->has_look_point = false;

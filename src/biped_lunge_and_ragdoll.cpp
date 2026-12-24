@@ -368,7 +368,7 @@ void biped_lunge_step(
 struct s_unknown_object
 {
 	byte unknown00[0xbc];
-	bool flag_bc;
+	bool has_lunge_target;
 	byte unknownbd[0x1b];
 	real target_distance;
 };
@@ -383,7 +383,7 @@ struct s_unknown_output
 // @retail 0x1ec3f0
 void biped_lunge_set_step_direction(s_unknown_object *object, s_unknown_output *output)
 {
-	if (object->flag_bc && object->target_distance >= 0.1f)
+	if (object->has_lunge_target && object->target_distance >= 0.1f)
 		output->mode = 4;
 }
 
@@ -516,9 +516,9 @@ real biped_ragdoll_node_offset_weight(void *data)
 struct s_movement_query_state
 {
 	byte field_0[0xc];
-	bool flag_c;
+	bool is_grounded;
 	byte field_d;
-	bool flag_e;
+	bool is_moving_slowly;
 	byte field_f;
 	byte ticks;
 	bool active;
@@ -535,7 +535,7 @@ bool biped_ragdoll_can_start(void *ragdoll)
 {
 	s_movement_query_state *state = (s_movement_query_state *)ragdoll;
 	return state->active && !state->disabled &&
-		((state->flag_c && state->flag_e) ||
+		((state->is_grounded && state->is_moving_slowly) ||
 		state->ticks > real_to_long(g_game_time_globals->ticks_per_second * 0.2f));
 }
 

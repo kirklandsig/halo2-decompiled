@@ -42,7 +42,7 @@ struct s_fog_accumulator
 struct s_screen_gamma_accumulator
 {
 	color3f weighted_bloom;
-	real field_c;
+	real weighted_gamma;
 	real total_weight;
 	real remaining_weight;
 };
@@ -118,7 +118,7 @@ static __forceinline void fog_accumulator_add_average(s_fog_accumulator *arg_0, 
 static __forceinline void screen_gamma_accumulator_add(s_screen_gamma_accumulator *arg_0, real r, real g, real b, real alpha, real arg_2)
 {
 	arg_2 = arg_2 < 0.0f ? 0.0f : (arg_2 > 1.0f ? 1.0f : arg_2);
-	arg_0->field_c += (alpha == 0.0f ? 1.0f : alpha) * arg_2;
+	arg_0->weighted_gamma += (alpha == 0.0f ? 1.0f : alpha) * arg_2;
 	arg_0->weighted_bloom.red += r * arg_2;
 	arg_0->weighted_bloom.green += g * arg_2;
 	arg_0->weighted_bloom.blue += b * arg_2;
@@ -333,6 +333,6 @@ local_30:
 		arg_3->bloom_and_gamma[0] = fog_weight_pin((1.0f - local_9.remaining_weight) * local_9.weighted_bloom.red * local_35);
 		arg_3->bloom_and_gamma[1] = fog_weight_pin(local_9.weighted_bloom.green * local_35);
 		arg_3->bloom_and_gamma[2] = fog_weight_pin(local_9.weighted_bloom.blue * local_35);
-		arg_3->bloom_and_gamma[3] = local_9.field_c * local_35;
+		arg_3->bloom_and_gamma[3] = local_9.weighted_gamma * local_35;
 	}
 }

@@ -42,7 +42,7 @@ struct s_havok_phantom_force_definition
  dword flags;
  long field_4;
  long marker_name;
- long field_c;
+ long alignment_marker_name;
  real field_10;
  real field_14;
  real distance_exponent;
@@ -237,8 +237,8 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *arg_0, fl
      local_14->rigid_body_linear_velocity_change(local_15, &local_25);
      if (!TEST_FIELD_BIT(local_14->is_rotation_locked))
      {
-      if (local_12->field_c != 0x7000001)
-       object_marker_get(arg_0->object_index, local_12->field_c, &local_24);
+      if (local_12->alignment_marker_name != 0x7000001)
+       object_marker_get(arg_0->object_index, local_12->alignment_marker_name, &local_24);
       vector3f local_59 = *g_real_math_zero_vector3d;
       if (local_12->alignment_strength != 0.0f && local_12->angular_speed_limit != 0.0f)
       {

@@ -11,18 +11,18 @@ struct s_fog_state_plane_fields
 	byte field_0[0x9c];
 	long plane_tag_index;
 	color3f plane_color;
-	real field_ac;
+	real plane_amount;
 	real plane_full_distance;
 	real plane_full_depth;
 	real fade_start_distance;
-	real field_bc;
+	real fade_end_distance;
 	bool uses_fallback_fade;
 	byte field_c1[3];
 	real height_offset_scale;
 	color3f plane_blend_color;
 	real plane_blend_amount;
 	real field_d8;
-	real field_dc;
+	real plane_blend_weight;
 	byte field_e0[0x14];
 	plane3f plane;
 	bool has_plane;
@@ -63,7 +63,7 @@ struct s_plane_fog_definition
 {
 	word flags;
 	byte field_2[0xc - 2];
-	real field_c;
+	real plane_amount;
 	real plane_full_distance;
 	real plane_full_depth;
 	real fade_start_distance;
@@ -132,9 +132,9 @@ bool fog_state_find_plane(s_fog_state *state, long cluster_index, point3f const 
 			fog->plane_color = definition->plane_color;
 			fog->plane_full_distance = definition->plane_full_distance;
 			fog->plane_full_depth = definition->plane_full_depth;
-			fog->field_ac = definition->field_c;
+			fog->plane_amount = definition->plane_amount;
 			fog->fade_start_distance = definition->fade_start_distance;
-			fog->field_bc = definition->fade_end_distance;
+			fog->fade_end_distance = definition->fade_end_distance;
 			fog->height_offset_scale = definition->height_offset_scale < -1.0f ? -1.0f : definition->height_offset_scale > 1.0f ? 1.0f : definition->height_offset_scale;
 			if (!fog->has_plane)
 			{
@@ -147,13 +147,13 @@ bool fog_state_find_plane(s_fog_state *state, long cluster_index, point3f const 
 		}
 	}
 done:
-	real local_3 = fog->field_dc;
+	real local_3 = fog->plane_blend_weight;
 	if (local_3 > 0.0f)
 	{
 		fog->plane_color.red += (fog->plane_blend_color.red - fog->plane_color.red) * local_3;
 		fog->plane_color.green += (fog->plane_blend_color.green - fog->plane_color.green) * local_3;
 		fog->plane_color.blue += (fog->plane_blend_color.blue - fog->plane_color.blue) * local_3;
-		fog->field_ac += (fog->plane_blend_amount - fog->field_ac) * local_3;
+		fog->plane_amount += (fog->plane_blend_amount - fog->plane_amount) * local_3;
 		fog->has_plane = true;
 	}
 	return result;

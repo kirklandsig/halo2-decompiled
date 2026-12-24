@@ -24,7 +24,7 @@ struct s_havok_sweep_box_owner
 	long field_0;
 	long field_4;
 	long field_8;
-	void *field_c;
+	void *owner;
 };
 
 ELEMENTS_2D91D0(s_havok_clamped_owner_array, void *);
@@ -84,12 +84,12 @@ void c_havok_endpoint_shifter::havok_sweep_shift_all_endpoints(__m128 const *off
 				if (moved < 0)
 				{
 					moved = value & 1;
-					clamped->append_copy(objects[endpoint->id].field_c);
+					clamped->append_copy(objects[endpoint->id].owner);
 				}
 				else if (moved >= 0xfffc)
 				{
 					moved = (value & 1) | 0xfffc;
-					clamped->append_copy(objects[endpoint->id].field_c);
+					clamped->append_copy(objects[endpoint->id].owner);
 				}
 				endpoint->value = (unsigned short)moved;
 			}

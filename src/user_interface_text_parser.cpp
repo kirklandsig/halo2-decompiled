@@ -1140,7 +1140,7 @@ struct s_player_identity_view
 {
 	unsigned __int64 xuid;
 	long unknown08;
-	wchar_t field_c_3[0x34b];
+	wchar_t team_display_name[0x34b];
 };
 #pragma pack(pop)
 
@@ -1178,7 +1178,7 @@ selected:
 		window_manager_get_target_clan((s_window_manager_754 *)&identity, (s_window_manager_df6 *)&clan);
 		if (identity.xuid)
 		{
-			parse_copy(buffer, identity.field_c_3);
+			parse_copy(buffer, identity.team_display_name);
 		}
 	}
 }

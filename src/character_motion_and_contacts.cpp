@@ -325,7 +325,7 @@ struct s_character_physics_motion_input
 	byte can_expand_shape;
 	byte keeps_small_shape;
 	byte unknownba[2];
-	byte bytebc;
+	byte has_lunge_target;
 	byte unknownbd[3];
 	point3f lunge_target;
 	point3f pointcc;
@@ -393,7 +393,7 @@ void character_physics_set_tracking_input(s_character_physics_motion_input *datu
 // @retail 0x1e6850
 void character_physics_set_lunge_target(s_character_physics_motion_input *datum, byte a, point3f *p1, point3f *p2, real v)
 {
-	datum->bytebc = a;
+	datum->has_lunge_target = a;
 	datum->lunge_target = *p1;
 	datum->pointcc = *p2;
 	datum->lunge_distance = v;

@@ -27,7 +27,7 @@ struct s_havok_constraint_storage_requirements
 	long maximum_term_bytes;
 	long term_bytes;
 	long operation_bytes;
-	long field_c;
+	long result_count;
 };
 
 // storage given back to the allocator
@@ -145,13 +145,13 @@ class c_havok_island_solver_usage : public c_havok_referenced_object
 {
 public:
 	c_havok_island_solver_usage()
-		: c_havok_referenced_object(preserve_reference()), peak(0), field_c(0), operation_bytes(0), motion_state_bytes(0), result_count(0)
+		: c_havok_referenced_object(preserve_reference()), peak(0), term_bytes(0), operation_bytes(0), motion_state_bytes(0), result_count(0)
 	{
 	}
 	virtual ~c_havok_island_solver_usage() {}
 
 	long peak;
-	long field_c;
+	long term_bytes;
 	long operation_bytes;
 	long motion_state_bytes;
 	long result_count;
@@ -193,8 +193,8 @@ public:
 	island_overlap_pairs pending_pair_removals;
 	char unknown98[0x10];
 	long contact_flags_time;
-	short field_ac;
-	char flag_ae;
+	short contact_flags;
+	char needs_overflow_recovery;
 };
 
 typedef char assert_owner_317280_peak[(offsetof(c_havok_simulation_island, peak) == 0x8) ? 1 : -1];
@@ -206,7 +206,7 @@ typedef char assert_owner_317280_longs_3c[(offsetof(c_havok_simulation_island, b
 typedef char assert_owner_317280_ordered[(offsetof(c_havok_simulation_island, ordered) == 0x58) ? 1 : -1];
 typedef char assert_owner_317280_pairs_8c[(offsetof(c_havok_simulation_island, pending_pair_removals) == 0x8c) ? 1 : -1];
 typedef char assert_owner_317280_field_a8[(offsetof(c_havok_simulation_island, contact_flags_time) == 0xa8) ? 1 : -1];
-typedef char assert_owner_317280_flag_ae[(offsetof(c_havok_simulation_island, flag_ae) == 0xae) ? 1 : -1];
+typedef char assert_owner_317280_flag_ae[(offsetof(c_havok_simulation_island, needs_overflow_recovery) == 0xae) ? 1 : -1];
 typedef char assert_owner_317280_size[(sizeof(c_havok_simulation_island) == 0xb0) ? 1 : -1];
 
 #endif

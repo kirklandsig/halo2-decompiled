@@ -100,7 +100,7 @@ struct s_cs_datum
 	bool is_throw_prepared;
 	short unknown9a;
 	byte grenade_target[0xac - 0x9c];
-	bool unknownac;
+	bool is_follow_pending;
 	byte unknownad[3];
 	long follow_target_index;
 	byte unknownb4[0xb8 - 0xb4];
@@ -1194,9 +1194,9 @@ void command_script_clear_follow_target(long cs_index)
 {
 	s_cs_datum *cs = cs_get(cs_index);
 
-	if (cs->unknownac || cs->follow_target_index != NONE)
+	if (cs->is_follow_pending || cs->follow_target_index != NONE)
 	{
-		cs->unknownac = false;
+		cs->is_follow_pending = false;
 		cs->follow_target_index = NONE;
 		cs->has_reached_target = false;
 		cs->has_look_target = false;
@@ -1392,7 +1392,7 @@ struct s_command_script_follow_view
 	byte field_0[0xb4];
 	real stop_radius_squared;
 	real acquisition_radius_squared;
-	real field_bc;
+	real follow_radius_squared;
 	s_path_node_position follow_origin;
 };
 
@@ -1571,7 +1571,7 @@ void command_script_apply_controls(long arg_0)
 	{
 		actor_set_boost(arg_0, true);
 	}
-	if (!local_2->unknownac && local_2->follow_target_index != NONE)
+	if (!local_2->is_follow_pending && local_2->follow_target_index != NONE)
 	{
 		s_command_script_follow_view *local_8 = (s_command_script_follow_view *)local_2;
 		point3f local_9;
@@ -1593,7 +1593,7 @@ void command_script_apply_controls(long arg_0)
 		}
 		else
 		{
-			real local_11 = local_2->has_reached_target ? local_8->field_bc : local_8->acquisition_radius_squared;
+			real local_11 = local_2->has_reached_target ? local_8->follow_radius_squared : local_8->acquisition_radius_squared;
 			point3f local_12;
 			vector3f local_13;
 			path_point_get_world_position(&local_8->follow_origin, &local_12);
@@ -1653,7 +1653,7 @@ struct s_command_script_order_state
 	byte field_6[2];
 	short facing_mode_or_ticks;
 	byte field_a[2];
-	vector3f field_c;
+	vector3f direction;
 	point3f origin;
 };
 
@@ -1760,9 +1760,9 @@ short __stdcall command_script_start_order(long arg_0, long arg_1, s_cs_state *a
 			{
 				object_get_world_position(arg_1, &local_2->origin);
 				real local_5 = command->secondary_argument * 0.01745329238474369f;
-				local_2->field_c.k = 0.f;
-				local_2->field_c.i = (real)cos(local_5);
-				local_2->field_c.j = (real)sin(local_5);
+				local_2->direction.k = 0.f;
+				local_2->direction.i = (real)cos(local_5);
+				local_2->direction.j = (real)sin(local_5);
 				short local_6 = command->selector;
 				if (local_6 >= 0 && local_6 <= 3)
 				{
@@ -1808,8 +1808,8 @@ short __stdcall command_script_start_order(long arg_0, long arg_1, s_cs_state *a
 				}
 				local_2->facing_mode_or_ticks = (short)local_9;
 				local_2->remaining_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * 2.f);
-				local_2->field_c.i = (real)cos(command->primary_argument * 0.01745329238474369f) * command->secondary_argument;
-				local_2->field_c.j = (real)sin(command->primary_argument * 0.01745329238474369f) * command->secondary_argument;
+				local_2->direction.i = (real)cos(command->primary_argument * 0.01745329238474369f) * command->secondary_argument;
+				local_2->direction.j = (real)sin(command->primary_argument * 0.01745329238474369f) * command->secondary_argument;
 				success = true;
 				break;
 			}
@@ -1821,8 +1821,8 @@ short __stdcall command_script_start_order(long arg_0, long arg_1, s_cs_state *a
 				}
 				local_2->action_flags = (local_2->action_flags & ~8) | 0x14;
 				local_2->facing_mode_or_ticks = 0;
-				local_2->field_c.i = command->primary_argument;
-				local_2->field_c.j = command->secondary_argument;
+				local_2->direction.i = command->primary_argument;
+				local_2->direction.j = command->secondary_argument;
 				local_2->remaining_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * 2.f);
 				success = true;
 				break;
@@ -1900,7 +1900,7 @@ short __stdcall command_script_start_order(long arg_0, long arg_1, s_cs_state *a
 			actor_update_path_location(arg_0);
 			local_1->has_reached_target = false;
 			((s_command_script_follow_view *)local_1)->follow_origin = local_0->location.point;
-			local_1->unknownac = true;
+			local_1->is_follow_pending = true;
 			actor_reset_movement_goal(arg_0);
 			success = true;
 			break;
@@ -2316,7 +2316,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 		}
 		break;
 	case 20:
-		if (cs->unknownac)
+		if (cs->is_follow_pending)
 		{
 			if (cs->follow_target_index == NONE)
 			{
@@ -2338,7 +2338,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 						real distance = distance_squared(&position, &actor->position);
 						if (distance < nearest)
 						{
-							cs->unknownac = false;
+							cs->is_follow_pending = false;
 							cs->follow_target_index = player->unit_index;
 							nearest = distance;
 						}
@@ -2360,10 +2360,10 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 
 				object_get_world_position(cs->follow_target_index, &position);
 				if (cs->acquisition_radius_squared > distance_squared(&position, &actor->position))
-					cs->unknownac = false;
+					cs->is_follow_pending = false;
 			}
 			done = false;
-			if (!cs->unknownac && !cs->waits_for_arrival)
+			if (!cs->is_follow_pending && !cs->waits_for_arrival)
 				done = true;
 		}
 		else

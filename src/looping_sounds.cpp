@@ -371,7 +371,7 @@ struct s_looping_track_state
 	long sound_index;
 	dword permutations;
 	dword permutation_generator_state;
-	char field_c_4;
+	char playback_phase;
 	char next_state;
 	byte completed_count;
 	byte unknown0f;
@@ -657,7 +657,7 @@ long const g_looping_sound_reference_offset_table[7] = { 20, 28, 36, 64, 44, 72,
 // @retail 0x21a050
 inline long looping_sound_track_has_next_sound(s_looping_track_state const *track, looping_sound_track_definition const *definition)
 {
-	if (track->field_c_4 != track->next_state)
+	if (track->playback_phase != track->next_state)
 	{
 		long offset = g_looping_sound_reference_offset_table[track->next_state];
 		if (*(long const *)((byte const *)definition + offset + 4) != NONE)
@@ -668,10 +668,10 @@ inline long looping_sound_track_has_next_sound(s_looping_track_state const *trac
 
 static inline bool looping_sound_track_transition_is_immediate(s_looping_track_state const *track)
 {
-	if ((1 << track->field_c_4) & 0x29)
+	if ((1 << track->playback_phase) & 0x29)
 	{
-		if (g_looping_sound_alternate_transition_table[track->field_c_4] == track->next_state ||
-			g_looping_sound_normal_transition_table[track->field_c_4] == track->next_state)
+		if (g_looping_sound_alternate_transition_table[track->playback_phase] == track->next_state ||
+			g_looping_sound_normal_transition_table[track->playback_phase] == track->next_state)
 			return true;
 	}
 	return false;
@@ -1372,7 +1372,7 @@ bool looping_sound_track_advance_state(s_looping_sound_instance *sound, s_loopin
 			}
 		}
 	}
-	track->field_c_4 = track->next_state;
+	track->playback_phase = track->next_state;
 	return result;
 }
 
@@ -1982,7 +1982,7 @@ bool looping_sound_start_or_continue(long definition_index, dword sound_flags, l
 						s_looping_track_state *track = (s_looping_track_state *)sound->track_storage + track_index;
 						/* only for the match: both state changes store through this pointer and read the
 						   byte back through the track */
-						char *state_byte = &track->field_c_4;
+						char *state_byte = &track->playback_phase;
 						dword *seed = &g_random_seeds->seed;
 						if (definition->flags & 0x30)
 							seed = &track->permutation_generator_state;
@@ -1999,7 +1999,7 @@ bool looping_sound_start_or_continue(long definition_index, dword sound_flags, l
 						if (created || track->sound_index == NONE)
 						{
 							track->sound_index = NONE;
-							track->next_state = track->field_c_4 = use_alternate ? 3 : 0;
+							track->next_state = track->playback_phase = use_alternate ? 3 : 0;
 						}
 						if (state == 0 && track_definition->start_sound_index != NONE)
 						{
@@ -2015,7 +2015,7 @@ bool looping_sound_start_or_continue(long definition_index, dword sound_flags, l
 								looping_sound_fade_in(track->sound_index, 1, track_definition->fade_in_duration);
 							}
 							*state_byte = 0;
-							track->next_state = track->field_c_4;
+							track->next_state = track->playback_phase;
 						}
 						if (state != 2 && !(sound->flags & 8))
 						{
@@ -2028,9 +2028,9 @@ bool looping_sound_start_or_continue(long definition_index, dword sound_flags, l
 							mask_bits_assign(&interrupt_mask, 8, TEST_FIELD_BIT((track_definition->flags >> 2) & 1));
 							mask_bits_assign(&interrupt_mask, 0x20, TEST_FIELD_BIT((track_definition->flags >> 2) & 1));
 							if (!(byte)looping_sound_track_has_next_sound(track, track_definition) ||
-								use_alternate != looping_track_state_is_alternate(track->field_c_4))
+								use_alternate != looping_track_state_is_alternate(track->playback_phase))
 							{
-								long current = track->field_c_4;
+								long current = track->playback_phase;
 								long next = use_alternate ? g_looping_sound_alternate_transition_table[current] : g_looping_sound_normal_transition_table[current];
 								while (next != current)
 								{
@@ -2053,13 +2053,13 @@ bool looping_sound_start_or_continue(long definition_index, dword sound_flags, l
 								if (transition_sound_index != NONE)
 									looping_sound_track_start_sound(looping_sound_index, transition_sound_index, NONE, (short)track_index, 0, seed);
 							}
-							if (next_sound_index != NONE || use_alternate != looping_track_state_is_alternate(track->field_c_4))
+							if (next_sound_index != NONE || use_alternate != looping_track_state_is_alternate(track->playback_phase))
 							{
 								bool overlap = state == 0 && (track_definition->flags & 1);
 								if (track->sound_index != NONE && !overlap)
 								{
 									if (track_sound_get(g_sound_sources, track->sound_index)->definition_index != next_sound_index &&
-										use_alternate != looping_track_state_is_alternate(track->field_c_4) && (track_definition->flags & 4))
+										use_alternate != looping_track_state_is_alternate(track->playback_phase) && (track_definition->flags & 4))
 									{
 										long new_sound_index = next_sound_index != NONE ?
 											looping_sound_track_find_or_start_sound(looping_sound_index, next_sound_index, NONE, (short)track_index, 2, seed) : NONE;
@@ -2068,7 +2068,7 @@ bool looping_sound_start_or_continue(long definition_index, dword sound_flags, l
 											sound_playbacks_crossfade(1, new_sound_index, track->sound_index, track_definition->crossfade_duration);
 											track->sound_index = new_sound_index;
 											*state_byte = use_alternate ? 4 : 1;
-											track->next_state = track->field_c_4;
+											track->next_state = track->playback_phase;
 										}
 									}
 								}
@@ -2092,7 +2092,7 @@ bool looping_sound_start_or_continue(long definition_index, dword sound_flags, l
 										else
 											sound_playbacks_crossfade(1, new_sound_index, NONE, 0.5f);
 										track->sound_index = new_sound_index;
-										track->field_c_4 = track->next_state;
+										track->playback_phase = track->next_state;
 									}
 								}
 							}
@@ -2106,14 +2106,14 @@ bool looping_sound_start_or_continue(long definition_index, dword sound_flags, l
 							}
 							else
 							{
-								bool alternate_end = looping_track_state_is_alternate(track->field_c_4) &&
+								bool alternate_end = looping_track_state_is_alternate(track->playback_phase) &&
 									((track_definition->flags & 0x10) || track_definition->alternate_end_sound_index != NONE);
 								bool interrupt = alternate_end ? TEST_FIELD_BIT((track_definition->flags >> 4) & 1) :
 									TEST_FIELD_BIT((track_definition->flags >> 1) & 1);
 								long end_sound_index = alternate_end ? track_definition->alternate_end_sound_index :
 									track_definition->end_sound_index;
 								if (track->sound_index != NONE && (interrupt || (end_sound_index == NONE && !(definition->flags & 2))))
-									looping_sound_fade_out(looping_track_state_is_alternate(track->field_c_4) && (track_definition->flags & 0x10) ?
+									looping_sound_fade_out(looping_track_state_is_alternate(track->playback_phase) && (track_definition->flags & 0x10) ?
 										track_definition->alternate_fade_out_duration : track_definition->fade_out_duration, track->sound_index);
 								if (end_sound_index != NONE)
 								{

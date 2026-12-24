@@ -45,7 +45,7 @@ struct s_session_interface_user
 	long add_request_times[3];
 	long update_request_times[3];
 	long remove_request_times[3];
-	byte unknowncc[4];
+	byte add_request_failed[4];
 };
 #pragma pack(pop)
 
@@ -133,7 +133,7 @@ void network_session_interface_clear_user_slot(long index)
 		g_network_session_interface_globals.users[i].add_request_times[index] = 0;
 		g_network_session_interface_globals.users[i].update_request_times[index] = 0;
 		g_network_session_interface_globals.users[i].remove_request_times[index] = 0;
-		g_network_session_interface_globals.users[i].unknowncc[index] = 0;
+		g_network_session_interface_globals.users[i].add_request_failed[index] = 0;
 	}
 }
 
@@ -317,7 +317,7 @@ long network_session_interface_get_user_state(c_network_game_session *session, l
 				}
 				return 4;
 			}
-			return g_network_session_interface_globals.users[user_index].unknowncc[session->owner_index] ? 3 : 2;
+			return g_network_session_interface_globals.users[user_index].add_request_failed[session->owner_index] ? 3 : 2;
 		}
 		return 1;
 	}
@@ -1026,20 +1026,20 @@ void network_session_interface_add_user(c_network_game_session *session, long us
 	long elapsed = session_interface_time_get() - last;
 	if (SESSION_STATE_IS_LIVE(session->state) && (session->member_count > session->max_member_count || session->player_count + 1 > session->max_player_count))
 	{
-		user->unknowncc[owner] = true;
+		user->add_request_failed[owner] = true;
 	}
 	else if (elapsed >= g_network_configuration.player_add_retry_time)
 	{
 		if (network_session_player_add(session, user_index, (const dword *)&user->xuid, user->controller_index, user->properties, user->voice_flags))
 			user->add_request_times[owner] = session_interface_time_get();
 		else
-			user->unknowncc[owner] = true;
+			user->add_request_failed[owner] = true;
 	}
 	else
 	{
 		if (((s_session_user_reservation *)session->refused_players)[user_index].valid &&
 			!memcmp(&user->xuid, &((s_session_user_reservation *)session->refused_players)[user_index].xuid, sizeof(XUID)))
-			user->unknowncc[owner] = true;
+			user->add_request_failed[owner] = true;
 	}
 }
 
@@ -1502,7 +1502,7 @@ struct s_session_membership_view
     long field_0;
     long field_4;
     long member_count;
-    s_session_member field_c[16];
+    s_session_member members[16];
     long player_count;
     dword player_mask;
     s_network_session_player players[16];
@@ -1513,7 +1513,7 @@ struct s_session_membership_view
 struct s_session_member_map_status_view
 {
  byte unknown00[0xac];
- long field_ac[16];
+ long hopper_map_status[16];
  byte unknownec[0x20];
 };
 // Returns 0 if the session's party may enter the matchmaking hopper, or the number of the reason why not.
@@ -1555,10 +1555,10 @@ long network_session_check_hopper_eligibility(c_network_game_session *session, l
   }
  for (long member = 0; member < local_0->member_count; member++)
  {
-  const s_session_member_map_status_view *entry = (const s_session_member_map_status_view *)&local_0->field_c[member];
-  if (entry->field_ac[local_1] != 1)
+  const s_session_member_map_status_view *entry = (const s_session_member_map_status_view *)&local_0->members[member];
+  if (entry->hopper_map_status[local_1] != 1)
   {
-   long state = entry->field_ac[local_1];
+   long state = entry->hopper_map_status[local_1];
    if (!state)
     result = 14;
    else

@@ -23,8 +23,8 @@ struct s_new_hud_anchor_view
 struct s_hud_lock_anchor_view
 {
 	byte unknown00[0xad];
-	bool flag_ad;
-	bool flag_ae;
+	bool is_locking_on;
+	bool has_target_lock;
 	byte unknown0af[0xb4 - 0xaf];
 	point3f position;
 };
@@ -106,7 +106,7 @@ void new_hud_get_anchor_position(long a, point2f *point)
 	default:
 	{
 		s_hud_lock_anchor_view *anchor = (s_hud_lock_anchor_view *)((s_new_hud_anchor_view *)g_new_hud_state)->anchor;
-		if (anchor->flag_ad || anchor->flag_ae)
+		if (anchor->is_locking_on || anchor->has_target_lock)
 		{
 			point3f transformed;
 			transform4x3f_apply_point((transform4x3f const *)&g_render_view_storage.projection.camera, &anchor->position, &transformed);

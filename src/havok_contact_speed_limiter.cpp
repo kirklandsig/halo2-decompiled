@@ -174,7 +174,7 @@ struct s_havok_contact_collidable
 struct s_havok_new_contact_state
 {
 	char unknown0[0xc];
-	long field_c;
+	long restitution;
 };
 
 // a contact the world reports: its two collidables
@@ -248,7 +248,7 @@ void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contac
 			hkVector4 velocity;
 			velocity.m_quad = _mm_mul_ps(_mm_shuffle_ps(single, single, 0), ((hkRigidBody *)entity)->m_motion->m_linear_velocity.m_quad);
 			((s_havok_body_motion_control *)entity)->havok_body_set_linear_velocity(velocity);
-			contact->state->field_c = 0;
+			contact->state->restitution = 0;
 		}
 	}
 	if (contact->second->shape->slot_5() == 0x17)
@@ -266,7 +266,7 @@ void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contac
 			hkVector4 velocity;
 			velocity.m_quad = _mm_mul_ps(_mm_shuffle_ps(single, single, 0), ((hkRigidBody *)entity)->m_motion->m_linear_velocity.m_quad);
 			((s_havok_body_motion_control *)entity)->havok_body_set_linear_velocity(velocity);
-			contact->state->field_c = 0;
+			contact->state->restitution = 0;
 		}
 	}
 }

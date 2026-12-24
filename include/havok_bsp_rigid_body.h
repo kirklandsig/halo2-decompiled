@@ -35,14 +35,14 @@ class c_havok_wrapped_ray_target;
 class c_havok_child_shape_wrapper : public c_shape_query_base
 {
 public:
-	union { c_havok_reference_counted *field_c; c_havok_wrapped_ray_target *target; };
+	union { c_havok_reference_counted *wrapped_shape; c_havok_wrapped_ray_target *target; };
 	c_havok_child_shape_wrapper() {}
 	explicit c_havok_child_shape_wrapper(s_havok_child_wrapper_info const &info);
 	explicit c_havok_child_shape_wrapper(c_havok_reference_counted *child)
 		: c_shape_query_base(1)
 	{
 		user_value = 0;
-		field_c = child;
+		wrapped_shape = child;
 		child->reference_count++;
 	}
 
@@ -63,6 +63,6 @@ public:
 };
 
 typedef char assert_child_holder_size[(sizeof(c_havok_child_shape_wrapper) == 0x10) ? 1 : -1];
-typedef char assert_child_holder_child[(offsetof(c_havok_child_shape_wrapper, field_c) == 0xc) ? 1 : -1];
+typedef char assert_child_holder_child[(offsetof(c_havok_child_shape_wrapper, wrapped_shape) == 0xc) ? 1 : -1];
 
 #endif

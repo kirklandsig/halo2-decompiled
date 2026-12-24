@@ -98,11 +98,11 @@ struct s_network_configuration
 	long player_bandwidth_thresholds[17];
 	long host_bandwidth_caps[17];
 	long minimum_host_player_count;
-	long valuecc;
+	long minimum_host_upload;
 	long minimum_host_download;
 	long host_bandwidth_margin;
 	long search_upload_threshold;
-	long valuedc;
+	long search_download_threshold;
 	long minimum_relay_upload;
 	long minimum_relay_download;
 	s_network_configuration_levels levels[2];
@@ -178,7 +178,7 @@ struct s_network_configuration
 	real full_relevance_cosine;
 	real minimum_facing_cosine;
 	real nearby_relevance_radius;
-	long valuecdc;
+	long quality_level_count;
 	union
 	{
 		struct
@@ -186,11 +186,11 @@ struct s_network_configuration
 			long best_delay_time;
 			long worst_delay_time;
 			long best_packet_rate;
-			long valuecec;
+			long worst_packet_rate;
 			long best_receive_rate;
 			long worst_receive_rate;
 			long best_loss_percent;
-			long valuecfc;
+			long worst_loss_percent;
 		};
 		long quality_ranges[4][2];
 	};

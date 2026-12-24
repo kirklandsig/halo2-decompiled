@@ -89,7 +89,7 @@ struct s_slot_handler
 	short kind;
 	long mask;
 	long disabled_decision_stamp;
-	long unknownc;
+	long running_stamp;
 	t_slot_priority priority;
 	union
 	{
@@ -160,7 +160,7 @@ struct s_tag_element
 	byte unknown98[0xa4 - 0x98];
 	real crouch_damage_threshold;
 	real minimum_crouch_time;
-	real unknownac;
+	real maximum_crouch_time;
 	short obstacle_ignore_priority;
 	byte unknownb2[0xb4 - 0xb2];
 };
@@ -445,7 +445,7 @@ struct s_slot_object_view
 	byte unknownab[0xb2 - 0xab];
 	byte ai_flags;
 	byte unknownb3[0xec - 0xb3];
-	real unknownec;
+	real body_vitality;
 	real shield_vitality;
 	byte unknownf4[0x100 - 0xf4];
 	real recent_body_damage;

@@ -150,8 +150,8 @@ struct s_actor_body_visit_state
     short wait_ticks;
     short timeout_ticks;
     short field_8;
-    bool field_a;
-    bool field_b;
+    bool has_requested_line;
+    bool has_move_goal;
     long field_c;
     s_path_node_position destination;
     long sector_index;
@@ -181,8 +181,8 @@ bool __stdcall actor_behavior_enemy_body_start(long actor_index, s_slot *slot)
     local_3->destination = local_2->location;
     long local_7 = *(long *)((byte *)local_2 + 0x44);
     local_3->sector_index = local_7;
-    local_3->field_a = false;
-    local_3->field_b = false;
+    local_3->has_requested_line = false;
+    local_3->has_move_goal = false;
     return true;
 }
 
@@ -314,8 +314,8 @@ bool __stdcall actor_behavior_ally_body_start(long actor_index, s_slot *slot)
         local_0->field_8 = 2;
         local_0->destination = local_4->location;
         local_0->sector_index = *(long *)((byte *)local_4 + 0x44);
-        local_0->field_a = false;
-        local_0->field_b = false;
+        local_0->has_requested_line = false;
+        local_0->has_move_goal = false;
         long local_8 = actor_get(actor_index)->unit_index;
         if (local_8 != NONE)
             vocalization_request(0x62, local_8, local_3->object_index, NONE, NONE, NULL);
@@ -389,7 +389,7 @@ short __stdcall actor_behavior_regroup_evaluate(long actor_index, s_slot *slot, 
 bool __stdcall actor_behavior_postcombat_start(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_slot_64_data *state = (s_slot_64_data *)slot->unknownc;
+	s_slot_64_data *state = (s_slot_64_data *)slot->local_variables;
 	real seconds = random_real_between(&g_random_seeds->deterministic_seed, NULL, 0, 10.0f, 15.0f);
 
 	actor_request_unit_vocalization(actor_index, 0x61);

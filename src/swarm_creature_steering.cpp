@@ -79,7 +79,7 @@ struct s_swarm_steering_distances
 	real field_0;
 	real scatter_distance;
 	real field_8;
-	real field_c;
+	real minimum_hold_distance;
 	real maximum_hold_distance;
 };
 
@@ -220,7 +220,7 @@ void __stdcall swarm_creature_update_steering(long arg_0, long arg_1)
 							if (local_3->current_wander_x < 0.0f) local_3->current_wander_x = 0.0f;
 							if (local_3->previous_wander_x < 0.0f) local_3->previous_wander_x = 0.0f;
 						}
-						else if (local_22 < local_2->field_c)
+						else if (local_22 < local_2->minimum_hold_distance)
 						{
 							local_3->movement_input = *g_real_math_backward3d;
 							if (local_3->current_wander_x > 0.0f) local_3->current_wander_x = 0.0f;

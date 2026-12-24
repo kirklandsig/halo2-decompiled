@@ -60,7 +60,7 @@ struct s_shared_sighting_joint
 	byte unknown8e[2];
 	real last_detection_time;
 	s_prop_sighting search_target;
-	real unknownac;
+	real search_direction_time;
 	vector3f search_direction;
 };
 
@@ -129,7 +129,7 @@ long __stdcall actor_behavior_share_sightings_join(long actor_index, s_slot *slo
 					element->invitation_wait_ticks = 0;
 					element->object_index = node->object_index;
 					element->last_detection_time = -1.0f;
-					element->unknownac = -1.0f;
+					element->search_direction_time = -1.0f;
 				}
 				else if (clump_can_announce_search(node->prop_index, actor_index, actor->clump_object_index))
 				{
@@ -143,9 +143,9 @@ long __stdcall actor_behavior_share_sightings_join(long actor_index, s_slot *slo
 				}
 				if (length_sq3f(&view->search_direction) > 0.0f)
 				{
-					if (element->unknownac == -1.0f || (real)view->last_detection_time > element->unknownac)
+					if (element->search_direction_time == -1.0f || (real)view->last_detection_time > element->search_direction_time)
 					{
-						element->unknownac = (real)view->last_detection_time;
+						element->search_direction_time = (real)view->last_detection_time;
 						element->search_direction = view->search_direction;
 					}
 				}
@@ -264,7 +264,7 @@ short __stdcall actor_behavior_share_sightings_evaluate(long actor_index, s_slot
 			{
 				if (joint->last_detection_time != -1.0f)
 					view->search_target = joint->search_target;
-				if (joint->unknownac != -1.0f)
+				if (joint->search_direction_time != -1.0f)
 					view->search_direction = joint->search_direction;
 			}
 		}

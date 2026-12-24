@@ -50,7 +50,7 @@ struct s_sound_class_spatialization
 	};
 	real angle;
 	real voice_gain;
-	real valuec;
+	real nonspatial_gain;
 };
 
 struct s_sound_class_view
@@ -80,7 +80,7 @@ struct s_sound_spatialization_view
 	dword flags;
 	real voice_gain;
 	real nonspatial_gain;
-	long valuec;
+	long left_gain;
 	long right_gain;
 };
 

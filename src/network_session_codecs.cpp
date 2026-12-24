@@ -266,11 +266,11 @@ struct s_session_packet
 	byte unknown8c[0x18];
 	dword team_scoring;
 	dword team_respawn_mode;
-	dword fieldac;
+	dword betrayal_penalty_time;
 	byte unknownb0[4];
 	dword team_limit;
 	byte unknownb8[0x14];
-	char fieldcc[12];
+	char vehicle_and_weapon_settings[12];
 	byte unknownd8[0x18];
 	union
 	{
@@ -327,20 +327,20 @@ void __stdcall game_variant_encode(s_bitstream *stream, void *part)
 		STREAM_WRITE_RANGE(stream, packet->shield_mode, 2);
 		STREAM_WRITE_RANGE(stream, packet->team_scoring, 2);
 		STREAM_WRITE_RANGE(stream, packet->team_respawn_mode, 2);
-		stream_write_checked(stream, packet->fieldac, 16);
+		stream_write_checked(stream, packet->betrayal_penalty_time, 16);
 		STREAM_WRITE_RANGE(stream, packet->team_limit, 8);
-		STREAM_WRITE_RANGE(stream, packet->fieldcc[0], 3);
-		STREAM_WRITE_RANGE(stream, packet->fieldcc[1], 7);
-		STREAM_WRITE_RANGE(stream, packet->fieldcc[2], 7);
-		STREAM_WRITE_RANGE(stream, packet->fieldcc[3], 4);
-		STREAM_WRITE_RANGE(stream, packet->fieldcc[4], 4);
-		STREAM_WRITE_RANGE(stream, packet->fieldcc[5], 4);
-		STREAM_WRITE_RANGE(stream, packet->fieldcc[6], 6);
-		STREAM_WRITE_RANGE(stream, packet->fieldcc[7], 6);
-		STREAM_WRITE_RANGE(stream, packet->fieldcc[8], 0x13);
-		STREAM_WRITE_RANGE(stream, packet->fieldcc[9], 3);
-		STREAM_WRITE_RANGE(stream, packet->fieldcc[10], 0x14);
-		STREAM_WRITE_RANGE(stream, packet->fieldcc[11], 0x14);
+		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[0], 3);
+		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[1], 7);
+		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[2], 7);
+		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[3], 4);
+		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[4], 4);
+		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[5], 4);
+		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[6], 6);
+		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[7], 6);
+		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[8], 0x13);
+		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[9], 3);
+		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[10], 0x14);
+		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[11], 0x14);
 
 		switch (packet->type)
 		{
@@ -710,7 +710,7 @@ void network_session_choose_best_host(long current, const s_member_quality_colle
 		const s_member_quality_entry *entry = &collection->entries[i];
 		if ((!g_network_configuration.is_strict_nat_restricted || entry->kind != 3) &&
 			entry->first >= g_network_configuration.minimum_host_download &&
-			entry->second >= g_network_configuration.valuecc &&
+			entry->second >= g_network_configuration.minimum_host_upload &&
 			entry->mask == (dword)((1 << count) - 1) &&
 			entry->second >= best_second + g_network_configuration.host_bandwidth_margin)
 		{
@@ -746,7 +746,7 @@ struct s_session_description_payload
 	short uses_local_transport;
 	long protocol;
 	long build;
-	long fieldc;
+	long compatible_build;
 	long language;
 	byte session_id[8];
 	byte session_key[16];
@@ -777,7 +777,7 @@ void matchmaking_session_encode(s_bitstream *stream, const s_session_description
 	stream_write_checked(stream, message->uses_local_transport, 2);
 	stream_write_checked(stream, message->protocol, 3);
 	stream_write_checked(stream, message->build + 1, 16);
-	stream_write_checked(stream, message->fieldc + 1, 16);
+	stream_write_checked(stream, message->compatible_build + 1, 16);
 	stream_write_checked(stream, message->language, 4);
 	bitstream_write_buffer(stream, message->session_id, 64);
 	bitstream_write_buffer(stream, message->session_key, 128);
@@ -836,20 +836,20 @@ bool game_variant_decode(s_bitstream *stream, void *part)
 		SESSION_READ_RANGE(packet->shield_mode, dword, 2);
 		SESSION_READ_RANGE(packet->team_scoring, dword, 2);
 		SESSION_READ_RANGE(packet->team_respawn_mode, dword, 2);
-		packet->fieldac = (dword)bitstream_read_number(stream, 16);
+		packet->betrayal_penalty_time = (dword)bitstream_read_number(stream, 16);
 		SESSION_READ_RANGE(packet->team_limit, dword, 8);
-		SESSION_READ_RANGE(packet->fieldcc[0], char, 3);
-		SESSION_READ_RANGE(packet->fieldcc[1], char, 7);
-		SESSION_READ_RANGE(packet->fieldcc[2], char, 7);
-		SESSION_READ_RANGE(packet->fieldcc[3], char, 4);
-		SESSION_READ_RANGE(packet->fieldcc[4], char, 4);
-		SESSION_READ_RANGE(packet->fieldcc[5], char, 4);
-		SESSION_READ_RANGE(packet->fieldcc[6], char, 6);
-		SESSION_READ_RANGE(packet->fieldcc[7], char, 6);
-		SESSION_READ_RANGE(packet->fieldcc[8], char, 0x13);
-		SESSION_READ_RANGE(packet->fieldcc[9], char, 3);
-		SESSION_READ_RANGE(packet->fieldcc[10], char, 0x14);
-		SESSION_READ_RANGE(packet->fieldcc[11], char, 0x14);
+		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[0], char, 3);
+		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[1], char, 7);
+		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[2], char, 7);
+		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[3], char, 4);
+		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[4], char, 4);
+		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[5], char, 4);
+		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[6], char, 6);
+		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[7], char, 6);
+		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[8], char, 0x13);
+		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[9], char, 3);
+		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[10], char, 0x14);
+		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[11], char, 0x14);
 
 		switch (packet->type)
 		{

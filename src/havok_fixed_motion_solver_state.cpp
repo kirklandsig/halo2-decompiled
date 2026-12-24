@@ -49,7 +49,7 @@ void c_havok_keyframed_motion::set_source(c_havok_keyframed_motion *new_source)
 	source = new_source;
 	if (new_source)
 	{
-		field_c = new_source->field_c;
+		sweep_radius = new_source->sweep_radius;
 		local_centre_inverse_mass = new_source->local_centre_inverse_mass;
 		local_centre_inverse_mass.m128_f32[3] = 0.0f;
 		world_centre_and_fraction = new_source->world_centre_and_fraction;

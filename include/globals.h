@@ -365,7 +365,7 @@ struct s_sequence_globals
 	long stage;
 	long retry_delay_ticks;
 	long start_time;
-	short unknownc;
+	short safe_check_count;
 	long blocking_object_index;
 };
 
@@ -1337,7 +1337,7 @@ struct s_player_control_globals_view
 	};
 	union
 	{
-		dword flagsc;
+		dword input_lock_mask;
 		s_player_control_flags bitsc;
 	};
 	dword look_restrictions;

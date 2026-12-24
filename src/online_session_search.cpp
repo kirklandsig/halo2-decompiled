@@ -704,9 +704,9 @@ void __stdcall session_search_score_and_sort(s_session_search *search)
 			entry->match_score = (long)(entry->match_score + bounded * g_network_configuration.session_age_weight);
 			if (has_details)
 			{
-				if ((SEARCH_LONG(details, 0x54) < g_network_configuration.valuedc ||
+				if ((SEARCH_LONG(details, 0x54) < g_network_configuration.search_download_threshold ||
 					SEARCH_LONG(details, 0x58) < g_network_configuration.search_upload_threshold) &&
-					SEARCH_LONG(search, 0x58) >= g_network_configuration.valuedc &&
+					SEARCH_LONG(search, 0x58) >= g_network_configuration.search_download_threshold &&
 					SEARCH_LONG(search, 0x5c) >= g_network_configuration.search_upload_threshold)
 					entry->match_score += g_network_configuration.host_upgrade_bonus;
 				entry->match_score += g_network_configuration.language_scores[SEARCH_LONG(search, 0x6c)][SEARCH_LONG(details, 0x14)];

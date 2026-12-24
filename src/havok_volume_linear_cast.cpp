@@ -20,7 +20,7 @@ struct s_havok_world_cast_settings
 	long dispatcher;
 	long collision_filter;
 	long contact_margin;
-	long field_c;
+	long step_settings;
 };
 
 // the cast as the shape functions take it (src/havok_linear_cast_path.cpp)
@@ -97,7 +97,7 @@ void c_havok_linear_cast_volume::havok_transform_volume_linear_cast(__m128 const
 	to->dispatcher = from->dispatcher;
 	to->collision_filter = from->collision_filter;
 	to->contact_margin = from->contact_margin;
-	to->field_c = from->field_c;
+	to->step_settings = from->step_settings;
 	input.set(&path, *(long const *)&cast->tolerance);
 	*(long *)input.minimum_approach = cast->minimum_approach;
 	s_havok_linear_cast_dispatcher *dispatcher = world->dispatcher;

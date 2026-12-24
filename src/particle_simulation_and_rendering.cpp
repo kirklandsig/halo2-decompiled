@@ -60,7 +60,7 @@ struct s_particle_sort_record
 	short subkey;
 	short vertex_shader_variant;
 	short field_a;
-	long field_c;
+	long geometry_key;
 	long shader_block;
 	long shader_context;
 };
@@ -106,7 +106,7 @@ bool __stdcall particle_fill_sort_record(long tag_index, long unused, long first
 	out->vertex_shader_variant = 7;
 	out->shader_context = 0;
 	out->subkey = value;
-	out->field_c = NONE;
+	out->geometry_key = NONE;
 	return true;
 }
 

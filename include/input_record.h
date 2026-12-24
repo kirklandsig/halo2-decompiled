@@ -48,7 +48,7 @@ struct s_input_record
 	dword start_time;
 	byte has_end_time;
 	byte unknown09[3];
-	dword valuec;
+	dword end_time;
 	s_input_device_view devices[4][4];
 	s_input_entry entries[4][4];
 	s_input_counter groups[16][0x1b5];
@@ -117,7 +117,7 @@ struct s_input_update
 	dword start_time;
 	byte is_final;
 	byte unknown09[3];
-	dword valuec;
+	dword end_time;
 	s_device_update devices[4][4];
 	s_entry_update entries[4][4];
 	s_counter_group_update groups[16];

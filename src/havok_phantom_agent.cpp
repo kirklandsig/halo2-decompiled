@@ -28,7 +28,7 @@ public:
 
 	long field_4;
 	long field_8;
-	long field_c;
+	long root_a;
 	long root_b;
 	c_havok_phantom_overlap_listener *side_a;
 	c_havok_phantom_overlap_listener *side_b;
@@ -44,11 +44,11 @@ void c_havok_phantom_agent_view::havok_phantom_agent_cleanup()
 {
 	if (type_a == 0x16)
 	{
-		side_a->slot11(field_c, root_b);
+		side_a->slot11(root_a, root_b);
 	}
 	if (type_b == 0x16)
 	{
-		side_b->slot11(root_b, field_c);
+		side_b->slot11(root_b, root_a);
 	}
 	slot0(1);
 }

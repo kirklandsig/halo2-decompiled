@@ -91,7 +91,7 @@ struct s_havok_solver_step_parameters
 	float field_0;
 	float error_scale;
 	float velocity_scale;
-	float field_c;
+	float friction_scale;
 	char unknown10[8];
 	float coupling_scale;
 	long iteration_count;
@@ -128,10 +128,10 @@ public:
 	s_havok_pointers array_a8;
 	s_havok_pointers array_b4;
 	long final_post_simulation_listener;
-	union { c_havok_world_broadphase *axis_sweep; c_havok_referenced_object *counted_c4; };
-	union { s_havok_collision_dispatcher *dispatcher; c_havok_referenced_object *counted_c8; };
+	union { c_havok_world_broadphase *axis_sweep; c_havok_referenced_object *axis_sweep_reference; };
+	union { s_havok_collision_dispatcher *dispatcher; c_havok_referenced_object *dispatcher_reference; };
 	s_havok_collision_query_settings *settings;
-	union { c_havok_world_default_filter *settings_owner; c_havok_referenced_object *counted_d0; };
+	union { c_havok_world_default_filter *settings_owner; c_havok_referenced_object *collision_filter_reference; };
 	char unknownd4[0xe0 - 0xd4];
 	__m128 gravity;
 	s_havok_references waiting;
@@ -169,7 +169,7 @@ public:
 	float penetration_limit;
 	float penetration_increment;
 	long minimum_time_fraction;
-	union { c_havok_immovable_body_filter *pair_filter; c_havok_referenced_object *counted_250; };
+	union { c_havok_immovable_body_filter *pair_filter; c_havok_referenced_object *pair_filter_reference; };
 	union { long contact_search_state; c_havok_world_resource_destructor *owned_254; };
 
 	REFERENCED_NEW_WITH_RELEASE(0x2a, s_havok_world_allocation, havok_world_free_storage)

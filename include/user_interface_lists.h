@@ -294,9 +294,9 @@ public:
 	long game_type;
 	long value49a0;
 	long previous_edit_file_index;
-	bool flag_a;
-	bool flag_b;
-	bool flag_c;
+	bool is_edit_mode;
+	bool opens_map_selection;
+	bool refreshes_after_deletion;
 	c_list_item_handler handler;
 };
 
