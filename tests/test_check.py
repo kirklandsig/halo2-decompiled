@@ -3,9 +3,9 @@ import json
 import pytest
 
 from build import Marked
-from check import (Identity, Targets, check_function, check_unique_markers, compare, difference_score, extract,
-                   function_targets, literal_size, masked_offsets, parse_addresses, relative_ok, resolve,
-                   settle_statuses, settle_targets, StandinCalls, targets_summary, write_report)
+from check import (Identity, StandinCalls, Targets, check_function, check_unique_markers, compare, difference_score,
+                   extract, function_targets, index_scale, literal_size, masked_offsets, parse_addresses, relative_ok,
+                   resolve, settle_statuses, settle_targets, targets_summary, write_report)
 from linkmap import LinkMap
 
 MAP = """ Preferred load address is 00400000
@@ -586,6 +586,26 @@ def test_a_field_past_a_symbol_before_or_ahead_of_one_after_is_verified_by_it():
     assert found(0x402028, 0x4e0328)[0] == 'differs'
     # a symbol no rule ties to retail stays unverified
     assert found(0x402024, 0x4e0324)[:2] == ('unverified', 'vtable')
+
+
+def test_the_base_of_an_array_whose_index_does_not_start_at_zero_is_verified_by_the_array():
+    # array[index - 8], 4 bytes each: the field lies 32 bytes ahead of the array, inside another global in our image
+    found = targets(TARGET_MAP.replace('?g_counter@@3JA', '?g_4e0360@@3PAJA')).absolute
+    assert found(0x402008, 0x4e0340)[0] == 'differs'                    # not an indexed read
+    assert found(0x402008, 0x4e0340, 4)[:4] == ('verified', None, 'g_4e0360-0x20', 0x4e0340)
+    assert found(0x402008, 0x4e0344, 4)[0] == 'differs'                 # another distance in retail
+    assert found(0x402006, 0x4e033e, 4)[0] == 'differs'                 # not whole elements
+
+
+@pytest.mark.parametrize('code, scale', [
+    ('8b3c8544000000', 4),    # mov edi, [eax*4 + field]
+    ('0fb70c4544000000', 2),  # movzx ecx, word ptr [eax*2 + field]
+    ('8b3d44000000', 0),      # mov edi, [field]
+    ('8b842444000000', 0),    # mov eax, [esp + field]
+])
+def test_index_scale_reads_the_operand_before_the_field(code, scale):
+    code = bytes.fromhex(code)
+    assert index_scale(code, len(code) - 4) == scale
 
 
 @pytest.mark.parametrize('mine, category', [

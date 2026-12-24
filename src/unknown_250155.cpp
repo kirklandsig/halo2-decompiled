@@ -1686,7 +1686,8 @@ void function_25217b(c_matchmaking_screen *screen, s_widget_event *event)
 	bool show_dialog = function_25142f() < 2 || function_75890(screen->value614) >= 60000;
 	if (show_dialog)
 	{
-		long dialog_id = (function_199ebc() <= function_199f6d()) + 0x8c;
+		long local_player_count = function_199f6d();
+		long dialog_id = (function_199ebc() <= local_player_count) + 0x8c;
 		long user_flags = event ? 1 << event->controller_index : (short)function_1901fc();
 
 		dialog_choice_show(3, dialog_id, 4, user_flags, function_252150, 0, function_252166);

@@ -350,6 +350,7 @@ FLOAT_LITERAL = re.compile(r'__real@([0-9a-f]+)')
 SCALAR = re.compile(r'@[0-4](_N|[CDEFGHIJKMN])[A-D]$')
 SCALAR_SIZES = {'C': 1, 'D': 1, 'E': 1, '_N': 1, 'F': 2, 'G': 2, 'H': 4, 'I': 4, 'J': 4, 'K': 4, 'M': 4, 'N': 8}
 NEARBY = 8  # symbols on each side whose retail addresses may account for a field outside its own symbol
+FIRST_INDEX = 64  # the first index, at most, of an array read as array[index - first]
 
 
 def literal_size(decorated):
@@ -392,7 +393,9 @@ class Targets:
     it unverified, by category (target_category). A field that a rule finds
     different but that lies just past one of the NEARBY symbols before (a
     loop's end pointer), or just ahead of one after, is verified by that
-    symbol's retail address instead. The map gives no sizes, and link-time
+    symbol's retail address instead; so is the field of an indexed read
+    (index_scale) that lies whole elements ahead of an array, as the code of
+    array[index - first] does. The map gives no sizes, and link-time
     code generation leaves static data out of it, so a symbol's extent there
     can run on over unnamed data: an offset at or past the size that a
     marker's row, a constant's name or a scalar's type gives is unverified
@@ -430,7 +433,7 @@ class Targets:
         except ValueError:  # in no section of retail
             return False
 
-    def absolute(self, mine, value):
+    def absolute(self, mine, value, scale=0):
         """(verdict, category of an unverified field, our symbol, the retail
         address expected or None, reach) for an absolute field holding mine in
         our image and value in retail. reach is (symbol, offset) for a nonzero
@@ -438,7 +441,8 @@ class Targets:
         A field the same distance from its symbol's retail address on both
         sides is verified, also past the symbol's end; so is one that a rule
         would find different but that lies the same distance from a nearby
-        symbol's, such as a loop's end pointer past the array before."""
+        symbol's, such as a loop's end pointer past the array before. scale is
+        index_scale's."""
         symbols = self.identity.linkmap.symbols_at(mine)
         if not symbols:
             return 'unverified', 'no symbol', f'{mine:#x}', None, None
@@ -464,6 +468,12 @@ class Targets:
             near = 2 * start - end <= mine < 2 * end - start
             if other_base is not None and near and other_base + mine - other.va == value:
                 return 'verified', None, _label(other, mine - other.va), value, None
+        if scale:  # array[index - first]: the field is the array's address less first elements
+            for other in self.identity.linkmap.around(s, FIRST_INDEX * scale):
+                other_base, ahead = self.retail_address(other), other.va - mine
+                if (other_base is not None and 0 < ahead <= FIRST_INDEX * scale and ahead % scale == 0
+                        and other_base - ahead == value):
+                    return 'verified', None, _label(other, -ahead), value, None
         if size is not None and offset >= size:
             return 'unverified', "past a symbol's end", name, None, None
         if literal:
@@ -479,6 +489,14 @@ class Targets:
         return verdict, 'call' if verdict == 'unverified' else None, name, expected, None
 
 
+def index_scale(code, k):
+    """The scale (2, 4 or 8) of the memory operand [index*scale + field] whose
+    address field is at k, 0 for any other field."""
+    if k < 3 or code[k - 2] & 0xC7 != 0x04 or code[k - 1] & 7 != 5 or code[k - 1] >> 3 & 7 == 4:
+        return 0
+    return (0, 2, 4, 8)[code[k - 1] >> 6]
+
+
 def function_targets(full, start, theirs, theirs_va, absolute, relative, targets):
     """Where the address fields that leave a function lead (see Targets): a
     list of (offset, retail's value or target, verdict, category, our symbol,
@@ -490,7 +508,7 @@ def function_targets(full, start, theirs, theirs_va, absolute, relative, targets
     found = []
     for k in sorted(field_starts(start, size, absolute)):
         if not points_inside(ours, start, theirs, theirs_va, k):
-            found.append((k, _dword(theirs, k), *targets.absolute(_dword(ours, k), _dword(theirs, k))))
+            found.append((k, _dword(theirs, k), *targets.absolute(_dword(ours, k), _dword(theirs, k), index_scale(ours, k))))
     for k in sorted(field_starts(start, size, relative)):
         mine, target = relative_targets(ours, start, theirs, theirs_va, k)
         if not start <= mine < start + len(ours):

@@ -46,11 +46,11 @@ class Recorder(check.Targets):
         super().__init__(identity, image, retail)
         self.found = []  # (symbol key, implied retail base) of the function being read
 
-    def absolute(self, mine, value):
+    def absolute(self, mine, value, scale=0):
         symbols = self.identity.linkmap.symbols_at(mine)
         for key in symbol_keys(symbols):
             self.found.append((key, (value - (mine - symbols[0].va)) & 0xFFFFFFFF))
-        return super().absolute(mine, value)
+        return super().absolute(mine, value, scale)
 
 
 def symbol_keys(symbols):
