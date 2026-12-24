@@ -210,12 +210,6 @@ __inline void quaternion_rotate_point(
 	out->z = v->z * m + cz * w2 + d * q->k;
 }
 
-// Matched (M3 lane 8 r253, plain check): the parameters are declared (a, out, b). Retail's convention is the same
-// either way (`out` in EDX, both operands on the stack), but the body is not: the rotation's first component is read
-// straight through `a`, so in the inlined rotate it ranks by `a`'s place in the parameter list. With `a` declared
-// first it ranks above the point's z, which gives retail's dot order (j, i, k) and `q.i * v.z`; declared second it
-// tied with z and both came out the other way (8). The callers 0x107ed0 and 0x27a100 keep their byte match with the
-// call arguments reordered, and 0xe01d0's count does not move.
 // @retail 0x11dbb0
 void function_11dbb0(
 	real_quaternion_transform const *a,
@@ -250,11 +244,6 @@ void function_11dbb0(
 	out->position.z = a->position.z + out->position.z;
 }
 
-// Matched (M3 lane 16 r199, plain check): the rotate helper with a named square and dot and w2 after d (the order
-// of its matched vector twin in src/unknown_141590.cpp), `out->scale` stored between the two position scalings, and
-// the negation written on the position members like the rotation.w line. Retail delays the scale store to just
-// ahead of the last z store, which it can only do when the negation's accesses go through `out` itself: through
-// point3f_scale's pointer parameters the store stays ahead of the -1 load (9), and with the scale stored last 2.
 // @retail 0x11dd80
 void function_11dd80(
 	real_quaternion_transform const *in,
@@ -288,8 +277,6 @@ vector2f *function_11df30(
 	return angles;
 }
 
-// Matched with one exit (the two-return form is 37). Its callers then expand it in other places: 0x1a8fa0 keeps its
-// calls with a flag in place of its goto.
 // @retail 0x11e000
 real function_11e000(
 	point3f const *b,
@@ -321,13 +308,6 @@ PRIVATE inline real function_11e5e1(vector3f const *arg_0, vector3f const *arg_1
 	return arg_0->i * arg_1->i + arg_0->j * arg_1->j + arg_0->k * arg_1->k;
 }
 
-// Matched in a full build with stand-in SDK headers (was 10): the delta is computed in i, j, k order and the
-// file-local dot helper adds its terms in i, j, k order.
-// Before:
-// score 10 (was 28): the delta components are computed i, k, j and the
-// commutative 0x11e5e1 dot product is called as (&delta, &d); both change the
-// SSE register schedule. The residual is the y/z XMM pair (xmm4/xmm5) and the
-// schedule that follows it.
 // @retail 0x11e5e0
 bool function_11e5e0(
 	point3f const *segment_start,
@@ -440,20 +420,6 @@ PRIVATE __forceinline void parallel_parameters_11ea30(vector3f const *u, vector3
 		*tb = 0.0f;
 }
 
-// Matched (was 23): the parallel arm is an inline helper shared with 0x11e130 that writes both parameters through
-// its out-pointers (one dot text at every site), and the final test compares the squared distance against
-// `radius * radius`.
-// Before:
-// score 23 (was 652) in a full build with stand-in SDK headers: the cross and the point helpers write through
-// out-pointers instead of returning vectors by value (the by-value forms were built as 21 dword copy pairs, frame
-// 0x28 against retail's 0x1c), cross and dot are interleaved as in 0x11e130, the delta is computed before the
-// normal, and the final difference has its own local. Left: the sum order of dot(u, delta) in the parallel arm and
-// `radius * radius`, which retail computes last.
-// Gemini GB r19 (held as a patch, coordinator review): MATCH for 0x11ea30 and 0x11e130 with cross3f in place of the
-// file's cross copies, one point helper for both functions, the final test as `dot <= radius * radius`, vv grouped as
-// i + (j + k), and a second dot helper (k, j, i accumulated) used only for the parallel arm's start while the shared
-// one names its three products. Two dot texts picked per call site are per-site twins, so the match is not kept;
-// one dot text for every caller is needed.
 // @retail 0x11ea30
 long function_11ea30(point3f const *a, vector3f const *u, point3f const *b, vector3f const *v, real radius)
 {
@@ -541,11 +507,6 @@ real function_11e6f0(
 	}
 }
 
-// score 0 (was 109): MATCH (Gemini lane GA r31). The 2D projections go through the existing
-// decal_project_point_17d9a0 (defined in unknown_17d9a0.cpp, declared here), their cross products through
-// cross_product2d and the normal through the existing cross_out_11ea30; built on GA r19's held 27 form and the
-// measurements of lanes 12 and 7 (the declaration and statement order and the operands of the two tests are kept on
-// the byte match).
 // @retail 0x11e800
 bool function_11e800(point3f const *p, point3f const *a, point3f const *b, point3f const *c, real *u, real *v)
 {
@@ -640,13 +601,6 @@ PRIVATE __forceinline void point_11e130(point3f const *origin, vector3f const *d
 	out->z = direction->k * parameter + origin->z;
 }
 
-// Matched (was 24): the parallel arm is the inline helper shared with 0x11ea30, which writes both parameters
-// through its out-pointers.
-// Before:
-// score 24 (was 243) in a full build with stand-in SDK headers: the delta between the points is computed before the
-// normal's cross product, which shifts every product's operand order to retail's, and the final difference has its
-// own local instead of reusing delta. Left: cross_a's j row (retail copies delta.k and folds [v.i]) and the sum
-// order of dot(u, delta) in the parallel arm.
 // @retail 0x11e130
 real function_11e130(point3f const *a, vector3f const *u, point3f const *b, vector3f const *v)
 {

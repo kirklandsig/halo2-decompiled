@@ -109,9 +109,6 @@ short __stdcall function_1be6e0(long actor_index, s_slot *slot, bool active)
 }
 
 /* where the actor goes to reach the object */
-// score 46 (was 46): the point argument travels on the stack here and in EAX
-// in retail, because function_26fc80 takes its point argument in EBX in
-// retail and on the stack in our build.
 // @retail 0x1be410
 bool function_1be410(point3f *point, long actor_index, long object_index)
 {
@@ -205,9 +202,6 @@ static c_slot_mask_initializer initialize_mask_47ed58(g_47ed58.head.mask, g_46fb
 
 bool function_1f8160(long actor_index, signed char const *types, point3f const *target, bool force);
 
-// score 36 (was 36): the point argument is passed to function_1be410 on the
-// stack here and in EAX in retail, which moves the stores of the slot state
-// around as well.
 // @retail 0x1be8f0
 void __stdcall function_1be8f0(long actor_index, s_slot *slot)
 {

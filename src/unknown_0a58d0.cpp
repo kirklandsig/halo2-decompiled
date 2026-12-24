@@ -10,12 +10,6 @@
 
 // The serializer and initializer now use the complete stream and state-output
 // interfaces at their definitions, declarations, and callers.
-#if 0
-void scenario_object_name_encode(long object_name, s_bitstream *stream);
-__declspec(noinline) void *function_122c10(long group_tag, long tag_index);
-void function_11df60(vector3f const *rotation, vector3f *forward, vector3f *up);
-
-#endif
 void scenario_object_name_encode(long object_name, s_bitstream *stream);
 // @retail 0xa6660
 void __stdcall function_a6660(s_entity_info const *info, s_bitstream *stream)
@@ -38,10 +32,6 @@ void __stdcall function_a6660(s_entity_info const *info, s_bitstream *stream)
 		stream_write_checked(stream, fields[0xe], 4);
 	}
 }
-#if 0
-
-
-#endif
 __declspec(noinline) void *function_122c10(long group_tag, long tag_index);
 void function_11df60(vector3f const *rotation, vector3f *forward, vector3f *up);
 struct s_z_initial_placement_type
@@ -136,9 +126,6 @@ bool function_a5bd0(s_entity_info const *info, s_z_initial_state *state)
 	}
 	return result;
 }
-#if 0
-
-#endif
 
 /* the entity an index stands for, or none when its salt is stale; retail
    has no copy of its own (LTCG inlines it everywhere), and inlining it from
@@ -157,27 +144,6 @@ s_simulation_entity *simulation_entity_try_get(s_simulation_entity_table *table,
    0xa3a20. With simulation_entity_try_get as it is now, the body is otherwise
    the same as retail's (the null test after the identifier comparison
    included). */
-// Disabled: round 18 reactivation after new event callers still breaks a3a20 and other matched entity callers; EDX input versus retail ECX
-// Disabled: round 35: five new fruitless trials, 15 differences; EDX input versus retail ECX loses eleven matched callers
-#if 0
-// Retail 0xa58d0
-long function_a58d0(long entity_index)
-{
-	long object_index = NONE;
-	if (entity_index != NONE)
-	{
-		s_simulation_world_view *world = (s_simulation_world_view *)g_4cf77c;
-		s_simulation_entity *entity = simulation_entity_try_get(&world->database->table, entity_index);
-		if (entity)
-		{
-			s_entity_definitions *definitions = (s_entity_definitions *)g_4cf784;
-			if (definitions->definitions[entity->type]->v7((s_entity *)entity) && entity->object_index != NONE)
-				object_index = entity->object_index;
-		}
-	}
-	return object_index;
-}
-#endif
 
 
 struct s_z_entity_flags
@@ -836,29 +802,6 @@ PRIVATE inline bool z_state_real_valid(real value)
 // Long, unsigned long and int first-count locals all match; an unsigned short local gives 37 and a
 // byte second-count local gives 9.
 // Earlier forms (before the 0x195240 argument
-// score 9 (was 9): the two mask-count arguments are extended into ECX/EDX where retail
-// uses EAX (so the first word store comes after the second count load), and the bound test
-// holds the size in EAX where retail uses ECX. Earlier forms (before the 0x195240 argument
-// fix, at 154/146): scoped inline depth zero 610; scoped global optimization off 368; decode
-// cursor/countdown cursor 161/161; final native acceptance 155; mask-width reference 146;
-// native external record 154; record/plain result and plain sticky predicates 289; external
-// flags reference 154; decoder/classifier noinline declarations 465/349; unsigned ordinal 154;
-// position/vector/scale/scalar field bindings 146 each; wide/byte sticky validity 352/146;
-// decoder exits/lower-first 146/295; finite classifier 243; exponent extraction 146; decoded
-// region count/state 146/146; native long/byte first validation 146/146; range-first and
-// stream-last decoder inputs 146; short encoding count 146; unsigned native limit 460;
-// scalar code input/lifetimes, field reference/pointer outputs 146 each; default lower result
-// 295; native/word/byte code 440/301/291; word endpoint limit 146; native weights 146;
-// endpoint products 227. Now: tail written >=, *8, !(>), early || false, nested, or through
-// the result 9 each, `return a && b` 16; mask test `if (state[0x61])` 10; a byte mask local
-// for every use 6 (keeps it in ESI; retail reads the field again), for the tests only 9;
-// a long mask local 45; without the stream self-reference 9.
-// Native tail fields/word array/full state/full state array/tail reference 9 each;
-// native tail/full-state mask loops 53/53; native-state count reference 44.
-// First/two decoded-word locals 9/9; count reference 13; word count 36; word-array
-// destination 8 (first store fixed); byte count plus array 6 (ESI); first-count split/guard
-// 8/8; remaining-bits bound 9; two-value loop 31; short/implicit word arrays 8/8;
-// named bound inputs 8.
 // @retail 0xa6d50
 bool function_a6d50(long flags_address, long state_address, s_bitstream *stream)
 {

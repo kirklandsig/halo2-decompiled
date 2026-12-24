@@ -36,10 +36,6 @@ static __forceinline unsigned long decode_31c7d0(char const *last)
 		| (unsigned long)(last[-7] - 'A');
 }
 
-// Matched: both dash scans go through one inline finder, the label is compared by
-// index up to the separator, and the eight digits are read by an inline decoder
-// indexing back from the last one (the order the byte loads come out in follows the
-// base the offsets are taken from, not the order the terms are written in).
 // @retail 0x31c7d0
 void __cdecl function_31c7d0()
 {

@@ -59,7 +59,7 @@ static inline void havok_component_end_rebuild(s_havok_component *component, boo
   function_1d1540(component);
 }
 
-/* Matches retail byte for byte (plain check, m3 lane 10 round 115). Three forms below look odd and are what the match
+/* Matches retail byte for byte. Three forms below look odd and are what the match
    needs; VC 7.1 puts the younger of two fields first in every float product and sum here, and a field's age is set by
    how the code first reaches it (a field named directly is oldest, then the first component of a vector whose address
    goes straight to an inline helper, then the other components in the order the code reads them):

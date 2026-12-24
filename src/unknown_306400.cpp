@@ -76,25 +76,6 @@ public:
 	void function_306400();
 };
 
-// Matched: the first position and the relative offset are each used through a
-// reference, and the offset is stored back with a plain assignment. That keeps the
-// offset's copy late and its last load after the store, as retail has them, and
-// gives the loop's cursors retail's registers.
-// Before, 36 (was 67): one direction is turned by its own helper (the direction
-// read after the columns are transposed), the offset is copied after the first
-// position is found, subtracted by a vector member, and stored back through a
-// reload, as retail reloads it. The run's cursor registers now differ.
-// Before: the offset vector stores and single-vector registers still differ.
-// Reference/pointer results 67; transform reference 67; count-first helper 67;
-// indexed run 87; whole copies with changed result 136; consumed SSE/reference results 67.
-// New: explicit vector copy assignment 68; SSE assignment 75;
-// run input reference 67; in-place single rotation 75; source step at
-// read 77; destination step at store 67; fixed links or method outside
-// class 67. All executable forms restored.
-// Aligned field stores or reads 89; library vector copies 136; member
-// subtraction 74; typed stored transform with the run inline 67;
-// scalar lane view 67; native SIMD temporary 67; result constructors 159.
-// All restored.
 // @retail 0x306400
 void box_pair_306400::function_306400()
 {
@@ -196,60 +177,6 @@ struct face_view_306580
 
 // whether the boxes overlap: no face or edge axis separates them by more
 // than the tolerance
-// Matched: function_305900 is defined in this file (retail places it in this unit),
-// so the compiler treats the remaining call to it as retail's compiler did and group 3
-// loads its reach before its edge; group 1's sum of the squares is named once and
-// used through a constant reference, so its lengths are stored where retail has them.
-// Before, 4 (was 34): the edge sums are single expressions, three extents are named once.
-// Before, 34 (was 56): the second face test reads the second box's extents and
-// the first box's centre, and stores the first face separations, through one view
-// of the box pair (retail keeps those stores ordered after the first box's
-// extents only); the three squared rows are all set before they are squared;
-// in the second edge group the lengths are summed after the separations and
-// the first two products of the first separation are one sum. Left: in the
-// first edge group retail sums the lengths early but stores them after the three
-// separations, and the edge groups' sums are single expressions in retail
-// (the scheduler's 81-instruction windows end where retail's do only then).
-// Before, 56 (was 91): each face test and each edge group has its own `reach`
-// vector (the second face test's and the edge groups' declared in their blocks).
-// They still share one stack slot, but as five variables the slot is created
-// after the edges' slot, and the frame's slots now sit where retail has them.
-// Left: scheduling only (second extents loaded before the first face stores,
-// the lengths and zero stores in each edge group, the second group's edge store).
-// Before, 91 (was 101): the three sums of each edge group are accumulated by
-// statements, product by product, instead of being written as arguments of
-// `reach.set`: a sum written as one expression is reordered by the compiler, a sum
-// built by `+=` keeps the source order, and all nine sums now add their products
-// in retail's order. The lengths statement moves in front of the sums. Left: two
-// vector homes are exchanged (0x20/0x30), and the lengths and zero stores sit at
-// other places in their groups.
-// Before, 101 (was 149): each of the three edge groups is a block with its own `edge`
-// and `lengths` (retail keeps the third group's edge in a different slot from the
-// first two, so they are separate variables), and the first group's last sum has
-// its terms in retail's order. Left: the 0x20/0x30 slots are swapped, the two
-// constants sit in each other's slots, and the term order of the other eight sums
-// (a single-expression sum is reordered by the compiler whatever the source order).
-// Before, 149 (was 250): the tolerance is copied once into a constant and both
-// face tests take its address (the compiler then reuses the vector as retail
-// does), the absolute axes are filled in index order, and the parallel
-// separation is declared before its limit. Stack homes of the axes and two
-// spills remain.
-// Before, 250 (was 295): the absolute axes are an array filled in retail's order,
-// each answer is returned where it is known (retail writes the byte directly and
-// shares one failure block), the face separations use the vector the edge reach
-// later uses (retail shares the slot) and are stored through a pointer, so the
-// extents are reloaded as in retail. The tolerance vector's slot and the squares'
-// slots still differ.
-// Before: frame 0xb8 agrees; the initial mask load, vector
-// homes, row reuse and later scalar scheduling differ. Return-mask or
-// reference inputs 295; forced comparison or vector setter 295; four-lane
-// construction 448; face memcpy 417; result from mask 413; broadcast load
-// 451. All executable forms restored.
-// Scalar lane view, independent typed columns or typed stored vectors 295;
-// build all rows before squaring 293 NOT kept (two-point gain);
-// false-first answer 408; shared face/edge workspace 294 NOT kept
-// (one-point gain); scalar intrinsic read 444; setter reference result 295.
-// All restored.
 // @retail 0x306580
 answer_306580 class_306580::function_306580()
 {
@@ -586,23 +513,6 @@ __forceinline char query_2ef260::deepest_contact_307f90(contact_307f90 *contact)
 	return result;
 }
 
-// the deepest contact between the boxes, when they overlap; here, in the file
-// that compiles 0x306400 first, so the call to 0x306580 reuses this in ecx as
-// retail's does
-// Matched: the search is an inlined member returning the outcome (its not-found
-// exit returns a literal, which gives retail's fresh zero), and the function
-// returns the answer it was given, which keeps it in eax.
-// Before, 9 (was 11): the point's fourth component is a named `w_component`
-// local (lane 3). Output stores and the fresh failure zero still differ.
-// score 11 (was 69): retail stores the contact's normal before its point, and
-// writes the not-found answer from a fresh zero in cl instead of bl.
-// Output stores and fresh failure zero still differ.
-// Overlap outcome 74; lookup outcome 62; both 84; common failures 102/69/106;
-// both outcomes as bool 84; bool with common failure 106.
-// Pointer return 28; pointer return with class assignment 28; pointer return
-// with aligned stores 26; empty destructor 28; destructor and mutable-source
-// copy 28; destructor and aligned stores 26; mutable-source copy 28;
-// class local with empty destructor 11. NOT kept: no improvement.
 // @retail 0x307f90
 answer_307f90 *query_2ef260::function_307f90(answer_307f90 *found, contact_307f90 *contact)
 {

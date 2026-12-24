@@ -1594,36 +1594,6 @@ struct s_candidate_unit_definition
 	real maximum_distance;
 };
 
-// score 36 (was 186): frame/length agree; geometry-call convention and angle/failure tails differ.
-// Axis name 186; result first 220; query result 195; first-bit assignment 186; size optimization 348.
-// Depth zero 386; depth one 186; success return 203; clamped input on current frame 216; word result 227.
-// object register, geometry-call convention and failure/angle tails differ;
-// axis name 186; result first 220; geometry result guard 195; masked first bit 186; size optimization 348.
-// Failure to common exit 98; signed byte result 196; second-bit results 178; angle result 201; radius snapshot 209.
-// Exit plus second-bit results 199; exit plus scalar clamp 42.
-// Clearing cases first 36; one source flag read 108; alternate before normalization 45;
-// shared dot operands reversed 42; global optimization off 361.
-// score 18 (was 36): geometry-call convention and exchanged failure exits remain.
-// Cosine declared early 36; clamp argument 18 kept; callee-only clamp 76; shared direction/point/flags 67/102/41;
-// alternate after angle 88; default-success result 240.
-// Frame and length agree; geometry argument register and clamp/failure tails
-// remain. Trials: byte result 101; lower test operands 36; separate lower angle 92; native facing
-// copy 36; geometry success guard 218; first clearing cases 42.
-// score 11 (was 18): geometry-call convention remains; type rejection to the shared exit 11 kept.
-// Query result exit 219; type result 253; branch result lifetime 220; output initialization schedule 22; zero order 20; common success 199; object role name 18; flat type rejection 11; query false return 216.
-// geometry-call convention and exchanged failure exits remain; native
-// flag/limit/adjacent clears 216/152/199; direction memcpy 18; clear plus copy 216/152/199;
-// branch-zero clear 199.
-// score 11 (was 11): query stack/register boundary remains; object-last interface 15;
-// object-last stdcall/inline/both 15/15/15; original inline/stdcall 11/11;
-// reordered query outcome/entry axis 126/15. All query interfaces restored.
-// frame 0x10 and length agree; geometry query takes a stacked object instead of ECX.
-// Query noinline 11; combined rejection/acceptance 18 each; output/marker references 11 each;
-// named type mask 11; result after initialization 16; direction producer home 196;
-// unconditional successful tail 11. Experimental declaration and receiver aliases restored.
-// Object-second/third query interfaces 12/13; twice-used query index 11;
-// read-only object view/pointer/index 11/11/11; unsigned query index 11;
-// candidate-index query 11. Original interfaces and values restored.
 // @retail 0x1a5e40
 bool function_1a5e40(long object_index, bool alternate, long marker_index, s_target_marker const *marker,
 	transform4x3f const *first, transform4x3f const *second,

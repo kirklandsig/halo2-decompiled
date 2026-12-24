@@ -257,8 +257,6 @@ bool simulation_player_changed(const s_machine_address *machines, dword player_m
 
 /* the slot a player goes in: the slot of a player with its key, else a free
    slot, else the slot of the player that left the game first */
-// score 27 (was 27): the table pointer is read from a different stack slot and the counter starts
-// in EAX; retail reads it from [esp+0x18] and starts the counter in EBX.
 // @retail 0x83c90
 void simulation_player_collection_find_slot(const s_type_c67652 *collection, long player_index, const t_player_key *key, long *slot, bool *occupied)
 {
@@ -613,15 +611,6 @@ static __forceinline void watcher_player_add(s_simulation_world_owner *watcher, 
 	simulation_player_collection_apply_update(&watcher->players, update);
 }
 
-// MATCH (was 28), M3 lane 3 r353. Three parts, each needed for the match: (1) the swap callee takes the update ahead
-// of the other slot (its definition, its declaration and the one call), so the slot is pushed before the update array
-// is loaded (without it 41); (2) the else arm's tail is watcher_player_add and its occupied block
-// collection_remove_player, each given `&watcher->players` as an expression, so the collection that the occupied key
-// adds is a helper parameter numbered after the function's own symbols (a collection local in the function or in the
-// add helper 32); (3) the four updates are filled by player_update_set, whose folded switch arms supply the
-// intermediate code that the key sum's ordering needs (as an if chain 32; the first loop's or the changed
-// configuration's update filled in place 32; the watcher player's key passed as a pointer 14). The earlier score
-// notes are in git history.
 // @retail 0x83610
 void __stdcall function_83610(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates)
 {

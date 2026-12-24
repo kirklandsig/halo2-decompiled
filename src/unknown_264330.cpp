@@ -193,34 +193,6 @@ void function_265050(long actor_index, long prop_ref_index)
 // adds 0x168 and reads the three components, the way retail does; the else branch
 // reads the object index out of the reference again, so its second pool lookup
 // stays separate from the inlined one.
-// score 67 (was 67): retail loads the array base into esi and copies the three fields in a different order, ours
-// uses ecx. The cause is one choice: retail keeps the object array base live in esi across the two calls and
-// fetches the object again from ebx in the else branch, while ours keeps the first object pointer in esi and
-// reuses it there (LTCG treats function_30bf0 and function_264260 as leaving the table alone). Tried: the else
-// branch reading g_4e0300->data afresh (96, both loads folded); both reads written through g_4e0300->data with
-// or without an object local (96); the facing as a const reference (99); a volatile load of the second object
-// pointer (103; 102 without the object local: it keeps the element address in esi instead); no object local
-// (67); the two ifs folded to if / else if (66); direction.i computed before the facing (67).
-// Round 242: native displacement initializer / position copy then subtract 67/67;
-// either with native-width narrowed category 76/76; existing facing getter plus either
-// direction form 109/109, with native-width category 75/75. Original body restored;
-// header-base retention and the second object lookup still differ.
-// Round 248: Per-use reference handle, late/early headers 67/110;
-// typed counterparts 67/110; wide narrowed category 76/77, typed 76/77.
-// All restored; header-base retention and the second object lookup still differ.
-// Round 96: the second lookup's address as headers + 8 + i * 12, &headers[i * 12] + 8 or an
-// element-pointer index 67/67/67 (VC folds them into one address); the facing copied field by
-// field 102; the else branch re-reading g_4e0300->data into headers 96. Diagnostic (reverted):
-// calling 0x264260 or 0x30bf0 through a function pointer makes ours reload the object pointer
-// but keep the element address (lea esi), not retail's header base; BLOCKED-BY 0x264260's
-// side-effect summary (it reads only through its pointers) in part.
-// Round 78: a compile-only build of this body (every callee opaque) keeps the header base and
-// fetches the object again after the calls exactly as retail; only LTCG's knowledge that
-// function_30bf0 and function_264260 write no object memory merges the second lookup into the
-// first (function_264260 is a pure leaf in an avoid-listed file). Direction through
-// vector3d_from_points3d 67; header base read before the position call 109; facing copied
-// member-wise 102; direction before the object lookup 75; object lookup after the zero-length
-// fallback 154.
 // @retail 0x264940
 void function_264940(long actor_index, long prop_ref_index)
 {

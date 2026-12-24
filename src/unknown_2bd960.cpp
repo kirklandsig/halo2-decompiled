@@ -281,22 +281,6 @@ void function_2bdd20(s_spline_2bd *spline, point3f *points)
 
 // the four control points of segment n of a closed spline: the segment's two
 // points and the midpoints with their outer neighbours
-// score 43 (was 43): no frame; spline/index/point input ownership and first average schedule differ.
-// native output-pointer result without index home 64 fast;
-// ordinary inline declaration without index home 64 fast;
-// pointer result and inline declaration 64 fast;
-// inline direct output elements 65 fast;
-// pointer result with inline direct elements 65 fast;
-// conditional wrapped-index results 83 fast;
-// wrapped indices with pointer result 83 fast;
-// wrapped indices, pointer result and inline declaration 83 fast;
-// spline/index/points entry convention and first source-address lifetimes remain.
-// Indexed sums/scales/both 41/41/41; native sum/scale setters with index home 135/43;
-// native middle copies 83; previous/both wrapped pointers from current 41/82. All restored.
-// index remains stacked instead of spline; first average
-// address/register schedule differs. With direct index: first/last/both shared
-// scales, first/both point setters, source role names, late second-segment
-// addresses and read-only source points 64/64/64/102/134/64/79/64.
 // @retail 0x2bdd70
 void function_2bdd70(s_spline_2bd *spline, point3f *points, long n, point3f *out)
 {
@@ -369,80 +353,7 @@ void function_2bde90(real t, point3f *points, point3f *out)
 /* builds the hill's polygon on the spline through its markers, and its
    center, radius, perimeter and height range (the height range also covers
    the hill's other markers) */
-// score 18 (was 18): Sampling fraction/call setup and marker-loop registers remain; frame and retail length agree.
-// Earlier at 25 (was 25): control/sampling conventions, radius base and marker registers remain.
-// Earlier at 130 (was 134): control-call convention and scan induction differ;
 
-// Earlier at 25 (was 25): frame 0x110 agrees; control/sampling conventions, radius base and marker registers differ.
-// Earlier: control-call convention and scan induction differ;
-// control-call convention and scan induction differ;
-// segment control scope 141 fast; sample point scope 141 fast; late marker
-// array 141 fast; unsigned edges 142 fast; separate marker counters 141 fast.
-// Control/sampling calls and scan induction remain; center/radius/both values 171/169/185;
-// vertex memcpy 190; edge-length values 139; main height value 130 plain kept;
-// shared point count 326; height plus count 345 (plain).
-// Earlier at 130 (was 134): protected control/sampling calls and scan induction remain;
-// center/radius/both/height/all endpoint scans 375/475/716/378/950f; frame/size/global 237/276/1164f.
-// Earlier at 130 (was 130): Protected control/sampling conventions and scan induction remain. external center binding 130; external
-// Earlier: protected control/sampling calls and scan induction remain;
-// Earlier: Protected control/sampling conventions and scan induction remain. external center binding 130; external
-// Earlier 130 (was 134): protected control/sampling calls and scan induction remain;
-// Earlier 130 (was 130): Protected control/sampling conventions and scan induction remain. external center binding 130; external
-// radius binding 131; center radius bindings 131; external height bindings 151; native scan ordinal 130;
-// center library initialization 137; marker library input 130; independent point ordinals 158.
-// Protected control/sampling conventions and scan induction still differ.
-// shared edge magnitude 158p; native radius displacement 130p; center component loop 138p; scale
-// component loop 130p; marker position reference 133p; marker array cursor 165p; perimeter vertex
-// references 130p; edge magnitude with radius value 158p.
-// protected control/sampling calls and scan induction remain; main scalar
-// bounds 143; shared center height 143; count snapshot 274, with center height 274; selections 143;
-// minimum/maximum alone 140/135; main plus marker bounds 171; initialized bounds 133;
-// initialized bounds with direct height reads 128 (two-point gain rejected). All plain.
-// Frame 0x110 and protected helper conventions remain; independent center publication
-// xzy/yxz/yzx/zxy/zyx 134/134/134/134/134; center scale xzy/yxz/zyx 130/130/130
-// (all plain). Original arithmetic, scans and helper calls restored.
-// Earlier at 25 (was 130): the calls to 0x2bdd70 (index in a stack slot, retail EDX) and 0x2bde90
-// Earlier: the calls to 0x2bdd70 (index in a stack slot, retail EDX) and 0x2bde90
-// Earlier 25 (was 130): the calls to 0x2bdd70 (index in a stack slot, retail EDX) and 0x2bde90
-// (t in XMM3, retail XMM2), the radius loop's pointer base and the marker loop's registers differ.
-// Element pointer for both radius components 22 (gain 3, not kept); marker index zeroed before its
-// guard 20 (not kept); marker loop as a for 582 (unrolled); globals local in/before the marker loop
-// 20/22; callee 0x2bdd70 without its index address read 43 -> 64 (index in ECX); (spline, points,
-// n, out) order with an indexed body 86 (points on the stack).
-// Native XY aggregate copy 187f; marker height 160f; unsigned/short marker ordinal 74f/92f;
-// copy plus height/index 220f/187f; height plus index 97f; copy/height/index 201f.
-// Unchanged reduced preview 74f versus full 25; all new forms restored.
-// shared sample/marker point 74 fast;
-// step field at each use 187 fast;
-// shared point and direct steps 187 fast;
-// both point-array role names 74 fast;
-// marker workspace declared with points 74 fast;
-// immutable marker point 74 fast;
-// one marker-entry array observation 81 fast;
-// entry array with shared point 81 fast;
-// Round 318, rolled-scan body: shared displacement 75f; main height 80f;
-// marker field reads at every use 77f; displacement/height 81f, displacement/marker 78f,
-// height/marker 97f, all three 98f; direct marker reads with a plain for 460f.
-// Reduced control 74 versus full 25; helper conventions and radius/marker homes remain. All restored.
-// Round 331: parallel radius squares 138f; native marker count/ordinal 74f; both 74f;
-// shared center setter 179f, with squares/count/both 171f each; shared marker setter 160f.
-// Reduced control 74f versus full 25. All eight bodies restored.
-// Separate native radius-center input 179f; independent marker count 138f;
-// conditional marker bound updates 83f; center/count 159f; center/updates 142f;
-// count/updates 83f; all 142f; XY center with count/updates 116f. Reduced control 74, full 25.
-// Round 166: Native center record with direct-center/radius/shared-point graphs
-// 72/137/69/135/72/137/69/135 fast (unchanged control 72, full 23); restored.
-// Exact control-helper orders spline/points/index/output 70, with radius receiver 67;
-// spline/points/output/index 72, with radius 69. First order plus receiver kept, plain 18.
-// Round 218: Native numerator/denominator/quotient/sample names on exact control graph
-// 154/250/67/186/154/250/186/186 fast; pre-guard/shared versus independent
-// marker ordinals 68/134/134/134 fast (control 67, full 18). All restored.
-// Round 144: sampling output/fraction/points order 67f; inline original and five
-// coordinated orders 219f each; separate noinline declaration 67f. Reduced control
-// 67f versus full 18; first sampling input XMM3/XMM2 and final marker roles remain.
-// The marker loop reads its marker id through a local, and the sampling call takes
-// the control points before the output point, which puts the two address
-// computations in retail's order.
 // @retail 0x2be050
 void hill_build_polygon(s_polygon_2be *hill, long index)
 {

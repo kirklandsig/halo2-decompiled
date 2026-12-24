@@ -7,7 +7,7 @@
 #include "user_interface_lists.h"
 #include "unknown_2312b4.h"
 
-/* UI lane round 4: callees of the campaign level select list and the game
+/* callees of the campaign level select list and the game
    engine variant category list */
 
 
@@ -30,7 +30,7 @@
 struct s_bitmap_view;
 
 
-/* UI lane round 2: the custom game profile list (unknown_2c9ddb.cpp) */
+/* the custom game profile list (unknown_2c9ddb.cpp) */
 
 
 
@@ -43,12 +43,12 @@ public:
 };
 
 
-/* UI lane round 3: callees of user_interface_text_parser.cpp */
+/* callees of user_interface_text_parser.cpp */
 
-/* UI lane round 3: callees of the actions list (unknown_2b116a.cpp) */
+/* callees of the actions list (unknown_2b116a.cpp) */
 
 
-/* UI lane round 5: callees of the press start screen */
+/* callees of the press start screen */
 
 
 
@@ -63,13 +63,13 @@ struct _XONLINE_USER;
 
 
 
-/* UI lane round 7: my own, not written yet */
+/* my own, not written yet */
 
 
 struct s_widget_item;
 class c_class_1a2c81;
 
-/* UI lane round 14: callees of the campaign options list */
+/* callees of the campaign options list */
 
 struct s_saved_game_header;
 struct s_saved_game_read;

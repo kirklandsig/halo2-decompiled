@@ -87,9 +87,6 @@ PRIVATE inline void actor_point_target_position(s_actor_point_target const *targ
 	}
 }
 
-// Matched with the path source and settings as two locals (one s_path_query object gives 13, stack cells only: the
-// extra frame object changes the order the back end sorts cells of equal density into). The squared range is computed
-// inside each arm of the output_index split.
 // @retail 0x1c0b80
 bool function_1c0b80(long actor_index, long const *excluded, short excluded_count,
 	s_actor_point_target *target, long *unknown, long *reference)

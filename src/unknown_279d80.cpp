@@ -281,9 +281,6 @@ dword const *node_masks_combine(dword const *mask, dword const *other)
 }
 #pragma inline_depth(255)
 
-// score 31 (was 31): the three values are rotated between registers: ours keeps the pointer in
-// ECX and the accumulator in EAX, retail keeps the pointer in EAX and the
-// accumulator in EDX.
 // @retail 0x279d80
 void function_279d80(s_graph_tag *graph, c_type_709360 animation_id, long node_count, real frame, real weight,
 	s_graph_inheritance *inheritance, dword const *node_mask, real_quaternion_transform *transforms, bool interpolate)

@@ -150,13 +150,6 @@ static __forceinline void *refill_large_22c830(c_havok_page_pool_allocator *pool
 	return 0;
 }
 
-// score 0 (was 78): matched with the small and the large refill each written as its own inline
-// helper over the pool (retail places the large one after the shared exit and
-// returns zero through the result register).
-// Before, 78 (was 114): retail keeps the page count and the class size in ebx
-// where ours keeps them in edi, and does the size compare before the frame
-// is set up; ours still reads the class size into a local of its own in each
-// branch
 // @retail 0x22c830
 void *c_havok_page_pool_allocator::allocate16(long size, long memory_class)
 {

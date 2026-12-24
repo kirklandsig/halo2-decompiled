@@ -561,10 +561,6 @@ struct s_inactive_object_header
     byte *object;
 };
 
-// score 2 (was 2): object-field load versus table-entry load in the equality;
-// test result 23; byte result 18; equality arms 23; const object 2;
-// unaliased test result 20; guarded equality 27; table before parent 46;
-// outer index with separate guards 2.
 // @retail 0x3e9c0
 bool function_3e9c0(long object_index)
 {
@@ -883,9 +879,6 @@ void __stdcall function_3f830(byte const *tree, point3f const *center);
 long function_155760(long index);
 void function_3f3f0(void);
 
-// score 23 (was 23): the camera setup is called with one argument in a register and three on the stack, retail passes two in registers and two on the stack
-// Now only the camera setup's fourth argument differs: retail loads and pushes g_4b9ee4 (0x3f2c0 ends with ret 4 and never reads it); ours drops the unused parameter.
-// Tried: the local player getter with a NONE preset 45; with if/else 23 (kept, replaces a goto); the identifier as 0x3f2c0's first parameter 23, second 23; UNREFERENCED_PARAMETER in 0x3f2c0 23.
 // @retail 0x2b990
 void function_2b990(long local_player_index)
 {

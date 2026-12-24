@@ -236,24 +236,6 @@ inline agent_entry_2ea410 *end_of_2ea830(entries_2ea830 &array)
 
 // the agents of the tree's parts brought up to date, then each runs its
 // query against its part
-// score 0 (was 23): matched as 0x2ea410: cursor before the end, end from the entry array as a
-// list, parent stored before placement, shape and key stored together.
-// Before, 23 (was 23): Frame 0x114 and extent agree; entry/end, parent/placement
-// and virtual-call carriers differ. Early iterator 23; existing body 23; paired
-// geometry 27; shape/key captures 27; parent first 24; child constructor 94,
-// with paired geometry 93; late end 30; count capture 23; early container 75,
-// before end 69; copied body 73. NOT kept: no equality or qualifying gain;
-// original observations, helpers, body and matched neighbors restored.
-// Round 94: mutable end 23; split end 23; vector buffer 23; mutable cursor
-// 23; finish name 23; child_body name 23; paired cursor scope 30; direct
-// parameter fields 23; existing timing helper 25; indexed base 59.
-// NOT kept: these forms tie or regress; cursor setup still differs.
-// Shared begin/end methods 23; NOT kept: no gain.
-// Serial search: 74 variants in 120 s, none below 23.
-// Round 424: parent reference 23; container reference 23; entry reference 23;
-// early parent view 23; aggregate child 57; scratch inside traversal 23;
-// indexed end address 23; scratch/child name order 23. NOT kept: no gain;
-// the native cursor copy and call carriers still differ.
 // @retail 0x2ea830
 void class_2ea830::function_2ea830(void const *a, void const *b, void const *input, void *collector)
 {

@@ -859,13 +859,6 @@ PRIVATE __forceinline byte *unit_action_seat_get(s_unit_action_unit *unit)
 
 /* throws the grenade in a unit's hand (or drops it, or attaches it to the
    unit's vehicle seat) */
-// MiniMax I (11-16): no new form, no lower score (92): the body is still four bytes longer than retail's 1699 and the frame
-// homes are permuted - the projectile index sits at 0x24 against retail's 0x30, the grenade type at 0x20 against retail's
-// 0x2c, and the block-vector group at 0x48..0x50 against retail's 0x54..0x5c - and the blended direction still travels in
-// xmm5/xmm6/xmm7 instead of retail's registers.
-// MiniMax C (11-16): no new form, no lower score (92): the frame is still a permutation of retail's - the grenade tag and the seat index sit 0xc below retail's homes and the shared block-vector slot 0xc above them - and the body is still four bytes longer than retail's 1699; the declaration order does not reach those homes.
-// MiniMax I (11-15): no new form, no lower score (92): the permuter over the whole body reached 89 with no confirming
-// build, so the source stands.
 /* throws the unit's held grenade: attaches it to the seat marker, or releases it with the throw velocity; the release
    point sits in its own block so it shares the frame slot of the other block vectors */
 // @retail 0xe7900
@@ -1310,150 +1303,6 @@ void __stdcall function_e8620(long unit_index, bool flag)
 
 /* takes out the weapon in a unit's slot for a hand: its animations and
    ready animation */
-// MiniMax A (11-06, run 52): no new form, no lower score (95) - retail loads the pool after the
-// prologue pushes, keeps the hand in cl and reloads the unit through a copy of the data register.
-// MiniMax D (11-05): no new form, no lower score; retail loads the pool global after the prologue
-// pushes and keeps the hand in cl, ours loads the pool first and keeps the hand in al.
-// MiniMax G (11-04): no new form, no lower score; retail loads the pool data and the unit twice with
-// a stack spill between the two loads, ours keeps one load, so the index form, the reload of the pool
-// data and the register allocation differ.
-// MiniMax D (11-09): the animate test written in both arms of the primary test, on the pool-copy form, matches retail byte for byte.
-// score 0 (was 95): matches retail: the companion weapon read through the pool copy, the other hand's slot as its own local, and the animate test in both arms of the primary test. Round 220 lead (m3 lane 3):
-// the other hand's slot and weapon read through `s_record_pool *objects = g_4e0300;` declared first (0xd1540's per-hand
-// pool copy, which matched 0xe8de0/0xe9190/0xfff40 this round) with a long hand gives retail's second unit load through a
-// copy of the data register and retail's length: 8 at 604 bytes (fast and plain), not kept (0xcbd50's body written out,
-// a pool copy beside the global: kept only on a match). Left on it: the copy goes to EDI where retail spills the hand
-// first and copies into ECX, the other slot's address is base-first (retail index-first), and retail hoists the
-// animate reload above the 0x14/0x15 branch. See the round 220 forms at the end of this note.
-// Earlier (148): frame 0x18 agrees; entry lookup/hand homes and ready-call scheduling remain.
-// Numeric primary/shared unit/both 195; direct hand and its combinations 200; conditional state
-// with direct hand 148, alone 192; scan fallback exit 148 (kept), with direct hand 203, numeric
-// primary 148, both 203; hand before unit lookup 203, with scan 198, with state and scan 201.
-// Round 116: retail loads the unit twice at entry (the second load, for the other hand's slot and
-// weapon, from a copy of the same data register with the index times 12 shared), spills the hand
-// at once and keeps the other weapon in EDI; ours uses one lookup (592 bytes). Retail also picks
-// 0x14/0x15 with a branch (`mov eax, 0x14; jne; mov eax, 0x15`). The other weapon through
-// function_cbd50 148 (kept: the existing function in place of its body written out); the other
-// hand as `!hand` 166; the type as an if/else 148 (same code), `type = 0x15; if (primary)` 189,
-// `type = 0x14; if (!primary)` 190 (retail's branch, the tail one instruction later). Locate-only:
-// an unused header element after or before the first lookup 170/161.
-// Round 187: the hand straight to 0xd0870 (its third parameter is a long; retail pushes the slot
-// value) 203; a pool local for the unit/slot lookup/both 148/148/198; a header pointer for both reads
-// 157, with the direct hand 145, and with `type = 0x14; if (!primary) type = 0x15;` too 96 (606 bytes;
-// reads header->unit at one use while `unit` copies it: not kept); direct hand + that type 198; the slot
-// lookup through UNIT_ACTION_HEADER_GET 148; orders other-first/hand-first/other-mid 194/196/149; inline
-// getter functions 198; header->unit at every use 218; a data-pointer local for the slot lookup 198/188.
-// Retail's `mov ecx, edx` copy of the data register before the second unit load is in no other retail
-// function (byte search).
-// Round 46 (lane 13): the 0xcbd50 argument through a header-array local 148, through the `unit` local 148,
-// `long has_other = function_cbd50(...) != NONE` 148, the slot read through a fresh lookup 148 (all the same
-// code: locals are copy-propagated and every lookup shares one load); is_vehicle before has_other 189 (608 B,
-// loop padding). The hand straight to 0xd0870 (203) is retail's code at that call, but the body is then 585 B
-// and the positional score rises; the entry's second unit load is the structural cause (a compile-only
-// harness also merges it for inline getters taking the pool, the data pointer or the index);
-// `function_ee8a0(unit_index, primary)` 197 (591 B); the state name as a ternary 188 (604 B, but a branch
-// and jump where retail stores the 0x288 field and then overwrites it).
-// Round 324: lexical receiver/hand/paired-weapon home subsets 1-7, then all with
-// the companion-weapon test named by its role, 148/148/148/148/148/148/148/148. Original body
-// restored; early pool load, second unit lookup and hand lifetime remain.
-// M291: native bool/long companion predicates with short/char hands and long/short slots
-// 190/200/197/152/136/203/189/171; keep only short hand, plain 136 at 606/604 bytes.
-// M306: Joined terminal animation fallback on the short-hand graph, with original/direct long hand, event branches and companion-predicate initialization: 136/136/136/136/144/144/144/144. Direct hand recovers frame 0x18 and 604 bytes; all restored.
-// M311: Unsigned bounded hand bool/byte/word/unsigned-int, each Boolean/direct long argument:
-// 189/184/189/184/136/144/148/203; restored.
-// Round 470: Native short/word/byte/char two-slot scan ordinals, then each with
-// direct bounded hand at the long argument: 191/191/192/192/197/197/197/197. All restored;
-// extra frame word, second entry lookup and hand transport remain.
-// Round 364: Actual current-weapon array view, long/short slot, Boolean/direct hand
-// and conditional/branch event: 136/203/144/142/139/205/95/188. Keep the real array,
-// direct bounded hand and branch event with the original long slot: plain 95, 606/604 bytes.
-// All other full-image measurements stay unchanged; entry table and second unit load remain.
-// F332: Actual two-element array cursor, endpoint/long/short/word termination
-// 103/186/187/187; with consistent direct receiver observations 264/266/267/267.
-// Original indexed scan and receiver ownership restored; entry pool/hand and second load remain.
-// Round 368: Reused normalized primary-hand long/short/dword/word, before companion then unit lookup:
-// 95/96/95/96/94/95/94/95; original complete body restored.
-// DH302: Slot/weapon/both early failure guards and one complete exit 95/95/106/95;
-// each retaining the companion datum for both predicates 200/200/212/200. Original success
-// scopes and predicate lifetime restored; early table and second unit load remain.
-// AC483: Actual-array/direct-hand/branch-event graph with long/dword/word/byte hand,
-// each long/bool companion result: 198/200/198/200/95/200/184/197. Original short hand,
-// long result and complete body restored; second entry lookup and hand spill remain.
-// Round 375: Test-produced companion truth, long/Boolean, positive/negative default after/before getter:
-// 185/185/182/182/185/185/200/200. Original comparison result and complete body restored;
-// second entry unit load, table/hand homes and downstream scheduling remain.
-// Round 379: Twice-used animation result byte/char/short/long, at its producer then entry storage:
-// 95/95/142/146/95/95/142/146. Original Boolean result and complete body restored; entry pool/hand
-// and second unit load remain.
-// P280: Native object-type predicate byte/char/short/word/long/dword storage
-// 95/95/109/109/108/108; Boolean declarations at observation/before companion test
-// 95/185. Original complete body restored; entry lookup and hand homes remain.
-// P284: Shared low-word entry ordinal long/dword/word/short 196/196/194/194;
-// with the existing later slot getter 234/234/230/230. Complete original body
-// restored; early pool acquisition, second unit load and full hand home remain.
-// Round 543: Actual first-found equipped-slot result, bool/byte/short/long,
-// positive/complementary polarity: 95 each. NOT kept: staged search flags require
-// exact equality. Original indexed scan, direct exit and complete body restored.
-// Round 549: Conditional/zero-default/one-default/complete-arms hand results at the
-// original boundary 95/185/184/95; before unit acquisition 189/188/188/189.
-// NOT kept: no match or gain; original hand, lookups and complete body restored.
-// F346: Completed companion-index, metadata and scan-ordinal lifetimes in seven subsets,
-// then all with completed state selection:
-// 95/95/95/95/95/95/95/95. Original complete executable body restored.
-// P289: Twice-used animation channel long/dword/short/byte at its producer, then
-// entry-owned declarations: 130/130/128/133/130/130/128/133. NOT kept: native recomputes the channel and
-// no exact match. Original body restored; early pool/hand and second unit load remain.
-// Round 83 (m3 lane 12, fast): diagnostic only (reverted at once): a long hand read through a
-// volatile pointer to its home 198 (590 bytes): retail's hand store does not explain the second entry
-// load, VC still shares one unit load. `long has_other = function_cbd50(...) != NONE` 95 (same code);
-// the slot index as `primary` 193; `long i` declared at the slot 95; 0xee8a0's argument as `primary`
-// 201 (589 bytes); a short loop index 188 (604 bytes). Retail's ret 0x10 with primary in EAX already agrees (the ret 0x14 premise is stale).
-// B393: Actual input-header/unit/tag identity references, subsets 1-7,
-// then all with the twice-read action field bound by reference: 181/95/181/95/181/95/181/181. NOT kept: no exact match;
-// original complete body restored; entry table/hand homes and second unit load remain.
-// P289: Twice-used animation channel long/dword/short/byte at its producer, then
-// entry-owned declarations: 130/130/128/133/130/130/128/133. NOT kept: native recomputes the channel and
-// no exact match. Original body restored; early pool/hand and second unit load remain.
-// B414: Actual metadata animation-admission outcome, positive/negative bool/byte/short/long:
-// 177/170/178/176/179/179/179/178. NOT kept: all regress, including 170 at 604 bytes.
-// Original complete body restored; early pool, second unit load and hand storage remain.
-// Round 208 (m3 lane 3, fast): a compile-only LTCG probe gives retail's entry (unit load, hand store, unit reload
-// through a copy of the data register) only when `hand` is a memory local whose store sits between the two lookups
-// (its address passed to a call); every lookup spelling without that shares one load. Diagnostics, reverted at once:
-// `(void)&hand` 95, with a long hand 198; a local pointer to hand read at the 0xd0870 argument 95 (short) / 198 (long),
-// at the slot store 95/198 (LTCG resolves the pointer away). Retail passes no local's address anywhere here.
-// P317: Final readiness gate bool/byte/short/long, play/skip polarity
-// 95/95/95/95/95/95/95/95. NOT kept: all gates canonicalize; original entry pool/hand homes and second-load gap remain.
-// Original complete body and every existing helper restored.
-// P322: Complete three-event selection, positive/negative/conditional/split
-// producers, long then short: 144/144/144/144/146/146/146/146. Long reaches 604 bytes;
-// all regress. Original event graph and whole body restored; early pool/hand homes
-// and the second unit load remain.
-// M365: Selected notification type signed-char/short/dword/int64, at its producer then
-// declared uninitialized before the animation query: 144/143/95/159/144/143/95/159. NOT kept:
-// ties or regressions; original event result, observations and complete body restored.
-// Frame 0x18, early table/hand homes and second entry unit load remain.
-// M367: Optional ready-query completion/fallback result bool/byte/short/long:
-// 95/95/95/95/95/95/95/95. NOT kept: one-use result producers do not match.
-// Original terminal returns and complete body restored; early hand spill and second unit load remain.
-// M395: Actual two-slot pointer scan, equality/ordered ends with long/short/char/int selected slots:
-// 103/103/204/204/187/187/103/103. NOT kept: no exact native-shape candidate; native early hand/table setup and second unit load remain.
-// Original complete body restored.
-// Y598: Actual late state/tag/selected-weapon lexical identities, seven subsets
-// and complete entry-uninitialized storage: 95/95/95/95/95/95/95/95. NOT kept:
-// no exact home repair; original body restored; early hand spill and second unit load remain.
-// Round 220 (fast; on the pool-copy form above): short hand 157 (606 B), long hand 8; hand declared first 27, between
-// the pool copy and the unit 27; the pool copy after the unit 8; a named pointer for the other unit 198 (590 B); the
-// type as `primary ? 0x14 : 0x15` 27, as an if/else 27 (neg/sbb); the other slot through `(&...->weapon_slots[0])[...]`
-// 8; the NONE default declared before the other slot read 182 (620 B); the unit through the pool copy and the other
-// hand through the global 198; 0xcbd50 with the slot argument through the pool copy 198; the unit through
-// UNIT_ACTION_HEADER_GET 8; permuter (13 tries in 631 s) no gain.
-// P389: Real equipped-array first-match search through standard find/search_n,
-// direct range/endpoints/pointer-result/ordinal-result consumption:
-// 190/187/206/194/224/228/224/242. NOT kept: no exact native frame/home recovery;
-// original complete body, observations, helper and call graph restored.
-// P399: Actual equipped/companion/object member-array references, subsets 1-7, then complete array-base bindings:
-// 96/95/96/95/96/95/96/96. NOT kept: no byte equality or native home repair; original complete body restored.
 // @retail 0xe8720
 void __stdcall function_e8720(long unit_index, long unknown, bool immediate, bool silent, bool primary)
 {
@@ -1629,110 +1478,6 @@ bool __stdcall function_e8b20(long unit_index, long type)
 
 /* a weapon switch interrupted: the old weapon is put away at once and the
    new one taken out */
-// Matched: the object pool is read into a local with a reference bound to it, and the unit is looked up in its own
-// statement through that reference ahead of `primary`. A local with a reference bound to it is not folded away, so the
-// inlined 0xe8510 lookup no longer merges with this one and reloads the pool as retail does; 0xe8510 and 0xe8d10 are
-// untouched and still match.
-// Before, 11 (was 11; 29 before): only the entry block's order differs (retail loads the global and the
-// actions pointer before `cmp ecx, 8; sete bl`). Tried: unit_action_active() 95; primary
-// declared first 11; primary inside the block 82; a unit local 90; an early-return guard 11;
-// actions read inside the test with primary first 11; the bit test as its expression 11; the test
-// result named first 11; `type == 8` in each call argument 82; the then-block as a call of the
-// switch-finished action 252, with that action inline 252 (not inlined).
-// Round 31: direct header lookup 11; named header 77; separate actions/primary assignments 11 each;
-// primary branch 87; zero/one ternary 11; long primary 96; active pointer 11;
-// force-inlined switch-finished action 82.
-// Round 187: a function-top pool local (`s_record_pool *objects = g_4e0300;`) for the lookup 11 (same
-// entry order); with a unit pointer from it 90.
-// Round 359: read-only actions 11; byte selector 76; signed-byte selector 76; short selector 97;
-// opposite hand decision 76; primary set from equality 87; signed action displacement 90; full-
-// width active result after primary 11. NOT kept: no qualifying byte match or gain; original
-// body restored.
-// MiniMax H (11-12): no new form, no lower score (11); the entry block keeps the same eleven instructions in the same order, with the type compare still ahead of the index arithmetic.
-// MiniMax H (11-11): no new form, no lower score (11); retail still loads the object-pool global into ECX and the unit header into EDX before it loads the type argument, while ours loads the type into ECX first and puts the global in EDX, so the type compare lands before the index arithmetic instead of after it; the rest of the function matches instruction for instruction.
-// MiniMax C (11-11): no new form, no lower score (11); the entry block still compares the type with 8 before the index arithmetic where retail loads the pool global and the unit header first and compares afterwards.
-// MiniMax C (11-10): score 11 (was 11): no lower score this round. Two new spellings of the lookup were
-// measured and dropped: a named unit header pointer 65, and a named pointer to the active bit vector 11 with
-// the entry order unchanged. A permuter run (300 s) was stopped at its time limit without a result.
-// MiniMax A (11-11): no new form, no lower score (11); the entry block still holds the same eleven instructions in
-// another order: retail reads the object pool global, the pool data and the type argument, computes the unit and the
-// actions pointer and only then does `cmp ecx, 8; sete bl`, ours loads the type first and compares it before the pool
-// data is read. The primary computed inside the test's block (82), the primary declared before the lookup (11) and a
-// copy of the type parameter in a local (11) all keep the same order, so the body stands.
-// MiniMax I (11-09): no new form, no lower score (11); the entry block keeps the same eleven instructions in
-// another order (retail reads the object pool, the pool data and the type, and only then compares the type with 8),
-// and a copy of the type parameter in a local changes nothing.
-// MiniMax H (11-07): no new form, no lower score (11); the entry block still holds the same
-// instructions in another order: retail reads the object pool global, the pool data and the type,
-// computes the unit and the actions pointer and only then does `cmp ecx, 8; sete bl`, ours reads
-// the type first and compares it before the pool data is read (the permuter managed two tries in
-// 306.5 s, best 11, baseline 11, no confirming build).
-// MiniMax D (11-06, run 49): no new form, no lower score (11); the entry block still compares the type with 8 first, retail loads the object pool, the unit header and the type, computes the unit and the actions pointer, and only then makes that comparison.
-// MiniMax H (11-04, run 33): no new form, no lower score (11); the permuter managed one try in
-// 326.9 s (best 11, baseline 11, no confirming build), and the entry block keeps the same eleven
-// instructions in another order.
-// MiniMax A (11-04): no new form, no lower score (11). What still differs: the entry block's
-// order. Retail loads the object-pool global, then the unit header, then the type argument,
-// computes the unit and the actions pointer, and only then does `cmp ecx, 8; sete bl`; ours
-// compares the type first and reads the global afterwards. Same instructions, different schedule.
-// The permuter (300 s) managed one try and found nothing.
-// MiniMax E (11-01): no new form, no lower score; the entry block keeps the same eleven
-// instructions in a different order in every form tried.
-// MiniMax E (11-09): no new form, no lower score (11); the type's flag is read much later (test bl,bl and
-// sete cl after the tag lookup), so retail can leave the compare at the end of the entry block, while ours
-// hoists it (cmp ecx,8 and sete bl) in front of the index arithmetic and reads the item table after the
-// object index; the rest of the function matches instruction for instruction.
-// MiniMax C (11-10): no new form, no lower score (11); a copy of the type argument (a named local used
-// by both the compare and the bit test) folds away and gives the same listing, and the entry order is
-// unchanged: retail loads the pool global into ECX and the type after it, ours loads the type into ECX
-// first and puts the global in EDX, so the compare lands before the index arithmetic instead of after
-// it.
-// Round 160 (m3 lane 8, fast): a statement that loads the unit ahead of the primary flag gives retail's first three
-// instructions (the pool global in ECX, the data in EDX, then the type), but the unit pointer is then kept in EAX and
-// reused by the put-away code after the branch (233 bytes): a named unit pointer 90, the unit read through a local
-// copy of the pool 90, the unit field read as a long 90, an inline accessor with its own unit local 90, an inline
-// accessor taking the unit pointer 90. The pool's header array named before the flag 65 (249 bytes; the array is
-// spilled and reused after the branch, the type loads first). The actions offset read into a long before the flag
-// 95 (233 bytes; it folds into the test, the unit is still reused). Diagnostic: with the actions pointer used twice
-// (the test repeated, folded to one) the lookup stays ahead of the flag as a whole statement and the unit is looked
-// up again after the branch, 74 (249 bytes), but the offset's add then comes before the compare and the unit index
-// takes EBP. Retail has the offset's load before the compare and its add after it, with nothing kept for the
-// second lookup but the scaled index.
-// P422: Complete mutable/const header tables with primary after/before acquisition
-// 65/67/65/67; const pool root 11/11; const pool/table 65/67. Existing object getter
-// boundaries, expression/unit receiver: 11/90 twice. All original calls restored.
-// NOT kept: table sharing adds a spill; input scheduling remains at 11.
-// Round 240 (m3 lane 3, fast): the active test through the file's UNIT_ACTION_ACTIVE macro 29; `bool const primary`
-// 11; a file-local inline helper taking (unit_index, type) with unit and actions locals (0xe6fe0's shape), inline or
-// forceinline, 95/95, the same helper without the unit local 11; primary started false and set by `if (type == 8)` 87.
-// Diagnostics (reverted): with a constant primary the type loads at the bit test, after the movsx (133); with a
-// constant bit the compare reads the argument from memory ahead of the lookup (100). Permuter (fast, anneal, 600 s):
-// 27 tries, best 11.
-// Round 201 (m3 lane 4; a one-file LTCG harness of this file reproduces the entry block, candidates confirmed fast): the
-// type read through its own address into a local after the lookup 11 (folds back); 13 renames of type/primary/actions/
-// unit_index and a `!= false` test 11 (same code); actions and primary declared bare, assigned in that order 11; the unit
-// lookup in its own block scope 90 (233 B); the masked index in a named local 26. Retail's order (global in ECX, then the
-// type reloaded into ECX) appears only when the lookup is its own statement ahead of `primary`: a single-use `actions` is
-// forward-substituted into the test, so the compare always comes first; a unit or header statement is then reused by the
-// put-away code after the branch (harness 72/68), where retail reloads the global and data and keeps only the scaled index.
-// Round 110 (m3 lane 1, fast): the actions pointer through a forceinline accessor taking the unit index 11, the same
-// accessor with its own actions local and `primary` declared first 11; 0xe8980's prologue (an unused unit local and
-// `hand`) 11; e8720 called under `if (function_e8510(...))` (0xe8b20's form; e8510 is always true here) 11; `primary`
-// first and a unit local after it, the test on UNIT_ACTIONS_GET(unit) 95 (233 B, the unit is reused after the branch).
-// Retail's register choice says the type is loaded after the pool data (both in ECX), so its pre-schedule order has the
-// unit lookup ahead of the compare, with the add after it; every root that holds the unit is reused after the branch.
-// Round 100 (m3 lane 13, fast): LEAD, a byte match held back by its callee. The unit looked up in its own statement ahead
-// of `primary` (the test on UNIT_ACTIONS_GET(unit)) together with 0xe8510's hand weapon read through a pool copy given to
-// the pool helper (`s_record_pool *objects = g_4e0300;` then unit_action_pool_hand_weapon_get(objects, unit_index,
-// !primary), the per-lookup idiom of 0xe8de0) MATCHES 0xe8c10: the copy is used twice, so the inlined lookup is not
-// merged with this function's unit and reloads the pool as retail does. But 0xe8510 itself then scores 60 and 0xe8d10
-// 48 (the pool data in ECX and the hand in EDX, retail the other way round, and the 0xee7f0 argument computed in EAX),
-// so it is not kept. Same 60/48 with a named hand first, `primary ? 0 : 1`, `primary == false`, the name ternary at both
-// uses, the result initialised in its own statement; `bool result` declared first 101 (0xe8980/0xe8b20 change length).
-// 0xe8510 alone with that form leaves 0xe8c10 at 11. Without the pool helper the inlined lookup merges again: the unit
-// statement alone 90 (233 bytes, a repeat), with a pool copy in this function 90, with 0xe8510 reading through a pool
-// copy once (hand getter on the copy's lookup, 0xe8510 matched) 90, with the pool helper given g_4e0300 itself 90. The
-// unit's header entry named ahead of `primary` 77 (240 bytes); a pool copy read twice through the actions macro 11.
 // @retail 0xe8c10
 void __stdcall unit_action_weapon_switch_interrupted(long unit_index, long type)
 {
@@ -2975,25 +2720,6 @@ transform4x3f *function_ba160(long object_index, transform4x3f *matrix);
 
 /* the end of a vehicle exit: the unit leaves the seat with its exit
    animation's velocity */
-// MiniMax E (11-01): matched (was 35, plain-confirmed): the channel's animation id read into a local
-// before the call, the velocity components as named reals scaled in place, and the sums
-// up * z + left * y + forward * x.
-// score 35 (was 103): Frame 0x40 and retail length agree; the graph chain is in EDX (retail EBX, the
-// animation id loaded early into EDX) and the velocity loads run k, j, i (retail i, j, k; the sums
-// then start with up * k). Graph at call 103; complete component preload
-// 102; both 102; result reuse 131; graph/result reuse 131; preload/result reuse 135; all 135;
-// matrix declaration first 103; scale once 55 (plain kept), with complete component preload 97.
-// vector3f_scale for the scale 50, with the word flag through word_flags_set 35 (kept);
-// matrix_transform_vector 55/46; scale statements k, j, i 58; `scale * v` 55; sums written
-// forward first 55/40; scale read per use 103; vector3f_assign 35; graph at the call, the
-// model local only, a channel pointer 35; scalar copies 97/102; a byte OR through the helper 48.
-// Round 21 (lane 13): the existing 0x142640 called for the scale and rotation 254 (296 bytes: LTCG
-// keeps the call, its file is /Ob1 and it is not inline), with a __forceinline declaration 254;
-// state declared before the definition chain 35; the channel's animation id read into a local
-// before the call 10 (fixes the whole EBX/EDX chain; a one-use local, kept only with a match);
-// `real scale` then x/y/z copies of the velocity scaled in place and up*z + left*y + forward*x
-// rows 25; both together MATCH (not kept: the scaled copies write the helper body out by hand).
-// BLOCKED-BY 0x142640: retail inlines it here; once it is inline its call plus the id local should match.
 // @retail 0xeac90
 void __stdcall function_eac90(long unit_index, bool hurried, bool push)
 {
@@ -3617,32 +3343,6 @@ done:
    one following the unit's current animation */
 // The NONE state for the action switch's default and the test after the switch (instead of a goto from the
 // default) give retail's layout; kept only with this byte match.
-// score 76 (was 76): Frame and entry carriers agree; one extra byte, provider output role and
-// selector tail blocks remain. All original values retained.
-// Related common result and precise contexts 76; reverse/third-first case orders 76/76; initially
-// selected request context 113; isolated common exit 109; precise contexts without common result
-// 133; shared dispatch 134; selected-name result 159. Keep original case order, one dispatch,
-// genuine contexts and one Boolean completion exit; selected provider output unchanged.
-// Round 34: switching on 0x10f630's first output, as retail does (a value fix, as in 0xebb40),
-// 76 with retail's output slots; the same merged case block (0x10000229) is placed after the call.
-// Round 50: a compile-only screen reproduces the layout: VC sorts each switch's cases by value, so
-// no case order changes it, and the merged mode-1/0x110001b4 block always stays in the request
-// branch (retail: after the query's 0x120001b5 block); swapping the if/else branches gives the same
-// code. The mode mapped to the current-animation name and one shared name switch 103 (477 bytes,
-// the request cases threaded, 0x1100022a duplicated); the query switch as an if/else chain 89;
-// `return result` for the mode default 121; the name switch inside `if (query)` 76; default first
-// 76. A brute-force screen of switch/if dispatch, the three exits as goto/return result/return
-// false and two declaration orders (144 forms) never placed that block in the query branch.
-// Round 29: one mode switch after the if/else (the query maps the animation to a mode) 139
-// (475 bytes, not threaded); the call returned with `return false` at done 145; the query
-// branch first through a named bool 123; the mode default `return false` 121 (487 bytes, the
-// result on the stack); the call in each branch 155 (520 bytes). Compile-only screens: the
-// context assigned after either switch, or the copies after the switch, stop the case blocks
-// merging; the context in every case keeps our placement.
-// Round 58: no `mode` local 76; the request context before the copies 83; the query context after the
-// 0x10f630 test 83; the query outputs declared before the b9dd0/facing calls 76; no unit local (the lookup
-// at each use) 137 (494 bytes). Harness: all 36 orders of the two branches' copy/context statements keep
-// our layout.
 // @retail 0xebd30
 bool __stdcall function_ebd30(long unit_index, s_unit_request *request)
 {
@@ -3825,39 +3525,6 @@ void function_e5750(long unit_index);
 
 /* The biped test is nested in itself: at one level of nesting the build expands function_e5750 here, where
    retail calls it (as it does under the two tests of function_ec9a0). */
-// MiniMax I (11-09): no new form, no lower score (52); function_e5750 still expands here (95 bytes) where retail
-// calls it out of line (67 bytes), and the unit pointer is still read after the 0xec0d0 call where retail reads it before.
-// MiniMax H (11-07): no new form, no lower score (52); function_e5750 still expands here (95
-// bytes) where retail calls it out of line (67 bytes), and that callee is in this file and
-// matches, so the expansion cannot be turned off.
-// MiniMax D (11-06, run 49): no new form, no lower score (52); function_e5750 still expands here (95 bytes) where retail calls it out of line (67 bytes); that callee is in this file and matches, so it cannot be changed.
-// MiniMax H (11-04): no new form, no lower score (52); the inlined callee is still the whole
-// difference and the noinline spelling is not allowed.
-// MiniMax A (11-04): no new form, no lower score (52). What still differs: our build inlines
-// function_e5750 here (95 bytes) where retail calls it out of line (67 bytes). The callee is in
-// this file and matches, as do its other callers 0xec9a0 and 0xe5930; only this call site differs.
-// BLOCKED-BY 0xe5750's inlining: __declspec(noinline) on its declaration is banned.
-// MiniMax E (11-01): no new form, no lower score; a plain check confirms the full
-// build inlines 0xe5750 here too (the unit read before the call: 72, 110 bytes).
-// score 52 (was 72): unit lookup is at use; the final helper remains expanded (95/67). Round 220 (m3 lane 3, fast):
-// the type test as the mask bit `(1 << type) & 1` 62 (102 B, not folded, still inlined); the type through the existing
-// unit_weapon_view_get header getter 52; the lookup through a pool copy declared first 72; the unit view pointer read
-// before the call 72; diagnostic, the pointer before the call and a one-case switch 72 (still inlined).
-// Early guard, comparison local, byte/long/short type, const pointer and header lookup
-// all 72; direct post-call unit lookup 52.
-// Lane 16 r31: the unit pointer read before the 0xec0d0 call matches with __declspec(noinline) on
-// function_e5750's declaration (not allowed, docs/DECOMPILING.md); without it 0xe5750 inlines here: 72.
-// Round 10 (lane 14): BLOCKED-BY 0xe5750 (finished contributor code): a compile-only screen inlines it
-// under one `if` from /d2inlT70 up, unconditionally from 62 and under 0xec9a0's two tests from 90, and
-// every source form here stays under the build's threshold. Pointer before the call with `!type` 72,
-// with an early return 72, a bool local before the call 83; after the call an early return 52, `!type` 52.
-// Round 146: definition below the final helper, post-call pointer/const pointer/header/byte/bool locals,
-// zero-path return and single-exit goto all 52; original restored.
-// MiniMax E (11-09): no new form, no lower score (52); retail reads the item table through the global before
-// the 0xec0d0 call and keeps the unit pointer in EDI, where ours reads the table after the call and keeps the
-// pointer in ESI, because our build expands the matched 0xe5750 into the call (95 bytes against retail's 67);
-// 0xe5750 is finished contributor code and the only form that kept it out of line was a noinline declaration,
-// which is no longer allowed.
 // @retail 0xec330
 void __stdcall function_ec330(long unit_index, long type)
 {

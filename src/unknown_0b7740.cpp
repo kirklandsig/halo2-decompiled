@@ -1061,7 +1061,6 @@ void __stdcall function_b77d0(long object_index, vector3f const *linear_velocity
 
 
 
-// Disabled: retail passes persistent shared orientation/mask storage and reaches 0x142a60's unbound inputs.
 #if 1
 #include "unknown_1cafc0.h"
 #include "unknown_11cb00.h"

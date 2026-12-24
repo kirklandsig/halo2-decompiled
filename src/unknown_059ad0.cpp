@@ -3547,7 +3547,6 @@ bool network_observer_channel_timed_out(s_network_observer *observer, long owner
 /* retail calls 0x5f6a0 and 0x58d20 here instead of inlining them */
 #pragma inline_depth(0)
 // Both callers of 0x769a0 load session+0x10 and store it dead ahead of the call (0x5e469/0x5e473; the same in 0x5e7f0),
-// so 0x769a0 takes an unread owner parameter ahead of the channel index (m3 lane 14 r108 from round 65's form).
 // @retail 0x5e3f0
 bool __stdcall function_05e3f0(c_class_58d20 *session, const s_type_99af70 *address)
 {
@@ -4483,28 +4482,6 @@ bool __stdcall function_05d9e0(c_class_58d20 *session, const void *message_)
 
 void __stdcall function_60400(c_class_58d20 *session, const byte *current, const byte *previous, byte *update);
 
-// Earlier: missing owner spill leaves frame 0x9148 versus 0x914c (BLOCKED-BY 0x76930:
-// retail passes the owner to the mark-message call as an unused argument; its file is held);
-// mask/counter role names 122, first-loop cursor 122, eligibility guard 122,
-// member bit live across readiness 159, named readiness result 122.
-// Round 50: early continues for the eligibility tests 122; sequence tests swapped 121;
-// channel/observer/sequence read before the tests 136; ready test negated with the mark
-// call in the else arm 119; empty arm for the state-8 test 122.
-// Round 403: live sequence 138; live channel 137; readonly state 122; default buffer 135; default
-// live sequence 138; default live channel 150; readonly live sequence 138; readonly live channel 137.
-// Opening body restored.
-// Round 299: member-entry channel/observer/both/sequence/channel-sequence/observer-sequence
-// snapshots 138/110/137/137/134/137; native unsigned sequence 122; all snapshots
-// with unsigned sequence 136. Uniform observer snapshot 110 plain, 417/416 bytes, kept.
-// Round 30: second-loop member-state pointer at the body's top 123 (416 bytes, retail's flag-byte walk);
-// masks declared delta first 111; observer read after the eligibility tests 122; with the pointer 123;
-// with the mask order 123. Opening body restored.
-// Round 32 (scratch copy; src/unknown_075870.cpp is held): the owner store is a spill of the owner live across
-// the readiness call for the mark call, left behind when LTCG deletes both unused arguments. Inline wrapper
-// with an unused owner (by value / const reference) 110/110; unused owner on 0x768b0 only (by value / const
-// reference) 110/110; on 0x768b0 and 0x76930 108; with a two-use `owner` local 108; with that local, the
-// observer read after the eligibility tests, the second loop's member-state pointer and the masks declared
-// delta first: MATCH. Applied in the tree (coordinator, round 32): MATCH, 0 lost.
 // @retail 0x62640
 void function_62640(c_class_58d20 *session)
 {
@@ -4553,37 +4530,6 @@ void function_62640(c_class_58d20 *session)
  memcpy(&session->value24e0, &session->value4c, 0x2494);
 }
 
-// Earlier (98): the two masks are cleared in the other order and live in
-// the other stack slots, the frame is four bytes shorter, the bit is shifted
-// in the other register and merged in a register instead of in memory, and the
-// second loop walks the member states from the flag byte
-// Read-only first-loop member / unsigned sequence / immutable observer binding,
-// all seven subsets 98; signed-int cursors in both ordinary loops 98. Original
-// metadata domains and body restored; owner spill, mask homes and send base remain.
-// Round 422: current payload base 105; previous payload base 142; both payload bases 148; opaque
-// message 98; current base/opaque message 105; previous base/opaque message 142; both
-// bases/opaque message 148; both bases/current at encoding 134. Opening body restored.
-// the frame is four bytes shorter: retail loads the session's
-// owner before the readiness call and spills it (BLOCKED-BY 0x76930, the unused owner
-// argument of the mark-message call, as for 0x62640); then the two masks are cleared
-// in the other order and live in the other stack slots, the bit is shifted in the other
-// register and merged in a register instead of in memory, and the second loop walks the
-// member states from the flag byte.
-// Tried: read-only first-loop member / unsigned sequence / immutable observer binding,
-// all seven subsets 98; signed-int cursors in both ordinary loops 98; the second loop's
-// member-state pointer at the top of its body 118 (retail's flag-byte walk, one
-// instruction shorter); that pointer after the `continue`s 98 (same code); a
-// NULL-initialised message with one `continue` 98 (same code); masks declared delta
-// first, buffers swapped, renamed masks and counter (same slots); arms inverted (same
-// code); compared operands swapped and the sequence read first (one-file harness worse).
-// Round 30: observer read once before the eligibility test 128; long masks 98; one bit local for both
-// arms 133 (407 bytes); readiness test negated with the mark call in the else arm 95 (aligned worse, the
-// arms move); equality-first sequence compare 97; negated test with it 95, with long masks 95.
-// Round 32 (scratch copy; src/unknown_075870.cpp is held): unused owner on 0x768b0 only (by value / const
-// reference) 98/98; on 0x768b0 and 0x76930 35 (frame 0x29c4, but the field's address spilled); with a
-// two-use `owner` local 34 (the owner store exact); plus the second loop's member-state pointer 2 (only the
-// order of the two mask clears); plus the masks declared delta first: MATCH. Applied in the tree
-// (coordinator, round 32): MATCH, 0 lost.
 // @retail 0x627e0
 void function_627e0(c_class_58d20 *session)
 {

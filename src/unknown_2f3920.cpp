@@ -260,18 +260,12 @@ public:
 	void function_2f3920(void const *a, void const *b, void const *input, void *collector);
 };
 
-// Matched (was 2): in the shared body the contact and the two directions are used through
-// their structures instead of reference locals, the cross product takes its vectors by
-// value, the two dot products go through dot_2f3920 and the collector is typed once before
-// the query. With the body in this shape both loops' stores are `[cursor + offset]` as in
-// retail; the order depends on the whole inlined body, so recheck after any change to it.
 // @retail 0x2f3920
 void capsule_pair_2f3920::function_2f3920(void const *a, void const *b, void const *input, void *collector)
 {
 	capsule_contact_2f3920(a, b, input, collector);
 }
 
-// Matched (was 2): see 0x2f3920; the shared body decides it.
 // @retail 0x2f3d00
 void __cdecl function_2f3d00(void const *a, void const *b, void const *input, void *collector)
 {

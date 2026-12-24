@@ -134,35 +134,6 @@ void sweep_batches_2e50d0::function_2e50d0(owners_2e50d0 const *owners, bounds_a
 // the boxes of the owners taken out together: the pairs they ended are
 // reported, the last boxes move into their places, each axis drops their
 // endpoints and renumbers the rest, and the grid cells follow
-// score 0 (was 22): matched with the first loop guarded by its own entry test
-// (`if (0 < count)`, no code of its own; it gives `this` and the count retail's
-// registers) and the cell renumbering reading each box index once.
-// Before, 22 (was 162): the slot step is in the loop header, the tail's owner is
-// tested directly, the moved box's owner is read from its new place, the cell is
-// addressed once, and the final renumbering reads the cell's list once per box.
-// The last loop still reads the element array through a kept address.
-// Before, 162 (was 169): this/count now use retail's ESI/EDI; scalar
-// frame homes, cached tail-owner handling, the cell-address store and the
-// cell remap still differ. an explicit kind flag 265; the flag with a cell snapshot 284;
-// memcpy 284; an end-pointer loop with and without memcpy 193/193; single-use tail
-// owner 141 (discarded); an element pointer / narrowed id 162/162 with a
-// cell snapshot (discarded); shared tail 164, cell-address local 60 (not
-// exact, discarded); reused tail owner 162; shared tail without snapshot
-// and with entry reference 173/173; other local names and separate
-// size lifetimes 162; reused owner with entry reference 162; explicit cell
-// address 173 (not exact, discarded). Keep the twice-used owner value and
-// original direct remap; slot cursor advances in the body.
-// Fresh scalar read 172; pointer local 171; while cursor steps 169; direct
-// test 67; head cursor 214; short snapshot 56; entry pointer 67;
-// postincrement store 56; wider scope, rename and narrower scope 56/56/56;
-// indexed read 224; direct store 169; early reference 161. New bodies restored.
-// Persistent tail/both element cursors 299/298; retained table base 242;
-// three output cursors 283; endpoint base 284; outer cell cursor 284;
-// cell-list entry cursor 155 (NOT kept: seven-point gain above 30);
-// owner-slot cursor 316. Other new cursor forms regress; body restored.
-// Round 426: const marker 162; marker renamed 162; else region 162;
-// live branch first 203; typed owner 162; mutable owner 162; doubled index
-// 160; earlier last index 166. NOT kept: two-point gain above 30.
 // @retail 0x2e5590
 void sweep_batches_2e50d0::function_2e5590(owners_2e50d0 const *owners, pairs_2e1090 *pairs)
 {

@@ -690,8 +690,6 @@ bool g_4e647b;
    cached, the shared one for scalable formats, else the cached level the
    scale (raised by the cache's own bias) asks for when it is resident; a
    texture remembered for this frame or the next wins */
-// score 40 (was 40): the loop counter is cleared in EDI where retail clears ECX, so the compare
-// uses a different register.
 // @retail 0x12ccf0
 D3DTexture *texture_cache_bitmap_get_texture(s_bitmap_data *bitmap, dword flags, real bias)
 {
@@ -792,59 +790,6 @@ long texture_cache_bitmap_level(s_bitmap_data const *bitmap, real scale)
 /* function_12d2f0, pumping the cache until a block is free: not at all
    (type 0), or for up to 30 pumps and 0.1 seconds (type 1) or 90 pumps and
    one second (type 2) */
-// score 2 (was 2): the tick reader's volatile zero stores are scheduled before EDI is pushed;
-// retail pushes EDI first and stores them afterwards. Tried: split start 2; direct start 2;
-// immutable start 2; result declaration before start 2; counter declaration before start 2;
-// timeout before start 15; pump bound before start 10; nested allocation result 2; the reader
-// `inline` 2 or unsigned 2; the reader storing rdtsc's halves into its local 129; the
-// existing header reader function_80e13 2 (kept); the counter declared in the loop block 2;
-// the size and page tests nested as in function_80e14 2.
-// Round 101 (lane 7), `--fast`: `_ReadWriteBarrier();` before the reader, as matched 0x8c790 does, 2 (the stores then
-// follow `push edi` as retail, but `xor esi, esi` sinks below it too); that with result declared before the barrier
-// 111 (306 bytes, four callers lost); start declared first with the zero-initialized locals ahead of the barrier 113;
-// the barrier right after the reader 6; the barrier with the counter declared in the loop's block 2.
-// Round 53 (lane 11, `--fast`): the switch then `return function_80e14(...)` (the existing inline
-// allocator) 87 (288 bytes, four callers lost); the type tests as an if/else-if chain 90; attempts
-// declared before timeout 5; result declared after the switch 94; a plain static reader in this file 2.
-// Round 85: zero-initialized start 100; timeout declaration before the read 2; pump bound declaration before
-// the read 2; both declarations before the read 2; result/timeout declarations swapped 2; timeout/pump bound
-// declarations swapped 4; split attempt initialization 2; attempt/pump declarations swapped 2; guarded switch
-// with a shared attempt store 97. Opening body restored.
-// Round 41 (lane 2, fast): the shared reader's local non-volatile with a C address taken, as `(void)&local`, a dead pointer,
-// a const reference, a volatile pointer, or LARGE_INTEGER 93 each (the zero stores vanish); a volatile store through a cast 2.
-// Round 132 (lane 8, fast): a file-local reader with a volatile LARGE_INTEGER 2, a volatile long[2] 2, a volatile two-long
-// struct 2; the local's address passed to an inner forceinline holding the store and the rdtsc 2, a two-long array passed that
-// way through a volatile long pointer 2. Harness, prologue only: non-volatile through that inner forceinline by pointer or by
-// reference 144 (the stores vanish).
-// Round 131 (lane 7, fast unless noted): the reader as a plain local in its own file, inlined at link time 93 (plain check; the stores
-// vanish); file-local readers with one volatile half of a struct, low or high, 76/76; two separate volatile longs, either order 12/12; a
-// volatile __int64 declared then assigned 2; a union stored through a plain member with a volatile member beside it, three shapes 93;
-// the same union stored through its volatile member 2; `type` as the second, third, fourth or last parameter at the definition, the
-// declarations and the calls 2 each (last also 0x1dc40 2); a forwarding helper for the reader, inline or forced inline, or storing through a pointer
-// 2 each. Retail keeps every reader's two stores against the rdtsc at all 18 sites.
-// Round 219 (lane 3, fast over all 183 functions of the reader header's includers): the barrier intrinsic inside the shared reader after
-// its zero store 2 (nothing anywhere moves), before it 2 (0x80e10 13, 0x862e0 19, but 0x6a8a0 3 and 0x199740 4); the pump loop as
-// `while (result == 0)` 2; an explicit `default: break;` 2; the pump counter initialised at its declaration 28.
-// Round 156 (lane 5, fast): the two cases in source order 2, 1 2; the size/page guard as an early return with
-// the loop unnested 94 (300 bytes, four callers lose); each case storing the pump bound first 2, the attempts
-// first 4; the attempts declaration ahead of the reader 12. BLOCKED-BY the shared reader's form
-// (include/unknown_080e10.h): only the reader's zero stores move, and no body statement reaches them.
-// Round 174 (m3 lane 4, fast; an LTCG harness of this file with xbox_texture_cache_update.cpp, not exact elsewhere, shows the
-// same prologue): the attempts declared right after start 5; the pump counter declared right after start 2. Reader forms in
-// a harness copy only (the header untouched): a plain local with `__noop(&local)` 144 (the stores vanish, as plain does),
-// a volatile local declared then assigned 2-equivalent, a volatile long pair initialised `{ 0, 0 }` 2-equivalent.
-// Round 162 (m3 lane 5, fast; reader forms in a file-local copy, not kept): the rdtsc as two inline opcode bytes 2; two separate
-// volatile longs 12 (they share one slot, frame 0x10, both stores still above `push edi`); the volatile local initialised from
-// a defaulted parameter 2, from a `long` zero local 2; a local object with a volatile member zeroed by its constructor 93 (stores
-// vanish); the result stored from eax/edx inside the asm block 129 (322 bytes). At 0x199740, 0x6a8a0 and 0x80e10 ours lifts only
-// the low store, by one or two instructions; retail keeps the source order at each.
-// Round 152 (m3 lane 7, fast): a 600 s permuter run (43 tries) best 2; start held in a LARGE_INTEGER 2; elapsed declared at
-// function scope 2; the first read named `now` and copied into start 2; every declaration direct-initialised 2. Diagnostic:
-// attempts non-volatile 90 (270 bytes): then only the low zero store rises above `push edi`, so the volatile attempts store
-// after the rdtsc is what lifts the high store as well.
-// Round 117 (m3 lane 12, fast): the pump counter and attempts as one volatile local (5 or 2, then 0 before the loop and
-// counted in it, as retail's one slot holds) 57 (290 bytes: the zero stores stay above `push edi`, the merged local takes
-// the lower slot and the loop's accesses grow), the same local named `pumps` 57 (the same code: the name does not move it).
 // @retail 0x12d400
 long function_12d400(long type, long size, long user_data, long update, long release)
 {

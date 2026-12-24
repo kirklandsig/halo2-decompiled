@@ -61,10 +61,6 @@ inline __m128 cross_303540(__m128 const &a, __m128 const &b)
 }
 
 // The tetrahedron reduction shared by the two convex-search functions below.
-// Matched (was 111): it is static, and its two callers (0x303dd0, 0x3048a0)
-// are in this file, so it takes retail's register inputs and 0x5c frame; the
-// vertices are read through references, and a face's distance is set by an
-// if/else.
 // @retail 0x303540
 static int __cdecl function_303540(__m128 const *point, __m128 const *vertices, float orientation)
 {
@@ -147,14 +143,6 @@ long __cdecl function_30a6b0(long, long, transform_30a6b0 const *, long, long, l
 struct simplex_303dd0 { __m128 a[4], b[4]; int count; };
 struct penetration_303dd0 { __m128 direction, point; float distance, fraction; };
 
-// MATCH (was 642): the simplex is seeded one difference at a time; the
-// last corner of the first shape is stored through the float view, so the
-// second count is not known to be 3 when it is decremented. Each closeness
-// test masks its difference in place and names its sign bits; the second
-// shape's pair test reads its own mask copy and decrements the count in each
-// branch (the two decrements share one tail). The returned source corners and
-// the first normal component are stored through references, and the transform
-// loop steps the source pointer first.
 // @retail 0x303dd0
 int class_3048a0::function_303dd0(convex_2fefd0 const *first, convex_2fefd0 const *second, c_query_transform const *transform, pair_state_2fefd0 *state)
 {
@@ -249,10 +237,6 @@ __forceinline bool search_new_point(__m128 const &first_corner, __m128 const &se
 	return true;
 }
 
-// MATCH (was 58): the reduction switches on each query's result in its own
-// case, the separating results jump to its shared exit, and the source
-// pointer receives the second shape's vertices before it is reset for the
-// transform loop, after the target pointer.
 // @retail 0x3048a0
 int class_3048a0::function_3048a0(convex_2fefd0 const *first, convex_2fefd0 const *second, c_query_transform const *transform, pair_state_2fefd0 *state, closest_3048a0 *closest)
 {

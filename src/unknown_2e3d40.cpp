@@ -153,13 +153,6 @@ __forceinline long count_2e3d40(elements_2e1090 const &list)
 // high ones start the same for each segment), is passed to that segment's
 // collector, until its distance left is passed; the boxes that hold the
 // start point go to every collector
-// Matched (was 49). What changed: the compare reads the endpoint's value
-// before the walking pointer is advanced and re-read from the position (so
-// the value is a register of its own, as in retail); earlier: the start
-// loop walks the axes with a cursor stepped after the bit, the word count is
-// read through an accessor, the helpers take the box byte and the owner by
-// reference, the byte is toggled in place and the box is reached through one
-// element pointer.
 // @retail 0x2e3d40
 void class_2e1090::function_2e3d40(rays_2e3d40 const *rays, ray_collector_2e4660 *collectors, long collector_stride)
 {
@@ -398,15 +391,6 @@ __forceinline void exchange_2e4660(unsigned long &a, unsigned long &b)
 // each box the moving box overlaps at the start, then each box whose three
 // intervals it enters on the way, is passed to the collector, until the
 // collector's distance left is passed
-// Matched (was 77). The swaps are plain overloads: as a template the build
-// instantiates them after the unit's `auto_inline(off)`, so they were called
-// instead of inlined. Each exit of an end's walk picks its next axis itself:
-// the copies are merged into one in the code, but the stack cells are laid
-// out by how often each is named before that, which puts low_axis, axis and
-// scaled in one cell. Also: the lower corner's words are 16-byte aligned, the
-// magnitude is taken of `scaled`, the start loop steps `bit`, `axis`, then
-// `i`, the trailing end is advanced through a reference to its position, and
-// its blocked case comes first (the order its scratch registers are taken in).
 // @retail 0x2e4660
 void class_2e1090::function_2e4660(ray_2e4660 const *ray, ray_collector_2e4660 *collector)
 {

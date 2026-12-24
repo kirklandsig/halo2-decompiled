@@ -969,12 +969,6 @@ void __stdcall function_1e55d0(s_biped_physics_move *arg_0, void *arg_1, s_biped
 
 #include "object_velocities.h"
 
-// score 0 (was 11): 0x1c4b00's last parameter is a `bool` (retail pushes the spilled byte's dword without widening it),
-// 0x1ec690 is live (#1608), and the two velocities go through a file-local inline with 0xb7740's two tests.
-// Matched by andrewnakas (#1646) from the maintainer lanes' recorded form: the bool formal and the inline writer from M3
-// lane 3 r258, the 0xb7740 shape from lane 8 r186, the store-free form from lanes 4 r263 and 5 r259, and the last blocker
-// (0x1ec690) found by lane 13 r173. A plain call to 0xb7740 stays a call (its file is built /Ob1: 307), and `inline` on
-// 0xb7740 expands it at all ten of its callers (279). Main's earlier store into the move output's byte member was dead.
 // @retail 0x118700
 bool __stdcall function_118700(long arg_0)
 {

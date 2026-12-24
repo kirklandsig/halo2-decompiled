@@ -30,10 +30,6 @@ static __forceinline void install_mass_scales(contact_modifier_view_315340 *cont
 	contact->table = g_480770;
 }
 
-// Matched (was 11): both words reach the helper by reference, and the other-body arm
-// reads the first scale before the second as the matching arm does (b, then a). The
-// two stores of `a` then end both arms alike and merge after the join, in the dead
-// manager argument home, and `b` keeps the frame cell.
 // @retail 0x315340
 void __cdecl function_315340(void *manager, hkEntity *first, hkEntity *second, float scale_first, float scale_second)
 {

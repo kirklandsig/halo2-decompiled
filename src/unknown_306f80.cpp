@@ -93,10 +93,6 @@ public:
 	bool_3058b0 function_306f80(feature_305f60 *feature);
 };
 
-// Matched (was 80): `between` is stored before `along` reads the edge copy, the unit normal
-// is declared before the length (whose product has the squared length on the left), and the
-// second box's kind, signs and corner are used where they are formed instead of being named:
-// with fewer locals defined before it, the determinant's product loads the constant first.
 // @retail 0x306f80
 bool_3058b0 pair_305f60::function_306f80(feature_305f60 *feature)
 {

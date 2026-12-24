@@ -315,37 +315,6 @@ __forceinline void sort_after_first_2e3370(endpoint_2e0f80 *entries, int count)
 
 // the endpoints of every box the bounds overlap (not the grid cells'), one
 // list per axis, each sorted between a sentinel at each end
-// Matched (was 4): compiled after first_not_below, so the axis reads before each
-// call no longer wait for it (the axis size then loads after the key's reload),
-// and each box's bit is tested as (found_bits >> k) & 1, which reloads the end
-// pointer before the bits at the outer latch.
-// Before, 4 (was 7): the cell is indexed straight from the sweep and the count of
-// the boxes it holds comes from count_2e3b00, which puts the cells pointer in
-// edx and the cell in place.
-// Before, 7 (was 51): the y/z test accumulates in the search's own `apart`.
-// Before, 51 (was 414): the box is quantized and the overlaps gathered by
-// file-local inline helpers (copies of the header's search, specialized here),
-// and each kept endpoint is appended from the box and the slot number.
-// Before, 414 (was 438): each kept endpoint is copied by a list member that takes
-// the source list and the slot (retail forms the list's address, then reads its
-// data, after the slot). Frame size agrees; the array and vector slots differ.
-// Earlier: array/cursor/sentinel renames and narrower scopes 518, in-place
-// loop 436, value append 544, member copies 706. New: range by value 479,
-// range pointer 438, first bound by value 475, later word declaration 438,
-// reversed test inputs 491, nested search scope 438, scan-word scope 438,
-// output postincrement 438. On reversed inputs: early group step 623,
-// read-only walk, nested tests, reordered pointers, const output cursor,
-// postincrement and cell reference 491; range by value 479. Shared-query
-// losses exclude the range-value, bound-value and group-step forms.
-// New: earlier low stores 526; separate corner scopes 526; one intrinsic
-// expression 476; indexed clear 534; sentinel loops
-// 481/444, both 487; ascending collection 464. Shared forms NOT kept:
-// other users regress.
-// P453: construction block removed 438; sort end-pointer bound 440;
-// box snapshot 452; all axis bases retained 595; all output header
-// references 439; separate ending endpoint 435; initial memset 455;
-// collected count retained 510. NOT kept: best gain three; array home
-// remains displaced. Original body and shared helpers retained.
 // @retail 0x2e3370
 void class_2e1090::function_2e3370(bounds_2e0020 const *bounds, overlap_endpoints_2e3370 *lists)
 {
@@ -431,9 +400,6 @@ inline void sort_2e02d0(entry_2e0250 *entries, int count)
 	}
 }
 
-// Matched (was 41): the owner word is read once through the element and the untagged
-// store goes through the array again; the cell and axis loops take their bounds from
-// count_2e3b00, which puts each loop's pointer before its counter; no loop guards.
 // @retail 0x2e3b00
 void class_2e1090::function_2e3b00()
 {

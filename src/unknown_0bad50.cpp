@@ -186,9 +186,6 @@ void function_ba690(long object_index, long *state_count, byte **states, long *a
 void render_model_choose_permutations(long render_model_index, long variant_index,
     char *permutation_indices, s_region_permutation_choice *region_choices, dword fixed_region_mask);
 
-// MiniMax lane B (2026-10-27): 0xba690 takes its pointers in registers (count in esi, states in edi), so
-// its own bytes are the same for either parameter order; only the callers' setup order shows it.
-// With the count first (coldspear, 2026-10-30) this caller matches, and so does 0xd9f70.
 // @retail 0xba590
 void __stdcall function_ba590(long object_index, dword fixed_region_mask)
 {

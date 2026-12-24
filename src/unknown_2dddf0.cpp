@@ -190,44 +190,6 @@ public:
 	answer_2deda0 function_2de1b0(segment_2deda0 const *segment, hit_2deda0 *hit);
 };
 
-// MATCH (was 2): the blend's first product reuses its weight's variable
-// (`first = 1 - scale; first *= a`), so `first` is one variable with six
-// references; it is then given its register before `start`, and the entry point
-// takes the same register as `first`, which retail spills after the dot product's
-// multiply.
-// Before, 2 (was 12): the vector constructor's body is visible here
-// (include/unknown_1c58f0.h), so the compiler knows its call leaves the ones vector
-// alone and keeps one load of it across the call, reloaded in the side blend as
-// retail does; the blend multiplies the scale by `b` and adds the two products
-// first first. Left: retail spills `entry` after the dot product's multiply.
-// Before, 12 (was 150): the closest-point function 0x2ddfc0 is defined in this file,
-// in address order (the caller's frame then keeps `closest` at retail's home), the
-// squared distance and the ray are declared before the two end points (retail's four
-// stores before the first query), and the side blend multiplies `b` by the scale and
-// adds the two products second first, which gives the blend retail's seven
-// instructions and length. Left: retail spills `entry` after the dot product's
-// multiply, not before, and in the side blend forms `scale * b` before it loads the
-// ones.
-// Before, 150 (was 194): the axis is normalized by the single-value inverse square
-// root helper, the normal is formed before the length is stored, and the start
-// fraction divides the named along value directly.
-// Before, 194 (was 257): the single-value inverse square root is its own
-// helper, the blend's two products are named in retail's order, the pulled-back
-// distance is named before it is subtracted, and the sphere is scoped to the call.
-// Before, 257 (was 340): Earlier callee placement reduces the frame from 0xd8
-// to 0xc8 (retail 0xb8), reaches 1435 bytes and keeps the input vectors live.
-// Stack homes and later scalar instructions still differ. Shared inverse 398;
-// placement 257; shared dot 344; endpoint names 257; direct vertices 347;
-// outer output scope 257; scalar roots 387; one exit 367; direct cap stores 257;
-// output names 257; output declarations swapped 257.
-// Temporary-object name 257; first output name 257; early segment declaration 257;
-// first calculation at function scope 265; early vector outputs 257;
-// direct length destination 320; explicit fraction subtraction 257; float root 257.
-// Intermediate scope 257; direction names 257; early directions 257;
-// endpoint read later 260; shared length sum 257; root input by value 257;
-// named ray adjustment 237 (1442 bytes, NOT kept: length grows);
-// cap path first 262; explicit cap else 264. The cap-first form recovers
-// frame 0xb8 but scores worse. Original body restored.
 // @retail 0x2de1b0
 answer_2deda0 capsule_2de1b0::function_2de1b0(segment_2deda0 const *segment, hit_2deda0 *hit)
 {

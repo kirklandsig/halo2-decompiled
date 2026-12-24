@@ -301,9 +301,6 @@ bool function_1d3f0(long index, void const *colors, D3DPalette **out)
 	return result;
 }
 
-// score 0 (was 152): matches (MiniMax H, 11-04). The stage states go through sampler_state_write,
-// whose type-by-reference argument keeps each call's own dirty-mask update, and the switch cases
-// are in retail's order (3/7, 1/5, 0, 4, 2/6), which puts the case blocks where retail has them.
 // @retail 0x15780
 void function_15780(long stage, long mode)
 {
@@ -714,14 +711,6 @@ bool function_14480(long tag, short stage, short index)
     return result;
 }
 
-// score 17. Lead (lane 9 r74, --fast only, no plain or full check yet): a byte match with two calls to
-// 0x14390 in place of the goto, the count read at each use, no address-taken fallback (no volatile), and
-// the parameters in the order retail's callers set up: (short stage, long fallback, long tag,
-// short fallback_index, short index, real priority), with the calls in unknown_03f2b0.cpp and
-// unknown_023540.cpp updated in place. Its --fast effect: 0x2a8d0 251 -> 154, 0x44040 100 -> 76,
-// 0x19530 619 -> 587, 0x29b00 282 -> 366 (a positional shift; first difference unchanged). To check:
-// 0x44040 and both 0x19530 calls pass fallback 1 where retail passes 0; at 0x44040 retail also passes
-// fallback_index 1 and the bitmap as index.
 // @retail 0x144f0
 void function_144f0(short stage, long fallback, long tag, short fallback_index, short index, real priority)
 {
@@ -1870,9 +1859,6 @@ void function_14ac0(void)
 
 long g_4858b8;
 
-// MATCH (a stub before): the draft that was disabled here, unchanged. Its 0x14ac0 call used to bring a stack
-// alignment assumption into it and its callers (a `push ecx` pad, six matches lost); see LIBRARY_OUTSIDE in
-// tools/build.py.
 // @retail 0x14b60
 void __stdcall function_14b60(dword flags, dword color, real depth, byte stencil)
 {
@@ -2517,98 +2503,8 @@ struct s_render_transform_record
 	byte unknown10[0xc];
 	transform4x3f const *transform;
 };
-// MiniMax D (11-14): no new form, no lower score (51): retail calls the transform table's lookup 0x1d6b0 out of line while this build inlines it at both sites, and that helper's inline-ness is declared in src/unknown_023540.cpp, which this lane may not edit. BLOCKED-BY 0x1d6b0.
-// MiniMax A (11-12): no new form, no lower score (51): the body is still eleven bytes longer than retail and keeps the transform table lookup result in eax where retail copies it to edx before the cmp edx, -1 test, because retail calls 0x1d6b0 out of line at the second site while this build inlines it at both; that helper inline-ness is decided in src/unknown_023540.cpp, which this lane may not edit. BLOCKED-BY 0x1d6b0.
 
-// MiniMax C (11-15): no new form, no lower score (51): retail calls the transform table's lookup 0x1d6b0 out of line at the second site and this build inlines it at both, which makes the body 400 bytes against retail's 389; that helper's inline-ness is decided in src/unknown_023540.cpp, which this lane may not edit. BLOCKED-BY 0x1d6b0.
-// MiniMax B (11-13): no new form, no lower score (51): retail inlines the 0x1d6b0 call where this build calls it out of line, and the body is 400 bytes against retail's 389; the callee's inline-ness is decided in the file that defines it, so the call line here cannot reach it.
-// MiniMax H (11-12): no new form, no lower score (51); retail calls the transform table's lookup (0x1d6b0) out of line
-// at the second site and this build inlines it at both, which makes our body eleven bytes longer and leaves the
-// lookup's result in EAX where retail copies it to EDX before the `cmp edx, -1` test; that helper's inline-ness is
-// decided in src/unknown_023540.cpp, which this lane may not edit. BLOCKED-BY 0x1d6b0.
-// MiniMax G (11-11): no new form, no lower score (51); retail calls the transform table's lookup (0x1d6b0) out of
-// line at the second site and this build inlines it at both, which makes our body eleven bytes longer and leaves the
-// lookup's result in EAX where retail copies it to EDX before the `cmp edx, -1` test; that helper's inline-ness is
-// decided in src/unknown_023540.cpp, which this lane may not edit, and writing its body out by hand or adding a
-// noinline twin is barred, so the body stands. BLOCKED-BY 0x1d6b0.
-// MiniMax H (11-11): no new form, no lower score (51); retail still calls the transform table's lookup (0x1d6b0) out of line at the second site and this build still inlines it at both, which makes our body eleven bytes longer and leaves the lookup's result in EAX where retail copies it to EDX before the test; that helper's inline-ness is decided in another file, so it cannot be changed from here. BLOCKED-BY 0x1d6b0.
-// MiniMax C (11-11): no new form, no lower score (51); the transform table's lookup is still inlined here and called out of line in retail, and that helper's inline-ness is set in src/unknown_023540.cpp.
-// MiniMax R (11-10): no new form, no lower score (51); retail calls the transform table's lookup out of line at the second site and this build inlines it at both, and that helper's inline-ness is set in another file.
-// MiniMax A (11-11): no new form, no lower score (51); the body is still eleven bytes longer than retail's and
-// keeps the lookup's result in EAX where retail copies it to EDX before the `cmp edx, -1` test, because retail
-// calls the transform table's lookup (0x1d6b0) out of line at the second site while this build inlines it at both
-// sites; that helper's inline-ness is decided in src/unknown_023540.cpp, which this lane may not edit.
-// BLOCKED-BY 0x1d6b0.
-// MiniMax I (11-10): no new form, no lower score (51); retail calls the transform table's lookup out of line at the second site and this build inlines it at both, and that helper's inline-ness is set in another file.
-// MiniMax D (11-10): no new form, no lower score; retail calls the transform table's lookup out of
-// line (0x1d6b0) at the second site and inlines it at the first, and this build inlines it at both.
-// This round: making the helper a plain inline in src/unknown_023540.cpp, and adding inline to both
-// of this file's declarations of it, each leave the body at 400 bytes and score 51 and keep 0x1d6b0,
-// 0x152a0 and 0x24040 matching, so the link-time inliner inlines the helper at both sites whatever
-// the source says; reaching retail's shape would need the helper's body written out by hand or a
-// noinline twin, both barred, so the body stands.
-// MiniMax E (11-09): no new form, no lower score; retail calls the transform table's lookup
-// out of line (0x1d6b0) and we inline it, which also makes our body eleven bytes longer, and
-// MiniMax E (11-16): no new form tried this round, no lower score (51): retail still calls the transform table's lookup 0x1d6b0 out
-// of line at the second site where this build inlines it at both, which also makes the body eleven bytes longer than retail's,
-// and the result comes back in edx where retail keeps it in eax; that helper's inline-ness is declared in
-// src/unknown_023540.cpp, which this lane may not edit. BLOCKED-BY the table lookup.
-// that helper's inline-ness is set in src/unknown_023540.cpp.
-// MiniMax R (11-09): no new form, no lower score; the transform table's lookup is still inlined here and called out of line in retail, and dropping the inline keyword from that helper's definition, which is in src/unknown_023540.cpp, leaves this score at 51 with 0x1d6b0 and 0x24040 still matching, because the compiler inlines the call at both sites either way.
-// MiniMax R (11-09): no new form, no lower score; the transform table's lookup is still inlined here and
-// called out of line in retail, and the helper's inline-ness is set in another file.
-// MiniMax D (11-06): no new form, no lower score; retail calls the transform table's lookup out of line
-// (0x1d6b0) where we inline it, and the helper's inline-ness is set in src/unknown_023540.cpp, so the call
-// cannot be made from this file; this round the lookup through a handle local and through a byte pointer
-// local both give 51, and the first lookup is inlined on both sides.
-// MiniMax H (11-05): no new form, no lower score; the second table_entry_data lookup is inlined
-// here and called out of line in retail, and that helper's inline-ness is set in
-// src/unknown_023540.cpp, so the transform table's rows cannot be reached the way retail does;
-// widening this file's existing inline_depth(0) region over the second lookup rebuilds the
-// whole body (111), so the region stays around the 0x4cb80 call alone.
-// MiniMax D (run 37): no new form, no lower score; the second table_entry_data lookup has to
-// stay out of line like retail's, and that is decided in src/unknown_023540.cpp (not my file).
-// MiniMax G (11-06): no new form, no lower score: retail calls table_entry_data out of line for the
-// transform table while we inline it, and that helper's `__inline` is declared in
-// src/unknown_023540.cpp, so it cannot be changed from this file; a function pointer to the helper
-// rebuilds the body (133).
-// MiniMax I (11-15): no new form, no lower score (51): retail still calls the transform table's lookup out of line at the second site where this build inlines it at both, which makes the body 400 bytes against retail's 389; that helper's inline-ness is declared in another file, which this lane may not edit, and an inline_depth pragma around the second lookup (which the rules would not allow either) does not help: the helper is __inline there, so it is inlined regardless and the score rises to 111.
-// score MATCH (was 51): this round found no gain - retail calls table_entry_data out of line for the
-// transform table and we inline it, which also makes our body eleven bytes longer; that helper's
-// inline-ness is decided in src/unknown_023540.cpp.
-// MiniMax C (11-08): no new form, no lower score.
-// MiniMax S (11-14): no new form, no lower score (51): retail still calls table_entry_data out of line at the second site where this build inlines it at both, which also makes our body eleven bytes longer, and the result comes back in EDX where retail keeps it in EAX; the inline-ness of that helper is decided in src/unknown_023540.cpp, which this lane may not edit.
-// MiniMax D (11-15): no new form, no lower score (51): retail still calls the transform table's lookup 0x1d6b0 out
-// of line at the second site where this build inlines it at both, which also makes the body eleven bytes longer, and
-// the result comes back in edx where retail keeps it in eax; that helper's inline-ness is declared in another file.
-// MiniMax R (11-16): no new form, no lower score (51): retail still calls the transform table's lookup 0x1d6b0 out of line at the second site where this build inlines it at both, which also makes the body eleven bytes longer than retail's, and the result comes back in edx where retail keeps it in eax; that helper's inline-ness is declared in another file. BLOCKED-BY the table lookup.
-// MiniMax S (11-16): no new form, no lower score (51): retail still calls the transform table's lookup 0x1d6b0 out of line at the second site where
-// this build inlines it at both, which also makes our body eleven bytes longer than retail's, and the result comes back in edx where retail keeps
-// it in eax; that helper's inline-ness is declared in src/unknown_023540.cpp, which this lane may not edit: BLOCKED-BY the table lookup.
-// score MATCH (was 51): retail calls table_entry_data out of line for the transform table, and we
-// inline it there, which also makes our body eleven bytes longer than retail's; the inline-ness of
-// that helper is set in src/unknown_023540.cpp, so it cannot be changed from this file.
-// MiniMax B (11-13): no new form, no lower score (51): the body is still eleven bytes longer than retail's because retail inlines 0x1d6b0 at the first lookup and calls it out of line at the second; that cannot be changed from this file, since declaring the helper inline or plain extern here leaves the body unchanged and a noinline twin of it is a form the rules bar.
-// MiniMax G (11-13): no new form, no lower score (51): retail calls the transform table's lookup out of line
-// where this build inlines it, and that helper's inline-ness is declared in src/unknown_023540.cpp, which this
-// lane may not edit. BLOCKED-BY the table lookup.
-// MiniMax D (11-17): no new form, no lower score (51): retail calls the transform table's lookup 0x1d6b0 out of line at the
-// second site where this build inlines it at both, so the body is eleven bytes longer than retail's; that helper's inline-ness
-// is declared in src/unknown_023540.cpp: BLOCKED-BY the table lookup.
-// b12E (11-17) walk against retail, fast build on r846: fields, offsets, every jcc sense, the 12-float copy order
-// (0x4d830-0x4d8de), the prefetch size and shift (0x4d8fe-0x4d91e), the tag/flags tests, the 0x4cb80 call (0x4d948),
-// the 0x1d6b0 lookup (0x4d956) and the 0x152a0 fallback (0x4d9aa) all agree with the old body; no behaviour difference.
-// What differed was inlining and registers: retail inlines the first table lookup and the prefetch walk, calls 0x1d6b0
-// for the second (0x4d956), keeps the 0x4cb80 result in edx across that call (0x4d94d, 0x1d6b0 only touches eax/ecx)
-// and leaves 0x4cb80 out of line. Two changes give MATCH (fast build, 400 -> 389 bytes, 51 -> 0): table_entry_data
-// loses `__inline` in src/unknown_023540.cpp (retail's 0x1d6b0 is a plain function; alone this stays 51, and 0x45ce0
-// then calls it out of line as retail does at 0x45e8b: 982 -> 997 bytes, 239 -> 255), and the prefetch loop moves into
-// `prefetch_table_lines(byte *&data, ...)`, whose inline cost makes the inliner leave the second lookup out of line.
-// Other helper spellings: by-value pointer leaves it in ecx (30), loop plus size in the helper is not inlined (106),
-// forceinline 111. The inline_depth pair around the 0x4cb80 call is no longer needed (MATCH without it).
-// Matched 0x24040, 0x241c0, 0x152a0, 0x4cb80, 0x44ac0, 0x44c90 and 0x1d6b0 stay MATCH; 0x4d0b0 stays 380.
 // @retail 0x4d830
-// MiniMax C (11-17): no new form, no lower score (51): retail calls the transform table's lookup 0x1d6b0 out of line at the second site where this build inlines it at both, so the body is eleven bytes longer than retail's and the result comes back in edx where retail keeps it in eax; the callee's inline eligibility is declared in src/unknown_023540.cpp, which this lane may not edit, and declaring it inline or plain extern here leaves the body unchanged, while writing its body out by hand or adding a noinline twin is barred.
 void function_4d830(s_render_transform_record const *record)
 {
 	if (record->transform)
@@ -3119,26 +3015,6 @@ s_runtime_device_configuration g_runtime_device_configuration;
 long g_467008 = NONE, g_46700c = NONE;
 bool g_5093bc;
 
-// MiniMax H (11-04): the settings are copied with memcpy, the depth format tests the low flag byte
-// and the interval mask the high flag byte of the flags word; the two flag bytes are then read from
-// memory as retail does and the function matches (fast and plain).
-// MiniMax H (11-04): no new form, no lower score; copying the settings field by field (55), with the fields in another order (61) and with the copy split around the memset (107) are all worse, and the flag byte still comes from the register that held the copied dword where retail reloads it from the global.
-// MiniMax G (10-31): 55 (was 68): the settings are copied into the global field by field and the
-// depth format is assigned first; the two flag bytes still come from a register instead of memory.
-// MiniMax G (10-31): a byte-typed view of the global loads the flag bytes from memory (54), but it
-// casts the global's own address, so it is not kept without a match.
-// MiniMax D (run 37): no new form, no lower score; a memcpy of the settings into the global
-// gives retail's store order (52) but the flag bytes are still taken from the loaded dword
-// instead of memory, the reads through the packed dword give 69 and 72, a dword copy of the
-// first four bytes gives 55 and reading the flag bytes through the global's address gives 52.
-// MATCH (was 55 fast; 68 before). Tried (MiniMax S run 10): copying the settings field by field, assigning the depth
-// score 55 (fast; 68 before). Tried (MiniMax S run 10): copying the settings field by field, assigning the depth
-// format after the back buffer width and clearing the result before the device pointer gives 68;
-// reading the two flag bytes back through a byte pointer to g_runtime_device_configuration as
-// well gives 49. That cast of the global's address is not kept without a match.
-// MiniMax G (run 12): the depth format assigned right after the memset 55 (kept); with the settings'
-// first four bytes copied as one dword into .packed and the switch on (short)(.packed >> 16) instead
-// of g_485aca 52 (both read through the wrong type: not kept without a match).
 // @retail 0x128c0
 bool function_128c0(s_128c0_settings const *settings)
 {
@@ -3202,137 +3078,8 @@ namespace D3D {
     }
 }
 
-// score 60 (was 62): the locked rectangle is now used directly (no pointer to the whole local) and each row's
-// address is computed from its index, which is the form retail's strength-reduced row loop comes from (row offset
-// from top * pitch, plus pitch per row; the left edge and the pointer read again each row). Still differs: retail
-// ORs the flag into the pointer in memory and reads the pointer and the pitch from the frame every row, with the
-// pointer homed below the pitch (two scalar homes ordered by use count, not the platform's rectangle layout); ours
-// ORs in a register and folds the pointer into the row address before the loop, so the source pointer and the row
-// offset trade EBX/EBP and the body is 383 bytes. Tried (M3 lane 15 r158): the surface local renamed to sort before
-// or after the platform call's own locals 62/62 (same code); the rectangle used directly with the running row
-// pointer 63 (399 B); with a running row offset added to the pointer each row 67 (399 B); on the kept form, pixels
-// stored by index 71, the source indexed by `y * width + x` 69, the left edge added at the store 74 (403 B), the
-// whole address written at the store 119 (406 B), the lock through the surface's method wrapper or the C wrapper
-// 60/60 (same code). The older notes below are in the order they were written.
-// MiniMax R (11-17): no new form, no lower score (62): retail keeps the locked pBits in memory where this build holds it in a register, and the XDK's D3DLOCKED_RECT has Pitch before pBits while retail has pBits first, so the inlined lock's slot order cannot be reproduced from this source.
-// MiniMax C (11-17): no new form, no lower score (62): retail's own call is the XDK's D3D::PixelJar::FindSurfaceWithinTexture with five out-pointers, so I called that directly (with the XDK's D3D::BlockOnResource before it) and passed the pixel pointer as a void* so that the 0xf0000000 flag is set in memory as in retail: that form matches retail's shape (the flag in memory, the pointer reloaded from the frame in every row, the row base advanced by the pitch) but measures 81 to 88, because this build gives the void* local and its byte cast an extra frame slot, so the five out-pointers and the description sit four bytes above retail's; the macro form stands.
-// MiniMax E (11-16): no new form tried this round, no lower score (62): the locked rectangle's pointer and pitch still sit in the
-// other order in the frame (retail keeps the pointer at [esp+0xc] and the pitch at [esp+0x10], ours the other way round), which
-// comes from the locked-rectangle type in the XDK header, which this lane may not edit, and retail still ORs the 0xf0000000 flag
-// into the pointer in memory where this build sets it in a register.
-// MiniMax D (11-14): no new form, no lower score (62): the locked rectangle's pointer and pitch still sit in the other order in the frame (retail keeps the pointer at [esp+0xc] and the pitch at [esp+0x10], ours the other way round), which comes from the locked-rectangle type in the XDK header, which this lane may not edit.
-// MiniMax H (11-11): no new form, no lower score (62); the locked rectangle's frame slots still sit four bytes lower than retail's, the 0xf0000000 flag is still set in a register where retail sets it in the frame, and the field order comes from the locked-rectangle type in the XDK header, which this lane may not edit.
-// MiniMax A (11-11): no new form, no lower score (62); retail ORs the 0xf0000000 flag into the locked
-// rectangle's pointer in memory (`or dword ptr [esp + 0xc], 0xf0000000`) and reads it again, while ours holds the
-// pointer in a register, and retail's four frame slots for {the surface, the rectangle, the LockRect arguments} sit
-// four bytes above ours. This round: the flag set on the rectangle's own pBits member (62, 383 bytes) and a
-// separate pointer local with the flag set on it (63, retail's 399 bytes) give the same results as the earlier
-// rounds, and re-reading the pointer, the row offset and the pitch in every row (68, 383 bytes) is worse. All
-// reverted; the body stands.
-// MiniMax R (11-09): no new form, no lower score; retail keeps the row's destination pointer in edx over a row base in ebp, while ours counts the destination in esi over a base in ebx and adds one store and a nop that retail does not have.
-// MiniMax D (11-10): no new form, no lower score; retail ORs the 0xf0000000 flag into the locked
-// rectangle's pointer in memory and rereads it, this build holds the pointer in a register. This
-// round: setting the flag on the rectangle's own pBits member instead of through the pointer gives
-// 62 and 383 bytes, the same score as the baseline, and a separate pointer local with the flag set
-// on it gives retail's 399 bytes but scores 63; both reverted, and the rectangle's frame slots still
-// sit four bytes lower than retail's.
-// MiniMax R (11-09): no new form, no lower score; the flag is still set in a register where retail sets it
-// in the frame, and the locked rectangle's frame slots stay four bytes lower.
-// MiniMax A (11-06, run 52), not kept (62 -> 60, under the keep bar) - the destination column is now recomputed for each
-// column from the screen address as retail does and the rectangle's fields are read off the
-// rectangle itself; what is left is the frame slots of the locked rectangle, retail's in-memory OR
-// of the flag into the rectangle and the order of the two inner-loop increments. A running row
-// offset reproduces retail's length (399) and its shape but moves the source pointer into ebp
-// (67), so it was dropped.
 
-// MiniMax A (11-12): no new form, no lower score (62): retail keeps the locked rectangle pointer at [esp+0xc] and its pitch at [esp+0x10] and ORs the 0xf0000000 flag into the pointer in memory, where ours keeps the pitch at [esp+0xc], the pointer at [esp+0x10] and sets the flag in a register; the inner loop also adds the x offset to the source side where ours adds it to the destination pixel pointer, and the locked rectangle field order comes from the XDK type, which this lane may not edit.
 
-// MiniMax C (11-15): no new form, no lower score (62): retail keeps the locked rectangle's pointer at [esp+0xc] and its pitch at [esp+0x10] and ORs the 0xf0000000 flag into the pointer in memory, where this build keeps the pitch at [esp+0xc], the pointer at [esp+0x10] and sets the flag in a register.
-// MiniMax B (11-13): no new form, no lower score (62): the locked rectangle's fields are still laid out with the pitch before the pointer in this build and with the pointer first in retail, so the inlined lock's stack homes and the copy's field order cannot match (the body is 383 bytes against retail's 399).
-// MiniMax H (11-12): no new form, no lower score (62); retail keeps the locked rectangle's pointer at [esp+0xc] and
-// its pitch at [esp+0x10] and ORs the 0xf0000000 flag into the pointer in memory, where ours keeps the pitch at
-// [esp+0xc], the pointer at [esp+0x10] and sets the flag in a register; the inner loop also adds the x offset to the
-// source side where ours adds it to the destination's pixel pointer.
-// MiniMax G (11-11): no new form, no lower score (62); retail keeps the locked rectangle's pointer at [esp+0xc] and
-// its pitch at [esp+0x10] and ORs the 0xf0000000 flag into the pointer in memory, where ours keeps the pitch at
-// [esp+0xc], the pointer at [esp+0x10] and sets the flag in a register; the flag set on the rectangle's own pBits
-// member and a separate pointer local carrying the flag were measured at 62 and 63 before, so the body stands.
-// This round mapped the inner loop as well: retail adds the x offset to the source side and keeps the row offset
-// separate, while this build adds it to the destination's pixel pointer, so the two bodies compute different
-// pointers and retail's is 16 bytes longer (399 against 383), which also moves every branch to the end.
-// MiniMax C (11-11): no new form, no lower score (62); the locked rectangle's pointer and pitch still sit inthe other order, which comes from the locked-rectangle type in the XDK header, which this lane may not edit.
-// MiniMax C (11-11): no new form, no lower score (62); the locked rectangle's pointer and pitch still sit in the other order, which comes from the locked-rectangle type in the XDK header, which this lane may not edit.
-// MiniMax R (11-10): no new form, no lower score (62); the locked rectangle's frame slots still sit four bytes lower than retail's, the flag is still set in a register where retail sets it in memory, and the row counter and the surface pointer still sit four bytes lower.
-// MiniMax I (11-10): no new form, no lower score (62); the locked rectangle's frame slots still sit four bytes lower than retail's, the flag is still set in a register where retail sets it in memory, and the row counter and the surface pointer still sit four bytes lower.
-// MiniMax E (11-09): forms tried, none lower: the locked rectangle used directly (63) and the
-// row kept as an offset with the pointer read again in every row (67, and the same with the
-// pointer form); our frame slots for the locked rectangle still sit four bytes lower than
-// retail's, so the pointer and the pitch swap places.
-// MiniMax C (11-06): no new form, no lower score - reading the rectangle's fields straight off the
-// rectangle instead of through the pointer scores 63; retail keeps the pointer in the lower slot and
-// the pitch above it, our build keeps them the other way round, and that field order comes from the
-// locked-rectangle type in the XDK header, which this lane may not edit.
-// MiniMax D (11-05): no new form, no lower score - retail ORs the flag into the locked rectangle in
-// memory and rebuilds each row from a running pointer; seven new source shapes all score worse (the
-// pointer's row offset 61, the rectangle used directly 63, the components in retail's order 82), and
-// the pointer's slot stays above the pitch slot in every one of them.
-// MiniMax I (11-15): no new form, no lower score (62): retail still keeps the locked rectangle's pointer at [esp+0xc] and its pitch at [esp+0x10] and ORs the 0xf0000000 flag into the pointer in memory, where this build keeps the pitch at [esp+0xc], the pointer at [esp+0x10] and sets the flag in a register; the locked rectangle's field order comes from the XDK's own layout.
-// Earlier (62, was 62): this round's fields read straight off the locked rectangle (63) and the row
-// kept as an offset instead of a pointer (67) both score worse; the rectangle still sits four
-// bytes lower than retail's and the pitch slot stays below the pointer slot.
-// Earlier (62, was 62): retail's locked rectangle keeps the pointer at [esp+0xc] and the pitch at
-// [esp+0x10] and sets the 0xf0000000 flag in memory at the pointer, ours keeps the pitch at
-// [esp+0xc] and the pointer at [esp+0x10] and sets the flag in a register; the row counter and
-// the surface pointer sit four bytes lower than retail's (at [esp+0x10] and [esp+0x14]), and the
-// description is at [esp+0x24] in both.
-// Earlier (62, was 62): this round found no gain - our frame slots for the locked rectangle sit four bytes
-// lower than retail's, and retail builds each row from a running pointer while we recompute it from
-// the row base.
-// MiniMax C (11-08): no new form, no lower score.
-// MiniMax S (11-14): no new form, no lower score (62): retail still keeps the locked rectangle's pointer at [esp+0xc] and its pitch at [esp+0x10] where this build has the pitch first, and that field order comes from the XDK's D3DLOCKED_RECT, which this lane may not change; this build also holds pBits in a register and sets the flag there where retail sets it in memory.
-// MiniMax D (11-15): no new form, no lower score (62): retail still keeps the locked rectangle's pointer at [esp+0xc]
-// and its pitch at [esp+0x10] where this build has the pitch first (the locked-rectangle type in the XDK header fixes
-// that order), and retail still sets the flag in memory while this build holds the pointer in a register.
-// MiniMax R (11-16): no new form, no lower score (62): retail still keeps the locked rectangle's pointer at [esp+0xc] and its pitch at [esp+0x10] where this build has the pitch first (the locked-rectangle type in the XDK header fixes that order), and retail still sets the flag in memory while this build holds the pointer in a register; using the locked rectangle directly instead of through the pointer to it measures 63, so the pointer form stands; retail's own call is the XDK's D3D::PixelJar::FindSurfaceWithinTexture with five out-pointers (the pointer and the pitch plus three more), so retail passed separate locals rather than the locked rectangle, and calling that way measures 127 here (the three extra locals widen the frame and the compiler hoists the pointer load out of the row loop, which is where retail reloads it); the XDK's D3D::PixelJar::LockSurface, whose parameters are exactly the game's pointer, pitch and width, is not among the linked library members, so it cannot be inlined here, and it measures 104.
-// MiniMax R (11-16): no new form, no lower score (62): retail still keeps the locked rectangle's pointer at [esp+0xc] and its pitch at [esp+0x10] where this build has the pitch first (the locked-rectangle type in the XDK header fixes that order), and retail still sets the flag in memory while this build holds the pointer in a register; using the locked rectangle directly instead of through the pointer to it measures 63, so the pointer form stands.
-// MiniMax S (11-16): no new form, no lower score (62): retail still keeps the locked rectangle's pointer at [esp+0xc] and its pitch at [esp+0x10]
-// where this build has the pitch first (the locked-rectangle type in the XDK header fixes that order), and retail still sets the 0xf0000000 flag
-// in memory while this build holds the pointer in a register; reading the fields straight off the locked rectangle measures 63, so the pointer
-// form stands.
-// Earlier (62, was 62): our frame slots for the locked rectangle sit four bytes lower than retail's,
-// so the surface pointer and the LockRect arguments are stored at other offsets; we hold pBits in a
-// register and set the flag there, where retail sets it in memory and keeps the pointer in the frame;
-// our loop hoists the left edge and counts the destination pointer up, where retail loads the left
-// edge from the global in every row and adds the pitch to the destination pointer.
-// MiniMax B (11-13): no new form, no lower score (62): retail keeps the locked pBits in memory where ours holds it in a register, and the XDK's D3DLOCKED_RECT has Pitch before pBits while retail has pBits first.
-// MiniMax G (11-13): no new form, no lower score (62): retail's locked rectangle keeps pBits below Pitch,
-// while the XDK's D3DLOCKED_RECT has Pitch first, so the inlined lock's slot order cannot be reproduced from
-// this source; reading the fields straight off the locked rectangle gives 63.
-// MiniMax D (11-17): no new form, no lower score (62): retail keeps the locked pBits in memory where this build holds it in a
-// register, and the XDK's D3DLOCKED_RECT has Pitch before pBits while retail has pBits first, so the inlined lock's slot order
-// cannot be reproduced from this source.
-// b12G (11-17) walk against retail, fast build on r846: every test, sense and field matches (13d90-13dbb: left, top,
-// right <= 640, bottom <= 480 with jl/jl/jg/jg; 13e4b or+je; 13e7b jle; 13e95 jle on the width), and no statement is
-// missing; the 16 bytes are code shape. Retail's row loop is the strength-reduced form of index source: top * pitch
-// once (13e81 imul), then per row the left edge from the global (13e99), pBits from the frame (13ea4), a guard on the
-// width before the pixel pointer, and ebp += pitch / ebx += width (13ef6, 13ef8). Measured: that form written as
-// `((dword *)(bits + (top + y) * Pitch))[left + x] = ...` with `source[y * width + x]` compiles to retail's row loop
-// (lea edx,[ebp+eax*4]; add edx,pBits; both adds) but scores 135 (419 bytes); with a running row_offset and
-// `source += width` it scores 76 (401), and an explicit `if (width > 0)` 136 - not kept, the original body is 62.
-// What stays: this build forwards the OR'd pBits into a register and a 4-byte temp (frame 0x38, pBits in edi, surface
-// spilled elsewhere), retail ORs in memory (13e4b) and reloads it each row with the surface in edi (13eea). Also
-// tried, no gain: volatile locked rectangle (126, 150), volatile OR cast (98), `*(dword *)&pBits |=` and a
-// (byte *)rect + 4 spelling (same as plain: the compiler sees through them), a byte *bits local (118).
-// M3 lane 14 r170: MATCH, held as a patch because it costs the layout-sensitive 0x1c4590 and 0x24cf66 in the full
-// check (0x36580's change alone does not): the surface looked up directly (the resource wait, then the pixel lookup with
-// separate pointer, pitch, width, height and slice out-locals, as 0x24970 calls it; retail homes the pointer below the
-// pitch, which the locked-rectangle record cannot give), the write-combined bit OR'd onto that pointer, the global and
-// 0x13d50's parameter typed as the short rectangle (its callers already build that layout), and the row and the source
-// both indexed by y inside the inner loop (`((dword *)(bits + (top + y) * pitch))[left + x]`, `source[y * columns +
-// x]`). Steps: the tiled-lock flag in place of the hand OR 60 (same code); the direct lookup alone 60 (same code), with
-// a running row offset 68; the record form with a running row offset 67 (399 B); the direct lookup with the row indexed
-// in the inner loop 56, with a running offset 54; with the short rectangle 53; the row by (top + y) 53; the source by y
-// 50; both by y MATCH.
 // @retail 0x13d80
 void function_13d80()
 {
@@ -3372,86 +3119,6 @@ void function_13d80()
 
 extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 
-// MiniMax E (11-16): no new form, no lower score (2): the call to 0x15a60 still sets ecx before eax where retail sets eax before ecx, and that order comes from the callee's register homes in src/unknown_0158f0.cpp, which this lane may not edit.
-// MiniMax D (11-14): no new form, no lower score (2): the whole difference is still the setup of the call to 0x15a60,
-// where retail loads 9 into eax before it zeroes ecx and this build zeroes ecx first; that callee's register homes are
-// fixed in src/unknown_0158f0.cpp, which this lane may not edit, so the order is reported here rather than changed.
-// MiniMax E (11-14): no new form, no lower score (2): retail's callee 0x15a60 reads the format from AX, the usage index
-// from ECX and the out pointer from EBX, the same homes as here, and the two setups hold the same values in the same
-// registers; retail emits the format's load before the usage index's zeroing and this build emits them the other way
-// round. The plain check gives the same 2, so it is not an artefact of the reduced image, and the order is the callee's
-// to decide - its source lives in src/unknown_0158f0.cpp, which this lane may not edit. This round: the format through
-// a local and the result assigned after its declaration both keep the order, and the permuter's 8 tries found no
-// better variant.
-// MiniMax B (11-13): no new form, no lower score (2): the setup of the call to 0x15a60 still zeroes ECX after it loads 9 into EAX here, retail does the reverse; that register home belongs to the callee 0x15a60, which lives in another file.
-// MiniMax G (11-13): no new form tried this round, no lower score: the whole difference is still the 0x15a60 call's
-// setup, where retail loads 9 into eax before it zeroes ecx and we zero ecx first; the callee 0x15a60 and its
-// parameter home live in src/unknown_0158f0.cpp, which this lane may not edit, so the setup stays as it is. The
-// reduced check builds this body differently from the plain one (425 bytes against retail's 441 there), so the plain
-// build is the judge of this function.
-// MiniMax H (11-12): no new form, no lower score (2): the whole difference is still the 0x15a60 call's setup, where retail loads 9 into eax before zeroing ecx and we zero ecx first; that callee's parameter home is fixed in src/unknown_0158f0.cpp, which this lane may not edit.
-// MiniMax H (11-11): no new form, no lower score (2): the whole difference is still the 0x15a60 call's setup, where retail loads 9 into eax before zeroing ecx and we zero ecx first; that callee's parameter home is fixed in src/unknown_0158f0.cpp, which this lane may not edit, and the reduced image builds this body differently, so the full check is the judge here.
-// MiniMax I (11-11): no new form, no lower score (2): the whole difference is still the 0x15a60 call's setup, which retail orders eax before ecx and we order ecx before eax; that callee's parameter home is fixed in src/unknown_0158f0.cpp, which this lane may not edit.
-// MiniMax D (11-11): no new form, no lower score (2): the three texture helpers 0x158f0, 0x159b0 and 0x15a60 each score 24 in src/unknown_0158f0.cpp, so the 0x15a60 call's setup order is that callee's to decide.
-// MiniMax S (11-10): no new form, no lower score (2): the whole difference is the 0x15a60 call's setup, where retail loads 9 into eax before zeroing ecx and we zero ecx first; that callee's parameter home is fixed in src/unknown_0158f0.cpp, which this lane may not edit.
-// MiniMax A (11-10): no new form, no lower score (2): the body is unchanged at 441 bytes, as
-// retail's; the whole difference is the 0x15a60 call's setup, which retail orders eax before ecx and
-// we order ecx before eax.
-// MiniMax E (11-10): no new form, no lower score: the 0x15a60 call's registers are set ecx then
-// eax here and eax then ecx in retail, and the callee's parameter home lives in another file.
-// MiniMax R (11-10): no new form, no lower score (2): the whole difference is the 0x15a60 call's setup, which retail does eax then ecx and we do ecx then eax; the callee's declaration lives in src/unknown_0158f0.cpp, so its parameter order is reported here rather than changed.
-// MiniMax G (11-05): no new form, no lower score; the two constants of the 0x15a60 call keep the callee's order, so the setup still zeroes ecx before it loads 9 into eax.
-// MiniMax H (11-04): no new form, no lower score; the callee 0x15a60 takes its first argument in ecx in retail and in eax here, and that callee lives in another file.
-// MiniMax D (11-01): the setup's order follows the callee's parameter home in
-// src/unknown_0158f0.cpp, which this lane may not edit.
-// MiniMax D (11-01): no new form, no lower score.
-// MiniMax A (11-03): no new form, no lower score.
-// MiniMax G (11-04): no new form, no lower score.
-// MiniMax G (11-12): no new form tried this round, no lower score (2): the whole difference is still the
-// 0x15a60 call's setup, whose parameter home is fixed in src/unknown_0158f0.cpp, a file this lane may not edit.
-// MiniMax H (11-13): no new form, no lower score (2); the setup of the call to 0x15a60 zeroes ECX after it loads 9 into EAX here, retail does the reverse.
-// MiniMax S (11-14): no new form, no lower score (2): the whole gap sits in one call's setup, and the
-// argument order there follows the callee's declaration in another file, so nothing in this file steers
-// it; the two texture calls before it already match.
-// MiniMax D (11-14, run 90): no new form, no lower score (2): the setup of the call to 0x15a60 still zeroes ecx
-// after this build loads 9 into eax where retail zeroes it first; the callee at 0x15a60 lives in
-// src/unknown_0158f0.cpp and homes its arguments differently, so the difference cannot be moved from this file;
-// re-measured at 2 (441 bytes, as retail's). BLOCKED-BY the callee.
-// MiniMax R (11-15): no new form, no lower score (2): the call to 0x15a60 still zeroes ecx before it loads 9 into eax where retail loads 9 first; the register homes of that call come from the callee's declaration in src/unknown_0158f0.cpp, which this lane may not edit.
-// score MATCH (was 2; b16A's walk below): the setup of the call to
-// 0x15a60 zeroes ecx before it loads 9 into eax,
-// retail loads 9 first. The callee lives in src/unknown_0158f0.cpp and is itself unmatched,
-// and its parameter home decides the order of this setup.
-// MiniMax D (11-06): no new form, no lower score: the callee at 0x15a60 takes its first argument
-// before the third one is cleared, and that callee is defined in src/unknown_0158f0.cpp, so its
-// parameter order is reported here rather than changed.
-// MiniMax E (11-08): no new form, no lower score: the 0x15a60 call's registers are set ecx then eax here and eax then ecx in retail, and the callee's body in another file fixes that order.
-// MiniMax E (11-09): no new form, no lower score: the 0x15a60 call's registers are set ecx then eax here and eax then ecx in retail, and the callee's parameter order lives in another file.
-// MiniMax D (11-09): no new form, no lower score: the body is unchanged at 2 (441 bytes, as retail's); the whole difference is the 0x15a60 call's setup, which retail orders eax before ecx and we order ecx before eax, and that callee's parameter home is fixed in src/unknown_0158f0.cpp, which this lane may not edit.
-// MiniMax A (11-13): no new form tried this round, no lower score (2): the call to 0x15a60 still zeroes ECX
-// after it loads 9 into EAX here and retail does the reverse; the caller emits the callee's register homes in
-// reverse declaration order (checked on 0x158f0, 0x159b0 and 0x15a60), so retail's callee declares usage_index
-// before format and ours declares format first: the fix belongs to src/unknown_0158f0.cpp, which is not this
-// lane's file: BLOCKED-BY 0x15a60.
-// MiniMax C (11-15): no new form, no lower score (2): the reduced check has to list 0x15a60 as well, or the
-// reduced image builds this body differently (425 bytes and 117 against the plain build's 441 and 2).
-// MiniMax S (11-15): no new form, no lower score (2): the whole gap is still the one call's setup, where retail
-// loads 9 into eax before it zeroes ecx and this build zeroes ecx first; the argument order follows the callee's
-// declaration in src/unknown_0158f0.cpp, which this lane may not edit.
-// MiniMax C (11-16): no new form, no lower score (2): the second call's two register setups still come in the opposite order (this build
-// MiniMax C (11-16): sets ecx before eax, retail sets eax before ecx), and that order follows the callee's register homes, which 0x15a60's
-// MiniMax C (11-16): body in src/unknown_0158f0.cpp decides.
-// MiniMax R (11-17): no new form, no lower score (2): the second call's two register setups still come in the opposite order (this build sets ecx before eax, retail sets eax before ecx), and that order follows the callee's register homes, which 0x15a60's body in src/unknown_0158f0.cpp decides; a permutation run this round found nothing (2).
-// MiniMax S (11-17): no new form, no lower score (2): the second call's two register setups still come in the opposite order (this build sets ecx before eax, retail sets eax before ecx), and that order follows the callee's register homes, which 0x15a60's body in src/unknown_0158f0.cpp decides.
-// b16A (11-17) walk against retail, fast build on r852: logic matches statement by statement (the three texture
-// creations, the three zero tests, the 16/64/16 word fills with colors {0x0f00,0xf0f0}, lock and unlock calls). The
-// setup of the 0x15a60 call (mov eax,9 at 0x1d112, then xor ecx,ecx at 0x1d117) follows the callee's parameter order:
-// retail's callee reads usage_index in ecx (0x15a61) and the format in ax (0x15a79), and 0x1d000 sets its registers
-// the same way (0x1d095, 0x1d097), so 0x15a60 now declares usage_index first (src/unknown_0158f0.cpp, this file's
-// declaration and both calls updated). With that the call setup is retail's; fast build 117 -> 115 (the fast image
-// builds this body as 425 bytes, retail 441: loop alignment padding and the null-test registers differ in both the
-// old and the new run, so the full-build 2 should now read 0, to be confirmed). 0x1d000 fast 72 -> 73, only through
-// the diff's alignment: its call setup now equals retail's (0x1d095 mov eax,ebp then xor ecx,ecx); 0x359e0 blocks it.
 // @retail 0x1d0e0
 bool function_1d0e0()
 {
@@ -3656,7 +3323,6 @@ bool function_14600()
     return result;
 }
 
-// MATCH (was 32): compute short width/height locals and brace-initialize constants[20] with 1.0f / width and 1.0f / height.
 // @retail 0x1eb00
 void function_1eb00()
 {
@@ -3686,9 +3352,6 @@ void function_1eb00()
     g_4b6298 = 0;
     g_4b6294 = true;
 }
-// MATCH (was 121; my stand-in image: 121 -> 0): short width/height locals and constants[20] brace-initialized with
-// 1.0f / width and 1.0f / height (as 0x1eb00), and the pixel-shader program bound with D3DDevice_SetPixelShaderProgram
-// directly (retail inlines the bind here; 0x15180 stays a call elsewhere).
 // @retail 0x36580
 void function_36580()
 {
@@ -3899,7 +3562,6 @@ void function_2e3f0(s_2e3f0_record const *record, long *tag, point3f *position,
     vector3f *direction, color3f *color, real *alpha, real *amount, real *scale);
 long __stdcall function_2e540(s_slot *slot, s_2e3f0_record const *record);
 
-// MATCH (was 3): the four corners are floored with floorf (math.h's inline float form), which gives retail's schedule for the area.
 // @retail 0x2e540
 long __stdcall function_2e540(s_slot *slot, s_2e3f0_record const *record)
 {
@@ -3998,19 +3660,6 @@ void function_2dd30()
 short function_1358c0(short format);
 void *function_135a30(s_type_7ba8e9 const *bitmap, short mipmap_index, short x, short y);
 
-// score 191 (was 195), fast build (b6M walk, 11-06): the surface read for front_value is the depth-stencil
-// surface (retail 0x13fad loads device + 0x1a08 and 0x13fb3 tests it; it was GetRenderTarget, device + 0x1a04),
-// and the explicit BlockUntilNotBusy call is gone (retail has the one call at 0x14049, made by the inlined
-// LockRect). The right and bottom limits are compared as 32-bit sums (0x13f44 add, 0x13f52 cmp) before the
-// short result is formed; the soft display filter is read as a byte (0x1411d, 0x14169, 0x14175); the bitmap's
-// format is read again before the pitch call (0x1407f) instead of kept in a local. The 64-bit frame counter
-// at the end matches. Still differing: retail copies the screen rectangle to the frame as two dwords (0x13f37,
-// 0x13f46) and reads the left and right edges from the registers but the top and bottom from the copy
-// (0x13f4a, 0x13f60); ours keeps all four in registers, and the frame slots after it sit four bytes apart.
-// Tried (fast build): the old 16-bit sum compare (192), the rectangle read straight from the global (196),
-// a named rectangle type for the copy (198), the global's two dwords as an s_buffer_pair (199, casts the
-// global's address), swapping the two filter stores (194), keeping the format local (193). The (byte) cast on
-// front_value stays: retail tests a byte (0x13f9f), but the callers declare (long, long), so the type is not changed.
 // @retail 0x13f10
 void function_13f10(long bitmap_value, long front_value)
 {
@@ -4265,7 +3914,6 @@ bool function_45ce0(short index, byte *out, short part, short transform_index)
 
 __declspec(noinline) dword __cdecl pack_color4f(color4f const *color);
 
-// MATCH (was 67): ARGB scale order, short width/height locals in constants[20] and vertex tail, and retail pixel-shader store order.
 // @retail 0x40890
 void function_40890(void)
 {
@@ -4380,10 +4028,6 @@ void function_40890(void)
 bool function_48b00(point3f const *point, real radius, real *screen, real *extent);
 void function_1cf50();
 
-// MATCH (was 199): as 0x480a0 below, each corner's rotated offset is written out in its two vertex calls with no
-// named products or offsets; the compiler shares them itself, which gives retail's multiply order, its loads and
-// retail's 1601 bytes. Named products or offsets follow the locals' declaration order instead (199 at best, 1586 B),
-// and named corner positions shrink the body (433 at 1465 B).
 // @retail 0x484b0
 void __stdcall function_484b0(point3f const *point, real depth, real width, real height, real cosine, real sine, dword color)
 {
@@ -4425,11 +4069,6 @@ void __stdcall function_484b0(point3f const *point, real depth, real width, real
     }
 }
 
-// MATCH (was 125): each corner's rotated offset is written out in its vertex call, with no named products or offsets;
-// the compiler shares the four products and the four offsets itself, and that gives retail's multiply order (the
-// width's cosine product first), its loads (cosine, width, height, sine, then the screen y) and the offset as the
-// loaded operand of each sum. With the products or the offsets as named locals the sums load the screen value first
-// and the products follow the locals' declaration order (125 at best, 1032 B).
 // @retail 0x480a0
 void __stdcall function_480a0(point3f const *point, real width, real height, real cosine, real sine, dword color)
 {
@@ -4542,15 +4181,6 @@ extern dword g_4b82e8, g_4b82f4, g_4b82f8;
 dword g_4b8438, g_4b82e0, g_4b82fc, g_4b82ec;
 #endif
 void function_48010(real const *color);
-// MATCH (was 193): retail's three-way format switch has all three arms in the listing (dispatch at 0x47a65..0x47a78:
-// case 0 at 0x47b25..0x47b3f loading slot 10 and descriptor 39, case 1 at 0x47a8a..0x47b23 loading slot 4, descriptor
-// 40 and the identity matrix constants, case 2 at 0x47a7a..0x47a85 loading slot 10 and jumping into 0x47b31). Leaving
-// function_1cc30 and function_1ccf0 non-inline preserves every out-of-line caller (0x46ea0, 0x43a40, 0x2df00 and the
-// other program-bind callers), while shared file-local inline helpers for the shader-slot lookup (also used by 0x46230,
-// 0x1e930, 0x1eb00, 0x467c0, 0x2dd30 and 0x2df00), pixel-program bind (also used by 0x46230, 0x1eb00, 0x36580, 0x467c0
-// and 0x2dd30), stipple opacity (also used by 0x4d720, 0x2dd30 and 0x2df00; 0x4d640 stays unclamped), vertex alpha, and
-// the file's existing float-clamping helper (also used by 0x37a60 and 0x4f010, plain inline) put site 13 past the
-// inliner's 9000-tuple cutoff without pragmas.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -5084,104 +4714,6 @@ void __stdcall function_352e0(long target, bool multiple);
 long function_35510(long format);
 void function_1bd50(void *state);
 
-// MATCH (204 B). Two things, and it needs both:
-// (1) The fallback is a call of its own in the else arm, the two-call form the notes below already give for retail. The
-//     word load of g_4858b8 (`xor eax, eax; mov ax, word ptr [0x4858b8]`) and the `push 0` ahead of the branch come
-//     from it. Alone it measures 20: the fallback's word goes to ECX (`xor ecx, ecx; mov cx, ...; push ecx`), so the
-//     two arms push different registers and only `mov al, 1; call` is shared.
-// (2) The definition's shader tag is read through `definition` in the test and again in the lookup, with no local for
-//     it. The compiler hands EAX, ECX and EDX to expression temporaries in turn. A pointer that is used once
-//     (`definition`, only to load the tag) is such a temporary: it took the first turn, EAX, and left ECX for the
-//     fallback's word. Used twice it is a register variable (it is given EAX, the same code) and takes no turn, so
-//     the fallback's word is the first temporary and gets EAX; both arms then push EAX and the pushes merge as in
-//     retail. Alone (one call, masked fallback) it measures 13, the same bytes as before.
-// Measured in the reduced image: the body before 13; (1) alone 20 with either arm first; (2) alone 13; both together
-// match with either arm first. Full build: only this function moves.
-// MiniMax E (11-16): no new form, no lower score (13): the fallback index is still loaded as a masked dword where retail loads a word, and the shared global g_4858b8's declared type is not this lane's to change.
-// MiniMax D (11-14): no new form, no lower score (13): retail loads the fallback index as a word and widens it with an
-// xor (xor eax, eax; mov ax, word ptr [0x4858b8]) where this build loads the long global g_4858b8 and masks it, so the
-// body is 206 bytes against retail's 204, and retail pushes the element argument before the branch where this build
-// pushes it after; the shared global's type may not change here and reading it as a word would need a cast of its own
-// address, which the rules forbid.
-// MiniMax E (11-14): no new form, no lower score (13): the fallback index is still masked to a long here and loaded as a
-// word and widened in retail, and the element's argument is still pushed after the branch here and before it in retail;
-// the shared global's type may not change here and reading it as a word would need a cast of its own address, which the
-// rules forbid.
-// MiniMax B (11-13): no new form, no lower score (13): the fallback index is still masked to a long here and loaded as a word and widened in retail, and the element's argument is still pushed after the branch here and before it in retail; the shared global's type may not change and a cast of its own address is a banned form.
-// MiniMax H (11-12): no new form, no lower score (13): the fallback index is still loaded as a masked long where retail loads a word and widens it with an xor, and the element argument is still pushed after the branch where retail pushes it before; the matched 0x2dd30 and 0x32ac0 show that the xor-and-word form comes from a 16-bit lvalue or a (short) cast of the global passed straight to function_14bc0, while inside a ternary the conversion to the common type folds into movzx or movsx and if-converts to a cmove (15 and 16).
-// MiniMax H (11-11): no new form, no lower score (13): retail loads the fallback index as a word and widens it with an xor (xor eax, eax; mov ax, word ptr [0x4858b8]) while ours loads the long global g_4858b8 and masks it, and retail pushes the element argument before the branch where we push it after; the global's declared type is not mine to change and reading it as a word needs a cast of its own address.
-// MiniMax I (11-11): no new form, no lower score (13): retail loads the fallback index as a word and widens it with an xor while ours loads the long global g_4858b8 and masks it, and retail pushes the element argument after the branch where we push it before; the global's declared type may not change here.
-// MiniMax D (11-11): no new form, no lower score (13).
-// MiniMax S (11-10): no new form, no lower score (13): retail loads the fallback index as a word and widens it with an xor while ours loads the long global g_4858b8 and masks it, and retail pushes the element argument after the branch where we push it before; the global's declared type may not change and reading it as a word needs a cast of its own address.
-// MiniMax A (11-10): no new form, no lower score (13): retail's fallback load is `mov ax, word ptr [0x4858b8]` (66 a1, six bytes), which VC7.1 only emits for a 16-bit lvalue at an absolute address; g_4858b8 is a long here and in the other files that declare it, a word-typed view would give the global another mangled name and break those files, and a cast of its own address is not allowed.
-// MiniMax E (11-10): no new form, no lower score: retail loads the fallback index as a word and
-// widens it with an xor while ours loads the long global g_4858b8 and masks it, and the branch
-// sits after the element argument's push in retail and before it here.
-// MiniMax R (11-10): no new form, no lower score (13): retail loads the fallback index as a word and widens it with an xor, ours loads the long global g_4858b8 and masks it; reading that global as a word needs a cast of its own address, which the rules forbid.
-// MiniMax D (11-09): no new form, no lower score: this round's twelve new forms (the fallback as
-// `(short)`, `(word)` and `(unsigned short)`, the word and short locals, the call without the
-// explicit `(short)` cast, an explicit zero before the word assignment and that zero with `|=` and
-// with `+`) all score 15 or 13; MSVC folds the truncation and the widening of the long global into
-// one `movzx eax, word ptr [...]`, while retail widens the word with an `xor eax, eax` before its
-// 16-bit load, which only happens when the lvalue is word-typed. Retail writes the global as a
-// dword (`mov dword ptr [0x4858b8], 0x12` in 0x13450), so the global is a long there too and the
-// type of g_4858b8 cannot change.
-// MiniMax D (11-09): no new form, no lower score: the `(word)` spelling does give retail's 204
-// bytes, but the element argument's push then stays after the branch where retail pushes it
-// before, so the tail is laid out differently and the score is 15; the 13-scoring masked body stays.
-// MiniMax G (11-05): no new form, no lower score; the fallback's word load stays a movzx because the global's declared type is long in another file.
-// MiniMax D (11-01): the two-call form retail uses scores 20 here (the fallback's word load
-// lands in ecx and each arm pushes its own value); the mixed-type ternary reaches 15 with the
-// branch and the phi in eax, but the element push stays after the branch and the load is movzx
-// where retail widens the word with an xor.
-// MiniMax D (11-01): the fallback as a word cast, as a ternary and as a word local all score 15
-// or worse; our load stays a movzx where retail widens the word with an xor.
-// MiniMax A (11-03): no new form, no lower score.
-// MiniMax G (11-04): no new form, no lower score.
-// MiniMax G (11-12): no new form tried this round, no lower score (13): the fallback index is still masked
-// rather than narrowed to a word, so the load stays a dword and a mask.
-// MiniMax H (11-13): no new form, no lower score (13); the fallback index is masked to a long here and loaded as a word and widened in retail, and the element's argument is pushed after the branch here and before it in retail.
-// MiniMax S (11-14): no new form, no lower score (13): the fallback's word is widened with an xor in
-// retail, and the global's declared type is one of the declarations that must stand, so the narrowing is
-// not this lane's to change; the body was re-measured and did not move.
-// MiniMax D (11-14, run 90): no new form, no lower score (13): the fallback index is still masked where retail
-// narrows it to a word, and the width of the load comes from the declared type of the shared global g_4858b8, which
-// belongs to a shared declaration this lane may not change; re-measured at 13 (206 bytes, against retail's 204).
-// BLOCKED-BY the shared global's declaration.
-// MiniMax R (11-15): no new form, no lower score (13): the fallback index is still loaded as a dword and masked where retail loads a word and widens it with an xor, and the element argument is still pushed after the branch where retail pushes it before; every narrowing of the shared global g_4858b8 measured this round widens to movzx or movsx as soon as the value passes through a 32-bit local.
-// Earlier at 13 (was 15): the fallback index was masked rather than narrowed to a word, so the load
-// was a dword and the mask; retail loads the word directly and keeps the element argument's
-// push before the branch.
-// MiniMax D (11-06): no new form, no lower score: the fallback's load is a masked dword load where
-// retail widens a word with an xor, because g_4858b8 is a long in this file.
-// MiniMax E (11-08): no new form, no lower score: retail widens the fallback's word with an xor and hands it over in ecx, ours masks the dword and keeps the branch.
-// MiniMax E (11-09): no new form, no lower score: retail loads the fallback as a word and widens it with an xor, ours loads the long global g_4858b8 and masks it; the global's declared type is not mine to change.
-// MiniMax D (11-09): no new form, no lower score: the `(word)g_4858b8` spelling makes the length
-// retail's 204 bytes, but the score rises to 15, because MSVC gives `movzx eax, word ptr [...]`
-// where retail writes `xor eax, eax` and then `mov ax, word ptr [...]`; the 13-scoring body stays.
-// MiniMax D (11-09): no new form, no lower score: the body is unchanged at 13 (206 bytes against retail's 204); retail takes the fallback as a word in the same register as the other arm (`xor eax, eax`; `mov ax, word ptr [0x4858b8]`) so that both arms write one variable and the value is a phi in eax, while ours loads the long global and masks it, two bytes longer. This round: about sixteen forms (the two-call if/else with a shared or a separate variable, the plain ternary with both arms long or both short, the mixed `(word)` and long ternary, the mixed `(short)` and long ternary, the local-variable forms, the unsigned casts) all score 15 or worse; MSVC if-converts a ternary whose arms share a type into a `cmove`, widens a mixed-type one with a `movzx` or a `movsx`, and gives the value a fresh register when the arms write different variables.
-// MiniMax G (11-13): no new form tried this round, no lower score (13): retail takes the fallback index as a word
-// and widens it with an xor before it hands it over in the same register as the other arm, while ours loads the long
-// global g_4858b8 and masks it, so our body is 206 bytes against retail's 204; the global's declared type is long
-// (retail writes it as a dword) and this lane may not change a shared global's type, and reading it through a cast
-// of its own address is not allowed either, so the body stands.
-// MiniMax R (11-09): no new form, no lower score (13): retail loads the fallback index as a word and widens it with an xor while ours loads the long global g_4858b8 and masks it, and the branch sits after the element argument's push in retail and before it here; the global's type is a declaration this lane may not change, and reading it through a cast of its own address is not allowed either.
-// MiniMax A (11-13): no new form tried this round, no lower score (13): retail loads the fallback index as a
-// word and widens it while this build loads the long global g_4858b8 and masks it, and the branch sits after
-// the element argument's push in retail and before it here; the shared global's type may not change and a cast
-// of its own address is a banned form.
-// MiniMax C (11-15): no new form, no lower score (13).
-// MiniMax S (11-15): no new form, no lower score (13): the fallback tag is still read as a dword and masked where
-// retail reads a word, and this build pushes the call's second argument after the branch where retail pushes it
-// before; the tag as a word, the value in a local, the value inline in the call and the two calls in an if/else
-// measure 15, 15, 15 and 20, so the original body stays the lowest.
-// MiniMax C (11-16): no new form, no lower score (13): the fallback index is still loaded as a masked dword where retail loads a word and
-// MiniMax C (11-16): widens it with an xor, and the element argument is still pushed after the branch where retail pushes it before; the
-// MiniMax C (11-16): shared global g_4858b8's declared type is not this lane's to change and reading it as a word would need a cast of
-// MiniMax C (11-16): its own address.
-// MiniMax R (11-17): no new form, no lower score (13): the fallback index is still loaded as a masked dword where retail loads a word and widens it with an xor, and the element argument is still pushed after the branch where retail pushes it before; the shared global g_4858b8's declared type is not this lane's to change and reading it as a word would need a cast of its own address.
-// MiniMax S (11-17): no new form, no lower score (13): the fallback index is still read as a dword and masked where retail reads a word and widens it with an xor; casting the shared global to a word gives retail's 204 bytes but the compiler emits movzx where retail has the xor and the word load, so the score rises to 15, and the shared global's declared type is not this lane's to change.
-// MiniMax C (11-17): no new form, no lower score (13): the fallback index is still loaded as a masked dword where retail loads a word and widens it with an xor, and the element argument is still pushed after the branch where retail pushes it before; the shared global g_4858b8's declared type is not this lane's to change, and reading it as a word would need a cast of its own address.
 // @retail 0x1c0d0
 void function_1c0d0(long tag, long stage)
 {
@@ -5840,9 +5372,6 @@ void __stdcall draw_placement_type_5(long tag, long context, long first, long se
     function_4ede0(tag, context, first, second, third, handle, material);
 }
 
-// M3 lane GA r55 (diagnostic trial, applied by machine 3): byte MATCH. The record's tag reference is read through an
-// entry pointer bound to a const reference, and the definition is bound the same way (forms kept only on a byte
-// match); the block base is read before the tag lookup, and the volatile tag local is gone.
 // @retail 0x4ebd0
 void __stdcall function_4ebd0(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
@@ -6077,105 +5606,8 @@ static __forceinline void offset_rectangle_1f070(short_rectangle2d *rectangle, s
     rectangle->top += dy;
     rectangle->bottom += dy;
 }
-// MiniMax E (11-16): no new form tried this round, no lower score (60): the two rectangles still sit four bytes higher in the frame
-// than retail's (the clip at [esp+0x10] and the bounds at [esp+0x18] against retail's [esp+0xc] and [esp+0x14]), the bitmap pointer
-// still shares the clip's slot instead of being spilled at [esp+0x1c], and the left edge is still clamped with a conditional set
-// where retail branches; a long left edge gives retail's slots but grows the frame to 0xb0, so the body stands.
-// MiniMax S (11-14): no new form, no lower score (60): the two rectangles still sit four bytes higher in the frame than retail's (the clip at [esp+0x10] and the bounds at [esp+0x18] against retail's [esp+0xc] and [esp+0x14]), the bitmap pointer still shares the clip's slot instead of being spilled at [esp+0x1c], and the left edge is still clamped with a conditional set where retail branches; a long left edge with the top clamp written inline gives retail's frame and prologue but still scores 60.
-// MiniMax D (11-14): no new form, no lower score (60): the two rectangles still sit four bytes higher in the frame than retail's (the clip at [esp+0x10] and the bounds at [esp+0x18] against retail's [esp+0xc] and [esp+0x14]), the bitmap pointer still shares the clip's slot instead of being spilled at [esp+0x1c], and the left edge is still clamped with a conditional set where retail branches.
-// MiniMax A (11-12): no new form, no lower score (60): the two rectangles still sit four bytes higher in the frame than retail (the clip at [esp+0x10] and the bounds at [esp+0x18] against retail [esp+0xc] and [esp+0x14]), the bitmap pointer still shares the clip slot instead of being spilled at [esp+0x1c], and the left edge is still clamped with a conditional set where retail branches; a long left edge gives retail slots but grows the frame, so the body stands.
 
-// MiniMax C (11-15): no new form, no lower score (60): the two rectangles' fields are still read into different registers (this build takes the first one's word into eax where retail takes it into edi) and the argument slots still follow the LTCG convention's eax and ecx, so the block's shape is not this lane's to pick.
-// MiniMax B (11-13): no new form, no lower score (60): the two rectangles' fields are still read into different registers (this build takes the first one's word into eax where retail takes it into edi) and the argument slots still follow the LTCG convention's eax and ecx, so the block's shape is not ours to pick.
-// MiniMax H (11-12): no new form, no lower score (60); the two rectangles still sit four bytes higher in the frame
-// than retail's (the clip at [esp+0x10] and the bounds at [esp+0x18] against retail's [esp+0xc] and [esp+0x14]), the
-// bitmap pointer still shares the clip's slot instead of being spilled at [esp+0x1c], and the left edge is still
-// clamped with a conditional set where retail branches; a long left edge gives retail's slots but grows the frame.
-// MiniMax G (11-11): no new form, no lower score (60); the two rectangles still sit four bytes higher in the frame
-// than retail's (the clip at [esp+0x10] and the bounds at [esp+0x18] against retail's [esp+0xc] and [esp+0x14]),
-// the bitmap pointer still shares the clip's slot instead of being spilled at [esp+0x1c], and the left edge is
-// still clamped with a conditional set where retail branches; a long left edge gives retail's slots but grows the
-// frame to 0xb0, so the body stands.
-// MiniMax H (11-11): no new form, no lower score (60); the two rectangles still sit four bytes higher in the frame than retail's (the clip at [esp+0x10] and the bounds at [esp+0x18] against retail's [esp+0xc] and [esp+0x14]), the bitmap pointer still shares the clip's slot instead of being spilled at [esp+0x1c], and the left edge is still clamped with a conditional set instead of retail's branch; a long left edge gives retail's slots but grows the frame to 0xb0, so the body stands.
-// MiniMax C (11-11): no new form, no lower score (60); the two rectangles still sit four bytes higher in the frame than retail's and the bitmap pointer still shares the clip's slot instead of being spilled.
-// MiniMax R (11-10): no new form, no lower score (60); the two rectangles still sit four bytes higher in the frame than retail's, the bitmap pointer still shares the clip's slot, and the left edge is still clamped with a conditional set instead of retail's branch.
-// MiniMax I (11-10): no new form, no lower score (60); the two rectangles still sit four bytes higher in the frame than retail's, the bitmap pointer still shares the clip's slot, and the left edge is still clamped with a conditional set instead of retail's branch.
-// MiniMax E (11-09): no new form, no lower score; the two rectangles still sit four bytes
-// higher in the frame than retail's and the bitmap pointer still shares the clip's slot, and the
-// left edge is still clamped with a conditional set instead of retail's branch.
-// MiniMax R (11-09): no new form, no lower score; the order of the two rectangle declarations does not move their frame slots, and a long left edge gives retail's slots and retail's branchy clamps but needs a slot of its own, so the frame grows to 0xb0 (177); the short left edge clamps with a conditional set instead of retail's branch.
-// MiniMax R (11-09): no new form, no lower score; the clip rectangle and the bitmap pointer still swap their
-// frame slots, the bitmap at [esp+0x10] here against [esp+0x1c] in retail.
-// MiniMax D (11-06): no new form, no lower score; the two rectangles sit four bytes higher in the frame than
-// retail's (the clip at [esp+0x10] and the bounds at [esp+0x18] against retail's [esp+0xc] and [esp+0x14])
-// and the bitmap pointer shares the clip's slot instead of being spilled at [esp+0x1c], because our clamp
-// arithmetic keeps the bitmap in edx where retail's clobbers edx and reloads the pointer from the stack;
-// this round a long left gives 177, the clamps written as if statements give 189, the offset added in 32 bits
-// gives 166 and both together give 169, and the left edge is still clamped with a conditional set instead of
-// retail's branch.
-// MiniMax H (11-05): no new form, no lower score; the bounds rectangle's horizontal offset added
-// in 32 bits and stored back as a word (retail's form) rebuilds the body (162), so the 16-bit add
-// stays and the two rectangles keep sitting four bytes higher in the frame than retail's; the four
-// clamp values written straight into the rectangle give 145 and leave the two rectangles in the
-// same slots, so the four bytes are not the clamps' homes.
-// MiniMax H (11-04): no new form, no lower score; the two clamps written as if/else give 177 (99 with
-// short locals), the two rectangles and the bitmap pointer in five declaration orders give 60 and do not
-// move the slots, and the permuter (71 tries) leaves 60. A long left gives retail's slots (the clip at
-// [esp+0xc], the bounds at [esp+0x14], the bitmap at [esp+0x1c]) and retail's branchy clamps, but the
-// function is then 21 bytes short with a frame four bytes too big; retail adds the horizontal offset in
-// 32 bits where ours adds it in place in 16 bits, and only a long offset forces that (128).
-// MiniMax D (run 37): no new form, no lower score; the bitmap pointer declared first, the two rectangles swapped and the casts removed all give 60, a short top gives 99 and the clamps written as if/else give 187, the four clamp values as longs or declared first in the outer scope give 122 and 113, and retail's frame leaves sixteen bytes below the rectangles where ours leaves twelve, which the type and the order of the clamp locals do not move.
-// MiniMax G (11-06): no new form, no lower score: a `long` for the left edge gives retail's frame slots
-// and its branchy clamps but grows the frame to 0xb0 (177), and reordering the helper's fields gives
-// 76 and 161, so the body is unchanged.
-// MiniMax A (11-11): no new form, no lower score (60); the two rectangles still sit four bytes higher in the
-// frame than retail's (the clip at [esp+0x10] and the bounds at [esp+0x18] against retail's [esp+0xc] and
-// [esp+0x14]) and the bitmap pointer still shares the clip's slot instead of being spilled at [esp+0x1c], because
-// our clamp arithmetic keeps the bitmap in EDX where retail clobbers EDX and reloads the pointer from the stack; the
-// forms the earlier rounds tried (a long left edge, the clamps as if statements, the offset added in 32 bits, the
-// declaration orders) all keep the same slots or score worse, so the body stands.
-// MiniMax C (11-08): no new form, no lower score.
-// MiniMax D (11-15): no new form, no lower score (60): the two rectangles still sit four bytes higher in the frame
-// than retail's and the bitmap pointer still shares the clip's slot instead of being spilled at [esp+0x1c], and the
-// left edge is still clamped with a conditional set instead of retail's branch.
-// MiniMax I (11-15): no new form, no lower score (60): the two rectangles still sit four bytes higher in the frame than retail's and the bitmap pointer still shares the clip's slot instead of being spilled at [esp+0x1c], and the left edge is still clamped with a conditional set instead of retail's branch. The two clamp spellings tried here (the top clamp as a short, and the clamps assigned straight into the wanted clip) score 99 and 175, and a permuter run with annealing over this body (59 tries, 603 s) found nothing below its baseline of 60.
-// MiniMax R (11-16): no new form, no lower score (60): the permuter (28 tries in 305 s, annealing) found no variant under 60; the two rectangles still sit four bytes higher in the frame than retail's, the bitmap pointer still shares the clip's slot instead of being spilled at [esp+0x1c], and the left edge is still clamped with a conditional set instead of retail's branch. This round's clamp battery measured the two edges as shorts, as longs and as if statements and moved the store order (99, 94, 177, 189, 187): a long left edge does give retail's frame slots (the clip at [esp+0xc], the bounds at [esp+0x14], the bitmap at [esp+0x1c]) but moves the clip pointer into edi and leaves the body 21 bytes short, and the if-statement spelling drops the body to 534 bytes, so the current form stands.
-// MiniMax R (11-16): no new form, no lower score (60): the permuter (28 tries in 305 s, annealing) found no variant under 60; the two rectangles still sit four bytes higher in the frame than retail's, the bitmap pointer still shares the clip's slot instead of being spilled at [esp+0x1c], and the left edge is still clamped with a conditional set instead of retail's branch.
-// MiniMax S (11-16): no new form, no lower score (60): the two rectangles still sit four bytes higher in the frame than retail's and the bitmap
-// pointer still shares the clip's slot instead of being spilled at [esp+0x1c], and the left edge is still clamped with a conditional set instead
-// of retail's branch; the permuter (annealing, lane R's run today) found no variant under 60, and this round's run (40 tries in
-// 435 s) found none either.
-// score MATCH (was 60; was 75 before that): the two rectangles sat four bytes higher in the frame than retail's and the
-// bitmap pointer shares the clip's slot instead of being spilled; the clip branch clamps the left
-// edge with a conditional set instead of retail's branch.
-// MiniMax B (11-13): no new form, no lower score (60): the two rectangles still sit four bytes higher in the frame than retail's (the clip at [esp+0x10] and the bounds at [esp+0x18] against retail [esp+0xc] and [esp+0x14]), the bitmap pointer still shares the clip's slot instead of being spilled at [esp+0x1c], and the left edge is still clamped with a conditional set instead of retail's branch; the left clamp written straight into the field gives the same code, a long left edge gives retail's slots but grows the frame to 0xb0, and the permuter (23 tries in 250 s) found no better variant.
-// MiniMax G (11-13, later): no new form, no lower score (60): the four clip clamp values as shorts give 101, and
-// the two rectangles keep their frame slots; retail keeps the bitmap pointer in a stack slot and reloads it after
-// the clip clamps, while this build keeps it in edx across them, which moves the clamps' temporaries into the
-// other registers.
-// MiniMax G (11-13): no new form, no lower score (60): retail keeps the bitmap pointer in a stack slot and
-// reloads it after the clip clamps, while this build keeps it in edx across them, which moves the clamps'
-// temporaries into the other registers; the forms in the note below all score 60 or more.
-// MiniMax D (11-17): no new form, no lower score (60): the two rectangles still sit four bytes higher in the frame than
-// retail's (the clip at [esp+0x10] and the bounds at [esp+0x18] against retail's [esp+0xc] and [esp+0x14]), retail still
-// keeps the bitmap pointer in a stack slot and reloads it after the clip clamps where this build keeps it in edx across them,
-// and the mipmap limit read into a local (70) stays under the keep bar.
-// b12I (11-17) walk against retail, fast build on r846: MATCH (60 -> 0), with callers 0x1fa50 0x1fb10 and callees
-// 0x35b90 0x13f0e0 0x36560 0x1f490 all still MATCH. The walk found no logic difference: ecx = bounds (0x1f0ca), eax =
-// clip kept in ebx (0x1f07d); the null branches subtract g_4b9dd2 from fields +2/+6 and g_4b9dd0 from +0/+4
-// (0x1f0f5-0x1f116, 0x1f145-0x1f161); the clip branch takes bottom and right (0x1f172-0x1f19c), then top and left
-// (0x1f19f-0x1f1b8) and stores left, top, right, bottom (0x1f1bf-0x1f1ce); the material, the call arguments and the
-// 1.0f at 0x45dbc0 were already identical. What matched was the spelling: retail loads the clip limit before it
-// subtracts (0x1f17c then 0x1f180; 0x1f187-0x1f196), which is the `a - b > limit ? limit : a - b` form (include/ has
-// no MIN macro), and keeps top and left as 32-bit values (movsx at 0x1f1a8 and 0x1f1b8) with a branch each. That needs
-// three scratch registers, so edx loses the bitmap and it is reloaded at 0x1f1bb from [esp+0x1c], which also puts the
-// rectangles in retail's slots. Same order as retail (bottom, right, top, left). Measured on this body, none kept: `if
-// (b > limit) b = limit` with long clamps 177 (retail's order) or 36 (bottom, top, right, left); top short with left
-// long 59-60; 48 type and order permutations 36-189; limits read into locals 44; raw top in a local 40; if-statement
-// clamps 98-189; material declared first 60; (void)&bitmap 60; the ternary minimums in bottom, top, right, left order
-// 110.
 // @retail 0x1f070
-// MiniMax C (11-17): no new form, no lower score (60): the two rectangles sit four bytes higher in the frame than retail's (the clip at [esp+0x10] and the bounds at [esp+0x18] against retail's [esp+0xc] and [esp+0x14]), the bitmap pointer shares the clip's slot where retail spills it at [esp+0x1c] and reloads it, and the left edge is clamped with a conditional set where retail branches; the earlier rounds' clamp, copy and slot forms all measure 60 or worse.
 void function_1f070(short_rectangle2d const *bounds, short_rectangle2d const *clip,
     short *position, long line_gap, dword const *text, real scale,
     void const *color, void const *shadow, bool preserve)
@@ -6690,56 +6122,6 @@ void __stdcall function_44ac0(long group, dword selection_mask, long level)
     }
 }
 
-#if 0 // Preserve the existing exact SDK Clear callers.
-
-extern bool g_485a74;
-#if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
-extern dword g_4b8344;
-#endif
-real g_4b893c;
-
-// Retail 0x13450
-bool function_13450(s_depth_parameters_13450 const *parameters)
-{
-    real high = g_485ad4.hi;
-    real inverse = 1.0f / high;
-    g_4850c4 = *parameters;
-    real lower = inverse * g_485ad4.lo * 16777215.0f;
-    real upper = inverse * high * 16777215.0f;
-    g_485a74 = false;
-    if (lower < 0.0f) lower = 0.0f;
-    else if (lower > 16777215.0f) lower = 16777215.0f;
-    g_485adc = lower;
-    if (upper < 0.0f) upper = 0.0f;
-    else if (upper > 16777215.0f) upper = 16777215.0f;
-    g_485ae0 = upper;
-    if (parameters->mode == 1 || parameters->mode == 2)
-    {
-        real distance = parameters->distance * inverse * 16777215.0f;
-        if (distance < 0.0f) distance = 0.0f;
-        else if (distance > 16777215.0f) distance = 16777215.0f;
-        if (parameters->mode == 1)
-            g_485adc = distance;
-        else if (parameters->mode == 2)
-        {
-            g_485ae0 = distance;
-            g_4858b8 = 18;
-            function_14bc0(18, 0, true);
-            if (g_485607 && !g_4858b8) function_14ac0();
-            D3DDevice_Clear(0, 0, 0xf3, 0, 1.0f, 0);
-        }
-    }
-    D3DDevice_SetDepthClipPlanes(g_485adc, g_485ae0, D3DSDCP_SET_FIXEDFUNCTION_PLANES);
-    g_4b8344 = 0;
-    D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 0);
-    g_4b6280.count = 0;
-    g_4b6280.unknown04 = 0;
-    g_4b6280.unknown10 = true;
-    g_4b6280.available = true;
-    g_4b893c = 0.0f;
-    return true;
-}
-#endif
 
 #if !GAME_BUILD // entries of the render state table in the whole game (render_state_cache.h)
 extern dword g_4b82f8, g_4b8324;
@@ -6757,20 +6139,6 @@ struct s_2e3f0_record;
 long __stdcall function_2e9e0(byte const *context, s_2e3f0_record const *record);
 void function_46ea0(long tag, point3f const *position);
 
-// matches: the ZENABLE shadow is written through the render-state table,
-// g_4b81fc[D3DRS_ZENABLE], which is the word retail keeps at 0x4b8438, so the
-// store stays where retail puts it, ahead of the device's push-buffer space
-// check, and the inlined SetRenderState keeps retail's own order.
-// MiniMax H (11-04): no new form, no lower score; the remaining difference would need the shadow global written through a cast of its own address.
-// Tried (MiniMax S run 10): writing the g_4b8438 store through an unsigned int lvalue
-// (*(unsigned int *)&g_4b8438 = 0) scores 73 against 76; not kept (a cast of the global's address).
-// MiniMax D (11-01): both builds store the shadow global from ebx, but ours is sunk past the
-// device load and the range comparison of the inlined macro.
-// MiniMax D (11-01): no new form, no lower score; the store before the inlined call is only
-// reachable through a cast of the global's own address.
-// MiniMax A (11-03): no new form, no lower score.
-// score 3 (was 22): the g_4b8438 store is emitted after the range comparison of the inlined call,
-// where retail emits it before.
 // @retail 0x2df00
 void function_2df00()
 {
@@ -7767,72 +7135,6 @@ void function_52d40(long bitmap_index, byte *shader, long tag, dword flags)
     g_484f68.PSCombinerCount = count;
     function_15180(&g_484f68);
 }
-// Disabled: prior callback activation loses matched 0x12b2a0; counter storage is shared.
-#if 0
-extern dword g_55e6b8;
-
-// Retail 0x14280
-long __fastcall function_14280(void const *data)
-{
-    if (++g_485ab0.low == 0)
-        ++g_485ab0.high;
-    long result = 0;
-    if (((dword const *)data)[1] != g_55e6b8)
-    {
-        result = g_485ab0.low - g_485ab8.low;
-        g_485ab8 = g_485ab0;
-        g_55e6b8 = ((dword const *)data)[1];
-    }
-    return result;
-}
-
-struct s_font_cache_entry_1eff0
-{
-    long character_index;
-    long value;
-};
-struct s_font_cache_state_1eff0
-{
-    byte active;
-    byte unknown01[5];
-    short value06;
-    short value08;
-    byte unknown0a[2];
-    byte *bitmap;
-    s_font_cache_entry_1eff0 entries[512];
-};
-byte *function_1358e0(short width, short height, short depth, short levels, short format, word flags);
-
-// Retail 0x1eff0
-bool function_1eff0()
-{
-    bool result = true;
-    byte *bitmap = function_1358e0(256, 256, 1, 0, 9, 0x810);
-    if (bitmap)
-    {
-        memset(&g_4b62a0, 0, sizeof(g_4b62a0));
-        if (function_1d000(bitmap))
-        {
-            g_4b62a0.bitmap = bitmap;
-            g_4b62a0.active = true;
-            g_4b62a0.value06 = 1;
-            g_4b62a0.value08 = 1;
-        }
-        else
-            result = false;
-    }
-    else
-        result = false;
-    long index = 0;
-    do
-    {
-        memset(&g_4b62a0.entries[index], 0, sizeof(g_4b62a0.entries[index]));
-        g_4b62a0.entries[index].character_index = NONE;
-        index++;
-    } while (index < 512);
-    return result;
-}
-#endif
 
 
 
@@ -8068,86 +7370,7 @@ void function_141c0()
 }
 
 
-// Disabled: retail clears the contiguous 0x40c0-byte state at 0x51f408; its owner declares split globals.
-#if 0
-struct s_5093e4;
-extern s_5093e4 *g_5093e4;
-struct s_33a0b_view;
-extern s_33a0b_view *g_485a58;
-void function_20e50(long index);
 
-// Retail 0x22590
-void function_22590()
-{
-    byte *globals = (byte *)g_4e034c;
-    g_485a80 = *(long *)(globals + 0x108) ? *(byte **)(globals + 0x10c) : 0;
-    function_1f2b0();
-    s_timed_effect_globals *effects = g_5093e0;
-    if (effects)
-    {
-        memset(effects, 0, 0x3fc);
-        effects->unknown180[0] = 1.0f;
-        effects->unknown180[1] = 1.0f;
-        effects->unknown180[2] = 1.0f;
-        effects->unknown180[3] = 1.0f;
-        effects->unknown3f8 = 1.0f;
-    }
-    *(long *)g_50934c = 0;
-    *(real *)(g_50934c + 0x10) = 0.5f;
-    *(real *)(g_50934c + 0x18) = 0.5f;
-    *(real *)(g_50934c + 0x28) = 0.5f;
-    *(real *)(g_50934c + 0x30) = 0.5f;
-    byte *view = (byte *)g_5093e4;
-    view[0] = view[1] = 0;
-    for (long i = 4; i <= 0x14; i += 4) *(real *)(view + i) = -1.0f;
-    view[0x18] = 1;
-    view[0x19] = 0;
-    *(real *)(view + 0x1c) = -1.0f;
-    *(real *)(view + 0x20) = -1.0f;
-    view[0x1a] = 0;
-    memset(&g_51f408, 0, sizeof(g_render_state_storage));
-    for (long i = 0; i < 0x1ff; ++i) function_20e50(i);
-    if (effects) effects->unknown190 = 0.0f;
-    g_485a58 = 0;
-}
-#endif
-
-// Disabled: passing the shared glyph rectangle address to 1f3a0 is prohibited.
-#if 0
-extern long g_4e28f4[11];
-extern s_record_pool *g_54d574;
-long function_140b20(long font_index, long character);
-void function_140900(long character, long font, long priority);
-void __stdcall function_1f5c0(long character);
-
-// Retail 0x1f490
-void __stdcall function_1f490(long unused, long font, long character, long color, long shadow,
-    real x, real y, real u, real v, real width, real height, real scale, long callback, long context)
-{
-    long index = function_140b20(g_4e28f4[font], character);
-    if (index == NONE)
-    {
-        function_140900(character, font, 3);
-        index = function_140b20(g_4e28f4[font], character);
-        if (index == NONE) return;
-    }
-    function_1f5c0(index);
-    if (index == NONE) return;
-    long entry = *(long *)(g_54d574->data + (index & 0xffff) * 0x38 + 0x34);
-    if (entry == NONE) return;
-    s_font_render_entry *rectangle = &g_4b62b0[entry];
-    bool draw_shadow = ((dword)shadow & 0xff000000) > 0;
-    do
-    {
-        real offset = draw_shadow ? scale : 0.0f;
-        function_1f3a0((short const *)rectangle, x + offset, y + offset, (long)width, (long)height,
-            (short)(long)u, (short)(long)v, scale, draw_shadow ? shadow : color,
-            (t_1f3a0_callback)callback, (void *)context);
-        if (!draw_shadow) break;
-        draw_shadow = false;
-    } while (true);
-}
-#endif
 
 
 extern dword g_5093b4;
@@ -8156,12 +7379,6 @@ dword __cdecl pack_color3f(color3f const *color);
 void function_25a10(byte const *state, point3f const *position, vector3f const *direction);
 void __stdcall function_14b60(dword flags, dword color, real depth, byte stencil);
 
-// MATCH (was 94): two pieces. The mode switch's default arm is a compiled-out statement that falls into `case 0`, so
-// the zero store exists once and the zero constant is not worth a register; with a zero store in each arm the allocator
-// ranks that constant 1 and hoists it (`xor ecx, ecx; sub eax, ecx`), and with `case 0:` and `default:` on one
-// statement the compiler drops the mode-0 test. 0x12fa0 takes its scaled flag first (see its comment): the first
-// pointer's `lea ecx` is then formed before the flag byte is pushed, so the flag takes EDX and every later scratch
-// register is retail's.
 // @retail 0x132d0
 void __stdcall function_132d0(s_frame_view_2c560 const *frame)
 {
@@ -8209,7 +7426,6 @@ void __stdcall function_132d0(s_frame_view_2c560 const *frame)
 
 
 
-// Disabled: retail publishes the persistent shared render-source address and needs the blocked 14b60 flags interface.
 
 extern bool g_4ba022, g_4ba023, g_4ba024;
 extern long g_467130, g_4858b4;
@@ -8221,9 +7437,6 @@ void function_0496f0();
 
 extern bool g_485a74;
 
-// MATCH (was 70): the body is render_mode_begin (include/selected_source_pass.h), which its expanded copies share. The
-// culling test is a named bool, the enabled flag is declared first, and the last switch lists modes 10, 11, 3/16 and
-// 17, each with its own store.
 // @retail 0x44370
 bool __stdcall function_44370(long mode)
 {
@@ -8233,76 +7446,6 @@ bool __stdcall function_44370(long mode)
 
 
 
-// Disabled: retail clears split shared render globals and passes their addresses into allocation/reset helpers.
-#if 0
-// Retail 0x12560
-void function_12560()
-{
-    if (g_485a88) return;
-    function_169f0();
-    function_16a30(g_485ac5 && g_485ac6 ? 0x20 : 0x30,
-        g_485ac5 && g_485ac6 ? 0x18 : 0x24, 1.0f);
-    D3D__CommandBufferSize = 0x100000;
-    D3D__SegmentSize = 0x8000;
-    bool success = function_128c0(&g_43ed80);
-    if (success)
-    {
-        g_4670bc = 1;
-        function_16b10((s_render_reset_state *)g_485b48);
-        function_1c1b0();
-        function_1c810();
-        success = function_1d3f0(3, (long)g_468848, (long *)&g_484dbc);
-        if (success)
-            for (long i = 0; i < 4; ++i) D3DDevice_SetPalette(i, (D3DPalette *)g_484dbc);
-        memset(g_484dd0, 0, 0x180);
-        if (success)
-        {
-            D3DDevice_SetVertexShader(0x11);
-            D3DDevice_SetRenderState(D3DRS_CULLMODE, 2);
-            D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 1);
-            D3DDevice_SetRenderState(D3DRS_ZFUNC, 0x203);
-            D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
-            D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 0);
-            D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
-            D3DDevice_SetRenderState(D3DRS_ALPHAFUNC, 0x204);
-            D3DDevice_SetRenderState(D3DRS_ALPHAREF, 0);
-            D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
-            D3DDevice_SetRenderState(D3DRS_SRCBLEND, 1);
-            D3DDevice_SetRenderState(D3DRS_DESTBLEND, 0);
-            D3DDevice_SetRenderState(D3DRS_BLENDOP, 0x8006);
-            D3DDevice_SetRenderState(D3DRS_FOGENABLE, 1);
-            D3DDevice_SetRenderState(D3DRS_LIGHTING, 0);
-            D3DDevice_SetRenderState(D3DRS_SPECULARENABLE, 1);
-            for (long i = 0; i < 4; ++i) D3DDevice_SetTextureStageState(i, D3DTSS_TEXCOORDINDEX, i);
-        }
-    }
-    function_1d660();
-    if (success && function_14600() && function_14850() && function_1d770() && function_1d0e0() && function_1e110())
-    {
-        g_4670f8 = 0x24;
-        if (function_1eff0())
-        {
-            g_4b72b4 = *g_468788;
-            g_4b72c0 = NONE;
-            success = true;
-        }
-        else success = false;
-    }
-    else success = false;
-    function_1fbb0();
-    function_12d8b0();
-    function_12c0d0();
-    memset(g_51f408, 0, 0x40c0);
-    for (long i = 0; i < 0x1ff; ++i) function_20e50(i);
-    byte *allocated = g_4e6080 + g_4e6084;
-    g_4e6084 += 0x34;
-    long size = 0x34;
-    crc32(4, &size, &g_4e608c);
-    g_50934c = allocated;
-    function_20eb0();
-    if (success) g_485a88 = 1;
-}
-#endif
 
 
 
@@ -8348,37 +7491,7 @@ bool function_12000()
 
 
 
-// Disabled: shutdown clears two shared aggregate ranges currently split into independent globals.
-#if 0
-// Retail 0x12080
-void function_12080()
-{
-    if (*(byte *)&g_4e3b60)
-    {
-        g_5020d8 = 0;
-        function_2150f0();
-        memset(&g_4e3b60, 0, 0x2540);
-    }
-    function_125600();
-    function_124920();
-    function_141c0();
-    animation_cache_dispose();
-    function_141190();
-    function_140aa0();
-    memset(&g_4e2920, 0, 0x1220);
-    CloseHandle(g_4e0354);
-    CloseHandle(g_4e0360);
-    CloseHandle(g_4e035c);
-    CloseHandle(g_4e0358);
-    if (g_510800_pool_base)
-    {
-        VirtualFree((void *)g_510800_pool_base, 0, MEM_RELEASE);
-        g_5107fc = g_510800_pool_base = g_510804_pool_size = g_510808 = 0;
-    }
-}
-#endif
 
-// Disabled: retail restores a 0x74-byte camera and 0x120-byte projection across split shared declarations.
 void __stdcall function_132d0(s_frame_view_2c560 const *frame);
 extern long g_46701c;
 struct s_2f970_view;
@@ -8404,27 +7517,6 @@ void function_13c20()
 }
 
 
-// Disabled: launch stack reset takes a new address of shared global g_4e6420; its aggregate is not yet canonical.
-#if 0
-// Retail 0x12190
-void function_12190()
-{
-    function_12420();
-    function_12b400();
-    long depth = g_4e6420;
-    g_4e642c[depth + 1] = g_4e642c[depth];
-    g_4e6440[depth + 1] = g_4e6440[depth];
-    g_4e6420 = depth + 1;
-    if (function_12000())
-    {
-        function_12b690();
-        function_12080();
-    }
-    memset(&g_4e6420, 0, 0x34);
-    MmFreeContiguousMemory((void *)0x80061000);
-    __debugbreak();
-}
-#endif
 
 
 

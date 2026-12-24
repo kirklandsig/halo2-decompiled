@@ -135,36 +135,6 @@ inline void set_3173f0(entries_3173f0 &entries, vectors_30d9a0 const &from)
 	}
 }
 
-// Matched: the pair handler is a base of the collector (after the head part), the
-// dispatcher takes it through its setter, and the tolerance comes from the world's
-// accessor; the entries' begin and end are accessors too.
-// Before, 10 (was 48): the capacity sum and the released block are named
-// before use, the mask comes first in the released size, the dispatcher is
-// read once for the call, and the final size store follows the destination
-// read with the source advanced first. Left: the kept array's data loads
-// are scheduled earlier around the write store and the copy loop.
-// Earlier, at score 48 (was 82): Frame 0x14 agrees; pointer/count transfer reaches
-// extent 487. First +0x49 differs in the allocation argument carrier, with
-// further cursor publication and call setup differences. Pointer countdown 48;
-// restored dispatcher 82; increasing pointer count 73; named capacity 76;
-// end from saved read 82; combined empty test 82; direct listener 82;
-// byte-copy helper 118. The pointer countdown is confirmed by a plain check.
-// Round 94: sum reversed 48; array renamed 48; initial base named 48;
-// temporary base saved 62; outer branch 48; destination advanced in store
-// 48; source advanced in store 47; while countdown 48; source declared
-// first 48; input/output pointer names 48. NOT kept: 47 is below the
-// required gain; the allocation and call setup still differ.
-// Serial search: 17 variants, best 42. NOT kept: gain under eight; a
-// constant local, one-use count copies and type/operand changes.
-// Round 424: entry-count capture 42; world shared for listener/dispatch 48;
-// derived listener 48; capacity flags once 48; shared final count 48;
-// array lifetime scope 48; guarded memcpy 121; freed-block capture 40.
-// NOT kept: 42 gains six above 30; both captures are one-use field copies
-// without equality. The original body and native final transfer remain.
-// Round 426: complete capacity sum 42; write before end 46; later end
-// store 49; dispatcher reused 52; explicit listener branches 48; first
-// four-field copy 148; final four-field copy 72; named byte count 69.
-// NOT kept: six- and two-point gains above 30; original body restored.
 // @retail 0x3173f0
 void collector_3173f0::function_3173f0(pair_30d870 *added, long added_count, pair_30d870 *removed, long removed_count)
 {

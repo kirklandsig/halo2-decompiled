@@ -827,10 +827,6 @@ static __forceinline bool object_relative_has_player_ab(byte *object)
     return false;
 }
 
-// Matched in a full build with stand-in SDK headers (was 49): the two relative walks are an inline
-// helper that returns true from inside its loops, and the body sets result instead of returning, with
-// the type-mask and flag tests nested. That gives retail's late save of ESI and its three exit blocks
-// in order (result, true, early); one `&&` condition for the last test swapped two of them.
 // @retail 0xbeb30
 bool __stdcall function_beb30(long object_index)
 {

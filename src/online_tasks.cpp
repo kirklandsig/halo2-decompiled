@@ -150,22 +150,6 @@ long online_task_find(long type, long controller_index)
 
 /* counts the matching tasks, but stops at the first (callers compare the
    count with 2) */
-// Matched in a full build with stand-in SDK headers (was 9): the loop leaves by `break` with the result set to 1,
-// and the task type is read through a reference-bound local.
-// Before:
-// score 9: this counting form has retail's registers (edi = pool, esi =
-// bitmap) but keeps the count test as the loop tail (`inc eax; test eax, eax;
-// je`) where retail stores `mov eax, 1` and falls into the epilogue. Every
-// form that ends the loop at the first match (`result = 1; break;`) gives
-// retail's tail but swaps esi/edi for the pool and bitmap. The arguments
-// arrive as in retail (type on the stack, controller in ebx, ret 4). Tried:
-// `result = 1; break` (12), result declared first (12), result set after the
-// iterator (13), `return 1` in the loop (54), bool result (43),
-// `while (!result && ...)` (12), `count++; break` (12), task declared first
-// (12), `continue` on a type mismatch (12), nested ifs (12), count tested
-// after the increment (9), next() before the count test (18), do/while (12),
-// `count < 1` (14), data_iterator_next_inlined (45), plain high water read
-// in function_6b892 (45, and 0x6b800 57).
 // @retail 0x6b890
 long online_task_exists(long type, long controller_index)
 {
@@ -222,13 +206,6 @@ static __forceinline s_type_9df9da *online_task_iterator_step(s_online_task_iter
 
 /* disposes every task, the logon (0), change-logon (1), friends (2), mute
    list startup (11) and 33 tasks only once the tasks that need them are gone */
-// Matched in a full build with stand-in SDK headers (was 108): retail holds two copies of the pool
-// pointer (one in the iterator, re-read from memory by every bitmap scan, and one in a register for the
-// element address and the end index) in a 0x14 frame, so the walk has its own iterator struct whose
-// begin reads the global a second time after online_task_iterator_new; the unused task field gives the
-// frame its size. dispose is a bool. Retail's jump table has six targets with the shared "dispose"
-// target in the middle, which the compiler only builds when the other task types are real cases, so
-// they are listed (a default label always took the last index here).
 // @retail 0x6b950
 void online_tasks_dispose_all(void)
 {
@@ -1118,9 +1095,6 @@ static __forceinline s_type_9df9da *online_task_next(s_record_pool_iterator *ite
  return result;
 }
 
-// Matched in a full build with stand-in SDK headers (was 62): the pool global is read a second time after the
-// iterator is set up and passed to the step helper for the element address, while the bitmap scan reads
-// iterator->data. Retail keeps the pool pointer in two registers (ebp for the scan, ebx for the element).
 // @retail 0x6b4a0
 void function_6b4a0(void)
 {

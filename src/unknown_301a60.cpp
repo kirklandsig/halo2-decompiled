@@ -231,46 +231,6 @@ __forceinline void scale_301a60(__m128 &value, float factor)
 	value = _mm_mul_ps(_mm_shuffle_ps(single, single, 0), value);
 }
 
-// Matched (was 1): the command byte is kept as a byte and the switch value is made
-// from it, and the corner case shifts by the byte (retail's `mov ecx, eax` for the
-// count); the first three-byte read of case 0x29 then takes its address from a named
-// pointer instead of a cursor passed by reference.
-// Before, 1 (was 9): the two three-byte reads of case 0x29 go through helpers that name
-// each byte (the second read then loads its last byte first and adds into the low
-// byte's register), the first with the cursor by reference and the cell size through
-// an accessor. Left: `mov ecx, eax` in retail against `mov cl, al` for the corner
-// case's shift count.
-// Before, 9 (was 21): the corner's factor is made before the two subtractions (the
-// splat then holds xmm0 as in retail), and three operands are subtracted in their own
-// statement (cases 0x1b, 0x23 and 0x26), which puts the times-three lea, a movzx and
-// the cursor step where retail has them. Left: the two three-byte reads of case 0x29
-// and `mov ecx, eax` against `mov cl, al`.
-// Before, 21 (was 68): the four-byte key (case 0x53) is built in two statements through
-// a reference to `key`, as in 0x3009e0; the key base is added before the shape is
-// read, and the body is read once into a local for the hit record. Left: scheduling
-// only (the times-three lea, the two three-byte reads of case 0x29, one xmm register,
-// `mov ecx, eax` against `mov cl, al`).
-// Before, 68 (was 806): rebuilt in the shape of its sibling 0x3009e0: commands are
-// stepped before their operands are read (cases 0x20, 0x23, 0x60), the corner
-// math uses in-place subtract/scale helpers, the bounds reuse the function's
-// a/b, the walk's vectors are copied member by member through a wrapper with its
-// own assignment (as 0x3009e0's vector type), and the shape is read before the
-// key. Left: key_base folded into an add, the 0x53 key byte order.
-// Before, 806 (was 884): the recorded value goes into a writable copy of the walk
-// (retail reloads it and stores it back); extent now agrees.
-// Before, 884 (was 971): the splat helper takes the value by reference and sets it
-// with _mm_set_ss, and the walk is read directly instead of through a copy.
-// Before, 971 (was 1230; 980 on the fast check): 3680 against 3672 bytes, the same blocks in the same
-// order (the copy of the walk's state is now field by field, as retail's).
-// The first difference is at +0xd: retail reads the command into eax and loads
-// the walk and segment pointers after the range check. Retail's low stack
-// slots sit 4 bytes higher than ours throughout (ours puts the second scale
-// splat's float low and retail one at +0x3c), and retail loads each splat's
-// float straight from its slot where ours forms the address in a register
-// first (_mm_set_ss, _mm_set_ps1 and _mm_load1_ps all scored worse).
-// The sweep's walk down the tree, as the ray's (0x3009e0) with each split's
-// and bound's range widened by the swept shape's reach; the segment's far end
-// is pulled back whenever a leaf brings the closest hit nearer.
 // @retail 0x301a60
 void class_301a60::function_301a60(walk_3028c0 *walk, char const *cells, segment_3028c0 const *segment)
 {

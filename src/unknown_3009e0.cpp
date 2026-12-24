@@ -256,30 +256,6 @@ __forceinline __m128 lerp_3009e0(__m128 from, __m128 to, float fraction)
 // first (recursively, with the ray cut at the split) and then the far one
 // with what is left of the ray; bounds cut the ray to a node's range; each
 // leaf reached is cast against.
-// Matched (was 180): the command byte is kept as a byte and the switch value and
-// the corner case's shift count are made from it (retail's `mov ecx, eax`); the
-// filter test reads the ray, the shape and the filter straight from the object (no
-// pointer to the ray); case 0x29 subtracts the offset from its first bound in its own
-// statement and reads its second bound through a helper that names each byte.
-// Before, 180 (was 188): the four-byte key (case 0x53) is built in two statements
-// through a reference to `key` (high word shifted, then the low word added), which
-// keeps the two shifts apart as retail has them. Left: the `reached:` tail (retail is
-// 8 bytes longer there) and the second three-byte read of case 0x29.
-// Before, 188 (was 892): the command is held as a long (narrowed only for the
-// shift), and the key and filter test go through a pointer to the ray inside
-// their own block.
-// Before, 892 (was 892): the command widens through ecx; retail uses eax
-// and a different saved-object home. The frame is 0x194 in both.
-// Copy pointer 892; copy reference 892; vector initializer 1018; scale cases
-// first 958; value cases first 955; leaf cases first 892; hit block 892;
-// nested filter 892. All restored.
-// Shared value block: inner switch 993, ascending widths 953, descending
-// widths 957; trailing update 892; void copy helper 892; leaf buffer at
-// entry 892; both sixteen-byte names 892; common exit 892. All restored.
-// Next-depth exponent 989; integer doubling loop 1081; float doubling loop
-// 1143; offset scaled through its member 892; assignment with a reference result
-// 892; low value-slot bits 965; segment assignment 892; zeroed corner first
-// 950. All restored.
 // @retail 0x3009e0
 void class_2df670::function_3009e0(pending_301800 *position, void const *root, fixed_ray_301800 *const segment)
 {

@@ -146,16 +146,6 @@ void __cdecl function_302c70(void const *a, void const *b, void const *input, ca
 void __cdecl function_302eb0(body_302eb0 const *a, body_302eb0 const *b, input_302eb0 const *input, float minimum,
 	contact_302eb0 *contacts, int *count, world_contacts_302eb0 **out_list, id_owner_302eb0 *ids);
 
-// score 14 (was 202): only the stack slots differ: retail keeps the kept
-// contact at esp+0x20 and the search's closest points at esp+0x70, here the
-// reverse; renaming either, a block scope around the search, and a pointer to
-// the contact do not move them.
-// the pair's kept contact points brought up to date: skipped, the points
-// given up, while the shapes' motion since the last query cannot have used
-// up the distance they were apart; else the search's contact, when within the
-// tolerance, is added to the kept points and the kept points are passed on,
-// and otherwise the points are given up and the separating direction may be
-// kept for next time
 // @retail 0x2eeb40
 void convex_pair_2ee2e0::process_contacts(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input_, void *out)
 {

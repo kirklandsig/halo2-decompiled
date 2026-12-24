@@ -470,117 +470,7 @@ bool function_fa580(real speed, point3f const *origin, point3f const *target, ve
 	return true;
 }
 
-// MiniMax R (11-14): no lower score (3): the three differences are still the one schedule - retail completes the rotating
-// flag's OR and store before the angle duplicate and the first axis load, this build hoists that load above the OR and
-// sinks the store below the duplicate; putting the axis copy before the flag update measures 32 (the earlier round's
-// "the axis first" order) and is reverted, so the body stands.
-// MiniMax A (11-12): no new form, no lower score (3): the three differences are still the flag OR and its store around the fld st(0) and the axis.i load that retail makes after it; the angle declared after the flag store measures 10 and the axis through a pointer local measures 3 with the same code, so the body stands.
 /* the rotation a spinning projectile makes each tick */
-// Matched in a full build with stand-in SDK headers (was 3): the flag is set and cleared through a pointer to the
-// flags word taken at the top (as in function_fd3c0), so the axis loads wait for the flag store as in retail.
-// MiniMax R (11-16): no new form, no lower score (3): the flag OR and its store still straddle the angle duplicate the other way round and the first axis load still comes before the OR here and after it there; moving the flag against the axis and the trigonometry gives 32 each way.
-// MiniMax A (11-14): no new form, no lower score (3): only the rotating flag's OR and store and the first axis load
-// are in the other order; the frame, the length and every other instruction agree.
-// MiniMax H (11-14): no new form, no lower score (3): the flag's OR and store still complete after this build hoists the axis's first word above them; copying the axis with memcpy gives the same bytes, and storing the rotation axis one component at a time measures 71.
-// MiniMax D (11-14): no new form, no lower score (3): the axis load is still hoisted above the rotating-flag OR and store where retail writes the flag first; the flag written before the angle measures 10 and the axis copy before the flag 32, both worse.
-// MiniMax B (11-13): no new form, no lower score (3): retail still completes the rotating-flag OR and its store before the angle duplicate and the first axis load, while this build hoists that load above the flag OR and sinks the store below the duplicate; the shared normalizer takes its vector by pointer, so the axis copy's address escapes and the store cannot move, and letting the helper read its parameter through its address would give retail's tail but score 11 because the squared terms then come out in i, j, k order.
-// MiniMax H (11-12): no new form, no lower score (3): the flag OR and store still cross the angle duplicate and the first axis load differently - ours hoists the axis load above the flag store and sinks the store below the duplicate, retail does the opposite.
-// MiniMax G (11-11): no new form, no lower score (3); the three differences are one schedule: retail completes the rotating-flag
-// OR and its store before the angle duplicate and the first axis load, while this build hoists that load above the flag store and
-// sinks the store below the duplicate; the axis stored through a pointer local, the three components copied in the other orders,
-// the flag set through the bit-vector setter and the angle declared after the flag store all score 3 or higher.
-// MiniMax H (11-11): no new form, no lower score (3); retail completes the rotating-flag OR and store before the angle duplicate and the first axis load, while ours still hoists that load above the flag store, so the two sides differ in the order of those two instructions alone.
-// MiniMax R (11-10): no new form, no lower score (3); retail completes the rotating-flag OR and store before the angle duplicate and the first axis load, ours still hoists that load above the flag store, and the sixteen source forms tried this round all compile to the same two differences.
-// MiniMax A (11-11): no new form, no lower score (3); the three differences are all one schedule: retail completes the
-// rotating-flag OR and its store before the angle duplicate (`fld st(0)`) and before the rate load, ours loads the
-// rate first and sinks the store below the duplicate. The rate read at each use, the angle written at each use and
-// the flag store as a bitfield all keep our order (3), and the forms that put the store first (the flag before the
-// angle, 22) cost more. The original body is kept.
-// MiniMax I (11-10): no new form, no lower score (3); letting the axis local's address escape puts retail's flag order back but squares the components in i, j, k order instead of retail's k, j, i (14), spelling the magnitude in i, j, k order (14) or naming the squares (14) does not change that, and the copy-in written component by component gives 63.
-// MiniMax H (11-04): no new form, no lower score; retail keeps the rotating-flag OR and store ahead of the first axis load and ours hoists that load above the flag store.
-// MiniMax A (11-03): no new form, no lower score.
-// MiniMax C (11-14): no new form, no lower score (3): the three differences are still one schedule - retail completes the rotating
-// flag's OR and store before the angle duplicate and the first axis load, this build hoists that load above the OR and sinks the
-// store below the duplicate; the frame, the 290-byte length and every other instruction agree.
-// MiniMax C (11-15): no new form, no lower score (3): the copy of the axis is split on both sides - the first component's load
-// comes early and its store after the sine, the other two load after the sine - so the only question is where the flag's OR and
-// store sit around the angle duplicate, and the schedule follows the first component's load rather than the source order of the
-// statements (the flag before the angle 10, the axis copy between the sine and the cosine 3, after both 21): the body stands.
-// MiniMax S (11-15): no new form, no lower score (3): the copy of the axis is split on both sides of the sine, so the schedule follows the first component's load rather than the source order of the statements; only the flag's OR and store sit on the wrong side of the angle duplicate, and the shared normalizer in another unit keeps retail's order.
-// score 3 (was 3): this round: the rate computed after the flag write scores 10, and the axis stored
-// after both trigonometry calls scores 21 with a shorter body (283 bytes); both were reverted.
-// score 3 (was 3): retail completes the rotating-flag OR and store before the angle duplicate and
-// the first axis load; ours hoists that load above the flag store and sinks the store below the
-// duplicate. Everything else agrees; only a normalizer in another unit keeps retail's order.
-// This round: the tail was re-ordered nine ways (the axis first, the axis last, the trigonometry
-// first, the flag first, the flag as a bitfield set, the rate first, the angle written at each use,
-// the axis between the trigonometry calls, the flag last) scoring 32/21/21/10/3/3/34/3/32; a
-// helper taking the axis by reference compiles identically (3), and the permuter's 72 tries in
-// 339 s found nothing below 3.
-// This round: letting the axis local's address escape (a pointer local at the caller, or the
-// helper reading its parameter through its address) puts retail's flag order back but squares the
-// components in i, j, k order instead of retail's k, j, i (14 and 11); the magnitude expression's
-// order does not change that (11 three ways, 12 with named squares), and a helper taking the
-// vector through a pointer to the pointer does not compile against its other two callers.
-// score 3 (was 3): this round: retail keeps the rotating-flag OR and store ahead of the
-// angle duplicate and the first axis load; ours still hoists that load above the flag
-// store and sinks the store below the duplicate. The axis copy-in and the normalizer
-// re-read as an array (the helper's v->n[] terms, and a local real *axis_values) leave
-// the load hoisted (3, 3, 3; component stores through that pointer 68); the helper
-// without the inline keyword leaves real calls (168, and 0xfa580 stops matching);
-// __forceinline and a const pointer parameter change nothing (3, 3); a reference to the
-// axis (all, copy only, normalize only) and a helper taking a reference parameter give
-// 14/3/14/14; the flag through a dword pointer is 3 and through a pointer local does
-// not compile.
-// MiniMax I (11-15): no new form, no lower score (3): retail completes the rotating-flag OR and store before the angle duplicate and the first axis load, while this build hoists the axis load above the OR and sinks the store below the duplicate; the axis's address escapes into the shared normalizer.
-// score 3 (was 3): the flag OR/store crosses the angle duplicate and first
-// axis load differently. Forced inline, speed/axis/angle declarations, the
-// first-product order and *= no change; shared normalize 14; j+(k+i) 14;
-// k+(j+i) 18; j+k+i 10; direct first reciprocal with inverse before 18,
-// without inverse 40, after first 3; flag before angle 22; sine before axis 3;
-// axis before flag 32; axis memcpy 3; named flags 3. Retail's order is VC's
-// when some local's address escapes (the axis load then waits for the flag
-// store). Axis after sine/cosine 21; axis by components 71; double angle 3;
-// named sine/cosine 3; dword OR 3; helper reading its parameter through its
-// address 11 (flag order right, copy-in wrong).
-// Further forms: shared output setter 81; shared input setter 68; both setters 90;
-// complete normalizer input snapshots 163, with output/both setters 147/125;
-// all squared terms named 3; plain array-index input copy 68.
-// Round 2 of #1061: still 3 (same on the 535-source image). The rotation axis stored through a
-// pointer local 3; the three components copied one by one, i/j/k order 71, k/j/i order 81; the flag
-// set through bit_vector_set 9; the angle declared after the flag store 10; the axis declared and
-// assigned separately 3. The three differences are unchanged: retail's flag OR and store precede the
-// angle duplicate (`fld st(0)`) and the first axis load.
-// Permuter (25 min on #1061, about 1180 variants): nothing below 3.
-// MiniMax A (11-13): no new form, no lower score (3): retail completes the rotating-flag OR and store before the angle duplicate
-// and the first axis load, while this build hoists the axis load above the flag OR and sinks the flag store below the duplicate;
-// the shared normalizer takes its vector by pointer, so the axis copy's address escapes and the store cannot be reordered, and
-// making that helper take the vector by reference changes nothing (0xfa580 still matches, 0xfbd40 stays 3). This round: an extra
-// pointer local to the axis, used by the normalizer call or left unused, and the normalizer reading its parameter through its
-// address, all keep the same three differences (3 each, with 0xfa580 still matching). This round: the axis copy through the
-// existing vector3f_assign scores 81; a pointer local to the axis handed to the normalizer scores 14 (the flag order is still
-// ours and the squares come out in i, j, k order instead of retail's k, j, i); both are reverted.
-// This round: the normalizer reading its parameter through its address reproduces retail's tail exactly but scores 11, because
-// the squared terms then come out in i, j, k order instead of retail's k, j, i; the form is reverted. This round: the axis copy
-// between the sine and the cosine gives the same bytes (3); the flag assignment before the angle computation scores 10; the axis
-// copy written as three dword casts scores 28 (the copy loses its `lea` and the store stays after the flag OR); the escape in the
-// normalizer keeps the squared terms in i, j, k whatever order the source uses, so the tail and the squares cannot both be had.
-// address, all keep the same three differences (3 each, with 0xfa580 still matching).
-// MiniMax S (11-16): no new form, no lower score (3): the copy of the axis is still split on both sides of the sine, so the schedule follows the first component's load rather than the source order of the statements, and the flag's OR and store still sit on the wrong side of the angle duplicate; the normalizer's own body is in another unit and keeps retail's order there, the axis copy moved before the flag store measures 32, and a permuter run over the body (140 tries) found nothing below the three.
-// MiniMax C (11-16): no new form, no lower score (3): retail's order is the rate multiply, the rotating flag's OR and store, the
-// angle duplicate and then the axis copy with the trigonometry, so the only difference left is where the flag's OR and store sit
-// around the angle duplicate; the axis is copied through the shared normalizer's pointer, which pins its memory home, and the flag
-// store follows that copy instead of the source order of the statements.
-// MiniMax I (11-17): no new form, no lower score.
-// MiniMax D (11-17): no new form, no lower score (3): retail still holds the rotating flag's or and store together before the
-// angle's duplicate and loads the axis's first component after them, where this build loads that component between the flag's
-// read and its store; the copy's position in the source does not decide it (before the flag store measures 32, between the sine
-// and the cosine is the same three) and a permuter run over the body found nothing below the three.
-// MiniMax E (11-17): no new form, no lower score (3): re-measured, the three differences left are the schedule around the angle
-// duplicate: retail does the rotating flag's OR and its store together before `fld st(0)` and loads the axis's first component
-// after them, while this build loads that component between the flag's read and its store and sinks the store below the
-// duplicate; where the axis copy stands in the source does not decide it (before the flag store measures 32, between the sine
-// and the cosine is the same three), and the shared normalizer's own callers pin that helper.
 // @retail 0xfbd40
 void function_fbd40(long projectile_index)
 {
@@ -697,9 +587,6 @@ void function_fa100(long projectile_index)
 }
 
 /* the projectile type's per-tick update: its movement, plus what moved it */
-// score 38 (was 38): Boolean argument byte spill and final call/add schedule differ; frame and vector homes agree.
-// Direct moved expression 38; implicit flag conversion 38; double negation 38;
-// guarded bool/byte flag 46/47; direct velocity fields 65; vector memcpy 38; vector names 38.
 // @retail 0xf8de0
 bool __stdcall function_f8de0(long projectile_index)
 {
@@ -935,9 +822,6 @@ void function_fcbc0(long definition_index, point3f const *point, vector3f const 
 	effect_new_from_parameters(&parameters);
 }
 
-// MiniMax A (11-11): matches; the six selector outputs follow retail's order (effect 0, effect 1, effect 2,
-// sound 0, sound 1, sound 2) in the parameters and in the NONE stores, and both call sites pass them in that
-// order; retail reads them in eax, ecx, edx, esi, edi and ebp and null-tests them in that order.
 PRIVATE inline void projectile_effect_parameters_reset_fd0e0(s_effect_parameters *parameters)
 {
 	memset(parameters, 0, sizeof(*parameters));
@@ -964,8 +848,7 @@ PRIVATE inline void projectile_effect_parameters_reset_fd0e0(s_effect_parameters
    0x1883e0 gives sounds as its "first" values and effects as its "second"
    (retail passes the effect slots it reads back, the fifth argument, ecx
    and edx, as 0x1883e0's second_value04, second_value and second_value0c) */
-// element_index is `short` (11-12, Fable lane 7 r153): its caller 0xfcea0 passes a 16-bit word and 0xa17d0 matches with it;
-// this function still matches.
+// element_index is `short`: the caller 0xfcea0 passes a 16-bit word
 // @retail 0xfd740
 void function_fd740(point3f const *point, byte const *effects, long index, short element_index,
 	long *effect0, long *effect1, long *effect2, long *sound0, long *sound1, long *sound2)
@@ -995,18 +878,6 @@ void function_fd740(point3f const *point, byte const *effects, long index, short
 /* the same for what a projectile hit: ignoring distance for multiplayer
    objects the network owns. The three sounds come first (the stack
    arguments) and the three effects after them (ecx, edx and edi in retail) */
-// MiniMax C (11-15): no new form, no lower score (69): retail's own layout is decoded - eax takes the projectile index, ecx, edx
-// and edi take the three effect out-pointers, and the stack slots 1..7 take the point, the definition, the index, the element
-// index and the three sound out-pointers; the NONE block is grouped (effect0, effect1, effect2, sound0, sound1, sound2) and the
-// 0x1883e0 call interleaves the sounds and the effects. Declaring the parameters in that order and grouping the NONE block takes
-// this function to 66, but the caller's setup then grows (0xfaa60 1234), so the form is reverted. What is left here is the
-// register choice for the four register arguments (ours takes the projectile index in ecx and effect0 in eax where retail takes
-// them in eax and ecx) and the projectile lookup, which this build sinks below the game-state test where retail keeps it above.
-// Matched in a full build with stand-in SDK headers (was 69): the parameters are declared in retail's order (the three
-// effect out-pointers first, then the stack arguments) and the NONE block is grouped as retail has it, the element index
-// is a c_type_47f957 passed on as it is (the caller 0xfaa60 builds it from the material index; a class object lives in
-// memory, so the call's block has one register candidate less and effect2 gets edi), and the projectile is read through
-// a reference-bound local in the game-state test. The caller 0xfaa60 goes 1196 -> 1160.
 // @retail 0xfd7d0
 void function_fd7d0(long object_index, long *effect0, long *effect1, long *effect2, point3f const *point,
 	byte const *effects, long index, c_type_47f957 element_index, long *sound0, long *sound1, long *sound2)
@@ -1384,52 +1255,6 @@ long function_189fe0(s_sound_request const *request, long tag_index);
 
 /* the effects and sounds of an effects block (a material's response) at
    a point */
-// MiniMax G (11-11): no new form, no lower score (4); only the four register arguments of the 0xfd740 call differ, and that
-// callee's own parameter order belongs to another file, so the four instructions cannot be moved from this body.
-// MiniMax H (11-11): no new form, no lower score (4); only the four register arguments of the 0xfd740 call differ, and that callee's own parameter order is in another file.
-// MiniMax R (11-10): no new form, no lower score (4); only the four register arguments of the 0xfd740 call differ, and that callee's own parameter order is not this lane's to change.
-// MiniMax A (11-11): no new form, no lower score (4); the only four differing instructions are the register
-// arguments of the 0xfd740 call: retail passes the effect index 1 in ecx, the effect index 2 in edx, the sound 0 in
-// esi and the sound 1 in edi, ours passes the same four addresses in ebx, edi, esi and edx. That choice is 0xfd740's
-// own convention (it null-tests its outputs in the order eax, ecx, edx, esi, edi, ebp), so it cannot be moved from
-// this file. BLOCKED-BY 0xfd740.
-// MiniMax I (11-10): no new form, no lower score (4); only the four register arguments of the 0xfd740 call differ, and that callee's own parameter order is not this lane's to change.
-// MiniMax H (11-04): no new form, no lower score; the four register arguments of the 0xfd740 call follow that callee's own parameter order, which this lane may not change.
-// MiniMax A (11-03): no new form, no lower score.
-// score 4 (was 4): only the four register arguments of the 0xfd740 call differ: retail passes
-// effect index 1 in ecx, effect index 2 in edx, sound 0 in esi and sound 1 in edi, ours passes
-// the same four addresses in ebx, edi, esi and edx; that choice comes from 0xfd740's own body.
-// This round: nothing in this file changes it; the call site keeps retail's argument order and
-// the callee's own parameter order is not this lane's to change. BLOCKED-BY 0xfd740.
-// score 4 (was 4): this round: retail's 0xfd740 takes its six selector outputs
-// in the order (effect index 0, sound 2, effect index 1, effect index 2,
-// sound 0, sound 1), the first two on the stack and the last four in ecx, edx,
-// esi and edi; our callee takes them in the order (effect index 0, sound 0,
-// effect index 1, sound 1, effect index 2, sound 2) and reads the last four
-// from esi, edi, ebx and edx. The four addresses are the same set, so only
-// the registers and their order differ; matching them needs the callee's
-// parameter order changed, which is not ours to change. BLOCKED-BY 0xfd740.
-// score 0 (was 4): only the register arguments of the 0xfd740 call differ (retail
-// passes the first sound in esi, the second effect in ecx, the second sound in edi
-// and the third effect in edx; ours ebx/edi/esi/edx), set by that callee's own body.
-// BLOCKED-BY 0xfd740. NUMBEROF loop bounds 17; parameter defaults in the effects
-// file's order 14; request filled in 0x1895f0's order 10; scale and audible bits
-// before the rest 4.
-// Coordinated selector output-parameter orders (original roles 0..5): 024135/042135 3;
-// 024315/042315/014325/032145 4; 041235/021435 3. Definition and both
-// callers changed together; every order restored because gains are at most one.
-// Caller body: separate unsigned ordinals 4; array names/order combinations 4/4/4;
-// both plain pointer walks with array names/order combinations 114/114/114/114.
-// Round 2 of #1061: re-measured 4 (the four lea lines before `call 0xfd740`; every other instruction, the two loops
-// and the request fill agree). Retail 0xfd740 (a callee of this file, not touched here) takes its selector outputs in
-// eax (a stack argument loaded at entry), ecx, edx, esi, edi and ebp and null-tests them in that order at 0xfd783-0xfd7b5;
-// the caller's register choice (ecx = effect 1 at esp+0xa4, edx = effect 2 at +0xa8, esi = sound 0 at +0x94, edi = sound 1
-// at +0x98) is that callee's own convention, so nothing in this body moves it. BLOCKED-BY 0xfd740.
-// MiniMax A (11-11): matches; 0xfd740's six selector outputs now follow retail's order (effect 0, effect 1,
-// effect 2, sound 0, sound 1, sound 2) in its parameters, in its NONE stores and at both of its call sites,
-// which fixes the four register arguments of this call; 0xfd740 matches with it and 0xfd0e0 goes 29 -> 25.
-// index is `short` (11-12, Fable lane 7 r153): 0xa17d0 loads the word field for it with `xor edx, edx; mov dx` and matches;
-// this function still matches.
 // @retail 0xfcea0
 void function_fcea0(long effects_index, point3f const *point, vector3f const *direction,
 	s_effect_owner const *owner, short index, vector3f const *normal)
@@ -1495,67 +1320,6 @@ void function_fcea0(long effects_index, point3f const *point, vector3f const *di
 
 /* a projectile's detonation effects and sounds at a point, attached to an
    object's node when it stuck to one */
-// MiniMax R (11-10): no new form, no lower score (115); the frame and the extent agree, but the point's home and the selector call's registers still follow 0xfd740, which is not one of this lane's functions.
-// MiniMax I (11-10): no new form, no lower score (115); the frame and the extent agree, and the point's home and the 0xfd740 selector call's registers still follow that callee, which is not one of this lane's functions.
-// MiniMax H (11-04): no new form, no lower score; the selector call's registers and the point's lifetime follow the unmatched 0xfd740 in this file.
-// MiniMax A (11-03): no new form, no lower score.
-// score 115 (was 115): frame 0x150 and extent agree; point EBX/EDI, zero lifetime and selector call registers differ.
-// Round 196: array-size bounds, unsigned shared ordinal and distinct unsigned ordinals 148 each;
-// word index 115; long node 148; both widths 115 (kept); both widths with array bounds
-// or separate ordinals 115 each. Every declaration coordinated; original loop bodies retained.
-// Round 212: chained defaults 119; early loop ordinal 188; outer effect storage 153;
-// defaults/ordinal 187; defaults/storage 157; ordinal/storage and all three 206;
-// aggregate defaults with ordinal/storage 206. Native zero and point lifetimes remain.
-// Existing request builder 251; direct spatial output 201; builder with point snapshot 250;
-// point/direction/both snapshots 195/210/235; defaults before markers 189;
-// matched sibling request-store order 120. Original body and all call roles restored.
-// Attachment bitfield/word/complete conditional results 190/188/192; attachment/all
-// overrides after selector 121/176; bitfield/complete conditional attachment after
-// selector 163/179; all overrides with word result after selector 175. Restored.
-// Coherent workspace names 115; paired-table initialization loop 249; sound-table
-// reads at use 115; names with loop/reads 249/115; loop with reads and all three 249;
-// separate direct-counter table initialization loops 249. Original body restored.
-// Round 408: native definition pointer/reference with neither, fallback, alternate
-// or both tag snapshots 115 each. Original record layout and body restored.
-// Round 30: BLOCKED-BY 0xfd740: its unmatched body takes a pointer argument in EBX, so ours
-// cannot keep retail's zero in EBX across that call (the point then takes EBX). Flag-bit
-// member for both `|= 4` 115 (same code); tag before the flag 115 (same code); markers
-// before the scales 115; compression before the point copy 117; velocity copy first 178.
-// Round 22 (m3 lane 15): NUMBEROF bounds 115 (retail's `jb` in both loops; positional count unchanged); dword
-// counter 115; sound index read at each use 115; sibling 0xfcea0's request order with NUMBEROF 120; sound records
-// at function scope 115. Retail pushes the 16-bit material raw to 0xfd740 where ours zero-extends it for that
-// callee's `long` parameter: BLOCKED-BY 0xfd740 for its parameter width as well as its EBX argument.
-// Round 34 (m3 lane 11): first difference (+0xd) is still that convention: retail passes 0xfd740 four register
-// pointers (EDI, ESI, EDX, ECX) and keeps the point in EDI, ours five (EBX too) with the point in EBX; retail's
-// caller 0xa1df0 zero-extends the word before the call, so retail's raw push fits a 16-bit callee parameter.
-// No trial: the callee is contributor code.
-// Round 36 (m3 lane 11): the alternate tag (+0xec) in a named local 149; the final tag (+0x144) in a named
-// local 150. Root of the 0xfd740 convention: retail's 0xfd740 keeps the tag index in EBX for 0x1883e0, which
-// takes it there only with its 4th/5th parameters as c_type_47f957 (0x1883e0's note). With that form, 0x188180's
-// call and the 0xfd740/0xfd7d0 call sites converted (diagnostic, reverted) this is 29 (0x1883e0 matches, 0xfd740
-// 49 -> 8): BLOCKED-BY 0x1883e0 (its class form is held by src/impacts.cpp and the 0xfd740/0xfd7d0 call sites).
-// What then remains: the raw 16-bit index push, 0xfd740's output order, `jb` bounds, the zero-store order.
-// Round 47 (m3 lane 13, fast): NUMBEROF bounds 115 again (both loops `jb`; the effect loop sits one line off);
-// markers and parameters at function scope 153; the final tag stored into the parameters before its NONE test
-// 116; the sound records cleared before the effect records 121; the attachment stores with the flag last 115.
-// The sound loop's point and velocity copies hold their source pointer in ECX/EAX where retail uses EAX/ECX, so
-// the copy stores come out in the other order; same allocation cause as the BLOCKED-BY 0xfd740 entry.
-// Round 229: one done exit/exclusive arms with a twice-used selected effect result,
-// native unsigned ordinal and aggregate table defaults: 115/177/115/177/121/183/121/183.
-// Original exits, result reads, defaults and whole executable source restored; point/zero/selector homes remain.
-// Round 2 of #1061: logic walk against retail, no behaviour difference found: location from the
-// point, six NONE stores, markers from the direction/normal, default parameters, `attached` stores flags 1, the
-// object index and the word node index (retail loads a word), scales, markers, count 6, the selector call (the
-// index pushed as a raw dword where ours zero-extends the word), the alternate-tag early return with flags |= 4,
-// the unsigned-compared effect loop (`jb`), the final tag after flags |= 4, and the sound loop (point copy,
-// compressed forward, velocity, location, scale 1.0, bits 0x11, NONE playback, zero source/marker/variant).
-// Everything left is allocation around 0xfd740's five register pointer arguments (ours) against retail's four
-// (point in EDI, zero in EBX), so it stays BLOCKED-BY 0xfd740, which this lane does not touch. No new form tried.
-// Permuter (25 min on #1061, about 340 variants): 111 only with the flag set through an int temporary and the
-// sound index declared apart; the plain forms in it (tag before flag, unsigned index, declaration order) stay 115.
-// Matched in a full build with stand-in SDK headers (was 11): the definition pointer is read after the six NONE
-// stores, the effect parameters are reset by a file-local copy of the initialiser whose stores are in retail's
-// order, and the three loops are bounded by NUMBEROF of their arrays.
 // @retail 0xfd0e0
 void function_fd0e0(long definition_index, real scale_a, real scale_b, vector3f const *direction,
 	point3f const *point, vector3f const *normal, word index, bool attached, long object_index,
@@ -1668,271 +1432,9 @@ PRIVATE inline long projectile_object_root(long object_index)
 	return root;
 }
 
-// MiniMax A (11-12): no new form, no lower score (296): retail expands the speed update 0xfbfd0 inline after the 0xfbd40 call and holds index * 12 in ebp, a body the rules forbid writing out by hand, so the pool and tag homes, the speed update schedule and the seat-bit tests stand.
 /* the projectile type's new callback: its target, lifetime, range,
    attachment, starting velocity and spin, whether it starts under water,
    and the seat flags of the unit that fired it */
-// MiniMax I (11-20): no new form, no lower score (296): retail still expands the matched speed setter 0xfbfd0 inline after
-// the 0xfbd40 call and keeps index * 12 in ebp, so this body is 66 bytes short of retail's 1261 and the pool, tag and
-// seat-bit homes behind that expansion differ: BLOCKED-BY 0xfbfd0.
-// MiniMax I (11-19): no new form, no lower score (296): retail still expands the matched speed setter 0xfbfd0 inline after the 0xfbd40 call (this body is 66 bytes short of retail's 1261) and holds index * 12 in ebp where this build keeps it in eax, so the pool, tag and seat-bit homes behind that expansion differ.
-// MiniMax R (11-16): no new form, no lower score (296): retail expands the matched speed setter 0xfbfd0 inline after the 0xfbd40 call and holds index * 12 in EBP, so this body is 66 bytes short of retail's 1261 and the pool, tag and seat-bit homes behind that expansion differ.
-// MiniMax A (11-14): no new form, no lower score (296): retail expands 0xfbfd0 into this body while this build calls
-// it, so the body is 66 bytes short of retail's 1261 (BLOCKED-BY 0xfbfd0), and retail takes the model table's entry
-// before the collision subtraction where this build takes the subtraction first.
-// MiniMax H (11-14): no new form, no lower score (296): retail still expands the matched speed setter inline and this build still calls it; inlining it here was measured before at 313 with a longer body, and the model table's entry is still taken after the collision subtraction.
-// MiniMax D (11-14): no new form, no lower score (296): retail still takes the model table entry before the collision subtraction where this build takes the subtraction first, and the two push their arguments in the other order.
-// MiniMax B (11-13): no new form, no lower score (296): retail takes the model table's entry before the collision subtraction where this build takes the subtraction first, and the two then push their arguments in the other order; the frame's locals differ as well, so the block would have to be respelled together.
-// MiniMax H (11-12): no new form, no lower score (296); retail expands the speed update 0xfbfd0 inline after the
-// 0xfbd40 call and keeps index * 12 in EBP from entry, and that body is another lane's finished code which this
-// lane may not write out by hand, so the pool and tag homes, the speed update's schedule and the seat-bit tests stand.
-// MiniMax G (11-11): no new form, no lower score (296); retail expands the speed update 0xfbfd0 inline after the
-// 0xfbd40 call and keeps index * 12 in EBP from entry, and that body is another lane's finished code which this lane
-// may not write out by hand, so the pool and tag homes, the speed update's schedule and the seat-bit tests stand.
-// MiniMax I (11-11): no new form, no lower score (296): retail expands the speed update 0xfbfd0 after the 0xfbd40 call and keeps index * 12 in EBP, and that body is another lane's finished code here, so the pool and tag homes, the speed update's schedule and the seat-bit tests stand.
-// MiniMax H (11-11): no new form, no lower score (296); retail expands 0xfbfd0 inline after the 0xfbd40 call and holds index * 12 in EBP, a body this lane may not write out by hand, so the pool and tag homes, the speed update's schedule and the seat-bit tests stand.
-// MiniMax S (11-10): no new form, no lower score (296): retail expands 0xfbfd0 after the 0xfbd40 call and holds index * 12 in EBP, a body this lane may not write out by hand, so the pool and tag homes, the speed update's schedule and the seat-bit tests stand.
-// MiniMax A (11-10): no new form, no lower score (296): retail expands 0xfbfd0 inline after the
-// 0xfbd40 call and holds index * 12 in ebp, a body the rules forbid writing out by hand, so the
-// pool and tag homes, the speed update's schedule and the seat-bit tests stand.
-// MiniMax R (11-10): no new form, no lower score (296): retail expands 0xfbfd0 inline after the 0xfbd40 call and holds index * 12 in EBP, a body the rules forbid writing out by hand, so the pool and tag homes, the speed update's schedule and the seat-bit tests stand.
-// MiniMax D (11-10): no new form, no lower score (296).
-// MiniMax C (11-14): no new form, no lower score (296): retail expands 0xfbfd0 after the 0xfbd40 call (the pool and the tag
-// re-read and the final speed), this build calls it, so the body is 66 bytes short and everything after the call is shifted;
-// writing that body out here would copy another function's code: BLOCKED-BY 0xfbfd0.
-// MiniMax I (11-15): no new form, no lower score (296): retail expands 0xfbfd0 inline after the 0xfbd40 call while this build calls it, so the body is 66 bytes short and everything after the call is shifted; writing that body out here would copy another function's code.
-// MiniMax S (11-15): no new form, no lower score (296): retail expands the matched speed setter 0xfbfd0 inline after the 0xfbd40 call and holds index * 12 in EBP, a body the rules forbid writing out by hand, so the pool and tag homes, the speed update's schedule and the seat-bit tests stand: BLOCKED-BY 0xfbfd0.
-// MiniMax E (11-20): no new form, no lower score (296): retail expands the matched speed setter 0xfbfd0 inline after
-// the 0xfbd40 call and holds index * 12 in EBP, a body the rules forbid writing out by hand: BLOCKED-BY 0xfbfd0.
-// score 265 (was 280): Uniform bit_vector_set on flags (bits 1, 8, 15) and object_flags (bits 3, 16, 17),
-// vector3f_add_scaled velocity update, and plane_distance_to_point water plane test (plain confirmed 265, +0xb,
-// 1211/1261 B, aligned 150 -> 96, masked 110 -> 64). Earlier 280 (was 296): Retail's separate seat-bit tests agree.
-// The pool and projectile slot homes still differ at +0x5 where the speed update stays a call.
-// Earlier 296 (was 307): A larger reduced image including 0xfaa60 reproduced the full score.
-// The four-source reduced image allocated registers differently and scored higher.
-// Round 2 of #1061: statement-by-statement walk against retail: no behaviour difference (every
-// store, test, call and constant agrees); the differences are structural. (1) retail's callee list is
-// only 0xfbd40 and 0xfd8b0: it expands 0xfbfd0 after the 0xfbd40 call (pool and tag re-read, final speed
-// when object_flags bit 3 else initial speed), which written out here gives 230 at retail's 1261 bytes but is not kept: it copies another function's body without a match, so the call stays. (2) retail
-// reads the tag once at entry into EDI (definition local). (3) it reads the timer bounds straight from
-// the definition (frame 4, not 0xc) and tests flag bit 2 with shr/test (TEST_FIELD_BIT). (4) under water
-// is one `under_water = true` under `&& (!(water & 0x80) || 0 > dot)`, then bit_vector_set (the
-// `mov bl, 1; test bl, bl` pair). Scores on the 535-source image: definition local + inline speed update
-// reading the tag again 303; + single-store water 262; + timer/flag form 230 (all with the written-out speed update; with the call instead, 296, kept). Not kept: speed
-// update through the definition local 328 (311 with the water form), a second pool fetch like an inline
-// expansion (D,P) 314 / 310, seat tests as a word-bitfield view (retail's two shr/test) 246 at 1275
-// bytes, 0x190 stored from `speed` 215 at 1243 bytes (retail recomputes the product); named
-// object_flags bits 16/17, flags.unknown8 = false, a pool local with the root helper taking it, and
-// operand swaps of the speed product and the plane dot product all leave 230.
-// Left: retail loads the pool into EDX first and keeps index * 12 in EBP (ours keeps the pool in EBP, no
-// index * 12 as the speed update reads through ESI); retail reloads the tag for 0xfd8b0 where ours keeps
-// a copy; ours keeps NONE in a register for the 16-bit stores/compare where retail has immediates;
-// the speed product's operand order and the 0x190 store before the `and [esi+0x12c], 0xfffffeff` RMW;
-// the plane dot product's operand order; retail's two separate object_flags RMWs (0x10000, 0x20000)
-// where ours merges to one `or 0x30000`; retail's two separate seat-bit tests where ours has `test dl, 6`.
-// Earlier rounds (before the definition was read once):
-// HELD (MiniMax C, 11-01): 0xfbfd0 marked `inline` (it is @Banshee64's finished code,
-// #9, so it waits for their OK) with a definition local at entry gives 304: the speed update expands where
-// retail expands it, the definition goes to EDI and the body is retail's 1261 bytes; the definition local
-// without the inline is 380. On that 304 form: retail keeps the pool pointer in EDX from the entry to the
-// owner loop and re-reads the projectile's tag for the 0xfd8b0 call, where ours keeps the tag in EAX and
-// re-loads the pool global inside the loop (differs from +0x5). A pool local with the root helper taking
-// the pool 302; typed field stores and a byte-cast tag read 304; the permuter's best (294 reduced, 293
-// full) needs a `volatile` cast, which is not allowed.
-// Earlier score 315 (was 315): retail expands the speed update inline after the 0xfbd40 call, keeping
-// index * 12 in EBP from entry and the definition in EDI; ours calls it, so the offset is never
-// kept and the entry differs at +0xb. Marking 0xfbfd0 `inline` expands it but scores 369.
-// Earlier (315): frame 4 agrees; pool/input and tag receiver allocation differ at +0xb.
-// Speed update is still called instead of expanded; 1226/1261 bytes.
-// Native flag tests 380; complete water result 375; both 380; plain velocity-component
-// loop 364 fast, 360 plain (kept); loop/flags 381; loop/water 364; all three 381;
-// chained target initialization with all three 381. Unchanged reduced control 375.
-// Complete object/tag/both observations 550/332/735; shared scaled addition 364;
-// with tag/object/both observations 344/523/715; initial setter on complete graph 713;
-// retained entry tag identity 396. Tag observations alone kept, plain 332; others restored.
-// Round 266: actual current-root parent result with live/cached tags, native
-// water expression and inline/forced combinations 334/334/375/375 twice;
-// live-tag root graph with shared initial-speed publication 348. Original
-// parent helper, callback, speed observations and every call restored.
-// Round 173: actual input-record fields with object pointer/reference and ordinary/forced
-// root expansion 332 each; consistently cached tag on those four graphs 360 each.
-// Four earlier slot-observation explorations score 484 and are excluded for overlap risk.
-// Original input accesses, receiver graph, tag observations and root declaration restored.
-// Round 226: native object-header/tag-instance entry observations and shared speed publication,
-// seven subsets 484/383/383/358/447/411/339; full graph with native tag reference 339.
-// Original body restored; slot/input allocation and speed-update expansion remain.
-// Round 397: full unit-word observations 354; retained unit receiver 352; both 352;
-// word/speed, receiver/speed and all three 388/392/387; both unit forms with shared
-// scaled addition 351, with reused speed 364. Original callback restored; entry slot/input
-// allocation and speed-update expansion remain.
-// Round 402: native projectile timer/ownership/forward field observations, seven subsets,
-// all 332; complete native fields with both twelve-byte library copies 332. Restored;
-// slot/input allocation and expanded speed update remain, frame four agrees.
-// Round 294: Entry ticks/arming-ticks/speed storage, seven nonempty subsets, all 332;
-// all with owner-index storage 332. All producers and the complete callback restored;
-// frame four agrees, slot/input allocation and speed-update expansion remain.
-// Round 222: shared zone predicate 346, with shared scaled sum 332; both library copies tie each
-// form. Shared zone with cached tag, with/without scaled sum or copies, 381 each. Original
-// body/include restored; slot/input allocation and speed-update expansion remain.
-// Lane 14 r16: BLOCKED-BY 0xfbfd0 (contributor code): retail expands it inline after 0xfbd40, which
-// keeps index * 12 in EBP and the definition in EDI from entry. A definition local at entry 364
-// (EDI as retail, 1176 bytes), with the bitfield test 395, with `(flags >> 2) & 1` 363; that last
-// with `inline` on 0xfbfd0 (diagnostic only, not kept) 313 at 1248 bytes. Body restored.
-// Round 34 (m3 lane 11): the unit's seat bits copied with the existing word_flags_set on the +0xc0 word 315 (kept:
-// the tail is now retail's `shr dl; test dl, 1` and unmerged `or/and byte ptr` exactly; byte_flags_set 332, same
-// code as the if/else). On that: the unit word read at each use in the seat test 347 (still `test, 6`); both seat
-// tests through TEST_FIELD_BIT 333 (retail's separate byte shifts appear, in BL/DL, 1243 bytes); a definition local
-// at entry for every use 380; the definition flag through flag_bits.unknown2 347; as `(flags >> 2) & 1` 315 (same
-// code). Still BLOCKED-BY 0xfbfd0 (contributor) for retail's inline copy and its EBP-held index * 12.
-// Round 36 (m3 lane 11): the water test with one `under_water = true` under `&& (!(water & 0x80) || 0 > dot)`
-// 315 (same code); the under-water flag through bit_vector_set(&object_flags, 3, under_water) 344 (retail's
-// exact `mov bl, 1; test bl, bl` single-store block, but two fewer instructions ahead of the missing 0xfbfd0
-// expansion); with a definition local at entry 364; with the single assignment 344.
-// Y488: actual attachment result/random bounds/timer bounds subsets
-// 344/328/328/307/328/330/309; all with shared initial speed 362.
-// Keep only the twice-used timer-bound pair, plain/full 307; other forms restored.
-// Y492: complete timer selectors combined/inverted/equality-first/conditional
-// 339/339/305/339; each with completed attachment result 348/348/346/348.
-// The two-point equality-first lead is below retention; all restored.
-// Entry frame/slot/tag homes and speed-update expansion remain.
-// MiniMax A (11-13): no new form, no lower score (296): retail expands 0xfbfd0 into this body while this build calls it, so the
-// body is 66 bytes short of retail's (BLOCKED-BY 0xfbfd0).
-// MiniMax C (11-15): no new form, no lower score (296): retail expands the matched speed setter 0xfbfd0 inline after
-// the 0xfbd40 call and keeps index * 12 in ebp, and that expansion is the one body this lane may not write out, so
-// the 66 missing bytes and the pool, tag and seat-bit homes behind them stand.
-// MiniMax S (11-16): no new form, no lower score (296): retail expands the matched speed setter 0xfbfd0 inline after the 0xfbd40 call and holds index * 12 in ebp, a body the rules forbid writing out by hand, so the pool and tag homes, the speed update's schedule and the seat-bit tests stand: BLOCKED-BY 0xfbfd0.
-// MiniMax C (11-16): no new form, no lower score (296): retail expands the matched speed setter 0xfbfd0 inline after the 0xfbd40
-// call and keeps index * 12 in ebp, a body this lane may not write out by hand, so the 66 missing bytes and the pool, tag and
-// seat-bit homes behind them stand: BLOCKED-BY 0xfbfd0.
-// MiniMax I (11-17): no new form, no lower score.
-// MiniMax D (11-17): no new form, no lower score (296): retail still expands the matched speed setter 0xfbfd0 inline after the
-// 0xfbd40 call and keeps index * 12 in ebp, a body this lane may not write out by hand, so the 66 missing bytes and the pool,
-// tag and seat-bit homes behind them stand: BLOCKED-BY 0xfbfd0.
-// MiniMax E (11-17): no new form, no lower score (296): re-measured this round; retail still expands the matched speed setter
-// 0xfbfd0 inline after the 0xfbd40 call and keeps index * 12 in ebp, a body this lane may not write out by hand, so the 66
-// missing bytes and the pool, tag and seat-bit homes behind them stand: BLOCKED-BY 0xfbfd0.
-// MiniMax E (11-19): no new form, no lower score (296; a reduced image built for this function alone measures 359, its
-// layout differing): retail still expands
-// the matched speed setter 0xfbfd0 inline after the 0xfbd40 call and keeps index * 12 in ebp, a body this lane may not
-// write out by hand, so the missing bytes stand; the first difference is in the prologue, where this build keeps the
-// global pointer in ebp and retail keeps it in edx: BLOCKED-BY 0xfbfd0.
-// MiniMax R (11-20): re-checked, no new form and no lower score (296): this build masks the index after loading the table base where retail masks it first and scales it with shl, and the flag is set with a load, an or and a store where retail sets it in place against [esi + 0x12c].
-// Round 467: typed owner header 296, seat bitfields 280, both 280, source platform
-// field 296, header and platform 296, seat and platform 280, all three 280, and
-// all three with the typed destination platform field 280. Kept the shared header
-// and datum views at 280 plain (1211 B). The seat tests now shift and test both
-// bits separately, with the original calls and stores. The slot and tag homes
-// still differ where retail expands the speed update.
-// Early owner/type/weapon-and-seat rejection in all seven subsets, plus separate weapon and seat guards, all 342.
-// NOT kept: the 1227-byte forms raise the score and keep the pool in EBP. The speed update stays out of line.
-// M3 lane 14 r178 (h2m fast with 0xfaa60 in the image: a one-address image builds every variant at 342; control
-// 280, masked aligned rows 58). Diagnostic only (the setter is contributor code, and `inline` on an existing helper
-// is match-only): `inline` on 0xfbfd0 gives 322 here but 37 masked rows (left: the entry's pool load, NONE held in a
-// register for the word stores, the speed product's and the plane dot's operand orders, the 0x190 store ahead of
-// the `and` on +0x12c, the 0x20000 set merged into the 0x10000 store), and 0xfaa60 then expands the setter too
-// (retail calls it there; 1146 -> 1171), so retail's copy needs a per-site expansion. Forms: object_flags bits 16
-// and 17 through the existing bit_vector_set 294 (1191 B); the 0x100 clear as `flags.unknown8 = false` 280; the
-// 0x16c / 0x190 accesses through the declared members 280; the velocity add through vector3f_add_scaled 280; the
-// water byte through a cluster pointer 280 (the 280s the same code). BLOCKED-BY 0xfbfd0. Body unchanged.
-// M3 lane 7 r253 (fast screens with 0xfaa60 in the image; control 280, 149 rows differing when the listings are
-// aligned): the water plane test through the existing plane_distance_to_point on the plane's four reals 280 (aligned
-// 148: the k and j products take retail's plane-first order, the i product turns centre-first); both speed products
-// written definition first 280 (same code); both together 280; the attachment count named for the loop bound 280; the
-// cluster index declared ahead of the under-water flag 280 (same code each). Past +0x5 every difference follows
-// retail's expansion of 0xfbfd0 after the 0xfbd40 call (index * 12 in EBP from entry, the pool global re-read into EDI
-// there, so the owner tail reads `[edi + 0x44]`; NONE as immediates); the owner tail matches instruction for
-// instruction 50 bytes on. BLOCKED-BY 0xfbfd0. Body unchanged.
-// M3 lane 4 r291 (fast screen with 0xfaa60, 0xfbfd0, 0xfbd40 and 0xfd8b0; control 280): reference-bound forms: the
-// definition pointer as `*const &` 280, the forward vector as `vector3f const &` 280, the +0x16c scale bound by `real
-// const &` for both speed products 280, the owner index bound to its data field 280 (same code each); the projectile
-// pointer as `*const &` 340 (1261 B: the datum slot is read again at every use). Retail reads the tag again for 0xfd8b0
-// because its root walk uses EAX, where ours keeps the entry tag there. BLOCKED-BY 0xfbfd0. Body unchanged.
-// M3 lane 8 r266 (fast screens with 0xfaa60 and 0xf8eb0; control 280, 149 rows differing when the listings are aligned,
-// 51 with registers and offsets masked): the 0x190 store from `speed` 279 (1195 B; retail recomputes the product);
-// that with the velocity add through vector3f_add_scaled 279 (same code); the water plane's three products written
-// centre first 280 (same code); the owner index named at entry for the root call and the owner test 327 (1245 B, the
-// prologue changes; aligned 121, masked 79), with the `speed` store as well 343. The allocator ranks both speed
-// products' operands equal, so the stable order keeps the definition's load first where retail loads the
-// projectile's first. BLOCKED-BY 0xfbfd0. Body unchanged.
-// M3 lane 14 r190 (fast screens with 0xfaa60 and 0xf8eb0; control 280). Lead, not kept (a second path to the same
-// object): the definition taken from its own fresh lookup, `PROJECTILE_DEFINITION_GET(PROJECTILE_GET(projectile_index)
-// ->tag_index)`, declared ahead of the projectile or after it 263/263 (first +0xb: the pool global goes to EDX at entry
-// and the tag is read again for the 0xfd8b0 call, both as retail; the definition then declared bare ahead of the
-// projectile with no second lookup 280). Forms: object_flags bits 16 and 17 as named one-bit members set in turn
-// 280 (still one merged `or`); the water test's centre through a typed member at +0x30 280; the velocity add through
-// the forward member 280; the tag in a named local for the definition and the 0xfd8b0 call 280 (the 280s the same
-// code). BLOCKED-BY 0xfbfd0. Body unchanged.
-// M3 lane 6 r284 (fast screens with 0xfaa60 1146, 0xfbfd0, 0xfbd40 and 0xfd8b0 MATCH; control 280). Retail keeps the
-// index * 12 in EBP from the entry for its copy of the speed setter (the pool read again there), so EBP is not free for
-// the pool and NONE as in ours; this file inlines only functions marked `inline`, and retail calls the setter from
-// 0xfaa60, so its copy here needs the setter's owner. Forms: the two equal timer arms joined with `||` 361 (1175 B);
-// the attachment scan's index as `long` 280 (1195 B); the forward pointer declared ahead of `speed` 280 (same code);
-// the cluster table read from the global at each use 280 (same code); the random-range selection as a conditional
-// expression 286. BLOCKED-BY 0xfbfd0. Body unchanged.
-// The typed object attachment block and tag group score 280. Scanning to a match or exhaustion scores 277.
-// The unit eligibility helper scores 280. Testing the returned root, with or without that helper, scores 272.
-// NOT kept: the emitted parent walk retests its terminal handle after the loop. Retail proceeds to the header.
-// Refetching the datum after both updates scores 347, retaining its header 342, retaining its slot number 347.
-// GB r67 (35 fast trials across 3 batches + 1 plain full-LTCG confirmation; 280 -> 265, kept): using existing
-// bit_vector_set uniformly across all 6 flag sites (projectile->flags bits 1, 8, 15 and projectile->object_flags
-// bits 3, 16, 17) + existing vector3f_add_scaled for the velocity add + existing plane_distance_to_point in the water
-// plane test drops 280 -> 265 plain (1211/1261 B, first diff +0x5 -> +0xb, aligned 150 -> 96, masked 110 -> 64,
-// hunks 37 -> 31; all 28 matched peers and 3 layout flippers MATCH). Recovers retail's prologue pool load into EDX,
-// tag reload for 0xfd8b0, 92 consecutive exact insns across random/ticks/arming, in-place `and [esi+0x12c], 0xfffffeff`
-// before the cluster load, plane-first k/j/i water dot products, and unmerged 0x10000/0x20000 object_flags stores.
-// Other trials: bit_vector_set bit 8 alone 311 (1163 B, rolls velocity loop), all flags bit_vector_set alone 314
-// (1163 B), flags ptr 282, object_flags ptr 280, unrolled velocity 279, short component loop 316, initial_speed /
-// speed_scale locals 278/277, water if/else staged or plane_distance_to_point 278/278, clusters ptr 280, owner unit->
-// 293, seat ptr 280, attachments ptr 282, root named parent_object_index or for-loop 280; bit 8 + unroll/vas 279,
-// + bits 16/17 262, + water if/else pdp 259, bits 16/17 + unroll 261 (1223 B, + pdp 261/276), uniform all-bv +
-// if/else pdp or staged 260 (1210 B, al 100/102). Still BLOCKED-BY 0xfbfd0 for the remaining 50 B and index*12 in EBP.
-// M3 lane 5 r293 (reduced-image screens with 0xfbfd0, 0xfbd40 and 0xfd8b0 MATCH, 0xfaa60 1115, 0xf8eb0 982; control 265 at 1211 B):
-// the record's typed members for +0x140/+0x15c/+0x164/+0x16c/+0x188/+0x18c/+0x190 265 (same code); the water byte as
-// `char` tested `!= NONE` and `>= 0` 265; the forward vector as `&projectile->forward` 265 (same code); the owner's
-// seat and platform reads through `unit` 278 (1198 B); the random timer product with the scale first 265 (same code).
-// The whole 50-byte gap sits at the 0xfbd40/0xfbfd0 calls. BLOCKED-BY 0xfbfd0. Body unchanged.
-// M3 lane 14 r202 (fast screens with 0xfbfd0, 0xfbd40 and 0xfd8b0 MATCH, 0xfaa60 1115; control 265 at 1211 B): the +0x190
-// speed stored from the `speed` local 272 (1195 B); the owner index named once ahead of the root lookup and used for
-// both reads 264 (1213 B, the prologue's first instruction then differs); the cluster table and plane table read
-// through the global at each use 265 (same code); the speed local with the early owner name 272 (1197 B); the early
-// owner name with the global read at each use 264. BLOCKED-BY 0xfbfd0. Body unchanged.
-// M3 lane 11 r213 (fast screens with 0xfbfd0, 0xfbd40 and 0xfd8b0 MATCH, 0xfaa60 1115; control 265 at 1211 B, aligned
-// 96, masked 42): both timer tests as `1.0f <= ticks` 265 (same code); the forward pointer as `vector3f const *` 265
-// (same code); the owner type test as `header->type == 0` 273 (1203 B); `long cluster_index` 236 (1207 B) but masked 42
-// -> 46, and retail tests the cluster as a word (`cmp ax, 0xffff`, then `movsx`): positional only, not kept; under_water
-// assigned from the condition 265 (1210 B, aligned 101); the cluster pointer re-measured 265; the cluster table in a
-// named local 265; the bsp global read at each use 265; the water test against `(byte)NONE` 265 (the same code each).
-// BLOCKED-BY 0xfbfd0. Body unchanged.
-// M3 lane 4 r314 (fast screens with 0xfaa60, 0xfbfd0, 0xfbd40 and 0xfd8b0; control 265 at 1211 B, 47 aligned rows): the
-// speed setter's call moved to the end, after the owner block, 261 (1214 B; retail does that update right after the
-// 0xfbd40 call, so not kept); the +0x16c scale through a field pointer for its store and both speed products 265, the
-// pointer taken only for the two products 265, the definition's speed factor through a field pointer 265 (the same
-// code each: the products still load the definition first); the object pool read into a local after the setter's
-// call or right after the 0xfbd40 call (retail's place), used for the owner block's header lookup, 261/261 (1214 B):
-// the read sinks into the owner block and the data member is read again after the root walk, 52 aligned rows, so
-// the drop is positional only. BLOCKED-BY 0xfbfd0. Body unchanged.
-// M3 lane 13 r208 (fast screens with 0xfbfd0, 0xfbd40 and 0xfd8b0 MATCH, 0xfaa60 1115, 0xf8eb0 982; control 265 at
-// 1211/1261 B). MATCH, applied by machine 3 under the finished-code rule: a byte match of this function, confirmed by the fast
-// check and by a full check (12613 matched against main's 12612, nothing lost, this function gained), with three
-// parts together, all three now in the code below:
-// (1) `inline` on the definition of the contributor's finished 0xfbfd0 (this file is built /Ob1, so only an inline
-// function is expanded; retail expands it after the 0xfbd40 call here and calls it in 0xfaa60). 0xfbfd0 stays
-// byte-identical and 0xfaa60 still calls it, but 0xfaa60 moves 1115 -> 1168 (4796 B against 4828; aligned rows 714 ->
-// 711: its XMM zero no longer lives across that call). With (1) alone this function is 133 at retail's 1261 B,
-// first difference +0x282, 19 aligned rows.
-// (2) the cluster's water byte read through a cluster pointer at each of its three uses
-// (`byte *cluster = clusters + cluster_index * 0xb0;` then `cluster[0x70]`) in place of the named `water` local:
-// retail forms the cluster pointer with an add, keeps the table in EDI and the byte in AL; with (1) and (2) the count
-// is 4 (the same with the cluster table in a named local as well). A named water local read through the cluster
-// pointer stays 133, with the table named too 133.
-// (3) the definition taken ahead of the projectile pointer
-// (`definition = PROJECTILE_DEFINITION_GET(PROJECTILE_GET(projectile_index)->tag_index);` first): the two speed
-// products then load the projectile's scale first as retail does. Operand-rank reading: both loads tie in the last
-// sort and keep the first sort's order, which follows the two pointers' numbers (the pointer referenced later
-// leads); swapping the products' operands in the source is the same code (133 / 4).
-// Other forms on (1)+(2): the definition declared first but assigned after the projectile 4; the tag index in a
-// local for the definition alone MATCH (the same code as (3)), used for the 0xfd8b0 call as well 328 (1275 B).
-// Without (1): (2)+(3) 264, (2) alone 264, (3) alone 265 (all 1211 B), so nothing of it is kept here.
 // @retail 0xf8200
 bool __stdcall function_f8200(long projectile_index, byte const *data, long unused)
 {
@@ -2223,8 +1725,6 @@ vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
 /* detonates a projectile: (once) its sound, contrail, direct and area
    damage, impact or airburst effects, and the effects of the material
    under it */
-// Matched (#2043): the stuck-children centre summed per component (z as `center.z + child`) and the scale started at
-// 1.0f at the top of the block, divided by the definition's stuck limit after the loop; see the comment in the block.
 // @retail 0xfc330
 void __stdcall function_fc330(long projectile_index, bool detach_contrail, real contrail_time)
 {

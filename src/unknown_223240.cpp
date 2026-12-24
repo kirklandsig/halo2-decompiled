@@ -81,10 +81,6 @@ void function_2232a0(void)
 	function_2c8a0((byte const *)&g_47f0f8);
 }
 
-// MATCH with 0x2b5d0 live (machine 3 lane 12 r242's body, in src/unknown_023540.cpp) and the standard-convention
-// word on this marker. Without the word, 0x2b5d0's 8-byte alignment need climbs to 0x223240, 0x12b450, 0x12b690 and
-// 0x137ed0 (their frames pad). Retail holds no absolute reference to this function, so the word has no address
-// escape in retail behind it.
 // @retail 0x2234e0 standard
 void function_2234e0(void)
 {

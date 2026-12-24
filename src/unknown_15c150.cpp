@@ -291,26 +291,6 @@ PRIVATE __forceinline byte *transition_statistics(s_mp_globals *globals)
 	return result;
 }
 
-// MATCH (796 B). Two forms, and it needs both:
-// 1. The first loop reads the mode as the second loop and the team block do: `bool flag = g_4e6948->flag1128`, passed
-//    as `flag != 0` (the #1579 form below).
-// 2. The team block reads the team byte through a pointer of its own (`team_byte`). A read through the named pointer
-//    is not merged with the guard's reads of `*(char *)(player + 0xc0)`, so the byte is read again after the
-//    statistics lookup (`movsx ecx, byte [ebp+0xc0]`) as in retail. Every form that spells the field out there keeps
-//    the guard's byte (`movsx ecx, cl`), and so do, in small test programs of the same shape, a plain copy of
-//    `player`, an inline accessor taking `player`, the block or the guard as an inline function and a `char` local.
-// Measured in the reduced image (this function alone changed): the body before 53; 1 alone 123; 2 alone 121; both
-// MATCH, also with the pointer used only for the score and the 0x23f360 argument, with the guard and the shift
-// reading the byte unsigned, and with the team block's flag as a local of its own.
-// Earlier at 53:
-// Roasted-Codes (draft #1579, released 2026-11-27; fast reduced-image checks unless stated, from the unchanged 53 at
-// 796 of 796 bytes): the first mode read into `bool flag = g_4e6948->flag1128` and passed as `flag != 0` 123 at 796 B
-// (the player path agrees through 0x15c83b apart from branch displacements, despite the worse score); on that base a
-// `char` team local for the NONE guard and shift 114 at 796 B (it recovers CL but emits `movsx ecx, cl` where retail
-// reloads `[ebp+0xc0]` after the globals lookup; scoped team-result locals, a direct statistics lookup and an
-// output-reference accessor leave that difference). The permuter's best over 589 tries from the stock body is 48, and
-// over 465 from the bool-local base 55 (reduced and full image); both rest on volatile accesses, and the second also
-// changes load widths and call arguments, so neither is kept.
 // @retail 0x15c6f0
 void function_15c6f0()
 {

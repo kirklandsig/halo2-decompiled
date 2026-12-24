@@ -966,7 +966,6 @@ struct s_1c4040
 // function_278f00 ahead of function_1c51c0 in src/unknown_1c39c0.cpp (the walk then runs 0x1d1260 -> 0x2266a0 ->
 // ... -> 0xd7b80 -> 0xd9640 -> ... -> 0x1c54b0 -> 0x1c3770 -> 0x1d1540 -> 0x1c39c0 -> 0x278f00 -> 0x146bf0 -> here).
 // Moving any of the three, or reading the fixed island through the world local, loses this function, 0x146bf0
-// and 0x1c51c0 again (m3 lane 5 r195; the earlier rounds' trial lists are in build/m3-reports).
 // @retail 0x1c4040
 bool function_1c4040(long attempt, bool active, bool any_object, bool even_if_unknown, long excluded_component_index)
 {

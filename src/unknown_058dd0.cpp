@@ -788,7 +788,7 @@ void c_session_client::function_06dbd0(const s_session_id *id)
 	}
 }
 
-/* ---- shared by the states (lane D, round 4) ---- */
+/* ---- shared by the states ---- */
 
 /* ends the hosted game early (network configuration) */
 

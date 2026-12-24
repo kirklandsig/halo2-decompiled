@@ -169,47 +169,6 @@ public:
 	void function_2dc220(pending_2ddbd0 *pending, void const *root, fixed_point_2dc220 const *fixed_point);
 };
 
-// score 3 (was 71): the split section sits inside the switch after case 0x23, and case 0x20
-// ends `first_offset = 0; second_offset = commands[2]; commands += 3;`, which folds both corner
-// adds and gives retail's length. Left: in the first bound loop's three-byte arm the box pointer
-// and the bound are loaded in the other order.
-// Before, 71 (was 406): the plane test's group loop is a guarded for with the
-// miss returning from inside it (no goto), its centre and extent are declared
-// after the masks, the first side's commands go through their own pointer with
-// `commands` assigned in the branches that continue, and the bound loop tests
-// the short form first. Left: the bound loop's arm order and registers, case
-// 0x20's two integer reads and store order, and four spill slots.
-// Before, 327 (was 330): the same length as retail. The walk's position is
-// the parameter itself, so it is loaded after the first command's range check
-// as in retail. A split at the next
-// unit stores the high bound first, so the node's corner is read again for
-// the low one (as retail does; storing them in retail's order reads it once
-// into ebx, 368, also with both bounds named first or the low one computed
-// inline), and the plane test collects at the end with the outside case
-// after it (a local array for the two bounds scored 806). Still: the first
-// side's bound loop loads q[1] once ahead of its
-// branch (retail loads it in each arm; testing the corner bounds first, which
-// helps 0x2dce60, costs 245 here); in the plane test retail spills the centre
-// splats z/y/x to 0x20/0x30/0x40 (ours x/y/z) and reloads z and y at the loop
-// top, entering past them, where ours reloads them on the back edge (a 7-byte
-// pad and the outside case land there); declaration orders, non-const splats
-// and other loop forms did not move it.
-// Byte bound selectors 802; bound cursors 849; named coordinate indices 327;
-// named products in both sums 327; plane-array end 776; first result tested
-// first 781; byte result 754; ordinary inline 1782. All restored.
-// Broadcasts inside loop 327; broadcasts at use 327; common vector member 327;
-// vector-by-value member 327; positive group count 746; partial return first 332;
-// payload-start pointers 327; shared coordinate member 327. All restored.
-// The same walk as 0x2dce60 below, for the nodes a set of planes holds: the
-// box is the third argument
-// Ordinary split tail 327; offsets after pointer step 652; partial predicates
-// 773; value width tests 456; inner value switch 553; paired sum parts 327;
-// named mask inputs 327; upward plane count 922. All restored.
-// MATCH (was 3): the other side's upper corner is assembled through references
-// (high bytes shifted in place, the low byte a separate named value declared
-// first): one more named value in that arm makes second_offset outrank
-// first_offset, which moves the fixed_point/bound reloads of the first side's
-// three-byte bound into retail's order.
 // @retail 0x2dc220
 void class_2dc220::function_2dc220(pending_2ddbd0 *position, void const *root, fixed_point_2dc220 const *fixed_point)
 {
@@ -536,57 +495,6 @@ public:
 	void function_2dce60(pending_2ddbd0 *pending, void const *root, __m128 const *offset);
 };
 
-// MATCH (was 4): the split section sits inside the switch; the sphere test declares the
-// extent before the diameter; case 0x20's low and high values are built through references,
-// with the shifted high bound in the walk's `value`, which also carries a nested node's
-// length across the call: that one variable is what puts the two sides' saved pointer and
-// state in retail's stack cells.
-// Before, 4 (was 86): one reference value carried both three-byte reads of the first bound
-// loop; `add ebx, 7` and `fild` were exchanged in both bound loops' three-byte arm.
-// Before, 86 (was 172): from the plane test's guarded group loop shared with
-// 0x2dc220 (this function's own text is unchanged).
-// Before, 86 (was 122): the same length as retail. The walk's position is
-// the parameter itself, so it is loaded after the first command's range check
-// as in retail. A split at the next unit stores its high bound first; retail
-// stores the low bound first, but every low-first form tried here (named or
-// inline bounds, the high reassigned, `int`, an unsigned char unit, compound
-// assignments) computes the high with inc where retail uses lea. Case 0x23's
-// low is in edx (retail ecx). The first side's bound
-// loop tests for the corner bounds first: with the three-byte arm first (as
-// retail lays it out) the compiler loads q[1] once ahead of the branch, five
-// bytes short, which misaligned everything after it; this way the length and
-// alignment match but the two arms sit in the other order and the three-byte
-// arm's registers differ (ecx/edx swapped). Tried for the arm-first order: the
-// operands in any order, an inline reader, `!(bound < 0x29)`, `bound > 0x28`,
-// a `continue` arm, a separate local for the shift or the index, and an inline
-// for the whole loop (+24 bytes) or for one bound (+8 bytes); also the shift
-// arm reading through
-// commands[first_offset + 1], a pointer for the lower corner, the first read
-// as a named local (all 195-197; the hoisted load sits between the cmp and
-// the jl, so retail's arm must get another register for it); a 10-minute
-// permuter run found nothing below 124. Still: the per-side states trade
-// stack slots (also with the second side's commands passed straight to its
-// test); the three-byte reads of case 0x29 have ecx/edx swapped (any macro
-// form gives the same code).
-// First classification outermost 592; positive second classification 105;
-// one final return 86; byte scan ordinals 702; unsigned scan ordinals 93;
-// aligned intrinsic transfers 758; ordinary helper inline 86; memcpy copy 86.
-// NOT kept: no qualifying gain; the body and shared helper are restored.
-// Walks the commands below a node whose box is `offset` (a lower and an upper
-// corner, narrowed in place as the walk goes down): a split gives each side
-// its box, a side the sphere misses is dropped, a side it holds whole has its
-// nodes collected, and the walk goes on into a side it holds part of (the
-// second side, when both are, by a call of its own); each node reached adds
-// its offset to the list
-// SIMD sum input by value 86; sphere vector captured once 701; diameter
-// factors read directly 86; indexed coordinate update 86; unsigned command
-// ordinal 86; stop case first 86; wide-bound cases later 487; ordinary
-// classifier inline 1410. NOT kept: no gain; executable text restored.
-// P428: both box vectors captured 86; scalar member view 86; repeated
-// diameter product 86; paired square expressions named 86; split shift
-// and anchor captured 730; axis names in every split 86; OR byte joins
-// 729; combined two-side outcomes 592. NOT kept: no improvement; integer
-// scheduling, the first scan and saved pointer/state homes still differ.
 // @retail 0x2dce60
 void class_2dce60::function_2dce60(pending_2ddbd0 *position, void const *root, __m128 const *offset)
 {

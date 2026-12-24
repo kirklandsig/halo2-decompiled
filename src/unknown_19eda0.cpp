@@ -398,9 +398,6 @@ PRIVATE inline real planar_distance_19f(point2f const *a, point2f const *b)
     return (real)sqrt(x * x + y * y);
 }
 
-// Matches: the three planar distances go through one inline routine, 0x1ccb0(59) and 0x1cd90 are written where they
-// are called (retail expands both here; the descriptor table g_43f408 has external linkage in src/unknown_01cf50.cpp),
-// and 0x4b2d0 takes retail's argument order (the variant in a register, ret 8).
 // @retail 0x19f680
 void function_19f680(long tag, long group, long variant, long pass, void *context,
     point2f const *vertices, long count, point3f const *center, real radius,

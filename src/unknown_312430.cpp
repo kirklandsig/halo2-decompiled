@@ -22,19 +22,6 @@ void class_312430::function_312430(description_312430 *description) const
 
 // Capture the pair and destination before either store: the first write can
 // alias the array header. Retail uses the same destination for both words.
-// Matched: each pair is copied field by field into a local and then assigned whole,
-// which gives retail's address-then-read pattern for the second field.
-// Before, 17 (was 17): source/output registers and the second output reload;
-// long index 26; pair assignment direct 51/51, all reads first 51/51,
-// by value 37/37, const element value 26; pair local/expression 17/17,
-// scalar snapshots 27, element references 26; two-use pair 17, with
-// element references 51/37/43; force inline pair copy 51/51; long/const 17/17.
-// Native input/output/both data access 17/17/17; complete CRT pair copy
-// with four access forms 26 each; CRT pair capture then field stores 17.
-// Array receiver pointers/references: destination/source/both before header
-// update 20/17/20 each; both after the update 17/17. Original arrays and body restored.
-// Review cleanup score 37: removed unsupported volatile/one-use tuning;
-// the prior scored trials above remain available for future matching work.
 // @retail 0x3124c0
 void class_312430::function_3124c0(description_312430 const *description)
 {

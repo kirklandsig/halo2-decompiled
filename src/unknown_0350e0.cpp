@@ -1123,24 +1123,6 @@ real g_4c19b0, g_4c19b4;
 
 // a scalar for a selector: constants, frame values and their products, the clamped luminance of the
 // view's two summed colours, an object value, a fade fraction or a per-player value
-// score 88 (was 89, 153): the first colour is copied and the second added to it, green first (the other five
-// orders of the three `+=` score 88 to 167, the six orders of the copies 89 to 166).
-// What still differs: retail adds each second component straight from memory
-// (`addss xmm0, [eax + 0x38]`); ours loads both into registers first and adds
-// them there. Retail also shares only the `0 > value` exit with case 16,
-// where ours shares the whole upper clamp (`jmp` into case 16's compare),
-// which shifts the code after it. Summing in one expression, via vector or
-// struct fields, through references, with a compiler barrier, if/return or
-// assignment forms of the clamp, an inline clamp and reordered cases score
-// 89 to 271. Tried 2026-10-31: the sums as three plain locals in any channel order and either operand order,
-// or inside the weighted expression (all 147: the second operand then is a memory operand as in retail, but the
-// loads and the muls are scheduled differently); if/return, nested ?: and `1.0f < value` spellings of the clamps
-// (all 89: still the jump into case 16's compare). Also tried: a struct overlay for the two colours with the sums as
-// one expression, as three reals or as a field-wise copy (146 to 147: the
-// sums come out in the wrong order and the clamp still shares case 16's compare).
-// Round 280: plain add/copy/both channel loops 89/88/89; library copy with add loop 278;
-// complete selector result with original/add/both/library-copy producers 182/183/183/287.
-// Original body restored; memory adds and upper-clamp sharing remain.
 // @retail 0x336f0
 real function_336f0(long selector)
 {
@@ -1502,20 +1484,6 @@ void function_36f50(byte *state)
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 #endif
 
-// score 127 (was 323): clamping the squared distance and the fraction with
-// PIN, which reevaluates the clamped expression, and squaring the y offset
-// in place gives retail's size and its repeated loads. What still differs:
-// the floating-point registers (retail keeps 0.5 in xmm3 and the y centre in
-// xmm2), the y centre's stack slot, and the operand order of the mode 0
-// scaling (retail loads out[0] and multiplies by parameters[24]). Clamping
-// with if/else on locals, a y local inside PIN and reordered products score
-// 135 to 323.
-// Matched in a full build with stand-in SDK headers (was 124): index is declared first (its read of mode's home comes
-// before center_y is stored, so the center_y spill shares that home as in retail); in both arms the x sign is an
-// if-form, out[0] is stored, and only then the y sign is chosen (retail uses the `test ebx, ~1` flags after the out[0]
-// store), the weighted arm's y sign as `!(index & ~1) ? -0.5f : 0.5f` and its out[0] sum grouped explicitly; the radius
-// has no x local; and case 0 multiplies both outputs through one const reference to parameters[24] (operand order of
-// the two products).
 // @retail 0x34100
 bool __stdcall function_34100(long mode, real const *rectangle, real const *coordinates,
     real *out, real const *parameters)
@@ -2248,11 +2216,6 @@ void function_4a7c0(s_cached_input_list *state, s_cached_input const *inputs, lo
 long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output, long limit, real step);
 s_cached_input_list g_5234e8[4];
 
-// The loop as matched 0x33400 writes it: a long total and counter with the index list read at `(short)i` (retail
-// keeps the counter 32-bit and indexes with movsx); the clamp as `!(depth >= 0.0f)` and `&g_5234e8[view]` at both
-// calls (0x33400 again); the object read through the pool expression beside the entry pointer, as matched 0x1321f0
-// reads a light field again beside its pointer (it gives retail's one `lea` for the entry and the object load ahead
-// of it). Each is needed (any one undone scores 2 to 118).
 // @retail 0x31910
 long __stdcall function_31910(s_cached_input *output)
 {
@@ -2524,18 +2487,6 @@ static inline void jitter_value(real *value, real step)
     *value = function_36a40(*value, step, -1.0f, 1.0f);
 }
 
-// Matched (was 486): M3 lane 11 r276, the body written again from retail's listing. The old body's first differing
-// row was the frame (0x60 against 0x38): it kept the phase, the velocity and both projected points in locals where
-// retail stores them in the records and reads them back. What the bytes need:
-// - the flags read in the order cycle, reset, scale, ahead of the camera's copy;
-// - the depth stored in each branch and read back at each use, and the same in the arm without the cycle;
-// - the centre set by the shared point helper and moved through the matrix in place, both screen points too;
-// - the three steps in the order z, x, y, each through a pointer to its component, with 0x36a40 in place;
-// - jitter_force read through one pointer to the triple, gravity taken off in the same sum as its k component;
-// - the change added through a pointer to the velocity, every later use reading the record again;
-// - the half angle and the fade named. The compiler ranks the i component by the count of locals declared ahead
-//   of the jitter_force pointer: none or one more leaves 2 rows (that product's operands swapped), two to five match.
-// On the way (rows that differ): 277, 204, 103, 72, 50, 22, 8, 2.
 // @retail 0x37260
 bool __stdcall function_37260(byte *state, real step, byte const *parameters)
 {
@@ -2842,257 +2793,6 @@ PRIVATE __forceinline real object_view_distance(point3f const *position)
     return (real)sqrt(z * z + y * y + x * x) * g_4b9dcc;
 }
 
-// Matched in a full build with stand-in SDK headers (was 51): the fade is read with function_c6b90 (0xc6b90,
-// inlined) whose two output pointers are passed through reference-bound locals, which keeps the getter's two zero
-// stores as in retail; this function is not blocked by 0xff5f0.
-// Before:
-// MiniMax S (11-17): no new form, no lower score (51): the frame is still 0x18 against retail's 0x1c, because
-// retail's final fade inlines the getter 0xc6b90 and keeps its two dead output stores, which take a float slot at
-// +0xc; that getter lives in another file, and the initial alpha and kind homes still differ.
-// MiniMax R (11-16): no new form, no lower score (51): the frame is still 0x18 against retail's 0x1c, because retail's final fade inlines the getter 0xc6b90 and keeps its two dead output stores, which take a float slot at +0xc; that getter lives in another file.
-// score 51 (was 51): frame 0x18 versus 0x1c. Earlier 51 (was 62), 62 (was 177).
-// Retail inlines the final fade getter 0xc6b90, which
-// keeps its two dead output stores (`active = false`, then `fade = 0.0f`, a float slot at +0xc); the full build drops them
-// (BLOCKED-BY 0xc6b90), so every offset from 0x1c up is 4 short. Earlier first line: frame 0x18 versus 0x1c; initial
-// alpha/kind and final fade scratch homes remain.
-// MiniMax E (11-16): no new form, no lower score (51); only the frame differs, 0x18 against retail's 0x1c, and
-// retail's two dead getter stores; reading the fade once reproduces retail's tail instructions but leaves the frame
-// and measures 62, so that body was reverted.
-// MiniMax S (11-14): no new form, no lower score (62): the final fade through the existing 0xc6b90 getter still
-// matches retail byte for byte on the reduced image, but the full build promotes the two output locals into registers
-// and drops their dead zero stores, so the plain check gives 70 and the body stands: BLOCKED-BY 0xc6b90 (its body has
-// to hold the two zero stores itself for the full build to keep them).
-// MiniMax S (11-14): no new form, no lower score (62): the final fade through the existing 0xc6b90 getter (property
-// 0x11000088, its two outputs zeroed) matches retail byte for byte on the reduced image, but the full build promotes
-// those two output locals into registers and drops their dead zero stores, so the plain check gives 70: BLOCKED-BY
-// 0xc6b90 (its body has to hold the two zero stores itself for the full build to keep them).
-// frame 0x18 versus 0x1c; initial alpha/kind and final fade scratch homes remain.
-// MiniMax C (11-09): no new form, no lower score (177).
-// r136 lane 7 (fast): final fade through existing function_c6b90 (property 0x11000088, outputs zeroed) with kind not
-// volatile 207 (789 bytes, frame 0x1c), with the volatile kind 237 (807 bytes; aligned 73 -> 59, the fade inside
-// `kind == 0` is still read once where retail re-reads the field per use), with alpha before kind 205, kind not
-// volatile alone 242 (747 bytes), the type test without reassigning `header` 237/207.
-// MiniMax R (11-06): no new form, no lower score (177).
-// MiniMax D (11-06, run 49): no new form, no lower score (177); the frame is still 0x18 against retail's 0x1c, and the initial alpha and kind stores and the final fade scratch stores keep our order.
-// MiniMax R (11-01): no new form, no lower score: `kind` still has to be forced into memory to hold retail's frame, and the object table still rides in ebp.
-// Earlier 177 (was 177): Frame 0x18 versus 0x1c; initial alpha/kind and final fade scratch homes remain.
-// Earlier 175/194: the alpha is read from function_4baf0's second output (the byte pushed
-// first, at [esp+0x30]). `result` is left unassigned until a branch sets it, so it stays in dl
-// (the early `= false` made it a memory byte); the object is reached through a pointer to the table
-// slot (retail reloads it from the slot after the alpha store); and `(real)sqrt(..) * g_4b9dcc`
-// frees the x87 temporaries before the multiply, as retail does.
-// Still open: retail keeps the object table in ebp and `kind` (spilled to [esp+0x18] after the
-// flag test) in memory, with a frame 4 bytes larger (a float slot at +0x1c and the opacity byte get
-// dead zero stores in the final fade block); ours needs `volatile` on kind to keep it out of ebp,
-// which is why this stays a near miss. Retail loads the flag byte into al and tests it with
-// `shr al,2; test dl,al` (dl == 1 from `result = true`), ours folds it to `test [esi+0x10a],4`
-// whatever the spelling (bool cast, `& result`, byte local, `== 1`: all 175-190). Retail also reads
-// the fade at [ecx+0x2b0] straight from memory at every use of the first clamp (no local); spelled
-// that way (a repeated inline helper or a pointer local) the code matches there but swaps esi/edi
-// (object / table offset) and scores 186-208.
-// Round 109: object_view_distance's differences are `real` locals (they were `double`, which made LTCG keep the
-// stack 8-byte aligned down from 0x335e0); the x87 block is byte for byte retail's either way, only the tail's pop
-// placement moved: 175 -> 177 positional, LCS-aligned 76 -> 73. Its differences as `double` parameters change
-// nothing (175, alignment kept); as one expression with no locals 176.
-// Round 226: table already in EBP, frame 0x18 versus 0x1c and missing final fade scratch stores remain.
-// Native object/mode/both 177; alpha first with those view subsets 212 each; byte result 173 at
-// 768 bytes (four-point gain below the retention bar). Original body and shared helper restored.
-// DH round 270: temporal/final/both clamps as PIN value expressions 177/177/177; each with live first-fade
-// field reads 204/204/204; both with those reads and reversed cases/shared position lifetime 204/204. Frame
-// stays 0x18 versus 0x1c; initial alpha/kind scheduling and final fade scratch stores remain. Entire
-// original body, output roles and distance helper restored.
-// P266: Entry float ownership for elapsed, the first fade pair and final fade, all seven
-// nonempty subsets, then all with reversed declarations: 177 each. Producers stay at
-// their original observations; frame remains 0x18 versus 0x1c. All original scopes restored.
-// F320: native alpha/kind, position/region and output-byte role-name subsets 177 each (seven forms);
-// all names with entry-declared byte outputs 177. Frame 0x18 versus 0x1c and fade scratch homes persist;
-// all executable source restored.
-// Round 360: elapsed accumulation/native signed-byte kind/result-from-alpha-test subsets,
-// 177/208/177/208/177/208/208; all with byte result 213. Native byte kind reaches
-// 773 bytes but retains the smaller frame. Earlier counts 175/194; original body restored.
-// F327: Complete byte-to-alpha conversion, elapsed product/subtraction and both
-// fade-complement producers, subsets 1/2/4/3/5/6/7, then immutable complements,
-// 177 each. Original complete body and distance helper restored; four-byte frame gap remains.
-// DL249: Existing final property getter with real+byte/real/byte/no receiver defaults
-// 176/176/176/176; guarded-first 204; both property boundaries with both/real/byte defaults
-// 206/206/206. Final getter plus alpha-tested final result 168 plain, 773/773 bytes: NOT kept
-// (re-tests result after the fade, as J240's 168; retail clears dl after one comiss at 0x3dace).
-// Both getters on that result graph 197; ordinary kind 143, 764 bytes: NOT kept because
-// length moves away from the verified retail-length body. Inherited kind qualification restored.
-// J240: Pure ordinal long/dword/word 177/177/203; with final logical result 168/168/192; shared point
-// 168/192. Minimal original lookups plus only the logical result 168 (retail length 773) NOT kept:
-// `result = result && !(alpha <= 0.0f)` re-tests result, which retail does not (0x3dace: one comiss,
-// then xor dl, dl). Body restored at 177; frame and fade scratch homes remain.
-// F339: Existing shared scalar-clamp producers for temporal/guarded-first/final
-// fades, seven subsets, then the final producer consumed directly:
-// 177/177/177/177/177/177/177/177. Original body and shared helper restored; the four-byte frame
-// gap and initial/final scratch scheduling remain.
-// Lane 16 r80 (fast unless marked plain): kind without volatile 242 (747 bytes); alpha declared ahead of kind 178;
-// the final fade through existing 0xc6b90 (property 0x11000088) 176 plain; that with kind not volatile 242;
-// with the getter's outputs zeroed (`real fade = 0.0f; bool active = false;`, retail's two dead stores and frame
-// 0x1c) and kind not volatile 231 (758 bytes: kind takes EBP, the table is not cached). Diagnostic, NOT kept
-// (re-tests result): that graph with `result = !(alpha <= 0.0f) && result;` 113 (775 bytes, first +0x58: entry,
-// both cases and frame are retail's; left the folded `test [esi+0x10a],4` and the first fade), `result &= alpha >
-// 0.0f` 116; on it the flag as word/dword/byte-cast/no bool cast/`!= 0` 113 each, the first fade read per use
-// 144, kind as signed char 220. On the if-form graph: `!(alpha > 0.0f)`, `0.0f >= alpha`, a ternary, the getter's
-// return tested, the header unnamed, result initialised false 231 each; kind as signed char 211 (773 bytes),
-// short 226, declared after alpha 233. Body restored.
-// DL257: Complete failure outcome in bool/byte/short/long, branch-set 167/167/210/208; entry-
-// default 213/213/219/217. NOT kept: 167 reaches 773 bytes by an inverted failure carrier with
-// recursive neg/sbb/inc and a final test/sete; retail copies and returns its positive byte
-// directly. The other forms regress. Original complete body and positive result restored; frame
-// and fade scratch homes remain.
-// F370: Complete temporal lower/upper/interior result producer, with object/alpha/
-// final outcome subsets 0/1/2/3/4/5/6/7: 176/218/176/218/176/218/176/218.
-// NOT kept: one-point leads are below the bar and leave frame 0x18 versus 0x1c;
-// all original positive result paths, local qualifier and full body restored.
-// Y568: Existing two-use distance helper with native point-reference/value inputs and
-// real/double/output-reference results: 177/177/185/177/177/177/185/177. NOT kept:
-// no contract matches; original helper, both callers and complete body restored.
-// Frame 0x18 versus 0x1c and fade scratch stores remain.
-// P319: Existing distance producer through native/shared-difference magnitude, point
-// distance and squared-length graphs: forced 177/236/236/177; ordinary inline
-// 234/310/310/234. NOT kept: no gain; point snapshots grow the frame, ordinary
-// expansion loses native arithmetic. Original distance helper and whole body restored.
-// DH343: Positive signed-char/short/long/dword carrier, branch-defined then entry-default:
-// 173/176/173/173/173/176/173/173. NOT kept: gains one/four are below the gate; original bool
-// result and body restored. Frame 0x18 versus 0x1c and fade scratch homes remain.
-// J252: Existing position/opacity/recursive inline contracts and own cdecl: 224/177/177/224/224/177/224/176.
-// NOT kept: no qualifying native-frame gain or byte equality; original full graph restored.
-// AC542: Final raw kind captured before alpha output in signed-char/short/long/dword
-// 177/175/176/176; property equality in bool/byte/short/long 168/168/168/170.
-// NOT kept: one-use output temporaries are unmatched; the equality forms materialize and
-// re-test a Boolean before publication. Original result/body and frame 0x18/0x1c remain.
-// AC544: Entry declarations for alpha, existing qualified kind and paired query bytes,
-// seven subsets then reversed complete declarations: 177/177/177/177/177/177/177/177. NOT kept: no
-// native frame repair or match; original producers, scopes, qualifiers and whole body restored.
-// DH366: Original-site first raw/clamped fade equality, accepted/rejected bool/byte/short/long outcomes:
-// 177/177/177/177/177/177/177/177. NOT kept: no byte match or qualifying native repair; original complete
-// body restored.
-// DH373: Lazy parent-presence/absence outcomes at their original recursive admission,
-// bool/byte/short/long: eight at 177. NOT kept: no native frame repair or equality; original
-// positive recursive result and full body restored. Initial/final fade scratch homes remain.
-// AC546: Original-site case-zero kind admission/rejection outcomes in bool/byte/short/long:
-// eight at 177. NOT kept: one-use outcomes do not match or repair the frame; original
-// predicate, qualified kind observations, positive result and complete body restored.
-// DH366: Original-site first raw/clamped fade equality, accepted/rejected bool/byte/short/long outcomes:
-// 177/177/177/177/177/177/177/177. NOT kept: no byte match or qualifying native repair; original complete
-// body restored.
-// B453: Common opacity query after the two genuine position producers, short/long category and both
-// complete admission/position arm orders: 311/322/310/299/312/323/311/300. NOT kept: no byte match;
-// original complete body restored. Native frame and initial/final fade scratch homes remain.
-// Y602: Standard min/max temporal/first/final clamp subsets and immutable consumers:
-// 155/252/258/289/283/288/322/322.
-// NOT kept: 155 restores frame 0x1c by adding two out-of-line clamp calls absent from retail; no native-
-// shape keeper; original complete body and helpers restored.
-// F397: Branch-owned first/opacity bytes and shared native position, seven subsets,
-// then query-entry region output: 177/177/177/177/177/177/177/177. NOT kept: all tie;
-// original output scopes and body restored. Native frame/fade scratch homes remain.
-// R221 (lane 3): final fade through existing function_c6b90(index, 0x11000088, &fade, &active) after `real fade = 0.0f;
-// bool active = false;` plain 176 (765): the full build drops both zero stores and keeps frame 0x18 (the one-file harness
-// keeps them: 159, frame 0x1c). Harness: that with kind not volatile 231; first fade read per use 179; alpha before
-// kind 160; the 0x10a flag through a word bit-field view 176 (retail's mov al/shr al,2/test dl,al), with the getter 166.
-// Round 64 (lane 15, fast): temporal clamp as two separate ifs 177; `result` left true and `if (alpha <= 0.0f) result =
-// false;` after the clamp 198 (743 bytes), with two ifs 198; `result = false` in the lower arm and the test only in
-// the interior arm 178; the final fade read through `header->object` without reassigning `object` 177. Retail threads
-// the alpha test into each clamp arm and keeps the final getter's two zero stores (frame 0x1c).
-// Lane 5 r164 (plain unless marked): the final fade through 0xc6b90 after zeroed outputs is 176 plain but 159 fast because
-// the reduced image leaves weapons.cpp out: with 0xff5f0 (the getter's default-path callee) in the image, even with its body
-// reduced to `return false;`, both zero stores go and the frame stays 0x18, so the getter's own body decides it
-// (BLOCKED-BY 0xc6b90, unmatched). That with kind not volatile 242 (fast 231). The 0x10a flag through a file-scope word
-// bit-field view (the idiom of the unit and biped files) 176: retail's `mov al; shr al,2; test dl,al` exactly; with the first
-// fade read at each use through a re-fetched object pointer (`PIN(field, 0, 1) == field`, then `alpha *= 1 - field`) 172 (775
-// bytes; flag test through first fade is retail's sequence, only the shared false block sits elsewhere); on 172: the getter
-// route 173 fast (171 without weapons.cpp), the alpha test false-arm first 172 (false block moves inline), one false arm for
-// both tests 172 (same code), kind not volatile 230, case 0 reading the field directly 170 (byte compares, a mixed read).
-// The per-use first fade without the view 185. On 170: the later kind test reading the field 173, alpha declared ahead of
-// kind 211, case 2 through header->object 178, the getter route 171; `if (alpha <= 0.0f) result = false; else` 152 (151 on
-// 172; NaN goes the other way from retail's jbe, so not retail's test; alone 183); `result = false` initialised with the
-// else arms gone 200. Kept, 62: the 10a bit through the existing s_object_flags_10a (now in globals.h), the first fade read
-// at each use (main's named fade/clamped on the kept body 147), `result = alpha > 0.0f; if (result && kind == 0)` (172 at
-// 773 bytes with kind still volatile), and kind no longer volatile (230 on 172 before the result form). Without the view
-// 175. The getter route on 62, `active` cleared first: fast MATCH, plain 70 (build/r164/0x3d7f0-getter-fastmatch.patch in
-// the m3-lane5 worktree); the weapon getter's tail as `*active = *value > 0.0f` still 70.
-// Lane 12 r102: kind not volatile, the final fade through the existing function_c6b90(index, 0x11000088, &fade,
-// &active) after `real fade = 0.0f; bool active = false;`, `if (alpha <= 0.0f) result = false;` and the first fade
-// read at each use through an object local: fast 139 at 773 bytes with retail's skeleton (frame 0x1c, kind spilled at
-// entry, table in EBP, both zero stores), plain 238 (751 bytes: no zero stores, kind in EBP). A fast check listing
-// 0xff5f0 as well (its source joins the image) also gives 238: the zero stores survive only while the getter's
-// default-arm callee 0xff5f0 is outside the image. Retail links 0xff5f0 too and keeps them, so the lead is our
-// unmatched 0xc6b90 (inlined here) and 0xff5f0 bodies: BLOCKED-BY 0xc6b90, 0xff5f0. Same graph with a pointer
-// local to the field fast 155; with kind volatile plain 190; with kind as signed char plain 209 (object index in EBP);
-// main body with the first fade read per use through the object local plain 185 (773 bytes).
-// M3 lane 10 r104 (diagnostics only, all restored): the getter route (`bool active = false; real fade = 0.0f;` then
-// function_c6b90(index, 0x11000088, &fade, &active)) with another lane's matched 0xc6b90 body applied (not on main) plain
-// 70 (762 B, frame still 0x18); with 0xff5f0's tail as `*active = *value > 0.0f` as well 70. Fast bisection of the getter
-// route on main: alone MATCH; with 0xd1210 or 0xd1410 in the image MATCH; with 0xff5f0 in the image 70; with 0xff5f0 also
-// storing its `value` pointer in a scratch global 64 (768 B: the fade zero store returns). So the full build drops both
-// zero stores because link-time code generation proves 0xff5f0 keeps its two output pointers to itself; retail's build
-// did not. Retail's 0xff5f0 only stores through them at its tail, and src/weapons.cpp was link-time compiled in retail
-// (50 of its 89 functions take register arguments), so the cause is still open: BLOCKED-BY 0xff5f0. Every other
-// difference here is the frame offset, so no form inside this body was left to try.
-// P489: Complete positive/default/failure-first/nested initial result regions, original then native branch-
-// produced temporal clamp results: 230/201/232/62/231/203/233/62. NOT kept: No exact native result/frame
-// repair; tested-result alternatives are equality-only. Original positive Boolean graph, ordinary kind, all
-// per-use fade observations, distance helper, recursion and full body restored. The missing native final-query
-// scratch remains.
-// P489 continued: Native final query outputs through scalar value initialization, real/byte/paired
-// memset, paired fill/fill-n/uninitialized-fill/uninitialized-fill-n: 70/70/70/70/70/70/70/70.
-// NOT kept: no full-context native scratch/frame equality. Original direct final field
-// clamp, positive result, recursive/query inputs, helpers and complete body restored.
-// P508: Actual final getter fade/active outputs at entry, across recursion and after recursion,
-// with original-site zero defaults, eight ownership/order forms: 70/70/70/70/70/70/70/70.
-// NOT kept: no native scratch/frame equality with the default provider present; original complete body restored.
-// M3 lane 12 r126 (fast, diagnostics only): the getter route (`real fade = 0.0f; bool active = false;` then
-// function_c6b90(object_index, 0x11000088, &fade, &active)) re-measured 2 on the reduced image (only the two zero stores
-// in the other order) and 70 with 0xff5f0 in the image. Retail's 0xff5f0 stores through its two output pointers only at
-// its two found tails and passes neither to a call, and it is on no call cycle with this function or 0xc6b90 (its
-// callees 0x102070, 0x10cf50, 0x162b10, 0x162b70 and 0x242140 reach neither), so its code comes ahead of this function's
-// in the link either way; a dead call from 0xff5f0's default arm back into this function (a cycle) stops 0xc6b90
-// inlining here at all (219). Retail keeps `active` in the dead object-index argument slot ([esp + 0x20] after the
-// pops) and the fade at +0xc. No form inside this body changes more than those two stores. BLOCKED-BY 0xff5f0.
-// New forms on this body, both worse: the first fade's range test as `field >= 0.0f && field <= 1.0f` 155 (724 bytes);
-// the shadow-mode switch as `if (mode == 0) ... else if (mode == 2) ...` 115 (766 bytes).
-// M3 lane 13 r97 (fast with 0xff5f0 and 0xc6b90 in the image; plain where marked): the getter route (`bool active = false;
-// real fade = 0.0f;` then function_c6b90(object_index, 0x11000088, &fade, &active)) re-measured 70; on it, the alpha
-// update under `if (function_c6b90(...))` 70; both outputs declared at function scope, after `alpha` or after `result`,
-// 70/70; `real fade` first with `if (!(alpha > 0.0f))` 70. Kept: the final fade clamp through the file's PIN macro
-// (`alpha *= 1.0f - PIN(field, 0.0f, 1.0f)`), 51 plain at retail's 773 bytes (0x33400 stays matched, 0x32350 stays
-// 445). The differing-line count is unchanged (51): the field read at each use of the macro fills the 11 bytes that
-// retail's two dead getter stores take, so the remaining difference is still the frame and those stores. On the 51
-// body: the temporal clamp as PIN 92; PIN reading `header->object` with no object reassignment 51 (same code); PIN
-// through the header table at each use 52 (774 B); `alpha = (1.0f - PIN(...)) * alpha` 51 (same code).
-// MiniMax E (11-15): no new form, no lower score (62): the last difference is blocked by 0xc6b90, whose body lives in src/unit_object_type.cpp, a file this lane may not edit.
-// M3 lane 1 r109 (fast with 0xff5f0 and 0xc6b90 in the image, = plain for this graph; 0xc6b90 is now matched on main): the
-// getter route (`real fade = 0.0f; bool active = false;` then function_c6b90(object_index, 0x11000088, &fade, &active),
-// `alpha *= 1.0f - fade`) re-measured 70 (762 B, both zero stores dropped, frame 0x18); on it, fade left uninitialised 70;
-// the object re-fetch kept ahead of the getter 70. Diagnostics in 0xff5f0 (ours, restored): its tail as c6b90's
-// single exit (`if (found) { clamp; stores } return found;`) 70 (0xff5f0 389 -> 430); its two stores under `if (value)` /
-// `if (active)` 70 (0xff5f0 408). Neither a null test nor a single exit makes LTCG treat 0xff5f0's output pointers as
-// escaping, so the stores still go: BLOCKED-BY 0xff5f0 (retail's 0xff5f0 passes neither pointer to a call: its five callees
-// take only the weapon and an index).
-// P557: Native final getter output lexical identities in four fade/active name pairs, both declaration
-// orders: 70/70/70/70/70/70/70/70. NOT kept: no native scratch/frame equality with the default provider
-// present; original direct fade clamp and full body restored.
-// P559: Actual paired final-query output record, fade/active orders with aggregate/field/value/memset
-// defaults: 70/70/70/70/70/70/70/70. NOT kept: unmatched grouped outputs; no native final-query scratch/frame
-// equality; original direct fade and complete body restored.
-// P561: Initial query byte outputs owned by each switch case, paired/either output,
-// case-entry/call-site declarations and both pair orders: eight 51 at 773/773 bytes.
-// NOT kept: no native frame word or final scratch recovery; original common
-// byte outputs, final direct fade path and complete executable body restored.
-// Stored point by byte-range copy, coordinate stores, setter or coordinate
-// aggregate, then each with the region output scoped to its query:
-// 51/205/205/205/51/205/205/205. NOT kept: the range copies tie; coordinate forms
-// use SSE differences and grow the frame to 0x20. Final fade scratch remains.
-// Round 615: frame 0x18 versus 0x1c; the final getter output stores are still absent.
-// Position memcpy 51; direct position distance 221; opacity conversion after switch 262;
-// named transmission 51; fade set in branches 51; header byte member 51;
-// region scope limited to query 51; special result before alpha store 51.
-// MiniMax R (11-17): no new form, no lower score (51): only the frame differs, 0x18 against retail's 0x1c, because retail's final fade keeps two dead stores (a byte 0 in the object index argument home and a float 0.0f in an extra frame slot) that this build eliminates; the fade block itself reproduces retail's sequence exactly when the fade value is named and clamped by hand, and the getter route that would keep them (function_c6b90 with zeroed outputs) is BLOCKED-BY 0xff5f0 in src/weapons.cpp.
-// MiniMax A (11-18): no new form, no lower score (51); only the frame differs (0x18 against retail's 0x1c) and the two dead
-// stores retail keeps (a byte 0 in the object index argument home and a float 0.0f in the extra frame slot); the getter route
-// that would keep them is BLOCKED-BY 0xff5f0 in src/weapons.cpp, so the fade stays read at each use.
 // @retail 0x3d7f0
 bool __stdcall function_3d7f0(long object_index, real *out_alpha, bool *out_special)
 {
@@ -3482,14 +3182,6 @@ PRIVATE inline void screen_light_bounds(real *bounds, short_rect const *screen, 
     bounds[5] = 0.0f - context->view.depth_70;
 }
 
-// MATCH (was 196), M3 lane 1 r268. (1) The four edges are clamped in place before any of them is mapped, the
-// inverted y pair through the saved y0. (2) The enabled flag and the light's centre are set by a second test of the
-// resource, which is why retail's two default blocks sit after the return and jump back. (3) The two default blocks
-// and the four conversions are shared inline helpers that take the screen rectangle by pointer: retail loads its
-// shorts as 16-bit words and widens them at every use, which direct reads of the global never give (211). The helpers'
-// parameter order does not matter. With the second test's arms the other way round 56, with both inverted edges named
-// ahead of the clamps 167, with the clip box passed in place of the context 228.
-// The index comes first: both open callers (0x404b0, 0x32350) set its register last, which only this order gives.
 // @retail 0x4a1e0
 void function_4a1e0(long resource_index, s_view_source *source, s_view_camera *camera,
     s_view_flags *flags, real unused_scale, bool enabled, real scale)
@@ -3592,18 +3284,6 @@ struct s_motion_cluster_list
     long const *indices;
 };
 
-// Matched (was 249): M3 lane 11 r276, the body written again from retail's listing. The old body's first differing
-// row was the frame (0x74 against 0x70), which came from the old 0x37260: its random step worked on doubles, so its
-// callers kept an aligned stack. The next was a zero cleared ahead of the frame test and kept over the call to
-// 0x398d0. What the bytes need:
-// - 0x398d0 declared inline: it is called here, not expanded, and the caller then treats every scratch register as
-//   lost over the call;
-// - the flags cleared ahead of the distances;
-// - the fog index read through the cluster's row at every use (one local for it leaves the row's address folded);
-// - one counter for the four walks over the groups (a counter for each swaps the operands of the plane's x product).
-// The four registers saved at entry, ahead of the early ways out, depend on the graphics code the callees reach: a
-// link without it saves them late from the same body.
-// On the way (rows that differ): 78, 65, 43, 40, 37.
 // @retail 0x36b50
 void function_36b50()
 {
@@ -3718,15 +3398,6 @@ void function_36b50()
 
 
 
-// Disabled: render-clear 14b60 still has a protected bool-only interface; filter callbacks also need shared state addresses.
-#if 0
-PRIVATE inline real transition_time_r18()
-{
-    return g_510c54 && g_510c54->active ? g_510c54->game_time * g_510c54->rate : 0.0f;
-}
-// Retail 0x289e0
-
-#endif
 
 
 
@@ -3754,75 +3425,11 @@ void __stdcall function_335e0(long mode)
 
 
 
-// Disabled: these passes publish persistent addresses of shared record-source groups; clear 14b60 also retains its incomplete protected interface.
-#if 0
-struct s_record_source;
-
-extern s_record_sources *g_467138;
-extern long g_467130, g_467134;
-extern byte g_485a75, g_485a76;
-extern bool g_4ba022, g_4ba023;
-void __stdcall function_352e0(long target, bool multiple);
-void __stdcall function_44c90(long group, dword selection, long level, dword mask, dword value, dword fallback_mask, dword fallback_value, bool force);
-
-PRIVATE inline void draw_source_pass_r18(long group, long mode, bool extra_enabled, bool depth, bool normal_cull, long target, bool filter)
-{
-    bool enabled = (g_4c1a48[group].flags & (1 << mode)) && extra_enabled;
-    if (enabled)
-    {
-        g_467130 = mode;
-        g_467134 = group;
-        g_467138 = &g_4c1a48[group];
-        g_4858b4 = target;
-        function_14bc0((short)target, 0, true);
-        if (mode == 1 && !g_485a75 && !g_485a76) function_14b60(1, 0, 0.0f, 0);
-        function_15680(normal_cull && (g_485898 < 4 || g_485898 > 7) ? 1 : 0);
-        if (filter) function_496f0();
-    }
-    else g_467130 = 0;
-    function_15370(depth ? 1 : 0);
-    if (enabled) { function_44550(); function_445d0(); }
-}
-PRIVATE inline void draw_configured_pass_r18(long mode)
-{
-    if (function_44370(mode)) { function_44550(); function_445d0(); }
-}
-PRIVATE inline bool fog_pass_enabled_r18()
-{
-    real maximum = g_4b9f78 > g_4b9f7c ? g_4b9f78 : g_4b9f7c;
-    return g_4b9f5c != NONE && !g_4b9f88 && maximum > 0.0f;
-}
-
-// Retail 0x423c0
-
-
-// Retail 0x41cc0
-
-
-
-
-// Retail 0x31170
-
-#endif
 
 
 
 
 
-// Disabled: shadow rendering requires persistent shared light-frame/definition storage and visibility/global-source addresses.
-#if 0
-PRIVATE inline vector3f shadow_cross_r18(vector3f const &a, vector3f const &b)
-{
-    vector3f c;
-    c.i = a.j * b.k - a.k * b.j;
-    c.j = a.k * b.i - a.i * b.k;
-    c.k = a.i * b.j - a.j * b.i;
-    return c;
-}
-
-// Retail 0x32350
-
-#endif
 
 
 
@@ -3845,9 +3452,6 @@ PRIVATE inline signed char cached_level_4c450(long object_index)
     return result;
 }
 
-// Match-only form (kept for the byte match): the previous level through the getter and the named distances,
-// validity and fraction parts; with fewer named locals ahead of the cache read, the indexed byte load's base and
-// index registers swap (score 1).
 // @retail 0x4c450
 long function_4c450(long object_index, real distance, real const *definition, real *fraction)
 {
@@ -3921,14 +3525,6 @@ bool function_30830(vector3f const *d, point3f const *a, s_camera const *camera,
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 #endif
 
-// MATCH (was 20): function_30830 is declared (d, a, camera, scale, perspective, negate, out) and returns bool, as its
-// retail code and its two callers set it up (`d` formed after `a`, `test al, al` on the result); the angle is computed at
-// the cos and sin calls as 0x4f7e0 writes the same call (no double local, which kept every register save at entry).
-// The form is M3 lane 3's (r313), held there only for the call line in 0x4f7e0, which is now in the claim that makes
-// this change; M3 lane GA r18 and GB r21 had traced every remaining difference to that parameter order and return.
-// Earlier: marioag0412 (#728) took it from 270 to 43 with the PIN clamps, which re-evaluate the clamped expression as
-// retail does (function_50650 inlined twice and then called); the separate `if (facing && *strength > 0.0f)` projection
-// block then took it from 43 to 20.
 // @retail 0x4ff50
 void function_4ff50(byte const *definition, byte const *state, bool facing, real time,
     real cosine, real *strength, real *horizontal, real *vertical, real *out)
@@ -4052,73 +3648,6 @@ PRIVATE inline short key_list_find_index(byte const *list, long key)
     return NONE;
 }
 
-// MiniMax A (11-20): no new form, no lower score (47 in the nine-address fast set); the entry's key and value read into one-use locals before the 0xb8d30 call would put the value in eax and the key in ecx as retail has them (7 with the key local declared first, 2 with the value local declared first), but one-use locals are kept only with a byte match, so the form is left out; the 0x494b0 call's argument setup order (ours lea-ecx-then-mov-eax, retail mov-eax-then-lea-ecx) needs that callee's parameters in the other order in src/unknown_0494b0.cpp: BLOCKED-BY 0x494b0.
-// MiniMax A (11-20), held (47 stands): the entry's key and value read into one-use locals before the
-// 0xb8d30 call, which puts the radius in eax and the group field copies in ecx/edx as retail has
-// them; the only difference left is 0x494b0's argument setup order (ours ecx-then-eax, retail
-// eax-then-ecx), which needs the callee's parameters in the other order in src/unknown_0494b0.cpp:
-// BLOCKED-BY 0x494b0. That form scores 2; one-use locals are kept only with a byte match, so it was
-// reverted at review: try it again together with 0x494b0's parameter order.
-// MiniMax B (11-19): no new form tried this round, no lower score (47): the 0x494b0 call's arguments are still set
-// up ecx-then-eax where retail sets eax-then-ecx, the entry's radius still goes to edx where retail uses eax, and
-// the three group fields are still loaded into eax and ecx where retail uses ecx and edx; the callee's own
-// convention is in another file: BLOCKED-BY 0x494b0 (and by 0x44370's inlining, as in the passes below).
-// MiniMax C (11-14): no new form, no lower score (47): the 0x494b0 call's arguments are still set up
-// ecx-then-eax where retail sets eax-then-ecx, the entry's radius still goes to edx where retail uses eax,
-// and the three group fields are still loaded into eax and ecx where retail uses ecx and edx.
-// MiniMax G (11-20): no new form, no lower score (47): the group field copies still take their values in EAX and ECX where retail uses ECX and EDX, and the radius argument of 0x1650a0 is still loaded into EDX where retail loads it into EAX; the call to 0x494b0 still sets its registers up in the other order, which is that callee's parameter order in another file: BLOCKED-BY 0x494b0.
-// score 47 (was 88): r136 lane 7: draw_light_source_pass (pass 11) follows 0x44370's body for its mode: the cull through
-// MiniMax I (11-20): matches retail byte for byte (was 47): the entry's value and key are read into one-use
-// locals before the 0xb8d30 call, the value local first, and 0x494b0 takes its window parameter first, so the
-// call sets up eax before ecx as retail does; the parameter swap is in src/unknown_0494b0.cpp (outside this
-// lane's files) with its declaration and the call site here, and 0x494b0 still matches.
-// Earlier 47 (was 88): r136 lane 7: draw_light_source_pass (pass 11) follows 0x44370's body for its mode: the cull through
-// two 0x15680 calls (retail's dead g_485898 load and arm order) and case 11's
-// `enabled = true` before the 0x496f0 call; 655/659 bytes, the remaining differences are register choices.
-// MiniMax R (11-06): no new form, no lower score (88).
-// MiniMax D (11-05): no new form, no lower score (88); what is left is 0x494b0's swapped argument setup (window first gives 86 but the callee lives in another file) and pass 11's dead g_485898 load and late enabled store (BLOCKED-BY 0x44370).
-// Earlier 88 (was 182): only difference left is one stack slot. Retail's frame is 4 bytes larger: it stores
-// a second zero (the register that also holds the loop index) at [esp+0x1c] before the guard,
-// never read in the loop, and compares the count against that register (`cmp edx, ecx`) where
-// ours folds to `test`. Tried: the index declared before the loop, an explicit running group
-// index (`++group_index` in the loop header), an extra counter bumped with `rendered` (all 182).
-// Also tried 2026-10-31 (all 182): a second counter `j` bumped with `i` and used in the second call, a dead
-// local assigned in the loop, `if (g_4ba134 > i)` around the loop with `i` declared first, a cached count; the
-// optimizer drops every unused counter, so the slot is not an ordinary dead local. Retail's two other
-// differences are in the inlined last pass (also seen in 0x31170): a dead `mov eax, [g_485898]` before
-// `xor eax, eax; call 0x15680` and a `mov byte [esp+0x13], 1` after that call; five spellings of the
-// `normal_cull && (g_485898 ...)` argument fold them away (182).
-// The last pass is 0x44370's mode 11 inlined: its `case 11: enabled = true; function_0496f0();` is the
-// late store (BLOCKED-BY 0x44370, see 0x423c0). Also tried: `enabled = true;` before the filter call in
-// draw_light_source_pass (177; 0x31170 278 -> 274), with it `first_group + i` as a named group index (177),
-// `rendered` declared last (177), direct g_4ba074[i] reads with no entry pointer (177), first_group declared
-// first (174; without the helper change 179).
-// 2026-11-01: the extra slot was 0x133790's counter argument: retail passes the address of a `long` set to 0 before
-// the loop (as matched 0x133720 does), not the bounds; `long counter = 0;` passed as `&counter` gave retail's frame
-// (182 -> 88). Still different: a one-register rotation in the group-field copy, the entry->x push and the `&counter`
-// push; 0x494b0's arguments are set up ecx-then-eax (its parameters swapped everywhere, window first, gives retail's
-// eax-then-ecx and 0x494b0 still matches, but only 86); pass 11's dead g_485898 load and late `enabled` store (BLOCKED-BY
-// 0x44370). Also tried (88 unless noted): `counter` declared first (97), direct g_4c1a48[1] field accesses, a named
-// `group_index = first_group + i`, the `group` reference declared before the loop.
-// Y596: Actual body-stepped entry/group cursors and short list result, seven subsets then all in while:
-// 177/170/179/176/127/173/171/174. NOT kept: no equality or gain; original full loop/pass body restored; scratch registers and pass-11 staging remain.
-// Round J264: The radius, group mask and counter-address registers still differ. Four accumulator encodings account for the size gap.
-// typed clip box 74, named view and projection bounds 74, typed clip bound pairs 54, first record before group save 46.
-// accumulated projection success 118, positive projection guard 47, group save at submission 58, window-first callee on the current pass 45.
-// scoped marker workspace 47.
-// NOT kept: the window-first setup improves two points and the early first-record store improves one. The later group save reaches retail size with a higher score and moves the stores after clipping.
-// Round 615: four EAX group flag load/store encodings account for the four missing bytes.
-// Named bounds members 47; clip indices 74; first record before flag clear 46 (NOT kept:
-// one point); positive lookup region 47; separate lookup guards 47; clamp assignments 58;
-// shared marker key 147; typed view pointer 47.
-// MiniMax A (11-18): no new form, no lower score (47); the whole four-byte gap is the group field copies (ours encode them
-// in EAX at five bytes where retail uses ECX and EDX at six) and the first real divergence is the float temp for the radius
-// argument of function_1650a0 (ours in EDX, retail in EAX); seven source forms (the group through a pointer, the statements
-// reordered, the flags in a local, the restore through a local) move neither the length nor the register choice.
-// Combined projection rejection/admission 47/47; radius value/reference 132/47;
-// count sampled before flag reset 47; flags and count sampled together 47; clip
-// view before group setup or between save and reset 47/47. The radius value adds
-// a frame word and the four short accumulator encodings for the group flags remain.
 // @retail 0x30ed0
 void function_30ed0()
 {
@@ -4252,7 +3781,6 @@ void __stdcall function_44c90(long group, dword selection_mask, long level,
     dword and_mask, dword or_mask, dword fallback_and_mask, dword fallback_or_mask, bool force);
 
 
-// MATCH (was 101): every pass is 0x44370's, expanded for a constant mode where retail expands it.
 // @retail 0x423c0
 void __stdcall function_423c0(void *payload)
 {
@@ -4335,7 +3863,6 @@ PRIVATE __forceinline bool fog_pass_enabled_41cc0()
     return false;
 }
 
-// MATCH (was 96): every pass is 0x44370's, expanded for a constant mode where retail expands it.
 // @retail 0x41cc0
 void __stdcall function_41cc0(void *payload)
 {
@@ -4396,11 +3923,6 @@ void function_020770();
 void __stdcall function_13870(bool finish, bool blur);
 bool function_13630();
 
-// MATCH (was 112): the second 0x25dc0 site is two calls, `if (g_4c19ac > 0) function_25dc0(false, true); else
-// function_25dc0(true, true);`, which merge into retail's one call fed by `mov dl, 1; jle; xor cl, cl; jmp;
-// mov cl, 1` (the first site's two calls merge the same way). 0x25dc0 is built /Ob1 in src/unknown_025dc0.cpp,
-// as retail calls it out of line at both sites; an /Ob2 file expands its constant-false call here. The weapon
-// tag pointer named and read through at both uses is @kierzo89's form (#1683), retail's esi load at 0x2c25c.
 // @retail 0x2bcd0
 void __stdcall function_2bcd0(long frame_mode, bool draw_ui, bool world_effects, bool finish,
     long context_mode, long filter_mode, real transition)

@@ -65,24 +65,6 @@ public:
 	void function_2f1ea0(void const *a, void const *b, void const *input, void *collector);
 };
 
-// Matched: in the shared contact helper's inside branch each face arm sets its
-// normal last and reads it through `b->motion` (no motion local). The four arms then
-// begin with the same load in the same register, which the compiler merges into the
-// one load retail has above the branch, and `b` stays live through the arms.
-// Before, 20 (was 20): body A and the sphere take edi here and ebx in retail
-// (the centre the other way round), body B's motion in the inside branch
-// takes esi where retail has edx, and the collector's table and the record's
-// address (and the end mark's time) have eax and edx swapped.
-// Body record values A/B/both 178/193/204; contact-pointer/native status 20/20;
-// short/unsigned axis 62/20; rotation transform reference 20.
-// Record B/A input alone 25/25; abstract collector 20; typed outer A/B/all
-// inputs 20/20/20; ordinary/private outer inline 812/20.
-// score 20 (was 20): body/centre and inside-motion registers still differ.
-// Box at uses 20; sphere at uses 146; box and sphere at uses 146; centre at uses 173;
-// box and centre at uses 173; box-radius value 38; both radius values 174;
-// box radius at uses with extent receiver 20. Restored.
-// Complete box frame 207; box motion 214; sphere motion 206; both motions 239;
-// late box frame 221; both frames 240; box value 217; sphere value 202.
 // @retail 0x2f1ea0
 void class_2f1ea0::function_2f1ea0(void const *a, void const *b, void const *input, void *collector)
 {
@@ -90,22 +72,6 @@ void class_2f1ea0::function_2f1ea0(void const *a, void const *b, void const *inp
 }
 
 // the same as a function
-// Matched: see 0x2f1ea0 (the shared contact helper's face arms).
-// Before, 20 (was 20): as 0x2f1ea0. Inside-first dispatch 124; centre value
-// 188; default face first 93; byte result 20; first/half product parts 20/20;
-// point displacement/distance parts 20/20; default normal value 54.
-// as 0x2f1ea0.
-// Signed/unsigned byte axis 69/69; long axis 20; native broadcast 45;
-// uniform refinement constants 155; scalar selection first 20; refined-lane
-// broadcast 167; reversed outer input order 20.
-// as 0x2f1ea0.
-// score 20 (was 20): same body/centre, motion and tail register differences.
-// Sphere before transform 24; box before transform 175; aligned axis loads 20;
-// aligned normal stores 133; aligned point store 22; aligned centre load 20;
-// opaque record sides 20; shared completion exit 20. Restored.
-// as 0x2f1ea0.
-// Vector face depths 179; selected face pointer 68; sign operand order 24;
-// rotation accumulation/product order 20/20; vector root/sum 156/33; direction steps 20.
 // @retail 0x2f2130
 void __cdecl function_2f2130(void const *a, void const *b, void const *input, void *collector)
 {

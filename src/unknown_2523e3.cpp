@@ -40,13 +40,6 @@ void function_22f042(s_widget_item *items, c_class_1a2c81 *widget, long count);
 
 /* retail calls everything here, the item array's constructor iterator included */
 #pragma inline_depth(0)
-// MATCH (was 49). The file-scope inline_depth(0) pair keeps the item array's constructor iterator a call (0x20670),
-// as retail; with `items` declared ahead of `controller` the controller's zero store follows that call. Inside the
-// connected branch the slot address is held in a pointer and the signed-in bit is read again through the indexed
-// expression: the shared address then forms once, as `lea eax, [eax + 0x54e8e0]`, and the slot flags load twice.
-// Tried: all reads through the pointer 24 (`add eax, imm32`; on that body no pragma pair 248, controller ahead of
-// items 31); stock `&&` reads 226; pointer assigned after the inner if/else 238; live written out in the signed-in
-// true arm 235.
 // @retail 0x252554
 void c_4way_signin_screen::v3()
 {

@@ -988,7 +988,7 @@ bool network_session_interface_start_countdown(long user_index, bool start, long
 	return result;
 }
 
-/* ---- the local users' players in a session (lane D, round 4) ---- */
+/* ---- the local users' players in a session ---- */
 
 bool network_session_player_add(c_class_58d20 *session, long slot, const dword *identity, long unknown18, const byte *properties, long unknownac);
 bool network_session_player_set_properties(c_class_58d20 *session, const byte *properties, long slot, long volatile unknown0c, long unknowna0);
@@ -1061,7 +1061,7 @@ void network_session_interface_update_user(long user_index, c_class_58d20 *sessi
 	if (session_interface_time_get() - last >= g_network_configuration.valuec8c && network_session_player_set_properties(session, user->properties, user_index, user->unknown10, user->unknowna4))
 		user->unknownb4[owner] = session_interface_time_get();
 }
-/* ---- the periodic update of a session's local users and properties (lane D, round 13) ---- */
+/* ---- the periodic update of a session's local users and properties ---- */
 
 #include "unknown_075870.h"
 

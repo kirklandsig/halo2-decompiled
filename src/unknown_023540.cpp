@@ -125,9 +125,6 @@ struct s_33a0b_default
 extern s_33a0b_default *g_4686d4;
 extern long g_4ba050, g_4ba054[4], g_4ba064[4];
 
-// Matched. 0x25820 and 0x2b5d0, its two callers, keep an eight-byte aligned stack in retail, which they do
-// only when this function or one it calls (0x2ba10, 0x13680, 0x154310) names a double. No arithmetic in the
-// four is done in double precision, so it held a constant: the smallest scale below is the likeliest one.
 // @retail 0x2b790
 void function_2b790(s_render_view_2b790 *view, bool enabled)
 {
@@ -1207,25 +1204,6 @@ bool __stdcall function_27520(long mode, real const *bounds, real const *t, real
     }
 }
 
-// score 9 fast (was 12 fast on the earlier base; 16 fast, 13 full before that): only the mode 1 exit differs: retail
-// tests `jne` to the shared false exit and falls into its own `mov al, 1`
-// return, ours jumps back to case 0's identical return and falls into the false
-// exit. The fraction multiplies last only when it is written first (g*s*f and
-// s*g*f compile as g*f*s, 16). Tried: a result flag for the whole switch 154;
-// `if (mode == 1) return true` 16; `return mode == 1` 20; break to a return
-// false after the switch 18; one shared `return true` after the strength block
-// 16; the fraction inlined 73 or declared before the strength 26. The old
-// `(void)&` parameter line changed nothing (the marker keeps them on the stack).
-// b14K (11-17) walk against retail, fast build on r847: every other statement matches (case 0 call, the case 2 and 3
-// stores, the strength block 0x29a10-0x29ad8, the jump table); the 9 is the mode 1 tail alone: retail 0x29adb
-// `cmp esi, 1; jne 0x29ae6` falls into its own `mov al, 1; pop esi; ret` (0x29ae0) and shares the false exit with the
-// `ja` at 0x29914, ours branches `je` back to case 0's identical return (0x29943). Retried on r847: `if (mode == 1)
-// return true; goto failed` 9; `if (mode == 1) return true; return false;` and `if (mode != 1) return false; return
-// true;` 8 (but `cmp; sete al` with a private false exit for default, not retail's jne form); `return mode == 1` 16;
-// the strength test inverted (`if (strength == 0.0f) {...}` first, then the block) 48. No change kept.
-// Matched in a full build with stand-in SDK headers (was 9): the cases break to ONE return true behind the switch.
-// Retail's mode-1 tail (cmp esi,1; jne) falls into its own return-true block, i.e. the original return-true block is
-// the last one in source order; the other returns are epilogue copies at fall-through ends.
 // @retail 0x298f0 standard
 bool __stdcall function_298f0(long mode, real const *bounds, real const *t, real *out, long unused)
 {
@@ -2350,13 +2328,6 @@ void function_144f0(short stage, long fallback, long tag, short fallback_index, 
 void function_0224f0(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
 dword function_1cc30(long index);
 dword __cdecl function_131fc0(real alpha);
-// MATCH (was 14), m3 lane 11 r205. Retail's frame keeps the bitmap width below the height (homes
-// 0x10/0x14), which the two dimensions give as one point2f. The texture-coordinate products follow
-// the operand ranks of the source loads: the top edge's two v products load the coordinate first and
-// the bottom edge's two load the saved inverse height first, so the bottom coordinate's load has to
-// rank below the named inverse height and the top one above it. Each u written as
-// `source[k] * (1.0f / size.x)`, with the four half-extent products of the default destination in
-// parentheses, gives those ranks. The earlier score notes are in git history.
 // @retail 0x2a8d0
 void __stdcall function_2a8d0(long tag, long bitmap_index, real const *source,
     real const *destination, long arg_af5a49, color3f const *color,
@@ -2623,8 +2594,6 @@ static inline void texture_corner_rotate(real x, real y, real cosine, real sine,
 }
 
 // draws two rotated, scaled layers of a bitmap tag over the viewport
-// MATCH (was 54): (real)cos/(real)sin trig calls align the 81-node scheduling window, and the plain inline
-// real-returning half step inserts the conversion node that gives retail's 4-cycle x87 fmul-to-fstp spacing.
 // @retail 0x29b00
 void __stdcall function_29b00(long tag, long first_bitmap, real first_alpha,
     real first_angle, real first_scale, long second_bitmap, real second_alpha,
@@ -3551,9 +3520,6 @@ void function_147af1(long first, long second, c_render_window *window);
 struct s_2f800_view;
 void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out);
 
-// MATCH (was 8): the frame counter and the flag live in storage whose address retail takes, so
-// their stores keep their place among the other render-global stores and block copies; they are
-// written through their own addresses here for that (the full check loses nothing).
 // @retail 0x2ba10
 void function_2ba10(s_2f970_view const *view, long cluster, long player,
     byte const *camera, bool enabled, long leaf, bool invalid, vector3f const *sky_color,

@@ -110,8 +110,6 @@ public:
 void function_188180(long tag_index, long object_index, long index, long variant, c_type_47f957 material,
 	point3f const *point, vector3f const *forward, long effect_value, s_location const *location, real scale);
 
-// MATCH (was 6): 0x188180's point and forward, its two register arguments, come after the material: the call sets its
-// arguments up from the last to the first.
 // @retail 0x247070
 void function_247070(s_object_246eb0 const *particle, s_particle_impact const *impact, long definition_index, long tag_index)
 {

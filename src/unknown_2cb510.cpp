@@ -56,8 +56,6 @@ long function_2cbbf0(s_deflate_stream *stream);
 
 /* packs source_size bytes of source into destination at the given level;
    destination_size holds the room on entry and the packed size on return */
-// score 44: only the calls to the stubs differ; retail passes 0x2cb640 the version, window bits and stream in
-// EAX/ECX/EDX and 0x2cb960 the stream in EBX. BLOCKED-BY 0x2cb640, 0x2cb960.
 // @retail 0x2cb510
 long __stdcall function_2cb510(byte *destination, long *destination_size, byte const *source, long source_size,
 	long level, block_allocate allocate, block_free release, void *opaque)

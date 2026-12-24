@@ -1229,20 +1229,6 @@ struct s_object_list_208070
     long unknown8;
 };
 
-// Matched in a full build with stand-in SDK headers (was 21): the value pointer is passed to 0x2099f0 through a
-// reference-bound local (`kept`), as in 0x2090a0; 0x2099f0 is unchanged, so the BLOCKED-BY 0x2099f0 reading does
-// not hold here either.
-// Before:
-// score 21 (was 47): the two record pools are loaded in the opposite order, so the pointer of the
-// second pool is read before the first one's. In the initialize arm retail forms the global value
-// pointer (ebx) before reading the expression; in the retain arm it masks the list index before
-// loading the pool (into eax). Tried: a word list index 21 (retail's 361 bytes, movzx); a pool
-// base local 21; pointer arithmetic on the pool data 21; the expression index in a local after
-// the value pointer 21; the initial expression node in a local 21. Both are register choices (the
-// one extra byte is ours loading the object list pool into ecx, not eax): an inline helper for the
-// value pointer 21; the retain arm's increment without the list pointer local 22 (the dead lea then
-// gains +4), or through an inline list getter 22; the arms swapped (if (!initialize)) 59; the value
-// pointer chosen by if/else 68; the return value as a call to function_209bc0 73 (not inlined).
 // @retail 0x208070
 void __stdcall function_208070(short function_index, long thread_index, bool initialize)
 {
@@ -1299,22 +1285,6 @@ extern s_type_f4462a const g_44b0d8 = { _hs_type_passthrough, 2, function_208070
 extern long g_4686c0;
 long function_16b990(s_record_pool *data, long index);
 
-// Matched in a full build with stand-in SDK headers (was 4): the result pointer is taken after the frame size is
-// cleared and passed through a reference-bound local; 0x2099f0 is unchanged (this replaces the BLOCKED-BY 0x2099f0
-// parameter-order reading for this function).
-// Before:
-// score 5 (was 5): retail forms the value pointer (ebx) before it reads and pushes
-// the initialization expression; ours reads the expression first. BLOCKED-BY 0x2099f0:
-// with its parameters in the order (thread, expression, result) at the definition and
-// every call, and the expression read at the call, this matches (and so does 0x208070).
-// Tried here: the expression read at the call 72; a result pointer local after the
-// resets 72, before them 72, with the expression in a local after them 72; the value
-// as a field pointer 72.
-// Expression preload precedes resets/destination setup. Allocated record
-// reference 5; native value reference 6; unsigned expression bits 5; thread
-// rereads 130; size memset 88; script-index memset 12; unsigned allocated
-// index 5; external thread reference 5.
-// score 4 (was 5): the script index reset before the expression read (found by the permuter).
 // @retail 0x2090a0
 void function_2090a0(void)
 {

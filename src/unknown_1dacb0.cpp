@@ -1088,8 +1088,6 @@ c_type_709360 s_graph_tag::animation_find(long mode, long weapon_class, long wea
 	return result;
 }
 
-// MATCH (was 812): the walk in the shape of 0x1dc790 (one step ahead of the loop, a found flag, one return), with the
-// search 0x1dd560 built with LTCG, so its callers know that it writes nothing.
 // @retail 0x1db170
 c_type_709360 s_graph_tag::animation_get(long mode, long weapon_class, long weapon_type, long set, long *found_mode,
 	long *found_weapon_class, long *found_weapon_type)
@@ -1157,8 +1155,6 @@ c_type_709360 s_graph_tag::animation_get(long mode, long weapon_class, long weap
 	return result;
 }
 
-// MATCH (was 812): the walk in the shape of 0x1dc790 (one step ahead of the loop, a found flag, one return), with the
-// search 0x1dd560 built with LTCG, so its callers know that it writes nothing.
 // @retail 0x1dbc80
 c_type_709360 s_graph_tag::overlay_get(long mode, long weapon_class, long weapon_type, long set, long *found_mode,
 	long *found_weapon_class, long *found_weapon_type)

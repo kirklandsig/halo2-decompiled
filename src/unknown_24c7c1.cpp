@@ -554,41 +554,6 @@ void function_24ce9d(long left, long top, short_rectangle2d *bounds, short_recta
 /* draws a local player's HUD messages: the scripted message at the top,
    the list of messages, then the timed message and the status text at the
    bottom */
-// Earlier 2 (was 2, before the match): in the whole image the two reloads ahead of the message sort (0x24d323) come out as the player's
-// byte offset into EDI and then the player pointer into ECX; retail loads ECX first. Both reduced images give retail's
-// order from this same source, and the function has gone in and out of its match between rounds with no change here.
-// Reading: reloads of values kept in memory are placed in ascending order of their lifetime numbers; the offset
-// (`index * 0x4e0`, shared by the two player lookups) is a compiler temporary whose number is taken over from
-// temporaries released by code compiled earlier, `player` is a named local, so which of the two is lower follows what
-// is built ahead of this function, not this body. M3 lane 8 r297 (plain checks on the whole image, control 2; all 21
-// other functions of this file MATCH each time): the state pointer declared first and `player` formed from it (the
-// spelling of 0x24cdd8) 139 (1891 B); `count` declared ahead of `player` 21; the state pointer declared first with
-// `player` still through the getter 2 (same code); 0x24ce9d defined ahead of 0x24cedf (retail's address order) 2
-// (same code); every definition of this file in retail's address order, with prototypes for the three callees then
-// defined after their callers, 2 (same code, the 21 others still MATCH). No form of this body is a lead.
-// M3 lane 2 r223 (plain checks on the whole image, control 2; 0x24ce9d and 0x24cedf MATCH each time): the status
-// block reading the message block's `player` with no second lookup 537 (1861 B); `count` as `split_screen ? 3 : 4` 477
-// (1886 B); the height as the text height clamped at zero (`if (height < 0) height = 0;`) 450 (1887 B); the text height
-// added to `top` inside the message block with no `height` local 485 (1883 B); `player` looked up ahead of the split-screen
-// test 508 (1895 B). No lead.
-// M3 lane 15 r241 (plain checks on the whole image, control 2; 0x24ce9d and 0x24cedf MATCH each time): `player` declared
-// at the top of the function and assigned where it is now 2 (same code); declared at the top of the drawing block 2
-// (same code); the status block in its own braces 2 (same code); `height` declared at the top of the drawing block 500
-// (1885 B); the status block assigning its lookup to `player` again (no second local) 120 (1889 B). No lead.
-// M3 lane 5 r346 (plain checks on the whole image, control 2; 0x24ce9d, 0x24cedf and 0x185be0 MATCH each time): the
-// message sort ahead of `top += height` 12; `count` declared after the three message flags 115 (1890 B, first +0x15);
-// the status block's player lookup after its game-time read 330 (1883 B, first +0x12); a `messages` pointer local
-// for the sort and the loop 2 (same code); the status block's lookup through the block's state pointer
-// (`&hud->players[local_player_index]`) 516 (first +0x5). This round's two shared helpers (other files) move it with
-// no change here: it matched with the option-less write helper declared in async.h, read 2 again once the rotation
-// helper was declared in vector_products.h as well, and matches with both in headers of their own. A layout effect
-// each time, not this body. No lead.
-// M3 lane 16 r298 (plain checks on the whole image, control 2; 0x24ce9d, 0x24cedf, 0x185be0 and 0x1c4590 MATCH each
-// time): both player lookups written as `&g_5023f4->players[local_player_index]` in place of the getter 2; the status
-// block's player declared at the drawing block's top and assigned where it is now 2; no state pointer local, the state
-// read through its global at each use 2; `height` as a short 2 (these four the same code as main's); `count` as
-// `4 - split_screen` 477 (1886 B, first +0x15); the count step as `count -= split_screen;` 286 (1888 B, first +0x12).
-// A larger change elsewhere (0x10b850's helper form, three helpers moved to shared headers) leaves it at 2. No lead.
 // @retail 0x24cf66
 void function_24cf66(long local_player_index)
 {

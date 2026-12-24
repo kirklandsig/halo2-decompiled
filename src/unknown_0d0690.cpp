@@ -37,8 +37,6 @@ PRIVATE __forceinline real pinned_real(real const &value, real minimum, real max
 	return value;
 }
 
-// Matched with 0x131c20 taking its result first (result, a, b, flags, t): retail forms the `&color` pair in ecx
-// and copies it to edi, which only that order gives; 0x131c20, 0x131d60 and 0xc0c80 stay matched.
 // @retail 0xd1a30
 long __stdcall function_d1a30(long ignore_object_index, point3f const *point, s_sky_surface_record *record)
 {
@@ -600,9 +598,6 @@ static inline void unpack_point(byte *data, long index, point2f *point)
 	point->y = dequantize16(p[1]);
 }
 
-// score 4 (was 4): in the compressed branch retail reads the triangle's b and
-// c indices in the other order, so the two unpacked points land in the other
-// pair of SSE registers and u and v swap registers.
 // @retail 0xd2bf0
 void function_d2bf0(s_mesh *mesh, long triangle_index, real u, real v, real *out_a, real *out_b)
 {

@@ -422,11 +422,6 @@ void *__fastcall function_31bc70(void *arg_0);
 // second capsule's radius; each of the three contacts found keeps its id
 // from the owner while it lies within the tolerance and is added to the
 // results, and gives its id back when it no longer does
-// Matched (was 1): the function itself is unchanged; the shared helpers take their dot
-// products through dot_2f28f0, sum_2f28f0 reads its argument through a pointer, the frame's
-// axes are named once and scaled vectors come from scaled_2f28f0. With the helpers in this
-// shape the second weight loop's store is `[cursor + offset]` as in retail. The store order
-// depends on the whole inlined body: recheck this function after any change to the helpers.
 // @retail 0x2f3030
 void indexed_2f28b0::function_2f3030(body_2f28f0 const *a, body_2f28f0 const *b, input_2f3030 const *input, results_2f3030 *results)
 {

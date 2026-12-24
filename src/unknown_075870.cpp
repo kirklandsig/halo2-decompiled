@@ -125,23 +125,6 @@ long network_observer_find_channel(s_network_observer *observer, long owner, lon
 	return result;
 }
 
-// score 1 (was 1): retail rereads the owner from the stack as a dword in the
-// loop (mov ecx, dword ptr [esp + 0x18]); ours reads only its low byte
-// (mov cl, byte ptr [esp + 0x18]). Retail's registers are observer = edx,
-// address = ebx (all three callers load ebx = address and push the owner, 3);
-// without volatile the compiler instead gives the owner ebx and the address
-// the stack (10), and the loop then copies the address stack slot into esi.
-// Reading it into a local or through an inline function gets a dword read,
-// but into esi and then copied to ecx (37 or worse). Casts and a volatile read
-// at the use stay at 1; the 600 s permutation run found no improvement.
-// Also tried (f1A, 2026-11-03), all without volatile: early `return i` (46),
-// `unsigned long owner` (10), channel pointer first (33), one && chain with the
-// machine copy before it (17), do-while with early return (46). The volatile
-// stays only because it lowers 10 to 1; it does not match.
-// Permuter (25 min on r660, about 1100 variants): nothing below 1.
-// Matched in a full build with stand-in SDK headers (was 1): owner is declared before address and is a plain long
-// (no volatile). The two tie in register priority and the later parameter wins ebx, so the order of the declaration
-// decides it; the three calls in unknown_1967d0.cpp pass (observer, 3, address).
 // @retail 0x75d30
 long network_observer_find_channel_by_machine(s_network_observer *observer, long owner, const s_session_machine_address *address)
 {
@@ -1335,21 +1318,6 @@ static __forceinline long observer_round(real value)
 	return real_to_long(value);
 }
 
-// Matched in a full build with stand-in SDK headers (was 7): the burst limit is the product read through a
-// reference-bound local, and the larger of it and the minimum is named before the clamp.
-// Before:
-// score 7 (was 7): the differing instructions are in the last clamp. The checker also
-// lists relocated calls and trailing padding while the function differs. Retail forms
-// lea ecx, [ebp + 1]; imul ecx, eax and loads the minimum burst afterwards;
-// ours loads the minimum into ecx first, then inc ebp; imul eax, ebp. Swapping
-// the multiply operands, folding intervals + 1 into the product, or reading
-// the minimum inline all give 7; reversing the max direction gives 9.
-// Permuter (25 min on r660): best 5, only with config fields read as short where they are long (a behaviour
-// change); not kept.
-// Round 422: elapsed interval count 50; reuse the burst floor local 7; rounded floor
-// conditionals 7; cap selected in the call argument 36; configuration at the last
-// floor 7, configuration local per phase 86; two caps then their maximum 59;
-// named updated penalty 37. The product still lands in EAX.
 // @retail 0x79850
 void function_79850(s_network_observer *observer, long index)
 {
@@ -1909,9 +1877,6 @@ void function_79480(s_network_observer *observer)
 	observer->value4f38 = now;
 }
 
-// Matches with `interval` declared first and the received bytes added in place (the permuter found it): retail
-// loads received_bytes into ebp before it reloads ebp with sample_time. The earlier volatile read of received_bytes
-// (6) is gone.
 // @retail 0x79660
 void function_79660(s_network_observer *observer, long index, long bytes, long delay, long stream_delay)
 {
@@ -2108,12 +2073,6 @@ static inline bool observer_session_b_get(c_class_58d20 **session)
 	return result;
 }
 
-// Matches. Retail inlines the session getters 0x59670 and 0x596a0 here (0x78bf2-0x78c33), as the copies above;
-// the callback flag compares carry casts for retail's cmp reg8, [channel+2] / [channel+3]; the tolerance is an if/else
-// (retail's branch); `i = 0` is set before the second loop's pointer (0x78c77). Retail passes the stack slot of the
-// rounded, unclamped value as the sort's third argument (0x78dbe), which the sort (0x13de30) ignores: here the rounded
-// value is clamped in place in `limit`, and `maximum` in its own block shares that slot. The plain form (`maximum` the
-// rounded value and `limit` the clamped one, without the block) gives 99.
 // @retail 0x78ac0
 void function_78ac0(s_network_observer *observer)
 {
@@ -2293,8 +2252,6 @@ static __forceinline long function_779f4(s_network_statistics *arg_0)
     return observer_round(local_0);
 }
 
-// Matched: the raised budget is summed through a reference in each arm of the flag test, so the flag is tested
-// before the 0x140 word loads (retail's head-merged load and AL flag); written as one `+=` the flag took BL.
 // @retail 0x779f0
 void network_observer_update_channel_budgets(s_network_observer *observer)
 {
@@ -2444,41 +2401,6 @@ void __stdcall function_78880(void *p)
 void link_connection_connect(s_type_99af70 const *address, s_link_connection *connection, bool initiator);
 long function_75890(long time);
 
-// Matched in a full build with stand-in SDK headers (was 8): the attempts count is read through a reference bound
-// before the two time stores, and the channel's address is passed through a reference-bound local.
-// Before:
-// score 8 (was 160; was 180 before that; the text up to the b15A paragraph describes the old 160 layout, which the
-// `due` form below removed): no behaviour difference found. The prologue and the
-// state-2/5/9 setup now match (retail reads observer->configuration separately in
-// each branch). Still differs: retail has three separate copies of the
-// forget_address(false, 0) + set_channel_state(1) tails (0x77840, 0x778ca, 0x778ec)
-// laid out after the state-3 return, and the cooldown test as cmp/setge/test/je
-// (0x77896); ours merges the three tails into one at the end, and the loop at
-// 0x777e1 gets a 3-byte pad here. Tried: bool local for the cooldown test, a g-off
-// forceinline helper for it (both 180, no setge), a goto to one shared tail (175,
-// more merging), connect state as ternary (180, lea eax+eax+6 instead of retail's
-// mov eax,6 / mov eax,8) vs two calls (152 before the configuration change),
-// reordering the state-2/connect/out-of-range blocks (152, same layout).
-// Permuter (25 min on r663): 9 below its own baseline, only by duplicating the owner loop with channel_may_send's
-// arguments swapped in the copy (a behaviour change); not kept.
-// b15A (11-17) walk against retail, fast build on r848: every statement, offset and branch sense agrees; no behaviour
-// difference. The three tails stayed merged under every spelling (inline give-up helper, goto, `this`, casts: all 160,
-// 627 bytes). What retail shows is a `setge al / test al, al / je` after the 0x75890 call (0x77896): a bool with two
-// definitions, the cooldown compare and a constant false from the out-of-range arm (forget + state 1, own epilogue at
-// 0x778ca). `bool due;` set by `due = function_75890(time) >= delay` in range, and by `due = false` after the arm's
-// forget + state 1 out of range, then `if (due)` over the state-2 and connect arms: 657 bytes, score 8; the arms'
-// layout (0x77840, 0x778ca, 0x778ec, the 6/8 call at 0x7791f) is retail's. Left: ours loads attempts (mov ax) before
-// xor ecx / the time98 and time9c stores where retail stores first (0x77862-0x77874: also tried the stores swapped,
-// chained, attempts in a local), and the connection reload goes to eax with the lea after its push where retail uses
-// ecx and lea before push ecx (0x77900-0x77909: also tried an address local, connection fetched at the call 218).
-// Tried: if/else state local 188 (599), `next = 6; if (state != 5) next = 8` 187 (600), `if (!due) return;` 8.
-// Round 135 (m3 lane 9, fast with 0x75da0 and 0x76a40): the two timer stores through
-// `observer->channels[channel_index]` 113 (710 bytes); the forget + state 1 pair as an inline helper used at both sites
-// 8 (same code); `due` started false at its declaration 8 (same code); the owner loop as an inline helper returning
-// whether an owner wants the channel, tested in one condition with the attempts test, 320 (539 bytes); the two stores as
-// one 8-byte memset 123 (620 bytes: the stores now precede the attempts load as in retail, but the memset takes its own
-// address temp and zero, so `cmp ax, cx` becomes `test ax, ax` and the out-of-range arm loses the shared zero).
-// The other matched callers of 0x88220 (0x785d0, 0x94b40) set the address up last, so no parameter-order evidence.
 // @retail 0x776a0
 void s_network_observer::function_776a0(long channel_index)
 {

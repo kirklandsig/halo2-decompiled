@@ -473,44 +473,6 @@ inline real item_real_random_range(real lower, real upper)
 	return ((upper - lower) * ((real)(*seed >> 16) * (1.0f / 65535.0f)) + lower);
 }
 
-// score 2 (was 2): frame 0x14 and retail length agree; the final x87 add
-// follows the third owner-field load, where retail puts it before that load.
-// Earlier: writing the product before the lower bound fixed the other x87
-// scheduling differences.
-// Earlier 6 (was 6): the three x87 instructions around the effect call's argument
-// pushes are still one slot early here (the fxch st(1) after the first push 0,
-// the delay spill before the tag-index load and the fstp st(0) before the push
-// eax); this round found no lower form of the argument setup
-// Earlier 6 (was 6): the argument setup still keeps the fxch st(1) after the first
-// push 0, the delay spill before the tag-index load and the fstp st(0) before the
-// push eax; this round added no lower form (the owner's field order, the delay
-// expression's spelling and the source permuter leave the three x87
-// instructions where they are)
-// Earlier 6 (was 6): the effect call's argument setup has three x87
-// instructions one slot earlier in ours: the fxch st(1) before the first push 0,
-// the delay spill before the tag-index load and the fstp st(0) before the push
-// eax; the x87 sequence, the argument registers and the owner struct's stores
-// all match
-// Product-first range span/sample/offset named subsets 1..7: 2/76/76/61/61/61/61;
-// scalar offset accumulator 61. Original range producer and complete body restored;
-// frame 0x14 and last add/third owner-field load scheduling remain.
-// b14E (11-17) walk against retail, fast build on r847: the body matches retail statement by statement (both ITEM_GET
-// reloads, the seed store, the owner stores in the order unknown4/unknown0/unknown8, the 0.0f/NULL pushes). The one
-// difference is 0x10d583 `fadd st(1)` (the delay's final add), which retail issues between the c4 field load (0x10d57d)
-// and the c2 load `mov cx` (0x10d585); ours issues the c2 load first. Tried, same 2: each field read through
-// ITEM_GET(item_index) (the loads fold into one pointer); `owner` declared before `delay` or before `owner_item`;
-// `location_c2` as word; the helper returning `lower + span * sample`. Worse: the c2 copy before c4 (5, register
-// assignment changes), brace-initialising the owner {c4, c8, c2} (6, c4 loaded first), the helper with a named sample
-// local (76, SSE). No behaviour difference found against retail.
-// existing full random-range helper with the item seed 76; existing slot sample feeding the product-first
-// range 29; existing normalized sample with the explicit seed 29; existing integer draw with the original
-// normalization 2; existing object getter for the post-draw owner source 2; existing object getter for both
-// independently observed items 2; existing bounds type for the adjacent delay endpoints 2; owner source
-// scoped to filling its packet 2. The integer draw, object lookups, bound pair and packet scope preserve the
-// same two instructions. The normalized draws move other instructions, and the full range helper grows the
-// body. Opening executable source restored.
-// Matched in a full build with stand-in SDK headers (was 2): item_real_random_range returns its sum inside one pair
-// of parentheses, which puts the delay's last fadd before the field load as in retail.
 // @retail 0x10d4e0
 void function_10d4e0(long item_index)
 {
@@ -682,11 +644,6 @@ static __forceinline void item_support_plane_10cf80(s_item &item, plane3f &plane
 	}
 }
 
-// MATCH: machine 3 lane 1 r224's held form. The support-plane query (both arms, the in-place transform and d) is a
-// file-local inline helper taking the item and the plane by reference; random_unit_vector takes (seed, result) at its
-// definition, every declaration and every call, as retail's call setups show (EAX before EDX); the spin axis goes
-// through cross3f and the angular sum through vector3f_add. It was held because the plain check lost layout flippers;
-// on batch 582 it loses none (0x24cf66 now matches).
 // @retail 0x10cf80
 void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effect)
 {

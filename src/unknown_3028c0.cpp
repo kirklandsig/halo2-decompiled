@@ -96,38 +96,6 @@ public:
 	void function_3028c0(input_3028c0 const *input_, long arg_1, long arg_2);
 };
 
-// score 0 (was 42): matched with the cell array bound by a constant reference
-// (retail forms its address early in its own register), the scale splatted
-// first in each product, both differences taken before either product, and the
-// three clears made just before the call.
-// Before, 42 (was 42): header/argument registers and early zero carrier still differ.
-// Earlier allocation: the walk's last field is cleared before the direction
-// the walk's last field is cleared before the direction
-// is built, the direction and the segment's start are multiplied with the
-// vector first, and the grid's origin is read once for both ends. What is
-// left is the two call arguments, which retail pushes late and ours still
-// pushes at the top.
-// Further trials from 42: ordered scalar clears 45; scale-first direction
-// 45; endpoint deltas 45; reversed declarations 45; stored scale 45;
-// shared splat 60; renamed locals 45; both pointers 45; staged segment
-// members 45; inline/force-inline byte accessor diagnostics 42/45 (removed).
-// Further trials: collector reference/pointer fields 42; input reference 42;
-// broadcast scalar reference 42; referenced scalar load 55; whole-block
-// memset 74; zero aggregate 92; value-parameter scalar load 91; inherited
-// walk method 42. Opening body retained.
-// Further trials: sum by value 40; staged sum 42; vector sum result 56;
-// direct splat 65; forced inline math 42; whole query initializer 48;
-// sum through output 44; size preference 121; value sum with late clears 43.
-// Further trials: segment before direction 48; translations before length
-// 47; length after segment 48; shared direction value 48; shared origin
-// value 64; direction with early translations 50 or late length 46; both
-// shared values with late length 63. Header/cells registers and late pushes
-// still differ; the opening zero-store and arithmetic forms are retained.
-// Late final clear 45; late clear chains 45/45; paired library clear 44;
-// member-one chain 44; both chains 47; scale before reciprocal 51;
-// scale first plus late clear chain 54.
-// Cell-size value 49; origin field reference 57; both 65; segment initializer 42;
-// cell/segment 49; origin/segment 57; cell/origin/segment 65; cell-size reference 42.
 // @retail 0x3028c0
 void walker_3028c0::function_3028c0(input_3028c0 const *input_, long arg_1, long arg_2)
 {
