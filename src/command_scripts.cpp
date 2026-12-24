@@ -124,7 +124,7 @@ struct s_cs_datum
 	long animation_mode;
 	byte unknown98;
 	bool is_throw_prepared;
-	short unknown9a;
+	short grenade_throw_selector;
 	byte grenade_target[0xac - 0x9c];
 	bool is_follow_pending;
 	byte unknownad[3];
@@ -391,7 +391,7 @@ long command_script_allocate(long script_index, long thread_index)
 		cs->alert_limit = 10;
 		cs->animation_name = NONE;
 		cs->animation_mode = NONE;
-		cs->unknown9a = NONE;
+		cs->grenade_throw_selector = NONE;
 		command_script_clear_follow_target(cs_index);
 	}
 
@@ -1574,7 +1574,7 @@ void command_script_apply_controls(long actor_index)
 			if (cs->is_firing)
 			{
 				actor->has_point_target = true;
-				actor->unknown490_point = look_point;
+				actor->requested_target_position = look_point;
 				actor->ignores_visibility = true;
 				actor->firing_override_flags[2] = true;
 			}
@@ -1910,11 +1910,11 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 				unit_give_grenades(actor->unit_index, *(short *)(grenade_settings + 4), 1);
 				cs->is_throw_prepared = false;
 				*(s_path_node_position *)cs->grenade_target = target_point->point;
-				cs->unknown9a = 0;
+				cs->grenade_throw_selector = 0;
 				short throw_selector = command->selector;
 				if (throw_selector >= 0 && throw_selector < 3)
 				{
-					cs->unknown9a = throw_selector;
+					cs->grenade_throw_selector = throw_selector;
 				}
 				order_state->remaining_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * 2.f);
 				success = true;

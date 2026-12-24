@@ -3631,7 +3631,7 @@ struct s_damage_event
 	long definition_index;
 	dword flags;
 	s_damage_owner owner;
-	long unknown14;
+	long owner_object_index;
 	long unknown18;
 	s_location location;
 	point3f position;
@@ -3649,8 +3649,8 @@ struct s_damage_event
 
 struct s_small_index;
 void damage_event_initialize(s_damage_event *data, long definition_index);
-void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short unknown0c, short region_entry_index,
-	vector3f const *unknown14);
+void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short hit_region_index, short region_entry_index,
+	vector3f const *impact_normal);
 long object_get_root(long object_index);
 short havok_component_main_body_index(const s_small_index *data);
 long physics_model_get_body_material(long tag_index, long body_index, short *material_index);
@@ -3741,7 +3741,7 @@ bool __stdcall unit_action_smash_obstacle_update(long unit_index, long type)
 							damage.scale = 1.0f;
 							object_get_damage_owner(unit_index, &damage.owner);
 							damage.definition_index = unit_tag->unit.boarding_melee.obstacle_smash_damage.tag_index;
-							damage.unknown14 = unit_index;
+							damage.owner_object_index = unit_index;
 							damage.position = unit_center;
 							damage.origin = unit_center;
 							damage.direction = direction;

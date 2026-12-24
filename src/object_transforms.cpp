@@ -729,7 +729,7 @@ void __stdcall object_apply_function_animations(long object_index, s_render_mode
     {
         s_graph_tag *graph = graph_tag_get(state->graph_tag_index);
         short index = iterator.next_index + 1;
-        if (index >= graph->unknown44_count)
+        if (index >= graph->function_animation_count)
             break;
         iterator.next_index = index;
         s_graph_element44 *entry = &graph->function_animations[index];

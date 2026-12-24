@@ -45,7 +45,7 @@ struct s_view_fog_state
 	real flat_amount;
 	long sheets_tag_index;
 	byte field_70[0x28];
-	bool field_98;
+	bool draws_sheets_early;
 	byte field_99[3];
 	long plane_tag_index;
 	byte field_a0[0xc];
@@ -158,7 +158,7 @@ void fog_state_compute_for_view(long cluster_index, byte *output, point3f const 
 				fog->draws_layers_with_plane = true;
 		}
 		if (fog->sheets_tag_index != NONE)
-			fog->field_98 = (bool)((s_fog_tag_flags *)g_tag_instances[fog->sheets_tag_index & 0xffff].bytes)->draws_sheets_early;
+			fog->draws_sheets_early = (bool)((s_fog_tag_flags *)g_tag_instances[fog->sheets_tag_index & 0xffff].bytes)->draws_sheets_early;
 		g_fog_gamma_weight = fog->gamma_weight;
 		g_fog_gamma = fog->target_gamma;
 	}

@@ -34,7 +34,7 @@ void prop_mark_unreachable(long prop_index, long actor_index, bool unknown);
 struct s_invite_data
 {
 	long unknown0;
-	long unknown4;
+	long prop_index;
 };
 
 // Counts down the time left to reach the target.
@@ -221,7 +221,7 @@ short __stdcall actor_behavior_stalk_invite(long actor_index, long leader_index,
 	long count = 0;
 	s_actor_view *actor = actor_get(actor_index);
 
-	data->unknown4 = ((s_slot_12 *)slot)->prop_index;
+	data->prop_index = ((s_slot_12 *)slot)->prop_index;
 	if (actor->clump_object_index == NONE)
 		goto done;
 	{

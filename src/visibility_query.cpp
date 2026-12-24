@@ -118,8 +118,8 @@ void visibility_find_clusters_in_sphere(s_visibility_sphere_view *data)
 	sorter.sort_4byte(data->context->order, data->context->count, visibility_cluster_sort_compare, data->context);
 }
 
-/* Each entry has an item index in longs_a, flags from visibility_pack_entry_flags in shorts_b and a
-   cluster mask index or NONE in shorts_d. These queries store zero in longs_c and leave one slot free.
+/* visibility_pack_entry_flags supplies the flags for each item. A cluster mask index of NONE
+   means the item has no mask. These queries store zero in longs_c and leave one slot free.
    frustum_projection.cpp defines the constructor and list operations. */
 class c_entry_list
 {
@@ -127,14 +127,14 @@ public:
 	c_entry_list(long maximum_count);
 	~c_entry_list()
 	{
-		delete[] shorts_b;
-		shorts_b = NULL;
-		delete[] longs_a;
-		longs_a = NULL;
+		delete[] entry_flags;
+		entry_flags = NULL;
+		delete[] item_indices;
+		item_indices = NULL;
 		delete[] longs_c;
 		longs_c = NULL;
-		delete[] shorts_d;
-		shorts_d = NULL;
+		delete[] cluster_mask_indices;
+		cluster_mask_indices = NULL;
 	}
 	void swap(short index0, short index1);
 	bool add(long a, short b, long c, short d);
@@ -142,10 +142,10 @@ public:
 
 	long maximum_count;
 	short count;
-	short *shorts_b;
-	long *longs_a;
+	short *entry_flags;
+	long *item_indices;
 	long *longs_c;
-	short *shorts_d;
+	short *cluster_mask_indices;
 };
 
 /* Each record describes an overlap between two view volumes. Its size is in bytes. */
@@ -501,7 +501,7 @@ void visibility_move_lit_models_first(s_bit_vector_pool *data)
 	long kept = 0;
 	for (long i = 0; i < data->lists[2]->count; i++)
 	{
-		long object_index = data->lists[2]->longs_a[(short)i];
+		long object_index = data->lists[2]->item_indices[(short)i];
 		if (object_index == NONE)
 		{
 			continue;
@@ -691,12 +691,12 @@ void visibility_add_object(s_bit_vector_pool *data, long object_index, short sec
 		bool found = false;
 		for (long i = 0; i < list->count && !found; i++)
 		{
-			found = list->longs_a[(short)i] == object_index;
+			found = list->item_indices[(short)i] == object_index;
 			index = (short)i;
 		}
-		if (!(list->shorts_b[index] & 0x800))
+		if (!(list->entry_flags[index] & 0x800))
 		{
-			short entry = list->shorts_d[index];
+			short entry = list->cluster_mask_indices[index];
 			if (entry != NONE)
 				data->entries[entry][section >> 5] |= 1 << (section & 31);
 		}
@@ -705,9 +705,9 @@ void visibility_add_object(s_bit_vector_pool *data, long object_index, short sec
 			list = data->lists[2];
 			for (long i = 0; i < list->count; i++)
 			{
-				if (list->longs_a[(short)i] == object_index)
+				if (list->item_indices[(short)i] == object_index)
 				{
-					short *flags = &list->shorts_b[(short)i];
+					short *flags = &list->entry_flags[(short)i];
 					*flags |= 0x400;
 					break;
 				}
@@ -718,9 +718,9 @@ void visibility_add_object(s_bit_vector_pool *data, long object_index, short sec
 			list = data->lists[2];
 			for (long i = 0; i < list->count; i++)
 			{
-				if (list->longs_a[(short)i] == object_index)
+				if (list->item_indices[(short)i] == object_index)
 				{
-					short *flags = &list->shorts_b[(short)i];
+					short *flags = &list->entry_flags[(short)i];
 					*flags |= 0x200;
 					break;
 				}
@@ -775,8 +775,8 @@ void visibility_submit_clusters(s_bit_vector_pool const *data)
 	c_entry_list *cluster_list = data->lists[0];
 	for (long list_index = 0; list_index < cluster_list->count; list_index++)
 	{
-		dword geometry_flags = visibility_get_geometry_flags(data, cluster_list->shorts_b[(short)list_index]);
-		long cluster_index = cluster_list->longs_a[(short)list_index];
+		dword geometry_flags = visibility_get_geometry_flags(data, cluster_list->entry_flags[(short)list_index]);
+		long cluster_index = cluster_list->item_indices[(short)list_index];
 		short found_index = ((signed char const *)data->indices)[(short)cluster_index];
 		s_visible_cluster const *cluster = &((s_visibility_bsp *)g_loaded_level_section)->clusters[cluster_index];
 		point3f center;
@@ -812,9 +812,9 @@ void __stdcall visibility_submit_instances(s_bit_vector_pool *data)
 	long list_index = 0;
 	while (list_index < data->lists[3]->count)
 	{
-		long instance_index = (short)data->lists[3]->longs_a[(short)list_index];
+		long instance_index = (short)data->lists[3]->item_indices[(short)list_index];
 		s_visible_instance *instance = &bsp->instances[(short)instance_index];
-		dword geometry_flags = visibility_get_geometry_flags(data, data->lists[3]->shorts_b[(short)list_index]);
+		dword geometry_flags = visibility_get_geometry_flags(data, data->lists[3]->entry_flags[(short)list_index]);
 		point3f const *bounds_center = &instance->center;
 		real view_depth = bounds_center->z * g_render_view_storage.projection.camera.forward.k + bounds_center->y * g_render_view_storage.projection.camera.up.k + bounds_center->x * g_render_view_storage.projection.camera.right.k + g_render_view_storage.projection.camera.position.z;
 		if (!(view_depth >= 0.0f))
@@ -822,7 +822,7 @@ void __stdcall visibility_submit_instances(s_bit_vector_pool *data)
 		if (!(view_depth > 0.1f))
 			view_depth = 0.1f;
 		real screen_size = (instance->radius / view_depth) * g_render_view_storage.projection.scale.y * 2.0f;
-		short cluster_mask_index = data->lists[3]->shorts_d[(short)list_index];
+		short cluster_mask_index = data->lists[3]->cluster_mask_indices[(short)list_index];
 		if (instance->radius < 0.13f)
 			screen_size *= 1.75f;
 		real opacity = (screen_size - 25.0f) * (1.0f / 7.0f);
@@ -836,7 +836,7 @@ void __stdcall visibility_submit_instances(s_bit_vector_pool *data)
 				opacity = unclamped_opacity;
 		}
 		byte opacity_byte = (byte)(long)(opacity * 255.0f);
-		if (!(data->lists[3]->shorts_b[(short)list_index] & 0x800))
+		if (!(data->lists[3]->entry_flags[(short)list_index] & 0x800))
 			geometry_flags |= 0x40;
 		else
 			geometry_flags |= 1;
@@ -847,7 +847,7 @@ void __stdcall visibility_submit_instances(s_bit_vector_pool *data)
 				false, false, false, 0.0f, 0.0f, 0.0f, 0, bounds_center, instance->radius);
 		}
 		else
-			data->lists[3]->shorts_b[(short)list_index] |= 1;
+			data->lists[3]->entry_flags[(short)list_index] |= 1;
 		list_index++;
 	}
 }
@@ -856,10 +856,10 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 {
 	if ((word)list->count < list->maximum_count - 1)
 	{
-		list->longs_a[(word)list->count] = index;
-		list->shorts_b[(word)list->count] = flags;
+		list->item_indices[(word)list->count] = index;
+		list->entry_flags[(word)list->count] = flags;
 		list->longs_c[(word)list->count] = 0;
-		list->shorts_d[(word)list->count] = entry;
+		list->cluster_mask_indices[(word)list->count] = entry;
 		list->count++;
 		return true;
 	}
@@ -906,7 +906,7 @@ void __stdcall visibility_gather_clusters_and_instances(s_bit_vector_pool *data)
 				short index = NONE;
 				for (long j = 0; j < (word)list->count; j++)
 				{
-					if (list->longs_a[j] == cluster_index)
+					if (list->item_indices[j] == cluster_index)
 					{
 						index = (short)j;
 						break;
@@ -920,10 +920,10 @@ void __stdcall visibility_gather_clusters_and_instances(s_bit_vector_pool *data)
 			c_entry_list *list = data->lists[0];
 			if ((word)list->count < list->maximum_count - 1)
 			{
-				list->longs_a[(word)list->count] = cluster_index;
-				list->shorts_b[(word)list->count] = (in_front ? 0x4000 : 0) | flags;
+				list->item_indices[(word)list->count] = cluster_index;
+				list->entry_flags[(word)list->count] = (in_front ? 0x4000 : 0) | flags;
 				list->longs_c[(word)list->count] = 0;
-				list->shorts_d[(word)list->count] = NONE;
+				list->cluster_mask_indices[(word)list->count] = NONE;
 				list->count++;
 			}
 		}
@@ -962,16 +962,16 @@ void __stdcall visibility_gather_clusters_and_instances(s_bit_vector_pool *data)
 				bool found = false;
 				for (long k = 0; k < list->count && !found; k++)
 				{
-					found = list->longs_a[(short)k] == instance_index;
+					found = list->item_indices[(short)k] == instance_index;
 					index = (short)k;
 				}
-				if (!(list->shorts_b[index] & 0x800))
+				if (!(list->entry_flags[index] & 0x800))
 				{
-					short entry_slot = list->shorts_d[index];
+					short entry_slot = list->cluster_mask_indices[index];
 					data->entries[entry_slot][(short)i >> 5] |= 1 << ((short)i & 31);
 				}
 				if (cluster_contains_fog(item->value, g_render_view_storage.view_context.planar_fog_index))
-					data->lists[3]->shorts_b[index] |= 0x400;
+					data->lists[3]->entry_flags[index] |= 0x400;
 			}
 		}
 	}

@@ -88,7 +88,7 @@ void c_voice_observer::play_sound(long player_index, long tag_index)
 			state = g_voice_globals.port_states[controller_index];
 		long mask = 0;
 		if (voice_available())
-			mask = g_voice_globals.unknownEE;
+			mask = g_voice_globals.voice_enabled_mask;
 		if (state != 3 && player_slot_can_use_voice(controller_index))
 		{
 			if (state != 1 && (mask & (1 << player_index)))
@@ -213,7 +213,7 @@ void *voice_get_membership(void);
 dword voice_get_local_player_mask(void);
 bool voice_player_is_in_world(long player_index);
 bool voice_players_on_same_side(long player, long other);
-bool voice_test_unknownF0(long port, long bit);
+bool voice_test_mute_mask(long port, long bit);
 
 // When voice chat considers a remote player dead, play the cutoff sound for local players on the
 // same side if the last radio request was less than 0.3 seconds ago. A mute in either direction
@@ -239,7 +239,7 @@ void __stdcall voice_observer_play_death_cutoff(c_voice_observer *observer)
 			{
 				if ((mask & (1 << local)) && (local_mask & (1 << local)) &&
 					voice_player_is_in_world(local) && voice_players_on_same_side(local, player) &&
-					!voice_test_unknownF0(local, player) && !voice_test_unknownF0(player, local))
+					!voice_test_mute_mask(local, player) && !voice_test_mute_mask(player, local))
 					observer->play_radio_effect(local, 2);
 			}
 			observer->recent_times[player] = 0;
@@ -277,7 +277,7 @@ void __stdcall voice_observer_update_local_talkers(c_voice_observer *observer)
 		}
 		dword enabled = 0;
 		if (voice_available())
-			enabled = g_voice_globals.unknownEE;
+			enabled = g_voice_globals.voice_enabled_mask;
 		for (long local = 0; local < 16; local++)
 		{
 			if ((local_mask & (1 << local)) && (enabled & (1 << local)) && voice_player_is_in_world(local))

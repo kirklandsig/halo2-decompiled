@@ -24,11 +24,11 @@ vector3f *matrix3x3_apply_to_vector(matrix3x3 const *m, vector3f const *v, vecto
 struct s_shape_header
 {
 	long object_index;
-	long unknown04;
-	long unknown08;
-	byte unknown0c;
-	byte unknown0d;
-	short unknown0e;
+	long bsp_key;
+	long surface_index;
+	byte surface_flags;
+	byte breakable_index;
+	short material_index;
 };
 
 /* A segment (origin and vector) with a radius. The tests treat it as a cylinder with flat ends; where round
@@ -244,11 +244,11 @@ PRIVATE inline bool shape_sphere_point(s_sphere const *sphere, point3f const *po
 PRIVATE inline void shape_copy_header(s_shape_header const *source, s_shape_header *out)
 {
 	out->object_index = source->object_index;
-	out->unknown04 = source->unknown04;
-	out->unknown08 = source->unknown08;
-	out->unknown0c = source->unknown0c;
-	out->unknown0d = source->unknown0d;
-	out->unknown0e = source->unknown0e;
+	out->bsp_key = source->bsp_key;
+	out->surface_index = source->surface_index;
+	out->surface_flags = source->surface_flags;
+	out->breakable_index = source->breakable_index;
+	out->material_index = source->material_index;
 }
 
 // Finds the shape in which a point lies deepest. Returns false and leaves the result alone if the point is

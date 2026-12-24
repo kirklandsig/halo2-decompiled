@@ -226,7 +226,7 @@ void __stdcall actor_behavior_suppress_covering_fire_aim(long actor_index, s_slo
 	actor->wants_to_fire = true;
 	actor->ignores_visibility = true;
 	actor->has_point_target = true;
-	actor->unknown490_point = state->point;
+	actor->requested_target_position = state->point;
 	if (weapon_index != NONE)
 	{
 		s_character_weapon_1e *weapon = (s_character_weapon_1e *)actor_get_character_weapon_settings(actor_index, object_get(weapon_index)->tag_index);

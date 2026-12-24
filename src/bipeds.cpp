@@ -872,8 +872,8 @@ void biped_check_long_fall(long biped_object_index);
 bool kill_volume_is_object_inside(long biped_object_index);
 void damage_event_initialize(s_damage_event *data, long definition_index);
 void __stdcall object_get_damage_owner(long object_index, s_damage_owner *owner);
-void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short unknown0c, short region_entry_index,
-	vector3f const *unknown14);
+void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short hit_region_index, short region_entry_index,
+	vector3f const *impact_normal);
 void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
 void object_store_velocities(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity,
 	bool unknown);

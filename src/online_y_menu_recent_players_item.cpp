@@ -24,7 +24,7 @@ long session_active_find_xuid(XUID const *xuid);
 long voice_find_player(long controller);
 bool voice_port_flag0_only(long port);
 bool voice_port_flag1(long port);
-bool voice_test_unknownF0(long port, long bit);
+bool voice_test_mute_mask(long port, long bit);
 bool voice_player_is_speaking(long player);
 bool session_party_has_xuid(XUID const *xuid);
 long session_party_find_xuid(XUID const *xuid);
@@ -75,7 +75,7 @@ void c_y_menu_recent_players_list::v20(c_ui_widget *item, long index)
         long local_player = voice_find_player(controller_index);
         bool has_voice = player != NONE ? voice_port_flag0_only(player) : false;
         bool unavailable = !has_voice || (player != NONE ? voice_port_flag1(player) : false);
-        bool muted = player != NONE && local_player != NONE ? voice_test_unknownF0(local_player, player) : false;
+        bool muted = player != NONE && local_player != NONE ? voice_test_mute_mask(local_player, player) : false;
         bool speaking = player != NONE ? voice_player_is_speaking(player) : false;
         /* blocked marks a game invitation from this player. It takes priority over an outgoing
            friend request, recorded in invitation. */

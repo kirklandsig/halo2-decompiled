@@ -503,9 +503,9 @@ struct s_packed_sta_text
 struct s_packed_pst
 {
 	dword begin;
-	long unknown04_count;
+	long statistic_count;
 	short statistics[64];
-	long unknown88_count;
+	long medal_count;
 	short medal_counts[48];
 	long text_count;
 	s_packed_sta_text texts[64];
@@ -559,8 +559,8 @@ void packed_sta_write(s_sta_source const *source, s_packed_sta *packed)
 	for (i = 0; i < 16; i++)
 	{
 		packed->entries[i].begin = 'bpst';
-		packed_shorts_write(&packed->entries[i].unknown04_count, packed->entries[i].statistics, source->entries[i].statistics, 45);
-		packed_shorts_write(&packed->entries[i].unknown88_count, packed->entries[i].medal_counts, source->entries[i].medal_counts, 32);
+		packed_shorts_write(&packed->entries[i].statistic_count, packed->entries[i].statistics, source->entries[i].statistics, 45);
+		packed_shorts_write(&packed->entries[i].medal_count, packed->entries[i].medal_counts, source->entries[i].medal_counts, 32);
 		packed->entries[i].text_count = 45;
 		for (j = 0; j < 45; j++)
 		{

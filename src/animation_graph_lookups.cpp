@@ -661,7 +661,7 @@ bool animation_graph_next_suspension(s_graph_iterator3c *iterator, s_graph_tag *
 {
 	short index = iterator->next_index + 1;
 
-	if (index < graph->unknown3c_count)
+	if (index < graph->suspension_animation_count)
 	{
 		s_graph_element3c *element;
 

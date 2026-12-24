@@ -82,11 +82,11 @@ struct s_friend
 };
 
 /* An entry of the clan members list: a member of the user's clan, or a player who sent the user a clan
-   invitation. state is the clan rank (clan_rank_get_name), flagsa8 the flags of the online service. */
+   invitation. state is the clan rank (clan_rank_get_name), service_flags the flags of the online service. */
 struct s_friend_player : s_friend
 {
 	long state;
-	dword flagsa8;
+	dword service_flags;
 };
 
 /* The online service reports the clan member's rank in state. */
@@ -710,13 +710,13 @@ void friends_player_set(s_friend_player *player, s_online_player const *source, 
 		player->has_outgoing_clan_invite = true;
 	else
 		player->has_outgoing_clan_invite = false;
-	player->flagsa8 = source->flags;
+	player->service_flags = source->flags;
 	memset(&player->session_id, 0, sizeof(player->session_id));
 	player->title_id = 0;
 	if (!friend_details_get(&player->xuid, &player->details))
 		memset(&player->details, 0, sizeof(s_friend_details));
 	player->state = source->state;
-	player->flagsa8 = source->flags;
+	player->service_flags = source->flags;
 }
 
 /* Gets the name of a clan rank, 0 to 3, where 3 is the leader. */

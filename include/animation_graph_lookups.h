@@ -314,9 +314,9 @@ struct s_graph_tag
 	s_animation *animations;
 	long mode_count;
 	void *modes;
-	long unknown3c_count;
+	long suspension_animation_count;
 	struct s_graph_element3c *suspension_animations;
-	long unknown44_count;
+	long function_animation_count;
 	struct s_graph_element44 *function_animations;
 	long inheritance_count;
 	s_graph_inheritance *inheritance;

@@ -199,12 +199,12 @@ bool c_session_client::session_client_has_request_from(s_session_remote *remote)
 
 // The owner tracks the party in session_a, the match in session_b and the join target in session_c.
 // @retail 0x6de50
-void s_session_owner::session_owner_initialize(long unknown40, long unknown44, void *unknown2c, c_network_game_session *session_a, c_network_game_session *session_c, c_network_game_session *session_b, void *unknown3c)
+void s_session_owner::session_owner_initialize(long out_of_band_sender, long unknown44, void *unknown2c, c_network_game_session *session_a, c_network_game_session *session_c, c_network_game_session *session_b, void *unknown3c)
 {
 	s_session_owner_view *owner = (s_session_owner_view *)this;
 	memset(owner->states, 0, sizeof(owner->states));
 	owner->mode = 0;
-	owner->unknown40 = unknown40;
+	owner->out_of_band_sender = out_of_band_sender;
 	owner->channel_monitor = unknown44;
 	owner->session_list = unknown2c;
 	owner->session_a = session_a;

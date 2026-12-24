@@ -7394,9 +7394,13 @@ identifier	function_247100	particle_emitter_get_rate
 identifier	function_247120	particle_definition_can_interpolate
 identifier	function_247130	particle_system_has_previous_emission
 identifier	function_247140	particle_emitter_update_particles
+identifier	function_24714a	particle_impact_effect_group
+identifier	function_24714b	particle_impact_effect_index
+identifier	function_24714c	particle_death_effect_group
 identifier	function_24714d	particle_get_expiry_tag
 identifier	function_24714e	particle_spawn_response_type
 identifier	function_24714f	particle_birth_effect_index
+identifier	function_247150	particle_child_system_count
 identifier	function_247151	particle_get_child_system
 identifier	function_247152	particle_attachment_name_count
 identifier	function_247153	particle_location_string_ids
@@ -8109,6 +8113,10 @@ identifier	function_277efd	havok_material_get_root_entity
 identifier	function_278005	real_geometric_mean
 identifier	function_278300	havok_release_queued_entities
 identifier	function_278370	havok_bsp_on_contact
+identifier	function_278371	havok_bsp_shape_destroy
+identifier	function_278372	havok_bsp_shape_copy_name
+identifier	function_278373	havok_bsp_shape_set_name
+identifier	function_278374	havok_bsp_shape_get_type_descriptor
 identifier	function_278376	havok_bsp_get_shape_type
 identifier	function_27838d	havok_bsp_get_root_entity
 identifier	function_278575	havok_add_boundary_volume
@@ -8660,6 +8668,7 @@ identifier	function_2a5690	hs_ai_boost_target_priority
 identifier	function_2a56e0	hs_ai_relocate_disabled
 identifier	function_2a5720	hs_ai_replenish
 identifier	function_2a5760	hs_ai_keep_active
+identifier	function_2a57b0	hs_ai_set_unassigned_actor_flag
 identifier	function_2a5800	hs_ai_enable_pursuit
 identifier	function_2a5850	hs_ai_set_team
 identifier	function_2a58a0	hs_ai_query_return_false
@@ -15365,8 +15374,11 @@ identifier	vertex_decode_23ac30	render_model_decode_vertex_position
 identifier	vertex_decode_ranges_23ac30	render_model_expand_vertex_coordinates
 identifier	vertices_309a50	s_havok_hull_builder_vertices
 identifier	view_alpha_1e6fe0	player_hint_get_view_alpha
+identifier	voice_get_unknownEE	voice_read_enabled_mask
 identifier	voice_hears_mask_162de0	voice_listener_has_talker_route
 identifier	voice_talker_heard_162de0	voice_is_talker_audible
+identifier	voice_test_unknownF0	voice_test_mute_mask
+identifier	voice_test_unknownF0_inlined	voice_test_mute_mask_inlined
 identifier	walk_3028c0	s_havok_grid_sweep_state
 identifier	walker_3028c0	c_havok_grid_sweep_walker
 identifier	weapon_get_102e10	weapon_get_unchecked
@@ -15406,6 +15418,7 @@ identifier	writer_2d8f10	c_havok_text_sink
 identifier	zeroed_sizes_31bc90	s_havok_contact_size_reduction
 field	S3TCBlockRGB.color0	first_endpoint
 field	S3TCBlockRGB.color1	second_endpoint
+field	TEXT_WIDGET.unknown34	icon_player_index
 field	bounded_shape_collection.field_10	local_bounds
 field	bounded_shape_collection.field_8	user_value
 field	c_animation_channel.flag0	is_playing
@@ -15443,6 +15456,9 @@ field	c_custom_game_profile_screen.flag_a	is_edit_mode
 field	c_custom_game_profile_screen.flag_b	opens_map_selection
 field	c_emblem_widget.unknown86	sequence
 field	c_emblem_widget.value74	appearance
+field	c_entry_list.longs_a	item_indices
+field	c_entry_list.shorts_b	entry_flags
+field	c_entry_list.shorts_d	cluster_mask_indices
 field	c_entry_table.unknown08	world
 field	c_entry_table.unknown0c	distribution
 field	c_gamertag_select_list.value13a0	memory_unit_change_time
@@ -15833,11 +15849,13 @@ field	c_network_game_session.value5e28	baseline_parameters_version
 field	c_network_game_session.value7420	state_payload
 field	c_network_game_session.value7654	last_sync_reply_time
 field	c_network_game_session.value7658	last_sync_request_time
+field	c_network_game_session.value7660	previous_mode
 field	c_network_reliable_stream.m_unknown05	has_error
 field	c_network_reliable_stream.m_unknown950	last_ack_sent
 field	c_network_reliable_stream.m_unknown954	peer_window_base
 field	c_network_reliable_stream.m_unknown958	is_peer_window_empty
 field	c_network_reliable_stream.m_unknown959	is_send_window_clear
+field	c_network_session_listener.unknown00	join_requested
 field	c_network_squad_browser_screen.value93d	is_search_open
 field	c_network_unreliable_stream.m_unknown05	has_error
 field	c_network_unreliable_stream.m_unknown0c	codec_table
@@ -15878,6 +15896,7 @@ field	c_profile_selection_list_base.field_89	is_edit_mode
 field	c_profile_selection_list_base.field_8a	is_delete_pending
 field	c_profile_selection_list_base.field_8c	cached_edit_index
 field	c_profile_selection_list_base.field_90	selection_callback
+field	c_progress_screen.field_210	string_handle
 field	c_ray_pair_storage.field_8	contact_manager
 field	c_replication_entity_channel.unknown04	child_index
 field	c_replication_entity_channel.unknown08	is_initialized
@@ -16061,6 +16080,7 @@ field	c_y_menu_player_selected_screen.value10e4	has_session_details
 field	c_y_menu_player_selected_screen.value10e5	can_show_presence
 field	c_y_menu_player_selected_screen.value10e6	is_confirmed_contact
 field	c_y_menu_recent_players_list.value88	controller_index
+field	file_reference_data.unknown06	location
 field	hkWorld.pending_114	pending_entity_compactions
 field	input_bit_vectors.v58	view_switch_mask
 field	input_bit_vectors.v5c	shader_switch_mask
@@ -16336,6 +16356,7 @@ field	s_actor_moving.unknown3e4	can_cross_broken_surfaces
 field	s_actor_moving.unknown48b	is_fire_forced
 field	s_actor_moving.unknown4ac	goal_type
 field	s_actor_moving.unknown4ae	can_pass_through
+field	s_actor_moving.unknown4b8_reference	firing_position_reference
 field	s_actor_moving.unknown4cc	arrival_radius_override
 field	s_actor_moving.unknown4e8	is_cover_goal
 field	s_actor_moving.unknown4ec	destination
@@ -16504,6 +16525,7 @@ field	s_actor_view.unknown05c	tracked_prop_indices
 field	s_actor_view.unknown07c	clump_object_index
 field	s_actor_view.unknown084	activity_mode
 field	s_actor_view.unknown086	alert_state
+field	s_actor_view.unknown086_byte	alert_state_low_byte
 field	s_actor_view.unknown088	alert_decay_ticks
 field	s_actor_view.unknown220	is_searching
 field	s_actor_view.unknown221	can_share_sightings
@@ -16572,6 +16594,7 @@ field	s_actor_view.unknown3e0	firing_line_crouch_ticks
 field	s_actor_view.unknown3e4	can_cross_broken_surfaces
 field	s_actor_view.unknown3e8	last_vehicle_charge_time
 field	s_actor_view.unknown3f0	can_reuse_firing_position
+field	s_actor_view.unknown3f1	has_evaded
 field	s_actor_view.unknown3f2	uses_search_areas
 field	s_actor_view.unknown3fe	position_history_index
 field	s_actor_view.unknown400	firing_position_history
@@ -16605,6 +16628,7 @@ field	s_actor_view.unknown488	wants_to_fire
 field	s_actor_view.unknown489	firing_override_flags
 field	s_actor_view.unknown48c	has_point_target
 field	s_actor_view.unknown490	requested_target_point
+field	s_actor_view.unknown490_point	requested_target_position
 field	s_actor_view.unknown49c	target_output_index
 field	s_actor_view.unknown4a0	ignores_visibility
 field	s_actor_view.unknown4a1	wants_weapon_lowered
@@ -17428,13 +17452,24 @@ field	s_collision_bsp_surface_view.field_06	material_index
 field	s_collision_bsp_vertex.field_00	point
 field	s_collision_bsp_vertex.field_0c	first_edge_index
 field	s_collision_damage_entry.unknown7c	material
+field	s_collision_damage_event.owner_object	owner_object_index
 field	s_collision_damage_object.value28	leaf_index
 field	s_collision_damage_object.value2c	cluster_and_bsp
 field	s_collision_edge_cylinder.field_00	object_index
+field	s_collision_edge_cylinder.field_04	bsp_key
+field	s_collision_edge_cylinder.field_08	surface_index
+field	s_collision_edge_cylinder.field_0c	surface_flags
+field	s_collision_edge_cylinder.field_0d	breakable_index
+field	s_collision_edge_cylinder.field_0e	material_index
 field	s_collision_edge_cylinder.field_10	origin
 field	s_collision_edge_cylinder.field_1c	axis_vector
 field	s_collision_edge_cylinder.field_28	radius
 field	s_collision_face_prism.field_00	object_index
+field	s_collision_face_prism.field_04	bsp_key
+field	s_collision_face_prism.field_08	surface_index
+field	s_collision_face_prism.field_0c	surface_flags
+field	s_collision_face_prism.field_0d	breakable_index
+field	s_collision_face_prism.field_0e	material_index
 field	s_collision_face_prism.field_10	plane
 field	s_collision_face_prism.field_20	thickness
 field	s_collision_face_prism.field_24	dominant_axis
@@ -17686,6 +17721,7 @@ field	s_cs_datum.unknown8c	has_pending_animation
 field	s_cs_datum.unknown90	animation_name
 field	s_cs_datum.unknown94	animation_mode
 field	s_cs_datum.unknown99	is_throw_prepared
+field	s_cs_datum.unknown9a	grenade_throw_selector
 field	s_cs_datum.unknown9c	grenade_target
 field	s_cs_datum.unknownac	is_follow_pending
 field	s_cs_datum.unknownb0	follow_target_index
@@ -17795,12 +17831,14 @@ field	s_damage_definition.radius68	shield_bypass_radius
 field	s_damage_definition.unknown44	direct_rider_multiplier
 field	s_damage_definition.unknown48	inner_rider_multiplier
 field	s_damage_definition.unknown4c	outer_rider_multiplier
+field	s_damage_event.field_14	owner_object_index
 field	s_damage_event.field_1c	location
 field	s_damage_event.field_54	scale
 field	s_damage_event.field_7c	material_index
 field	s_damage_event.field_84	attack_category
 field	s_damage_event.unknown04	flag_bytes
 field	s_damage_event.unknown08	owner
+field	s_damage_event.unknown14	owner_object_index
 field	s_damage_event.unknown18	ignored_object_index
 field	s_damage_event.unknown1c	leaf_index
 field	s_damage_event.unknown20	cluster_index
@@ -17874,7 +17912,9 @@ field	s_damage_protection_definition.flag7	prevents_death
 field	s_damage_region_accumulator.field_4_2	vitality_settings
 field	s_damage_region_accumulator.unknown00	region_entry
 field	s_damage_region_accumulator.unknown08	reaction_animation_index
+field	s_damage_region_accumulator.unknown0c	hit_region_index
 field	s_damage_region_accumulator.unknown10	hit_node_index
+field	s_damage_region_accumulator.unknown14	impact_normal
 field	s_damage_region_accumulator.unknown18	base_damage
 field	s_damage_region_accumulator.unknown28	body_damage
 field	s_damage_region_accumulator.unknown2c	constraints_to_break
@@ -17947,6 +17987,8 @@ field	s_decal_projection_settings.field_f4	texture_v_min
 field	s_decal_projection_settings.field_f8	texture_v_max
 field	s_decal_quad_vertex.field_0	position
 field	s_decal_quad_vertex.field_c	uv_and_luminance
+field	s_decal_recent_placement.unknown14	requested_position
+field	s_decal_recent_placement.unknown20	placement_pass_kind
 field	s_decal_vertex_attributes.field_0	color
 field	s_decal_vertex_attributes.field_c	uv_and_luminance
 field	s_decal_vertex_cache_view.proc20	on_block_evict
@@ -18162,6 +18204,7 @@ field	s_event_sound_permutation.bit0	uses_sound_queue
 field	s_extent_shape_data.field_c	shape_parameter
 field	s_feedback_target.field_4_6	user_id
 field	s_file_path_record.unknown108	handle_and_position
+field	s_file_search.unknown06	location
 field	s_filter_buffer_state.field_00	is_blur_enabled
 field	s_filter_buffer_state.field_01	is_distortion_enabled
 field	s_filter_buffer_state.field_10	blend_red
@@ -18199,6 +18242,7 @@ field	s_firing_position_candidate.unknown34	target_path_direction
 field	s_firing_position_candidate.unknown40	direct_target_direction
 field	s_firing_position_candidate.unknown4c	is_valid
 field	s_firing_position_candidate.unknown4d	is_flagged
+field	s_firing_position_candidate.unknown50	score_before_finalization
 field	s_firing_position_candidate.unknown58	is_perch
 field	s_firing_position_candidate.unknown59	skips_landing
 field	s_firing_position_candidate.unknown5a	has_on_foot_bonus
@@ -18225,6 +18269,7 @@ field	s_firing_position_request.unknown014	allows_flagged_candidates
 field	s_firing_position_request.unknown015	allows_random_fallback
 field	s_firing_position_request.unknown020	has_explicit_point
 field	s_firing_position_request.unknown046	uses_target_attractor
+field	s_firing_position_request.unknown050	allows_traversing_attractor
 field	s_firing_position_request.unknown051	checks_hazard_clearance
 field	s_firing_position_request.unknown053	needs_target_path
 field	s_firing_position_request.unknown054	needs_target_path_direction
@@ -18325,10 +18370,13 @@ field	s_first_person_user.unknown2030	sway_state
 field	s_first_person_user.unknown2094	adjustment_node_index
 field	s_first_person_weapon.channel98	movement_overlay
 field	s_first_person_weapon.channelb8	charged_overlay
+field	s_first_person_weapon.unknown2fc_node	mirrored_root_node_index
+field	s_first_person_weapon.unknown2fe_node	mirrored_attachment_node_index
 field	s_first_person_weapon.unknownec	idle_ticks
 field	s_first_person_weapon.unknownee	idle_delay_ticks
 field	s_first_person_weapon.unknownf0	resource_request_ticks
 field	s_first_person_weapon.unknownf2	fire_hold_ticks
+field	s_first_person_weapon_definition.unknown12c_bit17	holds_firing_animation
 field	s_first_person_weapon_definition.unknown292	reload_style
 field	s_first_person_weapon_definition.unknown2b8	preload_list
 field	s_first_person_weapon_overlay_view.unknown188	charge_intensity
@@ -18597,6 +18645,7 @@ field	s_friend.unknown04	user_id_low
 field	s_friend.unknown08	user_id_high
 field	s_friend.unknown10	has_gamertag
 field	s_friend.unknown20	online_status
+field	s_friend_player.flagsa8	service_flags
 field	s_friend_presence_status.time0c	elapsed_minutes
 field	s_friend_presence_status.time0e	session_minutes
 field	s_friend_presence_status.value04	lobby_privacy
@@ -18795,7 +18844,9 @@ field	s_graph_iterator3c.unknown1c	damaged_compression_depth
 field	s_graph_tag.node_mask5c	left_arm_node_mask
 field	s_graph_tag.node_mask7c	right_arm_node_mask
 field	s_graph_tag.unknown3c	suspension_animations
+field	s_graph_tag.unknown3c_count	suspension_animation_count
 field	s_graph_tag.unknown44	function_animations
+field	s_graph_tag.unknown44_count	function_animation_count
 field	s_graph_variant.unknown04	destination_mode
 field	s_graph_variant.unknown08	destination_set
 field	s_graph_variant.unknown0c	event_kind
@@ -19109,6 +19160,7 @@ field	s_havok_first_face_feature.field_34	separation
 field	s_havok_first_shape_vertex.field_0	x
 field	s_havok_first_shape_vertex.field_4	y
 field	s_havok_first_shape_vertex.field_8	z
+field	s_havok_first_shape_vertex.field_c	w
 field	s_havok_fixed_body_world.field_38	fixed_body
 field	s_havok_found_contact.field_0	position
 field	s_havok_found_contact.field_10	normal
@@ -19497,6 +19549,7 @@ field	s_havok_world_settings_snapshot.field_8c	relaxed_sleep_check_time
 field	s_havok_world_settings_snapshot.flag_10	uses_separate_islands
 field	s_havok_world_settings_snapshot.flag_50	uses_contact_threshold
 field	s_havok_world_settings_snapshot.flag_51	uses_threshold_listener
+field	s_havok_world_settings_snapshot.flag_64	can_cache_separation
 field	s_havok_world_settings_snapshot.flag_84	can_deactivate_islands
 field	s_havok_world_settings_snapshot.ratio_58	penetration_increment_ratio
 field	s_havok_world_settings_snapshot.value_54	penetration_limit
@@ -19508,6 +19561,7 @@ field	s_havok_world_step_options.field_1c	linear_cast_iteration_count
 field	s_havok_world_step_options.field_4	contact_merge_distance
 field	s_havok_world_step_options.field_8	contact_slide_limit
 field	s_havok_world_step_options.field_c	weld_plane_tolerance
+field	s_havok_world_step_options.flag_0	can_cache_separation
 field	s_header_flag7_ab.flag7	has_parent
 field	s_heading_unit.unknown3ec	tracked_position
 field	s_helper_game.l1118	player_count
@@ -19707,6 +19761,7 @@ field	s_interface_function_values.field_48	secondary_light_color
 field	s_interface_function_values.field_54	fill_light_axis
 field	s_interface_reset_flags.flag4	shows_letterbox
 field	s_interface_reset_flags.flag5	is_playing
+field	s_invite_data.unknown4	prop_index
 field	s_item_data.flag0	is_carried
 field	s_item_data.flag1	is_stowed
 field	s_item_data.flag16c_6	is_objective
@@ -19799,6 +19854,8 @@ field	s_local_player_state_view.timer19a	weapon_kill_ticks
 field	s_location_entry_view.field10	area_index
 field	s_location_record_view.unknown444	marker_types
 field	s_location_view.unknown10	sector_index
+field	s_lookup.pointer_a	region_permutations
+field	s_lookup.pointer_b	matrices_by_node
 field	s_loop_allocator.field3c	disables_compaction
 field	s_loop_allocator.field3d	reuses_gaps
 field	s_loop_location_datum.flag1	stop_requested
@@ -20076,6 +20133,8 @@ field	s_message_peer_properties.value4	reachable_member_mask
 field	s_message_peer_properties.value5	minimum_latency
 field	s_message_peer_properties.value6	average_latency
 field	s_message_peer_properties.value7	maximum_latency
+field	s_message_peer_properties.words1	name
+field	s_message_peer_properties.words2	description
 field	s_message_player.bits1	downstream_bandwidth
 field	s_message_player.bits2	estimated_bandwidth
 field	s_message_player.flag0	has_property_update
@@ -20094,6 +20153,8 @@ field	s_message_player.value4	reachable_member_mask
 field	s_message_player.value5	minimum_latency
 field	s_message_player.value6	average_latency
 field	s_message_player.value7	maximum_latency
+field	s_message_player.words1	name
+field	s_message_player.words2	description
 field	s_message_player_add.index2	controller_index
 field	s_message_player_properties.index2	controller_index
 field	s_message_send_screen_view.valuea50	opener
@@ -20227,10 +20288,13 @@ field	s_network_configuration.real34	host_bandwidth_weight
 field	s_network_configuration.real38	host_latency_scale
 field	s_network_configuration.real3c	host_latency_exponent
 field	s_network_configuration.realca8	first_zoom_facing_cosine
+field	s_network_configuration.realcac	second_zoom_facing_cosine
 field	s_network_configuration.realcb0	first_zoom_relevance
 field	s_network_configuration.realcb4	second_zoom_relevance
 field	s_network_configuration.realcb8	control_relevance_distance
+field	s_network_configuration.realcbc	fast_update_relevance
 field	s_network_configuration.realcc0	slow_update_relevance
+field	s_network_configuration.realccc	full_relevance_radius
 field	s_network_configuration.realcd0	full_relevance_cosine
 field	s_network_configuration.realcd4	minimum_facing_cosine
 field	s_network_configuration.realcd8	nearby_relevance_radius
@@ -20449,6 +20513,7 @@ field	s_network_configuration.valuee4	minimum_relay_download
 field	s_network_configuration_entry_d20.real0	fixed_priority
 field	s_network_configuration_entry_d20.real10	maximum_priority
 field	s_network_configuration_entry_d20.real8	maximum_distance
+field	s_network_configuration_entry_d20.realc	minimum_priority
 field	s_network_configuration_entry_d20.value4	send_timeout
 field	s_network_configuration_entry_f28.real0	fixed_creation_priority
 field	s_network_configuration_entry_f28.real14	update_maximum_distance
@@ -20464,6 +20529,7 @@ field	s_network_configuration_entry_f28.real40	observer_unit_priority
 field	s_network_configuration_entry_f28.real44	death_update_priority
 field	s_network_configuration_entry_f28.real48	driven_vehicle_bonus
 field	s_network_configuration_entry_f28.real8	minimum_creation_priority
+field	s_network_configuration_entry_f28.realc	maximum_creation_priority
 field	s_network_configuration_entry_f28.value20	minimum_update_time
 field	s_network_configuration_entry_f28.value24	maximum_update_time
 field	s_network_configuration_entry_f28.value30	stale_update_time
@@ -20615,6 +20681,7 @@ field	s_object.offset33e	animation_control_offset
 field	s_object.s17e	objective_index
 field	s_object.slot212	current_weapon_slot
 field	s_object.state20c	primary_trigger_state
+field	s_object.unknownCC	render_state_index
 field	s_object.unknownd4	network_entity_index
 field	s_object.unknownd8	smoothing_flags
 field	s_object.value14	parent_index
@@ -20740,9 +20807,13 @@ field	s_object_render_request.field_c6	region_sort_bias
 field	s_object_replicated_fields_view.count118	regions_size
 field	s_object_replicated_fields_view.flags10a	vitality_status
 field	s_object_replicated_fields_view.offset11a	regions_offset
+field	s_object_replicated_fields_view.words_a	broken_constraint_mask
+field	s_object_replicated_fields_view.words_b	loosened_constraint_mask
 field	s_object_reset_flags.flag80	holds_final_pose
 field	s_object_reset_flags.flag81	filters_sound_curves
 field	s_object_root_node.value_1c	scale
+field	s_object_state.words_a	broken_constraint_mask
+field	s_object_state.words_b	loosened_constraint_mask
 field	s_object_tag.field_258	heat_delay_scale
 field	s_object_tag.field_38	model_tag_index
 field	s_object_tag.flag1	uses_multiple_lighting_rays
@@ -20888,7 +20959,9 @@ field	s_packed_ppr.unknown54	levels_by_difficulty
 field	s_packed_ppr.unknown64	controller_settings
 field	s_packed_ppr.unknown73	appearance
 field	s_packed_pst.unknown04	statistics
+field	s_packed_pst.unknown04_count	statistic_count
 field	s_packed_pst.unknown88	medal_counts
+field	s_packed_pst.unknown88_count	medal_count
 field	s_packed_vr.unknown04	variant_title
 field	s_packed_vr.unknown44	game_type
 field	s_packed_vr.unknown4c	round_limit
@@ -21015,6 +21088,7 @@ field	s_particle_system_activity_flags.field_0	is_emitting
 field	s_particle_system_datum.flag0	is_emitting
 field	s_particle_system_datum.flag10	is_in_sky
 field	s_particle_system_datum.flag3	simulates_particles
+field	s_particle_system_datum.flag4	stops_on_first_expiry
 field	s_particle_system_datum.flag5	persists_offscreen
 field	s_particle_system_datum.flag6	recycles_particles
 field	s_particle_system_datum.flag8	has_current_emission
@@ -21026,6 +21100,7 @@ field	s_particle_system_datum.unknown34	last_location_index
 field	s_particle_system_datum.unknown4c	parent_particle_index
 field	s_particle_system_simulation_flags.field_3	simulates_particles
 field	s_particle_system_simulation_flags.field_6	recycles_particles
+field	s_particle_system_spawn.unknown	step_seconds
 field	s_particle_tag_view.function44	size_curve
 field	s_particle_tag_view.value6c	impact_effect_group
 field	s_particle_tag_view.value70	impact_effect_index
@@ -21792,10 +21867,12 @@ field	s_reference_candidate_view.flag58	is_perch
 field	s_reference_candidate_view.flag59	is_aerial
 field	s_reference_candidate_view.flag5a	is_preferred
 field	s_reference_candidate_view.flag5b	is_in_search_area
+field	s_reference_candidate_view.value50	score_before_finalization
 field	s_reference_candidate_view.value54	score
 field	s_reference_candidate_view.vector1c	travel_direction
 field	s_reference_candidate_view.vector34	target_path_direction
 field	s_reference_candidate_view.vector40	direction_from_target
+field	s_reference_entry.unknown0	is_marked
 field	s_region_permutation_choice.unknown02	state_flags
 field	s_region_permutation_choice.unknown04	effect_index
 field	s_release_object_view.flag6	physics_active
@@ -21816,6 +21893,7 @@ field	s_render_model_marker_cursor.field_0	marker_offset
 field	s_render_model_marker_cursor.field_4	marker_group
 field	s_render_model_marker_cursor.field_8	marker_index
 field	s_render_model_matrix_set.field_0	base_matrix_count
+field	s_render_model_matrix_set.field_2	region_count
 field	s_render_model_matrix_set.field_4	region_matrix_ranges
 field	s_render_model_matrix_set.field_44	transforms
 field	s_render_model_matrix_view.field_1c	region_count
@@ -22129,6 +22207,7 @@ field	s_session_options_storage.field_0	options
 field	s_session_options_storage.field_1	option_bytes
 field	s_session_owner_view.unknown2c	session_list
 field	s_session_owner_view.unknown3c	client
+field	s_session_owner_view.unknown40	out_of_band_sender
 field	s_session_owner_view.unknown44	channel_monitor
 field	s_session_owner_view.unknown48	is_changing_state
 field	s_session_owner_view.unknown49	is_updating_state
@@ -22147,6 +22226,7 @@ field	s_session_packet.fielda8	team_respawn_mode
 field	s_session_packet.fieldac	betrayal_penalty_time
 field	s_session_packet.fieldb4	team_limit
 field	s_session_packet.fieldcc	vehicle_and_weapon_settings
+field	s_session_packet.flag0	flags
 field	s_session_parameters.unknown60	map_load_status
 field	s_session_parameters.unknown64	map_load_percent
 field	s_session_parameters.unknown68	downstream_bandwidth
@@ -22156,13 +22236,17 @@ field	s_session_parameters.unknown74	member_latency
 field	s_session_parameters.unknown84	hopper_map_status
 field	s_session_parameters.unknownc4	online_round_status
 field	s_session_parameters_update.unknown60	map_load_status
+field	s_session_parameters_update.unknown60_changed	map_status_changed
 field	s_session_parameters_update.unknown64	map_load_percent
 field	s_session_parameters_update.unknown68	downstream_bandwidth
+field	s_session_parameters_update.unknown68_changed	network_quality_changed
 field	s_session_parameters_update.unknown6c	estimated_bandwidth
 field	s_session_parameters_update.unknown70	address_translation_mode
 field	s_session_parameters_update.unknown74	member_latency
 field	s_session_parameters_update.unknown84	hopper_map_status
+field	s_session_parameters_update.unknown84_changed	hopper_map_status_changed
 field	s_session_parameters_update.unknownc4	online_round_status
+field	s_session_parameters_update.unknownc4_changed	online_round_status_changed
 field	s_session_peer_map.unknown48	membership_version
 field	s_session_peer_map.unknown50	host_bandwidth_estimate
 field	s_session_player.flag1	has_left_game
@@ -22281,9 +22365,15 @@ field	s_shape_child_storage.field_10	shape_count
 field	s_shape_child_storage.field_14	capacity_and_flags
 field	s_shape_child_storage.field_c	sphere_set_children
 field	s_shape_header.unknown00	object_index
+field	s_shape_header.unknown04	bsp_key
+field	s_shape_header.unknown08	surface_index
+field	s_shape_header.unknown0c	surface_flags
+field	s_shape_header.unknown0d	breakable_index
+field	s_shape_header.unknown0e	material_index
 field	s_shape_material.unknown1e	contact_exclusion_code
 field	s_shape_query_range.field_0	key
 field	s_shape_query_range.field_4	placement
+field	s_shape_ray_result.field_c	normal_w
 field	s_shape_state.unknown0c	last_input_tick
 field	s_shape_state.unknown1c	support_component_index
 field	s_shape_state.unknown20	support_rigid_body_index
@@ -22369,11 +22459,14 @@ field	s_simulation_world_actor.unknown04	unit_index
 field	s_simulation_world_actor.unknown08	world
 field	s_simulation_world_owner.unknown08	observer
 field	s_simulation_world_owner.unknown10	machine_update_number
+field	s_simulation_world_owner.unknown14	host_member_index
 field	s_simulation_world_owner.unknown18	player_update_number
 field	s_simulation_world_owner.unknown1c	machine_mask
 field	s_simulation_world_owner.unknown20	local_member_index
 field	s_simulation_world_owner.unknown24	machine_addresses
 field	s_simulation_world_owner.unknown84	has_machine_changes
+field	s_simulation_world_owner.unknownbcc	checked_machine_mask
+field	s_simulation_world_owner.unknownbd0	checked_machine_addresses
 field	s_simulation_world_owner.unknownc30	needs_player_acknowledgment
 field	s_simulation_world_player.flag24	is_invalidated
 field	s_simulation_world_player.flag25	is_confirmed
@@ -22786,6 +22879,7 @@ field	s_sound_voice_obstruction_test.field_4	forward_hit_point
 field	s_sound_voice_obstruction_test.field_40	leaf_index
 field	s_sound_voice_obstruction_test.field_44	is_non_spatial
 field	s_sound_voice_obstruction_test.field_45	has_hit
+field	s_sound_voice_obstruction_test.field_46	ignores_obstruction
 field	s_sound_voice_obstruction_test.field_47	skip_raycast
 field	s_sound_wma_codec_view.field04	stream
 field	s_sound_wma_codec_view.field10	output_capacity
@@ -22847,6 +22941,9 @@ field	s_squad_datum.unknown76	team_and_state
 field	s_squad_datum.value10	average_vitality
 field	s_squad_datum.value16	combatant_count
 field	s_squad_datum.value24	spawn_count
+field	s_squad_difficulty_values.values_a	mode_one_substitution_chances
+field	s_squad_difficulty_values.values_b	default_substitution_chances
+field	s_squad_difficulty_values.values_c	mode_two_substitution_chances
 field	s_squad_follow_definition.unknown4e	linked_squad_index
 field	s_squad_follow_view.unknown80	leader_object_index
 field	s_squad_group_datum.value2c	combatant_count
@@ -23105,6 +23202,7 @@ field	s_time_synchronize_message.unknown10	host_receive_time
 field	s_time_synchronize_message.unknown14	host_send_time
 field	s_timed_effect_globals.unknown04	single_view_strength
 field	s_timed_effect_globals.unknown10	primary_fade_strength
+field	s_timed_effect_globals.unknown100	target_color_parameter
 field	s_timed_effect_globals.unknown104	initial_first_color_scale
 field	s_timed_effect_globals.unknown108	target_first_color_scale
 field	s_timed_effect_globals.unknown10c	initial_second_color_scale
@@ -23133,6 +23231,7 @@ field	s_timed_effect_globals.unknown3f8	screen_gamma
 field	s_timed_effect_globals.unknown40	depth_split_distance
 field	s_timed_effect_globals.unknown44	near_blur_strength
 field	s_timed_effect_globals.unknown48	far_blur_strength
+field	s_timed_effect_globals.unknown4c	color_parameter
 field	s_timed_effect_globals.unknown50	color_scales
 field	s_timed_effect_globals.unknown60	scaled_colors
 field	s_timed_effect_globals.unknowna0	is_capture_requested
@@ -23173,6 +23272,8 @@ field	s_timed_effect_view.unknown000	current_parameters
 field	s_timed_effect_view.value174	fade_exponent
 field	s_timed_effect_view.value190	near_clip_distance
 field	s_timed_effect_view.value194	far_clip_distance
+field	s_timed_effect_view.value19c	initial_blend_value
+field	s_timed_effect_view.value1a0	target_blend_value
 field	s_timed_effect_view.value3f8	screen_gamma
 field	s_timed_effect_view.values180	channel_scales
 field	s_tracked_point.unknown28	is_vertical
@@ -23287,6 +23388,7 @@ field	s_unit.unknown244	last_weapon_input_time
 field	s_unit.unknown248	driver_index
 field	s_unit.unknown24c	gunner_index
 field	s_unit.unknown258	seat_impulse_ticks
+field	s_unit.unknown25a	last_squad_index
 field	s_unit.unknown25c	seat_power
 field	s_unit.unknown264	flashlight_brightness
 field	s_unit.unknown268	flashlight_grace_time
@@ -23457,6 +23559,8 @@ field	s_unit_eye_object.unknown3dc	physics_mode
 field	s_unit_eye_object.unknown3f8	is_melee_lunging
 field	s_unit_flags_10a_view.bit2	body_depleted
 field	s_unit_flags_10a_view.bit7	is_invulnerable
+field	s_unit_flags_view.unknown10a_bit2	body_depleted
+field	s_unit_flags_view.unknown10a_bit3	shield_depleted
 field	s_unit_material_object.flag2	is_body_depleted
 field	s_unit_melee_collision.unknown3c	level_instance_slot
 field	s_unit_melee_hit.unknown04	shatter_bit_slot
@@ -23782,6 +23886,7 @@ field	s_view_fog_state.field_58	third_layer_amount
 field	s_view_fog_state.field_5c	flat_color
 field	s_view_fog_state.field_68	flat_amount
 field	s_view_fog_state.field_6c	sheets_tag_index
+field	s_view_fog_state.field_98	draws_sheets_early
 field	s_view_fog_state.field_9c	plane_tag_index
 field	s_view_fog_state.field_ac	plane_amount
 field	s_view_fog_state.field_e0	gamma_weight
@@ -23846,6 +23951,8 @@ field	s_voice_globals.unknown0c	passive_recipient_limit
 field	s_voice_globals.unknown110	player_port_flags
 field	s_voice_globals.unknown20	previous_player_mask
 field	s_voice_globals.unknown24	previous_player_ids
+field	s_voice_globals.unknownEE	voice_enabled_mask
+field	s_voice_globals.unknownF0	mute_masks
 field	s_voice_player_settings.unknown04	proximity_masks
 field	s_voice_player_settings.unknown108	headset_talker_masks
 field	s_voice_player_settings.unknown148	last_radio_time
@@ -23860,6 +23967,7 @@ field	s_voice_player_settings.unknownc4	routed_talker_mask
 field	s_voice_player_settings.unknownc8	speaker_talker_masks
 field	s_voice_position_entry.flag44	uses_cluster_gain
 field	s_voice_position_entry.flag45	has_obstruction_hits
+field	s_voice_position_entry.flag46	ignores_obstruction
 field	s_voice_position_entry.flag47	skips_collision_traces
 field	s_voice_queue.unknown00	active
 field	s_voice_queue.unknown08	player_mask
@@ -23882,6 +23990,8 @@ field	s_watcher_session_link.index88	uses_local_transport
 field	s_weapon.animation_254	current_animation
 field	s_weapon.entry_177	target_marker_index
 field	s_weapon.object_index_194	target_object_index
+field	s_weapon.status_flag1	is_overheated
+field	s_weapon.status_flag2	has_started_overheat_recovery
 field	s_weapon.time_24c	last_target_time
 field	s_weapon.value250	animation_graph_index
 field	s_weapon.value258	playback_time
@@ -23909,6 +24019,7 @@ field	s_weapon_barrel_definition.flag6	uses_marker_aim
 field	s_weapon_barrel_definition.flag9	waits_for_burst_end
 field	s_weapon_barrel_definition.value_20	recovery_time
 field	s_weapon_barrel_definition.value_24	late_recovery_fraction
+field	s_weapon_barrel_definition.value_9c	shot_pulse_setting
 field	s_weapon_barrel_definition.value_a8	heat_per_shot
 field	s_weapon_control_bits.flag1	is_primary_pressed
 field	s_weapon_control_bits.flag2	is_secondary_pressed
@@ -23944,6 +24055,8 @@ field	s_weapon_entry_0f.unknown2c	second_variant_minimum_range
 field	s_weapon_entry_0f.unknown30	second_variant_maximum_range
 field	s_weapon_fire_event_data.field_38	has_lock_target
 field	s_weapon_fire_event_data.field_c	has_relative_aim_point
+field	s_weapon_flags_view.unknown_bit1	is_overheated
+field	s_weapon_flags_view.unknown_bit2	has_started_overheat_recovery
 field	s_weapon_handles.unknown00	channel_graph_tag_index
 field	s_weapon_handles.unknown06	channel_animation_index
 field	s_weapon_handles.unknown68	graph_tag_index
@@ -24034,6 +24147,8 @@ field	s_z_weapon_update_object.field17e	objective_slot
 field	s_z_weapon_update_object.field184	heat
 field	s_z_weapon_update_object.field22a	reserve_round_count
 field	s_z_weapon_update_object.field22c	loaded_round_count
+field	s_z_weapon_update_object.flag1	is_overheated
+field	s_z_weapon_update_object.flag2	has_started_overheat_recovery
 field	s_z_weapon_update_object.flag6	is_registered_objective
 field	s_zoom_unit.field_240	current_zoom_level
 field	s_zoom_weapon_definition.flags12e	zoom_flags

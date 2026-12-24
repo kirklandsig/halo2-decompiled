@@ -30,7 +30,7 @@ struct s_network_configuration_entry_d20
 	real fixed_priority;
 	long send_timeout;
 	real maximum_distance;
-	real realc;
+	real minimum_priority;
 	real maximum_priority;
 };
 
@@ -84,7 +84,7 @@ struct s_network_configuration_entry_f28
 	real fixed_creation_priority;
 	real creation_maximum_distance;
 	real minimum_creation_priority;
-	real realc;
+	real maximum_creation_priority;
 	byte unknown10[0x4];
 	real update_maximum_distance;
 	real low_relevance_threshold;
@@ -201,15 +201,15 @@ struct s_network_configuration
 	long party_reply_bandwidth;
 	long gameplay_reply_bandwidth;
 	real first_zoom_facing_cosine;
-	real realcac;
+	real second_zoom_facing_cosine;
 	real first_zoom_relevance;
 	real second_zoom_relevance;
 	real control_relevance_distance;
-	real realcbc;
+	real fast_update_relevance;
 	real slow_update_relevance;
 	long minimum_control_update_time;
 	long maximum_control_update_time;
-	real realccc;
+	real full_relevance_radius;
 	real full_relevance_cosine;
 	real minimum_facing_cosine;
 	real nearby_relevance_radius;

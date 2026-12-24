@@ -18,7 +18,7 @@
 struct s_object
 {
 	byte unknown00[0xcc];
-	long unknownCC;
+	long render_state_index;
 };
 
 /* the start of the simulation world (c_simulation_world_state) */
@@ -229,7 +229,7 @@ void __stdcall object_render_states_after_load(dword flags)
 
 	object_iterator_new(&iteration.iterator, 0, 0);
 	for (iteration.object = object_advance_walk(&iteration.iterator); iteration.object; iteration.object = object_advance_walk(&iteration.iterator))
-		iteration.object->unknownCC = NONE;
+		iteration.object->render_state_index = NONE;
 }
 
 // Sets the callbacks of the decal vertex cache again, as the cache lies in the game state.

@@ -139,7 +139,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 			long object_index = NONE;
 			if (request->prop_index != NONE)
 				object_index = prop_node_get(request->prop_index)->object_index;
-			path_source_configure_influence(&source, &request->point, request->attractor_radius, object_index, request->pull_weight, !request->unknown050);
+			path_source_configure_influence(&source, &request->point, request->attractor_radius, object_index, request->pull_weight, !request->allows_traversing_attractor);
 		}
 		else if (actor->hazard_type > 0)
 		{
@@ -256,7 +256,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 				break;
 			if (request->has_point)
 				firing_position_classify_visibility(actor_index, context, entry);
-			entry->unknown50 = entry->score;
+			entry->score_before_finalization = entry->score;
 			if (firing_position_finalize_candidate(actor_index, context, entry) && entry->score > best_score)
 			{
 				best_index = entry_index;

@@ -787,8 +787,8 @@ struct s_decal_recent_placement
     long tag_index;
     point3f position;
     real radius;
-    point3f unknown14;
-    long unknown20;
+    point3f requested_position;
+    long placement_pass_kind;
     real expires;
     dword frame;
 };
@@ -905,8 +905,8 @@ PRIVATE __forceinline void decal_remember_placement(s_decal_recent_placement *en
     entry->tag_index = tag_index;
     entry->position = *position;
     entry->radius = definition->maximum_radius * scale;
-    entry->unknown14 = g_decal_requested_position;
-    entry->unknown20 = g_decal_placement_pass_kind;
+    entry->requested_position = g_decal_requested_position;
+    entry->placement_pass_kind = g_decal_placement_pass_kind;
     entry->expires = 0.0f;
     entry->frame = *(dword const *)&g_render_frame_count;
     real const *lifetime = &definition->lifetime;

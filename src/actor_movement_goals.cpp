@@ -321,7 +321,7 @@ bool __stdcall actor_set_firing_position_goal(long actor_index, short type, s_re
 		actor->goal_type = type;
 		*(s_reference *)&actor->goal_target = reference;
 		*((byte *)actor + 0x4bc) = false;
-		actor->unknown3f1 = false;
+		actor->has_evaded = false;
 		actor->can_pass_through = unknown;
 		result = actor_plan_path(actor_index, (long)scratch);
 	}

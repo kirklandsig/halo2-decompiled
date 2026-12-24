@@ -9,10 +9,10 @@
 class c_havok_bsp_triangle_view
 {
 public:
-	virtual void function_278371() {}
-	virtual void function_278372() {}
-	virtual void function_278373() {}
-	virtual void function_278374() {}
+	virtual void havok_bsp_shape_destroy() {}
+	virtual void havok_bsp_shape_copy_name() {}
+	virtual void havok_bsp_shape_set_name() {}
+	virtual void havok_bsp_shape_get_type_descriptor() {}
 	virtual void function_278375() {}
 	virtual long havok_bsp_get_shape_type() { return 0; }
 	byte field_4[0x1a - 4];
