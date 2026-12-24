@@ -149,6 +149,9 @@ void *port_mac_dlopen(const char *name, int how)
     if (name && !strcmp(name, "libvulkan.so.1")) {
         const char *other = getenv("HALO2_PORT_MACOS_VULKAN");
         name = other && *other ? other : "/opt/homebrew/lib/libMoltenVK.dylib";
+        /* MoltenVK reads this when it is opened; the player's own word counts first. The cache's Metal source
+           compressed (LZFSE): a fifth of the bytes to write and read */
+        setenv("MVK_CONFIG_SHADER_COMPRESSION_ALGORITHM", "1", 0);
     }
     return dlopen(name, how);
 }

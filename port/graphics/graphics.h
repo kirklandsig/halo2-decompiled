@@ -2082,6 +2082,11 @@ struct port_code_card
    card's maker and number, the driver's mark */
 #define PORT_CODE_DRIVER_HEAD 32
 #define PORT_CODE_FILE "driver-code.bin"
+#if defined(__APPLE__) && !defined(PORT_CODE_BYTES)
+/* MoltenVK's cache holds each shader's Metal source: a level's shapes come past 32 MB, and a buffer too small for
+   all of it gets nothing at all, so the file stopped growing there and was then forgotten */
+#define PORT_CODE_BYTES (256u << 20)
+#endif
 #ifndef PORT_CODE_BYTES                  /* (a test's build has less) */
 #define PORT_CODE_BYTES (32u << 20)      /* the most of the driver's bytes kept in the file */
 #endif
