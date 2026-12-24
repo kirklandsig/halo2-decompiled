@@ -33,13 +33,14 @@ There are three layers, and each can be used without the next:
 | `later.py` | the eighth to the fifteenth level for the driver: the goals of each, and the way from one to the next, planned while the game runs |
 | `scripts/title.txt` | start-up to the title screen and the profile choice: a short check of data and first press |
 | `scripts/main-menu.txt` | start-up to the main menu, which then stays up (but for the film it shows when left alone) |
-| `scripts/campaign.txt`, `campaign-slow.txt` | the menus to the first campaign level; the slow one for the software pixel stage or a run under the file trace |
+| `scripts/campaign.txt` | the menus to the first campaign level, each press made once its screen is up |
+| `scripts/campaign-timed.txt`, `campaign-slow.txt` | the same way with a second for each press, for a harness that moves a script's seconds (`port/winplay`); the slow one for the software pixel stage or a run under the file trace |
 | `scripts/tutorial.txt` | the same, then the second level's tests and lift and the third level's first steps; with `--drive` the way into the whole campaign |
 | `scripts/resume.txt` | the menus into a kept saved game |
 | `scripts/level-list.txt` | the menus to the start of the last level a kept profile has come to |
 | `scripts/split-campaign.txt` | the campaign for two players on one copy, by the split screen lobby |
 | `scripts/split-screen.txt`, `system-link.txt` | the main menu's third and fourth entries to their lobbies |
-| `scripts/system-link-host.txt`, `system-link-join.txt` and their `-slow` forms | two copies on one computer: one makes a system link game, the other joins it |
+| `scripts/system-link-host.txt`, `system-link-join.txt` | two copies on one computer: one makes a system link game, the other joins it; the `-slow` forms do it by seconds |
 | `test.py` | the checks; they need no game data |
 
 ## Running it
@@ -61,29 +62,25 @@ From the root of the repository, with Python 3 and clang:
     python3 port/play/run.py --clean                     # delete what runs kept of the data
     python3 port/play/test.py                            # the checks
 
-**What the player has to bring.** `FOLDER` holds the player's own copy of the
-disc's `maps` folder; it is only read. `FILE` is the player's own executable
-of the game: the physics library takes start-up values from it
-(`port/library/README.md`), and without them every level stops in its first
-tick. `run.py` never opens that file, and nothing it writes names it or holds
-a value from it: the report says "(the player's executable)", and the raw
-register and stack words that `link.py` writes at a fault are taken out of the
-logs.
+**What the player has to bring.** `FOLDER` holds the player's own copy of the disc's
+`maps` folder; it is only read. `FILE` is the player's own executable of the game: the
+physics library takes start-up values from it (`port/library/README.md`), and without them
+every level stops in its first tick. `run.py` never opens that file, and nothing it writes
+names it or holds a value from it: the report says "(the player's executable)", and the
+raw register and stack words that `link.py` writes at a fault are taken out of the logs.
 
-**What a run leaves.** All of it is under `build/`, which git ignores:
-`build/play/NAME/` has the report, the logs and the kept frames, and
-`build/port/TAG/` has the build. Frames, saves and cache drives come from the
-player's data. Look at them, describe them in words, and delete them with
-`--clean`.
+**What a run leaves.** All of it is under `build/`, which git ignores: `build/play/NAME/`
+has the report, the logs and the kept frames, and `build/port/TAG/` has the build. Frames,
+saves and cache drives come from the player's data. Look at them, describe them in words,
+and delete them with `--clean`.
 
-**No window opens.** The graphics device draws off screen, and `run.py` takes
-the display settings out of the run's environment. `--keep-display` leaves
-them in for a run someone wants to watch.
+**No window opens.** The graphics device draws off screen, and `run.py` takes the display
+settings out of the run's environment. `--keep-display` leaves them in for a run someone
+wants to watch.
 
-**Ending a run early.** Ctrl-C or SIGTERM on `run.py` stops the game and
-`link.py` with it, deletes the scratch root and writes no report. To end a run
-early and still get its report and saves, interrupt `link.py` instead
-(`kill -INT` on `run.py`'s child).
+**Ending a run early.** Ctrl-C or SIGTERM on `run.py` stops the game and `link.py` with
+it, deletes the scratch root and writes no report. To end a run early and still get its
+report and saves, interrupt `link.py` instead (`kill -INT` on `run.py`'s child).
 
 ### Several runs at once
 
@@ -184,6 +181,9 @@ format. In short:
 
 | Form | Meaning |
 | --- | --- |
+| `screen:0x9 tap start-button` | as soon as the game's screen 0x9 is in front and takes a button |
+| `screen:0x6 focus 4`, `screen:0x6:4 tap a-button` | the focus moved to a list's fourth row; and a press once it is there |
+| `maybe:0x14 ...`, `players:2 mark` | a screen that not every build has; a second player in the session |
 | `30 press start-button 8` | at second 30 of the game's input, hold for 8 s |
 | `+5`, `600r`, `525t` | 5 s after the step before; the 600th read of the gamepad; tick 525 of the level |
 | `now`, `now+0.2` | the moment the line is read (a script that grows while the run goes) |
@@ -193,15 +193,15 @@ format. In short:
 | `down`, `up`, `release`, `drop` | hold, let go, let go of everything, forget the steps still to come |
 | `pad 2 ...` | the same on the second gamepad |
 
-**Seconds, reads or ticks.** The game reads the gamepad once a pass of its
-main loop, which in the menus is once a frame. Three things follow:
+**Screens, seconds, reads or ticks.** The game reads the gamepad once a pass of
+its main loop, which in the menus is once a frame.
 
-- Start and A act on the first read that sees them down. A press shorter than
-  a frame can be lost between two reads, so most kept scripts hold these
-  buttons for 4 to 8 s.
-- The direction pad moves the focus on the first read, and again on every read
-  from the third on. A `tap` is the safe form; the two-copy scripts still hold
-  it for a time, which goes wrong on some runs of a very busy computer.
+- `campaign.txt`, `system-link-host.txt` and `system-link-join.txt` wait for each
+  menu screen. A film or a slow frame can put a timed press on the wrong screen.
+- Start and A act on the first read that sees them down. A timed press can fall
+  between reads, so `campaign-timed.txt` holds them for 8 s. A `tap` lasts one read.
+- The direction pad moves on the first read and repeats from the third.
+  Use `tap` for one step or `focus` to move to a particular row.
 - In a level the unit moves by the game's ticks, so a walk timed in ticks goes
   the same way at any pace; one timed in seconds or reads does not.
 
@@ -209,22 +209,22 @@ main loop, which in the menus is once a frame. Three things follow:
 choice, the profile's name keyboard, the main menu, the campaign's options,
 the level list, the difficulty, and the loading screen. Start or A moves on
 each of them, and neither goes back. That is why the timed scripts end with
-spare A presses: a press that came too early is made up for by a spare. A
-start press before the title screen has drawn is lost.
+spare A presses: a press that came too early is made up for by a spare. The
+title comes in slowly and takes no start until it has.
 
 **The films.** With the player's film files beside `maps` the game begins with
 a film of 18.6 s. A button ends it, but only once the game has read the menus'
 map; until then, some seconds with a fresh cache, every press is lost. A start
 pressed in the film never reaches the title. So where those files are there,
-the run's own copy of a kept script taps X 20, 14 and 8 s before its title's
-start, and moves its times on so that this start comes at 30 s or later
-(`main-menu.txt`: by 10 s). A script from elsewhere is played as written. With
-`--drive` the driver watches for a film and taps X as soon as the game takes
-it (`Driver.pass_film` in `drive.py`). The title and the main menu show
-another film after 75 s without a press, and come back after it, so a longer
-look at the menu measures that film as well. The campaign's end has a third
-one, some six minutes long, which no button ends. Without the files the game
-passes over all three.
+the run's own copy of a kept script with seconds taps X 20, 14 and 8 s before
+its title's start, and moves its times on so that this start comes at 30 s or
+later. One that waits for its screens lets the film play. A script from
+elsewhere is played as written. With `--drive` the driver watches for a film
+and taps X as soon as the game takes it (`Driver.pass_film` in `drive.py`). The
+title and the main menu show another film after 75 s without a press, and come
+back after it, so a longer look at the menu measures that film as well. The
+campaign's end has a third one, some six minutes long, which no button ends.
+Without the files the game passes over all three.
 
 **The menus by their screens.** With `--drive`, the driver makes the menu
 presses itself. `run.py` turns the script's own menu lines into comments
@@ -279,15 +279,14 @@ port.
     python3 port/play/run.py --script system-link-join --online-loopback 47400,47300 \
         --seconds 900 --every 15 --png --no-trace --cache join --name join
 
-Start both together, one a terminal. The first makes a game and waits in its
-lobby; the second finds it in its list of games, joins, and the first starts
-it. The `-slow` scripts do the same for frames of 1 to 4 s.
+One a terminal, in any order. The first copy makes a game and waits in its lobby
+for a second player. The second waits until that game is in its list and joins
+it, and the first starts the game. Playing on from there is `port/menus`' part.
 
-The list drops a game that it has not heard from for 2 s, and the host answers
-once a frame. So on a slow host the game comes and goes, and the focus falls
-back to the first entry, a new game: the joining script presses A right after
-its move. These scripts have been run as far as the shared level's first tick;
-playing on from there is `port/menus`' part.
+After more than 2 s without news of a host, the list drops it and the
+focus returns to the first row, a new game. The joining script waits for
+the second row to return, moves back to it and presses A only on a read
+that finds the focus there.
 
 ### The lobby's wait for the map copies
 

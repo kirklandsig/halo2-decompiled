@@ -1,43 +1,60 @@
 #!/usr/bin/env python3
 """port/link/player_folder_test.py: checks of the folder a player gets (player_folder.py).
 
+    python3 port/link/player_folder_test.py [PART ...] [--no-wine]
+    python3 port/link/player_folder_test.py game --program FILE --data COPY [--xbe FILE] [--only NAME,NAME]
+
 Nothing is built through port/link.py here: a small program of the first start's test (first_start_test.py), which has
 the program's own part that finds the copy of the game, lies in the game's place, and every disc image and game file is
-made up. No window opens. The checks:
+made up. No window opens: the PCs below have no display. Two of these commands may run at once when their parts differ.
+The parts; without a name all but the last:
 
-- the folders: which files each has, their dates, their line ends and their marks; the same in the one file to hand on;
-  the same bytes when it is made twice; the licence whole, the commit named; a program that is none is refused;
-- the machine's names: the source's folder, the home folder, any user's folder, the user's name and the computer's, put
-  into each file of both folders in both encodings, are found, and a word that only looks like one is not; the command
-  itself, given programs with such a name in them, makes no folder and says which file has what;
-- what the Linux program needs: one that is linked with more than the C library, or with a newer one than the oldest
-  system has, is refused; and with no 32-bit library at all on a PC, and with the C library alone, the folder's own
-  check names every package, for Debian, Ubuntu, Fedora and Arch;
-- the start files' changes: made once, taken as they are where they are made already, and a changed start file refused
-  with the lines that are not found;
-- a Linux player: play.sh with a desktop's windows stood in for: the first start with an image, the next one, a folder
-  and an image named behind it, one near it, the maps folder beside it, a folder "drives" beside it, no answer, and a
-  program that does not start;
-- a Windows player, under Wine where there is one: play.cmd the same way, a name dropped on it, one with the
-  interpreter's own signs in it, a newer version beside the first one with its saves, and what it says when no copy
-  is given.
-
-    python3 port/link/player_folder_test.py                # all, about a minute
-    python3 port/link/player_folder_test.py --no-wine      # Linux alone
-
-Products go under build/port/player-folder-test/. Exit status 0 when every check passes, 1 when one fails, 2 when a
-program does not build.
+folders  which files each folder has, their dates, their line ends and their marks; the same in the one file to hand on;
+         the same bytes when it is made twice; the licence whole, the commit named; a program that is none is refused.
+         The machine's names: the source's folder, the home folder, any user's folder, the user's name and the
+         computer's, put into each file of both folders in both encodings, are found, and a word that only looks like
+         one is not; the command itself, given programs with such a name in them, makes no folder and says which file
+         has what. What the Linux program needs: one that is linked with more than the C library, or with a newer one
+         than the oldest system has, is refused; and with no 32-bit library at all on a PC, and with the C library
+         alone, the folder's own check names every package, for Debian, Ubuntu, Fedora and Arch. The start files'
+         changes: made once, taken as they are where they are made already, and a changed start file refused with the
+         lines that are not found
+linux    a Linux player: play.sh with a desktop's windows stood in for: the first start with an image, the next one, a
+         folder and an image named behind it, one near it, the maps folder beside it, a folder "drives" beside it, no
+         answer, a question in a terminal, and a program that does not start
+windows  a Windows player, under Wine where there is one: play.cmd the same way, a name dropped on it, one with the
+         interpreter's own signs in it, a newer version beside the first one with its saves, and what it says when no
+         copy is given
+shells   play.sh with a script in the game's place, in each shell of SHELLS that is here: the settings it chooses, all
+         of them named for the player's settings file and none where the player has made one; an empty environment, a
+         folder that cannot be written to; the log with and without a reader, the one before it, a second game at once,
+         Ctrl+C, and the status passed on
+pc       check-pc.sh of the folder on made-up PCs (bubblewrap: bwrap), each of which has every 32-bit library of this one
+         but those named: each has its own sentence and its own package, on each family of systems. The window library is
+         taken to be linked with what it needs, as on Debian and Ubuntu
+other    the folder on a system of another family, the one flatpak's programs run on (its GNOME and KDE platforms with
+         their 32-bit part, where they are installed): the check, and the entry play.sh puts into the desktop's menu,
+         read and started by GNOME's rules (gio) and by KDE's (its library for such files), as a double click does it
+game     with --data: the game itself from a folder that cannot be written to, on the PCs of pc, each library missing in
+         its turn, and on the other system from the menu's entry by both desktops' rules, the copy asked for: it goes on
+         or ends as LACKS says, with its own line, and never by a fault. FILE is the program as port/link.py made it. A
+         run takes about a minute; --only names some of them, and two such tests may go side by side
 """
 import argparse
 import concurrent.futures
 import importlib.util
 import json
 import os
+import pty
+import re
+import select
 import shutil
+import signal
 import struct
 import subprocess
 import sys
 import tarfile
+import time
 import types
 import zipfile
 from pathlib import Path
@@ -54,11 +71,11 @@ def load(name):
 
 
 first, maker = load("first_start_test"), load("player_folder")
-OUT = first.OUT = ROOT / "build" / "port" / "player-folder-test"
+OUT = ROOT / "build" / "port" / "player-folder-test"         # (a folder in it for each part: main)
 COMMIT = types.SimpleNamespace(name="0123456789" * 4, time=1800000000, changes=[])
 WINDOWS_FILES = {"halo2-port.exe", "play.cmd", "check-pc.exe", "by-hand.txt", "READ ME FIRST.txt", "LICENSE.txt", "built-from.txt",
-                 "recomplauncher.json"}
-LINUX_FILES = {"halo2-port", "play.sh", "check-pc.sh", "READ ME FIRST.txt", "LICENSE.txt", "built-from.txt"}
+                 "recomplauncher.json", "make-report.cmd", "version.txt"}
+LINUX_FILES = {"halo2-port", "play.sh", "check-pc.sh", "by-hand.txt", "make-report.sh", "version.txt", "READ ME FIRST.txt", "LICENSE.txt", "built-from.txt"}
 GIVEN_NONE = "The game needs your copy of its files, so it did not start."
 
 
@@ -101,7 +118,8 @@ def check_folders(check):
     made = {}
     for turn in (1, 2):
         # another time of the linker's, another folder of the machine's
-        files = {"windows": maker.windows_files(windows_program(turn), windows_program(turn + 5), b"list\r\n", {}, COMMIT, "a command"),
+        files = {"windows": maker.windows_files(windows_program(turn), windows_program(turn + 5), b"list\r\n", {}, COMMIT, "a command",
+                                                report={"make-report.cmd": b"@rem a line\r\n"}),
                  "linux": maker.linux_files(linux_program(turn), {}, COMMIT, "a command")}
         for system in files:
             folder = base / str(turn) / ("halo2 " + system)
@@ -145,6 +163,28 @@ def check_folders(check):
               {"halo2 linux/" + n: data for n, data in linux[2].items()} and members["halo2 linux/play.sh"].mode == 0o755 and
               members["halo2 linux/LICENSE.txt"].mode == 0o644 and all(m.uid == 0 and not m.uname for m in members.values()),
               sorted(members))
+    decoder = base / "decoder"
+    names = {"avcodec-1.dll", "avutil-1.dll", "film-decoder-licence.txt", "film-decoder.txt"}
+    first.make_folder(decoder, {name: name.encode() for name in names})
+    films = maker.films_of(maker.demo_module(), str(decoder))
+    whole = maker.windows_files(windows_program(1), windows_program(2), b"list\r\n", {}, COMMIT, "a command", films)
+    check("windows: the films' decoder", {name: (name.encode(), False) for name in names} == films and names <= set(whole) and
+          not maker.films_of(None, None))
+    pages = [" ".join(text.decode().split()) for text in (whole[maker.PAGE][0], windows[2][maker.PAGE], made["linux"][0][2][maker.PAGE])]
+    says = ["The films play with the decoder beside the game" in text for text in pages], ["so the game passes them over" in text for text in pages]
+    check("the pages say what becomes of the films", says == ([True, False, False], [False, True, False]) and
+          "The music and the films need" in pages[2] and all("the folder bink" in " ".join(text.split()) for text in pages), says)
+    check("the pages say how a film ends and which line leaves a game", all(
+        words in text for text in pages for words in ("begins with a film", "Don't Sign In", "the line that leaves is the first")))
+    (decoder / "film-decoder.txt").unlink()
+    check("windows: half a decoder", refused(lambda: maker.films_of(maker.demo_module(), str(decoder)), "film-decoder.txt"))
+    demo, text = maker.demo_module(), lambda files, name: files[name][0].decode().replace("\r\n", "\n")
+    build = [maker.windows_files(windows_program(1), windows_program(2), b"list\r\n", {}, COMMIT, "a command", None, "test build 7 (a)"),
+             maker.linux_files(linux_program(), {}, COMMIT, "a command", "test build 7 (a)")]
+    start = text(build[0], demo.WINDOWS_START)
+    check("a build's name", all("\n\nThis is test build 7 (a).\n\n" in text(files, name) for files in build for name in (maker.PAGE, maker.BUILT_FROM)) and
+          '"port build: test build 7 (a)"' in start and "saves stay where they are" in start and "saves are in the folder" not in start and
+          not any(b"This is test build" in data for data in made["linux"][0][2].values()) and "@" not in start.replace("@echo", ""), start[:300])
     changed = maker.built_from(types.SimpleNamespace(**dict(vars(COMMIT), changes=["port/a.c", "src/b.cpp"])), "x", [])
     check("what makes a build another one", [bool(maker.NOT_BUILT.search(n)) for n in (
         "port/link/README.md", "port/link/x_test.py", "port/link/x_test.cpp", "port/library/test.py", "port/a/__pycache__/b.pyc", "port/link/x.c",
@@ -169,29 +209,29 @@ def check_machine(check):
     for system in files:
         check("the machine: none of its names in the %s folder" % system, maker.machine_in(files[system], places, names) == [],
               maker.machine_in(files[system], places, names))
-    # names that are nobody's, so that the test says the same on every machine
-    # folders of people, put together here so that no line of this file looks like one
-    home, user, windows = "/".join(("", "home", "")), "/".join(("", "Users", "")), "\\".join(("C:", "Users", ""))
-    places = {"the home folder": home + "zyx quux", "the source's folder": "/srv/zyx-tree/port"}
+    # names that are nobody's, so that the test says the same on every machine; the folders are put together here, so that
+    # no line of this file reads as somebody's
+    homes, users, windows = "/%s/" % "home", "/%s/" % "Users", "C:\\%s\\" % "Users"
+    places = {"the home folder": homes + "zyx quux", "the source's folder": "/srv/zyx-tree/port"}
     names = {"the user's name": "Zyxquux", "the computer's name": "port"}
     known = {"port"}.__contains__
-    planted = [("the home folder", home + "zyx quux/a"), ("the home folder", home.upper() + "Zyx Quux"), ("the source's folder", "x/srv/zyx-tree/port/link/a.c"),
+    planted = [("the home folder", homes + "zyx quux/a"), ("the home folder", homes.upper() + "Zyx Quux"), ("the source's folder", "x/srv/zyx-tree/port/link/a.c"),
                ("the user's name", "by zyxquux."), ("the user's name", "ZYXQUUX"), ("the user's name", "D:\\zyxquux\\a"),
-               ("the computer's name", "\\\\port\\share"), ("the computer's name", "/net/port/a"), ("a user's folder", home + "other/.local"),
-               ("a user's folder", windows + "other"), ("a user's folder", user + "other/x")]
+               ("the computer's name", "\\\\port\\share"), ("the computer's name", "/net/port/a"), ("a user's folder", homes + "other/.local"),
+               ("a user's folder", windows + "other"), ("a user's folder", users + "other/x")]
     for system in files:
         missed = [(name, kind, what) for name in files[system] for kind in ("utf-8", "utf-16-le") for what, words in planted if
                   (name, what) not in maker.machine_in({name: (files[system][name][0] + words.encode(kind) + b"\0\0",)}, places, names, known)]
         check("the machine: each name in each %s file, in both encodings (%d cases)" % (system, 2 * len(planted) * len(files[system])),
               not missed, missed[:5])
-    plain = b"zyxquuxes azyxquux zyxquux2 _zyxquux the port link: port/link /srv/zyx-tree/ports /home/ C:\\Users\\ %LOCALAPPDATA%"
+    plain = ("zyxquuxes azyxquux zyxquux2 _zyxquux the port link: port/link /srv/zyx-tree/ports %s %s %%LOCALAPPDATA%%" % (homes, windows)).encode()
     got = maker.machine_in({"a": (plain,), "b": (plain.decode().encode("utf-16-le"),)}, places, names, known)
     check("the machine: words that only look like its names", got == [], got)
     check("the machine: a file's own name", maker.machine_in({"zyxquux.txt": (b"",)}, places, names, known) == [("zyxquux.txt", "the user's name")])
     check("the machine: a word of the source", maker.in_the_source("runtime") and not maker.in_the_source("nobodys" + "word"))
     # the command itself, with programs that lie there already
-    tag = "player-folder-test/built"
-    built = ROOT / "build" / "port" / tag
+    built = OUT / "built"
+    tag = built.relative_to(ROOT / "build" / "port").as_posix()
     built.mkdir(parents=True, exist_ok=True)
     for case, code, name, status, words in (
             ("clean", b"code", "clean", 0, "is ready"), ("the home folder", str(Path.home()).encode() + b"/x.c", "home", 1, "halo2-port has the home folder in it"),
@@ -209,14 +249,15 @@ SYSTEMS = {
     "Debian": 'ID=debian\nVERSION_ID="13"\nVERSION_CODENAME=trixie\nPRETTY_NAME="Debian GNU/Linux 13 (trixie)"\n',
     "Ubuntu": 'ID=ubuntu\nID_LIKE=debian\nVERSION_ID="24.04"\nUBUNTU_CODENAME=noble\nPRETTY_NAME="Ubuntu 24.04 LTS"\n',
     "Fedora": 'ID=fedora\nVERSION_ID=43\nPRETTY_NAME="Fedora Linux 43 (Workstation Edition)"\n',
-    "Arch": 'ID=arch\nPRETTY_NAME="Arch Linux"\n'}
+    "Arch": 'ID=arch\nPRETTY_NAME="Arch Linux"\n',
+    "openSUSE": 'ID="opensuse-tumbleweed"\nID_LIKE="opensuse suse"\nPRETTY_NAME="openSUSE Tumbleweed"\nVERSION_ID="20261220"\n'}
 APT = "    sudo dpkg --add-architecture i386\n    sudo apt update\n    sudo apt install "
 # (the C library's packages, then the others', of a PC with an AMD card)
 PACKAGES = {
     "Debian": (APT, "libc6:i386", "libsdl2-2.0-0:i386 libvulkan1:i386 mesa-vulkan-drivers:i386 libpulse0:i386 libavcodec61:i386"),
     "Ubuntu": (APT, "libc6:i386", "libsdl2-2.0-0:i386 libvulkan1:i386 mesa-vulkan-drivers:i386 libpulse0:i386 libavcodec60:i386"),
     "Fedora": ("    sudo dnf install ", "glibc.i686", "libSDL2-2.0.so.0 vulkan-loader.i686 mesa-vulkan-drivers.i686 pulseaudio-libs.i686 libavcodec-free.i686"),
-    "Arch": ("    sudo pacman -Syu ", "lib32-glibc", "lib32-sdl2 lib32-vulkan-icd-loader lib32-vulkan-radeon lib32-libpulse")}
+    "Arch": ("    sudo pacman -Syu ", "lib32-glibc", "lib32-vulkan-icd-loader lib32-vulkan-radeon lib32-libpulse")}
 
 
 def check_needs(check):
@@ -229,6 +270,8 @@ def check_needs(check):
     base = OUT / "needs"
     files = maker.linux_files(linux_program(), {}, COMMIT, "a command")
     for system, release in SYSTEMS.items():
+        if system not in PACKAGES:
+            continue
         for bare in (True, False):
             pc = base / ("%s %s" % (system, "bare" if bare else "C library"))
             root, folder = pc / "root", pc / "halo2"
@@ -268,10 +311,19 @@ def check_changes(check):
     windows, linux = maker.windows_start(demo, {}), maker.linux_start({})
     check("changes: play.cmd", maker.changed(windows, maker.WINDOWS_CHANGES, "f").count(":nocopy") == 1 and "@" not in
           windows.replace("@echo off", "") and windows.isascii() and not any(x in windows for x in (":nodata", ":nomaps", ":itself")))
+    # (each way out of a game: the campaign's menu saves and quits by its last line, a game of several leaves by its first)
+    check("changes: play.cmd's way out", "by its last line in\necho the campaign, by its first in a game of several" in windows and
+          "leave by the last line of the menu that opens." not in windows)
     goes = {x.split("goto ")[1].split()[0].lower() for x in windows.split("\n") if "goto " in x and not x.startswith(("rem", "echo"))}
     marks = {x[1:].lower() for x in windows.split("\n") if x.startswith(":")}
     check("changes: play.cmd's marks", goes <= marks and marks <= goes | {"typed", "drives", "drew", "done", "play", "help", "ask", "known",
                                                                         "named", "start"}, goes ^ marks)
+    named = [maker.windows_start(demo, {}, "test build 5"), maker.linux_start({}, "test build 5")]
+    check("changes: the build's name", all('"port build: test build 5"' in named[0] and "\nbuild='test build 5'\n" in named[1] and
+          x not in start for x, start in (("port build", windows), ("build='", linux))) and named[0].count("goto samebuild") == 1 and
+          named[0].index(":nocopy") > named[0].index("goto samebuild"), named)
+    check("changes: a name that is none", all(refused(lambda name=name: maker.build_name_of(name), "--build-name is up to 40 letters")
+          for name in ("", "a'b", "x" * 41, " five", 'a"b')) and maker.build_name_of(None) is None)
     check("changes: play.sh", maker.changed(linux, maker.LINUX_CHANGES, "f") == linux and "$data" not in linux)
     asked = {"HALO2_PORT_VULKAN_DEVICE": "50% Card (2)"}
     text = maker.linux_start(asked)
@@ -284,6 +336,18 @@ def check_changes(check):
           "\nHALO2_PORT_VULKAN_DEVICE=mine\n" in "\n" + got[1] and "FILE_FIRST" not in got[1] and
           'if not defined HALO2_PORT_VULKAN_DEVICE set "HALO2_PORT_VULKAN_DEVICE=50%% Card (2)"\n' in
           maker.windows_start(demo, asked), part, got)
+    # what a start file chooses is named, so that the player's settings file goes before it: in front of each such line of
+    # play.cmd, where the player has set nothing (play.sh is run: check_shells)
+    lines, unnamed = maker.windows_start(demo, dict(maker.WINDOWS_SETTINGS, **asked)).split("\n"), []
+    for i, line in enumerate(lines):
+        found = re.fullmatch(r'(if not defined (HALO2_PORT_\w+) .*)?set "(HALO2_PORT_\w+)=([^"]*)"', line)
+        if found and found.group(3) in ("HALO2_PORT_DRIVE_D", "HALO2_PORT_ROOT") + tuple(maker.WINDOWS_SETTINGS) + tuple(asked):
+            named = 'set "HALO2_PORT_FILE_FIRST=%HALO2_PORT_FILE_FIRST% ' + found.group(3) + '"'
+            # (a copy the player named, and the look's answer, which was named with the question)
+            if found.group(4) != "ask:%DATA%" and not line.startswith("if defined ASKED") and not lines[i - 1].endswith(named):
+                unnamed.append(line)
+    check("changes: play.cmd names what it chose", not unnamed and "\n".join(lines).count("HALO2_PORT_FILE_FIRST=%HALO2") ==
+          len(maker.WINDOWS_SETTINGS) + len(asked) + 3, unnamed)
 
 
 # ---- a Linux player ----
@@ -304,8 +368,42 @@ class Player(first.Place):
                            stdin=subprocess.DEVNULL, capture_output=True, timeout=120, cwd=str(cwd or self.base))
         return q.returncode, q.stdout.decode(), q.stderr.decode()
 
+    def in_terminal(self, answer):
+        """(the status, what was seen) of a start in a terminal without a desktop; the answer is typed at the question"""
+        words, env = ["/bin/sh", str(self.folder / "play.sh")], self.environment(None, {})
+        for name in ("DISPLAY", "WAYLAND_DISPLAY"):
+            env.pop(name, None)
+        child, terminal = pty.fork()
+        if child == 0:
+            os.chdir(str(self.base))
+            os.execve(words[0], words, env)
+        return read_terminal(child, terminal, b"nothing to end: ", answer)
 
-def check_linux(check, image):
+
+def read_terminal(child, terminal, at=None, typed=b"", seconds=60):
+    """what a program writes to its terminal, to its end, and its status; typed is typed once at has been written"""
+    seen, until = b"", time.time() + seconds
+    while time.time() < until:
+        if not select.select([terminal], [], [], 1)[0]:
+            continue
+        try:
+            part = os.read(terminal, 4096)
+        except OSError:                                          # its end, on Linux
+            break
+        if not part:
+            break
+        seen += part
+        if at is not None and at in seen:
+            os.write(terminal, typed)
+            at = None
+    else:
+        os.kill(child, signal.SIGKILL)
+    os.close(terminal)
+    return os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]), seen
+
+
+def check_linux(check):
+    image = first.build(ROOT / "port")
     files = first.game_files()
     copies = OUT / "cases" / "copies"
     whole = first.make_folder(copies / "it's my game (1)", files)
@@ -337,6 +435,25 @@ def check_linux(check, image):
     (p.folder / "drives").mkdir()
     got = p.play(iso, HALO2_PORT_ROOT="")
     check("play.sh: a folder drives beside it", first.ran(got, p.folder / "drives" / "d") and not p.root.exists(), got)
+    # a question in a terminal, with the start file between the program and the player, for the log
+    p = Player("linux terminal", image)
+    status, seen = p.in_terminal(b"%s\r" % str(whole).encode())
+    log = p.root / "log.txt"
+    check("play.sh: the question in a terminal", status == 0 and b"The file's name" in seen and b"main ran [%s]" % str(whole).encode() in seen and
+          p.memory() == "%s\n" % whole and (p.folder / "log.txt").is_symlink() and log.exists(), status, seen)
+    status, seen = p.in_terminal(b"")
+    check("play.sh: and the next start asks nothing", status == 0 and b"The file's name" not in seen and b"main ran" in seen, status, seen)
+    # the folder's check starts the program too: with no copy known that is no first start, which would ask the player
+    p = Player("linux check", image)
+    (p.folder / "check-pc.sh").write_bytes((ROOT / "port" / "runtime" / "linux" / "check-pc.sh").read_bytes())
+    # (without a folder's name the game's program becomes play.sh: port/runtime/start_beside.c)
+    os.replace(p.folder / "halo2-port", p.folder / "the program")
+    (p.folder / "the program").chmod(0o755)
+    script(p.folder / "halo2-port", 'here=$(dirname "$0")\n[ "$HALO2_PORT_DRIVE_D" ] || exec sh "$here/play.sh"\nexec "$here/the program"\n')
+    q = subprocess.run(["sh", str(p.folder / "check-pc.sh")], env=p.environment(None, p.desktop(["0", "0 %s" % iso])), stdin=subprocess.DEVNULL,
+                       capture_output=True, text=True, timeout=120)
+    check("check-pc.sh: no copy is known, and none is asked for", "The game's program starts here." in " ".join(q.stdout.split()) and
+          not p.asked() and p.memory() is None, q, p.asked())
     p = Player("linux broken", image)
     (p.folder / "halo2-port").write_text("#!/no/such/program\n")
     got = p.play()
@@ -448,29 +565,542 @@ def check_windows(check):
     return "%d starts" % len(cases)
 
 
+# ---- the start file in each shell ----
+
+SHELLS = ("dash", "bash", "ksh", "mksh", "busybox")
+NAME = "a \"b\" $c `d` 100% \\e '\u0418'"                       # a folder's name that a careless script trips over
+FIRST = "HALO2_PORT_FILE_FIRST"
+
+
+def script(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("#!/bin/sh\n" + text)
+    path.chmod(0o755)
+
+
+class Start:
+    """the folder with a script in the game's place, in one shell"""
+
+    def __init__(self, shell):
+        self.base = OUT / shell
+        self.folder, self.copy, self.home = self.base / NAME, self.base / "my copy & more", self.base / "home"
+        self.saves = self.home / ".local" / "share" / "halo2-port"
+        (self.copy / "maps").mkdir(parents=True)
+        self.home.mkdir()
+        maker.write(self.folder, maker.linux_files(linux_program(), {}, COMMIT, "a command"), "linux", COMMIT.time)
+        self.words = [shutil.which(shell)] + (["sh"] if shell == "busybox" else []) + [str(self.folder / "play.sh")]
+        self.game("exit 0")
+
+    def game(self, last):
+        script(self.folder / "halo2-port", "env | grep '^HALO2_PORT_' | sort > '%s'\necho to the player\necho \"line of $PORT_TEST_GAME\" >&2\n%s\n"
+               % (self.base / "settings.txt", last))
+
+    def env(self, **more):
+        return dict({"HOME": str(self.home), "PATH": "/usr/bin:/bin", "PORT_TEST_GAME": "one"}, **more)
+
+    def play(self, *words, errors=subprocess.PIPE, env=None, **more):
+        (self.base / "settings.txt").unlink(missing_ok=True)
+        p = subprocess.run(self.words + list(words), env=self.env(**more) if env is None else env, stdin=subprocess.DEVNULL,
+                           stdout=subprocess.PIPE, stderr=errors, text=True, cwd="/", timeout=60)
+        file = self.base / "settings.txt"
+        self.settings = dict(row.split("=", 1) for row in file.read_text().splitlines()) if file.exists() else {}
+        return p
+
+    def log(self, name="log.txt", at=None):
+        file = (at or self.folder) / name
+        return file.read_text(errors="replace") if file.exists() else None
+
+
+def check_shell(check, shell):
+    s, said = Start(shell), "%s: " % shell
+    s.game("exit 7")
+    p = s.play(str(s.copy))
+    check(said + "the lines go to who reads them and into the log beside play.sh, the status comes back",
+          p.returncode == 7 and p.stdout == "to the player\n" and p.stderr == "line of one\n" and s.log() == "line of one\n" and
+          (s.folder / "log.txt").is_symlink() and s.settings["HALO2_PORT_DRIVE_D"] == "ask:%s" % s.copy, p, s.log(), s.settings)
+    check(said + "a copy the player names goes before a settings file", "HALO2_PORT_DRIVE_D" not in s.settings.get(FIRST, "").split(), s.settings)
+    s.game("exit 0")
+    p = s.play(PORT_TEST_GAME="two")
+    check(said + "the next start, and the log before is kept", p.returncode == 0 and s.settings["HALO2_PORT_DRIVE_D"] == "ask" and
+          s.log() == "line of two\n" and s.log("log-before.txt") == "line of one\n", p, s.log(), s.log("log-before.txt"))
+    # the player's settings file goes before what this file chose, for each setting it made; the program knows them by their
+    # names in one more setting
+    chosen = set(s.settings) - {FIRST}
+    check(said + "every setting it chooses is named for the settings file", set(s.settings.get(FIRST, "").split()) == chosen >= {
+        "HALO2_PORT_DRIVE_D", "HALO2_PORT_WINDOW", "HALO2_PORT_GRAPHICS", "HALO2_PORT_SOUND_OUTPUT", "HALO2_PORT_WINDOW_SCALE"} and
+          s.settings["HALO2_PORT_WINDOW_SCALE"] == "auto", s.settings)
+    mine = {"HALO2_PORT_WINDOW_SCALE": "3", "HALO2_PORT_GRAPHICS": "software", "HALO2_PORT_LANGUAGE": "1", "HALO2_PORT_DRIVE_D": str(s.copy)}
+    p = s.play(**mine)
+    check(said + "the player's own settings are left alone and not named, the others are made", mine.items() <= s.settings.items() and
+          set(s.settings.get(FIRST, "").split()) == set(s.settings) - set(mine) - {FIRST} and s.settings["HALO2_PORT_WINDOW"] == "1", s.settings)
+    p = s.play(env={"HOME": str(s.home)})
+    check(said + "it starts with an environment that has a home alone", p.returncode == 0 and s.settings["HALO2_PORT_WINDOW_SCALE"] == "auto", p)
+    p = s.play(errors=subprocess.DEVNULL)
+    check(said + "with nobody to read the lines the program keeps its own log, and nothing is put before it",
+          p.returncode == 0 and "line of" in s.log() and s.log("log-before.txt") is not None, p, s.log())
+    p = s.play(HALO2_PORT_LOG="0", PORT_TEST_GAME="none")
+    check(said + "HALO2_PORT_LOG=0 leaves the lines where they go", p.stderr == "line of none\n" and "none" not in s.log(), p, s.log())
+    if "\nin_file()\n" in (s.folder / "play.sh").read_text():        # (a play.sh that knows of the player's settings file)
+        (s.saves / "settings.txt").write_text("HALO2_PORT_LOG = 0\n")
+        p = s.play(PORT_TEST_GAME="none")
+        check(said + "the same in the settings file", p.stderr == "line of none\n" and "none" not in s.log(), p, s.log())
+    s.game("head -c 40000000 /dev/zero | tr '\\0' x >&2; echo its last line >&2; exit 5")
+    with open(s.base / "read.txt", "wb") as reader:
+        p = s.play(HALO2_PORT_LOG="1", errors=reader)
+    read, kept = (s.base / "read.txt").stat().st_size, (s.folder / "log.txt").stat().st_size
+    check(said + "a game that writes 40 MB: who reads its lines gets them all, the log ends at 32 MB or less, the status comes back",
+          p.returncode == 5 and read > 40000000 and 8 << 20 <= kept <= 32 << 20, p.returncode, read, kept)
+    (s.base / "read.txt").unlink()
+    shutil.rmtree(s.saves)
+    s.play()
+    # a second game while the first one runs, and Ctrl+C
+    script(s.folder / "halo2-port", "trap 'echo it ends in its own time >&2; sleep 0.3; echo its last line >&2; exit 130' INT\n"
+           "echo line of $PORT_TEST_GAME >&2\n[ $PORT_TEST_GAME = second ] && exit 2\n: > '%s'\nwhile :; do sleep 0.1; done\n" % (s.base / "runs"))
+    child, terminal = pty.fork()
+    if child == 0:
+        os.chdir("/")
+        os.execve(s.words[0], s.words, s.env(PORT_TEST_GAME="first"))
+    until = time.time() + 30
+    while (not (s.base / "runs").exists() or "line of first" not in (s.log() or "")) and time.time() < until:
+        time.sleep(0.05)
+    second = s.play(PORT_TEST_GAME="second")
+    check(said + "a second game has a log of its own and leaves the first one's", second.returncode == 2 and s.log() == "line of first\n" and
+          s.log("log-second.txt", s.saves) == "line of second\n", second, s.log(), s.log("log-second.txt", s.saves))
+    os.write(terminal, b"\x03")
+    status, seen = read_terminal(child, terminal)
+    check(said + "Ctrl+C in a terminal ends the game in its own time: its last lines are seen and in the log, its status comes back",
+          status == 130 and b"its last line" in seen and s.log().endswith("its last line\n"), status, seen, s.log())
+    # the maps folder and a folder drives beside play.sh; a folder that cannot be written to
+    s.game("exit 0")
+    shutil.rmtree(s.saves)
+    for name in ("log.txt", "log-before.txt"):
+        (s.folder / name).unlink(missing_ok=True)
+    for name in ("maps", "drives"):
+        (s.folder / name).mkdir()
+    p = s.play()
+    check(said + "the maps folder beside play.sh, and the folder drives with its log", p.returncode == 0 and not s.saves.exists() and
+          s.settings["HALO2_PORT_DRIVE_D"] == "ask:%s" % s.folder and s.settings["HALO2_PORT_ROOT"] == str(s.folder / "drives") and
+          {"HALO2_PORT_DRIVE_D", "HALO2_PORT_ROOT"} <= set(s.settings.get(FIRST, "").split()) and
+          s.log("log.txt", s.folder / "drives") == "line of one\n", p, s.settings)
+    (s.folder / "log.txt").unlink()
+    elsewhere = s.base / "drives elsewhere"
+    s.folder.chmod(0o555)
+    try:
+        p = s.play(HALO2_PORT_ROOT=str(elsewhere))
+        check(said + "from a folder that cannot be written to, with the drives elsewhere, it starts, and the log is with the drives",
+              p.returncode == 0 and s.log("log.txt", elsewhere) == "line of one\n" and p.stderr == "line of one\n" and
+              not (s.folder / "log.txt").exists(), p, s.log("log.txt", elsewhere))
+    finally:
+        s.folder.chmod(0o755)
+
+
+def check_shells(check):
+    shells = [shell for shell in SHELLS if shutil.which(shell)]
+    with concurrent.futures.ThreadPoolExecutor(len(shells)) as pool:
+        for done in [pool.submit(check_shell, check, shell) for shell in shells]:
+            done.result()
+    return ", ".join(shells)
+
+
+# ---- made-up PCs ----
+
+LIBRARY_FOLDER = "/usr/lib/i386-linux-gnu"
+SMALL = """#include <math.h>
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+static void *thread(void *p) { return p; }
+int main(int c, char **v) { pthread_t t; (void)v; pthread_create(&t, 0, thread, 0); pthread_join(t, 0);
+	puts(getenv("HALO2_PORT_DRIVE_D") ? "a start" : "a start with no folder"); return exp(c) < 0; }
+"""
+C_PACKAGES = ("libc6:i386", "glibc.i686", "lib32-glibc", "glibc-32bit")
+SDL_PACKAGES = ("libsdl2-2.0-0:i386", "libSDL2-2.0.so.0", "lib32-sdl2-compat", "libSDL2-2_0-0-32bit")
+PULSE_PACKAGES = ("libpulse0:i386", "pulseaudio-libs.i686", "lib32-libpulse", "libpulse0-32bit")
+# a thing a PC can lack: the files, the check's sentence, its package on Debian and Ubuntu, Fedora, Arch, openSUSE
+LACKING = {
+    "nothing": ((), None, ()),
+    "every 32-bit library": (("*",), "This system has no 32-bit programs' C library", C_PACKAGES),
+    "the C library's mathematics": (("libm.so*", "libm-*"), "does not start without this library in its 32-bit form: libm.so.6", C_PACKAGES),
+    "the window library": (("libSDL2*",), "The window library (SDL 2) is not here in its 32-bit form", SDL_PACKAGES),
+    "the window library's own needs": (("libX11.so*",), "The 32-bit window library (SDL 2) is here, but not what it needs in turn: "
+                                       "libX11.so.6", SDL_PACKAGES),
+    "the graphics loader": (("libvulkan.so*",), "The graphics drivers' loader (Vulkan) is not here in its 32-bit form",
+                            ("libvulkan1:i386", "vulkan-loader.i686", "lib32-vulkan-icd-loader", "libvulkan1-32bit")),
+    "every graphics driver": (("libvulkan_*", "libGLX_nvidia*"), "No graphics card's driver is here in its 32-bit form", ()),
+    "the desktop's sound library": (("libpulse-simple*",), "The sound card's library (ALSA) is here in its 32-bit form; the desktop's",
+                                    PULSE_PACKAGES),
+    "both sound libraries": (("libpulse-simple*", "libasound.so*"), "No sound library is here in its 32-bit form", PULSE_PACKAGES),
+    "the music's decoder": (("libavcodec*",), "The game's music will be silent: its decoder, libavcodec, is not here in its 32-bit form",
+                            ("libavcodec6", "libavcodec-free.i686", "lib32-ffmpeg", "libavcodec62-32bit")),
+}
+
+
+class PC:
+    """This PC without some of its 32-bit libraries, seen by a program: its folder of them is one of links to those that
+    are left, and the loader has a list of its own. No display, no network; HOME, OWN and the folder of the game are the
+    only places that are not this PC's, and the last cannot be written to"""
+    FOLDER, COPY, OWN = ("/%s/player/" % "home" + name for name in ("My games/Halo 2", "my copy", "own"))
+    ANY = ["bwrap", "--unshare-all", "--die-with-parent"]
+
+    def __init__(self, name, lacks, folder, system=None, copy=None, xbe=None):
+        self.base, self.path = OUT / name, "/usr/bin:/bin"
+        shutil.rmtree(self.base, ignore_errors=True)
+        for place in ("own", "none", "libraries"):
+            (self.base / place).mkdir(parents=True)
+        self.words = self.system(lacks) + ["--bind", str(self.base / "own"), self.OWN, "--ro-bind", str(folder), self.FOLDER]
+        # the copy as a player has it, the executable in it; all of it is only looked at, where it lies
+        inside = {file.name: file for file in sorted(Path(copy).iterdir())} if copy else {}
+        if xbe:
+            inside["default.xbe"] = xbe
+        for file, there in inside.items():
+            self.words += ["--ro-bind", str(there), "%s/%s" % (self.COPY, file)]
+        if not copy:
+            self.words += ["--dir", self.COPY + "/maps"]
+        if system:
+            (self.base / "os-release").write_text(SYSTEMS[system])
+            self.words += ["--ro-bind", str(self.base / "os-release"), os.path.realpath("/etc/os-release")]
+        subprocess.run(self.words + self.list_words + ["-C", self.OWN + "/list"], check=True, capture_output=True)
+        os.replace(self.base / "own" / "list", self.base / "list")
+        self.words += ["--ro-bind", str(self.base / "list"), "/etc/ld.so.cache", "--remount-ro", "/" + "home", "--chdir", "/"]
+
+    def system(self, lacks):
+        self.list_words = ["/sbin/ldconfig", "-X"]
+        links = self.base / "libraries"
+        for file in Path(LIBRARY_FOLDER).iterdir():
+            if not any(file.match(pattern) for pattern in lacks):
+                (links / file.name).symlink_to("/tmp/libraries/" + file.name)
+        words = self.ANY + ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/run", "--tmpfs", "/tmp",
+                            "--tmpfs", "/" + "home", "--ro-bind", LIBRARY_FOLDER, "/tmp/libraries", "--ro-bind", str(links), LIBRARY_FOLDER]
+        for other in ("/usr/lib32", "/usr/libx32"):              # second folders of such libraries, which some systems have
+            if os.path.isdir(other):
+                words += ["--ro-bind", str(self.base / "none"), other]
+        return words
+
+    def command(self, *words, **env):
+        env = dict({"HOME": self.OWN, "PATH": self.path}, **env)
+        return self.words + ["/usr/bin/env", "-i"] + ["%s=%s" % row for row in env.items()] + list(words)
+
+    def run(self, *words, **env):
+        return subprocess.run(self.command(*words, **env), capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=150)
+
+
+def small_program(name):
+    """a program that needs what the game's does"""
+    (OUT / (name + ".c")).write_text(SMALL)
+    subprocess.run(["clang", "--target=i686-linux-gnu", "-O1", "-no-pie", "-pthread", "-o", str(OUT / name), str(OUT / (name + ".c")), "-lm"],
+                   check=True)
+    return (OUT / name).read_bytes()
+
+
+def made(name, program):
+    """a folder with this program"""
+    maker.write(OUT / name, maker.linux_files(program, maker.settings_of([]), COMMIT, "a command"), "linux", COMMIT.time)
+    return OUT / name
+
+
+def one_pc(what, system, folder):
+    lacks, sentence, packages = LACKING[what]
+    pc = PC("%s, %s" % (system, what), lacks, folder, system)
+    p = pc.run("sh", pc.FOLDER + "/check-pc.sh")
+    text = " ".join(p.stdout.split())
+    package = packages[{"Debian": 0, "Ubuntu": 0, "Fedora": 1, "Arch": 2, "openSUSE": 3}[system]] if packages else ""
+    good = not p.stderr and p.returncode in (0, 1) and p.stdout.startswith((pc.base / "own" / "pc-check.txt").read_text())
+    others = [other for name, (_, other, _) in LACKING.items() if other and other != sentence and other in text]
+    if sentence:
+        # (what these three lack, other libraries need too, and the check says so of each)
+        good = good and sentence in text and package in text and (not others or what in (
+            "every 32-bit library", "the C library's mathematics", "the window library's own needs"))
+    else:
+        good = good and set(others) <= {LACKING["every graphics driver"][1]}
+    return "%s without %s: %s" % (system, what, "its own sentence%s" % (" and package" if package else "") if sentence else "no sentence"), good, \
+        p.returncode, p.stderr, p.stdout[-1200:]
+
+
+def check_pc(check):
+    if not shutil.which("bwrap"):
+        return "skipped (no bubblewrap)"
+    folder = made("halo2", small_program("small"))
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        for job in [pool.submit(one_pc, what, system, folder) for system in SYSTEMS for what in LACKING]:
+            check(*job.result())
+    return "%d PCs" % (len(SYSTEMS) * len(LACKING))
+
+
+# ---- a system of another family ----
+
+FLATPAK = (Path("/var/lib/flatpak/runtime"), Path.home() / ".local" / "share" / "flatpak" / "runtime")
+PLATFORMS = {"GNOME": "org.gnome.Platform", "KDE": "org.kde.Platform"}
+# how each desktop starts an entry of its menu: GNOME's own program for it, and KDE's library for such files, called
+# without a display (it has no program that does without one)
+RULES = {"GNOME": ["gio", "launch"], "KDE": ["python3", PC.OWN + "/kde.py"]}
+KDE_RULES = """\
+# generated by port/link/player_folder_test.py: starts a menu's entry as KDE's desktop reads it (KIO::DesktopExecParser)
+import ctypes, os, sys
+P = ctypes.c_void_p
+core, service, kio = (ctypes.CDLL(n, ctypes.RTLD_GLOBAL) for n in ("libQt5Core.so.5", "libKF5Service.so.5", "libKF5KIOCore.so.5"))
+def call(library, name, *words):
+    function = getattr(library, name)
+    function.restype = None
+    function(*words)
+room = lambda: ctypes.create_string_buffer(256)
+def text(words):
+    data, string = words.encode(), room()
+    call(core, "_ZN7QString15fromUtf8_helperEPKci", string, data, len(data))
+    return string
+def words(string):
+    data = room()
+    call(core, "_ZN7QString13toUtf8_helperERKS_", data, string)
+    at = P.from_buffer(data).value
+    return ctypes.string_at(at + ctypes.c_ssize_t.from_address(at + 16).value, ctypes.c_int.from_address(at + 4).value).decode()
+count, names, program, entry, none, parser, given, line = ctypes.c_int(1), (ctypes.c_char_p * 2)(b"desktop", None), *(room() for _ in range(6))
+call(core, "_ZN16QCoreApplicationC1ERiPPci", program, ctypes.byref(count), names, 0x050f00)
+call(service, "_ZN8KServiceC1ERK7QString", entry, text(sys.argv[1]))
+P.from_buffer(none).value = ctypes.addressof(ctypes.c_char.in_dll(core, "_ZN9QListData11shared_nullE"))
+call(kio, "_ZN3KIO17DesktopExecParserC1ERK8KServiceRK5QListI4QUrlE", parser, entry, none)
+call(kio, "_ZNK3KIO17DesktopExecParser18resultingArgumentsEv", given, parser)
+call(core, "_ZN9QtPrivate16QStringList_joinEPK11QStringListPK5QChari", line, given, (ctypes.c_ushort * 1)(10), 1)
+command = words(line).split("\\n")
+if os.fork() == 0:
+    os.chdir(os.path.expanduser("~"))
+    os.execvp(command[0], command)
+"""
+# a desktop's session: the entry is started, and the game it starts is ended after so many seconds, or ends by itself
+SESSION = """\
+# generated by port/link/player_folder_test.py
+import os, signal, subprocess, sys, time
+def game():
+    for place in os.listdir("/proc"):
+        try:
+            if place.isdigit() and os.readlink("/proc/%s/exe" % place).endswith("/halo2-port"):
+                return int(place)
+        except OSError:
+            pass
+seconds, words = float(sys.argv[1]), sys.argv[2:]
+with open(os.path.expanduser("~/said.txt"), "wb") as said:
+    started = subprocess.run(words, stdin=subprocess.DEVNULL, stdout=said, stderr=subprocess.DEVNULL).returncode
+until, there = time.time() + 20, None
+while time.time() < until and not there:
+    there = game()
+    time.sleep(0.05)
+    if os.path.getsize(os.path.expanduser("~/said.txt")):
+        break
+until = time.time() + seconds
+while game() and time.time() < until:
+    time.sleep(0.2)
+if game():
+    os.kill(game(), signal.SIGINT)
+until = time.time() + 30
+while game() and time.time() < until:
+    time.sleep(0.2)
+print("started with status %d, %s" % (started, "it did not end" if game() else "it ended"))
+"""
+
+
+def other_system(desktop):
+    """[the folders of a flatpak platform, its 32-bit part and that one's drivers], or None"""
+    for base in FLATPAK:
+        for platform in sorted(base.glob(PLATFORMS[desktop] + "/x86_64/*/active/files")):
+            for part in sorted(base.glob("org.freedesktop.Platform.Compat.i386/x86_64/*/active/files"), reverse=True):
+                drivers = base / "org.freedesktop.Platform.GL32.default" / "x86_64" / part.parts[-3] / "active" / "files"
+                if (platform / "lib" / "i386-linux-gnu").is_symlink() and drivers.is_dir():
+                    return [platform, part, drivers]
+    return None
+
+
+class OtherPC(PC):
+    """a PC with flatpak's system in the place of this PC's: another C library, no package of any family, no folder in
+    common with this one but the kernel's. A stand-in for zenity answers what the player is asked, once: default.xbe in
+    COPY"""
+
+    def __init__(self, desktop, name, folder, copy=None, xbe=None):
+        self.desktop, self.parts = desktop, other_system(desktop)
+        super().__init__(name, (), folder, None, copy, xbe)
+        own = self.base / "own"
+        self.path = self.OWN + "/bin:" + self.path
+        script(own / "bin" / "zenity", '[ "$(grep -c -e "$1" ~/asked 2> /dev/null)" = 1 ] && exit 1\necho "$1" >> ~/asked\n'
+               '[ "$1" = --file-selection ] && echo "%s/default.xbe"\nexit 0\n' % self.COPY)
+        (own / "kde.py").write_text(KDE_RULES)
+        (own / "session.py").write_text(SESSION)
+
+    def system(self, lacks):
+        platform, part, drivers = self.parts
+        there = "/app/lib/i386-linux-gnu"
+        words = self.ANY + ["--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", "/run", "--tmpfs", "/var", "--tmpfs", "/" + "home",
+                            "--tmpfs", "/app", "--ro-bind", str(platform), "/usr", "--ro-bind", str(part), there, "--tmpfs", there + "/GL",
+                            "--ro-bind", str(drivers), there + "/GL/default", "--dir", "/etc/vulkan",
+                            "--ro-bind", str(drivers / "vulkan" / "icd.d"), "/etc/vulkan/icd.d"]
+        for name, to in (("bin", "usr/bin"), ("sbin", "usr/bin"), ("lib", "usr/lib"), ("lib64", "usr/lib64"), ("etc/os-release", "/usr/lib/os-release")):
+            words += ["--symlink", to, "/" + name]
+        for file in sorted((platform / "etc").iterdir()):
+            if file.name not in ("os-release", "vulkan", "ld.so.cache"):
+                words += ["--symlink", "/usr/etc/" + file.name, "/etc/" + file.name]
+        (self.base / "folders").write_text("%s\n%s/GL/default/lib\n" % (there, there))
+        self.list_words = ["/usr/bin/ldconfig", "-X", "-f", "/tmp/folders"]
+        return words + ["--ro-bind", str(self.base / "folders"), "/tmp/folders"]
+
+    def click(self, seconds, **env):
+        """the entry in the desktop's menu, started by the desktop's own rules"""
+        # (the display is one that is not there: the start file looks for the names alone, and the stand-in opens nothing)
+        return self.run("python3", self.OWN + "/session.py", str(seconds), *RULES[self.desktop],
+                        self.OWN + "/.local/share/applications/halo2-port.desktop", DISPLAY=":none", XDG_CURRENT_DESKTOP=self.desktop, **env)
+
+    def text(self, name):
+        file = self.base / "own" / name
+        return file.read_text(errors="replace") if file.exists() else ""
+
+
+def check_other_one(check, desktop, folder, copy):
+    said = "another system, %s: " % desktop
+    pc = OtherPC(desktop, desktop, folder, copy)
+    p = pc.run("sh", pc.FOLDER + "/check-pc.sh", DISPLAY=":none")
+    text = " ".join(p.stdout.split())
+    check(said + "the check passes all of it", p.returncode == 0 and "All passed." in text and "32-bit programs start here" in text and
+          "The game's program starts here" in text and not pc.text("asked"), p)
+    p = pc.run("sh", pc.FOLDER + "/play.sh", "--menu")
+    entry = pc.text(".local/share/applications/halo2-port.desktop")
+    good = p.returncode == 0 and "Exec=sh " in entry
+    if desktop == "GNOME":
+        kinds = pc.run("gio", "info", "-a", "standard::content-type,access::can-execute", pc.FOLDER + "/halo2-port").stdout
+        check(said + "the program is of a kind that a double click starts", re.search(
+            r"content-type: application/x-(pie-)?executable\n", kinds) and "can-execute: TRUE" in kinds, kinds)
+        valid = pc.run("desktop-file-validate", pc.OWN + "/.local/share/applications/halo2-port.desktop")
+        good = good and valid.returncode == 0 and not (valid.stdout + valid.stderr).strip()
+    check(said + "the entry in the menu", good, p, entry)
+    # (the stand-in's own part knows no home)
+    p = pc.click(20, HALO2_PORT_ROOT=pc.OWN + "/saves")
+    data = pc.text("saves/data-folder.txt")
+    check(said + "a click on it: the copy is asked for, the game starts", "status 0, it ended" in p.stdout and
+          pc.text("said.txt") == "main ran [%s]\n" % pc.COPY and data == pc.COPY + "\n" and pc.text("asked").count("--file-selection") == 1,
+          p, pc.text("said.txt"), pc.text("asked"))
+    (pc.base / "own" / "asked").unlink(missing_ok=True)
+    p = pc.click(20, HALO2_PORT_ROOT=pc.OWN + "/saves")
+    check(said + "the next click asks nothing", pc.text("said.txt") == "main ran [%s]\n" % pc.COPY and not pc.text("asked"), p, pc.text("said.txt"))
+
+
+def check_other(check):
+    desktops = [desktop for desktop in PLATFORMS if other_system(desktop)] if shutil.which("bwrap") else []
+    if not desktops:
+        return "skipped (no bubblewrap, or no flatpak platform with its 32-bit part)"
+    folder = made(NAME, linux_program())
+    # (the first start's program is one for this PC alone, which the maker refuses)
+    (folder / "halo2-port").write_bytes(first.build(ROOT / "port").read_bytes())
+    PC.FOLDER = PC.FOLDER.replace("Halo 2", NAME)                # (the entry's reader has every sign to undo)
+    copy = first.make_folder(OUT / "copy", first.game_files())
+    with concurrent.futures.ThreadPoolExecutor(2) as pool:
+        for done in [pool.submit(check_other_one, check, desktop, folder, copy) for desktop in desktops]:
+            done.result()
+    return " and ".join(desktops)
+
+
+# ---- the game itself ----
+
+# what it is without: what it ends with (None: it plays on until it is ended), and the line it says on it
+LACKS = {
+    "nothing": (None, r"^graphics: Vulkan backend on"),
+    "every 32-bit library": (127, r"This system has no 32-bit programs' C library"),
+    "the C library's mathematics": (127, r"libm\.so\.6"),
+    "the window library": (4, r"^port runtime: the game's window could not be opened.*libSDL2-2\.0\.so\.0"),
+    "the window library's own needs": (4, r"^port runtime: the game's window could not be opened.*libX11\.so\.6"),
+    "the graphics loader": (None, r"^graphics: Vulkan backend off"),
+    "every graphics driver": (None, r"^graphics: Vulkan backend off"),
+    "the desktop's sound library": (None, r"^sound: auto output: alsa"),
+    "both sound libraries": (None, r"^sound: auto output: silence"),
+    "the music's decoder": (None, r"music is silent"),
+}
+# where the window library is itself linked with the sound card's (Debian, Ubuntu), the PC without both has no window either
+NO_SOUND_NO_WINDOW = (4, r"^port runtime: the game's window could not be opened.*libasound\.so\.2")
+OTHERS = {"another system, " + desktop: desktop for desktop in PLATFORMS}
+GAME_SECONDS = 45
+FAULT = r"^.*(?:the game crashed|\(signal \d+\)|Segmentation fault|core dumped).*$"
+
+
+def one_game(check, what, folder, data, xbe, seconds):
+    status, line = LACKS.get(what, LACKS["nothing"])
+    env, began = {"HALO2_PORT_WINDOW_DRIVER": "dummy", "LP_NUM_THREADS": "2"}, time.time()
+    if what in OTHERS:
+        # the copy is asked for, and the program keeps its log itself
+        pc = OtherPC(OTHERS[what], what, folder, data, xbe)
+        pc.run("sh", pc.FOLDER + "/play.sh", "--menu")
+        p = pc.click(seconds, **env)
+        ended, good = p.stdout.strip(), "status 0, it ended" in p.stdout and pc.text("asked").count("--file-selection") == 1
+        text = pc.text(".local/share/halo2-port/log.txt")
+    else:
+        if what == "both sound libraries" and "libasound.so.2" in maker.linux_needs(Path(LIBRARY_FOLDER, "libSDL2-2.0.so.0").read_bytes())[0]:
+            status, line = NO_SOUND_NO_WINDOW
+        pc = PC(what, LACKING[what][0], folder, None, data, xbe)
+        with open(pc.base / "said.txt", "wb") as said:
+            game = subprocess.Popen(pc.command("timeout", "-s", "INT", str(seconds), "sh", pc.FOLDER + "/play.sh", pc.COPY, **env),
+                                    stdin=subprocess.DEVNULL, stdout=said, stderr=subprocess.STDOUT)
+            try:
+                ended = game.wait(seconds + 60)
+            except subprocess.TimeoutExpired:
+                game.send_signal(signal.SIGKILL)
+                ended = "none: it did not end at the interrupt"
+        text = (pc.base / "said.txt").read_text(errors="replace")
+        good = ended == (124 if status is None else status)
+    fault = re.search(FAULT, text, re.M)
+    frames = re.findall(r"^port window: (\d+) frames shown", text, re.M)
+    name = "the game, %s%s: %s (%.0f s, %s)" % ("" if what in OTHERS else "without ", what, "it plays on" if status is None else
+                                                  "it ends with status %d" % status, time.time() - began, "%s frames" % frames[-1] if frames else "no count of frames")
+    print("     " + name, flush=True)
+    check(name, good and not fault and re.search(line, text, re.M), ended, fault.group(0) if fault else "no fault", text[-3000:])
+    shutil.rmtree(pc.base / "own", ignore_errors=True)           # its cache and its saves: hundreds of megabytes
+
+
+def check_game(check, program, data, xbe, only, seconds):
+    # (two of these tests, each with its --only, may go side by side)
+    folder = made("folder-%d" % os.getpid(), Path(program).read_bytes())
+    for what in only or list(LACKS) + [name for name, desktop in OTHERS.items() if other_system(desktop)]:
+        one_game(check, what, folder, data, xbe, seconds)
+    shutil.rmtree(folder)
+    maker.archive_name(folder, "linux").unlink()
+    return "%d runs" % len(only or LACKS)
+
+
+PARTS = {"linux": check_linux, "windows": check_windows, "shells": check_shells, "pc": check_pc, "other": check_other}
+
+
 def main():
+    global OUT
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("parts", nargs="*", metavar="PART", help="folders, linux, windows, shells, pc, other or game (default: all but game)")
     ap.add_argument("--no-wine", action="store_true", help="leave the Windows start file out")
     ap.add_argument("--keep", action="store_true", help="leave the made-up files there")
+    ap.add_argument("--program", metavar="FILE", help="for game: the game's program, as port/link.py made it")
+    ap.add_argument("--data", metavar="COPY", help="for game: the folder that holds the game's maps folder")
+    ap.add_argument("--xbe", metavar="FILE", help="for game: your copy of the executable, which is only read")
+    ap.add_argument("--only", metavar="NAME,NAME", help="for game: these of " + "; ".join(list(LACKS) + list(OTHERS)))
+    ap.add_argument("--seconds", type=int, default=GAME_SECONDS, help="for game: how long one that plays on is left to (default %(default)s)")
     args = ap.parse_args()
+    parts = args.parts or ["folders"] + [part for part in PARTS if part != "windows" or not args.no_wine]
+    # (a name of these has a comma in it)
+    only = [name for name in list(LACKS) + list(OTHERS) if args.only and re.search("(^|,)%s(,|$)" % re.escape(name), args.only)]
+    if set(parts) - set(PARTS) - {"folders", "game"} or args.only and len(",".join(only)) != len(args.only) or \
+            "game" in parts and not (args.program and args.data):
+        ap.error("the parts are folders, %s and game; game goes with --program and --data, and --only with its names" % ", ".join(PARTS))
     first.test_settings.own(OUT.parent / "player-folder-root", rootless=("halo2-port.exe", "halo2-port", "play.cmd"))
-    shutil.rmtree(OUT, ignore_errors=True)
-    (OUT / "cases").mkdir(parents=True)
-    (OUT / "host.c").write_text(first.HOST)
-    check = first.Checks()
-    check_folders(check)
-    check_machine(check)
-    check_needs(check)
-    check_changes(check)
-    with concurrent.futures.ThreadPoolExecutor(2) as pool:
-        linux = pool.submit(lambda: check_linux(check, first.build(ROOT / "port")))
-        windows = "left out" if args.no_wine else check_windows(check)
-        linux.result()
-    if not args.keep and not check.wrong:
-        shutil.rmtree(OUT, ignore_errors=True)
-    print("%s player folder: %d checks, %d failed; Windows: %s" % (
-        "FAIL" if check.wrong else "ok  ", check.count, len(check.wrong), windows))
-    return 1 if check.wrong else 0
+    base, wrong = OUT, 0
+    for part in parts:
+        OUT = first.OUT = base / part
+        if part != "game":
+            shutil.rmtree(OUT, ignore_errors=True)
+        (OUT / "cases").mkdir(parents=True, exist_ok=True)
+        (OUT / "host.c").write_text(first.HOST)
+        check, began = first.Checks(), time.time()
+        if part == "folders":
+            for one in (check_folders, check_machine, check_needs, check_changes):
+                one(check)
+            more = None
+        elif part == "game":
+            more = check_game(check, args.program, args.data, args.xbe, only, args.seconds)
+        else:
+            more = PARTS[part](check)
+        if part != "game" and not args.keep and not check.wrong:
+            shutil.rmtree(OUT, ignore_errors=True)
+        wrong += len(check.wrong)
+        print("%s player folder, %s: %d checks, %d failed%s (%.0f s)" % (
+            "FAIL" if check.wrong else "ok  ", part, check.count, len(check.wrong), "; " + more if more else "", time.time() - began), flush=True)
+    return 1 if wrong else 0
 
 
 if __name__ == "__main__":

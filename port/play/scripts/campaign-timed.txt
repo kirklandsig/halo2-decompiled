@@ -1,0 +1,23 @@
+# port/play/scripts/campaign-timed.txt: a scripted gamepad (port/runtime's format)
+# that takes the game from start-up through the menus to the first campaign
+# level, with each press at a second of its own: campaign.txt's way for a
+# harness that moves or holds a script's presses by their seconds
+# (port/winplay/run.py takes this one when it is asked for campaign.txt), and
+# for a program whose runtime does not know the lines that wait. A film in
+# front of the title takes the first press, and the rest then come one screen
+# late, so a run with this script wants a copy of the game's data without its
+# films, or a delay longer than they are. The presses are 25 s apart, since
+# each screen shows 3 to 8 s after its press; each is held 8 s, since start
+# and A act only on the first read of the gamepad that sees them down, and a
+# shorter hold can fall between two reads of a slow frame. Times are seconds
+# after the game's input start-up; a press before the title screen is lost.
+30    press start-button 8    # title screen: start
+55    press a-button 8        # choose profile: A on the new profile (the first entry)
+80    press start-button 8    # profile name keyboard: start (ends it with the offered name)
+105   press a-button 8        # main menu: A on its first entry (campaign)
+130   press a-button 8        # campaign options: A on the first entry (a new campaign)
+155   press a-button 8        # select level: A on the only level offered (the first)
+180   press a-button 8        # choose difficulty: A on the entry offered (the second of four)
+205   press a-button 8        # spare: moves on a screen that came late (the load ignores it)
+230   press a-button 8        # spare: as above
+255   press a-button 8        # spare: as above

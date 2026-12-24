@@ -545,7 +545,7 @@ static void say_unwritten(const char *folder, char *why, size_t size)
 	if (errno == ENOSPC)
 		snprintf(why, size, "The disk of %s is full. Make room on it and start again: what was copied stays.", folder);
 	else
-		snprintf(why, size, "%s cannot be written to: %s.", folder, strerror(errno));
+		snprintf(why, size, "%s cannot be written to: %s. Plug its disk in again if it was taken out, and start again: what was copied stays.", folder, strerror(errno));
 }
 
 /* one file to PATH: 0; -1 and why; 1, said ended it */

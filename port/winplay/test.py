@@ -950,7 +950,7 @@ def script_delay():
     stage = Stage()
     try:
         play = run.load_play()
-        script = play.find_script("campaign")
+        script = run.timed_script(play, play.find_script("campaign"))
         with open(script) as f:
             before = f.read()
         steps, _ = play.read_script(script)
@@ -1028,7 +1028,7 @@ def difficulty_taps():
     stage = Stage()
     try:
         play = run.load_play()
-        script = play.find_script("campaign")
+        script = run.timed_script(play, play.find_script("campaign"))
         steps, _ = play.read_script(script)
         choose = [st for st in steps if run.DIFFICULTY_LINE in st["note"]]
         assert len(choose) == 1, "port/play's campaign script has no line naming the difficulty screen"
@@ -1073,7 +1073,7 @@ def second_script():
     stage = Stage()
     try:
         play = run.load_play()
-        campaign = play.find_script("campaign")
+        campaign = run.timed_script(play, play.find_script("campaign"))
         steps, _ = play.read_script(campaign)
         with open(campaign) as f:
             first_lines = sum(1 for _ in f)
@@ -10027,7 +10027,7 @@ def title_times():
     assert run.title_frame(slow, before=4.7) is None and run.title_frame(slow, before=1.0) is None
     assert run.second_down([(30.0, 38.0, 16)]) is None and run.second_down([(30.0, 38.0, 16), (55.0, None, 17)]) == 55.0
     play = run.load_play()
-    steps, _ = play.read_script(play.find_script("campaign"))
+    steps, _ = play.read_script(run.timed_script(play, play.find_script("campaign")))
     first = run.first_press(steps)
     assert first == min(s["time"] for s in steps) and run.first_press([]) is None
     # the delay: whole seconds, the first press MARGIN after the latest

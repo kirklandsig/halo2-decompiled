@@ -242,7 +242,7 @@ def scripts_read():
 @check
 def scripts_start_with_the_presses_to_the_main_menu():
     """Each script opens with the presses of one of port/play's scripts to the
-    main menu: campaign.txt's, or campaign-slow.txt's for a busy machine,
+    main menu: campaign-timed.txt's, or campaign-slow.txt's for a busy machine,
     the same buttons at the same times, except that the first may come
     later: a first press before the title screen is up is lost (it
     comes at 6 to 12 s), and it must leave a screen change's 25 s
@@ -253,7 +253,7 @@ def scripts_start_with_the_presses_to_the_main_menu():
     list on its first entry, a new profile, so a move down comes where the
     second press would, and the second press 12 s after it."""
     prefixes = []
-    for lane3 in ("campaign.txt", "campaign-slow.txt"):
+    for lane3 in ("campaign-timed.txt", "campaign-slow.txt"):
         steps, problems = PLAY.read_script(os.path.join(ROOT, "port", "play", "scripts", lane3))
         assert not problems
         prefixes.append([(s["time"], s["words"][0]) for s in presses(steps)][:3])
