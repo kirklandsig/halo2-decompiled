@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """port/online/full_house_compare_test.py: full_house_test.py's comparison
 of what the copies' games say of a ball, a flag or a hill, and of where a
-flag lies, has to find a copy that is wrong. Made-up lists take the place of
+flag, a vehicle or a machine is, has to find a copy that is wrong. Made-up lists take the place of
 the copies', most with one thing wrong, and some with nothing wrong.
 
     python3 port/online/full_house_compare_test.py      # needs nothing, no time
@@ -114,11 +114,86 @@ def places_judged_right(good, client, ground=1):
             return house.same_places(exchange, ["host", "client"]) == good, said.getvalue()
 
 
+def world(vehicle=lambda clock, place: place, wheel=lambda clock, turn: turn, vehicles=lambda clock: True, crate=lambda clock: 0.0,
+          rolls=lambda clock: 0.0, grenade=(30000, 30000), rim=0, fallen=0):
+    """The map's own things, twice a second: a vehicle that a grenade moves in
+    the middle of the game, a wheel that turns round in three seconds, and a
+    crate that a second round brings."""
+    rows = []
+    for clock in range(1000, END, 500):
+        if vehicles(clock):
+            rows.append("%d 7 1 %.3f %.3f %.3f 1" % ((clock,) + tuple(vehicle(clock, (4.0 if clock < 50000 else 6.0, 2.0, 1.0)))))
+        rows.append("%d 8 7 %.3f %.3f 0 1" % (clock, 1.0, wheel(clock, clock % 3000 / 3000)))
+        for i in range(40):
+            rows.append("%d %d 2 %.3f 5.000 %.3f 1" % (clock, 100 + i, i, 0.0 - (i < fallen and clock > 25000) * (clock - 25000) / 100))
+        if grenade[0] <= clock < grenade[1]:
+            rows.append("%d 10 3 9.000 9.000 1.000 1" % clock)
+        if clock >= 60000:
+            rows.append("%d 9 11 %.3f 1.000 %.3f %d" % (clock, 1.0 + rolls(clock), 3.0 - crate(clock), not rim))
+    return "\n".join(rows + ["%d -1 0 0 0 0 0" % END]) + "\n"
+
+
+def falls(clock):
+    """How far a crate has fallen that tipped over at 70 seconds."""
+    return max(0.0, 5.0 * ((clock - 70000) / 1000) ** 2) if clock > 70000 else 0.0
+
+
+def gate(clock):
+    """A gate that opens in 0.9 seconds, beginning between two looks."""
+    return min(1.0, max(0.0, (clock - 40300) / 900))
+
+
+WORLDS = (
+    ("a vehicle 0.1 away and a wheel 0.4 s behind", True, world(lambda clock, place: (place[0] + 0.1,) + place[1:],
+                                                                lambda clock, turn: (clock - 400) % 3000 / 3000)),
+    ("a vehicle 2 away for ten seconds", False, world(lambda clock, place: (place[0] + 2 * (20000 <= clock < 30000),) + place[1:])),
+    ("a vehicle that the grenade never moved", False, world(lambda clock, place: (4.0,) + place[1:])),
+    ("a vehicle that is gone", False, world(vehicles=lambda clock: clock < 70000)),
+    ("a vehicle that the host took away", False, world(), world(vehicles=lambda clock: clock < 70000)),
+    ("a grenade taken as it was dropped", True, world(grenade=(30000, 30600))),
+    ("a grenade that the host has not", False, world(grenade=(30000, 34000))),
+    ("a grenade the client has not", False, world(), world(grenade=(30000, 40000))),
+    ("a crate that sank as its round began", True, world(crate=lambda clock: 1.0)),
+    ("a crate that sank 3", False, world(crate=lambda clock: 3.0)),
+    ("a crate that falls from the rim of a pit", True, world(crate=falls), world(rim=1)),
+    ("a crate that rolls on down a slope", True, world(rolls=lambda clock: max(0, clock - 80000) / 4000, crate=lambda clock: max(0, clock - 80000) / 9000)),
+    ("a crate that fell from the rim between two looks", True, world(crate=lambda clock: 3.0 * (clock >= 70000)), world(rim=1)),
+    ("two weapons of 40 that fell through the floor", True, world(fallen=2)),
+    ("ten weapons of 40 that fell through the floor", False, world(fallen=10)),
+    ("a crate that was never where it is", False, world(rolls=lambda clock: 2.0)),
+    ("a crate that falls through the ground", False, world(crate=falls), world()),
+    ("a crate that moves by itself", False, world(crate=lambda clock: 0.8 + 0.6 * (clock // 500 % 2))),
+    ("a gate that opens 0.3 s later", True, world(wheel=lambda clock, turn: gate(clock - 300)), world(wheel=lambda clock, turn: gate(clock))),
+    ("a gate that opens 1.5 s later", False, world(wheel=lambda clock, turn: gate(clock - 1500)), world(wheel=lambda clock, turn: gate(clock))),
+    ("a gate that opens half way", False, world(wheel=lambda clock, turn: gate(clock) / 2), world(wheel=lambda clock, turn: gate(clock))),
+    ("a gate that never opens", False, world(wheel=lambda clock, turn: 0.0), world(wheel=lambda clock, turn: gate(clock))),
+    ("a wheel that stands still", False, world(wheel=lambda clock, turn: 0.3)),
+    ("a wheel 0.8 s behind", False, world(wheel=lambda clock, turn: (clock - 800) % 3000 / 3000)),
+    ("a wheel half a turn ahead", False, world(wheel=lambda clock, turn: (turn + 0.5) % 1)),
+)
+
+
+def world_judged_right(good, client, host=world()):
+    said = io.StringIO()
+    with tempfile.TemporaryDirectory() as exchange:
+        for name, text in (("host", host), ("client", client)):
+            with open(os.path.join(exchange, name + "-world"), "w") as f:
+                f.write(text)
+        with contextlib.redirect_stdout(said):
+            return house.same_world(exchange, ["host", "client"]) == good, said.getvalue()
+
+
 def main():
     random.seed(5)
     wrong = 0
     for name, good, client, ground in [case + (1,) for case in PLACES] + [case + (0,) for case in PLACES_OVER_A_PIT]:
         right, said = places_judged_right(good, client, ground)
+        wrong += not right
+        print("%-6s  %s: %s" % ("ok" if right else "FAILED", name, "agrees" if good else "found wrong"))
+        if not right:
+            print(said)
+    for name, good, *lists in WORLDS:
+        right, said = world_judged_right(good, *lists)
         wrong += not right
         print("%-6s  %s: %s" % ("ok" if right else "FAILED", name, "agrees" if good else "found wrong"))
         if not right:

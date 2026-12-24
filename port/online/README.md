@@ -45,7 +45,10 @@ see that game in the same list seconds later and pick it. In the lobby the
 first person picks map and kind of game under "Game Setup" and starts.
 Friends on the same PC press START on their own gamepads in the lobby and
 take "Default", all of them if they like. A profile of one's own is made
-before that, with A on the sign-in screen. 16 players is the most.
+before that, with A on the sign-in screen. 16 players is the most; a second
+game can go on beside the first on the same network, and the list shows both.
+When a map is missing from somebody's folder the lobby says so and A does
+nothing: take another map, or give that PC a whole copy of the game.
 
 **4. The firewall** has to let in UDP ports 31000 to 31006. Windows asks at
 the first start: allow private networks. Whoever said no gets no second
@@ -119,7 +122,7 @@ left shoulder) and your whole team does.
 | `system_link_game_test.*` | A system link game from the lobby to its end and back, with the game's maps. |
 | `network_away_test.py` | That game, with a network that goes away again and again. |
 | `poor_network_test.py` | That game, over a relay that delays, loses and swaps datagrams. |
-| `full_house_test.*`, `full_house_test_objective.h`, `full_house_compare_test.py` | Up to 16 players on up to 16 copies, a game of any kind to its own end, and somebody who leaves; and a check of how the copies are compared. |
+| `full_house_test.*`, `full_house_test_objective.h`, `full_house_test_world.h`, `full_house_test_board.h`, `full_house_compare_test.py` | Up to 16 players on up to 16 copies, a game of any kind on any map to its own end, and somebody who leaves; and a check of how the copies are compared. |
 | `home_network_test.py` | Copies that find and join each other on the networks people have at home. |
 | `stranger_test.py` | A stranger on the network against copies of the game. |
 | `menu_run.py`, `menu_fight.py`, `menu_run_test.py` | Copies driven from the title through the game's own menus, a player that fights, and a check of the script with a small stand-in for Wine. |
@@ -417,18 +420,12 @@ focus back on "Create New Game".
 
 ## The online service past start-up
 
-With the native families the transport starts, so the calls the game makes
-after start-up reach the stand-ins. `online_service_test.cpp` checks what
-the game does with them: its frames make no online service call, signing in
-without an account fails at once and piles nothing up, the lists of
-accounts, users and invitations are empty, and friends, messages, mute
-lists, statistics, arbitration and the server list are behind the game's
-own sign-in test and make no call.
-
-## The online service from the menus
-
-From the title to a lobby the game makes three online service calls, and
-one more when the main menu's Xbox Live item is chosen:
+With the native families the transport starts, so the game's later calls
+reach the stand-ins. `online_service_test.cpp` checks what the game does with
+them: its frames make none, signing in without an account fails at once, the
+lists of accounts, users and invitations are empty, and everything else is
+behind the game's own sign-in test. From the title to a lobby the game makes
+three calls, and one more when the main menu's Xbox Live item is chosen:
 
 | When | The call | From | The answer |
 | --- | --- | --- | --- |
@@ -457,10 +454,9 @@ the profile forget its account.
 ### When the game writes its preferences
 
 The global preferences hold each gamepad's last profile and which maps the
-cache's slots hold. They reach the drive only once a main menu item is
-chosen (`global_preferences_globals.dirty`, `global_preferences_write_if_changed`). A run that ends before that leaves
-the ones of its start, and the next start copies the maps into the cache
-again.
+cache's slots hold. They reach the drive only once a main menu item is chosen
+(`global_preferences_write_if_changed`). A run that ends before that leaves the
+ones of its start, and the next start copies the maps into the cache again.
 
 ### The map cache before a system link game
 
@@ -585,55 +581,63 @@ and come back.
 
 - **To the end.** The game ends by itself at its time limit and everybody
   comes back to the lobby. Every copy has every player 0.02 to 0.04 from
-  where the host has it in the middle, 0.12 at 95 of 100 and 1.1 at most,
-  with four copies or with 16; one that is all at once somewhere else (a
-  new life) is there on the others 0.1 seconds later. Every copy's results
-  screen shows the same: names, scores, places, kills, deaths and medals,
-  and the teams' rows.
-  Eight copies with 60 ms one way and 3 in 100 lost end the same too, and so
-  do 16 with four Windows programs among them, or eight with a Windows host.
+  where the host has it in the middle, and 1.1 at most, with four copies or
+  with 16. Every copy's results screen shows the same: names, scores, places,
+  kills, deaths, medals and the teams' rows. The same with 60 ms one way and 3
+  in 100 lost, with 16 Windows programs, or with a Windows host.
 - **Everybody talks.** With a headset on each of 16 machines, everybody hears
   everybody in the lobby, one at a time or all at once (198 of 200 frames at
   the least). In the map, while they fight, each hears those within reach
-  and not one frame of the others. The host sends no more for it.
+  and not one frame of the others. The host sends no more for it. Talk goes
+  on when the host leaves the game, and for a member that comes back.
 - **Every kind of game,** and each of the menu's 39 ready-made ones: `--type
   hill`, `--type flag:2` (the second ready-made flag game), and `--then` for
   more. The host puts players where the kind wants one, the game's own rules
   do the rest. Each copy says what the leader's says, at most 0.2 seconds
   later: the scores, who carries what, where a flag lies.
+- **Every map** of the disc (`--map every`, or a name for each game). Vehicles,
+  crates, weapons and grenades that lie still do so on every copy, within 0.4,
+  and the machines that turn or open are as far. The differences are the game's
+  own. A new round's crates come to a client one by one, so one that stands on
+  another can come first and sink. And one in 160 dropped weapons falls through
+  the floor on every client: its last spin wakes it there (0xa2140, 0xb77d0).
+- **A switch, and somebody else's vehicle.** `--switch` has a player press the
+  switch that one map has, on the host or a client: the gate opens on every
+  copy, once a round. `--board` has players throw each other out of vehicles:
+  every copy has the same player in the same seat, at most 0.1 seconds later.
+- **Two games at once** on one network (`--houses 2`): every client finds both
+  on its list and joins its own, and hears and sees nothing of the other.
+- **A map that one machine lacks** (`--lacks`): after three tries to copy it
+  the lobby says so on every copy (`session_lobby_get_status`), and A starts
+  no countdown. The host picks another map, and all play.
 - **What it sends.** With four copies the host sends 49 KB a second in all,
   with 16 copies 385 KB and at most 532, which is 4 Mbit; each client 5 KB.
-  The lobby's announcement of a full session is 1 KB, which is the longest
-  datagram the game broadcasts.
-- **A member leaves in the game** with its players and joins it again while
-  it runs. The others notice in 0.1 seconds, and all 16 play on.
+- **A member leaves in the game** and joins it again while it runs. The others
+  notice in 0.1 seconds, and all play on; who comes back has no points
+  (`game_engine_on_player_joined`), as on a console.
 - **The host leaves in the game.** Another copy leads within 0.6 seconds, in
   the same game, also with 16 machines, and the players left keep their
   places, their points and the flags. The new host ends the game and takes
   everybody back to the lobby; the results keep the row of the one that left.
-- **The host leaves in the lobby.** Another copy leads after 0.2 seconds,
-  and starts the game.
+- **The host leaves in the lobby.** Another leads after 0.2 seconds.
 - **What a copy takes.** Without drawing, 60 MB (a Windows program under Wine
   97) and a tenth of a processor.
 
-The guests of a machine sign in at the lobby, since the game's main menu
-takes one signed-in player and no more. START on another gamepad opens a
-list of profiles there: the saved ones nobody on that machine plays, and the
-game's own "Default", which serves any number of players, but no new one
-(`profile_list_rebuild`, 0x24a190). Of players with the same name the later ones
-get other names from the game.
+The guests of a machine sign in at the lobby, since the game's main menu takes
+one signed-in player and no more. START on another gamepad opens a list of
+profiles there: the saved ones nobody on that machine plays, and "Default",
+which serves any number of players (`profile_list_rebuild`, 0x24a190). Of
+players with the same name the later ones get other names from the game.
 
-`menu_run.py` plays the same house from the title as people would: the
-guests come in one by one, the game goes to its score to win, everybody is
-back in the lobby, and a second game follows on another map and of another
-kind. One of the four copies can be a Windows program, also the host.
+`menu_run.py` plays the same house from the title as people would, with a
+second game on another map and of another kind. One of the four copies can be a
+Windows program, also the host.
 
 ## On a network that is not perfect
 
-`poor_network_test.py` puts a relay between the copies. In these runs each
-datagram took so long one way, a quarter more or
-less, and one in a hundred was held back so that others overtook it. Every
-copy walked its player for half a minute:
+`poor_network_test.py` puts a relay between the copies. Each datagram took so
+long one way, a quarter more or less, and one in a hundred was overtaken by
+others. Every copy walked its player for half a minute:
 
 | One way | Lost | Joins that held | Others' players from where the host has them (middle / 95 of 100 / most) | The client's own player |
 | --- | --- | --- | --- | --- |
@@ -647,25 +651,21 @@ The places are the worst run's, with two copies or four, in the game's own
 units. A player covered up to 2.3 of them a second.
 
 - **Once in, nobody was thrown out** in any of the 20 games.
-- **The places differ by the delay**, not by the loss. The host sees a
-  client's player as late as the network is slow, and the client sees the
-  others so. Shifted by that time the two walks agree within 0.05 to 0.18.
+- **The places differ by the delay**, not by the loss: each side sees the
+  other's players as late as the network is slow. Shifted by that time the two
+  walks agree within 0.05 to 0.18.
 - **What each copy sends** does not depend on the network. A client sends
   32 datagrams a second, 3.8 KB with every header. The host sends that many
   to each client: 4.8 KB a second with one, 19.5 KB with three. Of each
   datagram, 28 bytes are the network's header and 60 the port's.
-- **A join is what a bad network spoils.** Joining takes several datagrams
-  in turn, and the game's own limits of 2, 6 and 8 seconds end one that
-  loses too many. At 150 ms one way that is one join in thirteen with 3 in
-  100 lost, and one in four or five with 10. The player tries again. The
-  port hands the game every datagram that comes and changes none of those
-  limits.
+- **A join is what a bad network spoils.** It takes several datagrams in
+  turn, and the game's own limits of 2, 6 and 8 seconds, which the port does
+  not change, end one that loses too many: at 150 ms one way one in thirteen
+  with 3 in 100 lost, and one in four or five with 10. The player tries again.
 - **A machine that leaves can join again at once**: all 329 tries a second
-  after leaving held, on a perfect network and on two poor ones. When a bad
-  network loses the leaver's last word, the host's game may keep the old
-  connection for some seconds and give it to the same machine's next join.
-  That join ends without an answer after 8 seconds, and the player tries
-  again.
+  after leaving held. When a bad network loses the leaver's last word, the
+  host's game may keep the old connection for some seconds and give it to
+  that machine's next join, which ends without an answer after 8 seconds.
 
 ## Settings
 
@@ -790,7 +790,7 @@ Output goes to `build/port/TAG/`.
 | `poor_network_test.py` | A game over a relay with a delay, a loss and swapped datagrams. `--grid` plays nine networks; on the worst of them a join can fail, and so the test. | the same |
 | `full_house_compare_test.py` | Made-up lists with a fault each: the comparison of the copies finds every one. | nothing |
 | `menu_run_test.py` | `menu_run.py --windows-desktop`: the program is found and followed on its own desktop, one that never starts ends the copy, the option is refused where it means nothing. | nothing |
-| `full_house_test.py` | Up to 16 players on 2 to 16 copies (`--copies`, `--players`), and the results each copy holds at the end. `--scene` says who leaves, or whose PC sleeps, and when; `--scene joins` counts the joins that hold. `--type` takes another kind of game than slayer, and `--then` names more to play after it. `--one-pc` has up to four copies on one PC. `--voice` has everybody talk, in a game of teams by radio too; `--windows host,client2` or `--windows 4` (the last four) makes those copies Windows programs. | the same |
+| `full_house_test.py` | Up to 16 players on 2 to 16 copies (`--copies`, `--players`), and the results each copy holds at the end. `--map`, `--houses`, `--lacks`, `--switch` and `--board` as above. `--scene` says who leaves, or whose PC sleeps, and when; `--scene joins` counts the joins that hold. `--type` takes another kind of game than slayer, and `--then` names more to play after it. `--one-pc` has up to four copies on one PC. `--voice` has everybody talk, in a game of teams by radio too; `--windows host,client2` or `--windows 4` (the last four) makes those copies Windows programs. | the same |
 
 Run one whole-game test at a time on a busy machine: a copy whose frames
 take seconds meets the game's own limits.

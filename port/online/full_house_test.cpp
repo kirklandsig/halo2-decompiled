@@ -43,9 +43,9 @@
    about more than the fighting: full_house_test_objective.h says how the
    copies play them and what each writes down. In a game of teams the talkers
    of every second turn in the map hold the white button: their whole team
-   must hear them, however far. PORT_TEST_THEN names the kinds of the games
-   that follow the first (and_another below), and PORT_TEST_PRESET takes one
-   of the ready-made variants of the kind (choose_the_variant below).
+   must hear them, however far. PORT_TEST_VARIANT2 and so on are the kinds of
+   the games that follow the first (and_another below), and PORT_TEST_PRESET
+   takes one of the ready-made variants of the kind (choose_the_variant below).
 
    After the frames in the map each copy writes where it had every player
    (DIR/NAME-samples: the count, a word with bits for the players of this
@@ -58,7 +58,8 @@
    Usage: full_house_test host|client DIR MAP_ID PATH (a client has the map
    too: it may lead later). The settings are the game test's PORT_TEST_MEMBERS, _CLIENT,
    _MAP_SECONDS and _TIME_LIMIT and the ones above. PATH can be "tables", the
-   first map of the game's own level tables, or "tables/NAME". */
+   first map of the game's own level tables, or "tables/NAME,NAME": a map for
+   each game, and the list goes round. */
 
 #define PORT_FULL_HOUSE_TEST
 #include "system_link_game_test.cpp"
@@ -69,6 +70,7 @@ void session_lobby_leave_both(bool close);
 void session_lobby_begin_leave(long controller);
 long session_party_machine_count(void);
 void player_slot_sign_out(long index);
+byte *session_search_menu_get_description(long index);
 
 /* what the results screen shows (postgame_statistics_build_rows 0x232d77 makes it as the
    game ends; the record it comes from goes when the main menu's map loads) */
@@ -162,6 +164,8 @@ static void sign_in_controllers(long first, long last)
 static void wait_for_files(const char *directory, const char *what, long from, long to, unsigned int limit);
 
 #include "full_house_test_objective.h"
+#include "full_house_test_world.h"
+#include "full_house_test_board.h"
 
 /* ---- voice in the full house (PORT_TEST_VOICE 1) ----
 
@@ -474,7 +478,7 @@ static void house_voice_frame(void)
 		if (!sure)
 			house_turn.sure_since[t] = 0;
 		else if (!house_turn.sure_since[t])
-			house_turn.sure_since[t] = now | 1;
+			house_turn.sure_since[t] = (now - 1) | 1;
 		if (maybe)
 			house_turn.maybe_until[t] = (now + HOUSE_MAYBE_AFTER) | 1;
 		if (talking && house_turn.sure_since[t] && now - house_turn.sure_since[t] >= HOUSE_SURE_AFTER)
@@ -528,6 +532,8 @@ static void house_pads(unsigned int now)
 				pad.analog[1] = 255;			/* a blow */
 		}
 		objective_pad(i, now, &pad);
+		switch_pad(i, &pad);
+		board_pad(i, &pad);
 		if (i == 0 && house_radio_down)
 			pad.analog[5] = 255;				/* white */
 		port_gamepad_set_state((int)i, pad.buttons, pad.analog, pad.left_x, pad.left_y, pad.right_x, pad.right_y);
@@ -630,6 +636,32 @@ static bool leave_the_house(void)
 	return session()->state == 0 && g_session_lifecycle_state.state != 3 && menu_is_loaded();
 }
 
+/* With PORT_TEST_HOUSES 2 or more there are so many sessions on the
+   network: each host writes its session's identifier into DIR/hosting, and
+   its clients pick that one from their list (at 0x58 of the description,
+   s_session_browser_summary's id, network_session_browser_summary.cpp) */
+static s_session_id house_id;
+static bool house_id_known;
+
+static long find_the_house(void)
+{
+	for (long i = session_search_menu_next(NONE); i != NONE; i = session_search_menu_next(i))
+	{
+		const byte *description = session_search_menu_get_description(i);
+		if (!house_id_known || (description && memcmp(description + 0x58, &house_id, sizeof(house_id)) == 0))
+			return i;
+	}
+	return NONE;
+}
+
+static long houses_listed(void)
+{
+	long count = 0;
+	for (long i = session_search_menu_next(NONE); i != NONE; i = session_search_menu_next(i))
+		count++;
+	return count;
+}
+
 /* finds the session and asks to join it with every local user: how the
    join ended (2 when it held), or NONE when the session was not on the
    list within 15 s; found and took are the milliseconds of the two steps */
@@ -637,13 +669,19 @@ static long try_to_join(unsigned int *found, unsigned int *took)
 {
 	*took = 0;
 	session_search_menu_open(false);
-	long index = NONE;
+	long index = NONE, houses = port_link_test_setting_number("PORT_TEST_HOUSES", 1), listed = 0;
 	unsigned int start = port_link_test_milliseconds();
-	while (index == NONE && port_link_test_milliseconds() - start < 15000)
+	while ((index == NONE || listed < houses) && port_link_test_milliseconds() - start < 15000)
 	{
 		frame();
 		pace();
-		index = session_search_menu_next(NONE);
+		index = find_the_house();
+		listed = houses_listed();
+	}
+	if (houses > 1)
+	{
+		printf("%sthe list has %ld session(s) of %ld, this one's own in place %ld\n", who, listed, houses, index);
+		check(listed == houses, "every session on the network is on the list");
 	}
 	*found = port_link_test_milliseconds() - start;
 	if (index == NONE)
@@ -753,6 +791,9 @@ static void play_the_house(unsigned int milliseconds)
 		house_pads(before - start);
 		frame();
 		house_sample();
+		world_frame();
+		switch_frame();
+		board_frame();
 		if (objective_looks())
 			objective_frame();
 		house_voice_frame();
@@ -780,6 +821,7 @@ static void play_the_house(unsigned int milliseconds)
 
 static void forget_the_walks(void)
 {
+	world_anew();
 	house.count = house.own_mask = 0;
 	house_most = 0;
 	memset(house_path, 0, sizeof(house_path));
@@ -806,11 +848,18 @@ static void house_walks(const char *directory, long players)
 	long living = house_variant.living_player_limit > 0 && house_variant.living_player_limit < players ? house_variant.living_player_limit : players;
 	check(there >= living && (living < players ? house_most == living : house_most >= players),
 		"every player of the session has a unit here, all at once in some frame, or as many as the variant lets live");
-	check(walked_ones >= (living < players ? there : players), "and every one of them walks here");
+	/* in a short game of duels one may stand and fire nearly all the time */
+	bool duels = objective_kind == KIND_JUGGERNAUT || (objective_kind == KIND_SLAYER && objective_ready_made);
+	check(walked_ones >= (living < players ? there : players) * (duels ? 3 : 4) / 4, duels ? "and three in four of them walk here" : "and every one of them walks here");
 	char file[1024];
 	path(file, directory, house_file("samples"));
 	check(port_link_test_write(file, &house, (int)(sizeof(house) - sizeof(house.samples) + house.count * sizeof(house.samples[0]))) == 0,
 		"this copy's samples are written");
+	world_ends(directory);
+	switch_ends();
+	board_ends(directory);
+	if (leads())
+		tell(directory, house_file("leads"));
 }
 
 /* the results of the game as this copy's results screen shows them: a line
@@ -912,22 +961,47 @@ static void choose_the_variant(void)
 	check(built, "the ready-made variant is there, and needs no change");
 }
 
-/* the leader's map, variant and countdown, as the lobby sets them */
-static bool start_the_game(long map_id, const char *map_path)
+static long house_maps_passed;	/* the maps of the list that no game was played on (one_lacks_the_map) */
+
+/* of a list of maps with commas between them the one for this game; the
+   list goes round */
+static const char *map_of_this_game(const char *names)
 {
-	step("the leader: the map, the variant and the countdown");
+	static char name[64];
+	long count = 1;
+	for (const char *c = names; *c; c++)
+		count += *c == ',';
+	for (long k = (house_game - 1 + house_maps_passed) % count; k > 0; k--)
+		names = strchr(names, ',') + 1;
+	size_t length = 0;
+	for (; names[length] && names[length] != ',' && length < sizeof(name) - 1; length++)
+		name[length] = names[length];
+	name[length] = 0;
+	return name;
+}
+
+/* the leader's choice of the map, as the lobby sets it */
+static bool choose_the_map(long map_id, const char *map_path)
+{
 	/* with a second team the lobby's screen stops the countdown for a map
 	   that is not from the level tables, which hold how many teams it takes */
 	if (strncmp(map_path, "tables", 6) == 0)
 	{
-		const char *name = map_path[6] ? map_path + 7 : NULL;
+		const char *name = map_path[6] ? map_of_this_game(map_path + 7) : NULL;
 		map_id = name ? 0 : level_first_multiplayer_map();	/* the first */
 		map_path = level_get_scenario_path(NONE, map_id);
 		while (name && map_id < 4096 && !(map_path && strrchr(map_path, '\\') && strcmp(strrchr(map_path, '\\') + 1, name) == 0))
 			map_path = level_get_scenario_path(NONE, ++map_id);
 	}
 	check(map_path != NULL, "the map has a path");
-	bool ok = map_path && network_session_interface_set_value4d08(NONE, map_id, map_path);
+	return map_path && network_session_interface_set_value4d08(NONE, map_id, map_path);
+}
+
+/* the leader's map, variant and countdown, as the lobby sets them */
+static bool start_the_game(long map_id, const char *map_path)
+{
+	step("the leader: the map, the variant and the countdown");
+	bool ok = choose_the_map(map_id, map_path);
 	s_game_variant &variant = house_variant;
 	long limit = port_link_test_setting_number("PORT_TEST_TIME_LIMIT", -1);
 	if (limit >= 0)
@@ -950,6 +1024,47 @@ static bool start_the_game(long map_id, const char *map_path)
 	return ok;
 }
 
+long session_lobby_get_status(real *progress);
+bool session_lobby_advance_countdown(long controller, long countdown, long minimum);
+long network_session_interface_get_members_status(long *progress);
+
+/* PORT_TEST_LACKS 1: the folder of the last client's game has no file of the
+   first map (somebody's copy of the disc is not whole). The game tries three
+   times to copy the map (cache_copy_requests.cpp) and tells the others then that
+   this machine has none. The lobby's line has words for it on both sides
+   (session_lobby_get_status 0x19a2ce: 5 when another machine lacks the map,
+   6 when this one does), and A starts no countdown. The host takes the next map
+   of the list then, and everybody plays */
+static void one_lacks_the_map(long map_id, const char *map_path, bool lacks)
+{
+	if (leads())
+	{
+		step("the leader picks a map that one machine lacks");
+		check(choose_the_map(map_id, map_path), "the session takes the map");
+	}
+	unsigned int start = port_link_test_milliseconds(), longest = 0;
+	long wanted = lacks ? 6 : 5, status = NONE;
+	while (port_link_test_milliseconds() - start < 60000 && status != wanted)
+	{
+		unsigned int before = port_link_test_milliseconds();
+		frame();
+		if (port_link_test_milliseconds() - before > longest)
+			longest = port_link_test_milliseconds() - before;
+		pace();
+		status = session_lobby_get_status(NULL);
+	}
+	printf("%sthe lobby's status is %ld of %ld after %u ms, the members' %ld; the longest frame %u ms\n", who, status, wanted,
+		port_link_test_milliseconds() - start, network_session_interface_get_members_status(NULL), longest);
+	check(status == wanted, "the lobby says that a machine lacks the map, and whether it is this one");
+	if (leads())
+		check(!session_lobby_advance_countdown(0, 5, 0), "and A in the lobby starts no countdown");
+	frames(5000, NULL);
+	check(g_session_lifecycle_state.state == 1 && session_lobby_get_status(NULL) == wanted, "everybody is still in the lobby, which says the same");
+	if (leads())
+		frames(3000, NULL);	/* the others look at the same map to the end of their time */
+	house_maps_passed++;
+}
+
 /* the game's end: the leader asks for it, unless it is over by itself;
    then everybody goes back to the lobby together */
 static void end_the_house(const char *directory, long members, long players, bool by_itself)
@@ -965,6 +1080,9 @@ static void end_the_house(const char *directory, long members, long players, boo
 	while (port_link_test_milliseconds() - start < 90000 && !(g_session_lifecycle_state.state != 3 && menu_is_loaded()))
 	{
 		frame();
+		/* a point may come after the play: the results have it */
+		if (g_session_lifecycle_state.state == 3 && objective_looks())
+			objective_frame();
 		pace();
 	}
 	printf("%sthe game is over and the main menu's map loaded after %u ms; owner state %ld\n", who,
@@ -1066,13 +1184,23 @@ static void full_house(const char *directory, bool hosting, long map_id, const c
 	{
 		check(network_session_manager_host_online(), "a session is hosted (network_session_manager_host_online 0x591f0)");
 		frames(1000, NULL);
-		tell(directory, "hosting");
+		byte key[16];
+		long key_index, local;
+		char file[1024];
+		path(file, directory, "hosting");
+		check(network_session_get_key(session(), &house_id, key, &key_index, &local) &&
+			port_link_test_write(file, &house_id, sizeof(house_id)) == 0, "the session has an identifier, and it is written");
 	}
 	else
 	{
 		unsigned int start = port_link_test_milliseconds();
-		while (!file_there(directory, "hosting") && port_link_test_milliseconds() - start < 60000)
+		char file[1024];
+		path(file, directory, "hosting");
+		while (!house_id_known && port_link_test_milliseconds() - start < 60000)
+		{
 			frames(100, NULL);
+			house_id_known = port_link_test_read(file, &house_id, sizeof(house_id)) == sizeof(house_id);
+		}
 		if (scene == SCENE_JOINS)
 		{
 			join_again_and_again(seconds * 1000);
@@ -1127,6 +1255,8 @@ static void full_house(const char *directory, bool hosting, long map_id, const c
 		frames(5000, NULL);
 	}
 
+	if (port_link_test_setting_number("PORT_TEST_LACKS", 0))
+		one_lacks_the_map(map_id, map_path, last);
 	if (leads())
 		start_the_game(map_id, map_path);
 	if (!into_the_map(60000))
@@ -1174,6 +1304,8 @@ static void full_house(const char *directory, bool hosting, long map_id, const c
 			start = port_link_test_milliseconds();
 			while (!file_there(directory, "back") && g_session_lifecycle_state.state == 3 && port_link_test_milliseconds() - start < 120000)
 			{
+				if (session()->member_count == members - 1 && port_link_test_milliseconds() - start > 2000)
+					objective_stayed &= voice_get_player_mask();
 				house_pads(port_link_test_milliseconds() - start);
 				frame();
 				if (objective_looks())
@@ -1232,15 +1364,20 @@ static void full_house(const char *directory, bool hosting, long map_id, const c
 		wait_for_files(directory, "done", machines - members, machines, 60000);
 }
 
-/* the games after the first, of the kinds PORT_TEST_THEN names: a digit
-   each, the type and 1, from the right. The same people, as they are back in
+/* the games after the first, of the kinds PORT_TEST_VARIANT2, PORT_TEST_VARIANT3
+   and so on give, until one is not there. The same people, as they are back in
    the lobby; what one kind of game leaves behind, the next must not find */
 static void and_another(const char *directory, long members, long players, long map_id, const char *map_path)
 {
-	for (long kinds = port_link_test_setting_number("PORT_TEST_THEN", 0); kinds > 0; kinds /= 10)
+	char name[32];
+	for (;;)
 	{
+		sprintf(name, "PORT_TEST_VARIANT%ld", house_game + 1);
+		long kind = port_link_test_setting_number(name, NONE);
+		if (kind < 0 || kind >= KINDS)
+			return;
 		house_game++;
-		objective_kind = kinds % 10 - 1;
+		objective_kind = kind;
 		printf("%sgame %ld: type %ld\n", who, house_game, objective_kind);
 		frames(3000, NULL);
 		choose_the_variant();
@@ -1272,6 +1409,8 @@ extern "C" int __cdecl full_house_test_main(int argc, char **argv)
 	members_expected = port_link_test_setting_number("PORT_TEST_MEMBERS", 2);
 	locals = port_link_test_setting_number("PORT_TEST_LOCAL", 1);
 	scene = port_link_test_setting_number("PORT_TEST_SCENE", SCENE_WHOLE);
+	board_asked = port_link_test_setting_number("PORT_TEST_BOARD", 0) != 0;
+	switch_asked = port_link_test_setting_number("PORT_TEST_SWITCH", 0) != 0;
 	house_talks = port_link_test_setting_number("PORT_TEST_VOICE", 0) != 0;
 	house_frames_lost = (unsigned int)port_link_test_setting_number("PORT_TEST_VOICE_LOST", 0);
 	objective_kind = port_link_test_setting_number("PORT_TEST_VARIANT", KIND_SLAYER);
