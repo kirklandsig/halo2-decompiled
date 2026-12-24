@@ -67,6 +67,7 @@ unsigned char port_room_requests[0x54] __asm__("?main_globals@@3Us_main_globals@
 #define PORT_ROOM_QUIT 0x49
 #define PORT_ROOM_CAMPAIGN 1
 #define PORT_ROOM_SHARED 2
+#define PORT_ROOM_TWO 0x134 /* whether two play the campaign on this copy */
 
 /* The game's time: a map is there (a level, or the menus' own), it stands
    still (a pause), and at +8 its updates so far. The runtime's gamepad script names it too, by a weak
@@ -217,6 +218,9 @@ static int port_room_state(void)
 	int state = 0;
 	if (port_room_options)
 		memcpy(&state, PORT_LOAD(unsigned char *, port_room_options) + PORT_ROOM_STATE, sizeof(state));
+	/* the game never saves a campaign level that two play (main_perform_quit asks the same byte): nothing to leave it for */
+	if (state == PORT_ROOM_CAMPAIGN && PORT_LOAD(unsigned char *, port_room_options)[PORT_ROOM_TWO])
+		state = PORT_ROOM_SHARED;
 	return state;
 }
 

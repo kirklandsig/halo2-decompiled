@@ -62,7 +62,10 @@ _spec.loader.exec_module(checks)
 
 # the game's functions host/states.cpp stands in front of
 NAMES = ("?game_state_cache_allocate@@YIPAXJJ@Z", "?main_time_advance_frame@@YIMXZ",
-         "?game_options_apply@@YIXPBUs_game_options@@@Z", "?resource_loading_start_requested_waits@@YIXXZ")
+         "?game_options_apply@@YIXPBUs_game_options@@@Z", "?resource_loading_start_requested_waits@@YIXXZ",
+         "?game_loop_run_ticks@@YIXJPAM@Z", "?input_update_all@@YIXXZ", "_GetTickCount@0",
+         "?object_tick_before_physics@@YG_NJ@Z",
+         "?sound_choose_permutation@@YIXJPAUs_sound_permutation_reference@@PA_N@Z")
 START = "port/link/start.cpp=port/checks/host/states.cpp"
 # the opening alone: nothing pressed in it, and the next level left as it begins
 PLAY = ["--script", "campaign", "--drive", "--drive-opt", "skip=0", "--drive-opt", "level2=0", "--no-trace",
@@ -188,10 +191,11 @@ def run_command(args, name, other, rest):
     """One run, of the usual build or of the other one: (port/play/run.py's command, its environment)."""
     game_opt, flags = (args.game_opt, args.flag) if other else ("0", [])
     tag = args.tag + ("-" + args.game_opt if other else "") + ("-flags" if flags else "")
-    cmd = [sys.executable, str(checks.PLAY)] + PLAY + ["--seconds", str(SECONDS), "--tag", tag,
-                                                       "--name", "%s-%s" % (args.tag, name), "--jobs", str(args.jobs),
-                                                       "--cache", args.tag, "--link-arg=--source",
-                                                       "--link-arg=" + START]
+    cmd = [sys.executable, str(checks.PLAY)] + PLAY
+    # (a script's presses come at their seconds: on a cache that an earlier play has used the menus open on other entries)
+    cache = "%s-%s" % (args.tag, name) if args.play else args.tag
+    cmd += ["--seconds", str(SECONDS), "--tag", tag, "--name", "%s-%s" % (args.tag, name), "--jobs", str(args.jobs),
+            "--cache", cache, "--link-arg=--source", "--link-arg=" + START]
     if game_opt != "0":
         cmd += ["--link-arg=--game-opt", "--link-arg=" + game_opt]
     cmd += ["--link-arg=--flag=" + flag for flag in flags]

@@ -53,7 +53,8 @@ GRIDS = os.path.join(os.path.dirname(os.path.dirname(HERE)), "build", "play", "g
 # "carried": from where to where a column carries whoever stands in it, by structure. "at once": volumes that count as soon as the
 # unit is in them. "middle": the line a car goes along, by the goal that is a stand on it: which of x and y stays, and at what.
 # "machines": what is not in a structure's floors and does not move while the unit is on it, by script object, where it was
-# placed or so far from there. "switches": the volumes in which the level goes over from a structure to another.
+# placed or so far from there. "switches": the volumes in which the level goes over from a structure to another. "both": those in
+# which a script of it waits until every player is inside.
 def plug(control, device, hole):
     """The tenth level's way down, over and over: one of the four controls on a piston lets it fall into its shaft, where
     it breaks the plug. The way on is after it, while it is down: it stays there as long as somebody is in the shaft, and
@@ -104,6 +105,7 @@ LEVELS = {
             "board9": (("board", (137,), ("global", 26)),),
         },
         "switches": ((2, 3, 1), (6, 4, 2)),
+        "both": (6027, 6029, 6034, 6041, 6042, 6063, 6076, 6077),
     },
     107: {
         "name": "tenth", "thousand": 7000, "friends": (3, 7),
@@ -141,6 +143,7 @@ LEVELS = {
             "last10": (("wait", ("ticks", 6000)),),
         },
         "switches": ((0, 0, 1), (1, 1, 2)),
+        "both": (7056, 7064),
         "machines": {0: (392,)},
     },
     79: {
@@ -235,6 +238,7 @@ LEVELS = {
                         ("fall", (416.0, -48.8, 112.2, 9.0), ("structure", 4))),
         },
         "switches": ((0, 0, 1), (1, 1, 2), (2, 2, 1), (3, 2, 4)),
+        "both": (11048,),
     },
     81: {
         "name": "fifteenth", "thousand": 12000, "friends": (2, 3, 5),
@@ -856,6 +860,8 @@ class Later:
             at[goal] = (0, tick)
         n, since = at[goal]
         what, *rest = steps[n]
+        if what in ("use", "fall", "leap"):
+            s["needs_room"] = tick          # (to one place exactly: a second player keeps off meanwhile, drive.py's sample)
         place = rest.pop(0) if what in ("use", "stand", "fall", "leap", "board") else None
         front = rest.pop(0) if what in ("use", "leap") and rest and not isinstance(rest[0][0], str) else None
         z, s["later_z_now"] = s.get("later_z_now"), pos[2]
@@ -903,6 +909,8 @@ class Later:
             wide = place[3] if len(place) > 3 else 3.0
             if self.flat(pos, place) > wide + 0.4 or abs(pos[2] - place[2]) > 1.5:
                 self.later_go(seconds, tick, reads, pos, fw, goal, {"point": place[:3], "near": wide})
+            elif self.for_other(tick, pos, (goal, n)):
+                self.later_stop()
             else:
                 d, h = self.flat(pos, place), s.get("later_fall")
                 if not h or h[0] != (goal, n) or d < h[1] - 0.2 or h[2] > tick:
@@ -964,6 +972,13 @@ class Later:
                 return
             if tick - s.get("stepped_back", -1000) < 20:
                 return
+            if d > 0.95 and u.get("closer", 0) < 6:
+                # (stopped short of it, by a wait for the second player say: a step up to it, or it does not answer)
+                u["closer"], s["stepped_back"] = u.get("closer", 0) + 1, tick
+                self.push(pos, fw, place, max(3, int((d - 0.75) / 0.05)), tick, "later", pace=0.7)
+                s.pop("pending", None)
+                s["later_moves"] = True
+                return
             if self.look_to(place, pos, fw, tick, 5.0):
                 return                          # (the view's own line has to go through the control: player_interaction_consider_control)
             if not 0 <= tick - s.get("used_at", -1000) < 60:
@@ -986,6 +1001,17 @@ class Later:
             return
         if what == "hold" or not self.later_hunt(seconds, tick, reads, pos, fw):
             self.later_stop()
+
+    def for_other(self, tick, pos, key):
+        """In a campaign for two, whether the second player is still on its way to the edge of a hole: it is waited for, 300 ticks at the
+        most, since what lets the first one down may shut again behind it (the tenth level's plugs do)."""
+        other, w = getattr(self, "other", None), self.s.get("later_edge")
+        if other is None or other.own is None or not self.o["menus"].startswith("shared") or not 3.0 < math.dist(other.own, pos) < 25.0 or \
+                other.own[2] < pos[2] - 1.5:
+            return False                # (it is there, too far off to be meant, or down already)
+        if not w or w[0] != key or w[1] > tick:
+            w = self.s["later_edge"] = (key, tick)
+        return tick - w[1] < 300
 
     def later_boarding(self):
         """Whether the goal's present step is one that wants the unit on somebody else's car (or the level is at its end)."""
@@ -1112,8 +1138,10 @@ class Later:
         if w and (w["key"] != key or w["st"] != st or w["t"] > tick + 2):
             w = None
         if w is None:
-            # (whoever stands near stands in the way as a rock does)
-            people = [list(a[3]) for a in s.get("actors") or () if 0.8 < math.dist(a[3], pos) < 15.0 and key != ("foe", a[0])]
+            # (whoever stands near stands in the way as a rock does, but not in every third plan for a goal that held the unit: a comrade that
+            # stood before a lift's control had shut the way to it for good, though there was room beside it)
+            people = [] if s.get("later_blocks", {}).get(key, 0) % 3 == 2 else \
+                [list(a[3]) for a in s.get("actors") or () if 0.8 < math.dist(a[3], pos) < 15.0 and key != ("foe", a[0])]
             q = dict(to, at=pos, structure=st, held=s.setdefault("later_held", {}).get((key, st), []) + people,
                      kill=[n for n, b in s.get("kill") or () if not self.inside_of(pos, b)],
                      switches=[])

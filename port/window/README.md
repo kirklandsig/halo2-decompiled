@@ -427,7 +427,7 @@ for a machine that does not answer.
 | --- | --- |
 | a campaign level, a scene in one | leaves it first, which saves it |
 | a system link lobby or game with other machines | leaves the session first |
-| the menus, a loading screen, a split screen game, the statistics, a lobby with nobody else | ends at once: there is nothing to save and nobody to tell |
+| the menus, a loading screen, a split screen game, a campaign level that two play on one copy (the game never saves one), the statistics, a lobby with nobody else | ends at once: there is nothing to save and nobody to tell |
 | a second close, more than half a second after the first | ends at once |
 | the level is not left within 30 seconds, the session within 12 | ends all the same, with one line that says so |
 | the user signs out, or Windows shuts down | ends at once: Windows gives a program a few seconds there |
@@ -459,7 +459,7 @@ session before that:
 | What is played | What happens |
 | --- | --- |
 | a campaign level | it is left and saved as above, then the game closes; one that does not end in a minute closes with no word of a save |
-| a game of several players | it goes on in the piece given back until it is over or not even 13 MB fit; other machines are told, then the game closes |
+| a game of several players, a campaign level that two play | it goes on in the piece given back until it is over or not even 13 MB fit; other machines are told, then the game closes |
 | the menus | the game closes, other machines in the lobby told first |
 
 The player reads why in a message window on Windows, on the standard error elsewhere. The

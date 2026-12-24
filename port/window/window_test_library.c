@@ -1598,7 +1598,7 @@ static void part_follow(void)
 /* the game's own words, which the window's part reads and sets: what is
    played (1 a campaign level, 2 a split screen game, 3 the menus) and the
    main loop's request to leave it */
-static unsigned char options[64];
+static unsigned char options[0x200];
 unsigned char *volatile test_options __asm__("?g_current_game_options@@3PAUs_game_options_view@@A") = options;
 unsigned char test_requests[0x54] __asm__("?main_globals@@3Us_main_globals@@A");
 #define QUIT test_requests[0x49]
