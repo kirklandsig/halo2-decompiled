@@ -1780,6 +1780,38 @@ int port_net_record(int reason, int detail)
 
 int PORT_NET_CALL port_net_fail(int reason) { return port_net_record(reason, 0); }
 
+/* a card's broadcast address and the best card's own, as online_host.c works
+   them out: which card is the best is the shared header's rule */
+void port_net_card_broadcast(struct port_net_card *card, int broadcasts)
+{
+	static const unsigned char zeros[4];
+	int k;
+	if (!memcmp(card->mask, zeros, 4) || card->mask[3] >= 254)
+		broadcasts = 0;
+	for (k = 0; k < 4; k++)
+		card->broadcast[k] = broadcasts ? (unsigned char)(card->address[k] | ~card->mask[k]) : 0;
+}
+
+int port_net_host_scan(unsigned char *address)
+{
+	static const unsigned char zeros[4];
+	struct port_net_card cards[PORT_NET_CARDS_MAX];
+	unsigned char way_out[4];
+	int i, worth, best = 0, count = port_net_host_cards(cards, PORT_NET_CARDS_MAX);
+	int has_way_out = count > 0 && !port_net_host_way_out(way_out);
+	for (i = 0; i < count; i++)
+	{
+		worth = port_net_interface_worth(cards[i].address, memcmp(cards[i].broadcast, zeros, 4) != 0,
+			has_way_out && !memcmp(cards[i].address, way_out, 4));
+		if (worth > best)
+		{
+			best = worth;
+			memcpy(address, cards[i].address, 4);
+		}
+	}
+	return best ? 0 : -1;
+}
+
 typedef int (__stdcall *control_call)(uintptr_t socket, unsigned long code, void *in, unsigned long in_size, void *out,
 	unsigned long out_size, unsigned long *returned, void *later, void *routine);
 static control_call real_control;

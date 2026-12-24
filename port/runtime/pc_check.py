@@ -50,7 +50,7 @@ OUT = ROOT / "build" / "port" / "pc-check"
 PROGRAM, REPORT, LIST = "check-pc.exe", "pc-check.txt", "by-hand.txt"
 SOURCE = "port/runtime/windows/pc_check.c"
 # the network's host part, the port's own (its shared part needs the voice's
-# files too, and pc_check.c has the two calls the host's part makes of it)
+# files too, and pc_check.c has the few calls this check needs of it)
 NETWORK = "port/online/online_host_windows.c"
 FLAGS = ["-DPORT_ONLINE_NATIVE", "-Iport/runtime/windows"]
 LIBRARIES = ("msvcrt", "ucrtbase")
