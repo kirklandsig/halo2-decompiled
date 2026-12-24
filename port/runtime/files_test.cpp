@@ -53,6 +53,33 @@ static bool host_same_path(const char *a, const char *b)
 }
 #endif
 
+/* the host's flush, counted, and made to fail when asked (the linker puts it
+   in the runtime's way) */
+static int g_flushes;
+static bool g_fail_flush;
+enum { HOST_FAILS = 5 }; /* EIO on both */
+#ifdef __ELF__
+#define HOST_FLUSH(prefix) prefix##fsync
+static void host_fails() { *__errno_location() = HOST_FAILS; }
+#else
+#define HOST_FLUSH(prefix) prefix##_commit
+extern "C" unsigned long *__cdecl __doserrno(void);
+static void host_fails()
+{
+	*_errno() = HOST_FAILS;
+	*__doserrno() = 0;
+}
+#endif
+extern "C" int __cdecl HOST_FLUSH(__real_)(int file);
+extern "C" int __cdecl HOST_FLUSH(__wrap_)(int file)
+{
+	g_flushes++;
+	if (!g_fail_flush)
+		return HOST_FLUSH(__real_)(file);
+	host_fails();
+	return -1;
+}
+
 #ifndef __ELF__
 /* the runtime's rule for the root (runtime.h), and the call that asks
    Windows for the user's folder (lld-link's /wrap), which can be told to
@@ -204,6 +231,42 @@ int main()
 	CloseHandle(reader);
 	CloseHandle(writer);
 	DeleteFileA("z:\\test\\shared.bin"); /* the search below counts the folder's files */
+
+	/* a map's copy: opened unbuffered, written 1 MB at a time and flushed at
+	   its end. On the console the bytes are on the disk as they are
+	   written; here at most 8 MB wait for a flush, and a flush that fails is
+	   the write's own failure. A file opened the usual way is flushed when
+	   the game asks, and not before */
+	{
+		static unsigned char piece[1 << 20];
+		const DWORD ways[2] = {FILE_FLAG_NO_BUFFERING, FILE_FLAG_SEQUENTIAL_SCAN};
+		int flushes[2], last[2];
+		bool wrote = true;
+		for (int way = 0; way < 2; way++)
+		{
+			file = create("z:\\test\\copy.bin", GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, ways[way]);
+			g_flushes = 0;
+			for (int i = 0; i < 20; i++)
+				wrote = WriteFile(file, piece, sizeof(piece), &count, NULL) && count == sizeof(piece) && wrote;
+			flushes[way] = g_flushes;
+			FlushFileBuffers(file);
+			last[way] = g_flushes - flushes[way];
+			if (way == 0)
+			{
+				g_fail_flush = true;
+				bool failed = false;
+				for (int i = 0; i < 8; i++)
+					failed = !WriteFile(file, piece, sizeof(piece), &count, NULL);
+				g_fail_flush = false;
+				TEST_CHECK("WriteFile", "an unbuffered file: the write whose flush fails is the one that fails", failed);
+			}
+			CloseHandle(file);
+			DeleteFileA("z:\\test\\copy.bin");
+		}
+		TEST_CHECK("WriteFile", "20 MB into an unbuffered file: flushed after 8 and 16 MB, and once more when the game asks",
+			wrote && flushes[0] == 2 && last[0] == 1);
+		TEST_CHECK("WriteFile", "20 MB into any other file: flushed when the game asks alone", wrote && flushes[1] == 0 && last[1] == 1);
+	}
 
 	/* names that differ only in case */
 	file = create("Z:\\TEST\\A.BIN", GENERIC_READ, OPEN_EXISTING, 0);

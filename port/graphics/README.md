@@ -220,7 +220,8 @@ colour sign holds for every format but a depth: each part it names is its byte
 as a signed number, twice the value over 255, also a part the format does not
 hold (which is 255, so -1 over 127.5; `port_sampler_signs`), as public tests on
 the console's hardware read it. The game sets it for the water's ripples, a
-pair, and for the compressed texture in their place while a level is new. A texture
+pair, and for the compressed texture in their place while a level is new and its
+picture still black. A texture
 coordinate that is no number is a place far off the texture (the vertex program
 of the objects' shadows can give such numbers, `object_shadow_render`). A texture of the
 wrong kind for a stage's mode is still read: a cube map where a flat texture is
@@ -678,23 +679,19 @@ runs both ways, compares and tells a difference on the standard error.
 | `HALO2_PORT_RASTER_THREADS` | the software path's drawing threads, up to 32 (unset: by the processors) |
 | `HALO2_PORT_SHAPES` | the file of shapes; `0` none; unset: `shapes.bin` in the port's own folder, where that folder is there |
 | `HALO2_PORT_DRIVER_CODE` | `0`: the driver's finished code is not kept in the port's folder, neither the file nor the folder; one that is there is neither read nor deleted |
-| `HALO2_PORT_LEVEL_SHAPES` | the seconds a level may wait for its shapes (unset 4); `0`: none are made for it (the game's own passes have the setting two lines down) |
-| `HALO2_PORT_LEVEL_SHAPES_MOST` | how many of a level's shapes are made (unset: all on a card, 120 where the processor draws) |
+| `HALO2_PORT_LEVEL_SHAPES`, `HALO2_PORT_LEVEL_SHAPES_MOST` | the seconds a level may wait for its shapes (unset 4; `0`: none are made for it; the game's own passes have the next setting); how many of them are made (unset: all on a card, 120 where the processor draws) |
 | `HALO2_PORT_OWN_SHAPES` | the game's own passes: `0` none, `1` the usual 38, `2` all 84 (unset: `2` on a card, else `1`) |
 | `HALO2_PORT_VULKAN_OPEN_SHAPES` | `1`: one pipeline for a material whatever its bitmaps' states; `0`: a settled one for each too (unset: `1` where the processor draws) |
 | `HALO2_PORT_VULKAN_PIPELINES` | the pipelines kept before unused ones go (unset 1,024; 240 where the processor draws), after a comma the seconds unused (20); `0`: all are kept |
 | `HALO2_PORT_VULKAN_TEXTURE_ROOM` | the textures kept, 8 to 1,024 (unset 1,024), after a comma their megabytes (768) |
-| `HALO2_PORT_VULKAN_WAIT` | the seconds a wait for the card may take (unset 20; 120 where the processor draws); `0`: no end |
-| `HALO2_PORT_VULKAN_AGAIN` | `0`: a lost card is not opened again |
+| `HALO2_PORT_VULKAN_WAIT`, `HALO2_PORT_VULKAN_AGAIN` | the seconds a wait for the card may take (unset 20; 120 where the processor draws; `0`: no end); the second, `0`: a lost card is not opened again |
 | `HALO2_PORT_VULKAN_CARD_WRITES` | `0`: the corners in the PC's memory |
 | **Long runs and measuring** | |
 | `HALO2_PORT_DRAW_FRAMES` | `N`: one frame in N drawn; `10s`: one every so many seconds |
 | `HALO2_PORT_VISIBILITY_WAIT` | `0`: no read of a visibility test waits for the card; `1`: each does, also with frames left out |
 | `HALO2_PORT_FRAME_FILE` | a picture file (32-bit bitmap) of presented frames, with notes beside it under the same name and `.txt` |
-| `HALO2_PORT_FRAME_NUMBER` | that frame alone, counted from 1 |
-| `HALO2_PORT_FRAME_FILE_SECONDS` | the time between two files (unset 1; `0`: every frame the writer is free for) |
-| `HALO2_PORT_FRAME_FILE_THREAD` | `0`: written on the presenting thread, so every frame is there |
-| `HALO2_PORT_FRAME_NOTES` | `1`: the notes alone, no picture |
+| `HALO2_PORT_FRAME_NUMBER`, `HALO2_PORT_FRAME_FILE_SECONDS` | that frame alone, counted from 1; the time between two files (unset 1; `0`: every frame the writer is free for) |
+| `HALO2_PORT_FRAME_FILE_THREAD`, `HALO2_PORT_FRAME_NOTES` | `0`: written on the presenting thread, so every frame is there; `1`: the notes alone, no picture |
 | `HALO2_PORT_WINDOW_FRAME_FILE` | the frame the window was handed, as a picture (with `HALO2_PORT_FRAME_NUMBER`) |
 | `HALO2_PORT_GRAPHICS_TIMES` | a file with a row for each frame: its time by parts, waits, draws, passes, copies, the presenting thread's own processor time |
 | `HALO2_PORT_VISIBILITY_LOG`, `HALO2_PORT_PUSH_RECORD`, `HALO2_PORT_RASTER_CENSUS`, `HALO2_PORT_PASSED_OVER`, `HALO2_PORT_PASSED_OVER_EVERY` | a file each: a line for each visibility test ended and read; a table of the words the game writes into the push buffer itself; the software path's draws by shape, their pixels and time; and (a file, or `1` for the standard error) at the end of a run what the game set and the device did not carry out, each with its sets and the draws made under it: a state nothing reads set to something the device does not do anyway, a value its reader does not know, a state read before the game set it (the tables start at 0), the clears, draws and calls outside what the device knows, the draws under a colour sign by the format of the texture read (it is carried out for all but a depth), those with a depth offset's slope on w, and the draws with fog on whose vertex program wrote no fog output; a list in a file is also written anew every so many draws (unset a million, `0` at the end alone), because a run that is stopped runs no exit-time function |
@@ -702,19 +699,16 @@ runs both ways, compares and tells a difference on the standard error.
 | `HALO2_PORT_GRAPHICS_CHECK` | `1`, with Vulkan: both paths draw everything, and every presented frame, depth buffer and swizzled target is compared |
 | **Finding a fault: vertices and draws, both paths** | |
 | `HALO2_PORT_VERTEX_PLAN` | each instruction decoded once; `0`: the plain interpreter; `check` |
-| `HALO2_PORT_VERTEX_CODE` | a program as machine code; `check` |
-| `HALO2_PORT_VERTEX_INDEXED` | constants read by the address register inside that code |
+| `HALO2_PORT_VERTEX_CODE`, `HALO2_PORT_VERTEX_INDEXED` | a program as machine code (`check`); constants read by the address register inside that code |
 | `HALO2_PORT_VERTEX_ROWS`, `HALO2_PORT_VERTEX_FOUR`, `HALO2_PORT_VERTEX_WIDE` | a block in rows; four vertices at once; their scalar steps at once |
 | `HALO2_PORT_VERTEX_BLOCK` | a block's vertices, a multiple of 4 up to 16 |
 | `HALO2_PORT_VERTEX_REUSE`, `HALO2_PORT_VERTEX_NAMED` | an index's vertex run once a draw; kept once too, the draw naming it by its number (Vulkan) |
 | `HALO2_PORT_VERTEX_HELD` | vertices given one at a time run a block at a time |
 | `HALO2_PORT_STREAM_PLAN`, `HALO2_PORT_STREAM_ROWS` | the streams' layout worked out once a draw; read four vertices at a time; `check` for both |
-| `HALO2_PORT_OUTSIDE` | triangles outside the draw's rectangle left out |
-| `HALO2_PORT_PLACES` | uncut draws handed on as vertices and places; `check` |
+| `HALO2_PORT_OUTSIDE`, `HALO2_PORT_PLACES` | triangles outside the draw's rectangle left out; uncut draws handed on as vertices and places (`check`) |
 | `HALO2_PORT_RESOURCE_WAITS` | a lock waits for the queued draws on its own memory alone; `check` |
 | **Finding a fault: the software path** | |
-| `HALO2_PORT_RASTER_QUEUE` | draws queued behind the game; `notes` with counts; `check` |
-| `HALO2_PORT_RASTER_PIPE` | the queue drawn band by band; `check` |
+| `HALO2_PORT_RASTER_QUEUE`, `HALO2_PORT_RASTER_PIPE` | draws queued behind the game (`notes`: with counts), and that queue drawn band by band; `check` for both |
 | `HALO2_PORT_RASTER_AHEAD`, `HALO2_PORT_RASTER_CLEAR`, `HALO2_PORT_RASTER_ROWS`, `HALO2_PORT_RASTER_TESTED`, `HALO2_PORT_RASTER_STREAM` | parts of the queue: draws set up by free threads; clears and copies in it; fewer waits between draws on one memory; copies past the cache |
 | `HALO2_PORT_RASTER_VISIBILITY`, `HALO2_PORT_RASTER_KEEP` | a visibility test's draw in the queue; only the state a draw reads copied; `check` for both |
 | `HALO2_PORT_RASTER_PASSES` | a pass that reads the draw before it goes to the bands at once; `w` or a number above 16: more such draws |
@@ -723,8 +717,7 @@ runs both ways, compares and tells a difference on the standard error.
 | `HALO2_PORT_RASTER_DELAY` | microseconds every band is held back, so that a missing wait shows |
 | `HALO2_PORT_RASTER_SETUP`, `HALO2_PORT_RASTER_BAND`, `HALO2_PORT_RASTER_CULL` | the faster setup, band walk and early cull; `check` for each |
 | `HALO2_PORT_RASTER_NAMED` | triangles made from their different corners, where the device hands such over; `0`: every corner written out |
-| `HALO2_PORT_SWIZZLED_QUEUE` | a swizzled target's copies in the queue; `check`; `open`: a test |
-| `HALO2_PORT_FRAME_FILE_QUEUE` | the frame file's copy in the queue; `check` |
+| `HALO2_PORT_SWIZZLED_QUEUE`, `HALO2_PORT_FRAME_FILE_QUEUE` | a swizzled target's copies in the queue (`open`: a test), and the frame file's copy; `check` for both |
 | `HALO2_PORT_PIXEL_PLAN`, `HALO2_PORT_PIXEL_CODE`, `HALO2_PORT_PIXEL_KEPT`, `HALO2_PORT_PIXEL_LEVELS` | a draw's program compiled; its combiners as machine code; texture levels kept worked out; a texture's levels found once; `check` for each |
 | `HALO2_PORT_PIXEL_WIDE` | pixels side by side; `4`: four on any processor; `check` |
 | `HALO2_PORT_PIXEL_SPAN`, `HALO2_PORT_PIXEL_SPAN_LODS`, `HALO2_PORT_PIXEL_FLAT`, `HALO2_PORT_PIXEL_LEVEL_SLOTS`, `HALO2_PORT_PIXEL_WRAP`, `HALO2_PORT_PIXEL_BYTES`, `HALO2_PORT_PIXEL_DECODE`, `HALO2_PORT_PIXEL_ALIKE`, `HALO2_PORT_PIXEL_EVEN`, `HALO2_PORT_PIXEL_SPREAD_TOGETHER`, `HALO2_PORT_PIXEL_KILL`, `HALO2_PORT_PIXEL_DARK` | single faster forms of the pixel stage (`port/speed/README.md`) |
@@ -739,8 +732,7 @@ runs both ways, compares and tells a difference on the standard error.
 | `HALO2_PORT_VULKAN_WHOLE_BITS`, `HALO2_PORT_VULKAN_WIDE_INTEGERS`, `HALO2_PORT_VULKAN_FIRST_LANE` | whole numbers from a float's bits; 64-bit integers in shaders; a triangle's numbers from the first lane (`llvmpipe` alone) |
 | `HALO2_PORT_VULKAN_FLAT_LODS` | `1`: levels only for the stages that stay flat (unset: every stage); `check` |
 | `HALO2_PORT_VULKAN_TEXTURE_COMPARE`, `HALO2_PORT_VULKAN_TEXTURE_EPOCH`, `HALO2_PORT_VULKAN_TEXTURE_HINT` | bytes compared, not hashed; once in an epoch; a texture found by a hint; `check` for the last two |
-| `HALO2_PORT_VULKAN_BUSY_OWN` | a busy test marks its own memory; `2`: vertex memory too; `0`: everything |
-| `HALO2_PORT_VULKAN_PRESENT_EPOCH` | `1`: a present moves the epoch (unset: not) |
+| `HALO2_PORT_VULKAN_BUSY_OWN`, `HALO2_PORT_VULKAN_PRESENT_EPOCH` | a busy test marks its own memory (`2`: vertex memory too; `0`: everything); the second, `1`: a present moves the epoch (unset: not) |
 | `HALO2_PORT_VULKAN_SETS_KEPT`, `HALO2_PORT_VULKAN_STATE_KEPT`, `HALO2_PORT_VULKAN_MERGE` | descriptor sets kept; state not sent twice; like draws made one |
 | `HALO2_PORT_VULKAN_RECORD_PLANES`, `HALO2_PORT_VULKAN_RECORD_WIDE` | a triangle's numbers only for the stages read; written in one pass; `check` for both |
 | `HALO2_PORT_VULKAN_IMAGE_COPIES`, `HALO2_PORT_VULKAN_DEPTH_COLOUR`, `HALO2_PORT_VULKAN_SHADOW_RAW`, `HALO2_PORT_VULKAN_DEPTH_CARRY`, `HALO2_PORT_VULKAN_CLEAR_SOME` | what is done on the card in place of through the memory |
@@ -776,7 +768,7 @@ pictures and depth words.
 | numbers C leaves open | the same and `code_test.c`, on a build that stops at them | no number too large for its whole number, no address past the end |
 | the frame's pixels | `frame_test.cpp`, about twenty ways | clears, viewports, locks, the flip, the window on its library's dummy driver, the frame file on its thread, no Vulkan device to be had |
 | geometry | `draw_test.cpp`, the same ways and the vertex settings | primitives of every kind the game gives, lines (48 anywhere against the console's rule), points, push words, streams, reused vertices |
-| the pixel stage | `pixel_test.cpp`, the same ways and the backend's settings | formats, filters, levels, cube maps, volumes, programs, tests and blends, targets read as textures, shared memory, swizzled targets, shadow maps, visibility tests |
+| the pixel stage | `pixel_test.cpp`, the same ways and the backend's settings | formats, filters, levels, cube maps, volumes, programs, tests and blends, targets read as textures, shared memory, swizzled targets, shadow maps, visibility tests, the offset of a mark on a surface to the step of the depth word, on both depth formats |
 | behind | `behind_test.cpp` | the drawing thread is behind at a present, a lock and a busy test: nothing is handed on or written over too early |
 | equal depth | `depth_test.cpp`, ten runs | surfaces drawn, cleared or written through a lock, then drawn again where the depth is equal: no pixel is missed, on both depth formats, also when all shaders or some divide by the reciprocal; a depth offset of so many steps moves each word by that many, in each of the software path's loops too |
 | stipple, outside | `stipple_test.cpp`, `outside_test.cpp` | random patterns, with depth, stencil and counts; triangles left out change no pixel |
@@ -866,9 +858,15 @@ fog factor of no number draws and the levels of detail are the ones a player
 could see. Where this text names public tests on the console's hardware, their
 published pictures were read; the game's own picture was not beside them.
 
-*To settle the colour sign, photograph* a level that opens beside water, in its
-first second (when a compressed picture stands in for the ripples, known only
-from the code) and a minute later: the water must bend what lies under it alike.
+*What an owner of a console could settle with photographs*: one player on a split
+screen, the camera straight before the television, each view twice.
+
+| Where, and what to do | What this device draws | What would show that it is wrong |
+| --- | --- | --- |
+| Colour sign: in the shallow creek of a small canyon, looking along it and down at the water | reflections torn into closed rings and tongues that wander to both sides alike, from the first picture on that is not black | all of the reflection pushed to one side |
+| Colour sign: at that creek's bank, a boulder standing in the water before you | the boulder's mirrored edge wavers about one place | it wavers beside that place |
+| Marks: a grenade on a flat floor, seen from above it, from the room's far end, and lying low with the eye near the floor | a whole soft mark, no stripe, that ends where the floor does (seen here up to five units away, there as a band eight pixels high; `pixel_test.cpp` holds the rule to the step up to 244 units) | stripes or missing parts, first from far off or near the floor |
+| Marks: a burst at a wall right behind its corner, seen from round the corner | the mark ends at the wall's edge and nothing of it shines through (seen here); the offset of 200 depth steps is 0.012 of the game's units (about 4 cm) near and far, with the far end of the view at its usual 1,024 units | marks that shine through the corner |
 
 **Known gaps:**
 

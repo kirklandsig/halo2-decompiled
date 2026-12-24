@@ -21,6 +21,7 @@ which door is shut) it reads from the running process.
 | `games.py` | games of two people, one screen split for two or two programs over a network, each played to its own end: from the pause screen, by the score, by the time |
 | `driven.py` | the same image played by port/play's driver, and what the program holds of memory and handles written down as it goes |
 | `flight.py` | the last level's flight over its shore, its last hall and its last fight, for that driver, whose ways go over floors only |
+| `arms.py` | for that driver on the later levels: which loaded weapons lie near, which enemies are armoured, and how to stand on what moves |
 | `plan.py` | plans ways through a level over its collision mesh, in a process beside the harness; checks a way file with no game running (`--check`) |
 | `test.py` | the checks: no game data, no Windows image and no Wine needed |
 | `starts/resume.txt` | the menus' presses from start-up into the campaign's saved game |
@@ -131,6 +132,22 @@ of the unit. So the unit walks round the floor's outer ring, away from it, over 
 at one of the ring's openings while it is far, and fires only in those seconds, from no nearer than 4.5. Held by a crate it
 jumps, and after two jumps goes the other way round. An opponent that stands still for ten seconds is drawn out. The friends
 that fight there do most of the harm.
+
+**Weapons that lie about.** With both its weapons dry the driver goes to where an enemy it beat has fallen, and on the later
+levels there is often nothing there to fire. `arms.py` reads the game's own list of objects instead: every weapon that
+nobody carries, how far it is, and what is left in it. With 24 rounds or fewer the unit gets the nearest one within 12 that
+has more in it than it has left. It walks straight only where the floor is known to go on, else over a planned way, and never
+to one more than 0.9 below, for there may be no way back up. One within 4 is fetched before the fight goes on, and one gone
+to is left alone for a minute. A weapon that ten pulls of the trigger cost nothing is a blade, and counts as empty. The same
+readings tell a spent weapon from a loaded one, where the driver alone went on firing a dead one it had just picked up.
+
+**Armoured enemies.** Some enemies come in pairs and take no harm from blows, and one of their own ends the unit in two or
+three. After five blows at arm's length that took nothing the squad counts as armoured for the rest of the level: the unit
+steps back from it, farther than from others, and fires, and with nothing in hand it runs on past. A squad of more than two,
+or one that comes to harm, loses the mark again.
+
+**On what moves.** Where a level holds the unit still, on a ship or a lift, it fires as far as 14, for it cannot go to cover.
+It never goes back along its own trail there: by then those places lie over the water.
 
 `held.tsv` gets a row every ten minutes (`--record`): the program's memory, resident and its own; the addresses taken below
 4 GB and the largest free piece; the host's open files, threads and mapped pieces; and the open files of Wine's server, which
@@ -494,8 +511,9 @@ The harness reads three settings from the environment: `HALO2_PORT_DRIVE_D`, `HA
 With the software renderer, one frame in 11 drawn, on easy, on a machine of 32 to 56 processors that other work kept at a
 load of 25 to 175. The player is `run.py`'s own, with its rules and way files, but where the table says "the driver": that
 is port/play's, by `driven.py`. For the seventh level and those after it the driver was a newer copy than the `port/play`
-beside this folder, given with `--driver`; the one here knows the way through the first six. The driver's seventh, eighth,
-ninth and last level were played on an image linked for trials that can start at a chosen level, and is otherwise the same.
+beside this folder, given with `--driver`; the one here knows the way through the first six. The levels from the seventh on
+were played on an image linked for trials that can start at a chosen level, and is otherwise the same. "With help" is a trial
+in which nothing harms the unit and its enemies fall at once: it shows what the program does, not that the level can be won.
 Seconds are a run's own. **Both C libraries play alike:** no difference between the two images has been seen in any run,
 and none of these runs ended in a crash or a hang.
 
@@ -509,8 +527,12 @@ and none of these runs ended in a crash or a hang.
 | Sixth level (123) | whole, by saved games, in eight pieces | whole, by saved games, in five pieces |
 | Seventh level (130) | by saved games: its start to the core's top; by the driver: its start to volume 21, in one piece | by the driver, from a save at volume 21: the core's fight, the machine at its top cut down, the flight, the last building and the last fight, to its end |
 | Eighth level (121) | whole, by the driver, from the level's own start in 51 minutes, seven lives lost; the ninth began by itself | by the driver, after the seventh's end: its start to volume 53 |
-| Ninth level (112) | by the driver, after the eighth's end: its start to volume 58 | not played |
-| Tenth (107), eleventh (79), thirteenth (75), fourteenth (74) | only looked at, by the driver with a unit that nothing harms: the tenth to its ride past volume 64, the eleventh to volume 45 | the same: the thirteenth to volume 0, the fourteenth to its lift past volume 46 |
+| Ninth level (112) | by the driver, from the level's own start: to its last fight, reached after 137 minutes and not won; 42 lives lost in all. Whole with help, the last fight too; the tenth began by itself | not played |
+| Tenth level (107) | only begun, after the ninth's end | whole, by the driver, from the level's own start in 77 minutes, twelve lives lost; the eleventh began by itself |
+| Eleventh level (79) | whole, with help but for one step set by hand; the twelfth began by itself | by the driver, after the tenth's end: its start to volume 6, on the way to 29 |
+| Twelfth level (143) | by the driver, from the level's own start: to volume 14, reached after 112 minutes; fifteen lives lost in all | with help: its start to volume 77 |
+| Thirteenth level (75) | not played | whole, with help; the fourteenth began by itself |
+| Fourteenth level (74) | not played | whole, with help, after the thirteenth's end; the last level began by itself |
 | Last level (81) | whole, by the driver, from the level's own start in 114 minutes; the title screen came back by itself | by saved games: its start to volume 38, and the ledge over the shore held; by the driver, from a save in the hall of guards and with help through that hall: the last fight and the end |
 
 **One sitting from start-up**, one harness from beginning to end. With `msvcrt`'s image, 9,000 s: the third level's end at
@@ -532,7 +554,8 @@ floor, and off the two platforms a vehicle lands on. The `edges` and `hole` line
 of volume 17 has no rail, and squads board it; most lives go over the gaps at the core's top. On the last level the room
 at volume 53, two squads and more that come in by its doors, to be met one after the other on the way through and not
 waited for; the ledge behind it; the hall with seven guards, where rounds run out; and most of all the last fight: 24 lives
-of an ordinary unit that fought the last opponent all the time.
+of an ordinary unit that fought the last opponent all the time. On the ninth volume 82 took 13 of 42, the first
+ship's ride and landing 13 more; on the tenth volume 35's checkpoint 7 of 12; on the twelfth its round room 6 of 15.
 
 **Games of two people.** With one screen split for two and with two programs over the network, host and guest: a game ended
 by its score, one by its time limit and one from the pause screen, in one sitting. Each time the results screen came up
@@ -552,7 +575,10 @@ and the largest free piece was 357 MB from the first ten minutes to the last.
 played to its volume 16. On the way from there to volume 46 three to five enemies behind a corner took every life of 21; on
 the default difficulty a few of `run.py`'s runs ended at that volume too.
 
-**Films.** The Windows program skips the films with one line about it, unless the two files of their decoder lie beside it.
+**Films.** With the two files of the films' decoder beside it (port/library's README has how they are built) the Windows
+program plays the film before the title from its first picture to its last, 556 of them in 18.5 s, with both C libraries, and
+the title comes up behind it by itself. Without them it skips the films with one line about it, as an image does that is run
+straight from the link's folder.
 
 ## Open places
 
@@ -582,11 +608,15 @@ the default difficulty a few of `run.py`'s runs ended at that volume too.
    and what comes after it.
 9. **The last level's hall of guards, for the driver.** Seven guards behind a shut door, and rounds for half of them. The
    unit wins there by blows and by what the beaten ones drop, about one life in eight.
-10. **The ninth level past volume 58.** From volume 46 on the unit has both weapons spent and is held by enemies its blows do
-   not hurt. The place where that level's ship comes down kills whoever stands on it.
-11. **The driver's ways on the levels between the ninth and the last.** On the tenth the jump off the car at the ride's far end
-   falls short; on the thirteenth the planner sends the unit to and fro at the opening past volume 0; on the fourteenth it is held
-   at the edge of the lift past volume 46. The twelfth has not been played.
+10. **The ninth level's worst places.** Volume 82, the ride on the first ship, the place where that ship comes
+   down, which kills whoever stands on it, and the last fight, which an ordinary unit has lost each time.
+11. **The eleventh level's rail before volume 29** has been passed only by a unit that nothing harms. The ride there is begun by
+   a scene of the game's own, which puts the unit on its car before the driver has met the volume it was walking to.
+12. **The twelfth level between volumes 14 and 15, and past 77.** Two of its bridges are narrow, without a rail and over a
+   great depth, and the unit falls off them, five times one after the other at the second. An ordinary unit was held before
+   volume 15. With help it stood on the way to volume 78, among enemies, until the time limit; why is not settled.
+13. **The driver's ways for the levels from the ninth on** are in no `port/play` that is beside this folder: with that one the
+   runs of those levels cannot be repeated.
 
 ## Never tried
 
@@ -595,7 +625,7 @@ the default difficulty a few of `run.py`'s runs ended at that volume too.
 - A Vulkan driver of a real card. On this one a run can end by a signal in a thread of the host's graphics driver, which Wine
   cannot report; the software renderer makes no such thread. The driver's own setting for no drawing threads, given with
   `--env`, puts such a fault on the game's thread, where the crash report catches it.
-- A film.
+- A film with a sound output that is heard, and any film but the one before the title.
 - More than two players, and two programs on two computers.
 
 ## Tests
@@ -603,7 +633,7 @@ the default difficulty a few of `run.py`'s runs ended at that volume too.
     python3 port/winplay/test.py
 
 Standard library only; no game data, no Windows image, no Wine and no network. Every `HALO2_PORT_` setting of the caller's
-is cleared first. A check whose file of another folder is not there is skipped with a word about it. There are 114 checks.
+is cleared first. A check whose file of another folder is not there is skipped with a word about it. There are 115 checks.
 They keep real time, since the harness does, so one after the other they take about seven minutes; each is a function of its
 own in the list `CHECKS`, and twelve processes that share the list out are through in two.
 
@@ -626,7 +656,7 @@ own in the list `CHECKS`, and twelve processes that share the list out are throu
 - **port/play's driver on the Windows program**: the driver still has what `driven.py` uses of it, the press for the sign-in
   question reaches the copy of it that plays, and the rows of what a program holds; the flight over a made-up shore, past
   the vehicles that cannot be taken, by a vehicle that climbs, and from half way after a fall; and the last fight on a
-  made-up round floor, against one that runs after the unit.
+  made-up round floor, against one that runs after the unit; and the look for weapons in a made-up list of objects.
 - **The planner**: ways over a small mesh written byte for byte as the game keeps one, on a level and on an object that
   moves; the check of a way file.
 

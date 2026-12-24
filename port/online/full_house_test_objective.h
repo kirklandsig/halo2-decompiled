@@ -60,7 +60,8 @@ enum
 	OBJECTIVE_LIE = 5000,		/* every second thing that falls is left alone for so long */
 	OBJECTIVE_REST = 8000,		/* and leaves who was put alone for so long */
 	OBJECTIVE_STILL = 9000,		/* who stands still for the kind's sake does so for so long at most, */
-	OBJECTIVE_RUN = 4000		/* and runs for so long before the next time */
+	OBJECTIVE_RUN = 4000,		/* and runs for so long before the next time */
+	OBJECTIVE_CARRY = 5000		/* who took a thing fires no shot for so long: a trigger lets it go */
 };
 static const real OBJECTIVE_REACH = 1.0f;	/* a thing so near is reached for */
 static const real OBJECTIVE_FAR = 4.0f;		/* a move must be longer than 3 */
@@ -97,6 +98,7 @@ static long objective_engine;			/* the kind this copy's game played, */
 static long objective_members[2];		/* and the players it had in the first two teams, in the last frame */
 static unsigned int objective_put_at[PLAYERS];
 static unsigned int objective_still_from[4];
+static unsigned int objective_carries_from[4];
 
 static byte *objective_state(void)
 {
@@ -372,6 +374,10 @@ static void objective_pad(long local, unsigned int now, s_pad_state *pad)
 			return;
 		}
 		if (carried == NONE)
+			objective_carries_from[local] = 0;
+		else if (!objective_carries_from[local])
+			objective_carries_from[local] = (now - 1) | 1;
+		if (carried == NONE)
 		{
 			for (long i = 0; i < count; i++)
 			{
@@ -394,6 +400,8 @@ static void objective_pad(long local, unsigned int now, s_pad_state *pad)
 		}
 		else if (objective_kind == KIND_BOMB)
 			still = objective_goal(player, there, false) && separation(at, there) < OBJECTIVE_REACH;
+		if (carried != NONE && now - objective_carries_from[local] < OBJECTIVE_CARRY)
+			pad->analog[1] = pad->analog[6] = pad->analog[7] = 0;
 	}
 	else if (objective_kind == KIND_HILL)
 		still = (*(word *)(objective_state() + 0x1a8) >> player & 1) != 0;
@@ -403,7 +411,7 @@ static void objective_pad(long local, unsigned int now, s_pad_state *pad)
 		still = territory >= 0 && territory < objective_territories() && objective_holder(territory) != player;
 	}
 	if (still && !objective_still_from[local])
-		objective_still_from[local] = now | 1;
+		objective_still_from[local] = (now - 1) | 1;
 	unsigned int since = objective_still_from[local] ? now - objective_still_from[local] : 0;
 	if (since >= OBJECTIVE_STILL + OBJECTIVE_RUN || (!still && since < OBJECTIVE_STILL))
 		objective_still_from[local] = 0;
@@ -434,7 +442,7 @@ static bool objective_put(long player, const real *target)
 	forward.k = 0.0f;
 	object_detach_by_type(unit);
 	object_set_position_and_axes(unit, &place, &forward, g_real_math_up3d, NULL, false);
-	objective_put_at[player] = port_link_test_milliseconds() | 1;
+	objective_put_at[player] = (port_link_test_milliseconds() - 1) | 1;
 	objective_puts++;
 	return true;
 }
@@ -604,6 +612,21 @@ static void objective_note(long key, long value)
 	objective_notes[objective_note_count++].value = value;
 }
 
+/* whether there is ground so far under a thing, which is not in its own way:
+   from the thing itself down, since a ledge that it falls past is above it
+   (ground_at looks from one above) */
+static bool ground_under(long thing, real x, real y, real z, real depth)
+{
+	point3f from;
+	vector3f down;
+	from.x = x;
+	from.y = y;
+	from.z = z + 0.1f;
+	down.i = down.j = 0.0f;
+	down.k = -(depth + 0.1f);
+	return collision_ray(FOOTSTEP_RAY, &from, &down, thing, NONE, NULL);
+}
+
 static void objective_frame(void)
 {
 	if (!g_multiplayer_match_state || !g_player_records || g_multiplayer_match_state->engine_index <= 0)
@@ -650,9 +673,8 @@ static void objective_frame(void)
 				objective_lies[objective_lie_count].clock = looked;
 				objective_lies[objective_lie_count].slot = things[i].slot;
 				point3f *at = &objective_lies[objective_lie_count].at;
-				real ground;
 				object_get_world_position(things[i].object, at);
-				objective_lies[objective_lie_count++].on_ground = ground_at(at->x, at->y, at->z + 0.1f, &ground) && at->z - ground < 1.0f;
+				objective_lies[objective_lie_count++].on_ground = ground_under(things[i].object, at->x, at->y, at->z, 1.0f);
 			}
 	}
 	else if (objective_kind == KIND_HILL)
@@ -694,6 +716,7 @@ static void objective_take_teams(void)
 /* somebody left, or this copy joined again: the list begins anew. Nobody
    who stayed may have lost a point by it, which the first frames show */
 static long objective_before[NOTE_CARRIER];
+static dword objective_stayed = ~0u;	/* the players who were here all the time: one that comes back begins at 0 (0x157be0) */
 
 static void objective_anew(bool stayed)
 {
@@ -703,6 +726,7 @@ static void objective_anew(bool stayed)
 	if (!stayed)
 		memset(objective_rounds, 0, sizeof(objective_rounds));
 	memset(objective_still_from, 0, sizeof(objective_still_from));
+	memset(objective_carries_from, 0, sizeof(objective_carries_from));
 	objective_note_count = objective_taken = objective_puts = objective_lie_count = 0;
 }
 
@@ -723,8 +747,8 @@ static void objective_ends(const char *directory)
 	check(best > 0, "somebody has points for it");
 	long lost = 0;
 	for (long i = 0; i < NOTE_CARRIER; i++)
-		lost += objective_before[i] > 0 && objective_known[i] && objective_was[i] < objective_before[i];	/* a suicide may cost a point */
-	check(lost == 0, "and nobody who is here has fewer than before");
+		lost += (i >= NOTE_TEAM_SCORE || objective_stayed >> i & 1) && objective_before[i] > 0 && objective_known[i] && objective_was[i] < objective_before[i];	/* a suicide may cost a point */
+	check(lost == 0, "and nobody who was here all the time has fewer than before");
 	check(!objective_carries_things() || objective_taken > 0, "somebody took the thing");
 	static char text[(NOTES + 1) * 40];
 	int at = 0;
@@ -734,8 +758,6 @@ static void objective_ends(const char *directory)
 	at += sprintf(text + at, "%u 0 -1 0\n", objective_seen_until);
 	char file[1024];
 	path(file, directory, house_file("objective"));
-	if (leads())
-		tell(directory, house_file("leads"));
 	check(objective_note_count < NOTES && port_link_test_write(file, text, at) == 0, "and what this copy saw of it is written");
 	if (!objective_carries_things())
 		return;

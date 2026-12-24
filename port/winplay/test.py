@@ -11565,6 +11565,203 @@ def driven_last_fight():
 
 
 @check
+def driven_loose_arms():
+    """arms.py: with its weapons all but dry the driver is given the nearest
+    loaded weapon that nobody carries, by the game's own list, in place of the
+    falls it remembers; a fight fought with nothing waits for one close by; one
+    gone to is not gone to again at once; and with rounds left, or on an earlier
+    level, nothing changes."""
+    arms, pool = load_script("winplay_arms_test", os.path.join(HERE, "arms.py")), 0x10000
+    held, records = {}, {}
+
+    def lay(i, place, rounds=(0, 0), spent=0.0, kind=7, sort=2, parent=0xffffffff, flags=1):
+        raw = bytearray(0x240)
+        struct.pack_into("<I", raw, 0, kind)
+        struct.pack_into("<I", raw, arms.PARENT, parent)
+        struct.pack_into("<3f", raw, arms.PLACE, *place)
+        struct.pack_into("<f", raw, arms.SPENT, spent)
+        struct.pack_into("<2h", raw, arms.COUNTS, *rounds)
+        records[0x20000 + 0x1000 * i], held[i] = bytes(raw), (0x100 + i, flags, sort, 0, 0x20000 + 0x1000 * i)
+
+    class Own:
+        """What add() finds of the driver, and what it calls."""
+        o = {"step_away": 2.2, "melee": 1.5, "fight_range": 9.0, "fight_near": 4.0}
+
+        def __init__(self):
+            self.s, self.said, self.calls = {"later": 112, "play": 0.0, "rounds": (0, 0), "fallen": [((1.0, 1.0, 0.0), 5)]}, [], []
+
+        def memory(self, at, size):
+            if at == pool:
+                return b"".join(struct.pack("<HBBII", *held.get(i, (0, 0, 0, 0, 0))) for i in range(2048))[:size]
+            return records[at][:size] if at in records else None
+
+        def log(self, line):
+            self.said.append(line)
+
+        def where(self, p):
+            return "(%.1f %.1f)" % p[:2]
+
+        def dry(self):
+            return self.s["rounds"] == (0, 0) and not self.s.get("fresh")
+
+        def later_sample(self, seconds, tick, reads, scripts, pos, fw):
+            self.calls.append("sample")
+
+        def later_level(self):
+            return {"waits": {"there": (("wait", ("ticks", 9)), ("hold", ("ticks", 9)))}}
+
+        def later_walk(self, seconds, tick, reads, pos, fw, goal):
+            self.calls.append("walk")
+
+        def later_go(self, seconds, tick, reads, pos, fw, key, to):
+            self.calls.append((key, to["point"][0]))
+
+        def shield(self, seconds, tick, pos, fw):
+            self.calls.append("back")
+            return True
+
+        def run_for(self, seconds, tick, pos, why, most=None):
+            self.calls.append("run")
+
+        def later_safe(self, pos, to, reach):
+            return to[0] != 2.5                 # (a hole before the one at 2.5)
+
+        def take(self, tick, pos, fw):
+            self.s["take"] = {"t0": tick, "place": self.s["fallen"].pop()[0]} if self.s["fallen"] else None
+            return bool(self.s["take"])
+
+        def fight(self, seconds, tick, pos, fw, stand=False):
+            self.calls.append("fight")
+            return True
+    armoured = {}
+    names = {"ARMOURED": armoured, "HELD": "held", "POOL": "pool", "magazine_specs": lambda i: ["kind%d" % i], "charged": lambda reads, i: reads.get("charged%d" % i)}
+    assert not arms.add(Own, {}) and arms.add(Own, names) and not arms.add(Own, names), "added without the list, or twice"
+    here, reads = (0.0, 0.0, 0.0), {"pool": pool, "kind0": 9, "charged0": True, "kind1": 7, "charged1": False}
+    lay(3, (1.0, 0.0, 0.0))                                     # (empty, by a definition whose weapons have magazines)
+    lay(4, (1.5, 0.0, 0.0), (0, 30), parent=0x1230005)          # (somebody carries it)
+    lay(5, (1.2, 0.0, 0.0), (0, 30), sort=0)                    # (no weapon)
+    lay(6, (1.2, 0.0, 0.0), (0, 30), flags=0)                   # (a free place of the list)
+    lay(7, (1.0, 0.0, 3.0), (60, 30))                           # (a floor above)
+    lay(8, (6.0, 0.0, 0.1), (60, 30))
+    lay(9, (3.0, 0.0, 0.1), spent=0.4, kind=8)                  # (sixty hundredths of a charge)
+    lay(10, (2.0, 0.0, 0.0), (0, 5))                            # (not worth the way)
+    lay(11, (2.5, 0.0, 0.0), kind=12)                           # (nobody knows: after those that are known)
+    d = Own()
+    for later, have, spent in ((112, (0, 0), True), (112, (0, None), True), (112, (0, 9), False), (None, (0, 0), False)):
+        d.s.update({"later": later, "rounds": have, "fresh": 5})        # (one just picked up, by what is read of it)
+        assert d.dry() is spent, (later, have)
+    d.s.update({"later": 112, "rounds": (0, 0)})
+    d.s.pop("fresh")
+    d.later_sample(0.0, 100, reads, None, here, here)
+    assert d.s["fallen"] == [((3.0, 0.0, struct.unpack("<f", struct.pack("<f", 0.1))[0]), 100)] and d.calls == ["sample"], d.s
+    assert len(d.said) == 1 and "6 weapons lie about: one with 60" in d.said[0], d.said
+    assert not d.fight(0.0, 101, here, here) and d.calls == ["sample"], "it fought with nothing, a weapon 3.0 away"
+    assert d.take(102, here, here) and not d.fight(0.0, 103, here, here), d.s
+    assert d.fight(0.0, 102 + 301, here, here), "it never fights again"
+    # the one gone to is left out; then the farther one, for which no fight waits and which is walked to over a way; then the
+    # unknown behind a hole, over a way too; none left; and later the first again
+    got, ways = [], []
+    for tick in (500, 1200, 1850):
+        d.s["take"] = None
+        d.later_sample(0.0, tick, reads, None, here, here)
+        d.calls[:] = []
+        got.append((d.s["loose"] and round(d.s["loose"][1][0], 1), bool(d.s["fallen"]), d.fight(0.0, tick + 1, here, here)))
+        d.calls[:] = []
+        for goal, step in ((9001, 0), ("there", 0), ("there", 1)):      # (a volume; a wait; and a step that says stand still)
+            d.s["later_step"] = {"there": (step, 0)}
+            d.later_walk(0.0, tick + 2, reads, here, here, goal)
+        ways.append(d.calls[:])
+        d.later_walk(0.0, tick + 2 + arms.LONG + 1, reads, here, here, 9001)     # (never come to: given up)
+    assert got == [(6.0, False, True), (2.5, False, False), (None, False, True)], got
+    assert [[c if isinstance(c, str) else round(c[1], 1) for c in w] for w in ways] == [
+        [6.0, 6.0, "walk"], [2.5, 2.5, "walk"], ["walk"] * 3], ways
+    d.s["take"] = None
+    d.later_sample(0.0, 102 + arms.AGAIN, reads, None, here, here)
+    assert round(d.s["fallen"][0][0][0], 1) == 3.0, d.s
+    # between two it stays with the one it chose, until the other is nearer by more than a step
+    two = [(1, (2.0, 0.0, 0.0), 50, True), (2, (-2.5, 0.0, 0.0), 50, True)]
+    assert [arms.choice(two, (x, 0.0, 0.0), {}, 10, last)[0] for x, last in ((0.0, None), (-0.5, 1), (-1.5, 1), (0.2, 2), (1.0, 2))] == [1, 1, 2, 2, 1]
+    deep = [(1, (2.0, 0.0, z), 50, True) for z in (-1.4, 1.4)]          # (up 1.4 is a way; out of a trench as deep there may be none)
+    assert not arms.choice(deep[:1], here, {}, 10) and arms.choice(deep[1:], here, {}, 10)
+    assert arms.choice(two, here, {}, 10, None, 38)[0] == 1 and arms.choice(two, here, {}, 10, None, 39) is None, "for the same again"
+    # full, of a kind the unit has carried and that fires from a charge
+    lay(12, (0.5, 0.0, 0.0), kind=9)
+    assert (0x10c << 16 | 12, (0.5, 0.0, 0.0), 100, True) in arms.lying(d, pool, d.s["charged_kinds"])
+    for more in ({"rounds": (40, 0)}, {"later": None}, {"take": {"t0": 1}}):
+        e = Own()
+        e.s.update(more)
+        e.later_sample(0.0, 100, reads, None, here, here)
+        assert e.s["fallen"] == [((1.0, 1.0, 0.0), 5)] and not e.said, (more, e.s)
+    # a weapon in hand that ten pulls of the trigger cost nothing: as good as none, and no other of its kind is gone to
+    b = Own()
+    lay(13, (0.4, 0.0, 0.0), (0, 80), kind=33)
+    for tick, pulls, left in ((100, 0, 50), (110, 9, 49), (120, 18, 49), (130, 19, 49)):
+        b.s.update({"rounds": (left, 0), "weapon": 7, "pulls": pulls, "looked_round": -100})
+        b.later_sample(0.0, tick, dict(reads, held=2, kind2=33), None, here, here)
+        assert b.dry() is (pulls == 19) and b.s["fallen"] == [((1.0, 1.0, 0.0), 5)] or pulls == 19, (tick, b.s)
+    assert b.dry() and b.s["no_guns"] == {33} and b.s["fallen"][0][0][0] == 0.5, b.s
+    # blows that take nothing: the enemy is left out of the fight while the unit has nothing, and back in it after
+    d.s.update({"loose": None, "take": None, "fight": {"blows": 0, "target": 5}})
+    far, reach = [], []
+    seen, foe, soft = [], [5, 62, 3, (1.0, 0.0, 0.0), 3, 0.8], [6, 68, 7, (2.0, 0.0, 0.0), 3, 0.9]
+    d.s["actors"] = [foe, soft]
+    struck, Own.goals, d.s["goal"] = Own.fight, ("here", "there", 9001), 1
+    d.s["later_step"] = {}
+
+    def blow(self, *more):
+        seen.append([a[0] for a in self.s["actors"]])
+        far.append(self.o["step_away"])
+        reach.append(self.o["fight_range"])
+        self.s["fight"]["blows"] += 1
+        self.s["fight"]["target"] = seen[-1][0] if seen[-1] else None
+        soft[5] -= 0.1 if self.s["fight"]["target"] == 6 else 0.0
+        return bool(seen[-1])
+    e = type("Again", (Own,), {"later_sample": lambda *a: None, "take": lambda *a: None, "fight": blow, "looks_for_arms": False})
+    assert arms.add(e, names)
+    for tick in range(3000, 3080, 10):          # (the first from too far off to count)
+        e.fight(d, 0.0, tick, (-0.5, 0.0, 0.0) if tick == 3000 else here, here)
+    n = arms.BLOWS + 1
+    assert n == 6 and seen == [[5, 6]] * n + [[6]] * (8 - n) and d.s["actors"] == [foe, soft], seen
+    assert sum("blows took nothing from actor 5" in l for l in d.said) == 1 and not any("actor 6" in l for l in d.said), d.said
+    assert far == [2.2] * n + [arms.APART] + [2.2] * (7 - n) and d.o["step_away"] == 2.2, far
+    d.s["rounds"] = (30, 0)
+    e.fight(d, 0.0, 3090, here, here)
+    assert seen[-1] == [5, 6] and Own.fight is struck and armoured == {"there": (62,)}, (seen[-1], armoured)
+    d.s["rounds"] = (0, 0)
+    e.fight(d, 0.0, 3090 + arms.PAST, here, here)
+    assert seen[-1] == [6] and d.s["armoured"] == {62}, "forgotten"
+    # on the way to a volume it is run past, not every moment, and known there from the first
+    d.s["goal"], n, d.calls[:] = 2, len(seen), []
+    got = [e.fight(d, 0.0, tick, here, here) for tick in (6000, 6010, 6000 + arms.RUN + 300)]
+    assert got == [False, True, False] and d.calls == ["run", "run"] and len(seen) == n + 1 and armoured[9001] == (62,), (got, d.calls)
+    assert d.s["actors"] == [foe, soft]
+    # a third of its squad, or harm to one of it: blows had only missed it
+    d.s["actors"] = [foe, soft, [7, 62, 3, (9.0, 0.0, 0.0), 0, 1.0], [8, 62, 3, (9.0, 1.0, 0.0), 0, 1.0]]
+    e.fight(d, 0.0, 6900, here, here)
+    assert d.s["armoured"] == set() and armoured == {"there": (), 9001: ()} and seen[-1] == [5, 6, 7, 8], (d.s["armoured"], armoured)
+    d.s["armoured"], d.s["actors"] = {62}, [foe, soft]
+    for tick, left, marked in ((6910, 0.8, {62}), (6920, 0.7, {62}), (6930, 0.3, set())):
+        foe[5] = left
+        e.fight(d, 0.0, tick, here, here)
+        assert d.s["armoured"] == marked, (tick, d.s["armoured"])
+    d.s["goal"] = 1
+    # where a level's step holds the unit still, as far as it can fire
+    assert e.shield(d, 0.0, 8990, here, here) is True, "it goes back anywhere else"
+    d.s["later_step"], d.s["trail"], d.s["retreat"] = {"there": (1, 0)}, [here], 8990
+    assert e.shield(d, 0.0, 8995, here, here) is False and "trail" not in d.s and "retreat" not in d.s, "back, where all moves"
+    e.fight(d, 0.0, 9000, here, here)
+    d.s["rounds"] = (9, 0)
+    e.fight(d, 0.0, 9010, here, here)
+    assert set(reach[:-2]) == {9.0} and reach[-2:] == [2.2, arms.HELD_RANGE] and d.o["fight_range"] == 9.0, reach
+    d.s["rounds"] = (0, 0)
+    d.s["rounds"] = (0, 0)
+    d.s["loose"] = None
+    d.later_sample(0.0, 9000, {}, None, here, here)
+    assert d.s["fallen"] == [], "a list that is not read gives none"
+    return "of 9 things that lie there the one with 60 left, then 90, then the unknown"
+
+
+@check
 def driven_record():
     """driven.py: a row of what a program holds every so many seconds and one
     as the run ends, for a process that is there and one that is not."""

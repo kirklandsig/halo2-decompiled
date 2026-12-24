@@ -18,6 +18,7 @@
 //  13  a model of the menus is drawn with no fog, whatever the stack held (src/render_single_views.cpp)
 //  14  two sounds on the same place of an object have the same marker, whatever the stack held (src/sound_play_requests.cpp)
 //  15  the first child of a body with several shapes, for the sound a blow makes (src/physics_model_shapes.cpp)
+//  16  a body that lost its component in the step in which it came to rest (src/havok_world.cpp)
 // Parts 2 to 4 and 6 are one difference: a newer compiler clears an object made with `new T()`, the console's does not. The
 // size of a block is written into it before its constructor runs, and the block is given back with that size.
 // Parts 7 to 9 are another: a kind of damage in a byte the console's build calls a bool. The
@@ -31,6 +32,8 @@
 // another thing with each compiler and each build.
 // Part 15 is a sixth: two calls in a row through a class that declares them with other arguments than the real functions
 // take. The console's stack made it come out right; an unoptimised build of the port lost its own variables by it.
+// Part 16 is a fault of the console's code too: for a body that has no component it reads the record 65,535 places into
+// the table. What lies there decides whether the game goes on.
 
 #if PORT_BLOCK_TEST == 1
 #include "../../src/user_interface_text_parser.cpp"
@@ -61,6 +64,8 @@
 #include "../../src/sound_play_requests.cpp"
 #elif PORT_BLOCK_TEST == 15
 #include "../../src/physics_model_shapes.cpp"
+#elif PORT_BLOCK_TEST == 16
+#include "../../src/havok_world.cpp"
 #else
 #include "../../src/object_attachment.cpp"
 #endif
@@ -681,6 +686,43 @@ static void port_test(void)
 		port_given ? "given" : "not given");
 	port_check(port_asked_key == 0x1234 && port_given, "the first child is made in the room meant for it");
 	port_check(key == 55 && index == 9, "and its material is the one found");
+}
+#elif PORT_BLOCK_TEST == 16
+s_record_pool *g_havok_components;
+static long port_updated = NONE, port_updates;
+
+void object_request_late_update(long object_index)
+{
+	port_updated = object_index;
+	port_updates++;
+}
+
+static void port_test(void)
+{
+	/* room for the record that the index NONE stands for, as other data of the game lies there in play */
+	static byte records[0x10000 * sizeof(s_havok_component)], place[sizeof(hkEntity)];
+	static s_havok_entity_property index;
+	static s_record_pool pool;
+	s_havok_component *component = (s_havok_component *)records, *beyond = component + 0xffff;
+	hkEntity *body = (hkEntity *)place;
+
+	pool.data = records;
+	g_havok_components = &pool;
+	component->object_index = 0x12340005;
+	component->is_in_world = 1;
+	beyond->object_index = 0x541;
+	beyond->is_in_world = 1;
+	index.m_key = HAVOK_PROPERTY_COMPONENT_INDEX;
+	body->m_properties = &index;
+	body->m_property_count = 1;
+	index.m_value.m_data = 0;
+	havok_entity_request_late_update(body);
+	printf("a body with a component: %ld updates, of object %#lx\n", port_updates, port_updated);
+	port_check(port_updates == 1 && port_updated == 0x12340005, "its object is updated");
+	index.m_value.m_data = NONE;
+	havok_entity_request_late_update(body);
+	printf("a body without one: %ld updates more, of object %#lx\n", port_updates - 1, port_updated);
+	port_check(port_updates == 1, "no object is updated for it");
 }
 #endif
 

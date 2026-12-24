@@ -3,6 +3,7 @@
 
     python3 port/compat/same_code.py COMMIT
     python3 port/compat/same_code.py COMMIT --files src/weapons.cpp
+    python3 port/compat/same_code.py COMMIT --this-port --name g_old=g_new
 
 For work that is meant to change no behaviour: new names, a macro written out, a `volatile` or an assembly block taken
 out. The console's checker shows that such work kept the console's code, but it never sees what the source has under
@@ -16,7 +17,10 @@ two minutes; its files are in build/port/same-code/.
 
 A small program of its own comes first: a renamed one must come out the same, and three changed ones must not. The exit
 status is 0 when nothing differs, 1 when something does: read each function named, since other code need not be other
-behaviour."""
+behaviour.
+
+--this-port builds COMMIT's source with this checkout's port/ too, so that only the game's source is compared, where the
+port's own headers have changed as well. --name carries over a name that the two lists do not have."""
 
 import argparse
 import collections
@@ -199,6 +203,9 @@ def main():
     ap.add_argument("commit", help="the commit to compare with")
     ap.add_argument("--files", nargs="+", help="only these files of this checkout (default: every game file)")
     ap.add_argument("--jobs", type=int, default=6, help="files compiled at once (default 6)")
+    ap.add_argument("--this-port", action="store_true", help="build COMMIT's source with this checkout's port/ too")
+    ap.add_argument("--name", action="append", default=[], metavar="OLD=NEW", help="a name that changed and that neither "
+                    "docs/RENAMES.tsv nor config/globals.csv has")
     args = ap.parse_args()
     sys.dont_write_bytecode = True
     os.chdir(ROOT)
@@ -208,14 +215,22 @@ def main():
         return 1
     tree = OUT / "before"
     tree.mkdir()
-    archive = subprocess.run(["git", "archive", args.commit, "src", "include", "port"], capture_output=True)
+    archive = subprocess.run(["git", "archive", args.commit, "src", "include"] + ([] if args.this_port else ["port"]),
+                             capture_output=True)
     if archive.returncode:
         sys.exit(archive.stderr.decode(errors="replace"))
     subprocess.run(["tar", "x", "-C", str(tree)], input=archive.stdout, check=True)
+    if args.this_port:
+        (tree / "port").symlink_to(ROOT / "port")
     with open("docs/RENAMES.tsv", encoding="utf-8") as f:
         rows = [line.rstrip("\n").split("\t")[:3] for line in f][1:]
     with open("config/globals.csv", encoding="utf-8") as f:
         names = Names(rows, [(row["address"], row["name"]) for row in csv.DictReader(f)])
+    for given in args.name:
+        old, _, new = given.partition("=")
+        if not old or not new:
+            ap.error("--name takes OLD=NEW, not %s" % given)
+        names.new[old] = new
     now = sorted(args.files or map(str, Path("src").glob("*.cpp")))
     was = sorted(str(p.relative_to(tree)) for p in (tree / "src").glob("*.cpp"))
     if args.files:

@@ -167,6 +167,9 @@ int PORT_HOST_CALL port_host_saves_rest(void)
 
 /* ---- open files ---- */
 
+/* the bytes of an unbuffered file that may wait in the PC's memory */
+#define PORT_UNBUFFERED_BEHIND (8u << 20)
+
 struct port_file
 {
 	int written; /* open for writing alone: counted above until it is closed */
@@ -175,6 +178,8 @@ struct port_file
 	char *delete_path; /* FILE_FLAG_DELETE_ON_CLOSE: removed at close */
 	int saved;       /* a file of a save (below): on the disk before its close is done */
 	int failed;      /* a write did not work */
+	int unbuffered;  /* FILE_FLAG_NO_BUFFERING: never far ahead of the disk (port_WriteFile) */
+	DWORD behind;    /* of such a file: the bytes written since its last flush */
 	char *save_path; /* the file a side file takes the place of; NULL without one */
 	char *place;     /* a save's file: its host path */
 	enum { PORT_WAS_WHOLE, PORT_WAS_NOTHING, PORT_WAS_ABSENT } before; /* what was there before one written in place */
@@ -843,6 +848,7 @@ HANDLE WINAPI port_CreateFileA(const char *path, DWORD access, DWORD share_mode,
 	{
 		file->descriptor = -1;
 		file->drive = port_path_drive(path);
+		file->unbuffered = (flags & FILE_FLAG_NO_BUFFERING) != 0;
 	}
 	if (!file || ((flags & FILE_FLAG_DELETE_ON_CLOSE) && !(file->delete_path = strdup(host_path))))
 	{
@@ -991,6 +997,25 @@ BOOL WINAPI port_WriteFile(HANDLE handle, const void *buffer, DWORD size, DWORD 
 		}
 		total += (DWORD)n;
 	}
+	/* A file the game opens unbuffered goes to the console's disk as it is
+	   written, so the flush at its end has nothing left to do. These are the
+	   copies of the maps, some hundred MB each. Kept in the PC's memory, a
+	   whole one would go to the disk in that one flush, seconds on a slow
+	   disk, and the game's one thread for files would read nothing in that
+	   time: the menus' letters and textures would come late. So such a file
+	   is flushed on the way. */
+	if (result && file->unbuffered && (file->behind += total) >= PORT_UNBUFFERED_BEHIND)
+	{
+		const int e = port_file_flush(file->descriptor);
+		file->behind = 0;
+		if (e)
+		{
+			port_drive_fault(file->drive, e, PORT_DRIVE_WRITE);
+			port_set_error(port_error_from_errno(e, 1));
+			__atomic_store_n(&file->failed, 1, __ATOMIC_RELAXED);
+			result = FALSE;
+		}
+	}
 	if (!file->written)
 		port_writing_end(0);
 	port_position_drop(handle, file);
@@ -1120,6 +1145,7 @@ void WINAPI port_FlushFileBuffers(HANDLE handle)
 		/* A disk may report a write error only once. A later successful
 		   close must not put that save in place. */
 		int e = port_file_flush(file->descriptor);
+		file->behind = 0;
 		if (e)
 		{
 			__atomic_store_n(&file->failed, 1, __ATOMIC_RELAXED);
