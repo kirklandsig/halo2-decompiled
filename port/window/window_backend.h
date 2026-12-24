@@ -259,6 +259,11 @@ void port_window_on_loop(int begins);
 /* the settings' text (window.c) */
 const char *port_window_setting(const char *name);
 
+/* window_room.c: 1 while the game's time runs, in a level or in the menus'
+   own map, with its updates so far in *TICKS; 0 with no map, in a pause and
+   without the game */
+int port_window_level_ticks(unsigned *ticks);
+
 /* a note on the standard error, once per text */
 void port_window_note(const char *text);
 

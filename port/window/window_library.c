@@ -50,6 +50,9 @@
    (port_library_try_later). */
 
 #include <dlfcn.h>
+#ifndef _WIN32
+#include <pthread.h>
+#endif
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -248,6 +251,8 @@ static void (*port_library_set_title)(void *window, const char *title); /* optio
 static void (*port_library_get_place)(void *window, int *x, int *y); /* optional, both: the window's place */
 static void (*port_library_set_place)(void *window, int x, int y);
 static void (*port_library_hide_window)(void *window); /* optional: the window off the display at the close */
+static void (*port_library_show_window)(void *window); /* optional, both: the window put on a display anew */
+static int (*port_library_displays)(void);
 /* optional: whether the library lets the display go to its
    rest, and the calls that let it and do not; it was let since the window
    was put away */
@@ -314,6 +319,88 @@ static int port_library_keep;
 static unsigned char *port_library_drawn;
 static size_t port_library_drawn_size;
 static unsigned port_library_drawn_width, port_library_drawn_height;
+
+#ifndef _WIN32
+/* A display that goes away on a Wayland desktop: unplugged, or a monitor
+   that drops its line as it goes to sleep. Version 2.30.0 of the library
+   gives the display's record back and then reads it, and gives it back once
+   more, unless it was the last display of its list; the program ended there,
+   with the level's progress. The library tells of the display before it does
+   so, and lets a program put its own calls in the place of the one that
+   gives memory back. So what is given back from that event to the next look
+   at the events is kept for a while, and the second time is left out. A
+   version without the fault notices nothing. Only the window's thread is
+   held up so; the kept pieces are some hundred bytes a display, and the
+   oldest goes when their places are used up. */
+#define PORT_LIBRARY_DISPLAY_EVENT 0x150u
+#define PORT_LIBRARY_DISPLAY_GONE 3
+#define PORT_LIBRARY_KEPT 256
+static void (*port_library_give_back)(void *piece); /* the library's own */
+static void *port_library_kept[PORT_LIBRARY_KEPT];
+static unsigned port_library_kept_next;
+static int port_library_display_went;
+static pthread_t port_library_display_thread;
+
+static void port_library_keep_or_give_back(void *piece)
+{
+	unsigned i;
+	void *oldest;
+	if (!piece || !__atomic_load_n(&port_library_display_went, __ATOMIC_ACQUIRE) ||
+		!pthread_equal(port_library_display_thread, pthread_self()))
+	{
+		port_library_give_back(piece);
+		return;
+	}
+	for (i = 0; i < PORT_LIBRARY_KEPT; i++)
+		if (port_library_kept[i] == piece)
+			return;
+	oldest = port_library_kept[port_library_kept_next];
+	port_library_kept[port_library_kept_next] = piece;
+	port_library_kept_next = (port_library_kept_next + 1) % PORT_LIBRARY_KEPT;
+	if (oldest)
+		port_library_give_back(oldest);
+}
+
+static int port_library_display_watch(void *nothing, union port_library_event *event)
+{
+	(void)nothing;
+	if (event->kind == PORT_LIBRARY_DISPLAY_EVENT && event->window.what == PORT_LIBRARY_DISPLAY_GONE)
+	{
+		port_library_display_thread = pthread_self();
+		__atomic_store_n(&port_library_display_went, 1, __ATOMIC_RELEASE);
+	}
+	return 1;
+}
+
+/* before the library's start: its pieces from then on come back this way;
+   and after it, as a start begins with no watches */
+static void port_library_keep_displays(void)
+{
+	typedef void *(*make_call)(size_t), *(*make_clear_call)(size_t, size_t), *(*make_again_call)(void *, size_t);
+	typedef void (*give_back_call)(void *);
+	void (*get)(make_call *, make_clear_call *, make_again_call *, give_back_call *);
+	int (*set)(make_call, make_clear_call, make_again_call, give_back_call);
+	make_call make = NULL;
+	make_clear_call make_clear = NULL;
+	make_again_call make_again = NULL;
+	*(void **)&get = dlsym(port_library, "SDL_GetMemoryFunctions");
+	*(void **)&set = dlsym(port_library, "SDL_SetMemoryFunctions");
+	if (!get || !set)
+		return;
+	port_library_give_back = NULL;
+	get(&make, &make_clear, &make_again, &port_library_give_back);
+	if (make && make_clear && make_again && port_library_give_back)
+		set(make, make_clear, make_again, port_library_keep_or_give_back);
+}
+
+static void port_library_watch_displays(void)
+{
+	void (*watch)(int (*call)(void *, union port_library_event *), void *);
+	*(void **)&watch = dlsym(port_library, "SDL_AddEventWatch");
+	if (watch)
+		watch(port_library_display_watch, NULL);
+}
+#endif
 
 static void port_library_let_go(void)
 {
@@ -614,6 +701,9 @@ static int port_library_open(char *why, size_t room)
 	/* before the start: the library's handlers of the interrupt and
 	   termination signals stay off, and a driver asked for is the one */
 	port_library_set("SDL_NO_SIGNAL_HANDLERS", "1");
+#ifndef _WIN32
+	port_library_keep_displays();
+#endif
 #ifdef _WIN32
 	/* Windows: the process aware of each display's density, as the
 	   system's own backend makes it (sizes in the display's pixels, the
@@ -644,6 +734,9 @@ static int port_library_open(char *why, size_t room)
 		port_library_let_go();
 		return 0;
 	}
+#ifndef _WIN32
+	port_library_watch_displays();
+#endif
 	/* keys only: the library's text input (on by default on a desktop,
 	   where it may open the system's input method window) is turned off */
 	*(void **)&port_library_stop_text = dlsym(port_library, "SDL_StopTextInput");
@@ -674,6 +767,8 @@ static int port_library_open(char *why, size_t room)
 	*(void **)&port_library_set_title = dlsym(port_library, "SDL_SetWindowTitle");
 	/* the call that hides the window, for the player's close */
 	*(void **)&port_library_hide_window = dlsym(port_library, "SDL_HideWindow");
+	*(void **)&port_library_show_window = dlsym(port_library, "SDL_ShowWindow");
+	*(void **)&port_library_displays = dlsym(port_library, "SDL_GetNumVideoDisplays");
 	/* the calls that tell and set its place, for the way back from full
 	   screen */
 	*(void **)&port_library_get_place = dlsym(port_library, "SDL_GetWindowPosition");
@@ -988,6 +1083,26 @@ static double port_library_back_from, port_library_back_until;
 #define PORT_LIBRARY_BACK_UNTIL 2.0
 #define PORT_LIBRARY_BACK_MOST 100
 
+/* A Wayland desktop keeps a full-screen window's old place to itself, and
+   when the display that was on is unplugged meanwhile, the way back puts the
+   window there all the same: nowhere, with the game going on unseen (GNOME
+   46). A Wayland window cannot be moved and is not told where it is, but one
+   that is hidden and shown is a new one to the desktop, which gives it a
+   place on a display that is there. The displays as full screen began; and
+   the window is to be shown anew once it has its size back */
+static int port_library_displays_before, port_library_show_anew;
+static double port_library_show_at;
+
+static void port_library_anew(void)
+{
+	if (!port_library_show_anew || port_window_clock() < port_library_show_at)
+		return;
+	port_library_show_anew = 0;
+	port_library_hide_window(port_library_window);
+	port_library_show_window(port_library_window);
+	port_window_on_resize();
+}
+
 static void port_library_place_back(void)
 {
 	int x = 0, y = 0, width = 0, height = 0;
@@ -1070,7 +1185,12 @@ static void port_library_pump(void)
 	union port_library_event event;
 	int taken;
 	double asked, got;
+#ifndef _WIN32
+	/* (the library is done with a display that went) */
+	__atomic_store_n(&port_library_display_went, 0, __ATOMIC_RELEASE);
+#endif
 	port_library_place_back();
+	port_library_anew();
 	/* at most this many a frame, so a flood cannot hold the game; each ask
 	   of the library's queue and each event's handling timed (README.md
 	   "Where the events' time goes") */
@@ -1186,6 +1306,15 @@ static int port_library_fullscreen(int on)
 		port_library_back_from = port_window_clock() + PORT_LIBRARY_BACK_FROM;
 		port_library_back_until = port_window_clock() + PORT_LIBRARY_BACK_UNTIL;
 	}
+	if (port_library_displays && port_library_hide_window && port_library_show_window && done)
+	{
+		const char *driver = port_library_driver();
+		if (on)
+			port_library_displays_before = port_library_displays();
+		port_library_show_anew = !on && driver && strcmp(driver, "wayland") == 0 &&
+			port_library_displays() < port_library_displays_before;
+		port_library_show_at = port_window_clock() + PORT_LIBRARY_BACK_FROM;
+	}
 	return done;
 }
 
@@ -1231,7 +1360,7 @@ static int port_library_title(const char *text)
 		return 0;
 	if (!port_library_set_title)
 	{
-		port_window_note("the window library has no call to set the window's title; the title shows no frame rate");
+		port_window_note("the window library has no call to set the window's title; it stays as it is");
 		return 0;
 	}
 	port_library_set_title(port_library_window, text);

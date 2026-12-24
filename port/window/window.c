@@ -34,7 +34,9 @@
    after each frame's events. A key or button pressed and let go again
    between two hand-overs still reads as held at the next one, so a tap
    shorter than a frame reaches the game, and the second of two at the read
-   after the next (port_window_pressed). A
+   after the next (port_window_pressed); and in a level what a read had is
+   kept until one of the game's updates has seen it, as a picture may have
+   none (port_window_kept). A
    gamepad script of the runtime's keeps its port: the window takes the
    next one (port_window_script_port: the runtime's
    port_gamepad_script_port, whose port its port_gamepad_claim leaves
@@ -110,6 +112,10 @@
 
 /* player.c's; null in a program that has the window without that file */
 extern __typeof__(port_host_player_no_window) port_host_player_no_window __attribute__((weak));
+/* input.c's: the ports (a bit each) whose gamepad the player is away from,
+   read as plugged in with nothing held and the motors still; null in a
+   runtime without it */
+void PORT_HOST_CALL port_gamepad_away(unsigned ports) __attribute__((weak));
 
 /* ---- settings ---- */
 
@@ -175,9 +181,20 @@ static const char *const port_window_elements[PORT_WINDOW_ELEMENTS] = {
 
 enum { PORT_WINDOW_KEY, PORT_WINDOW_BUTTON, PORT_WINDOW_WHEEL, PORT_WINDOW_MOTION };
 
+/* what the game's reads had last, kept until an update has seen it
+   (port_window_kept) */
+struct port_window_keep
+{
+	unsigned char shown; /* down or up; the wheel's direction */
+	unsigned char reads; /* how many reads had it, two at most; 0: none yet */
+	unsigned tick;       /* the game's time at the last of the two */
+	double since;        /* when the first had it */
+};
+
 /* a key's or mouse button's presses (port_window_pressed) */
 struct port_window_press
 {
+	struct port_window_keep keep;
 	unsigned let_go;       /* the system's time when it last came up, where */
 	unsigned char timed;   /* that is known */
 	unsigned char held;    /* as the player has it now */
@@ -477,7 +494,7 @@ static struct
 	unsigned aspect_width, aspect_height, fullscreen_key;
 	struct port_window_picture picture;
 	unsigned long switches, redraws, refits;
-	int port, script_port, beside, hook, focused, capture_wanted, captured, capture_on;
+	int port, script_port, beside, hook, focused, had_focus, capture_wanted, captured, capture_on;
 	unsigned long counts_every;
 	double hook_seen;
 	unsigned long frames, events, reads;
@@ -518,6 +535,7 @@ static struct
 	/* the wheel: notches waiting (up positive), and the one being given:
 	   its direction, the hand-overs left with its button down and then up */
 	int wheel_waiting, wheel_direction, wheel_down_left, wheel_up_left;
+	struct port_window_keep wheel_keep;
 	/* the mouse: motion since the last sample, the sample's time, and the
 	   speed then, as a fraction of the stick's travel (y down) */
 	double motion_x, motion_y, sampled, mouse_x, mouse_y, sensitivity;
@@ -536,6 +554,13 @@ static struct
 	   the last rate's frames and seconds, and the title as last set */
 	int title_wanted;
 	double title_at;
+	/* README.md "While the game loads": the title says that it loads; when
+	   the last frame came; the title could not be set */
+	int title_loads, title_fails;
+	double presented_at;
+	/* and how many frames in a row were black, and when the first came */
+	unsigned dark_frames;
+	double dark_at;
 	/* README.md "Where the events' time goes": the rates whose
 	   text the title already read, so the system was not asked */
 	unsigned long title_same;
@@ -601,6 +626,10 @@ static double port_window_now(void)
 /* mouse speed, in pixels a second, that takes the stick to its end at
    sensitivity 1 */
 #define PORT_WINDOW_FULL_SPEED 1000.0
+/* what a read had is kept for an update no longer than this (seconds): the
+   updates come 30 times a second, and a game that has none for longer is
+   doing something else */
+#define PORT_WINDOW_KEEP 0.1
 /* the shortest time a mouse speed is taken over */
 #define PORT_WINDOW_SAMPLE 0.008
 /* a runtime call before reads not heard of for this long: the frame's
@@ -675,6 +704,46 @@ static void port_window_pressed(struct port_window_press *press, int down, int s
 	press->waiting++;
 }
 
+/* the game's time for one hand-over: whether it runs, and its updates so
+   far */
+struct port_window_ticks
+{
+	int runs;
+	unsigned count;
+	double now;
+};
+
+/* Whether what the game's reads had last has to stay as it is (lock held).
+   The game reads its gamepads once a picture and acts on them in its
+   updates, 30 a second: a picture may have no update, and a press that was
+   over by the next read did nothing. So down stays down, and up stays up,
+   until an update has seen it. Two reads must have had it, as the game takes
+   an analog button's press at the read after the one that brought it. A key
+   held longer than that goes down and comes up when it does, with nothing
+   added */
+static int port_window_kept(const struct port_window_keep *keep, const struct port_window_ticks *ticks)
+{
+	return ticks->runs && keep->reads && (keep->reads < 2 || keep->tick == ticks->count) &&
+		ticks->now - keep->since < PORT_WINDOW_KEEP;
+}
+
+/* a read has this now (lock held) */
+static void port_window_keep_note(struct port_window_keep *keep, int shown, const struct port_window_ticks *ticks)
+{
+	if (!keep->reads || keep->shown != shown)
+	{
+		keep->shown = (unsigned char)shown;
+		keep->reads = 1;
+		keep->since = ticks->now;
+		keep->tick = ticks->count;
+	}
+	else if (keep->reads < 2)
+	{
+		keep->reads = 2;
+		keep->tick = ticks->count;
+	}
+}
+
 /* whether a key or button is shown as held at this hand-over (lock held).
    seen: the game has read the last one, so what that showed is over; away:
    the game had read nothing for over a second before that (a level's
@@ -683,15 +752,26 @@ static void port_window_pressed(struct port_window_press *press, int down, int s
    With no press owed the key is shown as it is. A press owed is shown until
    the game has read it, unless the game's last read had the key down: it
    would take the second press for the first one still held, so the key is
-   shown let go for one read first, as it was */
-static int port_window_shown(struct port_window_press *press, int seen, int away)
+   shown let go for one read first, as it was. ticks: null for a hand-over
+   that is not a read's */
+static int port_window_shown(struct port_window_press *press, int seen, int away, const struct port_window_ticks *ticks)
 {
 	if (seen)
 		port_window_press_read(press);
 	if (away && press->waiting > 1)
 		press->waiting = 1;
-	press->paid = press->waiting && !press->given;
-	press->shown = press->waiting ? press->paid : press->held;
+	if (ticks && port_window_kept(&press->keep, ticks))
+	{
+		press->paid = 0;
+		press->shown = press->keep.shown;
+	}
+	else
+	{
+		press->paid = press->waiting && !press->given;
+		press->shown = press->waiting ? press->paid : press->held;
+	}
+	if (ticks)
+		port_window_keep_note(&press->keep, press->shown, ticks);
 	return press->shown;
 }
 
@@ -716,10 +796,13 @@ static void port_window_give_state(int from_read)
 	unsigned short buttons = 0;
 	unsigned char analog[8];
 	unsigned char keys[PORT_WINDOW_KEYS], held[8];
-	int i, wheel = 0, walk = 0, seen, away;
+	int i, wheel = 0, walk = 0, seen, away, wheel_kept;
 	const double now = port_window_now();
+	struct port_window_ticks clock = {0, 0, now};
+	const struct port_window_ticks *ticks = from_read ? &clock : NULL;
 	if (port_window.port < 0)
 		return;
+	clock.runs = port_window_level_ticks(&clock.count);
 	/* whether the game has read what it was given last */
 	seen = port_window.given_to_read || port_gamepad_state_read(port_window.port);
 	port_window.given_to_read = from_read;
@@ -727,15 +810,18 @@ static void port_window_give_state(int from_read)
 	if (seen || from_read)
 		port_window.read_at = now;
 	for (i = 0; i < PORT_WINDOW_KEYS; i++)
-		keys[i] = (unsigned char)port_window_shown(&port_window.key_presses[i], seen, away);
+		keys[i] = (unsigned char)port_window_shown(&port_window.key_presses[i], seen, away, ticks);
 	for (i = 0; i < 8; i++)
-		held[i] = (unsigned char)port_window_shown(&port_window.button_presses[i], seen, away);
+		held[i] = (unsigned char)port_window_shown(&port_window.button_presses[i], seen, away, ticks);
+	wheel_kept = ticks && port_window_kept(&port_window.wheel_keep, ticks);
 	if (seen && port_window.wheel_down_left)
 	{
-		if (--port_window.wheel_down_left == 0)
+		if (port_window.wheel_down_left > 1 || !wheel_kept)
+			port_window.wheel_down_left--;
+		if (port_window.wheel_down_left == 0)
 			port_window.wheel_up_left = 1;
 	}
-	else if (seen && port_window.wheel_up_left)
+	else if (seen && port_window.wheel_up_left && !wheel_kept)
 		port_window.wheel_up_left--;
 	if (!port_window.wheel_down_left && !port_window.wheel_up_left && port_window.wheel_waiting)
 	{
@@ -745,6 +831,8 @@ static void port_window_give_state(int from_read)
 	}
 	if (port_window.wheel_down_left)
 		wheel = port_window.wheel_direction;
+	if (ticks)
+		port_window_keep_note(&port_window.wheel_keep, wheel, ticks);
 	memset(down, 0, sizeof(down));
 	for (i = 0; i < port_window.binding_count; i++)
 	{
@@ -1110,9 +1198,11 @@ static void port_window_let_go(void)
 		struct port_window_press *press = i < PORT_WINDOW_KEYS ? &port_window.key_presses[i] :
 			&port_window.button_presses[i - PORT_WINDOW_KEYS];
 		press->held = press->waiting = press->paid = 0;
+		press->keep.reads = 0;
 	}
 	memset(port_window.key_taken, 0, sizeof(port_window.key_taken));
 	port_window.wheel_waiting = 0;
+	port_window.wheel_keep.reads = 0;
 	port_window.motion_x = port_window.motion_y = 0;
 	port_window.mouse_x = port_window.mouse_y = 0;
 }
@@ -1135,6 +1225,23 @@ void port_window_on_loop(int begins)
 	pthread_mutex_unlock(&port_window_lock);
 }
 
+/* The gamepads while the window has not the focus: a gamepad reaches every
+   program there is, and what its buttons do in the one in front must not be
+   done in the game too. The window's own port is left out, as its keys are
+   let go here and its script goes on. Not before the first focus: where no
+   window ever gets one (a desktop with no keyboard at all) the gamepad is
+   all the player has */
+static void port_window_pads(int away)
+{
+	unsigned ports = 0;
+	pthread_mutex_lock(&port_window_lock);
+	if (away && port_window.had_focus)
+		ports = 15u & ~(port_window.port >= 0 && !port_window.beside ? 1u << port_window.port : 0);
+	pthread_mutex_unlock(&port_window_lock);
+	if (port_gamepad_away)
+		port_gamepad_away(ports);
+}
+
 void port_window_on_focus(int gained)
 {
 	pthread_mutex_lock(&port_window_lock);
@@ -1144,10 +1251,12 @@ void port_window_on_focus(int gained)
 		return;
 	}
 	port_window.focused = gained != 0;
+	port_window.had_focus |= gained != 0;
 	/* keys let go elsewhere never come back up here: nothing stays held */
 	if (!gained)
 		port_window_let_go();
 	pthread_mutex_unlock(&port_window_lock);
+	port_window_pads(!gained);
 	port_window_capture(gained);
 }
 
@@ -1180,6 +1289,7 @@ void port_window_end(void)
 	port_window.wheel_down_left = port_window.wheel_up_left = 0;
 	port_window_give_state(0);
 	pthread_mutex_unlock(&port_window_lock);
+	port_window_pads(1);
 	port_window_capture(0);
 	hidden = port_window.backend->hide();
 	pthread_mutex_lock(&port_window_lock);
@@ -2791,7 +2901,7 @@ static void port_window_title_rate(int source)
 	double now = port_window_now(), since = now - port_window.title_at;
 	char text[sizeof(port_window.title)];
 	int given, same;
-	if (since < 1.0 || port_window_closing())
+	if (since < 1.0 || port_window_closing() || port_window.title_loads)
 		return;
 	snprintf(text, sizeof(text), "%s, %.1f frames a second", PORT_WINDOW_TITLE,
 		(handed - port_window.title_frames_at) / since);
@@ -2814,6 +2924,68 @@ static void port_window_title_rate(int source)
 	pthread_mutex_unlock(&port_window_lock);
 	port_window.title_at = now;
 	port_window.title_frames_at = handed;
+}
+
+/* README.md "While the game loads": the title says that the game loads where
+   the picture says nothing: once no frame has come for PORT_WINDOW_LOADS, or
+   what came in that time was black and slow (a black picture at the game's
+   own pace is the game's), until two frames that are not black come within
+   half a second. The loads the game has a picture of its own for are left
+   to that picture. The menus' map and a level run their time from their
+   first frames on, which a slow PC still makes ready then: only a time of
+   PORT_WINDOW_YOUNG updates or more is a game that is played, and does not
+   load however slowly the PC draws it. On the presenting thread, after a
+   frame's events or an answer's (source as port_window_title_rate's, which
+   gives its rate again afterwards) */
+#define PORT_WINDOW_LOADS 2.0
+#define PORT_WINDOW_SLOW 10.0 /* black frames a second */
+#define PORT_WINDOW_YOUNG 150
+
+static void port_window_title_loading(int source)
+{
+	const double now = port_window_now(), since = now - port_window.presented_at;
+	const char *words;
+	unsigned updates;
+	int loads = port_window.title_loads;
+	if (port_window_level_ticks(&updates) && updates >= PORT_WINDOW_YOUNG)
+		loads = 0;
+	else if (source != PORT_WINDOW_AT_FRAME)
+		loads |= since >= PORT_WINDOW_LOADS;
+	else if (port_window.dark_frames)
+	{
+		const double dark = now - port_window.dark_at;
+		loads |= dark >= PORT_WINDOW_LOADS && port_window.dark_frames < dark * PORT_WINDOW_SLOW;
+	}
+	else if (since <= 0.5)
+		loads = 0;
+	if (source == PORT_WINDOW_AT_FRAME)
+		port_window.presented_at = now;
+	if (loads == port_window.title_loads || port_window.title_fails || port_window_closing())
+		return;
+	words = loads ? PORT_WINDOW_TITLE ": loading, please wait" : PORT_WINDOW_TITLE;
+	if (!port_window.backend->title(words))
+	{
+		port_window.title_fails = 1;
+		return;
+	}
+	pthread_mutex_lock(&port_window_lock);
+	port_window.title_loads = loads;
+	snprintf(port_window.title, sizeof(port_window.title), "%s", words);
+	pthread_mutex_unlock(&port_window_lock);
+	port_window.title_at = now;
+	port_window.title_frames_at = port_window.frames + port_window.undrawn;
+}
+
+/* whether a frame has anything in it: every pixel of every eighth row, which
+   no picture of the game's slips through (its smallest letters are higher) */
+static int port_window_frame_lit(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch)
+{
+	unsigned x, y;
+	for (y = 0; y < height; y += 8)
+		for (x = 0; x < width; x++)
+			if (pixels[y * pitch + x * 4] | pixels[y * pitch + x * 4 + 1] | pixels[y * pitch + x * 4 + 2])
+				return 1;
+	return 0;
 }
 
 int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, unsigned height, unsigned pitch,
@@ -2856,7 +3028,7 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
 		pthread_mutex_lock(&port_window_lock);
 		port_window.open_time = port_window_now() - began;
 		port_window.counted_at = port_window.opened_at = began + port_window.open_time;
-		port_window.title_at = port_window.opened_at;
+		port_window.title_at = port_window.presented_at = port_window.opened_at;
 		snprintf(port_window.title, sizeof(port_window.title), "%s", PORT_WINDOW_TITLE);
 		pthread_mutex_unlock(&port_window_lock);
 	}
@@ -2897,6 +3069,12 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
 	pthread_mutex_lock(&port_window_lock);
 	closed = port_window.state == PORT_WINDOW_CLOSED;
 	pthread_mutex_unlock(&port_window_lock);
+	if (port_window_frame_lit((const unsigned char *)pixels, width, height, pitch))
+		port_window.dark_frames = 0;
+	else if (!port_window.dark_frames++)
+		port_window.dark_at = after_show;
+	if (!closed)
+		port_window_title_loading(PORT_WINDOW_AT_FRAME);
 	if (port_window.title_wanted && !closed)
 		port_window_title_rate(PORT_WINDOW_AT_FRAME);
 	after_events = port_window_now();
@@ -2974,6 +3152,8 @@ int PORT_WINDOW_CALL port_window_answer(void)
 	pthread_mutex_lock(&port_window_lock);
 	closed = port_window.state == PORT_WINDOW_CLOSED;
 	pthread_mutex_unlock(&port_window_lock);
+	if (!closed)
+		port_window_title_loading(PORT_WINDOW_AT_ANSWER);
 	if (port_window.title_wanted && !closed)
 		port_window_title_rate(PORT_WINDOW_AT_ANSWER);
 	ended = port_window_now();

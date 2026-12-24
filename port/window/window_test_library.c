@@ -130,6 +130,16 @@ void PORT_HOST_CALL port_host_player_say(const char *prefix, const char *text)
 	fprintf(stderr, "message: %s%s\n", prefix, text);
 }
 
+/* the ports whose gamepad the window says the player is away from */
+static unsigned pads_away;
+static int pads_told;
+void PORT_HOST_CALL port_gamepad_away(unsigned ports);
+void PORT_HOST_CALL port_gamepad_away(unsigned ports)
+{
+	pads_away = ports;
+	pads_told++;
+}
+
 /* the game's read of the window's port */
 static void read_pad(void)
 {
@@ -211,9 +221,12 @@ static struct
 	long long back_at;
 	unsigned long let_go, taken; /* how often the mouse was */
 	int captured;       /* the mouse is the window's now */
+	int displays, hidden, shown; /* the displays; how often the window was hidden and shown */
+	unsigned long given_back;    /* the pieces of memory that are free again */
 	int saver;          /* the display may go to its rest now */
 	char driver[32], drivers[64]; /* the driver asked for, and all that were started */
 	char title[128];              /* the window's title as it was last set */
+	unsigned long titles;         /* how often it was */
 	const char *no_driver; /* one that does not start */
 	long uses;
 	void *real;
@@ -394,10 +407,49 @@ static int my_usable(int display, struct place *place)
 static void my_title(void *window, const char *title)
 {
 	snprintf(library.title, sizeof(library.title), "%s", title);
+	library.titles++;
 }
 static void my_hide(void *window)
 {
 	library.flags = (library.flags & ~FLAG_SHOWN) | 0x8u;
+	library.hidden++;
+}
+static void my_show(void *window)
+{
+	library.flags = (library.flags & ~0x8u) | FLAG_SHOWN;
+	library.shown++;
+}
+static int my_displays(void)
+{
+	return library.displays;
+}
+/* the library's pieces of memory: a program may put its own calls in the
+   place of these, and the library then asks those */
+static void my_give_back(void *piece)
+{
+	__atomic_add_fetch(&library.given_back, 1, __ATOMIC_RELAXED);
+	free(piece);
+}
+static void (*give_back)(void *) = my_give_back;
+static void my_memory(void *(**make)(size_t), void *(**make_clear)(size_t, size_t), void *(**again)(void *, size_t),
+	void (**back)(void *))
+{
+	*make = malloc;
+	*make_clear = calloc;
+	*again = realloc;
+	*back = give_back;
+}
+static int my_memory_set(void *(*make)(size_t), void *(*make_clear)(size_t, size_t), void *(*again)(void *, size_t),
+	void (*back)(void *))
+{
+	(void)make, (void)make_clear, (void)again;
+	give_back = back;
+	return 0;
+}
+static int (*event_watch)(void *, uint32_t *);
+static void my_watch(int (*call)(void *, uint32_t *), void *with)
+{
+	event_watch = call;
 }
 static void *my_renderer(void *window, int index, uint32_t kinds)
 {
@@ -510,7 +562,10 @@ static const struct
 	{"SDL_RenderReadPixels", (void *)my_read, -1, 2}, {"SDL_SetTextureScaleMode", (void *)my_texture_set, -1, 0},
 	{"SDL_RenderSetVSync", (void *)my_refresh, -1, 0}, {"SDL_GetWindowDisplayMode", (void *)my_mode, -1, 0},
 	{"SDL_SetRenderTarget", (void *)my_target, -1, 0}, {"SDL_IsScreenSaverEnabled", (void *)my_saver, 0, 0},
-	{"SDL_EnableScreenSaver", (void *)my_saver_on, 0, 0}, {"SDL_DisableScreenSaver", (void *)my_saver_off, 0, 0}};
+	{"SDL_EnableScreenSaver", (void *)my_saver_on, 0, 0}, {"SDL_DisableScreenSaver", (void *)my_saver_off, 0, 0},
+	{"SDL_ShowWindow", (void *)my_show, 0, 0}, {"SDL_GetNumVideoDisplays", (void *)my_displays, -1, 0},
+	{"SDL_GetMemoryFunctions", (void *)my_memory, 0, 0}, {"SDL_SetMemoryFunctions", (void *)my_memory_set, -1, 0},
+	{"SDL_AddEventWatch", (void *)my_watch, 0, 0}};
 #define CALLS (sizeof(calls) / sizeof(calls[0]))
 
 /* the call that fails: through to the made-up one but for its failures
@@ -569,6 +624,12 @@ static uint32_t *event_of(uint32_t kind)
 static void push_window(int what)
 {
 	event_of(0x200)[3] = (uint32_t)what;
+}
+/* the title bar's cross */
+static void push_cross(void)
+{
+	push_window(14);
+	event_of(0x100);
 }
 static void push_focus(int gained)
 {
@@ -645,6 +706,7 @@ static void run_part(void (*part)(void))
 		dup2(said_file, 2);
 		failures = 0;
 		setenv("HALO2_PORT_WINDOW", "1", 1);
+		frame[0] = 1; /* a picture with something in it */
 		part();
 		fflush(stdout);
 		while ((length = pread(said_file, text, sizeof(text), at)) > 0)
@@ -683,6 +745,294 @@ static void full_screen_and_back(void)
 	my_get_size(NULL, &width, &height); /* the desktop's change made by now, looked at or not */
 }
 
+/* ---- taps, as the game takes them in a level ---- */
+
+/* The game's time: a level is there, it stands still, and at +8 its updates.
+   The game's name for it, as window_room.c looks for it */
+static unsigned char time_record[16];
+unsigned char *volatile level_time __asm__("?g_510c54@@3PAUs_game_time_globals@@A") = NULL;
+
+static void updates_pass(int count)
+{
+	unsigned ticks;
+	memcpy(&ticks, time_record + 8, sizeof(ticks));
+	ticks += (unsigned)count;
+	memcpy(time_record + 8, &ticks, sizeof(ticks));
+}
+
+/* a picture of the game's: the gamepad read, and then the updates that are
+   due, 30 a second. An update takes an analog button's press at the read
+   after the one that brought it, and a button of two states at once. What
+   the updates saw of an analog button (0) and of the other (1): the
+   presses, and the updates they were down in */
+static struct
+{
+	double owed;
+	int analog_before, down[2], presses[2], updates[2];
+} hands;
+
+static void read_picture(double seconds)
+{
+	pass(seconds);
+	read_pad();
+	port_window_present(frame, WIDTH, HEIGHT, WIDTH * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+}
+
+static void updated_picture(double seconds, int analog, unsigned button)
+{
+	int updates, now[2], i;
+	read_picture(seconds);
+	now[0] = hands.analog_before > 30;
+	hands.analog_before = pad.analog[analog];
+	now[1] = (pad.buttons & button) != 0;
+	hands.owed += seconds * 30;
+	updates = (int)hands.owed;
+	hands.owed -= updates;
+	updates_pass(updates);
+	for (i = 0; i < 2 && updates; i++)
+	{
+		hands.presses[i] += now[i] && !hands.down[i];
+		hands.updates[i] += now[i] ? updates : 0;
+		hands.down[i] = now[i];
+	}
+}
+
+#define KEY_LCTRL 224
+#define LEFT_STICK_IN 0x40u
+
+static void tap(unsigned key)
+{
+	push_key(key, 1);
+	push_key(key, 0);
+}
+
+static void part_tap(void)
+{
+	static const double tap_rates[] = {20, 30, 45, 60, 75, 144, 240};
+	unsigned r;
+	level_time = time_record;
+	time_record[0] = 1;
+	read_picture(1.0 / 60);
+	read_picture(1.0 / 60);
+	for (r = 0; r < sizeof(tap_rates) / sizeof(tap_rates[0]); r++)
+	{
+		const double rate = tap_rates[r];
+		char line[200];
+		int i, k;
+		memset(&hands, 0, sizeof(hands));
+		for (i = 0; i < 100; i++)
+		{
+			/* down and up within one picture, at another moment between two
+			   updates each time */
+			tap(KEY_SPACE);
+			tap(KEY_LCTRL);
+			for (k = 0; k < (int)(rate / 4) + i % 7; k++)
+				updated_picture(1.0 / rate, 0, LEFT_STICK_IN);
+		}
+		snprintf(line, sizeof(line), "100 taps shorter than a picture at %.0f pictures a second: an update sees each "
+			"of them, once (%d jumps, %d crouches)", rate, hands.presses[0], hands.presses[1]);
+		check("tap", line, hands.presses[0] == 100 && hands.presses[1] == 100);
+		snprintf(line, sizeof(line), "none is made long by it (%.1f updates a tap)", hands.updates[0] / 100.0);
+		check("tap", line, hands.updates[0] <= 100 * (rate < 30 ? 4 : 3));
+	}
+	memset(&hands, 0, sizeof(hands));
+	for (r = 0; r < 50; r++)
+	{
+		int k;
+		tap(KEY_SPACE);
+		for (k = 0; k < 8; k++)
+			updated_picture(1.0 / 144, 0, LEFT_STICK_IN);
+		tap(KEY_SPACE);
+		for (k = 0; k < 50 + (int)r % 5; k++)
+			updated_picture(1.0 / 144, 0, LEFT_STICK_IN);
+	}
+	check("tap", "50 times two taps 56 ms apart: 100 presses, the up between them seen too", hands.presses[0] == 100);
+	memset(&hands, 0, sizeof(hands));
+	for (r = 0; r < 20; r++)
+	{
+		int k;
+		push_wheel(1);
+		push_wheel(1);
+		push_wheel(-1);
+		push_wheel(1);
+		for (k = 0; k < 80 + (int)r % 5; k++)
+			updated_picture(1.0 / 144, 3, LEFT_STICK_IN);
+	}
+	check("tap", "the wheel's notches (two that count of four, there and back again) are a press each", hands.presses[0] == 40);
+	memset(&hands, 0, sizeof(hands));
+	{
+		int k;
+		push_key(KEY_SPACE, 1);
+		for (k = 0; k < 144; k++)
+			updated_picture(1.0 / 144, 0, LEFT_STICK_IN);
+		push_key(KEY_SPACE, 0);
+		for (k = 0; k < 30; k++)
+			updated_picture(1.0 / 144, 0, LEFT_STICK_IN);
+		check("tap", "a key held for a second is one press of a second", hands.presses[0] == 1 && hands.updates[0] >= 29 &&
+			hands.updates[0] <= 32);
+	}
+	{
+		/* no update comes: the tap ends all the same */
+		int k, shown = 0;
+		tap(KEY_SPACE);
+		for (k = 0; k < 144; k++)
+		{
+			read_picture(1.0 / 144);
+			shown += pad.analog[0] != 0;
+		}
+		check("tap", "in a game whose time goes on without an update a tap lasts a tenth of a second", shown >= 13 && shown <= 16);
+		time_record[1] = 1;
+		shown = 0;
+		tap(KEY_SPACE);
+		for (k = 0; k < 20; k++)
+		{
+			read_picture(1.0 / 144);
+			shown += pad.analog[0] != 0;
+		}
+		check("tap", "in a pause, where the menus take each picture's read, it lasts one", shown == 1);
+	}
+}
+
+/* answers and no frame, as while the game loads */
+static void answers(double seconds)
+{
+	long long until = clock_now + (long long)(seconds * 1e9);
+	while (clock_now < until)
+	{
+		pass(0.1);
+		port_window_answer();
+	}
+}
+
+static int title_says(const char *words)
+{
+	return strcmp(library.title, words) == 0;
+}
+
+#define LOADS "Halo 2 (native port): loading, please wait"
+
+static void part_loads(void)
+{
+	unsigned long set;
+	int i;
+	present();
+	answers(1.5);
+	check("loads", "a second and a half without a frame is no load", !title_says(LOADS));
+	answers(1);
+	check("loads", "over two seconds: the title says that the game loads", title_says(LOADS));
+	set = library.titles;
+	for (i = 0; i < 5; i++)
+	{
+		answers(0.9);
+		present();
+	}
+	check("loads", "a frame a second is still the load, with one title for all of it", title_says(LOADS) &&
+		library.titles == set);
+	present();
+	present();
+	check("loads", "with the game's pictures the title is the window's own again", title_says("Halo 2 (native port)"));
+	level_time = time_record;
+	time_record[0] = 1;
+	updates_pass(1000);
+	answers(5);
+	check("loads", "in a level that is played a PC that draws slowly does not load", title_says("Halo 2 (native port)"));
+	time_record[0] = 0;
+	answers(5);
+	check("loads", "and between two levels it does", title_says(LOADS));
+	present();
+	present();
+	memset(time_record, 0, sizeof(time_record));
+	time_record[0] = 1;
+	updates_pass(2);
+	answers(5);
+	check("loads", "and in the first moments of a map, whose time runs already", title_says(LOADS));
+	updates_pass(200);
+	present();
+	check("loads", "until it is played", title_says("Halo 2 (native port)"));
+	time_record[0] = 0;
+	answers(5);
+	push_cross();
+	present();
+	check("loads", "the close is taken meanwhile", interrupts == 1);
+}
+
+static void dark_frame(void)
+{
+	int i;
+	memset(frame, 0, sizeof(frame));
+	for (i = 3; i < (int)sizeof(frame); i += 4)
+		frame[i] = 255;
+}
+
+static void part_dark(void)
+{
+	unsigned long set;
+	int i;
+	frames(2);
+	dark_frame();
+	frames(30);
+	check("loads", "black frames at the game's own pace are the game's own", library.titles == 0);
+	frame[0] = 1;
+	present();
+	/* the menus' map after the loading screen, on a slow PC: its time runs,
+	   and the picture stays black for some hundred updates */
+	dark_frame();
+	level_time = time_record;
+	time_record[0] = 1;
+	pass(1);
+	present();
+	pass(1);
+	present();
+	check("loads", "a second of black is no load", library.titles == 0);
+	for (i = 0; i < 14; i++)
+	{
+		pass(1);
+		updates_pass(9);
+		present();
+		if (i == 1)
+			set = library.titles;
+	}
+	check("loads", "black at a frame a second is a slow PC's load, though the map's time runs",
+		title_says(LOADS) && library.titles == set);
+	frame[(24 * WIDTH + 11) * 4 + 1] = 1;
+	present();
+	present();
+	check("loads", "until the game's picture comes, were it one pixel", title_says("Halo 2 (native port)"));
+	dark_frame();
+	updates_pass(1000);
+	for (i = 0; i < 10; i++)
+	{
+		pass(1);
+		updates_pass(9);
+		present();
+	}
+	check("loads", "nor does a level load that is dark while it is played", title_says("Halo 2 (native port)"));
+}
+
+static void part_loads_rate(void)
+{
+	int i;
+	setenv("HALO2_PORT_WINDOW_TITLE_RATE", "1", 1);
+	present();
+	for (i = 0; i < 90; i++)
+		present();
+	check("loads", "with the frame rate in the title: the rate", strstr(library.title, " frames a second") != NULL);
+	answers(5);
+	check("loads", "then the load, with no rate of 0.0 over it", title_says(LOADS));
+	for (i = 0; i < 90; i++)
+		present();
+	check("loads", "then the rate of the new frames alone", strstr(library.title, ", 59.") || strstr(library.title, ", 60."));
+}
+
+static void part_loads_without(void)
+{
+	library.lacks = "SDL_SetWindowTitle";
+	present();
+	answers(30);
+	check("loads", "a library that cannot set a title is asked once", said("no call to set the window's title") == 1 &&
+		present() == 1);
+}
+
 /* a desktop on which the way back puts the window lower by its title bar */
 static void part_place(void)
 {
@@ -719,6 +1069,94 @@ static void part_place_without(void)
 	full_screen_and_back();
 	check("place", "a library with no call for the place: full screen and back all the same",
 		library.placed == 0 && library.y == 36);
+}
+
+/* full screen, a display unplugged or not, and back: how often the window
+   was shown anew */
+static int back_from_full(const char *driver, int before, int after)
+{
+	const int hidden = library.hidden, shown = library.shown;
+	driver_name = driver;
+	library.displays = before;
+	present();
+	push_key(KEY_F11, 1);
+	push_key(KEY_F11, 0);
+	frames(1);
+	library.displays = after;
+	push_key(KEY_F11, 1);
+	push_key(KEY_F11, 0);
+	frames(3);
+	return library.hidden - hidden == library.shown - shown ? library.shown - shown : -1;
+}
+
+static void part_unplugged(void)
+{
+	check("unplugged", "Wayland, the window's display unplugged in full screen: on the way back the window is shown "
+		"anew, once", back_from_full("wayland", 2, 1) == 1 && library.flags & FLAG_SHOWN);
+	check("unplugged", "with both displays there it is left alone", back_from_full("wayland", 2, 2) == 0);
+	check("unplugged", "and so on X11, which puts it back itself", back_from_full("x11", 2, 1) == 0);
+}
+
+static void part_unplugged_without(void)
+{
+	library.lacks = "SDL_ShowWindow";
+	check("unplugged", "a library that cannot show a window: it is not hidden either",
+		back_from_full("wayland", 2, 1) == 0 && library.hidden == 0);
+}
+
+/* what version 2.30.0 of the library does with a display that goes away and
+   was not the last of its list */
+static int display_goes(int pieces)
+{
+	uint32_t event[14] = {0x150u, 0, 0, 3};
+	int i, whole = 1;
+	if (event_watch)
+		event_watch(NULL, event);
+	for (i = 0; i < pieces; i++)
+	{
+		unsigned char *piece = malloc(64);
+		memset(piece, 0x5A, 64);
+		give_back(piece);
+		whole &= piece[0] == 0x5A && piece[63] == 0x5A; /* read after it was given back */
+		give_back(piece);
+	}
+	return whole;
+}
+
+static void *give_one_back(void *piece)
+{
+	give_back(piece);
+	return NULL;
+}
+
+static void part_display_gone(void)
+{
+	unsigned long before;
+	pthread_t other;
+	int whole;
+	present();
+	before = library.given_back;
+	whole = give_back != my_give_back && display_goes(5);
+	check("display-gone", "the record of a display that went is still whole when the library reads it again, and is "
+		"given back once at most", whole && library.given_back == before);
+	pthread_create(&other, NULL, give_one_back, malloc(8));
+	pthread_join(other, NULL);
+	check("display-gone", "another thread's memory is free at once meanwhile", library.given_back == before + 1);
+	present();
+	give_back(malloc(8));
+	check("display-gone", "from the next frame on all memory is", library.given_back == before + 2);
+	whole = display_goes(300);
+	check("display-gone", "of many pieces the last 256 are kept", whole && library.given_back == before + 2 + 49);
+	present();
+	check("display-gone", "the game draws on", present() == 1);
+}
+
+static void part_display_gone_without(void)
+{
+	library.lacks = "SDL_SetMemoryFunctions";
+	present();
+	check("display-gone", "a library that lets nobody have a say in its memory is left as it is",
+		give_back == my_give_back);
 }
 
 /* a Wayland desktop holds the pointer only for a mouse that is there when
@@ -1011,6 +1449,46 @@ static const char *file_of(const char *text)
 	return name;
 }
 
+/* the gamepads, which no window takes for itself: the runtime is told when
+   the player is away */
+static void part_pads(void)
+{
+	present();
+	check("pads", "in front: every gamepad is the game's", pads_away == 0);
+	push_focus(0);
+	present();
+	check("pads", "another program in front: the player is away from every gamepad but the window's own port, whose keys "
+		"are let go", pads_away == 14 && nothing_held());
+	push_focus(1);
+	present();
+	check("pads", "in front again: they are the game's again", pads_away == 0);
+	port_window_end();
+	check("pads", "closed: none is, until the run has ended", pads_away == 14);
+}
+
+static void part_pads_beside(void)
+{
+	setenv("HALO2_PORT_WINDOW_PLAYER", "first", 1);
+	present();
+	push_focus(0);
+	present();
+	check("pads", "the keyboard beside the first gamepad: the player is away from that one too", pads_away == 15);
+}
+
+static void part_pads_no_focus(void)
+{
+	library.no_focus = 1;
+	present();
+	push_focus(0);
+	present();
+	check("pads", "where no window ever got the focus, as on a desktop with no keyboard, the gamepads play", pads_away == 0);
+	push_focus(1);
+	present();
+	push_focus(0);
+	present();
+	check("pads", "and from its first focus on it counts", pads_away == 14);
+}
+
 static void part_script(void)
 {
 	const char *name = file_of("0.1 mouse 600 0\n0.3 mouse 0 0\n0.5 down mouseleft\n0.6 up mouseleft\n0.8 wheel up\n");
@@ -1105,12 +1583,6 @@ static void play(int state)
 
 /* the title bar's cross, as the library tells it: the window's, and at once
    the program's */
-static void push_cross(void)
-{
-	push_window(14);
-	event_of(0x100);
-}
-
 static void part_close_level(void)
 {
 	struct port_window_status status;
@@ -1605,10 +2077,13 @@ static int threads(void)
 
 int main(int argc, char **argv)
 {
-	static void (*const parts[])(void) = {part_focus, part_script, part_map_mark, part_map_none, part_map_lines_none,
+	static void (*const parts[])(void) = {part_focus, part_pads, part_pads_beside,
+		part_pads_no_focus, part_script, part_map_mark, part_map_none, part_map_lines_none,
 		part_notes, part_hours, part_no_size, part_no_size_later, part_no_surface, part_sharp_half, part_needs_another,
 		part_wrong_kind, part_missing, part_system,
-		part_place, part_place_without,
+		part_tap, part_loads, part_dark, part_loads_rate, part_loads_without,
+		part_place, part_place_without, part_unplugged, part_unplugged_without,
+		part_display_gone, part_display_gone_without,
 		part_late_mouse, part_capture_fails_once, part_minimised_rest, part_minimised_rest_asked, part_size_while_minimised,
 		part_return_click,
 		part_follow, part_close_level, part_close_twice, part_close_elsewhere, part_close_shared, part_close_loading,
