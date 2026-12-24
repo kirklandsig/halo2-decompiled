@@ -224,7 +224,8 @@ def main():
                     wraps.append(page_delete)
                 objects += [build("src/" + name + ".cpp") for name in sources]
             else:
-                objects += own("port__" + folder + "__*")
+                # waits_game.cpp calls the whole game; waits.c does without it
+                objects += [path for path in own("port__" + folder + "__*") if "waits_game" not in str(path)]
                 if folder == "graphics":
                     # Match the shared software draws of graphics/test.py on
                     # machines of any size. Leave the whole game's choice alone.
