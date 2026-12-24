@@ -629,6 +629,10 @@ static void film_end(struct film *film)
     if (film->from_game) {
         void (__stdcall *give)(void *) = film->give;
         void *rooms = film->rooms_block, *block = film->block;
+#ifdef PORT_APP
+		PORT_APP_WORD(rooms);
+		PORT_APP_WORD(block);
+#endif
         if (give && rooms)
             give(rooms);
         if (give)

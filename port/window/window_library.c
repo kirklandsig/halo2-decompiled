@@ -664,7 +664,10 @@ static int port_library_open(char *why, size_t room)
 	/* before the start: the library's handlers of the interrupt and
 	   termination signals stay off, and a driver asked for is the one */
 	port_library_set("SDL_NO_SIGNAL_HANDLERS", "1");
+#ifndef PORT_APP
+	/* Neither a changed allocator nor a watch may outlive the image. */
 	port_library_keep_displays();
+#endif
 	if (driver)
 		port_library_set("SDL_VIDEODRIVER", driver);
 	else if (port_library_wants_wayland())
@@ -685,7 +688,9 @@ static int port_library_open(char *why, size_t room)
 		port_library_let_go();
 		return 0;
 	}
+#ifndef PORT_APP
 	port_library_watch_displays();
+#endif
 	/* keys only: the library's text input (on by default on a desktop,
 	   where it may open the system's input method window) is turned off */
 	*(void **)&port_library_stop_text = dlsym(port_library, "SDL_StopTextInput");

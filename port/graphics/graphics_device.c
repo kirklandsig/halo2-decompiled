@@ -149,6 +149,15 @@ static void port_vblank_missed(struct timespec *next)
 	port_stop_counted.sleeps++;
 }
 
+#ifdef PORT_APP
+static void port_app_blank(void *argument)
+{
+	port_d3dvblankcallback callback = argument;
+	PORT_APP_WORD(&port_vblank_data);
+	callback(&port_vblank_data);
+}
+#endif
+
 static void *port_vblank_main(void *unused)
 {
 	struct timespec next;
@@ -182,7 +191,11 @@ static void *port_vblank_main(void *unused)
 		port_vblank_data.port_value04 = (DWORD)port_graphics.swaps;
 		callback = port_vblank_callback;
 		if (callback && given && !port_vblank_stopping)
+#ifdef PORT_APP
+			port_app_callback(port_app_blank, callback);
+#else
 			callback(&port_vblank_data);
+#endif
 	}
 	return NULL;
 }
@@ -582,6 +595,9 @@ void WINAPI port_D3DDevice_Swap(DWORD flags)
 	port_present_wait();
 	port_time_leave();
 	port_graphics.swaps++;
+#ifdef PORT_APP
+	port_app_frame();
+#endif
 	/* round 375: the next frame's own blanks inside the device's calls */
 	__atomic_store_n(&port_stop_given, 0, __ATOMIC_RELAXED);
 	port_time_frame();

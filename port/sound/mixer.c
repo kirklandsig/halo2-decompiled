@@ -57,6 +57,9 @@ static void *tick_thread(void *unused)
         pthread_mutex_lock(&tick_lock);
         if (tick_ms) {
             pthread_mutex_unlock(&tick_lock);
+#ifdef PORT_APP
+			port_app_wait();
+#endif
             sound_lock();
             sound_unlock();
             sound_waits_tick((unsigned)pause.tv_sec * 1000 + (unsigned)(pause.tv_nsec / 1000000));

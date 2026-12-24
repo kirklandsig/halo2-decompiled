@@ -449,7 +449,13 @@ static void serve(void)
         }
         gather(chunk, frames + change, frames);
         pthread_mutex_unlock(&lock);
+#ifdef PORT_APP
+		port_app_output_begin();
+#endif
         int ok = output->play(chunk, frames), first_loss = !ok && open_again && silence == never;
+#ifdef PORT_APP
+		port_app_output_end();
+#endif
         if (first_loss)
             fprintf(stderr, "sound: %s output: no sound device now, silence until one opens. Plug in or switch on "
                     "speakers or headphones: the sound comes by itself\n", output->name);

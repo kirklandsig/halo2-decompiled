@@ -896,6 +896,18 @@ static void port_name_again(void)
 /* the Linux C library passes a start-up function the program's arguments */
 __attribute__((constructor(101))) static void port_physical_reserve(int argc, char **argv, char **envp)
 {
+#ifdef PORT_APP
+	/* No second exec, terminal setup or process-wide log in a host. */
+	if (port_settings_load)
+		port_settings_load();
+	if (port_settings_say)
+		port_settings_say();
+	if (port_places_hold(0))
+	{
+		port_place_say("app: a fixed place for game or graphics memory is taken");
+		port_places_end();
+	}
+#else
 	if (port_start_beside)
 		port_start_beside(argc, argv, envp); /* a double click on the program: play.sh takes over */
 	if (port_settings_load)
@@ -908,6 +920,7 @@ __attribute__((constructor(101))) static void port_physical_reserve(int argc, ch
 		port_name_again();
 	if (port_places_hold(0))
 		port_start_again(argv);
+#endif
 	port_places_start();
 }
 #endif

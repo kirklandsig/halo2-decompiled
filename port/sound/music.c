@@ -78,12 +78,43 @@ int16_t sound_music_sample(double value)
 
 /* COUNT bytes at OFFSET copied out through the game's callback: how many
    there were. */
+#ifdef PORT_APP
+struct port_read
+{
+	struct sound_music *music;
+	DWORD offset, count, got, data;
+};
+
+static void port_read_on_stack(void *argument)
+{
+	struct port_read *r = argument;
+	/* The output word, too, must be on the borrowed stack. */
+	PORT_ADDRESS(void *) data = 0;
+	PORT_APP_WORD(r->music->context);
+	PORT_APP_WORD(&data);
+	r->got = r->music->read(r->music->context, r->offset, r->count, &data);
+	r->data = data;
+}
+
+static DWORD port_app_read(struct sound_music *m, DWORD offset, DWORD count, DWORD *data)
+{
+	struct port_read r = {m, offset, count};
+	port_app_callback(port_read_on_stack, &r);
+	*data = r.data;
+	return r.got;
+}
+#endif
+
 static unsigned take(struct sound_music *m, DWORD offset, uint8_t *out, unsigned count)
 {
     unsigned done = 0;
     while (done < count) {
         PORT_ADDRESS(void *) data = 0;
+#ifdef PORT_APP
+		DWORD got = port_app_read(m, offset + done, count - done, &data);
+#else
         DWORD got = m->read(m->context, offset + done, count - done, &data);
+#endif
         if (!data || !got)
             break;
         if (got > count - done)
@@ -343,7 +374,11 @@ struct sound_music *sound_music_start(port_wma_read_callback read, void *context
 static unsigned read_plain(struct sound_music *m, BYTE *out, unsigned bytes)
 {
     PORT_ADDRESS(void *) source = 0;
+#ifdef PORT_APP
+	DWORD got = port_app_read(m, m->offset, bytes, &source);
+#else
     DWORD got = m->read(m->context, m->offset, bytes, &source);
+#endif
     m->ended = !source || got < bytes;
     if (!source || !got)
         return 0;

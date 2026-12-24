@@ -196,7 +196,11 @@ void port_video_usage(size_t *used, size_t *free_bytes)
 
 DWORD port_video_physical(void const *pointer)
 {
+#ifdef PORT_APP
+	DWORD address = PORT_APP_WORD(pointer);
+#else
 	DWORD address = (DWORD)(uintptr_t)pointer;
+#endif
 	/* either view of the console's memory: the low 28 bits, as the game
 	   itself keeps them (texture_cache_bitmap_build_texture) */
 	if ((address & 0xf0000000u) == PORT_VIDEO_CACHED || (address & 0xf0000000u) == PORT_VIDEO_WRITE_COMBINED)

@@ -5,7 +5,11 @@
 
 #if defined(__aarch64__)
 #define PORT_ADDRESS(type) unsigned int
+#ifdef PORT_APP
+#define PORT_STORE(pointer) PORT_APP_WORD(pointer)
+#else
 #define PORT_STORE(pointer) ((unsigned int)(__UINTPTR_TYPE__)(pointer))
+#endif
 #define PORT_LOAD(type, address) ((type)(__UINTPTR_TYPE__)(address))
 #else
 #define PORT_ADDRESS(type) type

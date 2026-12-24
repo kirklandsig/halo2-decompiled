@@ -92,7 +92,11 @@ typedef struct port_systemtime
 
 /* waits and handles */
 #define INFINITE 0xFFFFFFFF                     /* async_task_node_allocate: push -1 */
+#ifdef PORT_APP
+#define INVALID_HANDLE_VALUE ((HANDLE)0xffffffffu) /* the error word must also fit in the result */
+#else
 #define INVALID_HANDLE_VALUE ((HANDLE)-1)       /* file_ref_open: cmp eax, -1 */
+#endif
 
 /* status codes */
 #define S_OK ((HRESULT)0)                       /* c_voice_xhv::LocalChatDataReady: xor eax, eax */
