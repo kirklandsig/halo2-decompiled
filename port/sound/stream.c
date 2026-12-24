@@ -1,6 +1,9 @@
 /* Clocked stream queues, completion callbacks and per-stream voice settings. */
 #include "state.h"
 #include <stdlib.h>
+#ifdef __APPLE__
+#include "../macos/sound/game_calls.h"
+#endif
 
 struct sound_packet {
     struct sound_packet *next;
@@ -275,6 +278,14 @@ static void METHOD flush(LPDIRECTSOUNDSTREAM s)
     sound_unlock();
 }
 
+#if defined(__APPLE__) && defined(__aarch64__)
+PORT_MAC_SLOT(void, release, (LPDIRECTSOUNDSTREAM s), (s))
+PORT_MAC_SLOT(HRESULT, status, (LPDIRECTSOUNDSTREAM s, DWORD *out), (s, out))
+PORT_MAC_SLOT(HRESULT, submit, (LPDIRECTSOUNDSTREAM s, XMEDIAPACKET *in, XMEDIAPACKET *out), (s, in, out))
+PORT_MAC_SLOT(void, discontinuity, (LPDIRECTSOUNDSTREAM s), (s))
+PORT_MAC_SLOT(void, flush, (LPDIRECTSOUNDSTREAM s), (s))
+#endif
+
 /* The compiled callers put the receiver in ecx and the other arguments on
    the stack. Slots zero and two have no caller. */
 #ifndef __aarch64__
@@ -304,7 +315,14 @@ HRESULT WINAPI IDirectSound_CreateSoundStream(LPDIRECTSOUND sound, const DSSTREA
     LPDIRECTSOUNDSTREAM s = calloc(1, sizeof(*s));
     if (!s)
         return E_FAIL;
-#ifdef __aarch64__
+#if defined(__APPLE__) && defined(__aarch64__)
+    s->methods = PORT_STORE(s->slots);
+    s->slots[1] = PORT_STORE(release_slot);
+    s->slots[3] = PORT_STORE(status_slot);
+    s->slots[4] = PORT_STORE(submit_slot);
+    s->slots[5] = PORT_STORE(discontinuity_slot);
+    s->slots[6] = PORT_STORE(flush_slot);
+#elif defined(__aarch64__)
 	/* The game reads four bytes per slot. Make the table before
 	   publishing the object so another thread can call it at once. */
 	s->methods = PORT_STORE(s->slots);
@@ -455,5 +473,8 @@ void WINAPI IDirectSoundStream_SetEG(LPDIRECTSOUNDSTREAM s, const DSENVELOPEDESC
 ENTRY(IDirectSoundStream_SetOutputBuffer, 8);
 void WINAPI IDirectSoundStream_SetOutputBuffer(LPDIRECTSOUNDSTREAM s, LPDIRECTSOUNDBUFFER b)
 {
+#ifdef __APPLE__
+    b = PORT_MAC_OBJECT(b);
+#endif
     STORE(s->output, b);
 }

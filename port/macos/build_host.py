@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """port/macos/build_host.py: the program that runs the image (build/port/macos/loader): the loader, the Mac's own calls
 (port/macos/host) and the port's C files that build here, with the second pass. It writes the table of the names the
-image lacks (build/port/macos/stand_ins.txt) that these files define. Run after link_game.py."""
+image lacks (build/port/macos/stand_ins.txt) that these files define. Run after link_game.py.
+
+    --silent   for tests: build/port/macos/loader-silent, whose sound output can reach only the stand-in for Apple's
+               audio calls (sound/coreaudio_stand_in.c). The loader links the real frameworks."""
 
 import concurrent.futures
 import importlib.util
@@ -50,7 +53,8 @@ def run(command):
 def main():
     os.chdir(ROOT)
     out = ROOT / "build/port/macos"
-    obj = out / "host"
+    silent = "--silent" in sys.argv[1:]
+    obj = out / ("host-silent" if silent else "host")
     obj.mkdir(parents=True, exist_ok=True)
     plugin = out / "host_bias.dylib"
     flags = run([LLVM + "llvm-config", "--cxxflags"]).split()
@@ -86,6 +90,13 @@ def main():
         if source.name != "table.c":
             jobs.append((str(source), source.stem + ".o",
                          plugged if source.name in ("compat.c", "crt.c", "net_off.c") else base))
+    # the sound output: Apple's headers, and no address of the game's reaches it, so neither the pass nor compat.h
+    output, audio = [], ["-framework", "AudioToolbox", "-framework", "CoreAudio"]
+    if silent:
+        stand_in = out / "coreaudio_stand_in.dylib"
+        run(base + ["-dynamiclib", "port/macos/sound/coreaudio_stand_in.c", "-o", stand_in])
+        output, audio = ['-DPORT_COREAUDIO_STAND_IN="%s"' % stand_in], []
+    jobs.append(("port/macos/sound/coreaudio.c", "coreaudio.o", base + output))
     with concurrent.futures.ThreadPoolExecutor(6) as pool:
         objects = list(pool.map(compile_one, jobs))
 
@@ -114,9 +125,7 @@ def main():
                                                   # the game's own side (waits_game.cpp): off until the host can
                                                   # call it there
                                                   "-Wl,-U,_sound_game_update_waiting",
-                                                  # outputs.c takes a Linux sound output that is not there as absent
-                                                  *["-Wl,-U,_sound_%s_%s" % (o, w) for o in ("alsa", "pulse")
-                                                    for w in ("host", "open", "speakers")], "-o", out / "loader"]],
+                                                  *audio, "-o", out / ("loader-silent" if silent else "loader")]],
                           capture_output=True, text=True)
     if done.returncode:
         print("the program does not link; names it lacks:")

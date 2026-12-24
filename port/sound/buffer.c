@@ -1,6 +1,9 @@
 /* Owned and caller-backed sample buffers, their playback cursors and sources. */
 #include "state.h"
 #include <stdlib.h>
+#ifdef __APPLE__
+#include "../macos/sound/game_calls.h"
+#endif
 
 static int is_mix_input(LPDIRECTSOUNDBUFFER b)
 {
@@ -185,6 +188,9 @@ void WINAPI IDirectSoundBuffer_Pause(LPDIRECTSOUNDBUFFER b, DWORD pause)
 ENTRY(IDirectSoundBuffer_GetStatus, 8);
 void WINAPI IDirectSoundBuffer_GetStatus(LPDIRECTSOUNDBUFFER b, DWORD *status)
 {
+#ifdef __APPLE__
+    b = PORT_MAC_OBJECT(b);
+#endif
     sound_lock();
     int playing = b->playing || ((b->flags & DSBCAPS_MIXIN) && sound_stream_feeds_buffer(b));
     *status = playing && !b->paused ? DSBSTATUS_PLAYING : 0;
@@ -327,6 +333,9 @@ void WINAPI IDirectSoundBuffer_SetConeOutsideVolume(LPDIRECTSOUNDBUFFER b, LONG 
 ENTRY(IDirectSoundBuffer_Release, 4);
 void WINAPI IDirectSoundBuffer_Release(LPDIRECTSOUNDBUFFER b)
 {
+#ifdef __APPLE__
+    b = PORT_MAC_OBJECT(b);
+#endif
     sound_lock();
     LPDIRECTSOUNDBUFFER *link = &sound_device.buffers;
     while (*link && *link != b)

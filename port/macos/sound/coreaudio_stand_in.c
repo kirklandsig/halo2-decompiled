@@ -4,11 +4,13 @@
      CA_STAND_IN_DIE_AFTER=N  the first queue returns no buffer after N
      CA_STAND_IN_ABSENT=N     no default device for the first N questions
      CA_STAND_IN_SPEAKERS=6   the default device is a 5.1 one
-     CA_STAND_IN_NEED_LAYOUT  a six-channel queue must have its layout set */
+     CA_STAND_IN_NEED_LAYOUT  a six-channel queue must have its layout set
+   It keeps the device's pace by the clock, and says when it is paused (coreaudio.c does that when it ran dry). */
 #include <AudioToolbox/AudioToolbox.h>
 #include <CoreAudio/CoreAudio.h>
 #include <pthread.h>
 #include <stdio.h>
+#include <time.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -34,6 +36,7 @@ static int number(const char *name)
 static void *player(void *argument)
 {
     AudioQueueRef q = argument;
+    uint64_t due = 0; /* when the buffer being played ends */
     pthread_mutex_lock(&q->lock);
     while (!q->closing) {
         if (!q->running || !q->count || (q->die_after && q->played >= q->die_after)) {
@@ -44,7 +47,12 @@ static void *player(void *argument)
         }
         AudioQueueBufferRef b = q->queued[q->first];
         pthread_mutex_unlock(&q->lock);
-        usleep(1000000ull * (b->mAudioDataByteSize / q->form.mBytesPerFrame) / (unsigned)q->form.mSampleRate);
+        uint64_t now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+        if (due + 20000000 < now) /* the first buffer, or after a time with none */
+            due = now;
+        due += 1000000000ull * (b->mAudioDataByteSize / q->form.mBytesPerFrame) / (unsigned)q->form.mSampleRate;
+        if (due > now)
+            usleep((due - now) / 1000);
         const char *path = getenv("CA_STAND_IN_RECORD");
         FILE *record = path ? fopen(path, "ab") : NULL;
         if (record) {
@@ -114,7 +122,11 @@ static OSStatus run_it(AudioQueueRef q, int running)
 }
 
 OSStatus AudioQueueStart(AudioQueueRef q, const AudioTimeStamp *when) { return run_it(q, 1); }
-OSStatus AudioQueuePause(AudioQueueRef q) { return run_it(q, 0); }
+OSStatus AudioQueuePause(AudioQueueRef q)
+{
+    fprintf(stderr, "stand-in: paused after %u buffers\n", q->played);
+    return run_it(q, 0);
+}
 OSStatus AudioQueueFlush(AudioQueueRef q) { return 0; }
 OSStatus AudioQueueStop(AudioQueueRef q, Boolean now) { return run_it(q, 0); }
 

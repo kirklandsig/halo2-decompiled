@@ -22,13 +22,15 @@ OUT = ROOT / "build" / "port" / "macos-sound"
 LLVM = Path("/opt/homebrew/opt/llvm@22/bin")
 FFMPEG = Path("/opt/homebrew/opt/ffmpeg")
 JOBS = 1
+# waits.c calls the game's waits_game.cpp, which no program here holds
+NO_GAME = "-Wl,-U,_sound_game_update_waiting"
 SDK = subprocess.check_output(["xcrun", "--show-sdk-path"], text=True).strip()
 BASE = [str(LLVM / "clang"), "-isysroot", SDK]
 HOST = BASE + ["-std=c99", "-O1", "-ffp-contract=off", "-fms-extensions", "-Wall", "-Wextra", "-Werror",
                "-Wno-unused-parameter", "-Wno-ignored-attributes", "-I" + str(ROOT / "port" / "platform"),
                "-I" + str(SOUND), "-I" + str(HERE), "-include", str(HERE / "darwin.h")]
 DEVICE = ("buffer", "common", "decoder", "device", "effects", "environment", "filter", "host_output", "mixer",
-          "modulation", "music", "music_linux", "output", "reverb", "routing", "samples", "stream", "voice_source")
+          "modulation", "music", "music_linux", "output", "reverb", "routing", "samples", "stream", "voice_source", "waits")
 
 spec = importlib.util.spec_from_file_location("sound_test", SOUND / "test.py")
 T = importlib.util.module_from_spec(spec)
@@ -67,38 +69,21 @@ class OneAtATime(T.BackgroundRun):
             raise
 
 
-def patched_output(folder):
-    """output.c with the Apple entry it needs; the source is not touched."""
-    text = (SOUND / "output.c").read_text()
-    mark = '#else\n#define OUTPUT_NAMES "auto, pulse or alsa"'
-    if text.count(mark) != 1:
-        raise RuntimeError("output.c changed: the place for the Apple entry is gone")
-    entry = '''#elif defined(__APPLE__)
-#include "coreaudio.h"
-#define OUTPUT_NAMES "auto or coreaudio"
-static const struct output_entry outputs[] = {
-    {"coreaudio", &sound_coreaudio_host, sound_coreaudio_open, sound_coreaudio_speakers,
-     "sound: CoreAudio output unavailable, using silence\\n"},
-};
-'''
-    path = folder / "output.c"
-    path.write_text(text.replace(mark, entry + mark))
-    return path
-
-
 def compile_device(folder, extra=(), per_file=None, linux_outputs=False):
     folder.mkdir(parents=True, exist_ok=True)
     sources = {name: SOUND / (name + ".c") for name in DEVICE}
     if linux_outputs:  # the fixtures' stand-ins are ALSA and PulseAudio
         sources.update(alsa=SOUND / "alsa.c", pulse=SOUND / "pulse.c")
     else:
-        sources["output"] = patched_output(folder)
+        sources["output"] = SOUND / "output.c"
         sources["coreaudio"] = HERE / "coreaudio.c"
     sources["host_faults_darwin"] = HERE / "host_faults_darwin.c"
 
     def one(item):
         name, source = item
         flags = list(HOST) + list(extra) + list((per_file or {}).get(name, ()))
+        if linux_outputs:
+            flags.append("-DPORT_SOUND_LINUX_OUTPUTS")
         if name == "music_linux":
             flags += ["-include", HERE / "music_names.h"]
         if name == "coreaudio":
@@ -115,7 +100,7 @@ def build():
     library.unlink(missing_ok=True)
     run([LLVM / "llvm-ar", "rcs", library] + objects)
     # everything resolves: force every member into an image of its own
-    run(BASE + ["-dynamiclib", "-Wl,-force_load," + str(library), "-o", OUT / "libport_sound_check.dylib"])
+    run(BASE + ["-dynamiclib", "-Wl,-force_load," + str(library), NO_GAME, "-o", OUT / "libport_sound_check.dylib"])
     names = run([LLVM / "llvm-nm", "--defined-only", "--extern-only", "--format=posix", library])
     entries = sorted({line.split()[0] for line in names.splitlines()
                       if line.startswith(("_IDirectSound", "_DirectSound", "_XAudio", "_WmaCreate"))})
@@ -131,7 +116,7 @@ def outputs():
     for source in ([SOUND / n for n in ("output.c", "host_output.c", "pulse.c", "alsa.c", "outputs_test.c",
                                         "follow_test.c")] + [HERE / "host_faults_darwin.c"]):
         objects[source.stem] = out / (source.stem + ".o")
-        run(HOST + ["-c", source, "-o", objects[source.stem]])
+        run(HOST + ["-DPORT_SOUND_LINUX_OUTPUTS", "-c", source, "-o", objects[source.stem]])
     driver, follow = out / "outputs_test", out / "follow_test"
     run(BASE + ["-o", driver] + [o for n, o in objects.items() if n != "follow_test"])
     run(BASE + ["-o", follow, objects["follow_test"], objects["host_faults_darwin"]])
@@ -174,8 +159,7 @@ def coreaudio():
     run(BASE + ["-std=gnu11", "-O1", "-Wall", "-dynamiclib", HERE / "coreaudio_stand_in.c", "-o", stand_in,
                 "-framework", "CoreFoundation"])
     objects = []
-    patched = patched_output(out)
-    for source in (patched, SOUND / "host_output.c", SOUND / "outputs_test.c", HERE / "coreaudio.c",
+    for source in (SOUND / "output.c", SOUND / "host_output.c", SOUND / "outputs_test.c", HERE / "coreaudio.c",
                    HERE / "host_faults_darwin.c"):
         flags = list(HOST)
         if source.name == "coreaudio.c":
@@ -273,7 +257,7 @@ def device():
     """test.py's C fixtures on the device, built TEST-ONLY with host-width game pointers."""
     out, objects = hostwidth_objects()
     T.OUT = out
-    T.LINK = BASE
+    T.LINK = BASE + [NO_GAME]
     T.STAND_IN_CC = BASE + ["-std=gnu99", "-O1", "-dynamiclib"]
     real_run = T.run
     host = HOST + HOSTWIDTH

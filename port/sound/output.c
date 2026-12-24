@@ -182,6 +182,14 @@ static const struct output_entry outputs[] = {
     {"windows", &sound_windows_host, sound_windows_open, sound_windows_speakers,
      "sound: Windows wave output unavailable, using silence. Restart the PC, and see whether other programs play sound\n"},
 };
+#elif defined(__APPLE__) && !defined(PORT_SOUND_LINUX_OUTPUTS)
+/* (the Mac's harness for the Linux outputs' fixtures, port/macos/sound/build.py, asks for their table) */
+#include "../macos/sound/coreaudio.h"
+#define OUTPUT_NAMES "auto or coreaudio"
+static const struct output_entry outputs[] = {
+    {"coreaudio", &sound_coreaudio_host, sound_coreaudio_open, sound_coreaudio_speakers,
+     "sound: CoreAudio output unavailable, using silence\n"},
+};
 #else
 #define OUTPUT_NAMES "auto, pulse or alsa"
 extern const struct sound_host sound_pulse_host __attribute__((weak));

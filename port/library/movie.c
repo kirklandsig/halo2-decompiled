@@ -439,7 +439,12 @@ static void film_sound_make(struct film *film, size_t *rooms)
     DSMIXBINS outputs;
     const char *why = NULL;
     film->channels = film->file.track_flags & film_track_stereo ? 2 : 1;
+#ifdef __APPLE__
+    /* The game hands on its image's stand-in for the call, not the host's own address; it names no other. */
+    if (!film->file.tracks || !film_sound_device || !film_sound_opener ||
+#else
     if (!film->file.tracks || !film_sound_device || film_sound_opener != (void *)bink_on_direct_sound_open ||
+#endif
         !film_has(IDirectSound_CreateSoundStream) || !film_has(IDirectSoundStream_Pause) ||
         !film_has(IDirectSoundStream_SetMixBins) || !film_has(IDirectSoundStream_SetMixBinVolumes))
         return; /* a film without sound, or a game without a sound device */
