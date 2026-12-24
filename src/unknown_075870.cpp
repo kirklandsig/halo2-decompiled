@@ -161,9 +161,7 @@ void network_observer_close_channel(s_network_observer *observer, long channel_i
 // @retail 0x783d0
 bool network_observer_get_owner_address(s_network_observer *observer, long owner, const XNADDR *xnaddr, s_type_99af70 *address, long *key_index, s_network_session_id *id, XNKEY *key)
 {
-	/* retail keeps the result in a stack slot (a volatile local reproduces it) */
-	volatile bool result = false;
-
+	bool result = false;
 	if (observer->owners[owner].active && observer->owners[owner].key_index != NONE)
 	{
 		s_type_99af70 secure_address;
@@ -173,10 +171,11 @@ bool network_observer_get_owner_address(s_network_observer *observer, long owner
 			*key_index = observer->owners[owner].key_index;
 			*id = observer->owners[owner].id;
 			*key = *(XNKEY *)observer->owners[owner].key;
-			return true;
+			result = true;
 		}
 	}
-	memset(address, 0, sizeof(*address));
+	if (!result)
+		memset(address, 0, sizeof(*address));
 	return result;
 }
 

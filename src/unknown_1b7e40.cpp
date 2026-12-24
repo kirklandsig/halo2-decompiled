@@ -299,14 +299,7 @@ long __stdcall function_1b8070(long actor_index, s_slot *slot)
             else
                 goto failed;
         }
-        real time = (real)g_510c54->field_2_3 * 10.0f;
-        long ticks;
-        __asm
-        {
-            fld time
-            fistp ticks
-        }
-        state->unknown20 = ticks;
+        state->unknown20 = real_to_long((real)g_510c54->field_2_3 * 10.0f);
     }
 done:
     return joint_index;

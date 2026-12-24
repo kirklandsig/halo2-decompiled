@@ -663,16 +663,16 @@ short __stdcall function_1b4560(long actor_index, s_slot *slot)
 #pragma inline_depth(0)
         s_prop_view_fields *view = (s_prop_view_fields *)function_25d740((s_prop_node *)node);
 #pragma inline_depth()
-        if (view && view->unknown06 == 3 && *(long *)((byte *)view + 0x10) >= 0)
+        if (view && view->unknown06 == 3 && view->unknown10 >= 0)
         {
             byte *entry = (byte *)function_1e5380(actor_index);
             if (entry && *(short *)(entry + 6) != NONE &&
                 (*(long *)((byte *)actor + 0x7c8) == NONE ||
                  (g_510c54->game_time - *(long *)((byte *)actor + 0x7c8)) * g_510c54->rate >= *(real *)(entry + 0x28)) &&
                 function_259a0(&g_4e7408->unknown0) < *(real *)(entry + 0x2c) && actor->unknown07c != NONE &&
-                function_255b10(actor_index, (s_type_c3b527 *)((byte *)view + 0x18), NONE, false))
+                function_255b10(actor_index, &view->unknown18, NONE, false))
             {
-                function_1fb7e0(0x21, actor_index, 0, *(long *)((byte *)node + 0x20), NONE);
+                function_1fb7e0(0x21, actor_index, 0, node->object_index, NONE);
             }
         }
     }

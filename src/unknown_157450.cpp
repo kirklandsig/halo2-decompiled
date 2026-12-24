@@ -817,7 +817,7 @@ void function_158c00(long *player_index, long *active_count, long *team_count)
 				teams |= bit;
 				teams_counted++;
 			}
-			if (function_158a50(datum_index) || !(*(byte const volatile *)&player->flags & 3))
+			if (function_158a50(datum_index) || !(player->flags & 3))
 			{
 				*player_index = datum_index;
 				if (!(field_c_2 & bit))
@@ -1598,15 +1598,7 @@ void function_152140(long player_index)
 	{
 		s_engine_player *player = engine_player_get(player_index);
 		player->flags |= 0x800;
-		real ticks = (real)g_510c54->field_2_3 * 2.0f;
-		long rounded_ticks;
-
-		__asm
-		{
-			fld ticks
-			fistp rounded_ticks
-		}
-		player->value180 = (short)rounded_ticks;
+		player->value180 = (short)real_to_long((real)g_510c54->field_2_3 * 2.0f);
 		game_engine_player_mark_dirty((short)player_index, 0x100);
 	}
 }
@@ -2599,14 +2591,7 @@ void function_15b270(long player_index)
 	c_engine_peer *engine = game_engine_get();
 	if (engine && engine->p35(player_index, 1) && engine_player_get(player_index)->unit_index != NONE)
 	{
-		real ticks = g_510c54->field_2_3 * 0.5f;
-		long rounded_ticks;
-		__asm
-		{
-			fld ticks
-			fistp rounded_ticks
-		}
-		function_1520a0(player_index, 0, (short)rounded_ticks);
+		function_1520a0(player_index, 0, (short)real_to_long(g_510c54->field_2_3 * 0.5f));
 	}
 }
 
@@ -3776,11 +3761,7 @@ struct s_player_death_state
 
 static inline long death_seconds_to_ticks(real seconds)
 {
-    real scaled = (real)g_510c54->field_2_3 * seconds;
-    long result;
-    __asm { fld scaled }
-    __asm { fistp result }
-    return result;
+    return real_to_long((real)g_510c54->field_2_3 * seconds);
 }
 
 // @retail 0x15ce70

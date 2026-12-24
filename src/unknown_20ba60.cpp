@@ -119,31 +119,31 @@ bool __stdcall function_20d0c0(s_audio_priority_table *arg_0, long arg_1, short 
 }
 
 // @retail 0x20ba60
-bool __stdcall function_20ba60(short arg_0, long arg_1, long arg_2, long arg_3, short arg_4, s_1fb7e0_data const *arg_5)
+bool __stdcall function_20ba60(short type, long unit_index, long target_index, long unknown, short unknown2, s_1fb7e0_data const *data)
 {
-    volatile bool local_0 = false;
-    if (*((byte *)g_4f55d0 + 0x20) && *(short *)((byte *)g_4f55d0 + 0x22) <= 0)
+    volatile bool result = false;
+    if (g_4f55d0->unknown20 && g_4f55d0->unknown22 <= 0)
     {
-        long local_1 = 0;
-        s_audio_selection local_2[100];
-        s_audio_priority_table *local_3 = function_20cdc1();
-        if (local_3)
+        long count = 0;
+        s_audio_selection selections[100];
+        s_audio_priority_table *table = function_20cdc1();
+        if (table)
         {
-            short const volatile *local_7 = &arg_0;
-            short local_8 = *local_7;
-            function_20cbd0(local_8, local_3, arg_1, arg_2, NONE, arg_3, (short)arg_4,
-                local_2, 100, (short *)&local_1);
-            short local_6 = function_20f0a0((s_audio_weighted_entry *)local_2, (short)local_1);
-            if (local_6 != NONE)
+            short const volatile *type_address = &type;
+            short selection_type = *type_address;
+            function_20cbd0(selection_type, table, unit_index, target_index, NONE, unknown, unknown2,
+                selections, 100, (short *)&count);
+            short selected = function_20f0a0((s_audio_weighted_entry *)selections, (short)count);
+            if (selected != NONE)
             {
-                long local_9 = g_510c54->game_time;
-                if (function_20d0c0(local_3, local_9, local_8,
-                        &local_2[local_6], arg_5, NONE, &local_1))
-                    local_0 = true;
+                long game_time = g_510c54->game_time;
+                if (function_20d0c0(table, game_time, selection_type,
+                        &selections[selected], data, NONE, &count))
+                    result = true;
             }
         }
     }
-    return local_0;
+    return result;
 }
 
 // @retail 0x20cdc0

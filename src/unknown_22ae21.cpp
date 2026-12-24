@@ -26,7 +26,7 @@ void function_22ae21(long local_player_index, s_bitmap_widget_22ae21 const *widg
 	*bitmap_index = NONE;
 	if (widget->unknown2c != NONE && widget->bitmap_tag != NONE)
 	{
-		s_bitmap_tag_22ae21 *tag = (s_bitmap_tag_22ae21 *)g_4e3b44[widget->bitmap_tag & 0xffff].bytes;
+		s_bitmap_tag_22ae21 const *tag = (s_bitmap_tag_22ae21 const *)g_4e3b44[widget->bitmap_tag & 0xffff].bytes;
 		long sequence_index = 0;
 		switch (mode)
 		{
@@ -40,50 +40,46 @@ void function_22ae21(long local_player_index, s_bitmap_widget_22ae21 const *widg
 			sequence_index = widget->sequences[2];
 			break;
 		}
-		if (sequence_index >= 0)
+		if (sequence_index >= 0 && sequence_index < tag->sequence_count)
 		{
-			/* retail compares the count in memory and does not keep it for the else-branch */
-			if (sequence_index < ((s_bitmap_tag_22ae21 volatile *)tag)->sequence_count)
+			s_bitmap_sequence_22ae21 const *sequence = &tag->sequences[sequence_index];
+			if (sequence->sprite_count > 0)
 			{
-				s_bitmap_sequence_22ae21 *sequence = &tag->sequences[sequence_index];
-				if (sequence->sprite_count > 0)
-				{
-					long index = 0;
-					if (sequence->sprite_count > 1 && function_22acb4(local_player_index))
-						index = 1;
-					s_bitmap_sprite_22ae21 *sprite = &sequence->sprites[index];
-					s_bitmap_dimensions_22ae21 *bitmap = &tag->bitmaps[sprite->bitmap_index];
-					*width = bitmap->width;
-					*height = bitmap->height;
-					*bitmap_index = sprite->bitmap_index;
-					*bounds = sprite->bounds;
-				}
-				else if (sequence->bitmap_count > 0)
-				{
-					long index = 0;
-					if (sequence->bitmap_count > 1 && function_22acb4(local_player_index))
-						index = 1;
-					s_bitmap_dimensions_22ae21 *bitmap = &tag->bitmaps[sequence->first_bitmap + index];
-					*width = bitmap->width;
-					*height = bitmap->height;
-					*bitmap_index = sequence->first_bitmap + index;
-					bounds->x0 = 0.0f;
-					bounds->x1 = 1.0f;
-					bounds->y0 = 0.0f;
-					bounds->y1 = 1.0f;
-				}
-			}
-			else if (sequence_index == 0 && tag->sequence_count == 0 && tag->bitmap_count > 0)
-			{
-				s_bitmap_dimensions_22ae21 *bitmap = tag->bitmaps;
+				long index = 0;
+				if (sequence->sprite_count > 1 && function_22acb4(local_player_index))
+					index = 1;
+				s_bitmap_sprite_22ae21 const *sprite = &sequence->sprites[index];
+				s_bitmap_dimensions_22ae21 const *bitmap = &tag->bitmaps[sprite->bitmap_index];
 				*width = bitmap->width;
 				*height = bitmap->height;
-				*bitmap_index = 0;
+				*bitmap_index = sprite->bitmap_index;
+				*bounds = sprite->bounds;
+			}
+			else if (sequence->bitmap_count > 0)
+			{
+				long index = 0;
+				if (sequence->bitmap_count > 1 && function_22acb4(local_player_index))
+					index = 1;
+				s_bitmap_dimensions_22ae21 const *bitmap = &tag->bitmaps[sequence->first_bitmap + index];
+				*width = bitmap->width;
+				*height = bitmap->height;
+				*bitmap_index = sequence->first_bitmap + index;
 				bounds->x0 = 0.0f;
 				bounds->x1 = 1.0f;
 				bounds->y0 = 0.0f;
 				bounds->y1 = 1.0f;
 			}
+		}
+		else if (sequence_index == 0 && tag->sequence_count == 0 && tag->bitmap_count > 0)
+		{
+			s_bitmap_dimensions_22ae21 const *bitmap = tag->bitmaps;
+			*width = bitmap->width;
+			*height = bitmap->height;
+			*bitmap_index = 0;
+			bounds->x0 = 0.0f;
+			bounds->x1 = 1.0f;
+			bounds->y0 = 0.0f;
+			bounds->y1 = 1.0f;
 		}
 	}
 }

@@ -1108,7 +1108,7 @@ void function_195ed0(void)
 // @retail 0x196390
 void function_196390(void)
 {
-	*(volatile bool *)&g_510cb1 = true;
+	g_510cb1 = true;
 	if (2 == g_4e6948->state)
 	{
 		long index;

@@ -1820,7 +1820,7 @@ bool function_203bf0(long squad_index)
                 long actor_index = iterator.actor_index;
                 if (!function_1e11b0(actor_index, true))
                 {
-                    *(long *)((byte *)actor + 0x34) = squad_index;
+                    *(long *)actor->unknown034 = squad_index;
                     function_203ed0(actor_index, false);
                     #pragma inline_depth(0)
                     function_203f60(actor_index);
@@ -1842,14 +1842,14 @@ bool function_1df5d0(short team_a, short team_b);
 // @retail 0x203360
 void function_203360(long squad_index)
 {
-    byte *squad = (byte *)squad_get(squad_index);
+    s_squad_datum *squad = squad_get(squad_index);
     bool hostile = false;
-    *(word *)(squad + 2) &= ~0x10;
-    *(short *)(squad + 0x16) = 0;
-    *(short *)(squad + 0xc) = 0;
-    *(short *)(squad + 0xa) = 0;
-    *(real *)(squad + 0x10) = 0.0f;
-    squad[0x26] = 0;
+    *(word *)((byte *)squad + 2) &= ~0x10;
+    squad->value16 = 0;
+    squad->count_c = 0;
+    squad->count_a = 0;
+    squad->value10 = 0.0f;
+    squad->unknown26[0] = 0;
     s_squad_actor_iterator iterator;
     squad_actor_begin_inline(&iterator, squad_index);
     s_actor_datum *actor;
@@ -1865,7 +1865,7 @@ void function_203360(long squad_index)
 #endif
         if (actor->unit_index != NONE)
         {
-            health = *(real *)(squad_transfer_object(actor->unit_index) + 0xec);
+            health = object_get(actor->unit_index)->unknownec;
             count = 1;
         }
         else if (actor->perception_index != NONE)
@@ -1874,37 +1874,37 @@ void function_203360(long squad_index)
             health = (real)*(short *)(perception + 0x14) / (real)*(short *)(perception + 0x16);
             count = *(word *)(perception + 0x14);
         }
-        *(short *)(squad + 0xa) += count;
-        *(short *)(squad + 0xc) += *((byte *)actor + 7) * count;
-        *(real *)(squad + 0x10) += health;
+        squad->count_a += count;
+        squad->count_c += actor->swarm * count;
+        squad->value10 += health;
         /* retail calls the actor test here */
 #pragma inline_depth(0)
-        *(short *)(squad + 0x16) += function_1e1de0(iterator.actor_index) * count;
+        squad->value16 += function_1e1de0(iterator.actor_index) * count;
 #pragma inline_depth()
-        long tracking_index = *(long *)((byte *)actor + 0x338);
+        long tracking_index = ((s_actor_view *)actor)->prop_index;
         if (tracking_index != NONE)
         {
             s_prop_node_view *node = prop_node_get(tracking_index);
-            if (!function_1df5d0(*(short *)((byte *)actor + 0x24), prop_get(node->unknown08)->team))
+            if (!function_1df5d0(((s_actor_view *)actor)->unknown024, prop_get(node->unknown08)->team))
                 hostile = true;
             function_1e1de0(iterator.actor_index);
-            if (actor->value086 > (signed char)squad[0x26])
-                squad[0x26] = (byte)actor->value086;
+            if (actor->value086 > (signed char)squad->unknown26[0])
+                squad->unknown26[0] = (byte)actor->value086;
             if (actor->value086 >= 7)
-                *(word *)(squad + 2) |= 0x10;
+                *(word *)((byte *)squad + 2) |= 0x10;
         }
     }
     if (hostile)
-        *(word *)(squad + 2) &= ~0x20;
-    if (*(short *)(squad + 8) > 0)
+        *(word *)((byte *)squad + 2) &= ~0x20;
+    if (squad->actor_count > 0)
     {
-        real health = *(real *)(squad + 0x10) / (real)*(short *)(squad + 8);
-        *(real *)(squad + 0x10) = health < 0.0f ? 0.0f : health;
+        real health = squad->value10 / (real)squad->actor_count;
+        squad->value10 = health < 0.0f ? 0.0f : health;
     }
-    *(word *)(squad + 2) &= ~0x100;
+    *(word *)((byte *)squad + 2) &= ~0x100;
     s_squad_actor_iterator position_iterator;
     squad_actor_begin_inline(&position_iterator, squad_index);
-    point3f *position = (point3f *)(squad + 0x18);
+    point3f *position = (point3f *)squad->unknown18;
     *position = *g_468788;
     while ((actor = squad_actor_next_inline(&position_iterator)) != NULL)
     {
@@ -1912,17 +1912,17 @@ void function_203360(long squad_index)
         position->y += actor->position.y;
         position->z += actor->position.z;
     }
-    real scale = (real)*(short *)(squad + 0xa);
+    real scale = (real)squad->count_a;
     position->x *= scale;
     position->y *= scale;
     position->z *= scale;
-    short definition_index = *(short *)(squad + 0x2a);
+    short definition_index = ((s_squad_definition_view *)squad)->definition_index;
     if (definition_index != NONE)
     {
         byte *definition = *(byte **)((byte *)g_4e0350 + 0x244) + definition_index * 0x7c;
         if ((*(dword *)(definition + 0x24) & 0x10) || ((*(dword *)(definition + 0x24) & 0x20) && *(short *)(definition + 0x4e) != NONE))
         {
-            long last_update = *(long *)(squad + 0x5c);
+            long last_update = *(long *)((byte *)squad + 0x5c);
             if (last_update == NONE || (g_510c54->game_time - last_update) * g_510c54->rate > 2.0f)
                 function_204450(definition_index, squad_index);
         }
@@ -1949,7 +1949,7 @@ void function_203d70(long actor_index, short squad_index, bool keep_team)
                 while ((previous = squad_actor_next_inline(&iterator)) != NULL)
                 {
                     long previous_index = iterator.actor_index;
-                    *(long *)((byte *)previous + 0x34) = squad_index;
+                    *(long *)previous->unknown034 = squad_index;
                     function_203ed0(previous_index, false);
                     #pragma inline_depth(0)
                     function_203f60(previous_index);
@@ -1957,16 +1957,16 @@ void function_203d70(long actor_index, short squad_index, bool keep_team)
                 }
                 *(short *)((byte *)squad_get((word)squad_index) + 0x7e) = g_4686c4;
             }
-            if (*((byte *)actor + 9) && !(((byte *)squad)[2] & 0x80))
+            if (actor->active && !(((byte *)squad)[2] & 0x80))
                 function_203bf0(squad_index);
         }
-        *(long *)((byte *)actor + 0x34) = NONE;
+        *(long *)actor->unknown034 = NONE;
         actor->next_actor_index = squad->first_actor_index;
         squad->first_actor_index = actor_index;
         actor->squad_index = squad_index;
         function_1e11b0(actor_index, (bool)((((dword)*(short *)((byte *)squad + 2)) >> 7) & 1));
-        short team = (signed char)((byte *)squad)[0x76];
-        if (*(short *)((byte *)actor + 0x24) != team && !keep_team)
+        short team = (signed char)squad->unknown76[0];
+        if (((s_actor_view *)actor)->unknown024 != team && !keep_team)
             function_1e1150(actor_index, team);
         squad->actor_count++;
         *(word *)((byte *)squad + 2) |= 0x100;

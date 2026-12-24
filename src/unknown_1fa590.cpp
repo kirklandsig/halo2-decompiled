@@ -312,15 +312,7 @@ struct s_1faf30_timer
 // @retail 0x1faf30
 void function_1faf30(s_1faf30_timer *timer)
 {
-	real seconds = (real)g_510c54->field_2_3 * 1.5f;
-	long ticks;
-
-	__asm
-	{
-		fld seconds
-		fistp ticks
-	}
-	timer->ticks = ticks;
+	timer->ticks = real_to_long((real)g_510c54->field_2_3 * 1.5f);
 	timer->vector = *g_4687a4;
 }
 

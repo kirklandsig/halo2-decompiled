@@ -374,14 +374,14 @@ static inline short function_1a1fb0(short height)
 // @retail 0x1a1faf
 void motion_sensor_blip_set_type(long local_player_index, long object_index, s_motion_sensor_blip *blip)
 {
-	s_motion_sensor_blip *volatile *local_0 = (s_motion_sensor_blip *volatile *)&blip;
+	s_motion_sensor_blip *volatile *blip_address = &blip;
 	char type = motion_sensor_object_type(local_player_index, object_index);
-	s_motion_sensor_blip *local_1 = *local_0;
+	s_motion_sensor_blip *current = *blip_address;
 
-	local_1->type = type;
+	current->type = type;
 	if (object_index == NONE)
 	{
-		local_1->height = 0;
+		current->height = 0;
 	}
 	else
 	{

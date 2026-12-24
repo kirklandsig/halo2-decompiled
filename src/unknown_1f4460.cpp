@@ -4,6 +4,7 @@
 #include "unknown_11c920.h"
 #include "globals.h"
 #include "slot_handler.h"
+#include "unknown_1e3920.h"
 #include "unknown_20fe20.h"
 #include "unknown_1f4460.h"
 #include "unknown_0259d0.h"
@@ -420,48 +421,49 @@ void __stdcall function_26c2d0(long arg_0);
 void function_265c30(long arg_0, long arg_1, bool arg_2);
 
 // @retail 0x1f4810
-bool __stdcall function_1f4810(long arg_0, long arg_1, real arg_2, bool arg_3)
+bool __stdcall function_1f4810(long actor_index, long prop_index, real distance, bool unknown)
 {
-	s_actor_view *local_5 = actor_get(arg_0);
-	long local_16 = arg_1;
+	s_actor_view *actor = actor_get(actor_index);
 	bool reset = false;
-	function_2628f0(arg_0, g_470fa0);
-	local_5->unknown4ae = arg_3;
-	if (local_5->unknown4ac == 7 && *(long *)&local_5->unknown4b8 == local_16 && local_5->unknown4d0 == arg_2)
+
+	function_2628f0(actor_index, g_470fa0);
+	actor->unknown4ae = unknown;
+	if (actor->unknown4ac == 7 && *(long *)&actor->unknown4b8 == prop_index && actor->unknown4d0 == distance)
 	{
-		real local_7 = 0.0f;
-		s_type_5cfb45 *local_8 = function_25d690((s_prop_datum *)prop_node_get(local_16));
-		function_26c2d0(local_16);
-		if (local_5->unknown229)
-			local_7 = function_210ac0((s_type_c3b527 *)((byte *)local_5 + 0x4ec), (point3f *)((byte *)local_8 + 0x10));
+		real separation = 0.0f;
+		s_type_5cfb45 *state = function_25d690((s_prop_datum *)prop_node_get(prop_index));
+		function_26c2d0(prop_index);
+		if (actor->unknown229)
+			separation = function_210ac0(&((s_actor_moving *)actor)->unknown4ec, (point3f *)state->unknown10);
 		else
 		{
-			s_type_c3b527 *local_9 = (s_type_c3b527 *)((byte *)local_5 + 0x4ec);
-			*local_9 = *(s_type_c3b527 *)&local_8->unknown48;
-			if (local_5->unknown510.output_index == local_8->unknown54 && *(long *)((byte *)local_5 + 0x520) == local_8->unknown44)
-				local_7 = function_210970(&local_5->unknown510, (s_type_c3b527 *)&local_8->unknown48);
+			((s_actor_moving *)actor)->unknown4ec = ((s_prop_state_view *)state)->unknown48;
+			if (actor->unknown510.output_index == state->unknown54 && *(long *)actor->unknown520 == state->unknown44)
+			{
+				separation = function_210970(&actor->unknown510, &((s_prop_state_view *)state)->unknown48);
+			}
 			else
 				reset = true;
 		}
-		if (local_7 > arg_2)
+		if (separation > distance)
 			*(bool volatile *)&reset = true;
 	}
 	else
 		*(bool volatile *)&reset = true;
 	if (reset)
 	{
-		s_prop_node_view *local_10 = prop_node_get(local_16);
-		s_type_5cfb45 *local_11 = function_25d690((s_prop_datum *)local_10);
-		function_1f86a0(arg_0);
-		function_1f45c1((s_1f45c1 *)&local_5->unknown4ac);
-		local_5->unknown4ac = 7;
-		*(long *)&local_5->unknown4b8 = local_16;
-		local_5->unknown4d0 = arg_2;
-		local_5->unknown4e4 = local_11->unknown3c != NONE ? local_11->unknown3c : local_10->object_index;
-		if (local_5->unknown229)
-			local_5->unknown656 = 0;
+		s_prop_node_view *node = prop_node_get(prop_index);
+		s_prop_state_view *state = prop_node_state(node);
+		function_1f86a0(actor_index);
+		function_1f45c1((s_1f45c1 *)&actor->unknown4ac);
+		actor->unknown4ac = 7;
+		*(long *)&actor->unknown4b8 = prop_index;
+		actor->unknown4d0 = distance;
+		actor->unknown4e4 = state->unknown3c != NONE ? state->unknown3c : node->object_index;
+		if (actor->unknown229)
+			actor->unknown656 = 0;
 	}
-	bool local_12 = function_1f8a70(arg_0, 0);
-	function_265c30(local_16, arg_0, !local_12);
-	return local_12;
+	bool result = function_1f8a70(actor_index, 0);
+	function_265c30(prop_index, actor_index, !result);
+	return result;
 }

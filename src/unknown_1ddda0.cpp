@@ -317,7 +317,7 @@ struct s_1de2c0
  point2f field_220;
 };
 
-PRIVATE __forceinline void function_1de2c1(s_1de2c2 *arg_0, long arg_1)
+PRIVATE inline void function_1de2c1(s_1de2c2 *arg_0, long arg_1)
 {
  for (short local_0 = 0; local_0 < arg_0->field_808.field_0; ++local_0)
   if (arg_0->field_808.field_4[local_0] == arg_1) return;
@@ -325,7 +325,7 @@ PRIVATE __forceinline void function_1de2c1(s_1de2c2 *arg_0, long arg_1)
   arg_0->field_808.field_4[arg_0->field_808.field_0++] = arg_1;
 }
 
-PRIVATE __forceinline void function_1de2c4(s_1de2c2 *arg_0, long arg_1)
+PRIVATE inline void function_1de2c4(s_1de2c2 *arg_0, long arg_1)
 {
  for (short local_0 = 0; local_0 < arg_0->field_404.field_0; ++local_0)
   if (arg_0->field_404.field_4[local_0] == arg_1) return;
@@ -333,7 +333,7 @@ PRIVATE __forceinline void function_1de2c4(s_1de2c2 *arg_0, long arg_1)
   arg_0->field_404.field_4[arg_0->field_404.field_0++] = arg_1;
 }
 
-PRIVATE __forceinline void function_1de2c5(s_1de2c2 *arg_0, long arg_1)
+PRIVATE inline void function_1de2c5(s_1de2c2 *arg_0, long arg_1)
 {
  for (short local_0 = 0; local_0 < arg_0->field_0.field_0; ++local_0)
   if (arg_0->field_0.field_4[local_0] == arg_1) return;
@@ -341,7 +341,7 @@ PRIVATE __forceinline void function_1de2c5(s_1de2c2 *arg_0, long arg_1)
   arg_0->field_0.field_4[arg_0->field_0.field_0++] = arg_1;
 }
 
-PRIVATE __forceinline real function_1de2c2(point3f const *arg_0, point3f const *arg_1)
+PRIVATE inline real function_1de2c2(point3f const *arg_0, point3f const *arg_1)
 {
  real local_0;
  real *local_1 = &local_0;

@@ -228,9 +228,6 @@ bool object_or_parent_hidden(long object_index);
 bool __stdcall function_168e20(long object_index, bool skip_test, dword flags,
 	point3f const *point, long ignore_object_index, long ignore_object_index2)
 {
-	// The recursive call passes these arguments on the stack.
-	(void)&object_index;
-	(void)&skip_test;
 	do
 	{
 		s_collision_object_header *header = &((s_collision_object_header *)g_4e0300->data)[object_index & 0xffff];

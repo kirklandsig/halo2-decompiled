@@ -3,6 +3,7 @@
    of the vehicle type, and the source description a sound starts from */
 
 #include "unknown_11c920.h"
+#include "x87_round.h"
 #include "globals.h"
 #include "sound_sources.h"
 #include "sound_records.h"
@@ -136,19 +137,6 @@ s_unknown_5c *function_221810(short index);
 long function_18d5b0(long label);
 void function_18d4f0(long object_index, char *audible, long *local_player_index);
 
-static __forceinline long game_seconds_to_ticks_round(real seconds)
-{
-	real ticks_real = (real)g_510c54->field_2_3 * seconds;
-	long ticks;
-
-	__asm
-	{
-		fld ticks_real
-		fistp ticks
-	}
-	return ticks;
-}
-
 // @retail 0x189fe0
 long function_189fe0(s_sound_request const *request, long tag_index)
 {
@@ -200,7 +188,7 @@ long function_189fe0(s_sound_request const *request, long tag_index)
 			s_sound_class_play_flags *sound_class = (s_sound_class_play_flags *)function_221810(sound->class_index);
 			if (TEST_FIELD_BIT(sound_class->flag1) && TEST_FIELD_BIT(sound_class->flag2))
 			{
-				long end_time = g_510c54->game_time + game_seconds_to_ticks_round((real)sound->duration * 0.001f) + 10;
+				long end_time = g_510c54->game_time + real_to_long((real)g_510c54->field_2_3 * ((real)sound->duration * 0.001f)) + 10;
 
 				g_4ed288->value20 = end_time > g_4ed288->value20 ? end_time : g_4ed288->value20;
 				if (TEST_FIELD_BIT(state.location.flag8) || TEST_FIELD_BIT(state.location.flag11) || !state.location.audible)
@@ -329,7 +317,7 @@ long function_189340(long object_index, long tag_index, long audible, s_sound_ma
 	s_sound_request request;
 
 	request.location.flags = 0;
-	char local_audible = *(char const volatile *)&audible;
+	char local_audible = (char)audible;
 	function_18d4f0(object_index, &local_audible, NULL);
 	request.location.audible = local_audible;
 	request.location.requested_audible = local_audible;

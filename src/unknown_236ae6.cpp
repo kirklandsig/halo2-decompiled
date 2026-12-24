@@ -1,4 +1,5 @@
 #include "unknown_11c920.h"
+#include "slot_handler.h"
 
 // @flags /O1 /arch:SSE /Gr
 
@@ -611,44 +612,17 @@ void function_2373be(long index, void *base, long field_store_amount)
 			*(byte *)((byte *)base + offset) = (field_store_amount != 0);
 			break;
 		case 3:
-		{
-			long r;
-			real v = 1.0f / param.r;
-			__asm
-			{
-				fld v
-				fistp r
-			}
-			field_store_amount *= r;
+			field_store_amount *= real_to_long(1.0f / param.r);
 			*(byte *)((byte *)base + offset) = (byte)field_store_amount;
 			break;
-		}
 		case 4:
-		{
-			long r;
-			real v = 1.0f / param.r;
-			__asm
-			{
-				fld v
-				fistp r
-			}
-			field_store_amount *= r;
+			field_store_amount *= real_to_long(1.0f / param.r);
 			*(word *)((byte *)base + offset) = (word)field_store_amount;
 			break;
-		}
 		case 5:
-		{
-			long r;
-			real v = 1.0f / param.r;
-			__asm
-			{
-				fld v
-				fistp r
-			}
-			field_store_amount *= r;
+			field_store_amount *= real_to_long(1.0f / param.r);
 			*(long *)((byte *)base + offset) = field_store_amount;
 			break;
-		}
 		case 6:
 			*(real *)((byte *)base + offset) = (1.0f / param.r) * (real)field_store_amount;
 			break;
@@ -683,53 +657,17 @@ long function_2374f0(void *base, long index)
 			result = (bool)*(byte *)((byte *)base + offset);
 			break;
 		case 3:
-		{
-			long r;
-			real v = (real)*(byte *)((byte *)base + offset) * param.r;
-			__asm
-			{
-				fld v
-				fistp r
-			}
-			result = r;
+			result = real_to_long((real)*(byte *)((byte *)base + offset) * param.r);
 			break;
-		}
 		case 4:
-		{
-			long r;
-			real v = (real)*(short *)((byte *)base + offset) * param.r;
-			__asm
-			{
-				fld v
-				fistp r
-			}
-			result = r;
+			result = real_to_long((real)*(short *)((byte *)base + offset) * param.r);
 			break;
-		}
 		case 5:
-		{
-			long r;
-			real v = (real)*(long *)((byte *)base + offset) * param.r;
-			__asm
-			{
-				fld v
-				fistp r
-			}
-			result = r;
+			result = real_to_long((real)*(long *)((byte *)base + offset) * param.r);
 			break;
-		}
 		case 6:
-		{
-			long r;
-			real v = *(real *)((byte *)base + offset) * param.r;
-			__asm
-			{
-				fld v
-				fistp r
-			}
-			result = r;
+			result = real_to_long(*(real *)((byte *)base + offset) * param.r);
 			break;
-		}
 		}
 	}
 	return result;

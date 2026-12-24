@@ -56,116 +56,100 @@ bool __stdcall function_59e50(c_class_58d20 *arg_0, long arg_1, long arg_2,
 	long arg_6, const dword *arg_7, const long *arg_8, const long *arg_9,
 	bool arg_10, long arg_11, const s_session_id *arg_12, const void *arg_13);
 
-static __forceinline long function_70f23(c_class_58d20 *arg_0)
-{
-	return network_session_get_language(arg_0);
-}
-
-#pragma inline_depth(0)
 // @retail 0x70ea0
-bool function_70ea0(c_session_state_matchmaking *arg_0)
+bool function_70ea0(c_session_state_matchmaking *state)
 {
-	c_class_58d20 *local_1 = arg_0->owner->session_a;
-	c_class_58d20 *local_2 = arg_0->owner->session_b;
-	bool local_0 = false;
-	function_70b70(arg_0);
-	long local_3 = local_1->state;
-	if (local_3 == 5 || local_3 == 6 || local_3 == 7 || local_3 == 8)
+	c_class_58d20 *session = state->owner->session_a;
+	c_class_58d20 *other = state->owner->session_b;
+	bool result = false;
+	function_70b70(state);
+	if (session->function_058d20())
 	{
-		if (local_1->type != 7)
-			goto local_19;
-		s_session_search *local_4 = (s_session_search *)&arg_0->flag97c;
-		if (!arg_0->flag97c)
+		if (session->type != 7)
+			goto done;
+		s_matchmaking_player_values const *players = (s_matchmaking_player_values const *)state;
+		s_session_search *search = (s_session_search *)&state->flag97c;
+		if (!state->flag97c)
 		{
-			const s_909ff *local_5;
-			if (*(bool *)((byte *)arg_0 + 0x93c))
-				local_5 = (const s_909ff *)((byte *)arg_0 + 0x93d);
+			const s_909ff *common;
+			if (players->common_found)
+				common = (const s_909ff *)players->common;
 			else
-				local_5 = NULL;
-			function_90880(local_4, *(long *)((byte *)arg_0 + 0x18),
-				*(long *)((byte *)arg_0 + 0x7b4), *(long *)((byte *)arg_0 + 0x960),
-				*(long *)((byte *)arg_0 + 0x958), *(long *)((byte *)arg_0 + 0x95c),
-				*(long *)((byte *)arg_0 + 0x94c), *(long *)((byte *)arg_0 + 0x950),
-				local_5, function_70f23(local_1));
+				common = NULL;
+			function_90880(search, players->selected,
+				players->player_count, players->average,
+				players->maximum, players->minimum,
+				players->first, players->second,
+				common, network_session_get_language(session));
 		}
-		if (arg_0->flag97c && !local_2->state)
+		if (state->flag97c && !other->state)
 		{
-			s_search_session *local_6 = (s_search_session *)((byte *)arg_0 + 0xa20);
-			if (session_search_select(local_4, local_6))
+			s_search_session *selected = (s_search_session *)((byte *)state + 0xa20);
+			if (session_search_select(search, selected))
 			{
-				s_session_snapshot local_7;
-				local_7.unknown00 = local_6->kind;
-				memcpy(local_7.unknown04, (byte *)arg_0 + 0xa24, sizeof(local_6->id));
-				memcpy(local_7.unknown0c, (byte *)arg_0 + 0xa2c, sizeof(local_6->key));
-				memcpy(local_7.words, (byte *)arg_0 + 0xa3c, sizeof(local_6->address));
-				local_7.unknown40 = 2;
-				if (network_session_host_set_data5ddc(local_1, (const s_parameters_part *)&local_7))
+				s_session_snapshot snapshot;
+				snapshot.unknown00 = selected->kind;
+				memcpy(snapshot.unknown04, (byte *)state + 0xa24, sizeof(selected->id));
+				memcpy(snapshot.unknown0c, (byte *)state + 0xa2c, sizeof(selected->key));
+				memcpy(snapshot.words, (byte *)state + 0xa3c, sizeof(selected->address));
+				snapshot.unknown40 = 2;
+				if (network_session_host_set_data5ddc(session, (const s_parameters_part *)&snapshot))
 				{
-					s_70ea0 local_8;
-					memset(&local_8, 0, sizeof(local_8));
-					local_8.field_14 = *(long *)((byte *)arg_0 + 0x960);
-					local_8.field_18 = *(long *)((byte *)arg_0 + 0x958);
-					local_8.field_1c = *(long *)((byte *)arg_0 + 0x95c);
-					local_8.field_0 = 2;
-					local_8.field_4 = *(long *)((byte *)arg_0 + 0x94c);
-					local_8.field_8 = *(long *)((byte *)arg_0 + 0x950);
-					local_8.field_10 = *(long *)((byte *)arg_0 + 0xa60);
-					local_8.field_c = (long)time(NULL) - arg_0->unknown968;
-					memcpy(local_8.field_20, (byte *)arg_0 + 0x93d, sizeof(local_8.field_20));
-					s_session_id local_9 = *network_session_get_id(local_1);
-					if (function_59e50(local_2, 2, local_7.unknown00,
-						(const XNKID *)local_7.unknown04, (const XNKEY *)local_7.unknown0c,
-						(const s_session_member_identity *)local_7.words,
-						*(long *)((byte *)arg_0 + 0x7b4), (const dword *)((byte *)arg_0 + 0x7b8),
-						(const long *)((byte *)arg_0 + 0x878), (const long *)((byte *)arg_0 + 0x8b8),
-						true, NONE, &local_9, &local_8))
-						network_session_set_mode(local_1, 8);
+					s_70ea0 data;
+					memset(&data, 0, sizeof(data));
+					data.field_14 = players->average;
+					data.field_18 = players->maximum;
+					data.field_1c = players->minimum;
+					data.field_0 = 2;
+					data.field_4 = players->first;
+					data.field_8 = players->second;
+					data.field_10 = *(long *)((byte *)state + 0xa60);
+					data.field_c = (long)time(NULL) - state->unknown968;
+					memcpy(data.field_20, players->common, sizeof(data.field_20));
+					s_session_id id = *network_session_get_id(session);
+					if (function_59e50(other, 2, snapshot.unknown00,
+						(const XNKID *)snapshot.unknown04, (const XNKEY *)snapshot.unknown0c,
+						(const s_session_member_identity *)snapshot.words,
+						players->player_count, (const dword *)players->unknown7b8,
+						players->ranks, players->values,
+						true, NONE, &id, &data))
+						network_session_set_mode(session, 8);
 					else
-						arg_0->mode = 9;
+						state->mode = 9;
 				}
 				else
-					arg_0->mode = 8;
-				local_0 = true;
+					state->mode = 8;
+				result = true;
 			}
-			else if (*(long *)((byte *)arg_0 + 0x984) != 1)
+			else if (*(long *)((byte *)state + 0x984) != 1)
 			{
-				if (*(long *)((byte *)arg_0 + 0x984) == 0)
-					network_session_set_mode(local_1, 6);
+				if (*(long *)((byte *)state + 0x984) == 0)
+					network_session_set_mode(session, 6);
 				else
-					arg_0->mode = 15;
-				local_0 = true;
+					state->mode = 15;
+				result = true;
 			}
 		}
 	}
-	else
+	if (session->type == 7)
 	{
-		volatile long local_10 = local_3;
-	}
-	if (local_1->type == 7)
-	{
-		local_3 = local_1->state;
-		if (local_3 == 5 || local_3 == 6 || local_3 == 7 || local_3 == 8)
+		if (session->function_058d20())
 		{
-			long local_18 = arg_0->unknowna7c;
-			long local_11 = g_510548 ? g_51054c : GetTickCount();
-			if (local_11 - local_18 > *(long *)((byte *)arg_0 + 0x96c) + g_network_configuration.value198)
+			long start = state->unknowna7c;
+			long now = g_510548 ? g_51054c : GetTickCount();
+			if (now - start > ((s_session_state_matchmaking_view *)state)->unknown96c + g_network_configuration.value198)
 			{
-				network_session_set_mode(local_1, 6);
-				local_0 = true;
+				network_session_set_mode(session, 6);
+				result = true;
 			}
 			long local_12, local_13, local_14, local_15;
-			session_search_get_progress((s_session_search *)&arg_0->flag97c,
+			session_search_get_progress((s_session_search *)&state->flag97c,
 				&local_12, &local_13, &local_14, &local_15);
-			s_session_property_value local_16;
-			session_property_value_set_kind1(&local_16, local_12, local_13, local_14, local_15);
-			network_session_host_set_data49cc(local_1, (const dword *)&local_16);
-		}
-		else
-		{
-			volatile long local_17 = local_3;
+			s_session_property_value property;
+			session_property_value_set_kind1(&property, local_12, local_13, local_14, local_15);
+			network_session_host_set_data49cc(session, (const dword *)&property);
 		}
 	}
-local_19:
-	return local_0;
+done:
+	return result;
 }
-#pragma inline_depth(255)

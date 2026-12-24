@@ -93,9 +93,6 @@ c_311ba0 *function_1d70d0(s_havok_component *arg_0, s_1d70d0 *arg_1, bool arg_2,
  const hkVector4 *arg_4, real arg_5, real arg_6, const hkRotation *arg_7, real arg_8, long arg_9,
  const hkTransform *arg_10, long arg_11, bool arg_12, real arg_13, real arg_14)
 {
- (void)&arg_1; (void)&arg_2; (void)&arg_3; (void)&arg_4; (void)&arg_5; (void)&arg_6;
- (void)&arg_7; (void)&arg_8; (void)&arg_9; (void)&arg_10; (void)&arg_11; (void)&arg_12;
- (void)&arg_13; (void)&arg_14;
  const hkRotation *const *local_8 = &arg_7;
  volatile long *local_9 = &arg_9;
  long local_0 = (arg_0->object_index & 0xffff) + 1;

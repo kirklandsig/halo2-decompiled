@@ -3,6 +3,7 @@
    candidates, the local players' view state, the players' census) */
 
 #include "unknown_11c920.h"
+#include "x87_round.h"
 #include "segment_sphere.h"
 #include "globals.h"
 #include "sound_sources.h"
@@ -170,15 +171,7 @@ void __stdcall function_b8540(long object_index);
 /* game ticks in the given number of seconds, rounded */
 static inline long game_seconds_to_ticks_round(real seconds)
 {
-	real ticks = g_510c54->field_2_3 * seconds;
-	long result;
-
-	__asm
-	{
-		fld ticks
-		fistp result
-	}
-	return result;
+	return real_to_long(g_510c54->field_2_3 * seconds);
 }
 
 // @retail 0x151ea0
@@ -450,8 +443,6 @@ void function_152580(long unit_index, s_tail_unit_state *state)
 	s_tail_unit *unit = (s_tail_unit *)((s_tail_object_header *)g_4e0300->data)[unit_index & 0xffff].object;
 	s_tail_unit_definition *definition = (s_tail_unit_definition *)g_4e3b44[unit->definition_index & 0xffff].bytes;
 	long value = 0;
-	real scaled;
-	long rounded;
 
 	if (definition->seat_count > 0)
 	{
@@ -471,13 +462,7 @@ void function_152580(long unit_index, s_tail_unit_state *state)
 		value = definition->value1fc;
 	}
 	state->value0 = (short)value;
-	scaled = (1.0f - unit->value184) * 100.0f;
-	__asm
-	{
-		fld scaled
-		fistp rounded
-	}
-	state->value6 = (short)rounded;
+	state->value6 = (short)real_to_long((1.0f - unit->value184) * 100.0f);
 	if (definition->count2c0 > 0)
 	{
 		state->value2 = unit->value22a;
@@ -1497,19 +1482,16 @@ struct s_player_configuration_copy
 // @retail 0x1523c0
 void function_1523c0()
 {
-    s_record_pool *players = g_4e8c24;
-    long index = NONE;
-    for (;;)
+    s_record_pool_iterator iterator;
+    iterator.data = g_4e8c24;
+    iterator.index = NONE;
+    iterator.datum_index = NONE;
+    byte *player;
+    while ((player = data_iterator_next_inlined(&iterator)) != NULL)
     {
-        long next = data_find_index(players, index + 1);
-        if (next == NONE)
-            break;
-        byte *player = players->data + players->size * next;
-        long datum = ((long)*(short const volatile *)player << 16) | next;
         s_player_configuration_copy configuration;
-        index = next;
         memcpy(&configuration, player + 0xd4, sizeof(configuration));
-        function_14be90(datum, configuration.words);
+        function_14be90(iterator.datum_index, configuration.words);
     }
 }
 
@@ -1673,7 +1655,6 @@ bool function_cb810(long unit_index, vector3f *vector);
 // @retail 0x1505f0
 void function_1505f0(long player_index, long unit_index, byte const *input)
 {
-    (void)&unit_index; (void)&input;
     s_tail_player *player = tail_player_get(player_index);
     long unit = player->unit_index;
     long current_unit = player->unit_index;

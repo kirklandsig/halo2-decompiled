@@ -16,6 +16,7 @@ void function_1fa50(short_rectangle2d const *bounds, word const *text, void cons
 #include "input_record.h"
 #include "unknown_157450.h"
 #include "player_queries.h"
+#include "game_engine_events.h"
 #include "unknown_124f90.h"
 
 real function_1e96a0(short column, short row);
@@ -48,11 +49,11 @@ void function_162bf0(long player_index, long arg_1f407d_2);
 void function_1e9ce0(long player_index, long counter, s_statborg *statistics, long field, long delta, bool by_team);
 
 // @retail 0x1ea770
-void function_1ea770(byte code, long player_index, s_statborg *statistics, long arg_1f407d_2, bool self, bool friendly)
+void function_1ea770(byte code, long player_index, s_statborg *statistics, long other_player_index, bool self, bool friendly)
 {
 	long kind = function_196ef0(code);
 	s_statborg *const volatile *statistics_reference = &statistics;
-	long volatile other = arg_1f407d_2 & 0xffff;
+	long volatile other = other_player_index & 0xffff;
 	long index = player_index & 0xffff;
 	s_statborg *first_statistics = *statistics_reference;
 	function_1e9ce0(player_index, 9, first_statistics, 3, 1, true);
@@ -62,17 +63,18 @@ void function_1ea770(byte code, long player_index, s_statborg *statistics, long 
 		function_1e9ce0(player_index, 11, statistics, 4, 1, true);
 		function_196e60(index, 3, kind, 1);
 	}
-	else if (friendly && arg_1f407d_2 != NONE)
+	else if (friendly && other_player_index != NONE)
 	{
-		if (*(short *)(g_4e8c24->data + other * 0x21c + 0x28) != NONE) function_225880(arg_1f407d_2);
-		function_1e9ce0(arg_1f407d_2, 10, statistics, 5, 1, true);
+		if (((s_event_player *)g_4e8c24->data)[other].local_index != NONE)
+			function_225880(other_player_index);
+		function_1e9ce0(other_player_index, 10, statistics, 5, 1, true);
 		function_196e60(other, 2, kind, 1);
-		function_162bf0(player_index, arg_1f407d_2);
+		function_162bf0(player_index, other_player_index);
 	}
 	*(short *)((byte *)statistics + index * 0x1c + 0x16) = 0;
 	*(short *)((byte *)statistics + index * 0x1c + 0x18) = 0;
 	*(long *)((byte *)statistics + index * 0x1c + 0x1c) = NONE;
-	*(dword *)g_4e9ae8 |= 0x20;
+	function_xaee93d()->flags |= 0x20;
 }
 
 // Retail re-reads the enable byte after the statistics write, which MSVC does only when the enable byte and the

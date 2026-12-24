@@ -18,7 +18,7 @@
 // @retail 0x1ea960 deleting
 c_1ea960::~c_1ea960()
 {
-	__asm int 3
+	__debugbreak();
 	__assume(0);
 }
 
@@ -32,7 +32,7 @@ struct c_1ea970 : c_box_shape
 // @retail 0x1ea970 deleting
 c_1ea970::~c_1ea970()
 {
-	__asm int 3
+	__debugbreak();
 	__assume(0);
 }
 
@@ -46,7 +46,7 @@ struct c_1ea980 : c_triangle_shape
 // @retail 0x1ea980 deleting
 c_1ea980::~c_1ea980()
 {
-	__asm int 3
+	__debugbreak();
 	__assume(0);
 }
 
@@ -60,21 +60,21 @@ struct c_1ea990 : c_shape_array_members
 // @retail 0x1ea990 deleting
 c_1ea990::~c_1ea990()
 {
-	__asm int 3
+	__debugbreak();
 	__assume(0);
 }
 
 // @retail 0x1ea9a0 deleting
 c_1ea9a0::~c_1ea9a0()
 {
-	__asm int 3
+	__debugbreak();
 	__assume(0);
 }
 
 // @retail 0x1ea9b0 deleting
 c_1ea9b0::~c_1ea9b0()
 {
-	__asm int 3
+	__debugbreak();
 	__assume(0);
 }
 

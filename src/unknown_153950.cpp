@@ -3,6 +3,7 @@
 /* UNKNOWN_153950.CPP: the game speed (time dilation and camera shake) slots */
 
 #include "unknown_11c920.h"
+#include "x87_round.h"
 #include "globals.h"
 #include <math.h>
 #include <string.h>
@@ -100,17 +101,8 @@ void function_153950(void)
 		if (local_player_present(index))
 		{
 			s_speed_slot *slot = speed->slots + index;
-			real quarter_second = (real)g_510c54->field_2_3 * 0.25f;
-			long rounded;
-			long decay;
+			long decay = 255 / real_to_long((real)g_510c54->field_2_3 * 0.25f);
 			long i;
-
-			__asm
-			{
-				fld quarter_second
-				fistp rounded
-			}
-			decay = 255 / rounded;
 
 			i = 0;
 			do
@@ -258,18 +250,13 @@ void function_154220(real x, short seconds, real y, real z)
 	s_game_time_globals *time = g_510c54;
 	s_game_speed *speed;
 	real scaled;
-	long ticks;
 
 	g_4e8c28.x = x;
 	g_4e8c28.y = y;
 	g_4e8c28.z = z;
 	scaled = (real)seconds * (1.0f / 30.0f);
 	scaled = scaled * (real)time->field_2_3;
-	__asm
-	{
-		fld scaled
-		fistp ticks
-	}
+	long ticks = real_to_long(scaled);
 	speed = g_510c5c;
 	speed->duration = (short)ticks;
 	speed->reverse = false;
@@ -283,18 +270,13 @@ void function_1542a0(short seconds, real x, real y, real z)
 	s_game_time_globals *time = g_510c54;
 	s_game_speed *speed;
 	real scaled;
-	long ticks;
 
 	g_4e8c28.x = x;
 	g_4e8c28.y = y;
 	g_4e8c28.z = z;
 	scaled = (real)seconds * (1.0f / 30.0f);
 	scaled = scaled * (real)time->field_2_3;
-	__asm
-	{
-		fld scaled
-		fistp ticks
-	}
+	long ticks = real_to_long(scaled);
 	speed = g_510c5c;
 	speed->duration = (short)ticks;
 	speed->reverse = true;
@@ -492,20 +474,12 @@ void function_154df0(long index, s_speed_bounds *bounds, s_speed_slot *slot, vec
 void function_155240(s_speed_values *values, s_speed_slot *slot, real priority)
 {
 	s_game_time_globals *time = g_510c54;
-	real scaled;
-	long ticks;
 
 	if (values->value[0] > time->rate * (real)slot->timer82 || priority > slot->priority98 || (priority >= slot->priority98 && values->value[0] > time->rate * (real)slot->timer82))
 	{
 		slot->values50 = *values;
 		slot->priority98 = priority;
-		scaled = (real)time->field_2_3 * slot->values50.value[0];
-		__asm
-		{
-			fld scaled
-			fistp ticks
-		}
-		slot->timer82 = (short)ticks;
+		slot->timer82 = (short)real_to_long((real)time->field_2_3 * slot->values50.value[0]);
 		slot->flags |= 4;
 	}
 }

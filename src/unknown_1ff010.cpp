@@ -1,6 +1,8 @@
 #include <string.h>
 // @flags /O2 /arch:SSE /Gr
 #include "unknown_11c920.h"
+#include "squads.h"
+#include "player_queries.h"
 #include "slot_handler.h"
 #include "unknown_0259d0.h"
 #include "unknown_1e3920.h"
@@ -295,7 +297,7 @@ bool function_1ff7d0(long actor_index, point3f const *point, real enemy_radius, 
 		{
 			if (enemy_squared > request.squared_distance)
 			{
-				long perception_index = *(long *)other->unknown01c;
+				long perception_index = ((s_actor_datum *)other)->perception_index;
 				if (perception_index != NONE)
 					count += *(short *)((byte *)perception_get(perception_index) + 0x14);
 				else
@@ -315,15 +317,15 @@ bool function_1ff7d0(long actor_index, point3f const *point, real enemy_radius, 
 		player_cursor.data = g_4e8c24;
 		player_cursor.index = NONE;
 		player_cursor.datum_index = NONE;
-		byte *player;
-		while ((player = data_iterator_next_inlined(&player_cursor)) != NULL)
+		s_player_datum *player;
+		while ((player = (s_player_datum *)data_iterator_next_inlined(&player_cursor)) != NULL)
 		{
-			long object_index = *(long *)(player + 0x2c);
+			long object_index = player->unit_index;
 			if (object_index != NONE)
 			{
-				s_moving_object *object = moving_object_get(object_index);
+				s_slot_object_view *object = object_get(object_index);
 				vector3f delta;
-				vector3d_from_points3d(point, (point3f const *)((byte *)object + 0x30), &delta);
+				vector3d_from_points3d(point, &object->unknown030, &delta);
 				real distance_i = delta.i;
 				real distance_j = delta.j;
 				real distance_k = delta.k;

@@ -189,7 +189,6 @@ void function_1b0540(long actor_index, s_follow_search_state *state)
 
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra);
 
-#pragma inline_depth(0)
 // @retail 0x1b0020
 void __stdcall function_1b0020(long actor_index, s_slot *slot)
 {
@@ -209,18 +208,10 @@ void __stdcall function_1b0020(long actor_index, s_slot *slot)
             dword *local_0 = &g_4e7408->unknown0;
             *local_0 = 1664525 * *local_0 + 1013904223;
             real local_1 = (real)(*local_0 >> 16) * (1.f / 65535.f);
-            real local_2 = (0.5f + (1.5f - 0.5f) * local_1) * g_510c54->field_2_3;
-            long local_3;
-            __asm
-            {
-                fld local_2
-                fistp local_3
-            }
-            *(short *)((byte *)slot + 0x22) = (short)local_3;
+            *(short *)((byte *)slot + 0x22) = (short)real_to_long((0.5f + (1.5f - 0.5f) * local_1) * g_510c54->field_2_3);
         }
     }
 }
-#pragma inline_depth()
 
 short __stdcall function_272af0(s_match_globals *arg_0, point3f const *arg_1);
 void function_1e3b00(long arg_0, long arg_1, point3f const *arg_2,
