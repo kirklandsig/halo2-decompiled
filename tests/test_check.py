@@ -532,6 +532,13 @@ def test_a_global_named_for_its_retail_address_must_be_at_it(decorated):
     assert found(0x402004, 0x4e0308)[4] == (decorated, 4)
 
 
+def test_a_listed_global_must_be_at_its_address():
+    named = TARGET_MAP.replace('?g_4e0300@@3PAJA', '?g_players@@3PAJA')
+    found = Targets(Identity(LinkMap(named), {}, [CALLEE]), OUR_DATA, RETAIL_DATA, {'g_players': 0x4e0300}).absolute
+    assert found(0x402004, 0x4e0304)[:2] == ('verified', None)
+    assert found(0x402004, 0x4e0308)[0] == 'differs' and found(0x402004, 0x4e0308)[3] == 0x4e0304
+
+
 def test_a_global_named_otherwise_is_unverified():
     assert targets(TARGET_MAP.replace('?g_4e0300@@3PAJA', '?g_4e0300x@@3PAJA')).absolute(
         0x402004, 0x4e0304)[:2] == ('unverified', 'named global')

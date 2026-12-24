@@ -63,6 +63,7 @@ from capstone import CS_ARCH_X86, CS_MODE_32, Cs
 import build
 import reduced
 from check_reports import compare_reports
+from global_names import global_address, read_globals
 from inventory import HAVOK, check_retail, in_scope_owner, read_rows, write_rows
 from linkmap import _number, plain_name
 from xbe import FUNCTIONS_CSV, ROOT, Xbe, retail_xbe_path
@@ -339,8 +340,6 @@ class Identity:
         return 'unverified'
 
 
-# a global named for its retail address, by its plain name's last component
-ADDRESSED_GLOBAL = re.compile(r'g_([0-9a-f]{5,8})')
 # the compiler's literal-pool constants: a string literal, narrow (_0) or wide
 # (_1), then its size in bytes; a floating-point constant, then its bytes in hex
 STRING_LITERAL = re.compile(r'\?\?_C@_[01](\d|[A-P]+@)')
@@ -385,8 +384,8 @@ class Targets:
     inside one of our map symbols, at some offset into it:
     - a marked function (Identity.address_of): retail's field must hold the
       marker's address plus that offset;
-    - a global named for its retail address (g_<hex>): that address plus the
-      offset;
+    - a global that config/globals.csv lists or that is named for its retail
+      address (g_<hex>): that address plus the offset;
     - a literal-pool constant (literal_size): retail must hold the constant's
       bytes where its field points, less the offset.
     Each rule makes the field verified or different; any other symbol leaves
@@ -405,15 +404,15 @@ class Targets:
     differing field keeps a function whose bytes match from matching
     (settle_statuses); an unverified one does not."""
 
-    def __init__(self, identity, image, retail):
+    def __init__(self, identity, image, retail, globals_table=None):
         self.identity, self.image, self.retail = identity, image, retail
+        self.globals = read_globals() if globals_table is None else globals_table
 
     def retail_address(self, symbol):
-        """Where its marker or its name (g_<hex>) puts a symbol in retail, else None."""
+        """Where its marker, config/globals.csv or its name (g_<hex>) puts a symbol in retail, else None."""
         if symbol.name in self.identity.address_of:
             return self.identity.address_of[symbol.name]
-        m = ADDRESSED_GLOBAL.fullmatch(plain_name(symbol.name).rpartition('::')[2])
-        return int(m.group(1), 16) if m else None
+        return global_address(plain_name(symbol.name).rpartition('::')[2], self.globals)
 
     def size(self, symbol):
         """A symbol's size where its marker's row, its name or its type gives it, else None."""

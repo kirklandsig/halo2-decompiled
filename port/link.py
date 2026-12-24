@@ -611,6 +611,7 @@ def load_probe():
         return None
 
 
+@functools.lru_cache(maxsize=None)
 def load_inside():
     """port/link/inside.py as a module (the names inside another object)."""
     path = ROOT / "port" / "link" / "inside.py"
@@ -1201,16 +1202,21 @@ def reach_rows(commands, out, jobs):
     return rows, "; ".join(p.stderr.strip().splitlines())
 
 
-GAME_ADDRESS_RE = re.compile(r"\?g_([0-9a-f]{6})@@")
+def game_address(name):
+    """(a global's plain name, where the console's image has it) from its
+    name in an object, or None (inside.py, address_said)."""
+    m = re.match(r"\?(g_\w+)@@", name)
+    said = load_inside().address_said(m.group(1)) if m else None
+    return (m.group(1), said[1]) if said and not said[0] else None
 
 
 def after_global(dsyms, name, size, reached):
     """What an image keeps in the bytes past a global that code reaches:
     (True, text) when each variable there is as far from it as the game's
-    own addresses (g_<address>) put them, (False, text) when one is not or
+    own addresses (config/globals.csv, g_<address>) put them, (False, text) when one is not or
     when nothing has a place there. dsyms: data_symbols with object names."""
     here = [a for a, _, n in dsyms if n == name]
-    own = GAME_ADDRESS_RE.match(name)
+    own = game_address(name)
     if not here:
         return False, "not in the image"
     start, end = (reached, 0) if reached < 0 else (size, reached)
@@ -1219,10 +1225,10 @@ def after_global(dsyms, name, size, reached):
         off = a - here[0]
         if n == name or off >= end or off + max(n_size, 1) <= start:
             continue
-        m = GAME_ADDRESS_RE.match(n)
-        kept = bool(m and own and int(m.group(1), 16) - int(own.group(1), 16) == off)
+        m = game_address(n)
+        kept = bool(m and own and m[1] - own[1] == off)
         same = same and kept
-        seen.append("%s at %+d%s" % (name_parts(n, n)[0] if not m else "g_" + m.group(1), off,
+        seen.append("%s at %+d%s" % (name_parts(n, n)[0] if not m else m[0], off,
                                      "" if kept else " (not its place in the game)"))
     if not seen:
         return False, "nothing of the program's"
@@ -5725,7 +5731,7 @@ def script_globals(image):
         parts = line.split()
         if len(parts) != 3 or parts[1] not in "BbDdGgSs":
             continue
-        m = re.match(r"^\??(g_[0-9a-f]{6})(?:$|[^\w])", parts[2])
+        m = re.match(r"^\??(g_\w+?)(?:$|@@|[^\w])", parts[2])
         if m and (m.group(1) in SCRIPT_GLOBALS or m.group(1) == SCENARIO_GLOBAL):
             got[m.group(1)] = int(parts[0], 16)
     return got if all(n in got for n in SCRIPT_GLOBALS) else {}

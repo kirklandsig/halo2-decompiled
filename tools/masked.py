@@ -10,8 +10,8 @@ This reads the retail XBE and src/, builds nothing, and reports:
   source writes 0.01f where retail has 0.1f * 0.1f, one float step above);
 - strings: a C string of four or more characters that retail's code refers
   to, which is not a string literal in src/ or include/ and not a
-  g_<address> global at that address;
-- scripts: the fields of every s_hs_builtin_signature g_<address> initializer (a
+  global at that address (config/globals.csv, or a name g_<address>);
+- scripts: the fields of every s_hs_builtin_signature initializer whose address is known (a
   script function definition) against retail's data at that address.
 
 A function's source is the text from its @retail marker to the first line
@@ -30,6 +30,7 @@ import sys
 
 from capstone import CS_ARCH_X86, CS_MODE_32, Cs, x86
 
+from global_names import global_address, read_globals
 from inventory import read_rows
 from xbe import FUNCTIONS_CSV, ROOT, load, retail_xbe_path
 
@@ -47,7 +48,7 @@ _FLOAT_OPS = {'movss', 'addss', 'subss', 'mulss', 'divss', 'comiss', 'ucomiss',
               'maxss', 'minss', 'sqrtss', 'cvtss2sd', 'cvttss2si', 'cvtss2si',
               'rcpss', 'rsqrtss', 'fld', 'fadd', 'fsub', 'fsubr', 'fmul', 'fdiv',
               'fdivr', 'fcom', 'fcomp'}
-_SCRIPT = re.compile(r's_hs_builtin_signature\s+const\s+g_([0-9a-f]+)\s*=\s*\{(.*?)\};', re.S)
+_SCRIPT = re.compile(r's_hs_builtin_signature\s+const\s+(g_\w+)\s*=\s*\{(.*?)\};', re.S)
 
 
 def f32(value):
@@ -302,7 +303,8 @@ def main(argv=None):
         rel = os.path.relpath(p, ROOT).replace(os.sep, '/')
         for va, item in bodies(rel, texts[p]).items():
             found.setdefault(va, item)
-    named = {int(a, 16) for t in texts.values() for a in re.findall(r'\bg_([0-9a-f]{5,8})\b', t)}
+    table = read_globals()
+    named = {global_address(n, table) for t in texts.values() for n in re.findall(r'\bg_\w+', t)}
     every_string = set().union(*(strings(t) for t in texts.values()))
     listed = 0
     for va, (path, line, body) in sorted(found.items()):
@@ -341,12 +343,12 @@ def main(argv=None):
         for p in paths:
             rel = os.path.relpath(p, ROOT).replace(os.sep, '/')
             for m in _SCRIPT.finditer(texts[p]):
-                fields = split_top(m.group(2))
-                if len(fields) < 5:
+                fields, at = split_top(m.group(2)), global_address(m.group(1), table)
+                if len(fields) < 5 or at is None:
                     continue
-                for field, source, retail in script_differences(fields, int(m.group(1), 16), image, types, functions):
+                for field, source, retail in script_differences(fields, at, image, types, functions):
                     line = texts[p].count('\n', 0, m.start()) + 1
-                    print(f'script g_{m.group(1)} {rel}:{line}: {field}: the source has {source}, retail {retail}')
+                    print(f'script {m.group(1)} {rel}:{line}: {field}: the source has {source}, retail {retail}')
                     listed += 1
     print(f'{listed} listed')
     return 1 if listed else 0
