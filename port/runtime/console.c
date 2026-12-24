@@ -290,12 +290,20 @@ struct port_fpu_stack
 	int depth;
 };
 
-static __thread struct port_fpu_stack port_fpu_stack_of_thread __attribute__((aligned(16)));
+/* Windows places a thread's variables at 4 or 8 bytes, whatever they ask
+   for, and fxsave faults off 16: the stack takes its own place in room for
+   it. */
+static __thread unsigned char port_fpu_room[sizeof(struct port_fpu_stack) + 15];
+
+static struct port_fpu_stack *port_fpu_own(void)
+{
+	return (struct port_fpu_stack *)(((uintptr_t)port_fpu_room + 15) & ~(uintptr_t)15);
+}
 
 PORT_EXPORT(XSaveFloatingPointStateForDpc, "_XSaveFloatingPointStateForDpc@0");
 void WINAPI port_XSaveFloatingPointStateForDpc(void)
 {
-	struct port_fpu_stack *stack = &port_fpu_stack_of_thread;
+	struct port_fpu_stack *stack = port_fpu_own();
 	if (stack->depth < PORT_FPU_DEPTH)
 		__asm__ __volatile__("fxsave %0" : "=m"(stack->states[stack->depth]));
 	stack->depth++;
@@ -304,7 +312,7 @@ void WINAPI port_XSaveFloatingPointStateForDpc(void)
 PORT_EXPORT(XRestoreFloatingPointStateForDpc, "_XRestoreFloatingPointStateForDpc@0");
 void WINAPI port_XRestoreFloatingPointStateForDpc(void)
 {
-	struct port_fpu_stack *stack = &port_fpu_stack_of_thread;
+	struct port_fpu_stack *stack = port_fpu_own();
 	if (stack->depth == 0)
 		return;
 	stack->depth--;
