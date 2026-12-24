@@ -1195,7 +1195,6 @@ void function_259e70(long cs_index)
 #define cs_point_set_get(set_index) \
 	(&((s_cs_scenario_view *)g_4e0350)->script_data->point_sets[(set_index)])
 
-#pragma inline_depth(0)
 // @retail 0x259ec0
 bool function_259ec0(long actor_index, long cs_index)
 {
@@ -1280,7 +1279,6 @@ bool function_259ec0(long actor_index, long cs_index)
 	}
 	return result;
 }
-#pragma inline_depth(255)
 
 // @retail 0x25aa10
 void function_25aa10(long actor_index, long object_index)
@@ -1643,7 +1641,6 @@ short function_cccd0(long unit_index, short grenade_type, short delta);
 bool function_1fb360(long unit_index, short recording_index, long flags);
 void function_b7360(long object_index);
 
-#pragma inline_depth(2)
 // The command fields are read through `command` and the two reference validations through the datum
 // itself: retail reloads the reference after each validation call instead of keeping it across.
 // HELD (needs the owner's OK): the datum's command fields as one `s_cs_order command;` member read as
@@ -1907,7 +1904,6 @@ short __stdcall function_258cf0(long arg_0, long arg_1, s_cs_state *arg_2, long 
 	}
 	return 2;
 }
-#pragma inline_depth(255)
 
 // @retail 0x25aba0
 void function_25aba0(long actor_index)

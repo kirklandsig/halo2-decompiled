@@ -2,6 +2,7 @@
 /* SCENERY.CPP: the scenery object type (its definition is at 0x467ff0) */
 
 #include "unknown_11c920.h"
+#include "x87_round.h"
 #include "globals.h"
 #include "unknown_1428b0.h"
 #include "unknown_1dacb0.h"
@@ -103,17 +104,6 @@ struct s_scenery_animation_state
 	byte unknown60[8];
 	long graph_tag_index;
 };
-
-static inline long real_to_long(real value)
-{
-	long result;
-	__asm
-	{
-		fld value
-		fistp result
-	}
-	return result;
-}
 
 /* g_4e0344: the structure bsp's entries (the first of the array at +0x84
    has a count at +0x58 and 12 byte entries at +0x5c) */
@@ -285,11 +275,7 @@ long function_10a460(long object_index)
 					if (channel->graph_tag_index != NONE && channel->animation_id.index != NONE)
 						time = channel->frame_position * (1.0f / 30.0f);
 					remaining = ((real)animation->frame_count * (1.0f / 30.0f) - time) * 30.0f;
-					__asm
-					{
-						fld remaining
-						fistp frames
-					}
+					frames = real_to_long(remaining);
 					result = ((short)frames - 2 > 0) ? (short)frames - 2 : 0;
 				}
 			}

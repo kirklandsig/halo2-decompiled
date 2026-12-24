@@ -107,8 +107,7 @@ void c_object_type_definition::v11(long a, long b, long c)
 // @retail 0xa3b90
 void c_turret_entity_definition::v12(long a, s_entity_info *info, long c, s_bitstream *stream)
 {
-	c_turret_entity_definition *volatile self = this;
-	function_a6660(info, stream);
+	function_a6660(info, stream, this);
 	if (stream->size_in_bytes * 8 - stream->bit_position >= 1 && info->identifier != NONE)
 	{
 		stream->data[stream->bit_position / 8] |= (byte)(1 << (stream->bit_position % 8));
@@ -123,8 +122,7 @@ void c_turret_entity_definition::v12(long a, s_entity_info *info, long c, s_bits
 // @retail 0xa3c00
 bool c_turret_entity_definition::v13(long a, s_entity_info *info, s_bitstream *stream)
 {
-    c_turret_entity_definition const *volatile unused_this = this;
-	bool valid = function_a6810(info, stream);
+	bool valid = function_a6810(info, stream, this);
 	if (function_1957d0(stream))
 	{
 		long index = function_1959c0(stream, 10);
@@ -155,8 +153,7 @@ bool c_object_type_definition::v14(long a1, long a2, long a3, long a4, long a5, 
 // @retail 0xa0960
 bool c_object_type_definition::v15(long a, long b, long c, long d, s_bitstream *stream)
 {
-	c_object_type_definition const *volatile saved_definition = this;
-	if (function_a6d50(b, d, stream) && stream->bit_position <= stream->size_in_bytes * 8)
+	if (function_a6d50(b, d, stream, this) && stream->bit_position <= stream->size_in_bytes * 8)
 	{
 		return true;
 	}
@@ -166,8 +163,7 @@ bool c_object_type_definition::v15(long a, long b, long c, long d, s_bitstream *
 // @retail 0xa3d10
 bool c_object_type_definition::v16(long a, long b, long c)
 {
-	c_object_type_definition *volatile definition = this;
-	return function_a7180(a, b);
+	return function_a7180(a, b, this);
 }
 
 // @retail 0xa4870
@@ -185,11 +181,9 @@ void c_object_type_definition::v18(s_entity *entity, long b, s_entity_state *sta
 // @retail 0xa07b0
 bool c_object_type_definition::v19(long a, long b, long c, s_entity_data *data)
 {
-    c_object_type_definition *volatile self = this;
-    (void)&self;
 	bool result = false;
 	memset(data, 0, sizeof(s_entity_data));
-	if (function_a5bd0((s_entity_info const *)b, (s_z_initial_state *)data))
+	if (function_a5bd0((s_entity_info const *)b, (s_z_initial_state *)data, this))
 	{
 		result = true;
 	}
@@ -793,12 +787,9 @@ __declspec(noinline) bool function_a0640(c_object_type_definition *definition, l
 // @retail 0xa0640
 bool function_a0640(c_object_type_definition *definition, long a, long *flags, long state, s_bitstream *stream)
 {
- // Keep the two unused parameters in their retail stack slots.
- c_object_type_definition *const *definition_reference = &definition;
  long const *a_reference = &a;
- (void)*definition_reference;
  (void)*a_reference;
- bool result = function_a6d50((long)flags, state, stream);
+ bool result = function_a6d50((long)flags, state, stream, definition);
  if (function_1957d0(stream))
  {
   *(bool *)(state + 0x90) = function_1957d0(stream);
@@ -817,8 +808,7 @@ bool c_item_type::v15(long a, long b, long c, long d, s_bitstream *stream)
 // @retail 0xa1350
 bool c_projectile_type::v15(long a, long b, long c, long d, s_bitstream *stream)
 {
- c_object_type_definition *volatile definition = this;
- bool result = function_a6d50(b, d, stream);
+ bool result = function_a6d50(b, d, stream, this);
  if (function_1957d0(stream))
  {
   *(bool *)(d + 0x90) = function_1957d0(stream);
@@ -841,8 +831,7 @@ PRIVATE inline real z_read_object_fraction(s_bitstream *stream, long bits, long 
 // @retail 0xa4320
 bool c_device_type::v15(long a, long b, long c, long d, s_bitstream *stream)
 {
- c_object_type_definition *volatile definition = this;
- bool result = function_a6d50(b, d, stream);
+ bool result = function_a6d50(b, d, stream, this);
  if (function_1957d0(stream))
  {
   *(real *)(d + 0x90) = z_read_object_fraction(stream, 14, 16383);
@@ -935,14 +924,7 @@ bool c_projectile_type::v14(long a1, long a2, long a3, long a4, long a5, long a6
 
 PRIVATE inline void z_write_device_fraction(s_bitstream *stream, real value)
 {
- real scaled = value * 16383.0f;
- long quantized;
- __asm
- {
-  fld scaled
-  fistp quantized
- }
- function_195720(stream, quantized, 14);
+ function_195720(stream, real_to_long(value * 16383.0f), 14);
 }
 
 // @retail 0xa41b0
@@ -976,8 +958,7 @@ bool c_device_type::v14(long a1, long a2, long a3, long a4, long a5, long a6, lo
 // @retail 0xa4170
 bool c_item_type::v13(long a, s_entity_info *info, s_bitstream *stream)
 {
- c_object_type_definition const *volatile definition = this;
- bool valid = function_a6810(info, stream);
+ bool valid = function_a6810(info, stream, this);
  if (stream->bit_position <= (stream->size_in_bytes << 3) && valid)
   return true;
  return false;
@@ -986,8 +967,7 @@ bool c_item_type::v13(long a, s_entity_info *info, s_bitstream *stream)
 // @retail 0xa23a0
 bool c_weapon_type::v13(long a, s_entity_info *info, s_bitstream *stream)
 {
- c_object_type_definition const *volatile definition = this;
- bool valid = function_a6810(info, stream);
+ bool valid = function_a6810(info, stream, this);
  valid = stream->bit_position <= (stream->size_in_bytes << 3) && valid;
  if (stream->bit_position <= (stream->size_in_bytes << 3) && valid)
   return true;
@@ -1063,8 +1043,7 @@ void c_projectile_type::v31(long a, long b, long c, long d)
 // @retail 0xa27f0
 bool c_weapon_type::v16(long a, long b, long c)
 {
- c_object_type_definition *volatile definition = this;
- bool result = function_a7180(a, b) &&
+ bool result = function_a7180(a, b, this) &&
   fabs(*(real const *)(b + 0x9c) - *(real const *)(a + 0x9c)) < 0.007936508394777775f;
  *(real *)(b + 0x9c) = 0.0f;
  *(real *)(a + 0x9c) = 0.0f;
@@ -1085,8 +1064,7 @@ void c_device_type::v31(long a, long b, long c, long d)
 // @retail 0xa4410
 bool c_device_type::v16(long a, long b, long c)
 {
- c_object_type_definition *volatile definition = this;
- bool result = function_a7180(a, b) &&
+ bool result = function_a7180(a, b, this) &&
   fabs(*(real const *)(b + 0x90) - *(real const *)(a + 0x90)) < 6.103888154029846e-05f;
  *(real *)(b + 0x90) = 0.0f;
  *(real *)(a + 0x90) = 0.0f;
@@ -1191,8 +1169,7 @@ void c_weapon_type::v31(long a, long b, long c, long d)
 // @retail 0xa1120
 bool c_projectile_type::v13(long a, s_entity_info *info, s_bitstream *stream)
 {
-    c_object_type_definition const *volatile definition = this;
-    bool valid = (unsigned char)function_a6810(info, stream) != 0;
+    bool valid = (unsigned char)function_a6810(info, stream, this) != 0;
     long *fields = (long *)info->vehicle_data;
     if (function_1957d0(stream))
     {
@@ -1225,26 +1202,21 @@ bool c_projectile_type::v13(long a, s_entity_info *info, s_bitstream *stream)
 
 
 struct s_z_initial_state;
-void __stdcall function_a6660(s_entity_info const *, s_bitstream *);
-bool function_a5bd0(s_entity_info const *, s_z_initial_state *);
-
 // @retail 0xa3db0
 bool c_device_type::v19(long a, long info, long c, s_entity_data *data)
 {
-    c_device_type *volatile self = this;
     memset(data, 0, 0x98);
     bool result = false;
-    if (function_a5bd0((s_entity_info *)info, (s_z_initial_state *)data)) result = true;
+    if (function_a5bd0((s_entity_info *)info, (s_z_initial_state *)data, this)) result = true;
     return result;
 }
 
 // @retail 0xa02a0
 bool c_item_type::v19(long a, long info, long c, s_entity_data *data)
 {
-    c_item_type *volatile self = this;
     memset(data, 0, 0x94);
     bool result = false;
-    if (function_a5bd0((s_entity_info *)info, (s_z_initial_state *)data))
+    if (function_a5bd0((s_entity_info *)info, (s_z_initial_state *)data, this))
     {
         ((byte *)data)[0x90] = 0;
         result = true;
@@ -1255,11 +1227,10 @@ bool c_item_type::v19(long a, long info, long c, s_entity_data *data)
 // @retail 0xa1f10
 bool c_weapon_type::v19(long a, long info, long c, s_entity_data *data)
 {
-    c_weapon_type *volatile self = this;
     memset(data, 0, 0xa0);
     memset(data, 0, 0x94);
     bool result = false;
-    if (function_a5bd0((s_entity_info *)info, (s_z_initial_state *)data))
+    if (function_a5bd0((s_entity_info *)info, (s_z_initial_state *)data, this))
     {
         ((byte *)data)[0x90] = 0;
         ((byte *)data)[0x94] = 0;
@@ -1272,8 +1243,7 @@ bool c_weapon_type::v19(long a, long info, long c, s_entity_data *data)
 // @retail 0xa2380
 void c_item_type::v12(long a, s_entity_info *info, long c, s_bitstream *stream)
 {
-    c_item_type *volatile self = this;
-    function_a6660(info, stream);
+    function_a6660(info, stream, this);
 }
 
 
@@ -1281,8 +1251,7 @@ void c_item_type::v12(long a, s_entity_info *info, long c, s_bitstream *stream)
 // @retail 0xa0f50
 void c_projectile_type::v12(long a, s_entity_info *info, long c, s_bitstream *stream)
 {
-    c_projectile_type *volatile self = this;
-    function_a6660(info, stream);
+    function_a6660(info, stream, this);
     byte const *data = (byte const *)info;
     stream_write_bit(stream, *(long const *)(data + 0x10) != NONE);
     long first = *(long const *)(data + 0x10);
@@ -1304,9 +1273,8 @@ void c_projectile_type::v12(long a, s_entity_info *info, long c, s_bitstream *st
 // @retail 0xa0350
 long c_item_type::v29(long a, s_entity_info *info, long *flags, long size, long state)
 {
-    c_item_type *volatile self = this;
     byte creation[0xc4];
-    function_a5d90(creation, info, flags, state);
+    function_a5d90(creation, info, flags, state, this);
     long index;
     if (info->field0 != NONE) index = function_a73b0(info);
     else index = function_b7b40(creation);
@@ -1317,9 +1285,8 @@ long c_item_type::v29(long a, s_entity_info *info, long *flags, long size, long 
 // @retail 0xa3eb0
 long c_device_type::v29(long a, s_entity_info *info, long *flags, long size, long state)
 {
-    c_device_type *volatile self = this;
     byte creation[0xc4];
-    function_a5d90(creation, info, flags, state);
+    function_a5d90(creation, info, flags, state, this);
     long index;
     if (info->field0 != NONE) index = function_a73b0(info);
     else index = function_b7b40(creation);
@@ -1349,9 +1316,8 @@ void function_0bfe20(dword *flags, long bit, bool value);
 // @retail 0xa0c50
 long c_projectile_type::v29(long a, s_entity_info *info, long *flags, long size, long state)
 {
-    c_projectile_type *volatile self = this;
     byte creation[0xc4];
-    function_a5d90(creation, info, flags, state);
+    function_a5d90(creation, info, flags, state, this);
     byte *fields = (byte *)info;
     if (*(long *)(fields + 0x10) != NONE)
     {

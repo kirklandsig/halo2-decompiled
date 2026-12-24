@@ -90,7 +90,6 @@ bool function_1dde10(s_bsp3d const *bsp, short count, dword const *mask,
 // @retail 0xbf510
 bool function_bf510(long object_index, s_location *location)
 {
-    (void)&object_index;
     s_1de2c2 hits;
     byte *object = (byte *)((s_object_header_0bbf40 *)g_4e0300->data)[object_index & 0xffff].object;
     point3f const *centre = (point3f const *)(object + 0x40);
@@ -919,11 +918,6 @@ long __stdcall function_c1720(long object_index, byte remove, byte add);
 // @retail 0xbef30
 void __stdcall function_bef30(long object_index, long remove, long add, long siblings, bool own_flags)
 {
-    (void)&object_index;
-    (void)&remove;
-    (void)&add;
-    (void)&siblings;
-    (void)&own_flags;
     do
     {
         s_light_tree_header_ab *header = &((s_light_tree_header_ab *)g_4e0300->data)[object_index & 0xffff];
@@ -969,7 +963,6 @@ void __stdcall function_bef30(long object_index, long remove, long add, long sib
 // @retail 0xbc820
 void __stdcall function_bc820(long object_index)
 {
-    (void)&object_index;
     dword mask[8];
     s_post_physics_header_ab *header = &((s_post_physics_header_ab *)g_4e0300->data)[object_index & 0xffff];
     s_post_physics_object_ab *object = header->object;

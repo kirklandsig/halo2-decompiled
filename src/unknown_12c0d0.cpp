@@ -973,8 +973,6 @@ bool function_12d5a0(s_bitmap_data *arg_0, long arg_1, bool arg_2, bool arg_3, l
 bool function_120ce0(long arg_0, long arg_1);
 void function_125d60(void);
 
-extern "C" void _ReadWriteBarrier(void);
-#pragma intrinsic(_ReadWriteBarrier)
 // @retail 0x12c990
 D3DTexture *function_12c990(s_bitmap_data *arg_0, long arg_1, bool arg_2, bool arg_3, bool arg_4, long arg_5, bool *arg_6, bool *arg_7)
 {
@@ -1022,7 +1020,6 @@ D3DTexture *function_12c990(s_bitmap_data *arg_0, long arg_1, bool arg_2, bool a
 	}
 	return local_0;
 }
-#pragma function(_ReadWriteBarrier)
 
 // @retail 0x12cb80
 bool function_12cb80(s_bitmap_data *arg_0)

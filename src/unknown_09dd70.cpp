@@ -47,10 +47,9 @@ struct s_9d360
 // @retail 0x9eac0
 bool c_unit_type::v16(long arg_0, long arg_1, long arg_2)
 {
-    c_unit_type *volatile local_4 = this;
     s_9d360 *local_0 = (s_9d360 *)arg_0;
     s_9d360 *local_1 = (s_9d360 *)arg_1;
-    bool local_2 = function_a7180(arg_0, arg_1) && local_0->field_9c.quantized_equal(&local_1->field_9c);
+    bool local_2 = function_a7180(arg_0, arg_1, this) && local_0->field_9c.quantized_equal(&local_1->field_9c);
     local_1->field_9c = *g_4687a4;
     local_0->field_9c = *g_4687a4;
     long local_3 = 0;
@@ -73,8 +72,7 @@ bool c_unit_type::v16(long arg_0, long arg_1, long arg_2)
 // @retail 0x9de20
 bool c_unit_type::v13(long arg_0, s_entity_info *arg_1, s_bitstream *arg_2)
 {
-    c_unit_type *volatile local_3 = this;
-    bool local_0 = function_a6810(arg_1, arg_2);
+    bool local_0 = function_a6810(arg_1, arg_2, this);
     bool local_1 = function_7efa0(arg_2, (s_player_appearance *)((byte *)arg_1 + 0x10));
     short *local_2 = (short *)((byte *)arg_1 + 0x20);
     if (function_1957d0(arg_2))
@@ -89,8 +87,7 @@ bool c_unit_type::v13(long arg_0, s_entity_info *arg_1, s_bitstream *arg_2)
 // @retail 0x9dd70
 void c_unit_type::v12(long arg_0, s_entity_info *arg_1, long arg_2, s_bitstream *arg_3)
 {
-    c_unit_type *volatile local_1 = this;
-    function_a6660(arg_1, arg_3);
+    function_a6660(arg_1, arg_3, this);
     function_7ee10(arg_3, (s_player_appearance const *)((byte *)arg_1 + 0x10));
     if ((arg_3->size_in_bytes << 3) - arg_3->bit_position >= 1 && *(short *)((byte *)arg_1 + 0x20) != -1)
         arg_3->data[arg_3->bit_position / 8] |= (byte)(1 << (arg_3->bit_position % 8));
@@ -103,11 +100,10 @@ void c_unit_type::v12(long arg_0, s_entity_info *arg_1, long arg_2, s_bitstream 
 // @retail 0x9d360
 bool c_unit_type::v19(long arg_0, long arg_1, long arg_2, s_entity_data *arg_3)
 {
-    c_unit_type *volatile local_6 = this;
     bool local_0 = false;
     s_9d360 *local_1 = (s_9d360 *)arg_3;
     memset(local_1, 0, sizeof(*local_1));
-    if (function_a5bd0((s_entity_info const *)arg_1, (s_z_initial_state *)arg_3))
+    if (function_a5bd0((s_entity_info const *)arg_1, (s_z_initial_state *)arg_3, this))
     {
         local_1->field_90 = -1;
         local_1->field_9c = local_1->field_c;
@@ -140,12 +136,11 @@ bool c_unit_type::v19(long arg_0, long arg_1, long arg_2, s_entity_data *arg_3)
 // @retail 0x9d890
 long c_unit_type::v29(long arg_0, s_entity_info *arg_1, long *arg_2, long arg_3, long arg_4)
 {
-    c_unit_type *volatile local_0 = this;
     byte local_1[0xc4];
     color3f local_2[4];
     long local_3;
     function_b7930(local_1, arg_1->definition_index, NONE, 0);
-    function_a5d90(local_1, arg_1, arg_2, arg_4);
+    function_a5d90(local_1, arg_1, arg_2, arg_4, this);
     if (function_15f330((s_player_appearance const *)((byte *)arg_1 + 0x10), *(short *)((byte *)arg_1 + 0x20), local_2))
     {
         *(dword *)(local_1 + 0x74) |= 0xf;
@@ -201,8 +196,7 @@ real __fastcall function_24f6b0(dword arg_0, vector3f *arg_1);
 // @retail 0x9e520
 bool c_unit_type::v15(long arg_0, long arg_1, long arg_2, long arg_3, s_bitstream *arg_4)
 {
-    c_unit_type *volatile local_7 = this;
-    bool local_0 = function_a6d50(arg_1, arg_3, arg_4) != 0;
+    bool local_0 = function_a6d50(arg_1, arg_3, arg_4, this) != 0;
     dword *local_1 = (dword *)arg_1;
     s_9d360 *local_2 = (s_9d360 *)arg_3;
     if (function_1957d0(arg_4))

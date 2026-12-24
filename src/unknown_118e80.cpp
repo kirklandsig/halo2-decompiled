@@ -4,6 +4,7 @@
    counterpart is 0xb9dd0 (unknown_0b58c0.cpp). */
 
 #include "unknown_11c920.h"
+#include "x87_round.h"
 #include "globals.h"
 #include "unknown_0259d0.h"
 #include <string.h>
@@ -532,8 +533,6 @@ void function_2116c0(long arg_0, long arg_1, long arg_2);
 bool function_119380(long arg_0, s_119380 *arg_1)
 {
     bool local_2 = false;
-    (void)&arg_0;
-    (void)&arg_1;
     s_forward_object *local_0 = ((s_forward_object_header *)g_4e0300->data)[arg_0 & 0xffff].object;
     s_animation_state *local_1 = (s_animation_state *)((byte *)local_0 + local_0->animation_state_offset);
     memset(arg_1, 0, sizeof(*arg_1));
@@ -901,14 +900,7 @@ long function_119c10(long arg_0)
                 function_11d180(&local_2, &local_0->up, &local_2, &local_26, &local_30);
                 function_b75a0(arg_0, &local_13, &local_2, &local_30, &local_15, false);
                 function_b93b0(local_1, arg_0, (short)local_11);
-                real local_27 = g_510c54->field_2_3 * 0.2f;
-                long local_28;
-                __asm
-                {
-                    fld local_27
-                    fistp local_28
-                }
-                *((byte *)local_0 + 0x204) = (byte)local_28;
+                *((byte *)local_0 + 0x204) = (byte)real_to_long(g_510c54->field_2_3 * 0.2f);
             }
             else
             {
@@ -1038,14 +1030,7 @@ bool __stdcall function_118700(long arg_0)
             if (!--*((char *)local_0 + 0x204))
             {
                 function_11a140(arg_0);
-                real local_16 = g_510c54->field_2_3 * 0.2f;
-                long local_17;
-                __asm
-                {
-                    fld local_16
-                    fistp local_17
-                }
-                *((char *)local_0 + 0x204) = (char)local_17;
+                *((char *)local_0 + 0x204) = (char)real_to_long(g_510c54->field_2_3 * 0.2f);
             }
             local_4 = true;
         }

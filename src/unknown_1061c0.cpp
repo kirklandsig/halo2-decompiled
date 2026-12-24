@@ -1,4 +1,5 @@
 #include "unknown_11c920.h"
+#include "x87_round.h"
 #include "unknown_0259d0.h"
 #include "globals.h"
 #include "data_array.h"
@@ -130,14 +131,7 @@ bool function_106280(long object_index, long *out_index, byte *out_entry)
 	s_game_time_globals *time = g_510c54;
 	long now = time->game_time;
 	bool result = false;
-	long ticks;
-	real r = (real)time->field_2_3;
-
-	__asm
-	{
-		fld r
-		fistp ticks
-	}
+	long ticks = real_to_long((real)time->field_2_3);
 	if (now - unit->time < ticks)
 	{
 		long other = unit->object_index194;

@@ -2,6 +2,7 @@
 /* UNKNOWN_11EED0.CPP: motion smoothing and quantization helpers */
 
 #include "unknown_11c920.h"
+#include "x87_round.h"
 #include "globals.h"
 #include "vector_products.h"
 #include "box_points.h"
@@ -221,7 +222,6 @@ void function_11f4f0(
 	do
 	{
 		real v;
-		long q;
 		real lo;
 		real hi;
 
@@ -234,12 +234,7 @@ void function_11f4f0(
 		lo = ranges[i].lo;
 		hi = ranges[i].hi;
 		v = (v - lo) / ((hi - lo) / (real)((1 << bits) - 1));
-		__asm
-		{
-			fld v
-			fistp q
-		}
-		out[i] = q;
+		out[i] = real_to_long(v);
 		i++;
 	}
 	while (i < 3);

@@ -2,6 +2,7 @@
 /* UNKNOWN_13BF00.CPP: the lifecycle callbacks of entry 53 */
 
 #include "unknown_11c920.h"
+#include "x87_round.h"
 #include "camera_storage.h"
 #include "unknown_123b30.h"
 #include "globals.h"
@@ -111,14 +112,7 @@ void __stdcall function_13c1e0(short title_index, real seconds)
 	if (i < 4)
 	{
 		data->titles[i].index = title_index;
-		real ticks = g_510c54->field_2_3 * seconds;
-		long rounded;
-		__asm
-		{
-			fld ticks
-			fistp rounded
-		}
-		data->titles[i].ticks = (short)-rounded;
+		data->titles[i].ticks = (short)-real_to_long(g_510c54->field_2_3 * seconds);
 	}
 }
 
@@ -232,18 +226,6 @@ void function_13cb50(long string_handle, real seconds)
 /* defined with its other readers in src/unknown_0167a0.cpp: one flag at 0x485ac2 */
 extern byte g_485ac2;
 
-static __forceinline short real_to_short(real value)
-{
-	long result;
-
-	__asm
-	{
-		fld value
-		fistp result
-	}
-	return (short)result;
-}
-
 static __forceinline real function_13ccf1(void)
 {
 	real result = 0.0f;
@@ -262,19 +244,19 @@ void function_13ccf0(short_rectangle2d *screen, short_rectangle2d *top_bar, shor
 	real height;
 
 	height = (real)(g_4b9dd4 - g_4b9dd0);
-	screen->left = real_to_short((real)g_4b9dd2);
-	screen->right = real_to_short((real)g_4b9dd6);
+	screen->left = (short)real_to_long((real)g_4b9dd2);
+	screen->right = (short)real_to_long((real)g_4b9dd6);
 	letterbox *= height;
-	screen->top = real_to_short((real)g_4b9dd0 + letterbox);
-	screen->bottom = real_to_short((real)g_4b9dd4 - letterbox);
-	top_bar->left = real_to_short((real)g_4b9dd2);
-	top_bar->right = real_to_short((real)g_4b9dd6);
-	top_bar->top = real_to_short((real)g_4b9dd0);
-	top_bar->bottom = real_to_short((real)g_4b9dd0 + letterbox);
-	bottom_bar->left = real_to_short((real)g_4b9dd2);
-	bottom_bar->right = real_to_short((real)g_4b9dd6);
-	bottom_bar->top = real_to_short((real)g_4b9dd4 - letterbox);
-	bottom_bar->bottom = real_to_short((real)g_4b9dd4);
+	screen->top = (short)real_to_long((real)g_4b9dd0 + letterbox);
+	screen->bottom = (short)real_to_long((real)g_4b9dd4 - letterbox);
+	top_bar->left = (short)real_to_long((real)g_4b9dd2);
+	top_bar->right = (short)real_to_long((real)g_4b9dd6);
+	top_bar->top = (short)real_to_long((real)g_4b9dd0);
+	top_bar->bottom = (short)real_to_long((real)g_4b9dd0 + letterbox);
+	bottom_bar->left = (short)real_to_long((real)g_4b9dd2);
+	bottom_bar->right = (short)real_to_long((real)g_4b9dd6);
+	bottom_bar->top = (short)real_to_long((real)g_4b9dd4 - letterbox);
+	bottom_bar->bottom = (short)real_to_long((real)g_4b9dd4);
 }
 
 /* a player profile's subtitle setting (0x1e0 bytes; s_player_profile_settings

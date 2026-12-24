@@ -102,23 +102,19 @@ PRIVATE __forceinline void function_248d91(s_particle_location_datum *arg_0, lon
 	*arg_2 = local_0;
 }
 
-#pragma inline_depth(1)
 // @retail 0x2483f0
 void function_2483f0(s_particle_emitter_datum *emitter, long *first_index, long *last_index)
 {
 	long local_0 = *(short const volatile *)&emitter->salt;
 	function_2483f1(emitter, first_index, last_index, g_51ec88, local_0);
 }
-#pragma inline_depth(255)
 
-#pragma inline_depth(1)
 // @retail 0x248d90
 void function_248d90(s_particle_location_datum *particle_location, long *first_index, long *last_index)
 {
 	long local_0 = *(short const volatile *)&particle_location->salt;
 	function_248d91(particle_location, first_index, last_index, g_51ec8c, local_0);
 }
-#pragma inline_depth(255)
 
 /* the frame a particle system is drawn in */
 struct s_particle_frame
