@@ -62,7 +62,8 @@ ITEM_RE = re.compile(r"^- \*\*(\d+)\. (.+?)\.\*\* (.+)$")
 # program that stands in for the game's)
 PAD_LIBRARY = "port_test_gamepad.dll"
 PAD_EXPORTS = {"XInputGetState": "_stand_in_state@8", "XInputSetState": "_stand_in_motors@8",
-               "XInputGetBatteryInformation": "_stand_in_battery@12"}
+               "XInputGetBatteryInformation": "_stand_in_battery@12",
+               "GetRawInputDeviceList": "_stand_in_devices@12", "GetRawInputDeviceInfoA": "_stand_in_device@16"}
 GAME_PROGRAM, GAME_STAND_IN = "halo2-port.exe", "port_test_game.exe"
 # (the check with a part that maps a file into the graphics
 # memory's second place before its first instruction, and that file's name)
@@ -394,6 +395,11 @@ CASES = [
      ["to know:Vulkan offers a graphics card: (its name is left out)."], []),
     ("no gamepad library", {"HALO2_PORT_GAMEPAD_LIBRARY": "port_no_such_library.dll"},
      ["Windows's gamepad library is not here"], ["pad"]),
+    ("no gamepad", {"PORT_PC_CHECK_PC": "pad-none"}, ["not checked:No gamepad is plugged in or switched on."], ["pad"]),
+    ("a gamepad the library does not know", {"PORT_PC_CHECK_PC": "pad-none pad-other"},
+     ["A gamepad or joystick is plugged in (054c:0ce6) that Windows's gamepad library does not know"], ["pad"]),
+    ("the same beside one that it knows", {"PORT_PC_CHECK_PC": "pad-other"},
+     ["to know:Windows also has 1 gamepad or joystick that its gamepad library does not know (054c:0ce6)."], []),
 ]
 LABELS = {"passed": "passed", "DID NOT PASS": "failed", "to know": "to know", "not checked": "not checked"}
 

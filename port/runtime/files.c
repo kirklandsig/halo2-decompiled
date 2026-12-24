@@ -1041,9 +1041,16 @@ DWORD WINAPI port_SetFilePointer(HANDLE handle, LONG distance, LONG *distance_hi
 	return (DWORD)(uint64_t)position;
 }
 
-/* a file of a save has its room with its length, as on the console: the game
-   makes a new name's file so before it deletes the old one, and goes back
-   when it cannot. (Windows gives the room itself) */
+/* A file has its room on the disk with its length, as on the console. The game
+   makes a new name's file so before it deletes the old one, and goes back when
+   it cannot; and as it starts it gives its two files for a level's checkpoints
+   their length (0x40b000 bytes, game_state_cache_files_open,
+   game_state_cache.cpp) and writes them only as a level is played. On a disk that
+   had filled up in between, a checkpoint would have no place, and a death would
+   begin the level anew. The copies of the maps (80 MB and more each) take their
+   room as they are written: a level needs a part of it, and drives.c says at
+   the start how much may still come. (Windows gives the room itself) */
+#define PORT_FILE_ROOM_AT_ONCE 0x800000
 static int port_file_reserve(struct port_file *file, off_t length)
 {
 #ifndef _WIN32
@@ -1071,7 +1078,8 @@ BOOL WINAPI port_SetEndOfFile(HANDLE handle)
 		port_position_drop(handle, file);
 		return TRUE;
 	}
-	if ((file->gathered && port_save_gathered_out(file) != 0) || position < 0 || ftruncate(file->descriptor, position) != 0 || (file->place && port_file_reserve(file, position) != 0))
+	if ((file->gathered && port_save_gathered_out(file) != 0) || position < 0 || ftruncate(file->descriptor, position) != 0 ||
+		((file->place || position <= PORT_FILE_ROOM_AT_ONCE) && port_file_reserve(file, position) != 0))
 	{
 		port_drive_fault(file->drive, errno, PORT_DRIVE_WRITE);
 		port_set_error(port_error_from_errno(errno, 1));

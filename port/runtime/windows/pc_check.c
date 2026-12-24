@@ -1676,7 +1676,8 @@ static void part_gamepads(void)
 	unsigned long (__stdcall *motors_of)(unsigned long, void *) = NULL;
 	unsigned long (__stdcall *battery_of)(unsigned long, unsigned char, void *) = NULL;
 	void *library = NULL;
-	unsigned long state[8], port, found = 0, no_motors = 0, low = 0;
+	unsigned long state[8], port, found = 0, no_motors = 0, low = 0, model = 0;
+	int others;
 	size_t i;
 	if (set && *set)
 		library = dlopen(set, RTLD_NOW);
@@ -1714,7 +1715,19 @@ static void part_gamepads(void)
 		if (low)
 			result(TO_KNOW, "The battery is low in %lu of them.", low);
 	}
-	else
+	others = port_host_other_gamepads(set && *set ? library : NULL, &model, 1);
+	if (others && found)
+		result(TO_KNOW, "Windows also has %d gamepad%s or joystick%s that its gamepad library does not know (%04lx:%04lx). The game "
+			"cannot use %s as it is, unless a program already shows it to Windows as an Xbox pad.", others, others > 1 ? "s" : "",
+			others > 1 ? "s" : "", model >> 16, model & 0xffff, others > 1 ? "one" : "it");
+	else if (others)
+	{
+		result(FAILED, "A gamepad or joystick is plugged in (%04lx:%04lx) that Windows's gamepad library does not know: the game cannot "
+			"use it as it is. The keyboard and the mouse play, and so does an Xbox pad; or a program that shows this pad to Windows "
+			"as an Xbox pad.", model >> 16, model & 0xffff);
+		needless(9);
+	}
+	else if (!found)
 	{
 		result(NOT_CHECKED, "No gamepad is plugged in or switched on. The keyboard and the mouse play too. To have a gamepad looked "
 			"at, plug it in and start this again.");
@@ -2657,16 +2670,43 @@ int __cdecl main(int count, char **words)
 #elif defined(PORT_PC_CHECK_PAD)
 
 /* the test's gamepad library: one gamepad in the first place.
-   PORT_PC_CHECK_PC has "pad-still" (its motors take no speed) or "pad-low"
-   (its battery is low) */
+   PORT_PC_CHECK_PC has "pad-still" (its motors take no speed), "pad-low"
+   (its battery is low), "pad-none" (there is none) or "pad-other" (Windows
+   has one more, which the library does not know) */
 static int pad_has(const char *word) { return getenv("PORT_PC_CHECK_PC") && strstr(getenv("PORT_PC_CHECK_PC"), word); }
 
 unsigned long __stdcall stand_in_state(unsigned long port, void *state)
 {
-	if (port)
+	if (port || pad_has("pad-none"))
 		return 1167;
 	memset(state, 0, 16);
 	return 0;
+}
+
+/* Windows's own list of input devices */
+unsigned int __stdcall stand_in_devices(void **list, unsigned int *count, unsigned int size)
+{
+	const unsigned int have = pad_has("pad-other") ? 1 : 0;
+	if (*count < have || size != 8)
+		return (unsigned int)-1;
+	if (have)
+	{
+		list[0] = (void *)1;
+		list[1] = (void *)2;
+	}
+	return have;
+}
+
+unsigned int __stdcall stand_in_device(void *device, unsigned int what, void *data, unsigned int *size)
+{
+	static const char name[] = "\\\\?\\HID#VID_054C&PID_0CE6#1";
+	static const unsigned long told[8] = {32, 2, 0x054c, 0x0ce6, 0x100, 5ul << 16 | 1};
+	const unsigned int length = what == 0x20000007 ? sizeof(name) : sizeof(told);
+	(void)device;
+	if (*size < length)
+		return (unsigned int)-1;
+	memcpy(data, what == 0x20000007 ? (const void *)name : (const void *)told, length);
+	return length;
 }
 
 unsigned long __stdcall stand_in_motors(unsigned long port, void *speeds)

@@ -25,6 +25,7 @@ extern "C" int __cdecl read(int descriptor, void *buffer, unsigned int size);
 extern "C" int __cdecl write(int descriptor, const void *buffer, unsigned int size);
 extern "C" int __cdecl ioctl(int descriptor, unsigned long request, ...);
 extern "C" int __cdecl fcntl(int descriptor, int command, ...);
+extern "C" int __cdecl stat64(const char *path, void *status);
 enum { HOST_READ_WRITE = 2, HOST_NONBLOCK = 04000, HOST_BYTES_WAITING = 0x541b /* FIONREAD */,
 	HOST_PIPE_SIZE = 1032 /* F_GETPIPE_SZ: 64 KB, or less where many pipes are open */ };
 #endif
@@ -495,6 +496,20 @@ static bool bytes_are(const char *bytes, long count, char value)
 	return true;
 }
 
+#ifdef __ELF__
+/* the bytes a new file has on the disk once its length is set, nothing written */
+static long room_of_length(long length)
+{
+	long status[32]; /* the host's struct: its count of 512-byte blocks at +0x38 */
+	HANDLE file = create("z:\\length.bin", GENERIC_READ | GENERIC_WRITE, CREATE_ALWAYS);
+	bool set = SetFilePointer(file, length, NULL, FILE_BEGIN) == (DWORD)length && SetEndOfFile(file) && GetFileSize(file, NULL) == (DWORD)length;
+	long room = set && stat64(host("z/length.bin"), status) == 0 ? status[14] * 512 : -1;
+	CloseHandle(file);
+	DeleteFileA("z:\\length.bin");
+	return room;
+}
+#endif
+
 static void positions()
 {
 	DWORD count = 77;
@@ -536,6 +551,11 @@ static void positions()
 		SetFilePointer(file, 0x5003, NULL, FILE_BEGIN) == 0x5003 && ReadFile(file, g_back, 0x4000, &count, NULL) &&
 		count == 0x9000 - 0x5003 && bytes_are(g_back, 0x9000 - 0x5003, 0);
 	TEST_CHECK("SetEndOfFile", "grows a file with zeros (the game sizes its cache files so)", end);
+#ifdef __ELF__
+	/* the room on the disk, which Windows gives with the length */
+	TEST_CHECK("SetEndOfFile", "a file for a level's checkpoints has its room on the disk before it is written", room_of_length(0x40b000) >= 0x40b000);
+	TEST_CHECK("SetEndOfFile", "a copy of a map takes its room as it is written", room_of_length(0x5000000) >= 0 && room_of_length(0x5000000) < 0x100000);
+#endif
 	SetLastError(0);
 	end = SetFilePointer(file, 0, NULL, 9) == INVALID_SET_FILE_POINTER && GetLastError() != 0;
 	TEST_CHECK("SetFilePointer", "a method it does not know fails, with an error", end);

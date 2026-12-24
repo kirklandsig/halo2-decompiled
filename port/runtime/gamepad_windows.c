@@ -72,9 +72,12 @@
    returns: Windows may leave a gamepad's motors running after the program
    that started them has ended.
 
-   Left for later: gamepads the library does not present (older pads that
-   only speak the system's general game-controller interfaces need a map
-   per model), and the guide button. */
+   Left for later: gamepads the library does not present (they speak the
+   system's general game-controller interfaces only and need a map per
+   model), and the guide button. The search says once of each such pad that
+   it cannot be used and what helps, as long as no other pad plays: with one
+   that does, it may be the same pad, shown to Windows a second time by a
+   program that makes it one the library knows. */
 
 #ifdef _WIN32
 
@@ -180,6 +183,7 @@ static pthread_mutex_t port_winpad_send_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_once_t port_winpad_once = PTHREAD_ONCE_INIT;
 
 static void *port_winpad_library;
+static int port_winpad_named; /* the library is HALO2_PORT_GAMEPAD_LIBRARY's */
 static char port_winpad_library_name[260];
 static port_winpad_get_call port_winpad_get;
 static port_winpad_set_call port_winpad_set; /* NULL: a library without motors */
@@ -364,6 +368,35 @@ static void port_winpad_search(int lost_only)
 	}
 }
 
+/* says once of each pad that Windows has and the library does not present
+   that the game cannot use it; called after a whole search */
+static void port_winpad_tell_others(void)
+{
+	static unsigned long told[8];
+	static int told_count;
+	unsigned long models[8];
+	const int most = (int)(sizeof(models) / sizeof(models[0]));
+	int number, count, i, k, playing = 0;
+	pthread_mutex_lock(&port_winpad_lock);
+	for (number = 0; number < PORT_WINPAD_COUNT; number++)
+		playing |= port_winpads[number].port >= 0;
+	pthread_mutex_unlock(&port_winpad_lock);
+	if (playing || told_count == most)
+		return;
+	count = port_host_other_gamepads(port_winpad_named ? port_winpad_library : NULL, models, most);
+	for (i = 0; i < count && i < most; i++)
+	{
+		for (k = 0; k < told_count && told[k] != models[i]; k++)
+			;
+		if (k < told_count || told_count == most)
+			continue;
+		told[told_count++] = models[i];
+		fprintf(stderr, "port runtime: gamepads: Windows has a gamepad or joystick (%04lx:%04lx) that its gamepad library does not "
+			"know, so the game cannot use it as it is. The keyboard and the mouse play, and so does an Xbox pad; or a program "
+			"that shows this pad to Windows as an Xbox pad.\n", models[i] >> 16, models[i] & 0xffff);
+	}
+}
+
 static long long port_winpad_milliseconds(void)
 {
 	struct timespec now;
@@ -427,7 +460,10 @@ static void *port_winpad_thread(void *unused)
 			port_winpad_search(!all);
 			returned = now;
 			if (all)
+			{
+				port_winpad_tell_others();
 				searched = now;
+			}
 		}
 		if (!reads_apart)
 			port_winpad_read_all();
@@ -479,6 +515,7 @@ static void port_winpad_start_once(void)
 				"that loads; no gamepads\n", named);
 			return;
 		}
+		port_winpad_named = 1;
 	}
 	else
 	{

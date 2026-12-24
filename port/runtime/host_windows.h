@@ -587,6 +587,17 @@ int port_host_dlclose(void *library);
 #define dlsym port_host_dlsym
 #define dlclose port_host_dlclose
 
+/* ---- gamepads that Windows has and its gamepad library does not ----
+
+   The library (gamepad_windows.c) presents the kinds it knows and says
+   nothing of any other pad, so a player whose pad is plugged in and does
+   nothing would be told that there is none. Windows's own list of input
+   devices has them: this counts the gamepads and joysticks in it that the
+   library leaves out, and gives the first MOST of them as their maker's
+   number << 16 | their model's. LIBRARY: where the list's two calls are
+   looked for first, for a test's stand-in; NULL: only in the system. */
+int port_host_other_gamepads(void *library, unsigned long *models, int most);
+
 /* ---- math (math.h's names) ---- */
 
 /* the C library's own (both msvcrt.dll and ucrtbase.dll have them) */

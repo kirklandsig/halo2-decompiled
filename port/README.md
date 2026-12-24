@@ -218,7 +218,9 @@ somebody who helps you.
 | a second or more for each picture | the processor draws. The graphics card's Vulkan driver is not there in its 32-bit form; the line "graphics: Vulkan backend ..." says what draws. With no card at all, `HALO2_PORT_RASTER_HALF=1` or `2` helps |
 | the game says that the disc is dirty or damaged | the disk is full, or the folder for the saves cannot be written to. The log says which |
 | the game says that there are too many profiles | the same, for the folder `u` |
-| the game has run out of blocks and offers the dashboard | the disk of the folder `u` is full. The first choice ends the game, and a message says how much is missing; the other one plays without saving |
+| the game has run out of blocks and offers the dashboard | the disk of the folder `u` is full. The first choice ends the game, and a message says how much is missing; the other one goes on, and a campaign you have is still saved |
+| after a death the level begins anew, not at its last checkpoint | the disk was full as the game started, so the checkpoint had no place. The log says so. Leaving the level saves it where you are |
+| a gamepad does nothing | the log and the check above say why. On Linux your account may not read it: the package with the rules for gamepads (`steam-devices` on most systems) mends that. Windows's gamepad library knows Xbox pads and those that act as one: a program that shows yours to Windows as an Xbox pad helps |
 | the voices are there and the music is not | the decoder is missing; the log has "the music is silent" |
 | no sound at all | it is off unless `--sound` was given to `demo.py`; `play.sh` turns it on |
 | the first start asks for your copy again and again | the sentence above the question says what is wrong with the file you chose ([link/README.md](link/README.md), "The first start") |
@@ -803,7 +805,7 @@ the game's files. Started again after a game, it also says how that game went.
 | 5. Virus scanners | 200 small files made, renamed and deleted; whether the check runs from inside a ZIP file |
 | 6. Keeping time | 200 waits of a millisecond, also behind a hidden window; the battery and its saver |
 | 8. Ctrl+C | whether it ends a program that puts its things away first |
-| 9. A gamepad | how many there are, whether each takes a request to its motors, a low battery |
+| 9. A gamepad | how many there are, whether each takes a request to its motors, a low battery; one that Windows has and its gamepad library does not know |
 | 10. A synced folder | your copy of the game's files: whether each is there and opens, or is still on the net; the `maps` folder in its place; `default.xbe` beside it |
 | 11, 12. The sound device | whether one opens and plays silence at the right pace |
 | 13. The microphone | whether Windows lets programs use one. It is not opened |

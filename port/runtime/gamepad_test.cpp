@@ -10,7 +10,12 @@
    device search finds nothing of the machine's own.
 
    Rumble (the game's XInputSetState, input_send_rumble) goes to the
-   stand-in device of test_rumble.h. */
+   stand-in device of test_rumble.h.
+
+   A second run ("unreadable", HALO2_PORT_TEST_MODE) has two devices of the
+   host's that no plain user may read in the place of event devices, and a
+   list of their keys as the kernel gives it: a gamepad's and a keyboard's.
+   test.py reads that the first is named, once, and the second is not. */
 
 #include "test.h"
 #include "test_root.h"
@@ -22,6 +27,11 @@ extern "C" int __cdecl pipe(int fds[2]);
 extern "C" int __cdecl write(int fd, const void *data, unsigned int size);
 extern "C" int __cdecl close(int fd);
 extern "C" int __cdecl setenv(const char *name, const char *value, int overwrite);
+extern "C" char *__cdecl getenv(const char *name);
+extern "C" int __cdecl mkdir(const char *path, unsigned int mode);
+extern "C" int __cdecl symlink(const char *target, const char *path);
+extern "C" int __cdecl creat(const char *path, unsigned int mode);
+extern "C" int __cdecl access(const char *path, int mode);
 
 /* the kernel's input event on a 32-bit host (16 bytes) and the codes the
    backend reads (the host's linux/input-event-codes.h) */
@@ -84,9 +94,75 @@ static bool analog_only(BYTE a0, BYTE a1, BYTE a2, BYTE a3, BYTE a4, BYTE a5, BY
 	return b[0] == a0 && b[1] == a1 && b[2] == a2 && b[3] == a3 && b[4] == a4 && b[5] == a5 && b[6] == a6 && b[7] == a7;
 }
 
+/* ---- a gamepad the user may not read ---- */
+
+/* the folders of a made-up system, each in the one before it */
+static void made_folders(char *path, const char *root, const char *names)
+{
+	int length = 0;
+	while (*root)
+		path[length++] = *root++;
+	while (*names)
+	{
+		path[length++] = '/';
+		while (*names && *names != '/')
+			path[length++] = *names++;
+		path[length] = 0;
+		mkdir(path, 0755);
+		names += *names == '/';
+	}
+}
+
+static void made_device(const char *root, const char *names, const char *target, const char *event, const char *keys, unsigned int length)
+{
+	char path[1024];
+	made_folders(path, root, "dev/input");
+	int end = 0;
+	while (path[end])
+		end++;
+	for (path[end++] = '/'; (path[end] = *event) != 0; end++, event++)
+		;
+	symlink(target, path);
+	made_folders(path, root, names);
+	for (end = 0; path[end]; end++)
+		;
+	for (const char *name = "/key"; (path[end] = *name) != 0; end++, name++)
+		;
+	int file = creat(path, 0644);
+	write(file, keys, length);
+	close(file);
+}
+
+static int run_unreadable()
+{
+	static const char pad[] = "7cdb0000 0 0 0 0 0 0 0 0 0\n", keyboard[] = "10000 0 0 0 0 0 0 0 fffffffe\n";
+	XDEVICE_PREALLOC_TYPE device_types[] = { { XDEVICE_TYPE_GAMEPAD, 4 } };
+	DWORD insertions, removals;
+	const char *root = getenv("HALO2_PORT_ROOT");
+	char input[1024];
+	if (access("/dev/mem", 4) == 0 || access("/dev/port", 4) == 0 || access("/dev/mem", 0) != 0 || access("/dev/port", 0) != 0)
+		printf("NOTE unreadable: not tried, the host has no two devices that this user may not read\n");
+	else
+	{
+		made_device(root, "sys/class/input/event7/device/capabilities", "/dev/mem", "event7", pad, sizeof(pad) - 1);
+		made_device(root, "sys/class/input/event8/device/capabilities", "/dev/port", "event8", keyboard, sizeof(keyboard) - 1);
+		made_folders(input, root, "dev/input");
+		setenv("HALO2_PORT_INPUT_DIR", input, 1);
+		XInitDevices(1, device_types);
+		Sleep(6500);
+		TEST_CHECK("XGetDeviceChanges", "a gamepad that may not be read is in no port",
+			!XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals));
+	}
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	return test_failures != 0;
+}
+
 int main()
 {
 	test_own_root();
+	const char *mode = getenv("HALO2_PORT_TEST_MODE");
+	if (mode && test_same(mode, "unreadable"))
+		return run_unreadable();
 	XDEVICE_PREALLOC_TYPE device_types[] = { { XDEVICE_TYPE_GAMEPAD, 4 } };
 	DWORD insertions, removals, counter = 0;
 	int fds[2], more[3][2];

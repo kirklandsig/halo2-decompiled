@@ -2402,6 +2402,90 @@ int port_host_dlclose(void *library)
 	return FreeLibrary(library) ? 0 : -1;
 }
 
+/* ---- gamepads that Windows has and its gamepad library does not ---- */
+
+/* The system's list of input devices, as its documentation has it: the
+   list's entries, what one entry is (a device of the general kind, with its
+   maker, its model and its use) and its name. The name of a device that
+   the gamepad library presents has "IG_" in it; that is the documented way
+   to tell the two apart. */
+struct port_input_device
+{
+	void *device;
+	unsigned long kind; /* 2: neither a mouse nor a keyboard */
+};
+
+struct port_input_device_told
+{
+	unsigned long size, kind;
+	unsigned long maker, model, version;
+	unsigned short page, use; /* page 1: use 4 a joystick, use 5 a gamepad */
+	unsigned long rest[2];
+};
+
+#define PORT_INPUT_DEVICES 64
+#define PORT_INPUT_NAME 0x20000007u
+#define PORT_INPUT_TOLD 0x2000000bu
+
+static int port_input_known_to_library(const char *name)
+{
+	for (; *name; name++)
+		if ((name[0] | 0x20) == 'i' && (name[1] | 0x20) == 'g' && name[2] == '_')
+			return 1;
+	return 0;
+}
+
+int port_host_other_gamepads(void *library, unsigned long *models, int most)
+{
+	unsigned int (__stdcall *list)(struct port_input_device *, unsigned int *, unsigned int) = NULL;
+	unsigned int (__stdcall *tell)(void *, unsigned int, void *, unsigned int *) = NULL;
+	struct port_input_device devices[PORT_INPUT_DEVICES];
+	unsigned int count = PORT_INPUT_DEVICES, i;
+	int found = 0;
+	if (library)
+	{
+		*(void **)&list = port_host_dlsym(library, "GetRawInputDeviceList");
+		*(void **)&tell = port_host_dlsym(library, "GetRawInputDeviceInfoA");
+	}
+	if (!list || !tell)
+	{
+		/* (loaded once: the search asks every second) */
+		static void *system;
+		if (!system)
+			system = port_host_dlopen("user32.dll", RTLD_NOW);
+		if (!system)
+			return 0;
+		*(void **)&list = port_host_dlsym(system, "GetRawInputDeviceList");
+		*(void **)&tell = port_host_dlsym(system, "GetRawInputDeviceInfoA");
+		if (!list || !tell)
+			return 0;
+	}
+	/* (more devices than the room: it says so and gives none) */
+	count = list(devices, &count, sizeof(devices[0]));
+	if (count == (unsigned int)-1)
+		return 0;
+	for (i = 0; i < count && i < PORT_INPUT_DEVICES; i++)
+	{
+		struct port_input_device_told told;
+		char name[512];
+		unsigned int size = sizeof(told);
+		if (devices[i].kind != 2)
+			continue;
+		memset(&told, 0, sizeof(told));
+		told.size = sizeof(told);
+		if ((int)tell(devices[i].device, PORT_INPUT_TOLD, &told, &size) <= 0 || told.page != 1 || (told.use != 4 && told.use != 5))
+			continue;
+		memset(name, 0, sizeof(name));
+		size = sizeof(name) - 1;
+		if ((int)tell(devices[i].device, PORT_INPUT_NAME, name, &size) > 0 && port_input_known_to_library(name))
+			continue;
+		if (found < most)
+			models[found] = (told.maker & 0xffff) << 16 | (told.model & 0xffff);
+		found++;
+	}
+	return found;
+}
+
 /* ---- the system's wave calls (host_wave.h) ---- */
 
 /* the libraries loaded so far, by name, each with its table; guarded by
