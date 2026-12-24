@@ -4,7 +4,7 @@
 # the lobby's squad settings (the level and the difficulty, the last of the
 # four), the start; past the opening scene into the level's play, each player's
 # pause screen, back to the last save by the second player, restart by the
-# first, save and quit, whose dialog is another one with two players. Each
+# first, quit, whose dialog says that a game of two is not saved. Each
 # step's comment names the screen the press is meant for and, in brackets, the
 # screen id the game source gives it, with the row in focus; what stands in
 # braces is a reading the runner makes before the step (port/menus/README.md).
@@ -62,8 +62,8 @@ level mark                    # [any]: the game's level begins (its tick 0)
 +15   tap start-button        # in the level [any]: start opens the pause screen
 +5    tap b-button            # pause screen [0x12 1/5]: B closes it
 +15   tap start-button        # in the level [any]: start opens the pause screen {campaign saved}
-+15   tap dpad-up             # pause screen [0x12 1/5]: up from the first entry wraps to the last (save and quit)
-+5    tap a-button            # pause screen [0x12 5/5]: A on save and quit: its dialog
-+15   tap dpad-up             # dialog, save and quit with two players [0x7 2/2]: focus to the first choice (it opens on the second)
-+5    tap a-button            # dialog, save and quit with two players [0x7 1/2]: A saves and quits
++15   tap dpad-up             # pause screen [0x12 1/5]: up from the first entry wraps to the last (quit)
++5    tap a-button            # pause screen [0x12 5/5]: A on quit: its dialog
++15   tap dpad-up             # dialog, quit with two players [0x7 2/2]: focus to the first choice (it opens on the second)
++5    tap a-button            # dialog, quit with two players [0x7 1/2]: A quits
 +60   tap dpad-left           # out of the level [any]: where the way out leads

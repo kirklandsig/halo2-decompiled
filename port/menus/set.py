@@ -47,6 +47,13 @@ CACHE_OUT = os.path.join(ROOT, "build", "play", "cache")      # port/play's kept
 # on its settings line is in one of these, and test.py holds the two together.
 # (join-host-waits hosts three guests in turn, each a group of its own.)
 GROUPS = [g.split() for g in """
+end-link-rules-host end-link-rules-guest
+end-link-two-host end-link-two-guest
+end-link-lead-host end-link-lead-guest
+end-link-lobby-host end-link-lobby-guest
+end-link-results-host end-link-results-guest
+end-link-guest-lobby-host end-link-guest-lobby-guest
+end-link-guest-results-host end-link-guest-results-guest
 game-link-rehost-host game-link-rehost-guest game-link-rehost-third
 game-link-lead-on-host game-link-lead-on-guest game-link-lead-on-third
 game-link-leader-two-quits-host game-link-leader-two-quits-guest game-link-leader-two-quits-third
@@ -119,7 +126,8 @@ def all_groups(runner):
     """Every path's group, the ones that need most places first, then the
     longest: {names, part, game, native, seconds}. A script no line of GROUPS
     names is a group of its own. One that plays on kept saves "needs" the
-    name of what another "makes" (run.py's --saves and --saves-new)."""
+    name of what another "makes" (run.py's --saves and --saves-new), and one
+    on saves that no path makes is "given" once they are there."""
     paths = dict((os.path.splitext(os.path.basename(p))[0], p) for p in runner.script_paths([]))
     named = [n for g in GROUPS for n in g]
     out = []
@@ -128,15 +136,21 @@ def all_groups(runner):
         out.append({"names": names, "part": part_of(own[0]), "game": any("--game-start" in o for o in own),
                     "native": "--online-loopback" in own[0],
                     "makes": own[0].get("--saves-new", [None])[-1], "needs": own[0].get("--saves", [None])[-1],
+                    "given": all("--saves-given" not in o or runner.given_saves(o) for o in own),
                     "seconds": max(float(o.get("--seconds", ["300"])[-1]) for o in own)})
     return sorted(out, key=lambda g: (-len(g["names"]), not g["game"], -g["seconds"]))
 
 
 def chosen(groups, names, parts):
     """The groups that hold a path of NAMES (patterns) or of PARTS; every
-    group with neither. A path is played with its partners, and with the
-    path that makes the saves it needs. Raises SystemExit for a name that
-    fits none."""
+    group with neither, but for those whose saves (--saves-given) nobody has
+    laid there. A path is played with its partners, and with the path that
+    makes the saves it needs. Raises SystemExit for a name that fits none."""
+    for g in groups:
+        if not g["given"] and not set(names) & set(g["names"]) and (not (names or parts) or g["part"] in parts or any(
+                fnmatch.fnmatch(x, n) for x in g["names"] for n in names)):
+            print("menus/set.py: %s is left out: its saves are not there (--saves-given)" % " ".join(g["names"]))
+    groups = [g for g in groups if g["given"] or set(names) & set(g["names"])]
     if not names and not parts:
         return groups
     for n in names:

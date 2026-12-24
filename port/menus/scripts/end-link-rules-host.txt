@@ -1,0 +1,110 @@
+# port/menus/scripts/end-link-rules-host.txt: a scripted gamepad
+# (port/runtime's format) for the hosting copy of a system link game of two
+# copies: by the score, by its time, and as the guest's machine goes without a
+# word (run with end-link-rules-guest.txt at the same time: python3
+# port/menus/run.py end-link-rules-host end-link-rules-guest --parallel). It
+# makes two variants first ({variant puts}: values no menu offers). In the
+# first game its player walks to the guest's and ends its life; in the third
+# the guest's program stops, which this copy notices after the game's own 22
+# seconds, and the game ends with too few left. Each step's comment names the
+# screen the press is meant for and, in brackets, the screen id the game source
+# gives it, with the row in focus; what stands in braces is a reading the
+# runner makes before the step (port/menus/README.md). Needs the player's
+# executable for the physics library's start-up values.
+# menus: --seconds 2400 --tag menus-f --online-loopback 51800,51900 --game-start --cache menus-game-f
+60    press start-button 8    # title screen [0x9 1/1]: start
+105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7 41/47]: start (ends it with the offered name)
+207   press a-button 8        # online account choice [0x14 1/2]: A on its first entry (go on without signing in)
+232   tap dpad-up             # main menu [0x6 1/5]: focus up, past the first entry to the last (settings; the list wraps)
+244   press a-button 8        # main menu [0x6 5/5]: A on settings
+269   tap dpad-down           # settings [0x13 1/2]: focus to its second entry (the game variants)
+281   press a-button 8        # settings [0x13 2/2]: A on the game variants
+306   press a-button 8        # game variants, the game types [0x3c 1/7]: A on the game type
+331   press a-button 8        # the game type's variants [0xf 1/?]: A on its first entry (a new variant)
+356   press start-button 8    # variant name keyboard [0xa7 41/47]: start (the offered name)
+381   press a-button 8        # variant editing [0xb2 1/?]: A on its entry 1 (the score and rounds)
+406   press a-button 8        # the score and rounds [0xdd 1/?]: A on setting 1
+431   tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+443   press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+468   press b-button 8        # the score and rounds [0xdd 1/?]: B back to the variant editing
+493   press b-button 8        # variant editing [0xb2 1/?]: B saves the variant, back to the variant list {variant puts a-12c 0-0 2-1 13-1}
+518   press b-button 8        # the game type's variants [0xf ?/?]: B back to the game types
+543   press a-button 8        # game variants, the game types [0x3c 1/7]: A on the game type
+568   press a-button 8        # the game type's variants [0xf 1/?]: A on its first entry (a new variant)
+593   press start-button 8    # variant name keyboard [0xa7 41/47]: start (the offered name)
+618   press a-button 8        # variant editing [0xb2 1/?]: A on its entry 1 (the score and rounds)
+643   press a-button 8        # the score and rounds [0xdd 1/?]: A on setting 1
+668   tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+680   press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+705   press b-button 8        # the score and rounds [0xdd 1/?]: B back to the variant editing
+730   press b-button 8        # variant editing [0xb2 1/?]: B saves the variant, back to the variant list {variant puts a-28 0-0 2-19}
+755   press b-button 8        # the game type's variants [0xf ?/?]: B back to the game types
+780   press b-button 8        # game variants, the game types [0x3c 1/7]: B back to the settings
+805   press b-button 8        # settings [0x13 2/2]: B back to the main menu
+830   tap dpad-down           # main menu [0x6 5/5]: focus down, past the last entry to the first (the list wraps)
+842   tap dpad-up             # main menu [0x6 1/5]: focus up to the last entry (settings; the list wraps)
+867   tap dpad-up             # main menu [0x6 5/5]: focus up to the fourth entry (system link)
+879   press a-button 8        # main menu [0x6 4/5]: A on system link
+904   press a-button 8        # sign-in [0x1e]: A goes on (the first controller is signed in)
+929   press a-button 8        # system link games [0xd 1/?]: A on its first entry (a new game); the lobby follows
+967   tap dpad-right          # system link lobby [0xe 1/2]: focus right to its second entry (the squad settings)
+979   press a-button 8        # system link lobby [0xe 2/2]: A on the second entry
+1004  press a-button 8        # squad settings [0x17 1/4]: A on its first entry (the map)
+1016  tap dpad-down           # maps [0xce 4/11]: focus to row 5
+1028  tap dpad-down           # maps [0xce 5/11]: focus to row 6
+1040  tap dpad-down           # maps [0xce 6/11]: focus to row 7
+1052  tap dpad-down           # maps [0xce 7/11]: focus to row 8
+1064  tap dpad-down           # maps [0xce 8/11]: focus to row 9
+1089  press a-button 8        # maps [0xce 9/11]: A picks it (back to the lobby, the second entry focused)
+1114  press a-button 8        # system link lobby [0xe 2/2]: A on the second entry
+1139  tap dpad-down           # squad settings [0x17 1/4]: focus to its second entry (the game type)
+1151  press a-button 8        # squad settings [0x17 2/4]: A on the game type
+1176  press a-button 8        # game types [0xcf 1/7]: A on it (its variants)
+1201  press a-button 8        # the type's variants [0xd0 1/?]: A picks it (back to the lobby, the second entry focused)
+1213  tap dpad-left           # system link lobby [0xe 2/2]: focus left to the start entry
+1273  press a-button 8        # system link lobby [0xe 1/2]: A on the start entry, the guest in: the countdown
+level mark                    # [any]: this copy's level begins (its tick 0)
++60   tap dpad-left           # in the game [any]: a press the game has no use for; the player has walked to the guest's {game kills 1}
++60   tap dpad-right          # post-game statistics [0x10 ?/?]: the first page; right to the next {game ends score}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right to the next page {page 3}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right to the next page {page 4}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right to the next page {page 5}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right from the last page to the first {page 6}
++30   tap b-button            # post-game statistics [0x10 ?/?]: B, the leader's way back to the lobby for every copy {page 2}
++35   tap dpad-right          # system link lobby [0xe 1/2]: focus right to its second entry (the squad settings)
++15   tap a-button            # system link lobby [0xe 2/2]: A on the second entry
++25   tap dpad-down           # squad settings [0x17 1/4]: focus to its second entry (the game type)
++12   tap a-button            # squad settings [0x17 2/4]: A on the game type
++15   tap a-button            # game types [0xcf 1/7]: A on it (its variants)
++15   tap dpad-down           # the type's variants [0xd0 1/?]: focus to row 2
++15   tap a-button            # the type's variants [0xd0 2/?]: A picks it (back to the lobby, the second entry focused)
++15   tap dpad-left           # system link lobby [0xe 2/2]: focus left to the start entry
++15   tap a-button            # system link lobby [0xe 1/2]: A on the start entry, the guest still in: the countdown
++120  tap dpad-right          # post-game statistics [0x10 ?/?]: the first page; right to the next {game ends time}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right to the next page {page 3}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right to the next page {page 4}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right to the next page {page 5}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right from the last page to the first {page 6}
++30   tap b-button            # post-game statistics [0x10 ?/?]: B, the leader's way back to the lobby for every copy {page 2}
++35   tap dpad-right          # system link lobby [0xe 1/2]: focus right to its second entry (the squad settings)
++15   tap a-button            # system link lobby [0xe 2/2]: A on the second entry
++25   tap dpad-down           # squad settings [0x17 1/4]: focus to its second entry (the game type)
++12   tap a-button            # squad settings [0x17 2/4]: A on the game type
++15   tap a-button            # game types [0xcf 1/7]: A on it (its variants)
++15   tap dpad-up             # the type's variants [0xd0 2/?]: focus to row 1
++15   tap a-button            # the type's variants [0xd0 1/?]: A picks it (back to the lobby, the second entry focused)
++15   tap dpad-left           # system link lobby [0xe 2/2]: focus left to the start entry
++15   tap a-button            # system link lobby [0xe 1/2]: A on the start entry, the guest still in: the countdown
++65   tap dpad-left           # in the game [any]: a press the game has no use for {session 2 host}
++15   tap dpad-left           # in the game [any]: a press the game has no use for; the guest's machine is missed {session 1 host}
++60   tap dpad-right          # post-game statistics [0x10 ?/?]: the first page; right to the next {game ends left}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right to the next page {page 3}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right to the next page {page 4}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right to the next page {page 5}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right from the last page to the first {page 6}
++5    tap b-button            # post-game statistics [0x10 ?/?]: B, the leader's way back to the lobby for every copy {page 2}
++45   tap b-button            # system link lobby [0xe 1/2]: B leaves (alone)
++25   tap b-button            # system link games [0xd 1/?]: B back to the sign-in
++25   tap b-button            # sign-in [0x1e]: B back to the main menu
++25   tap dpad-up             # main menu [0x6 4/5]: the menu still answers (focus moves up)
