@@ -51,7 +51,7 @@ struct s_sound_effect_class_flags
 
 enum
 {
-	name_756383 = 0,
+	pending_delete_bit = 0,
 	_sound_effect_flag1_bit,
 	_sound_effect_flag2_bit,
 	_sound_effect_unmanaged_bit,
@@ -455,7 +455,7 @@ void sound_effects_update(void)
 	local_0.pool_iterator.datum_index = NONE;
 	while ((local_0.motion_sample = (s_sound_effect *)data_iterator_next_inlined(&local_0.pool_iterator)) != NULL)
 	{
-		if (TEST_BIT(local_0.motion_sample->flags, name_756383))
+		if (TEST_BIT(local_0.motion_sample->flags, pending_delete_bit))
 		{
 			sound_effect_delete(local_0.pool_iterator.datum_index);
 		}
@@ -510,18 +510,18 @@ void sound_effect_update_location(long effect_index, s_sound_source_location *lo
 	case 1:
 		{
 			s_playing_sound *sound = playing_sound_get(sound_effect_get_sound_index(effect_index, effect));
-			s_sound_source_location *arg_26d7e7 = &sound->location;
+			s_sound_source_location *source_location = &sound->location;
 
-			if (location != arg_26d7e7)
+			if (location != source_location)
 			{
-				*location = *arg_26d7e7;
+				*location = *source_location;
 				if (location->flags & 0x100)
 				{
 					s_sound *distances = (s_sound *)location;
 
-					distances->minimum_distance = sound_get_minimum_distance((s_sound *)arg_26d7e7, sound->definition_index);
+					distances->minimum_distance = sound_get_minimum_distance((s_sound *)source_location, sound->definition_index);
 					location->flags |= 4;
-					distances->maximum_distance = sound_get_maximum_distance((s_sound *)arg_26d7e7, sound->definition_index);
+					distances->maximum_distance = sound_get_maximum_distance((s_sound *)source_location, sound->definition_index);
 					location->flags |= 0x208;
 				}
 			}

@@ -191,10 +191,10 @@ static __forceinline s_havok_contact_entities *joint_constraint_create(s_havok_c
 {
 	s_component_joint_override_group *group = &owner->physics->overrides[joint->override_index];
 	hkTransform frame_a, frame_b;
-	hkRigidBody *local_560343, *rigid_body_b;
+	hkRigidBody *first_joint_body, *rigid_body_b;
 	real strength = 0.0f;
 	havok_constraint_resolve_body_frames(&frame_a, component, (s_component_frame_owner *)owner,
-		(s_component_frame_map const *)bodies, &frame_b, &local_560343, &rigid_body_b, &joint->frames);
+		(s_component_frame_map const *)bodies, &frame_b, &first_joint_body, &rigid_body_b, &joint->frames);
 	for (long i = 0; i < group->count; i++)
 	{
 		s_component_joint_override *entry = &group->entries[i];
@@ -210,7 +210,7 @@ static __forceinline s_havok_contact_entities *joint_constraint_create(s_havok_c
 	case 0:
 		{
 			c_component_joint_snapshot_0 info;
-			((s_havok_hinge_frames *)&info)->havok_hinge_frames_initialize(local_560343, rigid_body_b,
+			((s_havok_hinge_frames *)&info)->havok_hinge_frames_initialize(first_joint_body, rigid_body_b,
 				&frame_a.m_translation.m_quad, &frame_b.m_translation.m_quad,
 				&frame_a.m_rotation.m_col2.m_quad, &frame_b.m_rotation.m_col2.m_quad);
 			constraint = (s_havok_contact_entities *)new c_havok_hinge(&info);
@@ -220,7 +220,7 @@ static __forceinline s_havok_contact_entities *joint_constraint_create(s_havok_c
 		{
 			s_component_joint_hinge *hinge = &owner->physics->hinges[index];
 			c_component_joint_snapshot_1 info;
-			((s_havok_limited_hinge_frames *)&info)->havok_limited_hinge_frames_initialize(local_560343, rigid_body_b,
+			((s_havok_limited_hinge_frames *)&info)->havok_limited_hinge_frames_initialize(first_joint_body, rigid_body_b,
 				&frame_a.m_translation.m_quad, &frame_b.m_translation.m_quad,
 				&frame_a.m_rotation.m_col2.m_quad, &frame_b.m_rotation.m_col2.m_quad,
 				&frame_a.m_rotation.m_col1.m_quad, &frame_b.m_rotation.m_col1.m_quad);
@@ -238,7 +238,7 @@ static __forceinline s_havok_contact_entities *joint_constraint_create(s_havok_c
 		{
 			s_component_joint_angles *angles = &owner->physics->angles[index];
 			c_component_joint_snapshot_2 info;
-			((s_havok_ragdoll_frames *)&info)->havok_ragdoll_frames_initialize(local_560343, rigid_body_b,
+			((s_havok_ragdoll_frames *)&info)->havok_ragdoll_frames_initialize(first_joint_body, rigid_body_b,
 				&frame_a.m_translation.m_quad, &frame_b.m_translation.m_quad,
 				&frame_a.m_rotation.m_col2.m_quad, &frame_b.m_rotation.m_col2.m_quad,
 				&frame_a.m_rotation.m_col1.m_quad, &frame_b.m_rotation.m_col1.m_quad);
@@ -255,7 +255,7 @@ static __forceinline s_havok_contact_entities *joint_constraint_create(s_havok_c
 		{
 			s_component_joint_kind3 *joint3 = &owner->physics->kind3[index];
 			c_component_joint_snapshot_3 info;
-			((s_havok_spring_anchors *)&info)->havok_spring_anchors_initialize(local_560343, rigid_body_b,
+			((s_havok_spring_anchors *)&info)->havok_spring_anchors_initialize(first_joint_body, rigid_body_b,
 				&frame_a.m_translation.m_quad, &frame_b.m_translation.m_quad);
 			info.length = joint3->rest_length;
 			constraint = (s_havok_contact_entities *)new c_component_joint_3(&info);
@@ -264,7 +264,7 @@ static __forceinline s_havok_contact_entities *joint_constraint_create(s_havok_c
 	case 4:
 		{
 			c_component_joint_snapshot_4 info;
-			info.body_a = local_560343;
+			info.body_a = first_joint_body;
 			info.body_b = rigid_body_b;
 			info.pivot_a = frame_a.m_translation.m_quad;
 			info.pivot_b = frame_b.m_translation.m_quad;
@@ -275,7 +275,7 @@ static __forceinline s_havok_contact_entities *joint_constraint_create(s_havok_c
 		{
 			s_component_joint_kind5 *joint5 = &owner->physics->kind5[index];
 			c_component_joint_snapshot_5 info;
-			((s_havok_prismatic_frames *)&info)->havok_prismatic_frames_initialize(local_560343, rigid_body_b,
+			((s_havok_prismatic_frames *)&info)->havok_prismatic_frames_initialize(first_joint_body, rigid_body_b,
 				&frame_a.m_translation.m_quad, &frame_b.m_translation.m_quad,
 				&frame_a.m_rotation.m_col2.m_quad, &frame_b.m_rotation.m_col2.m_quad,
 				&frame_a.m_rotation.m_col1.m_quad, &frame_b.m_rotation.m_col1.m_quad);

@@ -51,7 +51,7 @@ struct s_sound_impulse_view
 
 struct s_looping_impulse_parameters;
 
-void __stdcall sound_driver_stream_callback(LPVOID stream_context, LPVOID arg_3e805a, DWORD status);
+void __stdcall sound_driver_stream_callback(LPVOID stream_context, LPVOID completed_chunk, DWORD status);
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
@@ -173,9 +173,9 @@ bool sound_driver_create_channel(long channel_index, long type)
 }
 
 // @retail 0x220730
-void __stdcall sound_driver_stream_callback(LPVOID stream_context, LPVOID arg_3e805a, DWORD status)
+void __stdcall sound_driver_stream_callback(LPVOID stream_context, LPVOID completed_chunk, DWORD status)
 {
-	if (arg_3e805a)
+	if (completed_chunk)
 	{
 		long channel_index = (long)stream_context;
 
@@ -183,7 +183,7 @@ void __stdcall sound_driver_stream_callback(LPVOID stream_context, LPVOID arg_3e
 		{
 			s_sound_stream *stream = sound_driver_channel_get(channel_index);
 
-			stream->codec->chunk_finished(stream, (s_sound_chunk *)arg_3e805a, status);
+			stream->codec->chunk_finished(stream, (s_sound_chunk *)completed_chunk, status);
 			if (status == XMEDIAPACKET_STATUS_SUCCESS && !(stream->flushing || stream->is_last_chunk))
 			{
 				sound_stream_update(stream);

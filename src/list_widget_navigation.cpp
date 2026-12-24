@@ -610,15 +610,15 @@ void list_layout_items(c_ui_item_list *list, bool remove_extra)
 		point = *(s_widget_point const *)&definition->x;
 		for (i = 0; i < definition->item_count && item; i++)
 		{
-			s_widget_bounds local_50a200;
+			s_widget_bounds child_extents;
 
 			widget_group_build_children(item, skin, &point);
 			item->animation_index = list->animation_index;
 			((c_ui_list_entry *)item)->animation_delay_time = list->animation_delay_time;
-			widget_get_child_bounds(item, &local_50a200);
-			height = local_50a200.top - local_50a200.bottom;
+			widget_get_child_bounds(item, &child_extents);
+			height = child_extents.top - child_extents.bottom;
 			point.y -= height;
-			width = local_50a200.right - local_50a200.left;
+			width = child_extents.right - child_extents.left;
 			item = item->next;
 		}
 		bounds.left = point.x;

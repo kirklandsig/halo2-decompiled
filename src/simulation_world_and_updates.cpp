@@ -1414,7 +1414,7 @@ void __stdcall simulation_world_rebuild_players(void *pointer)
 }
 
 class c_replication_view_storage;
-long simulation_view_allocate(void **arg_f0f1ad, c_replication_view_storage **out_storage);
+long simulation_view_allocate(void **allocated_view, c_replication_view_storage **out_storage);
 
 // The caller at 0x84630 supplies four stack arguments; the last is unused here.
 // Retail body matches with the standard convention. without the marker,

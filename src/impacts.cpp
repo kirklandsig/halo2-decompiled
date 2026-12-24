@@ -2399,7 +2399,7 @@ static __forceinline bool impact_component_center_get(s_havok_component *compone
 }
 
 // @retail 0x22a110
-void impact_sound_location_get(s_impact const *impact, s_impact_sound_location *arg_26d7e7, real *scale)
+void impact_sound_location_get(s_impact const *impact, s_impact_sound_location *source_location, real *scale)
 {
 	s_havok_component *component = havok_component_get(impact->component_a);
 	s_impact_object *object = impact_object_header_get(component->object_index)->object;
@@ -2411,16 +2411,16 @@ void impact_sound_location_get(s_impact const *impact, s_impact_sound_location *
 
 		if (object_find_markers(component->object_index, 0x60005bd, &marker, 1, false) == 1)
 		{
-			arg_26d7e7->position = marker.matrix.position;
+			source_location->position = marker.matrix.position;
 		}
 		else
 		{
-			object_get_world_position(component->object_index, &arg_26d7e7->position);
+			object_get_world_position(component->object_index, &source_location->position);
 		}
 	}
 	else
 	{
-		arg_26d7e7->position = impact->position;
+		source_location->position = impact->position;
 		if (impact->reference_count > 0)
 		{
 			if (impact->component_b != NONE)
@@ -2433,28 +2433,28 @@ void impact_sound_location_get(s_impact const *impact, s_impact_sound_location *
 
 				if (impact_component_center_get(component, &center_a))
 				{
-					arg_26d7e7->position = center_a;
+					source_location->position = center_a;
 					has_a = true;
 				}
 				if (impact_component_center_get(component_b, &center_b))
 				{
-					arg_26d7e7->position = center_b;
+					source_location->position = center_b;
 					has_b = true;
 				}
 				if (has_a && has_b)
 				{
-					point3f_midpoint(&center_a, &center_b, &arg_26d7e7->position);
+					point3f_midpoint(&center_a, &center_b, &source_location->position);
 				}
 			}
 			else
 			{
-				impact_component_center_get(component, &arg_26d7e7->position);
+				impact_component_center_get(component, &source_location->position);
 			}
 		}
 	}
 
-	arg_26d7e7->normal = vector3d_compress(&impact->motion_direction);
-	arg_26d7e7->velocity = *g_real_math_zero_vector3d;
-	arg_26d7e7->location = object->location;
+	source_location->normal = vector3d_compress(&impact->motion_direction);
+	source_location->velocity = *g_real_math_zero_vector3d;
+	source_location->location = object->location;
 	*scale = PIN(value, 0.0f, 1.0f);
 }

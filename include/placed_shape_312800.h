@@ -99,7 +99,7 @@ struct s_havok_volume_bounds_tolerance
 };
 
 class c_havok_overlap_volume;
-ELEMENTS_2D91D0(objects_30e4b0, c_havok_overlap_volume *);
+ELEMENTS_2D91D0(s_havok_volumes, c_havok_overlap_volume *);
 
 struct s_havok_volume_overlap_world
 {
@@ -110,7 +110,7 @@ struct s_havok_volume_overlap_world
 	c_havok_referenced_pair_filter *pair_listener;
 	char unknownd4[0x120 - 0xd4];
 	// the objects added to the world (0x30e4b0, 0x30e5e0)
-	objects_30e4b0 objects;
+	s_havok_volumes objects;
 	char unknown12c[0x130 - 0x12c];
 	long next_id;
 	char unknown134[0x138 - 0x134];
@@ -152,7 +152,7 @@ public:
 	}
 
 	s_havok_volume_pointer_array overlap_listeners;
-	listeners_315950 destruction_listeners;
+	havok_volume_listeners destruction_listeners;
 
 	virtual ~c_havok_overlap_volume();
 	virtual void *v3();
@@ -237,7 +237,7 @@ class c_contact_query_transform_volume : public c_havok_placed_query_shape
 {
 public:
 	c_contact_query_transform_volume(c_contact_query_transform_info const *info);
-	// out of line (0x30bb90), as include/contact_volume_30bb50.h declares it
+	// out of line (0x30bb90), as include/havok_transform_volume.h declares it
 	virtual ~c_contact_query_transform_volume();
 	CONTACT_VOLUME_SLOTS
 

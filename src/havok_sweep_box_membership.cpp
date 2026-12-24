@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): adding a box to the three-axis sweep
-// (axis_sweep_2e1090.h): its corners are quantized to 16 bits, its endpoints
+// (havok_axis_sweep.h): its corners are quantized to 16 bits, its endpoints
 // inserted into each axis's sorted list, and every box it overlaps reported
 // as a pair (or, for a box that stands for a grid cell, added to that cell's
 // list). (Its own file, not src/havok_sweep_axis_merge.cpp beside it: it needs /GX
@@ -108,7 +108,7 @@ __forceinline void mark_holding_x_2e24b0(c_havok_axis_sweep *sweep, int count, i
 // is reported as a pair with `owner`, and a grid cell's box gets `index` in
 // its cell's list
 __forceinline void report_added_2e24b0(c_havok_axis_sweep *sweep, long *owner, int index, long *bits,
-	s_havok_sweep_box &box, pairs_2e1090 *pairs)
+	s_havok_sweep_box &box, s_havok_pairs *pairs)
 {
 	s_havok_sweep_overlap_pair pair;
 	pair.first = owner;
@@ -154,7 +154,7 @@ __forceinline void report_added_2e24b0(c_havok_axis_sweep *sweep, long *owner, i
 // is reported as a pair with `owner`, and a grid cell's box loses `index`
 // from its cell's list
 __forceinline void report_removed_2e29b0(c_havok_axis_sweep *sweep, long *owner, unsigned long index, long *bits,
-	s_havok_sweep_box &box, pairs_2e1090 *const &pairs)
+	s_havok_sweep_box &box, s_havok_pairs *const &pairs)
 {
 	s_havok_sweep_overlap_pair pair;
 	pair.first = owner;
@@ -199,9 +199,9 @@ __forceinline void report_removed_2e29b0(c_havok_axis_sweep *sweep, long *owner,
 
 // Adds a box to the sweep and reports a pair for every box it overlaps.
 // @retail 0x2e24b0
-void c_havok_axis_sweep::havok_sweep_add_box(long *owner, s_havok_sweep_bounds const *bounds, pairs_2e1090 *pairs)
+void c_havok_axis_sweep::havok_sweep_add_box(long *owner, s_havok_sweep_bounds const *bounds, s_havok_pairs *pairs)
 {
-	quantized_box_2e1090 box;
+	s_havok_bounds16 box;
 	quantize_box_2e1090(this, *bounds, box);
 	int const index = elements.size;
 	s_havok_sweep_box &element = elements.next_slot();
@@ -235,7 +235,7 @@ __forceinline void drop_endpoints_2e29b0(c_havok_axis_sweep *sweep, s_havok_swee
 // for a grid cell's box, the cell loses it), its endpoints leave each axis,
 // and the last box moves into its place
 // @retail 0x2e29b0
-void c_havok_axis_sweep::havok_sweep_remove_box(long *owner, pairs_2e1090 *pairs)
+void c_havok_axis_sweep::havok_sweep_remove_box(long *owner, s_havok_pairs *pairs)
 {
 	unsigned long const count = elements.size;
 	unsigned long const index = *owner;

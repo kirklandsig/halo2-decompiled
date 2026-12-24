@@ -88,10 +88,10 @@ void __stdcall sound_impulse_slot_play_permutation(long tag_index, long object_i
 				description.flags = 0;
 				if (object_index != NONE)
 				{
-					s_object_marker local_4f80fe;
-					object_find_markers(object_index, 0x4000095, &local_4f80fe, 1, false);
-					sound_marker_initialize(local_4f80fe.node_index, &local_4f80fe.node_matrix.position,
-						&local_4f80fe.node_matrix.forward, tag_index, object_index, &description);
+					s_object_marker impulse_attachment;
+					object_find_markers(object_index, 0x4000095, &impulse_attachment, 1, false);
+					sound_marker_initialize(impulse_attachment.node_index, &impulse_attachment.node_matrix.position,
+						&impulse_attachment.node_matrix.forward, tag_index, object_index, &description);
 				}
 				if (spatialization)
 					description.flags |= 1;

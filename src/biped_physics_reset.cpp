@@ -41,19 +41,19 @@ void biped_restore_default_physics(long object_index)
 	}
 }
 
-void __stdcall biped_exit_ragdoll(long arg_159e6d, bool flag);
+void __stdcall biped_exit_ragdoll(long biped_object_index, bool flag);
 void __stdcall object_physics_add_to_world(long unit_index);
 
 // Ends the ragdoll, restores normal movement and adds the body back to the physics world if needed.
 // @retail 0xe4bd0
-void biped_on_reanimation(long arg_159e6d)
+void biped_on_reanimation(long biped_object_index)
 {
-	byte *biped = E57E0_BIPED_GET(arg_159e6d);
+	byte *biped = E57E0_BIPED_GET(biped_object_index);
 
-	biped_exit_ragdoll(arg_159e6d, true);
-	biped_restore_default_physics(arg_159e6d);
+	biped_exit_ragdoll(biped_object_index, true);
+	biped_restore_default_physics(biped_object_index);
 	if (!TEST_FIELD_BIT((*(word *)(biped + 0xc0) >> 6) & 1))
 	{
-		object_physics_add_to_world(arg_159e6d);
+		object_physics_add_to_world(biped_object_index);
 	}
 }

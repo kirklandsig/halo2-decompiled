@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): the three-axis sweep's sorted
-// endpoint helpers (axis_sweep_2e1090.h): the first entry of a sorted range
+// endpoint helpers (havok_axis_sweep.h): the first entry of a sorted range
 // whose 16-bit key is not below a given key (halving while the range is
 // longer than 16 entries, then stepping) and a sort by key; then the search
 // for every box a bounds overlaps and the one that collects the endpoints of
@@ -74,7 +74,7 @@ void __cdecl havok_sweep_sort_start_slots(s_havok_sweep_sort_entry *entries, int
 
 // every box the bounds overlap, as pairs with no first owner
 // @retail 0x2e10b0
-void c_havok_axis_sweep::havok_sweep_query_bounds(s_havok_sweep_bounds const *bounds, pairs_2e1090 *pairs)
+void c_havok_axis_sweep::havok_sweep_query_bounds(s_havok_sweep_bounds const *bounds, s_havok_pairs *pairs)
 {
 	long *first_owner = 0;
 	search_boxes_2e1090(this, *bounds, first_owner, pairs, 0, SEARCH_REPORT_PAIRS_2E1090);
@@ -155,7 +155,7 @@ __forceinline void quantize_box_2e3370(c_havok_axis_sweep const *sweep, s_havok_
 }
 
 // how many boxes a cell holds
-inline long count_2e3b00(shorts_2e1090 const &boxes)
+inline long count_2e3b00(s_havok_indices const &boxes)
 {
 	return boxes.size;
 }
@@ -164,7 +164,7 @@ inline long count_2e3b00(shorts_2e1090 const &boxes)
 // on y and z: as a pair with `first_owner` appended to `pairs`, or its address
 // appended to `found`
 __forceinline void gather_overlaps_2e3370(c_havok_axis_sweep *sweep, long *first_owner, long *bits, s_havok_sweep_box const *range,
-	pairs_2e1090 *pairs, s_havok_long_array *found, int mode)
+	s_havok_pairs *pairs, s_havok_long_array *found, int mode)
 {
 	s_havok_sweep_overlap_pair pair;
 	pair.first = first_owner;
@@ -217,7 +217,7 @@ __forceinline void gather_overlaps_2e3370(c_havok_axis_sweep *sweep, long *first
 // every box (not a grid cell's) the bounds overlap: as a pair with
 // `first_owner` appended to `pairs`, or its address appended to `found`
 __forceinline void search_boxes_2e3370(c_havok_axis_sweep *sweep, s_havok_sweep_bounds const &bounds, long *first_owner,
-	pairs_2e1090 *pairs, s_havok_long_array *found, int mode)
+	s_havok_pairs *pairs, s_havok_long_array *found, int mode)
 {
 	int const count = sweep->elements.size;
 	int const words = (count >> 5) + 4;

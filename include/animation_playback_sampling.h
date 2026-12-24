@@ -1,7 +1,7 @@
 /* ANIMATION_PLAYBACK_SAMPLING.H: the animation channels (src/animation_playback_sampling.cpp) and the
    object that holds three of them with the graph's tag index (src/animation_state.cpp).
 
-   A channel plays one animation of a graph tag (arg_0e6cbc.h). */
+   A channel plays one animation of a graph tag (clip_graph.h). */
 
 #ifndef ANIMATION_PLAYBACK_SAMPLING_H
 #define ANIMATION_PLAYBACK_SAMPLING_H

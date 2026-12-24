@@ -61,7 +61,7 @@ enum
 // on y and z: as a pair with `first_owner` appended to `pairs`, or its address
 // appended to `found`
 __forceinline void gather_overlaps_2e1090(c_havok_axis_sweep *sweep, long *first_owner, long *bits, s_havok_sweep_box const &range,
-	pairs_2e1090 *pairs, s_havok_long_array *found, int mode)
+	s_havok_pairs *pairs, s_havok_long_array *found, int mode)
 {
 	s_havok_sweep_overlap_pair pair;
 	pair.first = first_owner;
@@ -115,13 +115,13 @@ __forceinline void gather_overlaps_2e1090(c_havok_axis_sweep *sweep, long *first
 // every box (not a grid cell's) the bounds overlap: as a pair with
 // `first_owner` appended to `pairs`, or its address appended to `found`
 __forceinline void search_boxes_2e1090(c_havok_axis_sweep *sweep, s_havok_sweep_bounds const &bounds, long *first_owner,
-	pairs_2e1090 *pairs, s_havok_long_array *found, int mode)
+	s_havok_pairs *pairs, s_havok_long_array *found, int mode)
 {
 	int const count = sweep->elements.size;
 	int const words = (count >> 5) + 4;
 	long *bits = (long *)take_stack_2e1090((words * sizeof(long) + 15) & ~15);
 	clear_blocks_2e1090(bits, count >> 3);
-	quantized_box_2e1090 box;
+	s_havok_bounds16 box;
 	quantize_box_2e1090(sweep, bounds, box);
 
 	// one bit per box: set for the boxes whose x interval overlaps

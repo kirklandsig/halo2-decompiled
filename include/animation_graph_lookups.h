@@ -1,5 +1,5 @@
 /* ANIMATION_GRAPH_LOOKUPS.H: the animation graph tag and the lookups of its
-   animations (src/arg_0e6cbc.cpp, 0x1dacb0..0x1ddea0).
+   animations (src/clip_graph.cpp, 0x1dacb0..0x1ddea0).
 
    An animation is named by a c_animation_in_graph: the graph it is in (NONE for the
    graph itself, else an index into the graph's inheritance list) and its index
@@ -480,7 +480,7 @@ bool animation_graph_map_model_nodes(long render_model_tag_index, s_graph_tag *g
 c_animation_in_graph *animation_graph_get_variant_root(s_graph_tag *graph, c_animation_in_graph animation_id, c_animation_in_graph *output);
 c_animation_in_graph *animation_graph_choose_variant(s_graph_tag *graph, c_animation_in_graph *result, c_animation_in_graph animation_id, bool first_seed);
 byte *animation_graph_get_clip_bytes(s_graph_tag *graph, c_animation_in_graph animation_id);
-void animation_graph_resolve_clip(s_graph_tag *graph, c_animation_in_graph animation_id, s_graph_tag **arg_0e6cbc, s_animation **animation);
+void animation_graph_resolve_clip(s_graph_tag *graph, c_animation_in_graph animation_id, s_graph_tag **clip_graph, s_animation **animation);
 void animation_graph_request_local_resources(s_graph_tag *graph);
 void animation_graph_request_all_resources(s_graph_tag *graph);
 void animation_graph_get_codec_input(s_animation_data *data, s_graph_tag *graph, c_animation_in_graph animation_id);

@@ -38,10 +38,10 @@ struct s_havok_agent_pair_record
 	char level;
 };
 
-ELEMENTS_2D91D0_ALIGNED(registrations_2e5d50, s_havok_agent_registration);
+ELEMENTS_2D91D0_ALIGNED(s_havok_registrations, s_havok_agent_registration);
 
 // the registrations, owning their storage unless its top bit says otherwise
-struct s_havok_agent_registration_list : registrations_2e5d50
+struct s_havok_agent_registration_list : s_havok_registrations
 {
 	s_havok_agent_registration_list()
 	{
@@ -68,9 +68,9 @@ struct s_havok_alternate_shape_type
 	long alternate;
 };
 
-ELEMENTS_2D91D0(alternate_types_2e5d50, s_havok_alternate_shape_type);
+ELEMENTS_2D91D0(s_havok_substitutions, s_havok_alternate_shape_type);
 
-struct s_havok_alternate_type_list : alternate_types_2e5d50
+struct s_havok_alternate_type_list : s_havok_substitutions
 {
 	s_havok_alternate_type_list()
 	{

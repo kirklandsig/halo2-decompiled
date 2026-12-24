@@ -869,7 +869,7 @@ void __stdcall unit_action_release_grenade(long unit_index, bool spread, point3f
 {
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
 	s_unit_actions *actions = UNIT_ACTIONS_GET(unit);
-	s_unit_definition *local_98b918 = (s_unit_definition *)g_tag_instances[unit->definition_index & 0xffff].bytes;
+	s_unit_definition *unit_tag = (s_unit_definition *)g_tag_instances[unit->definition_index & 0xffff].bytes;
 	long projectile_index = actions->grenade_projectile_index;
 
 	if (projectile_index == NONE)
@@ -964,7 +964,7 @@ void __stdcall unit_action_release_grenade(long unit_index, bool spread, point3f
 				}
 
 				(void)direction.i; /* no-code read: retail folds direction.i into the speed product; match-only form */
-				vector3f_scale(&direction, local_98b918->unit.grenade_velocity, &velocity);
+				vector3f_scale(&direction, unit_tag->unit.grenade_velocity, &velocity);
 			}
 
 			if (spread && actions->grenade_throw_maximum > 0)
@@ -1036,7 +1036,7 @@ struct s_unit_request_throw_grenade
 
 bool weapon_blocks_grenades(long weapon_index);
 short unit_grenades_left_of_type(long unit_index, short grenade_type);
-bool unit_weapon_is_awaiting_recovery(long unit_index, long field_x11c898);
+bool unit_weapon_is_awaiting_recovery(long unit_index, long equipped_slot_index);
 long unit_get_player_index(long unit_index);
 void new_hud_flash_warning_icon(long arg_0, long arg_1, long arg_2, long arg_3);
 long game_time_seconds_to_ticks(real seconds);
@@ -2827,7 +2827,7 @@ bool unit_action_can_board_seat(long unit_index, long vehicle_index, short seat_
 	if (UNIT_ACTION_UNIT_GET(unit_index)->actor_index != NONE)
 	{
 		s_unit_action_unit *vehicle = UNIT_ACTION_UNIT_GET(vehicle_index);
-		byte *local_a2a045 = g_tag_instances[vehicle->definition_index & 0xffff].bytes;
+		byte *parent_unit_tag = g_tag_instances[vehicle->definition_index & 0xffff].bytes;
 		byte *unit_object = (byte *)object_try_get(unit_index, 3);
 		short team = NONE;
 		s_unit_child_iterator iterator;
@@ -2857,7 +2857,7 @@ bool unit_action_can_board_seat(long unit_index, long vehicle_index, short seat_
 			}
 			else if (iterator.seat_index != NONE)
 			{
-				byte *seat = *(byte **)(local_a2a045 + 0x1cc) + iterator.seat_index * 0xb0;
+				byte *seat = *(byte **)(parent_unit_tag + 0x1cc) + iterator.seat_index * 0xb0;
 
 				if (TEST_FIELD_BIT((*(dword *)seat >> 11) & 1) && *(short *)(seat + 0x3e) == seat_index &&
 					(*(long *)(occupant + 0x13c) != NONE || unit_action_active(iterator.unit_index, 0x1f)))
@@ -2890,8 +2890,8 @@ bool __stdcall unit_action_vehicle_board(long unit_index, s_unit_request *reques
 
 		if ((1 << vehicle->object_type) & 3)
 		{
-			byte *local_a2a045 = g_tag_instances[vehicle->definition_index & 0xffff].bytes;
-			byte *seat = *(byte **)(local_a2a045 + 0x1cc) + unit->seat_index * 0xb0;
+			byte *parent_unit_tag = g_tag_instances[vehicle->definition_index & 0xffff].bytes;
+			byte *seat = *(byte **)(parent_unit_tag + 0x1cc) + unit->seat_index * 0xb0;
 
 			if (!TEST_FIELD_BIT(UNIT_ACTION_ACTIVE(actions, 0x1f)) && TEST_FIELD_BIT((*(dword *)seat >> 11) & 1))
 			{
@@ -2911,7 +2911,7 @@ bool __stdcall unit_action_vehicle_board(long unit_index, s_unit_request *reques
 							*((byte *)unit + 0x258) = 0;
 							simulation_event_send_vehicle_board(unit_index);
 							if ((TEST_FIELD_BIT((*(dword *)seat >> 13) & 1)) &&
-								(TEST_FIELD_BIT((*(dword *)(*(byte **)(local_a2a045 + 0x1cc) + *(short *)(seat + 0x3e) * 0xb0) >> 2) & 1)))
+								(TEST_FIELD_BIT((*(dword *)(*(byte **)(parent_unit_tag + 0x1cc) + *(short *)(seat + 0x3e) * 0xb0) >> 2) & 1)))
 							{
 								vehicle_seat_request_opening(vehicle_index, *(short *)(seat + 0x3e), 0, 0);
 								if (unit->player_index != NONE)
@@ -3634,7 +3634,7 @@ bool __stdcall unit_action_smash_obstacle_update(long unit_index, long type)
 {
 	bool result = true;
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
-	s_unit_definition *local_98b918 = (s_unit_definition *)g_tag_instances[unit->definition_index & 0xffff].bytes;
+	s_unit_definition *unit_tag = (s_unit_definition *)g_tag_instances[unit->definition_index & 0xffff].bytes;
 	s_unit_actions *actions = UNIT_ACTIONS_GET(unit);
 	long target_index = actions->point_target;
 
@@ -3699,7 +3699,7 @@ bool __stdcall unit_action_smash_obstacle_update(long unit_index, long type)
 
 					if (vector3f_normalize_get_length(&shove) != 0.0f)
 					{
-						if (local_98b918->unit.boarding_melee.obstacle_smash_damage.tag_index != NONE)
+						if (unit_tag->unit.boarding_melee.obstacle_smash_damage.tag_index != NONE)
 						{
 							s_damage_event damage;
 
@@ -3708,7 +3708,7 @@ bool __stdcall unit_action_smash_obstacle_update(long unit_index, long type)
 							damage.attack_category = 3;
 							damage.scale = 1.0f;
 							object_get_damage_owner(unit_index, &damage.owner);
-							damage.definition_index = local_98b918->unit.boarding_melee.obstacle_smash_damage.tag_index;
+							damage.definition_index = unit_tag->unit.boarding_melee.obstacle_smash_damage.tag_index;
 							damage.unknown14 = unit_index;
 							damage.position = unit_center;
 							damage.origin = unit_center;
@@ -3718,7 +3718,7 @@ bool __stdcall unit_action_smash_obstacle_update(long unit_index, long type)
 							damage_apply_to_object(&damage, actions->point_target, NONE, NONE, NONE, NULL);
 						}
 
-						if (((1 << *(byte *)local_98b918) & 1) && root->havok_component_index != NONE)
+						if (((1 << *(byte *)unit_tag) & 1) && root->havok_component_index != NONE)
 						{
 							s_object_definition *definition = (s_object_definition *)g_tag_instances[unit->definition_index & 0xffff].bytes;
 							byte *model = g_tag_instances[definition->model_tag_index & 0xffff].bytes;
@@ -4678,7 +4678,7 @@ bool __stdcall unit_action_align_to_root(long unit_index, long state_name, long 
 	return true;
 }
 
-void first_person_weapon_play_state(long user_index, long weapon_index, long field_x11c898, long state);
+void first_person_weapon_play_state(long user_index, long weapon_index, long equipped_slot_index, long state);
 
 /* sets a user's first person weapon state, with the unit's matching
    requests (types 54 to 59) and ready ticks */

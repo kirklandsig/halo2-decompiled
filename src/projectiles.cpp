@@ -1598,11 +1598,11 @@ void projectile_compute_guidance_point(long projectile_index, point3f *aim_point
 	s_projectile_definition *definition = PROJECTILE_DEFINITION_GET(projectile->tag_index);
 	s_projectile_target *target = &projectile->target;
 	point3f *center = (point3f *)((byte *)projectile + 0x30);
-	point3f arg_0e6828;
+	point3f aim_position;
 	vector3f to_target;
 
-	projectile_get_target_point(target, &arg_0e6828);
-	vector3d_from_points3d(center, &arg_0e6828, &to_target);
+	projectile_get_target_point(target, &aim_position);
+	vector3d_from_points3d(center, &aim_position, &to_target);
 
 	real distance = normalize3d(&to_target);
 
@@ -1623,7 +1623,7 @@ void projectile_compute_guidance_point(long projectile_index, point3f *aim_point
 			lead *= time;
 			lead = projectile_pin_real(lead, 0.0f, 2.0f);
 
-			point_offset_along_vector(&arg_0e6828, &target_velocity, lead, &arg_0e6828);
+			point_offset_along_vector(&aim_position, &target_velocity, lead, &aim_position);
 		}
 	}
 
@@ -1641,14 +1641,14 @@ void projectile_compute_guidance_point(long projectile_index, point3f *aim_point
 		real cosine = (real)cos(angle);
 
 		rotate_vector_170d70(&axis, &to_target, sine, cosine);
-		point_offset_along_vector(&arg_0e6828, &axis, amount, aim_point);
+		point_offset_along_vector(&aim_position, &axis, amount, aim_point);
 		return;
 	}
 	else if (!TEST_FIELD_BIT(definition->flag_bits.disables_guidance_wander))
 	{
 		vector3f offset;
 
-		vector3d_from_points3d(&arg_0e6828, center, &offset);
+		vector3d_from_points3d(&aim_position, center, &offset);
 
 		real range = magnitude3d(&offset);
 		real amount;
@@ -1671,10 +1671,10 @@ void projectile_compute_guidance_point(long projectile_index, point3f *aim_point
 		angles.yaw = yaw;
 		vector3f wander;
 		projectile_aim_direction_from_angles(&wander, &angles);
-		point_offset_along_vector(&arg_0e6828, &wander, amount, aim_point);
+		point_offset_along_vector(&aim_position, &wander, amount, aim_point);
 		return;
 	}
-	*aim_point = arg_0e6828;
+	*aim_point = aim_position;
 }
 
 void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);

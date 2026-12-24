@@ -29,7 +29,7 @@ typedef char assert_contact_point_stride[sizeof(s_havok_solver_contact_point) ==
 CONTACT_ARRAY_315510(contact_ids_315510, unsigned char);
 CONTACT_ARRAY_315510(contact_points_315510, s_havok_solver_contact_point);
 #endif
-CONTACT_ARRAY_315510(contact_properties_315510, s_havok_contact_property);
+CONTACT_ARRAY_315510(contact_property_array, s_havok_contact_property);
 #undef CONTACT_ARRAY_315510
 
 class __declspec(novtable) c_havok_contact_constraint : public c_havok_constraint
@@ -43,7 +43,7 @@ public:
 	float scale_b;
 	unsigned char unknown48[8];
 	__declspec(align(16)) s_havok_contact_solver_data solver_data;
-	contact_properties_315510 properties;
+	contact_property_array properties;
 	s_havok_contact_property inline_properties[4];
 	__forceinline c_havok_contact_constraint() {}
 	virtual ~c_havok_contact_constraint();

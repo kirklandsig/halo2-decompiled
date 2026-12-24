@@ -1305,8 +1305,8 @@ long actor_spawn_on_unit_death(point3f const *point, long unit_index, long chara
 	placement.yaw = 0.0f;
 	placement.pitch = 0.0f;
 	placement.spawn_flags = 2;
-	short local_792ecd = *mode_reference;
-	placement.creature_count = local_792ecd > 0 ? local_792ecd : 3;
+	short requested_spawn_count = *mode_reference;
+	placement.creature_count = requested_spawn_count > 0 ? requested_spawn_count : 3;
 	long previous = *(long *)(object + 0x12c);
 	if (previous != NONE)
 	{

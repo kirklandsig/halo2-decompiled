@@ -61,7 +61,7 @@ real structure_portal_distance_to_point(s_structure_bsp_planes_view const *owner
 // @retail 0x12e960
 long scenario_fog_clusters_find(long cluster_index, point3f const *point, s_fog_cluster_distance *clusters)
 {
-	s_fog_structure_bsp *local_9e9b6e = (s_fog_structure_bsp *)g_loaded_level_section;
+	s_fog_structure_bsp *level_section = (s_fog_structure_bsp *)g_loaded_level_section;
 	dword visited[MAXIMUM_CLUSTERS / 32];
 	short indices[MAXIMUM_CLUSTERS];
 	long current = 0;
@@ -77,18 +77,18 @@ long scenario_fog_clusters_find(long cluster_index, point3f const *point, s_fog_
 	{
 		s_fog_cluster_distance *entry = &clusters[current];
 		current++;
-		s_fog_cluster *cluster = &local_9e9b6e->clusters[entry->cluster_index];
+		s_fog_cluster *cluster = &level_section->clusters[entry->cluster_index];
 
 		for (long portal_index = 0; portal_index < cluster->portal_count; portal_index++)
 		{
-			s_fog_cluster_portal *portal = &local_9e9b6e->portals[cluster->portal_indices[portal_index]];
+			s_fog_cluster_portal *portal = &level_section->portals[cluster->portal_indices[portal_index]];
 			long other = portal->front_cluster;
 
 			if (other == entry->cluster_index)
 				other = portal->back_cluster;
 			if (other != NONE)
 			{
-				real distance = structure_portal_distance_to_point((s_structure_bsp_planes_view const *)local_9e9b6e, (s_bsp3d_disk const *)portal, point);
+				real distance = structure_portal_distance_to_point((s_structure_bsp_planes_view const *)level_section, (s_bsp3d_disk const *)portal, point);
 
 				if (visited[other >> 5] & (1 << (other & 31)))
 				{

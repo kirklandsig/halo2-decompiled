@@ -468,7 +468,7 @@ short __stdcall objects_search_by_radius(long a, dword type_mask, void const *lo
 	long *objects, short maximum_count);
 void __stdcall damage_apply_area_to_object(s_damage_event *data, long object_index, bool child);
 real vector3f_normalize_get_length(vector3f *v);
-void object_find_surface_point(long object_index, point3f const *origin, point3f *arg_149545, vector3f *normal);
+void object_find_surface_point(long object_index, point3f const *origin, point3f *surface_point, vector3f *normal);
 bool damage_path_is_blocked(long object_index, point3f const *point, s_damage_event const *data);
 long unit_get_player_index(long unit_index);
 void __stdcall camera_effects_on_damage(long team, long definition_index, void *a, void *b, long c, real d, real e, bool f);
@@ -2652,13 +2652,13 @@ void damage_build_object_report(s_damage_event const *data, s_damage_region_accu
 		creature_on_lethal_damage(object_index, accumulator->flags, report);
 }
 
-long unit_inventory_weapon_index(long unit_index, short field_x11c898);
+long unit_inventory_weapon_index(long unit_index, short equipped_slot_index);
 void weapon_add_heat_from_hit(long weapon_index, long unit_index);
 void __stdcall object_apply_impulse(long object_index, long node_index, point3f const *point, vector3f const *impulse,
 	vector3f const *angular_impulse);
 void projectile_apply_impulse(long projectile_index, vector3f const *impulse); /* projectiles.cpp, 0xfa820 */
 void item_apply_impulse(vector3f const *impulse, long item_index, bool flag);
-void __stdcall biped_apply_damage_impulse(long arg_159e6d, vector3f const *impulse);
+void __stdcall biped_apply_damage_impulse(long biped_object_index, vector3f const *impulse);
 void creature_apply_impulse(long creature_index, vector3f const *impulse);
 struct s_statborg;
 s_statborg *game_engine_get_statborg();
@@ -2998,11 +2998,11 @@ void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, s
 		}
 	}
 
-	s_damage_info *local_9127e6 = (s_damage_info *)object_get_damage_info(object_index);
-	if (local_9127e6)
+	s_damage_info *target_damage_info = (s_damage_info *)object_get_damage_info(object_index);
+	if (target_damage_info)
 	{
-		body_children = !((local_9127e6->flags >> 4) & 1);
-		shield_children = !((local_9127e6->flags >> 6) & 1);
+		body_children = !((target_damage_info->flags >> 4) & 1);
+		shield_children = !((target_damage_info->flags >> 6) & 1);
 	}
 
 	for (long i = object_count - 1; i >= 0; i--)
@@ -3182,7 +3182,7 @@ void __stdcall damage_propagate_to_riders(s_damage_event const *data, long vehic
 	s_damage_definition *definition = (s_damage_definition *)g_tag_instances[data->definition_index & 0xffff].bytes;
 	s_damage_object *vehicle = DAMAGE_OBJECT(vehicle_index);
 	s_damage_info *info = (s_damage_info *)object_get_damage_info(vehicle_index);
-	byte *local_a2a045 = g_tag_instances[vehicle->tag_index & 0xffff].bytes;
+	byte *parent_unit_tag = g_tag_instances[vehicle->tag_index & 0xffff].bytes;
 	s_damage_event rider_data = *data;
 	s_unit_child_iterator iterator;
 
@@ -3204,7 +3204,7 @@ void __stdcall damage_propagate_to_riders(s_damage_event const *data, long vehic
 		if ((definition->hit_rules & 8) && !game_is_team_hostile(unit->team, data->owner.team))
 			continue;
 
-		byte *seat = *(byte **)(local_a2a045 + 0x1cc) + unit->parent_seat_index * 0xb0;
+		byte *seat = *(byte **)(parent_unit_tag + 0x1cc) + unit->parent_seat_index * 0xb0;
 
 		for (long i = 0; i < info->seat_count; i++)
 		{

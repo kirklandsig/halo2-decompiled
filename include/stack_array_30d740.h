@@ -55,14 +55,14 @@ struct s_havok_stack_pair_entry
 	long second;
 };
 
-ARRAY_30D740(array_longs_30d740, long)
-STACK_ARRAY_30D740(s_havok_stack_word_array, array_longs_30d740, long)
+ARRAY_30D740(action_member_array, long)
+STACK_ARRAY_30D740(s_havok_stack_word_array, action_member_array, long)
 
 
-ARRAY_30D740(array_pairs_30d870, s_havok_stack_pair_entry)
-STACK_ARRAY_30D740(s_havok_stack_pair_array, array_pairs_30d870, s_havok_stack_pair_entry)
+ARRAY_30D740(s_havok_pairs, s_havok_stack_pair_entry)
+STACK_ARRAY_30D740(s_havok_stack_pair_array, s_havok_pairs, s_havok_stack_pair_entry)
 
-ARRAY_30D740(array_vectors_30d9a0, __m128)
-STACK_ARRAY_30D740(s_havok_stack_vector_buffer, array_vectors_30d9a0, __m128)
+ARRAY_30D740(s_havok_vectors, __m128)
+STACK_ARRAY_30D740(s_havok_stack_vector_buffer, s_havok_vectors, __m128)
 
 #endif

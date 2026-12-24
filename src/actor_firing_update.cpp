@@ -254,7 +254,7 @@ short unit_give_grenades(long unit_index, short grenade_type, short delta);
 bool actor_request_grenade_throw(long actor_index);
 void clump_record_grenade_throw(long clump_index);
 long unit_animation_is_weapon_raised(long unit_index);
-bool biped_is_stunned(long arg_159e6d);
+bool biped_is_stunned(long biped_object_index);
 real game_get_allegiance_modifier(short kind, short team);
 bool actor_can_attempt_special_fire(long actor_index, short type);
 bool actor_can_commit_special_fire(long arg_0, short arg_1);

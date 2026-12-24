@@ -1538,11 +1538,11 @@ void c_variant_parameter_setting_list::select_current_value()
 
 /* opens the settings of the game engine (squad_settings_screen.cpp's
    0x2bb978 does the same) */
-static __forceinline void open_game_engine_settings(long field_xcb8724, s_controller_reference **controller)
+static __forceinline void open_game_engine_settings(long variant_engine, s_controller_reference **controller)
 {
 	long type;
 
-	switch (field_xcb8724)
+	switch (variant_engine)
 	{
 	case 1:
 		type = 0x16;
@@ -3560,8 +3560,8 @@ void c_level_select_screen::v3()
 /* ---- the game engine variant category list ---- */
 
 long __stdcall global_preferences_get_game_variant(byte *buffer);
-bool __stdcall saved_game_find_free_name(long arg_9db745, byte *buffer);
-long game_variant_create_saved_file(long arg_9db745, long controller_index, byte *buffer);
+bool __stdcall saved_game_find_free_name(long game_type, byte *buffer);
+long game_variant_create_saved_file(long game_type, long controller_index, byte *buffer);
 bool game_variant_load(long file_index, s_game_variant *variant);
 void dialog_show_variant_storage_error(long error, word controller_flags);
 void virtual_keyboard_open(long controller, long type, word *name, long maximum_count);
@@ -3626,32 +3626,32 @@ void c_game_engine_variant_category_list::v1()
 }
 
 /* whether an item stands for this game engine */
-static __forceinline bool variant_category_is_game_engine(short item, long arg_9db745)
+static __forceinline bool variant_category_is_game_engine(short item, long game_type)
 {
 	bool result;
 
 	switch (item)
 	{
 	case 0:
-		result = arg_9db745 == 2;
+		result = game_type == 2;
 		break;
 	case 1:
-		result = arg_9db745 == 4;
+		result = game_type == 4;
 		break;
 	case 3:
-		result = arg_9db745 == 3;
+		result = game_type == 3;
 		break;
 	case 4:
-		result = arg_9db745 == 7;
+		result = game_type == 7;
 		break;
 	case 6:
-		result = arg_9db745 == 1;
+		result = game_type == 1;
 		break;
 	case 7:
-		result = arg_9db745 == 9;
+		result = game_type == 9;
 		break;
 	default:
-		result = arg_9db745 == 8;
+		result = game_type == 8;
 		break;
 	}
 	return result;
@@ -3713,7 +3713,7 @@ void c_game_engine_variant_category_list::handle_item(s_controller_reference **c
 
 		if (create)
 		{
-			long arg_9db745;
+			long game_type;
 			byte buffer[0x100];
 			s_game_variant variant;
 			long file_index;
@@ -3721,30 +3721,30 @@ void c_game_engine_variant_category_list::handle_item(s_controller_reference **c
 			switch (type)
 			{
 			case 0:
-				arg_9db745 = 1;
+				game_type = 1;
 				break;
 			case 1:
-				arg_9db745 = 2;
+				game_type = 2;
 				break;
 			case 3:
-				arg_9db745 = 4;
+				game_type = 4;
 				break;
 			case 4:
-				arg_9db745 = 5;
+				game_type = 5;
 				break;
 			case 6:
-				arg_9db745 = 7;
+				game_type = 7;
 				break;
 			case 7:
-				arg_9db745 = 8;
+				game_type = 8;
 				break;
 			default:
-				arg_9db745 = 9;
+				game_type = 9;
 				break;
 			}
 			g_saved_game_storage_last_error = 0;
-			if (saved_game_find_free_name(arg_9db745, buffer) &&
-				(file_index = game_variant_create_saved_file(arg_9db745, (*controller)->controller_index, buffer)) != NONE &&
+			if (saved_game_find_free_name(game_type, buffer) &&
+				(file_index = game_variant_create_saved_file(game_type, (*controller)->controller_index, buffer)) != NONE &&
 				game_variant_load(file_index, &variant))
 			{
 				g_game_variant_edit_file_index = file_index;

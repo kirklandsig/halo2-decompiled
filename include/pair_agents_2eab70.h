@@ -182,9 +182,9 @@ struct s_havok_multiray_contact_array
 	}
 };
 
-typedef char assert_flag_2f90a0[(sizeof(s_havok_ray_contact_validity) == 1) ? 1 : -1];
-typedef char assert_contact_entry_2f90a0[(sizeof(s_havok_multiray_contact_entry) == 4) ? 1 : -1];
-typedef char assert_contacts_2f90a0[(sizeof(s_havok_multiray_contact_array) == 0xc) ? 1 : -1];
+typedef char assert_ray_flag[(sizeof(s_havok_ray_contact_validity) == 1) ? 1 : -1];
+typedef char assert_multiray_entry[(sizeof(s_havok_multiray_contact_entry) == 4) ? 1 : -1];
+typedef char assert_multiray_array[(sizeof(s_havok_multiray_contact_array) == 0xc) ? 1 : -1];
 
 class c_havok_multiray_update_view
 {

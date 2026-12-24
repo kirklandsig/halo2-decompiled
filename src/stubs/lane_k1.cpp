@@ -92,7 +92,7 @@ struct c_havok_tree_ray_cast
 
 
 
-// (c_havok_axis_sweep is declared in axis_sweep_2e1090.h, through c_havok_sweep_batches.h)
+// (c_havok_axis_sweep is declared in havok_axis_sweep.h, through c_havok_sweep_batches.h)
 
 
 

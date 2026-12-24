@@ -49,11 +49,11 @@ real unit_zoom_level_scale(long unit_index, short field_240)
 	s_zoom_unit *unit = ZOOM_UNIT(unit_index);
 	real fraction = 1.0f;
 	real result = fraction;
-	short field_x11c898 = unit->current_weapon_index;
+	short equipped_slot_index = unit->current_weapon_index;
 
-	if (field_x11c898 != NONE)
+	if (equipped_slot_index != NONE)
 	{
-		long weapon_index = unit->weapon_indices[field_x11c898];
+		long weapon_index = unit->weapon_indices[equipped_slot_index];
 
 		if (weapon_index != NONE)
 		{

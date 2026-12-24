@@ -2375,7 +2375,7 @@ dword __cdecl pack_alpha(real alpha);
 // Draws a bitmap in the screen transition with a color and strength, on the screen or one of its targets.
 // @retail 0x2a8d0
 void __stdcall screen_transition_draw_bitmap(long tag, long bitmap_index, real const *source,
-    real const *destination, long arg_af5a49, color3f const *color,
+    real const *destination, long center_shift_y, color3f const *color,
     real strength, bool blend, bool inverse, bool alternate_target,
     bool screen_target, bool simple, bool preserve_alpha)
 {
@@ -2473,9 +2473,9 @@ void __stdcall screen_transition_draw_bitmap(long tag, long bitmap_index, real c
     default_source[1] = size.x;
     default_source[3] = size.y;
     default_destination[0] = 320.0f - (size.x * 0.5f);
-    default_destination[2] = 240.0f - (size.y * 0.5f) + arg_af5a49;
+    default_destination[2] = 240.0f - (size.y * 0.5f) + center_shift_y;
     default_destination[1] = 320.0f + (size.x * 0.5f);
-    default_destination[3] = arg_af5a49 + (size.y * 0.5f) + 240.0f;
+    default_destination[3] = center_shift_y + (size.y * 0.5f) + 240.0f;
     if (!source) source = default_source;
     if (!destination) destination = default_destination;
     D3DDevice_Begin(D3DPT_TRIANGLEFAN);
@@ -2816,9 +2816,9 @@ void __stdcall screen_transition_draw_scrolling_strips(long tag, real alpha)
                 real local_62a74a_2 = (real)*(short *)(bitmap + 4);
                 width = 1.0f;
                 if (!(local_62a74a_2 < 1.0f)) width = local_62a74a_2;
-                real local_98083a = (real)*(short *)(bitmap + 6);
+                real raw_height = (real)*(short *)(bitmap + 6);
                 height = 1.0f;
-                if (!(local_98083a < 1.0f)) height = local_98083a;
+                if (!(raw_height < 1.0f)) height = raw_height;
             }
             long count = *(long *)(g_tag_instances[definition_index].bytes + 0x44);
             byte *selected;

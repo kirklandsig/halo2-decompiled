@@ -7,7 +7,7 @@
 #include "stream_holder_2d8e70.h"
 
 // the sign bit, in four lanes
-__declspec(align(16)) static const unsigned long sign_mask_4124a0[4] = {
+__declspec(align(16)) static const unsigned long direction_sign_mask[4] = {
 	0x80000000, 0x80000000, 0x80000000, 0x80000000
 };
 
@@ -124,7 +124,7 @@ void s_havok_convex_search_state::start(c_havok_pair_support_shape const *first,
 	direction = _mm_sub_ps(second_world.value, first_vertex.point);
 	s_havok_turned_direction local;
 	local.inverse_rotate(transform, &direction);
-	local.value = _mm_xor_ps(local.value, *(__m128 const *)sign_mask_4124a0);
+	local.value = _mm_xor_ps(local.value, *(__m128 const *)direction_sign_mask);
 	s_havok_tagged_support_vertex second_vertex;
 	second->support(&local.value, &second_vertex);
 	second_id = second_vertex.vertex.id;
@@ -163,7 +163,7 @@ void s_havok_convex_search_state::havok_convex_start_triangle_search(c_havok_pai
 	__m128 const product = _mm_mul_ps(_mm_sub_ps(centre, corners[0].value), normal);
 	if (_mm_movemask_ps(_mm_add_ss(_mm_shuffle_ps(product, product, 0xaa), _mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product))) & 1)
 	{
-		normal = _mm_xor_ps(normal, *(__m128 const *)sign_mask_4124a0);
+		normal = _mm_xor_ps(normal, *(__m128 const *)direction_sign_mask);
 	}
 	s_havok_tagged_support_vertex vertex;
 	first->support(&normal, &vertex);

@@ -674,15 +674,15 @@ struct s_counted_player
 
 // Counts a betrayal assist and identifies the teammate for the prompt shown to the victim.
 // @retail 0x1ea880
-void game_engine_record_betrayal_assist(long arg_1f407d, long player_index, s_object_values *table)
+void game_engine_record_betrayal_assist(long victim_index, long player_index, s_object_values *table)
 {
 	s_object_values *const *table_reference = &table;
-	if (player_index != NONE && arg_1f407d != player_index)
+	if (player_index != NONE && victim_index != player_index)
 	{
 		long index = player_index & 0xffff;
 		if (((s_counted_player *)g_player_records->data)[index].local_index != NONE)
 			player_betrayal_record_assist(player_index);
-		game_engine_record_betrayer(arg_1f407d, player_index);
+		game_engine_record_betrayer(victim_index, player_index);
 		short *entry = &(*table_reference)->values[index][8];
 		long value = *entry + 1;
 		if (value < -30000)

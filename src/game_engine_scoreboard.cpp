@@ -886,7 +886,7 @@ void game_engine_score_row_build(short const *position, s_score_row_columns cons
 	long score_width;
 	long time_width;
 	long name_width;
-	color4f local_e2f2b4;
+	color4f row_background;
 	color4f field_24;
 	s_short_rectangle bounds;
 	s_text_buffer buffer;
@@ -897,10 +897,10 @@ void game_engine_score_row_build(short const *position, s_score_row_columns cons
 	score_width = columns->score ? 0x32 : 0;
 	time_width = columns->time ? 0x36 : 0;
 	name_width = 0xec - time_width - score_width;
-	local_e2f2b4.alpha = alpha * 0.25f;
-	local_e2f2b4.red = color->red;
-	local_e2f2b4.green = color->green;
-	local_e2f2b4.blue = color->blue;
+	row_background.alpha = alpha * 0.25f;
+	row_background.red = color->red;
+	row_background.green = color->green;
+	row_background.blue = color->blue;
 	field_24.alpha = alpha;
 	field_24.red = color->red * 0.3f + 0.7f;
 	field_24.green = color->green * 0.3f + 0.7f;
@@ -917,13 +917,13 @@ void game_engine_score_row_build(short const *position, s_score_row_columns cons
 	bounds.top = position[1];
 	bounds.right = bounds.left + 0x19;
 	bounds.bottom = bounds.top + 0x14;
-	row->place.initialize(&bounds, &local_e2f2b4, &field_24, buffer.text, 6, true);
+	row->place.initialize(&bounds, &row_background, &field_24, buffer.text, 6, true);
 
 	bounds.left = position[0] + 0x19;
 	bounds.top = position[1];
 	bounds.right = bounds.left + (short)name_width;
 	bounds.bottom = bounds.top + 0x14;
-	row->name.initialize(&bounds, &local_e2f2b4, &field_24, name, 0x14, false);
+	row->name.initialize(&bounds, &row_background, &field_24, name, 0x14, false);
 
 	if (score_width)
 	{
@@ -932,7 +932,7 @@ void game_engine_score_row_build(short const *position, s_score_row_columns cons
 		bounds.top = position[1];
 		bounds.right = bounds.left + (short)score_width;
 		bounds.bottom = bounds.top + 0x14;
-		row->score.initialize(&bounds, &local_e2f2b4, &field_24, buffer.text, 6, true);
+		row->score.initialize(&bounds, &row_background, &field_24, buffer.text, 6, true);
 	}
 	else
 	{
@@ -955,7 +955,7 @@ void game_engine_score_row_build(short const *position, s_score_row_columns cons
 		bounds.top = position[1];
 		bounds.right = bounds.left + (short)time_width;
 		bounds.bottom = bounds.top + 0x14;
-		row->time.initialize(&bounds, &local_e2f2b4, &field_24, time_text, 6, true);
+		row->time.initialize(&bounds, &row_background, &field_24, time_text, 6, true);
 	}
 	else
 	{
@@ -1012,7 +1012,7 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 	long time_width;
 	long name_width;
 	long quality;
-	color4f local_e2f2b4;
+	color4f row_background;
 	color4f field_24;
 	s_short_rectangle bounds;
 	s_text_buffer buffer;
@@ -1025,10 +1025,10 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 	score_width = columns->score ? 0x32 : 0;
 	time_width = columns->time ? 0x36 : 0;
 	name_width = 0xd8 - time_width - score_width;
-	local_e2f2b4.alpha = alpha * 0.25f;
-	local_e2f2b4.red = color->red;
-	local_e2f2b4.green = color->green;
-	local_e2f2b4.blue = color->blue;
+	row_background.alpha = alpha * 0.25f;
+	row_background.red = color->red;
+	row_background.green = color->green;
+	row_background.blue = color->blue;
 	field_24.alpha = alpha;
 	field_24.red = color->red * 0.3f + 0.7f;
 	field_24.green = color->green * 0.3f + 0.7f;
@@ -1047,7 +1047,7 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 		bounds.top = position[1];
 		bounds.right = bounds.left + 0x19;
 		bounds.bottom = bounds.top + 0x14;
-		row->place.initialize(&bounds, &local_e2f2b4, &field_24, buffer.text, 6, true);
+		row->place.initialize(&bounds, &row_background, &field_24, buffer.text, 6, true);
 	}
 	else
 	{
@@ -1059,7 +1059,7 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 		bounds.top = position[1];
 		bounds.right = bounds.left + 0x14;
 		bounds.bottom = bounds.top + 0x14;
-		row->icon.initialize(&bounds, &local_e2f2b4, &field_24, (const word *)L"", 1, false);
+		row->icon.initialize(&bounds, &row_background, &field_24, (const word *)L"", 1, false);
 		if (show_icon && game_engine_is_round_active())
 			row->icon.text[0] = 1;
 		else
@@ -1083,7 +1083,7 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 	bounds.top = position[1];
 	bounds.right = bounds.left + name_width;
 	bounds.bottom = bounds.top + 0x14;
-	row->name.initialize(&bounds, &local_e2f2b4, &field_24, name_text, 0x14, false);
+	row->name.initialize(&bounds, &row_background, &field_24, name_text, 0x14, false);
 
 	if (score_width && !hide_place)
 	{
@@ -1092,7 +1092,7 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 		bounds.top = position[1];
 		bounds.right = bounds.left + (short)score_width;
 		bounds.bottom = bounds.top + 0x14;
-		row->score.initialize(&bounds, &local_e2f2b4, &field_24, buffer.text, 6, true);
+		row->score.initialize(&bounds, &row_background, &field_24, buffer.text, 6, true);
 	}
 	else
 	{
@@ -1106,7 +1106,7 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 		bounds.top = position[1];
 		bounds.right = bounds.left + (short)time_width;
 		bounds.bottom = bounds.top + 0x14;
-		row->time.initialize(&bounds, &local_e2f2b4, &field_24, time_text, 6, true);
+		row->time.initialize(&bounds, &row_background, &field_24, time_text, 6, true);
 	}
 	else
 	{
@@ -1124,7 +1124,7 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 			bounds.top = position[1];
 			bounds.right = bounds.left + 7;
 			bounds.bottom = bounds.top + 0x14;
-			row->connection.initialize(&bounds, &local_e2f2b4, &field_24, (const word *)L"", 2, true);
+			row->connection.initialize(&bounds, &row_background, &field_24, (const word *)L"", 2, true);
 			row->connection.text[0] = (word)quality;
 			row->connection.color_b.alpha = alpha;
 		}

@@ -453,15 +453,15 @@ bool __stdcall machine_tick(long machine_index)
 			{
 				s_machine_header *header = MACHINE_HEADER_GET(object_indices[i]);
 				s_machine *unit = header->machine;
-				s_machine_unit_definition_view *local_98b918 =
+				s_machine_unit_definition_view *unit_tag =
 					(s_machine_unit_definition_view *)g_tag_instances[unit->definition_index & 0xffff].bytes;
 				bool can_open = true;
 
-				if (((1 << header->type) & 2) && !(TEST_FIELD_BIT((local_98b918->unit_flags >> 20) & 1)))
+				if (((1 << header->type) & 2) && !(TEST_FIELD_BIT((unit_tag->unit_flags >> 20) & 1)))
 					can_open = false;
 				else if (TEST_FIELD_BIT((unit->vitality_flags >> 2) & 1))
 					continue;
-				if ((TEST_FIELD_BIT((local_98b918->object_flags >> 14) & 1)) || !can_open)
+				if ((TEST_FIELD_BIT((unit_tag->object_flags >> 14) & 1)) || !can_open)
 					continue;
 				if ((machine->flags & 4) || (machine->flags & 8) && *(long *)((byte *)unit + 0x13c) != NONE)
 				{
@@ -693,7 +693,7 @@ struct s_machine_type_definition
 	short unknown0a;
 	long unknown0c;
 	void *unknown10[7];
-	bool (__stdcall *name_3793c6)(long, void const *, long);
+	bool (__stdcall *initialize_machine)(long, void const *, long);
 	void (__stdcall *place)(long, s_scenario_machine_placement *);
 	void *unknown34[2];
 	void (__stdcall *handler3c)(long);

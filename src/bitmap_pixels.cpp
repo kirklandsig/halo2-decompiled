@@ -28,11 +28,11 @@ struct s_bitmap_element
 enum
 {
 	_enum_value_9146b9 = 2,
-	_enum_value_e13d3d = 24
+	bitmap_format_count = 24
 };
 
 /* the bits per pixel of each format */
-extern short const g_bitmap_bits_per_pixel_table[_enum_value_e13d3d] = { 8, 8, 8, 16, 0, 0, 16, 0, 16, 16, 32, 32, 0, 0, 4, 8, 8, 8, 8, 128, 96, 48, 16, 16 };
+extern short const g_bitmap_bits_per_pixel_table[bitmap_format_count] = { 8, 8, 8, 16, 0, 0, 16, 0, 16, 16, 32, 32, 0, 0, 4, 8, 8, 8, 8, 128, 96, 48, 16, 16 };
 
 struct s_bitmap_data;
 void texture_cache_bitmap_unload(s_bitmap_data *bitmap);

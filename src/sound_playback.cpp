@@ -764,8 +764,8 @@ void sound_playback_release_reference(s_sound_playback *sound)
 {
 	if (TEST_FIELD_BIT(sound->holds_reference))
 	{
-		long arg_58ecd0 = sound_definition_get(sound->definition_index)->pitch_range_base + sound->pitch_range_index;
-		long permutation = ((s_sound_globals_tables_view *)g_sound_globals_definition)->pitch_ranges[arg_58ecd0].first_permutation + sound->permutation_index;
+		long permutation_set = sound_definition_get(sound->definition_index)->pitch_range_base + sound->pitch_range_index;
+		long permutation = ((s_sound_globals_tables_view *)g_sound_globals_definition)->pitch_ranges[permutation_set].first_permutation + sound->permutation_index;
 		long chunk = ((s_sound_globals_tables_view *)g_sound_globals_definition)->permutations[permutation].first_chunk + sound->chunk_index;
 		s_sound_reference *reference = (s_sound_reference *)g_sound_cache_entries->data + (((s_sound_globals_tables_view *)g_sound_globals_definition)->chunks[chunk].reference_index & 0xffff);
 
@@ -896,13 +896,13 @@ void sound_playback_acquire_reference(s_sound_playback *sound)
 	if (!TEST_FIELD_BIT(sound->holds_reference))
 	{
 		s_sound_playback_flags *flags = (s_sound_playback_flags *)&sound->flags;
-		long arg_58ecd0;
+		long permutation_set;
 		long permutation;
 		long chunk;
 
 		flags->holds_reference = true;
-		arg_58ecd0 = sound_definition_get(sound->definition_index)->pitch_range_base + sound->pitch_range_index;
-		permutation = SOUND_GLOBALS_CHUNKS->pitch_ranges[arg_58ecd0].first_permutation + sound->permutation_index;
+		permutation_set = sound_definition_get(sound->definition_index)->pitch_range_base + sound->pitch_range_index;
+		permutation = SOUND_GLOBALS_CHUNKS->pitch_ranges[permutation_set].first_permutation + sound->permutation_index;
 		chunk = SOUND_GLOBALS_CHUNKS->permutations[permutation].first_chunk + sound->chunk_index;
 		sound_cache_chunk_acquire_page(NONE, &SOUND_GLOBALS_CHUNKS->chunks[chunk], 4);
 	}
@@ -963,7 +963,7 @@ void sound_voice_reset_stream(short voice_index)
 	}
 }
 
-long sound_format_duration_to_bytes(long encoding, long compression, long arg_da1d74, real duration);
+long sound_format_duration_to_bytes(long encoding, long compression, long sample_rate_index, real duration);
 long sound_permutation_chunks_size(long chunk_count, s_sound_permutation const *permutation);
 void sound_driver_reset_channel(long channel_index, long offset);
 
@@ -1359,8 +1359,8 @@ long __stdcall sound_playback_request_chunk(s_looping_track_sound *track)
 {
 	s_looping_track_sound *const *reference = &track;
 	s_sound_playback *sound = (s_sound_playback *)*reference;
-	long arg_58ecd0 = sound_definition_get(sound->definition_index)->pitch_range_base + sound->pitch_range_index;
-	long permutation = SOUND_GLOBALS_CHUNKS->pitch_ranges[arg_58ecd0].first_permutation + sound->permutation_index;
+	long permutation_set = sound_definition_get(sound->definition_index)->pitch_range_base + sound->pitch_range_index;
+	long permutation = SOUND_GLOBALS_CHUNKS->pitch_ranges[permutation_set].first_permutation + sound->permutation_index;
 	long chunk = SOUND_GLOBALS_CHUNKS->permutations[permutation].first_chunk + sound->chunk_index;
 	s_sound_cache_request_result result;
 
@@ -2265,9 +2265,9 @@ bool sound_can_be_heard(s_sound_play_state *state, long tag_index, long *listene
 			real random = random_next_real(&g_random_seeds->seed, __FILE__, __LINE__);
 			real const *local_cc7843_2 = &SOUND_GLOBALS_DEFINITIONS->playback_parameters[definition->playback_index].skip_fraction_lower;
 			real lower = local_cc7843_2[0];
-			real local_cc7843 = lower + (local_cc7843_2[1] - lower) * location->scale;
+			real base_skip_chance = lower + (local_cc7843_2[1] - lower) * location->scale;
 
-			if (random > local_cc7843 * sound_globals_class_by_index(definition->class_index)->skip_fraction_scale)
+			if (random > base_skip_chance * sound_globals_class_by_index(definition->class_index)->skip_fraction_scale)
 			{
 				failure = 4;
 				if ((byte)sound_definition_can_play(tag_index))
@@ -2368,21 +2368,21 @@ long sound_playback_new(long tag_index, long listener_index, s_sound_play_state 
 			}
 			else
 			{
-				short arg_58ecd0;
+				short permutation_set;
 
 				if (rate_limit_stage != NONE)
 				{
-					arg_58ecd0 = sound_definition_rate_limit_pitch_range(rate_limit_stage, definition);
+					permutation_set = sound_definition_rate_limit_pitch_range(rate_limit_stage, definition);
 				}
 				else
 				{
 					short const *pitch_bounds = &SOUND_GLOBALS_DEFINITIONS->playback_parameters[definition->playback_index].pitch_lower;
 					real lower = (real)pitch_bounds[0];
 
-					arg_58ecd0 = sound_definition_choose_pitch_range((s_looping_playback_definition *)definition, NONE, ((real)pitch_bounds[1] - lower) * state->location.scale + sound->pitch + lower);
+					permutation_set = sound_definition_choose_pitch_range((s_looping_playback_definition *)definition, NONE, ((real)pitch_bounds[1] - lower) * state->location.scale + sound->pitch + lower);
 				}
-				short permutation = sound_pitch_range_next_permutation(arg_58ecd0, definition);
-				sound_playback_set_chunk(result, tag_index, (short)arg_58ecd0, permutation, (short)chunk_index);
+				short permutation = sound_pitch_range_next_permutation(permutation_set, definition);
+				sound_playback_set_chunk(result, tag_index, (short)permutation_set, permutation, (short)chunk_index);
 			}
 			sound->rate_limit_stage_index = (char)rate_limit_stage;
 			sound->fade_end_time = chunk_index;

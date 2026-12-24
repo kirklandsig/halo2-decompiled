@@ -459,7 +459,7 @@ struct s_ai_scene_unit
 struct s_ai_scene_unit_variant
 {
 	long name;
-	long local_dbe893;
+	long variant_label;
 };
 
 struct s_ai_scene_model_variant
@@ -582,9 +582,9 @@ bool ai_scene_try_start(long name, short command_script_index, long ai_index, lo
 						s_ai_scene_actor *actor = &((s_ai_scene_actor *)g_actors->data)[assignment->actor_indices[k] & 0xffff];
 						s_ai_scene_unit *unit = (s_ai_scene_unit *)object_get(actor->unit_index);
 						short variant_index = assignment->variant_indices[k];
-						long local_dbe893 = assignment->variant_names[k];
-						if (((s_ai_scene_unit_variant *)((byte *)unit + unit->variant_offset))->local_dbe893 != local_dbe893 &&
-							local_dbe893 && variant_index != NONE)
+						long variant_label = assignment->variant_names[k];
+						if (((s_ai_scene_unit_variant *)((byte *)unit + unit->variant_offset))->variant_label != variant_label &&
+							variant_label && variant_index != NONE)
 						{
 							s_ai_scene_model *model = (s_ai_scene_model *)g_tag_instances[*(long *)(g_tag_instances[unit->definition_index & 0xffff].bytes + 0x38) & 0xffff].bytes;
 							if (variant_index >= 0 && variant_index < model->variant_count)
@@ -592,7 +592,7 @@ bool ai_scene_try_start(long name, short command_script_index, long ai_index, lo
 								s_ai_scene_unit *written_unit = (s_ai_scene_unit *)object_get(actor->unit_index);
 								s_ai_scene_unit_variant *variant = (s_ai_scene_unit_variant *)((byte *)written_unit + written_unit->variant_offset);
 								variant->name = model->variants[variant_index].name;
-								variant->local_dbe893 = local_dbe893;
+								variant->variant_label = variant_label;
 							}
 						}
 					}

@@ -689,7 +689,7 @@ public:
 	c_custom_game_maps_list(word user_flags);
 
 	virtual void v1();
-	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) and c_list_45cf40's item count */
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) and message_action_list's item count */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 14; }
 	virtual void v20(c_ui_widget *widget, long index);

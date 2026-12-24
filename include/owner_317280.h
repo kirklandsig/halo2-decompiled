@@ -65,9 +65,9 @@ struct s_havok_island_agent_entry
 	float terms[4];
 };
 
-OWNED_ARRAY_317280(longs_317280, long)
-OWNED_ARRAY_317280(vectors_317280, s_havok_island_agent_entry)
-OWNED_ARRAY_317280(pairs_317280, s_havok_island_overlap_pair)
+OWNED_ARRAY_317280(havok_island_actions, long)
+OWNED_ARRAY_317280(havok_island_agents, s_havok_island_agent_entry)
+OWNED_ARRAY_317280(island_overlap_pairs, s_havok_island_overlap_pair)
 
 // an array of four-byte values whose storage starts as one value inside the
 // object
@@ -185,12 +185,12 @@ public:
 	long short_deactivation_time;
 	long long_deactivation_time;
 	s_havok_island_body_array bodies;
-	longs_317280 longs_4c;
+	havok_island_actions longs_4c;
 	s_havok_ordered_island_constraints ordered;
-	vectors_317280 vectors_68;
-	pairs_317280 pairs_74;
-	pairs_317280 pairs_80;
-	pairs_317280 pending_pair_removals;
+	havok_island_agents vectors_68;
+	island_overlap_pairs pairs_74;
+	island_overlap_pairs pairs_80;
+	island_overlap_pairs pending_pair_removals;
 	char unknown98[0x10];
 	long contact_flags_time;
 	short field_ac;

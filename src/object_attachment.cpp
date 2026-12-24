@@ -530,16 +530,16 @@ void __stdcall object_prepare_for_freeing(long object_index, bool unused)
     long child = *(long *)((byte *)object + 0x10);
     while (child != NONE)
     {
-        s_object_view *local_f86fb0 = OBJECT_GET(child);
-        long next = *(long *)((byte *)local_f86fb0 + 0xc);
+        s_object_view *attached_object = OBJECT_GET(child);
+        long next = *(long *)((byte *)attached_object + 0xc);
         bool attached = false;
         if (g_current_game_options->mode == 4)
-            attached = local_f86fb0->replication_entity_index != NONE;
+            attached = attached_object->replication_entity_index != NONE;
         if (attached)
             {
-                if (local_f86fb0->parent_index != NONE)
+                if (attached_object->parent_index != NONE)
                 {
-                    if ((1 << local_f86fb0->type) & 3)
+                    if ((1 << attached_object->type) & 3)
                         unit_push_off_parent(child);
                     else
                         object_detach_from_parent(child);
@@ -1631,15 +1631,15 @@ void __stdcall object_attach_by_markers(long parent_index, long parent_marker_na
     byte *object = (byte *)OBJECT_GET(index);
     object_make_inactive(index);
     if ((bool)((*(dword *)(object + 4) >> 8) & 1)) object_remove_from_clusters(index);
-    s_object_marker parent_marker, name_9ae4a2;
+    s_object_marker parent_marker, attachment_marker;
     object_find_markers(parent_index, parent_marker_name, &parent_marker, 1, false);
-    object_find_markers(index, child_marker_name, &name_9ae4a2, 1, false);
+    object_find_markers(index, child_marker_name, &attachment_marker, 1, false);
     if (child_marker_name != NONE && child_marker_name != 0)
-        object_move_by_marker(index, &name_9ae4a2, &parent_marker.matrix);
+        object_move_by_marker(index, &attachment_marker, &parent_marker.matrix);
     else
     {
         transform4x3f inverse;
-        matrix4x3_invert(&name_9ae4a2.node_matrix, &inverse);
+        matrix4x3_invert(&attachment_marker.node_matrix, &inverse);
         point3f position;
         vector3f forward, up;
         object_attachment_point(&inverse, &parent_marker.matrix.position, &position);

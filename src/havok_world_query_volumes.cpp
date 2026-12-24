@@ -28,7 +28,7 @@ public:
 };
 
 // where an object is in the world's list, or -1
-inline int havok_world_find_volume(objects_30e4b0 const &objects, c_havok_overlap_volume const *object)
+inline int havok_world_find_volume(s_havok_volumes const &objects, c_havok_overlap_volume const *object)
 {
 	for (int i = 0; i < objects.size; i++)
 	{

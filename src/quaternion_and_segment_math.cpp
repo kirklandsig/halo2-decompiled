@@ -321,15 +321,15 @@ PRIVATE inline real segment_sphere_dot_product(vector3f const *arg_0, vector3f c
 bool segment_intersects_sphere(
 	point3f const *segment_start,
 	vector3f const *direction,
-	point3f const *arg_28f920,
+	point3f const *sphere_origin,
 	real radius)
 {
 	vector3f delta;
 	real c;
 
-	delta.i = segment_start->x - arg_28f920->x;
-	delta.j = segment_start->y - arg_28f920->y;
-	delta.k = segment_start->z - arg_28f920->z;
+	delta.i = segment_start->x - sphere_origin->x;
+	delta.j = segment_start->y - sphere_origin->y;
+	delta.k = segment_start->z - sphere_origin->z;
 	c = segment_sphere_dot_product(&delta, &delta) - radius * radius;
 
 	if (c < 0.f)

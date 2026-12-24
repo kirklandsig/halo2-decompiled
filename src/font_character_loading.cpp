@@ -214,8 +214,8 @@ long font_cache_get_character(long font_index, long character, s_font_cache_flag
 		}
 	}
 
-	s_font_character *local_d3550b = font_character_at_index(datum_index);
-	bool ready = local_d3550b->state == _font_character_state_ready;
+	s_font_character *cached_glyph = font_character_at_index(datum_index);
+	bool ready = cached_glyph->state == _font_character_state_ready;
 
 	if (!ready)
 	{
@@ -383,22 +383,22 @@ PRIVATE long font_cache_new_character(long font_index, long character)
 
 		if (datum_index != NONE)
 		{
-			s_font_character *local_d3550b = font_character_at_index(datum_index);
+			s_font_character *cached_glyph = font_character_at_index(datum_index);
 
-			memset(&local_d3550b->unknown02, 0, sizeof(s_font_character) - 2);
-			local_d3550b->key.character = character;
-			local_d3550b->header_offset_ready = false;
-			local_d3550b->header_ready = false;
-			local_d3550b->state = _font_character_state_none;
-			local_d3550b->task = NONE;
-			local_d3550b->header_offset = NONE;
-			local_d3550b->pixels_index = NONE;
-			local_d3550b->key.font_index = font_index;
+			memset(&cached_glyph->unknown02, 0, sizeof(s_font_character) - 2);
+			cached_glyph->key.character = character;
+			cached_glyph->header_offset_ready = false;
+			cached_glyph->header_ready = false;
+			cached_glyph->state = _font_character_state_none;
+			cached_glyph->task = NONE;
+			cached_glyph->header_offset = NONE;
+			cached_glyph->pixels_index = NONE;
+			cached_glyph->key.font_index = font_index;
 			// Read the frame counter and the table through const pointers at these later uses.
-			local_d3550b->last_used_frame = *(long const *)&g_font_cache_frame_count;
-			local_d3550b->render_index = NONE;
+			cached_glyph->last_used_frame = *(long const *)&g_font_cache_frame_count;
+			cached_glyph->render_index = NONE;
 
-			hash_table_insert_copy(*(hash_table *const *)&g_font_glyph_lookup_table, &local_d3550b->key, &datum_index);
+			hash_table_insert_copy(*(hash_table *const *)&g_font_glyph_lookup_table, &cached_glyph->key, &datum_index);
 		}
 	}
 

@@ -771,8 +771,8 @@ void object_orientations_from_matrices(long object_index, long node_mask)
     if (parent_index != NONE)
     {
         parent = object_node_transform(parent_index, *(char *)(object + 0x18));
-        byte *local_be682a = (byte *)((s_object_transform_header *)g_object_headers->data)[parent_index & 0xffff].object;
-        parent_mirrored = (*(dword *)(local_be682a + 4) >> 10) & 1;
+        byte *attachment_parent = (byte *)((s_object_transform_header *)g_object_headers->data)[parent_index & 0xffff].object;
+        parent_mirrored = (*(dword *)(attachment_parent + 4) >> 10) & 1;
     }
     transform4x3f relative, root, inverse_parent, inverse_root;
     object_build_root_matrix((point3f *)(object + 0x64), (vector3f *)(object + 0x70), (vector3f *)(object + 0x7c),

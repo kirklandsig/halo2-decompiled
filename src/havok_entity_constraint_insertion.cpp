@@ -67,7 +67,7 @@ public:
 	virtual void slot_3() {}
 	virtual void slot_4() {}
 	virtual void slot_5() {}
-	virtual void members(array_longs_30d740 *out) {}
+	virtual void members(action_member_array *out) {}
 
 	char unknown4[0x10 - 4];
 	c_havok_constraint_owner *owner;

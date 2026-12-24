@@ -3,7 +3,7 @@
 // its description.
 #include "rigid_body_311ba0.h"
 
-typedef char assert_allocation_3112e0[sizeof(c_havok_rigid_body) == 0xa0 ? 1 : -1];
+typedef char assert_body_size[sizeof(c_havok_rigid_body) == 0xa0 ? 1 : -1];
 
 // Creates a rigid body with the supplied shape, motion and mass properties.
 // @retail 0x3112e0

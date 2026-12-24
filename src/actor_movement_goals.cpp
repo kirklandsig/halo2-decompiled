@@ -54,7 +54,7 @@ real vector3f_normalize_get_length(vector3f *vector);
 // Fits a cover pose to a firing position, requests a path and returns the pose point, facing and type.
 // @retail 0x1f4a20
 bool actor_set_cover_pose_goal(s_actor_cover_pose const *entries, long actor_index, s_reference reference, s_actor_cover_marker const *source,
-    bool alternate, s_path_node_position *arg_26ef00, vector3f *direction_out,
+    bool alternate, s_path_node_position *pose_point_out, vector3f *direction_out,
     signed char *type_out, bool *available_out)
 {
     s_actor_view *actor = actor_get(actor_index);
@@ -161,7 +161,7 @@ bool actor_set_cover_pose_goal(s_actor_cover_pose const *entries, long actor_ind
     {
         actor->is_cover_goal = true;
         result = true;
-        *arg_26ef00 = origin;
+        *pose_point_out = origin;
         *direction_out = direction;
         *type_out = type;
         actor_claim_firing_position(actor_index, reference);

@@ -58,10 +58,10 @@ struct s_havok_pending_island_merge
 	long second;
 };
 
-ARRAY_310A70(groups_310a70, c_havok_body_group *)
-ARRAY_310A70(pairs_310a70, s_havok_pending_island_merge)
-ARRAY_310A70(pointers_310a70, void *)
-ARRAY_310A70(counted_310a70, c_havok_referenced_object *)
+ARRAY_310A70(s_havok_groups, c_havok_body_group *)
+ARRAY_310A70(s_havok_merges, s_havok_pending_island_merge)
+ARRAY_310A70(s_havok_pointers, void *)
+ARRAY_310A70(s_havok_references, c_havok_referenced_object *)
 
 // the solver's settings
 struct s_havok_collision_input_fields
@@ -109,24 +109,24 @@ enum s_havok_world_step_flag { state_3101c0_clear = 0 };
 class c_havok_world : public c_a
 {
 public:
-	groups_310a70 active_groups;
-	groups_310a70 inactive_groups;
-	pairs_310a70 pending;
+	s_havok_groups active_groups;
+	s_havok_groups inactive_groups;
+	s_havok_merges pending;
 	union { c_havok_simulation_island *fixed_island; c_havok_body_group *fixed_group; };
 	long strict_sleep_check_time;
 	long relaxed_sleep_check_time;
 	hkEntity *fixed_body;
-	pointers_310a70 array_3c;
-	pointers_310a70 array_48;
-	pointers_310a70 array_54;
-	pointers_310a70 array_60;
-	pointers_310a70 array_6c;
-	pointers_310a70 array_78;
-	pointers_310a70 array_84;
-	pointers_310a70 array_90;
-	pointers_310a70 array_9c;
-	pointers_310a70 array_a8;
-	pointers_310a70 array_b4;
+	s_havok_pointers array_3c;
+	s_havok_pointers array_48;
+	s_havok_pointers array_54;
+	s_havok_pointers array_60;
+	s_havok_pointers array_6c;
+	s_havok_pointers array_78;
+	s_havok_pointers array_84;
+	s_havok_pointers array_90;
+	s_havok_pointers array_9c;
+	s_havok_pointers array_a8;
+	s_havok_pointers array_b4;
 	long final_post_simulation_listener;
 	union { class_2e4ff0 *axis_sweep; c_havok_referenced_object *counted_c4; };
 	union { s_havok_collision_dispatcher *dispatcher; c_havok_referenced_object *counted_c8; };
@@ -134,11 +134,11 @@ public:
 	union { settings_owner_3101c0 *settings_owner; c_havok_referenced_object *counted_d0; };
 	char unknownd4[0xe0 - 0xd4];
 	__m128 gravity;
-	counted_310a70 waiting;
-	pointers_310a70 array_fc;
-	pointers_310a70 array_108;
-	counted_310a70 released;
-	pointers_310a70 volumes;
+	s_havok_references waiting;
+	s_havok_pointers array_fc;
+	s_havok_pointers array_108;
+	s_havok_references released;
+	s_havok_pointers volumes;
 	union
 	{
 		struct { s_havok_world_step_flag is_locked : 8; s_havok_world_step_flag is_detecting_collisions : 8; };

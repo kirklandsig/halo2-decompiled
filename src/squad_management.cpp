@@ -1763,8 +1763,8 @@ void squad_select_target_areas(long definition_index, long squad_index)
         else
         {
             byte *scenario = (byte *)g_scenario;
-            byte *local_b3aa32 = *(byte **)(scenario + 0x164) + (squad_index & 0xffff) * 0x74;
-            short palette_index = *(short *)(local_b3aa32 + 0x38);
+            byte *scenario_squad = *(byte **)(scenario + 0x164) + (squad_index & 0xffff) * 0x74;
+            short palette_index = *(short *)(scenario_squad + 0x38);
             if (palette_index >= 0 && palette_index < *(long *)(scenario + 0x168))
             {
                 byte *palette = *(byte **)(scenario + 0x16c) + (word)palette_index * 0x38;
@@ -1774,14 +1774,14 @@ void squad_select_target_areas(long definition_index, long squad_index)
                     real distance = path_point_world_distance((s_path_node_position const *)(area + 0x24), &point);
                     if (*(real *)(area + 0x34) + *(real const *)(definition + 0x50) > distance)
                     {
-                        *(short *)(squad + 0x32 + (signed char)squad[0x30] * 4) = *(short *)(local_b3aa32 + 0x38);
+                        *(short *)(squad + 0x32 + (signed char)squad[0x30] * 4) = *(short *)(scenario_squad + 0x38);
                         *(short *)(squad + 0x34 + (signed char)squad[0x30] * 4) = i;
                         ++squad[0x30];
                     }
                     else if (distance < nearest)
                     {
                         nearest = distance;
-                        best.entry_index = *(short *)(local_b3aa32 + 0x38);
+                        best.entry_index = *(short *)(scenario_squad + 0x38);
                         best.block_or_type = i;
                     }
                 }

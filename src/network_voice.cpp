@@ -1745,10 +1745,10 @@ bool voice_member_is_route_target(long member)
 			result = true;
 			goto done;
 		}
-		dword local_9b462b = voice_get_local_player_mask();
+		dword local_voice_players = voice_get_local_player_mask();
 		for (long i = 0; i < 16; i++)
 		{
-			if ((local_9b462b & (1 << i)) && !voice_port_flag1(i) && !voice_port_flag2(i))
+			if ((local_voice_players & (1 << i)) && !voice_port_flag1(i) && !voice_port_flag2(i))
 			{
 				dword players = voice_player_values_get(&g_voice_recipient_mask_table, i);
 				if (players)

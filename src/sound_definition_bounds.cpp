@@ -83,9 +83,9 @@ static inline s_sound_definition_view *sound_definition_get(long definition_inde
 real sound_permutation_sample_count(long definition_index, long pitch_range_index, long permutation_index)
 {
 	s_sound_definition_view *definition = sound_definition_get(definition_index);
-	s_sound_pitch_range_view *arg_58ecd0 = &((s_sound_globals_view *)g_sound_globals_definition)->pitch_ranges[definition->first_pitch_range_index + pitch_range_index];
+	s_sound_pitch_range_view *permutation_set = &((s_sound_globals_view *)g_sound_globals_definition)->pitch_ranges[definition->first_pitch_range_index + pitch_range_index];
 
-	return (real)((s_sound_globals_view *)g_sound_globals_definition)->permutations[arg_58ecd0->first_permutation_index + permutation_index].sample_count;
+	return (real)((s_sound_globals_view *)g_sound_globals_definition)->permutations[permutation_set->first_permutation_index + permutation_index].sample_count;
 }
 
 #pragma inline_depth(0)

@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): a three-axis sweep of boxes
-// (axis_sweep_2e1090.h): moving boxes to new bounds, endpoint by endpoint
+// (havok_axis_sweep.h): moving boxes to new bounds, endpoint by endpoint
 // along each axis, and listing the pairs that start and stop overlapping.
 #include "sweep_quantize_2e1090.h"
 
@@ -46,7 +46,7 @@ __forceinline long find_box_2e0350(s_havok_sweep_grid_cell const *cell, unsigned
 }
 
 // a pair of the two boxes' owners appended to `pairs`
-__forceinline void add_pair_2e0350(pairs_2e1090 *pairs, s_havok_sweep_box const &box, s_havok_sweep_box const &other)
+__forceinline void add_pair_2e0350(s_havok_pairs *pairs, s_havok_sweep_box const &box, s_havok_sweep_box const &other)
 {
 	s_havok_sweep_overlap_pair &pair = pairs->next_slot();
 	pair.first = (long *)box.owner;
@@ -56,7 +56,7 @@ __forceinline void add_pair_2e0350(pairs_2e1090 *pairs, s_havok_sweep_box const 
 // the boxes start overlapping: a pair, or for a grid cell's box, the box
 // joins the cell's list
 __forceinline void start_overlap_2e0350(s_havok_sweep_grid_cell *cells, s_havok_sweep_box const &box, unsigned long index,
-	s_havok_sweep_box const &other, pairs_2e1090 *pairs, bool cell_mode)
+	s_havok_sweep_box const &other, s_havok_pairs *pairs, bool cell_mode)
 {
 	if (!cell_mode)
 	{
@@ -75,7 +75,7 @@ __forceinline void start_overlap_2e0350(s_havok_sweep_grid_cell *cells, s_havok_
 // the boxes stop overlapping: a pair, or for a grid cell's box, the box
 // leaves the cell's list
 __forceinline void stop_overlap_2e0350(s_havok_sweep_grid_cell *cells, s_havok_sweep_box const &box, unsigned long index,
-	s_havok_sweep_box const &other, pairs_2e1090 *pairs, bool cell_mode)
+	s_havok_sweep_box const &other, s_havok_pairs *pairs, bool cell_mode)
 {
 	if (!cell_mode)
 	{
@@ -100,7 +100,7 @@ __forceinline void stop_overlap_2e0350(s_havok_sweep_grid_cell *cells, s_havok_s
 // added (or removed); on the x axis a grid cell's box instead gains (or
 // loses) the box
 __forceinline void move_on_axis_2e0350(c_havok_axis_sweep *sweep, int axis, s_havok_sweep_box *data, s_havok_sweep_box &box,
-	unsigned long index, int new_low, int new_high, bool cell_mode, pairs_2e1090 *added, pairs_2e1090 *removed)
+	unsigned long index, int new_low, int new_high, bool cell_mode, s_havok_pairs *added, s_havok_pairs *removed)
 {
 	int const low_slot = axis == 0 ? 4 : axis == 1 ? 0 : 1;
 	int const high_slot = axis == 0 ? 5 : axis == 1 ? 2 : 3;
@@ -215,7 +215,7 @@ __forceinline void move_on_axis_2e0350(c_havok_axis_sweep *sweep, int axis, s_ha
 }
 
 // both corners of a box quantized
-__forceinline void quantize_box_2e0350(c_havok_axis_sweep const *sweep, s_havok_sweep_bounds const &box, quantized_box_2e1090 &out)
+__forceinline void quantize_box_2e0350(c_havok_axis_sweep const *sweep, s_havok_sweep_bounds const &box, s_havok_bounds16 &out)
 {
 	s_havok_quantized_corner lower;
 	s_havok_quantized_corner upper;
@@ -233,8 +233,8 @@ __forceinline void quantize_box_2e0350(c_havok_axis_sweep const *sweep, s_havok_
 
 // one box moved to its quantized bounds along x (where grid cells' boxes
 // gain or lose it), then y, then z
-__forceinline void move_box_2e0350(c_havok_axis_sweep *sweep, long *owner, quantized_box_2e1090 const &bounds,
-	pairs_2e1090 *added, pairs_2e1090 *removed)
+__forceinline void move_box_2e0350(c_havok_axis_sweep *sweep, long *owner, s_havok_bounds16 const &bounds,
+	s_havok_pairs *added, s_havok_pairs *removed)
 {
 	s_havok_sweep_box *data = sweep->elements.data;
 	unsigned long index = *owner;
@@ -246,12 +246,12 @@ __forceinline void move_box_2e0350(c_havok_axis_sweep *sweep, long *owner, quant
 
 // Moves boxes to new bounds along each axis and lists the pairs that start and stop overlapping.
 // @retail 0x2e0350
-void c_havok_axis_sweep::havok_sweep_move_boxes(long *const *owners, s_havok_sweep_bounds const *bounds, long count, pairs_2e1090 *added, pairs_2e1090 *removed)
+void c_havok_axis_sweep::havok_sweep_move_boxes(long *const *owners, s_havok_sweep_bounds const *bounds, long count, s_havok_pairs *added, s_havok_pairs *removed)
 {
 	long *const *end = owners + count;
 	for (long *const *owner = owners; owner < end; owner++)
 	{
-		quantized_box_2e1090 box;
+		s_havok_bounds16 box;
 		quantize_box_2e0350(this, *bounds, box);
 		move_box_2e0350(this, *owner, box, added, removed);
 		bounds++;

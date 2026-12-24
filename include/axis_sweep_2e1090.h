@@ -71,12 +71,12 @@ public:
 };
 
 // a grid cell: the box standing for it and the boxes it holds
-ELEMENTS_2D91D0(shorts_2e1090, unsigned short);
+ELEMENTS_2D91D0(s_havok_indices, unsigned short);
 
 struct s_havok_sweep_grid_cell
 {
 	unsigned short box;
-	shorts_2e1090 boxes;
+	s_havok_indices boxes;
 };
 
 // an overlapping pair: the first box's owner (or none) and the other's
@@ -86,7 +86,7 @@ struct s_havok_sweep_overlap_pair
 	long second;
 };
 
-ELEMENTS_2D91D0(pairs_2e1090, s_havok_sweep_overlap_pair);
+ELEMENTS_2D91D0(s_havok_pairs, s_havok_sweep_overlap_pair);
 
 // a box given by its two corners
 struct s_havok_sweep_bounds
@@ -95,7 +95,7 @@ struct s_havok_sweep_bounds
 	__m128 upper;
 };
 
-ELEMENTS_2D91D0_ALIGNED(bounds_array_2e1020, s_havok_sweep_bounds);
+ELEMENTS_2D91D0_ALIGNED(s_havok_aabbs, s_havok_sweep_bounds);
 
 // three lists of endpoints and their storage (src/unknown_2e3370.cpp)
 struct s_havok_overlap_endpoints;
@@ -131,15 +131,15 @@ public:
 	float quantization_bias;
 
 	void havok_sweep_get_box_bounds(s_havok_sweep_box const *element, s_havok_sweep_bounds *bounds);
-	virtual void havok_sweep_add_box(long *owner, s_havok_sweep_bounds const *bounds, pairs_2e1090 *pairs);
-	virtual void insert_boxes(s_havok_sweep_owner_array const *owners, bounds_array_2e1020 const *bounds, pairs_2e1090 *pairs);
-	virtual void havok_sweep_remove_box(long *owner, pairs_2e1090 *pairs);
-	virtual void remove_boxes(s_havok_sweep_owner_array const *owners, pairs_2e1090 *pairs);
-	virtual void havok_sweep_move_boxes(long *const *owners, s_havok_sweep_bounds const *bounds, long count, pairs_2e1090 *added, pairs_2e1090 *removed);
+	virtual void havok_sweep_add_box(long *owner, s_havok_sweep_bounds const *bounds, s_havok_pairs *pairs);
+	virtual void insert_boxes(s_havok_sweep_owner_array const *owners, s_havok_aabbs const *bounds, s_havok_pairs *pairs);
+	virtual void havok_sweep_remove_box(long *owner, s_havok_pairs *pairs);
+	virtual void remove_boxes(s_havok_sweep_owner_array const *owners, s_havok_pairs *pairs);
+	virtual void havok_sweep_move_boxes(long *const *owners, s_havok_sweep_bounds const *bounds, long count, s_havok_pairs *added, s_havok_pairs *removed);
 	virtual void havok_sweep_reorder_boxes();
-	virtual void havok_sweep_get_all_bounds(bounds_array_2e1020 *out);
+	virtual void havok_sweep_get_all_bounds(s_havok_aabbs *out);
 	virtual void havok_sweep_get_owner_bounds(long const *index, s_havok_sweep_bounds *bounds);
-	virtual void havok_sweep_query_bounds(s_havok_sweep_bounds const *bounds, pairs_2e1090 *pairs);
+	virtual void havok_sweep_query_bounds(s_havok_sweep_bounds const *bounds, s_havok_pairs *pairs);
 	virtual void shift_endpoints(__m128 const *offset, __m128 *applied, s_havok_clamped_owner_array *clamped);
 	virtual void shift_origin(__m128 const *offset, __m128 *applied, void *clamped);
 	virtual void havok_sweep_cast_rays(s_havok_sweep_ray_bundle const *rays, c_havok_sweep_cast_collector *collectors, long collector_stride);

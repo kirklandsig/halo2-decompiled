@@ -3185,7 +3185,7 @@ struct s_light_source_frame
     real shadow_filter_fade;
 };
 
-typedef char assert_frame_4a1e0[(sizeof(s_light_source_frame) == 0x88) ? 1 : -1];
+typedef char frame_size_check[(sizeof(s_light_source_frame) == 0x88) ? 1 : -1];
 
 struct s_view_clip_bounds
 {
@@ -3206,7 +3206,7 @@ struct s_view_clip_context
     s_view_clip_bounds view;
 };
 
-typedef char assert_clip_4a1e0[(offsetof(s_view_clip_context, view.clip) == 0xa4) ? 1 : -1];
+typedef char clip_offset_check[(offsetof(s_view_clip_context, view.clip) == 0xa4) ? 1 : -1];
 
 PRIVATE inline real clip_to_screen_x(short_rect const *screen, s_view_clip_context const *context, real x)
 {

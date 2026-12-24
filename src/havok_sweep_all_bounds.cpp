@@ -1,12 +1,12 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): a three-axis sweep of boxes
-// (axis_sweep_2e1090.h): the boxes of all of them into an array and the box
+// (havok_axis_sweep.h): the boxes of all of them into an array and the box
 // of one picked by an index the caller points to.
 #include "sweep_search_2e1090.h"
 
 // the boxes of all the elements, in order
 // @retail 0x2e1020
-void c_havok_axis_sweep::havok_sweep_get_all_bounds(bounds_array_2e1020 *out)
+void c_havok_axis_sweep::havok_sweep_get_all_bounds(s_havok_aabbs *out)
 {
 	if ((out->capacity_and_flags & 0x7fffffff) < elements.size)
 	{

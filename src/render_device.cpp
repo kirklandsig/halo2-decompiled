@@ -952,9 +952,9 @@ void texture_stage_bind_render_target(short stage, short index)
 	D3DBaseTexture *texture = NULL;
 	struct { long width; long height; } dimensions = { 0, 0 };
 	render_target_get_size(index, &dimensions.width, &dimensions.height);
-	long local_c270bf = stage;
-	g_texture_stage_dimensions.width[local_c270bf] = dimensions.width;
-	g_texture_stage_dimensions.height[local_c270bf] = dimensions.height;
+	long texture_slot = stage;
+	g_texture_stage_dimensions.width[texture_slot] = dimensions.width;
+	g_texture_stage_dimensions.height[texture_slot] = dimensions.height;
 	switch (index)
 	{
 	case 0: texture = g_frame_buffer_textures[(g_render_frame_count - 1) % 2]; break;
@@ -975,7 +975,7 @@ void texture_stage_bind_render_target(short stage, short index)
 	case 14: break;
 	default: __assume(0);
 	}
-	g_texture_stage_storage.textures[1][local_c270bf] = texture;
+	g_texture_stage_storage.textures[1][texture_slot] = texture;
 }
 
 struct s_mask_offset
@@ -1494,11 +1494,11 @@ struct s_cache_key
 long __stdcall transparent_plane_key_equal(s_cache_key const *a, s_cache_key const *b)
 {
 	/* Both pointers are stack arguments in the cache callback interface. */
-	s_cache_key const *const *local_6e666f = &a;
+	s_cache_key const *const *first_key_pointer = &a;
 	s_cache_key const *const *right_reference = &b;
 	word right_flags = (*right_reference)->flags;
-	word left_flags = (*local_6e666f)->flags;
-	if ((bool)(right_flags & 1) == (bool)(left_flags & 1) && (*local_6e666f)->key == (*right_reference)->key &&
+	word left_flags = (*first_key_pointer)->flags;
+	if ((bool)(right_flags & 1) == (bool)(left_flags & 1) && (*first_key_pointer)->key == (*right_reference)->key &&
 		(short)((left_flags ^ right_flags) & ~1) == 0)
 		return 1;
 	return 0;
@@ -4003,7 +4003,7 @@ void screen_flash_draw(void)
 	device_state_write_cached(D3DRS_CULLMODE, 0x901);
 	device_state_write_cached(D3DRS_COLORWRITEENABLE, 0x10101);
 	device_state_write_cached(D3DRS_ALPHABLENDENABLE, 1);
-	dword local_617c45, rgb_inputs;
+	dword flash_alpha_sources, rgb_inputs;
 	switch (g_screen_flash_blend_mode)
 	{
 	case 1:
@@ -4012,7 +4012,7 @@ void screen_flash_draw(void)
 		device_state_write_cached(D3DRS_BLENDOP, 0x8006);
 		constant = packed;
 		rgb_inputs = 0x1200000;
-		local_617c45 = 0x11200000;
+		flash_alpha_sources = 0x11200000;
 		break;
 	case 2:
 		device_state_write_cached(D3DRS_SRCBLEND, 1);
@@ -4020,7 +4020,7 @@ void screen_flash_draw(void)
 		device_state_write_cached(D3DRS_BLENDOP, 0x800b);
 		constant = packed;
 		rgb_inputs = 0x1200000;
-		local_617c45 = 0x11200000;
+		flash_alpha_sources = 0x11200000;
 		break;
 	case 3:
 		device_state_write_cached(D3DRS_SRCBLEND, 0x307);
@@ -4029,7 +4029,7 @@ void screen_flash_draw(void)
 		device_state_write_cached(D3DRS_BLENDCOLOR, packed);
 		constant = packed;
 		rgb_inputs = 0x1201140;
-		local_617c45 = 0;
+		flash_alpha_sources = 0;
 		break;
 	case 4:
 		device_state_write_cached(D3DRS_SRCBLEND, 0x307);
@@ -4038,7 +4038,7 @@ void screen_flash_draw(void)
 		device_state_write_cached(D3DRS_BLENDCOLOR, packed);
 		constant = packed;
 		rgb_inputs = 0x1201120;
-		local_617c45 = 0;
+		flash_alpha_sources = 0;
 		break;
 	case 5:
 		device_state_write_cached(D3DRS_SRCBLEND, 0x307);
@@ -4047,7 +4047,7 @@ void screen_flash_draw(void)
 		device_state_write_cached(D3DRS_BLENDCOLOR, packed);
 		constant = packed;
 		rgb_inputs = 0x1411120;
-		local_617c45 = 0;
+		flash_alpha_sources = 0;
 		break;
 	case 6:
 		device_state_write_cached(D3DRS_SRCBLEND, 1);
@@ -4055,7 +4055,7 @@ void screen_flash_draw(void)
 		device_state_write_cached(D3DRS_BLENDOP, 0x8006);
 		device_state_write_cached(D3DRS_BLENDCOLOR, constant);
 		rgb_inputs = 0x11200000;
-		local_617c45 = 0;
+		flash_alpha_sources = 0;
 		break;
 	default:
 		__assume(0);
@@ -4076,7 +4076,7 @@ void screen_flash_draw(void)
 	};
 	D3DDevice_SetVertexShaderConstant(81, constants, 5);
 	memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
-	g_render_pixel_shader_definition.PSAlphaInputs[0] = local_617c45;
+	g_render_pixel_shader_definition.PSAlphaInputs[0] = flash_alpha_sources;
 	g_render_pixel_shader_definition.PSCombinerCount = 1;
 	g_render_pixel_shader_definition.PSConstant0[0] = constant;
 	g_render_pixel_shader_definition.PSAlphaOutputs[0] = 0xc00;

@@ -129,7 +129,7 @@ static int __cdecl havok_tetrahedron_select_separating_face(__m128 const *point,
 // Havok: seed a penetration query from the current features, reduce its
 // returned features, and retain its penetration direction.
 // Separate copy of the magnitude mask for the second shape's pair test.
-static __declspec(align(16)) const unsigned long pair_magnitude_303dd0[4] = {0x7fffffff,0x7fffffff,0x7fffffff,0x7fffffff};
+static __declspec(align(16)) const unsigned long vertex_difference_mask[4] = {0x7fffffff,0x7fffffff,0x7fffffff,0x7fffffff};
 // True when two points differ by no more than the tolerance on every axis.
 inline bool search_points_close(__m128 const &first, __m128 const &second, __m128 const &mask)
 {
@@ -182,8 +182,8 @@ int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havo
 	s.count_a = s.count_b = 3;
 	if (search_points_close(s.a[1],s.a[2],search_magnitude_mask()) || search_points_close(s.a[0],s.a[2],search_magnitude_mask())) s.count_a = 2;
 	if (search_points_close(s.a[0],s.a[1],search_magnitude_mask())) { __m128 const &last = s.a[--s.count_a]; _mm_store_ps(s.a[0].m128_f32, last); }
-	if (search_points_close(s.source_b[1],s.source_b[2],*(__m128 const *)pair_magnitude_303dd0)) --s.count_b;
-	else if (search_points_close(s.source_b[0],s.source_b[2],*(__m128 const *)pair_magnitude_303dd0)) --s.count_b;
+	if (search_points_close(s.source_b[1],s.source_b[2],*(__m128 const *)vertex_difference_mask)) --s.count_b;
+	else if (search_points_close(s.source_b[0],s.source_b[2],*(__m128 const *)vertex_difference_mask)) --s.count_b;
 	if (s.count_b >= 2 && search_points_close(s.source_b[0],s.source_b[1],search_magnitude_mask())) { __m128 const &last = s.source_b[--s.count_b]; s.source_b[0] = last; }
 	{ __m128 const *source = s.source_b; __m128 *target = s.b; for (i = s.count_b - 1; i >= 0; --i) { *target = search_transform_ordered(transform,source); ++source; ++target; } }
 	if (s.count_b+s.count_a > 4) ((c_havok_convex_feature_reducer *)this)->havok_convex_reduce_feature_pair();

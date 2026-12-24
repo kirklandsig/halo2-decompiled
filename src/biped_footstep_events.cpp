@@ -40,7 +40,7 @@ PRIVATE __forceinline real footstep_blend_fraction(real blend)
 	return PIN(fraction, 0.0f, 1.0f);
 }
 
-void __stdcall biped_play_footstep_effect(long arg_159e6d, long type, real scale, long marker);
+void __stdcall biped_play_footstep_effect(long biped_object_index, long type, real scale, long marker);
 
 /* plays the footstep of a frame event: types 2 and 3 are the feet (markers
    0 and 1), 9 and 10 other footsteps at marker 2. A slow biped (moving at

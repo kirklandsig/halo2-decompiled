@@ -94,7 +94,7 @@ inline void dialogue_name_override(long *name, long value)
 
 /* plays the actor's variant of a vocalization; returns whether it found one */
 // @retail 0x291ea0
-bool ai_dialogue_play_actor_line(long arg_80f1d4, long actor_index, long script_index, real *duration)
+bool ai_dialogue_play_actor_line(long line_name, long actor_index, long script_index, real *duration)
 {
 	s_scenario_ai_dialogue_view *scenario = (s_scenario_ai_dialogue_view *)g_scenario;
 	bool result = false;
@@ -115,7 +115,7 @@ bool ai_dialogue_play_actor_line(long arg_80f1d4, long actor_index, long script_
 				for (short i = 0; i < globals->vocalization_count; i++)
 				{
 					s_vocalization *vocalization = &globals->vocalizations[i];
-					if (vocalization->name == arg_80f1d4)
+					if (vocalization->name == line_name)
 					{
 						s_globals_tag_dialogue_view *globals_tag = (s_globals_tag_dialogue_view *)g_globals_tag;
 						long default_name = 0;
@@ -172,7 +172,7 @@ bool ai_dialogue_play_actor_line(long arg_80f1d4, long actor_index, long script_
 
 /* plays a vocalization on an object; returns whether it found one */
 // @retail 0x292080
-bool ai_dialogue_play_object_line(long object_index, long arg_80f1d4, real *duration)
+bool ai_dialogue_play_object_line(long object_index, long line_name, real *duration)
 {
 	s_scenario_ai_dialogue_view *scenario = (s_scenario_ai_dialogue_view *)g_scenario;
 	bool result = false;
@@ -188,7 +188,7 @@ bool ai_dialogue_play_object_line(long object_index, long arg_80f1d4, real *dura
 			for (short i = 0; i < globals->vocalization_count; i++)
 			{
 				s_vocalization *vocalization = &globals->vocalizations[i];
-				if (vocalization->name == arg_80f1d4)
+				if (vocalization->name == line_name)
 				{
 					long name = vocalization->default_name;
 					if (vocalization->variant_count > 0)

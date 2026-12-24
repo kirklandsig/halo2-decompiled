@@ -46,23 +46,23 @@ void animation_graph_request_variants(s_graph_tag *graph, c_animation_in_graph a
 {
 	if (g_animation_cache_initialized && g_animation_cache_active && animation_id.index != NONE)
 	{
-		s_graph_tag *arg_0e6cbc = graph;
+		s_graph_tag *clip_graph = graph;
 		s_animation *animation;
 
 		if (animation_id.graph_index != NONE)
 		{
-			arg_0e6cbc = animation_graph_lookup_parent(graph, animation_id.graph_index);
+			clip_graph = animation_graph_lookup_parent(graph, animation_id.graph_index);
 		}
-		animation = graph_animation_get(arg_0e6cbc, animation_id.index);
+		animation = graph_animation_get(clip_graph, animation_id.index);
 		if (animation->parent_animation != NONE)
 		{
-			animation = graph_animation_get(arg_0e6cbc, animation->parent_animation);
+			animation = graph_animation_get(clip_graph, animation->parent_animation);
 		}
-		animation_graph_request_clip_resource(arg_0e6cbc, animation_id.index);
+		animation_graph_request_clip_resource(clip_graph, animation_id.index);
 		while (animation->next_animation != NONE)
 		{
-			graph_animation_request(arg_0e6cbc, animation->next_animation);
-			animation = graph_animation_get(arg_0e6cbc, animation->next_animation);
+			graph_animation_request(clip_graph, animation->next_animation);
+			animation = graph_animation_get(clip_graph, animation->next_animation);
 		}
 	}
 }
@@ -306,15 +306,15 @@ c_animation_in_graph *animation_graph_choose_variant(s_graph_tag *graph, c_anima
 
 		if (animation->parent_animation != NONE || animation->next_animation != NONE)
 		{
-			s_graph_tag *arg_0e6cbc = graph;
+			s_graph_tag *clip_graph = graph;
 
 			if (animation_id.graph_index != NONE)
 			{
-				arg_0e6cbc = animation_graph_lookup_parent(graph, animation_id.graph_index);
+				clip_graph = animation_graph_lookup_parent(graph, animation_id.graph_index);
 			}
 			long temporary;
 			animation_id = *animation_graph_get_variant_root(graph, animation_id, (c_animation_in_graph *)&temporary);
-			animation = graph_animation_get(arg_0e6cbc, animation_id.index);
+			animation = graph_animation_get(clip_graph, animation_id.index);
 			if (1.0f > animation->weight)
 			{
 				real random = first_seed ? random_next_real(&g_random_seeds->deterministic_seed, NULL, 0) : random_next_real(&g_random_seeds->seed, NULL, 0);
@@ -331,7 +331,7 @@ c_animation_in_graph *animation_graph_choose_variant(s_graph_tag *graph, c_anima
 					next_index = animation->next_animation;
 
 					animation_id.index = next_index;
-					animation = graph_animation_get(arg_0e6cbc, next_index);
+					animation = graph_animation_get(clip_graph, next_index);
 				}
 			}
 		}
@@ -378,19 +378,19 @@ byte *animation_graph_get_clip_bytes(s_graph_tag *graph, c_animation_in_graph an
 
 // Returns both the graph that owns an animation ID and its animation entry.
 // @retail 0x1dd880
-void animation_graph_resolve_clip(s_graph_tag *graph, c_animation_in_graph animation_id, s_graph_tag **arg_0e6cbc, s_animation **animation)
+void animation_graph_resolve_clip(s_graph_tag *graph, c_animation_in_graph animation_id, s_graph_tag **clip_graph, s_animation **animation)
 {
-	*arg_0e6cbc = NULL;
+	*clip_graph = NULL;
 	*animation = NULL;
 	if (animation_id.graph_index == NONE)
 	{
-		*arg_0e6cbc = graph;
+		*clip_graph = graph;
 	}
 	else
 	{
-		*arg_0e6cbc = graph_inherited_get(graph, animation_id.graph_index);
+		*clip_graph = graph_inherited_get(graph, animation_id.graph_index);
 	}
-	*animation = graph_animation_get(*arg_0e6cbc, animation_id.index);
+	*animation = graph_animation_get(*clip_graph, animation_id.index);
 }
 
 // Requests all streamed resources belonging directly to one animation graph at normal priority.
@@ -809,13 +809,13 @@ PRIVATE __forceinline void first_frame_rotation_unpack(s_animation_first_frame c
 bool animation_graph_get_initial_transform(s_graph_tag *graph, c_animation_in_graph animation_id, real_quaternion_transform *transform)
 {
 	bool result = false;
-	s_graph_tag *arg_0e6cbc;
+	s_graph_tag *clip_graph;
 	s_animation *animation;
 
-	animation_graph_resolve_clip(graph, animation_id, &arg_0e6cbc, &animation);
+	animation_graph_resolve_clip(graph, animation_id, &clip_graph, &animation);
 	if (animation->first_frame_index != NONE)
 	{
-		s_animation_first_frame *a = &arg_0e6cbc->first_frames[animation->first_frame_index];
+		s_animation_first_frame *a = &clip_graph->first_frames[animation->first_frame_index];
 
 		first_frame_rotation_unpack(a, transform);
 		transform->position = a->position;

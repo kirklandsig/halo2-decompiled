@@ -724,7 +724,7 @@ inline long sound_definition_get_gain(void const *definition, long gain_bits, re
 dword vector3d_compress(vector3f const *vector);
 
 // @retail 0x21ac30
-void __stdcall looping_sound_track_notify(long looping_sound_index, long definition_index, long sound_index, long arg_dc61a6)
+void __stdcall looping_sound_track_notify(long looping_sound_index, long definition_index, long sound_index, long source_marker)
 {
 	s_looping_track_sound *playing = track_sound_get(g_sound_sources, sound_index);
 	if (!TEST_FIELD_BIT(playing->looping) || playing->fade_start_time <= playing->fade_end_time)
@@ -732,7 +732,7 @@ void __stdcall looping_sound_track_notify(long looping_sound_index, long definit
 		s_looping_sound_instance *sound = (s_looping_sound_instance *)datum_get_inlined(LOOPING_SOUNDS, looping_sound_index);
 		if (sound)
 		{
-			s_looping_track_links const *tracking = (s_looping_track_links const *)arg_dc61a6;
+			s_looping_track_links const *tracking = (s_looping_track_links const *)source_marker;
 			byte *completed = &((s_looping_track_state *)sound->track_storage)[tracking->track_index].completed_count;
 			++*completed;
 		}
@@ -795,7 +795,7 @@ void __stdcall looping_sound_track_stopped(long looping_sound_index, long sound_
 
 // Gives a detail sound the source of its looping sound, moved by the offset of the detail sound.
 // @retail 0x21bfb0
-bool __stdcall looping_sound_detail_get_source(long looping_sound_index, long definition_index, s_sound_marker const *arg_dc61a6, s_sound_source_location *source)
+bool __stdcall looping_sound_detail_get_source(long looping_sound_index, long definition_index, s_sound_marker const *source_marker, s_sound_source_location *source)
 {
 	s_looping_sound_instance *sound = (s_looping_sound_instance *)datum_get_inlined(LOOPING_SOUNDS, looping_sound_index);
 	bool result = false;
@@ -839,7 +839,7 @@ bool __stdcall looping_sound_detail_get_source(long looping_sound_index, long de
 			source->spatial.compressed_forward = vector3d_compress(g_real_math_forward3d);
 			source->spatial.velocity = *g_real_math_zero_vector3d;
 		}
-		source->spatial.position = *(point3f const *)arg_dc61a6;
+		source->spatial.position = *(point3f const *)source_marker;
 		if (source->audible == 1)
 		{
 			source->spatial.position.x += sound->source.spatial.position.x;
@@ -930,7 +930,7 @@ void sound_permutation_set_used_mask(s_packed_value *value, s_animation_ref *ref
 short sound_get_previous_permutation(s_animation_state *state, s_animation_ref *ref);
 
 // @retail 0x21cb90
-dword looping_sound_get_permutations(s_looping_playback_definition *playback, s_looping_sound_instance *sound, looping_sound_definition *definition, long track_index, short arg_58ecd0, bool clear)
+dword looping_sound_get_permutations(s_looping_playback_definition *playback, s_looping_sound_instance *sound, looping_sound_definition *definition, long track_index, short permutation_set, bool clear)
 {
 	dword result;
 	if (((definition->flags & 0x10) || (definition->flags & 0x20)) && sound->controller_index != NONE)
@@ -941,28 +941,28 @@ dword looping_sound_get_permutations(s_looping_playback_definition *playback, s_
 			*permutations = 0;
 	}
 	else
-		result = sound_permutation_get_used_mask((s_animation_ref *)playback, (s_packed_value *)&g_sound_globals_definition->sets[playback->pitch_range_base + arg_58ecd0]);
+		result = sound_permutation_get_used_mask((s_animation_ref *)playback, (s_packed_value *)&g_sound_globals_definition->sets[playback->pitch_range_base + permutation_set]);
 	return result;
 }
 
 // @retail 0x21cbe0
-void looping_sound_set_permutations(s_looping_sound_instance *sound, looping_sound_definition *definition, s_looping_playback_definition *playback, long track_index, short arg_58ecd0, dword permutations, short permutation)
+void looping_sound_set_permutations(s_looping_sound_instance *sound, looping_sound_definition *definition, s_looping_playback_definition *playback, long track_index, short permutation_set, dword permutations, short permutation)
 {
 	if (((definition->flags & 0x10) || (definition->flags & 0x20)) && sound->controller_index != NONE)
 		((s_looping_track_state *)sound->track_storage)[track_index].permutations = permutations;
 	else
 	{
-		s_permutation_set *set = &g_sound_globals_definition->sets[playback->pitch_range_base + arg_58ecd0];
+		s_permutation_set *set = &g_sound_globals_definition->sets[playback->pitch_range_base + permutation_set];
 		sound_permutation_set_used_mask((s_packed_value *)set, (s_animation_ref *)playback, permutations);
 		((s_animation_state *)set)->sound_set_previous_permutation((s_animation_ref *)playback, (byte)permutation);
 	}
 }
 
 // @retail 0x21cc30
-long looping_sound_get_previous_permutation(looping_sound_definition *definition, s_looping_playback_definition *playback, long arg_58ecd0)
+long looping_sound_get_previous_permutation(looping_sound_definition *definition, s_looping_playback_definition *playback, long permutation_set)
 {
 	if (!(definition->flags & 0x30))
-		return (short)sound_get_previous_permutation((s_animation_state *)&g_sound_globals_definition->sets[playback->pitch_range_base + arg_58ecd0], (s_animation_ref *)playback);
+		return (short)sound_get_previous_permutation((s_animation_state *)&g_sound_globals_definition->sets[playback->pitch_range_base + permutation_set], (s_animation_ref *)playback);
 	return NONE;
 }
 
@@ -1086,12 +1086,12 @@ long sound_playback_get_fade_gain(long sound_index);
 real g_looping_sound_pitch_fade_gain = 0.0f;
 
 // @retail 0x219f80
-long looping_sound_pitch_attenuation(s_looping_playback_definition const *definition, s_permutation_set const *arg_58ecd0, real pitch)
+long looping_sound_pitch_attenuation(s_looping_playback_definition const *definition, s_permutation_set const *permutation_set, real pitch)
 {
 	long result = 0;
 	if (definition->flags & 0x2000)
 	{
-		s_looping_pitch_bounds *bounds = &((s_looping_pitch_tables *)g_sound_globals_definition)->bounds[*(short const *)((byte const *)arg_58ecd0 + 2)];
+		s_looping_pitch_bounds *bounds = &((s_looping_pitch_tables *)g_sound_globals_definition)->bounds[*(short const *)((byte const *)permutation_set + 2)];
 		real lower = (real)bounds->natural_minimum;
 		if (!(fabs(pitch - lower) < 0.0001f) && pitch < lower)
 			result = sound_gain_from_silence(2, g_looping_sound_pitch_fade_gain, real_inverse_lerp_clamped((real)bounds->minimum, lower, pitch, true));
@@ -1312,9 +1312,9 @@ short sound_playback_choose_preempted_voice(long sound_index, short count, short
    redeclarations give the compiler that freedom. clang rejects an inline declaration after a
    non-inline definition, so the port build leaves them out. */
 #ifndef __clang__
-inline dword looping_sound_get_permutations(s_looping_playback_definition *playback, s_looping_sound_instance *sound, looping_sound_definition *definition, long track_index, short arg_58ecd0, bool clear);
-inline void looping_sound_set_permutations(s_looping_sound_instance *sound, looping_sound_definition *definition, s_looping_playback_definition *playback, long track_index, short arg_58ecd0, dword permutations, short permutation);
-inline long looping_sound_get_previous_permutation(looping_sound_definition *definition, s_looping_playback_definition *playback, long arg_58ecd0);
+inline dword looping_sound_get_permutations(s_looping_playback_definition *playback, s_looping_sound_instance *sound, looping_sound_definition *definition, long track_index, short permutation_set, bool clear);
+inline void looping_sound_set_permutations(s_looping_sound_instance *sound, looping_sound_definition *definition, s_looping_playback_definition *playback, long track_index, short permutation_set, dword permutations, short permutation);
+inline long looping_sound_get_previous_permutation(looping_sound_definition *definition, s_looping_playback_definition *playback, long permutation_set);
 #endif
 
 // Moves a track to its next state and sound; true when the voice limits stopped the sound.
@@ -1329,17 +1329,17 @@ bool looping_sound_track_advance_state(s_looping_sound_instance *sound, s_loopin
 	s_looping_playback_definition *playback = (s_looping_playback_definition *)g_tag_instances[definition_index & 0xffff].bytes;
 	word_flags_set(&playing->flags, 3, true);
 	bool result = false;
-	short arg_58ecd0 = sound_definition_choose_pitch_range(playback, playing->pitch_range_index, playing->pitch);
+	short permutation_set = sound_definition_choose_pitch_range(playback, playing->pitch_range_index, playing->pitch);
 
 	/* Retail expands the permutation helpers here, but calls them from
 	   looping_sound_track_start_sound. Keep the same shared/local mask rules. */
-	dword permutations = looping_sound_get_permutations(playback, sound, definition, playing->loop.track_index, arg_58ecd0, true);
+	dword permutations = looping_sound_get_permutations(playback, sound, definition, playing->loop.track_index, permutation_set, true);
 
-	short permutation = sound_choose_unused_permutation((s_set_ref *)playback, arg_58ecd0, &permutations,
+	short permutation = sound_choose_unused_permutation((s_set_ref *)playback, permutation_set, &permutations,
 		(short)looping_sound_get_previous_permutation(definition, playback, playing->pitch_range_index), seed, NULL, false);
-	looping_sound_set_permutations(sound, definition, playback, playing->loop.track_index, arg_58ecd0, permutations, permutation);
+	looping_sound_set_permutations(sound, definition, playback, playing->loop.track_index, permutation_set, permutations, permutation);
 
-	sound_playback_set_chunk(sound_index, definition_index, arg_58ecd0, permutation, 0);
+	sound_playback_set_chunk(sound_index, definition_index, permutation_set, permutation, 0);
 	if (playing->channel_index != NONE)
 	{
 		s_looping_voice_counts counts;
@@ -1719,7 +1719,7 @@ void looping_sound_feed_voice(short voice_index, real gain, s_looping_channel_sp
 	long sound_index = voice->sound_index;
 	s_looping_track_sound *playing = track_sound_get(g_sound_sources, sound_index);
 	s_looping_playback_definition *playback = (s_looping_playback_definition *)g_tag_instances[playing->definition_index & 0xffff].bytes;
-	s_permutation_set *arg_58ecd0 = track_sound_pitch_range(playing);
+	s_permutation_set *permutation_set = track_sound_pitch_range(playing);
 	s_looping_sound_instance *sound = (s_looping_sound_instance *)LOOPING_SOUNDS->data + (playing->looping_sound_index & 0xffff);
 	s_looping_track_state *track = (s_looping_track_state *)sound->track_storage + playing->loop.track_index;
 	looping_sound_definition *definition = (looping_sound_definition *)g_tag_instances[sound->definition_index & 0xffff].bytes;
@@ -1738,7 +1738,7 @@ void looping_sound_feed_voice(short voice_index, real gain, s_looping_channel_sp
 	if (properties.effects.effect)
 		properties.effects.flags |= 1;
 	properties.controller_index = definition->flags & 0x20 ? sound->controller_index : NONE;
-	s_looping_pitch_bounds *bounds = &((s_looping_pitch_tables *)g_sound_globals_definition)->bounds[*(short *)((byte *)arg_58ecd0 + 2)];
+	s_looping_pitch_bounds *bounds = &((s_looping_pitch_tables *)g_sound_globals_definition)->bounds[*(short *)((byte *)permutation_set + 2)];
 	properties.pitch = pitch - (real)bounds->natural_pitch;
 	if (playing->sound_class & 2)
 	{
@@ -1756,7 +1756,7 @@ void looping_sound_feed_voice(short voice_index, real gain, s_looping_channel_sp
 	sound_voice_build_channel_properties(voice_index, playing, spatialization, &properties);
 	if (!TEST_FIELD_BIT(playing->channel_initialized))
 	{
-		s_looping_permutation *permutation = &((s_looping_permutation *)g_sound_globals_definition->chances)[arg_58ecd0->first_index + playing->permutation_index];
+		s_looping_permutation *permutation = &((s_looping_permutation *)g_sound_globals_definition->chances)[permutation_set->first_index + playing->permutation_index];
 		*(real *)&properties.gain_bits += (real)permutation->gain;
 		sound_driver_channel_prepare(((s_looping_voice_view *)g_sound_voices)[voice_index].channel_index, &properties, &properties.effects.playback);
 		sound_driver_trigger_impulse(&properties.effects.impulse);
@@ -1800,7 +1800,7 @@ void looping_sound_feed_voice(short voice_index, real gain, s_looping_channel_sp
 					{
 						if (looping_sound_track_advance_state(sound, track, voice->sound_index, seed))
 							return;
-						arg_58ecd0 = track_sound_pitch_range(playing);
+						permutation_set = track_sound_pitch_range(playing);
 						playing->transition_pending = true;
 						goto prepare_chunk;
 					}
@@ -1839,7 +1839,7 @@ void looping_sound_feed_voice(short voice_index, real gain, s_looping_channel_sp
 prepare_chunk:
 			if (TEST_FIELD_BIT(playing->transition_pending))
 			{
-				s_looping_permutation *permutation = &((s_looping_permutation *)g_sound_globals_definition->chances)[arg_58ecd0->first_index + playing->permutation_index];
+				s_looping_permutation *permutation = &((s_looping_permutation *)g_sound_globals_definition->chances)[permutation_set->first_index + playing->permutation_index];
 				s_looping_track_sound *voice_sound = track_sound_get(g_sound_sources, voice->sound_index);
 				if ((byte)sound_playback_request_chunk(voice_sound) && channel_state != 3)
 				{
@@ -1861,7 +1861,7 @@ prepare_chunk:
 			word_flags_set(&playing->flags, 6, true); /* stop requested */
 			sound_voice_mark_last_chunk(voice_index);
 		}
-		s_looping_permutation *permutation = &((s_looping_permutation *)g_sound_globals_definition->chances)[arg_58ecd0->first_index + playing->permutation_index];
+		s_looping_permutation *permutation = &((s_looping_permutation *)g_sound_globals_definition->chances)[permutation_set->first_index + playing->permutation_index];
 		*(real *)&properties.gain_bits += (real)permutation->gain;
 		sound_driver_channel_update(((s_looping_voice_view *)g_sound_voices)[voice_index].channel_index, &properties, &properties.effects.playback, false);
 	}

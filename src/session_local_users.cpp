@@ -1534,7 +1534,7 @@ long network_session_check_hopper_eligibility(c_network_game_session *session, l
  if (!variant)
  {
   result = 2;
-  goto local_66050;
+  goto return_eligibility;
  }
  {
  if (variant->type == 5 || variant->type == 2 || variant->type == 4)
@@ -1543,7 +1543,7 @@ long network_session_check_hopper_eligibility(c_network_game_session *session, l
    if ((local_0->player_mask & (1 << i)) && (local_0->players[i].user_flags & 3))
    {
     result = 12;
-    goto local_66050;
+    goto return_eligibility;
    }
  }
  dword mask = local_0->player_mask;
@@ -1551,7 +1551,7 @@ long network_session_check_hopper_eligibility(c_network_game_session *session, l
   if ((mask & (1 << i)) && local_0->players[i].user_flags == 0xbad00000)
   {
    result = 13;
-   goto local_66050;
+   goto return_eligibility;
   }
  for (long member = 0; member < local_0->member_count; member++)
  {
@@ -1565,23 +1565,23 @@ long network_session_check_hopper_eligibility(c_network_game_session *session, l
     {
      long outcome = state == 3 ? 2 : 11;
      result = outcome;
-     goto local_66050;
+     goto return_eligibility;
     }
-   goto local_66050;
+   goto return_eligibility;
   }
  }
  for (long i = 0; i < 16; i++)
   if ((mask & (1 << i)) && (signed char)local_0->players[i].assigned_properties[0x81] < variant->required_level)
   {
    result = 15;
-   goto local_66050;
+   goto return_eligibility;
   }
  const long &type = variant->type;
  if (type == 5 && !compatible)
  {
   long outcome = missing ? 8 : 9;
   result = outcome;
-  goto local_66050;
+  goto return_eligibility;
  }
  long minimum;
  if (type > 3)
@@ -1597,12 +1597,12 @@ long network_session_check_hopper_eligibility(c_network_game_session *session, l
  if (count < minimum)
  {
   result = 6;
-  goto local_66050;
+  goto return_eligibility;
  }
  if (count > matchmaking_hopper_maximum_party_size(variant))
  {
   result = 7;
-  goto local_66050;
+  goto return_eligibility;
  }
  if (type == 5)
  {
@@ -1621,7 +1621,7 @@ long network_session_check_hopper_eligibility(c_network_game_session *session, l
    result = 10;
  }
  }
-local_66050:
+return_eligibility:
  return result;
 }
 #pragma inline_depth(8)

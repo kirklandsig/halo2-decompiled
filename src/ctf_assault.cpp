@@ -46,7 +46,7 @@ struct s_slot_object
 	byte unknown180[0x1fc - 0x180];
 	short s1fc;
 	byte unknown1fe[0x212 - 0x1fe];
-	char field_x11c898;
+	char equipped_slot_index;
 };
 
 struct s_slot_object_header

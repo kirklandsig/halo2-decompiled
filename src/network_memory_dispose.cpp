@@ -112,7 +112,7 @@ static __forceinline void simulation_view_construct_allocated(s_simulation_view_
 #pragma inline_depth(8)
 // Allocates a view and, when replication is in use, its replication data; its index or -1.
 // @retail 0x821c0
-long simulation_view_allocate(void **arg_f0f1ad, c_replication_view_storage **out_storage)
+long simulation_view_allocate(void **allocated_view, c_replication_view_storage **out_storage)
 {
 	s_record_pool *views = (s_record_pool *)g_simulation_views;
 	void *view = 0;
@@ -132,7 +132,7 @@ long simulation_view_allocate(void **arg_f0f1ad, c_replication_view_storage **ou
 				new (storage) c_replication_view_storage;
 		}
 	}
-	*arg_f0f1ad = view;
+	*allocated_view = view;
 	*out_storage = storage;
 	return index;
 }

@@ -175,7 +175,7 @@ struct s_havok_collision_step_state : s_havok_step_collision_input
 	s_havok_collision_step_times terms;
 };
 
-typedef char assert_step_state_30fcb0[(sizeof(s_havok_collision_step_state) == 0x68) ? 1 : -1];
+typedef char assert_step_size[(sizeof(s_havok_collision_step_state) == 0x68) ? 1 : -1];
 
 // an object the world holds a reference to until the step's end
 class c_havok_step_reference

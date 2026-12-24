@@ -3,7 +3,7 @@
 // direction, from its own bounding box.
 #include <xmmintrin.h>
 
-static __declspec(align(16)) const unsigned long sign_mask_2df220[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+static __declspec(align(16)) const unsigned long reach_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
 // a vector of four copies of a float
 inline __m128 splat_2df220(float value)
@@ -66,7 +66,7 @@ float c_havok_bounded_shape::havok_shape_reach_from_bounds(__m128 const &directi
 	__m128 const upper = bounds.upper;
 	__m128 const center = _mm_mul_ps(splat_2df220(0.5f), _mm_add_ps(upper, lower));
 	__m128 const extent = _mm_mul_ps(splat_2df220(0.5f), _mm_sub_ps(upper, lower));
-	__m128 const corner = _mm_add_ps(_mm_xor_ps(extent, _mm_and_ps(d, *(__m128 const *)sign_mask_2df220)), center);
+	__m128 const corner = _mm_add_ps(_mm_xor_ps(extent, _mm_and_ps(d, *(__m128 const *)reach_sign_mask)), center);
 	__m128 const product = _mm_mul_ps(corner, d);
 	float result;
 	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa), _mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));

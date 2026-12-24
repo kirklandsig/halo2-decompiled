@@ -33,7 +33,7 @@ void s_havok_body_contact_listeners::havok_body_add_activation_listener(void *ar
 struct s_havok_body_observer_list
 {
 	char unknown0[0x60];
-	words_30bdc0 words;
+	entity_listener_array words;
 
 	void havok_body_add_contact_listener(long value);
 };

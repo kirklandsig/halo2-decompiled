@@ -59,11 +59,11 @@ struct s_weapon_flags_header
 
 // Checks whether the weapon in the given hand is overheated and has yet to start its recovery animation.
 // @retail 0xee8a0
-bool unit_weapon_is_awaiting_recovery(long unit_index, long field_x11c898)
+bool unit_weapon_is_awaiting_recovery(long unit_index, long equipped_slot_index)
 {
 	bool result = false;
 	s_unit_weapons_view *unit = unit_weapons_get(unit_index);
-	short weapon_index = unit->weapon_slots[field_x11c898];
+	short weapon_index = unit->weapon_slots[equipped_slot_index];
 
 	if (weapon_index != NONE)
 	{

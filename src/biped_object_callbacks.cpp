@@ -214,8 +214,8 @@ void __stdcall biped_stay_upright_on_move(long index, long unused, vector3f *a, 
 
 void callback_empty();
 void __stdcall callback_ignore_argument(dword value);
-bool __stdcall biped_on_create(long arg_159e6d, long a, long b);
-void __stdcall biped_place(long arg_159e6d, byte const *placement);
-bool __stdcall biped_tick_movement_and_animation(long arg_159e6d);
-void __stdcall biped_late_update(long arg_159e6d);
-void __stdcall biped_on_physics_detached(long arg_159e6d);
+bool __stdcall biped_on_create(long biped_object_index, long a, long b);
+void __stdcall biped_place(long biped_object_index, byte const *placement);
+bool __stdcall biped_tick_movement_and_animation(long biped_object_index);
+void __stdcall biped_late_update(long biped_object_index);
+void __stdcall biped_on_physics_detached(long biped_object_index);

@@ -28,7 +28,7 @@ void *c_havok_observed_query_volume::v3()
 	return havok_query_volume_get_class();
 }
 
-#if GAME_BUILD // the slot listened_object_315950.h declares for the whole game
+#if GAME_BUILD // the slot observed_query_volume.h declares for the whole game
 void callback_empty();
 
 void c_havok_observed_query_volume::slot_9()

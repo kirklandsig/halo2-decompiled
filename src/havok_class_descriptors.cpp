@@ -28,7 +28,7 @@ struct s_havok_object_class_descriptor
 {
 	c_havok_type_descriptor fields;
 };
-typedef char assert_descriptor_315b40[sizeof(s_havok_object_class_descriptor) == 40 ? 1 : -1];
+typedef char assert_descriptor_size[sizeof(s_havok_object_class_descriptor) == 40 ? 1 : -1];
 
 static s_havok_type_member const transform_members[] = {
 	{ "transform", 0, 16, 0, 0, 0x20 }

@@ -12,8 +12,8 @@ struct s_havok_kept_label
 	char const *key;
 };
 
-ELEMENTS_2D91D0(names_2d89d0, s_havok_kept_label);
-ELEMENTS_2D91D0(bytes_2d89d0, char);
+ELEMENTS_2D91D0(s_havok_labels, s_havok_kept_label);
+ELEMENTS_2D91D0(s_havok_bytes, char);
 
 // what comes before the saved stream
 struct s_havok_timing_stream_header
@@ -27,7 +27,7 @@ struct s_havok_timing_stream_header
 
 // room for the header and the `length` bytes that follow it, and where they
 // start
-__forceinline char *havok_timing_stream_append_space(bytes_2d89d0 &bytes, long length)
+__forceinline char *havok_timing_stream_append_space(s_havok_bytes &bytes, long length)
 {
 	long offset = bytes.size;
 	long needed = offset + length + (long)sizeof(s_havok_timing_stream_header) + 4;
@@ -40,8 +40,8 @@ __forceinline char *havok_timing_stream_append_space(bytes_2d89d0 &bytes, long l
 class c_havok_timing_label_store
 {
 public:
-	names_2d89d0 names;
-	bytes_2d89d0 bytes;
+	s_havok_labels names;
+	s_havok_bytes bytes;
 
 	void havok_timing_keep_label(char const *text, unsigned int length);
 };

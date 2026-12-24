@@ -93,7 +93,7 @@ void new_hud_get_score_text(long string_handle, s_name_buffer *buffer);
 void game_engine_get_clock_text(long string_handle, word *buffer, long maximum_count);
 struct s_friend_request;
 bool friend_request_get(s_friend_request *request);
-void friends_lists_get_user(XUID const *xuid, bool *arg_a721be, bool *is_player, dword *flags, DWORD *title_id, bool *in_session, XONLINE_FRIEND *field_xb3bdcf);
+void friends_lists_get_user(XUID const *xuid, bool *on_friends_list, bool *is_player, dword *flags, DWORD *title_id, bool *in_session, XONLINE_FRIEND *friend_record);
 void title_name_get(wchar_t *name, long name_length, dword title_id);
 
 /* ---- data ---- */

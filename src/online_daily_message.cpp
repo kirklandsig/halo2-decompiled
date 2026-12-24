@@ -124,13 +124,13 @@ bool __stdcall message_of_the_day_read(long mode, s_name_buffer *output)
 		dword error;
 		if (file_ref_open(&file, 1, &error))
 		{
-			bool local_c793c4 = true;
+			bool is_at_start = true;
 			if (file.position != 0)
 			{
 				file.position = SetFilePointer(file.handle, 0, 0, FILE_BEGIN);
-				local_c793c4 = file.position != INVALID_SET_FILE_POINTER;
+				is_at_start = file.position != INVALID_SET_FILE_POINTER;
 			}
-			if (local_c793c4)
+			if (is_at_start)
 			{
 				if (mode == 1)
 				{

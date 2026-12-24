@@ -26,5 +26,5 @@ public:
 	virtual void add_hit(const s_havok_closest_hit *candidate);
 };
 
-typedef char assert_closest_prefix_301a00[(sizeof(c_havok_hit_collector_base) == 8) ? 1 : -1];
+typedef char assert_collector_size[(sizeof(c_havok_hit_collector_base) == 8) ? 1 : -1];
 #endif

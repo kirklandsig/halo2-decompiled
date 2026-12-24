@@ -24,7 +24,7 @@ public:
 	REFERENCED_NEW_WITH_RELEASE(0x2c, s_havok_volume_allocation_header, havok_query_volume_free_block)
 
 	char unknown54[0xc0 - 0x54];
-	words_315950 bodies;
+	havok_volume_words bodies;
 	char unknowncc[0xd0 - 0xcc];
 };
 

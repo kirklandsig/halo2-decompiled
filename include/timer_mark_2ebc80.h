@@ -1,7 +1,7 @@
 #ifndef TIMER_MARK_2EBC80_H
 #define TIMER_MARK_2EBC80_H
 // Havok (third-party physics library): marks added to a timing stream that
-// shares the scratch buffer's cursor and limit (include/scratch_2d88a0.h).
+// shares the scratch buffer's cursor and limit (include/havok_timing_buffer.h).
 
 extern char *g_havok_timing_buffer_cursor; // cursor
 extern char *g_havok_timing_buffer_limit; // limit

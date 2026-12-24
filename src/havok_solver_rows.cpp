@@ -396,8 +396,8 @@ struct s_havok_contact_friction_operation
 	long result_stride;
 	float radius;
 };
-typedef char contact_property_size_31f620[sizeof(s_havok_solver_contact_properties) == 28 ? 1 : -1];
-typedef char contact_state_size_31f620[sizeof(s_havok_contact_friction_state) == 64 ? 1 : -1];
+typedef char contact_property_size[sizeof(s_havok_solver_contact_properties) == 28 ? 1 : -1];
+typedef char friction_state_size[sizeof(s_havok_contact_friction_state) == 64 ? 1 : -1];
 typedef char contact_property_flags_offset[offsetof(s_havok_solver_contact_properties, flags) == 24 ? 1 : -1];
 typedef char contact_state_tangent_offset[offsetof(s_havok_contact_friction_state, tangent_a) == 32 ? 1 : -1];
 

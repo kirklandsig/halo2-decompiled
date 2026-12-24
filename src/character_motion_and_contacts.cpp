@@ -76,10 +76,10 @@ void character_physics_set_mode(void *state, long mode)
 		}
 	}
 
-	byte local_27f376 = (byte)mode;
-	physics_state[0] = local_27f376;
+	byte new_mode_byte = (byte)mode;
+	physics_state[0] = new_mode_byte;
 
-	switch (local_27f376)
+	switch (new_mode_byte)
 	{
 	case 1:
 		character_physics_reset_walker((s_shape_state *)(physics_state + 0x10));
@@ -103,7 +103,7 @@ void character_physics_set_mode(void *state, long mode)
 	{
 		point3f point;
 		object_get_world_position(*(long *)(physics_state + 4), &point);
-		character_physics_begin_animation_tracking((s_tracked_point *)(physics_state + 0x10), &point, local_27f376 == 5);
+		character_physics_begin_animation_tracking((s_tracked_point *)(physics_state + 0x10), &point, new_mode_byte == 5);
 		break;
 	}
 

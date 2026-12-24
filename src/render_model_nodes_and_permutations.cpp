@@ -163,7 +163,7 @@ void render_model_build_node_matrices(vector3f const *forward, vector3f const *u
 {
 	transform4x3f local_matrix;
 	transform4x3f root_matrix;
-	long local_03e996[MACRO_D9C4AE];
+	long node_queue[MACRO_D9C4AE];
 
 	matrix4x3_from_position_and_axes(&root_matrix, position, forward, up);
 	if (definition->node_count > 0)
@@ -171,11 +171,11 @@ void render_model_build_node_matrices(vector3f const *forward, vector3f const *u
 		long read_index = 0;
 		long write_index;
 
-		local_03e996[0] = 0;
+		node_queue[0] = 0;
 		write_index = 1;
 		do
 		{
-			long node_index = local_03e996[read_index++];
+			long node_index = node_queue[read_index++];
 			s_render_model_node const *node = &definition->nodes[node_index];
 			transform4x3f const *parent_matrix = node_index == 0 ? &root_matrix : &field_50[node->parent_node_index];
 
@@ -183,11 +183,11 @@ void render_model_build_node_matrices(vector3f const *forward, vector3f const *u
 			matrix4x3_concatenate(parent_matrix, &local_matrix, &field_50[node_index]);
 			if (node->next_sibling_node_index != NONE)
 			{
-				local_03e996[write_index++] = node->next_sibling_node_index;
+				node_queue[write_index++] = node->next_sibling_node_index;
 			}
 			if (node->first_child_node_index != NONE)
 			{
-				local_03e996[write_index++] = node->first_child_node_index;
+				node_queue[write_index++] = node->first_child_node_index;
 			}
 		}
 		while (read_index != write_index);

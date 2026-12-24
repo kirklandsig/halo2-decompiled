@@ -1081,7 +1081,7 @@ bool unit_animation_play_from_graph(long animation_graph_index, long unit_index,
 		{
 			c_animation_in_graph first_id = graph->animation_by_name(animation_name);
 			if (first_id.index == NONE)
-				goto done_1101e0;
+				goto return_play_result;
 
 			s_unit_animation_object *unit = UNIT_ANIMATION_OBJECT(unit_index);
 			s_unit_animation_definition *definition = (s_unit_animation_definition *)TAG_BYTES(unit->definition_index);
@@ -1092,7 +1092,7 @@ bool unit_animation_play_from_graph(long animation_graph_index, long unit_index,
 			if (state->graph_tag_index != animation_graph_index &&
 				!state->initialize(animation_graph_index, definition->model_tag_index, true))
 			{
-				goto done_1101e0;
+				goto return_play_result;
 			}
 
 			c_animation_in_graph animation_id = GRAPH_GET(state->graph_tag_index)->animation_by_name(animation_name);
@@ -1119,7 +1119,7 @@ bool unit_animation_play_from_graph(long animation_graph_index, long unit_index,
 			unit_animation_start_default_overlay(unit_index);
 		}
 	}
-done_1101e0:
+return_play_result:
 	return result;
 }
 

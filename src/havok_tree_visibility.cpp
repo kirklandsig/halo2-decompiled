@@ -108,7 +108,7 @@ struct s_havok_plane_quad
 	}
 };
 
-static __declspec(align(16)) const unsigned long abs_mask_2dd930[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
+static __declspec(align(16)) const unsigned long normal_magnitude_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
 
 // the tree's fixed-point coordinates: an offset, then a scale
 struct s_havok_tree_node_box
@@ -143,9 +143,9 @@ public:
 		--group;
 		for (; group >= groups; --group, --magnitude)
 		{
-			magnitude->x = _mm_and_ps(group->x, *(__m128 const *)abs_mask_2dd930);
-			magnitude->y = _mm_and_ps(group->y, *(__m128 const *)abs_mask_2dd930);
-			magnitude->z = _mm_and_ps(group->z, *(__m128 const *)abs_mask_2dd930);
+			magnitude->x = _mm_and_ps(group->x, *(__m128 const *)normal_magnitude_mask);
+			magnitude->y = _mm_and_ps(group->y, *(__m128 const *)normal_magnitude_mask);
+			magnitude->z = _mm_and_ps(group->z, *(__m128 const *)normal_magnitude_mask);
 			magnitude->d = _mm_setzero_ps();
 			__m128 const origin = tree->origin;
 			_mm_store_ps(group->d.m128_f32, _mm_add_ps(group->d, _mm_add_ps(_mm_add_ps(

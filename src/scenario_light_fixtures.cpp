@@ -35,12 +35,12 @@ struct s_scenario_light_fixture_view
 // @retail 0x11bdc0
 void __stdcall light_fixture_place_from_scenario(long object_index, s_scenario_light_fixture_view *placement)
 {
-	s_light_fixture_object_view *local_d958a2 =
+	s_light_fixture_object_view *fixture =
 		((s_light_fixture_header_view *)g_object_headers->data)[object_index & 0xffff].object;
-	local_d958a2->color = placement->color;
-	local_d958a2->intensity = placement->intensity;
-	local_d958a2->falloff_angle = placement->falloff_angle;
-	local_d958a2->cutoff_angle = placement->cutoff_angle;
+	fixture->color = placement->color;
+	fixture->intensity = placement->intensity;
+	fixture->falloff_angle = placement->falloff_angle;
+	fixture->cutoff_angle = placement->cutoff_angle;
 }
 
 /* Actual light fixture type definition at 0x4684a0: callbacks through

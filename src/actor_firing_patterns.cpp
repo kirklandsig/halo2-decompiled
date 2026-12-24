@@ -313,7 +313,7 @@ vector3f *vector3f_get_any_perpendicular(vector3f const *v, vector3f *out);
 // Supplies burst aim within 30 degrees of forward, along with spread, target object and optional speed.
 // @retail 0x1fddd0
 bool actor_get_shot_aim(long actor_index, point3f const *origin, vector3f *direction,
-    real *out_speed, real *arg_c9241c, long *out_object)
+    real *out_speed, real *out_spread, long *out_object)
 {
     byte *actor = (byte *)actor_moving_get(actor_index);
     long object_index = NONE;
@@ -373,7 +373,7 @@ bool actor_get_shot_aim(long actor_index, point3f const *origin, vector3f *direc
                 direction->k = direction->k * 0.8660253882408142f + local_0 * axis.k - local_3 * 0.5f;
             }
         }
-        *arg_c9241c = *(real *)(actor + 0x7bc);
+        *out_spread = *(real *)(actor + 0x7bc);
     }
     if (out_object)
         *out_object = object_index;

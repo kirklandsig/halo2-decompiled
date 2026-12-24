@@ -1307,7 +1307,7 @@ struct s_object_render_batch
     dword flags;
 };
 
-typedef char assert_batch_columns_4b5d0[
+typedef char batch_layout_check[
     offsetof(s_object_render_batch, sections) == 0x71 &&
     offsetof(s_object_render_batch, count) == 0x162 &&
     offsetof(s_object_render_batch, cached) == 0x168 &&

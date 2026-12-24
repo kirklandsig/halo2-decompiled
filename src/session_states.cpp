@@ -291,7 +291,7 @@ bool c_session_state_in_game::update()
 					network_session_leave(a, false);
 					result = true;
 				}
-				goto local_6ea21;
+				goto return_update_result;
 			}
 			if (a->is_session_host())
 			{
@@ -331,7 +331,7 @@ bool c_session_state_in_game::update()
 				session_owner_request_state(o, 1, 0, 0);
 		}
 	}
-local_6ea21:
+return_update_result:
 	return result;
 }
 

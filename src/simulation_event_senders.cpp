@@ -778,7 +778,7 @@ void simulation_event_send_damage_aftermath(long index, s_damage_report const *r
         byte const *input = (byte const *)report;
         long definition_index = *(long const *)(input + 8);
         byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
-        byte *local_446d88 = g_tag_instances[definition_index & 0xffff].bytes;
+        byte *damage_effect_tag = g_tag_instances[definition_index & 0xffff].bytes;
         long type = header->object_metadata[3];
         long mask = 1 << type;
         long player = NONE;
@@ -786,7 +786,7 @@ void simulation_event_send_damage_aftermath(long index, s_damage_report const *r
             player = *(long *)(object + 0x13c);
         if ((mask & 3) || ((1u << type) & 0x800))
         {
-            real strength = *(real *)(local_446d88 + 0x40) * *(real *)(definition + 0x14);
+            real strength = *(real *)(damage_effect_tag + 0x40) * *(real *)(definition + 0x14);
             bool send = strength > 0.0001f;
             if (!send && (mask & 3) && !TEST_FIELD_BIT(((s_unit_state_bit_view *)object)->suppressed))
                 send = *(real const *)(input + 0x44) > 0.0f || *(real const *)(input + 0x48) > 0.0f;

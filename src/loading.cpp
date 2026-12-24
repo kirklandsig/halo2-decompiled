@@ -99,7 +99,7 @@ extern dword g_input_gamepad_change_grace_start_time;
 bool map_load_request_get(s_map_load_request *request)
 {
 	s_loading_scenario_view *scenario = (s_loading_scenario_view *)g_scenario;
-	bool local_b608f1 = player_slots_get_campaign_level() == 1;
+	bool should_cache_intro = player_slots_get_campaign_level() == 1;
 	bool has_scenario = scenario != NULL;
 	bool multiplayer = false;
 	bool campaign = false;
@@ -115,7 +115,7 @@ bool map_load_request_get(s_map_load_request *request)
 
 		if (((c_network_game_session *)session)->get_values_4d08(&a, &b, &c))
 		{
-			local_b608f1 = false;
+			should_cache_intro = false;
 		}
 	}
 	if (has_scenario)
@@ -141,16 +141,16 @@ bool map_load_request_get(s_map_load_request *request)
 	}
 	else
 	{
-		if ((multiplayer || !has_scenario) && local_b608f1 &&
+		if ((multiplayer || !has_scenario) && should_cache_intro &&
 			(location == _map_location_none || location == _map_location_queued))
 		{
 			result.map_name = g_map_introduction_path;
 			result.priority = 4;
 		}
-		else if (multiplayer && !local_b608f1 && cache_copy_priority(g_map_introduction_path) == 4)
+		else if (multiplayer && !should_cache_intro && cache_copy_priority(g_map_introduction_path) == 4)
 		{
 			result.map_name = g_map_introduction_path;
-			result.copy_only = local_b608f1;
+			result.copy_only = should_cache_intro;
 			result.priority = 0;
 		}
 		else if (map_location_get(g_map_campaign_shared_path) == _map_location_none)

@@ -15,12 +15,12 @@ public:
 	void havok_island_queue_pair_removal(s_havok_removed_collision_pair const *pair);
 };
 
-ELEMENTS_2D91D0(pairs_30dad0, s_havok_removed_collision_pair);
+ELEMENTS_2D91D0(island_pair_additions, s_havok_removed_collision_pair);
 
 struct s_havok_island_pair_queue
 {
 	char unknown0[0x80];
-	pairs_30dad0 pairs;
+	island_pair_additions pairs;
 };
 
 struct s_havok_pair_owner_entity

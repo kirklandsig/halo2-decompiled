@@ -263,7 +263,7 @@ PRIVATE bool path_location_has_blocked_edge(long node_index, s_path_location con
 // Traces back along the route to the earliest unobstructed waypoint and reports whether it is the start.
 // @retail 0x270640
 PRIVATE bool path_find_approach_point(s_path_search_state *state, s_path_node_position const *point,
-	long node_index, bool *arg_c793c4, s_path_node_position *out)
+	long node_index, bool *is_path_start, s_path_node_position *out)
 {
 	short index = path_find_search_node(state, node_index);
 	bool result = false;
@@ -288,12 +288,12 @@ PRIVATE bool path_find_approach_point(s_path_search_state *state, s_path_node_po
 		}
 		if (node->parent == NONE)
 		{
-			*arg_c793c4 = true;
+			*is_path_start = true;
 			*out = ((s_path_input_view *)&state->source)->start;
 		}
 		else
 		{
-			*arg_c793c4 = false;
+			*is_path_start = false;
 			*out = node->entry_point;
 		}
 		result = true;
@@ -574,17 +574,17 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 		}
 		if (index != NONE)
 		{
-			s_path_step_view local_0af630[40], name_b343c4[4], final_steps[4];
+			s_path_step_view reconstructed_route[40], simplified_route[4], final_steps[4];
 			s_path_location_entry_view links[10];
 			short smoothed_count = 0, final_count = 0, link_count = 0;
 			bool complete = true, success = true;
 			short raw_count = path_reconstruct_steps(actor_index, state, result, index, 40,
-				local_0af630, &complete, &link_count, links, 10);
-			path_smooth_steps(state, raw_count, local_0af630, &smoothed_count, name_b343c4, &complete);
+				reconstructed_route, &complete, &link_count, links, 10);
+			path_smooth_steps(state, raw_count, reconstructed_route, &smoothed_count, simplified_route, &complete);
 			if (actor && actor[0x478])
 			{
 				final_count = smoothed_count > 4 ? 4 : smoothed_count;
-				memcpy(final_steps, name_b343c4, final_count * sizeof(*final_steps));
+				memcpy(final_steps, simplified_route, final_count * sizeof(*final_steps));
 			}
 			else
 			{
@@ -592,7 +592,7 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 				bool avoid = state->unknownac;
 				if (!avoid && result->location.flags > 0)
 					avoid = (result->location.flags / (1 << (byte)result->location.count)) % 2 == 1;
-				success = avoidance_build_path_steps(actor_index, state, smoothed_count, name_b343c4, avoid,
+				success = avoidance_build_path_steps(actor_index, state, smoothed_count, simplified_route, avoid,
 					&final_count, final_steps, &complete, &object_index, &type, &result->is_goal_obstructed);
 				if (success)
 				{

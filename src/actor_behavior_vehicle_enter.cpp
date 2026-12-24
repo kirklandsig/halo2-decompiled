@@ -1437,8 +1437,8 @@ void __stdcall ai_actor_vehicle_entered(long vehicle_index, long actor_index)
             }
             else
             {
-                byte *local_11eac6 = (byte *)object_get(*(long *)(vehicle + 0x248));
-                if (*(long *)(local_11eac6 + 0x13c) != NONE && !team_is_enemy(actor->team, 1))
+                byte *vehicle_operator = (byte *)object_get(*(long *)(vehicle + 0x248));
+                if (*(long *)(vehicle_operator + 0x13c) != NONE && !team_is_enemy(actor->team, 1))
                     goto event;
                 if (!squad)
                     actor_reassign_squad_membership(actor_index, NONE);

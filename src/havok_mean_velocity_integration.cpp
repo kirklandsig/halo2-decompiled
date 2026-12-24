@@ -2,7 +2,7 @@
 #include "motion_31ad80.h"
 // Havok (third-party physics library): a rigid motion's step from the
 // velocities the solver hands back, its angular velocity given in the
-// body's own frame (include/motion_step_319f70.h has the step).
+// body's own frame (include/havok_motion_integration.h has the step).
 
 // the velocities taken from the solver's result, scaled, the angular one
 // turned into the world's frame, their last lanes cleared, then a step with

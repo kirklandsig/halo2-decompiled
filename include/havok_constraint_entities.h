@@ -20,12 +20,12 @@ public:
 	}
 	void havok_entity_remove_constraint_listener(void *listener);
 };
-ELEMENTS_2D91D0(words_30bdc0, long);
+ELEMENTS_2D91D0(entity_listener_array, long);
 class c_havok_entity_listener_list
 {
 public:
 	char unknown0[0x88];
-	words_30bdc0 words;
+	entity_listener_array words;
 	void havok_entity_add_constraint_listener(long value);
 };
 #endif

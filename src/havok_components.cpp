@@ -2127,16 +2127,16 @@ void __stdcall havok_body_update_surface_velocity(s_havok_component_rigid_body *
     vector3f velocity = *g_real_math_zero_vector3d;
     for (long i = 0; i < material_count; ++i)
     {
-        vector3f local_c7c2ff;
-        if (!structure_get_surface_velocity(materials[i], &local_c7c2ff))
-            local_c7c2ff = *g_real_math_zero_vector3d;
-        vector3f_add(&velocity, &local_c7c2ff, &velocity);
+        vector3f material_velocity;
+        if (!structure_get_surface_velocity(materials[i], &material_velocity))
+            material_velocity = *g_real_math_zero_vector3d;
+        vector3f_add(&velocity, &material_velocity, &velocity);
 #if GAME_BUILD
         /* the console adds the root to the sum on the float unit and rounds once: port/README.md, "Host differences" */
-        speed_sum = (real)(sqrt((double)local_c7c2ff.k * local_c7c2ff.k + (double)local_c7c2ff.j * local_c7c2ff.j +
-                                (double)local_c7c2ff.i * local_c7c2ff.i) + speed_sum);
+        speed_sum = (real)(sqrt((double)material_velocity.k * material_velocity.k + (double)material_velocity.j * material_velocity.j +
+                                (double)material_velocity.i * material_velocity.i) + speed_sum);
 #else
-        speed_sum += component_surface_length(&local_c7c2ff);
+        speed_sum += component_surface_length(&material_velocity);
 #endif
     }
 #if GAME_BUILD

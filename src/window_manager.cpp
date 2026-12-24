@@ -1032,7 +1032,7 @@ void dialog_show_profile_storage_error(long error, short controller_flags)
 	}
 }
 
-bool __stdcall saved_game_find_free_name(long arg_9db745, byte *buffer);
+bool __stdcall saved_game_find_free_name(long game_type, byte *buffer);
 void unicode_string_copy(word *destination, const word *source, long maximum_count);
 void virtual_keyboard_open(long controller, long type, word *name, long maximum_count);
 

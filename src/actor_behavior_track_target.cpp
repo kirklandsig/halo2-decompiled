@@ -302,7 +302,7 @@ bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot)
     s_actor_view *actor = actor_get(actor_index);
     s_slot_24_data *state = (s_slot_24_data *)slot->unknownc;
     s_prop_node_view *node = prop_node_get(actor->prop_index);
-    s_prop_state_view *local_5cfb45 = prop_node_state(node);
+    s_prop_state_view *target_observation = prop_node_state(node);
     s_prop_view_fields *view = prop_node_view(node);
     real duration;
     if (!view)
@@ -310,8 +310,8 @@ bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot)
     if (view->search_mode == 0)
     {
         duration = 3.0f;
-        if (*(long *)((byte *)local_5cfb45 + 0x44) == NONE ||
-            !squad_has_nearby_firing_position(actor_index, &local_5cfb45->location, *(long *)((byte *)local_5cfb45 + 0x44),
+        if (*(long *)((byte *)target_observation + 0x44) == NONE ||
+            !squad_has_nearby_firing_position(actor_index, &target_observation->location, *(long *)((byte *)target_observation + 0x44),
                 actor->vehicle_index != NONE ? 6.0f : 3.0f, 0.0f))
         {
             prop_search_finish(actor->prop_index, 3, actor_index);

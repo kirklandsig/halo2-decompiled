@@ -1,7 +1,7 @@
 #ifndef SWEEP_QUANTIZE_2E1090_H
 #define SWEEP_QUANTIZE_2E1090_H
 // Havok (third-party physics library): the three-axis sweep's shared inline
-// pieces (axis_sweep_2e1090.h): quantizing a corner or a box to 16-bit words,
+// pieces (havok_axis_sweep.h): quantizing a corner or a box to 16-bit words,
 // clearing a bit array in 16-byte blocks, flipping and clearing a box's bit,
 // and the y/z overlap test of two boxes. (src/havok_axis_sweep.cpp,
 // src/havok_sweep_all_bounds.cpp, src/havok_sweep_box_membership.cpp, src/unknown_2e3370.cpp,
@@ -18,7 +18,7 @@ union s_havok_quantized_corner
 
 // a box quantized: its lower words (the low bit cleared) and its upper words
 // (the low bit set), widened to 32 bits
-struct __declspec(align(16)) quantized_box_2e1090
+struct __declspec(align(16)) s_havok_bounds16
 {
 	unsigned long low[4];
 	unsigned long high[4];
@@ -48,7 +48,7 @@ __forceinline void quantize_corner_2e1090(__m128 const &corner, __m128 const &of
 
 // both corners of a box, the lower one rounded down to an even word and the
 // upper one up to an odd word
-__forceinline void quantize_box_2e1090(c_havok_axis_sweep const *sweep, s_havok_sweep_bounds const &box, quantized_box_2e1090 &out)
+__forceinline void quantize_box_2e1090(c_havok_axis_sweep const *sweep, s_havok_sweep_bounds const &box, s_havok_bounds16 &out)
 {
 	s_havok_quantized_corner lower;
 	s_havok_quantized_corner upper;

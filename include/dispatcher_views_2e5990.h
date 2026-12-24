@@ -34,7 +34,7 @@ public:
 	c_havok_referenced_object *entry[8][8];
 	unsigned long masks[32];
 	char unknown18c[0x4d90 - 0x18c];
-	alternate_types_2e5d50 alternate_types;
+	s_havok_substitutions alternate_types;
 
 	void set_all(c_havok_referenced_object *object, long index);
 	void havok_agent_table_merge_masks(long target, long source, long depth);

@@ -95,7 +95,7 @@ void unicode_string_snprintf(word *buffer, long maximum_count, word const *forma
 /* builds the server path of a file: the facility from the kind, then the title prefix, and the
    owner's id passed as the user or team id */
 // @retail 0xb4120
-bool online_storage_build_server_path(long kind, struct _XUID owner, wchar_t const *filename, wchar_t *arg_d4faef, dword *path_size)
+bool online_storage_build_server_path(long kind, struct _XUID owner, wchar_t const *filename, wchar_t *destination_buffer, dword *path_size)
 {
     bool result = true;
     long facility;
@@ -136,7 +136,7 @@ bool online_storage_build_server_path(long kind, struct _XUID owner, wchar_t con
     }
     if (facility == 3) team_id = owner.qwUserID;
     else user_id = owner.qwUserID;
-    if (XOnlineStorageCreateServerPath(facility, user_id, team_id, path, arg_d4faef, path_size) < 0)
+    if (XOnlineStorageCreateServerPath(facility, user_id, team_id, path, destination_buffer, path_size) < 0)
         result = false;
     return result;
 }

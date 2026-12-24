@@ -10,7 +10,7 @@ struct s_havok_fixed_solver_workspace : s_havok_solver_workspace
     s_havok_fixed_solver_workspace() : s_havok_solver_workspace(buffer, sizeof(buffer)) {}
 };
 
-typedef char workspace_block_size_3724b0[sizeof(s_havok_fixed_solver_workspace) == 0x4020 ? 1 : -1];
+typedef char fixed_workspace_size[sizeof(s_havok_fixed_solver_workspace) == 0x4020 ? 1 : -1];
 
 // Allocates the registered solver workspace and points it at its own 16 KiB buffer.
 // @retail 0x3724b0

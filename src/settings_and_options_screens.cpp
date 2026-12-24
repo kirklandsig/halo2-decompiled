@@ -3249,11 +3249,11 @@ void c_playlist_saved_game_file_list::v20(c_ui_widget *widget, long index)
 
 				if (item->variant)
 				{
-					word local_dbe893[0x10];
+					word variant_label[0x10];
 
-					if (game_variant_get_name(item->index, local_dbe893))
+					if (game_variant_get_name(item->index, variant_label))
 					{
-						name = local_dbe893;
+						name = variant_label;
 					}
 				}
 				else
@@ -5944,9 +5944,9 @@ void c_campaign_options_screen::v3()
             {
                 s_widget_bounds rectangle;
                 bitmap->get_bounds(&rectangle);
-                short local_62a74a = rectangle.right - rectangle.left;
+                short indicator_span = rectangle.right - rectangle.left;
                 rectangle.left = (short)(width * g_campaign_loading_bar_fraction) - width / 2;
-                rectangle.right = rectangle.left + local_62a74a;
+                rectangle.right = rectangle.left + indicator_span;
                 bitmap->bounds = rectangle;
             }
         }
@@ -6137,10 +6137,10 @@ void c_ui_model_view::v4(long frame)
     }
     if (object_count > 0)
     {
-        s_widget_bounds const *local_00ace5 = (s_widget_bounds const *)frame;
+        s_widget_bounds const *screen_rectangle = (s_widget_bounds const *)frame;
         short_rectangle2d const *screen = (short_rectangle2d const *)frame;
-        long width = local_00ace5->right - local_00ace5->left;
-        long height = local_00ace5->bottom - local_00ace5->top;
+        long width = screen_rectangle->right - screen_rectangle->left;
+        long height = screen_rectangle->bottom - screen_rectangle->top;
         long left = (width >> 1) + ((s_model_widget_definition const *)definition)->bounds.left;
         long top = (height >> 1) - ((s_model_widget_definition const *)definition)->bounds.top;
         long right = (width >> 1) + ((s_model_widget_definition const *)definition)->bounds.right;

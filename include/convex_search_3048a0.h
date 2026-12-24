@@ -28,5 +28,5 @@ public:
 	int havok_convex_find_penetration_features(c_havok_pair_support_shape const *first, c_havok_pair_support_shape const *second, c_query_transform const *transform, s_havok_convex_search_state *state);
 };
 
-typedef char assert_search_state_3048a0[(sizeof(c_havok_convex_feature_search) == 0x170) ? 1 : -1];
+typedef char assert_search_size[(sizeof(c_havok_convex_feature_search) == 0x170) ? 1 : -1];
 #endif

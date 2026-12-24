@@ -661,7 +661,7 @@ void text_layout_line_characters(box2f const *bounds, box2f const *clip, short f
 // Lays out text in a rectangle, line by line and tab by tab, and calls back for each character.
 // @retail 0x13f0e0
 void __stdcall text_layout_lines(text_glyph_callback callback, short_rectangle2d const *bounds,
-	short *arg_c5cac5, short_rectangle2d const *clip, short line_gap, real scale, dword const *text)
+	short *end_position, short_rectangle2d const *clip, short line_gap, real scale, dword const *text)
 {
 	long tab = 0;
 	long line = 0;
@@ -761,10 +761,10 @@ void __stdcall text_layout_lines(text_glyph_callback callback, short_rectangle2d
 		}
 	} while (iterator.token != _text_token_end);
 done:
-	if (arg_c5cac5)
+	if (end_position)
 	{
-		arg_c5cac5[0] = (short)position.x;
-		arg_c5cac5[1] = (short)position.y;
+		end_position[0] = (short)position.x;
+		end_position[1] = (short)position.y;
 	}
 }
 

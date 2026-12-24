@@ -122,7 +122,7 @@ long __stdcall object_new_from_placement(void *creation);
 bool __stdcall unit_give_weapon(long unit_index, long weapon_index, short mode);
 bool actor_request_animation(long actor_index, long animation, long const *target);
 bool actor_resolve_direction(long actor_index, s_actor_direction_specification *specification,
-	bool aiming, vector3f *direction, bool *has_aim_position, point3f *arg_0e6828);
+	bool aiming, vector3f *direction, bool *has_aim_position, point3f *aim_position);
 real vector3f_normalize_get_length(vector3f *v);
 real normalize2d(point2f *v);
 long game_time_seconds_to_ticks(real seconds);

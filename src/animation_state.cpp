@@ -953,7 +953,7 @@ bool s_animation_state::initialize(long graph_tag_index, long model_tag_index, b
 	return result;
 }
 
-/* the identity transform (arg_0e6cbc.cpp) */
+/* the identity transform (clip_graph.cpp) */
 extern real_quaternion_transform *g_real_math_identity_transform;
 
 

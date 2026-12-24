@@ -149,7 +149,7 @@ c_havok_axis_sweep::c_havok_axis_sweep(long arg_0, long arg_1, int bits)
 		float low = 10.0f;
 		float high = 11.0f;
 		s_havok_sweep_bounds probe;
-		quantized_box_2e1090 quantized;
+		s_havok_bounds16 quantized;
 		for (int step = 0; step < 23; step++)
 		{
 			float const middle = (low + high) * 0.5f;
@@ -230,12 +230,12 @@ c_havok_axis_sweep::c_havok_axis_sweep(long arg_0, long arg_1, int bits)
 	push_endpoint_2e1d10(&sweep->axes[2], end);
 }
 
-void c_havok_axis_sweep::insert_boxes(s_havok_sweep_owner_array const *owners, bounds_array_2e1020 const *bounds, pairs_2e1090 *pairs)
+void c_havok_axis_sweep::insert_boxes(s_havok_sweep_owner_array const *owners, s_havok_aabbs const *bounds, s_havok_pairs *pairs)
 {
 	((c_havok_sweep_batches *)this)->havok_sweep_add_box_batch(owners, bounds, pairs);
 }
 
-void c_havok_axis_sweep::remove_boxes(s_havok_sweep_owner_array const *owners, pairs_2e1090 *pairs)
+void c_havok_axis_sweep::remove_boxes(s_havok_sweep_owner_array const *owners, s_havok_pairs *pairs)
 {
 	((c_havok_sweep_batches *)this)->havok_sweep_remove_box_batch(owners, pairs);
 }

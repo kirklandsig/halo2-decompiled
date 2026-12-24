@@ -67,7 +67,7 @@ struct s_friend_user_flags
 	dword bits12 : 20;
 };
 
-void friends_lists_get_user(XUID const *xuid, bool *arg_a721be, bool *is_player, dword *flags, DWORD *title_id, bool *in_session, XONLINE_FRIEND *field_xb3bdcf);
+void friends_lists_get_user(XUID const *xuid, bool *on_friends_list, bool *is_player, dword *flags, DWORD *title_id, bool *in_session, XONLINE_FRIEND *friend_record);
 
 struct s_friend_session_status;
 
@@ -159,10 +159,10 @@ c_y_menu_player_selected_screen::~c_y_menu_player_selected_screen()
 void c_y_menu_player_selected_screen::update_selection()
 {
 	s_name_request selection;
-	XONLINE_FRIEND field_xb3bdcf;
+	XONLINE_FRIEND friend_record;
 	s_friend_user_flags flags;
 	DWORD title_id;
-	bool arg_a721be;
+	bool on_friends_list;
 	bool is_player;
 	XUID *xuid;
 
@@ -172,22 +172,22 @@ void c_y_menu_player_selected_screen::update_selection()
 	xuid = selection_get_xuid(&selection);
 	if (xuid && xuid->qwUserID != 0)
 	{
-		friends_lists_get_user(xuid, &arg_a721be, &is_player, (dword *)&flags, &title_id, &in_session, &field_xb3bdcf);
+		friends_lists_get_user(xuid, &on_friends_list, &is_player, (dword *)&flags, &title_id, &in_session, &friend_record);
 		if (!in_session)
 		{
 			has_session_details = false;
 		}
-		if (arg_a721be || is_player)
+		if (on_friends_list || is_player)
 		{
 			bool bit10 = TEST_FIELD_BIT(flags.has_incoming_clan_invite);
 			bool bit11 = TEST_FIELD_BIT(flags.has_outgoing_clan_invite);
 
-			bool joinable = arg_a721be && !TEST_FIELD_BIT(flags.has_outgoing_friend_request) && !TEST_FIELD_BIT(flags.has_incoming_friend_request) ||
+			bool joinable = on_friends_list && !TEST_FIELD_BIT(flags.has_outgoing_friend_request) && !TEST_FIELD_BIT(flags.has_incoming_friend_request) ||
 				is_player && !bit11 && !bit10;
 
 			is_confirmed_contact = joinable;
 			can_show_presence = joinable && TEST_FIELD_BIT(flags.online);
-			selection.selected_friend = field_xb3bdcf;
+			selection.selected_friend = friend_record;
 			selection.type = 2;
 		}
 		window_manager_set_target_player(&selection, 2);

@@ -18,9 +18,9 @@ struct c_contact_query_bounds_info
 };
 
 struct value_30b2a0;
-ELEMENTS_2D91D0(values_30b2a0, value_30b2a0 *);
+ELEMENTS_2D91D0(s_havok_overlaps, value_30b2a0 *);
 
-struct c_query_body_list : public values_30b2a0
+struct c_query_body_list : public s_havok_overlaps
 {
 	c_query_body_list() { data = 0; size = 0; capacity_and_flags = 0x80000000; }
 	~c_query_body_list()

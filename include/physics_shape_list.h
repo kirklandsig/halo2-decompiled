@@ -15,21 +15,21 @@ struct s_havok_referenced_child
 
 typedef s_havok_referenced_child pair_2fc200;
 
-ELEMENTS_2D91D0(pairs_2fc200, pair_2fc200);
-ELEMENTS_2D91D0(references_2fc200, c_havok_referenced_object *);
+ELEMENTS_2D91D0(havok_child_pairs, pair_2fc200);
+ELEMENTS_2D91D0(havok_shape_references, c_havok_referenced_object *);
 
 struct s_havok_shape_list_info
 {
 	union { long user_value; s_havok_shape_description_header shape_info; };
-	references_2fc200 child_shapes;
-	references_2fc200 child_filters;
+	havok_shape_references child_shapes;
+	havok_shape_references child_filters;
 };
 
 // The descriptor exports these pairs through its nonvirtual storage view.
 class c_havok_shape_list_storage : public c_havok_shape_user_value
 {
 public:
-	pairs_2fc200 pairs;
+	havok_child_pairs pairs;
 
 	void havok_shape_list_export_entries(s_havok_shape_list_info *lists) const;
 	void havok_shape_list_set_children(c_havok_referenced_object **first, long count, c_havok_referenced_object **second);
@@ -37,7 +37,7 @@ public:
 
 class c_havok_reference_counted;
 
-struct s_havok_inline_child_array : pairs_2fc200
+struct s_havok_inline_child_array : havok_child_pairs
 {
 	pair_2fc200 embedded[4];
 

@@ -30,16 +30,16 @@ public:
 		} \
 	}
 
-WORDS_315950(words_315950, long);
-WORDS_315950(listeners_315950, c_havok_volume_destruction_listener *);
+WORDS_315950(havok_volume_words, long);
+WORDS_315950(havok_volume_listeners, c_havok_volume_destruction_listener *);
 
 class c_havok_observed_query_volume : public c_havok_world_shape_owner
 {
 public:
 	__forceinline c_havok_observed_query_volume() { collidable.owner = this; }
 
-	words_315950 words;
-	listeners_315950 listeners;
+	havok_volume_words words;
+	havok_volume_listeners listeners;
 
 	virtual ~c_havok_observed_query_volume();
 	virtual void *v3();

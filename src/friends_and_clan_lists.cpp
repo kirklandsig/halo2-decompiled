@@ -735,17 +735,17 @@ void friend_get_online_friend(s_friend const *player, XONLINE_FRIEND *result)
 
 /* what the friends and players lists know of a user */
 // @retail 0x1a33c4
-void friends_lists_get_user(XUID const *xuid, bool *arg_a721be, bool *is_player, dword *flags, DWORD *title_id, bool *in_session, XONLINE_FRIEND *field_xb3bdcf)
+void friends_lists_get_user(XUID const *xuid, bool *on_friends_list, bool *is_player, dword *flags, DWORD *title_id, bool *in_session, XONLINE_FRIEND *friend_record)
 {
 	XNKID no_session = {0};
 
-	*arg_a721be = false;
+	*on_friends_list = false;
 	*is_player = false;
 	*flags = 0;
 	*title_id = 0;
 	*in_session = false;
-	if (field_xb3bdcf)
-		memset(field_xb3bdcf, 0, sizeof(XONLINE_FRIEND));
+	if (friend_record)
+		memset(friend_record, 0, sizeof(XONLINE_FRIEND));
 
 	if (g_online_player_data.friends_list && xuid->qwUserID)
 	{
@@ -754,18 +754,18 @@ void friends_lists_get_user(XUID const *xuid, bool *arg_a721be, bool *is_player,
 		iterator.iterator.index = NONE;
 		iterator.iterator.datum_index = NONE;
 		iterator.iterator.data = g_online_player_data.friends_list;
-		while (list_item_iterator_next(&iterator) && !*arg_a721be)
+		while (list_item_iterator_next(&iterator) && !*on_friends_list)
 		{
 			s_friend_player *player = (s_friend_player *)iterator.item;
 
-			*arg_a721be = xuid_equal(&player->xuid, xuid, false);
-			if (*arg_a721be)
+			*on_friends_list = xuid_equal(&player->xuid, xuid, false);
+			if (*on_friends_list)
 			{
 				*flags |= player->status_flags;
 				*title_id = player->title_id;
 				*in_session = memcmp(&player->session_id, &no_session, sizeof(XNKID)) != 0;
-				if (field_xb3bdcf)
-					friend_get_online_friend(player, field_xb3bdcf);
+				if (friend_record)
+					friend_get_online_friend(player, friend_record);
 			}
 		}
 	}
@@ -773,7 +773,7 @@ void friends_lists_get_user(XUID const *xuid, bool *arg_a721be, bool *is_player,
 	if (g_online_player_data.clan_members_list && xuid->qwUserID)
 	{
 		s_list_item_iterator iterator;
-		bool keep_flags = *arg_a721be && !(*flags & 0x30);
+		bool keep_flags = *on_friends_list && !(*flags & 0x30);
 
 		iterator.iterator.index = NONE;
 		iterator.iterator.datum_index = NONE;
@@ -787,12 +787,12 @@ void friends_lists_get_user(XUID const *xuid, bool *arg_a721be, bool *is_player,
 			{
 				if (!keep_flags)
 					*flags |= player->status_flags;
-				if (!*arg_a721be)
+				if (!*on_friends_list)
 				{
 					*title_id = player->title_id;
 					*in_session = memcmp(&player->session_id, &no_session, sizeof(XNKID)) != 0;
-					if (field_xb3bdcf)
-						friend_get_online_friend(player, field_xb3bdcf);
+					if (friend_record)
+						friend_get_online_friend(player, friend_record);
 				}
 			}
 		}
@@ -957,15 +957,15 @@ long players_list_add_message_senders(XUID const *excluded, long excluded_count)
 				long player_index = record_pool_allocate(g_online_player_data.clan_members_list);
 				s_friend_player *player = (s_friend_player *)(g_online_player_data.clan_members_list->data + (player_index & 0xffff) * sizeof(s_friend_player));
 				long reference_index = record_pool_allocate(g_online_player_data.clan_member_reference_data);
-				s_online_player local_446bcb;
+				s_online_player message_sender;
 				word name[16];
 
 				((s_friend_player_reference *)(g_online_player_data.clan_member_reference_data->data + (reference_index & 0xffff) * sizeof(s_friend_player_reference)))->player_index = player_index;
-				memset(&local_446bcb, 0, sizeof(local_446bcb));
-				local_446bcb.xuid = *message_entry_get_xuid(message);
-				string_copy(local_446bcb.gamertag, online_message_get_sender((s_named_entry *)message), 16);
-				local_446bcb.flags = 1;
-				friends_player_set(player, &local_446bcb, added_count);
+				memset(&message_sender, 0, sizeof(message_sender));
+				message_sender.xuid = *message_entry_get_xuid(message);
+				string_copy(message_sender.gamertag, online_message_get_sender((s_named_entry *)message), 16);
+				message_sender.flags = 1;
+				friends_player_set(player, &message_sender, added_count);
 				if (friend_name_get((XUID const *)&player->details, name))
 				{
 					s_global_string_buffer format;
@@ -990,21 +990,21 @@ long players_list_add_message_senders(XUID const *excluded, long excluded_count)
 
 short online_friends_get_latest(long task_index, XONLINE_FRIEND *friends);
 
-static inline XUID const *online_friend_get_xuid(XONLINE_FRIEND const *field_xb3bdcf)
+static inline XUID const *online_friend_get_xuid(XONLINE_FRIEND const *friend_record)
 {
 	XUID const *xuid = NULL;
 
-	if (field_xb3bdcf)
-		xuid = &field_xb3bdcf->xuid;
+	if (friend_record)
+		xuid = &friend_record->xuid;
 	return xuid;
 }
 
-static inline char const *online_friend_get_gamertag(XONLINE_FRIEND const *field_xb3bdcf)
+static inline char const *online_friend_get_gamertag(XONLINE_FRIEND const *friend_record)
 {
 	char const *gamertag = "";
 
-	if (field_xb3bdcf)
-		gamertag = field_xb3bdcf->szGamertag;
+	if (friend_record)
+		gamertag = friend_record->szGamertag;
 	return gamertag;
 }
 
@@ -1029,21 +1029,21 @@ void friends_list_update()
 		{
 			for (i = 0; i < friend_count; i++)
 			{
-				XONLINE_FRIEND *field_xb3bdcf = &online_friends[i];
+				XONLINE_FRIEND *friend_record = &online_friends[i];
 				s_friend *friend_ = (s_friend *)(g_online_player_data.friends_list->data + (record_pool_allocate(g_online_player_data.friends_list) & 0xffff) * sizeof(s_friend));
 				s_online_friend copy;
 				word name[16];
 	
-				online_friend_copy(field_xb3bdcf, &copy);
+				online_friend_copy(friend_record, &copy);
 				friend_->list_index = (short)i;
-				friend_->xuid = *online_friend_get_xuid(field_xb3bdcf);
-				string_copy(friend_->gamertag, online_friend_get_gamertag(field_xb3bdcf), 16);
+				friend_->xuid = *online_friend_get_xuid(friend_record);
+				string_copy(friend_->gamertag, online_friend_get_gamertag(friend_record), 16);
 				ascii_string_to_unicode(friend_->gamertag, friend_->name, NUMBEROF(friend_->name));
 				friend_->status_flags = copy.flags;
 				friend_->session_id = copy.session_id;
 				friend_->title_id = copy.title_id;
-				friend_->state_data_size = field_xb3bdcf->StateDataSize;
-				memcpy(friend_->state_data, field_xb3bdcf->StateData, sizeof(friend_->state_data));
+				friend_->state_data_size = friend_record->StateDataSize;
+				memcpy(friend_->state_data, friend_record->StateData, sizeof(friend_->state_data));
 				if (!friend_details_get(&friend_->xuid, &friend_->details))
 				{
 					memset(&friend_->details, 0, sizeof(friend_->details));
@@ -1301,7 +1301,7 @@ void player_slot_get_online_user(long player, dword *out);
 bool player_slot_live_tasks_pending(long index);
 long network_clock_elapsed(long time);
 void online_team_members_enumerate_get_results(long task_index, DWORD *count, XUID *members);
-void online_team_member_get_details(long task_index, XUID const *arg_9da427, XONLINE_TEAM_MEMBER *member);
+void online_team_member_get_details(long task_index, XUID const *user_id, XONLINE_TEAM_MEMBER *member);
 
 /* the seconds between refreshes of the team members list (0x4cf76c, lane D's
    region; not decompiled yet) */
@@ -1497,14 +1497,14 @@ void friends_lists_update_presence()
 
 		if (g_online_player_data.clan_members_list)
 		{
-			s_list_item_iterator local_51cbf5;
+			s_list_item_iterator player_cursor;
 
-			local_51cbf5.iterator.index = NONE;
-			local_51cbf5.iterator.datum_index = NONE;
-			local_51cbf5.iterator.data = g_online_player_data.clan_members_list;
-			while (list_item_iterator_next(&local_51cbf5))
+			player_cursor.iterator.index = NONE;
+			player_cursor.iterator.datum_index = NONE;
+			player_cursor.iterator.data = g_online_player_data.clan_members_list;
+			while (list_item_iterator_next(&player_cursor))
 			{
-				s_friend_player *player = (s_friend_player *)local_51cbf5.item;
+				s_friend_player *player = (s_friend_player *)player_cursor.item;
 
 				if (player->xuid.qwUserID)
 				{

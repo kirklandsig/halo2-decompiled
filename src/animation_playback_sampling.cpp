@@ -241,10 +241,10 @@ void c_animation_channel::update_events()
 
 			if (lower == frame_position)
 			{
-				bool local_724437 = false;
+				bool is_upcoming_event = false;
 				if (frame > lower)
-					local_724437 = upper >= frame;
-				if (local_724437)
+					is_upcoming_event = upper >= frame;
+				if (is_upcoming_event)
 				{
 					remaining_events |= 1 << event->type;
 				}

@@ -5,7 +5,7 @@
 #include "box_corners_413610.h"
 #include <xmmintrin.h>
 
-static __declspec(align(16)) const unsigned long absolute_mask_305b30[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
+static __declspec(align(16)) const unsigned long absolute_value_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
 
 __declspec(align(16)) const float g_havok_box_corner_signs[8][4] = {
 	{1.0f, 1.0f, 1.0f, 0.0f},
@@ -65,7 +65,7 @@ void c_havok_edge_axis_projection::havok_box_project_center_offset(__m128 *out, 
 	row.set(axes[0].m128_f32[j], axes[1].m128_f32[j], axes[2].m128_f32[j]);
 	__m128 const scaled_j = _mm_mul_ps(splat_305b30(half_extents[i]), row.value);
 	*out = _mm_sub_ps(scaled_i, scaled_j);
-	*out = _mm_and_ps(_mm_sub_ps(scaled_i, scaled_j), *(__m128 const *)absolute_mask_305b30);
+	*out = _mm_and_ps(_mm_sub_ps(scaled_i, scaled_j), *(__m128 const *)absolute_value_mask);
 }
 
 // a box's corner key: an id, then a word whose low byte's high nibble picks

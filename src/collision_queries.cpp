@@ -576,7 +576,7 @@ struct s_bsp3d;
 inline dword collision_flags_to_test_flags(dword flags);
 word collision_flags_to_object_flags(dword flags);
 bool collision_bsp_trace_segment(dword test_flags, s_slot_entry_list *bsp, s_collision_bsp_test_vector_result *result, real maximum_t,
-	long maximum_leaf_count, byte const *arg_c9e1f7, point3f const *point, vector3f const *vector);
+	long maximum_leaf_count, byte const *intact_surface_mask, point3f const *point, vector3f const *vector);
 bool collision_trace_cluster_instances(long cluster_index, point3f const *point, vector3f const *vector, dword flags,
 	dword test_flags, s_collision_test_result *result);
 long cluster_first_collidable_object(long cluster_index, s_object_cluster_reference **reference, s_object_cluster_iterator *iterator);
@@ -1233,13 +1233,13 @@ PRIVATE __forceinline void sweep_transform_vector(transform4x3f const *matrix, v
 void collision_gather_instance_shapes(long instance_index, dword flags, point3f const *point, real radius,
     real height, real thickness, s_collision_shape_buffer *collection)
 {
-    real const &local_a47c5e = radius;
+    real const &query_radius = radius;
     s_collision_instances_view *bsp = (s_collision_instances_view *)g_loaded_level_section;
     s_collision_geometry_instance *instance = &bsp->instances[instance_index];
     byte *section = bsp->sections + instance->section_index * 0xc8;
     if (collision_surface_test((s_collision_result_view const *)section, instance_index, flags))
     {
-        real extent = instance->radius + local_a47c5e;
+        real extent = instance->radius + query_radius;
         real dx = instance->center.x - point->x;
         real dy = instance->center.y - point->y;
         real dz = instance->center.z - point->z;
@@ -1272,7 +1272,7 @@ void collision_gather_instance_shapes(long instance_index, dword flags, point3f 
             s_bsp_sphere_hits hits;
             s_bsp3d const *geometry = (s_bsp3d const *)(section + 0x70);
             if (collision_bsp_sphere_gather_hits(geometry, 8, (dword const *)breakable_surface_intact_mask(instance_index),
-                &local_point, scale * local_a47c5e, &hits))
+                &local_point, scale * query_radius, &hits))
                 collision_bsp_expand_sphere_hits((s_collision_bsp_feature_hits const *)&hits, (s_collision_bsp_geometry const *)geometry,
                     &instance->matrix, height, thickness, NONE, NONE, collection);
         }

@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): the three-axis sweep
-// (axis_sweep_2e1090.h) adding many boxes at once (their endpoints written
+// (havok_axis_sweep.h) adding many boxes at once (their endpoints written
 // at the end of each axis, sorted and merged into place) and taking many out
 // at once (the element array compacted and each axis renumbered).
 #include "sweep_short_storage.h"
@@ -57,7 +57,7 @@ __forceinline void *grow_by_2e50d0(void *array, long count, long element_size)
 // boxes keep spanning the axes, and the pairs the new boxes make are
 // reported
 // @retail 0x2e50d0
-void c_havok_sweep_batches::havok_sweep_add_box_batch(s_havok_sweep_owner_array const *owners, bounds_array_2e1020 const *bounds, pairs_2e1090 *pairs)
+void c_havok_sweep_batches::havok_sweep_add_box_batch(s_havok_sweep_owner_array const *owners, s_havok_aabbs const *bounds, s_havok_pairs *pairs)
 {
 	int const bounds_count = bounds->size;
 	if (bounds_count < 1)
@@ -78,7 +78,7 @@ void c_havok_sweep_batches::havok_sweep_add_box_batch(s_havok_sweep_owner_array 
 		room[2] = (s_havok_sweep_endpoint *)grow_by_2e50d0(&axes[2], count * 2, sizeof(s_havok_sweep_endpoint));
 		for (int i = 0; i < count; i++)
 		{
-			quantized_box_2e1090 box;
+			s_havok_bounds16 box;
 			quantize_box_2e1090(this, bounds->data[i], box);
 			int const index = first_index + i;
 			s_havok_sweep_box &element = elements.data[index];
@@ -135,7 +135,7 @@ void c_havok_sweep_batches::havok_sweep_add_box_batch(s_havok_sweep_owner_array 
 // reported, the last boxes move into their places, each axis drops their
 // endpoints and renumbers the rest, and the grid cells follow
 // @retail 0x2e5590
-void c_havok_sweep_batches::havok_sweep_remove_box_batch(s_havok_sweep_owner_array const *owners, pairs_2e1090 *pairs)
+void c_havok_sweep_batches::havok_sweep_remove_box_batch(s_havok_sweep_owner_array const *owners, s_havok_pairs *pairs)
 {
 	int const count = owners->size;
 	int box_count = elements.size;

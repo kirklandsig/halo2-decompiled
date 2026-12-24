@@ -490,7 +490,7 @@ void __stdcall game_results_build_update(s_input_record const *previous, s_input
 
 	for (i = 0; i < 16; i++)
 	{
-		s_device_update *local_354463 = &update->devices[0][i];
+		s_device_update *device_delta = &update->devices[0][i];
 		s_input_device_view const *device = &current->devices[0][i];
 		s_input_device_view const *previous_device = &previous->devices[0][i];
 
@@ -498,31 +498,31 @@ void __stdcall game_results_build_update(s_input_record const *previous, s_input
 		{
 			s_input_device_view view;
 
-			local_354463->changed = true;
-			local_354463->view.active = device->active;
-			local_354463->view.button = device->button;
+			device_delta->changed = true;
+			device_delta->view.active = device->active;
+			device_delta->view.button = device->button;
 			view = *previous_device;
 			view.active = device->active;
 			view.button = device->button;
 			if (memcmp(&view, device, sizeof(view)) != 0)
 			{
-				local_354463->view = *device;
-				local_354463->full = true;
+				device_delta->view = *device;
+				device_delta->full = true;
 			}
 		}
 		else
 		{
-			local_354463->changed = false;
+			device_delta->changed = false;
 		}
 	}
 
 	for (i = 0; i < 16; i++)
 	{
 		s_input_entry const *entry = &current->entries[0][i];
-		s_input_entry const *local_d96427 = &previous->entries[0][i];
+		s_input_entry const *baseline_entry = &previous->entries[0][i];
 		s_entry_update *entry_update = &update->entries[0][i];
 
-		if (memcmp(entry, local_d96427, sizeof(*entry)) != 0)
+		if (memcmp(entry, baseline_entry, sizeof(*entry)) != 0)
 		{
 			s_input_entry value;
 
@@ -530,7 +530,7 @@ void __stdcall game_results_build_update(s_input_record const *previous, s_input
 			entry_update->entry.active = entry->active;
 			entry_update->entry.standing = entry->standing;
 			entry_update->entry.value = entry->value;
-			value = *local_d96427;
+			value = *baseline_entry;
 			value.active = entry->active;
 			value.standing = entry->standing;
 			value.value = entry->value;

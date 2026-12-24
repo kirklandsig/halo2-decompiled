@@ -306,7 +306,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
     s_actor_view *actor = NULL;
     bool straight = true;
     bool aligned = true;
-    bool local_4d3867 = false;
+    bool has_vehicle = false;
     if (actor_index != NONE)
     {
         actor = actor_get(actor_index);
@@ -317,7 +317,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
             straight = dot > 0.95f;
             aligned = dot > 0.8660253882408142f;
         }
-        local_4d3867 = actor->vehicle_index != NONE;
+        has_vehicle = actor->vehicle_index != NONE;
         if (unit->type == 0)
             self_unit = unit;
         if (settings)
@@ -585,7 +585,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
             s_obstacle_sphere const *sphere = &physics->spheres[s];
             if ((device_spheres && !(physics->spheres[s].flags & 1)) ||
                 (restricted_spheres && !(physics->spheres[s].flags & 4)) ||
-                (!local_4d3867 && (physics->spheres[s].flags & 2)))
+                (!has_vehicle && (physics->spheres[s].flags & 2)))
                 continue;
             point3f center;
             real bounding_reach;

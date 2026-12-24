@@ -687,7 +687,7 @@ dword online_result_get_error_string(dword key);
 void player_slot_refresh_clan(long index);
 const char *window_manager_get_target_gamertag(s_window_manager_text *text);
 void window_manager_get_target_clan(s_window_manager_754 *a, s_window_manager_df6 *b);
-void friends_lists_get_user(XUID const *xuid, bool *arg_a721be, bool *is_player, dword *flags, DWORD *title_id, bool *in_session, XONLINE_FRIEND *field_xb3bdcf);
+void friends_lists_get_user(XUID const *xuid, bool *on_friends_list, bool *is_player, dword *flags, DWORD *title_id, bool *in_session, XONLINE_FRIEND *friend_record);
 bool xuid_equal(XUID const *a, XUID const *b, bool compare_guest_number);
 void __stdcall online_messages_enumerate(DWORD controller_index, s_entry *entries, long *count);
 void online_message_delete(DWORD controller_index, DWORD message_id, bool block_sender);
@@ -911,7 +911,7 @@ void __stdcall clan_member_change_rank(long controller_index, long rank)
 	XONLINE_TEAM_MEMBER membership;
 	XUID const *xuid;
 	const char *name;
-	bool arg_a721be;
+	bool on_friends_list;
 	bool is_player;
 	dword flags;
 	DWORD title_id;
@@ -926,7 +926,7 @@ void __stdcall clan_member_change_rank(long controller_index, long rank)
 		name = window_manager_get_target_gamertag((s_window_manager_text *)&selection);
 		window_manager_get_target_clan(&selected_team, (s_window_manager_df6 *)&member);
 		have_member = member.xuidTeamMember.qwUserID != 0;
-		friends_lists_get_user(xuid, &arg_a721be, &is_player, &flags, &title_id, &in_session, NULL);
+		friends_lists_get_user(xuid, &on_friends_list, &is_player, &flags, &title_id, &in_session, NULL);
 		may_change = (bool)((flags >> 11) & 1);
 		if (have_member)
 		{

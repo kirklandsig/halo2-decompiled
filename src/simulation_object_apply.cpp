@@ -87,9 +87,9 @@ void simulation_object_state_take_over(c_object_type_definition const *definitio
 		long count = 0;
 		if (definition->model_tag_index != NONE)
 		{
-			byte *local_0f244f = g_tag_instances[definition->model_tag_index & 0xffff].bytes;
-			if (*(long *)(local_0f244f + 0x60) > 0)
-				count = *(long *)(*(byte **)(local_0f244f + 0x64) + 0xe0);
+			byte *model_tag_bytes = g_tag_instances[definition->model_tag_index & 0xffff].bytes;
+			if (*(long *)(model_tag_bytes + 0x60) > 0)
+				count = *(long *)(*(byte **)(model_tag_bytes + 0x64) + 0xe0);
 		}
 		if (state[0x61] == count)
 		{

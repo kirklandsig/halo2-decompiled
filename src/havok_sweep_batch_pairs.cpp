@@ -1,5 +1,5 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): the three-axis sweep (axis_sweep_2e1090.h)
+// Havok (third-party physics library): the three-axis sweep (havok_axis_sweep.h)
 // reporting the pairs a batch of boxes starts or stops, from each box's lower x
 // endpoint: the endpoints are sorted, then a sweep along x keeps the boxes whose
 // x intervals are open, and each box meets the open ones and those that start
@@ -37,7 +37,7 @@ __forceinline long find_box_2e2f70(s_havok_sweep_grid_cell const *cell, unsigned
 // one pair the boxes make: two boxes go to `pairs`; a box and a grid cell put
 // the box into the cell's list, or take it out when the pairs stop
 __forceinline void report_pair_2e2f70(c_havok_axis_sweep *sweep, s_havok_sweep_overlap_pair &pair, long other, unsigned short id,
-	pairs_2e1090 *pairs, s_havok_sweep_pair_change change)
+	s_havok_pairs *pairs, s_havok_sweep_pair_change change)
 {
 	if ((other & 1) == 0)
 	{
@@ -60,7 +60,7 @@ __forceinline void report_pair_2e2f70(c_havok_axis_sweep *sweep, s_havok_sweep_o
 
 // Passes along x once and reports the pairs that a batch of boxes starts or stops.
 // @retail 0x2e2f70
-void c_havok_sweep_batches::havok_sweep_report_batch_pairs(s_havok_sweep_endpoint *endpoints, long count, pairs_2e1090 *pairs,
+void c_havok_sweep_batches::havok_sweep_report_batch_pairs(s_havok_sweep_endpoint *endpoints, long count, s_havok_pairs *pairs,
 	s_havok_sweep_pair_change change)
 {
 	c_havok_sweep_endpoint_search order = {};

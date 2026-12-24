@@ -176,7 +176,7 @@ void unit_get_eye_position(long unit_index, point3f *position)
 
 	if (unit->parent_index == NONE && !TEST_FIELD_BIT(unit->body_depleted) && !unit->type)
 	{
-		s_unit_eye_definition *local_98b918 = EYE_DEFINITION(unit->definition_index);
+		s_unit_eye_definition *unit_tag = EYE_DEFINITION(unit->definition_index);
 		real crouch;
 		point3f origin;
 		vector3f forward;
@@ -185,8 +185,8 @@ void unit_get_eye_position(long unit_index, point3f *position)
 
 		object_get_world_position(unit_index, position);
 		crouch = biped_is_grabbing(unit_index) ? 0.0f : unit->crouch;
-		real standing_height = (1.0f - crouch) * local_98b918->standing_height;
-		real crouching_height = local_98b918->crouching_height * crouch;
+		real standing_height = (1.0f - crouch) * unit_tag->standing_height;
+		real crouching_height = unit_tag->crouching_height * crouch;
 		position->z += (standing_height + crouching_height) * unit->scale;
 		_ReadWriteBarrier();
 		origin = *position;

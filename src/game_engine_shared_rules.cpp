@@ -5101,11 +5101,11 @@ void __stdcall game_engine_update_map_items(s_netgame_entry_state *entries)
     byte *globals_tag = g_tag_instances[*(long *)((byte *)g_globals_tag + 0x16c) & 0xffff].bytes;
     byte *preset = *(byte **)(*(byte **)(globals_tag + 0xc) + 0x534);
     byte *scenario = (byte *)g_scenario;
-    long arg_642c39 = g_game_time_globals->ticks_per_second;
+    long ticks_per_second = g_game_time_globals->ticks_per_second;
     for (short i = 0; i < *(long *)(scenario + 0x120); ++i)
     {
         byte *placement = *(byte **)(scenario + 0x124) + i * 0x90;
-        if (i % arg_642c39 != g_game_time_globals->game_time % arg_642c39) continue;
+        if (i % ticks_per_second != g_game_time_globals->game_time % ticks_per_second) continue;
         long type = NONE;
         c_engine_peer *engine = game_engine_get();
         if (engine)

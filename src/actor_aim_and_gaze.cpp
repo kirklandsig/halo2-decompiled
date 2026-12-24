@@ -22,7 +22,7 @@ struct s_actor_look_path
 	s_actor_path_point points[4];
 };
 
-typedef char assert_path_records_2967b0[(sizeof(s_actor_look_path) == 0xac) ? 1 : -1];
+typedef char assert_path_size[(sizeof(s_actor_look_path) == 0xac) ? 1 : -1];
 
 struct s_actor_looking_view
 {
@@ -99,7 +99,7 @@ struct s_actor_looking_view
 	short override_timer;
 	short override_direction_type;
 	byte unknown68a[2];
-	vector3f field_x013329;
+	vector3f override_target;
 	long idle_aiming_timer;
 	long idle_looking_timer;
 	short idle_aiming_direction_type;
@@ -579,7 +579,7 @@ bool __stdcall actor_select_target_marker(long actor_index, long object_index);
 // Converts an aim or look request into a direction and optionally returns the target point.
 // @retail 0x2967b0
 PRIVATE bool actor_resolve_direction(long actor_index, s_actor_direction_specification *specification,
-	bool aiming, vector3f *direction, bool *has_target_point, point3f *arg_0e6828)
+	bool aiming, vector3f *direction, bool *has_target_point, point3f *aim_position)
 {
 	s_actor_looking_view *actor = actor_looking_get(actor_index);
 	bool result;
@@ -749,10 +749,10 @@ normalize_direction:
 	if (!point_valid)
 		goto done;
 output_point:
-	if (has_target_point && arg_0e6828)
+	if (has_target_point && aim_position)
 	{
 		*has_target_point = true;
-		*arg_0e6828 = point;
+		*aim_position = point;
 	}
 done:
 	return result;

@@ -314,7 +314,7 @@ void __stdcall liquid_submit_for_draw(short pass, long liquid_index)
             (liquid->time == -1.0f || liquid->time >= time - (1.0f / 3.0f)))
         {
             s_liquid_definition_ab *definition = (s_liquid_definition_ab *)g_tag_instances[liquid->tag_index & 0xffff].bytes;
-            byte local_287b6e = 0;
+            byte weapon_view = 0;
             s_object_marker marker;
             long count;
             if (object_is_in_first_person_view(liquid->object_index))
@@ -323,7 +323,7 @@ void __stdcall liquid_submit_for_draw(short pass, long liquid_index)
                 long object_index = liquid->object_index;
                 count = first_person_weapon_get_markers(object_index, marker_name,
                     (s_first_person_marker *)&marker, 1);
-                local_287b6e = 1;
+                weapon_view = 1;
             }
             else
             {
@@ -347,7 +347,7 @@ void __stdcall liquid_submit_for_draw(short pass, long liquid_index)
                 else
                     opacity = liquid->value;
                 if (opacity > 0.0f)
-                    liquid_queue_draw(local_287b6e, liquid->object_index, liquid->tag_index, liquid_index,
+                    liquid_queue_draw(weapon_view, liquid->object_index, liquid->tag_index, liquid_index,
                         &marker.matrix.position, &liquid->point, &marker.matrix.forward, &marker.matrix.up, opacity);
             }
         }

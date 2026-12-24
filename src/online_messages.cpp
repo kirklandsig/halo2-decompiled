@@ -142,17 +142,17 @@ long online_message_download_attachment(long details_task_index, long property, 
 
 	if (online_task_poll(details_task_index) == 2)
 	{
-		s_online_operation_record *local_c5a52a = online_task_from_index(details_task_index);
-		if (local_c5a52a && online_logon_connected())
+		s_online_operation_record *message_request = online_task_from_index(details_task_index);
+		if (message_request && online_logon_connected())
 		{
 			task_index = online_task_new_if_logged_on();
 			s_online_operation_record *task = online_task_from_index(task_index);
 			if (task)
 			{
-				if (SUCCEEDED(XOnlineMessageDownloadAttachmentToMemory((XONLINETASK_HANDLE)local_c5a52a->handle, (WORD)online_message_get_details_tag(property),
+				if (SUCCEEDED(XOnlineMessageDownloadAttachmentToMemory((XONLINETASK_HANDLE)message_request->handle, (WORD)online_message_get_details_tag(property),
 					(PBYTE)buffer, size, NULL, (PXONLINETASK_HANDLE)&task->handle)))
 				{
-					long local_0 = local_c5a52a->controller_index;
+					long local_0 = message_request->controller_index;
 					task->flags = 1;
 					task->type = 39;
 					task->controller_index = local_0;

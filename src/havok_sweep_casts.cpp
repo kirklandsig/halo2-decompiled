@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): a three-axis sweep of boxes
-// (axis_sweep_2e1090.h): the boxes a box reaches as it moves along a segment,
+// (havok_axis_sweep.h): the boxes a box reaches as it moves along a segment,
 // walked endpoint by endpoint through the three sorted axes.
 #include "sweep_quantize_2e1090.h"
 #include "reference_counted_2d88a0.h"
@@ -620,7 +620,7 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *ray,
 				{
 					*low_next = 2.0f;
 					low_axis = earliest_2e4660(low_time);
-					goto walked_2e4660;
+					goto resume_cast;
 				}
 				unsigned short const value = p->value;
 				s_havok_sweep_endpoint *&position = low_position[low_axis];
@@ -634,7 +634,7 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *ray,
 			}
 			*low_next = (float)p->value * inverse.terms[low_axis] - low_offset.terms[low_axis];
 			low_axis = earliest_2e4660(low_time);
-		walked_2e4660:
+		resume_cast:
 			;
 		}
 	}

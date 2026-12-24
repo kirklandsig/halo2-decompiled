@@ -15,7 +15,7 @@ struct s_unit_motion
 	real ramp_up_duration;
 	real coast_time;
 	real deceleration;
-	real s_type_8c87de;
+	real braking_duration;
 };
 
 bool unit_turn_motion_step(s_unit_motion const *motion, real time, real position, real velocity, real *out_velocity,

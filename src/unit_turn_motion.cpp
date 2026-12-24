@@ -47,9 +47,9 @@ bool unit_turn_motion_step(s_unit_motion const *motion, real time, real position
 			{
 				real after_decel = after_coast;
 
-				if (motion->s_type_8c87de > 0.0f)
+				if (motion->braking_duration > 0.0f)
 				{
-					real step = after_coast > motion->s_type_8c87de ? motion->s_type_8c87de : after_coast;
+					real step = after_coast > motion->braking_duration ? motion->braking_duration : after_coast;
 					real change = motion->deceleration * step;
 
 					integrated_position = (change * 0.5f + integrated_velocity) * step + integrated_position;

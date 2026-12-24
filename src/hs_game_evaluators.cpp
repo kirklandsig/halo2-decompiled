@@ -3104,7 +3104,7 @@ long scenery_get_animation_frames_left(long object_index);
 
 bool scenery_animation_begin(long object_index, long animation_name, short frame, long other_object_index, bool a, bool b, long animation_graph_index);
 
-/* 184: void (scenery, arg_0e6cbc, string_handle) */
+/* 184: void (scenery, clip_graph, string_handle) */
 // @retail 0x2a2fd0
 void __stdcall hs_scenery_play_animation(short function_index, long thread_index, bool initialize)
 {
@@ -3119,7 +3119,7 @@ void __stdcall hs_scenery_play_animation(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_scenery_play_animation_signature = { _hs_type_void, 0, hs_scenery_play_animation, NULL, 3, { _hs_type_scenery, _hs_type_animation_graph, _hs_type_string_id } };
 
-/* 185: void (scenery, arg_0e6cbc, string_handle) */
+/* 185: void (scenery, clip_graph, string_handle) */
 // @retail 0x2a3020
 void __stdcall hs_scenery_loop_animation(short function_index, long thread_index, bool initialize)
 {
@@ -3134,7 +3134,7 @@ void __stdcall hs_scenery_loop_animation(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_scenery_loop_animation_signature = { _hs_type_void, 0, hs_scenery_loop_animation, NULL, 3, { _hs_type_scenery, _hs_type_animation_graph, _hs_type_string_id } };
 
-/* 186: void (scenery, arg_0e6cbc, string_handle, object) */
+/* 186: void (scenery, clip_graph, string_handle, object) */
 // @retail 0x2a3070
 void __stdcall hs_scenery_play_relative(short function_index, long thread_index, bool initialize)
 {
@@ -3149,7 +3149,7 @@ void __stdcall hs_scenery_play_relative(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_scenery_play_relative_signature = { _hs_type_void, 0, hs_scenery_play_relative, NULL, 4, { _hs_type_scenery, _hs_type_animation_graph, _hs_type_string_id, _hs_type_object } };
 
-/* 187: void (scenery, arg_0e6cbc, string_handle, object) */
+/* 187: void (scenery, clip_graph, string_handle, object) */
 // @retail 0x2a30c0
 void __stdcall hs_scenery_loop_relative(short function_index, long thread_index, bool initialize)
 {
@@ -3164,7 +3164,7 @@ void __stdcall hs_scenery_loop_relative(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_scenery_loop_relative_signature = { _hs_type_void, 0, hs_scenery_loop_relative, NULL, 4, { _hs_type_scenery, _hs_type_animation_graph, _hs_type_string_id, _hs_type_object } };
 
-/* 188: void (scenery, arg_0e6cbc, string_handle, short_integer) */
+/* 188: void (scenery, clip_graph, string_handle, short_integer) */
 // @retail 0x2a3110
 void __stdcall hs_scenery_play_from_frame(short function_index, long thread_index, bool initialize)
 {
@@ -3375,7 +3375,7 @@ extern s_hs_builtin_signature const g_hs_unit_stop_animation_signature = { _hs_t
 
 bool unit_start_scripted_animation(long unit_index, long animation_graph_index, long animation_name, bool flag, long object_index, bool b);
 
-/* 201: boolean (unit, arg_0e6cbc, string_handle, boolean) */
+/* 201: boolean (unit, clip_graph, string_handle, boolean) */
 // @retail 0x2a3520
 void __stdcall hs_unit_play_animation(short function_index, long thread_index, bool initialize)
 {
@@ -3395,7 +3395,7 @@ void __stdcall hs_unit_play_animation(short function_index, long thread_index, b
 
 extern s_hs_builtin_signature const g_hs_unit_play_animation_signature = { _hs_type_boolean, 0, hs_unit_play_animation, NULL, 4, { _hs_type_unit, _hs_type_animation_graph, _hs_type_string_id, _hs_type_boolean } };
 
-/* 202: boolean (unit, arg_0e6cbc, string_handle, boolean) */
+/* 202: boolean (unit, clip_graph, string_handle, boolean) */
 // @retail 0x2a3590
 void __stdcall hs_unit_loop_animation(short function_index, long thread_index, bool initialize)
 {
@@ -3415,7 +3415,7 @@ void __stdcall hs_unit_loop_animation(short function_index, long thread_index, b
 
 extern s_hs_builtin_signature const g_hs_unit_loop_animation_signature = { _hs_type_boolean, 0, hs_unit_loop_animation, NULL, 4, { _hs_type_unit, _hs_type_animation_graph, _hs_type_string_id, _hs_type_boolean } };
 
-/* 203: boolean (unit, arg_0e6cbc, string_handle, boolean, object) */
+/* 203: boolean (unit, clip_graph, string_handle, boolean, object) */
 // @retail 0x2a3600
 void __stdcall hs_unit_play_relative(short function_index, long thread_index, bool initialize)
 {
@@ -3436,7 +3436,7 @@ void __stdcall hs_unit_play_relative(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_unit_play_relative_signature = { _hs_type_boolean, 0, hs_unit_play_relative, NULL, 5, { _hs_type_unit, _hs_type_animation_graph, _hs_type_string_id, _hs_type_boolean, _hs_type_object } };
 
-/* 204: boolean (unit, arg_0e6cbc, string_handle, boolean, object) */
+/* 204: boolean (unit, clip_graph, string_handle, boolean, object) */
 // @retail 0x2a3670
 void __stdcall hs_unit_loop_relative(short function_index, long thread_index, bool initialize)
 {
@@ -3459,7 +3459,7 @@ extern s_hs_builtin_signature const g_hs_unit_loop_relative_signature = { _hs_ty
 
 bool unit_list_play_scripted_animation(long list_index, long animation_graph_index, long animation_name, bool flag);
 
-/* 205: boolean (object_list, arg_0e6cbc, string_handle, boolean) */
+/* 205: boolean (object_list, clip_graph, string_handle, boolean) */
 // @retail 0x2a36e0
 void __stdcall hs_units_play_animation(short function_index, long thread_index, bool initialize)
 {
@@ -3477,7 +3477,7 @@ extern s_hs_builtin_signature const g_hs_units_play_animation_signature = { _hs_
 
 bool unit_start_scripted_animation_at_frame(long unit_index, long animation_graph_index, long animation_name, bool flag, short value);
 
-/* 206: boolean (unit, arg_0e6cbc, string_handle, boolean, short_integer) */
+/* 206: boolean (unit, clip_graph, string_handle, boolean, short_integer) */
 // @retail 0x2a3740
 void __stdcall hs_unit_play_from_frame(short function_index, long thread_index, bool initialize)
 {
@@ -5896,9 +5896,9 @@ void __stdcall hs_ai_request_cover(short function_index, long thread_index, bool
 
 extern s_hs_builtin_signature const g_hs_ai_request_cover_signature = { _hs_type_boolean, 0, hs_ai_request_cover, NULL, 1, { _hs_type_ai } };
 
-bool ai_dialogue_play_object_line(long object_index, long arg_80f1d4, real *duration);
+bool ai_dialogue_play_object_line(long object_index, long line_name, real *duration);
 
-short ai_play_vocalization(long ai_index, long arg_80f1d4);
+short ai_play_vocalization(long ai_index, long line_name);
 
 /* 359: real (ai, string_handle) */
 // @retail 0x2a63e0
@@ -5915,7 +5915,7 @@ void __stdcall hs_ai_speak(short function_index, long thread_index, bool initial
 
 extern s_hs_builtin_signature const g_hs_ai_speak_signature = { _hs_type_real, 0, hs_ai_speak, NULL, 2, { _hs_type_ai, _hs_type_string_id } };
 
-short ai_speak_to_player(long ai_index, long arg_80f1d4);
+short ai_speak_to_player(long ai_index, long line_name);
 
 /* 360: real (ai, string_handle) */
 // @retail 0x2a6440
@@ -6869,7 +6869,7 @@ void __stdcall hs_command_stop_sound(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_command_stop_sound_signature = { _hs_type_void, 1, hs_command_stop_sound, NULL, 1, { _hs_type_sound } };
 
-/* 415: void (arg_0e6cbc, string_handle, real, boolean) */
+/* 415: void (clip_graph, string_handle, real, boolean) */
 // @retail 0x2a7c60
 void __stdcall hs_command_play_animation(short function_index, long thread_index, bool initialize)
 {
@@ -6895,7 +6895,7 @@ void __stdcall hs_command_stop_animation(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_command_stop_animation_signature = { _hs_type_void, 0, hs_command_stop_animation, NULL, 0 };
 
-bool ai_dialogue_play_actor_line(long arg_80f1d4, long actor_index, long script_index, real *duration);
+bool ai_dialogue_play_actor_line(long line_name, long actor_index, long script_index, real *duration);
 
 /* 417: void (string_handle) */
 // @retail 0x2a7cf0
@@ -7450,7 +7450,7 @@ extern s_hs_builtin_signature const g_hs_camera_relative_point_signature = { _hs
 
 void camera_scripting_start_animation(long animation_graph_index, long animation_name, long unit_index, short cutscene_flag_index);
 
-/* 452: void (arg_0e6cbc, string_handle) */
+/* 452: void (clip_graph, string_handle) */
 // @retail 0x2a8a50
 void __stdcall hs_camera_play_animation(short function_index, long thread_index, bool initialize)
 {
@@ -7465,7 +7465,7 @@ void __stdcall hs_camera_play_animation(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_camera_animation_signature = { _hs_type_void, 0, hs_camera_play_animation, NULL, 2, { _hs_type_animation_graph, _hs_type_string_id } };
 
-/* 453: void (arg_0e6cbc, string_handle, unit, cutscene_flag) */
+/* 453: void (clip_graph, string_handle, unit, cutscene_flag) */
 // @retail 0x2a8aa0
 void __stdcall hs_camera_play_relative_animation(short function_index, long thread_index, bool initialize)
 {
@@ -7482,7 +7482,7 @@ extern s_hs_builtin_signature const g_hs_camera_relative_animation_signature = {
 
 void camera_scripting_frame_request_resources(long animation_graph_index, long animation_name, long unit_index, short cutscene_flag_index, long value);
 
-/* 454: void (arg_0e6cbc, string_handle, unit, cutscene_flag, long_integer) */
+/* 454: void (clip_graph, string_handle, unit, cutscene_flag, long_integer) */
 // @retail 0x2a8af0
 void __stdcall hs_camera_predict_frame(short function_index, long thread_index, bool initialize)
 {
@@ -10551,7 +10551,7 @@ void __stdcall hs_model_request_resources(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_model_request_resources_signature = { _hs_type_void, 0, hs_model_request_resources, NULL, 2, { _hs_type_render_model, _hs_type_long_integer } };
 
-/* 885: void (local_9e9b6e, long_integer, boolean) */
+/* 885: void (level_section, long_integer, boolean) */
 // @retail 0x2ac500
 void __stdcall hs_structure_request_resources(short function_index, long thread_index, bool initialize)
 {
@@ -10568,7 +10568,7 @@ extern s_hs_builtin_signature const g_hs_structure_request_resources_signature =
 
 void lightmap_request_vertex_colors(short bsp_index, long cluster_index);
 
-/* 886: void (local_9e9b6e, long_integer) */
+/* 886: void (level_section, long_integer) */
 // @retail 0x2ac550
 void __stdcall hs_lightmap_request_vertex_colors(short function_index, long thread_index, bool initialize)
 {
@@ -10884,7 +10884,7 @@ extern s_hs_builtin_signature const g_hs_unit_has_weapon_signature = { _hs_type_
 
 void main_ask_to_change_bsp(short field_0_3);
 
-/* 508: void (short_integer); 509: void (local_9e9b6e) */
+/* 508: void (short_integer); 509: void (level_section) */
 // @retail 0x2a9580
 void __stdcall hs_structure_request_switch(short function_index, long thread_index, bool initialize)
 {
@@ -10952,7 +10952,7 @@ void __stdcall hs_sound_set_mixbin_headroom(short function_index, long thread_in
 extern s_hs_builtin_signature const g_hs_sound_mixbin_headroom_signature = { _hs_type_void, 0, hs_sound_set_mixbin_headroom, NULL, 2, { _hs_type_long_integer, _hs_type_long_integer } };
 
 
-/* 908: void (arg_0e6cbc, string_handle) */
+/* 908: void (clip_graph, string_handle) */
 // @retail 0x2aca50
 void __stdcall hs_animation_lookup(short function_index, long thread_index, bool initialize)
 {

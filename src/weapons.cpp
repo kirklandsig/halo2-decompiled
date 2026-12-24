@@ -705,18 +705,18 @@ void weapon_trigger_fire_charged_shot(long weapon_index, short trigger_index)
 {
 	s_weapon *weapon = weapon_get_102e10(weapon_index);
 	s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
-	s_weapon_trigger_definition *local_172694 = &definition->triggers[trigger_index];
+	s_weapon_trigger_definition *trigger_settings = &definition->triggers[trigger_index];
 
-	if (local_172694->charging_time > 0.0f)
+	if (trigger_settings->charging_time > 0.0f)
 	{
-		long ticks = real_to_long((real)g_game_time_globals->ticks_per_second * local_172694->charging_time);
+		long ticks = real_to_long((real)g_game_time_globals->ticks_per_second * trigger_settings->charging_time);
 		weapon = weapon_get_102e10(weapon_index);
 		weapon->triggers[trigger_index].state = 4;
 		weapon->triggers[trigger_index].timer = (short)ticks;
 	}
 	else
 	{
-		short barrel_index = local_172694->primary_barrel;
+		short barrel_index = trigger_settings->primary_barrel;
 		if (barrel_index != NONE)
 		{
 			s_weapon_barrel *barrel = &weapon->barrels[barrel_index];
@@ -1570,13 +1570,13 @@ void weapon_trigger_begin_lock_on(long weapon_index, short trigger_index)
 void weapon_trigger_begin_charging(long weapon_index, short trigger_index)
 {
 	s_weapon *weapon = WEAPON_GET(weapon_index);
-	s_weapon_trigger_definition *local_172694 = &WEAPON_DEFINITION(weapon)->triggers[trigger_index];
+	s_weapon_trigger_definition *trigger_settings = &WEAPON_DEFINITION(weapon)->triggers[trigger_index];
 	s_weapon_trigger *trigger = &weapon->triggers[trigger_index];
 	long unit_index = weapon_get_owner_unit_index(weapon_index);
 	long ticks;
 
-	trigger->effect_index = weapon_play_effect(weapon_index, local_172694->effect_tag_index, NONE, 0.0f, 0.0f);
-	ticks = real_to_long((real)g_game_time_globals->ticks_per_second * local_172694->charge_build_time);
+	trigger->effect_index = weapon_play_effect(weapon_index, trigger_settings->effect_tag_index, NONE, 0.0f, 0.0f);
+	ticks = real_to_long((real)g_game_time_globals->ticks_per_second * trigger_settings->charge_build_time);
 	weapon = WEAPON_GET(weapon_index);
 	weapon->triggers[trigger_index].state = 1;
 	weapon->triggers[trigger_index].timer = (short)ticks;
@@ -3308,9 +3308,9 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
         if (unit_index != NONE && unit_tag_index != NONE)
         {
             long redirected = unit_get_last_gunner(unit_index);
-            long target_102fb0 = unit_index;
-            if (redirected != NONE) target_102fb0 = redirected;
-            unit_apply_weapon_recoil_damage(target_102fb0, unit_tag_index);
+            long recoil_target = unit_index;
+            if (redirected != NONE) recoil_target = redirected;
+            unit_apply_weapon_recoil_damage(recoil_target, unit_tag_index);
         }
         if (definition->reload_style == 3 && barrel_index == 1) weapon->status_flag3 = true;
         if (unit_index != NONE)
@@ -3343,12 +3343,12 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
         if (count >= 1)
         {
             long selected = WEAPON_BYTE_AT(barrel, 0x2e) % count;
-            long model_owner_102fb0 = weapon_get_visible_object(weapon_index);
+            long visible_object_index = weapon_get_visible_object(weapon_index);
             s_effect_marker marker;
             marker.name = marker_name;
             marker.position = markers[selected].matrix.position;
             marker.forward = markers[selected].matrix.forward;
-            effect_new_on_object_node(NULL, scale_b, tag_index, model_owner_102fb0,
+            effect_new_on_object_node(NULL, scale_b, tag_index, visible_object_index,
                 markers[selected].node_index, 1, &marker, scale_a, NULL, NULL, false);
         }
     }

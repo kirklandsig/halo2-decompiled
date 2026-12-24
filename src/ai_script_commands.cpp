@@ -253,15 +253,15 @@ inline void ai_script_object_list_add(long list_index, long object_index)
 long __stdcall ai_build_object_list(long ai_index)
 {
 	/* The caller supplies the ai index on the stack. */
-	long const *const local_87dd4a = &ai_index;
+	long const *const selection_pointer = &ai_index;
 	long list_index = NONE;
-	if (*local_87dd4a != NONE)
+	if (*selection_pointer != NONE)
 	{
 		list_index = object_list_create();
 		if (list_index != NONE)
 		{
 			s_ai_actor_iterator iterator;
-			ai_actor_iterator_new(*local_87dd4a, &iterator);
+			ai_actor_iterator_new(*selection_pointer, &iterator);
 			s_actor_datum *actor;
 			while ((actor = ai_actor_iterator_next(&iterator)) != NULL)
 			{
@@ -1868,21 +1868,21 @@ real ai_play_sound_and_wait(long actor_index, long script_index, long name, long
 	return seconds;
 }
 
-bool ai_dialogue_play_actor_line(long arg_80f1d4, long actor_index, long script_index, real *duration);
+bool ai_dialogue_play_actor_line(long line_name, long actor_index, long script_index, real *duration);
 
 /* the ticks a vocalization of the first actor an ai index names lasts */
 // @retail 0x276160
-short ai_play_vocalization(long ai_index, long arg_80f1d4)
+short ai_play_vocalization(long ai_index, long line_name)
 {
 	real duration = 0.0f;
-	if (arg_80f1d4 != NONE)
+	if (line_name != NONE)
 	{
 		s_ai_actor_iterator iterator;
 		ai_actor_iterator_new(ai_index, &iterator);
 		if (ai_actor_iterator_next(&iterator))
 		{
 			real seconds;
-			ai_dialogue_play_actor_line(arg_80f1d4, iterator.actor_index, NONE, &seconds);
+			ai_dialogue_play_actor_line(line_name, iterator.actor_index, NONE, &seconds);
 			if (seconds > g_math_real_zero)
 				duration = seconds;
 		}
@@ -1959,10 +1959,10 @@ static inline s_actor_gaze_candidate *actor_prop_iterator_next(s_ai_actor_prop_i
 /* plays a vocalization on the first actor an ai index names and points that
    actor at the prop it rates highest; returns the vocalization's ticks */
 // @retail 0x2761d0
-short ai_speak_to_player(long ai_index, long arg_80f1d4)
+short ai_speak_to_player(long ai_index, long line_name)
 {
 	real duration = 0.0f;
-	if (arg_80f1d4 != NONE)
+	if (line_name != NONE)
 	{
 		s_ai_actor_iterator iterator;
 		ai_actor_iterator_new(ai_index, &iterator);
@@ -1973,7 +1973,7 @@ short ai_speak_to_player(long ai_index, long arg_80f1d4)
 			long best_index = NONE;
 			real seconds = 0.0f;
 
-			ai_dialogue_play_actor_line(arg_80f1d4, actor_index, NONE, &seconds);
+			ai_dialogue_play_actor_line(line_name, actor_index, NONE, &seconds);
 			if (seconds > g_math_real_zero)
 				duration = seconds;
 
@@ -2091,12 +2091,12 @@ long actor_find_player_to_watch(long actor_index)
 	if (result == NONE)
 	{
 		real best_distance_squared = 3.4028235e38f;
-		s_record_pool_iterator local_51cbf5;
+		s_record_pool_iterator player_cursor;
 		s_ai_player_unit_view *player;
 
-		local_51cbf5.data = g_player_records;
-		local_51cbf5.index = NONE;
-		while ((player = (s_ai_player_unit_view *)player_iterator_next(&local_51cbf5)) != NULL)
+		player_cursor.data = g_player_records;
+		player_cursor.index = NONE;
+		while ((player = (s_ai_player_unit_view *)player_iterator_next(&player_cursor)) != NULL)
 		{
 			if (player->unit_index != NONE)
 			{
@@ -2289,12 +2289,12 @@ bool ai_has_player_in_range(long ai_index, real distance)
 	ai_actor_iterator_new(ai_index, &iterator);
 	while ((actor = ai_actor_iterator_next(&iterator)) != NULL)
 	{
-			s_record_pool_iterator local_51cbf5;
+			s_record_pool_iterator player_cursor;
 			s_ai_player_unit_view *player;
 
-			local_51cbf5.data = g_player_records;
-			local_51cbf5.index = NONE;
-			while ((player = (s_ai_player_unit_view *)player_iterator_next(&local_51cbf5)) != NULL)
+			player_cursor.data = g_player_records;
+			player_cursor.index = NONE;
+			while ((player = (s_ai_player_unit_view *)player_iterator_next(&player_cursor)) != NULL)
 			{
 				if (player->unit_index != NONE)
 				{

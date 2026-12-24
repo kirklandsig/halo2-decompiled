@@ -1833,7 +1833,7 @@ void __stdcall unit_set_slot_weapon(short slot_index, long weapon_index, long mo
 void __stdcall unit_attach_weapon_to_hand(long weapon_index, long unit_index, long secondary)
 {
 	byte *local_98b918_2 = UNIT_DEFINITION_GET(UNIT_GET(unit_index));
-	byte *local_67e06b = UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
+	byte *weapon_tag_bytes = UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
 	long parent_marker_name;
 
 	if (!secondary)
@@ -1849,7 +1849,7 @@ void __stdcall unit_attach_weapon_to_hand(long weapon_index, long unit_index, lo
 	if (marker_name == NONE || marker_name == 0 ||
 		!object_find_markers(weapon_index, marker_name, &marker, 1, true))
 	{
-		marker_name = *(long *)(local_67e06b + 0x284);
+		marker_name = *(long *)(weapon_tag_bytes + 0x284);
 	}
 	item_attach_to_unit_marker(weapon_index, unit_index, parent_marker_name, marker_name);
 }
@@ -2338,7 +2338,7 @@ void unit_follow_network_seat(long unit_index)
 bool __stdcall unit_can_ready_weapon(long unit_index, long unknown, long weapon_index)
 {
 	s_unit *unit = UNIT_GET(unit_index);
-	byte *local_67e06b = UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
+	byte *weapon_tag_bytes = UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
 	long seat_state_name;
 	bool seat_blocks;
 	bool result;
@@ -2370,12 +2370,12 @@ bool __stdcall unit_can_ready_weapon(long unit_index, long unknown, long weapon_
 	}
 	else
 	{
-		byte available = unit_animation_supports_weapon(unit_index, unknown, *(long *)(local_67e06b + 0x288),
-			*(long *)(local_67e06b + 0x28c));
+		byte available = unit_animation_supports_weapon(unit_index, unknown, *(long *)(weapon_tag_bytes + 0x288),
+			*(long *)(weapon_tag_bytes + 0x28c));
 
 		result = *(bool *)&available;
 	}
-	if (unit->player_index != NONE && TEST_FIELD_BIT((*(dword *)(local_67e06b + 0x12c) >> 29) & 1))
+	if (unit->player_index != NONE && TEST_FIELD_BIT((*(dword *)(weapon_tag_bytes + 0x12c) >> 29) & 1))
 	{
 		result = false;
 	}
@@ -2884,8 +2884,8 @@ void unit_turn_motion_synchronize(s_unit_motion *a, s_unit_motion *b, real scale
 {
 	if (!a->done && !b->done)
 	{
-		real total_a = a->s_type_8c87de + a->coast_time + a->ramp_up_duration;
-		real total_b = b->s_type_8c87de + b->coast_time + b->ramp_up_duration;
+		real total_a = a->braking_duration + a->coast_time + a->ramp_up_duration;
+		real total_b = b->braking_duration + b->coast_time + b->ramp_up_duration;
 		real difference;
 		s_unit_motion *motion;
 
@@ -2908,12 +2908,12 @@ void unit_turn_motion_synchronize(s_unit_motion *a, s_unit_motion *b, real scale
 			real x = (difference + motion->coast_time) * scale;
 			real speed = (real)fabs(motion->ramp_up_duration * motion->acceleration + motion->velocity);
 			real step = ((real)sqrt(x * x - (0.0f - speed * difference) * scale * 4.0f) - x) / (scale + scale);
-			real limit = motion->ramp_up_duration > motion->s_type_8c87de ? motion->s_type_8c87de :
+			real limit = motion->ramp_up_duration > motion->braking_duration ? motion->braking_duration :
 				motion->ramp_up_duration;
 
 			if (step > limit)
 			{
-				step = motion->ramp_up_duration > motion->s_type_8c87de ? motion->s_type_8c87de :
+				step = motion->ramp_up_duration > motion->braking_duration ? motion->braking_duration :
 					motion->ramp_up_duration;
 			}
 			if (step > 0.0f)
@@ -2924,12 +2924,12 @@ void unit_turn_motion_synchronize(s_unit_motion *a, s_unit_motion *b, real scale
 				{
 					motion->done = true;
 					motion->ramp_up_duration = 0.0f;
-					motion->s_type_8c87de = 0.0f;
+					motion->braking_duration = 0.0f;
 					motion->coast_time = 0.0f;
 					return;
 				}
 				motion->ramp_up_duration -= step;
-				motion->s_type_8c87de -= step;
+				motion->braking_duration -= step;
 				motion->coast_time = ((motion->acceleration * step + velocity * 2.0f) * step) / velocity;
 			}
 		}
@@ -4332,7 +4332,7 @@ void __stdcall unit_turn_motion_plan(real distance, real velocity, real speed_li
 		motion->acceleration = 0.0f;
 		motion->ramp_up_duration = 0.0f;
 		motion->deceleration = 0.0f;
-		motion->s_type_8c87de = 0.0f;
+		motion->braking_duration = 0.0f;
 		motion->coast_time = 0.0f;
 		return;
 	}
@@ -4355,7 +4355,7 @@ void __stdcall unit_turn_motion_plan(real distance, real velocity, real speed_li
 		motion->acceleration = 0.0f;
 		motion->ramp_up_duration = 0.0f;
 		motion->deceleration = deceleration;
-		motion->s_type_8c87de = 0.0f - velocity / deceleration;
+		motion->braking_duration = 0.0f - velocity / deceleration;
 		motion->coast_time = 0.0f;
 		return;
 	}
@@ -4408,12 +4408,12 @@ void __stdcall unit_turn_motion_plan(real distance, real velocity, real speed_li
 	if (moving_away)
 	{
 		motion->ramp_up_duration = peak + stop_time;
-		motion->s_type_8c87de = peak;
+		motion->braking_duration = peak;
 	}
 	else
 	{
 		motion->ramp_up_duration = peak;
-		motion->s_type_8c87de = peak + stop_time;
+		motion->braking_duration = peak + stop_time;
 	}
 	real coast;
 	if (time > peak)
@@ -5132,11 +5132,11 @@ void unit_cause_area_damage(long unit_index, short type)
 
 			if (weapon_index != NONE)
 			{
-				byte *local_67e06b = UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
+				byte *weapon_tag_bytes = UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
 
-				if (TEST_FIELD_BIT((*(dword *)(local_67e06b + 0x12c) >> 15) & 1))
+				if (TEST_FIELD_BIT((*(dword *)(weapon_tag_bytes + 0x12c) >> 15) & 1))
 				{
-					damage_definition_index = *(long *)(local_67e06b + 0x190);
+					damage_definition_index = *(long *)(weapon_tag_bytes + 0x190);
 				}
 			}
 		}
@@ -5968,8 +5968,8 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 		s_unit *unit = UNIT_GET(unit_index);
 		s_unit *weapon = UNIT_GET(weapon_index);
 		long definition_index = UNIT_GET(weapon_index)->definition_index;
-		byte *local_67e06b = g_tag_instances[definition_index & 0xffff].bytes;
-		long magazine_count = *(long *)(local_67e06b + 0x2c0);
+		byte *weapon_tag_bytes = g_tag_instances[definition_index & 0xffff].bytes;
+		long magazine_count = *(long *)(weapon_tag_bytes + 0x2c0);
 		long first_slot = NONE;
 		bool weapon_empty = false;
 		bool second_hand_only;
@@ -5983,7 +5983,7 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 
 		while (i < magazine_count)
 		{
-			short rounds_total_maximum = *(short *)(*(byte **)(local_67e06b + 0x2c4) + i * 0x5c + 8);
+			short rounds_total_maximum = *(short *)(*(byte **)(weapon_tag_bytes + 0x2c4) + i * 0x5c + 8);
 
 			if (rounds_total_maximum > 0)
 			{
@@ -6012,7 +6012,7 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 			if (unit->weapon_object_indices[i] != NONE)
 			{
 				bool matches = weapon->definition_index == UNIT_GET(unit->weapon_object_indices[i])->definition_index ||
-					*(long *)(local_67e06b + 0x304) == UNIT_GET(unit->weapon_object_indices[i])->definition_index;
+					*(long *)(weapon_tag_bytes + 0x304) == UNIT_GET(unit->weapon_object_indices[i])->definition_index;
 
 				if (matches)
 				{
@@ -6020,7 +6020,7 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 					{
 						first_slot = i;
 					}
-					for (long m = 0; m < *(long *)(local_67e06b + 0x2c0); m++)
+					for (long m = 0; m < *(long *)(weapon_tag_bytes + 0x2c0); m++)
 					{
 						long rounds = weapon_get_reserve_rounds(m, unit->weapon_object_indices[i], true);
 
@@ -6105,13 +6105,13 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 				if (modes[hand + 2])
 				{
 					if ((weapon->definition_index == UNIT_GET(held[hand])->definition_index ||
-						*(long *)(local_67e06b + 0x304) == UNIT_GET(held[hand])->definition_index) &&
+						*(long *)(weapon_tag_bytes + 0x304) == UNIT_GET(held[hand])->definition_index) &&
 						*(real *)((byte *)UNIT_GET(held[hand]) + 0x184) > *(real *)((byte *)weapon + 0x184))
 					{
 						continue;
 					}
 					if (weapon->definition_index == UNIT_GET(held[hand])->definition_index ||
-						*(long *)(local_67e06b + 0x304) == UNIT_GET(held[hand])->definition_index || !hand_dual)
+						*(long *)(weapon_tag_bytes + 0x304) == UNIT_GET(held[hand])->definition_index || !hand_dual)
 					{
 						modes[hand + 2] = false;
 						modes[hand] = false;
@@ -6317,16 +6317,16 @@ bool __stdcall unit_update_weapon_control(long unit_index)
 
 			if (weapon_index != NONE && *(short *)(UNIT_DEFINITION_GET(((s_unit_header *)pool->data)[(weapon_index) & 0xffff].unit) + 0x1fe) > 0)
 			{
-				byte *local_67e06b = UNIT_DEFINITION_GET(((s_unit_header *)pool->data)[(weapon_index) & 0xffff].unit);
+				byte *weapon_tag_bytes = UNIT_DEFINITION_GET(((s_unit_header *)pool->data)[(weapon_index) & 0xffff].unit);
 
 				if (unit->current_magnification_step == NONE)
 				{
-					sound = *(long *)(local_67e06b + 0x278);
+					sound = *(long *)(weapon_tag_bytes + 0x278);
 				}
 				else
 				{
-					sound = *(long *)(local_67e06b + 0x270);
-					short levels = *(short *)(local_67e06b + 0x1fe);
+					sound = *(long *)(weapon_tag_bytes + 0x270);
+					short levels = *(short *)(weapon_tag_bytes + 0x1fe);
 
 					if (levels > 1)
 					{
@@ -6610,28 +6610,28 @@ void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *cur
 	real const *limits, real max_speed, real acceleration)
 {
 	vector2f speed;
-	vector3f local_263186;
-	vector3f local_0588e7;
+	vector3f local_current_direction;
+	vector3f local_desired_direction;
 
 	if (frame)
 	{
-		unit_vector_to_frame(&local_263186, frame, current);
-		unit_vector_to_frame(&local_0588e7, frame, desired);
+		unit_vector_to_frame(&local_current_direction, frame, current);
+		unit_vector_to_frame(&local_desired_direction, frame, desired);
 #if GAME_BUILD
 		/* the order in which retail adds here: the last bit of the sum depends on it */
-		local_0588e7.j = frame->left.i * desired->i + frame->left.k * desired->k + frame->left.j * desired->j;
+		local_desired_direction.j = frame->left.i * desired->i + frame->left.k * desired->k + frame->left.j * desired->j;
 #endif
 	}
 	else
 	{
-		local_263186 = *current;
-		local_0588e7 = *desired;
+		local_current_direction = *current;
+		local_desired_direction = *desired;
 	}
 	bool wraps = limits[1] - limits[0] - 6.2831855f > -0.0001f;
 	vector2f current_angles;
-	vector3f_get_yaw_and_pitch(&current_angles, &local_263186);
+	vector3f_get_yaw_and_pitch(&current_angles, &local_current_direction);
 	vector2f target_angles;
-	vector3f_get_yaw_and_pitch(&target_angles, &local_0588e7);
+	vector3f_get_yaw_and_pitch(&target_angles, &local_desired_direction);
 	bool unchanged = true;
 
 	if (wraps)
@@ -6690,7 +6690,7 @@ void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *cur
 		real angle = speed_magnitude * rate;
 #endif
 
-		predicted = local_263186;
+		predicted = local_current_direction;
 		rotate_vector_170d70(&predicted, &axis, (real)sin(angle), (real)cos(angle));
 		vector2f predicted_angles;
 		vector3f_get_yaw_and_pitch(&predicted_angles, &predicted);
@@ -7016,7 +7016,7 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 }
 
 typedef char unit_state_size_check[sizeof(s_unit_control_input) == 0x7c ? 1 : -1];
-typedef char unit_motion_offset_check[offsetof(s_unit_motion, s_type_8c87de) == 0x1c ? 1 : -1];
+typedef char unit_motion_offset_check[offsetof(s_unit_motion, braking_duration) == 0x1c ? 1 : -1];
 typedef char unit_motion_position_check[offsetof(s_unit_motion, position) == 0x4 ? 1 : -1];
 typedef char unit_damage_size_check[sizeof(s_damage_event) == 0x88 ? 1 : -1];
 typedef char unit_damage_report_check[offsetof(s_damage_report, reaction_type) == 0x50 ? 1 : -1];
@@ -7327,8 +7327,8 @@ void __stdcall unit_strike_melee(long unit_index, long name, byte flags, real sc
 
 	if (weapon_index != NONE)
 	{
-		byte *local_67e06b = UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
-		s_unit_melee_box const *melee_box = (s_unit_melee_box const *)(local_67e06b + 0x1b0);
+		byte *weapon_tag_bytes = UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
+		s_unit_melee_box const *melee_box = (s_unit_melee_box const *)(weapon_tag_bytes + 0x1b0);
 		short hit_type = NONE;
 		real hit_t;
 		point3f center;
@@ -7427,11 +7427,11 @@ void __stdcall unit_strike_melee(long unit_index, long name, byte flags, real sc
 		}
 		if (damage_index == NONE)
 		{
-			damage_index = *(long *)(local_67e06b + 0x190);
+			damage_index = *(long *)(weapon_tag_bytes + 0x190);
 		}
 		if (self_damage_index == NONE)
 		{
-			self_damage_index = *(long *)(local_67e06b + 0x198);
+			self_damage_index = *(long *)(weapon_tag_bytes + 0x198);
 		}
 		if (damage_index == NONE)
 		{

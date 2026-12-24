@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): rigid motions' methods built on the
-// motion step (include/motion_step_319f70.h): a step from velocities the
+// motion step (include/havok_motion_integration.h): a step from velocities the
 // solver hands back, scaled, and a step back to a moment within the last
 // step from the velocities kept.
 #include "sphere_motion.h"
