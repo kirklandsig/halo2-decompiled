@@ -1,6 +1,6 @@
 // port/compat/game_build_blocks_test.cpp: places where a newer compiler would do something else with the game's source than
-// the console's did. Two have a part of their own for the port in the source (#if GAME_BUILD: 1 and 5), the others are
-// answered by msvc.h. Each is compiled from the game's own file and compared with what the console's code does.
+// the console's did. Some have a part of their own for the port in the source (#if GAME_BUILD: 1, 5 and 11 among them), the
+// others are answered by msvc.h. Each is compiled from the game's own file and compared with what the console's code does.
 // game_build_blocks_test.py builds it once for each value of PORT_BLOCK_TEST and each build level, and runs it.
 //   1  the Live player's name in a line of text (src/user_interface_text_parser.cpp)
 //   2  the physics library's clock keeps its block's size (src/havok_clock_create.cpp)
@@ -12,11 +12,14 @@
 //   8  a melee hit's kind reaches the damage data (src/unit_object_type.cpp, include/unit_hit.h)
 //   9  and the event other machines are told of the hit with (src/object_attachment.cpp)
 //  10  a unit's aiming mode decides whether its walking speed is spread out (src/bipeds.cpp)
+//  11  a light's kind the source has no case for, as when a level gives way to the next (src/light_shadow_constants.cpp)
 // Parts 2 to 4 and 6 are one difference: a newer compiler clears an object made with `new T()`, the console's does not. The
 // size of a block is written into it before its constructor runs, and the block is given back with that size.
 // Parts 7 to 9 are another: a kind of damage in a byte the console's build calls a bool. The
 // console copies such a byte whole; this compiler, unoptimised, copies its lowest bit alone. Part 10 is the same for a
 // byte that is only tested: a level's recorded animation puts any number there, and the console tests all of it.
+// Part 11 is a third: a switch whose default the source says is never reached. The console's code tests for the first case
+// alone, so any other value runs the second; this compiler went on with a distance nobody had set.
 
 #if PORT_BLOCK_TEST == 1
 #include "../../src/user_interface_text_parser.cpp"
@@ -36,6 +39,8 @@
 #include "../../src/unit_object_type.cpp"
 #elif PORT_BLOCK_TEST == 10
 #include "../../src/bipeds.cpp"
+#elif PORT_BLOCK_TEST == 11
+#include "../../src/light_shadow_constants.cpp"
 #else
 #include "../../src/object_attachment.cpp"
 #endif
@@ -418,6 +423,59 @@ static void port_test(void)
 	}
 	printf("the speed is spread for %d of 256 modes; wrong for %d of them (%d is one)\n", spread, wrong, wrong_example);
 	port_check(spread == 1 && !wrong, "the speed is spread for mode 0 alone");
+}
+#elif PORT_BLOCK_TEST == 11
+s_reset_storage g_reset_storage;
+s_render_view_storage g_render_view_storage;
+s_render_source_storage g_render_source_storage;
+s_texture_stage_storage g_texture_stage_storage;
+real g_4c9798[36];
+static int port_unreached;
+
+void texture_stages_apply(void) {}
+void render_target_set_size(long, dword, dword) {}
+long real_ceiled_to_long(real value) { return (long)value; }
+extern "C" void __cdecl port_assume_reached(const char *, int, const char *) { port_unreached++; }
+
+/* what an earlier call leaves on the stack, where a value that is never set would come from */
+static __declspec(noinline) real port_fill_stack(real value)
+{
+	real volatile words[512];
+	for (int i = 0; i < 512; i++)
+		words[i] = value;
+	return words[511];
+}
+
+static void port_test(void)
+{
+	/* a light that looks along (0.25, 0.5, -0.75), 8 far, with an offset of 3 */
+	static real source[0x20], shape[0x20], definition[0x40];
+	static short const kinds[] = { 1, 2, 0, 3, -1, 256 };
+	real of_kind_2[36];
+
+	source[0x28 / 4] = 0.25f; source[0x2c / 4] = 0.5f; source[0x30 / 4] = -0.75f;
+	shape[0x04 / 4] = 2.0f; shape[0x08 / 4] = 1.0f; shape[0x0c / 4] = 1.0f; shape[0x28 / 4] = 3.0f; shape[0x64 / 4] = 8.0f;
+	definition[0x10 / 4] = 1.0f;
+	g_485a34 = 1.0f;
+	for (int i = 0; i < (int)(sizeof(kinds) / sizeof(kinds[0])); i++)
+	{
+		int differ = 0;
+
+		*(short *)((byte *)definition + 0x8e) = kinds[i];
+		memset(g_4c9798, 0, sizeof(g_4c9798));
+		port_fill_stack(1.0e10f);
+		light_shadow_set_constants((byte const *)source, (byte const *)shape, (byte const *)definition);
+		if (kinds[i] == 2)
+			memcpy(of_kind_2, g_4c9798, sizeof(of_kind_2));
+		for (int j = 0; j < 36 && i > 1; j++)
+			differ += g_4c9798[j] != of_kind_2[j];
+		printf("kind %d: the depth row is %g %g %g %g; %d of the 36 numbers are not kind 2's\n", kinds[i], g_4c9798[0],
+			g_4c9798[1], g_4c9798[2], g_4c9798[3], differ);
+		port_check(g_4c9798[0] == 0.25f / 8.0f && g_4c9798[1] == 0.5f / 8.0f && g_4c9798[2] == -0.75f / 8.0f &&
+			g_4c9798[3] == (kinds[i] == 1 ? -3.0f / 8.0f : 0.0f) && !differ,
+			kinds[i] == 1 ? "kind 1 has the offset" : "any other has none");
+	}
+	port_check(!port_unreached, "no place is reached that the source says is not");
 }
 #endif
 

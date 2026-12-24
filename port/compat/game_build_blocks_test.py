@@ -9,13 +9,15 @@ and -O2 with the flags of the player's build (link.py's --game-opt 2).
     python3 port/compat/game_build_blocks_test.py
 
 Needs clang with a 32-bit host C library. The game's functions a test does not
-call are left without an address, so only the test's own file is compiled.
+call are left without an address, so only the test's own file is compiled; a call
+of the console's libraries does nothing.
 Prints a line for each check; the exit status is 0 when every one passes."""
 
 import argparse
 import concurrent.futures
 import importlib.util
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -27,7 +29,7 @@ TESTS = ((1, "the Live player's name"), (2, "the clock's block"), (3, "the empty
          (4, "the pair filter's block"), (5, "the slot a script's behaviour hands on"),
          (6, "the network's shutdown"),
          (7, "a damage report's kind"), (8, "a melee hit's kind"), (9, "a melee hit's kind, for other machines"),
-         (10, "a unit's aiming mode"))
+         (10, "a unit's aiming mode"), (11, "a light's kind with no case"))
 
 
 def load(name, path):
@@ -59,14 +61,25 @@ def rename(path):
     path.write_bytes(data)
 
 
+def library_calls(stem):
+    """An assembler file with a function that does nothing for each call of the console's libraries the object leaves open:
+    the number at the end of such a name is the size of the arguments the called function takes off the stack."""
+    names = subprocess.run(["nm", "-u", stem + ".o"], capture_output=True, text=True).stdout.split()
+    calls = [(name, name.rpartition("~")[2]) for name in names if re.fullmatch(r"_\w+~\d+", name)]
+    Path(stem + "-calls.s").write_text('.section .note.GNU-stack,"",@progbits\n.text\n' + "".join(
+        '.globl "%s"\n"%s": ret $%s\n' % (name, name, size) for name, size in calls))
+    return stem + "-calls.s"
+
+
 def build_and_run(command, stem, text=True):
     """Builds one test at one level, links it for the host and runs it; the last program run, with its output (as bytes
     with text=False)."""
     join = ["clang", "--target=i686-linux-gnu", "-no-pie", "-Wl,--unresolved-symbols=ignore-all", stem + ".o",
-            "-o", stem, "-lm"]
+            stem + "-calls.s", "-o", stem, "-lm"]
     for step in (command + ["-c", "-o", stem + ".o"], join, [stem]):
         if step is join:
             rename(Path(stem + ".o"))
+            library_calls(stem)
         done = subprocess.run(step, capture_output=True, **({"text": True, "errors": "replace"} if text else {}))
         if done.returncode:
             break

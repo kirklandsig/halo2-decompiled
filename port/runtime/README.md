@@ -667,6 +667,10 @@ second copy that is refused writes `log-second.txt`. A terminal, a pipe or any o
 a reader and is left alone. The log has the names of folders in it. A closed standard stream
 is opened on the null device, and a reader that goes away does not end the game.
 
+**The settings.** On both systems one of the first lines says which of the port's settings the game was
+started with, so that a log somebody sends tells which way it ran. Numbers and plain words are shown;
+of a value that could name a folder, a file, a device, an account or an address it says `(given)`.
+
 **The log's length,** on both systems: past 8 MB (`HALO2_PORT_LOG_MB`) the middle is taken
 out in the file itself, and one line says how much; the first and the last 256 KB stay. Only
 the port's own log is cut, on Windows the `log.txt` beside the program. A crash waits for a

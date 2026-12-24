@@ -33,7 +33,14 @@ void light_shadow_set_constants(byte const *matrix, byte const *state, byte cons
     real aspect = (real)sqrt(*(real const *)(state + 8));
     real distance;
     real offset;
+#if GAME_BUILD
+    /* the console tests for kind 1 alone, so any other runs case 2. Every light of the game's maps is of kind 1 or 2,
+       but the kind is 0 as a level gives way to the next (src/unknown_0497a0.cpp has the same), and another compiler
+       goes on with no distance then */
+    switch (*(short const *)(tag + 0x8e) == 1 ? 1 : 2)
+#else
     switch (*(short const *)(tag + 0x8e))
+#endif
     {
     case 1:
         offset = *(real const *)(state + 0x28);

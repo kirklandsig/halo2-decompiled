@@ -1070,7 +1070,13 @@ LOG_RUNS = [
     ("no limit", {"HALO2_PORT_TEST_MODE": "whole", "HALO2_PORT_LOG_MB": "0"}),
     ("a limit that is no number", {"HALO2_PORT_TEST_MODE": "wrong", "HALO2_PORT_LOG_MB": "1 MB"}),
     ("a crash while the middle is taken out", {"HALO2_PORT_TEST_MODE": "crash", "HALO2_PORT_LOG_MB": "1"}),
+    ("the settings of the start", {
+        "HALO2_PORT_TEST_MODE": "whole", "HALO2_PORT_LOG_MB": "0", "HALO2_PORT_RASTER_HALF": "1",
+        "HALO2_PORT_WINDOW_ASPECT": "16:9", "HALO2_PORT_SOUND_OUTPUT": "auto", "HALO2_PORT_VULKAN_PIPELINES": "1024,2.5",
+        "HALO2_PORT_VULKAN_DEVICE": "someone", "HALO2_PORT_LANGUAGE": "", "HALO2_PORT_SHAPES": "folder/of/somebody",
+        "PORT_ONLINE_ADDRESS": "192.0.2.7"}),
 ]
+LOG_SETTINGS = "port runtime: this game's settings: "
 LOG_RUNS_WINDOWS = LOG_RUNS + [
     ("a crash while a cut never ends", {"HALO2_PORT_TEST_MODE": "endless", "HALO2_PORT_LOG_MB": "1"}),
 ]
@@ -1106,6 +1112,16 @@ def log_file_checks(root, output, mode):
                  "a crash's lines are written after two seconds when a cut does not end")]
     checks = [(not strange, "every line of the log is whole" + ("; not: %r" % strange[:3] if strange else "")),
               (all(follow), "no line is missing within a part of it")]
+    settings = [line[len(LOG_SETTINGS):] for line in begin.split("\n") if line.startswith(LOG_SETTINGS)]
+    given = set(settings[0].split(", ")) if settings else set()
+    checks.append((len(settings) == 1 and {"HALO2_PORT_ROOT (given)", "HALO2_PORT_TEST_MODE=" + mode} <= given,
+                   "one line says which settings the game was started with"))
+    if any(word.startswith("HALO2_PORT_RASTER_HALF") for word in given):
+        checks += [({"HALO2_PORT_RASTER_HALF=1", "HALO2_PORT_WINDOW_ASPECT=16:9", "HALO2_PORT_SOUND_OUTPUT=auto",
+                     "HALO2_PORT_VULKAN_PIPELINES=1024,2.5"} <= given, "its numbers and plain words are there"),
+                   ({"HALO2_PORT_VULKAN_DEVICE (given)", "HALO2_PORT_SHAPES (given)", "PORT_ONLINE_ADDRESS (given)"} <= given and
+                    not re.search(r"someone|somebody|192\.0", text) and "HALO2_PORT_LANGUAGE" not in text,
+                    "a name, a folder and an address are not, nor a setting that is empty")]
     if mode in ("whole", "wrong"):
         checks.append((("HALO2_PORT_LOG_MB is no whole number" in text) == (mode == "wrong"),
                        "a setting that is no number is said" if mode == "wrong" else "nothing is said of the setting"))
@@ -1434,7 +1450,7 @@ def player_checks(exe, data, env):
                    run.message(PLAYER_QUIET) is None, run)
         run = new("no-window-read", desktop=["zenity"]).start("window", "pipe").end()
         yield said("port_host_player_no_window", "a run whose lines are read goes on, with no line of this file's",
-                   run.status == 0 and "port runtime: " not in run.written.decode() and
+                   run.status == 0 and "port runtime: " not in run.written.decode().replace(LOG_SETTINGS, "") and
                    "on without a window" in run.written.decode(), run)
         run = new("no-window-off", desktop=["zenity"]).start("window", HALO2_PORT_WINDOW_NEEDED="0").end()
         yield said("port_host_player_no_window", "HALO2_PORT_WINDOW_NEEDED=0: it goes on in any case", run.status == 0 and
