@@ -41,6 +41,9 @@ static void *port_low_map(uintptr_t at, size_t size)
 	return memory == MAP_FAILED ? NULL : memory;
 }
 
+/* The loader must supply the heap from process start. Otherwise a
+   strdup or fopen inside libc could give the game a high address. */
+#ifndef PORT_LOW_IMAGE
 /* ---- the heap: blocks of a power of 2, each size with a list of those given back ---- */
 
 struct port_low_block
@@ -180,6 +183,9 @@ size_t malloc_usable_size(void *memory)
 	return memory ? port_low_room(memory) : 0;
 }
 
+#endif
+
+#ifndef PORT_LOW_HEAP
 /* The game-side page allocator needs one host mutex. */
 static pthread_mutex_t port_pages_mutex = PTHREAD_MUTEX_INITIALIZER;
 
@@ -305,3 +311,4 @@ int main(int count, char **words)
 	pthread_join(thread, NULL);
 	return port_low_status;
 }
+#endif

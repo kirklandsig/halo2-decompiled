@@ -453,6 +453,13 @@ static int port_pages_to_reservation(void *address, size_t length)
 
 static int port_pages_protect(void *start, size_t length, int protection)
 {
+#ifdef PORT_LOW_IMAGE
+	/* The last 4 KB share a host page with live graphics memory.
+	   They cannot be protected separately on a 16 KB kernel. */
+	const uintptr_t tail = (PORT_PHYSICAL_BASE | PORT_PHYSICAL_END) & ~(uintptr_t)0x3fff;
+	if ((uintptr_t)start == tail && sysconf(_SC_PAGESIZE) == 0x4000 && length <= 0x4000)
+		return 0;
+#endif
 	return mprotect(start, length, protection);
 }
 
@@ -475,7 +482,13 @@ static void port_heap_free(void *block)
 
 /* a new mapping starts on a page boundary; protections for the twin
    block's pages */
+#ifdef PORT_LOW_IMAGE
+/* On a phone's 16 KB pages the two views start 4 KB into a
+   page. Share that page with the game's tail as on Windows. */
+#define PORT_HOST_UNIT 0x4000u
+#else
 #define PORT_HOST_UNIT 0x1000u
+#endif
 #define PORT_HOST_READ_WRITE (PROT_READ | PROT_WRITE)
 #define PORT_HOST_NO_ACCESS PROT_NONE
 
@@ -924,6 +937,11 @@ static int port_reservation_commit(uintptr_t address, size_t length, int protect
 {
 	uintptr_t end = address + length, split = port_tail_split(address, end);
 	int result = 1;
+#ifdef PORT_LOW_IMAGE
+	/* The first page starts in the padding held for the game. */
+	if (address == port_reserved_start)
+		address = (uintptr_t)port_places[PORT_PLACE_GAME].start;
+#endif
 	if (split > address)
 		result = port_pages_in_reservation((void *)address, split - address, protection) == (void *)address;
 	if (result && split < end)
@@ -950,6 +968,11 @@ static int port_reservation_decommit(uintptr_t address, size_t length)
 {
 	uintptr_t end = address + length, split = port_tail_split(address, end);
 	int result = 1;
+#ifdef PORT_LOW_IMAGE
+	/* The first page starts in the padding held for the game. */
+	if (address == port_reserved_start)
+		address = (uintptr_t)port_places[PORT_PLACE_GAME].start;
+#endif
 	if (split > address)
 		result = port_pages_to_reservation((void *)address, split - address);
 	if (split < end)

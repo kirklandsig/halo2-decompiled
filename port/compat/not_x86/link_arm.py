@@ -3,6 +3,7 @@
 
     python3 port/link.py --compiler clang --game-opt 2 --port-opt 3 --tag TAG      # the PC's program first
     python3 port/compat/not_x86/link_arm.py --pc TAG [--arm64] [--tag arm] [--jobs 8] [--keep-game]
+    python3 port/compat/not_x86/link_arm.py --pc TAG --arm64 --loader --keep-game arm64
 
 port/link.py works out what a whole game is made of: the order of the objects, a unit for each file whose inline
 functions other files call, the names that lie inside a larger record, the functions that the port has in the place of the
@@ -14,7 +15,8 @@ game's. This program takes all that from the folder of a PC link (build/port/TAG
 3. a copy of each object with ~ for @ in its names, since a linker takes @ for a version, and with the joined names weak;
 4. the link, with lld.
 
-The program is build/port/arm/game-arm.elf (arm64 with --arm64). README.md beside this file says how to run it and how far it comes.
+The program is build/port/arm/game-arm.elf (arm64 with --arm64). With --loader it is build/port/arm64-loader/game-pie.elf.
+README.md beside this file says how to run it and how far it comes.
 
 --keep-game leaves the game's objects of the last call as they are, for a change in the port's own files alone. --source
 and --link-flag are for a program that measures itself, as port/link.py's options of those names.
@@ -83,10 +85,31 @@ def game_c(probe, source, obj):
     return probe.arm_object(cmd, obj, ENV)
 
 
+# Both sets of segments must have separate pages on a 16 KB kernel.
+IMAGE_PAGES = "-Wl,-z,max-page-size=16384,-z,common-page-size=16384,-z,now"
+
+
+def build_loader(out, native, flags):
+    # Keep the ELF and its relocation sections in the PIE's read-only data.
+    # The embedded copy needs no line tables. Keep image.elf for the debugger.
+    subprocess.run([tool("llvm-objcopy"), "--strip-debug", "image.elf", "image.bin"], cwd=out, check=True)
+    embed = out / "image.s"
+    embed.write_text('.section .rodata,"a"\n.balign 16\n.global port_image,port_image_end\n'
+                     'port_image: .incbin "image.bin"\nport_image_end:\n')
+    pie = out / "game-pie.elf"
+    pie.unlink(missing_ok=True)
+    subprocess.run(["clang"] + native + flags + ["-O2", "-Wall", "-Wextra", "-fPIE", "-pie", "-DPORT_LOW_HEAP",
+                   IMAGE_PAGES, "-Wl,--no-as-needed",
+                   "-Xassembler", "-I" + str(out), str(embed), HERE + "/loader.c", HERE + "/low_memory.c",
+                   "-ldl", "-lm", "-lgcc_s", "-o", str(pie)], check=True)
+    print("%s: %d bytes" % (pie.relative_to(ROOT), pie.stat().st_size))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--pc", required=True, metavar="TAG", help="the PC link's folder under build/port")
     ap.add_argument("--arm64", action="store_true", help="AArch64 with four-byte game addresses")
+    ap.add_argument("--loader", action="store_true", help="build a PIE with the low ARM64 image inside")
     ap.add_argument("--tag", help="this program's folder under build/port (arm)")
     ap.add_argument("--jobs", type=int, default=8, help="files compiled at once (8)")
     ap.add_argument("--keep-game", metavar="TAG", nargs="?", const="", help="keep the game's objects of the last call, or "
@@ -100,6 +123,14 @@ def main():
         target, native, flags, _ = load("answers", HERE + "/same_answers.py").KINDS["arm64-32"]
         cc = native + PORT_CC[3:] + ["-DPORT_LOW_LINK"]
         linker = ["clang++", native[0]] + flags + LINK[3:] + ["-lgcc_s"]
+    if args.loader:
+        if not args.arm64:
+            ap.error("--loader needs --arm64")
+        # The system linker will never see the low image's thread variables.
+        # Keep them in pthread keys, and address libc's variables via the GOT.
+        cc += ["-femulated-tls", "-DPORT_LOW_IMAGE"]
+        linker += ["-nostartfiles", "-Wl,-e,main,--emit-relocs,-z,nocopyreloc", IMAGE_PAGES]
+        args.tag = args.tag or "arm64-loader"
     args.tag = args.tag or ("arm64" if args.arm64 else "arm")
     pc, out = ROOT / "build" / "port" / args.pc, ROOT / "build" / "port" / args.tag
     if not (pc / "objects.rsp").exists():
@@ -135,6 +166,8 @@ def main():
         else:
             words = link.folder_c_command(os.path.dirname(original)) or ["clang"] + link.PORT_C_FLAGS
             cmd = [words[0]] + cc + defines + [w for w in words[1:] if w not in X86_ONLY and not w.startswith("--target")]
+            if args.loader:
+                cmd.append("-fPIC")  # after the folder's -fno-pic
             done = subprocess.run(cmd + ["-I", "port/compat/not_x86", "-include", "port/compat/not_x86/x86_names.h", "-w",
                                          "-c", source, "-o", str(obj)], env=ENV,
                                   capture_output=True, text=True)
@@ -237,11 +270,11 @@ def main():
 
     copies = list(pool.map(copy, enumerate(objects)))
     (out / "stand-ins.c").write_text(STAND_INS)
-    subprocess.run(["clang", cc[0], "-c", "-o", str(out / "stand-ins.o"), str(out / "stand-ins.c")],
-                   check=True)
+    stand_ins = ["clang", cc[0]] + (["-fPIC"] if args.loader else [])
+    subprocess.run(stand_ins + ["-c", "-o", str(out / "stand-ins.o"), str(out / "stand-ins.c")], check=True)
     (out / "objects.rsp").write_text("\n".join(copies + [str(out / "stand-ins.o")]) + "\n")
     (out / "joins.ld").write_text("\n".join(joins).replace("@", "~") + "\n")
-    program = out / "game-arm.elf"
+    program = out / ("image.elf" if args.loader else "game-arm.elf")
     program.unlink(missing_ok=True)
     done = subprocess.run(linker + ["@" + str(out / "objects.rsp"), str(out / "joins.ld"), "-o", str(program)] + args.link_flag,
                           capture_output=True, text=True)
@@ -252,6 +285,8 @@ def main():
     if done.returncode or not program.exists():
         sys.exit("the link failed: build/port/%s/link.log" % args.tag)
     print("%s: %d bytes" % (program.relative_to(ROOT), program.stat().st_size))
+    if args.loader:
+        build_loader(out, native, flags)
 
 
 if __name__ == "__main__":

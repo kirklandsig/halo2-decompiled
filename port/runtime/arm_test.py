@@ -102,6 +102,8 @@ def main():
             if args.arm64:
                 if not any("msvc_runtime.o" in word or ".library.o" in word for word in cmd):
                     cmd.append(str(OUT / "msvc_runtime.o"))
+                if Path(cmd[cmd.index("-o") + 1]).name == "gamepad_test":
+                    cmd += ["-Wl,--wrap=stat64", "port/compat/not_x86/gamepad_test_host.c"]
                 cmd += [str(OUT / "low_memory.o"), str(OUT / "host_test.o"), "-Wl,--wrap=pthread_create", "-lgcc_s"] + link
             cmd = [renamed(word) if word.endswith(".o") else word for word in cmd]
         words = [word for word in cmd[1:] if not word.startswith("--target") and

@@ -12,8 +12,8 @@
    Rumble (the game's XInputSetState, input_send_rumble) goes to the
    stand-in device of test_rumble.h.
 
-   A second run ("unreadable", HALO2_PORT_TEST_MODE) has two devices of the
-   host's that no plain user may read in the place of event devices, and a
+   A second run ("unreadable", HALO2_PORT_TEST_MODE) has two devices
+   a plain user may not read (on ARM64, files with mode 000), and a
    list of their keys as the kernel gives it: a gamepad's and a keyboard's.
    test.py reads that the first is named, once, and the second is not. */
 
@@ -115,7 +115,13 @@ static void made_device(const char *root, const char *names, const char *target,
 		end++;
 	for (path[end++] = '/'; (path[end] = *event) != 0; end++, event++)
 		;
+#ifdef PORT_ARM64_32
+	/* Use the real permission check even on hosts without either device.
+	   The test's stat wrapper supplies just the type and device number. */
+	close(creat(path, 0));
+#else
 	symlink(target, path);
+#endif
 	made_folders(path, root, names);
 	for (end = 0; path[end]; end++)
 		;
@@ -128,14 +134,22 @@ static void made_device(const char *root, const char *names, const char *target,
 
 static int run_unreadable()
 {
+#ifdef PORT_ARM64_32
+	/* The kernel groups keys by the reader's long. Button 0x130
+	   is bit 48 of word 4 for the host, bit 16 of word 9 below. */
+	static const char pad[] = "7cdb000000000000 0 0 0 0\n", keyboard[] = "10000 0 0 0 fffffffe\n";
+#else
 	static const char pad[] = "7cdb0000 0 0 0 0 0 0 0 0 0\n", keyboard[] = "10000 0 0 0 0 0 0 0 fffffffe\n";
+#endif
 	XDEVICE_PREALLOC_TYPE device_types[] = { { XDEVICE_TYPE_GAMEPAD, 4 } };
 	DWORD insertions, removals;
 	const char *root = getenv("HALO2_PORT_ROOT");
 	char input[1024];
+#ifndef PORT_ARM64_32
 	if (access("/dev/mem", 4) == 0 || access("/dev/port", 4) == 0 || access("/dev/mem", 0) != 0 || access("/dev/port", 0) != 0)
 		printf("NOTE unreadable: not tried, the host has no two devices that this user may not read\n");
 	else
+#endif
 	{
 		made_device(root, "sys/class/input/event7/device/capabilities", "/dev/mem", "event7", pad, sizeof(pad) - 1);
 		made_device(root, "sys/class/input/event8/device/capabilities", "/dev/port", "event8", keyboard, sizeof(keyboard) - 1);
