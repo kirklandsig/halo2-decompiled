@@ -98,7 +98,7 @@ they need and what comes next. Here is what makes it possible.
 | --- | --- |
 | `arm` | 32-bit ARM with Microsoft's layout (`thumbv7-pc-windows-msvc`). Every size check of the game holds there. With `--objects` it makes objects for Linux on ARM, in two steps: clang's intermediate form for this target, then code for `armv7a-linux-gnueabihf`, since clang has no Microsoft layout in ELF objects for ARM |
 | `arm-linux` | the host's own layout on ARM. The same four files fail as on `linux` |
-| `arm64-32` | 64-bit ARM code whose pointers have 4 bytes, for phones that run no 32-bit program. The first step is `arm`'s; the second, which `--objects` adds, is `not_x86/arm64.py`'s. How such code and ordinary 64-bit C call each other is in [not_x86/README.md](not_x86/README.md) |
+| `arm64-32` | 64-bit ARM code whose pointers have 4 bytes, for phones that run no 32-bit program. The first step is `arm`'s; the second, which `--objects` adds, is `not_x86/arm64.py`'s. How such code and ordinary 64-bit C call each other is in [not_x86/README.md](not_x86/README.md). On a Mac `HALO2_PORT_ARM64_BIAS` names a compiler pass that adds a base wherever memory is reached ([../macos](../macos/README.md)); unset, nothing is added |
 | `arm64` | for counting only: with pointers of 8 bytes the game's structures no longer have the sizes that its map files and its own code need |
 
 **The game's assembly.** Its source has x86 instructions at 131 places in 86 files. `x86_in_c.h` has a C body for each kind of block, and `not_x86/source.py` puts
