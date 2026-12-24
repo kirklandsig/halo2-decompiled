@@ -360,25 +360,8 @@ void s_havok_component::initialize(long object_index)
 void havok_component_unknown10_expire(s_havok_component *component)
 {
 	long game_time = g_510c54->game_time;
-	real seconds = g_510c54->field_2_3 * 0.35f;
-	long ticks;
-
-	__asm
-	{
-		fld seconds
-		fistp ticks
-	}
+	long ticks = real_to_long(g_510c54->field_2_3 * 0.35f);
 	component->unknown10 = game_time - ticks + 1;
-}
-
-PRIVATE __forceinline void function_1cf0b1(long arg_0)
-{
-    s_havok_object *local_0 = havok_object_get(arg_0);
-    if (!TEST_FIELD_BIT(local_0->havok_flag))
-    {
-        local_0->havok_flag = 1;
-        (*g_51e9a0)++;
-    }
 }
 
 // @retail 0x1cf0b0
@@ -391,7 +374,12 @@ long havok_component_new(long object_index)
 	{
 		component->initialize(object_index);
 	}
-	function_1cf0b1(object_index);
+	s_havok_object *havok_object = havok_object_get(object_index);
+	if (!TEST_FIELD_BIT(havok_object->havok_flag))
+	{
+		havok_object->havok_flag = 1;
+		(*g_51e9a0)++;
+	}
 	return component_index;
 }
 /* the object, its header and definition as 0x1cf8b0 reads them */
@@ -1125,14 +1113,8 @@ void function_1cfd10(s_component_contact_pair const *contact, s_havok_component 
 	s_game_time_globals *time = g_510c54;
 	if (!(scale > component->unknown14))
 	{
-		real seconds = time->field_2_3 * 0.35f;
 		long local_0 = time->game_time;
-		long ticks;
-		__asm
-		{
-			fld seconds
-			fistp ticks
-		}
+		long ticks = real_to_long(time->field_2_3 * 0.35f);
 		if (local_0 - component->unknown10 < ticks)
 			goto done;
 	}
@@ -1280,10 +1262,6 @@ public:
 c_component_body_state::c_component_body_state(hkEntity *body, byte const *values, long count, bool enabled)
 	: body(body), active(0), flags(0)
 {
-	(void)&body;
-	(void)&values;
-	(void)&count;
-	(void)&enabled;
 	velocity = *g_4687a4;
 	angular_velocity = *g_4687a4;
 	position = *g_468788;
@@ -1302,10 +1280,6 @@ c_component_body_state::c_component_body_state(hkEntity *body, byte const *value
 // @retail 0x1d0080
 void function_1d0080(hkRigidBody *body, s_havok_component *component, byte const *values, long count, bool enabled)
 {
-	(void)&component;
-	(void)&values;
-	(void)&count;
-	(void)&enabled;
 	s_havok_object *object = havok_object_get(component->object_index);
 	long body_index = component->rigid_bodies.size;
 	s_havok_array60 *array = &component->rigid_bodies;
@@ -1430,10 +1404,6 @@ struct s_component_linked_object
 // @retail 0x1d2070
 void function_1d2070(hkEntity const *entity, s_havok_component *component, long component_index, long kind, long shape_index)
 {
-	(void)&component;
-	(void)&component_index;
-	(void)&kind;
-	(void)&shape_index;
 	long other_component = havok_entity_property_get(entity, HAVOK_PROPERTY_COMPONENT_INDEX);
 	long body_index = havok_entity_property_get(entity, HAVOK_PROPERTY_2002);
 	if (other_component != NONE && other_component != component_index && component->unknown94)
@@ -1504,9 +1474,6 @@ struct s_contact_link_array : s_havok_array08
 // @retail 0x1d1e40
 void function_1d1e40(long component_index, s_havok_component *component, hkEntity const *entity, long kind, long shape_index)
 {
-	(void)&component;
-	(void)&kind;
-	(void)&shape_index;
 	long other_component = havok_entity_property_get(entity, HAVOK_PROPERTY_COMPONENT_INDEX);
 	long body_index = havok_entity_property_get(entity, HAVOK_PROPERTY_2002);
 	if (other_component != NONE && other_component != component_index &&
@@ -1599,7 +1566,6 @@ PRIVATE inline void nodes_free_1d01c0(s_havok_array *array)
 // @retail 0x1d01c0
 void __stdcall function_1d01c0(s_havok_component *component)
 {
- (void)&component;
  for (long i = 0; i < component->unknown7c.size; ++i)
  {
   s_havok_component_element0c *entry = &component->unknown7c.data[i];
@@ -2756,11 +2722,7 @@ PRIVATE __forceinline __m128 function_1cf527(__m128 arg_0)
 PRIVATE __forceinline bool function_1cf528(s_havok_component const *arg_0)
 {
  long local_0 = g_510c54->game_time;
- real local_1 = g_510c54->field_2_3 * 0.35f;
- long local_2;
- __asm { fld local_1 }
- __asm { fistp local_2 }
- return local_0 - arg_0->unknown10 < local_2;
+ return local_0 - arg_0->unknown10 < real_to_long(g_510c54->field_2_3 * 0.35f);
 }
 
 PRIVATE __forceinline void function_1cf529(hkVector4 const *arg_0, real *arg_1)

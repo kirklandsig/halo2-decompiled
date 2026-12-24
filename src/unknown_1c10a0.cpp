@@ -72,11 +72,6 @@ struct s_vehicle_tag_view
 /* the farthest a firing position may be from the actor */
 real g_46fbdc = 25.0f;
 
-PRIVATE __forceinline s_vehicle_tag_view *vehicle_tag_get(long object_index)
-{
-	return (s_vehicle_tag_view *)g_4e3b44[object_get(object_index)->tag_index & 0xffff].bytes;
-}
-
 /* a point target's position: its point, or where function_2104b0 puts the
    target of its type */
 PRIVATE inline void actor_point_target_position(s_actor_point_target const *target, point3f *position)
@@ -253,8 +248,7 @@ short __stdcall function_1c10a0(long actor_index)
 // @retail 0x1c10f0
 bool __stdcall function_1c10f0(long actor_index, s_slot *slot)
 {
-	s_slot *local_1 = *(s_slot *volatile const *)&slot;
-	s_slot_82 *state = (s_slot_82 *)local_1;
+	s_slot_82 *state = (s_slot_82 *)slot_state_get(slot);
 	s_actor_view *local_2 = actor_get(actor_index);
 	s_actor_view *local_4 = actor_get(actor_index);
 	local_2->unknown50c = false;
@@ -317,7 +311,7 @@ short __stdcall function_1c1160(long actor_index, s_slot *slot, bool active)
 				result = g_46fbe4;
 				if (vehicle_index != NONE)
 				{
-					s_vehicle_tag_view *tag = vehicle_tag_get(vehicle_index);
+					s_vehicle_tag_view *tag = (s_vehicle_tag_view *)g_4e3b44[object_get(vehicle_index)->tag_index & 0xffff].bytes;
 					short seat_index;
 
 					for (seat_index = 0; seat_index < tag->seat_count; seat_index++)

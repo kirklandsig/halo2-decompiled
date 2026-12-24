@@ -6,6 +6,7 @@
 #include "game_engine_events.h"
 #include "object_default_placement.h"
 #include "teleporters.h"
+#include "x87_round.h"
 #include <math.h>
 #include <string.h>
 
@@ -235,14 +236,7 @@ void __stdcall teleporter_update(s_teleporter *teleporter)
 					if (player->local_index != NONE)
 						function_1874b0(player->local_index, &forward);
 					s_teleporter_globals_definition *definition = (s_teleporter_globals_definition *)g_4e3b44[g_4e034c->index & 0xffff].bytes;
-					real recharge_ticks = g_510c54->field_2_3 * definition->runtime->constants->recharge_seconds;
-					long ticks;
-					__asm
-					{
-						fld recharge_ticks
-						fistp ticks
-					}
-					teleporter->recharge_ticks = ticks;
+					teleporter->recharge_ticks = real_to_long(g_510c54->field_2_3 * definition->runtime->constants->recharge_seconds);
 				}
 				else
 				{

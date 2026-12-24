@@ -9,6 +9,7 @@
 #include "globals.h"
 #include "bitstream.h"
 #include "unknown_1946f0.h"
+#include "x87_round.h"
 #include <math.h>
 #include <string.h>
 
@@ -133,14 +134,7 @@ void function_194b60(s_bitstream *stream, real value, real lo, real hi, long bit
 	real log_lo = (real)log(lo);
 	real a = (real)log(value) - log_lo;
 	real b = (real)log(hi) - log_lo;
-	real r = a / (b / (real)n);
-	long q;
-	__asm
-	{
-		fld r
-		fistp q
-	}
-	function_195720(stream, q, bits);
+	function_195720(stream, real_to_long(a / (b / (real)n)), bits);
 }
 
 // @retail 0x194bc0

@@ -64,7 +64,6 @@ void __stdcall function_1483c3(long arg_0);
 void function_18efa0(void);
 bool __stdcall function_18e8b0(s_session_options const *arg_0);
 
-#pragma inline_depth(0)
 // @retail 0x18f000
 bool function_18f000(s_18e700 const *arg_0)
 {
@@ -91,7 +90,6 @@ bool function_18f000(s_18e700 const *arg_0)
         function_137d00();
     return local_0;
 }
-#pragma inline_depth(255)
 
 #pragma inline_depth(0)
 // @retail 0x18efa0
@@ -152,7 +150,6 @@ local_2:
 }
 #pragma inline_depth(255)
 
-#pragma inline_depth(0)
 // @retail 0x18e700
 void function_18e700(void)
 {
@@ -171,9 +168,7 @@ void function_18e700(void)
     if (!local_1)
         function_18efa0();
 }
-#pragma inline_depth(255)
 
-#pragma inline_depth(0)
 // @retail 0x18e810
 void function_18e810(void)
 {
@@ -204,4 +199,3 @@ void function_18e810(void)
         g_4ed3a4 = 0;
     }
 }
-#pragma inline_depth(255)

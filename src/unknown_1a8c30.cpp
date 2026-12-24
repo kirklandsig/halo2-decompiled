@@ -18,7 +18,6 @@ struct s_1a8c30
     real field_10;
 };
 
-#pragma inline_depth(0)
 // The radius square happens after the call to function_11e000, the flag is set
 // before it and the second switch assigns the flag from the condition, as in
 // retail. Register arguments are set up right to left in declared order, so
@@ -108,4 +107,3 @@ short __stdcall function_1a8c30(long arg_0, s_slot *arg_1)
 local_done:
     return (short)local_1;
 }
-#pragma inline_depth(255)

@@ -10,6 +10,7 @@
 #include "unknown_11a4d0.h"
 #include "unknown_1428b0.h"
 #include "sound_promotions.h"
+#include "x87_round.h"
 #include <math.h>
 #include <string.h>
 
@@ -291,7 +292,6 @@ static inline s_sound_promotion *sound_promotion_get(s_sound_promotion_tag const
 	return result;
 }
 
-#pragma inline_depth(0)
 // @retail 0x18c630
 void __stdcall function_18c630(long object_index, long tag_index, long a, long b)
 {
@@ -309,7 +309,6 @@ void __stdcall function_18c630(long object_index, long tag_index, long a, long b
 		}
 	}
 }
-#pragma inline_depth(255)
 
 /* hands 0x10e480 the promotion data run of a sound permutation's entry */
 // @retail 0x18ca20
@@ -331,19 +330,6 @@ void __stdcall function_18ca20(long object_index, long tag_index, s_sound_permut
 	}
 }
 
-static __forceinline long float_to_int_nearest(real value)
-{
-	long result;
-
-	__asm
-	{
-		fld value
-		fistp result
-	}
-	return result;
-}
-
-#pragma inline_depth(0)
 // @retail 0x18c720
 void function_18c720(long tag_index, long object_index, long set_index, long permutation_index, real scale)
 {
@@ -359,19 +345,11 @@ void function_18c720(long tag_index, long object_index, long set_index, long per
 		{
 			s_sound_permutation_set *set = &((s_sound_globals_promotion_view *)g_51ebd4)->sets[sound->permutation_base + set_index];
 
-			real local_1 = scale * 30.0f;
-			long local_2;
-			__asm
-			{
-				fld local_1
-				fistp local_2
-			}
-			function_18c9b0(object_index, function_218e50(tag_index, (short)set_index, (short)permutation_index, local_2));
+			function_18c9b0(object_index, function_218e50(tag_index, (short)set_index, (short)permutation_index, real_to_long(scale * 30.0f)));
 			function_18ca20(object_index, tag_index, &((s_sound_globals_promotion_view *)g_51ebd4)->permutations[set->first_permutation + permutation_index], scale);
 		}
 	}
 }
-#pragma inline_depth(255)
 
 // @retail 0x18c6a0
 void __stdcall function_18c6a0(long object_index, long unused, long tag_index, long set_index, long permutation, long scale)

@@ -281,11 +281,6 @@ c_type_709360 *function_1dd5d0(s_graph_tag *graph, c_type_709360 animation_id, c
 	return output;
 }
 
-PRIVATE __forceinline real function_1dd632(bool arg_0, s_random_globals *arg_1)
-{
-	return arg_0 ? function_x82e52f(&arg_1->unknown0, NULL, 0) : function_x82e52f(&arg_1->seed, NULL, 0);
-}
-
 // @retail 0x1dd630
 c_type_709360 *function_1dd630(s_graph_tag *graph, c_type_709360 *result, c_type_709360 animation_id, bool first_seed)
 {
@@ -306,7 +301,7 @@ c_type_709360 *function_1dd630(s_graph_tag *graph, c_type_709360 *result, c_type
 			animation = graph_animation_get(arg_0e6cbc, animation_id.index);
 			if (1.0f > animation->weight)
 			{
-				real random = function_1dd632(first_seed, g_4e7408);
+				real random = first_seed ? function_x82e52f(&g_4e7408->unknown0, NULL, 0) : function_x82e52f(&g_4e7408->seed, NULL, 0);
 
 				while (animation->next_animation != NONE)
 				{
@@ -670,7 +665,7 @@ c_type_709360 s_graph_tag::animation_by_name(long name)
 				{
 					animation = &current->animations[index];
 				}
-				if (animation->name == *(volatile long const *)&name)
+				if (animation->name == name)
 				{
 					animation_id.graph_index = (short)graph_index;
 					animation_id.index = (short)index;
@@ -819,7 +814,7 @@ bool function_1dcf20(s_graph_tag *graph, s_graph_pair_iterator *iterator)
 
 		while (iterator->step < 2 && !entry)
 		{
-			short local_0 = *(volatile short const *)&iterator->step;
+			short local_0 = iterator->step;
 			switch (local_0)
 			{
 			case 0:

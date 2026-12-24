@@ -118,15 +118,7 @@ short __stdcall function_1bc420(long actor_index)
 	{
 		if (actor->unknown31c != NONE)
 		{
-			real seconds = g_510c54->field_2_3 * 2.0f;
-			long ticks;
-
-			__asm
-			{
-				fld seconds
-				fistp ticks
-			}
-			if (actor->unknown31e > ticks)
+			if (actor->unknown31e > real_to_long(g_510c54->field_2_3 * 2.0f))
 				result = 3;
 		}
 	}

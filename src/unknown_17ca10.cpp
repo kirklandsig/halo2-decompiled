@@ -2,6 +2,7 @@
 /* UNKNOWN_17CA10.CPP: lookup-table curve evaluation */
 
 #include "unknown_11c920.h"
+#include "x87_round.h"
 #include <math.h>
 
 /* the periodic curves (0x468d48) */
@@ -674,15 +675,8 @@ real function_17c900(short function_type, real input)
 	real scaled = input * 36.57143f;
 	real fraction = fmod(scaled, 1.0f);
 	scaled -= fraction;
-	long q;
 
-	__asm
-	{
-		fld scaled
-		fistp q
-	}
-
-	long index = q & 0x3ff;
+	long index = real_to_long(scaled) & 0x3ff;
 	byte const *table = g_468d48[function_type];
 	real a = table[index] * (1.0f / 255.0f);
 	real b = table[(index + 1) & 0x3ff] * (1.0f / 255.0f);
@@ -714,16 +708,7 @@ real function_17ca10(real x, short curve)
 		byte const *table = g_46bd48[curve];
 		real scaled = x * 1023.0f;
 		real fraction = fmod(scaled, 1.0f);
-		real rounded = scaled - 0.1f;
-		long q;
-		short i;
-
-		__asm
-		{
-			fld rounded
-			fistp q
-		}
-		i = (short)q;
+		short i = (short)real_to_long(scaled - 0.1f);
 
 		if (i == 0x3ff)
 			x = table[0x3ff] * (1.0f / 255.0f);

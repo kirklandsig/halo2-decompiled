@@ -189,14 +189,7 @@ short __stdcall function_1ab690(long actor_index, s_slot *slot, bool active)
 		s_tag_element_53 *element = (s_tag_element_53 *)function_1e5450(actor_index, ai_object_get(actor->unknown26c)->definition_index);
 		if (element)
 		{
-			real seconds = (real)g_510c54->field_2_3 * element->unknown90;
-			long rounded;
-			__asm
-			{
-				fld seconds
-				fistp rounded
-			}
-			state->timer = (short)rounded;
+			state->timer = (short)real_to_long((real)g_510c54->field_2_3 * element->unknown90);
 		}
 		else
 		{

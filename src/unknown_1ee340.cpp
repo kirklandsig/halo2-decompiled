@@ -272,7 +272,7 @@ void c_vertex_shape::get_bounds(const void *matrix, real expansion, void *output
 // @retail 0x1edf40
 void c_vertex_shape::slot_10()
 {
-	__asm int 3
+	__debugbreak();
 	__assume(0);
 }
 

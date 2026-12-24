@@ -658,16 +658,7 @@ bool __stdcall actor_behavior_wait_start(long actor_index, s_slot *slot)
 
 		if (range && range->upper > 0.0f)
 		{
-			real seconds = function_259d0(&g_4e7408->unknown0, __FILE__, __LINE__, range->lower, range->upper) * g_510c54->field_2_3;
-			long ticks;
-
-			__asm
-			{
-				fld seconds
-				fistp ticks
-			}
-
-			state->counter = (short)ticks;
+			state->counter = (short)real_to_long(function_259d0(&g_4e7408->unknown0, __FILE__, __LINE__, range->lower, range->upper) * g_510c54->field_2_3);
 			if (state->counter > 0)
 			{
 				if (actor->unknown328 >= 10)
