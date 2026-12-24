@@ -1310,7 +1310,8 @@ LINUX_TEST_STATUS = {**DRIVES_STATUS, **PLACES_STATUS, **FINISH_STATUS, "window"
 # a system call of the host's a test puts its own in place of, for the
 # runtime's calls of it (the linker's --wrap)
 LINUX_TEST_WRAPS = {"places_test.cpp": ["personality"], "player_test.cpp": ["getpeername", "getpwuid_r"],
-                    "log_test.cpp": ["ftruncate64"], "saves_test.cpp": saves_test.LINUX_WRAPS}
+                    "log_test.cpp": ["ftruncate64"], "files_test.cpp": ["fsync"],
+                    "saves_test.cpp": saves_test.LINUX_WRAPS}
 SAVE_KILLS = None   # --kills
 
 
@@ -2050,7 +2051,7 @@ WINDOWS_STRICT_LINK = ["/IGNORE:4217"]
 # (log_test.cpp makes the call that cuts the log off slow; files_test.cpp has
 # Windows name no folder for the user)
 WINDOWS_TEST_WRAPS = {"saves_test.cpp": ["/WRAP:" + call for call in saves_test.WINDOWS_WRAPS],
-                      "log_test.cpp": ["/WRAP:port_host_ftruncate"], "files_test.cpp": ["/WRAP:port_host_user_folder"]}
+                      "log_test.cpp": ["/WRAP:port_host_ftruncate"], "files_test.cpp": ["/WRAP:port_host_user_folder", "/WRAP:_commit"]}
 # the C library's calls that take a file's name as bytes or have a fault of
 # their own on Windows (host_windows.c, "names"): no runtime file may call
 # one (as the C source has them)
