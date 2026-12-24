@@ -1151,7 +1151,7 @@ void friends_lists_create(long controller_index)
 		g_online_player_data.clan_members_time = 0;
 	}
 	g_online_player_data.start_time = g_window_manager_time_ms;
-	iterator = g_player_configuration_cache_newest_met;
+	iterator = g_recent_players_file.newest_met_index;
 	while (player_configuration_cache_next_recent_player(&player, &iterator))
 	{
 		XUID const *xuid = (XUID const *)&player;

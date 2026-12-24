@@ -94,10 +94,10 @@ void game_engine_record_kill(long player_index, s_statborg *statistics, long thr
 	game_results_add_category_statistic(index, 0, kind, 1);
 	if ((code & 0xc0) == 0x40) game_results_add_category_statistic(index, 6, kind, 1);
 	long old_maximum = NONE;
-	if (g_game_results_enabled)
+	if (g_game_results.enabled)
 	{
 		long result = NONE;
-		if (index != NONE) result = g_game_results_counters.groups[index][12].value;
+		if (index != NONE) result = g_game_results.counters.groups[index][12].value;
 		old_maximum = result;
 	}
 	++*(short *)((byte *)statistics + index * 0x1c + 0x16);
@@ -106,13 +106,13 @@ void game_engine_record_kill(long player_index, s_statborg *statistics, long thr
 	if ((short)old_maximum < consecutive)
 	{
 		long value = consecutive;
-		if (g_game_results_enabled && !g_game_results_locked)
+		if (g_game_results.enabled && !g_game_results.locked)
 		{
 			long minimum = g_game_results_statistic_table[12].minimum;
 			long maximum = g_game_results_statistic_table[12].maximum;
 			if (index != NONE)
 			{
-				s_input_counter *counter = &g_game_results_counters.groups[index][12];
+				s_input_counter *counter = &g_game_results.counters.groups[index][12];
 				counter->value = value < minimum ? minimum : (value > maximum ? maximum : value);
 			}
 		}
@@ -121,10 +121,10 @@ void game_engine_record_kill(long player_index, s_statborg *statistics, long thr
 	{
 		long team = player->team;
 		long team_maximum = NONE;
-		if (g_game_results_enabled)
+		if (g_game_results.enabled)
 		{
 			long result = NONE;
-			if (team != NONE) result = g_game_results_counters.counters[team][12].value;
+			if (team != NONE) result = g_game_results.counters.counters[team][12].value;
 			team_maximum = result;
 		}
 		if ((short)team_maximum < *(short *)(row + 0x16)) game_results_set_statistic(NONE, team, 12, *(short *)(row + 0x16));

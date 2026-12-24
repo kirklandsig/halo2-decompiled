@@ -78,15 +78,15 @@ bool online_result_service_connected(void)
 // @retail 0xb3700
 void online_result_cache_start(void)
 {
-    g_online_upload_server_list_task = online_result_query_start();
+    g_online_result_cache.server_list_task = online_result_query_start();
     online_result_registration_clear();
-    g_online_upload_server_list_valid = false;
+    g_online_result_cache.valid = false;
 }
 
 // @retail 0xb3720
 void online_result_cache_update(void)
 {
-    s_online_operation_record *task = online_task_try_get(g_online_upload_server_list_task);
+    s_online_operation_record *task = online_task_try_get(g_online_result_cache.server_list_task);
     if (task && (task->flags & 4))
         online_result_query_finish(task);
 }
@@ -95,20 +95,20 @@ void online_result_cache_update(void)
 bool online_result_get_address(long index, IN_ADDR *address)
 {
     bool result = false;
-    if (g_online_upload_server_list.registered_index == index)
+    if (g_online_result_cache.list.registered_index == index)
     {
-        *address = g_online_upload_server_list.registered_address;
+        *address = g_online_result_cache.list.registered_address;
         result = true;
     }
     else
     {
         IN_ADDR converted = { 0 };
         online_result_registration_clear();
-        if (online_result_register(&g_online_upload_server_list.results[index], &converted))
+        if (online_result_register(&g_online_result_cache.list.results[index], &converted))
         {
             *address = converted;
-            g_online_upload_server_list.registered_index = index;
-            g_online_upload_server_list.registered_address = *address;
+            g_online_result_cache.list.registered_index = index;
+            g_online_result_cache.list.registered_address = *address;
             result = true;
         }
     }
@@ -159,28 +159,28 @@ void online_result_shuffle(dword count, s_online_cached_result *records)
 void online_result_query_finish(s_online_operation_record *task)
 {
     dword returned_size = 0;
-    dword buffer_size = sizeof(g_online_upload_server_list.results);
+    dword buffer_size = sizeof(g_online_result_cache.list.results);
     s_online_result_text text;
     long result;
     if (online_result_service_connected())
         result = XOnlineQuerySearchGetResults(task->handle, &returned_size,
-            &g_online_upload_server_list.count, &buffer_size, g_online_upload_server_list.results);
+            &g_online_result_cache.list.count, &buffer_size, g_online_result_cache.list.results);
     else
         result = (long)0x80004005;
-    online_task_close(g_online_upload_server_list_task);
-    g_online_upload_server_list_task = NONE;
-    if (result >= 0 && g_online_upload_server_list.count > 0)
+    online_task_close(g_online_result_cache.server_list_task);
+    g_online_result_cache.server_list_task = NONE;
+    if (result >= 0 && g_online_result_cache.list.count > 0)
     {
         text.clear();
-        online_result_format(text.text_start(), "online:stats: XOnlineQuerySearchGetResults succeeded with %d servers: ", g_online_upload_server_list.count);
-        for (dword i = 0; i < g_online_upload_server_list.count; i++)
+        online_result_format(text.text_start(), "online:stats: XOnlineQuerySearchGetResults succeeded with %d servers: ", g_online_result_cache.list.count);
+        for (dword i = 0; i < g_online_result_cache.list.count; i++)
         {
             online_result_append(text.text_start(), "|Server %d)  ", i);
-            online_result_describe(&text, &g_online_upload_server_list.results[i]);
+            online_result_describe(&text, &g_online_result_cache.list.results[i]);
             online_result_append(text.text_start(), "|  ");
         }
-        g_online_upload_server_list_valid = true;
-        online_result_shuffle(g_online_upload_server_list.count, g_online_upload_server_list.results);
+        g_online_result_cache.valid = true;
+        online_result_shuffle(g_online_result_cache.list.count, g_online_result_cache.list.results);
     }
 }
 
@@ -191,7 +191,7 @@ bool online_result_register(s_online_cached_result *record, IN_ADDR *address)
     s_online_result_text text;
     if (XNetRegisterKey(&record->key_id, &record->key) == 0)
     {
-        g_online_upload_server_list.key_count++;
+        g_online_result_cache.list.key_count++;
         if (XNetTsAddrToInAddr((TSADDR *)&record->address, 0x4d530064,
             &record->key_id, address) == 0)
         {
@@ -200,13 +200,13 @@ bool online_result_register(s_online_cached_result *record, IN_ADDR *address)
         else
         {
             text.clear();
-            if (g_online_upload_server_list.registered_address.s_addr)
+            if (g_online_result_cache.list.registered_address.s_addr)
             {
-                XNetConnect(g_online_upload_server_list.registered_address);
-                g_online_upload_server_list.registered_address.s_addr = 0;
+                XNetConnect(g_online_result_cache.list.registered_address);
+                g_online_result_cache.list.registered_address.s_addr = 0;
             }
             XNetUnregisterKey(&record->key_id);
-            g_online_upload_server_list.key_count--;
+            g_online_result_cache.list.key_count--;
             online_result_format(text.text_start(), "XNetTsAddrToInAddr() failed in register_ip_and_key() with error code %s.  ", 0);
             online_result_describe(&text, record);
         }
@@ -217,18 +217,18 @@ bool online_result_register(s_online_cached_result *record, IN_ADDR *address)
 // @retail 0xb3b10
 void online_result_registration_clear(void)
 {
-    if (g_online_upload_server_list.registered_index != NONE)
+    if (g_online_result_cache.list.registered_index != NONE)
     {
-        s_online_cached_result *record = &g_online_upload_server_list.results[g_online_upload_server_list.registered_index];
-        if (g_online_upload_server_list.registered_address.s_addr)
+        s_online_cached_result *record = &g_online_result_cache.list.results[g_online_result_cache.list.registered_index];
+        if (g_online_result_cache.list.registered_address.s_addr)
         {
-            XNetConnect(g_online_upload_server_list.registered_address);
-            g_online_upload_server_list.registered_address.s_addr = 0;
+            XNetConnect(g_online_result_cache.list.registered_address);
+            g_online_result_cache.list.registered_address.s_addr = 0;
         }
         XNetUnregisterKey(&record->key_id);
-        g_online_upload_server_list.key_count--;
-        g_online_upload_server_list.registered_index = NONE;
-        g_online_upload_server_list.registered_address.s_addr = 0;
+        g_online_result_cache.list.key_count--;
+        g_online_result_cache.list.registered_index = NONE;
+        g_online_result_cache.list.registered_address.s_addr = 0;
     }
 }
 

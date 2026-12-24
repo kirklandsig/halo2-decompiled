@@ -1,4 +1,6 @@
-#pragma once
+#ifndef GAME_VARIANT_VALIDATION_H
+#define GAME_VARIANT_VALIDATION_H
+
 /* the game variant as the variant menus and the session pass it, its
    defaults and its checks (game_variant_validation.cpp) */
 
@@ -293,3 +295,5 @@ __forceinline s_game_variant *variant_defaults_initialize(s_game_variant *varian
 	*variant = result;
 	return variant;
 }
+
+#endif

@@ -58,7 +58,6 @@ void __stdcall callback_ignore_argument(dword value);
 struct s_object_base_type_definition;
 extern s_object_base_type_definition g_object_type_base;
 extern s_sound_emitter_type_definition g_object_type_sound_scenery;
-#define g_sound_emitter_type_definition g_object_type_sound_scenery
 
 s_sound_emitter_type_definition g_object_type_sound_scenery =
 {
@@ -68,5 +67,5 @@ s_sound_emitter_type_definition g_object_type_sound_scenery =
 	sound_emitter_place,
 	{ NULL },
 	callback_ignore_argument,
-	{ &g_object_type_base, &g_sound_emitter_type_definition }
+	{ &g_object_type_base, &g_object_type_sound_scenery }
 };

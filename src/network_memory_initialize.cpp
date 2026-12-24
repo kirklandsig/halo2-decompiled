@@ -3,7 +3,7 @@
    connections, their two kinds of stream and the pools, each taken from the
    top of the physical memory map, with the lowest and highest address and the
    total size kept in g_network_memory_start, g_network_memory_end and g_network_memory_size; then the page heap and
-   the allocator over it at g_network_heap_allocator. */
+   the allocator over it at g_network_heap.allocator. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -181,7 +181,7 @@ public:
 	}
 };
 
-/* g_network_heap_allocator (s_allocator_globals, with the heap's block count after it) */
+/* g_network_heap.allocator (s_allocator_globals, with the heap's block count after it) */
 struct s_allocator_holder
 {
 	c_network_page_allocator *allocator;
@@ -320,7 +320,7 @@ void __stdcall network_memory_initialize(long stage)
 
 	g_network_heap_memory = physical_memory_malloc_fixed(g_network_heap_size, PAGE_READWRITE);
 	network_memory_track(g_network_heap_memory, g_network_heap_size);
-	g_network_heap_allocator = (s_allocator_globals *)new s_allocator_holder(g_network_heap_memory, g_network_heap_size);
+	g_network_heap.allocator = (s_allocator_globals *)new s_allocator_holder(g_network_heap_memory, g_network_heap_size);
 
 	network_observer_recreate_connections(&g_network_runtime_objects.observer);
 }

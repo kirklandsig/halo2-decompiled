@@ -123,7 +123,7 @@ void main_perform_quit(void)
 	*(long *)(local_3 + 0x624) = 0;
 	*(long *)(local_3 + 0x61c) = (long)saved_game_batch_on_poll;
 	*(long *)(local_3 + 0x620) = (long)saved_game_batch_on_cleanup;
-	g_session_lobby_leave_was_chosen = true;
+	g_session_lobby_state.leave_was_chosen = true;
 	if (game_has_two_players())
 	{
 		#pragma inline_depth(0)

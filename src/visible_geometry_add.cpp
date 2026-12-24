@@ -45,15 +45,15 @@ short visible_geometry_add(long geometry, dword flags,
     bool outside, bool whole, bool first_component, real first_opacity,
     real second_opacity, real depth, word level, point3f const *position, real radius)
 {
-    long index = g_visible_geometry_globals.current++;
+    long index = g_material_records_storage.positions.current++;
     if (index >= 850 || geometry == NONE)
     {
         index = NONE;
-        --g_visible_geometry_globals.current;
+        --g_material_records_storage.positions.current;
     }
     else
     {
-        s_visible_geometry_entry *entry = &g_visible_geometry_entries[(short)index];
+        s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[(short)index];
         entry->tag = tag;
         entry->transform_table_handle = key;
         entry->render_flags = (entry->render_flags & 0xe0000000) | (flags & 0x1fffff) | (((dword)category & 0xff) << 21);
@@ -67,14 +67,14 @@ short visible_geometry_add(long geometry, dword flags,
         long group_index = (entry->flags >> 4) & 31;
         if (group_index != 31)
         {
-            if ((dword)g_visible_geometry_globals.entry_count <= (dword)(group_index + 1))
-                g_visible_geometry_globals.entry_count = group_index + 1;
-            ((s_transparent_depth_group *)g_visible_geometry_globals.entries)[(entry->flags >> 4) & 31].type = group_type;
+            if ((dword)g_material_records_storage.positions.entry_count <= (dword)(group_index + 1))
+                g_material_records_storage.positions.entry_count = group_index + 1;
+            ((s_transparent_depth_group *)g_material_records_storage.positions.entries)[(entry->flags >> 4) & 31].type = group_type;
         }
         group_index = (entry->flags >> 4) & 31;
         if (group_index != 31 && object_index != NONE)
         {
-            s_transparent_depth_group *group_entry = &((s_transparent_depth_group *)g_visible_geometry_globals.entries)[group_index];
+            s_transparent_depth_group *group_entry = &((s_transparent_depth_group *)g_material_records_storage.positions.entries)[group_index];
             group_entry->depth = depth;
             group_entry->position = *position;
             group_entry->type = group_type;
@@ -96,19 +96,19 @@ short visible_geometry_add(long geometry, dword flags,
                 render_sphere_get_screen_bounds(position, (s_view const *)&g_render_view_storage.camera.position, &g_render_view_storage.projection.camera, radius, (box2f *)group_entry->projected_rectangle);
         }
         *(short *)(entry->draw_context + 8) = mask;
-        g_visible_geometry_globals.weights_and_materials[850 + index] = 0xff;
-        if (object_index != NONE && g_visible_geometry_globals.count < 192)
+        g_material_records_storage.positions.weights_and_materials[850 + index] = 0xff;
+        if (object_index != NONE && g_material_records_storage.positions.count < 192)
         {
-            g_visible_geometry_globals.weights_and_materials[850 + index] = (byte)g_visible_geometry_globals.count;
-            ((long *)(g_visible_geometry_globals.weights_and_materials + 1700))[g_visible_geometry_globals.count] = object_index;
-            ++g_visible_geometry_globals.count;
+            g_material_records_storage.positions.weights_and_materials[850 + index] = (byte)g_material_records_storage.positions.count;
+            ((long *)(g_material_records_storage.positions.weights_and_materials + 1700))[g_material_records_storage.positions.count] = object_index;
+            ++g_material_records_storage.positions.count;
         }
         real scaled = intensity * 0.25f;
         long value;
         if (floor_to_long_inline(scaled) < 0) value = 0;
         else if (floor_to_long_inline(scaled) > 255) value = 255;
         else value = real_floored_to_long(scaled);
-        g_visible_geometry_globals.weights_and_materials[index] = (byte)value;
+        g_material_records_storage.positions.weights_and_materials[index] = (byte)value;
         byte *target = *(byte **)entry->draw_context;
         if (target && object_index != NONE)
         {
@@ -135,12 +135,12 @@ short visible_geometry_add(long geometry, dword flags,
         void *added = visible_geometry_get_section_data((short)index, (bool)((entry->render_flags >> 12) & 1), entry->tag == NONE);
         if (added)
         {
-            if (!g_visible_geometry_globals.state->active)
-                ++g_visible_geometry_globals.previous;
+            if (!g_material_records_storage.positions.state->active)
+                ++g_material_records_storage.positions.previous;
             if (entry->render_flags & 0x40)
             {
                 section = (byte *)visible_geometry_get_section_info((short)index, (bool)((entry->render_flags >> 12) & 1));
-                s_bit_vector_pool *pool = (s_bit_vector_pool *)g_visible_geometry_globals.state;
+                s_bit_vector_pool *pool = (s_bit_vector_pool *)g_material_records_storage.positions.state;
                 *(void **)(entry->draw_context + 4) = NULL;
                 word bits = *(word *)(section + 0x24);
                 if (bits > 0)
@@ -152,7 +152,7 @@ short visible_geometry_add(long geometry, dword flags,
         else
         {
             index = NONE;
-            --g_visible_geometry_globals.current;
+            --g_material_records_storage.positions.current;
         }
     }
     return (short)index;

@@ -9,7 +9,7 @@
 // @retail 0x96e90
 void *network_heap_allocate(long size)
 {
-	s_allocator_globals *globals = g_network_heap_allocator;
+	s_allocator_globals *globals = g_network_heap.allocator;
 	void *block = globals->allocator->allocate(size, 0, 0);
 	if (block == 0)
 	{
@@ -103,7 +103,7 @@ long c_replication_event_channel::v1(long a1, long max_count, void *entries)
 					else
 					{
 						long start = node->time;
-						if (time_now() - start >= g_replication_event_irrelevant_timeout && node->timeout == NONE)
+						if (time_now() - start >= g_network_configuration.irrelevant_event_expiry_time && node->timeout == NONE)
 							node->timeout = 0;
 					}
 				}
@@ -136,9 +136,9 @@ static __forceinline void replication_node_write_data(c_replication_event_channe
 static __forceinline void replication_node_link_free(s_replication_packet_event_link *arg_0)
 {
 	long local_0;
-	if (!g_network_heap_allocator->allocator->get_info(arg_0, &local_0))
+	if (!g_network_heap.allocator->allocator->get_info(arg_0, &local_0))
 		local_0 = NONE;
-	s_allocator_globals *local_1 = g_network_heap_allocator;
+	s_allocator_globals *local_1 = g_network_heap.allocator;
 	local_1->allocator->release(arg_0, NONE);
 	local_1->count--;
 }
@@ -295,9 +295,9 @@ void c_replication_event_channel::v6(s_replication_receive_block *block)
 PRIVATE __forceinline void replication_packet_events_free(s_replication_packet_events *arg_0)
 {
 	long local_0;
-	if (!g_network_heap_allocator->allocator->get_info(arg_0, &local_0))
+	if (!g_network_heap.allocator->allocator->get_info(arg_0, &local_0))
 		local_0 = NONE;
-	s_allocator_globals *local_1 = g_network_heap_allocator;
+	s_allocator_globals *local_1 = g_network_heap.allocator;
 	local_1->allocator->release(arg_0, NONE);
 	local_1->count--;
 }
@@ -338,9 +338,9 @@ void c_replication_event_channel::settle_packet_events(long key, bool flag)
 		}
 
 		long info;
-		if (!g_network_heap_allocator->allocator->get_info(current, &info))
+		if (!g_network_heap.allocator->allocator->get_info(current, &info))
 			info = NONE;
-		s_allocator_globals *globals = g_network_heap_allocator;
+		s_allocator_globals *globals = g_network_heap.allocator;
 		globals->allocator->release(current, NONE);
 		globals->count--;
 		current = next;

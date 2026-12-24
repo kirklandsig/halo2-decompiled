@@ -82,7 +82,7 @@ extern s_sound_emitter_type_definition g_object_type_sound_scenery;
 struct s_creature_type_definition_view;
 extern s_creature_type_definition_view g_object_type_creature;
 /* the object types' definitions; retail's table has 13 entries (g_object_deletion_callback_table
-   follows it); entry 10 (0x4680b8) is g_sound_emitter_type_definition
+   follows it); entry 10 (0x4680b8) is g_object_type_sound_scenery
    (src/sound_emitter.cpp), and entry 12 is the creature definition
    (src/creature_object_type.cpp) */
 s_object_type_definition *g_object_type_definition_table[13] =

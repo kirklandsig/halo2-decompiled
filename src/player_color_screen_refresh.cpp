@@ -52,17 +52,17 @@ void c_player_color_screen::v3()
 	{
 		short color = (short)list.get_focused_datum();
 		long index = this->index;
-		long previous_color = (char)g_profile_edit_state.settings.colors[index];
+		long previous_color = (char)g_window_manager.profile_edit.settings.colors[index];
 		long valid_color = color < -1 ? -1 : (color > 17 ? 17 : color);
 		if (valid_color == color)
 			previous_color = color;
-		g_profile_edit_state.settings.colors[index] = (byte)previous_color;
+		g_window_manager.profile_edit.settings.colors[index] = (byte)previous_color;
 	}
 	c_ui_model_view *model = (c_ui_model_view *)find_child(7, 0, false);
 	if (model)
-		model_widget_show_player(model, (dword const *)g_profile_edit_state.settings.colors, 0);
+		model_widget_show_player(model, (dword const *)g_window_manager.profile_edit.settings.colors, 0);
 	model = (c_ui_model_view *)find_child(7, 1, false);
 	if (model)
-		model_widget_show_player(model, (dword const *)g_profile_edit_state.settings.colors, 1);
+		model_widget_show_player(model, (dword const *)g_window_manager.profile_edit.settings.colors, 1);
 	c_ui_widget::v3();
 }

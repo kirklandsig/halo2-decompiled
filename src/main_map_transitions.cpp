@@ -136,7 +136,7 @@ bool __stdcall main_change_map(s_session_options const *arg_0)
         local_0 = true;
         goto local_2;
     }
-    memset(g_input_gamepad_states, 0, 0x120);
+    memset(g_input_globals.gamepad_states, 0, 0x120);
     if (main_load_from_options((s_game_options_map_path const *)local_1) && main_start_loaded_map((s_map_start_options_view const *)local_1))
     {
         if (((s_map_start_options_view const *)local_1)->game_type == 1)
@@ -166,7 +166,7 @@ void main_restart_current_map(void)
     else
         structure_change(NONE, true);
     game_map_end();
-    memset(g_input_gamepad_states, 0, 0x120);
+    memset(g_input_globals.gamepad_states, 0, 0x120);
     bool local_1 = main_start_loaded_map(&local_0.start_options);
     g_main_map_restart_in_progress = false;
     if (!local_1)

@@ -5,7 +5,7 @@
 
 // @flags /O2 /arch:SSE /Gr
 
-s_network_configuration g_network_tuning_configuration;
+s_network_configuration g_network_configuration;
 
 void network_configuration_set_event_defaults();
 void network_configuration_set_entity_creation_defaults();

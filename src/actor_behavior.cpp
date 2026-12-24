@@ -24,10 +24,10 @@
 
 /* the handlers by behavior type (slot_handler.h) */
 extern s_slot_handler_2 g_actor_behavior_immediate_finish;
-extern s_slot_handler_1 g_actor_behavior_command_script_handler;
+extern s_slot_handler_1 g_actor_behavior_command_script;
 extern s_slot_handler_2 g_actor_behavior_hold_position;
 extern s_slot_handler_2 g_actor_behavior_follow_leader;
-extern s_slot_handler_1 g_actor_behavior_wait_handler;
+extern s_slot_handler_1 g_actor_behavior_wait;
 extern s_slot_handler_0 g_actor_behavior_smash_obstacle;
 extern s_slot_handler_2 g_actor_behavior_shoot_obstacle;
 extern s_slot_handler_2 g_actor_behavior_cover_wait;
@@ -40,7 +40,7 @@ extern s_slot_handler_2 g_actor_behavior_leap_melee;
 extern s_slot_handler_2x g_actor_behavior_stalk;
 extern s_slot_handler_0 g_actor_behavior_infantry_grenade;
 extern s_slot_handler_0 g_actor_behavior_vehicle_grenade;
-extern s_slot_handler_2 g_actor_behavior_15_handler;
+extern s_slot_handler_2 g_actor_behavior_keep_distance;
 extern s_slot_handler_0 g_actor_behavior_squad_area_trigger;
 extern s_slot_handler_0 g_actor_behavior_lone_aggression;
 extern s_slot_handler_0 g_actor_behavior_threat_aggression;
@@ -114,10 +114,10 @@ extern s_slot_handler_1 g_actor_behavior_postcombat_allies;
 extern s_slot_handler_2 g_actor_behavior_ally_body;
 extern s_slot_handler_2 g_actor_behavior_enemy_body;
 extern s_slot_handler_2 g_actor_behavior_regroup;
-extern s_slot_handler_1 g_actor_behavior_default_handler;
+extern s_slot_handler_1 g_actor_behavior_default;
 extern s_slot_handler_1 g_actor_behavior_standby;
 extern s_slot_handler_2 g_actor_behavior_squad_area;
-extern s_slot_handler_2 g_actor_behavior_6c_handler;
+extern s_slot_handler_2 g_actor_behavior_point_circuit;
 extern s_slot_handler_2 g_actor_behavior_patrol;
 extern s_slot_handler_0 g_actor_behavior_never_trigger;
 extern s_slot_handler_2 g_actor_behavior_group_pause;
@@ -197,11 +197,11 @@ s_slot_handler_2 g_actor_behavior_idle =
 s_slot_handler *g_actor_behavior_handler_table[k_slot_type_count] =
 {
 	NULL, &g_actor_behavior_root.head, &g_actor_behavior_idle.head, &g_actor_behavior_immediate_finish.head,
-	&g_actor_behavior_command_script_handler.head, &g_actor_behavior_hold_position.head, &g_actor_behavior_follow_leader.head, &g_actor_behavior_wait_handler.head,
+	&g_actor_behavior_command_script.head, &g_actor_behavior_hold_position.head, &g_actor_behavior_follow_leader.head, &g_actor_behavior_wait.head,
 	(s_slot_handler *)&g_actor_behavior_smash_obstacle, &g_actor_behavior_shoot_obstacle.head, &g_actor_behavior_cover_wait.head, &g_actor_behavior_support_ally.head,
 	&g_actor_behavior_flee_projectile.head, NULL, &g_actor_behavior_combat.head, &g_actor_behavior_ranged_attack.head,
 	&g_actor_behavior_melee.head, &g_actor_behavior_leap_melee.head, &g_actor_behavior_stalk.base.head, (s_slot_handler *)&g_actor_behavior_infantry_grenade,
-	(s_slot_handler *)&g_actor_behavior_vehicle_grenade, &g_actor_behavior_15_handler.head, (s_slot_handler *)&g_actor_behavior_squad_area_trigger, NULL,
+	(s_slot_handler *)&g_actor_behavior_vehicle_grenade, &g_actor_behavior_keep_distance.head, (s_slot_handler *)&g_actor_behavior_squad_area_trigger, NULL,
 	(s_slot_handler *)&g_actor_behavior_lone_aggression, (s_slot_handler *)&g_actor_behavior_threat_aggression, NULL, &g_actor_behavior_joint_search.base.head,
 	(s_slot_handler *)&g_actor_behavior_inspect_trigger, &g_actor_behavior_shoot_blocker.head, &g_actor_behavior_suppressive_fire.head, (s_slot_handler *)&g_actor_behavior_grenade_probe,
 	&g_actor_behavior_blocker_leap.head, NULL, &g_actor_behavior_target_search.head, &g_actor_behavior_inspect.head,
@@ -222,8 +222,8 @@ s_slot_handler *g_actor_behavior_handler_table[k_slot_type_count] =
 	(s_slot_handler *)&g_actor_behavior_vehicle_escape, &g_actor_behavior_vehicle_flip.base.head, (s_slot_handler *)&g_actor_behavior_vehicle_crouch, (s_slot_handler *)&g_actor_behavior_vehicle_patrol,
 	(s_slot_handler *)&g_actor_behavior_vehicle_area, NULL, &g_actor_behavior_postcombat.head, &g_actor_behavior_postcombat_allies.head,
 	&g_actor_behavior_ally_body.head, &g_actor_behavior_enemy_body.head, &g_actor_behavior_regroup.head, NULL,
-	&g_actor_behavior_default_handler.head, NULL, &g_actor_behavior_standby.head, &g_actor_behavior_squad_area.head,
-	&g_actor_behavior_6c_handler.head, &g_actor_behavior_patrol.head, (s_slot_handler *)&g_actor_behavior_never_trigger, NULL,
+	&g_actor_behavior_default.head, NULL, &g_actor_behavior_standby.head, &g_actor_behavior_squad_area.head,
+	&g_actor_behavior_point_circuit.head, &g_actor_behavior_patrol.head, (s_slot_handler *)&g_actor_behavior_never_trigger, NULL,
 	&g_actor_behavior_group_pause.head, NULL, &g_actor_behavior_swarm_root.head, &g_actor_behavior_swarm_attack.head,
 	&g_actor_behavior_swarm_hold_distance.head, (s_slot_handler *)&g_actor_behavior_swarm_claim_body, &g_actor_behavior_swarm_scatter.head, &g_actor_behavior_release_creature.head,
 	&g_actor_behavior_group_assault.head, &g_actor_behavior_taunt.head, NULL, (s_slot_handler *)&g_actor_behavior_choose_weapon,
@@ -398,21 +398,21 @@ bool __stdcall actor_behavior_default_start(long actor_index, s_slot *)
 }
 
 /* the default behavior (group 0x68) and its children */
-s_slot_child g_actor_behavior_default_children[3] =
+s_slot_child g_actor_behavior_default_child_table[3] =
 {
 	{0x5f, 0, NONE, {0}, 0, 0, 0},
 	{0x60, 1, NONE, {0}, 0, 0, 0},
 	{5, 0, 0, {0}, 0, 0, 0},
 };
 
-s_slot_handler_1 g_actor_behavior_default_handler =
+s_slot_handler_1 g_actor_behavior_default =
 {
 	{
 		0x68, 1, 0, -2, 0,
 		actor_behavior_priority_minimum, actor_behavior_evaluate_continue, actor_behavior_default_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	actor_behavior_choose_prioritized, 3, g_actor_behavior_default_children
+	actor_behavior_choose_prioritized, 3, g_actor_behavior_default_child_table
 };
 
 bool __stdcall actor_hold_position(long actor_index);
@@ -616,7 +616,7 @@ short __stdcall actor_behavior_wait_choose(long actor_index, short level, t_slot
 	return result;
 }
 
-s_slot_handler_2 g_actor_behavior_6c_handler =
+s_slot_handler_2 g_actor_behavior_point_circuit =
 {
 	{
 		0x6c, 2, NONE, -2, 0,
@@ -627,19 +627,19 @@ s_slot_handler_2 g_actor_behavior_6c_handler =
 };
 
 /* the children of behavior group 7 */
-s_slot_child g_actor_behavior_wait_children[1] =
+s_slot_child g_actor_behavior_wait_child_table[1] =
 {
 	{2, 0, NONE, {0}, 0.0f, 0, 0},
 };
 
-s_slot_handler_1 g_actor_behavior_wait_handler =
+s_slot_handler_1 g_actor_behavior_wait =
 {
 	{
 		7, 1, 0, -2, 0,
 		actor_behavior_priority_high, actor_behavior_wait_evaluate, actor_behavior_wait_start, slot_proc_nothing, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	actor_behavior_wait_choose, 1, g_actor_behavior_wait_children
+	actor_behavior_wait_choose, 1, g_actor_behavior_wait_child_table
 };
 
 /* behavior group 7's start: unless the actor is at +0x328 level 12 or more,
@@ -976,7 +976,7 @@ void __stdcall actor_behavior_release_prop(long actor_index, s_slot *slot, long 
 	}
 }
 
-s_slot_handler_2 g_actor_behavior_15_handler =
+s_slot_handler_2 g_actor_behavior_keep_distance =
 {
 	{
 		0x15, 2, 0, -2, 0,

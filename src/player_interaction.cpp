@@ -1419,7 +1419,7 @@ void __stdcall players_rebind_to_controllers(void *address, void *option_data)
             {
                 if (!(controllers_used & (1 << candidate)) &&
                     (pass > 0 || candidate == state.player->controller_index) &&
-                    (pass > 1 || g_input_gamepad_handles[(short)candidate]))
+                    (pass > 1 || g_input_globals.gamepads[(short)candidate]))
                 {
                     controller = candidate;
                     break;

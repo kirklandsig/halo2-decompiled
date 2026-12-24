@@ -130,7 +130,7 @@ int port_option(int level, int name)
 }
 
 /* The key registry. transport_start_network_libraries 0x8d840 asks the console's library for
-   8 keys (cfgKeyRegMax), and the game's own registry (g_transport_key_registry) has 8
+   8 keys (cfgKeyRegMax), and the game's own registry (g_transport_and_bandwidth_globals.key_registry) has 8
    entries, each released (XNetUnregisterKey) before it is reused or
    cleared. Two of the game's entries may hold the same key identifier
    (a session's and a helper's), so a key is counted: it stays until each
@@ -2441,7 +2441,7 @@ HRESULT __stdcall XOnlineTaskClose(XONLINETASK_HANDLE task)
 
 /* ---- addresses ----------------------------------------------------------
    - transport_title_address_update 0x7a9b0 asks for the title address until it gets one
-     (0 is "pending", 1 "none"), keeps it whole (g_transport_title_xnet_address) and, when the
+     (0 is "pending", 1 "none"), keeps it whole (g_transport_and_bandwidth_globals.title_xnet_address) and, when the
      result has any of the bits 0x1c, keeps its host address byte-swapped
      as the transport's own address; transport_store_hardware_address 0x7ae70 keeps abEnet.
      The port's title address is its own console address (port_own_address)

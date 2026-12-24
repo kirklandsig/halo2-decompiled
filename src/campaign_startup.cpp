@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 #include "base_definitions.h"
+#include "window_channels.h"
 #include "globals.h"
 
 struct s_campaign_start_options_view
@@ -19,9 +20,6 @@ struct s_campaign_player_slot_view
 	byte field_1fc[0xc70 - 0x1fc];
 };
 
-#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern bool g_campaign_resume_requested;
-#endif
 void player_slots_set_campaign_level(long arg_0);
 long player_slot_get_single_profile(void);
 void game_state_load_from_profile(long arg_0);
@@ -34,7 +32,7 @@ void __stdcall campaign_on_map_started(s_campaign_start_options_view const *arg_
 	arg_0 = *local_3;
 	if (arg_0->start_kind == 1 && arg_0->map_id != NONE)
 		player_slots_set_campaign_level(arg_0->map_id);
-	if (!arg_0->is_cooperative && g_campaign_resume_requested)
+	if (!arg_0->is_cooperative && g_window_manager.is_campaign_resume_requested)
 	{
 		long local_0 = NONE;
 		long local_1 = player_slot_get_single_profile();

@@ -62,9 +62,9 @@ struct s_replication_sender_view
 static __forceinline void release_block(void *block)
 {
 	long local_0;
-	if (!g_network_heap_allocator->allocator->get_info(block, &local_0))
+	if (!g_network_heap.allocator->allocator->get_info(block, &local_0))
 		local_0 = NONE;
-	allocator_globals_release(g_network_heap_allocator, block);
+	allocator_globals_release(g_network_heap.allocator, block);
 }
 
 // @retail 0x89f20
@@ -109,9 +109,9 @@ void replication_node_start(s_replication_event_node *node, s_replication_event_
 		if (node->data)
 			release_block(node->data);
 		long info;
-		if (!g_network_heap_allocator->allocator->get_info(node, &info))
+		if (!g_network_heap.allocator->allocator->get_info(node, &info))
 			info = NONE;
-		s_allocator_globals *globals = g_network_heap_allocator;
+		s_allocator_globals *globals = g_network_heap.allocator;
 		globals->allocator->release(node, NONE);
 		globals->count--;
 	}
@@ -176,8 +176,8 @@ void replication_node_remove(s_replication_event_queue *owner, s_replication_eve
 static __forceinline void free_block(void *block)
 {
 	long local_0;
-	g_network_heap_allocator->allocator->get_info(block, &local_0);
-	allocator_globals_release(g_network_heap_allocator, block);
+	g_network_heap.allocator->allocator->get_info(block, &local_0);
+	allocator_globals_release(g_network_heap.allocator, block);
 }
 
 // Frees the data of a node and, when asked, the node itself.

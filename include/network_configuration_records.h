@@ -438,36 +438,8 @@ struct s_online_file
 	long unknown2c;
 };
 
-extern s_network_configuration g_network_tuning_configuration;
-#define g_network_configuration g_network_tuning_configuration
+extern s_network_configuration g_network_configuration;
 extern s_online_file g_network_configuration_online_file;
-
-/* The event senders read the timeout at +4 in each 0x14-byte entry. */
-#define g_simulation_event_damage_aftermath_timeout (g_network_configuration.simulation_event_settings[0].send_timeout)
-#define g_simulation_event_section_damage_timeout (g_network_configuration.simulation_event_settings[1].send_timeout)
-#define g_simulation_event_surface_damage_timeout (g_network_configuration.simulation_event_settings[2].send_timeout)
-#define g_simulation_event_projectile_attached_timeout (g_network_configuration.simulation_event_settings[3].send_timeout)
-#define g_simulation_event_projectile_effect_timeout (g_network_configuration.simulation_event_settings[4].send_timeout)
-#define g_simulation_event_projectile_impact_timeout (g_network_configuration.simulation_event_settings[5].send_timeout)
-#define g_simulation_event_projectile_object_impact_timeout (g_network_configuration.simulation_event_settings[6].send_timeout)
-#define g_simulation_event_game_engine_timeout (g_network_configuration.simulation_event_settings[7].send_timeout)
-#define g_simulation_event_vehicle_board_timeout (g_network_configuration.simulation_event_settings[8].send_timeout)
-#define g_simulation_event_pickup_timeout (g_network_configuration.simulation_event_settings[9].send_timeout)
-#define g_simulation_event_weapon_effect_timeout (g_network_configuration.simulation_event_settings[10].send_timeout)
-#define g_simulation_event_vehicle_exit_timeout (g_network_configuration.simulation_event_settings[11].send_timeout)
-#define g_simulation_event_weapon_fire_timeout (g_network_configuration.simulation_event_settings[12].send_timeout)
-#define g_simulation_event_weapon_reload_timeout (g_network_configuration.simulation_event_settings[13].send_timeout)
-#define g_simulation_event_grenade_start_timeout (g_network_configuration.simulation_event_settings[14].send_timeout)
-#define g_simulation_event_melee_start_timeout (g_network_configuration.simulation_event_settings[15].send_timeout)
-#define g_simulation_event_weapon_pickup_timeout (g_network_configuration.simulation_event_settings[16].send_timeout)
-#define g_simulation_event_weapon_put_away_timeout (g_network_configuration.simulation_event_settings[17].send_timeout)
-#define g_simulation_event_weapon_drop_timeout (g_network_configuration.simulation_event_settings[18].send_timeout)
-#define g_simulation_event_vehicle_flip_timeout (g_network_configuration.simulation_event_settings[19].send_timeout)
-#define g_simulation_event_vehicle_trick_timeout (g_network_configuration.simulation_event_settings[20].send_timeout)
-#define g_simulation_event_device_touch_timeout (g_network_configuration.simulation_event_settings[21].send_timeout)
-#define g_simulation_event_grenade_release_timeout (g_network_configuration.simulation_event_settings[22].send_timeout)
-#define g_simulation_event_vehicle_entry_timeout (g_network_configuration.simulation_event_settings[24].send_timeout)
-#define g_simulation_event_player_boot_timeout (g_network_configuration.simulation_event_settings[25].send_timeout)
 
 void network_configuration_initialize();
 void network_configuration_set_defaults();

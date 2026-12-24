@@ -152,9 +152,9 @@ void __stdcall player_control_read_gamepad(long arg_0, long arg_1, real arg_2, r
     memset(arg_5, 0, sizeof(*arg_5));
     s_aim_target *aim = &arg_5->aim_target;
     player_control_reset_aim_target(aim);
-    if (arg_0 != NONE && g_input_gamepad_handles[(short)arg_0])
+    if (arg_0 != NONE && g_input_globals.gamepads[(short)arg_0])
     {
-        s_input_state *gamepad = g_input_suppressed ? &g_input_suppressed_gamepad_state : &g_input_gamepad_states[(short)arg_0];
+        s_input_state *gamepad = g_input_globals.suppressed ? &g_input_globals.suppressed_gamepad_state : &g_input_globals.gamepad_states[(short)arg_0];
         arg_4->gamepad = gamepad;
         byte local_3[16];
         word local_4[16];
@@ -377,7 +377,7 @@ void __stdcall player_control_read_gamepad(long arg_0, long arg_1, real arg_2, r
         SET_FLAG(arg_5->request_flags, 5, local_3[15] != 0);
         SET_FLAG(arg_5->interaction_flags, 8, local_3[14] == 1);
         s_input_state *local_14 = NULL;
-        if (g_input_gamepad_handles[(short)arg_0]) local_14 = g_input_suppressed ? &g_input_suppressed_gamepad_state : &g_input_gamepad_states[(short)arg_0];
+        if (g_input_globals.gamepads[(short)arg_0]) local_14 = g_input_globals.suppressed ? &g_input_globals.suppressed_gamepad_state : &g_input_globals.gamepad_states[(short)arg_0];
         if (local_14 && local_14->button_frames_down[1]) arg_5->request_flags |= 0x40;
         long local_15 = real_truncate(*(real *)(*(byte **)((byte *)g_globals_tag + 0xf4) + 0x7c) * 1000.0f);
         SET_FLAG(arg_5->interaction_flags, 0, local_3[2] > 0);

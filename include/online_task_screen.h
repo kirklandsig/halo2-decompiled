@@ -1,4 +1,6 @@
-#pragma once
+#ifndef ONLINE_TASK_SCREEN_H
+#define ONLINE_TASK_SCREEN_H
+
 #include "screen_widgets.h"
 
 class c_online_task_screen;
@@ -27,3 +29,4 @@ public:
 	HRESULT result;
 };
 
+#endif

@@ -1,4 +1,6 @@
-#pragma once
+#ifndef ONLINE_PRESENCE_CLEAR_H
+#define ONLINE_PRESENCE_CLEAR_H
+
 #include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
@@ -19,3 +21,4 @@ static inline long controller_index_next(long index)
 	return next;
 }
 
+#endif

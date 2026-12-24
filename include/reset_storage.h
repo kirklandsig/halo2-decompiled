@@ -63,26 +63,6 @@ struct s_reset_storage
 };
 
 extern s_reset_storage g_reset_storage;
-#define g_light_current_tag_block (g_reset_storage.shader)
-#define g_light_shape_type (g_reset_storage.light_kind)
-#define g_light_attached_object_index (g_reset_storage.attached_object_index)
-#define g_light_has_bounding_sphere (g_reset_storage.has_bounding_sphere)
-#define g_light_bounding_center (g_reset_storage.unknown_485934)
-#define g_light_bounding_radius (g_reset_storage.unknown_485940)
-#define g_light_primary_color (g_reset_storage.directions.first)
-#define g_light_secondary_color (g_reset_storage.directions.second)
-#define g_light_intensity (g_reset_storage.intensity)
-#define g_485960 (g_reset_storage.unknown_485960)
-#define g_light_screen_bounds (g_reset_storage.bounds)
-#define g_light_projection_constants (g_reset_storage.view)
-#define g_light_unshifted_projection_rows (g_reset_storage.vectors)
-#define g_light_color_halvings (g_reset_storage.mode)
-#define g_light_shadow_opacity (g_reset_storage.alpha)
-#define g_light_shadow_resolution_scale (g_reset_storage.texture_scale)
-#define g_light_primary_color_fade (g_reset_storage.first_scale)
-#define g_light_secondary_color_fade (g_reset_storage.second_scale)
-#define g_light_shadow_filter_fade (g_reset_storage.shadow_filter_fade)
-#define g_light_casts_shadow (g_reset_storage.enabled)
 
 typedef char assert_reset_size[(sizeof(s_reset_storage) == 0x1fc0 + 0x284) ? 1 : -1];
 

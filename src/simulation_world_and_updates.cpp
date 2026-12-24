@@ -508,9 +508,9 @@ void simulation_world_update_queue_clear(c_simulation_world_state *world)
 	{
 		s_simulation_block *next = block->next;
 		long info;
-		if (!g_network_heap_allocator->allocator->get_info(block, &info))
+		if (!g_network_heap.allocator->allocator->get_info(block, &info))
 			info = NONE;
-		simulation_update_block_release(g_network_heap_allocator, block);
+		simulation_update_block_release(g_network_heap.allocator, block);
 		block = next;
 	}
 	world->first_block = 0;
@@ -525,7 +525,7 @@ void simulation_world_update_queue_clear(c_simulation_world_state *world)
 bool simulation_world_update_queue_push(c_simulation_world_state *world, const s_simulation_block_data *data)
 {
 	bool result = false;
-	s_allocator_globals *globals = g_network_heap_allocator;
+	s_allocator_globals *globals = g_network_heap.allocator;
 	s_simulation_block *block = (s_simulation_block *)globals->allocator->allocate(sizeof(s_simulation_block), 0, 0);
 	if (!block)
 	{
@@ -560,8 +560,8 @@ void simulation_world_update_queue_pop(c_simulation_world_state *world, s_simula
 	if (world->last_block == block)
 		world->last_block = 0;
 	long info;
-	g_network_heap_allocator->allocator->get_info(block, &info);
-	s_allocator_globals *globals = g_network_heap_allocator;
+	g_network_heap.allocator->allocator->get_info(block, &info);
+	s_allocator_globals *globals = g_network_heap.allocator;
 	globals->allocator->release(block, NONE);
 	globals->count--;
 	world->block_count--;
@@ -1940,7 +1940,7 @@ bool simulation_world_become_client(c_simulation_world_state *world)
   s_machine_address address = world->local_address;
   byte preserve = world->can_create_views;
   simulation_world_dispose(world);
-  if (g_game_results_enabled) g_game_results_enabled = false;
+  if (g_game_results.enabled) g_game_results.enabled = false;
   g_current_game_options->mode = mode;
   g_simulation_awaiting_first_authority = false;
   simulation_world_initialize(owner, (void *)g_simulation_definition_registry, distribution, world);
@@ -2012,8 +2012,8 @@ bool simulation_world_become_authority(c_simulation_world_state *world)
   if (engine) game_engine_on_authority_change(engine);
   if (g_game_engine_table[g_multiplayer_match_state->engine_index])
   {
-   g_game_results_enabled = true;
-   g_game_results_locked = false;
+   g_game_results.enabled = true;
+   g_game_results.locked = false;
    game_results_rearrange_players();
    game_results_mark_active_teams();
   }

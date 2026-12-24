@@ -71,8 +71,8 @@ void input_apply_layouts(void)
     while (local_0 != NONE)
     {
         s_input_state *local_1 = NULL;
-        if (g_input_gamepad_handles[(short)local_0])
-            local_1 = g_input_suppressed ? &g_input_suppressed_gamepad_state : &g_input_gamepad_states[(short)local_0];
+        if (g_input_globals.gamepads[(short)local_0])
+            local_1 = g_input_globals.suppressed ? &g_input_globals.suppressed_gamepad_state : &g_input_globals.gamepad_states[(short)local_0];
         if (local_1)
         {
             point2f first_axes;
@@ -227,11 +227,11 @@ void input_apply_layouts(void)
                 local_21->look_pitch = (local_28 ? -k_stick_limit : k_stick_limit) * second_axes.y;
                 break;
             }
-            if (!g_input_gamepad_connected[local_0])
-                g_input_gamepad_connected[local_0] = true;
+            if (!(g_input_gamepad_globals + 0x1b4)[local_0])
+                (g_input_gamepad_globals + 0x1b4)[local_0] = true;
         }
         else
-            g_input_gamepad_connected[local_0] = false;
+            (g_input_gamepad_globals + 0x1b4)[local_0] = false;
         long next = NONE;
         if (local_0 >= 0 && local_0 < 3)
             next = local_0 + 1;

@@ -5,6 +5,7 @@
 
 #include "saved_preferences.h"
 #include "base_definitions.h"
+#include "window_channels.h"
 #include <xtl.h>
 #include <xonline.h>
 #include <string.h>
@@ -752,10 +753,6 @@ long player_slots_get_furthest_level(void)
 	return best;
 }
 
-#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-bool g_window_manager_requires_online_play;
-#endif
-
 bool transport_is_started(void);
 c_ui_screen *window_manager_open_channel_3_screen(word user_flags, long load);
 c_ui_screen *__stdcall profile_mode_screen_load(s_screen_parameters *parameters);
@@ -765,7 +762,7 @@ c_ui_screen *__stdcall profile_mode_screen_load_online(s_screen_parameters *para
 // @retail 0x1905bf
 void player_slot_open_profile_screen(long controller, bool flag)
 {
-	if (g_window_manager_requires_online_play && !transport_is_started())
+	if (g_window_manager.requires_online_play && !transport_is_started())
 	{
 		dialog_ok_show(1, 0x33, 4, player_slots_signed_in_mask(), 0, 0);
 	}
@@ -1019,7 +1016,7 @@ void controllers_update_menu_input(dword time)
 	{
 		s_input_controller_sample const *state;
 
-		if (!g_input_gamepad_handles[(short)controller])
+		if (!g_input_globals.gamepads[(short)controller])
 		{
 			continue;
 		}
@@ -1361,9 +1358,9 @@ void controller_flag_for_reconnect(long index)
 			result = false;
 	}
 	if (result)
-		g_controller_unplugged_flags[index] = true;
+		((s_player_slots_storage *)g_player_slots)->reconnect[index] = true;
 	else
-		g_controller_unplugged_flags[index] = false;
+		((s_player_slots_storage *)g_player_slots)->reconnect[index] = false;
 }
 
 /* the choice callback of a dialog: false while a controller that is signed
@@ -1376,7 +1373,7 @@ bool __stdcall controller_reconnect_dialog_accepted(long controller_index)
 
 	for (index = 0; index != NONE; index = controller_next(index))
 	{
-		if ((TEST_FIELD_BIT(controller_get(index)->signed_in) || window_manager_is_controller_required(index)) && !g_input_gamepad_handles[(short)index])
+		if ((TEST_FIELD_BIT(controller_get(index)->signed_in) || window_manager_is_controller_required(index)) && !g_input_globals.gamepads[(short)index])
 		{
 			result = false;
 			goto done;
@@ -1400,7 +1397,7 @@ bool __stdcall controller_reconnect_dialog_closed(c_ui_screen *screen, long dial
 	for (index = 0; index != NONE; index = controller_next(index))
 	{
 		s_controller const *controller = controller_get(index);
-		if ((TEST_FIELD_BIT(((s_controller const volatile *)controller)->signed_in) || window_manager_is_controller_required(index)) && !g_input_gamepad_handles[(short)index])
+		if ((TEST_FIELD_BIT(((s_controller const volatile *)controller)->signed_in) || window_manager_is_controller_required(index)) && !g_input_globals.gamepads[(short)index])
 		{
 			((c_dialog_screen *)screen)->set_dialog(controller_dialog_id(index), false);
 			screen->set_user_flags(1 << index);
@@ -1451,7 +1448,7 @@ void controller_reconnect_dialog_update(void)
 
 	for (index = 0; index < MAXIMUM_CONTROLLERS; index++)
 	{
-		if (g_controller_unplugged_flags[index])
+		if (((s_player_slots_storage *)g_player_slots)->reconnect[index])
 		{
 			if (!controller_reconnect_dialog_is_shown() && controller_reconnect_dialog_allowed())
 			{

@@ -13,15 +13,8 @@
 #include <stddef.h>
 
 /* five handlers of g_actor_behavior_handler_table (slot_handler.h), stored at retail's addresses: the descriptive names are aliases */
-#define g_actor_behavior_command_script_handler g_actor_behavior_command_script
-#define g_actor_behavior_wait_handler g_actor_behavior_wait
-#define g_actor_behavior_15_handler g_actor_behavior_keep_distance
-#define g_actor_behavior_default_handler g_actor_behavior_default
-#define g_actor_behavior_6c_handler g_actor_behavior_point_circuit
 
 /* the child tables the default and wait handlers point at, also at retail's addresses */
-#define g_actor_behavior_default_children g_actor_behavior_default_child_table
-#define g_actor_behavior_wait_children g_actor_behavior_wait_child_table
 
 /* behavior type 4: the actor runs its command script (s_actor_view's
    command_script_index) */

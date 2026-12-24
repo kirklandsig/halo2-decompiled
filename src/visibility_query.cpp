@@ -1145,7 +1145,7 @@ s_bit_vector_pool *visibility_query_run(long mode, long flags, byte const *frust
 		data = &g_visibility_light_query;
 	long type = visibility_query_begin(data, mode, (s_visibility_view_volume const *)frusta, cluster, count, flags,
 		filter, (point3f const *)center, radius, use_plane, plane_offset);
-	g_visible_geometry_globals.state = (s_visible_geometry_pass *)data;
+	g_material_records_storage.positions.state = (s_visible_geometry_pass *)data;
 	visibility_query_clear(data);
 	switch (type)
 	{

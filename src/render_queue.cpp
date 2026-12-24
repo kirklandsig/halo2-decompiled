@@ -1207,7 +1207,7 @@ void render_queue_add_visible_part(long index, long part_index, long group, byte
     s_render_part_context const *context, long material_override, bool force,
     dword and_mask, dword or_mask)
 {
-    s_visible_geometry_entry const *entry = &g_visible_geometry_entries[(short)index];
+    s_visible_geometry_entry const *entry = &g_material_records_storage.visible_geometry_entries[(short)index];
     byte const *geometry = visible_entry_geometry((short)index);
     byte const *part = *(byte **)(geometry + 4) + part_index * 0x48;
     dword handle = (((dword)weight << 16) | index) << 8 | part_index;
@@ -1273,7 +1273,7 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
     s_sort_record *out = (s_sort_record *)record;
     short key = handle & 0xff;
     short index = (short)(handle >> 8);
-    s_visible_geometry_entry *source = &g_visible_geometry_entries[index];
+    s_visible_geometry_entry *source = &g_material_records_storage.visible_geometry_entries[index];
     long mode = material_stage_choose_variant(tag, stage, pass, source->tag != NONE,
         (bool)((source->render_flags >> 10) & 1));
     switch (stage)
@@ -1356,7 +1356,7 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
         byte *section = (byte *)visible_geometry_get_section_info(index, (bool)((source->render_flags >> 12) & 1));
         byte *geometry;
         {
-            s_visible_geometry_entry *entry = &g_visible_geometry_entries[index];
+            s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[index];
             if (entry->tag != NONE)
             {
                 byte *definition = g_tag_instances[entry->tag & 0xffff].bytes;
@@ -1624,8 +1624,8 @@ void __stdcall visible_part_draw_record(long tag, long first, long second, long 
     }
     bool compound = (definition[0x16] & 1) != 0;
     long entry_index = index;
-    dword entry_flags = g_visible_geometry_entries[entry_index].render_flags;
-    s_visible_geometry_entry *entry = &g_visible_geometry_entries[entry_index];
+    dword entry_flags = g_material_records_storage.visible_geometry_entries[entry_index].render_flags;
+    s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[entry_index];
     bool texture_applied = false;
     if ((entry_flags & 0x4000) && mode == 16) return;
     byte *geometry = visible_entry_geometry(entry, entry_flags);

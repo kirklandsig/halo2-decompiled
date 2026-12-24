@@ -244,7 +244,7 @@ static bool leave_the_house(void)
 		player_slot_sign_out(i);
 	session_lobby_begin_leave(0);
 	if (g_session_lifecycle_state.state == 3)
-		g_session_lobby_leave_was_chosen = true;
+		g_session_lobby_state.leave_was_chosen = true;
 	unsigned int start = port_link_test_milliseconds();
 	while (port_link_test_milliseconds() - start < 60000 && !(session()->state == 0 && g_session_lifecycle_state.state != 3 && menu_is_loaded()))
 	{

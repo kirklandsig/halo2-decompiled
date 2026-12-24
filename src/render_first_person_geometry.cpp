@@ -129,9 +129,6 @@ struct s_light_shape_ab
 
 extern s_cache_record_state g_transparent_queue;
 extern s_record_pool *g_lights;
-#if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
-extern dword g_render_state_stencil_enabled;
-#endif
 extern long g_first_person_geometry_count, g_first_person_light_count;
 extern long g_render_active_mode, g_render_mode_target;
 extern void *g_render_active_mode_group;
@@ -176,10 +173,10 @@ void first_person_geometry_queue_lit(long cache_index, long mode)
     g_render_source_storage.groups[2].flags = 0;
     if (g_first_person_light_cache.records.blocks[cache_index + 1].count > 0)
     {
-        long first = g_visible_geometry_globals.current = g_visible_geometry_globals.previous;
-        memcpy(g_visible_geometry_entries + g_visible_geometry_globals.current, g_first_person_light_cache.records.blocks[cache_index + 1].entries,
+        long first = g_material_records_storage.positions.current = g_material_records_storage.positions.previous;
+        memcpy(g_material_records_storage.visible_geometry_entries + g_material_records_storage.positions.current, g_first_person_light_cache.records.blocks[cache_index + 1].entries,
             g_first_person_light_cache.records.blocks[cache_index + 1].count * sizeof(s_visible_geometry_entry));
-        g_visible_geometry_globals.current += g_first_person_light_cache.records.blocks[cache_index + 1].count;
+        g_material_records_storage.positions.current += g_first_person_light_cache.records.blocks[cache_index + 1].count;
         dword selection = !mode ? ~0UL : mode == 2 ? 0x10 : 0x20;
 
         long n = 0;
@@ -192,12 +189,12 @@ void first_person_geometry_queue_lit(long cache_index, long mode)
                 if (entry->render_flags & selection & 0x1fffff &&
                     entry->render_flags & 1 && entry->draw_context[0xa] > 0 && (entry->flags & 0x1f0) == 0x1f0)
                 {
-                    byte weight = g_visible_geometry_globals.weights[index];
+                    byte weight = g_material_records_storage.positions.weights[index];
                     long shape = entry->flags & 0xf;
-                    byte material_index = g_visible_geometry_globals.material_indices[(short)index];
+                    byte material_index = g_material_records_storage.positions.material_indices[(short)index];
                     long material = NONE;
                     if (material_index != 0xff)
-                        material = g_visible_geometry_globals.materials[material_index];
+                        material = g_material_records_storage.positions.materials[material_index];
                     byte *geometry = (byte *)visible_geometry_get_section_data((short)index, (bool)((entry->render_flags >> 12) & 1), false);
                     if (geometry)
                     {
@@ -227,8 +224,8 @@ bool first_person_geometry_draw_lights(long mode)
 {
     for (long cache_index = 0; cache_index < g_first_person_light_count; ++cache_index)
     {
-        if (g_first_person_light_records[cache_index].count <= 0) continue;
-        long light_index = g_first_person_light_records[cache_index].index;
+        if (((s_index_cache *)&g_first_person_light_cache.records.blocks[1].index)[cache_index].count <= 0) continue;
+        long light_index = ((s_index_cache *)&g_first_person_light_cache.records.blocks[1].index)[cache_index].index;
         byte *light = g_lights->data + (light_index & 0xffff) * 0x110;
         byte *definition = g_tag_instances[*(long *)(light + 4) & 0xffff].bytes;
         s_light_shape_ab shape;
@@ -252,7 +249,7 @@ bool first_person_geometry_draw_lights(long mode)
         draw_render_mode(12);
         if ((g_render_view_storage.flags & 1) && (bool)((g_render_view_storage.flags >> 1) & 1))
             draw_render_mode(13);
-        g_light_pass_active = false; g_render_state_stencil_enabled = 0;
+        g_light_pass_active = false; g_render_state_cache[144] = 0;
         D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 0);
         D3DDevice_SetScissors(0, FALSE, 0);
         D3DDevice_SetDepthClipPlanes(g_render_near_depth, g_render_far_depth, D3DSDCP_SET_VERTEXPROGRAM_PLANES);
@@ -274,18 +271,18 @@ bool first_person_geometry_draw(long mode, bool single_pass)
     particle_systems_queue_for_view(true);
     for (long n = 0; n < g_first_person_geometry_count; ++n)
     {
-        short index_bits = ((short const *)g_first_person_light_records[7].values)[n];
+        short index_bits = ((short const *)((s_index_cache *)&g_first_person_light_cache.records.blocks[1].index)[7].values)[n];
         if (index_bits == NONE) continue;
         long index = (short)index_bits;
-        s_visible_geometry_entry const *entry = &g_visible_geometry_entries[index];
+        s_visible_geometry_entry const *entry = &g_material_records_storage.visible_geometry_entries[index];
         if (!((entry->render_flags & selection) & 0x1fffff) || !(entry->render_flags & 1) ||
             entry->draw_context[0xa] <= 0 || (entry->flags & 0x1f0) != 0x1f0) continue;
-        byte weight = g_visible_geometry_globals.weights[index];
+        byte weight = g_material_records_storage.positions.weights[index];
         long transform_index = entry->flags & 0xf;
-        byte material_index = g_visible_geometry_globals.material_indices[index];
+        byte material_index = g_material_records_storage.positions.material_indices[index];
         long material = NONE;
         if (material_index != 0xff)
-            material = g_visible_geometry_globals.materials[material_index];
+            material = g_material_records_storage.positions.materials[material_index];
         byte *geometry = (byte *)visible_geometry_get_section_data((short)index_bits, (bool)((entry->render_flags >> 12) & 1), false);
         if (!geometry) continue;
         for (long part = 0; part < *(long *)geometry; ++part)

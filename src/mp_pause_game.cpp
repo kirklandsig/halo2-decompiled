@@ -145,7 +145,7 @@ bool __stdcall mp_pause_game_quit_confirmed(long controller_index)
 	if (!player_slot_is_guest(controller_index) && (alone || player_slots_count_online_accounts() == 1))
 	{
 		session_lobby_begin_leave(controller_index);
-		g_session_lobby_leave_was_chosen = true;
+		g_session_lobby_state.leave_was_chosen = true;
 	}
 	else
 	{

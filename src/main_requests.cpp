@@ -130,7 +130,7 @@ void main_finish_background_work(void)
 		g_cache_copy_globals.result = 2;
 		g_cache_copy_globals.state = 0x11;
 	}
-	async_wait_until_done(&g_saved_game_storage_idle, true);
+	async_wait_until_done(&g_saved_game_storage_globals.is_idle, true);
 }
 /* ---- the main loop's messages to the local players (loading, saving,
    switching structure bsps) ---- */

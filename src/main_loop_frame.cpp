@@ -56,11 +56,7 @@ void main_loop_run_frame(void);
 extern long g_main_map_state;
 extern bool g_main_map_change_pending;
 extern void *g_saved_game_storage_cache;
-#if GAME_BUILD // a field of the saved preferences in the whole game
 #include "saved_preferences.h"
-#else
-extern bool g_global_preferences_dirty;
-#endif
 extern bool g_main_loop_suspended;
 extern bool g_network_subsystems_running;
 extern c_packet_link *g_network_packet_transport;
@@ -103,12 +99,12 @@ void main_loop_run_frame(void)
 		main_perform_profile_save();
 	input_update_all();
 	input_apply_layouts();
-	if (g_saved_game_storage_initialized && g_saved_game_storage_cache && (g_saved_game_storage_refresh_flags & 1))
+	if (g_saved_game_storage_globals.is_initialized && g_saved_game_storage_cache && (g_saved_game_storage_globals.refresh_flags & 1))
 	{
 		saved_game_storage_list_files(0, (s_saved_game_directory_list *)((byte *)g_saved_game_storage_cache + 0xbef8));
-		g_saved_game_storage_refresh_flags &= ~1;
+		g_saved_game_storage_globals.refresh_flags &= ~1;
 	}
-	if (g_global_preferences_dirty)
+	if (global_preferences_globals.dirty)
 		global_preferences_write_if_changed();
 	font_cache_update();
 	async_globals.tasks_added = async_count_pending_tasks();

@@ -241,11 +241,11 @@ void first_person_geometry_reset(void)
 	long j = 0;
 	g_first_person_geometry_count = j;
 	for (long i = 0; i < 16; ++i)
-		g_first_person_light_records[7].values[i] = NONE;
+		((s_index_cache *)&g_first_person_light_cache.records.blocks[1].index)[7].values[i] = NONE;
 	for (; j < 8; ++j)
 	{
-		g_first_person_light_records[j].index = NONE;
-		g_first_person_light_records[j].count = 0;
+		((s_index_cache *)&g_first_person_light_cache.records.blocks[1].index)[j].index = NONE;
+		((s_index_cache *)&g_first_person_light_cache.records.blocks[1].index)[j].count = 0;
 	}
 	g_first_person_light_count = 0;
 }
@@ -705,19 +705,19 @@ point3f *placement_unpack_position(dword a, dword b, dword c, point3f *out)
 // @retail 0x2cb30
 void visible_geometry_reset(void)
 {
-	if (!g_visible_geometry_globals.state->active)
+	if (!g_material_records_storage.positions.state->active)
 	{
 		s_visible_geometry_depth_group empty = {};
-		g_visible_geometry_globals.previous = 0;
-		g_visible_geometry_globals.current = 0;
-		g_visible_geometry_globals.count = 0;
-		g_visible_geometry_globals.entries[0] = empty;
+		g_material_records_storage.positions.previous = 0;
+		g_material_records_storage.positions.current = 0;
+		g_material_records_storage.positions.count = 0;
+		g_material_records_storage.positions.entries[0] = empty;
 		// Retail's forward copy propagates the cleared first entry through the array.
-		memcpy(g_visible_geometry_globals.entries + 1, g_visible_geometry_globals.entries, sizeof(g_visible_geometry_globals.entries) - sizeof(g_visible_geometry_globals.entries[0]));
-		g_visible_geometry_globals.entry_count = 0;
+		memcpy(g_material_records_storage.positions.entries + 1, g_material_records_storage.positions.entries, sizeof(g_material_records_storage.positions.entries) - sizeof(g_material_records_storage.positions.entries[0]));
+		g_material_records_storage.positions.entry_count = 0;
 	}
 	else
-		g_visible_geometry_globals.current = g_visible_geometry_globals.previous;
+		g_material_records_storage.positions.current = g_material_records_storage.positions.previous;
 }
 
 
@@ -726,7 +726,7 @@ void visible_geometry_reset(void)
 // @retail 0x44940
 void *visible_geometry_get_section_info(short index, bool instance)
 {
-	s_visible_geometry_entry *entry = &g_visible_geometry_entries[index];
+	s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[index];
 	if (entry->tag != NONE)
 	{
 		byte *definition = g_tag_instances[entry->tag & 0xffff].bytes;
@@ -748,7 +748,7 @@ __declspec(noinline) void *visible_geometry_get_section_data(short index, bool i
 void *visible_geometry_get_section_data(short index, bool instance, bool load)
 {
 	bool const *instance_reference = &instance;
-	s_visible_geometry_entry *entry = &g_visible_geometry_entries[index];
+	s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[index];
 	void *result = NULL;
 	if (entry->tag != NONE)
 	{
@@ -791,7 +791,7 @@ void visible_geometry_mark_subparts(short index, bool ranges, s_geometry_visibil
 {
 	short const *index_reference = &index;
 	byte *geometry = visible_entry_geometry(*index_reference);
-	s_visible_geometry_entry *entry = &g_visible_geometry_entries[*index_reference];
+	s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[*index_reference];
 	dword *mask = *(dword **)(entry->draw_context + 4);
 	if (first->count > 0 || second->count > 0)
 		entry->render_flags |= 1;
@@ -833,7 +833,7 @@ void visible_geometry_mark_parts(short index, bool ranges, s_geometry_visibility
 {
 	short const *index_reference = &index;
 	byte *geometry = visible_entry_geometry(*index_reference);
-	s_visible_geometry_entry *entry = &g_visible_geometry_entries[*index_reference];
+	s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[*index_reference];
 	dword *mask = *(dword **)(entry->draw_context + 4);
 	if (first->count > 0 || second->count > 0)
 		entry->render_flags |= 1;
@@ -886,7 +886,7 @@ void visible_geometry_reset(void);
 // @retail 0x2cbc0
 void __stdcall visible_geometry_collect(bool enabled)
 {
-	s_bit_vector_pool *current = (s_bit_vector_pool *)g_visible_geometry_globals.state;
+	s_bit_vector_pool *current = (s_bit_vector_pool *)g_material_records_storage.positions.state;
 	visible_geometry_reset();
 	visibility_submit_clusters(current);
 	visibility_submit_instances(current);
@@ -960,8 +960,8 @@ bool visible_geometry_part_is_visible(dword const *mask, short index, long part_
 {
 	// The render-entry index is passed on the stack in retail.
 	short const *index_reference = &index;
-	dword flags = g_visible_geometry_entries[*index_reference].render_flags;
-	s_visible_geometry_entry *entry = &g_visible_geometry_entries[*index_reference];
+	dword flags = g_material_records_storage.visible_geometry_entries[*index_reference].render_flags;
+	s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[*index_reference];
 	bool result = true;
 	if (flags & 0x40)
 	{
@@ -1470,9 +1470,6 @@ void __stdcall decal_layer_set_render_state(long mode);
 
 struct s_masked_list;
 typedef void (__stdcall *masked_list_proc)(long value, short mask);
-#if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
-extern dword g_render_state_solid_offset_enabled;
-#endif
 void masked_list_iterate(s_masked_list const *list, long mask, masked_list_proc proc);
 
 // Draws the decals of one layer in all visible clusters.
@@ -1480,8 +1477,8 @@ void masked_list_iterate(s_masked_list const *list, long mask, masked_list_proc 
 void decals_draw_layer(long mode)
 {
     decal_layer_set_render_state(mode);
-    masked_list_iterate(g_visibility_cluster_list, 0xffff, decals_draw_cluster);
-    g_render_state_solid_offset_enabled = 0;
+    masked_list_iterate(g_visibility_camera_query.legacy_lists.visible, 0xffff, decals_draw_cluster);
+    g_render_state_cache[81] = 0;
     D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 0);
 }
 

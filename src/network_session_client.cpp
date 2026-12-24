@@ -130,7 +130,7 @@ bool c_session_client::session_client_add_request(long a, s_session_remote *remo
 	bool result = false;
 	if (request_count < 30)
 	{
-		s_allocator_globals *globals = g_network_heap_allocator;
+		s_allocator_globals *globals = g_network_heap.allocator;
 		s_session_request *request = (s_session_request *)globals->allocator->allocate(sizeof(s_session_request), 0, 0);
 		if (!request)
 		{
@@ -169,8 +169,8 @@ void session_client_remove_request(c_session_client *client, s_session_request *
 	{
 		*link = (*link)->next;
 		long info;
-		g_network_heap_allocator->allocator->get_info(request, &info);
-		join_request_release_memory(g_network_heap_allocator, request);
+		g_network_heap.allocator->allocator->get_info(request, &info);
+		join_request_release_memory(g_network_heap.allocator, request);
 		client->request_count--;
 	}
 }

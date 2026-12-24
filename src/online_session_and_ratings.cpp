@@ -148,7 +148,7 @@ void session_listing_unregister(c_helper_a *helper)
 			online_task_close(helper->update_task_index);
 			helper->update_task_index = NONE;
 		}
-		s_xnet_registry_entry *entry = &g_transport_key_registry[helper->security_key_index];
+		s_xnet_registry_entry *entry = &(*(s_xnet_registry_entry (*)[8])g_transport_and_bandwidth_globals.key_registry)[helper->security_key_index];
 		if (entry->valid)
 		{
 			XNetUnregisterKey(&entry->kid);
@@ -492,15 +492,15 @@ long __stdcall matchmaking_rating_player_change(const s_match_player_rating_coll
 // @retail 0x73dc0
 void online_round_end(long value)
 {
-	if (g_online_round_state.state)
+	if (((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->state)
 	{
-		if (g_online_round_state.task != NONE)
+		if (((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->task != NONE)
 		{
-			online_task_close(g_online_round_state.task);
-			g_online_round_state.task = NONE;
+			online_task_close(((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->task);
+			((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->task = NONE;
 		}
-		g_online_round_state.state = 0;
-		g_online_round_state.end_reason = value;
+		((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->state = 0;
+		((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->end_reason = value;
 	}
 }
 
@@ -531,15 +531,15 @@ long __stdcall online_round_get_status(long a, long b)
 {
 	const long *a_reference = &a;
 	long result = 0;
-	if (g_online_round_state.results_round_id.a == *a_reference && g_online_round_state.results_round_id.b == b)
+	if (((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->results_round_id.a == *a_reference && ((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->results_round_id.b == b)
 	{
-		switch (g_online_round_state.state)
+		switch (((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->state)
 		{
 		case 1: result = 1; break;
 		case 2: result = 2; break;
 		case 3: result = 3; break;
 		case 0:
-			switch (g_online_round_state.end_reason)
+			switch (((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->end_reason)
 			{
 			case 0: result = 4; break;
 			case 1: result = 5; break;
@@ -560,33 +560,33 @@ long online_round_register(bool free_for_all, XNKID const *session_id, ULONGLONG
 void online_round_begin(const s_session_id *session_id, const s_session_id *round_key,
 	__int64 arg_2, bool free_for_all)
 {
-	if (g_online_round_state.state)
+	if (((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->state)
 	{
-		if (g_online_round_state.task != NONE)
+		if (((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->task != NONE)
 		{
-			online_task_close(g_online_round_state.task);
-			g_online_round_state.task = NONE;
+			online_task_close(((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->task);
+			((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->task = NONE;
 		}
-		g_online_round_state.state = 0;
-		g_online_round_state.end_reason = 4;
+		((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->state = 0;
+		((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->end_reason = 4;
 	}
 	long task = online_round_register(free_for_all, (const XNKID *)session_id,
 		(const ULONGLONG *)round_key, g_network_configuration.round_registration_time);
-	g_online_round_state.session_id = *session_id;
-	memcpy(&g_online_round_state.round_key, round_key, sizeof(g_online_round_state.round_key));
-	g_online_round_state.results_round_id = *(const s_session_id *)&arg_2;
-	g_online_round_state.end_reason = 4;
-	g_online_round_state.extend_time = 0;
-	g_online_round_state.extend_task = NONE;
-	g_online_round_state.should_end_early = false;
-	g_online_round_state.should_skip_statistics = false;
-	g_online_round_state.task = task;
+	((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->session_id = *session_id;
+	memcpy(&((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->round_key, round_key, sizeof(((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->round_key));
+	((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->results_round_id = *(const s_session_id *)&arg_2;
+	((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->end_reason = 4;
+	((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->extend_time = 0;
+	((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->extend_task = NONE;
+	((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->should_end_early = false;
+	((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->should_skip_statistics = false;
+	((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->task = task;
 	if (task != NONE)
-		g_online_round_state.state = 1;
+		((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->state = 1;
 	else
 	{
-		g_online_round_state.state = 0;
-		g_online_round_state.end_reason = 1;
+		((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->state = 0;
+		((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->end_reason = 1;
 	}
 }
 
@@ -912,7 +912,7 @@ void session_listing_update_probe_reply(c_helper_a *helper)
 	byte data[0x3fc];
 	if (helper->listening && !helper->ba)
 	{
-		if (g_qos_attempts_available)
+		if (g_transport_and_bandwidth_globals.are_qos_attempts_available)
 			XNetQosListen(&helper->info.session_id, NULL, 0, 0, 16);
 		helper->listening = false;
 	}
@@ -921,9 +921,9 @@ void session_listing_update_probe_reply(c_helper_a *helper)
 		if (!helper->listening)
 		{
 			helper->listen_time = 0;
-			if (g_qos_attempts_available && XNetQosListen(&helper->info.session_id, NULL, 0, 0, 1) == 0)
+			if (g_transport_and_bandwidth_globals.are_qos_attempts_available && XNetQosListen(&helper->info.session_id, NULL, 0, 0, 1) == 0)
 			{
-				if (g_qos_attempts_available)
+				if (g_transport_and_bandwidth_globals.are_qos_attempts_available)
 					XNetQosListen(&helper->info.session_id, NULL, 0, 0, 5);
 				helper->listening = true;
 			}
@@ -934,10 +934,10 @@ void session_listing_update_probe_reply(c_helper_a *helper)
 		if (!last || (long)(g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount()) - last >= g_network_configuration.probe_reply_update_time)
 		{
 			long size = helper->v5(sizeof(data), data);
-			if (g_qos_attempts_available)
+			if (g_transport_and_bandwidth_globals.are_qos_attempts_available)
 				XNetQosListen(&helper->info.session_id, size > 0 ? data : NULL, size, 0, 5);
 			long rate = helper->v6();
-			if (g_qos_attempts_available)
+			if (g_transport_and_bandwidth_globals.are_qos_attempts_available)
 				XNetQosListen(&helper->info.session_id, NULL, 0, rate, 9);
 			helper->listen_time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 		}
@@ -1280,7 +1280,7 @@ void __stdcall online_round_build_statistics(s_match_player_rating_collection *c
                 }
                 s_rating_summary summary = { 0 };
                 summary.values[0] = game_results_find_host_machine((byte *)collection);
-                summary.values[1] = game_results_find_machine((s_address_table *)collection, g_transport_hardware_address);
+                summary.values[1] = game_results_find_machine((s_address_table *)collection, g_transport_and_bandwidth_globals.hardware_address);
                 summary.values[2] = key;
                 summary.session = *(const ULONGLONG *)((byte *)collection + 0x130);
                 const XUID *identity = (const XUID *)((const byte *)player + 2);
@@ -1733,13 +1733,13 @@ void online_round_report_results(byte *results)
     if (results)
     {
         s_surface_description *variant = matchmaking_hopper_get(*(long *)(results + 4));
-        if (!variant || g_online_round_state.results_round_id.a != *(long *)(results + 0x130) ||
-            g_online_round_state.results_round_id.b != *(long *)(results + 0x134))
+        if (!variant || ((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->results_round_id.a != *(long *)(results + 0x130) ||
+            ((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->results_round_id.b != *(long *)(results + 0x134))
             valid = false;
         for (long i = 0; i < 16 && valid; i++) {}
         if (valid)
         {
-            long local = game_results_find_machine((s_address_table *)results, g_transport_hardware_address);
+            long local = game_results_find_machine((s_address_table *)results, g_transport_and_bandwidth_globals.hardware_address);
             if (local == NONE) valid = false;
             else if (!results[2]) local_host = local == game_results_find_host_machine(results);
         }
@@ -1754,12 +1754,12 @@ void online_round_report_results(byte *results)
         count = batch->operation_count;
         procedures = (const XONLINE_STAT_PROC *)batch->operations;
     }
-    long task = online_round_report((const XNKID *)&g_online_round_state.session_id, (const ULONGLONG *)&g_online_round_state.round_key,
-        count, procedures, local_host, g_online_round_state.should_skip_statistics);
+    long task = online_round_report((const XNKID *)&((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->session_id, (const ULONGLONG *)&((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->round_key,
+        count, procedures, local_host, ((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->should_skip_statistics);
     if (task != NONE)
     {
-        g_online_round_state.task = task;
-        g_online_round_state.state = 3;
+        ((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->task = task;
+        ((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->state = 3;
     }
     else
         online_round_end(2);
@@ -1778,12 +1778,12 @@ void online_round_update(void)
     {
     case 1:
     {
-        if (g_online_round_state.state == 2 && g_online_round_state.should_end_early)
+        if (((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->state == 2 && ((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->should_end_early)
             online_round_report_results(NULL);
-        if (g_online_round_state.state == 3 || g_online_round_state.state == 1)
+        if (((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->state == 3 || ((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->state == 1)
         {
-            long state = g_online_round_state.state;
-            long task = g_online_round_state.task;
+            long state = ((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->state;
+            long task = ((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->task;
             long status = online_task_poll(task);
             if (status < 0)
                 goto poll_failed;
@@ -1794,18 +1794,18 @@ void online_round_update(void)
                     switch (state)
                     {
                     case 1:
-                        g_online_round_state.state = 2;
-                        g_online_round_state.extend_time = network_clock_now();
+                        ((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->state = 2;
+                        ((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->extend_time = network_clock_now();
                     default:
                         /* an unknown state still drops the pending task */
-                        online_task_close(g_online_round_state.task);
-                        g_online_round_state.task = NONE;
+                        online_task_close(((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->task);
+                        ((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->task = NONE;
                         break;
                     case 3:
-                        g_online_round_state.state = 0;
-                        g_online_round_state.end_reason = 0;
-                        online_task_close(g_online_round_state.task);
-                        g_online_round_state.task = NONE;
+                        ((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->state = 0;
+                        ((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->end_reason = 0;
+                        online_task_close(((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->task);
+                        ((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->task = NONE;
                         break;
                     }
                 }
@@ -1813,8 +1813,8 @@ void online_round_update(void)
                 {
                 poll_failed:
                     online_task_close(task);
-                    g_online_round_state.task = NONE;
-                    switch (g_online_round_state.state)
+                    ((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->task = NONE;
+                    switch (((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->state)
                     {
                     case 1: online_round_end(1); break;
                     case 3: online_round_end(2); break;
@@ -1822,20 +1822,20 @@ void online_round_update(void)
                 }
             }
         }
-        if (g_online_round_state.state == 2)
+        if (((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->state == 2)
         {
-            long task = g_online_round_state.extend_task;
+            long task = ((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->extend_task;
             if (task == NONE)
             {
                 long interval = g_network_configuration.round_registration_time * 1000 / 3;
-                long last = g_online_round_state.extend_time;
+                long last = ((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->extend_time;
                 if (query_time_now() - last >= interval)
                 {
                     word seconds = (word)g_network_configuration.round_registration_time;
-                    long created = online_round_extend((const XNKID *)&g_online_round_state.session_id,
-                        (const ULONGLONG *)&g_online_round_state.round_key, seconds);
+                    long created = online_round_extend((const XNKID *)&((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->session_id,
+                        (const ULONGLONG *)&((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->round_key, seconds);
                     if (created != NONE)
-                        g_online_round_state.extend_task = created;
+                        ((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->extend_task = created;
                 }
             }
             else
@@ -1855,9 +1855,9 @@ void online_round_update(void)
                         online_round_end(3);
                     time = query_time_now();
                 }
-                g_online_round_state.extend_time = time;
-                online_task_close(g_online_round_state.extend_task);
-                g_online_round_state.extend_task = NONE;
+                ((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->extend_time = time;
+                online_task_close(((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->extend_task);
+                ((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->extend_task = NONE;
             }
         }
         break;

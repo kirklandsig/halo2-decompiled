@@ -221,7 +221,7 @@ void __stdcall session_options_add_local_players(long count, s_session_options *
 		long controller = NONE;
 		for (index = 0; index != NONE; index = controller_index_next(index))
 		{
-			if (g_input_gamepad_handles[(short)index] && !used[index])
+			if (g_input_globals.gamepads[(short)index] && !used[index])
 			{
 				controller = index;
 				break;

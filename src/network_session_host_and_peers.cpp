@@ -403,9 +403,9 @@ void network_session_release_key(c_network_game_session *session)
 {
 	if (session->has_session_key)
 	{
-		if (g_qos_attempts_available)
+		if (g_transport_and_bandwidth_globals.are_qos_attempts_available)
 			XNetQosListen((XNKID *)&session->session_id_low, 0, 0, 0, XNET_QOS_LISTEN_RELEASE);
-		s_xnet_registry_entry *entry = &g_transport_key_registry[session->key_index];
+		s_xnet_registry_entry *entry = &(*(s_xnet_registry_entry (*)[8])g_transport_and_bandwidth_globals.key_registry)[session->key_index];
 		if (entry->valid)
 		{
 			XNetUnregisterKey(&entry->kid);
@@ -427,7 +427,7 @@ void network_session_set_key(c_network_game_session *session, long local, const 
 	*(XNKEY *)session->session_key = *key;
 	session->uses_local_addresses = local;
 	network_observer_set_owner_key(session->observer, session->owner_index, session->key_index, session->session_key, (const s_network_session_id *)&session->session_id_low, local);
-	if (g_qos_attempts_available)
+	if (g_transport_and_bandwidth_globals.are_qos_attempts_available)
 		XNetQosListen((XNKID *)&session->session_id_low, 0, 0, 0, XNET_QOS_LISTEN_ENABLE);
 }
 
@@ -439,7 +439,7 @@ bool network_session_create_key(c_network_game_session *session, long local, lon
 	network_session_release_key(session);
 	if (transport_security_create_key(local, session->key_index, mode == 2))
 	{
-		s_xnet_registry_entry *entry = &g_transport_key_registry[session->key_index];
+		s_xnet_registry_entry *entry = &(*(s_xnet_registry_entry (*)[8])g_transport_and_bandwidth_globals.key_registry)[session->key_index];
 		if (entry->valid)
 		{
 			XNKID kid = entry->kid;
@@ -3234,8 +3234,8 @@ bool __stdcall network_session_host(c_network_game_session *session, long mode, 
 	{
 		if (g_transport_globals.initialized && g_transport_globals.started)
 			transport_title_address_update();
-		*(XNADDR *)&identity = g_transport_title_xnet_address;
-		if (!g_transport_has_own_address)
+		*(XNADDR *)&identity = (*(XNADDR *)g_transport_and_bandwidth_globals.title_xnet_address);
+		if (!g_transport_and_bandwidth_globals.has_own_address)
 			result = false;
 		else if (kid && key)
 		{
@@ -3644,8 +3644,8 @@ bool __stdcall network_session_join(c_network_game_session *session, long mode, 
   network_session_close(existing);
  if (g_transport_globals.initialized && g_transport_globals.started)
   transport_title_address_update();
- XNADDR identity = g_transport_title_xnet_address;
- if (g_transport_has_own_address)
+ XNADDR identity = (*(XNADDR *)g_transport_and_bandwidth_globals.title_xnet_address);
+ if (g_transport_and_bandwidth_globals.has_own_address)
  {
   network_session_release_key(session);
   if (transport_security_register_key(session->key_index, local, false, kid, key))

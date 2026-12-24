@@ -376,8 +376,8 @@ void network_session_interface_set_unknown64(const byte *data, long unknown84)
 	g_network_session_interface_globals.has_qos_result = true;
 	memcpy(g_network_session_interface_globals.connection_probe, data, sizeof(g_network_session_interface_globals.connection_probe));
 	g_network_session_interface_globals.address_translation_mode = unknown84;
-	g_network_session_interface_globals.estimated_bandwidth = g_bandwidth_estimate_rate;
-	g_network_session_interface_globals.maximum_machine_count = g_bandwidth_estimate_player_limit;
+	g_network_session_interface_globals.estimated_bandwidth = g_transport_and_bandwidth_globals.estimated_bandwidth;
+	g_network_session_interface_globals.maximum_machine_count = g_transport_and_bandwidth_globals.player_limit;
 }
 
 // @retail 0x648b0
@@ -1183,8 +1183,8 @@ void network_session_get_member_latency(c_network_game_session *session, s_sessi
 static inline long network_session_time_matches(s_session_id key)
 {
 	long result = 0;
-	if (*(__int64 *)&g_online_round_state.round_key == *(__int64 *)&key)
-		result = online_round_get_status(g_online_round_state.results_round_id.a, g_online_round_state.results_round_id.b);
+	if (*(__int64 *)&((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->round_key == *(__int64 *)&key)
+		result = online_round_get_status(((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->results_round_id.a, ((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->results_round_id.b);
 	return result;
 }
 
@@ -1223,7 +1223,7 @@ static void network_session_interface_update_local_properties(c_network_game_ses
 			properties.downstream_bandwidth = g_network_session_interface_globals.downstream_bandwidth;
 			properties.address_translation_mode = g_network_session_interface_globals.address_translation_mode;
 		}
-		properties.estimated_bandwidth = g_bandwidth_estimate_rate;
+		properties.estimated_bandwidth = g_transport_and_bandwidth_globals.estimated_bandwidth;
 		properties.map_load_status = g_network_session_interface_globals.map_load_status;
 		properties.map_load_percent = g_network_session_interface_globals.map_load_percent;
 		for (long i = 0; i < 16; i++)

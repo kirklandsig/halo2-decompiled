@@ -126,8 +126,8 @@ long c_simulation_event_dispatcher::v0(long index, long a2, long a3, long *count
 				{
 					s_allocator_globals * globals;
 					unsigned long info;
-					g_network_heap_allocator->allocator->get_info(block, &info);
-					globals = g_network_heap_allocator;
+					g_network_heap.allocator->allocator->get_info(block, &info);
+					globals = g_network_heap.allocator;
 					globals->allocator->release(block, NONE);
 					globals->count--;
 				}
@@ -162,8 +162,8 @@ void c_simulation_event_dispatcher::v1(long index, long a2, long a3, s_replicati
 	if (data != 0)
 	{
 		long result;
-		g_network_heap_allocator->allocator->get_info(data, &result);
-		s_allocator_globals *globals = g_network_heap_allocator;
+		g_network_heap.allocator->allocator->get_info(data, &result);
+		s_allocator_globals *globals = g_network_heap.allocator;
 		globals->allocator->release(data, NONE);
 		globals->count--;
 	}
@@ -203,7 +203,7 @@ void c_simulation_event_dispatcher::v4(s_simulation_event_header *a1, s_simulati
 	if (handler->v5(a1, a2))
 	{
 		handler->v6(a1, a2, a4);
-		s_simulation_event_configuration *definition = &g_simulation_event_configuration_table[a1->type];
+		s_simulation_event_configuration *definition = &g_network_configuration.event_definitions[a1->type];
 		real value;
 		if (definition->fixed_priority > 0.0f)
 		{
@@ -252,7 +252,7 @@ void c_simulation_event_dispatcher::v5(s_simulation_event_header *a1, long a2, l
 {
 	c_simulation_event_definition *handler = handlers->handlers[a1->type];
 	long index = handler->v0();
-	handler->v8(a1, a2, g_simulation_event_configuration_table[index].maximum_distance, a3, a4);
+	handler->v8(a1, a2, g_network_configuration.event_definitions[index].maximum_distance, a3, a4);
 }
 
 // @retail 0x8b870
@@ -381,9 +381,9 @@ bool simulation_read_player_motion(s_bitstream *stream, s_z_transform_state *sta
 
 static __forceinline void release_input_block(void *block, long *size)
 {
- if (!g_network_heap_allocator->allocator->get_info(block, size))
+ if (!g_network_heap.allocator->allocator->get_info(block, size))
   *size = NONE;
- s_allocator_globals *globals = g_network_heap_allocator;
+ s_allocator_globals *globals = g_network_heap.allocator;
  globals->allocator->release(block, NONE);
  globals->count--;
 }
@@ -520,7 +520,7 @@ bool __stdcall simulation_world_actor_get_control(s_simulation_world_actor *acto
   }
  }
  if (actor->time != NONE &&
-  (g_game_time_globals->game_time - actor->time) * g_game_time_globals->rate < g_simulation_control_timeout)
+  (g_game_time_globals->game_time - actor->time) * g_game_time_globals->rate < g_network_configuration.control_expiry_time)
  {
   *object_index = actor->unit_index;
   memcpy(output, actor->state, sizeof(actor->state));

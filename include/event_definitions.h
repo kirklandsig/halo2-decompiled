@@ -1,4 +1,5 @@
-#pragma once
+#ifndef EVENT_DEFINITIONS_H
+#define EVENT_DEFINITIONS_H
 
 /* EVENT_DEFINITIONS.H: the simulation event definitions, one 12-slot vtable
    each, deriving from c_event_definition: the unit, vehicle, damage and
@@ -394,3 +395,5 @@ public:
 	virtual bool v10(long a, void *data, s_bitstream *stream);
 	virtual bool v11(long a, long const *entities, long c, void const *data);
 };
+
+#endif

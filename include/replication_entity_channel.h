@@ -37,7 +37,7 @@ inline void allocator_globals_release(s_allocator_globals *globals, void *block)
 /* the same allocation from the shared allocator globals */
 inline void *handle_allocate(long size)
 {
-	return allocator_globals_allocate(g_network_heap_allocator, size);
+	return allocator_globals_allocate(g_network_heap.allocator, size);
 }
 
 /* a 12-byte item of a node: a handle and what is pending for it (1 or 2) */

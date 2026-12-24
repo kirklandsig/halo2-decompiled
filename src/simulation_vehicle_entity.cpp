@@ -131,7 +131,7 @@ bool c_object_type_definition::v13(long a, s_entity_info *info, s_bitstream *str
 void c_vehicle_type::v10(s_creation_request *request, long parameter, long size, char *buffer)
 {
 	real relevance = -1.0f;
-	s_creation_weight *entry = &g_simulation_entity_priority_table[request->definition_index];
+	s_creation_weight *entry = &g_network_configuration.creation_weights[request->definition_index];
 
 	if (!(entry->weight > g_math_real_zero))
 		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);

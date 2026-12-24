@@ -1,4 +1,5 @@
-#pragma once
+#ifndef SYSTEM_LINK_GLOBALS_H
+#define SYSTEM_LINK_GLOBALS_H
 
 /* the network globals block at 0x4d8ea8: set by the network initialize,
    cleared by the network dispose; the system link globals (0x4d8eb4) sit
@@ -14,3 +15,5 @@ struct s_network_link_globals
 	void *search_results;
 };
 extern s_network_link_globals g_network_link_globals;
+
+#endif

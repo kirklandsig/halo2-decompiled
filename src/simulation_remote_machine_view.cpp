@@ -256,7 +256,7 @@ void simulation_view_baseline_set_active(s_simulation_view_baseline *baseline, b
 			long *sequence = &baseline->sequence;
 			memset(&baseline->state, 0, sizeof(baseline->state));
 			*sequence = 0;
-			g_game_results_received_from_host = true;
+			g_game_results.is_receiving_from_host = true;
 			baseline->is_receiving_results = true;
 		}
 	}
@@ -266,7 +266,7 @@ void simulation_view_baseline_set_active(s_simulation_view_baseline *baseline, b
 			baseline->active = false;
 		if (baseline->is_receiving_results)
 		{
-			g_game_results_received_from_host = false;
+			g_game_results.is_receiving_from_host = false;
 			baseline->is_receiving_results = false;
 		}
 	}
@@ -510,9 +510,9 @@ void simulation_view_baseline_send(s_simulation_view_baseline *baseline)
 // @retail 0x86bc0
 void simulation_view_baseline_update(s_simulation_view_baseline *baseline)
 {
-	if ((baseline->view->type == 3 || baseline->view->type == 4) && simulation_view_is_established(baseline->view) && baseline->active && g_game_results_enabled)
+	if ((baseline->view->type == 3 || baseline->view->type == 4) && simulation_view_is_established(baseline->view) && baseline->active && g_game_results.enabled)
 	{
-		if (baseline->time == NONE || !baseline->state.is_final && g_game_results_final || network_clock_elapsed(baseline->time) > g_network_configuration.results_update_time)
+		if (baseline->time == NONE || !baseline->state.is_final && g_game_results.final || network_clock_elapsed(baseline->time) > g_network_configuration.results_update_time)
 		{
 			c_simulation_view *view = baseline->view;
 			if (!view->channel_ready())

@@ -122,10 +122,10 @@ bool network_session_request_mode_acknowledge(c_network_game_session *session);
 
 static inline void session_tracking_changed(void)
 {
-	if (g_online_round_state.state)
+	if (((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->state)
 	{
-		g_online_round_state.should_end_early = true;
-		g_online_round_state.should_skip_statistics = true;
+		((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->should_end_early = true;
+		((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->should_skip_statistics = true;
 	}
 }
 
@@ -186,9 +186,9 @@ bool network_session_manager_session_unready(void)
 // @retail 0x598f0
 void network_session_check_tracking(c_network_game_session *session)
 {
-	if (g_online_round_state.state)
+	if (((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->state)
 	{
-		if (!memcmp(&g_online_round_state.session_id, network_session_get_id(session), sizeof(s_session_id)))
+		if (!memcmp(&((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->session_id, network_session_get_id(session), sizeof(s_session_id)))
 			session_tracking_changed();
 	}
 }
@@ -200,7 +200,7 @@ void session_owner_update(s_session_owner_view *owner);
 void session_listing_store_id(c_helper_a *helper);
 c_network_game_session *network_session_manager_find_session(s_network_session_list *manager, s_session_id const *id);
 
-/* retail reads g_online_round_state.state again after the session lookup and before it sets the flags: the round state is one object
+/* Retail reads the round state again after the session lookup and before it sets the flags. The round state is one object
    (online_round_state.h) whose session id member's address the lookup (0x75800) receives, so the compiler cannot
    prove that the call leaves the object unchanged. */
 // Roasted-Codes (#1527 comment, 2026-11-26; fast reduced-image scores): the tracking globals defined in
@@ -214,13 +214,13 @@ void network_session_manager_update(void)
 		((c_helper_a *)&g_session_searches.search_a)->c_helper_a::v2();
 		((c_helper_a *)&g_session_searches.search_b)->c_helper_a::v2();
 		session_listing_store_id((c_helper_a *)&g_session_searches.search_b);
-		if (g_online_round_state.state && !network_session_manager_find_session(
-			(s_network_session_list *)g_session_lifecycle_state.session_list, &g_online_round_state.session_id))
+		if (((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->state && !network_session_manager_find_session(
+			(s_network_session_list *)g_session_lifecycle_state.session_list, &((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->session_id))
 		{
-			if (g_online_round_state.state)
+			if (((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->state)
 			{
-				g_online_round_state.should_end_early = true;
-				g_online_round_state.should_skip_statistics = false;
+				((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->should_end_early = true;
+				((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->should_skip_statistics = false;
 			}
 		}
 	}

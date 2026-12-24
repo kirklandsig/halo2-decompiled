@@ -752,7 +752,7 @@ void breakable_surface_group_create_entity(long slot)
   {
    s_simulation_world_view *world = (s_simulation_world_view *)g_simulation_shared_game;
    ((c_entry_table *)&world->database->table)->capture_from_game(identifier);
-   if (slot >= 0 && slot < 8) g_breakable_surface_entity_ids[slot] = identifier;
+   if (slot >= 0 && slot < 8) g_breakable_surface_slot_tables.slot_identifiers[slot] = identifier;
   }
  }
 }

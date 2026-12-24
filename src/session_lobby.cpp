@@ -1801,11 +1801,11 @@ void session_lobby_restore_custom_game(void)
 // @retail 0x199a57
 void session_lobby_reset_settings(void)
 {
-	g_window_manager_variant_index = NONE;
-	g_window_manager_campaign_id = NONE;
-	g_window_manager_campaign_map_id = NONE;
-	g_window_manager_campaign_difficulty = 0;
-	g_window_manager_has_variant = false;
+	g_window_manager.selected_variant_index = NONE;
+	g_window_manager.campaign_id = NONE;
+	g_window_manager.campaign_map_id = NONE;
+	g_window_manager.selected_challenge_level = 0;
+	g_window_manager.has_selected_variant = false;
 	if (network_session_manager_is_leader())
 	{
 		session_lobby_set_variant(NULL);
@@ -2422,16 +2422,13 @@ void session_party_return_to_lobby(void)
 long player_slots_get_campaign_level(void);
 s_record_pool *level_get_campaign_list();
 void window_manager_set_campaign_difficulty(long value);
-#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-bool g_campaign_resume_requested;
-#endif
 
 /* picks the campaign map to play: the signed in profile's, at least the
    first one (0x69), and makes it the session's */
 // @retail 0x199a92
 void session_lobby_select_campaign(void)
 {
-	g_window_manager_campaign_id = 1;
+	g_window_manager.campaign_id = 1;
 	if (level_get_campaign_list())
 	{
 		long map_id = player_slots_get_campaign_level();
@@ -2444,9 +2441,9 @@ void session_lobby_select_campaign(void)
 		level = level_find_campaign_scenario(1, map_id);
 		if (level)
 		{
-			g_window_manager_campaign_map_id = level->key1;
-			window_manager_set_campaign_difficulty(g_window_manager_campaign_difficulty);
-			g_campaign_resume_requested = false;
+			g_window_manager.campaign_map_id = level->key1;
+			window_manager_set_campaign_difficulty(g_window_manager.selected_challenge_level);
+			g_window_manager.is_campaign_resume_requested = false;
 			if (network_session_manager_is_leader())
 			{
 				session_lobby_set_map(1, level->key1);

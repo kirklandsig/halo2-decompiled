@@ -192,7 +192,7 @@ real simulation_entity_get_update_relevance(real *relevance_out, s_creation_requ
 	if (period_out)
 		*period_out = -1;
 	short type = request->definition_index;
-	s_update_weight const *weight = (s_update_weight const *)g_simulation_entity_priority_table[type].update;
+	s_update_weight const *weight = (s_update_weight const *)g_network_configuration.creation_weights[type].update;
 	if (weight->fixed_relevance > 0.0f)
 		return weight->fixed_relevance;
 	bool exact = false;

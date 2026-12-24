@@ -26,7 +26,7 @@ void lens_flares_submit_for_view(bool enabled)
 {
 	if (enabled)
 	{
-		masked_list_iterate(g_visibility_light_list, 0xffff, (masked_list_proc)light_submit_lens_flare);
+		masked_list_iterate(g_visibility_camera_query.legacy_lists.filtered, 0xffff, (masked_list_proc)light_submit_lens_flare);
 		sky_queue_light_flares();
 	}
 }

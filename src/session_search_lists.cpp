@@ -281,9 +281,9 @@ bool qos_is_complete(long handle);
 PRIVATE __forceinline s_qos_handle *search_qos_handle(long handle)
 {
 	s_qos_handle *result = NULL;
-	if (g_qos_attempts_available && handle != NONE)
+	if (g_transport_and_bandwidth_globals.are_qos_attempts_available && handle != NONE)
 	{
-		s_record_pool *data = g_qos_attempts;
+		s_record_pool *data = g_transport_and_bandwidth_globals.qos_attempts;
 		long index = handle & 0xffff;
 		if (index < data->high_water_index)
 		{

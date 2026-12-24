@@ -55,9 +55,6 @@ struct s_bit_vector_pool
 
 extern s_bit_vector_pool g_visibility_camera_query;
 
-#define g_visibility_cluster_list (g_visibility_camera_query.legacy_lists.visible)
-#define g_visibility_light_list (g_visibility_camera_query.legacy_lists.filtered)
-
 typedef char assert_visibility_size[(sizeof(s_bit_vector_pool) == 0x2ae0) ? 1 : -1];
 typedef char assert_visibility_visible[(offsetof(s_bit_vector_pool, legacy_lists.visible) == 0xc) ? 1 : -1];
 typedef char assert_visibility_filtered[(offsetof(s_bit_vector_pool, legacy_lists.filtered) == 0x10) ? 1 : -1];

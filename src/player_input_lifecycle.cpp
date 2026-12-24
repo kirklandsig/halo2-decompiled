@@ -41,13 +41,13 @@ void input_gamepad_state_initialize(void)
 	{
 		long const *index_reference = &index;
 		input_preferences_set_defaults(&((s_gamepad_preferences *)g_input_gamepad_globals)[*index_reference]);
-		g_input_gamepad_connected[index] = g_input_gamepad_handles[(short)index] != 0;
+		(g_input_gamepad_globals + 0x1b4)[index] = g_input_globals.gamepads[(short)index] != 0;
 		long next = NONE;
 		if (index >= 0 && index < 3)
 			next = index + 1;
 		index = next;
 	}
 	g_input_gamepad_change_grace_start_time = GetTickCount();
-	g_input_gamepad_initialized = true;
+	g_input_gamepad_globals[0x1b8] = true;
 }
 #pragma inline_depth()

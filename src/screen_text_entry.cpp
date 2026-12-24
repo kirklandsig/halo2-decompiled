@@ -327,9 +327,9 @@ bool c_keyboard_key_widget::v10(s_widget_event *event)
 			keyboard->press_key(button_index);
 			return true;
 		}
-		if (event->param == 1 && (keyboard->type == 7 || keyboard->type == 5) && g_game_variant_edit_file_index != NONE)
+		if (event->param == 1 && (keyboard->type == 7 || keyboard->type == 5) && g_window_manager.edited_variant_file_index != NONE)
 		{
-			saved_game_file_remove_from_storage(g_game_variant_edit_file_index);
+			saved_game_file_remove_from_storage(g_window_manager.edited_variant_file_index);
 		}
 	}
 	return c_ui_widget::v10(event);
@@ -1294,7 +1294,7 @@ bool finish_profile_create(c_virtual_keyboard_screen *keyboard)
 	}
 	else
 	{
-		dialog_show_profile_storage_error(g_saved_game_storage_last_error, keyboard->user_flags);
+		dialog_show_profile_storage_error(g_saved_game_storage_globals.last_error, keyboard->user_flags);
 	}
 	return true;
 }
@@ -1313,7 +1313,7 @@ bool finish_profile_create_1(c_virtual_keyboard_screen *keyboard)
 	}
 	else
 	{
-		dialog_show_profile_storage_error(g_saved_game_storage_last_error, keyboard->user_flags);
+		dialog_show_profile_storage_error(g_saved_game_storage_globals.last_error, keyboard->user_flags);
 	}
 	return true;
 }
@@ -1336,7 +1336,7 @@ bool finish_profile_create_2(c_virtual_keyboard_screen *keyboard)
 	}
 	else
 	{
-		dialog_show_profile_storage_error(g_saved_game_storage_last_error, keyboard->user_flags);
+		dialog_show_profile_storage_error(g_saved_game_storage_globals.last_error, keyboard->user_flags);
 	}
 	return true;
 }
@@ -1356,7 +1356,7 @@ bool finish_profile_create_3(c_virtual_keyboard_screen *keyboard)
 	}
 	else
 	{
-		dialog_show_profile_storage_error(g_saved_game_storage_last_error, keyboard->user_flags);
+		dialog_show_profile_storage_error(g_saved_game_storage_globals.last_error, keyboard->user_flags);
 	}
 	return true;
 }
@@ -1364,14 +1364,14 @@ bool finish_profile_create_3(c_virtual_keyboard_screen *keyboard)
 // @retail 0x238742
 bool finish_profile_rename(c_virtual_keyboard_screen *keyboard)
 {
-	long profile_index = g_profile_edit_state.profile_index;
+	long profile_index = g_window_manager.profile_edit.profile_index;
 	long current;
 	volatile long saved_profile_index = profile_index;
 	long controller_index = keyboard->get_controller_index();
 
 	if (!(bool)(((dword)profile_index >> 21) & 1))
 	{
-		unicode_string_copy(g_profile_edit_state.settings.name, keyboard->string, 0x20);
+		unicode_string_copy(g_window_manager.profile_edit.settings.name, keyboard->string, 0x20);
 	}
 	if (controller_index != NONE)
 	{
@@ -1380,7 +1380,7 @@ bool finish_profile_rename(c_virtual_keyboard_screen *keyboard)
 		long saved_value = saved_profile_index;
 		if (current == saved_value)
 		{
-			global_preferences_set_profile_name(controller_index, (wchar_t const *)g_profile_edit_state.settings.name);
+			global_preferences_set_profile_name(controller_index, (wchar_t const *)g_window_manager.profile_edit.settings.name);
 		}
 	}
 	profile_edit_end();
@@ -1393,9 +1393,9 @@ bool finish_variant_name(c_virtual_keyboard_screen *keyboard)
 	s_screen_parameters parameters;
 
 	parameters.field_c = 0;
-	if (!(bool)(((dword)g_game_variant_edit_file_index >> 21) & 1))
+	if (!(bool)(((dword)g_window_manager.edited_variant_file_index >> 21) & 1))
 	{
-		unicode_string_copy((word *)g_game_variant_edit_buffer.name, keyboard->string, 0x20);
+		unicode_string_copy((word *)g_window_manager.edited_variant.name, keyboard->string, 0x20);
 	}
 	screen_parameters_initialize((s_message *)&parameters, 0, 0, keyboard->user_flags, 5, 4, (long)variant_editing_screen_load);
 	if (parameters.load)
@@ -1408,9 +1408,9 @@ bool finish_variant_name(c_virtual_keyboard_screen *keyboard)
 // @retail 0x2387fe
 bool finish_variant_save(c_virtual_keyboard_screen *keyboard)
 {
-	if (!(bool)(((dword)g_game_variant_edit_file_index >> 21) & 1))
+	if (!(bool)(((dword)g_window_manager.edited_variant_file_index >> 21) & 1))
 	{
-		unicode_string_copy((word *)g_game_variant_edit_buffer.name, keyboard->string, 0x20);
+		unicode_string_copy((word *)g_window_manager.edited_variant.name, keyboard->string, 0x20);
 		game_variant_commit_changes();
 	}
 	return true;

@@ -90,12 +90,7 @@ bool cache_file_read_and_wait(unsigned __int64 location, long size, void *buffer
 bool __stdcall version_is_compatible(char const *version);
 
 /* set when a map fails to load (the main loop shows the error) */
-#if GAME_BUILD // fields of the saved preferences in the whole game
 #include "saved_preferences.h"
-#else
-long g_global_preferences_map_cache_version;
-extern bool g_global_preferences_dirty;
-#endif
 
 /* the scenario tag of the loaded map */
 extern long g_loaded_scenario_datum;
@@ -154,8 +149,8 @@ bool cache_files_load_map(char const *map_name)
 				cache_file_sector_align(cache_file_globals.header.tag_data_size), cache_file_globals.tag_memory);
 			if (!result)
 			{
-				g_global_preferences_map_cache_version = 0;
-				g_global_preferences_dirty = true;
+				global_preferences_globals.current.map_cache_version = 0;
+				global_preferences_globals.dirty = true;
 			}
 			else
 			{
@@ -164,8 +159,8 @@ bool cache_files_load_map(char const *map_name)
 					(byte *)cache_file_globals.tag_memory - cache_file_globals.header.trailing_tag_size + cache_file_globals.header.tag_memory_size);
 				if (!result)
 				{
-					g_global_preferences_map_cache_version = 0;
-					g_global_preferences_dirty = true;
+					global_preferences_globals.current.map_cache_version = 0;
+					global_preferences_globals.dirty = true;
 				}
 				else
 				{
@@ -183,8 +178,8 @@ bool cache_files_load_map(char const *map_name)
 					}
 					else
 					{
-						g_global_preferences_map_cache_version = 0;
-						g_global_preferences_dirty = true;
+						global_preferences_globals.current.map_cache_version = 0;
+						global_preferences_globals.dirty = true;
 					}
 				}
 			}

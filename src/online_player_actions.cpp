@@ -414,7 +414,7 @@ void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_, long controller_
 			else if (mode == 4)
 			{
 			leave:
-				g_session_lobby_leave_was_chosen = true;
+				g_session_lobby_state.leave_was_chosen = true;
 				if (in_this_title)
 				{
 					network_session_manager_leave_session_a(true);
@@ -488,7 +488,7 @@ void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_, long controller_
 		}
 		else
 		{
-			g_session_lobby_leave_was_chosen = true;
+			g_session_lobby_state.leave_was_chosen = true;
 			session_lobby_leave_both(true);
 		}
 	}

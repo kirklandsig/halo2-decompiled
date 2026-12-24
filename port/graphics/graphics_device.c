@@ -283,7 +283,7 @@ static void port_frame_buffers_free(void)
 
 /* the frame buffers the presentation block asks for: render_device_create_basic asks
    for 640 x 480 (format 6, depth 0x2a), render_device_configure for the size of the
-   game's display rectangle (g_render_screen_bounds) and depth 0x2a or 0x2b; an empty
+   game's display rectangle (g_render_display_setup.rects) and depth 0x2a or 0x2b; an empty
    size is taken as 640 x 480, render_device_create_basic's */
 static int port_frame_buffers_create(D3DPRESENT_PARAMETERS const *parameters)
 {

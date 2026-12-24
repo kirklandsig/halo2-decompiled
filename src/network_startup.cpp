@@ -186,7 +186,7 @@ void network_create_subsystems(void)
 			{
 				memset(&g_matchmaking_statistics, 0, 0x70f8);
 				*(bool *)&g_matchmaking_statistics = true;
-				g_online_round_state.task = NONE;
+				((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->task = NONE;
 				if (bandwidth_estimate_initialize(g_network_channel_monitor, &g_network_configuration.sample_trim_fraction))
 				{
 					transport_register_transition_functions((transport_transition_function)network_link_on_transport_startup, (transport_transition_function)network_link_on_transport_shutdown, NULL, NULL);

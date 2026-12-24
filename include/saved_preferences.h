@@ -33,7 +33,8 @@ struct s_global_preferences
 	long map_cache_version;
 	real decaying_level;
 	long decaying_count;
-	byte menu_selections[8];
+	long last_main_menu_item;
+	long last_xbox_live_menu_item;
 };
 
 typedef char assert_preferences_samples[(offsetof(s_global_preferences, bandwidth_samples) == 0x17c) ? 1 : -1];
@@ -56,13 +57,5 @@ struct s_global_preferences_globals
 typedef char assert_current_preferences[(offsetof(s_global_preferences_globals, current) == 8) ? 1 : -1];
 
 extern s_global_preferences_globals global_preferences_globals;
-#if GAME_BUILD
-/* Fields the screens set by their own address: as separate globals they would be second copies that are never saved.
-   In the checker's build four symbols fewer cost 0x24cf66, which depends on the whole program's layout, its match. */
-#define g_global_preferences_dirty (global_preferences_globals.dirty)
-#define g_global_preferences_map_cache_version (global_preferences_globals.current.map_cache_version)
-#define g_main_menu_last_item (*(long *)&global_preferences_globals.current.menu_selections[0])
-#define g_xbox_live_menu_last_item (*(long *)&global_preferences_globals.current.menu_selections[4])
-#endif
 
 #endif

@@ -214,7 +214,7 @@ c_y_menu_recent_players_list::c_y_menu_recent_players_list(word user_flags) :
 
 	data = user_interface_data_new("recent players list", 100, sizeof(s_recent_player_datum));
 	record_pool_activate(data);
-	iterator = g_player_configuration_cache_newest_met;
+	iterator = g_recent_players_file.newest_met_index;
 	for (i = 0; i < 100 && player_configuration_cache_next_recent_player(&player, &iterator); i++)
 	{
 		((s_recent_player_datum *)data->data)[record_pool_allocate(data) & 0xffff].player = player;

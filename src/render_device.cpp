@@ -47,8 +47,8 @@ extern byte *g_render_globals_definition;
 extern byte g_render_shader_state_dirty;
 extern long g_render_main_target_index;
 #if !GAME_BUILD // entries of the render state table in the whole game (render_state_cache.h)
-extern dword g_render_state_cull_mode, g_render_state_color_write_mask, g_render_state_depth_function, g_render_state_depth_mode, g_render_state_depth_bias;
-extern dword g_render_state_depth_write_enabled, g_render_state_stencil_enabled, g_render_state_alpha_blend_enabled, g_render_state_alpha_test_enabled, g_render_state_source_blend;
+extern dword g_render_state_depth_function;
+extern dword g_render_state_depth_write_enabled;
 #endif
 extern dword g_render_state_cache[];
 struct s_render_reset_state;
@@ -122,12 +122,12 @@ void __stdcall lens_flare_capture_mask(short target, real const *bounds)
     sampler_state_write(1, D3DTSS_MAXMIPLEVEL, 0);
     sampler_state_write(1, D3DTSS_COLORSIGN, 0);
     sampler_state_write(1, D3DTSS_ALPHAKILL, 0);
-    g_render_state_cull_mode = 0; D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
-    g_render_state_color_write_mask = 0x1010101; D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
-    g_render_state_alpha_blend_enabled = 0; D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
-    g_render_state_alpha_test_enabled = 0; D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
-    g_render_state_depth_mode = 0; D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
-    g_render_state_depth_bias = 0; D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
+    g_render_state_cache[147] = 0; D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
+    g_render_state_cache[67] = 0x1010101; D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+    g_render_state_cache[59] = 0; D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+    g_render_state_cache[60] = 0; D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+    g_render_state_cache[143] = 0; D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
+    g_render_state_cache[149] = 0; D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
     select_shader_slot_default(1);
     vertex_shader_apply(g_shader_storage.data);
     real constants[32] = {
@@ -2024,16 +2024,13 @@ bool scene_restore_main_target(void)
 }
 
 byte g_light_pass_active;
-#if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
-dword g_render_state_stencil_enabled;
-#endif
 
 // Ends the drawing of a light or shadow: stencil and scissors off, main target and depth range back.
 // @retail 0x4a780
 void light_pass_end(void)
 {
     g_light_pass_active = false;
-    g_render_state_stencil_enabled = 0;
+    g_render_state_cache[144] = 0;
     D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 0);
     D3DDevice_SetScissors(0, FALSE, 0);
     render_depth_planes_apply(0.0f, 0.0f);
@@ -2284,9 +2281,6 @@ struct s_transparent_draw_item
 	point3f position;
 };
 
-#if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
-extern dword g_render_state_stipple_enabled;
-#endif
 extern real g_stipple_opacity;
 void sorted_records_draw_begin(void);
 #include "array_sort.h"
@@ -2738,13 +2732,13 @@ PRIVATE inline void depth_group_get(s_transparent_depth_group const *group, real
 // @retail 0x42760
 void transparent_queue_add_single_groups(long flags)
 {
-    long count = g_depth_groups_storage.count;
+    long count = ((s_depth_groups_storage *)g_material_records_storage.positions.entries)->count;
     long i = 0;
     if (count > 0)
     {
         do
         {
-            s_transparent_depth_group const *entry = &g_depth_groups_storage.entries[i];
+            s_transparent_depth_group const *entry = &((s_depth_groups_storage *)g_material_records_storage.positions.entries)->entries[i];
             if (entry->type == 3)
             {
                 s_transparent_draw_item *record = (s_transparent_draw_item *)cache_record_push();
@@ -3574,7 +3568,7 @@ short __stdcall lens_flare_blur_mask(short first, short second, short count)
 void __stdcall visible_entry_begin_draw(short index, long mode, bool setup)
 {
     /* read from the stack: retail passes index there, and mode in edi */
-    s_visible_geometry_entry *entry = &g_visible_geometry_entries[*(short const volatile *)&index];
+    s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[*(short const volatile *)&index];
     if (entry->draw_context[10] != 0xff)
     {
         real opacity = (real)entry->draw_context[10] * (1.0f / 255.0f);
@@ -3610,7 +3604,7 @@ void __stdcall visible_entry_begin_draw(short index, long mode, bool setup)
 void visible_entry_end_draw(short index, long mode, bool texture_applied)
 {
     /* read from the stack: retail passes index there, and mode in edi */
-    s_visible_geometry_entry *entry = &g_visible_geometry_entries[*(short const volatile *)&index];
+    s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[*(short const volatile *)&index];
     if (entry->draw_context[10] != 0xff)
         apply_stipple_opacity(1.0f);
     if (entry->render_flags & 0x800)
@@ -3886,7 +3880,7 @@ typedef char assert_45ce0_result_size[(sizeof(s_visible_part_info) == 0x2c) ? 1 
 bool visible_part_get_sort_info(short index, byte *out, short part, short transform_index)
 {
     s_visible_part_info *context = (s_visible_part_info *)out;
-    s_visible_geometry_entry *entry = &g_visible_geometry_entries[index];
+    s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[index];
     byte *definition = visible_entry_geometry(index);
     bool visible = false;
     if (definition)
@@ -3988,23 +3982,23 @@ __declspec(noinline) dword __cdecl pack_color4f(color4f const *color);
 // @retail 0x40890
 void screen_flash_draw(void)
 {
-	if (!g_screen_flash_blend_mode) return;
+	if (!g_frame_storage.blend_mode) return;
 	color4f color, inverse;
-	color.alpha = g_screen_flash_amount * g_screen_flash_alpha;
-	color.red = g_screen_flash_amount * g_screen_flash_red;
-	color.green = g_screen_flash_amount * g_screen_flash_green;
-	color.blue = g_screen_flash_amount * g_screen_flash_blue;
+	color.alpha = g_frame_storage.weight * g_frame_storage.tint.alpha;
+	color.red = g_frame_storage.weight * g_frame_storage.tint.red;
+	color.green = g_frame_storage.weight * g_frame_storage.tint.green;
+	color.blue = g_frame_storage.weight * g_frame_storage.tint.blue;
 	inverse.alpha = color.alpha;
-	inverse.red = (1.0f - g_screen_flash_red) * g_screen_flash_amount;
-	inverse.green = (1.0f - g_screen_flash_green) * g_screen_flash_amount;
-	inverse.blue = (1.0f - g_screen_flash_blue) * g_screen_flash_amount;
+	inverse.red = (1.0f - g_frame_storage.tint.red) * g_frame_storage.weight;
+	inverse.green = (1.0f - g_frame_storage.tint.green) * g_frame_storage.weight;
+	inverse.blue = (1.0f - g_frame_storage.tint.blue) * g_frame_storage.weight;
 	dword packed = pack_color4f(&color);
 	dword constant = pack_color4f(&inverse);
 	device_state_write_cached(D3DRS_CULLMODE, 0x901);
 	device_state_write_cached(D3DRS_COLORWRITEENABLE, 0x10101);
 	device_state_write_cached(D3DRS_ALPHABLENDENABLE, 1);
 	dword flash_alpha_sources, rgb_inputs;
-	switch (g_screen_flash_blend_mode)
+	switch (g_frame_storage.blend_mode)
 	{
 	case 1:
 		device_state_write_cached(D3DRS_SRCBLEND, 1);
@@ -4064,9 +4058,9 @@ void screen_flash_draw(void)
 	device_state_write_cached(D3DRS_ZENABLE, 0);
 	device_state_write_cached(D3DRS_ZBIAS, 0);
 	vertex_shader_select_global(13);
-	vertex_shader_apply(g_vertex_shader_binding_cache);
-	short width = g_render_frame_right - g_render_frame_left;
-	short height = g_render_frame_bottom - g_render_frame_top;
+	vertex_shader_apply(g_shader_storage.data);
+	short width = g_frame_storage.right - g_frame_storage.left;
+	short height = g_frame_storage.bottom - g_frame_storage.top;
 	real constants[20] = {
 		2.0f * (1.0f / width), 0.0f, 0.0f, -1.0f - 1.0f / width,
 		0.0f, -2.0f * (1.0f / height), 0.0f, 1.0f + 1.0f / height,
@@ -4085,8 +4079,8 @@ void screen_flash_draw(void)
 	g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0xc;
 	g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1c00;
 	combiner_program_set(&g_render_pixel_shader_definition);
-	width = g_render_frame_right - g_render_frame_left;
-	height = g_render_frame_bottom - g_render_frame_top;
+	width = g_frame_storage.right - g_frame_storage.left;
+	height = g_frame_storage.bottom - g_frame_storage.top;
 	texture_stages_apply();
 	D3DDevice_Begin(D3DPT_TRIANGLEFAN);
 	D3DDevice_SetVertexData2s(0, 0, 0);
@@ -4177,14 +4171,14 @@ void __stdcall transparent_objects_render(void *payload);
 // @retail 0x420a0
 void transparent_queue_add_merged_groups(void)
 {
-    long count = g_depth_groups_storage.count;
+    long count = ((s_depth_groups_storage *)g_material_records_storage.positions.entries)->count;
     dword used[1] = { 0 };
     long i = 0;
     if (count > 0)
     {
         do
         {
-            s_transparent_depth_group const *entry = &g_depth_groups_storage.entries[i];
+            s_transparent_depth_group const *entry = &((s_depth_groups_storage *)g_material_records_storage.positions.entries)->entries[i];
             if (entry->type == 1 && !(used[i >> 5] & (1 << (i & 31))))
             {
                 s_transparent_draw_item *record = (s_transparent_draw_item *)cache_record_push();
@@ -4208,13 +4202,13 @@ void transparent_queue_add_merged_groups(void)
                     {
                         if (used[j >> 5] & (1 << (j & 31)))
                             continue;
-                        s_transparent_depth_group const *candidate = &g_depth_groups_storage.entries[j];
+                        s_transparent_depth_group const *candidate = &((s_depth_groups_storage *)g_material_records_storage.positions.entries)->entries[j];
                         point3f candidate_position = candidate->position;
                         box2f candidate_bounds = *(box2f const *)candidate->projected_rectangle;
                         bool overlaps = false;
                         for (long k = 0; k < selected; ++k)
                         {
-                            s_transparent_depth_group const *other = &g_depth_groups_storage.entries[(signed char)indices[k]];
+                            s_transparent_depth_group const *other = &((s_depth_groups_storage *)g_material_records_storage.positions.entries)->entries[(signed char)indices[k]];
                             box2f previous = *(box2f const *)other->projected_rectangle;
                             if (candidate_bounds.x1 > previous.x0 && candidate_bounds.y1 > previous.y0 &&
                                 previous.x1 > candidate_bounds.x0 && previous.y1 > candidate_bounds.y0)
@@ -4249,9 +4243,7 @@ void transparent_queue_add_merged_groups(void)
 }
 
 #if !GAME_BUILD // entries of the render state table in the whole game (render_state_cache.h)
-extern dword g_render_state_cull_mode, g_render_state_color_write_mask, g_render_state_depth_bias;
-extern dword g_render_state_alpha_blend_enabled, g_render_state_source_blend, g_render_state_destination_blend;
-dword g_render_state_depth_mode, g_render_state_depth_function, g_render_state_depth_write_enabled, g_render_state_alpha_test_enabled;
+dword g_render_state_depth_function, g_render_state_depth_write_enabled;
 #endif
 void immediate_vertex_set_color(real const *color);
 // Sets the render states, vertex format and pixel shader for sprites from flags and two modes.
@@ -4382,9 +4374,6 @@ void sprite_set_render_states(word flags, long format, long mode)
 }
 
 byte g_sprite_render_state_dirty = true;
-#if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
-extern dword g_render_state_blend_operation;
-#endif
 
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
@@ -4395,7 +4384,7 @@ void sprite_set_default_states(void)
     if (g_sprite_render_state_dirty)
     {
         sprite_set_render_states(2, 0, 6);
-        g_render_state_alpha_test_enabled = 0;
+        g_render_state_cache[60] = 0;
         /* alpha test off and stage 0's colour sign cleared, written out: the
            barrier keeps the stage's two dirty-flag updates apart */
         D3DDevice_SetRenderState_Simple(D3DSIMPLERENDERSTATEENCODE[D3DRS_ALPHATESTENABLE], 0);
@@ -4404,13 +4393,13 @@ void sprite_set_default_states(void)
         D3D__RenderState[D3DRS_ALPHATESTENABLE] = 0;
         D3D__TextureState[0][D3DTSS_COLORSIGN] = 0;
         D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 0);
-        g_render_state_alpha_blend_enabled = 1;
+        g_render_state_cache[59] = 1;
         D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
-        g_render_state_source_blend = D3DBLEND_ONE;
+        g_render_state_cache[62] = D3DBLEND_ONE;
         D3DDevice_SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
-        g_render_state_destination_blend = D3DBLEND_INVSRCALPHA;
+        g_render_state_cache[63] = D3DBLEND_INVSRCALPHA;
         D3DDevice_SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
-        g_render_state_blend_operation = D3DBLENDOP_ADD;
+        g_render_state_cache[74] = D3DBLENDOP_ADD;
         D3DDevice_SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
         memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
         g_render_pixel_shader_definition.PSTextureModes = 1;
@@ -4770,7 +4759,7 @@ bool __stdcall shader_draw_to_target(long tag, long stage, long wanted_pass, lon
                             vertex_shader_load((s_shader_cache *)g_shader_storage.data, lookup.program, 0);
                             vertex_shader_apply(g_shader_storage.data);
                             texture_stages_apply();
-                            g_render_state_cull_mode = 0;
+                            g_render_state_cache[147] = 0;
                             D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
                             if (copy) render_target_fill_levels(target);
                             else surface_select_with_viewport((short)target, 0, false);
@@ -4832,26 +4821,22 @@ void shader_update_render_textures(long tag, long stage)
 
 extern real g_render_detail_scale;
 
-#if !GAME_BUILD // entries of the render state table in the whole game (render_state_cache.h)
-extern dword g_render_state_solid_offset_enabled, g_render_state_polygon_offset, g_render_state_polygon_offset_slope;
-#endif
-
 // Applies a shader pass for a part of a visible entry, scaled by its size on screen.
 // @retail 0x4d9c0
 void visible_part_apply_shader(byte const *source, long tag, byte value, short index,
     long first, long second, long third, long fourth)
 {
-    s_visible_geometry_entry *entry = &g_visible_geometry_entries[index];
+    s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[index];
     real scale = value * *(real const *)(source + 0x2c) * g_render_detail_scale * 4.0f;
     if (tag == 10)
     {
-        g_render_state_solid_offset_enabled = 1;
+        g_render_state_cache[81] = 1;
         D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 1);
         real offset = 550.0f;
-        g_render_state_polygon_offset = *(dword *)&offset;
+        g_render_state_cache[78] = *(dword *)&offset;
         D3DDevice_SetRenderState(D3DRS_POLYGONOFFSETZOFFSET, *(dword *)&offset);
         real slope = 2.0f;
-        g_render_state_polygon_offset_slope = *(dword *)&slope;
+        g_render_state_cache[77] = *(dword *)&slope;
         D3DDevice_SetRenderState(D3DRS_POLYGONOFFSETZSLOPESCALE, *(dword *)&slope);
     }
     shader_inputs_set_context(*(void **)entry->draw_context);
@@ -5136,9 +5121,6 @@ vector3f *vector3f_get_any_perpendicular(vector3f const *vector, vector3f *perpe
 void matrix4x3_from_euler_angles(real first, real second, real third, transform4x3f *out);
 extern real const g_real_math_two_pi;
 real g_placement_full_turn_radians = g_real_math_two_pi;
-#if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
-dword g_render_state_two_sided_lighting;
-#endif
 struct s_placement_instance
 {
     dword packed;
@@ -5921,9 +5903,6 @@ void c_text_string::text_draw_string_keep_states(short_rectangle2d const *bounds
 
 s_render_frame_parameters g_frame_parameters;
 extern dword g_render_default_near_clip, g_render_default_far_clip;
-#if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
-dword g_render_state_dxt1_noise_enabled;
-#endif
 real g_fog_gamma_weight, g_fog_gamma;
 real g_render_current_gamma = 1.0f;
 byte g_485a45, g_object_shadows_rendering;
@@ -5958,7 +5937,7 @@ void frame_apply_parameters(s_render_frame_parameters const *parameters)
         frame_buffers_create();
         g_frame_buffers_need_rebuild = false;
     }
-    g_render_state_dxt1_noise_enabled = 0;
+    g_render_state_cache[159] = 0;
     D3DDevice_SetRenderState(D3DRS_DXT1NOISEENABLE, 0);
     real gamma = g_timed_effect_globals->screen_gamma;
     if (g_fog_gamma_weight > 0.0f && g_frame_storage.left == 0 && g_frame_storage.top == 0 &&
@@ -6155,20 +6134,20 @@ bool visible_geometry_part_is_visible(dword const *mask, short index, long part_
 // @retail 0x44ac0
 void __stdcall visible_entries_queue_marked_parts(long group, dword selection_mask, long level)
 {
-    long end = g_visible_geometry_globals.previous;
-    if (group) end = g_visible_geometry_globals.current;
+    long end = g_material_records_storage.positions.previous;
+    if (group) end = g_material_records_storage.positions.current;
     end = (word)end;
     long begin;
-    if (!group) begin = 0; else begin = (word)g_visible_geometry_globals.previous;
+    if (!group) begin = 0; else begin = (word)g_material_records_storage.positions.previous;
     for (long index = begin; index < end; ++index)
     {
-        s_visible_geometry_entry *entry = &g_visible_geometry_entries[(short)index];
+        s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[(short)index];
         if (entry->render_flags & 0x400)
         {
             if (!group)
             {
                 if (g_first_person_geometry_count < 32)
-                    ((word *)g_first_person_light_records[7].values)[g_first_person_geometry_count++] = (word)index;
+                    ((word *)((s_index_cache *)&g_first_person_light_cache.records.blocks[1].index)[7].values)[g_first_person_geometry_count++] = (word)index;
             }
             else
             {
@@ -6184,11 +6163,11 @@ void __stdcall visible_entries_queue_marked_parts(long group, dword selection_ma
         if (!((entry->render_flags & selection_mask) & 0x1fffff) ||
             ((entry->flags >> 4) & 0x1f) != level || !(entry->render_flags & 1) ||
             entry->draw_context[0xa] <= 0u) continue;
-        byte weight = g_visible_geometry_globals.weights[index];
+        byte weight = g_material_records_storage.positions.weights[index];
         long transform_index = entry->flags & 0xf;
-        byte material_index = g_visible_geometry_globals.material_indices[(short)index];
+        byte material_index = g_material_records_storage.positions.material_indices[(short)index];
         long material = NONE;
-        if (material_index != 0xff) material = g_visible_geometry_globals.materials[material_index];
+        if (material_index != 0xff) material = g_material_records_storage.positions.materials[material_index];
         byte *geometry = (byte *)visible_geometry_get_section_data((short)index, (bool)((entry->render_flags >> 12) & 1), false);
         if (!geometry) continue;
         for (long part = 0; part < *(long *)geometry; ++part)
@@ -6207,10 +6186,6 @@ void __stdcall visible_entries_queue_marked_parts(long group, dword selection_ma
     }
 }
 
-
-#if !GAME_BUILD // entries of the render state table in the whole game (render_state_cache.h)
-extern dword g_render_state_destination_blend, g_render_state_blend_operation;
-#endif
 extern byte g_lens_flare_depth_test_enabled;
 struct s_saved_lens_flare { long tag; point3f position; };
 /* the saved records and their count: one block, the count right behind the four records */
@@ -6233,17 +6208,17 @@ void lens_flares_render_additive()
     surface_select_with_viewport(g_frame_storage.mode, 0, true);
     render_state_set_stencil_mode(0);
     apply_stipple_opacity(1.0f);
-    g_render_state_cull_mode = 0; D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
-    g_render_state_color_write_mask = 0x10101; D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x10101);
-    g_render_state_alpha_blend_enabled = 1; D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
-    g_render_state_source_blend = 0x302; D3DDevice_SetRenderState(D3DRS_SRCBLEND, 0x302);
-    g_render_state_destination_blend = 1; D3DDevice_SetRenderState(D3DRS_DESTBLEND, 1);
-    g_render_state_blend_operation = 0x8006; D3DDevice_SetRenderState(D3DRS_BLENDOP, 0x8006);
-    g_render_state_alpha_test_enabled = 0; D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+    g_render_state_cache[147] = 0; D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
+    g_render_state_cache[67] = 0x10101; D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x10101);
+    g_render_state_cache[59] = 1; D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
+    g_render_state_cache[62] = 0x302; D3DDevice_SetRenderState(D3DRS_SRCBLEND, 0x302);
+    g_render_state_cache[63] = 1; D3DDevice_SetRenderState(D3DRS_DESTBLEND, 1);
+    g_render_state_cache[74] = 0x8006; D3DDevice_SetRenderState(D3DRS_BLENDOP, 0x8006);
+    g_render_state_cache[60] = 0; D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
     g_render_state_cache[D3DRS_ZENABLE] = 0; D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
     g_render_state_depth_function = 0x203; D3DDevice_SetRenderState(D3DRS_ZFUNC, 0x203);
     g_render_state_depth_write_enabled = 0; D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 0);
-    g_render_state_depth_bias = 0; D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
+    g_render_state_cache[149] = 0; D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
     device_state_write_cached(D3DRS_SAMPLEALPHA, 0);
     g_texture_stage_storage.textures[1][0] = NULL;
     g_texture_stage_storage.textures[1][1] = NULL;
@@ -6421,9 +6396,6 @@ bool __stdcall sprite_strip_draw(long tag, s_sprite_strip_point const *points, l
     return !skip;
 }
 
-#if !GAME_BUILD // entries of the render state table in the whole game (render_state_cache.h)
-extern dword g_render_state_destination_blend, g_render_state_blend_operation;
-#endif
 bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, real high, long mode,
     bool center, bool shift, bool clip, bool skip_state, real *depth_out);
 void texture_stages_apply_all();
@@ -7280,7 +7252,7 @@ void render_queues_build(long mode)
     long mask;
     if (!mode) mask = NONE;
     else mask = mode == 2 ? 0x10 : 0x20;
-    s_visible_geometry_pass *state = g_visible_geometry_globals.state;
+    s_visible_geometry_pass *state = g_material_records_storage.positions.state;
     long group = state->active;
     if (!group)
     {
@@ -7501,7 +7473,7 @@ void __stdcall view_stack_activate_frame(s_saved_frame_view const *frame)
     {
         dword color = 0;
         dword flags = 1;
-        if (!g_screen_transition_active)
+        if (!g_filter_storage.state.changed)
         {
             flags = 0x61;
             color = pack_color3f((color3f const *)(g_frame_storage.data + 0xc));
@@ -7645,7 +7617,7 @@ void render_view_draw_scene(bool skip_effects)
         effect->depth_split_distance > 0.0f && render_view_is_full_screen() && render_target_is_available(18))
     {
         render_view_passes(1, 1, false, world_effects, 1, 1, effect->depth_split_distance);
-        g_visible_geometry_globals.state = (s_visible_geometry_pass *)&g_visibility_camera_query;
+        g_material_records_storage.positions.state = (s_visible_geometry_pass *)&g_visibility_camera_query;
         render_view_passes(1, 1, false, world_effects, 2, 2, effect->depth_split_distance);
         render_filter_depth_of_field(effect->near_blur_strength, effect->far_blur_strength, effect->depth_split_distance);
     }
@@ -7735,11 +7707,11 @@ HANDLE g_async_worker_handle, g_async_unused_task_lock, g_async_queued_task_lock
 // @retail 0x12080
 void program_dispose()
 {
-    if (*(byte *)&g_game_state_globals)
+    if (*(byte *)&g_allocator_storage.state)
     {
         g_game_state_cache_allocated = 0;
         game_state_cache_files_close();
-        memset(&g_game_state_globals, 0, 0x2540);
+        memset(&g_allocator_storage.state, 0, 0x2540);
     }
     sound_system_dispose();
     input_close_all();
@@ -7771,19 +7743,19 @@ void program_run()
 {
     render_device_show_blank_frame();
     physical_memory_reserve_game_range();
-    int depth = g_nested_heap_depth;
+    int depth = g_physical_memory_stages.heap_depth;
     long next = depth + 1;
-    g_physical_memory_stage_bottoms[depth + 1] = g_physical_memory_stage_bottoms[depth];
+    g_physical_memory_stages.stage_bottoms[depth + 1] = g_physical_memory_stages.stage_bottoms[depth];
     // Retail reloads the stage before reading the second bound.
-    long later = *(long const *)&g_nested_heap_depth;
-    g_physical_memory_stage_tops[later + 1] = g_physical_memory_stage_tops[later];
-    g_nested_heap_depth = next;
+    long later = *(long const *)&g_physical_memory_stages.heap_depth;
+    g_physical_memory_stages.stage_tops[later + 1] = g_physical_memory_stages.stage_tops[later];
+    g_physical_memory_stages.heap_depth = next;
     if (program_initialize())
     {
         main_loop_run_until_exit();
         program_dispose();
     }
-    memset(&g_nested_heap_depth, 0, 0x34);
+    memset(&g_physical_memory_stages.heap_depth, 0, 0x34);
     MmFreeContiguousMemory((void *)0x80061000);
     __assume(0);
 }
@@ -7974,10 +7946,10 @@ void render_device_initialize()
     texture_cache_initialize();
     memset(&g_render_state_storage, 0, sizeof(g_render_state_storage));
     for (long i = 0; i < 0x1ff; ++i) visibility_slot_release(i);
-    byte *allocated = g_game_state_base_address + g_game_state_allocation_size;
-    g_game_state_allocation_size += 0x34;
+    byte *allocated = g_allocator_storage.state.base_address + g_allocator_storage.state.cpu_allocation_size;
+    g_allocator_storage.state.cpu_allocation_size += 0x34;
     long size = 0x34;
-    crc32_add_bytes(&g_game_state_allocation_checksum, &size, 4);
+    crc32_add_bytes(&g_allocator_storage.state.allocation_size_checksum, &size, 4);
     g_bloom_settings = allocated;
     bloom_overrides_allocate();
     if (success) g_render_display_setup.flag = 1;

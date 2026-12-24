@@ -41,9 +41,7 @@ struct s_index_cache_storage
 };
 typedef char assert_index_cache_storage_size[(sizeof(s_index_cache_storage) == 0x4c8780 - 0x4c62f8) ? 1 : -1];
 
+// The metadata view starts at the index in block 1. Its eighth entry holds the indices.
 extern s_index_cache_storage g_first_person_light_cache;
-#define g_first_person_light_entries (g_first_person_light_cache.records.blocks[1].entries)
-// The older metadata view starts at block 1's index field; the "values" of its eighth entry are the indices.
-#define g_first_person_light_records ((s_index_cache *)&g_first_person_light_cache.records.blocks[1].index)
 
 #endif

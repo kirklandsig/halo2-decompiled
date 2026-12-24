@@ -76,10 +76,10 @@ void transport_dispose(void)
 	{
 		transport_shutdown();
 		qos_attempts_release_all();
-		if (g_qos_attempts)
+		if (g_transport_and_bandwidth_globals.qos_attempts)
 		{
-			data_dispose(g_qos_attempts);
-			g_qos_attempts = 0;
+			data_dispose(g_transport_and_bandwidth_globals.qos_attempts);
+			g_transport_and_bandwidth_globals.qos_attempts = 0;
 		}
 		g_transport_globals.transition_function_count = 0;
 		g_transport_globals.initialized = false;
@@ -122,7 +122,7 @@ void transport_update(void)
 			else
 				transport_shutdown();
 		}
-		if (g_transport_globals.link_up && !g_transport_title_address_resolved)
+		if (g_transport_globals.link_up && !g_transport_and_bandwidth_globals.is_title_address_resolved)
 			transport_title_address_update();
 	}
 }
@@ -159,10 +159,10 @@ void transport_start_network_libraries(void)
 					g_transport_globals.started = true;
 					transport_store_hardware_address();
 					transport_title_address_update();
-					if (!g_qos_attempts_available)
+					if (!g_transport_and_bandwidth_globals.are_qos_attempts_available)
 					{
-						transport_data_make_valid(g_qos_attempts);
-						g_qos_attempts_available = true;
+						transport_data_make_valid(g_transport_and_bandwidth_globals.qos_attempts);
+						g_transport_and_bandwidth_globals.are_qos_attempts_available = true;
 					}
 					for (long i = 0; i < g_transport_globals.transition_function_count; i++)
 					{
@@ -197,7 +197,7 @@ void transport_shutdown(void)
 		qos_attempts_release_all();
 		for (long key = 0; key < 8; key++)
 		{
-			s_xnet_registry_entry *entry = &g_transport_key_registry[key];
+			s_xnet_registry_entry *entry = &(*(s_xnet_registry_entry (*)[8])g_transport_and_bandwidth_globals.key_registry)[key];
 			if (entry->valid)
 			{
 				XNetUnregisterKey(&entry->kid);
@@ -217,9 +217,9 @@ void __stdcall transport_title_address_forget(long unused);
 // @retail 0x7a840
 void transport_address_cache_initialize(void)
 {
-    memset(&g_transport_address_cache_initialized, 0, 0x144);
+    memset(&g_transport_and_bandwidth_globals.is_address_cache_ready, 0, 0x144);
     transport_register_transition_functions(0,
         (transport_transition_function)transport_title_address_forget,
         (transport_transition_function)transport_title_address_forget, 0);
-    g_transport_address_cache_initialized = 1;
+    g_transport_and_bandwidth_globals.is_address_cache_ready = 1;
 }

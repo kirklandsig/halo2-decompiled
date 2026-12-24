@@ -1,4 +1,5 @@
-#pragma once
+#ifndef AXIS_ROTATION_H
+#define AXIS_ROTATION_H
 
 /* a vector turned about a unit axis, as the game's callers inline it: vector3d_rotate_about_axis
    (0x2551f0, 0x117dd0) and vector3f_rotate_about_axis (0x170d70, 0x154df0, 0x29b2e0, 0xd4080) */
@@ -32,3 +33,5 @@ static inline void vector3f_rotate_about_axis(vector3f *v, vector3f const *axis,
 	v->j = v->j * cosine + projection * axis->j - cross_j * sine;
 	v->k = v->k * cosine + projection * axis->k - cross_k * sine;
 }
+
+#endif

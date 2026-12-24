@@ -33,7 +33,6 @@ struct s_transaction_storage
    on (0x546abc): 0xb3ed0 fills it in by its own address, and the connection sends it from there */
 struct s_http_connection_ab;
 extern s_http_connection_ab g_online_result_upload_connection;
-#define g_transaction_storage (*(s_transaction_storage *)((byte *)&g_online_result_upload_connection + 0x30))
 typedef char assert_transaction_offset_0[(offsetof(s_transaction_storage, state.kind) == 0x0) ? 1 : -1];
 typedef char assert_transaction_offset_610[(offsetof(s_transaction_storage, state.content_type) == 0x610) ? 1 : -1];
 typedef char assert_transaction_offset_934[(offsetof(s_transaction_storage, state.memory) == 0x934) ? 1 : -1];

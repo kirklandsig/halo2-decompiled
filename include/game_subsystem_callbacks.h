@@ -1,4 +1,6 @@
-#pragma once
+#ifndef GAME_SUBSYSTEM_CALLBACKS_H
+#define GAME_SUBSYSTEM_CALLBACKS_H
+
 #include "base_definitions.h"
 
 typedef void (*t_subsystem_440dd8_callback)();
@@ -19,3 +21,5 @@ struct s_subsystem_callbacks
 };
 typedef char assert_subsystem_440dd8_size[(sizeof(s_subsystem_callbacks) == 0x24) ? 1 : -1];
 extern s_subsystem_callbacks const g_game_subsystem_callback_table[68];
+
+#endif

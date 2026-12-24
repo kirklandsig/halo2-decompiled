@@ -476,18 +476,18 @@ void game_results_mark_active_teams(void);
    range), which retail inlines here; its own file is built /Ob1 */
 static inline void input_counter_set_inlined(long c, long a, long b, long value)
 {
-	if (g_game_results_enabled && !g_game_results_locked)
+	if (g_game_results.enabled && !g_game_results.locked)
 	{
 		long minimum = g_game_results_statistic_table[b].minimum;
 		long maximum = g_game_results_statistic_table[b].maximum;
 		if (a != NONE)
 		{
-			s_input_counter *counter = &g_game_results_counters.all[a * 0x1b5 + b];
+			s_input_counter *counter = &g_game_results.counters.all[a * 0x1b5 + b];
 			counter->value = value < minimum ? minimum : (value > maximum ? maximum : value);
 		}
 		if (c != NONE)
 		{
-			s_input_counter *counter = &g_game_results_counters.counters[0][c * 0x2d + b];
+			s_input_counter *counter = &g_game_results.counters.counters[0][c * 0x2d + b];
 			counter->value = value < minimum ? minimum : (value > maximum ? maximum : value);
 		}
 	}
@@ -2496,13 +2496,13 @@ struct s_round_limit_options
    ternary the out-of-line function uses */
 static __forceinline void game_results_set_player_counter(long a, long b, long value)
 {
-	if (g_game_results_enabled && !g_game_results_locked)
+	if (g_game_results.enabled && !g_game_results.locked)
 	{
 		long minimum = g_game_results_statistic_table[b].minimum;
 		long maximum = g_game_results_statistic_table[b].maximum;
 		if (a != NONE)
 		{
-			s_input_counter *counter = &g_game_results_counters.all[a * 0x1b5 + b];
+			s_input_counter *counter = &g_game_results.counters.all[a * 0x1b5 + b];
 			counter->value = value < minimum ? minimum : (value > maximum ? maximum : value);
 		}
 	}
@@ -3017,13 +3017,13 @@ void game_engine_on_player_rejoined(long player_index)
 			game_engine_event_send_inline(&event);
 		}
 		game_results_rearrange_players();
-		if (g_game_results_enabled && !g_game_results_locked)
+		if (g_game_results.enabled && !g_game_results.locked)
 		{
 			long minimum = g_game_results_statistic_table[0].minimum;
 			long maximum = g_game_results_statistic_table[0].maximum;
 			if (index != NONE)
 			{
-				s_input_counter *counter = &g_game_results_counters.all[index * 0x1b5];
+				s_input_counter *counter = &g_game_results.counters.all[index * 0x1b5];
 				counter->value = 1 < minimum ? minimum : 1 > maximum ? maximum : 1;
 			}
 		}
@@ -3323,13 +3323,13 @@ void game_engine_on_player_joined(dword player_index)
 			game_engine_multiplayer_state()->timer_flags |= 1 << player->local_index;
 		}
 		game_results_rearrange_players();
-		if (g_game_results_enabled && !g_game_results_locked)
+		if (g_game_results.enabled && !g_game_results.locked)
 		{
 			long minimum = g_game_results_statistic_table[0].minimum;
 			long maximum = g_game_results_statistic_table[0].maximum;
 			if (index != NONE)
 			{
-				s_input_counter *counter = &g_game_results_counters.all[index * 0x1b5];
+				s_input_counter *counter = &g_game_results.counters.all[index * 0x1b5];
 				counter->value = 1 < minimum ? minimum : 1 > maximum ? maximum : 1;
 			}
 		}
@@ -4392,8 +4392,8 @@ void __stdcall game_engine_update_player_timers(long player_index)
     {
         s_input_state *input = NULL;
         short controller = (short)*(long *)((byte *)player + 0x24);
-        if (g_input_gamepad_handles[controller] != 0)
-            input = g_input_suppressed ? &g_input_suppressed_gamepad_state : &g_input_gamepad_states[controller];
+        if (g_input_globals.gamepads[controller] != 0)
+            input = g_input_globals.suppressed ? &g_input_globals.suppressed_gamepad_state : &g_input_globals.gamepad_states[controller];
         long ticks = g_game_time_globals->ticks_per_second;
         long minimum_time = ticks * 3;
         bool active = input && input->values[0xd] != 0;
@@ -5002,7 +5002,7 @@ void game_engine_prepare_round(void)
             if (table) game_engine_accumulate_round_scores((s_object_values *)table);
             globals->flags |= 0x20;
         }
-        if (g_current_game_options->mode != 4 && g_game_results_enabled) g_game_results_locked = false;
+        if (g_current_game_options->mode != 4 && g_game_results.enabled) g_game_results.locked = false;
         game_engine_reset_player_life_timers();
         game_engine_get()->p3();
     }

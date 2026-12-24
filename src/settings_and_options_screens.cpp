@@ -736,10 +736,6 @@ void __stdcall progress_screen_show(long a, long user_flags, long string_handle,
 void async_wait_until_done(bool volatile *done, bool idle);
 long __stdcall campaign_options_read_progress(c_campaign_options_list *list, long unused, real *fraction, long *error);
 
-#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern bool g_campaign_resume_requested;
-#endif
-
 // @retail 0x2b14dc
 c_campaign_options_list::c_campaign_options_list(word user_flags) :
 	c_ui_item_list(user_flags),
@@ -855,8 +851,8 @@ void c_campaign_options_list::v3()
 
 			long difficulty = header.difficulty;
 			long level = header.level;
-			g_window_manager_campaign_id = 1;
-			g_window_manager_campaign_map_id = level;
+			g_window_manager.campaign_id = 1;
+			g_window_manager.campaign_map_id = level;
 			window_manager_set_campaign_difficulty(difficulty);
 			g_window_manager.is_campaign_resume_requested = true;
 			parameters.field_c = 0;
@@ -1155,7 +1151,7 @@ c_thumbstick_settings_screen::c_thumbstick_settings_screen(long a, long b, word 
 // @retail 0x2b434c
 void c_thumbstick_settings_screen::v19()
 {
-	switch (g_profile_edit_state.settings.thumbstick_layout)
+	switch (g_window_manager.profile_edit.settings.thumbstick_layout)
 	{
 	case 0:
 		list.select_item(0);
@@ -1264,7 +1260,7 @@ c_look_sensitivity_settings_screen::c_look_sensitivity_settings_screen(long a, l
 // @retail 0x2b444c
 void c_look_sensitivity_settings_screen::v19()
 {
-	byte sensitivity = g_profile_edit_state.settings.look_sensitivity;
+	byte sensitivity = g_window_manager.profile_edit.settings.look_sensitivity;
 	short item = sensitivity < 1 ? 1 : sensitivity > 10 ? 10 : sensitivity;
 
 	list.select_item(item - 1);
@@ -1322,7 +1318,7 @@ c_invert_look_settings_screen::c_invert_look_settings_screen(long a, long b, wor
 // @retail 0x2b453a
 void c_invert_look_settings_screen::v19()
 {
-	if (TEST_FIELD_BIT(g_profile_edit_state.settings.controller_flags.invert_look))
+	if (TEST_FIELD_BIT(g_window_manager.profile_edit.settings.controller_flags.invert_look))
 	{
 		list.select_item(0);
 	}
@@ -1426,7 +1422,7 @@ c_button_settings_screen::c_button_settings_screen(long a, long b, word user_fla
 // @retail 0x2b463d
 void c_button_settings_screen::v19()
 {
-	switch (g_profile_edit_state.settings.button_layout)
+	switch (g_window_manager.profile_edit.settings.button_layout)
 	{
 	case 0:
 		list.select_item(0);
@@ -1498,7 +1494,7 @@ c_auto_level_settings_screen::c_auto_level_settings_screen(long a, long b, word 
 // @retail 0x2b475b
 void c_auto_level_settings_screen::v19()
 {
-	if (TEST_FIELD_BIT(g_profile_edit_state.settings.controller_flags.auto_level))
+	if (TEST_FIELD_BIT(g_window_manager.profile_edit.settings.controller_flags.auto_level))
 	{
 		list.select_item(0);
 	}
@@ -1560,7 +1556,7 @@ c_vibration_settings_screen::c_vibration_settings_screen(long a, long b, word us
 // @retail 0x2b485f
 void c_vibration_settings_screen::v19()
 {
-	if (!TEST_FIELD_BIT(g_profile_edit_state.settings.controller_flags.vibration))
+	if (!TEST_FIELD_BIT(g_window_manager.profile_edit.settings.controller_flags.vibration))
 	{
 		list.select_item(0);
 	}
@@ -3605,7 +3601,7 @@ void c_mp_player_settings_game_list::handle_item(s_controller_reference **contro
 			s_player_profile profile;
 			long profile_index;
 
-			if (g_profile_edit_state.profile_index != NONE)
+			if (g_window_manager.profile_edit.profile_index != NONE)
 			{
 				profile_edit_end();
 			}
@@ -3728,7 +3724,7 @@ bool __stdcall dialog_callback_delete_profile(long controller)
 // @retail 0x2ba8a0
 void actions_list_edit_profile(long controller)
 {
-	if (saved_game_file_is_builtin(g_profile_edit_state.profile_index))
+	if (saved_game_file_is_builtin(g_window_manager.profile_edit.profile_index))
 	{
 		ui_play_sound(2);
 	}
@@ -3746,7 +3742,7 @@ void actions_list_edit_profile(long controller)
 // @retail 0x2ba8e9
 void actions_list_copy_profile(long controller)
 {
-	long profile_index = g_profile_edit_state.profile_index;
+	long profile_index = g_window_manager.profile_edit.profile_index;
 	long blocks = saved_game_file_type_size_in_blocks(0);
 
 	if (saved_game_file_is_builtin(profile_index))
@@ -3755,7 +3751,7 @@ void actions_list_copy_profile(long controller)
 	}
 	else if (saved_game_storage_has_free_blocks(blocks))
 	{
-		virtual_keyboard_open(controller, 4, g_profile_edit_state.settings.name, 0x20);
+		virtual_keyboard_open(controller, 4, g_window_manager.profile_edit.settings.name, 0x20);
 	}
 	else
 	{
@@ -3767,7 +3763,7 @@ void actions_list_copy_profile(long controller)
 // @retail 0x2ba953
 void actions_list_delete_profile(long controller)
 {
-	long profile_index = g_profile_edit_state.profile_index;
+	long profile_index = g_window_manager.profile_edit.profile_index;
 
 	if (saved_game_file_is_builtin(profile_index))
 	{
@@ -3787,7 +3783,7 @@ void actions_list_delete_profile(long controller)
 // @retail 0x2ba9ab
 void actions_list_edit_game_variant(long controller)
 {
-	if (saved_game_file_is_builtin(g_game_variant_edit_file_index))
+	if (saved_game_file_is_builtin(g_window_manager.edited_variant_file_index))
 	{
 		ui_play_sound(2);
 	}
@@ -3807,13 +3803,13 @@ void actions_list_copy_game_variant(long controller)
 {
 	long blocks = saved_game_file_type_size_in_blocks(1);
 
-	if (saved_game_file_is_builtin(g_game_variant_edit_file_index))
+	if (saved_game_file_is_builtin(g_window_manager.edited_variant_file_index))
 	{
 		ui_play_sound(2);
 	}
 	else if (saved_game_storage_has_free_blocks(blocks))
 	{
-		virtual_keyboard_open_for_variant(controller, 6, saved_game_file_type_from_variant(&g_game_variant_edit_buffer), (word *)g_game_variant_edit_buffer.name, 0x20);
+		virtual_keyboard_open_for_variant(controller, 6, saved_game_file_type_from_variant(&g_window_manager.edited_variant), (word *)g_window_manager.edited_variant.name, 0x20);
 	}
 	else
 	{
@@ -3825,7 +3821,7 @@ void actions_list_copy_game_variant(long controller)
 // @retail 0x2baa60
 void actions_list_delete_game_variant(c_actions_list *list, long controller)
 {
-	if (saved_game_file_is_builtin(g_game_variant_edit_file_index))
+	if (saved_game_file_is_builtin(g_window_manager.edited_variant_file_index))
 	{
 		ui_play_sound(2);
 	}
@@ -4037,7 +4033,7 @@ void c_mp_controller_settings_game_list::handle_item(s_controller_reference **co
 			s_player_profile profile;
 			long profile_index;
 
-			if (g_profile_edit_state.profile_index != NONE)
+			if (g_window_manager.profile_edit.profile_index != NONE)
 			{
 				profile_edit_end();
 			}
@@ -4101,7 +4097,7 @@ void c_variant_editing_options_list::handle_item(s_controller_reference **contro
 		switch (datum->item)
 		{
 		case 0:
-			switch (g_game_variant_edit_buffer.engine_type)
+			switch (g_window_manager.edited_variant.engine_type)
 			{
 			case 1:
 				type = 0;
@@ -4132,7 +4128,7 @@ void c_variant_editing_options_list::handle_item(s_controller_reference **contro
 			type = 9;
 			break;
 		case 2:
-			switch (g_game_variant_edit_buffer.engine_type)
+			switch (g_window_manager.edited_variant.engine_type)
 			{
 			case 1:
 				type = 0x1f;
@@ -4160,7 +4156,7 @@ void c_variant_editing_options_list::handle_item(s_controller_reference **contro
 			}
 			break;
 		case 3:
-			switch (g_game_variant_edit_buffer.engine_type)
+			switch (g_window_manager.edited_variant.engine_type)
 			{
 			case 1:
 				type = 0xd;
@@ -6160,7 +6156,7 @@ void c_ui_model_view::v4(long frame)
         vector3f forward = { 0.0f, 0.0f, 1.0f };
         vector3f_normalize_get_length(&up);
         vector3f_normalize_get_length(&forward);
-        g_visible_geometry_globals.state = (s_visible_geometry_pass *)model_visibility_lists;
+        g_material_records_storage.positions.state = (s_visible_geometry_pass *)model_visibility_lists;
         // The second name lookup fills the first list in the pass storage.
         visibility_object_lists_add(extra_indices, extra_count, model_visibility_lists, object_indices, object_count, false);
         visible_geometry_collect(true);
@@ -6200,14 +6196,14 @@ void c_multiplayer_settings_screen::v3()
 {
 	c_ui_widget::v3();
 	s_widget_item item;
-	memcpy(item.appearance, g_profile_edit_state.settings.colors, sizeof(item.appearance));
-	item.display_text = (long)g_profile_edit_state.settings.name;
+	memcpy(item.appearance, g_window_manager.profile_edit.settings.colors, sizeof(item.appearance));
+	item.display_text = (long)g_window_manager.profile_edit.settings.name;
 	item.flags = 3;
 	widget_populate_item_groups(&item, this, 1);
 	c_ui_model_view *model = (c_ui_model_view *)find_child(7, 0, false);
 	// Keep the child pointer addressable across both preview updates.
 	c_ui_model_view **model_reference = &model;
-	model_widget_show_player(*model_reference, (dword const *)g_profile_edit_state.settings.colors, 0);
+	model_widget_show_player(*model_reference, (dword const *)g_window_manager.profile_edit.settings.colors, 0);
 	model = (c_ui_model_view *)find_child(7, 1, false);
-	model_widget_show_player(*model_reference, (dword const *)g_profile_edit_state.settings.colors, 1);
+	model_widget_show_player(*model_reference, (dword const *)g_window_manager.profile_edit.settings.colors, 1);
 }

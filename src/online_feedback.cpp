@@ -3,9 +3,7 @@
    content check (type 13) */
 
 #include "base_definitions.h"
-#if GAME_BUILD // for the window manager, of which the whole game has g_main_menu_content_error_pending as a field
 #include "window_channels.h"
-#endif
 #include <xtl.h>
 #include <xonline.h>
 #include <string.h>
@@ -88,9 +86,6 @@ struct s_content_item
 };
 
 /* set when a content enumeration fails for any reason other than running out */
-#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-bool g_main_menu_content_error_pending;
-#endif
 
 // @retail 0x8d550
 void content_item_from_find_data(const XCONTENT_FIND_DATA *data, s_content_item *item)
@@ -113,7 +108,7 @@ bool content_find_first(s_content_item *item, HANDLE *find_handle)
 	if (handle == INVALID_HANDLE_VALUE)
 	{
 		if (GetLastError() != ERROR_FILE_NOT_FOUND)
-			g_main_menu_content_error_pending = true;
+			g_window_manager.music_and_content_status[4] = true;
 		return false;
 	}
 	content_item_from_find_data(&data, item);
@@ -135,7 +130,7 @@ bool content_find_next(HANDLE find_handle, s_content_item *item)
 	else
 	{
 		if (GetLastError() != ERROR_NO_MORE_FILES)
-			g_main_menu_content_error_pending = true;
+			g_window_manager.music_and_content_status[4] = true;
 		XFindClose(find_handle);
 	}
 	return result;

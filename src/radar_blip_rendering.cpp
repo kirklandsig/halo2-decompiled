@@ -20,8 +20,7 @@ void combiner_program_set(D3DPIXELSHADERDEF const *arg_0);
 extern long g_render_main_target_index;
 extern D3DPIXELSHADERDEF g_render_pixel_shader_definition;
 #if !GAME_BUILD // entries of the render state table in the whole game (render_state_cache.h)
-extern dword g_render_state_cull_mode, g_render_state_color_write_mask, g_render_state_alpha_blend_enabled, g_render_state_source_blend, g_render_state_destination_blend;
-extern dword g_render_state_blend_operation, g_render_state_alpha_test_enabled, g_render_state_depth_function, g_render_state_depth_bias;
+extern dword g_render_state_depth_function;
 #endif
 byte g_motion_sensor_blips_ready;
 #include "texture_stage_storage.h"
@@ -98,23 +97,23 @@ void motion_sensor_begin_blips(void)
         sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
         sampler_state_write(0, D3DTSS_COLORSIGN, 0);
         sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
-        g_render_state_cull_mode = 0x901;
+        g_render_state_cache[147] = 0x901;
         D3DDevice::SetRenderState(D3DRS_CULLMODE, 0x901);
-        g_render_state_color_write_mask = 0x10101;
+        g_render_state_cache[67] = 0x10101;
         D3DDevice::SetRenderState(D3DRS_COLORWRITEENABLE, 0x10101);
-        g_render_state_alpha_blend_enabled = 1;
+        g_render_state_cache[59] = 1;
         D3DDevice::SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
-        g_render_state_source_blend = 1;
+        g_render_state_cache[62] = 1;
         D3DDevice::SetRenderState(D3DRS_SRCBLEND, 1);
-        g_render_state_destination_blend = 1;
+        g_render_state_cache[63] = 1;
         D3DDevice::SetRenderState(D3DRS_DESTBLEND, 1);
-        g_render_state_blend_operation = 0x8006;
+        g_render_state_cache[74] = 0x8006;
         D3DDevice::SetRenderState(D3DRS_BLENDOP, 0x8006);
-        g_render_state_alpha_test_enabled = 0;
+        g_render_state_cache[60] = 0;
         D3DDevice::SetRenderState(D3DRS_ALPHATESTENABLE, 0);
         g_render_state_depth_function = 0x207;
         D3DDevice::SetRenderState(D3DRS_ZFUNC, 0x207);
-        g_render_state_depth_bias = 0;
+        g_render_state_cache[149] = 0;
         D3DDevice::SetRenderState(D3DRS_ZBIAS, 0);
         vertex_shader_select_global(12);
         vertex_shader_apply(g_shader_storage.data);

@@ -39,7 +39,6 @@ struct s_online_round_state
 /* the last 0x34 of the 0x70f8 bytes at 0x509450, which 0x8d9f0 and 0x8dd70 clear whole */
 struct s_search_value_globals;
 extern s_search_value_globals g_matchmaking_statistics;
-#define g_online_round_state (*(s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))
 
 typedef char assert_online_round_state[(offsetof(s_online_round_state, state) == 4 &&
 	offsetof(s_online_round_state, should_end_early) == 8 && offsetof(s_online_round_state, should_skip_statistics) == 9 &&

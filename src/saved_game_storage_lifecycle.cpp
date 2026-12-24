@@ -10,7 +10,7 @@ void saved_game_add_default_profile(void);
 // @retail 0x215720
 void saved_game_on_map_unload(void)
 {
-	g_saved_game_type_name_strings = NONE;
+	g_saved_game_storage_globals.type_names_index = NONE;
 }
 
 // Sets the type name string list if supplied and resets the built-in files to the default profile.
@@ -18,7 +18,7 @@ void saved_game_on_map_unload(void)
 void saved_game_initialize_for_menu(long selection)
 {
 	if (selection != NONE)
-		g_saved_game_type_name_strings = selection;
+		g_saved_game_storage_globals.type_names_index = selection;
 	if (g_saved_game_storage_cache)
 	{
 		*(long *)g_saved_game_storage_cache = 0;
@@ -37,12 +37,12 @@ void async_wait_until_done(bool volatile *done, bool idle);
 // @retail 0x215730
 void saved_game_storage_dispose(void)
 {
-    if (g_saved_game_storage_initialized)
+    if (g_saved_game_storage_globals.is_initialized)
     {
-        async_wait_until_done(&g_saved_game_storage_idle, true);
+        async_wait_until_done(&g_saved_game_storage_globals.is_idle, true);
         memset(&g_saved_game_storage_initialization, 0, sizeof(g_saved_game_storage_initialization));
-        g_saved_game_storage_initialized = false;
-        g_saved_game_type_name_strings = NONE;
+        g_saved_game_storage_globals.is_initialized = false;
+        g_saved_game_storage_globals.type_names_index = NONE;
     }
     saved_game_memory_dispose();
 }

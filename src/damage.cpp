@@ -2668,8 +2668,6 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report);
 void simulation_event_send_damage_aftermath(long object_index, s_damage_report const *report);
 
 #include "hud_messages.h"
-#define g_campaign_shield_recharged_by_hits (g_campaign_modifiers_active[8])
-#define g_campaign_damage_impulse_tripled (g_campaign_modifiers_active[10])
 
 /* what follows damage: the recent damage the object took, the impulse the
    damage gives it, the game engine's and the players' notices, and the
@@ -2708,7 +2706,7 @@ void damage_apply_aftermath(s_damage_report const *report, long object_index)
 				{
 					weapon_add_heat_from_hit(weapon_index, object_index);
 				}
-				else if (owner->player_index != NONE && g_current_game_options->state == 1 && g_campaign_shield_recharged_by_hits && kind == 3)
+				else if (owner->player_index != NONE && g_current_game_options->state == 1 && g_campaign_modifiers_active[8] && kind == 3)
 				{
 					owner->shield_vitality += 1.0f;
 					if (owner->shield_vitality > 3.0f)
@@ -2762,7 +2760,7 @@ void damage_apply_aftermath(s_damage_report const *report, long object_index)
 				impulse.i = direction.i * scale;
 				impulse.j = direction.j * scale;
 				impulse.k = direction.k * scale;
-				if (g_current_game_options->state == 1 && g_campaign_damage_impulse_tripled)
+				if (g_current_game_options->state == 1 && g_campaign_modifiers_active[10])
 					scale *= 3.0f;
 
 				direction.k += 0.15f;
@@ -3671,7 +3669,7 @@ bool object_advance_timers(long object_index)
 	s_damage_info *info = (s_damage_info *)object_get_damage_info(object_index);
 	bool changed = false;
 
-	if (((1 << object->type) & 3) && g_current_game_options->state == 1 && g_campaign_shield_recharged_by_hits && object->player_index != NONE)
+	if (((1 << object->type) & 3) && g_current_game_options->state == 1 && g_campaign_modifiers_active[8] && object->player_index != NONE)
 		object->shield_stun_ticks = 10;
 	if (info)
 	{

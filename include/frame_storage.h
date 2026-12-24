@@ -101,16 +101,6 @@ struct s_frame_storage
 };
 
 extern s_frame_storage g_frame_storage;
-#define g_render_frame_top (g_frame_storage.top)
-#define g_render_frame_left (g_frame_storage.left)
-#define g_render_frame_bottom (g_frame_storage.bottom)
-#define g_render_frame_right (g_frame_storage.right)
-#define g_screen_flash_blend_mode (g_frame_storage.blend_mode)
-#define g_screen_flash_amount (g_frame_storage.weight)
-#define g_screen_flash_alpha (g_frame_storage.tint.alpha)
-#define g_screen_flash_red (g_frame_storage.tint.red)
-#define g_screen_flash_green (g_frame_storage.tint.green)
-#define g_screen_flash_blue (g_frame_storage.tint.blue)
 
 typedef char assert_frame_size[(
     offsetof(s_frame_storage, camera) == 0x18 &&

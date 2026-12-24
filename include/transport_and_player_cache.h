@@ -1,4 +1,5 @@
-#pragma once
+#ifndef TRANSPORT_AND_PLAYER_CACHE_H
+#define TRANSPORT_AND_PLAYER_CACHE_H
 
 #include "base_definitions.h"
 #include <stddef.h>
@@ -44,7 +45,6 @@ typedef char assert_4cf790_layout[(
     offsetof(s_transport_and_bandwidth_globals, estimated_bandwidth) == 0x1d8 &&
     sizeof(s_transport_and_bandwidth_globals) == 0x1e0) ? 1 : -1];
 
-/* Full-width addresses name the complete blocks. The shorter names below address their fields. */
 extern s_transport_and_bandwidth_globals g_transport_and_bandwidth_globals;
 
 /* the cache of recently met players at 0x4cf970 (src/recent_players_cache.cpp): its own
@@ -70,31 +70,5 @@ typedef char assert_4cf970_layout[(
 
 extern s_recent_players_file g_recent_players_file;
 
-#define g_transport_address_cache_initialized (g_transport_and_bandwidth_globals.is_address_cache_ready)
-#define g_transport_title_address_resolved (g_transport_and_bandwidth_globals.is_title_address_resolved)
-#define g_transport_has_own_address (g_transport_and_bandwidth_globals.has_own_address)
-#define g_transport_title_xnet_address (*(XNADDR *)g_transport_and_bandwidth_globals.title_xnet_address)
-#define g_transport_title_ip_address (*(s_network_address_and_port *)g_transport_and_bandwidth_globals.title_ip_address)
-#define g_transport_hardware_address (g_transport_and_bandwidth_globals.hardware_address)
-#define g_transport_key_registry (*(s_xnet_registry_entry (*)[8])g_transport_and_bandwidth_globals.key_registry)
-#define g_qos_attempts_available (g_transport_and_bandwidth_globals.are_qos_attempts_available)
-#define g_qos_attempts (g_transport_and_bandwidth_globals.qos_attempts)
-#define g_bandwidth_estimate_initialized (g_transport_and_bandwidth_globals.is_estimator_initialized)
-#define g_bandwidth_estimate_observer (g_transport_and_bandwidth_globals.observer)
-#define g_bandwidth_estimate_configuration (g_transport_and_bandwidth_globals.estimate_configuration)
-#define g_bandwidth_estimate_samples_loaded (g_transport_and_bandwidth_globals.has_loaded_samples)
-#define g_bandwidth_estimate_samples (g_transport_and_bandwidth_globals.bandwidth_samples)
-#define g_bandwidth_estimate_enabled (g_transport_and_bandwidth_globals.is_estimation_enabled)
-#define g_bandwidth_estimate_measuring (g_transport_and_bandwidth_globals.is_measuring)
-#define g_bandwidth_estimate_measurement_start_time (g_transport_and_bandwidth_globals.measurement_start_time)
-#define g_bandwidth_estimate_measured (g_transport_and_bandwidth_globals.has_measured_rate)
-#define g_bandwidth_estimate_rate (g_transport_and_bandwidth_globals.estimated_bandwidth)
-#define g_bandwidth_estimate_player_limit (g_transport_and_bandwidth_globals.player_limit)
-#define g_player_configuration_cache_version (g_recent_players_file.format_version)
-#define g_player_configuration_cache_checksum (g_recent_players_file.checksum)
-#define g_player_configuration_cache_count (g_recent_players_file.entry_count)
-#define g_player_configuration_cache_newest_used (g_recent_players_file.newest_used_index)
-#define g_player_configuration_cache_oldest_used (g_recent_players_file.oldest_used_index)
-#define g_player_configuration_cache_newest_met (g_recent_players_file.newest_met_index)
-#define g_player_configuration_cache_oldest_met (g_recent_players_file.oldest_met_index)
-#define g_player_configuration_cache_entries (*(s_player_configuration_cache_entry (*)[350])g_recent_players_file.entries)
+
+#endif

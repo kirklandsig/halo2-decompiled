@@ -1,4 +1,5 @@
 #include "base_definitions.h"
+#include "window_channels.h"
 #include "screen_widgets.h"
 #include "data_array.h"
 #include "player_slot_sign_in.h"
@@ -220,7 +221,7 @@ void c_profile_selection_list_base::v24()
 		long j;
 		for (j = 0; j < 16; ++j)
 		{
-			if (index == indices[j] && index != g_profile_edit_state.profile_index)
+			if (index == indices[j] && index != g_window_manager.profile_edit.profile_index)
 			{
 				indices[j] = NONE;
 				break;
@@ -243,8 +244,8 @@ void c_profile_selection_list_base::v24()
 				s_profile_list_cached_entry *entry = entries + j;
 				entry->index = index;
 				s_player_profile_settings *settings = (s_player_profile_settings *)((byte *)entry + 4);
-				if (index == g_profile_edit_state.profile_index)
-					*settings = g_profile_edit_state.settings;
+				if (index == g_window_manager.profile_edit.profile_index)
+					*settings = g_window_manager.profile_edit.settings;
 				else if (!player_profile_load(index, settings))
 				{
 					memset(settings, 0, sizeof(*settings));

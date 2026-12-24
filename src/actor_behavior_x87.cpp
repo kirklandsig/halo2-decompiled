@@ -147,7 +147,7 @@ short __stdcall actor_behavior_command_script_evaluate(long actor_index, s_slot 
 	return result;
 }
 
-s_slot_handler_1 g_actor_behavior_command_script_handler =
+s_slot_handler_1 g_actor_behavior_command_script =
 {
 	{
 		4, 1, NONE, -2, 0,

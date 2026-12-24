@@ -235,15 +235,6 @@ public:
 	s_simulation_event_entity_table *datums;
 };
 
-#define g_simulation_control_timeout (g_network_configuration.control_expiry_time)
-
-/* g_simulation_event_configuration_table: a table of 20-byte definitions indexed by the handler's v0 */
-#define g_simulation_event_configuration_table (g_network_configuration.event_definitions)
-
-/* a global tunable of 0x450c94 and the time source */
-#define g_replication_event_irrelevant_timeout (g_network_configuration.irrelevant_event_expiry_time)
-
-
 inline long time_now()
 {
 	if (g_network_time_is_fixed)

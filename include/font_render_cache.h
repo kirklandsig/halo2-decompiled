@@ -1,4 +1,5 @@
-#pragma once
+#ifndef FONT_RENDER_CACHE_H
+#define FONT_RENDER_CACHE_H
 
 #include "base_definitions.h"
 
@@ -13,3 +14,5 @@ struct s_font_render_entry
 };
 
 #include "glyphs_storage.h"
+
+#endif

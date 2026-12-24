@@ -60,7 +60,7 @@ struct s_visibility_query_workspace
 /* the geometry data of a visible entry; shared by 0x458d0, 0x45a80, 0x41040 and 0x44e90 */
 PRIVATE __forceinline byte *visible_entry_geometry(long index)
 {
-	s_visible_geometry_entry *entry = &g_visible_geometry_entries[index];
+	s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[index];
 	byte *data;
 	if (entry->tag != NONE)
 	{

@@ -61,7 +61,7 @@ void bink_playback_end(void);
 // @retail 0x2184a0
 void input_on_gamepad_change(dword device_changes)
 {
-	if (g_input_gamepad_initialized)
+	if (g_input_gamepad_globals[0x1b8])
 	{
 		if (device_changes)
 		{

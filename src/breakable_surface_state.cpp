@@ -159,7 +159,7 @@ void breakable_surface_initialize()
 	g_breakable_surface_slot_tables.active_slot_count = 0;
 	for (long i = 0; i < 8; i++)
 	{
-		g_breakable_surface_entity_ids[i] = NONE;
+		g_breakable_surface_slot_tables.slot_identifiers[i] = NONE;
 	}
 }
 

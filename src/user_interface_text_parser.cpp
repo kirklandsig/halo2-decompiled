@@ -131,8 +131,8 @@ struct s_player_view
 	byte unknown028[0x21c - 0x28];
 };
 
-/* the strings the procedures keep (the session's last map, g_window_manager_campaign_id and
-   g_window_manager_campaign_map_id, is in window_channels.h) */
+/* the strings the procedures keep (the session's last map, g_window_manager.m1228 and
+   g_window_manager.m122c, is in window_channels.h) */
 wchar_t g_parse_last_map_name[k_parse_buffer_length];
 /* the variant's name and, right behind it (0x55c6e4), the game type's: parse_gametype reaches the second
    as the end of the first, so the game build keeps them in one object. The checker's build needs two
@@ -181,7 +181,7 @@ static inline s_game_variant *get_game_variant()
 
 	if (!variant)
 	{
-		variant = &g_game_variant_edit_buffer;
+		variant = &g_window_manager.edited_variant;
 	}
 	return variant;
 }
@@ -243,12 +243,12 @@ void __stdcall parse_mapname(long string_handle, word *buffer)
 		}
 	}
 fallback:
-	if (g_window_manager_campaign_id == NONE || g_window_manager_campaign_map_id == NONE)
+	if (g_window_manager.campaign_id == NONE || g_window_manager.campaign_map_id == NONE)
 	{
 		goto done;
 	}
 	{
-		s_entry_b *level = level_find_campaign_definition(g_window_manager_campaign_map_id);
+		s_entry_b *level = level_find_campaign_definition(g_window_manager.campaign_map_id);
 
 		if (!level)
 		{
@@ -276,7 +276,7 @@ void __stdcall parse_gametype(long string_handle, word *buffer)
 		s_game_variant *variant = (s_game_variant *)network_session_interface_get_data_4db0();
 		long tag_index = *(long *)((byte *)globals + 0x14c);
 		if (!variant)
-			variant = &g_game_variant_edit_buffer;
+			variant = &g_window_manager.edited_variant;
 		long name_id;
 
 		switch (variant->engine_type)
@@ -422,7 +422,7 @@ void __stdcall parse_player_profile_name(long string_handle, word *buffer)
 	}
 	if (player == NONE)
 	{
-		parse_copy(buffer, (wchar_t *)g_profile_edit_state.settings.name);
+		parse_copy(buffer, (wchar_t *)g_window_manager.profile_edit.settings.name);
 		return;
 	}
 	player_slot_get_profile(player, &profile, &string_handle);

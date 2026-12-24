@@ -1,4 +1,6 @@
-#pragma once
+#ifndef SIMULATION_ENTITY_TABLE_H
+#define SIMULATION_ENTITY_TABLE_H
+
 #include "base_definitions.h"
 
 struct s_bitstream;
@@ -122,3 +124,5 @@ struct c_entry_table
 	void reset_entries();
 	void capture_from_game(dword identifier);
 };
+
+#endif

@@ -17,13 +17,13 @@ struct s_visibility_bound_record
 void __stdcall visible_entry_mark_parts_in_frustums(short entry_index, short section_index)
 {
     long index = entry_index;
-    s_visible_geometry_entry *entry = &g_visible_geometry_entries[index];
+    s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[index];
     byte *geometry = visible_entry_geometry(index);
-    byte *views = *(byte **)g_visible_geometry_globals.state->visibility_query_state;
+    byte *views = *(byte **)g_material_records_storage.positions.state->visibility_query_state;
     byte *view_ranges = views + section_index * 0x1a + 0xa6e;
     if (*(long *)(geometry + 0x30) > 0)
     {
-        bool parts = !g_visible_geometry_globals.state->active && (entry->render_flags & 0x1000) &&
+        bool parts = !g_material_records_storage.positions.state->active && (entry->render_flags & 0x1000) &&
             *(long *)(geometry + 0x30) > 2 * *(long *)(geometry + 8);
         byte *const &tree = *(byte **)(geometry + 0x2c);
         byte *query_data;

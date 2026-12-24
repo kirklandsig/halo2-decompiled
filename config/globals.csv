@@ -1953,7 +1953,7 @@ address,name,description
 004c9878,g_voice_globals,"Holds the voice chat state: mode, kind of session, memory pools and the state of each port."
 004c99c0,g_online_mutelist_globals,"Holds the mute list of each controller, with the tasks that read them and the user counts."
 004cd868,g_network_session_interface_globals,Holds the machine and session names and the local users that are offered to the network session.
-004ce040,g_network_tuning_configuration,"Holds the tuning values of the network session, the simulation and the bandwidth estimate."
+004ce040,g_network_configuration,"Holds the tuning values of the network session, the simulation and the bandwidth estimate."
 004ced44,g_simulation_control_timeout,Gives the seconds for which the last control state received for a player or actor stays in use.
 004ced60,g_simulation_event_configuration_table,"Gives the fixed priority, timeout, maximum distance and priority range of each simulation event type."
 004ced64,g_simulation_event_damage_aftermath_timeout,Gives the milliseconds after which an unsent event for damage an object took is dropped.
@@ -2381,6 +2381,7 @@ address,name,description
 005107fc,g_game_state_block,
 0051080c,g_text_drawing_disabled,Stops all text from being drawn; nothing here sets it.
 00510810,g_async_current_task,Points to the task that the async thread took from the work list last.
+00510818,global_preferences_globals,Holds the current and saved console preferences and tracks the pending write.
 00510819,g_global_preferences_dirty,Set when the console preferences have changed and must be written to disk.
 00510a08,g_global_preferences_map_cache_version,Holds the version of the maps copied to the hard disk; cleared so that they are copied anew after a failure.
 00510a14,g_main_menu_last_item,

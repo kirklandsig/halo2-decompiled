@@ -1,4 +1,6 @@
-#pragma once
+#ifndef UNIT_HIT_H
+#define UNIT_HIT_H
+
 #include "base_definitions.h"
 
 struct s_unit_melee_hit
@@ -18,3 +20,5 @@ struct s_unit_melee_hit
 };
 
 typedef char assert_unit_hit_size[(sizeof(s_unit_melee_hit) == 0x1c) ? 1 : -1];
+
+#endif

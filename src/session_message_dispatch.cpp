@@ -270,7 +270,7 @@ void __stdcall network_message_handler_answer_search(c_session_message_dispatche
 			{
 				if (g_transport_globals.initialized && g_transport_globals.started)
 					transport_title_address_update();
-				if (g_transport_has_own_address)
+				if (g_transport_and_bandwidth_globals.has_own_address)
 				{
 					s_system_link_search_reply local_4;
 					memset(&local_4, 0, sizeof(local_4));

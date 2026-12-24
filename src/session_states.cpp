@@ -942,7 +942,7 @@ bool network_session_host_settle_hosting(c_network_game_session *s, byte *p)
 		*p = false;
 		return false;
 	}
-	if (!g_bandwidth_estimate_enabled)
+	if (!g_transport_and_bandwidth_globals.is_estimation_enabled)
 		goto local_0;
 	{
 		if (s->state == 7 && !s->is_leaving_after_handoff)
@@ -1086,8 +1086,8 @@ void matchmaking_update_round_registration(c_session_state_matchmaking *state)
 			s_session_id key;
 			key.a = session->round_id_low;
 			key.b = session->round_id_high;
-			if (matchmaking_update_round_registration(g_online_round_state.round_key, key) ||
-				!online_round_get_status(g_online_round_state.results_round_id.a, g_online_round_state.results_round_id.b))
+			if (matchmaking_update_round_registration(((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->round_key, key) ||
+				!online_round_get_status(((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->results_round_id.a, ((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->results_round_id.b))
 			{
 				byte *variant = NULL;
 				if (session_state_is_live(session))
@@ -1099,10 +1099,10 @@ void matchmaking_update_round_registration(c_session_state_matchmaking *state)
 				online_round_begin(id, &key, session->get_values_4da0(), free_for_all);
 			}
 		}
-		else if (g_online_round_state.state)
+		else if (((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->state)
 		{
-			g_online_round_state.should_end_early = true;
-			g_online_round_state.should_skip_statistics = true;
+			((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->should_end_early = true;
+			((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->should_skip_statistics = true;
 		}
 	}
 }

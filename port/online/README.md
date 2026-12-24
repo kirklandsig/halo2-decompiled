@@ -463,7 +463,7 @@ the profile forget its account.
 
 The global preferences hold each gamepad's last profile and the record of
 which maps the cache's slots hold. They reach the drive only from the main
-loop's `global_preferences_write_if_changed`, and only while `g_global_preferences_dirty` is set, which happens
+loop's `global_preferences_write_if_changed`, and only while `global_preferences_globals.dirty` is set, which happens
 when a main menu item is chosen. A run that ends before that leaves the
 preferences the game wrote at its start, and the next start copies the
 maps into the cache again. A run made to seed others must choose a main

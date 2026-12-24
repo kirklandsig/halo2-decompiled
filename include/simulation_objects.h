@@ -1,4 +1,5 @@
-#pragma once
+#ifndef SIMULATION_OBJECTS_H
+#define SIMULATION_OBJECTS_H
 
 /* SIMULATION_OBJECTS.H: the object type definition class hierarchy.
 
@@ -220,3 +221,5 @@ bool simulation_object_fill_placement(void *data, s_entity_info *info, long *c, 
 long __stdcall simulation_object_create_from_scenario(s_entity_info *info);
 long __stdcall object_new_from_placement(void *creation);
 void __stdcall object_set_physics_at_rest(long object_index, bool disable);
+
+#endif

@@ -222,11 +222,8 @@ struct s_window_manager_1248
    the windows of each channel, three per-controller arrays of five (the
    fifth, index 4, is shared by all controllers) and three single windows
    that only take index 4. window_manager_get_channel_window maps a channel and an index to one
-   of them. The profile being edited (g_profile_edit_state, at +0x1038) is defined on its
-   own, as are 0x54d5a0 (value08) and 0x54e7cc (m1234), and
-   the other files read them by those names; 0x1476c7 clears them through these
-   members, since retail keeps those stores in order with the stores to the
-   rest of the object. */
+   of them. The profile being edited starts at +0x1038. The clear at 0x1476c7
+   writes it and the nearby flags in order with the rest of the object. */
 class c_window_manager
 {
 public:
@@ -272,15 +269,17 @@ public:
 		s_game_variant edited_variant;
 		byte variant_edit_buffer[0x130];
 	};
-	/* the profile being edited (g_profile_edit_state) */
+	/* the profile being edited */
 	s_profile_edit profile_edit;
+	/* The session menu values at 0x54e7b8..0x54e7c8 share this object.
+	   At 0x2c4ea0 the order of stores reflects possible aliasing. */
 	bool has_selected_variant;
 	byte unknown1221[3];
 	long selected_variant_index;
 	long campaign_id;
 	long campaign_map_id;
 	long selected_challenge_level;
-	/* g_campaign_resume_requested */
+	/* campaign resume requested */
 	bool is_campaign_resume_requested;
 	byte was_campaign_chosen;
 	byte message_local_time[0x10];
@@ -296,13 +295,9 @@ typedef char assert_window_manager_menu_time[(offsetof(c_window_manager, last_me
 typedef char assert_window_manager_size[(sizeof(c_window_manager) == 0x1268) ? 1 : -1];
 
 extern c_window_manager g_window_manager;
-#define g_window_manager_last_input_time (g_window_manager.last_input_time)
 
-/* The nine words below are fields of the window manager at 0x54d598 in retail. In the game build they are these
-   fields, so readers and writers share them; the check build keeps them as separate globals, named for their retail
-   addresses: folding them in moves its data and costs matches. */
 #if GAME_BUILD
-/* globals.h names the fields by their addresses, for the whole game alone; here each address is held to its field */
+/* Check the offsets of the menu fields and the words that globals.h still names by address. */
 #include "globals.h"
 typedef char assert_window_manager_fields[
 	offsetof(c_window_manager, requires_online_play) == 0x54d5a0 - 0x54d598 && offsetof(c_window_manager, shell_mode) == 0x54d5a8 - 0x54d598 &&
@@ -310,18 +305,6 @@ typedef char assert_window_manager_fields[
 	offsetof(c_window_manager, profile_edit) == 0x54e5d0 - 0x54d598 && offsetof(c_window_manager, is_campaign_resume_requested) == 0x54e7cc - 0x54d598 &&
 	offsetof(c_window_manager, was_campaign_chosen) == 0x54e7cd - 0x54d598 && offsetof(c_window_manager, music_and_content_status) == 0x54e7f4 - 0x54d598 ? 1 : -1];
 #endif
-#define g_main_menu_last_focus_time (g_window_manager.last_menu_focus_time)
-
-/* the session menu values at 0x54e7b8..0x54e7c8 are these window manager
-   fields: stores to them may alias other stores, as retail orders them
-   (0x2c4ea0) */
-#define g_game_variant_edit_file_index (g_window_manager.edited_variant_file_index)
-#define g_game_variant_edit_buffer (g_window_manager.edited_variant)
-#define g_window_manager_has_variant (g_window_manager.has_selected_variant)
-#define g_window_manager_variant_index (g_window_manager.selected_variant_index)
-#define g_window_manager_campaign_id (g_window_manager.campaign_id)
-#define g_window_manager_campaign_map_id (g_window_manager.campaign_map_id)
-#define g_window_manager_campaign_difficulty (g_window_manager.selected_challenge_level)
 
 struct s_screen_sort_entry
 {

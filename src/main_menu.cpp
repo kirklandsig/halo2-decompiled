@@ -3,6 +3,7 @@
    manager loads itself, and their lists */
 
 #include "base_definitions.h"
+#include "window_channels.h"
 #include "globals.h"
 #include "screen_widgets.h"
 #include "user_interface_lists.h"
@@ -246,22 +247,13 @@ bool __stdcall dialog_callback_split_screen_sign_in(long controller_index);
 bool __stdcall dialog_callback_system_link_sign_in(long controller_index);
 bool __stdcall dialog_callback_dashboard_network_configuration(long controller_index);
 
-#if GAME_BUILD // fields of the saved preferences and the window manager in the whole game (saved_preferences.h, globals.h)
 #include "saved_preferences.h"
-#else
-extern bool g_window_manager_requires_online_play;
-
-/* the main menu's last choice */
-long g_main_menu_last_item;
-bool g_global_preferences_dirty;
-bool g_main_menu_campaign_chosen;
-#endif
 
 /* the campaign */
 // @retail 0x230888
 void main_menu_list_choose_campaign(s_controller_reference **controller)
 {
-	if (g_window_manager_requires_online_play)
+	if (g_window_manager.requires_online_play)
 	{
 		dialog_ok_show(1, 0x32, 4, 1 << (*controller)->controller_index, 0, 0);
 	}
@@ -272,7 +264,7 @@ void main_menu_list_choose_campaign(s_controller_reference **controller)
 		parameters.field_c = 0;
 		screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)campaign_options_dialog_load);
 		parameters.load(&parameters);
-		g_main_menu_campaign_chosen = true;
+		g_window_manager.was_campaign_chosen = true;
 	}
 }
 
@@ -321,7 +313,7 @@ void __stdcall main_menu_list_choose_xbox_live(c_main_menu_list *list, s_control
 // @retail 0x2309ec
 void main_menu_list_choose_split_screen(s_controller_reference **controller)
 {
-	if (g_window_manager_requires_online_play)
+	if (g_window_manager.requires_online_play)
 	{
 		dialog_ok_show(1, 0x32, 4, 1 << (*controller)->controller_index, 0, 0);
 	}
@@ -348,7 +340,7 @@ void main_menu_list_choose_system_link(s_controller_reference **controller)
 {
 	bool connected = transport_is_started();
 
-	if (g_window_manager_requires_online_play)
+	if (g_window_manager.requires_online_play)
 	{
 		dialog_ok_show(1, 0x32, 4, 1 << (*controller)->controller_index, 0, 0);
 	}
@@ -390,8 +382,8 @@ void c_main_menu_list::handle_item(s_controller_reference **controller, long *it
 {
 	long index = *item & 0xffff;
 
-	g_main_menu_last_item = index;
-	g_global_preferences_dirty = true;
+	global_preferences_globals.current.last_main_menu_item = index;
+	global_preferences_globals.dirty = true;
 	switch (index)
 	{
 	case 0:
@@ -421,25 +413,20 @@ void __stdcall main_menu_screen_sign_out_done(long player, bool signed_in)
 	window_manager_open_initial_screen(1);
 }
 
-#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern bool g_main_menu_content_error_pending;
-#endif
-
 void session_lobby_initialize_game(long mode);
 short player_slot_count_active(void);
 void window_manager_sign_out();
-#include "window_channels.h"
 
 /* the main menu shows again: ends any profile edit, resets the session menu
    and selects the last item chosen */
 // @retail 0x230b32
 void c_main_menu_screen::v19()
 {
-	if (g_profile_edit_state.profile_index != NONE)
+	if (g_window_manager.profile_edit.profile_index != NONE)
 		profile_edit_end();
 	session_lobby_initialize_game(NONE);
-	g_window_manager_campaign_id = NONE;
-	g_window_manager_campaign_map_id = NONE;
+	g_window_manager.campaign_id = NONE;
+	g_window_manager.campaign_map_id = NONE;
 	set_user_flags(player_slots_signed_in_mask());
 	c_ui_screen::v19();
 	if (player_slot_count_active() != 1)
@@ -447,9 +434,9 @@ void c_main_menu_screen::v19()
 		window_manager_sign_out();
 		main_menu_request(0);
 	}
-	if (g_main_menu_last_item >= 0 && g_main_menu_last_item < 5)
-		list.select_item((short)g_main_menu_last_item);
-	g_main_menu_campaign_chosen = false;
+	if (global_preferences_globals.current.last_main_menu_item >= 0 && global_preferences_globals.current.last_main_menu_item < 5)
+		list.select_item((short)global_preferences_globals.current.last_main_menu_item);
+	g_window_manager.was_campaign_chosen = false;
 }
 
 // @retail 0x230ba6
@@ -476,10 +463,10 @@ void c_main_menu_screen::v3()
 			pending_live_controller_index = NONE;
 		}
 	}
-	if (g_main_menu_content_error_pending)
+	if (g_window_manager.music_and_content_status[4])
 	{
 		dialog_ok_show(3, 0x2c, 4, player_slots_signed_in_mask(), 0, 0);
-		g_main_menu_content_error_pending = false;
+		g_window_manager.music_and_content_status[4] = false;
 	}
 }
 

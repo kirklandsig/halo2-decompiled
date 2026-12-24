@@ -40,10 +40,6 @@ struct s_shader_cache;
 struct s_cache_record;
 struct s_sort_record;
 
-#if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
-extern dword g_render_state_stipple_enabled;
-#endif
-
 real tag_function_evaluate_fraction(void const *function, real input, real range);
 dword tag_function_get_packed_color(s_tag_data const *function, real input);
 color3f *unpack_color3f(dword pixel, color3f *color);
@@ -198,7 +194,7 @@ void __stdcall effect_beam_draw_pass(byte *definition, point3f const *position, 
 	effect_beam_clamp_color_component(&color.green);
 	effect_beam_clamp_color_component(&color.blue);
 	real attributes[8] = {0.0f, 0.0f, 1.0f, 1.0f, 0.0f, width * -0.5f, length, width};
-	g_render_state_stipple_enabled = 0;
+	g_render_state_cache[83] = 0;
 	D3DDevice_SetRenderState(D3DRS_STIPPLEENABLE, 0);
 	real matrix[12] = {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
 	D3DDevice_SetVertexShaderConstant(0x4e, matrix, 3);

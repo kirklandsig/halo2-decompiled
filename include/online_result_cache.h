@@ -1,4 +1,6 @@
-#pragma once
+#ifndef ONLINE_RESULT_CACHE_H
+#define ONLINE_RESULT_CACHE_H
+
 /* The online result cache: the server list a stats query returns, and the
    one server whose key and address are registered. */
 #include <xtl.h>
@@ -37,6 +39,5 @@ struct s_online_result_cache
 typedef char online_result_cache_size[sizeof(s_online_result_cache) == 0x268 ? 1 : -1];
 
 extern s_online_result_cache g_online_result_cache;
-#define g_online_upload_server_list_valid (g_online_result_cache.valid)
-#define g_online_upload_server_list_task (g_online_result_cache.server_list_task)
-#define g_online_upload_server_list (g_online_result_cache.list)
+
+#endif

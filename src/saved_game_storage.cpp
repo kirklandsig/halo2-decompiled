@@ -34,35 +34,35 @@ void saved_game_storage_initialize(void)
 {
     saved_game_storage_ensure_directory("n:\\sgf");
     memset(&g_saved_game_storage_globals, 0, sizeof(g_saved_game_storage_globals));
-    // g_saved_game_profile_locations_retained and g_saved_game_memory_active are already zero after the memset; retail still stores them (0x2156d7, 0x2156fb).
-    // This source order of the stores (g_saved_game_profile_locations_retained first) is what gives them retail's order in the object: writing
+    // g_saved_game_storage_globals.has_retained_locations and g_saved_game_storage_globals.is_memory_active are already zero after the memset; retail still stores them (0x2156d7, 0x2156fb).
+    // This source order of the stores (g_saved_game_storage_globals.has_retained_locations first) is what gives them retail's order in the object: writing
     // them in retail's store order instead scores 28.
-    g_saved_game_profile_locations_retained = 0;
-    g_saved_game_storage_idle = true;
+    g_saved_game_storage_globals.has_retained_locations = 0;
+    g_saved_game_storage_globals.is_idle = true;
     memset(&g_saved_game_storage_initialization, 0, sizeof(g_saved_game_storage_initialization));
     g_saved_game_storage_initialization.is_initialized = true;
-    g_saved_game_storage_initialized = true;
-    g_saved_game_file_lock.free = true;
-    g_saved_game_storage_refresh_flags = 3;
-    g_saved_game_type_name_strings = NONE;
-    g_saved_game_cache_next_generation = 123;
-    g_saved_game_memory_active = 0;
-    g_saved_game_name_language = get_current_language();
+    g_saved_game_storage_globals.is_initialized = true;
+    g_saved_game_storage_globals.file_lock.free = true;
+    g_saved_game_storage_globals.refresh_flags = 3;
+    g_saved_game_storage_globals.type_names_index = NONE;
+    g_saved_game_storage_globals.next_cache_generation = 123;
+    g_saved_game_storage_globals.is_memory_active = 0;
+    g_saved_game_storage_globals.language = get_current_language();
 }
 
 /* lists the hard disk's files again when they have changed */
 // @retail 0x215790
 void saved_game_storage_update(void)
 {
-    if (g_saved_game_storage_initialized && g_saved_game_storage_cache && (g_saved_game_storage_refresh_flags & 1))
+    if (g_saved_game_storage_globals.is_initialized && g_saved_game_storage_cache && (g_saved_game_storage_globals.refresh_flags & 1))
     {
         saved_game_storage_list_files(0, (s_saved_game_directory_list *)&saved_game_storage_get_cache()->locations);
-        g_saved_game_storage_refresh_flags &= ~1;
+        g_saved_game_storage_globals.refresh_flags &= ~1;
     }
 }
 
 /* reads a saved game file into a buffer and waits until the read is done;
-   a failed read leaves its error in g_saved_game_storage_last_error */
+   a failed read leaves its error in g_saved_game_storage_globals.unknown124 */
 // @retail 0x216240
 bool saved_game_file_read_synchronous(long file_index, void *buffer, long size, wchar_t *display_name)
 {
@@ -80,7 +80,7 @@ bool saved_game_file_read_synchronous(long file_index, void *buffer, long size, 
         }
         succeeded = task.succeeded;
         if (!succeeded)
-            g_saved_game_storage_last_error = task.state;
+            g_saved_game_storage_globals.last_error = task.state;
     }
     return succeeded;
 }

@@ -1,4 +1,5 @@
-#pragma once
+#ifndef OBJECT_TYPES_21_2_H
+#define OBJECT_TYPES_21_2_H
 
 /* OBJECT_TYPES_21_2.H: the item, projectile, weapon and device object types
    (vtables 0x451f68, 0x4521b4, 0x4524d8 and 0x452848), whose retail tables
@@ -105,3 +106,5 @@ public:
 	virtual void v10(s_creation_request *request, long parameter, long size, char *buffer);
 	virtual void v11(long a, long b, long c);
 };
+
+#endif

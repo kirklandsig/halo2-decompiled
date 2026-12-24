@@ -586,12 +586,12 @@ PRIVATE __forceinline void camera_spectator_cross_product(vector3f const *a, vec
 PRIVATE __forceinline s_input_state *camera_get_gamepad_state(short slot)
 {
 	s_input_state *result = NULL;
-	if (g_input_gamepad_handles[slot])
+	if (g_input_globals.gamepads[slot])
 	{
-		if (g_input_suppressed)
-			result = &g_input_suppressed_gamepad_state;
+		if (g_input_globals.suppressed)
+			result = &g_input_globals.suppressed_gamepad_state;
 		else
-			result = &g_input_gamepad_states[slot];
+			result = &g_input_globals.gamepad_states[slot];
 	}
 	return result;
 }
@@ -857,9 +857,6 @@ void vertex_shader_load(s_shader_cache *state, long tag, long index);
 void vertex_streams_reset(void *state);
 void __stdcall vertex_shader_apply(void *state);
 void vertex_format_select_immediate(long format);
-#if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
-extern dword g_render_state_stipple_enabled;
-#endif
 byte g_particle_sprite_pass_active;
 byte g_effect_sprite_immediate_format_enabled = 1;
 
@@ -880,7 +877,7 @@ bool particle_sprite_bind_shader_pass(long tag, transform4x3f const *matrix, lon
 	long shader_tag = *(long *)(*(byte **)(groups + 0x14) + (second + pass) * 10 + 4);
 	byte *shader = *(byte **)(*(byte **)(g_tag_instances[shader_tag & 0xffff].bytes + 0x20) + 4);
 	g_particle_sprite_pass_active = 1;
-	g_render_state_stipple_enabled = 0;
+	g_render_state_cache[83] = 0;
 	D3DDevice_SetRenderState(D3DRS_STIPPLEENABLE, 0);
 	real constants[12];
 	constants[0] = matrix->forward.i;

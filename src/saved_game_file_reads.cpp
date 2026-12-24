@@ -66,7 +66,7 @@ bool saved_game_file_read_blocking(long file_index, void *buffer, long size)
 		}
 		result = task.succeeded;
 		if (!result)
-			g_saved_game_storage_last_error = task.state;
+			g_saved_game_storage_globals.last_error = task.state;
 	}
 	return result;
 }

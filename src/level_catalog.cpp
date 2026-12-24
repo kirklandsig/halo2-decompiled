@@ -1,4 +1,5 @@
 #include "base_definitions.h"
+#include "window_channels.h"
 #include "globals.h"
 #include "level_catalog.h"
 #include "data_array.h"
@@ -492,15 +493,11 @@ bool content_find_first(s_content_item *item, void **find_handle);
 bool content_find_next(void *find_handle, s_content_item *item);
 bool __stdcall level_load_map_patch(s_content_item *item);
 
-#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern bool g_main_menu_content_error_pending;
-#endif
-
 /* reads the map files the disc holds; remembers whether one failed */
 // @retail 0x19c120
 void level_load_content_maps(void)
 {
-	g_main_menu_content_error_pending = false;
+	g_window_manager.music_and_content_status[4] = false;
 	if (((s_level_scenario_view *)g_scenario)->type == 2)
 	{
 		void *handle;
@@ -513,7 +510,7 @@ void level_load_content_maps(void)
 			do
 			{
 				if (!level_load_map_patch(&item))
-					*(volatile bool *)&g_main_menu_content_error_pending = true;
+					*(volatile bool *)&g_window_manager.music_and_content_status[4] = true;
 			}
 			while (content_find_next((void *)handle, &item));
 		}

@@ -37,7 +37,7 @@ long saved_game_file_type_from_variant(s_game_variant *variant)
 /* the saved game drive's letter, 0 when there is none; whether there is one */
 static inline bool saved_game_drive_get_letter(char *letter)
 {
-	if (g_saved_game_drive_mask.utility_drive)
+	if (g_input_globals.saved_game_drive.utility_drive)
 	{
 		*letter = 'u';
 	}
@@ -45,7 +45,7 @@ static inline bool saved_game_drive_get_letter(char *letter)
 	{
 		*letter = 0;
 	}
-	return TEST_FIELD_BIT(g_saved_game_drive_mask.utility_drive);
+	return TEST_FIELD_BIT(g_input_globals.saved_game_drive.utility_drive);
 }
 
 static inline void saved_game_drive_root(char *root, long maximum_count)

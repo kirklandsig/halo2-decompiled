@@ -68,7 +68,7 @@ static long slot_table_identifier(long slot)
 	long id = NONE;
 
 	if (slot >= 0 && slot < 8)
-		id = g_breakable_surface_entity_ids[slot];
+		id = g_breakable_surface_slot_tables.slot_identifiers[slot];
 	return id;
 }
 
@@ -172,7 +172,7 @@ void c_unit_type::v9(long a, long b, long *size)
 void c_unit_type::v10(s_creation_request *request, long parameter, long size, char *buffer)
 {
 	real relevance = -1.0f;
-	s_creation_weight *entry = &g_simulation_entity_priority_table[request->definition_index];
+	s_creation_weight *entry = &g_network_configuration.creation_weights[request->definition_index];
 	if (!(entry->weight > g_math_real_zero))
 		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
 	string_format_bounded(buffer, size, "unit creation: relevance=%5.3f", relevance);
@@ -309,7 +309,7 @@ void c_game_engine_player_entity_definition::v9(long a, long b, long *size)
 void c_game_engine_player_entity_definition::v10(s_creation_request *request, long parameter, long size, char *buffer)
 {
 	real relevance = -1.0f;
-	s_creation_weight *entry = &g_simulation_entity_priority_table[request->definition_index];
+	s_creation_weight *entry = &g_network_configuration.creation_weights[request->definition_index];
 	if (!(entry->weight > g_math_real_zero))
 		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
 	string_format_bounded(buffer, size, "player creation: relevance=%5.3f", relevance);
@@ -495,7 +495,7 @@ void c_breakable_surface_group_entity_definition::v9(long a, long b, long *size)
 void c_breakable_surface_group_entity_definition::v10(s_creation_request *request, long parameter, long size, char *buffer)
 {
 	real relevance = -1.0f;
-	s_creation_weight *entry = &g_simulation_entity_priority_table[request->definition_index];
+	s_creation_weight *entry = &g_network_configuration.creation_weights[request->definition_index];
 	if (!(entry->weight > g_math_real_zero))
 		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
 	string_format_bounded(buffer, size, "breakable surface group creation: relevance=%5.3f", relevance);
@@ -536,7 +536,7 @@ void c_breakable_surface_group_entity_definition::v21(s_entity_slot *entity)
 	long id = slot_table_identifier(slot);
 
 	if (id != NONE && ((entity->id ^ id) & 0x3ff) == 0)
-		g_breakable_surface_entity_ids[slot] = entity->id;
+		g_breakable_surface_slot_tables.slot_identifiers[slot] = entity->id;
 }
 
 // @retail 0x9d0e0
@@ -563,8 +563,8 @@ bool c_breakable_surface_group_entity_definition::v25(s_entity_slot *entity)
 	if (slot >= 0 && slot < 8)
 	{
 		if (slot_table_identifier(slot) != NONE)
-			g_breakable_surface_entity_ids[slot] = NONE;
-		g_breakable_surface_entity_ids[slot] = entity->id;
+			g_breakable_surface_slot_tables.slot_identifiers[slot] = NONE;
+		g_breakable_surface_slot_tables.slot_identifiers[slot] = entity->id;
 	}
 	return true;
 }
@@ -1586,7 +1586,7 @@ bool c_breakable_surface_group_entity_definition::v20(s_entity_slot *entity, dwo
 		long const &local_4 = entity->slot;
 		long i = 0;
 		long index = local_4 * 32;
-		long *local_1 = (long *)((byte *)g_breakable_surface_slot_sources + (local_4 << 8) + 4);
+		long *local_1 = (long *)((byte *)g_breakable_surface_slot_tables.slot_pairs + (local_4 << 8) + 4);
 		for (; i < 32; i++, local_1 += 2, index++)
 		{
 			if (index != NONE && index < 0x100)
@@ -1625,8 +1625,8 @@ bool c_breakable_surface_group_entity_definition::v23(s_entity_slot *entity, lon
 			long index = entity->slot * 32 + i;
 			if (index != NONE && index < 0x100)
 			{
-				long bsp = g_breakable_surface_slot_sources[index].a;
-				long bit = g_breakable_surface_slot_sources[index].b;
+				long bsp = g_breakable_surface_slot_tables.slot_pairs[index].a;
+				long bit = g_breakable_surface_slot_tables.slot_pairs[index].b;
 				if (bsp != NONE || bit != bsp)
 				{
 					if ((byte)breakable_surface_is_intact(bsp, bit) && *g_breakable_surface_state)

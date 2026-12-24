@@ -1,5 +1,6 @@
 #include <string.h>
 #include "base_definitions.h"
+#include "window_channels.h"
 #include "globals.h"
 #include "screen_widgets.h"
 #include "dialog_screens.h"
@@ -61,11 +62,6 @@ struct s_variant_definition_view
 	byte unknown00[0xc];
 	long bitmap_tag_index;
 };
-
-#if !GAME_BUILD // fields of the window manager in the whole game (globals.h)
-extern bool g_window_manager_requires_online_play;
-extern bool g_campaign_resume_requested;
-#endif
 
 /* "squad setting list" (vtable 0x45c5f8) */
 class c_squad_setting_list : public c_ui_item_list
@@ -488,7 +484,7 @@ void squad_settings_open_variant_rules(s_controller_reference **controller)
 // @retail 0x2bba01
 void __stdcall squad_settings_switch_to_campaign(c_squad_setting_list *list, s_controller_reference **controller)
 {
-	if (g_window_manager_requires_online_play)
+	if (g_window_manager.requires_online_play)
 	{
 		dialog_ok_show(1, 0x32, 4, 1 << (*controller)->controller_index, 0, 0);
 	}
@@ -500,7 +496,7 @@ void __stdcall squad_settings_switch_to_campaign(c_squad_setting_list *list, s_c
 		session_lobby_initialize_game(0);
 		global_preferences_get_lobby_difficulty(&value);
 		window_manager_set_campaign_difficulty(value);
-		g_campaign_resume_requested = false;
+		g_window_manager.is_campaign_resume_requested = false;
 		session_lobby_set_difficulty((short)value);
 		list->get_screen()->start_animation(3);
 	}
