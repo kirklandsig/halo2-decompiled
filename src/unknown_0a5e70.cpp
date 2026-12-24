@@ -265,7 +265,7 @@ bool function_195560(vector3f const *up_a, vector3f const *a, vector3f const *up
 bool __fastcall function_195370(vector3f const *a, vector3f const *b, real lo, real hi, long bits);
 
 // @retail 0xa7180
-bool function_a7180(long state_a, long state_b)
+bool function_a7180(long state_a, long state_b, c_object_type_definition const *definition)
 {
     s_object_state *a = (s_object_state *)state_a;
     s_object_state *b = (s_object_state *)state_b;

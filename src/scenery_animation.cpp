@@ -22,7 +22,7 @@ bool scenery_animation_begin(long scenery_index, long animation_name, short fram
 	{
 		long header_offset = (scenery_index & 0xffff) * sizeof(s_object_header_datum);
 		s_scenery_object_datum *scenery = (s_scenery_object_datum *)((s_object_header_datum *)(g_4e0300->data + header_offset))->object;
-		if (*(short const volatile *)&scenery->animation_state_offset != NONE)
+		if (((s_scenery_object_datum *)((s_object_header_datum *)(g_4e0300->data + header_offset))->object)->animation_state_offset != NONE)
 		{
 			s_object_definition *definition = (s_object_definition *)g_4e3b44[scenery->definition_index & 0xffff].bytes;
 			s_animation_state *state = (s_animation_state *)((byte *)scenery + scenery->animation_state_offset);

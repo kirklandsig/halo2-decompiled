@@ -6,6 +6,7 @@
 #include "unknown_11c920.h"
 #include "globals.h"
 #include "unknown_0259d0.h"
+#include "normalize3d.h"
 #include "data_array.h"
 #include "unknown_0a58d0.h"
 #include "unknown_xa19f52.h"
@@ -59,20 +60,6 @@ static inline real distance_sq3f(point3f const *p0, point3f const *p1)
 	vector3f vector;
 	vector3d_from_points3d(p0, p1, &vector);
 	return length_sq3f(&vector);
-}
-
-static inline real normalize3d(vector3f *v)
-{
-	real m = (real)sqrt(v->i * v->i + v->j * v->j + v->k * v->k);
-	if (!(fabs(m) < 0.0001f))
-	{
-		real inv = 1.f / m;
-		v->i = v->i * inv;
-		v->j = inv * v->j;
-		v->k = inv * v->k;
-		return m;
-	}
-	return 0.f;
 }
 
 struct s_object_header_view
@@ -276,16 +263,7 @@ real function_aa7c0(s_relevance_observers const *observers, point3f const *posit
   s_relevance_observer const *observer = &observers->observers[index];
   vector3f direction;
   vector3d_from_points3d(&observer->position, position, &direction);
-  real distance = (real)sqrt(direction.i * direction.i + direction.j * direction.j + direction.k * direction.k);
-  if (!(fabs(distance) < 0.0001f))
-  {
-   real inverse = 1.0f / distance;
-   direction.i = inverse * direction.i;
-   direction.j = inverse * direction.j;
-   direction.k = *(real volatile *)&direction.k * inverse;
-  }
-  else
-   distance = 0.0f;
+  real distance = normalize3d(&direction);
   if (distance < g_4ced0c)
    return 1.0f;
   real facing = dot3f(&observer->forward, &direction);

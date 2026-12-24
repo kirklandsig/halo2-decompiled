@@ -53,7 +53,6 @@ bool function_13d9f0(long type);
 // @retail 0x4d7c0
 void function_4d7c0(dword const *source, word const *type)
 {
-    (void)&type;
     long index = source[1];
     if (index != NONE)
     {
@@ -125,8 +124,6 @@ PRIVATE __forceinline long first_set_bit(dword mask)
 // @retail 0x44690
 bool function_44690(s_word_bit_iterator *iterator, long *out)
 {
-	/* Retail keeps the output pointer on the stack. */
-	(void)&out;
 	while (!iterator->remaining)
 	{
 		if (++iterator->index >= iterator->count)
@@ -416,7 +413,6 @@ struct s_geometry_sections
 // @retail 0x3e320
 bool function_3e320(long tag, byte const *indices)
 {
-    (void)&indices;
     s_geometry_sections *data = (s_geometry_sections *)g_4e3b44[tag & 0xffff].bytes;
     bool result = true;
     for (long i = 0; i < data->count; ++i)
@@ -442,7 +438,6 @@ long g_4c8790;
 void function_144f0(short stage, long fallback, long tag, short fallback_index, short index, real priority);
 void function_1cf50(void);
 
-#pragma inline_depth(0)
 // @retail 0x44040
 void __stdcall function_44040(long cell, short mask)
 {
@@ -468,10 +463,10 @@ void __stdcall function_44040(long cell, short mask)
                 {
                     *(dword *)g_4c8784 = *(dword *)(entry + 0x24);
                     g_4c8780 = false;
-                    D3DDevice_SetVertexData4ub(10, g_4c8784[2], g_4c8784[1], g_4c8784[0], g_4c8784[3]);
-                    #pragma inline_depth(1)
-                    D3DDevice_SetVertexDataColor(11, 0);
                     #pragma inline_depth(0)
+                    D3DDevice_SetVertexData4ub(10, g_4c8784[2], g_4c8784[1], g_4c8784[0], g_4c8784[3]);
+                    #pragma inline_depth()
+                    D3DDevice_SetVertexDataColor(11, 0);
                 }
                 long block_index = *(long *)(entry + 4) & 0xffff;
                 long vertex_count = *(short *)(entry + 0x2a) * 4;
@@ -484,13 +479,11 @@ void __stdcall function_44040(long cell, short mask)
         while (handle != NONE);
     }
 }
-#pragma inline_depth()
 
 
 // @retail 0x34060
 long function_34060(long mode, dword flags)
 {
-    (void)&flags;
     switch (mode)
     {
     case 0: return g_485a2c;
@@ -616,7 +609,6 @@ bool function_31520(long index)
 // @retail 0x4c0d0
 void function_4c0d0(long object_index, byte *output, long mode)
 {
-    (void)&mode;
     byte *object = (byte *)((s_render_object_header *)g_4e0300->data)[object_index & 0xffff].object;
     byte *definition = g_4e3b44[*(long *)object & 0xffff].bytes;
     byte *model = g_4e3b44[*(long *)(definition + 0x38) & 0xffff].bytes;
@@ -708,7 +700,6 @@ void function_2cb30(void)
 // @retail 0x44940
 void *function_44940(short index, bool instance)
 {
-	(void)&instance;
 	s_44940_entry *entry = &g_4ba138[index];
 	if (entry->tag != NONE)
 	{
@@ -900,10 +891,6 @@ void function_3d4f0(bool cached, short cache_index, long *flags,
 	long *source_object, long *tag, transform4x3f **transforms, dword *count, long object_index)
 {
 	short const *cache_reference = &cache_index;
-	(void)&flags;
-	(void)&source_object;
-	(void)&tag;
-	(void)&transforms;
 	dword *const *count_reference = &count;
 	if (cached)
 	{
@@ -1010,8 +997,6 @@ struct s_4c2b0_definition
 bool function_4c2b0(long tag, byte const *wanted, signed char *current, long level,
     bool request, signed char *sections, bool *fallback)
 {
-    (void)&wanted; (void)&current; (void)&level;
-    (void)&request; (void)&sections; (void)&fallback;
     s_4c2b0_definition *definition = (s_4c2b0_definition *)g_4e3b44[tag & 0xffff].bytes;
     *fallback = false;
     word available = 0;

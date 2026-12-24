@@ -12,7 +12,7 @@
 // interfaces at their definitions, declarations, and callers.
 void scenario_object_name_encode(long object_name, s_bitstream *stream);
 // @retail 0xa6660
-void __stdcall function_a6660(s_entity_info const *info, s_bitstream *stream)
+void __stdcall function_a6660(s_entity_info const *info, s_bitstream *stream, c_object_type_definition const *definition)
 {
 	scenario_object_name_encode(info->definition_index, stream);
 	stream_write_bit(stream, info->field0 != NONE);
@@ -75,7 +75,7 @@ struct s_z_initial_state
 };
 
 // @retail 0xa5bd0
-bool function_a5bd0(s_entity_info const *info, s_z_initial_state *state)
+bool function_a5bd0(s_entity_info const *info, s_z_initial_state *state, c_object_type_definition const *object_definition)
 {
     bool result = false;
 	if (function_122c10(0x6f626a65, info->definition_index))
@@ -735,7 +735,7 @@ struct s_effect_owner;
 void function_b7930(void *data, long tag_index, long object_index, s_effect_owner const *owner);
 
 // @retail 0xa5d90
-bool function_a5d90(void *data, s_entity_info *info, long *flags, long state)
+bool function_a5d90(void *data, s_entity_info *info, long *flags, long state, c_object_type_definition const *definition)
 {
  bool result = false;
  byte *creation = (byte *)data;
@@ -803,7 +803,7 @@ PRIVATE inline bool z_state_real_valid(real value)
 // byte second-count local gives 9.
 // Earlier forms (before the 0x195240 argument
 // @retail 0xa6d50
-bool function_a6d50(long flags_address, long state_address, s_bitstream *stream)
+bool function_a6d50(long flags_address, long state_address, s_bitstream *stream, c_object_type_definition const *definition)
 {
  bool result = true;
  long *flags = (long *)flags_address;
@@ -1188,7 +1188,7 @@ PRIVATE inline long creation_definition_lookup(byte *globals, long index)
 }
 
 // @retail 0xa6810
-bool function_a6810(s_entity_info *info, s_bitstream *stream)
+bool function_a6810(s_entity_info *info, s_bitstream *stream, c_object_type_definition const *definition)
 {
     long definition_index = NONE;
     long index = function_1959c0(stream, 9) - 1;

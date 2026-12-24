@@ -361,8 +361,6 @@ void network_session_member_state_initialize(c_class_58d20 *session, long member
 	state->unknown10 = network_session_time_now();
 }
 
-extern "C" void _ReadWriteBarrier(void);
-#pragma intrinsic(_ReadWriteBarrier)
 PRIVATE __forceinline void function_5f972(s_network_observer_channel *arg_0, long arg_1)
 {
  byte local_0 = (byte)(1 << arg_1);
@@ -380,12 +378,13 @@ void network_session_member_state_dispose(c_class_58d20 *session, long member_in
 	{
 		long i = 0;
 		const byte *local_0 = (const byte *)session->member_states + 2;
-		for (; i < MAXIMUM_PLAYERS_PER_SESSION; i++, local_0 += sizeof(s_network_session_member_state))
+		do
 		{
-			_ReadWriteBarrier();
 			if (i != member_index && *(const bool *)(local_0 - 2) && *(const bool *)(local_0 - 1) && *local_0)
 				break;
-		}
+			i++;
+			local_0 += sizeof(s_network_session_member_state);
+		} while (i < MAXIMUM_PLAYERS_PER_SESSION);
 	}
 	if (state->unknown04 != NONE)
 	{
@@ -395,7 +394,6 @@ void network_session_member_state_dispose(c_class_58d20 *session, long member_in
 	memset(state, 0, sizeof(*state));
 	state->unknown04 = NONE;
 }
-#pragma function(_ReadWriteBarrier)
 
 /* ---- the session's secure key ---- */
 
@@ -436,18 +434,16 @@ void network_session_set_key(c_class_58d20 *session, long local, const XNKID *ki
 bool network_session_create_key(c_class_58d20 *session, long local, long mode)
 {
 	bool result = false;
-	volatile long *local_pointer = &local;
-	long local_value = *local_pointer;
 
 	network_session_release_key(session);
-	if (transport_security_create_key(local_value, session->value38, mode == 2))
+	if (transport_security_create_key(local, session->value38, mode == 2))
 	{
 		s_xnet_registry_entry *entry = &g_4cf7d4[session->value38];
 		if (entry->valid)
 		{
 			XNKID kid = entry->kid;
 			XNKEY key = entry->key;
-			network_session_set_key(session, local_value, &kid, &key);
+			network_session_set_key(session, local, &kid, &key);
 			result = true;
 		}
 	}
@@ -743,9 +739,8 @@ void network_session_close(c_class_58d20 *session)
 			if (session->member_states[i].unknown00)
 				network_session_member_state_dispose(session, i);
 		}
-		long local_0 = *(volatile long *)&session->update7650;
 		session->current_member = NONE;
-		session->update7650 = local_0 + 1;
+		session->update7650++;
 		memset(session->data761c, 0, sizeof(session->data761c));
 		session->value7654 = NONE;
 		session->value7658 = NONE;
@@ -2258,7 +2253,6 @@ static __forceinline bool network_session_state_is_host_local(long state)
 	return result;
 }
 
-#pragma intrinsic(_ReadWriteBarrier)
 // @retail 0x62ab0
 void network_session_host_lost(c_class_58d20 *session)
 {
@@ -2266,7 +2260,15 @@ void network_session_host_lost(c_class_58d20 *session)
 	switch (state)
 	{
 	case 2:
+		network_session_close(session);
+		return;
+	case 3:
+		break;
 	case 4:
+		network_session_close(session);
+		return;
+	case 5:
+		break;
 	case 6:
 		network_session_close(session);
 		return;
@@ -2277,11 +2279,6 @@ void network_session_host_lost(c_class_58d20 *session)
 			network_session_close(session);
 			return;
 		}
-		break;
-	case 3:
-		_ReadWriteBarrier();
-		break;
-	case 5:
 		break;
 	}
 	if (state > 2 && state <= 8 && !network_session_state_is_host_local(state) && session->value4c != NONE && session->member_count > 1)
@@ -2294,7 +2291,6 @@ void network_session_host_lost(c_class_58d20 *session)
 		network_session_close(session);
 	}
 }
-#pragma function(_ReadWriteBarrier)
 
 // @retail 0x62eb0
 bool network_session_add_reservation(const dword *identity, c_class_58d20 *session, const s_session_id *id, long timeout, long unknown18)
@@ -3943,7 +3939,7 @@ bool __stdcall function_5d5a0(c_class_58d20 *session, const byte *update, byte *
  if (*(const long *)(update + 0xc) != NONE && *(const long *)(update + 0xc) != session->update_count)
   goto done;
  *(long *)output = *(const long *)(update + 8);
- volatile bool valid = true;
+ bool valid = true;
  if (update[0x10])
  {
   *(long *)(output + 8) = *(const long *)(update + 0x14);

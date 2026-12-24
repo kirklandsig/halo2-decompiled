@@ -1,4 +1,5 @@
 #include "unknown_11c920.h"
+#include "x87_round.h"
 #include "unknown_0259d0.h"
 #include "globals.h"
 #include <xmmintrin.h>
@@ -382,14 +383,7 @@ dword function_13bc00(s_tag_data const *function, real input)
 		{
 		case _function_output_scalar:
 		{
-			input *= 255.0f;
-			long value;
-			__asm
-			{
-				fld input
-				fistp value
-			}
-			byte intensity = (byte)value;
+			byte intensity = (byte)real_to_long(input * 255.0f);
 			result = 0xff000000 | (intensity << 16) | (intensity << 8) | intensity;
 			goto local_1;
 		}

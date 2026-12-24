@@ -142,8 +142,6 @@ void function_b9890(long object_index)
 // @retail 0xb8ca0 standard
 long __stdcall function_b8ca0(long object_index)
 {
-    long const volatile *index_reference_r16 = &object_index;
-    object_index = *index_reference_r16;
     long result_value = 0;
 	s_object_view *object = OBJECT_GET(object_index);
 
@@ -1093,7 +1091,7 @@ void __stdcall function_b8540(long object_index);
 void __stdcall function_1c36f0(long parent_index, long object_index);
 
 // @retail 0xb8600
-void __stdcall function_b8600(long object_index, volatile long supplied_location)
+void __stdcall function_b8600(long object_index, long supplied_location)
 {
     s_object_header_view *header = OBJECT_HEADER_GET(object_index);
     byte *object = (byte *)header->object;

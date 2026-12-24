@@ -6,6 +6,7 @@
    game_finish (0x1388e0) is in unknown_1388e0.cpp: see there why */
 
 #include "unknown_11c920.h"
+#include "x87_round.h"
 #include "device_setup_storage.h"
 #include "unknown_0259d0.h"
 #include "main_globals.h"
@@ -276,14 +277,7 @@ void game_revert_countdown_set(bool start)
 		if (!g_4e6948->flag1121)
 		{
 			g_4e6948->flag1121 = true;
-			real seconds = g_510c54->field_2_3 * k_game_revert_countdown_seconds;
-			long ticks;
-			__asm
-			{
-				fld seconds
-				fistp ticks
-			}
-			g_4e6948->revert_ticks_left = ticks;
+			g_4e6948->revert_ticks_left = real_to_long(g_510c54->field_2_3 * k_game_revert_countdown_seconds);
 			game_state_rollback_done();
 		}
 	}
@@ -301,14 +295,7 @@ void game_finish_countdown_start()
 	if (!options->flag1128)
 	{
 		options->flag1128 = true;
-		real seconds = g_510c54->field_2_3 * k_game_finish_countdown_seconds;
-		long ticks;
-		__asm
-		{
-			fld seconds
-			fistp ticks
-		}
-		options->finish_ticks_left = ticks;
+		options->finish_ticks_left = real_to_long(g_510c54->field_2_3 * k_game_finish_countdown_seconds);
 		options->finish_sound_faded = false;
 	}
 }

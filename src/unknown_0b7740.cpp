@@ -101,13 +101,11 @@ void function_b7740(long object_index, vector3f const *linear_velocity,
 	vector3f const *angular_velocity, bool skip_update)
 {
 	object_index &= 0xffff;
-	s_record_pool *objects = g_4e0300;
-	byte *volatile const *header_data = &objects->data;
-    s_velocity_object *object = ((s_velocity_object_header *)*header_data)[object_index].object;
+	s_velocity_object *object = ((s_velocity_object_header *)g_4e0300->data)[object_index].object;
 	dword update_mask = object_velocity_write(object, linear_velocity, angular_velocity);
 	if (!skip_update && update_mask)
 	{
-		long index = ((s_velocity_object_header *)*header_data)[object_index].object->synchronization_index;
+		long index = ((s_velocity_object_header *)g_4e0300->data)[object_index].object->synchronization_index;
 		if (index != NONE)
 			function_b58c0(index, update_mask);
 	}
@@ -739,7 +737,7 @@ void orientation_from_matrix4x3(transform4x3f const *matrix, rigid_transform_sca
 void function_bfa40(long object_index, long node_mask)
 {
     byte *object = (byte *)((s_object_transform_header *)g_4e0300->data)[object_index & 0xffff].object;
-    if (*(short *)(object + 0x112) == NONE)
+    if (*(short *)((byte *)((s_object_transform_header *)g_4e0300->data)[object_index & 0xffff].object + 0x112) == NONE)
         return;
     byte *definition = g_4e3b44[*(long *)object & 0xffff].bytes;
     long model_index = *(long *)(definition + 0x38);
@@ -751,7 +749,7 @@ void function_bfa40(long object_index, long node_mask)
     transform4x3f *parent = 0;
     bool parent_mirrored = false;
     transform4x3f *matrices = (transform4x3f *)(object + *(short *)(object + 0x116));
-    rigid_transform_scaled *orientations = (rigid_transform_scaled *)(object + *(short volatile *)(object + 0x112));
+    rigid_transform_scaled *orientations = (rigid_transform_scaled *)(object + *(short *)(object + 0x112));
     long count = (dword)(long)*(short *)(object + 0x110) / sizeof(rigid_transform_scaled);
     long parent_index = *(long *)(object + 0x14);
     if (parent_index != NONE)

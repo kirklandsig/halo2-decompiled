@@ -1,4 +1,5 @@
 #include "filter_storage.h"
+#include "x87_round.h"
 #include "placement_table.h"
 #include "render_state_cache.h"
 #include "render_source_storage.h"
@@ -431,8 +432,6 @@ long function_35850(long format);
 // @retail 0x1c330
 void function_1c330(byte *context, s_1c330_output *output)
 {
-	(void)&context;
-	(void)&output;
 	memset(output, 0, 16 * sizeof(*output));
 	long i;
 	for (i = 0; i < 16; ++i)
@@ -506,8 +505,6 @@ long g_5093cc;
 // @retail 0x13d50
 void function_13d50(short_rectangle2d const *bounds, long mode, long count)
 {
-	/* The count remains on the stack in retail. */
-	(void)&count;
 	g_5093c8 = mode;
 	g_5093c0 = *bounds;
 	g_5093cc = count;
@@ -1029,13 +1026,7 @@ PRIVATE inline void apply_vertex_alpha(real alpha)
 // @retail 0x1c290
 dword *function_1c290(real value)
 {
-	real scaled = value * 16.0f;
-	long index;
-	__asm
-	{
-		fld scaled
-		fistp index
-	}
+	long index = real_to_long(value * 16.0f);
 	if (index < 0)
 		index = 0;
 	else if (index > 16)
@@ -1383,8 +1374,6 @@ dword function_1cbb0(long mode, dword index, long tag)
 // @retail 0x1cbe0
 inline dword function_1cbe0(long mode, dword index, long slot_index)
 {
-	(void)&mode;
-	(void)&index;
 	s_shader_slot *slot = &(*(s_shader_slot **)(g_485a80 + 0x5c))[slot_index];
 	long selected = function_1cb20(mode, index, slot->tag);
 	function_1c590((s_shader_cache *)g_51f0f0, slot->tag, selected);
@@ -1507,7 +1496,6 @@ struct s_cache_lookup_key
 // @retail 0x1e280
 void *function_1e280(short index, bool flag, short part)
 {
-	(void)&part;
 	s_cache_lookup_key key;
 	key.index = index;
 	key.flag = flag;
@@ -1948,8 +1936,6 @@ void __stdcall function_137a0(real *first, real *second)
 // @retail 0x15720
 void __stdcall function_15720(real x, real y)
 {
-    (void)&x;
-    (void)&y;
     struct { real near_value; real far_value; } planes;
     planes.near_value = g_485adc;
     planes.far_value = g_485ae0;
@@ -2016,7 +2002,6 @@ struct s_render_pair_request
 // @retail 0x48e40
 void __stdcall function_48e40(s_render_pair_request const *request)
 {
-    (void)&request;
     g_4670bc = true;
     function_16b10((s_render_reset_state *)g_485b48);
     request->callback(request->first, request->second);
@@ -2028,8 +2013,6 @@ byte g_55e6c8;
 // @retail 0x47870
 void function_47870(long first, long second, point3f const *position, t_render_pair_callback callback)
 {
-    (void)&first;
-    (void)&second;
     if (callback)
     {
         s_cache_record *record = function_1e2d0();
@@ -2318,13 +2301,7 @@ void function_1e370(void)
 	function_0222d0(D3DRS_STIPPLEENABLE, 0);
 	if (!(fabs(*(real const *)&g_4b8494 - 1.0f) < 0.0001f))
 	{
-		real scaled = 1.0f * 16.0f;
-		long index;
-		__asm
-		{
-			fld scaled
-			fistp index
-		}
+		long index = real_to_long(1.0f * 16.0f);
 		if (index < 0)
 			index = 0;
 		else if (index > 16)
@@ -2350,8 +2327,6 @@ PRIVATE inline void apply_stipple_opacity(real opacity)
 // @retail 0x1e4e0
 bool function_1e4e0(long size, point3f const *position, t_1e4e0_callback callback, void const *data)
 {
-	(void)&callback;
-	(void)&data;
 	bool result = false;
 	s_1e4e0_record *record = (s_1e4e0_record *)cache_record_new();
 	if (record)
@@ -2384,8 +2359,6 @@ void __stdcall function_35b00(void *payload);
 bool function_1e5e0(long size, long a, long b, long c,
 	long d, long e, long f, long g, void const *data, point3f const *position)
 {
-	(void)&a; (void)&b; (void)&c; (void)&d;
-	(void)&e; (void)&f; (void)&g; (void)&data;
 	bool result = false;
 	s_1e4e0_record *record = (s_1e4e0_record *)cache_record_take();
 	if (record)
@@ -4600,7 +4573,6 @@ void __stdcall function_16b90(byte *state, long tag, long first, long second,
 // @retail 0x1bbf0
 void function_1bbf0(long tag, long first, long second, long third, long fourth, real scale)
 {
-    (void)&first; (void)&second; (void)&third; (void)&fourth; (void)&scale;
     if (g_4670bc)
     {
         function_16b10((s_render_reset_state *)g_485b48);
@@ -4764,7 +4736,6 @@ extern dword g_4b8340, g_4b8334, g_4b8330;
 void function_4d9c0(byte const *source, long tag, byte value, short index,
     long first, long second, long third, long fourth)
 {
-    (void)&index; (void)&first; (void)&second; (void)&third; (void)&fourth;
     s_44940_entry *entry = &g_4ba138[index];
     real scale = value * *(real const *)(source + 0x2c) * g_4670e4 * 4.0f;
     if (tag == 10)
@@ -5612,8 +5583,6 @@ void function_1f070(short_rectangle2d const *bounds, short_rectangle2d const *cl
     short *position, long line_gap, dword const *text, real scale,
     void const *color, void const *shadow, bool preserve)
 {
-    (void)&position; (void)&line_gap; (void)&text; (void)&scale;
-    (void)&color; (void)&shadow; (void)&preserve;
     short_rectangle2d wanted_clip;
     short_rectangle2d wanted_bounds;
     s_bitmap_view *bitmap;
@@ -6069,7 +6038,6 @@ bool function_460d0(dword const *mask, short index, long part_index);
 // @retail 0x44ac0
 void __stdcall function_44ac0(long group, dword selection_mask, long level)
 {
-    (void)&group; (void)&selection_mask; (void)&level;
     long end = g_4c0b78.previous;
     if (group) end = g_4c0b78.current;
     end = (word)end;

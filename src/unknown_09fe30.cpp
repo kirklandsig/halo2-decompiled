@@ -27,12 +27,6 @@ struct s_object_data_view
 	byte unknown10[0xb4];
 };
 
-struct s_object_creation
-{
-	c_vehicle_type *owner;
-	s_object_data_view data;
-};
-
 static void object_state_clear(s_entity_state *state)
 {
 	memset(state, 0, sizeof(*state));
@@ -95,16 +89,15 @@ void c_object_type_definition::v26(long object_index, long unused, s_entity_stat
 // @retail 0xa07f0
 long c_object_type_definition::v29(long a, s_entity_info *info, long *c, long d, long e)
 {
-	s_object_creation creation;
+	s_object_data_view creation;
 	long index;
 
-	creation.owner = (c_vehicle_type *)this;
-	function_a5d90(&creation.data, info, c, e);
-	creation.data.field_0c = info->identifier;
+	function_a5d90(&creation, info, c, e, this);
+	creation.field_0c = info->identifier;
 	if (info->field0 != NONE)
 		index = function_a73b0(info);
 	else
-		index = function_b7b40(&creation.data);
+		index = function_b7b40(&creation);
 	if (index != NONE)
 	{
 		byte *object = OBJECT_FROM_INDEX(index);
@@ -117,16 +110,14 @@ long c_object_type_definition::v29(long a, s_entity_info *info, long *c, long d,
 // @retail 0xa0900
 void c_object_type_definition::v12(long a, s_entity_info *info, long c, s_bitstream *stream)
 {
-    c_object_type_definition *volatile self = this;
-	function_a6660(info, stream);
+	function_a6660(info, stream, this);
 	function_1955d0(stream, info->vehicle_data, 0x20);
 }
 
 // @retail 0xa0a60
 bool c_object_type_definition::v13(long a, s_entity_info *info, s_bitstream *stream)
 {
-    c_object_type_definition const *volatile unused_this = this;
-	bool ok = function_a6810(info, stream);
+	bool ok = function_a6810(info, stream, this);
 
 	function_195820(stream, info->vehicle_data, 0x20);
 	if (stream->bit_position <= (stream->size_in_bytes << 3) && ok)

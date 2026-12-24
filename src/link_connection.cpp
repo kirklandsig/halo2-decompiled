@@ -7,6 +7,7 @@
    request. */
 
 #include "unknown_11c920.h"
+#include "x87_round.h"
 #include "globals.h"
 #include "unknown_0820f0.h"
 #include "network_streams.h"
@@ -534,13 +535,7 @@ void link_connection_update_reliable_stream(s_link_connection *connection)
 					bool late = false;
 					if (resent)
 					{
-						real scaled_real = (real)stream->m_round_trip_minimum * g_network_configuration.real16e8;
-						long scaled;
-						__asm
-						{
-							fld scaled_real
-							fistp scaled
-						}
+						long scaled = real_to_long((real)stream->m_round_trip_minimum * g_network_configuration.real16e8);
 						long padded = stream->m_round_trip_minimum + g_network_configuration.value16ec;
 						if (scaled > padded)
 							padded = scaled;
