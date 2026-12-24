@@ -1,0 +1,51 @@
+# port/menus/scripts/campaign-later.txt: a scripted gamepad (port/runtime's
+# format) for the campaign's menus with a profile that has come to a later
+# level: it begins on saves that were laid in build/menus/saves/later
+# (port/play's --keep-saves copy of a run on the first difficulty that got
+# there). The saved game goes on in that level and is left again; the list of
+# levels opens on it with those before it; the level before it is begun from its
+# start, past its opening scene, and its own script makes a save, which it goes
+# back to; then save and quit, and the saved game goes on from there. Each
+# step's comment names the screen the press is meant for and, in brackets, the
+# screen id the game source gives it, with the row in focus; what stands in
+# braces is a reading the runner makes before the step (port/menus/README.md).
+# Needs the player's executable for the physics library's start-up values.
+# menus: --seconds 2400 --game-start --campaign --cache menus-campaign --saves-given later
+60    press start-button 8    # title screen [0x9 1/1]: start
+105   press a-button 8        # choose profile [0xa 2/?]: A on the kept profile, which the list opens on
+152   press a-button 8        # main menu [0x6 1/5]: A on the campaign
+177   press a-button 8        # campaign options [0xda 1/3]: A on the saved game (three entries)
+level mark                    # [any]: the game's level begins (its tick 0)
++60   tap start-button        # in the level [any]: start opens the pause screen {campaign saved}
++15   tap dpad-down           # pause screen [0x12 1/5]: focus to the second entry (back to the last save)
++5    tap a-button            # pause screen [0x12 2/5]: A: the level goes back to its last save
++15   tap start-button        # in the level [any]: start opens the pause screen {campaign reverted}
++15   tap dpad-up             # pause screen [0x12 1/5]: up from the first entry wraps to the last (save and quit)
++5    tap a-button            # pause screen [0x12 5/5]: A on save and quit: its dialog
++15   tap dpad-up             # dialog, save and quit [0x7 2/2]: focus to the first choice (it opens on the second)
++5    tap a-button            # dialog, save and quit [0x7 1/2]: A saves and quits
++60   tap a-button            # main menu [0x6 1/5]: A on the campaign
++15   tap dpad-down           # campaign options [0xda 1/3]: focus to the second entry (the list of levels)
++5    tap a-button            # campaign options [0xda 2/3]: A on it
++15   tap dpad-up             # select level [0xb ?/?]: it opens on the level last played; focus to the one before it
++5    tap a-button            # select level [0xb ?/?]: A on it
++15   tap dpad-up             # choose difficulty [0xc 2/4]: it opens on the one chosen there last, not on the saved game's; focus to the first
++5    tap a-button            # choose difficulty [0xc 1/4]: A on it: the level loads from its start
++60   tap dpad-up             # in the level [any]: a press the level has no use for {campaign plays 0}
++30   tap dpad-up             # in the opening scene [any]: the runner's A presses go past it {campaign skips}
++30   tap start-button        # in the level [any]: start opens the pause screen {campaign checkpoint}
++15   tap dpad-down           # pause screen [0x12 1/5]: focus to the second entry (back to the last save)
++5    tap a-button            # pause screen [0x12 2/5]: A: the level goes back to the save its script made
++15   tap start-button        # in the level [any]: start opens the pause screen {campaign reverted}
++15   tap dpad-up             # pause screen [0x12 1/5]: up from the first entry wraps to the last (save and quit)
++5    tap a-button            # pause screen [0x12 5/5]: A on save and quit: its dialog
++15   tap dpad-up             # dialog, save and quit [0x7 2/2]: focus to the first choice (it opens on the second)
++5    tap a-button            # dialog, save and quit [0x7 1/2]: A saves and quits
++60   tap a-button            # main menu [0x6 1/5]: A on the campaign
++15   tap a-button            # campaign options [0xda 1/3]: A on the saved game
++15   tap start-button        # in the level [any]: start opens the pause screen {campaign resumed}
++15   tap dpad-up             # pause screen [0x12 1/5]: up from the first entry wraps to the last (save and quit)
++5    tap a-button            # pause screen [0x12 5/5]: A on save and quit: its dialog
++15   tap dpad-up             # dialog, save and quit [0x7 2/2]: focus to the first choice (it opens on the second)
++5    tap a-button            # dialog, save and quit [0x7 1/2]: A saves and quits
++60   tap dpad-up             # main menu [0x6 1/5]: the menu still answers (focus moves up)

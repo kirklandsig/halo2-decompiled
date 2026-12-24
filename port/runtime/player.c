@@ -60,7 +60,11 @@
    and not a test started it.
 
    On both systems the log has a limit (port_log_watch): a line that comes
-   back with every frame would fill the player's disk. */
+   back with every frame would fill the player's disk.
+
+   And on both it says which settings the game was started with
+   (port_player_settings). A player who asks for help sends the log, and most
+   ways the port can go are chosen by a setting. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -603,6 +607,83 @@ void port_player_crashed(void)
 }
 
 #endif
+
+/* ---- the settings of this start ---- */
+
+#ifdef _WIN32
+char ***__cdecl __p__environ(void);
+#define PORT_ENVIRONMENT (*__p__environ())
+#else
+extern char **environ;
+#define PORT_ENVIRONMENT environ
+#endif
+
+/* whether a text has no other letters than these */
+static int port_only(const char *text, const char *letters)
+{
+	while (*text && strchr(letters, *text))
+		text++;
+	return !*text;
+}
+
+/* whether a setting's value can be shown: numbers and lists of them, or one
+   plain word in small letters. Not one that may be a name: a folder, a file,
+   a device, an account, a computer's address (a number with two dots or
+   colons) */
+static int port_setting_plain(const char *name, const char *value)
+{
+	static const char *const named[] = {"ROOT", "DRIVE_", "XBE", "FILE", "DIR", "LIBRARY", "SCRIPT", "MAP", "DEVICE", "DRIVER",
+		"ACCOUNT", "ADDRESS", "BROADCAST", "PREFIX", "WAV", "SHAPES", "MICROPHONE", "EARPIECE", "RECORD", "TIMES", "LOGON"};
+	const size_t length = strlen(value);
+	size_t i;
+	int marks = 0;
+	if (length <= 24 && port_only(value, "0123456789.,:-+"))
+	{
+		for (i = 0; i < length; i++)
+			if ((marks = value[i] == '.' || value[i] == ':' ? marks + 1 : value[i] == ',' ? 0 : marks) > 1)
+				return 0;
+		return 1;
+	}
+	for (i = 0; i < sizeof(named) / sizeof(named[0]); i++)
+		if (strstr(name, named[i]))
+			return 0;
+	return length <= 16 && port_only(value, "abcdefghijklmnopqrstuvwxyz");
+}
+
+void port_player_settings(void)
+{
+	static const char *const ours[] = {"HALO2_PORT_", "PORT_ONLINE_"};
+	char line[1024];
+	size_t used = 0;
+	int more = 0;
+	char **next;
+	for (next = PORT_ENVIRONMENT; next && *next; next++)
+	{
+		char name[64], shown[128];
+		const char *equals = strchr(*next, '=');
+		const size_t length = equals ? (size_t)(equals - *next) : 0;
+		if (!length || length >= sizeof(name) || !equals[1] ||
+			(strncmp(*next, ours[0], strlen(ours[0])) != 0 && strncmp(*next, ours[1], strlen(ours[1])) != 0))
+			continue;
+		memcpy(name, *next, length);
+		name[length] = 0;
+		if (strcmp(name, "HALO2_PORT_START_AGAIN") == 0)
+			continue; /* the program's own note to itself */
+		snprintf(shown, sizeof(shown), "%s%s%s", used ? ", " : "", name, port_setting_plain(name, equals + 1) ? equals : " (given)");
+		if (more || used + strlen(shown) + 32 > sizeof(line))
+		{
+			more++;
+			continue;
+		}
+		memcpy(line + used, shown, strlen(shown) + 1);
+		used += strlen(shown);
+	}
+	if (!used)
+		return;
+	if (more)
+		snprintf(line + used, sizeof(line) - used, " and %d more", more);
+	port_host_player_note("port runtime: this game's settings: ", line);
+}
 
 void PORT_HOST_CALL port_host_player_note(const char *prefix, const char *text)
 {

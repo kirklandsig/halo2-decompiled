@@ -48,9 +48,9 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 PROBE_RE = re.compile(r"\{(?:probe ([a-z0-9-]+)|(variant (?:begins|kept|plays|places|puts) [a-z0-9-]+(?: [0-9a-f]+-[0-9a-f]+)*|"
-                      r"game (?:ends|holds|near) [a-z0-9-]+|game (?:dies|kills|spares|hits|fires|runs) \d+|page [1-6]|"
-                      r"campaign [a-z]+(?: [0-3])?))\}")
-TICKLESS = ("variant ", "page ", "game ends", "game near over")   # what is read with no level running, too
+                      r"game (?:ends|holds|near|places) [a-z0-9-]+|game (?:dies|kills|spares|hits|fires|runs|takes|round) \d+|page [1-6]|"
+                      r"session \d+(?: host| guest)?|program stops|campaign [a-z]+(?: [0-3])?))\}")
+TICKLESS = ("variant ", "page ", "game ends", "game places", "game near over", "session ")   # what is read with no level running, too
 KEPT_FILE = "settings.json"  # in a folder of kept saves: the profile as the last run left it
 PROBE_MOST = 240.0          # seconds a measurement may take before the step is made without it
 VIEWS_LEAST = 12            # new views a sweep of the look or the turn needs for a speed (15 to 90 on a machine that keeps up)
@@ -266,10 +266,13 @@ class Probe:
     that carries it could be made; from then on look() is called at every look
     of the runner until the measurement is over. ADD appends one line to the
     script the game follows, ADDRESS gives a global's place and SESSION the
-    session's in the memory given; PUT writes bytes at an address."""
+    session's in the memory given; PUT writes bytes at an address, MEMBERS
+    says who is in the session (games.session), and SHARED is what the copies
+    of one game tell each other."""
 
-    def __init__(self, add, address, session, pad=0, put=None, page=None):
+    def __init__(self, add, address, session, pad=0, put=None, page=None, members=None, shared=None):
         self.add, self.address, self.session, self.pad, self.put = add, address, session, pad, put
+        self.members, self.shared = members, {} if shared is None else shared
         self.page, self.rules, self.kept = page, games.Rules(address), {}
         self.name = self.steps = self.wait = None
         self.addresses, self.results, self.finished = {}, [], set()
@@ -760,7 +763,7 @@ def judge_variant(got, results):
         return judge_places(got)
     if got["what"] == "puts":
         return [("game variant", "setting 0x%x at %d, put there by the runner" % (setting, value),
-                 "%d, where the menus had %d" % (after, before), after == value) for setting, value, before, after in got["puts"]]
+                 "%d, where the menus had %d" % (after, before), after == value) for setting, value, before, after in got.get("puts", [])]
     now = values_of(got["bytes"])
     if got["what"] == "begins":
         return []

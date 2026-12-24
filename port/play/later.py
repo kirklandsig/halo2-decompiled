@@ -37,23 +37,27 @@ GRIDS = os.path.join(os.path.dirname(os.path.dirname(HERE)), "build", "play", "g
 #                                     before the conditions the side to use it from, (x, y) from its middle)
 #   ("stand", (x, y, z), condition...)  go there and wait there, or go to the enemies near it
 #   ("fall", (x, y, z), condition...)   go to the edge of the hole round it (3 wide, or a fourth number) and in
+#   ("leap", (x, y, z), (x, y, z), condition...)  jump to the first place from the second
 # and a condition is one of
 #   ("global", n)  the level's global n is set          ("clear", n)  it is 0
 #   ("device", n, least)  the device with script object n is at least so far; ("device", n, least, most) between the two
 #   ("structure", n)  the level has gone over to it     ("runs", n)  script n has begun
 #   ("ended", n)  it ran and is over                    ("ticks", n)  so many since this step began
-#   ("below", z)  the unit is lower than that           ("again", n)  the device is back at 0: from the first step again
+#   ("below", z)  the unit is lower than that; ("below", z, (x, y, ..), r) and within r of that place, seen from above
+#                                                       ("again", n)  the device is back at 0: from the first step again
+#   ("above", z)  the unit stands higher than that      ("lost", z)  it stands lower: from the first step again
 #   ("presses", n)  the button was held before the control so often: where nothing else tells that it has answered
 #   ("inside", n)  the unit is in the level's volume n  ("near", (x, y, z), r)  it is so near a place
+# "carried": from where to where a column carries whoever stands in it, by structure.
 # "machines": what is not in a structure's floors and does not move while the unit is on it, by script object, where it was
 # placed or so far from there. "switches": the volumes in which the level goes over from a structure to another.
 def plug(control, device, hole):
     """The tenth level's way down, over and over: one of the four controls on a piston lets it fall into its shaft, where
     it breaks the plug. The way on is after it, while it is down: it stays there as long as somebody is in the shaft, and
     fills the hole again when it has gone up."""
-    return (("use", tuple(range(control, control + 4)), ("device", device, 0.5), ("below", hole[2] - 2.0)),
-            ("wait", ("device", device, 0.97), ("ticks", 200), ("below", hole[2] - 2.0)),
-            ("fall", hole, ("below", hole[2] - 2.0), ("again", device)))
+    down = ("below", hole[2] - 2.0, hole, 6.0)      # (elsewhere it has fallen beside the way)
+    return (("use", tuple(range(control, control + 4)), ("device", device, 0.5), down),
+            ("wait", ("device", device, 0.97), ("ticks", 200), down), ("fall", hole, down, ("again", device)))
 
 
 LEVELS = {
@@ -100,10 +104,11 @@ LEVELS = {
     },
     107: {
         "name": "tenth", "thousand": 7000, "friends": (3, 7),
+        "edges": ("ride10",),
         "goals": ("down10a", "down10b", 7002, 7020, "down10c", 7003, 7022, 7023, "down10d", 7004, 7024, "down10e", 7005,
                   "plug10", 7064, "ride10", 7033, "down10f", 7035, "down10g", 7007, 7036, 7037, 7038, 7039, 7040,
                   "down10h", 7008, 7041, 7043, 7044, 7045, "down10i", 7009, 7051, 7052, 7053, 7054, 7055, "down10j",
-                  "down10k", 7010, "down10l", 7057, "down10m", 7012, 7058, 7059, 7013, "last10", "over10"),
+                  "down10k", 7010, "down10l", "down10m", 7012, 7058, 7059, 7013, "last10", "over10"),
         "waits": {
             "down10a": plug(445, 414, (-458.25, 31.07, 55.0)),
             "down10b": plug(449, 403, (-441.77, 31.07, 19.7)),
@@ -116,6 +121,7 @@ LEVELS = {
             "down10i": plug(477, 432, (-224.09, 76.53, -9.1)),
             "down10j": plug(481, 409, (-192.59, -9.67, -12.6)),
             "down10k": plug(485, 431, (-185.59, -9.66, -16.1)),
+            # (78 down, through volume 57 on the way)
             "down10l": plug(489, 429, (-171.79, -9.66, -22.8)),
             "down10m": plug(493, 430, (-171.79, -9.66, -100.68)),
             # (the car's four locks, a control on each of its corners, and the switch that comes up when they are off)
@@ -123,12 +129,12 @@ LEVELS = {
                        ("use", (500,), ("device", 402, 0.5)), ("use", (497,), ("device", 399, 0.5)),
                        ("wait", ("device", 391, 0.98), ("global", 72)), ("use", (391,), (-0.85, 0.0), ("global", 72)),
                        ("stand", (-386.6, 143.0, 1.2), ("global", 24))),
-            # (at the far end the car is drawn up over the landing)
+            # (at the far end the doorway's sill is 1.5 above the landing: up on the car's rim, from there onto what stands on the
+            # landing, and from that in over the sill)
             "ride10": (("hold", ("device", 423, 0.9), ("ticks", 14000)), ("wait", ("device", 440, 0.98), ("ticks", 1800)),
-                       ("fall", (-218.6, 145.0, 3.2, 10.5), ("below", 2.0)),
-                       ("fall", (-221.6, 151.4, 1.3, 9.0), ("near", (-221.6, 151.4, 2.0), 0.4)),
-                       # (up over the sill of the doorway there)
-                       ("fall", (-219.9, 153.9, 2.4, 8.0), ("inside", 33))),
+                       ("fall", (-221.6, 148.2, 2.0, 14.0), ("near", (-221.6, 148.2, 2.0), 0.4), ("inside", 33)),
+                       ("leap", (-219.65, 149.4, 3.1), (-221.6, 148.2, 1.5), ("above", 2.6), ("inside", 33)),
+                       ("leap", (-219.0, 153.4, 2.7), (-219.65, 149.5, 3.1), ("inside", 33), ("lost", 2.0))),
             "last10": (("wait", ("ticks", 6000)),),
         },
         "switches": ((0, 0, 1), (1, 1, 2)),
@@ -152,32 +158,44 @@ LEVELS = {
     },
     143: {
         "name": "twelfth", "thousand": 9000, "friends": (2,),
+        "edges": ("room12",),                   # (a shaft is beside it: a fight's steps only where the floor goes on)
+        # (two columns that carry upwards, from each of the round room's floors to the next)
+        "carried": {2: (((-185.1, -142.6, -88.85), (-184.2, -141.6, -85.85)), ((-186.0, -144.1, -85.85), (-185.2, -143.2, -82.85)))},
         "goals": ("first12", 9042, 9011, 9043, 9044, "hole12", 9012, "door12", 9081, 9089,
                   9085, "lift12", 9090, 9056, "room12", "up12", 9141, 9095,
-                  9096, 9013, 9101, 9104, 9110, 9105, 9134, 9115, 9014, 9015, 9116, 9117, 9016, 9108, 9109, 9017, 9077,
-                  9078, 9076, 9073, 9074, 9075, 9018, 9047, "last12", 9055, "over12"),
+                  9096, 9013, 9101, 9104, 9110, 9105, 9111, 9112, 9113, 9115, 9014, 9015, "tube12", 9116, 9117, "tube12b", 9016, 9108, 9109, 9017,
+                  9077, 9078, 9076, 9073, 9074, 9075, 9018, 9047, "last12", 9055, "over12"),
         "waits": {
             # (the first door's scripts wait for the player beside one of two things that stand at its sides)
             "first12": (("stand", (-215.1, -128.2, 21.3), ("global", 35), ("ticks", 3600)), ("wait", ("device", 328, 0.8))),
             # (a comrade unlocks the lid of a hole once the room is won and the player stands beside; down through it)
-            "hole12": (("stand", (-216.2, -77.1, 21.7), ("runs", 242)),
+            "hole12": (("stand", (-216.2, -77.1, 21.7), ("runs", 242), ("below", 12.0, (-216.2, -77.1), 9.0)),
                        ("fall", (-216.46, -75.8, 21.7, 1.6), ("below", 12.0))),
             "door12": (("stand", (-217.0, -99.8, 8.1), ("device", 373, 0.8)),),
             # (a lid that opens over a shaft, not a floor that goes down)
             "lift12": (("stand", (-179.7, -135.3, 6.2), ("device", 306, 0.98), ("ticks", 1500)),
                        ("fall", (-179.73, -135.27, 6.2, 2.0), ("inside", 90), ("below", 2.0))),
-            # (the round room's two halves, in the order the script draws; each opens once its enemies are beaten)
+            # (the round room's two halves, in the order the script draws; each is over once its enemies are beaten and the player
+            # has left its alcove)
             "room12": (("wait", ("runs", 353), ("runs", 354), ("global", 14), ("global", 15)),
-                       ("fall", (-191.2, -136.4, -85.9, 3.0), ("inside", 57), ("global", 14), ("ticks", 1500)),
-                       ("stand", (-186.5, -135.5, -85.8), ("global", 14), ("ticks", 3000)),
+                       ("fall", (-191.2, -136.4, -85.9, 3.0), ("inside", 57), ("global", 14), ("runs", 354), ("ticks", 9000)),
+                       ("wait", ("global", 61), ("global", 14), ("runs", 354), ("ticks", 5000)),
+                       ("stand", (-186.5, -135.5, -85.8), ("global", 14), ("runs", 354), ("ticks", 3000)),
                        ("stand", (-166.4, -139.9, -89.3), ("inside", 93), ("global", 15)),
+                       ("wait", ("global", 62), ("global", 15), ("ticks", 5000)),
                        ("stand", (-171.5, -136.5, -88.8), ("global", 15), ("ticks", 3000)),
                        ("fall", (-191.2, -136.4, -85.9, 3.0), ("inside", 57), ("global", 14)),
+                       ("wait", ("global", 61), ("global", 14), ("ticks", 5000)),
                        ("stand", (-186.5, -135.5, -85.8), ("global", 14)),
                        ("stand", (-179.3, -134.7, -82.3), ("global", 69)),
                        ("wait", ("clear", 25), ("ticks", 300))),
             # (the lift that carries upwards has no floor: into its middle, and up)
             "up12": (("fall", (-179.73, -135.27, -82.35, 2.5), ("inside", 90)), ("hold", ("ticks", 150))),
+            # (two tubes without a floor that carry along them, each from one building to the next)
+            "tube12": (("stand", (114.0, -172.0, -15.6), ("near", (114.0, -172.0, -15.6), 1.0)),
+                       ("fall", (158.0, -172.0, -15.6, 46.0), ("near", (158.0, -172.0, -15.6), 2.5))),
+            "tube12b": (("stand", (206.5, -172.0, -15.6), ("near", (206.5, -172.0, -15.6), 1.0)),
+                        ("fall", (250.0, -172.0, -15.65, 44.0), ("near", (250.0, -172.0, -15.65), 2.5))),
             "last12": (("wait", ("runs", 271)),),
         },
         "switches": ((1, 0, 1), (2, 1, 0), (3, 1, 2), (4, 2, 3), (5, 3, 4), (6, 4, 5), (7, 5, 4), (119, 3, 2), (123, 4, 3)),
@@ -283,6 +301,8 @@ class Floors:
                 got.append(axes + (tuple(place[k] + sum(low[j] * axes[j][k] for j in range(3)) for k in range(3)), tuple(size)))
         return got
 
+    carried = {}            # place -> the places a column there carries to, for the question asked
+
     def region(self, st):
         """What the level's volumes take up, or a structure's own where the level names them, with a margin; the few that
         lie far off do not count."""
@@ -346,6 +366,8 @@ class Floors:
         if "machines" in q:
             return {"machines": self.machines(q["machines"], q.get("reach", 4.0))}
         ways = self.grid(q["structure"])
+        if "ground" in q:
+            return {"ground": self.ground(ways, q["ground"])}
         start = ways.place(q["at"], 6)
         if start is None:
             return {"way": [], "end": "no floor"}
@@ -357,6 +379,14 @@ class Floors:
                     for i, h in enumerate(ways.mesh.floors.get((c[0] + dx, c[1] + dy), ())):
                         if abs(h - p[2]) < 1.0:
                             ways.worse[(c[0] + dx, c[1] + dy, i)] = HELD
+        self.carried = {}
+        for a, b in LEVELS.get(self.volumes, {}).get("carried", {}).get(q["structure"], ()):
+            low, high = ways.place(a, 2), ways.place(b, 2)
+            for dx in range(-1, 2) if low and high else ():
+                for dy in range(-1, 2):
+                    for i, h in enumerate(ways.mesh.floors.get((low[0] + dx, low[1] + dy), ())):
+                        if abs(h - ways.height(low)) < 0.5:
+                            self.carried.setdefault((low[0] + dx, low[1] + dy, i), []).append((high, 3.0, "carried"))
         shut = self.doors + [self.boxes[n] for n in q.get("kill", ()) if self.boxes.get(n)]
         goals = [(q["volume"], self.boxes[q["volume"]], "there")] if "volume" in q else [(None, None, "there")]
         goals += [(v, self.boxes[v], "switch") for v in q.get("switches", ())]
@@ -370,6 +400,20 @@ class Floors:
                 if short < 4.0:
                     break                   # (a lift or a car stands there: no way round by another structure)
         return near or {"way": [], "end": "no way"}
+
+    def ground(self, ways, at, reach=5.0):
+        """What is round a place, a letter a column: "." a floor no more than 1.3 lower, "#" a wall or a gap too narrow to fall
+        into (between the two edges of a curb), "o" neither: a fall."""
+        size, z, mesh = self.f.CELL, at[2], ways.mesh
+        x, y, n = int(at[0] // size), int(at[1] // size), int(reach / size)
+        body = mesh.layers(z + 0.3, z + 1.2)
+        letter = lambda c: "." if any(-1.5 <= h - z <= 1.3 for h in mesh.floors.get(c, ())) else "#" if mesh.solid.get(c, 0) & body else "o"
+        rows = [[letter((x + dx, y + dy)) for dx in range(-n - 2, n + 3)] for dy in range(-n - 2, n + 3)]
+        wide = set((i + a, j + b) for i in range(2 * n + 3) for j in range(2 * n + 3)
+                   if all(rows[i + a][j + b] == "o" for a in range(3) for b in range(3)) for a in range(3) for b in range(3))
+        return {"at": list(at), "corner": [(x - n) * size, (y - n) * size], "size": size,
+                "rows": ["".join("#" if rows[i][j] == "o" and (i, j) not in wide else rows[i][j] for j in range(2, 2 * n + 3))
+                         for i in range(2, 2 * n + 3)]}
 
     def way(self, ways, start, box, point, near, shut):
         """([(place, how)] to the first place found in the box, or near the point, whether it got there, how far it is from it)."""
@@ -411,7 +455,7 @@ class Floors:
             for _ in range(3):
                 back = came[back][0] or back
             low, base = ways.height(back), ways.point(back)
-            for other, length, how in ways.steps(place):
+            for other, length, how in ways.steps(place) + self.carried.get(place, []):
                 if other in done:
                     continue
                 c = cost[place] + length * (1.0 + 0.15 * ways.edge(other) + 0.8 * self.deep(ways, other)) + (
@@ -445,19 +489,20 @@ class Floors:
 
     @staticmethod
     def deep(ways, place):
-        """How many of the eight ways two columns out from a place go over a fall of more than three."""
+        """How many of the eight ways out from a place go over a fall of more than three: one for a fall within two columns, less
+        for one three or four away (the unit goes up to 0.8 beside the way it is given)."""
         known = ways.__dict__.setdefault("falls", {})
         got = known.get(place)
         if got is None:
             z, got, mesh = ways.height(place), 0, ways.mesh
             body = mesh.layers(z + 0.3, z + 1.2)
             for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
-                for k in (1, 2):
+                for k in (1, 2, 3, 4):
                     column = (place[0] + dx * k, place[1] + dy * k)
                     if mesh.solid.get(column, 0) & body:
                         break                       # (a wall)
                     if not any(-1.3 <= z - h <= 3.0 for h in mesh.floors.get(column, ())):
-                        got += 1
+                        got += 1.0 if k < 3 else 0.4
                         break
             known[place] = got
         return got
@@ -614,9 +659,11 @@ class Later:
             self.later_watched = True           # (this file may have been loaded again, with other waits and another planner)
             if s.get("planner"):
                 s.pop("planner").close()
-                s.pop("later_way", None)
+                for k in ("later_way", "later_left", "later_foe", "ground", "ground_asked"):
+                    s.pop(k, None)
             self.later_watch(LEVELS[count])
         s["fw_seen"] = fw
+        self.later_ground(tick, reads, pos)
         for n in self.later_devices:
             v = self.device_value(reads, n)
             if v is not None and (abs(v - s.setdefault("later_dev", {}).get(n, -9.0)) >= 0.25 or v in (0.0, 1.0) and s["later_dev"][n] != v):
@@ -675,8 +722,11 @@ class Later:
         elif c[0] == "near":
             if self.flat(pos, c[1]) < c[2] and abs(pos[2] - c[1][2]) < 1.5:
                 return "at %s" % self.where(pos)
+        elif c[0] in ("above", "lost"):
+            if (pos[2] > c[1]) == (c[0] == "above") and abs(pos[2] - self.s.get("later_z", 1e9)) < 0.02:
+                return "%s %.1f" % ("above" if c[0] == "above" else "again: it stands lower than", c[1])
         elif c[0] == "below":
-            if pos[2] < c[1]:
+            if pos[2] < c[1] and (len(c) < 4 or self.flat(pos, c[2]) < c[3]):
                 return "below %.1f" % c[1]
         return None
 
@@ -715,15 +765,17 @@ class Later:
             at[goal] = (0, tick)
         n, since = at[goal]
         what, *rest = steps[n]
-        place = rest.pop(0) if what in ("use", "stand", "fall", "board") else None
-        front = rest.pop(0) if what == "use" and rest and not isinstance(rest[0][0], str) else None
+        place = rest.pop(0) if what in ("use", "stand", "fall", "leap", "board") else None
+        front = rest.pop(0) if what in ("use", "leap") and rest and not isinstance(rest[0][0], str) else None
+        z, s["later_z_now"] = s.get("later_z_now"), pos[2]
+        s["later_z"] = 1e9 if z is None else z      # (where it was at the sample before: what stands does not rise or fall)
         for c in rest:
             why = self.holds(c, tick, reads, pos, since)
             if why:
                 self.log("%.1f s t%d: %s, step %d: %s" % (seconds, tick, goal, n + 1, why))
                 self.later_stop()
                 s.pop("later_way", None)
-                if c[0] == "again":
+                if c[0] in ("again", "lost"):
                     at[goal] = (0, tick)
                 elif n + 1 < len(steps):
                     at[goal] = (n + 1, tick)
@@ -744,6 +796,17 @@ class Later:
                 s["control_at"] = place
                 s.pop("later_way", None)
                 self.log("%.1f s t%d: %s, the nearest control at %s" % (seconds, tick, goal, self.where(place)))
+        if what == "leap":
+            # (from the first place, stood on, to the other: a jump crouched in the air, tried again after a fall short)
+            if tick - s.get("leapt_at", -1000) > 70 or tick < s.get("leapt_at", 0):
+                if self.flat(pos, front) > 0.45:
+                    self.push(pos, fw, front, max(4, min(12, int(self.flat(pos, front) / 0.046))), tick, "later", pace=0.7)
+                else:
+                    s["leapt_at"] = tick
+                    self.push(pos, fw, place, max(14, int(self.flat(pos, place) / 0.066) + 4), tick, "later", jump="crouched")
+                s.pop("pending", None)
+            s["later_moves"] = True
+            return
         if what == "fall":
             # (the floor ends some way before the hole's middle: a slow walk from there, over the edge)
             wide = place[3] if len(place) > 3 else 3.0
@@ -909,6 +972,7 @@ class Later:
         if a is None or not 0 <= tick - h[1] < 900 or math.dist(a[3], h[2]) > 6.0:
             if a is not None and tick - h[1] >= 900:
                 left[a[0]] = tick
+                h = s["later_foe"] = None       # (its time begins anew when it is gone for again)
                 foes = [x for x in foes if x is not a]
                 if not foes:
                     return False
@@ -920,17 +984,21 @@ class Later:
         self.later_go(seconds, tick, reads, pos, fw, ("foe", a[0]), {"point": h[2], "near": 1.2})
         return True
 
+    def later_planner(self, tick):
+        """The planner's process, begun with its first question; None without the data's folder."""
+        s, folder = self.s, os.environ.get("HALO2_PORT_DRIVE_D")
+        if s.get("planner") is None and folder:
+            s["planner"] = Planner(folder, s["later"])
+        elif s.get("planner") is None and not s.get("no_planner"):
+            s["no_planner"] = True
+            self.log("t%d no way can be planned: HALO2_PORT_DRIVE_D is not set" % tick)
+        return s.get("planner")
+
     def later_go(self, seconds, tick, reads, pos, fw, key, to):
         """The walk over the planned way to a volume or a place: asked for, then followed sample by sample."""
         s, lv = self.s, self.later_level()
-        if s.get("planner") is None:
-            folder = os.environ.get("HALO2_PORT_DRIVE_D")
-            if not folder:
-                if not s.get("no_planner"):
-                    s["no_planner"] = True
-                    self.log("t%d no way can be planned: HALO2_PORT_DRIVE_D is not set" % tick)
-                return
-            s["planner"] = Planner(folder, s["later"])
+        if not self.later_planner(tick):
+            return
         st = reads.get(self.STRUCTURE)
         st = st & 0xffff if isinstance(st, int) else 0
         w = s.get("later_way")
@@ -1038,10 +1106,23 @@ class Later:
         if held >= 200:
             self.later_blocked(seconds, tick, reads, pos, fw, key, w, "held before place %d of %d" % (w["i"] + 1, len(way)))
             return
-        if to[3] == "jump" and d < 1.7 or held >= 35 and w["tried"] == 0 or held >= 75 and w["tried"] == 1:
+        if to[3] == "carried":
+            # (stood in until it has carried the unit up, and then out of it)
+            aim = before if pos[2] < to[2] - 0.4 else to
+            if self.flat(pos, aim) > 0.25:
+                self.push(pos, fw, aim, 8, tick, "later", pace=0.7)
+                s.pop("pending", None)
+            s["later_moves"] = True
+            return
+        jump = to[3] == "jump" and d < 1.7 or held >= 35 and w["tried"] == 0 or held >= 75 and w["tried"] == 1
+        if (jump or held >= 110 and w["tried"] in (2, 3)) and tick < s.get("later_look", 0) < tick + 60:
+            self.later_stop()               # (the stick is taken from the view on: once that stands still)
+            return
+        if jump:
             w["tried"] += held >= 35
-            aim = to
-            self.push(pos, fw, aim, max(14, int(d / 0.066) + 4), tick, "later", jump="crouched")
+            if to[3] != "jump" and not self.later_safe(pos, to, 1.2):
+                return
+            self.push(pos, fw, to, max(14, int(d / 0.066) + 4), tick, "later", jump="crouched")
             s.pop("pending", None)
             w["until"], s["later_moves"] = tick + 40, True
             return
@@ -1050,14 +1131,21 @@ class Later:
             w["tried"] += 1
             ux, uy = (to[0] - pos[0]) / max(d, 0.01), (to[1] - pos[1]) / max(d, 0.01)
             side = 1.0 if w["tried"] == 3 else -2.0
-            self.push(pos, fw, (pos[0] - uy * side, pos[1] + ux * side, pos[2]), 14 if side > 0 else 26, tick, "later")
+            aside = (pos[0] - uy * side, pos[1] + ux * side, pos[2])
+            if not self.later_safe(pos, aside, abs(side)):
+                return
+            self.push(pos, fw, aside, 14 if side > 0 else 26, tick, "later")
             s.pop("pending", None)
             w["until"], s["later_moves"] = tick + (16 if side > 0 else 28), True
             return
         # toward the place, the stick made again at every sample; the view goes the way the walk goes
+        # (from beside the way back onto it first: a unit 0.8 beside it went into the shaft it leads round)
         ahead = to
+        if off > 0.25 and w["i"] and to[3] == "walk":
+            on = min(1.0, t + 1.2 / long)
+            ahead = (a[0] + on * (b[0] - a[0]), a[1] + on * (b[1] - a[1]))
         dx, dy = ahead[0] - pos[0], ahead[1] - pos[1]
-        n = math.hypot(dx, dy) or 1.0
+        n = max(math.hypot(dx, dy), 1e-6)
         fn = math.hypot(fw[0], fw[1]) or 1.0
         fx, fy = fw[0] / fn, fw[1] / fn
         sy, sx = (dx * fx + dy * fy) / n, (dx * fy - dy * fx) / n
@@ -1065,6 +1153,7 @@ class Later:
         lines = ["+0 drop", "+0 stick left %.3f %.3f" % (sx, sy)]
         yaw, pitch = s.get("view") or self.view(fw)
         far = way[min(w["i"] + 1, len(way) - 1)] if d < 1.5 else to
+        far = ahead if ahead is not to else far
         err = (math.degrees(math.atan2(far[1] - pos[1], far[0] - pos[0])) - yaw + 180.0) % 360.0 - 180.0
         turn = 0
         if self.look is not None and (abs(err) > 12.0 or abs(pitch) > 12.0):
@@ -1072,9 +1161,58 @@ class Later:
             (s.get("fight") or {}).pop("push", None)
             turn = max(1, min(turn, ticks))
             lines += [line, "+%dt stick right 0 0" % turn]
+            # (the stick is taken from the view on: a walk through a wide turn bends off the way, and beside a gap into it)
+            s["later_turned"] = s.get("later_turned", 0) + 1 if abs(err) > 25.0 else 0
+            s["later_look"] = tick + turn + 5
+            if 1 <= s["later_turned"] <= 12:
+                lines[1] = "+0 stick left 0 0"
+                w["best"] = w["best"][:2] + (tick,)     # (nothing holds it: it waits)
         lines += ["+%dt stick left 0 0" % max(ticks - turn, 1)]
         self.send(lines)
         s["later_moves"] = True
+
+    def later_ground(self, tick, reads, pos):
+        """The floor round the unit, asked for again as it goes on."""
+        s = self.s
+        if pos is None or "goal" not in s or str(self.goals[s["goal"]]).startswith("over") or not self.later_planner(tick):
+            return
+        if s.get("ground_asked"):
+            got = s["planner"].got(s["ground_asked"])
+            if got is not None:
+                s["ground"], s["ground_asked"] = got.get("ground"), None
+        g, st = s.get("ground"), reads.get(self.STRUCTURE)
+        if not s.get("ground_asked") and isinstance(st, int) and (g is None or self.flat(g["at"], pos) > 1.5 or abs(g["at"][2] - pos[2]) > 0.5):
+            s["ground_asked"] = s["planner"].ask(ground=[round(v, 2) for v in pos], structure=st & 0xffff)
+
+    def later_footing(self, pos, way, reach):
+        """Whether a step along way ends well: no fall within 0.4 of its line up to 0.5 past its end, or a wall before it. Where the
+        floor round the unit is not known (in the air, on a lift) any will do, but before a goal of "edges" only one toward where
+        it has stood."""
+        g = self.s.get("ground")
+        if g is None or self.flat(g["at"], pos) > 3.0 or abs(g["at"][2] - pos[2]) > 0.7:
+            if "goal" not in self.s or self.goals[self.s["goal"]] not in self.later_level().get("edges", ()):
+                return True
+            to = (pos[0] + 0.6 * math.cos(way), pos[1] + 0.6 * math.sin(way))
+            return any(self.flat(to, p) <= 0.5 and abs(p[2] - pos[2]) <= 0.6 for p in self.s.get("trail") or ())
+        rows, size = g["rows"], g["size"]
+
+        def letter(along, aside):
+            x = pos[0] + along * math.cos(way) - aside * math.sin(way) - g["corner"][0]
+            y = pos[1] + along * math.sin(way) + aside * math.cos(way) - g["corner"][1]
+            i, j = int(y // size), int(x // size)
+            return rows[i][j] if 0 <= i < len(rows) and 0 <= j < len(rows[i]) else "o"
+        k = 1
+        while k * 0.2 <= reach + 0.5:
+            if letter(k * 0.2, 0.0) == "#":
+                return True
+            if "o" in (letter(k * 0.2, 0.0), letter(k * 0.2, 0.4), letter(k * 0.2, -0.4)):
+                return False
+            k += 1
+        return True
+
+    def later_safe(self, pos, to, reach):
+        """Whether a jump or a step aside may be tried from here."""
+        return self.later_footing(pos, math.atan2(to[1] - pos[1], to[0] - pos[0]), reach)
 
     def later_blocked(self, seconds, tick, reads, pos, fw, key, w, why):
         """The way is shut: what stands there to the log, the enemies near, and then another plan round that place."""
@@ -1095,6 +1233,15 @@ class Later:
                 near = ["%d (object %d) %.1f away" % (m[1], m[2], m[0]) for m in got.get("machines") or ()]
                 self.log("t%d machines near: %s" % (tick, "; ".join(near) or "none"))
         foe = key[0] == "foe" if isinstance(key, tuple) else False
+        aim = w.get("aim")
+        if w["end"] == "near" and not foe and aim and s["later_blocks"][key] > 1 and not w.get("hop") and tick - w["shut"] >= 20:
+            # (on a rim or a wreck beside the floor that leads on: a hop toward the goal, but into no fall)
+            w["hop"] = True
+            if self.later_safe(pos, aim, 1.2):
+                d = max(self.flat(pos, aim), 0.01)
+                self.push(pos, fw, (pos[0] + (aim[0] - pos[0]) / d, pos[1] + (aim[1] - pos[1]) / d, pos[2]), 14, tick, "later", jump="crouched")
+                s.pop("pending", None)
+                s["later_moves"] = True
         if foe or tick - w["shut"] > (60 if s["later_blocks"][key] % 3 else 300):
             held = s.setdefault("later_held", {}).setdefault((key, w["st"]), [])
             d = max(self.flat(pos, to), 0.01)
@@ -1103,7 +1250,7 @@ class Later:
                 held.append([pos[0] + step * (to[0] - pos[0]) / d, pos[1] + step * (to[1] - pos[1]) / d, pos[2]])
             if len(held) > 8:
                 del held[:]
-            if foe:
+            if foe and s["later_blocks"][key] % 3 == 0:         # (twice round what held it, then another enemy first)
                 s.setdefault("later_left", {})[key[1]] = tick
             s["later_way"] = None
 

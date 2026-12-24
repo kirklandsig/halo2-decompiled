@@ -1527,6 +1527,75 @@ static int port_evdev_entry(const struct dirent *entry)
 	return strncmp(entry->d_name, "event", 5) == 0;
 }
 
+static long long port_evdev_milliseconds(void)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return (long long)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+}
+
+/* ---- a gamepad that the user may not read ---- */
+
+/* The kernel tells everyone which keys a device has, also of one that only
+   some may open: a line of numbers of this program's long, the lowest keys
+   last. It lies beside the devices' folder as the system has them
+   (/dev/input and /sys/class/input). */
+static int port_evdev_closed_gamepad(const char *folder, const char *entry)
+{
+	const int bits = 8 * (int)sizeof(long);
+	char path[1024], text[1024], *end;
+	FILE *file;
+	int word;
+	if (snprintf(path, sizeof(path), "%s/../../sys/class/input/%s/device/capabilities/key", folder, entry) >= (int)sizeof(path))
+		return 0;
+	file = fopen(path, "re");
+	if (!file)
+		return 0;
+	end = fgets(text, sizeof(text), file) ? text + strcspn(text, "\n") : text;
+	fclose(file);
+	*end = 0;
+	for (word = BTN_A / bits; word > 0; word--)
+	{
+		char *space = strrchr(text, ' ');
+		if (!space)
+			return 0;
+		*space = 0;
+	}
+	end = strrchr(text, ' ');
+	return strtoul(end ? end + 1 : text, NULL, 16) >> BTN_A % bits & 1;
+}
+
+/* says once of a gamepad that cannot be opened why the game does not have
+   it. A desktop gives its user the right to a new pad a moment after the pad
+   is there, so nothing is said for the first seconds. Only the thread
+   that searches comes here. */
+#define PORT_EVDEV_CLOSED_MS 3000
+static void port_evdev_tell_closed(const char *folder, const char *entry, const struct stat *status)
+{
+	static struct
+	{
+		dev_t device;
+		long long since; /* -1: told, or no gamepad */
+	} closed[32];
+	static int count;
+	const long long now = port_evdev_milliseconds();
+	int i;
+	for (i = 0; i < count && closed[i].device != status->st_rdev; i++)
+		;
+	if (i == (int)(sizeof(closed) / sizeof(closed[0])))
+		return;
+	if (i == count)
+	{
+		closed[count].device = status->st_rdev;
+		closed[count++].since = port_evdev_closed_gamepad(folder, entry) ? now : -1;
+	}
+	if (closed[i].since < 0 || now - closed[i].since < PORT_EVDEV_CLOSED_MS)
+		return;
+	closed[i].since = -1;
+	fprintf(stderr, "port runtime: gamepads: a gamepad is plugged in (%s) that your account may not read, so the game cannot use it. "
+		"The package with the rules for gamepads mends that (steam-devices on most systems); plug the gamepad in again after it.\n", entry);
+}
+
 /* looks for gamepads not yet attached, by their numbers (event2 before
    event10): the folder itself lists the newest first, which would give the
    first port to the pad plugged in last */
@@ -1549,7 +1618,9 @@ static void port_evdev_search(void)
 	{
 		char path[1024];
 		struct stat status;
+		char entry[32];
 		int fd, length = snprintf(path, sizeof(path), "%s/%s", folder, entries[i]->d_name);
+		snprintf(entry, sizeof(entry), "%.31s", entries[i]->d_name);
 		free(entries[i]);
 		if (length >= (int)sizeof(path))
 			continue;
@@ -1563,7 +1634,11 @@ static void port_evdev_search(void)
 		if (fd < 0)
 			fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
 		if (fd < 0)
-			continue; /* no access: tried again at the next search */
+		{
+			if (errno == EACCES || errno == EPERM)
+				port_evdev_tell_closed(folder, entry, &status);
+			continue; /* tried again at the next search */
+		}
 		if (!port_evdev_is_gamepad(fd))
 		{
 			close(fd);
@@ -1633,13 +1708,6 @@ static void PORT_HOST_CALL port_evdev_before_read(int port)
 		}
 	}
 	pthread_mutex_unlock(&port_evdev_lock);
-}
-
-static long long port_evdev_milliseconds(void)
-{
-	struct timespec now;
-	clock_gettime(CLOCK_MONOTONIC, &now);
-	return (long long)now.tv_sec * 1000 + now.tv_nsec / 1000000;
 }
 
 /* ---- rumble ---- */

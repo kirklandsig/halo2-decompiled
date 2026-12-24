@@ -232,9 +232,11 @@ So the work runs in stages:
    callee's calling convention so its callers match, and the pitfalls (aligned
    locals, link order), is collected in
    [docs/DECOMPILING.md](docs/DECOMPILING.md).
-4. **Readability (in progress).** Names from what the code does, structs for
-   the data it reads, source files named after their subsystem, and fewer
-   workarounds for the compiler, without changing a byte of the build.
+4. **Readability (in progress).** Functions, types and source files have
+   names from what the code does, and most functions a line that says it
+   ([docs/RENAMES.tsv](docs/RENAMES.tsv) has the old names). The game's
+   variables and the fields of its records come next, then fewer workarounds
+   for the compiler, all without changing a byte of the build.
 5. **Havok (done).** The physics library was decompiled the same way, and
    all 1,436 of its functions match. It was a prebuilt library compiled
    without LTCG, so it matched with plain per-file flags; see
@@ -566,6 +568,11 @@ People who took part without a merged pull request of their own:
 - [RealNameBrand](https://github.com/RealNameBrand): reported black stripes in
   dark places on a Radeon card, with the logs and tries that led to the cause
   (#2316); the mend is #2329, in the same build.
+- [Tuko-Mas](https://github.com/Tuko-Mas): played with several copies in one
+  System Link game, and with the Latin American Spanish voices, and asked for
+  four gamepads on each PC (#2316), which the build after theirs has.
+- [iSupersniper](https://github.com/iSupersniper): reported a virus scanner's
+  false alarm (#2340) and looked at the next build with it.
 
 If you took part and are not named here, or your entry leaves something out,
 open an issue and it will be put right.

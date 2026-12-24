@@ -250,9 +250,10 @@ static void port_say_fault(enum port_drive_group group, enum port_drive_kind kin
 			snprintf(line, sizeof(line), "the disk of %s is full: the profile or the saved game could not be "
 				"written, whatever reason the game gives. Make room and save again.", shown);
 		else
-			snprintf(line, sizeof(line), "the disk of %s is full: the game could not write its copy of a map "
-				"or its settings there. Its own words for that are a dirty or damaged disc; your copy of the game "
-				"is not to blame. Make room (it keeps up to 1.5 GB there) and start it again.", shown);
+			snprintf(line, sizeof(line), "the disk of %s is full: the game could not write its copy of a map, "
+				"its settings or a level's checkpoint there. Its own words for the first are a dirty or damaged disc; "
+				"your copy of the game is not to blame. Without the checkpoint a death begins the level anew. Make "
+				"room (it keeps up to 1.5 GB there) and start it again.", shown);
 		break;
 	case PORT_KIND_FORBIDDEN:
 		if (group == PORT_GROUP_SAVES)
@@ -675,6 +676,7 @@ void port_drives_start(void)
 		exit(PORT_DRIVES_IN_USE_STATUS);
 	}
 	port_log_watch(); /* player.c */
+	port_player_settings();
 	port_menu_copy_remove(); /* the folder is this program's by now */
 	port_look_at_drives(1);
 	port_saves_start(); /* console.c */

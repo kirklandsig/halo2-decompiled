@@ -11,7 +11,7 @@
    the test program, with its two calls exported under the system library's
    names); built without, it is the test.
 
-   The test runs in one of twelve ways, by HALO2_PORT_TEST_MODE (test.py sets
+   The test runs in one of fourteen ways, by HALO2_PORT_TEST_MODE (test.py sets
    the variables of each):
    - (unset) the stand-in library: gamepads found at the start and later,
      every button, trigger and stick as the game reads it, the motor
@@ -67,7 +67,12 @@
      the library hears the zero speeds after the exit-time functions have
      begun, and after the closing before exit, so it hears them before
      they begin. Either way the status is the one the system gives a
-     program a console event ended (0xc000013a). */
+     program a console event ended (0xc000013a);
+   - "others" and "others-playing": the stand-in library also has the
+     system's two calls that list the input devices, and the list has pads
+     that the gamepad library does not present. No port gets one. test.py
+     reads what the program said: one line for each, once ("others"), and
+     none while a gamepad of the library plays ("others-playing"). */
 
 /* ---- what both sides share: the stand-in's gamepads ---- */
 
@@ -173,6 +178,76 @@ unsigned long __stdcall port_fake_set_motors(unsigned long number, fake_motors *
 	if (port_fake_motor_hook)
 		port_fake_motor_hook(number, motors->left, motors->right);
 	return 0;
+}
+
+/* the system's list of input devices, empty until the test asks for it: a
+   mouse, a keyboard's volume keys, a gamepad that the gamepad library
+   presents (its name says so), two that it does not, and one more of the
+   second kind */
+long port_fake_listed;
+
+struct fake_device
+{
+	unsigned long kind, maker, model;
+	unsigned short page, use;
+	const char *name;
+};
+
+static const fake_device port_fake_devices[] = {
+	{0, 0, 0, 0, 0, "\\\\?\\HID#VID_1234&PID_0001#1"},
+	{2, 0x1234, 0x0002, 12, 1, "\\\\?\\HID#VID_1234&PID_0002#2"},
+	{2, 0x045e, 0x028e, 1, 5, "\\\\?\\HID#VID_045E&PID_028E&IG_00#3"},
+	{2, 0x054c, 0x0ce6, 1, 5, "\\\\?\\HID#VID_054C&PID_0CE6&MI_03#4"},
+	{2, 0x057e, 0x2009, 1, 4, "\\\\?\\HID#VID_057E&PID_2009#5"},
+	{2, 0x054c, 0x0ce6, 1, 5, "\\\\?\\HID#VID_054C&PID_0CE6&MI_03#6"},
+};
+
+struct fake_listed
+{
+	void *device;
+	unsigned long kind;
+};
+
+unsigned int __stdcall port_fake_device_list(fake_listed *list, unsigned int *count, unsigned int size)
+{
+	const unsigned int have = port_fake_listed ? sizeof(port_fake_devices) / sizeof(port_fake_devices[0]) : 0;
+	if (size != sizeof(fake_listed) || (list && *count < have))
+	{
+		*count = have;
+		return (unsigned int)-1;
+	}
+	for (unsigned int i = 0; list && i < have; i++)
+	{
+		list[i].device = (void *)(0x100 + i);
+		list[i].kind = port_fake_devices[i].kind;
+	}
+	*count = have;
+	return list ? have : 0;
+}
+
+unsigned int __stdcall port_fake_device_told(void *device, unsigned int what, void *data, unsigned int *size)
+{
+	const fake_device &one = port_fake_devices[(unsigned long)device - 0x100];
+	if (what == 0x20000007) /* its name */
+	{
+		unsigned int length = 0;
+		while (one.name[length])
+			length++;
+		if (*size < length + 1)
+			return (unsigned int)-1;
+		for (unsigned int i = 0; i <= length; i++)
+			((char *)data)[i] = one.name[i];
+		return length + 1;
+	}
+	unsigned long *told = (unsigned long *)data;
+	if (what != 0x2000000b || *size < 32 || told[0] != 32)
+		return (unsigned int)-1;
+	told[1] = one.kind;
+	told[2] = one.maker;
+	told[3] = one.model;
+	told[4] = 0x100;
+	told[5] = (unsigned long)one.use << 16 | one.page;
+	return 32;
 }
 
 }
@@ -363,6 +438,24 @@ static int run_with_system_library()
 	TEST_CHECK("XInputGetState", "reads each gamepad the system's library reports", all_read);
 	port_gamepad_stop_rumble();
 	TEST_CHECK("port_gamepad_stop_rumble", "returns with the system's library", true);
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	return test_failures != 0;
+}
+
+/* pads that Windows has and the gamepad library does not present: no port
+   gets one, for longer than two searches take */
+static int run_with_others(void *library, bool playing)
+{
+	DWORD seen_in, seen_out;
+	long *listed = (long *)GetProcAddress(library, "port_fake_listed");
+	TEST_CHECK("XInitDevices", "the stand-in library lists the input devices", listed != NULL);
+	if (listed)
+		*listed = 1;
+	g_fake[0].plugged_in = playing;
+	XInitDevices(3, g_device_types);
+	wait_for_changes(0, 0, 3500, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", playing ? "only the library's gamepad is in a port" :
+		"a pad that the gamepad library does not present is in no port", seen_in == (playing ? 1u : 0u) && seen_out == 0);
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	return test_failures != 0;
 }
@@ -762,6 +855,8 @@ int main()
 		return run_way_out(mode, library);
 	if (mode && test_same(mode, "taps"))
 		return run_taps(library);
+	if (mode && (test_same(mode, "others") || test_same(mode, "others-playing")))
+		return run_with_others(library, test_same(mode, "others-playing"));
 	if (mode && (test_same(mode, "interrupt-twice") || test_same(mode, "close")))
 		return run_console_event(test_same(mode, "interrupt-twice"), library);
 

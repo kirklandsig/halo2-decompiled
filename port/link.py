@@ -377,6 +377,10 @@ lists, and lld-link, once for each C library DLL; windows/ under the tag's
 folder lists what each image lacks. The recipe is port/README.md's ("What
 a Windows build of the port needs"), and its pieces are read from
 port/probe.py and port/runtime/test.py, not kept here (windows_link below).
+The game's objects of the two programs are then held against each other
+(port/link/two_programs_test.py): a function that asks the C library for one
+thing on Linux and another on Windows is named, and results.json has it
+("two_programs").
 --windows-run runs that image under Wine with stand-ins, in a prefix that
 needs no update; with --windows-desktop on a desktop of Wine's own with no
 display driver, where its windows open and nothing reaches a display. The
@@ -539,6 +543,18 @@ GROUPS = ("game-not-compiled", "game-other-signature", "game-not-emitted",
 # objects (which the port has to answer for the game), the port's own code
 # only (which calls its host library as any host program does), or both
 NAMED_BY_GAME, NAMED_BY_BOTH, NAMED_BY_PORT = "game", "game, port", "port"
+# undefined.tsv's words for a function of the port's that one of its files
+# calls through a weak reference and no file gives. Nothing fails, and what
+# the function is for does not happen in the program
+OPTIONAL_WHERE = "called by the port's own code only where there is one (a weak reference)"
+
+
+def optional_line(rows):
+    """The summary's line for the functions of undefined.tsv's rows that the
+    port's own code would call and that no file of it gives, or None."""
+    found = ["%s (called by %s)" % (r[1], r[4]) for r in rows if r[5] == OPTIONAL_WHERE]
+    return found and "not in the program, and nothing fails for it: %s. A file of the port calls %s only where there is one, and " \
+        "none gives %s" % ("; ".join(found), *(("it", "it") if len(found) == 1 else ("each", "them"))) or None
 
 
 def named_by(objects, port_objs):
@@ -630,6 +646,17 @@ def load_past():
     mod = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = mod                 # its readers run in processes of their own
     sys.path.insert(0, str(path.parent))
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def load_two_programs():
+    """port/link/two_programs_test.py as a module (the objects of the Linux and
+    the Windows program held against each other)."""
+    path = ROOT / "port" / "link" / "two_programs_test.py"
+    spec = importlib.util.spec_from_file_location("two_programs_test", path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod                 # its readers run in processes of their own
     spec.loader.exec_module(mod)
     return mod
 
@@ -726,8 +753,26 @@ def ensure_shims(probe):
 PORT_SOURCE_GLOBS = ("port/*/*.c", "port/*/*.cpp")
 
 # The macro that turns on the online folder's native families (its README:
-# every file there, both sides); --online-native defines it.
+# every file there, both sides). A link defines it: system link is part of the
+# game. --no-online-native leaves it out, and every call is answered as a
+# console with no network cable answers it.
 ONLINE_NATIVE_DEFINE = "-DPORT_ONLINE_NATIVE"
+# the settings of that code begin so; the first says which address it takes
+ONLINE_SETTINGS, ONLINE_ADDRESS_SETTING = "PORT_ONLINE_", "PORT_ONLINE_ADDRESS"
+WINDOW_SETTING = "HALO2_PORT_WINDOW"
+
+
+def off_the_network(env):
+    """What a run adds to its environment env: the network off for one with no
+    window, unless a setting of the network's is given. Such a run is a test's
+    or a measurement's: several go side by side, and each would take the
+    game's ports from the others, and none has a reason to send anything into
+    the network it happens to be in. A game in a window is somebody's, and
+    has its network."""
+    if env.get(WINDOW_SETTING) == "1" or any(name.startswith(ONLINE_SETTINGS) for name in env):
+        return {}
+    return {ONLINE_ADDRESS_SETTING: "off"}
+
 
 # --stand-in NAME: the stand-ins a run may ask for, one block of
 # port/link/stand_ins.cpp each, turned on by its macro (the prefix and the
@@ -1457,7 +1502,7 @@ def build_port_sources(args, compile_cmd, objdir, compiles=None):
     for the host's own 32-bit ABI, as port/probe.py builds the runtime, with
     the command their folder names (folder_c_command) or PORT_C_FLAGS; C++
     files as a game file is. Tests (*_test.*, *_test_*.*) are left out.
-    With --online-native, the online folder's files get its native macro;
+    The online folder's files get its native macro (--no-online-native leaves it out);
     in a Linux-named link port/link/member_tables.cpp gets its own
     (member_tables_defines), port/link/game_runtime.c its part for that
     link's game objects (game_runtime_defines), and the C files read
@@ -3450,6 +3495,15 @@ class ObjectBodies:
                 held = self.holds(shndx, value, size, ((shndx, value),))
                 return ("code" if self.heads[shndx][2] & 4 else "data", size,
                         hashlib.sha1(repr(held).encode()).hexdigest())
+        return None
+
+    def code(self, name):
+        """(a function's bytes, the places in them the linker fills in), or None when the object defines no function of
+        that name."""
+        for n, value, size, bind, kind, shndx in self.symbols:
+            if n == name and kind == 2 and size and 0 < shndx < len(self.heads):
+                return self.bytes_at(shndx, value, size), [
+                    at - value for at, how, symbol in self.relocs.get(shndx, ()) if value <= at <= value + size - 4]
         return None
 
     def holds(self, shndx, at, size, way):
@@ -7085,9 +7139,9 @@ def stream_readers(proc, t0):
 START_RECORD = "start.json"
 # a start with any option but these goes the long way: the others look into
 # the run or shape the image in ways the key does not hold
-START_OPTIONS = ("tag", "jobs", "compiler", "target", "game_opt", "port_opt", "no_loops", "short", "reuse", "run",
-                 "port_root", "keep_run_files", "relink")
-START_SHAPE = ("compiler", "target", "game_opt", "port_opt")       # of those, what the image depends on
+START_OPTIONS = ("tag", "jobs", "compiler", "target", "game_opt", "port_opt", "online_native", "no_loops", "short", "reuse",
+                 "run", "port_root", "keep_run_files", "relink")
+START_SHAPE = ("compiler", "target", "game_opt", "port_opt", "online_native")      # of those, what the image depends on
 START_TOOLS = ("clang", "clang++", "g++", "objcopy", "nm", "readelf", "c++filt")   # and gnu_ld, llvm-undname
 START_TEXTS = (".md", ".txt", ".pyc")                              # words for people, and Python's own copies
 
@@ -7183,7 +7237,7 @@ class EarlyRun(object):
         self.root = run_root(args.port_root, self.rdir)
         self.notes = InterruptNotes()
         try:
-            self.proc = started_image([str(image)], self.rdir, {"HALO2_PORT_ROOT": str(self.root[0])})
+            self.proc = started_image([str(image)], self.rdir, dict(off_the_network(os.environ), HALO2_PORT_ROOT=str(self.root[0])))
         except BaseException:
             self.notes.close()
             raise
@@ -8628,15 +8682,16 @@ def link_name_map(tables):
 def rename_objects(objs, keys, tables, mapping, outdir, jobs, weaken=None, own_maps=None, aside=None, reuse=False):
     """Copies of the objects in outdir with their symbols renamed by
     mapping (objcopy --redefine-syms, one map per object), and with the
-    definitions weaken names for an object made weak ({key: names},
-    objcopy --weaken-symbol, by the name before and after mapping, as aside
-    below: the game's definition of a name a port object replaces,
-    port_replacements): ([paths], note). own_maps ({key: {name:
+    definitions weaken names for an object made weak ({key: names}, objcopy
+    --weaken-symbol: the game's definition of a name a port object replaces,
+    port_replacements): ([paths], note). The tool is given such a name as it
+    is after mapping and as it was before: one call renames and weakens, GNU's
+    tool renames first and LLVM's last, and either ignores a name it does not
+    find. own_maps ({key: {name:
     new name}}) renames names in that object only, after mapping: the game
     objects' C runtime calls (game_runtime_plan). aside ({key: names})
     makes an object's definitions of those names local to it (objcopy
-    --localize-symbol, by the name before and after mapping: the tool
-    matches the one it has at that step): a Microsoft-named definition
+    --localize-symbol, by both names for the same reason): a Microsoft-named definition
     that steps aside in a Linux-named link (linux_names). An object
     objcopy cannot copy is linked as it is. reuse (--reuse): a copy an
     earlier link left is kept when it was made from the same object (its
@@ -9865,7 +9920,11 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
             retry = port_retry(job)
             kept = reusable(obj, [(cmd, "")] + ([(retry, "")] if retry else []), made_of(scratch.get(src, src)), out)
             if kept is not None:
-                log.append("# kept from an earlier build (--reuse): %s" % obj)
+                # with the command that built it, as the Linux link's logs have
+                # it: port/online's tests compile their own file with it
+                made_with = retry if retry and kept.get("command") != command_key(cmd, out) else cmd
+                log.append("$ %s\n# kept from an earlier build (--reuse): %s" % (
+                    " ".join(str(c) for c in made_with), obj))
                 reused.append(obj)
                 return src, obj, kept.get("kind") or kind, None
         return None
@@ -10192,6 +10251,10 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
         lines.append("windows link: failed, names missing: %d name%s the game can come to (%s): no program is made and link.py "
                      "exits with %d (%s goes on)" % (len(lacking), "" if len(lacking) == 1 else "s", ", ".join(
                          bare_name(ldem.get(l.name, l.name)) for l in lacking), MISSING_STATUS, MISSING_FLAG))
+
+    # the same game in both programs: what each game function asks the system for
+    lines.extend("  " + l for l in two_programs_lines(
+        args, [(out / "obj" / (stem_of(f) + ".o"), obj) for f, obj, why in compiled if obj is not None]))
 
     # 7. the run under Wine, with stand-ins (--windows-run)
     if args.windows_run and lacking and not missing_allowed and getattr(args, "asked_whole", False):
@@ -10974,7 +11037,7 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
     # Wine turns a path's letters by the locale's character set: with "C" a
     # folder named outside ASCII cannot be opened
     env = dict(os.environ, WINEDEBUG="-all", LC_ALL="C.UTF-8", HALO2_PORT_ROOT="Z:" + str(root),
-               HALO2_PORT_WINDOWS_SECONDS=str(seconds))
+               HALO2_PORT_WINDOWS_SECONDS=str(seconds), **off_the_network(os.environ))
     # each thread's stack words at the time limit: as many as the Linux run
     # reads (THREAD_STACK_BYTES), unless the environment asks for its own
     # (an older start-up reads no such setting)
@@ -11627,6 +11690,42 @@ def lacks_line(what, lacks, dem, file_of, most=None):
         "; and %d more" % (len(lacks) - len(names)) if len(lacks) > len(names) else "")
 
 
+def two_programs_lines(args, pairs):
+    """The lines about the game's objects for the two systems, held against
+    each other (port/link/two_programs_test.py). A function that asks the C
+    library for one thing on Linux and for another on Windows may round
+    differently, and one that makes its calls in another order (looked at in
+    an unoptimised build) does something else: a network game between the two
+    drifts apart. Such a function is named, here and in the summary's end
+    (args.two_programs). It fails nothing, for either program plays by
+    itself."""
+    pairs = [(str(a), str(b)) for a, b in pairs if a.exists() and b.exists()]
+    args.two_programs = []
+    if not pairs:
+        return []
+    both = load_two_programs()
+    plain = not both.optimised(game_command(args, load_probe())[0])
+    total, same, rows, turned = both.compare(pairs, args.jobs, plain)
+    dem = demangle_all(sorted(set(n for _, name, a, b in rows + turned for n in [name] + [c for c in (a, b) if isinstance(c, str)])))
+    args.two_programs = ["%s (src/%s.cpp) asks for %s on Linux and %s on Windows" % (
+        bare_name(dem.get(name, name)), stem, ", ".join(left) or "nothing", ", ".join(right) or "nothing")
+        for stem, name, left, right in rows]
+    args.two_programs += ["%s (src/%s.cpp) calls %s on Linux where it calls %s on Windows" % (
+        bare_name(dem.get(name, name)), stem, bare_name(dem.get(left, left)), bare_name(dem.get(right, right)))
+        for stem, name, left, right in turned]
+    if total and same < both.SAME_AT_LEAST * total and getattr(args, "asked_whole", False):
+        args.two_programs.append("only %.1f %% of the functions have the same instructions, and %.0f %% is usual: a flag or a "
+                                 "header is not the same for both" % (100 * same / total, 100 * both.SAME_AT_LEAST))
+    return ["held against the Linux program: %d game functions in both, %d with the same instructions (%.1f %%); %s" % (
+        total, same, 100 * same / max(total, 1), "; ".join(
+            ["all ask the system for the same" if not rows else
+             "WRONG: %d ask%s the system for something else" % (len(rows), "s" if len(rows) == 1 else "")] +
+            (["all make their calls in the same order" if not turned else
+              "WRONG: %d make%s %s calls in another order" % (len(turned), *(("s", "its") if len(turned) == 1 else ("", "their")))]
+             if plain else [])))] + [
+        "  " + l for l in args.two_programs[:20]]
+
+
 def lacks_known_lines(what, lacks, dem):
     """The lines for the missing names nothing fails for: what the program
     never comes to, and what a person has accepted."""
@@ -11832,9 +11931,9 @@ def symbol_address(image, name):
     return None
 
 
-def image_word_reader(image):
-    """A function that reads the 4-byte word at an address of the image
-    from its load segments' file bytes (None where the file holds none)."""
+def image_reader(image):
+    """A function that reads size bytes at an address of the image from its
+    load segments' file bytes (None where the file does not hold them all)."""
     data = Path(image).read_bytes()
     segs = []
     phoff, = struct.unpack_from("<I", data, 0x1c)
@@ -11844,30 +11943,63 @@ def image_word_reader(image):
         if ptype == 1 and filesz:
             segs.append((vaddr, off, filesz))
 
-    def word(addr):
+    def read(addr, size):
         for vaddr, off, filesz in segs:
-            if vaddr <= addr and addr + 4 <= vaddr + filesz:
-                return struct.unpack_from("<I", data, off + addr - vaddr)[0]
+            if vaddr <= addr and addr + size <= vaddr + filesz:
+                return data[off + addr - vaddr:off + addr - vaddr + size]
         return None
+    return read
+
+
+def image_word_reader(image):
+    """The same for the 4-byte word at an address."""
+    read = image_reader(image)
+
+    def word(addr):
+        held = read(addr, 4)
+        return None if held is None else struct.unpack("<I", held)[0]
     return word
 
 
 def replaced_in_image(image, rows, tables, port_built, unlink):
-    """What the image kept for each replaced name: where its first word
-    points (every replaced object is a pointer to a table), named by the
-    image's own symbols, and whether that is a name the replacing port
-    file's object defines. Fills each row's last columns in place and
-    returns how many replaced names the image holds the port's of."""
+    """What the image kept for each replaced name, and whether that is the
+    port's. Of a function: its code, held to the port object's (without the
+    addresses the linker fills in). Of an object, which is a pointer to a
+    table: where its first word points, named by the image's own symbols, and
+    whether the replacing port file's object defines that name. Fills each
+    row's last columns in place and returns how many replaced names the image
+    holds the port's of."""
     port_of = dict((r["file"], r["object"]) for r in port_built)
     dsyms = data_symbols(image)
     addr_of = {}
     for a, size, name in dsyms:
         addr_of.setdefault(unlink.get(name, name), a)
-    word = image_word_reader(image)
+    word, read, functions, objects = image_word_reader(image), image_reader(image), None, {}
     kept = 0
     for r in rows:
         if not r[5].startswith("replaced"):
             r += ["", ""]
+            continue
+        key = port_of.get(r[1], "")
+        if key and key not in objects:
+            path = ROOT / key
+            objects[key] = ObjectBodies(path.read_bytes(), key) if path.exists() and is_elf(path) else None
+        code = objects[key].code(r[0]) if objects.get(key) else None
+        if code is not None:
+            if functions is None:
+                functions = dict((unlink.get(name, name), at) for at, name in reversed(text_symbols(image)))
+            at = functions.get(r[0])
+            held = read(at, len(code[0])) if at is not None else None
+            if held is None:
+                r += ["", "not checked: the image does not hold its bytes"]
+                continue
+            bare = [bytearray(b) for b in (held, code[0])]
+            for b in bare:
+                for place in code[1]:
+                    b[place:place + 4] = bytes(4)
+            if bare[0] == bare[1]:
+                kept += 1
+            r += ["code at 0x%08x" % at, "the port's (%s)" % r[1] if bare[0] == bare[1] else "NOT the port's"]
             continue
         a = addr_of.get(r[0])
         v = word(a) if a is not None else None
@@ -12555,8 +12687,7 @@ def main():
                     help="clang: leave GAME_BUILD out, as the checker's build does (port/probe.py's "
                          "--no-game-build), to compare with the whole game's build")
     ap.add_argument("--define", action="append", default=[], metavar="NAME[=VALUE]",
-                    help="a macro added to the probe's command and to the port's own C files, for "
-                         "example PORT_ONLINE_NATIVE (repeatable)")
+                    help="a macro added to the probe's command and to the port's own C files (repeatable)")
     ap.add_argument("--flag", action="append", default=[], metavar="FLAG",
                     help="a compiler flag added to the probe's command, to measure a "
                          "proposed one (repeatable; write --flag=-fno-rtti)")
@@ -12631,10 +12762,14 @@ def main():
                          "missing functions in the order the game first calls them "
                          "(run-order.tsv); it ends at a fault, a stand-in that cannot return, "
                          "or the time limit")
-    ap.add_argument("--online-native", action="store_true",
-                    help="build port/online's native families too (its files with "
-                         "PORT_ONLINE_NATIVE, as its README says); by default the offline "
-                         "stand-ins answer every networking, online and voice call")
+    ap.add_argument("--online-native", action="store_true", default=True,
+                    help="the network, system link and voice are real (port/online's native families, as its README "
+                         "says). This is the default. A run with no window (HALO2_PORT_WINDOW) stays off the "
+                         "network (%s=off) unless a setting of the network's (%s...) is given" % (
+                             ONLINE_ADDRESS_SETTING, ONLINE_SETTINGS))
+    ap.add_argument("--no-online-native", dest="online_native", action="store_false",
+                    help="leave them out: every networking, online and voice call is answered as a console with no "
+                         "network cable, no sign-in and no headset would answer it")
     ap.add_argument("--fake-objects", action="store_true",
                     help="with --run-through: a returning stand-in also stores a fresh zero-filled "
                          "block through each argument its declaration gives as a pointer to a "
@@ -13650,7 +13785,7 @@ def main():
         g, where = group_of(name)
         by_group[g] += 1
         if g == "platform" and name in weak_refs and named_by(refs[name], port_objs) == NAMED_BY_PORT:
-            where = "called by the port's own code only where there is one (a weak reference)"
+            where = OPTIONAL_WHERE
         elif any(l.name == name and not l.reached for l in lacks):
             where += "; the program never comes to it (missing.tsv)"
         objs = sorted(obj_src.get(o, o) for o in refs[name])
@@ -13992,7 +14127,7 @@ def main():
             # the start-up makes its cache partitions, save buffers and
             # preferences there (about 1.5 GB nominal, sparse)
             proot, proot_before, proot_show = early.root if early is not None else run_root(args.port_root, rdir)
-            renv = {"HALO2_PORT_ROOT": str(proot)}
+            renv = dict(off_the_network(os.environ), HALO2_PORT_ROOT=str(proot))
             script = pad_script(args.press)
             rscript = None
             if args.pad_script:
@@ -14686,12 +14821,12 @@ def main():
         with open(out / "replaced.tsv", "w") as f:
             f.write("name\treplaced by (the port file that defines it)\tits size there\t"
                     "the game file whose definition steps aside\tits size there\tstatus\t"
-                    "the image's copy points at\tthe image keeps\n")
+                    "the image's copy points at (a function: where its code is)\tthe image keeps\n")
             for r in replace_rows:
                 f.write("\t".join(r + [""] * (8 - len(r))) + "\n")
         done = [r for r in replace_rows if r[5].startswith("replaced")]
         other = [r for r in replace_rows if not r[5].startswith("replaced")]
-        replace_note = "replaced game objects: %d (%s), each game file's own definition made weak in the " \
+        replace_note = "replaced game objects and functions: %d (%s), each game file's own definition made weak in the " \
             "link's copy of its object; the image (%s) keeps the port's for %d of %d%s (replaced.tsv)" % (
                 len(done), ", ".join("%s by %s" % (r[0], r[1]) for r in done) or "none",
                 aimage.name if aimage is not None else "none", nkept, len(done),
@@ -14868,6 +15003,8 @@ def main():
                                               "of the game's (%s)" % (plat_port, ", ".join(
                                                   r[1] for r in plat if r[7] == NAMED_BY_PORT)[:300])
                                               if plat_port else ""))
+    if optional_line(rows):
+        lines.append(optional_line(rows))
     lines.append("platform names in the probe failures' logs: %d (probe-platform-names.tsv; "
                  "every error up to the error limit)" % len(blocked))
     lines.extend(loop_lines)
@@ -14910,6 +15047,11 @@ def main():
         lines.append("interrupted (Ctrl+C): %s; the lists above are whole, link.py exits with %d" % (
             "; ".join(interrupted), INTERRUPT_STATUS))
     lines.append("time: compile %.0f s, total %.0f s" % (t_compile, time.monotonic() - t0))
+    differ = getattr(args, "two_programs", [])
+    if differ:
+        lines.append("NOT THE SAME GAME ON BOTH SYSTEMS: a network game between a Linux and a Windows PC can drift apart (each "
+                     "program is good by itself): %s%s. A flag in port/probe.py or a name in compat's headers mends it "
+                     "(port/link/README.md)" % ("; ".join(differ[:4]), "" if len(differ) < 5 else "; and %d more" % (len(differ) - 4)))
     # last of all, a program that is not whole
     if (lacking or windows_lacking) and asked_whole:
         says = [lacks_line(what, ls, lack_dem, file_of, None if lack_strict else 12) for what, ls in
@@ -14930,6 +15072,7 @@ def main():
                    "left_out": [dict(zip(LEFT_OUT_COLUMNS, r)) for r in left_out],
                    "left_out_fails": left_out_fails,
                    "windows_missing": windows_missing, "windows_missing_fails": missing_fails,
+                   "two_programs": differ,
                    "doubled": [[r.name, r.kept, r.state] for r in double_rows],
                    "lacking": [[what, [l.name for l in ls]] for what, ls in [("Linux", lacking)] + windows_lacking if ls],
                    "kept": sum(1 for r in keep_rows if r[3].startswith("kept")),

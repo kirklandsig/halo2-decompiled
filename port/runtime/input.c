@@ -109,6 +109,9 @@ static struct
 	struct port_input_gamepad state;
 	struct port_input_presses presses;
 } port_gamepad_second[PORT_GAMEPAD_PORTS];
+/* the port whose keyboard lets a gamepad in when no other port is free
+   (port_gamepad_lend), or -1; lock held */
+static int port_gamepad_lent = -1;
 static DWORD port_gamepad_insertions;
 static DWORD port_gamepad_removals;
 static pthread_mutex_t port_input_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -157,6 +160,8 @@ void PORT_HOST_CALL port_gamepad_disconnect(int port)
 	if (port < 0 || port >= PORT_GAMEPAD_PORTS)
 		return;
 	pthread_mutex_lock(&port_input_lock);
+	if (port_gamepad_lent == port)
+		port_gamepad_lent = -1;
 	if (port_gamepads[port].connected)
 	{
 		port_gamepads[port].connected = 0;
@@ -189,6 +194,19 @@ static int port_gamepad_take(unsigned ports)
 			result = port;
 			break;
 		}
+	}
+	/* every port is taken, one of them by a keyboard that lends it: the
+	   keyboard goes beside the new gamepad, with what it holds. The game has
+	   the port open, so nothing is plugged in for it */
+	if (result < 0 && port_gamepad_lent >= 0 && (ports & ~script_ports & (1u << port_gamepad_lent)))
+	{
+		result = port_gamepad_lent;
+		port_gamepad_lent = -1;
+		port_gamepad_second[result].there = 1;
+		port_gamepad_second[result].state = port_gamepads[result].state.Gamepad;
+		port_gamepad_second[result].presses = port_gamepads[result].presses;
+		memset(&port_gamepads[result], 0, sizeof(port_gamepads[result]));
+		port_gamepads[result].connected = 1;
 	}
 	pthread_mutex_unlock(&port_input_lock);
 	return result;
@@ -443,18 +461,40 @@ void PORT_HOST_CALL port_gamepad_set_state(int port, WORD buttons, const BYTE an
 	port_gamepad_set_state_at(port, 0, buttons, analog, left_x, left_y, right_x, right_y);
 }
 
-void port_gamepad_set_state_at(int port, uint64_t when, WORD buttons, const BYTE analog[8], short left_x, short left_y, short right_x, short right_y)
+/* a gamepad's new state; lock held */
+static void port_gamepad_change(int port, uint64_t when, WORD buttons, const BYTE analog[8], short left_x, short left_y, short right_x, short right_y)
 {
-	if (port < 0 || port >= PORT_GAMEPAD_PORTS)
-		return;
-	pthread_mutex_lock(&port_input_lock);
 	port_input_change(&port_gamepads[port].presses, port_gamepads[port].device, when ? when : port_input_now(),
 		&port_gamepads[port].state.Gamepad, buttons, analog, left_x, left_y, right_x, right_y);
 	/* the first word counts the changes (the port's choice; the game does
 	   not read it) */
 	port_gamepads[port].state.port_unknown00++;
 	port_gamepad_changes[port]++;
+}
+
+void port_gamepad_set_state_at(int port, uint64_t when, WORD buttons, const BYTE analog[8], short left_x, short left_y, short right_x, short right_y)
+{
+	if (port < 0 || port >= PORT_GAMEPAD_PORTS)
+		return;
+	pthread_mutex_lock(&port_input_lock);
+	port_gamepad_change(port, when, buttons, analog, left_x, left_y, right_x, right_y);
 	pthread_mutex_unlock(&port_input_lock);
+}
+
+int PORT_HOST_CALL port_gamepad_lend(int port, WORD buttons, const BYTE analog[8], short left_x, short left_y, short right_x, short right_y)
+{
+	int beside;
+	if (port < 0 || port >= PORT_GAMEPAD_PORTS)
+		return 0;
+	pthread_mutex_lock(&port_input_lock);
+	beside = port_gamepad_second[port].there;
+	if (!beside)
+	{
+		port_gamepad_lent = port;
+		port_gamepad_change(port, 0, buttons, analog, left_x, left_y, right_x, right_y);
+	}
+	pthread_mutex_unlock(&port_input_lock);
+	return beside;
 }
 
 void PORT_HOST_CALL port_gamepad_beside(int port, WORD buttons, const BYTE analog[8], short left_x, short left_y, short right_x, short right_y)

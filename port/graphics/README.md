@@ -21,16 +21,14 @@ There are two ways to draw, and both give the same picture:
   host's graphics card, into images the backend keeps. Without the switch
   nothing of Vulkan is loaded or touched.
 
-The device itself opens no window. Presented frames go to the port's window
-(`port/window`, on with `HALO2_PORT_WINDOW=1`), to a picture file when one is
-asked for, or nowhere, which is why the device is called headless in the
-source.
+The device itself opens no window ("headless" in the source): presented frames
+go to the port's window (`port/window`, on with `HALO2_PORT_WINDOW=1`), to a
+picture file when one is asked for, or nowhere.
 
 Everything here is written from what the game's own code passes, tests and
 reads back, and from public descriptions of the graphics unit where the code
-does not say what a word means. Nothing is taken from the console's library.
-Where neither says, the port makes a choice; "Choices the game's code does not
-settle", below, lists them.
+does not say what a word means; nothing is taken from the console's library.
+Where neither says, the port makes a choice ("Choices", below).
 
 Contents:
 
@@ -78,8 +76,7 @@ Contents:
 | `vulkan_api.h` | the part of the Vulkan interface the backend uses, declared from the public specification, so that a build needs no Vulkan package |
 | `test.py`, `test.h`, `*_test.cpp`, `host/` | the tests ("Building and testing") |
 
-`graphics_raster.c` and `graphics_pixel.c` have their own tests and notes on
-speed in `port/speed`.
+`port/speed` has the tests and notes on speed of the software path.
 
 ## How the parts meet
 
@@ -115,10 +112,10 @@ starts the program again (`port/runtime/README.md`). On Windows a view starts
 on a 64 KB boundary, so the block starts 0x5000 lower there.
 
 **Formats and sizes** come from the game's own tables: `g_450768` (its bitmap
-formats to the device's, swizzled and in rows) and `g_453550` (bits a pixel).
-A format no table names counts as 32 bits, as those the game uses beside them
-are. A texture the device makes has its levels one after the other, each on a
-128-byte step, and a cube map its six faces one after the other.
+formats to the device's, swizzled and in rows) and `g_453550` (bits a pixel). A
+format no table names counts as 32 bits. A texture the device makes has its
+levels one after the other, each on a 128-byte step, and a cube map its six
+faces one after the other.
 
 **Between the folders.** `port/link.py` builds every C file here with
 `test.py`'s `RUNTIME_CC` and links it into the game; the tests' `.cpp` files
@@ -231,14 +228,12 @@ palettes and compressed blocks, cube maps, volumes, the depth buffer and the
 shadow maps read as textures, and pairs of signed bytes for the water. The
 colour sign holds for every format but a depth: each part it names is its byte
 as a signed number, twice the value over 255, also a part the format does not
-hold (which is 255, so -1 over 127.5; `port_sampler_signs`). Public tests on
-the console's hardware read it so for every kind of format the game has. The
-game sets it for the water's ripples, a pair, and draws a few times under it
-with a compressed texture in their place while a level is new. A texture
-coordinate that is no number is a place far off the texture. A texture of the
-wrong kind for a stage's mode is still read: a cube map where a flat texture is
-asked for gives its first face, a flat one on a cube stage is every face, a
-volume gives its first slice.
+hold (which is 255, so -1 over 127.5; `port_sampler_signs`), as public tests on
+the console's hardware read it. The game sets it for the water's ripples, a
+pair, and draws a few times under it with a compressed texture in their place
+while a level is new. A texture of the wrong kind for a stage's mode is still
+read: a cube map where a flat texture is asked for gives its first face, a flat
+one on a cube stage is every face, a volume gives its first slice.
 
 **Levels of detail.** One number a triangle and stage where the corners' w are
 the same, one at each pixel where they are not.
@@ -275,32 +270,28 @@ draw is made.
 
 How this is known: `stipple_patterns_build` fills 17 patterns, a word a row, and
 `opacity_mask_for_value` picks one by the opacity times 16, full opacity being all
-ones; so words are rows and a 1 is drawn. Which end of a word is column 0 the
-game does not say, as its patterns repeat every four columns; public open
-drivers for related chips put the leftmost column at the highest bit. A wrong
-end would move the holes by some pixels and change little else. It was not
-compared with a console, nor was whether points and lines take the pattern.
+ones; so words are rows and a 1 is drawn. The game does not say which end of a
+word is column 0, as its patterns repeat every four columns; public open drivers
+for related chips put it at the highest bit. A wrong end would move the holes
+by some pixels. Whether points and lines take the pattern is not known either.
 
 ### The object shadow pass and its corners of no number
 
-`object_shadow_render` draws each object's shadow with no depth test, by a vertex
-program whose constants come from the light's far distance. When that distance
-is 0 the constants are infinite and every corner is no number. That happened
-while the game's light frame had no starting values in the source; it has
-retail's now. The rules it led to stay, for whatever else may hand over such
-numbers: a triangle with a corner of no finite place is left out, and a
-texture coordinate that is no number lies far off the texture, on both paths.
+`object_shadow_render` draws each object's shadow by a vertex program whose constants
+come from the light's far distance; at a distance of 0 they are infinite and
+every corner is no number. So, on both paths, a triangle with a corner of no
+finite place is left out, and a texture coordinate that is no number lies far
+off the texture.
 
 ### The visibility tests
 
 The game asks how many pixels of a small draw pass their tests, for the
 brightness of its lens flares and for whether its water is drawn at all, and
-reads the answer two frames later. It starts a count with words of its own in
-the push buffer and ends it with a call. The software path counts as it draws;
-the backend puts a query round the draw, and the card copies the count into
-memory at the end of the commands that hold it (asking the driver for the
-count directly can wait for everything the card was given). A read waits for
-its own test's commands alone.
+reads the answer two frames later. The software path counts as it draws; the
+backend puts a query round the draw, and the card copies the count into memory
+at the end of the commands that hold it (asking the driver for it directly can
+wait for everything the card was given). A read waits for its own test's
+commands alone.
 
 ### What the game writes into the push buffer itself
 
@@ -315,9 +306,6 @@ that all go to the same method) and its words:
 | `visibility_slots_draw` | 0x17c8, 0x17cc | clears the pixel count and turns it on |
 | `push_buffer_draw_vertices` | 0x17fc, 0x1818 | a primitive with its vertices inline |
 | `effect_sprite_draw_quad` | 0x1a00, 0x1880, 0x1940, 0x17fc, 0x1818 | a sprite: constant inputs, then four corners |
-
-`HALO2_PORT_PUSH_RECORD` names a file with a table of all such words and who
-wrote them.
 
 ## The software path
 
@@ -382,19 +370,20 @@ a uniform slot of 1,024 bytes.
   to the word over the largest, made of two products and a sum
   (`PORT_DEPTH_STEP` in `graphics.h`); and the one quotient a depth on w needs
   is an exact one, as follows.
-- **A quotient that decides something is exact.** The depth is one; the others
-  are a texel's place, a cube map's face and place, which level and how many
-  texels are read, the depth a shadow is compared with, and the weighing all of
-  them come from. A place on the line between two texels is a step of the last
-  place away from the other one, and the tests' pictures and a level's now and
-  then have such pixels. So `port_quotient` puts the card's own quotient right
-  in whole numbers, which every card has (`port_divided_ids`), and a whole
-  number over a constant is a product with its inverse in two parts
-  (`port_over_ids`). `llvmpipe` divides by the processor's own instruction and
-  is spared the first. Left to the card are the two that only weigh a colour,
-  where a step moves it by one of 255 at most, and nothing says the console's
-  chip was more exact: the target's byte in a blend, and the level of a stage
-  that blends its levels.
+- **Nothing hangs on how a card divides.** A texel's place, a cube map's face,
+  which level and how many texels are read, the depth a shadow is compared with
+  and the weighing they come from need the same quotients too: a place on the
+  line between two texels is a last step away from the other one, and a level's
+  pictures now and then have such pixels. So both paths multiply with one over
+  the divisor, worked out once for all that share it: w for the depth and every
+  stage's level, the sum of the weighing, each stage's q. `port_over` puts the
+  card's own quotient right in whole numbers, which every card has, and
+  `port_root` a square root; `llvmpipe` takes both from the processor and is
+  spared that. A whole number over a constant is two products and a sum
+  (`port_over_ids`), one over a triangle's plane comes with the triangle, and
+  the logarithm of a level is a polynomial.
+- **Every sum and product is a step of its own**, and marked so: else a card's
+  compiler may join two, or turn them round, and round otherwise.
 - **The card needs no vertex inputs.** A triangle is 160 floats in the corners'
   buffer: three corners of 32, then 64 of the triangle's own numbers. The
   vertex shader finds its corner by the vertex's number; the pixel shader reads
@@ -407,10 +396,9 @@ a uniform slot of 1,024 bytes.
 - **A shader must be right.** `llvmpipe` does not refuse a malformed one; it
   ends the program.
 - **Reads along a slant are branches, not a loop.** As a loop with a number of
-  turns of each pixel's own, two such stages in one shader now and then gave
-  whole blocks of eight pixels a wrong place on `llvmpipe`, though the shader
-  was a valid one. Written out, one read inside the other, every pixel is right;
-  it takes the driver twice as long to compile.
+  turns of each pixel's own, two such stages in one valid shader now and then
+  gave whole blocks of eight pixels a wrong place on `llvmpipe`. Written out,
+  one read inside the other, every pixel is right, for twice the compiling.
 - **Texture reads: open and settled shapes.** How each stage's levels are read
   depends on the bitmap's state: the game draws with a small copy, one level
   alone, until it has read the whole. A *settled* shape has it written into the
@@ -538,11 +526,10 @@ and stipple, which of its implementations it is (`port_level_chance`).
 **How many.** On a card all of a level's. Where the processor draws the 120
 likeliest, as each pipeline takes 2.5 MB of the program's addresses and more
 once it has drawn; what has been drawn before is made beside them, also past
-that number. The menus come again after every game and always draw the same few
-pictures, so once they were on the screen for 20 seconds they get what they
-drew and 30 more in place of the 120. A level that is played keeps its 120:
-continued at a later place it draws with what it had not drawn before, and every
-shorter list missed more of that. A level is known again by its passes, not by
+that number. The menus always draw the same few pictures, so once they were on
+the screen for 20 seconds they get what they drew and 30 more in place of the
+120. A level that is played keeps its 120: continued at a later place it draws
+with what it had not drawn before. A level is known again by its passes, not by
 a name.
 
 **Given back.** A pipeline goes when no draw has used it for long: with more
@@ -557,11 +544,10 @@ thrown away.
 and at each level's coming. Until then its draws take the open shape's, which
 draws the same pixels, and only without that go to the software path.
 
-**Two orders to know.** The list is guarded by its own lock, not the backend's,
-as a thread is inside the driver for long and the game must not wait for it.
-And all that a level may draw with counts as used when it comes, so it is all
-equally old. Of those the ones never drawn go first, the least likely before
-the rest, and what has drawn before stays longest.
+The list has a lock of its own, not the backend's, as a thread is inside the
+driver for long and the game must not wait for it. All that a level may draw
+with counts as used when it comes; of those the ones never drawn go first, the
+least likely before the rest.
 
 ### The driver's finished code, kept from start to start
 
@@ -605,12 +591,11 @@ again.
 | **no answer** for `HALO2_PORT_VULKAN_WAIT` seconds | as lost, but nothing it had is waited for or let go, since its driver may still work on it. The second time in a run is the last, and the first where the processor draws, as what it held stays in the program's addresses, or where its driver does not give a thread of the port back |
 | **short of memory** | first the unread textures go, then other kinds of memory are tried, then all goes and the card is opened again two seconds later |
 
-A long wait is not mistaken for a hang: a piece of a wait that took longer than
-asked counts as two at most, so a PC that slept is none.
+A piece of a wait that took longer than asked counts as two at most, so a PC
+that slept is not taken for a hang.
 
 What only the card held cannot be had back: a target the game drew once and
-reads ever after has what the memory held before that draw. What the game draws
-in every frame is whole at the next one.
+reads ever after has what the memory held before that draw.
 
 **The program's end.** A window that is closed ends the program on a thread of
 its own while the game's goes on drawing, so the end waits for the backend's
@@ -638,8 +623,7 @@ What still happens in a frame left out:
 - the window's messages.
 
 Two drawn frames lie an odd number of presents apart, so an even N becomes
-N + 1: the game tells its two buffers apart by its frame count's parity, and an
-even step apart "the last frame" would be a buffer nothing drew into.
+N + 1: the game tells its two buffers apart by its frame count's parity.
 
 A visibility test in a frame left out has no count. It is answered with the
 last one known for its slot, and the water's with one pixel where that is 0,
@@ -647,7 +631,6 @@ because that answer decides whether the water is drawn at all.
 
 A script that counts the game's reads of the gamepad pushes for a shorter time
 in such a run, as a frame is then one tick of the game and not two or more.
-Steps counted in ticks or seconds are not touched.
 
 ## Choices the game's code does not settle
 
@@ -753,7 +736,7 @@ runs both ways, compares and tells a difference on the standard error.
 | `HALO2_PORT_VULKAN_HOST_WEIGHING`, `HALO2_PORT_VULKAN_HOST_BLEND` | set to anything: the card weighs, or blends, in its own way (pixels a step apart) |
 | `HALO2_PORT_VULKAN_DEPTH_READ` | the early depth test in the shaders |
 | `HALO2_PORT_VULKAN_DEPTH_FLOAT` | `1`: the floating-point depth buffer also where the card has the 24-bit one (unset: only where it has not) |
-| `HALO2_PORT_VULKAN_DIVISION` | a test: `card`: the exact quotients a card gets, also where the driver needs none; `reciprocal`: and the shaders divide as a card without a divider does, times the reciprocal (blended pixels a step apart); `reciprocal-some`: only those with an alpha test; `own`: no exact steps, for a made-up card behind which the processor draws |
+| `HALO2_PORT_VULKAN_DIVISION` | a test: `card`: the exact quotients a card gets, also where the driver needs none; `reciprocal`: and the shaders divide as a card without a divider does, by a reciprocal that is a step off at times, as a square root is; `reciprocal-some`: only those with an alpha test |
 | `HALO2_PORT_VULKAN_FIXED_STATE`, `HALO2_PORT_VULKAN_TEXTURE_FOURS` | settled shapes; images of fours (which need them) |
 | `HALO2_PORT_VULKAN_TEXTURE_BYTES` | `1`: images of bytes in place of fours |
 | `HALO2_PORT_VULKAN_WHOLE_BITS`, `HALO2_PORT_VULKAN_WIDE_INTEGERS`, `HALO2_PORT_VULKAN_FIRST_LANE` | whole numbers from a float's bits; 64-bit integers in shaders; a triangle's numbers from the first lane (`llvmpipe` alone) |
@@ -792,19 +775,19 @@ pictures and depth words.
 | names | the screens in `test.py` | every name the device defines is one the game uses, with the symbol a game object refers to |
 | calls | `device_test.cpp` | each of the 89 names does what its callers rely on; start-up, reset and shutdown in the game's order; memory level over forty resets |
 | push record | `record_test.cpp` | the recorder's table for each of the five writers |
-| host programs | `host/program_test.c`, `lod_test.c`, `wide_test.c`, `stream_test.c`, `limits_test.c`, `shapes_test.c`, `fraction_test.c` | random vertex programs, triangles, streams and lists: every faster form gives the plain one's bits, not-a-number included; the device at its limits; a damaged file of shapes; every depth word to a depth buffer's fraction and back; the exact quotient, and every whole number over a constant |
+| host programs | `host/program_test.c`, `lod_test.c`, `wide_test.c`, `stream_test.c`, `limits_test.c`, `shapes_test.c`, `fraction_test.c` | random vertex programs, triangles, streams and lists: every faster form gives the plain one's bits, not-a-number included; the device at its limits; a damaged file of shapes; every depth word to a depth buffer's fraction and back; one over every fraction, and its square root, in the shaders' exact steps, and every whole number over a constant |
 | numbers C leaves open | the same and `code_test.c`, on a build that stops at them | no number too large for its whole number, no address past the end |
 | the frame's pixels | `frame_test.cpp`, about twenty ways | clears, viewports, locks, the flip, the window on its library's dummy driver, the frame file on its thread, no Vulkan device to be had |
 | geometry | `draw_test.cpp`, the same ways and the vertex settings | primitives of every kind the game gives, lines (48 anywhere against the console's rule), points, push words, streams, reused vertices |
 | the pixel stage | `pixel_test.cpp`, the same ways and the backend's settings | formats, filters, levels, cube maps, volumes, programs, tests and blends, targets read as textures, shared memory, swizzled targets, shadow maps, visibility tests |
 | behind | `behind_test.cpp` | the drawing thread is behind at a present, a lock and a busy test: nothing is handed on or written over too early |
-| equal depth | `depth_test.cpp`, eight runs | surfaces drawn, cleared or written through a lock, then drawn again where the depth is equal: no pixel is missed, on both depth formats, also when all shaders or some divide by the reciprocal |
+| equal depth | `depth_test.cpp`, ten runs | surfaces drawn, cleared or written through a lock, then drawn again where the depth is equal: no pixel is missed, on both depth formats, also when all shaders or some divide by the reciprocal; a depth offset of so many steps moves each word by that many, in each of the software path's loops too |
 | stipple, outside | `stipple_test.cpp`, `outside_test.cpp` | random patterns, with depth, stencil and counts; triangles left out change no pixel |
 | two sides, brightness | `twosided_test.cpp`, `gamma_test.cpp` | a colour for each side in every vertex form; the curve on the file and the window, once |
 | water | `water_test.cpp` | texture mode 6 against its rule, fed by a pair, a compressed texture and one of whole colours under every colour sign |
-| made-up cards | `draw_test.cpp`, `pixel_test.cpp`, `twosided_test.cpp`, `water_test.cpp` under the watch, twenty runs | three cards that answer as the three big makers' usual ones do, and one whose first memory the processor sees is not coherent: the same pictures, and nothing asked past what each promises |
+| made-up cards | `draw_test.cpp`, `pixel_test.cpp`, `twosided_test.cpp`, `water_test.cpp` under the watch, twenty runs | three cards that answer as the three big makers' usual ones do, and one whose first memory the processor sees is not coherent, all dividing by a reciprocal: the same pictures, and nothing asked past what each promises |
 | what a player is told | `draw_test.cpp` under the watch, eight runs | no loader, no driver, no device, a driver that does not start, two cards, a name neither has, a first card that cannot be opened: the log's line for each, and the processor draws wherever no card can |
-| what hangs on a quotient | `division_test.cpp`, seven runs | places on the lines between texels, levels half-way between two, a shadow at its own depth, eleven kinds of read: the same pictures from a driver that divides exactly and from a card that multiplies by the reciprocal |
+| what hangs on a quotient | `division_test.cpp`, seven runs | places on the lines between texels, levels half-way between two, a shadow at its own depth, blends, combiner programs of any kind, fourteen frames in all: the same pictures from a driver that divides exactly and from a card that multiplies by the reciprocal |
 | reads along a slant | `spread_test.cpp`, eight runs | 360 random slanted draws of two stages: the backend's pixels are the software path's, whichever way its settings are turned |
 | shapes kept | `pixel_test.cpp` three times | no list, then the list it left; no draw makes a pipeline the second time |
 | the driver's code kept | `host/code_test.c`; `levels_test.cpp` under the watch, about thirty runs | a file with any byte turned, cut off, of another card or driver, or a full disk; a driver that takes 40 ms a pipeline, first starts against second ones in turns; a run killed as it writes; the driver's own folder, and a player's word on it left alone |
@@ -817,26 +800,24 @@ pictures and depth words.
 | frames left out | `frames_test.cpp`, ten runs | what a frame left out still does, and what the next drawn one finds |
 | the game's code | `game_graphics_test.cpp` | two of the game's own source files on the device |
 
-**The watch** (`host/vulkan_watch.c`; a program asks and tells it things through
-`host/watch_ask.c`) is a stand-in for the Vulkan loader. It passes every call on
-to the real one and holds the specification's rules on the way: orders,
-layouts, objects gone or in use, what an image holds, formats, features, memory,
-counts (the list is at its head). By its settings (`WATCH_...`) it also loses
-the device, hangs, refuses, gives out less memory, slows a call down, shows
-several cards or plays one of three made-up cards. Every run of `test.py` on the
-backend goes through it, so what needs a real card's misfortunes is tested here.
+**The watch** (`host/vulkan_watch.c`; a program talks to it through
+`host/watch_ask.c`) is a stand-in for the Vulkan loader that every run of
+`test.py` on the backend goes through. It passes each call on to the real one
+and holds the rules on the way: orders, layouts, objects gone or in use, what an
+image holds, formats, features, memory, counts, a shader's sums (the list is at
+its head). By its settings (`WATCH_...`) it also loses the device, hangs,
+refuses, gives out less memory, slows a call down, shows several cards or plays
+one of three made-up ones.
 
-**When you change something**, take the change out once and see a test fail. A
-rule no test notices is lost at the next change.
+**When you change something**, take the change out once and see a test fail.
 
 **On the whole game**, run with the check for some levels
 (`HALO2_PORT_GRAPHICS_CHECK=1`): the notes beside the frame file count the
-frames and depth buffers compared and those that differ. A few pixels a step
-apart in one byte are expected, in one frame of ten on one level and of three
-on another: each path rounds a place inside a triangle for itself.
-A film's
-pictures reach the window in order and bit for bit, also from a made-up card
-that is behind; after its end, or a button, come black frames, then the game's.
+frames, depth buffers and swizzled targets compared and those that differ. None
+should, however the card divides; only with the card's own blend are pixels a
+step apart. A film's pictures reach the window in order and bit for bit from both
+paths, in the menus and in a level (the campaign's last film); after its end, or
+a button, come black frames, then the game's.
 
 ## What things cost
 
@@ -852,8 +833,7 @@ the only kind of host this was run on; a graphics card's numbers are not known.
 | the same with five times the computer's work going on beside the game: what it stood still for each shape drawn for the first time | 1.4 s; with the driver's code kept 0.05 s |
 | the driver's code for the menus and the first campaign level | about 5 MB in its own folder |
 | a pipeline kept | 2.5 MB of the program's addresses, 5 once it has drawn |
-| the quotients in exact steps | nothing where the processor draws, which needs none; a card's shaders are half as long again (34,000 words in the mean, not 22,000), and what that costs a card is not known |
-| open shapes alone, against settled ones | 2 to 6% more processor time a frame |
+| the quotients in exact steps | nothing where the processor draws, which needs none; a card's shaders are a twentieth longer (25,100 words in the mean over a level's shapes, not 23,900), and what that costs a card is not known |
 | a level's shapes, before its first frame | up to 4 s behind the loading screen, less when the file knows it |
 | the program's addresses in 25 minutes of short games | 2.2 GB in the mean of 4 |
 | asking what cards there are; opening one | 9 to 24 ms; 16 to 85 ms, both off the game's thread once a card is lost |
@@ -888,15 +868,11 @@ could see. Where this text names public tests on the console's hardware, their
 published pictures were read; the game's own picture was not beside them.
 
 *To settle the colour sign, photograph* a level that opens beside water, in its
-first second and a minute later: the water must bend what lies under it alike.
-Seen in a frame here: the water with its ripples loaded. Only from the code: the
-first second, when a compressed picture stands in for them under the same sign.
+first second (when a compressed picture stands in for the ripples, known only
+from the code) and a minute later: the water must bend what lies under it alike.
 
 **Known gaps:**
 
-- on a card that does not divide exactly a pixel now and then is one step of 255
-  from the software path's, by the two quotients left to it: in a level, where
-  all are made with the reciprocal, one a frame (30 without the exact steps);
 - a dot-product mode reading a texture under a colour sign gets the signed
   numbers; the console gives it the bytes. The game was not seen to do it;
 - 32-bit colour targets alone are drawn into; a clear or a draw on another kind
@@ -918,5 +894,6 @@ first second, when a compressed picture stands in for them under the same sign.
 - the palette header call gets its address with the top bit cleared, so a map's
   palette above 2 GB in the host's memory would not be found again.
 
-**On Windows** the folder is compiled and linked, and the game was run under
-Wine with it; no run on a real Windows system with a card is known here.
+**On Windows** the game was run under Wine alone, with both C libraries and both
+paths compared, into a level that is played; no run on a real Windows system
+with a card is known here.

@@ -98,7 +98,7 @@ def play_command(play, path, name, settings, env, cache=None, data=None, look=Fa
         env = play.loopback_env(settings["bases"]) + env
     if cache:
         env = ["HALO2_PORT_DRIVE_%s=%s" % (letter.upper(), wine_path(os.path.join(cache, letter)))
-               for letter in play.CACHE_DRIVES] + env
+               for letter in play.CACHE_DRIVES] + ["HALO2_PORT_KEEP_COPIES=1"] + env   # (the start empties n: without it)
     cmd += ["--env=%s" % e for e in env]
     if look:
         cmd.append("--png")
@@ -208,6 +208,12 @@ class Program:
             os.kill(game, signal.SIGINT)
         except OSError:
             pass
+
+    def stop(self, game):
+        """For a program that is to stop without a word: the same interrupt.
+        The game says nothing to the others then either (its exit closes the
+        sockets), and no Wine process is killed."""
+        self.end(game)
 
     def close(self):
         if self.watcher is not None:

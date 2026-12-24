@@ -649,7 +649,7 @@ def dashboard_line_checks(output, errors, mode):
 # are the host's.
 DRIVES_LINES = {
     None: [
-        ("full", "the disk of ", " is full: the game could not write its copy of a map or its settings there."),
+        ("full", "the disk of ", " is full: the game could not write its copy of a map, its settings or a level's checkpoint there."),
         ("full", "the disk of ", " is full: the profile or the saved game could not be written, "),
         ("forbidden", "the game may not write in ", ", where it keeps its settings and its copies of the maps."),
         ("forbidden", "the game may not write in ", ", so it can keep no profile and no saved game, "),
@@ -880,6 +880,30 @@ LOW_MEMORY_LINE_RE = re.compile(r"^port runtime: the game's memory \(0x80061000 
                                 r"Windows$")
 
 
+def closed_gamepad_checks(output, errors, mode):
+    """the Linux backend's line about a gamepad the user may not read: once,
+    and none about a keyboard"""
+    if mode != "unreadable" or "NOTE unreadable: not tried" in output:
+        return []
+    told = re.findall(r"^port runtime: gamepads: a gamepad is plugged in \((\w+)\) that your account may not read", errors, re.M)
+    return [("PASS" if told == ["event7"] else "FAIL", "port_evdev_attach",
+             "a gamepad the user may not read is named once, a keyboard is not (%s)" % (", ".join(told) or "none"))]
+
+
+def gamepad_line_checks(output, errors, mode):
+    """the backend's line about a pad that Windows has and its gamepad library
+    does not know: one for each model, once, and none while a gamepad plays"""
+    if mode not in ("others", "others-playing"):
+        return overflow_report_checks(output, errors, mode)
+    told = re.findall(r"^port runtime: gamepads: Windows has a gamepad or joystick \((\w+:\w+)\) that its gamepad library does not "
+                      r"know", errors.replace("\r", ""), re.M)
+    if mode == "others":
+        return [("PASS" if told == ["054c:0ce6", "057e:2009"] else "FAIL", "port_host_other_gamepads",
+                 "each pad the library does not know is named once (%s)" % (", ".join(told) or "none"))]
+    return [("PASS" if not told else "FAIL", "port_host_other_gamepads",
+             "nothing is said of such a pad while another plays (%s)" % (", ".join(told) or "none"))]
+
+
 def written_code_report_checks(output, errors, mode):
     """In the memory test's crash way: the crash report's line (a read of
     address 0x10), and right after it the line that names the block, with
@@ -1070,7 +1094,13 @@ LOG_RUNS = [
     ("no limit", {"HALO2_PORT_TEST_MODE": "whole", "HALO2_PORT_LOG_MB": "0"}),
     ("a limit that is no number", {"HALO2_PORT_TEST_MODE": "wrong", "HALO2_PORT_LOG_MB": "1 MB"}),
     ("a crash while the middle is taken out", {"HALO2_PORT_TEST_MODE": "crash", "HALO2_PORT_LOG_MB": "1"}),
+    ("the settings of the start", {
+        "HALO2_PORT_TEST_MODE": "whole", "HALO2_PORT_LOG_MB": "0", "HALO2_PORT_RASTER_HALF": "1",
+        "HALO2_PORT_WINDOW_ASPECT": "16:9", "HALO2_PORT_SOUND_OUTPUT": "auto", "HALO2_PORT_VULKAN_PIPELINES": "1024,2.5",
+        "HALO2_PORT_VULKAN_DEVICE": "someone", "HALO2_PORT_LANGUAGE": "", "HALO2_PORT_SHAPES": "folder/of/somebody",
+        "PORT_ONLINE_ADDRESS": "192.0.2.7"}),
 ]
+LOG_SETTINGS = "port runtime: this game's settings: "
 LOG_RUNS_WINDOWS = LOG_RUNS + [
     ("a crash while a cut never ends", {"HALO2_PORT_TEST_MODE": "endless", "HALO2_PORT_LOG_MB": "1"}),
 ]
@@ -1106,6 +1136,16 @@ def log_file_checks(root, output, mode):
                  "a crash's lines are written after two seconds when a cut does not end")]
     checks = [(not strange, "every line of the log is whole" + ("; not: %r" % strange[:3] if strange else "")),
               (all(follow), "no line is missing within a part of it")]
+    settings = [line[len(LOG_SETTINGS):] for line in begin.split("\n") if line.startswith(LOG_SETTINGS)]
+    given = set(settings[0].split(", ")) if settings else set()
+    checks.append((len(settings) == 1 and {"HALO2_PORT_ROOT (given)", "HALO2_PORT_TEST_MODE=" + mode} <= given,
+                   "one line says which settings the game was started with"))
+    if any(word.startswith("HALO2_PORT_RASTER_HALF") for word in given):
+        checks += [({"HALO2_PORT_RASTER_HALF=1", "HALO2_PORT_WINDOW_ASPECT=16:9", "HALO2_PORT_SOUND_OUTPUT=auto",
+                     "HALO2_PORT_VULKAN_PIPELINES=1024,2.5"} <= given, "its numbers and plain words are there"),
+                   ({"HALO2_PORT_VULKAN_DEVICE (given)", "HALO2_PORT_SHAPES (given)", "PORT_ONLINE_ADDRESS (given)"} <= given and
+                    not re.search(r"someone|somebody|192\.0", text) and "HALO2_PORT_LANGUAGE" not in text,
+                    "a name, a folder and an address are not, nor a setting that is empty")]
     if mode in ("whole", "wrong"):
         checks.append((("HALO2_PORT_LOG_MB is no whole number" in text) == (mode == "wrong"),
                        "a setting that is no number is said" if mode == "wrong" else "nothing is said of the setting"))
@@ -1137,11 +1177,12 @@ FILE_CHECKS = {"finish_test.cpp": finish_file_checks, "log_test.cpp": log_file_c
 
 ERROR_CHECKS = {"memory_test.cpp": written_code_report_checks, "places_test.cpp": places_line_checks, "sse_fixup_test.cpp": fixup_report_checks, "console_test.cpp": dashboard_line_checks,
                 "drives_test.cpp": drives_line_checks, "files_test.cpp": user_folder_line_checks,
-                "gamepad_windows_test.cpp": overflow_report_checks}
+                "gamepad_windows_test.cpp": gamepad_line_checks, "gamepad_test.cpp": closed_gamepad_checks}
 
 
 # the Linux tests that run more than once
-LINUX_TEST_RUNS = {"drives_test.cpp": DRIVES_RUNS, "finish_test.cpp": FINISH_RUNS, "places_test.cpp": PLACES_RUNS_LINUX,
+LINUX_TEST_RUNS = {"gamepad_test.cpp": [(None, {}), ("a gamepad the user may not read", {"HALO2_PORT_TEST_MODE": "unreadable"})],
+                   "drives_test.cpp": DRIVES_RUNS, "finish_test.cpp": FINISH_RUNS, "places_test.cpp": PLACES_RUNS_LINUX,
                    "log_test.cpp": LOG_RUNS_LINUX}
 # (the window's close is the interrupt signal here)
 LINUX_TEST_STATUS = {**DRIVES_STATUS, **PLACES_STATUS, **FINISH_STATUS, "window": -2, "crash": -11}
@@ -1434,7 +1475,7 @@ def player_checks(exe, data, env):
                    run.message(PLAYER_QUIET) is None, run)
         run = new("no-window-read", desktop=["zenity"]).start("window", "pipe").end()
         yield said("port_host_player_no_window", "a run whose lines are read goes on, with no line of this file's",
-                   run.status == 0 and "port runtime: " not in run.written.decode() and
+                   run.status == 0 and "port runtime: " not in run.written.decode().replace(LOG_SETTINGS, "") and
                    "on without a window" in run.written.decode(), run)
         run = new("no-window-off", desktop=["zenity"]).start("window", HALO2_PORT_WINDOW_NEEDED="0").end()
         yield said("port_host_player_no_window", "HALO2_PORT_WINDOW_NEEDED=0: it goes on in any case", run.status == 0 and
@@ -1696,7 +1737,10 @@ WINDOWS_TEST_LIBRARIES = {
                                   "XInputSetState": "_port_fake_set_motors@8",
                                   "port_fake_gamepads": "port_fake_gamepads,DATA",
                                   "port_fake_motor_hook": "port_fake_motor_hook,DATA",
-                                  "port_fake_slow_hook": "port_fake_slow_hook,DATA"}),
+                                  "port_fake_slow_hook": "port_fake_slow_hook,DATA",
+                                  "GetRawInputDeviceList": "_port_fake_device_list@12",
+                                  "GetRawInputDeviceInfoA": "_port_fake_device_told@16",
+                                  "port_fake_listed": "port_fake_listed,DATA"}),
 }
 # a Windows test that runs more than once: (what the run shows, its extra
 # environment). SCRIPT stands for a script file test.py writes into the
@@ -1718,6 +1762,10 @@ WINDOWS_TEST_RUNS = {
                           "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
         ("the system's own library", {"HALO2_PORT_TEST_MODE": "system"}),
         ("short presses between two reads", {"HALO2_PORT_TEST_MODE": "taps",
+                                             "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
+        ("pads the system's library does not know", {"HALO2_PORT_TEST_MODE": "others",
+                                                     "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
+        ("such pads beside one that plays", {"HALO2_PORT_TEST_MODE": "others-playing",
                                              "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
         ("the crash report's motor stop", {"HALO2_PORT_TEST_MODE": "crash",
                                             "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),

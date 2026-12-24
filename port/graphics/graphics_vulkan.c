@@ -3571,6 +3571,7 @@ static uint32_t const port_spirv_fragment[] = {
 	PORT_SPIRV_OP(4, 71), 9, 30, 0,       /* 9 at location 0 */
 	PORT_SPIRV_OP(3, 71), 9, 13,          /* 9 not weighted by depth */
 	PORT_SPIRV_OP(4, 71), 10, 30, 0,      /* 10 at location 0 */
+	PORT_SPIRV_OP(3, 71), 17, 42,         /* 17 a step of its own */
 	PORT_SPIRV_TYPES,
 	PORT_SPIRV_OP(4, 43), 3, 15, PORT_RASTER_NUDGE_BITS,   /* 15: the nudge, a float */
 	PORT_SPIRV_OP(7, 44), 4, 16, 15, 15, 15, 15,           /* 16: four of it */
@@ -8974,6 +8975,24 @@ struct port_vk_recording
 	unsigned long past_level0, wide_triangles, one_triangles, compared, different;
 };
 
+/* one over the denominator of a triangle's planes (0 for a triangle with
+   none), by the steps the software path takes for its own
+   (graphics_raster.c's port_texture_planes_one and the others with its
+   planes): the shader has it from here, so no pixel works it out again,
+   and none does so by a card's own division */
+static float port_vk_over_planes(struct port_triangle const *triangle)
+{
+	float fx[3], fy[3], twice;
+	int i;
+	for (i = 0; i < 3; i++)
+	{
+		fx[i] = triangle->x[i] - 0.5f;
+		fy[i] = triangle->y[i] - 0.5f;
+	}
+	twice = (fx[0] - fx[1]) * (fy[2] - fy[0]) - (fx[2] - fx[0]) * (fy[0] - fy[1]);
+	return twice != 0.0f ? 1.0f / twice : 0.0f;
+}
+
 /* a triangle's three corners and its record, 160 floats
    (PORT_PIXEL_TRIANGLE_FLOATS), one number at a time: every triangle
    until round 368, now those port_vk_record_wide hands back.
@@ -9127,7 +9146,7 @@ static __attribute__((noinline)) void port_vk_record_one(struct port_vk_recordin
 	   over_area), with the area's sign; the shader worked the
 	   area out again at every pixel (the same bits: a float
 	   turned is exact) */
-	record[PORT_PIXEL_RECORD_OVER_AREA] = area < 0 ? -over[3] : over[3];
+	record[PORT_PIXEL_RECORD_OVER_AREA] = !through_w ? port_vk_over_planes(triangle) : area < 0 ? -over[3] : over[3];
 	/* round 361: copied in line (PORT_VK_COPY_INLINE), where it was a
 	   call of the C library's for every triangle. Round 367: the stages
 	   made alone, and nothing where the triangle has no planes (no shader

@@ -15,7 +15,8 @@
                           (nothing; the words being written)
      LOD_FN(name)         the functions' names
      LOD_CONST(x)         a float constant
-     LOD_ADD LOD_SUB LOD_MUL LOD_DIV (a, b); LOD_NEG LOD_ABS (a)
+     LOD_ADD LOD_SUB LOD_MUL (a, b); LOD_NEG LOD_ABS LOD_OVER (a),
+     the last one over a
      LOD_GT LOD_GE (a, b); LOD_AND (a, b) of two conditions
      LOD_SEL(condition, a, b)   a when the condition holds, else b
    It has no include guard: each of the two files includes it once. No
@@ -30,16 +31,17 @@
 
 /* a coordinate at the pixel from its plane over w (at the first corner,
    its change a pixel in x, in y): out[0] its value there, out[1] and
-   out[2] its change across one pixel in x and in y. q is one over w at
-   the pixel, qx and qy its changes; across and down the pixel's distance
-   from the first corner. The steps are port_pixel_lods_at's. */
-static void LOD_FN(value)(LOD_PARAM LOD_T const plane[3], LOD_T across, LOD_T down, LOD_T q, LOD_T qx, LOD_T qy,
+   out[2] its change across one pixel in x and in y. w is one over the
+   plane of 1/w at the pixel, qx and qy that plane's changes; across and
+   down the pixel's distance from the first corner. The steps are
+   port_pixel_lods_at's. */
+static void LOD_FN(value)(LOD_PARAM LOD_T const plane[3], LOD_T across, LOD_T down, LOD_T w, LOD_T qx, LOD_T qy,
 	LOD_T out[3])
 {
 	LOD_T p = LOD_ADD(LOD_ADD(plane[0], LOD_MUL(plane[1], across)), LOD_MUL(plane[2], down));
-	out[0] = LOD_DIV(p, q);
-	out[1] = LOD_DIV(LOD_SUB(plane[1], LOD_MUL(out[0], qx)), q);
-	out[2] = LOD_DIV(LOD_SUB(plane[2], LOD_MUL(out[0], qy)), q);
+	out[0] = LOD_MUL(p, w);
+	out[1] = LOD_MUL(LOD_SUB(plane[1], LOD_MUL(out[0], qx)), w);
+	out[2] = LOD_MUL(LOD_SUB(plane[2], LOD_MUL(out[0], qy)), w);
 }
 
 /* the product of two vectors of three, summed in port_pixel_shade's order */
@@ -102,14 +104,15 @@ static void LOD_FN(face_parts)(LOD_PARAM struct LOD_FN(face) const *face, LOD_T 
 static void LOD_FN(cube_place)(LOD_PARAM LOD_T const d[3], LOD_T *index, LOD_T *u, LOD_T *v, LOD_B *valid)
 {
 	struct LOD_FN(face) face;
-	LOD_T parts[3], one = LOD_CONST(1.0f), half = LOD_CONST(0.5f);
+	LOD_T parts[3], over, one = LOD_CONST(1.0f), half = LOD_CONST(0.5f);
 	LOD_FN(face_of)(LOD_ARG d, &face);
 	LOD_FN(face_parts)(LOD_ARG &face, d, parts);
+	over = LOD_OVER(face.safe);
 	*index = LOD_SEL(face.is_x, LOD_SEL(face.plus_x, LOD_CONST(0.0f), one),
 		LOD_SEL(face.is_y, LOD_SEL(face.plus_y, LOD_CONST(2.0f), LOD_CONST(3.0f)),
 			LOD_SEL(face.plus_z, LOD_CONST(4.0f), LOD_CONST(5.0f))));
-	*u = LOD_MUL(LOD_ADD(LOD_DIV(parts[0], face.safe), one), half);
-	*v = LOD_MUL(LOD_ADD(LOD_DIV(parts[1], face.safe), one), half);
+	*u = LOD_MUL(LOD_ADD(LOD_MUL(parts[0], over), one), half);
+	*v = LOD_MUL(LOD_ADD(LOD_MUL(parts[1], over), one), half);
 	*valid = face.valid;
 }
 
@@ -121,19 +124,20 @@ static void LOD_FN(cube_place)(LOD_PARAM LOD_T const d[3], LOD_T *index, LOD_T *
 static LOD_T LOD_FN(cube_rho)(LOD_PARAM LOD_T const d[3][3], LOD_T width, LOD_T height)
 {
 	struct LOD_FN(face) face;
-	LOD_T parts[3], change[2][3], place_u, place_v, half_width, half_height, texels[2][2];
+	LOD_T parts[3], over, change[2][3], place_u, place_v, half_width, half_height, texels[2][2];
 	int k;
 	LOD_FN(face_of)(LOD_ARG d[0], &face);
 	LOD_FN(face_parts)(LOD_ARG &face, d[0], parts);
-	place_u = LOD_DIV(parts[0], face.safe);
-	place_v = LOD_DIV(parts[1], face.safe);
+	over = LOD_OVER(face.safe);
+	place_u = LOD_MUL(parts[0], over);
+	place_v = LOD_MUL(parts[1], over);
 	half_width = LOD_MUL(width, LOD_CONST(0.5f));
 	half_height = LOD_MUL(height, LOD_CONST(0.5f));
 	for (k = 0; k < 2; k++)
 	{
 		LOD_FN(face_parts)(LOD_ARG &face, d[1 + k], change[k]);
-		texels[k][0] = LOD_MUL(LOD_DIV(LOD_SUB(change[k][0], LOD_MUL(place_u, change[k][2])), face.safe), half_width);
-		texels[k][1] = LOD_MUL(LOD_DIV(LOD_SUB(change[k][1], LOD_MUL(place_v, change[k][2])), face.safe), half_height);
+		texels[k][0] = LOD_MUL(LOD_MUL(LOD_SUB(change[k][0], LOD_MUL(place_u, change[k][2])), over), half_width);
+		texels[k][1] = LOD_MUL(LOD_MUL(LOD_SUB(change[k][1], LOD_MUL(place_v, change[k][2])), over), half_height);
 	}
 	return LOD_FN(rho)(LOD_ARG texels[0][0], texels[0][1], texels[1][0], texels[1][1]);
 }
@@ -149,8 +153,8 @@ static void LOD_FN(reflection)(LOD_PARAM LOD_T const n[3][3], LOD_T const e[3][3
 	LOD_T length = LOD_FN(dot3)(LOD_ARG n[0], n[0]);
 	LOD_T product = LOD_FN(dot3)(LOD_ARG n[0], e[0]);
 	LOD_B has_length = LOD_GT(length, zero);
-	LOD_T safe = LOD_SEL(has_length, length, LOD_CONST(1.0f));
-	LOD_T along = LOD_SEL(has_length, LOD_DIV(LOD_MUL(two, product), safe), zero);
+	LOD_T over = LOD_OVER(LOD_SEL(has_length, length, LOD_CONST(1.0f)));
+	LOD_T along = LOD_SEL(has_length, LOD_MUL(LOD_MUL(two, product), over), zero);
 	int k, c;
 	for (c = 0; c < 3; c++)
 		out[0][c] = LOD_SUB(LOD_MUL(n[0][c], along), e[0][c]);
@@ -162,7 +166,7 @@ static void LOD_FN(reflection)(LOD_PARAM LOD_T const n[3][3], LOD_T const e[3][3
 		LOD_T product_change = LOD_ADD(LOD_FN(dot3)(LOD_ARG n[k], e[0]), LOD_FN(dot3)(LOD_ARG n[0], e[k]));
 		LOD_T length_change = LOD_MUL(two, LOD_FN(dot3)(LOD_ARG n[0], n[k]));
 		LOD_T along_change = LOD_SEL(has_length,
-			LOD_DIV(LOD_SUB(LOD_MUL(two, product_change), LOD_MUL(along, length_change)), safe), zero);
+			LOD_MUL(LOD_SUB(LOD_MUL(two, product_change), LOD_MUL(along, length_change)), over), zero);
 		for (c = 0; c < 3; c++)
 			out[k][c] = LOD_SUB(LOD_ADD(LOD_MUL(n[k][c], along), LOD_MUL(n[0][c], along_change)), e[k][c]);
 	}

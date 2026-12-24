@@ -555,14 +555,28 @@ static void route_paths(struct sound_mix *mix, const struct voice_settings *v, u
     }
 }
 
-/* A buffer that plays its own samples (sound_buffer_mix), or the voice
-   chat's talkers (no SOURCE, no glide). */
+/* A buffer that plays its own samples (sound_buffer_mix). */
 void sound_route(struct sound_mix *mix, const struct voice_settings *voice, unsigned channels,
                  LPDIRECTSOUNDBUFFER source, LPDIRECTSOUNDBUFFER output,
                  const struct sound_pair *samples, unsigned frames)
 {
     route_paths(mix, voice, channels, source, output, source ? source->bands : NULL, source ? &source->glide : NULL,
                 1, samples, samples, frames);
+}
+
+/* A route that joins a talker's list while it plays: it was silent until
+   now, so its level glides up from nothing. */
+void sound_glide_joins(struct sound_glide *glide, unsigned route, DWORD bin)
+{
+    glide->bin[route] = bin;
+    glide->known |= glide_silent(glide, route);
+}
+
+/* Another player's voice (voice_source.c): one channel to its bins. */
+void sound_talker_route(struct sound_mix *mix, const struct voice_settings *voice, struct sound_glide *glide,
+                        const struct sound_pair *samples, unsigned frames)
+{
+    route_paths(mix, voice, 1, NULL, NULL, NULL, glide, 0, samples, samples, frames);
 }
 
 void sound_stream_route(LPDIRECTSOUNDSTREAM stream, struct sound_mix *mix, const struct sound_pair *samples,

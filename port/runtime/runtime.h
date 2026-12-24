@@ -165,6 +165,10 @@ void port_player_say_end(const char *prefix, const char *text);
    to a log of the port's own (player.c, HALO2_PORT_LOG_MB); a file somebody
    else sends them to is left alone */
 void port_log_watch(void);
+/* one line with the settings this start was given, for whoever reads the log
+   (player.c). A value that could name a folder, a file, a person or an
+   address is left out */
+void port_player_settings(void);
 /* a crash is about to be reported (on Windows any end of the program's that
    the start-up reports): a cut that goes on is waited for, two seconds at
    most, and no other begins, so the report's lines stay. From the fault's

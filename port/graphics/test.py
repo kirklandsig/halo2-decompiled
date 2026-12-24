@@ -161,8 +161,10 @@ DEPTH_MODES = (("headless", None), ("vulkan", {}), ("vulkan-float", DEPTH_FLOAT)
                ("vulkan-some", {"HALO2_PORT_VULKAN_DIVISION": "reciprocal-some"}),
                ("vulkan-float-some", dict(DEPTH_FLOAT, HALO2_PORT_VULKAN_DIVISION="reciprocal-some")),
                ("vulkan-float-check", dict(DEPTH_FLOAT, HALO2_PORT_GRAPHICS_CHECK="1")))
-DEPTH_CHECKS = 4
-DEPTH_FRAMES = 6        # presented in the run with the check
+# the software path's loops: each band drawn a pixel at a time and eight (or four) side by side, and compared
+DEPTH_SOFT_MODES = (("headless-eight", "check"), ("headless-four", "check4"))
+DEPTH_CHECKS = 6
+DEPTH_FRAMES = 10       # presented in the run with the check
 
 # round 376: the game's water (water_test.cpp): texture mode 6 and the
 # textures of pairs of bytes, on the headless device, on the backend and
@@ -218,7 +220,7 @@ SPREAD_FEWER = {"vulkan-check-card": 2}     # the driver takes longest for these
 # between two, a shadow at its own depth. The backend as it is, with the exact quotients a card gets, and as a card that
 # multiplies by the reciprocal; settled shapes, open ones, and the numbers from the uniform buffer
 DIVISION_TEST = "division_test.cpp"
-DIVISION_KINDS = 11
+DIVISION_KINDS = 14
 DIVISION_MODES = {"headless": None, "vulkan": {}, "vulkan-card": {"HALO2_PORT_VULKAN_DIVISION": "card"},
                   "vulkan-reciprocal": {"HALO2_PORT_VULKAN_DIVISION": "reciprocal"},
                   "vulkan-reciprocal-settled": {"HALO2_PORT_VULKAN_DIVISION": "reciprocal", "HALO2_PORT_VULKAN_OPEN_SHAPES": "0"},
@@ -233,10 +235,8 @@ MADE_TESTS = ("draw_test.cpp", "pixel_test.cpp", "twosided_test.cpp", "water_tes
 MADE_BLENDS = ("pixel_test.cpp", "10")       # the frame of every blend: a card with no ordered read blends by itself
 MADE_DEVICE = "watch"                        # each of them is called "watch" and its colour
 # (the driver behind these compiles when it first draws, which counts as the card's silence: they may be silent as long
-# as the processor's own may. And a card gets its quotients in exact steps, which makes the water's shaders, the largest
-# of all, take that driver twice the time: they go without, the other tests' have them)
-MADE_WAIT = {"HALO2_PORT_VULKAN_WAIT": "120"}
-MADE_WATER = {"HALO2_PORT_VULKAN_DIVISION": "own"}
+# as the processor's own may. And that driver divides exactly, which no card promises: they divide by the reciprocal)
+MADE_CARD = {"HALO2_PORT_VULKAN_WAIT": "120", "HALO2_PORT_VULKAN_DIVISION": "reciprocal"}
 # what a player is told, and what draws, when the drawing cannot start as asked (TOLD_TEST behind the stand-in): the
 # stand-in's and the port's settings, parts of the lines the log must have, and whether a card draws in the end.
 # "empty": the loader's file is there and is no library, as on a PC with no Vulkan at all. (A card lost while it
@@ -306,6 +306,8 @@ RULES = (
      ("query_past", {}, "a query past its pool's count"),
      ("capability", {}, "a shader's capability, a feature the device was not opened with"),
      ("group", {"WATCH_LEAST": "1"}, "a compute shader's group of more invocations than this card runs (256)"),
+     ("joined", {}, "a shader's sum, product or quotient that a card may join with another (instruction 129, stage 5)"),
+     ("own_step", {}, None),
      ("sets", {"WATCH_LEAST": "1"}, "a pipeline layout of more sets than this card binds (5)"),
      ("pushed", {"WATCH_CARD": "red"}, "a pipeline layout of more bytes of push constants than this card takes (132)"),
      ("unbound", {}, "a dispatch with no pipeline bound"),
@@ -331,10 +333,11 @@ HOST_TESTS.append("host/code_test.c")
 HOST_TEST_LINES["host/code_test.c"] = ("code", "code tries ", "the driver's code kept from run to run")
 
 # a depth word's fraction in a depth buffer for every one of the 24-bit
-# words, and the quotient the shaders make in exact steps (graphics.h,
-# PORT_DEPTH_STEP; graphics_shader.c, port_divided_ids)
+# words, and the inverse and the root the shaders make in exact steps
+# (graphics.h, PORT_DEPTH_STEP; graphics_shader.c, port_inverse_ids and
+# port_root_ids)
 HOST_TESTS.append("host/fraction_test.c")
-HOST_TEST_LINES["host/fraction_test.c"] = ("fraction", "fraction words ", "a depth word's fraction and the exact quotient")
+HOST_TEST_LINES["host/fraction_test.c"] = ("fraction", "fraction words ", "a depth word's fraction, the exact inverse and root")
 
 # round 371: draws next to each other with the same state made as one
 # (merge_test.cpp), on the backend and there with its check
@@ -2683,13 +2686,16 @@ OWN_FILED = 147
 
 
 def run_depth_test(objs, log, report):
-    """depth_test.cpp in each of DEPTH_MODES; returns 0 when every run's checks pass, the runs asked to draw on the
-    floating-point depth did, and every run left the headless run's counts and depth words"""
+    """depth_test.cpp in each of DEPTH_MODES and DEPTH_SOFT_MODES; returns 0 when every run's checks pass, the runs
+    asked to draw on the floating-point depth did, every run left the headless run's counts and depth words, and the
+    software path's loops made the same bands"""
     status = 0
     first = None
-    for mode, settings in DEPTH_MODES:
+    for mode, settings, loops in [m + (None,) for m in DEPTH_MODES] + [(m, None, how) for m, how in DEPTH_SOFT_MODES]:
         env = test_settings.fresh()
         env["HALO2_PORT_RASTER_THREADS"] = "4"
+        if loops:
+            env["HALO2_PORT_PIXEL_WIDE"] = loops
         if settings is not None:
             env["HALO2_PORT_GRAPHICS"] = "vulkan"
             env["HALO2_PORT_VULKAN_DEVICE"] = os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
@@ -2720,6 +2726,10 @@ def run_depth_test(objs, log, report):
             wrong.append("not on the depth format asked for")
         if settings and "HALO2_PORT_GRAPHICS_CHECK" in settings and not (compared[0] >= DEPTH_FRAMES and compared[1] == 0):
             wrong.append("frames compared %d, different %d" % tuple(compared))
+        if loops:
+            bands = re.findall(r"raster wide check: at the end, (\d+) bands drawn both ways, (\d+) different", result["output"])
+            if not bands or int(bands[-1][0]) == 0 or int(bands[-1][1]) != 0:
+                wrong.append("bands drawn both ways and different: %s" % (bands[-1:] or "none counted"))
         if result["status"] != 0 or not result["done"]:
             wrong.append("stopped early or failed (exit %s)" % result["status"])
         report.append("equal-depth passes (%s, %s): %d checks pass, %d fail%s" % (
@@ -3122,10 +3132,8 @@ def run_made_test(objs, log, report):
         env.setdefault("LP_NUM_THREADS", "2")
         kept = folder / ("%s-%s.log" % (test.split(".")[0], card))
         kept.unlink(missing_ok=True)
-        if card != "headless" and test == "water_test.cpp":
-            env.update(MADE_WATER)
         if card != "headless":
-            env.update(MADE_CARDS[card], **MADE_WAIT)
+            env.update(MADE_CARDS[card], **MADE_CARD)
             env.update(HALO2_PORT_GRAPHICS="vulkan", WATCH_LOG=str(kept), HALO2_PORT_VULKAN_DEVICE=MADE_DEVICE,
                        LD_LIBRARY_PATH=str(folder) + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else ""))
         result = run_built(built[test], log, env, "made-" + card)

@@ -204,7 +204,7 @@ def saves(drives):
     return whole, unfinished
 
 
-LEFT_SECONDS = 60               # a save clears away an unfinished file that is older than that (PORT_SAVE_LEFT_SECONDS, port/runtime/files.c)
+LEFT_SECONDS = 30               # a save clears away an unfinished file that is older than that (PORT_SAVE_LEFT_SECONDS, port/runtime/files.c)
 
 
 def left_too_young(drives, now):

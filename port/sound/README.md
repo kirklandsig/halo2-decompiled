@@ -139,6 +139,34 @@ of 35,822 stretches (see [Gliding](#levels-and-the-way-to-the-speakers)). None o
 this says how the console itself sounded: it shows that the port does what the
 game's numbers ask.
 
+**Every sound a level asks for.** The game's own list of sounds was taken down beside
+the mix, in the campaign's early levels as a script plays them, and each sound was
+followed from the moment the game took it on to its end:
+
+| | Linux, 15 minutes | Windows program under Wine, 13 minutes |
+| --- | --- | --- |
+| Taken on | 19,069 | 10,442 |
+| Heard to their end | 13,066 | 7,826 |
+| Heard, and ended early by a rule of the game's: their source or their kind has too many, a fade, their thing gone, others that come first | 4,972 | 2,224 |
+| Never given a voice, by a rule of the game's: one of the kind has just begun or too many play, no voice or stream free, others that come first, not in memory when due | 1,015 | 346 |
+| Given a voice and not heard, heard in part without a reason, or played twice | none | none |
+
+The rest were still going at the end. The first frame of a sound comes with the
+game's hand-over, 6 ms later at most, and within two of the game's frames after it
+was due. Three of the Windows program's sounds began later: their samples were in
+memory, and the game itself held them back. Every gap inside a sound (154 and 27) is
+a time when the program was held up on a busy machine, and the sound goes on as soon
+as the game hands over its next piece.
+
+In three system link games of two copies on two maps (a fight on foot, and one with
+vehicles; Linux and the Windows program under Wine) the same was done for 3,723
+sounds. None was lost, cut short without a reason or played twice, no sound had a gap,
+and each began within two of the game's frames after it was due.
+
+The game's limits are its own numbers: 36 voices for sounds of one channel and 40
+streams for them, so four are spare for sounds that are still fading. It asks for a
+fade of 0.1 s, and a stream is free again when that is over.
+
 ## From the mixer to the sound card
 
 `output.c` gives the mixer's frames to one sink: the wave file, a host output, or
@@ -184,6 +212,16 @@ queue's thread, so none can hold the game up for long:
   (`unavailable, using silence`).
 - The end waits for the queued sound and three seconds more. A thread that is
   still in the library then is left behind.
+
+The whole game was played with a stand-in for the system's library whose card goes
+away and comes back: as a sound server and as a sound card, gone for 2, 15 and 40
+seconds, and in the Windows program under Wine, gone four times for up to 20, once
+as a card that hangs. Each time the sound was back within 1.2 s of the card, 0.03 to
+0.19 s behind the mix, so at the game's present place. No frame of the game waited
+for a loss, and the same 50 sounds were asked for and mixed on all three. A game that
+starts without any card and gets one 45 s later plays on it at once. One without a
+sound library runs on in silence, and its sounds take their course and end as they
+would.
 
 The library is never unloaded, and the thread stays when an output closes: a
 program that ends in the middle of either can fault. On Windows the calls come
@@ -273,7 +311,10 @@ long as the voice's last move is old: at an even pace it arrives as the next mov
 comes. It takes a block of 256 frames at least and half a second at most. A voice
 that has been at rest for more than three of the game's frames takes one of them,
 so what a scene cuts off is silent at once. A sound that starts, or starts again,
-has its own level from its first frame.
+has its own level from its first frame. Another player's voice does the same. Its
+list in a map names four of five speakers and leaves the quietest out, so a speaker
+goes and another comes as the listener turns; each keeps its place in the talker's
+own list, silent while the game leaves it out, and falls and rises in a line too.
 
 ## Placed sounds
 
@@ -413,24 +454,68 @@ game sends to the speakers. The voice engine in `port/online` feeds it:
 | `sound_voice_feed(talker, samples, count)` | more of its voice: 8,000 samples a second, one channel |
 | `sound_voice_held(talker)` | how many samples have not been played |
 
-Talkers 0 to 15 are the game's, 16 to 19 its voice mail. A talker starts to play
-with 60 ms in hand, or 60 ms after its last samples came, keeps a second at most,
-and is mixed like any voice of the game's.
+Talkers 0 to 15 are the game's, 16 to 19 its voice mail. Each is mixed like any voice
+of the game's.
+
+**Keeping a talk whole.** The game sends speech 12 times a second, several pieces of
+20 ms at a time, and it comes later than that when the network or one of the two
+programs was held up. So each talker has a queue:
+
+- A talk starts with 120 ms in hand, or when its first sample has waited that long.
+  The first send of a talk holds only 60 ms, and the next comes 83 ms after it.
+- When the queue runs dry in the middle of a word, the word fades over 10 ms. It goes
+  on as soon as 60 ms are there, and comes up over 5 ms. The next talk (what comes
+  more than half a second later) waits 20 ms longer, up to 400 ms. After each talk without a break, and each six seconds of one,
+  the wait is 20 ms shorter again.
+- Sound that came late would stay late for as long as the talker makes no long pause.
+  So the least that was in hand in six seconds is looked at. What that is over 40 ms,
+  and over what the breaks have added to the wait, was not needed: as much is left out
+  of the pauses that follow, 20 ms at a time. Past 600 ms every fifth piece goes,
+  whatever it holds.
+- A queue holds a second at most; then the oldest samples give way.
+
+Voice mail comes from this PC, so nothing of it is ever left out.
+
+A talk of 57 s with hardly a pause, sent as the game sends it over made-up networks,
+six times each:
+
+| Network | Breaks inside words | Sound that waits, on average |
+| --- | --- | --- |
+| each send up to 5, 30 or 60 ms late | none, none, 0.2 in a talk | 0.09 s |
+| up to 100 ms late | 1.5 | 0.11 s |
+| up to 200 ms late | 3.3 | 0.15 s |
+| good, but nothing comes for 0.7 s once | that one | 0.15 s, and never over 0.2 s from seven seconds after it |
 
 **Where the line is.** `port/online` has everything from the microphone to these
 four calls: the headset, the voice mask, the packing for the network, the order in
 which the pieces come, and who may be heard. This folder has everything from the
-calls on: the wait of 60 ms, the way to the speakers by the bins, and the mix. So a
+calls on: the queue, the way to the speakers by the bins, and the mix. So a
 voice that is wrong before the calls is `port/online`'s, one that is wrong after
 them is this folder's.
 
 Two copies of the game on one PC, the first with a made-up voice as its microphone,
-the second without a headset: in the lobby the voice comes out of the second copy's
-mix 0.11 to 0.14 s after it went in, as loud as the game's bins ask less 1.0 dB that
-the packing takes, and its loudness follows the microphone's in every 20 ms at 0.97
-of 1. Its pitch is the same, and half of that with the game's voice mask. In a map,
-with the level's own sounds under it, each speaker is within 1.5 dB of what the
-game's bins for the talker's place ask.
+the second without a headset. The second copy's mix, with everything else that sounds
+in it, was compared with the voice that went into it, on Linux and in the Windows
+program under Wine:
+
+| | Lobby | In a map, 2.3 to 8.6 units from the talker, the listener turning all round |
+| --- | --- | --- |
+| From the microphone to the mix | 0.15 s in the middle | 0.13 to 0.16 s |
+| Its loudness beside what the game's bins ask | the same in the middle, 0.09 dB off at most | 0.06 to 0.16 dB off in the middle; 0.5 beyond 8 units, where the level is louder than the voice |
+| Left beside right | the same in the middle, 0.10 dB off at most | 0.10 to 0.35 dB off in the middle; 1.2 beyond 8 units |
+
+The bins themselves were worked out again from where the two players stood, and are
+the game's within 0.4 dB. Within 8 units the level's own sounds lie 3 to 8 dB under
+the voice in the middle. Where they are far over it they hide it: single quarters of
+a second are up to 5 dB off. The sound card gets that mix sample for sample. The
+packing on the way from the microphone takes 1.0 dB, and the loudness follows in every
+20 ms at 0.97 of 1. The pitch is the same, and half of that with the game's voice mask.
+
+With two players who talk at the same time, in games of three copies, both voices are
+at the level the game asks, on two speakers and on six, where each speaker was compared
+by itself. Their words broke up 28 times in 190 s, for 1 s in all, on a machine so busy
+that the programs stood still for up to 0.3 s now and then. A datagram that is lost
+costs a voice 0.2 s and more: the engine in `port/online` waits for it.
 
 ## What the game may rely on
 
@@ -498,7 +583,7 @@ summary and its wave files are in `build/port/sound/`.
 | full scale | a mix louder than 16 bits hold is the voices' sum, cut flat |
 | the rooms' echo | level, delays, decay, and no copy that stands out |
 | the game's numbers | each number over the range the game uses, against what it stands for |
-| music, voice source, sound threads | the container and the decoder; the talkers; a stack overflow on each thread |
+| music, voice source, sound threads | the container and the decoder; the talkers, their start, their queues when the voice comes late, their levels and how those move; a stack overflow on each thread |
 
 ## Not done
 

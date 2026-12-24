@@ -637,6 +637,54 @@ int main()
 		XInputClose(pad);
 	}
 
+	/* a keyboard that lends its port: three gamepads get ports of their
+	   own, and a fourth comes in beside the keyboard */
+	{
+		static const BYTE none[8] = {0, 0, 0, 0, 0, 0, 0, 0}, key[8] = {200, 0, 0, 0, 0, 0, 0, 0}, thumb[8] = {0, 150, 0, 0, 0, 0, 0, 0};
+		int own, i, ports = 1;
+		for (i = 0; i < 4; i++)
+		{
+			port_gamepad_connect(i);
+			port_gamepad_disconnect(i);
+		}
+		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
+		own = port_gamepad_claim();
+		TEST_CHECK("port_gamepad_lend", "a keyboard has its port to itself while none needs it", own == 0 &&
+			!port_gamepad_lend(own, 0, none, 0, 0, 0, 0));
+		for (i = 1; i < 4; i++)
+			ports = ports && port_gamepad_claim() == i;
+		TEST_CHECK("port_gamepad_lend", "three gamepads get the other ports, and it is still alone in its own", ports &&
+			!port_gamepad_lend(own, 16, key, 0, 32767, 0, 0) && !port_gamepad_beside_there(own));
+		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
+		pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, own, XDEVICE_NO_SLOT, NULL);
+		TEST_CHECK("port_gamepad_lend", "a fourth gamepad comes in there, and the game, which has it open, is told of no change",
+			port_gamepad_claim() == own && port_gamepad_beside_there(own) && !XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals));
+		port_gamepad_set_state(own, 32, thumb, 0, 0, -8000, 0);
+		read = pad != NULL && SUCCEEDED(XInputGetState(pad, &state));
+		TEST_CHECK("port_gamepad_lend", "the key held as it came is still held, beside the gamepad's button", read &&
+			state.Gamepad.wButtons == 48 && state.Gamepad.bAnalogButtons[0] == 200 && state.Gamepad.bAnalogButtons[1] == 150 &&
+			state.Gamepad.sThumbLY == 32767 && state.Gamepad.sThumbRX == -8000);
+		TEST_CHECK("port_gamepad_lend", "the keyboard is told so, and nothing it says as the owner reaches the gamepad's state",
+			port_gamepad_lend(own, 0, none, 0, 0, 0, 0) && SUCCEEDED(XInputGetState(pad, &state)) && state.Gamepad.wButtons == 48);
+		port_gamepad_beside(own, 0, none, 0, 0, 0, 0);
+		read = SUCCEEDED(XInputGetState(pad, &state));
+		TEST_CHECK("port_gamepad_lend", "its keys go up beside it", read && state.Gamepad.wButtons == 32 &&
+			state.Gamepad.bAnalogButtons[0] == 0 && state.Gamepad.bAnalogButtons[1] == 150);
+		TEST_CHECK("port_gamepad_lend", "a fifth gamepad gets none", port_gamepad_claim() == -1);
+		port_gamepad_disconnect(2);
+		TEST_CHECK("port_gamepad_lend", "one pulled out and put back gets its own port again", port_gamepad_claim() == 2);
+		port_gamepad_disconnect(own);
+		TEST_CHECK("port_gamepad_lend", "and so does the one beside the keyboard", port_gamepad_claim() == own);
+		XInputClose(pad);
+		for (i = 0; i < 4; i++)
+			port_gamepad_disconnect(i);
+		TEST_CHECK("port_gamepad_lend", "a port that its keyboard has left is lent no more", port_gamepad_claim() == 0 &&
+			port_gamepad_claim() == 1 && port_gamepad_claim() == 2 && port_gamepad_claim() == 3 && port_gamepad_claim() == -1);
+		for (i = 0; i < 4; i++)
+			port_gamepad_disconnect(i);
+		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
+	}
+
 	/* the way out: a gamepad's motors left running when main returns */
 	port_gamepad_connect(3);
 	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);

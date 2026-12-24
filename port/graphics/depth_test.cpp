@@ -22,6 +22,15 @@
      buffer's memory through a lock;
    - drawn and read back: the depth buffer's words after the white pass,
      through a lock, as a sum the runs are compared by.
+   - moved, on w: the same surfaces with the depth offset on at -200 and
+     the slope 0, as the game draws what is laid on a surface (its marks,
+     decal_layer_set_render_state, with the depth on w). The offset is of the depth
+     word's own steps, so every pixel's word is 200 lower than without it.
+     An offset added anywhere else (to one over w, to the fraction a depth
+     buffer holds, to a corner's w) is another number at each depth and
+     fails here. Drawn with no pixel program, which the software path draws
+     a pixel at a time, and with one, which it draws eight side by side
+     (graphics_raster.c): each loop adds the offset for itself.
 
    test.py runs it on the software path, on the backend with the card's
    24-bit depth and with the floating-point one
@@ -231,6 +240,49 @@ static void slanted(DWORD depth_mode, DWORD color)
 	}
 }
 
+/* the depth offset as the game sets it for what it lays on a surface: so
+   many steps of the depth word, whatever the surface's slope (0: off) */
+static void offset_on(float steps)
+{
+	DWORD word;
+	memcpy(&word, &steps, sizeof(word));
+	D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, steps != 0.0f);
+	D3DDevice_SetRenderState(D3DRS_POLYGONOFFSETZOFFSET, word);
+	D3DDevice_SetRenderState(D3DRS_POLYGONOFFSETZSLOPESCALE, 0);
+}
+
+/* the words of the surfaces drawn with the offset against those drawn
+   without it: how many are STEPS from it, how many the same, and how many
+   anything else. (A depth of 2 to the 23 and more has no half steps and
+   goes to an even word, one below it need not: where the offset carries a
+   depth across that line the word may be one more or less.) */
+struct moves
+{
+	unsigned long moved, still, other;
+};
+
+static DWORD plain[HEIGHT][WIDTH];
+
+static moves count_moves(long steps)
+{
+	moves m = { 0, 0, 0 };
+	for (int y = 0; y < HEIGHT; y++)
+		for (int x = 0; x < WIDTH; x++)
+		{
+			long const before = (long)(plain[y][x] >> 8), after = (long)(words[y][x] >> 8), apart = after - before - steps;
+			int const crosses = before >= 0x800000 && before + steps < 0x800000;
+			if (before == 0xffffff)
+				m.other += after != before;      /* nothing is drawn here */
+			else if (after == before)
+				m.still++;
+			else if (apart == 0 || (crosses && (apart == 1 || apart == -1)))
+				m.moved++;
+			else
+				m.other++;
+		}
+	return m;
+}
+
 /* the depth words of the cells: in the highest range of the 24 bits (the
    even ones: a depth of 2 to the 23 and more is taken to the even word),
    the largest, and in each range below, on both sides of one and a half
@@ -255,6 +307,20 @@ static void cell_rectangles(void)
 		rectangle(at, RED);
 		rectangle(away, BLUE);
 	}
+}
+
+/* a pixel program whose pixel is the corners' colour, as the game's draws
+   have one; none: the device's own way without one */
+static void use_colour_program(void)
+{
+	static D3DPIXELSHADERDEF program;
+	unsigned char *bytes = (unsigned char *)&program;
+	for (unsigned i = 0; i < sizeof(program); i++)
+		bytes[i] = 0;
+	program.PSCombinerCount = 0x11100;
+	program.PSFinalCombinerInputsABCD = 0x04;
+	program.PSFinalCombinerInputsEFG = 0x14 << 8;
+	D3DDevice_SetPixelShaderProgram(&program);
 }
 
 /* a frame begun on the next back buffer */
@@ -360,6 +426,31 @@ int main()
 		printf("depth from the memory: %lu red of %lu, %lu blue\n", c.red, (unsigned long)CELLS * 64 * 54, c.blue);
 		TEST_CHECK("depth", "from the memory, then equal: every cell's own word drawn, none two steps away",
 			c.red == (unsigned long)CELLS * 64 * 54 && c.blue == 0);
+	}
+	/* moved by the offset on w, with no pixel program and with one */
+	for (int with = 0; with < 2; with++)
+	{
+		moves m;
+		unsigned long drawn;
+		if (with)
+			use_colour_program();
+		back = begin_frame(depth);
+		white_pass(2);
+		slanted(2, WHITE);
+		keep(depth, plain);
+		end_frame(back);
+		back = begin_frame(depth);
+		white_pass(2);
+		offset_on(-200.0f);
+		slanted(2, WHITE);
+		offset_on(0.0f);
+		keep(depth, words);
+		drawn = end_frame(back).white;
+		m = count_moves(-200);
+		printf("depth offset -200 on w%s: %lu pixels, %lu words moved by it, %lu left as they were, %lu anything else; words %08lx\n",
+			with ? ", with a pixel program" : "", drawn, m.moved, m.still, m.other, (unsigned long)sum_words());
+		TEST_CHECK("depth", with ? "the offset on w, with a pixel program: every word 200 of its own steps lower" :
+			"the offset on w: every word 200 of its own steps lower", drawn > 150000 && m.moved == drawn && m.still == 0 && m.other == 0);
 	}
 	{
 		unsigned long counted[8];

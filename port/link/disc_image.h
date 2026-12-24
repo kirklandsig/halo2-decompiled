@@ -17,7 +17,7 @@ struct port_disc_file
 	unsigned long size;
 };
 
-/* the files of an image the game needs: its maps folder and its executable */
+/* the files of an image the game takes: its maps folder, its executable, and its films where the image has them */
 struct port_disc
 {
 	int fd;

@@ -50,7 +50,6 @@ typedef struct port_system_rect rect_t;
 #define USUAL 96u
 #define THE_WINDOW ((void *)(uintptr_t)0x10)
 #define THE_DISPLAYS 0x20
-#define CALL_HOOK 0xffffffffu /* no message: the keys' routine called on the window's thread */
 #define F11 0x7a
 #define F11_SCAN 0x57
 
@@ -77,7 +76,6 @@ static struct
 	int density_depth;
 	int keys[256];     /* what is down, by the system's number */
 	uint32_t helps[3];
-	intptr_t (PORT_SYSTEM_CALL *hook)(int, uintptr_t, intptr_t);
 } pc;
 static pthread_mutex_t pc_lock = PTHREAD_MUTEX_INITIALIZER;
 
@@ -113,8 +111,6 @@ static struct
 
 static intptr_t handle(uint32_t message, uintptr_t wparam, intptr_t lparam)
 {
-	if (message == CALL_HOOK)
-		return pc.hook ? pc.hook(0, wparam, lparam) : 0;
 	return pc.procedure(THE_WINDOW, message, wparam, lparam);
 }
 
@@ -616,22 +612,6 @@ static uintptr_t PORT_SYSTEM_CALL my_timer(void *window, uintptr_t number, uint3
 {
 	return 1;
 }
-static void *PORT_SYSTEM_CALL my_hook(int kind, void *routine, void *module, uint32_t thread)
-{
-	if (pc.hook)
-		return NULL;
-	*(void **)&pc.hook = routine;
-	return (void *)4;
-}
-static int PORT_SYSTEM_CALL my_unhook(void *hook)
-{
-	pc.hook = NULL;
-	return 1;
-}
-static intptr_t PORT_SYSTEM_CALL my_next_hook(void *hook, int code, uintptr_t message, intptr_t event)
-{
-	return 0;
-}
 static int PORT_SYSTEM_CALL my_aware(void *context)
 {
 	return 1;
@@ -696,8 +676,7 @@ static void *made_up_call(void *library, const char *name)
 		{"IsIconic", (void *)my_iconic}, {"GetTickCount", (void *)my_ticks}, {"GetWindowPlacement", (void *)my_get_placement},
 		{"SetWindowPlacement", (void *)my_set_placement}, {"GetMessageA", (void *)my_wait}, {"PostMessageA", (void *)my_post},
 		{"SendMessageTimeoutA", (void *)my_send}, {"SetTimer", (void *)my_timer}, {"GetAsyncKeyState", (void *)my_key_now},
-		{"SetWindowTextA", (void *)my_title}, {"SetWindowsHookExA", (void *)my_hook},
-		{"UnhookWindowsHookEx", (void *)my_unhook}, {"CallNextHookEx", (void *)my_next_hook},
+		{"SetWindowTextA", (void *)my_title},
 		{"SetProcessDpiAwarenessContext", (void *)my_aware}, {"GetDpiForWindow", (void *)my_density},
 		{"GetDpiForSystem", (void *)my_first_density}, {"AdjustWindowRectExForDpi", (void *)my_adjust_for}};
 	size_t i;
@@ -841,22 +820,15 @@ static void go(int back)
 	tell(back ? PORT_SYSTEM_SET_FOCUS : PORT_SYSTEM_KILL_FOCUS, 0, 0);
 }
 
-/* a key, as the system hands it on: to the routine that sees each key
-   first, to the system's own shortcut, then to the window with the focus */
+/* a key, as the system hands it on: to its own shortcut, then to the
+   window with the focus */
 static void press(int which, int on)
 {
 	const int other = which == SLOW ? OTHER_SHIFT : which == OTHER_SHIFT ? SLOW : -1;
-	struct port_system_key_event event = {key[which].side, key[which].scan, on ? 0 : PORT_SYSTEM_EVENT_UP, 0, 0};
-	const int kept = pc.hook && tell(CALL_HOOK, on ? PORT_SYSTEM_KEY_DOWN : PORT_SYSTEM_KEY_UP, (intptr_t)&event);
 	down[which] = on;
 	hold();
 	pc.keys[key[which].side] = on;
 	let();
-	if (kept)
-	{
-		want[which] = on;
-		return;
-	}
 	if (which == START && on && down[CROUCH])
 	{
 		did("control and escape: the start menu");

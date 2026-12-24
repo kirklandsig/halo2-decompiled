@@ -31,7 +31,7 @@ There are three layers, and each can be used without the next:
 | `ways.py` | plans a way over a level's floors from the player's map file, before a run has been there |
 | `later.py` | the eighth to the fifteenth level for the driver: the goals of each, and the way from one to the next, planned while the game runs |
 | `scripts/title.txt` | start-up to the title screen and the profile choice: a short check of data and first press |
-| `scripts/main-menu.txt` | start-up to the main menu, which then stays up |
+| `scripts/main-menu.txt` | start-up to the main menu, which then stays up (but for the film it shows when left alone) |
 | `scripts/campaign.txt`, `campaign-slow.txt` | the menus to the first campaign level; the slow one for the software pixel stage or a run under the file trace |
 | `scripts/tutorial.txt` | the same, then the second level's tests and lift and the third level's first steps; with `--drive` the way into the whole campaign |
 | `scripts/resume.txt` | the menus into a kept saved game |
@@ -217,14 +217,29 @@ each of them, and neither goes back. That is why the timed scripts end with
 spare A presses: a press that came too early is made up for by a spare. A
 start press before the title screen has drawn is lost.
 
+**The films.** With the player's film files beside `maps` the game begins with
+a film of 18.6 s. A button ends it, but only once the game has read the menus'
+map; until then, some seconds with a fresh cache, every press is lost. A start
+pressed in the film never reaches the title. So where those files are there,
+the run's own copy of a kept script taps X 20, 14 and 8 s before its title's
+start, and moves its times on so that this start comes at 30 s or later
+(`main-menu.txt`: by 10 s). A script from elsewhere is played as written. With
+`--drive` the driver watches for a film and taps X as soon as the game takes
+it (`Driver.pass_film` in `drive.py`). The title and the main menu show
+another film after 75 s without a press, and come back after it, so a longer
+look at the menu measures that film as well. The campaign's end has a third
+one, some six minutes long, which no button ends. Without the files the game
+passes over all three.
+
 **The menus by their screens.** With `--drive`, the driver makes the menu
 presses itself. `run.py` turns the script's own menu lines into comments
 (their numbers stay) and tells the driver the way: `new`, `saved` or `levels`.
 At each sample the driver reads which screen is in front and which row of its
 list has the focus. A screen that has been up for 1.5 s gets its press, after
 the focus was moved to the wanted row one tap a second. A screen that is still
-up 15 s later gets it again. From start-up to play this takes about 50 s, where
-the timed script needs 180 to 260. `--menus timed` turns it off.
+up 15 s later gets it again; a name keyboard on a kept profile's way gets B.
+From start-up to play this takes about 50 s, where the timed script needs 180
+to 260. `--menus timed` turns it off.
 
 ### The other menu paths
 
@@ -707,9 +722,11 @@ game runs:
   a script.
 - **A goal with a name** has steps: `wait` for something, `use` a control,
   `stand` in a place, `hold` still on a ship or a lift, `board` the car an
-  enemy sits in, or `fall` into a shaft or walk straight on where the floors
-  know no way. A step ends by a global, a device's place, a script that begins
-  or ends, the structure, a number of presses, or a number of ticks.
+  enemy sits in, `leap` crouched from one place to another, or `fall` into a
+  shaft or walk straight on where the floors know no way. A step ends by a
+  global, a device's place, a script that begins or ends, the structure, a
+  number of presses or of ticks, or the unit's height; some send it back to
+  the goal's first step.
 - **Boarding**: the action button beside the car, then blows. A tank does not
   fall to blows, so every second press there plants a grenade, if the unit has
   one. With nobody left in the car the driver gets off again.
@@ -734,8 +751,18 @@ deletes them. The same planner answers from the command line:
         -441.8,31.1,15.7 5
 
 What is not among the floors has to be told: a bridge, a car or a ship that
-comes to rest (`machines`: where it was placed, or so far from there), and
-carriers, ramps and gangways that move (a `fall` step straight over them).
+comes to rest (`machines`: where it was placed, or so far from there), a column
+that carries whoever stands in it upwards (`carried`), and carriers, ramps,
+gangways that move and tubes that carry along them (a `fall` step straight
+over or through them).
+
+**Beside a shaft** the walk is careful: it stands still while the view makes a
+wide turn, and a unit pushed off its line goes back onto it before it goes on.
+No fight step, side step or jump goes where the floor round the unit ends in a
+fall. Where the planner knows no floor any step will do, but in the goals a
+level names under `edges`: there only one back to where the unit has walked.
+Where the floors end short of a goal the unit hops once toward it, crouched,
+from the second time on.
 
 **A control answers** when the line of sight goes through it, height included,
 from 0.95 away or less, and most only from their front
@@ -763,11 +790,16 @@ own script, and the game goes on to the eighth by itself. The eighth to the
 fifteenth were gone through goal by goal from their starts (`later.py`), with
 test settings that are not part of the driver: nothing harmed the unit, the
 enemies near it were weak, and in a few places the unit was put on past a long
-way or back after a fall; the long passages in the middle of the twelfth were
-passed over like that. Their doors, lifts, ships, cars, scenes and
+way or back after a fall. The twelfth's long passages were walked from its
+round room to its last hall. Their doors, lifts, ships, cars, scenes and
 checkpoints came by the levels' own scripts, and so did the end of each and
 the start of the next. That shows what the port runs there, not that anybody
 can win it: a unit without those settings dies too often in all eight.
+
+**One level after another in one program** works from the first to the ninth
+level, as far as that was tried. With a graphics driver that draws on the
+processor the program holds 1.9 GB of its 4 GB of addresses in the menus and
+3.4 GB on the ninth level; starting it again gives the room back.
 
 Two copies on one computer meet in a lobby over the system link, start a match
 and play its first ticks together; split screen starts a match on one copy.
@@ -860,7 +892,7 @@ They can run side by side.
 | `driver_look_rule` | the aim's sums, and a short made-up fight |
 | `driver_fourth_level` to `driver_seventh_level`, `driver_seventh_top` | each level's start, its known ways one after the other, and its waits on made-up readings |
 | `driver_vehicle`, `driver_vehicle_tips`, `driver_shut_in` | riding, tipping over, and the way out by the pause screen |
-| `later_levels_lists`, `later_ways_over_made_up_map`, `later_walk_on_made_up_floors` | the lists of the eighth to the fifteenth level: every goal once, every step and condition a known one; the planner on a made-up map, round a shut door; the walk over its answers |
+| `later_levels_lists`, `later_ways_over_made_up_map`, `later_walk_on_made_up_floors`, `later_jumps_and_columns` | the lists of the eighth to the fifteenth level: every goal once, every step and condition a known one; the planner on a made-up map, round a shut door and up a column; the walk over its answers, its jumps and its wide turns |
 | `driver_menus_by_their_screens`, `driver_dry_run_and_beside` | the menu presses on made-up screens; the driver as `link.py` calls it |
 
 A made-up world is no proof of a level. A rule counts as shown when a run has

@@ -24,12 +24,12 @@ follows it.
 | The menus | all of them, with profiles, settings, game types and the lobbies |
 | The campaign | plays from the first level on, with its opening scenes and saves. A program that plays by itself has gone from the start through the first four levels into the fifth, on easy; nobody has played the later levels to their end |
 | Split screen | up to four players on one PC, a gamepad each |
-| System link | two to four copies of the port, from the lobby through a game and back; tried with copies on one PC, Linux and Windows ones together, not yet between two PCs. It is left out of a build unless you ask for it ("System link", below) |
+| System link | two to four copies of the port, from the lobby through a game and back; tried with copies on one PC, Linux and Windows ones together, not yet between two PCs. The folder for a player has it; `demo.py` leaves it out unless you ask ("System link", below) |
 | Sound and music | stereo or six speakers. The music needs a decoder your system has or can install |
 | Keyboard and mouse | they stand for a gamepad, so every control works |
 | Linux and Windows | both programs come from the same source and are made on Linux |
 | The online service | not there: nobody signs in, no matchmaking, no friends |
-| The game's films | play with their sound where the decoder for them is there: on Linux the system's (the last install line below), on Windows two files beside the program, which the folder for the PC has when it is made with them ("On Windows"). Without it a film is passed over and the game goes on |
+| The game's films | play with their sound where the decoder for them is there: on Linux the system's (the last install line below), on Windows two files beside the program, which you put there ("A folder for a player"). Without it a film is passed over and the game goes on |
 
 **How well it is tried.** Every run on record was made on one Linux PC where the
 processor drew the picture, by programs that press the buttons and read the
@@ -43,22 +43,23 @@ lists what to look at.
 
 For Windows there is a test build: the ZIP file linked in
 [the testers' issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316).
-Unpack the whole of it and go on at step 3 of [On Windows](#on-windows). It holds
-none of the game's data.
+Unpack the whole of it; the text file in it says how to start. It holds none of
+the game's data.
 
 Everything else is built from this repository on a 64-bit Linux PC, also the
 program for Windows, which is then copied over.
 
-You need:
+You need **your own copy of the game**, in one of two forms:
 
-- **your own copy of the game**: a folder that holds the disc's `maps` folder,
-  whole, with its map files and the `fonts` folder;
-- **the disc's executable**, `default.xbe`, beside that `maps` folder. The port
-  reads some start-up values of the physics from it. Without it the menus work
-  and the game stops as a level begins, in the campaign and on a split screen;
-- about 2 GB of room for the game's own copies of its maps and your saves.
+- the **image of the disc**, one file. The folder for a player, below, takes it
+  and copies the game's files out of it once, about 4 GB;
+- a **folder with the disc's files**: the `maps` folder, whole, with its map files
+  and the `fonts` folder, and `default.xbe` beside it. The port reads some
+  start-up values of the physics from `default.xbe`. Without it the menus work and
+  the game stops as a level begins, in the campaign and on a split screen.
 
-The port only reads these files. It never writes to them.
+The port only reads these files. It never writes to them. The game's own copies of
+its maps and your saves take about 2 GB more.
 
 ### On Linux
 
@@ -93,48 +94,42 @@ The port only reads these files. It never writes to them.
    there. The first time the game wants a profile: Enter makes a new one, and on
    the screen's keyboard Escape takes the name it offers. Then the main menu is
    there. A game started by this command ends by itself after the time that
-   `--seconds` gives, an hour if you give none; the next step's has no such end.
+   `--seconds` gives, an hour if you give none; the folder below has no such end.
 
-3. To have the game in a folder of its own, one that starts with a double click
-   and can be given to another Linux PC, put the program that step 2 built into
-   one:
+### A folder for a player, for Linux and for Windows
 
-       python3 port/runtime/linux/folder.py ~/halo2 build/port/window-demo/image-run.elf
+One command on the Linux PC builds the game and puts it into a folder that needs no
+source and no tools, and starts with a double click:
 
-   In `~/halo2`, double-click `halo2-port`. The first time it asks for your copy
-   of the game and remembers it. `READ ME FIRST.txt` there says the rest, among
-   it how to put the game into the desktop's menu (`sh play.sh --menu`).
-   `check-pc.sh` says what a PC lacks and the command that installs it. The
-   profile of step 2 is not there: this program keeps its saves in another
-   place ([Where the saves are](#where-the-saves-are)).
+    python3 port/link/player_folder.py --linux ~/halo2
+    python3 port/link/player_folder.py --windows ~/halo2-windows
 
-   Such a program starts on Ubuntu 22.04, Debian 12, Fedora 35 and newer, by the
-   versions it asks for; it was started on Ubuntu 24.04 only.
+It needs the tools above, and for Windows also `sudo apt install libwine:i386` (for
+the lists of what Windows's libraries offer; Wine itself is not run). Beside the
+folder it leaves the same as one file to copy to another PC, a `.tar.gz` for Linux
+and a `.zip` for Windows. The game's films need a decoder that Windows does not have:
+copy the files that `port/library/film_decoder_build.sh windows ...` makes from
+FFmpeg's source ([library/README.md](library/README.md), "Movies") into the Windows
+folder, beside `play.cmd`. Without them the films are passed over there.
 
-### On Windows
+| | On Linux | On Windows |
+| --- | --- | --- |
+| 1. Unpack | the whole `.tar.gz` | the whole ZIP file: nothing runs from inside it |
+| 2. What the PC lacks | `check-pc.sh`, right-click, "Run as a Program" | `check-pc.exe`, a double click |
+| 3. Play | a double click on `halo2-port` | a double click on `play.cmd` |
 
-1. On the Linux PC, with the tools above and `sudo apt install libwine:i386`
-   (for the lists of what Windows's libraries offer; Wine itself is not run):
+The first time a window asks for your copy: choose the disc's image, or
+`default.xbe` in the folder of the disc's files. The game looks at it, says in plain
+words when something is wrong with it, and remembers it. `READ ME FIRST.txt` in the
+folder has all of this, the keys and the way out. [link/README.md](link/README.md),
+"A folder for a player", says what else is in it and what each system needs.
 
-       python3 port/window/demo.py --windows-folder DIR --sound
-
-   This builds a second program, so it takes as long again as the first build.
-   For the game's films add `--film-decoder OUT`, where OUT is the folder that
-   `port/library/film_decoder_build.sh windows ...` made from FFmpeg's source
-   ([library/README.md](library/README.md), "Movies"); without it the Windows
-   PC passes the films over.
-
-2. Copy `DIR` to the Windows PC, or a ZIP file of it, and unpack that whole.
-3. Double-click `check-pc.exe`. In half a minute it says what the PC lacks and
-   what to do about it.
-4. Drag the folder of your copy of the game, the one the `maps` folder is in,
-   onto `play.cmd`. A text window opens and looks at your copy, then the game's
-   own window comes.
-
-`how-to-play.txt` in the folder has all of this, the keys and the way out. The
-game needs a 64-bit Windows, and the graphics card's current driver, which
-brings Vulkan. The editions of Windows with an N in their name need the Media
-Feature Pack for the music.
+- **Linux:** the program starts on Ubuntu 22.04, Debian 12, Fedora 35 and newer, by
+  the versions it asks for; it was started on Ubuntu 24.04 only. `sh play.sh --menu`
+  puts it into the desktop's menu.
+- **Windows:** it has to be a 64-bit one, with the graphics card's current driver,
+  which brings Vulkan. The editions with an N in their name need the Media Feature
+  Pack for the music.
 
 ### The keys
 
@@ -152,7 +147,7 @@ Feature Pack for the music.
 The keys stand for a gamepad's controls ([window/README.md](window/README.md)
 has each, and how to change them). The keyboard is player one and the first
 gamepad player two, unless `HALO2_PORT_WINDOW_PLAYER=first` gives both to one
-player.
+player. A fourth gamepad shares player one with the keyboard.
 
 **To leave**, open the menu in the level, take its last line, and close the
 window in the main menu, which has no line that ends the program. Ctrl+C in the
@@ -161,12 +156,12 @@ first.
 
 ### System link
 
-A build with networking:
+The folder for a player has the networking in it. For `demo.py` it goes behind two
+dashes:
 
     python3 port/window/demo.py --data /path/to/your/copy --sound -- --online-native
 
-(`--online-native` goes behind the two dashes for `--windows-folder` too, or
-straight to `port/link.py`.) Then System Link in the main menu finds other PCs
+Then System Link in the main menu finds other PCs
 that run the port on the same network. It uses the ports 31000 to 31006, which
 the firewall has to let through. It does not find real consoles: the port has
 its own form of the packets. [online/README.md](online/README.md) says more,
@@ -178,10 +173,10 @@ The console's own drives are folders on the PC. All of them lie in one place:
 
 | Started with | The folder |
 | --- | --- |
-| the program or `play.sh` on Linux | `~/.local/share/halo2-port` (in `$XDG_DATA_HOME` where that is set) |
+| the program, `halo2-port` or `play.sh` on Linux | `~/.local/share/halo2-port` (in `$XDG_DATA_HOME` where that is set) |
+| `play.cmd` or the program on Windows | `%LOCALAPPDATA%\halo2-port` |
+| either, with a folder named `drives` beside the start file | that folder |
 | `port/window/demo.py` | `build/port/window-drives` in the checkout |
-| `play.cmd` on Windows | `drives`, beside `play.cmd` |
-| the Windows program by itself | `%LOCALAPPDATA%\halo2-port` |
 
 `HALO2_PORT_ROOT` names another place for any of them. In it:
 
@@ -190,16 +185,18 @@ The console's own drives are folders on the PC. All of them lie in one place:
 | `u` | your profiles and saved games: the folder to keep a copy of. `port~saves.room` in it (4 MB) keeps room for a save should the disk fill up |
 | `z` | the game's copies of its maps, up to 1.5 GB. They can be deleted: the game makes them again |
 | `n`, `t` and other letters | settings, and what the game works with |
+| `d` | the game's files, when they were copied out of a disc's image |
 | `log.txt`, `log-before.txt` | on Linux, what the last game said and the one before it |
-| `data-folder.txt` | on Linux, where your copy of the game is; delete it to be asked again |
+| `data-folder.txt` | where your copy of the game is; delete it to be asked again |
 | `shapes.bin` | what the graphics card was asked to draw, so that the next start is ready for it |
 
 - **To start from nothing**, delete the folder. **To keep your saves**, copy `u`.
-- **A newer version** of the port goes on with the same folder. On Windows take
-  `drives` along into the new version's folder.
-- **Old saves are untried.** Profiles made by a build of 2026-12-19 or later are
-  read by the present one. Nobody has yet tried an older one, nor a campaign
-  save that another version made. If you do, keep a copy of `u` first.
+- **A newer version** of the port finds them by itself, wherever you unpack it. Only
+  a folder `drives` that you made beside the start file has to come along.
+- **Saves of an older version go on**, campaigns too, from Linux to Windows as well:
+  the game makes anew, after each load, whatever in a save belongs to one build. The
+  oldest tried are of 2026-12-19. Where a version cannot take a campaign, its level
+  begins at the start, and nothing says why.
 - One game at a time uses a folder. A second one says so and ends. Two on one PC
   need a folder each: `HALO2_PORT_ROOT`.
 - For a user with no such folder they are in the folder of the program: in
@@ -221,15 +218,19 @@ somebody who helps you.
 | a second or more for each picture | the processor draws. The graphics card's Vulkan driver is not there in its 32-bit form; the line "graphics: Vulkan backend ..." says what draws. With no card at all, `HALO2_PORT_RASTER_HALF=1` or `2` helps |
 | the game says that the disc is dirty or damaged | the disk is full, or the folder for the saves cannot be written to. The log says which |
 | the game says that there are too many profiles | the same, for the folder `u` |
-| the game has run out of blocks and offers the dashboard | the disk of the folder `u` is full. The first choice ends the game, and a message says how much is missing; the other one plays without saving |
+| the game has run out of blocks and offers the dashboard | the disk of the folder `u` is full. The first choice ends the game, and a message says how much is missing; the other one goes on, and a campaign you have is still saved |
+| after a death the level begins anew, not at its last checkpoint | the disk was full as the game started, so the checkpoint had no place. The log says so. Leaving the level saves it where you are |
+| a gamepad does nothing | the log and the check above say why. On Linux your account may not read it: the package with the rules for gamepads (`steam-devices` on most systems) mends that. Windows's gamepad library knows Xbox pads and those that act as one: a program that shows yours to Windows as an Xbox pad helps |
 | the voices are there and the music is not | the decoder is missing; the log has "the music is silent" |
 | no sound at all | it is off unless `--sound` was given to `demo.py`; `play.sh` turns it on |
+| the first start asks for your copy again and again | the sentence above the question says what is wrong with the file you chose ([link/README.md](link/README.md), "The first start") |
 | "a fixed place of the program was taken" | another program, often one that draws over games, sits where the game needs its memory. The game starts again by itself and mostly gets it. Where it does not, end that program |
 | the picture tears | `HALO2_PORT_WINDOW_VSYNC=1` |
 | the game is gone | the last line of the log says why, in words. Send that log with `pc-check.txt`. It can hold names of folders: look before you send it |
 
 The log is `log.txt`: beside `play.cmd` on Windows, in the folder of the saves on
-Linux. A game started in a terminal says its lines there instead.
+Linux. One of its first lines says which settings the game was started with. A game
+started in a terminal says its lines there instead.
 
 The program ends with one of these numbers, which `play.cmd` puts into words:
 
@@ -259,7 +260,7 @@ with more words on each.
 | Setting | Values, and what they do |
 | --- | --- |
 | **Your files (`runtime/`, `library/`, `link/`)** | |
-| `HALO2_PORT_DRIVE_D` | the folder that holds your copy's `maps` folder; it is only read |
+| `HALO2_PORT_DRIVE_D` | the folder that holds your copy's `maps` folder, which is only read; or the name of a disc's image; `ask`: the copy of last time, else you are asked; `ask:NAME`: that one first |
 | `HALO2_PORT_XBE` | your copy's executable, where it is not `default.xbe` in that folder |
 | `HALO2_PORT_ROOT` | the folder for saves, settings and the copies of the maps ("Where the saves are") |
 | `HALO2_PORT_DRIVE_U` and the other letters | one of the console's drives in a folder of its own |
@@ -567,10 +568,11 @@ missing, and never for a weak one. On Windows the C library has names the port
 defines too (the prints, `new`), and a linker that has met the port's first keeps
 those. So the port's code goes in as objects, never as a library.
 
-One function has a body on both sides: the writer of a packed block, which the
-library folder has whole and whose body in the game's source calls two functions of
-the console's compression library that the port lacks. `compat/msvc.h` declares it
-weak ahead of the game's definition, so a Linux link keeps the library folder's.
+Some names have a body on both sides. The game's is kept, except where it would come
+to a function nobody has written: so it is with the writer of a packed block, whose
+body in the game's source calls two functions of the console's compression library
+([link/README.md](link/README.md), "A name the port and the game both have").
+`compat/msvc.h` declares that one weak besides, for a link by other means.
 
 Three things are arranged at run time:
 
@@ -596,7 +598,7 @@ What `link.py` ends with; where two of these meet, the first in the order 130, 3
 | 1, 2 | a tool is missing or the options do not go together; nothing was built | |
 | 130 | Ctrl+C | |
 | 3 | a file of the port does not compile | `--allow-left-out` |
-| 4 | the Windows program lacks a name | `--allow-missing` |
+| 4 | the program lacks a function or variable the game can come to, or one of the port's files uses | `--allow-missing` |
 | 6 | a name that lies inside another file's record cannot be placed there | `--allow-apart` |
 
 ### What a Windows build of the port needs
@@ -659,7 +661,7 @@ the layout, other.
 
 ### Current numbers
 
-Of 1,833 game files (2026-12-23):
+Of 1,833 game files (2026-12-24):
 
 | Compiler | Files that compile | What stops the others |
 | --- | --- | --- |
@@ -698,8 +700,11 @@ runtime reports the place once, with its file and line, and the program goes on
 with the next statement. `HALO2_PORT_ASSUME_STOP=1` stops it there instead.
 
 Which case the console runs is a question for the game's source, answered from
-retail's code. One place that runs have reached is still open: a projected light's
-kind 0 in `src/light_shadow_constants.cpp`.
+retail's code. Where runs reach such a place the source answers it under
+`GAME_BUILD`: a light's kind, which is 0 as a level gives way to the next
+(`src/contrail_rendering.cpp`, `src/light_shadow_constants.cpp`), and where every kind but the
+first runs the second's case. In about 70 of the 176 places the port would go on
+with a number nobody set, so a new line of this kind in a log is worth a look.
 
 ## Parameters that carry more than their type
 
@@ -707,9 +712,8 @@ On the console a parameter has 4 bytes on the stack whatever its type, and the
 game uses that: some functions take a `bool` and read a pointer through its
 address. The port's compiler keeps a copy of the one byte, so a write through that
 pointer goes astray. No option changes it. The answer is a 4-byte type in the game
-build, which the source has for the actors' slot handlers; the command script's
-call (`src/actor_behavior_x87.cpp`) still hands on one byte, and no run has
-stopped at it.
+build, which the source has for the actors' slot handlers and the command script's
+call (`src/actor_behavior_x87.cpp`).
 
 `probe.py --narrow-params` lists the places in the text that read more or less
 than a parameter's type, and, with clang, the casts between function types that
@@ -757,7 +761,7 @@ the PC check's, which want no other Wine program beside them.
 | `python3 port/runtime/linux/test.py` | `check-pc.sh` and `play.sh` on made-up PCs |
 | `python3 port/runtime/pc_check.py --test` | `check-pc.exe`, under Wine, with faults put in |
 | `python3 port/compat/console_results_test.py` | 34 places in the source that could give another result here than on the console; part numbers after it run those alone |
-| `python3 port/compat/game_build_blocks_test.py` | ten places where the game's source has a part of its own for the port, against what the console's code does |
+| `python3 port/compat/game_build_blocks_test.py` | eleven places where the game's source has a part of its own for the port, against what the console's code does |
 | `python3 port/compat/reciprocal_test.py`, `port/compat/replaced_names_test.py` | the tables of approximate reciprocals, against the processor's own, and the routines the game's assembly blocks call; that the port's function is kept where the game has a body of the same name. `reciprocal_test.py --windows` runs the routines as Windows programs under Wine |
 | `python3 port/platform/test.py` | the sizes of the platform layer's records |
 | `python3 port/graphics/test.py` | the graphics device, both ways |
@@ -784,11 +788,10 @@ differently a program can look at; the rest is a list for a person.
 
     python3 port/runtime/pc_check.py FOLDER
 
-puts both into a folder, best the one `demo.py --windows-folder` made (which calls
-it by itself): `check-pc.exe`, and the list as `by-hand.txt`. The check leaves
-`pc-check.txt`, the one file to send. It holds no name, no address, no folder and
-nothing out of the game's files. Started again after a game, it also says how that
-game went.
+puts both into a folder; `player_folder.py --windows` does it by itself:
+`check-pc.exe`, and the list as `by-hand.txt`. The check leaves `pc-check.txt`,
+the one file to send. It holds no name, no address, no folder and nothing out of
+the game's files. Started again after a game, it also says how that game went.
 
 ### What the check looks at by itself
 
@@ -802,7 +805,7 @@ game went.
 | 5. Virus scanners | 200 small files made, renamed and deleted; whether the check runs from inside a ZIP file |
 | 6. Keeping time | 200 waits of a millisecond, also behind a hidden window; the battery and its saver |
 | 8. Ctrl+C | whether it ends a program that puts its things away first |
-| 9. A gamepad | how many there are, whether each takes a request to its motors, a low battery |
+| 9. A gamepad | how many there are, whether each takes a request to its motors, a low battery; one that Windows has and its gamepad library does not know |
 | 10. A synced folder | your copy of the game's files: whether each is there and opens, or is still on the net; the `maps` folder in its place; `default.xbe` beside it |
 | 11, 12. The sound device | whether one opens and plays silence at the right pace |
 | 13. The microphone | whether Windows lets programs use one. It is not opened |
@@ -850,14 +853,14 @@ last line of `pc-check.txt` names the items that have nothing to show on that PC
 - **The online service** answers as if there were no way to it. Nothing replaces it.
 - **Films**: nobody has watched one. Programs compared the pictures and the
   sound, on Linux and under Wine. The folder for a Windows PC has the films'
-  decoder only when it is made with `--film-decoder`, and the check of the PC
-  there does not look for it.
+  decoder only when you put it there, and the check of the PC does not look for
+  it.
 - **System link with a real console** is not possible, and between two PCs it is
   untried.
 - **A real PC**: no run on a graphics card, with a gamepad of any make, by ear, on
   Windows, or after a PC slept is on record.
 - **Saves of an older version** ("Where the saves are"): none from before
-  2026-12-19 was tried.
+  2026-12-19 was tried, none from late in a level, and no two players' campaign.
 - **Without a graphics card** the picture is slow in a level on most PCs: it takes a
   processor with many cores for 25 frames a second.
 - **A system with no 32-bit programs**, and a processor that is not x86, cannot run

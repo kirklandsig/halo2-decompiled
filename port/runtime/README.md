@@ -95,7 +95,7 @@ the game's; leave the tests out. `port/link.py` does it.
 | `player_test.cpp` | Linux: a start with no terminal, the log, the messages, the folder of the saves |
 | `input_test.cpp`, `game_input_test.cpp` | the four ports, taps between two reads, rumble; the game's input code |
 | `gamepad_test.cpp`, `gamepad_map_test.cpp` | the Linux backend with stand-in devices; maps; which port a pad gets |
-| `gamepad_windows_test.cpp` | the Windows backend with a stand-in library: every place of the sticks and the triggers; the motors on each way out |
+| `gamepad_windows_test.cpp` | the Windows backend with a stand-in library: every place of the sticks and the triggers; the motors on each way out; pads the library does not know |
 | `gamepad_range_test.cpp` | Linux: five kinds of pad at every place of their sticks and triggers, through the game's own dead zone and stick shaping, held against the console's pad |
 | `gamepad_script_test.cpp` | the scripted gamepad |
 | `sse_fixup_test.cpp`, `linux/sse_refused_test.c` | every form of an aligned move; a stack overflow; the interrupt; a system that refuses the calls the fix-up reads memory with |
@@ -185,6 +185,7 @@ comments have the details.
 | | `port_gamepad_backend_calls(before_read, send_rumble)` | a call before each read of a port, so the game reads the device as it is then, and one that sends the motor speeds |
 | | `port_gamepad_port_calls(port, before_read)` | a call before the reads of one port alone, for a source that lives beside a backend, such as the window's keyboard |
 | | `port_gamepad_beside(...)`, `port_gamepad_state_read(port)` | a keyboard that plays in a gamepad's port beside it; whether the game has read the port's newest state |
+| | `port_gamepad_lend(...)` | the state of a keyboard with a port of its own, which a fourth gamepad comes into |
 | | `port_gamepad_stop_rumble()` | all motors off, for good. The runtime calls it as the program ends through `exit` |
 | | `port_evdev_attach(fd)` | Linux: hands the backend an open stream of input events |
 | | `port_windows_gamepad_library()`, `port_windows_gamepads_motors_off()` | Windows: the library that was loaded; the motors off with no lock taken, for a crash |
@@ -348,7 +349,7 @@ text window too, on Linux in a message window where nobody reads the lines.
 
 | What happens | What the game shows | The line says |
 | --- | --- | --- |
-| the disk is full | a dirty or damaged disc, and the program ends | that it is full, and at the start how much room there is and how much the copies of the maps may still take |
+| the disk is full | a dirty or damaged disc, and the program ends; a checkpoint that finds no room is not mentioned, and a death then begins the level anew | that it is full, and at the start how much room there is and how much the copies of the maps may still take |
 | the drives' folder may not be written to | the same | the folder, and what to do |
 | the profiles' folder may not be written to | too many profiles | the folder, and that the game's reason is not the true one |
 | the folder of the game's files goes away | problems reading the disc; that map is not tried again until the next start | that the folder is no longer there |
@@ -361,13 +362,16 @@ maps and the settings (`z:`, `n:`), and once for the rest. A missing file is no
 fault. No line changes what a call returns. What stays on the disk is made again
 at the next start.
 
+**Room for the checkpoints.** The two files for a level's checkpoints have their room (4.2 MB
+each) from the game's start, as on the console, so a disk that fills up later costs none. The
+copies of the maps take theirs as they are written.
+
 **One copy for each folder.** From its first file until it ends, however it ends,
-the game has the folders of `z:`, `n:` and `u:` for itself: on Linux by a lock on
-the folder, on Windows by a hidden file in it, `port~saves.lock`, which goes with
-the program. Two copies would write over each other's maps and saved games. A
-second copy waits three seconds, since the first may still be ending, and then
-ends. To run two on one PC, give each a `HALO2_PORT_ROOT`. Where a folder cannot
-be locked (some network disks) nothing is refused.
+the game has the folders of `z:`, `n:` and `u:` for itself, since two would write over
+each other's files: on Linux by a lock on the folder, on Windows by a hidden file in it,
+`port~saves.lock`, which goes with the program. A second copy waits three seconds, as the
+first may still be ending, and then ends. To run two on one PC, give each a
+`HALO2_PORT_ROOT`. Where a folder cannot be locked (some network disks) nothing is refused.
 
 At the start `port_drives_start` also writes a small file in each of the three and
 takes it away again. With `HALO2_PORT_DATA_CHECK` set the look is made before the
@@ -667,6 +671,10 @@ second copy that is refused writes `log-second.txt`. A terminal, a pipe or any o
 a reader and is left alone. The log has the names of folders in it. A closed standard stream
 is opened on the null device, and a reader that goes away does not end the game.
 
+**The settings.** On both systems one of the first lines says which of the port's settings the game was
+started with, so that a log somebody sends tells which way it ran. Numbers and plain words are shown;
+of a value that could name a folder, a file, a device, an account or an address it says `(given)`.
+
 **The log's length,** on both systems: past 8 MB (`HALO2_PORT_LOG_MB`) the middle is taken
 out in the file itself, and one line says how much; the first and the last 256 KB stay. Only
 the port's own log is cut, on Windows the `log.txt` beside the program. A crash waits for a
@@ -695,7 +703,7 @@ the whole runtime. Worked out from the names; not started on an older system.
 `/dev/input`), whichever window has the focus. It starts as the game starts its devices, looks
 for a new pad as soon as the folder changes, and every second in any case. A device that reports `BTN_A`, or has a map's line (below), is
 a gamepad. The user needs the right to read it: the group `input`, or the desktop's access
-list. `HALO2_PORT_GAMEPADS=0` turns it off on both systems.
+list; the log names one without it. `HALO2_PORT_GAMEPADS=0` turns it off on both systems.
 
 **Which port a pad gets.** At the start the pads are taken in the order they were plugged in,
 each into the lowest free port. A pad that comes back gets the port it had when that is free.
@@ -704,6 +712,11 @@ had both, then the one whose last pad had the number. So two pads whose maker ga
 number keep their players while they stay in their sockets. Two pads with no number, or one
 number, that also report one place cannot be told apart, and may change places when both
 come back at once.
+
+On Windows the system's library tells nothing of a pad but its number, 1 to 4, and a pad gets
+the port its number had. One that went alone comes back under its own. Of pads that are out
+together the first one back may get the lowest free number, whoever holds it, and then players
+have changed places. Take all of them out and put them back in the players' order.
 
 | Game button | Where the game reads it | Linux | Windows |
 | --- | --- | --- | --- |
@@ -719,8 +732,8 @@ come back at once.
 `HALO2_PORT_GAMEPAD_SWAP_XY=1` swaps X and Y on every pad, `0` on none.
 
 **What the game gets.** The dead zone (9000 of 32767, so the push begins at 27 % of the way), the
-stick's shaping, the look speeds, the slowing near a target and the trigger limits are the game's
-own code. The port adds none, takes none away, and hands on the place as the pad gives it:
+stick's shaping, the look speeds, the slowing near a target, the shots drawn to it, the climb of the
+look in fire and the trigger limits are the game's own code. The port adds none, takes none away:
 
 | On the pad | The number the game gets, against the console's pad at the same place |
 | --- | --- |
@@ -798,10 +811,14 @@ the port, and no real pad was tried with one.
 
 `gamepad_windows.c` loads the system's gamepad library as it runs (`xinput1_4.dll`, then
 `xinput1_3.dll`, then `xinput9_1_0.dll`; `HALO2_PORT_GAMEPAD_LIBRARY` names another), since its
-two calls bear names of the game's own. Up to four gamepads, and only the kinds the library
-knows. Plugged-in pads are read every 8 ms by one thread and again at each read of the game's; a
-second thread looks for new ones once a second, for one that was pulled out four times a second,
-and sends the motor speeds, since the library may take its time over all three.
+two calls bear names of the game's own. Up to four pads are read every 8 ms by one thread and
+again at each read of the game's; a second thread looks for new ones once a second, for one that
+was pulled out four times a second, and sends the motor speeds, since the library may be slow.
+
+A pad the library does not know, such as a PlayStation or a Nintendo pad, gets no port. As long as
+no other plays, the log names it once, by its maker's and model's numbers in Windows's list of
+input devices, and says what helps: a program that shows it to Windows as an Xbox pad.
+`check-pc.exe` says the same.
 
 ### A scripted gamepad
 
@@ -883,7 +900,7 @@ fall behind at another pace: use reads, ticks and levels.
 - **No real Windows PC, no other Linux PC and no real gamepad with motors or a map's line was tried.**
 - No power cut, no stick and no server's folder was tried with a save under way.
 - Two pads that report one number and one place are not told apart ("Gamepads").
-- On Windows gamepads the system's library does not know need a backend of their own.
+- On Windows a pad that its gamepad library does not know is named, not read.
 - Keyboard and mouse need the window (`port/window/`).
 - An optimised build of the game would need more than the fix-up's moves ("Aligned SSE moves").
 - A host that forbids memory which can be written and run at once leaves the graphics folder's faster

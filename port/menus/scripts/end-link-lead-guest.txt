@@ -1,0 +1,52 @@
+# port/menus/scripts/end-link-lead-guest.txt: a scripted gamepad
+# (port/runtime's format) for the guest of a system link game of two copies:
+# the host leaves its own lobby, comes back to it as a guest, and leaves again
+# at the results (run with end-link-lead-host.txt at the same time: python3
+# port/menus/run.py end-link-lead-host end-link-lead-guest --parallel). It has
+# two players on one screen. It takes the lobby over, starts a game with the
+# first host as its guest, and once that one has left at the results plays a
+# second game from the same lobby alone. Each step's comment names the screen
+# the press is meant for and, in brackets, the screen id the game source gives
+# it, with the row in focus; what stands in braces is a reading the runner
+# makes before the step (port/menus/README.md). Needs the player's executable
+# for the physics library's start-up values.
+# menus: --seconds 2400 --tag menus-g --online-loopback 51900,51800 --game-start --cache menus-game-g
+60    press start-button 8    # title screen [0x9 1/1]: start
+105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7 41/47]: start (ends it with the offered name)
+207   press a-button 8        # online account choice [0x14 1/2]: A on its first entry (go on without signing in)
+225   pad 2 plug              # [any]: the second gamepad goes into port 2
+237   tap dpad-up             # main menu [0x6 1/5]: focus up to the last entry (settings; the list wraps)
+262   tap dpad-up             # main menu [0x6 5/5]: focus up to the fourth entry (system link)
+274   press a-button 8        # main menu [0x6 4/5]: A on system link
+299   pad 2 press a-button 8  # sign-in [0x1e]: the second gamepad's A: its own profile choice
+324   pad 2 press a-button 8  # choose profile [0xa 1/2]: the second player's A on the new profile (the first entry)
+349   pad 2 press start-button 8 # profile name keyboard [0xa7 41/47]: the second player's start (the offered name)
+374   pad 2 press b-button 8  # profile edit menu [0x26 1/6]: the second player's B closes its new profile's menu
+399   press a-button 8        # sign-in [0x1e]: A goes on (2 controllers signed in)
+717   tap dpad-down           # system link games [0xd 1/?]: focus down to the second entry (the hosting copy's game)
+718   tap a-button            # system link games [0xd 2/?]: A joins it (made after the move's release is read)
+961   tap dpad-right          # system link lobby [0xe 1/2]: focus right; the host has left, and this copy took the session over {session 1 host}
+966   tap dpad-left           # system link lobby [0xe 2/2]: focus left to the start entry
+1067  press a-button 8        # system link lobby [0xe 1/2]: A on the start entry (this copy leads now): the countdown
+level mark                    # [any]: this copy's level begins (its tick 0)
++145  tap dpad-right          # post-game statistics [0x10 ?/?]: the first page; right to the next {game ends time}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right to the next page {page 3}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right to the next page {page 4}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right to the next page {page 5}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right from the last page to the first {page 6}
++125  tap dpad-left           # post-game statistics [0x10 ?/?]: left to the page before; the other copy has left {session 1 host}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right to the first page again {page 6}
++5    tap b-button            # post-game statistics [0x10 ?/?]: B, the leader's way back to the lobby for every copy {page 2}
++35   tap a-button            # system link lobby [0xe 1/2]: A on the start entry for its own two players: the countdown
++120  tap dpad-right          # post-game statistics [0x10 ?/?]: the first page; right to the next {game ends time}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right to the next page {page 3}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right to the next page {page 4}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right to the next page {page 5}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right from the last page to the first {page 6}
++5    tap b-button            # post-game statistics [0x10 ?/?]: B, the leader's way back to the lobby for every copy {page 2}
++45   pad 2 tap b-button      # system link lobby [0xe ?/2]: the second player's B signs it out
++25   tap b-button            # system link lobby [0xe 1/2]: B leaves (alone)
++25   tap b-button            # system link games [0xd 1/?]: B back to the sign-in
++25   tap b-button            # sign-in [0x1e]: B back to the main menu
++25   tap dpad-up             # main menu [0x6 4/5]: the menu still answers (focus moves up)

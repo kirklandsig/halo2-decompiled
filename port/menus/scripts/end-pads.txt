@@ -1,0 +1,84 @@
+# port/menus/scripts/end-pads.txt: a scripted gamepad (port/runtime's format)
+# for gamepads that go: three players; the second and the third gamepad come
+# out at once in the game and go back in one after the other; the second comes
+# out and goes back while the results are up; in the next game the third comes
+# out and stays out: its dialog holds every screen while the game goes on to
+# its end under it, and nobody gets past it until the gamepad is back
+# (controller_reconnect_dialog_accepted asks for every signed-in one). Each step's comment names the
+# screen the press is meant for and, in brackets, the screen id the game source
+# gives it, with the row in focus; what stands in braces is a reading the
+# runner makes before the step (port/menus/README.md). Needs the player's
+# executable for the physics library's start-up values.
+# menus: --seconds 2400 --game-start --cache menus-game
+60    press start-button 8    # title screen [0x9 1/1]: start
+105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7 41/47]: start (ends it with the offered name)
+197   tap dpad-up             # main menu [0x6 1/5]: focus up, past the first entry to the last (settings; the list wraps)
+209   press a-button 8        # main menu [0x6 5/5]: A on settings
+234   tap dpad-down           # settings [0x13 1/2]: focus to its second entry (the game variants)
+246   press a-button 8        # settings [0x13 2/2]: A on the game variants
+271   press a-button 8        # game variants, the game types [0x3c 1/7]: A on the game type
+296   press a-button 8        # the game type's variants [0xf 1/?]: A on its first entry (a new variant)
+321   press start-button 8    # variant name keyboard [0xa7 41/47]: start (the offered name)
+346   press a-button 8        # variant editing [0xb2 1/?]: A on its entry 1 (the score and rounds)
+371   press a-button 8        # the score and rounds [0xdd 1/?]: A on setting 1
+396   tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+408   press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+433   press b-button 8        # the score and rounds [0xdd 1/?]: B back to the variant editing
+458   press b-button 8        # variant editing [0xb2 1/?]: B saves the variant, back to the variant list {variant puts a-3c 0-0 2-19}
+483   press b-button 8        # the game type's variants [0xf ?/?]: B back to the game types
+508   press b-button 8        # game variants, the game types [0x3c 1/7]: B back to the settings
+533   press b-button 8        # settings [0x13 2/2]: B back to the main menu
+558   tap dpad-down           # main menu [0x6 5/5]: focus down, past the last entry to the first (the list wraps)
+570   tap dpad-down           # main menu [0x6 1/5]: focus to the second entry
+582   tap dpad-down           # main menu [0x6 2/5]: focus to the third entry (split screen)
+587   pad 2 plug              # [any]: the second gamepad goes into port 2
+592   pad 3 plug              # [any]: the third gamepad goes into port 3
+604   press a-button 8        # main menu [0x6 3/5]: A on split screen
+629   pad 2 press a-button 8  # sign-in [0x1e]: the second gamepad's A: its own profile choice
+654   pad 2 press a-button 8  # choose profile [0xa 1/2]: the second player's A on the new profile (the first entry)
+679   pad 2 press start-button 8 # profile name keyboard [0xa7 41/47]: the second player's start (the offered name)
+704   pad 2 press b-button 8  # profile edit menu [0x26 1/6]: the second player's B closes its new profile's menu
+729   pad 3 press a-button 8  # sign-in [0x1e]: the third gamepad's A: its own profile choice
+754   pad 3 press a-button 8  # choose profile [0xa 1/2]: the third player's A on the new profile (the first entry)
+779   pad 3 press start-button 8 # profile name keyboard [0xa7 41/47]: the third player's start (the offered name)
+804   pad 3 press b-button 8  # profile edit menu [0x26 1/6]: the third player's B closes its new profile's menu
+829   press a-button 8        # sign-in [0x1e]: A goes on (3 controllers signed in)
+841   tap dpad-right          # split screen lobby [0xe 1/2]: focus right to its second entry (the squad settings)
+866   press a-button 8        # split screen lobby [0xe 2/2]: A on the second entry
+891   tap dpad-down           # squad settings [0x17 1/4]: focus to its second entry (the game type)
+903   press a-button 8        # squad settings [0x17 2/4]: A on the game type
+928   press a-button 8        # game types [0xcf 1/7]: A on it (its variants)
+953   press a-button 8        # the type's variants [0xd0 1/?]: A picks it (back to the lobby, the second entry focused)
+965   tap dpad-left           # split screen lobby [0xe 2/2]: focus left to the start entry
+990   press a-button 8        # split screen lobby [0xe 1/2]: A on the start entry: the countdown
+level mark                    # [any]: the game's level begins (its tick 0)
++60   tap dpad-left           # in the game [any]: a press the game has no use for {game near 50}
++5    pad 2 unplug            # in the game [any]: the second gamepad comes out
++5    pad 3 unplug            # in the game [any]: the third gamepad comes out too
++60   pad 3 plug              # the reconnect dialog [0x8]: the third gamepad goes back in; the dialog names the second's port from here on
++60   pad 2 plug              # the reconnect dialog [0x8]: the second gamepad goes back in
++60   pad 2 tap a-button      # the reconnect dialog [0x8 1/1]: the second player's A closes it (both are back)
++60   tap dpad-right          # post-game statistics [0x10 ?/?]: the first page; right to the next {game ends time}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right to the next page {page 3}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right to the next page {page 4}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right to the next page {page 5}
++5    tap dpad-right          # post-game statistics [0x10 ?/?]: right from the last page to the first {page 6}
++15   pad 2 unplug            # post-game statistics [0x10 ?/?]: the second gamepad comes out
++60   pad 2 plug              # the reconnect dialog [0x8]: the second gamepad goes back in
++60   pad 2 tap a-button      # the reconnect dialog [0x8 1/1]: the second player's A closes it
++30   tap b-button            # post-game statistics [0x10 ?/?]: B, the host's way back to the lobby {page 2}
++15   tap a-button            # split screen lobby [0xe 1/2]: A on the start entry: the countdown
++60   tap dpad-left           # in the game [any]: a press the game has no use for {game near 50}
++5    pad 3 unplug            # in the game [any]: the third gamepad comes out and stays out
++60   tap start-button        # in the game [any]: the first player's start, which the dialog keeps from the game
++60   pad 3 plug              # the reconnect dialog [0x8]: the third gamepad goes back in; the game is over by now, and its results are under the dialog {game near over}
++60   pad 3 tap a-button      # the reconnect dialog [0x8 1/1]: the third player's A closes it
++30   tap dpad-right          # post-game statistics [0x10 ?/?]: the page the results open on; right to the next {game ends time}
++5    tap dpad-left           # post-game statistics [0x10 ?/?]: left, back to the first {page 3}
++5    tap b-button            # post-game statistics [0x10 ?/?]: B, the host's way back to the lobby {page 2}
++25   pad 3 tap b-button      # split screen lobby [0xe ?/2]: the third player's B signs it out
++25   pad 2 tap b-button      # split screen lobby [0xe ?/2]: the second player's B signs it out
++25   tap b-button            # split screen lobby [0xe 1/2]: B leaves
++25   tap b-button            # sign-in [0x1e]: B back to the main menu
++25   tap dpad-up             # main menu [0x6 3/5]: the menu still answers (focus moves up)

@@ -392,6 +392,40 @@ def scripts_tutorial():
 
 
 @check
+def scripts_end_the_film():
+    """With the player's film files the game begins with a film of 18.6 s, which takes a button only once its map is read, and
+    a start pressed in it ends it without reaching the title. So the run's copy of a kept script played at its own seconds
+    taps X three times, 5 s apart or more, the last 8 s before the title's start, which comes at 30 s or later; every line
+    after it is as far from it as in the kept script. The kept scripts have no such taps: the driver ends the film itself."""
+    data = os.path.join(scratch(), "film-data")
+    os.makedirs(os.path.join(data, "maps"), exist_ok=True)
+    assert not run.film_files(data) and not run.film_files(None)
+    os.makedirs(os.path.join(data, "other"), exist_ok=True)
+    with open(os.path.join(data, "other", "made-up.bik"), "w"):
+        pass
+    assert run.film_files(data)
+    names = sorted(n for n in os.listdir(run.SCRIPTS) if n.endswith(".txt"))
+    assert len(names) >= 13, names
+    for name in names:
+        with open(os.path.join(run.SCRIPTS, name), encoding="ascii") as f:
+            kept = f.read()
+        old, (new, problems) = run.script_steps(kept.split("\n"))[0], run.script_steps(run.with_film(kept).split("\n"))
+        assert not problems and not any(s["words"] == ["x-button"] for s in old[:4]), (name, problems)
+        film, rest = new[:3], new[3:]
+        assert [(s["action"], s["words"]) for s in film] == [("tap", ["x-button"])] * 3, (name, film)
+        title = rest[0]["time"]
+        assert "title screen" in rest[0]["note"] and title == max(30.0, old[0]["time"]), (name, rest[0])
+        assert [title - s["time"] for s in film] == [20.0, 14.0, 8.0], (name, film)
+        assert len(rest) == len(old), name
+        for a, b in zip(old, rest):
+            moved = 0.0 if a["time"] is None or a["clock"] != "seconds" else title - old[0]["time"]
+            assert [a[k] for k in ("clock", "pad", "action", "words", "note")] == [b[k] for k in ("clock", "pad", "action", "words", "note")], (name, a, b)
+            assert (b["time"] is None) == (a["time"] is None) and (a["time"] is None or abs(b["time"] - a["time"] - moved) < 1e-3), (name, a, b)
+    other = "# no such screen\n10 press a-button\n+5 tap b-button\n"
+    assert run.with_film(other) == other
+
+
+@check
 def scripts_main_menu():
     """The main-menu script presses start on the title, A on the profile
     choice and start on the name keyboard, each held longer than a slow
@@ -2251,9 +2285,9 @@ def later_levels_lists():
     two levels, each wait of a kind the driver knows, and the changes between structures."""
     import later
     drive = load_drive()
-    kinds = {"wait": 0, "hold": 0, "use": 1, "stand": 1, "fall": 1, "board": 1}
+    kinds = {"wait": 0, "hold": 0, "use": 1, "stand": 1, "fall": 1, "leap": 1, "board": 1}
     needs = {"global": 1, "clear": 1, "device": (2, 3), "structure": 1, "runs": 1, "ended": 1, "ticks": 1, "inside": 1, "near": 2, "presses": 1,
-             "below": 1, "again": 1}
+             "below": (1, 3), "above": 1, "lost": 1, "again": 1}
     assert sorted(lv["thousand"] for lv in later.LEVELS.values()) == list(range(5000, 13000, 1000))
     assert len(set(later.ALL_GOALS)) == len(later.ALL_GOALS)
     assert not set(later.ALL_GOALS) & set(drive.GOALS + drive.GOALS4 + drive.GOALS5 + drive.GOALS6 + drive.GOALS7)
@@ -2269,8 +2303,8 @@ def later_levels_lists():
             for what, *rest in steps:
                 place = rest.pop(0) if kinds[what] else None
                 assert place is None or len(place) in (3, 4) or all(isinstance(n, int) for n in place), (name, place)
-                if what == "use" and isinstance(rest[0][0], float):
-                    assert len(rest.pop(0)) == 2, name          # (the side it is used from)
+                if what in ("use", "leap") and isinstance(rest[0][0], float):
+                    assert len(rest.pop(0)) == {"use": 2, "leap": 3}[what], name        # (the side it is used from, or where a jump begins)
                 assert rest, name
                 for c in rest:
                     assert len(c) - 1 in (needs[c[0]] if isinstance(needs[c[0]], tuple) else (needs[c[0]],)), (name, c)
@@ -2448,6 +2482,165 @@ def later_walk_on_made_up_floors():
         assert d.s["passed"][3][1] - d.s["passed"][2][1] >= 200 and seen == set(level["goals"]), d.s["passed"]
     finally:
         del later.LEVELS[4]
+
+
+@check
+def later_jumps_and_columns():
+    """later.py's lesser means of getting on: a column that carries upwards joins two floors for the planner and is stood in until it has
+    carried the unit; a jump from one place to another, made again when it falls short and begun over when the unit stands too low; a
+    walk that waits for a wide turn of the view and goes back onto its line first; no step of a fight toward a fall; and the lists of
+    columns and of edges."""
+    import later
+    import ways
+    drive = load_drive()
+    for count, lv in later.LEVELS.items():
+        assert set(lv.get("edges", ())) <= set(lv["goals"]), count
+        for st, columns in lv.get("carried", {}).items():
+            assert isinstance(st, int) and all(len(a) == len(b) == 3 and b[2] > a[2] + 1.0 and math.dist(a[:2], b[:2]) < 2.0
+                                               for a, b in columns), (count, columns)
+    # by hand: a floor, another 3.0 above its far end, and a column up to that one
+    if os.path.exists(os.path.join(ROOT, "port", "online", "menu_fight.py")):
+        f = later.Floors.__new__(later.Floors)
+        f.w, f.f, f.doors, f.boxes, f.volumes = ways, ways.menu_fight, [], {}, 5
+        was = f.f.STEP, f.f.JUMP, f.f.DROP
+        try:
+            f.f.STEP, f.f.JUMP, f.f.DROP = ways.STEP, later.JUMP, later.DROP
+            mesh = f.f.Mesh()
+            mesh.solid, mesh.low = {}, -20.0
+            mesh.floors = dict(((x, y), (0.0,)) for x in range(20) for y in range(12))
+            mesh.floors.update(((x, y), (3.0,)) for x in range(22, 40) for y in range(12))
+            over = f.f.Ways(mesh)
+            f.grid = lambda st: over
+            at, to, low, high = (over.point(p) for p in ((2, 2, 0), (36, 9, 0), (17, 6, 0), (24, 6, 0)))
+            q = {"at": at, "point": to, "structure": 0}
+            later.LEVELS[5] = {}
+            assert f.answer(q)["end"] == "near", f.answer(q)
+            later.LEVELS[5] = {"carried": {0: ((low, high),)}}
+            got = f.answer(q)
+            up = [i for i, p in enumerate(got["way"]) if p[3] == "carried"]
+            assert got["end"] == "there" and len(up) == 1 and math.dist(got["way"][up[0]][:3], high) < 0.3, got
+            assert math.dist(got["way"][up[0] - 1][:3], low) < 0.5, got
+            assert f.answer(dict(q, structure=1))["end"] == "near"
+            # (the floor round the unit: no step toward the fall at its end or along its brink, any other, and up to a wall)
+            mesh.solid = dict(((5, y), mesh.layers(0.0, 2.0)) for y in range(12))
+            for y in range(12):
+                del mesh.floors[(5, y)]
+            d = drive.Driver(lambda *a: None, lambda: "", lambda *a: None)
+            here = over.point((16, 6, 0))
+            d.s.update(ground=f.answer({"ground": here, "structure": 0})["ground"], trail=[(here[0] + 0.4, here[1], 0.0)])
+            assert [d.later_footing(here, math.radians(a), 0.6) for a in (0, 180)] == [False, True], d.s["ground"]
+            assert d.later_footing(over.point((9, 6, 0)), math.pi, 1.5) and not d.later_footing(over.point((9, 6, 0)), 0.0, 2.2)
+            assert not d.later_footing(over.point((18, 6, 0)), math.pi / 2, 0.6)
+            # (a gap of 0.4 is a curb's and no fall, one of 0.6 is)
+            for gone, ok in ((12,), True), ((12, 13), True), ((12, 13, 14), False):
+                kept = dict(mesh.floors)
+                for c in [c for c in mesh.floors if c[0] in gone]:
+                    del mesh.floors[c]
+                d.s["ground"] = f.answer({"ground": over.point((9, 6, 0)), "structure": 0})["ground"]
+                assert d.later_footing(over.point((9, 6, 0)), 0.0, 0.6) == ok, (gone, d.s["ground"])
+                mesh.floors.clear()
+                mesh.floors.update(kept)
+            d.s["ground"] = f.answer({"ground": here, "structure": 0})["ground"]
+            # (not known, at another height: before a goal of "edges" only toward where it has stood)
+            up = here[:2] + (1.5,)
+            d.s["trail"].append((up[0] + 0.4, up[1], 1.5))
+            d.s.update(later=5, goal=0)
+            later.LEVELS[5] = {"goals": ("up",)}
+            assert all(d.later_footing(up, math.radians(a), 0.6) for a in (0, 180))
+            later.LEVELS[5] = {"goals": ("up",), "edges": ("up",)}
+            assert [d.later_footing(up, math.radians(a), 0.6) for a in (0, 180)] == [True, False]
+        finally:
+            later.LEVELS.pop(5, None)
+            f.f.STEP, f.f.JUMP, f.f.DROP = was
+    # the walk over such a way: in the column nothing is pressed until the unit is up
+    sent, logs = [], []
+    d = drive.Driver(sent.append, lambda: "", logs.append)
+    d.look_to = lambda *a, **k: False
+    d.s.update(later=5, view=(0.0, 0.0))
+    w = {"way": [(0.0, 0.0, 0.0, "walk"), (4.0, 0.0, 0.0, "walk"), (5.0, 0.0, 3.0, "carried"), (9.0, 0.0, 3.0, "walk")], "i": 2, "best": None,
+         "tried": 0, "end": "there", "t": 100, "key": 1, "st": 0, "aim": None}
+    stick = lambda: [tuple(float(v) for v in l.split()[3:5]) for lines in sent for l in lines if l.split()[1:3] == ["stick", "left"]]
+    d.later_follow(1.0, 100, {}, (4.05, 0.0, 0.0), (1.0, 0.0, 0.0), 1, w)
+    d.later_follow(1.0, 104, {}, (4.05, 0.0, 1.8), (1.0, 0.0, 0.0), 1, w)
+    assert not [v for v in stick() if v != (0.0, 0.0)] and w["i"] == 2, sent
+    d.later_follow(1.0, 108, {}, (4.05, 0.0, 2.9), (1.0, 0.0, 0.0), 1, w)
+    assert stick()[0][1] > 0.6 and abs(stick()[0][0]) < 0.05, sent
+    # a wide turn is waited for, and only so long; from beside the way back onto it, in a slant
+    way = lambda: dict(w, way=[(0.0, 0.0, 0.0, "walk"), (8.0, 0.0, 0.0, "walk")], i=1, best=None, tried=0)
+    d.look = drive.Look(ToyAim.CURVE, ToyAim.THRESHOLD, ToyAim.RAMPS, ToyAim.SPEED)
+    still, walked = 0, None
+    for k in range(20):
+        sent.clear()
+        d.s["view"] = (120.0, 0.0)
+        d.later_follow(1.0 + k, 200 + 4 * k, {}, (2.0, 0.0, 0.0), (math.cos(math.radians(120.0)), math.sin(math.radians(120.0)), 0.0), 1, way())
+        if stick()[0] != (0.0, 0.0):
+            walked = k
+            break
+        still += 1
+    assert still == walked == 12, (still, walked, sent)
+    sent.clear()
+    d.s["view"] = (0.0, 0.0)
+    d.later_follow(40.0, 600, {}, (2.0, 0.6, 0.0), (1.0, 0.0, 0.0), 1, way())
+    assert abs(math.degrees(math.atan2(stick()[0][0], stick()[0][1])) - math.degrees(math.atan2(0.6, 1.2))) < 2.0, sent
+    # held: a jump on, then a step to each side, but beside a shaft only over places the unit has stood on
+    for edge, trail, moves in ((False, (), 3), (True, (), 0), (True, [(2.0 + 0.3 * k, 0.0, 0.0) for k in range(-9, 9)], 1)):
+        later.LEVELS[5] = {"goals": ("up",), "edges": ("up",) if edge else ()}
+        d = drive.Driver(sent.append, lambda: "", logs.append)
+        d.look_to, pushes = lambda *a, **k: False, []
+        d.s.update(later=5, goal=0, view=(0.0, 0.0), trail=trail, planner=type("P", (), {"ask": lambda self, **q: 1, "got": lambda self, n: None})())
+        d.push = lambda *a, **k: pushes.append(k.get("jump")) or True
+        held = way()
+        for tick in range(2000, 2190, 4):
+            d.later_follow(tick / 30.0, tick, {}, (2.0, 0.0, 0.0), (1.0, 0.0, 0.0), 1, held)
+        assert len([1 for j in pushes if j]) == (2 if moves else 0) and len(pushes) == {3: 4, 0: 0, 1: 2}[moves], (edge, pushes)
+    # (and never while the view still turns: the stick would be taken from another view)
+    d.s.update(later_look=2210)
+    held.update(best=(1, 6.0, 2150), tried=0, until=None, way=way()["way"], i=1)
+    for tick in range(2200, 2220, 4):
+        d.later_follow(tick / 30.0, tick, {}, (2.0, 0.0, 0.0), (1.0, 0.0, 0.0), 1, held)
+        assert len(pushes) == (2 if tick < 2210 else 3), (tick, pushes)
+    # (where the floors go no nearer: from the second time on one hop toward the goal, but into no fall)
+    for blocks, letter, hops in ((0, ".", 0), (1, ".", 1), (1, "o", 0)):
+        later.LEVELS[5] = {"goals": ("up",)}
+        d.s.update(later_blocks={1: blocks}, ground={"at": (2.0, 0.0, 0.0), "corner": [-1.0, -3.0], "size": 0.2, "rows": [letter * 30] * 30})
+        d.look_to, near = lambda *a, **k: False, dict(way(), way=[], end="near", aim=(9.0, 0.0, 0.0), key=1)
+        del pushes[:]
+        for tick in range(2300, 2352, 4):
+            d.later_blocked(tick / 30.0, tick, {}, (2.0, 0.0, 0.0), (1.0, 0.0, 0.0), 1, near, "the floors go no nearer")
+        assert pushes == ["crouched"] * hops, (blocks, letter, pushes)
+    d.s.pop("ground")
+    del later.LEVELS[5]
+    # the jump: to its place first, then crouched over, again after 70 ticks, and from the first step again from below
+    later.LEVELS[5] = {"name": "made up", "thousand": 91000, "goals": ("up", "over"),
+                       "waits": {"up": (("fall", (0.0, 0.0, 0.0, 9.0), ("near", (0.0, 0.0, 0.0), 0.4)),
+                                        ("leap", (2.0, 0.0, 1.6), (0.0, 0.0, 0.0), ("above", 1.4), ("lost", -1.0)))}}
+    try:
+        d = drive.Driver(sent.append, lambda: "", logs.append)
+        d.later_begin(1.0, 1000, 5, (0.0, 0.0, 0.0))
+        jumps, seen = [], []
+
+        def push(pos, fw, target, ticks, tick, why, jump=False, pace=1.0):
+            jumps.append((tick, target, jump))
+            return True
+        d.push = push
+        step = lambda tick, *pos: (d.later_walk(tick / 30.0, tick, {}, pos, (1.0, 0.0, 0.0), "up"), seen.append(d.s["later_step"].get("up", (None,))[0]))
+        step(1000, 0.1, 0.0, 0.0)
+        for tick in range(1004, 1160, 4):
+            step(tick, 0.1, 0.0, 0.0)
+        assert seen[-1] == 1 and len(jumps) == 3 and all(j[1:] == ((2.0, 0.0, 1.6), "crouched") for j in jumps), jumps
+        assert all(70 < b[0] - a[0] <= 76 for a, b in zip(jumps, jumps[1:])), jumps
+        step(1240, 1.0, 0.0, 0.0)
+        assert jumps[-1][1:] == ((0.0, 0.0, 0.0), False), jumps[-1]
+        step(1244, 1.5, 0.0, 1.7)
+        assert d.s["passed"] == [], d.s["passed"]                   # (in the air: neither up nor lost)
+        step(1248, 1.5, 0.0, -1.4)
+        step(1252, 1.5, 0.0, -1.4)
+        assert seen[-1] == 0 and "again" in "".join(logs[-2:]), logs[-3:]
+        for tick, x, z in ((1256, 0.0, 0.0), (1260, 2.0, 1.6), (1264, 2.0, 1.6)):
+            step(tick, x, 0.0, z)
+        assert [g for g, _ in d.s["passed"]] == ["up"], (d.s["passed"], logs[-4:])
+    finally:
+        del later.LEVELS[5]
 
 
 def dist3(a, b):
@@ -6200,6 +6393,14 @@ def driver_menus_by_their_screens():
     m = Menus("saved", [new[0], (0xa, 0, 1, 2, A), (0x6, 0, 0, 5, A), (0xda, 0, 0, 2, A)])
     m.play(200.0)
     assert m.d.s.get("menus_done") and not m.wrong and [b for s, b in m.sent if s == 0xa] == ["dpad-down", A]
+    # a press on the kept profile that made a new one: its name keyboard gets B, and the list then stays up longer
+    B, kept = "b-button", (0xa, 1, 1, 2, A)
+    for way, after in (("saved", [(0x6, 0, 0, 5, A), (0xda, 0, 0, 2, A)]), ("levels:easy", [(0x6, 0, 0, 5, A), (0xda, 0, 1, 2, A), new[5]])):
+        m = Menus(way, [new[0], kept, (0xa7, 0, None, 1, B), kept] + after)
+        m.play(200.0)
+        assert m.d.s.get("menus_done") and not m.wrong and m.sent[1:4] == [(0xa, A), (0xa7, B), (0xa, A)], m.sent
+        pressed = [float(l.split()[1]) for l in m.logs if "screen 0xa," in l or "screen 0xa7," in l]
+        assert len(pressed) == 3 and pressed[2] - pressed[1] >= 9.0 + drive.MENU_LATE and sum(", back:" in l for l in m.logs) == 1, m.logs
     m = Menus("levels:legendary", [new[0], (0xa, 1, 1, 2, A), new[3], (0xda, 0, 1, 2, A), (0xb, 4, None, 9, A), (0xc, 1, 3, 4, A)])
     m.play(200.0)
     assert m.d.s.get("menus_done") and not m.wrong and [b for s, b in m.sent if s == 0xc] == ["dpad-down"] * 2 + [A]
@@ -6211,6 +6412,54 @@ def driver_menus_by_their_screens():
     m.d.o["menus"] = ""
     m.play(60.0)
     assert not m.sent
+
+
+@check
+def driver_passes_the_film():
+    """A film in front of the screens: no menu press is made while it plays, a button of the driver's own ends it only where
+    the game takes one, and the screen under it counts as up from its end. Past the menus (the film at the campaign's
+    end) nothing is pressed."""
+    drive = load_drive()
+    state, flags, movie = drive.FILM_READS
+    assert set(drive.FILM_READS) <= set(drive.WATCHES)
+    for begun, over, bits, handle, wanted in ((0, 1, 0x1c6, 0x5000, None), (1, 1, 0x1c6, 0, None), (1, 1, 0x1c6, 0x5000, "may end"),
+                                              (1, 0, 0x3c6, 0x5000, "goes on"), (1, 1, 0x3c6, 0x5000, "may end"),
+                                              (1, 0, 0xe, 0x5000, "may end"), (1, 1, 0x40c, 0x5000, "goes on")):
+        got = drive.read_film({state: begun | over << 24, flags: bits, movie: handle})
+        assert got == wanted, (begun, over, bits, handle, got)
+    assert drive.read_film({}) is None and drive.read_film({state: 0x01000001, flags: 2, movie: None}) is None
+
+    def play(bits, read_at, length, menus="new", done=False):
+        """A film from the start on, its map read at second read_at; the title under it. What was sent, and when."""
+        sent, logs = [], []
+        d = drive.Driver(lambda lines: sent.append((now[0], [l for l in lines if l.startswith("+")])), lambda: "", logs.append,
+                         opts=drive.parse_opts(["menus=" + menus] if menus else []))
+        d.memory = lambda address, size: None
+        if done:
+            d.s["menus_done"] = True
+        now, ends = [0.0], [length]
+        while now[0] < ends[0] + 10.0:
+            now[0] += 0.25
+            reads = {drive.GAME_STATE: drive.MENU_STATE, drive.MENU_READS[8]: 0x9, drive.MENU_READS[9]: 0}
+            if now[0] < ends[0]:
+                reads.update({state: 1 | (now[0] >= read_at) << 24, flags: bits, movie: 0x5000})
+            n = len(sent)
+            d.sample(now[0], 300 + int(30 * now[0]), reads)
+            if len(sent) > n and sent[-1][1] == ["+0 tap x-button"] and now[0] >= read_at and bits & 2:
+                ends[0] = min(ends[0], now[0] + 0.5)
+        return [(t, l) for t, ls in sent for l in ls], ends[0], logs
+    X, START = "+0 tap x-button", "+0 tap start-button"
+    sent, end, logs = play(0x3c6, 5.0, 18.6)
+    assert [l for _, l in sent] == [X, START] and 5.0 <= sent[0][0] < 5.5 and end < 6.0, (sent, end)
+    assert end + drive.MENU_SHOWN <= sent[1][0] < end + drive.MENU_SHOWN + 1.0, (sent, end)
+    assert any("no button ends it" in l for l in logs) and any("a button may end it" in l for l in logs) and \
+        any("the film is over after" in l for l in logs), logs
+    # one that takes no button, or whose map is never read before its end, plays out; the title's start comes after it
+    for bits, read_at in ((0x3c6, 99.0), (0x40c, 0.0)):
+        sent, end, _ = play(bits, read_at, 18.6)
+        assert [l for _, l in sent] == [START] and sent[0][0] >= 18.6 + drive.MENU_SHOWN, sent
+    # and nothing is pressed once the menus are behind, or without the menus by their screens
+    assert play(0xe, 0.0, 6.0, done=True)[0] == [] and play(0xe, 0.0, 6.0, menus="")[0] == []
 
 
 @check

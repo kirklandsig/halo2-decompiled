@@ -31,6 +31,8 @@ that lands on a campaign screen is stopped at once.
 | `frames.py` | what `run.py --times` reads: the frames between a press and its finished screen |
 | `settings.py` | measures in a level what each setting of a profile and of a variant does |
 | `games.py` | says how a game ended, whether it kept to its variant's rules, and what the campaign's menus did |
+| `films.py` | knows whether a film plays in front of the screens and ends it; for any runner of the game ("Films, for other runners") |
+| `opening.py` | starts the game on one folder a few times and says whether the menu and its music wait for the opening film ("The opening film") |
 | `saves.py` | judges the player's saves a run left, and copies or damages saves for a test |
 | `disk_test_library.c` | goes into a run of the Linux program and notes, keeps or stops each step on the saves' drive |
 | `pictures.py` | compares the pictures two runs kept of the same screens |
@@ -110,6 +112,7 @@ with `# menus:`; the script's value goes before the command line's.
 | `--game-start` | script | the script starts a game from a lobby on purpose |
 | `--campaign` | script | with `--game-start`: the path goes through the campaign's menus on purpose |
 | `--saves NAME`, `--saves-new NAME` | script | starts on the saves another path left; keeps this path's saves for one, empty at first |
+| `--saves-given NAME` | script | starts on a copy of saves that no path makes: lay the `u` and `t` folders of kept saves in `build/menus/saves/NAME`, or for the Windows program in `build/menus/windows/saves/NAME`; the set leaves the path out while they are not there |
 | `--saves-harm KIND` | script | with `--saves`: starts on a copy with the newest save damaged (`cut`, `empty`, `zero`, `bit`, `gone`, `unnamed`) |
 | `--ends SCREEN` | script | the screen the path ends on, when it is not the main menu; `any`, or `dashboard:REASON` for one that leaves the game |
 | `--env NAME=VALUE`, `--link-arg`, `--graphics`, `--port-opt`, `--sample`, `--every` | script | handed on to port/play/run.py (`--sample` and `--every` on run.py too) |
@@ -253,7 +256,9 @@ test.py holds every script to these rules:
   (tag `menus-online`), and 51500, 51600, 51700, 51800 and 51900 for the tags `menus-c` to
   `menus-g`. Paths that share a base cannot play at the same time.
 - **A step can ask for a measurement** in braces in its comment: `{probe NAME}` or `{variant ...}`
-  (see "A player's settings"), `{game ...}`, `{page N}` or `{campaign ...}` (see "How a game ends").
+  (see "A player's settings"), `{game ...}`, `{page N}`, `{session ...}` or `{campaign ...}` (see
+  "How a game ends"). `{program stops}` is no measurement: instead of making the step the runner
+  ends that copy's program there, as a crash or a pulled plug does, and the copy's path ends well.
 - Opening comments say what the path does and which scripts play with it. Name a map by a letter.
 
 A new script is in the set by being in `scripts/`.
@@ -288,6 +293,42 @@ player.
 **The time limit** goes by the pace too, and keeps 45 s for what is the game's own time. `--slack`
 is the other way for a slow machine: the script's own seconds, with every frame drawn and longer
 waits at the start and the end of each game.
+
+### Films, for other runners
+
+The game opens a film before its title screen and takes no other press while it plays, so a runner
+that presses by the clock loses its first presses to it. `films.py` stands alone: load it by its
+path, as one loads port/play/run.py, and give it the running program's memory (`/proc/PID/mem`,
+opened with `buffering=0`), the place of `films.FILM` by the program's own symbols, and a function
+that makes one short press of `films.BUTTON` on the first gamepad.
+
+- A runner that looks at the game all the time keeps a `films.Films(tap)`, calls
+  `look(films.read_film(mem, address), now)` at each look and makes no step while that is true. Its
+  `played` has each film's first and last second. `run.py` does this (`StepDriver.pass_film`).
+- One whose script goes by fixed seconds calls `films.pass_films(mem, address, tap, there)` before
+  the script begins. `there` says whether the title is up, by whatever the runner reads that from;
+  the call gives the seconds it took, by which the script is then moved.
+
+A button ends a film only where the game allows it (`bink_playback_poll_frame_and_skip`), and `read_film` says which.
+
+### The opening film
+
+On the console the opening film has nothing under it: it ends, by itself or by a button, the
+picture stays black for three seconds, and then the menu fades in with its music. The game does this
+only when its copy of the menu's map is not there as it starts
+([port/runtime/README.md](../runtime/README.md), "Console paths"). `opening.py` holds a
+program to that order, at a first start and at a later one on the same folder:
+
+    python3 port/menus/opening.py --image build/port/TAG/image-run.elf --root build/menus/opening-root
+    python3 port/menus/opening.py --image .../image-msvcrt.exe --windows --root ... --press 8
+
+It reads the game's memory from outside: whether a film is shown, whether the menu's map runs, its
+title screen, whether its music was asked for, and the menu's own time, by which the game keeps the
+picture black and fades it in. `--press` ends the film at that second; one before the menu's map is
+copied does nothing, as on the console. The Windows program needs the film decoder's two files beside
+it ([port/library/README.md](../library/README.md)); without them it shows no film, which the check
+says. It does not listen to the sound or look at the picture. With `HALO2_PORT_KEEP_COPIES=1` in the
+environment it shows what a start with a kept copy does.
 
 ## One tap, one move
 
@@ -383,6 +424,10 @@ they stay under `build/`; delete them once you have looked.
 | `rules-weapons` | six choices of the weapons on the map and of those a life begins with |
 | `rules-teams` | two players on one team: friendly fire on, with the wait for a betrayal, and off |
 | `rules-hits` | two players and three variants: what one shot takes of the other's shields, plain, with more damage, with damage resistance |
+| `rules-ball`, `rules-flag`, `rules-bomb` | two players and two variants each: the second player picks the ball, the flag or the bomb up and runs with it, and the first fires at it |
+| `end-rounds` | a game that goes on until one has won two rounds, the first of them a tie; one of four rounds |
+| `end-ties` | a game that ends with nobody ahead, without the setting that settles ties and with it |
+| `end-pads` | three players: two gamepads out at once, one out at the results, one that stays out until the game is over |
 | `rules-types-a`, `rules-types-b` | a game of each of the other six types, held to its variant and ended by its time |
 
 ### The campaign's menus (`--part campaign`)
@@ -390,7 +435,10 @@ they stay under `build/`; delete them once you have looked.
 | Script | What it plays |
 | --- | --- |
 | `campaign-one` | a new campaign, its difficulty, the pause screen's five entries, save and quit, the saved game, the list of levels |
-| `campaign-two` | two players: the cooperative game's sign-in, its lobby with level and difficulty, each player's pause screen, save and quit |
+| `campaign-two` | two players: the cooperative game's sign-in, its lobby with level and difficulty, each player's pause screen, quit |
+
+| `campaign-two-saves` | what is kept of one player's campaign and of one with two players |
+| `campaign-later` | a profile that has come to a later level (`--saves-given later`): its saved game, the list of levels, the level before it from its start and the save its own script makes |
 
 ### Two and three copies, a game (`--part link-games`)
 
@@ -414,6 +462,14 @@ they stay under `build/`; delete them once you have looked.
 | `type-host`, `type-guest` | the second of another type |
 | `back-host`, `back-guest` | a guest joins between the two games |
 | `rehost-host`, `-guest`, `-third` | the host quits, the new host starts a second game, the first host joins it |
+
+| Scripts (`end-link-` before each) | What they play |
+| --- | --- |
+| `rules-host`, `rules-guest` | a game to its score, one to its time, and a third in which the guest's program stops |
+| `two-host`, `two-guest` | a guest with two players; the host's program stops in the second game, and the guest goes on alone |
+| `lead-host`, `lead-guest` | the host leaves its lobby to a guest with two players, joins it as a guest, and leaves again at the results |
+| `lobby-host`, `lobby-guest`; `results-host`, `results-guest` | the host's program stops in the lobby after a game; at the results |
+| `guest-lobby-host`, `-guest`; `guest-results-host`, `-guest` | the same with the guest's |
 
 ## What the game does
 
@@ -477,8 +533,9 @@ What the scripts rest on, as the source says it and the runs showed it on both p
   again in the lobby.
 - A gamepad that comes out opens a dialog for its port (0x1c to 0x1f), in the menus, in a lobby and
   in the game, over that player's own pause screen too. A cannot close it while the gamepad of a
-  signed-in player is out; with two out it asks for the second once the first is back. The game goes
-  on meanwhile.
+  signed-in player is out (`controller_reconnect_dialog_accepted`); with two out it names the last of them, and the other
+  once that one is back. It covers the whole screen for everybody, but a multiplayer game goes on
+  under it, to its end and its results.
 - Each gamepad has the settings of the profile signed in on it.
 
 ### A game
@@ -517,10 +574,11 @@ when the variant has teams, and gives each player its own when it has none.
 A session has a host, whose machine keeps it, and a leader, whose copy may start and end the game,
 take everybody back to the lobby and hand the lead on. At first they are the same copy.
 
-- **The lead is handed on** in the lobby: the leader's B, with one player of its own and more than
-  two in the session, opens the squad leader screen (0xb1), which lists the other copies' players,
-  the last to join first. A makes that player's copy the leader, whether or not the leader hosts.
-  The lead belongs to a machine, not a player.
+- **The lead is handed on** in the lobby: the leader's B, with one player of its own and three or
+  more machines in the session, opens the squad leader screen (0xb1), which lists the other copies'
+  players, the last to join first. A makes that player's copy the leader, whether or not the leader
+  hosts. The lead belongs to a machine, not a player. With two machines the host's B asks whether to
+  leave instead (dialog 0x8b, `session_lobby_back_pressed`), and the other machine takes the lobby over.
 - **A leader that does not host** starts and ends the game, and has dialog 0xa1; the host then has
   0x37 and no end game.
 - **The leader quits a game:** the lead goes to the session's first machine. **The host quits:**
@@ -529,14 +587,16 @@ take everybody back to the lobby and hand the lead on. At first they are the sam
   connection. The game goes on: at its own tick on the new host, and again from tick 0 on the other
   guest. The joining screen shows for 1 to 3 s and closes a guest's open pause screen.
 - **One guest alone:** when the host quits, its player is the last one, and the game ends by itself.
-- **A host that vanishes** (its program ended) is missed after about 22 s; hosting is settled some
-  20 s later.
+- **A machine that vanishes** (its program ended) is missed after about 22 s, in the lobby, in a game
+  and at the results alike. If it hosted, another takes the session over, which is settled some 20 s
+  later, and the lobby, the results or the game goes on there.
 - **The first host can come back** as a guest: it finds the new host's lobby in its games list.
 
 ### Map copies and preferences
 
 At its start the game copies six maps to its cache drives, and the first level waits for them:
-minutes on a loaded machine. `--cache` keeps the copies from run to run. The game's preferences lie
+minutes on a loaded machine. `--cache` keeps the copies from run to run (it sets
+`HALO2_PORT_KEEP_COPIES`, or each start would begin without most of them). The game's preferences lie
 beside them: the last game type, the last profile of each gamepad, the main menu's last choice.
 `--preferences` says what a run does with them:
 
@@ -623,10 +683,13 @@ for a verdict, given before the press is made:
 | `{game spares N}` | the same with friendly fire off: N seconds of fire do a player of its own team no harm |
 | `{game fires N}` | the step's player fires for N seconds or until its weapon is loaded again: what is left over goes down by that; a juggernaut's with setting 0x46 until it is loaded with nothing left over |
 | `{game runs N}` | the step's player runs for N seconds; the first one asked is the measure for a juggernaut's speed after it |
-| `{game hits N}` | the same until N shots have taken something of the other's shields: how much one takes, against the first time it was asked |
-| `{game near N}`, `{game near over}` | nothing: the step waits until the round has N seconds left, or until the game is over |
+| `{game hits N}` | the same until N shots have taken something of the other's shields: how much one takes, against the first time it was asked; a carrier of a flag, a bomb or a ball strikes instead of firing, and stands still while another fires at it |
+| `{game takes N}` | the step's player goes to the nearest flag, bomb or ball it may take, picks it up and keeps it for N seconds: whether it is hidden as its type's setting says; `{game runs N}` and another player's `{game hits N}` after it are held to the carrier's own settings |
+| `{game near N}`, `{game near over}`, `{game round N}` | nothing: the step waits until the round has N seconds left, until the game is over, or until its round N goes on |
+| `{game places NAME}` | on the results: whether the players' places are those of the game's own order |
+| `{session N}`, `{session N host}`, `{session N guest}` | the step waits until the session has N machines, and this copy is its host, or a guest; the table has the seconds |
 | `{page N}` | the results show their page N |
-| `{campaign WHAT}` | `plays N`: a level runs at difficulty N; `subtitles`: a scene's spoken lines are drawn, or not, as the profiles say; `skips`: A leaves the opening scene out, and the level goes back to where it was as the scene began, or another level runs; `saved`: the step waits until five seconds after the last save the level made by itself; `reverted`, `restarted`, `resumed`: the level stands where the pause screen's entry or the main menu's saved game must put it |
+| `{campaign WHAT}` | `plays N`: a level runs at difficulty N; `subtitles`: a scene's spoken lines are drawn, or not, as the profiles say; `skips`: A leaves the opening scene out, and the level goes back to where it was as the scene began, or another level runs; `saved`: the step waits until five seconds after the last save the level made by itself; `checkpoint`: the runner walks through the level, by another way after a fall, until the level makes one; `reverted`, `restarted`, `resumed`: the level stands where the pause screen's entry or the main menu's saved game must put it |
 
 What `{game holds NAME}` reads, and what the game's code asks for:
 
@@ -643,16 +706,25 @@ What `{game holds NAME}` reads, and what the game's code asks for:
 | the first type's points for a death 0x1d 0x1e | its own code | the score of a player that ended its own lives |
 | reset the map 0xb | `game_engine_clear_map_for_round` | whether the things at the map's places are the same ones after a round as before it |
 | damage 0x68, damage resistance 0x69 | `game_engine_damage_scale_between_players` | what one shot takes of the other's shields: 1.5 times as much, half as much |
+| ties 0xc | `scoreboard_get_player_rank`, by the criteria of `score_criteria` | the players' places on the results: equal points share one, and with the setting the lives taken and lost settle it |
+| a carrier's speed 0x2d 0x37 0x40 | the types' `v41` | how far it runs in a third of a second: 0.75, 1 or 1.25 times what the run's first player does |
+| a carrier's camouflage 0x64 0x6b 0x6e, resistance 0x66 0x6a 0x6d | the types' `v5`, asked by `game_engine_update_player_camouflage` and `game_engine_damage_scale_between_players` | how far it is hidden; what one shot takes of its shields: half as much |
+| the harm a carrier does 0x2c 0x38 0x41 | the types' `v5`, asked by `game_engine_damage_scale_between_players` | what one of its strikes takes of the other's shields: 1.5 times as much at 0 |
 | balls 0x2b; flags 0x32; bombs 0x3b | `game_engine_find_team_entry`, `ctf_slot_is_active` | how many are in the level, and whose: each side's, one side's or nobody's |
 | a juggernaut's speed 0x60 and ammunition 0x46 | `function_1924c0`, `game_engine_player_has_infinite_ammunition` | how far it runs in a third of a second; what its weapon has left over once it is loaded again, and that one with 0x46 is loaded with nothing left over |
 | hills 0x28; territories 0x4a 0x62 0x63; a juggernaut's own 0x47 0x48 0x49 | each type's own code | the hill's time and how long each hill stood; the territories' counts; the juggernaut's shields, camouflage and motion sensor |
 
 - **The results** (0x10) have six pages, and the d-pad's left and right go through them and round.
   The first is the teams' and is left out of a game without teams, which opens on the second.
+- **Rounds** (setting 0x0): one, two, four or six, or as many as it takes until a side has won two,
+  three or four of them, 31 at most (`game_engine_win_round`). A round that ends with nobody ahead is
+  nobody's (`game_engine_get_sole_leader`).
+- **Ties.** Players with the same points share a place on the results. With setting 0xc the lives
+  taken and lost settle it.
 - **The campaign.** The main menu's first entry opens 0xda. Without a saved game it lists a new
   campaign and the cooperative game, with one the saved game first. A new campaign goes through the
   list of levels (0xb, only those reached so far) and the difficulty (0xc, which opens on the one
-  played last) to the level. The cooperative game goes through the sign-in (0x1e) to a lobby whose
+  chosen there last, whatever the saved game's is) to the level. The cooperative game goes through the sign-in (0x1e) to a lobby whose
   squad settings are the level, the difficulty and the way back to a multiplayer lobby. The pause
   screen (0x12) has five entries: resume, back to the last save, restart, the settings, save and
   quit; the third and the last ask first. The game's ticks stand still under it. A level keeps its
@@ -660,6 +732,9 @@ What `{game holds NAME}` reads, and what the game's code asks for:
   (`game_state_restore_last_save`), and "save and quit" keeps the moment the pause was asked for
   (`game_state_save_to_profile`), from which the saved game goes on. Its way out leads to the main menu, and
   to the title after a cooperative game (`main_perform_quit` gives the menus another reason then).
+- **A cooperative game is never saved** (`main_perform_quit`, `game_state_save_to_profile`): the pause screen's last
+  entry is quit, its dialog says that the level's progress is lost, and the saved game of the player
+  who started it stays the one it was.
 
 ## The player's saves
 
@@ -785,6 +860,8 @@ like the game stand in for it. They hold:
   the commands for both programs;
 - **the measurements**: a stand-in level where one setting at a time does something else, which must
   be caught; every step of a save, a rename and a delete; damaged and copied saves;
+- **the opening film**: made-up starts in the console's order and in the wrong ones, each of which is
+  named, and the reading of a stand-in's memory;
 - **the frames of a press**: made-up frames with a known answer, and a running stand-in;
 - **the set**: every script in a group with the partners its settings name, never more than three
   copies, no two runs on one tag or cache, a stopped set that goes on, a path that is good on its

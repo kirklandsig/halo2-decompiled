@@ -43,6 +43,7 @@ import tempfile
 import textwrap
 import time
 import traceback
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -54,6 +55,8 @@ import frames as counting  # noqa: E402  (port/menus/frames.py)
 import run as menus  # noqa: E402  (port/menus/run.py)
 import pictures  # noqa: E402  (port/menus/pictures.py)
 import saves as keeping  # noqa: E402  (port/menus/saves.py)
+import films as showing  # noqa: E402  (port/menus/films.py)
+import opening  # noqa: E402  (port/menus/opening.py)
 import games as playing  # noqa: E402  (port/menus/games.py)
 import settings as measuring  # noqa: E402  (port/menus/settings.py)
 import windows  # noqa: E402  (port/menus/windows.py)
@@ -257,7 +260,7 @@ def scripts_start_with_the_presses_to_the_main_menu():
     for path in scripts():
         own = [(s["time"], s["words"][0]) for s in presses(steps_of(path))][:3]
         settings, _ = menus.script_settings(path)
-        need = 1 if "--saves-harm" in settings else 2 if "--saves" in settings else 3
+        need = 1 if "--saves-harm" in settings else 2 if "--saves" in settings or "--saves-given" in settings else 3
         if need == 2 and settings.get("--preferences") == ["reset"]:
             assert own[1][1] == "dpad-down" and own[2] == (own[1][0] + 12, "a-button"), "%s: %s" % (path, own)
             own = [own[0], (own[1][0], "a-button")]
@@ -1779,8 +1782,8 @@ def slack_waits_longer_for_each_games_start_and_end():
             # (a start and an end for each game the script itself starts, and once more; a campaign's level has no end)
             own = len(re.findall(r"A on the start entry", old))
             alone = "--online-loopback" not in menus.script_settings(path)[0]
-            wide = (80 * (own + 1),) if menus.CAMPAIGN in menus.script_settings(path)[0] else (80 * (2 * own + 1),) if alone \
-                else (240, 320, 400)
+            wide = (80, 80 * (own + 1)) if menus.CAMPAIGN in menus.script_settings(path)[0] else (80 * (2 * own + 1),) if alone \
+                else (240, 320, 400, 480, 560)
             assert more[1] - more[0] in wide, (path, more, wide)
             assert not menus.check_script(PLAY, copies[path])[1], path
         for path in everything:
@@ -2135,7 +2138,7 @@ def ready_plays_every_script_in_its_groups_order():
             steps_seen += len(steps) if path not in seen else 0
             seen.add(path)
         for level, path in levels:
-            if starts:
+            if starts and menus.CAMPAIGN not in menus.script_settings(path)[0]:     # (a campaign's own entry starts one too)
                 assert min(starts) < level, "%s waits for its level at %g s, the first A on start comes at %g s" % (
                     path, level, min(starts))
                 starts_seen += 1
@@ -3755,7 +3758,8 @@ def later_lobby_press(mine):
     entry (one d-pad right just after that B), or the start entry again
     (one d-pad left just after a game type's variant was picked, which
     leaves the second entry focused), or the second entry again just after a
-    map was picked."""
+    map was picked. One d-pad right and one left on the lobby end on the
+    start entry wherever its focus was."""
     found = [(menus.expected_screen(s["note"]), s["words"][0]) for s in mine]
     if found[-1] == (0xd, "a-button"):
         return None if found[-2:-1] == [(0xd, "dpad-down")] else "A on the games list with no move to a game"
@@ -3765,6 +3769,10 @@ def later_lobby_press(mine):
         return None
     if found[-3:-1] == [(0xd0, "a-button"), (0xe, "dpad-left")]:
         return None
+    if found[-2:-1] == [(0x1e, "a-button")]:
+        return None                 # the sign-in opens the lobby afresh
+    if found[-3:-1] == [(0xe, "dpad-right"), (0xe, "dpad-left")]:
+        return None                 # right, then left: the start entry, wherever the focus was
     if found[-2:-1] == [(0xce, "a-button")]:
         return None                 # a map that was picked leaves the second entry focused too
     if found[-3:-1] == [(0x7, "dpad-up"), (0x7, "a-button")] and "(not signed in)" in mine[-1]["note"]:
@@ -4869,11 +4877,11 @@ def the_windows_commands():
     cache = os.path.join(menus.PLAY_OUT, "cache", "c1")
     for word in ("--script-delay", "--tag", "--env=PORT_ONLINE_PORT_BASE=51600", "--link-arg=--online-native",
                  "--env=PORT_ONLINE_LINK_BASES=51500", "--env=HALO2_PORT_DRIVE_Z=Z:%s/z" % cache,
-                 "--env=HALO2_PORT_DRIVE_N=Z:%s/n" % cache, "--env=HALO2_PORT_DRAW_FRAMES=1s", "--env=" + menus.FOLLOW_ENV):
+                 "--env=HALO2_PORT_DRIVE_N=Z:%s/n" % cache, "--env=HALO2_PORT_KEEP_COPIES=1", "--env=HALO2_PORT_DRAW_FRAMES=1s", "--env=" + menus.FOLLOW_ENV):
         assert word in link, (word, link)
     assert link[1] == windows.WINPLAY_RUN and link[link.index("--script-delay") + 1] == "0", link
     assert link[link.index("--tag") + 1] == windows.TAG_NATIVE and plain[plain.index("--tag") + 1] == windows.TAG
-    assert not [w for w in plain if "ONLINE" in w or "DRIVE_Z" in w or "native" in w], plain
+    assert not [w for w in plain if "ONLINE" in w or "DRIVE_Z" in w or "KEEP" in w or "native" in w], plain
     # the words of each end a Windows run can have
     for stop, words in (({"kind": "crash", "what": "a bad memory access", "at": {"text": "f (x.cpp)"}, "stack": [
             {"text": "g"}]}, "a bad memory access at f (x.cpp) (chain: g)"),
@@ -5101,8 +5109,9 @@ def a_film_holds_the_path_and_is_ended_where_the_game_lets_it():
                                               (1, 0x5000, 0x1c6, 1, "may end"), (1, 0x5000, 0x1c6, 0, "goes on"),
                                               (1, 0x5000, 0xc6, 0, "may end"), (1, 0x5000, 0xc4, 1, "goes on")):
         mem.data[base:base + 0x10] = struct.pack("<BBBBIII", begun, 0, 0, over, 0, flags, movie)
-        assert menus.read_film(mem, base) == wanted, (begun, movie, flags, over, menus.read_film(mem, base))
-    assert menus.read_film(mem, None) is None
+        found = showing.read_film(mem, base)
+        assert found == wanted, (begun, movie, flags, over, found)
+    assert showing.read_film(mem, None) is None
     for kind, length in (("may end", 60.0), ("goes on", 200.0)):
         steps = [{"line": n, "level": False, "press": True, "pad": 0, "button": "a-button", "screen": at, "row": None,
                   "text": "+0 tap a-button"} for n, at in ((1, 0x9), (2, 0x6))]
@@ -5122,12 +5131,130 @@ def a_film_holds_the_path_and_is_ended_where_the_game_lets_it():
             driver.poll(now, now, None)
         taps = lines.count("+0 tap x-button\n")
         assert len(driver.made) == 2 and not driver.failed, (kind, driver.made, driver.failed)
-        assert taps == (1 if kind == "may end" else 0) and len(driver.films) == 1, (kind, taps, driver.films)
-        begin, end = driver.films[0]
-        assert abs(end - begin - (length if kind == "goes on" else 0.0)) < 0.1, driver.films
+        played = driver.films.played
+        assert taps == (1 if kind == "may end" else 0) and len(played) == 1, (kind, taps, played)
+        begin, end = played[0]
+        assert abs(end - begin - (length if kind == "goes on" else 0.0)) < 0.1, played
         assert ends < driver.made[1][1] <= ends + 12.0, (kind, ends, driver.made)
-        words = menus.ready_words({"made": driver.made, "failed": [], "most": 60.0, "films": driver.films})
+        words = menus.ready_words({"made": driver.made, "failed": [], "most": 60.0, "films": played})
         assert "from %.1f s to %.1f s" % (begin, end) in words, words
+
+
+@check
+def a_step_is_given_up_though_films_come_in_between():
+    """A step whose screen never comes is made without it after its time, also where the game plays a film whenever
+    nobody has pressed for a while."""
+    steps = [{"line": 1, "level": False, "press": True, "pad": 0, "button": "a-button", "screen": 0x6, "row": None,
+              "text": "+0 tap a-button"}]
+    clock, lines = menus.ReadyClock(1), []
+    clock.begin("x", 0.0)
+    driver = menus.StepDriver("x", steps, {1: 0.0}, clock, 0, lines.append, 90.0, "any")
+    for i in range(1, 60000):
+        now = i / 100.0
+        driver.film = "may end" if now % 30 > 25 else None
+        driver.see(now, 0x9, None, i)
+        driver.poll(now, now, None)
+        if driver.made:
+            break
+    assert driver.failed == [1] and 104 < now < 107 and len(driver.films.played) == 3, (driver.failed, now, driver.films.played)
+
+
+@check
+def another_runner_can_leave_the_films_to_films_py():
+    """films.py's pass_films, which any runner of the game may call: it taps
+    a film that may end, again while the game has not taken the tap, waits
+    for one that goes on and for the title, and gives up in the end. And
+    films.py stands alone: it takes in no other file of this folder."""
+    base = 0x40
+    for plan, taps, took in (
+            # (seconds from, to when nobody taps, the flags, how many taps the game lets go by)
+            ([(1.0, 60.0, 0x1c6, 0)], 1, 2.0), ([(1.0, 60.0, 0x1c6, 1)], 2, 4.0), ([(1.0, 9.0, 0x1c4, 0)], 0, 10.0),
+            ([(0.5, 60.0, 0x1c6, 0), (3.0, 60.0, 0x1c6, 0)], 2, 4.0), ([], 0, 0.0), ([(1.0, 999.0, 0x1c4, 0)], 0, None)):
+        mem, now, made, ended = FakeMemory(0x100), [100.0], [], {}
+
+        def film():
+            for n, (start, end, flags, deaf) in enumerate(plan):
+                if start <= now[0] - 100.0 < ended.get(n, end):
+                    return n, flags, deaf
+            return None
+
+        def wait(seconds):
+            now[0] += seconds
+            playing = film()
+            mem.data[base:base + 0x10] = struct.pack("<BBBBIII", 1, 0, 0, 1, 0, playing[1] if playing else 0,
+                                                     0x5000 if playing else 0)
+
+        def tap():
+            made.append(now[0])
+            n, _, deaf = film()
+            if len([at for at in made if at - 100.0 >= plan[n][0]]) > deaf:
+                ended[n] = now[0] - 100.0 + 0.05
+
+        def there():
+            return film() is None and all(now[0] - 100.0 >= start for start, _, _, _ in plan)
+
+        found, films = showing.pass_films(mem, base, tap, there, most=30.0, clock=lambda: now[0], sleep=wait)
+        assert len(made) == taps, (plan, made)
+        assert (found is None) == (took is None) and (took is None or found <= took), (plan, found, took)
+        assert len(films) == len(plan) and all(b is not None for _, b in films) == (took is not None), (plan, films)
+        assert all(b - a >= showing.AGAIN - 0.01 or n for n, (a, b) in enumerate(zip(made, made[1:]))), made
+    with open(os.path.join(HERE, "films.py")) as f:
+        assert re.findall(r"^(?:import|from) (\w+)", f.read(), re.M) == ["struct", "time"]
+
+
+def a_start(film, menu, title=None, music=None, end=30.0, black=0.0):
+    """opening.py's samples of a made-up start: the film's seconds, and when the menu's map, its title and its music began
+    (BLACK is how long the map had run by then)."""
+    title, music = menu if title is None else title, menu if music is None else music
+    return [(t, {"film": bool(film) and film[0] <= t < film[1], "menu": t >= menu, "title": t >= title, "music": t >= music,
+                 "since": int((t - menu + black) * 1000) if t >= menu else 0}) for t in (n / 10.0 for n in range(int(end * 10)))]
+
+
+@check
+def the_opening_film_has_nothing_under_it():
+    """opening.py's judgement: the console's order is good, watched and
+    skipped; a menu, a title or a music under the film is named, and so are
+    a menu that is not black after it, one that never comes, a fade cut off
+    and a start with no film."""
+    for good in (a_start((0.1, 18.6), 18.7), a_start((0.1, 6.0), 6.2)):
+        assert opening.judge(good) == [], opening.judge(good)
+    later = opening.judge(a_start((0.1, 18.6), 0.0, title=0.1, music=0.1))
+    assert len(later) == 4 and [w for w in ("map ran", "title's screen", "music", "not black") if w in "; ".join(later)] == \
+        ["map ran", "title's screen", "music", "not black"], later
+    for samples, words in ((a_start((0.1, 6.0), 6.2, music=3.0), "music had been asked for while the film was shown, from 3.00 s"),
+                           (a_start((0.1, 6.0), 6.2, title=5.0), "title's screen was open while"),
+                           (a_start((0.1, 6.0), 6.2, black=3.5), "had begun 3.5 s before"),
+                           (a_start((0.1, 6.0), 99.0), "the menu did not come after the film"),
+                           (a_start((0.1, 6.0), 6.2, music=99.0), "the menu's music did not come"),
+                           (a_start((0.1, 6.0), 6.2, end=8.0), "fade was not over"),
+                           (a_start(None, 0.5), "no film was shown")):
+        faults = opening.judge(samples)
+        assert len(faults) == 1 and words in faults[0], (words, faults)
+    assert "film 0.10 to 5.90 s; menu's map runs 6.20 s" in opening.story(a_start((0.1, 6.0), 6.2))
+
+
+@check
+def the_opening_is_read_from_the_games_memory():
+    """opening.py's reading, out of a stand-in's memory: the film, the
+    menu's map and not a level's, the title, the music, and the time since
+    the map was opened, over the clock's end too."""
+    mem, at = FakeMemory(0x3000), {showing.FILM: 0x100, opening.MANAGER: 0x200, opening.OPTIONS: 0x140}
+
+    def put(where, value, size=4):
+        mem.data[where:where + size] = value.to_bytes(size, "little")
+    assert opening.look(mem, at) == {"film": False, "menu": False, "title": False, "music": False, "since": 0}
+    put(0x100, 1, 1), put(0x100 + showing.FILM_PLAYS, 0x5000)
+    assert opening.look(mem, at)["film"] is True
+    options = 0x1600
+    put(0x140, options), put(options + opening.STATE, opening.MENU), put(options + opening.RUNNING, 1, 1)
+    put(0x200 + opening.TITLE, 0x5000), put(0x200 + opening.MUSIC, 1)
+    put(0x200 + opening.OPENED, 0xfffffe0c), put(0x200 + opening.TIME, 1500)
+    assert opening.look(mem, at) == {"film": True, "menu": True, "title": True, "music": True, "since": 2000}
+    put(options + opening.STATE, 1)         # a level
+    assert opening.look(mem, at) == {"film": True, "menu": False, "title": False, "music": False, "since": 0}
+    with open(os.path.join(ROOT, "src", "window_manager.cpp")) as f:
+        source = f.read()
+    assert "elapsed <= %d)" % opening.BLACK in source and "elapsed <= %d)" % opening.FADED in source
 
 
 @check
@@ -5260,8 +5387,17 @@ def the_set_has_every_path_with_its_partners():
         for n in g["names"]:
             # (a host that waits for more than one guest in turn does not name each)
             assert len(g["names"]) == 1 or any(x in said[n] or n in said[x] for x in g["names"] if x != n), (n, g)
-    parts = dict((part, whole.chosen(groups, [], [part])) for part in whole.PARTS)
-    assert sum(g["part"] == part for part, v in parts.items() for g in v) == len(groups) and all(parts.values()), parts
+    # (a path on saves that nobody has laid out is left out, unless it is asked for by its name)
+    apart = [g["names"][0] for g in groups for o in [menus.script_settings(os.path.join(menus.SCRIPTS, g["names"][0] + ".txt"))[0]]
+             if "--saves-given" in o]
+    assert apart
+    for there in (False, True):
+        for g in groups:
+            g["given"] = there or g["names"][0] not in apart
+        parts = dict((part, whole.chosen(groups, [], [part])) for part in whole.PARTS)
+        left = 0 if there else len(apart)
+        assert sum(g["part"] == part for part, v in parts.items() for g in v) == len(groups) - left and all(parts.values()), parts
+        assert [g["names"] for g in whole.chosen(groups, apart[:1], [])] == [apart[:1]]
     # a path on kept saves brings the one that makes them, from any part
     for g in (g for g in groups if g["needs"]):
         maker = [x for x in groups if x["makes"] == g["needs"]]
@@ -5365,7 +5501,7 @@ def the_set_plays_every_path_three_copies_at_most():
         p = play_stand_in_set(d, {"settings": "wg", "game-link-guest": "ww", "online": "wg"})
         assert p.returncode == 1, p.stdout[-3000:] + p.stderr
         log = set_log(d)
-        groups = whole.all_groups(menus)
+        groups = [g for g in whole.all_groups(menus) if g["given"]]
         starts = [e for e in log if e[0] == "start"]
         want = sorted([g["names"] for g in groups] + [["settings"], ["online"], ["game-link-host", "game-link-guest"]])
         assert sorted(e[2] for e in starts) == want, len(starts)
@@ -5392,9 +5528,9 @@ def the_set_plays_every_path_three_copies_at_most():
         table = p.stdout[p.stdout.index("\npath "):].strip().splitlines()
         assert table[1].split()[:2] == ["game-link-guest", "WRONG"], table[:3]
         assert table[1].endswith("line 7, main menu [0x6 1/5]: up: read on screen 0x9"), table[1]
-        assert len(table) == 2 + len(scripts()) and table[-1].startswith("%d of %d paths went as written on the "
-                                                                         "Linux program" % (len(scripts()) - 1,
-                                                                                            len(scripts()))), table[-1]
+        paths = len(set(n for g in groups for n in g["names"]))
+        assert len(table) == 2 + paths and table[-1].startswith("%d of %d paths went as written on the Linux program" % (
+            paths - 1, paths)), table[-1]
         settings = next(t for t in table if t.startswith("settings "))
         assert "good, run 2" in settings and "run 1: line 7" in settings, settings
         # (a second run writes over the first one's table: those that went wrong are kept)
@@ -5507,8 +5643,11 @@ def ends_setting():
                                   (menus.STILL_GOING, None, ["the run did not end by asking for"])):
         got = menus.path_faults(dict(left, stop=stop, dashboard=dashboard))
         assert len(got) == len(want) and all(g.startswith(w) for g, w in zip(got, want)), (stop, dashboard, got)
-    # a script that ends on presses naming no screen cannot say where it is
+    # a script that ends on presses naming no screen cannot say where it is; one whose program stops ends nowhere
     for path in scripts():
+        if any(menus.measuring.probe_name(s["note"]) == menus.PROGRAM_STOPS for s in steps_of(path)):
+            assert "--ends" not in menus.script_settings(path)[0], path
+            continue
         last = presses(steps_of(path))[-1]
         given = menus.script_settings(path)[0].get("--ends")
         assert (menus.expected_screen(last["note"]) == "any") == (given == ["any"]), (os.path.basename(path), given)
@@ -6124,7 +6263,8 @@ def the_games_readings_are_where_the_source_keeps_them():
     page = "c_postgame_statistics_screen"
     records = {
         "game_engine_shared_rules": [
-            ("offsetof(s_game_options_view, state)", g.STATE_AT), ("offsetof(s_game_options_view, difficulty)", g.DIFFICULTY),
+            ("offsetof(s_game_options_view, state)", g.STATE_AT), ("offsetof(s_game_options_view, mode)", g.MODE_AT),
+            ("offsetof(s_game_options_view, difficulty)", g.DIFFICULTY),
             ("offsetof(s_game_options_view, name)", g.MAP_NAME),
             ("offsetof(s_game_options_view, s230)", g.measuring.VARIANT_AT + g.measuring.FIELDS[0x28][1]),
             ("offsetof(s_game_engine_globals, value6c)", g.ROUND_STATE), ("offsetof(s_game_engine_globals, value6e)", g.ROUND_NUMBER),
@@ -6167,11 +6307,13 @@ def the_games_readings_are_where_the_source_keeps_them():
 
 class PlayedGame(object):
     """A made-up lobby game for games.Rules: the options, the engine's globals and the players' records in one block of
-    memory, and a clock of ticks. VARIANT gives settings; WRONG the ones the game does not keep to."""
+    memory, and a clock of ticks. VARIANT gives settings; WRONG the ones the game does not keep to. GUEST: the copy of a
+    guest, where the host's own fields stay as they were."""
 
     OPTIONS, ENGINE, POOL, DATA, SIZE = 0x1000, 0x3000, 0x4000, 0x5000, 0x8000
 
-    def __init__(self, engine, variant, players=2, teams=None, wrong=None):
+    def __init__(self, engine, variant, players=2, teams=None, wrong=None, guest=False):
+        self.guest = guest
         self.raw, self.tick, self.variant = bytearray(self.SIZE), 0, {0x0: 0, 0xa: 0, 0x10: 0, 0x11: 5, 0x12: 5}
         self.variant.update(variant)
         self.does = dict(self.variant)
@@ -6182,6 +6324,7 @@ class PlayedGame(object):
         self.names = {g.OPTIONS: 0x100, g.ENGINE: 0x104, g.PLAYERS: 0x108}
         self.put(self.POOL + g.POOL_DATA, "<I", self.DATA)
         self.put(self.OPTIONS + g.STATE_AT, "<I", g.SHARED)
+        self.put(self.OPTIONS + g.MODE_AT, "<b", g.GUEST if guest else 3)
         at = self.OPTIONS + measuring.VARIANT_AT
         self.put(at + measuring.ENGINE_AT, "<i", engine)
         for setting, value in self.variant.items():
@@ -6223,6 +6366,7 @@ class PlayedGame(object):
         self.put(self.ENGINE + g.ROUND_BEGAN, "<i", self.tick)
         self.number, self.began, self.waits = number, self.tick, {}
         self.put(self.ENGINE + g.GOING, "<i", 1)
+        self.put(self.ENGINE + g.ROUND_STATE, "<h", 1)
         for i in range(self.players):
             self.lives[i] = self.does[0x10] or -1
             self.put(self.player(i) + g.PLAYER_UNIT, "<i", 0x10 + i)
@@ -6253,7 +6397,8 @@ class PlayedGame(object):
     def dies(self, i, own=False, score=None):
         g = playing
         self.put(self.player(i) + g.PLAYER_UNIT, "<i", -1)
-        self.put(self.player(i) + g.PLAYER_DIED, "<i", self.tick - self.began)
+        if not self.guest:
+            self.put(self.player(i) + g.PLAYER_DIED, "<i", self.tick - self.began)
         self.waits[i] = max(self.does[0x11] + (self.does[0x12] if own else 0), 1) * 30
         self.put(self.player(i) + g.PLAYER_WAIT, "<i", self.waits[i])
         self.run(0.2)
@@ -6263,7 +6408,9 @@ class PlayedGame(object):
             self.put(self.ENGINE + g.SCORES + score * g.SCORE_SIZE, "<h", 1)
 
     def over(self, last=True):
-        self.put(self.ENGINE + playing.GOING, "<i", 2)
+        if not self.guest:
+            self.put(self.ENGINE + playing.GOING, "<i", 2)
+        self.put(self.ENGINE + playing.ROUND_STATE, "<h", 2)
         self.put(self.OPTIONS + playing.FINISH_FLAG, "<B", last)
         self.run(0.2)
 
@@ -6416,9 +6563,13 @@ def a_player_is_held_to_its_speed_and_rounds():
         assert not said("runs", 7, {0x60: 0}, 0.75, kept=kept) and not said("runs", 7, {0x60: 1}, kept=kept)
         assert said("runs", 7, {0x60: 2}, kept=kept) and said("runs", 7, {0x60: 0}, 1.5, kept=kept)
 
-        def shot(kept, takes, variant={}):
-            """{game hits 6}: the other player comes from ahead, and each press of the trigger takes TAKES of its shields."""
-            game = PlayedGame(2, {0x68: 0, 0x69: 0} | variant)
+        def shot(kept, takes, variant={}, carrier=None, wall=False):
+            """{game hits 6}: the other player comes from ahead, and each press of the trigger takes TAKES of its shields;
+            or each strike, when the CARRIER of a ball is the one that is asked (0). A WALL is between the two until the
+            player turns away once."""
+            game = PlayedGame(2 if carrier is None else 3, {0x68: 0, 0x69: 0, 0x2c: 1, 0x66: 0} | variant)
+            if carrier is not None:
+                game.put(game.ENGINE + g.THINGS, "<Iihxxii", 1, 0x12, -1, 0x10 + carrier, 0x710000 + carrier)
             headers, units, shield, lines = 0x7c00, 0x7000, 3.0, []
             game.names.update({m.OBJECTS: 0x110})
             game.put(0x110, "<I", 0x120)
@@ -6429,26 +6580,41 @@ def a_player_is_held_to_its_speed_and_rounds():
                 game.put(units + i * 0x400 + g.UNIT_PLACE, "<3f", 5.0 * i, 0.0, 0.0)
             probe = m.Probe(None, game.names.get, lambda mem: None)
             probe.mem, probe.tick, probe.kept = game, 0, kept
-            probe.pad_line = lambda text, pad=None: lines.append(text)
+            walked = set()
+
+            def pad_line(text, pad=None):
+                lines.append(text)
+                if text.startswith("stick") and not text.endswith(" 0 0"):
+                    walked.add(pad)
+                if not pad and re.match(r"stick right -?(0\.[4-9]|1)", text):
+                    away.append(probe.tick)
+            away = []
+            probe.pad_line = pad_line
             probe.control = lambda pad=None: (0x10, 0.0, 0.0, 0.0, 0.0, False)
             steps, wait, fired = g.kills(probe, 6, hits=True), lambda: True, 0
             for tick in range(1500):
                 probe.tick, probe.now = tick, tick / 30.0
-                far = max(5.0 - tick / 60.0, 1.5)       # (the two come together)
+                far = max(5.0 - tick / 60.0, 1.0 if carrier == 0 else 1.5)       # (the two come together)
                 game.put(units + 0x400 + g.UNIT_PLACE, "<3f", far, 0.0, 0.0)
-                presses = sum(line.startswith("down") for line in lines)
+                presses = sum(line.startswith("down") if carrier != 0 else line == "tap %s" % m.BUTTONS[4] for line in lines)
+                assert carrier != 0 or not any(line.startswith("down") for line in lines), lines
                 assert not presses or far < 3, far
-                shield, fired = shield - takes * (presses - fired), presses
+                shield, fired = shield - (0 if wall and not away else takes) * (presses - fired), presses
                 game.put(units + 0x400 + m.UNIT_LIFE, "<ff", 1.0, shield)
                 if wait():
                     try:
                         wait = next(steps)
                     except StopIteration:
                         break
+            assert (carrier == 0 or bool(away) == wall) and (1 in walked) == (carrier != 1), (away, walked)
             return m.wrongs(probe.results)
         kept = {}
-        assert not shot(kept, 0.08) and not shot(kept, 0.12, {0x68: 1}) and not shot(kept, 0.04, {0x69: 1}), kept
+        assert not shot(kept, 0.08) and not shot(kept, 0.08, wall=True) and not shot(kept, 0.12, {0x68: 1}) and not shot(kept, 0.04, {0x69: 1}), kept
         assert not shot(kept, 0.06, {0x68: 1, 0x69: 1}) and shot(kept, 0.08, {0x68: 1}) and shot(kept, 0.08, {0x69: 1})
+        # a carrier takes half as much with its type's setting, and its strikes take 1.5 times as much with the harm at 0
+        assert not shot(kept, 0.04, {0x66: 1}, carrier=1) and shot(kept, 0.08, {0x66: 1}, carrier=1)
+        assert not shot(kept, 0.08, {0x2c: 0}, carrier=1) and shot(kept, 0.04, carrier=1)
+        assert not shot(kept, 0.3, {0x2c: 0}, carrier=0) and not shot(kept, 0.2, carrier=0) and shot(kept, 0.3, carrier=0)
     finally:
         g.feet, g.player_at = feet, player_at
 
@@ -6546,6 +6712,205 @@ def a_walker_finds_its_way_round_a_wall():
 
 
 @check
+def a_tie_is_nobodys_and_settled_only_by_its_setting():
+    """A round of a game that goes on until one has won so many counts for nobody while two share the first place, and one
+    more follows; and the results' places are those of the source's lists of criteria, with setting 0xc and without."""
+    g = playing
+    with open(os.path.join(ROOT, "src", "game_engine_standings.cpp")) as f:
+        code = f.read()
+    lists = [[int(x, 0) for x in re.search(r"const byte %s\[\] = \{([^}]*)\}" % name, code).group(1).split(",")][:-1]
+             for name in ("g_459cec", "g_459cf8")]
+    # (the settled list goes on with the lives; what else it names counts only for players who left, and for teams)
+    assert lists[1][-3:] == [7, 8, 9] and [x for x in lists[1] if x not in lists[0]] == [15, 16, 17, 7, 8, 9], lists
+    with open(os.path.join(ROOT, "include", "globals.h")) as f:
+        assert "offsetof(s_mp_globals, scores) == 0x%x" % g.SCORE_TABLE in f.read()
+    assert (g.SCORES - g.SCORE_TABLE, g.SCORES + g.WINS - g.SCORE_TABLE) == (2 * 2, 9 * 2)      # (the criteria's words 2 and 9)
+    even, dead = [0] * g.SCORE_WORDS, [0] * g.SCORE_WORDS
+    dead[5] = 1
+    assert g.standings([even, dead], 0) == [0, 0] and g.standings([even, dead], 1) == [0, 1]
+    assert g.standings([dead, even, even], 1) == [2, 0, 0]
+    for settled, shown, right in ((0, [0, 0], True), (0, [0, 1], False), (1, [1, 0], True), (1, [0, 0], False)):
+        game = PlayedGame(2, {0xa: 50, 0xc: settled})
+        for n in (5, 6):        # (a life lost, by the player's own doing: what the game counts there)
+            game.put(game.ENGINE + g.SCORE_TABLE + g.SCORE_SIZE + 2 * n, "<h", 1)
+        game.run(50)
+        game.over()
+        assert g.judge_places(game.rules.games[-1], shown)[3] == right, (settled, shown)
+
+    def played(won, more=True, wrong=0):
+        """Three rounds: the first ends by the time with nobody ahead, then player 0 wins two; WON: what a tie gives."""
+        game = PlayedGame(2, {0xa: 50, 0x0: 4, 0x2: 1})
+        wins = 0
+        game.run(50)
+        if won:
+            wins += 1
+            game.put(game.ENGINE + g.SCORES + g.WINS, "<h", wins)
+        game.over(last=not more)
+        for n in range(1, (4 if not wrong else 3) - (1 if not won else 0)) if more else ():
+            game.put(game.ENGINE + g.SCORES, "<h", 0)
+            game.round(n)
+            game.run(5)
+            game.put(game.ENGINE + g.SCORES, "<h", 1)
+            wins += 1
+            game.put(game.ENGINE + g.SCORES + g.WINS, "<h", wins)
+            game.run(0.2)
+            game.over(last=wins == 2)
+            if wins == 2:
+                break
+        return game.wrongs("score" if more else "time")
+    assert played(False) == [], played(False)
+    assert "a tie" in played(True), played(True)
+    assert "a tie" in played(False, more=False), played(False, more=False)
+
+
+@check
+def a_game_of_two_copies_ends_the_same_on_both():
+    """The second copy's final scores are held to the first's, and one that has others is named; {session N} waits until the
+    session has so many machines and this copy its part in it, and gives up after two minutes."""
+    g, shared = playing, {}
+    probes = [measuring.Probe(None, None, None, shared=shared) for _ in range(2)]
+    rows = [(0, 0, 3, 1), (1, 1, 2, 0)]
+    game = {"rounds": [{"scores": rows}]}
+    assert g.same_end(probes[0], game) == []
+    assert [v[3] for v in g.same_end(probes[1], game)] == [True]
+    other = {"rounds": [{"scores": [(0, 0, 3, 1), (1, 1, 1, 0)]}]}
+    assert [v[3] for v in g.same_end(probes[0], other)] == [False]
+    assert g.same_end(probes[0], None) == []
+    for asked, members, hosts, comes, right in (("1 host", 1, True, 25.0, True), ("1 host", 1, False, 25.0, False),
+                                                ("2 guest", 2, False, 0.0, True), ("2", 1, True, 0.0, False), ("1", 1, False, 60.0, True)):
+        probe = measuring.Probe(None, None, None, members=lambda: {
+            "members": members if probe.now >= comes else 3, "players": members, "hosts": hosts, "leads": hosts})
+        name, second = "session " + asked, 0.0
+        while not probe.done(name) and second < 200:
+            second += 0.5
+            probe.look(None, None, second)
+        said, = probe.results[-1]["said"]
+        assert said[3] == right and (abs(second - comes) < 3 if right else 119 < second < 125), (asked, second, said)
+
+
+@check
+def a_guests_game_ends_by_what_a_guest_keeps():
+    """Only the host keeps the state it asks a round for and the tick of a death (game_engine_update_round_clock asks for the first only
+    where the copy is no guest): on a guest the end, the clock and a wait are read from what the game sends it."""
+    g = playing
+    source = " ".join(open(os.path.join(ROOT, "src", "game_engine_shared_rules.cpp"), errors="replace").read().split())
+    assert "if (first_mode == %d || globals->value_c04 == 1)" % g.GUEST in source
+    for guest in (False, True):
+        game = PlayedGame(2, {0x2: 1}, guest=guest)
+        game.run(8)
+        game.dies(1)
+        game.run(7)
+        game.dies(1, score=0)
+        game.over()
+        assert game.wrongs("score") == [], (guest, g.judge_end(game.rules.games[-1], "score"))
+        assert game.wrongs("time") and game.wrongs("menu")
+        waits = [d for d in game.rules.games[-1]["deaths"] if d["back"] is not None]
+        assert len(waits) == 1 and abs(waits[0]["back"] - waits[0]["tick"] - 150) <= 6, waits
+        game = PlayedGame(2, {0xa: 40}, guest=guest)
+        game.run(40)
+        game.over()
+        assert game.wrongs("time") == [] and game.wrongs("menu"), g.judge_end(game.rules.games[-1], "time")
+        game = PlayedGame(2, {0xa: 40}, guest=guest)
+        game.run(12)                    # (the host's pause screen ends it: no round is over)
+        game.put(game.OPTIONS + g.FINISH_FLAG, "<B", 1)
+        game.run(0.2)
+        assert game.wrongs("menu") == [] and game.wrongs("time"), g.judge_end(game.rules.games[-1], "menu")
+
+
+@check
+def a_program_that_stops_ends_its_path():
+    """The step {program stops} puts no press in the script: the runner ends that copy's program there, its path is good
+    wherever it was, and the other copy of the group goes on."""
+    steps = [{"line": n, "level": False, "press": True, "pad": 0, "button": "a-button", "screen": 0x9, "row": None,
+              "text": "+0 tap a-button", "stops": n == 2} for n in (1, 2)]
+    clock, lines = menus.ReadyClock(2), []
+    clock.begin("x", 0.0)
+    clock.begin("y", 0.0)
+    driver = menus.StepDriver("x", steps, {1: 0.0, 2: 10.0}, clock, 0, lines.append, 60.0, 0x9)
+    for i in range(1, 6000):
+        now = i / 100.0
+        driver.see(now, 0x9, None, i)
+        driver.poll(now, now, None)
+        if driver.over(now):
+            break
+    assert driver.stopped and "script asks" in driver.over(now) and now < 30, now
+    assert len(driver.made) == 2 and lines == ["+0 tap a-button\n"], (driver.made, lines)
+    assert clock.done == {"x"} and not clock.failed
+    ran = {"presses": [], "screens": [], "settings": {}, "reads known": True, "stop": "the run ended by signal 9 (run.log)",
+           "ended": {"stopped": True}, "measurements": ["the lobby: it ends here {program stops}"]}
+    assert not menus.path_faults(ran) and "1 of 1 measurements" in menus.path_faults(
+        dict(ran, measurements=ran["measurements"] + ["the results: right {page 3}"]))[0]
+    ways = [name for name in os.listdir(os.path.join(HERE, "scripts")) if name.startswith("end-link-") and any(
+        s.get("stops") for s in menus.ready_steps(PLAY, os.path.join(HERE, "scripts", name))[0])]
+    assert len(ways) == 6, ways
+
+
+@check
+def who_carries_a_thing_is_held_to_the_types_settings():
+    """The carriers' settings against the source (the speeds of the two types' v41, what the two v5 answer to), and
+    {game takes N} on a made-up level: the player goes to the ball, picks it up and keeps it."""
+    g, m = playing, measuring
+    bits = {}
+    for engines, name, own in (((g.CTF, g.ASSAULT), "ctf_assault", "c_game_engine_markers"), ((g.ODDBALL,), "team_ball_scoring", "c_ball_possession_engine")):
+        with open(os.path.join(ROOT, "src", name + ".cpp")) as f:
+            body = f.read().split("bool %s::v5(" % own)[1].split("\n}")[0]
+        asks = dict((int(kind), what) for kind, what in re.findall(r"type == (\d)\)\s*result = ([^;]*);", body))
+        bits.update((e, (int(re.search(r"bit(\d)", asks[1]).group(1)), int(re.search(r"bit(\d)", asks[3]).group(1)))) for e in engines)
+        assert asks[2].endswith("== 0"), asks
+    for engine, (speed, hides, harm, takes) in g.CARRIERS.items():
+        assert (m.FIELDS[hides], m.FIELDS[takes]) == (("bit", 0xf0, bits[engine][0]), ("bit", 0xf0, bits[engine][1])), engine
+        assert {speed, hides, harm, takes} <= set(m.OFFERED[engine]), engine
+    for name, way in (("game_engine_defaults", "c_ball_possession_engine::v41("), ("ctf_assault", "c_game_engine_markers::v41(")):
+        with open(os.path.join(ROOT, "src", name + ".cpp")) as f:
+            body = f.read().split(way)[1].split("\n}")[0]
+        assert [float(x) for x in re.findall(r"result = ([\d.]+)f;", body)] == [1.0] + [g.CARRIER_SPEEDS[n] for n in (1, 2, 0)], way
+    assert [g.may_take(*way) for way in ((3, -1, 0), (1, 0, 0), (1, 1, 0), (1, 8, 0), (9, 0, 0), (9, 1, 0), (9, 8, 1))] == [
+        True, False, True, True, True, False, True]
+
+    feet = g.feet
+    g.feet = lambda probe, pad=None: ({"ahead": ("left", 1), "turn": ("right", 0)}, {"actions": list(range(16)), "inverted": False})
+    try:
+        for hides, hidden, keeps, wrong in ((1, 0.8, True, []), (0, 0.0, True, []), (1, 0.0, True, ["the carrier's camouflage"]),
+                                            (0, 0.8, True, ["the carrier's camouflage"]), (0, 0.0, False, ["the carrier"])):
+            game = PlayedGame(3, {0x2b: 1, 0x64: hides})
+            headers, units, ball, sticks, yaw = 0x7c00, 0x7000, 0x7800, {"left": (0.0, 0.0), "right": (0.0, 0.0)}, [0.0]
+            game.names.update({m.OBJECTS: 0x110, m.MAP_GLOBALS: 0x114})
+            game.put(0x110, "<I", 0x120)
+            game.put(0x120 + g.POOL_DATA, "<I", headers)
+            for index, at in ((0x10, units), (0x11, units + 0x400), (0x12, ball)):
+                game.put(headers + index * m.HEADER_SIZE + 8, "<I", at)
+            for i in range(2):
+                game.put(units + i * 0x400 + m.UNIT_WEAPONS, "<4i", -1, -1, -1, -1)
+            game.put(ball + g.UNIT_PLACE, "<3f", 8.0, 1.0, 0.0)
+            game.put(game.ENGINE + g.THINGS, "<Iihxxii", 1, 0x12, -1, -1, -1)
+            at = [0.0, 0.0]
+            probe = m.Probe(None, game.names.get, None)
+
+            def line(text, pad=None):
+                words = text.split()
+                if words[0] == "stick":
+                    sticks[words[1]] = tuple(x if abs(x) >= 0.3 else 0.0 for x in map(float, words[2:4]))
+                elif words == ["down", m.BUTTONS[2]] and math.dist(at, (8.0, 1.0)) < 1.3:
+                    game.put(game.ENGINE + g.THINGS, "<Iihxxii", 1, 0x12, -1, 0x10, 0x710000)
+                    game.put(units + g.UNIT_CAMOUFLAGE, "<f", hidden)
+                    probe.until_drop = probe.tick + 90
+            probe.pad_line, probe.control, probe.until_drop = line, lambda pad=None: (1, yaw[0], 0.0, 0.0, 0.0, False), None
+            tick = 0
+            while not probe.done("game takes 5") and tick < 6000:
+                tick += 1
+                yaw[0] -= math.radians(5) * sticks["right"][0]
+                at = [at[0] + 0.07 * sticks["left"][1] * math.cos(yaw[0]), at[1] + 0.07 * sticks["left"][1] * math.sin(yaw[0])]
+                game.put(units + g.UNIT_PLACE, "<3f", at[0], at[1], 0.0)
+                if not keeps and probe.until_drop and tick >= probe.until_drop:
+                    game.put(game.ENGINE + g.THINGS, "<Iihxxii", 1, 0x12, -1, -1, -1)
+                probe.look(game, tick, tick / 30.0)
+            said = probe.results[-1]["said"]
+            assert [v[0] for v in said if not v[3]] == wrong and said[0][3] and tick < 1500, (hides, hidden, keeps, said, tick)
+    finally:
+        g.feet = feet
+
+
+@check
 def a_scenes_lines_are_held_to_the_profiles():
     """{campaign subtitles} on a made-up scene: lines are spoken, and drawn or not; one signed in player who wants them is
     enough, and the automatic choice goes by the languages."""
@@ -6624,6 +6989,9 @@ def a_campaigns_steps_are_held_to_its_saves():
         assert said([("saved",) + before + ("a",), ("resumed",) + after + ("a",)]) == ["resumed"], (before, after)
     assert said([("saved", 400, 200, "a"), ("resumed", 230, 200, "b")]) == ["resumed"]
     assert said([("saved", 400, 200, "a"), ("restarted", 1000, None, "a")]) == ["restarted"]
+    # another game played in between is not the one that was left
+    assert said([("saved", 400, 200, "a"), ("plays 2", 50, None, "b"), ("resumed", 230, 200, "a")]) == []
+    assert said([("saved", 400, 200, "a"), ("plays 2", 50, None, "b"), ("resumed", 230, 200, "b")]) == ["resumed"]
 
 
 @check
@@ -6664,6 +7032,118 @@ def a_scene_is_skipped_only_when_the_level_goes_back():
         return not m.wrongs(probe.results)
     assert skips(takes=1) and skips(takes=4) and skips(takes=3, next_level=True)
     assert not skips() and not skips(ends=3000) and not skips(scene=False)
+
+
+@check
+def a_measurement_waits_for_its_game():
+    """A step that measures a player can come while the lobby still counts down: it waits for the game and a living player,
+    and says after two minutes that none came."""
+    g, m = playing, measuring
+    for comes, late in ((True, 40.0), (False, 125.0)):
+        game = PlayedGame(2, {})
+        for i in (0, 1):
+            game.put(game.player(i) + g.PLAYER_UNIT, "<i", -1)
+        probe = m.Probe(None, game.names.get, lambda mem: None)
+        probe.mem, probe.now, probe.tick = game, 0.0, 100
+        steps, ran = g.steps(probe, "game runs 5"), []
+        runs, g.runs = g.runs, lambda probe, seconds: ran.append((probe.now, seconds)) or iter(())
+        try:
+            wait = next(steps)
+            while not wait():
+                assert not ran
+                probe.now += 0.5
+                if comes and probe.now >= late:
+                    game.put(game.player(0) + g.PLAYER_UNIT, "<i", 0x10)
+            assert list(steps) == [] and abs(probe.now - (late if comes else 120)) < 1, probe.now
+        finally:
+            g.runs = runs
+        assert ran == ([(late, 5)] if comes else []) and bool(m.wrongs(probe.results)) != comes
+
+
+@check
+def a_checkpoint_is_the_levels_own_new_save():
+    """{campaign checkpoint} on a made-up level: the player walks until the level makes a save of its own; the one that was
+    there before, one with a tick the level has not reached and none at all are not it."""
+    g, m = playing, measuring
+
+    def walks(made=None, before=None, most=400.0, scene=None):
+        game = PlayedGame(2, {})
+        store = game.names[g.STORE] = game.SIZE
+        game.raw += bytes(0x3000)
+        game.put(game.OPTIONS + g.STATE_AT, "<I", g.CAMPAIGN)
+        game.put(game.OPTIONS + g.MAP_NAME, "<4s", b"a")
+        game.put(store + g.STORE_SAVED, "<B", before is not None)
+        game.put(store + g.STORE_TIME, "<i", before or 0)
+        lines = []
+        probe = m.Probe(None, game.names.get, lambda mem: None)
+        probe.mem, probe.now, probe.tick, probe.pad_line = game, 0.0, 1000, lines.append
+        if scene is not None:
+            probe.kept["scene"] = zlib.crc32(b"a"), scene
+        for wait in g.campaign_steps(probe, "checkpoint"):
+            while not wait():
+                probe.now += 0.1
+                probe.tick += 3
+                assert probe.now < most
+                if made and probe.tick >= made[0]:
+                    game.put(store + g.STORE_SAVED, "<B", 1)
+                    game.put(store + g.STORE_TIME, "<i", made[1])
+        assert lines[-2:] == ["stick left 0 0", "stick right 0 0"], lines[-2:]
+        return not m.wrongs(probe.results), probe.kept["save"]
+    kept, g.feet = g.feet, lambda probe, pad=None: ({"ahead": ("left", 1), "turn": ("right", 0)}, {"actions": [0] * 8, "inverted": 0})
+    try:
+        assert walks((1600, 1590)) == (True, 1590) and walks((1600, 1590), before=200) == (True, 1590)
+        assert walks() == (False, 0) and walks(before=200) == (False, 200)
+        assert not walks((1600, 90000))[0]
+        # (a save made between the opening scene and this step counts, the one the scene began with does not)
+        assert walks(before=990, scene=30) == (True, 990) and walks(before=30, scene=30) == (False, 30)
+    finally:
+        g.feet = kept
+
+
+@check
+def a_walk_goes_on_past_edges_and_walls():
+    """explores() on a made-up piece of ground, 16 across: straight on the player falls off it, and is back in its middle a
+    second later with the level's ticks as they were; the way off it is over a bridge on another side."""
+    g, m, place = playing, measuring, [0.0, 0.0, 0.0]
+    does, falls, dead = {"left": (0.0, 0.0), "right": (0.0, 0.0)}, [], 0
+    memory = PlayedGame(2, {})
+    probe = m.Probe(None, memory.names.get, lambda mem: None)
+    view = [0.0]
+
+    def pad_line(text):
+        words = text.split()
+        if words[0] == "stick":
+            does[words[1]] = float(words[2]), float(words[3])
+    probe.mem, probe.now, probe.tick, probe.pad_line = memory, 0.0, 1000, pad_line
+    probe.control = lambda pad=None: (-1 if dead else 7, view[0], 0.0, 0.0, 0.0, False)
+    kept = g.feet, g.Level
+    g.feet = lambda probe, pad=None: ({"ahead": ("left", 1), "turn": ("right", 0)}, {"actions": [0] * 8, "inverted": 0})
+    g.Level = lambda probe: type("Ground", (), {"object": staticmethod(lambda index: 0x7000 if index != -1 else None)})
+    try:
+        for wait in g.explores(probe, lambda: place[0] < -11, 220.0):
+            while not wait():
+                probe.now, probe.tick = probe.now + 0.1, probe.tick + 3
+                bridge = place[0] < 0 and abs(place[1]) < 3
+                if dead:
+                    dead -= 1
+                    if not dead:
+                        place[:], view[0], probe.tick = [0.0, 0.0, 0.0], 0.0, 1000
+                elif max(abs(place[0]), abs(place[1])) > 8 and not bridge:
+                    place[2] -= 1.5
+                    if place[2] < -12:
+                        falls.append(probe.now)
+                        dead = 10
+                else:
+                    view[0] -= does["right"][0] * 0.25
+                    ahead = does["left"][1] * 0.3
+                    if not (3 < place[1] < 5 and abs(place[0]) < 2):          # (a wall that holds it)
+                        place[0] += ahead * math.cos(view[0])
+                    place[1] += ahead * math.sin(view[0]) * (0 if 3 < place[1] < 3.5 and math.sin(view[0]) > 0 and abs(place[0]) < 2 else 1)
+                memory.put(0x7000 + g.UNIT_PLACE, "<3f", *place)
+    finally:
+        g.feet, g.Level = kept
+    assert place[0] < -11 and falls and does == {"left": (0.0, 0.0), "right": (0.0, 0.0)}, (place, falls, does)
+    print("    over the bridge after %.0f s and %d falls" % (probe.now, len(falls)))
 
 
 @check
