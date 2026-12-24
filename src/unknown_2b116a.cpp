@@ -5,6 +5,7 @@
 #include "material_records_storage.h"
 #include "visibility_storage.h"
 #include "unknown_11c920.h"
+#include "real_to_long.h"
 #include <xtl.h>
 #include "globals.h"
 #include "screen_widgets.h"
@@ -282,17 +283,6 @@ void c_class_2b01eb::v4(long frame)
 void function_235f31(s_sprite_element *element, s_float_rect const *from, point2f const *split, dword color, short mode);
 s_type_7ba8e9 *function_2b0b19(s_widget_view_2b0a *widget);
 
-PRIVATE __forceinline long bitmap_channel_round_2b(real value)
-{
-    long result;
-    __asm
-    {
-        fld value
-        fistp result
-    }
-    return result;
-}
-
 // @retail 0x2b0565
 void __stdcall function_2b0565(c_class_2b01eb *widget, long frame)
 {
@@ -303,10 +293,10 @@ void __stdcall function_2b0565(c_class_2b01eb *widget, long frame)
     if (*(long *)((byte *)widget->definition + 0x1c) != NONE)
     {
         long mode = 0;
-        dword color = bitmap_channel_round_2b(alpha * 255.0f);
-        color = (color << 8) | bitmap_channel_round_2b(widget->color.red * 255.0f);
-        color = (color << 8) | bitmap_channel_round_2b(widget->color.green * 255.0f);
-        color = (color << 8) | bitmap_channel_round_2b(widget->color.blue * 255.0f);
+        dword color = real_to_long(alpha * 255.0f);
+        color = (color << 8) | real_to_long(widget->color.red * 255.0f);
+        color = (color << 8) | real_to_long(widget->color.green * 255.0f);
+        color = (color << 8) | real_to_long(widget->color.blue * 255.0f);
         s_type_7ba8e9 *bitmap = function_2b0b19((s_widget_view_2b0a *)widget);
         s_float_rect source;
         source.x0 = source.y0 = 0.0f;
@@ -836,13 +826,12 @@ void c_campaign_options_list::v3()
 			s_screen_parameters parameters;
 			c_campaign_options_screen *screen;
 
-			long difficulty = *(short volatile *)&header.difficulty;
+			long difficulty = header.difficulty;
 			long level = header.level;
 			g_54e7c0 = 1;
 			g_54e7c4 = level;
 			function_148d42(difficulty);
-			/* retail stores this flag before it reads user_flags, and fills field_c just before the call */
-			*(bool volatile *)&g_54e7cc = true;
+			g_54d598.m1234 = true;
 			parameters.field_c = 0;
 			function_149f49((s_message *)&parameters, 0, 0, user_flags, 5, 4, (long)function_2b1467);
 			screen = (c_campaign_options_screen *)parameters.load(&parameters);
@@ -3296,7 +3285,7 @@ void c_playlist_listing_screen::v3()
 		{
 			long candidate = item->index;
 			bool valid = candidate != NONE;
-			volatile long index = candidate;
+			long index = candidate;
 
 			if (valid)
 			{
@@ -5071,9 +5060,9 @@ void c_potential_squad_leader_player_list::v20(c_class_1a2c81 *widget, long inde
 	{
 		s_squad_leader_datum *datum = &((s_squad_leader_datum *)data->data)[widget_item(widget)->value70 & 0xffff];
 
-		if (function_19a951(*(long volatile *)&datum->player_index))
+		if (function_19a951(datum->player_index))
 		{
-			word *name = (word *)function_19aaa5(*(long volatile *)&datum->player_index);
+			word *name = (word *)function_19aaa5(datum->player_index);
 
 			text->function_22f52e()->set_text(name);
 		}
@@ -5626,7 +5615,7 @@ void __stdcall function_2395dc(XONLINE_FRIEND *friend_, long controller_index, l
 // @retail 0x2b8497
 void c_potential_squad_leader_player_list::handle_item(s_controller_reference **controller, long *item)
 {
-    s_list_item_value volatile *entry = (s_list_item_value *)record_pool_lookup(data, *item);
+    s_list_item_value *entry = (s_list_item_value *)record_pool_lookup(data, *item);
     if (entry && function_19a951(entry->value))
     {
         if (!function_19a179(entry->value))
@@ -6156,12 +6145,7 @@ void c_class_2b01eb::v3()
   {
    real progress = value84 < 0.0f ? 0.0f : value84 > 1.0f ? 1.0f : value84;
    real width = (real)(*(short *)((byte *)block + 0x28) - block->x) * progress;
-   long rounded_width;
-   __asm {
-    fld width
-    fistp rounded_width
-   }
-   bounds.right = bounds.left + (short)rounded_width;
+   bounds.right = bounds.left + (short)real_to_long(width);
   }
   else if (block->tag_index != NONE)
   {

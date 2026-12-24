@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
 #include "unknown_11c920.h"
+#include "real_to_long.h"
 #include "globals.h"
 #include "unknown_0259d0.h"
 #include "unknown_0259a0.h"
@@ -133,14 +134,7 @@ void function_293b30(long arg_0)
 						else
 						{
 							local_8->field_10++;
-							real local_9 = (real)g_510c54->field_2_3 * 3.0f;
-							long local_10;
-							__asm
-							{
-								fld local_9
-								fistp local_10
-							}
-							if (local_8->field_10 > local_10)
+							if (local_8->field_10 > real_to_long((real)g_510c54->field_2_3 * 3.0f))
 								local_8->field_c = true;
 						}
 					}

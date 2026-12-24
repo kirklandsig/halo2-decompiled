@@ -89,20 +89,15 @@ public:
 	long m_route_count;
 	s_link_route m_routes[MAXIMUM_LINK_ROUTES];
 	long m_unknown224;
-	s_network_statistics m_statistics[4];
+	s_network_statistics m_payload_sent;
+	s_network_statistics m_payload_received;
+	s_network_statistics m_wire_sent;
+	s_network_statistics m_wire_received;
 };
 
 // @retail 0x81310
 c_class_93590::c_class_93590()
 {
-	m_statistics[0].rate_scale = 0.0f;
-	for (long i = 0; i < 4; i++)
-	{
-		m_statistics[i].interval = 0;
-		m_statistics[i].period = 0;
-		if (i)
-			m_statistics[i].rate_scale = 0.0f;
-	}
 	m_initialized = false;
 	m_sequence = 0;
 	m_open = false;
@@ -255,10 +250,10 @@ bool network_link_open(c_class_93590 *link)
 // @retail 0x92a90
 bool network_link_initialize(c_class_93590 *link)
 {
-	network_statistics_initialize(&link->m_statistics[0], 2000);
-	network_statistics_initialize(&link->m_statistics[1], 2000);
-	network_statistics_initialize(&link->m_statistics[2], 2000);
-	network_statistics_initialize(&link->m_statistics[3], 2000);
+	network_statistics_initialize(&link->m_payload_sent, 2000);
+	network_statistics_initialize(&link->m_payload_received, 2000);
+	network_statistics_initialize(&link->m_wire_sent, 2000);
+	network_statistics_initialize(&link->m_wire_received, 2000);
 	network_link_open(link);
 	link->m_initialized = true;
 	return true;
@@ -520,8 +515,8 @@ void network_link_send_packet(c_class_93590 *link, s_link_packet const *packet)
 	link->function_93590(packet, &size, buffer, sizeof(buffer));
 	if (!function_x31493c(&packet->address))
 	{
-		network_statistics_add(&link->m_statistics[0], packet->payload_size);
-		network_statistics_add(&link->m_statistics[2], network_link_packet_size(packet));
+		network_statistics_add(&link->m_payload_sent, packet->payload_size);
+		network_statistics_add(&link->m_wire_sent, network_link_packet_size(packet));
 	}
 	if (size <= 0x518 && size > 0)
 		network_link_send_to(link, packet->type, &packet->address, size, buffer);
@@ -619,8 +614,8 @@ void network_link_receive_packet(c_class_93590 *link, s_link_packet const *packe
 	long packet_size = network_link_packet_size(packet);
 	if (!function_x31493c(&packet->address))
 	{
-		network_statistics_add(&link->m_statistics[1], packet->payload_size);
-		network_statistics_add(&link->m_statistics[3], packet_size);
+		network_statistics_add(&link->m_payload_received, packet->payload_size);
+		network_statistics_add(&link->m_wire_received, packet_size);
 	}
 	if (packet->type > 2)
 	{

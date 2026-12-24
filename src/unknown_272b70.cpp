@@ -563,14 +563,7 @@ void function_2739d0(long ai_index, bool flag)
 /* the same as unknown_29f5b0.cpp's game_seconds_to_ticks_round */
 inline long ai_seconds_to_ticks_round(real seconds)
 {
-	real ticks_real = (real)g_510c54->field_2_3 * seconds;
-	long ticks;
-	__asm
-	{
-		fld ticks_real
-		fistp ticks
-	}
-	return ticks;
+	return real_to_long((real)g_510c54->field_2_3 * seconds);
 }
 
 /* the clumps (g_502420, 0x50 bytes), their props (g_50241c, 0xc4 bytes) and
@@ -2673,14 +2666,7 @@ short function_276160(long ai_index, long arg_80f1d4)
 				duration = seconds;
 		}
 	}
-	real ticks_real = duration * 30.0f;
-	long ticks;
-	__asm
-	{
-		fld ticks_real
-		fistp ticks
-	}
-	return (short)ticks;
+	return (short)real_to_long(duration * 30.0f);
 }
 
 /* the actor's prop references (g_502418, 0x3c bytes each), chained from the
@@ -2806,14 +2792,7 @@ short function_2761d0(long ai_index, long arg_80f1d4)
 			}
 		}
 	}
-	real ticks_real = duration * 30.0f;
-	long ticks;
-	__asm
-	{
-		fld ticks_real
-		fistp ticks
-	}
-	return (short)ticks;
+	return (short)real_to_long(duration * 30.0f);
 }
 
 /* the players (g_4e8c24), 0x21c bytes each */
@@ -3399,14 +3378,7 @@ void __stdcall function_2772b0(long animation_graph_index, long animation_name, 
 		{
 			real animation_ticks = function_11b6b0(actor->unit_index);
 			real scaled_ticks = animation_ticks * scale;
-			real ticks_real = (real)g_510c54->field_2_3 * scaled_ticks;
-			long ticks;
-			__asm
-			{
-				fld ticks_real
-				fistp ticks
-			}
-			duration = (real)ticks;
+			duration = (real)real_to_long((real)g_510c54->field_2_3 * scaled_ticks);
 		}
 		script->type = 0;
 		script->value8 = duration;

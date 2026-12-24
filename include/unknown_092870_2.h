@@ -24,6 +24,13 @@ static inline void network_traffic_clear(s_network_traffic *traffic)
    NUMBER_OF_STATISTICS_SAMPLES periods */
 struct s_network_statistics
 {
+	s_network_statistics()
+	{
+		interval = 0;
+		period = 0;
+		rate_scale = 0.0f;
+	}
+
 	unsigned __int64 packets;
 	unsigned __int64 bytes;
 	dword period_start;
@@ -36,15 +43,6 @@ struct s_network_statistics
 	s_network_traffic total;
 	long unknownd4;
 };
-
-/* clears the rate fields as retail's default constructor does for s_network_statistics
-   members (0x81310, 0x81440) */
-static inline void network_statistics_clear_rates(s_network_statistics *statistics)
-{
-	statistics->interval = 0;
-	statistics->period = 0;
-	statistics->rate_scale = 0.0f;
-}
 
 void network_statistics_initialize(s_network_statistics *statistics, long interval);
 void network_statistics_update(s_network_statistics *statistics);

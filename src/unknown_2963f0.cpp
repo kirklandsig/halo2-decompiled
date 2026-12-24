@@ -289,17 +289,6 @@ struct s_2959c1
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra);
 void function_295bd0(bool prefer_selected);
 
-__forceinline long function_295a34(real arg_0)
-{
-	long local_0;
-	__asm
-	{
-		fld arg_0
-		fistp local_0
-	}
-	return local_0;
-}
-
 // @retail 0x2959c0
 void function_2959c0()
 {
@@ -315,7 +304,7 @@ void function_2959c0()
 			((s_295970_state *)g_5047f4)->field02 = 5000;
 		if (((s_295970_state *)g_5047f4)->field0c != NONE)
 		{
-			long timeout = function_295a34(g_510c54->field_2_3 * 10.0f);
+			long timeout = real_to_long(g_510c54->field_2_3 * 10.0f);
 
 			if (game_time - ((s_295970_state *)g_5047f4)->field0c > timeout)
 			{
@@ -348,9 +337,9 @@ void function_2959c0()
 			function_295bd0(false);
 			goto reset;
 		case 1:
-			if (((s_295970_state *)g_5047f4)->field02 > function_295a34(g_510c54->field_2_3 * limits[2]) ||
-				((s_295970_state *)g_5047f4)->field04 > function_295a34(g_510c54->field_2_3 * limits[1]) ||
-				(((s_295970_state *)g_5047f4)->field10 && ((s_295970_state *)g_5047f4)->field04 > function_295a34(g_510c54->field_2_3 * limits[0])))
+			if (((s_295970_state *)g_5047f4)->field02 > real_to_long(g_510c54->field_2_3 * limits[2]) ||
+				((s_295970_state *)g_5047f4)->field04 > real_to_long(g_510c54->field_2_3 * limits[1]) ||
+				(((s_295970_state *)g_5047f4)->field10 && ((s_295970_state *)g_5047f4)->field04 > real_to_long(g_510c54->field_2_3 * limits[0])))
 			{
 				mode = 0;
 				function_295bd0(true);
@@ -477,17 +466,6 @@ __forceinline s_295bd0_flags *flags_295bd0(long actor_index)
 	return NULL;
 }
 
-__forceinline long ticks_295bd0(real value)
-{
-	long result;
-	__asm
-	{
-		fld value
-		fistp result
-	}
-	return result;
-}
-
 __forceinline short find_295bd0(real const *scores, real value)
 {
 	for (short i = 0; i < 3; i++)
@@ -582,7 +560,7 @@ void function_295bd0(bool prefer_selected)
 			real time = (real)(*seed >> 16) * (1.f / 65535.f);
 			time *= 1.3f;
 			time += 0.2f;
-			state->counts[i] = (short)ticks_295bd0(time * clock->field_2_3);
+			state->counts[i] = (short)real_to_long(time * clock->field_2_3);
 			state->indices[i] = indices[i];
 		}
 	}

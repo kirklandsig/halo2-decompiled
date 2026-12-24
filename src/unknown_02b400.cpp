@@ -115,14 +115,13 @@ bool function_2f970(s_2f970_view const *view, real *out)
     g_4ba019 = view->crop || view->offset;
     if (g_4e0350)
         g_4ba019 |= *(short *)((byte *)g_4e0350 + 0x10) == 2;
-    bool const volatile *crop = &view->crop;
-    if (*crop)
+    if (view->crop)
     {
         real width = out[1] - out[0];
-        real height = *(real const volatile *)&out[3] - out[2];
         real new_width = view->crop_scale * width;
-        real new_height = view->crop_scale * height;
         real x = ((view->center_x + 1.0f) * 0.5f) * width + out[0];
+        real height = out[3] - out[2];
+        real new_height = view->crop_scale * height;
         real y = ((view->center_y + 1.0f) * 0.5f) * height + out[2];
         out[0] = x - new_width * 0.5f;
         out[1] = new_width * 0.5f + x;
@@ -132,13 +131,11 @@ bool function_2f970(s_2f970_view const *view, real *out)
     else if (view->offset)
     {
         real x = (real)((out[1] - out[0]) * (1.0f / 640.0f)) * view->offset_x;
-        real y = (real)((*(real const volatile *)&out[3] - out[2]) * (1.0f / 480.0f)) * view->offset_y;
+        real y = (real)((out[3] - out[2]) * (1.0f / 480.0f)) * view->offset_y;
         out[0] += x;
-        real right = out[1] + x;
-        real const &right_result = right;
+        out[1] += x;
         out[2] -= y;
         out[3] -= y;
-        out[1] = right_result;
     }
     return true;
 }

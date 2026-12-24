@@ -980,8 +980,6 @@ void __stdcall function_b8ee0(long parent_index, long marker_name, long object_i
 // @retail 0x10cec0
 void function_10cec0(long weapon_index, long unit_index, long parent_marker_name, long marker_name)
 {
-    (void)&parent_marker_name;
-    (void)&marker_name;
     function_10cdf0(weapon_index);
     function_b8ee0(unit_index, parent_marker_name, weapon_index, marker_name);
     byte *unit = (byte *)ITEM_GET(unit_index);

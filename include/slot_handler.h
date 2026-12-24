@@ -142,18 +142,7 @@ static inline real slot_random_range(real lower, real upper)
 	return lower + (upper - lower) * slot_random();
 }
 
-/* rounds as the x87 does (unknown_0259d0's fld/fistp idiom) */
-static __forceinline long real_to_long(real value)
-{
-	long result;
-
-	__asm
-	{
-		fld value
-		fistp result
-	}
-	return result;
-}
+#include "real_to_long.h"
 
 /* unknown_023540.cpp */
 real magnitude3d(vector3f const *v);

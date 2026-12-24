@@ -947,7 +947,6 @@ local_0:
 	return true;
 }
 
-#pragma inline_depth(0)
 // @retail 0x6dcc0
 bool c_session_client::function_06dcc0(s_session_remote *remote)
 {
@@ -962,7 +961,6 @@ bool c_session_client::function_06dcc0(s_session_remote *remote)
 	}
 	return result;
 }
-#pragma inline_depth(255)
 
 // @retail 0x70160
 long function_70160(c_class_58d20 *session)
@@ -1047,13 +1045,6 @@ long __stdcall function_73b10(long a, long b);
 void function_73bc0(const s_session_id *session_id, const s_session_id *round_key,
 	__int64 arg_2, bool free_for_all);
 
-#pragma inline_depth(0)
-PRIVATE __forceinline __int64 function_72170(c_class_58d20 *arg_0)
-{
-	return arg_0->get_values_4da0();
-}
-#pragma inline_depth(255)
-
 PRIVATE __forceinline bool function_72170(s_session_id arg_0, s_session_id arg_1)
 {
 	return *(__int64 *)&arg_0 != *(__int64 *)&arg_1;
@@ -1080,7 +1071,7 @@ void function_72170(c_session_state_matchmaking *state)
 				const s_session_id *id = NULL;
 				if (session->state && session->flag24)
 					id = (const s_session_id *)&session->unknown1c;
-				function_73bc0(id, &key, function_72170(session), free_for_all);
+				function_73bc0(id, &key, session->get_values_4da0(), free_for_all);
 			}
 		}
 		else if (g_510518)

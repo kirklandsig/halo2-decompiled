@@ -71,7 +71,6 @@ void function_26def0(long actor_index, long owner_index)
 // @retail 0x26d3f0
 long function_26d3f0(long object_index, short type)
 {
-	long const volatile *object_reference = &object_index;
 	long result = NONE;
 	long location_index = NONE;
 	s_type_c3b527 location;
@@ -86,9 +85,9 @@ long function_26d3f0(long object_index, short type)
 			record->owner = object_index;
 			record->count = 0;
 			record->users = 0;
-			*(volatile short *)&record->type = type;
-			record->active[0] = 0;
-			function_b9fc0(*object_reference, &forward, &up);
+			record->type = type;
+			memset(record->active, 0, sizeof(record->active));
+			function_b9fc0(object_index, &forward, &up);
 			record->point = location;
 			record->location_index = location_index;
 			record->up = up;
@@ -536,48 +535,46 @@ long function_26d570(long object_index)
 // @retail 0x26dde0
 void __stdcall function_26dde0(long actor_index)
 {
- long const *input_reference = &actor_index;
- byte *actor = g_4f55f0->data + (actor_index & 0xffff) * 0x888;
- long owner = *(long *)(actor + 0x3f8);
- if (owner != NONE)
- {
-  if (*(long *)(actor + 0x26c) != NONE)
-  {
-   function_26def0(actor_index, NONE);
-   return;
-  }
-  bool has_record = *(long *)(actor + 0x3f4) != NONE;
-  bool valid = function_26df40(*input_reference, owner, has_record);
-  if (valid)
-  {
-   long record_index = *(long *)(actor + 0x3f4);
-   *(short *)(actor + 0x3fc) = 0;
-   if (record_index == NONE)
-   {
-    record_index = function_26db50(*(long volatile *)(actor + 0x3f8), 0);
-    if (record_index == NONE)
-     record_index = function_26d570(*(long volatile *)(actor + 0x3f8));
-    if (record_index != NONE)
-    {
-     function_26dbd0(record_index, actor_index);
-     *(short *)(actor + 0x2c) += g_510c54->field_2_3 * 8;
-    }
-    else
-     goto failure;
-   }
-   else
-    valid = function_26dc90(record_index);
-   if (valid)
-    return;
-  }
- failure:
-  if (*(long *)(actor + 0x3f4) != NONE)
-   function_26dc20(actor_index);
-  ++*(short *)(actor + 0x3fc);
-  if ((real)*(short *)(actor + 0x3fc) * g_510c54->rate > 5.0f)
-  {
-   function_26def0(actor_index, NONE);
-   *(short *)(actor + 0x2c) = 0;
-  }
- }
+	s_location_record_actor_view *actor = (s_location_record_actor_view *)(g_4f55f0->data + (actor_index & 0xffff) * sizeof(s_location_record_actor_view));
+	if (actor->owner_index != NONE)
+	{
+		if (*(long *)((byte *)actor + 0x26c) != NONE)
+		{
+			function_26def0(actor_index, NONE);
+			return;
+		}
+		bool has_record = actor->record_index != NONE;
+		bool valid = function_26df40(actor_index, actor->owner_index, has_record);
+		if (valid)
+		{
+			long record_index = actor->record_index;
+			actor->update_count = 0;
+			if (record_index == NONE)
+			{
+				record_index = function_26db50(actor->owner_index, 0);
+				if (record_index == NONE)
+					record_index = function_26d570(*(long volatile *)&actor->owner_index);
+				if (record_index != NONE)
+				{
+					function_26dbd0(record_index, actor_index);
+					*(short *)((byte *)actor + 0x2c) += g_510c54->field_2_3 * 8;
+				}
+				else
+					goto failure;
+			}
+			else
+				valid = function_26dc90(record_index);
+			if (valid)
+				return;
+		}
+	failure:
+		if (actor->record_index != NONE)
+			function_26dc20(actor_index);
+		++actor->update_count;
+		if ((real)actor->update_count * g_510c54->rate > 5.0f)
+		{
+			function_26def0(actor_index, NONE);
+			*(short *)((byte *)actor + 0x2c) = 0;
+		}
+	}
 }
