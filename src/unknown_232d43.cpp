@@ -16,6 +16,7 @@
 #include <string.h>
 #include "data_array.h"
 #include "globals.h"
+#include "slot_handler.h"
 #include "screen_widgets.h"
 #include "unknown_19b510.h"
 #include "unknown_19b516.h"
@@ -1614,8 +1615,6 @@ void c_postgame_statistics_screen::v23(void *window)
 		else
 		{
 			long fade = elapsed - 2000;
-			real alpha;
-			long value;
 
 			if (fade < 0)
 			{
@@ -1625,13 +1624,7 @@ void c_postgame_statistics_screen::v23(void *window)
 			{
 				fade = 2000;
 			}
-			alpha = (1.0f - (real)fade * 0.0005f) * 255.0f;
-			__asm
-			{
-				fld alpha
-				fistp value
-			}
-			color = value << 24;
+			color = real_to_long((1.0f - (real)fade * 0.0005f) * 255.0f) << 24;
 		}
 		((c_render_window *)window)->function_147cdb(color);
 	}

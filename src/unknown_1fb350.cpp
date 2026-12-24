@@ -4,6 +4,7 @@
 
 #include "unknown_11c920.h"
 #include "globals.h"
+#include "slot_handler.h"
 #include "data_array.h"
 #include "data_slot_walk.h"
 #include "data_iterator.h"
@@ -114,14 +115,7 @@ long recorded_animation_get_frames(long object_index)
 	if (animation && animation->object_index == object_index)
 	{
 		frames = (real)animation->ticks * g_510c54->rate * 30.0f;
-
-		long local_0;
-		__asm
-		{
-			fld frames
-			fistp local_0
-		}
-		result = local_0;
+		result = real_to_long(frames);
 	}
 
 	return result;

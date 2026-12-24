@@ -86,14 +86,7 @@ void function_20f5a0(s_audio_priority_record *current, s_audio_priority_record c
 			 (previous->forced || current->priority <= previous->priority || !close) &&
 			 (previous->forced || current->priority != previous->priority || !close || current->parent == NONE || previous->parent != NONE)))
 		{
-			real seconds = g_510c54->field_2_3 * 0.2f;
-			long delay;
-			__asm
-			{
-				fld seconds
-				fistp delay
-			}
-			current->time = previous->time + previous->duration + delay;
+			current->time = previous->time + previous->duration + real_to_long(g_510c54->field_2_3 * 0.2f);
 		}
 	}
 }
@@ -200,7 +193,6 @@ long function_20f960(long index, s_audio_priority_table *table, bool *expired)
 // @retail 0x20f1a0
 real function_20f1a0(long object_index, short type)
 {
-	(void)&type;
 	real result = 1.0f;
 	s_audio_priority_table *table = audio_priority_table();
 	if (table)
@@ -419,14 +411,7 @@ void function_20fda0(long node_index);
 
 PRIVATE inline long audio_queue_delay(void)
 {
-	real seconds = (real)g_510c54->field_2_3 * 0.2f;
-	long ticks;
-	__asm
-	{
-		fld seconds
-		fistp ticks
-	}
-	return ticks;
+	return real_to_long((real)g_510c54->field_2_3 * 0.2f);
 }
 
 // @retail 0x20f6a0
@@ -752,7 +737,6 @@ struct s_node_matrix_object
 	short nodes_offset;
 };
 
-#pragma inline_depth(0)
 // @retail 0x2104b0
 bool function_2104b0(short output_index, point3f const *point, point3f *out)
 {
@@ -793,7 +777,6 @@ bool function_2104b0(short output_index, point3f const *point, point3f *out)
 
 	return success;
 }
-#pragma inline_depth(255)
 
 // @retail 0x210850
 point3f *function_210850(s_type_c3b527 const *point, point3f *out)
@@ -981,7 +964,6 @@ struct s_cell_effect_tag
 // @retail 0x211b70
 void function_211b70(short index, real const *position, byte flags, vector3f *out)
 {
-	(void)&position;
 	byte const *flags_reference = &flags;
 	byte mode = *flags_reference;
 	if (index >= 0 && index < g_4f93bc.cell_count)
@@ -1016,8 +998,6 @@ void function_211b70(short index, real const *position, byte flags, vector3f *ou
 // @retail 0x211b30
 bool function_211b30(byte const *location, real const *position, byte flags, vector3f *out)
 {
-	(void)&position;
-	(void)&flags;
 	short index = NONE;
 	short cluster = *(short const *)(location + 4);
 	if (cluster != NONE)
@@ -1581,7 +1561,6 @@ static inline real node_point_magnitude3d(vector3f const *v)
 	return (real)sqrt(v->j * v->j + (v->i * v->i + v->k * v->k));
 }
 
-#pragma inline_depth(0)
 // @retail 0x2105b0
 bool function_2105b0(short output_index, vector3f const *vector, vector3f *out)
 {
@@ -1622,7 +1601,6 @@ bool function_2105b0(short output_index, vector3f const *vector, vector3f *out)
 
 	return success;
 }
-#pragma inline_depth(255)
 
 // @retail 0x210690
 bool function_210690(short output_index, point3f const *point, point3f *out)
@@ -1937,22 +1915,12 @@ void function_20d870(long actor_index, short channel, short value);
 
 PRIVATE inline long audio_response_ticks(real seconds)
 {
-    real ticks = g_510c54->field_2_3 * seconds;
-    long result;
-    __asm
-    {
-        fld ticks
-        fistp result
-    }
-    return result;
+    return real_to_long(g_510c54->field_2_3 * seconds);
 }
 
 // @retail 0x20d220
 void function_20d220(long record_index, long object_index, short type, long const *target)
 {
-    (void)&object_index;
-    (void)&type;
-    (void)&target;
     byte *object = *(byte **)(g_4e0300->data + (object_index & 0xffff) * 12 + 8);
     byte *other = NULL;
     byte *actor = NULL;
@@ -2327,8 +2295,6 @@ short function_20d8c0(long source_index, s_audio_priority_table *table, byte con
 long function_20e460(long ai_index, s_audio_priority_table *table, byte const *request,
     long previous_index, long *tag_index, short *type, real *weight, real *distance_weight)
 {
-    (void)&table; (void)&request; (void)&previous_index;
-    (void)&tag_index; (void)&type; (void)&weight; (void)&distance_weight;
     real best = 0.0f;
     long chosen_tag = NONE;
     long chosen_type = NONE;
@@ -2382,8 +2348,6 @@ static inline bool clump_actor_step_20eeb0(long *index, byte **actor)
 long function_20eeb0(s_audio_priority_table *table, byte const *request, long target_index,
     long source_index, long previous_index, long *tag_index, short *type, real *weight, real *distance_weight)
 {
-    (void)&table; (void)&request; (void)&target_index; (void)&source_index; (void)&previous_index;
-    (void)&tag_index; (void)&type; (void)&weight; (void)&distance_weight;
     long chosen = NONE;
     real best = 0.0f;
     real chosen_weight = 0.0f;
@@ -2442,8 +2406,6 @@ bool function_1df560(short team_a, short team_b);
 long function_20e580(long ai_index, s_audio_priority_table *table, byte const *request,
     long previous_index, long *tag_index, short *type, real *weight, real *distance_weight)
 {
-    (void)&table; (void)&request; (void)&previous_index;
-    (void)&tag_index; (void)&type; (void)&weight; (void)&distance_weight;
     real best = 0.0f;
     long chosen = NONE;
     long chosen_tag = NONE;
@@ -2508,8 +2470,6 @@ bool function_277790(long actor_index, long other_actor_index);
 long function_20ea60(s_audio_priority_table *table, byte const *request, long target_index,
     long source_index, long previous_index, long *tag_index, short *type, real *weight, real *distance_weight)
 {
-    (void)&table; (void)&request; (void)&target_index; (void)&source_index; (void)&previous_index;
-    (void)&tag_index; (void)&type; (void)&weight; (void)&distance_weight;
     byte *object = *(byte **)(g_4e0300->data + (target_index & 0xffff) * 12 + 8);
     long chosen = NONE;
     real best = 0.0f;

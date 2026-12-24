@@ -1,5 +1,6 @@
 #include "unknown_11c920.h"
 #include "globals.h"
+#include "slot_handler.h"
 #include "unknown_123b30.h"
 #include "kill_volumes.h"
 #include "normalize3d.h"
@@ -515,24 +516,13 @@ struct s_movement_query_state
 	vector3f direction;
 };
 
-__forceinline long movement_round_ticks(real value)
-{
-	long result;
-	__asm
-	{
-		fld value
-		fistp result
-	}
-	return result;
-}
-
 // @retail 0x1ecef0
 bool function_1ecef0(void *ragdoll)
 {
 	s_movement_query_state *state = (s_movement_query_state *)ragdoll;
 	return state->active && !state->disabled &&
 		((state->flag_c && state->flag_e) ||
-		state->ticks > movement_round_ticks(g_510c54->field_2_3 * 0.2f));
+		state->ticks > real_to_long(g_510c54->field_2_3 * 0.2f));
 }
 
 // @retail 0x1ed430
@@ -543,7 +533,7 @@ bool function_1ed430(void *ragdoll, vector3f *direction, long *value)
 	if (state->time != NONE)
 	{
 		long current_time = g_510c54->game_time;
-		long limit = movement_round_ticks(g_510c54->field_2_3 * 0.1f);
+		long limit = real_to_long(g_510c54->field_2_3 * 0.1f);
 		if (current_time - state->time <= limit)
 		{
 			*value = state->value;
@@ -616,7 +606,7 @@ void __stdcall function_1ed340(void *physics, long object_index)
  *(long *)((byte *)physics + 0x18) = NONE;
  if (!TEST_FIELD_BIT(object->flag6))
  {
-  s_havok_component *component = (s_havok_component *)(g_51e9b8->data + (*(long volatile *)((byte *)object + 0xb4) & 0xffff) * 0xa0);
+  s_havok_component *component = (s_havok_component *)(g_51e9b8->data + (object->component_index & 0xffff) * 0xa0);
   vector3f velocity;
   if (function_109e00(*input_reference, &velocity, false))
   {
@@ -757,7 +747,7 @@ void function_1ed4a0(s_state_c570 *state, dword *output, byte const *input)
     goto increment_duration;
    }
    state->field_0c = direction_faces_up((vector3f *)&state->position) ? movement_counter_increment(state->field_0c) : 0;
-   if (!state->field_0c || state->field_0d < movement_round_ticks(g_510c54->field_2_3 * 0.15f)) goto increment_duration;
+   if (!state->field_0c || state->field_0d < real_to_long(g_510c54->field_2_3 * 0.15f)) goto increment_duration;
    long other_index = *(long *)(input + 0xc);
    if (other_index == NONE || selected == NONE) goto increment_duration;
    component = g_51e9b8->data + (*(long *)(input + 0x40) & 0xffff) * 0xa0;
@@ -805,7 +795,7 @@ clear_counters:
  }
 counters_done:
  state->field_12 = disabled;
- if (!state->field_0c && state->field_10 <= movement_round_ticks(g_510c54->field_2_3 * 0.2f)) output[1] |= 1;
+ if (!state->field_0c && state->field_10 <= real_to_long(g_510c54->field_2_3 * 0.2f)) output[1] |= 1;
  else output[1] &= ~1;
 }
 

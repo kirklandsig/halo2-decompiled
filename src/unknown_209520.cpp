@@ -6,6 +6,7 @@
 
 #include "unknown_11c920.h"
 #include "globals.h"
+#include "slot_handler.h"
 #include "data_array.h"
 #include "hs.h"
 #include <stddef.h>
@@ -913,13 +914,7 @@ void __stdcall function_2087e0(short function_index, long thread_index, bool ini
 			if (target != NONE && (delay_value = *(short *)delay) >= 0)
 			{
 				real seconds = (real)delay_value * 0.03333333507180214f;
-				seconds *= (real)g_510c54->field_2_3;
-				long ticks;
-				__asm
-				{
-					fld seconds
-					fistp ticks
-				}
+				long ticks = real_to_long(seconds * (real)g_510c54->field_2_3);
 				if (ticks > 0)
 				{
 					s_hs_thread *thread = hs_thread_get(target);
@@ -945,15 +940,8 @@ extern s_type_f4462a const g_44b1c8 = { _hs_type_void, 2, function_2087e0, g_45a
 PRIVATE inline long hs_delay_ticks(long delay)
 {
 	real seconds = (real)delay * 0.03333333507180214f;
-	long ticks;
 
-	seconds *= (real)g_510c54->field_2_3;
-	__asm
-	{
-		fld seconds
-		fistp ticks
-	}
-	return ticks;
+	return real_to_long(seconds * (real)g_510c54->field_2_3);
 }
 
 // @retail 0x2089b0
@@ -1385,8 +1373,6 @@ void hs_scheduler_map_end(void);
 // @retail 0x2093d0
 long __stdcall function_2093d0(long expression_index, bool option)
 {
-    (void)&expression_index;
-    (void)&option;
     long result = NONE;
     if (expression_index != NONE)
     {

@@ -100,17 +100,10 @@ bool __stdcall function_1b5c00(long actor_index, s_slot *slot)
 	s_slot_22 *state = (s_slot_22 *)slot;
 	real ticks = 8.0f;
 	s_character_db0_delays *character = (s_character_db0_delays *)function_1e4db0(actor_index);
-	long value;
 
 	if (character)
 		ticks = function_259d0(&g_4e7408->unknown0, __FILE__, __LINE__, character->unknown4, character->unknown8);
-	ticks = g_510c54->field_2_3 * ticks;
-	__asm
-	{
-		fld ticks
-		fistp value
-	}
-	state->unknown0e = (short)value;
+	state->unknown0e = (short)real_to_long(g_510c54->field_2_3 * ticks);
 	state->unknown14 = g_510c54->game_time;
 	state->unknown0c = false;
 	state->unknown18 = NONE;
@@ -126,13 +119,7 @@ bool __stdcall function_1b5c00(long actor_index, s_slot *slot)
 		if (view && view->unknown10 >= 0)
 		{
 			real draw = function_x82e52f(&g_4e7408->unknown0, __FILE__, __LINE__);
-			real second_ticks = (2.0f + (draw + draw)) * g_510c54->field_2_3;
-			__asm
-			{
-				fld second_ticks
-				fistp value
-			}
-			state->unknown10 = (short)value;
+			state->unknown10 = (short)real_to_long((2.0f + (draw + draw)) * g_510c54->field_2_3);
 			function_26ba60(node->unknown08, actor_index, actor->unknown07c);
 		}
 	}

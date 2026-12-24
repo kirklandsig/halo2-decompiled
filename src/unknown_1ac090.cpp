@@ -312,16 +312,7 @@ bool __stdcall function_1ac430(long actor_index, s_slot *slot)
 		state->unknown0c = true;
 		state->unknown22 = 0;
 		state->unknown3b = false;
-		{
-			real seconds = g_510c54->field_2_3 * scale;
-			long ticks;
-			__asm
-			{
-				fld seconds
-				fistp ticks
-			}
-			state->unknown20 = (short)ticks;
-		}
+		state->unknown20 = (short)real_to_long(g_510c54->field_2_3 * scale);
 		state->unknown13 = false;
 		function_1f86a0(actor_index);
 		if (g_45dbd8 > delay)
@@ -330,14 +321,7 @@ bool __stdcall function_1ac430(long actor_index, s_slot *slot)
 		}
 		else
 		{
-			real seconds = g_510c54->field_2_3 * delay;
-			long ticks;
-			__asm
-			{
-				fld seconds
-				fistp ticks
-			}
-			state->ticks = (short)ticks;
+			state->ticks = (short)real_to_long(g_510c54->field_2_3 * delay);
 			state->unknown24 = false;
 		}
 	}
@@ -392,8 +376,6 @@ void __stdcall function_1acfd0(long actor_index, s_slot *slot)
 		if (state->unknown10)
 		{
 			real scale = random_range(1.0f, 3.0f);
-			real seconds;
-			long ticks;
 
 			if (state->unknown24)
 			{
@@ -408,13 +390,7 @@ void __stdcall function_1acfd0(long actor_index, s_slot *slot)
 				else
 					state->unknown12 = actor->unknown225 || actor->unknown2d4 >= character->unknown18 && remaining <= 0;
 			}
-			seconds = g_510c54->field_2_3 * scale;
-			__asm
-			{
-				fld seconds
-				fistp ticks
-			}
-			state->unknown20 = (short)ticks;
+			state->unknown20 = (short)real_to_long(g_510c54->field_2_3 * scale);
 		}
 		else if (state->unknown20 > 0 && --state->unknown20 == 0)
 		{
@@ -452,14 +428,7 @@ void __stdcall function_1ad130(long actor_index, s_slot *slot)
 					*(dword *)&request.type25.facing.k = local_3;
 					if (function_e6900(actor->unknown018, &request))
 					{
-						real seconds = g_510c54->field_2_3 * 0.5f;
-						long ticks;
-						__asm
-						{
-							fld seconds
-							fistp ticks
-						}
-						state->unknown22 = (short)ticks;
+						state->unknown22 = (short)real_to_long(g_510c54->field_2_3 * 0.5f);
 						state->unknown3a = true;
 					}
 					else

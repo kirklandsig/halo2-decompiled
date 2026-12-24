@@ -214,13 +214,7 @@ bool __stdcall function_20cdc0(long arg_0, long arg_1, long arg_2, s_audio_selec
     if (local_12 != NONE)
     {
         long local_1;
-        real local_13 = g_510c54->field_2_3 * 0.2f;
-        __asm
-        {
-            fld local_13
-            fistp local_0
-        }
-        long local_14 = *(long *)(local_3 + 0x14) + *(short *)(local_3 + 0x1c) + local_0;
+        long local_14 = *(long *)(local_3 + 0x14) + *(short *)(local_3 + 0x1c) + real_to_long(g_510c54->field_2_3 * 0.2f);
         s_audio_selection *local_15 = &local_6[local_12];
         if (function_20d0c0(local_2, local_14, NONE, local_15, NULL, arg_2, &local_1))
         {

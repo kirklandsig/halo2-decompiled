@@ -201,7 +201,6 @@ s_globals_element *function_188640(long key);
 // @retail 0x1eb020
 long function_1eb020(long tag_index, long body_index, short *material_index)
 {
- (void)&material_index;
  __m128 buffer[16];
  byte *definition = g_4e3b44[tag_index & 0xffff].bytes;
  byte *body = *(byte **)(definition + 0x3c) + body_index * 0x90;

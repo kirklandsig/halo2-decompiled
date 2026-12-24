@@ -82,7 +82,7 @@ inline void function_1e4290(long actor_index, bool value)
 		byte unknown229 = actor->unknown229;
 		if (!unknown229)
 			{
-			long target_index = *(volatile long *)&actor->unknown26c;
+			long target_index = actor->unknown26c;
 			if (NONE != target_index)
 			{
 	   bool allowed = 0 >= *(byte *)&ai_object_get(target_index)->unknown34c;

@@ -13,6 +13,7 @@
 #include "sound_driver.h"
 #include "unknown_2ae170.h"
 #include "unknown_21e230.h"
+#include "slot_handler.h"
 
 typedef char check_sound_driver_globals_size[sizeof(s_sound_driver_globals) == 0x2ad8 ? 1 : -1];
 typedef char check_sound_driver_direct_sound[offsetof(s_sound_driver_globals, direct_sound) == 0x2ab0 ? 1 : -1];
@@ -365,16 +366,7 @@ void __stdcall function_21f720(s_looping_impulse_parameters const *parameters_)
 			for (i = 0; i < size; i++)
 			{
 				real value = function_13bb90(parameters->function, (long)i * 0.001f, 0.0f);
-				long sample;
-				byte level;
-
-				value *= 255.0f;
-				__asm
-				{
-					fld value
-					fistp sample
-				}
-				level = (byte)sample;
+				byte level = (byte)real_to_long(value * 255.0f);
 				data[i] = level > 0xff ? 0xff : level;
 			}
 			IDirectSoundBuffer_Pause(buffer, DSBPAUSE_RESUME);

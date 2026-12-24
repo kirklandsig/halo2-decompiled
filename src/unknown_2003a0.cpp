@@ -172,7 +172,6 @@ void function_200930(void)
 // @retail 0x202420
 void __stdcall function_202420(long group_index)
 {
-	(void)&group_index;
 	long const *group_reference = &group_index;
 	s_squad_group_datum *group = squad_group_get(*group_reference);
 	bool active = false;
@@ -343,7 +342,6 @@ struct s_actor_response_flags
 // @retail 0x200240
 void function_200240(long object_index, long target_index)
 {
-	(void)&target_index;
 	byte *object = *(byte **)(g_4e0300->data + (object_index & 0xffff) * 12 + 8);
 	byte *definition = g_4e3b44[*(long *)object & 0xffff].bytes;
 	if (!TEST_FIELD_BIT(((s_actor_response_flags *)(definition + 0xbc))->disabled))
@@ -403,7 +401,6 @@ void function_10e9f0(long object_index, short channel, real value, real time);
 // @retail 0x20d870
 void function_20d870(long actor_index, short channel, short value)
 {
-	(void)&value;
 	s_actor_channel_view *actor = &((s_actor_channel_view *)g_4f55f0->data)[actor_index & 0xffff];
 	if (channel >= 0 && channel < 13)
 	{
@@ -726,8 +723,6 @@ static inline short placement_priority_2039d0(s_squad_placement_entry *entry)
 // @retail 0x2039d0
 short function_2039d0(long squad_index, dword *available, dword const *blocked)
 {
-	(void)&available;
-	(void)&blocked;
 	short result = NONE;
 	s_squad_placement_definition *squad;
 	short maximum;
@@ -911,7 +906,6 @@ PRIVATE __forceinline short squad_valid_command_script(s_squad_placement_table *
 // @retail 0x201b70
 void function_201b70(long squad_index, short entry_index, long actor_index)
 {
-	(void)&actor_index;
 	s_squad_placement_definition *squad = &((s_squad_placement_table *)g_4e0350)->squads[squad_index & 0xffff];
 	s_squad_placement_entry *entry = &squad->entries[entry_index];
 	short script_index = squad_valid_command_script((s_squad_placement_table *)g_4e0350, entry->command_script_index, entry->command_script_name);
@@ -949,7 +943,6 @@ bool function_201400(long squad_index, short entry_index)
 // @retail 0x201460
 void function_201460(long squad_index, dword *unavailable)
 {
-	(void)&unavailable;
 	s_squad_placement_definition *squad = &((s_squad_placement_table *)g_4e0350)->squads[squad_index & 0xffff];
 	for (short i = 0; i < squad->count; i++)
 	{
@@ -1397,7 +1390,6 @@ s_actor_position_state::s_actor_position_state() : flags(0)
 // @retail 0x203900
 bool function_203900(short squad_index, real probability)
 {
-	(void)&probability;
 	s_squad_datum *squad = squad_get((word)squad_index);
 	real *global_balance = (real *)((byte *)g_4f55d0 + 0x1c);
 	real delta = *global_balance * (-1.0f / 3.0f);
@@ -1448,8 +1440,6 @@ long character_get_difficulty_values(long index);
 // @retail 0x2036c0
 void function_2036c0(long definition_index, short mode, bool *enabled, bool *forced, real *value)
 {
-	(void)&mode;
-	(void)&forced;
 	s_squad_difficulty_values *data = (s_squad_difficulty_values *)character_get_difficulty_values(definition_index);
 	if (data)
 	{
@@ -1846,7 +1836,6 @@ void __stdcall function_2628f0(long actor_index, s_reference reference);
 // @retail 0x204450
 void function_204450(long definition_index, long squad_index)
 {
-    (void)&squad_index;
     byte *squad = (byte *)squad_get(squad_index);
     byte *definition = *(byte **)((byte *)g_4e0350 + 0x244) + definition_index * 0x7c;
     point3f point;
@@ -3344,27 +3333,9 @@ void function_202720(void)
 void function_201c80(void)
 {
     long local_0 = g_510c54->game_time;
-    long period_once;
-    long period_twice;
-    long period_half;
-    real local_6 = (real)g_510c54->field_2_3;
-    __asm
-    {
-        fld local_6
-        fistp period_once
-    }
-    local_6 = (real)g_510c54->field_2_3 * 2.0f;
-    __asm
-    {
-        fld local_6
-        fistp period_twice
-    }
-    local_6 = (real)g_510c54->field_2_3 * 0.5f;
-    __asm
-    {
-        fld local_6
-        fistp period_half
-    }
+    long period_once = real_to_long((real)g_510c54->field_2_3);
+    long period_twice = real_to_long((real)g_510c54->field_2_3 * 2.0f);
+    long period_half = real_to_long((real)g_510c54->field_2_3 * 0.5f);
     if (local_0 % period_once == 0)
     {
         function_201df0();
