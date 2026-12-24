@@ -1,9 +1,17 @@
 # Start here
 
-Want to help decompile Halo 2? This page gets you from nothing to your first
-pull request. Most of it is a one-time setup. After that you can work by hand,
-or paste the prompt below into an AI coding agent (Claude Code, Codex, Cursor
-or similar) and review what it does.
+Every function of the game matches now: all 11,326 of its own and all 1,436 of
+Havok. This page gets you from nothing to a copy that you can build and check
+yourself, for a project of your own or for your first pull request here. Most
+of it is a one-time setup. After that you can work by hand, or paste the prompt
+below into an AI coding agent (Claude Code, Codex, Cursor or similar) and
+review what it does.
+
+What is left to do here: source that reads better and still matches, the
+[whole-game build](RECOMPILING.md#what-is-needed-now), the
+[native port](../port/README.md), and [playing the test build](https://github.com/kirklandsig/halo2-decompiled/issues/2316),
+which needs none of the setup below. How the last functions were matched is in
+the [post-mortem](POSTMORTEM.md).
 
 No decompilation experience is needed. Some C helps.
 
@@ -38,7 +46,9 @@ README's [community list](../README.md#the-community).
   game and takes several minutes. It ends with a line like
   `matched N of M game functions`, and both numbers should equal those in the
   README's [Status](../README.md#status). If they do, you're
-  ready. It exits with code 1 while any function differs, which is normal.
+  ready. It still exits with code 1, which is normal: one function of a
+  library, 0x2cb510, has source here and does not match. It is not part of the
+  game's own count.
 
 `orig/`, `sdk/` and `build/` are git-ignored. Never commit anything from them.
 
@@ -62,30 +72,33 @@ holds (an `@user` row on that issue), and the lanes will leave it alone.
    ```
 
    Without the GitHub CLI, copy the issue's text from the web page into
-   `build/claims.md` instead. The tool lists source files whose functions don't
-   all match yet, fewest bytes left first. It also lists functions nobody has
-   written yet whose callees are all done. Both are the easiest places to start.
+   `build/claims.md` instead. The tool lists source files whose functions
+   don't all match. In this repository none is left, so what you claim is a
+   file to clean up or a part of the whole-game build (see below); in a fork
+   with functions of its own, the tool finds the next one.
 2. Check the [open pull requests](https://github.com/kirklandsig/halo2-decompiled/pulls)
    too, in case someone claimed something a moment ago.
 3. Open a **draft pull request** that says what you are taking. The tool
    prints the line to use, for example
    "Retail range claimed: `0x224240`-`0x224da0` (src/unknown_224240.cpp)".
    That is your claim; the maintainers add it to the issue. A claim stays
-   held while it shows work: a pushed match or score gain within 48 hours
-   of the claim, and again within every 48 hours after that. Otherwise it
+   held while it shows work: a pushed change that still matches, within 48
+   hours of the claim, and again within every 48 hours after that. Otherwise it
    lapses and is open to everyone. Each person holds at most two claims at
    a time; finish or release one to take another. A draft pull request
    with no new work for five days is closed, and its work and credit stay.
 
-Havok, the physics library linked into the game, is finished: all 1436 of
-its functions match. The game functions still open are mostly the harder
-ones, so read a function's source notes before you start; they record what
-earlier attempts measured, and a form already tried is listed there.
+**Cleaner source.** Some functions match only through a workaround: inline
+assembly where C would do, a compiler barrier, a `volatile` or a pragma that
+retail's code does not call for. Others read fields by their raw offsets. Taking
+such a thing out is a real improvement, as long as every function still matches
+in the full check. Read a function's source notes before you start; they record
+what earlier attempts measured, and a form already tried is listed there.
 
-Rather help the game build from its own source? Retail's tables, starting
-values and shared objects are open work too, and they are claimed the same
-way. [RECOMPILING.md](RECOMPILING.md#what-is-needed-now) lists what is open
-and the rules for that work.
+**The whole-game build.** Retail's tables, starting values and shared objects
+are open work too, and they are claimed the same way.
+[RECOMPILING.md](RECOMPILING.md#what-is-needed-now) lists what is open and the
+rules for that work.
 
 Want to improve code someone else wrote and already merged? Ask its author
 first, on the claims issue or their pull request. If they haven't answered
@@ -96,9 +109,12 @@ match or score gain.
 ## 3. Decompile
 
 To work by hand, follow [DECOMPILING.md](DECOMPILING.md). To work with an AI
-agent, open it in your clone of the repository and paste this prompt. If you
-have already claimed something, replace the claim line with it; if not, the
-agent finds open work with you first.
+agent, open it in your clone of the repository and paste this prompt. It was
+written for matching functions, and it serves for a clean-up as well: the work
+loop is the same, and rule 6 (never lose a match) is then the whole point. Say
+in the claim line what you want cleaned up, for example "clean up
+src/unknown_224240.cpp: remove its workarounds, keep every match". Without a
+claim the agent looks for open work with you first.
 
 ```text
 You are helping with a matching decompilation of Halo 2 for the original Xbox, in this repository. A function counts as done only when the original compiler turns our C/C++ back into the retail executable's exact bytes; `python tools/check.py` decides that.

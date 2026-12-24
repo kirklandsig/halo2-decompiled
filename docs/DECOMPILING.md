@@ -13,7 +13,9 @@ This is the procedure for one function, written for a person or a subagent.
 - **The retail XBE:** `orig/default.xbe`. Extract it with
   `python tools/xiso_extract.py "<your Halo 2 image>" orig default.xbe`.
 - **Python:** `pip install -r requirements-dev.txt`.
-- **Pick a function:** take one from `python tools/ready.py` (or, for Havok,
+- **Pick a function:** every function matches today, so this step is for a
+  clean-up (take the function you want to improve) or for a fork with functions
+  of its own. There, take one from `python tools/ready.py` (or, for Havok,
   `python tools/ready.py --owner third:havok`; see [Havok](#havok)). Every function
   it calls is already matched, is library code, or is in the same recursion
   group, so the function's own code is the only unknown. Pass
