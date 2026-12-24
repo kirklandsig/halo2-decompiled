@@ -4995,6 +4995,43 @@ def demo_refusals(demo, path, ddir, env):
     return wrong
 
 
+def check_version_resource(link):
+    """the details a Windows build with a name shows (port/link/version_resource.py),
+    loaded as the link loads them and read back block by block: every length
+    must fit in the one around it. The number of failures (0 or 1)."""
+    import struct
+    data = link.load_version_resource().version_info("test build 12", "game.exe")
+    fails, seen = [], {}
+
+    def walk(at, end, path):
+        while at + 6 < end:
+            size, value, text = struct.unpack_from("<HHH", data, at)
+            key_end = at + 6
+            while data[key_end:key_end + 2] != b"\0\0":
+                key_end += 2
+            key, body = data[at + 6:key_end].decode("utf-16-le"), (key_end + 2 + 3) & ~3
+            if size < 6 or at + size > end:
+                return fails.append("%s: %d bytes at %d, past the end %d" % (path + key, size, at, end))
+            value *= 2 if text else 1
+            seen[path + key] = data[body:body + value]
+            walk((body + value + 3) & ~3, at + size, path + key + "/")
+            at = (at + size + 3) & ~3
+
+    walk(0, len(data), "")
+    names = "VS_VERSION_INFO/StringFileInfo/040904b0/"
+    texts = {k[len(names):]: v.decode("utf-16-le").rstrip("\0") for k, v in seen.items() if k.startswith(names)}
+    fixed = struct.unpack("<4I", seen.get("VS_VERSION_INFO", b"").ljust(16, b"\0")[:16])
+    if (texts.get("ProductVersion"), texts.get("OriginalFilename")) != ("test build 12", "game.exe"):
+        fails.append("the texts are %s" % texts)
+    if fixed[0] != 0xFEEF04BD or fixed[2] != 12:
+        fails.append("the numbers are %s" % (fixed,))
+    if seen.get("VS_VERSION_INFO/VarFileInfo/Translation") != struct.pack("<HH", 0x409, 1200):
+        fails.append("the language is not named")
+    print("%s version details: a Windows build's name, read back from the resource%s" %
+          ("FAIL" if fails else "ok  ", ": " + "; ".join(fails) if fails else ""))
+    return 1 if fails else 0
+
+
 def check_player_command(link, out):
     """port/window/demo.py, the player's one command: it asks
     the link for the optimised build, and for the plain one with
@@ -5057,7 +5094,7 @@ def check_player_command(link, out):
         wrong.append("the start file does not have the console read the program's lines as UTF-8 and take its own page "
                      "again after them")
     # what is wrong with the data is said before the game starts
-    image = [i for i, line in enumerate(lines) if line.startswith('"%HERE%\\' + demo.WINDOWS_IMAGE)]
+    image = [i for i, line in enumerate(lines) if line.startswith('"%HERE%\\' + demo.WINDOWS_PROGRAM)]
     order = [lines.index(line) if lines.count(line) == 1 else -1
              for line in ('set "HALO2_PORT_DATA_CHECK=1"', 'set "HALO2_PORT_DATA_CHECK="')]
     starts = [i for i, line in enumerate(lines) if line.startswith("echo The game starts;")]
@@ -5552,7 +5589,7 @@ def check_data_windows(link, probe, out):
     spec.loader.exec_module(demo)
     play = ddir / "play (x86)"
     play.mkdir()
-    shutil.copyfile(exe, play / demo.WINDOWS_IMAGE)
+    shutil.copyfile(exe, play / demo.WINDOWS_PROGRAM)
     (play / demo.WINDOWS_START).write_bytes(demo.windows_texts({})[0].encode("ascii"))
     wrong_with = "What is wrong with the folder of the game's files:"
     ended = "The game ended by itself."
@@ -10873,6 +10910,8 @@ def main():
     failures += check_leftout(link, out)
     # source: a port file built from a scratch form (--source)
     failures += check_source(link, out)
+    # a Windows program's details, read back as the system reads them
+    failures += check_version_resource(link)
     # output: a long standard output kept whole beside run.log
     failures += check_output(link, out)
     # cleanup: the run's generated files deleted once read, and the frame's numbers

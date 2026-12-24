@@ -340,8 +340,8 @@ static int16_t film_sound_sample(const struct library_frame *sound, unsigned cha
 
 /* One sound packet decoded and handed on in pieces as 16-bit samples, the
    channels side by side, MOST frames of it at most (what the packet says
-   it holds). TAKE returns 0 to stop. 0 only when the host has no memory
-   for the packet. */
+   it holds). Return 0 when the host cannot hold the packet or TAKE
+   asks to stop. */
 typedef int (*film_sound_taker)(void *context, const int16_t *samples, unsigned frames);
 
 static int film_sound_decode(struct film_decoder *d, const uint8_t *packet, unsigned bytes, unsigned channels,
@@ -370,7 +370,7 @@ static int film_sound_decode(struct film_decoder *d, const uint8_t *packet, unsi
                     samples[i * 2 + 1] = film_sound_sample(d->frame, channels, 1, at + i);
             }
             if (!take(context, samples, now))
-                return 1;
+                return 0;
             at += now;
         }
     }

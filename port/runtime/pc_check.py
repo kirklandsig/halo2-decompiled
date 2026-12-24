@@ -63,7 +63,7 @@ ITEM_RE = re.compile(r"^- \*\*(\d+)\. (.+?)\.\*\* (.+)$")
 PAD_LIBRARY = "port_test_gamepad.dll"
 PAD_EXPORTS = {"XInputGetState": "_stand_in_state@8", "XInputSetState": "_stand_in_motors@8",
                "XInputGetBatteryInformation": "_stand_in_battery@12"}
-GAME_PROGRAM, GAME_STAND_IN = "image-msvcrt.exe", "port_test_game.exe"
+GAME_PROGRAM, GAME_STAND_IN = "halo2-port.exe", "port_test_game.exe"
 # (the check with a part that maps a file into the graphics
 # memory's second place before its first instruction, and that file's name)
 SITS_PROGRAM, SITS_FILE = "port_test_check.exe", "port_test_overlay.dll"
@@ -253,7 +253,7 @@ PROTECTED = "HKLM|SOFTWARE\\Microsoft\\Windows Defender\\Windows Defender Exploi
             "EnableControlledFolderAccess|%d"
 FIREWALL = "HKLM|SYSTEM\\CurrentControlSet\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\FirewallRules|{%d}|v2.31|" \
            "Action=%s|Active=%s|Dir=%s|Protocol=17|Profile=Private|App=%s|Name=a rule|"
-OTHER_RULES = [FIREWALL % (1, "Block", "TRUE", "In", "C:\\other\\image-msvcrt.exe"),
+OTHER_RULES = [FIREWALL % (1, "Block", "TRUE", "In", "C:\\other\\halo2-port.exe"),
                FIREWALL % (2, "Block", "FALSE", "In", "@IMAGE@"), FIREWALL % (3, "Block", "TRUE", "Out", "@IMAGE@")]
 IN_ORDER = ["HKLM|%s|Value|Allow" % MICROPHONE, "HKCU|%s|Value|Allow" % MICROPHONE,
             "HKCU|%s\\NonPackaged|Value|Allow" % MICROPHONE, PROTECTED % 0] + OTHER_RULES + [

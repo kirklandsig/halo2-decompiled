@@ -687,6 +687,7 @@ static void qos(void)
 	check(XNetQosListen(&kid, big, 0x3fc, 0, 5) == 0 && XNetQosListen(&kid, big, sizeof(big), 0, 5) != 0,
 		"0x3fc bytes of data (cfgQosDataLimitDiv4 0xff), not 0x3fd");
 	check(XNetQosListen(&kid, (const BYTE *)test_description, sizeof(test_description), 0, 5) == 0, "the data again");
+	check(XNetQosListen(&stranger, big, sizeof(big), 0, 5) != 0, "a new listener refuses too much data");
 	check(XNetQosListen(&stranger, NULL, 0, 0, XNET_QOS_LISTEN_RELEASE) != 0, "no listener to stop for a key not listened under");
 
 	/* network_observer_channel_probe 0x77480: 8 probes, 16384 bits a
@@ -1900,6 +1901,21 @@ static void voice_mail(XHVEngine *engine)
 	unsigned int lasted = port_net_milliseconds() - begun;
 	check(test_voice.ready == ready + 1 && test_voice.mail_duration == 0 && test_voice.mail_size == 44 && lasted >= 350 && lasted <= 600,
 		"voice mail: ends by itself a quarter of a second after its longest time, empty");
+	port_voice_talk(0, 1);
+	engine->DoWork();
+	port_test_sleep(30);
+	ready = test_voice.ready;
+	check(SUCCEEDED(engine->VoiceMailRecord(0, 10, sizeof(message), message)), "voice mail: room for less than a frame");
+	engine->DoWork();
+	port_voice_talk(0, 0);
+	check(test_voice.ready == ready + 1 && test_voice.mail_duration == 0 && test_voice.mail_size == 44,
+		"voice mail: a waiting 20 ms frame cannot fit in 10 ms");
+
+	ready = test_voice.ready;
+	check(SUCCEEDED(engine->VoiceMailRecord(0, 0xffffff06u, sizeof(message), message)), "voice mail: a long time limit");
+	engine->DoWork();
+	check(test_voice.ready == ready, "voice mail: adding the grace period does not end a long recording at once");
+	engine->VoiceMailStop(0);
 	check(SUCCEEDED(engine->VoiceMailRecord(0, 15000, sizeof(message), message)), "voice mail: a recording under way when the engine goes");
 }
 

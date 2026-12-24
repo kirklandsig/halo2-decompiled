@@ -1276,9 +1276,10 @@ static void port_evdev_start_once(void)
 	port_evdev_load_maps();
 	if (pipe2(port_evdev_wake, O_CLOEXEC | O_NONBLOCK) != 0)
 		return;
-	pthread_attr_init(&attributes);
-	pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
-	if (pthread_create(&thread, &attributes, port_evdev_thread, NULL) == 0)
+	if (pthread_attr_init(&attributes) != 0)
+		goto failed;
+	if (pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED) == 0 &&
+		pthread_create(&thread, &attributes, port_evdev_thread, NULL) == 0)
 	{
 		port_evdev_running = 1;
 		/* the stop of every motor (port_gamepad_stop_rumble) sends through
@@ -1286,6 +1287,12 @@ static void port_evdev_start_once(void)
 		port_gamepad_backend_calls(port_evdev_before_read, port_evdev_send_rumble);
 	}
 	pthread_attr_destroy(&attributes);
+	if (port_evdev_running)
+		return;
+failed:
+	close(port_evdev_wake[0]);
+	close(port_evdev_wake[1]);
+	port_evdev_wake[0] = port_evdev_wake[1] = -1;
 }
 
 /* whether a stream takes rumble: open for writing (the start and stop of
@@ -1340,7 +1347,7 @@ static int port_evdev_add(int fd, dev_t device)
 	struct port_evdev_description description;
 	struct port_evdev_bind *binds = NULL;
 	const char *map = NULL;
-	int i, port, described, bind_count = 0;
+	int i, port, described, flags, bind_count = 0;
 	port_evdev_start();
 	if (!port_evdev_running || fd < 0)
 		return -1;
@@ -1364,7 +1371,17 @@ static int port_evdev_add(int fd, dev_t device)
 			break;
 		}
 	}
-	port = pad ? port_evdev_claim(described ? &description.who : NULL) : -1;
+	/* A blocking read would hold the device lock. Check before
+	   announcing a connection or taking ownership of the stream. */
+	flags = pad ? fcntl(fd, F_GETFL) : -1;
+	port = -1;
+	if (flags >= 0 && (flags & O_ACCMODE) != O_WRONLY &&
+		((flags & O_NONBLOCK) || fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0))
+	{
+		port = port_evdev_claim(described ? &description.who : NULL);
+		if (port < 0 && !(flags & O_NONBLOCK))
+			fcntl(fd, F_SETFL, flags);
+	}
 	if (port < 0)
 	{
 		pthread_mutex_unlock(&port_evdev_lock);
@@ -1419,8 +1436,6 @@ static int port_evdev_add(int fd, dev_t device)
 	}
 	pad->rumble = port_evdev_takes_rumble(fd);
 	pad->effect = -1;
-	/* before the thread may read it: a read that waits would keep the lock */
-	fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
 	/* a centred stick reads 0 before its first event */
 	pad->fd = fd;
 	port_evdev_sync(pad);

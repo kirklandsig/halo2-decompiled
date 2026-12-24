@@ -57,21 +57,21 @@ void port_clear(void *data, DWORD size)
 
 /* a generator of its own, so the game's rand() sequence is left alone:
    xorshift64*, seeded once from the clock and an address */
-unsigned long long port_random_state;
+unsigned long long port_random_state __attribute__((aligned(8)));
 
-BYTE port_random_byte(void)
+BYTE port_random_byte(unsigned long long &state)
 {
-	if (port_random_state == 0)
+	if (state == 0)
 	{
 		unsigned long long seed = (unsigned long long)(unsigned long)time(NULL);
 		seed = seed * 0x9e3779b97f4a7c15ULL ^ (unsigned long long)(unsigned long)&port_random_state;
-		port_random_state = seed ? seed : 0x2545f4914f6cdd1dULL;
+		state = seed ? seed : 0x2545f4914f6cdd1dULL;
 	}
-	unsigned long long x = port_random_state;
+	unsigned long long x = state;
 	x ^= x >> 12;
 	x ^= x << 25;
 	x ^= x >> 27;
-	port_random_state = x;
+	state = x;
 	return (BYTE)((x * 0x2545f4914f6cdd1dULL) >> 56);
 }
 
@@ -227,8 +227,16 @@ int __stdcall XNetRandom(BYTE *buffer, DWORD count)
 	if (port_net_random(buffer, count) == 0)
 		return 0;
 #endif
-	for (DWORD i = 0; i < count; i++)
-		buffer[i] = port_random_byte();
+	/* Advance once per request. If another caller got there first,
+	   take the bytes after its own. */
+	unsigned long long before = __atomic_load_n(&port_random_state, __ATOMIC_RELAXED), after;
+	do
+	{
+		after = before;
+		for (DWORD i = 0; i < count; i++)
+			buffer[i] = port_random_byte(after);
+	} while (!__atomic_compare_exchange_n(&port_random_state, &before, after, false,
+		__ATOMIC_RELAXED, __ATOMIC_RELAXED));
 	return 0;
 }
 
@@ -355,11 +363,20 @@ struct port_call_record
 const int port_call_record_size = 128;
 port_call_record port_call_records[port_call_record_size];
 int port_call_record_count;
+unsigned char port_call_record_busy;
+
+/* Only the fixed table is held. The trace can wait on host output. */
+void port_call_record_take(void)
+{
+	while (__atomic_test_and_set(&port_call_record_busy, __ATOMIC_ACQUIRE))
+		__builtin_ia32_pause();
+}
 
 void port_note_call(const void *function, const char *name, const void *frame)
 {
 	unsigned long count = 1;
 	int i;
+	port_call_record_take();
 	for (i = 0; i < port_call_record_count; i++)
 	{
 		if (port_call_records[i].function == function)
@@ -374,6 +391,7 @@ void port_note_call(const void *function, const char *name, const void *frame)
 		port_call_records[port_call_record_count].count = 1;
 		port_call_record_count++;
 	}
+	__atomic_clear(&port_call_record_busy, __ATOMIC_RELEASE);
 #ifdef PORT_ONLINE_NATIVE
 	port_net_trace(name, frame, count);
 #else
@@ -402,6 +420,7 @@ extern "C" void __cdecl port_online_note_call(const void *function, const char *
    are in all; with reset nonzero it then empties the record */
 extern "C" int __cdecl port_online_offline_calls(const void **functions, unsigned long *counts, int maximum, int reset)
 {
+	port_call_record_take();
 	int count = port_call_record_count;
 	for (int i = 0; i < count && i < maximum; i++)
 	{
@@ -412,6 +431,7 @@ extern "C" int __cdecl port_online_offline_calls(const void **functions, unsigne
 	}
 	if (reset)
 		port_call_record_count = 0;
+	__atomic_clear(&port_call_record_busy, __ATOMIC_RELEASE);
 	return count;
 }
 

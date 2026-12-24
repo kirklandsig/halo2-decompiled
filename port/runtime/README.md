@@ -756,6 +756,14 @@ their presses counts, so none is lost in a slow picture. Of many between two rea
 and one of those made while the game read nothing for a second. A keyboard that plays in a
 gamepad's port (`port_gamepad_beside`) has presses of its own.
 
+A film ends at any button that is down. So a press of any kind that was over before the film began,
+or that came and went while a film hid a loading in which the game read nothing, is none, as on the
+console (`port_gamepad_film`, which the film player calls). A button still held is down.
+
+A trigger that reads 30 of 255 or less is let go. After each map's start the game takes any value
+above 0 for a pull until the trigger has been pulled well down once. The console's gamepads rest at
+0, but a PC's may rest a little above, and the game then saw the trigger held from the start.
+
 ### Maps for pads with another layout
 
 On Linux a pad that does not follow the kernel's layout is read through a line in the form of
@@ -849,8 +857,8 @@ fall behind at another pace: use reads, ticks and levels.
 - **Tick count:** milliseconds since the runtime first read the clock; it comes round after 49.7 days.
 - **Performance counter:** the steady clock in nanoseconds. Waits with a limit count on it too, so
   setting the PC's clock makes none longer.
-- **Threads:** a stack of at least 1 MB, where the game asks for 0x4000 bytes; the priority is kept and
-  has no effect.
+- **Threads** get at least 1 MB of stack where the game asks for 0x4000 bytes.
+  The host chooses their priority.
 - **Errors the game never compares:** bit 29 set, with the host's `errno` in the low bits.
 - **File sharing modes** are not enforced; files may be read, written and deleted by others.
 - **File times:** units of 100 ns from 1601-01-01 UTC, cut and never rounded up, the same on both

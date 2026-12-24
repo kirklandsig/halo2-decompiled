@@ -116,6 +116,8 @@ extern __typeof__(port_host_player_no_window) port_host_player_no_window __attri
    read as plugged in with nothing held and the motors still; null in a
    runtime without it */
 void PORT_HOST_CALL port_gamepad_away(unsigned ports) __attribute__((weak));
+/* input.c's; null in a runtime without it */
+extern __typeof__(port_gamepad_forgotten) port_gamepad_forgotten __attribute__((weak));
 
 /* ---- settings ---- */
 
@@ -523,6 +525,9 @@ static struct
 	/* the last hand-over was one the game read at once; and when the game
 	   was last known to read */
 	int given_to_read;
+	/* how often the runtime had forgotten the presses that were over
+	   (port_gamepad_forgotten), at the last hand-over */
+	unsigned forgotten;
 	double read_at;
 	/* the system's time of the message under way, once the backend has told
 	   one (port_window_on_message_time) */
@@ -566,7 +571,7 @@ static struct
 	unsigned long title_same;
 	unsigned long title_frames_at, title_updates, title_frames;
 	double title_seconds;
-	char title[64];
+	char title[128];
 	/* the player's close hid the window (the backend's hide said yes) */
 	int hidden_at_close;
 	/* port_window_answer: when the events were last taken (by a frame, a
@@ -775,6 +780,27 @@ static int port_window_shown(struct port_window_press *press, int seen, int away
 	return press->shown;
 }
 
+/* A film has begun, or the loading behind one is over: the presses that were
+   over by then are none (host_input.h, port_gamepad_film), here as in the
+   runtime. A key still held is held. Lock held */
+static void port_window_forget(void)
+{
+	const unsigned forgotten = port_gamepad_forgotten ? port_gamepad_forgotten() : 0;
+	int i;
+	if (forgotten == port_window.forgotten)
+		return;
+	port_window.forgotten = forgotten;
+	for (i = 0; i < PORT_WINDOW_KEYS + 8; i++)
+	{
+		struct port_window_press *press = i < PORT_WINDOW_KEYS ? &port_window.key_presses[i] :
+			&port_window.button_presses[i - PORT_WINDOW_KEYS];
+		press->waiting = press->paid = 0;
+		press->keep.reads = 0;
+	}
+	port_window.wheel_waiting = port_window.wheel_down_left = port_window.wheel_up_left = 0;
+	port_window.wheel_keep.reads = 0;
+}
+
 /* the gamepad state from the keys, buttons, wheel and mouse (lock held);
    each call is one hand-over to the runtime (the wheel's notch counts
    them). from_read: the hand-over is the one just before a read of the
@@ -803,6 +829,7 @@ static void port_window_give_state(int from_read)
 	if (port_window.port < 0)
 		return;
 	clock.runs = port_window_level_ticks(&clock.count);
+	port_window_forget();
 	/* whether the game has read what it was given last */
 	seen = port_window.given_to_read || port_gamepad_state_read(port_window.port);
 	port_window.given_to_read = from_read;

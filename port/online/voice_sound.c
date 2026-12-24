@@ -340,8 +340,9 @@ static void file_microphone_run(int talking, unsigned int now)
 static FILE *port_voice_out;                          /* the earpiece's file */
 static unsigned int port_voice_out_blocks;
 static unsigned int port_voice_out_time;
+static enum port_voice_sound_kind port_voice_out_kind;
 
-static void file_earpiece_header(void)
+static int file_earpiece_header(void)
 {
 	static const unsigned char plain[44] = {
 		'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ', 16, 0, 0, 0, 1, 0, 1, 0,
@@ -353,18 +354,18 @@ static void file_earpiece_header(void)
 	file_put_number(header + 24, PORT_VOICE_CODEC_RATE);
 	file_put_number(header + 28, PORT_VOICE_CODEC_RATE * 2);
 	file_put_number(header + 40, bytes);
-	if (!fseek(port_voice_out, 0, SEEK_SET))
-		fwrite(header, 1, sizeof(header), port_voice_out);
-	fseek(port_voice_out, 0, SEEK_END);
-	fflush(port_voice_out);
+	return !fseek(port_voice_out, 0, SEEK_SET) &&
+		fwrite(header, 1, sizeof(header), port_voice_out) == sizeof(header) &&
+		!fseek(port_voice_out, 0, SEEK_END) && !fflush(port_voice_out);
 }
 
 static void file_earpiece_close(void)
 {
 	if (port_voice_out)
 	{
-		file_earpiece_header();
-		fclose(port_voice_out);
+		int complete = file_earpiece_header();
+		if (fclose(port_voice_out) || !complete)
+			fputs("voice: the earpiece file did not close cleanly\n", stderr);
 		port_voice_out = NULL;
 	}
 }
@@ -376,8 +377,11 @@ static int file_earpiece_open(const char *name)
 		return 0;
 	port_voice_out_blocks = 0;
 	port_voice_out_time = port_net_milliseconds() + BLOCK_MILLISECONDS;
-	file_earpiece_header();
-	return 1;
+	if (file_earpiece_header())
+		return 1;
+	fclose(port_voice_out);
+	port_voice_out = NULL;
+	return 0;
 }
 
 static void file_earpiece_run(unsigned int now)
@@ -393,12 +397,18 @@ static void file_earpiece_run(unsigned int now)
 			bytes[2 * i] = (unsigned char)samples[i];
 			bytes[2 * i + 1] = (unsigned char)((unsigned short)samples[i] >> 8);
 		}
-		fwrite(bytes, 1, sizeof(bytes), port_voice_out);
+		if (fwrite(bytes, 1, sizeof(bytes), port_voice_out) != sizeof(bytes))
+			goto failed;
 		port_voice_out_blocks++;
 		port_voice_out_time += BLOCK_MILLISECONDS;
-		if (port_voice_out_blocks % (1000 / BLOCK_MILLISECONDS) == 0)
-			file_earpiece_header();
+		if (port_voice_out_blocks % (1000 / BLOCK_MILLISECONDS) == 0 && !file_earpiece_header())
+			goto failed;
 	}
+	return;
+failed:
+	file_earpiece_close();
+	port_voice_out_kind = port_voice_sound_none;
+	fputs("voice: writing the earpiece file failed\n", stderr);
 }
 
 /* ---- the host's own sound: a device to record from and one to play on,
@@ -542,7 +552,7 @@ struct port_voice_server
 	struct port_voice_device *stream;
 	pthread_t thread;
 	int running;
-	volatile int stop;
+	int stop;
 };
 
 static struct port_voice_server port_voice_server_in, port_voice_server_out;
@@ -555,7 +565,7 @@ static void *server_record_thread(void *unused)
 	short samples[BLOCK];
 	(void)unused;
 	port_host_fault_stack();
-	while (!port_voice_server_in.stop && port_voice_device_read(port_voice_server_in.stream, samples, BLOCK) >= 0)
+	while (!__atomic_load_n(&port_voice_server_in.stop, __ATOMIC_ACQUIRE) && port_voice_device_read(port_voice_server_in.stream, samples, BLOCK) >= 0)
 	{
 		pthread_mutex_lock(&port_voice_sound_lock);
 		microphone_block(samples);
@@ -569,7 +579,7 @@ static void *server_play_thread(void *unused)
 	short samples[BLOCK];
 	(void)unused;
 	port_host_fault_stack();
-	while (!port_voice_server_out.stop)
+	while (!__atomic_load_n(&port_voice_server_out.stop, __ATOMIC_ACQUIRE))
 	{
 		pthread_mutex_lock(&port_voice_sound_lock);
 		earpiece_block(samples);
@@ -600,7 +610,7 @@ static void server_close(struct port_voice_server *server)
 {
 	if (server->running)
 	{
-		server->stop = 1;
+		__atomic_store_n(&server->stop, 1, __ATOMIC_RELEASE);
 		pthread_join(server->thread, NULL);
 		port_voice_device_close(server->stream);
 		server->stream = NULL;
@@ -611,7 +621,7 @@ static void server_close(struct port_voice_server *server)
 /* ---- the settings ---- */
 
 static char *port_voice_names[2];                     /* as they were read last */
-static enum port_voice_sound_kind port_voice_in_kind, port_voice_out_kind;
+static enum port_voice_sound_kind port_voice_in_kind;
 static int port_voice_sound_on;
 
 static int same_name(const char *a, const char *b)

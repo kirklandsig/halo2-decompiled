@@ -44,6 +44,7 @@ short) is said at once and again after the run.
 | `--no-title-rate` | the frame rate left out of the title |
 | `--controls`, `--dry-run`, `--frames LOG` | print the controls; what would run; the table of an earlier run's frames; and stop |
 | `--windows-folder DIR`, `--film-decoder DIR` | the game for a Windows PC in a folder ("On a Windows PC"); with the films' decoder beside the program, from the folder `port/library/film_decoder_build.sh` made |
+| `--build-name TEXT` | with `--windows-folder`: this build's name, such as "test build 5". The window's title, the first line of `log.txt` and the program's details say it, and `play.cmd` does not start a program that is another build's |
 | `--driver dummy` | a check that shows nothing anywhere |
 | `--unoptimised`, `--tag TAG`, `--no-stand-ins`, and more for `port/link.py` after `--` | for work on the port |
 
@@ -121,7 +122,7 @@ builds the Windows program on Linux and puts five files in DIR, to copy to the P
 
 | File | What it is |
 | --- | --- |
-| `image-msvcrt.exe` | the game; it needs only what every Windows has |
+| `halo2-port.exe` | the game; it needs only what every Windows has |
 | `play.cmd` | the start file |
 | `how-to-play.txt` | the guide: the data, the drives, the picture, the sound, the controls, how to leave |
 | `check-pc.exe` | started first: what this PC lacks for the game |

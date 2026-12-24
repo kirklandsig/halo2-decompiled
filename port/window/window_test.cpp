@@ -1675,6 +1675,41 @@ static void mode_input()
 			found[0] == '.' && found[1] == 'D' && found[2] == 'D');
 		push_key(KEY_Q, false);
 		TEST_CHECK("keyboard", "and let go when it is", read_pad(g_pad) && nothing_held());
+		/* a film ends at any button that is down */
+		push_key(KEY_Q, true);
+		push_key(KEY_Q, false);
+		push_button(1, true);
+		push_button(1, false);
+		push_wheel(1);
+		push_wheel(1);
+		present_test_frame();
+		port_gamepad_film(1);
+		for (int i = 0; i < 6; i++)
+			found[i] = read_pad(g_pad) && nothing_held() && g_state.Gamepad.bAnalogButtons[3] == 0 ? '.' : 'D';
+		found[6] = 0;
+		TEST_CHECK("film", "a key, a mouse button and the wheel's notches that were over before a film began are none",
+			!strcmp(found, "......"));
+		push_key(KEY_Q, true);
+		push_key(KEY_Q, false);
+		TEST_CHECK("film", "a key tapped while it is shown is a press", read_pad(g_pad) && analog_is(0, 255, 0, 0, 0, 0, 0, 0) &&
+			read_pad(g_pad) && nothing_held());
+		push_key(KEY_Q, true);
+		present_test_frame();
+		port_gamepad_film(1);
+		TEST_CHECK("film", "a key still held as it begins is down", read_pad(g_pad) && analog_is(0, 255, 0, 0, 0, 0, 0, 0) &&
+			read_pad(g_pad) && analog_is(0, 255, 0, 0, 0, 0, 0, 0));
+		push_key(KEY_Q, false);
+		read_pad(g_pad);
+		push_button(1, true);
+		push_button(1, false);
+		for (int i = 0; i < 12; i++)
+		{
+			present_test_frame();
+			host_usleep(100000);
+		}
+		TEST_CHECK("film", "a click made while a film hid a loading, in which the game read nothing, is none",
+			read_pad(g_pad) && nothing_held() && read_pad(g_pad) && nothing_held());
+		port_gamepad_film(0);
 	}
 
 	/* the mouse */

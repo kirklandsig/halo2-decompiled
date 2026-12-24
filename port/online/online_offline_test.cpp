@@ -41,8 +41,33 @@ static void check(bool ok, const char *what)
 	}
 }
 
+#if defined(__ELF__) && !defined(PORT_ONLINE_NATIVE)
+extern "C" int __cdecl pthread_create(unsigned long *, const void *, void *(__cdecl *)(void *), void *);
+extern "C" int __cdecl pthread_join(unsigned long, void **);
+
+static void *__cdecl record_calls(void *)
+{
+	BYTE bytes[8];
+	for (int i = 0; i < 50000; i++)
+	{
+		XOnlineGetNatType();
+		XNetRandom(bytes, sizeof(bytes));
+	}
+	return NULL;
+}
+#endif
+
 int __cdecl main(void)
 {
+#if defined(__ELF__) && !defined(PORT_ONLINE_NATIVE)
+	unsigned long thread;
+	bool started = pthread_create(&thread, NULL, record_calls, NULL) == 0;
+	record_calls(NULL);
+	check(started && pthread_join(thread, NULL) == 0 &&
+		recorded((const void *)&XOnlineGetNatType) == 100000, "two callers leave one exact count");
+	port_online_offline_calls(NULL, NULL, 0, 1);
+#endif
+
 	/* the transport never starts */
 #ifndef PORT_ONLINE_NATIVE
 	check((XNetGetEthernetLinkStatus() & XNET_ETHERNET_LINK_ACTIVE) == 0, "no link");

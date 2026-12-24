@@ -56,7 +56,7 @@ def load(name):
 first, maker = load("first_start_test"), load("player_folder")
 OUT = first.OUT = ROOT / "build" / "port" / "player-folder-test"
 COMMIT = types.SimpleNamespace(name="0123456789" * 4, time=1800000000, changes=[])
-WINDOWS_FILES = {"image-msvcrt.exe", "play.cmd", "check-pc.exe", "by-hand.txt", "READ ME FIRST.txt", "LICENSE.txt", "built-from.txt",
+WINDOWS_FILES = {"halo2-port.exe", "play.cmd", "check-pc.exe", "by-hand.txt", "READ ME FIRST.txt", "LICENSE.txt", "built-from.txt",
                  "recomplauncher.json"}
 LINUX_FILES = {"halo2-port", "play.sh", "check-pc.sh", "READ ME FIRST.txt", "LICENSE.txt", "built-from.txt"}
 GIVEN_NONE = "The game needs your copy of its files, so it did not start."
@@ -371,7 +371,7 @@ def check_windows(check):
         folder = base / (same or name) / "halo2 (new)"
         if not same:
             folder.mkdir(parents=True)
-            shutil.copyfile(exe, folder / "image-msvcrt.exe")
+            shutil.copyfile(exe, folder / "halo2-port.exe")
             shutil.copyfile(OUT / "windows" / "ask-test.dll", folder / "ask-test.dll")
             (folder / "play.cmd").write_bytes(start)
     first.make_folder(base / "beside" / "halo2 (new)", files)
@@ -435,7 +435,7 @@ def check_windows(check):
           not (drives / "local").exists(), results["drives"])
     own = results["own place"][4]
     check("play.cmd: the user's own place", went("own place", own / "local" / "halo2-port" / "d") and
-          set(os.listdir(own / "halo2 (new)")) == {"image-msvcrt.exe", "ask-test.dll", "play.cmd", "log.txt", "output.txt"},
+          set(os.listdir(own / "halo2 (new)")) == {"halo2-port.exe", "ask-test.dll", "play.cmd", "log.txt", "output.txt"},
           results["own place"], os.listdir(own / "halo2 (new)"))
     saves = first.listing(results["update"][4] / "local" / "halo2-port")
     check("play.cmd: a newer version finds the saves of the first one", went("update", whole) and
@@ -450,7 +450,7 @@ def main():
     ap.add_argument("--no-wine", action="store_true", help="leave the Windows start file out")
     ap.add_argument("--keep", action="store_true", help="leave the made-up files there")
     args = ap.parse_args()
-    first.test_settings.own(OUT.parent / "player-folder-root", rootless=("image-msvcrt.exe", "halo2-port", "play.cmd"))
+    first.test_settings.own(OUT.parent / "player-folder-root", rootless=("halo2-port.exe", "halo2-port", "play.cmd"))
     shutil.rmtree(OUT, ignore_errors=True)
     (OUT / "cases").mkdir(parents=True)
     (OUT / "host.c").write_text(first.HOST)

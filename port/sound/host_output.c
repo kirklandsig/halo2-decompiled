@@ -287,16 +287,17 @@ static void gather(int16_t *chunk, unsigned in, unsigned out)
     count -= in;
     if (in == out)
         return;
-    unsigned changes = in > out ? in - out : out - in, next = 1, at = in / (changes + 1), made = 0;
-    for (unsigned i = 0; i < in; ++i) {
-        int here = next <= changes && i == at;
-        if (here)
-            at = ++next * in / (changes + 1);
-        if (here && in > out)
-            continue;
-        for (int times = here ? 2 : 1; times; --times, ++made)
-            memcpy(chunk + width * made, from + width * i, width * sizeof(*chunk));
+    /* Copy the runs between changes. For a repeat, both runs include
+       the chosen frame. For a skip, neither does. */
+    unsigned changes = in > out ? in - out : out - in, start = 0, made = 0;
+    for (unsigned i = 1; i <= changes; ++i) {
+        unsigned at = i * in / (changes + 1);
+        unsigned run = at - start + (in < out);
+        memcpy(chunk + width * made, from + width * start, run * width * sizeof(*chunk));
+        made += run;
+        start = at + (in > out);
     }
+    memcpy(chunk + width * made, from + width * start, (in - start) * width * sizeof(*chunk));
     if (in > out)
         add(&left_out, changes);
     else

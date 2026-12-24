@@ -207,6 +207,14 @@ static int play(const char *list)
     for (unsigned i = 0; i < count; ++i) {
         uint64_t frame = device_frame();
         pause_ms(pauses[i]);
+        /* Like a film, collect completions before taking the device lock. */
+        if (i >= 2) {
+            for (unsigned k = 0; k < packets; ++k) {
+                if (__atomic_load_n(&status[k], __ATOMIC_ACQUIRE) == XMEDIAPACKET_STATUS_SUCCESS &&
+                    done_bytes[k] != packet_frames * 4)
+                    printf("FAIL packet %u completed without its size\n", k + 1);
+            }
+        }
         moved += device_frame() != frame;
         if (i == 2)
             before = delivered;

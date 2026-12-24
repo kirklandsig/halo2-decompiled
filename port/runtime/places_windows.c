@@ -196,14 +196,14 @@ int port_host_pages_given(const void *start, size_t length)
    system ends a process as soon as this returns, and a process that ends
    while one of its threads is still starting or ending may lose its status
    (seen under Wine) */
-static volatile int port_again_events;
+static int port_again_events;
 /* the job the second process is in (port_again_job) */
 static void *port_again_rule;
 static int port_again_job_rules(unsigned long flags);
 
 static int __stdcall port_again_event(unsigned long event)
 {
-	port_again_events = 1;
+	__atomic_store_n(&port_again_events, 1, __ATOMIC_RELEASE);
 	/* At the text window's closing, a sign-out and a shutdown the system
 	   asks each process by itself, one after another, and ends each. Were
 	   this one asked first, its end would take the second one along, maybe
@@ -223,7 +223,7 @@ static void port_again_await_event(void)
 {
 	const int64_t millisecond = -10000;
 	int i;
-	for (i = 0; i < 1000 && !port_again_events; i++)
+	for (i = 0; i < 1000 && !__atomic_load_n(&port_again_events, __ATOMIC_ACQUIRE); i++)
 		NtWaitForSingleObject(GetCurrentProcess(), 0, &millisecond);
 }
 

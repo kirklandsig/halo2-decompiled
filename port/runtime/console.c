@@ -290,50 +290,20 @@ struct port_fpu_stack
 	int depth;
 };
 
-#ifdef _WIN32
-/* a thread-local variable needs the static part of Microsoft's C library
-   on Windows; a slot of the host's thread values does not (errors.c does
-   the same). A thread's stack is made at its first save and kept. */
-static long port_fpu_slot = -1;
-static pthread_once_t port_fpu_once = PTHREAD_ONCE_INIT;
-
-static void port_fpu_slot_make(void)
-{
-	port_fpu_slot = port_host_thread_slot();
-}
+/* Windows places a thread's variables at 4 or 8 bytes, whatever they ask
+   for, and fxsave faults off 16: the stack takes its own place in room for
+   it. */
+static __thread unsigned char port_fpu_room[sizeof(struct port_fpu_stack) + 15];
 
 static struct port_fpu_stack *port_fpu_own(void)
 {
-	struct port_fpu_stack *stack;
-	pthread_once(&port_fpu_once, port_fpu_slot_make);
-	if (port_fpu_slot < 0)
-		return NULL;
-	stack = (struct port_fpu_stack *)port_host_thread_value(port_fpu_slot);
-	if (!stack)
-	{
-		stack = (struct port_fpu_stack *)_aligned_malloc(sizeof(*stack), 16);
-		if (!stack)
-			return NULL;
-		memset(stack, 0, sizeof(*stack));
-		port_host_set_thread_value(port_fpu_slot, stack);
-	}
-	return stack;
+	return (struct port_fpu_stack *)(((uintptr_t)port_fpu_room + 15) & ~(uintptr_t)15);
 }
-#else
-static __thread struct port_fpu_stack port_fpu_stack_of_thread __attribute__((aligned(16)));
-
-static struct port_fpu_stack *port_fpu_own(void)
-{
-	return &port_fpu_stack_of_thread;
-}
-#endif
 
 PORT_EXPORT(XSaveFloatingPointStateForDpc, "_XSaveFloatingPointStateForDpc@0");
 void WINAPI port_XSaveFloatingPointStateForDpc(void)
 {
 	struct port_fpu_stack *stack = port_fpu_own();
-	if (!stack)
-		return;
 	if (stack->depth < PORT_FPU_DEPTH)
 		__asm__ __volatile__("fxsave %0" : "=m"(stack->states[stack->depth]));
 	stack->depth++;
@@ -343,7 +313,7 @@ PORT_EXPORT(XRestoreFloatingPointStateForDpc, "_XRestoreFloatingPointStateForDpc
 void WINAPI port_XRestoreFloatingPointStateForDpc(void)
 {
 	struct port_fpu_stack *stack = port_fpu_own();
-	if (!stack || stack->depth == 0)
+	if (stack->depth == 0)
 		return;
 	stack->depth--;
 	if (stack->depth < PORT_FPU_DEPTH)
@@ -487,7 +457,8 @@ static int port_save_campaign_mark(const char *folder, long long *size, unsigned
 		return 0;
 	good = fstat(file, &status) == 0 && status.st_size > 20 && lseek(file, status.st_size - 20, SEEK_SET) >= 0 &&
 		read(file, mark, 20) == 20;
-	*size = status.st_size;
+	if (good)
+		*size = status.st_size;
 	close(file);
 	return good;
 }
@@ -1344,14 +1315,19 @@ PORT_EXPORT(XFindNextSaveGame, "_XFindNextSaveGame@8");
 BOOL WINAPI port_XFindNextSaveGame(HANDLE handle, XGAME_FIND_DATA *data)
 {
 	struct port_save_search *search = (struct port_save_search *)port_handle_hold(handle, PORT_HANDLE_SAVE_FIND);
+	size_t index;
 	BOOL more;
 	if (!search)
 		return FALSE;
 	/* each field is written again for the next save; at the end the data
 	   is left as it was */
-	more = search->next < search->count;
+	index = __atomic_load_n(&search->next, __ATOMIC_RELAXED);
+	while (index < search->count && !__atomic_compare_exchange_n(&search->next, &index, index + 1,
+		0, __ATOMIC_RELAXED, __ATOMIC_RELAXED))
+		;
+	more = index < search->count;
 	if (more)
-		*data = search->saves[search->next++];
+		*data = search->saves[index];
 	else
 		port_set_error(ERROR_NO_MORE_FILES);
 	port_handle_drop(handle);

@@ -180,7 +180,8 @@ struct port_file
 	enum { PORT_WAS_WHOLE, PORT_WAS_NOTHING, PORT_WAS_ABSENT } before; /* what was there before one written in place */
 	int may_have_room; /* the room kept for a full disk is for this file */
 	char *gathered;  /* what one written in place is to hold, until its close; NULL without */
-	off_t gathered_size;
+	off_t gathered_size; /* stays positive until close if the lock was made */
+	pthread_mutex_t gathered_lock;
 	struct port_file *next_save; /* the open files with a side file */
 };
 
@@ -636,8 +637,9 @@ static void port_save_gather(struct port_file *file, const char *host_path)
 				break;
 			got += n;
 		}
-		file->gathered_size = got;
-		if (got != status.st_size)
+		if (got == status.st_size && pthread_mutex_init(&file->gathered_lock, NULL) == 0)
+			file->gathered_size = got;
+		else
 		{
 			free(file->gathered);
 			file->gathered = NULL;
@@ -666,7 +668,7 @@ static int port_save_gathered_out(struct port_file *file)
 	free(file->gathered);
 	file->gathered = NULL;
 	if (e)
-		file->failed = 1;
+		__atomic_store_n(&file->failed, 1, __ATOMIC_RELAXED);
 	return e;
 }
 
@@ -759,6 +761,8 @@ static void port_file_close(void *object)
 		port_side_forget(file);
 	if (file->written)
 		port_writing_end(1);
+	if (file->gathered_size)
+		pthread_mutex_destroy(&file->gathered_lock);
 	free(file->gathered);
 	free(file->place);
 	free(file->delete_path);
@@ -771,6 +775,23 @@ static void port_file_close(void *object)
 static struct port_file *port_file_hold(HANDLE handle)
 {
 	return (struct port_file *)port_handle_hold(handle, PORT_HANDLE_FILE);
+}
+
+/* A write in memory moves the host position and copies the bytes in
+   separate steps. Keep them together, including the switch to disk. */
+static struct port_file *port_position_hold(HANDLE handle)
+{
+	struct port_file *file = port_file_hold(handle);
+	if (file && file->gathered_size)
+		pthread_mutex_lock(&file->gathered_lock);
+	return file;
+}
+
+static void port_position_drop(HANDLE handle, struct port_file *file)
+{
+	if (file->gathered_size)
+		pthread_mutex_unlock(&file->gathered_lock);
+	port_handle_drop(handle);
 }
 
 /* the last error for a failed host call on a path */
@@ -931,7 +952,7 @@ BOOL WINAPI port_ReadFile(HANDLE handle, void *buffer, DWORD size, DWORD *bytes_
 PORT_EXPORT(WriteFile, "_WriteFile@20");
 BOOL WINAPI port_WriteFile(HANDLE handle, const void *buffer, DWORD size, DWORD *bytes_written, void *overlapped)
 {
-	struct port_file *file = port_file_hold(handle);
+	struct port_file *file = port_position_hold(handle);
 	DWORD total = 0;
 	BOOL result = TRUE;
 	(void)overlapped;
@@ -956,13 +977,15 @@ BOOL WINAPI port_WriteFile(HANDLE handle, const void *buffer, DWORD size, DWORD 
 	while (result && total < size)
 	{
 		ssize_t n = write(file->descriptor, (const char *)buffer + total, size - total);
-		if (n < 0)
+		if (n <= 0)
 		{
+			if (!n)
+				errno = EIO;
 			if (errno == EINTR || (errno == ENOSPC && file->save_path && file->may_have_room && port_save_room_give(file->save_path)))
 				continue;
 			port_drive_fault(file->drive, errno, PORT_DRIVE_WRITE);
 			port_set_error(port_error_from_errno(errno, 1));
-			file->failed = 1;
+			__atomic_store_n(&file->failed, 1, __ATOMIC_RELAXED);
 			result = FALSE;
 			break;
 		}
@@ -970,7 +993,7 @@ BOOL WINAPI port_WriteFile(HANDLE handle, const void *buffer, DWORD size, DWORD 
 	}
 	if (!file->written)
 		port_writing_end(0);
-	port_handle_drop(handle);
+	port_position_drop(handle, file);
 	if (bytes_written)
 		*bytes_written = total;
 	return result;
@@ -996,13 +1019,13 @@ DWORD WINAPI port_SetFilePointer(HANDLE handle, LONG distance, LONG *distance_hi
 		port_set_error(PORT_ERROR_INVALID_PARAMETER);
 		return INVALID_SET_FILE_POINTER;
 	}
-	file = port_file_hold(handle);
+	file = port_position_hold(handle);
 	if (!file)
 		return INVALID_SET_FILE_POINTER;
 	position = lseek(file->descriptor, (off_t)offset, whence);
 	if (position < 0)
 		port_set_error(port_error_from_errno(errno, 1));
-	port_handle_drop(handle);
+	port_position_drop(handle, file);
 	if (position < 0)
 		return INVALID_SET_FILE_POINTER;
 	if (distance_high)
@@ -1037,7 +1060,7 @@ static int port_file_reserve(struct port_file *file, off_t length)
 PORT_EXPORT(SetEndOfFile, "_SetEndOfFile@4");
 BOOL WINAPI port_SetEndOfFile(HANDLE handle)
 {
-	struct port_file *file = port_file_hold(handle);
+	struct port_file *file = port_position_hold(handle);
 	off_t position;
 	BOOL result = TRUE;
 	if (!file)
@@ -1045,17 +1068,17 @@ BOOL WINAPI port_SetEndOfFile(HANDLE handle)
 	position = lseek(file->descriptor, 0, SEEK_CUR);
 	if (file->gathered && position == file->gathered_size)
 	{
-		port_handle_drop(handle);
+		port_position_drop(handle, file);
 		return TRUE;
 	}
 	if ((file->gathered && port_save_gathered_out(file) != 0) || position < 0 || ftruncate(file->descriptor, position) != 0 || (file->place && port_file_reserve(file, position) != 0))
 	{
 		port_drive_fault(file->drive, errno, PORT_DRIVE_WRITE);
 		port_set_error(port_error_from_errno(errno, 1));
-		file->failed = 1;
+		__atomic_store_n(&file->failed, 1, __ATOMIC_RELAXED);
 		result = FALSE;
 	}
-	port_handle_drop(handle);
+	port_position_drop(handle, file);
 	return result;
 }
 
@@ -1086,9 +1109,14 @@ void WINAPI port_FlushFileBuffers(HANDLE handle)
 	struct port_file *file = port_file_hold(handle);
 	if (file)
 	{
-		/* a full disk may say so only here; the game asks for no result */
-		if (fsync(file->descriptor) != 0)
-			port_drive_fault(file->drive, errno, PORT_DRIVE_WRITE);
+		/* A disk may report a write error only once. A later successful
+		   close must not put that save in place. */
+		int e = port_file_flush(file->descriptor);
+		if (e)
+		{
+			__atomic_store_n(&file->failed, 1, __ATOMIC_RELAXED);
+			port_drive_fault(file->drive, e, PORT_DRIVE_WRITE);
+		}
 		port_handle_drop(handle);
 	}
 }

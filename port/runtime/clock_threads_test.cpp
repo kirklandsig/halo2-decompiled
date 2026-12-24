@@ -17,6 +17,7 @@ extern "C" void __stdcall OutputDebugStringA(char const *text);
 static HANDLE g_list_mutex;
 static HANDLE g_count_mutex;
 static HANDLE g_work_semaphore;
+static HANDLE g_worker;
 static volatile long g_queued[200];
 static volatile long g_queue_head;
 static volatile long g_queue_tail;
@@ -33,6 +34,10 @@ static unsigned long __stdcall worker(void *parameter)
 	{
 		long value;
 		WaitForSingleObject(g_work_semaphore, INFINITE);
+		/* The first post publishes the handle. Either thread may then
+		   set its priority, including at the same time. */
+		if (!g_queue_head)
+			SetThreadPriority(g_worker, 0);
 		WaitForSingleObject(g_list_mutex, INFINITE);
 		value = g_queued[g_queue_head++];
 		ReleaseMutex(g_list_mutex);
@@ -122,8 +127,7 @@ int main()
 
 		HANDLE thread = CreateThread(NULL, 0x4000, worker, (void *)100, 0, NULL);
 		TEST_CHECK("CreateThread", "gives a handle", thread != NULL && thread != INVALID_HANDLE_VALUE);
-		SetThreadPriority(thread, 1);
-		TEST_CHECK("SetThreadPriority", "returns", true);
+		g_worker = thread;
 
 		bool counts_right = true;
 		for (long i = 0; i < 100; i++)
@@ -133,6 +137,12 @@ int main()
 			g_queued[g_queue_tail++] = i + 1;
 			ReleaseMutex(g_list_mutex);
 			ReleaseSemaphore(g_work_semaphore, 1, &previous_count);
+			if (!i)
+			{
+				SetLastError(0);
+				SetThreadPriority(thread, 1);
+				TEST_CHECK("SetThreadPriority", "both threads may set the worker's priority", GetLastError() == 0);
+			}
 			if (previous_count < 0 || previous_count > 150)
 				counts_right = false;
 			expected += i + 1;
@@ -140,10 +150,19 @@ int main()
 		TEST_CHECK("ReleaseSemaphore", "reports the count before", counts_right);
 		/* the game polls a task's done flag with SwitchToThread */
 		DWORD start = GetTickCount();
-		while (g_done_count < 100 && GetTickCount() - start < 10000)
+		long done, sum;
+		do
+		{
+			WaitForSingleObject(g_count_mutex, INFINITE);
+			done = g_done_count;
+			sum = g_done_sum;
+			ReleaseMutex(g_count_mutex);
+			if (done == 100)
+				break;
 			SwitchToThread();
-		TEST_CHECK("WaitForSingleObject", "a semaphore wait takes each task once", g_done_count == 100 && g_done_sum == expected);
-		TEST_CHECK("ReleaseSemaphore", "wakes the waiting thread", g_done_count == 100);
+		} while (GetTickCount() - start < 10000);
+		TEST_CHECK("WaitForSingleObject", "a semaphore wait takes each task once", done == 100 && sum == expected);
+		TEST_CHECK("ReleaseSemaphore", "wakes the waiting thread", done == 100);
 		for (long i = 0; i < 100000; i++)
 		{
 			WaitForSingleObject(g_count_mutex, INFINITE);
@@ -161,6 +180,10 @@ int main()
 		LONG previous_count = -1;
 		ReleaseSemaphore(small, 1, &previous_count);
 		TEST_CHECK("ReleaseSemaphore", "a release past the maximum is refused", previous_count == 1);
+
+		SetLastError(0);
+		ReleaseMutex(g_count_mutex);
+		TEST_CHECK("ReleaseMutex", "reports a release without ownership", GetLastError() != 0);
 
 		TEST_CHECK("CloseHandle", "closes a thread", CloseHandle(thread) != 0);
 		TEST_CHECK("CloseHandle", "closes mutexes and semaphores",

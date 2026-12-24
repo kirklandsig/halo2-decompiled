@@ -259,6 +259,12 @@ static sweep sweep_axis(int code, int stick, int sign, int offset, int push_sign
 	return result;
 }
 
+/* the first 30 of a trigger's places are its rest (input.c) */
+static long trigger_place(long place)
+{
+	return place > 30 ? place : 0;
+}
+
 static void check_kind(int which)
 {
 	const kind *k = &g_kinds[which];
@@ -329,7 +335,8 @@ static void check_kind(int which)
 			came = give(EV_ABS, k->right_trigger, k->trigger - value, &state) && came;
 			function_124950();
 			function_217c40();
-			same = same && left == value * 256 / (k->trigger + 1) && state.Gamepad.bAnalogButtons[7] == (k->trigger - value) * 256 / (k->trigger + 1);
+			same = same && left == trigger_place(value * 256 / (k->trigger + 1)) &&
+				state.Gamepad.bAnalogButtons[7] == trigger_place((k->trigger - value) * 256 / (k->trigger + 1));
 			half = half && absolute(pushed(LEFT_TRIGGER) - left / 255.0) < 1e-6;
 		}
 		give(EV_ABS, k->right_trigger, 0, &state);
@@ -342,7 +349,7 @@ static void check_kind(int which)
 		same = give(EV_KEY, BTN_TL2, 0, &state) && state.Gamepad.bAnalogButtons[6] == 0 && same;
 		same = give(EV_KEY, BTN_TR2, 0, &state) && state.Gamepad.bAnalogButtons[7] == 0 && same;
 	}
-	TEST_CHECK("XInputGetState", "each place of a trigger is one of the console's 256, or a key all the way", came && same && half);
+	TEST_CHECK("XInputGetState", "each place of a trigger past its rest is one of the console's 256, or a key all the way", came && same && half);
 
 	/* the buttons the console's pad has and a bumper stands for */
 	const int black = k->bumpers ? BTN_TR : BTN_C, white = k->bumpers ? BTN_TL : BTN_Z;

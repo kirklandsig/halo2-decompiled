@@ -342,7 +342,8 @@ GAME_IMAGE_RE = re.compile(r"^image(?:-[\w-]+)?\.(?:elf|exe)$")
 # the game ended. Its lines set no value inside parentheses, so a folder's
 # name with parentheses in it does not end a block early
 WINDOWS_LIBRARY = "msvcrt"
-WINDOWS_IMAGE = "image-%s.exe" % WINDOWS_LIBRARY
+WINDOWS_IMAGE = "image-%s.exe" % WINDOWS_LIBRARY    # as the link names it
+WINDOWS_PROGRAM = "halo2-port.exe"                   # as the player's folder does
 WINDOWS_START, WINDOWS_GUIDE = "play.cmd", "how-to-play.txt"
 # the check a player starts first on the PC, put into the folder,
 # with the list of what to look at by eye, by the program that makes it
@@ -367,6 +368,7 @@ rem is left as it is.
 setlocal DisableDelayedExpansion
 set "PAGE="
 for /f "delims=" %%I in ("%~dp0.") do set "HERE=%%~fI"
+@BUILD_SAID@
 if not exist "%HERE%\\@IMAGE@" goto noimage
 set "DATA=%~1"
 rem A folder dropped on this file comes without quotation marks when its name has no
@@ -443,6 +445,7 @@ set "HALO2_PORT_DATA_CHECK=1"
 echo log.txt holds the look at the folder, not a game> "%HERE%\\log-look.txt"
 "%HERE%\\@IMAGE@" > nul 2> "%HERE%\\log.txt" < nul
 set "HALO2_PORT_DATA_CHECK="
+@BUILD_LOOK@
 "%SystemRoot%\\System32\\find.exe" "@DATA_LINE@" < "%HERE%\\log.txt" > nul
 if errorlevel 1 goto drives
 chcp 65001 > nul
@@ -569,6 +572,20 @@ rem what stands behind a sign ^& in a dropped folder's name would be started as 
 rem command after this file; this ends the command interpreter with it
 if defined DROPPED exit %STATUS%
 exit /b %STATUS%
+'''
+# what the start file does when the program beside it does not say the build's
+# name (port/link/data_folder.c, PORT_BUILD_NAME)
+WINDOWS_BUILD_LOOK = '''"%SystemRoot%\\System32\\find.exe" "port build: @BUILD@" < "%HERE%\\log.txt" > nul
+if not errorlevel 1 goto samebuild
+echo The game's program in this folder, @IMAGE@, is not the one of @BUILD@.
+echo An older one may have stayed here: a virus scanner may have taken the new one away
+echo while the files were unpacked. Look at the scanner's list of what it took, or
+echo unpack the ZIP file into a new folder, and see that @IMAGE@ is in it. Your
+echo profile and saves are in the folder "drives": move it there.
+echo The game was not started.
+set "STATUS=2"
+goto done
+:samebuild
 '''
 # the status of a Windows program ended by its window's close or Ctrl+C
 # (0xC000013A, the system's own for Ctrl+C) as a batch file reads it
@@ -1327,13 +1344,17 @@ def build_said(args):
         ("; %s given after -- counts" % ", ".join(given) if given else "")
 
 
-def windows_texts(settings):
+def windows_texts(settings, build=None):
     """the start file's and the guide's text for a Windows PC, with the
     settings given (each set only where the PC's environment has none), the
-    lines' ends as Windows writes them"""
+    lines' ends as Windows writes them; BUILD is the build's name, which the
+    start file says and looks for in the program's first lines"""
     lines = ["if not defined %s set \"%s=%s\"" % (name, name, settings[name].replace("%", "%%"))
              for name in sorted(settings)]
-    start = WINDOWS_START_TEXT.replace("@SETTINGS@", "\n".join(lines)).replace("@IMAGE@", WINDOWS_IMAGE)
+    start = WINDOWS_START_TEXT.replace("@SETTINGS@", "\n".join(lines)).replace("@IMAGE@", WINDOWS_PROGRAM)
+    start = start.replace("@BUILD_SAID@\n", "echo Halo 2, the native port: %s.\n" % build if build else "")
+    start = start.replace("@BUILD_LOOK@\n", WINDOWS_BUILD_LOOK.replace("@BUILD@", build).replace("@IMAGE@", WINDOWS_PROGRAM)
+                          if build else "")
     start = start.replace("@GUIDE@", WINDOWS_GUIDE)
     start = start.replace("@CLOSED@", str(WINDOWS_CLOSED)).replace("@NOT_FOUND@", VALUES_NOT_FOUND)
     start = start.replace("@DATA_LINE@", DATA_LINE.strip())
@@ -1422,11 +1443,16 @@ def make_windows_folder(args, sound):
             print("demo.py: --film-decoder names the folder port/library/film_decoder_build.sh made for Windows: " +
                   wrong, file=sys.stderr)
             return 2
-    start, guide = windows_texts(settings)
+    name = args.build_name
+    if name is not None and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .()-]{0,39}", name):
+        print("demo.py: --build-name is up to 40 letters, digits, spaces, points and hyphens", file=sys.stderr)
+        return 2
+    start, guide = windows_texts(settings, name)
     out = ROOT / "build" / "port" / args.tag
     image = out / "windows" / WINDOWS_IMAGE
     command = [sys.executable, "port/link.py", "--compiler", "clang", "--tag", args.tag, "--reuse"] + \
-        build_options(args) + players_options(args) + ["--windows", "--windows-library", WINDOWS_LIBRARY] + args.link
+        build_options(args) + players_options(args) + ["--windows", "--windows-library", WINDOWS_LIBRARY] + \
+        (['--define', 'PORT_BUILD_NAME="%s"' % name] if name else []) + args.link
     print("port window demo: the game in a folder for a Windows PC, %s" % folder)
     print("  its start file sets, where the PC's environment does not: " + ", ".join(
         "%s=%s" % (name, settings[name]) for name in sorted(settings)))
@@ -1449,7 +1475,7 @@ def make_windows_folder(args, sound):
         return 1
     try:
         folder.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(str(image), str(folder / WINDOWS_IMAGE))
+        shutil.copyfile(str(image), str(folder / WINDOWS_PROGRAM))
         (folder / WINDOWS_START).write_bytes(start.encode("ascii"))
         (folder / WINDOWS_GUIDE).write_bytes(guide.encode("ascii"))
         shutil.copyfile(str(WINDOWS_LAUNCHER), str(folder / WINDOWS_LAUNCHER.name))
@@ -1458,7 +1484,7 @@ def make_windows_folder(args, sound):
     except OSError as e:
         print("demo.py: %s could not be written: %s" % (folder, e), file=sys.stderr)
         return 1
-    print("demo.py: %s is ready: %s (%s), %s and %s" % (folder, WINDOWS_IMAGE, size_text(image.stat().st_size),
+    print("demo.py: %s is ready: %s (%s), %s and %s" % (folder, WINDOWS_PROGRAM, size_text(image.stat().st_size),
                                                        WINDOWS_START, WINDOWS_GUIDE))
     # the check of the PC, which the guide names first, and the list for the
     # eye: always beside the start file, or this step has failed
@@ -2273,6 +2299,9 @@ def main():
     ap.add_argument("--windows-folder", metavar="DIR", help="build the port's Windows program and put it in DIR with a "
                     "start file and a guide, to copy to a Windows PC, and stop (the other options here go into the "
                     "start file; README.md, \"On a Windows PC\")")
+    ap.add_argument("--build-name", metavar="TEXT", help="with --windows-folder: this build's name (such as \"test "
+                    "build 5\"): the window's title and the log's first line say it, and the start file says when the "
+                    "program beside it is another build's")
     ap.add_argument("--film-decoder", metavar="DIR", help="with --windows-folder: the folder that "
                     "port/library/film_decoder_build.sh made for Windows; its two libraries, their licence text and "
                     "their note go beside the program, so the game's films play on the Windows PC (without them it "

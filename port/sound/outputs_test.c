@@ -312,6 +312,7 @@ static void set_name(const char *step, int only_name)
 static int steps(int count, char **step)
 {
     unsigned long sent = 0, device = 0;
+    unsigned channels = 0;
 #ifdef __linux__
     for (int i = 0; i < count; ++i)
         if (!strncmp(step[i], "set:", 4))
@@ -324,10 +325,12 @@ static int steps(int count, char **step)
         if (!strcmp(step[i], "open")) {
             stopped = 0;
             sound_output_open();
+            channels = sound_output_channels();
             printf("OPEN %lu %d %lu %u\n", ++device, sound_output_active(), (unsigned long)(now_us() - start) / 1000,
-                   sound_output_channels());
+                   channels);
         } else if (!strcmp(step[i], "close")) {
             sound_output_close();
+            channels = 0;
             printf("CLOSE %lu %lu\n", device, (unsigned long)(now_us() - start) / 1000);
         } else if (!strncmp(step[i], "write:", 6)) {
             unsigned long first = sent;
@@ -342,6 +345,8 @@ static int steps(int count, char **step)
         } else if (!strncmp(step[i], "sleep:", 6)) {
             sleep_us(number * 1000);
             printf("SLEPT %lu %u\n", device, sound_output_channels());
+            if (channels && channels != sound_output_channels())
+                return 0; /* a late answer must never change an open device */
 #ifdef __linux__
         } else if (!strncmp(step[i], "set:", 4)) {
             set_name(step[i] + 4, 0);

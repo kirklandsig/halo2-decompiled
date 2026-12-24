@@ -124,7 +124,7 @@ are read: Wine's (`sudo apt install libwine:i386`). Beside the folder it writes 
 | File | What it is for |
 | --- | --- |
 | `play.cmd`; `halo2-port` and `play.sh` | the game's start, on Windows and on Linux. A double click is enough |
-| `image-msvcrt.exe` | the game's program on Windows, which `play.cmd` starts |
+| `halo2-port.exe` | the game's program on Windows, which `play.cmd` starts |
 | `READ ME FIRST.txt` | the page for the player: the first start, the keys, the way out, where the saves are, a newer version, two games at once, System Link |
 | `check-pc.exe`; `check-pc.sh` | says in plain words what the PC lacks and leaves the same in `pc-check.txt` |
 | `by-hand.txt` | on Windows: what to look at by eye |

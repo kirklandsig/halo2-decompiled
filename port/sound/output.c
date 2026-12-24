@@ -10,9 +10,9 @@
 #include <unistd.h>
 
 static const struct sound_sink *sink;
+/* Only the mixer sets the width. Zero lets the host choose it. */
 static unsigned channels = 2;
-/* The channel setting the last open read: 2 or 6, or 0 to ask the host. */
-static unsigned setting;
+static unsigned detected = 2;
 /* A stereo file has the plain 44-byte header; six speakers take the
    extended format's 68 (its channel mask names the six). */
 enum { wave_plain_header = 44, wave_extended_header = 68 };
@@ -125,19 +125,12 @@ static unsigned channel_setting(void)
     return 2;
 }
 
-/* No host answered in time. One that answers later must not change the
-   channels of the device that is running by then: the game has asked for
-   them and brings its frames in them, and the queue has the host opened
-   again with them before it plays (host_output.c). (The outputs' thread may
-   still be in that call while the next device is made, so what both use is
-   read and written whole.) */
-static int unanswered;
-
+/* The host can still answer a question after its device closed. Keep its
+   answer separate from the width of a new device or wave file. */
 unsigned sound_output_channels(void)
 {
-    if (__atomic_load_n(&unanswered, __ATOMIC_RELAXED) && !__atomic_load_n(&setting, __ATOMIC_RELAXED))
-        return 2;
-    return __atomic_load_n(&channels, __ATOMIC_RELAXED);
+    unsigned fixed = __atomic_load_n(&channels, __ATOMIC_RELAXED);
+    return fixed ? fixed : __atomic_load_n(&detected, __ATOMIC_RELAXED);
 }
 
 void sound_output_open(void)
@@ -145,9 +138,10 @@ void sound_output_open(void)
     const char *path = getenv("HALO2_PORT_SOUND_WAV");
     const char *name = getenv("HALO2_PORT_SOUND_OUTPUT");
     unsigned asked = channel_setting();
-    __atomic_store_n(&setting, asked, __ATOMIC_RELAXED);
-    __atomic_store_n(&channels, asked ? asked : 2, __ATOMIC_RELAXED);
-    __atomic_store_n(&unanswered, 0, __ATOMIC_RELAXED);
+    if (!asked && ((path && *path) || !name || !*name))
+        asked = 2;
+    __atomic_store_n(&channels, asked, __ATOMIC_RELAXED);
+    __atomic_store_n(&detected, 2, __ATOMIC_RELAXED);
     if (path && *path) {
         int again = !strcmp(path, wave_path) && wave_channels == channels;
         wave_fd = again ? open(path, O_WRONLY | O_CLOEXEC) : -1;
@@ -156,7 +150,7 @@ void sound_output_open(void)
             wave_fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
         }
         if (wave_fd >= 0 && wave_header()) {
-            sink = &wave_sink;
+            __atomic_store_n(&sink, &wave_sink, __ATOMIC_RELAXED);
             wave_path[0] = 0;
             if (strlen(path) < sizeof(wave_path))
                 strcpy(wave_path, path);
@@ -167,7 +161,7 @@ void sound_output_open(void)
             fputs("sound: could not open wave output, using silence\n", stderr);
         }
     } else if (name && *name) {
-        sink = sound_host_open(name);
+        __atomic_store_n(&sink, sound_host_open(name), __ATOMIC_RELAXED);
     }
 }
 
@@ -215,7 +209,7 @@ static unsigned host_channels(const struct output_entry *output)
 static void tell_speakers(const char *output)
 {
     static const char *told;
-    if (channels != 6)
+    if (sound_output_channels() != 6)
         return;
     if (!told || strcmp(told, output))
         fprintf(stderr, "sound: %s output: the host has six speakers, using 6 channels\n", output);
@@ -258,7 +252,7 @@ static const struct sound_sink *opened;
 
 static void open_wanted(const char *wanted)
 {
-    int automatic = !strcmp(wanted, "auto"), ask = !__atomic_load_n(&setting, __ATOMIC_RELAXED);
+    int automatic = !strcmp(wanted, "auto"), ask = !__atomic_load_n(&channels, __ATOMIC_RELAXED);
     const struct output_entry *waits = NULL;
     tried = NULL;
     opened = NULL;
@@ -269,14 +263,14 @@ static void open_wanted(const char *wanted)
         if (!tried->open)
             continue;
         if (ask)
-            __atomic_store_n(&channels, host_channels(tried), __ATOMIC_RELAXED);
+            __atomic_store_n(&detected, host_channels(tried), __ATOMIC_RELAXED);
         int came = tried->open();
         if (came > 0)
             opened = sound_host_start_reopening(tried->host, tried->open);
         else if (!came && !waits)
             waits = tried;
         if (!opened && ask)
-            __atomic_store_n(&channels, 2, __ATOMIC_RELAXED);
+            __atomic_store_n(&detected, 2, __ATOMIC_RELAXED);
     }
     if (!opened && waits) {
         tried = waits;
@@ -287,8 +281,9 @@ static void open_wanted(const char *wanted)
 const struct sound_sink *sound_host_open(const char *name)
 {
     const struct sound_sink *later;
-    if (!sound_host_call(open_wanted, name, setting ? setting : 2, &later)) {
-        __atomic_store_n(&unanswered, 1, __ATOMIC_RELAXED);
+    if (!sound_host_call(open_wanted, name, channels ? channels : 2, &later)) {
+        if (!channels)
+            __atomic_store_n(&channels, 2, __ATOMIC_RELAXED);
         fputs(later ? "sound: no answer from the sound host yet, silence until it opens\n"
                     : "sound: no answer from the sound host, using silence\n", stderr);
         return later;
@@ -300,21 +295,23 @@ const struct sound_sink *sound_host_open(const char *name)
         fprintf(stderr, "sound: no output named %s, using silence\n", name);
     else if (!opened)
         fputs(tried->unavailable, stderr);
-    if (opened && !setting)
+    if (opened && !channels)
         tell_speakers(tried->name);
     return opened;
 }
 
 int sound_output_active(void)
 {
-    return sink != NULL;
+    /* A decoder can ask while the mixer closes a failed output. */
+    return __atomic_load_n(&sink, __ATOMIC_RELAXED) != NULL;
 }
 
 /* A host output plays on the host's clock (the mixer then renders on its
    own clock too); a wave file takes the frames whenever they come. */
 int sound_output_live(void)
 {
-    return sink != NULL && sink != &wave_sink;
+    const struct sound_sink *current = __atomic_load_n(&sink, __ATOMIC_RELAXED);
+    return current && current != &wave_sink;
 }
 
 unsigned sound_output_behind(void)
@@ -334,6 +331,6 @@ void sound_output_close(void)
 {
     if (sink) {
         sink->close();
-        sink = NULL;
+        __atomic_store_n(&sink, NULL, __ATOMIC_RELAXED);
     }
 }

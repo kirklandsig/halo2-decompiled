@@ -29,8 +29,9 @@ enum { wait_ms = 10000, frame_bytes = 2048 };
 
 static pthread_t main_thread;
 static int overflow;
-static volatile int entered, seen, deeper = 1;
-static volatile unsigned long stack_bytes;
+static volatile int deeper = 1;
+static int entered, seen;
+static unsigned long stack_bytes;
 
 /* Calls itself until the thread's stack is used up. */
 static int deep(int level)
@@ -49,7 +50,7 @@ static void visit(void)
         return;
     stack_t now;
     stack_bytes = sigaltstack(NULL, &now) == 0 && !(now.ss_flags & SS_DISABLE) ? (unsigned long)now.ss_size : 0;
-    seen = 1;
+    __atomic_store_n(&seen, 1, __ATOMIC_RELEASE);
     if (overflow)
         deep(0);
 }
@@ -80,10 +81,11 @@ static void finish(int played)
 static int waited(void)
 {
     struct timespec pause = {0, 1000000};
-    for (unsigned ms = 0; ms < wait_ms && !seen; ++ms)
+    for (unsigned ms = 0; ms < wait_ms && !__atomic_load_n(&seen, __ATOMIC_ACQUIRE); ++ms)
         nanosleep(&pause, NULL);
-    if (!seen || !overflow)
-        return seen;
+    int came = __atomic_load_n(&seen, __ATOMIC_ACQUIRE);
+    if (!came || !overflow)
+        return came;
     for (unsigned ms = 0; ms < wait_ms; ++ms)
         nanosleep(&pause, NULL);
     printf("FAIL the thread's stack was not used up\n");

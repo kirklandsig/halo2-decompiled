@@ -95,7 +95,13 @@ struct port_window_backend
 /* the window's title as it opens; with HALO2_PORT_WINDOW_TITLE_RATE=1
    window.c adds the game's frame rate to it once a second (README.md,
    "The frame rate in the title") */
+/* with the build's name, when it was given one (demo.py --build-name): a
+   player's picture of the window then says which build it is of */
+#ifdef PORT_BUILD_NAME
+#define PORT_WINDOW_TITLE "Halo 2 (native port), " PORT_BUILD_NAME
+#else
 #define PORT_WINDOW_TITLE "Halo 2 (native port)"
+#endif
 
 /* the backends */
 extern const struct port_window_backend port_window_library_backend;

@@ -253,11 +253,12 @@
    stack overflow a fresh thread stops them (below).
 
    Started by itself. A player's folder (port/window/demo.py) holds the
-   game's program, image-LIBRARY.exe, and play.cmd, which starts it with
+   game's program, halo2-port.exe (image-LIBRARY.exe in the link's own
+   folder), and play.cmd, which starts it with
    the settings that name the player's files and open the window. A player
    may double-click the program instead: it would run with no window and
    none of the game's files, behind a text window that says nothing. So a
-   program whose file name begins with "image-", started with none of the
+   program whose file name begins with either, started with none of the
    settings play.cmd always makes (HALO2_PORT_DRIVE_D, HALO2_PORT_ROOT and
    HALO2_PORT_WINDOW), says that play.cmd starts it and ends with status 2,
    before anything of the program has run, when play.cmd is beside it, or
@@ -485,8 +486,32 @@ __asm__(".globl __tls_array\n.set __tls_array, 0x2c\n");
    the top bit set, or the data's); then the data's own entry: its address
    from the image's base, its bytes, its code page and a zero. The linker
    puts .rsrc$01 before .rsrc$02 and gives the image's header the tree's
-   place ---- */
+   place. A build with a name (port/link.py) has its details before it, a
+   resource of type 16, from the file PORT_VERSION_FILE
+   (port/link/version_resource.py): the linker takes the resources of one
+   object only, so they are here too ---- */
 
+#ifdef PORT_VERSION_FILE
+__asm__(
+	".section .rsrc$01,\"dr\"\n"
+	".p2align 2\n"
+	".long 0, 0, 0\n.short 0, 2\n.long 16, 0x80000020, 24, 0x80000060\n"
+	".long 0, 0, 0\n.short 0, 1\n.long 1, 0x80000038\n"
+	".long 0, 0, 0\n.short 0, 1\n.long 1033, 0x50\n"
+	".rva port_version_details\n"
+	".long port_version_end - port_version_details, 0, 0\n"
+	".long 0, 0, 0\n.short 0, 1\n.long 1, 0x80000078\n"
+	".long 0, 0, 0\n.short 0, 1\n.long 1033, 0x90\n"
+	".rva port_manifest_text\n"
+	".long port_manifest_end - port_manifest_text, 0, 0\n"
+	".section .rsrc$02,\"dr\"\n"
+	".p2align 2\n"
+	"port_version_details:\n"
+	".incbin \"" PORT_VERSION_FILE "\"\n"
+	"port_version_end:\n"
+	".p2align 2\n"
+	".text\n");
+#else
 __asm__(
 	".section .rsrc$01,\"dr\"\n"
 	".p2align 2\n"
@@ -495,6 +520,9 @@ __asm__(
 	".long 0, 0, 0\n.short 0, 1\n.long 1033, 0x48\n"
 	".rva port_manifest_text\n"
 	".long port_manifest_end - port_manifest_text, 0, 0\n"
+	".text\n");
+#endif
+__asm__(
 	".section .rsrc$02,\"dr\"\n"
 	".p2align 2\n"
 	"port_manifest_text:\n"
@@ -1696,8 +1724,8 @@ static void port_system_rules(void)
 
 /* ---- the game's program started by itself (above) ---- */
 
-/* the file name's beginning, and the file that starts it */
-#define PORT_GAME_NAME "image-"
+/* the file name's two beginnings, and the file that starts it */
+static const char *const port_game_names[] = {"halo2-port", "image-"};
 #define PORT_START_FILE "play.cmd"
 
 static void port_started_by_itself(const char *program)
@@ -1706,16 +1734,22 @@ static void port_started_by_itself(const char *program)
 	const char *name = program, *at;
 	unsigned long list[2];
 	char path[1024], key;
-	size_t i, folder;
-	int beside, alone;
+	size_t i, n, folder;
+	int beside, alone, ours = 0;
 
 	for (at = program; *at; at++)
 		if (*at == '\\' || *at == '/' || *at == ':')
 			name = at + 1;
-	for (i = 0; PORT_GAME_NAME[i]; i++)
+	for (n = 0; n < sizeof(port_game_names) / sizeof(port_game_names[0]); n++)
+	{
+		const char *ends = port_game_names[n];
 		/* a capital letter counts as its small one */
-		if ((name[i] >= 'A' && name[i] <= 'Z' ? name[i] + 32 : name[i]) != PORT_GAME_NAME[i])
-			return;
+		for (i = 0; *ends && (name[i] >= 'A' && name[i] <= 'Z' ? name[i] + 32 : name[i]) == *ends; i++)
+			ends++;
+		ours |= !*ends;
+	}
+	if (!ours)
+		return;
 	for (i = 0; i < sizeof(settings) / sizeof(settings[0]); i++)
 	{
 		const char *value = getenv(settings[i]);

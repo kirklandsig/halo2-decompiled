@@ -798,11 +798,11 @@ int main()
 		add_axis(both, ABS_Z, 0, 255, 0);
 		add_axis(both, ABS_RZ, 0, 255, 0);
 		v = visit_begin(both);
-		send_event(v.other, EV_ABS, ABS_Z, 20);
+		send_event(v.other, EV_ABS, ABS_Z, 40);
 		send_event(v.other, EV_KEY, BTN_TL2, 1);
 		report(v.other, v.handle, &v.counter);
-		TEST_CHECK("port_evdev_attach", "a trigger's key beside its axis does not press it further than the axis says (20 of 255)",
-			v.plugged && triggers(20, 0));
+		TEST_CHECK("port_evdev_attach", "a trigger's key beside its axis does not press it further than the axis says (40 of 255)",
+			v.plugged && triggers(40, 0));
 		/* events dropped with the trigger held: the device is read again */
 		both->abs[ABS_Z].value = 200;
 		set_bit(both->held, BTN_TL2, true);

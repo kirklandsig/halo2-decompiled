@@ -1044,6 +1044,8 @@ static void __cdecl port_message_show(void *data)
 	   window (0x50000), as a full-screen game would hide it */
 	if (show)
 		show(NULL, message->text, title, 0x50030);
+	if (library)
+		FreeLibrary(library);
 	pthread_mutex_unlock(&one);
 	if (__atomic_exchange_n(&message->done, 1, __ATOMIC_ACQ_REL))
 		free(message);
@@ -1637,6 +1639,14 @@ time_t port_host_time(time_t *now)
 	return _time64(now);
 }
 
+/* Round the remaining fraction up. Division already rounds a negative
+   fraction toward zero when the deadline crosses a second. */
+static int64_t port_time_left_ms(const struct timespec *until, const struct timespec *now)
+{
+	long part = until->tv_nsec - now->tv_nsec;
+	return (until->tv_sec - now->tv_sec) * 1000 + (part > 0 ? part + 999999 : part) / 1000000;
+}
+
 /* sleeps until a time on the clock; a time already past returns at once */
 int port_host_clock_nanosleep(int clock, int flags, const struct timespec *until, struct timespec *left)
 {
@@ -1648,7 +1658,7 @@ int port_host_clock_nanosleep(int clock, int flags, const struct timespec *until
 		struct timespec now;
 		int64_t milliseconds;
 		port_host_clock_gettime(clock, &now);
-		milliseconds = (until->tv_sec - now.tv_sec) * 1000 + (until->tv_nsec - now.tv_nsec + 999999) / 1000000;
+		milliseconds = port_time_left_ms(until, &now);
 		if (milliseconds <= 0)
 			return 0;
 		SleepEx(milliseconds > 0x7FFFFFFF ? 0x7FFFFFFFu : (unsigned long)milliseconds, 0);
@@ -1723,7 +1733,7 @@ static unsigned long port_wait_milliseconds(int clock, const struct timespec *de
 	if (!deadline)
 		return PORT_INFINITE;
 	port_host_clock_gettime(clock, &now);
-	left = (deadline->tv_sec - now.tv_sec) * 1000 + (deadline->tv_nsec - now.tv_nsec + 999999) / 1000000;
+	left = port_time_left_ms(deadline, &now);
 	return left <= 0 ? 0 : left >= PORT_INFINITE ? PORT_INFINITE - 1 : (unsigned long)left;
 }
 
@@ -2279,11 +2289,15 @@ int port_host_user_folder(char *folder, size_t size)
 {
 	unsigned short name[PORT_HOST_WIDE_SIZE];
 	long (__stdcall *ask)(void *owner, int which, void *user, unsigned long flags, unsigned short *name);
+	int result;
 	void *library = LoadLibraryA("shell32.dll");
 	*(void **)&ask = library ? GetProcAddress(library, "SHGetFolderPathW") : NULL;
 	name[0] = 0;
 	/* 0x1c: the user's application data that stays on this PC */
-	return ask && ask(NULL, 0x1c, NULL, 0, name) == 0 ? port_host_folder_given(name, folder, size) : -1;
+	result = ask && ask(NULL, 0x1c, NULL, 0, name) == 0 ? port_host_folder_given(name, folder, size) : -1;
+	if (library)
+		FreeLibrary(library);
+	return result;
 }
 
 int port_host_program_folder(char *folder, size_t size)

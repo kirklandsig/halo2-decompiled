@@ -166,8 +166,7 @@ struct port_winpad
 	int swap_xy; /* HALO2_PORT_GAMEPAD_SWAP_XY when it was plugged in */
 	struct port_winpad_state last; /* the state last passed on */
 	/* the motor speeds last sent (changed only with the send lock held) */
-	unsigned short sent_left;
-	unsigned short sent_right;
+	unsigned sent; /* both together for the lock-free stop */
 };
 
 static struct port_winpad port_winpads[PORT_WINPAD_COUNT];
@@ -179,10 +178,6 @@ static pthread_mutex_t port_winpad_lock = PTHREAD_MUTEX_INITIALIZER;
    the last sent */
 static pthread_mutex_t port_winpad_send_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_once_t port_winpad_once = PTHREAD_ONCE_INIT;
-
-/* whether the plugged-in gamepads have a thread of their own; without one
-   the searching thread reads them too */
-static int port_winpad_reads_apart;
 
 static void *port_winpad_library;
 static char port_winpad_library_name[260];
@@ -277,6 +272,7 @@ static void PORT_HOST_CALL port_winpad_send_rumble(void)
 		struct port_winpad *pad = &port_winpads[number];
 		struct port_winpad_motors motors;
 		unsigned short left = 0, right = 0;
+		unsigned pair;
 		int port;
 		pthread_mutex_lock(&port_winpad_lock);
 		port = pad->port;
@@ -284,15 +280,13 @@ static void PORT_HOST_CALL port_winpad_send_rumble(void)
 		if (port < 0)
 			continue;
 		port_gamepad_rumble(port, &left, &right);
-		if (left == pad->sent_left && right == pad->sent_right)
+		pair = (unsigned)left | ((unsigned)right << 16);
+		if (pair == __atomic_load_n(&pad->sent, __ATOMIC_RELAXED))
 			continue;
 		motors.left = left;
 		motors.right = right;
 		if (port_winpad_set((unsigned long)number, &motors) == 0)
-		{
-			pad->sent_left = left;
-			pad->sent_right = right;
-		}
+			__atomic_store_n(&pad->sent, pair, __ATOMIC_RELAXED);
 	}
 	pthread_mutex_unlock(&port_winpad_send_lock);
 }
@@ -308,13 +302,14 @@ void PORT_HOST_CALL port_windows_gamepads_motors_off(void)
 {
 	struct port_winpad_motors motors;
 	int number;
-	if (!port_winpad_set)
+	port_winpad_set_call send = __atomic_load_n(&port_winpad_set, __ATOMIC_ACQUIRE);
+	if (!send)
 		return;
 	motors.left = 0;
 	motors.right = 0;
 	for (number = 0; number < PORT_WINPAD_COUNT; number++)
-		if (port_winpads[number].sent_left || port_winpads[number].sent_right)
-			port_winpad_set((unsigned long)number, &motors);
+		if (__atomic_load_n(&port_winpads[number].sent, __ATOMIC_RELAXED))
+			send((unsigned long)number, &motors);
 }
 
 /* ---- the search ---- */
@@ -347,8 +342,7 @@ static void port_winpad_search(int lost_only)
 			struct port_winpad_motors still = {0, 0};
 			pthread_mutex_lock(&port_winpad_send_lock);
 			port_winpad_set((unsigned long)number, &still);
-			pad->sent_left = 0;
-			pad->sent_right = 0;
+			__atomic_store_n(&pad->sent, 0, __ATOMIC_RELAXED);
 			pthread_mutex_unlock(&port_winpad_send_lock);
 		}
 		pthread_mutex_lock(&port_winpad_lock);
@@ -410,7 +404,20 @@ static void *port_winpad_read_thread(void *unused)
 static void *port_winpad_thread(void *unused)
 {
 	long long searched = -PORT_WINPAD_SEARCH_MS, returned = 0;
+	int reads_apart = 0;
+	pthread_t reader;
+	pthread_attr_t attributes;
 	(void)unused;
+	__atomic_store_n(&port_winpad_set, (port_winpad_set_call)GetProcAddress(port_winpad_library,
+		"XInputSetState"), __ATOMIC_RELEASE);
+	port_gamepad_backend_calls(port_winpad_before_read, port_winpad_send_rumble);
+	/* Start the optional reader only once its search thread exists. */
+	if (pthread_attr_init(&attributes) == 0)
+	{
+		if (pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED) == 0)
+			reads_apart = pthread_create(&reader, &attributes, port_winpad_read_thread, NULL) == 0;
+		pthread_attr_destroy(&attributes);
+	}
 	for (;;)
 	{
 		long long now = port_winpad_milliseconds();
@@ -422,7 +429,7 @@ static void *port_winpad_thread(void *unused)
 			if (all)
 				searched = now;
 		}
-		if (!port_winpad_reads_apart)
+		if (!reads_apart)
 			port_winpad_read_all();
 		port_winpad_send_rumble();
 		port_winpad_step();
@@ -448,7 +455,6 @@ static int port_winpad_load(const char *name, int system_folder_only)
 	}
 	port_winpad_library = library;
 	port_winpad_get = get;
-	port_winpad_set = (port_winpad_set_call)GetProcAddress(library, "XInputSetState");
 	snprintf(port_winpad_library_name, sizeof(port_winpad_library_name), "%s", name);
 	return 1;
 }
@@ -485,17 +491,19 @@ static void port_winpad_start_once(void)
 			return;
 		}
 	}
-	port_gamepad_backend_calls(port_winpad_before_read, port_winpad_send_rumble);
-	pthread_attr_init(&attributes);
-	pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
-	port_winpad_reads_apart = pthread_create(&thread, &attributes, port_winpad_read_thread, NULL) == 0;
-	if (pthread_create(&thread, &attributes, port_winpad_thread, NULL) != 0)
+	if (pthread_attr_init(&attributes) == 0)
 	{
-		fprintf(stderr, "port runtime: gamepads: no thread for %s; no gamepads\n", port_winpad_library_name);
-		port_gamepad_backend_calls(NULL, NULL);
-		port_winpad_library_name[0] = 0;
+		int started = pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED) == 0 &&
+			pthread_create(&thread, &attributes, port_winpad_thread, NULL) == 0;
+		pthread_attr_destroy(&attributes);
+		if (started)
+			return;
 	}
-	pthread_attr_destroy(&attributes);
+	fprintf(stderr, "port runtime: gamepads: no thread for %s; no gamepads\n", port_winpad_library_name);
+	FreeLibrary(port_winpad_library);
+	port_winpad_library = NULL;
+	port_winpad_get = NULL;
+	port_winpad_library_name[0] = 0;
 }
 
 void port_windows_gamepads_start(void)

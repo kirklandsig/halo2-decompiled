@@ -65,7 +65,8 @@ WINDOWS_LINK = ["--windows", "--windows-library", "msvcrt"]
 # the pages and the tests there
 BUILT_OF, NOT_BUILT = ("port", "src", "include"), re.compile(r"\.md$|_test[._]|(^|/)test\.py$|(^|/)__pycache__/")
 PAGE, LICENCE, BUILT_FROM = "READ ME FIRST.txt", "LICENSE.txt", "built-from.txt"
-WINDOWS_PROGRAM, LINUX_PROGRAM = "image-msvcrt.exe", "halo2-port"
+WINDOWS_IMAGE = "image-msvcrt.exe"         # as the link names it
+WINDOWS_PROGRAM, LINUX_PROGRAM = "halo2-port.exe", "halo2-port"
 WINDOWS_CHECK, WINDOWS_LIST = "check-pc.exe", "by-hand.txt"
 # what a Linux program may be linked with: both are of the C library's package, whose version is 2.35 on Ubuntu 22.04 and
 # 2.36 on Debian 12
@@ -701,7 +702,7 @@ def main():
         for system, folder in asked:
             try:
                 if system == "windows":
-                    files = windows_files((out / "windows" / WINDOWS_PROGRAM).read_bytes(), *pc_check(out / "pc-check"),
+                    files = windows_files((out / "windows" / WINDOWS_IMAGE).read_bytes(), *pc_check(out / "pc-check"),
                                           settings, commit, command)
                 else:
                     files = linux_files((out / "image-run.elf").read_bytes(), settings, commit, command)

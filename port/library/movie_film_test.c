@@ -17,6 +17,7 @@
 #include <unistd.h>
 #include "../platform/sound_device.h"
 #include "movie_clock_test.h"
+#include "../runtime/host_input.h"
 
 /* ---- the game's calls ---- */
 
@@ -65,6 +66,19 @@ FILE *port_fopen(const char *name, const char *mode)
     return fopen(name, mode);
 }
 
+/* The runtime's side of the buttons that end a film: what it is told is
+   printed, and a button is down. */
+void port_gamepad_film(int shown)
+{
+    printf("shown now=%d\n", shown);
+}
+
+int port_gamepad_down(char *text, unsigned size)
+{
+    snprintf(text, size, "gamepad 1: a (255)");
+    return 1;
+}
+
 /* ---- a made-up sound device ---- */
 
 /* It takes a stream's packets and finishes them at SPEED times the
@@ -99,7 +113,7 @@ static struct {
     unsigned streams, open_streams, packets, refused, flushed_packets, pauses, resumes, releases;
     uint64_t frames, played_frames;
     unsigned rate, channels;
-    int fail_create;
+    int fail_create, refuse_first;
     char levels[4096];
 } device = {.lock = PTHREAD_MUTEX_INITIALIZER, .speed = 1.0};
 static int the_device; /* what the game would hand over as its sound device */
@@ -167,7 +181,7 @@ static HRESULT METHOD stream_submit(LPDIRECTSOUNDSTREAM s, XMEDIAPACKET *in, XME
     pthread_mutex_lock(&device.lock);
     step(s);
     if (in && !out && in->pvBuffer && in->dwMaxSize && s->count < s->capacity && s->count < most_packets &&
-        in->dwMaxSize % (2 * s->channels) == 0) {
+        in->dwMaxSize % (2 * s->channels) == 0 && (!device.refuse_first || device.refused)) {
         s->queue[(s->first + s->count++) % most_packets] = *in;
         if (in->pdwStatus)
             __atomic_store_n(in->pdwStatus, XMEDIAPACKET_STATUS_PENDING, __ATOMIC_RELEASE);
@@ -564,6 +578,8 @@ int main(int argc, char **argv)
             options.quiet = atoi(v + 1);
         else if (!strncmp(a, "played=", 7))
             options.played = v + 1;
+        else if (!strncmp(a, "refusefirst=", 12))
+            device.refuse_first = atoi(v + 1);
         else if (!strncmp(a, "nocreate=", 9))
             device.fail_create = atoi(v + 1);
         else {
