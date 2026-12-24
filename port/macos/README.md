@@ -16,6 +16,17 @@ at the base and runs ten checks. It needs Homebrew's `llvm@22` and `lld@22`, and
 | `memory.s` | the image's `memcpy`, `memmove`, `memset` and `memcmp` |
 | `test/` | the small image, its loader and the script that runs them |
 
+## Gamepads
+
+`host/gamepad_mac.c` reads gamepads through SDL's GameController calls (`brew install sdl2-compat`; a DualSense over USB
+is the pad it was run with, without a window), with rumble and plugging in during play (plugging in was tried with a
+virtual pad only, and nothing with the window). Buttons go by place:
+cross is A, circle B, square X, triangle Y, the right bumper black, the left bumper white, Options start, Create back.
+`HALO2_PORT_GAMEPADS=0` turns it off, `HALO2_PORT_GAMEPAD_SWAP_XY=1` swaps X and Y, `HALO2_PORT_GAMEPAD_LOG=1` prints
+what is pressed. `play.sh` gives the keyboard and the first gamepad to one player. `sh port/macos/test/gamepad.sh` tests
+the mapping with SDL's virtual joystick. The mapping is the one of alosec's fork (below, `port/src/main.cpp` at
+`16ffe1d`); no code is copied from it.
+
 ## Where it comes from
 
 Written for this repository. The method (a base added by an LLVM pass) is the one alosec's Mac port showed to work

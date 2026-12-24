@@ -125,7 +125,7 @@ def main():
                                                   # the game's own side (waits_game.cpp): off until the host can
                                                   # call it there
                                                   "-Wl,-U,_sound_game_update_waiting",
-                                                  *audio, "-o", out / ("loader-silent" if silent else "loader")]],
+                                                  "-framework", "CoreFoundation", *audio, "-o", out / ("loader-silent" if silent else "loader")]],
                           capture_output=True, text=True)
     if done.returncode:
         print("the program does not link; names it lacks:")

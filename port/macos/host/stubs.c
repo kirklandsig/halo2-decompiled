@@ -13,8 +13,7 @@ void port_log_watch(void) {}
 void port_player_settings(void) {}
 void port_player_keep(void) {}
 const char *port_settings_place(void) { return 0; }
-/* gamepad_evdev.c is Linux only; msvc_runtime.c writes through glibc's other name */
-void port_evdev_start(void) {}
+/* msvc_runtime.c writes through glibc's other name */
 long port_mac_write(int file, const void *bytes, unsigned long size) __asm__("__write");
 long port_mac_write(int file, const void *bytes, unsigned long size) { return write(file, bytes, size); }
 
@@ -31,7 +30,12 @@ int port_host_unmap_twin(void *first, void *second, unsigned long length)
     return 0;
 }
 void port_host_physical_protect_call(void (*call)(void)) { (void)call; }
-void port_host_interrupt(void) {}
+/* the window's close button (and whatever else ends the game from outside) */
+void port_host_interrupt(void)
+{
+    fflush(NULL);
+    _exit(0);
+}
 void port_host_player_no_window(const char *why) { fprintf(stderr, "no window: %s\n", why); }
 /* the image's page allocator needs one lock */
 static pthread_mutex_t pages = PTHREAD_MUTEX_INITIALIZER;
