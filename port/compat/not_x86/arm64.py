@@ -98,8 +98,8 @@ def variadic(function):
     head, body = function.split("\n", 1)
     if re.search(r"\.\.\.\)", head):
         head = re.sub(r"(, )?\.\.\.\)", lambda m: (m.group(1) or "") + "ptr noundef %port.values)", head, count=1)
-        body = re.sub(r"call void @llvm\.va_start\(ptr ([^)]*)\)[^\n]*", r"store ptr %port.values, ptr \1, align 4", body)
-        body = re.sub(r"^\s*call void @llvm\.va_end\([^\n]*\n", "", body, flags=re.M)
+        body = re.sub(r"call void @llvm\.va_start(?:\.p0)?\(ptr ([^)]*)\)[^\n]*", r"store ptr %port.values, ptr \1, align 4", body)
+        body = re.sub(r"^\s*call void @llvm\.va_end(?:\.p0)?\([^\n]*\n", "", body, flags=re.M)
     places = []
 
     def call(m):
@@ -190,6 +190,13 @@ def make_object(code, obj, level="2", numbers=lambda code: code, env=None, keep=
     steps = [[tool("opt"), "-passes=default<O%s>" % level] + OPT_FLAGS + ["-o", "-", "-"],
              [tool("llc"), "-O" + level] + LLC_FLAGS + ["-o", "-", "-"],
              OBJECT + ["-o", str(obj), "-"]]
+    # macOS keeps the low 4 GB closed, so there the pass of port/macos adds a base where memory is reached
+    bias = env.get("HALO2_PORT_ARM64_BIAS")
+    if bias:
+        text = text.replace(LAYOUT, LAYOUT.replace("p:32:32-", "p:32:32-p272:64:64-"))
+        steps[0][1:2] = ["-load-pass-plugin=" + bias, "-passes=default<O%s>,guest-bias" % level]
+        # (its own last tidying of the control flow makes switch tables, whose loads would miss the pass)
+        steps[1][1:1] = ["-mattr=+reserve-x18", "-aarch64-enable-atomic-cfg-tidy=false"]
     if sections:
         steps[1][1:1] = ["-function-sections", "-data-sections"]
     data, messages = text.encode("utf-8", "surrogateescape"), ""

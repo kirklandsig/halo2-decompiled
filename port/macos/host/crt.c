@@ -1,0 +1,68 @@
+/* port/macos/host/crt.c: the C library's functions the game calls, under host_ names, built with the second pass so
+   that the game's addresses get the window's base. A FILE does not fit in 4 bytes: the game is given a number. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
+#include <unistd.h>
+
+#include "window.h"
+
+void *host_malloc(unsigned size) { return window_alloc(size, 0); }
+void *host_calloc(unsigned count, unsigned size) { return window_alloc((size_t)count * size, 1); }
+void host_free(void *block) { window_free(block); }
+int host_atoi(const char *text) { return atoi(text); }
+void host_exit(int status) { exit(status); }
+void host__exit(int status) { _exit(status); }
+int host_write(int file, const void *bytes, unsigned size) { return (int)write(file, bytes, size); }
+/* the game's time_t has 32 bits */
+int host_time(int *out)
+{
+    int now = (int)time(NULL);
+    if (out)
+        *out = now;
+    return now;
+}
+
+#define FILES 64
+static FILE *files[FILES];
+
+static int number(FILE *file)
+{
+    for (int i = 0; file && i < FILES; ++i)
+        if (__sync_bool_compare_and_swap(&files[i], NULL, file))
+            return i + 1;
+    if (file)
+        fclose(file);
+    return 0;
+}
+static FILE *file_of(int n) { return n > 0 && n <= FILES && files[n - 1] ? files[n - 1] : NULL; }
+
+FILE *port_fopen(const char *name, const char *mode);
+int port_fseek(FILE *file, long offset, int from);
+int port_values_fscanf(FILE *file, const char *format, unsigned values);
+
+int host_port_fopen(const char *name, const char *mode) { return number(port_fopen(name, mode)); }
+int host_port_fseek(int n, int offset, int from) { return file_of(n) ? port_fseek(file_of(n), offset, from) : -1; }
+int host_port_values_fscanf(int n, const char *format, unsigned values)
+{
+    return file_of(n) ? port_values_fscanf(file_of(n), format, values) : -1;
+}
+int host_fclose(int n)
+{
+    FILE *file = file_of(n);
+    if (!file)
+        return -1;
+    files[n - 1] = NULL;
+    return fclose(file);
+}
+int host_fflush(int n) { return !n ? fflush(NULL) : file_of(n) ? fflush(file_of(n)) : -1; }
+char *host_fgets(char *to, int size, int n) { return file_of(n) && fgets(to, size, file_of(n)) ? to : NULL; }
+unsigned host_fread(void *to, unsigned size, unsigned count, int n)
+{
+    return file_of(n) ? (unsigned)fread(to, size, count, file_of(n)) : 0;
+}
+unsigned host_fwrite(const void *from, unsigned size, unsigned count, int n)
+{
+    return file_of(n) ? (unsigned)fwrite(from, size, count, file_of(n)) : 0;
+}
+int host_ftell(int n) { return file_of(n) ? (int)ftell(file_of(n)) : -1; }

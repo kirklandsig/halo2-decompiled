@@ -1,0 +1,40 @@
+/* port/macos/host/stubs.c: what the port's C files ask of files that do not build for the Mac yet (player.c's messages
+   to a player, the fault reports' stacks). Messages go to the terminal. */
+#include <pthread.h>
+#include <stdio.h>
+#include <time.h>
+#include <unistd.h>
+
+int port_host_fault_stack(void) { return 0; }
+void port_host_player_say(const char *prefix, const char *text) { fprintf(stderr, "%s%s\n", prefix, text); }
+void port_host_player_note(const char *prefix, const char *text) { fprintf(stderr, "%s%s\n", prefix, text); }
+void port_player_say_end(const char *prefix, const char *text) { fprintf(stderr, "%s%s\n", prefix, text); }
+void port_log_watch(void) {}
+void port_player_settings(void) {}
+void port_player_keep(void) {}
+const char *port_settings_place(void) { return 0; }
+/* gamepad_evdev.c is Linux only; msvc_runtime.c writes through glibc's other name */
+void port_evdev_start(void) {}
+long port_mac_write(int file, const void *bytes, unsigned long size) __asm__("__write");
+long port_mac_write(int file, const void *bytes, unsigned long size) { return write(file, bytes, size); }
+
+/* port/runtime/memory.c's part for the drawing code. The second view is there from the start (window.c), and nothing
+   watches writes to memory yet. */
+int port_host_map_twin(void *first, void *second, unsigned long length)
+{
+    (void)first, (void)second, (void)length;
+    return 0;
+}
+int port_host_unmap_twin(void *first, void *second, unsigned long length)
+{
+    (void)first, (void)second, (void)length;
+    return 0;
+}
+void port_host_physical_protect_call(void (*call)(void)) { (void)call; }
+void port_host_interrupt(void) {}
+void port_host_player_no_window(const char *why) { fprintf(stderr, "no window: %s\n", why); }
+/* the image's page allocator needs one lock */
+static pthread_mutex_t pages = PTHREAD_MUTEX_INITIALIZER;
+void port_pages_lock(void) { pthread_mutex_lock(&pages); }
+void port_pages_unlock(void) { pthread_mutex_unlock(&pages); }
+unsigned port_net_milliseconds(void) { return (unsigned)(clock_gettime_nsec_np(CLOCK_MONOTONIC) / 1000000); }

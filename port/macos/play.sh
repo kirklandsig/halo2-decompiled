@@ -1,0 +1,9 @@
+#!/bin/sh
+# port/macos/play.sh FOLDER [loader options]: run the image with a folder of your own game's files (maps, default.xbe).
+# Run port/macos/run.sh once first. Saves go to build/port/macos/saves.
+data=${1:?the folder with your game files}
+shift
+cd "$(dirname "$0")/../.."
+mkdir -p build/port/macos/saves
+HALO2_PORT_DRIVE_D="$data" HALO2_PORT_XBE="$data/default.xbe" HALO2_PORT_ROOT="$PWD/build/port/macos/saves" \
+    exec build/port/macos/loader build/port/macos/game.elf "$@"
