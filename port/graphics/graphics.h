@@ -954,10 +954,11 @@ DWORD port_pixel_lookup_needs(DWORD const modes[PORT_TEXTURE_STAGES], DWORD read
    and its planes of u/w and v/w on each stage, three numbers each (at the
    first corner, the change across one pixel in x and in y), both in the
    rasteriser's arithmetic. At a pixel, q = 1/w and p = u/w from their
-   planes (summed as the depth is), u = p / q, and u's change across the
-   pixel is (p's change - u * q's change) / q, in x and in y; the same for
-   v. The stage's texel scale, level bias and levels then give the level of
-   detail as for a triangle, through port_log2.
+   planes (summed as the depth is), then w = 1 / q, once for all stages,
+   u = p * w, and u's change across the pixel is (p's change - u * q's
+   change) * w, in x and in y; the same for v. The stage's texel scale,
+   level bias and levels then give the level of detail as for a triangle,
+   through port_log2.
 
    Since round 341 the planes hold all four coordinates of every stage,
    and a triangle has them too when a stage reads a cube map or through a
@@ -1014,16 +1015,22 @@ void port_stage_lod_numbers(struct port_sampler const *sampler, float numbers[8]
    half its base 2 logarithm, and the stage's eight numbers */
 float port_stage_lod(float rho, float half_log, float const numbers[8]);
 /* the base 2 logarithm in fixed single-precision steps the drawing
-   backend's shader takes too (its exponent from the bits, the rest from
-   five terms of a series), so both paths get the same number; within
-   about 2e-6 of the true one for a normal number */
+   backend's shader takes too (its exponent from the bits, the rest from a
+   polynomial, with no division), so both paths get the same number; within
+   5e-7 of the true one for a normal number, and exact for a power of two */
 float port_log2(float x);
-/* its series' numbers (single precision; the shader takes the same bits) */
-#define PORT_LOG2_C3 (1.0f / 3.0f)
-#define PORT_LOG2_C5 (1.0f / 5.0f)
-#define PORT_LOG2_C7 (1.0f / 7.0f)
-#define PORT_LOG2_C9 (1.0f / 9.0f)
-#define PORT_LOG2_SCALE 2.8853900817779268f   /* 2 / ln 2 */
+/* the polynomial's numbers, first to last (single precision; the shader
+   takes the same bits): with x the mantissa less 1, from 0 to 1, x times
+   P(x) is nearest to log2(1 + x) at the place where it is farthest from
+   it, among those that give 1 at 1, so a logarithm that grows past a
+   power of two makes no step there */
+#define PORT_LOG2_P0 1.44266641f
+#define PORT_LOG2_P1 -0.720554233f
+#define PORT_LOG2_P2 0.47332418f
+#define PORT_LOG2_P3 -0.325140178f
+#define PORT_LOG2_P4 0.193029657f
+#define PORT_LOG2_P5 -0.0785349682f
+#define PORT_LOG2_P6 0.0152091086f
 /* the level of detail at a pixel (its column and row) on the stages the
    planes name; the others keep theirs. And the state's point: the
    coordinates there, with their changes, of the stages the planes say a
@@ -1294,8 +1301,8 @@ DWORD port_vulkan_depth_word(float fraction);
 void port_shader_depth_float(int on);
 /* and whether the device's own division gives the nearest float to every
    quotient, as the processor's does: 1 for the driver that draws on the
-   processor alone. Else the shaders put the quotients right that decide
-   something (port_quotient) */
+   processor alone. Else the shaders put each quotient they have right
+   (port_over) */
 void port_shader_divider(int exact);
 /* one over a constant in two parts, as a list of two floats: a whole number
    times the first is exact, so that product plus the number times the
@@ -1855,7 +1862,9 @@ void port_shader_key_of(struct port_pixel_state const *state, struct port_shader
    port_triangle_depth_plane's five); the triangle's first float in the
    buffer (9) and 1 for a triangle weighed through 1/w (10); round 354:
    for one weighed through 1/w, one over its area in steps as the software
-   path takes it, with the area's sign (11: the shader turns no edge); its
+   path takes it, with the area's sign (11: the shader turns no edge), for
+   one weighed by its planes one over their denominator, as
+   graphics_raster.c takes it; its
    planes of each coordinate over w on the four stages (12 to 59,
    port_lod_planes's numbers in order); round 346: with the depth on z,
    the window z at the triangle's first corner (the depth offset in it)

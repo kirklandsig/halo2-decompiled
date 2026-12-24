@@ -1,7 +1,7 @@
 /* port/graphics/host/fraction_test.c: the numbers a depth word passes
    through on the Vulkan backend, worked on the processor for every one of
-   the 24-bit words, and the quotient the shaders make in exact steps (no
-   part of the port; test.py builds and runs it).
+   the 24-bit words, and the inverse and the square root the shaders make
+   in exact steps (no part of the port; test.py builds and runs it).
 
    A depth buffer of the card holds a word as a fraction. The shaders, the
    clear and the copies from and to the game's memory must make the same
@@ -17,13 +17,17 @@
    written before (the count of words it got wrong is printed: it is why
    they are written as they are).
 
-   The quotient in exact steps (graphics_shader.c's port_divided_ids, the
+   The inverse in exact steps (graphics_shader.c's port_inverse_ids, the
    same steps here in C) takes any quotient within some steps of the true
    one and gives the nearest float to it, from whole numbers alone. It is
-   held against the processor's own division for random numbers, with the
-   first quotient pushed up to three steps below the true one and four
-   above it, with the reciprocal's, and with that of a reciprocal which is
-   itself a step up at times (the shaders' own test, port_div).
+   held against the processor's own division for each of the 8,388,608
+   fractions a number can have, with the first quotient pushed up to three
+   steps below the true one and four above it, and with that of a card's
+   reciprocal which is a step up at times (the shaders' own test,
+   port_card_over); then for random numbers of all sizes and both signs.
+   The square root (port_root_ids) is held against the processor's for the
+   same fractions at an odd and an even exponent, from ten steps below to ten
+   above, then for random numbers of all sizes.
 
    A whole number over one of the constants a texel's bytes, bits or
    halves are divided by (255, 63, 31, 15, 127, 127.5, 65535, 32767) is
@@ -72,31 +76,45 @@ static uint32_t word_of_bits(uint32_t bits)
 	return e >= 127 ? 0xffffffu : depth;
 }
 
-/* graphics_shader.c's port_divided_ids, step for step: a over b from any
+/* graphics_shader.c's port_inverse_ids, step for step: one over b from any
    quotient near it */
-static float divided(float a, float b, float near)
+static inline float inverse(float b, float near)
 {
-	uint32_t const ab = bits_of(a), bb = bits_of(b);
-	int32_t const nb = (int32_t)(bits_of(near) & 0x7fffffffu);
-	int32_t const ea = (int32_t)(ab >> 23 & 255), eb = (int32_t)(bb >> 23 & 255);
-	uint32_t const ma = (ab & 0x7fffffu) | 0x800000u, mb = (bb & 0x7fffffu) | 0x800000u;
-	int32_t const below = ma < mb, e = ea - eb + 127 - below;
-	int32_t const start = (int32_t)((uint32_t)e << 23), end = (int32_t)((uint32_t)start + 0x7fffffu);
-	int32_t const from = nb < start ? start : nb > end ? end : nb;
-	int32_t const left = (int32_t)(((below ? 2 * ma : ma) << 23) - ((uint32_t)from - (uint32_t)start + 0x800000u) * mb);
-	int32_t rest = (int32_t)(2 * (uint32_t)left + 9 * mb), made = from - 4, k;
-	int const whole = (uint32_t)(ea - 1) < 254 && (uint32_t)(eb - 1) < 254 && (uint32_t)(e - 1) < 254 &&
-		(uint32_t)nb - (uint32_t)from + 8 < 17;
+	uint32_t const bits = bits_of(b), size = bits & 0x7fffffffu, m = (size & 0x7fffffu) | 0x800000u;
+	int32_t const first = (int32_t)(bits_of(near) & 0x7fffffffu), start = (int32_t)((0x7f000000u - size) & 0x7f800000u);
+	int32_t const end = start | 0x7fffff, from = first < start ? start : first > end ? end : first;
+	uint32_t const steps = ((uint32_t)from & 0x7fffffu) | 0x800000u;
+	int32_t rest = (int32_t)(9 * m - steps * (2 * m)), made = from - 4, k;
+	int const whole = size - 0x800000u < 0x7e000000u && (uint32_t)first - (uint32_t)from + 8 < 17;
 	for (k = 2; k >= 0; k--)
 	{
-		int32_t const less = (int32_t)((uint32_t)rest - (mb << (k + 1)));
+		int32_t const less = (int32_t)((uint32_t)rest - (m << (k + 1)));
 		if (less >= 0)
 		{
 			rest = less;
 			made += 1 << k;
 		}
 	}
-	return whole ? float_of((uint32_t)made | ((ab ^ bb) & 0x80000000u)) : near;
+	return whole ? float_of((uint32_t)made | (bits & 0x80000000u)) : near;
+}
+
+/* graphics_shader.c's port_root_ids, step for step: the square root of x
+   from any number near it */
+static inline float root(float x, float near)
+{
+	uint32_t const bits = bits_of(x), e = bits >> 23, start = (e + 127) >> 1 << 23;
+	uint32_t const whole = ((bits & 0x7fffffu) | 0x800000u) << (24 - (e & 1));
+	int32_t const first = (int32_t)bits_of(near), end = (int32_t)(start | 0x7fffffu);
+	uint32_t const from = (uint32_t)(first < (int32_t)start ? (int32_t)start : first > end ? end : first);
+	uint32_t steps = from - start + 0x800000u - 16;
+	int k;
+	for (k = 4; k >= 0; k--)
+	{
+		uint32_t const t = steps + (1u << k);
+		if ((int32_t)(whole - t * (t - 1)) > 0)
+			steps = t;
+	}
+	return float_of(start + (steps - 0x800000u));
 }
 
 static uint32_t seed = 0x2545f491u;
@@ -170,56 +188,68 @@ int main(void)
 		check("the shift and the processor agree on floats that are no word's fraction", !wrong);
 	}
 
-	/* the quotient in exact steps */
+	/* the inverse in exact steps, for every fraction, at one exponent */
 	{
 		unsigned long tried = 0, wrong = 0, moved = 0;
+		uint32_t part;
 		int i, k;
-		for (i = 0; i < 4000000; i++)
+		for (part = 0; part < 0x800000u; part++)
 		{
-			uint32_t const pick = next();
-			float a, b, q;
-			/* numbers of all sizes; every eighth pair a depth's own: 1 over a
-			   number between 2 to the -24 and 1; some with the same or a
-			   neighbouring fraction, where the quotient lies at a power of two */
-			a = float_of((next() & 0x007fffffu) | ((100 + next() % 56) << 23));
-			b = float_of((next() & 0x007fffffu) | ((100 + next() % 56) << 23));
-			if (pick % 8 == 0)
+			float const b = float_of(0x3f800000u | part), q = 1.0f / b;
+			for (k = -3; k <= 5; k++)
 			{
-				a = 1.0f;
-				b = float_of((next() & 0x007fffffu) | ((103 + next() % 24) << 23));
-			}
-			else if (pick % 8 == 1)
-				b = float_of(((bits_of(a) & 0x007fffffu) + (next() % 7) - 3) % 0x800000u | (bits_of(b) & 0x7f800000u));
-			if (pick & 0x100)
-				a = -a;
-			if (pick & 0x200)
-				b = -b;
-			q = a / b;
-			for (k = -3; k <= 6; k++)
-			{
-				/* the first quotient: some steps either way, and the dividend
-				   times the reciprocal, as it is (5) and a step up where the
-				   divisor's lowest bit is set (6) */
-				float const over = 1.0f / b;
-				float const first = k == 5 ? a * over : k == 6 ? a * float_of(bits_of(over) + (bits_of(b) & 1)) :
-					float_of(bits_of(q) + (uint32_t)k);
-				float const made = divided(a, b, first);
+				float const first = float_of(bits_of(q) + (k == 5 ? part & 1 : (uint32_t)k)), made = inverse(b, first);
 				tried++;
 				moved += bits_of(first) != bits_of(q);
-				if (bits_of(made) != bits_of(q))
-				{
-					if (wrong++ < 8)
-						printf("  %a over %a from %a: %a, not %a\n", (double)a, (double)b, (double)first, (double)made, (double)q);
-				}
+				if (bits_of(made) != bits_of(q) && wrong++ < 8)
+					printf("  one over %a from %a: %a, not %a\n", (double)b, (double)first, (double)made, (double)q);
 			}
 		}
-		printf("fraction quotients %lu, of them %lu from a first quotient that was not the true one, %lu wrong\n", tried,
-			moved, wrong);
-		check("the quotient in exact steps is the processor's, whatever the first quotient from three steps below to four above", !wrong);
+		printf("fraction inverses %lu of every fraction, of them %lu from a first quotient that was not the true one, %lu wrong\n",
+			tried, moved, wrong);
+		check("the inverse in exact steps is the processor's for every fraction, from three steps below to four above", !wrong);
+		tried = wrong = 0;
+		for (i = 0; i < 2000000; i++)
+		{
+			/* (every exponent the steps take, both signs) */
+			float const b = float_of((next() & 0x807fffffu) | ((1 + next() % 252) << 23)), q = 1.0f / b;
+			for (k = -3; k <= 4; k++)
+			{
+				tried++;
+				wrong += bits_of(inverse(b, float_of(bits_of(q) + (uint32_t)k))) != bits_of(q);
+			}
+		}
+		printf("fraction inverses %lu of numbers of all sizes, %lu wrong\n", tried, wrong);
+		check("and for numbers of all sizes and both signs", !wrong);
 		/* numbers the steps leave to the first quotient */
-		check("a quotient of nothing, by nothing or of no number is left as it came",
-			divided(0.0f, 3.0f, 0.0f) == 0.0f && isinf(divided(1.0f, 0.0f, INFINITY)) &&
-			isnan(divided(NAN, 1.0f, NAN)) && divided(1.0e-30f, 1.0e30f, 0.0f) == 0.0f);
+		check("one over nothing, infinity, no number or a number of no whole bits is left as it came",
+			isinf(inverse(0.0f, INFINITY)) && inverse(INFINITY, 0.0f) == 0.0f && isnan(inverse(NAN, NAN)) &&
+			inverse(1.0e-40f, INFINITY) == INFINITY && inverse(2.0e38f, 5.0e-39f) == 5.0e-39f);
+	}
+	/* the square root in exact steps */
+	{
+		unsigned long tried = 0, wrong = 0;
+		uint32_t part;
+		int i, k;
+		for (part = 0; part < 0x1000000u; part++)
+		{
+			float const x = float_of(0x3f000000u + part), r = sqrtf(x);
+			for (k = -10; k <= 10; k += part % 16 ? 5 : 1)
+			{
+				float const made = root(x, float_of(bits_of(r) + (uint32_t)k));
+				tried++;
+				if (bits_of(made) != bits_of(r) && wrong++ < 8)
+					printf("  the root of %a from %d steps off: %a, not %a\n", (double)x, k, (double)made, (double)r);
+			}
+		}
+		for (i = 0; i < 2000000; i++)
+		{
+			float const x = float_of((next() & 0x7fffffu) | ((1 + next() % 254) << 23)), r = sqrtf(x);
+			tried++;
+			wrong += bits_of(root(x, float_of(bits_of(r) + next() % 21 - 10))) != bits_of(r);
+		}
+		printf("fraction roots %lu, %lu wrong\n", tried, wrong);
+		check("the square root in exact steps is the processor's for every fraction and for numbers of all sizes", !wrong);
 	}
 	/* whole numbers over a constant, times its inverse in two parts */
 	{

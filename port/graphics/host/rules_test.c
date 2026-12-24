@@ -423,16 +423,17 @@ static void see(VkDeviceMemory memory)
 }
 
 /* a compute shader that does nothing, in groups of across by down, as the
-   words of SPIR-V 1.0; wide: it names the capability of 64-bit integers */
-static VkShaderModule module_of(uint32_t across, uint32_t down, int wide)
+   words of SPIR-V 1.0; wide: it names the capability of 64-bit integers;
+   sum: it adds two floats, 1, or, 2, marked as a step of its own */
+static VkShaderModule module_of(uint32_t across, uint32_t down, int wide, int sum)
 {
-	uint32_t words[48], n = 0;
+	uint32_t words[64], n = 0;
 	VkShaderModuleCreateInfo info;
 	VkShaderModule module = 0;
 	words[n++] = 0x07230203;                    /* SPIR-V */
 	words[n++] = 0x00010000;                    /* 1.0 */
 	words[n++] = 0;
-	words[n++] = 5;                             /* the names end below 5 */
+	words[n++] = 8;                             /* the names end below 8 */
 	words[n++] = 0;
 	words[n++] = 2u << 16 | 17, words[n++] = 1;                 /* OpCapability Shader */
 	if (wide)
@@ -440,10 +441,16 @@ static VkShaderModule module_of(uint32_t across, uint32_t down, int wide)
 	words[n++] = 3u << 16 | 14, words[n++] = 0, words[n++] = 1; /* OpMemoryModel Logical GLSL450 */
 	words[n++] = 5u << 16 | 15, words[n++] = 5, words[n++] = 3, words[n++] = 0x6e69616d, words[n++] = 0;   /* OpEntryPoint GLCompute %3 "main" */
 	words[n++] = 6u << 16 | 16, words[n++] = 3, words[n++] = 17, words[n++] = across, words[n++] = down, words[n++] = 1;   /* OpExecutionMode %3 LocalSize */
+	if (sum == 2)
+		words[n++] = 3u << 16 | 71, words[n++] = 7, words[n++] = 42;   /* OpDecorate %7 NoContraction */
 	words[n++] = 2u << 16 | 19, words[n++] = 1;                 /* %1 = OpTypeVoid */
+	words[n++] = 3u << 16 | 22, words[n++] = 5, words[n++] = 32;    /* %5 = OpTypeFloat 32 */
+	words[n++] = 4u << 16 | 43, words[n++] = 5, words[n++] = 6, words[n++] = 0x3f800000;   /* %6 = OpConstant %5 1 */
 	words[n++] = 3u << 16 | 33, words[n++] = 2, words[n++] = 1; /* %2 = OpTypeFunction %1 */
 	words[n++] = 5u << 16 | 54, words[n++] = 1, words[n++] = 3, words[n++] = 0, words[n++] = 2;   /* %3 = OpFunction %1 None %2 */
 	words[n++] = 2u << 16 | 248, words[n++] = 4;                /* %4 = OpLabel */
+	if (sum)
+		words[n++] = 5u << 16 | 129, words[n++] = 5, words[n++] = 7, words[n++] = 6, words[n++] = 6;   /* %7 = OpFAdd %5 %6 %6 */
 	words[n++] = 1u << 16 | 253;                                /* OpReturn */
 	words[n++] = 1u << 16 | 56;                                 /* OpFunctionEnd */
 	memset(&info, 0, sizeof(info));
@@ -930,9 +937,12 @@ int main(int argc, char **argv)
 			vkCmdBeginQuery(commands, queries, 5, 0);
 	}
 	else if (IS("capability"))
-		module_of(1, 1, 1);
+		module_of(1, 1, 1, 0);
 	else if (IS("group"))
-		module_of(16, 16, 0);
+		module_of(16, 16, 0, 0);
+	else if (IS("joined") || IS("own_step"))
+		/* a sum a card may join with another; one it may not */
+		vkDestroyShaderModule(device, module_of(1, 1, 0, IS("joined") ? 1 : 2), NULL);
 	else if (IS("sets") || IS("pushed"))
 	{
 		VkPipelineLayout layout = 0;

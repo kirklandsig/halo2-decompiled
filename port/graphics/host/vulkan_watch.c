@@ -11,6 +11,10 @@
      commands not finished use it is reported, and so are copies past an
      edge, layouts that are not the image's, and what is left when the device
      goes;
+   - a shader's sum, product or quotient of floats that is not marked as a
+     step of its own (NoContraction) is reported: the specification lets a
+     driver join it with the next one or turn it round, and the pixels are
+     then no longer the software path's;
    - it can stand for host devices this machine has not, named by its
      environment:
        WATCH_LAZY=1          every submission is held back until something
@@ -2769,7 +2773,11 @@ EXPORT VkResult vkCreateShaderModule(VkDevice d, const VkShaderModuleCreateInfo 
 	/* the blocks a shader may write (a buffer's block and its members marked
 	   read-only), for the two stages that need a feature to write one */
 	uint32_t blocks[8], block_count = 0, read_only[32][2], read_only_count = 0;
+	/* the results marked as steps of their own, a bit each */
+	uint32_t const names = i->codeSize >= 20 && i->pCode[3] < 0x400000 ? i->pCode[3] : 0;
+	uint32_t *own;
 	FAIL(vkCreateShaderModule);
+	own = calloc(names / 32 + 1, sizeof(*own));
 	if (getenv("WATCH_SHADERS"))
 	{
 		static int number;
@@ -2785,7 +2793,10 @@ EXPORT VkResult vkCreateShaderModule(VkDevice d, const VkShaderModuleCreateInfo 
 	}
 	r = r_vkCreateShaderModule(d, i, a, m);
 	if (r)
+	{
+		free(own);
 		return r;
+	}
 	pthread_mutex_lock(&lock);
 	o = make(MODULE, *m);
 	o->words = marked(0xcbf29ce484222325ull, i->pCode, i->codeSize);
@@ -2794,6 +2805,12 @@ EXPORT VkResult vkCreateShaderModule(VkDevice d, const VkShaderModuleCreateInfo 
 		uint32_t n = i->pCode[k] >> 16, op = i->pCode[k] & 0xffff;
 		if (op == 71 && i->pCode[k + 2] == 33 && i->pCode[k + 3] < 32)
 			o->bindings |= 1u << i->pCode[k + 3];
+		/* (the decorations come before the first step) */
+		if (own && op == 71 && i->pCode[k + 2] == 42 && i->pCode[k + 1] < names)
+			own[i->pCode[k + 1] / 32] |= 1u << i->pCode[k + 1] % 32;
+		if (own && (op == 129 || op == 131 || op == 133 || op == 136 || op == 142 || op == 148) && i->pCode[k + 2] < names &&
+			!(own[i->pCode[k + 2] / 32] >> i->pCode[k + 2] % 32 & 1))
+			report("a shader's sum, product or quotient that a card may join with another (instruction %u, stage %u)", op, stage);
 		/* what every card must have: a shader and its input attachments */
 		if (o_least && op == 17 && i->pCode[k + 1] != 1 && i->pCode[k + 1] != 40)
 			report("a shader that asks for what this card does not have");
@@ -2853,6 +2870,7 @@ EXPORT VkResult vkCreateShaderModule(VkDevice d, const VkShaderModuleCreateInfo 
 	if (o_least && parts > 64)
 		report("more parts from one shader to the next than this card passes");
 	pthread_mutex_unlock(&lock);
+	free(own);
 	return r;
 }
 EXPORT void vkDestroyShaderModule(VkDevice d, VkShaderModule m, const void *a)

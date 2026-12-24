@@ -2,17 +2,21 @@
    stage. A graphics card may round a division a step or two of the last
    place off. Where the quotient is a texel's place, the number of a level or
    the depth a shadow is compared with, that step can read another texel
-   (graphics_shader.c's port_quotient). Each frame here is one kind of read
+   (graphics_shader.c's port_over). Each frame here is one kind of read
    made so that it shows all over: a place that lies on the line between two
    texels at every pixel, on slanted rectangles whose corners have a w and a
    fourth coordinate of their own, read with the nearest filter from textures
    whose neighbours have nothing in common; a change across a pixel that lies
-   between two levels; a shadow compared with the depth the map holds.
+   between two levels; a shadow compared with the depth the map holds. A
+   blended colour never lies on the line between two bytes, but some of many
+   lie within a step of it, so one frame blends some two million filtered
+   texels with others. The same shows whether a card joined, or its compiler
+   turned round, the sums and products of the colour combiners, so one frame
+   has forty combiner programs of any kind.
 
    test.py runs it on both paths, and on the backend as a card without a
    divider would draw it (HALO2_PORT_VULKAN_DIVISION): the pictures have to
-   be the same. Nothing here is blended: a blend's own quotient is left as
-   the card makes it. */
+   be the same. */
 
 #include "test.h"
 
@@ -105,17 +109,16 @@ static float between(float low, float high)
 	return low + (high - low) * (float)(next() & 0xffff) / 65535.0f;
 }
 
-#define VERTEX_COLOR 0xff0055aau
-
-/* a corner at a window place with its w and its four texture coordinates */
-struct corner_of { float x, y, w, sets[4][4]; };
+/* a corner at a window place with its w, its colour and its four texture
+   coordinates */
+struct corner_of { float x, y, w, sets[4][4]; DWORD colour; };
 
 static void corner(corner_of const &c)
 {
 	static int const registers[4] = { 8, 10, 11, 12 };
 	for (int i = 0; i < 4; i++)
 		D3DDevice_SetVertexData4f(registers[i], c.sets[i][0], c.sets[i][1], c.sets[i][2], c.sets[i][3]);
-	D3DDevice_SetVertexDataColor(9, VERTEX_COLOR);
+	D3DDevice_SetVertexDataColor(9, c.colour);
 	D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (c.x - 320.5f) * c.w / 320.0f, (c.y - 240.5f) * c.w / -240.0f, 0.0f, c.w);
 }
 
@@ -142,9 +145,11 @@ static DWORD swizzled3(DWORD x, DWORD y, DWORD z, DWORD side)
 }
 
 /* the reads, a frame each */
-enum kind { FLAT, VOLUME, CUBE, SHADOW, PRODUCTS, REFLECTED, PUSHED, ONE_W, LEVEL, FAR_LEVEL, CUBE_LEVEL, KINDS };
+enum kind { FLAT, VOLUME, CUBE, SHADOW, PRODUCTS, REFLECTED, PUSHED, ONE_W, BLENDED, LEVEL, FAR_LEVEL, CUBE_LEVEL,
+	MIRROR_LEVEL, COMBINED, KINDS };
 static char const *const kind_names[KINDS] = { "flat", "volume", "cube", "shadow", "products", "reflected", "pushed", "one-w",
-	"level", "far-level", "cube-level" };
+	"blended", "level", "far-level", "cube-level", "mirror-level",
+	"combined" };
 
 static D3DTexture *flat, *vectors, *up, *target_memory, *map_memory;
 static D3DVolumeTexture *volume;
@@ -257,6 +262,54 @@ static void use_pixel_program(DWORD modes, DWORD mappings, DWORD shown)
 	D3DDevice_SetPixelShaderProgram(&program);
 }
 
+/* an input of a combiner: a register that holds something (nothing, the
+   constants, the vertex's colours, two texels, the two temporaries), its
+   alpha or not, and one of so many mappings */
+static DWORD any_input(DWORD mappings)
+{
+	static DWORD const registers[9] = { 0, 1, 2, 4, 5, 8, 9, 12, 13 };
+	DWORD const from = registers[next() % 9], alpha = next() % 4 == 0;
+	return from | alpha << 4 | next() % mappings << 5;
+}
+
+static DWORD four_inputs(DWORD mappings)
+{
+	DWORD word = 0;
+	for (int i = 0; i < 4; i++)
+		word = word << 8 | any_input(mappings);
+	return word;
+}
+
+/* three stages and a final combiner of any inputs, over two texels and the
+   vertex's colour: the first product goes to one temporary, the sum (or one
+   of the two products, or a sum of three) to the other */
+static void use_any_combiners(void)
+{
+	static D3DPIXELSHADERDEF program;
+	unsigned char *bytes = (unsigned char *)&program;
+	for (unsigned i = 0; i < sizeof(program); i++)
+		bytes[i] = 0;
+	program.PSTextureModes = 1 | 1 << 5;
+	program.PSCombinerCount = 0x11103;
+	for (int stage = 0; stage < 3; stage++)
+	{
+		DWORD const kind = next() % 6;
+		program.PSRGBInputs[stage] = four_inputs(8);
+		program.PSAlphaInputs[stage] = four_inputs(8);
+		program.PSRGBOutputs[stage] = 0xcd0 | (kind == 0 ? 0x2000 : kind == 1 ? 0x4000 : 0) | next() % 5 << 15;
+		program.PSAlphaOutputs[stage] = 0xcd0 | next() % 5 << 15;
+		program.PSConstant0[stage] = next();
+		program.PSConstant1[stage] = next();
+	}
+	program.PSC0Mapping = program.PSC1Mapping = 0xfffff210;
+	program.PSFinalCombinerConstants = 0x1ff;
+	program.PSFinalCombinerConstant0 = next();
+	program.PSFinalCombinerConstant1 = next();
+	program.PSFinalCombinerInputsABCD = four_inputs(2);
+	program.PSFinalCombinerInputsEFG = 0x1c00;
+	D3DDevice_SetPixelShaderProgram(&program);
+}
+
 /* the program and the textures of a kind of read */
 static void use_kind(DWORD kind, DWORD mapping)
 {
@@ -264,9 +317,21 @@ static void use_kind(DWORD kind, DWORD mapping)
 	for (DWORD stage = 0; stage < 4; stage++)
 		sampler_states(stage, kind >= LEVEL ? D3DTEXF_POINT : D3DTEXF_NONE,
 			kind == SHADOW || ((kind == PUSHED || kind == CUBE || kind == CUBE_LEVEL) && stage == 0) ? 3 : 1);
+	for (DWORD stage = 0; stage < 2 && (kind == BLENDED || kind == COMBINED); stage++)
+	{
+		D3DDevice_SetTextureStageState(stage, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+		D3DDevice_SetTextureStageState(stage, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+		D3DDevice_SetTextureStageState(stage, D3DTSS_MIPFILTER, D3DTEXF_NONE);
+	}
+	/* (added to the target, or taken from it: the target's byte over 255
+	   counts whole) */
+	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, kind == BLENDED);
+	D3DDevice_SetRenderState(D3DRS_SRCBLEND, 1);
+	D3DDevice_SetRenderState(D3DRS_DESTBLEND, 1);
+	D3DDevice_SetRenderState(D3DRS_BLENDOP, mapping & 1 ? 0x8006 : 0x800b);
 	switch (kind)
 	{
-	case FLAT: case ONE_W: case LEVEL: case FAR_LEVEL:
+	case FLAT: case ONE_W: case BLENDED: case LEVEL: case FAR_LEVEL:
 		read[0] = (D3DBaseTexture *)flat;
 		use_pixel_program(1, 0, 0);
 		break;
@@ -289,10 +354,14 @@ static void use_kind(DWORD kind, DWORD mapping)
 		read[2] = (D3DBaseTexture *)flat;
 		use_pixel_program(1 | 17 << 5 | 9 << 10, mapping | mapping << 4, 2);
 		break;
-	case REFLECTED:
+	case REFLECTED: case MIRROR_LEVEL:
 		read[0] = (D3DBaseTexture *)up;
 		read[3] = (D3DBaseTexture *)cube;
 		use_pixel_program(1 | 17 << 5 | 17 << 10 | 12 << 15, 0x111, 3);
+		break;
+	case COMBINED:
+		read[0] = read[1] = (D3DBaseTexture *)flat;
+		use_any_combiners();
 		break;
 	default:
 	{
@@ -347,19 +416,19 @@ static void random_draw(DWORD kind)
 	DWORD const mapping = 1 + next() % 5, turned = next() % 2, flip = next() % 2;
 	/* (a cube map's face is 64 texels and is drawn a texel to a pixel; with
 	   one w the area is no whole number) */
-	float const wide = kind == CUBE_LEVEL ? 60.0f : (float)(30 + next() % 200) + (kind == ONE_W ? between(0.0f, 1.0f) : 0.0f);
-	float const high = kind == CUBE_LEVEL ? 60.0f : (float)(20 + next() % 160) + (kind == ONE_W ? between(0.0f, 1.0f) : 0.0f);
+	float const wide = kind >= CUBE_LEVEL ? 60.0f : (float)(30 + next() % 200) + (kind == ONE_W ? between(0.0f, 1.0f) : 0.0f);
+	float const high = kind >= CUBE_LEVEL ? 60.0f : (float)(20 + next() % 160) + (kind == ONE_W ? between(0.0f, 1.0f) : 0.0f);
 	float const x0 = (float)(next() % 520), y0 = (float)(next() % 400);
 	float const lines[3] = { line_of(kind == VOLUME ? SOLID : SIDE), line_of(kind == VOLUME ? SOLID : SIDE), line_of(SOLID) };
 	float const w = between(100.0f, 2000.0f), depth = (float)(1000 + next() % 16000000), rate = between(0.6f, 1.6f);
 	corner_of corners[4];
 	use_kind(kind, mapping);
-	if (kind >= LEVEL)
+	if (kind >= LEVEL && kind <= MIRROR_LEVEL)
 	{
 		/* the bias that puts the level of so many texels a pixel half-way
 		   between two */
 		float const bias = -log2_of(rate) + (float)(next() % 3);
-		D3DDevice_SetTextureStageState(0, D3DTSS_MIPMAPLODBIAS, *(DWORD const *)&bias);
+		D3DDevice_SetTextureStageState(kind == MIRROR_LEVEL ? 3 : 0, D3DTSS_MIPMAPLODBIAS, *(DWORD const *)&bias);
 	}
 	for (int i = 0; i < 4; i++)
 	{
@@ -372,6 +441,7 @@ static void random_draw(DWORD kind)
 		c.x = x0 + (right ? wide : 0.0f);
 		c.y = y0 + (low ? high : 0.0f);
 		c.w = w * between(0.5f, 3.0f);
+		c.colour = kind == COMBINED ? next() : 0xff0055aau;
 		for (int set = 0; set < 4; set++)
 			for (int k = 0; k < 4; k++)
 				c.sets[set][k] = k == 3 ? 1.0f : 0.0f;
@@ -411,6 +481,10 @@ static void random_draw(DWORD kind)
 			s[0] = right ? 1.0f : 0.0f;
 			s[1] = low ? 1.0f : 0.0f;
 			c.sets[1][0] = c.sets[2][1] = over;
+			/* (two pairs: the third part is a square root, and thousands of
+			   times it make a step of it a good part of a texel) */
+			if (mapping == 5)
+				c.sets[1][2] = 4000.0f;
 			break;
 		}
 		case REFLECTED:
@@ -443,6 +517,15 @@ static void random_draw(DWORD kind)
 				s[1] = other;
 			}
 			break;
+		case BLENDED: case COMBINED:
+			c.x = x0 * 0.5f + (right ? wide * 3.0f : 0.0f);
+			c.y = y0 * 0.5f + (low ? high * 3.0f : 0.0f);
+			s[0] = (right ? 1.7f : 0.1f) * q;
+			s[1] = (low ? 1.4f : 0.2f) * q;
+			s[3] = q;
+			for (int k = 0; k < 4; k++)
+				c.sets[1][k] = s[k == 3 ? 3 : 1 - (k & 1)] * (k == 3 ? 1.0f : 0.7f);
+			break;
 		default:
 		{
 			/* w's that are not all the same, so that the level is worked out
@@ -454,7 +537,7 @@ static void random_draw(DWORD kind)
 			float const x = (turned ? c.y - y0 : c.x - x0) * rate, y = (turned ? c.x - x0 : c.y - y0) * 0.125f;
 			float const u = (x + y) / SIDE, v = (x - y) / SIDE;
 			c.w = kind == FAR_LEVEL ? w * (right ? 2.0f : 1.0f) * (low ? 1.5f : 1.0f) : i == 1 ? w * 1.0000005f : w;
-			if (kind != CUBE_LEVEL)
+			if (kind < CUBE_LEVEL)
 			{
 				float const away = kind == FAR_LEVEL ? 8000.0f : 0.0f;
 				s[0] = u + away;
@@ -463,9 +546,23 @@ static void random_draw(DWORD kind)
 			else
 			{
 				/* (a face goes from -1 to 1 of its largest part) */
-				s[(turned + 2) % 3] = flip ? -4.0f : 4.0f;
-				s[turned] = (u * 2.0f - 0.9f) * 4.0f;
-				s[(turned + 1) % 3] = (v * 2.0f - 0.7f) * 4.0f;
+				float part[3];
+				part[(turned + 2) % 3] = flip ? -4.0f : 4.0f;
+				part[turned] = (u * 2.0f - 0.9f) * 4.0f;
+				part[(turned + 1) % 3] = (v * 2.0f - 0.7f) * 4.0f;
+				if (kind == CUBE_LEVEL)
+					for (int k = 0; k < 3; k++)
+						s[k] = part[k];
+				else
+				{
+					/* the same direction as an eye's reflection about a
+					   vector of another length at each corner (REFLECTED) */
+					s[0] = s[1] = 0.5f;
+					c.sets[1][3] = -part[0];
+					c.sets[2][3] = -part[1];
+					c.sets[3][3] = part[2];
+					c.sets[3][2] = between(0.4f, 2.5f);
+				}
 			}
 		}
 		}
@@ -525,6 +622,8 @@ int main()
 		D3DDevice_SetRenderTarget(back, depth);
 		D3DDevice_SetViewport(&whole_window);
 		D3DDevice_Clear(0, NULL, 0xf0, 0xff000000, 1.0f, 0);
+		for (int i = 0; kind == BLENDED && i < DRAWS; i++)
+			random_draw(FLAT);           /* (what it is blended with) */
 		for (int i = 0; i < DRAWS; i++)
 			random_draw(kind);
 		for (DWORD stage = 0; stage < 4; stage++)
