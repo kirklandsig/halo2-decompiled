@@ -370,9 +370,9 @@ that refuses it. A new base needs the last transport closed first.
 `arm_test.py --arm64 gamepad` uses unreadable files and the host's 64-bit
 key lists for the pad and keyboard.
 
-With a player's own copy of the game the plain program goes through the menus by the
+With a player's own copy of the game both programs go through the menus by the
 script `port/play/scripts/campaign.txt`: title, a new profile, main menu, the
-campaign's options, level and difficulty. It then plays the opening scene of the
+campaign's options, level and difficulty. They then play the opening scene of the
 first level, frame 810 after nine minutes in the emulator, with the software
 picture and no sound. The scene looks as on a PC; no frame was compared yet.
 
