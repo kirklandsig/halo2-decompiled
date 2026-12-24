@@ -4,6 +4,6 @@
 // back with tag 0x29. Retail calls the destructor out of line (0x31a740, the
 // compiler's, in src/havok_fixed_motion_destructor.cpp) rather than inlining it, as it is
 // only declared here.
-#include "lane_a_motion_leaves.h"
+#include "havok_motion_accessors.h"
 
 // @retail 0x31a710 deleting c_havok_fixed_motion

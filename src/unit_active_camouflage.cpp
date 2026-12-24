@@ -21,7 +21,7 @@ struct s_unit_camouflage_header
 	s_unit_camouflage_view *object;
 };
 
-#define UNIT_GET_0D0E00(index) (((s_unit_camouflage_header *)g_4e0300->data)[(index) & 0xffff].object)
+#define UNIT_GET_0D0E00(index) (((s_unit_camouflage_header *)g_object_headers->data)[(index) & 0xffff].object)
 
 void simulation_entity_mark_changed(long index, dword mask);
 

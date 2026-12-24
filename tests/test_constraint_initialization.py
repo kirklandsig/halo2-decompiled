@@ -25,7 +25,7 @@ CASES = {
     'entity': (0x314710, '??0c_havok_motion_deactivator@@QAE@PAVhkEntity@@@Z'),
     'serialized': (0x3147c0, '??0c_havok_motion_deactivator@@QAE@PBUs_havok_deactivation_settings@@@Z'),
     'snapshot': (0x314bb0, '??0c_component_joint_snapshot_5@@QAE@XZ'),
-    'import': (0x314cd0, '?import_fields@lane_a_prismatic@@'),
+    'import': (0x314cd0, '?import_fields@c_havok_prismatic@@'),
 }
 
 

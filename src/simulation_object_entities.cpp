@@ -9,9 +9,9 @@
 #include "simulation_world_entities.h"
 #include <string.h>
 
-c_turret_entity_definition g_479848;
+c_turret_entity_definition g_simulation_entity_turret;
 
-#define OBJECT_HEADER(index) (&((s_object_header *)g_4e0300->data)[(index) & 0xFFFF])
+#define OBJECT_HEADER(index) (&((s_object_header *)g_object_headers->data)[(index) & 0xFFFF])
 #define OBJECT(index) (OBJECT_HEADER(index)->object)
 
 void object_dispatch_attach_simulation_entity(long object_index);
@@ -90,8 +90,8 @@ void c_turret_entity_definition::v9(long a, long b, long *size)
 void c_turret_entity_definition::v10(s_creation_request *request, long parameter, long size, char *buffer)
 {
 	real relevance = -1.0f;
-	s_creation_weight *entry = &g_4cef68[request->definition_index];
-	if (!(entry->weight > g_45dbd8))
+	s_creation_weight *entry = &g_simulation_entity_priority_table[request->definition_index];
+	if (!(entry->weight > g_math_real_zero))
 	{
 		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
 	}
@@ -232,7 +232,7 @@ bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info
     {
         // Retail reloads the pool's data pointer after the header flag check.
         // This volatile read prevents the compiler from reusing the first load.
-        if (!(((s_object_header *)((s_record_pool volatile *)g_4e0300)->data)[entity->object_index & 0xFFFF].flags & 0x10))
+        if (!(((s_object_header *)((s_record_pool volatile *)g_object_headers)->data)[entity->object_index & 0xFFFF].flags & 0x10))
         {
             extern void object_attach_simulation_entity(long object_index, long value);
             object_attach_simulation_entity(entity->object_index, entity->field0);
@@ -405,7 +405,7 @@ public:
 	virtual long v0() { return 11; }
 	virtual void v36(long a, long b, long c, long d) {}
 };
-c_generic_type g_479810;
+c_generic_type g_simulation_entity_generic;
 
 // @retail 0xa0690
 const char *c_generic_type::v1()
@@ -427,8 +427,8 @@ bool c_generic_type::v28(long index)
 void c_item_type::v10(s_creation_request *request, long parameter, long size, char *buffer)
 {
 	real relevance = -1.0f;
-	s_creation_weight *entry = &g_4cef68[request->definition_index];
-	if (!(entry->weight > g_45dbd8))
+	s_creation_weight *entry = &g_simulation_entity_priority_table[request->definition_index];
+	if (!(entry->weight > g_math_real_zero))
 		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
 	string_format_bounded(buffer, size, "item creation: relevance=%5.3f", relevance);
 }
@@ -437,8 +437,8 @@ void c_item_type::v10(s_creation_request *request, long parameter, long size, ch
 void c_generic_type::v10(s_creation_request *request, long parameter, long size, char *buffer)
 {
 	real relevance = -1.0f;
-	s_creation_weight *entry = &g_4cef68[request->definition_index];
-	if (!(entry->weight > g_45dbd8))
+	s_creation_weight *entry = &g_simulation_entity_priority_table[request->definition_index];
+	if (!(entry->weight > g_math_real_zero))
 		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
 	string_format_bounded(buffer, size, "generic creation: relevance=%5.3f", relevance);
 }
@@ -447,8 +447,8 @@ void c_generic_type::v10(s_creation_request *request, long parameter, long size,
 void c_projectile_type::v10(s_creation_request *request, long parameter, long size, char *buffer)
 {
 	real relevance = -1.0f;
-	s_creation_weight *entry = &g_4cef68[request->definition_index];
-	if (!(entry->weight > g_45dbd8))
+	s_creation_weight *entry = &g_simulation_entity_priority_table[request->definition_index];
+	if (!(entry->weight > g_math_real_zero))
 		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
 	string_format_bounded(buffer, size, "projectile creation: relevance=%5.3f", relevance);
 }
@@ -457,8 +457,8 @@ void c_projectile_type::v10(s_creation_request *request, long parameter, long si
 void c_weapon_type::v10(s_creation_request *request, long parameter, long size, char *buffer)
 {
 	real relevance = -1.0f;
-	s_creation_weight *entry = &g_4cef68[request->definition_index];
-	if (!(entry->weight > g_45dbd8))
+	s_creation_weight *entry = &g_simulation_entity_priority_table[request->definition_index];
+	if (!(entry->weight > g_math_real_zero))
 		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
 	string_format_bounded(buffer, size, "weapon creation: relevance=%5.3f", relevance);
 }
@@ -467,8 +467,8 @@ void c_weapon_type::v10(s_creation_request *request, long parameter, long size, 
 void c_device_type::v10(s_creation_request *request, long parameter, long size, char *buffer)
 {
 	real relevance = -1.0f;
-	s_creation_weight *entry = &g_4cef68[request->definition_index];
-	if (!(entry->weight > g_45dbd8))
+	s_creation_weight *entry = &g_simulation_entity_priority_table[request->definition_index];
+	if (!(entry->weight > g_math_real_zero))
 		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
 	string_format_bounded(buffer, size, "device creation: relevance=%5.3f", relevance);
 }
@@ -542,7 +542,7 @@ long c_device_type::v27(long a, long b, long c, long d)
   long index = *(long const *)(object + 0x13c);
   if (index != NONE)
   {
-   byte *entry = g_4e0328.groups->data + (index & 0xffff) * 12;
+   byte *entry = g_device_groups.groups->data + (index & 0xffff) * 12;
    if (*(real *)(d + 0x94) != *(real *)(entry + 4))
    {
     *(real *)(d + 0x94) = *(real *)(entry + 4);
@@ -602,7 +602,7 @@ PRIVATE __forceinline long z_impact_read_name(s_bitstream *stream)
  long index = bitstream_read_number(stream, 9) - 1;
  if (index != NONE)
  {
-  s_z_impact_scenario *scenario = (s_z_impact_scenario *)g_4e0350;
+  s_z_impact_scenario *scenario = (s_z_impact_scenario *)g_scenario;
   result = NONE;
   if (scenario && scenario->count > 0)
    if ((index < 0 ? 0 : (index > scenario->count - 1 ? scenario->count - 1 : index)) == index)
@@ -689,7 +689,7 @@ void device_apply_network_values(long index, bool immediate, bool set_position, 
   device_mark_moved(index);
   long group = *(long *)(object + 0x13c);
   if (group != NONE)
-   *(real *)(g_4e0328.groups->data + (group & 0xffff) * 12 + 4) = position;
+   *(real *)(g_device_groups.groups->data + (group & 0xffff) * 12 + 4) = position;
  }
  if (set_power && !(power < 0.0f || power > 1.0f))
  {
@@ -731,11 +731,11 @@ bool weapon_has_ammunition(long weapon_index);
 long c_weapon_type::v27(long a, long b, long c, long d)
 {
  long object_offset = (a & 0xffff) * 12;
- byte *object = *(byte **)(object_offset + g_4e0300->data + 8);
+ byte *object = *(byte **)(object_offset + g_object_headers->data + 8);
  long result = ((c_item_type *)this)->c_item_type::v27(a, b & 0x7ff, 0x94, d);
  dword requested = b;
  s_object_view *updated_object = OBJECT(a);
- byte *definition = g_4e3b44[updated_object->definition_index & 0xffff].bytes;
+ byte *definition = g_tag_instances[updated_object->definition_index & 0xffff].bytes;
  if (*(short *)(definition + 0x290))
  {
   if (requested & 0x800)
@@ -759,7 +759,7 @@ long c_weapon_type::v27(long a, long b, long c, long d)
  }
  if (requested & 0x2000)
  {
-  definition = g_4e3b44[*(long *)object & 0xffff].bytes;
+  definition = g_tag_instances[*(long *)object & 0xffff].bytes;
   bool changed = false;
   bool force = !weapon_has_ammunition(a);
   if (*(real *)(d + 0x9c) != *(real *)(object + 0x184) || force)
@@ -1127,7 +1127,7 @@ void c_weapon_type::v31(long a, long b, long c, long d)
  long state_mask = b & 0x800;
  if (state_mask || (b & 0x1000))
  {
-  byte *tag = *(byte **)((byte *)g_4e3b44 + (OBJECT(a)->definition_index & 0xffff) * 16 + 8);
+  byte *tag = *(byte **)((byte *)g_tag_instances + (OBJECT(a)->definition_index & 0xffff) * 16 + 8);
   if (*(short const *)(tag + 0x290))
   {
    if (state_mask)
@@ -1153,7 +1153,7 @@ void c_weapon_type::v31(long a, long b, long c, long d)
  }
  if (b & 0x2000)
  {
-  byte *tag = *(byte **)((byte *)g_4e3b44 + (object->definition_index & 0xffff) * 16 + 8);
+  byte *tag = *(byte **)((byte *)g_tag_instances + (object->definition_index & 0xffff) * 16 + 8);
   object->field184 = *(long const *)(d + 0x9c);
   if (*(long const *)(tag + 0x2c0) > 0)
   {
@@ -1281,7 +1281,7 @@ long c_item_type::v29(long a, s_entity_info *info, long *flags, long size, long 
     long index;
     if (info->field0 != NONE) index = simulation_object_create_from_scenario(info);
     else index = object_new_from_placement(creation);
-    if (index != NONE) ((byte *)((s_object_header *)g_4e0300->data)[index & 0xffff].object)[0xaf] = info->byte8;
+    if (index != NONE) ((byte *)((s_object_header *)g_object_headers->data)[index & 0xffff].object)[0xaf] = info->byte8;
     return index;
 }
 
@@ -1295,7 +1295,7 @@ long c_device_type::v29(long a, s_entity_info *info, long *flags, long size, lon
     else index = object_new_from_placement(creation);
     if (index != NONE)
     {
-        ((byte *)((s_object_header *)g_4e0300->data)[index & 0xffff].object)[0xaf] = info->byte8;
+        ((byte *)((s_object_header *)g_object_headers->data)[index & 0xffff].object)[0xaf] = info->byte8;
         if (*flags & 0xc00)
         {
             device_apply_network_values(index, true, (*flags & 0x400) != 0, *(real *)(state + 0x90),
@@ -1324,10 +1324,10 @@ long c_projectile_type::v29(long a, s_entity_info *info, long *flags, long size,
     byte *fields = (byte *)info;
     if (*(long *)(fields + 0x10) != NONE)
     {
-        byte *record = datum_get_absolute_inlined(g_4e8c24, *(long *)(fields + 0x10));
+        byte *record = datum_get_absolute_inlined(g_player_records, *(long *)(fields + 0x10));
         if (record)
         {
-            long player_index = data_datum_index(g_4e8c24, *(long *)(fields + 0x10));
+            long player_index = data_datum_index(g_player_records, *(long *)(fields + 0x10));
             *(long *)(creation + 0x60) = *(long *)(record + 0x2c);
             *(long *)(creation + 0x5c) = player_index;
             *(long *)(creation + 0x64) = (signed char)record[0xc0];
@@ -1342,17 +1342,17 @@ long c_projectile_type::v29(long a, s_entity_info *info, long *flags, long size,
     if (index != NONE)
     {
         long offset = (index & 0xffff) * 12;
-        byte *object = *(byte **)(g_4e0300->data + offset + 8);
+        byte *object = *(byte **)(g_object_headers->data + offset + 8);
         object[0xaf] = info->byte8;
         if (fields[0x1d])
         {
-            object = *(byte **)(g_4e0300->data + offset + 8);
+            object = *(byte **)(g_object_headers->data + offset + 8);
             dword_flag_set((dword *)(object + 0x12c), 8, true);
         }
         long target = *(long *)(fields + 0x14);
         if (target != NONE)
         {
-            s_simulation_world_view *world = (s_simulation_world_view *)g_4cf77c;
+            s_simulation_world_view *world = (s_simulation_world_view *)g_simulation_shared_game;
             s_simulation_entity *entity = simulation_entity_try_get(&world->database->table, target);
             if (entity && entity->object_index != NONE)
             {
@@ -1364,7 +1364,7 @@ long c_projectile_type::v29(long a, s_entity_info *info, long *flags, long size,
         }
         if (!fields[0x1c])
         {
-            object = *(byte **)(g_4e0300->data + offset + 8);
+            object = *(byte **)(g_object_headers->data + offset + 8);
             dword_flag_set((dword *)(object + 0x12c), 1, false);
         }
     }

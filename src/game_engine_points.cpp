@@ -13,21 +13,21 @@
 // @retail 0x19fc70
 long game_engine_get_player_score(dword player_index)
 {
-	c_engine_peer *engine = g_55e4d0[g_4e9ae8->engine_index];
+	c_engine_peer *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
 	s_game_engine_scores *scores = 0;
 	if (engine)
 	{
-		scores = &g_4e9ae8->scores;
+		scores = &g_multiplayer_match_state->scores;
 	}
 	long score = 0;
 
 	if (scores)
 	{
-		s_game_engine_score_player *player = (s_game_engine_score_player *)(g_4e8c24->data + (player_index & 0xffff) * sizeof(s_game_engine_score_player));
+		s_game_engine_score_player *player = (s_game_engine_score_player *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_game_engine_score_player));
 		bool uses_teams = false;
 		if (engine)
 		{
-			uses_teams = TEST_FIELD_BIT(g_4e6948->flags184.bit0);
+			uses_teams = TEST_FIELD_BIT(g_current_game_options->flags184.bit0);
 		}
 		if (uses_teams)
 		{

@@ -8,7 +8,7 @@ extern "C" void __stdcall OutputDebugStringA(char const *text);
 // @retail 0x2d7860
 void __cdecl release_stream_storage_2d7860(void *object)
 {
-	g_memory_2d88a0->release_block(object,
+	g_havok_block_allocator->release_block(object,
 		((c_havok_reference_base *)object)->memory_size, 0x15);
 }
 
@@ -18,13 +18,13 @@ class c_havok_debug_writer : public c_havok_reference_base
 public:
 	static void *operator new(unsigned int size)
 	{
-		c_havok_debug_writer *object = (c_havok_debug_writer *)g_memory_2d88a0->allocate_block(size, 0x15);
+		c_havok_debug_writer *object = (c_havok_debug_writer *)g_havok_block_allocator->allocate_block(size, 0x15);
 		object->memory_size = (unsigned short)size;
 		return object;
 	}
 	static void operator delete(void *object)
 	{
-		g_memory_2d88a0->release_block(object,
+		g_havok_block_allocator->release_block(object,
 			((c_havok_debug_writer *)object)->memory_size, 0x15);
 	}
 	virtual s_havok_stream_status status() { return true; }
@@ -51,12 +51,12 @@ struct s_havok_debug_text_buffer
 	long capacity_and_flags;
 	s_havok_debug_text_buffer(long size) : capacity_and_flags(size)
 	{
-		data = (char *)g_memory_2d88a0->allocate_block(size, 0x12);
+		data = (char *)g_havok_block_allocator->allocate_block(size, 0x12);
 	}
 	~s_havok_debug_text_buffer()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
-			g_memory_2d88a0->release_block(data, capacity_and_flags & 0x7fffffff, 0x12);
+			g_havok_block_allocator->release_block(data, capacity_and_flags & 0x7fffffff, 0x12);
 	}
 };
 

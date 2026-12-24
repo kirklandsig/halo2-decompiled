@@ -12,8 +12,8 @@
 static __forceinline long real_to_long(real value);
 
 bool text_string_is_ready(word const *text, long font);
-extern color3f *g_468724;
-color4f const *g_4686e0 = &g_440a30;
+extern color3f *g_color_rgb_blue;
+color4f const *g_color_argb_blue = &g_color_opaque_blue;
 void unicode_string_snprintf(word *buffer, long maximum_count, word const *format, ...);
 void widget_text_draw(c_ui_text_base *text, short_rectangle2d const *bounds,
     short_rectangle2d const *clip, real depth, real alpha, short_rectangle2d const *screen);
@@ -184,7 +184,7 @@ void c_menu_push_button::v4(long screen_rect_address)
     s_button_block *definition = widget_button_get_definition(this);
     real alpha = animation.scale;
     real depth = get_depth();
-    byte debug = g_54d598.unknown05[2];
+    byte debug = g_window_manager.unknown05[2];
     short x, y;
     ui_get_split_screen_offset(screen, &x, &y);
     short_rectangle2d rectangle;
@@ -196,7 +196,7 @@ void c_menu_push_button::v4(long screen_rect_address)
     if (definition && definition->bitmap_tag_index != NONE)
     {
         short frame = (short)v17();
-        byte *tag = g_4e3b44[definition->bitmap_tag_index & 0xffff].bytes;
+        byte *tag = g_tag_instances[definition->bitmap_tag_index & 0xffff].bytes;
         s_sprite_element *element = (s_sprite_element *)(*(byte **)(tag + 0x48) + frame * 0x74);
         long opacity = real_to_long(alpha * 255.0f);
         s_float_rect from, to;
@@ -224,9 +224,9 @@ void c_menu_push_button::v4(long screen_rect_address)
         word buffer[16];
         unicode_string_snprintf(buffer, 16, (word const *)L"%d", value0a);
         c_ui_text_base *label_text = &label;
-        label_text->setup(buffer, 0, g_468724, 0, NONE, 0, NONE);
+        label_text->setup(buffer, 0, g_color_rgb_blue, 0, NONE, 0, NONE);
         widget_text_draw(label_text, &rectangle, &rectangle, depth, alpha, screen);
-        ui_draw_rectangle_outline(&rectangle, depth, screen, g_4686e0);
+        ui_draw_rectangle_outline(&rectangle, depth, screen, g_color_argb_blue);
     }
     else
         widget_text_draw(widget_get_text_buffer(), &rectangle, &rectangle, depth, alpha, screen);
@@ -411,7 +411,7 @@ long c_menu_push_button::v17()
 
 	if (definition && definition->bitmap_tag_index != NONE)
 	{
-		s_button_bitmap_group *bitmaps = (s_button_bitmap_group *)g_4e3b44[definition->bitmap_tag_index & 0xffff].bytes;
+		s_button_bitmap_group *bitmaps = (s_button_bitmap_group *)g_tag_instances[definition->bitmap_tag_index & 0xffff].bytes;
 		long count = bitmaps->bitmap_count;
 
 		if (is_in_window() && count > 1)

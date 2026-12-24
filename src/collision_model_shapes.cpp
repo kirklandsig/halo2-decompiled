@@ -31,7 +31,7 @@ struct s_collision_model_regions_view
 // @retail 0x2122b0
 void collision_model_construct_shapes(long arg_0)
 {
-    s_collision_model_regions_view *local_0 = (s_collision_model_regions_view *)g_4e3b44[arg_0 & 0xffff].bytes;
+    s_collision_model_regions_view *local_0 = (s_collision_model_regions_view *)g_tag_instances[arg_0 & 0xffff].bytes;
     for (long local_1 = 0; local_1 < local_0->field_1c; local_1++)
     {
         s_collision_model_region *local_2 = &local_0->field_20[local_1];

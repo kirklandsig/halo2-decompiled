@@ -10,12 +10,12 @@
 #include "data_array.h"
 #include "async.h"
 
-s_record_pool *g_502104;
-dword g_502108;
-s_sound_cache_allocator *g_50210c;
+s_record_pool *g_sound_cache_entries;
+dword g_sound_cache_memory;
+s_sound_cache_allocator *g_sound_cache_allocator;
 
 /* the cache page allocator is a physical memory allocator (physical_memory_allocator_reserve is
-   lane F's stub, src/stubs/lane_f.cpp) */
+   stub, src/stubs/lane_f.cpp) */
 long cache_file_queue_location_read(dword location, long size, void *buffer, dword *bytes_read, bool *done, long type, long priority);
 
 void sound_cache_load_chunk(s_sound_chunk *chunk, long owner);
@@ -55,7 +55,7 @@ dword __stdcall sound_cache_chunk_acquire_page(long owner, s_sound_chunk *sound,
 
 	if (sound->cache_index != NONE)
 	{
-		sound_cache_page_touch(g_50210c, sound->cache_index);
+		sound_cache_page_touch(g_sound_cache_allocator, sound->cache_index);
 		s_sound_cache_entry *entry = SOUND_CACHE_ENTRY(sound->cache_index);
 
 		if (block)
@@ -107,19 +107,19 @@ byte *sound_cache_chunk_get_data(s_sound_chunk *chunk)
 		entry->reference_count++;
 	}
 
-	return (byte *)((SOUND_CACHE_PAGE(chunk->cache_index)->offset << g_50210c->page_shift) + g_502108);
+	return (byte *)((SOUND_CACHE_PAGE(chunk->cache_index)->offset << g_sound_cache_allocator->page_shift) + g_sound_cache_memory);
 }
 
 // Allocates cache space for a sound chunk and queues a read rounded up to a full sector.
 // @retail 0x218a10
 void sound_cache_load_chunk(s_sound_chunk *chunk, long owner)
 {
-	long index = physical_memory_allocator_reserve((s_physical_object *)g_50210c, SOUND_CHUNK_SIZE(chunk), 0);
+	long index = physical_memory_allocator_reserve((s_physical_object *)g_sound_cache_allocator, (chunk->size_flags & 0x3fffffff), 0);
 
 	if (index != NONE)
 	{
-		byte *buffer = (byte *)((SOUND_CACHE_PAGE(index)->offset << g_50210c->page_shift) + g_502108);
-		datum_new_at_index_with_salt(g_502104, index);
+		byte *buffer = (byte *)((SOUND_CACHE_PAGE(index)->offset << g_sound_cache_allocator->page_shift) + g_sound_cache_memory);
+		datum_new_at_index_with_salt(g_sound_cache_entries, index);
 		s_sound_cache_entry *entry = SOUND_CACHE_ENTRY(index);
 		chunk->cache_index = index;
 		entry->owner = owner;
@@ -128,7 +128,7 @@ void sound_cache_load_chunk(s_sound_chunk *chunk, long owner)
 		entry->reference_count = 0;
 		entry->used = 0;
 
-		dword size = SOUND_CHUNK_SIZE(chunk);
+		dword size = (chunk->size_flags & 0x3fffffff);
 		if (size & 0x1ff)
 		{
 			size = (size | 0x1ff) + 1;
@@ -137,9 +137,9 @@ void sound_cache_load_chunk(s_sound_chunk *chunk, long owner)
 	}
 }
 
-/* ---- the cache's life: its entries (g_502104) and page allocator (g_50210c) ---- */
+/* ---- the cache's life: its entries (g_sound_cache_entries) and page allocator (g_sound_cache_allocator) ---- */
 
-extern c_data_allocator *g_468758;
+extern c_data_allocator *g_memory_virtual_allocator;
 long async_count_pending_tasks(void);
 
 PRIVATE void __stdcall sound_cache_entry_delete(long entry_index);
@@ -147,7 +147,7 @@ PRIVATE bool __stdcall sound_cache_entry_busy(long entry_index);
 
 static inline s_physical_object *sound_cache_pages(void)
 {
-	return (s_physical_object *)g_50210c;
+	return (s_physical_object *)g_sound_cache_allocator;
 }
 
 // @retail 0x2185d0
@@ -155,12 +155,12 @@ void sound_cache_initialize(void)
 {
 	s_physical_object *physical;
 
-	g_502104 = data_new_inlined("xbox sound", 0x200, sizeof(s_sound_cache_entry), 0, g_468758);
+	g_sound_cache_entries = data_new_inlined("xbox sound", 0x200, sizeof(s_sound_cache_entry), 0, g_memory_virtual_allocator);
 	physical = physical_memory_new("xbox sound cache", 0xc0, 0xe, 0x200,
-		sound_cache_entry_delete, sound_cache_entry_busy, NULL, g_468758);
+		sound_cache_entry_delete, sound_cache_entry_busy, NULL, g_memory_virtual_allocator);
 	physical->state = 2;
-	g_50210c = (s_sound_cache_allocator *)physical;
-	g_502108 = (dword)physical_memory_malloc_fixed(0x300000, PAGE_READWRITE);
+	g_sound_cache_allocator = (s_sound_cache_allocator *)physical;
+	g_sound_cache_memory = (dword)physical_memory_malloc_fixed(0x300000, PAGE_READWRITE);
 }
 
 /* 0x2186b0, the cache's dispose, is in src/sound_cache_dispose.cpp (/Ob1) */
@@ -195,7 +195,7 @@ static inline bool sound_cache_wait_has_expired(dword arg_0, dword arg_1, dword 
 void sound_cache_unload_map(void)
 {
 	dword volatile start_time = GetTickCount();
-	s_record_pool *cache = g_502104;
+	s_record_pool *cache = g_sound_cache_entries;
 	s_data_datum_iterator iterator;
 	iterator.data = cache;
 	iterator.index = NONE;
@@ -207,7 +207,7 @@ void sound_cache_unload_map(void)
 		{
 			async_globals.tasks_added = async_count_pending_tasks();
 			dword now = GetTickCount();
-			cache = g_502104;
+			cache = g_sound_cache_entries;
 			if (sound_cache_wait_has_expired(now, start_time, 5000))
 				break;
 		}
@@ -217,7 +217,7 @@ void sound_cache_unload_map(void)
 		if (cache_index != NONE)
 		{
 			sound_cache_pages()->block_delete(cache_index);
-			cache = g_502104;
+			cache = g_sound_cache_entries;
 		}
 	}
 	cache->valid = false;
@@ -251,5 +251,5 @@ PRIVATE bool __stdcall sound_cache_entry_busy(long entry_index)
 PRIVATE void __stdcall sound_cache_entry_delete(long entry_index)
 {
 	SOUND_CACHE_ENTRY(entry_index)->chunk->cache_index = NONE;
-	record_pool_release(g_502104, entry_index);
+	record_pool_release(g_sound_cache_entries, entry_index);
 }

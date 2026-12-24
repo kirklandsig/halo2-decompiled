@@ -1,7 +1,7 @@
 /* port/graphics/graphics_program.c: the vertex stage, on the host's
    processor: the graphics unit's vertex programs, which the game loads
    itself (D3DDevice_LoadVertexShaderProgram: vertex_shader_load loads its
-   built-in program, g_43f2b0, or a shader tag's), run one vertex at a time
+   built-in program, g_vertex_shader_builtin_code, or a shader tag's), run one vertex at a time
    with the vertex registers as inputs and the constants the game sets
    (D3DDevice_SetVertexShaderConstant and its forms). The result of each
    vertex is its place in the window and its colour, which the device's
@@ -12,25 +12,25 @@
    What the game's code shows:
    - A program is a word followed by instructions of four words each:
      vertex_shader_get_program gives the count as the program's bytes over 16
-     (g_4670ec: 0x154 bytes, a header word and 21 instructions), and the
-     header word holds that count in its bits 16 to 23 (g_43f2b0 starts
+     (g_render_builtin_vertex_shader_table: 0x154 bytes, a header word and 21 instructions), and the
+     header word holds that count in its bits 16 to 23 (g_vertex_shader_builtin_code starts
      with 0x00152078).
    - The constants are 192 four-float registers, the game's addresses -96
      to 95 (render_view_set_constants writes twelve at -96; interface_quad_set_material five at
      81). render_view_set_constants's registers -86 and -85 are the window's scale
      and offset (half the width and minus half the height, 16777215 for
-     the depth; the centre plus 0.5): g_43f2b0's last instructions
+     the depth; the centre plus 0.5): g_vertex_shader_builtin_code's last instructions
      multiply the position by -86, by the reciprocal of its w, and add
      -85, so a program's position output is already in the window, its
      depth in 24-bit steps.
    - Immediate drawing writes input registers: 0 the position, 3 a
      texture coordinate, 9 a colour (interface_quad_draw_corners), and the colour is
-     read back by the program as one input (g_43f2b0 moves input 9 to the
+     read back by the program as one input (g_vertex_shader_builtin_code moves input 9 to the
      first colour output).
 
    The instructions' fields follow the public, open-source descriptions of
    the graphics unit's vertex programs, said here in the port's own words
-   (and they decode g_43f2b0 into a program that does exactly what
+   (and they decode g_vertex_shader_builtin_code into a program that does exactly what
    interface_quad_set_material's and render_view_set_constants's constants are made for): in the
    second word, the scalar operation (bits 25 to 27), the vector operation
    (21 to 24), the constant (13 to 20, 96 being the game's address 0), the

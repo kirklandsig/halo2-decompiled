@@ -41,7 +41,7 @@ void actor_vehicle_score_turn(long arg_0, s_actor_vehicle_turn_settings const *a
 	real local_4;
 	if (local_0->type == 1)
 	{
-		local_4 = *(real *)(g_4e3b44[(*(long *)local_0) & 0xffff].bytes + 0x1f4);
+		local_4 = *(real *)(g_tag_instances[(*(long *)local_0) & 0xffff].bytes + 0x1f4);
 		if (local_4 <= 0.0f)
 			local_4 = 15.0f;
 	}
@@ -60,8 +60,8 @@ void actor_vehicle_score_turn(long arg_0, s_actor_vehicle_turn_settings const *a
 		arg_4->field_8 = local_3;
 }
 
-s_actor_vehicle_turn g_5047f8[8];
-short g_504938;
+s_actor_vehicle_turn g_actor_vehicle_turn_candidates[8];
+short g_actor_vehicle_turn_candidate_count;
 
 __forceinline real vector2f_normalize_in_place(point2f *arg_0)
 {
@@ -98,8 +98,8 @@ __forceinline void actor_vehicle_add_turn(bool arg_1, real const *arg_2, point2f
 	point2f const *arg_4, long arg_5, s_actor_vehicle_turn_settings const *arg_6, real arg_7, real arg_8, point2f const *arg_9, point2f *arg_10)
 {
 	point2f &local_0 = *arg_10;
-	g_5047f8[g_504938].field_4 = *arg_2;
-	g_5047f8[g_504938].field_0 = arg_1;
+	g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_4 = *arg_2;
+	g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_0 = arg_1;
 	if (*arg_2 < 0.0f)
 	{
 		local_0.x = arg_3->x * -1.0f;
@@ -107,11 +107,11 @@ __forceinline void actor_vehicle_add_turn(bool arg_1, real const *arg_2, point2f
 	}
 	else
 		local_0 = *arg_3;
-	g_5047f8[g_504938].field_1 = local_0.y * arg_4->y + local_0.x * arg_4->x < 0.0f;
-	g_5047f8[g_504938].field_c = *arg_3;
-	actor_vehicle_score_turn(arg_5, arg_6, arg_7, arg_8, &g_5047f8[g_504938], arg_9);
-	g_5047f8[g_504938].field_18 = g_504938;
-	g_504938++;
+	g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_1 = local_0.y * arg_4->y + local_0.x * arg_4->x < 0.0f;
+	g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_c = *arg_3;
+	actor_vehicle_score_turn(arg_5, arg_6, arg_7, arg_8, &g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count], arg_9);
+	g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_18 = g_actor_vehicle_turn_candidate_count;
+	g_actor_vehicle_turn_candidate_count++;
 }
 
 // Builds forward and reverse candidates around the left and right turning circles for a destination.
@@ -134,7 +134,7 @@ void actor_vehicle_generate_turns(long arg_0, long arg_1, s_actor_vehicle_turn_s
 	bool local_4 = local_2.x * arg_3->x + local_2.y * arg_3->y >= 0.0;
 	point2f const *local_31 = (point2f const *)((byte *)local_0 + 0x88);
 	real local_5 = local_31->y * arg_3->y + arg_3->x * local_31->x;
-	g_504938 = 0;
+	g_actor_vehicle_turn_candidate_count = 0;
 	for (short local_7 = 0; local_7 < 2; local_7++)
 	{
 		point2f *local_8 = &local_3[local_7];
@@ -142,42 +142,42 @@ void actor_vehicle_generate_turns(long arg_0, long arg_1, s_actor_vehicle_turn_s
 		real local_9 = point2d_distance(&local_1, local_8);
 		if (local_9 < arg_2->field_24)
 		{
-			g_5047f8[g_504938].field_4 = 1.5707963705062866f;
+			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_4 = 1.5707963705062866f;
 			if (local_7 == 0)
 				{
 					real _c = cosf(1.5707963705062866f);
 					real _s = sinf(-1.5707963705062866f);
-					point2f_set(&g_5047f8[g_504938].field_c, _c * arg_3->x - _s * arg_3->y, arg_3->x * _s + arg_3->y * _c);
+					point2f_set(&g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_c, _c * arg_3->x - _s * arg_3->y, arg_3->x * _s + arg_3->y * _c);
 				}
 			else
 				{
 					real _c = cosf(1.5707963705062866f);
 					real _s = sinf(1.5707963705062866f);
-					point2f_set(&g_5047f8[g_504938].field_c, _c * arg_3->x - _s * arg_3->y, arg_3->x * _s + arg_3->y * _c);
+					point2f_set(&g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_c, _c * arg_3->x - _s * arg_3->y, arg_3->x * _s + arg_3->y * _c);
 				}
-			g_5047f8[g_504938].field_0 = local_10;
-			g_5047f8[g_504938].field_1 = false;
-			g_5047f8[g_504938].field_8 = 1.0f;
-			g_5047f8[g_504938].field_18 = g_504938;
-			g_504938++;
-			g_5047f8[g_504938].field_4 = -1.5707963705062866f;
+			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_0 = local_10;
+			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_1 = false;
+			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_8 = 1.0f;
+			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_18 = g_actor_vehicle_turn_candidate_count;
+			g_actor_vehicle_turn_candidate_count++;
+			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_4 = -1.5707963705062866f;
 			if (local_7 == 0)
 				{
 					real _c = cosf(-1.5707963705062866f);
 					real _s = sinf(1.5707963705062866f);
-					point2f_set(&g_5047f8[g_504938].field_c, _c * arg_3->x - _s * arg_3->y, arg_3->x * _s + arg_3->y * _c);
+					point2f_set(&g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_c, _c * arg_3->x - _s * arg_3->y, arg_3->x * _s + arg_3->y * _c);
 				}
 			else
 				{
 					real _c = cosf(-1.5707963705062866f);
 					real _s = sinf(-1.5707963705062866f);
-					point2f_set(&g_5047f8[g_504938].field_c, _c * arg_3->x - _s * arg_3->y, arg_3->x * _s + arg_3->y * _c);
+					point2f_set(&g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_c, _c * arg_3->x - _s * arg_3->y, arg_3->x * _s + arg_3->y * _c);
 				}
-			g_5047f8[g_504938].field_0 = local_10;
-			g_5047f8[g_504938].field_1 = false;
-			g_5047f8[g_504938].field_8 = 1.0f;
-			g_5047f8[g_504938].field_18 = g_504938;
-			g_504938++;
+			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_0 = local_10;
+			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_1 = false;
+			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_8 = 1.0f;
+			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_18 = g_actor_vehicle_turn_candidate_count;
+			g_actor_vehicle_turn_candidate_count++;
 		}
 		else
 		{
@@ -240,8 +240,8 @@ short path_get_sector_node_index(long arg_0);
 __forceinline s_pathfinding_data *pathfinding_get_active_table()
 {
 	s_pathfinding_data *local_0 = NULL;
-	if (*(long *)((byte *)g_4e0348 + 0xc4) > 0)
-		local_0 = *(s_pathfinding_data **)((byte *)g_4e0348 + 0xc8);
+	if (*(long *)((byte *)g_loaded_level_section + 0xc4) > 0)
+		local_0 = *(s_pathfinding_data **)((byte *)g_loaded_level_section + 0xc8);
 	return local_0;
 }
 
@@ -491,7 +491,7 @@ bool actor_vehicle_is_turn_clear(long arg_0, s_actor_vehicle_turn *arg_1, s_acto
 }
 union vector2f;
 real vector2f_signed_angle_between(vector2f const *a, vector2f const *b);
-extern vector2f *g_468778;
+extern vector2f *g_real_math_unit_i2d;
 real vector3f_normalize_get_length(vector3f *arg_0);
 real normalize2d(point2f *arg_0);
 point3f *object_get_world_position(long arg_0, point3f *arg_1);
@@ -541,7 +541,7 @@ void actor_vehicle_steer_by_arc(long arg_0, long arg_1, vector3f const *arg_2, v
 	bool *local_turning = (bool *)(local_0 + 0x6d1);
 	*local_turning = false;
 	vector3f_normalize_horizontal(&local_5);
-	point2f const *axis = (point2f const *)g_468778;
+	point2f const *axis = (point2f const *)g_real_math_unit_i2d;
 	real local_6 = vector2f_signed_angle_between((vector2f const *)axis, (vector2f const *)&local_5);
 	if (!*(bool *)(local_0 + 0x5d0) || *(bool *)(local_0 + 0x5d2) || !local_2)
 	{
@@ -607,19 +607,19 @@ void actor_vehicle_steer_by_arc(long arg_0, long arg_1, vector3f const *arg_2, v
 				actor_vehicle_generate_turns(arg_0, arg_1, local_2, (point2f *)&local_5, (point2f *)&local_11,
 					local_3 ? (point2f *)&local_10 : NULL, local_8, (point2f *)&local_7, (point2f const *)arg_2);
 				short local_19 = *(short *)(local_0 + 0x66c);
-				if (local_19 >= 0 && local_19 < g_504938)
-					g_5047f8[local_19].field_8 *= 1.25f;
+				if (local_19 >= 0 && local_19 < g_actor_vehicle_turn_candidate_count)
+					g_actor_vehicle_turn_candidates[local_19].field_8 *= 1.25f;
 				short local_20 = 0;
 				local_21 = false;
 				for (;;)
 				{
 					short local_22 = NONE;
 					real local_23 = 0.0f;
-					for (short local_24 = 0; local_24 < g_504938; local_24++)
+					for (short local_24 = 0; local_24 < g_actor_vehicle_turn_candidate_count; local_24++)
 					{
-						if (g_5047f8[local_24].field_8 > local_23)
+						if (g_actor_vehicle_turn_candidates[local_24].field_8 > local_23)
 						{
-							local_23 = g_5047f8[local_24].field_8;
+							local_23 = g_actor_vehicle_turn_candidates[local_24].field_8;
 							local_22 = local_24;
 						}
 					}
@@ -627,11 +627,11 @@ void actor_vehicle_steer_by_arc(long arg_0, long arg_1, vector3f const *arg_2, v
 						break;
 					if (local_20 & (1 << local_22))
 					{
-						if (!(g_5047f8[local_22].field_8 > 0.0f))
+						if (!(g_actor_vehicle_turn_candidates[local_22].field_8 > 0.0f))
 							break;
 						local_21 = true;
 					}
-					if (actor_vehicle_is_turn_clear(arg_0, &g_5047f8[local_22], local_2, &local_7,
+					if (actor_vehicle_is_turn_clear(arg_0, &g_actor_vehicle_turn_candidates[local_22], local_2, &local_7,
 						&local_5, &local_11, local_8, (s_vehicle_turn_obstacles const *)local_13))
 						local_21 = true;
 					else
@@ -640,12 +640,12 @@ void actor_vehicle_steer_by_arc(long arg_0, long arg_1, vector3f const *arg_2, v
 						if (!local_21)
 							continue;
 					}
-					local_15->field_0 = g_5047f8[local_22].field_0;
-					local_15->field_1 = g_5047f8[local_22].field_1;
-					local_15->field_4 = g_5047f8[local_22].field_4;
-					local_15->field_8 = g_5047f8[local_22].field_8;
-					local_15->field_c = g_5047f8[local_22].field_c;
-					local_15->field_18 = g_5047f8[local_22].field_18;
+					local_15->field_0 = g_actor_vehicle_turn_candidates[local_22].field_0;
+					local_15->field_1 = g_actor_vehicle_turn_candidates[local_22].field_1;
+					local_15->field_4 = g_actor_vehicle_turn_candidates[local_22].field_4;
+					local_15->field_8 = g_actor_vehicle_turn_candidates[local_22].field_8;
+					local_15->field_c = g_actor_vehicle_turn_candidates[local_22].field_c;
+					local_15->field_18 = g_actor_vehicle_turn_candidates[local_22].field_18;
 					*(bool *)(local_0 + 0x678) = true;
 					break;
 				}

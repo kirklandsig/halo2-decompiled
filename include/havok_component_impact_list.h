@@ -9,9 +9,9 @@
 
 #define MAXIMUM_IMPACTS_PER_COMPONENT 15
 
-extern s_record_pool *g_51ec00;
+extern s_record_pool *g_impact_arrays;
 
-/* a component's impacts (g_51ec00, 0x40 bytes) */
+/* a component's impacts (g_impact_arrays, 0x40 bytes) */
 struct s_havok_impact_list
 {
 	short identifier;
@@ -21,7 +21,7 @@ struct s_havok_impact_list
 
 static inline s_havok_impact_list *havok_impact_list_get(long list_index)
 {
-	return &((s_havok_impact_list *)g_51ec00->data)[list_index & 0xffff];
+	return &((s_havok_impact_list *)g_impact_arrays->data)[list_index & 0xffff];
 }
 
 static inline long havok_impact_list_count(long list_index)

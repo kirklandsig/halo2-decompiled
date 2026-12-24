@@ -54,7 +54,7 @@ when the table names one. "Weapon" means the weapon's object index.
 
 ### The type definition
 
-`0x467cd0` is the `weapon` object type definition, entry 2 of `g_468630`.
+`0x467cd0` is the `weapon` object type definition, entry 2 of `g_object_type_definition_table`.
 In the layout of `s_object_type_definition_view` (`src/projectiles.cpp`) it
 holds the name `0x452780` ("weapon"), the group tag `weap`, the datum size
 `0x25c` and, at `+0xe`, a scenario datum size of `0x54`. Its callback
@@ -144,8 +144,8 @@ loaded) and `+0x50` (flags) are not named in the repository.
 
 1. When the definition has a magazine, it reads the datum's two counts and
    halves both (a signed divide that rounds toward zero) when
-   `g_4e6948`'s state (`+0x8`) is 1 and `g_4f55dc[4]` is set
-   (`0xfda46`–`0xfda6f`). `src/unknown_1df3e0.cpp` describes `g_4f55dc` as
+   `g_current_game_options`'s state (`+0x8`) is 1 and `g_campaign_modifiers_active[4]` is set
+   (`0xfda46`–`0xfda6f`). `src/unknown_1df3e0.cpp` describes `g_campaign_modifiers_active` as
    whether each of the script-driven one-time hud messages has been shown.
 2. `0x101980` gets the weapon in `eax`, rounds loaded in `cx` and (0, rounds
    total) on the stack (`0xfda76`). It sets magazine 0's rounds_loaded to
@@ -170,7 +170,7 @@ handler does not.
 Slot 12, reached from `0xbc470` (update an awake object) through
 `function_108c60`. It returns the byte at `[esp+0x13]` (`0xff56b`), set
 whenever something changed or is still running this tick; while it is
-true the weapon stays awake. Below, `rate` is `g_510c54`'s rate (`+0x4`),
+true the weapon stays awake. Below, `rate` is `g_game_time_globals`'s rate (`+0x4`),
 the seconds per tick. The function ends with five jump tables
 (`0xff57c`–`0xff5e3`), counted in its size.
 
@@ -344,7 +344,7 @@ barrel loop then fires it.
 `0x102fb0` marks the shot for `0x104150`: it sets barrel flag1 and weapon
 `+0x16c` bit 0 (`0x103708`, `0x103710`), and `0xfd980` fires it later in the
 tick. It sets neither for a shot it refuses, or when a random draw from
-`g_4e7408` falls below (heat - definition `+0x25c`) × `+0x260` / (1 -
+`g_random_seeds` falls below (heat - definition `+0x25c`) × `+0x260` / (1 -
 `+0x25c`). It tests that only for a barrel with firing effects (barrel
 definition `+0xe4` positive), when `+0x25c` is between 0 and 1 and heat is
 above it (`0x1033be`–`0x10343b`); this reads as a heat-driven misfire.
@@ -357,7 +357,7 @@ at `0xfdf98`, part of its size.
 
 1. Recharge: when the magazine definition's `+0x4` is positive and
    rounds_loaded is below rounds_loaded_maximum, rounds_loaded grows by
-   `+0x4` divided by `g_510c54`'s field_2_3 (used as ticks per second),
+   `+0x4` divided by `g_game_time_globals`'s field_2_3 (used as ticks per second),
    with the remainder kept in magazine `+0xa` until it makes a whole round;
    the result is capped at the maximum, and `simulation_weapon_mark_ammunition_changed(weapon)` reports it
    (`0xfdda5`–`0xfde0b`).
@@ -423,7 +423,7 @@ read from fields or helpers are kept between 0 and 1 (`0xffc16`).
 | `0x1700056c` | magazine 0's rounds_loaded: its tens digit × 0.1 |
 
 The four names that use `assault_bomb_get_arming_progress` (the game engine's progress for
-the weapon's slot `+0x17e`, in engine mode 9) give 0 unless `g_4e6948`'s
+the weapon's slot `+0x17e`, in engine mode 9) give 0 unless `g_current_game_options`'s
 state is 2, `+0x17e` is not NONE and `game_engine_is_assault_bomb` is true. The indexed
 names give 0 for a barrel, trigger or magazine the definition does not
 have, and a magazine with a zero maximum gives 0.

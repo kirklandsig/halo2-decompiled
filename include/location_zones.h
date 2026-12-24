@@ -45,11 +45,11 @@ __forceinline bool location_point_in_zone_inline(s_location const *location, poi
 
 	if (cluster_index != NONE)
 	{
-		s_location_zone_cluster *cluster = &((s_location_zone_bsp *)g_4e0348)->clusters[cluster_index];
+		s_location_zone_cluster *cluster = &((s_location_zone_bsp *)g_loaded_level_section)->clusters[cluster_index];
 
 		if (cluster->zone != NONE)
 		{
-			s_location_zone *entry = &((s_location_zone_bsp *)g_4e0348)->zones[cluster->zone & 0x7f];
+			s_location_zone *entry = &((s_location_zone_bsp *)g_loaded_level_section)->zones[cluster->zone & 0x7f];
 			plane3f const *plane = &entry->plane;
 
 			if (entry->index != NONE)

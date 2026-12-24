@@ -21,8 +21,8 @@ def test_capsule_contacts_against_retail(solver_images, precision, va, name, geo
     retail, compiled, symbols = solver_images
     entry = {s.va for s in symbols.find(name)}
     assert len(entry) == 1
-    globals_ = [0x480154, next(s.va for s in symbols.find('g_480154'))]
-    limits = [0x480158, next(s.va for s in symbols.find('g_480158'))]
+    globals_ = [0x480154, next(s.va for s in symbols.find('g_havok_timing_buffer_cursor'))]
+    limits = [0x480158, next(s.va for s in symbols.find('g_havok_timing_buffer_limit'))]
     paths, axes, admissions = set(), set(), set()
     for seed in range(96):
         rng = random.Random(seed)

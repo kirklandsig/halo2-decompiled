@@ -22,7 +22,7 @@ bool bitmap_widget_is_outside_bounds(s_picture_widget_view *widget);
 bool emblem_widget_is_outside_bounds(s_picture_widget_view *widget);
 
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern dword g_54d5b8;
+extern dword g_window_manager_time_ms;
 #endif
 
 #define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
@@ -47,7 +47,7 @@ struct s_bitmap_group_view
 c_ui_image::c_ui_image(s_bitmap_block *definition) :
 	c_ui_widget(8, 0),
 	definition(definition),
-	start_time(g_54d5b8),
+	start_time(g_window_manager_time_ms),
 	value78(0)
 {
 	memset(&value7c, 0, 2 * sizeof(real));
@@ -64,7 +64,7 @@ c_ui_image::c_ui_image(s_bitmap_block *definition) :
 	ui_preload_bitmap_group(this->definition->tag_index);
 	if (this->definition->tag_index != NONE)
 	{
-		s_bitmap_group_view *loaded_group = (s_bitmap_group_view *)g_4e3b44[this->definition->tag_index & 0xffff].bytes;
+		s_bitmap_group_view *loaded_group = (s_bitmap_group_view *)g_tag_instances[this->definition->tag_index & 0xffff].bytes;
 		bool have_group = loaded_group != NULL;
 		group = loaded_group;
 		if (have_group)
@@ -259,7 +259,7 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 	long tag_index = ((c_widget_group *)widget)->definition->tag_index;
 	if (tag_index != NONE)
 	{
-		s_widget_group_definition *definition = (s_widget_group_definition *)g_4e3b44[tag_index & 0xffff].bytes;
+		s_widget_group_definition *definition = (s_widget_group_definition *)g_tag_instances[tag_index & 0xffff].bytes;
 		long team_index = widget_item_get_team(item);
 		word *text_address = (word *)widget_item_record_text_pointer(item);
 		s_player_appearance const *appearance = TEST_FIELD_BIT(item->unknown1) ? (s_player_appearance const *)item->value48 : NULL;
@@ -280,7 +280,7 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 			long count = 4;
 			do
 			{
-				*color = *(color3f const *)g_468710;
+				*color = *(color3f const *)g_color_rgb_white;
 				color++;
 			} while (--count);
 			if ((short)team_index != NONE)
@@ -475,7 +475,7 @@ void c_widget_group::place(s_widget_point *origin)
 {
 	if (definition->tag_index != NONE)
 	{
-		s_widget_group_definition *group = (s_widget_group_definition *)g_4e3b44[definition->tag_index & 0xffff].bytes;
+		s_widget_group_definition *group = (s_widget_group_definition *)g_tag_instances[definition->tag_index & 0xffff].bytes;
 		long columns;
 		long rows;
 

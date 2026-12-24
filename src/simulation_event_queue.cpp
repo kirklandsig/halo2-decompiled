@@ -62,9 +62,9 @@ struct s_replication_sender_view
 static __forceinline void release_block(void *block)
 {
 	long local_0;
-	if (!g_4d87f8->allocator->get_info(block, &local_0))
+	if (!g_network_heap_allocator->allocator->get_info(block, &local_0))
 		local_0 = NONE;
-	allocator_globals_release(g_4d87f8, block);
+	allocator_globals_release(g_network_heap_allocator, block);
 }
 
 // @retail 0x89f20
@@ -72,7 +72,7 @@ void replication_node_start(s_replication_event_node *node, s_replication_event_
 {
 	bool sent = false;
 	node->unknown00 = 1;
-	node->time = g_510548 ? g_51054c : GetTickCount();
+	node->time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 	long i = 0;
 	do
 	{
@@ -109,9 +109,9 @@ void replication_node_start(s_replication_event_node *node, s_replication_event_
 		if (node->data)
 			release_block(node->data);
 		long info;
-		if (!g_4d87f8->allocator->get_info(node, &info))
+		if (!g_network_heap_allocator->allocator->get_info(node, &info))
 			info = NONE;
-		s_allocator_globals *globals = g_4d87f8;
+		s_allocator_globals *globals = g_network_heap_allocator;
 		globals->allocator->release(node, NONE);
 		globals->count--;
 	}
@@ -136,7 +136,7 @@ long simulation_world_get_controlled_unit(void *table, long index)
 	long handle = NONE;
 	if (index < 16)
 	{
-		byte *record = datum_get_absolute_inlined(g_4e8c24, index);
+		byte *record = datum_get_absolute_inlined(g_player_records, index);
 		if (record)
 			handle = *(long *)(record + 0x2c);
 	}
@@ -176,8 +176,8 @@ void replication_node_remove(s_replication_event_queue *owner, s_replication_eve
 static __forceinline void free_block(void *block)
 {
 	long local_0;
-	g_4d87f8->allocator->get_info(block, &local_0);
-	allocator_globals_release(g_4d87f8, block);
+	g_network_heap_allocator->allocator->get_info(block, &local_0);
+	allocator_globals_release(g_network_heap_allocator, block);
 }
 
 // Frees the data of a node and, when asked, the node itself.
@@ -364,7 +364,7 @@ void simulation_world_distribute_player_controls(c_simulation_world_state *world
   s_simulation_world_player *player = &world->players[i];
   if (player->player_index != NONE && (mask & (1 << i)))
   {
-   byte *datum = g_4e8c24->data + (player->unknown04 & 0xffff) * 0x21c;
+   byte *datum = g_player_records->data + (player->unknown04 & 0xffff) * 0x21c;
    s_weapon_activity_result action;
    simulation_control_from_player_action(&action, input + i * 0x5c, *(long *)(datum + 0x2c));
    if (*(long *)(datum + 0x2c) != NONE)
@@ -429,7 +429,7 @@ void simulation_controller_set_action(s_simulation_controller *controller, s_pla
   stream.mode = 2;
   bitstream_begin_reading(&stream);
   player_action_decode(&stream, &controller->action);
-  controller->field_28 = g_510c54->game_time;
+  controller->field_28 = g_game_time_globals->game_time;
  }
  else
  {
@@ -438,11 +438,11 @@ void simulation_controller_set_action(s_simulation_controller *controller, s_pla
   s_view_iterator iterator = { 0xa, 0 };
   world_next_view(controller->world, &iterator, &view);
   if (view) destination = (c_control_replicator *)((byte *)view->data + 0x5098);
-  controller->field_28 = g_510c54->game_time;
+  controller->field_28 = g_game_time_globals->game_time;
   controller->action = *input;
   s_weapon_activity_result action;
   simulation_control_from_player_action(&action, (const byte *)&controller->action,
-   *(long *)(g_4e8c24->data + (controller->field_04 & 0xffff) * 0x21c + 0x2c));
+   *(long *)(g_player_records->data + (controller->field_04 & 0xffff) * 0x21c + 0x2c));
   s_player_object_motion motion;
   bool valid = simulation_player_get_motion(controller->field_04, &motion);
   if (destination)

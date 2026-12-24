@@ -1,7 +1,7 @@
 #ifndef CONTACT_MANAGER_318C10_H
 #define CONTACT_MANAGER_318C10_H
-#include "lane_a_contact_manager.h"
-#include "lane_b_constraint_leaves.h"
+#include "havok_simple_contact_manager.h"
+#include "havok_constraint_aggregate.h"
 #include "contact_constraint_315510.h"
 #include "contact_storage_318f10.h"
 
@@ -27,12 +27,12 @@ public:
 	REFERENCED_NEW_2D88A0(0x1d)
 	c_havok_contact_constraint_manager(c_havok_component_removal_view *, hkEntity *, hkEntity *);
 	virtual ~c_havok_contact_constraint_manager();
-	__forceinline lane_b_contact_constraint_prefix &contacts()
-	{ return *(lane_b_contact_constraint_prefix *)&constraint; }
-	virtual unsigned short add(lane_a_contact_body const *, lane_a_contact_body const *,
-		void const *, lane_b_contact_point const *);
+	__forceinline s_havok_contact_constraint_prefix &contacts()
+	{ return *(s_havok_contact_constraint_prefix *)&constraint; }
+	virtual unsigned short add(s_havok_contact_entity_body const *, s_havok_contact_entity_body const *,
+		void const *, s_havok_solver_contact_point const *);
 	virtual void remove(unsigned short id);
-	virtual void processed(lane_a_contact_body const *, lane_a_contact_body const *, void const *, void const *);
+	virtual void processed(s_havok_contact_entity_body const *, s_havok_contact_entity_body const *, void const *, void const *);
 	virtual void cleanup() { delete this; }
 	virtual s_havok_contact_properties *property(unsigned short id);
 	virtual s_havok_stored_contact_point *point(unsigned short id);

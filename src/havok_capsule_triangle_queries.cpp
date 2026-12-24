@@ -15,11 +15,11 @@
 #include <math.h>
 #include <xmmintrin.h>
 
-static __declspec(align(16)) const float g_412420[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+static __declspec(align(16)) const float g_havok_interpolation_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
 // corner indices: the corner before a corner at [i], and after it at [i + 2]
-static const signed char g_4136b0[5] = {2, 0, 1, 2, 0};
+static const signed char g_havok_triangle_neighbor_table[5] = {2, 0, 1, 2, 0};
 
 // three axes and a position
 struct s_havok_capsule_triangle_frame
@@ -295,7 +295,7 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *a, void cons
 		// the segment passes through the triangle's plane: where, in the edges' terms
 		float const along = heights[0].m128_f32[3] / (heights[0].m128_f32[3] - heights[1].m128_f32[3]);
 		__m128 const along4 = havok_capsule_triangle_splat(along);
-		__m128 const crossing = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_412420, along4), heights[0]), _mm_mul_ps(along4, heights[1]));
+		__m128 const crossing = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, along4), heights[0]), _mm_mul_ps(along4, heights[1]));
 		if ((_mm_movemask_ps(crossing) & 7) == 7)
 		{
 			// inside the triangle: the deeper end, or the closest point of an
@@ -318,7 +318,7 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *a, void cons
 						}
 						else
 						{
-							contact->normal = _mm_xor_ps(normal, *(__m128 const *)g_4124a0);
+							contact->normal = _mm_xor_ps(normal, *(__m128 const *)g_havok_vector_sign_mask);
 							float const shift = -triangle->radius - heights[end].m128_f32[3];
 							contact->point = _mm_add_ps(ends[end], _mm_mul_ps(havok_capsule_triangle_splat(shift), normal));
 						}
@@ -357,7 +357,7 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *a, void cons
 						contact->normal = havok_capsule_triangle_normalized(_mm_add_ps(plane, _mm_mul_ps(slope4, normal)));
 						__m128 const at4 = havok_capsule_triangle_splat(at);
 						float const depth = -distance;
-						contact->point = _mm_add_ps(_mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_412420, at4), ends[0]), _mm_mul_ps(at4, ends[1])), _mm_mul_ps(havok_capsule_triangle_splat(triangle->radius - depth), contact->normal.value));
+						contact->point = _mm_add_ps(_mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, at4), ends[0]), _mm_mul_ps(at4, ends[1])), _mm_mul_ps(havok_capsule_triangle_splat(triangle->radius - depth), contact->normal.value));
 						contact->point(3) = depth - radius;
 					}
 				}
@@ -394,8 +394,8 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *a, void cons
 					{
 						continue;
 					}
-					segment[0] = corners[g_4136b0[edge + 2]];
-					segment[1] = corners[g_4136b0[edge]];
+					segment[0] = corners[g_havok_triangle_neighbor_table[edge + 2]];
+					segment[1] = corners[g_havok_triangle_neighbor_table[edge]];
 					havok_capsule_segment_get_contacts((s_havok_capsule_segment_body const *)a, segment, triangle->radius, (s_havok_capsule_segment_contact *)contacts);
 				}
 				return;
@@ -413,7 +413,7 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *a, void cons
 					float const shift = -triangle->radius - heights[end].m128_f32[3];
 					contact->point = _mm_add_ps(ends[end], _mm_mul_ps(havok_capsule_triangle_splat(shift), normal));
 					contact->point(3) = -heights[end].m128_f32[3] - radius;
-					contact->normal = _mm_xor_ps(normal, *(__m128 const *)g_4124a0);
+					contact->normal = _mm_xor_ps(normal, *(__m128 const *)g_havok_vector_sign_mask);
 				}
 				else
 				{
@@ -440,8 +440,8 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *a, void cons
 					{
 						continue;
 					}
-					__m128 const *start = &corners[g_4136b0[edge + 2]];
-					__m128 const side = _mm_sub_ps(corners[g_4136b0[edge]], *start);
+					__m128 const *start = &corners[g_havok_triangle_neighbor_table[edge + 2]];
+					__m128 const side = _mm_sub_ps(corners[g_havok_triangle_neighbor_table[edge]], *start);
 					s_havok_segment_closest_points closest;
 					int const clamped = havok_segments_find_closest_points(&ends[0], &direction, start, &side, &closest);
 					float const limit = radius + contact->point(3);
@@ -483,7 +483,7 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *a, void cons
 					float distance = dot;
 					if (dot < 0.0f)
 					{
-						across = _mm_xor_ps(across, *(__m128 const *)g_4124a0);
+						across = _mm_xor_ps(across, *(__m128 const *)g_havok_vector_sign_mask);
 						distance = -dot;
 					}
 					contact->point = _mm_add_ps(closest.first_point, _mm_mul_ps(havok_capsule_triangle_splat(triangle->radius - distance), across));

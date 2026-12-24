@@ -9,7 +9,7 @@
 #include "impacts.h"
 #include "havok_component_impact_list.h"
 
-/* a component's impacts (g_51ec00, 0x40 bytes) */
+/* a component's impacts (g_impact_arrays, 0x40 bytes) */
 struct s_havok_component_impacts
 {
 	short salt;
@@ -17,7 +17,7 @@ struct s_havok_component_impacts
 	long impact_indices[15];
 };
 
-extern s_record_pool *g_51ec00;
+extern s_record_pool *g_impact_arrays;
 
 // @retail 0x2055f0
 inline void impact_data_set(
@@ -65,18 +65,18 @@ void havok_component_impact_add(
 
 	if (component->unknown20 == NONE)
 	{
-		long impacts_index = record_pool_allocate(g_51ec00);
+		long impacts_index = record_pool_allocate(g_impact_arrays);
 
-		((s_havok_component_impacts *)g_51ec00->data)[impacts_index & 0xffff].count = 0;
+		((s_havok_component_impacts *)g_impact_arrays->data)[impacts_index & 0xffff].count = 0;
 		component->unknown20 = impacts_index;
 	}
-	impacts = &((s_havok_component_impacts *)g_51ec00->data)[component->unknown20 & 0xffff];
+	impacts = &((s_havok_component_impacts *)g_impact_arrays->data)[component->unknown20 & 0xffff];
 	impacts->impact_indices[impacts->count] = impact_index;
 	impacts->count++;
 }
 
 struct s_impact;
-extern s_record_pool *g_51ebfc;
+extern s_record_pool *g_impacts;
 void impact_release(long impact_index, s_impact *impact);
 
 struct s_havok_impact_contact;
@@ -95,7 +95,7 @@ void vehicle_release_contact_impacts(long const *object_index, long type, bool p
 {
 	(void)&type;
 	(void)&preserve;
-	s_impact_object_view *object = ((s_impact_object_header *)g_4e0300->data)[*object_index & 0xffff].object;
+	s_impact_object_view *object = ((s_impact_object_header *)g_object_headers->data)[*object_index & 0xffff].object;
 	s_havok_component *component = havok_component_get(object->component_index);
 	if (!preserve)
 	{
@@ -105,8 +105,8 @@ void vehicle_release_contact_impacts(long const *object_index, long type, bool p
 			long count = havok_impact_list_count(index);
 			if (i >= count)
 				break;
-			long impact_index = ((s_havok_component_impacts *)g_51ec00->data)[index & 0xffff].impact_indices[i];
-			s_component_impact_view *impact = &((s_component_impact_view *)g_51ebfc->data)[impact_index & 0xffff];
+			long impact_index = ((s_havok_component_impacts *)g_impact_arrays->data)[index & 0xffff].impact_indices[i];
+			s_component_impact_view *impact = &((s_component_impact_view *)g_impacts->data)[impact_index & 0xffff];
 			if (impact->count > 0 && impact->type == type)
 				impact_release(impact_index, (s_impact *)impact);
 		}

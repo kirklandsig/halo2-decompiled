@@ -76,7 +76,7 @@ c_y_menu_players_list::c_y_menu_players_list(word user_flags) :
 // @retail 0x2b3f78
 void c_y_menu_players_list::v1()
 {
-	data = g_global_4acf62.field_8_2;
+	data = g_online_player_data.field_8_2;
 	item_count = NONE;
 	((c_widget *)this)->m7f = 0;
 	((c_widget *)this)->c_widget::v9();
@@ -85,12 +85,12 @@ void c_y_menu_players_list::v1()
 // @retail 0x2b3f90
 void c_y_menu_players_list::v3()
 {
-	data = g_global_4acf62.field_8_2;
-	if (g_global_4acf62.field_8_2)
+	data = g_online_player_data.field_8_2;
+	if (g_online_player_data.field_8_2)
 	{
-		if (item_count != g_global_4acf62.field_8_2->actual_count)
+		if (item_count != g_online_player_data.field_8_2->actual_count)
 		{
-			item_count = g_global_4acf62.field_8_2->actual_count;
+			item_count = g_online_player_data.field_8_2->actual_count;
 			list_assign_initial_records((c_widget *)this);
 		}
 	}
@@ -115,9 +115,9 @@ void c_y_menu_players_list::handle_item(s_controller_reference **controller, lon
 		parameters.field_c = 0;
 		player = 0;
 		players = data;
-		if (players && g_global_4acf62.clan_member_reference_data)
+		if (players && g_online_player_data.clan_member_reference_data)
 		{
-			s_player_reference_view *reference = (s_player_reference_view *)record_pool_lookup(g_global_4acf62.clan_member_reference_data, *item);
+			s_player_reference_view *reference = (s_player_reference_view *)record_pool_lookup(g_online_player_data.clan_member_reference_data, *item);
 
 			if (reference)
 			{
@@ -278,9 +278,9 @@ void c_y_menu_players_list::v20(c_ui_widget *item, long unused)
     {
         long index = online_is_logged_on() ? widget_item(item)->value70 : NONE;
         s_friend *entry = 0;
-        if (data && g_global_4acf62.clan_member_reference_data)
+        if (data && g_online_player_data.clan_member_reference_data)
         {
-            s_player_reference_view *reference = (s_player_reference_view *)record_pool_lookup(g_global_4acf62.clan_member_reference_data, index);
+            s_player_reference_view *reference = (s_player_reference_view *)record_pool_lookup(g_online_player_data.clan_member_reference_data, index);
             if (reference)
                 entry = (s_friend *)record_pool_lookup(data, reference->player_index);
         }

@@ -8,13 +8,13 @@
 #include <xmmintrin.h>
 #include "reference_counted_2d88a0.h"
 
-static __declspec(align(16)) const float g_412420[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
-static __declspec(align(16)) const unsigned long g_455940[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
-static __declspec(align(16)) const float g_461f20[4] = {0.001f, 0.001f, 0.001f, 0.001f};
+static __declspec(align(16)) const float g_havok_interpolation_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+static __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
+static __declspec(align(16)) const float g_havok_penetration_height_tolerance[4] = {0.001f, 0.001f, 0.001f, 0.001f};
 
 // the zero vector (src/havok_triangle_distance_queries.cpp)
-extern __m128 g_4801e0;
+extern __m128 g_havok_zero_vector;
 
 // Matrix columns read by the vector rotation methods.
 struct c_query_transform
@@ -204,7 +204,7 @@ struct s_havok_hull_support_points
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(__m128), 0x12);
+			g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(__m128), 0x12);
 		}
 	}
 };
@@ -390,14 +390,14 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long arg_0
 					result->direction.m128_f32[across] = along.m128_f32[other];
 					result->direction.m128_f32[other] = -along.m128_f32[across];
 					result->direction = normalized_309b50(result->direction);
-					__m128 const magnitude = _mm_and_ps(differences[0], *(__m128 const *)g_455940);
+					__m128 const magnitude = _mm_and_ps(differences[0], *(__m128 const *)g_havok_vector_absolute_value_mask);
 					float second_size;
 					float first_size;
 					_mm_store_ss(&second_size, sum_309b50(magnitude));
 					_mm_store_ss(&first_size, sum_309b50(magnitude));
 					float const share = second_size / (first_size + second_size + 1.192092896e-07f);
 					__m128 const share4 = _mm_set_ps1(share);
-					result->point = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_412420, share4), simplex->points[0]), _mm_mul_ps(share4, simplex->points[1]));
+					result->point = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, share4), simplex->points[0]), _mm_mul_ps(share4, simplex->points[1]));
 					result->field_24 = 0.5f;
 					return 0;
 				}
@@ -414,7 +414,7 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long arg_0
 				result->distance = 0.0f;
 				result->direction = normal;
 				float weights[3];
-				havok_triangle_get_barycentric_weights(&g_4801e0, &differences[0], &differences[1], &differences[2], weights);
+				havok_triangle_get_barycentric_weights(&g_havok_zero_vector, &differences[0], &differences[1], &differences[2], weights);
 				result->point = spread_weighted_309b50(simplex->points, weights);
 				result->field_24 = 0.5f;
 			finished:
@@ -483,7 +483,7 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long arg_0
 				offsets.axes[2] = _mm_sub_ps(delta, c);
 				s_havok_turned_direction heights;
 				heights.inverse_rotate(&offsets, &face->normal);
-				int const below = _mm_movemask_ps(_mm_cmplt_ps(heights.value, *(__m128 const *)g_461f20));
+				int const below = _mm_movemask_ps(_mm_cmplt_ps(heights.value, *(__m128 const *)g_havok_penetration_height_tolerance));
 				if (below & 7)
 				{
 					goto found;
@@ -544,7 +544,7 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long arg_0
 					copy_309b50(differences[0], *face->edges[0].vertex);
 					copy_309b50(differences[1], *face->edges[1].vertex);
 					copy_309b50(differences[2], *face->edges[2].vertex);
-					havok_triangle_get_barycentric_weights(&g_4801e0, &differences[0], &differences[1], &differences[2], weights);
+					havok_triangle_get_barycentric_weights(&g_havok_zero_vector, &differences[0], &differences[1], &differences[2], weights);
 					if (!(weights[0] < 0.0f) && !(weights[1] < 0.0f) && !(weights[2] < 0.0f))
 					{
 						break;
@@ -567,7 +567,7 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long arg_0
 				simplex->count = 3;
 				result->point = weighted_309b50(simplex->points, weights);
 				result->distance = -face->distance;
-				result->direction = _mm_xor_ps(face->normal, *(__m128 const *)g_4124a0);
+				result->direction = _mm_xor_ps(face->normal, *(__m128 const *)g_havok_vector_sign_mask);
 			}
 			return state;
 		}

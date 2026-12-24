@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* MOVING_PLATFORM_VELOCITY.CPP: queries of g_5107f0's object list (unknown_108fd0.cpp):
+/* MOVING_PLATFORM_VELOCITY.CPP: queries of g_object_carrier_list's object list (unknown_108fd0.cpp):
    the moving objects whose velocity carries the objects attached to them */
 
 #include "base_definitions.h"
@@ -34,7 +34,7 @@ struct s_platform_rider_header
 	s_platform_rider_view *object;
 };
 
-#define OBJECT_GET_109e00(index) (((s_platform_rider_header *)g_4e0300->data)[(index) & 0xffff].object)
+#define OBJECT_GET_109e00(index) (((s_platform_rider_header *)g_object_headers->data)[(index) & 0xffff].object)
 
 point3f *object_get_world_position(long object_index, point3f *result);
 
@@ -61,12 +61,12 @@ bool object_get_platform_velocity(long object_index, vector3f *velocity, bool de
 	{
 		long platform_index = root->platform_index;
 
-		for (long i = 0; i < g_5107f0->object_count; i++)
+		for (long i = 0; i < g_object_carrier_list->object_count; i++)
 		{
-			if (g_5107f0->object_indices[i] == platform_index &&
-				(!definition_flag_required || TEST_FIELD_BIT(((s_platform_definition_flags *)g_4e3b44[OBJECT_GET_109e00(platform_index)->definition_index & 0xffff].bytes)->flag7)))
+			if (g_object_carrier_list->object_indices[i] == platform_index &&
+				(!definition_flag_required || TEST_FIELD_BIT(((s_platform_definition_flags *)g_tag_instances[OBJECT_GET_109e00(platform_index)->definition_index & 0xffff].bytes)->flag7)))
 			{
-				s_object_list_entry *entry = &g_5107f0->entries[i];
+				s_object_list_entry *entry = &g_object_carrier_list->entries[i];
 
 				if (entry->active)
 				{
@@ -91,11 +91,11 @@ bool platform_get_velocity(long object_index, vector3f *velocity)
 
 	if ((*object_index_reference) != NONE)
 	{
-		for (long i = 0; i < g_5107f0->object_count; i++)
+		for (long i = 0; i < g_object_carrier_list->object_count; i++)
 		{
-			if (g_5107f0->object_indices[i] == (*object_index_reference))
+			if (g_object_carrier_list->object_indices[i] == (*object_index_reference))
 			{
-				s_object_list_entry const *entry = g_5107f0->entries + i;
+				s_object_list_entry const *entry = g_object_carrier_list->entries + i;
 				*velocity = entry->linear_velocity;
 				result = true;
 				break;

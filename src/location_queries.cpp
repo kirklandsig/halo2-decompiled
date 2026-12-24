@@ -1,6 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* LOCATION_QUERIES.CPP: queries on the cluster of a location (s_location).
-   Decompiled by lane R for the effects (0x178020, 0x179730). */
+/* LOCATION_QUERIES.CPP: queries on the cluster of a location (s_location). */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -9,7 +8,7 @@
 #include <string.h>
 
 struct s_bsp3d;
-extern s_bsp3d *g_4e033c;
+extern s_bsp3d *g_structure_bsp3d;
 long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
 
 // Raises a point in small steps until it is inside the structure; true if it already was.
@@ -17,7 +16,7 @@ long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
 long point_raise_into_structure(long object_index, point3f *point)
 {
 	short attempts = 0;
-	while (bsp3d_find_leaf(g_4e033c, 0, point) == NONE && attempts++ < 150)
+	while (bsp3d_find_leaf(g_structure_bsp3d, 0, point) == NONE && attempts++ < 150)
 		point->z += 0.05f;
 	return attempts == 0;
 }
@@ -33,14 +32,14 @@ struct s_cluster_environment_entry
 // @retail 0x11bf30
 bool location_is_hard_to_see_in(s_location const *location)
 {
-	s_location_zone_bsp *bsp = (s_location_zone_bsp *)g_4e0348;
+	s_location_zone_bsp *bsp = (s_location_zone_bsp *)g_loaded_level_section;
 	s_location_zone_cluster *cluster = &bsp->clusters[location->cluster_index];
 	bool result = false;
 	if (cluster->entry_index != NONE && cluster->entry_index < bsp->entry_count)
 	{
 		s_cluster_environment_entry *entry = (s_cluster_environment_entry *)bsp->entries + cluster->entry_index;
 		if (entry->tag_index != NONE)
-			result = (*g_4e3b44[entry->tag_index & 0xffff].bytes & 1) != 0;
+			result = (*g_tag_instances[entry->tag_index & 0xffff].bytes & 1) != 0;
 	}
 	return result;
 }
@@ -72,7 +71,7 @@ short scenario_find_object_name(char const *name, s_scenario_name_table *table)
 	return NONE;
 }
 
-#define CLUSTER_BITS(offset) ((dword *)((byte *)g_4e6948 + (offset)))
+#define CLUSTER_BITS(offset) ((dword *)((byte *)g_current_game_options + (offset)))
 
 __declspec(noinline)
 // Tells whether the cluster of a location is one the local players see.

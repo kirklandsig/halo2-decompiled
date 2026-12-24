@@ -73,7 +73,7 @@ bool object_move_with_platform(long object_index, vector3f *delta, bool rotate, 
 /* the time globals' tick count as a real */
 static inline real game_time_ticks_as_real(void)
 {
-	s_game_time_globals *globals = g_510c54;
+	s_game_time_globals *globals = g_game_time_globals;
 	short ticks = globals->field_2_3;
 	real rate = (real)ticks;
 	return rate;
@@ -81,25 +81,25 @@ static inline real game_time_ticks_as_real(void)
 
 static __forceinline bool carried_object_motion_apply(long object_index, vector3f *delta, bool rotate, vector3f *velocity)
 {
-	s_carried_object_header *headers = (s_carried_object_header *)g_4e0300->data;
+	s_carried_object_header *headers = (s_carried_object_header *)g_object_headers->data;
 	s_carried_object *object = headers[object_index & 0xffff].object;
 	bool result = false;
 
 	if (TEST_FIELD_BIT(object->flag2))
 	{
 		long platform_index = object->platform_index;
-		for (long i = 0; i < g_5107f0->object_count; i++)
+		for (long i = 0; i < g_object_carrier_list->object_count; i++)
 		{
-			if (g_5107f0->object_indices[i] == platform_index)
+			if (g_object_carrier_list->object_indices[i] == platform_index)
 			{
-				s_carrier_motion *motion = (s_carrier_motion *)&g_5107f0->entries[i];
+				s_carrier_motion *motion = (s_carrier_motion *)&g_object_carrier_list->entries[i];
 				if (motion->valid && motion->active && object->parent_index == NONE)
 				{
 					s_carried_object *platform = headers[platform_index & 0xffff].object;
-					s_carrier_definition *definition = (s_carrier_definition *)g_4e3b44[platform->definition_index & 0xffff].bytes;
+					s_carrier_definition *definition = (s_carrier_definition *)g_tag_instances[platform->definition_index & 0xffff].bytes;
 					long component_index = platform->component_index;
 					if (component_index != NONE &&
-						havok_component_main_body_index((s_small_index *)(g_51e9b8->data + (component_index & 0xffff) * 0xa0)) != NONE)
+						havok_component_main_body_index((s_small_index *)(g_havok_components->data + (component_index & 0xffff) * 0xa0)) != NONE)
 					{
 						transform4x3f matrix;
 						object_compute_world_transform(object_index, &matrix);
@@ -178,7 +178,7 @@ void platform_mark_carried_objects(long object_index)
 {
 	(void)&object_index;
 	long objects[1024];
-	s_record_pool *pool = g_4e0300;
+	s_record_pool *pool = g_object_headers;
 	s_carrier_search_view *object = (s_carrier_search_view *)((s_carried_object_header *)pool->data)[object_index & 0xffff].object;
 	long count = objects_search_by_radius(0, 0x3f, object->location, &object->center, object->radius, objects, 1024);
 	for (long i = 0; i < count; i++)
@@ -293,7 +293,7 @@ PRIVATE inline void carrier_body_velocity_get(s_carrier_body const *body, vector
 	}
 	else
 	{
-		*velocity = *g_4687a4;
+		*velocity = *g_real_math_zero_vector3d;
 	}
 }
 
@@ -305,7 +305,7 @@ PRIVATE inline void carrier_body_angular_velocity_get(s_carrier_body const *body
 	}
 	else
 	{
-		*velocity = *g_4687a4;
+		*velocity = *g_real_math_zero_vector3d;
 	}
 }
 
@@ -345,20 +345,20 @@ PRIVATE inline s_carrier_body *carrier_component_body(s_carrier_component const 
 // @retail 0x109660
 void platform_update_motion(long object_index, long entry_index)
 {
-	s_carried_object_header *headers = (s_carried_object_header *)g_4e0300->data;
+	s_carried_object_header *headers = (s_carried_object_header *)g_object_headers->data;
 	s_carried_object *object = headers[object_index & 0xffff].object;
-	s_carrier_motion *entry = (s_carrier_motion *)&g_5107f0->entries[entry_index];
+	s_carrier_motion *entry = (s_carrier_motion *)&g_object_carrier_list->entries[entry_index];
 	long component_index = object->component_index;
 	long body_index = NONE;
 	s_carrier_component *component;
 	if (component_index != NONE)
 	{
-		component = (s_carrier_component *)(g_51e9b8->data + (component_index & 0xffff) * 0xa0);
-		long model_index = ((s_object_definition const *)g_4e3b44[object->definition_index & 0xffff].bytes)->model_tag_index;
-		byte *model = g_4e3b44[model_index & 0xffff].bytes;
+		component = (s_carrier_component *)(g_havok_components->data + (component_index & 0xffff) * 0xa0);
+		long model_index = ((s_object_definition const *)g_tag_instances[object->definition_index & 0xffff].bytes)->model_tag_index;
+		byte *model = g_tag_instances[model_index & 0xffff].bytes;
 		if (*(long *)(model + 0x24) != NONE)
 		{
-			s_carrier_physics_definition *definition = (s_carrier_physics_definition *)g_4e3b44[*(long *)(model + 0x24) & 0xffff].bytes;
+			s_carrier_physics_definition *definition = (s_carrier_physics_definition *)g_tag_instances[*(long *)(model + 0x24) & 0xffff].bytes;
 			body_index = carrier_component_default_body(component);
 			bool found = false;
 			for (long i = 0; i < component->count && !found; i++)

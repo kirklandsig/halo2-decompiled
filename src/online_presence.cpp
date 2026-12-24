@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* ONLINE_PRESENCE.CPP: the Live presence task (online task type 33): the
-   users it watches and the state they publish (lane D) */
+   users it watches and the state they publish */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -14,7 +14,7 @@
 
 static inline dword presence_cache_time(void)
 {
-	return g_510548 ? g_51054c : GetTickCount();
+	return g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 }
 
 void online_teams_enumerate_get_results(long task_index, DWORD *count, XUID *teams);
@@ -227,7 +227,7 @@ PRIVATE __forceinline s_online_operation_record *online_task_get_from_pool(long 
 void online_presence_add(long task_index, DWORD group_id, DWORD user_count, XUID *users)
 {
 	s_online_operation_record *task = 0;
-	if (task_index != NONE) task = online_task_get_from_pool(task_index, g_4cf78c);
+	if (task_index != NONE) task = online_task_get_from_pool(task_index, g_online_tasks);
 
 	if (task && online_logon_connected())
 		XOnlinePresenceAdd((XONLINETASK_HANDLE)task->handle, group_id, user_count, users);

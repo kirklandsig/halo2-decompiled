@@ -134,7 +134,7 @@ and `unknown14` (`:407`–`408`) are what `havok_component_record_impact_speed` 
 time of the last contact, and the strongest recent impact scale
 (`src/havok_components.cpp:1100`–`1116`).
 
-**The object** (object headers `g_4e0300`, 12 bytes, the object at `+8`;
+**The object** (object headers `g_object_headers`, 12 bytes, the object at `+8`;
 `s_havok_object_header`, `include/havok_components.h:236`):
 - `+0xaa`: `type` (`s_damage_object`, `src/damage.cpp:46`, `:67`). Type 0 is
   the biped: `src/damage.cpp:3160` tests `(1 << object->type) & 1` on this
@@ -150,8 +150,8 @@ time of the last contact, and the strongest recent impact scale
 
 | Address | What | Use |
 | --- | --- | --- |
-| `0x51e9b8` | `g_51e9b8` (`include/globals.h:922`), the havok components | `+0x44` data, `0xa0` bytes each (`0x279492`–`0x2794a6`) |
-| `0x4e0300` | `g_4e0300`, the object headers | `+0x44` data, 12 bytes each, the object at `+8` (`0x2794a9`, `0x2795d1`) |
+| `0x51e9b8` | `g_havok_components` (`include/globals.h:922`), the havok components | `+0x44` data, `0xa0` bytes each (`0x279492`–`0x2794a6`) |
+| `0x4e0300` | `g_object_headers`, the object headers | `+0x44` data, 12 bytes each, the object at `+8` (`0x2794a9`, `0x2795d1`) |
 
 ## The function
 
@@ -168,10 +168,10 @@ time of the last contact, and the strongest recent impact scale
 
 ### The component and the objects (`0x279492`–`0x2794f3`)
 
-4. `0x279492`–`0x2794a6`: `edi` = the component: `g_51e9b8` data plus
+4. `0x279492`–`0x2794a6`: `edi` = the component: `g_havok_components` data plus
    `(eax & 0xffff) × 0xa0` (`lea eax, [eax + eax*4]; shl eax, 5`).
 5. `0x2794a9`–`0x2794bf`: `ebx` = the object at the component's
-   `object_index` (`[edi + 8]`, through `g_4e0300`).
+   `object_index` (`[edi + 8]`, through `g_object_headers`).
 6. `0x2794b9`–`0x2794d4`, `0x2794f3`: `esi`, the second object. It is 0 when
    `other`'s `0x2001` value is −1 (`cmp edx, -1`, `0x2794b9`) or when `edi` is
    null (`0x2794c5`). Otherwise it is the object at `[edi + 8]` again
@@ -197,7 +197,7 @@ time of the last contact, and the strongest recent impact scale
 11. `0x2795c4`–`0x2795cc`: when the object's `type` (`[ebx + 0xaa]`) is not 0,
     jump to the plain test (`0x27963a`).
 12. `0x2795ce`–`0x2795e2`: `eax` = the object at the component's
-    `object_index` again, looked up anew through `g_4e0300`.
+    `object_index` again, looked up anew through `g_object_headers`.
 13. `0x2795e6`–`0x2795fc`: when `[eax + 0x3dd]` is non-zero, `esi` is not
     null and `[esi + 0xaa]` is 0, return 0 (`0x27965f`).
 14. `0x2795fe`–`0x279606`: when `[eax + 0x34b]` is non-zero, jump to the plain

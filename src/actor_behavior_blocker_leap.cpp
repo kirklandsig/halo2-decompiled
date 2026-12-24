@@ -84,7 +84,7 @@ done:
 short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_slot_20 *state = (s_slot_20 *)slot_state_get(slot);
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 	s_actor_view *actor = actor_get(actor_index);
 	if (actor->prop_index != NONE && state->unknown10 != NONE &&
 		(actor->unknown348 == state->unknown10 || state->unknown0d))
@@ -92,7 +92,7 @@ short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *s
 		vector3f const *velocity = &object_get(state->unknown10)->velocity;
 		if (state->unknown0c || velocity->i * velocity->i + velocity->j * velocity->j + velocity->k * velocity->k < 0.1f * 0.1f)
 		{
-			result = g_46fbe8;
+			result = g_actor_behavior_result_continue;
 			s_slot_object_view *unit = object_get(actor->unknown018);
 			if (unit->type == 0 && state->unknown0d && !biped_is_airborne(actor->unknown018) &&
 				*(short *)((byte *)unit + 0x34c) == NONE)
@@ -103,7 +103,7 @@ short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *s
 				direction.y = point->y - actor->position.y;
 				if (normalize2d(&direction) > 0.0f)
 					actor_request_animation(actor_index, 0x700002c, (long const *)&direction);
-				result = g_46fbe4;
+				result = g_actor_behavior_result_none;
 			}
 		}
 	}
@@ -192,10 +192,10 @@ void __stdcall actor_behavior_blocker_leap_reset(long actor_index, s_slot *slot)
 	state->unknown10 = NONE;
 }
 
-long g_46fbcc = 0x1ff8;
+long g_actor_behavior_blocker_leap_mask = 0x1ff8;
 
 // retail sets mask at start-up (0x377db0) from the constant at 0x46fbcc
-s_slot_handler_2 g_47ed58 =
+s_slot_handler_2 g_actor_behavior_blocker_leap =
 {
 	{
 		0x20, 2, 0, -2, 0,
@@ -204,7 +204,7 @@ s_slot_handler_2 g_47ed58 =
 	},
 	(t_slot_proc)actor_behavior_blocker_leap_move, slot_proc_nothing, actor_behavior_blocker_leap_control
 };
-static c_slot_mask_initializer initialize_mask_47ed58(g_47ed58.head.mask, g_46fbcc);
+static c_slot_mask_initializer initialize_mask_47ed58(g_actor_behavior_blocker_leap.head.mask, g_actor_behavior_blocker_leap_mask);
 
 bool actor_try_jump_to_point(long actor_index, signed char const *types, point3f const *target, bool force);
 

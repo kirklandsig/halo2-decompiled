@@ -14,7 +14,7 @@ public:
 };
 PRIVATE __forceinline void *contact_query_allocate(long size)
 {
- void *block = ((c_contact_query_allocator *)g_480118)->allocate(size, 0x2c);
+ void *block = ((c_contact_query_allocator *)g_havok_memory_allocator)->allocate(size, 0x2c);
  ((c_havok_reference_counted *)block)->allocation_size = (word)size;
  return block;
 }
@@ -30,7 +30,7 @@ struct c_contact_query_bounds_info
  __forceinline ~c_contact_query_bounds_info()
  {
   if (!(properties.capacity_and_flags & 0x80000000))
-   g_480118->allocate((long)properties.data, (properties.capacity_and_flags & 0x7fffffff) * 8, 0x12);
+   g_havok_memory_allocator->allocate((long)properties.data, (properties.capacity_and_flags & 0x7fffffff) * 8, 0x12);
  }
 };
 struct c_contact_query_transform_info
@@ -45,7 +45,7 @@ struct c_contact_query_transform_info
  __forceinline ~c_contact_query_transform_info()
  {
   if (!(properties.capacity_and_flags & 0x80000000))
-   g_480118->allocate((long)properties.data, (properties.capacity_and_flags & 0x7fffffff) * 8, 0x12);
+   g_havok_memory_allocator->allocate((long)properties.data, (properties.capacity_and_flags & 0x7fffffff) * 8, 0x12);
  }
 };
 struct s_contact_body_view;
@@ -71,7 +71,7 @@ public:
  byte unknown05[3];
  static void operator delete(void *block)
  {
-  g_480118->allocate((long)block, 8, 0x1a);
+  g_havok_memory_allocator->allocate((long)block, 8, 0x1a);
  }
 };
 class c_contact_presence : public c_contact_callback

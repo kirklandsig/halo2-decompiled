@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* ONLINE_MATCHMAKING.CPP: the Live matchmaking tasks: searches (task type
-   6), session create, update and info (types 7 and 10) (lane D) */
+   6), session create, update and info (types 7 and 10) */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -13,9 +13,9 @@ long online_match_search_build_parameters(s_entry_pair *out, const s_range_input
 long online_match_session_build_attributes(long count, s_property_entry *out, const s_property_input *in);
 
 /* The variant file table refers to these filenames in this order. */
-extern char const g_453e60[] = "multiplayer_hopper.dat";
-extern char const g_453e34[] = "multiplayer\\matchmaking_hopper_descriptions";
-extern wchar_t const g_453e04[] = L"multiplayer_hopper.dat";
+extern char const g_matchmaking_hopper_cache_filename[] = "multiplayer_hopper.dat";
+extern char const g_matchmaking_hopper_descriptions_path_literal[] = "multiplayer\\matchmaking_hopper_descriptions";
+extern wchar_t const g_matchmaking_hopper_download_filename[] = L"multiplayer_hopper.dat";
 
 /* the session a host advertises */
 struct s_online_match_session
@@ -84,7 +84,7 @@ void online_match_search_get_results(long task_index, s_online_match_result *out
 				if (results[i]->dwNumAttributes == 7)
 				{
 					__int64 properties[7];
-					if (SUCCEEDED(XOnlineMatchSearchParse(results[i], results[i]->dwNumAttributes, g_44050c, properties)))
+					if (SUCCEEDED(XOnlineMatchSearchParse(results[i], results[i]->dwNumAttributes, g_online_match_attribute_spec_table, properties)))
 					{
 						online_match_properties_from_attributes(&local_0->properties, properties);
 						written++;
@@ -113,7 +113,7 @@ long online_match_search(const s_range_input *input)
 	{
 		s_entry_pair attributes[12];
 		long attribute_count = online_match_search_build_parameters(attributes, input);
-		DWORD results_size = XOnlineMatchSearchResultsLen(50, 7, g_44050c);
+		DWORD results_size = XOnlineMatchSearchResultsLen(50, 7, g_online_match_attribute_spec_table);
 		if (SUCCEEDED(XOnlineMatchSearch(1, 50, attribute_count, (PXONLINE_ATTRIBUTE)attributes, results_size, NULL, (PXONLINETASK_HANDLE)&task->handle)))
 		{
 			task->flags = 1;

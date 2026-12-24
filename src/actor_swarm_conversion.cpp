@@ -49,7 +49,7 @@ long actor_initialize_parent(short team, long unit_index, short request_value, s
 		(*(short *)(unit + 0x138) == team || game_has_team_alliance(*(short *)(unit + 0x138), team)))
 		definition_index = *(long *)(unit + 0x3d8);
 	else
-		definition_index = *(long *)(g_4e3b44[*(long *)unit & 0xffff].bytes + 0x304);
+		definition_index = *(long *)(g_tag_instances[*(long *)unit & 0xffff].bytes + 0x304);
 	if (definition_index != NONE)
 	{
 		result = actor_initialize_unit_controller(definition_index, *squad_reference, *unit_reference, false);
@@ -57,7 +57,7 @@ long actor_initialize_parent(short team, long unit_index, short request_value, s
 		{
 			if (*squad_reference == NONE)
 				actor_change_activation(result, true);
-			if (unit_send_request_31(*unit_reference, g_510c54->field_2_3 * 3, *request_reference))
+			if (unit_send_request_31(*unit_reference, g_game_time_globals->field_2_3 * 3, *request_reference))
 				unit_submit_entry_request(0x15, NONE, actor_get(result)->unknown018, 0xd, NULL);
 		}
 	}

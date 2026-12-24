@@ -17,7 +17,7 @@ struct s_havok_long_array
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(long), 0x12);
+			g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(long), 0x12);
 		}
 	}
 };
@@ -41,13 +41,13 @@ struct s_havok_axis_endpoint
 
 // where each axis's lower and upper endpoint index sits in an object's
 // 16-byte record, in bytes
-static const long g_endpoint_offsets_461ef0[6] = {8, 10, 0, 4, 2, 6};
+static const long g_havok_sweep_endpoint_offsets[6] = {8, 10, 0, 4, 2, 6};
 
 // the endpoint at out, recorded in its object as sitting at its index
 inline void record_endpoint_2e2190(s_havok_axis_endpoint const *out, s_havok_axis_endpoint const *endpoints, char *objects, long axis)
 {
 	long const index = out - endpoints;
-	long const offset = g_endpoint_offsets_461ef0[axis * 2 + (out->value & 1)];
+	long const offset = g_havok_sweep_endpoint_offsets[axis * 2 + (out->value & 1)];
 	*(unsigned short *)(objects + out->object * 16 + offset) = (unsigned short)index;
 }
 
@@ -179,7 +179,7 @@ void c_havok_sweep_axis_editor::havok_sweep_axis_remove_slots(char *objects, s_h
 			endpoints[out] = endpoints[index];
 			s_havok_axis_endpoint *endpoint = &endpoints[out];
 			endpoint->object = renumbering->new_index[endpoint->object];
-			long const offset = g_endpoint_offsets_461ef0[axis * 2 + (endpoint->value & 1)];
+			long const offset = g_havok_sweep_endpoint_offsets[axis * 2 + (endpoint->value & 1)];
 			*(unsigned short *)(objects + endpoint->object * 16 + offset) = (unsigned short)out;
 		}
 	}

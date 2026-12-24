@@ -7,22 +7,22 @@
 #include "party_and_match_sessions.h"
 #include <string.h>
 
-extern bool g_4e3b40;
-extern bool g_51ea00;
-extern bool g_4ed39e;
-extern bool g_4ed39d;
-extern dword g_4ed3a0;
+extern bool g_fonts_loaded;
+extern bool g_disc_error_active;
+extern bool g_main_map_unload_requested;
+extern bool g_main_map_change_pending;
+extern dword g_main_map_change_request_time;
 struct s_font_directories
 {
 	char disc[16];
 	char cache[10];
 };
 
-extern s_font_directories const g_453380 = { "d:\\maps\\fonts\\", "z:\\fonts\\" };
+extern s_font_directories const g_font_disc_and_cache_directories = { "d:\\maps\\fonts\\", "z:\\fonts\\" };
 
-char const *g_4687f0 = g_453380.cache;
-char const *g_4687f4 = g_453380.disc;
-long g_4687f8 = NONE;
+char const *g_font_cache_directory = g_font_disc_and_cache_directories.cache;
+char const *g_font_disc_directory = g_font_disc_and_cache_directories.disc;
+long g_font_active_locale = NONE;
 bool fonts_copy_to_utility_drive(void);
 char *font_table_get_name(char *arg_0, long arg_1);
 char *string_append_suffix(char *arg_0, char const *arg_1);
@@ -63,18 +63,18 @@ static inline char *string_next_token(char *string, char const *delimiters, char
 void fonts_initialize(void)
 {
 	for (long local_0 = 0; local_0 < 11; local_0++)
-		g_4e28f4[local_0] = -2;
-	if (!g_4e3b40)
+		g_font_index_table[local_0] = -2;
+	if (!g_fonts_loaded)
 	{
-		memset(g_4e2920, 0, k_maximum_font_count * sizeof(s_font_cache_entry));
+		memset(g_font_loading_storage.entries, 0, k_maximum_font_count * sizeof(s_font_cache_entry));
 		if (!fonts_copy_to_utility_drive())
 		{
-			g_51ea00 = true;
+			g_disc_error_active = true;
 			main_globals.unknown29 = true;
-			g_4ed39e = true;
-			g_4ed39d = true;
-			g_4ed3a0 = GetTickCount();
-			if (g_527330.initialized && (g_527330.state == 3 || g_527330.state == 8))
+			g_main_map_unload_requested = true;
+			g_main_map_change_pending = true;
+			g_main_map_change_request_time = GetTickCount();
+			if (g_session_lifecycle_state.initialized && (g_session_lifecycle_state.state == 3 || g_session_lifecycle_state.state == 8))
 				network_session_manager_reset();
 		}
 		char local_3[256];
@@ -82,7 +82,7 @@ void fonts_initialize(void)
 		char local_5[0x800];
 		local_3[0] = 0;
 		font_table_get_name(local_4, sizeof(local_4));
-		strncpy(local_3, g_4687f0, sizeof(local_3));
+		strncpy(local_3, g_font_cache_directory, sizeof(local_3));
 		local_3[255] = 0;
 		string_append_suffix(local_3, local_4);
 		bool local_6;
@@ -114,10 +114,10 @@ void fonts_initialize(void)
 						}
 					}
 					if (local_14 != NONE)
-						g_4e28f4[local_10] = g_4e28f4[local_14];
+						g_font_index_table[local_10] = g_font_index_table[local_14];
 					else
 					{
-						g_4e28f4[local_10] = local_11;
+						g_font_index_table[local_10] = local_11;
 						font_header_load(local_11, local_13, true);
 						local_11++;
 					}
@@ -130,7 +130,7 @@ void fonts_initialize(void)
 		{
 			do {} while (false);
 		}
-		g_4e3b40 = true;
+		g_fonts_loaded = true;
 	}
 	font_cache_initialize();
 	font_cache_pixels_initialize();

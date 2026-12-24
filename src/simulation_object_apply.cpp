@@ -18,7 +18,7 @@ void object_get_region_arrays(long object_index, long *state_count, byte **state
 
 PRIVATE byte *update_object_0a6430(long index)
 {
-	return *(byte **)(g_4e0300->data + (index & 0xffff) * 12 + 8);
+	return *(byte **)(g_object_headers->data + (index & 0xffff) * 12 + 8);
 }
 
 // Applies a state built by 0xa5e70. Matched. The 0x100 block gets the region count from 0xba690 (LTCG inlines it) and
@@ -34,7 +34,7 @@ void simulation_object_state_take_over(c_object_type_definition const *definitio
 		damage_force_object_death(object_index);
 	if ((mask & 2) || (mask & 0x34))
 	{
-		byte *header = g_4e0300->data + (object_index & 0xffff) * 12;
+		byte *header = g_object_headers->data + (object_index & 0xffff) * 12;
 		byte *object = *(byte **)(header + 8);
 		if (*(long *)(object + 0x14) == NONE)
 		{
@@ -83,11 +83,11 @@ void simulation_object_state_take_over(c_object_type_definition const *definitio
 	if (mask & 0x200)
 	{
 		byte *object = update_object_0a6430(object_index);
-		s_object_definition const *definition = (s_object_definition const *)g_4e3b44[*(long *)object & 0xffff].bytes;
+		s_object_definition const *definition = (s_object_definition const *)g_tag_instances[*(long *)object & 0xffff].bytes;
 		long count = 0;
 		if (definition->model_tag_index != NONE)
 		{
-			byte *local_0f244f = g_4e3b44[definition->model_tag_index & 0xffff].bytes;
+			byte *local_0f244f = g_tag_instances[definition->model_tag_index & 0xffff].bytes;
 			if (*(long *)(local_0f244f + 0x60) > 0)
 				count = *(long *)(*(byte **)(local_0f244f + 0x64) + 0xe0);
 		}

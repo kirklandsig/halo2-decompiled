@@ -136,7 +136,7 @@ firing effects there is no misfire, and the effect tag stays NONE.
    `0x102100` reports no shot due.
 
 Every draw in this function (the effect's start and count, the misfire and the
-destruction below) steps the first seed of `g_4e7408`.
+destruction below) steps the first seed of `g_random_seeds`.
 
 ### The shot (`0x1034de`–`0x103815`)
 
@@ -155,7 +155,7 @@ Only a taken shot gets here; a misfire still does everything except step 6.
 3. value14 becomes 1.0 when barrel definition value_9c is positive and flag4 is
    clear, and barrel `+0x18` becomes 1.0 when `+0xa0` is positive; the update
    lowers both.
-4. The holder: when the game options state (`g_4e6948 +0x8`) is 2, `0x1628f0`
+4. The holder: when the game options state (`g_current_game_options +0x8`) is 2, `0x1628f0`
    puts the player of the controlling unit (`0x101fb0`) in engine state 1 for
    half a second. A holder with a player gets `0xd0e60`, which takes definition
    `+0x27c` from its `+0x2b0` and limits its `+0x2b8` to `+0x280` (0.25 when
@@ -224,10 +224,10 @@ Besides the library's `__chkstk`, `_floor` and `__ftol2` (`0x320560`,
   `ecx` and one stack argument (`ret 4`). For a biped or vehicle it calls
   `0x1ca130` (no source), which acts only while the AI globals are active and
   the value is positive. That function dispatches an AI event for the unit
-  through `0x1fbac0` with the value, at most once per `g_510c54 +0x2` ticks
+  through `0x1fbac0` with the value, at most once per `g_game_time_globals +0x2` ticks
   unless the stack argument is greater than the last one it accepted (unit
   `+0x13a`, `+0x144`). A value of 2 also stores the game time in the object
-  globals' `+0x14` (`g_4de2f4`), whatever the object. `0x102fb0` passes barrel
+  globals' `+0x14` (`g_object_globals`), whatever the object. `0x102fb0` passes barrel
   definition `+0x36`, the holder and 1. Inferred: the AI notices the shot.
 
 ## Existing declarations

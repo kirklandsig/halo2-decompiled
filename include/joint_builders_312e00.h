@@ -1,6 +1,6 @@
 #ifndef JOINT_BUILDERS_312E00_H
 #define JOINT_BUILDERS_312E00_H
-#include "lane_a_constraints.h"
+#include "havok_constraint_types.h"
 #include "solver_rows_31e7b0.h"
 
 struct s_havok_joint_operation_cursors { __m128 *term; unsigned char *ops; };

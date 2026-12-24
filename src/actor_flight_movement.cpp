@@ -11,7 +11,7 @@
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
-real g_47ffd0 = 0.5f;
+real g_actor_flight_max_pitch_sine = 0.5f;
 
 struct s_actor_flight_settings
 {
@@ -90,8 +90,8 @@ void __stdcall actor_update_flight_movement(long arg_0, long arg_1, vector3f con
 		actor->unknown7fc = actor_choose_animation_mode(arg_0);
 	vector3f const *forward = &actor->unknown290;
 	vector3f local_5 = *forward;
-	vector3f local_6 = *g_4687a4;
-	vector3f local_7 = *g_4687a4;
+	vector3f local_6 = *g_real_math_zero_vector3d;
+	vector3f local_7 = *g_real_math_zero_vector3d;
 	point3f position;
 	object_get_world_position(arg_1, &position);
 	vector3f direction = *arg_2;
@@ -191,14 +191,14 @@ void __stdcall actor_update_flight_movement(long arg_0, long arg_1, vector3f con
 						real local_25 = 1.0f - MIN(1.0f, (definition->field_1c - planar_distance) / (definition->field_1c - half_range));
 						local_5.k *= local_25;
 					}
-					if (vector3f_normalize_get_length(&local_5) > 0.0f && fabs((double)local_5.k) > g_47ffd0)
+					if (vector3f_normalize_get_length(&local_5) > 0.0f && fabs((double)local_5.k) > g_actor_flight_max_pitch_sine)
 					{
-						real local_25 = (real)sqrt(1.0f - g_47ffd0 * g_47ffd0);
+						real local_25 = (real)sqrt(1.0f - g_actor_flight_max_pitch_sine * g_actor_flight_max_pitch_sine);
 						if (normalize2d((point2f *)&local_5) > 0.0f)
 						{
 							local_5.i *= local_25;
 							local_5.j *= local_25;
-							local_5.k = actor_flight_clamp(local_5.k, -g_47ffd0, g_47ffd0);
+							local_5.k = actor_flight_clamp(local_5.k, -g_actor_flight_max_pitch_sine, g_actor_flight_max_pitch_sine);
 						}
 					}
 				}

@@ -48,7 +48,7 @@ struct s_table_c
 
 static s_table_b *get_table_b()
 {
-	s_tag_header_globals *globals = g_4e034c;
+	s_tag_header_globals *globals = g_globals_tag;
 	s_table_b *table;
 	if (globals->b_valid)
 		table = globals->b;
@@ -68,9 +68,9 @@ static s_entry_b *get_entry_b(s_table_b *table, long index)
 static s_table_a *get_table_a()
 {
 	s_table_a *table = 0;
-	if (g_4e0350 && g_4e034c)
+	if (g_scenario && g_globals_tag)
 	{
-		s_tag_header_globals *globals = g_4e034c;
+		s_tag_header_globals *globals = g_globals_tag;
 		if (globals->a_valid)
 			table = globals->a;
 		else
@@ -89,7 +89,7 @@ static s_entry_a *get_entry_a(s_table_a *table, long index)
 
 static s_table_c *get_table_c()
 {
-	s_tag_header_globals *globals = g_4e034c;
+	s_tag_header_globals *globals = g_globals_tag;
 	s_table_c *table;
 	if (globals->b_valid)
 		table = (s_table_c *)globals->b;
@@ -110,8 +110,8 @@ static s_entry_c *get_entry_c(s_table_c *table, long index)
 // @retail 0x19c1d0
 void level_lists_invalidate()
 {
-	g_4ee4e8->valid = 0;
-	g_4ee4e4->valid = 0;
+	g_level_campaign_handles->valid = 0;
+	g_level_multiplayer_handles->valid = 0;
 }
 
 // Finds the campaign entry with the names, descriptions and picture for a map identifier.
@@ -273,7 +273,7 @@ s_record_pool *level_get_campaign_list()
 	s_table_b *table = get_table_b();
 	s_record_pool *result = 0;
 	if (table)
-		result = g_4ee4e8;
+		result = g_level_campaign_handles;
 	return result;
 }
 
@@ -284,7 +284,7 @@ s_record_pool *level_get_multiplayer_list()
 	s_table_b *table = get_table_b();
 	s_record_pool *result = 0;
 	if (table)
-		result = g_4ee4e4;
+		result = g_level_multiplayer_handles;
 	return result;
 }
 
@@ -493,15 +493,15 @@ bool content_find_next(void *find_handle, s_content_item *item);
 bool __stdcall level_load_map_patch(s_content_item *item);
 
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern bool g_54e7f8;
+extern bool g_main_menu_content_error_pending;
 #endif
 
 /* reads the map files the disc holds; remembers whether one failed */
 // @retail 0x19c120
 void level_load_content_maps(void)
 {
-	g_54e7f8 = false;
-	if (((s_level_scenario_view *)g_4e0350)->type == 2)
+	g_main_menu_content_error_pending = false;
+	if (((s_level_scenario_view *)g_scenario)->type == 2)
 	{
 		void *handle;
 		s_content_item item;
@@ -513,7 +513,7 @@ void level_load_content_maps(void)
 			do
 			{
 				if (!level_load_map_patch(&item))
-					*(volatile bool *)&g_54e7f8 = true;
+					*(volatile bool *)&g_main_menu_content_error_pending = true;
 			}
 			while (content_find_next((void *)handle, &item));
 		}
@@ -524,9 +524,9 @@ void level_load_content_maps(void)
 // @retail 0x19c190
 void level_lists_rebuild(void)
 {
-	data_make_valid_inlined(g_4ee4e8);
-	data_make_valid_inlined(g_4ee4e4);
+	data_make_valid_inlined(g_level_campaign_handles);
+	data_make_valid_inlined(g_level_multiplayer_handles);
 	level_load_content_maps();
-	level_build_campaign_list(g_4ee4e8, 1);
-	level_build_multiplayer_list(g_4ee4e4);
+	level_build_campaign_list(g_level_campaign_handles, 1);
+	level_build_multiplayer_list(g_level_multiplayer_handles);
 }

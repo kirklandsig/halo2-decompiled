@@ -68,7 +68,7 @@ struct s_havok_body_description
  ~s_havok_body_description()
  {
   if (!(field_14 & 0x80000000))
-   g_480118->allocate((long)field_c, (field_14 & 0x7fffffff) * 8, 0x12);
+   g_havok_memory_allocator->allocate((long)field_c, (field_14 & 0x7fffffff) * 8, 0x12);
  }
 };
 class c_havok_rigid_body
@@ -100,7 +100,7 @@ c_havok_rigid_body *havok_component_create_rigid_body(s_havok_component *arg_0, 
  s_havok_body_description local_1;
  c_component_rotation local_2;
  local_2.set(arg_10->m_rotation);
- byte *local_3 = *(byte **)(g_4e0300->data + (arg_0->object_index & 0xffff) * 12 + 8);
+ byte *local_3 = *(byte **)(g_object_headers->data + (arg_0->object_index & 0xffff) * 12 + 8);
  if (TEST_FIELD_BIT(((s_havok_object_motion_flags *)local_3)->field_c1)) *local_9 = 7;
  if (arg_11 == 10) local_0 = 0x802;
  ((s_havok_rotation_quaternion *)&local_2)->havok_quaternion_normalize();
@@ -133,7 +133,7 @@ c_havok_rigid_body *havok_component_create_rigid_body(s_havok_component *arg_0, 
   local_6.transform(&arg_0->transform, &local_1.field_90.m_quad);
   local_1.field_90.m_quad = local_6.value;
  }
- c_havok_rigid_body *local_7 = (c_havok_rigid_body *)((c_havok_block_allocator *)g_480118)->havok_shape_create_swept_child(0xa0, 0x28);
+ c_havok_rigid_body *local_7 = (c_havok_rigid_body *)((c_havok_block_allocator *)g_havok_memory_allocator)->havok_shape_create_swept_child(0xa0, 0x28);
  local_7->field_4 = 0xa0;
  return new (local_7) c_havok_rigid_body(&local_1);
 }

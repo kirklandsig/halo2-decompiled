@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* SCENARIO_RAMPS.CPP: the scenario's named interpolators (the block at +0x3c0
-   of g_4e0350) and their state in g_4e6740 (scenario_ramp_globals.cpp) */
+   of g_scenario) and their state in g_interpolator_globals (scenario_ramp_globals.cpp) */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -37,18 +37,18 @@ real tag_function_evaluate(s_tag_data const *function, real input, real range); 
 // @retail 0x134fe0
 real __stdcall scenario_ramp_evaluate(long index, real value)
 {
-	s_interpolator_globals *globals = g_4e6740;
+	s_interpolator_globals *globals = g_interpolator_globals;
 	s_interpolator_state *state = &globals->states[index];
 	real result = 0.0f;
 	if (state)
 	{
-		s_scenario_interpolator *definition = &((s_scenario_interpolators_view *)g_4e0350)->interpolators[index];
+		s_scenario_interpolator *definition = &((s_scenario_interpolators_view *)g_scenario)->interpolators[index];
 		value += state->accumulated_input;
 		short scale_index = definition->scale_index;
-		long clamped = scale_index < 0 ? 0 : (scale_index > ((s_scenario_interpolators_view *)g_4e0350)->interpolator_count - 1 ? ((s_scenario_interpolators_view *)g_4e0350)->interpolator_count - 1 : scale_index);
+		long clamped = scale_index < 0 ? 0 : (scale_index > ((s_scenario_interpolators_view *)g_scenario)->interpolator_count - 1 ? ((s_scenario_interpolators_view *)g_scenario)->interpolator_count - 1 : scale_index);
 		if (clamped == scale_index)
 		{
-			if (((s_scenario_interpolators_view *)g_4e0350)->interpolators[scale_index].scale_index == NONE)
+			if (((s_scenario_interpolators_view *)g_scenario)->interpolators[scale_index].scale_index == NONE)
 			{
 				s_tag_data *function_data = &definition->function;
 				real output = tag_function_evaluate_fraction(function_data, value, 0.0f);
@@ -77,7 +77,7 @@ real __stdcall scenario_ramp_evaluate(long index, real value)
 // @retail 0x134fc0
 inline real scenario_ramp_evaluate_current(long index)
 {
-	s_interpolator_state *state = &g_4e6740->states[index];
+	s_interpolator_state *state = &g_interpolator_globals->states[index];
 	real result = 0.0f;
 	if (state)
 		result = scenario_ramp_evaluate(index, state->value);
@@ -173,13 +173,13 @@ real scenario_ramp_value_after(long name, real value, bool evaluate)
 // @retail 0x134e00
 void scenario_ramps_update(real delta)
 {
-	s_interpolator_globals *globals = g_4e6740;
+	s_interpolator_globals *globals = g_interpolator_globals;
 	if (globals)
 	{
-		s_scenario_interpolators_view *scenario = (s_scenario_interpolators_view *)g_4e0350;
+		s_scenario_interpolators_view *scenario = (s_scenario_interpolators_view *)g_scenario;
 		if (scenario && scenario->interpolator_count > 0)
 		{
-			real time = g_510c54 && g_510c54->active ? g_510c54->game_time * g_510c54->rate : 0.0f;
+			real time = g_game_time_globals && g_game_time_globals->active ? g_game_time_globals->game_time * g_game_time_globals->rate : 0.0f;
 			for (long i = 0; i < scenario->interpolator_count; i++)
 			{
 				s_interpolator_state *state = &globals->states[i];
@@ -208,7 +208,7 @@ void scenario_ramps_update(real delta)
 			}
 			for (long j = 0; j < scenario->interpolator_count; j++)
 			{
-				s_interpolator_state *state = &g_4e6740->states[j];
+				s_interpolator_state *state = &g_interpolator_globals->states[j];
 				s_scenario_interpolator *definition = &scenario->interpolators[j];
 				if (state->active)
 				{
@@ -218,7 +218,7 @@ void scenario_ramps_update(real delta)
 					{
 						s_scenario_interpolator *source = &scenario->interpolators[definition->input_index];
 						if (source->input_index == NONE && source->scale_index == NONE)
-							state->accumulated_input += g_4e6740->states[definition->input_index].value * delta;
+							state->accumulated_input += g_interpolator_globals->states[definition->input_index].value * delta;
 					}
 				}
 			}
@@ -232,15 +232,15 @@ s_interpolator_state *interpolator_get(long name, long *index_out)
 {
 	s_interpolator_state *result = NULL;
 	long index = NONE;
-	if (g_4e6740 && g_4e0350 && name)
+	if (g_interpolator_globals && g_scenario && name)
 	{
-		s_scenario_interpolators_view *scenario = (s_scenario_interpolators_view *)g_4e0350;
+		s_scenario_interpolators_view *scenario = (s_scenario_interpolators_view *)g_scenario;
 		for (long i = 0; i < scenario->interpolator_count; i++)
 		{
 			long interpolator_name = scenario->interpolators[i].name;
 			if (interpolator_name && interpolator_name == name)
 			{
-				g_4e6740->last_name = name;
+				g_interpolator_globals->last_name = name;
 				index = i;
 				break;
 			}
@@ -250,7 +250,7 @@ s_interpolator_state *interpolator_get(long name, long *index_out)
 	{
 		if (index_out)
 			*index_out = index;
-		result = &g_4e6740->states[index];
+		result = &g_interpolator_globals->states[index];
 	}
 	else if (index_out)
 		*index_out = NONE;
@@ -299,10 +299,10 @@ long interpolator_resume(long name)
 // @retail 0x135290
 bool interpolator_exists(long name)
 {
-	s_interpolator_globals *globals = g_4e6740;
-	if (globals && g_4e0350 && name)
+	s_interpolator_globals *globals = g_interpolator_globals;
+	if (globals && g_scenario && name)
 	{
-		s_scenario_interpolators_view *scenario = (s_scenario_interpolators_view *)g_4e0350;
+		s_scenario_interpolators_view *scenario = (s_scenario_interpolators_view *)g_scenario;
 		for (long index = 0; index < scenario->interpolator_count; index++)
 		{
 			long interpolator_name = scenario->interpolators[index].name;
@@ -321,22 +321,22 @@ __forceinline s_interpolator_state *interpolator_find(long name)
 {
 	s_interpolator_state *result = NULL;
 	long index = NONE;
-	if (g_4e6740 && g_4e0350 && name)
+	if (g_interpolator_globals && g_scenario && name)
 	{
-		s_scenario_interpolators_view *scenario = (s_scenario_interpolators_view *)g_4e0350;
+		s_scenario_interpolators_view *scenario = (s_scenario_interpolators_view *)g_scenario;
 		for (long i = 0; i < scenario->interpolator_count; i++)
 		{
 			long interpolator_name = scenario->interpolators[i].name;
 			if (interpolator_name && interpolator_name == name)
 			{
-				g_4e6740->last_name = name;
+				g_interpolator_globals->last_name = name;
 				index = i;
 				break;
 			}
 		}
 	}
 	if (index != NONE)
-		result = &g_4e6740->states[index];
+		result = &g_interpolator_globals->states[index];
 	return result;
 }
 
@@ -387,10 +387,10 @@ real interpolator_get_end_time(long name)
 // @retail 0x135750
 void scenario_ramps_stop_all(void)
 {
-	s_interpolator_globals *globals = g_4e6740;
-	if (globals && g_4e0350)
+	s_interpolator_globals *globals = g_interpolator_globals;
+	if (globals && g_scenario)
 	{
-		s_scenario_interpolators_view *scenario = (s_scenario_interpolators_view *)g_4e0350;
+		s_scenario_interpolators_view *scenario = (s_scenario_interpolators_view *)g_scenario;
 		for (long i = 0; i < scenario->interpolator_count; i++)
 			globals->states[i].active = false;
 	}
@@ -400,10 +400,10 @@ void scenario_ramps_stop_all(void)
 // @retail 0x135790
 void scenario_ramps_resume_all(void)
 {
-	s_interpolator_globals *globals = g_4e6740;
+	s_interpolator_globals *globals = g_interpolator_globals;
 	if (globals)
 	{
-		s_scenario_interpolators_view *scenario = (s_scenario_interpolators_view *)g_4e0350;
+		s_scenario_interpolators_view *scenario = (s_scenario_interpolators_view *)g_scenario;
 		if (scenario)
 		{
 			real time = game_time_get_seconds();
@@ -449,8 +449,8 @@ static __forceinline real scenario_ramp_toggle_target(real value)
 // @retail 0x135820
 void scenario_ramps_toggle_last_used(void)
 {
-	s_interpolator_globals *globals = g_4e6740;
-	if (globals && g_4e0350)
+	s_interpolator_globals *globals = g_interpolator_globals;
+	if (globals && g_scenario)
 	{
 		long name = globals->last_name;
 		if (name)

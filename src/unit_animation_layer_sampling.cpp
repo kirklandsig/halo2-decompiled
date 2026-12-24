@@ -1,14 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNIT_ANIMATION_LAYER_SAMPLING.CPP: start an object's vibration from a set of curves.
-   Decompiled by lane F for 0x18ca20; its callee 0x10de40 is in
-   unit_animation_layers.cpp, whose file this function probably shares. */
+/* UNIT_ANIMATION_LAYER_SAMPLING.CPP: start an object's vibration from a set of curves. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "unit_script_functions.h"
 
 struct s_object_list;
-extern s_object_list *g_4de2f4;
+extern s_object_list *g_object_globals;
 
 struct s_vibration_curve_set;
 struct s_vibration_output;
@@ -51,9 +49,9 @@ struct s_vibration_globals_view
 // @retail 0x10e480
 void unit_animation_apply_sound_curves(long object_index, long tag_index, s_vibration_curve_set *curves, real time)
 {
-	s_vibration_object_view *object = ((s_vibration_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+	s_vibration_object_view *object = ((s_vibration_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 	s_vibration_view *vibration = (s_vibration_view *)((byte *)object + object->vibration_offset);
-	s_vibration_definition_view *definition = (s_vibration_definition_view *)g_4e3b44[object->definition_index & 0xffff].bytes;
+	s_vibration_definition_view *definition = (s_vibration_definition_view *)g_tag_instances[object->definition_index & 0xffff].bytes;
 	real blend = 0.95f;
 
 	if (definition->blend > 0.0f)
@@ -65,7 +63,7 @@ void unit_animation_apply_sound_curves(long object_index, long tag_index, s_vibr
 	{
 		bool skip_special = false;
 
-		if (((s_vibration_globals_view *)g_4de2f4)->enabled && unit_is_playing_scripted_animation(object_index))
+		if (((s_vibration_globals_view *)g_object_globals)->enabled && unit_is_playing_scripted_animation(object_index))
 		{
 			skip_special = true;
 		}
@@ -97,7 +95,7 @@ struct s_vibration_sample_view
 	byte weights[13];
 };
 
-extern real g_54764c;
+extern real g_unit_animation_channel_weight_scale;
 struct s_anim_data;
 void animation_merge_node_flags(s_anim_data *data, byte *dest);
 
@@ -114,7 +112,7 @@ struct s_animation_node_mark_view : s_animation_data
 void unit_animation_channel_blend_sample(long object_index, s_animation_state *state, long unused, dword const *node_mask,
 	long node_count, real_quaternion_transform *transforms, byte *dest)
 {
-	s_vibration_object_view *object = ((s_vibration_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+	s_vibration_object_view *object = ((s_vibration_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 	s_vibration_sample_view *vibration = (s_vibration_sample_view *)((byte *)object + object->vibration_offset);
 	c_animation_in_graph animation_id = vibration->animation_id;
 	if (animation_id.index != NONE)
@@ -131,7 +129,7 @@ void unit_animation_channel_blend_sample(long object_index, s_animation_state *s
 				real frame = i * 2.0f + vibration->frame;
 				if (frame >= 0.0f && frame < animation->frame_count && vibration->weights[i])
 				{
-					real weight = vibration->weights[i] * g_54764c;
+					real weight = vibration->weights[i] * g_unit_animation_channel_weight_scale;
 					channel.set_frame_position(frame);
 					channel.sample((void const *)unused, weight, node_mask, node_count, transforms, 0, object_index);
 					sampled = true;
@@ -148,7 +146,7 @@ void unit_animation_channel_blend_sample(long object_index, s_animation_state *s
 }
 
 #include <math.h>
-extern real g_547648;
+extern real g_unit_animation_periodic_weight_scale;
 void c_animation_channel_data_get(c_animation_channel const *channel, s_animation_data *data);
 
 // Adds the sound driven or periodic animation to the node orientations and marks the nodes it moves.
@@ -156,7 +154,7 @@ void c_animation_channel_data_get(c_animation_channel const *channel, s_animatio
 void unit_animation_periodic_layer_sample(long object_index, s_animation_state *state, long unused, dword const *node_mask,
 	long node_count, real_quaternion_transform *transforms, byte *dest)
 {
-	s_vibration_object_view *object = ((s_vibration_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+	s_vibration_object_view *object = ((s_vibration_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 	s_vibration_sample_view *vibration = (s_vibration_sample_view *)((byte *)object + object->vibration_offset);
 	if (vibration->frame > 0.0001f)
 	{
@@ -179,7 +177,7 @@ void unit_animation_periodic_layer_sample(long object_index, s_animation_state *
 			s_vibration_sample_tables const *tables = &vibration->tables;
 			for (long i = 0; i < 12; i++)
 			{
-				real weight = tables->signed_weights[i] * g_547648;
+				real weight = tables->signed_weights[i] * g_unit_animation_periodic_weight_scale;
 				weight *= vibration->frame;
 				long sample_frame = vibration->tables.frames[i];
 				if (sample_frame < animation->frame_count && !(fabs(weight) < 0.0001f))

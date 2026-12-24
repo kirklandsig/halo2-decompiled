@@ -1,5 +1,5 @@
-/* ONLINE_TASKS.H: the online tasks (g_4cf78c) and the online account code
-   that drives them (lane D) */
+/* ONLINE_TASKS.H: the online tasks (g_online_tasks) and the online account code
+   that drives them */
 
 #ifndef ONLINE_TASKS_H
 #define ONLINE_TASKS_H
@@ -37,7 +37,7 @@ struct s_online_operation_record
 };
 
 /* the tasks */
-extern s_record_pool *g_4cf78c;
+extern s_record_pool *g_online_tasks;
 
 /* retail inlines record_pool_lookup into the online code (record_pool.cpp is
    built /Ob1) */
@@ -47,7 +47,7 @@ static inline s_online_operation_record *online_task_try_get(long task_index)
 
 	if (task_index != NONE)
 	{
-		s_record_pool *data = g_4cf78c;
+		s_record_pool *data = g_online_tasks;
 		long index = task_index & 0xffff;
 
 		if (index < data->high_water_index)
@@ -68,7 +68,7 @@ static inline s_online_operation_record *online_task_try_get(long task_index)
 /* a task by datum index, without the salt check */
 static inline s_online_operation_record *online_task_get_unchecked(long task_index)
 {
-	return (s_online_operation_record *)g_4cf78c->data + (task_index & 0xffff);
+	return (s_online_operation_record *)g_online_tasks->data + (task_index & 0xffff);
 }
 
 
@@ -87,15 +87,15 @@ long online_task_get_description(long task_index);
 void online_check_development_address(void);
 
 /* the Live logon task (online_tasks.cpp) */
-extern long g_467214;
+extern long g_online_logon_task_index;
 long online_task_get_logon_status(long task_index);
 
 static inline bool online_logon_connected(void)
 {
 	bool connected = false;
-	if (g_467214 != NONE)
+	if (g_online_logon_task_index != NONE)
 	{
-		switch (online_task_get_logon_status(g_467214))
+		switch (online_task_get_logon_status(g_online_logon_task_index))
 		{
 		case 1:
 			connected = true;

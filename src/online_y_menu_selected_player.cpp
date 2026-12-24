@@ -474,9 +474,9 @@ struct s_match_result_data
 };
 struct s_qos_target { XNKID kid; XNKEY key; XNADDR xna; };
 struct s_presence_name_cache;
-extern s_presence_name_cache g_4771c8; /* online_presence_cache.h */
+extern s_presence_name_cache g_online_presence_name_cache; /* online_presence_cache.h */
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern dword g_54d5b8;
+extern dword g_window_manager_time_ms;
 #endif
 bool __stdcall presence_name_cache_find_team(void *, long, unsigned __int64 *, void *, unsigned __int64 *);
 void friends_lists_update();
@@ -507,7 +507,7 @@ void c_y_menu_player_selected_screen::v3()
 	XUID *user = selection_get_xuid(&selection);
 	ascii_string_to_unicode(window_manager_get_target_gamertag((s_window_manager_text *)&selection), name, 16);
 	XUID group;
-	if (presence_name_cache_find_team(&g_4771c8, 0, (unsigned __int64 *)user, group_name, &group.qwUserID) && group.qwUserID)
+	if (presence_name_cache_find_team(&g_online_presence_name_cache, 0, (unsigned __int64 *)user, group_name, &group.qwUserID) && group.qwUserID)
 	{
 		format.load(0x220006bd);
 		unicode_string_format(formatted, format.text, name, group_name);
@@ -550,7 +550,7 @@ void c_y_menu_player_selected_screen::v3()
 			session_description_decode_buffer(information.data_size, information.data, screen->unknown9c4))
 		{
 			screen->value10e4 = true;
-			screen->value10e0 = g_54d5b8;
+			screen->value10e0 = g_window_manager_time_ms;
 		}
 		qos_release(screen->qos_handle);
 		screen->qos_handle = NONE;
@@ -706,7 +706,7 @@ void c_y_menu_player_selected_screen::update_friend_status(XONLINE_FRIEND const 
 
 
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern dword g_54d5b8;
+extern dword g_window_manager_time_ms;
 #endif
 bool network_session_interface_has_user(XUID const *xuid);
 bool network_session_manager_session_unready();
@@ -752,14 +752,14 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
     }
     bool joinable = player != NONE && active && session_leader_has_player(player);
     bool flag7 = (bool)((flags >> 7) & 1);
-    dword now = g_54d5b8;
+    dword now = g_window_manager_time_ms;
     c_label_widget_base *text[8];
     for (unsigned i = 0; i < 8; i++)
     {
         text[i] = (c_label_widget_base *)find_text(i + 2);
         if (!text[i]) goto done;
     }
-    if (task_index == NONE && qos_handle == NONE && g_54d5b8 - value10e0 > 60000 && in_session == true)
+    if (task_index == NONE && qos_handle == NONE && g_window_manager_time_ms - value10e0 > 60000 && in_session == true)
         task_index = online_match_session_find((XNKID const *)((byte const *)friend_ + 0x28));
     if (joinable)
     {

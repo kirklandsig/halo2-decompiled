@@ -2,7 +2,7 @@
 #include "constraint_builders_314220.h"
 
 // @retail 0x314220
-void lane_a_ball_socket::build(lane_a_solver_input const *input, lane_a_solver_output *output)
+void c_havok_ball_socket::build(s_havok_solver_input const *input, s_havok_solver_output *output)
 {
 	havok_solver_begin_joint((s_havok_joint_solver_pair const *)input, (s_havok_joint_operation_cursors *)output, (long)results, 8);
 	havok_solver_constrain_local_pivots(
@@ -12,7 +12,7 @@ void lane_a_ball_socket::build(lane_a_solver_input const *input, lane_a_solver_o
 }
 
 // @retail 0x3149e0
-void lane_a_spring::build(lane_a_solver_input const *input, lane_a_solver_output *output)
+void c_havok_spring::build(s_havok_solver_input const *input, s_havok_solver_output *output)
 {
 	havok_solver_begin_joint((s_havok_joint_solver_pair const *)input, (s_havok_joint_operation_cursors *)output, (long)results, 8);
 	void *second = body_b;

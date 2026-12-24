@@ -68,7 +68,7 @@ struct s_flock_member_iterator
 };
 
 struct s_flock_object;
-extern s_record_pool *g_51ecb4;
+extern s_record_pool *g_ai_flock_pool;
 bool flock_update_activity(long arg_0);
 long __stdcall flock_spawn_member(long arg_0);
 void flock_update_nearby_players(long arg_0);
@@ -78,21 +78,21 @@ void __stdcall object_request_deletion(long arg_0);
 
 __forceinline short flock_random_spawn_delay(short arg_0, short arg_1)
 {
-	dword local_0 = g_4e7408->unknown0 * 0x19660d + 0x3c6ef35f;
-	g_4e7408->unknown0 = local_0;
-	return arg_0 + (short)(((g_4e7408->unknown0 >> 16) * (arg_1 - arg_0)) >> 16);
+	dword local_0 = g_random_seeds->unknown0 * 0x19660d + 0x3c6ef35f;
+	g_random_seeds->unknown0 = local_0;
+	return arg_0 + (short)(((g_random_seeds->unknown0 >> 16) * (arg_1 - arg_0)) >> 16);
 }
 
 // Updates activity, spawns members up to the limit, steers active members and removes expired ones.
 // @retail 0x293b30
 void flock_update(long arg_0)
 {
-	s_flock_update_state *local_0 = &((s_flock_update_state *)g_51ecb4->data)[arg_0 & 0xffff];
-	s_scenario_flock_update_view *local_1 = (s_scenario_flock_update_view *)g_4e0350;
+	s_flock_update_state *local_0 = &((s_flock_update_state *)g_ai_flock_pool->data)[arg_0 & 0xffff];
+	s_scenario_flock_update_view *local_1 = (s_scenario_flock_update_view *)g_scenario;
 	if (local_0->field_2 >= 0 && local_0->field_2 < local_1->field_350)
 	{
 		s_flock_population_definition *local_2 = &local_1->field_354[local_0->field_2];
-		if (local_2->field_0 == g_4686c4)
+		if (local_2->field_0 == g_scenario_loaded_structure)
 		{
 			if (flock_update_activity(arg_0))
 			{
@@ -116,7 +116,7 @@ void flock_update(long arg_0)
 			{
 				flock_update_nearby_players(arg_0);
 				s_flock_member_iterator local_6;
-				local_6.next_object_index = ((s_flock_update_state *)g_51ecb4->data)[arg_0 & 0xffff].field_4;
+				local_6.next_object_index = ((s_flock_update_state *)g_ai_flock_pool->data)[arg_0 & 0xffff].field_4;
 				local_6.object_index = NONE;
 				s_flock_member_object_view *local_7;
 				while ((local_7 = (s_flock_member_object_view *)flock_member_iterator_next(&local_6)) != NULL)
@@ -135,7 +135,7 @@ void flock_update(long arg_0)
 						else
 						{
 							local_8->field_10++;
-							if (local_8->field_10 > real_to_long((real)g_510c54->field_2_3 * 3.0f))
+							if (local_8->field_10 > real_to_long((real)g_game_time_globals->field_2_3 * 3.0f))
 								local_8->field_c = true;
 						}
 					}

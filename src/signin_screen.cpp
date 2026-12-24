@@ -53,8 +53,8 @@ void c_4way_signin_screen::v3()
         bool signed_in;
         if (connected)
         {
-            slot = &((s_player_slot_sign_in_view *)g_54e8e0)[controller];
-            if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_54e8e0)[controller].signed_in))
+            slot = &((s_player_slot_sign_in_view *)g_player_slots)[controller];
+            if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[controller].signed_in))
                 signed_in = true;
             else
                 signed_in = false;
@@ -260,8 +260,8 @@ void c_4way_signin_screen::v18(void *parameters)
 
 	build(&layout);
 	c_ui_widget::v1();
-	g_54d598.m1224 = NONE;
-	g_54d598.m1220 = false;
+	g_window_manager.m1224 = NONE;
+	g_window_manager.m1220 = false;
 }
 
 c_ui_screen *__stdcall press_start_screen_open(s_screen_parameters *parameters);
@@ -315,7 +315,7 @@ void __stdcall online_message_join_invited_game(long controller_index, void *mes
 c_ui_screen *__stdcall xbox_live_menu_screen_load(s_screen_parameters *parameters);
 c_ui_screen *__stdcall network_squad_browser_screen_load_system_link(s_screen_parameters *parameters);
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern bool g_54e7cc;
+extern bool g_campaign_resume_requested;
 #endif
 
 /* A goes on to what the screen signs the users in for; B leaves, or signs
@@ -346,7 +346,7 @@ bool signin_screen_continue_pressed(c_4way_signin_screen *screen, s_widget_event
 				session_lobby_initialize_game(0);
 				global_preferences_get_lobby_difficulty(&value);
 				window_manager_set_campaign_difficulty(value);
-				g_54e7cc = false;
+				g_campaign_resume_requested = false;
 				session_lobby_set_difficulty((short)value);
 			}
 			break;
@@ -428,7 +428,7 @@ bool c_4way_signin_screen::v10(s_widget_event *event)
 	{
 		bool handled;
 
-		if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_54e8e0)[event->controller_index].signed_in))
+		if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[event->controller_index].signed_in))
 		{
 			if (event->type != 5)
 			{

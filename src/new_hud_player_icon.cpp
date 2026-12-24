@@ -5,8 +5,8 @@
 struct s_widget_quad;
 struct s_float_rect;
 struct s_shader_player_values;
-extern s_shader_player_values g_4e6950;
-extern color3f *g_46871c;
+extern s_shader_player_values g_interface_draw_inputs;
+extern color3f *g_color_rgb_red;
 void new_hud_set_colored_player(long);
 void interface_render_textured_widget(s_widget_quad const *, s_float_rect const *, long, long, long);
 
@@ -52,10 +52,10 @@ void new_hud_draw_player_icon(s_bitmap_quad_bounds const *arg_0, long arg_1, lon
 			point2f_set(&local_0[local_2], local_4 ? (real)arg_0->field_6 : (real)arg_0->field_2,
 				local_3 ? (real)arg_0->field_4 : (real)arg_0->field_0);
 		}
-		g_4e6950.field_3c = arg_5;
-		g_4e6950.field_0 = *g_46871c;
-		g_4e6950.field_18 = 0.0f;
-		g_4e6950.field_1c = arg_5;
+		g_interface_draw_inputs.field_3c = arg_5;
+		g_interface_draw_inputs.field_0 = *g_color_rgb_red;
+		g_interface_draw_inputs.field_18 = 0.0f;
+		g_interface_draw_inputs.field_1c = arg_5;
 		new_hud_set_colored_player(arg_4);
 		interface_render_textured_widget((s_widget_quad const *)local_0,
 			(s_float_rect const *)local_1, arg_2, arg_3, arg_1);

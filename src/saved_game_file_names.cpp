@@ -7,7 +7,7 @@
 #include <string.h>
 #include <xtl.h>
 
-extern void *g_51ea14;
+extern void *g_saved_game_storage_cache;
 bool memory_unit_get_drive_letter(long memory_unit, char *drive_letter);
 char *saved_game_storage_get_root(long memory_unit, char *buffer, short capacity);
 bool saved_game_format_display_name(long type, wchar_t *name, wchar_t const *display_name, long language);
@@ -21,12 +21,12 @@ bool __stdcall saved_game_find_free_name(long type, byte *buffer)
 {
 	word *name = (word *)buffer;
 	name[0] = 0;
-	s_saved_game_drive drive = g_4e61c0;
+	s_saved_game_drive drive = g_saved_game_drive_mask;
 	if (TEST_FIELD_BIT(drive.utility_drive))
 	{
 		char root[8] = "";
 		char path[256] = "";
-		char letter = TEST_FIELD_BIT(g_4e61c0.utility_drive) ? 'u' : 0;
+		char letter = TEST_FIELD_BIT(g_saved_game_drive_mask.utility_drive) ? 'u' : 0;
 		string_format_bounded(root, sizeof(root), "%c:\\", letter);
 		long index = 0;
 		do
@@ -34,7 +34,7 @@ bool __stdcall saved_game_find_free_name(long type, byte *buffer)
 			unicode_string_snprintf(name, 128, L"Halo%04d", index + 1);
 			s_saved_game_name full_name;
 			full_name.text[0] = 0;
-			full_name.fill(type, name, g_55c280);
+			full_name.fill(type, name, g_saved_game_name_language);
 			if (XCreateSaveGame(root, full_name.text, 3, 0, path, sizeof(path)) != 0)
 				break;
 			index++;
@@ -42,7 +42,7 @@ bool __stdcall saved_game_find_free_name(long type, byte *buffer)
 		while (index < 4096);
 		if (index == 4096)
 		{
-			g_55c154 = 1;
+			g_saved_game_storage_last_error = 1;
 			name[0] = 0;
 		}
 	}
@@ -56,13 +56,13 @@ bool saved_game_name_is_available(word *string, long type)
 	(void)&type;
 	bool result = false;
 	char drive;
-	if (string && *string && g_51ea14 && memory_unit_get_drive_letter(0, &drive))
+	if (string && *string && g_saved_game_storage_cache && memory_unit_get_drive_letter(0, &drive))
 	{
 		char path[256] = "";
 		s_saved_game_name name;
 		char root[8];
 		name.text[0] = 0;
-		if (name.fill(type, string, g_55c280))
+		if (name.fill(type, string, g_saved_game_name_language))
 		{
 			if (XCreateSaveGame(saved_game_storage_get_root(0, root, 8), name.text, 3, 0, path, sizeof(path)) != 0)
 				result = true;
@@ -84,12 +84,12 @@ long saved_game_type_size_bytes(long type)
 	return 0x1e0;
 }
 
-extern char const g_457088[];
-extern wchar_t const g_457098[];
+extern char const g_saved_game_hdmu_path_literal[];
+extern wchar_t const g_saved_game_type_separator_literal[];
 
-word const *g_470054 = g_457098;
-char const *g_470058 = g_457088;
-char const *const *g_47f080 = &g_470058;
+word const *g_saved_game_name_separator = g_saved_game_type_separator_literal;
+char const *g_saved_game_hdmu_map_path = g_saved_game_hdmu_path_literal;
+char const *const *g_saved_game_hdmu_map_path_ref = &g_saved_game_hdmu_map_path;
 long saved_game_type_get_name_id(long type);
 bool unicode_string_list_has_string(long tag_index, long string_handle);
 void saved_game_get_localized_name(long string_handle_2, long language, word *buffer);
@@ -116,15 +116,15 @@ bool saved_game_format_display_name(long type, wchar_t *name, wchar_t const *dis
 	s_localized_text text;
 	name[0] = 0;
 	text.text[0] = 0;
-	if (language != NONE && g_55c158 != NONE)
+	if (language != NONE && g_saved_game_type_name_strings != NONE)
 	{
 		long string_handle = saved_game_type_get_name_id(type);
-		if (unicode_string_list_has_string(g_55c158, string_handle))
+		if (unicode_string_list_has_string(g_saved_game_type_name_strings, string_handle))
 		{
 			text.fill(string_handle, language);
 			wcsncpy(name, text.text, 127);
 			name[127] = 0;
-			unicode_string_append(name, g_470054, 128);
+			unicode_string_append(name, g_saved_game_name_separator, 128);
 			name[127] = 0;
 		}
 	}
@@ -147,14 +147,14 @@ void __stdcall saved_game_parse_display_name(word const *display_name, long type
 	wcsncpy(name, display_name, 16);
 	name[16] = 0;
 	long string_handle = saved_game_type_get_name_id(type);
-	long first_language = g_55c280;
+	long first_language = g_saved_game_name_language;
 	for (long i = 0; i < 9; i++)
 	{
 		long current_language = (first_language + i) % 9;
 		s_localized_text prefix;
 		prefix.text[0] = 0;
 		prefix.fill(string_handle, current_language);
-		unicode_string_append(prefix.text, g_470054, 256);
+		unicode_string_append(prefix.text, g_saved_game_name_separator, 256);
 		prefix.text[255] = 0;
 		long length = unicode_string_length_bounded(prefix.text);
 		if (!wcsncmp(display_name, prefix.text, length))

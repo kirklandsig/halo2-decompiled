@@ -667,20 +667,20 @@ struct port_test_time { char unknown00[8]; long game_time; };
 struct port_test_function { short return_type; unsigned short flags; void (*evaluate)(void); };
 static void __attribute__((noinline)) port_test_evaluate(void) { port_test_spin_count++; }
 static port_test_function port_test_function_3 = {0, 0, port_test_evaluate};
-port_test_function *g_4744e0[4] = {0, 0, 0, &port_test_function_3};
+port_test_function *g_hs_functions_table[4] = {0, 0, 0, &port_test_function_3};
 static unsigned char port_test_threads[2 * 0x418];
 static unsigned char port_test_nodes[22 * 0x14];
 static port_test_pool port_test_thread_pool, port_test_node_pool;
 static port_test_time port_test_clock;
-port_test_pool *g_4f9384 = &port_test_thread_pool;
-port_test_pool *g_4f9394 = &port_test_node_pool;
-port_test_time *g_510c54 = &port_test_clock;
+port_test_pool *g_hs_threads = &port_test_thread_pool;
+port_test_pool *g_hs_expression_nodes = &port_test_node_pool;
+port_test_time *g_game_time_globals = &port_test_clock;
 /* the scenario's script block (include/hs_scheduler.h, s_hs_scenario and
    s_hs_script): its count at 0x1b8 and records at 0x1bc; a record's type,
    return type and root node at 0x20 (--script-body) */
 static unsigned char port_test_scenario[0x240];
 static unsigned char port_test_script_block[3 * 0x28];
-void *g_4e0350 = port_test_scenario;
+void *g_scenario = port_test_scenario;
 
 /* --watch's indexes and number kinds: four records of three floats, a
    pointer to them, an index with a salt in its high half, the game's none
@@ -5139,7 +5139,7 @@ def check_player_command(link, out):
     return 0
 
 
-DATA_BUILD = b"02.09.27.09809"       # the build of the game these sources are (g_450698)
+DATA_BUILD = b"02.09.27.09809"       # the build of the game these sources are (g_game_state_build_version)
 
 
 def data_map(path, extra=100, cut=None, version=8, head=b"daeh", foot=b"toof", build=DATA_BUILD, kind=0, length=None,
@@ -5337,10 +5337,10 @@ def data_names_agree(source):
         return (ROOT / name).read_text(errors="replace")
     wrong = []
     ours = source.read_text()
-    builds = re.search(r"g_43e86c\[(\d+)\] =\s*\{(.*?)\n\};", text("src/version_compatibility.cpp"), re.S)
-    build = re.search(r'g_450698\[\] = "([^"]+)"', text("src/version_compatibility.cpp"))
+    builds = re.search(r"g_version_compatibility_table\[(\d+)\] =\s*\{(.*?)\n\};", text("src/version_compatibility.cpp"), re.S)
+    build = re.search(r'g_game_state_build_version\[\] = "([^"]+)"', text("src/version_compatibility.cpp"))
     said = re.search(r'game_build\[\] = "([^"]+)"', ours)
-    if not builds or builds.group(1) != "1" or "g_450698" not in builds.group(2) or not build or not said or \
+    if not builds or builds.group(1) != "1" or "g_game_state_build_version" not in builds.group(2) or not build or not said or \
             said.group(1) != build.group(1) or DATA_BUILD.decode() != build.group(1):
         wrong.append("the builds the game loads")
     sizes = dict((int(k), int(v, 16)) for k, v in re.findall(r"case (\d+):\s*result = (0x[0-9a-f]+);",
@@ -6776,7 +6776,7 @@ def check_watch_growth(link, out, image, unlink):
         listed.write_text("unit=port_test_place_index\n")
         log, added = gdir / link.SAMPLE_MODULE_LOG, gdir / link.WATCH_ADDED_FILE
         added.write_text("an earlier run's\n")
-        first = "g_510c54->8:4"
+        first = "g_game_time_globals->8:4"
         sampler = link.Sampler(image, 0.2, unlink, {}, watch=[first], module=(
             link.load_sample_module(str(module))[0], module, [str(listed)]), module_log=log,
             watch_file=link.WatchFile(str(listed)), watch_log=added)
@@ -6871,13 +6871,13 @@ def check_watch_growth(link, out, image, unlink):
                     sampler.delta)
     # port/link.py itself: refused before it makes the tag's folder
     tag, short, wrong = "link-test-watchadd-refused", gdir / "short.txt", gdir / "wrong.txt"
-    short.write_text("unit=g_4e8c24->0x44->0x2c\n")
-    wrong.write_text("unit=g_4e8c24->0x44->0x2c\ng_4e0300->0x44->8+[unit\n")
+    short.write_text("unit=g_player_records->0x44->0x2c\n")
+    wrong.write_text("unit=g_player_records->0x44->0x2c\ng_object_headers->0x44->8+[unit\n")
     for words, word in ((["--watch-file", str(short)], "--watch-file goes with --sample"),
                         (["--sample", "1", "--watch-file", str(gdir / "absent.txt")], "--watch-file: no such file"),
                         (["--sample", "1", "--watch-file", ""], "--watch-file: no such file: none named"),
                         (["--sample", "1", "--watch-file", str(wrong)], "']' is missing"),
-                        (["--sample", "1", "--watch", "unit=g_4e8c24", "--watch-file", str(short)],
+                        (["--sample", "1", "--watch", "unit=g_player_records", "--watch-file", str(short)],
                          "the label unit is given twice")):
         q = subprocess.run([sys.executable, "-B", str(ROOT / "port" / "link.py"), "--tag", tag, "--run", "5"] + words,
                            capture_output=True, text=True, cwd=str(ROOT), timeout=120)
@@ -7656,7 +7656,7 @@ def check_standin(link, compile_cmd, out, drv, rename):
 # made-up root's game files, each {file: text}; the record's form is the
 # one src/havok_service_registration.cpp's GAME_BUILD block gives the physics
 # library's list of services
-STANDOWN_RECORD = "lane_a_registration g_made_up = { create, 0, (c_sized_reference_base **)&g_484b38 };\n"
+STANDOWN_RECORD = "s_havok_registration g_made_up = { create, 0, (c_sized_reference_base **)&g_484b38 };\n"
 STANDOWN_LOOKALIKES = (
     "// a record { create, 0, &g_484b38 } in a comment\n/* &g_484b38 */\nchar const *text = \"&g_484b38\";\n"
     "char const letter = '&';\nvoid a()\n{\n\tif (b && g_484b38) c();\n\tif (b&&g_484b38) c();\n"
@@ -8033,7 +8033,7 @@ def check_pad(link, out):
     return 0
 
 
-WATCH_SPECS = ["g_510c54->8:4", "g_4f9384", "port_test_absent:2", "unit=port_test_place_index",
+WATCH_SPECS = ["g_game_time_globals->8:4", "g_hs_threads", "port_test_absent:2", "unit=port_test_place_index",
                "port_test_places_at->4+[unit&0xffff]*12:float2",
                "port_test_places+[port_test_place_index&0xffff]*12:float3",
                "port_test_places+[port_test_none_index&0xffff]*12:float", "port_test_double:double",
@@ -8103,7 +8103,7 @@ def check_sample(link, out, image, unlink):
     if why != WATCH_BAD or [w[0] for w in sampler.watches] != [w for w in WATCH_SPECS if w not in WATCH_BAD] or \
             not texts or any(len(t) != len(WATCH_WANT) or t[1] in ("", "0x0") or
                              any(w is not None and g != w for g, w in zip(t, WATCH_WANT)) for t in texts) or \
-            "g_510c54->8:4 changed 0 times" not in note or "the watch its index names was left out" not in note or \
+            "g_game_time_globals->8:4 changed 0 times" not in note or "the watch its index names was left out" not in note or \
             not (sdir / "watch.tsv").exists() or \
             "\t-4.25 5 6.75\t" not in (sdir / "watch.tsv").read_text():
         bad.append("watched %s, not read %s" % (texts[:1], why))
@@ -8305,10 +8305,10 @@ def check_script_bodies(link):
     count is never read; script_body_list's refusals; a sample before the
     scenario is set up reads nothing. The number of failures (0 or 1)."""
     mem = BodyMemory()
-    addrs = {"g_4f9384": 0x1000, "g_4f9394": 0x1004, "g_510c54": 0x1008, "g_4744e0": 0x1100,
+    addrs = {"g_hs_threads": 0x1000, "g_hs_expression_nodes": 0x1004, "g_game_time_globals": 0x1008, "g_hs_functions_table": 0x1100,
              link.SCENARIO_GLOBAL: 0x1010}
     mem.word(0x1010, 0)
-    for name in ("g_4f9384", "g_4f9394", "g_510c54", "g_4744e0"):
+    for name in ("g_hs_threads", "g_hs_expression_nodes", "g_game_time_globals", "g_hs_functions_table"):
         mem.word(addrs[name], 0)
     early = link.ScriptBodies(None)
     early.take(mem.read, addrs, 0.5, None)
@@ -9559,9 +9559,9 @@ def winsample_map(base, code=None):
     rows = ([(1, a, n) for a, n, o in code] if code else
             [(1, 0x10, "?port_test_function@@YAXXZ"), (1, 0x80, "_port_test_c_function")]) + [
             (3, WINSAMPLE_PLACES["value"], "?g_4e0001@@3IA"), (3, WINSAMPLE_PLACES["pointer"], "_port_test_pointer"),
-            (3, WINSAMPLE_PLACES["times"], "?g_510c54@@3PAUs_game_time_globals@@A"),
-            (3, 0x1030, "?g_4f9384@@3PAUs_record_pool@@A"), (3, 0x1034, "?g_4f9394@@3PAUs_record_pool@@A"),
-            (3, 0x1038, "?g_4744e0@@3PAXA")]
+            (3, WINSAMPLE_PLACES["times"], "?g_game_time_globals@@3PAUs_game_time_globals@@A"),
+            (3, 0x1030, "?g_hs_threads@@3PAUs_record_pool@@A"), (3, 0x1034, "?g_hs_expression_nodes@@3PAUs_record_pool@@A"),
+            (3, 0x1038, "?g_hs_functions_table@@3PAXA")]
     lines = [" image-run", "", " Preferred load address is %016x" % base, "",
              " Start         Length     Name                   Class",
              " 0001:00000000 00000100H .text                   CODE",
@@ -10245,7 +10245,7 @@ def check_windows_sample(link, out):
     names = link.windows_globals(map_file)
     want = dict((n, link.WINDOWS_BASE + o) for n, o in (
         ("g_4e0001", WINSAMPLE_PLACES["value"]), ("port_test_pointer", WINSAMPLE_PLACES["pointer"]),
-        ("g_510c54", WINSAMPLE_PLACES["times"]), ("g_4f9384", 0x1030), ("g_4f9394", 0x1034), ("g_4744e0", 0x1038)))
+        ("g_game_time_globals", WINSAMPLE_PLACES["times"]), ("g_hs_threads", 0x1030), ("g_hs_expression_nodes", 0x1034), ("g_hs_functions_table", 0x1038)))
     code = link.WindowsCode(link.windows_map(map_file)[0])
     fn = code.function(link.WINDOWS_BASE + 0x18)
     if names != want or not fn or fn[0] != link.WINDOWS_BASE + 0x10 or "port_test_function" not in fn[1]:
@@ -10254,7 +10254,7 @@ def check_windows_sample(link, out):
     said.append("%d data names from a made-up map, its 2 code names left out, a function by address (%s)" % (
         len(names), fn[1]))
     # the samples, from a host process standing in for the run's Wine process
-    specs = ["g_4e0001", "deep=port_test_pointer->8", "g_510c54->%d" % link.GAME_TIME_OFFSET, "g_4e0999"]
+    specs = ["g_4e0001", "deep=port_test_pointer->8", "g_game_time_globals->%d" % link.GAME_TIME_OFFSET, "g_4e0999"]
     sampler = link.WindowsSampler(map_file, 0.2, None, specs)
     marker = "HALO2_PORT_ROOT=Z:" + str(wdir / "run" / "root")
     t0 = time.monotonic()

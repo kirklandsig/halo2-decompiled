@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): makes a new object for a pair of
 // shapes whose first holds a number of parts (0x2f8ff0).
-#include "lane_b_flip_collectors.h"
+#include "havok_flip_collectors.h"
 #include "parts_agent_2f8ff0.h"
 
 // Creates the agent of a multiray shape and a convex shape.
@@ -14,7 +14,7 @@ c_havok_multiray_convex_agent *__cdecl havok_multiray_convex_agent_create(s_havo
 struct s_havok_multiray_agent_body;
 class c_havok_multiray_agent_collector;
 
-typedef lane_b_flip_point_collector c_havok_convex_multiray_flip_collector;
+typedef c_havok_flip_point_collector c_havok_convex_multiray_flip_collector;
 
 // the rays query with the two sides the other way round, its hits passed on
 // as seen from the other side

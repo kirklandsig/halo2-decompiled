@@ -75,9 +75,9 @@ long cluster_choose_fog_sky(s_palette_owner const *owner, long *palette_index);
 void sky_get_fog_for_direction(long tag_index, vector3f const *view_direction, s_fog_accumulator *first, s_fog_accumulator *second, s_fog_accumulator *third);
 void fog_accumulate_layer_settings(real const *a, real const *b, real c0, real c1, real c2, real c3, real t, s_weighted_accumulator *acc);
 
-extern real const g_45dbc0;
+extern real const g_math_real_one;
 
-real g_547f80 = g_45dbc0;
+real g_fog_default_blend_distance = g_math_real_one;
 
 static __forceinline real fog_weight_pin(real arg_0)
 {
@@ -165,7 +165,7 @@ void fog_state_blend_clusters(long arg_0, point3f const *arg_1, vector3f const *
 	for (long local_11 = 0; local_11 < local_4; local_11++)
 	{
 		s_fog_cluster_distance *local_12 = &local_0[local_11];
-		byte *local_13 = *(byte **)((byte *)g_4e0348 + 0xa0) + local_12->cluster_index * 0xb0;
+		byte *local_13 = *(byte **)((byte *)g_loaded_level_section + 0xa0) + local_12->cluster_index * 0xb0;
 		long local_14 = NONE;
 		long local_15 = cluster_choose_fog_sky((s_palette_owner const *)local_13, &local_14);
 		bool local_16 = false;
@@ -179,11 +179,11 @@ void fog_state_blend_clusters(long arg_0, point3f const *arg_1, vector3f const *
 			if (local_12->previous_index != NONE)
 				local_18 = &local_1[local_12->previous_index];
 			else
-				local_18 = entry_at_index((s_scenario_fog_entries_view *)g_4e0350, slot_index);
+				local_18 = entry_at_index((s_scenario_fog_entries_view *)g_scenario, slot_index);
 			if (local_18)
 			{
 				real const *local_19 = (real const *)local_18;
-				real local_20 = local_19[4] > 0.0f ? (local_19[4] < 10.0f ? local_19[4] : 10.0f) : g_547f80;
+				real local_20 = local_19[4] > 0.0f ? (local_19[4] < 10.0f ? local_19[4] : 10.0f) : g_fog_default_blend_distance;
 				real local_21 = fog_weight_pin(1.0f - local_12->distance / local_20);
 				if (local_12->cluster_index == arg_0)
 					arg_3->field_f0 = *(word *)((byte *)local_18 + 0xf0);
@@ -219,8 +219,8 @@ void fog_state_blend_clusters(long arg_0, point3f const *arg_1, vector3f const *
 		}
 		else if (local_15 != NONE)
 		{
-			byte *local_23 = g_4e3b44[local_15 & 0xffff].bytes;
-			real local_24 = *(real *)(local_23 + 0x44) > 0.0f ? (*(real *)(local_23 + 0x44) < 10.0f ? *(real *)(local_23 + 0x44) : 10.0f) : g_547f80;
+			byte *local_23 = g_tag_instances[local_15 & 0xffff].bytes;
+			real local_24 = *(real *)(local_23 + 0x44) > 0.0f ? (*(real *)(local_23 + 0x44) < 10.0f ? *(real *)(local_23 + 0x44) : 10.0f) : g_fog_default_blend_distance;
 			real raw_weight = 1.0f - local_12->distance / local_24;
 			real local_25 = raw_weight < 0.0f ? 0.0f : (raw_weight > 1.0f ? 1.0f : raw_weight);
 			if (local_25 > 0.0f)
@@ -256,7 +256,7 @@ void fog_state_blend_clusters(long arg_0, point3f const *arg_1, vector3f const *
 		else
 		{
 local_30:
-			real local_31 = 1.0f - local_12->distance / g_547f80;
+			real local_31 = 1.0f - local_12->distance / g_fog_default_blend_distance;
 			if (local_31 < 0.0f) local_31 = 0.0f;
 			local_5.weight += local_31;
 			local_6.weight += local_31;
@@ -269,7 +269,7 @@ local_30:
 		}
 		if (!local_16)
 		{
-			real local_32 = 1.0f - local_12->distance / g_547f80;
+			real local_32 = 1.0f - local_12->distance / g_fog_default_blend_distance;
 			if (local_32 < 0.0f) local_32 = 0.0f;
 			local_10.weight += local_32;
 		}

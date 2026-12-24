@@ -4,7 +4,7 @@
 // @flags /O2 /Gr
 
 struct s_output_entry;
-extern s_output_entry *g_4f93a0;
+extern s_output_entry *g_path_node_bindings;
 
 struct s_output_object_view
 {
@@ -28,13 +28,13 @@ struct s_output_clear_view
 // @retail 0x2103d0
 void path_on_machine_deleted(long object_index)
 {
-	s_output_object_view *object = ((s_output_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+	s_output_object_view *object = ((s_output_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 	if (object->type == 7)
 	{
 		for (long i = 0; i < 100; i++)
 		{
-			if (((s_output_clear_view *)g_4f93a0)[i].object_index == object_index)
-				((s_output_clear_view *)g_4f93a0)[i].object_index = NONE;
+			if (((s_output_clear_view *)g_path_node_bindings)[i].object_index == object_index)
+				((s_output_clear_view *)g_path_node_bindings)[i].object_index = NONE;
 		}
 	}
 }

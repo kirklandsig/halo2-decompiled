@@ -41,6 +41,6 @@ typedef char assert_cell_tick_offset[(offsetof(s_cell_field_globals, tick) == 0x
 typedef char assert_cell_field_offset[(offsetof(s_particle_direction_cell_state, cell_field) == 4) ? 1 : -1];
 typedef char assert_cell_state_size[(sizeof(s_particle_direction_cell_state) == 0xd0c) ? 1 : -1];
 
-extern s_particle_direction_cell_state g_4f93b8;
+extern s_particle_direction_cell_state g_particle_direction_cells;
 
 #endif

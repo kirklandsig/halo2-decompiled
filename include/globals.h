@@ -29,12 +29,12 @@ struct s_game_time_globals
 	real speed_final;
 };
 
-extern s_game_time_globals *g_510c54;
+extern s_game_time_globals *g_game_time_globals;
 
-/* g_4e0300: the object header data, a data array (data_array.h) whose
+/* g_object_headers: the object header data, a data array (data_array.h) whose
    elements (12 bytes each: 8 unknown bytes, then the object pointer) each
    source file views through its own s_object_header */
-extern s_record_pool *g_4e0300;
+extern s_record_pool *g_object_headers;
 
 /* the word of flags at 0x10a of an object, read as one-bit fields
    (src/object_base_type.cpp, src/render_lights_shadows_sky.cpp) */
@@ -60,7 +60,7 @@ struct s_game_options_player
 	byte unknownac[0xe4 - 0xac];
 };
 
-/* g_4e6948: the game options. 016a90 reads the state at +8, 03d380 and
+/* g_current_game_options: the game options. 016a90 reads the state at +8, 03d380 and
    072c70 the mode at +0xc, 146240 the ticks per second at +0xe, the session
    states (058dd0) the ids and positions at +0x10..+0x20 and the flag at
    +0x1120 (also read by 096e90); the script functions (hs_game_evaluators)
@@ -170,7 +170,7 @@ typedef char assert_game_options_view_visible_clusters[((long)&((s_game_options_
 typedef char assert_game_options_view_active_clusters[((long)&((s_game_options_view *)0)->active_clusters == 0x11b8) ? 1 : -1];
 typedef char assert_game_options_view_flag11f8[((long)&((s_game_options_view *)0)->flag11f8 == 0x11f8) ? 1 : -1];
 
-extern s_game_options_view *g_4e6948;
+extern s_game_options_view *g_current_game_options;
 
 /* the timed message's colour and its two tick counts (+0xcc of the HUD
    globals) */
@@ -182,7 +182,7 @@ struct s_hud_timed_message_definition
 	short value_1e;
 };
 
-/* the hud globals definition (g_510c94): message timing and colors, the
+/* the hud globals definition (g_hud_tag_settings): message timing and colors, the
    motion sensor's range at +0x290 and the string list at +0x3fc */
 struct s_hud_globals_definition
 {
@@ -205,10 +205,10 @@ struct s_hud_globals_definition
 	long string_list;
 };
 
-extern s_hud_globals_definition *g_510c94;
+extern s_hud_globals_definition *g_hud_tag_settings;
 
-/* the multiplayer globals (g_4e9ae8): the engine index at +0xc14 selects the
-   engine object in g_55e4d0; value24 is read by 0a45d0; the 16 slot
+/* the multiplayer globals (g_multiplayer_match_state): the engine index at +0xc14 selects the
+   engine object in g_game_engine_table; value24 is read by 0a45d0; the 16 slot
    identifiers at +0x2c are read by the entity definitions of 09a5e0 */
 struct s_name18
 {
@@ -308,20 +308,20 @@ typedef char assert_mp_globals_players[(offsetof(s_mp_globals, players) == 0x558
 typedef char assert_mp_globals_teleporters[(offsetof(s_mp_globals, teleporters) == 0xafc) ? 1 : -1];
 typedef char assert_mp_globals_engine_index[(offsetof(s_mp_globals, engine_index) == 0xc14) ? 1 : -1];
 
-extern s_mp_globals *g_4e9ae8;
+extern s_mp_globals *g_multiplayer_match_state;
 
-/* the engine objects, indexed by g_4e9ae8->engine_index (engine_peer.h) */
+/* the engine objects, indexed by g_multiplayer_match_state->engine_index (engine_peer.h) */
 class c_engine_peer;
-extern c_engine_peer *g_55e4d0[11];
+extern c_engine_peer *g_game_engine_table[11];
 
-/* g_4e8c20: a table of indices (entries at +0xc) */
+/* g_local_player_assignments: a table of indices (entries at +0xc) */
 struct s_index_table
 {
 	byte unknown00[0xc];
 	long entries[4];
 };
 
-extern s_index_table *g_4e8c20;
+extern s_index_table *g_local_player_assignments;
 
 /* the next active local player after index (the first for NONE), as
    players_next_active_local_player finds it; a copy for the callers retail inlines it into
@@ -342,7 +342,7 @@ static inline long local_player_next_inline(long index)
 
 	for (long i = index; i < 4; i++)
 	{
-		if (g_4e8c20->entries[i] != NONE)
+		if (g_local_player_assignments->entries[i] != NONE)
 		{
 			result = i;
 			break;
@@ -351,7 +351,7 @@ static inline long local_player_next_inline(long index)
 	return result;
 }
 
-/* g_4701ec: a sequence the scripts step through (hs_game_evaluators starts
+/* g_checkpoint_sequence_globals: a sequence the scripts step through (hs_game_evaluators starts
    its stages and reads it; 03d380 and 225f80 reset it): the current stage,
    the time it started at +8, and two fields cleared on each new stage.
    unknown10 (0x4701fc, NONE in retail's data) is an index whose address
@@ -369,23 +369,23 @@ struct s_sequence_globals
 	long unknown10;
 };
 
-extern s_sequence_globals g_4701ec;
+extern s_sequence_globals g_checkpoint_sequence_globals;
 
 /* globals shared between the game state lifecycle callbacks (batch 24-1) and
    the game state code (03d380) */
 struct s_simulation_world;
 struct s_havok_body_observer_list;
-extern byte g_4cf770;
-extern s_simulation_world *g_4cf77c;
-extern s_havok_body_observer_list *g_4cf780;
-extern byte *g_4e8c34;
-extern long *g_510c70;
-extern s_record_pool *g_4ed28c;
-extern s_record_pool *g_4ea950;
-extern s_record_pool *g_4ee4e4;
-extern s_record_pool *g_4ee4e8;
+extern byte g_simulation_initialized;
+extern s_simulation_world *g_simulation_shared_game;
+extern s_havok_body_observer_list *g_simulation_session_tracker;
+extern byte *g_camera_scripting_enabled;
+extern long *g_camera_observer_saved_clusters;
+extern s_record_pool *g_object_looping_sounds;
+extern s_record_pool *g_decals;
+extern s_record_pool *g_level_multiplayer_handles;
+extern s_record_pool *g_level_campaign_handles;
 
-/* g_4ed288: the object looping sounds state (0x244 bytes, allocated by
+/* g_object_looping_sound_globals: the object looping sounds state (0x244 bytes, allocated by
    1887d0; defined in game_state_module_callbacks.cpp) */
 /* a sound and one of its permutations, as two indices */
 struct s_sound_permutation_reference
@@ -421,9 +421,9 @@ struct s_looping_sound_globals
 	byte unknown242[2];
 };
 
-extern s_looping_sound_globals *g_4ed288;
+extern s_looping_sound_globals *g_object_looping_sound_globals;
 
-/* g_4e9188: the Bink state (movie_player.cpp); the memory callbacks are
+/* g_movie_player_state: the Bink state (movie_player.cpp); the memory callbacks are
    registered by video_playback_setup (155ea0) */
 struct s_bink_globals
 {
@@ -447,10 +447,10 @@ struct s_bink_globals
 	long permanent_memory_size;
 };
 
-extern s_bink_globals g_4e9188;
-#define g_4e9194 (g_4e9188.movie)
+extern s_bink_globals g_movie_player_state;
+#define g_bink_movie (g_movie_player_state.movie)
 
-/* g_509448 (decals) and g_557c6c: tables of callbacks at the start, then the
+/* g_decal_vertex_cache (decals) and g_firing_position_owners: tables of callbacks at the start, then the
    allocator that built them */
 struct s_decal_vertex_cache_view
 {
@@ -469,10 +469,10 @@ struct s_firing_position_owner_table
 	c_data_allocator *allocator;
 };
 
-extern s_decal_vertex_cache_view *g_509448;
-extern s_firing_position_owner_table *g_557c6c;
+extern s_decal_vertex_cache_view *g_decal_vertex_cache;
+extern s_firing_position_owner_table *g_firing_position_owners;
 
-/* g_4e3b44: the tag instances (16 bytes each: the data pointer is at +8);
+/* g_tag_instances: the tag instances (16 bytes each: the data pointer is at +8);
    batches 2-5 (animation tag data) and an earlier bitmap batch view the same
    data pointer with different types */
 struct s_bitmap_tag;
@@ -495,13 +495,13 @@ struct s_tag_instance
 	byte unknown0c[4];
 };
 
-extern s_tag_instance *g_4e3b44;
+extern s_tag_instance *g_tag_instances;
 
 /* a default point and vector, shared by the camera and animation code
    (a vector in 2-7, a point in 2-3: three reals either way) */
-extern point3f *g_468788;
+extern point3f *g_real_math_origin3d;
 
-/* g_4e034c: the globals holding a tag header at +0xc0 (only used when the
+/* g_globals_tag: the globals holding a tag header at +0xc0 (only used when the
    pointer at +0xc0 is set; the one at +0xc4 is read in that case), used by
    the animation (2-1) and sound (2-2) code */
 struct s_tag_header
@@ -530,56 +530,56 @@ struct s_tag_header_globals
 	s_table_b *b;
 };
 
-extern s_tag_header_globals *g_4e034c;
+extern s_tag_header_globals *g_globals_tag;
 
 /* the globals' material table (+0x150 count, +0x154 elements of 0xb4 bytes) */
 inline byte *global_material_get(short index)
 {
 	byte *result = 0;
 
-	if (index != NONE && index >= 0 && index < *(long *)((byte *)g_4e034c + 0x150))
-		result = *(byte **)((byte *)g_4e034c + 0x154) + index * 0xb4;
+	if (index != NONE && index >= 0 && index < *(long *)((byte *)g_globals_tag + 0x150))
+		result = *(byte **)((byte *)g_globals_tag + 0x154) + index * 0xb4;
 	return result;
 }
 
-/* g_4687a4: a default vector, read by the camera (2-10) and animation code */
-extern vector3f *g_4687a4;
+/* g_real_math_zero_vector3d: a default vector, read by the camera (2-10) and animation code */
+extern vector3f *g_real_math_zero_vector3d;
 
 /* the animation sampling state, shared by the samplers and the codecs' channel
    decoders (src/animation_channel_decoders.cpp, src/animation_keyframe_decoders.cpp; the
-   data layouts are in animation_channel_decoders.h): g_5044b4, g_5044b8 and g_5044bc
+   data layouts are in animation_channel_decoders.h): g_animation_rotation_channel_index, g_animation_translation_channel_index and g_animation_scale_channel_index
    index the current rotation, translation and scale channel, and the
-   decoders write the node to *g_5044c0 */
+   decoders write the node to *g_animation_decode_output */
 struct s_animation_data;
 struct s_animation_output;
-extern long g_5044b4;
-extern long g_5044b8;
-extern long g_5044bc;
-extern s_animation_output *g_5044c0;
+extern long g_animation_rotation_channel_index;
+extern long g_animation_translation_channel_index;
+extern long g_animation_scale_channel_index;
+extern s_animation_output *g_animation_decode_output;
 
 /* the object type definitions, indexed by object type (108a90, 108fd0) */
 struct s_object_type_definition;
-extern s_object_type_definition *g_468630[13];
+extern s_object_type_definition *g_object_type_definition_table[13];
 
 /* the game state allocator: game_state_globals (game_state_memory.h) is at 0x4e6080 */
 
 /* the default axis (a vector) and the pi constant of the vector math
    (11cc90, 11d180) */
-extern vector3f *g_4687a8;
-extern vector3f *g_4687ac;
-extern vector3f *g_4687b0;
-extern c_data_allocator *g_46875c;
-extern real g_5476c4;
+extern vector3f *g_real_math_forward3d;
+extern vector3f *g_real_math_left3d;
+extern vector3f *g_real_math_up3d;
+extern c_data_allocator *g_memory_noop_allocator;
+extern real g_vector_half_turn_radians;
 
-/* data arrays (data_array.h): g_4cf78c (0b49a0), g_4f55f0 (clumps, 26b230;
-   slot owners, 1a8080), g_502420 and g_50241c (clumps, 26b230), g_502418
-   (26bda0), g_4e8c24 (the players; 0699a0, 072c70, 096e90) and the arrays of
+/* data arrays (data_array.h): g_online_tasks (0b49a0), g_actors (clumps, 26b230;
+   slot owners, 1a8080), g_clumps and g_props (clumps, 26b230), g_prop_references
+   (26bda0), g_player_records (the players; 0699a0, 072c70, 096e90) and the arrays of
    03d380 */
-extern s_record_pool *g_4cf78c;
-/* g_4e8c24: the players (elements of 0x21c bytes) */
-extern s_record_pool *g_4e8c24;
+extern s_record_pool *g_online_tasks;
+/* g_player_records: the players (elements of 0x21c bytes) */
+extern s_record_pool *g_player_records;
 
-/* g_4d87f8: the allocator interface (slots 0, 1, 5, 10 and 13 are used; get_info
+/* g_network_heap_allocator: the allocator interface (slots 0, 1, 5, 10 and 13 are used; get_info
    returns whether the block was found) and the count of live blocks, shared by
    081f80, 08ad30, 08b110, 096e90 and 097d80 */
 class c_allocator
@@ -617,17 +617,17 @@ struct s_allocator_globals
 	}
 };
 
-/* g_4d87f8 is read as a member of a global aggregate: retail's allocator reads in 0x97d80 let its count,
+/* g_network_heap_allocator is read as a member of a global aggregate: retail's allocator reads in 0x97d80 let its count,
    whose address went to a virtual call, share a frame slot with a later loop's spill, which a load
    through a plain pointer global prevents. The aggregate's other members are not recovered yet (its
-   neighbours g_4d87f4, the heap size, and g_4d87fc, the heap memory, are set up with it by 0x81780). */
+   neighbours g_network_heap_size, the heap size, and g_network_heap_memory, the heap memory, are set up with it by 0x81780). */
 struct s_network_heap_globals
 {
 	s_allocator_globals *allocator;
 };
 
 extern s_network_heap_globals g_network_heap;
-#define g_4d87f8 (g_network_heap.allocator)
+#define g_network_heap_allocator (g_network_heap.allocator)
 
 /* the pairs of structure bsp and bit that map to the breakable surface slots
    (183ee0, 09a5e0) */
@@ -637,10 +637,10 @@ struct s_slot_pair
 	long b;
 };
 
-/* g_4ea958: the slot tables that map entries to those slots (183c60, 183ee0),
+/* g_breakable_surface_slot_tables: the slot tables that map entries to those slots (183c60, 183ee0),
    the identifiers in the slots of the multiplayer globals' slot table
-   (g_4eca60: 09a5e0, 183c60) and the structure bsp and bit of each slot
-   index (g_4eca80) */
+   (g_breakable_surface_entity_ids: 09a5e0, 183c60) and the structure bsp and bit of each slot
+   index (g_breakable_surface_slot_sources) */
 struct s_slot_table_globals
 {
 	long assigned_entry_count;
@@ -651,23 +651,23 @@ struct s_slot_table_globals
 	s_slot_pair slot_pairs[0x100];
 };
 
-extern s_slot_table_globals g_4ea958;
-#define g_4eca60 (g_4ea958.slot_identifiers)
-#define g_4eca80 (g_4ea958.slot_pairs)
+extern s_slot_table_globals g_breakable_surface_slot_tables;
+#define g_breakable_surface_entity_ids (g_breakable_surface_slot_tables.slot_identifiers)
+#define g_breakable_surface_slot_sources (g_breakable_surface_slot_tables.slot_pairs)
 
-/* g_480118: another allocator (1efac0) */
-extern c_allocator *g_480118;
+/* g_havok_memory_allocator: another allocator (1efac0) */
+extern c_allocator *g_havok_memory_allocator;
 
 /* a real zero, read by 16ae0 and 1efac0 */
-extern real g_45dbd8;
+extern real g_math_real_zero;
 
-/* g_4f55f0: a datum array (clumps, 26b230; slot owners, 1a8080) */
-extern s_record_pool *g_4f55f0;
+/* g_actors: a datum array (clumps, 26b230; slot owners, 1a8080) */
+extern s_record_pool *g_actors;
 
-/* g_502420: a datum array (clump objects; 26b230, 26bda0) */
-extern s_record_pool *g_502420;
+/* g_clumps: a datum array (clump objects; 26b230, 26bda0) */
+extern s_record_pool *g_clumps;
 
-/* g_4e0350: the globals with the entry table at +0x10c (1eb8a0, 19c1d0) and
+/* g_scenario: the globals with the entry table at +0x10c (1eb8a0, 19c1d0) and
    the palette sources at +0x214 (0158f0) */
 struct s_unknown_entry;
 struct s_palette_source;
@@ -697,9 +697,9 @@ struct s_palette_source_globals
 	s_palette_source *sources;
 };
 
-extern s_palette_source_globals *g_4e0350;
+extern s_palette_source_globals *g_scenario;
 
-/* g_4e0348: the match globals. The entries at +0x10 are read by 1ee340; the
+/* g_loaded_level_section: the match globals. The entries at +0x10 are read by 1ee340; the
    count and match entries at +0x22c are read by 0bfd20. */
 struct s_tag_block_entry
 {
@@ -730,18 +730,18 @@ struct s_match_globals
 	s_match_entry *match_entries;
 };
 
-extern s_match_globals *g_4e0348;
+extern s_match_globals *g_loaded_level_section;
 
-/* g_485ad4: the depth range (0350e0, 023540); initialised from 0x467014 by 0167a0 */
+/* g_render_clip_distances: the depth range (0350e0, 023540); initialised from 0x467014 by 0167a0 */
 struct s_range
 {
 	real lo;
 	real hi;
 };
 
-extern s_range g_485ad4;
+extern s_range g_render_clip_distances;
 
-/* g_4e9bd4: the local players (170d70, 03d380) */
+/* g_camera_observer_cameras: the local players (170d70, 03d380) */
 struct s_player_state
 {
 	point3f position;
@@ -757,11 +757,11 @@ struct s_camera_observer_state_view
 	byte unknown158[0x358 - 0x158];
 };
 
-extern s_camera_observer_state_view g_4e9bd4[4];
+extern s_camera_observer_state_view g_camera_observer_cameras[4];
 
 /* input-device state, shared by 196d20 (the entries) and 1969d0.
-   g_511000 (0xa74 bytes) holds 16 entries of 0xa4 bytes from +0x30.
-   1969d0 reads them from 0x511034 (g_511000 + 0x34) with its own layout
+   g_game_results_player_records (0xa74 bytes) holds 16 entries of 0xa4 bytes from +0x30.
+   1969d0 reads them from 0x511034 (g_game_results_player_records + 0x34) with its own layout
    (s_input_device_view, which runs past the entry into the next one),
    through input_device(). */
 struct s_input_vector
@@ -801,10 +801,10 @@ struct s_input_device_view
 	short axis;
 };
 
-/* g_511bf4: the input counters, 0x4040 bytes. The record of one tick
-   (game_results_record_and_updates.cpp) copies it whole. g_511c4e and g_511c90 are the
-   counters at +0x5a and +0x9c of its first group; g_515294 is the pair block
-   and g_515694 the per-controller block. */
+/* g_game_results_counters: the input counters, 0x4040 bytes. The record of one tick
+   (game_results_record_and_updates.cpp) copies it whole. g_game_results_medal_counters and g_game_results_category_counters are the
+   counters at +0x5a and +0x9c of its first group; g_game_results_versus_counters is the pair block
+   and g_game_results_team_counters the per-controller block. */
 struct s_input_counters
 {
 	union
@@ -819,9 +819,9 @@ struct s_input_counters
 	};
 };
 
-#define g_511c4e (&g_511bf4.groups[0][0x2d])
-#define g_511c90 (&g_511bf4.groups[0][0x4e])
-#define g_515294 (&g_511bf4.pairs[0][0][0])
+#define g_game_results_medal_counters (&g_game_results_counters.groups[0][0x2d])
+#define g_game_results_category_counters (&g_game_results_counters.groups[0][0x4e])
+#define g_game_results_versus_counters (&g_game_results_counters.pairs[0][0][0])
 struct s_input_device_globals
 {
 	byte unknown00[0x30];
@@ -830,39 +830,40 @@ struct s_input_device_globals
 };
 typedef char assert_input_device_globals_size[(sizeof(s_input_device_globals) == 0xa74) ? 1 : -1];
 
-/* g_511000 and input_device() are in include/game_results_object.h */
+/* g_game_results_player_records and input_device() are in include/game_results_object.h */
 
-/* g_4cef68: the creation weights of the object types, 0x4c bytes per entry (turret and vehicle entity definitions) */
-#define g_4cef68 (g_network_configuration.creation_weights)
+/* g_simulation_entity_priority_table: the creation weights of the object types, 0x4c bytes per entry (turret and vehicle entity definitions) */
+#define g_simulation_entity_priority_table (g_network_configuration.creation_weights)
 
 /* 0x217bc0 clears all 0x1bc bytes, records the four controller connection
    flags at 0x51ebcc and enables input at 0x51ebd0. */
-extern byte g_51ea18[0x1bc];
+extern byte g_input_gamepad_globals[0x1bc];
 #if GAME_BUILD
 /* the time of the last input: 0x217bc0 clears it with the record, so it must be a part of it. The checker's build keeps
    it apart, as the joined form costs 0x185be0 its match. */
-#define g_51ebc8 (*(dword *)(g_51ea18 + 0x1b0))
+#define g_input_gamepad_change_grace_start_time (*(dword *)(g_input_gamepad_globals + 0x1b0))
 /* Ten fields of the window manager at 0x54d598 (window_channels.h), which the game also reads and writes by their own
    addresses: as separate globals they would be second copies that the manager never sees. The checker's build keeps
    them apart, as folding them in moves its data and costs matches. */
 class c_window_manager;
-extern c_window_manager g_54d598;
-#define WINDOW_MANAGER_FIELD(type, address) (*(type *)((byte *)&g_54d598 + ((address) - 0x54d598)))
-#define g_54d5a0 WINDOW_MANAGER_FIELD(bool, 0x54d5a0)
-#define g_54d5a8 WINDOW_MANAGER_FIELD(char, 0x54d5a8)
-#define g_54d5ac WINDOW_MANAGER_FIELD(real, 0x54d5ac)
-#define g_54d5b0 WINDOW_MANAGER_FIELD(real, 0x54d5b0)
-#define g_54d5b4 WINDOW_MANAGER_FIELD(real, 0x54d5b4)
-#define g_54d5b8 WINDOW_MANAGER_FIELD(dword, 0x54d5b8)
-#define g_54e5d0 WINDOW_MANAGER_FIELD(s_profile_edit, 0x54e5d0)
-#define g_54e7cc WINDOW_MANAGER_FIELD(bool, 0x54e7cc)
+extern c_window_manager g_window_manager;
+// View a field at its offset from the start of the window manager.
+#define WINDOW_MANAGER_FIELD(type, address) (*(type *)((byte *)&g_window_manager + ((address) - 0x54d598)))
+#define g_window_manager_requires_online_play WINDOW_MANAGER_FIELD(bool, 0x54d5a0)
+#define g_window_manager_shell_mode WINDOW_MANAGER_FIELD(char, 0x54d5a8)
+#define g_window_manager_near_depth WINDOW_MANAGER_FIELD(real, 0x54d5ac)
+#define g_window_manager_reference_depth WINDOW_MANAGER_FIELD(real, 0x54d5b0)
+#define g_window_manager_far_depth WINDOW_MANAGER_FIELD(real, 0x54d5b4)
+#define g_window_manager_time_ms WINDOW_MANAGER_FIELD(dword, 0x54d5b8)
+#define g_profile_edit_state WINDOW_MANAGER_FIELD(s_profile_edit, 0x54e5d0)
+#define g_campaign_resume_requested WINDOW_MANAGER_FIELD(bool, 0x54e7cc)
 #define g_main_menu_campaign_chosen WINDOW_MANAGER_FIELD(bool, 0x54e7cd)
-#define g_54e7f8 WINDOW_MANAGER_FIELD(bool, 0x54e7f8)
+#define g_main_menu_content_error_pending WINDOW_MANAGER_FIELD(bool, 0x54e7f8)
 #endif
-#define g_51ebcc (g_51ea18 + 0x1b4)
-#define g_51ebd0 (g_51ea18[0x1b8])
+#define g_input_gamepad_connected (g_input_gamepad_globals + 0x1b4)
+#define g_input_gamepad_initialized (g_input_gamepad_globals[0x1b8])
 
-/* g_51ebd4: the sound permutation tables (219110: the sets, chances, entries
+/* g_sound_globals_definition: the sound permutation tables (219110: the sets, chances, entries
    and bit data) and the entries at +0x4c (03d380) */
 struct s_permutation_set
 {
@@ -892,29 +893,28 @@ struct s_sound_globals
 	byte *entries;
 };
 
-extern s_sound_globals *g_51ebd4;
+extern s_sound_globals *g_sound_globals_definition;
 
 /* the current palette source index (0158f0, 03d380) */
-extern short g_4686c4;
+extern short g_scenario_loaded_structure;
 
 /* the physical memory map (0x4e6420, physical_memory_stages.cpp): a stack of
    stages, each with the lowest allowed address and the current top of its
-   heap; allocations take memory from the top (0b3d30, and the
-   PHYSICAL_MEMORY_ALLOCATE macro of voice_memory.h) */
+   heap. Allocations take memory from the top (0xb3d30 and 0x2ae1d0). */
 #include "launch_stack_storage.h"
 
-/* the time source: when g_510548 is set, g_51054c is the current time
+/* the time source: when g_network_time_is_fixed is set, g_network_time_fixed_value is the current time
    (otherwise GetTickCount is used); read by 058dd0 and 08b110 */
-extern byte g_510548;
-extern long g_51054c;
+extern byte g_network_time_is_fixed;
+extern long g_network_time_fixed_value;
 
 /* the allocator the data arrays of 106 and 116 are built through, the cloth data array (1169f0) and the prop state data array (25d690) */
-extern c_data_allocator *g_510c2c;
-extern s_record_pool *g_4e0338;
-extern s_record_pool *g_4e0320;
+extern c_data_allocator *g_game_state_allocator;
+extern s_record_pool *g_cloths;
+extern s_record_pool *g_object_widgets;
 
 
-extern s_record_pool *g_502414;
+extern s_record_pool *g_prop_trackings;
 
 /* the 16 player slots of 0xc70 bytes (058cb0, 1900a5, and the vibration
    setting in input_gamepads): the head holds the flags and the settings, and the
@@ -970,13 +970,13 @@ typedef char player_slots_storage_size[sizeof(s_player_slots_storage) == 0x3208 
 
 /* The record keeps the name of its start, by which the port's tools and the checker find it; in the code
    the name still means the slots. A file that defines the record has to #undef the name first. */
-extern s_player_slots_storage g_54e8e0;
-#define g_54e8e0 (g_54e8e0.slots)
-#define g_551aa0 (((s_player_slots_storage *)g_54e8e0)->events)
-#define g_551ae0 (((s_player_slots_storage *)g_54e8e0)->reconnect)
-#define g_551ae4 (((s_player_slots_storage *)g_54e8e0)->unknown3204)
+extern s_player_slots_storage g_player_slots;
+#define g_player_slots (g_player_slots.slots)
+#define g_player_slots_pending_events (((s_player_slots_storage *)g_player_slots)->events)
+#define g_controller_unplugged_flags (((s_player_slots_storage *)g_player_slots)->reconnect)
+#define g_player_slots_menu_input_blocked (((s_player_slots_storage *)g_player_slots)->unknown3204)
 
-/* g_4e7408: the random seeds (146240). The game, the scripts
+/* g_random_seeds: the random seeds (146240). The game, the scripts
    (hs_game_evaluators) and the slot handlers draw from the first, the
    deterministic seed; the second is seeded from the time. */
 struct s_random_globals
@@ -985,20 +985,20 @@ struct s_random_globals
 	dword seed;
 };
 
-extern s_random_globals *g_4e7408;
+extern s_random_globals *g_random_seeds;
 
-/* g_4417f0: 1026 random unit vectors (146240) */
-extern vector3f g_4417f0[1026];
+/* g_random_unit_vector_table: 1026 random unit vectors (146240) */
+extern vector3f g_random_unit_vector_table[1026];
 
-/* g_4f93a4: a 0x40 byte bit set of the match nodes (210db0, 20fe20) */
+/* g_machine_portal_open_bits: a 0x40 byte bit set of the match nodes (210db0, 20fe20) */
 struct s_machine_portal_mask
 {
 	byte unknown00[0x40];
 };
 
-extern s_machine_portal_mask *g_4f93a4;
+extern s_machine_portal_mask *g_machine_portal_open_bits;
 
-/* g_4e0328: the device groups (1061c0, hs_game_evaluators), 12 byte
+/* g_device_groups: the device groups (1061c0, hs_game_evaluators), 12 byte
    elements */
 struct s_device_group_globals
 {
@@ -1006,13 +1006,13 @@ struct s_device_group_globals
 	bool initialized;
 };
 
-extern s_device_group_globals g_4e0328;
+extern s_device_group_globals g_device_groups;
 
 /* the actor slot handlers' shared values (slot_handler.h): the results the
-   evaluate callbacks return (g_46fbe4 -1, finished; g_46fbe8 -2, continue),
+   evaluate callbacks return (g_actor_behavior_result_none -1, finished; g_actor_behavior_result_continue -2, continue),
    the unset reference some notify callbacks reset slot fields to (a pair of
-   shorts, unset while negative), what enables a slot type (g_46f348,
-   g_4ee4ec and the bits of g_557c40), and the data array of 0xbc byte
+   shorts, unset while negative), what enables a slot type (g_actor_behavior_decision_stamp,
+   g_actor_behavior_state_mask and the bits of g_actor_behavior_allowed_types), and the data array of 0xbc byte
    elements the handlers keep indices into */
 struct s_reference
 {
@@ -1020,21 +1020,21 @@ struct s_reference
 	short unknown2;
 };
 
-extern short g_46fbe4;
-extern short g_46fbe8;
-extern s_reference g_470fa0;
-extern long g_46f348;
-extern dword g_4ee4ec;
-extern dword g_557c40[5];
-extern long g_46f34c;
+extern short g_actor_behavior_result_none;
+extern short g_actor_behavior_result_continue;
+extern s_reference g_firing_position_none;
+extern long g_actor_behavior_decision_stamp;
+extern dword g_actor_behavior_state_mask;
+extern dword g_actor_behavior_allowed_types[5];
+extern long g_actor_behavior_running_stamp;
 /* 0x440070: twelve zero bytes (the empty XNADDR/XNKID the network code compares against) */
-extern byte g_440070[12];
-extern short g_46fbec;
-extern s_record_pool *g_502408;
-extern s_record_pool *g_51e9d8;
-extern s_record_pool *g_502424;
+extern byte g_network_empty_identifier[12];
+extern short g_actor_behavior_result_abort;
+extern s_record_pool *g_command_scripts;
+extern s_record_pool *g_squads;
+extern s_record_pool *g_joint_states;
 
-/* g_4f55d0: the ai globals (0x374 bytes in the game state; ai.cpp builds
+/* g_ai_shared_state: the ai globals (0x374 bytes in the game state; ai.cpp builds
    them, the script functions of hs_game_evaluators.cpp set the flags) */
 struct s_ai_index_pair
 {
@@ -1071,7 +1071,7 @@ struct s_ai_globals
 	long unknown370;
 };
 
-extern s_ai_globals *g_4f55d0;
+extern s_ai_globals *g_ai_shared_state;
 
 /* what the ai tracks of each local player (2 entries of 0x1c bytes in the
    game state; ai.cpp; actor_behavior_vehicle_enter.cpp reads the vehicle
@@ -1088,45 +1088,45 @@ struct s_ai_player
 
 #define MAXIMUM_AI_PLAYERS 2
 
-extern s_ai_player *g_4f55cc;
+extern s_ai_player *g_ai_player_records;
 
 /* data arrays ai_allocate_game_state (ai.cpp) builds: the dynamic firing points
-   (g_51eca4; ai_joint_behaviors.cpp reads a joint index at +4 of each) and
-   g_4f9398 (vocalization_selection.cpp's nodes) */
-extern s_record_pool *g_51eca4;
-extern s_record_pool *g_4f9398;
+   (g_ai_dynamic_firing_points; ai_joint_behaviors.cpp reads a joint index at +4 of each) and
+   g_vocalization_records (vocalization_selection.cpp's nodes) */
+extern s_record_pool *g_ai_dynamic_firing_points;
+extern s_record_pool *g_vocalization_records;
 
-/* g_468758: an allocator data arrays are built through (the QoS pool of
+/* g_memory_virtual_allocator: an allocator data arrays are built through (the QoS pool of
    network_session_codecs.cpp, the online tasks of online_tasks.cpp, the havok
    components of havok_components.cpp; the default source of the loop
    allocators, loop_allocator.cpp) */
-extern c_data_allocator *g_468758;
+extern c_data_allocator *g_memory_virtual_allocator;
 
-/* g_47989c: Havok's fixed buffer in the ai's scratch buffers
+/* g_havok_scratch_pool: Havok's fixed buffer in the ai's scratch buffers
    (havok_memory_pools.h); the ai pauses it while it borrows them */
 class c_havok_fixed_memory;
-extern c_havok_fixed_memory *g_47989c;
+extern c_havok_fixed_memory *g_havok_scratch_pool;
 
 /* the havok components (havok_components.cpp): a data array of 0x200
    elements of 0xa0 bytes (breakable_surface_state.cpp reads them as its manager
-   entries), the count of objects that have one (g_51e9a0, in the game
+   entries), the count of objects that have one (g_havok_object_count, in the game
    state) and the flag that selects which limit applies to new ones
-   (g_47f058, set by game_state_module_callbacks.cpp's callbacks) */
-extern s_record_pool *g_51e9b8;
-extern long *g_51e9a0;
-extern bool g_47f058;
+   (g_havok_components_enabled, set by game_state_module_callbacks.cpp's callbacks) */
+extern s_record_pool *g_havok_components;
+extern long *g_havok_object_count;
+extern bool g_havok_components_enabled;
 
-/* g_47ff38: the language the game's text is in, NONE until first asked
+/* g_game_language: the language the game's text is in, NONE until first asked
    (network_session_host_and_peers.cpp, matchmaking_hopper_list.cpp; string_format_and_virtual_memory.cpp converts
    XGetLanguage's value) */
-extern long g_47ff38;
+extern long g_game_language;
 
-/* shared with lane D's network and simulation code (simulation_world_and_updates.cpp,
+/* shared with the network and simulation code (simulation_world_and_updates.cpp,
    online_tasks.cpp, session_local_users.cpp) */
-extern byte g_4cf771; /* defined in game_state_module_callbacks.cpp */
-extern byte g_4cf772; /* defined in game_state_module_callbacks.cpp */
+extern byte g_simulation_halt_requested; /* defined in game_state_module_callbacks.cpp */
+extern byte g_simulation_halted; /* defined in game_state_module_callbacks.cpp */
 typedef void (__stdcall *game_module_proc)(dword);
-extern game_module_proc g_46e320[30]; /* the game module table (game_state_module_callbacks.cpp) */
+extern game_module_proc g_game_state_module_callback_table[30]; /* the game module table (game_state_module_callbacks.cpp) */
 
 /* the transport globals (0x4d8b18, src/transport.cpp): whether the transport
    is initialized and started, the link state, and the transition functions
@@ -1148,9 +1148,9 @@ extern s_transport_globals g_transport_globals;
 struct s_network_session_state_view;
 
 /* the game speed (153870 allocates it, 153950 runs it, the script functions
-   of hs_game_evaluators set it): g_510c5c is a time dilation (the first 0x2c
-   bytes) and 4 per player camera shake slots, g_502120 the 4 matching tables
-   (2229d0) and g_4e8c28 the point the effect looks at; g_510c60 chooses
+   of hs_game_evaluators set it): g_camera_effects_globals is a time dilation (the first 0x2c
+   bytes) and 4 per player camera shake slots, g_rumble_state the 4 matching tables
+   (2229d0) and g_screen_fade_color the point the effect looks at; g_screen_fade_uses_scenario_color chooses
    between the point and the view points */
 struct s_speed_shake
 {
@@ -1259,12 +1259,12 @@ struct s_speed_table
 	real value228;
 };
 
-extern s_game_speed *g_510c5c;
-extern s_speed_table *g_502120;
-extern point3f g_4e8c28;
-extern byte g_510c60;
+extern s_game_speed *g_camera_effects_globals;
+extern s_speed_table *g_rumble_state;
+extern point3f g_screen_fade_color;
+extern byte g_screen_fade_uses_scenario_color;
 
-/* g_4ed284: the view globals (185ab0): the flags, then 4 entries */
+/* g_player_control_globals: the view globals (185ab0): the flags, then 4 entries */
 struct s_player_control_flags
 {
 	dword bit0 : 1;
@@ -1344,11 +1344,11 @@ struct s_player_control_globals_view
 	s_player_control_view entries[4];
 };
 
-extern s_player_control_globals_view *g_4ed284;
+extern s_player_control_globals_view *g_player_control_globals;
 
-/* the points of the first (g_468710) and second view (g_468718) */
-extern point3f *g_468710;
-extern point3f *g_468718;
+/* the points of the first (g_color_rgb_white) and second view (g_color_rgb_black) */
+extern point3f *g_color_rgb_white;
+extern point3f *g_color_rgb_black;
 
 /* the peer list's state (0x4ee4c4, session_lobby.cpp) */
 struct s_peer_list_globals
@@ -1371,16 +1371,16 @@ struct s_peer_list_globals
 	byte unknown1e[0x20 - 0x1e];
 };
 
-extern s_peer_list_globals g_4ee4c4;
+extern s_peer_list_globals g_session_lobby_state;
 /* the flag at 0x4ee4e0 is a member of the peer list's state, which is
    cleared as a whole, so its stores may alias other memory */
-#define g_4ee4e0 (g_4ee4c4.unknown1c)
+#define g_session_lobby_leave_was_chosen (g_session_lobby_state.unknown1c)
 
-/* g_4686cc: the global colours, white first (defined in tag_function.cpp;
+/* g_color_argb_white: the global colours, white first (defined in tag_function.cpp;
    read by the tag function evaluators and the text drawing state) */
-extern color4f const *g_4686cc;
+extern color4f const *g_color_argb_white;
 
-/* g_4e73a0: the text drawing state (text_layout.cpp): font, colours,
+/* g_text_draw_state: the text drawing state (text_layout.cpp): font, colours,
    shadow, justification and tab stops (0x64 bytes) */
 struct s_draw_string_globals
 {
@@ -1402,9 +1402,9 @@ struct s_draw_string_globals
 	short unknown62;
 };
 
-extern s_draw_string_globals g_4e73a0;
+extern s_draw_string_globals g_text_draw_state;
 
-/* g_4e0344: the structure bsp globals (defined in scenery.cpp): the count at
+/* g_level_baked_lighting: the structure bsp globals (defined in scenery.cpp): the count at
    +0x80 and the array at +0x84, whose elements scenery.cpp (the locations)
    and resource_requests.cpp (the geometry blocks) each view their own way */
 struct s_bsp_locations;
@@ -1420,9 +1420,9 @@ struct s_structure_bsp_globals
 	};
 };
 
-extern s_structure_bsp_globals *g_4e0344;
+extern s_structure_bsp_globals *g_level_baked_lighting;
 
-/* g_4e9af0: the local players' engine state (0xc8 bytes, defined in
+/* g_game_engine_local_state: the local players' engine state (0xc8 bytes, defined in
    game_engine_shared_rules.cpp): per local user a count of ticks, a quarter second
    each (161b60), the local players and their per-player talking-frame counts */
 struct s_local_engine_player
@@ -1450,9 +1450,9 @@ struct s_local_engine_state
 typedef char assert_talking_frames_offset[(offsetof(s_local_engine_state, talking_frames) == 0x48) ? 1 : -1];
 typedef char assert_local_engine_state_size[(sizeof(s_local_engine_state) == 0xc8) ? 1 : -1];
 
-extern s_local_engine_state g_4e9af0;
+extern s_local_engine_state g_game_engine_local_state;
 
-/* g_527104: the routes of the voice packets (network_voice.cpp), with the
+/* g_voice_routing: the routes of the voice packets (network_voice.cpp), with the
    voice settings of the players at 0x527108; settings.unknownc8 and
    settings.unknown108 are per player the masks of the players muted and
    heard (read by game_engine_scoreboard.cpp) */
@@ -1482,9 +1482,9 @@ struct s_voice_routing
 	s_voice_player_settings settings;
 };
 
-extern s_voice_routing g_527104;
+extern s_voice_routing g_voice_routing;
 
-extern s_record_pool *g_502418;
-extern s_record_pool *g_50241c;
+extern s_record_pool *g_prop_references;
+extern s_record_pool *g_props;
 
 #endif

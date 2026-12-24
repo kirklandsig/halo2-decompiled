@@ -89,8 +89,8 @@ void __cdecl havok_sphere_box_penetrations(s_havok_sphere_box_body const *a, s_h
 	__m128 const *centre = &a->motion->transform.position;
 	c_query_point local;
 	local.inverse_transform(&b->motion->transform, centre);
-	__m128 const sign = _mm_and_ps(local.value, *(__m128 const *)g_sign_mask_4124a0);
-	__m128 const magnitude = _mm_and_ps(local.value, *(__m128 const *)g_magnitude_mask_455940);
+	__m128 const sign = _mm_and_ps(local.value, *(__m128 const *)g_havok_sign_mask);
+	__m128 const magnitude = _mm_and_ps(local.value, *(__m128 const *)g_havok_magnitude_mask);
 	s_havok_sphere_box_world_point nearest;
 	nearest.value = _mm_xor_ps(_mm_min_ps(magnitude, box->half_extents), sign);
 	s_havok_sphere_box_world_point world;

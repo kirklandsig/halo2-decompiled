@@ -9,14 +9,14 @@
 #include "hs.h"
 #include "script_object_list.h"
 
-/* a global's runtime value (g_4f9380, 8 bytes) */
+/* a global's runtime value (g_hs_global_values, 8 bytes) */
 struct s_hs_global_value
 {
 	byte unknown0[4];
 	script_value value;
 };
 
-/* an external global's definition (g_473468 points at one per global) */
+/* an external global's definition (g_hs_builtin_global_lookup_table points at one per global) */
 struct s_hs_external_global
 {
 	short type;
@@ -24,9 +24,9 @@ struct s_hs_external_global
 	void *address;
 };
 
-extern s_record_pool *g_4f9380;
-extern s_hs_external_global *g_473468[1053];
-extern char const *g_470010;
+extern s_record_pool *g_hs_global_values;
+extern s_hs_external_global *g_hs_builtin_global_lookup_table[1053];
+extern char const *g_hs_empty_string_default;
 
 void hs_global_refresh_external(short global_index);
 
@@ -38,7 +38,7 @@ long hs_global_get_value(short global_index)
 
 	long index = global_index;
 
-	return ((s_hs_global_value *)g_4f9380->data)[(index & 0x8000) ? (index & 0x7fff) : (index & 0x7fff) + 0x41d].value.d;
+	return ((s_hs_global_value *)g_hs_global_values->data)[(index & 0x8000) ? (index & 0x7fff) : (index & 0x7fff) + 0x41d].value.d;
 }
 
 // Loads an external global into its runtime slot, using a default for its type if no storage is bound.
@@ -55,8 +55,8 @@ void hs_global_refresh_external(short global_index)
 			slot += 0x41d;
 		}
 
-		s_hs_global_value *value = &((s_hs_global_value *)g_4f9380->data)[slot];
-		s_hs_external_global *global = g_473468[global_index & 0x7fff];
+		s_hs_global_value *value = &((s_hs_global_value *)g_hs_global_values->data)[slot];
+		s_hs_external_global *global = g_hs_builtin_global_lookup_table[global_index & 0x7fff];
 
 		switch (global->type)
 		{
@@ -73,7 +73,7 @@ void hs_global_refresh_external(short global_index)
 			value->value.d = global->address ? *(dword *)global->address : 0;
 			goto done;
 		case _hs_type_string:
-			value->value.d = global->address ? *(dword *)global->address : (dword)g_470010;
+			value->value.d = global->address ? *(dword *)global->address : (dword)g_hs_empty_string_default;
 			goto done;
 		case _hs_type_script:
 			value->value.s = global->address ? *(short *)global->address : (short)NONE;
@@ -229,14 +229,14 @@ void hs_global_commit_value(short global_index)
 {
 	word external = global_index & 0x8000;
 	short type = external
-		? g_473468[global_index & 0x7fff]->type
-		: *(short *)(*(byte **)((byte *)g_4e0350 + 0x1c4) + (global_index & 0x7fff) * 0x28 + 0x20);
+		? g_hs_builtin_global_lookup_table[global_index & 0x7fff]->type
+		: *(short *)(*(byte **)((byte *)g_scenario + 0x1c4) + (global_index & 0x7fff) * 0x28 + 0x20);
 	long index = global_index;
 	long runtime_index = (index & 0x8000) ? (index & 0x7fff) : (index & 0x7fff) + 0x41d;
-	s_hs_global_value *value = &((s_hs_global_value *)g_4f9380->data)[runtime_index];
+	s_hs_global_value *value = &((s_hs_global_value *)g_hs_global_values->data)[runtime_index];
 	if (external)
 	{
-		s_hs_external_global *global = g_473468[global_index & 0x7fff];
+		s_hs_external_global *global = g_hs_builtin_global_lookup_table[global_index & 0x7fff];
 		switch (type)
 		{
 		case 5:
@@ -455,7 +455,7 @@ void hs_global_commit_value(short global_index)
 		long object_index = value->value.d;
 		if (object_index != NONE)
 		{
-			dword *flags = (dword *)(*(byte **)(g_4e0300->data + (object_index & 0xffff) * 12 + 8) + 4);
+			dword *flags = (dword *)(*(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8) + 4);
 			*flags |= 0x10000000;
 		}
 	}
@@ -464,7 +464,7 @@ void hs_global_commit_value(short global_index)
 		long reference_index;
 		for (long object_index = object_list_get_first_inlined(value->value.d, &reference_index); object_index != NONE; object_index = script_list_advance_reference(&reference_index))
 		{
-			dword *flags = (dword *)(*(byte **)(g_4e0300->data + (object_index & 0xffff) * 12 + 8) + 4);
+			dword *flags = (dword *)(*(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8) + 4);
 			*flags |= 0x10000000;
 		}
 	}

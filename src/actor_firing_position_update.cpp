@@ -15,19 +15,19 @@ short actor_rate_line_of_fire(long arg_0, long arg_1, point3f const *arg_2, long
 // @retail 0x1af810
 bool __stdcall actor_behavior_ranged_attack_move(long arg_0, s_slot *arg_1)
 {
-    s_actor_view *local_0 = (s_actor_view *)(g_4f55f0->data + (arg_0 & 0xffff) * sizeof(s_actor_view));
+    s_actor_view *local_0 = (s_actor_view *)(g_actors->data + (arg_0 & 0xffff) * sizeof(s_actor_view));
     s_actor_firing_position_state *local_1 = (s_actor_firing_position_state *)((byte *)arg_1 + 0xc);
     bool local_2 = true;
     if (local_0->unknown040 && !local_0->unknown267)
     {
-        s_prop_node_view *local_3 = (s_prop_node_view *)(g_502418->data + (local_0->prop_index & 0xffff) * sizeof(s_prop_node_view));
+        s_prop_node_view *local_3 = (s_prop_node_view *)(g_prop_references->data + (local_0->prop_index & 0xffff) * sizeof(s_prop_node_view));
         bool local_4 = false;
         dword *local_5 = (dword *)actor_get_character_crouch_settings(arg_0);
         if (local_5 && ((*local_5 & 2) || local_0->unknown229 && (*local_5 & 4) && local_0->unknown4ac != 4) &&
             (!actor_is_following_path(arg_0) || 1.0f > actor_get_remaining_path_length(arg_0)))
         {
             local_4 = true;
-            if (!REFERENCE_EQUAL(local_0->unknown418, g_470fa0))
+            if (!REFERENCE_EQUAL(local_0->unknown418, g_firing_position_none))
                 actor_remember_firing_position(arg_0, local_0->unknown418, false);
         }
         if (local_1->field_7)

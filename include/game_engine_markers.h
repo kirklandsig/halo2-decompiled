@@ -1,4 +1,4 @@
-/* GAME_ENGINE_MARKERS.H: the table at g_51ec80 and the types around it, shared by
+/* GAME_ENGINE_MARKERS.H: the table at g_ctf_objective_table and the types around it, shared by
    the functions of src/ctf_assault.cpp (the capture the flag and assault
    engine, whose vtable is at 0x459d18) */
 
@@ -25,7 +25,7 @@ struct s_slot_flags
 	byte unused : 4;
 };
 
-/* g_51ec80 (0x208 bytes at +0xfc of the multiplayer globals): nine slots
+/* g_ctf_objective_table (0x208 bytes at +0xfc of the multiplayer globals): nine slots
    (one per team, the last one neutral), each described by several parallel
    arrays */
 struct s_slot_table
@@ -64,7 +64,7 @@ struct s_slot_table
 	byte unknown206[2];
 };
 
-extern s_slot_table *g_51ec80;
+extern s_slot_table *g_ctf_objective_table;
 
 /* the game engine class whose vtable is at 0x459d18 (its object is at 0x47f788) */
 class c_game_engine_markers : public c_game_engine

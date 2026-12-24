@@ -15,7 +15,7 @@ public:
 	virtual ~c_page_allocator();
 };
 
-// the page heap over g_4d87fc (vtable 0x454970): a 0x1000 byte header, then
+// the page heap over g_network_heap_memory (vtable 0x454970): a 0x1000 byte header, then
 // the pages
 class c_page_heap : public c_page_allocator
 {

@@ -19,11 +19,6 @@ struct s_texture_stage_storage
 };
 
 extern s_texture_stage_storage g_texture_stage_storage;
-#define g_51f3c8 (g_texture_stage_storage.textures)
-#define g_51f3f0 (g_texture_stage_storage.unknown28)
-#define g_51f3f4 (g_texture_stage_storage.target)
-#define g_51f3f8 (g_texture_stage_storage.depth)
-#define g_51f3fc (g_texture_stage_storage.target_flag)
 typedef char assert_texture_stage_offset_28[(offsetof(s_texture_stage_storage, unknown28) == 0x28) ? 1 : -1];
 typedef char assert_texture_stage_offset_2c[(offsetof(s_texture_stage_storage, target) == 0x2c) ? 1 : -1];
 typedef char assert_texture_stage_offset_34[(offsetof(s_texture_stage_storage, target_flag) == 0x34) ? 1 : -1];

@@ -23,7 +23,7 @@ void __stdcall object_request_deletion(long object_index);
 
 static inline void carried_equipment_delete(long unit_index)
 {
-	s_unit_equipment_view *unit = ((s_unit_equipment_header *)g_4e0300->data)[unit_index & 0xffff].unit;
+	s_unit_equipment_view *unit = ((s_unit_equipment_header *)g_object_headers->data)[unit_index & 0xffff].unit;
 
 	if (unit->equipment_index != NONE)
 	{

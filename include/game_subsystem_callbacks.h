@@ -18,4 +18,4 @@ struct s_subsystem_callbacks
     t_subsystem_440dd8_callback_20 active_clusters_changed;
 };
 typedef char assert_subsystem_440dd8_size[(sizeof(s_subsystem_callbacks) == 0x24) ? 1 : -1];
-extern s_subsystem_callbacks const g_440dd8[68];
+extern s_subsystem_callbacks const g_game_subsystem_callback_table[68];

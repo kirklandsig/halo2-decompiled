@@ -312,7 +312,7 @@ struct s_animated_unit_model_definition
 	long render_model_tag_index;
 };
 
-#define TAG_GET(index) (g_4e3b44[(index) & 0xffff].bytes)
+#define TAG_GET(index) (g_tag_instances[(index) & 0xffff].bytes)
 
 /* the start matrix of the animation for a mode and set, if the graph has one */
 // @retail 0x10f9b0
@@ -406,11 +406,11 @@ bool unit_animation_get_timing(long unit_index, long mode, long set, short *even
 			animation_measure_travel_distances(ANIMATION_GRAPH_OF(state->graph_tag_index), animation_id, distance, event_distance);
 			if (event_frame != NONE)
 			{
-				*event_ticks = (short)real_to_long((real)(event_frame * (1.0f / 30.0f)) * g_510c54->field_2_3);
+				*event_ticks = (short)real_to_long((real)(event_frame * (1.0f / 30.0f)) * g_game_time_globals->field_2_3);
 			}
 			else
 				*event_ticks = NONE;
-			*duration_ticks = (short)real_to_long((real)(frames * (1.0f / 30.0f)) * g_510c54->field_2_3);
+			*duration_ticks = (short)real_to_long((real)(frames * (1.0f / 30.0f)) * g_game_time_globals->field_2_3);
 			result = true;
 		}
 	}

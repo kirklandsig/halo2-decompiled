@@ -1,4 +1,4 @@
-/* COMMAND_SCRIPTS.H: the command scripts (g_502408) and the one being run */
+/* COMMAND_SCRIPTS.H: the command scripts (g_command_scripts) and the one being run */
 
 #ifndef COMMAND_SCRIPTS_H
 #define COMMAND_SCRIPTS_H
@@ -77,11 +77,11 @@ struct s_command_script
 	byte unknownd1[3];
 };
 
-extern long g_502410;
+extern long g_command_script_current_index;
 
 inline s_command_script *command_script_get(long index)
 {
-	return &((s_command_script *)g_502408->data)[index & 0xffff];
+	return &((s_command_script *)g_command_scripts->data)[index & 0xffff];
 }
 
 #endif

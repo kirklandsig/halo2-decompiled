@@ -28,7 +28,7 @@ struct s_havok_sweep_box_array
 	~s_havok_sweep_box_array()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_sweep_box), 0x12);
+			g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_sweep_box), 0x12);
 	}
 };
 
@@ -50,7 +50,7 @@ struct s_havok_sweep_axis
 	~s_havok_sweep_axis()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_sweep_endpoint), 0x12);
+			g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_sweep_endpoint), 0x12);
 	}
 
 	void havok_sweep_axis_insert_interval(long unused, long id, unsigned short low, unsigned short high,
@@ -164,9 +164,9 @@ typedef char assert_sweep_cell_count[(offsetof(c_havok_axis_sweep, cells_used) =
 
 // the quantizing constants: the corner words' ceiling and floor, and the
 // bias that puts a value's integer part in its float's low bits
-extern __declspec(align(16)) const float g_4125c0[4];
-extern __declspec(align(16)) const float g_4125d0[4];
-extern __declspec(align(16)) const float g_4125e0[4];
+extern __declspec(align(16)) const float g_havok_sweep_quantization_bias[4];
+extern __declspec(align(16)) const float g_havok_sweep_box_ceiling[4];
+extern __declspec(align(16)) const float g_havok_sweep_coordinate_floor[4];
 
 inline void toggle_bit_2e1090(long *bits, long id)
 {

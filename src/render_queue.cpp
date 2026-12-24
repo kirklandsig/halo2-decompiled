@@ -35,31 +35,31 @@ bool water_set_shader_constants(byte const *state)
 	return true;
 }
 
-extern byte g_4670bc;
-extern long g_4858b8;
+extern byte g_render_shader_state_dirty;
+extern long g_render_main_target_index;
 struct s_render_reset_state;
 void shader_state_reset(s_render_reset_state *state);
 void __stdcall render_target_copy_screen(long target, bool multiple);
 void surface_select_with_viewport(short index, short element, bool use_depth);
-byte g_509430;
+byte g_water_refraction_captured;
 
 // Copies the view to the refraction target once a frame when the structure has a water plane.
 // @retail 0x3bea0
 bool water_capture_refraction(void)
 {
-    if (!g_509430)
+    if (!g_water_refraction_captured)
     {
-        g_4670bc = true;
-        shader_state_reset((s_render_reset_state *)g_485b48);
-        if (*(long *)((byte *)g_4e0348 + 0x214) > 0)
+        g_render_shader_state_dirty = true;
+        shader_state_reset((s_render_reset_state *)g_reset_storage.data);
+        if (*(long *)((byte *)g_loaded_level_section + 0x214) > 0)
         {
-            long target = g_4858b8;
+            long target = g_render_main_target_index;
             render_target_copy_screen(22, true);
             surface_select_with_viewport((short)target, 0, true);
         }
-        g_509430 = true;
-        g_4670bc = true;
-        shader_state_reset((s_render_reset_state *)g_485b48);
+        g_water_refraction_captured = true;
+        g_render_shader_state_dirty = true;
+        shader_state_reset((s_render_reset_state *)g_reset_storage.data);
     }
     return true;
 }
@@ -207,8 +207,8 @@ class c_particle_tag_interface;
 class c_particle_interface;
 class c_particle_model_interface;
 c_particle_tag_interface *particle_get_tag_interface(long tag_index);
-extern c_particle_interface g_479868;
-extern c_particle_model_interface g_479874;
+extern c_particle_interface g_particle_tag_interface;
+extern c_particle_model_interface g_particle_model_tag_interface;
 
 class c_record_reference_view
 {
@@ -239,15 +239,15 @@ public:
 PRIVATE __forceinline byte *record_format_groups(long tag_index)
 {
 	long *reference;
-	dword kind = *(dword *)g_4e3b44[(short)tag_index].unknown00;
+	dword kind = *(dword *)g_tag_instances[(short)tag_index].unknown00;
 	if (kind == 0x5052544d || kind == 0x70727433)
 	{
 		c_record_reference_view *provider = (c_record_reference_view *)particle_get_tag_interface(tag_index);
 		reference = provider->reference();
 	}
 	else
-		reference = *(long **)(g_4e3b44[tag_index & 0xffff].bytes + 0x24);
-	return *(byte **)(g_4e3b44[*reference & 0xffff].bytes + 0x5c);
+		reference = *(long **)(g_tag_instances[tag_index & 0xffff].bytes + 0x24);
+	return *(byte **)(g_tag_instances[*reference & 0xffff].bytes + 0x5c);
 }
 
 long light_shadow_caster_pass_variant(bool a, bool b);
@@ -260,7 +260,7 @@ bool lightmap_matches_structure(void);
 // @retail 0x15d70
 long material_stage_choose_variant(long tag, long stage, long pass, bool first, bool second)
 {
-	byte *definition = g_4e3b44[tag & 0xffff].bytes;
+	byte *definition = g_tag_instances[tag & 0xffff].bytes;
 	long result = 0;
 	byte *groups = record_format_groups(tag);
 	long group = *(word *)(*(byte **)(groups + 4) + pass * 10) & 0x1ff;
@@ -289,7 +289,7 @@ PRIVATE __forceinline byte *record_material(long tag, long pass, long stage, lon
 	long group = *(word *)(*(byte **)(groups + 4) + pass * 10) & 0x1ff;
 	long first = (*(word **)(groups + 0xc))[group + stage] & 0x1ff;
 	long material = *(long *)(*(byte **)(groups + 0x14) + (first + entry) * 10 + 4);
-	return *(byte **)(*(byte **)(g_4e3b44[material & 0xffff].bytes + 0x20) + 4);
+	return *(byte **)(*(byte **)(g_tag_instances[material & 0xffff].bytes + 0x20) + 4);
 }
 
 // Fills the draw record of placed objects of the kinds stored as ready quads or triangles.
@@ -330,8 +330,8 @@ bool __stdcall placement_model_fill_record(long tag, long context, long pass, lo
 	if (stage == 1) { final_value = false; goto complete; }
 	byte *table = placement_table_get();
 	byte *record = *(byte **)(table + 0x1c) + (((dword)handle >> 8) & 0x3fffff) * 24;
-	long record_tag = (*(long **)((byte *)g_4e0350 + 0x37c))[(signed char)record[0] * 2 + 1];
-	byte *definition = g_4e3b44[record_tag & 0xffff].bytes;
+	long record_tag = (*(long **)((byte *)g_scenario + 0x37c))[(signed char)record[0] * 2 + 1];
+	byte *definition = g_tag_instances[record_tag & 0xffff].bytes;
 	s_geometry_block_info *block = (s_geometry_block_info *)(*(byte **)(table + 0x14) + *(short *)(record + 6) * 0x2c);
 	if (geometry_cache_block_acquire((s_geometry_block_info *)(definition + 0x38), 3) && geometry_cache_block_acquire(block, 3))
 	{
@@ -356,7 +356,7 @@ complete:
 static __forceinline byte *material_get_format_groups(long tag_index)
 {
 	long *reference;
-	dword const *kind_pointer = (dword const *)g_4e3b44[(short)tag_index].unknown00;
+	dword const *kind_pointer = (dword const *)g_tag_instances[(short)tag_index].unknown00;
 	dword const *const &kept_kind = kind_pointer;
 	dword kind = *kept_kind;
 	if (kind == 0x5052544d || kind == 0x70727433)
@@ -366,11 +366,11 @@ static __forceinline byte *material_get_format_groups(long tag_index)
 	}
 	else
 	{
-		byte *definition = g_4e3b44[tag_index & 0xffff].bytes;
+		byte *definition = g_tag_instances[tag_index & 0xffff].bytes;
 		byte *const &kept_definition = definition;
 		reference = *(long **)(kept_definition + 0x24);
 	}
-	byte *format = g_4e3b44[*reference & 0xffff].bytes;
+	byte *format = g_tag_instances[*reference & 0xffff].bytes;
 	byte *const &kept_format = format;
 	return *(byte **)(kept_format + 0x5c);
 }
@@ -387,7 +387,7 @@ static __forceinline byte *material_stage_get_block(long tag, long pass, long st
 	byte const *shader_entry = *(byte **)(groups + 0x14) + (first + entry) * 10;
 	byte const *const &kept_entry = shader_entry;
 	long material = *(long const *)(kept_entry + 4);
-	byte *shader = g_4e3b44[material & 0xffff].bytes;
+	byte *shader = g_tag_instances[material & 0xffff].bytes;
 	byte *const &kept_shader = shader;
 	byte *block = *(byte **)(kept_shader + 0x20);
 	byte *const &kept_block = block;
@@ -404,10 +404,10 @@ bool __stdcall placement_quads_fill_record(long tag, long context, long pass, lo
 	byte *blocks = *(byte **)(table + 0x14);
 	byte *record = *(byte **)(table + 0x1c) + (((dword)handle >> 8) & 0x3fffff) * 24;
 	s_geometry_block_info *block = (s_geometry_block_info *)(blocks + *(short *)(record + 6) * 0x2c);
-	long const *pair = &(*(long **)((byte *)g_4e0350 + 0x37c))[(signed char)record[0] * 2];
+	long const *pair = &(*(long **)((byte *)g_scenario + 0x37c))[(signed char)record[0] * 2];
 	long const *const &kept_pair = pair;
 	long record_tag = kept_pair[1];
-	byte *definition = g_4e3b44[record_tag & 0xffff].bytes;
+	byte *definition = g_tag_instances[record_tag & 0xffff].bytes;
 	byte *part = *(byte **)(definition + 0x14) + record[1] * 20;
 	if (geometry_cache_block_acquire(block, 3) && *(word *)(record + 0xe) > 0)
 	{
@@ -463,41 +463,41 @@ s_render_source_storage g_render_source_storage;
 // @retail 0x3b8a0
 void render_queues_initialize(void)
 {
-	g_4c1a48[0].unknown00 = 0xa00;
-	g_4c1a48[0].count = 0;
+	g_render_source_storage.groups[0].unknown00 = 0xa00;
+	g_render_source_storage.groups[0].count = 0;
 	void *buffer = VirtualAlloc(0, 0xf000, 0x101000, PAGE_READWRITE);
 	if (!buffer) GetLastError();
-	g_4c1a48[0].sources = (s_record_source *)buffer;
-	g_4c1a48[1].unknown00 = 0x400;
-	g_4c1a48[1].count = 0;
+	g_render_source_storage.groups[0].sources = (s_record_source *)buffer;
+	g_render_source_storage.groups[1].unknown00 = 0x400;
+	g_render_source_storage.groups[1].count = 0;
 	buffer = VirtualAlloc(0, 0x6000, 0x101000, PAGE_READWRITE);
 	if (!buffer) GetLastError();
-	g_4c1a48[1].sources = (s_record_source *)buffer;
-	g_4c1a48[2].unknown00 = 0x200;
-	g_4c1a48[2].count = 0;
+	g_render_source_storage.groups[1].sources = (s_record_source *)buffer;
+	g_render_source_storage.groups[2].unknown00 = 0x200;
+	g_render_source_storage.groups[2].count = 0;
 	buffer = VirtualAlloc(0, 0x3000, 0x101000, PAGE_READWRITE);
 	if (!buffer) GetLastError();
-	g_4c1a48[2].sources = (s_record_source *)buffer;
+	g_render_source_storage.groups[2].sources = (s_record_source *)buffer;
 }
 
 // Frees the memory of the three render queues.
 // @retail 0x3b950
 void render_queues_dispose(void)
 {
-	if (g_4c1a48[0].sources)
+	if (g_render_source_storage.groups[0].sources)
 	{
-		if (!VirtualFree(g_4c1a48[0].sources, 0, MEM_RELEASE)) GetLastError();
-		g_4c1a48[0].sources = 0;
+		if (!VirtualFree(g_render_source_storage.groups[0].sources, 0, MEM_RELEASE)) GetLastError();
+		g_render_source_storage.groups[0].sources = 0;
 	}
-	if (g_4c1a48[1].sources)
+	if (g_render_source_storage.groups[1].sources)
 	{
-		if (!VirtualFree(g_4c1a48[1].sources, 0, MEM_RELEASE)) GetLastError();
-		g_4c1a48[1].sources = 0;
+		if (!VirtualFree(g_render_source_storage.groups[1].sources, 0, MEM_RELEASE)) GetLastError();
+		g_render_source_storage.groups[1].sources = 0;
 	}
-	if (g_4c1a48[2].sources)
+	if (g_render_source_storage.groups[2].sources)
 	{
-		if (!VirtualFree(g_4c1a48[2].sources, 0, MEM_RELEASE)) GetLastError();
-		g_4c1a48[2].sources = 0;
+		if (!VirtualFree(g_render_source_storage.groups[2].sources, 0, MEM_RELEASE)) GetLastError();
+		g_render_source_storage.groups[2].sources = 0;
 	}
 }
 
@@ -651,12 +651,12 @@ void __stdcall visible_part_draw_transparent(void *submission)
 	material_draw_transparent_layers(*submission_reference, visible_part_fill_record, visible_part_draw_record);
 }
 
-extern long g_467130;
-void *g_467134 = (void *)NONE;
-s_record_sources *g_467138;
-long g_4858b0;
-byte g_485a75, g_485a76;
-extern byte g_4670bc;
+extern long g_render_active_mode;
+void *g_render_active_mode_group = (void *)NONE;
+s_record_sources *g_render_active_mode_sources;
+long g_render_queue_drawn_mode;
+byte g_transparent_objects_rendering, g_first_person_rendering;
+extern byte g_render_shader_state_dirty;
 struct s_render_reset_state;
 void shader_state_reset(s_render_reset_state *state);
 
@@ -664,17 +664,17 @@ void shader_state_reset(s_render_reset_state *state);
 // @retail 0x44550
 void render_mode_draw_queue(void)
 {
-    g_4858b0 = g_467130;
-    g_4670bc = true;
-    shader_state_reset((s_render_reset_state *)g_485b48);
-    long mode = g_467130;
+    g_render_queue_drawn_mode = g_render_active_mode;
+    g_render_shader_state_dirty = true;
+    shader_state_reset((s_render_reset_state *)g_reset_storage.data);
+    long mode = g_render_active_mode;
     if (((1 << mode) & 0xbffdee) &&
-        (mode != 16 || g_48574c == 3 || g_485a75 || g_485a76))
-        render_queue_draw_stage(g_467134, g_467138, mode);
-    g_4858b0 = NONE;
+        (mode != 16 || g_frame_storage.field_14c == 3 || g_transparent_objects_rendering || g_first_person_rendering))
+        render_queue_draw_stage(g_render_active_mode_group, g_render_active_mode_sources, mode);
+    g_render_queue_drawn_mode = NONE;
 }
 
-extern real g_485b28[7];
+extern real g_material_detail_scales[7];
 
 // Picks the pass of a material for a distance and detail level and tells whether there is one.
 // @retail 0x1bf50
@@ -684,30 +684,30 @@ bool material_choose_detail_pass(long level, long tag, real distance, long *out)
     long const *tag_pointer = &tag;
     byte *groups = record_format_groups(*tag_pointer);
     long count = *(long *)groups;
-    if (g_4ba019)
+    if (g_render_view_storage.field_279)
         distance *= 2.0f;
     if (level != 5)
     {
-        real threshold = g_485b28[level] * distance;
+        real threshold = g_material_detail_scales[level] * distance;
         for (selected = 0; selected < count; ++selected)
         {
             long *reference;
-            dword kind = *(dword *)g_4e3b44[(short)*tag_pointer].unknown00;
+            dword kind = *(dword *)g_tag_instances[(short)*tag_pointer].unknown00;
             if (kind == 0x5052544d || kind == 0x70727433)
             {
                 c_record_reference_view *provider = 0;
                 switch (kind)
                 {
-                case 0x5052544d: provider = (c_record_reference_view *)&g_479874; break;
-                case 0x70727433: provider = (c_record_reference_view *)&g_479868; break;
+                case 0x5052544d: provider = (c_record_reference_view *)&g_particle_model_tag_interface; break;
+                case 0x70727433: provider = (c_record_reference_view *)&g_particle_tag_interface; break;
                 }
                 if (provider)
                     provider->initialize(*tag_pointer);
                 reference = provider->reference();
             }
             else
-                reference = *(long **)(g_4e3b44[*tag_pointer & 0xffff].bytes + 0x24);
-            byte *groups = *(byte **)(g_4e3b44[*reference & 0xffff].bytes + 0x5c);
+                reference = *(long **)(g_tag_instances[*tag_pointer & 0xffff].bytes + 0x24);
+            byte *groups = *(byte **)(g_tag_instances[*reference & 0xffff].bytes + 0x5c);
             byte *entries = *(byte **)(groups + 4);
             if (threshold >= *(real *)(entries + selected * 10 + 6))
                 break;
@@ -840,7 +840,7 @@ struct s_depth_sorted_record
 PRIVATE __forceinline byte *record_definition(long tag_index)
 {
     long index = tag_index & 0xffff;
-    return g_4e3b44[index].bytes;
+    return g_tag_instances[index].bytes;
 }
 
 /* the level word of a material definition (+0x3c) */
@@ -885,13 +885,13 @@ void render_queue_add_surface(short group, long tag, long kind, real distance, t
         if (record)
         {
             vector3f delta;
-            vector3d_from_points3d(&g_485618.position, position, &delta);
+            vector3d_from_points3d(&g_frame_storage.camera.position, position, &delta);
             record->context = context;
             record->tag = tag;
             record->type = record_definition_sort_type(definition);
             record->flags = 0;
             record->callback = callback;
-            real depth = dot3f_kij(&delta, &g_485618.forward);
+            real depth = dot3f_kij(&delta, &g_frame_storage.camera.forward);
             record->depth = 0.0f - depth;
             record->position = *position;
         }
@@ -960,27 +960,27 @@ void water_set_vertex_constants(real const *state)
 #include "visibility_slot.h"
 #include "sampler_state.h"
 struct s_shader_cache;
-extern byte *g_485a80;
-extern long g_4858b8;
+extern byte *g_render_globals_definition;
+extern long g_render_main_target_index;
 void vertex_shader_load(s_shader_cache *state, long tag, long index);
 void __stdcall vertex_shader_apply(void *state);
 void surface_select_with_viewport(short index, short element, bool use_depth);
 void render_projection_set_constants(bool scaled, real const *projection, real *output);
 dword vertex_shader_select_global_variant(long mode, dword index, long slot_index);
-point3f g_4c1b08[4];
+point3f g_water_mesh_corners[4];
 
 #pragma inline_depth(0)
 PRIVATE __forceinline void submit_quad_vertices(void)
 {
     D3DDevice_Begin(D3DPT_QUADLIST);
     D3DDevice_SetVertexDataColor(9, 0xffffffff);
-    D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, g_4c1b08[0].x, g_4c1b08[0].y, g_4c1b08[0].z, 1.0f);
+    D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, g_water_mesh_corners[0].x, g_water_mesh_corners[0].y, g_water_mesh_corners[0].z, 1.0f);
     D3DDevice_SetVertexDataColor(9, 0xffffffff);
-    D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, g_4c1b08[3].x, g_4c1b08[3].y, g_4c1b08[3].z, 1.0f);
+    D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, g_water_mesh_corners[3].x, g_water_mesh_corners[3].y, g_water_mesh_corners[3].z, 1.0f);
     D3DDevice_SetVertexDataColor(9, 0xffffffff);
-    D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, g_4c1b08[2].x, g_4c1b08[2].y, g_4c1b08[2].z, 1.0f);
+    D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, g_water_mesh_corners[2].x, g_water_mesh_corners[2].y, g_water_mesh_corners[2].z, 1.0f);
     D3DDevice_SetVertexDataColor(9, 0xffffffff);
-    D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, g_4c1b08[1].x, g_4c1b08[1].y, g_4c1b08[1].z, 1.0f);
+    D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, g_water_mesh_corners[1].x, g_water_mesh_corners[1].y, g_water_mesh_corners[1].z, 1.0f);
     D3DDevice_End();
 }
 #pragma inline_depth()
@@ -989,11 +989,11 @@ PRIVATE __forceinline void submit_quad_vertices(void)
 // @retail 0x3bf20
 long __stdcall water_draw_visibility_quad(s_slot *slot, byte *data)
 {
-    g_4670bc = true;
-    shader_state_reset((s_render_reset_state *)g_485b48);
+    g_render_shader_state_dirty = true;
+    shader_state_reset((s_render_reset_state *)g_reset_storage.data);
     vertex_shader_select_global_variant(0, 0, 2);
-    vertex_shader_apply(g_51f0f0);
-    surface_select_with_viewport((short)g_4858b8, 0, true);
+    vertex_shader_apply(g_shader_storage.data);
+    surface_select_with_viewport((short)g_render_main_target_index, 0, true);
     D3DPIXELSHADERDEF program;
     memset(&program, 0, sizeof(program));
     program.PSRGBOutputs[0] = 0xc0;
@@ -1046,7 +1046,7 @@ long __stdcall water_draw_visibility_quad(s_slot *slot, byte *data)
 
 
 #include <math.h>
-s_water_matrix g_4c1b9c;
+s_water_matrix g_water_ripple_matrix;
 
 PRIVATE __forceinline void set_bump_component(long stage, D3DTEXTURESTAGESTATETYPE component, real value)
 {
@@ -1057,13 +1057,13 @@ PRIVATE __forceinline void set_bump_component(long stage, D3DTEXTURESTAGESTATETY
 // @retail 0x3c650
 void water_set_ripple_matrices(byte const *state)
 {
-    vector3f view_forward = g_4b9dac;
+    vector3f view_forward = g_render_view_storage.camera.forward;
     double offset = *(real const *)(state + 0x8c);
     double heading = atan2((double)view_forward.i, (double)view_forward.j);
     double angle = heading + offset;
     real sine = sinf(angle);
     real cosine = cosf(angle);
-    vector3f const *axis = g_4687b0;
+    vector3f const *axis = g_real_math_up3d;
     vector3f squares;
     squares.i = axis->i * axis->i;
     squares.j = axis->j * axis->j;
@@ -1072,38 +1072,38 @@ void water_set_ripple_matrices(byte const *state)
     sine_axis.i = axis->i * sine;
     sine_axis.j = axis->j * sine;
     sine_axis.k = axis->k * sine;
-    g_4c1b9c.scale = 1.0f;
-    g_4c1b9c.forward.i = (1.0f - squares.i) * cosine + squares.i;
+    g_water_ripple_matrix.scale = 1.0f;
+    g_water_ripple_matrix.forward.i = (1.0f - squares.i) * cosine + squares.i;
     real xy = ((1.0f - cosine) * axis->i) * axis->j;
-    g_4c1b9c.left.i = xy - sine_axis.k;
-    g_4c1b9c.forward.j = xy + sine_axis.k;
-    g_4c1b9c.left.j = (1.0f - squares.j) * cosine + squares.j;
+    g_water_ripple_matrix.left.i = xy - sine_axis.k;
+    g_water_ripple_matrix.forward.j = xy + sine_axis.k;
+    g_water_ripple_matrix.left.j = (1.0f - squares.j) * cosine + squares.j;
     real xz = ((1.0f - cosine) * axis->i) * axis->k;
-    g_4c1b9c.up.i = xz + sine_axis.j;
-    g_4c1b9c.forward.k = xz - sine_axis.j;
-    g_4c1b9c.up.k = (1.0f - squares.k) * cosine + squares.k;
+    g_water_ripple_matrix.up.i = xz + sine_axis.j;
+    g_water_ripple_matrix.forward.k = xz - sine_axis.j;
+    g_water_ripple_matrix.up.k = (1.0f - squares.k) * cosine + squares.k;
     real zy = ((1.0f - cosine) * axis->k) * axis->j;
-    g_4c1b9c.up.j = zy - sine_axis.i;
-    g_4c1b9c.left.k = zy + sine_axis.i;
-    g_4c1b9c.position.x = g_4c1b9c.position.y = g_4c1b9c.position.z = 0.0f;
-    set_bump_component(1, D3DTSS_BUMPENVMAT00, *(real const *)(state + 0x68) * g_4c1b9c.forward.i);
-    set_bump_component(1, D3DTSS_BUMPENVMAT01, *(real const *)(state + 0x68) * g_4c1b9c.forward.j);
-    set_bump_component(1, D3DTSS_BUMPENVMAT10, *(real const *)(state + 0x68) * g_4c1b9c.left.i);
-    set_bump_component(1, D3DTSS_BUMPENVMAT11, *(real const *)(state + 0x68) * g_4c1b9c.left.j);
-    set_bump_component(2, D3DTSS_BUMPENVMAT00, 0.0f - *(real const *)(state + 0x6c) * g_4c1b9c.forward.i);
-    set_bump_component(2, D3DTSS_BUMPENVMAT01, 0.0f - *(real const *)(state + 0x6c) * g_4c1b9c.forward.j);
-    set_bump_component(2, D3DTSS_BUMPENVMAT10, 0.0f - *(real const *)(state + 0x6c) * g_4c1b9c.left.i);
-    set_bump_component(2, D3DTSS_BUMPENVMAT11, 0.0f - *(real const *)(state + 0x6c) * g_4c1b9c.left.j);
-    set_bump_component(3, D3DTSS_BUMPENVMAT00, *(real const *)(state + 0x70) * g_4c1b9c.forward.i);
-    set_bump_component(3, D3DTSS_BUMPENVMAT01, *(real const *)(state + 0x70) * g_4c1b9c.forward.j);
-    set_bump_component(3, D3DTSS_BUMPENVMAT10, *(real const *)(state + 0x70) * g_4c1b9c.left.i);
-    set_bump_component(3, D3DTSS_BUMPENVMAT11, *(real const *)(state + 0x70) * g_4c1b9c.left.j);
+    g_water_ripple_matrix.up.j = zy - sine_axis.i;
+    g_water_ripple_matrix.left.k = zy + sine_axis.i;
+    g_water_ripple_matrix.position.x = g_water_ripple_matrix.position.y = g_water_ripple_matrix.position.z = 0.0f;
+    set_bump_component(1, D3DTSS_BUMPENVMAT00, *(real const *)(state + 0x68) * g_water_ripple_matrix.forward.i);
+    set_bump_component(1, D3DTSS_BUMPENVMAT01, *(real const *)(state + 0x68) * g_water_ripple_matrix.forward.j);
+    set_bump_component(1, D3DTSS_BUMPENVMAT10, *(real const *)(state + 0x68) * g_water_ripple_matrix.left.i);
+    set_bump_component(1, D3DTSS_BUMPENVMAT11, *(real const *)(state + 0x68) * g_water_ripple_matrix.left.j);
+    set_bump_component(2, D3DTSS_BUMPENVMAT00, 0.0f - *(real const *)(state + 0x6c) * g_water_ripple_matrix.forward.i);
+    set_bump_component(2, D3DTSS_BUMPENVMAT01, 0.0f - *(real const *)(state + 0x6c) * g_water_ripple_matrix.forward.j);
+    set_bump_component(2, D3DTSS_BUMPENVMAT10, 0.0f - *(real const *)(state + 0x6c) * g_water_ripple_matrix.left.i);
+    set_bump_component(2, D3DTSS_BUMPENVMAT11, 0.0f - *(real const *)(state + 0x6c) * g_water_ripple_matrix.left.j);
+    set_bump_component(3, D3DTSS_BUMPENVMAT00, *(real const *)(state + 0x70) * g_water_ripple_matrix.forward.i);
+    set_bump_component(3, D3DTSS_BUMPENVMAT01, *(real const *)(state + 0x70) * g_water_ripple_matrix.forward.j);
+    set_bump_component(3, D3DTSS_BUMPENVMAT10, *(real const *)(state + 0x70) * g_water_ripple_matrix.left.i);
+    set_bump_component(3, D3DTSS_BUMPENVMAT11, *(real const *)(state + 0x70) * g_water_ripple_matrix.left.j);
 }
 
 
 
 byte render_is_widescreen();
-s_water_matrix g_4c1b68;
+s_water_matrix g_water_camera_matrix;
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
@@ -1115,78 +1115,78 @@ void water_update_transform(byte const *state)
 	if (*(real const *)(state + 0x7c) == 0.0f) return;
 	real height = *(real const *)(state + 0x84);
 	real offset = *(real const *)(state + 0xa8);
-	point3f camera = g_485618.position;
+	point3f camera = g_frame_storage.camera.position;
 	real distance = camera.z - height;
 	if (distance < 0.0f) distance = 0.0f - distance;
 	if (distance < 0.0001f) distance = 0.0001f;
 	/* retail passes the view forward vector itself (eax = 0x4b9dac) */
-	matrix4x3_from_up_and_forward(&g_4c1b68, (vector3f const *)&g_4b9dac, g_4687b0);
-	g_4c1b68.position.x = camera.x;
-	g_4c1b68.position.y = camera.y;
-	g_4c1b68.position.z = height - distance * offset;
-	g_4c1b68.scale = distance;
-	real aspect = ((real)(short)g_48564e - (real)(short)g_48564a) / ((short)g_48564c - (short)g_485648);
+	matrix4x3_from_up_and_forward(&g_water_camera_matrix, (vector3f const *)&g_render_view_storage.camera.forward, g_real_math_up3d);
+	g_water_camera_matrix.position.x = camera.x;
+	g_water_camera_matrix.position.y = camera.y;
+	g_water_camera_matrix.position.z = height - distance * offset;
+	g_water_camera_matrix.scale = distance;
+	real aspect = ((real)(short)g_frame_storage.right - (real)(short)g_frame_storage.left) / ((short)g_frame_storage.bottom - (short)g_frame_storage.top);
 	real tangent = tanf(*(real const *)(state + 0x7c) * 0.5f) * *(real const *)(state + 0x80);
 	if (render_is_widescreen())
 		aspect *= 1.5f;
-	real half_angle = MIN(g_485640 * 0.5f, 0.7806857824325562f);
+	real half_angle = MIN(g_frame_storage.camera.angle * 0.5f, 0.7806857824325562f);
 	real view_tangent = tanf(half_angle) * aspect;
 	real width_scale = MAX(view_tangent / tangent, 1.0f);
 	if (1.0f < width_scale) width_scale *= 1.13f;
 	width_scale *= distance;
-	real (*matrix)[4] = g_4c1b38;
-	matrix[0][0] = g_4c1b68.forward.i * distance;
-	matrix[0][1] = g_4c1b68.left.i * width_scale;
-	matrix[0][2] = g_4c1b68.up.i;
-	matrix[0][3] = g_4c1b68.position.x;
-	matrix[1][0] = g_4c1b68.forward.j * distance;
-	matrix[1][1] = g_4c1b68.left.j * width_scale;
-	matrix[1][2] = g_4c1b68.up.j;
-	matrix[1][3] = g_4c1b68.position.y;
-	matrix[2][0] = g_4c1b68.forward.k * distance;
-	matrix[2][1] = g_4c1b68.left.k * width_scale;
-	matrix[2][2] = g_4c1b68.up.k;
-	matrix[2][3] = g_4c1b68.position.z;
+	real (*matrix)[4] = g_material_constants_storage.matrix;
+	matrix[0][0] = g_water_camera_matrix.forward.i * distance;
+	matrix[0][1] = g_water_camera_matrix.left.i * width_scale;
+	matrix[0][2] = g_water_camera_matrix.up.i;
+	matrix[0][3] = g_water_camera_matrix.position.x;
+	matrix[1][0] = g_water_camera_matrix.forward.j * distance;
+	matrix[1][1] = g_water_camera_matrix.left.j * width_scale;
+	matrix[1][2] = g_water_camera_matrix.up.j;
+	matrix[1][3] = g_water_camera_matrix.position.y;
+	matrix[2][0] = g_water_camera_matrix.forward.k * distance;
+	matrix[2][1] = g_water_camera_matrix.left.k * width_scale;
+	matrix[2][2] = g_water_camera_matrix.up.k;
+	matrix[2][3] = g_water_camera_matrix.position.z;
 	/* the near corners, then the far ones in the same two locals; the sums below read the near corners back */
 	real corner_x = tanf(-12.0f * (*(real const *)(state + 0x7c) * 0.04f));
 	real tangent2 = tanf(*(real const *)(state + 0x7c) * 0.5f) * *(real const *)(state + 0x80);
 	real corner_y = sqrtf(corner_x * corner_x + 1.0f) * tangent2;
-	g_4c1b08[0].x = corner_x;
-	g_4c1b08[0].y = 0.0f - corner_y;
-	g_4c1b08[0].z = 0.0f;
-	g_4c1b08[1].x = corner_x;
-	g_4c1b08[1].y = corner_y;
-	g_4c1b08[1].z = 0.0f;
+	g_water_mesh_corners[0].x = corner_x;
+	g_water_mesh_corners[0].y = 0.0f - corner_y;
+	g_water_mesh_corners[0].z = 0.0f;
+	g_water_mesh_corners[1].x = corner_x;
+	g_water_mesh_corners[1].y = corner_y;
+	g_water_mesh_corners[1].z = 0.0f;
 	corner_x = *(real const *)(state + 0x88);
 	corner_y = sqrtf(corner_x * corner_x + 1.0f) * tangent2;
-	g_4c1b08[2].x = corner_x;
-	g_4c1b08[2].y = corner_y;
-	g_4c1b08[2].z = 0.0f;
-	g_4c1b08[3].x = corner_x;
-	g_4c1b08[3].y = 0.0f - corner_y;
-	g_4c1b08[3].z = 0.0f;
+	g_water_mesh_corners[2].x = corner_x;
+	g_water_mesh_corners[2].y = corner_y;
+	g_water_mesh_corners[2].z = 0.0f;
+	g_water_mesh_corners[3].x = corner_x;
+	g_water_mesh_corners[3].y = 0.0f - corner_y;
+	g_water_mesh_corners[3].z = 0.0f;
 	/* each matrix row across the four corners; retail adds the far corners' y and z terms of the middle row first */
 	point3f corners[4];
-	corners[0].x = g_4c1b38[0][0] * g_4c1b08[0].x + g_4c1b38[0][1] * g_4c1b08[0].y + g_4c1b38[0][2] * g_4c1b08[0].z + g_4c1b38[0][3];
-	corners[1].x = g_4c1b38[0][0] * g_4c1b08[1].x + g_4c1b38[0][1] * g_4c1b08[1].y + g_4c1b38[0][2] * g_4c1b08[1].z + g_4c1b38[0][3];
-	corners[2].x = g_4c1b38[0][0] * g_4c1b08[2].x + g_4c1b38[0][1] * g_4c1b08[2].y + g_4c1b38[0][2] * g_4c1b08[2].z + g_4c1b38[0][3];
-	corners[3].x = g_4c1b38[0][0] * g_4c1b08[3].x + g_4c1b38[0][1] * g_4c1b08[3].y + g_4c1b38[0][2] * g_4c1b08[3].z + g_4c1b38[0][3];
-	corners[0].y = g_4c1b38[1][0] * g_4c1b08[0].x + g_4c1b38[1][1] * g_4c1b08[0].y + g_4c1b38[1][2] * g_4c1b08[0].z + g_4c1b38[1][3];
-	corners[1].y = g_4c1b38[1][0] * g_4c1b08[1].x + g_4c1b38[1][1] * g_4c1b08[1].y + g_4c1b38[1][2] * g_4c1b08[1].z + g_4c1b38[1][3];
-	corners[2].y = g_4c1b38[1][0] * g_4c1b08[2].x + (g_4c1b38[1][1] * g_4c1b08[2].y + g_4c1b38[1][2] * g_4c1b08[2].z) + g_4c1b38[1][3];
-	corners[3].y = g_4c1b38[1][0] * g_4c1b08[3].x + (g_4c1b38[1][1] * g_4c1b08[3].y + g_4c1b38[1][2] * g_4c1b08[3].z) + g_4c1b38[1][3];
-	corners[0].z = g_4c1b38[2][0] * g_4c1b08[0].x + g_4c1b38[2][1] * g_4c1b08[0].y + g_4c1b38[2][2] * g_4c1b08[0].z + g_4c1b38[2][3];
-	corners[1].z = g_4c1b38[2][0] * g_4c1b08[1].x + g_4c1b38[2][1] * g_4c1b08[1].y + g_4c1b38[2][2] * g_4c1b08[1].z + g_4c1b38[2][3];
-	corners[2].z = g_4c1b38[2][0] * g_4c1b08[2].x + g_4c1b38[2][1] * g_4c1b08[2].y + g_4c1b38[2][2] * g_4c1b08[2].z + g_4c1b38[2][3];
-	corners[3].z = g_4c1b38[2][0] * g_4c1b08[3].x + g_4c1b38[2][1] * g_4c1b08[3].y + g_4c1b38[2][2] * g_4c1b08[3].z + g_4c1b38[2][3];
-	memcpy(g_4c1b08, corners, sizeof(corners));
+	corners[0].x = g_material_constants_storage.matrix[0][0] * g_water_mesh_corners[0].x + g_material_constants_storage.matrix[0][1] * g_water_mesh_corners[0].y + g_material_constants_storage.matrix[0][2] * g_water_mesh_corners[0].z + g_material_constants_storage.matrix[0][3];
+	corners[1].x = g_material_constants_storage.matrix[0][0] * g_water_mesh_corners[1].x + g_material_constants_storage.matrix[0][1] * g_water_mesh_corners[1].y + g_material_constants_storage.matrix[0][2] * g_water_mesh_corners[1].z + g_material_constants_storage.matrix[0][3];
+	corners[2].x = g_material_constants_storage.matrix[0][0] * g_water_mesh_corners[2].x + g_material_constants_storage.matrix[0][1] * g_water_mesh_corners[2].y + g_material_constants_storage.matrix[0][2] * g_water_mesh_corners[2].z + g_material_constants_storage.matrix[0][3];
+	corners[3].x = g_material_constants_storage.matrix[0][0] * g_water_mesh_corners[3].x + g_material_constants_storage.matrix[0][1] * g_water_mesh_corners[3].y + g_material_constants_storage.matrix[0][2] * g_water_mesh_corners[3].z + g_material_constants_storage.matrix[0][3];
+	corners[0].y = g_material_constants_storage.matrix[1][0] * g_water_mesh_corners[0].x + g_material_constants_storage.matrix[1][1] * g_water_mesh_corners[0].y + g_material_constants_storage.matrix[1][2] * g_water_mesh_corners[0].z + g_material_constants_storage.matrix[1][3];
+	corners[1].y = g_material_constants_storage.matrix[1][0] * g_water_mesh_corners[1].x + g_material_constants_storage.matrix[1][1] * g_water_mesh_corners[1].y + g_material_constants_storage.matrix[1][2] * g_water_mesh_corners[1].z + g_material_constants_storage.matrix[1][3];
+	corners[2].y = g_material_constants_storage.matrix[1][0] * g_water_mesh_corners[2].x + (g_material_constants_storage.matrix[1][1] * g_water_mesh_corners[2].y + g_material_constants_storage.matrix[1][2] * g_water_mesh_corners[2].z) + g_material_constants_storage.matrix[1][3];
+	corners[3].y = g_material_constants_storage.matrix[1][0] * g_water_mesh_corners[3].x + (g_material_constants_storage.matrix[1][1] * g_water_mesh_corners[3].y + g_material_constants_storage.matrix[1][2] * g_water_mesh_corners[3].z) + g_material_constants_storage.matrix[1][3];
+	corners[0].z = g_material_constants_storage.matrix[2][0] * g_water_mesh_corners[0].x + g_material_constants_storage.matrix[2][1] * g_water_mesh_corners[0].y + g_material_constants_storage.matrix[2][2] * g_water_mesh_corners[0].z + g_material_constants_storage.matrix[2][3];
+	corners[1].z = g_material_constants_storage.matrix[2][0] * g_water_mesh_corners[1].x + g_material_constants_storage.matrix[2][1] * g_water_mesh_corners[1].y + g_material_constants_storage.matrix[2][2] * g_water_mesh_corners[1].z + g_material_constants_storage.matrix[2][3];
+	corners[2].z = g_material_constants_storage.matrix[2][0] * g_water_mesh_corners[2].x + g_material_constants_storage.matrix[2][1] * g_water_mesh_corners[2].y + g_material_constants_storage.matrix[2][2] * g_water_mesh_corners[2].z + g_material_constants_storage.matrix[2][3];
+	corners[3].z = g_material_constants_storage.matrix[2][0] * g_water_mesh_corners[3].x + g_material_constants_storage.matrix[2][1] * g_water_mesh_corners[3].y + g_material_constants_storage.matrix[2][2] * g_water_mesh_corners[3].z + g_material_constants_storage.matrix[2][3];
+	memcpy(g_water_mesh_corners, corners, sizeof(corners));
 }
 
 
 void *visible_geometry_get_section_info(short index, bool instance);
 long vertex_shader_get_variant(long mode, dword index, long tag);
-extern byte *g_485a80;
-extern byte g_485a75, g_485a76;
+extern byte *g_render_globals_definition;
+extern byte g_transparent_objects_rendering, g_first_person_rendering;
 
 struct s_render_part_context
 {
@@ -1198,7 +1198,7 @@ struct s_render_part_context
     real values[4];
     real priority;
 };
-extern real g_4670e4;
+extern real g_render_detail_scale;
 long render_queue_choose(long index, bool first, bool second);
 
 // Queues one visible part for drawing: its material passes through 0x40e30 and, for a sorted material, a depth record.
@@ -1207,11 +1207,11 @@ void render_queue_add_visible_part(long index, long part_index, long group, byte
     s_render_part_context const *context, long material_override, bool force,
     dword and_mask, dword or_mask)
 {
-    s_visible_geometry_entry const *entry = &g_4ba138[(short)index];
+    s_visible_geometry_entry const *entry = &g_visible_geometry_entries[(short)index];
     byte const *geometry = visible_entry_geometry((short)index);
     byte const *part = *(byte **)(geometry + 4) + part_index * 0x48;
     dword handle = (((dword)weight << 16) | index) << 8 | part_index;
-    real priority = weight * context->priority * g_4670e4 * 4.0f;
+    real priority = weight * context->priority * g_render_detail_scale * 4.0f;
     long kind = *(word const *)part;
     if (kind == 0 || kind == 5 || context->material == NONE) return;
     long material = material_override;
@@ -1246,13 +1246,13 @@ void render_queue_add_visible_part(long index, long part_index, long group, byte
         if (record)
         {
             vector3f delta;
-            vector3d_from_points3d(&g_485618.position, &context->position, &delta);
+            vector3d_from_points3d(&g_frame_storage.camera.position, &context->position, &delta);
             record->tag = material;
             record->context = (void *)handle;
             record->type = record_definition_sort_type(definition);
             record->flags = 0;
             record->callback = visible_part_draw_transparent;
-            real depth = dot3f(&delta, &g_485618.forward);
+            real depth = dot3f(&delta, &g_frame_storage.camera.forward);
             record->depth = (0.0f - depth) - context->radius;
             record->position = context->position;
             record->active = context->active;
@@ -1273,7 +1273,7 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
     s_sort_record *out = (s_sort_record *)record;
     short key = handle & 0xff;
     short index = (short)(handle >> 8);
-    s_visible_geometry_entry *source = &g_4ba138[index];
+    s_visible_geometry_entry *source = &g_visible_geometry_entries[index];
     long mode = material_stage_choose_variant(tag, stage, pass, source->tag != NONE,
         (bool)((source->unknown00 >> 10) & 1));
     switch (stage)
@@ -1291,12 +1291,12 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
         break;
     case 18:
     {
-        byte *definition = g_4e3b44[tag & 0xffff].bytes;
+        byte *definition = g_tag_instances[tag & 0xffff].bytes;
         if (!(definition[0x16] & 4))
         {
             byte *groups = record_format_groups(tag);
             byte *pass_entry = *(byte **)(groups + 4) + pass * 10;
-            tag = *(long *)(g_485a80 + 0xd0);
+            tag = *(long *)(g_render_globals_definition + 0xd0);
             pass = 0;
             byte *object = *(byte **)source->unknown10;
             if (object)
@@ -1309,21 +1309,21 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
     }
     case 19:
     {
-        byte *definition = g_4e3b44[tag & 0xffff].bytes;
+        byte *definition = g_tag_instances[tag & 0xffff].bytes;
         if (!(definition[0x16] & 4))
         {
-            tag = *(long *)(g_485a80 + 0xd0);
+            tag = *(long *)(g_render_globals_definition + 0xd0);
             pass = 0;
             byte *object = *(byte **)source->unknown10;
-            if (object && g_4b9f5c != NONE && !g_4b9f88 &&
-                (g_4b9f78 > g_4b9f7c ? g_4b9f78 : g_4b9f7c) > 0.0f && object[0x76] < 0xff)
+            if (object && g_render_view_storage.view_context.field_88 != NONE && !g_render_view_storage.view_context.field_b4 &&
+                (g_render_view_storage.view_context.field_a4 > g_render_view_storage.view_context.field_a8 ? g_render_view_storage.view_context.field_a4 : g_render_view_storage.view_context.field_a8) > 0.0f && object[0x76] < 0xff)
                 mode = 0;
         }
         break;
     }
     case 16:
     {
-        bool enabled = g_4ba004 && !g_485a75 && !g_485a76;
+        bool enabled = g_render_view_storage.view_context.field_130 && !g_transparent_objects_rendering && !g_first_person_rendering;
         dword bits = source->unknown00;
         if ((bits >> 7) & 1)
         {
@@ -1356,16 +1356,16 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
         byte *section = (byte *)visible_geometry_get_section_info(index, (bool)((source->unknown00 >> 12) & 1));
         byte *geometry;
         {
-            s_visible_geometry_entry *entry = &g_4ba138[index];
+            s_visible_geometry_entry *entry = &g_visible_geometry_entries[index];
             if (entry->tag != NONE)
             {
-                byte *definition = g_4e3b44[entry->tag & 0xffff].bytes;
+                byte *definition = g_tag_instances[entry->tag & 0xffff].bytes;
                 byte *sections = *(byte **)(definition + 0x28);
                 geometry = *(byte **)(sections + ((entry->flags >> 9) & 0x1ff) * 0x5c + 0x34);
             }
             else
             {
-                byte *structure = (byte *)g_4e0348;
+                byte *structure = (byte *)g_loaded_level_section;
                 if (!(bool)((source->unknown00 >> 12) & 1))
                     geometry = *(byte **)(*(byte **)(structure + 0xa0) + ((entry->flags >> 9) & 0x1ff) * 0xb0 + 0x50);
                 else
@@ -1432,7 +1432,7 @@ bool __stdcall render_sky_reflection(real height, dword color);
 // @retail 0x3c3c0
 bool __stdcall water_render(bool render, bool clear)
 {
-    byte *structure = (byte *)g_4e0348;
+    byte *structure = (byte *)g_loaded_level_section;
     if (*(long *)(structure + 0x214) > 0)
     {
         byte *state = *(byte **)(structure + 0x218);
@@ -1442,7 +1442,7 @@ bool __stdcall water_render(bool render, bool clear)
             long tag;
             if (water_test_visibility((dword)state) && geometry_cache_block_acquire((s_geometry_block_info *)(state + 0x10), 3) && (tag = *(long *)(state + 4)) != NONE)
             {
-                s_tag_instance *instance = g_4e3b44 + (short)tag;
+                s_tag_instance *instance = g_tag_instances + (short)tag;
                 byte *material_reference;
                 switch (*(dword *)instance->unknown00)
                 {
@@ -1451,15 +1451,15 @@ bool __stdcall water_render(bool render, bool clear)
                     material_reference = (byte *)((c_record_reference_view *)particle_get_tag_interface(tag))->reference();
                     break;
                 default:
-                    material_reference = *(byte **)(g_4e3b44[tag & 0xffff].bytes + 0x24);
+                    material_reference = *(byte **)(g_tag_instances[tag & 0xffff].bytes + 0x24);
                     break;
                 }
-                byte *material = g_4e3b44[*(long *)material_reference & 0xffff].bytes;
+                byte *material = g_tag_instances[*(long *)material_reference & 0xffff].bytes;
                 byte *table = *(byte **)(material + 0x5c);
                 long first = **(word **)(table + 4) & 0x1ff;
                 long second = ((word *)(*(byte **)(table + 0xc) + 6))[first] & 0x1ff;
                 long shader_tag = *(long *)(*(byte **)(table + 0x14) + second * 10 + 4);
-                byte *shader = *(byte **)(*(byte **)(g_4e3b44[shader_tag & 0xffff].bytes + 0x20) + 4);
+                byte *shader = *(byte **)(*(byte **)(g_tag_instances[shader_tag & 0xffff].bytes + 0x20) + 4);
                 long shader_index = *(long *)(shader + 0x100);
                 dword flags = *(dword *)(shader + 0x118);
                 render = (bool)((flags >> 19) & 1);
@@ -1468,11 +1468,11 @@ bool __stdcall water_render(bool render, bool clear)
                 if (clear) render_target_clear(0x10, 0xffffff, 0.0f, 0);
                 byte *geometry = *(byte **)(state + 0xc);
                 vertex_shader_select_variant(1, 1, shader_index);
-                vertex_constants_set_transform((real const *)g_4c1b38);
+                vertex_constants_set_transform((real const *)g_material_constants_storage.matrix);
                 vertex_stream_add_buffer(*(s_stream_description const **)(geometry + 0x3c));
-                vertex_shader_apply(g_51f0f0);
-                memset(g_4c1a90, 0, 0x78);
-                shader_inputs_set_context(g_4c1a90);
+                vertex_shader_apply(g_shader_storage.data);
+                memset(g_material_shader_storage.data, 0, 0x78);
+                shader_inputs_set_context(g_material_shader_storage.data);
                 vertex_compression_set_constants(0, 0);
                 shader_pass_set(tag, 0, 3, 0, 0, 100000.0f);
                 render_projection_set_constants(false, 0, 0);
@@ -1482,13 +1482,13 @@ bool __stdcall water_render(bool render, bool clear)
             tag = *(long *)(state + 4);
             if (tag != NONE)
             {
-                byte *references = *(byte **)(g_4e3b44[tag & 0xffff].bytes + 0x24);
+                byte *references = *(byte **)(g_tag_instances[tag & 0xffff].bytes + 0x24);
                 for (long i = 0; i < *(long *)(references + 4); ++i)
                 {
                     byte *reference = *(byte **)(references + 8) + i * 12;
                     if (*(long *)reference == NONE) continue;
                     long bitmap_tag = *(long *)reference;
-                    byte *definition = g_4e3b44[bitmap_tag & 0xffff].bytes;
+                    byte *definition = g_tag_instances[bitmap_tag & 0xffff].bytes;
                     for (long j = 0; j < *(long *)(definition + 0x44); ++j)
                     {
                         byte *bitmap = *(byte **)(definition + 0x48) + j * 0x74;
@@ -1513,7 +1513,7 @@ void render_queue_add_material(short group, long tag, real distance, long level,
     long const *kind_reference = &kind;
     (void)*kind_reference;
     if (group != NONE && material_choose_detail_pass(*level_reference, tag, distance, (long *)&distance))
-        render_queue_add_source(&g_4c1a48[group], tag, *(long *)&distance, and_mask, or_mask, fill, value, context, 0);
+        render_queue_add_source(&g_render_source_storage.groups[group], tag, *(long *)&distance, and_mask, or_mask, fill, value, context, 0);
 }
 
 s_material_constants_storage g_material_constants_storage;
@@ -1612,20 +1612,20 @@ PRIVATE inline void *primitive_mask_get(s_lightmap_geometry_view *data, long ind
 void __stdcall visible_part_draw_record(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)
 {
-    byte *definition = g_4e3b44[tag & 0xffff].bytes;
+    byte *definition = g_tag_instances[tag & 0xffff].bytes;
     short part_index = (short)(packed & 0xff);
     short index = (short)(packed >> 8);
     byte value = (byte)(packed >> 24);
-    *(long *)(g_485b48 + 8) = tag;
+    *(long *)(g_reset_storage.data + 8) = tag;
     if ((mode == 18 || mode == 19) && !(definition[0x16] & 4))
     {
-        tag = *(long *)(g_485a80 + 0xd0);
+        tag = *(long *)(g_render_globals_definition + 0xd0);
         second = 0;
     }
     bool compound = (definition[0x16] & 1) != 0;
     long entry_index = index;
-    dword entry_flags = g_4ba138[entry_index].unknown00;
-    s_visible_geometry_entry *entry = &g_4ba138[entry_index];
+    dword entry_flags = g_visible_geometry_entries[entry_index].unknown00;
+    s_visible_geometry_entry *entry = &g_visible_geometry_entries[entry_index];
     bool texture_applied = false;
     if ((entry_flags & 0x4000) && mode == 16) return;
     byte *geometry = visible_entry_geometry(entry, entry_flags);
@@ -1637,7 +1637,7 @@ void __stdcall visible_part_draw_record(long tag, long first, long second, long 
     void *extra = 0;
     if (mode == 5 && entry->tag != NONE && !compound)
     {
-        byte *model = g_4e3b44[entry->tag & 0xffff].bytes;
+        byte *model = g_tag_instances[entry->tag & 0xffff].bytes;
         if (*(long *)(model + 0x74) > 0)
         {
             s_light_transfer_definition *resource = *(s_light_transfer_definition **)(model + 0x78);
@@ -1657,7 +1657,7 @@ void __stdcall visible_part_draw_record(long tag, long first, long second, long 
             {
                 if ((entry->unknown00 >> 29) != 2)
                 {
-                    s_lightmap_geometry_view *data = *(s_lightmap_geometry_view **)((byte *)g_4e0344 + 0x84);
+                    s_lightmap_geometry_view *data = *(s_lightmap_geometry_view **)((byte *)g_level_baked_lighting + 0x84);
                     mask = primitive_mask_get(data, ((entry->flags >> 18) & 0x7ff), false, ((entry->flags >> 9) & 0x1ff));
                     stream = lightmap_get_vertex_color_stream((s_primitive_definition *)data, ((entry->flags >> 18) & 0x7ff), false, ((entry->flags >> 9) & 0x1ff));
                     bitmap = NONE;
@@ -1665,7 +1665,7 @@ void __stdcall visible_part_draw_record(long tag, long first, long second, long 
             }
             else
             {
-                s_lightmap_geometry_view *data = *(s_lightmap_geometry_view **)((byte *)g_4e0344 + 0x84);
+                s_lightmap_geometry_view *data = *(s_lightmap_geometry_view **)((byte *)g_level_baked_lighting + 0x84);
                 mask = primitive_mask_get(data, ((entry->flags >> 18) & 0x7ff), true, NONE);
                 stream = lightmap_get_vertex_color_stream((s_primitive_definition *)data, ((entry->flags >> 18) & 0x7ff), true, NONE);
                 s_lightmap_bitmap_mapping *mapping = &data->group_mappings[(entry->flags >> 18) & 0x7ff];
@@ -1675,7 +1675,7 @@ void __stdcall visible_part_draw_record(long tag, long first, long second, long 
         }
         else if (entry->tag == NONE)
         {
-            s_lightmap_geometry_view *data = *(s_lightmap_geometry_view **)((byte *)g_4e0344 + 0x84);
+            s_lightmap_geometry_view *data = *(s_lightmap_geometry_view **)((byte *)g_level_baked_lighting + 0x84);
             s_lightmap_bitmap_mapping *mapping = &data->section_mappings[(entry->flags >> 9) & 0x1ff];
             texture = mapping->texture;
             bitmap = mapping->bitmap;
@@ -1685,7 +1685,7 @@ void __stdcall visible_part_draw_record(long tag, long first, long second, long 
             lightmap_palette_select(3, texture);
             texture_applied = true;
         }
-        g_485a60 = bitmap;
+        g_reset_storage.bitmap_index = bitmap;
     }
     for (short i = 0; i < *(long *)(geometry + 0x38); ++i)
         _mm_prefetch((char *)(geometry + 0x3c + i * 32), _MM_HINT_T0);
@@ -1703,7 +1703,7 @@ void __stdcall visible_part_draw_record(long tag, long first, long second, long 
         {
             long const &bitmap_tag = *(long *)(*(byte **)(references + 8) + i * 12);
             if (bitmap_tag == NONE) continue;
-            byte *bitmap_definition = g_4e3b44[bitmap_tag & 0xffff].bytes;
+            byte *bitmap_definition = g_tag_instances[bitmap_tag & 0xffff].bytes;
             for (long j = 0; j < *(long *)(bitmap_definition + 0x44); ++j)
             {
                 s_bitmap_predict_view *bitmap = (s_bitmap_predict_view *)(*(byte **)(bitmap_definition + 0x48) + j * 0x74);

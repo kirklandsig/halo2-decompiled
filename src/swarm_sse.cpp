@@ -42,7 +42,7 @@ void __stdcall swarm_update(long actor_index)
 {
 	s_swarm_leader *actor = swarm_leader_get(actor_index);
 	s_swarm *swarm = swarm_get(actor->swarm_handle);
-	if ((real)(g_510c54->game_time - swarm->last_event_time) * g_510c54->rate > 2.0f)
+	if ((real)(g_game_time_globals->game_time - swarm->last_event_time) * g_game_time_globals->rate > 2.0f)
 		swarm->event_count = 0;
 	s_ai_object_iterator iterator;
 	iterator.next_index = swarm_get(actor->swarm_handle)->first_creature_index;

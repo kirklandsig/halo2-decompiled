@@ -80,7 +80,7 @@ struct s_flock_member_initial_state
 };
 
 struct s_effect_owner;
-extern s_record_pool *g_51ecb4;
+extern s_record_pool *g_ai_flock_pool;
 void object_placement_set_defaults(void *arg_0, long arg_1, long arg_2, s_effect_owner const *arg_3);
 long __stdcall object_new_from_placement(void *arg_0);
 void __stdcall object_request_deletion(long arg_0);
@@ -121,8 +121,8 @@ long __stdcall flock_spawn_member(long arg_0)
 {
 	s_flock_object_placement local_13;
 	long flock_absolute_index = arg_0 & 0xffff;
-	s_flock_spawn_state *local_2 = &((s_flock_spawn_state *)g_51ecb4->data)[flock_absolute_index];
-	s_scenario_flock_spawn_view *definition = (s_scenario_flock_spawn_view *)g_4e0350;
+	s_flock_spawn_state *local_2 = &((s_flock_spawn_state *)g_ai_flock_pool->data)[flock_absolute_index];
+	s_scenario_flock_spawn_view *definition = (s_scenario_flock_spawn_view *)g_scenario;
 	short source_index = local_2->field_2;
 	s_flock_spawn_definition *local_3 = &definition->field_354[source_index];
 	long local_0 = NONE;
@@ -145,7 +145,7 @@ long __stdcall flock_spawn_member(long arg_0)
 		}
 		if (total_weight > 0.0f)
 		{
-			real random_fraction = _random(&g_4e7408->unknown0, NULL, 0) * (1.0f / 65535.0f);
+			real random_fraction = _random(&g_random_seeds->unknown0, NULL, 0) * (1.0f / 65535.0f);
 			real selection_weight = total_weight * random_fraction;
 			for (local_7 = 0; local_7 < local_3->field_c; local_7++)
 			{
@@ -163,7 +163,7 @@ long __stdcall flock_spawn_member(long arg_0)
 		}
 		else if (local_6 > 0)
 		{
-			short local_9 = random_index(&g_4e7408->unknown0, local_6);
+			short local_9 = random_index(&g_random_seeds->unknown0, local_6);
 			short local_10 = 0;
 			for (local_17 = 0; local_17 < local_3->field_c; local_17++)
 			{
@@ -182,7 +182,7 @@ long __stdcall flock_spawn_member(long arg_0)
 		{
 			s_flock_spawn_point *local_11 = &local_3->field_10[local_8];
 			long tag_absolute_index = local_3->field_2c & 0xffff;
-			byte *tag = g_4e3b44[tag_absolute_index].bytes;
+			byte *tag = g_tag_instances[tag_absolute_index].bytes;
 			dword tag_flags = *(dword *)(tag + 0xd4);
 			bool local_12 = !((tag_flags >> 4) & 1);
 			object_placement_set_defaults(&local_13, local_3->field_2c, NONE, NULL);
@@ -190,23 +190,23 @@ long __stdcall flock_spawn_member(long arg_0)
 			local_13.field_b6 = 0x34;
 			if (local_3->field_20 > 0.0f && local_3->field_24 > 0.0f)
 			{
-				real scale = random_real_between(&g_4e7408->unknown0, NULL, 0, local_3->field_20, local_3->field_24);
+				real scale = random_real_between(&g_random_seeds->unknown0, NULL, 0, local_3->field_20, local_3->field_24);
 				local_13.field_58 = scale;
 			}
-			local_13.field_1c.x = random_real_between(&g_4e7408->unknown0, NULL, 0, -local_11->field_14, local_11->field_14) + local_11->field_0.x;
-			local_13.field_1c.y = random_real_between(&g_4e7408->unknown0, NULL, 0, -local_11->field_14, local_11->field_14) + local_11->field_0.y;
+			local_13.field_1c.x = random_real_between(&g_random_seeds->unknown0, NULL, 0, -local_11->field_14, local_11->field_14) + local_11->field_0.x;
+			local_13.field_1c.y = random_real_between(&g_random_seeds->unknown0, NULL, 0, -local_11->field_14, local_11->field_14) + local_11->field_0.y;
 			if (local_12)
 				local_13.field_1c.z = local_11->field_0.z;
 			else
-				local_13.field_1c.z = random_real_between(&g_4e7408->unknown0, NULL, 0, -local_11->field_14, local_11->field_14) + local_11->field_0.z;
+				local_13.field_1c.z = random_real_between(&g_random_seeds->unknown0, NULL, 0, -local_11->field_14, local_11->field_14) + local_11->field_0.z;
 			real local_18 = local_11->field_c;
-			local_13.field_28 = *g_4687a8;
-			vector3f_rotate_in_place(local_18, g_4687b0, &local_13.field_28);
+			local_13.field_28 = *g_real_math_forward3d;
+			vector3f_rotate_in_place(local_18, g_real_math_up3d, &local_13.field_28);
 			local_0 = object_new_from_placement(&local_13);
 			if (local_0 != NONE)
 			{
 				long object_absolute_index = local_0 & 0xffff;
-				s_flock_object_header *header = &((s_flock_object_header *)g_4e0300->data)[object_absolute_index];
+				s_flock_object_header *header = &((s_flock_object_header *)g_object_headers->data)[object_absolute_index];
 				s_flock_object *object = header->object;
 				s_flock_member_initial_state *local_15 = (s_flock_member_initial_state *)flock_object_get_member(object);
 				if (local_15)
@@ -222,11 +222,11 @@ long __stdcall flock_spawn_member(long arg_0)
 					s_ai_wander_state *state = &local_15->field_18;
 					state->duration = NONE;
 					state->elapsed = 0;
-					state->previous = *(vector3f *)g_468788;
+					state->previous = *(vector3f *)g_real_math_origin3d;
 					flock_add_member(arg_0, local_0);
 					if (local_3->field_14 > 0)
 					{
-						short drawn_index = random_index(&g_4e7408->unknown0, (short)local_3->field_14);
+						short drawn_index = random_index(&g_random_seeds->unknown0, (short)local_3->field_14);
 						local_15->field_4 = drawn_index;
 					}
 				}

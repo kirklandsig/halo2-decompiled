@@ -3,7 +3,7 @@
    behavior types (the SSE half; actor_behavior_x87.cpp has the rest).
 
    An actor runs up to four behavior slots, one per level (s_slot,
-   slot_owner.h). g_46eeb8 holds one handler per behavior type
+   slot_owner.h). g_actor_behavior_handler_table holds one handler per behavior type
    (slot_handler.h); the stack functions here find where a behavior goes,
    replace the levels from there down, and run the current behavior's
    updates through its handler. */
@@ -23,123 +23,123 @@
 #include "actor_behavior.h"
 
 /* the handlers by behavior type (slot_handler.h) */
-extern s_slot_handler_2 g_47e120;
+extern s_slot_handler_2 g_actor_behavior_immediate_finish;
 extern s_slot_handler_1 g_actor_behavior_command_script_handler;
-extern s_slot_handler_2 g_47dfd0;
-extern s_slot_handler_2 g_47df10;
+extern s_slot_handler_2 g_actor_behavior_hold_position;
+extern s_slot_handler_2 g_actor_behavior_follow_leader;
 extern s_slot_handler_1 g_actor_behavior_wait_handler;
-extern s_slot_handler_0 g_47f7dc;
-extern s_slot_handler_2 g_47ecb8;
-extern s_slot_handler_2 g_47ee18;
-extern s_slot_handler_2 g_47ee68;
-extern s_slot_handler_2 g_47f790;
-extern s_slot_handler_1 g_47de20;
-extern s_slot_handler_2 g_47de70;
-extern s_slot_handler_2 g_47daa8;
-extern s_slot_handler_2 g_47daf8;
-extern s_slot_handler_2x g_47e898;
-extern s_slot_handler_0 g_47ddf8;
-extern s_slot_handler_0 g_47dde4;
+extern s_slot_handler_0 g_actor_behavior_smash_obstacle;
+extern s_slot_handler_2 g_actor_behavior_shoot_obstacle;
+extern s_slot_handler_2 g_actor_behavior_cover_wait;
+extern s_slot_handler_2 g_actor_behavior_support_ally;
+extern s_slot_handler_2 g_actor_behavior_flee_projectile;
+extern s_slot_handler_1 g_actor_behavior_combat;
+extern s_slot_handler_2 g_actor_behavior_ranged_attack;
+extern s_slot_handler_2 g_actor_behavior_melee;
+extern s_slot_handler_2 g_actor_behavior_leap_melee;
+extern s_slot_handler_2x g_actor_behavior_stalk;
+extern s_slot_handler_0 g_actor_behavior_infantry_grenade;
+extern s_slot_handler_0 g_actor_behavior_vehicle_grenade;
 extern s_slot_handler_2 g_actor_behavior_15_handler;
-extern s_slot_handler_0 g_47ddbc;
-extern s_slot_handler_0 g_47da7c;
-extern s_slot_handler_0 g_47da90;
-extern s_slot_handler_1x g_47e3c8;
-extern s_slot_handler_0 g_47e39c;
-extern s_slot_handler_2 g_47ed08;
-extern s_slot_handler_2 g_47e848;
-extern s_slot_handler_0 g_47e3b0;
-extern s_slot_handler_2 g_47ed58;
-extern s_slot_handler_1 g_47e5a8;
-extern s_slot_handler_2 g_47e908;
-extern s_slot_handler_2 g_47e080;
-extern s_slot_handler_2x g_47e648;
-extern s_slot_handler_2 g_47e6b8;
-extern s_slot_handler_2 g_47e5f8;
-extern s_slot_handler_0 g_47e594;
-extern s_slot_handler_1 g_47e7a8;
-extern s_slot_handler_2 g_47dc38;
-extern s_slot_handler_2 g_47dbe8;
-extern s_slot_handler_2 g_47d9e0;
-extern s_slot_handler_0 g_47de0c;
-extern s_slot_handler_0 g_47d9cc;
-extern s_slot_handler_0 g_47e768;
-extern s_slot_handler_0 g_47ddd0;
-extern s_slot_handler_0 g_47e72c;
-extern s_slot_handler_0 g_47e740;
-extern s_slot_handler_0 g_47e718;
-extern s_slot_handler_0 g_47e704;
-extern s_slot_handler_2x g_47eda8;
-extern s_slot_handler_1 g_47e4f8;
-extern s_slot_handler_0 g_47e4e0;
-extern s_slot_handler_2 g_47dec0;
-extern s_slot_handler_1 g_47dd70;
-extern s_slot_handler_0 g_47e47c;
-extern s_slot_handler_0 g_47e454;
-extern s_slot_handler_0 g_47e4a4;
-extern s_slot_handler_0 g_47e4b8;
-extern s_slot_handler_0 g_47e468;
-extern s_slot_handler_0 g_47e490;
-extern s_slot_handler_0 g_47f7f0;
-extern s_slot_handler_0 g_47e440;
-extern s_slot_handler_0 g_47e42c;
-extern s_slot_handler_1 g_47d980;
-extern s_slot_handler_2x g_47dd00;
-extern s_slot_handler_0 g_47dcd4;
-extern s_slot_handler_0 g_47dce8;
-extern s_slot_handler_0 g_47e4cc;
-extern s_slot_handler_2x_6c g_47e9d0;
-extern s_slot_handler_0 g_47e990;
-extern s_slot_handler_0 g_47e9a4;
-extern s_slot_handler_0 g_47e9b8;
-extern s_slot_handler_2 g_47eeb8;
-extern s_slot_handler_2 g_47eb08;
-extern s_slot_handler_2 g_47db98;
-extern s_slot_handler_2 g_47db48;
-extern s_slot_handler_2 g_47dc88;
-extern s_slot_handler_0 g_47e754;
-extern s_slot_handler_0 g_47e790;
-extern s_slot_handler_0 g_47e77c;
-extern s_slot_handler_2 g_47da30;
-extern s_slot_handler_2 g_47eab8;
-extern s_slot_handler_2 g_47ea68;
-extern s_slot_handler_0 g_47ea3c;
-extern s_slot_handler_0 g_47ea50;
-extern s_slot_handler_2x g_47ec48;
-extern s_slot_handler_0 g_47e97c;
-extern s_slot_handler_0 g_47e954;
-extern s_slot_handler_0 g_47e968;
-extern s_slot_handler_1 g_47e300;
-extern s_slot_handler_1 g_47e350;
-extern s_slot_handler_2 g_47e260;
-extern s_slot_handler_2 g_47e210;
-extern s_slot_handler_2 g_47e2b0;
+extern s_slot_handler_0 g_actor_behavior_squad_area_trigger;
+extern s_slot_handler_0 g_actor_behavior_lone_aggression;
+extern s_slot_handler_0 g_actor_behavior_threat_aggression;
+extern s_slot_handler_1x g_actor_behavior_joint_search;
+extern s_slot_handler_0 g_actor_behavior_inspect_trigger;
+extern s_slot_handler_2 g_actor_behavior_shoot_blocker;
+extern s_slot_handler_2 g_actor_behavior_suppressive_fire;
+extern s_slot_handler_0 g_actor_behavior_grenade_probe;
+extern s_slot_handler_2 g_actor_behavior_blocker_leap;
+extern s_slot_handler_1 g_actor_behavior_target_search;
+extern s_slot_handler_2 g_actor_behavior_inspect;
+extern s_slot_handler_2 g_actor_behavior_track_target;
+extern s_slot_handler_2x g_actor_behavior_share_sightings;
+extern s_slot_handler_2 g_actor_behavior_search_area;
+extern s_slot_handler_2 g_actor_behavior_after_search;
+extern s_slot_handler_0 g_actor_behavior_request_support;
+extern s_slot_handler_1 g_actor_behavior_cover_group;
+extern s_slot_handler_2 g_actor_behavior_cover;
+extern s_slot_handler_2 g_actor_behavior_peek;
+extern s_slot_handler_2 g_actor_behavior_avoid_threat;
+extern s_slot_handler_0 g_actor_behavior_evade_trigger;
+extern s_slot_handler_0 g_actor_behavior_dive_trigger;
+extern s_slot_handler_0 g_actor_behavior_cover_pressure;
+extern s_slot_handler_0 g_actor_behavior_crouch_trigger;
+extern s_slot_handler_0 g_actor_behavior_cover_melee;
+extern s_slot_handler_0 g_actor_behavior_cover_proximity;
+extern s_slot_handler_0 g_actor_behavior_cover_unreachable;
+extern s_slot_handler_0 g_actor_behavior_cover_outmatched;
+extern s_slot_handler_2x g_actor_behavior_cover_regroup;
+extern s_slot_handler_1 g_actor_behavior_retreat_group;
+extern s_slot_handler_0 g_actor_behavior_retreat_grenade;
+extern s_slot_handler_2 g_actor_behavior_retreat;
+extern s_slot_handler_1 g_actor_behavior_retreat_wait;
+extern s_slot_handler_0 g_actor_behavior_retreat_shield;
+extern s_slot_handler_0 g_actor_behavior_retreat_outmatched;
+extern s_slot_handler_0 g_actor_behavior_retreat_leader;
+extern s_slot_handler_0 g_actor_behavior_retreat_casualty;
+extern s_slot_handler_0 g_actor_behavior_retreat_pressure;
+extern s_slot_handler_0 g_actor_behavior_retreat_proximity;
+extern s_slot_handler_0 g_actor_behavior_aggression;
+extern s_slot_handler_0 g_actor_behavior_retreat_surprise;
+extern s_slot_handler_0 g_actor_behavior_retreat_overheat;
+extern s_slot_handler_1 g_actor_behavior_rally_group;
+extern s_slot_handler_2x g_actor_behavior_joint_rally;
+extern s_slot_handler_0 g_actor_behavior_rally_range;
+extern s_slot_handler_0 g_actor_behavior_rally_threat;
+extern s_slot_handler_0 g_actor_behavior_retreat_rally;
+extern s_slot_handler_2x_6c g_actor_behavior_vehicle_enter;
+extern s_slot_handler_0 g_actor_behavior_player_vehicle;
+extern s_slot_handler_0 g_actor_behavior_vehicle_reentry;
+extern s_slot_handler_0 g_actor_behavior_vehicle_seek;
+extern s_slot_handler_2 g_actor_behavior_vehicle_board;
+extern s_slot_handler_2 g_actor_behavior_vehicle_combat;
+extern s_slot_handler_2 g_ai_driver_pursuit_slot;
+extern s_slot_handler_2 g_actor_behavior_vehicle_ram;
+extern s_slot_handler_2 g_actor_behavior_vehicle_reposition;
+extern s_slot_handler_0 g_actor_behavior_cover_vehicle;
+extern s_slot_handler_0 g_actor_behavior_cover_rear;
+extern s_slot_handler_0 g_actor_behavior_cover_passenger;
+extern s_slot_handler_2 g_actor_behavior_driver_evasion;
+extern s_slot_handler_2 g_actor_behavior_vehicle_collect;
+extern s_slot_handler_2 g_actor_behavior_vehicle_halt;
+extern s_slot_handler_0 g_actor_behavior_vehicle_exit;
+extern s_slot_handler_0 g_actor_behavior_vehicle_escape;
+extern s_slot_handler_2x g_actor_behavior_vehicle_flip;
+extern s_slot_handler_0 g_actor_behavior_vehicle_crouch;
+extern s_slot_handler_0 g_actor_behavior_vehicle_patrol;
+extern s_slot_handler_0 g_actor_behavior_vehicle_area;
+extern s_slot_handler_1 g_actor_behavior_postcombat;
+extern s_slot_handler_1 g_actor_behavior_postcombat_allies;
+extern s_slot_handler_2 g_actor_behavior_ally_body;
+extern s_slot_handler_2 g_actor_behavior_enemy_body;
+extern s_slot_handler_2 g_actor_behavior_regroup;
 extern s_slot_handler_1 g_actor_behavior_default_handler;
-extern s_slot_handler_1 g_47e030;
-extern s_slot_handler_2 g_47eb58;
+extern s_slot_handler_1 g_actor_behavior_standby;
+extern s_slot_handler_2 g_actor_behavior_squad_area;
 extern s_slot_handler_2 g_actor_behavior_6c_handler;
-extern s_slot_handler_2 g_47e1c0;
-extern s_slot_handler_0 g_47e01c;
-extern s_slot_handler_2 g_47f808;
-extern s_slot_handler_1 g_47f958;
-extern s_slot_handler_2 g_47f8a8;
-extern s_slot_handler_2 g_47f8f8;
-extern s_slot_handler_0 g_47f944;
-extern s_slot_handler_2 g_47f858;
-extern s_slot_handler_2 g_47f9a8;
-extern s_slot_handler_1 g_47f9f8;
-extern s_slot_handler_2 g_47fa48;
-extern s_slot_handler_0 g_47fa94;
-extern s_slot_handler_2 g_47ef08;
-extern s_slot_handler_2x g_47df60;
-extern s_slot_handler_2x g_47faa8;
-extern s_slot_handler_2 g_47e7f8;
-extern s_slot_handler_2 g_47eff8;
-extern s_slot_handler_2 g_47ef58;
+extern s_slot_handler_2 g_actor_behavior_patrol;
+extern s_slot_handler_0 g_actor_behavior_never_trigger;
+extern s_slot_handler_2 g_actor_behavior_group_pause;
+extern s_slot_handler_1 g_actor_behavior_swarm_root;
+extern s_slot_handler_2 g_actor_behavior_swarm_attack;
+extern s_slot_handler_2 g_actor_behavior_swarm_hold_distance;
+extern s_slot_handler_0 g_actor_behavior_swarm_claim_body;
+extern s_slot_handler_2 g_actor_behavior_swarm_scatter;
+extern s_slot_handler_2 g_actor_behavior_release_creature;
+extern s_slot_handler_1 g_actor_behavior_group_assault;
+extern s_slot_handler_2 g_actor_behavior_taunt;
+extern s_slot_handler_0 g_actor_behavior_choose_weapon;
+extern s_slot_handler_2 g_actor_behavior_vehicle_melee;
+extern s_slot_handler_2x g_actor_behavior_formation;
+extern s_slot_handler_2x g_actor_behavior_provoke_ally;
+extern s_slot_handler_2 g_actor_behavior_impulse_reaction;
+extern s_slot_handler_2 g_actor_behavior_path_recovery;
+extern s_slot_handler_2 g_actor_behavior_deploy_weapon;
 
 #if GAME_BUILD // retail's list of this behavior's 26 children; without it the actors would never try them
 // verified at 0x46f848..0x46fa4f
-s_slot_child g_46f848[26] =
+s_slot_child g_actor_behavior_root_child_table[26] =
 {
 	{0x80, 1, NONE, {0}, 0, 0, 0},
 	{0x4, 1, NONE, {0}, 0, 0, 0},
@@ -170,7 +170,7 @@ s_slot_child g_46f848[26] =
 };
 #endif
 
-s_slot_handler_1 g_47e548 =
+s_slot_handler_1 g_actor_behavior_root =
 {
 	{
 		1, 1, NONE, -2, 0,
@@ -178,13 +178,13 @@ s_slot_handler_1 g_47e548 =
 		0, 0, 0, 0, 0, 0, 0
 	},
 #if GAME_BUILD // the list above, which the checker's build leaves out
-	actor_behavior_choose_prioritized, 26, g_46f848 // verified at 0x47e588..0x47e590
+	actor_behavior_choose_prioritized, 26, g_actor_behavior_root_child_table // verified at 0x47e588..0x47e590
 #else
 	0, 0, 0
 #endif
 };
 
-s_slot_handler_2 g_47e0d0 =
+s_slot_handler_2 g_actor_behavior_idle =
 {
 	{
 		2, 2, NONE, -2, 0,
@@ -194,44 +194,44 @@ s_slot_handler_2 g_47e0d0 =
 	0, 0, 0
 };
 
-s_slot_handler *g_46eeb8[k_slot_type_count] =
+s_slot_handler *g_actor_behavior_handler_table[k_slot_type_count] =
 {
-	NULL, &g_47e548.head, &g_47e0d0.head, &g_47e120.head,
-	&g_actor_behavior_command_script_handler.head, &g_47dfd0.head, &g_47df10.head, &g_actor_behavior_wait_handler.head,
-	(s_slot_handler *)&g_47f7dc, &g_47ecb8.head, &g_47ee18.head, &g_47ee68.head,
-	&g_47f790.head, NULL, &g_47de20.head, &g_47de70.head,
-	&g_47daa8.head, &g_47daf8.head, &g_47e898.base.head, (s_slot_handler *)&g_47ddf8,
-	(s_slot_handler *)&g_47dde4, &g_actor_behavior_15_handler.head, (s_slot_handler *)&g_47ddbc, NULL,
-	(s_slot_handler *)&g_47da7c, (s_slot_handler *)&g_47da90, NULL, &g_47e3c8.base.head,
-	(s_slot_handler *)&g_47e39c, &g_47ed08.head, &g_47e848.head, (s_slot_handler *)&g_47e3b0,
-	&g_47ed58.head, NULL, &g_47e5a8.head, &g_47e908.head,
-	&g_47e080.head, &g_47e648.base.head, &g_47e6b8.head, &g_47e5f8.head,
-	(s_slot_handler *)&g_47e594, NULL, &g_47e7a8.head, &g_47dc38.head,
-	&g_47dbe8.head, &g_47d9e0.head, (s_slot_handler *)&g_47de0c, (s_slot_handler *)&g_47d9cc,
-	(s_slot_handler *)&g_47e768, (s_slot_handler *)&g_47ddd0, (s_slot_handler *)&g_47e72c, (s_slot_handler *)&g_47e740,
-	(s_slot_handler *)&g_47e718, (s_slot_handler *)&g_47e704, &g_47eda8.base.head, NULL,
-	&g_47e4f8.head, (s_slot_handler *)&g_47e4e0, &g_47dec0.head, &g_47dd70.head,
-	(s_slot_handler *)&g_47e47c, (s_slot_handler *)&g_47e454, (s_slot_handler *)&g_47e4a4, (s_slot_handler *)&g_47e4b8,
-	(s_slot_handler *)&g_47e468, (s_slot_handler *)&g_47e490, (s_slot_handler *)&g_47f7f0, (s_slot_handler *)&g_47e440,
-	(s_slot_handler *)&g_47e42c, NULL, &g_47d980.head, &g_47dd00.base.head,
-	(s_slot_handler *)&g_47dcd4, (s_slot_handler *)&g_47dce8, (s_slot_handler *)&g_47e4cc, NULL,
-	&g_47e9d0.base.head, (s_slot_handler *)&g_47e990, (s_slot_handler *)&g_47e9a4, (s_slot_handler *)&g_47e9b8,
-	&g_47eeb8.head, &g_47eb08.head, &g_47db98.head, &g_47db48.head,
-	&g_47dc88.head, (s_slot_handler *)&g_47e754, (s_slot_handler *)&g_47e790, (s_slot_handler *)&g_47e77c,
-	&g_47da30.head, &g_47eab8.head, &g_47ea68.head, (s_slot_handler *)&g_47ea3c,
-	(s_slot_handler *)&g_47ea50, &g_47ec48.base.head, (s_slot_handler *)&g_47e97c, (s_slot_handler *)&g_47e954,
-	(s_slot_handler *)&g_47e968, NULL, &g_47e300.head, &g_47e350.head,
-	&g_47e260.head, &g_47e210.head, &g_47e2b0.head, NULL,
-	&g_actor_behavior_default_handler.head, NULL, &g_47e030.head, &g_47eb58.head,
-	&g_actor_behavior_6c_handler.head, &g_47e1c0.head, (s_slot_handler *)&g_47e01c, NULL,
-	&g_47f808.head, NULL, &g_47f958.head, &g_47f8a8.head,
-	&g_47f8f8.head, (s_slot_handler *)&g_47f944, &g_47f858.head, &g_47f9a8.head,
-	&g_47f9f8.head, &g_47fa48.head, NULL, (s_slot_handler *)&g_47fa94,
-	&g_47ef08.head, NULL, &g_47df60.base.head, &g_47faa8.base.head,
-	&g_47e7f8.head, &g_47eff8.head, &g_47ef58.head
+	NULL, &g_actor_behavior_root.head, &g_actor_behavior_idle.head, &g_actor_behavior_immediate_finish.head,
+	&g_actor_behavior_command_script_handler.head, &g_actor_behavior_hold_position.head, &g_actor_behavior_follow_leader.head, &g_actor_behavior_wait_handler.head,
+	(s_slot_handler *)&g_actor_behavior_smash_obstacle, &g_actor_behavior_shoot_obstacle.head, &g_actor_behavior_cover_wait.head, &g_actor_behavior_support_ally.head,
+	&g_actor_behavior_flee_projectile.head, NULL, &g_actor_behavior_combat.head, &g_actor_behavior_ranged_attack.head,
+	&g_actor_behavior_melee.head, &g_actor_behavior_leap_melee.head, &g_actor_behavior_stalk.base.head, (s_slot_handler *)&g_actor_behavior_infantry_grenade,
+	(s_slot_handler *)&g_actor_behavior_vehicle_grenade, &g_actor_behavior_15_handler.head, (s_slot_handler *)&g_actor_behavior_squad_area_trigger, NULL,
+	(s_slot_handler *)&g_actor_behavior_lone_aggression, (s_slot_handler *)&g_actor_behavior_threat_aggression, NULL, &g_actor_behavior_joint_search.base.head,
+	(s_slot_handler *)&g_actor_behavior_inspect_trigger, &g_actor_behavior_shoot_blocker.head, &g_actor_behavior_suppressive_fire.head, (s_slot_handler *)&g_actor_behavior_grenade_probe,
+	&g_actor_behavior_blocker_leap.head, NULL, &g_actor_behavior_target_search.head, &g_actor_behavior_inspect.head,
+	&g_actor_behavior_track_target.head, &g_actor_behavior_share_sightings.base.head, &g_actor_behavior_search_area.head, &g_actor_behavior_after_search.head,
+	(s_slot_handler *)&g_actor_behavior_request_support, NULL, &g_actor_behavior_cover_group.head, &g_actor_behavior_cover.head,
+	&g_actor_behavior_peek.head, &g_actor_behavior_avoid_threat.head, (s_slot_handler *)&g_actor_behavior_evade_trigger, (s_slot_handler *)&g_actor_behavior_dive_trigger,
+	(s_slot_handler *)&g_actor_behavior_cover_pressure, (s_slot_handler *)&g_actor_behavior_crouch_trigger, (s_slot_handler *)&g_actor_behavior_cover_melee, (s_slot_handler *)&g_actor_behavior_cover_proximity,
+	(s_slot_handler *)&g_actor_behavior_cover_unreachable, (s_slot_handler *)&g_actor_behavior_cover_outmatched, &g_actor_behavior_cover_regroup.base.head, NULL,
+	&g_actor_behavior_retreat_group.head, (s_slot_handler *)&g_actor_behavior_retreat_grenade, &g_actor_behavior_retreat.head, &g_actor_behavior_retreat_wait.head,
+	(s_slot_handler *)&g_actor_behavior_retreat_shield, (s_slot_handler *)&g_actor_behavior_retreat_outmatched, (s_slot_handler *)&g_actor_behavior_retreat_leader, (s_slot_handler *)&g_actor_behavior_retreat_casualty,
+	(s_slot_handler *)&g_actor_behavior_retreat_pressure, (s_slot_handler *)&g_actor_behavior_retreat_proximity, (s_slot_handler *)&g_actor_behavior_aggression, (s_slot_handler *)&g_actor_behavior_retreat_surprise,
+	(s_slot_handler *)&g_actor_behavior_retreat_overheat, NULL, &g_actor_behavior_rally_group.head, &g_actor_behavior_joint_rally.base.head,
+	(s_slot_handler *)&g_actor_behavior_rally_range, (s_slot_handler *)&g_actor_behavior_rally_threat, (s_slot_handler *)&g_actor_behavior_retreat_rally, NULL,
+	&g_actor_behavior_vehicle_enter.base.head, (s_slot_handler *)&g_actor_behavior_player_vehicle, (s_slot_handler *)&g_actor_behavior_vehicle_reentry, (s_slot_handler *)&g_actor_behavior_vehicle_seek,
+	&g_actor_behavior_vehicle_board.head, &g_actor_behavior_vehicle_combat.head, &g_ai_driver_pursuit_slot.head, &g_actor_behavior_vehicle_ram.head,
+	&g_actor_behavior_vehicle_reposition.head, (s_slot_handler *)&g_actor_behavior_cover_vehicle, (s_slot_handler *)&g_actor_behavior_cover_rear, (s_slot_handler *)&g_actor_behavior_cover_passenger,
+	&g_actor_behavior_driver_evasion.head, &g_actor_behavior_vehicle_collect.head, &g_actor_behavior_vehicle_halt.head, (s_slot_handler *)&g_actor_behavior_vehicle_exit,
+	(s_slot_handler *)&g_actor_behavior_vehicle_escape, &g_actor_behavior_vehicle_flip.base.head, (s_slot_handler *)&g_actor_behavior_vehicle_crouch, (s_slot_handler *)&g_actor_behavior_vehicle_patrol,
+	(s_slot_handler *)&g_actor_behavior_vehicle_area, NULL, &g_actor_behavior_postcombat.head, &g_actor_behavior_postcombat_allies.head,
+	&g_actor_behavior_ally_body.head, &g_actor_behavior_enemy_body.head, &g_actor_behavior_regroup.head, NULL,
+	&g_actor_behavior_default_handler.head, NULL, &g_actor_behavior_standby.head, &g_actor_behavior_squad_area.head,
+	&g_actor_behavior_6c_handler.head, &g_actor_behavior_patrol.head, (s_slot_handler *)&g_actor_behavior_never_trigger, NULL,
+	&g_actor_behavior_group_pause.head, NULL, &g_actor_behavior_swarm_root.head, &g_actor_behavior_swarm_attack.head,
+	&g_actor_behavior_swarm_hold_distance.head, (s_slot_handler *)&g_actor_behavior_swarm_claim_body, &g_actor_behavior_swarm_scatter.head, &g_actor_behavior_release_creature.head,
+	&g_actor_behavior_group_assault.head, &g_actor_behavior_taunt.head, NULL, (s_slot_handler *)&g_actor_behavior_choose_weapon,
+	&g_actor_behavior_vehicle_melee.head, NULL, &g_actor_behavior_formation.base.head, &g_actor_behavior_provoke_ally.base.head,
+	&g_actor_behavior_impulse_reaction.head, &g_actor_behavior_path_recovery.head, &g_actor_behavior_deploy_weapon.head
 };
 
-#define ACTOR_BEHAVIOR_OWNER(actor_index) ((s_slot_owner_entry *)(g_4f55f0->data + ((actor_index) & 0xffff) * sizeof(s_slot_owner_entry)))
+#define ACTOR_BEHAVIOR_OWNER(actor_index) ((s_slot_owner_entry *)(g_actors->data + ((actor_index) & 0xffff) * sizeof(s_slot_owner_entry)))
 
 /* the level a behavior of the given type goes to below the given level: one
    below the nearest level that holds the type's parent (or type 4), or
@@ -241,7 +241,7 @@ s_slot_handler *g_46eeb8[k_slot_type_count] =
 short actor_behavior_get_insert_level(short type, s_slot_owner_entry *owner, short level)
 {
 	short result = -1;
-	short parent_type = g_46eeb8[type]->wanted_type;
+	short parent_type = g_actor_behavior_handler_table[type]->wanted_type;
 
 	if (parent_type != -1)
 	{
@@ -271,7 +271,7 @@ done:
 bool actor_behavior_start_at_level(long actor_index, short type, s_slot *state, short level)
 {
 	s_slot_owner_entry *owner = ACTOR_BEHAVIOR_OWNER(actor_index);
-	s_slot_handler *handler = g_46eeb8[type];
+	s_slot_handler *handler = g_actor_behavior_handler_table[type];
 	bool started;
 
 	if (state)
@@ -286,7 +286,7 @@ bool actor_behavior_start_at_level(long actor_index, short type, s_slot *state, 
 		for (i = owner->current; i >= level; i--)
 		{
 			s_slot *slot = &owner->slots[i];
-			t_slot_proc stop = g_46eeb8[slot->type]->stop;
+			t_slot_proc stop = g_actor_behavior_handler_table[slot->type]->stop;
 			if (stop)
 				stop(actor_index, i < 4 ? slot : 0);
 			slot->type = -1;
@@ -309,7 +309,7 @@ bool actor_behavior_start_at_level(long actor_index, short type, s_slot *state, 
 					slot->type = type;
 				}
 				slot->state = 0;
-				slot->time = g_510c54->game_time;
+				slot->time = g_game_time_globals->game_time;
 			}
 		}
 	}
@@ -364,7 +364,7 @@ void actor_behavior_current_update44(long actor_index)
 {
 	s_slot_owner_entry *owner = ACTOR_BEHAVIOR_OWNER(actor_index);
 	s_slot *slot = &owner->slots[owner->current];
-	s_slot_handler_2 *handler = (s_slot_handler_2 *)g_46eeb8[slot->type];
+	s_slot_handler_2 *handler = (s_slot_handler_2 *)g_actor_behavior_handler_table[slot->type];
 
 	if (handler->head.kind == 2 && handler->update44)
 		handler->update44(actor_index, slot);
@@ -376,7 +376,7 @@ void actor_behavior_current_update48(long actor_index)
 {
 	s_slot_owner_entry *owner = ACTOR_BEHAVIOR_OWNER(actor_index);
 	s_slot *slot = &owner->slots[owner->current];
-	s_slot_handler_2 *handler = (s_slot_handler_2 *)g_46eeb8[slot->type];
+	s_slot_handler_2 *handler = (s_slot_handler_2 *)g_actor_behavior_handler_table[slot->type];
 
 	if (handler->head.kind == 2 && handler->update48)
 		handler->update48(actor_index, slot);
@@ -438,7 +438,7 @@ void __stdcall actor_behavior_3a_update48(long actor_index, s_slot *slot)
 	actor->unknown481 = true;
 	s_reference reference = state->reference;
 
-	if (REFERENCE_EQUAL(reference, g_470fa0))
+	if (REFERENCE_EQUAL(reference, g_firing_position_none))
 	{
 		actor_hold_position(actor_index);
 	}
@@ -451,13 +451,13 @@ void __stdcall actor_behavior_3a_update48(long actor_index, s_slot *slot)
 		}
 		else if (actor->unknown5b4 > 4 || team_is_enemy(actor->unknown024, 1))
 		{
-			if (!REFERENCE_EQUAL(actor->unknown418, g_470fa0))
+			if (!REFERENCE_EQUAL(actor->unknown418, g_firing_position_none))
 			{
 				actor_remember_firing_position(actor_index, actor->unknown418, false);
 				actor_hold_position(actor_index);
-				actor_claim_firing_position(actor_index, g_470fa0);
+				actor_claim_firing_position(actor_index, g_firing_position_none);
 			}
-			state->reference = g_470fa0;
+			state->reference = g_firing_position_none;
 			state->gave_up = true;
 		}
 	}
@@ -573,10 +573,10 @@ short __stdcall actor_behavior_6c_evaluate(long actor_index, s_slot *slot, bool 
 		actor_reset_movement_goal(actor_index);
 		state->counter++;
 	}
-	return g_46fbe8;
+	return g_actor_behavior_result_continue;
 }
 
-/* behavior 0x6c's update48: the actor looks along g_4687a8 */
+/* behavior 0x6c's update48: the actor looks along g_real_math_forward3d */
 // @retail 0x1bd1e0
 void __stdcall actor_behavior_6c_update48(long actor_index, s_slot *slot)
 {
@@ -584,7 +584,7 @@ void __stdcall actor_behavior_6c_update48(long actor_index, s_slot *slot)
 
 	actor->unknown41c = 4;
 	actor->unknown420 = 4;
-	actor->unknown424.vector = *g_4687a8;
+	actor->unknown424.vector = *g_real_math_forward3d;
 }
 
 /* behavior group 7's evaluate: it finishes when its ticks run out */
@@ -592,10 +592,10 @@ void __stdcall actor_behavior_6c_update48(long actor_index, s_slot *slot)
 short __stdcall actor_behavior_wait_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_counter_behavior_state *state = (s_counter_behavior_state *)slot;
-	short result = g_46fbe8;
+	short result = g_actor_behavior_result_continue;
 
 	if (--state->counter <= 0)
-		result = g_46fbe4;
+		result = g_actor_behavior_result_none;
 	return result;
 }
 
@@ -658,7 +658,7 @@ bool __stdcall actor_behavior_wait_start(long actor_index, s_slot *slot)
 
 		if (range && range->upper > 0.0f)
 		{
-			state->counter = (short)real_to_long(random_real_between(&g_4e7408->unknown0, __FILE__, __LINE__, range->lower, range->upper) * g_510c54->field_2_3);
+			state->counter = (short)real_to_long(random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, range->lower, range->upper) * g_game_time_globals->field_2_3);
 			if (state->counter > 0)
 			{
 				if (actor->unknown328 >= 10)
@@ -699,7 +699,7 @@ PRIVATE __forceinline void actor_walk_toward_point(long actor_index, s_path_node
 		actor_reset_movement_goal(actor_index);
 	else
 	{
-		actor_claim_firing_position(actor_index, g_470fa0);
+		actor_claim_firing_position(actor_index, g_firing_position_none);
 		if (actor->unknown4ac == 2 && actor->unknown4c8 == NONE &&
 			!(path_point_distance_squared(destination, &actor->unknown4b8) > 0.1f * 0.1f))
 		{
@@ -830,13 +830,13 @@ void __stdcall actor_behavior_15_stop(long actor_index, s_slot *slot)
 short __stdcall actor_behavior_15_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_actor_behavior_15_data *state = (s_actor_behavior_15_data *)slot;
-	short result = g_46fbe8;
+	short result = g_actor_behavior_result_continue;
 	s_actor_view *actor = actor_get(actor_index);
 	s_prop_node_view *prop;
 
 	if (!actor->unknown223)
 	{
-		result = g_46fbe4;
+		result = g_actor_behavior_result_none;
 	}
 	else
 	{
@@ -925,7 +925,7 @@ bool __stdcall actor_behavior_15_update40(long actor_index, s_slot *slot)
 				}
 			}
 			reference = firing_position_search_with_fallback(&search, actor_index, &entry, &other_actor_index, buffer, &flag);
-			if (!REFERENCE_EQUAL(reference, g_470fa0))
+			if (!REFERENCE_EQUAL(reference, g_firing_position_none))
 			{
 				actor_adopt_firing_position(actor_index, reference, other_actor_index, buffer, flag, true);
 			}

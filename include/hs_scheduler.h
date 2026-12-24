@@ -1,7 +1,7 @@
 /* HS_SCHEDULER.H: the script runtime's data: the threads that evaluate
-   scripts ("hs thread", g_4f9384), their stack frames, the syntax nodes
-   they evaluate ("script node", g_4f9394), the global values ("hs
-   globals", g_4f9380) and the scenario's script and global blocks that
+   scripts ("hs thread", g_hs_threads), their stack frames, the syntax nodes
+   they evaluate ("script node", g_hs_expression_nodes), the global values ("hs
+   globals", g_hs_global_values) and the scenario's script and global blocks that
    name them. src/hs_scheduler.cpp and src/hs_evaluation.cpp use these
    layouts; src/hs_script_execution.cpp has its own views of the same data. */
 
@@ -82,7 +82,7 @@ struct s_hs_frame
 };
 typedef char assert_hs_frame_size[(sizeof(s_hs_frame) == 0x10) ? 1 : -1];
 
-/* a script thread (g_4f9384, k_maximum_hs_threads of them) */
+/* a script thread (g_hs_threads, k_maximum_hs_threads of them) */
 struct s_hs_thread
 {
 	short salt;
@@ -99,14 +99,14 @@ struct s_hs_thread
 typedef char assert_hs_thread_size[(sizeof(s_hs_thread) == 0x418) ? 1 : -1];
 typedef char assert_hs_thread_frame[(offsetof(s_hs_thread, frame) == 0x10) ? 1 : -1];
 
-/* a syntax node of a compiled script (g_4f9394, k_maximum_hs_expression_nodes
+/* a syntax node of a compiled script (g_hs_expression_nodes, k_maximum_hs_expression_nodes
    of them, 20 bytes each) */
 struct s_hs_expression_node
 {
 	short salt;
 	union
 	{
-		short function_index;	/* a function call: the index in g_4744e0 */
+		short function_index;	/* a function call: the index in g_hs_functions_table */
 		short script_index;		/* a script call (_hs_expression_node_flag_script_call) */
 		short constant_type;	/* a primitive: the type its value has */
 	};
@@ -139,7 +139,7 @@ struct s_hs_global
 };
 typedef char assert_hs_global_size[(sizeof(s_hs_global) == 0x28) ? 1 : -1];
 
-/* the script blocks of the scenario (g_4e0350) */
+/* the script blocks of the scenario (g_scenario) */
 struct s_hs_scenario
 {
 	byte unknown000[0x1b8];
@@ -158,9 +158,9 @@ typedef char assert_hs_scenario_block_1d0[(offsetof(s_hs_scenario, block_1d0_cou
 typedef char assert_hs_scenario_expression_nodes[(offsetof(s_hs_scenario, expression_nodes) == 0x23c) ? 1 : -1];
 
 /* the runtime's data arrays (see above), and whether the threads run */
-extern s_record_pool *g_4f9384;	/* threads */
-extern s_record_pool *g_4f9380;	/* global values */
-extern s_record_pool *g_4f9394;	/* syntax nodes */
-extern bool g_4f9388;			/* the threads are set up for the map */
+extern s_record_pool *g_hs_threads;	/* threads */
+extern s_record_pool *g_hs_global_values;	/* global values */
+extern s_record_pool *g_hs_expression_nodes;	/* syntax nodes */
+extern bool g_hs_scheduler_active;			/* the threads are set up for the map */
 
 #endif

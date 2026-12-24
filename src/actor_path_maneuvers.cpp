@@ -31,8 +31,8 @@ struct s_collision_bsp_test_vector_result
     long leaf_count;
     long leaves[0x100];
 };
-extern s_slot_entry_list *g_4e0340;
-extern vector3f *g_4687bc;
+extern s_slot_entry_list *g_structure_collision_bsp;
+extern vector3f *g_real_math_down3d;
 bool collision_bsp_trace_segment(dword flags, s_slot_entry_list *bsp, s_collision_bsp_test_vector_result *result,
     real fraction, long count, byte const *mask, point3f const *origin, vector3f const *direction);
 
@@ -46,7 +46,7 @@ bool actor_can_evade_along_direction(long actor_index, point2f const *direction,
     s_actor_moving *actor = actor_moving_get(actor_index);
     if (!actor->unknown229)
     {
-        byte *structure = (byte *)g_4e0348;
+        byte *structure = (byte *)g_loaded_level_section;
         s_pathfinding_data *pathfinding = NULL;
         if (*(long *)(structure + 0xc4) > 0)
             pathfinding = *(s_pathfinding_data **)(structure + 0xc8);
@@ -72,7 +72,7 @@ bool actor_can_evade_along_direction(long actor_index, point2f const *direction,
             horizontal.j = direction->y * distance;
             horizontal.k = 0.0f;
             s_collision_bsp_test_vector_result hit;
-            s_slot_entry_list *bsp = g_4e0340;
+            s_slot_entry_list *bsp = g_structure_collision_bsp;
             if (!collision_bsp_trace_segment(0x1808c2d, bsp, &hit, FLT_MAX, 0, NULL, &origin, &horizontal))
             {
                 result = true;
@@ -80,7 +80,7 @@ bool actor_can_evade_along_direction(long actor_index, point2f const *direction,
                 if (vertical_distance < FLT_MAX)
                 {
                     point3f end = { *(real volatile *)&horizontal.i + origin.x, *(real volatile *)&horizontal.j + origin.y, horizontal.k + origin.z };
-                    vector3f down = { g_4687bc->i * vertical_distance, g_4687bc->j * vertical_distance, g_4687bc->k * vertical_distance };
+                    vector3f down = { g_real_math_down3d->i * vertical_distance, g_real_math_down3d->j * vertical_distance, g_real_math_down3d->k * vertical_distance };
                     if (!collision_bsp_trace_segment(0x1808c2d, bsp, &hit, FLT_MAX, 0, NULL, &end, &down))
                         result = false;
                 }
@@ -146,7 +146,7 @@ bool actor_choose_evasion_direction(point2f const *heading, long actor_index, re
             else
             {
                 dword value;
-                dword *seed = &g_4e7408->unknown0;
+                dword *seed = &g_random_seeds->unknown0;
                 value = *seed * 0x19660d + 0x3c6ef35f;
                 *seed = value;
                 if ((value & 0x80000000) > 0)
@@ -208,7 +208,7 @@ real actor_get_jump_launch_speed(long actor_index, bool *fast)
 	}
 	else if (*(byte *)((byte *)object + 0xaa) == 0)
 	{
-		result = *(real *)(g_4e3b44[object->tag_index & 0xffff].bytes + 0x1f8);
+		result = *(real *)(g_tag_instances[object->tag_index & 0xffff].bytes + 0x1f8);
 	}
 	return result;
 }
@@ -233,7 +233,7 @@ void actor_remember_transition_object(long actor_index, long value)
 	s_actor_moving *actor = actor_moving_get(actor_index);
 
 	actor->unknown300 = value;
-	actor->unknown304 = g_510c54->field_2_3 * 5;
+	actor->unknown304 = g_game_time_globals->field_2_3 * 5;
 }
 
 /* asks the actor's unit (unless it rides a vehicle) to play an animation,
@@ -310,7 +310,7 @@ struct heading_motion
 	point3f target;
 };
 
-extern vector3f *g_4687bc;
+extern vector3f *g_real_math_down3d;
 real vector3f_normalize_get_length(vector3f *v);
 bool unit_animation_get_current_names(long object_index, long *first, long *second);
 point3f *path_point_get_world_position(s_path_node_position const *point, point3f *out);
@@ -326,7 +326,7 @@ static inline short heading_unit_get_state(s_heading_unit *unit)
 bool actor_get_support_probe_direction(long actor_index, point3f *point, vector3f *direction)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
-	s_heading_unit *unit = ((s_heading_unit_header *)g_4e0300->data)[actor->unit_index & 0xffff].object;
+	s_heading_unit *unit = ((s_heading_unit_header *)g_object_headers->data)[actor->unit_index & 0xffff].object;
 	bool result = false;
 
 	if (unit->type == 0)
@@ -344,7 +344,7 @@ bool actor_get_support_probe_direction(long actor_index, point3f *point, vector3
 				if (position)
 				{
 					*point = *position;
-					*direction = *g_4687bc;
+					*direction = *g_real_math_down3d;
 				}
 			}
 		}
@@ -358,7 +358,7 @@ bool actor_get_support_probe_direction(long actor_index, point3f *point, vector3
 				direction->k = unit->forward.k * -1.0f;
 				result = true;
 			}
-			else if (actor->unknown264 && g_510c54->game_time < actor->unknown634)
+			else if (actor->unknown264 && g_game_time_globals->game_time < actor->unknown634)
 			{
 				path_point_get_world_position(&actor->unknown638, &motion.target);
 				direction->i = motion.target.x - actor->position.x;
@@ -446,7 +446,7 @@ bool actor_approach_perch(long actor_index, vector3f *facing, short *unknown)
 	bool result = false;
 
 	long unit_index = actor->unit_index;
-	if (!unit_animation_blocks_new_action(unit_index) && g_510c54->game_time < actor->unknown634)
+	if (!unit_animation_blocks_new_action(unit_index) && g_game_time_globals->game_time < actor->unknown634)
 	{
 		point3f target;
 		vector3f direction;
@@ -639,7 +639,7 @@ bool actor_has_reached_waypoint(long actor_index, long object_index, point3f con
 {
 	bool reached = false;
 	s_actor_view *actor = actor_get(actor_index);
-	s_object_definition const *definition = (s_object_definition const *)g_4e3b44[moving_object_get(object_index)->tag_index & 0xffff].bytes;
+	s_object_definition const *definition = (s_object_definition const *)g_tag_instances[moving_object_get(object_index)->tag_index & 0xffff].bytes;
 	s_actor_path_waypoints *path = (s_actor_path_waypoints *)((byte *)actor + 0x50c);
 	char count = actor->unknown539;
 	char index = actor->unknown53a;
@@ -763,7 +763,7 @@ static __forceinline bool actor_try_ballistic_launch(s_actor_view *actor, point3
         if (!first_type)
         {
             real base_speed = 0.0f;
-            byte *globals = (byte *)g_4e034c;
+            byte *globals = (byte *)g_globals_tag;
             if (globals && *(long *)(globals + 0xc8) > 0)
                 base_speed = *(real *)(*(byte **)(globals + 0xcc) + 0x80);
             if (base_speed * 1.2f >= chosen_speed)
@@ -784,7 +784,7 @@ static __forceinline bool actor_try_ballistic_launch(s_actor_view *actor, point3
                 {
                     facing.k = 0.0f;
                     if (normalize2d((point2f *)&facing) <= 0.0f)
-                        facing = *g_4687a8;
+                        facing = *g_real_math_forward3d;
                 }
                 *(point2f *)((byte *)actor + 0x468) = *(point2f *)&facing;
             }
@@ -829,7 +829,7 @@ bool actor_try_jump_to_point(long actor_index, signed char const *types, point3f
                         if (i <= selected_type)
                             selected_type = i;
                         real selected_speed = 0.0f;
-                        byte *globals = (byte *)g_4e034c;
+                        byte *globals = (byte *)g_globals_tag;
                         if (selected_type >= 0 && selected_type < 6 && globals && *(long *)(globals + 0xc8) > 0)
                             selected_speed = *(real *)(*(byte **)(globals + 0xcc) + 0x80 + selected_type * 4);
                         speed = selected_speed;
@@ -864,7 +864,7 @@ void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *
     byte *surface = NULL;
     vector3f movement;
     vector3f facing = *(vector3f *)(actor + 0x290);
-    movement = *g_4687a4;
+    movement = *g_real_math_zero_vector3d;
     actor[0x6d1] = false;
     point3f position = *(point3f *)(actor + 0x238);
     if (*(long *)(actor + 0x18) != NONE)
@@ -885,7 +885,7 @@ void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *
         }
         vector3f direction = *input;
         if (vector3f_normalize_get_length(&direction) == 0.0f)
-            direction = *g_4687b0;
+            direction = *g_real_math_up3d;
         if (surface)
         {
             facing = ((vector3f *)*(byte **)((byte *)pathfinding_get_current_block() + 0x2c))[*(word *)(surface + 8)];
@@ -895,7 +895,7 @@ void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *
                 facing = *(vector3f *)(actor + 0x290);
                 facing.k = 0.0f;
                 if (vector3f_normalize_get_length(&facing) == 0.0f)
-                    facing = *g_4687a8;
+                    facing = *g_real_math_forward3d;
             }
         }
         else
@@ -907,7 +907,7 @@ void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *
                 facing = *(vector3f *)(actor + 0x290);
                 facing.k = 0.0f;
                 if (vector3f_normalize_get_length(&facing) == 0.0f)
-                    facing = *g_4687a8;
+                    facing = *g_real_math_forward3d;
             }
         }
         if (actor[0x5d0])
@@ -1178,7 +1178,7 @@ bool __stdcall actor_try_obstacle_transition(long actor_index, short type, bool 
             {
                 *direction_out = direction;
                 *type_out = 0;
-                *movement_out = *g_4687a4;
+                *movement_out = *g_real_math_zero_vector3d;
                 *((bool *)actor + 0x6d2) = true;
                 *((bool *)actor + 0x6d1) = false;
                 actor->unknown5d0 = false;
@@ -1196,10 +1196,10 @@ completed:
     }
 
 failed:
-    *movement_out = *g_4687a4;
+    *movement_out = *g_real_math_zero_vector3d;
     actor = actor_get(actor_index);
     *(long *)((byte *)actor + 0x300) = object_index;
-    *(short *)((byte *)actor + 0x304) = g_510c54->field_2_3 * 5;
+    *(short *)((byte *)actor + 0x304) = g_game_time_globals->field_2_3 * 5;
 
 done:
     return result;

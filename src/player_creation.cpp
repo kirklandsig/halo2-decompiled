@@ -11,8 +11,8 @@
 
 struct s_player_creation_record;
 class c_simulation_world_state;
-extern byte g_4cf77b;
-extern byte g_4cf77a;
+extern byte g_simulation_loading_game_state;
+extern byte g_simulation_restarting;
 
 #pragma pack(push, 2)
 struct s_player_creation_record
@@ -51,9 +51,9 @@ void players_update_dead_flags();
 void __stdcall player_rejoin(long player_index, s_player_creation_record const *record)
 {
 	player_initialize_from_record(player_index, false, record);
-	++*(long *)g_4e8c20;
-	if (g_4cf770 && !g_4cf77b)
-		simulation_world_add_player((c_simulation_world_state *)g_4cf77c, player_index);
+	++*(long *)g_local_player_assignments;
+	if (g_simulation_initialized && !g_simulation_loading_game_state)
+		simulation_world_add_player((c_simulation_world_state *)g_simulation_shared_game, player_index);
 	game_engine_on_player_rejoined(player_index);
 }
 
@@ -61,16 +61,16 @@ void __stdcall player_rejoin(long player_index, s_player_creation_record const *
 // @retail 0x14bc00
 long player_create(long player_index, s_player_creation_record const *record)
 {
-	long index = record_pool_allocate_at_index(g_4e8c24, player_index);
+	long index = record_pool_allocate_at_index(g_player_records, player_index);
 	if (index != NONE)
 	{
 		player_initialize_from_record(index, true, record);
-		*(short *)(g_4e8c24->data + (index & 0xffff) * 0x21c + 0x218) = 0;
+		*(short *)(g_player_records->data + (index & 0xffff) * 0x21c + 0x218) = 0;
 		if (!*((byte const *)record + 1))
 		{
-			++*(long *)g_4e8c20;
-			if (g_4cf770 && !g_4cf77b)
-				simulation_world_add_player((c_simulation_world_state *)g_4cf77c, index);
+			++*(long *)g_local_player_assignments;
+			if (g_simulation_initialized && !g_simulation_loading_game_state)
+				simulation_world_add_player((c_simulation_world_state *)g_simulation_shared_game, index);
 			ai_player_add(index);
 			game_engine_on_player_joined(index);
 		}
@@ -100,12 +100,12 @@ static __forceinline void players_pending_creation_process(s_record_pool_iterato
 			memcpy(record.configuration, player + 0xd4, sizeof(record.configuration));
 			player_leave_game(index);
 			player_initialize_from_record(index, false, &record);
-			++*(long *)g_4e8c20;
-			if (g_4cf770 && !g_4cf77b)
-				simulation_world_add_player((c_simulation_world_state *)g_4cf77c, index);
+			++*(long *)g_local_player_assignments;
+			if (g_simulation_initialized && !g_simulation_loading_game_state)
+				simulation_world_add_player((c_simulation_world_state *)g_simulation_shared_game, index);
 			game_engine_on_player_rejoined(index);
 		}
-		if (!g_4cf77a)
+		if (!g_simulation_restarting)
 			player[2] |= 8;
 	}
 }
@@ -115,7 +115,7 @@ static __forceinline void players_pending_creation_process(s_record_pool_iterato
 void players_prepare_for_map_reset()
 {
 	s_record_pool_iterator iterator;
-	iterator.data = g_4e8c24;
+	iterator.data = g_player_records;
 	iterator.index = NONE;
 	
 	s_record_pool_iterator *iterator_reference = &iterator;
@@ -127,14 +127,14 @@ void players_prepare_for_map_reset()
 // @retail 0x14b6a0
 void players_relocate_after_bsp_load()
 {
-	byte *globals = (byte *)g_4e8c20;
+	byte *globals = (byte *)g_local_player_assignments;
 	short request = *(short *)(globals + 0xa4);
 	if (request != NONE)
 	{
 		long player_index = *(long *)(globals + 0xa8);
-		byte *scenario = (byte *)g_4e0350;
+		byte *scenario = (byte *)g_scenario;
 		byte *record = *(byte **)(scenario + 0x134) + request * 14;
-		byte *player = g_4e8c24->data + (player_index & 0xffff) * 0x21c;
+		byte *player = g_player_records->data + (player_index & 0xffff) * 0x21c;
 		if (*(short *)(record + 8) != NONE)
 		{
 			byte *markers = *(byte **)(scenario + 0x1e4);
@@ -148,17 +148,17 @@ void players_relocate_after_bsp_load()
 			offset.i = destination->x - origin->x;
 			offset.j = destination->y - origin->y;
 			offset.k = destination->z - origin->z;
-			++g_4de2fc;
-			g_4de2f8 = true;
+			++g_object_masks_storage.stamp;
+			g_object_masks_storage.active = true;
 			s_data_datum_iterator player_walk;
-			player_walk.data = g_4e8c24;
+			player_walk.data = g_player_records;
 			player_walk.index = NONE;
 			while (data_datum_iterator_next_called(&player_walk))
 			{
 				long unit = *(long *)(player_walk.datum + 0x2c);
 				if (unit != NONE)
 				{
-					byte *headers = g_4e0300->data;
+					byte *headers = g_object_headers->data;
 					long root;
 					do
 					{
@@ -168,9 +168,9 @@ void players_relocate_after_bsp_load()
 					} while (unit != NONE);
 					long slot = root & 0xffff;
 
-					if (g_4de300[slot] != g_4de2fc)
+					if (g_object_masks_storage.marks[slot] != g_object_masks_storage.stamp)
 					{
-						g_4de300[slot] = g_4de2fc;
+						g_object_masks_storage.marks[slot] = g_object_masks_storage.stamp;
 						point3f translated;
 						object_get_world_position(root, &translated);
 						translated.x += offset.i;
@@ -180,9 +180,9 @@ void players_relocate_after_bsp_load()
 					}
 				}
 			}
-			g_4de2f8 = false;
+			g_object_masks_storage.active = false;
 		}
-		if (*(long *)g_4e8c20 > 1)
+		if (*(long *)g_local_player_assignments > 1)
 		{
 			bool have_destination = false;
 			bool have_alternate = false;
@@ -221,26 +221,26 @@ void players_relocate_after_bsp_load()
 			if (have_destination)
 			{
 				s_data_datum_iterator iterator;
-				iterator.data = g_4e8c24;
+				iterator.data = g_player_records;
 				iterator.index = NONE;
 				iterator.datum_index = NONE;
 				while (data_datum_iterator_next(&iterator))
 				{
-					if (iterator.datum_index != *(long *)((byte *)g_4e8c20 + 0xa8))
+					if (iterator.datum_index != *(long *)((byte *)g_local_player_assignments + 0xa8))
 					{
-						ai_dismount_other_bsp_riders(iterator.datum_index, g_4686c4);
+						ai_dismount_other_bsp_riders(iterator.datum_index, g_scenario_loaded_structure);
 						player_relocate_on_bsp_switch(iterator.datum_index, *(long *)(player + 0x2c), &destination,
 							have_alternate ? &alternate : NULL);
 					}
 				}
 			}
 		}
-		*(short *)((byte *)g_4e8c20 + 0xa4) = NONE;
+		*(short *)((byte *)g_local_player_assignments + 0xa4) = NONE;
 	}
 	s_record_pool_iterator players;
 	byte *player;
 
-	players.data = g_4e8c24;
+	players.data = g_player_records;
 	players.index = NONE;
 	while ((player = data_iterator_next_inlined(&players)) != NULL)
 		*(short *)(player + 0x2a) = NONE;

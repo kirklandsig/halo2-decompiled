@@ -41,7 +41,7 @@ void __stdcall player_profile_set_invert_look(bool arg_0)
 	long local_1 = NONE;
 	for (long local_2 = 0; local_2 < 4; local_2++)
 	{
-		if (g_4e8c20->entries[local_2] != NONE)
+		if (g_local_player_assignments->entries[local_2] != NONE)
 		{
 			local_1 = local_2;
 			break;
@@ -49,11 +49,11 @@ void __stdcall player_profile_set_invert_look(bool arg_0)
 	}
 	if (local_1 != NONE)
 	{
-		long local_3 = g_4e8c20->entries[local_1];
-		long local_4 = ((s_player_profile_controller_view *)g_4e8c24->data)[local_3 & 0xffff].field_24;
+		long local_3 = g_local_player_assignments->entries[local_1];
+		long local_4 = ((s_player_profile_controller_view *)g_player_records->data)[local_3 & 0xffff].field_24;
 		if (local_4 != NONE)
 		{
-			s_player_slot_profile_view *local_5 = (s_player_slot_profile_view *)g_54e8e0 + local_4;
+			s_player_slot_profile_view *local_5 = (s_player_slot_profile_view *)g_player_slots + local_4;
 			long local_6;
 			if (local_5 && (local_5->field_0 & 0x10))
 			{

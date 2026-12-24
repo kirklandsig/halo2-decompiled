@@ -14,7 +14,7 @@
      floating-point control word, the async worker (async_queue_start
      0x120a90) and the game state (game_state_allocate_storage 0x123b30); the graphics
      device, the preferences and sound are left out;
-   - then, as game_start_subsystems 0x137c20 walks the subsystem table g_440dd8,
+   - then, as game_start_subsystems 0x137c20 walks the subsystem table g_game_subsystem_callback_table,
      its first 24 entries in order: the transport (transport_layer_create 0x8d690,
      which starts the native networking when the link is up), the random
      seeds, the network (network_create_subsystems 0x8d9f0: the link, its endpoints
@@ -50,17 +50,17 @@
    acceptance). A join needs what discovery does not, and the port build
    lacks one of those pieces; join mode stands in for it, says so, and the
    stand-in goes when its cause is fixed (three went that way: one for
-   five globals retail keeps inside the network configuration g_4ce040,
+   five globals retail keeps inside the network configuration g_network_tuning_configuration,
    when the game source made them the configuration's fields; one for
    eight do-nothing slots for each connection's own client, when the game
    source gave its class, c_link_connection_own_client, the eight slots of retail's table
    at 0x450d40; and one for the streams' message types, when the game
    source's network_stream_allocate 0x82150 began storing the address of
-   g_528000.collection, where it stored retail's own address of that
+   g_network_runtime_objects.collection, where it stored retail's own address of that
    object, 0x528588; join mode now checks each stream it hands out names
    the object):
    - the network's memory stage: network_memory_initialize 0x81780, the first entry
-     of the stage table g_453c00 (game_memory_switch_stage 0x18ef00 runs the table
+     of the stage table g_game_memory_stage_callback_table (game_memory_switch_stage 0x18ef00 runs the table
      when a map's stage changes), with stage 1: the link connections and
      their streams and the network heap.
    The process then ends without the game's exit-time destructors (the
@@ -125,8 +125,8 @@ long session_search_menu_next(long start);
 byte *session_search_menu_get_description(long index);
 void session_search_menu_join(long index);
 void __stdcall network_memory_initialize(long stage);
-extern c_packet_link *g_510560;
-extern bool g_4d8ba0;
+extern c_packet_link *g_network_packet_transport;
+extern bool g_network_subsystems_running;
 
 extern "C" {
 void __attribute__((cdecl)) port_link_test_sleep(int milliseconds);
@@ -136,7 +136,7 @@ int __attribute__((cdecl)) port_link_test_read(const char *path, void *data, int
 void __attribute__((cdecl)) port_link_test_exit(int status);
 int __attribute__((cdecl)) port_link_test_setting_number(const char *name, int fallback);
 }
-extern c_network_game_session *g_510574;     /* the three sessions (network_session_initialize's) */
+extern c_network_game_session *g_network_game_sessions;     /* the three sessions (network_session_initialize's) */
 
 /* Join mode's frame time: with PORT_ONLINE_TEST_JOIN_FRAME_MS
    set, both copies make one frame every that many milliseconds from the
@@ -212,11 +212,11 @@ static void stand_in_memory_stage(void)
 {
 	network_memory_initialize(1);
 	printf("%sjoin stand-in: the memory stage network_memory_initialize(1), %ld connections with the game's own clients\n",
-		who, g_4d87d0);
+		who, g_link_connection_capacity);
 }
 
 /* the streams' message types: network_stream_allocate 0x82150 stores the
-   address of g_528000.collection in each stream it hands out (active).
+   address of g_network_runtime_objects.collection in each stream it hands out (active).
    Each frame of join mode looks at the active streams; the most active at
    once and the frames that found one naming anything else (the first is
    printed) go to one check at the end of the join */
@@ -226,17 +226,17 @@ static long streams_other_frames;
 static void look_at_streams(void)
 {
 	long active = 0, other = 0;
-	for (long i = 0; i < g_4d87d0; i++)
+	for (long i = 0; i < g_link_connection_capacity; i++)
 	{
 		s_network_stream_header *stream = network_stream_get(i);
 		if (!stream->active)
 			continue;
 		active++;
-		if (stream->unknown0c != &g_528000.collection)
+		if (stream->unknown0c != &g_network_runtime_objects.collection)
 		{
 			if (!other && !streams_other_frames)
-				printf("%sstream %ld names the message types at %p, not g_528000.collection at %p\n",
-					who, i, stream->unknown0c, (void *)&g_528000.collection);
+				printf("%sstream %ld names the message types at %p, not g_network_runtime_objects.collection at %p\n",
+					who, i, stream->unknown0c, (void *)&g_network_runtime_objects.collection);
 			other++;
 		}
 	}
@@ -251,7 +251,7 @@ static void check_streams(void)
 	printf("%sthe join's streams: %ld active at most; %ld frame(s) found one naming other message types\n", who,
 		streams_active_most, streams_other_frames);
 	check(streams_active_most > 0 && streams_other_frames == 0,
-		"each stream network_stream_allocate 0x82150 hands out in the join names the message types g_528000.collection by its address");
+		"each stream network_stream_allocate 0x82150 hands out in the join names the message types g_network_runtime_objects.collection by its address");
 }
 
 static void start_up(void)
@@ -262,14 +262,14 @@ static void start_up(void)
 	async_queue_start();
 	game_state_allocate_storage();
 	for (int i = 0; i < 24; i++)
-		g_440dd8[i].field_0();
+		g_game_subsystem_callback_table[i].field_0();
 	check(g_transport_globals.initialized && g_transport_globals.started,
 		"the transport's start-up (transport_layer_create 0x8d690, transport_start_network_libraries 0x8d840) starts the native networking");
-	check(g_4d8ba0 && g_510560 != NULL, "the network's start-up (network_create_subsystems 0x8d9f0) completes, with its link");
+	check(g_network_subsystems_running && g_network_packet_transport != NULL, "the network's start-up (network_create_subsystems 0x8d9f0) completes, with its link");
 	if (join_mode)
 	{
 		stand_in_memory_stage();
-		check(g_4d87d0 == 15 && g_4d87f8 != NULL,
+		check(g_link_connection_capacity == 15 && g_network_heap_allocator != NULL,
 			"the memory stage (network_memory_initialize 0x81780, stage 1) makes 15 link connections and the network heap");
 	}
 }
@@ -278,13 +278,13 @@ static void frame(void)
 {
 	if (join_mode)
 		look_at_streams();
-	if (g_4d8ba0)
+	if (g_network_subsystems_running)
 	{
-		g_510548 = true;
-		g_51054c = GetTickCount();
-		network_link_receive(g_510560);
-		g_510548 = false;
-		g_51054c = GetTickCount();
+		g_network_time_is_fixed = true;
+		g_network_time_fixed_value = GetTickCount();
+		network_link_receive(g_network_packet_transport);
+		g_network_time_is_fixed = false;
+		g_network_time_fixed_value = GetTickCount();
 	}
 	network_update_services();
 	simulation_update();
@@ -387,7 +387,7 @@ static void join_look(join_view *view)
 {
 	for (int i = 0; i < 3; i++)
 	{
-		c_network_game_session *session = g_510574 + i;
+		c_network_game_session *session = g_network_game_sessions + i;
 		const byte *data = (const byte *)&session->value7420;
 		view[i].state = session->state;
 		view[i].connected_after = 0;
@@ -407,7 +407,7 @@ static void join_look(join_view *view)
    browser does, and checks the client ends up in the host's session */
 static void join(long index, const test_summary *hosted, const char *directory)
 {
-	s_session_state_joining_view *joining = (s_session_state_joining_view *)&g_527330.state_joining;
+	s_session_state_joining_view *joining = (s_session_state_joining_view *)&g_session_lifecycle_state.state_joining;
 	char file[1024];
 	int period = join_frame_ms();
 	path(file, directory, "joining");
@@ -441,7 +441,7 @@ static void join(long index, const test_summary *hosted, const char *directory)
 	printf("client: the join ended with %ld after %u ms (%d frames)\n", result, port_link_test_milliseconds() - start,
 		frames_made);
 	check(result == 2, "the join succeeds (the joining state's update 0x6fd10 swaps the joined session in: 2)");
-	c_network_game_session *session = (c_network_game_session *)g_527330.session_a;
+	c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.session_a;
 	check(session->state == 3 && memcmp(&session->unknown1c, &hosted->id, sizeof(hosted->id)) == 0,
 		"the client's session is the host's (its id) and live (state 3)");
 	check(session->member_count == 2 && session->current_member == 1, "with two members, the client the second");
@@ -465,7 +465,7 @@ static int client(const char *directory, bool alone)
 	check(alone || got == summary_size, "the host's summary arrives within 30 s");
 	user_interface_memory_pool_create(1);
 	session_search_menu_open(false);
-	check(g_4d8eb4.active, "the system link list starts (session_search_menu_open 0x199b33, system_link_search_start 0xb2e30)");
+	check(g_network_link_globals.system_link.active, "the system link list starts (session_search_menu_open 0x199b33, system_link_search_start 0xb2e30)");
 	long index = NONE;
 	start = port_link_test_milliseconds();
 	unsigned int limit = alone ? 4000 : 10000;
@@ -479,7 +479,7 @@ static int client(const char *directory, bool alone)
 	if (alone)
 	{
 		check(index == NONE, "with no host in reach, the list stays empty for 4 s (two queries and more)");
-		check(g_4d8eb4.unknown01[0] == 0, "and nothing changed it");
+		check(g_network_link_globals.system_link.unknown01[0] == 0, "and nothing changed it");
 	}
 	else
 	{
@@ -512,7 +512,7 @@ static int client(const char *directory, bool alone)
 		}
 	}
 	session_search_menu_close();
-	check(!g_4d8eb4.active, "the system link list stops (session_search_menu_close 0x199b45)");
+	check(!g_network_link_globals.system_link.active, "the system link list stops (session_search_menu_close 0x199b45)");
 	if (!alone)
 	{
 		path(file, directory, "done");

@@ -30,7 +30,7 @@ s_cache_tag_instance *cache_tag_instance_get(long tag_index)
 
 	if (index >= 0 && index < cache_file_globals.tags->instance_count)
 	{
-		s_cache_tag_instance *instance = &((s_cache_tag_instance *)g_4e3b44)[index];
+		s_cache_tag_instance *instance = &((s_cache_tag_instance *)g_tag_instances)[index];
 
 		if (tag_index == instance->datum_index)
 			result = instance;

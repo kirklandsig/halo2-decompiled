@@ -22,7 +22,7 @@ void marker_record_get_position_and_angle(s_marker_position_angle const *record,
 // @retail 0x11c800
 void marker_get_position_and_angle(long index, point3f *position, real *angle)
 {
-	s_marker_entry const *entry = &g_4e0350->marker_entries[index];
+	s_marker_entry const *entry = &g_scenario->marker_entries[index];
 	if (position)
 		*position = entry->position;
 	if (angle)

@@ -8,7 +8,7 @@
 #include "base_definitions.h"
 
 struct _XONLINE_ATTRIBUTE_SPEC;
-extern _XONLINE_ATTRIBUTE_SPEC const g_44050c[7];
+extern _XONLINE_ATTRIBUTE_SPEC const g_online_match_attribute_spec_table[7];
 
 /* a search parameter: an XONLINE_ATTRIBUTE holding an integer, or the null
    type for a parameter left out */

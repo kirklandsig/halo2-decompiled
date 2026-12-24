@@ -10,7 +10,7 @@ struct s_surface_key_array;
 struct c_query_transform;
 struct s_query_bounds;
 struct s_havok_tree_shape_type;
-extern s_havok_tree_shape_type g_480504;
+extern s_havok_tree_shape_type g_havok_tree_shape_type;
 struct c_shape_owner : c_shape_library_base_a
 {
 	c_havok_reference_counted *object;
@@ -19,7 +19,7 @@ struct c_shape_owner : c_shape_library_base_a
 	// Retail 0x456160. The tree queries follow the common shape interface.
 	virtual unsigned int v1(char *buffer, unsigned int size);
 	virtual void v2(char const *name);
-	virtual void *v3() { return &g_480504; }
+	virtual void *v3() { return &g_havok_tree_shape_type; }
 	virtual void v4(void *) {}
 	virtual long v5() { return 0x13; }
 	virtual float reach(__m128 const &direction) const;

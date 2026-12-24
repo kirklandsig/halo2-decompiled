@@ -27,7 +27,7 @@ struct s_bitmap_predict_view
 	long last_frame;
 };
 
-extern long g_4e6488;
+extern long g_texture_cache_frame_index;
 
 D3DTexture *texture_cache_bitmap_get_texture(s_bitmap_data *bitmap, dword flags, real bias);
 D3DTexture *texture_cache_bitmap_fetch_texture(s_bitmap_data *bitmap, dword flags, real bias);
@@ -36,7 +36,7 @@ static __forceinline void bitmap_predict_inline(s_bitmap_predict_view *bitmap, d
 {
 	D3DTexture *texture = NULL;
 
-	if (bitmap->last_frame > g_4e6488)
+	if (bitmap->last_frame > g_texture_cache_frame_index)
 	{
 		texture = bitmap->texture;
 	}

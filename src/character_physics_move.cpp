@@ -34,7 +34,7 @@ struct s_tracked_point;
 struct s_contact_dispatch_output;
 struct s_biped_physics_move;
 struct s_havok_component;
-extern real g_47f05c;
+extern real g_havok_contact_margin;
 void __stdcall character_physics_step_walker(s_shape_state *state, byte *out, s_shape_carrier_contact const *input);
 void __stdcall character_physics_compute_flight_velocity(long *ticks, s_motion_adjustment_result *out, s_motion_adjustment const *input);
 void biped_ragdoll_update_motion(byte const *input, s_biped_ragdoll_state *state, byte *output);
@@ -74,13 +74,13 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 	*(long *)out = 0;
 	*(vector3f *)(out + 0x24) = *(vector3f const *)(input + 0x100);
 	*(vector3f *)(out + 0x18) = *(vector3f const *)(input + 0xf4);
-	vector3f const *zero = g_4687a4;
+	vector3f const *zero = g_real_math_zero_vector3d;
 	*(vector3f *)(out + 0xc) = *zero;
 	vector3f &velocity = *(vector3f *)(out + 0xc);
 	*(long *)(out + 4) = 0;
 	out[8] = false;
 	out[0x54] = false;
-	*(vector3f *)(out + 0x58) = *(vector3f *)g_468788;
+	*(vector3f *)(out + 0x58) = *(vector3f *)g_real_math_origin3d;
 	*(vector3f *)(out + 0x64) = *zero;
 	if (state[1] > 0) --state[1];
 	switch (*state)
@@ -90,7 +90,7 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 	case 3: biped_ragdoll_update_motion(input, (s_biped_ragdoll_state *)(state + 0x10), out); break;
 	case 6:
 	{
-		real ticks = (real)g_510c54->field_2_3 * 0.3f;
+		real ticks = (real)g_game_time_globals->field_2_3 * 0.3f;
 		long rounded;
 		rounded = real_to_long(ticks);
 		state[1] = (byte)rounded;
@@ -118,8 +118,8 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 		{
 			/* a capsule just inside the shape, tested at the component's position */
 			shape = INPUT_SHAPE(input);
-			real margin = g_47f05c + 0.001f;
-			real radius = g_47f05c > *(real *)((byte *)shape + 0xc) - margin ? g_47f05c : *(real *)((byte *)shape + 0xc) - margin;
+			real margin = g_havok_contact_margin + 0.001f;
+			real radius = g_havok_contact_margin > *(real *)((byte *)shape + 0xc) - margin ? g_havok_contact_margin : *(real *)((byte *)shape + 0xc) - margin;
 			c_z_capsule_temp capsule((byte *)shape + 0x10, (byte *)shape + 0x20, radius);
 			transform4x3f matrix;
 			component->rigid_body_matrix_get(0, &matrix);
@@ -137,7 +137,7 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 		long object_index = *(long *)(state + 4);
 		object_change_velocities_and_wake(object_index, &velocity, NULL);
 		point3f position;
-		vector3f_add_scaled((vector3f const *)(input + 0xe8), &velocity, g_510c54->rate, (vector3f *)&position);
+		vector3f_add_scaled((vector3f const *)(input + 0xe8), &velocity, g_game_time_globals->rate, (vector3f *)&position);
 		object_index = *(long *)(state + 4);
 		object_set_placement(object_index, &position, NULL, NULL, NULL, false, true, false, false);
 		object_request_late_update(object_index);

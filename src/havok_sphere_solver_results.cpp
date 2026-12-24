@@ -29,7 +29,7 @@ __forceinline void c_havok_sphere_motion::havok_sphere_motion_replay_velocities(
 	{
 		c_havok_rotation_quaternion spin;
 		as_vector_319f70(spin.vector).set_mul(broadcast_319f70(0.5f), saved_50);
-		spin.vector = _mm_and_ps(spin.vector, *(__m128 const *)g_415120);
+		spin.vector = _mm_and_ps(spin.vector, *(__m128 const *)g_havok_motion_xyz_mask);
 		change.havok_quaternion_multiply(spin, *(c_havok_rotation_quaternion const *)&rotation);
 	}
 	rotation = _mm_add_ps(rotation, _mm_mul_ps(broadcast_319f70(length), change.vector));
@@ -47,15 +47,15 @@ __forceinline void c_havok_sphere_motion::havok_sphere_motion_replay_velocities(
 // the velocities set to the result's next two vectors, their last lanes
 // cleared; the next result is returned
 // @retail 0x31a0d0
-void const *c_havok_sphere_motion::read_state(lane_a_motion_step const *step, float scale, s_havok_sphere_solver_result const *result)
+void const *c_havok_sphere_motion::read_state(s_havok_motion_step const *step, float scale, s_havok_sphere_solver_result const *result)
 {
 	as_vector_319f70(field_40).set_mul(broadcast_319f70(scale), result->linear_velocity);
 	as_vector_319f70(field_50).set_mul(broadcast_319f70(scale), result->angular_velocity);
 	step_319f70(step);
 	field_40 = result->field_10;
 	field_50 = result->field_20;
-	as_vector_319f70(field_40).set_and(*(__m128 const *)g_415120);
-	as_vector_319f70(field_50).set_and(*(__m128 const *)g_415120);
+	as_vector_319f70(field_40).set_and(*(__m128 const *)g_havok_motion_xyz_mask);
+	as_vector_319f70(field_50).set_and(*(__m128 const *)g_havok_motion_xyz_mask);
 	return result + 1;
 }
 
@@ -74,12 +74,12 @@ void c_havok_sphere_motion::interpolate(float time, float step_length)
 // cleared, then a step with the transform's position from the quaternion;
 // the next result is returned
 // @retail 0x31a500
-void const *c_havok_scaled_sphere_motion::read_state(lane_a_motion_step const *step, float scale, s_havok_sphere_solver_result const *result)
+void const *c_havok_scaled_sphere_motion::read_state(s_havok_motion_step const *step, float scale, s_havok_sphere_solver_result const *result)
 {
 	as_vector_319f70(field_40).set_mul(broadcast_319f70(scale), result->linear_velocity);
 	as_vector_319f70(field_50).set_mul(broadcast_319f70(scale), result->angular_velocity);
-	as_vector_319f70(field_40).set_and(*(__m128 const *)g_415120);
-	as_vector_319f70(field_50).set_and(*(__m128 const *)g_415120);
+	as_vector_319f70(field_40).set_and(*(__m128 const *)g_havok_motion_xyz_mask);
+	as_vector_319f70(field_50).set_and(*(__m128 const *)g_havok_motion_xyz_mask);
 	step_2db7a0(step);
 	return result + 1;
 }

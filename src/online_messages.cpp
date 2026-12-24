@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /Gr
 /* ONLINE_MESSAGES.CPP: the Live messages: enumerating a user's messages,
    their details (task type 38), attachments (type 39) and deleting them
-   (lane D) */
+   */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -295,7 +295,7 @@ void online_message_block_set_property(s_state_block *block, long property, cons
 		XOnlineMessageSetProperty((XONLINE_MSG_HANDLE)block->unknown21c, (WORD)tag, size, value, 0);
 }
 
-extern s_loop_allocator *g_51e998;
+extern s_loop_allocator *g_ui_heap;
 
 /* loop_free (0x18e430) and user_interface_memory_pool_return_block (0x1a4826), inlined here */
 static inline void loop_free_inline(s_loop_allocator *loop, void **pointer)
@@ -323,7 +323,7 @@ static inline void loop_free_inline(s_loop_allocator *loop, void **pointer)
 
 static inline void user_interface_free_inline(void *pointer)
 {
-	loop_free_inline(g_51e998, &pointer);
+	loop_free_inline(g_ui_heap, &pointer);
 }
 
 /* frees a message block (allocated from the user interface's pool) */
@@ -349,7 +349,7 @@ struct s_message_team_identity
 };
 #pragma pack(pop)
 
-/* a view of the player slots (g_54e8e0, 0xc70 bytes each) */
+/* a view of the player slots (g_player_slots, 0xc70 bytes each) */
 struct s_message_player_slot
 {
 	byte unknown000[0x4e0];
@@ -399,8 +399,8 @@ void online_task_screen_dispose_task(c_online_task_screen *screen);
    inlined here */
 static inline void friend_request_clear(void)
 {
-	g_global_4acf62.friend_request.valid = false;
-	memset(&g_global_4acf62.friend_request.request, 0, sizeof(g_global_4acf62.friend_request.request));
+	g_online_player_data.friend_request.valid = false;
+	memset(&g_online_player_data.friend_request.request, 0, sizeof(g_online_player_data.friend_request.request));
 }
 
 static inline void online_task_screen_finish_inline(c_online_task_screen *screen)
@@ -411,7 +411,7 @@ static inline void online_task_screen_finish_inline(c_online_task_screen *screen
 
 static inline s_message_player_slot *message_player_slots(void)
 {
-	return (s_message_player_slot *)g_54e8e0;
+	return (s_message_player_slot *)g_player_slots;
 }
 
 /* the message's context: the sender's team for a team recruit */
@@ -495,9 +495,9 @@ static inline s_long_pair *network_session_interface_get_data_4999_inline(void)
 	s_long_pair *result = 0;
 	c_network_game_session *session = 0;
 
-	if (g_527330.initialized)
+	if (g_session_lifecycle_state.initialized)
 	{
-		c_network_game_session *session_a = (c_network_game_session *)g_527330.session_a;
+		c_network_game_session *session_a = (c_network_game_session *)g_session_lifecycle_state.session_a;
 		long state = session_a->state;
 		if (state && state > 2 && state <= 8)
 			session = session_a;
@@ -510,9 +510,9 @@ static inline s_long_pair *network_session_interface_get_data_4999_inline(void)
 static inline c_network_game_session *message_network_session_get_live(void)
 {
 	c_network_game_session *result = 0;
-	if (g_527330.initialized)
+	if (g_session_lifecycle_state.initialized)
 	{
-		c_network_game_session *session = (c_network_game_session *)g_527330.session_a;
+		c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.session_a;
 		long state = session->state;
 		if (state && state > 2 && state <= 8)
 			result = session;
@@ -552,9 +552,9 @@ PRIVATE __forceinline s_long_pair *online_message_get_session_id(c_network_game_
 PRIVATE __forceinline s_long_pair *online_message_get_current_session_id(void)
 {
  s_long_pair *local_0 = 0;
- if (g_527330.initialized)
+ if (g_session_lifecycle_state.initialized)
  {
-  c_network_game_session *local_1 = (c_network_game_session *)g_527330.session_a;
+  c_network_game_session *local_1 = (c_network_game_session *)g_session_lifecycle_state.session_a;
   long local_2 = local_1->state;
   if (local_2) local_0 = online_message_get_session_id(local_1, local_2);
  }

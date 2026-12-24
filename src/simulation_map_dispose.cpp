@@ -5,7 +5,7 @@
    Retail built it without LTCG: the watcher copy (`mov edx, eax`) is taken
    from the global's second load before the observer slot's address is
    formed (`add eax, 8`), and the clears store immediate zeros. That is what
-   VC gives when the two loads of g_4cf780 are merged only after code
+   VC gives when the two loads of g_simulation_session_tracker are merged only after code
    generation, as for a global outside the LTCG image; with /GL the loads merge
    first, the slot's address folds into the stores and a zero register takes
    their place (55 bytes against 73, in src/simulation_world_and_updates.cpp). */
@@ -14,7 +14,7 @@
 #include "globals.h"
 #include "simulation_view_records.h"
 
-extern bool g_4ed39c;
+extern bool g_main_map_restart_in_progress;
 void game_results_finish_incomplete(void);
 void __stdcall simulation_world_dispose(c_simulation_world_state *world);
 
@@ -22,10 +22,10 @@ void __stdcall simulation_world_dispose(c_simulation_world_state *world);
 // @retail 0x67f60
 void simulation_leave_map(void)
 {
-	if (!g_4ed39c)
+	if (!g_main_map_restart_in_progress)
 	{
-		s_simulation_world_owner *watcher = (s_simulation_world_owner *)g_4cf780;
-		byte **link = (byte **)((s_simulation_world_owner *)g_4cf780)->unknown08;
+		s_simulation_world_owner *watcher = (s_simulation_world_owner *)g_simulation_session_tracker;
+		byte **link = (byte **)((s_simulation_world_owner *)g_simulation_session_tracker)->unknown08;
 		if (*link)
 		{
 			*(long *)(*link + 0x80) = 0;
@@ -33,7 +33,7 @@ void simulation_leave_map(void)
 		}
 		watcher->session = 0;
 		watcher->world = 0;
-		simulation_world_dispose((c_simulation_world_state *)g_4cf77c);
+		simulation_world_dispose((c_simulation_world_state *)g_simulation_shared_game);
 		game_results_finish_incomplete();
 	}
 }

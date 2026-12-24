@@ -9,5 +9,5 @@
 // @retail 0x16efb0
 void camera_observer_initialize(void)
 {
-	g_510c70 = (long *)game_state_reserve_block("unknown", "unknown", 0x14);
+	g_camera_observer_saved_clusters = (long *)game_state_reserve_block("unknown", "unknown", 0x14);
 }

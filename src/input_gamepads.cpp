@@ -26,13 +26,13 @@ enum
 	k_analog_button_press_margin = 0x40
 };
 
-XINPUT_FEEDBACK g_4e60a0[k_maximum_gamepads];
-s_input_globals g_4e61b8;
+XINPUT_FEEDBACK g_input_gamepad_feedback[k_maximum_gamepads];
+s_input_globals g_input_globals;
 
 /* which byte of XINPUT_GAMEPAD::bAnalogButtons each analog button reads, and
    the XINPUT_GAMEPAD::wButtons bit of each digital button */
-extern byte const g_440c38[k_gamepad_analog_button_count] = { 0, 1, 2, 3, 4, 5, 6, 7 };
-extern byte const g_440c40[k_gamepad_button_count] = { 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80 };
+extern byte const g_input_analog_button_index_table[k_gamepad_analog_button_count] = { 0, 1, 2, 3, 4, 5, 6, 7 };
+extern byte const g_input_digital_button_mask_table[k_gamepad_button_count] = { 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80 };
 
 void input_on_gamepad_change(dword device_changes);
 
@@ -50,12 +50,12 @@ bool input_open_devices(void)
 	};
 
 	XInitDevices(sizeof(device_types) / sizeof(device_types[0]), device_types);
-	memset(&g_4e61b8, 0, sizeof(g_4e61b8));
-	g_4e61b8.memory_units |= 1;
-	g_4e61b8.initialized = true;
+	memset(&g_input_globals, 0, sizeof(g_input_globals));
+	g_input_globals.memory_units |= 1;
+	g_input_globals.initialized = true;
 	input_update_all();
 
-	return g_4e61b8.initialized;
+	return g_input_globals.initialized;
 }
 
 // Closes all open gamepads.
@@ -64,10 +64,10 @@ void input_close_all(void)
 {
 	for (short i = 0; i < k_maximum_gamepads; i++)
 	{
-		if (g_4e61b8.gamepads[i])
+		if (g_input_globals.gamepads[i])
 		{
-			XInputClose(g_4e61b8.gamepads[i]);
-			g_4e61b8.gamepads[i] = NULL;
+			XInputClose(g_input_globals.gamepads[i]);
+			g_input_globals.gamepads[i] = NULL;
 		}
 	}
 }
@@ -87,25 +87,25 @@ void input_update_device_changes(void)
 		{
 			dword mask = 1 << i;
 
-			if ((removals & mask) && g_4e61b8.gamepads[i])
+			if ((removals & mask) && g_input_globals.gamepads[i])
 			{
-				XInputClose(g_4e61b8.gamepads[i]);
-				g_4e61b8.gamepads[i] = NULL;
+				XInputClose(g_input_globals.gamepads[i]);
+				g_input_globals.gamepads[i] = NULL;
 			}
 			if (insertions & mask)
 			{
-				g_4e61b8.gamepad_types[i] = 0;
-				g_4e61b8.gamepads[i] = XInputOpen(XDEVICE_TYPE_GAMEPAD, i, XDEVICE_NO_SLOT, NULL);
-				if (g_4e61b8.gamepads[i])
+				g_input_globals.gamepad_types[i] = 0;
+				g_input_globals.gamepads[i] = XInputOpen(XDEVICE_TYPE_GAMEPAD, i, XDEVICE_NO_SLOT, NULL);
+				if (g_input_globals.gamepads[i])
 				{
 					XINPUT_CAPABILITIES capabilities;
 
-					if (XInputGetCapabilities(g_4e61b8.gamepads[i], &capabilities) == ERROR_SUCCESS)
+					if (XInputGetCapabilities(g_input_globals.gamepads[i], &capabilities) == ERROR_SUCCESS)
 					{
 						if (capabilities.SubType == XINPUT_DEVSUBTYPE_GC_GAMEPAD)
-							g_4e61b8.gamepad_types[i] = 1;
+							g_input_globals.gamepad_types[i] = 1;
 						else if (capabilities.SubType == XINPUT_DEVSUBTYPE_GC_GAMEPAD_ALT)
-							g_4e61b8.gamepad_types[i] = 2;
+							g_input_globals.gamepad_types[i] = 2;
 					}
 				}
 			}
@@ -130,7 +130,7 @@ void input_update_device_changes(void)
 	}
 
 	if (XGetDeviceChanges(XDEVICE_TYPE_MEMORY_UNIT, &memory_unit_insertions, &memory_unit_removals))
-		g_4e61b8.memory_unit_change_time = GetTickCount();
+		g_input_globals.memory_unit_change_time = GetTickCount();
 
 	input_on_gamepad_change(device_changes);
 }
@@ -155,10 +155,10 @@ void input_read_gamepads(long milliseconds)
 	{
 		XINPUT_STATE state;
 
-		if (!g_4e61b8.gamepads[i] || !SUCCEEDED(XInputGetState(g_4e61b8.gamepads[i], &state)))
+		if (!g_input_globals.gamepads[i] || !SUCCEEDED(XInputGetState(g_input_globals.gamepads[i], &state)))
 			continue;
 
-		s_input_controller_sample *gamepad = &g_4e61b8.gamepad_states[i];
+		s_input_controller_sample *gamepad = &g_input_globals.gamepad_states[i];
 		short j;
 
 		for (j = 0; j < k_gamepad_analog_button_count; j++)
@@ -166,7 +166,7 @@ void input_read_gamepads(long milliseconds)
 			bool down = gamepad->analog_buttons[j] > gamepad->analog_button_thresholds[j];
 			byte threshold;
 
-			gamepad->analog_buttons[j] = state.Gamepad.bAnalogButtons[g_440c38[j]];
+			gamepad->analog_buttons[j] = state.Gamepad.bAnalogButtons[g_input_analog_button_index_table[j]];
 			gamepad->analog_button_frames_down[j] = down ? MIN(gamepad->analog_button_frames_down[j] + 1, 0xff) : 0;
 			gamepad->analog_button_msec_down[j] = down ? MIN(gamepad->analog_button_msec_down[j] + milliseconds, 0xffff) : 0;
 
@@ -189,7 +189,7 @@ void input_read_gamepads(long milliseconds)
 
 		for (j = 0; j < k_gamepad_button_count; j++)
 		{
-			bool down = (word)(g_440c40[j] & state.Gamepad.wButtons) > 0;
+			bool down = (word)(g_input_digital_button_mask_table[j] & state.Gamepad.wButtons) > 0;
 
 			gamepad->button_frames_down[j] = down ? MIN(gamepad->button_frames_down[j] + 1, 0xff) : 0;
 			gamepad->button_msec_down[j] = down ? MIN(gamepad->button_msec_down[j] + milliseconds, 0xffff) : 0;
@@ -206,23 +206,23 @@ void input_read_gamepads(long milliseconds)
 // @retail 0x124ee0
 void input_send_rumble(void)
 {
-	bool stopped = g_4e61b8.feedback_suppressed || g_4e61b8.suppressed;
+	bool stopped = g_input_globals.feedback_suppressed || g_input_globals.suppressed;
 
-	if (!g_4e6948 || !g_4e6948->flag1120 || g_510c54->active && g_510c54->unknown01)
+	if (!g_current_game_options || !g_current_game_options->flag1120 || g_game_time_globals->active && g_game_time_globals->unknown01)
 		stopped = true;
 
-	XINPUT_FEEDBACK *feedback = g_4e60a0;
+	XINPUT_FEEDBACK *feedback = g_input_gamepad_feedback;
 
 	for (short i = 0; i < k_maximum_gamepads; i++, feedback++)
 	{
-		if (!g_4e61b8.gamepads[i])
+		if (!g_input_globals.gamepads[i])
 			continue;
 
 		if (feedback->Header.dwStatus == ERROR_SUCCESS)
 		{
-			feedback->Rumble.wLeftMotorSpeed = stopped ? 0 : g_4e61b8.rumble[i].left;
-			feedback->Rumble.wRightMotorSpeed = stopped ? 0 : g_4e61b8.rumble[i].right;
-			XInputSetState(g_4e61b8.gamepads[i], feedback);
+			feedback->Rumble.wLeftMotorSpeed = stopped ? 0 : g_input_globals.rumble[i].left;
+			feedback->Rumble.wRightMotorSpeed = stopped ? 0 : g_input_globals.rumble[i].right;
+			XInputSetState(g_input_globals.gamepads[i], feedback);
 		}
 		else if (feedback->Header.dwStatus != ERROR_IO_PENDING)
 		{
@@ -235,15 +235,15 @@ void input_send_rumble(void)
 // @retail 0x124950
 void input_update_all(void)
 {
-	if (!g_4e61b8.initialized)
+	if (!g_input_globals.initialized)
 		return;
 
 	dword time = GetTickCount();
-	long elapsed = time - g_4e61b8.update_time;
+	long elapsed = time - g_input_globals.update_time;
 	long milliseconds = PIN(elapsed, 0, k_maximum_update_milliseconds);
 
-	g_4e61b8.suppressed = false;
-	g_4e61b8.update_time = time;
+	g_input_globals.suppressed = false;
+	g_input_globals.update_time = time;
 	input_update_device_changes();
 	input_read_gamepads(milliseconds);
 	input_send_rumble();
@@ -255,12 +255,12 @@ s_input_controller_sample const *input_current_buttons_and_sticks(short gamepad_
 {
 	s_input_controller_sample const *result = NULL;
 
-	if (g_4e61b8.gamepads[gamepad_index])
+	if (g_input_globals.gamepads[gamepad_index])
 	{
-		if (g_4e61b8.suppressed)
-			result = &g_4e61b8.suppressed_gamepad_state;
+		if (g_input_globals.suppressed)
+			result = &g_input_globals.suppressed_gamepad_state;
 		else
-			result = &g_4e61b8.gamepad_states[gamepad_index];
+			result = &g_input_globals.gamepad_states[gamepad_index];
 	}
 	return result;
 }
@@ -269,8 +269,8 @@ s_input_controller_sample const *input_current_buttons_and_sticks(short gamepad_
 // @retail 0x1249d0
 long input_get_gamepad_type(short gamepad_index)
 {
-	if (g_4e61b8.gamepads[gamepad_index])
-		return g_4e61b8.gamepad_types[gamepad_index];
+	if (g_input_globals.gamepads[gamepad_index])
+		return g_input_globals.gamepad_types[gamepad_index];
 	return 0;
 }
 
@@ -280,10 +280,10 @@ bool memory_unit_get_drive_letter(long memory_unit, char *drive_letter)
 {
 	dword mask = 1 << memory_unit;
 
-	if (g_4e61b8.memory_units & mask)
+	if (g_input_globals.memory_units & mask)
 	{
 		if (memory_unit)
-			*drive_letter = g_4e61b8.memory_unit_drive_letters[memory_unit - 1];
+			*drive_letter = g_input_globals.memory_unit_drive_letters[memory_unit - 1];
 		else
 			*drive_letter = 'u';
 	}
@@ -291,7 +291,7 @@ bool memory_unit_get_drive_letter(long memory_unit, char *drive_letter)
 	{
 		*drive_letter = 0;
 	}
-	return (g_4e61b8.memory_units & mask) ? true : false;
+	return (g_input_globals.memory_units & mask) ? true : false;
 }
 
 // Sets the speeds of the two rumble motors of a gamepad, or 0 when its player turned vibration off.
@@ -300,17 +300,17 @@ void input_set_gamepad_rumble(short gamepad_index, word left, word right)
 {
 	bool enabled = true;
 
-	if (TEST_FIELD_BIT(g_54e8e0[gamepad_index].flag4))
-		enabled = !TEST_FIELD_BIT(g_54e8e0[gamepad_index].settings.vibration_disabled);
+	if (TEST_FIELD_BIT(g_player_slots[gamepad_index].flag4))
+		enabled = !TEST_FIELD_BIT(g_player_slots[gamepad_index].settings.vibration_disabled);
 
 	if (enabled)
 	{
-		g_4e61b8.rumble[gamepad_index].left = left;
-		g_4e61b8.rumble[gamepad_index].right = right;
+		g_input_globals.rumble[gamepad_index].left = left;
+		g_input_globals.rumble[gamepad_index].right = right;
 	}
 	else
 	{
-		g_4e61b8.rumble[gamepad_index].left = 0;
-		g_4e61b8.rumble[gamepad_index].right = 0;
+		g_input_globals.rumble[gamepad_index].left = 0;
+		g_input_globals.rumble[gamepad_index].right = 0;
 	}
 }

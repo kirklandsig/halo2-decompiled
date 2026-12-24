@@ -12,7 +12,7 @@
 bool xuid_equal(XUID const *a, XUID const *b, bool compare_guest_number);
 
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-dword g_54d5b8;
+dword g_window_manager_time_ms;
 #endif
 
 
@@ -160,21 +160,21 @@ bool c_widget::widget_has_overlying_window()
 	switch (screen->v20())
 	{
 	case 3:
-		result = window_manager_channel_window_in_use(1, index) || g_54d598.window_0.current || g_54d598.window_0.next ||
+		result = window_manager_channel_window_in_use(1, index) || g_window_manager.window_0.current || g_window_manager.window_0.next ||
 			window_manager_channel_window_in_use(2, 4);
 		break;
 	case 5:
 	case 6:
-		result = window_manager_channel_window_in_use(1, index) || g_54d598.window_0.current || g_54d598.window_0.next ||
+		result = window_manager_channel_window_in_use(1, index) || g_window_manager.window_0.current || g_window_manager.window_0.next ||
 			window_manager_channel_window_in_use(3, index) || window_manager_channel_window_in_use(4, index) ||
 			window_manager_channel_window_in_use(2, 4);
 		break;
 	case 4:
-		result = window_manager_channel_window_in_use(1, index) || g_54d598.window_0.current || g_54d598.window_0.next ||
+		result = window_manager_channel_window_in_use(1, index) || g_window_manager.window_0.current || g_window_manager.window_0.next ||
 			window_manager_channel_window_in_use(3, index) || window_manager_channel_window_in_use(2, 4);
 		break;
 	case 2:
-		result = window_manager_channel_window_in_use(1, index) || g_54d598.window_0.current || g_54d598.window_0.next;
+		result = window_manager_channel_window_in_use(1, index) || g_window_manager.window_0.current || g_window_manager.window_0.next;
 		break;
 	case 1:
 		result = window_manager_channel_window_in_use(0, index);
@@ -296,7 +296,7 @@ void c_ui_item_list::v4(long a)
 		return;
 	}
 	long tag_index = placement->tag_index;
-	s_sprite_tag *tag = (s_sprite_tag *)g_4e3b44[tag_index & 0xffff].flags;
+	s_sprite_tag *tag = (s_sprite_tag *)g_tag_instances[tag_index & 0xffff].flags;
 	real scale = get_depth();
 	get_bounds((s_widget_bounds *)&bounds.a);
 	if (tag_index == NONE)

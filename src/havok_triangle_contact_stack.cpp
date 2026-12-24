@@ -11,7 +11,7 @@
 // the area is too small
 inline void *stack_allocate_2faeb0(long size)
 {
-	c_havok_memory_allocator *memory = g_memory_2d88a0;
+	c_havok_memory_allocator *memory = g_havok_block_allocator;
 	long free = memory->stack_free;
 	if (size > free)
 	{
@@ -39,7 +39,7 @@ struct s_havok_triangle_contact_array
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_triangle_contact_slot), 0x12);
+			g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_triangle_contact_slot), 0x12);
 		}
 	}
 };
@@ -68,7 +68,7 @@ s_havok_triangle_contact_stack::s_havok_triangle_contact_stack(long capacity)
 // @retail 0x2faf50
 s_havok_triangle_contact_stack::~s_havok_triangle_contact_stack()
 {
-	g_memory_2d88a0->release_stack(stack_block, (stack_capacity * sizeof(s_havok_triangle_contact_slot) + 15) & ~15);
+	g_havok_block_allocator->release_stack(stack_block, (stack_capacity * sizeof(s_havok_triangle_contact_slot) + 15) & ~15);
 }
 
 // the query with the first side replaced by the child of the shape that wraps

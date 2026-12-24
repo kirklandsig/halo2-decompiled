@@ -10,9 +10,9 @@
 dword network_session_manager_current_state(void)
 {
 	dword result = 0;
-	if (g_527330.initialized)
+	if (g_session_lifecycle_state.initialized)
 	{
-		result = g_527330.state;
+		result = g_session_lifecycle_state.state;
 	}
 	return result;
 }

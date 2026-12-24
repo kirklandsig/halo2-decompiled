@@ -220,7 +220,7 @@ void c_profile_selection_list_base::v24()
 		long j;
 		for (j = 0; j < 16; ++j)
 		{
-			if (index == indices[j] && index != g_54e5d0.profile_index)
+			if (index == indices[j] && index != g_profile_edit_state.profile_index)
 			{
 				indices[j] = NONE;
 				break;
@@ -243,8 +243,8 @@ void c_profile_selection_list_base::v24()
 				s_profile_list_cached_entry *entry = entries + j;
 				entry->index = index;
 				s_player_profile_settings *settings = (s_player_profile_settings *)((byte *)entry + 4);
-				if (index == g_54e5d0.profile_index)
-					*settings = g_54e5d0.settings;
+				if (index == g_profile_edit_state.profile_index)
+					*settings = g_profile_edit_state.settings;
 				else if (!player_profile_load(index, settings))
 				{
 					memset(settings, 0, sizeof(*settings));
@@ -320,7 +320,7 @@ void profile_list_rebuild(void *arg_0)
 	list_assign_initial_records((c_widget *)local_0);
 }
 
-extern long g_470a60;
+extern long g_profile_pending_delete_index;
 bool transport_is_started();
 void global_preferences_set_profile_name(long arg_0, wchar_t const *arg_1);
 bool __stdcall online_find_automatic_signin_user(long arg_0, XONLINE_USER *arg_1, char const *arg_2);
@@ -404,7 +404,7 @@ void c_profile_selection_list_base::profile_list_on_selection(s_controller_refer
 			}
 			else
 			{
-				g_470a60 = local_0->index;
+				g_profile_pending_delete_index = local_0->index;
 				field_8a = true;
 				dialog_choice_show(1, 0x77, 4, 1 << (*arg_0)->controller_index, dialog_callback_delete_unreadable_profile, 0, 0);
 			}

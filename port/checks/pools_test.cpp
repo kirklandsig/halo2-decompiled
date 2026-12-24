@@ -38,7 +38,7 @@ extern "C" char *__cdecl port_checks_test_console(long *size);
    the cache's address in (pools_test_state.cpp), and the game's own way of
    giving a pool up (src/record_pool_dispose.cpp) */
 extern dword g_animation_cache_memory;
-extern byte *g_54d584;
+extern byte *g_font_cache_pixel_buffer;
 /* the game's heap of blocks (src/loop_allocator.cpp), and what the game does
    round one, a level and the decals' vertices (pools_test_state.cpp) */
 bool loop_allocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line);
@@ -71,7 +71,7 @@ static void __stdcall no_module(dword flags)
 {
 	(void)flags;
 }
-game_module_proc g_46e320[30] = {
+game_module_proc g_game_state_module_callback_table[30] = {
 	no_module, no_module, no_module, no_module, no_module, no_module, no_module, no_module, no_module, no_module,
 	no_module, no_module, no_module, no_module, no_module, no_module, no_module, no_module, no_module, no_module,
 	no_module, no_module, no_module, no_module, no_module, no_module, no_module, no_module, no_module, no_module,
@@ -118,8 +118,8 @@ static c_state_allocator state_allocator;
 static c_host_allocator host_allocator;
 static c_pages_allocator pages_allocator;
 static c_data_allocator no_allocator;
-c_data_allocator *g_46875c = &no_allocator;
-c_data_allocator *g_468758 = &no_allocator;
+c_data_allocator *g_memory_noop_allocator = &no_allocator;
+c_data_allocator *g_memory_virtual_allocator = &no_allocator;
 
 static void __stdcall block_gone(long block_index)
 {
@@ -238,7 +238,7 @@ static long small_cache_case(const char *name, char *state)
 		block_gone, block_busy, 0, &pages_allocator);
 	byte *piece = font ? (byte *)VirtualAlloc(NULL, 0x200, 0x101000, PAGE_READWRITE) : (byte *)state + 0x1000, *entry;
 
-	g_54d584 = piece;
+	g_font_cache_pixel_buffer = piece;
 	port_checks_test_decals = cache;
 	port_checks_test_decal_piece = piece;
 	handle = physical_memory_allocator_reserve(cache, ENTRY_BYTES, 1);
@@ -282,7 +282,7 @@ static long heap_case(const char *name, char *state)
 	if (!piece)
 		return -5;
 	if (objects)
-		g_4e0300 = data_new("object", 8, 12, 0, &state_allocator);
+		g_object_headers = data_new("object", 8, 12, 0, &state_allocator);
 	else
 		XPhysicalProtect(piece, size, PAGE_READWRITE);
 	loop_allocator_initialize(heap, 0x800, objects ? "objects" : "ui memory pool", NULL);
@@ -297,9 +297,9 @@ static long heap_case(const char *name, char *state)
 	}
 	if (objects)
 	{
-		record_pool_activate(g_4e0300);
-		object = record_pool_allocate(g_4e0300);
-		((void **)(g_4e0300->data + (object & 0xffff) * 12))[2] = block[1];
+		record_pool_activate(g_object_headers);
+		object = record_pool_allocate(g_object_headers);
+		((void **)(g_object_headers->data + (object & 0xffff) * 12))[2] = block[1];
 	}
 	if (strcmp(name, "heap-past") == 0)
 		return port_checks_test_read((byte *)block[0] + ENTRY_BYTES + 4);

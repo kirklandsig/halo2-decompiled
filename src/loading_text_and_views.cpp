@@ -118,15 +118,14 @@ struct s_render_camera_source
 	byte field_38[0x1c];
 };
 
-extern vector3f *g_4687bc;
+extern vector3f *g_real_math_down3d;
 struct s_display_setup
 {
     byte flag;
     short_rect_pair rects;
 };
-extern s_display_setup g_unknown_485a88;
-#define g_485a8a (g_unknown_485a88.rects)
-extern long g_4e64a0;
+extern s_display_setup g_render_display_setup;
+extern long g_geometry_cache_wait_frame_count;
 
 long window_manager_away_from_main_menu(void);
 void split_screen_choose_grid(long arg_0, long arg_1, s_grid_pair *arg_2);
@@ -151,12 +150,12 @@ void render_view_initialize(long arg_0, long arg_1, long arg_2, s_render_view_se
 	if (!arg_0)
 	{
 		s_render_camera_source const *local_4 = arg_6;
-		if (g_4e6948 && g_4e6948->flag1120 && g_4e6948->state == 3 && (byte)window_manager_away_from_main_menu())
+		if (g_current_game_options && g_current_game_options->flag1120 && g_current_game_options->state == 3 && (byte)window_manager_away_from_main_menu())
 		{
 			local_0 = *arg_6;
-			local_0.field_0 = *g_468788;
-			local_0.field_20 = *g_4687bc;
-			local_0.field_2c = *g_4687a8;
+			local_0.field_0 = *g_real_math_origin3d;
+			local_0.field_20 = *g_real_math_down3d;
+			local_0.field_2c = *g_real_math_forward3d;
 			local_4 = &local_0;
 		}
 		split_screen_choose_grid(arg_4, arg_5, &local_1);
@@ -165,15 +164,15 @@ void render_view_initialize(long arg_0, long arg_1, long arg_2, s_render_view_se
 			(s_view_grid_point *)&local_2, &arg_3->field_b0, &arg_3->field_b8);
 		view_camera_from_placement((s_view_camera_fields *)arg_3->field_80, (s_camera_placement *)local_4, (s_view_grid_size *)&local_2, (s_view_grid_size *)&local_1);
 		render_set_split_screen_detail(arg_4);
-		if (g_4e64a0 <= 0)
-			g_4e6098 = false;
-		else if (g_4e6098)
+		if (g_geometry_cache_wait_frame_count <= 0)
+			g_game_state_loaded_from_profile = false;
+		else if (g_game_state_loaded_from_profile)
 			cluster_predict_visible_resources(*(short const *)((byte const *)arg_6 + 0x10));
 	}
 	else
 	{
-		arg_3->field_b0 = g_485a8a.a;
-		arg_3->field_b8 = g_485a8a.b;
+		arg_3->field_b0 = g_render_display_setup.rects.a;
+		arg_3->field_b8 = g_render_display_setup.rects.b;
 		view_camera_from_placement((s_view_camera_fields *)arg_3->field_80, (s_camera_placement *)arg_6, 0, 0);
 	}
 	memcpy(arg_3->field_c, arg_3->field_80, sizeof(arg_3->field_c));

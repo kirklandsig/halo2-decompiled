@@ -40,10 +40,10 @@ void light_build_projection_constants(
 		shape1 = &source->shape1;
 
 	bool special = ((0x20 & flags->flags)) && (0x40000 & flags->flags);
-	point3f v1 = special ? g_4b9da0 : source->v2c;
-	vector3f v2 = special ? g_4b9dac : camera->v28;
-	vector3f v3 = special ? g_4b9dac : (shape1 ? shape1->v4 : camera->v28);
-	vector3f v4 = special ? g_4b9db8 : camera->v34;
+	point3f v1 = special ? g_render_view_storage.camera.position : source->v2c;
+	vector3f v2 = special ? g_render_view_storage.camera.forward : camera->v28;
+	vector3f v3 = special ? g_render_view_storage.camera.forward : (shape1 ? shape1->v4 : camera->v28);
+	vector3f v4 = special ? g_render_view_storage.camera.up : camera->v34;
 	vector3f w;
 
 	if (special)
@@ -51,8 +51,8 @@ void light_build_projection_constants(
 		vector3f c;
 		cross3f_staged(&v4, &v2, &c);
 		/* retail 0x498a7-0x498d7 keeps x * 5.6 + y on the x87 stack up to fsin (no float rounding of the sum) */
-		real s1 = sinf(g_4b9da0.x * 5.6f + g_4b9da0.y);
-		real s0 = (real)((sin(g_4b9da0.x * 8.2f) * sin(g_4b9da0.x) * cos(g_4b9da0.y * 7.8f) + cos(g_4b9da0.y * 7.75f)) * 0.5f);
+		real s1 = sinf(g_render_view_storage.camera.position.x * 5.6f + g_render_view_storage.camera.position.y);
+		real s0 = (real)((sin(g_render_view_storage.camera.position.x * 8.2f) * sin(g_render_view_storage.camera.position.x) * cos(g_render_view_storage.camera.position.y * 7.8f) + cos(g_render_view_storage.camera.position.y * 7.75f)) * 0.5f);
 		vector3f_add_scaled((vector3f const *)&v1, &v4, s0 * 0.03f, (vector3f *)&v1);
 		vector3f_add_scaled((vector3f const *)&v1, &c, s1 * 0.025f, (vector3f *)&v1);
 		cross3f_staged(&v2, &v4, &w);
@@ -128,7 +128,7 @@ void light_build_projection_constants(
 	{
 	case 1:
 	{
-		vector3f const * up = special ? &g_4b9dac : &camera->v28;
+		vector3f const * up = special ? &g_render_view_storage.camera.forward : &camera->v28;
 		if (source->type != 1)
 		{
 			result->v40.i = up->i * inv;
@@ -138,7 +138,7 @@ void light_build_projection_constants(
 			result->f4c = inv * depth_offset;
 			if (0x20 & flags->flags)
 			{
-				result->v50 = *g_4687a4;
+				result->v50 = *g_real_math_zero_vector3d;
 				result->f5c = 1.0f;
 			}
 			else
@@ -160,7 +160,7 @@ void light_build_projection_constants(
 		result->v40.j = v2.j * inv;
 		result->v40.k = v2.k * inv;
 		result->f4c = inv * 0.5f;
-		result->v50 = *g_4687a4;
+		result->v50 = *g_real_math_zero_vector3d;
 		result->f5c = 0.0f;
 		break;
 	}
@@ -226,9 +226,9 @@ real contrail_point_get_angle_fade(point3f const *position, vector3f const *norm
 	real result = 1.0f;
 	if (mode)
 	{
-		real x = g_4b9da0.x - position->x;
-		real y = g_4b9da0.y - position->y;
-		real z = g_4b9da0.z - position->z;
+		real x = g_render_view_storage.camera.position.x - position->x;
+		real y = g_render_view_storage.camera.position.y - position->y;
+		real z = g_render_view_storage.camera.position.z - position->z;
 		result = (real)fabs((z * normal->k + y * normal->j + x * normal->i) / sqrt(z * z + y * y + x * x));
 		if (*flags & 0x40)
 			result = curve_evaluate_transition(result, 2);
@@ -239,7 +239,7 @@ real contrail_point_get_angle_fade(point3f const *position, vector3f const *norm
 }
 
 
-extern s_record_pool *g_4ea940;
+extern s_record_pool *g_contrail_points;
 bool object_get_tint_color(long object_index, long index, point3f *out);
 
 struct s_ribbon_source
@@ -363,7 +363,7 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long unknown, s
     s_ribbon_point *previous = NULL;
     while (index != NONE)
     {
-        s_ribbon_point *point = (s_ribbon_point *)(g_4ea940->data + (index & 0xffff) * 0x38);
+        s_ribbon_point *point = (s_ribbon_point *)(g_contrail_points->data + (index & 0xffff) * 0x38);
         long state_index;
         if (point->state < 0)
             state_index = 0;
@@ -416,9 +416,9 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long unknown, s
         long object_index = source->object_index;
         if (object_index != NONE && !(definition->flags00 & 0x80))
         {
-            point3f tint = *g_468710;
-            byte *object = *(byte **)(g_4e0300->data + (object_index & 0xffff) * 12 + 8);
-            s_object_definition *object_tag = (s_object_definition *)g_4e3b44[(*(long *)object) & 0xffff].bytes;
+            point3f tint = *g_color_rgb_white;
+            byte *object = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
+            s_object_definition *object_tag = (s_object_definition *)g_tag_instances[(*(long *)object) & 0xffff].bytes;
             byte *markers = (byte *)object_tag->attachments.address;
             object_get_tint_color(object_index, *(short *)(markers + source->marker_index * 24 + 12), &tint);
             for (long c = 0; c < 3; ++c)
@@ -451,7 +451,7 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long unknown, s
                 }
                 else
                 {
-                    s_ribbon_point *neighbor = (s_ribbon_point *)(g_4ea940->data + (point->next & 0xffff) * 0x38);
+                    s_ribbon_point *neighbor = (s_ribbon_point *)(g_contrail_points->data + (point->next & 0xffff) * 0x38);
                     normal.i = point->position.y - neighbor->position.y;
                     normal.j = neighbor->position.x - point->position.x;
                 }
@@ -470,7 +470,7 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long unknown, s
                 }
                 else
                 {
-                    s_ribbon_point *neighbor = (s_ribbon_point *)(g_4ea940->data + (point->next & 0xffff) * 0x38);
+                    s_ribbon_point *neighbor = (s_ribbon_point *)(g_contrail_points->data + (point->next & 0xffff) * 0x38);
                     side.i = point->position.y - neighbor->position.y;
                     side.j = neighbor->position.x - point->position.x;
                 }
@@ -479,7 +479,7 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long unknown, s
                 real offset_y = side.j * half_width;
                 second.x = point->position.x - offset_x; second.y = point->position.y - offset_y; second.z = point->position.z;
                 first.x = point->position.x + offset_x; first.y = point->position.y + offset_y; first.z = point->position.z;
-                if (input->normal) normal = *g_4687b0;
+                if (input->normal) normal = *g_real_math_up3d;
             }
             break;
         case 4:
@@ -487,15 +487,15 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long unknown, s
                 vector3f view, direction, side;
                 if (previous)
                 {
-                    view.i = g_4b9da0.x - previous->position.x; view.j = g_4b9da0.y - previous->position.y; view.k = g_4b9da0.z - previous->position.z;
+                    view.i = g_render_view_storage.camera.position.x - previous->position.x; view.j = g_render_view_storage.camera.position.y - previous->position.y; view.k = g_render_view_storage.camera.position.z - previous->position.z;
                     direction.i = point->position.x - previous->position.x;
                     direction.j = point->position.y - previous->position.y;
                     direction.k = point->position.z - previous->position.z;
                 }
                 else
                 {
-                    s_ribbon_point *neighbor = (s_ribbon_point *)(g_4ea940->data + (point->next & 0xffff) * 0x38);
-                    view.i = g_4b9da0.x - point->position.x; view.j = g_4b9da0.y - point->position.y; view.k = g_4b9da0.z - point->position.z;
+                    s_ribbon_point *neighbor = (s_ribbon_point *)(g_contrail_points->data + (point->next & 0xffff) * 0x38);
+                    view.i = g_render_view_storage.camera.position.x - point->position.x; view.j = g_render_view_storage.camera.position.y - point->position.y; view.k = g_render_view_storage.camera.position.z - point->position.z;
                     direction.i = neighbor->position.x - point->position.x;
                     direction.j = neighbor->position.y - point->position.y;
                     direction.k = neighbor->position.z - point->position.z;
@@ -575,7 +575,7 @@ void contrail_queue_ribbon(s_ribbon_source *source, s_ribbon_definition *definit
     {
         long tag = *(long *)(bytes + 0x34);
         long bitmap = bitmap_tag_get_sequence_bitmap_index(*(long *)(bytes + 0x34), *(short *)((byte *)source + 0x1a), *(short *)((byte *)source + 0x18));
-        byte *group = g_4e3b44[tag & 0xffff].bytes;
+        byte *group = g_tag_instances[tag & 0xffff].bytes;
         s_bitmap_view *image = (s_bitmap_view *)(*(byte **)(group + 0x48) + bitmap * 0x74);
         if (bitmap_request_texture(image, 0.0f))
         {
@@ -590,29 +590,29 @@ void contrail_queue_ribbon(s_ribbon_source *source, s_ribbon_definition *definit
             input.vertices.vertex_count = count;
             input.bitmap = bitmap;
             transparent_queue_add_geometry(0x20, (long)contrail_set_draw_state, (long)contrail_fill_vertices, 0, 4, 0x28, 0x18, count, &input,
-                (point3f *)(g_4ea940->data + (source->point_index[slot] & 0xffff) * 0x38 + 0x1c));
+                (point3f *)(g_contrail_points->data + (source->point_index[slot] & 0xffff) * 0x38 + 0x1c));
         }
     }
 }
 
-extern s_record_pool *g_4ea944;
+extern s_record_pool *g_contrails;
 
 // Queues the ribbons of every contrail whose orientation mode is in the mask and that has two or more points.
 // @retail 0x42b20
 void __stdcall contrails_queue_all_ribbons(dword mask)
 {
-    long index = data_datum_index(g_4ea944, record_pool_get_next_used_index(g_4ea944, 0));
+    long index = data_datum_index(g_contrails, record_pool_get_next_used_index(g_contrails, 0));
     while (index != NONE)
     {
-        s_ribbon_source *source = (s_ribbon_source *)(g_4ea944->data + (index & 0xffff) * 0x48);
+        s_ribbon_source *source = (s_ribbon_source *)(g_contrails->data + (index & 0xffff) * 0x48);
         long tag = *(long *)((byte *)source + 4);
-        s_ribbon_definition *definition = (s_ribbon_definition *)g_4e3b44[tag & 0xffff].bytes;
+        s_ribbon_definition *definition = (s_ribbon_definition *)g_tag_instances[tag & 0xffff].bytes;
         for (short slot = 0; slot < 4; slot++)
         {
             if ((mask & (1 << (byte)definition->mode)) && source->point_count[slot] >= 2)
                 contrail_queue_ribbon(source, definition, slot);
         }
-        index = data_datum_index(g_4ea944,
-            data_find_index(g_4ea944, index == NONE ? 0 : (index & 0xffff) + 1));
+        index = data_datum_index(g_contrails,
+            data_find_index(g_contrails, index == NONE ? 0 : (index & 0xffff) + 1));
     }
 }

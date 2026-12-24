@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
 /* REPLICATION_ENTITY_TABLE.CPP: the table of replicated handles (1024 entries
    of 8 bytes, a 4-bit sequence in the handle's top bits) and the up to 15
-   handle tables that send them (lane D) */
+   handle tables that send them */
 
 #include "base_definitions.h"
 #include "replication_entity_channel.h"

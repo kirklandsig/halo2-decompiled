@@ -3,10 +3,10 @@
 // the other way round: the query's direction is flipped, and the collectors
 // (the second one optional) are wrapped in ones that keep the original
 // direction.
-#include "lane_b_flip_collectors.h"
+#include "havok_flip_collectors.h"
 #include <xmmintrin.h>
 
-extern __declspec(align(16)) const unsigned long g_4124a0[4];
+extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
 struct s_havok_shape_list_side;
 
@@ -26,7 +26,7 @@ struct s_havok_shape_list_cast_query
 	long field_24;
 };
 
-typedef lane_b_flip_cast_collector c_havok_shape_list_cast_flipper;
+typedef c_havok_flip_cast_collector c_havok_shape_list_cast_flipper;
 
 class c_havok_shape_list_agent
 {
@@ -43,7 +43,7 @@ void c_havok_shape_list_agent::havok_shape_list_agent_linear_cast_swapped(long a
 	flipped.head = query->head;
 	flipped.field_20 = query->field_20;
 	flipped.field_24 = query->field_24;
-	flipped.direction = _mm_xor_ps(query->direction, *(const __m128 *)g_4124a0);
+	flipped.direction = _mm_xor_ps(query->direction, *(const __m128 *)g_havok_vector_sign_mask);
 	c_havok_shape_list_cast_flipper first(query->direction, arg_3);
 	if (arg_4)
 	{

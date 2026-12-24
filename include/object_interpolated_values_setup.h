@@ -1,4 +1,4 @@
-/* OBJECT_INTERPOLATED_VALUES_SETUP.H: the globals of entry 29 (g_5107f4, defined in
+/* OBJECT_INTERPOLATED_VALUES_SETUP.H: the globals of entry 29 (g_object_interpolated_values, defined in
    object_interpolated_values_setup.cpp) */
 
 #ifndef OBJECT_INTERPOLATED_VALUES_SETUP_H
@@ -13,6 +13,6 @@ struct s_object_interpolated_value_globals
 	bool flag;
 };
 
-extern s_object_interpolated_value_globals *g_5107f4;
+extern s_object_interpolated_value_globals *g_object_interpolated_values;
 
 #endif

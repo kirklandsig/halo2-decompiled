@@ -22,7 +22,7 @@ struct c_d : c_shape_user_base
 	static void __cdecl operator delete(void *block)
 	{
 		// This concrete class owns a fixed twelve-byte tag-0x22 allocation.
-		g_480118->allocate((long)block, 0xc, 0x22);
+		g_havok_memory_allocator->allocate((long)block, 0xc, 0x22);
 	}
 	virtual void *v3() { return ((c_havok_shape_user_value *)this)->havok_shape_get_base_type(); }
 	virtual long v5();
@@ -48,7 +48,7 @@ long c_d::v5()
 // @retail 0x1efac0
 real c_d::v7(long)
 {
-	return g_45dbd8;
+	return g_math_real_zero;
 }
 
 // @retail 0x1efae0
@@ -91,8 +91,8 @@ struct s_object_header_view
 // @retail 0x1efb40
 bool s_lookup::initialize(long object_handle)
 {
-	s_object_header_view *headers = (s_object_header_view *)g_4e0300->data;
-	s_tag_instance_view *tags = (s_tag_instance_view *)g_4e3b44;
+	s_object_header_view *headers = (s_object_header_view *)g_object_headers->data;
+	s_tag_instance_view *tags = (s_tag_instance_view *)g_tag_instances;
 	s_object_view *object = headers[object_handle & 0xffff].object;
 	s_tag_ref_data *definition = tags[object->tag_index & 0xffff].data;
 	bool result = false;
@@ -340,9 +340,9 @@ void collision_model_bsp_iterator_initialize(dword id, s_mix_output *output, s_m
 }
 
 struct s_slot_entry_list;
-extern s_slot_entry_list *g_4e0340;
-extern byte *g_4ed280;
-extern long *g_51e9cc;
+extern s_slot_entry_list *g_structure_collision_bsp;
+extern byte *g_breakable_surface_state;
+extern long *g_havok_scenery_map;
 long breakable_surface_is_intact(long index, long bit);
 
 struct s_surface_flags
@@ -403,7 +403,7 @@ bool havok_surface_key_is_active(void const *owner, dword key)
 	{
 	case 5:
 		{
-			s_surface_globals *globals = (s_surface_globals *)g_4e0348;
+			s_surface_globals *globals = (s_surface_globals *)g_loaded_level_section;
 			s_surface_flags *surface = &globals->owners[globals->instances[object_index].owner].surfaces[surface_index];
 			if ((surface->flags & 8) && !(byte)breakable_surface_is_intact(object_index, surface->bit))
 				result = false;
@@ -411,11 +411,11 @@ bool havok_surface_key_is_active(void const *owner, dword key)
 		break;
 	case 1:
 		{
-			s_surface_flags *surface = &((s_surface_list *)g_4e0340)->surfaces[object_index];
+			s_surface_flags *surface = &((s_surface_list *)g_structure_collision_bsp)->surfaces[object_index];
 			if (surface->flags & 8)
 			{
 				long bit = surface->bit;
-				if (bit != NONE && !(((dword *)(g_4ed280 + 1))[g_4686c4 * 8 + (bit >> 5)] & (1 << (bit & 31))))
+				if (bit != NONE && !(((dword *)(g_breakable_surface_state + 1))[g_scenario_loaded_structure * 8 + (bit >> 5)] & (1 << (bit & 31))))
 					result = false;
 			}
 		}
@@ -425,12 +425,12 @@ bool havok_surface_key_is_active(void const *owner, dword key)
 	case 3:
 	case 4:
 		{
-			long index = g_51e9cc[object_index];
+			long index = g_havok_scenery_map[object_index];
 			if (index == NONE)
 				result = false;
 			else
 			{
-				s_surface_object_header *header = &((s_surface_object_header *)g_4e0300->data)[index & 0xffff];
+				s_surface_object_header *header = &((s_surface_object_header *)g_object_headers->data)[index & 0xffff];
 				if (header->flags & 0x10)
 					result = false;
 				else
@@ -579,9 +579,9 @@ long havok_scenery_next_collision_permutation(long object_index, long position)
  }
  else
  {
-  s_object_view *object = ((s_object_header_view *)g_4e0300->data)[object_index & 0xffff].object;
-  byte *definition = g_4e3b44[object->tag_index & 0xffff].bytes;
-  s_model_regions *model = (s_model_regions *)g_4e3b44[*(long *)(definition + 0x38) & 0xffff].bytes;
+  s_object_view *object = ((s_object_header_view *)g_object_headers->data)[object_index & 0xffff].object;
+  byte *definition = g_tag_instances[object->tag_index & 0xffff].bytes;
+  s_model_regions *model = (s_model_regions *)g_tag_instances[*(long *)(definition + 0x38) & 0xffff].bytes;
   for (; result == NONE && region_index < model->count; ++region_index)
   {
    s_model_region *region = &model->regions[region_index];
@@ -611,9 +611,9 @@ long havok_scenery_count_collision_permutations(long object_index)
  long count = 0;
  if (scenery_has_collision_surfaces(object_index))
  {
-  s_object_view *object = ((s_object_header_view *)g_4e0300->data)[object_index & 0xffff].object;
-  byte *definition = g_4e3b44[object->tag_index & 0xffff].bytes;
-  s_model_regions *model = (s_model_regions *)g_4e3b44[*(long *)(definition + 0x38) & 0xffff].bytes;
+  s_object_view *object = ((s_object_header_view *)g_object_headers->data)[object_index & 0xffff].object;
+  byte *definition = g_tag_instances[object->tag_index & 0xffff].bytes;
+  s_model_regions *model = (s_model_regions *)g_tag_instances[*(long *)(definition + 0x38) & 0xffff].bytes;
   if (model->count > 0)
   {
    long position = havok_scenery_next_collision_permutation(object_index, NONE);
@@ -629,8 +629,8 @@ long havok_scenery_count_collision_permutations(long object_index)
 
 static __forceinline long surface_object_count()
 {
- short offset = *(short *)((byte *)g_468630[6] + 0xa);
- return *(long *)((byte *)g_4e0350 + offset);
+ short offset = *(short *)((byte *)g_object_type_definition_table[6] + 0xa);
+ return *(long *)((byte *)g_scenario + offset);
 }
 
 static __forceinline bool surface_object_has_choices(long index, long *objects, s_record_pool *pool)
@@ -644,8 +644,8 @@ static __forceinline bool surface_object_has_choices(long index, long *objects, 
 // @retail 0x1ef810
 long havok_bsp_find_next_scenery(long index)
 {
- long *objects = g_51e9cc;
- s_record_pool *pool = g_4e0300;
+ long *objects = g_havok_scenery_map;
+ s_record_pool *pool = g_object_headers;
  ++index;
  if (index < surface_object_count())
  {
@@ -666,14 +666,14 @@ long havok_bsp_find_next_scenery(long index)
 // @retail 0x1ef6d0
 dword c_shape_global_owner::next_key(dword key) const
 {
- s_surface_list *world = (s_surface_list *)g_4e0340;
+ s_surface_list *world = (s_surface_list *)g_structure_collision_bsp;
  long count = world->count;
  if (world->count > 0)
  {
   s_surface_flags const *last = &world->surfaces[world->count - 1];
   if (last->flags & 0x10) --count;
  }
- long *objects = g_51e9cc;
+ long *objects = g_havok_scenery_map;
  long index = key & 0xffff;
  long position = (key >> 16) & 0x1fff;
  long kind = key >> 29;
@@ -684,7 +684,7 @@ dword c_shape_global_owner::next_key(dword key) const
  }
  if (kind == 1 || kind == 2)
  {
-  s_surface_globals *globals = (s_surface_globals *)g_4e0348;
+  s_surface_globals *globals = (s_surface_globals *)g_loaded_level_section;
   if (globals->count > 0)
   {
    for (; index < globals->count - 1; ++index)

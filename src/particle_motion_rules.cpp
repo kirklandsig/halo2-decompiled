@@ -20,7 +20,7 @@ struct s_placement
 };
 
 /* the direction used when the given one cannot be normalized */
-extern vector3f *g_4687bc;
+extern vector3f *g_real_math_down3d;
 
 real vector3f_normalize_or_default(vector3f *v, vector3f const *fallback);
 
@@ -37,7 +37,7 @@ void placement_set(s_placement *placement, point3f const *position, vector3f con
 {
 	vector3f normal = *direction;
 
-	vector3f_normalize_or_default(&normal, g_4687bc);
+	vector3f_normalize_or_default(&normal, g_real_math_down3d);
 	placement->value24 = value.m_value;
 	placement->position = *position;
 	placement->direction = normal;
@@ -45,7 +45,7 @@ void placement_set(s_placement *placement, point3f const *position, vector3f con
 }
 
 #include "data_array.h"
-extern s_record_pool *g_51ec84;
+extern s_record_pool *g_particle_pool;
 
 struct s_particle_dynamics_view
 {
@@ -77,7 +77,7 @@ s_particle_dynamics_view *particle_find_nearest_neighbor(s_particle_dynamics_vie
     real closest = 0.0f;
     while (index != NONE)
     {
-        s_particle_dynamics_view *other = &((s_particle_dynamics_view *)g_51ec84->data)[index & 0xffff];
+        s_particle_dynamics_view *other = &((s_particle_dynamics_view *)g_particle_pool->data)[index & 0xffff];
         index = other->next;
         if (other != particle)
         {
@@ -228,7 +228,7 @@ void particle_apply_wind(s_particle_motion_rule const *definition, void *system,
     }
     while (next != NONE)
     {
-        s_particle_dynamics_view *particle = &((s_particle_dynamics_view *)g_51ec84->data)[next & 0xffff];
+        s_particle_dynamics_view *particle = &((s_particle_dynamics_view *)g_particle_pool->data)[next & 0xffff];
         next = particle->next;
         if (!(*((byte *)particle + 2) & 9) && *(real *)((byte *)particle + 8) <= 1.0f)
         {
@@ -248,7 +248,7 @@ void particle_apply_wind(s_particle_motion_rule const *definition, void *system,
             long wind_index = NONE;
             short cluster = *(short *)((byte *)system + 0x20);
             if (cluster != NONE)
-                wind_index = *(short *)(*(byte **)((byte *)g_4e0348 + 0xa0) + cluster * 0xb0 + 0x76);
+                wind_index = *(short *)(*(byte **)((byte *)g_loaded_level_section + 0xa0) + cluster * 0xb0 + 0x76);
             vector3f wind;
             particle_direction_sample_cell(wind_index, particle->position.n, 8, &wind);
             real time = (real)game_time_clock_tick_count() * device_tick_length();
@@ -346,7 +346,7 @@ void s_particle_motion_rule::particle_apply_flocking(void const *origin, long fi
     cache.valid |= requested;
     while (next != NONE)
     {
-        s_particle_dynamics_view *particle = &((s_particle_dynamics_view *)g_51ec84->data)[next & 0xffff];
+        s_particle_dynamics_view *particle = &((s_particle_dynamics_view *)g_particle_pool->data)[next & 0xffff];
         if (particle != cache.current_particle)
         {
             cache.current_particle = particle;
@@ -453,7 +453,7 @@ PRIVATE void particle_damping_update_2b(s_particle_motion_rule const *definition
     }
     while (next != NONE)
     {
-        s_particle_dynamics_view *particle = &((s_particle_dynamics_view *)g_51ec84->data)[next & 0xffff];
+        s_particle_dynamics_view *particle = &((s_particle_dynamics_view *)g_particle_pool->data)[next & 0xffff];
         next = particle->next;
         if (!(*((byte *)particle + 2) & 9) && *(real *)((byte *)particle + 8) <= 1.0f)
         {
@@ -474,7 +474,7 @@ PRIVATE void particle_damping_update_2b(s_particle_motion_rule const *definition
             real angular = properties_values[2] * scale;
             linear = linear < 0.0f ? 0.0f : (linear > 1.0f ? 1.0f : linear);
             angular = angular < 0.0f ? 0.0f : (angular > 1.0f ? 1.0f : angular);
-            particle->velocity.k -= g_51e9c4->unknown0 * properties_values[0] * scale;
+            particle->velocity.k -= g_physics_globals->unknown0 * properties_values[0] * scale;
             scale_particle_vector_2b(1.0f - linear, &particle->velocity);
             *(real *)((byte *)particle + 0x34) *= 1.0f - angular;
         }
@@ -523,7 +523,7 @@ void particle_play_material_effects(s_particle_velocity_view const *particle, s_
 extern real const g_45dca8;
 
 // retail sets this at start-up (0x3788f0) from the constant at 0x45dca8
-real g_55e618 = g_45dca8;
+real g_particle_collision_sweep_fraction = g_45dca8;
 
 /* Colliding particles: sweeps each live particle of a chain along its velocity and, on a hit, puts it on the
    surface, splits its velocity along the surface normal (the tangent part kept by one coefficient, the normal
@@ -571,7 +571,7 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
     }
     while (next != NONE)
     {
-        s_particle_dynamics_view *particle = &((s_particle_dynamics_view *)g_51ec84->data)[next & 0xffff];
+        s_particle_dynamics_view *particle = &((s_particle_dynamics_view *)g_particle_pool->data)[next & 0xffff];
         next = particle->next;
         if ((particle->flags & 9) || !(particle->unknown08 <= 1.0f))
             continue;
@@ -624,7 +624,7 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
             start.z -= displacement.k;
             if (collision_trace_line(collision_flags, &start, &sweep, NONE, NONE, &collision.value))
             {
-                if (g_55e618 > *(real *)(collision.storage + 4))
+                if (g_particle_collision_sweep_fraction > *(real *)(collision.storage + 4))
                 {
                     for (dword j = 0; j < 2 && remaining; ++j)
                     {

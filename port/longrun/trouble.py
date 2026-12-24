@@ -62,8 +62,8 @@ CASES = tuple(CLOSES) + ("sleep-stop", "sleep-night", "card", "folder-closed", "
 KILLS = (None, 0, 5, 40, None)
 LEVEL = ("scene", "level", "scene in the level", "pause", "question", "own scene", "past own scene")  # a close leaves the level first
 # what the game's own script call sets as a scene begins (src/cutscene_begin_end.cpp, 0x13bff0): (the record, where, what)
-SCENE_BEGINS = (("g_510c50", 0x4, 1), ("g_510c50", 0x5, 1), ("g_4e8c20", 0x6, 1), ("g_4de2f4", 0x80, 1), ("g_4de2f4", 0x81, 1),
-                ("g_4f55d0", 0x20, 0), ("g_50934c", 0x0, 1), ("g_4e6948", 0x11f8, 1), ("g_4ed288", 0x240, 1))
+SCENE_BEGINS = (("g_cutscene_globals", 0x4, 1), ("g_cutscene_globals", 0x5, 1), ("g_local_player_assignments", 0x6, 1), ("g_object_globals", 0x80, 1), ("g_object_globals", 0x81, 1),
+                ("g_ai_shared_state", 0x20, 0), ("g_bloom_settings", 0x0, 1), ("g_current_game_options", 0x11f8, 1), ("g_object_looping_sound_globals", 0x240, 1))
 # A scene of a level's own, in its middle. The seventh level of the list has one that its script 296 begins, as soon as a player
 # is in the level's volume 53 there (its script 293 is the scene: the camera, the figures, the words). Its script 391 is the
 # level's own way to begin at that part of it: the part's structure, the players put to their places in it, the scripts of the
@@ -73,7 +73,7 @@ SCENE_BEGINS = (("g_510c50", 0x4, 1), ("g_510c50", 0x5, 1), ("g_4e8c20", 0x6, 1)
 OWN_LEVEL, OWN_FIRST, OWN_MIDDLE, OWN_SCENE, OWN_VOLUME = 6, 377, 391, 296, 53
 # the levels a profile has come to (include/player_profile_storage.h: a number for each difficulty), and the last ones there are
 PROFILE_LEVELS, LAST_LEVELS = evening.SLOT_SETTINGS + 0xec, (805, 801, 705, 701)
-THREADS, THREAD_NOW, SCENARIO, STRUCTURE = "g_4f9384", "g_4f938c", "g_4e0350", "g_4686c4"
+THREADS, THREAD_NOW, SCENARIO, STRUCTURE = "g_hs_threads", "g_hs_running_thread_index", "g_scenario", "g_scenario_loaded_structure"
 THREAD_SIZE, THREAD_SCRIPT, THREAD_STACK = 0x418, 0x4, 0x18        # include/hs_scheduler.h: s_hs_thread
 VOLUMES, VOLUME_SIZE, VOLUME_PLACE = 0x10c, 0x44, 0x24             # a volume's corner, then its extents
 NAMES = tuple(dict.fromkeys(evening.NAMES + (campaign.STORE, THREADS, THREAD_NOW, SCENARIO, STRUCTURE) + tuple(

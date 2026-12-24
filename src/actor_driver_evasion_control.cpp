@@ -14,7 +14,7 @@ bool actor_can_evade_along_direction(long arg_0, point2f const *arg_1, real arg_
 // @retail 0x1a9760
 void __stdcall actor_behavior_driver_evasion_control(long arg_0, s_slot *arg_1)
 {
-    s_actor_view *local_0 = (s_actor_view *)(g_4f55f0->data + (arg_0 & 0xffff) * sizeof(s_actor_view));
+    s_actor_view *local_0 = (s_actor_view *)(g_actors->data + (arg_0 & 0xffff) * sizeof(s_actor_view));
     if (local_0->prop_index != NONE)
     {
         short *local_1 = (short *)prop_view_get_by_index(local_0->prop_index);
@@ -64,7 +64,7 @@ void __stdcall actor_behavior_driver_evasion_control(long arg_0, s_slot *arg_1)
             local_6 *= -1.0f;
         local_2.k = 0.0f;
         if (vector3f_normalize_get_length(&local_2) == 0.0f)
-            local_2 = *g_4687a8;
+            local_2 = *g_real_math_forward3d;
         local_6 += local_0->unknown36c;
         if (local_6 > 0.0f)
         {
@@ -85,7 +85,7 @@ void __stdcall actor_behavior_driver_evasion_control(long arg_0, s_slot *arg_1)
     {
         local_2 = local_3;
         if (vector3f_normalize_get_length(&local_2) == 0.0f)
-            local_2 = *g_4687a8;
+            local_2 = *g_real_math_forward3d;
     }
     vector3f *scaled_direction = &local_0->unknown458;
     scaled_direction->i = local_2.i * 10.0f;

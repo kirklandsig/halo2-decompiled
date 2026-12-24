@@ -22,8 +22,13 @@ Reads the retail XBE (orig/default.xbe or RETAIL_XBE) and the last full build
     python tools/address_fields.py [g_name ...]
 
 Without names it lists every g_* symbol with a disagreement in a matching
-function, leaving out those named for their address (g_<hex>): check.py
-already verifies their fields against that address."""
+function, leaving out those whose address config/globals.csv or their own name
+(g_<hex>) gives: check.py already verifies their fields against that address.
+
+    python tools/address_fields.py --found
+
+prints a config/globals.csv row for each g_* symbol without an address whose
+matching functions all imply the same one."""
 import argparse
 import os
 import sys
@@ -34,6 +39,7 @@ sys.dont_write_bytecode = True
 import build
 import check
 import reduced
+from global_names import global_address, read_globals
 from inventory import check_retail, read_rows
 from linkmap import plain_name
 from xbe import FUNCTIONS_CSV, ROOT, Xbe, retail_xbe_path
@@ -87,6 +93,19 @@ def summarize(refs):
             [r for r in others if r[2]], [r for r in others if not r[2]])
 
 
+def found_addresses(refs, table):
+    """[(name, address)], lowest first, of the symbols no address is known of,
+    which one name stands for, which no library's object defines and whose
+    fields in matching functions all imply the same address."""
+    names = Counter(name for name, _, _ in refs)
+    found = []
+    for (name, _, obj), fields in refs.items():
+        bases = {base for base, _, matches in fields if matches}
+        if not reduced.library_object(obj) and names[name] == 1 and len(bases) == 1 and global_address(name, table) is None:
+            found.append((name, bases.pop()))
+    return sorted(found, key=lambda f: (f[1], f[0]))
+
+
 def collect():
     """{symbol key: [(implied base, function, matches), ...]} over every marked function."""
     map_path = os.path.join(ROOT, 'build', build.MAP_NAME)
@@ -125,9 +144,15 @@ def collect():
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    ap.add_argument('names', nargs='*', help='g_* symbols (default: those not named for an address, with a disagreement in a matching function)')
+    ap.add_argument('names', nargs='*', help='g_* symbols (default: those without a known address, with a disagreement in a matching function)')
+    ap.add_argument('--found', action='store_true', help='print a config/globals.csv row for each symbol whose address is found')
     args = ap.parse_args()
     refs = collect()
+    table = read_globals()
+    if args.found:
+        for name, base in found_addresses(refs, table):
+            print(f'{base:08x},{name},')
+        return
     found = {name for name, _, _ in refs}
     for name in args.names:
         if name not in found:
@@ -138,7 +163,7 @@ def main():
         if args.names and name not in args.names:
             continue
         base, agree, matching, others = summarize(refs[key])
-        if not args.names and (not matching or check.ADDRESSED_GLOBAL.fullmatch(name)):
+        if not args.names and (not matching or global_address(name, table) is not None):
             continue
         print(f'{label[key]}: {len(refs[key])} fields, {agree} agree on {base:#x}, '
               f'{len(matching) + len(others)} disagree ({len(matching)} in matching functions)')

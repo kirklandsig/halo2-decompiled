@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /Gr
 /* UNIT_REQUEST_BY_TYPE.CPP: a unit request with no arguments (an outside function
-   lane I's handlers call) */
+   handlers call) */
 
 #include "base_definitions.h"
 #include "slot_handler.h"

@@ -28,7 +28,7 @@ bool player_iterator_next(long *arg_0);
 PRIVATE __forceinline bool hud_marker_team_is_enemy(short arg_0, short arg_1)
 {
 	bool local_0 = false;
-	c_engine_peer *local_1 = g_55e4d0[g_4e9ae8->engine_index];
+	c_engine_peer *local_1 = g_game_engine_table[g_multiplayer_match_state->engine_index];
 	if (local_1)
 		local_0 = local_1->p27(arg_0, arg_1);
 	return local_0;
@@ -39,14 +39,14 @@ void c_kill_scoring_engine::v36(long arg_0)
 {
 	if (arg_0 != NONE)
 	{
-		long local_0 = g_4e8c20->entries[arg_0];
+		long local_0 = g_local_player_assignments->entries[arg_0];
 		if (local_0 != NONE)
 		{
-			s_hud_marker_player_view *local_1 = (s_hud_marker_player_view *)(g_4e8c24->data + (local_0 & 0xffff) * sizeof(s_hud_marker_player_view));
+			s_hud_marker_player_view *local_1 = (s_hud_marker_player_view *)(g_player_records->data + (local_0 & 0xffff) * sizeof(s_hud_marker_player_view));
 			if (local_1->field_2c != NONE)
 			{
 				s_hud_marker_player_iterator local_2;
-				local_2.field_4 = g_4e8c24;
+				local_2.field_4 = g_player_records;
 				local_2.field_c = NONE;
 				local_2.field_8 = NONE;
 				while (player_iterator_next((long *)&local_2))

@@ -41,7 +41,7 @@ void c_havok_reversed_bounded_agent::update_filter(s_havok_tree_body_view const 
 
 // whether the kept objects are brought up to date in place (set) or rebuilt
 // into a new array (clear)
-bool g_480398;
+bool g_havok_tree_update_in_place;
 
 // up to 128 keys kept in place, more in a block from the allocator
 struct s_havok_overlapping_child_keys
@@ -56,7 +56,7 @@ struct s_havok_overlapping_child_keys
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(unsigned long), 0x12);
+			g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(unsigned long), 0x12);
 		}
 	}
 };
@@ -193,7 +193,7 @@ __forceinline void havok_child_agents_free_storage(s_havok_child_agent_array *el
 	if ((elements->capacity_and_flags & 0x80000000) == 0)
 	{
 		s_havok_child_agent_entry *const block = elements->data;
-		g_memory_2d88a0->release_block(block, (elements->capacity_and_flags & 0x7fffffff) * sizeof(s_havok_child_agent_entry), 0x12);
+		g_havok_block_allocator->release_block(block, (elements->capacity_and_flags & 0x7fffffff) * sizeof(s_havok_child_agent_entry), 0x12);
 	}
 }
 
@@ -203,7 +203,7 @@ __forceinline void havok_child_agents_assign(s_havok_child_agent_array *to, s_ha
 	if ((int)(to->capacity_and_flags & 0x7fffffff) < from->size)
 	{
 		havok_child_agents_free_storage(to);
-		to->data = (s_havok_child_agent_entry *)g_memory_2d88a0->allocate_block(from->size * sizeof(s_havok_child_agent_entry), 0x12);
+		to->data = (s_havok_child_agent_entry *)g_havok_block_allocator->allocate_block(from->size * sizeof(s_havok_child_agent_entry), 0x12);
 		to->capacity_and_flags = from->size;
 	}
 	to->size = from->size;
@@ -386,11 +386,11 @@ struct s_havok_tree_query_tolerance
 
 // whether the kept bounds may be kept: when set, bounds that moved less
 // than half the tolerance on every axis leave the kept objects as they are
-bool g_461f08 = true;
+bool g_havok_tree_agent_reuse_enabled = true;
 
 // every bit but the sign bit, in four lanes
-extern __declspec(align(16)) const unsigned long g_455940[4];
-#define absolute_mask_455940 g_455940
+extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4];
+#define absolute_mask_455940 g_havok_vector_absolute_value_mask
 
 struct s_havok_closeness_result
 {
@@ -430,7 +430,7 @@ void c_havok_tree_overlap_updater::havok_tree_agent_update_overlaps(void const *
 		{
 			float const half = ((s_havok_tree_query_tolerance const *)input)->tolerance * 0.5f;
 			((s_havok_shape_bounds_interface const *)side_a->shape)->bounds_in(&transform, ((s_havok_tree_query_tolerance const *)input)->tolerance + half, &bounds);
-			if (g_461f08 && havok_corner_is_within_limit(self->maximum, bounds.maximum, half).value && havok_corner_is_within_limit(self->minimum, bounds.minimum, half).value)
+			if (g_havok_tree_agent_reuse_enabled && havok_corner_is_within_limit(self->maximum, bounds.maximum, half).value && havok_corner_is_within_limit(self->minimum, bounds.minimum, half).value)
 			{
 				return;
 			}
@@ -447,7 +447,7 @@ void c_havok_tree_overlap_updater::havok_tree_agent_update_overlaps(void const *
 		s_havok_tree_child_collection const *const container = tree->container;
 		s_havok_tree_child_source children((s_havok_tree_body_view const *)b);
 		children.container = container;
-		if (g_480398)
+		if (g_havok_tree_update_in_place)
 		{
 			havok_child_agents_refresh_in_place(&self->elements, &keys, a, &children, (s_havok_tree_filter_context const *)input, query, self->value);
 		}
@@ -478,7 +478,7 @@ void c_havok_tree_swept_updater::havok_tree_agent_update_swept_overlaps(void con
 		havok_child_keys_sort(keys.data, keys.size);
 		s_havok_tree_child_source children((s_havok_tree_body_view const *)a);
 		children.container = container;
-		if (g_480398)
+		if (g_havok_tree_update_in_place)
 		{
 			havok_child_agents_refresh_in_place(&self->elements, &keys, a, &children, (s_havok_tree_filter_context const *)input, query, self->value);
 		}

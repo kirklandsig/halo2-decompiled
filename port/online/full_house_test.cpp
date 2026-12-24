@@ -60,8 +60,8 @@ void player_slot_sign_out(long index);
 /* what the results screen shows (postgame_statistics_build_rows 0x232d77 makes it as the
    game ends; the record it comes from goes when the main menu's map loads) */
 #include "postgame_statistics_storage.h"
-extern long g_51ec08;	/* the players on it */
-extern long g_50224c;	/* the game's type */
+extern long g_postgame_player_count;	/* the players on it */
+extern long g_postgame_statistics_game_type;	/* the game's type */
 
 enum
 {
@@ -110,7 +110,7 @@ static bool leads(void)
 
 static bool map_is_loaded(void)
 {
-	return g_4e6948 && g_4e6948->flag1120 && !strstr(g_4e6948->name, "mainmenu");
+	return g_current_game_options && g_current_game_options->flag1120 && !strstr(g_current_game_options->name, "mainmenu");
 }
 
 /* the controllers from first to last - 1 sign in, each with a new profile */
@@ -195,13 +195,13 @@ static void house_sample(void)
 	}
 	if (count > house_most)
 		house_most = count;
-	if (g_4e8c20)
+	if (g_local_player_assignments)
 		for (long i = 0; i < 4; i++)
-			if (g_4e8c20->entries[i] != NONE)
-				house.own_mask |= 1 << (g_4e8c20->entries[i] & 15);
+			if (g_local_player_assignments->entries[i] != NONE)
+				house.own_mask |= 1 << (g_local_player_assignments->entries[i] & 15);
 	if (!keep)
 		return;
-	sample->game_time = g_510c54 ? g_510c54->game_time : NONE;
+	sample->game_time = g_game_time_globals ? g_game_time_globals->game_time : NONE;
 	sample->clock = port_link_test_shared_milliseconds();
 	sample->unit_mask = mask;
 	memcpy(sample->position, places, sizeof(places));
@@ -243,10 +243,10 @@ static bool leave_the_house(void)
 	for (long i = 1; i < locals; i++)
 		player_slot_sign_out(i);
 	session_lobby_begin_leave(0);
-	if (g_527330.state == 3)
-		g_4ee4e0 = true;
+	if (g_session_lifecycle_state.state == 3)
+		g_session_lobby_leave_was_chosen = true;
 	unsigned int start = port_link_test_milliseconds();
-	while (port_link_test_milliseconds() - start < 60000 && !(session()->state == 0 && g_527330.state != 3 && menu_is_loaded()))
+	while (port_link_test_milliseconds() - start < 60000 && !(session()->state == 0 && g_session_lifecycle_state.state != 3 && menu_is_loaded()))
 	{
 		frame();
 		pace();
@@ -254,7 +254,7 @@ static bool leave_the_house(void)
 	session_status("after leaving");
 	status("after leaving");
 	printf("%sout of the session and at the main menu after %u ms\n", who, port_link_test_milliseconds() - start);
-	return session()->state == 0 && g_527330.state != 3 && menu_is_loaded();
+	return session()->state == 0 && g_session_lifecycle_state.state != 3 && menu_is_loaded();
 }
 
 /* finds the session and asks to join it with every local user: how the
@@ -276,7 +276,7 @@ static long try_to_join(unsigned int *found, unsigned int *took)
 	if (index == NONE)
 		return NONE;
 	start = port_link_test_milliseconds();
-	s_session_state_joining_view *joining = (s_session_state_joining_view *)&g_527330.state_joining;
+	s_session_state_joining_view *joining = (s_session_state_joining_view *)&g_session_lifecycle_state.state_joining;
 	session_search_menu_join(index);
 	while (joining->unknown104 == 0 && port_link_test_milliseconds() - start < 20000)
 	{
@@ -301,12 +301,12 @@ static bool join_the_house(void)
 static bool on_its_own(unsigned int limit)
 {
 	unsigned int start = port_link_test_milliseconds();
-	while (port_link_test_milliseconds() - start < limit && !(session()->state == 0 && g_527330.state == 0))
+	while (port_link_test_milliseconds() - start < limit && !(session()->state == 0 && g_session_lifecycle_state.state == 0))
 	{
 		frame();
 		pace();
 	}
-	return session()->state == 0 && g_527330.state == 0;
+	return session()->state == 0 && g_session_lifecycle_state.state == 0;
 }
 
 /* scene 4, a client: joins and leaves until the time is over */
@@ -354,12 +354,12 @@ static void join_again_and_again(unsigned int milliseconds)
 static bool into_the_map(unsigned int limit)
 {
 	unsigned int start = port_link_test_milliseconds();
-	while (port_link_test_milliseconds() - start < limit && !(g_527330.state == 3 && map_is_loaded()))
+	while (port_link_test_milliseconds() - start < limit && !(g_session_lifecycle_state.state == 3 && map_is_loaded()))
 	{
 		frame();
 		pace();
 	}
-	bool there = g_527330.state == 3 && map_is_loaded();
+	bool there = g_session_lifecycle_state.state == 3 && map_is_loaded();
 	printf("%sinto the map: %s after %u ms\n", who, there ? "there" : "not there", port_link_test_milliseconds() - start);
 	check(there, "the map is loaded and the session is in the game");
 	for (long i = 0; there && i < locals; i++)
@@ -371,8 +371,8 @@ static bool into_the_map(unsigned int limit)
 static void play_the_house(unsigned int milliseconds)
 {
 	unsigned int start = port_link_test_milliseconds(), shown = start, longest = 0;
-	long ticks = g_510c54 ? g_510c54->game_time : 0;
-	while (port_link_test_milliseconds() - start < milliseconds && g_527330.state == 3)
+	long ticks = g_game_time_globals ? g_game_time_globals->game_time : 0;
+	while (port_link_test_milliseconds() - start < milliseconds && g_session_lifecycle_state.state == 3)
 	{
 		unsigned int before = port_link_test_milliseconds();
 		house_pads(before - start);
@@ -387,14 +387,14 @@ static void play_the_house(unsigned int milliseconds)
 			c_network_game_session *s = session();
 			printf("%splaying for %u s: members %ld, players %ld, with a unit at once %ld at most, game time %ld\n", who,
 				(shown - start) / 1000, s ? s->member_count : -1L, s ? s->player_count : -1L, house_most,
-				g_510c54 ? g_510c54->game_time : -1L);
+				g_game_time_globals ? g_game_time_globals->game_time : -1L);
 			fflush(NULL);
 		}
 	}
 	house_pads_still();
 	unsigned int took = port_link_test_milliseconds() - start;
 	printf("%splayed for %u ms: %ld ticks of the game, the longest frame %u ms; owner state %ld\n", who, took,
-		(g_510c54 ? g_510c54->game_time : 0) - ticks, longest, g_527330.state);
+		(g_game_time_globals ? g_game_time_globals->game_time : 0) - ticks, longest, g_session_lifecycle_state.state);
 	fflush(NULL);
 }
 
@@ -435,11 +435,11 @@ static void house_walks(const char *directory, long players)
 static void write_results(const char *directory)
 {
 	static char text[0x4000];
-	long count = g_51ec08;
-	int at = sprintf(text, "type %ld\n", g_50224c);
+	long count = g_postgame_player_count;
+	int at = sprintf(text, "type %ld\n", g_postgame_statistics_game_type);
 	for (long i = 0; i < count && i < PLAYERS; i++)
 	{
-		const s_postgame_player *row = &g_55caf0[i];
+		const s_postgame_player *row = &g_postgame_players[i];
 		const unsigned char *identifier = (const unsigned char *)&row->id;
 		at += sprintf(text + at, "player ");
 		for (unsigned k = 0; k < sizeof(row->id); k++)
@@ -486,21 +486,21 @@ static bool start_the_game(long map_id, const char *map_path)
 static void end_the_house(const char *directory, long members, long players, bool by_itself)
 {
 	if (by_itself)
-		check(g_527330.state != 3, "the game ends by itself, at its time limit");
+		check(g_session_lifecycle_state.state != 3, "the game ends by itself, at its time limit");
 	else if (leads())
 	{
 		step("the leader ends the game");
 		check(session_party_request_game_end(), "the leader ends the game as its pause menu does (session_party_request_game_end 0x19a1bd)");
 	}
 	unsigned int start = port_link_test_milliseconds();
-	while (port_link_test_milliseconds() - start < 90000 && !(g_527330.state != 3 && menu_is_loaded()))
+	while (port_link_test_milliseconds() - start < 90000 && !(g_session_lifecycle_state.state != 3 && menu_is_loaded()))
 	{
 		frame();
 		pace();
 	}
 	printf("%sthe game is over and the main menu's map loaded after %u ms; owner state %ld\n", who,
-		port_link_test_milliseconds() - start, g_527330.state);
-	check(g_527330.state != 3 && menu_is_loaded(), "the game is over and the main menu's map is loaded again");
+		port_link_test_milliseconds() - start, g_session_lifecycle_state.state);
+	check(g_session_lifecycle_state.state != 3 && menu_is_loaded(), "the game is over and the main menu's map is loaded again");
 	frames(5000, NULL);
 	check(house_is(members, players), "the session still has its members and players after the game");
 	write_results(directory);
@@ -510,12 +510,12 @@ static void end_the_house(const char *directory, long members, long players, boo
 		session_party_return_to_lobby();
 	}
 	start = port_link_test_milliseconds();
-	while (g_527330.state != 1 && port_link_test_milliseconds() - start < 30000)
+	while (g_session_lifecycle_state.state != 1 && port_link_test_milliseconds() - start < 30000)
 	{
 		frame();
 		pace();
 	}
-	check(g_527330.state == 1, "the session is back in the lobby");
+	check(g_session_lifecycle_state.state == 1, "the session is back in the lobby");
 	check(house_is(members, players), "with its members and players");
 }
 
@@ -544,10 +544,10 @@ static void sleep_and_wake(const char *directory)
 	while (port_link_test_milliseconds() - start < 30000)
 	{
 		c_network_game_session *s = session();
-		if (!s || s->state != state || g_527330.state != owner || s->member_count != count)
+		if (!s || s->state != state || g_session_lifecycle_state.state != owner || s->member_count != count)
 		{
 			state = s ? s->state : -1;
-			owner = g_527330.state;
+			owner = g_session_lifecycle_state.state;
 			count = s ? s->member_count : -1;
 			printf("%s%u ms after waking: session state %ld (5 leads), members %ld, owner state %ld (3 in the game)\n", who,
 				port_link_test_milliseconds() - start, state, count, owner);
@@ -665,7 +665,7 @@ static void full_house(const char *directory, bool hosting, long map_id, const c
 
 	if (scene == SCENE_CLIENT_LEAVES || scene == SCENE_SLEEPS)
 	{
-		long before = g_510c54 ? g_510c54->game_time : 0;
+		long before = g_game_time_globals ? g_game_time_globals->game_time : 0;
 		if (last)
 		{
 			if (scene == SCENE_SLEEPS)
@@ -693,16 +693,16 @@ static void full_house(const char *directory, bool hosting, long map_id, const c
 				pace();
 			}
 			printf("%sa member left: noticed after %u ms\n", who, port_link_test_milliseconds() - start);
-			check(session()->member_count == members - 1 && g_527330.state == 3, "the game goes on without the member that left");
+			check(session()->member_count == members - 1 && g_session_lifecycle_state.state == 3, "the game goes on without the member that left");
 			tell(directory, client_file("one-less"));
 			start = port_link_test_milliseconds();
-			while (!file_there(directory, "back") && g_527330.state == 3 && port_link_test_milliseconds() - start < 120000)
+			while (!file_there(directory, "back") && g_session_lifecycle_state.state == 3 && port_link_test_milliseconds() - start < 120000)
 			{
 				house_pads(port_link_test_milliseconds() - start);
 				frame();
 				pace();
 			}
-			check(g_510c54 && g_510c54->game_time > before + 90, "the game's time goes on");
+			check(g_game_time_globals && g_game_time_globals->game_time > before + 90, "the game's time goes on");
 		}
 		check(house_is(members, players), "the member that left is back with its players");
 		forget_the_walks();
@@ -727,8 +727,8 @@ static void full_house(const char *directory, bool hosting, long map_id, const c
 			pace();
 		}
 		printf("%sthe leader left the game: noticed after %u ms, session state %ld (5 leads), owner state %ld\n", who,
-			port_link_test_milliseconds() - start, session()->state, g_527330.state);
-		check(house_is(members, players) && g_527330.state == 3, "the game goes on without the host that left");
+			port_link_test_milliseconds() - start, session()->state, g_session_lifecycle_state.state);
+		check(house_is(members, players) && g_session_lifecycle_state.state == 3, "the game goes on without the host that left");
 		/* a client's world joins the new host's before its players have units */
 		frames(8000, NULL);
 		forget_the_walks();

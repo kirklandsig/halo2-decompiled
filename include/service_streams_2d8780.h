@@ -39,7 +39,7 @@ class c_havok_standard_streams : public c_sized_reference_base
 public:
 	static void __cdecl operator delete(void *object)
 	{
-		g_memory_2d88a0->release_block(object,
+		g_havok_block_allocator->release_block(object,
 			((c_havok_standard_streams *)object)->memory_size, 0x13);
 	}
 	enum allocation_category { block_category = 0x13 };

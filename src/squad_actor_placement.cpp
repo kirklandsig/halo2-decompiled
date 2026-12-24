@@ -28,7 +28,7 @@ long squad_spawn_actor_at_location(long arg_0, short arg_1, short arg_2, bool ar
     long local_0 = NONE;
     if (arg_1 != NONE)
     {
-        byte *local_3 = *(byte **)((byte *)g_4e0350 + 0x164) + (word)arg_2 * 0x74;
+        byte *local_3 = *(byte **)((byte *)g_scenario + 0x164) + (word)arg_2 * 0x74;
         s_squad_starting_location *local_4 = (s_squad_starting_location *)(*(byte **)(local_3 + 0x4c) + arg_1 * 0x64);
         word local_5 = local_4->field_20;
         short local_10;
@@ -36,9 +36,9 @@ long squad_spawn_actor_at_location(long arg_0, short arg_1, short arg_2, bool ar
             local_10 = (short)local_5;
         else
             local_10 = *(short *)(local_3 + 0x36);
-        if (local_10 >= 0 && local_10 < *(long *)((byte *)g_4e0350 + 0x178))
+        if (local_10 >= 0 && local_10 < *(long *)((byte *)g_scenario + 0x178))
         {
-            long *local_6 = (long *)(*(byte **)((byte *)g_4e0350 + 0x17c) + local_10 * 8);
+            long *local_6 = (long *)(*(byte **)((byte *)g_scenario + 0x17c) + local_10 * 8);
             if (local_6[1] != NONE)
             {
                 s_squad_starting_location local_7;
@@ -59,7 +59,7 @@ long squad_spawn_actor_at_location(long arg_0, short arg_1, short arg_2, bool ar
                 long actor_index = actor_create_from_placement(local_6[1], arg_2, local_8, true);
                 if (actor_index != NONE)
                 {
-                    *(long *)(g_4f55f0->data + (actor_index & 0xffff) * 0x888 + 0x38) = local_4->field_0;
+                    *(long *)(g_actors->data + (actor_index & 0xffff) * 0x888 + 0x38) = local_4->field_0;
                     local_0 = actor_index;
                 }
             }

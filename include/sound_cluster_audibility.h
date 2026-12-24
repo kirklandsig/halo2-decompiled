@@ -1,4 +1,4 @@
-/* SOUND_CLUSTER_AUDIBILITY.H: the structure bsp's audibility data (g_4e0348) */
+/* SOUND_CLUSTER_AUDIBILITY.H: the structure bsp's audibility data (g_loaded_level_section) */
 #ifndef SOUND_CLUSTER_AUDIBILITY_H
 #define SOUND_CLUSTER_AUDIBILITY_H
 

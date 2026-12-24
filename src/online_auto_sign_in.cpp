@@ -5,7 +5,7 @@
 
 // @flags /O1 /Oi /Gr
 
-extern bool g_51ec90;
+extern bool g_online_auto_signin_attempted;
 bool online_can_sign_in_automatically();
 DWORD online_get_users(XONLINE_USER *users);
 
@@ -17,7 +17,7 @@ bool __stdcall online_find_automatic_signin_user(long controller, XONLINE_USER *
 	bool result = false;
 	if (online_can_sign_in_automatically())
 	{
-		g_51ec90 = true;
+		g_online_auto_signin_attempted = true;
 		if (*name)
 		{
 			XONLINE_USER users[16];

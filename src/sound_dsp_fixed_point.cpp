@@ -7,8 +7,8 @@
 
 #define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
 
-const real g_45dc40 = -8388608.0f;
-const real g_45dc3c = 8388607.0f;
+const real g_sound_dsp_fixed24_negative_scale = -8388608.0f;
+const real g_sound_dsp_fixed24_positive_scale = 8388607.0f;
 
 #if GAME_BUILD
 /* a compiler that does not take a result an assembly block leaves on the
@@ -16,12 +16,12 @@ const real g_45dc3c = 8388607.0f;
    product of two reals is exact in a double, so these give the same numbers */
 PRIVATE __forceinline double sound_dsp_scale_negative_fraction(real arg_0)
 {
-	return (double)arg_0 * g_45dc40;
+	return (double)arg_0 * g_sound_dsp_fixed24_negative_scale;
 }
 
 PRIVATE __forceinline double sound_dsp_scale_positive_fraction(real arg_0)
 {
-	return (double)arg_0 * g_45dc3c;
+	return (double)arg_0 * g_sound_dsp_fixed24_positive_scale;
 }
 #else
 PRIVATE __forceinline double sound_dsp_scale_negative_fraction(real arg_0)
@@ -29,7 +29,7 @@ PRIVATE __forceinline double sound_dsp_scale_negative_fraction(real arg_0)
 	__asm
 	{
 		fld arg_0
-		fmul g_45dc40
+		fmul g_sound_dsp_fixed24_negative_scale
 	}
 }
 
@@ -38,7 +38,7 @@ PRIVATE __forceinline double sound_dsp_scale_positive_fraction(real arg_0)
 	__asm
 	{
 		fld arg_0
-		fmul g_45dc3c
+		fmul g_sound_dsp_fixed24_positive_scale
 	}
 }
 #endif

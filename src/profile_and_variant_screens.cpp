@@ -227,7 +227,7 @@ void c_variant_category_options_list::v17()
 
 			if (reference->index != NONE)
 			{
-				value = (long *)g_4e3b44[reference->index & 0xffff].data;
+				value = (long *)g_tag_instances[reference->index & 0xffff].data;
 			}
 			datum->value = value;
 		}
@@ -349,7 +349,7 @@ void voice_set_port_mode(long port, long mode);
 void online_task_close(long task_index);
 
 /* the list waiting for a dialog's answer */
-c_xbox_live_message_list *g_51ecd4;
+c_xbox_live_message_list *g_online_message_confirmation_list;
 
 // @retail 0x2c6aa5
 c_xbox_live_message_list::c_xbox_live_message_list(word user_flags) :
@@ -365,7 +365,7 @@ c_xbox_live_message_list::c_xbox_live_message_list(word user_flags) :
 // @retail 0x2c6a3a
 c_xbox_live_message_list::~c_xbox_live_message_list()
 {
-	g_51ecd4 = 0;
+	g_online_message_confirmation_list = 0;
 }
 
 // @retail 0x2c6a81 deleting c_xbox_live_message_list
@@ -514,9 +514,9 @@ void message_list_decline_friend_request(c_xbox_live_message_list *list, s_contr
 bool __stdcall message_list_block_friend_confirmed(long controller_index)
 {
 	online_friend_request_block(controller_index);
-	if (g_51ecd4)
+	if (g_online_message_confirmation_list)
 	{
-		g_51ecd4->get_screen()->start_animation(3);
+		g_online_message_confirmation_list->get_screen()->start_animation(3);
 	}
 	return true;
 }
@@ -525,13 +525,13 @@ bool __stdcall message_list_block_friend_confirmed(long controller_index)
 // @retail 0x2c702e
 void message_list_ask_block_friend(c_xbox_live_message_list *list, s_controller_reference **controller)
 {
-	g_51ecd4 = list;
+	g_online_message_confirmation_list = list;
 	dialog_choice_show(1, 0xa4, 4, 1 << (*controller)->controller_index, message_list_block_friend_confirmed, 0, 0);
 }
 
 
 /* the window manager's 12 bytes at +0xe88 (0x54e420), which its constructor 0x1476c7 clears */
-#define g_54e420 (*(s_clan_task_target *)g_54d598.unknowne88)
+#define g_clan_invite_sender (*(s_clan_task_target *)g_window_manager.unknowne88)
 void __stdcall clan_invite_decline(long controller_index);
 void __stdcall clan_invite_block(long controller_index);
 
@@ -542,7 +542,7 @@ void message_list_decline_clan_invite(c_xbox_live_message_list *list, s_controll
 	c_ui_screen *screen = list->get_screen();
 	s_online_message_view *message = list->message;
 
-	g_54e420 = message->sender;
+	g_clan_invite_sender = message->sender;
 	clan_invite_decline((*controller)->controller_index);
 	screen->start_animation(3);
 }
@@ -552,9 +552,9 @@ void message_list_decline_clan_invite(c_xbox_live_message_list *list, s_controll
 bool __stdcall message_list_block_clan_confirmed(long controller_index)
 {
 	clan_invite_block(controller_index);
-	if (g_51ecd4)
+	if (g_online_message_confirmation_list)
 	{
-		g_51ecd4->get_screen()->start_animation(3);
+		g_online_message_confirmation_list->get_screen()->start_animation(3);
 	}
 	return true;
 }
@@ -563,10 +563,10 @@ bool __stdcall message_list_block_clan_confirmed(long controller_index)
 // @retail 0x2c70e7
 void message_list_ask_block_clan(c_xbox_live_message_list *list, s_controller_reference **controller)
 {
-	g_51ecd4 = list;
+	g_online_message_confirmation_list = list;
 	s_online_message_view *message = list->message;
 
-	g_54e420 = message->sender;
+	g_clan_invite_sender = message->sender;
 	dialog_choice_show(1, 0xa4, 4, 1 << (*controller)->controller_index, message_list_block_clan_confirmed, 0, 0);
 }
 
@@ -654,7 +654,7 @@ c_ui_screen *__stdcall y_menu_load_postgame_actions(s_screen_parameters *paramet
 
 /* the time the shown message was sent: the window manager's 16 bytes at +0x1236 (0x54e7ce), which its
    constructor 0x1476c7 clears */
-#define g_54e7ce (*(SYSTEMTIME *)g_54d598.m1236)
+#define g_online_message_local_time (*(SYSTEMTIME *)g_window_manager.m1236)
 
 // @retail 0x2c74f9
 void c_xbox_live_message_display_screen::update_details()
@@ -708,7 +708,7 @@ void c_xbox_live_message_display_screen::update_details()
 		if (FileTimeToLocalFileTime(&message->times.sent_time, &local_time) &&
 			FileTimeToSystemTime(&local_time, &system_time))
 		{
-			g_54e7ce = system_time;
+			g_online_message_local_time = system_time;
 			if (system_time.wHour < 12)
 			{
 				time_text->widget_text_set_from_screen(0x70002df);
@@ -976,7 +976,7 @@ void message_list_accept_clan_invite(c_xbox_live_message_list *list, s_controlle
 {
 	s_online_message_view *message = list->message;
 
-	g_54e420 = message->sender;
+	g_clan_invite_sender = message->sender;
 	clan_invite_begin_acceptance((*controller)->controller_index);
 	message_list_show_next(list);
 }
@@ -998,9 +998,9 @@ void message_list_join_game(c_xbox_live_message_list *list, long controller_inde
 // @retail 0x2c712a
 bool __stdcall message_list_join_game_confirmed(long controller_index)
 {
-	if (g_51ecd4)
+	if (g_online_message_confirmation_list)
 	{
-		message_list_join_game(g_51ecd4, controller_index);
+		message_list_join_game(g_online_message_confirmation_list, controller_index);
 	}
 	return true;
 }
@@ -1009,9 +1009,9 @@ bool __stdcall message_list_join_game_confirmed(long controller_index)
 // @retail 0x2c7165
 void message_list_accept_game_invite(c_xbox_live_message_list *list, s_controller_reference **controller)
 {
-	if (g_4e6948->state == 1)
+	if (g_current_game_options->state == 1)
 	{
-		g_51ecd4 = list;
+		g_online_message_confirmation_list = list;
 		dialog_choice_show(1, 9, 4, 1 << (*controller)->controller_index, message_list_join_game_confirmed, 0, 0);
 	}
 	else
@@ -1356,7 +1356,7 @@ struct s_variant_setting_datum
 /* the variant being edited, or (alternate) a copy of the session's */
 static __forceinline s_game_variant *variant_settings_get_variant(bool alternate, s_game_variant *buffer)
 {
-	s_game_variant *variant = alternate ? buffer : &g_54e4a0;
+	s_game_variant *variant = alternate ? buffer : &g_game_variant_edit_buffer;
 
 	if (alternate)
 	{
@@ -1697,7 +1697,7 @@ c_profile_setting_screen::c_profile_setting_screen(long screen_id, long a, long 
 	c_screen_with_menu(screen_id, a, b, user_flags, list),
 	changed(true)
 {
-	memcpy(settings, &g_54e5d0.settings, sizeof(settings));
+	memcpy(settings, &g_profile_edit_state.settings, sizeof(settings));
 }
 
 // @retail 0x2c87fe
@@ -1710,7 +1710,7 @@ bool c_profile_setting_screen::v10(s_widget_event *event)
         case 1:
         case 13:
             if (changed)
-                memcpy(&g_54e5d0.settings, settings, sizeof(g_54e5d0.settings));
+                memcpy(&g_profile_edit_state.settings, settings, sizeof(g_profile_edit_state.settings));
             break;
         }
     }
@@ -1800,7 +1800,7 @@ bool c_player_emblem_screen::v10(s_widget_event *event)
 		case 2:
 			if (mode == 0)
 			{
-				g_54e5d0.settings.flag ^= true;
+				g_profile_edit_state.settings.flag ^= true;
                 result = true;
                 goto done;
 			}
@@ -1852,10 +1852,10 @@ void c_player_emblem_screen::v3()
 			switch (mode)
 			{
 			case 0:
-				g_54e5d0.settings.unknown11d[0] = (byte)datum;
+				g_profile_edit_state.settings.unknown11d[0] = (byte)datum;
 				break;
 			case 1:
-				g_54e5d0.settings.unknown11d[1] = (byte)datum;
+				g_profile_edit_state.settings.unknown11d[1] = (byte)datum;
 				break;
 			default:
 				__assume(0);
@@ -1864,7 +1864,7 @@ void c_player_emblem_screen::v3()
 		emblem = (s_picture_widget_view *)find_child(9, 0, false);
 		if (emblem)
 		{
-			emblem_widget_set_appearance(emblem, NONE, NONE, g_54e5d0.settings.colors);
+			emblem_widget_set_appearance(emblem, NONE, NONE, g_profile_edit_state.settings.colors);
 		}
 	}
 	c_ui_widget::v3();
@@ -1878,10 +1878,10 @@ void c_player_emblem_screen::v19()
 	switch (mode)
 	{
 	case 0:
-		emblem = g_54e5d0.settings.unknown11d[0];
+		emblem = g_profile_edit_state.settings.unknown11d[0];
 		break;
 	case 1:
-		emblem = g_54e5d0.settings.unknown11d[1];
+		emblem = g_profile_edit_state.settings.unknown11d[1];
 		break;
 	default:
 		__assume(0);
@@ -1989,11 +1989,11 @@ screen_load_proc c_player_color_screen::get_load_proc()
 // @retail 0x2c8a3d
 void c_player_color_screen::v19()
 {
-	char color = (char)g_54e5d0.settings.colors[0];
+	char color = (char)g_profile_edit_state.settings.colors[0];
 
 	if (color >= -1 && color < 18)
 	{
-		list.select_item((char)g_54e5d0.settings.colors[index]);
+		list.select_item((char)g_profile_edit_state.settings.colors[index]);
 	}
 	c_ui_screen::v19();
 }
@@ -2046,7 +2046,7 @@ void c_player_model_screen::v3()
 {
 	if (!ANIMATION_FLAG(animation, 1))
 	{
-		g_54e5d0.settings.model = (byte)list.get_focused_datum();
+		g_profile_edit_state.settings.model = (byte)list.get_focused_datum();
 	}
 	c_ui_widget::v3();
 }
@@ -2054,9 +2054,9 @@ void c_player_model_screen::v3()
 // @retail 0x2c8b05
 void c_player_model_screen::v19()
 {
-	if (player_model_is_valid(&g_54e5d0.settings.model))
+	if (player_model_is_valid(&g_profile_edit_state.settings.model))
 	{
-		list.select_item((char)g_54e5d0.settings.model);
+		list.select_item((char)g_profile_edit_state.settings.model);
 	}
 	c_ui_screen::v19();
 }
@@ -2100,7 +2100,7 @@ c_xbox_live_appear_offline_list::c_xbox_live_appear_offline_list(word user_flags
 void c_xbox_live_appear_offline_list::v1()
 {
 	((c_widget *)this)->c_widget::v9();
-	if (g_54e5d0.profile_index == NONE)
+	if (g_profile_edit_state.profile_index == NONE)
 	{
 		s_player_profile profile;
 		long profile_index;
@@ -2110,7 +2110,7 @@ void c_xbox_live_appear_offline_list::v1()
 	}
 	else
 	{
-		select_item(g_54e5d0.settings.unknown150 == 0);
+		select_item(g_profile_edit_state.settings.unknown150 == 0);
 	}
 }
 
@@ -2151,22 +2151,22 @@ void c_xbox_live_appear_offline_list::handle_item(s_controller_reference **contr
 	long profile_index;
 
 	player_slot_get_profile(controller_index, &profile, &profile_index);
-	if (g_54e5d0.profile_index == NONE)
+	if (g_profile_edit_state.profile_index == NONE)
 	{
 		profile_edit_begin(controller_index, (s_player_profile_settings *)&profile, profile_index);
 		begin_edit = false;
 	}
-	else if (g_54e5d0.profile_index != profile_index)
+	else if (g_profile_edit_state.profile_index != profile_index)
 	{
 		end_edit = false;
 	}
 	switch (index)
 	{
 	case 0:
-		g_54e5d0.settings.unknown150 = true;
+		g_profile_edit_state.settings.unknown150 = true;
 		break;
 	case 1:
-		g_54e5d0.settings.unknown150 = false;
+		g_profile_edit_state.settings.unknown150 = false;
 		break;
 	}
 	if (end_edit)
@@ -2323,7 +2323,7 @@ c_voice_mask_list::c_voice_mask_list(word user_flags) :
 void c_voice_mask_list::v1()
 {
 	((c_widget *)this)->c_widget::v9();
-	select_item((short)g_54e5d0.settings.voice_mask);
+	select_item((short)g_profile_edit_state.settings.voice_mask);
 }
 
 // @retail 0x2c5e02
@@ -2357,17 +2357,17 @@ void c_voice_mask_list::handle_item(s_controller_reference **controller, long *i
 	switch (*(short *)item)
 	{
 	case 0:
-		g_54e5d0.settings.voice_mask = 0;
+		g_profile_edit_state.settings.voice_mask = 0;
 		break;
 	case 1:
-		g_54e5d0.settings.voice_mask = 1;
+		g_profile_edit_state.settings.voice_mask = 1;
 		break;
 	}
 	if (value188)
 	{
 		profile_edit_save();
 	}
-	voice_apply_player_voice_mask(g_54e5d0.settings.voice_mask, (*controller)->controller_index);
+	voice_apply_player_voice_mask(g_profile_edit_state.settings.voice_mask, (*controller)->controller_index);
 	window_manager_go_back(v11(), v12());
 }
 
@@ -2392,7 +2392,7 @@ c_voice_through_tv_list::c_voice_through_tv_list(word user_flags) :
 void c_voice_through_tv_list::v1()
 {
 	((c_widget *)this)->c_widget::v9();
-	select_item((short)g_54e5d0.settings.voice_through_tv);
+	select_item((short)g_profile_edit_state.settings.voice_through_tv);
 }
 
 // @retail 0x2c5f56
@@ -2432,23 +2432,23 @@ void c_voice_through_tv_list::handle_item(s_controller_reference **controller, l
 	switch (*(short *)item)
 	{
 	case 0:
-		g_54e5d0.settings.voice_through_tv = 0;
+		g_profile_edit_state.settings.voice_through_tv = 0;
 		break;
 	case 1:
-		g_54e5d0.settings.voice_through_tv = 1;
+		g_profile_edit_state.settings.voice_through_tv = 1;
 		break;
 	case 2:
-		g_54e5d0.settings.voice_through_tv = 2;
+		g_profile_edit_state.settings.voice_through_tv = 2;
 		break;
 	case 3:
-		g_54e5d0.settings.voice_through_tv = 3;
+		g_profile_edit_state.settings.voice_through_tv = 3;
 		break;
 	}
 	if (value288)
 	{
 		profile_edit_save();
 	}
-	voice_set_port_state((*controller)->controller_index, g_54e5d0.settings.voice_through_tv);
+	voice_set_port_state((*controller)->controller_index, g_profile_edit_state.settings.voice_through_tv);
 	window_manager_go_back(v11(), v12());
 }
 
@@ -2521,7 +2521,7 @@ void c_thumbstick_settings_edit_list::handle_item(s_controller_reference **contr
 		layout = 0;
 		break;
 	}
-	g_54e5d0.settings.thumbstick_layout = layout;
+	g_profile_edit_state.settings.thumbstick_layout = layout;
 	if (value288)
 	{
 		profile_edit_save();
@@ -2611,7 +2611,7 @@ void c_look_sensitivity_settings_edit_list::handle_item(s_controller_reference *
 	{
 		value = (byte)sensitivity;
 	}
-	g_54e5d0.settings.look_sensitivity = value;
+	g_profile_edit_state.settings.look_sensitivity = value;
 	if (value288)
 	{
 		profile_edit_save();
@@ -2675,9 +2675,9 @@ void c_invert_look_settings_edit_list::handle_item(s_controller_reference **cont
 		__assume(0);
 	}
 	if (invert)
-		g_54e5d0.settings.controller_flags.invert_look = true;
+		g_profile_edit_state.settings.controller_flags.invert_look = true;
 	else
-		g_54e5d0.settings.controller_flags.invert_look = false;
+		g_profile_edit_state.settings.controller_flags.invert_look = false;
 	if (value188)
 	{
 		profile_edit_save();
@@ -2754,7 +2754,7 @@ void c_button_settings_edit_list::handle_item(s_controller_reference **controlle
 		layout = 0;
 		break;
 	}
-	g_54e5d0.settings.button_layout = layout;
+	g_profile_edit_state.settings.button_layout = layout;
 	if (value288)
 	{
 		profile_edit_save();
@@ -2819,9 +2819,9 @@ void c_auto_level_settings_edit_list::handle_item(s_controller_reference **contr
 		__assume(0);
 	}
 	if (auto_level)
-		g_54e5d0.settings.controller_flags.auto_level = true;
+		g_profile_edit_state.settings.controller_flags.auto_level = true;
 	else
-		g_54e5d0.settings.controller_flags.auto_level = false;
+		g_profile_edit_state.settings.controller_flags.auto_level = false;
 	if (value188)
 	{
 		profile_edit_save();
@@ -2886,9 +2886,9 @@ void c_vibration_settings_edit_list::handle_item(s_controller_reference **contro
 		break;
 	}
 	if (vibration)
-		g_54e5d0.settings.controller_flags.vibration = true;
+		g_profile_edit_state.settings.controller_flags.vibration = true;
 	else
-		g_54e5d0.settings.controller_flags.vibration = false;
+		g_profile_edit_state.settings.controller_flags.vibration = false;
 	if (value188)
 	{
 		profile_edit_save();
@@ -2919,7 +2919,7 @@ void c_subtitle_setting_list::v1()
 
 	((c_widget *)this)->c_widget::v9();
 	item = 0;
-	switch (g_54e5d0.settings.subtitles)
+	switch (g_profile_edit_state.settings.subtitles)
 	{
 	case 0:
 		item = 0;
@@ -2979,7 +2979,7 @@ void c_subtitle_setting_list::handle_item(s_controller_reference **controller, l
 		subtitles = 2;
 		break;
 	}
-	g_54e5d0.settings.subtitles = subtitles;
+	g_profile_edit_state.settings.subtitles = subtitles;
 	window_manager_go_back(v11(), v12());
 }
 
@@ -3017,10 +3017,10 @@ void c_choose_emblem_list::handle_item(s_controller_reference **controller, long
 	switch (mode)
 	{
 	case 0:
-		g_54e5d0.settings.unknown11d[0] = (byte)emblem;
+		g_profile_edit_state.settings.unknown11d[0] = (byte)emblem;
 		break;
 	case 1:
-		g_54e5d0.settings.unknown11d[1] = (byte)emblem;
+		g_profile_edit_state.settings.unknown11d[1] = (byte)emblem;
 		break;
 	default:
 		__assume(0);
@@ -3252,7 +3252,7 @@ void global_preferences_set_lobby_difficulty(long value);
 void global_preferences_set_solo_difficulty(long value);
 c_ui_screen *__stdcall campaign_loading_screen_load(s_screen_parameters *parameters);
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern bool g_54e7cc;
+extern bool g_campaign_resume_requested;
 #endif
 bool network_session_manager_is_leader(void);
 
@@ -3271,7 +3271,7 @@ void c_difficulty_list::handle_item(s_controller_reference **controller, long *i
 	long difficulty = index < 0 ? 0 : (index > 3 ? 3 : index);
 
 	window_manager_set_campaign_difficulty(difficulty);
-	g_54e7cc = false;
+	g_campaign_resume_requested = false;
 	if (network_session_manager_is_leader())
 	{
 		session_lobby_set_difficulty((short)difficulty);
@@ -3319,7 +3319,7 @@ void c_choose_player_color_list::handle_item(s_controller_reference **controller
 	{
 		value = color;
 	}
-	g_54e5d0.settings.colors[value2a0] = (byte)value;
+	g_profile_edit_state.settings.colors[value2a0] = (byte)value;
 	window_manager_go_back(v11(), v12());
 }
 
@@ -3340,10 +3340,10 @@ c_choose_model_list::c_choose_model_list(word user_flags) :
 // @retail 0x2cb4a2
 void c_choose_model_list::handle_item(s_controller_reference **controller, long *item)
 {
-	g_54e5d0.settings.model = *(byte *)item;
-	if (!player_model_is_valid(&g_54e5d0.settings.model))
+	g_profile_edit_state.settings.model = *(byte *)item;
+	if (!player_model_is_valid(&g_profile_edit_state.settings.model))
 	{
-		g_54e5d0.settings.model = 0;
+		g_profile_edit_state.settings.model = 0;
 	}
 	window_manager_go_back(v11(), v12());
 }
@@ -3408,7 +3408,7 @@ c_campaign_level_handles_list::c_campaign_level_handles_list(word user_flags, bo
 	{
 		last_level = 0x68;
 	}
-	g_54e7c0 = 1;
+	g_window_manager_campaign_id = 1;
 	data = user_interface_data_new("campaign level handles", levels->high_water_index, 8);
 	record_pool_activate(data);
 	iterator.index = NONE;
@@ -3509,7 +3509,7 @@ void c_campaign_level_handles_list::handle_item(s_controller_reference **control
 			s_campaign_level *level = (s_campaign_level *)level_find_campaign_scenario(1, ((s_map_entry *)data->data)[*item & 0xffff].map_id);
 
 			char const *name = level->field_8_5;
-			g_54e7c4 = level->map_id;
+			g_window_manager_campaign_map_id = level->map_id;
 			if (network_session_manager_is_leader())
 			{
 				session_lobby_set_map(1, level->map_id);
@@ -3600,13 +3600,13 @@ c_game_engine_variant_category_list::c_game_engine_variant_category_list(word us
 	list_item_add(this, 0);
 	list_item_add(this, 1);
 	list_item_add(this, 3);
-	if (!g_54d598.value08)
+	if (!g_window_manager.value08)
 	{
 		list_item_add(this, 4);
 	}
 	list_item_add(this, 6);
 	list_item_add(this, 7);
-	if (!g_54d598.value08)
+	if (!g_window_manager.value08)
 	{
 		list_item_add(this, 8);
 	}
@@ -3742,18 +3742,18 @@ void c_game_engine_variant_category_list::handle_item(s_controller_reference **c
 				arg_9db745 = 9;
 				break;
 			}
-			g_55c154 = 0;
+			g_saved_game_storage_last_error = 0;
 			if (saved_game_find_free_name(arg_9db745, buffer) &&
 				(file_index = game_variant_create_saved_file(arg_9db745, (*controller)->controller_index, buffer)) != NONE &&
 				game_variant_load(file_index, &variant))
 			{
-				g_54e49c = file_index;
-				memcpy(&g_54e4a0, &variant, sizeof(g_54e4a0));
-				virtual_keyboard_open((*controller)->controller_index, 5, g_54e4a0.name, 0x20);
+				g_game_variant_edit_file_index = file_index;
+				memcpy(&g_game_variant_edit_buffer, &variant, sizeof(g_game_variant_edit_buffer));
+				virtual_keyboard_open((*controller)->controller_index, 5, g_game_variant_edit_buffer.name, 0x20);
 			}
 			else
 			{
-				dialog_show_variant_storage_error(g_55c154, user_flags);
+				dialog_show_variant_storage_error(g_saved_game_storage_last_error, user_flags);
 			}
 		}
 		else
@@ -3856,7 +3856,7 @@ void window_manager_get_target_clan(s_window_manager_754 *a, s_window_manager_df
 void __stdcall clan_member_change_rank(long controller, long privilege);
 
 /* the list waiting for the dialog's answer */
-c_clan_member_privileges_list *g_51ecd0;
+c_clan_member_privileges_list *g_clan_member_privileges_list;
 
 // @retail 0x2c6824
 c_clan_member_privileges_list::c_clan_member_privileges_list(word user_flags) :
@@ -3876,7 +3876,7 @@ c_clan_member_privileges_list::c_clan_member_privileges_list(word user_flags) :
 // @retail 0x2b53a7
 c_clan_member_privileges_list::~c_clan_member_privileges_list()
 {
-	g_51ecd0 = 0;
+	g_clan_member_privileges_list = 0;
 }
 
 /* the clan member the screens are about (the window manager keeps it at a
@@ -3945,10 +3945,10 @@ void c_clan_member_privileges_list::v20(c_ui_widget *widget, long index)
 // @retail 0x2c69b3
 bool __stdcall clan_member_privilege_confirmed(long controller)
 {
-	if (g_51ecd0)
+	if (g_clan_member_privileges_list)
 	{
-		clan_member_change_rank(controller, g_51ecd0->privilege);
-		g_51ecd0->get_screen()->start_animation(3);
+		clan_member_change_rank(controller, g_clan_member_privileges_list->privilege);
+		g_clan_member_privileges_list->get_screen()->start_animation(3);
 	}
 	return true;
 }
@@ -3963,7 +3963,7 @@ void c_clan_member_privileges_list::handle_item(s_controller_reference **control
 		if (datum)
 		{
 			privilege = datum->item;
-			g_51ecd0 = this;
+			g_clan_member_privileges_list = this;
 			dialog_choice_show(1, 0xa6, 4, 1 << (*controller)->controller_index, clan_member_privilege_confirmed, 0, 0);
 		}
 	}
@@ -4030,7 +4030,7 @@ void c_controller_settings_edit_list::v20(c_ui_widget *widget, long index)
 	{
 	case 0:
 		name_handle = 0x130003dd;
-		switch (g_54e5d0.settings.thumbstick_layout)
+		switch (g_profile_edit_state.settings.thumbstick_layout)
 		{
 		case 0:
 			value_handle = 0x7000001;
@@ -4051,7 +4051,7 @@ void c_controller_settings_edit_list::v20(c_ui_widget *widget, long index)
 		break;
 	case 1:
 		name_handle = 0xf0003de;
-		switch (g_54e5d0.settings.button_layout)
+		switch (g_profile_edit_state.settings.button_layout)
 		{
 		case 0:
 			value_handle = 0x7000001;
@@ -4072,7 +4072,7 @@ void c_controller_settings_edit_list::v20(c_ui_widget *widget, long index)
 		break;
 	case 2:
 	{
-		byte sensitivity = g_54e5d0.settings.look_sensitivity;
+		byte sensitivity = g_profile_edit_state.settings.look_sensitivity;
 
 		name_handle = 0x100003df;
 		switch (sensitivity < 1 ? (short)1 : (sensitivity > 10 ? (short)10 : (short)sensitivity))
@@ -4115,15 +4115,15 @@ void c_controller_settings_edit_list::v20(c_ui_widget *widget, long index)
 	}
 	case 3:
 		name_handle = 0xb0003e0;
-		value_handle = TEST_FIELD_BIT(g_54e5d0.settings.controller_flags.invert_look) ? 0x6000308 : 0x7000309;
+		value_handle = TEST_FIELD_BIT(g_profile_edit_state.settings.controller_flags.invert_look) ? 0x6000308 : 0x7000309;
 		break;
 	case 4:
 		name_handle = 0xb0003e1;
-		value_handle = TEST_FIELD_BIT(g_54e5d0.settings.controller_flags.auto_level) ? 0x6000308 : 0x7000309;
+		value_handle = TEST_FIELD_BIT(g_profile_edit_state.settings.controller_flags.auto_level) ? 0x6000308 : 0x7000309;
 		break;
 	case 5:
 		name_handle = 0x90003e2;
-		value_handle = TEST_FIELD_BIT(g_54e5d0.settings.controller_flags.vibration) ? 0x3000182 : 0x2000181;
+		value_handle = TEST_FIELD_BIT(g_profile_edit_state.settings.controller_flags.vibration) ? 0x3000182 : 0x2000181;
 		break;
 	default:
 		name_handle = NONE;
@@ -4156,31 +4156,31 @@ void c_multiplayer_settings_edit_list::v20(c_ui_widget *widget, long index)
 		{
 		case 0:
 			name->widget_text_set_from_screen(0xc0002f8);
-			value->widget_text_set_from_screen(player_model_get_string_id((char)g_54e5d0.settings.model));
+			value->widget_text_set_from_screen(player_model_get_string_id((char)g_profile_edit_state.settings.model));
 			break;
 		case 4:
 			name->widget_text_set_from_screen(0x120002fc);
-			value->widget_text_set_from_screen(player_color_get_string_id(*(s_player_color *)&g_54e5d0.settings.colors[3]));
+			value->widget_text_set_from_screen(player_color_get_string_id(*(s_player_color *)&g_profile_edit_state.settings.colors[3]));
 			break;
 		case 3:
 			name->widget_text_set_from_screen(0x120002fb);
-			value->widget_text_set_from_screen(player_color_get_string_id(*(s_player_color *)&g_54e5d0.settings.colors[2]));
+			value->widget_text_set_from_screen(player_color_get_string_id(*(s_player_color *)&g_profile_edit_state.settings.colors[2]));
 			break;
 		case 2:
 			name->widget_text_set_from_screen(0x120002fa);
-			value->widget_text_set_from_screen(player_color_get_string_id(*(s_player_color *)&g_54e5d0.settings.colors[1]));
+			value->widget_text_set_from_screen(player_color_get_string_id(*(s_player_color *)&g_profile_edit_state.settings.colors[1]));
 			break;
 		case 1:
 			name->widget_text_set_from_screen(0x120002f9);
-			value->widget_text_set_from_screen(player_color_get_string_id(*(s_player_color *)&g_54e5d0.settings.colors[0]));
+			value->widget_text_set_from_screen(player_color_get_string_id(*(s_player_color *)&g_profile_edit_state.settings.colors[0]));
 			break;
 		case 5:
 			name->widget_text_set_from_screen(0x110002fd);
-			value->widget_text_set_from_screen(player_emblem_foreground_get_string_id(g_54e5d0.settings.unknown11d[0]));
+			value->widget_text_set_from_screen(player_emblem_foreground_get_string_id(g_profile_edit_state.settings.unknown11d[0]));
 			break;
 		case 6:
 			name->widget_text_set_from_screen(0x110002fe);
-			value->widget_text_set_from_screen(player_emblem_background_get_string_id(g_54e5d0.settings.unknown11d[1]));
+			value->widget_text_set_from_screen(player_emblem_background_get_string_id(g_profile_edit_state.settings.unknown11d[1]));
 			break;
 		}
 	}

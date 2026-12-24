@@ -62,20 +62,20 @@ struct s_network_gateway_setup
 	}
 };
 
-extern bool g_4d8ba0;
-extern c_packet_link *g_510560;
-extern c_network_message_type_table *g_510564;
-extern s_network_message_gateway *g_510568;
-extern c_session_message_dispatcher *g_51056c;
-extern s_network_observer *g_510570;
-extern c_network_game_session *g_510574;
-s_network_session_list *g_510578;
-extern s_network_session_list *g_510550;
-extern s_online_search_globals g_4d8ecc;
-extern s_search_value_globals g_509450;
+extern bool g_network_subsystems_running;
+extern c_packet_link *g_network_packet_transport;
+extern c_network_message_type_table *g_network_message_registry;
+extern s_network_message_gateway *g_network_out_of_band_sender;
+extern c_session_message_dispatcher *g_session_message_dispatcher;
+extern s_network_observer *g_network_channel_monitor;
+extern c_network_game_session *g_network_game_sessions;
+s_network_session_list *g_network_session_list;
+extern s_network_session_list *g_session_channel_session_list;
+extern s_online_search_globals g_online_search_globals;
+extern s_search_value_globals g_matchmaking_statistics;
 #include "online_round_state.h"
-extern bool g_510554;
-extern dword g_510558;
+extern bool g_player_configuration_cache_save_enabled;
+extern dword g_player_configuration_cache_save_time;
 
 bool network_link_initialize(c_packet_link *link);
 bool network_observer_initialize(s_network_observer *observer, void *unknown04,
@@ -107,13 +107,13 @@ static bool network_memory_base_initialize(
 	c_network_game_session **sessions,
 	s_network_session_list **session_list)
 {
-	*link = &g_528000.link;
-	*collection = &g_528000.collection;
-	*gateway = &g_528000.gateway;
-	*handler = (c_session_message_dispatcher *)&g_528000.handler;
-	*observer = &g_528000.observer;
-	*sessions = g_528000.sessions;
-	*session_list = &g_528000.session_list;
+	*link = &g_network_runtime_objects.link;
+	*collection = &g_network_runtime_objects.collection;
+	*gateway = &g_network_runtime_objects.gateway;
+	*handler = (c_session_message_dispatcher *)&g_network_runtime_objects.handler;
+	*observer = &g_network_runtime_objects.observer;
+	*sessions = g_network_runtime_objects.sessions;
+	*session_list = &g_network_runtime_objects.session_list;
 	return true;
 }
 
@@ -143,65 +143,65 @@ static bool network_session_list_initialize(s_network_session_list *session_list
 // @retail 0x8d9f0
 void network_create_subsystems(void)
 {
-	bool initialize = (g_4d8ba0 == false);
+	bool initialize = (g_network_subsystems_running == false);
 	if (initialize)
 	{
 		network_configuration_initialize();
-		bool link_ready = network_memory_base_initialize(&g_510560, &g_510564, &g_510568, &g_51056c, &g_510570, &g_510574, &g_510578) &&
-			network_link_initialize(g_510560);
-		memset(g_510564, 0, 0x5a0);
-		network_message_types_register_discovery(g_510564);
-		network_message_types_register_connection(g_510564);
-		network_message_join_and_host_messages(g_510564);
-		network_message_types_register_session_membership(g_510564);
-		network_message_types_register_session_parameters(g_510564);
-		network_message_types_register_view_establishment(g_510564);
-		network_message_types_register_synchronous(g_510564);
-		network_message_types_register_game_results(g_510564);
-		network_message_types_register_test(g_510564);
+		bool link_ready = network_memory_base_initialize(&g_network_packet_transport, &g_network_message_registry, &g_network_out_of_band_sender, &g_session_message_dispatcher, &g_network_channel_monitor, &g_network_game_sessions, &g_network_session_list) &&
+			network_link_initialize(g_network_packet_transport);
+		memset(g_network_message_registry, 0, 0x5a0);
+		network_message_types_register_discovery(g_network_message_registry);
+		network_message_types_register_connection(g_network_message_registry);
+		network_message_join_and_host_messages(g_network_message_registry);
+		network_message_types_register_session_membership(g_network_message_registry);
+		network_message_types_register_session_parameters(g_network_message_registry);
+		network_message_types_register_view_establishment(g_network_message_registry);
+		network_message_types_register_synchronous(g_network_message_registry);
+		network_message_types_register_game_results(g_network_message_registry);
+		network_message_types_register_test(g_network_message_registry);
 		bool observer_ready = link_ready &&
-			((s_network_gateway_setup *)g_510568)->initialize((s_network_link_consumer_view *)g_510560, g_510564) &&
-			network_message_handler_initialize((s_network_dispatch_context *)g_51056c, g_510560, g_510564, (s_network_gateway_setup *)g_510568) &&
-			network_observer_initialize(g_510570, g_510560,
-				(s_network_observer_configuration *)((byte *)&g_network_configuration + 0x14a0), g_510564, g_510568);
-		((s_network_dispatch_context *)g_51056c)->observer = g_510570;
-		bool sessions_ready = observer_ready && network_session_list_initialize(g_510578);
-		g_510550 = g_510578;
-		((s_network_dispatch_context *)g_51056c)->sessions = g_510578;
+			((s_network_gateway_setup *)g_network_out_of_band_sender)->initialize((s_network_link_consumer_view *)g_network_packet_transport, g_network_message_registry) &&
+			network_message_handler_initialize((s_network_dispatch_context *)g_session_message_dispatcher, g_network_packet_transport, g_network_message_registry, (s_network_gateway_setup *)g_network_out_of_band_sender) &&
+			network_observer_initialize(g_network_channel_monitor, g_network_packet_transport,
+				(s_network_observer_configuration *)((byte *)&g_network_configuration + 0x14a0), g_network_message_registry, g_network_out_of_band_sender);
+		((s_network_dispatch_context *)g_session_message_dispatcher)->observer = g_network_channel_monitor;
+		bool sessions_ready = observer_ready && network_session_list_initialize(g_network_session_list);
+		g_session_channel_session_list = g_network_session_list;
+		((s_network_dispatch_context *)g_session_message_dispatcher)->sessions = g_network_session_list;
 		if (sessions_ready &&
-			network_session_initialize(g_510574, 0, g_510570, g_510578->sessions, 1, 0, g_510568) &&
-			network_session_initialize(g_510574 + 1, 1, g_510570, g_510578->sessions, 1, 1, g_510568) &&
-			network_session_initialize(g_510574 + 2, 2, g_510570, g_510578->sessions, 2, 2, g_510568))
+			network_session_initialize(g_network_game_sessions, 0, g_network_channel_monitor, g_network_session_list->sessions, 1, 0, g_network_out_of_band_sender) &&
+			network_session_initialize(g_network_game_sessions + 1, 1, g_network_channel_monitor, g_network_session_list->sessions, 1, 1, g_network_out_of_band_sender) &&
+			network_session_initialize(g_network_game_sessions + 2, 2, g_network_channel_monitor, g_network_session_list->sessions, 2, 2, g_network_out_of_band_sender))
 		{
-			g_4d8ea8.link = g_510560;
-			memset(&g_4d8ecc, 0, 0x38);
-			memset(&g_4d8f04_globals, 0, sizeof(g_4d8f04_globals));
-			g_4d8eb0 = g_510568;
-			g_4d8ea8.initialized = true;
-			g_4d8ecc.task_index = NONE;
-			g_4d8ecc.qos_handle = NONE;
-			if (network_session_manager_initialize((long)g_510568, (long)g_510570, g_510578,
-				g_510574, g_510574 + 1, g_510574 + 2) &&
-				network_session_interface_initialize(g_510578))
+			g_network_link_globals.link = g_network_packet_transport;
+			memset(&g_online_search_globals, 0, 0x38);
+			memset(&g_session_search_globals, 0, sizeof(g_session_search_globals));
+			g_network_link_globals.gateway = g_network_out_of_band_sender;
+			g_network_link_globals.initialized = true;
+			g_online_search_globals.task_index = NONE;
+			g_online_search_globals.qos_handle = NONE;
+			if (network_session_manager_initialize((long)g_network_out_of_band_sender, (long)g_network_channel_monitor, g_network_session_list,
+				g_network_game_sessions, g_network_game_sessions + 1, g_network_game_sessions + 2) &&
+				network_session_interface_initialize(g_network_session_list))
 			{
-				memset(&g_509450, 0, 0x70f8);
-				*(bool *)&g_509450 = true;
-				g_510530 = NONE;
-				if (bandwidth_estimate_initialize(g_510570, &g_network_configuration.real10))
+				memset(&g_matchmaking_statistics, 0, 0x70f8);
+				*(bool *)&g_matchmaking_statistics = true;
+				g_online_round_state.task = NONE;
+				if (bandwidth_estimate_initialize(g_network_channel_monitor, &g_network_configuration.real10))
 				{
 					transport_register_transition_functions((transport_transition_function)network_link_on_transport_startup, (transport_transition_function)network_link_on_transport_shutdown, NULL, NULL);
 					online_tasks_initialize();
 					transport_register_transition_functions(NULL, (transport_transition_function)network_sessions_on_link_lost, NULL, NULL);
 					if (!player_configuration_cache_load())
 						player_configuration_cache_reset();
-					g_510558 = GetTickCount();
-					g_510554 = true;
+					g_player_configuration_cache_save_time = GetTickCount();
+					g_player_configuration_cache_save_enabled = true;
 					pending_messages_reset();
 					voice_reset_globals();
-					memset(&g_510580, 0, 0x268);
-					g_510584 = NONE;
-					g_510588.registered_index = NONE;
-					g_4d8ba0 = true;
+					memset(&g_online_result_cache.valid, 0, 0x268);
+					g_online_result_cache.server_list_task = NONE;
+					g_online_result_cache.list.registered_index = NONE;
+					g_network_subsystems_running = true;
 					initialize = false;
 				}
 			}

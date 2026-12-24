@@ -30,16 +30,16 @@ struct s_xnet_registry_entry
 
 
 
-/* 0x46725c: points at the eight zero bytes of g_440070 (globals.h) */
-const byte *g_46725c = g_440070;
+/* 0x46725c: points at the eight zero bytes of g_network_empty_identifier (globals.h) */
+const byte *g_transport_zero_identifier = g_network_empty_identifier;
 
 void qos_release(long handle);
 void transport_get_random_bytes(long count, byte *buffer);
 
 /* 0x468758: the allocator the QoS pool and the online tasks
    (online_tasks.cpp) are built through. Retail's .data holds 0x479860. */
-extern const void *g_479860;
-c_data_allocator *g_468758 = (c_data_allocator *)&g_479860;
+extern const void *g_virtual_memory_allocator;
+c_data_allocator *g_memory_virtual_allocator = (c_data_allocator *)&g_virtual_memory_allocator;
 
 static __inline dword byte_swap_long(dword v)
 {
@@ -50,34 +50,34 @@ static __inline dword byte_swap_long(dword v)
 // @retail 0x7a9b0
 bool transport_title_address_update(void)
 {
-	if (!g_4cf791)
+	if (!g_transport_title_address_resolved)
 	{
 		XNADDR xna;
 		dword flags;
 
-		memset(&g_4cf793, 0, sizeof(g_4cf793));
-		memset(&g_4cf7b8, 0, sizeof(g_4cf7b8));
+		memset(&g_transport_title_xnet_address, 0, sizeof(g_transport_title_xnet_address));
+		memset(&g_transport_title_ip_address, 0, sizeof(g_transport_title_ip_address));
 
 		flags = XNetGetTitleXnAddr(&xna);
 		if (flags != XNET_GET_XNADDR_PENDING)
 		{
 			if (flags != XNET_GET_XNADDR_NONE)
 			{
-				g_4cf792 = true;
-				g_4cf793 = xna;
+				g_transport_has_own_address = true;
+				g_transport_title_xnet_address = xna;
 				if (flags & (XNET_GET_XNADDR_STATIC | XNET_GET_XNADDR_DHCP | XNET_GET_XNADDR_PPPOE))
 				{
-					g_4cf7b8.address_length = k_ipv4_address_length;
-					g_4cf7b8.ipv4_address = (((xna.ina.s_addr & 0xff0000) | (xna.ina.s_addr >> 16)) >> 8) | (((xna.ina.s_addr << 16) | (xna.ina.s_addr & 0xff00)) << 8);
-					g_4cf7b8.port = 0;
+					g_transport_title_ip_address.address_length = k_ipv4_address_length;
+					g_transport_title_ip_address.ipv4_address = (((xna.ina.s_addr & 0xff0000) | (xna.ina.s_addr >> 16)) >> 8) | (((xna.ina.s_addr << 16) | (xna.ina.s_addr & 0xff00)) << 8);
+					g_transport_title_ip_address.port = 0;
 				}
-				g_4cf791 = true;
+				g_transport_title_address_resolved = true;
 			}
 			else
-				g_4cf792 = false;
+				g_transport_has_own_address = false;
 		}
 	}
-	return g_4cf791;
+	return g_transport_title_address_resolved;
 }
 
 // Finds the console's network address, the key and the key's index that belong to a secure address.
@@ -115,7 +115,7 @@ bool transport_security_resolve_address(const s_network_address_and_port *addres
 				result = true;
 				for (i = 0; i < 8; i++)
 				{
-					entry = &g_4cf7d4[i];
+					entry = &g_transport_key_registry[i];
 					if (entry->valid && memcmp(&entry->kid, &kid, sizeof(kid)) == 0)
 					{
 						index = i;
@@ -198,7 +198,7 @@ void transport_get_random_identifier(byte *buffer)
 	{
 		transport_get_random_bytes(8, buffer);
 	}
-	while (memcmp(g_46725c, buffer, 8) == 0);
+	while (memcmp(g_transport_zero_identifier, buffer, 8) == 0);
 }
 
 // Reads the console's Ethernet address and keeps it.
@@ -209,27 +209,27 @@ void transport_store_hardware_address(void)
 
 	memset(&xna, 0, sizeof(xna));
 	XNetGetTitleXnAddr(&xna);
-	memcpy(g_4cf7cc, xna.abEnet, 6);
+	memcpy(g_transport_hardware_address, xna.abEnet, 6);
 }
 
 // Creates the pool that holds the quality of service attempts.
 // @retail 0x7b3e0
 void qos_attempts_initialize(void)
 {
-	memset(&g_4cf8d4, 0, 8);
-	g_4cf8d8 = data_new_inlined("transport qos attempts", 0x20, 8, 0, g_468758);
+	memset(&g_qos_attempts_available, 0, 8);
+	g_qos_attempts = data_new_inlined("transport qos attempts", 0x20, 8, 0, g_memory_virtual_allocator);
 }
 
 // Releases every quality of service attempt and shuts their pool down.
 // @retail 0x7b430
 void qos_attempts_release_all(void)
 {
-	if (g_4cf8d4)
+	if (g_qos_attempts_available)
 	{
 		s_data_datum_iterator iterator;
-		iterator.data = g_4cf8d8;
+		iterator.data = g_qos_attempts;
 		iterator.index = NONE;
-		s_record_pool *pool = g_4cf8d8;
+		s_record_pool *pool = g_qos_attempts;
 		long index;
 
 		while ((index = data_find_index(iterator.data, iterator.index + 1)) != NONE)
@@ -237,8 +237,8 @@ void qos_attempts_release_all(void)
 			data_datum_iterator_set_current(&iterator, pool, index);
 			qos_release(iterator.datum_index);
 		}
-		g_4cf8d8->valid = 0;
-		g_4cf8d4 = false;
+		g_qos_attempts->valid = 0;
+		g_qos_attempts_available = false;
 	}
 }
 
@@ -617,7 +617,7 @@ bool session_players_share_group(const s_message_identities *message, s_message_
 	{
 		if (mask & (1 << i))
 		{
-			if (memcmp(&message->players[i].identity, g_440070, sizeof(first)) != 0)
+			if (memcmp(&message->players[i].identity, g_network_empty_identifier, sizeof(first)) != 0)
 			{
 				if (found)
 				{
@@ -666,10 +666,10 @@ bool transport_get_title_address(XNADDR *xnaddr, s_network_address_and_port *add
 	if (g_transport_globals.initialized && g_transport_globals.started)
 		transport_title_address_update();
 	if (xnaddr)
-		*xnaddr = g_4cf793;
+		*xnaddr = g_transport_title_xnet_address;
 	if (address)
-		*address = g_4cf7b8;
-	return g_4cf792;
+		*address = g_transport_title_ip_address;
+	return g_transport_has_own_address;
 }
 
 #include "network_configuration_records.h"
@@ -918,7 +918,7 @@ void player_properties_encode(s_bitstream *stream, const void *source)
 		if (!character) break;
 	}
 	player_appearance_encode(stream, &properties->appearance);
-	bool has_identity = memcmp(properties->identity, g_440070, sizeof(properties->identity)) != 0;
+	bool has_identity = memcmp(properties->identity, g_network_empty_identifier, sizeof(properties->identity)) != 0;
 	stream_write_bit(stream, has_identity);
 	if (has_identity)
 	{
@@ -1062,7 +1062,7 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 		{
 			for (long i = 0; i < summary->machine_count; i++)
 			{
-				if (memcmp(&summary->machine_users[i], g_440070, sizeof(summary->machine_users[i])) == 0)
+				if (memcmp(&summary->machine_users[i], g_network_empty_identifier, sizeof(summary->machine_users[i])) == 0)
 					result = false;
 			}
 		}

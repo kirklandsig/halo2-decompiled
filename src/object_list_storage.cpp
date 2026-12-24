@@ -5,7 +5,7 @@
 
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
-/* a datum of the linked list array g_4f55d4: the next link at +8 and the
+/* a datum of the linked list array g_object_list_references: the next link at +8 and the
    value returned at +4 */
 struct s_linked_datum
 {
@@ -14,15 +14,15 @@ struct s_linked_datum
 	long next;
 };
 
-s_record_pool *g_4f55d4;
+s_record_pool *g_object_list_references;
 
 PRIVATE __forceinline long object_list_next_inlined(long *index)
 {
 	long result;
 	if (*index != NONE)
 	{
-		long size = g_4f55d4->size;
-		byte *data = g_4f55d4->data;
+		long size = g_object_list_references->size;
+		byte *data = g_object_list_references->data;
 		s_linked_datum *datum = (s_linked_datum *)(data + (*index & 0xffff) * size);
 		long next = datum->next;
 
@@ -43,8 +43,8 @@ long object_list_advance_reference(long *index)
 {
 	if (*index != NONE)
 	{
-		long size = g_4f55d4->size;
-		byte *data = g_4f55d4->data;
+		long size = g_object_list_references->size;
+		byte *data = g_object_list_references->data;
 		s_linked_datum *datum = (s_linked_datum *)(data + (*index & 0xffff) * size);
 		long next = datum->next;
 		if (next != NONE)
@@ -75,7 +75,7 @@ struct s_counted_object_header
 	s_counted_object *object;
 };
 
-extern s_record_pool *g_4f55d8;
+extern s_record_pool *g_object_list_headers;
 
 // Counts objects in the list whose body vitality has not been depleted.
 // @retail 0x1defb0
@@ -85,11 +85,11 @@ short object_list_get_survivor_count(long list_index)
 	long count = 0;
 	if (list_index != NONE)
 	{
-		state.reference = ((s_counted_object_list *)g_4f55d8->data)[list_index & 0xffff].first;
+		state.reference = ((s_counted_object_list *)g_object_list_headers->data)[list_index & 0xffff].first;
 		long object_index = object_list_advance_reference(&state.reference);
 		while (object_index != NONE)
 		{
-			s_counted_object *object = ((s_counted_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+			s_counted_object *object = ((s_counted_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 			if (!TEST_FIELD_BIT(object->excluded))
 				count++;
 			object_index = object_list_next_inlined(&state.reference);
@@ -117,19 +117,19 @@ void reference_list_free(s_record_pool *pool, long index);
 // @retail 0x1ded00
 void object_list_allocate_pools(void)
 {
- g_4f55d8 = data_new_inlined("object list header", 0x30, 12, 0, g_510c2c);
- g_4f55d4 = reference_list_create_pool("list object", 0, 0x80);
+ g_object_list_headers = data_new_inlined("object list header", 0x30, 12, 0, g_game_state_allocator);
+ g_object_list_references = reference_list_create_pool("list object", 0, 0x80);
 }
 
 // Removes the first reference to an object, decreases the list count and reports whether it was found.
 // @retail 0x1dee00
 bool object_list_erase_reference(long list_index, long object_index)
 {
- s_mutable_object_list *list = &((s_mutable_object_list *)g_4f55d8->data)[list_index & 0xffff];
+ s_mutable_object_list *list = &((s_mutable_object_list *)g_object_list_headers->data)[list_index & 0xffff];
  bool result = false;
- if (reference_list_has_key(&list->first, g_4f55d4, object_index))
+ if (reference_list_has_key(&list->first, g_object_list_references, object_index))
  {
-  reference_list_unlink_first_match(g_4f55d4, &list->first, object_index);
+  reference_list_unlink_first_match(g_object_list_references, &list->first, object_index);
   --list->count;
   result = true;
  }
@@ -139,7 +139,7 @@ bool object_list_erase_reference(long list_index, long object_index)
 // @retail 0x1deed0
 void object_lists_garbage_collect(void)
 {
- s_record_pool *lists = g_4f55d8;
+ s_record_pool *lists = g_object_list_headers;
  long index = data_datum_index(lists, record_pool_get_next_used_index(lists, 0));
  while (index != NONE)
  {
@@ -147,7 +147,7 @@ void object_lists_garbage_collect(void)
   if (list->users == 0 && index != NONE)
   {
    #pragma inline_depth(0)
-   reference_list_free(g_4f55d4, list->first);
+   reference_list_free(g_object_list_references, list->first);
    #pragma inline_depth()
    record_pool_release(lists, index);
   }
@@ -205,7 +205,7 @@ void bounding_sphere_from_points(point3f const *points, long count, point3f *cen
  {
   *radius = 0.0f;
   if (count == 0)
-   *center = *g_468788;
+   *center = *g_real_math_origin3d;
   else
    *center = points[0];
  }

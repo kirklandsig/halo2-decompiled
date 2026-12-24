@@ -10,9 +10,9 @@
 #include <string.h>
 
 struct s_new_hud_visibility_view;
-extern s_new_hud_visibility_view *g_510c4c;
+extern s_new_hud_visibility_view *g_new_hud_state;
 
-/* the parts of the new hud's game state (g_510c4c) read here */
+/* the parts of the new hud's game state (g_new_hud_state) read here */
 struct s_new_hud_scale_view
 {
 	byte unknown000[0x1bc];
@@ -35,10 +35,10 @@ struct s_new_hud_drawn_status
 	long indices[7];
 	byte unknown1c[0x270 - 0x1c];
 };
-extern s_new_hud_drawn_status g_4e69d0[4];
+extern s_new_hud_drawn_status g_new_hud_drawn_statuses[4];
 
 /* The colors of the nine motion-sensor blip types. */
-extern color3f const g_445320[9] =
+extern color3f const g_motion_sensor_blip_color_table[9] =
 {
 	{ 0.0f, 0.0f, 0.0f },
 	{ 1.0f, 0.5f, 0.0f },
@@ -58,7 +58,7 @@ struct s_screen_offset
 	short y;
 };
 
-extern s_screen_offset const g_47ff40[3] = { { 41, -42 }, { 31, -31 }, { 31, -31 } };
+extern s_screen_offset const g_new_hud_motion_sensor_offset_table[3] = { { 41, -42 }, { 31, -31 }, { 31, -31 } };
 
 bool new_hud_is_shown();
 void new_hud_clear_drawn_status(long index);
@@ -89,9 +89,9 @@ void new_hud_render_current_view(void)
 {
 	if (new_hud_is_shown())
 	{
-		long index = g_4b9ed8;
+		long index = g_render_view_storage.view_context.local_user;
 		long player = player_get_index(index);
-		new_hud_set_opacity(index, game_engine_get_hud_opacity(index) * ((s_new_hud_scale_view *)g_510c4c)->scale);
+		new_hud_set_opacity(index, game_engine_get_hud_opacity(index) * ((s_new_hud_scale_view *)g_new_hud_state)->scale);
 		render_mode_begin_pass(0x18);
 		if (!game_engine_is_active() || game_engine_can_draw_hud(player))
 		{
@@ -100,11 +100,11 @@ void new_hud_render_current_view(void)
 			if (new_hud_status_is_loaded(index, (byte *)&hud))
 			{
 				new_hud_status_draw(index, (byte *)&hud);
-				memcpy(&g_4e69d0[index], &hud, sizeof(hud));
+				memcpy(&g_new_hud_drawn_statuses[index], &hud, sizeof(hud));
 			}
 			else
 			{
-				new_hud_status_draw(index, (byte *)&g_4e69d0[index]);
+				new_hud_status_draw(index, (byte *)&g_new_hud_drawn_statuses[index]);
 			}
 			if (game_engine_player_has_motion_sensor(player) && hud.field_3c == NONE)
 			{
@@ -112,8 +112,8 @@ void new_hud_render_current_view(void)
 				point2f point;
 				new_hud_get_anchor_position(2, &point);
 				short origin[2];
-				origin[0] = (short)(long)((real)g_47ff40[mode].x + point.x - (real)g_4b9dd2);
-				origin[1] = (short)(long)((real)g_47ff40[mode].y + point.y - (real)g_4b9dd0);
+				origin[0] = (short)(long)((real)g_new_hud_motion_sensor_offset_table[mode].x + point.x - (real)g_render_view_storage.camera.left);
+				origin[1] = (short)(long)((real)g_new_hud_motion_sensor_offset_table[mode].y + point.y - (real)g_render_view_storage.camera.top);
 				if (index != NONE)
 					motion_sensor_render(index, origin);
 			}
@@ -123,10 +123,10 @@ void new_hud_render_current_view(void)
 		}
 		game_engine_render_overlay();
 		render_mode_end();
-		((s_new_hud_scale_view *)g_510c4c)->field_1bc = 0;
+		((s_new_hud_scale_view *)g_new_hud_state)->field_1bc = 0;
 	}
 	else
 	{
-		new_hud_clear_drawn_status(g_4b9ed8);
+		new_hud_clear_drawn_status(g_render_view_storage.view_context.local_user);
 	}
 }

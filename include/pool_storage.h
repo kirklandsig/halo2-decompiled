@@ -13,11 +13,7 @@ struct s_pool_storage
     long size;
     dword checksum;
 };
-extern s_pool_storage g_pool_storage;
-#define g_5107fc (g_pool_storage.flags.legacy.initialized_byte)
-#define g_510800_pool_base (g_pool_storage.base)
-#define g_510804_pool_size (g_pool_storage.size)
-#define g_510808_pool_checksum (g_pool_storage.checksum)
+extern s_pool_storage g_game_state_block;
 typedef char assert_pool_flag_offset[(offsetof(s_pool_storage, flags) == 0) ? 1 : -1];
 typedef char assert_pool_base_offset[(offsetof(s_pool_storage, base) == 4) ? 1 : -1];
 typedef char assert_pool_size_offset[(offsetof(s_pool_storage, size) == 8) ? 1 : -1];

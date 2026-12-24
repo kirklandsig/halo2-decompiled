@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /Gr
 /* NETWORK_SESSION_CLIENT.CPP: the session client's request queue, the
-   session owner and the joining state's helpers (lane D) */
+   session owner and the joining state's helpers */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -130,7 +130,7 @@ bool c_session_client::session_client_add_request(long a, s_session_remote *remo
 	bool result = false;
 	if (request_count < 30)
 	{
-		s_allocator_globals *globals = g_4d87f8;
+		s_allocator_globals *globals = g_network_heap_allocator;
 		s_session_request *request = (s_session_request *)globals->allocator->allocate(sizeof(s_session_request), 0, 0);
 		if (!request)
 		{
@@ -169,8 +169,8 @@ void session_client_remove_request(c_session_client *client, s_session_request *
 	{
 		*link = (*link)->next;
 		long info;
-		g_4d87f8->allocator->get_info(request, &info);
-		join_request_release_memory(g_4d87f8, request);
+		g_network_heap_allocator->allocator->get_info(request, &info);
+		join_request_release_memory(g_network_heap_allocator, request);
 		client->request_count--;
 	}
 }
@@ -326,7 +326,7 @@ void c_session_state_joining::session_state_joining_clean_up()
 /* a random value in [lower, upper) from the second seed */
 static inline short session_random_range(short lower, short upper)
 {
-	dword *seed = &g_4e7408->seed;
+	dword *seed = &g_random_seeds->seed;
 	*seed = *seed * 0x19660d + 0x3c6ef35f;
 	return lower + (short)(((upper - lower) * (*seed >> 16)) >> 16);
 }
@@ -468,8 +468,8 @@ void c_session_state_joining::session_state_joining_begin_with_description(const
 static inline long session_time_get(void)
 {
 	long time;
-	if (g_510548)
-		time = g_51054c;
+	if (g_network_time_is_fixed)
+		time = g_network_time_fixed_value;
 	else
 		time = GetTickCount();
 	return time;
@@ -667,27 +667,27 @@ void online_connection_lost_leave_sessions(void)
  long id = 0x38;
  dialog_choice_callback accept = dialog_callback_dashboard_network_configuration;
  bool choice = true;
- if (g_4e6948 && g_4e6948->flag1120 && g_4e6948->state == 1 && !g_4e6948->flag134)
+ if (g_current_game_options && g_current_game_options->flag1120 && g_current_game_options->state == 1 && !g_current_game_options->flag134)
  {
   choice = false;
   id = 0xb8;
   accept = pause_game_quit_confirmed;
  }
- bool present = session_dialog_is(g_54d598.windows_1[4].current, id);
- if (!session_dialog_is(g_54d598.windows_1[4].next, id) && !present)
+ bool present = session_dialog_is(g_window_manager.windows_1[4].current, id);
+ if (!session_dialog_is(g_window_manager.windows_1[4].next, id) && !present)
  {
   if (choice)
    dialog_choice_show(1, id, 4, (word)-1, accept, dialog_callback_sign_out_to_main_menu, 0);
   else
    dialog_ok_show(1, id, 4, (word)-1, accept, 0);
  }
- c_network_game_session *session = (c_network_game_session *)g_527330.session_a;
+ c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.session_a;
  if (session->state)
  {
   network_session_check_tracking(session);
   network_session_close(session);
  }
- session = (c_network_game_session *)g_527330.session_b;
+ session = (c_network_game_session *)g_session_lifecycle_state.session_b;
  if (session->state)
  {
   network_session_check_tracking(session);
@@ -726,20 +726,20 @@ long session_lobby_get_mode(void);
 void __stdcall network_sessions_on_link_lost(long unused)
 {
  long const *argument_reference = &unused;
- if (g_467214 != NONE)
+ if (g_online_logon_task_index != NONE)
   online_connection_lost_leave_sessions();
  else
  {
   long state = session_lobby_get_mode();
-  if ((state == 2 || state == 3) && g_4e6948 && g_4e6948->flag1120 && g_4e6948->state == 2)
+  if ((state == 2 || state == 3) && g_current_game_options && g_current_game_options->flag1120 && g_current_game_options->state == 2)
   {
-   c_network_game_session *session = (c_network_game_session *)g_527330.session_a;
+   c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.session_a;
    if (session->state)
    {
     network_session_check_tracking(session);
     network_session_close(session);
    }
-   session = (c_network_game_session *)g_527330.session_b;
+   session = (c_network_game_session *)g_session_lifecycle_state.session_b;
    if (session->state)
    {
     network_session_check_tracking(session);
@@ -979,7 +979,7 @@ void session_state_joining_transfer_party(c_session_state_joining *self)
     if (network_session_players_match(current, joining))
     {
      network_session_set_mode(current, 18);
-     state->unknown100 = g_510548 ? g_51054c : GetTickCount();
+     state->unknown100 = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
     }
     else if (network_clock_elapsed(state->unknownfc) > g_network_configuration.value178)
      state->unknown104 = 16;

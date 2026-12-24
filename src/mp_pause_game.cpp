@@ -145,7 +145,7 @@ bool __stdcall mp_pause_game_quit_confirmed(long controller_index)
 	if (!player_slot_is_guest(controller_index) && (alone || player_slots_count_online_accounts() == 1))
 	{
 		session_lobby_begin_leave(controller_index);
-		g_4ee4e0 = true;
+		g_session_lobby_leave_was_chosen = true;
 	}
 	else
 	{
@@ -451,7 +451,7 @@ void c_mp_pause_game_screen::v3()
 
 		if (controller != NONE)
 		{
-			bitmap->value6e = ((s_player_slot_pause_view *)g_54e8e0)[controller].bitmap_shown;
+			bitmap->value6e = ((s_player_slot_pause_view *)g_player_slots)[controller].bitmap_shown;
 		}
 	}
 	c_ui_widget::v3();

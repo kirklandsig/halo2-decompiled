@@ -15,7 +15,7 @@ struct s_object_velocities_view
    update */
 static inline void object_velocities_store(long object_index, vector3f const *linear, vector3f const *angular)
 {
-	s_object_velocities_view *object = *(s_object_velocities_view **)(g_4e0300->data + (object_index & 0xffff) * 12 + 8);
+	s_object_velocities_view *object = *(s_object_velocities_view **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
 
 	if (linear)
 		object->linear = *linear;

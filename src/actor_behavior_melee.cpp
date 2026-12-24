@@ -79,7 +79,7 @@ static inline bool actor_function_50c(long actor_index)
 short __stdcall actor_behavior_aggression_trigger(long actor_index, s_slot *slot)
 {
 	actor_set_aggressive_pursuit(actor_index, true);
-	return g_46fbe4;
+	return g_actor_behavior_result_none;
 }
 
 /* ---- slot type 0x18 ---- */
@@ -105,7 +105,7 @@ short __stdcall actor_behavior_lone_aggression_trigger(long actor_index, s_slot 
 			other_index = other->next_index;
 		} while (other == actor || other->unknown004 != actor->unknown004);
 	}
-	return g_46fbe4;
+	return g_actor_behavior_result_none;
 }
 
 /* ---- slot type 0x19 ---- */
@@ -121,13 +121,13 @@ short __stdcall actor_behavior_threat_aggression_trigger(long actor_index, s_slo
 		actor_set_aggressive_pursuit(actor_index, true);
 		if (!actor->unknown226)
 		{
-			dword *seed = &g_4e7408->unknown0;
+			dword *seed = &g_random_seeds->unknown0;
 			*seed = 1664525 * *seed + 1013904223;
 			if (0.5f > (real)(*seed >> 16) * (1.f / 65535.f))
 				actor->unknown226 = true;
 		}
 	}
-	return g_46fbe4;
+	return g_actor_behavior_result_none;
 }
 
 /* ---- slot types 0x10 and 0x11 ---- */
@@ -136,24 +136,24 @@ short __stdcall actor_behavior_threat_aggression_trigger(long actor_index, s_slo
 // @retail 0x1a9cf0
 short __stdcall actor_behavior_melee_evaluate(long actor_index, s_slot *slot, bool active)
 {
-	short result = g_46fbe8;
+	short result = g_actor_behavior_result_continue;
 	s_slot_10 *state = (s_slot_10 *)slot;
 	short type = state->next_type;
 
 	if (type >= 0 && type < k_slot_type_count)
 	{
-		s_slot_handler *handler = g_46eeb8[type];
-		if (handler->unknown8 != g_46f348 &&
-			(handler->mask & g_4ee4ec) == g_4ee4ec &&
-			(g_557c40[type >> 5] & (1 << (type & 31))) != 0)
+		s_slot_handler *handler = g_actor_behavior_handler_table[type];
+		if (handler->unknown8 != g_actor_behavior_decision_stamp &&
+			(handler->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask &&
+			(g_actor_behavior_allowed_types[type >> 5] & (1 << (type & 31))) != 0)
 		{
 			result = state->next_type;
-			if (result != g_46fbe8)
+			if (result != g_actor_behavior_result_continue)
 				goto local_0;
 		}
 	}
-	if (g_46eeb8[state->header.type]->unknown8 == g_46f348 || state->unknown12)
-		result = g_46fbe4;
+	if (g_actor_behavior_handler_table[state->header.type]->unknown8 == g_actor_behavior_decision_stamp || state->unknown12)
+		result = g_actor_behavior_result_none;
 local_0:
 	return result;
 }
@@ -269,8 +269,8 @@ short __stdcall actor_behavior_leap_melee_priority(long actor_index)
 	short result = 0;
 
 	if (!(unit->flags19 & 1) && entry && actor->prop_index != NONE &&
-		entry->unknown24 >= g_45dbd8 && !actor->unknown229 &&
-		(actor->times[4] == NONE || (real)(g_510c54->game_time - actor->times[4]) * g_510c54->rate > entry->unknown34))
+		entry->unknown24 >= g_math_real_zero && !actor->unknown229 &&
+		(actor->times[4] == NONE || (real)(g_game_time_globals->game_time - actor->times[4]) * g_game_time_globals->rate > entry->unknown34))
 	{
 		long unit_index = actor->unknown018;
 		if (!unit_animation_blocks_new_action(unit_index))
@@ -283,7 +283,7 @@ short __stdcall actor_behavior_leap_melee_priority(long actor_index)
 				{
 					if (state->unknown64 && !actor_can_fire(actor_index))
 						result = 4;
-					else if (ai_probability_per_tick(entry->unknown24) > random_draw_fraction(&g_4e7408->unknown0))
+					else if (ai_probability_per_tick(entry->unknown24) > random_draw_fraction(&g_random_seeds->unknown0))
 						result = 3;
 				}
 			}
@@ -336,34 +336,34 @@ bool __stdcall actor_behavior_leap_melee_start(long actor_index, s_slot *slot)
 // @retail 0x1ab3a0
 void __stdcall actor_behavior_leap_melee_stop(long actor_index, s_slot *slot)
 {
-	actor_get(actor_index)->times[4] = g_510c54->game_time;
+	actor_get(actor_index)->times[4] = g_game_time_globals->game_time;
 }
 
 /* ---- the handlers ---- */
 
-long g_470b54 = 0x7e0;
+long g_actor_behavior_aggression_mask = 0x7e0;
 
 // retail sets mask at start-up (0x378570) from the constant at 0x470b54
-s_slot_handler_0 g_47f7f0 =
+s_slot_handler_0 g_actor_behavior_aggression =
 {
 	0x42, 0, 0, -2, 0, actor_behavior_aggression_trigger
 };
-static c_slot_mask_initializer initialize_mask_47f7f0(g_47f7f0.mask, g_470b54);
+static c_slot_mask_initializer initialize_mask_47f7f0(g_actor_behavior_aggression.mask, g_actor_behavior_aggression_mask);
 
-s_slot_handler_0 g_47da7c =
+s_slot_handler_0 g_actor_behavior_lone_aggression =
 {
 	0x18, 0, 0x7ff, -2, 0, actor_behavior_lone_aggression_trigger
 };
 
-s_slot_handler_0 g_47da90 =
+s_slot_handler_0 g_actor_behavior_threat_aggression =
 {
 	0x19, 0, 0x7ff, -2, 0, actor_behavior_threat_aggression_trigger
 };
 
-long g_46f3b4 = 0x7c0;
+long g_actor_behavior_melee_mask = 0x7c0;
 
 // retail sets mask at start-up (0x3779e0) from the constant at 0x46f3b4
-s_slot_handler_2 g_47daa8 =
+s_slot_handler_2 g_actor_behavior_melee =
 {
 	{
 		0x10, 2, 0, -2, 0,
@@ -372,12 +372,12 @@ s_slot_handler_2 g_47daa8 =
 	},
 	(t_slot_proc)actor_behavior_melee_move, 0, actor_behavior_melee_face_target
 };
-static c_slot_mask_initializer initialize_mask_47daa8(g_47daa8.head.mask, g_46f3b4);
+static c_slot_mask_initializer initialize_mask_47daa8(g_actor_behavior_melee.head.mask, g_actor_behavior_melee_mask);
 
-long g_46f3b8 = 0x7c0;
+long g_actor_behavior_leap_melee_mask = 0x7c0;
 
 // retail sets mask at start-up (0x3779f0) from the constant at 0x46f3b8
-s_slot_handler_2 g_47daf8 =
+s_slot_handler_2 g_actor_behavior_leap_melee =
 {
 	{
 		0x11, 2, 0, -2, 0,
@@ -386,7 +386,7 @@ s_slot_handler_2 g_47daf8 =
 	},
 	(t_slot_proc)actor_behavior_leap_melee_move, actor_behavior_leap_melee_tick, actor_behavior_leap_melee_control
 };
-static c_slot_mask_initializer initialize_mask_47daf8(g_47daf8.head.mask, g_46f3b8);
+static c_slot_mask_initializer initialize_mask_47daf8(g_actor_behavior_leap_melee.head.mask, g_actor_behavior_leap_melee_mask);
 
 struct s_actor_melee_slot
 {
@@ -437,7 +437,7 @@ bool unit_submit_entry_request(short fallback_index, short entry_index, long uni
 long game_time_seconds_to_ticks(real arg_0);
 real vector3f_normalize_get_length(vector3f *arg_0);
 real normalize2d(point2f *arg_0);
-extern vector2f *g_468778;
+extern vector2f *g_real_math_unit_i2d;
 
 struct s_actor_melee_state
 {
@@ -477,7 +477,7 @@ bool __stdcall actor_behavior_melee_move(long arg_0, s_slot *arg_1)
 		s_prop_node_view *local_3 = NULL;
 		if (local_0->prop_index != NONE)
 		{
-			real local_4 = (real)g_510c54->game_time;
+			real local_4 = (real)g_game_time_globals->game_time;
 			real local_5 = 3.402823466e+38f;
 			local_3 = prop_node_get(local_0->prop_index);
 			if (!local_2->field_6)
@@ -540,7 +540,7 @@ bool __stdcall actor_behavior_melee_move(long arg_0, s_slot *arg_1)
 					if (local_11 > 0.0f)
 						local_10 = (1.0f + dot3f(&local_7->unknown2c, &local_6->field_1c) / local_11) * 0.5f;
 					point3f predicted;
-					real local_12 = (real)local_2->field_24 * g_510c54->rate * local_10;
+					real local_12 = (real)local_2->field_24 * g_game_time_globals->rate * local_10;
 					point_offset_along_vector(&local_6->field_4, &local_6->field_1c, local_12, &predicted);
 					vector3d_from_points3d(&local_0->position, &predicted, &local_9);
 					if (0.0f > dot3f(local_8, &local_9))
@@ -560,7 +560,7 @@ bool __stdcall actor_behavior_melee_move(long arg_0, s_slot *arg_1)
 					{
 						vector3f local_14;
 						point3f predicted2;
-						local_12 = (real)local_2->field_26 * g_510c54->rate * local_10;
+						local_12 = (real)local_2->field_26 * g_game_time_globals->rate * local_10;
 						point_offset_along_vector(&local_6->field_4, &local_6->field_1c, local_12, &predicted2);
 						vector3d_from_points3d(&local_0->position, &predicted2, &local_14);
 						if (!(local_2->field_2c > vector3f_normalize_get_length(&local_14)))
@@ -588,7 +588,7 @@ bool __stdcall actor_behavior_melee_move(long arg_0, s_slot *arg_1)
 				{
 					*local_18 = *(point2f *)&local_0->unknown290;
 					if (normalize2d(local_18) == 0.0f)
-						*local_18 = *(point2f const *)g_468778;
+						*local_18 = *(point2f const *)g_real_math_unit_i2d;
 				}
 				if (unit_request_dispatch(local_0->unknown018, &local_17))
 				{
@@ -704,7 +704,7 @@ bool __stdcall actor_behavior_leap_melee_move(long arg_0, s_slot *arg_1)
 						local_14 = (1.0f + dot3f(&local_8->field_1c, &local_9->unknown2c) / local_12) * 0.5f;
 					long local_15 = data->field_24;
 					point3f predicted;
-					point_offset_along_vector(&local_8->field_4, &local_8->field_1c, (real)local_15 * g_510c54->rate * local_14, &predicted);
+					point_offset_along_vector(&local_8->field_4, &local_8->field_1c, (real)local_15 * g_game_time_globals->rate * local_14, &predicted);
 					vector3d_from_points3d(&local_1->position, &predicted, &local_11);
 					real local_17;
 					if (0.0f > dot3f(&local_9->unknown2c, &local_11))
@@ -738,7 +738,7 @@ bool __stdcall actor_behavior_leap_melee_move(long arg_0, s_slot *arg_1)
 								{
 									local_22 = local_1->unknown290;
 									if (normalize2d((point2f *)&local_22) == 0.0f)
-										local_22 = *g_4687a8;
+										local_22 = *g_real_math_forward3d;
 								}
 								data->field_18 = local_20;
 								data->field_c = true;
@@ -761,7 +761,7 @@ bool __stdcall actor_behavior_leap_melee_move(long arg_0, s_slot *arg_1)
 					}
 					else
 					{
-						if (0.5f > local_17 - dot3f(&local_11, &object->velocity) * (real)local_15 * g_510c54->rate)
+						if (0.5f > local_17 - dot3f(&local_11, &object->velocity) * (real)local_15 * g_game_time_globals->rate)
 							local_10 = true;
 					}
 				}
@@ -791,7 +791,7 @@ bool __stdcall actor_behavior_leap_melee_move(long arg_0, s_slot *arg_1)
 					{
 						*local_29 = *(point2f *)&local_1->unknown290;
 						if (normalize2d(local_29) == 0.0f)
-							*local_29 = *(point2f const *)g_468778;
+							*local_29 = *(point2f const *)g_real_math_unit_i2d;
 					}
 					if (unit_request_dispatch(local_1->unknown018, &local_28))
 					{
@@ -801,17 +801,17 @@ bool __stdcall actor_behavior_leap_melee_move(long arg_0, s_slot *arg_1)
 				}
 			}
 		local_27:
-			long local_30 = g_510c54->game_time;
+			long local_30 = g_game_time_globals->game_time;
 			if (!data->field_6 && !data->field_c)
 			{
 				if (data->field_b)
 				{
-					if ((real)data->field_e * g_510c54->rate > 0.5f)
+					if ((real)data->field_e * g_game_time_globals->rate > 0.5f)
 						data->field_8 = true;
 				}
 				else
 				{
-					long local_32 = real_to_long((real)g_510c54->field_2_3 * local_3->field_14);
+					long local_32 = real_to_long((real)g_game_time_globals->field_2_3 * local_3->field_14);
 					if (local_30 >= data->field_0 + local_32)
 						data->field_8 = true;
 				}
@@ -861,10 +861,10 @@ short __stdcall actor_behavior_melee_priority(long arg_0)
 							local_2 = 4;
 						}
 						else if (local_5->unknown3c == NONE && local_1->unknown04 >= local_4->unknown28 &&
-							(local_0->times[3] == NONE || (real)(game_time_clock_tick_count() - local_0->times[3]) * g_510c54->rate > game_get_campaign_modifier(0x15) * local_1->unknown18))
+							(local_0->times[3] == NONE || (real)(game_time_clock_tick_count() - local_0->times[3]) * g_game_time_globals->rate > game_get_campaign_modifier(0x15) * local_1->unknown18))
 						{
 							real local_8 = ai_probability_per_tick(local_1->unknown08);
-							if (local_8 > random_draw_fraction(&g_4e7408->unknown0))
+							if (local_8 > random_draw_fraction(&g_random_seeds->unknown0))
 								local_2 = 3;
 						}
 					}
@@ -901,7 +901,7 @@ bool __stdcall actor_melee_initialize_attack(long arg_0, s_slot *arg_1, bool arg
 		real local_6 = 0.0f;
 		real local_7 = 0.0f;
 		memset(local_3, 0, 0x30);
-		local_3->field_0 = g_510c54->game_time;
+		local_3->field_0 = g_game_time_globals->game_time;
 		local_3->field_4 = NONE;
 		local_3->field_a = (local_2->flags19 & 1) != 0;
 		local_3->field_26 = 0;

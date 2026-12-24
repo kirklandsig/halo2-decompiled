@@ -116,20 +116,20 @@ static inline real normalize_inline(vector3f *v)
    that the pointers at 0x468760-0x4687d8 point at or into: 24 zero bytes
    (every origin, zero vector and zero angle), the identity orientation, the
    identity matrix (its rows are the x, y and z axes) and the negative
-   identity matrix (its rows are the negative axes). g_440b0c is defined in
+   identity matrix (its rows are the negative axes). g_real_math_identity_orientation is defined in
    animation_graph_lookups.cpp, which has its type; the others in globals.cpp. */
 struct real_quaternion_transform;
-extern color4f const g_4409e0, g_4409f0, g_440a00, g_440a10, g_440a20, g_440a30, g_440a50, g_440a70, g_440a90;
-extern real const g_440af4[6];
-extern real_quaternion_transform const g_440b0c;
-extern transform4x3f const g_440b2c;
-extern transform4x3f const g_440b60;
+extern color4f const g_color_opaque_white, g_color_opaque_gray, g_color_opaque_black, g_color_opaque_red, g_color_opaque_green, g_color_opaque_blue, g_color_opaque_yellow, g_color_opaque_pink, g_color_opaque_orange;
+extern real const g_real_math_zero_components[6];
+extern real_quaternion_transform const g_real_math_identity_orientation;
+extern transform4x3f const g_matrix4x3_identity_transform;
+extern transform4x3f const g_matrix4x3_negative_identity;
 
 /* retail's table at 0x440b94: for each side (axis * 2 + positive) the three
    coordinate indices, the projection axes last. Defined in polygon_clip_and_projection.cpp. */
-extern short const g_440b94[6][3];
+extern short const g_projection_axis_order_table[6][3];
 /* The inverse coordinate permutation for each axis and side. */
-extern short const g_440bb8[6][3];
+extern short const g_projection_inverse_axis_table[6][3];
 
 static inline real dot3f(vector3f const *a, vector3f const *b)
 {
@@ -223,7 +223,7 @@ static inline short random_index(dword *seed, short range)
 	return (short)((random_next(seed) * range) >> 16);
 }
 
-/* the generator step of the seeds in g_4e7408 and the real in [0, 1] drawn
+/* the generator step of the seeds in g_random_seeds and the real in [0, 1] drawn
    from it; retail inlines both and drops the file and line arguments */
 static inline dword _random(dword *seed, char const *file, long line)
 {

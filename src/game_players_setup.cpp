@@ -41,17 +41,17 @@ void simulation_watcher_rebuild_players(s_simulation_world_owner *watcher);
 void player_request_state_load_profiles();
 
 /* player_lifecycle.cpp */
-extern bool g_4ed39c;
+extern bool g_main_map_restart_in_progress;
 /* game_state_module_callbacks.cpp */
-extern byte g_4cf77b;
+extern byte g_simulation_loading_game_state;
 
-#define GAME_GLOBALS ((s_game_globals_players_view *)g_4e6948)
+#define GAME_GLOBALS ((s_game_globals_players_view *)g_current_game_options)
 
 // Sets the machines of the game, adds each player of the game options and tells the simulation.
 // @retail 0x137e40
 void game_add_from_options(void)
 {
-	if (g_4ed39c)
+	if (g_main_map_restart_in_progress)
 		return;
 	s_game_options_players_view *options = &GAME_GLOBALS->options;
 	players_set_machines(options->machine_valid_mask, options->machines);
@@ -64,7 +64,7 @@ void game_add_from_options(void)
 		if (options->players[i].active)
 			player_create(i, (s_player_creation_record const *)&options->players[i]);
 	}
-	if (g_4cf770 && !g_4cf77b)
-		simulation_watcher_rebuild_players((s_simulation_world_owner *)g_4cf780);
+	if (g_simulation_initialized && !g_simulation_loading_game_state)
+		simulation_watcher_rebuild_players((s_simulation_world_owner *)g_simulation_session_tracker);
 	player_request_state_load_profiles();
 }

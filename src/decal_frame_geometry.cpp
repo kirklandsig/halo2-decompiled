@@ -51,7 +51,7 @@ bool decal_compute_frame_rectangles(s_decal_sprite_definition const *definition,
 {
 	if (definition->bitmap_index != NONE)
 	{
-		s_decal_bitmap_group *group = (s_decal_bitmap_group *)g_4e3b44[definition->bitmap_index & 0xffff].bytes;
+		s_decal_bitmap_group *group = (s_decal_bitmap_group *)g_tag_instances[definition->bitmap_index & 0xffff].bytes;
 
 		if (sequence_index < group->sequence_count)
 		{

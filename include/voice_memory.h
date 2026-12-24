@@ -7,9 +7,4 @@
 #include <xtl.h>
 #include "physical_memory_stages.h"
 
-/* allocates size bytes from the top of the current physical memory stage
-   into result (0 when the stage is full) */
-#define PHYSICAL_MEMORY_ALLOCATE(result, size) \
-	((result) = (long)physical_memory_malloc_fixed((size), PAGE_READWRITE))
-
 #endif

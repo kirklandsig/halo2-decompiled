@@ -28,10 +28,10 @@ struct s_object_definition_shadow_view
 // @retail 0xb9d70
 void object_set_shadow_disabled(long object_index, bool flag)
 {
-	s_object_shadow_flag_view *object = ((s_object_shadow_flag_header *)g_4e0300->data)[object_index & 0xffff].object;
+	s_object_shadow_flag_view *object = ((s_object_shadow_flag_header *)g_object_headers->data)[object_index & 0xffff].object;
 	if (flag)
 		object->flags = object->flags | 0x10000;
-	else if ((((s_object_definition_shadow_view *)g_4e3b44[object->definition_index & 0xffff].bytes)->flags & 1))
+	else if ((((s_object_definition_shadow_view *)g_tag_instances[object->definition_index & 0xffff].bytes)->flags & 1))
 		object->flags = object->flags | 0x10000;
 	else
 		object->flags = object->flags & ~0x10000;

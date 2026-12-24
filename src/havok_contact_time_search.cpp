@@ -303,7 +303,7 @@ struct s_havok_contact_scratch_array
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_contact_buffer_entry), 0x12);
+			g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_contact_buffer_entry), 0x12);
 		}
 	}
 };
@@ -344,8 +344,8 @@ public:
 // @retail 0x317950
 void c_havok_island_narrow_phase::havok_narrow_phase_search_pairs(void const *input)
 {
-	s_havok_timer_mark *mark = (s_havok_timer_mark *)g_480154;
-	bool const room = (char *)mark < g_480158;
+	s_havok_timer_mark *mark = (s_havok_timer_mark *)g_havok_timing_buffer_cursor;
+	bool const room = (char *)mark < g_havok_timing_buffer_limit;
 	if (room)
 	{
 		mark->label = "TtNarrowPhase";
@@ -356,7 +356,7 @@ void c_havok_island_narrow_phase::havok_narrow_phase_search_pairs(void const *in
 			mov time, eax
 		}
 		mark->time = time;
-		g_480154 = (char *)(mark + 1);
+		g_havok_timing_buffer_cursor = (char *)(mark + 1);
 	}
 	{
 		s_havok_contact_search_output output;

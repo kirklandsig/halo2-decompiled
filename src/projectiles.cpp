@@ -260,8 +260,8 @@ struct s_projectile_header
 	s_projectile *object;
 };
 
-#define PROJECTILE_GET(index) (((s_projectile_header *)g_4e0300->data)[(index) & 0xffff].object)
-#define PROJECTILE_DEFINITION_GET(tag) ((s_projectile_definition *)g_4e3b44[(tag) & 0xffff].bytes)
+#define PROJECTILE_GET(index) (((s_projectile_header *)g_object_headers->data)[(index) & 0xffff].object)
+#define PROJECTILE_DEFINITION_GET(tag) ((s_projectile_definition *)g_tag_instances[(tag) & 0xffff].bytes)
 
 #include "physics_globals.h"
 real game_lookup_difficulty_modifier(short column, short row);
@@ -272,7 +272,7 @@ bool object_move_with_platform(long projectile_index, vector3f *delta, bool unkn
 /* the difficulty scale of a projectile row (row 10) */
 PRIVATE inline real projectile_difficulty_scale()
 {
-	return game_lookup_difficulty_modifier(g_4e6948->state == 1 ? g_4e6948->difficulty : 1, 10);
+	return game_lookup_difficulty_modifier(g_current_game_options->state == 1 ? g_current_game_options->difficulty : 1, 10);
 }
 
 /* a vector's length, and the vector made unit length (left alone when it's
@@ -303,7 +303,7 @@ void projectile_set_target(long projectile_index, s_projectile_target const *tar
 // @retail 0xfa170
 real projectile_get_gravity(long definition_index)
 {
-	return 0.0f - PROJECTILE_DEFINITION_GET(definition_index)->gravity_scale * *(real *)g_51e9c4;
+	return 0.0f - PROJECTILE_DEFINITION_GET(definition_index)->gravity_scale * *(real *)g_physics_globals;
 }
 
 /* forgets a target that is going away */
@@ -460,7 +460,7 @@ bool projectile_aim_straight(real speed, point3f const *origin, point3f const *t
 	real length = projectile_normalize(&vector);
 
 	if (length == 0.0f)
-		vector = *g_4687b0;
+		vector = *g_real_math_up3d;
 
 	real seconds = 0.0f;
 	if (speed > 0.0001f)
@@ -486,7 +486,7 @@ void projectile_update_spin(long projectile_index)
 
 	if (speed > 0.0001f)
 	{
-		real angle = speed * g_510c54->rate;
+		real angle = speed * g_game_time_globals->rate;
 
 		*flags |= 1;
 		projectile->rotation_axis = axis;
@@ -563,7 +563,7 @@ void projectile_get_target_point(s_projectile_target const *target, point3f *poi
 		return;
 	}
 
-	byte *model = g_4e3b44[*(long *)(g_4e3b44[object->tag_index & 0xffff].bytes + 0x38) & 0xffff].bytes;
+	byte *model = g_tag_instances[*(long *)(g_tag_instances[object->tag_index & 0xffff].bytes + 0x38) & 0xffff].bytes;
 	long marker_name = *(long *)(*(byte **)(model + 0x6c) + target->node_index * 0x1c);
 	s_object_marker markers[2];
 
@@ -667,7 +667,7 @@ struct s_projectile_material_response
 	} reflection;
 };
 
-s_projectile_material_response g_547660;
+s_projectile_material_response g_projectile_impact_fallback;
 
 // @retail 0xfd4c0
 s_projectile_material_response *__stdcall projectile_get_material_response(s_projectile_definition const *definition,
@@ -692,15 +692,15 @@ s_projectile_material_response *__stdcall projectile_get_material_response(s_pro
 		material_type.m_index = *(short *)(global_material_get(material_type.m_index) + 8);
 	}
 	if (!result)
-		result = &g_547660;
+		result = &g_projectile_impact_fallback;
 	return result;
 }
 
 
 
-extern vector3f *g_4687bc;
-extern vector3f *g_4687a4;
-extern short g_47d8e0;
+extern vector3f *g_real_math_down3d;
+extern vector3f *g_real_math_zero_vector3d;
+extern short g_surface_material_none;
 long __stdcall effect_new_from_parameters(s_effect_parameters *parameters);
 void __stdcall object_set_physics_at_rest(long object_index, bool disable);
 void material_effects_select_tags(long tag_index, bool ignore_distance, point3f const *point, c_surface_material_index element_index, c_surface_material_index entry_element_index,
@@ -751,8 +751,8 @@ void projectile_apply_impulse(long projectile_index, vector3f const *impulse)
 		vector3f_add(&projectile->linear_velocity, impulse, &projectile->linear_velocity);
 
 		vector3f axis;
-		random_unit_vector(&g_4e7408->unknown0, &axis);
-		real spin = random_next_real(&g_4e7408->unknown0, __FILE__, __LINE__);
+		random_unit_vector(&g_random_seeds->unknown0, &axis);
+		real spin = random_next_real(&g_random_seeds->unknown0, __FILE__, __LINE__);
 		spin *= (real)sqrt(length_sq3f(impulse));
 
 		vector3f rotation;
@@ -779,7 +779,7 @@ void projectile_play_detonation_sound(long definition_index, point3f const *poin
 		location_find_for_position(&location, point);
 		position.position = *point;
 		position.compressed_forward = vector3d_compress(forward);
-		position.velocity = *g_4687a4;
+		position.velocity = *g_real_math_zero_vector3d;
 		position.location = location;
 		sound_play_at_position(&position, 1.0f, *(long *)((byte *)definition + 0x124));
 	}
@@ -801,8 +801,8 @@ void projectile_spawn_detonation_effect(long definition_index, point3f const *po
 	markers[1].position = *point;
 	markers[0].position = *point;
 	markers[0].forward = *normal;
-	markers[1].forward = *g_4687bc;
-	markers[2].forward = *g_4687b0;
+	markers[1].forward = *g_real_math_down3d;
+	markers[2].forward = *g_real_math_up3d;
 	markers[3].forward.i = 0.0f - normal->i;
 	markers[3].forward.j = 0.0f - normal->j;
 	markers[3].forward.k = 0.0f - normal->k;
@@ -862,7 +862,7 @@ void projectile_get_material_effects(point3f const *point, byte const *effects, 
 
 	if (effect_index != NONE)
 	{
-		material_effects_select_tags(effect_index, false, point, c_surface_material_index(g_47d8e0), c_surface_material_index(element_index), index, 0, sound0, effect0,
+		material_effects_select_tags(effect_index, false, point, c_surface_material_index(g_surface_material_none), c_surface_material_index(element_index), index, 0, sound0, effect0,
 			sound1, effect1, sound2, effect2);
 		return;
 	}
@@ -898,10 +898,10 @@ void projectile_select_collision_effects(long object_index, long *effect0, long 
 			s_projectile *object = PROJECTILE_GET(object_index);
 			s_projectile *const &kept = object;
 
-			if (g_4e6948->state == 2 && g_4e6948->mode != 4 && *(long *)((byte *)kept + 0xd4) != NONE)
+			if (g_current_game_options->state == 2 && g_current_game_options->mode != 4 && *(long *)((byte *)kept + 0xd4) != NONE)
 				ignore_distance = true;
 		}
-		material_effects_select_tags(effect_index, ignore_distance, point, c_surface_material_index(g_47d8e0), element_index, index, 0, sound0, effect0,
+		material_effects_select_tags(effect_index, ignore_distance, point, c_surface_material_index(g_surface_material_none), element_index, index, 0, sound0, effect0,
 			sound1, effect1, sound2, effect2);
 		return;
 	}
@@ -955,20 +955,20 @@ void projectile_attach_at_impact(long projectile_index, long object_index, short
 	}
 
 	object_set_position_and_axes(projectile_index, point, NULL, NULL, (s_location const *)location, false);
-	object_change_velocities_and_wake(projectile_index, g_4687a4, g_4687a4);
+	object_change_velocities_and_wake(projectile_index, g_real_math_zero_vector3d, g_real_math_zero_vector3d);
 	*(dword *)&projectile->flags |= 8;
 	object_set_physics_at_rest(projectile_index, true);
 	if (object_index != NONE)
 	{
 		object_link_to_parent_node(object_index, projectile_index, (short)(node_index));
 
-		s_projectile_header *header = &((s_projectile_header *)g_4e0300->data)[object_index & 0xffff];
+		s_projectile_header *header = &((s_projectile_header *)g_object_headers->data)[object_index & 0xffff];
 
 		if ((1 << header->unknown00[3]) & 3)
 		{
 			s_projectile *parent = header->object;
 
-			if (*(long *)((byte *)parent + 0x12c) != NONE && g_4f55d0->active)
+			if (*(long *)((byte *)parent + 0x12c) != NONE && g_ai_shared_state->active)
 				actor_on_projectile_attached(projectile_index, *(long *)((byte *)parent + 0x12c));
 		}
 	}
@@ -980,7 +980,7 @@ void projectile_attach_at_impact(long projectile_index, long object_index, short
 	else if (TEST_FIELD_BIT(definition->flag_bits.unknown2))
 		seconds = *(real *)((byte *)definition + 0xd8);
 
-	real ticks = g_510c54->field_2_3 * seconds;
+	real ticks = g_game_time_globals->field_2_3 * seconds;
 
 	if (ticks >= 1.0f)
 		*(real *)((byte *)projectile + 0x15c) = 1.0f / ticks;
@@ -1014,7 +1014,7 @@ bool projectile_solve_ballistic_arc(real speed, real gravity_scale, point3f cons
 
 	real horizontal_squared = delta.j * delta.j + delta.i * delta.i;
 	real horizontal = (real)sqrt(horizontal_squared);
-	s_physics_globals *physics = g_51e9c4;
+	s_physics_globals *physics = g_physics_globals;
 	delta.k = target->z - origin->z;
 
 	bool has_gravity = !(0.0f > physics->unknown0 * gravity_scale) && physics->unknown0 * gravity_scale > 0.0f;
@@ -1104,7 +1104,7 @@ bool projectile_solve_ballistic_arc(real speed, real gravity_scale, point3f cons
 			result = false;
 			velocity = delta;
 			if (vector3f_normalize_get_length(&velocity) == 0.0f)
-				velocity = *g_4687b0;
+				velocity = *g_real_math_up3d;
 		}
 		*direction = velocity;
 		if (distance)
@@ -1192,7 +1192,7 @@ struct s_collision_test_result
 bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
 	long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
 real vector3f_normalize_get_length(vector3f *v);
-extern vector3f *g_4687ac;
+extern vector3f *g_real_math_left3d;
 
 /* whether a projectile's path to a point hits anything: the line from it,
    and for projectiles with a radius the two lines either side of it */
@@ -1220,9 +1220,9 @@ bool projectile_path_has_collision(long projectile_index, point3f const *point, 
 			vector3f delta;
 
 			vector3d_from_points3d(origin, point, &delta);
-			cross3f_staged(g_4687b0, &delta, &side);
+			cross3f_staged(g_real_math_up3d, &delta, &side);
 			if (vector3f_normalize_get_length(&side) == 0.0f)
-				side = *g_4687ac;
+				side = *g_real_math_left3d;
 
 			point3f start;
 			point3f end;
@@ -1264,7 +1264,7 @@ long sound_play_request(s_sound_request const *request, long tag_index);
 void projectile_play_material_effects(long effects_index, point3f const *point, vector3f const *direction,
 	s_effect_owner const *owner, short index, vector3f const *normal)
 {
-	byte *effects = g_4e3b44[effects_index & 0xffff].bytes;
+	byte *effects = g_tag_instances[effects_index & 0xffff].bytes;
 	long sounds[3];
 	long effect_indices[3];
 	s_location location;
@@ -1304,7 +1304,7 @@ void projectile_play_material_effects(long effects_index, point3f const *point, 
 
 			position.position = *point;
 			position.compressed_forward = vector3d_compress(direction);
-			position.velocity = *g_4687a4;
+			position.velocity = *g_real_math_zero_vector3d;
 			position.location = location;
 			request.location.unknown02 = 0;
 			request.location.flags = 0;
@@ -1341,7 +1341,7 @@ void projectile_play_impact_effects(long definition_index, real scale_a, real sc
 	sounds[0] = NONE;
 	sounds[1] = NONE;
 	sounds[2] = NONE;
-	byte *definition = g_4e3b44[definition_index & 0xffff].bytes;
+	byte *definition = g_tag_instances[definition_index & 0xffff].bytes;
 	location_find_for_position(&location, point);
 	{
 		s_effect_marker markers[6];
@@ -1394,7 +1394,7 @@ void projectile_play_impact_effects(long definition_index, real scale_a, real sc
 
 			position.position = *point;
 			position.compressed_forward = vector3d_compress(direction);
-			position.velocity = *g_4687a4;
+			position.velocity = *g_real_math_zero_vector3d;
 			position.location = location;
 			request.location.unknown02 = 0;
 			request.location.flags = 0;
@@ -1414,12 +1414,12 @@ void projectile_play_impact_effects(long definition_index, real scale_a, real sc
 }
 
 struct s_match_globals;
-extern s_match_globals *g_4e0348;
+extern s_match_globals *g_loaded_level_section;
 
 /* a random real between two bounds */
 PRIVATE __forceinline real projectile_random_range(real lower, real upper)
 {
-	real random = random_next_real(&g_4e7408->unknown0, __FILE__, __LINE__);
+	real random = random_next_real(&g_random_seeds->unknown0, __FILE__, __LINE__);
 
 	return (upper - lower) * random + lower;
 }
@@ -1450,8 +1450,8 @@ bool __stdcall projectile_initialize(long projectile_index, byte const *data, lo
 	projectile->target.object_index = NONE;
 	projectile->target.node_index = NONE;
 	projectile->action = 0;
-	*(short *)((byte *)projectile + 0x132) = g_47d8e0;
-	*(vector3f *)((byte *)projectile + 0x134) = *g_4687b0;
+	*(short *)((byte *)projectile + 0x132) = g_surface_material_none;
+	*(vector3f *)((byte *)projectile + 0x134) = *g_real_math_up3d;
 	*(long *)((byte *)projectile + 0x140) = projectile_object_root(*(long const *)(data + 0x60));
 	*(real *)((byte *)projectile + 0x188) = 1.0f;
 	*(short *)((byte *)projectile + 0x1a8) = NONE;
@@ -1471,16 +1471,16 @@ bool __stdcall projectile_initialize(long projectile_index, byte const *data, lo
 	real ticks;
 
 	if (TEST_FIELD_BIT(definition->flag_bits.unknown2))
-		ticks = g_510c54->field_2_3 * *(real *)(((byte *)definition) + 0xd4);
+		ticks = g_game_time_globals->field_2_3 * *(real *)(((byte *)definition) + 0xd4);
 	else if (*(real *)(((byte *)definition) + 0xd4) == *(real *)(((byte *)definition) + 0xd8))
-		ticks = g_510c54->field_2_3 * *(real *)(((byte *)definition) + 0xd4);
+		ticks = g_game_time_globals->field_2_3 * *(real *)(((byte *)definition) + 0xd4);
 	else
 		ticks = projectile_random_range(*(real *)(((byte *)definition) + 0xd4), *(real *)(((byte *)definition) + 0xd8)) *
-			g_510c54->field_2_3;
+			g_game_time_globals->field_2_3;
 	if (ticks >= 1.0f)
 		*(real *)((byte *)projectile + 0x15c) = 1.0f / ticks;
 
-	real arming_ticks = g_510c54->field_2_3 * *(real *)(((byte *)definition) + 0xcc);
+	real arming_ticks = g_game_time_globals->field_2_3 * *(real *)(((byte *)definition) + 0xcc);
 
 	if (arming_ticks >= 1.0f)
 		*(real *)((byte *)projectile + 0x164) = 1.0f / arming_ticks;
@@ -1507,7 +1507,7 @@ bool __stdcall projectile_initialize(long projectile_index, byte const *data, lo
 
 	if (cluster_index != NONE)
 	{
-		byte *bsp = (byte *)g_4e0348;
+		byte *bsp = (byte *)g_loaded_level_section;
 		byte *cluster = *(byte **)(bsp + 0xa0) + cluster_index * 0xb0;
 
 		if (cluster[0x70] != 0xff)
@@ -1537,7 +1537,7 @@ bool __stdcall projectile_initialize(long projectile_index, byte const *data, lo
 	if (owner_index != NONE)
 	{
 		long root = projectile_object_root(owner_index);
-		s_object_header_datum *header = &((s_object_header_datum *)g_4e0300->data)[root & 0xffff];
+		s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[root & 0xffff];
 
 		if ((1 << header->type) & 1)
 		{
@@ -1631,7 +1631,7 @@ void projectile_compute_guidance_point(long projectile_index, point3f *aim_point
 	{
 		vector3f axis;
 
-		cross3f_staged(g_4687b0, &to_target, &axis);
+		cross3f_staged(g_real_math_up3d, &to_target, &axis);
 		vector3f_normalize_get_length(&axis);
 
 		real time = game_time_get_seconds();
@@ -1663,9 +1663,9 @@ void projectile_compute_guidance_point(long projectile_index, point3f *aim_point
 		else
 			amount = 0.0f;
 
-		long ticks = g_510c54->game_time;
-		real time_a = (real)((ticks + (projectile_index >> 16) * 3) & 0xffff) * g_510c54->rate;
-		real yaw = curve_evaluate_periodic(10, (real)((ticks + (projectile_index >> 16) * 7) & 0xffff) * g_510c54->rate * (1.0f / 3.0f)) * 6.2831855f;
+		long ticks = g_game_time_globals->game_time;
+		real time_a = (real)((ticks + (projectile_index >> 16) * 3) & 0xffff) * g_game_time_globals->rate;
+		real yaw = curve_evaluate_periodic(10, (real)((ticks + (projectile_index >> 16) * 7) & 0xffff) * g_game_time_globals->rate * (1.0f / 3.0f)) * 6.2831855f;
 		s_projectile_aim_angles angles;
 		angles.pitch = 3.1415927f - curve_evaluate_periodic(10, time_a * (1.0f / 3.0f)) * 1.5707964f;
 		angles.yaw = yaw;
@@ -1687,7 +1687,7 @@ point3f *object_get_world_position(long object_index, point3f *result);
 real random_draw_fraction(dword *seed);
 void contrail_update(long contrail_index, bool detach, real dt);
 void object_widgets_new(long object_index);
-extern point3f *g_468788;
+extern point3f *g_real_math_origin3d;
 
 /* damage.cpp's damage event and its owner (the fields read here) */
 struct s_damage_owner
@@ -1725,7 +1725,7 @@ void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, s
 long __stdcall damage_apply_in_radius(s_damage_event *data, long ignore_object_index);
 
 /* the down probe for a surface under a detonation (0x45326c) */
-vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
+vector3f const g_projectile_detonation_probe_table[1] = { { 0.0f, 0.0f, -1.0f } };
 
 /* detonates a projectile: (once) its sound, contrail, direct and area
    damage, impact or airburst effects, and the effects of the material
@@ -1765,12 +1765,12 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool detach_c
 		}
 
 		if (*(parent + 0xaa) == 0 && *(short *)(definition_bytes + 0xe6) && (short)stuck_count > *(short *)(definition_bytes + 0xe6) &&
-			!(*(long *)(parent + 0x13c) != NONE && g_4e6948->state == 1))
+			!(*(long *)(parent + 0x13c) != NONE && g_current_game_options->state == 1))
 		{
 			/* the scale starts at 1 and is divided by the definition's stuck limit (+0xe6) after the loop; with the centre summed per
 			   component (z as `center.z + child`), this gives retail's operand order in the adds and the scale */
 			real inverse = 1.0f;
-			point3f center = *g_468788;
+			point3f center = *g_real_math_origin3d;
 
 			for (long child_index = *(long *)(parent + 0x10); child_index != NONE; )
 			{
@@ -1793,7 +1793,7 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool detach_c
 					}
 					else
 					{
-						dword *seed = &g_4e7408->unknown0;
+						dword *seed = &g_random_seeds->unknown0;
 
 						child->unknown158 = random_draw_fraction(seed) * child->unknown158;
 						child->unknown160 = random_draw_fraction(seed) * child->unknown160;
@@ -1833,7 +1833,7 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool detach_c
 
 		sound_position.position = position;
 		sound_position.compressed_forward = vector3d_compress(&forward);
-		sound_position.velocity = *g_4687a4;
+		sound_position.velocity = *g_real_math_zero_vector3d;
 		sound_position.location = *(s_location *)((byte *)projectile + 0x28);
 		sound_play_at_position(&sound_position, 1.0f, *(long *)(definition_bytes + 0x124));
 	}
@@ -1842,10 +1842,10 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool detach_c
 		long contrail_index = projectile_get_contrail(projectile_index);
 
 		if (contrail_index != NONE)
-			contrail_update(contrail_index, false, g_510c54->rate - contrail_time);
+			contrail_update(contrail_index, false, g_game_time_globals->rate - contrail_time);
 	}
 
-	if (g_4e6948->mode != 4)
+	if (g_current_game_options->mode != 4)
 	{
 		long damage_index;
 
@@ -1885,12 +1885,12 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool detach_c
 	}
 	else
 	{
-		material_index = c_surface_material_index(g_47d8e0);
+		material_index = c_surface_material_index(g_surface_material_none);
 		for (dword i = 0; i < 1; i++)
 		{
 			s_collision_test_result collision;
 			vector3f vector;
-			vector3f const *probe = &g_45326c[i];
+			vector3f const *probe = &g_projectile_detonation_probe_table[i];
 
 			vector.i = probe->i * probe_length;
 			vector.j = probe->j * probe_length;
@@ -1937,7 +1937,7 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool detach_c
 	}
 	if (*(long *)(definition_bytes + 0x124) != NONE)
 		effect_flags |= 8;
-	switch (g_4e6948->mode)
+	switch (g_current_game_options->mode)
 	{
 	case 2:
 	case 4:
@@ -1948,7 +1948,7 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool detach_c
 		break;
 	}
 
-	if (g_4e6948->mode != 4)
+	if (g_current_game_options->mode != 4)
 	{
 		long area_index;
 
@@ -1988,7 +1988,7 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool detach_c
    that hold 0x175f40 (an empty function folded with c_game_engine::v10) and
    the base type are left NULL. */
 void contrail_delete_points(long contrail_index);
-extern s_record_pool *g_4ea944;
+extern s_record_pool *g_contrails;
 s_object *object_try_get(long object_index, dword type_mask);
 real game_get_campaign_modifier(short row);
 real magnitude3d(vector3f const *v);
@@ -2021,7 +2021,7 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 {
 	bool result = false;
 
-	if (g_4e6948->mode == 4)
+	if (g_current_game_options->mode == 4)
 		result = PROJECTILE_GET(object_index)->unknownd4 != NONE;
 	return result;
 }
@@ -2035,7 +2035,7 @@ void projectile_advance_flight(long projectile_index, vector3f *displacement)
 {
 	s_projectile *projectile = PROJECTILE_GET(projectile_index);
 	s_projectile_definition *definition = PROJECTILE_DEFINITION_GET(PROJECTILE_GET(projectile_index)->tag_index);
-	real remaining = g_510c54->rate;
+	real remaining = g_game_time_globals->rate;
 	bool sound_started = false;
 	short collision_count = 0;
 
@@ -2046,7 +2046,7 @@ void projectile_advance_flight(long projectile_index, vector3f *displacement)
 		if (contrail_index != NONE)
 		{
 			contrail_delete_points(contrail_index);
-			record_pool_release(g_4ea944, contrail_index);
+			record_pool_release(g_contrails, contrail_index);
 		}
 		projectile_set_contrail(projectile_index, NONE);
 		projectile->attachment_index = NONE;
@@ -2365,7 +2365,7 @@ void breakable_surface_try_shatter(long unknown3c, long unknown59, s_damage_even
 void simulation_event_send_projectile_impact(long projectile_index, vector3f const *direction, s_collision_test_result const *collision,
 	bool unknown, real scale_a, real scale_b);
 
-#define COLLIDED_OBJECT_TYPE(index) (((s_projectile_header *)g_4e0300->data)[(index) & 0xffff].object_type)
+#define COLLIDED_OBJECT_TYPE(index) (((s_projectile_header *)g_object_headers->data)[(index) & 0xffff].object_type)
 
 /* starts a sound at a position: 0x1895f0's text. Retail calls 0x1895f0 where this file starts one sound (0xfcdd0,
    0xfc330) and expands it where the call sits in a loop, as below */
@@ -2413,7 +2413,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 	sounds[1] = NONE;
 	sounds[2] = NONE;
 	if (speed == 0.0f)
-		direction = *g_4687b0;
+		direction = *g_real_math_up3d;
 
 	if (field_bit_test(definition->projectile.flags, 4))
 	{
@@ -2426,7 +2426,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 	else
 		damage_scale = projectile->projectile.unknown188;
 
-	long mode = g_4e6948->mode;
+	long mode = g_current_game_options->mode;
 
 	if (mode >= 4 && mode <= 5 && collision_count == 1 && collision->type == 4 &&
 		field_bit_test(definition->projectile.flags, 5) && !field_bit_test(projectile->projectile.flags, 13) &&
@@ -2439,7 +2439,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 
 	if (collision->type == 4 && definition->projectile.damage_effect_index != NONE)
 	{
-		if (g_4e6948->mode == 4)
+		if (g_current_game_options->mode == 4)
 		{
 			if (collision->object_index != NONE)
 			{
@@ -2448,12 +2448,12 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 
 				if (object->object.unknownf0 > 0.0f && !field_bit_test(object->object.unknown10a, 2) && projectile->object.owner_object_index != object_index)
 				{
-					byte *object_definition = g_4e3b44[object->tag_index & 0xffff].bytes;
+					byte *object_definition = g_tag_instances[object->tag_index & 0xffff].bytes;
 					long model_index = *(long *)(object_definition + 0x38);
 
 					if (model_index != NONE)
 					{
-						byte *model = g_4e3b44[model_index & 0xffff].bytes;
+						byte *model = g_tag_instances[model_index & 0xffff].bytes;
 						long material_count = *(long *)(model + 0x60);
 
 						if (material_count > 0)
@@ -2496,12 +2496,12 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 	real cosine = 0.0f - dot3f(velocity, &collision->plane.normal);
 
 	if (response->effects.velocity_noise > 0.0f)
-		cosine -= random_real_between(&g_4e7408->unknown0, NULL, 0, 0.0f, response->effects.velocity_noise);
+		cosine -= random_real_between(&g_random_seeds->unknown0, NULL, 0, 0.0f, response->effects.velocity_noise);
 
 	real angle = vector3f_angle_between(&direction, &collision->plane.normal) - 1.5707964f;
 
 	if (response->effects.angular_noise > 0.0f)
-		angle += random_real_between(&g_4e7408->unknown0, NULL, 0, -response->effects.angular_noise, response->effects.angular_noise);
+		angle += random_real_between(&g_random_seeds->unknown0, NULL, 0, -response->effects.angular_noise, response->effects.angular_noise);
 
 	bool potential = response->potential.chance_fraction > 0.0f;
 
@@ -2514,7 +2514,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 	if (response->potential.flags & 1)
 		potential = potential && collision->type == 4 && TEST_FIELD_BIT((1 << COLLIDED_OBJECT_TYPE(collision->object_index)) & 3);
 	if (response->potential.chance_fraction < 1.0f)
-		potential = potential && random_draw_fraction(&g_4e7408->unknown0) < response->potential.chance_fraction;
+		potential = potential && random_draw_fraction(&g_random_seeds->unknown0) < response->potential.chance_fraction;
 
 	short response_type = potential ? response->potential.response : response->response;
 
@@ -2550,7 +2550,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 		projectile_select_collision_effects(projectile_index, &effect_indices[0], &effect_indices[1], &effect_indices[2], &collision->point,
 			(byte const *)definition, effect_slot, material_index, &sounds[0], &sounds[1], &sounds[2]);
 
-	if (g_4e6948->mode != 4 && (collision->type == 1 || collision->type == 3) && field_bit_test(collision->unknown58, 3))
+	if (g_current_game_options->mode != 4 && (collision->type == 1 || collision->type == 3) && field_bit_test(collision->unknown58, 3))
 	{
 		s_damage_event damage;
 
@@ -2622,15 +2622,15 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 		*displacement = reflected;
 	}
 	else if (response_type != 2)
-		*velocity = *g_4687a4;
+		*velocity = *g_real_math_zero_vector3d;
 	if (response->effects.angular_noise > 0.0f)
-		random_vector_in_cone(&g_4e7408->unknown0, velocity, 0.0f, response->effects.angular_noise, velocity);
+		random_vector_in_cone(&g_random_seeds->unknown0, velocity, 0.0f, response->effects.angular_noise, velocity);
 	if (response->effects.velocity_noise != 0.0f)
 	{
 		real length = vector3f_normalize_get_length(velocity);
 
 		if (length != 0.0f)
-			vector3f_scale(velocity, length + random_real_between(&g_4e7408->unknown0, NULL, 0, -response->effects.velocity_noise,
+			vector3f_scale(velocity, length + random_real_between(&g_random_seeds->unknown0, NULL, 0, -response->effects.velocity_noise,
 				response->effects.velocity_noise), velocity);
 	}
 
@@ -2673,7 +2673,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 	bool attaches = response_type == 3;
 	bool stopped = !field_bit_test(projectile->projectile.flags, 5) && (field_bit_test(projectile->projectile.flags, 4) || response_type == 3);
 
-	vector3f_normalize_or_default(&forward, g_4687bc);
+	vector3f_normalize_or_default(&forward, g_real_math_down3d);
 	effect_markers_from_impact(&collision->point, &forward, markers, &collision->plane.normal);
 	first_effect_scale = PIN(first_effect_scale, 0.0f, 1.0f);
 	second_effect_scale = PIN(second_effect_scale, 0.0f, 1.0f);
@@ -2688,7 +2688,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 		parameters.marker_count = 6;
 		parameters.source = (s_effect_source *)collision;
 
-		if (!(g_4e6948->mode == 4 && !authoritative && (detonates || attaches)))
+		if (!(g_current_game_options->mode == 4 && !authoritative && (detonates || attaches)))
 		{
 			if (cosine > 0.25f)
 			{
@@ -2719,7 +2719,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 				}
 				long material_effect_index = definition->projectile.material_effect_index;
 
-				if (material_effect_index != NONE && !(material_index == c_surface_material_index(g_47d8e0)))
+				if (material_effect_index != NONE && !(material_index == c_surface_material_index(g_surface_material_none)))
 				{
 					parameters.tag_index = material_effect_index;
 					{
@@ -2751,13 +2751,13 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 						dword compressed_forward = vector3d_compress(&direction);
 
 						position.compressed_forward = compressed_forward;
-						position.velocity = *g_4687a4;
+						position.velocity = *g_real_math_zero_vector3d;
 						position.location = collision->location;
 						projectile_sound_start(&position, 1.0f, sound_index);
 						played = true;
 					}
 				}
-				if ((stopped || played) && g_4e6948->mode != 4 && projectile->object.unknownd4 != NONE && (detonates || attaches))
+				if ((stopped || played) && g_current_game_options->mode != 4 && projectile->object.unknownd4 != NONE && (detonates || attaches))
 					simulation_event_send_projectile_impact(projectile_index, &forward, collision, stopped, first_effect_scale, second_effect_scale);
 			}
 			if (!field_bit_test(projectile->projectile.flags, 5) && (field_bit_test(projectile->projectile.flags, 4) || response_type == 3))
@@ -2816,10 +2816,10 @@ struct s_object_type_definition_view
 
 void callback_empty();
 struct s_object_base_type_definition;
-extern s_object_base_type_definition g_4678e8;
-extern s_object_type_definition_view g_467f28;
+extern s_object_base_type_definition g_object_type_base;
+extern s_object_type_definition_view g_object_type_projectile;
 
-s_object_type_definition_view g_467f28 =
+s_object_type_definition_view g_object_type_projectile =
 {
 	"projectile",
 	'proj',
@@ -2836,6 +2836,6 @@ s_object_type_definition_view g_467f28 =
 		NULL, NULL, NULL, NULL,
 		NULL
 	},
-	&g_4678e8,
-	&g_467f28
+	&g_object_type_base,
+	&g_object_type_projectile
 };

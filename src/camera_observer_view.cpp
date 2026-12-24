@@ -1,6 +1,5 @@
 // @flags /O2 /Gr
-/* CAMERA_OBSERVER_VIEW.CPP: the state of a local player. Decompiled by lane R for
-   the effects (0x176210). */
+/* CAMERA_OBSERVER_VIEW.CPP: the state of a local player. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -13,7 +12,7 @@ s_player_state *camera_observer_player_get_view_state(long index)
 {
 	s_player_state *result = 0;
 
-	if (index != NONE && g_4686c4 != NONE)
-		result = &g_4e9bd4[index].state;
+	if (index != NONE && g_scenario_loaded_structure != NONE)
+		result = &g_camera_observer_cameras[index].state;
 	return result;
 }

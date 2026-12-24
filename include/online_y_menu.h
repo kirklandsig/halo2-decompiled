@@ -12,11 +12,11 @@
 #include "online_message_entries.h"
 
 /* the item sources of the friends and players lists are
-   g_global_4acf62.field_4_4 and .field_8_2 */
+   g_online_player_data.field_4_4 and .field_8_2 */
 #include "friends_and_clan_lists.h"
 
 /* set while a friends or players list exists outside the main menu */
-extern bool g_4e647b;
+extern bool g_texture_cache_shared_data_preferred;
 
 /* the base of the friends and players lists (vtable 0x45b440; its slots 18,
    19, 20 and 22 are pure in retail) */

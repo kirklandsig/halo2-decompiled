@@ -1,6 +1,6 @@
-/* SLOT_HANDLER.H: the actor slot handlers of 0x1b0000..0x1bffff (lane B).
+/* SLOT_HANDLER.H: the actor slot handlers of 0x1b0000..0x1bffff.
 
-   g_46eeb8 (actor_behavior.cpp) points at one handler per slot type. Each
+   g_actor_behavior_handler_table (actor_behavior.cpp) points at one handler per slot type. Each
    handler is a static struct in the data of its own source file, next to
    its callbacks; all callbacks take the actor index first and are called
    through these structs, so they keep the standard __stdcall convention.
@@ -81,7 +81,7 @@ struct c_slot_mask_initializer
 	}
 };
 
-/* the part all kind 1 and 2 handlers share; the handler table g_46eeb8
+/* the part all kind 1 and 2 handlers share; the handler table g_actor_behavior_handler_table
    points at it */
 struct s_slot_handler
 {
@@ -110,28 +110,28 @@ struct s_slot_handler
 };
 
 /* the handlers by slot type (actor_behavior.cpp) and what enables a type:
-   its handler's unknown8 differs from g_46f348, its mask covers g_4ee4ec,
-   and its bit in g_557c40 is set (globals.h) */
+   its handler's unknown8 differs from g_actor_behavior_decision_stamp, its mask covers g_actor_behavior_state_mask,
+   and its bit in g_actor_behavior_allowed_types is set (globals.h) */
 enum
 {
 	k_slot_type_count = 0x83
 };
 
-extern s_slot_handler *g_46eeb8[k_slot_type_count];
+extern s_slot_handler *g_actor_behavior_handler_table[k_slot_type_count];
 
 inline bool slot_type_enabled(short type)
 {
-	s_slot_handler *handler = g_46eeb8[type];
+	s_slot_handler *handler = g_actor_behavior_handler_table[type];
 
-	return handler->unknown8 != g_46f348 &&
-		(handler->mask & g_4ee4ec) == g_4ee4ec &&
-		(bool)((g_557c40[type >> 5] >> (type & 31)) & 1);
+	return handler->unknown8 != g_actor_behavior_decision_stamp &&
+		(handler->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask &&
+		(bool)((g_actor_behavior_allowed_types[type >> 5] >> (type & 31)) & 1);
 }
 
-/* the game's deterministic random (g_4e7408), inlined as Bungie's macros do */
+/* the game's deterministic random (g_random_seeds), inlined as Bungie's macros do */
 static inline real slot_random(void)
 {
-	dword *seed = &g_4e7408->unknown0;
+	dword *seed = &g_random_seeds->unknown0;
 
 	*seed = 1664525 * *seed + 1013904223;
 	return (real)(*seed >> 16) * (1.f / 65535.f);
@@ -224,7 +224,7 @@ struct s_slot_handler_2x
 };
 
 /* the same without the last four bytes, which retail doesn't have: they are padding behind the other
-   handlers of this kind, but behind g_47e9d0 the next handler, g_47ea3c, starts there */
+   handlers of this kind, but behind g_actor_behavior_vehicle_enter the next handler, g_actor_behavior_vehicle_exit, starts there */
 struct s_slot_handler_2x_6c
 {
 	s_slot_handler_2 base;
@@ -266,7 +266,7 @@ struct s_location_view
 };
 
 /* the 6 byte entries of the actor's table at +0x400 (s_reference and its
-   unset value g_470fa0 are in globals.h) */
+   unset value g_firing_position_none are in globals.h) */
 struct s_reference_entry
 {
 	bool unknown0;
@@ -274,7 +274,7 @@ struct s_reference_entry
 	s_reference reference;
 };
 
-/* the list some kind 2x callbacks get (an element of g_502424): entries of
+/* the list some kind 2x callbacks get (an element of g_joint_states): entries of
    actor indices; the first entry's actor leads */
 struct s_slot_target_entry
 {
@@ -331,8 +331,8 @@ short __stdcall actor_behavior_evaluate_finish(long actor_index, s_slot *slot, b
 short __stdcall actor_behavior_choose_prioritized(long actor_index, short level, t_slot_choice_argument active);
 short __stdcall actor_behavior_priority_high(long actor_index);
 
-/* the prop data (actor_props.cpp): g_502418 holds 0x3c byte nodes, whose
-   view (0x124 bytes in g_502414, from +0x70) prop_view_get_from_node returns */
+/* the prop data (actor_props.cpp): g_prop_references holds 0x3c byte nodes, whose
+   view (0x124 bytes in g_prop_trackings, from +0x70) prop_view_get_from_node returns */
 struct s_prop_tracking_view;
 struct s_prop_node;
 s_prop_tracking_view *prop_view_get_from_node(s_prop_node *node);
@@ -415,7 +415,7 @@ inline s_prop_state_view *prop_node_state(s_prop_node_view *node)
 	return (s_prop_state_view *)prop_state_get_from_ref((s_prop_datum *)node);
 }
 
-/* the objects: g_4e0300 holds 12 byte headers with the object at +8 */
+/* the objects: g_object_headers holds 12 byte headers with the object at +8 */
 struct s_object_header_view
 {
 	short salt;
@@ -472,12 +472,12 @@ struct s_slot_object_view
 
 inline s_object_header_view *object_header_get(long object_index)
 {
-	return &((s_object_header_view *)g_4e0300->data)[object_index & 0xffff];
+	return &((s_object_header_view *)g_object_headers->data)[object_index & 0xffff];
 }
 
 inline s_slot_object_view *object_get(long object_index)
 {
-	return (s_slot_object_view *)((s_object_header_view *)g_4e0300->data)[object_index & 0xffff].object;
+	return (s_slot_object_view *)((s_object_header_view *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
 struct s_checkpoint_unit_view;
@@ -485,7 +485,7 @@ struct s_checkpoint_unit_view;
 /* the unit an object index names, if it is one (type 0 or 1) */
 inline s_checkpoint_unit_view *unit_try_and_get(long object_index)
 {
-	s_object_header_view *header = (s_object_header_view *)datum_get_inlined(g_4e0300, object_index);
+	s_object_header_view *header = (s_object_header_view *)datum_get_inlined(g_object_headers, object_index);
 	s_checkpoint_unit_view *result = NULL;
 
 	if (header && ((1 << header->type) & 3))
@@ -517,7 +517,7 @@ bool game_engine_is_opposing_team(short a, short b);
 bool game_is_team_hostile(short team_a, short team_b);
 
 struct s_game_allegiance_globals;
-extern s_game_allegiance_globals *g_4f55ec;
+extern s_game_allegiance_globals *g_game_allegiance_globals;
 
 struct s_allegiance_view
 {
@@ -534,14 +534,14 @@ static inline bool team_is_enemy(short team_a, short team_b)
 	if (team_a == NONE || team_b == NONE)
 		return true;
 
-	long mode = g_4e6948->state;
+	long mode = g_current_game_options->state;
 
 	if (mode == 1)
 	{
 		if (team_a >= 0 && team_a < 16 && team_b >= 0 && team_b < 16)
 		{
 			long bit = team_a * 16 + team_b;
-			result = !bit_vector_has_bit(((s_allegiance_view *)g_4f55ec)->peace_bits, bit);
+			result = !bit_vector_has_bit(((s_allegiance_view *)g_game_allegiance_globals)->peace_bits, bit);
 		}
 	}
 	else if (mode == 2)
@@ -555,7 +555,7 @@ static inline bool team_is_enemy(short team_a, short team_b)
 	return result;
 }
 
-/* the data arrays of 0xbc byte (g_502424) and 0x50 byte (g_502420) elements
+/* the data arrays of 0xbc byte (g_joint_states) and 0x50 byte (g_clumps) elements
    the handlers keep indices into (globals.h) */
 struct s_actor_joint_target
 {
@@ -592,17 +592,17 @@ struct s_actor_clump
 
 inline s_actor_joint_state *element_502424_get(long index)
 {
-	return (s_actor_joint_state *)(g_502424->data + (index & 0xffff) * sizeof(s_actor_joint_state));
+	return (s_actor_joint_state *)(g_joint_states->data + (index & 0xffff) * sizeof(s_actor_joint_state));
 }
 
 inline s_actor_clump *element_502420_get(long index)
 {
-	return (s_actor_clump *)(g_502420->data + (index & 0xffff) * sizeof(s_actor_clump));
+	return (s_actor_clump *)(g_clumps->data + (index & 0xffff) * sizeof(s_actor_clump));
 }
 
 inline s_prop_node_view *prop_node_get(long index)
 {
-	return (s_prop_node_view *)(g_502418->data + (index & 0xffff) * sizeof(s_prop_node_view));
+	return (s_prop_node_view *)(g_prop_references->data + (index & 0xffff) * sizeof(s_prop_node_view));
 }
 
 inline s_prop_view_fields *prop_node_view(s_prop_node_view *node)
@@ -629,14 +629,14 @@ struct s_actor_flags314
 	dword unknown : 30;
 };
 
-/* an entry of the actor's points at +0x53c (lane M's 1ada70) */
+/* an entry of the actor's points at +0x53c (1ada70) */
 struct s_actor_point_entry
 {
 	byte unknown00[0xc];
 	s_path_node_position point;
 };
 
-/* the actor (0x888 bytes, g_4f55f0) as the slot handlers see it */
+/* the actor (0x888 bytes, g_actors) as the slot handlers see it */
 struct s_actor_view
 {
 	// BEGIN s_actor_view
@@ -673,7 +673,7 @@ struct s_actor_view
 	byte unknown192[0x194 - 0x192];
 	s_slot_memory_entry memory[4];
 	byte unknown1c4[0x1e8 - 0x1c4];
-	long times[14];            /* +0x1f4 (times[3]) and +0x1f8 (times[4]): lane M's 1f4 and 1f8 */
+	long times[14];            /* +0x1f4 (times[3]) and +0x1f8 (times[4]): 1f4 and 1f8 */
 	bool unknown220;
 	bool unknown221;
 	byte unknown222;
@@ -852,7 +852,7 @@ struct s_actor_view
 	byte unknown520[0x524 - 0x520];
 	real unknown524;
 	byte unknown528[0x539 - 0x528];
-	char unknown539;          /* the count of unknown53c (lane M's 1ada70) */
+	char unknown539;          /* the count of unknown53c (1ada70) */
 	char unknown53a;
 	byte unknown53b;
 	s_actor_point_entry unknown53c[4];
@@ -952,7 +952,7 @@ inline s_slot *slot_state_get(s_slot *slot)
 
 inline s_actor_view *actor_get(long actor_index)
 {
-	return (s_actor_view *)(g_4f55f0->data + (actor_index & 0xffff) * sizeof(s_actor_view));
+	return (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
 }
 
 /* walks the actors of an element of 0x502420 from its first_actor_index

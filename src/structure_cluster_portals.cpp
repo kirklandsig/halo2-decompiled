@@ -100,7 +100,7 @@ struct s_structure_bsp_portals_view
 };
 
 /* the structure bsp's collision bsp (structure_location.cpp) */
-extern s_bsp3d *g_4e033c;
+extern s_bsp3d *g_structure_bsp3d;
 
 /* the flood fill's pass, and the pass that last reached each cluster
    (decal_cluster_spread.cpp) */
@@ -127,7 +127,7 @@ bool cluster_portal_touches_sphere(s_structure_bsp_portals_view const *bsp, poin
 		portal_radius = portal->radius + radius;
 		if (offset.j * offset.j + offset.i * offset.i + offset.k * offset.k < portal_radius * portal_radius)
 		{
-			plane3f const *structure_plane = (plane3f const *)&g_4e033c->planes[portal->plane_index];
+			plane3f const *structure_plane = (plane3f const *)&g_structure_bsp3d->planes[portal->plane_index];
 			short axis = vector3f_get_dominant_axis(&structure_plane->n);
 			bool positive = structure_plane->n.n[axis] > 0.0f;
 			point3f projected;
@@ -138,15 +138,15 @@ bool cluster_portal_touches_sphere(s_structure_bsp_portals_view const *bsp, poin
 			projected.x = structure_plane->i * (0.0f - distance) + point->x;
 			projected.y = structure_plane->j * (0.0f - distance) + point->y;
 			projected.z = structure_plane->k * (0.0f - distance) + point->z;
-			point2d.x = projected.n[g_440b94[axis * 2 + positive][0]];
-			point2d.y = projected.n[g_440b94[axis * 2 + positive][1]];
+			point2d.x = projected.n[g_projection_axis_order_table[axis * 2 + positive][0]];
+			point2d.y = projected.n[g_projection_axis_order_table[axis * 2 + positive][1]];
 			for (i = 0; i < portal->vertex_count; i++)
 			{
 				point2f *vertex2d = &vertices[i];
 				point3f const *vertex = &portal->vertices[i];
 
-				vertex2d->x = vertex->n[g_440b94[axis * 2 + positive][0]];
-				vertex2d->y = vertex->n[g_440b94[axis * 2 + positive][1]];
+				vertex2d->x = vertex->n[g_projection_axis_order_table[axis * 2 + positive][0]];
+				vertex2d->y = vertex->n[g_projection_axis_order_table[axis * 2 + positive][1]];
 			}
 			if (polygon2d_is_point_within_margin(&point2d, (real)sqrt(radius * radius - distance * distance), (short)portal->vertex_count, vertices))
 				return true;
@@ -158,7 +158,7 @@ bool cluster_portal_touches_sphere(s_structure_bsp_portals_view const *bsp, poin
 // @retail 0x14a550
 short structure_clusters_from_bit_vector(dword const *bits, short *count, short maximum_count, short *clusters)
 {
-	s_match_globals *bsp = g_4e0348;
+	s_match_globals *bsp = g_loaded_level_section;
 	short cluster_count = 0;
 	long i;
 
@@ -182,7 +182,7 @@ short structure_clusters_from_bit_vector(dword const *bits, short *count, short 
 // @retail 0x14a5b0
 short __stdcall structure_flood_from_sphere(short cluster_index, point3f const *point, real radius, short maximum_count, short *clusters)
 {
-	s_structure_bsp_portals_view *bsp = (s_structure_bsp_portals_view *)g_4e0348;
+	s_structure_bsp_portals_view *bsp = (s_structure_bsp_portals_view *)g_loaded_level_section;
 	s_structure_cluster_portals *cluster = &bsp->clusters[cluster_index];
 	short count;
 	short i;
@@ -191,9 +191,9 @@ short __stdcall structure_flood_from_sphere(short cluster_index, point3f const *
 	{
 		*clusters++ = cluster_index;
 	}
-	if (g_4e7418[cluster_index] != g_4e7414)
+	if (g_cluster_marks_storage.field_8[cluster_index] != g_cluster_marks_storage.field_4)
 	{
-		g_4e7418[cluster_index] = g_4e7414;
+		g_cluster_marks_storage.field_8[cluster_index] = g_cluster_marks_storage.field_4;
 	}
 	count = 1;
 	for (i = 0; i < cluster->portal_count; i++)
@@ -202,7 +202,7 @@ short __stdcall structure_flood_from_sphere(short cluster_index, point3f const *
 		s_structure_portal *portal = &bsp->portals[portal_index];
 		short other_cluster = portal->front_cluster == cluster_index ? portal->back_cluster : portal->front_cluster;
 
-		if (g_4e7418[other_cluster] != g_4e7414 && cluster_portal_touches_sphere(bsp, point, portal_index, radius))
+		if (g_cluster_marks_storage.field_8[other_cluster] != g_cluster_marks_storage.field_4 && cluster_portal_touches_sphere(bsp, point, portal_index, radius))
 		{
 			short added = structure_flood_from_sphere(other_cluster, point, radius, maximum_count, clusters);
 
@@ -226,16 +226,16 @@ short structure_flood_from_cone(short cluster_index, real cosine, point3f const 
 	short stack_count = 0;
 	short cluster_count = 0;
 
-	g_4e7414++;
-	g_4e7411 = true;
-	if (g_4e7418[cluster_index] != g_4e7414)
+	g_cluster_marks_storage.field_4++;
+	g_cluster_marks_storage.field_1 = true;
+	if (g_cluster_marks_storage.field_8[cluster_index] != g_cluster_marks_storage.field_4)
 	{
-		g_4e7418[cluster_index] = g_4e7414;
+		g_cluster_marks_storage.field_8[cluster_index] = g_cluster_marks_storage.field_4;
 	}
 	stack[stack_count++] = cluster_index;
 	do
 	{
-		s_structure_bsp_portals_view *bsp = (s_structure_bsp_portals_view *)g_4e0348;
+		s_structure_bsp_portals_view *bsp = (s_structure_bsp_portals_view *)g_loaded_level_section;
 		short current = stack[--stack_count];
 		s_structure_cluster_portals *cluster = &bsp->clusters[current];
 
@@ -255,7 +255,7 @@ short structure_flood_from_cone(short cluster_index, real cosine, point3f const 
 			{
 				other_cluster = portal->back_cluster;
 			}
-			if (g_4e7418[other_cluster] != g_4e7414)
+			if (g_cluster_marks_storage.field_8[other_cluster] != g_cluster_marks_storage.field_4)
 			{
 				vector3f offset;
 				real distance;
@@ -266,14 +266,14 @@ short structure_flood_from_cone(short cluster_index, real cosine, point3f const 
 				if (distance >= 0.0f - radius && radius + maximum_distance >= distance &&
 					(radius * scale * 2.0f + distance) * distance + radius * radius >= length_sq3f(&offset) * cosine * cosine)
 				{
-					g_4e7418[other_cluster] = g_4e7414;
+					g_cluster_marks_storage.field_8[other_cluster] = g_cluster_marks_storage.field_4;
 					stack[stack_count++] = other_cluster;
 				}
 			}
 		}
 	}
 	while (stack_count > 0);
-	g_4e7411 = false;
+	g_cluster_marks_storage.field_1 = false;
 	if (count)
 	{
 		*count = cluster_count;
@@ -368,14 +368,14 @@ real structure_portal_distance_to_point(s_structure_bsp_planes_view const *owner
 bool cluster_get_sky(long cluster_index, long *sky_index, vector3f *vector, bool *found)
 {
 	bool result = false;
-	s_scenario_skies_view *scenario = (s_scenario_skies_view *)g_4e0350;
+	s_scenario_skies_view *scenario = (s_scenario_skies_view *)g_scenario;
 
 	*found = result;
 	*sky_index = NONE;
 
 	if (cluster_index != NONE)
 	{
-		*sky_index = ((s_structure_bsp_clusters_view *)g_4e0348)->clusters[cluster_index].sky_index;
+		*sky_index = ((s_structure_bsp_clusters_view *)g_loaded_level_section)->clusters[cluster_index].sky_index;
 		if (*sky_index == NONE && (scenario->flags & 2) && scenario->sky_count > 0)
 		{
 			*sky_index = 0;

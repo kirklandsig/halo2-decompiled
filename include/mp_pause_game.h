@@ -19,7 +19,7 @@ struct s_mp_pause_session_view
 };
 typedef char assert_mp_pause_session_view_size[(sizeof(s_mp_pause_session_view) == 0x4c) ? 1 : -1];
 
-/* a player slot (g_54e8e0, 0xc70 bytes each) as the pause screen reads it:
+/* a player slot (g_player_slots, 0xc70 bytes each) as the pause screen reads it:
    the flag at +0x46d shows or hides the screen's bitmap 4 */
 struct s_player_slot_pause_view
 {

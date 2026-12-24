@@ -13,7 +13,7 @@ void __cdecl havok_pool_on_oversized_free(void *address)
 {
 	__asm int 3
 }
-void (__cdecl *g_461ddc)(void *address) = havok_pool_on_oversized_free;
+void (__cdecl *g_havok_pool_oversized_free_handler)(void *address) = havok_pool_on_oversized_free;
 
 /* the pool keeps no statistics: says so on the stream */
 // @retail 0x22c720
@@ -198,7 +198,7 @@ void c_havok_page_pool_allocator::deallocate16(void *address, long size, long me
 	}
 	else
 	{
-		g_461ddc(address);
+		g_havok_pool_oversized_free_handler(address);
 	}
 }
 

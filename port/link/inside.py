@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Names that lie inside another object, for port/link.py.
 
-The game's source names a global by its retail address (g_4e6950). Where one
+The game's source says where each global is in retail: config/globals.csv, or
+its name while it has no other (g_4e6950). Where one
 file defines a record at that address and another file defines a variable of
 its own at an address inside the record (g_4e6978, 0x28 bytes on), the game
 has one piece of memory and a link of the two objects has two: what is
@@ -25,6 +26,8 @@ port/link/inside_known.tsv is the list as it was last read through.
 """
 
 import collections
+import csv
+import os
 import re
 import struct
 
@@ -34,7 +37,7 @@ import struct
 # ?name@@3<type> (a C++ name in a Microsoft-named one)
 IDENT_RE = re.compile(r"^(?:\?(g_\w+)@@3|(?:_ZL\d+)?(g_\w+)$)")
 # a name with an address defined as something else: a field of a record, mostly
-FIELD_RE = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(g_(?:[a-z]+_)*[0-9a-f]{6})[ \t]+(?=\S)", re.M)
+FIELD_RE = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(g_\w+)[ \t]+(?=\S)", re.M)
 FIELD_PLACE_RE = re.compile(r"^_?port_place_(\d+)$")
 FIELD_LINES = "port_places"                  # the file name the generated lines give the compiler's messages
 ADDRESS_RE = re.compile(r"^g_((?:[a-z]+_)*)([0-9a-f]{6})$")
@@ -46,6 +49,7 @@ UNDEFINED_LETTERS = set("Uwv")
 JOINED, APART, CONSTANT, CANNOT = "joined", "apart", "constant", "cannot be joined"
 
 KNOWN_FILE = "port/link/inside_known.tsv"
+LISTED = None                                # listed_globals' table, once it is read
 
 Row = collections.namedtuple("Row", "name ident size record record_name at record_size verdict why homes record_home "
                                     "carry align state")
@@ -349,7 +353,7 @@ def aligned_use(listing, name):
 def field_names(text):
     """The names with an address that a file's text defines as something
     else, in its order."""
-    return list(collections.OrderedDict.fromkeys(FIELD_RE.findall(text)))
+    return list(collections.OrderedDict.fromkeys(n for n in FIELD_RE.findall(text) if address_said(n)))
 
 
 def field_text(include, names, refused=()):
@@ -402,13 +406,12 @@ def bases_of(places):
     faults: a line for each name that lies elsewhere than its address says)."""
     starts = collections.defaultdict(lambda: collections.defaultdict(list))
     for file, name, record, off in places:
-        starts[record][int(ADDRESS_RE.match(name).group(2), 16) - off].append((name, off, file))
+        starts[record][address_said(name)[1] - off].append((name, off, file))
     bases, faults = {}, []
     for record in sorted(starts):
         got, plain = starts[record], plain_of(record)
-        m = ADDRESS_RE.match(plain)
-        own = int(m.group(2), 16) if m else None
-        if own is not None and m.group(1) and own not in got:
+        word, own = address_said(plain) or ("", None)
+        if own is not None and word and own not in got:
             own = None                                  # a number of another kind behind a word
         votes = dict((b, len(set(n for n, _, _ in v))) for b, v in got.items())
         best = own if own is not None else max(sorted(votes), key=votes.get)
@@ -419,7 +422,7 @@ def bases_of(places):
                 # (a name with a word before its number may mean no address by it)
                 faults += ["%s is defined as %s+0x%x (%s), which is %06x where %s begins at %06x" % (
                     n, plain, off, file, best + off, plain, best) for n, off, file in sorted(set(got[base]))
-                    if not ADDRESS_RE.match(n).group(1)]
+                    if not address_said(n)[0]]
     return bases, faults
 
 
@@ -437,16 +440,35 @@ def ident_of(name):
     return (m.group(1) or m.group(2)) if m else None
 
 
+def listed_globals():
+    """{name: retail address} of config/globals.csv, empty in a tree without
+    one (a test's)."""
+    if LISTED is None:
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "config", "globals.csv")
+        table = {}
+        if os.path.exists(path):
+            with open(path, newline="") as f:
+                table = dict((r["name"], int(r["address"], 16)) for r in csv.DictReader(f))
+        globals()["LISTED"] = table
+    return LISTED
+
+
+def address_said(ident):
+    """(the word before the number in a global's name or "", its retail
+    address) by config/globals.csv or by the name itself, or None."""
+    if ident in listed_globals():
+        return "", listed_globals()[ident]
+    m = ADDRESS_RE.match(ident)
+    return (m.group(1), int(m.group(2), 16)) if m else None
+
+
 def named_address(ident, alignment=None):
     """The retail address a name gives, or None. A name with a word before
-    the number (g_storage_4e8c38) may carry a number of another kind: it is
+    the number (g_camera_modes) may carry a number of another kind: it is
     an address only where the object could lie there, at a multiple of four
     when its object asks for four or more."""
-    m = ADDRESS_RE.match(ident)
-    if not m:
-        return None
-    a = int(m.group(2), 16)
-    if m.group(1) and a % min(alignment or 1, 4):
+    word, a = address_said(ident) or ("", None)
+    if word and a % min(alignment or 1, 4):
         return None
     return a
 
@@ -524,7 +546,7 @@ def things_of(tables, load, bases=None):
                     "g_" not in name[:8] and name not in bases:
                 continue
             ident = ident_of(name) if name not in bases else plain_of(name)
-            if not ident or name not in bases and not ADDRESS_RE.match(ident):
+            if not ident or name not in bases and not address_said(ident):
                 continue
             own = key if letter in OWN_LETTERS else None
             t = got.get((name, own))
@@ -541,7 +563,7 @@ def things_of(tables, load, bases=None):
             out.append(t)
             continue
         align = None
-        if ADDRESS_RE.match(t.ident).group(1) and t.homes:
+        if address_said(t.ident)[0] and t.homes:
             obj = load(t.homes[0])
             align = obj.alignment(t.name) if obj and obj.place(t.name) else None
         t.address = named_address(t.ident, align)

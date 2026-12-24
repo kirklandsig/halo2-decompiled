@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* SIMULATION_CONTROL_PACKETS.CPP: object queries of the simulation's entity code
-   (lane D) */
+   */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -38,7 +38,7 @@ struct s_control_unit_header_view
 
 static inline s_control_unit_view *control_unit_get(long object_index)
 {
-	return ((s_control_unit_header_view *)g_4e0300->data)[object_index & 0xffff].object;
+	return ((s_control_unit_header_view *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
 /* src/unit_weapon_queries.cpp */
@@ -126,7 +126,7 @@ struct s_player_object_motion
 	vector3f angular;
 };
 
-/* a player (0x21c bytes, the g_4e8c24 data) */
+/* a player (0x21c bytes, the g_player_records data) */
 struct s_controlled_unit_player_view
 {
 	byte unknown000[0x2c];
@@ -139,7 +139,7 @@ struct s_controlled_unit_player_view
 // @retail 0x828b0
 bool simulation_player_get_motion(long player_index, s_player_object_motion *result)
 {
-	s_controlled_unit_player_view *player = (s_controlled_unit_player_view *)g_4e8c24->data + (player_index & 0xffff);
+	s_controlled_unit_player_view *player = (s_controlled_unit_player_view *)g_player_records->data + (player_index & 0xffff);
 	bool valid = false;
 	if (player->unit_index != NONE)
 	{
@@ -242,7 +242,7 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_relevan
   if (weapon_index != NONE)
   {
    byte *weapon = (byte *)control_unit_get(weapon_index);
-   s_weapon_definition_view *definition = (s_weapon_definition_view *)g_4e3b44[*(dword *)weapon & 0xffff].bytes;
+   s_weapon_definition_view *definition = (s_weapon_definition_view *)g_tag_instances[*(dword *)weapon & 0xffff].bytes;
    if (definition->trigger_count > 0)
    {
     for (long trigger_index = 0; trigger_index < definition->trigger_count; trigger_index++)

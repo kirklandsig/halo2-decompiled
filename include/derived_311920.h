@@ -14,7 +14,7 @@ void __cdecl havok_motion_free_storage(s_havok_motion_allocation *object);
 #define OBJECT_NEW_3114B0_ALLOCATE \
 	static __forceinline void *operator new(unsigned int size) \
 	{ \
-		c_havok_referenced_object *object = (c_havok_referenced_object *)g_memory_2d88a0->allocate_block(size, 0x29); \
+		c_havok_referenced_object *object = (c_havok_referenced_object *)g_havok_block_allocator->allocate_block(size, 0x29); \
 		object->memory_size = (unsigned short)size; \
 		return object; \
 	}
@@ -138,8 +138,8 @@ public:
 	};
 };
 
-struct lane_a_motion_step;
-struct lane_a_motion_output;
+struct s_havok_motion_step;
+struct s_havok_motion_output;
 struct s_havok_sphere_solver_result;
 struct s_havok_inverse_inertia_diagonal;
 
@@ -151,13 +151,13 @@ public:
 
 	static void operator delete(void *object)
 	{
-		g_memory_2d88a0->release_block(object, ((c_havok_referenced_object *)object)->memory_size, 0x29);
+		g_havok_block_allocator->release_block(object, ((c_havok_referenced_object *)object)->memory_size, 0x29);
 	}
 
-	virtual void integrate(lane_a_motion_step const *step) = 0;
+	virtual void integrate(s_havok_motion_step const *step) = 0;
 	virtual void apply_accumulated(float const *step, __m128 const *gravity) = 0;
-	virtual void *write_state(lane_a_motion_step const *step, __m128 const *gravity, lane_a_motion_output *out) = 0;
-	virtual void const *read_state(lane_a_motion_step const *step, float scale, s_havok_sphere_solver_result const *result) = 0;
+	virtual void *write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out) = 0;
+	virtual void const *read_state(s_havok_motion_step const *step, float scale, s_havok_sphere_solver_result const *result) = 0;
 	virtual long output_size() = 0;
 	virtual long kind() = 0;
 	virtual void set_mass(float value);

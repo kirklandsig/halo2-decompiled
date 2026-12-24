@@ -1,11 +1,11 @@
 // @flags /O1 /Gr
 /* UI_HEAP_RELEASE_BLOCK.CPP: frees a block of the user interface's memory pool
-   (g_51e998, ui_heap_setup.cpp) */
+   (g_ui_heap, ui_heap_setup.cpp) */
 
 #include "base_definitions.h"
 #include "loop_allocator.h"
 
-extern s_loop_allocator *g_51e998;
+extern s_loop_allocator *g_ui_heap;
 
 void loop_free(s_loop_allocator *loop, void **pointer);
 
@@ -13,5 +13,5 @@ void loop_free(s_loop_allocator *loop, void **pointer);
 // @retail 0x1a4826
 void __stdcall user_interface_memory_pool_return_block(void *pointer)
 {
-	loop_free(g_51e998, &pointer);
+	loop_free(g_ui_heap, &pointer);
 }

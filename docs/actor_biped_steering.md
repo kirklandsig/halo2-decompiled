@@ -87,7 +87,7 @@ from the caller's arguments).
 ## Data
 
 The actor is `ebp` throughout: `actor_get(arg1)`
-(`include/slot_handler.h:881`), the data of `g_4f55f0` plus (`arg1` & 0xffff) ×
+(`include/slot_handler.h:881`), the data of `g_actors` plus (`arg1` & 0xffff) ×
 0x888 (`0x1f6096`–`0x1f60bf`). The offset is kept at `esp+0x58` and used to
 read the actor again at `0x1f6691` and `0x1f7065`. The frame is `0x1b0` bytes,
 and frame offsets here are from `esp` after the four register pushes
@@ -207,7 +207,7 @@ ranges; where one jumps into another's range, the text says so.
 
 1. block = `character_movement_settings_get(actor +0x54)` (`0x1f60c7`); axis = word `+0x5d6`;
    word `+0x454` is copied to `esp+0x64`; facing = `+0x290`; throttle = the
-   zero vector `g_4687a4` (`0x1f60cc`–`0x1f611e`). scale = 1.0, threshold =
+   zero vector `g_real_math_zero_vector3d` (`0x1f60cc`–`0x1f611e`). scale = 1.0, threshold =
    0.8660254, last = 0 and entry = NULL (`0x1f6142`–`0x1f616d`).
 2. d is the length of `arg2`'s x and y, on the x87 (`0x1f6117`–`0x1f6175`).
    When 0.0001 > |d|, d = 0 and v = `+0x290` (`0x1f61f4`, `0x1f61c5`).
@@ -330,7 +330,7 @@ on to the outputs. They then hold the starting values: facing `+0x290`, the old
    `0x1f69a9`–`0x1f69b6`; the divisor is sign-extended from `cx` at
    `0x1f69b2`). q = 1 negates the angle and q > 1 resets `+0x6fa` to 0
    (`0x1f69b8`–`0x1f69cf`), so the sign flips every half period (inferred).
-4. v is turned by the angle about `g_4687b0`, (0, 0, 1), with Rodrigues'
+4. v is turned by the angle about `g_real_math_up3d`, (0, 0, 1), with Rodrigues'
    formula: u cos θ + (a × u) sin θ + a (a · u)(1 − cos θ), with `fsin` at
    `0x1f69df` and `fcos` at `0x1f6a43` (`0x1f69d6`–`0x1f6aef`).
 5. `path_node_vector_from_world(+0x288, &turned, &out)` converts it out of world space
@@ -444,7 +444,7 @@ while the game time is before `+0x634`, it can turn `*arg3` toward the point at
 5. For type 6, `path_align_animation_starts` (`0x1f73c6`;
    `src/path_transitions.cpp:381-384`) gets `arg1`, `mode = 0x11000555`,
    `set = 0x5000049`, `target_mode = 0x6000086`, `target_set = 0x800001e`,
-   position `&point`, forward `g_4687a8`, which points to (1, 0, 0),
+   position `&point`, forward `g_real_math_forward3d`, which points to (1, 0, 0),
    out_position `&target`, and NULL for the rest. When it succeeds, target
    keeps the z it returned with point's x and y; otherwise target = point again
    (`0x1f73cb`–`0x1f73fd`).
@@ -508,7 +508,7 @@ This part needs a block and `+0x5ac` not NONE (`0x1f75af`–`0x1f75c2`).
    below 2 × block `+4` + o's `+0x3c`, and p = (offset · v) × length > 0
    (`0x1f76f5`–`0x1f7762`). If v · `+0x290` > 0.99: flag = 1 << c, where c =
    max(1, min(n, 6) − 1) for the word n at `+0xe` of the first element of the
-   block at `+0x5c` and `+0x60` of o's tag (`g_4e3b44`), and c = 1 when that
+   block at `+0x5c` and `+0x60` of o's tag (`g_tag_instances`), and c = 1 when that
    block is empty (`0x1f77a0`–`0x1f77eb`); target = `+0x238` + v × 2p, past the
    object (inferred) (`0x1f77e5`–`0x1f7839`); then
    `actor_try_jump_to_point(arg1, &flag, &target, true)`, with the flag as its types
@@ -546,7 +546,7 @@ the plane normal `+0x458` there instead).
    (`0x1f7ae4`–`0x1f7b00`). Nothing in this function clears `+0x464`.
 3. With `+0x465` set: request `0x30` with byte `+4` = 1 and direction `+0x468`,
    `+0x46c` when `+0x466` is set; otherwise the x and y of `+0x290` through
-   `normalize2d`, or `g_468778`, (1, 0), when they have no length
+   `normalize2d`, or `g_real_math_unit_i2d`, (1, 0), when they have no length
    (`0x1f7b14`–`0x1f7ba1`). When the request succeeds:
    `ai_dialogue_request_actor_line(arg1, 0x5a, NULL, NONE, -1)` (`0x1f7bc7`).
 4. With `+0x465` clear, or when the request fails: `actor_request_jump(arg1)`,
@@ -577,7 +577,7 @@ fallback in `edi`, and on the stack a bool, the axis out and the index out
    (`0xe65a9`–`0xe65bf`, `0xe6629`–`0xe6684`).
 3. With d = `*esi` and f = `*edi`: it takes ±v by the sign of d · v when |d ·
    v| exceeds 0.3 (if |f · v| is at least 0.5) or 0.4 (otherwise), or when |d ·
-   `g_4687b0`| exceeds 0.9. Otherwise it takes ±w by the sign of d · w
+   `g_real_math_up3d`| exceeds 0.9. Otherwise it takes ±w by the sign of d · w
    (`0xe670d`–`0xe67ca`). The constants are `0x44ae90` (0.3), `0x45dd30` (0.4),
    `0x45dbbc` (0.5) and `0x45dc84` (0.9).
 4. It writes the index and the axis (`0xe67cf`–`0xe67f3`). When v has no length
@@ -590,7 +590,7 @@ This stub (`src/stubs/lane_c.cpp`) is the "path-location query" of
 [the path transitions document](path_transitions.md). Here it takes the vector
 in `eax`, the collision result in `ecx`, NULL in `edx` and the point on the
 stack (`ret 4`), the order of `0x26bfa0`'s call (`0x26c046`–`0x26c056`), and
-its result is compared with −1. Its callers with source all pass `g_4687b0`,
+its result is compared with −1. Its callers with source all pass `g_real_math_up3d`,
 (0, 0, 1), as `up`, and those in `src/ai_path_locations.cpp` and
 `src/path_transitions.cpp` set unknown24 to NONE first, as this one does (for
 example `src/ai_path_locations.cpp:105-106`). This one passes the axis of the
@@ -640,8 +640,8 @@ point as reached; `arg6` has no name in the source (inferred).
   `0x45dc88` (1.25), `0x45debc` (-0.2), `0x45e0dc` (0.99), `0x45ddac` (0.95),
   `0x43ff08` (1.5), `0x45dc2c` (0.75), `0x45dbd8` (0.0), `0x45dbcc` (-1.0),
   `0x45dbbc` (0.5), and the double 0.95 at `0x45e5c0`. Through pointers in
-  `.data`: `g_4687a4` (0, 0, 0), `g_4687a8` (1, 0, 0), `g_468778` (1, 0) and
-  `g_4687b0` (0, 0, 1). The trace distances 0.5 and 0.4 are pushed as
+  `.data`: `g_real_math_zero_vector3d` (0, 0, 0), `g_real_math_forward3d` (1, 0, 0), `g_real_math_unit_i2d` (1, 0) and
+  `g_real_math_up3d` (0, 0, 1). The trace distances 0.5 and 0.4 are pushed as
   immediates (`0x1f6b07`, `0x1f6dd8`).
 - Source line numbers are at `9feed5f`.
 - No SDK or outside dataset was used. Names are the repository's own, or

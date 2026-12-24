@@ -11,7 +11,7 @@
 #include <string.h>
 
 /* QoS probe handles: a data array of 8-byte elements {salt, state, XNQOS *}
-   kept in g_4cf8d8 (the transport's "transport qos attempts"); g_4cf8d4 says
+   kept in g_qos_attempts (the transport's "transport qos attempts"); g_qos_attempts_available says
    whether the transport made it valid */
 struct s_qos_handle
 {
@@ -33,18 +33,18 @@ struct s_qos_target
 static const long g_qos_lookup_probe_counts[2] = { 8, 0 };
 static const long g_qos_lookup_bits_per_second[2] = { 16384, 4096 };
 
-/* stand-in: retail reloads g_4cf8d8 after record_pool_allocate because some function not yet decompiled
+/* stand-in: retail reloads g_qos_attempts after record_pool_allocate because some function not yet decompiled
    (probably the QoS initializer) takes its address; remove this once that function exists */
 PRIVATE s_record_pool **qos_handle_array(void)
 {
-	return &g_4cf8d8;
+	return &g_qos_attempts;
 }
 
 /* retail inlines this into all four callers; with __inline alone, LTCG stopped
    inlining it */
 static __forceinline s_qos_handle *qos_handle_get(long handle)
 {
-	s_record_pool *data = g_4cf8d8;
+	s_record_pool *data = g_qos_attempts;
 	long index = handle & 0xffff;
 
 	if (index < data->high_water_index)
@@ -66,7 +66,7 @@ long qos_lookup(long kind, long count, long bits_per_second, s_qos_target *targe
 {
 	long handle = NONE;
 
-	if (g_4cf8d4)
+	if (g_qos_attempts_available)
 	{
 		long probes = g_qos_lookup_probe_counts[kind];
 		long bandwidth = bits_per_second;
@@ -94,10 +94,10 @@ long qos_lookup(long kind, long count, long bits_per_second, s_qos_target *targe
 
 		if (XNetQosLookup(count, addresses, kids, keys, 0, 0, 0, probes, bandwidth, 0, 0, &qos) == 0)
 		{
-			handle = record_pool_allocate(g_4cf8d8);
+			handle = record_pool_allocate(g_qos_attempts);
 			if (handle != NONE)
 			{
-				s_qos_handle *element = &((s_qos_handle *)g_4cf8d8->data)[handle & 0xffff];
+				s_qos_handle *element = &((s_qos_handle *)g_qos_attempts->data)[handle & 0xffff];
 
 				element->state = 1;
 				element->qos = qos;
@@ -118,16 +118,16 @@ long qos_service_lookup(void)
 {
 	long handle = NONE;
 
-	if (g_4cf8d4)
+	if (g_qos_attempts_available)
 	{
 		XNQOS *qos;
 
 		if (XNetQosServiceLookup(0, 0, &qos) == 0)
 		{
-			handle = record_pool_allocate(g_4cf8d8);
+			handle = record_pool_allocate(g_qos_attempts);
 			if (handle != NONE)
 			{
-				s_qos_handle *element = &((s_qos_handle *)g_4cf8d8->data)[handle & 0xffff];
+				s_qos_handle *element = &((s_qos_handle *)g_qos_attempts->data)[handle & 0xffff];
 
 				element->state = 1;
 				element->qos = qos;
@@ -146,7 +146,7 @@ long qos_service_lookup(void)
 // @retail 0x7b650
 void qos_release(long handle)
 {
-	if (g_4cf8d4 && handle != NONE)
+	if (g_qos_attempts_available && handle != NONE)
 	{
 		s_qos_handle *element = qos_handle_get(handle);
 
@@ -157,7 +157,7 @@ void qos_release(long handle)
 				element->qos = 0;
 			}
 
-			record_pool_release(g_4cf8d8, handle);
+			record_pool_release(g_qos_attempts, handle);
 		}
 	}
 }
@@ -169,7 +169,7 @@ inline bool qos_is_complete(long handle)
 {
 	bool result = true;
 
-	if (g_4cf8d4 && handle != NONE)
+	if (g_qos_attempts_available && handle != NONE)
 	{
 		s_qos_handle *element = qos_handle_get(handle);
 
@@ -189,7 +189,7 @@ long qos_target_status(long handle, long index)
 {
 	long result = 3;
 
-	if (g_4cf8d4 && handle != NONE)
+	if (g_qos_attempts_available && handle != NONE)
 	{
 		s_qos_handle *element = qos_handle_get(handle);
 
@@ -228,7 +228,7 @@ bool qos_target_result(long handle, long index, s_qos_result *result)
 {
 	bool success = false;
 
-	if (g_4cf8d4 && handle != NONE)
+	if (g_qos_attempts_available && handle != NONE)
 	{
 		s_qos_handle *element = qos_handle_get(handle);
 

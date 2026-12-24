@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* SCENARIO_FLOCKS.CPP: the flocks of the scenario: creating one, activating one and
-   finding one by its scenario name (outside functions lane A's script
+   finding one by its scenario name (outside functions script
    functions need) */
 
 #include "base_definitions.h"
@@ -12,7 +12,7 @@
 #include "data_iterator.h"
 static __forceinline long real_to_long(real value);
 
-/* a flock (g_51ecb4, ai.cpp): the index of its scenario definition at +2 */
+/* a flock (g_ai_flock_pool, ai.cpp): the index of its scenario definition at +2 */
 struct s_flock
 {
 	short salt;
@@ -55,7 +55,7 @@ struct s_scenario_flocks_view
 	s_scenario_flock *flocks;
 };
 
-extern s_record_pool *g_51ecb4;
+extern s_record_pool *g_ai_flock_pool;
 
 short __stdcall structure_find_cluster_above_point(s_match_globals *arg_0, point3f const *arg_1);
 
@@ -63,10 +63,10 @@ short __stdcall structure_find_cluster_above_point(s_match_globals *arg_0, point
 // @retail 0x293070
 long flock_new(short definition_index)
 {
-	long flock_index = record_pool_allocate(g_51ecb4);
+	long flock_index = record_pool_allocate(g_ai_flock_pool);
 	if (flock_index != NONE)
 	{
-		s_flock *flock = &((s_flock *)g_51ecb4->data)[flock_index & 0xffff];
+		s_flock *flock = &((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff];
 		flock->unknown04 = NONE;
 		flock->unknown0a = NONE;
 		flock->unknown08 = 0;
@@ -83,8 +83,8 @@ long flock_new(short definition_index)
 bool flock_add_member(long flock_index, long object_index)
 {
 	bool result = false;
-	s_flock *flock = &((s_flock *)g_51ecb4->data)[flock_index & 0xffff];
-	s_flock_object *object = ((s_flock_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+	s_flock *flock = &((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff];
+	s_flock_object *object = ((s_flock_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 	s_flock_member *member = flock_object_get_member(object);
 	if (member)
 	{
@@ -102,12 +102,12 @@ bool flock_add_member(long flock_index, long object_index)
 bool flock_remove_member(long flock_index, long object_index)
 {
 	bool result = false;
-	s_flock *flock = &((s_flock *)g_51ecb4->data)[flock_index & 0xffff];
+	s_flock *flock = &((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff];
 	long *link = &flock->unknown04;
 	while (*link != NONE)
 	{
 		long current_index = *link;
-		s_flock_object *object = ((s_flock_object_header *)g_4e0300->data)[current_index & 0xffff].object;
+		s_flock_object *object = ((s_flock_object_header *)g_object_headers->data)[current_index & 0xffff].object;
 		s_flock_member *member = flock_object_get_member(object);
 		if (current_index == object_index)
 		{
@@ -128,7 +128,7 @@ point3f *object_get_world_position(long object_index, point3f *result);
 // @retail 0x295210
 void flock_on_member_death(long object_index)
 {
-	s_flock_object *object = ((s_flock_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+	s_flock_object *object = ((s_flock_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 	s_flock_member *member = flock_object_get_member(object);
 	if (member && member->flock_index != NONE)
 	{
@@ -137,10 +137,10 @@ void flock_on_member_death(long object_index)
 		object_get_world_position(object_index, &position);
 		if (flock_remove_member(flock_index, object_index))
 		{
-			s_flock *flock = &((s_flock *)g_51ecb4->data)[flock_index & 0xffff];
+			s_flock *flock = &((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff];
 			if (flock->unknown24 <= 0)
 			{
-				flock->unknown24 = (short)real_to_long((real)g_510c54->field_2_3 * 3.0f);
+				flock->unknown24 = (short)real_to_long((real)g_game_time_globals->field_2_3 * 3.0f);
 				flock->position14 = position;
 				flock->value20 = 1.0f;
 			}
@@ -152,7 +152,7 @@ void flock_on_member_death(long object_index)
 // @retail 0x2952e0
 void flock_on_object_deleted(long object_index)
 {
-	s_flock_object *object = ((s_flock_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+	s_flock_object *object = ((s_flock_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 	s_flock_member *member = flock_object_get_member(object);
 	if (member && member->flock_index != NONE)
 		flock_remove_member(member->flock_index, object_index);
@@ -167,7 +167,7 @@ s_flock_object *flock_member_iterator_next(s_flock_member_iterator *iterator)
 	iterator->object_index = object_index;
 	if (object_index != NONE)
 	{
-		result = ((s_flock_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+		result = ((s_flock_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 		s_flock_member *member = flock_object_get_member(result);
 		if (member)
 			iterator->next_object_index = member->next_object_index;
@@ -184,7 +184,7 @@ void __stdcall object_request_deletion(long object_index);
 void flock_destroy_with_members(long flock_index)
 {
 	s_flock_member_iterator local_0;
-	local_0.next_object_index = ((s_flock *)g_51ecb4->data)[flock_index & 0xffff].unknown04;
+	local_0.next_object_index = ((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff].unknown04;
 	local_0.object_index = NONE;
 	s_flock_object *local_1;
 	while ((local_1 = flock_member_iterator_next_inlined(&local_0)) != NULL)
@@ -194,7 +194,7 @@ void flock_destroy_with_members(long flock_index)
 			local_2->flock_index = NONE;
 		object_request_deletion(local_0.object_index);
 	}
-	record_pool_release(g_51ecb4, flock_index);
+	record_pool_release(g_ai_flock_pool, flock_index);
 }
 
 /* creates the flock of a scenario flock definition */
@@ -202,7 +202,7 @@ void flock_destroy_with_members(long flock_index)
 bool flock_create_from_definition(long definition_index)
 {
 	bool result = false;
-	s_scenario_flocks_view *scenario = (s_scenario_flocks_view *)g_4e0350;
+	s_scenario_flocks_view *scenario = (s_scenario_flocks_view *)g_scenario;
 
 	if (definition_index >= 0 && definition_index < scenario->flock_count)
 	{
@@ -213,7 +213,7 @@ bool flock_create_from_definition(long definition_index)
 			if (flock_index != NONE)
 			{
 				if (definition->flags & 2)
-					((s_flock *)g_51ecb4->data)[flock_index & 0xffff].unknown0e = false;
+					((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff].unknown0e = false;
 				result = true;
 			}
 		}
@@ -225,10 +225,10 @@ bool flock_create_from_definition(long definition_index)
 // @retail 0x292f10
 void flock_create_for_current_bsp(void)
 {
-	s_scenario_flocks_view *scenario = (s_scenario_flocks_view *)g_4e0350;
+	s_scenario_flocks_view *scenario = (s_scenario_flocks_view *)g_scenario;
 	for (short i = 0; i < scenario->flock_count; i++)
 	{
-		if (scenario->flocks[i].field_0_3 == g_4686c4)
+		if (scenario->flocks[i].field_0_3 == g_scenario_loaded_structure)
 			flock_create_from_definition(i);
 	}
 }
@@ -258,8 +258,8 @@ bool trigger_volume_get_matrix(long trigger_volume_index, transform4x3f *matrix)
 // @retail 0x295490
 bool flock_point_is_in_volume(long flock_index, point3f const *point, real radius)
 {
-	s_scenario_flock_volumes_view *scenario = (s_scenario_flock_volumes_view *)g_4e0350;
-	s_scenario_flock *definition = &scenario->flocks[((s_flock *)g_51ecb4->data)[flock_index & 0xffff].definition_index];
+	s_scenario_flock_volumes_view *scenario = (s_scenario_flock_volumes_view *)g_scenario;
+	s_scenario_flock *definition = &scenario->flocks[((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff].definition_index];
 	bool result = false;
 
 	if (definition->trigger_volume_index >= 0 && definition->trigger_volume_index < scenario->trigger_volume_count)
@@ -316,10 +316,10 @@ void flock_compute_boundary_steering(s_scenario_flock const *definition, point3f
 	/* Taking the address preserves retail's stack-passed horizontal flag. */
 	bool const *horizontal_reference = &horizontal_only;
 	real boundary_range = 1.0f;
-	s_scenario_flock_volumes_view *scenario = (s_scenario_flock_volumes_view *)g_4e0350;
+	s_scenario_flock_volumes_view *scenario = (s_scenario_flock_volumes_view *)g_scenario;
 	bool clamp_position = (definition->flags & 1) != 0;
 	*strength = 0.0f;
-	*direction = *g_4687a4;
+	*direction = *g_real_math_zero_vector3d;
 	*moved = false;
 	if (definition->boundary_distance > 0.0f)
 		boundary_range = definition->boundary_distance;
@@ -374,7 +374,7 @@ void flock_compute_boundary_steering(s_scenario_flock const *definition, point3f
 // @retail 0x295860
 short flock_definition_find(long name)
 {
-	s_scenario_flocks_view *scenario = (s_scenario_flocks_view *)g_4e0350;
+	s_scenario_flocks_view *scenario = (s_scenario_flocks_view *)g_scenario;
 	short result = NONE;
 
 	for (short i = 0; i < scenario->flock_count; i++)
@@ -400,7 +400,7 @@ inline void flock_iterator_begin(s_active_flock_iterator *iterator, bool active)
 {
 	if (active)
 	{
-		iterator->iterator.data = g_51ecb4;
+		iterator->iterator.data = g_ai_flock_pool;
 		iterator->iterator.index = NONE;
 	}
 }
@@ -426,8 +426,8 @@ struct s_flock_player_view
 // @retail 0x293a20
 void flock_update_nearby_players(long flock_index)
 {
-	s_flock *flock = &((s_flock *)g_51ecb4->data)[flock_index & 0xffff];
-	s_scenario_flocks_view *scenario = (s_scenario_flocks_view *)g_4e0350;
+	s_flock *flock = &((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff];
+	s_scenario_flocks_view *scenario = (s_scenario_flocks_view *)g_scenario;
 	if (flock->definition_index >= 0 && flock->definition_index < scenario->flock_count)
 	{
 		s_scenario_flock *definition = &scenario->flocks[flock->definition_index];
@@ -437,7 +437,7 @@ void flock_update_nearby_players(long flock_index)
 			radius = definition->proximity_radius + 0.2f;
 		flock->nearby_player_mask = 0;
 		s_record_pool_iterator iterator;
-		iterator.data = g_4e8c24;
+		iterator.data = g_player_records;
 		iterator.index = NONE;
 		s_flock_player_view *player;
 		while ((player = (s_flock_player_view *)data_iterator_next_calling(&iterator)) != NULL)
@@ -464,9 +464,9 @@ struct s_flock_datum_walk
 
 static inline void flock_datum_walk_new(s_flock_datum_walk *walk)
 {
-	if (g_4f55d0->active)
+	if (g_ai_shared_state->active)
 	{
-		walk->iterator.data = g_51ecb4;
+		walk->iterator.data = g_ai_flock_pool;
 		walk->iterator.index = NONE;
 		walk->iterator.datum_index = NONE;
 	}
@@ -495,18 +495,18 @@ void flock_on_nearby_event(point3f const *point)
 	s_flock_datum_walk flocks;
 	flock_datum_walk_new(&flocks);
 	s_flock *flock;
-	while ((flock = flock_datum_walk_next(&flocks, g_4f55d0->active)) != NULL)
+	while ((flock = flock_datum_walk_next(&flocks, g_ai_shared_state->active)) != NULL)
 	{
 		if (flock->unknown0c && flock->definition_index >= 0 &&
-			flock->definition_index < ((s_scenario_flocks_view *)g_4e0350)->flock_count)
+			flock->definition_index < ((s_scenario_flocks_view *)g_scenario)->flock_count)
 		{
-			s_scenario_flock *definition = &((s_scenario_flocks_view *)g_4e0350)->flocks[flock->definition_index];
+			s_scenario_flock *definition = &((s_scenario_flocks_view *)g_scenario)->flocks[flock->definition_index];
 			real radius = 3.0f;
 			if (definition->proximity_radius > 0.0f)
 				radius = definition->proximity_radius;
 			if (flock_point_is_in_volume(flocks.flock_index, point, radius + 1.0f))
 			{
-				long ticks = real_to_long((real)g_510c54->field_2_3 * 3.0f);
+				long ticks = real_to_long((real)g_game_time_globals->field_2_3 * 3.0f);
 				flock->unknown24 = (short)ticks;
 				flock->position14 = *point;
 				flock->value20 = 2.0f;
@@ -527,9 +527,9 @@ long flock_find_by_name(long name)
 	s_flock_datum_walk flocks;
 	flock_datum_walk_new(&flocks);
 	s_flock *flock;
-	while ((flock = flock_datum_walk_next(&flocks, g_4f55d0->active)) != NULL)
+	while ((flock = flock_datum_walk_next(&flocks, g_ai_shared_state->active)) != NULL)
 	{
-		if (((s_scenario_flocks_view *)g_4e0350)->flocks[flock->definition_index].name == name)
+		if (((s_scenario_flocks_view *)g_scenario)->flocks[flock->definition_index].name == name)
 		{
 			result = flocks.flock_index;
 			break;
@@ -548,7 +548,7 @@ struct s_ai_wander_state
 
 __forceinline real ai_wander_random_real(real lower, real upper)
 {
-	dword *seed = &g_4e7408->unknown0;
+	dword *seed = &g_random_seeds->unknown0;
 	*seed = 1664525 * *seed + 1013904223;
 	real fraction = (real)(*seed >> 16) * (1.f / 65535.f);
 	return fraction * (upper - lower) + lower;
@@ -571,8 +571,8 @@ void ai_update_wander_direction(s_ai_wander_state *state, bool planar, real magn
 		else
 			state->current.k = ai_wander_random_real(-magnitude, magnitude);
 		real time = ai_wander_random_real(minimum_time, maximum_time);
-		state->duration = (short)(real_to_long(g_510c54->field_2_3 * time) < 1 ? 1 :
-			real_to_long(g_510c54->field_2_3 * time));
+		state->duration = (short)(real_to_long(g_game_time_globals->field_2_3 * time) < 1 ? 1 :
+			real_to_long(g_game_time_globals->field_2_3 * time));
 		state->elapsed = 0;
 	}
 	if (state->duration > 0)
@@ -595,7 +595,7 @@ void ai_update_wander_direction(s_ai_wander_state *state, bool planar, real magn
 // @retail 0x2938c0
 bool flock_update_activity(long arg_0)
 {
-	s_flock *local_1 = &((s_flock *)g_51ecb4->data)[arg_0 & 0xffff];
+	s_flock *local_1 = &((s_flock *)g_ai_flock_pool->data)[arg_0 & 0xffff];
 	bool local_0 = false;
 	s_flock_member_iterator local_2;
 	local_2.next_object_index = local_1->unknown04;
@@ -603,7 +603,7 @@ bool flock_update_activity(long arg_0)
 	s_flock_object *local_5;
 	while ((local_5 = flock_member_iterator_next_inlined(&local_2)) != NULL)
 	{
-		s_flock_object_header *local_4 = &((s_flock_object_header *)g_4e0300->data)[local_2.object_index & 0xffff];
+		s_flock_object_header *local_4 = &((s_flock_object_header *)g_object_headers->data)[local_2.object_index & 0xffff];
 		s_flock_member *local_6 = flock_object_get_member(local_5);
 		bool local_7 = (*((byte *)local_4 + 2) & 1) != 0;
 		local_0 |= local_7;
@@ -613,14 +613,14 @@ bool flock_update_activity(long arg_0)
 	if (local_1->unknown0e)
 	{
 		*(word *)((byte *)local_1 + 0x10) = 0;
-		if (local_1->definition_index >= 0 && local_1->definition_index < ((s_scenario_flocks_view *)g_4e0350)->flock_count)
+		if (local_1->definition_index >= 0 && local_1->definition_index < ((s_scenario_flocks_view *)g_scenario)->flock_count)
 		{
-			s_scenario_flock *local_9 = &((s_scenario_flocks_view *)g_4e0350)->flocks[local_1->definition_index];
-			byte *mask_base = (byte *)g_4e6948;
+			s_scenario_flock *local_9 = &((s_scenario_flocks_view *)g_scenario)->flocks[local_1->definition_index];
+			byte *mask_base = (byte *)g_current_game_options;
 			for (short local_10 = 0; local_10 < *(long *)((byte *)local_9 + 0xc); local_10++)
 			{
 				point3f const *local_11 = (point3f const *)(*(byte **)((byte *)local_9 + 0x10) + local_10 * 0x1c);
-				short local_12 = structure_find_cluster_above_point(g_4e0348, local_11);
+				short local_12 = structure_find_cluster_above_point(g_loaded_level_section, local_11);
 				if (((dword *)(mask_base + 0x11b8))[local_12 >> 5] & (1 << (local_12 & 0x1f)))
 				{
 					local_0 = true;

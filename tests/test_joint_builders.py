@@ -75,9 +75,9 @@ def execute(uc, entry, data, args, this=None, hooks=(), precision=0x37f):
 
 
 @pytest.mark.parametrize('va,name', [
-    (0x312fe0, 'lane_a_ragdoll::build'),
-    (0x313810, 'lane_a_limited_hinge::build'),
-    (0x313ef0, 'lane_a_hinge::build'),
+    (0x312fe0, 'c_havok_ragdoll::build'),
+    (0x313810, 'c_havok_limited_hinge::build'),
+    (0x313ef0, 'c_havok_hinge::build'),
 ])
 @pytest.mark.parametrize('precision', [0x7f, 0x27f, 0x37f])
 def test_joint_builders_against_retail(solver_images, va, name, precision):
@@ -110,7 +110,7 @@ def test_joint_builders_against_retail(solver_images, va, name, precision):
 @pytest.mark.parametrize('precision', [0x7f, 0x27f, 0x37f])
 def test_swing_limits_and_degenerate_axes(solver_images, precision):
     retail, compiled, symbols = solver_images
-    target = address(symbols, 'lane_a_ragdoll::build_swing_limits')
+    target = address(symbols, 'c_havok_ragdoll::build_swing_limits')
     vectors = [
         (0, 0, 0, 0), (1, 0, 0, 0), (-1, 0, 0, 0),
         (1, 0.0001, 0, 0), (1, 0.001, 0, 0),

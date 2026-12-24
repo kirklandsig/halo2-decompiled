@@ -2,8 +2,7 @@
 #include "allocator_storage.h"
 /* GEOMETRY_CACHE_BLOCKS.CPP: geometry blocks streamed from the cache file: a request
    queues a read job for the block, and the block is linked (its fixups
-   applied) once the read is done. Decompiled by lane F for the sound
-   promotions (0x18c630, 0x18c720). */
+   applied) once the read is done. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -17,8 +16,8 @@
 #include "main_messages.h"
 
 /* the cache file's physical memory: blocks of 24 bytes */
-extern s_physical_object *g_4e649c;
-extern dword g_4e6494;
+extern s_physical_object *g_geometry_cache_physical_memory;
+extern dword g_geometry_cache_memory;
 
 /* The section pointer is addressed relative to the beginning of the
    fixup group. */
@@ -42,12 +41,12 @@ struct s_cache_block
 	};
 };
 
-s_record_pool *g_4e648c;
-long g_4e64a0;
-long g_4e64a4;
-long g_4e64a8;
-bool g_4e64b0;
-bool g_468c4c = true;
+s_record_pool *g_geometry_cache_entries;
+long g_geometry_cache_wait_frame_count;
+long g_geometry_cache_wait_mode;
+long g_geometry_cache_missing_structure_count;
+bool g_geometry_cache_load_failed;
+bool g_geometry_cache_wait_disabled = true;
 
 long cache_file_queue_location_read(dword location, long size, void *buffer, dword *bytes_read, bool *done, long type, long priority);
 bool async_task_set_priority(long job, long priority);
@@ -57,7 +56,7 @@ void geometry_cache_free_all_blocks(void);
 
 static inline s_physical_object *physical_object_get(void)
 {
-	return g_4e649c;
+	return g_geometry_cache_physical_memory;
 }
 
 static inline s_physical_block *physical_block_get(long index)
@@ -72,13 +71,13 @@ bool geometry_cache_block_start_read(bool wait, s_geometry_block_info *block, bo
 	bool immediate = wait || urgent;
 	long local_6 = block->block_size;
 	long local_7 = immediate ? 1 : 5;
-	long physical_index = physical_memory_allocator_reserve(g_4e649c, local_6, local_7);
+	long physical_index = physical_memory_allocator_reserve(g_geometry_cache_physical_memory, local_6, local_7);
 
 	if (physical_index != NONE)
 	{
-		dword address = (physical_block_get(physical_index)->offset << physical_object_get()->page_shift) + g_4e6494;
-		long cache_index = datum_new_at_index_with_salt(g_4e648c, physical_index);
-		s_cache_block *cache_block = &((s_cache_block *)g_4e648c->data)[cache_index & 0xffff];
+		dword address = (physical_block_get(physical_index)->offset << physical_object_get()->page_shift) + g_geometry_cache_memory;
+		long cache_index = datum_new_at_index_with_salt(g_geometry_cache_entries, physical_index);
+		s_cache_block *cache_block = &((s_cache_block *)g_geometry_cache_entries->data)[cache_index & 0xffff];
 		long size;
 	
 		cache_block->block = block;
@@ -117,25 +116,25 @@ bool geometry_cache_block_acquire(s_geometry_block_info *block, dword flags)
 		bool background = (flags >> 3) & 1;
 		bool urgent = false;
 		bool structure = false;
-		dword group_tag = *(dword *)&g_4e3b44[block->owner_tag_index];
+		dword group_tag = *(dword *)&g_tag_instances[block->owner_tag_index];
 		long priority;
 
 		if (group_tag == 'ltmp' || group_tag == 'sbsp')
 		{
 			structure = true;
 		}
-		if (g_468c4c)
+		if (g_geometry_cache_wait_disabled)
 		{
 			wait = false;
 		}
 
-		if (g_4e64a0 > 0 && load && !optional && !wait)
+		if (g_geometry_cache_wait_frame_count > 0 && load && !optional && !wait)
 		{
-			if (g_4e64a4 == 0 || g_4e64a4 == 1 && structure)
+			if (g_geometry_cache_wait_mode == 0 || g_geometry_cache_wait_mode == 1 && structure)
 			{
 				urgent = true;
 			}
-			if (g_4e64a0 == 1 && urgent)
+			if (g_geometry_cache_wait_frame_count == 1 && urgent)
 			{
 				wait = true;
 			}
@@ -166,7 +165,7 @@ bool geometry_cache_block_acquire(s_geometry_block_info *block, dword flags)
 		long physical_index = block->cache_block_index;
 		if (physical_index != NONE)
 		{
-			s_cache_block *cache_block = &((s_cache_block *)g_4e648c->data)[physical_index & 0xffff];
+			s_cache_block *cache_block = &((s_cache_block *)g_geometry_cache_entries->data)[physical_index & 0xffff];
 
 			bool done = cache_block->done;
 			physical_block_get(physical_index)->time = physical_object_get()->time;
@@ -185,18 +184,18 @@ bool geometry_cache_block_acquire(s_geometry_block_info *block, dword flags)
 				result = true;
 				if (!block->runtime_linked)
 				{
-					fixup_group_apply((s_fixup_group *)block, (byte *)(physical_block_get(block->cache_block_index)->offset << physical_object_get()->page_shift) + g_4e6494);
+					fixup_group_apply((s_fixup_group *)block, (byte *)(physical_block_get(block->cache_block_index)->offset << physical_object_get()->page_shift) + g_geometry_cache_memory);
 					block->runtime_linked = true;
 				}
 			}
 		}
 		else if (!optional && load)
 		{
-			g_4e64b0 = true;
+			g_geometry_cache_load_failed = true;
 		}
 		if (!result && structure)
 		{
-			g_4e64a8++;
+			g_geometry_cache_missing_structure_count++;
 		}
 	}
 	return result;
@@ -210,8 +209,8 @@ struct s_pending_block
 	s_geometry_block_info *block;
 };
 
-s_record_pool *g_4e6490;
-dword g_55e728;
+s_record_pool *g_geometry_cache_requests;
+dword g_geometry_cache_requests_full_time;
 
 // Marks a geometry block as used if it is loaded, else puts it in line for loading; true when loaded.
 // @retail 0x12dcb0
@@ -233,28 +232,28 @@ bool geometry_block_touch_or_request(s_geometry_block_info *block)
 				block->runtime_linked = false;
 			}
 		}
-		else if (g_4e64a0 > 0 && g_4e6098)
+		else if (g_geometry_cache_wait_frame_count > 0 && g_game_state_loaded_from_profile)
 		{
 			geometry_cache_block_acquire(block, 3);
 		}
 		else if (!(block->flags & 4))
 		{
-			long pending_index = record_pool_allocate(g_4e6490);
+			long pending_index = record_pool_allocate(g_geometry_cache_requests);
 
 			if (pending_index != NONE)
 			{
-				((s_pending_block *)g_4e6490->data)[pending_index & 0xffff].block = block;
+				((s_pending_block *)g_geometry_cache_requests->data)[pending_index & 0xffff].block = block;
 				block->flags |= 4;
 			}
-			else if (GetTickCount() > g_55e728)
+			else if (GetTickCount() > g_geometry_cache_requests_full_time)
 			{
-				g_55e728 = GetTickCount() + 30000;
+				g_geometry_cache_requests_full_time = GetTickCount() + 30000;
 			}
 		}
 	}
 	return result;
 }
-long g_4e64ac;
+long g_geometry_cache_last_recovery_time;
 
 void __stdcall geometry_cache_block_on_freed(long block_index);
 bool __stdcall geometry_cache_block_busy(long block_index);
@@ -269,61 +268,61 @@ static byte __stdcall geometry_cache_block_state(long block_index)
 // @retail 0x12d8b0
 void geometry_cache_initialize(void)
 {
-	g_4e648c = data_new_inlined("xbox geometry", 0x200, sizeof(s_cache_block), 0, g_468758);
-	g_4e6490 = data_new_inlined("xbox predicted geometry", 0x15e, sizeof(s_pending_block), 0, g_468758);
-	g_4e649c = physical_memory_new("xbox geometry cache", 0, 0xc, 0x200, geometry_cache_block_on_freed, geometry_cache_block_busy, geometry_cache_block_state, g_468758);
+	g_geometry_cache_entries = data_new_inlined("xbox geometry", 0x200, sizeof(s_cache_block), 0, g_memory_virtual_allocator);
+	g_geometry_cache_requests = data_new_inlined("xbox predicted geometry", 0x15e, sizeof(s_pending_block), 0, g_memory_virtual_allocator);
+	g_geometry_cache_physical_memory = physical_memory_new("xbox geometry cache", 0, 0xc, 0x200, geometry_cache_block_on_freed, geometry_cache_block_busy, geometry_cache_block_state, g_memory_virtual_allocator);
 }
 
 // @retail 0x12d970
 void geometry_cache_dispose(void)
 {
-	if (g_4e648c)
+	if (g_geometry_cache_entries)
 	{
-		data_dispose(g_4e648c);
-		g_4e648c = NULL;
+		data_dispose(g_geometry_cache_entries);
+		g_geometry_cache_entries = NULL;
 	}
-	if (g_4e6490)
+	if (g_geometry_cache_requests)
 	{
-		data_dispose(g_4e6490);
-		g_4e6490 = NULL;
+		data_dispose(g_geometry_cache_requests);
+		g_geometry_cache_requests = NULL;
 	}
-	if (g_4e649c)
+	if (g_geometry_cache_physical_memory)
 	{
-		g_4e649c->allocator->deallocate(g_4e649c);
-		g_4e649c = NULL;
+		g_geometry_cache_physical_memory->allocator->deallocate(g_geometry_cache_physical_memory);
+		g_geometry_cache_physical_memory = NULL;
 	}
 }
 
 // @retail 0x12daf0
 void geometry_cache_initialize_for_new_map(void)
 {
-	g_4e64a0 = 0;
-	g_4e64b0 = false;
-	g_4e64ac = 0;
-	if (g_4e648c)
+	g_geometry_cache_wait_frame_count = 0;
+	g_geometry_cache_load_failed = false;
+	g_geometry_cache_last_recovery_time = 0;
+	if (g_geometry_cache_entries)
 	{
-		g_4e648c->valid = true;
-		record_pool_release_all(g_4e648c);
+		g_geometry_cache_entries->valid = true;
+		record_pool_release_all(g_geometry_cache_entries);
 	}
-	if (g_4e6490)
+	if (g_geometry_cache_requests)
 	{
-		g_4e6490->valid = true;
-		record_pool_release_all(g_4e6490);
+		g_geometry_cache_requests->valid = true;
+		record_pool_release_all(g_geometry_cache_requests);
 	}
 }
 
 // @retail 0x12db40
 void geometry_cache_dispose_from_old_map(void)
 {
-	physical_memory_new_frame(g_4e649c);
+	physical_memory_new_frame(g_geometry_cache_physical_memory);
 	geometry_cache_free_all_blocks();
-	if (g_4e648c)
+	if (g_geometry_cache_entries)
 	{
-		g_4e648c->valid = false;
+		g_geometry_cache_entries->valid = false;
 	}
-	if (g_4e6490)
+	if (g_geometry_cache_requests)
 	{
-		g_4e6490->valid = false;
+		g_geometry_cache_requests->valid = false;
 	}
 }
 
@@ -333,12 +332,12 @@ long geometry_cache_count_loading_blocks(void)
 {
 	long count = 0;
 
-	if (g_4e6490->valid)
+	if (g_geometry_cache_requests->valid)
 	{
 		s_record_pool_iterator iterator;
 		s_cache_block *cache_block;
 
-		iterator.data = g_4e648c;
+		iterator.data = g_geometry_cache_entries;
 		iterator.index = NONE;
 		iterator.datum_index = NONE;
 		while ((cache_block = (s_cache_block *)data_iterator_next_inlined(&iterator)) != NULL)
@@ -356,7 +355,7 @@ long geometry_cache_count_loading_blocks(void)
 // @retail 0x12dc10
 void geometry_cache_load_predicted_blocks(void)
 {
-	s_record_pool *pending_blocks = g_4e6490;
+	s_record_pool *pending_blocks = g_geometry_cache_requests;
 
 	if (pending_blocks->valid && async_globals.tasks_added <= 25)
 	{
@@ -375,7 +374,7 @@ void geometry_cache_load_predicted_blocks(void)
 			geometry_cache_block_acquire(local_0.field_0->block, 6);
 			byte *local_1 = &local_0.field_0->block->flags;
 			*local_1 &= ~4;
-			record_pool_release(g_4e6490, local_0.field_4.datum_index);
+			record_pool_release(g_geometry_cache_requests, local_0.field_4.datum_index);
 			requests++;
 		}
 	}
@@ -396,14 +395,14 @@ void geometry_cache_block_unload(s_geometry_block_info *block)
 		s_record_pool_iterator iterator;
 		s_pending_block *pending;
 
-		iterator.data = g_4e6490;
+		iterator.data = g_geometry_cache_requests;
 		iterator.index = NONE;
 		iterator.datum_index = NONE;
 		while ((pending = (s_pending_block *)slot_walk_advance(&iterator)) != NULL)
 		{
 			if (block == pending->block)
 			{
-				record_pool_release(g_4e6490, iterator.datum_index);
+				record_pool_release(g_geometry_cache_requests, iterator.datum_index);
 				break;
 			}
 		}
@@ -411,7 +410,7 @@ void geometry_cache_block_unload(s_geometry_block_info *block)
 	geometry_block_clear_predicted_flag(&block->flags);
 	if (block->cache_block_index != NONE)
 	{
-		g_4e649c->block_delete(block->cache_block_index);
+		g_geometry_cache_physical_memory->block_delete(block->cache_block_index);
 		block->cache_block_index = NONE;
 		block->runtime_linked = false;
 	}
@@ -421,24 +420,24 @@ void geometry_cache_block_unload(s_geometry_block_info *block)
 // @retail 0x12e0c0
 void geometry_cache_free_all_blocks(void)
 {
-	if (g_4e649c)
+	if (g_geometry_cache_physical_memory)
 	{
 		D3DDevice_KickPushBuffer();
 		D3DDevice_IsBusy();
-		physical_memory_flush(g_4e649c);
-		if (g_4e6490->valid)
+		physical_memory_flush(g_geometry_cache_physical_memory);
+		if (g_geometry_cache_requests->valid)
 		{
 			s_record_pool_iterator iterator;
 			s_pending_block *pending;
 
-			iterator.data = g_4e6490;
+			iterator.data = g_geometry_cache_requests;
 			iterator.index = NONE;
 			iterator.datum_index = NONE;
 			while ((pending = (s_pending_block *)data_iterator_next_calling(&iterator)) != NULL)
 			{
 				byte *local_0 = &pending->block->flags;
 				*local_0 &= ~4;
-				record_pool_release(g_4e6490, iterator.datum_index);
+				record_pool_release(g_geometry_cache_requests, iterator.datum_index);
 			}
 		}
 	}
@@ -450,13 +449,13 @@ void geometry_cache_unload_tag_blocks(long tag_index)
 {
 	D3DDevice_KickPushBuffer();
 	D3DDevice_IsBusy();
-	if (g_4e648c && g_4e648c->valid)
+	if (g_geometry_cache_entries && g_geometry_cache_entries->valid)
 	{
 		s_record_pool_iterator iterator;
 		s_cache_block *cache_block;
 		s_pending_block *pending;
 
-		iterator.data = g_4e648c;
+		iterator.data = g_geometry_cache_entries;
 		iterator.index = NONE;
 		iterator.datum_index = NONE;
 		while ((cache_block = (s_cache_block *)data_iterator_next_calling(&iterator)) != NULL)
@@ -467,14 +466,14 @@ void geometry_cache_unload_tag_blocks(long tag_index)
 			}
 		}
 
-		iterator.data = g_4e6490;
+		iterator.data = g_geometry_cache_requests;
 		iterator.index = NONE;
 		iterator.datum_index = NONE;
 		while ((pending = (s_pending_block *)data_iterator_next_calling(&iterator)) != NULL)
 		{
 			if (*(long *)&pending->block->owner_tag_index == tag_index)
 			{
-				record_pool_release(g_4e6490, iterator.datum_index);
+				record_pool_release(g_geometry_cache_requests, iterator.datum_index);
 			}
 		}
 	}
@@ -482,7 +481,7 @@ void geometry_cache_unload_tag_blocks(long tag_index)
 
 static inline s_cache_block *geometry_cache_block_get(long index)
 {
-	return &((s_cache_block *)g_4e648c->data)[index & 0xffff];
+	return &((s_cache_block *)g_geometry_cache_entries->data)[index & 0xffff];
 }
 
 /* whether a cache block is still in use: read this tick, still loading, or read in the last 5 ticks with
@@ -506,7 +505,7 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 	}
 	if (age < 5 && cache_block->block->runtime_linked)
 	{
-		result = fixup_group_has_resource((s_fixup_group *)geometry_cache_block_get(block_index)->block, (byte *)(physical_block->offset << physical_object_get()->page_shift) + g_4e6494);
+		result = fixup_group_has_resource((s_fixup_group *)geometry_cache_block_get(block_index)->block, (byte *)(physical_block->offset << physical_object_get()->page_shift) + g_geometry_cache_memory);
 	}
 	return result;
 }
@@ -536,7 +535,7 @@ void __stdcall geometry_cache_block_on_freed(long block_index)
 			async_globals.tasks_added = async_count_pending_tasks();
 			if (cache_block->block->runtime_linked)
 			{
-				fixup_group_release_resources(geometry_cache_fixups(cache_block).group, (byte *)(physical_block_get(block_index)->offset << physical_object_get()->page_shift) + g_4e6494);
+				fixup_group_release_resources(geometry_cache_fixups(cache_block).group, (byte *)(physical_block_get(block_index)->offset << physical_object_get()->page_shift) + g_geometry_cache_memory);
 			}
 		}
 		if (cache_block->block->runtime_linked)
@@ -549,7 +548,7 @@ void __stdcall geometry_cache_block_on_freed(long block_index)
 		}
 		cache_block->block->cache_block_index = NONE;
 	}
-	record_pool_release(g_4e648c, block_index);
+	record_pool_release(g_geometry_cache_entries, block_index);
 }
 
 bool game_loop_running();
@@ -560,41 +559,41 @@ struct s_scripted_scene_flags_view
 	bool flag5;
 };
 struct s_cutscene_globals;
-extern s_cutscene_globals *g_510c50;
+extern s_cutscene_globals *g_cutscene_globals;
 
-bool g_47ff3c = true;
+bool g_geometry_cache_recovery_enabled = true;
 
 /* once the geometry cache has run low while playing a campaign, at most once
    a minute: tells the players and frees the cache */
 // @retail 0x12e480
 void geometry_cache_recover_from_failed_loads(void)
 {
-	if (g_47ff3c && g_4e64b0)
+	if (g_geometry_cache_recovery_enabled && g_geometry_cache_load_failed)
 	{
-		if (g_4e64a0 <= 0 && (!g_510c50 || !((s_scripted_scene_flags_view *)g_510c50)->flag5) && game_loop_running() &&
-			g_4e6948->state == 1 && !game_mode_uses_network())
+		if (g_geometry_cache_wait_frame_count <= 0 && (!g_cutscene_globals || !((s_scripted_scene_flags_view *)g_cutscene_globals)->flag5) && game_loop_running() &&
+			g_current_game_options->state == 1 && !game_mode_uses_network())
 		{
 			dword time = GetTickCount();
 
-			if (!g_4e64ac || time - g_4e64ac >= 60000)
+			if (!g_geometry_cache_last_recovery_time || time - g_geometry_cache_last_recovery_time >= 60000)
 			{
-				long page_count = g_4e649c->page_count;
+				long page_count = g_geometry_cache_physical_memory->page_count;
 
-				if ((real)physical_memory_used_pages(g_4e649c, 5) / (real)page_count < 0.85f)
+				if ((real)physical_memory_used_pages(g_geometry_cache_physical_memory, 5) / (real)page_count < 0.85f)
 				{
-					if (g_4e6948->state == 1)
+					if (g_current_game_options->state == 1)
 					{
 						hud_messages_clear_all();
 						main_print_message(local_player_first_index(), 0xf0006a3);
 					}
 					geometry_cache_free_all_blocks();
-					g_4e64a4 = 0;
-					g_4e64a0 = 3;
-					g_4e64ac = time;
+					g_geometry_cache_wait_mode = 0;
+					g_geometry_cache_wait_frame_count = 3;
+					g_geometry_cache_last_recovery_time = time;
 				}
 			}
 		}
-		g_4e64b0 = false;
+		g_geometry_cache_load_failed = false;
 	}
 }
 
@@ -603,7 +602,7 @@ void geometry_cache_recover_from_failed_loads(void)
 // @retail 0x12dd80
 void geometry_cache_update(void)
 {
-	s_physical_object *physical = g_4e649c;
+	s_physical_object *physical = g_geometry_cache_physical_memory;
 
 	if (physical)
 	{

@@ -156,7 +156,7 @@ bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *or
 	{
 		vector3f normal;
 
-		cross3f(g_4687b0, direction, &normal);
+		cross3f(g_real_math_up3d, direction, &normal);
 		if ((real)sqrt(normal.i * normal.i + normal.j * normal.j + normal.k * normal.k) > 1e-5)
 		{
 			plane2f line;
@@ -514,7 +514,7 @@ bool path_find_reachable_sector(point3f const *origin, point3f const *target, lo
 	bool result;
 	if (distance > 0.0f)
 	{
-		s_trace_structure_view *structure = (s_trace_structure_view *)g_4e0348;
+		s_trace_structure_view *structure = (s_trace_structure_view *)g_loaded_level_section;
 		s_pathfinding_data *pathfinding = NULL;
 		if (structure->count > 0)
 			pathfinding = structure->pathfinding;
@@ -627,5 +627,5 @@ long __stdcall path_find_sector_below(point3f const *point, s_path_node_position
     long const *unused_reference = &unused;
     (void)unused_reference;
     *(short *)((byte *)&collision + 0x24) = NONE;
-    return path_probe_ground_along_axis(g_4687b0, point, (long *)output, (s_collision_test_result *)&collision);
+    return path_probe_ground_along_axis(g_real_math_up3d, point, (long *)output, (s_collision_test_result *)&collision);
 }

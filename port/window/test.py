@@ -2137,7 +2137,7 @@ def demo_own_answer(log, demo, env, data, fake):
         "void a()\n{\n\tif (b && g_484b38) c();\n\tif (b&&g_484b38) c();\n\tlong *size = &g_484b38->size;\n"
         "\tvoid *other = &g_484b38_other;\n}\n")
     look_alikes = demo.own_answers(fake)
-    record = "lane_a_registration g_made_up = { create, 0, (c_sized_reference_base **)&g_484b38 };\n"
+    record = "s_havok_registration g_made_up = { create, 0, (c_sized_reference_base **)&g_484b38 };\n"
     (src / "made_up_b.cpp").write_text("// a made-up registration\n\n" + record)
     found = demo.own_answers(fake)
     (src / "made_up_b.cpp").unlink()

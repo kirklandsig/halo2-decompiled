@@ -16,7 +16,7 @@
 //  11  a direction's two angles (src/quaternion_and_segment_math.cpp)
 //  12  a unit's aim turned toward the direction it wants (src/unit_object_type.cpp)
 //  13  the angle a rigid body turned in a physics step (src/havok_mean_velocity_integration.cpp);
-//     23 and 24 the same for two other kinds of motion (src/lane_a_motion_leaves.cpp,
+//     23 and 24 the same for two other kinds of motion (src/havok_motion_accessors.cpp,
 //     src/havok_sphere_solver_results.cpp)
 //  14  a player's movement held to full speed (src/player_interaction.cpp)
 //  15-22  a direction from two angles, in the other places that write it out: the
@@ -82,7 +82,7 @@
 #elif PORT_RESULT_TEST == 13
 #include "../../src/havok_mean_velocity_integration.cpp"
 #elif PORT_RESULT_TEST == 23
-#include "../../src/lane_a_motion_leaves.cpp"
+#include "../../src/havok_motion_accessors.cpp"
 #elif PORT_RESULT_TEST == 24
 #include "../../src/havok_sphere_solver_results.cpp"
 #elif PORT_RESULT_TEST == 26
@@ -251,10 +251,10 @@ static s_random_globals port_random;
 static transform4x3f port_identity;
 static real port_angles[3];
 static point3f port_offset;
-s_game_speed *g_510c5c = &port_speed;
-s_speed_table *g_502120 = &port_table;
-s_random_globals *g_4e7408 = &port_random;
-transform4x3f *g_4687d0 = &port_identity;
+s_game_speed *g_camera_effects_globals = &port_speed;
+s_speed_table *g_rumble_state = &port_table;
+s_random_globals *g_random_seeds = &port_random;
+transform4x3f *g_real_math_identity_matrix4x3 = &port_identity;
 
 void matrix4x3_from_euler_angles(real a, real b, real c, transform4x3f *)
 {
@@ -306,9 +306,9 @@ static s_random_globals port_random;
 static s_tag_instance port_tags[2];
 static byte port_definition[0x400];
 static transform4x3f port_identity;
-s_random_globals *g_4e7408 = &port_random;
-s_tag_instance *g_4e3b44 = port_tags;
-transform4x3f *g_4687d0 = &port_identity;
+s_random_globals *g_random_seeds = &port_random;
+s_tag_instance *g_tag_instances = port_tags;
+transform4x3f *g_real_math_identity_matrix4x3 = &port_identity;
 
 /* what the file's start-up line reads and the function below calls */
 extern real const g_45e628 = 1.0f;
@@ -331,15 +331,15 @@ static void port_test(void)
 	bool same = true;
 
 	port_tags[1].bytes = port_definition;
-	g_4857b8 = 1;
+	g_frame_storage.tag_index = 1;
 	for (int i = 0; i < 100; i++)
 	{
 		port_random.seed = port_seed = 277 + i;
-		g_4b9a04[0].initialized = false;
+		g_layered_fog_view_states[0].initialized = false;
 		layered_fog_update();
 		for (int j = 0; j < 4; j++)
 		{
-			point2f const *point = &g_4b9a04[0].points[j];
+			point2f const *point = &g_layered_fog_view_states[0].points[j];
 			port_draw();
 			real both = port_draw();
 			if (i == 0)
@@ -358,10 +358,10 @@ static s_slot_object_view port_object;
 static s_record_pool port_objects;
 static byte port_headers[12];
 static int port_given, port_asked;
-s_record_pool *g_4e0300 = &port_objects;
+s_record_pool *g_object_headers = &port_objects;
 s_object_masks_storage g_object_masks_storage;
-s_record_pool *g_502420 = &port_clumps;
-s_match_globals *g_4e0348 = &port_map;
+s_record_pool *g_clumps = &port_clumps;
+s_match_globals *g_loaded_level_section = &port_map;
 
 /* the clump's list of props is empty: nothing to sort */
 extern "C" void __cdecl port_qsort(void *, size_t, size_t, int (__cdecl *)(void const *, void const *))
@@ -492,8 +492,8 @@ static s_random_globals port_random;
 static s_record_pool port_particles;
 static byte port_particle[0x400], port_definition[0x400], port_spawn[0x100], port_system[0x100];
 static void *port_spawn_place = port_spawn;
-s_random_globals *g_4e7408 = &port_random;
-s_record_pool *g_51ec84 = &port_particles;
+s_random_globals *g_random_seeds = &port_random;
+s_record_pool *g_particle_pool = &port_particles;
 
 /* the particle's own definition has no systems of its own */
 class c_port_definition : public c_particle_child_systems
@@ -586,12 +586,12 @@ static s_record_pool port_players;
 static byte port_player[0x21c], port_unit[0x400], port_header[12];
 static s_record_pool port_objects;
 static vector3f port_facing;
-s_record_pool *g_4e8c24 = &port_players;
-s_record_pool *g_4e0300 = &port_objects;
+s_record_pool *g_player_records = &port_players;
+s_record_pool *g_object_headers = &port_objects;
 
 #if PORT_RESULT_TEST == 14
 static vector3f port_ahead = { 1.0f, 0.0f, 0.0f };
-vector3f *g_4687a8 = &port_ahead;
+vector3f *g_real_math_forward3d = &port_ahead;
 byte player_is_walking(long) { return 1; }
 real vector3f_normalize_get_length(vector3f *) { return 1.0f; }
 void unit_snap_facing_to_axis(vector3f const *, vector3f const *direction, vector3f const *, bool, vector3f *result, short *) { *result = *direction; }
@@ -699,9 +699,9 @@ real vector3f_normalize_get_length(vector3f *v)
 }
 
 #if PORT_RESULT_TEST == 25
-s_record_pool *g_4e0300;
+s_record_pool *g_object_headers;
 static point3f port_origin;
-point3f *g_468788 = &port_origin;
+point3f *g_real_math_origin3d = &port_origin;
 static real const *port_given; /* the frame's forward and up, the limits, the direction */
 
 void object_get_facing_in_world(long, vector3f *forward, vector3f *up)
@@ -747,7 +747,7 @@ static void port_test(void)
 
 	pool.data = (byte *)&header;
 	header.unit = unit;
-	g_4e0300 = &pool;
+	g_object_headers = &pool;
 	unit->unknown33e = 0x360;
 	state[0] = 0x20;
 	for (int i = 0; i < 6; i++)
@@ -804,7 +804,7 @@ static void port_test(void)
 #endif
 
 #elif PORT_RESULT_TEST == 13 || PORT_RESULT_TEST == 23 || PORT_RESULT_TEST == 24
-unsigned long const g_415120[4] = { 0xffffffff, 0xffffffff, 0xffffffff, 0 };
+unsigned long const g_havok_motion_xyz_mask[4] = { 0xffffffff, 0xffffffff, 0xffffffff, 0 };
 void c_havok_rotation_quaternion::havok_quaternion_multiply(c_havok_rotation_quaternion const &, c_havok_rotation_quaternion const &) { vector = _mm_setzero_ps(); }
 void s_havok_rotation_quaternion::havok_quaternion_normalize() {}
 void s_havok_motion_rotation_matrix::havok_rotation_from_quaternion(__m128 const *) {}
@@ -857,7 +857,7 @@ static void port_test(void)
 		motion->havok_mean_velocity_motion_advance(&step, 1.0f, &result);
 #elif PORT_RESULT_TEST == 23
 		memcpy(&motion->field_50, &steps[i][1], 12);
-		motion->port_kind::integrate((lane_a_motion_step const *)&step);
+		motion->port_kind::integrate((s_havok_motion_step const *)&step);
 #else
 		memcpy(&motion->saved_50, &steps[i][1], 12);
 		motion->port_kind::interpolate(1.0f, step);
@@ -1013,8 +1013,8 @@ static void port_test(void)
 
 #elif PORT_RESULT_TEST == 29
 /* the game's pool of actors and its scenario */
-s_record_pool *g_4f55f0;
-s_palette_source_globals *g_4e0350;
+s_record_pool *g_actors;
+s_palette_source_globals *g_scenario;
 
 /* two squads of one encounter, in turn */
 static int port_squad;
@@ -1036,7 +1036,7 @@ static void port_test(void)
 	   it and a little aside: the console measures the turn to each by a
 	   direction of unit length, so the near one wins */
 	static real const places[2][3] = { { 5.0f, 0.0f, 0.0f }, { 1.0f, 0.2f, 0.0f } };
-	static byte squads[2 * 0x88], encounter[0x38], scenario[0x200], pool[sizeof(*g_4f55f0)];
+	static byte squads[2 * 0x88], encounter[0x38], scenario[0x200], pool[sizeof(*g_actors)];
 	static s_actor_view actor;
 	byte *at = squads;
 	s_squad_choice choice = { 0, NONE, NONE };
@@ -1050,10 +1050,10 @@ static void port_test(void)
 		memcpy(&target->point, places[i], 12);
 		target->output_index = NONE;
 	}
-	memcpy(&g_4e0350, &(at = scenario), 4);
-	memcpy(&g_4f55f0, &(at = pool), 4);
+	memcpy(&g_scenario, &(at = scenario), 4);
+	memcpy(&g_actors, &(at = pool), 4);
 	at = (byte *)&actor;
-	memcpy(&g_4f55f0->data, &at, 4);
+	memcpy(&g_actors->data, &at, 4);
 	actor.unknown290.i = 1.0f;
 	bool found = actor_patrol_select_destination(0, &choice);
 	printf("the actor chooses squad %d (the console 1)\n", choice.unknown6);
@@ -1210,9 +1210,9 @@ static void port_test(void)
    bytes as the result's type has, by the game's own table of sizes, and every
    function's result goes through it. */
 static s_record_pool port_threads, port_nodes;
-s_record_pool *g_4f9394 = &port_nodes;
+s_record_pool *g_hs_expression_nodes = &port_nodes;
 static byte port_scenario[0x240];
-s_palette_source_globals *g_4e0350 = (s_palette_source_globals *)port_scenario;
+s_palette_source_globals *g_scenario = (s_palette_source_globals *)port_scenario;
 static s_hs_script port_script;
 static s_hs_builtin_signature port_definition;
 static byte port_thread_memory[sizeof(s_hs_thread)];
@@ -1266,7 +1266,7 @@ static void port_test(void)
 	int wrong = 0, calls = 0, shorter = 0, types = 0;
 
 	port_threads.data = port_thread_memory;
-	g_4f9384 = &port_threads;
+	g_hs_threads = &port_threads;
 	port_nodes.data = (byte *)port_node_memory;
 	*(s_hs_script **)(port_scenario + 0x1bc) = &port_script;
 
@@ -1305,14 +1305,14 @@ static void port_test(void)
 
 	/* the storing function alone, for a function of each type and a script of each: a word with every byte set */
 	wrong = 0;
-	g_4744e0[900] = &port_definition;
+	g_hs_functions_table[900] = &port_definition;
 	for (short type = 0; type < 62; type++)
 	{
 		static const long words[2] = { (long)0xd6a5ff80, (long)0xd6a51234 };
 
 		for (int i = 0; i < 2; i++)
 		{
-			long expected = g_445710[type] == 1 ? (byte)words[i] : g_445710[type] == 2 ? (short)words[i] : words[i];
+			long expected = g_hs_type_size_table[type] == 1 ? (byte)words[i] : g_hs_type_size_table[type] == 2 ? (short)words[i] : words[i];
 
 			port_definition.return_type = type;
 			port_call(900, type, 0, 0);
@@ -1325,7 +1325,7 @@ static void port_test(void)
 			hs_thread_return_value(0, words[i]);
 			wrong += port_stored != words[i];
 		}
-		types += g_445710[type] == 1 || g_445710[type] == 2;
+		types += g_hs_type_size_table[type] == 1 || g_hs_type_size_table[type] == 2;
 	}
 	printf("%d of 248 words stored otherwise than by their type's size; %d of 62 types have one or two bytes, "
 		"and %d words were stored without the bytes above them\n", wrong, types, shorter);
@@ -1471,11 +1471,11 @@ static void port_test(void)
 /* what the function calls: two default vectors, the table of surfaces, a
    surface's speed by its material, an entity's properties */
 static float port_zero[4], port_up[4] = { 0.0f, 0.0f, 1.0f, 0.0f };
-vector3f *g_4687a4 = (vector3f *)port_zero;
-vector3f *g_4687b0 = (vector3f *)port_up;
+vector3f *g_real_math_zero_vector3d = (vector3f *)port_zero;
+vector3f *g_real_math_up3d = (vector3f *)port_up;
 static char port_mesh[0x40];
 static short port_surfaces[8][4];
-s_slot_entry_list *g_4e0340 = (s_slot_entry_list *)port_mesh;
+s_slot_entry_list *g_structure_collision_bsp = (s_slot_entry_list *)port_mesh;
 static float port_speed[4][3];
 static long port_have[4], port_put, port_puts, port_erases;
 

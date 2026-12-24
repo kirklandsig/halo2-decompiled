@@ -75,8 +75,8 @@ void object_render_request_submit(s_object_render_request const *record, bool ar
 		{
 			if (record->field_1c4 == 1)
 			{
-				byte const *definition = *(byte **)(g_4e0300->data + (*(long *)original->field_48[i] & 0xffff) * 12 + 8);
-				if (definition[0xaa] == 2 ? (bool)*(short *)(g_4e3b44[*(long *)definition & 0xffff].bytes + 0x290) : false)
+				byte const *definition = *(byte **)(g_object_headers->data + (*(long *)original->field_48[i] & 0xffff) * 12 + 8);
+				if (definition[0xaa] == 2 ? (bool)*(short *)(g_tag_instances[*(long *)definition & 0xffff].bytes + 0x290) : false)
 				{
 					memcpy(&copy, original, sizeof(copy));
 					copy.field_1cc = false;

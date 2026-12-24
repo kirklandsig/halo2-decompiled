@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* ACTOR_BEHAVIOR_RETREAT_START.CPP: the first callbacks of slot type 0x3a (its handler,
-   g_47dec0, is in actor_behavior_retreat.cpp) */
+   g_actor_behavior_retreat, is in actor_behavior_retreat.cpp) */
 
 #include "base_definitions.h"
 #include "slot_handler.h"
@@ -22,7 +22,7 @@ struct s_slot_3a_data
 	byte unknown18[0x34 - 0x18];
 };
 
-/* an element of g_50241c (0xc4 bytes) */
+/* an element of g_props (0xc4 bytes) */
 struct s_retreat_threat_prop
 {
 	byte unknown00[0x1c];
@@ -60,10 +60,10 @@ bool __stdcall actor_behavior_retreat_start(long actor_index, s_slot *slot)
 	if (actor->unknown344 != NONE || state->unknown10 != NONE)
 	{
 		result = true;
-		state->reference = g_470fa0;
+		state->reference = g_firing_position_none;
 		if (!state->unknown14)
 		{
-			state->unknown10 = ((s_retreat_threat_prop *)g_50241c->data)[prop_node_get(actor->unknown344)->unknown08 & 0xffff].unknown1c;
+			state->unknown10 = ((s_retreat_threat_prop *)g_props->data)[prop_node_get(actor->unknown344)->unknown08 & 0xffff].unknown1c;
 			state->unknown00 = 0;
 			state->unknown14 = true;
 		}

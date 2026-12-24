@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /Gr
-/* BREAKABLE_SURFACE_GROUPS.CPP: the structure bsp bit vectors (g_4ed280, allocated by
-   183e40) and the eight slot identifiers (g_4eca60) with the tables that map
-   to them (g_4ea958, g_4eca80); the lifecycle callbacks of the
+/* BREAKABLE_SURFACE_GROUPS.CPP: the structure bsp bit vectors (g_breakable_surface_state, allocated by
+   183e40) and the eight slot identifiers (g_breakable_surface_entity_ids) with the tables that map
+   to them (g_breakable_surface_slot_tables, g_breakable_surface_slot_sources); the lifecycle callbacks of the
    entry with 183e40 (initialize_for_new_structure_bsp and
    dispose_from_old_structure_bsp) */
 
@@ -12,7 +12,7 @@
 #define FALSE 0
 #define TRUE 1
 
-/* g_4ed280's 0x4201 bytes: a flag, then per structure bsp a 256 bit vector
+/* g_breakable_surface_state's 0x4201 bytes: a flag, then per structure bsp a 256 bit vector
    and a block of 0x400 bytes */
 struct s_bsp_bit_vectors
 {
@@ -21,7 +21,7 @@ struct s_bsp_bit_vectors
 	byte bits[16][0x400];
 };
 
-extern byte *g_4ed280;
+extern byte *g_breakable_surface_state;
 
 /* the view of the match globals the slot code reads */
 struct s_slot_entry
@@ -61,7 +61,7 @@ struct s_match_globals_slot_view
 	s_slot_reference *references;
 };
 
-s_slot_entry_list *g_4e0340;
+s_slot_entry_list *g_structure_collision_bsp;
 
 void simulation_entity_delete(long identifier, long object_index);
 void breakable_surface_build_groups(void);
@@ -72,24 +72,24 @@ static inline byte *bsp_bit_vector(long index)
 {
 	if (index == NONE)
 	{
-		return ((s_bsp_bit_vectors *)g_4ed280)->global_bits[g_4686c4];
+		return ((s_bsp_bit_vectors *)g_breakable_surface_state)->global_bits[g_scenario_loaded_structure];
 	}
-	return &((s_bsp_bit_vectors *)g_4ed280)->bits[g_4686c4][index];
+	return &((s_bsp_bit_vectors *)g_breakable_surface_state)->bits[g_scenario_loaded_structure][index];
 }
 
 // Deletes group entities on the host and clears all active group identifiers.
 // @retail 0x185a30
 void breakable_surface_release_groups(void)
 {
-	for (long i = 0; i < NUMBEROF(g_4eca60); i++)
+	for (long i = 0; i < NUMBEROF(g_breakable_surface_entity_ids); i++)
 	{
-		if (g_4eca60[i] != NONE && g_4e6948->mode != 4)
+		if (g_breakable_surface_entity_ids[i] != NONE && g_current_game_options->mode != 4)
 		{
-			simulation_entity_delete(g_4eca60[i], i);
+			simulation_entity_delete(g_breakable_surface_entity_ids[i], i);
 		}
-		g_4eca60[i] = NONE;
+		g_breakable_surface_entity_ids[i] = NONE;
 	}
-	g_4ea958.active_slot_count = 0;
+	g_breakable_surface_slot_tables.active_slot_count = 0;
 }
 
 // Clears both directions of the mapping between surface slots and simulation bits.
@@ -98,18 +98,18 @@ void breakable_surface_clear_mappings(void)
 {
 	for (long i = 0; i < 0x100; i++)
 	{
-		g_4eca80[i].b = NONE;
-		g_4eca80[i].a = NONE;
+		g_breakable_surface_slot_sources[i].b = NONE;
+		g_breakable_surface_slot_sources[i].a = NONE;
 	}
-	memset(g_4ea958.entry_slots, 0xff, sizeof(g_4ea958.entry_slots));
-	memset(g_4ea958.owner_entry_slots, 0xff, sizeof(g_4ea958.owner_entry_slots));
+	memset(g_breakable_surface_slot_tables.entry_slots, 0xff, sizeof(g_breakable_surface_slot_tables.entry_slots));
+	memset(g_breakable_surface_slot_tables.owner_entry_slots, 0xff, sizeof(g_breakable_surface_slot_tables.owner_entry_slots));
 }
 
 // Rebuilds the surface groups for a new structure BSP in a networked simulation.
 // @retail 0x183ee0
 void breakable_surface_initialize_for_bsp(void)
 {
-	long mode = g_4e6948->mode;
+	long mode = g_current_game_options->mode;
 
 	if (mode >= 4 && mode <= 5)
 	{
@@ -130,10 +130,10 @@ void breakable_surface_dispose_from_bsp(void)
 // @retail 0x183f10
 void breakable_surface_forget_groups(void)
 {
-	g_4ea958.active_slot_count = 0;
-	for (long i = 0; i < NUMBEROF(g_4eca60); i++)
+	g_breakable_surface_slot_tables.active_slot_count = 0;
+	for (long i = 0; i < NUMBEROF(g_breakable_surface_entity_ids); i++)
 	{
-		g_4eca60[i] = NONE;
+		g_breakable_surface_entity_ids[i] = NONE;
 	}
 }
 
@@ -146,11 +146,11 @@ bool breakable_surface_has_slot(long owner_index, long entry_index, long slot)
 
 	if (owner_index == NONE)
 	{
-		list = g_4e0340;
+		list = g_structure_collision_bsp;
 	}
 	else
 	{
-		s_match_globals_slot_view *globals = (s_match_globals_slot_view *)g_4e0348;
+		s_match_globals_slot_view *globals = (s_match_globals_slot_view *)g_loaded_level_section;
 		if (owner_index >= 0 && owner_index < globals->reference_count)
 		{
 			list = &globals->owners[globals->references[owner_index].owner_index].list;
@@ -205,22 +205,22 @@ long breakable_surface_get_group_entity(long a, long b)
 	{
 		if (b == NONE)
 		{
-			value = g_4ea958.entry_slots[a];
+			value = g_breakable_surface_slot_tables.entry_slots[a];
 		}
 		else
 		{
-			value = g_4ea958.owner_entry_slots[b][a];
+			value = g_breakable_surface_slot_tables.owner_entry_slots[b][a];
 		}
 	}
 	if (value != NONE)
 	{
-		result = g_4eca60[value >> 5];
+		result = g_breakable_surface_entity_ids[value >> 5];
 	}
 	return result;
 }
 
 void breakable_surface_group_create_entity(long slot);
-s_slot_table_globals g_4ea958;
+s_slot_table_globals g_breakable_surface_slot_tables;
 
 struct s_slot_group
 {
@@ -243,27 +243,27 @@ PRIVATE inline long slot_identifier(long entry, long owner)
 	byte value = -1;
 	if (entry != NONE)
 	{
-		if (owner == NONE) value = g_4ea958.entry_slots[entry];
-		else value = g_4ea958.owner_entry_slots[owner][entry];
+		if (owner == NONE) value = g_breakable_surface_slot_tables.entry_slots[entry];
+		else value = g_breakable_surface_slot_tables.owner_entry_slots[owner][entry];
 	}
-	if (value != NONE) result = g_4eca60[value >> 5];
+	if (value != NONE) result = g_breakable_surface_entity_ids[value >> 5];
 	return result;
 }
 
 __forceinline void slot_assign(long owner, long entry, long index, bool *used)
 {
 	long slot = index / 32;
-	if (owner == NONE) g_4ea958.entry_slots[entry] = (byte)index;
-	else g_4ea958.owner_entry_slots[owner][entry] = (byte)index;
-	g_4eca80[index].b = entry;
-	g_4eca80[index].a = owner;
+	if (owner == NONE) g_breakable_surface_slot_tables.entry_slots[entry] = (byte)index;
+	else g_breakable_surface_slot_tables.owner_entry_slots[owner][entry] = (byte)index;
+	g_breakable_surface_slot_sources[index].b = entry;
+	g_breakable_surface_slot_sources[index].a = owner;
 	if (!used[slot])
 	{
 		breakable_surface_group_create_entity(slot);
-		g_4ea958.active_slot_count++;
+		g_breakable_surface_slot_tables.active_slot_count++;
 		used[slot] = true;
-		if (g_4e6948->mode == 4 && slot >= 0 && slot < 8)
-			g_4eca60[slot] = slot;
+		if (g_current_game_options->mode == 4 && slot >= 0 && slot < 8)
+			g_breakable_surface_entity_ids[slot] = slot;
 	}
 }
 
@@ -271,8 +271,8 @@ __forceinline void slot_assign(long owner, long entry, long index, bool *used)
 // @retail 0x185630
 void breakable_surface_build_groups()
 {
-	s_match_globals_slot_view *globals = (s_match_globals_slot_view *)g_4e0348;
-	s_slot_entry_list *list = g_4e0340;
+	s_match_globals_slot_view *globals = (s_match_globals_slot_view *)g_loaded_level_section;
+	s_slot_entry_list *list = g_structure_collision_bsp;
 	long count = 0;
 	bool used[8] = { false };
 	for (long i = 0; i < list->count; ++i)
@@ -303,10 +303,10 @@ void breakable_surface_build_groups()
 			}
 		}
 	}
-	if (g_4e6948->mode == 4)
+	if (g_current_game_options->mode == 4)
 	{
-		g_4ea958.active_slot_count = 0;
-		for (long i = 0; i < 8; ++i) g_4eca60[i] = NONE;
+		g_breakable_surface_slot_tables.active_slot_count = 0;
+		for (long i = 0; i < 8; ++i) g_breakable_surface_entity_ids[i] = NONE;
 	}
-	g_4ea958.assigned_entry_count = count;
+	g_breakable_surface_slot_tables.assigned_entry_count = count;
 }

@@ -30,14 +30,14 @@ PRIVATE __forceinline s_ai_noise_source *ai_noise_source_get(long arg_0)
 // @retail 0x1ca130
 void ai_report_weapon_noise(long arg_0, long arg_1, long arg_2)
 {
- if (g_4f55d0->active && arg_0 != NONE && arg_2 > 0)
+ if (g_ai_shared_state->active && arg_0 != NONE && arg_2 > 0)
  {
   s_ai_noise_source *local_0 = ai_noise_source_get(arg_0);
   long local_1 = local_0->field_13a;
-  long local_2 = g_510c54->game_time;
+  long local_2 = g_game_time_globals->game_time;
   if (arg_1 <= local_1)
   {
-   real local_3 = (real)g_510c54->field_2_3;
+   real local_3 = (real)g_game_time_globals->field_2_3;
    long local_4;
    __asm { fld local_3 }
    __asm { fistp local_4 }

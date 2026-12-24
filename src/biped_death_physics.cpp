@@ -20,7 +20,7 @@ bool biped_is_airborne(long object_index);
 // @retail 0xe5790
 void biped_set_death_physics(long object_index)
 {
-    byte *biped = ((s_biped_death_physics_header *)g_4e0300->data)[object_index & 0xffff].biped;
+    byte *biped = ((s_biped_death_physics_header *)g_object_headers->data)[object_index & 0xffff].biped;
 
     character_physics_set_mode(biped + 0x3dc, 3);
     if (biped_is_airborne(object_index))

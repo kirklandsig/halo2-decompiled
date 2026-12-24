@@ -30,9 +30,9 @@ struct firing_position_post_evaluator
 	firing_position_evaluate_proc proc;
 };
 
-s_firing_position_candidate *g_51eca0;
-extern firing_position_pre_evaluator g_44ad90[12];
-extern firing_position_post_evaluator g_44adf0[];
+s_firing_position_candidate *g_firing_position_candidate_table;
+extern firing_position_pre_evaluator g_firing_position_pre_evaluator_table[12];
+extern firing_position_post_evaluator g_firing_position_post_evaluator_table[];
 
 void __stdcall firing_position_apply_common_scores(long actor_index, s_firing_position_search_context *context, short count, s_firing_position_candidate *positions);
 void __stdcall firing_position_score_weapon_range(long actor_index, s_firing_position_search_context *context, short count, s_firing_position_candidate *positions);
@@ -41,7 +41,7 @@ void __stdcall firing_position_score_cover_edges(long actor_index, s_firing_posi
 bool __stdcall firing_position_score_access(long actor_index, s_firing_position_search_context *context, s_firing_position_candidate *position);
 
 /* the actor fields the firing position evaluators read (the actor of
-   g_4f55f0) */
+   g_actors) */
 struct s_actor_firing_view
 {
 	byte unknown000[0x18];
@@ -75,7 +75,7 @@ void *actor_get_current_weapon_settings(long actor_index);
 short ai_rate_firing_line_proximity(point3f const *point, vector3f const *direction, point3f const *position, real *distance, vector3f *unknown);
 void actor_follow_squared_distances(long actor_index, long object_index, real *distance_squared, real *maximum_distance_squared);
 
-/* the squads (g_51e9d8, 0x98 bytes): the zone they hold and their leader */
+/* the squads (g_squads, 0x98 bytes): the zone they hold and their leader */
 struct s_squad_firing_view
 {
 	byte unknown00[0x2a];
@@ -85,7 +85,7 @@ struct s_squad_firing_view
 	byte unknown84[0x98 - 0x84];
 };
 
-/* the scenario's zones (g_4e0350 +0x244, 0x7c bytes) */
+/* the scenario's zones (g_scenario +0x244, 0x7c bytes) */
 struct s_firing_zone_view
 {
 	byte unknown00[0x24];
@@ -123,7 +123,7 @@ struct s_character_cover_view
 	s_character_cover *cover;
 };
 
-extern s_record_pool *g_51e9d8;
+extern s_record_pool *g_squads;
 
 /* the faces of the pathfinding data (+0xc, 16 bytes each) */
 struct s_pathfinding_face_view
@@ -1155,8 +1155,8 @@ void __stdcall firing_position_score_squad_spacing(
 
 	if (actor->unknown030 != NONE)
 	{
-		s_squad_firing_view *squad = (s_squad_firing_view *)(g_51e9d8->data + (actor->unknown030 & 0xffff) * sizeof(s_squad_firing_view));
-		s_firing_zone_view *zone = squad->zone_index != NONE ? &((s_scenario_zone_view *)g_4e0350)->zones[squad->zone_index] : NULL;
+		s_squad_firing_view *squad = (s_squad_firing_view *)(g_squads->data + (actor->unknown030 & 0xffff) * sizeof(s_squad_firing_view));
+		s_firing_zone_view *zone = squad->zone_index != NONE ? &((s_scenario_zone_view *)g_scenario)->zones[squad->zone_index] : NULL;
 
 		if (zone && ((zone->flags & 0x10) || ((zone->flags & 0x20) && zone->unknown4e != NONE)) &&
 			squad->leader_index != NONE &&
@@ -1259,7 +1259,7 @@ void __stdcall firing_position_score_squad_spacing(
 
 				while (tag_index != NONE)
 				{
-					s_character_cover_view *character = (s_character_cover_view *)g_4e3b44[tag_index & 0xffff].bytes;
+					s_character_cover_view *character = (s_character_cover_view *)g_tag_instances[tag_index & 0xffff].bytes;
 
 					if (character->cover_count > 0)
 					{
@@ -1285,7 +1285,7 @@ void __stdcall firing_position_score_squad_spacing(
 
 PRIVATE __forceinline s_actor_view *firing_position_get_actor(long arg_0)
 {
-	return (s_actor_view *)(g_4f55f0->data + (arg_0 & 0xffff) * sizeof(s_actor_view));
+	return (s_actor_view *)(g_actors->data + (arg_0 & 0xffff) * sizeof(s_actor_view));
 }
 
 // Rewards a clear route to the position or a linked area point and flags obstructed candidates.
@@ -1338,10 +1338,10 @@ bool __stdcall firing_position_score_search_visibility(
 	{
 		if (!context->unknown11)
 		{
-			long time = g_510c54->game_time;
+			long time = g_game_time_globals->game_time;
 			short x = 0;
 			long start = NONE;
-			s_game_time_globals *globals = g_510c54;
+			s_game_time_globals *globals = g_game_time_globals;
 			bool flag = true;
 
 			if (position->type == 0 && position->unknown18 < 6.f)
@@ -1636,7 +1636,7 @@ void firing_position_score_candidates(
 	s_firing_position_search_context *context,
 	s_firing_position_candidate *position)
 {
-	for (firing_position_pre_evaluator *e = g_44ad90; e->proc; e++)
+	for (firing_position_pre_evaluator *e = g_firing_position_pre_evaluator_table; e->proc; e++)
 	{
 		if ((1 << context->type) & e->flags)
 		{
@@ -1654,7 +1654,7 @@ bool firing_position_finalize_candidate(
 {
 	bool result = true;
 
-	for (firing_position_post_evaluator *e = g_44adf0; result && e->proc; e++)
+	for (firing_position_post_evaluator *e = g_firing_position_post_evaluator_table; result && e->proc; e++)
 	{
 		if ((1 << context->type) & e->flags)
 		{
@@ -1672,8 +1672,8 @@ bool __stdcall firing_position_is_ranked_lower(
 	long b,
 	void *unused)
 {
-	s_firing_position_candidate *pa = &g_51eca0[a];
-	s_firing_position_candidate *pb = &g_51eca0[b];
+	s_firing_position_candidate *pa = &g_firing_position_candidate_table[a];
+	s_firing_position_candidate *pb = &g_firing_position_candidate_table[b];
 
 	if (pa->unknown4c != pb->unknown4c)
 	{
@@ -1693,7 +1693,7 @@ bool __stdcall firing_position_is_ranked_lower(
 	}
 	return false;
 }
-firing_position_pre_evaluator g_44ad90[12] =
+firing_position_pre_evaluator g_firing_position_pre_evaluator_table[12] =
 {
 	{-1, firing_position_apply_common_scores},
 	{0x1, firing_position_score_weapon_range},
@@ -1708,7 +1708,7 @@ firing_position_pre_evaluator g_44ad90[12] =
 	{0xd, firing_position_score_cover_edges},
 };
 
-firing_position_post_evaluator g_44adf0[] =
+firing_position_post_evaluator g_firing_position_post_evaluator_table[] =
 {
 	{0x41, firing_position_score_combat_visibility},
 	{0x8, firing_position_score_inspection_visibility},
@@ -1794,7 +1794,7 @@ void __stdcall firing_position_classify_visibility(long arg_0, s_firing_position
 			actor_predict_aim_origin(local_0->unknown018, 1, &arg_2->position, NULL, NULL, &local_2);
 			long local_3;
 			if (arg_2->definition->flags & 8)
-				local_3 = structure_find_cluster_above_point(g_4e0348, &arg_2->position);
+				local_3 = structure_find_cluster_above_point(g_loaded_level_section, &arg_2->position);
 			else
 				local_3 = arg_2->definition->unknown12;
 			arg_2->type = target_sight_type((point3f *)((byte *)local_0 + 0x22c), *(short *)((byte *)local_0 + 0x254),
@@ -1859,7 +1859,7 @@ void __stdcall firing_position_classify_visibility(long arg_0, s_firing_position
 		bool local_22 = *(short *)arg_1 != 2 && *(short *)arg_1 != 1;
 		short local_23;
 		if (arg_2->definition->flags & 8)
-			local_23 = structure_find_cluster_above_point(g_4e0348, &local_21);
+			local_23 = structure_find_cluster_above_point(g_loaded_level_section, &local_21);
 		else
 			local_23 = arg_2->definition->unknown12;
 		arg_2->type = ai_rate_line_of_sight(local_23, &local_21, (point3f const *)((byte *)arg_1 + 0x638),

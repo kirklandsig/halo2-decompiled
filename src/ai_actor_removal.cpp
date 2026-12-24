@@ -15,7 +15,7 @@ public:
 PRIVATE inline s_actor_datum *ai_squad_actor_next(s_squad_actor_iterator *iterator)
 {
  s_actor_datum *actor = NULL;
- if (g_4f55d0->active && iterator->next_actor_index != NONE)
+ if (g_ai_shared_state->active && iterator->next_actor_index != NONE)
  {
   actor = actor_datum_get(iterator->next_actor_index);
   iterator->actor_index = iterator->next_actor_index;
@@ -28,7 +28,7 @@ PRIVATE inline s_actor_datum *ai_squad_actor_next(s_squad_actor_iterator *iterat
 // @retail 0x1c84a0
 void ai_remove_squad_actors(long arg_0, bool arg_1)
 {
- if (g_4f55d0->active)
+ if (g_ai_shared_state->active)
  {
   if (arg_0 != NONE)
   {
@@ -78,7 +78,7 @@ long __stdcall garbage_remove_next_ai_entry(long arg_0, void *arg_1, long arg_2,
   else
   {
    long local_3 = local_2->field_4;
-   local_0 = *(short *)(g_51e9d8->data + (local_3 & 0xffff) * 0x98 + 0xa);
+   local_0 = *(short *)(g_squads->data + (local_3 & 0xffff) * 0x98 + 0xa);
    ai_remove_squad_actors(local_3, 1);
   }
   ++local_1->field_2;

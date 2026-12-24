@@ -4,21 +4,21 @@
 #include "descriptor_callbacks.h"
 #include "shape_child_list.h"
 
-extern descriptor_callback const g_413324[6];
+extern descriptor_callback const g_havok_shape_list_callback_table[6];
 struct s_havok_shape_collection_descriptor;
-extern s_havok_shape_collection_descriptor g_4803c4;
+extern s_havok_shape_collection_descriptor g_havok_shape_collection_type;
 
 struct s_havok_shape_list_type
 {
 	c_havok_type_descriptor fields;
 };
 
-s_havok_shape_list_type g_4804b4 = {
-	c_havok_type_descriptor(0, (long)&g_4803c4, g_413324, 0x1c, 0, 0, 0, 0) // verified at 0x378f00
+s_havok_shape_list_type g_havok_shape_list_type = {
+	c_havok_type_descriptor(0, (long)&g_havok_shape_collection_type, g_havok_shape_list_callback_table, 0x1c, 0, 0, 0, 0) // verified at 0x378f00
 };
 
 // @retail 0x2fde30
 void *c_havok_shape_list::v3()
 {
-    return &g_4804b4;
+    return &g_havok_shape_list_type;
 }

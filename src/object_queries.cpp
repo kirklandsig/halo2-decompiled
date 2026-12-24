@@ -1,7 +1,6 @@
 // @flags /O2 /Ob1 /Gr
 /* OBJECT_QUERIES.CPP: object queries: a node matrix, whether an object or one
-   of its parents is hidden, the location of an object's ultimate parent.
-   Decompiled by lane F: 0x18c3b0 calls them with register arguments. */
+   of its parents is hidden, the location of an object's ultimate parent. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -39,7 +38,7 @@ struct s_object_query_header
 
 static inline s_object_query_header *object_query_header(long object_index)
 {
-	return (s_object_query_header *)g_4e0300->data + (object_index & 0xffff);
+	return (s_object_query_header *)g_object_headers->data + (object_index & 0xffff);
 }
 
 // Returns the matrix of one node of an object.
@@ -84,7 +83,7 @@ s_location *object_get_root_location(long object_index, s_location *location)
 	return location;
 }
 
-/* an element (0xa0 bytes) of the havok components, g_51e9b8 */
+/* an element (0xa0 bytes) of the havok components, g_havok_components */
 struct s_object_query_havok_component
 {
 	byte unknown00[0x18];
@@ -113,7 +112,7 @@ void object_root_read_velocities(long object_index, vector3f *linear_velocity, v
 	s_object_query_view *object = object_query_header(root_index)->object;
 	if (object->havok_component_index != NONE)
 	{
-		s_object_query_havok_component *component = &((s_object_query_havok_component *)g_51e9b8->data)[object->havok_component_index & 0xffff];
+		s_object_query_havok_component *component = &((s_object_query_havok_component *)g_havok_components->data)[object->havok_component_index & 0xffff];
 		long rigid_body_index = component->rigid_body_index >= 0 && component->rigid_body_index < component->rigid_body_count ? (short)component->rigid_body_index : (short)NONE;
 
 		if (rigid_body_index != NONE)
@@ -124,7 +123,7 @@ void object_root_read_velocities(long object_index, vector3f *linear_velocity, v
 			{
 				if (stationary)
 				{
-					*linear_velocity = *g_4687a4;
+					*linear_velocity = *g_real_math_zero_vector3d;
 				}
 				else
 				{
@@ -135,7 +134,7 @@ void object_root_read_velocities(long object_index, vector3f *linear_velocity, v
 			{
 				if (stationary)
 				{
-					*angular_velocity = *g_4687a4;
+					*angular_velocity = *g_real_math_zero_vector3d;
 				}
 				else
 				{

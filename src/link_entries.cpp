@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* LINK_ENTRIES.CPP: a link's list of connection entries (lane D, outside its
+/* LINK_ENTRIES.CPP: a link's list of connection entries (outside its
    regions: 0x88650 calls it) */
 
 #include "base_definitions.h"

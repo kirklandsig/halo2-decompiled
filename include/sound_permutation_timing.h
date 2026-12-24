@@ -1,5 +1,5 @@
 /* SOUND_PERMUTATION_TIMING.H: a sound tag's definition and the tables of the sound
-   globals (g_51ebd4) it indexes: playback parameters, pitch ranges and their
+   globals (g_sound_globals_definition) it indexes: playback parameters, pitch ranges and their
    bounds, rate limits (src/sound_permutation_timing.cpp, src/sound_playback.cpp) */
 #ifndef SOUND_PERMUTATION_TIMING_H
 #define SOUND_PERMUTATION_TIMING_H
@@ -88,11 +88,11 @@ struct s_sound_globals_definitions_view
 	s_sound_rate_limit *rate_limits;
 };
 
-#define SOUND_GLOBALS_DEFINITIONS ((s_sound_globals_definitions_view *)g_51ebd4)
+#define SOUND_GLOBALS_DEFINITIONS ((s_sound_globals_definitions_view *)g_sound_globals_definition)
 
 static inline s_sound_definition *sound_definition_get(long definition_index)
 {
-	return (s_sound_definition *)g_4e3b44[definition_index & 0xffff].bytes;
+	return (s_sound_definition *)g_tag_instances[definition_index & 0xffff].bytes;
 }
 
 static inline s_sound_rate_limit *sound_rate_limit_get(char index)

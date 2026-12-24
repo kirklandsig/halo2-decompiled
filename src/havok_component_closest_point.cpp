@@ -14,7 +14,7 @@ public:
  virtual void collect(s_batch_contact const *) = 0;
  static void operator delete(void *block)
  {
-  g_480118->allocate((long)block, 8, 0x1a);
+  g_havok_memory_allocator->allocate((long)block, 8, 0x1a);
  }
  real maximum;
 };
@@ -26,7 +26,7 @@ struct s_query_collector_entries
  ~s_query_collector_entries()
  {
   if (!(capacity_and_flags & 0x80000000))
-   g_480118->allocate((long)data, (capacity_and_flags & 0x7fffffff) * 0x30, 0x12);
+   g_havok_memory_allocator->allocate((long)data, (capacity_and_flags & 0x7fffffff) * 0x30, 0x12);
  }
 };
 struct s_havok_found_contact;
@@ -116,7 +116,7 @@ struct s_havok_distance_contact
  __m128 field_20;
 };
 class hkWorld;
-extern hkWorld *g_51e9a4;
+extern hkWorld *g_physics_simulation_world;
 
 struct s_havok_distance_collector
 {
@@ -128,9 +128,9 @@ struct s_havok_distance_collector
 // @retail 0x183910
 bool havok_component_find_closest_point(long arg_0, point3f const *arg_1, point3f *arg_2, vector3f *arg_3)
 {
- s_havok_distance_context *p = ((s_havok_query_world_view *)g_51e9a4)->field_cc;
+ s_havok_distance_context *p = ((s_havok_query_world_view *)g_physics_simulation_world)->field_cc;
  s_havok_distance_context local_0 = *p;
- s_havok_query_component_view *local_1 = &((s_havok_query_component_view *)g_51e9b8->data)[arg_0 & 0xffff];
+ s_havok_query_component_view *local_1 = &((s_havok_query_component_view *)g_havok_components->data)[arg_0 & 0xffff];
  bool local_2 = false;
  if (TEST_FIELD_BIT(local_1->field_4.field_5))
  {

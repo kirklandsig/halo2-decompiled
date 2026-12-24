@@ -25,7 +25,7 @@ struct s_user_interface_state
 };
 
 struct s_new_hud_visibility_view;
-extern s_new_hud_visibility_view *g_510c4c;
+extern s_new_hud_visibility_view *g_new_hud_state;
 
 /* the interface state cleared each game: draw state, then a value per user */
 struct s_shader_player_values
@@ -34,7 +34,7 @@ struct s_shader_player_values
 	real user_values[4];
 };
 
-s_shader_player_values g_4e6950;
+s_shader_player_values g_interface_draw_inputs;
 
 struct s_new_hud_drawn_status
 {
@@ -42,7 +42,7 @@ struct s_new_hud_drawn_status
 	byte unknown1c[0x270 - 0x1c];
 };
 
-s_new_hud_drawn_status g_4e69d0[4];
+s_new_hud_drawn_status g_new_hud_drawn_statuses[4];
 
 // Stores the opacity of the HUD of a local player.
 // @retail 0x139296
@@ -50,7 +50,7 @@ void new_hud_set_opacity(long user_index, real value)
 {
 	if (user_index >= 0 && user_index < 4)
 	{
-		g_4e6950.user_values[user_index] = value;
+		g_interface_draw_inputs.user_values[user_index] = value;
 	}
 }
 
@@ -60,7 +60,7 @@ real new_hud_get_opacity(long user_index)
 {
 	if (user_index >= 0 && user_index < 4)
 	{
-		return g_4e6950.user_values[user_index];
+		return g_interface_draw_inputs.user_values[user_index];
 	}
 	return 1.0f;
 }
@@ -69,11 +69,11 @@ real new_hud_get_opacity(long user_index)
 // @retail 0x13a6e8
 void new_hud_lower_shown_shield(long player_index, real amount)
 {
-	s_player_view *player = (s_player_view *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c);
+	s_player_view *player = (s_player_view *)(g_player_records->data + (player_index & 0xffff) * 0x21c);
 	long user_index = player->user_index;
 	if (user_index != NONE)
 	{
-		s_user_interface_state *state = (s_user_interface_state *)(user_index * sizeof(s_user_interface_state) + (byte *)g_510c4c);
+		s_user_interface_state *state = (s_user_interface_state *)(user_index * sizeof(s_user_interface_state) + (byte *)g_new_hud_state);
 		state->value00 = state->value00 - amount;
 	}
 }
@@ -82,14 +82,14 @@ void new_hud_lower_shown_shield(long player_index, real amount)
 // @retail 0x13ac42
 void new_hud_clear_drawn_status(long index)
 {
-	memset(&g_4e69d0[index], 0, sizeof(s_new_hud_drawn_status));
-	g_4e69d0[index].indices[0] = NONE;
-	g_4e69d0[index].indices[1] = NONE;
-	g_4e69d0[index].indices[2] = NONE;
-	g_4e69d0[index].indices[3] = NONE;
-	g_4e69d0[index].indices[4] = NONE;
-	g_4e69d0[index].indices[5] = NONE;
-	g_4e69d0[index].indices[6] = NONE;
+	memset(&g_new_hud_drawn_statuses[index], 0, sizeof(s_new_hud_drawn_status));
+	g_new_hud_drawn_statuses[index].indices[0] = NONE;
+	g_new_hud_drawn_statuses[index].indices[1] = NONE;
+	g_new_hud_drawn_statuses[index].indices[2] = NONE;
+	g_new_hud_drawn_statuses[index].indices[3] = NONE;
+	g_new_hud_drawn_statuses[index].indices[4] = NONE;
+	g_new_hud_drawn_statuses[index].indices[5] = NONE;
+	g_new_hud_drawn_statuses[index].indices[6] = NONE;
 }
 
 // Clears the HUD status last drawn for all four local players.
@@ -104,7 +104,7 @@ void new_hud_clear_all_drawn_statuses(void)
 
 void *game_state_reserve_block(char const *name, char const *type, long size);
 
-/* the new hud's game state (g_510c4c, 0x1e4 bytes) */
+/* the new hud's game state (g_new_hud_state, 0x1e4 bytes) */
 struct s_new_hud_user
 {
 	real value00;
@@ -159,7 +159,7 @@ void new_hud_apply_sound_flags(long local_player_index, dword state, s_interface
 // @retail 0x13a720
 void new_hud_update_warning_sounds(long user_index, s_hud_shield_status_view const *status)
 {
-	s_new_hud_user *user = &((s_new_hud_globals *)g_510c4c)->users[user_index];
+	s_new_hud_user *user = &((s_new_hud_globals *)g_new_hud_state)->users[user_index];
 	dword flags = 0;
 	if (!(status->low_flags & 4) && !(0.0f >= status->value28) && !cutscene_is_playing())
 	{
@@ -192,10 +192,10 @@ void new_hud_update_warning_sounds(long user_index, s_hud_shield_status_view con
 				status_flags &= ~0x200;
 		}
 		flags = status_flags;
-		if (g_4e6948->state == 2 && status->value2c >= 1.0f)
+		if (g_current_game_options->state == 2 && status->value2c >= 1.0f)
 			flags &= ~2;
 	}
-	new_hud_apply_sound_flags(user_index, flags, (s_interface_sound_block *)((byte *)g_510c94 + 0x418),
+	new_hud_apply_sound_flags(user_index, flags, (s_interface_sound_block *)((byte *)g_hud_tag_settings + 0x418),
 		user->unknown50, (word *)&user->unknown68);
 }
 
@@ -247,7 +247,7 @@ bool game_is_team_hostile(short team_a, short team_b);
 // @retail 0x13b164
 void new_hud_status_set_target_flags(long object_index, s_hud_target_status_view *status)
 {
-	s_hud_unit_view *object = ((s_hud_object_header_view *)g_4e0300->data)[object_index & 0xffff].object;
+	s_hud_unit_view *object = ((s_hud_object_header_view *)g_object_headers->data)[object_index & 0xffff].object;
 	s_unit_aim_target *pair = &object->pair;
 	status->flags = 0;
 	if (pair->object_index != NONE)
@@ -255,13 +255,13 @@ void new_hud_status_set_target_flags(long object_index, s_hud_target_status_view
 		s_hud_unit_view *other = (s_hud_unit_view *)object_try_get(pair->object_index, NONE);
 		if (other)
 		{
-			byte *definition = g_4e3b44[other->definition_index & 0xffff].bytes;
+			byte *definition = g_tag_instances[other->definition_index & 0xffff].bytes;
 			if (((1 << other->type) & 3) && !game_is_team_hostile(object->team, other->team))
 				status->flags |= 1;
 			long model_index = *(long *)(definition + 0x38);
 			if (model_index != NONE && pair->seat_index != NONE && pair->value >= 1.0f)
 			{
-				byte *model = g_4e3b44[model_index & 0xffff].bytes;
+				byte *model = g_tag_instances[model_index & 0xffff].bytes;
 				if (pair->seat_index < *(long *)(model + 0x68))
 				{
 					byte *seat = *(byte **)(model + 0x6c) + pair->seat_index * 0x1c;
@@ -310,7 +310,7 @@ void new_hud_widget_get_inputs(long user_index, byte const *selectors, real *val
 		{
 		case 0: value = 0.0f; break;
 		case 1: value = 1.0f; break;
-		case 2: value = g_510c54->game_time * g_510c54->rate; break;
+		case 2: value = g_game_time_globals->game_time * g_game_time_globals->rate; break;
 		case 3: value = new_hud_get_opacity(user_index); break;
 		case 16: value = *(real const *)(status + 0x2c); break;
 		case 17: value = *(real const *)(status + 0x28); break;
@@ -318,7 +318,7 @@ void new_hud_widget_get_inputs(long user_index, byte const *selectors, real *val
 		case 19: value = *(short const *)(status + 0x34) == 0 ? 1.0f : 0.0f; break;
 		case 20: value = *(short const *)(status + 0x38); break;
 		case 21: value = *(short const *)(status + 0x3a); break;
-		case 22: value = *(real const *)(status + 0x2c) < 0.2f ? g_510c54->game_time * g_510c54->rate : 0.0f; break;
+		case 22: value = *(real const *)(status + 0x2c) < 0.2f ? g_game_time_globals->game_time * g_game_time_globals->rate : 0.0f; break;
 		case 24: value = 1.0f - *(real const *)(status + 0x44); break;
 		case 32: value = 0.0f; break;
 		case 33: value = 0.0f; break;
@@ -329,12 +329,12 @@ void new_hud_widget_get_inputs(long user_index, byte const *selectors, real *val
 		case 52: value = item ? item->value18 : 0.0f; break;
 		case 53: value = item && item->flag20 ? 1.0f : 0.0f; break;
 		case 54: value = item && item->value0a ? (real)item->value06 / item->value0a : 0.0f; break;
-		case 55: value = (item ? item->flag20 : false) ? g_510c54->game_time * g_510c54->rate : 0.0f; break;
+		case 55: value = (item ? item->flag20 : false) ? g_game_time_globals->game_time * g_game_time_globals->rate : 0.0f; break;
 		case 56: value = item ? 1.0f - item->value10 : 0.0f; break;
 		case 57: value = item ? item->value28 : 0.0f; break;
 		case 64: value = *(real const *)(status + 0x1cc); break;
 		case 65: value = *(real const *)(status + 0x218); break;
-		case 66: value = *(real *)((byte *)&((s_new_hud_globals *)g_510c4c)->users[user_index] + 0x28); break;
+		case 66: value = *(real *)((byte *)&((s_new_hud_globals *)g_new_hud_state)->users[user_index] + 0x28); break;
 		case 67: value = *(real const *)(status + 0x220); break;
 		}
 		values[i] = value;
@@ -398,7 +398,7 @@ void new_hud_build_condition_masks(byte const *status, long user_index, long typ
 	SET_CONDITION(third, 0x100, item ? item->flag24 : false);
 	SET_CONDITION(third, 0x200, item ? item->flag25 : false);
 	SET_CONDITION(third, 0x400, item ? item->flag26 : false);
-	bool multiplayer = g_4e6948->state == 2;
+	bool multiplayer = g_current_game_options->state == 2;
 	word fourth = status[0x131] == 0 ? 1 : 0;
 	SET_CONDITION(fourth, 2, status[0x131] == 1);
 	SET_CONDITION(fourth, 4, multiplayer && !status[0x132]);
@@ -424,7 +424,7 @@ void new_hud_function_context_initialize(void);
 // @retail 0x139152
 void new_hud_initialize_for_new_map(void)
 {
-	s_new_hud_globals *globals = (s_new_hud_globals *)g_510c4c;
+	s_new_hud_globals *globals = (s_new_hud_globals *)g_new_hud_state;
 
 	memset(globals, 0, sizeof(s_new_hud_globals));
 	globals->current = 1.0f;
@@ -449,13 +449,11 @@ void new_hud_initialize_for_new_map(void)
 
 dword __cdecl pack_color3f(const color3f *color);
 
-/* the hud function context g_5021d0 (src/user_interface_hud_functions.cpp) keeps four packed colours at +0x64 and
+/* the hud function context g_new_hud_function_context (src/user_interface_hud_functions.cpp) keeps four packed colours at +0x64 and
    their count, a byte, at +0x74: 0x2c3b0, which sets up such a context, clears its byte +0x74, and 0x1392f8 writes
    the colours at 0x502234 and the count at 0x502244 (= 0x5021d0 + 0x64 and + 0x74, verified at 0x13930f, 0x13933c) */
 struct s_interface_function_context;
-extern s_interface_function_context g_5021d0;
-#define g_502234 ((dword *)((byte *)&g_5021d0 + 0x64))
-#define g_502244 (*((byte *)&g_5021d0 + 0x74))
+extern s_interface_function_context g_new_hud_function_context;
 
 // Packs the four colors of a player appearance for the HUD shaders and stores the appearance.
 // @retail 0x1392f8
@@ -467,11 +465,11 @@ void new_hud_set_player_colors(s_player_appearance const *appearance)
 	player_get_appearance_colors(NONE, false, appearance, colors);
 	for (long i = 0; i < 4; i++)
 	{
-		g_502234[i] = pack_color3f(&colors[i]);
+		((dword *)((byte *)&g_new_hud_function_context + 0x64))[i] = pack_color3f(&colors[i]);
 	}
-	byte *local_1 = &g_502244;
+	byte *local_1 = &(*((byte *)&g_new_hud_function_context + 0x74));
 	*local_1 = 4;
-	((s_new_hud_globals *)g_510c4c)->appearance = **appearance_reference;
+	((s_new_hud_globals *)g_new_hud_state)->appearance = **appearance_reference;
 }
 
 struct s_new_hud_player
@@ -484,10 +482,10 @@ struct s_new_hud_player
 // @retail 0x1392c5
 void new_hud_set_colored_player(long player_index)
 {
-	((s_new_hud_globals *)g_510c4c)->player_index = player_index;
+	((s_new_hud_globals *)g_new_hud_state)->player_index = player_index;
 	if (player_index != NONE)
 	{
-		s_new_hud_player *player = (s_new_hud_player *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c);
+		s_new_hud_player *player = (s_new_hud_player *)(g_player_records->data + (player_index & 0xffff) * 0x21c);
 		new_hud_set_player_colors(&player->appearance);
 	}
 }
@@ -496,8 +494,8 @@ void new_hud_set_colored_player(long player_index)
 // @retail 0x139130
 void new_hud_allocate_state(void)
 {
-	g_510c4c = (s_new_hud_visibility_view *)game_state_reserve_block("new hud", NULL, 0x1e4);
-	memset(&g_4e6950, 0, sizeof(g_4e6950));
+	g_new_hud_state = (s_new_hud_visibility_view *)game_state_reserve_block("new hud", NULL, 0x1e4);
+	memset(&g_interface_draw_inputs, 0, sizeof(g_interface_draw_inputs));
 	new_hud_clear_all_drawn_statuses();
 }
 
@@ -520,7 +518,7 @@ struct s_new_hud_globals_view
 // @retail 0x13934d
 void new_hud_get_score_text(long string_handle, s_name_buffer *buffer)
 {
-	byte *strings = ((s_new_hud_globals_view *)g_510c4c)->strings;
+	byte *strings = ((s_new_hud_globals_view *)g_new_hud_state)->strings;
 	if (strings)
 	{
 		wchar_t const *name;
@@ -558,10 +556,10 @@ bool camera_is_observer(long index);
 // @retail 0x13939b
 bool new_hud_is_shown()
 {
-	long index = g_4b9ed8;
+	long index = g_render_view_storage.view_context.local_user;
 	if ((camera_get_view_type(index) != 3 || camera_is_observer(index)) &&
 		camera_get_view_type(index) != 2 &&
-		((s_new_hud_globals_view *)g_510c4c)->flag1d2 && !function_2ac270_get(6))
+		((s_new_hud_globals_view *)g_new_hud_state)->flag1d2 && !function_2ac270_get(6))
 		return true;
 	return false;
 }
@@ -573,12 +571,12 @@ byte render_is_widescreen();
 long new_hud_get_layout_size(long mode)
 {
 	long result = 0;
-	short top = g_4b9dd0;
-	short bottom = g_4b9dd4;
+	short top = g_render_view_storage.camera.top;
+	short bottom = g_render_view_storage.camera.bottom;
 
-	if ((short)(g_4b9dd6 - g_4b9dd2) < 640 || (short)(bottom - top) < 480)
+	if ((short)(g_render_view_storage.camera.right - g_render_view_storage.camera.left) < 640 || (short)(bottom - top) < 480)
 	{
-		if ((short)(g_4b9dd6 - g_4b9dd2) < 640 && (short)(bottom - top) < 480)
+		if ((short)(g_render_view_storage.camera.right - g_render_view_storage.camera.left) < 640 && (short)(bottom - top) < 480)
 			result = 2;
 		else
 		{
@@ -619,7 +617,7 @@ real new_hud_icon_pulse_fraction(s_interface_pulse const *pulse, bool rising)
 	if (!pulse->ticks)
 		fraction = 1.0f;
 	else
-		fraction = (real)pulse->ticks * g_510c54->rate * 1.5151515007019043f;
+		fraction = (real)pulse->ticks * g_game_time_globals->rate * 1.5151515007019043f;
 	if (rising)
 		return PIN(fraction * 2.0, 0.0f, 1.0f);
 	return PIN((fraction - 0.5f) * 2.0, 0.0f, 1.0f);
@@ -640,7 +638,7 @@ real new_hud_icon_pulse_scale(s_interface_pulse const *pulse, bool enabled)
 
 PRIVATE __forceinline s_new_hud_user *pulse_user(long index)
 {
-	return &((s_new_hud_globals *)g_510c4c)->users[index];
+	return &((s_new_hud_globals *)g_new_hud_state)->users[index];
 }
 
 // Counts down the delay, flash and repeats of the nine warning icons of a local player.
@@ -663,7 +661,7 @@ void new_hud_warning_icons_update(long user_index)
 			else if (ticks[0])
 			{
 				ticks[0] += 2;
-				if ((real)ticks[0] * g_510c54->rate > 0.66f)
+				if ((real)ticks[0] * g_game_time_globals->rate > 0.66f)
 					ticks[0] = 0;
 			}
 		}
@@ -678,7 +676,7 @@ void __stdcall new_hud_fade_start(real target, real seconds)
 {
 	if (seconds == 0.0f)
 	{
-		s_new_hud_fade_view *data = (s_new_hud_fade_view *)g_510c4c;
+		s_new_hud_fade_view *data = (s_new_hud_fade_view *)g_new_hud_state;
 		data->current = target;
 		data->target = target;
 		data->rate = 0.0f;
@@ -688,7 +686,7 @@ void __stdcall new_hud_fade_start(real target, real seconds)
 		long ticks = game_time_seconds_to_ticks(seconds);
 		if (ticks <= 1)
 			ticks = 1;
-		s_new_hud_fade_view *data = (s_new_hud_fade_view *)g_510c4c;
+		s_new_hud_fade_view *data = (s_new_hud_fade_view *)g_new_hud_state;
 		data->target = target;
 		data->rate = (target - data->current) / ticks;
 	}
@@ -698,7 +696,7 @@ void __stdcall new_hud_fade_start(real target, real seconds)
 // @retail 0x13b285
 void new_hud_fade_update()
 {
-	s_new_hud_fade_view *data = (s_new_hud_fade_view *)g_510c4c;
+	s_new_hud_fade_view *data = (s_new_hud_fade_view *)g_new_hud_state;
 	if (data->target > data->current)
 	{
 		data->current += (real)fabs(data->rate);
@@ -817,7 +815,7 @@ long new_hud_get_ammunition_warning(long definition_index, s_ammunition_state co
 	long result = NONE;
 	if (definition_index != NONE)
 	{
-		s_ammunition_definition *definition = (s_ammunition_definition *)g_4e3b44[definition_index & 0xffff].bytes;
+		s_ammunition_definition *definition = (s_ammunition_definition *)g_tag_instances[definition_index & 0xffff].bytes;
 		if (state->magazine == 0 && 100 - PIN(weapon_charge_to_percent(state), 0, 100) == 0)
 		{
 			result = 4;
@@ -864,7 +862,7 @@ void new_hud_update_ammunition_warning(long arg_1, byte const *arg_2, byte *arg_
 	}
 	if (arg_4 != NONE)
 	{
-		s_ammunition_definition *definition = (s_ammunition_definition *)g_4e3b44[arg_4 & 0xffff].bytes;
+		s_ammunition_definition *definition = (s_ammunition_definition *)g_tag_instances[arg_4 & 0xffff].bytes;
 		byte previous = record->field_4;
 		byte local_1 = 0;
 		if (state->field_a == 0)
@@ -929,7 +927,7 @@ void localized_text_copy(long tag_index, long string_handle, word *buffer);
 // @retail 0x13925f
 void hud_get_message_text(long string_handle, word *buffer)
 {
-	s_hud_globals_definition *definition = g_510c94;
+	s_hud_globals_definition *definition = g_hud_tag_settings;
 
 	buffer[0] = 0;
 	if (definition && definition->string_list != NONE)
@@ -999,7 +997,7 @@ struct s_hud_weapon_record
 // @retail 0x13afa9
 void new_hud_status_set_weapon(long object_index, long *definition_out, s_hud_weapon_record *record)
 {
-	s_hud_unit_view *object = ((s_hud_object_header_view *)g_4e0300->data)[object_index & 0xffff].object;
+	s_hud_unit_view *object = ((s_hud_object_header_view *)g_object_headers->data)[object_index & 0xffff].object;
 	s_weapon_status status;
 	weapon_get_status(object_index, &status);
 	record->flag20 = status.flag8;
@@ -1020,7 +1018,7 @@ void new_hud_status_set_weapon(long object_index, long *definition_out, s_hud_we
 	record->valid = true;
 	record->target_fraction = status.target_fraction;
 	record->target_position = status.target_position;
-	*definition_out = *(long *)((byte *)g_4e3b44[(*(long *)object) & 0xffff].data + 0x2b4);
+	*definition_out = *(long *)((byte *)g_tag_instances[(*(long *)object) & 0xffff].data + 0x2b4);
 }
 
 
@@ -1055,7 +1053,7 @@ bool new_hud_layout_is_loaded(long arg_1, long arg_2, byte const *arg_3, long ar
 	bool success;
 	bool *const &kept = &success;
 	*kept = true;
-	s_new_hud_layout_view const *local_2 = (s_new_hud_layout_view const *)g_4e3b44[arg_1 & 0xffff].bytes;
+	s_new_hud_layout_view const *local_2 = (s_new_hud_layout_view const *)g_tag_instances[arg_1 & 0xffff].bytes;
     word local_3 = 0;
     word local_4 = 0;
     word local_5 = 0;
@@ -1125,7 +1123,7 @@ bool new_hud_layout_is_loaded(long arg_1, long arg_2, byte const *arg_3, long ar
 // @retail 0x13a532
 void new_hud_layout_draw(long arg_1, long arg_2, byte const *arg_3, long arg_4)
 {
-	s_new_hud_layout_view const *local_2 = (s_new_hud_layout_view const *)g_4e3b44[arg_1 & 0xffff].bytes;
+	s_new_hud_layout_view const *local_2 = (s_new_hud_layout_view const *)g_tag_instances[arg_1 & 0xffff].bytes;
     word local_3 = 0;
     word local_4 = 0;
     word local_5 = 0;
@@ -1193,7 +1191,7 @@ void new_hud_layout_draw(long arg_1, long arg_2, byte const *arg_3, long arg_4)
 bool new_hud_status_is_loaded(long arg_1, byte *arg_2)
 {
 	bool local_1 = true;
-	((s_new_hud_globals_view *)g_510c4c)->strings = arg_2;
+	((s_new_hud_globals_view *)g_new_hud_state)->strings = arg_2;
 	if (*(long const *)(arg_2 + 0x14) != NONE)
 	{
 		if (!new_hud_layout_is_loaded(*(long const *)(arg_2 + 0x14), arg_1, arg_2, 3)) local_1 = false;
@@ -1233,7 +1231,7 @@ bool new_hud_status_is_loaded(long arg_1, byte *arg_2)
 // @retail 0x1394b9
 void new_hud_status_draw(long arg_1, byte *arg_2)
 {
-	((s_new_hud_globals_view *)g_510c4c)->strings = arg_2;
+	((s_new_hud_globals_view *)g_new_hud_state)->strings = arg_2;
 	if (*(long const *)(arg_2 + 0x14) != NONE)
 	{
 		new_hud_layout_draw(*(long const *)(arg_2 + 0x14), arg_1, arg_2, 3);
@@ -1282,7 +1280,7 @@ __forceinline long local_player_find_unit(long arg_1)
     if (local_player_is_active(arg_1))
     {
         long local_2 = player_get_index(arg_1);
-        local_1 = *(long *)(g_4e8c24->data + (local_2 & 0xffff) * 0x21c + 0x2c);
+        local_1 = *(long *)(g_player_records->data + (local_2 & 0xffff) * 0x21c + 0x2c);
     }
     else
         local_1 = NONE;
@@ -1294,7 +1292,7 @@ __forceinline long local_player_find_unit(long arg_1)
 void __stdcall new_hud_update_local_player(long arg_1)
 {
     long const *local_0 = &arg_1;
-    byte *local_1 = (byte *)g_510c4c + arg_1 * 0x6c;
+    byte *local_1 = (byte *)g_new_hud_state + arg_1 * 0x6c;
     byte local_2[0x270];
     new_hud_warning_icons_update(arg_1);
     hud_player_status_build(local_2, arg_1);
@@ -1305,7 +1303,7 @@ void __stdcall new_hud_update_local_player(long arg_1)
         real *local_15 = (real *)(local_1 + 0x28);
         if (*local_15 != local_3)
         {
-            real local_4 = 2.0f / g_510c54->field_2_3;
+            real local_4 = 2.0f / g_game_time_globals->field_2_3;
             if (local_3 > *local_15)
             {
                 real local_5 = *local_15 + local_4;
@@ -1321,19 +1319,19 @@ void __stdcall new_hud_update_local_player(long arg_1)
     long local_6 = local_player_find_unit(arg_1);
     if (local_6 != NONE)
     {
-        byte const *local_8 = *(byte **)(g_4e0300->data + (local_6 & 0xffff) * 12 + 8);
+        byte const *local_8 = *(byte **)(g_object_headers->data + (local_6 & 0xffff) * 12 + 8);
         if (*(real *)local_1 > *(real *)(local_8 + 0xf0))
         {
             if (*(real *)(local_1 + 4) < 0.0f || *(real *)(local_1 + 4) > 1.0f)
-                *(long *)(local_1 + 8) = g_510c54->game_time;
+                *(long *)(local_1 + 8) = g_game_time_globals->game_time;
             long local_10 = *(long *)(local_1 + 8);
-            if (0.5f > (g_510c54->game_time - local_10) * g_510c54->rate)
+            if (0.5f > (g_game_time_globals->game_time - local_10) * g_game_time_globals->rate)
                 *(real *)(local_1 + 4) = 0.0f;
             else
             {
                 *(real *)local_1 = *(real *)(local_8 + 0xf0);
-                *(real *)(local_1 + 4) += (g_510c54->game_time - local_10) * g_510c54->rate;
-                *(long *)(local_1 + 8) = g_510c54->game_time;
+                *(real *)(local_1 + 4) += (g_game_time_globals->game_time - local_10) * g_game_time_globals->rate;
+                *(long *)(local_1 + 8) = g_game_time_globals->game_time;
             }
         }
         else
@@ -1347,9 +1345,9 @@ void __stdcall new_hud_update_local_player(long arg_1)
             {
                 *(real *)local_1 = *(real *)(local_8 + 0xf0);
                 if (*(real *)(local_1 + 4) > 0.0f)
-                    *(real *)(local_1 + 4) += (g_510c54->game_time - *(long *)(local_1 + 8)) * g_510c54->rate;
+                    *(real *)(local_1 + 4) += (g_game_time_globals->game_time - *(long *)(local_1 + 8)) * g_game_time_globals->rate;
             }
-            *(long *)(local_1 + 8) = g_510c54->game_time;
+            *(long *)(local_1 + 8) = g_game_time_globals->game_time;
         }
     }
     long local_12 = *(long *)(local_2 + 0xc);
@@ -1375,8 +1373,8 @@ void new_hud_update(void)
     {
         if (!(local_1 & (1 << local_3)))
         {
-            s_new_hud_user *local_4 = &((s_new_hud_globals *)g_510c4c)->users[local_3];
-            new_hud_apply_sound_flags(local_3, 0, (s_interface_sound_block *)((byte *)g_510c94 + 0x418),
+            s_new_hud_user *local_4 = &((s_new_hud_globals *)g_new_hud_state)->users[local_3];
+            new_hud_apply_sound_flags(local_3, 0, (s_interface_sound_block *)((byte *)g_hud_tag_settings + 0x418),
                 local_4->unknown50, (word *)&local_4->unknown68);
         }
     }

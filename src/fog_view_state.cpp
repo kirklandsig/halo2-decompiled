@@ -66,9 +66,9 @@ struct s_fog_tag_flags
 bool g_4e64b8;
 bool g_4e64b9;
 bool g_4e64ba;
-point3f g_4e64bc;
-extern real g_4e6738;
-extern real g_4e673c;
+point3f g_fog_view_position;
+extern real g_fog_gamma_weight;
+extern real g_fog_gamma;
 
 static __forceinline real fog_color_channel_pin(real arg_0)
 {
@@ -86,9 +86,9 @@ void fog_state_compute_for_view(long arg_1, byte *arg_6, point3f const *arg_2, v
 	arg_0->field_6c = NONE;
 	arg_0->field_9c = NONE;
 	arg_0->field_10 = arg_4;
-	if (g_4e0348 && g_4e0350 && arg_1 != NONE && arg_5)
+	if (g_loaded_level_section && g_scenario && arg_1 != NONE && arg_5)
 	{
-		g_4e64bc = *arg_2;
+		g_fog_view_position = *arg_2;
 		fog_state_blend_clusters(arg_1, arg_2, arg_3, (s_fog_cluster_blend_result *)arg_0);
 		bool local_0 = fog_state_find_plane((s_fog_state *)arg_0, arg_1, arg_2, arg_3);
 		fog_state_validate_layers((s_fog_state *)arg_0);
@@ -143,13 +143,13 @@ void fog_state_compute_for_view(long arg_1, byte *arg_6, point3f const *arg_2, v
 		}
 		if (local_1 == 3 && arg_0->field_9c != NONE && arg_0->field_10c == 0.0f && arg_0->field_118 == 0.0f)
 		{
-			if ((bool)((s_fog_tag_flags *)g_4e3b44[arg_0->field_9c & 0xffff].bytes)->field_0)
+			if ((bool)((s_fog_tag_flags *)g_tag_instances[arg_0->field_9c & 0xffff].bytes)->field_0)
 				arg_0->field_114 = true;
 		}
 		if (arg_0->field_6c != NONE)
-			arg_0->field_98 = (bool)((s_fog_tag_flags *)g_4e3b44[arg_0->field_6c & 0xffff].bytes)->field_1;
-		g_4e6738 = arg_0->field_e0;
-		g_4e673c = arg_0->field_ec;
+			arg_0->field_98 = (bool)((s_fog_tag_flags *)g_tag_instances[arg_0->field_6c & 0xffff].bytes)->field_1;
+		g_fog_gamma_weight = arg_0->field_e0;
+		g_fog_gamma = arg_0->field_ec;
 	}
 	g_4e64b8 = false;
 	g_4e64b9 = false;

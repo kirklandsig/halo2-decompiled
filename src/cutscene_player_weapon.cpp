@@ -69,8 +69,8 @@ void __stdcall object_attach_player_weapon(long arg_1, long arg_2, long arg_3)
         {
             if (local_player_is_active(local_6))
             {
-                long local_8 = ((s_player_controlled_unit *)g_4e8c24->data)[player_get_index(local_6) & 0xffff].unit_index;
-                if (local_8 != NONE && !object_flag_bits_is_dead((s_object_flag_bits_view *)object_pool_get_object(g_4e0300, local_8)))
+                long local_8 = ((s_player_controlled_unit *)g_player_records->data)[player_get_index(local_6) & 0xffff].unit_index;
+                if (local_8 != NONE && !object_flag_bits_is_dead((s_object_flag_bits_view *)object_pool_get_object(g_object_headers, local_8)))
                 {
                     long local_11 = unit_get_current_weapon(local_8);
                     /* the unit looked up again for the second slot, as 0x82d20 does (retail reloads it) */
@@ -79,17 +79,17 @@ void __stdcall object_attach_player_weapon(long arg_1, long arg_2, long arg_3)
                     if (local_11 != NONE)
                     {
                         long position = candidates.count++;
-                        candidates.tags[position] = *(long *)object_pool_get_object(g_4e0300, local_11);
+                        candidates.tags[position] = *(long *)object_pool_get_object(g_object_headers, local_11);
                     }
                     if (local_13 != NONE)
                     {
                         long position = candidates.count++;
-                        candidates.tags[position] = *(long *)object_pool_get_object(g_4e0300, local_13);
+                        candidates.tags[position] = *(long *)object_pool_get_object(g_object_headers, local_13);
                     }
                     if (local_14 != NONE)
                     {
                         long position = candidates.count++;
-                        candidates.tags[position] = *(long *)object_pool_get_object(g_4e0300, local_14);
+                        candidates.tags[position] = *(long *)object_pool_get_object(g_object_headers, local_14);
                     }
                     break;
                 }
@@ -97,7 +97,7 @@ void __stdcall object_attach_player_weapon(long arg_1, long arg_2, long arg_3)
         }
         if (candidates.count == 0)
         {
-            byte *local_15 = (byte *)g_4e0350;
+            byte *local_15 = (byte *)g_scenario;
             if (*(long *)(local_15 + 0xf8) > 0)
             {
                 byte *local_16 = *(byte **)(local_15 + 0xfc);
@@ -116,10 +116,10 @@ void __stdcall object_attach_player_weapon(long arg_1, long arg_2, long arg_3)
             }
             if (candidates.count == 0)
             {
-                s_object_pool_entry_view *local_18 = &((s_object_pool_entry_view *)g_4e0300->data)[arg_1 & 0xffff];
+                s_object_pool_entry_view *local_18 = &((s_object_pool_entry_view *)g_object_headers->data)[arg_1 & 0xffff];
                 if (local_18->field_3 == 0)
                 {
-                    byte *local_19 = (byte *)g_4e3b44[*(long *)local_18->field_8 & 0xffff].bytes;
+                    byte *local_19 = (byte *)g_tag_instances[*(long *)local_18->field_8 & 0xffff].bytes;
                     long local_20 = *(long *)(local_19 + 0x1c0);
                     for (long local_21 = 0; local_21 < local_20; local_21++)
                     {
@@ -140,7 +140,7 @@ void __stdcall object_attach_player_weapon(long arg_1, long arg_2, long arg_3)
         {
             long local_26 = candidates.tags[index];
             long local_28;
-            switch (*(long *)((byte *)g_4e3b44[local_26 & 0xffff].bytes + 0x288))
+            switch (*(long *)((byte *)g_tag_instances[local_26 & 0xffff].bytes + 0x288))
             {
             case 0x500000a:
             case 0x5000722:

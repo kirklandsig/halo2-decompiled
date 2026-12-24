@@ -35,7 +35,7 @@ public:
 	virtual ~c_child_transform();
 	static void operator delete(void *block)
 	{
-		g_480118->allocate((long)block, 0x50, 0x22);
+		g_havok_memory_allocator->allocate((long)block, 0x50, 0x22);
 	}
 
 	virtual void *v3() { return ((c_part_b *)this)->c_part_b::v3(); }

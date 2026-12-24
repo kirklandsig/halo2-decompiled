@@ -16,7 +16,7 @@ void physical_memory_allocator_setup(s_physical_object *manager, const char *nam
 {
 	s_record_pool *data = (s_record_pool *)(manager + 1);
 
-	record_pool_initialize_in_place(data, name, maximum_count, sizeof(s_physical_block), 0, g_46875c);
+	record_pool_initialize_in_place(data, name, maximum_count, sizeof(s_physical_block), 0, g_memory_noop_allocator);
 	data->valid = 1;
 	record_pool_release_all(data);
 

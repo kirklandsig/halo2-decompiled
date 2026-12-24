@@ -119,7 +119,7 @@ short __stdcall actor_behavior_rally_choose(long actor_index, short level, t_slo
 {
 	short result = actor_behavior_choose_prioritized(actor_index, level, active);
 
-	if (result == g_46fbe4)
+	if (result == g_actor_behavior_result_none)
 		result = 0xe;
 	return result;
 }
@@ -146,7 +146,7 @@ short __stdcall actor_behavior_avoid_threat_priority(long actor_index)
 			actor_check_threat_path(actor_index, 0.0f, &near_point, &near_actor, &near_segment);
 			if (near_point || near_segment && !near_actor)
 			{
-				if (!REFERENCE_EQUAL(actor->unknown418, g_470fa0))
+				if (!REFERENCE_EQUAL(actor->unknown418, g_firing_position_none))
 					actor_remember_firing_position(actor_index, actor->unknown418, true);
 			}
 			if (near_actor || near_segment)
@@ -161,10 +161,10 @@ short __stdcall actor_behavior_avoid_threat_priority(long actor_index)
 short __stdcall actor_behavior_avoid_threat_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = g_46fbe8;
+	short result = g_actor_behavior_result_continue;
 
 	if (actor->unknown358 == 0 || actor->unknown35e)
-		result = g_46fbe4;
+		result = g_actor_behavior_result_none;
 	return result;
 }
 
@@ -197,7 +197,7 @@ bool __stdcall actor_behavior_avoid_threat_move(long actor_index, s_slot *slot)
 // @retail 0x1a94b0
 void __stdcall actor_behavior_avoid_threat_control(long actor_index, s_slot *slot)
 {
-	s_actor_view *actor = (s_actor_view *)(g_4f55f0->data + (actor_index & 0xffff) * sizeof(s_actor_view));
+	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
 
 	if (actor->prop_index != NONE)
 	{
@@ -246,7 +246,7 @@ short __stdcall actor_behavior_driver_evasion_priority(long actor_index)
 			actor_check_threat_path(actor_index, 0.5f, &near_point, &near_actor, &near_segment);
 			if (near_point || near_segment && !near_actor)
 			{
-				if (!REFERENCE_EQUAL(actor->unknown418, g_470fa0))
+				if (!REFERENCE_EQUAL(actor->unknown418, g_firing_position_none))
 					actor_remember_firing_position(actor_index, actor->unknown418, true);
 			}
 			if (near_actor || near_segment)
@@ -274,11 +274,11 @@ bool __stdcall actor_behavior_driver_evasion_start(long actor_index, s_slot *slo
 short __stdcall actor_behavior_driver_evasion_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_slot_58 *state = (s_slot_58 *)slot;
-	short result = g_46fbe8;
+	short result = g_actor_behavior_result_continue;
 
 	if (actor_get(actor_index)->unknown358 == 0)
 	{
-		result = g_46fbe4;
+		result = g_actor_behavior_result_none;
 	}
 	else
 	{
@@ -287,7 +287,7 @@ short __stdcall actor_behavior_driver_evasion_evaluate(long actor_index, s_slot 
 		actor_check_threat_path(actor_index, 0.5f, NULL, &near_actor, &near_segment);
 		if (!near_actor && !near_segment)
 		{
-			if ((real)state->ticks * g_510c54->rate > 1.0f)
+			if ((real)state->ticks * g_game_time_globals->rate > 1.0f)
 				result = 0x54;
 			else
 				state->ticks++;
@@ -302,39 +302,39 @@ short __stdcall actor_behavior_driver_evasion_evaluate(long actor_index, s_slot 
 
 /* ---- the handlers ---- */
 
-s_slot_child g_46f390[1] =
+s_slot_child g_actor_behavior_rally_child_table[1] =
 {
 	{2, 0, NONE, {0}, 0.0f, 0, 0},
 };
 
-long g_46f3a4 = 0x1ffc;
+long g_actor_behavior_rally_mask = 0x1ffc;
 
 // retail sets mask at start-up (0x3779a0) from the constant at 0x46f3a4
-s_slot_handler_1 g_47d980 =
+s_slot_handler_1 g_actor_behavior_rally_group =
 {
 	{
 		0x46, 1, 0, -2, 0,
 		0, actor_behavior_evaluate_finish, slot_start_true, slot_proc_nothing, 1, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	actor_behavior_rally_choose, 1, g_46f390
+	actor_behavior_rally_choose, 1, g_actor_behavior_rally_child_table
 };
-static c_slot_mask_initializer initialize_mask_47d980(g_47d980.head.mask, g_46f3a4);
+static c_slot_mask_initializer initialize_mask_47d980(g_actor_behavior_rally_group.head.mask, g_actor_behavior_rally_mask);
 
-long g_46f3a8 = 0x7fe;
+long g_actor_behavior_dive_trigger_mask = 0x7fe;
 
 // retail sets mask at start-up (0x3779b0) from the constant at 0x46f3a8
-s_slot_handler_0 g_47d9cc =
+s_slot_handler_0 g_actor_behavior_dive_trigger =
 {
 	0x2f, 0, 0, -2, 0, actor_behavior_dive_trigger
 };
 
-static c_slot_mask_initializer initialize_mask_47d9cc(g_47d9cc.mask, g_46f3a8);
+static c_slot_mask_initializer initialize_mask_47d9cc(g_actor_behavior_dive_trigger.mask, g_actor_behavior_dive_trigger_mask);
 
-long g_46f3ac = 0x7fe;
+long g_actor_behavior_avoid_threat_mask = 0x7fe;
 
 // retail sets mask at start-up (0x3779c0) from the constant at 0x46f3ac
-s_slot_handler_2 g_47d9e0 =
+s_slot_handler_2 g_actor_behavior_avoid_threat =
 {
 	{
 		0x2d, 2, 0, -2, 0,
@@ -343,12 +343,12 @@ s_slot_handler_2 g_47d9e0 =
 	},
 	(t_slot_proc)actor_behavior_avoid_threat_move, 0, actor_behavior_avoid_threat_control
 };
-static c_slot_mask_initializer initialize_mask_47d9e0(g_47d9e0.head.mask, g_46f3ac);
+static c_slot_mask_initializer initialize_mask_47d9e0(g_actor_behavior_avoid_threat.head.mask, g_actor_behavior_avoid_threat_mask);
 
-long g_46f3b0 = 0xbfe;
+long g_actor_behavior_driver_evasion_mask = 0xbfe;
 
 // retail sets mask at start-up (0x3779d0) from the constant at 0x46f3b0
-s_slot_handler_2 g_47da30 =
+s_slot_handler_2 g_actor_behavior_driver_evasion =
 {
 	{
 		0x58, 2, 0, -2, 0,
@@ -357,7 +357,7 @@ s_slot_handler_2 g_47da30 =
 	},
 	(t_slot_proc)slot_start_true, 0, actor_behavior_driver_evasion_control
 };
-static c_slot_mask_initializer initialize_mask_47da30(g_47da30.head.mask, g_46f3b0);
+static c_slot_mask_initializer initialize_mask_47da30(g_actor_behavior_driver_evasion.head.mask, g_actor_behavior_driver_evasion_mask);
 
 #include "props.h"
 #include "path_sector_traces.h"
@@ -389,9 +389,9 @@ bool actor_try_evade_sideways(long arg_0)
     if (local_1->prop_index == NONE || local_1->unknown264 || local_1->unknown018 == NONE)
         goto local_10;
     {
-        s_unit_evade_definition *local_2 = (s_unit_evade_definition *)g_4e3b44[ai_object_get(local_1->unknown018)->definition_index & 0xffff].bytes;
+        s_unit_evade_definition *local_2 = (s_unit_evade_definition *)g_tag_instances[ai_object_get(local_1->unknown018)->definition_index & 0xffff].bytes;
         s_prop_view_fields *local_3 = prop_node_view(prop_node_get(local_1->prop_index));
-        if (!local_3 || !(local_2->field_120 > g_45dbd8))
+        if (!local_3 || !(local_2->field_120 > g_math_real_zero))
             goto local_10;
         point2f local_5;
         real local_11;
@@ -402,7 +402,7 @@ bool actor_try_evade_sideways(long arg_0)
         else
         {
             local_5 = *(point2f const *)&local_3->unknown2c;
-            if (!(normalize2d(&local_5) > g_45dbd8))
+            if (!(normalize2d(&local_5) > g_math_real_zero))
                 goto local_12;
             local_11 = local_1->unknown290.i * local_5.x + local_1->unknown290.j * local_5.y;
         }
@@ -411,7 +411,7 @@ bool actor_try_evade_sideways(long arg_0)
 local_12:
         long local_6 = 4;
         local_5 = *(point2f const *)&local_3->unknown2c;
-        if (normalize2d(&local_5) == g_45dbd8)
+        if (normalize2d(&local_5) == g_math_real_zero)
         {
             local_5 = *(point2f const *)&local_1->unknown290;
         }
@@ -446,7 +446,7 @@ real ai_probability_per_tick(real fraction);
 // @retail 0x1aea20
 short __stdcall actor_behavior_evade_trigger(long arg_0, s_slot *arg_1)
 {
-    short local_0 = g_46fbe4;
+    short local_0 = g_actor_behavior_result_none;
     s_actor_view *local_1 = actor_get(arg_0);
     s_character_evade_settings *local_2 = (s_character_evade_settings *)actor_get_character_evasion_settings(arg_0);
     if (local_2)
@@ -456,17 +456,17 @@ short __stdcall actor_behavior_evade_trigger(long arg_0, s_slot *arg_1)
         real local_5 = local_2->field_0;
         if (local_3 != NONE && local_4->unknown27 >= 1 &&
             !local_1->unknown3dc[1] && !local_1->unknown3dc[0] &&
-            (local_5 > g_45dbd8 && local_1->unknown3d8 > local_5 ||
+            (local_5 > g_math_real_zero && local_1->unknown3d8 > local_5 ||
                 local_2->field_c > local_4->unknown28))
         {
             long local_6 = local_1->times[10];
-            if (local_6 == NONE || (real)(g_510c54->game_time - local_6) * g_510c54->rate > local_2->field_4)
+            if (local_6 == NONE || (real)(g_game_time_globals->game_time - local_6) * g_game_time_globals->rate > local_2->field_4)
             {
-                real local_7 = random_draw_fraction(&g_4e7408->unknown0);
+                real local_7 = random_draw_fraction(&g_random_seeds->unknown0);
                 if (ai_probability_per_tick(local_2->field_8) > local_7 && actor_try_evade_sideways(arg_0))
                 {
                     local_1->unknown3d8 = 0.0f;
-                    local_1->times[10] = g_510c54->game_time;
+                    local_1->times[10] = g_game_time_globals->game_time;
                     local_1->unknown3f1 = true;
                     ai_dialogue_request_actor_line(0x25, arg_0, NULL, NONE, NONE);
                 }
@@ -476,14 +476,14 @@ short __stdcall actor_behavior_evade_trigger(long arg_0, s_slot *arg_1)
     return local_0;
 }
 
-long g_46f438 = 0x780;
+long g_actor_behavior_evade_trigger_mask = 0x780;
 
 // retail sets mask at start-up (0x377ac0) from the constant at 0x46f438
-s_slot_handler_0 g_47de0c =
+s_slot_handler_0 g_actor_behavior_evade_trigger =
 {
     0x2e, 0, 0, -2, 0, actor_behavior_evade_trigger
 };
-static c_slot_mask_initializer initialize_mask_47de0c(g_47de0c.mask, g_46f438);
+static c_slot_mask_initializer initialize_mask_47de0c(g_actor_behavior_evade_trigger.mask, g_actor_behavior_evade_trigger_mask);
 
 
 struct s_actor_dive_animation
@@ -494,7 +494,7 @@ struct s_actor_dive_animation
     real field_8;
 };
 
-s_actor_dive_animation g_4453c0[] =
+s_actor_dive_animation g_actor_dive_animation_table[] =
 {
     {0x09000012, 0, 0, 1.5f},
     {0x0a00002d, 0, 0, 0.0f},
@@ -511,7 +511,7 @@ s_actor_dive_animation g_4453c0[] =
 // @retail 0x1a8a10
 bool actor_try_dive_animation(long arg_0, point2f const *arg_1, short arg_2, real arg_3, real arg_4)
 {
-    s_actor_view *local_1 = (s_actor_view *)(g_4f55f0->data + (arg_0 & 0xffff) * sizeof(s_actor_view));
+    s_actor_view *local_1 = (s_actor_view *)(g_actors->data + (arg_0 & 0xffff) * sizeof(s_actor_view));
     bool local_0 = false;
     bool local_2;
     s_path_trace_result local_3;
@@ -553,7 +553,7 @@ bool actor_try_dive_animation(long arg_0, point2f const *arg_1, short arg_2, rea
         long local_7 = NONE;
         short local_8 = NONE;
         real local_6 = -0.5f;
-        s_actor_dive_animation *local_9 = g_4453c0;
+        s_actor_dive_animation *local_9 = g_actor_dive_animation_table;
         do
         {
             real const &bias = local_9->field_8;

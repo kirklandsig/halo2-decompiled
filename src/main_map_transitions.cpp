@@ -31,14 +31,14 @@ struct s_simulation_map_start_view
     byte field_0[0x2f];
     bool field_2f;
 };
-extern bool g_4ed39c;
-extern bool g_4ed39d;
-extern bool g_4ed39e;
-extern long g_4ed294;
-extern long g_51ea10;
-extern s_game_options g_4ed3a8;
+extern bool g_main_map_restart_in_progress;
+extern bool g_main_map_change_pending;
+extern bool g_main_map_unload_requested;
+extern long g_main_map_state;
+extern long g_saved_game_request_count;
+extern s_game_options g_main_pending_game_options;
 long g_4ed3a4;
-bool g_55e757;
+bool g_main_map_failure_recovery_active;
 
 void main_unload_current_map(void);
 void main_map_enter_unloaded_state(void);
@@ -71,18 +71,18 @@ bool main_start_loaded_map(s_map_start_options_view const *arg_0)
     bool local_0 = false;
     game_map_begin((s_game_options const *)arg_0);
     object_placement_spawn_map_objects(false);
-    lights_create_from_scenario(g_4e6948->state);
+    lights_create_from_scenario(g_current_game_options->state);
     game_add_from_options();
     short local_1 = arg_0->field_120;
     if (structure_change(local_1, true))
     {
-        g_4e6948->flag1120 = true;
-        if (g_4cf770 && !((s_simulation_map_start_view *)g_4cf77c)->field_2f)
-            ((s_simulation_map_start_view *)g_4cf77c)->field_2f = true;
+        g_current_game_options->flag1120 = true;
+        if (g_simulation_initialized && !((s_simulation_map_start_view *)g_simulation_shared_game)->field_2f)
+            ((s_simulation_map_start_view *)g_simulation_shared_game)->field_2f = true;
         game_engine_start_game();
         game_launch_file_wake_script();
-        long local_2 = g_4e6948->mode;
-        long local_3 = g_4e6948->state;
+        long local_2 = g_current_game_options->mode;
+        long local_3 = g_current_game_options->state;
         if (local_2 != 4 && (local_3 == 1 || local_3 == 2))
             squad_spawn_on_map_start();
         local_0 = true;
@@ -99,12 +99,12 @@ void main_recover_from_map_failure(void)
 {
     s_map_start_options_view local_0;
     main_unload_current_map();
-    if (!g_55e757)
+    if (!g_main_map_failure_recovery_active)
     {
-        g_55e757 = true;
+        g_main_map_failure_recovery_active = true;
         main_menu_build_game_options((s_game_options *)&local_0, 0);
         main_change_map((s_session_options *)&local_0);
-        g_55e757 = false;
+        g_main_map_failure_recovery_active = false;
     }
     else
     {
@@ -136,7 +136,7 @@ bool __stdcall main_change_map(s_session_options const *arg_0)
         local_0 = true;
         goto local_2;
     }
-    memset(g_4e61dc, 0, 0x120);
+    memset(g_input_gamepad_states, 0, 0x120);
     if (main_load_from_options((s_game_options_map_path const *)local_1) && main_start_loaded_map((s_map_start_options_view const *)local_1))
     {
         if (((s_map_start_options_view const *)local_1)->field_0 == 1)
@@ -158,17 +158,17 @@ local_2:
 void main_restart_current_map(void)
 {
     s_map_restart_options local_0;
-    g_4ed39c = true;
+    g_main_map_restart_in_progress = true;
     players_prepare_for_map_reset();
-    local_0.field_0 = *(s_map_start_options_view *)((byte *)g_4e6948 + 8);
-    if (local_0.field_0.field_120 == g_4686c4)
+    local_0.field_0 = *(s_map_start_options_view *)((byte *)g_current_game_options + 8);
+    if (local_0.field_0.field_120 == g_scenario_loaded_structure)
         game_bsp_end();
     else
         structure_change(NONE, true);
     game_map_end();
-    memset(g_4e61dc, 0, 0x120);
+    memset(g_input_gamepad_states, 0, 0x120);
     bool local_1 = main_start_loaded_map(&local_0.field_0);
-    g_4ed39c = false;
+    g_main_map_restart_in_progress = false;
     if (!local_1)
         main_recover_from_map_failure();
 }
@@ -177,14 +177,14 @@ void main_restart_current_map(void)
 // @retail 0x18e810
 void main_perform_pending_map_change(void)
 {
-    bool local_0 = g_4ed39d;
-    if (g_4ed39d && !g_4ed39e && g_51ea10 > 0)
+    bool local_0 = g_main_map_change_pending;
+    if (g_main_map_change_pending && !g_main_map_unload_requested && g_saved_game_request_count > 0)
         local_0 = false;
     if (!window_manager_has_listed_dialog() && local_0)
     {
-        if (g_4ed39e)
+        if (g_main_map_unload_requested)
         {
-            if (g_4ed294 != 5)
+            if (g_main_map_state != 5)
             {
                 main_unload_current_map();
                 main_globals.switch_structure_bsp = false;
@@ -198,9 +198,9 @@ void main_perform_pending_map_change(void)
             }
         }
         else
-            main_change_map((s_session_options const *)&g_4ed3a8);
-        g_4ed39d = false;
-        g_4ed39e = false;
+            main_change_map((s_session_options const *)&g_main_pending_game_options);
+        g_main_map_change_pending = false;
+        g_main_map_unload_requested = false;
         g_4ed3a4 = 0;
     }
 }

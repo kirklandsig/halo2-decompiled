@@ -8,10 +8,10 @@
 #include <math.h>
 #include <xmmintrin.h>
 
-static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
 // the smallest step from one, kept in the data section
-float g_461f10 = 1.1920929e-07f;
+float g_havok_box_edge_epsilon = 1.1920929e-07f;
 
 struct s_havok_box_feature_result
 {
@@ -98,10 +98,10 @@ public:
 s_havok_box_feature_result c_havok_box_contact_generator::havok_box_find_edge_contact(s_havok_box_contact_candidate *feature)
 {
 	int const first_axis = feature->kind & 0xf;
-	__m128 const first_signs = *(__m128 const *)((feature->kind & 0xf0) + (char const *)g_corner_signs_413610);
+	__m128 const first_signs = *(__m128 const *)((feature->kind & 0xf0) + (char const *)g_havok_box_corner_signs);
 	int const second_axis = 0xf & feature->field_3a;
 	__m128 first_corner = _mm_mul_ps(first_signs, first_half_extents);
-	__m128 const second_local = _mm_mul_ps(*(__m128 const *)((char const *)g_corner_signs_413610 + (feature->field_3a & 0xf0)), second_half_extents);
+	__m128 const second_local = _mm_mul_ps(*(__m128 const *)((char const *)g_havok_box_corner_signs + (feature->field_3a & 0xf0)), second_half_extents);
 	__m128 second_edge = _mm_mul_ps(splat_306f80(second_half_extents.m128_f32[second_axis] + second_half_extents.m128_f32[second_axis]), axes[second_axis]);
 	__m128 between = _mm_sub_ps(_mm_add_ps(_mm_add_ps(
 		_mm_mul_ps(axes[0], _mm_shuffle_ps(second_local, second_local, 0x00)),
@@ -113,14 +113,14 @@ s_havok_box_feature_result c_havok_box_contact_generator::havok_box_find_edge_co
 	float const second_along = first_306f80(dot3_simd_306f80(second_edge, between));
 	float const determinant = (float)fabs(second_squared * (first_edge * first_edge) - along * along);
 	float t = second_squared * (first_edge * between.m128_f32[first_axis]) - second_along * along;
-	if (!(g_461f10 * determinant >= t))
+	if (!(g_havok_box_edge_epsilon * determinant >= t))
 	{
-		float const most = 1.0f - g_461f10;
+		float const most = 1.0f - g_havok_box_edge_epsilon;
 		if (!(most * determinant <= t))
 		{
 			t = t / determinant;
 			float const s = t * along - second_along;
-			if (!(s <= second_squared * g_461f10))
+			if (!(s <= second_squared * g_havok_box_edge_epsilon))
 			{
 				if (!(s >= second_squared * most))
 				{
@@ -136,13 +136,13 @@ s_havok_box_feature_result c_havok_box_contact_generator::havok_box_find_edge_co
 					{
 						if (first_306f80(dot3_simd_306f80(unit, first_signs)) < 0.0f)
 						{
-							unit = _mm_xor_ps(unit, *(__m128 const *)g_4124a0);
+							unit = _mm_xor_ps(unit, *(__m128 const *)g_havok_vector_sign_mask);
 						}
 						__m128 const distance = dot3_simd_306f80(unit, between);
 						if (!(first_306f80(distance) > tolerance))
 						{
 							feature->first_point = first_corner;
-							feature->normal = _mm_xor_ps(unit, *(__m128 const *)g_4124a0);
+							feature->normal = _mm_xor_ps(unit, *(__m128 const *)g_havok_vector_sign_mask);
 							feature->distance = first_306f80(distance);
 							return s_havok_box_feature_result(true);
 						}

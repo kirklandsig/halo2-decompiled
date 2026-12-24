@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* AI_TRIGGERS_AND_SCENES.CPP: the scenario's named ai triggers (0x30 bytes each at
-   +0x248 of g_4e0350): a lookup by name and the test whether enough of a
+   +0x248 of g_scenario): a lookup by name and the test whether enough of a
    trigger's conditions hold for a squad or squad group (outside functions
-   lane A's ai script query 0x275d10 needs) */
+   ai script query 0x275d10 needs) */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -36,9 +36,9 @@ struct s_scenario_ai_triggers_view
 };
 
 /* the triggers that have fired once (ai.cpp) */
-extern void *g_5044cc;
+extern void *g_ai_trigger_latched_flags;
 
-extern long g_50242c;
+extern long g_ai_script_context_squad;
 long __stdcall hs_start_expression_thread(long arg_0, bool arg_1);
 
 struct s_ai_order_script_reference
@@ -66,14 +66,14 @@ struct s_scenario_ai_order_scripts
 // @retail 0x291740
 void ai_order_start_script(short arg_0, long arg_1)
 {
-	s_scenario_ai_order_scripts *local_0 = (s_scenario_ai_order_scripts *)g_4e0350;
+	s_scenario_ai_order_scripts *local_0 = (s_scenario_ai_order_scripts *)g_scenario;
 	s_ai_order_script_reference *local_1 = &local_0->field_244[arg_0];
 	switch (local_1->field_4c)
 	{
 	case NONE:
 		break;
 	default:
-		g_50242c = arg_1;
+		g_ai_script_context_squad = arg_1;
 		hs_start_expression_thread(local_0->field_1bc[local_1->field_4c].field_24, false);
 		break;
 	}
@@ -152,7 +152,7 @@ real ai_scene_score_candidate(long arg_0, s_ai_scene_role const *arg_1, s_ai_sce
 		}
 local_8:
 		{
-			s_ai_scene_character_options *local_9 = (s_ai_scene_character_options *)g_4e3b44[(*(long *)((byte *)local_2 + 0x54)) & 0xffff].bytes;
+			s_ai_scene_character_options *local_9 = (s_ai_scene_character_options *)g_tag_instances[(*(long *)((byte *)local_2 + 0x54)) & 0xffff].bytes;
 			long local_20 = local_9->field_2c;
 			if (local_20 <= 0)
 				goto local_16;
@@ -252,7 +252,7 @@ struct s_scenario_ai_order_table
 // @retail 0x290cd0
 short ai_order_choose_transition(short index, long squad_index, long squad_group_index, short *ticks, short *value)
 {
-	s_ai_order_transition_list *definition = &((s_scenario_ai_order_table *)g_4e0350)->definitions[index];
+	s_ai_order_transition_list *definition = &((s_scenario_ai_order_table *)g_scenario)->definitions[index];
 	long result = NONE;
 	for (short i = 0; i < definition->count; i++)
 	{
@@ -267,7 +267,7 @@ short ai_order_choose_transition(short index, long squad_index, long squad_group
 			}
 			if (ticks)
 			{
-				*ticks = (short)real_to_long(g_510c54->field_2_3 * group->delay);
+				*ticks = (short)real_to_long(g_game_time_globals->field_2_3 * group->delay);
 			}
 		}
 	}
@@ -278,14 +278,14 @@ short ai_order_choose_transition(short index, long squad_index, long squad_group
 short ai_trigger_find_by_name(char const *name)
 {
 	short result = NONE;
-	s_scenario_ai_triggers_view *scenario = (s_scenario_ai_triggers_view *)g_4e0350;
+	s_scenario_ai_triggers_view *scenario = (s_scenario_ai_triggers_view *)g_scenario;
 
 	if (scenario)
 	{
 		short i;
 		for (i = 0; i < scenario->trigger_count; i++)
 		{
-			s_ai_trigger *trigger = &((s_scenario_ai_triggers_view *)g_4e0350)->triggers[i];
+			s_ai_trigger *trigger = &((s_scenario_ai_triggers_view *)g_scenario)->triggers[i];
 			if (!_strnicmp(trigger->name, name, 0x20))
 			{
 				result = i;
@@ -301,9 +301,9 @@ short ai_trigger_find_by_name(char const *name)
 bool ai_trigger_is_true(short trigger_index, long squad_index, long squad_group_index)
 {
 	bool triggered = false;
-	s_ai_trigger *trigger = &((s_scenario_ai_triggers_view *)g_4e0350)->triggers[trigger_index];
+	s_ai_trigger *trigger = &((s_scenario_ai_triggers_view *)g_scenario)->triggers[trigger_index];
 
-	if ((trigger->flags & 1) && bit_vector_test((dword const *)g_5044cc, trigger_index))
+	if ((trigger->flags & 1) && bit_vector_test((dword const *)g_ai_trigger_latched_flags, trigger_index))
 		triggered = true;
 	if (!triggered)
 	{
@@ -335,13 +335,13 @@ bool ai_trigger_is_true(short trigger_index, long squad_index, long squad_group_
 		{
 			triggered = true;
 			if (trigger->flags & 1)
-				bit_vector_set((dword *)g_5044cc, trigger_index, true);
+				bit_vector_set((dword *)g_ai_trigger_latched_flags, trigger_index, true);
 		}
 	}
 	return triggered;
 }
 
-/* the scenario's scenes (0x18 bytes each at +0x174 of g_4e0350): a name, the
+/* the scenario's scenes (0x18 bytes each at +0x174 of g_scenario): a name, the
    trigger conditions that start one and its roles */
 struct s_ai_scene_condition
 {
@@ -476,7 +476,7 @@ struct s_ai_scene_model
 };
 
 /* the scenes that have started once (ai.cpp) */
-extern void *g_5044d0;
+extern void *g_ai_scene_started_flags;
 
 long ai_index_resolve_actor(long ai_index);
 bool joint_command_script_start(short squad_index, short script_index, long *actor_indices, short count);
@@ -489,7 +489,7 @@ void __stdcall ai_scene_enumerate_assignments(s_ai_scene *scene, s_ai_scene_assi
 bool ai_scene_try_start(long name, short command_script_index, long ai_index, long ai_index2, long ai_index3)
 {
 	bool result = false;
-	s_scenario_ai_scenes_view *scenario = (s_scenario_ai_scenes_view *)g_4e0350;
+	s_scenario_ai_scenes_view *scenario = (s_scenario_ai_scenes_view *)g_scenario;
 	short scene_index;
 
 	for (scene_index = 0; scene_index < scenario->scene_count; scene_index++)
@@ -500,7 +500,7 @@ bool ai_scene_try_start(long name, short command_script_index, long ai_index, lo
 			s_ai_scene_assignment assignments[12];
 			short assignment_count = 0;
 
-			if (!(scene->flags & 1) && (((dword *)g_5044d0)[scene_index >> 5] & (1 << (scene_index & 0x1f))))
+			if (!(scene->flags & 1) && (((dword *)g_ai_scene_started_flags)[scene_index >> 5] & (1 << (scene_index & 0x1f))))
 				goto done;
 
 			if (scene->trigger_count > 0 && scene->triggers->condition_count > 0)
@@ -525,7 +525,7 @@ bool ai_scene_try_start(long name, short command_script_index, long ai_index, lo
 				{
 					long actor_index = ai_index_resolve_actor(ai_index);
 					if (actor_index != NONE)
-						squad_index = ((s_ai_scene_actor *)g_4f55f0->data)[actor_index & 0xffff].squad_index;
+						squad_index = ((s_ai_scene_actor *)g_actors->data)[actor_index & 0xffff].squad_index;
 					break;
 				}
 				}
@@ -579,14 +579,14 @@ bool ai_scene_try_start(long name, short command_script_index, long ai_index, lo
 
 					for (k = 0; k < scene->role_count; k++)
 					{
-						s_ai_scene_actor *actor = &((s_ai_scene_actor *)g_4f55f0->data)[assignment->actor_indices[k] & 0xffff];
+						s_ai_scene_actor *actor = &((s_ai_scene_actor *)g_actors->data)[assignment->actor_indices[k] & 0xffff];
 						s_ai_scene_unit *unit = (s_ai_scene_unit *)object_get(actor->unit_index);
 						short variant_index = assignment->variant_indices[k];
 						long local_dbe893 = assignment->variant_names[k];
 						if (((s_ai_scene_unit_variant *)((byte *)unit + unit->variant_offset))->local_dbe893 != local_dbe893 &&
 							local_dbe893 && variant_index != NONE)
 						{
-							s_ai_scene_model *model = (s_ai_scene_model *)g_4e3b44[*(long *)(g_4e3b44[unit->definition_index & 0xffff].bytes + 0x38) & 0xffff].bytes;
+							s_ai_scene_model *model = (s_ai_scene_model *)g_tag_instances[*(long *)(g_tag_instances[unit->definition_index & 0xffff].bytes + 0x38) & 0xffff].bytes;
 							if (variant_index >= 0 && variant_index < model->variant_count)
 							{
 								s_ai_scene_unit *written_unit = (s_ai_scene_unit *)object_get(actor->unit_index);
@@ -600,7 +600,7 @@ bool ai_scene_try_start(long name, short command_script_index, long ai_index, lo
 					bool started = joint_command_script_start(scene_index, command_script_index, assignment->actor_indices, (short)scene->role_count);
 					result = started;
 					if (started)
-						((dword *)g_5044d0)[scene_index >> 5] |= 1 << (scene_index & 0x1f);
+						((dword *)g_ai_scene_started_flags)[scene_index >> 5] |= 1 << (scene_index & 0x1f);
 				}
 			}
 			goto done;
@@ -637,7 +637,7 @@ bool ai_trigger_has_players_inside(short trigger_volume_index, bool all_players)
 {
 	bool result = false;
 	s_record_pool_iterator iterator;
-	iterator.data = g_4e8c24;
+	iterator.data = g_player_records;
 	iterator.index = NONE;
 	s_ai_trigger_player *player;
 	while ((player = (s_ai_trigger_player *)data_iterator_next_inlined(&iterator)) != NULL)
@@ -645,7 +645,7 @@ bool ai_trigger_has_players_inside(short trigger_volume_index, bool all_players)
 		bool inside = false;
 		if (player->object_index != NONE)
 		{
-			if (trigger_volume_contains_point(trigger_volume_index, &((s_ai_trigger_object_header *)g_4e0300->data)[player->object_index & 0xffff].object->position))
+			if (trigger_volume_contains_point(trigger_volume_index, &((s_ai_trigger_object_header *)g_object_headers->data)[player->object_index & 0xffff].object->position))
 				inside = true;
 		}
 		if (all_players)
@@ -707,7 +707,7 @@ bool ai_squad_condition_is_met(s_ai_trigger_condition *arg_0, long arg_2, bool *
 		arg_2 = local_0->field_2;
 	else if (local_0->field_4 != NONE)
 		return ai_group_condition_is_met(arg_0, NONE, arg_1);
-	s_ai_trigger_squad_state *local_2 = arg_2 != NONE ? (s_ai_trigger_squad_state *)(g_51e9d8->data + (arg_2 & 0xffff) * 0x98) : NULL;
+	s_ai_trigger_squad_state *local_2 = arg_2 != NONE ? (s_ai_trigger_squad_state *)(g_squads->data + (arg_2 & 0xffff) * 0x98) : NULL;
 	switch (local_0->field_0)
 	{
 	case 0: case 1: case 2: case 3: case 4: case 6:
@@ -749,7 +749,7 @@ bool ai_squad_condition_is_met(s_ai_trigger_condition *arg_0, long arg_2, bool *
 			local_1 = false;
 		break;
 	case 5:
-		if (local_2 && g_510c54->game_time > local_2->field_2c + local_0->field_6)
+		if (local_2 && g_game_time_globals->game_time > local_2->field_2c + local_0->field_6)
 			local_1 = true;
 		else
 			local_1 = false;
@@ -759,8 +759,8 @@ bool ai_squad_condition_is_met(s_ai_trigger_condition *arg_0, long arg_2, bool *
 	case 7:
 		if (local_2 && local_0->field_30 != NONE)
 		{
-			s_ai_trigger_script_entry *local_3 = &((s_scenario_ai_order_scripts *)g_4e0350)->field_1bc[local_0->field_30];
-			g_50242c = arg_2 & 0xffff;
+			s_ai_trigger_script_entry *local_3 = &((s_scenario_ai_order_scripts *)g_scenario)->field_1bc[local_0->field_30];
+			g_ai_script_context_squad = arg_2 & 0xffff;
 			long local_4 = hs_evaluate_expression_immediately(local_3->field_24);
 			local_1 = *(bool *)&local_4;
 		}
@@ -770,8 +770,8 @@ bool ai_squad_condition_is_met(s_ai_trigger_condition *arg_0, long arg_2, bool *
 	case 8:
 		if (local_2 && local_0->field_30 != NONE)
 		{
-			s_ai_trigger_script_entry *local_3 = &((s_scenario_ai_order_scripts *)g_4e0350)->field_1bc[local_0->field_30];
-			g_50242c = arg_2 & 0xffff;
+			s_ai_trigger_script_entry *local_3 = &((s_scenario_ai_order_scripts *)g_scenario)->field_1bc[local_0->field_30];
+			g_ai_script_context_squad = arg_2 & 0xffff;
 			long local_4 = hs_evaluate_expression_immediately(local_3->field_24);
 			local_1 = !*(bool *)&local_4;
 		}
@@ -825,7 +825,7 @@ bool ai_squad_condition_is_met(s_ai_trigger_condition *arg_0, long arg_2, bool *
 	case 19:
 	{
 		long local_5;
-		if (g_4f55d0->unknown36c == NONE || (local_5 = g_510c54->game_time, local_5 - g_4f55d0->unknown36c > game_time_seconds_to_ticks(local_0->field_8)))
+		if (g_ai_shared_state->unknown36c == NONE || (local_5 = g_game_time_globals->game_time, local_5 - g_ai_shared_state->unknown36c > game_time_seconds_to_ticks(local_0->field_8)))
 			local_1 = true;
 		else
 			local_1 = false;
@@ -890,13 +890,13 @@ bool __stdcall ai_group_condition_is_met(s_ai_trigger_condition *arg_0, long arg
 	case 2: local_0 = local_3->field_30 >= local_1->field_8; break;
 	case 3: local_0 = local_3->field_30 <= local_1->field_8; break;
 	case 4: local_0 = local_3->field_28; break;
-	case 5: local_0 = g_510c54->game_time > local_3->field_18 + local_1->field_6; break;
+	case 5: local_0 = g_game_time_globals->game_time > local_3->field_18 + local_1->field_6; break;
 	case 6: break;
 	case 7:
 		if (local_1->field_30 != NONE)
 		{
-			s_ai_trigger_script_entry *local_12 = &((s_scenario_ai_order_scripts *)g_4e0350)->field_1bc[local_1->field_30];
-			g_50242c = (local_2 & 0xffff) | 0x40000000;
+			s_ai_trigger_script_entry *local_12 = &((s_scenario_ai_order_scripts *)g_scenario)->field_1bc[local_1->field_30];
+			g_ai_script_context_squad = (local_2 & 0xffff) | 0x40000000;
 			long local_5 = hs_evaluate_expression_immediately(local_12->field_24);
 			local_0 = *(bool *)&local_5;
 		}
@@ -906,8 +906,8 @@ bool __stdcall ai_group_condition_is_met(s_ai_trigger_condition *arg_0, long arg
 	case 8:
 		if (local_1->field_30 != NONE)
 		{
-			s_ai_trigger_script_entry *local_12 = &((s_scenario_ai_order_scripts *)g_4e0350)->field_1bc[local_1->field_30];
-			g_50242c = (local_2 & 0xffff) | 0x40000000;
+			s_ai_trigger_script_entry *local_12 = &((s_scenario_ai_order_scripts *)g_scenario)->field_1bc[local_1->field_30];
+			g_ai_script_context_squad = (local_2 & 0xffff) | 0x40000000;
 			long local_6 = hs_evaluate_expression_immediately(local_12->field_24);
 			local_0 = !*(bool *)&local_6;
 		}
@@ -960,7 +960,7 @@ bool __stdcall ai_group_condition_is_met(s_ai_trigger_condition *arg_0, long arg
 	case 19:
 	{
 		long local_13;
-		local_0 = g_4f55d0->unknown36c == NONE || (local_13 = g_510c54->game_time, local_13 - g_4f55d0->unknown36c > game_time_seconds_to_ticks(local_1->field_8));
+		local_0 = g_ai_shared_state->unknown36c == NONE || (local_13 = g_game_time_globals->game_time, local_13 - g_ai_shared_state->unknown36c > game_time_seconds_to_ticks(local_1->field_8));
 		break;
 	}
 	case 20: local_0 = checkpoint_can_save(); break;

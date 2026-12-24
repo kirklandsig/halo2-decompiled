@@ -1,4 +1,4 @@
-/* NETWORK_VOICE.H: the voice chat of the game (lane D): the XHV callback
+/* NETWORK_VOICE.H: the voice chat of the game: the XHV callback
    object (0x476fc8, vtable 0x45095c) and the voice globals (0x4c9878) */
 
 #ifndef NETWORK_VOICE_H
@@ -49,9 +49,9 @@ struct s_voice_effects
 };
 
 /* sound_effects_image.cpp */
-extern s_voice_effects *g_510c90;
+extern s_voice_effects *g_sound_effects_image;
 
-extern c_voice_xhv g_476fc8;
-extern XHV_PROCESSING_MODE g_52731c[4];
+extern c_voice_xhv g_voice_xhv;
+extern XHV_PROCESSING_MODE g_voice_processing_mode_table[4];
 
 #endif

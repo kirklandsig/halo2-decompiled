@@ -1,7 +1,7 @@
 // @flags /O1 /Oi /arch:SSE /Gr
 /* SESSION_LOBBY.CPP: the menus' view of the network session: the network
    state the interface shows, the session members and the session queries
-   (lane H) */
+   */
 
 #include "base_definitions.h"
 #include "data_array.h"
@@ -50,7 +50,7 @@ long player_slot_iterate_next(long value);
 
 bool network_session_get_membership(c_network_game_session *session, long *value4c, long *host_member_index, long *local_member_index, long *value50, long *member_count, s_session_member **members, long *player_count, dword *player_mask, s_network_session_player **players);
 
-extern bool g_4d8ba0; /* link_connection.cpp */
+extern bool g_network_subsystems_running; /* link_connection.cpp */
 
 bool network_session_interface_set_value49a1(const byte *value);
 bool network_session_interface_set_value498c(long value);
@@ -308,7 +308,7 @@ bool session_lobby_can_join_friend(void)
 {
 	bool result = false;
 
-	if (g_4d8ba0)
+	if (g_network_subsystems_running)
 	{
 		long mode = network_session_manager_current_state();
 
@@ -326,7 +326,7 @@ long session_lobby_get_menu_state(void)
 {
 	long result = 0;
 
-	if (g_4d8ba0)
+	if (g_network_subsystems_running)
 	{
 		switch (network_session_manager_current_state())
 		{
@@ -398,7 +398,7 @@ void session_refresh_recent_players(void)
 		&& network_session_get_membership(session, &member_value, &host_member_index, NULL, NULL, NULL, NULL, NULL, &player_mask, &players)
 		&& network_session_interface_get_id(&id, NULL))
 	{
-		if (!g_4ee4c4.field_1_2 || memcmp(&id, g_4ee4c4.session_id, sizeof(id)) != 0 || member_value != g_4ee4c4.membership_value)
+		if (!g_session_lobby_state.field_1_2 || memcmp(&id, g_session_lobby_state.session_id, sizeof(id)) != 0 || member_value != g_session_lobby_state.membership_value)
 		{
 			long index;
 
@@ -412,13 +412,13 @@ void session_refresh_recent_players(void)
 				}
 			}
 		}
-		g_4ee4c4.field_1_2 = true;
-		g_4ee4c4.membership_value = member_value;
-		memcpy(g_4ee4c4.session_id, &id, sizeof(id));
+		g_session_lobby_state.field_1_2 = true;
+		g_session_lobby_state.membership_value = member_value;
+		memcpy(g_session_lobby_state.session_id, &id, sizeof(id));
 	}
 	else
 	{
-		g_4ee4c4.field_1_2 = false;
+		g_session_lobby_state.field_1_2 = false;
 	}
 }
 // Counts the local controllers with a signed-in player.
@@ -430,7 +430,7 @@ long session_count_signed_in_controllers(void)
 
 	for (index = 0; index != NONE; index = player_slot_iterate_next(index))
 	{
-		if (TEST_FIELD_BIT(g_54e8e0[index].flag4))
+		if (TEST_FIELD_BIT(g_player_slots[index].flag4))
 		{
 			count++;
 		}
@@ -446,7 +446,7 @@ struct s_presence_scenario_view
 };
 
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern dword g_54d5b8;
+extern dword g_window_manager_time_ms;
 #endif
 bool network_session_manager_session_unready(void);
 long session_lobby_get_privacy(void);
@@ -475,7 +475,7 @@ void session_update_controller_presence(void)
 	long players;
 	long mode;
 	long index;
-	s_presence_scenario_view *scenario = (s_presence_scenario_view *)g_4e0350;
+	s_presence_scenario_view *scenario = (s_presence_scenario_view *)g_scenario;
 
 	if (scenario)
 	{
@@ -501,12 +501,12 @@ void session_update_controller_presence(void)
 	{
 		state = 1;
 	}
-	if (state != g_4ee4c4.presence_state)
+	if (state != g_session_lobby_state.presence_state)
 	{
-		g_4ee4c4.presence_state = state;
-		g_4ee4c4.presence_start_time = g_54d5b8;
+		g_session_lobby_state.presence_state = state;
+		g_session_lobby_state.presence_start_time = g_window_manager_time_ms;
 	}
-	minutes = (g_54d5b8 - g_4ee4c4.presence_start_time) / 60000;
+	minutes = (g_window_manager_time_ms - g_session_lobby_state.presence_start_time) / 60000;
 	if (network_session_manager_session_unready())
 	{
 		players = session_lobby_get_privacy() + 1;
@@ -534,9 +534,9 @@ void session_update_controller_presence(void)
 	{
 		player_slot_set_presence(index, state, mode, players, (short)minutes, 0);
 	}
-	g_4ee4c4.unknown16 = 0;
-	g_4ee4c4.presence_state = state;
-	g_4ee4c4.presence_minutes = (short)minutes;
+	g_session_lobby_state.unknown16 = 0;
+	g_session_lobby_state.presence_state = state;
+	g_session_lobby_state.presence_minutes = (short)minutes;
 }
 
 // Counts the party players on this machine.
@@ -882,7 +882,7 @@ bool session_party_can_boot_player(void)
 {
 	bool result = false;
 
-	if (g_4d8ba0 && network_session_manager_is_leader())
+	if (g_network_subsystems_running && network_session_manager_is_leader())
 	{
 		switch ((long)network_session_manager_current_state())
 		{
@@ -943,7 +943,7 @@ bool session_party_transfer_leadership(long player_index)
 /* the voice/peer list (unknown_0b35e0.cpp) and its state */
 #include "session_search_results.h"
 
-s_peer_list_globals g_4ee4c4;
+s_peer_list_globals g_session_lobby_state;
 
 /* the user interface's allocator (user_interface_allocator.cpp) */
 class c_user_interface_allocator : public c_data_allocator
@@ -953,7 +953,7 @@ public:
 	virtual void deallocate(void *block);
 };
 
-extern c_user_interface_allocator g_47d92c;
+extern c_user_interface_allocator g_ui_pool_allocator;
 
 /* session_search_lists.cpp */
 bool session_search_open(long count, c_data_allocator *allocator, bool flag);
@@ -964,17 +964,17 @@ void session_search_set_running(bool start);
 // @retail 0x199b33
 void session_search_menu_open(bool flag)
 {
-	g_4ee4c4.active = session_search_open(0x20, &g_47d92c, flag);
+	g_session_lobby_state.active = session_search_open(0x20, &g_ui_pool_allocator, flag);
 }
 
 // Closes the session search if the menu has it open.
 // @retail 0x199b45
 void session_search_menu_close(void)
 {
-	if (g_4ee4c4.active)
+	if (g_session_lobby_state.active)
 	{
 		session_search_close();
-		g_4ee4c4.active = false;
+		g_session_lobby_state.active = false;
 	}
 }
 
@@ -982,7 +982,7 @@ void session_search_menu_close(void)
 // @retail 0x199b5b
 void session_search_menu_set_running(bool start)
 {
-	if (g_4ee4c4.active)
+	if (g_session_lobby_state.active)
 		session_search_set_running(start);
 }
 
@@ -992,11 +992,11 @@ long session_search_menu_next(long start)
 {
 	long result = NONE;
 
-	if (g_4ee4c4.active)
+	if (g_session_lobby_state.active)
 	{
 		long index;
 
-		for (index = start != NONE ? start + 1 : 0; index < g_4d8f14; index++)
+		for (index = start != NONE ? start + 1 : 0; index < g_session_search_globals.entry_count; index++)
 		{
 			if (session_search_results_get(index))
 			{
@@ -1014,7 +1014,7 @@ bool session_search_menu_has_result(long index)
 {
 	bool result = false;
 
-	if (g_4ee4c4.active && session_search_results_get(index))
+	if (g_session_lobby_state.active && session_search_results_get(index))
 	{
 		result = true;
 	}
@@ -1027,7 +1027,7 @@ byte *session_search_menu_get_description(long index)
 {
 	byte *result = NULL;
 
-	if (g_4ee4c4.active)
+	if (g_session_lobby_state.active)
 	{
 		byte *entry = (byte *)session_search_results_get(index);
 		if (entry)
@@ -1053,7 +1053,7 @@ bool session_lobby_set_names(const word *machine_name, const word *session_name)
 {
 	bool result = false;
 
-	if (g_4d8ba0)
+	if (g_network_subsystems_running)
 	{
 		word machine[16];
 		word session[32];
@@ -1282,7 +1282,7 @@ void session_record_connection_probe(const byte *data, long value)
 }
 
 /* the menu mode remembered for the next session change, NONE when none */
-long g_47ff90 = NONE;
+long g_session_lobby_pending_mode = NONE;
 
 word player_slots_signed_in_mask(void);
 bool simulation_is_halted();
@@ -1302,7 +1302,7 @@ c_ui_screen *__stdcall signin_screen_load_campaign(s_screen_parameters *paramete
 c_ui_screen *__stdcall signin_screen_load_split_screen(s_screen_parameters *parameters);
 c_ui_screen *__stdcall network_squad_browser_screen_load_system_link(s_screen_parameters *parameters);
 c_ui_screen *__stdcall xbox_live_menu_screen_load(s_screen_parameters *parameters);
-extern bool g_4ed39d;
+extern bool g_main_map_change_pending;
 
 /* reacts to a change of the network session: remembers the menu mode while
    the change is pending, then shows the dialog or the menu that follows it.
@@ -1319,20 +1319,20 @@ void session_lobby_on_state_change(long change, long pending, long error)
 
 		if (mode != NONE)
 		{
-			g_47ff90 = mode;
+			g_session_lobby_pending_mode = mode;
 		}
 	}
-	else if (!g_4ed39d)
+	else if (!g_main_map_change_pending)
 	{
 		word user_flags = player_slots_signed_in_mask();
-		long mode = g_47ff90;
+		long mode = g_session_lobby_pending_mode;
 		bool show_game_menu = false;
 		bool show_lobby = false;
 		bool show_main_menu = false;
 		s_screen_parameters parameters;
 		screen_load_proc load;
 
-		g_47ff90 = NONE;
+		g_session_lobby_pending_mode = NONE;
 		parameters.field_c = 0;
 		switch (change)
 		{
@@ -1435,7 +1435,7 @@ void session_lobby_on_state_change(long change, long pending, long error)
 			{
 				return;
 			}
-			if (g_4ee4c4.unknown1c)
+			if (g_session_lobby_state.unknown1c)
 			{
 				main_menu_request(0);
 				return;
@@ -1443,10 +1443,10 @@ void session_lobby_on_state_change(long change, long pending, long error)
 			bool choice = false;
 			dialog_choice_callback first_chosen = dialog_callback_return_to_main_menu;
 			dialog_choice_callback second_chosen = 0;
-			if (g_4ee4c4.session_booted)
+			if (g_session_lobby_state.session_booted)
 			{
 				dialog_id = 0xb9;
-				g_4ee4c4.session_booted = false;
+				g_session_lobby_state.session_booted = false;
 			}
 			else
 			{
@@ -1532,7 +1532,7 @@ long session_lobby_classify_screen(long screen_id)
 {
 	long result = 0;
 
-	if (game_loop_running() && g_4e6948->state != 3)
+	if (game_loop_running() && g_current_game_options->state != 3)
 	{
 		result = 4;
 	}
@@ -1624,7 +1624,7 @@ void session_lobby_sync_menu(long screen_id, long menu, long state)
 	}
 	else if (!state || state == menu)
 	{
-		if (screen_id != 9 && screen_id != 0x1e && game_loop_running() && g_4e6948->state == 3 && !player_slot_count_active())
+		if (screen_id != 9 && screen_id != 0x1e && game_loop_running() && g_current_game_options->state == 3 && !player_slot_count_active())
 		{
 			main_menu_request(0);
 		}
@@ -1801,11 +1801,11 @@ void session_lobby_restore_custom_game(void)
 // @retail 0x199a57
 void session_lobby_reset_settings(void)
 {
-	g_54e7bc = NONE;
-	g_54e7c0 = NONE;
-	g_54e7c4 = NONE;
-	g_54e7c8 = 0;
-	g_54e7b8 = false;
+	g_window_manager_variant_index = NONE;
+	g_window_manager_campaign_id = NONE;
+	g_window_manager_campaign_map_id = NONE;
+	g_window_manager_campaign_difficulty = 0;
+	g_window_manager_has_variant = false;
 	if (network_session_manager_is_leader())
 	{
 		session_lobby_set_variant(NULL);
@@ -1817,7 +1817,7 @@ void session_lobby_reset_settings(void)
 // @retail 0x199cfc
 long session_join_get_result(void)
 {
-	switch (g_527330.state_joining.unknown104)
+	switch (g_session_lifecycle_state.state_joining.unknown104)
 	{
 	case 0:
 		return 0;
@@ -2115,7 +2115,7 @@ bool session_lobby_advance_countdown(long controller, long countdown, long minim
 {
 	bool result = false;
 	long state = session_lobby_get_status(NULL);
-	long user = ((s_countdown_controller_view *)g_54e8e0)[controller].session_user;
+	long user = ((s_countdown_controller_view *)g_player_slots)[controller].session_user;
 
 	if (user != NONE)
 	{
@@ -2145,7 +2145,7 @@ bool session_lobby_advance_countdown(long controller, long countdown, long minim
 bool session_lobby_interrupt_countdown(long controller, long value)
 {
 	bool result = false;
-	long user = ((s_countdown_controller_view *)g_54e8e0)[controller].session_user;
+	long user = ((s_countdown_controller_view *)g_player_slots)[controller].session_user;
 
 	if (user != NONE && network_session_interface_get_value_49ac() != NONE)
 	{
@@ -2198,7 +2198,7 @@ bool session_lobby_is_starting(void)
 	long state = session_lobby_get_status(NULL);
 	bool result = false;
 
-	if (g_4d8ba0)
+	if (g_network_subsystems_running)
 	{
 		mode = network_session_manager_current_state();
 	}
@@ -2397,7 +2397,7 @@ bool network_session_manager_set_mode(void);
 void session_lobby_reset_tracking(void)
 {
 	network_session_manager_check_joining_leader();
-	memset(&g_4ee4c4, 0, sizeof(g_4ee4c4));
+	memset(&g_session_lobby_state, 0, sizeof(g_session_lobby_state));
 }
 
 void session_refresh_recent_players(void);
@@ -2423,7 +2423,7 @@ long player_slots_get_campaign_level(void);
 s_record_pool *level_get_campaign_list();
 void window_manager_set_campaign_difficulty(long value);
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-bool g_54e7cc;
+bool g_campaign_resume_requested;
 #endif
 
 /* picks the campaign map to play: the signed in profile's, at least the
@@ -2431,7 +2431,7 @@ bool g_54e7cc;
 // @retail 0x199a92
 void session_lobby_select_campaign(void)
 {
-	g_54e7c0 = 1;
+	g_window_manager_campaign_id = 1;
 	if (level_get_campaign_list())
 	{
 		long map_id = player_slots_get_campaign_level();
@@ -2444,9 +2444,9 @@ void session_lobby_select_campaign(void)
 		level = level_find_campaign_scenario(1, map_id);
 		if (level)
 		{
-			g_54e7c4 = level->key1;
-			window_manager_set_campaign_difficulty(g_54e7c8);
-			g_54e7cc = false;
+			g_window_manager_campaign_map_id = level->key1;
+			window_manager_set_campaign_difficulty(g_window_manager_campaign_difficulty);
+			g_campaign_resume_requested = false;
 			if (network_session_manager_is_leader())
 			{
 				session_lobby_set_map(1, level->key1);

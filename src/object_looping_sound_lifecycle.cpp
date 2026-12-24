@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* OBJECT_LOOPING_SOUND_LIFECYCLE.CPP: the object looping sounds: the data array g_4ed28c
+/* OBJECT_LOOPING_SOUND_LIFECYCLE.CPP: the object looping sounds: the data array g_object_looping_sounds
    ("object looping sounds", 0x400 elements of 0x18 bytes) and the state
-   g_4ed288 (0x244 bytes); the lifecycle callbacks of entry 46, the sound
+   g_object_looping_sound_globals (0x244 bytes); the lifecycle callbacks of entry 46, the sound
    class gains they reset, and the looping sound callbacks of the sound
    source tables */
 
@@ -16,7 +16,7 @@
 struct s_object;
 class c_engine_peer;
 
-extern s_record_pool *g_4e637c;
+extern s_record_pool *g_sound_sources;
 
 struct s_looping_sound_source
 {
@@ -56,20 +56,20 @@ static __forceinline short real_to_short(real value)
 // @retail 0x1887d0
 void object_looping_sounds_initialize(void)
 {
-	g_4ed28c = data_new_inlined("object looping sounds", 0x400, 0x18, 0, g_510c2c);
-	g_4ed288 = (s_looping_sound_globals *)game_state_reserve_block("object looping sounds", NULL, sizeof(s_looping_sound_globals));
+	g_object_looping_sounds = data_new_inlined("object looping sounds", 0x400, 0x18, 0, g_game_state_allocator);
+	g_object_looping_sound_globals = (s_looping_sound_globals *)game_state_reserve_block("object looping sounds", NULL, sizeof(s_looping_sound_globals));
 }
 
 // @retail 0x188870
 void object_looping_sounds_initialize_for_new_map(void)
 {
-	s_record_pool *data = g_4ed28c;
+	s_record_pool *data = g_object_looping_sounds;
 
 	if (data)
 	{
 		data_make_valid_inlined(data);
 
-		s_looping_sound_globals *globals = g_4ed288;
+		s_looping_sound_globals *globals = g_object_looping_sound_globals;
 		memset(globals->indices, 0xff, sizeof(globals->indices));
 		globals->value20 = 0;
 		globals->value24 = 0;
@@ -95,40 +95,40 @@ void object_looping_sounds_initialize_for_new_map(void)
 // @retail 0x188940
 void object_looping_sounds_dispose_from_old_map(void)
 {
-	s_record_pool *data = g_4ed28c;
+	s_record_pool *data = g_object_looping_sounds;
 
 	if (data && data->valid)
 	{
 		object_looping_sounds_before_load(0);
 		data->valid = false;
-		g_4ed288->value20 = 0;
-		g_4ed288->value24 = 0;
+		g_object_looping_sound_globals->value20 = 0;
+		g_object_looping_sound_globals->value24 = 0;
 	}
 }
 
 // @retail 0x188980
 void object_looping_sounds_initialize_for_new_structure_bsp(void)
 {
-	if (g_4ed288)
+	if (g_object_looping_sound_globals)
 	{
 		sound_listener_update_environments(0.0f);
 
 		short scale = real_to_short(0.0f);
 		for (long i = 0; i < 0x80; i++)
 		{
-			g_4ed288->scales[i] = scale;
+			g_object_looping_sound_globals->scales[i] = scale;
 		}
 	}
 }
 
 PRIVATE real const volatile g_45dc5c = 0.2f;
-extern real const g_45dbc0;
+extern real const g_math_real_one;
 
 // Fades sound classes over one second at game end, keeping three ambient classes at 20 percent gain.
 // @retail 0x188cd0
 void sound_classes_fade_on_finish(void)
 {
-	if (g_55e4d0[g_4e9ae8->engine_index])
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 	{
 		long local_0 = sound_gain_to_decibels(0.0f);
 		long const &value = local_0;
@@ -148,15 +148,15 @@ extern "C" void _ReadWriteBarrier(void);
 // @retail 0x188d60
 void sound_classes_fade_in_map(void)
 {
-	if (g_55e4d0[g_4e9ae8->engine_index])
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 	{
 		long local_0 = sound_gain_to_decibels(0.0f);
 		long const &value = local_0;
 		sound_classes_fade_by_name("", value, 0.0f);
-		local_0 = sound_gain_to_decibels(g_45dbc0);
+		local_0 = sound_gain_to_decibels(g_math_real_one);
 		_ReadWriteBarrier();
 		sound_classes_fade_by_name("", local_0, 2.0f);
-		local_0 = sound_gain_to_decibels(g_45dbc0);
+		local_0 = sound_gain_to_decibels(g_math_real_one);
 		sound_classes_fade_by_name("scripted_dialog_player", local_0, 0.0f);
 	}
 }
@@ -177,7 +177,7 @@ inline short sound_pack_source_angle(real angle)
 // @retail 0x18cac0
 real sound_portal_get_obstruction(long index)
 {
-	long scale = g_4ed288->scales[index];
+	long scale = g_object_looping_sound_globals->scales[index];
 
 	if (scale == 0)
 	{

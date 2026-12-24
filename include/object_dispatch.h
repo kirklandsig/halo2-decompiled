@@ -1,4 +1,4 @@
-/* OBJECT_DISPATCH.H: the object type definitions (g_468630, one per object type)
+/* OBJECT_DISPATCH.H: the object type definitions (g_object_type_definition_table, one per object type)
    and the views of an object's header and datum that the per-type event
    dispatch (object_dispatch.cpp, object_dispatch_sse.cpp), the object list
    (object_list.cpp) and the scenery animation (scenery_animation.cpp) read */
@@ -11,7 +11,7 @@
 #include "object_tag_definitions.h"
 #include <stddef.h>
 
-/* the object types, in the order of g_468630 (each definition's name is a
+/* the object types, in the order of g_object_type_definition_table (each definition's name is a
    retail string) */
 enum e_object_kind
 {
@@ -126,7 +126,7 @@ typedef char assert_object_common_datum_type[(offsetof(s_object_common_datum, ty
 typedef char assert_object_common_datum_platform[(offsetof(s_object_common_datum, platform_index) == 0xb8) ? 1 : -1];
 typedef char assert_object_common_datum_size[(sizeof(s_object_common_datum) == 0x12c) ? 1 : -1];
 
-/* an element of the object header data (g_4e0300) */
+/* an element of the object header data (g_object_headers) */
 struct s_object_header_datum
 {
 	short identifier;
@@ -137,7 +137,9 @@ struct s_object_header_datum
 };
 typedef char assert_object_header_datum_size[(sizeof(s_object_header_datum) == 0xc) ? 1 : -1];
 
-#define OBJECT_DATUM_GET(object_index) (((s_object_header_datum *)g_4e0300->data)[(object_index) & 0xffff].object)
-#define OBJECT_TYPE_DEFINITION_FOR(object_index) (g_468630[OBJECT_DATUM_GET(object_index)->type])
+// The low half of the index selects the header that points to the object.
+#define OBJECT_DATUM_GET(object_index) (((s_object_header_datum *)g_object_headers->data)[(object_index) & 0xffff].object)
+// Look up the dispatch table for this object's type.
+#define OBJECT_TYPE_DEFINITION_FOR(object_index) (g_object_type_definition_table[OBJECT_DATUM_GET(object_index)->type])
 
 #endif

@@ -6,7 +6,7 @@
 #include "havok_memory_pools.h"
 
 /* Havok's fixed buffer in physical memory (havok_memory_pools.cpp makes it) */
-c_havok_fixed_memory *g_4798a0;
+c_havok_fixed_memory *g_havok_physical_pool;
 
 /* the bytes in use: the allocation table (8 bytes an entry) grows down from
    the end of the buffer, and each entry's second word is its size */
@@ -35,8 +35,8 @@ long havok_overflow_bytes_used(void)
 {
 	long a = 0;
 
-	if (g_47989c)
-		a = list_total(g_47989c);
+	if (g_havok_scratch_pool)
+		a = list_total(g_havok_scratch_pool);
 
-	return (g_4798a0 ? list_total(g_4798a0) : 0) + a;
+	return (g_havok_physical_pool ? list_total(g_havok_physical_pool) : 0) + a;
 }

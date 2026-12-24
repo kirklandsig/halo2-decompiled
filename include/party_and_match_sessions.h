@@ -1,5 +1,5 @@
 /* PARTY_AND_MATCH_SESSIONS.H: the session manager's owner (0x527334) and its
-   states as the manager's functions see them (lane D) */
+   states as the manager's functions see them */
 
 #ifndef PARTY_AND_MATCH_SESSIONS_H
 #define PARTY_AND_MATCH_SESSIONS_H
@@ -174,7 +174,7 @@ struct s_session_states
 	s_session_states();
 };
 
-extern s_session_states g_527330;
+extern s_session_states g_session_lifecycle_state;
 
 /* sets up a state of the owner */
 inline void session_state_initialize(s_session_state_view *state, s_session_owner_view *owner, long index, bool unknown0d, bool skip_cleanup)

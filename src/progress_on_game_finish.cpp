@@ -20,7 +20,7 @@ void campaign_advance_to_next_map(void);
 
 static __forceinline bool game_loop_state_is(long state)
 {
-	return g_4e6948->state == state;
+	return g_current_game_options->state == state;
 }
 
 /* the profile key kind after this one, or NONE after the last (2) */
@@ -38,7 +38,7 @@ static __forceinline long game_finish_progress_kind_next(long kind)
 // @retail 0x1388e0
 void game_finish(void)
 {
-	s_game_options_view *options = g_4e6948;
+	s_game_options_view *options = g_current_game_options;
 	if (options && options->flag1120)
 	{
 		if (options->state == _game_state_campaign)

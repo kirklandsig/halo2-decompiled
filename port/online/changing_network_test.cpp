@@ -53,8 +53,8 @@ static const char *dotted(const void *bytes)
 /* ---- the game's transport, as far as the link goes ---- */
 
 static bool started;                 /* g_transport_globals.started */
-static bool own_known;               /* g_4cf791 */
-static XNADDR own_kept;              /* g_4cf793 */
+static bool own_known;               /* g_transport_title_address_resolved */
+static XNADDR own_kept;              /* g_transport_title_xnet_address */
 static int starts, stops;
 static long endpoints[4] = { -1, -1, -1, -1 };
 static const WORD endpoint_ports[4] = { 1000, 1005, 1006, 1001 };   /* in the order the game reads them */

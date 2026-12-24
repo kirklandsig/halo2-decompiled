@@ -13,7 +13,7 @@ struct s_biped_platform_header
 bool biped_has_stable_support(long unit_index)
 {
     byte *unit =
-        ((s_biped_platform_header *)g_4e0300->data)[unit_index & 0xffff].unit;
+        ((s_biped_platform_header *)g_object_headers->data)[unit_index & 0xffff].unit;
 
     long weapon_index = *(long *)(unit + 0x3e8);
     bool result = false;

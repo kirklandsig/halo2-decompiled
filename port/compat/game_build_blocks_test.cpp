@@ -67,12 +67,12 @@ void ascii_string_to_unicode(const char *source, word *, long maximum_count)
 }
 
 /* the window manager as plain memory, so that its constructor need not run */
-char port_window_manager[sizeof(c_window_manager)] __asm__("?g_54d598@@3Vc_window_manager@@A");
+char port_window_manager[sizeof(c_window_manager)] __asm__("?g_window_manager@@3Vc_window_manager@@A");
 
 static void port_test(void)
 {
 	word buffer[k_parse_buffer_length];
-	char const *owner = (char const *)&g_54d598;
+	char const *owner = (char const *)&g_window_manager;
 
 	parse_live_ui_driver_gamertag(0xe420, buffer);
 	printf("the name is read at %p; the window manager's object starts at %p\n", port_name, owner);
@@ -82,7 +82,7 @@ static void port_test(void)
 
 #elif PORT_BLOCK_TEST <= 4
 /* the game's allocator, made up: blocks full of 0xcd, each remembered with the size and the tag it was asked for */
-c_allocator *g_480118;
+c_allocator *g_havok_memory_allocator;
 
 struct s_port_block
 {
@@ -172,18 +172,18 @@ static void port_test(void)
 
 #elif PORT_BLOCK_TEST == 5
 /* one actor whose script runs a behaviour of type 0x2b, one of those that write to the slot they are handed */
-s_slot_handler *g_46eeb8[k_slot_type_count];
-long g_46f348 = 1;
-dword g_4ee4ec, g_557c40[5];
-short g_46fbe4 = -1, g_46fbe8 = -2;
-s_record_pool *g_4f55f0;
+s_slot_handler *g_actor_behavior_handler_table[k_slot_type_count];
+long g_actor_behavior_decision_stamp = 1;
+dword g_actor_behavior_state_mask, g_actor_behavior_allowed_types[5];
+short g_actor_behavior_result_none = -1, g_actor_behavior_result_continue = -2;
+s_record_pool *g_actors;
 static long port_actor[sizeof(s_actor_view) / sizeof(long)];
 static long port_argument;
 
 static short __stdcall port_evaluate(long, s_slot *, long argument)
 {
 	port_argument = argument;
-	return g_46fbe8;
+	return g_actor_behavior_result_continue;
 }
 
 static void port_test(void)
@@ -194,11 +194,11 @@ static void port_test(void)
 	unsigned long seed = 267;
 	int wrong = 0;
 
-	g_4f55f0 = &pool;
+	g_actors = &pool;
 	pool.data = (byte *)actor;
 	handler.evaluate_argument = port_evaluate;
-	g_46eeb8[0x2b] = &handler;
-	g_557c40[0x2b >> 5] = 0xffffffff;
+	g_actor_behavior_handler_table[0x2b] = &handler;
+	g_actor_behavior_allowed_types[0x2b >> 5] = 0xffffffff;
 	actor->slots[1].type = 0x2b;
 	((s_command_script_behavior_state *)&actor->slots[0])->child_active = true;
 	for (int i = 0; i < 100000; i++)
@@ -207,7 +207,7 @@ static void port_test(void)
 		long slot = (long)(i == 0 ? 0 : i == 1 ? 0xffffff00 : seed);
 
 		port_argument = ~slot;
-		wrong += actor_behavior_command_script_choose(0, 0, slot) != g_46fbe8 || port_argument != slot;
+		wrong += actor_behavior_command_script_choose(0, 0, slot) != g_actor_behavior_result_continue || port_argument != slot;
 	}
 	printf("%d of 100000 slots arrive as another value\n", wrong);
 	port_check(!wrong, "the behaviour below gets the slot it is to fill in");
@@ -215,7 +215,7 @@ static void port_test(void)
 
 #elif PORT_BLOCK_TEST == 6
 static unsigned char port_room[0x10000];
-char port_network[sizeof(c_lifecycle_network)] __asm__("?g_528000@@3Vc_lifecycle_network@@A");
+char port_network[sizeof(c_lifecycle_network)] __asm__("?g_network_runtime_objects@@3Vc_lifecycle_network@@A");
 char port_heap[sizeof(s_network_heap_globals)] __asm__("?g_network_heap@@3Us_network_heap_globals@@A");
 
 void __stdcall network_observer_dispose_connections(void *) {}
@@ -228,7 +228,7 @@ static void port_test(void)
 	{
 		port_room[i] = 0xcd;
 	}
-	g_4d87e8 = (s_simulation_distribution_dispatchers *)port_room;
+	g_simulation_distribution = (s_simulation_distribution_dispatchers *)port_room;
 	network_memory_dispose();
 	for (int i = 0; i < (int)sizeof(port_room); i++)
 	{
@@ -236,13 +236,13 @@ static void port_test(void)
 	}
 	printf("%d bytes changed beside the two tables\n", changed);
 	port_check(*(long *)&port_room[0x2098] != (long)0xcdcdcdcd && *(long *)&port_room[0xa0ac] != (long)0xcdcdcdcd &&
-		!g_4d87e8, "both tables are put back and the object is let go");
+		!g_simulation_distribution, "both tables are put back and the object is let go");
 	port_check(!changed, "and nothing else in it changes");
 }
 
 #elif PORT_BLOCK_TEST >= 7
 /* one object of the pool, of zeros but for what a part sets, and every value a byte can have as the kind */
-s_record_pool *g_4e0300;
+s_record_pool *g_object_headers;
 static long port_object[0x400], port_header[3], port_pool[0x60 / sizeof(long)];
 static int port_wrong, port_kind_8, port_kind_3;
 
@@ -262,8 +262,8 @@ static void port_arrived(int kind, int arrived)
 static void port_make_object(void)
 {
 	port_header[2] = (long)port_object;
-	g_4e0300 = (s_record_pool *)port_pool;
-	g_4e0300->data = (byte *)port_header;
+	g_object_headers = (s_record_pool *)port_pool;
+	g_object_headers->data = (byte *)port_header;
 }
 
 static void port_check_kinds(char const *what)
@@ -356,10 +356,10 @@ static void port_test(void)
 
 #elif PORT_BLOCK_TEST == 10
 /* one biped of one definition in one physics world, of zeros but for what the way to the speed reads */
-s_tag_instance *g_4e3b44;
-vector3f *g_4687a4;
-s_record_pool *g_51e9b8;
-s_physics_globals *g_51e9c4;
+s_tag_instance *g_tag_instances;
+vector3f *g_real_math_zero_vector3d;
+s_record_pool *g_havok_components;
+s_physics_globals *g_physics_globals;
 static real port_speed;
 
 point3f *object_get_world_position(long, point3f *result)
@@ -396,13 +396,13 @@ static void port_test(void)
 
 	port_make_object();
 	headers[index].biped = biped;
-	g_4e0300->data = (byte *)headers;
+	g_object_headers->data = (byte *)headers;
 	tag.bytes = (byte *)definition;
-	g_4e3b44 = &tag;
-	g_4687a4 = &zero;
-	g_51e9c4 = (s_physics_globals *)world;
-	g_51e9b8 = (s_record_pool *)components;
-	g_51e9b8->data = (byte *)component;
+	g_tag_instances = &tag;
+	g_real_math_zero_vector3d = &zero;
+	g_physics_globals = (s_physics_globals *)world;
+	g_havok_components = (s_record_pool *)components;
+	g_havok_components->data = (byte *)component;
 	((s_havok_component *)component)->rigid_bodies.data = &rigid_body;
 	rigid_body.rigid_body = (hkRigidBody *)body;
 	rigid_body.rigid_body->m_fixed = true;
@@ -429,7 +429,7 @@ s_reset_storage g_reset_storage;
 s_render_view_storage g_render_view_storage;
 s_render_source_storage g_render_source_storage;
 s_texture_stage_storage g_texture_stage_storage;
-real g_4c9798[36];
+real g_shadow_map_vertex_constants[36];
 static int port_unreached;
 
 void texture_stages_apply(void) {}
@@ -456,23 +456,23 @@ static void port_test(void)
 	source[0x28 / 4] = 0.25f; source[0x2c / 4] = 0.5f; source[0x30 / 4] = -0.75f;
 	shape[0x04 / 4] = 2.0f; shape[0x08 / 4] = 1.0f; shape[0x0c / 4] = 1.0f; shape[0x28 / 4] = 3.0f; shape[0x64 / 4] = 8.0f;
 	definition[0x10 / 4] = 1.0f;
-	g_485a34 = 1.0f;
+	g_light_shadow_resolution_scale = 1.0f;
 	for (int i = 0; i < (int)(sizeof(kinds) / sizeof(kinds[0])); i++)
 	{
 		int differ = 0;
 
 		*(short *)((byte *)definition + 0x8e) = kinds[i];
-		memset(g_4c9798, 0, sizeof(g_4c9798));
+		memset(g_shadow_map_vertex_constants, 0, sizeof(g_shadow_map_vertex_constants));
 		port_fill_stack(1.0e10f);
 		light_shadow_set_constants((byte const *)source, (byte const *)shape, (byte const *)definition);
 		if (kinds[i] == 2)
-			memcpy(of_kind_2, g_4c9798, sizeof(of_kind_2));
+			memcpy(of_kind_2, g_shadow_map_vertex_constants, sizeof(of_kind_2));
 		for (int j = 0; j < 36 && i > 1; j++)
-			differ += g_4c9798[j] != of_kind_2[j];
-		printf("kind %d: the depth row is %g %g %g %g; %d of the 36 numbers are not kind 2's\n", kinds[i], g_4c9798[0],
-			g_4c9798[1], g_4c9798[2], g_4c9798[3], differ);
-		port_check(g_4c9798[0] == 0.25f / 8.0f && g_4c9798[1] == 0.5f / 8.0f && g_4c9798[2] == -0.75f / 8.0f &&
-			g_4c9798[3] == (kinds[i] == 1 ? -3.0f / 8.0f : 0.0f) && !differ,
+			differ += g_shadow_map_vertex_constants[j] != of_kind_2[j];
+		printf("kind %d: the depth row is %g %g %g %g; %d of the 36 numbers are not kind 2's\n", kinds[i], g_shadow_map_vertex_constants[0],
+			g_shadow_map_vertex_constants[1], g_shadow_map_vertex_constants[2], g_shadow_map_vertex_constants[3], differ);
+		port_check(g_shadow_map_vertex_constants[0] == 0.25f / 8.0f && g_shadow_map_vertex_constants[1] == 0.5f / 8.0f && g_shadow_map_vertex_constants[2] == -0.75f / 8.0f &&
+			g_shadow_map_vertex_constants[3] == (kinds[i] == 1 ? -3.0f / 8.0f : 0.0f) && !differ,
 			kinds[i] == 1 ? "kind 1 has the offset" : "any other has none");
 	}
 	port_check(!port_unreached, "no place is reached that the source says is not");
@@ -484,7 +484,7 @@ extern "C" int __cdecl main(void)
 #if PORT_BLOCK_TEST >= 2 && PORT_BLOCK_TEST <= 4
 	c_port_memory memory; /* a global's constructor would not run in this build */
 
-	g_480118 = (c_allocator *)&memory;
+	g_havok_memory_allocator = (c_allocator *)&memory;
 #endif
 	port_test();
 	return port_failed != 0;

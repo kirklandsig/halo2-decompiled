@@ -25,7 +25,7 @@ struct s_first_person_user_head
 	byte unknown00c[0x20cc - 0xc];
 };
 
-#define first_person_users ((s_first_person_user_head *)g_4e9bc8)
+#define first_person_users ((s_first_person_user_head *)g_first_person_users)
 
 void first_person_weapon_set_active(long user_index, long field_x11c898, bool active);
 void __stdcall first_person_weapon_rebuild(long user_index, long field_x11c898);

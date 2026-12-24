@@ -2,7 +2,7 @@
 /* SIMULATION_REMOTE_MACHINE_VIEW.CPP: a simulation world's view onto one remote machine:
    its establishment state machine (states 0..5, each with an id, mirrored by
    the remote end), its replication baseline and its buffered join data
-   (lane D) */
+   */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -48,7 +48,7 @@ void simulation_view_close_channel(c_simulation_view *view)
 {
 	if (view->state)
 		view->set_state(0, NONE);
-	((s_link_connection *)g_4d87d4)[view->unknown3c].callback = 0;
+	((s_link_connection *)g_link_connections)[view->unknown3c].callback = 0;
 	view->unknown44[0] = 0;
 	if (view->type == 3 || view->type == 4)
 	{
@@ -96,8 +96,8 @@ void texture_cache_take_back_block(long a);
 /* the time source; retail inlines network_clock_now here */
 static inline long view_time_get(void)
 {
-	if (g_510548)
-		return g_51054c;
+	if (g_network_time_is_fixed)
+		return g_network_time_fixed_value;
 	return GetTickCount();
 }
 
@@ -256,7 +256,7 @@ void simulation_view_baseline_set_active(s_simulation_view_baseline *baseline, b
 			long *sequence = &baseline->sequence;
 			memset(&baseline->state, 0, sizeof(baseline->state));
 			*sequence = 0;
-			g_510ca2 = true;
+			g_game_results_received_from_host = true;
 			baseline->unknown06 = true;
 		}
 	}
@@ -266,7 +266,7 @@ void simulation_view_baseline_set_active(s_simulation_view_baseline *baseline, b
 			baseline->active = false;
 		if (baseline->unknown06)
 		{
-			g_510ca2 = false;
+			g_game_results_received_from_host = false;
 			baseline->unknown06 = false;
 		}
 	}
@@ -510,9 +510,9 @@ void simulation_view_baseline_send(s_simulation_view_baseline *baseline)
 // @retail 0x86bc0
 void simulation_view_baseline_update(s_simulation_view_baseline *baseline)
 {
-	if ((baseline->view->type == 3 || baseline->view->type == 4) && simulation_view_is_established(baseline->view) && baseline->active && g_510ca0)
+	if ((baseline->view->type == 3 || baseline->view->type == 4) && simulation_view_is_established(baseline->view) && baseline->active && g_game_results_enabled)
 	{
-		if (baseline->time == NONE || !baseline->state.flag0 && g_510cb1 || network_clock_elapsed(baseline->time) > g_network_configuration.valued00)
+		if (baseline->time == NONE || !baseline->state.flag0 && g_game_results_final || network_clock_elapsed(baseline->time) > g_network_configuration.valued00)
 		{
 			c_simulation_view *view = baseline->view;
 			if (!view->channel_ready())
@@ -648,7 +648,7 @@ bool c_simulation_view::join_data_receive(long offset, const void *data, long si
 	return result;
 }
 
-/* the input record module (src/game_results_record_and_updates.cpp, lane H) */
+/* the input record module (src/game_results_record_and_updates.cpp) */
 void game_results_apply_update(s_input_record *record, s_input_update *update);
 void game_results_load_snapshot(s_input_record *record);
 
@@ -714,7 +714,7 @@ void simulation_view_open_channel(c_simulation_view *view, s_network_observer *o
 {
  network_observer_attach_channel(observer, 3, address);
  long connection_index = observer->channels[channel_index].connection_index;
- s_link_connection *connection = &((s_link_connection *)g_4d87d4)[connection_index];
+ s_link_connection *connection = &((s_link_connection *)g_link_connections)[connection_index];
  view->unknown3c = connection_index;
  view->observer = observer;
  view->channel_index = channel_index;
@@ -878,7 +878,7 @@ bool simulation_view_queue_game_state(dword capacity, c_simulation_view *view, d
 }
 
 #include "texture_cache_allocation_retry.h"
-extern s_physical_object *g_4e6464;
+extern s_physical_object *g_texture_cache_physical_memory;
 long __stdcall texture_cache_borrow_memory(long size, long user_data, long update, long release);
 void texture_cache_update_frame(void);
 double timing_ticks_to_seconds(__int64 ticks);
@@ -928,7 +928,7 @@ bool simulation_view_start_sending_state(c_simulation_view *view)
     simulation_world_prepare_join_data(view->world, &size);
     if (!simulation_view_queue_game_state(0x40000, view, size, scratch)) result = false;
     view->world->flag11fc = 0;
-    g_46e320[4](0);
+    g_game_state_module_callback_table[4](0);
    }
    if (!result) view->release_buffer();
   }

@@ -3,17 +3,17 @@
 // object in .data.
 #include "eight_values_2d96c0.h"
 
-extern descriptor_callback const g_412508[6];
+extern descriptor_callback const g_havok_sphere_callback_table[6];
 struct s_havok_rounded_shape_type;
-extern s_havok_rounded_shape_type g_4802a8;
+extern s_havok_rounded_shape_type g_havok_rounded_shape_type;
 
 struct s_havok_sphere_type
 {
     c_havok_type_descriptor fields;
 };
 
-s_havok_sphere_type g_480348 = {
-    c_havok_type_descriptor(0, (long)&g_4802a8, g_412508, 8, 0, 0, 0, 0) // verified at 0x378cf0
+s_havok_sphere_type g_havok_sphere_type = {
+    c_havok_type_descriptor(0, (long)&g_havok_rounded_shape_type, g_havok_sphere_callback_table, 8, 0, 0, 0, 0) // verified at 0x378cf0
 };
 
 struct c_havok_sphere_type_source
@@ -25,5 +25,5 @@ struct c_havok_sphere_type_source
 // @retail 0x2df3f0
 s_havok_sphere_type *c_havok_sphere_type_source::havok_sphere_get_type()
 {
-    return &g_480348;
+    return &g_havok_sphere_type;
 }

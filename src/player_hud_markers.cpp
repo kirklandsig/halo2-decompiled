@@ -25,19 +25,18 @@ struct s_marker_player
 };
 
 /* the constant colors (pointers to white, grey, black, red, blue, yellow) */
-extern point3f *g_468710;
-extern point3f *g_468718;
-color3f *g_468714 = (color3f *)&g_4409f0.red;
-color3f *g_46871c = (color3f *)&g_440a10.red;
-color3f *g_468724 = (color3f *)&g_440a30.red;
-color3f *g_46872c = (color3f *)&g_440a50.red;
+extern point3f *g_color_rgb_white;
+extern point3f *g_color_rgb_black;
+color3f *g_color_rgb_gray = (color3f *)&g_color_opaque_gray.red;
+color3f *g_color_rgb_red = (color3f *)&g_color_opaque_red.red;
+color3f *g_color_rgb_blue = (color3f *)&g_color_opaque_blue.red;
+color3f *g_color_rgb_yellow = (color3f *)&g_color_opaque_yellow.red;
 
-/* the voice object's initialized flag at 0x476fcc (g_476fc8 + 4, after its interface's table pointer;
+/* the voice object's initialized flag at 0x476fcc (g_voice_xhv + 4, after its interface's table pointer;
    include/network_voice.h) */
 class c_voice_xhv;
-extern c_voice_xhv g_476fc8;
-#define g_476fcc (*(bool *)((byte *)&g_476fc8 + 4))
-extern long g_4ba04c;
+extern c_voice_xhv g_voice_xhv;
+extern long g_render_player_view_count;
 
 /* not decompiled yet (src/stubs/lane_h.cpp) */
 bool voice_player_is_speaking(long player_index);
@@ -46,20 +45,20 @@ static inline bool engine_mode_one_active()
 {
 	bool result = false;
 
-	if (g_4c99b8 && g_476fcc)
-		result = g_4c9888 == 1;
+	if (g_voice_globals.initialized && (*(bool *)((byte *)&g_voice_xhv + 4)))
+		result = g_voice_globals.mode == 1;
 	return result;
 }
 
 static inline s_marker_player *marker_player_get(long player_index)
 {
-	return (s_marker_player *)(g_4e8c24->data + (player_index & 0xffff) * sizeof(s_marker_player));
+	return (s_marker_player *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_marker_player));
 }
 
 /* the same body as font_table_entry_line_spacing (font_loading.cpp), with the table entry read into a local */
 static inline long player_marker_get_font_height(long font)
 {
-	long index = g_4e28f4[font];
+	long index = g_font_index_table[font];
 	s_font_header *header = font_get(index);
 	long result = 10;
 
@@ -74,9 +73,9 @@ bool player_marker_build(long player_index, s_marker_list *list)
 {
 	long absolute_index = player_index & 0xffff;
 	s_marker_player *player = marker_player_get(player_index);
-	s_player_info *info = &g_4e9ae8->players[absolute_index];
+	s_player_info *info = &g_multiplayer_match_state->players[absolute_index];
 	bool result = true;
-	short height = (short)player_marker_get_font_height(g_4ba04c > 1 ? 5 : 6);
+	short height = (short)player_marker_get_font_height(g_render_player_view_count > 1 ? 5 : 6);
 
 	list->r14 = 0.05f;
 	list->b0 = false;
@@ -89,8 +88,8 @@ bool player_marker_build(long player_index, s_marker_list *list)
 	list->r40 = 1.0f;
 	list->count = 1;
 	list->items[0].kind = 3;
-	list->items[0].a = *(s_color_bits *)g_468718;
-	list->items[0].b = *(s_color_bits *)g_468718;
+	list->items[0].a = *(s_color_bits *)g_color_rgb_black;
+	list->items[0].b = *(s_color_bits *)g_color_rgb_black;
 	list->items[0].r = 0.0f;
 	list->items[0].index = player_index;
 
@@ -102,17 +101,17 @@ bool player_marker_build(long player_index, s_marker_list *list)
 		object_find_markers(player->unit_index, 0x4000095, &marker, 1, false);
 		list->position = marker.matrix.position;
 
-		s_color_bits *color = (s_color_bits *)&g_468c80[0].red;
-		if (g_4b9ed8 != NONE)
+		s_color_bits *color = (s_color_bits *)&g_hud_marker_style_colors[0].red;
+		if (g_render_view_storage.view_context.local_user != NONE)
 		{
-			long local_player_index = g_4e8c20->entries[g_4b9ed8];
+			long local_player_index = g_local_player_assignments->entries[g_render_view_storage.view_context.local_user];
 
 			if (local_player_index != NONE)
 			{
 				s_marker_player *local_player = marker_player_get(local_player_index);
 
 				if (local_player->type == 1 || local_player->type == 3)
-					color = (s_color_bits *)&g_468c80[1].red;
+					color = (s_color_bits *)&g_hud_marker_style_colors[1].red;
 			}
 		}
 		list->color24 = *color;
@@ -120,38 +119,38 @@ bool player_marker_build(long player_index, s_marker_list *list)
 		if (engine_mode_one_active() && voice_player_is_speaking(absolute_index))
 		{
 			list->b1 = true;
-			list->color30 = *(s_color_bits *)g_468710;
+			list->color30 = *(s_color_bits *)g_color_rgb_white;
 		}
 		else
 		{
 			switch ((char)info->b14)
 			{
 			case 0:
-				list->color30 = *player_get_marker_color(g_4b9ed8);
+				list->color30 = *player_get_marker_color(g_render_view_storage.view_context.local_user);
 				break;
 			case 1:
 				list->b1 = true;
-				list->color30 = *(s_color_bits *)g_46872c;
+				list->color30 = *(s_color_bits *)g_color_rgb_yellow;
 				break;
 			case 2:
 				list->b1 = true;
-				list->color30 = *(s_color_bits *)g_468710;
+				list->color30 = *(s_color_bits *)g_color_rgb_white;
 				break;
 			case 3:
 				list->b1 = true;
-				list->color30 = *(s_color_bits *)g_46871c;
+				list->color30 = *(s_color_bits *)g_color_rgb_red;
 				break;
 			case 4:
 				list->b1 = true;
-				list->color30 = *(s_color_bits *)g_468724;
+				list->color30 = *(s_color_bits *)g_color_rgb_blue;
 				break;
 			case 5:
 				list->b1 = true;
-				list->color30 = *(s_color_bits *)g_468714;
+				list->color30 = *(s_color_bits *)g_color_rgb_gray;
 				break;
 			default:
 				list->b1 = true;
-				list->color30 = *(s_color_bits *)g_46871c;
+				list->color30 = *(s_color_bits *)g_color_rgb_red;
 				break;
 			}
 		}
@@ -159,12 +158,12 @@ bool player_marker_build(long player_index, s_marker_list *list)
 	else if (info->b0 && info->w10)
 	{
 		list->position = info->v;
-		list->color24 = *(s_color_bits *)g_46871c;
-		list->color30 = *(s_color_bits *)g_46871c;
+		list->color24 = *(s_color_bits *)g_color_rgb_red;
+		list->color30 = *(s_color_bits *)g_color_rgb_red;
 		list->r40 = 1.0f - (real)(short)info->w12 / (real)(short)info->w10;
 		list->items[0].kind = 4;
-		list->items[0].a = *(s_color_bits *)g_46871c;
-		list->items[0].b = *(s_color_bits *)g_46871c;
+		list->items[0].a = *(s_color_bits *)g_color_rgb_red;
+		list->items[0].b = *(s_color_bits *)g_color_rgb_red;
 	}
 	else
 	{

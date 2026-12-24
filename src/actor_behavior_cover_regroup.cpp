@@ -28,7 +28,7 @@ struct s_slot_36
 	byte unknown1e[0x40 - 0x1e];
 };
 
-/* a joint (an element of g_502424) as slot type 0x36 reads it */
+/* a joint (an element of g_joint_states) as slot type 0x36 reads it */
 struct s_joint_participant_36
 {
 	long actor_index;
@@ -72,7 +72,7 @@ bool actor_ally_is_leaving_cover(long actor_index, long other_index, real *dista
 	if (magnitude < 4.0f)
 	{
 		slot_ticks = actor_cover_get_remaining_ticks(other_index);
-		if (slot_ticks * g_510c54->rate < 4.0f)
+		if (slot_ticks * g_game_time_globals->rate < 4.0f)
 			result = true;
 	}
 	if (distance)
@@ -122,9 +122,9 @@ long __stdcall actor_behavior_cover_regroup_join(long actor_index, s_slot *slot)
 /* invites the actor's clump members near enough, the nearest first */
 static __forceinline long real_to_long(real value);
 
-/* The status is g_46fbe8 while the invitation is still running and g_46fbe4 once it is over. `waiting` is set only
-   where the block is left without a return and tested once at the end: retail's layout (each g_46fbe4 return at its
-   own test, the missing prop's next, the g_46fbe8 return last) comes from that one tail test. */
+/* The status is g_actor_behavior_result_continue while the invitation is still running and g_actor_behavior_result_none once it is over. `waiting` is set only
+   where the block is left without a return and tested once at the end: retail's layout (each g_actor_behavior_result_none return at its
+   own test, the missing prop's next, the g_actor_behavior_result_continue return last) comes from that one tail test. */
 // @retail 0x1beb70
 short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -144,7 +144,7 @@ short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *
 			if (state->unknown1c > 0)
 			{
 				if (--state->unknown1c <= 0)
-					return g_46fbe4;
+					return g_actor_behavior_result_none;
 			}
 			else
 			{
@@ -173,8 +173,8 @@ short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *
 
 				if (accepted == 0)
 				{
-					short result = g_46fbe8;
-					real seconds = g_510c54->field_2_3 * 1.5f;
+					short result = g_actor_behavior_result_continue;
+					real seconds = g_game_time_globals->field_2_3 * 1.5f;
 					long ticks;
 
 					ticks = real_to_long(seconds);
@@ -187,16 +187,16 @@ short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *
 				short participants = joint->participant_count + accepted;
 
 				if (participants < 2)
-					return g_46fbe4;
+					return g_actor_behavior_result_none;
 			}
 		}
 		else
-			return g_46fbe4;
+			return g_actor_behavior_result_none;
 		waiting = true;
 	}
 	if (!waiting)
-		return g_46fbe4;
-	return g_46fbe8;
+		return g_actor_behavior_result_none;
+	return g_actor_behavior_result_continue;
 }
 
 // Invites clump members near the actor that leave cover soon, the nearest and soonest first.
@@ -271,10 +271,10 @@ void __stdcall actor_behavior_cover_regroup_control(long actor_index, s_slot *sl
 	actor->unknown4a1 = true;
 }
 
-long g_46fbd0 = 0x7f8;
+long g_actor_behavior_cover_regroup_mask = 0x7f8;
 
 // retail sets mask at start-up (0x377dc0) from the constant at 0x46fbd0
-s_slot_handler_2x g_47eda8 =
+s_slot_handler_2x g_actor_behavior_cover_regroup =
 {
 	{
 		{
@@ -287,4 +287,4 @@ s_slot_handler_2x g_47eda8 =
 	(t_slot_proc)actor_behavior_cover_regroup_join, 0, (t_slot_release)slot_release_true, slot_release_nothing, actor_behavior_cover_regroup_control, (t_slot_proc4)actor_behavior_cover_regroup_invite,
 	2, 3, 4.0f, 0
 };
-static c_slot_mask_initializer initialize_mask_47eda8(g_47eda8.base.head.mask, g_46fbd0);
+static c_slot_mask_initializer initialize_mask_47eda8(g_actor_behavior_cover_regroup.base.head.mask, g_actor_behavior_cover_regroup_mask);

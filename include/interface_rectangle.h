@@ -32,7 +32,7 @@ struct s_interface_bitmap_tag
 };
 typedef char assert_interface_bitmap_tag_bitmaps[(offsetof(s_interface_bitmap_tag, bitmaps) == 0x48) ? 1 : -1];
 
-/* the first element of the block of the global tag data (g_4e034c) at +0x108:
+/* the first element of the block of the global tag data (g_globals_tag) at +0x108:
    it references the bitmap tag the rectangles are filled with */
 struct s_interface_rectangle_globals_entry
 {
@@ -42,7 +42,7 @@ struct s_interface_rectangle_globals_entry
 };
 typedef char assert_interface_rectangle_globals_entry_tag[(offsetof(s_interface_rectangle_globals_entry, bitmap_tag_index) == 0x64) ? 1 : -1];
 
-/* the part of the global tag data (g_4e034c) read here: that block (an empty
+/* the part of the global tag data (g_globals_tag) read here: that block (an empty
    block counts as none) */
 struct s_interface_rectangle_globals
 {

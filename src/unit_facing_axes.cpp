@@ -30,7 +30,7 @@ void unit_snap_facing_to_axis(vector3f const *reference, vector3f const *directi
 			axes[0] = *fallback;
 			valid = false;
 		}
-		axes[2] = *g_4687a4;
+		axes[2] = *g_real_math_zero_vector3d;
 	}
 	else
 	{
@@ -87,7 +87,7 @@ void unit_snap_facing_to_axis(vector3f const *reference, vector3f const *directi
 			perpendicular_dot = direction->i * axes[2].i + direction->j * axes[2].j;
 		}
 
-		real up_dot = dot3f(g_4687b0, direction);
+		real up_dot = dot3f(g_real_math_up3d, direction);
 		real threshold = 0.3f;
 
 		if (fabs(fallback_dot) < 0.5f)

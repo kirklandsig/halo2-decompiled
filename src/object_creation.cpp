@@ -15,7 +15,7 @@
 #include <string.h>
 
 struct s_object_list;
-extern s_object_list *g_4de2f4;
+extern s_object_list *g_object_globals;
 
 struct s_object_create_header
 {
@@ -27,7 +27,7 @@ struct s_object_create_header
 	byte *object;
 };
 
-#define OBJECT_HEADER_GET(index) (&((s_object_create_header *)g_4e0300->data)[(index) & 0xffff])
+#define OBJECT_HEADER_GET(index) (&((s_object_create_header *)g_object_headers->data)[(index) & 0xffff])
 #define OBJECT_GET(index) (OBJECT_HEADER_GET(index)->object)
 
 void __stdcall object_add_to_clusters(long object_index, long location);
@@ -82,12 +82,12 @@ long __stdcall object_new_from_placement(void *creation)
     if (!(*(dword *)(placement + 0x18) & 0x10) && *(long *)placement != NONE) object_dispatch_adjust_placement((long *)placement);
     if (*(long *)placement != NONE)
     {
-        byte *definition = g_4e3b44[*(long *)placement & 0xffff].bytes;
+        byte *definition = g_tag_instances[*(long *)placement & 0xffff].bytes;
         short type = *(short *)definition;
-        byte *object_type = (byte *)g_468630[type];
+        byte *object_type = (byte *)g_object_type_definition_table[type];
         byte *model = 0;
         long model_tag = *(long *)(definition + 0x38);
-        if (model_tag != NONE) model = g_4e3b44[model_tag & 0xffff].bytes;
+        if (model_tag != NONE) model = g_tag_instances[model_tag & 0xffff].bytes;
         if ((1 << type) & 0x1883) havok_memory_relieve_pressure();
         result = object_allocate(*(word *)(object_type + 8));
         if (result != NONE)
@@ -102,13 +102,13 @@ long __stdcall object_new_from_placement(void *creation)
             if (placement[0xb] == 0xff)
             {
                 long identifier_type = *(short *)definition; /* read before the counter moves, as retail does */
-                *(long *)((byte *)g_4de2f4 + 0x18) += 1;
+                *(long *)((byte *)g_object_globals + 0x18) += 1;
                 identifier->type = (char)identifier_type;
                 identifier->source = 2;
                 identifier->origin_bsp = NONE;
-                identifier->unique_id = *(long *)((byte *)g_4de2f4 + 0x18);
+                identifier->unique_id = *(long *)((byte *)g_object_globals + 0x18);
                 *(short *)(object + 0x1a) = NONE;
-                object[0xae] = (byte)g_4686c4;
+                object[0xae] = (byte)g_scenario_loaded_structure;
             }
             else
             {
@@ -130,7 +130,7 @@ long __stdcall object_new_from_placement(void *creation)
             header->unknown04 = NONE;
             *(long *)(object + 0x28) = NONE;
             *(short *)(object + 0x2c) = NONE;
-            *(short *)(object + 0x2e) = g_4686c4;
+            *(short *)(object + 0x2e) = g_scenario_loaded_structure;
             *(long *)(object + 0x60) = NONE;
             object[0xb0] = placement[0x14];
             *(long *)(object + 0x14) = NONE;
@@ -155,7 +155,7 @@ long __stdcall object_new_from_placement(void *creation)
             object[0xd8] = 0;
             *(short *)(object + 0xe0) = *(short *)(placement + 0xb0);
             *(short *)(object + 0xe2) = *(short *)(placement + 0xb2);
-            if (!((1 << header->type) & 0x80) && g_510c54->game_time >= 6) object[0xb3] = 6;
+            if (!((1 << header->type) & 0x80) && g_game_time_globals->game_time >= 6) object[0xb3] = 6;
             else object[0xb3] = 0;
             long node_count = 1, region_count = 1, collision_count = 0;
             bool orientations = false;
@@ -171,7 +171,7 @@ long __stdcall object_new_from_placement(void *creation)
                     {
                         animated = true;
                         orientations = !((1 << *definition) & 0x7e0);
-                        if (((1 << *definition) & 0x380) && (g_4e3b44[*(long *)placement & 0xffff].bytes[0xbc] & 4)) orientations = true;
+                        if (((1 << *definition) & 0x380) && (g_tag_instances[*(long *)placement & 0xffff].bytes[0xbc] & 4)) orientations = true;
                     }
                     temporary.channels_clear_partial();
                 }
@@ -212,7 +212,7 @@ long __stdcall object_new_from_placement(void *creation)
                     *(long *)(object + 0x24) = *(long *)(placement + 0xa8);
                     if (*(short *)((byte *)OBJECT_GET(result) + 0x12a) != NONE) object_cancel_pose_blend(result);
                     object_refresh_nodes_and_bounds(result);
-                    if (g_4de2f4 && *(byte *)g_4de2f4)
+                    if (g_object_globals && *(byte *)g_object_globals)
                     {
                         if (!placement[0xb8]) placement[0xb8] = object_find_location(result, (s_location *)(placement + 0xbc));
                         object_add_to_clusters(result, placement[0xb8] ? (long)(placement + 0xbc) : 0);

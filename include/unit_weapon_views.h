@@ -1,5 +1,5 @@
 /* UNIT_WEAPON_VIEWS.H: the weapons of a unit and of an actor's character
-   (outside functions lane I's firing position evaluators call:
+   (outside functions firing position evaluators call:
    unit_firing_weapon.cpp, actor_unit_management.cpp, character_tag_accessors.cpp) */
 
 #ifndef UNIT_WEAPON_VIEWS_H
@@ -8,7 +8,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 
-/* an object header of g_4e0300 (12 bytes, the object at +8) */
+/* an object header of g_object_headers (12 bytes, the object at +8) */
 struct s_object_header_weapon_view
 {
 	byte unknown00[8];
@@ -34,7 +34,7 @@ struct s_unit_weapon_view
 
 inline s_unit_weapon_view *unit_weapon_view_get(long object_index)
 {
-	return (s_unit_weapon_view *)((s_object_header_weapon_view *)g_4e0300->data)[object_index & 0xffff].object;
+	return (s_unit_weapon_view *)((s_object_header_weapon_view *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
 /* the weapon a unit holds */
@@ -92,7 +92,7 @@ struct s_character_weapon
 };
 
 long unit_find_controlled_weapon(long unit_index);
-/* lane M's definitions (actor_unit_management.cpp, character_tag_accessors.cpp; declared
+/* definitions (actor_unit_management.cpp, character_tag_accessors.cpp; declared
    in ai_actor.h too): 0x1e5280 returns an s_character_weapon */
 long actor_find_active_weapon(long actor_index);
 void *actor_get_character_weapon_settings(long actor_index, long key);

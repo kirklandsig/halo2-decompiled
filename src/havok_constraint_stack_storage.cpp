@@ -8,7 +8,7 @@
 // the area is too small
 inline void *havok_constraint_stack_allocate(long size)
 {
-	c_havok_memory_allocator *memory = g_memory_2d88a0;
+	c_havok_memory_allocator *memory = g_havok_block_allocator;
 	long free = memory->stack_free;
 	if (size > free)
 	{
@@ -31,7 +31,7 @@ struct s_havok_detached_constraint_array
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(long), 0x12);
+			g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(long), 0x12);
 		}
 	}
 };
@@ -60,5 +60,5 @@ s_havok_constraint_stack_array::s_havok_constraint_stack_array(long capacity)
 // @retail 0x311da0
 s_havok_constraint_stack_array::~s_havok_constraint_stack_array()
 {
-	g_memory_2d88a0->release_stack(stack_block, (stack_capacity * sizeof(long) + 15) & ~15);
+	g_havok_block_allocator->release_stack(stack_block, (stack_capacity * sizeof(long) + 15) & ~15);
 }

@@ -48,7 +48,7 @@ struct s_havok_timer_has_room : s_flag_byte
 {
 	s_havok_timer_has_room()
 	{
-		set((char *)g_480154 < g_480158);
+		set((char *)g_havok_timing_buffer_cursor < g_havok_timing_buffer_limit);
 	}
 };
 
@@ -57,13 +57,13 @@ struct s_havok_timer_has_room : s_flag_byte
 	{ \
 		if (s_havok_timer_has_room().is_set()) \
 		{ \
-			s_havok_timer_mark *mark = (s_havok_timer_mark *)g_480154; \
+			s_havok_timer_mark *mark = (s_havok_timer_mark *)g_havok_timing_buffer_cursor; \
 			mark->label = text; \
 			unsigned long time; \
 			__asm { rdtsc } \
 			__asm { mov time, eax } \
 			mark->time = time; \
-			g_480154 = (char *)(mark + 1); \
+			g_havok_timing_buffer_cursor = (char *)(mark + 1); \
 		} \
 	}
 

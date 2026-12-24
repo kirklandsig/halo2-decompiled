@@ -105,15 +105,15 @@ struct s_game_variant_globals
 	long capacity;
 };
 
-extern s_game_variant_globals g_47d8f4;
-extern s_surface_description g_551ae8[16];
+extern s_game_variant_globals g_matchmaking_hopper_request;
+extern s_surface_description g_matchmaking_hoppers[16];
 
 s_surface_description *matchmaking_hopper_get(long index);
 bool matchmaking_hopper_is_valid(s_surface_description *hopper);
 
 static inline bool matchmaking_hoppers_available(void)
 {
-	return g_47d8f4.count && (g_47d8f4.flags & 2);
+	return g_matchmaking_hopper_request.count && (g_matchmaking_hopper_request.flags & 2);
 }
 
 static inline bool matchmaking_hopper_valid(long index)
@@ -122,7 +122,7 @@ static inline bool matchmaking_hopper_valid(long index)
 
 	if (index >= 0 && index < 16 && matchmaking_hoppers_available())
 	{
-		result = matchmaking_hopper_is_valid(&g_551ae8[index]);
+		result = matchmaking_hopper_is_valid(&g_matchmaking_hoppers[index]);
 	}
 	return result;
 }
@@ -136,7 +136,7 @@ static inline s_surface_description *matchmaking_hopper_at(long index)
 
 	if (matchmaking_hopper_valid(index))
 	{
-		result = &g_551ae8[index];
+		result = &g_matchmaking_hoppers[index];
 	}
 	return result;
 }

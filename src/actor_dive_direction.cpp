@@ -6,7 +6,7 @@
 // @flags /O2 /arch:SSE /Gr
 
 union vector2f;
-extern vector2f *g_468778;
+extern vector2f *g_real_math_unit_i2d;
 real normalize2d(point2f *arg_0);
 bool actor_can_evade_along_direction(long arg_0, point2f const *arg_1, real arg_2,
     real arg_3, bool *arg_4, s_path_trace_result *arg_5);
@@ -50,7 +50,7 @@ PRIVATE __forceinline real vector2f_normalize_get_length(point2f *arg_0)
 bool __stdcall actor_choose_dive_side(long arg_0, short *arg_1, real *arg_2, point2f *arg_3, bool *arg_4)
 {
     s_actor_view *local_0 = actor_get(arg_0);
-    byte *local_1 = g_4e3b44[ai_object_get(local_0->unknown018)->definition_index & 0xffff].bytes;
+    byte *local_1 = g_tag_instances[ai_object_get(local_0->unknown018)->definition_index & 0xffff].bytes;
     bool local_3 = false;
     bool local_4 = false;
     short local_5 = NONE;
@@ -68,7 +68,7 @@ bool __stdcall actor_choose_dive_side(long arg_0, short *arg_1, real *arg_2, poi
             {
                 local_6 = *(point2f const *)&local_0->unknown290;
                 if (normalize2d(&local_6) == 0.0f)
-                    local_6 = *(point2f const *)g_468778;
+                    local_6 = *(point2f const *)g_real_math_unit_i2d;
             }
         }
         vector3f local_7;

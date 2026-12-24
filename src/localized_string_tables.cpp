@@ -54,15 +54,15 @@ struct s_unicode_string_list
 	} languages[1];
 };
 
-/* the current language: g_47ff38 (globals.cpp), NONE until it is first
+/* the current language: g_game_language (globals.cpp), NONE until it is first
    asked for */
 static inline long current_language()
 {
-	if (g_47ff38 == NONE)
+	if (g_game_language == NONE)
 	{
-		g_47ff38 = language_from_console_setting(XGetLanguage());
+		g_game_language = language_from_console_setting(XGetLanguage());
 	}
-	return g_47ff38;
+	return g_game_language;
 }
 
 /* the text of a string in a table, or an empty string */
@@ -124,8 +124,8 @@ bool unicode_string_list_has_string(long tag_index, long string_handle)
 	if (tag_index != NONE)
 	{
 		long language = current_language();
-		s_unicode_string_list *list = (s_unicode_string_list *)g_4e3b44[tag_index & 0xffff].bytes;
-		s_string_table_globals *globals = (s_string_table_globals *)g_4e034c;
+		s_unicode_string_list *list = (s_unicode_string_list *)g_tag_instances[tag_index & 0xffff].bytes;
+		s_string_table_globals *globals = (s_string_table_globals *)g_globals_tag;
 
 		result = string_table_has_string(&globals->tables[language], list->languages[language].first,
 			list->languages[language].count, string_handle);
@@ -141,8 +141,8 @@ void localized_text_copy(long tag_index, long string_handle, word *buffer)
 	if (tag_index != NONE)
 	{
 		long language = current_language();
-		s_unicode_string_list *list = (s_unicode_string_list *)g_4e3b44[tag_index & 0xffff].bytes;
-		s_string_table_globals *globals = (s_string_table_globals *)g_4e034c;
+		s_unicode_string_list *list = (s_unicode_string_list *)g_tag_instances[tag_index & 0xffff].bytes;
+		s_string_table_globals *globals = (s_string_table_globals *)g_globals_tag;
 
 		string_table_get_string(&globals->tables[language], list->languages[language].first,
 			list->languages[language].count, string_handle, buffer);

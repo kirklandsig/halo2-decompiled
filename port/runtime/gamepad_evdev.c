@@ -7,8 +7,8 @@
 
    The game's side of the mapping comes from the game's code:
    - input_read_gamepads (input_gamepads.cpp) reads analog button j from byte j
-     of the state's analog buttons (g_440c38) and digital button j from bit
-     1 << j of its buttons (g_440c40);
+     of the state's analog buttons (g_input_analog_button_index_table) and digital button j from bit
+     1 << j of its buttons (g_input_digital_button_mask_table);
    - the game numbers its buttons with the analog ones first: the text
      parser's button names (user_interface_text_parser.cpp) run a, b, x, y,
      black, white, left trigger, right trigger, dpad up, down, left, right,

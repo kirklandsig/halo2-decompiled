@@ -29,27 +29,27 @@ struct s_slayer_state
 	long lc;
 };
 
-s_slayer_state *g_51ecc0;
+s_slayer_state *g_slayer_game_state;
 
 /* the engine object (0x47fc80; the engine pointer array at 0x475af0 points at it) */
-c_kill_scoring_engine g_47fc80;
-/* the engine pointer that start-up (0x378500) copies into g_55e4d0 */
-c_game_engine *g_475af0 = &g_47fc80;
+c_kill_scoring_engine g_kill_scoring_engine_object;
+/* the engine pointer that start-up (0x378500) copies into g_game_engine_table */
+c_game_engine *g_kill_scoring_mode_engine = &g_kill_scoring_engine_object;
 
 static inline s_slayer_player_view *player_get_2bbf(long player_index)
 {
-	return (s_slayer_player_view *)(g_4e8c24->data + (player_index & 0xffff) * sizeof(s_slayer_player_view));
+	return (s_slayer_player_view *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_slayer_player_view));
 }
 
 // @retail 0x2bbf50
 bool c_kill_scoring_engine::v23()
 {
-	s_slayer_state *state = (s_slayer_state *)&g_4e9ae8->stats;
+	s_slayer_state *state = (s_slayer_state *)&g_multiplayer_match_state->stats;
 
 	state->l0 = 0;
 	state->l4 = 0;
 	state->l8 = 0;
-	g_51ecc0 = state;
+	g_slayer_game_state = state;
 	state->lc = 0;
 	return true;
 }
@@ -63,7 +63,7 @@ void c_kill_scoring_engine::v27(long player_index)
 // @retail 0x2bbfa0
 void c_kill_scoring_engine::v28(long a)
 {
-	if (g_4e6948->mode != 4)
+	if (g_current_game_options->mode != 4)
 	{
 		s_event event;
 
@@ -86,7 +86,7 @@ void c_kill_scoring_engine::v31(long old_player_index, long new_player_index)
 {
 	s_record_pool_iterator iterator;
 
-	iterator.data = g_4e8c24;
+	iterator.data = g_player_records;
 	iterator.datum_index = NONE;
 	iterator.index = NONE;
 	while (data_iterator_next_inlined(&iterator))

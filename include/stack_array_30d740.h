@@ -10,7 +10,7 @@
 // the area is too small
 inline void *stack_allocate_30d740(long size)
 {
-	c_havok_memory_allocator *memory = g_memory_2d88a0;
+	c_havok_memory_allocator *memory = g_havok_block_allocator;
 	long free = memory->stack_free;
 	if (size > free)
 	{
@@ -22,6 +22,7 @@ inline void *stack_allocate_30d740(long size)
 	return block;
 }
 
+// Define a typed array that releases its buffer only when it owns it.
 #define ARRAY_30D740(name, T) \
 	struct name \
 	{ \
@@ -33,11 +34,12 @@ inline void *stack_allocate_30d740(long size)
 		{ \
 			if ((capacity_and_flags & 0x80000000) == 0) \
 			{ \
-				g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(T), 0x12); \
+				g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(T), 0x12); \
 			} \
 		} \
 	};
 
+// Add the original stack buffer and its capacity to the growable array.
 #define STACK_ARRAY_30D740(name, base, T) \
 	struct name : base \
 	{ \

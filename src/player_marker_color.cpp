@@ -15,10 +15,10 @@ __declspec(noinline) s_color_bits *player_get_marker_color(long player_index);
 // @retail 0x13927e
 s_color_bits *player_get_marker_color(long player_index)
 {
-	s_color_bits *color = (s_color_bits *)&g_468c80[0].red;
+	s_color_bits *color = (s_color_bits *)&g_hud_marker_style_colors[0].red;
 
 	if (new_hud_is_alternate_style(player_index))
-		color = (s_color_bits *)&g_468c80[1].red;
+		color = (s_color_bits *)&g_hud_marker_style_colors[1].red;
 
 	return color;
 }

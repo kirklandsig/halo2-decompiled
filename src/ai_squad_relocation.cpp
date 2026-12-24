@@ -90,7 +90,7 @@ void ai_relocate_disabled_units(long arg_0)
         ai_squad_iterator_new_inline(&local_0, arg_0);
         while (ai_squad_iterator_next(&local_0))
         {
-            s_squad_starting_location_table *local_1 = &((s_scenario_relocation_view *)g_4e0350)->field_164[local_0.squad_index & 0xffff];
+            s_squad_starting_location_table *local_1 = &((s_scenario_relocation_view *)g_scenario)->field_164[local_0.squad_index & 0xffff];
             if (local_1->field_48 > 0)
             {
                 long local_2 = 0;
@@ -106,7 +106,7 @@ void ai_relocate_disabled_units(long arg_0)
                     if (!actor_can_activate(local_7) && local_8->field_18 != NONE)
                         local_5[local_2++] = local_7;
                 }
-                long local_6 = g_4f55d0->unknown14;
+                long local_6 = g_ai_shared_state->unknown14;
                 while (local_6 != NONE)
                 {
                     long local_7 = local_6;
@@ -178,13 +178,13 @@ void ai_relocate_disabled_units(long arg_0)
                         {
                             local_9->field_34 = local_0.squad_index;
                             squad_remove_actor(local_8,false);
-                            if (g_4f55d0->active)
+                            if (g_ai_shared_state->active)
                             {
                                 s_actor_relocation_view *local_16 = (s_actor_relocation_view *)actor_datum_get(local_8);
-                                local_16->field_20 = g_4f55d0->unknown14;
-                                g_4f55d0->unknown14 = local_8;
+                                local_16->field_20 = g_ai_shared_state->unknown14;
+                                g_ai_shared_state->unknown14 = local_8;
                                 local_16->field_a = true;
-                                local_16->field_14 = g_510c54->game_time;
+                                local_16->field_14 = g_game_time_globals->game_time;
                                 actor_release_position_claims(local_8,false);
                             }
                         }

@@ -1141,17 +1141,17 @@ def read_progress(run_dir):
 # or index (its low 16 bits the record; -1 none, and the watch reads
 # nothing) and goes to that record, then adds OFFSET (a device's
 # fields through the object-name table):
-#   @OFFSET  an object: its data (the object headers, g_4e0300's data: 12
+#   @OFFSET  an object: its data (the object headers, g_object_headers's data: 12
 #            bytes an object, the object's address at +8);
 #   #OFFSET  an object's header itself (its flags at +2, its type at +3;
 #            include/object_dispatch.h's s_object_header_datum);
-#   %OFFSET  a device group (g_4e0328's data, 12 bytes a group: flags at +2,
+#   %OFFSET  a device group (g_device_groups's data, 12 bytes a group: flags at +2,
 #            the value at +4, the desired value at +8; src/devices.cpp);
 #   !OFFSET  a tag's data, from a tag index such as an object's definition
-#            at its +0 (g_4e3b44: 16 bytes a tag, the data's address at +8;
+#            at its +0 (g_tag_instances: 16 bytes a tag, the data's address at +8;
 #            include/globals.h).
-# So g_4de2d0->0x74c@0x140:f32 is object name 467's object's float at
-# +0x140, and g_4de2d0->0x74c@0x13c%4:f32 the value of the device group
+# So g_object_indices_by_name->0x74c@0x140:f32 is object name 467's object's float at
+# +0x140, and g_object_indices_by_name->0x74c@0x13c%4:f32 the value of the device group
 # whose index that object holds at +0x13c.
 
 WATCH_SPEC_RE = re.compile(r"^(\w+)((?:(?:->|[+@#%!])(?:0x[0-9a-fA-F]+|\d+))*)(?::(\w+))?$")
@@ -1160,19 +1160,19 @@ WATCH_STEP_RE = re.compile(r"(->|[+@#%!])(0x[0-9a-fA-F]+|\d+)")
 # whose data is at +0x44, or the global's own value as the table's address;
 # the record's size; where in the record the address the step goes to is
 # held, or None for the record itself)
-WATCH_RECORDS = {"@": ("g_4e0300", True, 12, 8), "#": ("g_4e0300", True, 12, None),
-                 "%": ("g_4e0328", True, 12, None), "!": ("g_4e3b44", False, 16, 8)}
+WATCH_RECORDS = {"@": ("g_object_headers", True, 12, 8), "#": ("g_object_headers", True, 12, None),
+                 "%": ("g_device_groups", True, 12, None), "!": ("g_tag_instances", False, 16, 8)}
 WATCH_KINDS = {"u8": ("<B", 1), "u16": ("<H", 2), "u32": ("<I", 4), "i32": ("<i", 4), "u64": ("<Q", 8),
                "i16": ("<h", 2), "f32": ("<f", 4), "f32x2": ("<2f", 8), "f32x3": ("<3f", 12), "unit": ("<i", 4)}
 # the kind "unit": the value at the address is an object's handle (its low
 # 16 bits the object's index; -1 none), and the watch reads that object's
 # centre (+0x30 of the object, three floats) through the object headers
-# (g_4e0300's data: 12 bytes an object, the object's address at +8), as
+# (g_object_headers's data: 12 bytes an object, the object's address at +8), as
 # src/trigger_volumes.cpp's trigger_volume_contains_object tests a unit against a trigger
 # volume. With it "player" (below) follows the first player's unit, which
 # is another object in each level (object 166 in the second
 # campaign level, not the next)
-UNIT_HEADERS = "g_4e0300"
+UNIT_HEADERS = "g_object_headers"
 UNIT_HEADER_SIZE, UNIT_HEADER_OBJECT, UNIT_CENTRE = 12, 8, 0x30
 # An object's vitality and team, as src/damage.cpp's view of an
 # object reads them: the maximum body and shield vitality at +0xe4 and
@@ -1190,9 +1190,9 @@ OBJECT_MOST = 4096
 # entry in front of the game's sound update, port_link_work_calls in the
 # map; an image without it reads the name as missing)
 WATCH_ALIASES = {"camera": ("g_render_view_storage:f32x3", "g_render_view_storage+0xc:f32x3"),
-                 # the first player's unit's centre: the players (g_4e8c24's
+                 # the first player's unit's centre: the players (g_player_records's
                  # data, include/player_queries.h: the unit's handle at +0x2c)
-                 "player": ("g_4e8c24->0x44->0x2c:unit",),
+                 "player": ("g_player_records->0x44->0x2c:unit",),
                  "sound-work": ("port_link_work_calls:u32",)}
 WATCH_EVERY = 1.0           # seconds between two reads (--watch-every)
 WATCH_MOVED = 0.05          # a point that went this far or more in a span moved in it
@@ -2724,7 +2724,7 @@ ANSWER_FRAME_EVERY = 60.0       # a frame kept this often when none is asked for
 # The look tests judged from the game's own counts (--look-by
 # counts, the default with --pad follow). The tests are four (port/play's
 # reading of the level's script: up, down, up, down), each
-# passing on the unit's pitch at or past the threshold g_54e880 (15
+# passing on the unit's pitch at or past the threshold g_player_look_test_pitch (15
 # degrees since main's start-up values; hs_player_is_looking_up and
 # hs_player_is_looking_down, src/hs_game_evaluators.cpp); the level's global 17 counts
 # the answers that fit the normal look and global 18 the inverted ones
@@ -2737,7 +2737,7 @@ ANSWER_FRAME_EVERY = 60.0       # a frame kept this often when none is asked for
 # and holds still once the view is well past the threshold the asked way
 # (the test passes as it begins). The camera gives only the stick's way
 # and the pace of a tap.
-LOOK_COUNTS = ("g_4f9380->0x44->0x2174:i32", "g_4f9380->0x44->0x217c:i32")
+LOOK_COUNTS = ("g_hs_global_values->0x44->0x2174:i32", "g_hs_global_values->0x44->0x217c:i32")
                                 # globals 17 and 18: the script globals' pool, global N in slot 0x41d + N, eight
                                 # bytes a slot, the value (a short: its low 16 bits) at +4 (port/play's README)
 LOOK_ORDER_COUNTED = (1, -1, 1, -1)     # the four tests' view directions: up, down, up, down
@@ -2782,7 +2782,7 @@ VIEW_AGREE = 1.0                # (within this of each other)
 # volume answers begin again (their rows kept). A step back before any test
 # passed (a level's start, a scene's end), with another count (another
 # level), or once the volume answer has seen another level is not one.
-REVERT_SPECS = ("g_510c54->0x8:i32", "g_4e0350->0x108:i32")    # the game time, the level's volume count
+REVERT_SPECS = ("g_game_time_globals->0x8:i32", "g_scenario->0x108:i32")    # the game time, the level's volume count
 REVERT_BACK = 50                # ticks below the highest read since the tests began: the level set back
 REVERT_MOST = 8                 # reverts answered at most in a run (then the answers stand)
 
@@ -3521,7 +3521,7 @@ DEVICE_ROW_KEYS = ("run second", "what", "answered", "turned", "up-down change",
 
 def device_specs(obj=DEVICE_OBJECT, group=DEVICE_GROUP, flag=DEVICE_FLAG):
     """The watches the device answer reads, by role: the flag's place (the
-    scenario's cutscene flags at +0x1e4 of g_4e0350, 0x38 bytes each, the
+    scenario's cutscene flags at +0x1e4 of g_scenario, 0x38 bytes each, the
     place at +0x24), the control's header type and its object's bounding
     centre, radius, place and forward vector, its flags, its two group
     handles (+0x130 and +0x13c, src/devices.cpp's s_device; a handle's low
@@ -3531,15 +3531,15 @@ def device_specs(obj=DEVICE_OBJECT, group=DEVICE_GROUP, flag=DEVICE_FLAG):
     s_device_group); the object headers are 12 bytes, the type at +3 and
     the object at +8 (include/object_dispatch.h)."""
     header = 12 * obj
-    thing = "g_4e0300->0x44->0x%x" % (header + 8)
-    return {"flag": "g_4e0350->0x1e4->0x%x:f32x3" % (0x24 + 0x38 * flag),
-            "type": "g_4e0300->0x44->0x%x:u8" % (header + 3),
+    thing = "g_object_headers->0x44->0x%x" % (header + 8)
+    return {"flag": "g_scenario->0x1e4->0x%x:f32x3" % (0x24 + 0x38 * flag),
+            "type": "g_object_headers->0x44->0x%x:u8" % (header + 3),
             "centre": thing + "->0x30:f32x3", "radius": thing + "->0x3c:f32", "place": thing + "->0x64:f32x3",
             "forward": thing + "->0x70:f32x3", "device flags": thing + "->0x12c:u32",
             "position group": thing + "->0x130:i32", "power group": thing + "->0x13c:i32",
             "control flags": thing + "->0x1cc:u32",
-            "group flags": "g_4e0328->0x44->0x%x:u16" % (2 + 12 * group),
-            "group": "g_4e0328->0x44->0x%x:f32" % (4 + 12 * group)}
+            "group flags": "g_device_groups->0x44->0x%x:u16" % (2 + 12 * group),
+            "group": "g_device_groups->0x44->0x%x:f32" % (4 + 12 * group)}
 
 
 def group_spec(handle, field=4, kind="f32"):
@@ -3547,7 +3547,7 @@ def group_spec(handle, field=4, kind="f32"):
     16 bits): the value (+4) or the flags (+2, u16); None for no group."""
     if handle is None or handle == -1 or handle == 0xffffffff:
         return None
-    return "g_4e0328->0x44->0x%x:%s" % (field + 12 * (int(handle) & 0xffff), kind)
+    return "g_device_groups->0x44->0x%x:%s" % (field + 12 * (int(handle) & 0xffff), kind)
 
 
 def flat(a, b):
@@ -3984,8 +3984,8 @@ def follow_specs(obj=FOLLOW_OBJECT):
     """The watches the follow answer reads, by role: the followed object's
     place (+0x64 of its object, as the player's) and its header's type."""
     header = 12 * obj
-    return {"guide": "g_4e0300->0x44->0x%x->0x64:f32x3" % (header + 8),
-            "guide type": "g_4e0300->0x44->0x%x:u8" % (header + 3)}
+    return {"guide": "g_object_headers->0x44->0x%x->0x64:f32x3" % (header + 8),
+            "guide type": "g_object_headers->0x44->0x%x:u8" % (header + 3)}
 
 
 class FollowAnswer(DeviceAnswer):
@@ -4239,14 +4239,14 @@ def volume_specs(index=VOLUME_INDEX, player=VOLUME_PLAYER, global_index=VOLUME_G
     extents (s_trigger_volume), the player's unit's centre, and the script
     global that begins the walk (its record at 0x20ec + 8 N of the script
     globals' data, as the look counts')."""
-    v = "g_4e0350->0x10c->0x%x"
+    v = "g_scenario->0x10c->0x%x"
     at = 0x44 * index
-    specs = {"volume count": "g_4e0350->0x108:i32", "volume object": v % (at + 4) + ":u16",
+    specs = {"volume count": "g_scenario->0x108:i32", "volume object": v % (at + 4) + ":u16",
              "volume forward": v % (at + 0xc) + ":f32x3", "volume up": v % (at + 0x18) + ":f32x3",
              "volume position": v % (at + 0x24) + ":f32x3", "volume extents": v % (at + 0x30) + ":f32x3",
-             "unit centre": "g_4e0300->0x44->0x%x->0x30:f32x3" % (12 * player + 8)}
+             "unit centre": "g_object_headers->0x44->0x%x->0x30:f32x3" % (12 * player + 8)}
     if global_index >= 0:
-        specs["hint global"] = "g_4f9380->0x44->0x%x:i32" % (0x20ec + 8 * global_index)
+        specs["hint global"] = "g_hs_global_values->0x44->0x%x:i32" % (0x20ec + 8 * global_index)
     return specs
 
 
@@ -4292,7 +4292,7 @@ def volume_centre(position, forward, up, extents):
 # bytes an entry), the node's matrix at the offset the object keeps at +0x116
 # (0x34 bytes each: the scale, forward, left, up, the position). The box's own
 # place, forward and up are in that node's frame.
-CARRIER_NAMES = ("g_4de2d0", "g_4e3b44")
+CARRIER_NAMES = ("g_object_indices_by_name", "g_tag_instances")
 CARRIER_MOST, CARRIER_MODEL, CARRIER_MATRICES = 0x280, 0x38, 0x116
 CARRIER_COUNT, CARRIER_NODES, CARRIER_NODE, CARRIER_MATRIX = 0x78, 0x7c, 0x5c, 0x34
 CARRIED_STILL, CARRIED_FOR = 1.0, 2.0   # its middle moved less than this in this many seconds: it stands (it sways)
@@ -4306,7 +4306,7 @@ def carried_box(watcher, index, box):
     something cannot be read."""
     addresses = getattr(watcher, "addresses", None) or {}
     name = box.get("volume object")
-    if name is None or name >= CARRIER_MOST or any(addresses.get(n) is None for n in CARRIER_NAMES + ("g_4e0350",)):
+    if name is None or name >= CARRIER_MOST or any(addresses.get(n) is None for n in CARRIER_NAMES + ("g_scenario",)):
         return None
 
     def read(address, form):
@@ -4318,7 +4318,7 @@ def carried_box(watcher, index, box):
         return got[0] if got and got[0] else None
 
     base = (watcher.base or 0) - IMAGE_BASE
-    names, tags, scenario = [pointer(addresses[n] + base) for n in CARRIER_NAMES + ("g_4e0350",)]
+    names, tags, scenario = [pointer(addresses[n] + base) for n in CARRIER_NAMES + ("g_scenario",)]
     volumes = pointer(scenario + 0x10c) if scenario else None
     handle = read(names + 4 * name, "<i") if names else None
     if not tags or not volumes or handle is None or handle[0] == -1:
@@ -4920,7 +4920,7 @@ LEVEL_FINE_SETTLE = 0.5         # what a straight step into a cell with a failed
 LEVEL_FINE_AGAIN = 0
 # Where the level changes its structure. Script 337's last wait
 # (and script 387's from the level's start) is for the index of the level's
-# current structure (g_4686c4, read by script function 510) at 2 or more.
+# current structure (g_scenario_loaded_structure, read by script function 510) at 2 or more.
 # The game changes the structure by itself: the scenario holds a table of
 # structure changes (their count at +0x130, the rows at +0x134, 14 bytes a
 # row: a trigger volume's index at +0, the structure the row is for at +2,
@@ -4934,9 +4934,9 @@ LEVEL_FINE_AGAIN = 0
 # is done when the current structure's index reads another. A row whose
 # volume the unit has stood in STRUCTURE_INSIDE seconds with no change is
 # left alone.
-STRUCTURE_NOW = "g_4686c4:u16"                  # the index of the level's current structure (0xffff: none)
-STRUCTURE_COUNT = "g_4e0350->0x130:i32"         # the scenario's structure changes: how many
-STRUCTURE_ROWS = "g_4e0350->0x134->0x%x:u16"    # a field of a row
+STRUCTURE_NOW = "g_scenario_loaded_structure:u16"                  # the index of the level's current structure (0xffff: none)
+STRUCTURE_COUNT = "g_scenario->0x130:i32"         # the scenario's structure changes: how many
+STRUCTURE_ROWS = "g_scenario->0x134->0x%x:u16"    # a field of a row
 STRUCTURE_ROW = 14                              # bytes a row
 STRUCTURE_FIELDS = (("volume", 0), ("from", 2), ("to", 4))
 STRUCTURE_MOST = 64                             # rows read at most
@@ -5052,7 +5052,7 @@ LEVEL_WAY_FILE = "ways/level-way.txt"        # beside this file: the kept way of
 # A read whose shield fell LEVEL_HIT_DROP or more, or whose body fell, is
 # a hit; a set back of the level after its reads is a death, kept with the
 # last reads before it. Counts, distances and places only: no name.
-PLAYER_UNIT_HANDLE = "g_4e8c24->0x44->0x2c:i32"
+PLAYER_UNIT_HANDLE = "g_player_records->0x44->0x2c:i32"
 # The doors near the unit. Two places past the third level's volume
 # 17, where some units went through at once and others stood to their death,
 # looked like doors; these reads showed that one is none and
@@ -5255,7 +5255,7 @@ LEVEL_TRACK_GAP = 6.0
 # LEVEL_FIGHT_CLOSE (they follow it), and a unit that moves back
 # does not fight until it stands.
 LEVEL_FIGHT = True
-TEAMS_AT_PEACE = "g_4f55ec->0x%x:u16"
+TEAMS_AT_PEACE = "g_game_allegiance_globals->0x%x:u16"
 TEAMS_AT_PEACE_AT, TEAMS = 0xc4, 16
 LEVEL_FIGHT_NEAR = 4.0
 LEVEL_FIGHT_RANGE = 6.5         # (at 9.0 two runs took 59 rounds for 1.0 of an enemy's
@@ -5414,7 +5414,7 @@ FLY_ASK = 6.0                   # seconds in a seat with nothing asked for until
 # takes anything from them. A is the object the scripts ask the health of and B the one that marks where it is struck,
 # both by their number among the names the level's scripts use; a "blade" line says where the level keeps blades. The
 # unit takes one of those, holds it in hand, goes to each by a planned way and strikes at it until its health is nothing.
-NAMED_OBJECTS, NAMED_MOST = "g_4de2d0", 0x280   # a handle for each name (src/object_lifecycle.cpp)
+NAMED_OBJECTS, NAMED_MOST = "g_object_indices_by_name", 0x280   # a handle for each name (src/object_lifecycle.cpp)
 CUT_FAR, CUT_HIGH = 30.0, 9.0       # one further away than this, flat or in height, is not gone for yet
 CUT_AT, CUT_SHORT = 1.0, 3.5        # struck from this near, flat; a planned way may end this far from the place
 CUT_LYING = 1.0                     # and this far from a blade, which lies on the floor
@@ -5700,7 +5700,7 @@ LEVEL_SIGHT_LEVEL = 0.6
 LEVEL_SIGHT_KEPT = 1.0
 LEVEL_SIGHT_OLD = 5.0           # an answer older than this says nothing
 PLAN_SOURCE = os.path.join(ROOT, "port", "online", "menu_fight.py")
-PLAN_SYMBOLS = ("g_4e0348", "g_4e0340")     # the loaded structure and its collision mesh (include/globals.h)
+PLAN_SYMBOLS = ("g_loaded_level_section", "g_structure_collision_bsp")     # the loaded structure and its collision mesh (include/globals.h)
 PLAN_LEFT, PLAN_STALES = 1.0, 3     # an answer is no use to a unit so far from where it asked; so often in a row at most
 PLAN_WAIT = 90.0                # seconds an answer is waited for (the first reads the mesh)
 PLAN_TRIES = 4
@@ -5835,8 +5835,8 @@ SAVE_COPY = 12.0                # seconds after the level is left until the prof
 SAVE_LOAD = 240.0               # seconds the menus' presses may take before they are made again (SAVE_LOADS times)
 SAVE_LOADS = 3
 SAVE_SETTLE = 3.0               # seconds the loaded save's game time runs before the answer goes on
-VOLUME_COUNT_SPEC = "g_4e0350->0x108:i32"
-SCRIPT_GLOBAL = "g_4f9380->0x44->0x%x:i32"      # a script global's value: its record at 0x20ec + 8 N (volume_specs)
+VOLUME_COUNT_SPEC = "g_scenario->0x108:i32"
+SCRIPT_GLOBAL = "g_hs_global_values->0x44->0x%x:i32"      # a script global's value: its record at 0x20ec + 8 N (volume_specs)
 
 
 class WayPlanner:
@@ -6150,17 +6150,17 @@ def world_to_frame(frame, point):
 # the threshold at +0x48 speeds up over the time at +0x4c (+0x54 for up and
 # down) to the number after it. How long each has been held is in the player's
 # control record. All are read from the running game.
-LOOK_NAMES = ("g_4e034c", "g_51ea18", "g_4ed284")
-LOOK_SETTINGS = "g_4e034c->0xf4->"
+LOOK_NAMES = ("g_globals_tag", "g_input_gamepad_globals", "g_player_control_globals")
+LOOK_SETTINGS = "g_globals_tag->0xf4->"
 LOOK_COUNT, LOOK_SIDE, LOOK_UP = LOOK_SETTINGS + "0x74:i16", LOOK_SETTINGS + "0x48:f32x3", LOOK_SETTINGS + "0x54:f32x2"
 LOOK_POINT = LOOK_SETTINGS + "0x78->0x%x:f32"
-LOOK_HELP, LOOK_SPEED, LOOK_AT_NOW = LOOK_SETTINGS + "0x0:f32x2", "g_51ea18:f32x2", "g_4ed284->0x8c:f32x2"
+LOOK_HELP, LOOK_SPEED, LOOK_AT_NOW = LOOK_SETTINGS + "0x0:f32x2", "g_input_gamepad_globals:f32x2", "g_player_control_globals->0x8c:f32x2"
 # where the player looks (the turn angle and the up-down angle, in radians), of
 # the first player's control record (src/player_control_view.cpp's facing): the
 # stick moves it at each of the game's steps, the camera's direction (above)
 # only follows with a frame that is drawn, and a run may draw one in several; it
 # also looks 5.0 degrees higher than this (earlier runs)
-LOOK_FACING = "g_4ed284->0x24:f32x2"
+LOOK_FACING = "g_player_control_globals->0x24:f32x2"
 # The walk by the same record. A push on a way was judged, and the
 # next one chosen, only once two more pictures had been drawn (one in 11 in
 # these runs): of 13 runs' 7,866 pushes the unit walked in 23 to 27% of the

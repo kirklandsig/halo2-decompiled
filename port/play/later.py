@@ -631,7 +631,7 @@ class Later:
 
     @staticmethod
     def global_place(n):
-        return "g_4f9380->0x44->0x%x:2" % (0x20ec + 8 * n)
+        return "g_hs_global_values->0x44->0x%x:2" % (0x20ec + 8 * n)
 
     def middle_place(self, n):
         """Where a script object's middle is read (its own place is counted from what it hangs on)."""

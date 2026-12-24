@@ -31,12 +31,12 @@ bool biped_is_airborne(long object_index);
 // @retail 0x150380
 byte player_is_walking(long player_index)
 {
-	s_player_unit_state *player = (s_player_unit_state *)g_4e8c24->data + (player_index & 0xffff);
+	s_player_unit_state *player = (s_player_unit_state *)g_player_records->data + (player_index & 0xffff);
 	byte result = 0;
 
 	if (player->unit_index != NONE)
 	{
-		s_unit_motion_header *header = (s_unit_motion_header *)g_4e0300->data + (player->unit_index & 0xffff);
+		s_unit_motion_header *header = (s_unit_motion_header *)g_object_headers->data + (player->unit_index & 0xffff);
 		if ((1 << header->type) & 1)
 		{
 			s_unit_motion_state *unit = header->unit;

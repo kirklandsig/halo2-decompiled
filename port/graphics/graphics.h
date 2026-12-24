@@ -1236,14 +1236,14 @@ struct port_target
 };
 
 /* the depth and stencil format the device works on: 0x2a, the one
-   render_device_create_basic asks for and render_device_configure asks for unless g_485ac8 is
+   render_device_create_basic asks for and render_device_configure asks for unless g_runtime_device_configuration.flags is
    set (then 0x2b, the floating-point depth, which the device counts only) */
 #define PORT_DEPTH_FORMAT 0x2a
 /* round 344: the depth surface the game makes itself, 0x2e:
    texture_pack_format gives it for its "alternate" surfaces, and render_targets_initialize
    makes entry 9 so (render_target_create_permanent(9, 512, 512, 1, true): 512 x 512, a
    linear surface of four bytes a pixel). The level's light passes draw a
-   shadow map into it (render mode 10, surface_select_with_viewport's target 9: g_484f50,
+   shadow map into it (render mode 10, surface_select_with_viewport's target 9: g_render_shadow_map_color_surface,
    format 0x12, over the same memory as the colour target, entry 9 as the
    depth target, the depth cleared to 1.0) and read it back as a texture
    under D3DRS_SHADOWFUNC (render mode 11, shadow_compare_states_begin). The device

@@ -15,7 +15,7 @@ void unit_end_active_camouflage(long unit_index, real rate);
 
 static inline s_timer_player *timer_player_get(long player_index)
 {
-	return (s_timer_player *)(g_4e8c24->data + (player_index & 0xffff) * sizeof(s_timer_player));
+	return (s_timer_player *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_timer_player));
 }
 
 // Counts down the two timed effects of a player and ends the camouflage when its time is up.

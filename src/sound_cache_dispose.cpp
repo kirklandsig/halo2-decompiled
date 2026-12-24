@@ -13,7 +13,7 @@
 // @retail 0x2186b0
 void sound_cache_destroy_pools(void)
 {
-	data_dispose(g_502104);
-	((s_physical_object *)g_50210c)->allocator->deallocate(g_50210c);
-	g_502108 = 0;
+	data_dispose(g_sound_cache_entries);
+	((s_physical_object *)g_sound_cache_allocator)->allocator->deallocate(g_sound_cache_allocator);
+	g_sound_cache_memory = 0;
 }

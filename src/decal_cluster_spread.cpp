@@ -17,7 +17,7 @@ static __forceinline long float_to_int_down(real value)
 		cvttss2si eax, xmm0
 		cvtsi2ss xmm1, eax
 		cmpneqss xmm1, xmm0
-		cmpltss xmm0, g_45dbd8
+		cmpltss xmm0, g_math_real_zero
 		andps xmm0, xmm1
 		movmskps ecx, xmm0
 		sub eax, ecx
@@ -55,10 +55,10 @@ void __stdcall decal_spread_to_clusters(s_cluster_query const *query, real radiu
 	{
 		if (radius > 0.0f)
 		{
-			g_4e7414++;
-			g_4e7411 = true;
+			g_cluster_marks_storage.field_4++;
+			g_cluster_marks_storage.field_1 = true;
 			count = structure_flood_from_sphere(query->cluster_index, &query->point, radius, 0x200, clusters);
-			g_4e7411 = false;
+			g_cluster_marks_storage.field_1 = false;
 		}
 		else
 		{
@@ -71,7 +71,7 @@ void __stdcall decal_spread_to_clusters(s_cluster_query const *query, real radiu
 		count = 0x200;
 
 	long cluster_count = count;
-	s_cluster_reference *reference = (s_cluster_reference *)g_4ea950->data + (datum_index & 0xffff);
+	s_cluster_reference *reference = (s_cluster_reference *)g_decals->data + (datum_index & 0xffff);
 	for (long i = 0; i < cluster_count; i++)
 	{
 		long cluster_index = clusters[i];
@@ -83,7 +83,7 @@ void __stdcall decal_spread_to_clusters(s_cluster_query const *query, real radiu
 				break;
 			}
 			reference->next = next;
-			reference = (s_cluster_reference *)g_4ea950->data + (next & 0xffff);
+			reference = (s_cluster_reference *)g_decals->data + (next & 0xffff);
 		}
 	}
 }

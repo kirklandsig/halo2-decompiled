@@ -1,6 +1,5 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* SOUND_CLUSTER_AUDIBILITY.CPP: lookups in the structure bsp's audibility data.
-   Decompiled by lane F: 0x18c3b0 calls them with register arguments. */
+/* SOUND_CLUSTER_AUDIBILITY.CPP: lookups in the structure bsp's audibility data. */
 
 #include "base_definitions.h"
 #include <string.h>

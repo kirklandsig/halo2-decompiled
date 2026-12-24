@@ -611,6 +611,7 @@ def load_probe():
         return None
 
 
+@functools.lru_cache(maxsize=None)
 def load_inside():
     """port/link/inside.py as a module (the names inside another object)."""
     path = ROOT / "port" / "link" / "inside.py"
@@ -1201,16 +1202,21 @@ def reach_rows(commands, out, jobs):
     return rows, "; ".join(p.stderr.strip().splitlines())
 
 
-GAME_ADDRESS_RE = re.compile(r"\?g_([0-9a-f]{6})@@")
+def game_address(name):
+    """(a global's plain name, where the console's image has it) from its
+    name in an object, or None (inside.py, address_said)."""
+    m = re.match(r"\?(g_\w+)@@", name)
+    said = load_inside().address_said(m.group(1)) if m else None
+    return (m.group(1), said[1]) if said and not said[0] else None
 
 
 def after_global(dsyms, name, size, reached):
     """What an image keeps in the bytes past a global that code reaches:
     (True, text) when each variable there is as far from it as the game's
-    own addresses (g_<address>) put them, (False, text) when one is not or
+    own addresses (config/globals.csv, g_<address>) put them, (False, text) when one is not or
     when nothing has a place there. dsyms: data_symbols with object names."""
     here = [a for a, _, n in dsyms if n == name]
-    own = GAME_ADDRESS_RE.match(name)
+    own = game_address(name)
     if not here:
         return False, "not in the image"
     start, end = (reached, 0) if reached < 0 else (size, reached)
@@ -1219,10 +1225,10 @@ def after_global(dsyms, name, size, reached):
         off = a - here[0]
         if n == name or off >= end or off + max(n_size, 1) <= start:
             continue
-        m = GAME_ADDRESS_RE.match(n)
-        kept = bool(m and own and int(m.group(1), 16) - int(own.group(1), 16) == off)
+        m = game_address(n)
+        kept = bool(m and own and m[1] - own[1] == off)
         same = same and kept
-        seen.append("%s at %+d%s" % (name_parts(n, n)[0] if not m else "g_" + m.group(1), off,
+        seen.append("%s at %+d%s" % (name_parts(n, n)[0] if not m else m[0], off,
                                      "" if kept else " (not its place in the game)"))
     if not seen:
         return False, "nothing of the program's"
@@ -1249,7 +1255,7 @@ REACH_KNOWN_FILE = "port/link/reach_known.tsv"
 def bare_name(text):
     """A demangled function's or variable's name alone, without its type,
     calling convention or parameters ('void __fastcall unit_begin_wandering(long)'
-    -> 'unit_begin_wandering', 'unsigned char *g_4771c8' -> 'g_4771c8', a member
+    -> 'unit_begin_wandering', 'unsigned char *g_online_presence_name_cache' -> 'g_online_presence_name_cache', a member
     with its class); the text itself when no name can be told."""
     t = text.strip()
     for tail in (" const", " volatile"):
@@ -5679,7 +5685,7 @@ class ImageCode:
 # the game's script runtime (include/hs_scheduler.h, include/data_array.h,
 # include/globals.h, include/hs.h): the globals that hold it, as the game's
 # source names them, and the offsets those headers give and assert
-SCRIPT_GLOBALS = ("g_4f9384", "g_4f9394", "g_510c54", "g_4744e0")
+SCRIPT_GLOBALS = ("g_hs_threads", "g_hs_expression_nodes", "g_game_time_globals", "g_hs_functions_table")
 POOL_SIZE, POOL_HIGH_WATER, POOL_DATA = 0x24, 0x38, 0x44       # s_record_pool's size, high_water_index, data
 HS_THREAD_SIZE, HS_NODE_SIZE = 0x418, 0x14                     # s_hs_thread, s_hs_expression_node
 HS_THREAD_STACK = 0x18                                         # s_hs_thread::stack, the bottom frame
@@ -5701,7 +5707,7 @@ HS_TREE_MOST = 64
 # first); and how much of a body is read: levels of calls, arguments of one
 # call and nodes in all (the runtime's most nodes), and the most scripts a
 # scenario is taken to have
-SCENARIO_GLOBAL = "g_4e0350"
+SCENARIO_GLOBAL = "g_scenario"
 HS_SCENARIO_SCRIPT_COUNT, HS_SCENARIO_SCRIPTS = 0x1b8, 0x1bc
 HS_SCRIPT_SIZE, HS_SCRIPT_TYPE = 0x28, 0x20                    # s_hs_script; type, return_type, root at 0x20
 HS_SCRIPT_NAME = 0x20                                          # s_hs_script::name, its first 32 bytes
@@ -5725,7 +5731,7 @@ def script_globals(image):
         parts = line.split()
         if len(parts) != 3 or parts[1] not in "BbDdGgSs":
             continue
-        m = re.match(r"^\??(g_[0-9a-f]{6})(?:$|[^\w])", parts[2])
+        m = re.match(r"^\??(g_\w+?)(?:$|@@|[^\w])", parts[2])
         if m and (m.group(1) in SCRIPT_GLOBALS or m.group(1) == SCENARIO_GLOBAL):
             got[m.group(1)] = int(parts[0], 16)
     return got if all(n in got for n in SCRIPT_GLOBALS) else {}
@@ -5783,9 +5789,9 @@ def read_scripts(read_mem, addrs):
     def s32(a):
         v = u32(a)
         return v - (1 << 32) if v is not None and v >= 0x80000000 else v
-    gt = u32(addrs["g_510c54"])
+    gt = u32(addrs["g_game_time_globals"])
     game_time = s32(gt + GAME_TIME_OFFSET) if gt else None
-    pool, nodes = u32(addrs["g_4f9384"]), u32(addrs["g_4f9394"])
+    pool, nodes = u32(addrs["g_hs_threads"]), u32(addrs["g_hs_expression_nodes"])
     if not pool or not nodes or u32(pool + POOL_SIZE) != HS_THREAD_SIZE or \
             u32(nodes + POOL_SIZE) != HS_NODE_SIZE:
         return game_time, []
@@ -5801,7 +5807,7 @@ def read_scripts(read_mem, addrs):
         return nb if nb and len(nb) == HS_NODE_SIZE else None
 
     def evaluator(fi):
-        entry = u32(addrs["g_4744e0"] + 4 * fi) if 0 <= fi < 0x1000 else None
+        entry = u32(addrs["g_hs_functions_table"] + 4 * fi) if 0 <= fi < 0x1000 else None
         return u32(entry + 4) if entry else None
 
     def tree(index, depth, budget):
@@ -5824,7 +5830,7 @@ def read_scripts(read_mem, addrs):
                 elif nflags & 1:
                     frames.append(("value",))
                 else:
-                    entry = u32(addrs["g_4744e0"] + 4 * index) if 0 <= index < 0x1000 else None
+                    entry = u32(addrs["g_hs_functions_table"] + 4 * index) if 0 <= index < 0x1000 else None
                     # the innermost frame also gets its expression (what a
                     # waiting thread tests each tick)
                     frames.append(("function", index, u32(entry + 4) if entry else None) +
@@ -5865,7 +5871,7 @@ def read_script_bodies(read_mem, addrs, wanted, cache=None):
         return v - (1 << 32) if v is not None and v >= 0x80000000 else v
     if SCENARIO_GLOBAL not in addrs:
         return None
-    scenario, nodes = u32(addrs[SCENARIO_GLOBAL]), u32(addrs["g_4f9394"])
+    scenario, nodes = u32(addrs[SCENARIO_GLOBAL]), u32(addrs["g_hs_expression_nodes"])
     if not scenario or not nodes or u32(nodes + POOL_SIZE) != HS_NODE_SIZE:
         return None
     count, block = s32(scenario + HS_SCENARIO_SCRIPT_COUNT), u32(scenario + HS_SCENARIO_SCRIPTS)
@@ -5890,7 +5896,7 @@ def read_script_bodies(read_mem, addrs, wanted, cache=None):
 
     def evaluator(fi):
         if fi not in evaluators:
-            entry = u32(addrs["g_4744e0"] + 4 * fi) if 0 <= fi < 0x1000 else None
+            entry = u32(addrs["g_hs_functions_table"] + 4 * fi) if 0 <= fi < 0x1000 else None
             evaluators[fi] = u32(entry + 4) if entry else None
         return evaluators[fi]
     got = {}
@@ -13676,7 +13682,7 @@ def main():
         hits = [d for d in ds if d.linkage in ("external", "weak") and d.file.startswith("src/")]
         # a const global defined with no extern of its own reads as the
         # file's own, but a header's extern declaration of it, which the
-        # file includes, makes it external (g_43fa1c in
+        # file includes, makes it external (g_render_mode_pass_table in
         # src/render_device.cpp, declared in include/render_modes_storage.h)
         if not hits and "::" not in q and any(f.startswith("include/") for f, l, t in index.var_decls.get(ident, ())):
             hits = [d for d in ds if d.kind == "variable" and d.linkage == "internal" and d.file.startswith("src/")]

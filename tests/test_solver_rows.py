@@ -46,7 +46,7 @@ NAMES = {
     0x31f000: 'havok_solver_add_angular_limits',
     0x31f160: 'havok_solver_constrain_local_pivots',
     0x31f3e0: 'havok_solver_constrain_world_pivots',
-    0x31f620: 'lane_b_contact_build',
+    0x31f620: 'havok_contact_build',
 }
 
 

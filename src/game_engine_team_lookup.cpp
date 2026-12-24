@@ -3,10 +3,9 @@
 
 // @flags /O2 /Ob1 /Gr
 
-/* The team helpers of the multiplayer globals (g_4e9ae8): the mask of the
+/* The team helpers of the multiplayer globals (g_multiplayer_match_state): the mask of the
    active teams at +0xc and the team table at +0xc18 (a count, then entries of
-   16 bytes). Decompiled by lane O because the engine at 0x459d18
-   (ctf_assault.cpp) calls them with register arguments. Retail never
+   16 bytes). Retail never
    inlines them, hence /Ob1. */
 
 struct s_team_entry
@@ -31,8 +30,8 @@ static inline bool game_has_teams()
 {
 	bool result = false;
 
-	if (g_55e4d0[g_4e9ae8->engine_index])
-		result = g_4e6948->flags184.bit0;
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
+		result = g_current_game_options->flags184.bit0;
 
 	return result;
 }
@@ -41,10 +40,10 @@ static inline bool game_has_teams()
 // @retail 0x15e410
 s_team_entry *game_engine_find_team_entry(short team)
 {
-	s_team_globals *g = (s_team_globals *)g_4e9ae8;
+	s_team_globals *g = (s_team_globals *)g_multiplayer_match_state;
 	s_team_entry *result = 0;
 
-	if (g_55e4d0[g->engine_index])
+	if (g_game_engine_table[g->engine_index])
 	{
 		for (long i = 0; i < g->team_count; i++)
 		{
@@ -66,7 +65,7 @@ bool game_engine_team_has_players(long team)
 	bool result = false;
 
 	if (game_has_teams() && team >= 0 && team < 8)
-		result = (((s_team_globals *)g_4e9ae8)->field_c_2 & (1 << team)) != 0;
+		result = (((s_team_globals *)g_multiplayer_match_state)->field_c_2 & (1 << team)) != 0;
 
 	return result;
 }
@@ -82,7 +81,7 @@ long game_engine_next_playing_team(long team)
 		team++;
 		if (team == 8)
 			team = 0;
-		if (((s_team_globals *)g_4e9ae8)->field_c_2 & (1 << team))
+		if (((s_team_globals *)g_multiplayer_match_state)->field_c_2 & (1 << team))
 		{
 			result = team;
 			break;

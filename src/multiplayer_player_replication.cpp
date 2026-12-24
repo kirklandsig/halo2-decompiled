@@ -51,20 +51,20 @@ void c_game_engine::v18(short arg_0, dword *arg_1, long arg_2, s_replicated_play
 {
 	long local_0 = arg_0;
 	s_player_update_source *local_1 = 0;
-	if (local_0 != NONE && local_0 >= 0 && local_0 < g_4e8c24->high_water_index)
+	if (local_0 != NONE && local_0 >= 0 && local_0 < g_player_records->high_water_index)
 	{
-		s_player_update_source *local_2 = (s_player_update_source *)(g_4e8c24->data + g_4e8c24->size * local_0);
+		s_player_update_source *local_2 = (s_player_update_source *)(g_player_records->data + g_player_records->size * local_0);
 		if (local_2->field_0 != 0)
 			local_1 = local_2;
 	}
 	dword local_3 = 0;
 	if (local_1)
 	{
-		long local_4 = data_datum_index(g_4e8c24, local_0);
+		long local_4 = data_datum_index(g_player_records, local_0);
 		real local_7 = local_1->field_19c;
-		byte local_8 = g_4e9ae8->players[local_0].b14;
-		long local_5 = (short)g_4e9ae8->players[local_0].w10;
-		point3f local_6 = g_4e9ae8->players[local_0].v;
+		byte local_8 = g_multiplayer_match_state->players[local_0].b14;
+		long local_5 = (short)g_multiplayer_match_state->players[local_0].w10;
+		point3f local_6 = g_multiplayer_match_state->players[local_0].v;
 		bool local_9 = local_1->field_16c > 0;
 		short local_10 = local_1->field_1ac;
 		long local_11 = local_1->field_1b0 == NONE ? NONE : local_1->field_1b0 & 0xffff;
@@ -93,7 +93,7 @@ void c_game_engine::v18(short arg_0, dword *arg_1, long arg_2, s_replicated_play
 		{
 			if (simulation_update_player_connection_statistics(local_4, (s_player_connection_statistics *)arg_3->field_26))
 			{
-				long *local_13 = &g_4e9ae8->l6dc[local_0 * 4];
+				long *local_13 = &g_multiplayer_match_state->l6dc[local_0 * 4];
 				for (long local_12 = 0; local_12 < 4; ++local_12)
 					local_13[local_12] = ((long *)arg_3->field_26)[local_12];
 				local_3 |= 0x10;

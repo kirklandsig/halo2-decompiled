@@ -7,7 +7,7 @@
 #include "timer_mark_2ebc80.h"
 #include <xmmintrin.h>
 
-extern __declspec(align(16)) const float g_412420[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+extern __declspec(align(16)) const float g_havok_interpolation_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
 struct c_query_transform
 {
@@ -148,7 +148,7 @@ void c_havok_multiray_closest_view::havok_multiray_convex_agent_closest(s_havok_
 		{
 			float const fraction = output.fraction;
 			__m128 const along = _mm_set1_ps(fraction);
-			__m128 const point = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_412420, along), ray.from), _mm_mul_ps(along, ray.to));
+			__m128 const point = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, along), ray.from), _mm_mul_ps(along, ray.to));
 			touch.position = b->motion->transform.apply(point);
 			touch.position.m128_f32[3] = (fraction - 1.0f) * each->start.m128_f32[3];
 			touch.normal = b->motion->transform.rotate(output.normal);

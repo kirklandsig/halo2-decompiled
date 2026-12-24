@@ -3,7 +3,7 @@
 struct short_rectangle2d;
 void text_draw_string(short_rectangle2d const *bounds, word const *text, void const *clip, void const *position, long line_gap, real scale, long color, void const *shadow);
 /* MULTIPLAYER_SCORE_TRACKING.CPP: a value of the difficulty table for the current
-   campaign difficulty (lane M; called by the behaviors of 0x1a8000..0x1affff) */
+   campaign difficulty (called by the behaviors of 0x1a8000..0x1affff) */
 
 #include "base_definitions.h"
 #include "camera_storage.h"
@@ -27,8 +27,8 @@ real game_get_campaign_modifier(short row)
 {
 	long difficulty = 1;
 
-	if (g_4e6948->state == 1)
-		difficulty = g_4e6948->difficulty;
+	if (g_current_game_options->state == 1)
+		difficulty = g_current_game_options->difficulty;
 	return game_lookup_difficulty_modifier(difficulty, row);
 }
 
@@ -67,7 +67,7 @@ void game_engine_record_death(byte code, long player_index, s_statborg *statisti
 	}
 	else if (friendly && other_player_index != NONE)
 	{
-		if (((s_event_player *)g_4e8c24->data)[other].local_index != NONE)
+		if (((s_event_player *)g_player_records->data)[other].local_index != NONE)
 			player_betrayal_record_kill(other_player_index);
 		game_engine_add_player_statistic(other_player_index, 10, statistics, 5, 1, true);
 		game_results_add_category_statistic(other, 2, kind, 1);
@@ -89,15 +89,15 @@ void game_engine_record_kill(long player_index, s_statborg *statistics, long thr
 {
 	long kind = game_results_category_from_damage_type(code);
 	long index = player_index & 0xffff;
-	s_player_datum *player = ((s_player_datum *)g_4e8c24->data) + index;
+	s_player_datum *player = ((s_player_datum *)g_player_records->data) + index;
 	game_engine_add_player_statistic(player_index, 7, statistics, 2, 1, true);
 	game_results_add_category_statistic(index, 0, kind, 1);
 	if ((code & 0xc0) == 0x40) game_results_add_category_statistic(index, 6, kind, 1);
 	long old_maximum = NONE;
-	if (g_510ca0)
+	if (g_game_results_enabled)
 	{
 		long result = NONE;
-		if (index != NONE) result = g_511bf4.groups[index][12].value;
+		if (index != NONE) result = g_game_results_counters.groups[index][12].value;
 		old_maximum = result;
 	}
 	++*(short *)((byte *)statistics + index * 0x1c + 0x16);
@@ -106,13 +106,13 @@ void game_engine_record_kill(long player_index, s_statborg *statistics, long thr
 	if ((short)old_maximum < consecutive)
 	{
 		long value = consecutive;
-		if (g_510ca0 && !g_510ca1)
+		if (g_game_results_enabled && !g_game_results_locked)
 		{
-			long minimum = g_46ddc0[12].minimum;
-			long maximum = g_46ddc0[12].maximum;
+			long minimum = g_game_results_statistic_table[12].minimum;
+			long maximum = g_game_results_statistic_table[12].maximum;
 			if (index != NONE)
 			{
-				s_input_counter *counter = &g_511bf4.groups[index][12];
+				s_input_counter *counter = &g_game_results_counters.groups[index][12];
 				counter->value = value < minimum ? minimum : (value > maximum ? maximum : value);
 			}
 		}
@@ -121,18 +121,18 @@ void game_engine_record_kill(long player_index, s_statborg *statistics, long thr
 	{
 		long team = player->team;
 		long team_maximum = NONE;
-		if (g_510ca0)
+		if (g_game_results_enabled)
 		{
 			long result = NONE;
-			if (team != NONE) result = g_511bf4.counters[team][12].value;
+			if (team != NONE) result = g_game_results_counters.counters[team][12].value;
 			team_maximum = result;
 		}
 		if ((short)team_maximum < *(short *)(row + 0x16)) game_results_set_statistic(NONE, team, 12, *(short *)(row + 0x16));
 	}
 	if (*(long *)(row + 0x1c) >= threshold) ++*(short *)(row + 0x18);
 	else *(short *)(row + 0x18) = 1;
-	*(long *)(row + 0x1c) = g_510c54->game_time;
-	*(dword *)g_4e9ae8 |= 0x20;
+	*(long *)(row + 0x1c) = g_game_time_globals->game_time;
+	*(dword *)g_multiplayer_match_state |= 0x20;
 }
 
 struct s_object;
@@ -189,10 +189,10 @@ void __stdcall game_engine_score_unit_death(void *engine_globals, long object_in
 	long killer = NONE;
 	byte damage_code = code;
 	if (victim != NONE)
-		victim_team = (char)g_4e8c24->data[(victim & 0xffff) * 0x21c + 0xc0];
-	long cutoff = game_time_clock_tick_count() - real_to_long((real)g_510c54->field_2_3 * 4.0f);
-	long recent = game_time_clock_tick_count() - real_to_long((real)g_510c54->field_2_3 * 6.0f);
-	s_object_damage_view *object = *(s_object_damage_view **)(g_4e0300->data + (object_index & 0xffff) * 12 + 8);
+		victim_team = (char)g_player_records->data[(victim & 0xffff) * 0x21c + 0xc0];
+	long cutoff = game_time_clock_tick_count() - real_to_long((real)g_game_time_globals->field_2_3 * 4.0f);
+	long recent = game_time_clock_tick_count() - real_to_long((real)g_game_time_globals->field_2_3 * 6.0f);
+	s_object_damage_view *object = *(s_object_damage_view **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
 	short reported_slot = NONE;
 	bool consider_team = true;
 	if (reported_player != NONE && game_is_team_hostile((short)victim_team, (short)reported_team))
@@ -209,7 +209,7 @@ void __stdcall game_engine_score_unit_death(void *engine_globals, long object_in
 		else
 		{
 			if (!consider_team) continue;
-			byte *player = record_pool_lookup(g_4e8c24, player_index);
+			byte *player = record_pool_lookup(g_player_records, player_index);
 			if (!player || !game_is_team_hostile((short)victim_team, (char)player[0xc0])) continue;
 		}
 		if (record->time > (dword)recent && record->amount > best)
@@ -226,21 +226,21 @@ void __stdcall game_engine_score_unit_death(void *engine_globals, long object_in
 	{
 		s_damage_record const *selected_record = &object->history[selected];
 		damage_code = object->damage_codes[selected];
-		if (datum_get_inlined(g_4e8c24, selected_record->player_index))
+		if (datum_get_inlined(g_player_records, selected_record->player_index))
 		{
 			killer = selected_record->player_index;
 			assist_threshold = selected_record->amount * 0.4f;
 		}
 	}
 	if (killer != NONE && killer == reported_player) damage_code = code;
-	if (killer == NONE && datum_get_inlined(g_4e8c24, reported_player))
+	if (killer == NONE && datum_get_inlined(g_player_records, reported_player))
 	{
 		killer = reported_player;
 		damage_code = code;
 	}
 	if (killer != NONE)
 	{
-		byte *player = g_4e8c24->data + (killer & 0xffff) * 0x21c;
+		byte *player = g_player_records->data + (killer & 0xffff) * 0x21c;
 		killer_team = (char)player[0xc0];
 		if (game_is_team_hostile((short)victim_team, (char)player[0xc0]) && victim != NONE)
 		{
@@ -255,7 +255,7 @@ void __stdcall game_engine_score_unit_death(void *engine_globals, long object_in
 		record = object->history;
 		for (long i = 0; i < 4; ++i)
 		{
-			byte *player = datum_get_inlined(g_4e8c24, record->player_index);
+			byte *player = datum_get_inlined(g_player_records, record->player_index);
 			if (player && record->player_index != killer &&
 				(record->player_index == reported_player || record->amount > assist_threshold))
 			{
@@ -267,7 +267,7 @@ void __stdcall game_engine_score_unit_death(void *engine_globals, long object_in
 	}
 	if (killer != NONE && victim != NONE)
 	{
-		byte *player = g_4e8c24->data + (killer & 0xffff) * 0x21c;
+		byte *player = g_player_records->data + (killer & 0xffff) * 0x21c;
 		if (game_is_team_hostile((short)victim_team, (char)player[0xc0]))
 		{
 			long killer_unit = *(long *)(player + 0x2c);
@@ -282,7 +282,7 @@ void __stdcall game_engine_score_unit_death(void *engine_globals, long object_in
 						byte *related_unit = (byte *)object_get(*(long *)(root_unit + 0x248));
 						if (*(long *)(related_unit + 0x13c) != NONE)
 						{
-							byte *other = g_4e8c24->data + (*(long *)(related_unit + 0x13c) & 0xffff) * 0x21c;
+							byte *other = g_player_records->data + (*(long *)(related_unit + 0x13c) & 0xffff) * 0x21c;
 							if (game_is_team_hostile((short)victim_team, (char)other[0xc0]) && (dword)assist_count < 5)
 								assists[assist_count++] = *(long *)(related_unit + 0x13c);
 						}
@@ -307,7 +307,7 @@ void __stdcall game_engine_score_unit_death(void *engine_globals, long object_in
 		if (!player_list_contains(assists, i, assists[i]))
 		{
 			game_engine_add_player_statistic(assists[i], 8, statistics, 6, 1, true);
-			*(dword *)g_4e9ae8 |= 0x20;
+			*(dword *)g_multiplayer_match_state |= 0x20;
 		}
 	}
 	for (long i = 0; i < other_count; ++i)
@@ -332,12 +332,12 @@ void game_engine_add_player_statistic(long player_index, long counter, s_statbor
 {
 	long index = player_index & 0xffff;
 	((s_object_values *)statistics)->values[index][field] = (short)PIN_126660(((s_object_values *)statistics)->values[index][field] + (short)delta, -30000, 30000);
-	if (g_55e4d0[g_4e9ae8->engine_index] && g_4e9ae8->value28 != NONE)
-		simulation_entity_mark_changed(g_4e9ae8->value28, 1 << index);
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->value28 != NONE)
+		simulation_entity_mark_changed(g_multiplayer_match_state->value28, 1 << index);
 	if (counter != NONE) game_results_set_statistic(index, NONE, counter, ((s_object_values *)statistics)->values[index][field]);
 	if (by_team && game_engine_is_team_variant())
 	{
-		byte *player = datum_get_absolute_inlined(g_4e8c24, index);
+		byte *player = datum_get_absolute_inlined(g_player_records, index);
 		if (player && (char)player[0xc0] != NONE)
 			game_engine_add_team_statistic((char)player[0xc0], statistics, field, counter, delta);
 	}
@@ -350,8 +350,8 @@ void game_engine_clear_player_statistic(long object_index, long column, s_object
 	s_object_values *const *table_reference = &table;
 	long index = object_index & 0xffff;
 	(*table_reference)->values[index][column] = 0;
-	if (g_55e4d0[g_4e9ae8->engine_index] && g_4e9ae8->value28 != NONE)
-		simulation_entity_mark_changed(g_4e9ae8->value28, 1 << index);
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->value28 != NONE)
+		simulation_entity_mark_changed(g_multiplayer_match_state->value28, 1 << index);
 }
 
 // Clears every statistic for one player and marks the row for replication.
@@ -361,8 +361,8 @@ void game_engine_reset_player_statistics(long object_index, s_object_values *tab
 	s_object_values *const *table_reference = &table;
 	long index = object_index & 0xffff;
 	memset((*table_reference)->values[index], 0, sizeof(table->values[index]));
-	if (g_55e4d0[g_4e9ae8->engine_index] && g_4e9ae8->value28 != NONE)
-		simulation_entity_mark_changed(g_4e9ae8->value28, 1 << index);
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->value28 != NONE)
+		simulation_entity_mark_changed(g_multiplayer_match_state->value28, 1 << index);
 }
 
 // Adds round scores to player and team totals, resets streaks and clears round scores when required.
@@ -379,10 +379,10 @@ void game_engine_accumulate_round_scores(s_object_values *table)
 		if (row[0] != 0)
 		{
 			row[1] += row[0];
-			if (!g_4e6948->flag1128)
+			if (!g_current_game_options->flag1128)
 				row[0] = 0;
-			if (g_55e4d0[g_4e9ae8->engine_index] && g_4e9ae8->value28 != NONE)
-				simulation_entity_mark_changed(g_4e9ae8->value28, 1 << i);
+			if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->value28 != NONE)
+				simulation_entity_mark_changed(g_multiplayer_match_state->value28, 1 << i);
 		}
 	}
 	long team = 0;
@@ -392,10 +392,10 @@ void game_engine_accumulate_round_scores(s_object_values *table)
 		if (row[0] != 0)
 		{
 			row[1] += row[0];
-			if (!g_4e6948->flag1128)
+			if (!g_current_game_options->flag1128)
 				row[0] = 0;
-			if (g_55e4d0[g_4e9ae8->engine_index] && g_4e9ae8->value28 != NONE)
-				simulation_entity_mark_changed(g_4e9ae8->value28, 1 << (team + 16));
+			if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->value28 != NONE)
+				simulation_entity_mark_changed(g_multiplayer_match_state->value28, 1 << (team + 16));
 		}
 		team++;
 	} while (team < 8);
@@ -511,15 +511,15 @@ bool __stdcall game_engine_apply_statistics_update(void *state, long mask, void 
 					if (count > 0)
 					{
 						long player_index = NONE;
-						if (datum_get_absolute_inlined(g_4e8c24, i))
-							player_index = data_datum_index(g_4e8c24, i);
+						if (datum_get_absolute_inlined(g_player_records, i))
+							player_index = data_datum_index(g_player_records, i);
 						if (player_index != NONE)
 						{
 							byte *player = NULL;
 							long index = player_index & 0xffff;
-							if (index < g_4e8c24->high_water_index)
+							if (index < g_player_records->high_water_index)
 							{
-								byte *entry = g_4e8c24->data + index * g_4e8c24->size;
+								byte *entry = g_player_records->data + index * g_player_records->size;
 								if (*(short *)entry && *(short *)entry == player_index >> 16)
 									player = entry;
 							}
@@ -571,22 +571,22 @@ struct s_text_callback_state
 	long value;
 };
 
-s_text_callback_state g_4f55f8;
+s_text_callback_state g_loading_progress_state;
 
 // Calls the end callback for a pending loading message if enabled and clears the pending state.
 // @retail 0x1e9650
 void loading_progress_end()
 {
-	if (g_4f55f8.pending)
+	if (g_loading_progress_state.pending)
 	{
-		if (!g_4f55f8.disabled)
+		if (!g_loading_progress_state.disabled)
 		{
-			if (g_4f55f8.override_end)
-				g_4f55f8.override_end(g_4f55f8.text, g_4f55f8.override_context);
-			else if (g_4f55f8.end)
-				g_4f55f8.end(g_4f55f8.text, g_4f55f8.context);
+			if (g_loading_progress_state.override_end)
+				g_loading_progress_state.override_end(g_loading_progress_state.text, g_loading_progress_state.override_context);
+			else if (g_loading_progress_state.end)
+				g_loading_progress_state.end(g_loading_progress_state.text, g_loading_progress_state.context);
 		}
-		g_4f55f8.pending = false;
+		g_loading_progress_state.pending = false;
 	}
 }
 
@@ -596,17 +596,17 @@ void __stdcall loading_progress_begin(const char *text)
 {
 	const char *const *text_reference = &text;
 	loading_progress_end();
-	g_4f55f8.pending = true;
-	strncpy(g_4f55f8.text, *text_reference, sizeof(g_4f55f8.text));
-	g_4f55f8.text[0xff] = 0;
-	g_4f55f8.index = NONE;
-	g_4f55f8.value = 0;
-	if (!g_4f55f8.disabled)
+	g_loading_progress_state.pending = true;
+	strncpy(g_loading_progress_state.text, *text_reference, sizeof(g_loading_progress_state.text));
+	g_loading_progress_state.text[0xff] = 0;
+	g_loading_progress_state.index = NONE;
+	g_loading_progress_state.value = 0;
+	if (!g_loading_progress_state.disabled)
 	{
-		if (g_4f55f8.override_begin)
-			g_4f55f8.override_begin(g_4f55f8.text, g_4f55f8.override_context);
-		else if (g_4f55f8.begin)
-			g_4f55f8.begin(g_4f55f8.text, g_4f55f8.context);
+		if (g_loading_progress_state.override_begin)
+			g_loading_progress_state.override_begin(g_loading_progress_state.text, g_loading_progress_state.override_context);
+		else if (g_loading_progress_state.begin)
+			g_loading_progress_state.begin(g_loading_progress_state.text, g_loading_progress_state.context);
 	}
 }
 
@@ -616,20 +616,20 @@ void game_engine_swap_player_statistics(long first, s_object_values *table, long
 {
 	long const *second_reference = &second;
 	short temporary[14];
-	if (g_4e6948->mode != 4)
+	if (g_current_game_options->mode != 4)
 	{
 		memcpy(temporary, table->values[first], sizeof(temporary));
 		memcpy(table->values[first], table->values[*second_reference], sizeof(temporary));
 		memcpy(table->values[*second_reference], temporary, sizeof(temporary));
-		if (g_55e4d0[g_4e9ae8->engine_index] && g_4e9ae8->value28 != NONE)
-			simulation_entity_mark_changed(g_4e9ae8->value28, 1 << first);
-		if (g_55e4d0[g_4e9ae8->engine_index] && g_4e9ae8->value28 != NONE)
-			simulation_entity_mark_changed(g_4e9ae8->value28, 1 << *second_reference);
+		if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->value28 != NONE)
+			simulation_entity_mark_changed(g_multiplayer_match_state->value28, 1 << first);
+		if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->value28 != NONE)
+			simulation_entity_mark_changed(g_multiplayer_match_state->value28, 1 << *second_reference);
 	}
 }
 
 /* The 35 short entries beginning at retail 0x445580. */
-const unsigned short g_445580[35] =
+const unsigned short g_game_friendly_modifier_table[35] =
 {
 	4, 5, 6, 7, -1, -1, -1, -1, -1, -1,
 	-1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
@@ -643,17 +643,17 @@ const unsigned short g_445580[35] =
 real game_get_allegiance_modifier(short kind, short team)
 {
 	short difficulty;
-	if (g_4e6948->state == 1)
-		difficulty = g_4e6948->difficulty;
+	if (g_current_game_options->state == 1)
+		difficulty = g_current_game_options->difficulty;
 	else
 		difficulty = 1;
-	if (g_4e6948->state == 2)
+	if (g_current_game_options->state == 2)
 	{
 		difficulty = 1;
 	}
-	else if (g_4e6948->state == 1 && !team_is_enemy(1, team))
+	else if (g_current_game_options->state == 1 && !team_is_enemy(1, team))
 	{
-		short alternate = g_445580[(short)kind];
+		short alternate = g_game_friendly_modifier_table[(short)kind];
 		if ((short)alternate == NONE)
 			difficulty = 1;
 		else
@@ -680,7 +680,7 @@ void game_engine_record_betrayal_assist(long arg_1f407d, long player_index, s_ob
 	if (player_index != NONE && arg_1f407d != player_index)
 	{
 		long index = player_index & 0xffff;
-		if (((s_counted_player *)g_4e8c24->data)[index].local_index != NONE)
+		if (((s_counted_player *)g_player_records->data)[index].local_index != NONE)
 			player_betrayal_record_assist(player_index);
 		game_engine_record_betrayer(arg_1f407d, player_index);
 		short *entry = &(*table_reference)->values[index][8];
@@ -690,8 +690,8 @@ void game_engine_record_betrayal_assist(long arg_1f407d, long player_index, s_ob
 		else if (value > 30000)
 			value = 30000;
 		*entry = (short)value;
-		if (g_55e4d0[g_4e9ae8->engine_index] && g_4e9ae8->value28 != NONE)
-			simulation_entity_mark_changed(g_4e9ae8->value28, 1 << index);
+		if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->value28 != NONE)
+			simulation_entity_mark_changed(g_multiplayer_match_state->value28, 1 << index);
 	}
 }
 
@@ -717,17 +717,17 @@ void interface_render_textured_widget(s_widget_quad const *quad, s_float_rect co
 // @retail 0x1e9140
 bool __stdcall player_hint_draw_background(s_request_screen_bounds const *bounds)
 {
-	byte *definition = (byte *)g_510c94;
+	byte *definition = (byte *)g_hud_tag_settings;
 	long color = *(long *)(definition + 0x444);
 	bool result = true;
 	long diagonal, corner, edge, center;
 	bool alternate = false;
-	if (g_4b9ed8 != NONE)
+	if (g_render_view_storage.view_context.local_user != NONE)
 	{
-		long player_index = g_4e8c20->entries[g_4b9ed8];
+		long player_index = g_local_player_assignments->entries[g_render_view_storage.view_context.local_user];
 		if (player_index != NONE)
 		{
-			byte *player = g_4e8c24->data + (player_index & 0xffff) * 0x21c;
+			byte *player = g_player_records->data + (player_index & 0xffff) * 0x21c;
 			alternate = player[0x88] == 1 || player[0x88] == 3;
 		}
 	}
@@ -747,10 +747,10 @@ bool __stdcall player_hint_draw_background(s_request_screen_bounds const *bounds
 	}
 	if (color != NONE && corner != NONE && diagonal != NONE && edge != NONE && center != NONE)
 	{
-		s_bitmap_data *corner_bitmap = *(s_bitmap_data **)(g_4e3b44[corner & 0xffff].bytes + 0x48);
-		s_bitmap_data *diagonal_bitmap = *(s_bitmap_data **)(g_4e3b44[diagonal & 0xffff].bytes + 0x48);
-		s_bitmap_data *edge_bitmap = *(s_bitmap_data **)(g_4e3b44[edge & 0xffff].bytes + 0x48);
-		s_bitmap_data *center_bitmap = *(s_bitmap_data **)(g_4e3b44[center & 0xffff].bytes + 0x48);
+		s_bitmap_data *corner_bitmap = *(s_bitmap_data **)(g_tag_instances[corner & 0xffff].bytes + 0x48);
+		s_bitmap_data *diagonal_bitmap = *(s_bitmap_data **)(g_tag_instances[diagonal & 0xffff].bytes + 0x48);
+		s_bitmap_data *edge_bitmap = *(s_bitmap_data **)(g_tag_instances[edge & 0xffff].bytes + 0x48);
+		s_bitmap_data *center_bitmap = *(s_bitmap_data **)(g_tag_instances[center & 0xffff].bytes + 0x48);
 		if (!bitmap_predict_texture(corner_bitmap))
 			result = false;
 		if (!bitmap_predict_texture(diagonal_bitmap))
@@ -766,10 +766,10 @@ bool __stdcall player_hint_draw_background(s_request_screen_bounds const *bounds
 			inner.top = bounds->top + 8;
 			inner.right = bounds->right - 8;
 			inner.bottom = bounds->bottom - 8;
-			inner.left += g_4b9dd2;
-			inner.right += g_4b9dd2;
-			inner.bottom += g_4b9dd0;
-			inner.top += g_4b9dd0;
+			inner.left += g_render_view_storage.camera.left;
+			inner.right += g_render_view_storage.camera.left;
+			inner.bottom += g_render_view_storage.camera.top;
+			inner.top += g_render_view_storage.camera.top;
 			s_request_screen_bounds piece = inner;
 			real coordinates[4];
 			coordinates[0] = 0.0f;
@@ -849,8 +849,8 @@ void game_engine_add_team_statistic(long team, s_statborg *statistics, long fiel
  else if (value > 30000)
   value = 30000;
  *entry = (short)value;
- if (g_55e4d0[g_4e9ae8->engine_index] && g_4e9ae8->value28 != NONE)
-  simulation_entity_mark_changed(g_4e9ae8->value28, 1 << (team + 16));
+ if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->value28 != NONE)
+  simulation_entity_mark_changed(g_multiplayer_match_state->value28, 1 << (team + 16));
  if (counter != NONE)
   game_results_set_statistic(NONE, team, counter, *entry);
 }
@@ -861,13 +861,13 @@ void game_engine_add_team_statistic(long team, s_statborg *statistics, long fiel
 #include "render_view_records.h"
 #include <wchar.h>
 struct s_new_hud_visibility_view;
-extern s_new_hud_visibility_view *g_510c4c;
+extern s_new_hud_visibility_view *g_new_hud_state;
 struct s_player_request_globals;
-extern s_player_request_globals *g_51e9c0;
+extern s_player_request_globals *g_player_request_globals;
 struct s_default_color_view;
-extern s_default_color_view *g_4686d4;
+extern s_default_color_view *g_color_argb_black;
 #include "interface_draw_inputs.h"
-extern long g_4ba04c;
+extern long g_render_player_view_count;
 void hud_get_message_text(long string_handle, word *buffer);
 void localized_text_copy(long tag_index, long string_handle, word *buffer);
 void parse_text_substitutions(word *string, long maximum_length);
@@ -891,7 +891,7 @@ PRIVATE inline real player_hint_get_view_alpha(long index)
 {
  real result;
  if (index >= 0 && index < 4)
-  result = g_4e69c0[index];
+  result = g_interface_draw_inputs.user_values[index];
  else
   result = 1.0f;
  return result;
@@ -903,7 +903,7 @@ struct s_player_hint_transition
  short ticks;
 };
 
-/* a local player's block (0x1b0 bytes) of g_51e9c0 as 0x1e6fe0 reads it */
+/* a local player's block (0x1b0 bytes) of g_player_request_globals as 0x1e6fe0 reads it */
 struct s_player_hint_display_state
 {
  s_player_hint_transition transitions[32];
@@ -917,7 +917,7 @@ typedef char assert_local_player_state_1e6fe0_size[(sizeof(s_player_hint_display
 // @retail 0x1e6fe0
 void player_hint_draw(long local_player_index)
 {
- byte *globals = (byte *)g_51e9c0;
+ byte *globals = (byte *)g_player_request_globals;
  if (!globals[0x6c5])
   return;
  word text[256];
@@ -926,20 +926,20 @@ void player_hint_draw(long local_player_index)
  bool spectating = false;
  if (local_player_index != NONE)
  {
-  long player_index = g_4e8c20->entries[local_player_index];
+  long player_index = g_local_player_assignments->entries[local_player_index];
   long spectated_player;
   if (player_index != NONE && game_engine_has_betrayal_prompt(player_index, &spectated_player))
   {
-   *(long *)((byte *)g_510c4c + 0x1b8) = spectated_player;
+   *(long *)((byte *)g_new_hud_state + 0x1b8) = spectated_player;
    temporary[0] = 0;
    if (player_can_boot_betrayer(player_index))
-    hud_get_message_text(*(long *)((byte *)g_510c94 + 0x438), temporary);
+    hud_get_message_text(*(long *)((byte *)g_hud_tag_settings + 0x438), temporary);
    else
-    hud_get_message_text(*(long *)((byte *)g_510c94 + 0x43c), temporary);
+    hud_get_message_text(*(long *)((byte *)g_hud_tag_settings + 0x43c), temporary);
    wcsncpy((wchar_t *)text, (wchar_t const *)temporary, 255);
    text[255] = 0;
    parse_text_substitutions(text, 256);
-   *(long *)((byte *)g_510c4c + 0x1b8) = NONE;
+   *(long *)((byte *)g_new_hud_state + 0x1b8) = NONE;
    spectating = true;
   }
  }
@@ -962,45 +962,45 @@ void player_hint_draw(long local_player_index)
    if (!entry)
     return;
    word delay = *(word *)(entry + 4);
-   if (delay && g_510c54->field_2_3 * delay <= state->time)
+   if (delay && g_game_time_globals->field_2_3 * delay <= state->time)
     return;
    string_handle = player_hint_get_string_id(state->current);
   }
   temporary[0] = 0;
-  if (g_510c94 && g_510c94->string_list != NONE)
-   localized_text_copy(g_510c94->string_list, string_handle, temporary);
+  if (g_hud_tag_settings && g_hud_tag_settings->string_list != NONE)
+   localized_text_copy(g_hud_tag_settings->string_list, string_handle, temporary);
   wcsncpy((wchar_t *)text, (wchar_t const *)temporary, 255);
   text[255] = 0;
   parse_text_substitutions(text, 256);
  }
  if (!text[0])
   return;
- color4f default_color = *(color4f const *)g_4686d4;
- long font = g_4ba04c <= 1 ? 6 : 5;
+ color4f default_color = *(color4f const *)g_color_argb_black;
+ long font = g_render_player_view_count <= 1 ? 6 : 5;
  color4f color;
- bool alternate = new_hud_is_alternate_style(g_4b9ed8);
+ bool alternate = new_hud_is_alternate_style(g_render_view_storage.view_context.local_user);
  if (alternate)
  {
-  color.alpha = player_hint_get_view_alpha(g_4b9ed8);
+  color.alpha = player_hint_get_view_alpha(g_render_view_storage.view_context.local_user);
   color.red = 0.9647058844566345f;
   color.green = 0.8627451062202454f;
  }
  else
  {
-  color.alpha = player_hint_get_view_alpha(g_4b9ed8);
+  color.alpha = player_hint_get_view_alpha(g_render_view_storage.view_context.local_user);
   color.red = 0.7137255072593689f;
   color.green = 0.8588235378265381f;
  }
  color.blue = 1.0f;
- default_color.alpha = player_hint_get_view_alpha(g_4b9ed8);
+ default_color.alpha = player_hint_get_view_alpha(g_render_view_storage.view_context.local_user);
  text_set_style(font, NONE, 2, 0, &color, &default_color);
  text_set_color(&color);
  short_rectangle2d limits;
  limits.left = -32768; limits.top = -32768; limits.right = 32767; limits.bottom = 32767;
  short_rectangle2d bounds, measured;
  text_measure_string(text, &limits, &bounds, &measured, 1.0f);
- long center_x = (g_4b9dd8.left + g_4b9dd8.right) / 2 - g_4b9dd2;
- long center_y = (g_4b9dd8.top + g_4b9dd8.bottom) / 2 - g_4b9dd0;
+ long center_x = (g_render_view_storage.camera.outer.left + g_render_view_storage.camera.outer.right) / 2 - g_render_view_storage.camera.left;
+ long center_y = (g_render_view_storage.camera.outer.top + g_render_view_storage.camera.outer.bottom) / 2 - g_render_view_storage.camera.top;
  long half_width = (short)(bounds.right - bounds.left) / 2 + 5;
  long half_height = (short)(bounds.bottom - bounds.top) / 2 + 1;
  limits.left = (short)(center_x - half_width);

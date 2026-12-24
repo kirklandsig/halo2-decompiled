@@ -39,27 +39,25 @@ struct s_local_player_camera_slot
 {
 	byte field_0[0x358];
 };
-/* retail 0x4e9c8c is g_4e9bd4 + 0xb8: the local players' view state (g_4e9bd4[i].state,
+/* retail 0x4e9c8c is g_camera_observer_cameras + 0xb8: the local players' view state (g_camera_observer_cameras[i].state,
    0x358 bytes apart), read here as an array of its own. One object, so a name for it, not a
    second definition (a separate array is never written, so view 0's camera stays zero). */
-#define g_4e9c8c ((s_local_player_camera_slot *)&g_4e9bd4[0].state)
-extern s_cutscene_globals *g_510c50;
+extern s_cutscene_globals *g_cutscene_globals;
 struct s_display_setup
 {
     byte flag;
     short_rect_pair rects;
 };
-extern s_display_setup g_unknown_485a88;
-#define g_485a8a (g_unknown_485a88.rects)
-extern long g_4e6470, g_4e64a0;
-extern byte g_485ac2;
-extern real g_5234dc;
+extern s_display_setup g_render_display_setup;
+extern long g_texture_cache_wait_frame_count, g_geometry_cache_wait_frame_count;
+extern byte g_video_widescreen_enabled;
+extern real g_view_default_horizontal_fov;
 typedef char assert_render_view_size[(sizeof(s_render_frame_view) == 0x118) ? 1 : -1];
 
 #define INITIAL_RENDER_VIEW { 0, 0, 0, {0}, {0}, {0}, {0}, {0}, \
 	{ { 0.0f, 0.75f, 0.4f }, { 0.0f, 0.75f, 0.4f } }, NULL, 0, 0 }
-s_render_frame_view g_47f0f8 = INITIAL_RENDER_VIEW;
-s_render_frame_view g_47f210[5] =
+s_render_frame_view g_render_interface_only_view = INITIAL_RENDER_VIEW;
+s_render_frame_view g_render_game_frame_views[5] =
 {
 	INITIAL_RENDER_VIEW, INITIAL_RENDER_VIEW, INITIAL_RENDER_VIEW,
 	INITIAL_RENDER_VIEW, INITIAL_RENDER_VIEW
@@ -78,8 +76,8 @@ void back_buffer_swap(long, long);
 // @retail 0x2232a0
 void render_draw_interface_only(void)
 {
-	render_view_initialize(1, NONE, NONE, (s_render_view_setup *)&g_47f0f8, 0, 0, 0);
-	render_interface_frame((byte const *)&g_47f0f8);
+	render_view_initialize(1, NONE, NONE, (s_render_view_setup *)&g_render_interface_only_view, 0, 0, 0);
+	render_interface_frame((byte const *)&g_render_interface_only_view);
 }
 
 // Chooses a screen layout, prepares each local player view and draws them with a final interface view.
@@ -89,22 +87,22 @@ void render_draw_game_views(void)
 	long local_1 = NONE;
 	long local_2;
 	long local_3;
-	if (g_4e6470 > 0)
-		--g_4e6470;
-	if (g_4e64a0 > 0)
-		--g_4e64a0;
-	if (g_510c50 && ((byte const *)g_510c50)[5])
+	if (g_texture_cache_wait_frame_count > 0)
+		--g_texture_cache_wait_frame_count;
+	if (g_geometry_cache_wait_frame_count > 0)
+		--g_geometry_cache_wait_frame_count;
+	if (g_cutscene_globals && ((byte const *)g_cutscene_globals)[5])
 		local_2 = 1;
 	else
 	{
-		short local_4 = *(short const *)((byte const *)g_4e8c20 + 8);
+		short local_4 = *(short const *)((byte const *)g_local_player_assignments + 8);
 		local_2 = local_4 < 1 ? 1 : local_4 > 4 ? 4 : local_4;
 	}
 	long local_0 = 0;
 	if (local_2 > 1)
 	{
-		if (!(g_4e6948 && g_4e6948->flag && g_4e6948->index != NONE &&
-			g_4e6948->state == 3) && g_485ac2)
+		if (!(g_current_game_options && g_current_game_options->flag && g_current_game_options->index != NONE &&
+			g_current_game_options->state == 3) && g_video_widescreen_enabled)
 			local_3 = 2;
 		else
 			local_3 = 1;
@@ -128,26 +126,26 @@ void render_draw_game_views(void)
 		else
 		{
 			local_5 = 0;
-			if (g_4686c4 != NONE)
-				local_5 = g_4e9c8c[local_1].field_0;
+			if (g_scenario_loaded_structure != NONE)
+				local_5 = ((s_local_player_camera_slot *)&g_camera_observer_cameras[0].state)[local_1].field_0;
 		}
-		render_view_initialize(0, local_0, local_1, (s_render_view_setup *)&g_47f210[local_0],
+		render_view_initialize(0, local_0, local_1, (s_render_view_setup *)&g_render_game_frame_views[local_0],
 			local_2, local_3, (s_render_camera_source const *)local_5);
 		++local_0;
 	}
-	render_view_initialize(1, NONE, NONE, (s_render_view_setup *)&g_47f210[view_count - 1], 0, 0, 0);
-	draw_all_views(3, view_count, local_2, local_3, g_47f210);
+	render_view_initialize(1, NONE, NONE, (s_render_view_setup *)&g_render_game_frame_views[view_count - 1], 0, 0, 0);
+	draw_all_views(3, view_count, local_2, local_3, g_render_game_frame_views);
 }
 
 // Draws game views or just the interface, waits for vertical blank and presents when the delays expire.
 // @retail 0x223240
 void render_draw_and_present_frame(void)
 {
-	if (g_4e6948 && g_4e6948->flag1120 && g_4e6948->index != NONE && !simulation_is_waiting_to_run())
+	if (g_current_game_options && g_current_game_options->flag1120 && g_current_game_options->index != NONE && !simulation_is_waiting_to_run())
 		render_draw_game_views();
 	else
 		render_draw_interface_only();
-	bool local_0 = g_4e6470 <= 0 && g_4e64a0 <= 0;
+	bool local_0 = g_texture_cache_wait_frame_count <= 0 && g_geometry_cache_wait_frame_count <= 0;
 	main_time_wait_for_vblank();
 	if (local_0)
 		back_buffer_swap(0, 0);

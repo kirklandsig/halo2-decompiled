@@ -122,7 +122,7 @@ enum
 #define FONT_VERSION 0xf0000001ul
 
 /* the build of the game these sources are: the game loads a map of no
-   other (g_450698 and version_is_compatible, src/version_compatibility.cpp) */
+   other (g_game_state_build_version and version_is_compatible, src/version_compatibility.cpp) */
 static const char game_build[] = "02.09.27.09809";
 
 /* the largest file of each type of map (cache_file_get_maximum_size,

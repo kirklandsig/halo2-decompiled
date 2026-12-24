@@ -16,11 +16,11 @@
 
 /* the sound formats: a definition's sample rate, encoding (mono, stereo,
    codec) and compression index these */
-const long g_44a054[3] = { 22050, 44100, 32000 };	/* samples per second */
-const real g_44a060[3] = { 1.0f, 0.5f, 1.0f };	/* per encoding */
-const real g_44a06c[5] = { 0.5f, 1.77777779f, 0.5f, 0.5f, 1.0f };	/* samples per byte */
-const long g_44a080[5] = { 2, 36, 2, 2, 1 };	/* bytes per block */
-const long g_44a094[3] = { 1, 2, 1 };	/* channels */
+const long g_sound_sample_rate_table[3] = { 22050, 44100, 32000 };	/* samples per second */
+const real g_sound_inverse_channel_count_table[3] = { 1.0f, 0.5f, 1.0f };	/* per encoding */
+const real g_sound_samples_per_byte_table[5] = { 0.5f, 1.77777779f, 0.5f, 0.5f, 1.0f };	/* samples per byte */
+const long g_sound_block_size_table[5] = { 2, 36, 2, 2, 1 };	/* bytes per block */
+const long g_sound_channel_count_table[3] = { 1, 2, 1 };	/* channels */
 
 /* a permutation (16 bytes) */
 struct s_sound_permutation
@@ -56,7 +56,7 @@ struct s_sound_globals_permutations_view
 	s_sound_chunk *chunks;
 };
 
-#define SOUND_GLOBALS_PERMUTATIONS ((s_sound_globals_permutations_view *)g_51ebd4)
+#define SOUND_GLOBALS_PERMUTATIONS ((s_sound_globals_permutations_view *)g_sound_globals_definition)
 
 /* a pitch in cents to a playback rate */
 static inline real sound_pitch_to_rate(long pitch)
@@ -72,7 +72,7 @@ long sound_permutation_chunks_size(long chunk_count, s_sound_permutation const *
 
 	for (long chunk_index = 0; chunk_index < chunk_count; chunk_index++)
 	{
-		size += SOUND_CHUNK_SIZE(&SOUND_GLOBALS_PERMUTATIONS->chunks[permutation->first_chunk + chunk_index]);
+		size += (SOUND_GLOBALS_PERMUTATIONS->chunks[permutation->first_chunk + chunk_index].size_flags & 0x3fffffff);
 	}
 	return size;
 }
@@ -81,10 +81,10 @@ long sound_permutation_chunks_size(long chunk_count, s_sound_permutation const *
 // @retail 0x218b00
 long sound_format_duration_to_bytes(long encoding, long compression, long arg_da1d74, real duration)
 {
-	real block_count = 1.0f / g_44a060[encoding] / g_44a06c[compression] * (real)g_44a054[arg_da1d74] * duration /
-		(real)g_44a094[encoding] / (real)g_44a080[compression];
+	real block_count = 1.0f / g_sound_inverse_channel_count_table[encoding] / g_sound_samples_per_byte_table[compression] * (real)g_sound_sample_rate_table[arg_da1d74] * duration /
+		(real)g_sound_channel_count_table[encoding] / (real)g_sound_block_size_table[compression];
 
-	return g_44a094[encoding] * g_44a080[compression] * real_truncate(block_count);
+	return g_sound_channel_count_table[encoding] * g_sound_block_size_table[compression] * real_truncate(block_count);
 }
 
 /* the duration in milliseconds of a permutation's samples, played at the
@@ -116,8 +116,8 @@ real sound_permutation_duration(s_sound_definition const *definition, s_sound_pi
 	long pitch = (short)(local_3 > local_1->field_1a ? local_1->field_1a : local_3) +
 		(short)(local_2->field_8 > local_2->field_a ? local_2->field_a : local_2->field_8);
 	real rate = sound_pitch_to_rate(natural_pitch);
-	return rate * g_44a06c[(char)definition->format] * g_44a060[(char)definition->type] * sample_count * 1000.0f /
-		(g_44a054[(char)definition->unknown03] * sound_pitch_to_rate(pitch));
+	return rate * g_sound_samples_per_byte_table[(char)definition->format] * g_sound_inverse_channel_count_table[(char)definition->type] * sample_count * 1000.0f /
+		(g_sound_sample_rate_table[(char)definition->unknown03] * sound_pitch_to_rate(pitch));
 }
 
 /* the duration in milliseconds of a permutation played at a pitch */

@@ -129,7 +129,7 @@ void vector3f_turn_with_acceleration(
 
 	if (0.f >= scale && 0.f >= max_angle)
 	{
-		*position = *g_4687a4;
+		*position = *g_real_math_zero_vector3d;
 		*forward = *target;
 		return;
 	}
@@ -157,7 +157,7 @@ void vector3f_turn_with_acceleration(
 	{
 		if (step > limit)
 		{
-			*position = *g_4687a4;
+			*position = *g_real_math_zero_vector3d;
 			*forward = *target;
 			return;
 		}

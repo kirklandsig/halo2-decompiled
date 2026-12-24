@@ -22,7 +22,7 @@ struct s_player_control_camera
 
 
 
-extern real g_54e854;
+extern real g_camera_default_fov;
 void player_control_get_camera(long player_index, s_player_control_camera *camera);
 vector3f *vector3f_get_up_for_forward(vector3f const *v, vector3f *out);
 void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
@@ -103,7 +103,7 @@ void __stdcall camera_orbit_on_update(void *state, void *input, void *output)
 		values->yaw += controls->yaw;
 		real pitch = values->pitch + controls->pitch;
 		values->pitch = pitch < -1.2566371f ? -1.2566371f : pitch > 1.2566371f ? 1.2566371f : pitch;
-		((byte *)g_4e8c44)[controls->player_index * 0x140 + 0x56] = 1;
+		((byte *)g_camera_modes.entries)[controls->player_index * 0x140 + 0x56] = 1;
 	}
 	real distance = values->distance - controls->zoom * (1.f / 3.f);
 	values->distance = distance > 0.6f ? distance : 0.6f;
@@ -114,9 +114,9 @@ void __stdcall camera_orbit_on_update(void *state, void *input, void *output)
 		object_root_read_velocities(camera.unit_index, &command->velocity, 0);
 		command->flags = 1;
 	}
-	command->offset = *g_4687a4;
+	command->offset = *g_real_math_zero_vector3d;
 	command->distance = values->distance;
-	command->field_of_view = g_54e854;
+	command->field_of_view = g_camera_default_fov;
 	command->timer = 0.5f;
 	camera_command_make_valid((s_observer_command *)command);
 }
@@ -126,13 +126,13 @@ point3f *matrix4x3_unapply_point(transform4x3f const *matrix, point3f const *poi
 
 /* the point the camera keeps (NULL when none), the object it is relative to
    and the point in that object's space */
-point3f *g_51ec28;
-long g_470a28 = NONE;
-point3f g_51ec30;
+point3f *g_camera_director_primary_state;
+long g_camera_free_reference_object = NONE;
+point3f g_camera_free_object_offset;
 
-byte g_51ec12;
-real g_470a24 = 1.f;
-extern byte g_51ec11;
+byte g_camera_free_roll_enabled;
+real g_camera_free_speed = 1.f;
+extern byte g_camera_free_snap_frames_remaining;
 
 // Applies look, roll and movement input to the free camera, keeping it relative to an object when attached.
 // @retail 0x23d260
@@ -146,7 +146,7 @@ void __stdcall camera_free_on_update(void *state, void *input, void *output)
 		camera->yaw += controls->yaw;
 		real pitch = camera->pitch + controls->pitch;
 		camera->pitch = pitch < -1.56765485f ? -1.56765485f : pitch > 1.56765485f ? 1.56765485f : pitch;
-		if (g_51ec12)
+		if (g_camera_free_roll_enabled)
 			camera->roll += *(real *)((byte *)input + 0x14);
 		else
 			camera->roll = 0.f;
@@ -197,10 +197,10 @@ void __stdcall camera_free_on_update(void *state, void *input, void *output)
 	movement.j = (real)(yaw_sine * *(real *)((byte *)input + 0x18) + yaw_cosine * *(real *)((byte *)input + 0x1c));
 	movement.k = *(real *)((byte *)input + 0x20);
 	point3f position;
-	if (g_470a28 != NONE)
+	if (g_camera_free_reference_object != NONE)
 	{
 		transform4x3f matrix;
-		object_get_root_matrix(g_470a28, &matrix);
+		object_get_root_matrix(g_camera_free_reference_object, &matrix);
 		real x = movement.i;
 		real y = movement.j;
 		real z = movement.k;
@@ -215,18 +215,18 @@ void __stdcall camera_free_on_update(void *state, void *input, void *output)
 		local.i = matrix.forward.k * z + matrix.forward.j * y + matrix.forward.i * x;
 		local.j = matrix.left.k * z + matrix.left.j * y + matrix.left.i * x;
 		local.k = matrix.up.k * z + matrix.up.j * y + matrix.up.i * x;
-		real speed = g_470a24;
-		g_51ec30.x += speed * local.i;
-		g_51ec30.y += speed * local.j;
-		g_51ec30.z += speed * local.k;
-		x = g_51ec30.x;
-		y = g_51ec30.y;
-		z = g_51ec30.z;
+		real speed = g_camera_free_speed;
+		g_camera_free_object_offset.x += speed * local.i;
+		g_camera_free_object_offset.y += speed * local.j;
+		g_camera_free_object_offset.z += speed * local.k;
+		x = g_camera_free_object_offset.x;
+		y = g_camera_free_object_offset.y;
+		z = g_camera_free_object_offset.z;
 		if (matrix.scale != 1.f)
 		{
-			x = matrix.scale * g_51ec30.x;
-			y = matrix.scale * g_51ec30.y;
-			z = matrix.scale * g_51ec30.z;
+			x = matrix.scale * g_camera_free_object_offset.x;
+			y = matrix.scale * g_camera_free_object_offset.y;
+			z = matrix.scale * g_camera_free_object_offset.z;
 		}
 		position.x = matrix.up.i * z + matrix.left.i * y + matrix.forward.i * x + matrix.position.x;
 		position.y = matrix.up.j * z + matrix.left.j * y + matrix.forward.j * x + matrix.position.y;
@@ -234,22 +234,22 @@ void __stdcall camera_free_on_update(void *state, void *input, void *output)
 	}
 	else
 	{
-		real speed = g_470a24;
+		real speed = g_camera_free_speed;
 		position.x = speed * movement.i + camera->position.x;
 		position.y = speed * movement.j + camera->position.y;
 		position.z = speed * movement.k + camera->position.z;
 	}
 	camera->position = position;
 	command->position = position;
-	command->offset = *g_4687a4;
+	command->offset = *g_real_math_zero_vector3d;
 	command->distance = 0.f;
-	command->field_of_view = g_54e854;
+	command->field_of_view = g_camera_default_fov;
 	command->flags = 1;
-	if (g_51ec11 > 0)
+	if (g_camera_free_snap_frames_remaining > 0)
 	{
 		command->timer = 0.f;
 		command->flags = 9;
-		g_51ec11--;
+		g_camera_free_snap_frames_remaining--;
 	}
 	camera_command_make_valid((s_observer_command *)command);
 }
@@ -258,9 +258,9 @@ void __stdcall camera_free_on_update(void *state, void *input, void *output)
 // @retail 0x23d030
 void camera_free_set_reference_object(long object_index)
 {
-	point3f *point = g_51ec28;
+	point3f *point = g_camera_director_primary_state;
 
-	g_470a28 = object_index;
+	g_camera_free_reference_object = object_index;
 	if (point)
 	{
 		transform4x3f matrix;
@@ -268,11 +268,11 @@ void camera_free_set_reference_object(long object_index)
 		object_get_root_matrix(object_index, &matrix);
 		if (object_index != NONE)
 		{
-			matrix4x3_unapply_point(&matrix, point, &g_51ec30);
+			matrix4x3_unapply_point(&matrix, point, &g_camera_free_object_offset);
 		}
 		else
 		{
-			g_51ec30 = *g_468788;
+			g_camera_free_object_offset = *g_real_math_origin3d;
 		}
 	}
 }

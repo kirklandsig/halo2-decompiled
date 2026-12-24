@@ -149,7 +149,7 @@ bool __stdcall virtual_keyboard_can_name_copy(c_virtual_keyboard_screen *keyboar
 bool __stdcall virtual_keyboard_can_name_profile(c_virtual_keyboard_screen *keyboard);
 bool __stdcall virtual_keyboard_can_name_variant(c_virtual_keyboard_screen *keyboard);
 
-const s_keyboard_type g_44a9f8[] =
+const s_keyboard_type g_virtual_keyboard_type_rules_table[] =
 {
 	{ 2, virtual_keyboard_can_name_profile },
 	{ 2, virtual_keyboard_can_name_profile },
@@ -176,42 +176,42 @@ const s_keyboard_type g_44a9f8[] =
 
 /* the keys' texts: accented letters, symbols, symbols with shift, extra
    symbols, capitals and small letters */
-const long g_44a540[0x30] =
+const long g_virtual_keyboard_accent_label_table[0x30] =
 {
 	0xb000463, 0xb000464, 0xd000465, 0xc000466, 0xc000467, 0xb000468, 0xd000469, 0xd00046a, 0xc00046b, 0xc00046c, 0xb000491, 0xb000492,
 	0xb000493, 0xb000494, 0xb000495, 0xb000496, 0xb000497, 0xb000498, 0xb000499, 0xb00049a, 0xb00049b, 0xb00049c, 0xb00049d, 0xb00049e,
 	0xb00049f, 0xb0004a0, 0xb0004a1, 0xb0004a2, 0xb0004a3, 0xb0004a4, 0xb0004a5, 0xb0004a6, 0xb0004a7, 0xb0004a8, 0xb0004a9, 0xb0004aa,
 	0x900051d, 0x500051c, 0xa00051e, 0xb00051f, 0x4000517, 0x5000518, 0x9000519, 0x700051a, 0x700051b, 0x700051a, 0x700051b, 0x0
 };
-const long g_44a600[0x30] =
+const long g_virtual_keyboard_symbol_label_table[0x30] =
 {
 	0xa0004ab, 0xa0004ac, 0xc0004ad, 0xb0004ae, 0xb0004af, 0xa0004b0, 0xc0004b1, 0xc0004b2, 0xb0004b3, 0xb0004b4, 0x80004b5, 0x80004b6,
 	0x80004b7, 0x80004b8, 0x80004b9, 0x80004ba, 0x80004bb, 0x80004bc, 0x80004bd, 0x80004be, 0x80004bf, 0x80004c0, 0x80004c1, 0x80004c2,
 	0x80004c3, 0x80004c4, 0x80004c5, 0x80004c6, 0x80004c7, 0x80004c8, 0x80004c9, 0x80004ca, 0x80004cb, 0x80004cc, 0x80004cd, 0x80004ce,
 	0x900051d, 0x500051c, 0xa00051e, 0xb00051f, 0x4000517, 0x5000518, 0x9000519, 0x700051a, 0x700051b, 0x700051a, 0x700051b, 0x0
 };
-const long g_44a6c0[0x30] =
+const long g_virtual_keyboard_shifted_symbol_table[0x30] =
 {
 	0x100004cf, 0x100004d0, 0x120004d1, 0x110004d2, 0x110004d3, 0x100004d4, 0x120004d5, 0x120004d6, 0x110004d7, 0x110004d8, 0xe0004d9, 0xe0004da,
 	0xe0004db, 0xe0004dc, 0xe0004dd, 0xe0004de, 0xe0004df, 0xe0004e0, 0xe0004e1, 0xe0004e2, 0xe0004e3, 0xe0004e4, 0xe0004e5, 0xe0004e6,
 	0xe0004e7, 0xe0004e8, 0xe0004e9, 0xe0004ea, 0xe0004eb, 0xe0004ec, 0xe0004ed, 0xe0004ee, 0xe0004ef, 0xe0004f0, 0xe0004f1, 0xe0004f2,
 	0x900051d, 0x500051c, 0xa00051e, 0xb00051f, 0x4000517, 0x5000518, 0x9000519, 0x700051a, 0x700051b, 0x700051a, 0x700051b, 0x0
 };
-const long g_44a780[0x30] =
+const long g_virtual_keyboard_extra_label_table[0x30] =
 {
 	0x120004f3, 0x120004f4, 0x140004f5, 0x130004f6, 0x130004f7, 0x120004f8, 0x140004f9, 0x140004fa, 0x130004fb, 0x130004fc, 0x80004fd, 0x80004fe,
 	0x80004ff, 0x8000500, 0x8000501, 0x8000502, 0x8000503, 0x8000504, 0x8000505, 0x8000506, 0x8000507, 0x8000508, 0x8000509, 0x800050a,
 	0x800050b, 0x800050c, 0x800050d, 0x800050e, 0x800050f, 0x8000510, 0x8000511, 0x8000512, 0x8000513, 0x8000514, 0x8000515, 0x8000516,
 	0x900051d, 0x500051c, 0xa00051e, 0xb00051f, 0x4000517, 0x5000518, 0x9000519, 0x700051a, 0x700051b, 0x700051a, 0x700051b, 0x0
 };
-const long g_44a840[0x30] =
+const long g_virtual_keyboard_uppercase_label_table[0x30] =
 {
 	0x9000487, 0x9000488, 0xb000489, 0xa00048a, 0xa00048b, 0x900048c, 0xb00048d, 0xb00048e, 0xa00048f, 0xa000490, 0xb000491, 0xb000492,
 	0xb000493, 0xb000494, 0xb000495, 0xb000496, 0xb000497, 0xb000498, 0xb000499, 0xb00049a, 0xb00049b, 0xb00049c, 0xb00049d, 0xb00049e,
 	0xb00049f, 0xb0004a0, 0xb0004a1, 0xb0004a2, 0xb0004a3, 0xb0004a4, 0xb0004a5, 0xb0004a6, 0xb0004a7, 0xb0004a8, 0xb0004a9, 0xb0004aa,
 	0x900051d, 0x500051c, 0xa00051e, 0xb00051f, 0x4000517, 0x5000518, 0x9000519, 0x700051a, 0x700051b, 0x700051a, 0x700051b, 0x0
 };
-const long g_44a900[0x2f] =
+const long g_virtual_keyboard_lowercase_label_table[0x2f] =
 {
 	0xb000463, 0xb000464, 0xd000465, 0xc000466, 0xc000467, 0xb000468, 0xd000469, 0xd00046a, 0xc00046b, 0xc00046c, 0xb00046d, 0xb00046e,
 	0xb00046f, 0xb000470, 0xb000471, 0xb000472, 0xb000473, 0xb000474, 0xb000475, 0xb000476, 0xb000477, 0xb000478, 0xb000479, 0xb00047a,
@@ -220,7 +220,7 @@ const long g_44a900[0x2f] =
 };
 
 /* the keys by row and column */
-const char g_44a9bc[5][11] =
+const char g_virtual_keyboard_key_grid_table[5][11] =
 {
 	{ 0x0, 0x1, 0x2, 0x3, 0x4, 0x5, 0x6, 0x7, 0x8, 0x9, 0x2c },
 	{ 0xa, 0xb, 0xc, 0xd, 0xe, 0xf, 0x10, 0x11, 0x12, 0x13, 0x29 },
@@ -230,8 +230,8 @@ const char g_44a9bc[5][11] =
 };
 
 /* the characters a gamertag may hold */
-const wchar_t g_459c80[] = L"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
-wchar_t const *const g_459ad0 = L"0123456789";
+const wchar_t g_gamertag_allowed_letters[] = L"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+wchar_t const *const g_gamertag_allowed_digits = L"0123456789";
 
 /* hands the keyboard the string to edit */
 // @retail 0x2381de
@@ -327,9 +327,9 @@ bool c_keyboard_key_widget::v10(s_widget_event *event)
 			keyboard->press_key(valuef8);
 			return true;
 		}
-		if (event->param == 1 && (keyboard->type == 7 || keyboard->type == 5) && g_54e49c != NONE)
+		if (event->param == 1 && (keyboard->type == 7 || keyboard->type == 5) && g_game_variant_edit_file_index != NONE)
 		{
-			saved_game_file_remove_from_storage(g_54e49c);
+			saved_game_file_remove_from_storage(g_game_variant_edit_file_index);
 		}
 	}
 	return c_ui_widget::v10(event);
@@ -439,12 +439,12 @@ void c_virtual_keyboard_screen::v18(void *parameters)
 		build(&layout);
 	}
 	c_ui_widget::v1();
-	virtual_keyboard_precache_key_glyphs(this, g_44a900, k_keyboard_key_count);
-	virtual_keyboard_precache_key_glyphs(this, g_44a540, k_keyboard_key_count);
-	virtual_keyboard_precache_key_glyphs(this, g_44a780, k_keyboard_key_count);
-	virtual_keyboard_precache_key_glyphs(this, g_44a600, k_keyboard_key_count);
+	virtual_keyboard_precache_key_glyphs(this, g_virtual_keyboard_lowercase_label_table, k_keyboard_key_count);
+	virtual_keyboard_precache_key_glyphs(this, g_virtual_keyboard_accent_label_table, k_keyboard_key_count);
+	virtual_keyboard_precache_key_glyphs(this, g_virtual_keyboard_extra_label_table, k_keyboard_key_count);
+	virtual_keyboard_precache_key_glyphs(this, g_virtual_keyboard_symbol_label_table, k_keyboard_key_count);
 	update_title();
-	if (!(g_44a9f8[type].flags & 0xa))
+	if (!(g_virtual_keyboard_type_rules_table[type].flags & 0xa))
 	{
 		keys[0x2e].value6e = false;
 		keys[0x2d].value6e = false;
@@ -552,7 +552,7 @@ void c_virtual_keyboard_screen::v3()
 // @retail 0x237e06
 char c_virtual_keyboard_screen::move_focus(long direction)
 {
-	char key = g_44a9bc[row][column];
+	char key = g_virtual_keyboard_key_grid_table[row][column];
 
 	switch (direction)
 	{
@@ -567,7 +567,7 @@ char c_virtual_keyboard_screen::move_focus(long direction)
 				*value = 4;
 			}
 		}
-		while (g_44a9bc[row][column] == key);
+		while (g_virtual_keyboard_key_grid_table[row][column] == key);
 		break;
 	}
 	case 2:
@@ -581,7 +581,7 @@ char c_virtual_keyboard_screen::move_focus(long direction)
 				*value = 10;
 			}
 		}
-		while (g_44a9bc[row][column] == key);
+		while (g_virtual_keyboard_key_grid_table[row][column] == key);
 		break;
 	}
 	case 3:
@@ -595,7 +595,7 @@ char c_virtual_keyboard_screen::move_focus(long direction)
 				*value = 0;
 			}
 		}
-		while (g_44a9bc[row][column] == key);
+		while (g_virtual_keyboard_key_grid_table[row][column] == key);
 		break;
 	}
 	case 4:
@@ -609,11 +609,11 @@ char c_virtual_keyboard_screen::move_focus(long direction)
 				*value = 0;
 			}
 		}
-		while (g_44a9bc[row][column] == key);
+		while (g_virtual_keyboard_key_grid_table[row][column] == key);
 		break;
 	}
 	}
-	return g_44a9bc[row][column];
+	return g_virtual_keyboard_key_grid_table[row][column];
 }
 
 // @retail 0x237f2a
@@ -628,35 +628,35 @@ bool c_virtual_keyboard_screen::v10(s_widget_event *event)
 		switch (key)
 		{
 		case 0x29:
-			string_ids = g_44a840;
+			string_ids = g_virtual_keyboard_uppercase_label_table;
 			if (key_flags & 1)
-				string_ids = g_44a900;
+				string_ids = g_virtual_keyboard_lowercase_label_table;
 			break;
 		case 0x2a:
 			if (key_flags & 2)
 				goto shifted_labels;
-			string_ids = g_44a540;
+			string_ids = g_virtual_keyboard_accent_label_table;
 			break;
 		case 0x2b:
 			if (key_flags & 4)
 				goto shifted_labels;
-			string_ids = g_44a600;
+			string_ids = g_virtual_keyboard_symbol_label_table;
 			break;
 		case 0x2c:
 			if (key_flags & 8)
 				goto shifted_labels;
-			string_ids = g_44a780;
+			string_ids = g_virtual_keyboard_extra_label_table;
 			break;
 		default:
 			goto labels_done;
 		}
 		goto replace_labels;
 shifted_labels:
-		string_ids = g_44a900;
+		string_ids = g_virtual_keyboard_lowercase_label_table;
 replace_labels:
 		virtual_keyboard_precache_key_glyphs(this, string_ids, k_keyboard_key_count);
 labels_done:
-		if (g_44a9f8[type].flags & 0xa && (key == 0x2b || key == 0x2c))
+		if (g_virtual_keyboard_type_rules_table[type].flags & 0xa && (key == 0x2b || key == 0x2c))
 		{
 			key = move_focus(event->type);
 		}
@@ -714,7 +714,7 @@ labels_done:
 long c_virtual_keyboard_screen::check_string()
 {
 	bool empty = string[0] == 0;
-	s_keyboard_type const *keyboard_type = &g_44a9f8[type];
+	s_keyboard_type const *keyboard_type = &g_virtual_keyboard_type_rules_table[type];
 	bool has_alphanumeric = false;
 	bool characters_valid = true;
 	long result = 0;
@@ -1109,15 +1109,15 @@ void c_virtual_keyboard_screen::update_keys()
 		long string_handle;
 
 		if (accents)
-			string_handle = g_44a540[i];
+			string_handle = g_virtual_keyboard_accent_label_table[i];
 		else if (symbols)
-			string_handle = shift ? g_44a6c0[i] : g_44a600[i];
+			string_handle = shift ? g_virtual_keyboard_shifted_symbol_table[i] : g_virtual_keyboard_symbol_label_table[i];
 		else if (extra)
-			string_handle = g_44a780[i];
+			string_handle = g_virtual_keyboard_extra_label_table[i];
 		else if (shift)
-			string_handle = g_44a840[i];
+			string_handle = g_virtual_keyboard_uppercase_label_table[i];
 		else
-			string_handle = g_44a900[i];
+			string_handle = g_virtual_keyboard_lowercase_label_table[i];
 		key->widget_text_set_from_screen(string_handle);
 	}
 }
@@ -1160,7 +1160,7 @@ bool gamertag_valid(word *string)
 	bool result = true;
 	long i = 0;
 
-	if (!string[0] || string[0] == ' ' || !wcschr(g_459c80, string[0]))
+	if (!string[0] || string[0] == ' ' || !wcschr(g_gamertag_allowed_letters, string[0]))
 	{
 		result = false;
 	}
@@ -1178,7 +1178,7 @@ bool gamertag_valid(word *string)
 			{
 				goto done;
 			}
-			if (*character != ' ' && !wcschr(g_459c80, *character) && !wcschr(g_459ad0, *character))
+			if (*character != ' ' && !wcschr(g_gamertag_allowed_letters, *character) && !wcschr(g_gamertag_allowed_digits, *character))
 			{
 				result = false;
 			}
@@ -1294,7 +1294,7 @@ bool finish_profile_create(c_virtual_keyboard_screen *keyboard)
 	}
 	else
 	{
-		dialog_show_profile_storage_error(g_55c154, keyboard->user_flags);
+		dialog_show_profile_storage_error(g_saved_game_storage_last_error, keyboard->user_flags);
 	}
 	return true;
 }
@@ -1313,7 +1313,7 @@ bool finish_profile_create_1(c_virtual_keyboard_screen *keyboard)
 	}
 	else
 	{
-		dialog_show_profile_storage_error(g_55c154, keyboard->user_flags);
+		dialog_show_profile_storage_error(g_saved_game_storage_last_error, keyboard->user_flags);
 	}
 	return true;
 }
@@ -1336,7 +1336,7 @@ bool finish_profile_create_2(c_virtual_keyboard_screen *keyboard)
 	}
 	else
 	{
-		dialog_show_profile_storage_error(g_55c154, keyboard->user_flags);
+		dialog_show_profile_storage_error(g_saved_game_storage_last_error, keyboard->user_flags);
 	}
 	return true;
 }
@@ -1356,7 +1356,7 @@ bool finish_profile_create_3(c_virtual_keyboard_screen *keyboard)
 	}
 	else
 	{
-		dialog_show_profile_storage_error(g_55c154, keyboard->user_flags);
+		dialog_show_profile_storage_error(g_saved_game_storage_last_error, keyboard->user_flags);
 	}
 	return true;
 }
@@ -1364,14 +1364,14 @@ bool finish_profile_create_3(c_virtual_keyboard_screen *keyboard)
 // @retail 0x238742
 bool finish_profile_rename(c_virtual_keyboard_screen *keyboard)
 {
-	long profile_index = g_54e5d0.profile_index;
+	long profile_index = g_profile_edit_state.profile_index;
 	long current;
 	volatile long saved_profile_index = profile_index;
 	long controller_index = keyboard->get_controller_index();
 
 	if (!(bool)(((dword)profile_index >> 21) & 1))
 	{
-		unicode_string_copy(g_54e5d0.settings.name, keyboard->string, 0x20);
+		unicode_string_copy(g_profile_edit_state.settings.name, keyboard->string, 0x20);
 	}
 	if (controller_index != NONE)
 	{
@@ -1380,7 +1380,7 @@ bool finish_profile_rename(c_virtual_keyboard_screen *keyboard)
 		long saved_value = saved_profile_index;
 		if (current == saved_value)
 		{
-			global_preferences_set_profile_name(controller_index, (wchar_t const *)g_54e5d0.settings.name);
+			global_preferences_set_profile_name(controller_index, (wchar_t const *)g_profile_edit_state.settings.name);
 		}
 	}
 	profile_edit_end();
@@ -1393,9 +1393,9 @@ bool finish_variant_name(c_virtual_keyboard_screen *keyboard)
 	s_screen_parameters parameters;
 
 	parameters.field_c = 0;
-	if (!(bool)(((dword)g_54e49c >> 21) & 1))
+	if (!(bool)(((dword)g_game_variant_edit_file_index >> 21) & 1))
 	{
-		unicode_string_copy((word *)g_54e4a0.name, keyboard->string, 0x20);
+		unicode_string_copy((word *)g_game_variant_edit_buffer.name, keyboard->string, 0x20);
 	}
 	screen_parameters_initialize((s_message *)&parameters, 0, 0, keyboard->user_flags, 5, 4, (long)variant_editing_screen_load);
 	if (parameters.load)
@@ -1408,9 +1408,9 @@ bool finish_variant_name(c_virtual_keyboard_screen *keyboard)
 // @retail 0x2387fe
 bool finish_variant_save(c_virtual_keyboard_screen *keyboard)
 {
-	if (!(bool)(((dword)g_54e49c >> 21) & 1))
+	if (!(bool)(((dword)g_game_variant_edit_file_index >> 21) & 1))
 	{
-		unicode_string_copy((word *)g_54e4a0.name, keyboard->string, 0x20);
+		unicode_string_copy((word *)g_game_variant_edit_buffer.name, keyboard->string, 0x20);
 		game_variant_commit_changes();
 	}
 	return true;
@@ -1460,7 +1460,7 @@ bool finish_friend_gamertag(c_virtual_keyboard_screen *keyboard)
 struct s_bitmap_element;
 s_bitmap_element *ui_get_cursor_bitmap(short frame_index, short sequence_index);
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern dword g_54d5b8;
+extern dword g_window_manager_time_ms;
 #endif
 
 /* Draws the text selection and the keyboard cursor. */
@@ -1470,13 +1470,13 @@ void c_virtual_keyboard_screen::v4(long screen_rect_address)
 	short_rectangle2d const *screen = (short_rectangle2d const *)screen_rect_address;
 	c_label_widget_base *text = (c_label_widget_base *)find_child(6, 2, false);
 	update_string();
-	if (text && string && (dword)text->animation.end_time <= g_54d5b8 && !ANIMATION_FLAG(text->animation, 1))
+	if (text && string && (dword)text->animation.end_time <= g_window_manager_time_ms && !ANIMATION_FLAG(text->animation, 1))
 	{
 		if (editing && string[0])
 		{
-			byte *settings = *(long *)((byte *)g_4e034c + 0x108) ? *(byte **)((byte *)g_4e034c + 0x10c) : 0;
+			byte *settings = *(long *)((byte *)g_globals_tag + 0x108) ? *(byte **)((byte *)g_globals_tag + 0x10c) : 0;
 			long tag_index = *(long *)(settings + 0x64);
-			s_sprite_element *sprite = *(s_sprite_element **)(g_4e3b44[tag_index & 0xffff].bytes + 0x48);
+			s_sprite_element *sprite = *(s_sprite_element **)(g_tag_instances[tag_index & 0xffff].bytes + 0x48);
 			sprite = (s_sprite_element *)((byte *)sprite + 0x74);
 			short_rectangle2d selected;
 			text->widget_text_project_selection_bounds(screen, &selected);
@@ -1495,7 +1495,7 @@ void c_virtual_keyboard_screen::v4(long screen_rect_address)
 		if (cursor)
 		{
 			// Reading the timer through a const pointer here keeps the comparison above in retail's operand order.
-			real fade = (real)((cos(*(dword const *)&g_54d5b8 * 0.003f) + 1.0f) * 0.5f);
+			real fade = (real)((cos(*(dword const *)&g_window_manager_time_ms * 0.003f) + 1.0f) * 0.5f);
 			fade *= animation.scale;
 			fade *= 255.0f;
 			long alpha = real_to_long(fade);

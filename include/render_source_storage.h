@@ -20,7 +20,5 @@ struct s_render_source_storage
 };
 
 extern s_render_source_storage g_render_source_storage;
-#define g_4c1a48 (g_render_source_storage.groups)
 
-#define g_4c1a80 (g_render_source_storage.groups[2].flags)
 #endif

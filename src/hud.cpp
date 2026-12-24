@@ -1,5 +1,5 @@
 // @flags /O1 /Oi /Gr
-/* HUD.CPP: the hud's game state and its per-map setup (lane H) */
+/* HUD.CPP: the hud's game state and its per-map setup */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -13,9 +13,9 @@ void new_hud_allocate_state(void);
 
 /* the hud's three flags in the game state (hud_message_display.cpp) */
 struct s_view_globals;
-extern s_view_globals *g_510c98;
+extern s_view_globals *g_hud_visibility_flags;
 
-bool g_4ee4c0;
+bool g_hud_tutorial_messages_disabled;
 bool g_4ee4c1;
 
 /* the three flags as bytes */
@@ -31,9 +31,9 @@ struct s_hud_flags
 struct s_hud_state;
 struct s_nav_points;
 struct s_motion_sensor_globals;
-extern s_hud_state *g_5023f4;
-extern s_nav_points *g_5023f8;
-extern s_motion_sensor_globals *g_51e994;
+extern s_hud_state *g_hud_state;
+extern s_nav_points *g_hud_player_waypoints;
+extern s_motion_sensor_globals *g_motion_sensor_globals;
 
 long interface_globals_tag_at(short index);
 void new_hud_initialize_for_new_map(void);
@@ -42,9 +42,9 @@ void new_hud_initialize_for_new_map(void);
 // @retail 0x19170f
 void hud_allocate_all_state(void)
 {
-	g_510c98 = (s_view_globals *)game_state_reserve_block("hud", NULL, 3);
+	g_hud_visibility_flags = (s_view_globals *)game_state_reserve_block("hud", NULL, 3);
 	g_4ee4c1 = false;
-	g_4ee4c0 = false;
+	g_hud_tutorial_messages_disabled = false;
 	hud_state_allocate();
 	hud_nav_points_initialize();
 	motion_sensor_initialize();
@@ -55,16 +55,16 @@ void hud_allocate_all_state(void)
 // @retail 0x19173e
 void hud_reset_for_map(void)
 {
-	s_hud_flags *flags = (s_hud_flags *)g_510c98;
+	s_hud_flags *flags = (s_hud_flags *)g_hud_visibility_flags;
 
 	memset(flags, 0, sizeof(s_hud_flags));
-	flags->value0 = !g_4ee4c0;
+	flags->value0 = !g_hud_tutorial_messages_disabled;
 	flags->value1 = false;
 	flags->value2 = true;
-	g_510c94 = (s_hud_globals_definition *)g_4e3b44[interface_globals_tag_at(6) & 0xffff].bytes;
-	memset(g_5023f4, 0, 0x13a8);
-	memset(g_5023f8, NONE, 0xc0);
-	memset(g_51e994, 0, 0xbc8);
+	g_hud_tag_settings = (s_hud_globals_definition *)g_tag_instances[interface_globals_tag_at(6) & 0xffff].bytes;
+	memset(g_hud_state, 0, 0x13a8);
+	memset(g_hud_player_waypoints, NONE, 0xc0);
+	memset(g_motion_sensor_globals, 0, 0xbc8);
 	new_hud_initialize_for_new_map();
 }
 
@@ -88,11 +88,11 @@ void hud_tick_all_players(void)
 
 	motion_sensor_sample_players();
 	new_hud_update();
-	((s_hud_state_view *)g_5023f4)->field_1385 = false;
+	((s_hud_state_view *)g_hud_state)->field_1385 = false;
 	for (player_index = 0; player_index < 4; player_index++)
 	{
 		hud_nav_refresh_waypoint_visibility(player_index);
-		if (((s_hud_flags *)g_510c98)->value2)
+		if (((s_hud_flags *)g_hud_visibility_flags)->value2)
 		{
 			hud_messages_update(player_index);
 		}

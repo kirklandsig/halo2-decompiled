@@ -48,7 +48,7 @@ if os.environ.get("HALO2_PORT_INPUT_DIR") and not os.environ.get("HALO2_PORT_GAM
         HANDS.plug(1)
 
 # ---- where the game keeps what this file reads (the console's layout; test.py checks the offsets with the compiler) ----
-MANAGER = "g_54d598"            # the window manager; each window's current screen
+MANAGER = "g_window_manager"            # the window manager; each window's current screen
 WINDOWS = [("0", 0x40c), ("1.4", 0x3d4), ("1.0", 0x2f4), ("2", 0x618), ("3.4", 0x2bc), ("3.0", 0x1dc), ("4", 0x450),
            ("5.4", 0x19c), ("5.3", 0x15c), ("5.2", 0x11c), ("5.1", 0xdc), ("5.0", 0x9c), ("other", 0x34)]
 FOCUS = 0x2c                    # from a window's current screen to the widget that has its focus
@@ -56,11 +56,11 @@ SCREEN_ID, DIALOG_ID = 0x70, 0x610
 WIDGET_TYPE, WIDGET_PARENT, ITEM_DATUM = 0x4, 0x10, 0x70
 LIST_ITEM = 2
 DIALOGS = (7, 8, 0xf0)
-OPTIONS, OPTIONS_STATE, OPTIONS_MAP = "g_4e6948", 0x8, 0x24
-TIME, TIME_PAUSED, TIME_TICK = "g_510c54", 0x1, 0x8
-SCENE, SCENE_PLAYS = "g_510c50", 0x5
-INPUT, INPUT_HANDLES, INPUT_STATES, INPUT_STATE_SIZE = "g_4e61b8", 0x14, 0x24, 0x48
-SLOTS, SLOT_SIZE, SLOT_SETTINGS = "g_54e8e0", 0xc70, 0x18
+OPTIONS, OPTIONS_STATE, OPTIONS_MAP = "g_current_game_options", 0x8, 0x24
+TIME, TIME_PAUSED, TIME_TICK = "g_game_time_globals", 0x1, 0x8
+SCENE, SCENE_PLAYS = "g_cutscene_globals", 0x5
+INPUT, INPUT_HANDLES, INPUT_STATES, INPUT_STATE_SIZE = "g_input_globals", 0x14, 0x24, 0x48
+SLOTS, SLOT_SIZE, SLOT_SETTINGS = "g_player_slots", 0xc70, 0x18
 ASKED_BACK = 0x3200             # in the same record, past the slots: a byte a gamepad, its player is to be asked to put it back
 SIGNED_IN = 0x10
 SETTING_FLAGS, SETTING_LOOK = 0xfc, 0x102

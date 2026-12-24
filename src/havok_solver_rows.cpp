@@ -2,7 +2,7 @@
 // Havok solver row construction: transform constraint axes into each body's
 // space, compute inverse effective mass, and append Jacobians and operations.
 #include "solver_rows_31e7b0.h"
-#include "lane_b_constraint_dependencies.h"
+#include "havok_constraint_dependencies.h"
 #include <math.h>
 
 __declspec(align(16)) static unsigned long const solver_sign_bits[4] =
@@ -269,8 +269,8 @@ void __cdecl havok_solver_add_linear_limits(s_havok_linear_limit_input const *in
 	output->operations = (unsigned long *)(op + 1);
 }
 
-extern __declspec(align(16)) const float g_461ea0[16];
-#define solver_identity_axes g_461ea0
+extern __declspec(align(16)) const float g_havok_identity_transform[16];
+#define solver_identity_axes g_havok_identity_transform
 
 // Three Cartesian rows between world-space points.
 // @retail 0x31f3e0
@@ -485,10 +485,10 @@ static __forceinline void havok_contact_advance_operation_cursor(unsigned long *
 // Contact normal rows, optional coupled pairs, a two-axis friction block,
 // and a radius-scaled angular friction row for a multi-point manifold.
 // @retail 0x31f620
-void __cdecl lane_b_contact_build(void const *points_, long count,
+void __cdecl havok_contact_build(void const *points_, long count,
 	void *properties_, void *solver_data_, void const *input_, void *output_)
 {
-	lane_b_contact_point const *points = (lane_b_contact_point const *)points_;
+	s_havok_solver_contact_point const *points = (s_havok_solver_contact_point const *)points_;
 	s_havok_solver_contact_properties *properties = (s_havok_solver_contact_properties *)properties_;
 	s_havok_contact_friction_state *state = (s_havok_contact_friction_state *)solver_data_;
 	s_havok_contact_solver_input const *input = (s_havok_contact_solver_input const *)input_;
@@ -512,7 +512,7 @@ void __cdecl lane_b_contact_build(void const *points_, long count,
 	// The volatile accesses below keep this local cursor on the stack across
 	// paired/unpaired paths, leaving retail's point-pointer register available.
 	unsigned long *op = (unsigned long *)(header + 1);
-	lane_b_contact_point const *point = points;
+	s_havok_solver_contact_point const *point = points;
 	s_havok_solver_contact_properties *property = properties;
 	for (long remaining = count; --remaining >= 0; ++point, ++property, ++row)
 	{
@@ -699,7 +699,7 @@ void __cdecl lane_b_contact_build(void const *points_, long count,
 			while (state->flags & 4)
 			{
 				state->radius = 0.0f;
-				lane_b_contact_point const *point = points;
+				s_havok_solver_contact_point const *point = points;
 				for (long remaining = count; --remaining >= 0; ++point)
 				{
 					__m128 distance = _mm_sub_ps(point->position, mean_point);

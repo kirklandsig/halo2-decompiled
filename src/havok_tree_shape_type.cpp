@@ -9,9 +9,9 @@
 #include "shape_bounds_projection.h"
 #include "shape_collection_2fbcc0.h"
 
-extern descriptor_callback const g_413394[6];
+extern descriptor_callback const g_havok_tree_shape_callback_table[6];
 struct s_havok_shape_reference_type;
-extern s_havok_shape_reference_type g_480414;
+extern s_havok_shape_reference_type g_havok_shape_reference_type;
 
 // The creation description carries the tree code after the child reference.
 static s_havok_type_member const tree_members[] = {
@@ -23,15 +23,15 @@ struct s_havok_tree_shape_type
 	c_havok_type_descriptor fields;
 };
 
-s_havok_tree_shape_type g_480504 = {
+s_havok_tree_shape_type g_havok_tree_shape_type = {
 	// the parent verified at 0x378f70
-	c_havok_type_descriptor(0, (long)&g_480414, g_413394, 12, 0, 0, (long)tree_members, 1)
+	c_havok_type_descriptor(0, (long)&g_havok_shape_reference_type, g_havok_tree_shape_callback_table, 12, 0, 0, (long)tree_members, 1)
 };
 
 // @retail 0x2fdfe0
 void *c_physics_model_shape_tree::v3()
 {
-    return &g_480504;
+    return &g_havok_tree_shape_type;
 }
 
 void c_physics_model_shape_tree::get_bounds(s_havok_bounds_transform const &transform, float tolerance, s_havok_local_bounds &bounds) const

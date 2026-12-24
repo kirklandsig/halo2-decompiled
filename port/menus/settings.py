@@ -56,12 +56,12 @@ PROBE_MOST = 240.0          # seconds a measurement may take before the step is 
 VIEWS_LEAST = 12            # new views a sweep of the look or the turn needs for a speed (15 to 90 on a machine that keeps up)
 SWEEPS_MOST = 3             # times a sweep is made for them
 
-SLOTS, PREFERENCES = "g_54e8e0", "g_51ea18"
-CONTROL, INPUT, PLAYERS = "g_4ed284", "g_4e61b8", "g_4e8c24"
-OBJECTS, OPTIONS, VOICE, VOICE_ENGINE = "g_4e0300", "g_4e6948", "g_4c9878", "g_476fc8"
-LANGUAGE, MAP_GLOBALS, SCENARIO = "g_47ff38", "g_4e034c", "g_4e0350"
-TAGS, ENGINE = "g_4e3b44", "g_4e9ae8"
-MANAGER, EDITED_AT = "g_54d598", 0xf08                 # the window manager's variant under edit
+SLOTS, PREFERENCES = "g_player_slots", "g_input_gamepad_globals"
+CONTROL, INPUT, PLAYERS = "g_player_control_globals", "g_input_globals", "g_player_records"
+OBJECTS, OPTIONS, VOICE, VOICE_ENGINE = "g_object_headers", "g_current_game_options", "g_voice_globals", "g_voice_xhv"
+LANGUAGE, MAP_GLOBALS, SCENARIO = "g_game_language", "g_globals_tag", "g_scenario"
+TAGS, ENGINE = "g_tag_instances", "g_multiplayer_match_state"
+MANAGER, EDITED_AT = "g_window_manager", 0xf08                 # the window manager's variant under edit
 NAMES = (MANAGER, SLOTS, PREFERENCES, CONTROL, INPUT, PLAYERS, OBJECTS, OPTIONS, VOICE, VOICE_ENGINE, LANGUAGE,
          MAP_GLOBALS, SCENARIO, TAGS, ENGINE)
 

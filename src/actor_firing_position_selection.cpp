@@ -50,7 +50,7 @@ bool actor_choose_firing_position(long arg_0, s_actor_firing_position_state *arg
     long local_13;
     bool local_14;
     s_reference local_15 = firing_position_search_with_fallback(&local_9, arg_0, &local_12, &local_13, local_11, &local_14);
-    if (REFERENCE_EQUAL(local_15, g_470fa0))
+    if (REFERENCE_EQUAL(local_15, g_firing_position_none))
     {
         if (!local_0->unknown227)
         {
@@ -79,16 +79,16 @@ bool actor_choose_firing_position(long arg_0, s_actor_firing_position_state *arg
                 arg_1->field_b = false;
             }
             else if (local_17)
-                local_15 = g_470fa0;
+                local_15 = g_firing_position_none;
         }
         if (!local_17 && !local_18)
             local_15 = actor_adopt_firing_position(arg_0, local_15, local_13, local_11, local_14, true);
         if (!REFERENCE_EQUAL(local_15, local_3))
         {
-            long local_21 = real_to_long(random_real_between(&g_4e7408->unknown0, __FILE__, __LINE__, 5.0f, 5.0f) * g_510c54->field_2_3);
+            long local_21 = real_to_long(random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, 5.0f, 5.0f) * g_game_time_globals->field_2_3);
             arg_1->field_0 = (short)local_21;
         }
-        if (!REFERENCE_EQUAL(local_15, g_470fa0))
+        if (!REFERENCE_EQUAL(local_15, g_firing_position_none))
         {
             arg_1->field_4 = 0;
             local_0->unknown4ae = true;
@@ -107,7 +107,7 @@ bool actor_choose_firing_position(long arg_0, s_actor_firing_position_state *arg
             {
                 if (*(real *)(local_24 + 0xc) > local_1->unknown28)
                     local_26 = false;
-                else if (!REFERENCE_EQUAL(local_15, g_470fa0))
+                else if (!REFERENCE_EQUAL(local_15, g_firing_position_none))
                 {
                     vector3f local_29;
                     vector3d_from_points3d(&local_12.point, &prop_state_get_from_ref((s_prop_datum *)local_1)->position, &local_29);

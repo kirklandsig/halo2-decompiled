@@ -10,14 +10,14 @@
 struct s_widget_quad;
 
 struct s_interface_function_context;
-extern s_interface_function_context g_5021d0;
+extern s_interface_function_context g_new_hud_function_context;
 struct s_shader_player_values
 {
 	byte field_0[0x28];
 	long field_28, field_2c;
 	byte field_30[0x50];
 };
-extern s_shader_player_values g_4e6950;
+extern s_shader_player_values g_interface_draw_inputs;
 void shader_inputs_mark_light_changed(void);
 void shader_inputs_set_context(void *);
 void shader_pass_set(long, long, long, long, long, real);
@@ -38,7 +38,7 @@ void interface_render_textured_widget(s_widget_quad const *quad, s_float_rect co
 	long bitmap_index, long sequence, long color)
 {
 	s_widget_bitmap_corner vertices[4];
-	s_bitmap_sequence_tag_view *tag = (s_bitmap_sequence_tag_view *)g_4e3b44[bitmap_index & 0xffff].bytes;
+	s_bitmap_sequence_tag_view *tag = (s_bitmap_sequence_tag_view *)g_tag_instances[bitmap_index & 0xffff].bytes;
 	s_bitmap_dimensions *bitmap = &tag->bitmaps[sequence];
 	if (bitmap_predict_texture((s_bitmap_data *)bitmap))
 	{
@@ -63,11 +63,11 @@ void interface_render_textured_widget(s_widget_quad const *quad, s_float_rect co
 		vertices[2].field_14 = coordinates->y1 * height;
 		vertices[3].field_10 = vertices[0].field_10;
 		vertices[3].field_14 = vertices[2].field_14;
-		g_4e6950.field_28 = bitmap_index;
-		g_4e6950.field_2c = sequence;
+		g_interface_draw_inputs.field_28 = bitmap_index;
+		g_interface_draw_inputs.field_2c = sequence;
 		shader_inputs_mark_light_changed();
 		shader_inputs_set_context(0);
-		shader_inputs_set_context(&g_5021d0);
+		shader_inputs_set_context(&g_new_hud_function_context);
 		shader_pass_set(color, 0, 1, 0, 0, 100.0f);
 		texture_stages_apply();
 		vertex_shader_select_global(20);

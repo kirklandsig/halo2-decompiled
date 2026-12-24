@@ -1,30 +1,30 @@
 // @flags /O2 /GL- /GX
 // Penetration query, stopping when the collector requests early out.
-#include "lane_a_multisphere_query.h"
+#include "havok_multisphere_query.h"
 
 // Tests each sphere for overlap through the agent kept for it until the collector has enough.
 // @retail 0x2e8560
-void lane_a_multisphere_agent::havok_multisphere_agent_penetrations(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
+void c_havok_multisphere_agent::havok_multisphere_agent_penetrations(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
 {
-	lane_a_multisphere const *shape = (lane_a_multisphere const *)a->shape;
+	s_havok_multisphere const *shape = (s_havok_multisphere const *)a->shape;
 	s_havok_transform_agent_placement placement(*(s_havok_transform_agent_placement const *)a->placement);
 	c_havok_sphere_shape sphere(0.0f);
-	lane_a_sphere_body child(a, &placement);
-	lane_a_sphere_entry const *entry = agents.entries;
+	s_havok_sphere_body child(a, &placement);
+	s_havok_sphere_entry const *entry = agents.entries;
 	long const count = agents.entry_count;
 	long index = count - 1;
 	for (; index >= 0; ++entry, --index)
 	{
 		__m128 const &point = shape->spheres[entry->sphere_index];
 		__m128 rotated;
-		lane_a_rotate(rotated, placement.transform, point);
-		lane_a_set_add(placement.transform.rows[3],
+		havok_rotate(rotated, placement.transform, point);
+		havok_set_add(placement.transform.rows[3],
 			((s_havok_transform_agent_placement const *)a->placement)->transform.rows[3], rotated);
 		sphere.radius = ((float const *)&point)[3];
 		child.shape = &sphere;
 		child.key = index;
 		entry->agent->slot_1(&child, b, input, collector);
-		if (((lane_a_stop_collector *)collector)->get_early_out())
+		if (((s_havok_stop_collector *)collector)->get_early_out())
 			break;
 	}
 }

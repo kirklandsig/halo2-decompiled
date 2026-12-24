@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* PLAYER_REQUEST_STATE.CPP: the lifecycle callbacks (entry 21 of g_440dd8)
-   of g_51e9c0, the state the unit request code (player_hints.cpp,
+/* PLAYER_REQUEST_STATE.CPP: the lifecycle callbacks (entry 21 of g_game_subsystem_callback_table)
+   of g_player_request_globals, the state the unit request code (player_hints.cpp,
    player_hint_conditions.cpp) keeps for each of the four local players */
 
 #include "base_definitions.h"
@@ -18,7 +18,7 @@ struct s_player_request_state
 };
 typedef char assert_player_request_state_size[(sizeof(s_player_request_state) == 0x1b0) ? 1 : -1];
 
-/* the name other files declare g_51e9c0's type by */
+/* the name other files declare g_player_request_globals's type by */
 struct s_player_request_globals
 {
 	s_player_request_state signed_in_players[4];
@@ -29,20 +29,20 @@ struct s_player_request_globals
 };
 typedef char assert_unknown_1e6a40_size[(sizeof(s_player_request_globals) == 0x6c8) ? 1 : -1];
 
-s_player_request_globals *g_51e9c0;
+s_player_request_globals *g_player_request_globals;
 
 /* allocates the state */
 // @retail 0x1e6a40
 void player_request_state_initialize(void)
 {
-	g_51e9c0 = (s_player_request_globals *)game_state_reserve_block("unknown", "unknown", sizeof(s_player_request_globals));
+	g_player_request_globals = (s_player_request_globals *)game_state_reserve_block("unknown", "unknown", sizeof(s_player_request_globals));
 }
 
 /* clears the state for a new map: no player has a profile yet */
 // @retail 0x1e6a80
 void player_request_state_initialize_for_new_map(void)
 {
-	s_player_request_globals *state = g_51e9c0;
+	s_player_request_globals *state = g_player_request_globals;
 
 	memset(state, 0, sizeof(*state));
 	state->unknown6c5 = 1;

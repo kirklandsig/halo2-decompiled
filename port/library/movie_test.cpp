@@ -21,8 +21,8 @@ bool bink_playback_has_open_movie();
 void bink_close_movie();
 void __stdcall movie_stop_before_load(dword);
 
-s_bink_globals g_4e9188;
-extern byte g_4e6388;
+s_bink_globals g_movie_player_state;
+extern byte g_main_time_vblank_sync_overridden;
 static long freed;
 void texture_cache_take_back_block(long block) { freed = block; }
 static int callbacks;
@@ -32,13 +32,13 @@ static void __stdcall put_memory(void *) { ++callbacks; }
 int main()
 {
     bink_playback_register_memory_callbacks();
-    CHECK("initialized without a movie", g_4e9188.initialized && !bink_playback_has_open_movie());
+    CHECK("initialized without a movie", g_movie_player_state.initialized && !bink_playback_has_open_movie());
     CHECK("callbacks taken", BinkSetMemory(get_memory, put_memory) == 0);
     long device = 23;
     function_3e0450((void *)function_3e3c90, &device);
     CHECK("no sound handle", !function_3e3c90(&device) && device == 23);
-    g_4e9188.movie = function_3e0af0("test.movie", 0);
-    CHECK("ordinary open fails", !g_4e9188.movie && !bink_playback_has_open_movie());
+    g_movie_player_state.movie = function_3e0af0("test.movie", 0);
+    CHECK("ordinary open fails", !g_movie_player_state.movie && !bink_playback_has_open_movie());
     CHECK("large open fails", !function_3e0af0("test.movie", 0x8002000));
     CHECK("empty name fails", !function_3e0af0(0, 0));
     CHECK("wait ends immediately", function_3e2330(0) == 0);
@@ -55,15 +55,15 @@ int main()
     }
     CHECK("routing arrays intact", bins[0] == 0 && bins[3] == 5 && volumes[0] == 12 && volumes[3] == 15);
     function_3e2ff0(0);
-    g_4e9188.permanent_memory = pixels;
-    g_4e9188.flag1 = true;
-    g_4e6388 = 1;
+    g_movie_player_state.permanent_memory = pixels;
+    g_movie_player_state.flag1 = true;
+    g_main_time_vblank_sync_overridden = 1;
     bink_close_movie();
-    CHECK("game releases its reservation", freed == (long)pixels && !g_4e9188.permanent_memory);
-    CHECK("game clears playback flags", !g_4e9188.flag1 && !g_4e6388);
-    g_4e9188.movie = pixels;
+    CHECK("game releases its reservation", freed == (long)pixels && !g_movie_player_state.permanent_memory);
+    CHECK("game clears playback flags", !g_movie_player_state.flag1 && !g_main_time_vblank_sync_overridden);
+    g_movie_player_state.movie = pixels;
     movie_stop_before_load(0);
-    CHECK("lifecycle close clears handle", !g_4e9188.movie);
+    CHECK("lifecycle close clears handle", !g_movie_player_state.movie);
     CHECK("no callbacks invoked", callbacks == 0);
     CHECK("clear callbacks", BinkSetMemory(0, 0) == 0);
     return finish();

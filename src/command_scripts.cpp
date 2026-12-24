@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* COMMAND_SCRIPTS.CPP: the ai's command scripts: the "command scripts"
-   (g_502408) an actor runs, chained from the actor's +0x858, and the "joint
-   command scripts" (g_502404) that run one script on several actors */
+   (g_command_scripts) an actor runs, chained from the actor's +0x858, and the "joint
+   command scripts" (g_joint_command_scripts) that run one script on several actors */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -156,7 +156,7 @@ struct s_actor_cs_view
 	byte unknown860[0x888 - 0x860];
 };
 
-/* the scenario's command script point sets (g_4e0350 +0x1d8) */
+/* the scenario's command script point sets (g_scenario +0x1d8) */
 struct s_cs_point_set
 {
 	byte unknown00[0x20];
@@ -218,7 +218,7 @@ struct s_cs_slot_7e
 
 typedef short (__stdcall *cs_iterate_proc)(long actor_index, long object_index, s_cs_state *state, long cs_index);
 
-/* the scenario's squads (g_4e0350 +0x174, 0x18 bytes each) as the joint
+/* the scenario's squads (g_scenario +0x174, 0x18 bytes each) as the joint
    command scripts read them */
 struct s_cs_squad
 {
@@ -256,11 +256,11 @@ struct s_actor_cs_move_view
 	vector3f unknown4d8;
 };
 
-extern s_record_pool *g_502404;
-extern s_record_pool *g_4f9384;
+extern s_record_pool *g_joint_command_scripts;
+extern s_record_pool *g_hs_threads;
 
 /* the ai index whose actor gets command scripts queued (ai_script_commands.cpp) */
-long g_502428;
+long g_ai_script_context_actor;
 
 long ai_index_resolve_actor(long ai_index);
 real vector3f_normalize_get_length(vector3f *v);
@@ -285,32 +285,32 @@ void joint_command_script_destroy(long joint_index);
 
 inline s_cs_datum *cs_get(long cs_index)
 {
-	return (s_cs_datum *)(g_502408->data + (cs_index & 0xffff) * sizeof(s_cs_datum));
+	return (s_cs_datum *)(g_command_scripts->data + (cs_index & 0xffff) * sizeof(s_cs_datum));
 }
 
 inline s_joint_cs_datum *joint_cs_get(long joint_index)
 {
-	return (s_joint_cs_datum *)(g_502404->data + (joint_index & 0xffff) * sizeof(s_joint_cs_datum));
+	return (s_joint_cs_datum *)(g_joint_command_scripts->data + (joint_index & 0xffff) * sizeof(s_joint_cs_datum));
 }
 
 inline s_actor_cs_view *actor_cs_get(long actor_index)
 {
-	return (s_actor_cs_view *)(g_4f55f0->data + (actor_index & 0xffff) * sizeof(s_actor_cs_view));
+	return (s_actor_cs_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_cs_view));
 }
 
 // Creates separate record pools for individual and joint command scripts.
 // @retail 0x257d00
 void command_script_pools_initialize(void)
 {
-	g_502408 = data_new_inlined("command scripts", 0x28, sizeof(s_cs_datum), 0, g_510c2c);
-	g_502404 = data_new_inlined("joint command scripts", 10, sizeof(s_joint_cs_datum), 0, g_510c2c);
+	g_command_scripts = data_new_inlined("command scripts", 0x28, sizeof(s_cs_datum), 0, g_game_state_allocator);
+	g_joint_command_scripts = data_new_inlined("joint command scripts", 10, sizeof(s_joint_cs_datum), 0, g_game_state_allocator);
 }
 
 // Allocates a script with default settings and attaches the supplied thread or starts a new one.
 // @retail 0x257d80
 long command_script_allocate(long script_index, long thread_index)
 {
-	long cs_index = record_pool_allocate(g_502408);
+	long cs_index = record_pool_allocate(g_command_scripts);
 
 	if (cs_index != NONE)
 	{
@@ -367,7 +367,7 @@ long command_script_allocate(long script_index, long thread_index)
 // @retail 0x257e70
 long joint_command_script_allocate(long script_index)
 {
-	long joint_index = record_pool_allocate(g_502404);
+	long joint_index = record_pool_allocate(g_joint_command_scripts);
 
 	if (joint_index != NONE)
 	{
@@ -378,7 +378,7 @@ long joint_command_script_allocate(long script_index)
 		joint->thread_index = hs_thread_start_command_script(script_index);
 		if (joint->thread_index == NONE)
 		{
-			record_pool_release(g_502404, joint_index);
+			record_pool_release(g_joint_command_scripts, joint_index);
 			joint_index = NONE;
 		}
 	}
@@ -392,7 +392,7 @@ long command_script_replace_queue(long actor_index, short script_index, long thr
 {
 	s_actor_cs_view *actor = actor_cs_get(actor_index);
 
-	if (g_502428 != NONE && actor_index == ai_index_resolve_actor(g_502428))
+	if (g_ai_script_context_actor != NONE && actor_index == ai_index_resolve_actor(g_ai_script_context_actor))
 	{
 		for (long cs_index = actor->first_cs_index; cs_index != NONE; )
 		{
@@ -492,7 +492,7 @@ bool joint_command_script_start(short squad_index, short script_index, long *act
 
 		if (squad_index != NONE)
 		{
-			squad = &((s_cs_squad_scenario_view *)g_4e0350)->squads[squad_index];
+			squad = &((s_cs_squad_scenario_view *)g_scenario)->squads[squad_index];
 		}
 
 		joint->participant_count = count > 10 ? (short)10 : count;
@@ -599,7 +599,7 @@ bool command_script_transfer(long cs_index, short mode, long actor_index, long n
 
 PRIVATE __forceinline s_joint_cs_datum *joint_command_script_get(long arg_0)
 {
-	return (s_joint_cs_datum *)(g_502404->data + (arg_0 & 0xffff) * sizeof(s_joint_cs_datum));
+	return (s_joint_cs_datum *)(g_joint_command_scripts->data + (arg_0 & 0xffff) * sizeof(s_joint_cs_datum));
 }
 
 // Gives the selected participant control of the shared thread or ends the group if that script is gone.
@@ -655,9 +655,9 @@ void joint_command_script_destroy(long joint_index)
 
 	if (joint->thread_index != NONE)
 	{
-		record_pool_release(g_4f9384, joint->thread_index);
+		record_pool_release(g_hs_threads, joint->thread_index);
 	}
-	record_pool_release(g_502404, joint_index);
+	record_pool_release(g_joint_command_scripts, joint_index);
 }
 
 // Detaches one actor and marks the other scripts to end, freeing the group if nobody remains.
@@ -694,9 +694,9 @@ void joint_command_script_remove_actor(long joint_index, long actor_index)
 	{
 		if (joint->thread_index != NONE)
 		{
-			record_pool_release(g_4f9384, joint->thread_index);
+			record_pool_release(g_hs_threads, joint->thread_index);
 		}
-		record_pool_release(g_502404, joint_index);
+		record_pool_release(g_joint_command_scripts, joint_index);
 	}
 }
 
@@ -713,7 +713,7 @@ void command_script_unlink(long actor_index, long cs_index)
 	}
 	else if (cs->thread_index != NONE)
 	{
-		record_pool_release(g_4f9384, cs->thread_index);
+		record_pool_release(g_hs_threads, cs->thread_index);
 	}
 
 	long *link = &actor->first_cs_index;
@@ -731,7 +731,7 @@ void command_script_unlink(long actor_index, long cs_index)
 	{
 		actor->current_cs_index = NONE;
 	}
-	record_pool_release(g_502408, cs_index);
+	record_pool_release(g_command_scripts, cs_index);
 }
 
 // Removes every command script queued for the actor.
@@ -748,7 +748,7 @@ void command_script_clear_queue(long actor_index)
 	}
 }
 
-/* the actor's field the running command script publishes in g_50242c */
+/* the actor's field the running command script publishes in g_ai_script_context_squad */
 struct s_actor_cs_run_view
 {
 	byte unknown00[0x30];
@@ -757,12 +757,12 @@ struct s_actor_cs_run_view
 
 inline s_actor_cs_run_view *actor_cs_run_get(long actor_index)
 {
-	return (s_actor_cs_run_view *)(g_4f55f0->data + (actor_index & 0xffff) * sizeof(s_actor_cs_view));
+	return (s_actor_cs_run_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_cs_view));
 }
 
-extern long g_50240c;
-extern long g_502410;
-long g_50242c;
+extern long g_command_script_current_actor_index;
+extern long g_command_script_current_index;
+long g_ai_script_context_squad;
 short hs_thread_run_if_due(long thread_index); /* hs_script_execution.cpp */
 
 /* runs the command script's thread for the actor, again while it ends in
@@ -786,27 +786,27 @@ short command_script_run_thread(long actor_index, long cs_index)
 			result = 2;
 			goto local_9;
 		}
-		g_502428 = (actor_index & 0xffff) | 0x80000000;
+		g_ai_script_context_actor = (actor_index & 0xffff) | 0x80000000;
 		_ReadWriteBarrier();
 		if (actor->unknown30 != NONE)
 		{
-			g_50242c = actor->unknown30 & 0xffff;
+			g_ai_script_context_squad = actor->unknown30 & 0xffff;
 		}
 		else
 		{
-			g_50242c = 0xc3e703e7;
+			g_ai_script_context_squad = 0xc3e703e7;
 		}
-		g_50240c = actor_index;
+		g_command_script_current_actor_index = actor_index;
 		long const *thread_index = &cs->thread_index;
 		cs->type = NONE;
 		cs->unknown28 = NONE;
 		cs->unknown2c = NONE;
-		g_502410 = cs_index;
+		g_command_script_current_index = cs_index;
 		result = hs_thread_run_if_due(*thread_index);
-		g_502428 = NONE;
+		g_ai_script_context_actor = NONE;
 		_ReadWriteBarrier();
-		g_50240c = NONE;
-		g_502410 = NONE;
+		g_command_script_current_actor_index = NONE;
+		g_command_script_current_index = NONE;
 		if (cs->unknown44)
 		{
 			cs->state = 1;
@@ -863,7 +863,7 @@ struct s_actor_cs_update_view
 
 inline s_actor_cs_update_view *actor_cs_update_get(long actor_index)
 {
-	return (s_actor_cs_update_view *)(g_4f55f0->data + (actor_index & 0xffff) * sizeof(s_actor_cs_update_view));
+	return (s_actor_cs_update_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_cs_update_view));
 }
 
 /* updates the actor's command scripts: runs the first until one blocks */
@@ -975,8 +975,8 @@ void command_script_update_queue(long actor_index)
 	}
 }
 
-long g_502400;
-long g_5023fc;
+long g_command_script_behavior_result;
+long g_command_script_behavior_parameters;
 
 /* runs the command script through its states for the actor: 1 when it is
    done, 2 when it has no thread; 0 with *result 2 while it waits */
@@ -986,8 +986,8 @@ short command_script_step_behavior(long actor_index, long unknown, long cs_index
 	short local_0 = 0;
 	s_cs_datum *cs = cs_get(cs_index);
 
-	g_502400 = (long)result;
-	g_5023fc = unknown;
+	g_command_script_behavior_result = (long)result;
+	g_command_script_behavior_parameters = unknown;
 	if (cs->unknown7e)
 	{
 		cs->state = 2;
@@ -1118,7 +1118,7 @@ PRIVATE __forceinline void command_script_cross_product(vector3f const *arg_0, v
 // @retail 0x25a130
 void command_script_update_facing(long actor_index, long object_index, s_cs_facing *facing)
 {
-	s_actor_cs_facing_view *actor = (s_actor_cs_facing_view *)(g_4f55f0->data + (actor_index & 0xffff) * sizeof(s_actor_cs_facing_view));
+	s_actor_cs_facing_view *actor = (s_actor_cs_facing_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_cs_facing_view));
 	vector3f forward;
 
 	if (object_index == actor->unit_index)
@@ -1145,15 +1145,15 @@ void command_script_update_facing(long actor_index, long object_index, s_cs_faci
 		{
 			vector3f side;
 
-			command_script_cross_product(g_4687b0, &forward, &side);
+			command_script_cross_product(g_real_math_up3d, &forward, &side);
 			if (vector3f_normalize_get_length(&side) == 0.f)
 			{
-				s_cs_facing_object *object = ((s_cs_facing_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+				s_cs_facing_object *object = ((s_cs_facing_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 
 				cs_cross_product3d(&object->up, &forward, &side);
 				if (vector3f_normalize_get_length(&side) == 0.f)
 				{
-					side = *g_4687a8;
+					side = *g_real_math_forward3d;
 				}
 			}
 			if (mode == 2)
@@ -1207,18 +1207,18 @@ void command_script_clear_follow_target(long cs_index)
 /* the point a command script reference names: the set in the high word, the
    point in the low word */
 #define cs_point_get(reference) \
-	(&((s_cs_scenario_view *)g_4e0350)->script_data->point_sets[((reference) >> 16) & 0xffff].points[(reference) & 0xffff])
+	(&((s_cs_scenario_view *)g_scenario)->script_data->point_sets[((reference) >> 16) & 0xffff].points[(reference) & 0xffff])
 
 /* the point set a command script reference's high word names */
 #define cs_point_set_get(set_index) \
-	(&((s_cs_scenario_view *)g_4e0350)->script_data->point_sets[(set_index)])
+	(&((s_cs_scenario_view *)g_scenario)->script_data->point_sets[(set_index)])
 
 // Sets a movement goal from a script point and optionally derives a facing direction from a second point.
 // @retail 0x259ec0
 bool command_script_set_move_goal(long actor_index, long cs_index)
 {
-	s_record_pool *local_1 = g_502408;
-	s_record_pool *local_2 = g_4f55f0;
+	s_record_pool *local_1 = g_command_scripts;
+	s_record_pool *local_2 = g_actors;
 	s_actor_view *actor = (s_actor_view *)(local_2->data + (actor_index & 0xffff) * sizeof(s_actor_view));
 	s_cs_datum *cs = (s_cs_datum *)(local_1->data + (cs_index & 0xffff) * sizeof(s_cs_datum));
 	volatile bool result = true;
@@ -1356,7 +1356,7 @@ bool command_script_point_is_valid(long reference)
 
 	if (reference != NONE)
 	{
-		s_cs_scenario_view *scenario = (s_cs_scenario_view *)g_4e0350;
+		s_cs_scenario_view *scenario = (s_cs_scenario_view *)g_scenario;
 
 		if (scenario->script_data_count > 0)
 		{
@@ -1385,7 +1385,7 @@ bool recorded_animation_playing(long object_index);
 bool __stdcall actor_prepare_grenade_throw(s_path_node_position const *arg_0, long arg_4, long arg_1, long arg_2, bool arg_3);
 struct s_slot_82;
 void actor_deployment_set_script_point(s_slot_82 *state, long reference);
-extern vector2f *g_468778;
+extern vector2f *g_real_math_unit_i2d;
 
 struct s_command_script_follow_view
 {
@@ -1614,10 +1614,10 @@ void command_script_apply_controls(long arg_0)
 	}
 	if (local_2->unknown83)
 	{
-		long local_17 = real_to_long(g_510c54->field_2_3 * 2.f);
-		if ((short)local_17 > g_4f55d0->unknown22)
+		long local_17 = real_to_long(g_game_time_globals->field_2_3 * 2.f);
+		if ((short)local_17 > g_ai_shared_state->unknown22)
 		{
-			g_4f55d0->unknown22 = (short)local_17;
+			g_ai_shared_state->unknown22 = (short)local_17;
 		}
 	}
 	if (local_2->unknown6c)
@@ -1804,10 +1804,10 @@ short __stdcall command_script_start_order(long arg_0, long arg_1, s_cs_state *a
 				}
 				else
 				{
-					local_9 = real_to_long(g_510c54->field_2_3 * 0.33f);
+					local_9 = real_to_long(g_game_time_globals->field_2_3 * 0.33f);
 				}
 				local_2->field_8 = (short)local_9;
-				local_2->field_0 = (short)real_to_long(g_510c54->field_2_3 * 2.f);
+				local_2->field_0 = (short)real_to_long(g_game_time_globals->field_2_3 * 2.f);
 				local_2->field_c.i = (real)cos(command->unknown04 * 0.01745329238474369f) * command->unknown08;
 				local_2->field_c.j = (real)sin(command->unknown04 * 0.01745329238474369f) * command->unknown08;
 				success = true;
@@ -1823,7 +1823,7 @@ short __stdcall command_script_start_order(long arg_0, long arg_1, s_cs_state *a
 				local_2->field_8 = 0;
 				local_2->field_c.i = command->unknown04;
 				local_2->field_c.j = command->unknown08;
-				local_2->field_0 = (short)real_to_long(g_510c54->field_2_3 * 2.f);
+				local_2->field_0 = (short)real_to_long(g_game_time_globals->field_2_3 * 2.f);
 				success = true;
 				break;
 			}
@@ -1861,19 +1861,19 @@ short __stdcall command_script_start_order(long arg_0, long arg_1, s_cs_state *a
 				{
 					local_1->unknown9a = local_16;
 				}
-				local_2->field_0 = (short)real_to_long(g_510c54->field_2_3 * 2.f);
+				local_2->field_0 = (short)real_to_long(g_game_time_globals->field_2_3 * 2.f);
 				success = true;
 				break;
 			}
 		case 9:
 			{
 				long local_19 = command->reference;
-				if (local_19 < 0 || local_19 >= *(long *)((byte *)g_4e0350 + 0x198))
+				if (local_19 < 0 || local_19 >= *(long *)((byte *)g_scenario + 0x198))
 				{
 					break;
 				}
-				short local_21 = named_entry_find((s_named_entry_owner *)g_4e0350,
-					*(char **)((byte *)g_4e0350 + 0x19c) + local_19 * 0x28);
+				short local_21 = named_entry_find((s_named_entry_owner *)g_scenario,
+					*(char **)((byte *)g_scenario + 0x19c) + local_19 * 0x28);
 				if (local_21 == NONE)
 				{
 					break;
@@ -2205,7 +2205,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 		if (object_index == actor->unknown018)
 		{
 			if (cs->unknown99)
-				state->ticks = unit_action_get_grenade_state(object_index) == 0 ? 0 : g_510c54->field_2_3;
+				state->ticks = unit_action_get_grenade_state(object_index) == 0 ? 0 : g_game_time_globals->field_2_3;
 			else if (!unit_animation_blocks_new_action(object_index))
 			{
 				if (actor_prepare_grenade_throw((s_path_node_position *)cs->unknown9c, actor_index, NONE, NONE, false))
@@ -2255,16 +2255,16 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 		if (!(state->flags3 & 0x20) && object_index == actor->unknown018)
 		{
 			long vehicle_index = cs->unknown28;
-			s_cs_slot_4c *slot = (s_cs_slot_4c *)g_5023fc;
+			s_cs_slot_4c *slot = (s_cs_slot_4c *)g_command_script_behavior_parameters;
 
 			slot->seat_index = NONE;
 			slot->unknown1c = vehicle_index;
 			slot->unknown28 = 1000.f;
 			slot->unknown2c = 1000.f;
 			slot->flags |= 0x29;
-			((s_cs_slot_4c *)g_5023fc)->flags |= 0x48;
+			((s_cs_slot_4c *)g_command_script_behavior_parameters)->flags |= 0x48;
 			state->flags3 |= 0x20;
-			*(short *)g_502400 = 0x4c;
+			*(short *)g_command_script_behavior_result = 0x4c;
 			done = false;
 		}
 		break;
@@ -2281,7 +2281,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 				{
 					short selector = cs->command.selector;
 					long value = *(long *)&cs->unknown08;
-					s_cs_slot_7e *slot = (s_cs_slot_7e *)g_5023fc;
+					s_cs_slot_7e *slot = (s_cs_slot_7e *)g_command_script_behavior_parameters;
 
 					slot->unknown1e = selector;
 					slot->unknown20 = value;
@@ -2289,7 +2289,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 					slot->unknown28 = first;
 					slot->unknown2c = second;
 					state->flags3 |= 0x20;
-					*(short *)g_502400 = 0x7e;
+					*(short *)g_command_script_behavior_result = 0x7e;
 					done = false;
 				}
 			}
@@ -2300,9 +2300,9 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 		{
 			if (command_script_point_is_valid(cs->unknown28))
 			{
-				actor_deployment_set_script_point((s_slot_82 *)g_5023fc, cs->unknown28);
+				actor_deployment_set_script_point((s_slot_82 *)g_command_script_behavior_parameters, cs->unknown28);
 				state->flags3 |= 0x20;
-				*(short *)g_502400 = 0x82;
+				*(short *)g_command_script_behavior_result = 0x82;
 				done = false;
 			}
 		}
@@ -2311,7 +2311,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 		if (!(state->flags3 & 0x20))
 		{
 			state->flags3 |= 0x20;
-			*(short *)g_502400 = cs->command.selector;
+			*(short *)g_command_script_behavior_result = cs->command.selector;
 			done = false;
 		}
 		break;
@@ -2323,7 +2323,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 				real nearest = cs->unknownb8;
 				s_data_datum_iterator iterator;
 
-				iterator.data = g_4e8c24;
+				iterator.data = g_player_records;
 				iterator.index = NONE;
 				iterator.datum_index = NONE;
 				while (data_datum_iterator_next(&iterator))
@@ -2419,7 +2419,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 						vector2f facing = *(vector2f *)&actor->unknown290;
 
 						if (normalize2d((point2f *)&facing) == 0.f)
-							facing = *g_468778;
+							facing = *g_real_math_unit_i2d;
 						actor->unknown464 = true;
 						actor->unknown465 = state->direction.i * 0.7f > state->direction.j;
 						actor->unknown466 = true;
@@ -2427,7 +2427,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 						*(vector2f *)&actor->unknown468.point.z = *(vector2f *)&state->direction;
 						state->flags3 |= 8;
 						if (!(state->flags3 & 0x10))
-							state->unknown8 = (short)real_to_long(g_510c54->field_2_3 * 0.5f);
+							state->unknown8 = (short)real_to_long(g_game_time_globals->field_2_3 * 0.5f);
 					}
 				}
 				if (stand)

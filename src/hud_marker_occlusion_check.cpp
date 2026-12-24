@@ -30,7 +30,7 @@ bool hud_marker_has_occlusion_variant(s_marker_list const *list)
 		s_list_item const *item = list->items;
 		do
 		{
-			s_marker_kinds_view *globals = (s_marker_kinds_view *)g_510c94;
+			s_marker_kinds_view *globals = (s_marker_kinds_view *)g_hud_tag_settings;
 			long index = item->kind;
 			if (globals && index >= 0 && index < globals->count)
 			{

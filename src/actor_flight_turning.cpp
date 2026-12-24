@@ -44,7 +44,7 @@ PRIVATE __forceinline real actor_flight_normalize_heading(vector3f *arg_0, real 
 void actor_flight_turn_toward(long arg_0, long arg_1, vector3f const *arg_2,
     vector3f const *arg_3, real arg_4, vector3f *arg_5)
 {
-    s_actor_view *local_0 = DATUM(g_4f55f0, s_actor_view, arg_0);
+    s_actor_view *local_0 = DATUM(g_actors, s_actor_view, arg_0);
     s_slot_object_view *local_1 = (s_slot_object_view *)OBJECT_DATUM_GET(arg_1);
     s_actor_flight_turn_limits const *local_2 = (s_actor_flight_turn_limits const *)actor_get_character_vehicle_entry(arg_0, *(long *)local_1);
     vector3f local_3 = *arg_3;
@@ -94,7 +94,7 @@ void actor_flight_turn_toward(long arg_0, long arg_1, vector3f const *arg_2,
         local_3 = *arg_2;
         real sine = (real)sin(local_8);
         real cosine = (real)cos(local_8);
-        rotate_vector_170d70(&local_3, g_4687b0, sine, cosine);
+        rotate_vector_170d70(&local_3, g_real_math_up3d, sine, cosine);
         vector3f const *up = (vector3f const *)((byte *)local_1 + 0x7c);
         vector3f local_18;
         cross3f(&local_1->forward, up, &local_18);

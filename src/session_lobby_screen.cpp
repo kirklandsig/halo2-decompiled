@@ -79,7 +79,7 @@ c_session_lobby_screen::c_session_lobby_screen(long a, long b, word user_flags) 
 
 /* set elsewhere when a game was chosen before the lobby opened (see
    menu_screens.cpp) */
-extern bool g_51ec98;
+extern bool g_session_lobby_countdown_requested;
 bool session_lobby_is_matchmaking(void);
 bool network_session_manager_is_leader(void);
 long window_manager_get_game_variant_index(void);
@@ -99,7 +99,7 @@ void session_lobby_screen_enter(c_session_lobby_screen *screen)
 {
 	if (session_lobby_is_matchmaking())
 	{
-		if (network_session_manager_is_leader() && g_51ec98 && session_lobby_can_enter_hopper(window_manager_get_game_variant_index()))
+		if (network_session_manager_is_leader() && g_session_lobby_countdown_requested && session_lobby_can_enter_hopper(window_manager_get_game_variant_index()))
 		{
 			session_lobby_set_hopper(window_manager_get_game_variant_index());
 			if (!session_lobby_advance_countdown(player_slot_find_signed_in(0), 3, 3))
@@ -187,7 +187,7 @@ void c_session_lobby_screen::v18(void *parameters)
 	if (!(*(byte *)parameters & 1))
 		session_lobby_screen_enter(this);
 	text_string_is_ready((word const *)L"0123456789", 4);
-	g_51ec98 = false;
+	g_session_lobby_countdown_requested = false;
 }
 
 /* stops the task the screen started */

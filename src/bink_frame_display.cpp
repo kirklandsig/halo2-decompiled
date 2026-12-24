@@ -20,16 +20,15 @@ struct s_bink_sound_track
 };
 
 /* retail keeps no array of its own here: the callback reads track * 0x20 + 0x4e9304 (verified at 0x156b4a), inside
-   the 64 render entries of 0x20 bytes at 0x4e92e8 (g_4e92e8, src/effect_beam_render.cpp, whose count 0x156b60 bounds
+   the 64 render entries of 0x20 bytes at 0x4e92e8 (g_effect_beam_queue, src/effect_beam_render.cpp, whose count 0x156b60 bounds
    at 64), so the tracks are those entries seen from their +0x18 */
 struct s_effect_beam_render_entry;
-extern s_effect_beam_render_entry g_4e92e8[64];
-#define g_4e9300 ((s_bink_sound_track *)((byte *)g_4e92e8 + 0x18))
+extern s_effect_beam_render_entry g_effect_beam_queue[64];
 
 // @retail 0x1564e0
 long bink_playback_ticks_remaining(void)
 {
-	s_bink_movie *movie = (s_bink_movie *)g_4e9188.movie;
+	s_bink_movie *movie = (s_bink_movie *)g_movie_player_state.movie;
 	long result = 0;
 
 	if (movie)
@@ -55,7 +54,7 @@ real __stdcall effect_beam_on_shader_input(long track, long type)
 	real result = 0.0f;
 
 	if (type == 0x3000577)
-		result = g_4e9300[track].volume;
+		result = ((s_bink_sound_track *)((byte *)g_effect_beam_queue + 0x18))[track].volume;
 	return result;
 }
 
@@ -75,9 +74,8 @@ struct s_display_setup
     byte flag;
     short_rect_pair rects;
 };
-extern s_display_setup g_unknown_485a88;
-#define g_485a8a (g_unknown_485a88.rects)
-extern byte g_4c1a18;
+extern s_display_setup g_render_display_setup;
+extern byte g_immediate_draw_interrupted;
 
 struct s_bink_vertex
 {
@@ -98,18 +96,18 @@ void __stdcall immediate_draw_begin_world(long a);
 // @retail 0x156960
 void bink_render_movie_quad(void)
 {
-	short_rect screen = g_485a8a.a;
+	short_rect screen = g_render_display_setup.rects.a;
 	s_bink_vertex vertices[4];
 
-	if (!(g_4e9188.flags & 0x10))
+	if (!(g_movie_player_state.flags & 0x10))
 	{
 		short screen_width = screen.v3 - screen.v1;
 		short screen_height = screen.v2 - screen.v0;
 
-		screen.v1 = (screen_width - g_4e9188.width) / 2;
-		screen.v3 = (screen_width + g_4e9188.width) / 2;
-		screen.v0 = (screen_height - g_4e9188.height) / 2;
-		screen.v2 = (screen_height + g_4e9188.height) / 2;
+		screen.v1 = (screen_width - g_movie_player_state.width) / 2;
+		screen.v3 = (screen_width + g_movie_player_state.width) / 2;
+		screen.v0 = (screen_height - g_movie_player_state.height) / 2;
+		screen.v2 = (screen_height + g_movie_player_state.height) / 2;
 	}
 
 	for (short i = 0; i < 4; i++)
@@ -118,11 +116,11 @@ void bink_render_movie_quad(void)
 		real u, v, x, y;
 
 		if (corner & 2)
-			u = g_4e9188.width;
+			u = g_movie_player_state.width;
 		else
 			u = 0.0f;
 		if (i > 1)
-			v = g_4e9188.height;
+			v = g_movie_player_state.height;
 		else
 			v = 0.0f;
 		if (corner & 2)
@@ -140,11 +138,11 @@ void bink_render_movie_quad(void)
 		vertices[i].color = 0xffffffff;
 	}
 
-	interface_quad_set_material(g_4e9188.material);
+	interface_quad_set_material(g_movie_player_state.material);
 	interface_quad_draw_corners(vertices);
-	if (g_4c1a18)
+	if (g_immediate_draw_interrupted)
 	{
 		immediate_draw_begin_world(1);
-		g_4c1a18 = 0;
+		g_immediate_draw_interrupted = 0;
 	}
 }

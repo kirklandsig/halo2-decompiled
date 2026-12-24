@@ -4,7 +4,7 @@
 #include "growable_array_2d91d0.h"
 #include "description_312430.h"
 
-#include "lane_b_constraint_entities.h"
+#include "havok_constraint_entities.h"
 
 ELEMENTS_2D91D0(s_havok_contact_listener_array, void *);
 

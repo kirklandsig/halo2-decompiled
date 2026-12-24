@@ -48,7 +48,7 @@ It uses the names of:
 - `src/vehicle_overturn_test.cpp`: `s_vehicle_flip_settings`.
 - `include/globals.h`: the globals and their structures.
 
-The request names come from the request table `g_4677c8`
+The request names come from the request table `g_unit_request_definition_table`
 (`src/unit_request_dispatch.cpp:144`). Each type's perform callback is:
 
 - `0x16`: `unit_grenade_begin_throw`, which starts a grenade throw
@@ -133,7 +133,7 @@ unit index at `L+0x8c` and the action at `L+0x90`.
 
 - `ebp` holds the action throughout.
 - `edi` holds the player index × `0x21c`, the player's offset in
-  `g_4e8c24`'s data, from `0x14f848` until `0x14fbd4`. Apart from forming the
+  `g_player_records`'s data, from `0x14f848` until `0x14fbd4`. Apart from forming the
   player's address at `0x14f84e`, only the `flags_word` bit sets use it.
 - `ebx` holds:
   - the unit's header offset from `0x14f866`, reloaded from `L+0x1c` at
@@ -141,7 +141,7 @@ unit index at `L+0x8c` and the action at `L+0x90`.
     `0x14fdda`;
   - the melee's flag `bl` from `0x14fc0f` until `0x14fdd1`;
   - the counters' reset flag `bl` from `0x1500bb`;
-  - `g_4e0300` at `0x1501d8`, then hand 1's weapon (`0x150213`, `0x15021f`).
+  - `g_object_headers` at `0x1501d8`, then hand 1's weapon (`0x150213`, `0x15021f`).
 - `esi` holds:
   - `0xfffd` from `0x14f8a1`, the mask that clears action flag bit 1;
   - the player index from `0x14f968`, on one path;
@@ -161,10 +161,10 @@ walks the players: `ebp` is the element and `ebx` the full datum index
    - `player_action_input_has_valid_values` accepts its action (`0x14d6df`);
    - its unit is not NONE (`0x14d6f4`), and the unit's `+0x134` bit 0 is set
      (`0x14d715`);
-   - `g_4e8c20`'s byte `+6` is 0 (`0x14d760`–`0x14d76a`). Otherwise control
+   - `g_local_player_assignments`'s byte `+6` is 0 (`0x14d760`–`0x14d76a`). Otherwise control
      goes to `0x14d7f1` instead.
 2. **The copy.** It copies the action into a local at entry−0x5c (`rep movsd`
-   of 0x17 dwords at `0x14d779`). If `g_4e8c20`'s byte `+7` is set and the
+   of 0x17 dwords at `0x14d779`). If `g_local_player_assignments`'s byte `+7` is set and the
    player's `user_index` is not NONE (`0x14d77d`–`0x14d79d`), it resets the
    copy:
    - It calls `player_action_initialize` (`0x14d040`,
@@ -188,7 +188,7 @@ The image-wide scan finds no other reference to `0x14f820`.
 
 ### The player (`s_player`, `src/player_lifecycle.cpp:179`)
 
-The player is `g_4e8c24`'s element: data at `+0x44`, 0x21c bytes each.
+The player is `g_player_records`'s element: data at `+0x44`, 0x21c bytes each.
 `player_initialize_from_record` (`src/player_lifecycle.cpp:1616`) sets up the fields:
 
 - `+0x17e` and `+0x17c` to 0 (lines 1648, 1649);
@@ -198,7 +198,7 @@ The player is `g_4e8c24`'s element: data at `+0x44`, 0x21c bytes each.
 | Offset | Name | Use here |
 | --- | --- | --- |
 | `+0x02` | `flags_word`, low byte | The latches: bit 4 (`0x10`) is set at `0x14f892`, `0x14f8c5`, `0x14f8f4` and `0x14fb67`; bit 5 (`0x20`) at `0x14f922` and `0x14f991`. While bit 4 is set, `player_action_update_latches` clears action flag bits 0–3, and it keeps bit 4 only while the primary is still down. Bit 5 works the same way with bits 4–7 and the secondary. So a latched press is ignored until its button is released |
-| `+0x28` | `user_index` (short); `local_index` in `s_tail_player` (`src/player_interaction.cpp:26`) | Read at `0x14f929` and `0x14f998`; it selects an entry of `g_4ed284` |
+| `+0x28` | `user_index` (short); `local_index` in `s_tail_player` (`src/player_interaction.cpp:26`) | Read at `0x14f929` and `0x14f998`; it selects an entry of `g_player_control_globals` |
 | `+0x3f` | byte, inside `unknown3e` | Signed. A positive value stops the melee (`0x14fcd3`, `0x14fd2c`). Set to the ticks of 1.1 seconds after a far melee (`0x14fdce`) |
 | `+0x40` | byte, inside `unknown3e` | Signed. A positive value stops the bit-5 melee (`0x14fd12`) |
 | `+0x17c` | `field_17c` (short) | The forward counter |
@@ -251,7 +251,7 @@ NONE or 0 to 3. Unless `weapon_index` is NONE, the two must also differ
 
 ### The unit (`s_unit`, `src/unit_object_type.cpp:44`)
 
-The unit is the object of `g_4e0300` element `+8`: data at `+0x44`, 12 bytes
+The unit is the object of `g_object_headers` element `+8`: data at `+0x44`, 12 bytes
 each. The same layout gives the parent object and the weapons their
 `definition_index` at `+0`.
 
@@ -296,13 +296,13 @@ and the source has to give both:
 
 | Where | Use here |
 | --- | --- |
-| `g_4e3b44` | The tag instances, 16 bytes each, data pointer at `+8`. The array pointer is used directly, with no `+0x44` (`0x14fa7c`–`0x14fa93`) |
+| `g_tag_instances` | The tag instances, 16 bytes each, data pointer at `+8`. The array pointer is used directly, with no `+0x44` (`0x14fa7c`–`0x14fa93`) |
 | Parent's tag data `+0x1cc` | The seat elements (`UNIT_SEATS`, `src/unit_object_type.cpp:272`): `s_unit_seat_definition` (`include/units.h:16`, 0xb0 bytes), indexed by `parent_seat_index`. Its first dword is `flags`, and the bit tested is `bit11` (`include/units.h:11`) (`0x14fa97`–`0x14faa3`). The count at `+0x1c8` (`UNIT_SEAT_COUNT`) is not read: the seat index is only tested against NONE (`0x14fa5c`), with no bounds check, so a bounds check in the source would not match |
 | Weapon's tag data `+0x12c` | The flags of `s_weapon_definition` (`src/weapons.cpp:100`). `flag12` (line 117) suppresses the grenade (`0x14fe43`–`0x14fe4f`). This is not the bit the repository names `prevents_grenade_throwing`, which is bit 6 (line 111). `flag3` (line 108) allows the index copy when hand 1 holds no slot (`0x14ff10`–`0x14ff1c`). `flag18`, `flag24` and `flag28` are read through `src/weapons.cpp`'s functions |
-| `[g_4e034c + 0xf4]` | A settings block (`s_vehicle_flip_settings`, `src/vehicle_overturn_test.cpp:21`, names only `+0x70`). The counters read the reals at `+0x20` (delay, seconds), `+0x24` (duration, seconds), `+0x28` (rate), `+0x30` (dead zone) and `+0x34` (half-angle, degrees) (`0x14ff6e`–`0x14ffc4`, `0x150011`, `0x15001c`, `0x150034`). `biped_get_speed_scale` reads `+0x20`, `+0x24`, `+0x28` and `+0x2c` |
-| `g_4e6948` (`s_game_options_view`) | `state` at `+8`: 2 skips the counters and enables `player_marker_set_activity` (`0x14fb77`, `0x14ff55`). `mode` at `+0xc`: 4 skips the board request (`0x14fab8`), and replaces the exit request with `simulation_event_request_vehicle_exit`'s network event (`0x14fb3b`) |
-| `g_510c54` (`s_game_time_globals`) | `field_2_3` at `+2`, the ticks per second (short), for every seconds-to-ticks rounding; `rate` at `+4`, times the tick count, for the five seconds (`0x150281`) |
-| `g_4ed284` (`s_player_control_globals_view`; `s_view_globals` in `src/player_interaction.cpp`) | The entries (0x94 bytes, from `+0x14`), indexed by the player's `user_index`. `s_player_control_view` (`include/globals.h:1113`) leaves these offsets unnamed; `s_view_entry` (`src/player_interaction.cpp:70`) names them `index28`, `flag8e` and `flag8f`. Its inline `clear_flags()` (line 79) is exactly the update here: if `flag8e`, set `flag8f`; then `index28` = NONE (`0x14f933`–`0x14f957`, `0x14f9a2`–`0x14f9c6`) |
+| `[g_globals_tag + 0xf4]` | A settings block (`s_vehicle_flip_settings`, `src/vehicle_overturn_test.cpp:21`, names only `+0x70`). The counters read the reals at `+0x20` (delay, seconds), `+0x24` (duration, seconds), `+0x28` (rate), `+0x30` (dead zone) and `+0x34` (half-angle, degrees) (`0x14ff6e`–`0x14ffc4`, `0x150011`, `0x15001c`, `0x150034`). `biped_get_speed_scale` reads `+0x20`, `+0x24`, `+0x28` and `+0x2c` |
+| `g_current_game_options` (`s_game_options_view`) | `state` at `+8`: 2 skips the counters and enables `player_marker_set_activity` (`0x14fb77`, `0x14ff55`). `mode` at `+0xc`: 4 skips the board request (`0x14fab8`), and replaces the exit request with `simulation_event_request_vehicle_exit`'s network event (`0x14fb3b`) |
+| `g_game_time_globals` (`s_game_time_globals`) | `field_2_3` at `+2`, the ticks per second (short), for every seconds-to-ticks rounding; `rate` at `+4`, times the tick count, for the five seconds (`0x150281`) |
+| `g_player_control_globals` (`s_player_control_globals_view`; `s_view_globals` in `src/player_interaction.cpp`) | The entries (0x94 bytes, from `+0x14`), indexed by the player's `user_index`. `s_player_control_view` (`include/globals.h:1113`) leaves these offsets unnamed; `s_view_entry` (`src/player_interaction.cpp:70`) names them `index28`, `flag8e` and `flag8f`. Its inline `clear_flags()` (line 79) is exactly the update here: if `flag8e`, set `flag8f`; then `index28` = NONE (`0x14f933`–`0x14f957`, `0x14f9a2`–`0x14f9c6`) |
 
 ### Constants
 
@@ -361,7 +361,7 @@ No index is checked for NONE; the caller only calls with a unit
 (`0x14d6f4`–`0x14d6fa`).
 
 Every setting of `flags_word` bit 4 or 5 below (the latch) has the same form:
-`g_4e8c24`'s data is reloaded, then `or byte ptr [data + edi + 2], 0x10` (or
+`g_player_records`'s data is reloaded, then `or byte ptr [data + edi + 2], 0x10` (or
 `0x20`), then `add eax, edi`. This is `s_player`'s `flags_word`, not its
 `latched_flags` (`+0x3c`). That
 leaves the player's address in `eax`, but only the two bit-5 sites use it,
@@ -407,7 +407,7 @@ suggests a small inline that sets the bit and returns the player (inferred).
    `primary` = 0 (`0x14f90f`). If that returns true:
    - It sets `flags_word` bit 5 (`0x14f922`).
    - If the player's `user_index` (`0x14f929`) is not NONE, it updates that
-     user's `g_4ed284` entry (`0x14f942`). If the entry's `flag8e` is set
+     user's `g_player_control_globals` entry (`0x14f942`). If the entry's `flag8e` is set
      (`0x14f946`–`0x14f94e`), it sets `flag8f` (`0x14f950`). In either case it
      sets `index28` to NONE (`0x14f957`).
    - That update is the body of the matched `player_reset_weapon_selection`
@@ -477,7 +477,7 @@ index × 0xb0 (`0x14fa8a`, `0x14fa9d`): `UNIT_SEATS(definition)[seat]`.
        animation the exit does not happen. 30 frames at 30 per second is the
        inferred reading.
      - `unit_animation_is_seat_entry` (`src/unit_seat_entry_animation.cpp:24`) tests whether that
-       block's `name` (`+0x7c`) is one of the five values in `g_467430`
+       block's `name` (`+0x7c`) is one of the five values in `g_unit_seat_entry_animation_table`
        (line 21).
    - In mode 4 (`0x14fb3b`) it calls `simulation_event_request_vehicle_exit` (`0x14fb48`, unit in
      `esi`). When `simulation_unit_is_local_on_client(unit, 0)` is true, that sends network event
@@ -490,14 +490,14 @@ index × 0xb0 (`0x14fa8a`, `0x14fa9d`): `UNIT_SEATS(definition)[seat]`.
 
 ### Game state 2 (`0x14fb72`–`0x14fba2`)
 
-When `g_4e6948`'s `state` is 2 (`0x14fb77`):
+When `g_current_game_options`'s `state` is 2 (`0x14fb77`):
 
 - Buttons bit 7 calls `player_marker_set_activity` (`0x14fb8c`) with the player in `eax`
   and 5 in `cl`.
 - Buttons bit 8 calls it with 4 (`0x14fba2`).
 
 `player_marker_set_activity` (`src/game_engine_scoreboard.cpp:708`) sets the state of the
-player's entry in the game engine's players (`g_4e9ae8`) outside mode 4.
+player's entry in the game engine's players (`g_multiplayer_match_state`) outside mode 4.
 
 ### Button bit 4 (`0x14fba7`–`0x14fbcc`)
 
@@ -683,7 +683,7 @@ So `field_17c` counts the ticks of pushing forward, which fill the meter, and
      (`0x150256`), `+0x188` = the low word of `unknown38` (`0x15025c`,
      `0x1502b9`) and `+0x18c` = 0 (`0x1502c0`).
    - Otherwise, if the player's `+0x184` is not NONE (`0x150262`), `+0x18c`
-     grows by 1 (`0x15026a`–`0x150277`). When it × `g_510c54`'s `rate`
+     grows by 1 (`0x15026a`–`0x150277`). When it × `g_game_time_globals`'s `rate`
      (`0x150281`) exceeds 5.0 (`0x150286`), `+0x184` and `+0x188` = NONE and
      `+0x18c` = 0 (`0x150290`–`0x15029d`). It then returns from `0x1502ad`,
      with `pop edi` already done at `0x15028f`.
@@ -785,12 +785,12 @@ it, which is inferred and untested, since nothing here was compiled.
    assigns `rest` first; `idle = 0; rest = 0;` would fit (inferred).
 7. **One player pointer for the view clear** (lines 1790, 1796). Retail reads
    `user_index` through the pointer that the `flags_word` store formed, with
-   no reload of `g_4e8c24`: `add eax, edi`, then `mov ax, [eax+0x28]`
+   no reload of `g_player_records`: `add eax, edi`, then `mov ax, [eax+0x28]`
    (`0x14f927`–`0x14f929`, `0x14f996`–`0x14f998`).
    - The draft's `player_clear_weapon_view` calls `player_get` again after
      the store.
    - Since a store through a pointer can alias the global, the compiler may
-     reload `g_4e8c24` there.
+     reload `g_player_records` there.
    - Keeping the pointer from the flag store for the `user_index` read would
      fit (inferred).
 8. **The order of the locals** (line 1760). Retail keeps the unit at `L+0x14`

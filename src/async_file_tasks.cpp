@@ -1,9 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* ASYNC_FILE_TASKS.CPP: file operations queued on the asynchronous task queue
    (async.cpp): create, read, write, copy, size, flush and close, each a task
-   callback and the function that queues it. Decompiled by lane L: the
-   preferences and font code in 0x120000-0x12ffff call them with register
-   arguments. */
+   callback and the function that queues it. */
 
 #include "base_definitions.h"
 #include "async.h"
@@ -13,8 +11,8 @@
 char *string_append_suffix(char *string, const char *suffix);
 
 /* the largest read and write one step of a task makes */
-dword g_46e488 = 0x40000;
-dword g_46e48c = 0x40000;
+dword g_async_file_max_read_bytes = 0x40000;
+dword g_async_file_max_write_bytes = 0x40000;
 
 static inline void csstrncpy(char *destination, char const *source, long size)
 {
@@ -258,7 +256,7 @@ bool async_copy_file(s_file_handle source, s_file_handle destination, long categ
 long __stdcall async_read_task_step(s_async_task *task)
 {
 	s_read_position_task *read = &task->read_position;
-	dword size = g_46e488;
+	dword size = g_async_file_max_read_bytes;
 
 	if (read->size - read->bytes_read <= size)
 		size = read->size - read->bytes_read;
@@ -310,7 +308,7 @@ long __stdcall async_write_task_step(s_async_task *task)
 
 	if (file_seek_from_start(write->file.handle, write->offset) != INVALID_SET_FILE_POINTER)
 	{
-		dword size = g_46e48c;
+		dword size = g_async_file_max_write_bytes;
 
 		if (write->size - write->bytes_written <= size)
 			size = write->size - write->bytes_written;
@@ -362,10 +360,10 @@ long __stdcall async_copy_position_callback(s_async_task *task)
 {
 	long finished = false;
 	s_copy_position_task *copy = &task->copy_position;
-	dword size = g_46e488;
+	dword size = g_async_file_max_read_bytes;
 
-	if (g_46e48c <= size)
-		size = g_46e48c;
+	if (g_async_file_max_write_bytes <= size)
+		size = g_async_file_max_write_bytes;
 	if (copy->size - copy->bytes_copied <= size)
 		size = copy->size - copy->bytes_copied;
 

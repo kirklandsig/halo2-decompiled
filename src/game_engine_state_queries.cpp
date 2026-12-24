@@ -3,7 +3,7 @@
 
 // @flags /O2 /Gr
 
-/* Two state queries of the multiplayer globals (g_4e9ae8). Decompiled by
+/* Two state queries of the multiplayer globals (g_multiplayer_match_state). Decompiled by
    lane O because the engine at 0x459d18 (ctf_assault.cpp) inlines them. */
 
 struct s_engine_state_globals
@@ -24,10 +24,10 @@ __declspec(noinline) bool game_engine_is_round_active();
 // @retail 0x15b2f0
 bool game_engine_is_round_active()
 {
-	s_engine_state_globals *g = (s_engine_state_globals *)g_4e9ae8;
+	s_engine_state_globals *g = (s_engine_state_globals *)g_multiplayer_match_state;
 	bool mode_gate_open = false;
 
-	if (g_55e4d0[g->engine_index] && g->w6c == 1 && (g_4e6948->mode == 4 || g->lc04 == 1))
+	if (g_game_engine_table[g->engine_index] && g->w6c == 1 && (g_current_game_options->mode == 4 || g->lc04 == 1))
 		mode_gate_open = true;
 
 	return mode_gate_open;
@@ -39,8 +39,8 @@ bool game_engine_is_team_game()
 {
 	bool result = false;
 
-	if (g_55e4d0[g_4e9ae8->engine_index])
-		result = g_4e6948->flags184.bit0;
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
+		result = g_current_game_options->flags184.bit0;
 
 	return result;
 }
@@ -60,9 +60,9 @@ void game_engine_build_standings(s_score_display *display, long mode, bool fallb
 PRIVATE __forceinline byte sweep_score_teams()
 {
     byte result = 0;
-    if (g_55e4d0[g_4e9ae8->engine_index])
+    if (g_game_engine_table[g_multiplayer_match_state->engine_index])
     {
-        result = ((byte *)g_4e6948)[0x184] & 1;
+        result = ((byte *)g_current_game_options)[0x184] & 1;
         volatile byte observed_teams = result;
     }
     return result;

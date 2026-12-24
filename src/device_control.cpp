@@ -60,9 +60,9 @@ struct s_control_group_view
 	real value_08;
 };
 
-#define CONTROL_GET(index) (((s_control_header_view *)g_4e0300->data)[(index) & 0xffff].object)
-#define CONTROL_DEFINITION_GET(index) ((s_control_definition_view *)g_4e3b44[(index) & 0xffff].bytes)
-#define CONTROL_GROUP_GET(index) (&((s_control_group_view *)g_4e0328.groups->data)[(index) & 0xffff])
+#define CONTROL_GET(index) (((s_control_header_view *)g_object_headers->data)[(index) & 0xffff].object)
+#define CONTROL_DEFINITION_GET(index) ((s_control_definition_view *)g_tag_instances[(index) & 0xffff].bytes)
+#define CONTROL_GROUP_GET(index) (&((s_control_group_view *)g_device_groups.groups->data)[(index) & 0xffff])
 
 bool __stdcall device_group_request_value(long group_index, real value);
 void device_play_effect(long object_index, long tag_index);
@@ -156,16 +156,16 @@ struct s_control_type_definition_view
 };
 
 struct s_object_base_type_definition;
-extern s_object_base_type_definition g_4678e8;
+extern s_object_base_type_definition g_object_type_base;
 struct s_device_type_definition;
-extern s_device_type_definition g_468248;
-extern s_control_type_definition_view g_4683d8;
+extern s_device_type_definition g_object_type_device;
+extern s_control_type_definition_view g_object_type_control;
 
-s_control_type_definition_view g_4683d8 =
+s_control_type_definition_view g_object_type_control =
 {
 	"control", 'ctrl', 0x1d4, 0xb8, 0xc0, 0x44,
 	{ NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL },
 	control_place_from_scenario,
 	{ NULL },
-	{ &g_4678e8, &g_468248, &g_4683d8 }
+	{ &g_object_type_base, &g_object_type_device, &g_object_type_control }
 };

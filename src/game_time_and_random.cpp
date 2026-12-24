@@ -13,7 +13,7 @@ time globals */
 #include "normalize3d.h"
 #include "vector_products.h"
 
-vector3f g_4417f0[1026] =
+vector3f g_random_unit_vector_table[1026] =
 {
 	{ { 0.0f, 0.0f, 1.0f } },
 	{ { 0.0f, 1.0f, 0.0f } },
@@ -1048,12 +1048,12 @@ void random_initialize(void)
 {
 	s_random_globals *globals = (s_random_globals *)game_state_reserve_block("random", "random", sizeof(s_random_globals));
 
-	g_4e7408 = globals;
+	g_random_seeds = globals;
 	globals->unknown0 = 0x78a8;
 	dword time_seed = (dword)time(0);
 	dword seed = (dword)rand();
 	seed ^= GetTickCount();
-	g_4e7408->seed = seed ^ time_seed;
+	g_random_seeds->seed = seed ^ time_seed;
 }
 
 // Combines the current time, system tick count and a random number into a seed.
@@ -1070,7 +1070,7 @@ vector3f *random_unit_vector(dword *seed, vector3f *result)
 {
 	*seed = 1664525 * *seed + 1013904223;
 	short index = (short)(((*seed >> 16) * 0x402) >> 16);
-	*result = g_4417f0[index];
+	*result = g_random_unit_vector_table[index];
 	return result;
 }
 
@@ -1113,17 +1113,17 @@ void game_time_globals_allocate(void)
 {
 	s_game_time_globals *globals = (s_game_time_globals *)game_state_reserve_block("game time", "game time", sizeof(s_game_time_globals));
 
-	g_510c54 = globals;
+	g_game_time_globals = globals;
 	memset(globals, 0, sizeof(s_game_time_globals));
 }
 
 // @retail 0x1465b0
 void game_time_globals_initialize(void)
 {
-	s_game_time_globals *globals = g_510c54;
+	s_game_time_globals *globals = g_game_time_globals;
 
 	memset(globals, 0, sizeof(s_game_time_globals));
-	short ticks = g_4e6948->field_2_3;
+	short ticks = g_current_game_options->field_2_3;
 	globals->field_2_3 = ticks;
 	globals->rate = 1.0f / (real)ticks;
 	globals->scale = 1.0f;
@@ -1133,7 +1133,7 @@ void game_time_globals_initialize(void)
 // @retail 0x146610
 void game_time_stop(void)
 {
-	s_game_time_globals *globals = g_510c54;
+	s_game_time_globals *globals = g_game_time_globals;
 
 	if (globals && globals->active)
 	{
@@ -1144,7 +1144,7 @@ void game_time_stop(void)
 // @retail 0x146630
 real game_time_get_seconds(void)
 {
-	s_game_time_globals *globals = g_510c54;
+	s_game_time_globals *globals = g_game_time_globals;
 
 	if (globals && globals->active)
 	{
@@ -1157,7 +1157,7 @@ real game_time_get_seconds(void)
 // @retail 0x146650
 long game_time_clock_tick_count(void)
 {
-	return g_510c54->game_time;
+	return g_game_time_globals->game_time;
 }
 
 static inline long game_time_speed_to_ticks(s_game_options_view *options, real speed)
@@ -1176,10 +1176,10 @@ static inline long game_time_speed_to_ticks(s_game_options_view *options, real s
 /* sets the game speed: the ticks per second follow from it */
 static __forceinline void game_time_apply_speed(real speed)
 {
-	s_game_options_view *options = g_4e6948;
+	s_game_options_view *options = g_current_game_options;
 	real rate = (speed > 0.01f) ? speed : 0.01f;
 	long ticks = game_time_speed_to_ticks(options, rate);
-	s_game_time_globals *globals = g_510c54;
+	s_game_time_globals *globals = g_game_time_globals;
 
 	globals->rate = 1.0f / (real)ticks;
 	globals->field_2_3 = (short)ticks;
@@ -1202,7 +1202,7 @@ struct s_game_tick_limit_view
 };
 
 struct s_cutscene_globals;
-extern s_cutscene_globals *g_510c50;
+extern s_cutscene_globals *g_cutscene_globals;
 
 #include "slot_handler.h"
 static __forceinline long real_to_long(real value);
@@ -1218,8 +1218,8 @@ PRIVATE void game_time_set_speed_internal(real speed);
 // @retail 0x146660
 void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 {
-	s_game_time_globals *globals = g_510c54;
-	s_game_time_options_view *options = (s_game_time_options_view *)g_4e6948;
+	s_game_time_globals *globals = g_game_time_globals;
+	s_game_time_options_view *options = (s_game_time_options_view *)g_current_game_options;
 	long ticks = 0;
 	real elapsed_seconds = 0.0f;
 	real leftover = 0.0f;
@@ -1248,7 +1248,7 @@ void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 			long maximum_ticks;
 			real ticks_elapsed;
 
-			if (g_510c50 && ((s_game_tick_limit_view *)g_510c50)->unlimited)
+			if (g_cutscene_globals && ((s_game_tick_limit_view *)g_cutscene_globals)->unlimited)
 			{
 				unlimited = true;
 			}
@@ -1266,7 +1266,7 @@ void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 			else
 			{
 				maximum_ticks = simulation_get_available_ticks(&synchronous);
-				globals = g_510c54;
+				globals = g_game_time_globals;
 			}
 			if (!synchronous && !unlimited)
 			{
@@ -1323,7 +1323,7 @@ void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 // @retail 0x146840
 long game_time_is_paused(void)
 {
-	s_game_time_globals *globals = g_510c54;
+	s_game_time_globals *globals = g_game_time_globals;
 
 	if (globals->active && globals->unknown01)
 	{
@@ -1358,7 +1358,7 @@ void game_time_clock_blend_rates(real initial_speed, real speed, real duration)
 
 	if (duration > 0.0f)
 	{
-		s_game_time_globals *globals = g_510c54;
+		s_game_time_globals *globals = g_game_time_globals;
 
 		globals->speed_final = speed;
 		globals->speed_timer = 0.0f;

@@ -12,7 +12,7 @@
 void sound_system_update_while_waiting(void);
 
 s_async_globals async_globals;
-s_job_node *g_510810;
+s_job_node *g_async_current_task;
 
 // Takes a task node from the free list, waiting until there is one.
 // @retail 0x1208b0
@@ -131,9 +131,9 @@ void async_queue_start(void)
 	async_globals.free_list_mutex = CreateMutexA(NULL, FALSE, NULL);
 	async_globals.work_list_mutex = CreateMutexA(NULL, FALSE, NULL);
 	async_globals.work_semaphore = CreateSemaphoreA(NULL, 0, 150, NULL);
-	g_4fa0c8.owner = NULL;
-	g_4fa0c8.buffer = g_4fa0c8.storage;
-	g_4fa0c8.size = sizeof(g_4fa0c8.storage);
+	g_async_scratch_buffer.owner = NULL;
+	g_async_scratch_buffer.buffer = g_async_scratch_buffer.storage;
+	g_async_scratch_buffer.size = sizeof(g_async_scratch_buffer.storage);
 	async_globals.thread = CreateThread(NULL, 0x4000, async_thread_proc, NULL, 0, NULL);
 	SetThreadPriority(async_globals.thread, 1);
 }
@@ -202,7 +202,7 @@ void async_work_loop(void)
 		WaitForSingleObject(async_globals.work_list_mutex, INFINITE);
 		node = async_globals.work_list;
 		ReleaseMutex(async_globals.work_list_mutex);
-		g_510810 = node;
+		g_async_current_task = node;
 		result = node->callback(&node->task);
 		if (result != 0)
 		{

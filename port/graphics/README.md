@@ -111,8 +111,8 @@ sit there. A library may already sit in the second range; the runtime then
 starts the program again (`port/runtime/README.md`). On Windows a view starts
 on a 64 KB boundary, so the block starts 0x5000 lower there.
 
-**Formats and sizes** come from the game's own tables: `g_450768` (its bitmap
-formats to the device's, swizzled and in rows) and `g_453550` (bits a pixel). A
+**Formats and sizes** come from the game's own tables: `g_texture_hardware_format_table` (its bitmap
+formats to the device's, swizzled and in rows) and `g_bitmap_bits_per_pixel_table` (bits a pixel). A
 format no table names counts as 32 bits. A texture the device makes has its
 levels one after the other, each on a 128-byte step, and a cube map its six
 faces one after the other.

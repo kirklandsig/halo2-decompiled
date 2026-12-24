@@ -28,7 +28,7 @@ struct s_event_object_header
     byte unknown00[8];
     byte *object;
 };
-#define EVENT_OBJECT(index) (((s_event_object_header *)g_4e0300->data)[(index) & 0xffff].object)
+#define EVENT_OBJECT(index) (((s_event_object_header *)g_object_headers->data)[(index) & 0xffff].object)
 
 bool simulation_unit_is_local_on_client(long index, long which);
 long simulation_object_get_owned_entity(long index);
@@ -106,12 +106,12 @@ struct s_action_event_data
 // @retail 0xa7d50
 void simulation_event_send_weapon_fire(long index, long group, long target, long node, point3f const *point)
 {
-    long mode = g_4e6948->mode;
+    long mode = g_current_game_options->mode;
     if (mode >= 4 && mode <= 5)
     {
-        s_event_object_header *headers = (s_event_object_header *)g_4e0300->data;
+        s_event_object_header *headers = (s_event_object_header *)g_object_headers->data;
         byte *object = headers[index & 0xffff].object;
-        byte *definition = g_4e3b44[*(long *)object & 0xffff].bytes;
+        byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
         byte *entry = *(byte **)(definition + 0x2d4) + group * 0xec;
         if (*(short *)(entry + 0x34) != 1)
         {
@@ -162,7 +162,7 @@ void simulation_event_send_weapon_fire(long index, long group, long target, long
                     data.relevance.second = 0;
                     data.relevance.object_index = NONE;
                     data.relevance.identifier = NONE;
-                    data.direction = *g_4687a8;
+                    data.direction = *g_real_math_forward3d;
                     if (target != NONE)
                     {
                         objects[1] = target;
@@ -189,7 +189,7 @@ void simulation_event_send_weapon_fire(long index, long group, long target, long
                             }
                         }
                     }
-                    simulation_event_send_excluding_player(player, 0xc, 2, (long)objects, sizeof(data), &data, g_4cee54);
+                    simulation_event_send_excluding_player(player, 0xc, 2, (long)objects, sizeof(data), &data, g_simulation_event_weapon_fire_timeout);
                 }
             }
         }
@@ -200,7 +200,7 @@ void simulation_event_send_weapon_fire(long index, long group, long target, long
 void simulation_event_send_projectile_impact(long index, vector3f const *direction,
     s_collision_test_result const *collision, bool flag, real first_scale, real second_scale)
 {
-    long mode = g_4e6948->mode;
+    long mode = g_current_game_options->mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
     {
         byte *object = EVENT_OBJECT(index);
@@ -222,7 +222,7 @@ void simulation_event_send_projectile_impact(long index, vector3f const *directi
                 data.material = *(short const *)(input + 0x24);
                 data.node = *(short const *)(input + 0x46);
                 data.flag = flag;
-                simulation_event_send_excluding_player(NONE, 6, 1, (long)&packet.target, sizeof(data), &data, g_4ceddc);
+                simulation_event_send_excluding_player(NONE, 6, 1, (long)&packet.target, sizeof(data), &data, g_simulation_event_projectile_object_impact_timeout);
             }
             else
             {
@@ -235,7 +235,7 @@ void simulation_event_send_projectile_impact(long index, vector3f const *directi
                 data.normal = *(vector3f const *)(input + 0x28);
                 data.point = *(point3f const *)(input + 8);
                 data.material = *(short const *)(input + 0x24);
-                simulation_event_send_excluding_player(NONE, 5, 0, 0, sizeof(data), &data, g_4cedc8);
+                simulation_event_send_excluding_player(NONE, 5, 0, 0, sizeof(data), &data, g_simulation_event_projectile_impact_timeout);
             }
         }
     }

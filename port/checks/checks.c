@@ -852,11 +852,11 @@ typedef char port_checks_block_size[sizeof(struct port_checks_block) == 0x18 ? 1
 
 /* the globals the caches' owners keep their piece's address in; weak, so
    that a program without the game's files links */
-extern uint32_t port_checks_texture_base __asm__("?g_4e6460@@3KA") __attribute__((weak));
-extern uint32_t port_checks_geometry_base __asm__("?g_4e6494@@3KA") __attribute__((weak));
+extern uint32_t port_checks_texture_base __asm__("?g_bitmap_pages_address@@3KA") __attribute__((weak));
+extern uint32_t port_checks_geometry_base __asm__("?g_geometry_cache_memory@@3KA") __attribute__((weak));
 extern uint32_t port_checks_animation_base __asm__("?g_animation_cache_memory@@3KA") __attribute__((weak));
-extern uint32_t port_checks_sound_base __asm__("?g_502108@@3KA") __attribute__((weak));
-extern uint32_t port_checks_font_base __asm__("?g_54d584@@3PAEA") __attribute__((weak));
+extern uint32_t port_checks_sound_base __asm__("?g_sound_cache_memory@@3KA") __attribute__((weak));
+extern uint32_t port_checks_font_base __asm__("?g_font_cache_pixel_buffer@@3PAEA") __attribute__((weak));
 /* the decals' vertices: no global has their address by itself, so it is
    learnt from the first address the game asks for (port_checks_decal) */
 static uint32_t port_checks_decal_base;

@@ -21,7 +21,7 @@ void __stdcall object_set_physics_at_rest(long object_index, bool disable);
 void __stdcall object_refresh_nodes_and_bounds(long object_index);
 
 struct s_object_list;
-extern s_object_list *g_4de2f4;
+extern s_object_list *g_object_globals;
 
 /* the object fields this sequence reads (a local view) */
 struct s_object_default_placement_view
@@ -45,7 +45,7 @@ struct s_object_default_placement_header
 
 inline s_object_default_placement_view *object_default_placement_get(long object_index)
 {
-	return ((s_object_default_placement_header *)g_4e0300->data)[object_index & 0xffff].object;
+	return ((s_object_default_placement_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
 /* moves an object to the default placement and back onto the map */
@@ -55,14 +55,14 @@ __forceinline void object_reset_default_placement(long object_index, s_object_de
 	object_detach_by_type(object_index);
 	if (TEST_FIELD_BIT(object->flag_c0_6))
 		object_physics_remove_from_world(object_index);
-	object_set_position_and_axes(object_index, g_468788, g_4687a8, g_4687b0, NULL, false);
+	object_set_position_and_axes(object_index, g_real_math_origin3d, g_real_math_forward3d, g_real_math_up3d, NULL, false);
 	if (reset_velocity)
-		object_change_velocities_and_wake(object_index, g_4687a4, g_4687a4);
+		object_change_velocities_and_wake(object_index, g_real_math_zero_vector3d, g_real_math_zero_vector3d);
 	object_wake_with_parents(object_index);
 
 	s_object_default_placement_view *placed = object_default_placement_get(object_index);
 	placed->hidden = false;
-	if (!TEST_FIELD_BIT(placed->flag8) && g_4de2f4 && *(byte *)g_4de2f4)
+	if (!TEST_FIELD_BIT(placed->flag8) && g_object_globals && *(byte *)g_object_globals)
 		object_add_to_clusters(object_index, 0);
 	object_make_active(object_index);
 }

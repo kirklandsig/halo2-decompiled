@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* NETWORK_SESSION_LEADER_QUERY.CPP: the current and the other session (the session
-   manager's session_a and session_b) as the menus query them (outside lane H's region, decompiled
+   manager's session_a and session_b) as the menus query them (outside region, decompiled
    by lane H because its menus call these with register arguments) */
 
 #include "base_definitions.h"
@@ -28,8 +28,8 @@ PRIVATE __forceinline bool network_session_is_led_locally(const c_network_game_s
 bool network_session_manager_is_leader(void)
 {
 	bool result = false;
-	if (g_527330.initialized)
-		result = network_session_is_led_locally((const c_network_game_session *)g_527330.session_a);
+	if (g_session_lifecycle_state.initialized)
+		result = network_session_is_led_locally((const c_network_game_session *)g_session_lifecycle_state.session_a);
 	return result;
 }
 

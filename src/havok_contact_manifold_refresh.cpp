@@ -7,7 +7,7 @@
 #include <xmmintrin.h>
 #include "growable_array_2d91d0.h"
 
-extern __declspec(align(16)) const float g_412420[4];
+extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
 
 struct s_havok_contact_transform
 {
@@ -137,7 +137,7 @@ void __cdecl havok_contact_manifold_refresh(s_havok_manifold_body const *a, s_ha
 		if (distance < input->distance && distance > minimum && slid < slide_squared)
 		{
 			__m128 const weight = _mm_set_ps1(contact->first.lanes.weight);
-			written->point.point = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_412420, weight), on_second), _mm_mul_ps(weight, on_first));
+			written->point.point = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, weight), on_second), _mm_mul_ps(weight, on_first));
 			written->normal = contact->normal;
 			written->point.lanes.weight = distance;
 			written->id = contact->second.lanes.id;

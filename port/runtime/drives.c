@@ -68,7 +68,7 @@
 #define PORT_DRIVES_IN_USE_STATUS 2
 
 /* the game's copies of the maps and the size each file is given
-   (g_448f98 and cache_file_path_from_slot, src/cache_file_slots.cpp) */
+   (g_cache_file_limits_table and cache_file_path_from_slot, src/cache_file_slots.cpp) */
 static const struct
 {
 	char drive;

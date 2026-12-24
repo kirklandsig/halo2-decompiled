@@ -47,8 +47,8 @@ short __stdcall actor_behavior_shoot_obstacle_priority(long actor_index)
 // @retail 0x1be0b0
 bool __stdcall actor_behavior_shoot_obstacle_start(long actor_index, s_slot *slot)
 {
-	if (*(long *)&actor_get(actor_index)->unknown418 != *(long *)&g_470fa0)
-		actor_claim_firing_position(actor_index, g_470fa0);
+	if (*(long *)&actor_get(actor_index)->unknown418 != *(long *)&g_firing_position_none)
+		actor_claim_firing_position(actor_index, g_firing_position_none);
 	return true;
 }
 
@@ -56,10 +56,10 @@ bool __stdcall actor_behavior_shoot_obstacle_start(long actor_index, s_slot *slo
 // @retail 0x1be0f0
 short __stdcall actor_behavior_shoot_obstacle_evaluate(long actor_index, s_slot *slot, bool active)
 {
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 
 	if (actor_behavior_shoot_obstacle_priority(actor_index))
-		result = g_46fbe8;
+		result = g_actor_behavior_result_continue;
 	return result;
 }
 
@@ -158,7 +158,7 @@ short __stdcall actor_behavior_shoot_blocker_priority(long actor_index)
 	if (actor->prop_index != NONE && actor->unknown348 != NONE)
 	{
 		s_slot_object_view *object = object_get(actor->unknown348);
-		s_object_tag_view *tag = (s_object_tag_view *)g_4e3b44[object->tag_index & 0xffff].bytes;
+		s_object_tag_view *tag = (s_object_tag_view *)g_tag_instances[object->tag_index & 0xffff].bytes;
 
 		if (tag->count > 0 && (tag->elements[0] & 1) && object->unknownec > 0.0f)
 			result = 3;
@@ -170,17 +170,17 @@ short __stdcall actor_behavior_shoot_blocker_priority(long actor_index)
 // @retail 0x1be340
 short __stdcall actor_behavior_shoot_blocker_evaluate(long actor_index, s_slot *slot, bool active)
 {
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 
 	if (actor_behavior_shoot_blocker_priority(actor_index) > 0)
-		result = g_46fbe8;
+		result = g_actor_behavior_result_continue;
 	return result;
 }
 
-long g_46fbc4 = 0x7fe;
+long g_actor_behavior_shoot_obstacle_mask = 0x7fe;
 
 // retail sets mask at start-up (0x377d90) from the constant at 0x46fbc4
-s_slot_handler_2 g_47ecb8 =
+s_slot_handler_2 g_actor_behavior_shoot_obstacle =
 {
 	{
 		9, 2, 0, -2, 0,
@@ -189,12 +189,12 @@ s_slot_handler_2 g_47ecb8 =
 	},
 	(t_slot_proc)actor_behavior_shoot_obstacle_move, slot_proc_nothing, actor_behavior_shoot_obstacle_control
 };
-static c_slot_mask_initializer initialize_mask_47ecb8(g_47ecb8.head.mask, g_46fbc4);
+static c_slot_mask_initializer initialize_mask_47ecb8(g_actor_behavior_shoot_obstacle.head.mask, g_actor_behavior_shoot_obstacle_mask);
 
-long g_46fbc8 = 0x1ff8;
+long g_actor_behavior_shoot_blocker_mask = 0x1ff8;
 
 // retail sets mask at start-up (0x377da0) from the constant at 0x46fbc8
-s_slot_handler_2 g_47ed08 =
+s_slot_handler_2 g_actor_behavior_shoot_blocker =
 {
 	{
 		0x1d, 2, 0, -2, 0,
@@ -203,4 +203,4 @@ s_slot_handler_2 g_47ed08 =
 	},
 	(t_slot_proc)slot_start_true, slot_proc_nothing, actor_behavior_shoot_blocker_control
 };
-static c_slot_mask_initializer initialize_mask_47ed08(g_47ed08.head.mask, g_46fbc8);
+static c_slot_mask_initializer initialize_mask_47ed08(g_actor_behavior_shoot_blocker.head.mask, g_actor_behavior_shoot_blocker_mask);

@@ -37,8 +37,8 @@ def returning(uc, size=0):
 @pytest.mark.parametrize('real_streams', [False, True])
 def test_service_bootstrap(solver_images, real_streams):
     retail, compiled, symbols = solver_images
-    global_names = {0x480118: 'g_480118', 0x480148: 'g_480148', 0x48014c: 'g_48014c',
-                    0x480178: 'g_480178', 0x48017c: 'g_48017c', 0x480180: 'g_480180'}
+    global_names = {0x480118: 'g_havok_memory_allocator', 0x480148: 'g_havok_startup_service', 0x48014c: 'g_havok_library_started',
+                    0x480178: 'g_havok_error_handler', 0x48017c: 'g_havok_output_streams', 0x480180: 'g_havok_stream_factory'}
     for seed in range(96):
         rng = random.Random(seed)
         data = bytearray(rng.randbytes(65536))

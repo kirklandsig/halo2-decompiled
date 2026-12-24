@@ -1,4 +1,4 @@
-/* HILL_AND_TERRITORIES.H: the hill of the engine state at g_51ecc8, which
+/* HILL_AND_TERRITORIES.H: the hill of the engine state at g_hill_game_state, which
    hill_and_territories.cpp defines and hill_game_engine.cpp also sets. */
 
 #ifndef HILL_AND_TERRITORIES_H

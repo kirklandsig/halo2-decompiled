@@ -14,8 +14,8 @@
 
 __forceinline void havok_timer_add_mark(char const *label)
 {
-	s_havok_timer_mark *mark = (s_havok_timer_mark *)g_480154;
-	bool const room = (char *)mark < g_480158;
+	s_havok_timer_mark *mark = (s_havok_timer_mark *)g_havok_timing_buffer_cursor;
+	bool const room = (char *)mark < g_havok_timing_buffer_limit;
 	if (room)
 	{
 		mark->label = label;
@@ -26,7 +26,7 @@ __forceinline void havok_timer_add_mark(char const *label)
 			mov time, eax
 		}
 		mark->time = time;
-		g_480154 = (char *)(mark + 1);
+		g_havok_timing_buffer_cursor = (char *)(mark + 1);
 	}
 }
 

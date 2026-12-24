@@ -51,7 +51,7 @@ struct s_manager_node
 	byte unknown50[0x10];
 };
 
-/* an element (0xa0 bytes) of the havok components, g_51e9b8 */
+/* an element (0xa0 bytes) of the havok components, g_havok_components */
 struct s_manager_entry
 {
 	byte unknown00[0x70];
@@ -144,7 +144,7 @@ s_flag_byte *s_flag_byte::set(byte new_value)
 	return this;
 }
 
-byte *g_4ed280;
+byte *g_breakable_surface_state;
 
 // Reserves game state for breakable surfaces and clears the simulation group identifiers.
 // @retail 0x183e40
@@ -155,11 +155,11 @@ void breakable_surface_initialize()
 
 	game_state_globals.cpu_allocation_size += 0x4204;
 	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, 4);
-	g_4ed280 = base;
-	g_4ea958.active_slot_count = 0;
+	g_breakable_surface_state = base;
+	g_breakable_surface_slot_tables.active_slot_count = 0;
 	for (long i = 0; i < 8; i++)
 	{
-		g_4eca60[i] = NONE;
+		g_breakable_surface_entity_ids[i] = NONE;
 	}
 }
 
@@ -167,7 +167,7 @@ void breakable_surface_initialize()
 // @retail 0x183ec0
 void breakable_surface_initialize_for_map()
 {
-	memset(g_4ed280, 0xff, 0x4201);
+	memset(g_breakable_surface_state, 0xff, 0x4201);
 }
 
 // Starts with the first mapped body and favors higher node indices up to the requested node.
@@ -181,11 +181,11 @@ long havok_component_find_node_body(
 
 	if (maximum_value != NONE)
 	{
-		s_object *object = ((s_object_header *)g_4e0300->data)[object_index & 0xFFFF].object;
-		s_object_definition_data *definition = (s_object_definition_data *)g_4e3b44[object->definition_index & 0xFFFF].data;
-		s_model_data *model = (s_model_data *)g_4e3b44[definition->model_index & 0xFFFF].data;
-		s_graph_data *graph = (s_graph_data *)g_4e3b44[model->graph_index & 0xFFFF].data;
-		s_manager_entry *entry = &((s_manager_entry *)g_51e9b8->data)[object->manager_index & 0xFFFF];
+		s_object *object = ((s_object_header *)g_object_headers->data)[object_index & 0xFFFF].object;
+		s_object_definition_data *definition = (s_object_definition_data *)g_tag_instances[object->definition_index & 0xFFFF].data;
+		s_model_data *model = (s_model_data *)g_tag_instances[definition->model_index & 0xFFFF].data;
+		s_graph_data *graph = (s_graph_data *)g_tag_instances[model->graph_index & 0xFFFF].data;
+		s_manager_entry *entry = &((s_manager_entry *)g_havok_components->data)[object->manager_index & 0xFFFF];
 
 		for (long node_index = 0; node_index < entry->node_count; node_index++)
 		{

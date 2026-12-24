@@ -7,7 +7,7 @@
 #include "slot_handler.h"
 #include "actor_character_variants.h"
 
-/* g_4e0350 (the scenario) as these functions see it */
+/* g_scenario (the scenario) as these functions see it */
 struct s_scenario_character_variant_entry
 {
 	long unknown0;
@@ -23,7 +23,7 @@ struct s_scenario_character_variants_view
 	byte *starting_locations;
 };
 
-/* the elements of g_502408 (0xd4 bytes) and g_51e9d8 (0x98 bytes) */
+/* the elements of g_command_scripts (0xd4 bytes) and g_squads (0x98 bytes) */
 struct s_squad_character_variant_view
 {
 	byte unknown00[0x86];
@@ -49,12 +49,12 @@ void *scenario_starting_location_get_variant(s_scenario_starting_location_varian
 
 	if (variant_index >= 0)
 	{
-		s_scenario_character_variants_view *scenario = (s_scenario_character_variants_view *)g_4e0350;
+		s_scenario_character_variants_view *scenario = (s_scenario_character_variants_view *)g_scenario;
 		if (variant_index < scenario->variant_count)
 		{
 			s_scenario_character_variant_entry *variant = &scenario->variants[variant_index];
 			if (variant->tag_index != NONE)
-				result = g_4e3b44[variant->tag_index & 0xffff].bytes;
+				result = g_tag_instances[variant->tag_index & 0xffff].bytes;
 		}
 	}
 
@@ -70,10 +70,10 @@ void *actor_get_character_variant(long actor_index)
 
 	if (actor->unknown858 != NONE)
 	{
-		s_squad_character_variant_view *squad = (s_squad_character_variant_view *)(g_502408->data + (actor->unknown858 & 0xffff) * sizeof(s_squad_character_variant_view));
+		s_squad_character_variant_view *squad = (s_squad_character_variant_view *)(g_command_scripts->data + (actor->unknown858 & 0xffff) * sizeof(s_squad_character_variant_view));
 		if (squad->has_variant)
 		{
-			result = g_4e3b44[squad->variant_tag_index & 0xffff].bytes;
+			result = g_tag_instances[squad->variant_tag_index & 0xffff].bytes;
 			if (result)
 				return result;
 		}
@@ -81,11 +81,11 @@ void *actor_get_character_variant(long actor_index)
 
 	if (actor->unknown030 != NONE)
 	{
-		s_swarm_starting_location_view *swarm = (s_swarm_starting_location_view *)(g_51e9d8->data + (actor->unknown030 & 0xffff) * sizeof(s_swarm_starting_location_view));
+		s_swarm_starting_location_view *swarm = (s_swarm_starting_location_view *)(g_squads->data + (actor->unknown030 & 0xffff) * sizeof(s_swarm_starting_location_view));
 		short location_index = *(volatile short *)&swarm->starting_location_index;
 		if (location_index != NONE)
 		{
-			s_scenario_starting_location_variant *location = (s_scenario_starting_location_variant *)(((s_scenario_character_variants_view *)g_4e0350)->starting_locations + location_index * 0x7c);
+			s_scenario_starting_location_variant *location = (s_scenario_starting_location_variant *)(((s_scenario_character_variants_view *)g_scenario)->starting_locations + location_index * 0x7c);
 			if (location)
 				return scenario_starting_location_get_variant(location);
 		}

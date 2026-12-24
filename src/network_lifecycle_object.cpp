@@ -6,7 +6,7 @@
 /* the network lifecycle object: constructed at startup by its dynamic
    initializer (0x376a50) and taken apart by the destructor registered with
    _atexit (0x379720) */
-c_lifecycle_network g_528000;
+c_lifecycle_network g_network_runtime_objects;
 
 __forceinline s_network_observer::~s_network_observer()
 {

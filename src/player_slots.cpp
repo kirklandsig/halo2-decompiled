@@ -1,5 +1,5 @@
 // @flags /O1 /Oi /Gr
-/* PLAYER_SLOTS.CPP: the four local player slots (g_54e8e0, one per
+/* PLAYER_SLOTS.CPP: the four local player slots (g_player_slots, one per
    controller): signing a slot in with a profile, saving the profile when it
    changes, and queries over the slots (player_slots.h) */
 
@@ -13,7 +13,7 @@ bool player_slot_is_guest(long index);
 
 static inline s_player_slot_view *player_slots(void)
 {
-	return (s_player_slot_view *)g_54e8e0;
+	return (s_player_slot_view *)g_player_slots;
 }
 
 /* the slot after this one (NONE after the last, and after NONE) */
@@ -52,7 +52,7 @@ bool controller_is_connected(short index)
 {
 	// Retail keeps the controller argument on the stack.
 	short const *index_reference = &index;
-	return g_4e61cc[*index_reference] != 0;
+	return g_input_gamepad_handles[*index_reference] != 0;
 }
 
 /* the signed in slot that added this session user (NONE if none) */
@@ -338,8 +338,8 @@ void __stdcall player_slot_set_profile(long index, s_player_profile_settings *se
 	player_slot_update_name(index);
 	if (changed && slot->profile_index != NONE)
 	{
-		g_55c160_table.count++;
-		g_55c160_table.entries[g_55c160_table.count - 1].file_index = (void *)slot->profile_index;
+		g_saved_game_retained_profile_table.count++;
+		g_saved_game_retained_profile_table.entries[g_saved_game_retained_profile_table.count - 1].file_index = (void *)slot->profile_index;
 	}
 	voice_apply_player_voice_mask(settings->voice_mask, index);
 	voice_set_port_state(index, settings->voice_through_tv);
@@ -368,7 +368,7 @@ void player_slots_refresh_profile_indices()
 		}
 		index = player_slot_iterate_next(index);
 	} while (index != NONE);
-	g_55c14f = 0;
+	g_saved_game_profile_locations_retained = 0;
 }
 
 /* clears the slots: no session user, no online tasks, no muted players */
@@ -376,7 +376,7 @@ void player_slots_refresh_profile_indices()
 void player_slots_initialize()
 {
 	// the four slots and the 0x48 bytes after them
-	memset(g_54e8e0, 0, 0x3208);
+	memset(g_player_slots, 0, 0x3208);
 	long index = 0;
 	do
 	{
@@ -388,7 +388,7 @@ void player_slots_initialize()
 		player_slot_sign_out(index);
 		index = player_slot_iterate_next(index);
 	} while (index != NONE);
-	g_551ae4 = false;
+	g_player_slots_menu_input_blocked = false;
 }
 
 bool game_loop_running(void);
@@ -401,7 +401,7 @@ void __stdcall player_slot_store_profile(long index, s_player_profile_settings *
 // @retail 0x18fcc4
 void __stdcall player_slot_change_profile(long index, s_player_profile *profile, long profile_index)
 {
-	if (game_loop_running() && g_4e6948->state != 3)
+	if (game_loop_running() && g_current_game_options->state != 3)
 	{
 		s_player_slot_view *slot = &player_slots()[index];
 		if ((slot->flags & _player_slot_flag_signed_in) && memcmp(&slot->profile, profile, sizeof(s_player_profile)))

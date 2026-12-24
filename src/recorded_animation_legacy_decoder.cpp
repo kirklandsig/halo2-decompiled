@@ -31,7 +31,7 @@ void recorded_animation_read_unit_control(playback_unit_control_view *control,
 typedef void (__stdcall *legacy_event_handler)(playback_unit_control_view *,
     s_recorded_animation_legacy_header const *, byte const **);
 
-legacy_event_handler const g_471220[24] =
+legacy_event_handler const g_recorded_animation_legacy_handlers_table[24] =
 {
     NULL,
     NULL,
@@ -77,7 +77,7 @@ bool __stdcall recorded_animation_apply_legacy_events(s_recorded_animation_direc
     {
         if (event->type == 1)
             break;
-        legacy_event_handler handler = g_471220[event->type];
+        legacy_event_handler handler = g_recorded_animation_legacy_handlers_table[event->type];
         if (handler)
             handler(control, event, cursor);
         else
@@ -90,7 +90,7 @@ bool __stdcall recorded_animation_apply_legacy_events(s_recorded_animation_direc
 }
 
 // Retail's legacy codec pair; the newer format's pair is at 0x46fd4c.
-extern s_recorded_animation_version const g_46fd54 =
+extern s_recorded_animation_version const g_recorded_animation_legacy_version =
 {
     recorded_animation_read_legacy_state,
     recorded_animation_apply_legacy_events

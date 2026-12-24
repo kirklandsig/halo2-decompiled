@@ -18,9 +18,9 @@ typedef char assert_swarm_prop_size[(sizeof(s_ai_prop) == 0xc4) ? 1 : -1];
 // @retail 0x290c50
 void swarm_iterator_new(s_swarm_iterator *iterator)
 {
-	if (g_4f55d0->active)
+	if (g_ai_shared_state->active)
 	{
-		iterator->records.data = g_5044c8;
+		iterator->records.data = g_swarms;
 		iterator->records.index = NONE;
 		iterator->records.datum_index = NONE;
 		iterator->object_index = NONE;
@@ -38,12 +38,12 @@ void swarm_creature_initialize(s_object_ai_data *creature)
 	creature->index20 = NONE;
 	creature->swarm_handle = NONE;
 	point3f &position = creature->position;
-	position = *g_468788;
+	position = *g_real_math_origin3d;
 	creature->goal_prop_ref = NONE;
 	creature->flag56 = false;
 	creature->count66 = 0;
 	creature->index64 = NONE;
-	creature->position74 = *g_468788;
+	creature->position74 = *g_real_math_origin3d;
 }
 
 point3f *object_get_world_position(long object_index, point3f *result);
@@ -180,7 +180,7 @@ bool swarm_creature_get_pending_velocity(long object_index, point3f *velocity)
 	return result;
 }
 
-s_swarm_spawn_slot *g_5044c4;
+s_swarm_spawn_slot *g_swarm_spawn_slots;
 
 void clump_on_object_deleted(long object_index);
 void __stdcall object_request_deletion(long object_index);
@@ -208,12 +208,12 @@ void __stdcall swarm_delete(long swarm_handle)
 		long slot_index = 0;
 		do
 		{
-			if (g_5044c4[slot_index].swarm_handle == swarm_handle)
-				g_5044c4[slot_index].swarm_handle = NONE;
+			if (g_swarm_spawn_slots[slot_index].swarm_handle == swarm_handle)
+				g_swarm_spawn_slots[slot_index].swarm_handle = NONE;
 			slot_index++;
 		} while (slot_index < k_maximum_swarm_spawn_slots);
 	}
-	record_pool_release(g_5044c8, swarm_handle);
+	record_pool_release(g_swarms, swarm_handle);
 }
 
 /* takes a creature out of a swarm's chain; the swarm is deleted when its last
@@ -264,12 +264,12 @@ bool __stdcall swarm_remove_creature(long swarm_handle, long object_index, bool 
 // @retail 0x28d930
 void swarm_storage_initialize(void)
 {
-	g_5044c8 = data_new_inlined("swarm", 32, sizeof(s_swarm), 0, g_510c2c);
-	g_5044c4 = (s_swarm_spawn_slot *)game_state_reserve_block(NULL, NULL, k_maximum_swarm_spawn_slots * sizeof(s_swarm_spawn_slot));
+	g_swarms = data_new_inlined("swarm", 32, sizeof(s_swarm), 0, g_game_state_allocator);
+	g_swarm_spawn_slots = (s_swarm_spawn_slot *)game_state_reserve_block(NULL, NULL, k_maximum_swarm_spawn_slots * sizeof(s_swarm_spawn_slot));
 	for (long slot_index = 0; slot_index < k_maximum_swarm_spawn_slots; slot_index++)
 	{
-		g_5044c4[slot_index].count = 0;
-		g_5044c4[slot_index].object_index = NONE;
+		g_swarm_spawn_slots[slot_index].count = 0;
+		g_swarm_spawn_slots[slot_index].object_index = NONE;
 	}
 }
 
@@ -279,13 +279,13 @@ void swarm_spawn_slots_clear_object(long object_index)
 {
 	for (long slot_index = 0; slot_index < k_maximum_swarm_spawn_slots; slot_index++)
 	{
-		if (g_5044c4[slot_index].object_index == object_index)
+		if (g_swarm_spawn_slots[slot_index].object_index == object_index)
 		{
-			if (g_5044c4[slot_index].swarm_handle != NONE)
-				swarm_get(g_5044c4[slot_index].swarm_handle)->spawn_slot_reference = false;
-			g_5044c4[slot_index].object_index = NONE;
-			g_5044c4[slot_index].swarm_handle = NONE;
-			g_5044c4[slot_index].count = 0;
+			if (g_swarm_spawn_slots[slot_index].swarm_handle != NONE)
+				swarm_get(g_swarm_spawn_slots[slot_index].swarm_handle)->spawn_slot_reference = false;
+			g_swarm_spawn_slots[slot_index].object_index = NONE;
+			g_swarm_spawn_slots[slot_index].swarm_handle = NONE;
+			g_swarm_spawn_slots[slot_index].count = 0;
 		}
 	}
 }
@@ -396,7 +396,7 @@ void swarm_unlink_all_creatures(void)
 			creature->next_creature_index = NONE;
 		}
 	}
-	g_5044c8->valid = false;
+	g_swarms->valid = false;
 }
 
 void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);
@@ -408,10 +408,10 @@ void swarm_creature_reset_orientation(long object_index)
 {
 	s_object_orientation_request request;
 	memset(&request, 0, sizeof(request));
-	request.forward = *g_4687a8;
+	request.forward = *g_real_math_forward3d;
 	request.name0 = 0x6000086;
 	request.name4 = 0x400000c;
-	request.up = *g_4687b0;
+	request.up = *g_real_math_up3d;
 	object_get_facing_in_world(object_index, &request.forward, &request.up);
 	swarm_object_header_get(object_index)->object->orientation = request;
 	swarm_object_header_get(object_index)->object->orientation_pending = false;

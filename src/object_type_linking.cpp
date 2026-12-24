@@ -45,17 +45,17 @@ struct s_tag_group_entry
 
 /* the first object type definition of the list the initialize runs through
    (defined in object_lifecycle.cpp) */
-#define FIRST_OBJECT_TYPE_DEFINITION (*(s_object_type_list_entry **)&g_4e0330)
+#define FIRST_OBJECT_TYPE_DEFINITION (*(s_object_type_list_entry **)&g_object_type_list)
 
-#define OBJECT_TYPE_DEFINITIONS ((s_object_type_list_entry **)g_468630)
-#define OBJECT_TYPE_DEFINITION_1088a0(index) (OBJECT_TYPE_DEFINITIONS[((s_object_type_header *)g_4e0300->data)[(index) & 0xFFFF].object->type])
+#define OBJECT_TYPE_DEFINITIONS ((s_object_type_list_entry **)g_object_type_definition_table)
+#define OBJECT_TYPE_DEFINITION_1088a0(index) (OBJECT_TYPE_DEFINITIONS[((s_object_type_header *)g_object_headers->data)[(index) & 0xFFFF].object->type])
 
 // Returns the object type whose tag group is that of the given definition, or NONE.
 // @retail 0x1088a0
 long object_type_find_by_tag(long tag_index)
 {
 	long const *tag_index_ptr = &tag_index;
-	dword group_tag = ((s_tag_group_entry *)&g_4e3b44[(short)*tag_index_ptr])->group_tag;
+	dword group_tag = ((s_tag_group_entry *)&g_tag_instances[(short)*tag_index_ptr])->group_tag;
 
 	long result = NONE;
 

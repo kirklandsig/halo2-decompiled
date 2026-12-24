@@ -40,7 +40,7 @@ struct s_pending_message
 	long unknown10;
 };
 
-extern s_pending_message g_4d8c28[32];
+extern s_pending_message g_pending_messages[32];
 
 long pending_message_add(long size, s_pending_message_header *header, void *data);
 long pending_message_add_received(s_pending_message_header *header, void *data, long size);

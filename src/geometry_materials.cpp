@@ -39,7 +39,7 @@ long geometry_material_get_bitmap(s_material_shader_reference const *material)
 	long result = NONE;
 	if (material && material->shader_tag_index != NONE)
 	{
-		s_material_shader_data *data = ((s_material_shader *)g_4e3b44[material->shader_tag_index & 0xffff].bytes)->data;
+		s_material_shader_data *data = ((s_material_shader *)g_tag_instances[material->shader_tag_index & 0xffff].bytes)->data;
 		result = *data->bitmap_index_table;
 		if (result != NONE)
 		{

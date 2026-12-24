@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* PARTY_AND_MATCH_SESSIONS.CPP: the session manager (0x527330): its state
    machine (the states at 0x52738c..0x527fd8, the owner at 0x527334), the
-   game session (session_a) and the other session (session_b) (lane D).
+   game session (session_a) and the other session (session_b).
    Everything is one struct global, s_session_states (party_and_match_sessions.h). */
 
 #include "base_definitions.h"
@@ -12,7 +12,7 @@
 #include "session_states.h"
 #include "party_and_match_sessions.h"
 
-s_session_states g_527330;
+s_session_states g_session_lifecycle_state;
 
 long matchmaking_get_stage(c_session_state_matchmaking *state);
 bool matchmaking_get_player_counts(c_session_state_matchmaking *state, long *players, long *maximum, long *minimum);
@@ -22,9 +22,9 @@ bool matchmaking_get_player_counts(c_session_state_matchmaking *state, long *pla
 static __forceinline long network_session_manager_get_state(void)
 {
 	long result = 0;
-	switch (g_527330.state)
+	switch (g_session_lifecycle_state.state)
 	{
-	case 6: result = matchmaking_get_stage(&g_527330.state_matchmaking); break;
+	case 6: result = matchmaking_get_stage(&g_session_lifecycle_state.state_matchmaking); break;
 	case 7: result = 5; break;
 	}
 	return result;
@@ -35,14 +35,14 @@ static __forceinline long network_session_manager_get_state(void)
 bool __stdcall network_session_manager_player_counts(long a, long b, long c)
 {
 	bool result = false;
-	long mode = g_527330.state_matchmaking.mode;
+	long mode = g_session_lifecycle_state.state_matchmaking.mode;
 	if (mode == 2)
-		mode = g_527330.state_start_match.mode;
+		mode = g_session_lifecycle_state.state_start_match.mode;
 	if (mode == 3)
 	{
 		long state = network_session_manager_get_state();
 		if (state == 2 || state == 4)
-			result = matchmaking_get_player_counts(&g_527330.state_matchmaking, (long *)a, (long *)b, (long *)c);
+			result = matchmaking_get_player_counts(&g_session_lifecycle_state.state_matchmaking, (long *)a, (long *)b, (long *)c);
 	}
 	return result;
 }
@@ -57,9 +57,9 @@ bool __stdcall network_session_manager_player_counts(long a, long b, long c)
 static inline bool session_manager_get_session_a(c_network_game_session **session)
 {
 	bool result = false;
-	if (g_527330.initialized)
+	if (g_session_lifecycle_state.initialized)
 	{
-		c_network_game_session *current = (c_network_game_session *)g_527330.session_a;
+		c_network_game_session *current = (c_network_game_session *)g_session_lifecycle_state.session_a;
 		if (current->state)
 		{
 			if (session)
@@ -75,9 +75,9 @@ static inline bool session_manager_get_session_a(c_network_game_session **sessio
 static inline bool session_manager_get_session_b(c_network_game_session **session)
 {
 	bool result = false;
-	if (g_527330.initialized)
+	if (g_session_lifecycle_state.initialized)
 	{
-		c_network_game_session *other = (c_network_game_session *)g_527330.session_b;
+		c_network_game_session *other = (c_network_game_session *)g_session_lifecycle_state.session_b;
 		if (other->state)
 		{
 			if (session)
@@ -122,28 +122,28 @@ bool network_session_request_mode_acknowledge(c_network_game_session *session);
 
 static inline void session_tracking_changed(void)
 {
-	if (g_510518)
+	if (g_online_round_state.state)
 	{
-		g_51051c = true;
-		g_51051d = true;
+		g_online_round_state.unknown_51051c = true;
+		g_online_round_state.unknown_51051d = true;
 	}
 }
 
 static inline c_network_game_session *session_manager_session_a(void)
 {
-	return (c_network_game_session *)g_527330.session_a;
+	return (c_network_game_session *)g_session_lifecycle_state.session_a;
 }
 
 static inline c_network_game_session *session_manager_session_b(void)
 {
-	return (c_network_game_session *)g_527330.session_b;
+	return (c_network_game_session *)g_session_lifecycle_state.session_b;
 }
 
 // @retail 0x59260
 bool network_session_manager_is_joining(void)
 {
 	bool result = false;
-	if (g_527330.initialized && g_527330.state == 5)
+	if (g_session_lifecycle_state.initialized && g_session_lifecycle_state.state == 5)
 		result = true;
 	return result;
 }
@@ -160,13 +160,13 @@ PRIVATE __forceinline void network_session_can_lead_join(const c_network_game_se
 // @retail 0x59280
 void network_session_manager_check_joining_leader(void)
 {
-	if (g_527330.initialized && g_527330.state == 5 && !g_527330.state_joining.unknown104)
+	if (g_session_lifecycle_state.initialized && g_session_lifecycle_state.state == 5 && !g_session_lifecycle_state.state_joining.unknown104)
 	{
-		c_network_game_session *session = g_527330.state_joining.owner->session_a;
+		c_network_game_session *session = g_session_lifecycle_state.state_joining.owner->session_a;
 		bool local_0 = false;
 		network_session_can_lead_join(session, &local_0);
 		if (local_0)
-			g_527330.state_joining.flage9 = true;
+			g_session_lifecycle_state.state_joining.flage9 = true;
 	}
 }
 
@@ -186,9 +186,9 @@ bool network_session_manager_session_unready(void)
 // @retail 0x598f0
 void network_session_check_tracking(c_network_game_session *session)
 {
-	if (g_510518)
+	if (g_online_round_state.state)
 	{
-		if (!memcmp(&g_510528, network_session_get_id(session), sizeof(s_session_id)))
+		if (!memcmp(&g_online_round_state.session_id, network_session_get_id(session), sizeof(s_session_id)))
 			session_tracking_changed();
 	}
 }
@@ -200,7 +200,7 @@ void session_owner_update(s_session_owner_view *owner);
 void session_listing_store_id(c_helper_a *helper);
 c_network_game_session *network_session_manager_find_session(s_network_session_list *manager, s_session_id const *id);
 
-/* retail reads g_510518 again after the session lookup and before it sets the flags: the round state is one object
+/* retail reads g_online_round_state.state again after the session lookup and before it sets the flags: the round state is one object
    (online_round_state.h) whose session id member's address the lookup (0x75800) receives, so the compiler cannot
    prove that the call leaves the object unchanged. */
 // Roasted-Codes (#1527 comment, 2026-11-26; fast reduced-image scores): the tracking globals defined in
@@ -208,19 +208,19 @@ c_network_game_session *network_session_manager_find_session(s_network_session_l
 // @retail 0x59940
 void network_session_manager_update(void)
 {
-	if (g_527330.initialized)
+	if (g_session_lifecycle_state.initialized)
 	{
-		session_owner_update((s_session_owner_view *)&g_527330.state);
-		((c_helper_a *)&g_477088.search_a)->c_helper_a::v2();
-		((c_helper_a *)&g_477088.search_b)->c_helper_a::v2();
-		session_listing_store_id((c_helper_a *)&g_477088.search_b);
-		if (g_510518 && !network_session_manager_find_session(
-			(s_network_session_list *)g_527330.unknown30, &g_510528))
+		session_owner_update((s_session_owner_view *)&g_session_lifecycle_state.state);
+		((c_helper_a *)&g_session_searches.search_a)->c_helper_a::v2();
+		((c_helper_a *)&g_session_searches.search_b)->c_helper_a::v2();
+		session_listing_store_id((c_helper_a *)&g_session_searches.search_b);
+		if (g_online_round_state.state && !network_session_manager_find_session(
+			(s_network_session_list *)g_session_lifecycle_state.unknown30, &g_online_round_state.session_id))
 		{
-			if (g_510518)
+			if (g_online_round_state.state)
 			{
-				g_51051c = true;
-				g_51051d = false;
+				g_online_round_state.unknown_51051c = true;
+				g_online_round_state.unknown_51051d = false;
 			}
 		}
 	}
@@ -270,18 +270,18 @@ void network_session_manager_reset(void)
 		network_session_check_tracking(session_a);
 		network_session_close(session_a);
 	}
-	long state = g_527330.state;
-	g_527330.unknown4d = false;
-	g_527330.unknown4c = true;
+	long state = g_session_lifecycle_state.state;
+	g_session_lifecycle_state.unknown4d = false;
+	g_session_lifecycle_state.unknown4c = true;
 	if (state)
 	{
-		c_session_state *previous = g_527330.states[state];
-		c_session_state *next = g_527330.states[0];
+		c_session_state *previous = g_session_lifecycle_state.states[state];
+		c_session_state *next = g_session_lifecycle_state.states[0];
 		previous->leave((long)next);
-		g_527330.state = 0;
+		g_session_lifecycle_state.state = 0;
 		next->enter((long)previous, 0, 0);
 	}
-	g_527330.unknown4c = false;
+	g_session_lifecycle_state.unknown4c = false;
 }
 
 // @retail 0x59470
@@ -296,9 +296,9 @@ bool network_session_manager_session_a_established(void)
 // @retail 0x594f0
 long network_session_manager_get_match_mode(void)
 {
-	long mode = g_527330.state_matchmaking.mode;
+	long mode = g_session_lifecycle_state.state_matchmaking.mode;
 	if (mode == 2)
-		mode = g_527330.state_start_match.mode;
+		mode = g_session_lifecycle_state.state_start_match.mode;
 	return mode;
 }
 
@@ -348,18 +348,18 @@ static inline long session_get_established_value49ac(c_network_game_session *ses
 long network_session_manager_get_value49ac(void)
 {
 	long result = NONE;
-	if (g_527330.state == 7)
-		result = session_get_established_value49ac(g_527330.state_start_match.owner->session_b);
+	if (g_session_lifecycle_state.state == 7)
+		result = session_get_established_value49ac(g_session_lifecycle_state.state_start_match.owner->session_b);
 	return result;
 }
 
 // @retail 0x595e0
 void network_session_manager_request_mode_acknowledge(void)
 {
-	if (g_527330.state == 6)
+	if (g_session_lifecycle_state.state == 6)
 	{
 		session_tracking_changed();
-		network_session_request_mode_acknowledge(g_527330.state_matchmaking.owner->session_a);
+		network_session_request_mode_acknowledge(g_session_lifecycle_state.state_matchmaking.owner->session_a);
 	}
 }
 
@@ -375,7 +375,7 @@ PRIVATE __forceinline void network_session_manager_request_lobby(c_network_game_
 bool network_session_manager_set_mode(void)
 {
 	bool result = false;
-	long local_0 = g_527330.state;
+	long local_0 = g_session_lifecycle_state.state;
 	if (!local_0)
 		goto local_1;
 	if (local_0 == 1)
@@ -398,8 +398,8 @@ bool network_session_manager_get_session(c_network_game_session **session)
 {
 	bool result = false;
 	long state = 0;
-	if (g_527330.initialized)
-		state = g_527330.state;
+	if (g_session_lifecycle_state.initialized)
+		state = g_session_lifecycle_state.state;
 	switch (state)
 	{
 	case 1:
@@ -451,7 +451,7 @@ bool network_session_manager_get_any_session(c_network_game_session **session)
 bool network_session_manager_get_hosted_session(c_network_game_session **session)
 {
 	bool result = false;
-	if (g_527330.initialized)
+	if (g_session_lifecycle_state.initialized)
 	{
 		c_network_game_session *current = session_manager_session_a();
 		if (current->is_session_host() && current->value18 == 1)
@@ -535,34 +535,34 @@ void session_property_value_set_kind4(s_session_property_value *value)
 void session_searches_initialize(s_session_owner *owner, c_session_state_matchmaking *matchmaking);
 void session_searches_dispose(void);
 
-#define SESSION_OWNER ((s_session_owner *)&g_527330.state)
+#define SESSION_OWNER ((s_session_owner *)&g_session_lifecycle_state.state)
 #define SESSION_STATE(state) ((s_session_state_view *)&(state))
 
 // @retail 0x58ee0
 bool network_session_manager_initialize(long unknown40, long unknown44, void *unknown2c, c_network_game_session *session_a, c_network_game_session *session_c, c_network_game_session *session_b)
 {
-	g_527330.client.session = session_b;
-	g_527330.client.requests = NULL;
-	g_527330.client.request_count = 0;
-	g_527330.client.mode = 1;
-	session_b->listener = (c_network_session_listener *)&g_527330.client;
-	SESSION_OWNER->session_owner_initialize(unknown40, unknown44, unknown2c, session_a, session_c, session_b, &g_527330.client);
+	g_session_lifecycle_state.client.session = session_b;
+	g_session_lifecycle_state.client.requests = NULL;
+	g_session_lifecycle_state.client.request_count = 0;
+	g_session_lifecycle_state.client.mode = 1;
+	session_b->listener = (c_network_session_listener *)&g_session_lifecycle_state.client;
+	SESSION_OWNER->session_owner_initialize(unknown40, unknown44, unknown2c, session_a, session_c, session_b, &g_session_lifecycle_state.client);
 	s_session_owner_view *owner = (s_session_owner_view *)SESSION_OWNER;
-	session_state_initialize(SESSION_STATE(g_527330.state_none), owner, 0, false, false);
-	session_state_initialize(SESSION_STATE(g_527330.state_pre_game), owner, 1, true, false);
-	SESSION_STATE(g_527330.state_pre_game)->unknown10 = &g_527330.state_matchmaking;
-	session_state_initialize(SESSION_STATE(g_527330.state_start_game), owner, 2, true, false);
-	session_state_initialize(SESSION_STATE(g_527330.state_in_game), owner, 3, true, false);
-	session_state_initialize(SESSION_STATE(g_527330.state_post_game), owner, 4, true, false);
-	session_state_joining_initialize(&g_527330.state_joining, SESSION_OWNER);
-	g_527330.state_matchmaking.session_state_matchmaking_initialize(SESSION_OWNER);
-	session_state_initialize(SESSION_STATE(g_527330.state_start_match), owner, 7, true, true);
-	g_527330.state_start_match.mode = 1;
-	session_state_initialize(SESSION_STATE(g_527330.state_in_match), owner, 8, true, true);
-	g_527330.state_in_match.time = 0;
-	session_state_initialize(SESSION_STATE(g_527330.state_post_match), owner, 9, true, true);
-	session_searches_initialize(SESSION_OWNER, &g_527330.state_matchmaking);
-	g_527330.initialized = true;
+	session_state_initialize(SESSION_STATE(g_session_lifecycle_state.state_none), owner, 0, false, false);
+	session_state_initialize(SESSION_STATE(g_session_lifecycle_state.state_pre_game), owner, 1, true, false);
+	SESSION_STATE(g_session_lifecycle_state.state_pre_game)->unknown10 = &g_session_lifecycle_state.state_matchmaking;
+	session_state_initialize(SESSION_STATE(g_session_lifecycle_state.state_start_game), owner, 2, true, false);
+	session_state_initialize(SESSION_STATE(g_session_lifecycle_state.state_in_game), owner, 3, true, false);
+	session_state_initialize(SESSION_STATE(g_session_lifecycle_state.state_post_game), owner, 4, true, false);
+	session_state_joining_initialize(&g_session_lifecycle_state.state_joining, SESSION_OWNER);
+	g_session_lifecycle_state.state_matchmaking.session_state_matchmaking_initialize(SESSION_OWNER);
+	session_state_initialize(SESSION_STATE(g_session_lifecycle_state.state_start_match), owner, 7, true, true);
+	g_session_lifecycle_state.state_start_match.mode = 1;
+	session_state_initialize(SESSION_STATE(g_session_lifecycle_state.state_in_match), owner, 8, true, true);
+	g_session_lifecycle_state.state_in_match.time = 0;
+	session_state_initialize(SESSION_STATE(g_session_lifecycle_state.state_post_match), owner, 9, true, true);
+	session_searches_initialize(SESSION_OWNER, &g_session_lifecycle_state.state_matchmaking);
+	g_session_lifecycle_state.initialized = true;
 	return true;
 }
 
@@ -570,37 +570,37 @@ bool network_session_manager_initialize(long unknown40, long unknown44, void *un
 void network_session_manager_dispose(void)
 {
 	session_searches_dispose();
-	session_state_dispose(SESSION_STATE(g_527330.state_none));
-	session_state_dispose(SESSION_STATE(g_527330.state_pre_game));
-	session_state_dispose(SESSION_STATE(g_527330.state_start_game));
-	session_state_dispose(SESSION_STATE(g_527330.state_in_game));
-	session_state_dispose(SESSION_STATE(g_527330.state_post_game));
-	g_527330.state_joining.session_state_joining_clean_up();
-	session_state_dispose(SESSION_STATE(g_527330.state_joining));
-	if (g_527330.state_matchmaking.flag97c)
-		session_search_stop(&g_527330.state_matchmaking.flag97c);
-	session_state_dispose(SESSION_STATE(g_527330.state_matchmaking));
-	session_state_dispose(SESSION_STATE(g_527330.state_start_match));
-	session_state_dispose(SESSION_STATE(g_527330.state_in_match));
-	session_state_dispose(SESSION_STATE(g_527330.state_post_match));
-	session_client_answer_all_requests(&g_527330.client, 3);
-	g_527330.client.session->listener = NULL;
-	g_527330.client.session = NULL;
-	g_527330.initialized = false;
+	session_state_dispose(SESSION_STATE(g_session_lifecycle_state.state_none));
+	session_state_dispose(SESSION_STATE(g_session_lifecycle_state.state_pre_game));
+	session_state_dispose(SESSION_STATE(g_session_lifecycle_state.state_start_game));
+	session_state_dispose(SESSION_STATE(g_session_lifecycle_state.state_in_game));
+	session_state_dispose(SESSION_STATE(g_session_lifecycle_state.state_post_game));
+	g_session_lifecycle_state.state_joining.session_state_joining_clean_up();
+	session_state_dispose(SESSION_STATE(g_session_lifecycle_state.state_joining));
+	if (g_session_lifecycle_state.state_matchmaking.flag97c)
+		session_search_stop(&g_session_lifecycle_state.state_matchmaking.flag97c);
+	session_state_dispose(SESSION_STATE(g_session_lifecycle_state.state_matchmaking));
+	session_state_dispose(SESSION_STATE(g_session_lifecycle_state.state_start_match));
+	session_state_dispose(SESSION_STATE(g_session_lifecycle_state.state_in_match));
+	session_state_dispose(SESSION_STATE(g_session_lifecycle_state.state_post_match));
+	session_client_answer_all_requests(&g_session_lifecycle_state.client, 3);
+	g_session_lifecycle_state.client.session->listener = NULL;
+	g_session_lifecycle_state.client.session = NULL;
+	g_session_lifecycle_state.initialized = false;
 }
 
 // @retail 0x59200
 void network_session_manager_join(const void *target, long count, const void *entries, bool flag)
 {
 	session_tracking_changed();
-	g_527330.state_joining.session_state_joining_begin_by_id(flag, target, count, entries);
+	g_session_lifecycle_state.state_joining.session_state_joining_begin_by_id(flag, target, count, entries);
 }
 
 // @retail 0x59230
 void network_session_manager_join_description(const s_session_description *description, long count, const void *entries)
 {
 	session_tracking_changed();
-	g_527330.state_joining.session_state_joining_begin_with_description(description, count, entries);
+	g_session_lifecycle_state.state_joining.session_state_joining_begin_with_description(description, count, entries);
 }
 
 /* src/network_session_host_and_peers.cpp */

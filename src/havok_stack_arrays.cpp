@@ -20,7 +20,7 @@ s_havok_stack_word_array::s_havok_stack_word_array(long capacity)
 // @retail 0x30d7d0
 s_havok_stack_word_array::~s_havok_stack_word_array()
 {
-	g_memory_2d88a0->release_stack(stack_block, (stack_capacity * sizeof(long) + 15) & ~15);
+	g_havok_block_allocator->release_stack(stack_block, (stack_capacity * sizeof(long) + 15) & ~15);
 }
 
 
@@ -39,7 +39,7 @@ s_havok_stack_pair_array::s_havok_stack_pair_array(long capacity)
 // @retail 0x30d900
 s_havok_stack_pair_array::~s_havok_stack_pair_array()
 {
-	g_memory_2d88a0->release_stack(stack_block, (stack_capacity * sizeof(s_havok_stack_pair_entry) + 15) & ~15);
+	g_havok_block_allocator->release_stack(stack_block, (stack_capacity * sizeof(s_havok_stack_pair_entry) + 15) & ~15);
 }
 
 
@@ -58,5 +58,5 @@ s_havok_stack_vector_buffer::s_havok_stack_vector_buffer(long capacity)
 // @retail 0x30da30
 s_havok_stack_vector_buffer::~s_havok_stack_vector_buffer()
 {
-	g_memory_2d88a0->release_stack(stack_block, (stack_capacity * sizeof(__m128) + 15) & ~15);
+	g_havok_block_allocator->release_stack(stack_block, (stack_capacity * sizeof(__m128) + 15) & ~15);
 }

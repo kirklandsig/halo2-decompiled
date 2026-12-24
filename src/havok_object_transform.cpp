@@ -30,7 +30,7 @@ void havok_object_sync_body_placement(long arg_0, bool arg_1, bool arg_2)
  long local_0 = havok_object_get(arg_0)->havok_component_index;
  if (local_0 != NONE)
  {
-  s_havok_transform_flags *local_1 = &((s_havok_transform_flags *)g_51e9b8->data)[local_0 & 0xffff];
+  s_havok_transform_flags *local_1 = &((s_havok_transform_flags *)g_havok_components->data)[local_0 & 0xffff];
   if (!(bool)local_1->field_401 || !(byte)arg_1)
   {
    bool local_2 = (bool)local_1->field_408;

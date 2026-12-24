@@ -25,7 +25,7 @@ struct s_sound_source_description
 long sound_impulse_slot_acquire(long tag_index);
 real sound_permutation_reference_duration(long definition_index, s_sound_permutation_reference const *reference);
 void object_dispatch_sound_started(long object_index, long tag_index, long sound_index);
-extern s_sound_source_callbacks const g_444b3c;
+extern s_sound_source_callbacks const g_sound_source_impulse_callback_table;
 void sound_marker_initialize(short value, point3f const *position, vector3f const *direction, long tag_index, long object_index, s_sound_source_description *description);
 long sound_platform_playback_from_label(long label);
 long sound_play_request(s_sound_request const *request, long tag_index);
@@ -49,13 +49,13 @@ void __stdcall sound_impulse_slot_play_permutation(long tag_index, long object_i
 		if (slot_index != NONE)
 		{
 			long sound_index;
-			s_looping_sound_slot *slot = &g_4ed288->slots[slot_index];
+			s_looping_sound_slot *slot = &g_object_looping_sound_globals->slots[slot_index];
 			if (duration)
 			{
 				*duration = sound_permutation_reference_duration(tag_index, &slot->permutation);
 			}
-			s_sound_tag *tag = (s_sound_tag *)g_4e3b44[tag_index & 0xffff].bytes;
-			s_sound_class_view *sound_class = &((s_sound_globals_view *)g_51ebd4)->classes[tag->class_index];
+			s_sound_tag *tag = (s_sound_tag *)g_tag_instances[tag_index & 0xffff].bytes;
+			s_sound_class_view *sound_class = &((s_sound_globals_view *)g_sound_globals_definition)->classes[tag->class_index];
 			s_sound_class_spatialization *spatialization = NULL;
 			if (sound_class->spatialization.flags & 7)
 				spatialization = &sound_class->spatialization;
@@ -79,7 +79,7 @@ void __stdcall sound_impulse_slot_play_permutation(long tag_index, long object_i
 				request.platform_playback = sound_platform_playback_from_label(label);
 				request.variant = (char const *)&slot->permutation;
 				request.marker = NULL;
-				request.source = &g_444b3c;
+				request.source = &g_sound_source_impulse_callback_table;
 				sound_index = sound_play_request(&request, tag_index);
 			}
 			else
@@ -98,7 +98,7 @@ void __stdcall sound_impulse_slot_play_permutation(long tag_index, long object_i
 				else
 					description.flags &= ~1;
 				sound_index = sound_play_from_object(object_index, tag_index, positioned ? 2 : 1, (s_sound_marker *)&description,
-					&g_444b3c, scale, sound_platform_playback_from_label(label), (char const *)&slot->permutation);
+					&g_sound_source_impulse_callback_table, scale, sound_platform_playback_from_label(label), (char const *)&slot->permutation);
 				if (sound_index != NONE && object_index != NONE)
 				{
 					object_dispatch_sound_started(object_index, tag_index, sound_index);

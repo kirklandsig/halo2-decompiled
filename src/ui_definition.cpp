@@ -17,10 +17,10 @@ s_user_interface_shared_globals *ui_mode_definition_get(void)
 {
 	s_user_interface_shared_globals *result = 0;
 
-	if (g_4e0350 && g_4e034c)
+	if (g_scenario && g_globals_tag)
 	{
-		s_scenario_shell_mode_view *scenario = (s_scenario_shell_mode_view *)g_4e0350;
-		s_global_interface_tags_view *global_tags = (s_global_interface_tags_view *)g_4e034c;
+		s_scenario_shell_mode_view *scenario = (s_scenario_shell_mode_view *)g_scenario;
+		s_global_interface_tags_view *global_tags = (s_global_interface_tags_view *)g_globals_tag;
 		s_ui_tag_references *references = global_tags->interface_tag_count ? global_tags->interface_tags : 0;
 
 		if (references)
@@ -44,7 +44,7 @@ s_user_interface_shared_globals *ui_mode_definition_get(void)
 
 			if (tag_index != NONE)
 			{
-				result = (s_user_interface_shared_globals *)g_4e3b44[tag_index & 0xffff].bytes;
+				result = (s_user_interface_shared_globals *)g_tag_instances[tag_index & 0xffff].bytes;
 			}
 		}
 	}
@@ -60,7 +60,7 @@ s_ui_globals_definition *ui_definition_get(void)
 
 	if (shared_globals && shared_globals->ui_definition.tag_index != NONE)
 	{
-		ui_definition = (s_ui_globals_definition *)g_4e3b44[shared_globals->ui_definition.tag_index & 0xffff].bytes;
+		ui_definition = (s_ui_globals_definition *)g_tag_instances[shared_globals->ui_definition.tag_index & 0xffff].bytes;
 	}
 	return ui_definition;
 }
@@ -77,7 +77,7 @@ s_sprite_placement *ui_definition_get_skin(short index)
 		s_tag_reference_8 *skin = &ui_definition->skins[index];
 		if (skin->tag_index != NONE)
 		{
-			result = (s_sprite_placement *)g_4e3b44[skin->tag_index & 0xffff].bytes;
+			result = (s_sprite_placement *)g_tag_instances[skin->tag_index & 0xffff].bytes;
 		}
 	}
 	return result;
@@ -98,7 +98,7 @@ void ui_game_variant_build_default(s_game_variant *variant, long engine_type)
 	long settings_tag_index = ui_mode_definition_get()->game_variant_settings.tag_index;
 	if (settings_tag_index != NONE)
 	{
-		s_game_variant_settings *settings = (s_game_variant_settings *)g_4e3b44[settings_tag_index & 0xffff].bytes;
+		s_game_variant_settings *settings = (s_game_variant_settings *)g_tag_instances[settings_tag_index & 0xffff].bytes;
 		s_game_engine_default_settings *defaults = &settings->engines[engine_type - 1];
 		for (long i = 0; i < defaults->setting_count; i++)
 			game_variant_set_setting(defaults->settings[i].setting_index, variant, defaults->settings[i].value);

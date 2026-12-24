@@ -55,8 +55,8 @@ struct s_object_list
 
 };
 
-long *g_4de2d0;
-s_object_list *g_4de2f4;
+long *g_object_indices_by_name;
+s_object_list *g_object_globals;
 
 struct s_scenario_kind_ab
 {
@@ -72,8 +72,8 @@ bool object_value_from(long object_index, long id, real *value_out)
 	bool result = false;
 	if (object_index != NONE)
 	{
-		s_object *object = ((s_object_header *)g_4e0300->data)[object_index & 0xffff].object;
-		s_scenario_kind_ab *scenario = (s_scenario_kind_ab *)g_4e0350;
+		s_object *object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+		s_scenario_kind_ab *scenario = (s_scenario_kind_ab *)g_scenario;
 		if ((object->export_flags & 8) || !scenario || scenario->type != 0)
 		{
 			switch (id)
@@ -109,11 +109,11 @@ long holiday_get_today();
 // @retail 0xbca70
 real loud_shot_get_function_value()
 {
-	long stamp = g_4de2f4->time14;
+	long stamp = g_object_globals->time14;
 	real result = 1.0f;
-	if (stamp && g_510c54->game_time > stamp)
+	if (stamp && g_game_time_globals->game_time > stamp)
 	{
-		real elapsed = (g_510c54->game_time - stamp) * g_510c54->rate;
+		real elapsed = (g_game_time_globals->game_time - stamp) * g_game_time_globals->rate;
 		if (elapsed > 1.0f)
 			result = 0.0f;
 		else if (elapsed > 20.0f)
@@ -192,7 +192,7 @@ void object_dispatch_player_removed(long object_index, long a);
 long object_from_scenario_name(short index)
 {
 	if (index >= 0 && index < 0x280)
-		return g_4de2d0[index];
+		return g_object_indices_by_name[index];
 	return NONE;
 }
 
@@ -200,7 +200,7 @@ long object_from_scenario_name(short index)
 // @retail 0xbb780
 void object_attach_simulation_entity(long object_index, long value)
 {
-	((s_object_header *)g_4e0300->data)[object_index & 0xffff].object->unknownd4 = value;
+	((s_object_header *)g_object_headers->data)[object_index & 0xffff].object->unknownd4 = value;
 	object_dispatch_attach_simulation_entity(object_index);
 }
 
@@ -210,7 +210,7 @@ __declspec(noinline) void object_detach_simulation_entity(long object_index);
 // @retail 0xbb7b0
 void object_detach_simulation_entity(long object_index)
 {
-	s_object *object = ((s_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+	s_object *object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 	object_dispatch_detach_simulation_entity(object_index);
 	object->unknownd4 = NONE;
 	object->unknownd8 = 0;
@@ -218,7 +218,7 @@ void object_detach_simulation_entity(long object_index)
 
 PRIVATE __forceinline void object_clear_notification_inline(long object_index)
 {
-	s_object *object = ((s_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+	s_object *object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 	object_dispatch_detach_simulation_entity(object_index);
 	object->unknownd4 = NONE;
 	object->unknownd8 = 0;
@@ -278,28 +278,28 @@ void objects_notify_player_removed(long a)
 // @retail 0xbb950
 void object_list_update(long object_index, bool add, long delta)
 {
-	s_object_header *header = &((s_object_header *)g_4e0300->data)[object_index & 0xffff];
+	s_object_header *header = &((s_object_header *)g_object_headers->data)[object_index & 0xffff];
 	s_object *object = header->object;
 
 	if (add)
 	{
 		if (!TEST_FIELD_BIT(object->flag14) && !TEST_FIELD_BIT(object->flag15))
 		{
-			s_object_list *list = g_4de2f4;
+			s_object_list *list = g_object_globals;
 			object->next_index = list->first_index;
 			list->first_index = object_index;
 			object->flag14 = 1;
 			if (TEST_FIELD_BIT(header->flag0))
 				list->count++;
 		}
-		object->next_time = (object->next_time > delta + g_510c54->game_time) ? object->next_time : delta + g_510c54->game_time;
+		object->next_time = (object->next_time > delta + g_game_time_globals->game_time) ? object->next_time : delta + g_game_time_globals->game_time;
 	}
 	else if (TEST_FIELD_BIT(object->flag14))
 	{
-		s_object_list *list = g_4de2f4;
+		s_object_list *list = g_object_globals;
 		long *link = &list->first_index;
 		while (*link != object_index)
-			link = &((s_object_header *)g_4e0300->data)[*link & 0xffff].object->next_index;
+			link = &((s_object_header *)g_object_headers->data)[*link & 0xffff].object->next_index;
 		long &next = object->next_index;
 		*link = next;
 		next = NONE;
@@ -321,7 +321,7 @@ real game_engine_get_maximum_shield(long player_index, long type);
 // @retail 0xbcc20
 bool __stdcall object_query_function_value(long object_index, long id, real *out, bool *active)
 {
-    byte *object = (byte *)((s_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+    byte *object = (byte *)((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
     bool forced_active = false;
     bool result = true;
     real value = 0.0f;
@@ -336,7 +336,7 @@ bool __stdcall object_query_function_value(long object_index, long id, real *out
             if (fabs(matrix->forward.k) < 0.995f)
             {
                 real angle = (real)atan2(matrix->forward.i, matrix->forward.j);
-                value = angle_subtract_wrapped(angle, *(real *)((byte *)g_4e0350 + 0x1c)) * 0.15915493667125702f + 0.5f;
+                value = angle_subtract_wrapped(angle, *(real *)((byte *)g_scenario + 0x1c)) * 0.15915493667125702f + 0.5f;
             }
             else
                 value = 1.0f;
@@ -344,8 +344,8 @@ bool __stdcall object_query_function_value(long object_index, long id, real *out
         break;
     case 0x0700055d:
         {
-            byte *definition = g_4e3b44[*(long *)object & 0xffff].bytes;
-            byte *model = g_4e3b44[*(long *)(definition + 0x38) & 0xffff].bytes;
+            byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
+            byte *model = g_tag_instances[*(long *)(definition + 0x38) & 0xffff].bytes;
             if (*(long *)(model + 0x50) > 0)
             {
                 long variant = *(char *)(object + 0xb1) + 1;
@@ -364,7 +364,7 @@ bool __stdcall object_query_function_value(long object_index, long id, real *out
     case 0x0f000559: value = *(real *)(object + 0xf0); break;
     case 0x0f0005aa: value = (((dword)object_index * 0x19660d + 0x3c6ef35f) >> 16) * 0.000015259021893143654f; break;
     case 0x0f0005ac:
-        if ((g_4e6948->state != 2 || !((1 << object[0xaa]) & 3) || *(long *)(object + 0x13c) == NONE ||
+        if ((g_current_game_options->state != 2 || !((1 << object[0xaa]) & 3) || *(long *)(object + 0x13c) == NONE ||
             game_engine_get_maximum_shield(*(long *)(object + 0x13c), 2) > 0.0f) && *(real *)(object + 0xf0) == 0.0f)
             value = 1.0f;
         else
@@ -375,10 +375,10 @@ bool __stdcall object_query_function_value(long object_index, long id, real *out
     case 0x130006bb: value = light_switch_get_fraction(); break;
     case 0x15000557: value = *(real *)(object + 0xf4); break;
     case 0x1800055a: value = *(real *)(object + 0xf0) - 1.0f; break;
-    case 0x1a00071a: value = *(real *)((byte *)g_4de2f4 + 0x70); break;
-    case 0x1a00071b: value = *(real *)((byte *)g_4de2f4 + 0x74); break;
-    case 0x1a00071c: value = *(real *)((byte *)g_4de2f4 + 0x78); break;
-    case 0x1a00071d: value = *(real *)((byte *)g_4de2f4 + 0x7c); break;
+    case 0x1a00071a: value = *(real *)((byte *)g_object_globals + 0x70); break;
+    case 0x1a00071b: value = *(real *)((byte *)g_object_globals + 0x74); break;
+    case 0x1a00071c: value = *(real *)((byte *)g_object_globals + 0x78); break;
+    case 0x1a00071d: value = *(real *)((byte *)g_object_globals + 0x7c); break;
     case 0x0d0005ff: case 0x170005fa: case 0x170005fb:
     case 0x180005fc: case 0x1d0005fd: case 0x1d0005fe:
         forced_active = object_value_from(object_index, id, &value); break;
@@ -413,9 +413,9 @@ struct s_object_base_type_definition
 void __stdcall object_create_variant_objects(long index);
 void __stdcall callback_ignore_argument(dword value);
 
-extern s_object_base_type_definition g_4678e8;
+extern s_object_base_type_definition g_object_type_base;
 
-s_object_base_type_definition g_4678e8 =
+s_object_base_type_definition g_object_type_base =
 {
     "object",
     'obje',
@@ -432,7 +432,7 @@ s_object_base_type_definition g_4678e8 =
         NULL, NULL, NULL, NULL,
         (void *)callback_ignore_argument
     },
-    { &g_4678e8, NULL }
+    { &g_object_type_base, NULL }
 };
 
 struct s_colour_choice_ab
@@ -459,8 +459,8 @@ void object_render_state_update_colors(long object_index, bool force);
 void __stdcall object_choose_tint_colors(long object_index, dword color_mask, color3f const *colors)
 {
 
-    byte *object = (byte *)((s_object_header *)g_4e0300->data)[object_index & 0xffff].object;
-    s_object_definition const *definition = (s_object_definition const *)g_4e3b44[*(long *)object & 0xffff].bytes;
+    byte *object = (byte *)((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+    s_object_definition const *definition = (s_object_definition const *)g_tag_instances[*(long *)object & 0xffff].bytes;
     color3f *output = (color3f *)(object + *(short *)(object + 0x126));
     long count = (long)((dword)(long)*(short *)(object + 0x124) / 12) / 2;
     for (long i = 0; count > i; ++i)
@@ -470,7 +470,7 @@ void __stdcall object_choose_tint_colors(long object_index, dword color_mask, co
             output[i] = colors[i];
         else
         {
-            output[i] = *(color3f *)g_468710;
+            output[i] = *(color3f *)g_color_rgb_white;
             long choice_count = entry->count;
             if (0 < choice_count)
             {
@@ -487,7 +487,7 @@ void __stdcall object_choose_tint_colors(long object_index, dword color_mask, co
 
                 if (variant_index != NONE && definition->model_tag_index != NONE)
                 {
-                    byte *model = g_4e3b44[definition->model_tag_index & 0xffff].bytes;
+                    byte *model = g_tag_instances[definition->model_tag_index & 0xffff].bytes;
                     variant = *(long *)(*(byte **)(model + 0x54) + variant_index * 0x38);
                 }
 
@@ -552,8 +552,8 @@ real __stdcall object_get_function_value_or_zero(long object_index, long name)
 // @retail 0xbe6d0
 real object_attachment_get_scale(long object_index, long attachment_index)
 {
-    byte *object = (byte *)((s_object_header *)g_4e0300->data)[object_index & 0xffff].object;
-    byte *definition = g_4e3b44[*(long *)object & 0xffff].bytes;
+    byte *object = (byte *)((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+    byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
     byte *attachment = *(byte **)(definition + 0x98) + attachment_index * 24;
     real value = 1.0f;
     long name = *(long *)(attachment + 0x10);
@@ -579,9 +579,9 @@ color3f *color_interpolate(color3f *result, color3f const *a, color3f const *b, 
 // @retail 0xbe8e0
 bool __stdcall object_update_tint_colors(long object_index)
 {
-    byte *object = (byte *)((s_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+    byte *object = (byte *)((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
     s_object_definition const *definition =
-        (s_object_definition const *)g_4e3b44[*(long *)object & 0xffff].bytes;
+        (s_object_definition const *)g_tag_instances[*(long *)object & 0xffff].bytes;
     bool result = false;
     if (definition->runtime_flags & 1)
     {

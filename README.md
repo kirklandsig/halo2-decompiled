@@ -232,11 +232,12 @@ So the work runs in stages:
    callee's calling convention so its callers match, and the pitfalls (aligned
    locals, link order), is collected in
    [docs/DECOMPILING.md](docs/DECOMPILING.md).
-4. **Readability (in progress).** Functions, types and source files have
-   names from what the code does, and most functions a line that says it
-   ([docs/RENAMES.tsv](docs/RENAMES.tsv) has the old names). The game's
-   variables and the fields of its records come next, then fewer workarounds
-   for the compiler, all without changing a byte of the build.
+4. **Readability (in progress).** Functions, types, variables and source
+   files have names from what the code does, and most functions a line that
+   says it. [docs/READING_THE_SOURCE.md](docs/READING_THE_SOURCE.md) is the
+   way in, and [docs/RENAMES.tsv](docs/RENAMES.tsv) has the old names. The
+   fields of the game's records come next, then fewer workarounds for the
+   compiler, all without changing a byte of the build.
 5. **Havok (done).** The physics library was decompiled the same way, and
    all 1,436 of its functions match. It was a prebuilt library compiled
    without LTCG, so it matched with plain per-file flags; see

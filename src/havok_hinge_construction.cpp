@@ -2,22 +2,22 @@
 #include "joint_descriptions_312920.h"
 #include <stddef.h>
 
-typedef char limited_hinge_runtime_size[sizeof(lane_a_limited_hinge) == 0xe0 ? 1 : -1];
-typedef char hinge_runtime_size[sizeof(lane_a_hinge) == 0xa0 ? 1 : -1];
-typedef char limited_hinge_result_offset[offsetof(lane_a_limited_hinge, results) == 0x90 ? 1 : -1];
-typedef char hinge_result_offset[offsetof(lane_a_hinge, results) == 0x70 ? 1 : -1];
+typedef char limited_hinge_runtime_size[sizeof(c_havok_limited_hinge) == 0xe0 ? 1 : -1];
+typedef char hinge_runtime_size[sizeof(c_havok_hinge) == 0xa0 ? 1 : -1];
+typedef char limited_hinge_result_offset[offsetof(c_havok_limited_hinge, results) == 0x90 ? 1 : -1];
+typedef char hinge_result_offset[offsetof(c_havok_hinge, results) == 0x70 ? 1 : -1];
 
 
 // @retail 0x313550
-lane_a_limited_hinge::lane_a_limited_hinge(lane_a_limited_hinge_description const *description)
-	: lane_b_rigid_constraint(description)
+c_havok_limited_hinge::c_havok_limited_hinge(s_havok_limited_hinge_description const *description)
+	: havok_rigid_constraint(description)
 {
 	import_fields(description);
 }
 
 // Importing fields is also valid on an existing, potentially derived object;
 // its validation call therefore dispatches through the virtual table.
-inline void lane_a_hinge::import_fields(lane_a_hinge_description const *description)
+inline void c_havok_hinge::import_fields(s_havok_hinge_description const *description)
 {
 	pivot_a = description->pivot_a;
 	axle_a = description->axle_a;
@@ -28,8 +28,8 @@ inline void lane_a_hinge::import_fields(lane_a_hinge_description const *descript
 }
 
 // @retail 0x313de0
-lane_a_hinge::lane_a_hinge(lane_a_hinge_description const *description)
-	: lane_b_rigid_constraint(description)
+c_havok_hinge::c_havok_hinge(s_havok_hinge_description const *description)
+	: havok_rigid_constraint(description)
 {
 	import_fields(description);
 }

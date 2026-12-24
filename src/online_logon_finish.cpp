@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* ONLINE_LOGON_FINISH.CPP: finishing an Xbox Live logon once its connection is
-   up (lane D) */
+   up */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -20,16 +20,16 @@ struct s_online_service
 #define k_online_service_count 13
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 
-extern s_online_service g_467178[k_online_service_count];
-extern bool g_50944f;
+extern s_online_service g_online_logon_service_table[k_online_service_count];
+extern bool g_online_logon_message_waiting;
 
 /* the online files a logon requests, each starting with a request header:
    the network configuration, the hoppers and the message of the day */
 struct s_online_file;
 struct s_game_variant_globals;
-extern s_online_file g_477058;
-extern s_game_variant_globals g_47d8f4;
-extern s_pending_message_header g_479780;
+extern s_online_file g_network_configuration_online_file;
+extern s_game_variant_globals g_matchmaking_hopper_request;
+extern s_pending_message_header g_online_daily_message_request;
 
 long online_get_logon_users_status(void);
 long online_task_get_change_logon_status(s_online_operation_record *task);
@@ -72,7 +72,7 @@ bool __stdcall online_logon_finish(s_online_operation_record *task)
 				status = online_task_get_change_logon_status(task);
 			result = 1;
 			if (status == 1)
-				g_50944f = true;
+				g_online_logon_message_waiting = true;
 			else if (status == 2)
 			{
 				task->flag_bits.failed = true;
@@ -80,14 +80,14 @@ bool __stdcall online_logon_finish(s_online_operation_record *task)
 				task->result = status;
 				goto done;
 			}
-			for (long i = 0; i < NUMBEROF(g_467178); i++)
+			for (long i = 0; i < NUMBEROF(g_online_logon_service_table); i++)
 			{
-				if (SUCCEEDED(XOnlineGetServiceInfo(g_467178[i].service_id, NULL)))
-					g_467178[i].connect = true;
+				if (SUCCEEDED(XOnlineGetServiceInfo(g_online_logon_service_table[i].service_id, NULL)))
+					g_online_logon_service_table[i].connect = true;
 				else
 				{
-					g_467178[i].connect = false;
-					if (g_467178[i].unknown04)
+					g_online_logon_service_table[i].connect = false;
+					if (g_online_logon_service_table[i].unknown04)
 					{
 						result = 10;
 						goto done;
@@ -101,9 +101,9 @@ bool __stdcall online_logon_finish(s_online_operation_record *task)
 			bungienet_user_settings_request_all();
 			if (task->type == 0)
 			{
-				online_file_request_receive((s_pending_message_header *)&g_477058, controller);
-				online_file_request_receive((s_pending_message_header *)&g_47d8f4, controller);
-				online_file_request_receive(&g_479780, controller);
+				online_file_request_receive((s_pending_message_header *)&g_network_configuration_online_file, controller);
+				online_file_request_receive((s_pending_message_header *)&g_matchmaking_hopper_request, controller);
+				online_file_request_receive(&g_online_daily_message_request, controller);
 				online_friends_startup();
 				online_offering_check_new_content();
 			}

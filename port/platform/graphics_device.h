@@ -28,7 +28,7 @@ typedef DWORD D3DCUBEMAP_FACES;  /* likewise (function_1d7d0's face loop) */
 typedef DWORD D3DTEXTUREFILTERTYPE;
 
 /* ---- render states: the index each is stored at in the device's render
-   state table (or the game's own copy of it, g_4b81fc) ---- */
+   state table (or the game's own copy of it, g_render_state_cache) ---- */
 typedef enum port_d3drenderstatetype
 {
 	D3DRS_PSFINALCOMBINERCONSTANT0 = 0x2b,  /* shader_submit_changed_pixel_constants */
@@ -78,8 +78,8 @@ typedef enum port_d3drenderstatetype
 	D3DRS_CULLMODE = 0x93,
 	D3DRS_ZBIAS = 0x95,
 	D3DRS_LOGICOP = 0x96,
-	D3DRS_MULTISAMPLEMODE = 0x9a,           /* also the game's g_4b8464 */
-	D3DRS_SHADOWFUNC = 0x9c,                /* also the game's g_4b846c */
+	D3DRS_MULTISAMPLEMODE = 0x9a,           /* also in the game's own table of states */
+	D3DRS_SHADOWFUNC = 0x9c,                /* also in the game's own table of states */
 	D3DRS_LINEWIDTH = 0x9d,
 	D3DRS_SAMPLEALPHA = 0x9e,
 	D3DRS_DXT1NOISEENABLE = 0x9f
@@ -214,7 +214,7 @@ struct D3DVolumeTexture : D3DBaseTexture
 };
 
 /* a surface adds its parent +0x14: 0x18 bytes (small_render_targets_create fills all
-   six of g_484f50; the game only ever stores null there) */
+   six of g_render_shadow_map_color_surface; the game only ever stores null there) */
 struct D3DSurface : D3DPixelContainer
 {
 	void *Parent;
@@ -254,9 +254,9 @@ typedef struct port_d3dlocked_rect
 } D3DLOCKED_RECT;
 
 /* ---- the pixel shader definition, 0xf0 bytes: water_draw_visibility_quad fills a
-   local one field by field and the game's global one (g_484f68) is that
+   local one field by field and the game's global one (g_render_pixel_shader_definition) is that
    long; the offsets are where those stores land (and where the game's
-   distinctive constants for each field are stored in g_484f68) ---- */
+   distinctive constants for each field are stored in g_render_pixel_shader_definition) ---- */
 typedef struct port_d3dpixelshaderdef
 {
 	DWORD PSAlphaInputs[8];           /* +0x00 */

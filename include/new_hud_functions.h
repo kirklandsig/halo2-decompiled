@@ -8,7 +8,7 @@
 #include "base_definitions.h"
 #include "player_team_colors.h"
 
-/* the new hud globals (*g_510c4c), as the function evaluator reads them:
+/* the new hud globals (*g_new_hud_state), as the function evaluator reads them:
    the player the hud shows, the appearance it falls back on when there is
    none, and a value kept in 64ths */
 struct s_new_hud_function_inputs

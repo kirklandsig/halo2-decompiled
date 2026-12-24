@@ -35,7 +35,7 @@ void network_observer_reset_bandwidth(s_network_observer *observer);
 long samples_trimmed_mean(const long *samples, long count)
 {
 	long sorted[128];
-	long trim = real_truncate(count * *g_4cf8e8);
+	long trim = real_truncate(count * *g_bandwidth_estimate_configuration);
 	long used;
 	long total;
 	long i;
@@ -72,15 +72,15 @@ long samples_trimmed_mean(const long *samples, long count)
 // @retail 0x7f020
 bool bandwidth_estimate_initialize(s_network_observer *observer, real *trim)
 {
-	g_4cf8e4 = observer;
-	g_4cf95c = false;
-	g_4cf964 = false;
-	g_4cf8ec = false;
-	g_4cf8e8 = trim;
-	g_4cf968 = NONE;
-	g_4cf96c = 16;
-	memset(g_4cf8f0, 0, sizeof(g_4cf8f0));
-	g_4cf8e0 = true;
+	g_bandwidth_estimate_observer = observer;
+	g_bandwidth_estimate_enabled = false;
+	g_bandwidth_estimate_measured = false;
+	g_bandwidth_estimate_samples_loaded = false;
+	g_bandwidth_estimate_configuration = trim;
+	g_bandwidth_estimate_rate = NONE;
+	g_bandwidth_estimate_player_limit = 16;
+	memset(g_bandwidth_estimate_samples, 0, sizeof(g_bandwidth_estimate_samples));
+	g_bandwidth_estimate_initialized = true;
 	return true;
 }
 
@@ -88,18 +88,17 @@ bool bandwidth_estimate_initialize(s_network_observer *observer, real *trim)
 // @retail 0x7f260
 void bandwidth_estimate_begin_measurement(void)
 {
-	if (g_4cf8e0)
+	if (g_bandwidth_estimate_initialized)
 	{
-		network_observer_reset_bandwidth(g_4cf8e4);
-		g_4cf95d = true;
-		if (g_510548)
-			g_4cf960 = g_51054c;
+		network_observer_reset_bandwidth(g_bandwidth_estimate_observer);
+		g_bandwidth_estimate_measuring = true;
+		if (g_network_time_is_fixed)
+			g_bandwidth_estimate_measurement_start_time = g_network_time_fixed_value;
 		else
-			g_4cf960 = GetTickCount();
+			g_bandwidth_estimate_measurement_start_time = GetTickCount();
 	}
 }
 
-#define g_51099c (global_preferences_globals.current.bandwidth_samples)
 void network_observer_set_voice_capacities(s_network_observer *observer);
 
 struct s_estimate_configuration
@@ -116,7 +115,7 @@ struct s_estimate_configuration
 };
 
 #if !GAME_BUILD // a field of the saved preferences in the whole game (saved_preferences.h)
-extern bool g_510819;
+extern bool g_global_preferences_dirty;
 #endif
 void bandwidth_estimate_recalculate(void);
 
@@ -131,27 +130,27 @@ struct s_bandwidth_sample
 void __stdcall bandwidth_estimate_add_probe_result(const byte *data)
 {
 	const s_bandwidth_sample *sample = (const s_bandwidth_sample *)data;
-	if (!g_4cf8ec)
+	if (!g_bandwidth_estimate_samples_loaded)
 	{
-		memcpy(g_4cf8f0, g_51099c, sizeof(g_4cf8f0));
-		g_4cf8ec = true;
+		memcpy(g_bandwidth_estimate_samples, global_preferences_globals.current.bandwidth_samples, sizeof(g_bandwidth_estimate_samples));
+		g_bandwidth_estimate_samples_loaded = true;
 		bandwidth_estimate_recalculate();
 	}
-	if (g_4cf8f0[0] >= 8)
+	if (g_bandwidth_estimate_samples[0] >= 8)
 	{
-		g_4cf8f0[0] = 7;
-		memmove(g_4cf8f0 + 1, g_4cf8f0 + 2, 7 * sizeof(long));
+		g_bandwidth_estimate_samples[0] = 7;
+		memmove(g_bandwidth_estimate_samples + 1, g_bandwidth_estimate_samples + 2, 7 * sizeof(long));
 	}
-	g_4cf8f0[1 + g_4cf8f0[0]] = sample->value;
-	g_4cf8f0[0]++;
+	g_bandwidth_estimate_samples[1 + g_bandwidth_estimate_samples[0]] = sample->value;
+	g_bandwidth_estimate_samples[0]++;
 	bandwidth_estimate_recalculate();
-	if (g_4cf964 && sample->value > g_4cf968 + ((s_estimate_configuration *)g_4cf8e8)->unknown1c)
+	if (g_bandwidth_estimate_measured && sample->value > g_bandwidth_estimate_rate + ((s_estimate_configuration *)g_bandwidth_estimate_configuration)->unknown1c)
 	{
-		g_4cf8f0[26]++;
+		g_bandwidth_estimate_samples[26]++;
 		bandwidth_estimate_recalculate();
 	}
-	memcpy(g_51099c, g_4cf8f0, sizeof(g_4cf8f0));
-	g_510819 = true;
+	memcpy(global_preferences_globals.current.bandwidth_samples, g_bandwidth_estimate_samples, sizeof(g_bandwidth_estimate_samples));
+	g_global_preferences_dirty = true;
 }
 
 bool network_observer_get_bandwidth(s_network_observer *observer, long *sent, real *ratio, long *received);
@@ -160,42 +159,42 @@ bool network_observer_get_bandwidth(s_network_observer *observer, long *sent, re
 // @retail 0x7f2a0
 void bandwidth_estimate_end_measurement(void)
 {
-	if (g_4cf95d)
+	if (g_bandwidth_estimate_measuring)
 	{
 		long sent;
 		long received;
 		real ratio;
-		if (network_observer_get_bandwidth(g_4cf8e4, &sent, &ratio, &received))
+		if (network_observer_get_bandwidth(g_bandwidth_estimate_observer, &sent, &ratio, &received))
 		{
-			long last = g_4cf960;
-			long now = g_510548 ? g_51054c : GetTickCount();
-			bool elapsed = now - last >= ((s_estimate_configuration *)g_4cf8e8)->unknown10;
-			bool acceptable = ratio < *(real *)&((s_estimate_configuration *)g_4cf8e8)->unknown14;
-			if (!g_4cf8ec)
+			long last = g_bandwidth_estimate_measurement_start_time;
+			long now = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
+			bool elapsed = now - last >= ((s_estimate_configuration *)g_bandwidth_estimate_configuration)->unknown10;
+			bool acceptable = ratio < *(real *)&((s_estimate_configuration *)g_bandwidth_estimate_configuration)->unknown14;
+			if (!g_bandwidth_estimate_samples_loaded)
 			{
-				memcpy(g_4cf8f0, g_51099c, sizeof(g_4cf8f0));
-				g_4cf8ec = true;
+				memcpy(g_bandwidth_estimate_samples, global_preferences_globals.current.bandwidth_samples, sizeof(g_bandwidth_estimate_samples));
+				g_bandwidth_estimate_samples_loaded = true;
 				bandwidth_estimate_recalculate();
 			}
-			if (elapsed && (acceptable || (sent >= g_4cf968 && received >= g_4cf968)))
+			if (elapsed && (acceptable || (sent >= g_bandwidth_estimate_rate && received >= g_bandwidth_estimate_rate)))
 			{
-				if (g_4cf8f0[9] >= 8)
+				if (g_bandwidth_estimate_samples[9] >= 8)
 				{
-					g_4cf8f0[9] = 7;
-					memmove(g_4cf8f0 + 10, g_4cf8f0 + 11, 7 * sizeof(long));
-					memmove(g_4cf8f0 + 18, g_4cf8f0 + 19, g_4cf8f0[9] * sizeof(long));
+					g_bandwidth_estimate_samples[9] = 7;
+					memmove(g_bandwidth_estimate_samples + 10, g_bandwidth_estimate_samples + 11, 7 * sizeof(long));
+					memmove(g_bandwidth_estimate_samples + 18, g_bandwidth_estimate_samples + 19, g_bandwidth_estimate_samples[9] * sizeof(long));
 				}
-				g_4cf8f0[10 + g_4cf8f0[9]] = sent;
-				g_4cf8f0[18 + g_4cf8f0[9]] = received;
-				g_4cf8f0[9]++;
-				g_4cf8f0[26] = 0;
-				memcpy(g_51099c, g_4cf8f0, sizeof(g_4cf8f0));
-				g_510819 = true;
+				g_bandwidth_estimate_samples[10 + g_bandwidth_estimate_samples[9]] = sent;
+				g_bandwidth_estimate_samples[18 + g_bandwidth_estimate_samples[9]] = received;
+				g_bandwidth_estimate_samples[9]++;
+				g_bandwidth_estimate_samples[26] = 0;
+				memcpy(global_preferences_globals.current.bandwidth_samples, g_bandwidth_estimate_samples, sizeof(g_bandwidth_estimate_samples));
+				g_global_preferences_dirty = true;
 				bandwidth_estimate_recalculate();
 			}
 		}
-		network_observer_reset_bandwidth(g_4cf8e4);
-		g_4cf95d = false;
+		network_observer_reset_bandwidth(g_bandwidth_estimate_observer);
+		g_bandwidth_estimate_measuring = false;
 	}
 }
 
@@ -203,9 +202,9 @@ void bandwidth_estimate_end_measurement(void)
 // @retail 0x7f070
 void bandwidth_estimate_update(void)
 {
-	if (g_4cf95c && g_4e6948 && g_4e6948->flag1120)
+	if (g_bandwidth_estimate_enabled && g_current_game_options && g_current_game_options->flag1120)
 	{
-		long mode = g_4e6948->mode;
+		long mode = g_current_game_options->mode;
 		if (mode >= 4 && mode <= 5)
 		{
 			switch (mode)
@@ -214,13 +213,13 @@ void bandwidth_estimate_update(void)
 			case 4:
 				break;
 			default:
-				if (!g_4cf95d)
+				if (!g_bandwidth_estimate_measuring)
 					bandwidth_estimate_begin_measurement();
 				return;
 			}
 		}
 	}
-	if (g_4cf95d)
+	if (g_bandwidth_estimate_measuring)
 		bandwidth_estimate_end_measurement();
 }
 
@@ -251,42 +250,42 @@ void bandwidth_estimate_recalculate(void)
 	long estimate = NONE;
 	long level = 16;
 	bool measured = false;
-	if (!g_4cf8ec)
+	if (!g_bandwidth_estimate_samples_loaded)
 	{
-		memcpy(g_4cf8f0, g_51099c, sizeof(g_4cf8f0));
-		g_4cf8ec = true;
+		memcpy(g_bandwidth_estimate_samples, global_preferences_globals.current.bandwidth_samples, sizeof(g_bandwidth_estimate_samples));
+		g_bandwidth_estimate_samples_loaded = true;
 		bandwidth_estimate_recalculate();
 	}
-	if (g_4cf95c)
+	if (g_bandwidth_estimate_enabled)
 	{
 		long sent = 0;
 		long received = 0;
 		long single = 0;
-		if (g_4cf8f0[9] >= ((s_estimate_configuration *)g_4cf8e8)->minimum_samples)
+		if (g_bandwidth_estimate_samples[9] >= ((s_estimate_configuration *)g_bandwidth_estimate_configuration)->minimum_samples)
 		{
-			sent = samples_trimmed_mean(g_4cf8f0 + 10, g_4cf8f0[9]);
-			received = samples_trimmed_mean(g_4cf8f0 + 18, g_4cf8f0[9]);
+			sent = samples_trimmed_mean(g_bandwidth_estimate_samples + 10, g_bandwidth_estimate_samples[9]);
+			received = samples_trimmed_mean(g_bandwidth_estimate_samples + 18, g_bandwidth_estimate_samples[9]);
 		}
-		if (g_4cf8f0[0] > 0)
-			single = samples_trimmed_mean(g_4cf8f0 + 1, g_4cf8f0[0]);
+		if (g_bandwidth_estimate_samples[0] > 0)
+			single = samples_trimmed_mean(g_bandwidth_estimate_samples + 1, g_bandwidth_estimate_samples[0]);
 		if (sent > 0)
 		{
-			estimate = sent <= received - ((s_estimate_configuration *)g_4cf8e8)->reserve ?
-				sent : received - ((s_estimate_configuration *)g_4cf8e8)->reserve;
-			long minimum = ((s_estimate_configuration *)g_4cf8e8)->minimum;
+			estimate = sent <= received - ((s_estimate_configuration *)g_bandwidth_estimate_configuration)->reserve ?
+				sent : received - ((s_estimate_configuration *)g_bandwidth_estimate_configuration)->reserve;
+			long minimum = ((s_estimate_configuration *)g_bandwidth_estimate_configuration)->minimum;
 			if (estimate <= minimum)
 				estimate = minimum;
 			measured = true;
-			if (single > estimate && g_4cf8f0[26] > ((s_estimate_configuration *)g_4cf8e8)->threshold)
+			if (single > estimate && g_bandwidth_estimate_samples[26] > ((s_estimate_configuration *)g_bandwidth_estimate_configuration)->threshold)
 			{
-				long grown = (g_4cf8f0[26] - ((s_estimate_configuration *)g_4cf8e8)->threshold) * ((s_estimate_configuration *)g_4cf8e8)->step + estimate;
+				long grown = (g_bandwidth_estimate_samples[26] - ((s_estimate_configuration *)g_bandwidth_estimate_configuration)->threshold) * ((s_estimate_configuration *)g_bandwidth_estimate_configuration)->step + estimate;
 				if (grown > single) grown = single;
 				estimate = grown;
 			}
 		}
 		else if (single > 0)
 		{
-			long minimum = ((s_estimate_configuration *)g_4cf8e8)->minimum;
+			long minimum = ((s_estimate_configuration *)g_bandwidth_estimate_configuration)->minimum;
 			estimate = single > minimum ? single : minimum;
 		}
 		if (estimate != NONE)
@@ -302,8 +301,8 @@ void bandwidth_estimate_recalculate(void)
 			}
 		}
 	}
-	g_4cf968 = estimate;
-	g_4cf964 = measured;
-	g_4cf96c = level;
-	observer_pin_rate(g_4cf8e4, estimate, measured);
+	g_bandwidth_estimate_rate = estimate;
+	g_bandwidth_estimate_measured = measured;
+	g_bandwidth_estimate_player_limit = level;
+	observer_pin_rate(g_bandwidth_estimate_observer, estimate, measured);
 }

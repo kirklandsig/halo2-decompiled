@@ -13,7 +13,7 @@ inline __m128 havok_sphere_solver_splat(float value)
 }
 
 // @retail 0x319df0
-void *c_motion_solver_view::write_state(lane_a_motion_step const *step, __m128 const *gravity, lane_a_motion_output *out)
+void *c_motion_solver_view::write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out)
 {
 	float const delta_time = step->delta_time;
 	linear_velocity.add_product(havok_sphere_solver_splat(delta_time * inverse_mass), force);

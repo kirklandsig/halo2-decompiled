@@ -115,7 +115,7 @@ void particle_emitter_update_particles(s_particle_emitter_chain_entry *arg_1,
 {
     s_particle_system_activity_flags const *local_20 = (s_particle_system_activity_flags const *)((byte const *)arg_2 + 0xc);
     s_particle_system_simulation_flags const *local_21 = (s_particle_system_simulation_flags const *)((byte const *)arg_2 + 0xc);
-    byte *local_0 = arg_0->field_4 != NONE ? g_4e3b44[arg_0->field_4 & 0xffff].bytes : 0;
+    byte *local_0 = arg_0->field_4 != NONE ? g_tag_instances[arg_0->field_4 & 0xffff].bytes : 0;
     c_particle_rest_policy *local_1 = (c_particle_rest_policy *)particle_get_tag_interface(arg_4->tag_index);
     if (TEST_FIELD_BIT(local_21->field_3))
     {
@@ -124,7 +124,7 @@ void particle_emitter_update_particles(s_particle_emitter_chain_entry *arg_1,
         bool local_4 = false;
         while (local_2 != NONE)
         {
-            s_particle_simulation_state *local_5 = &((s_particle_simulation_state *)g_51ec84->data)[local_2 & 0xffff];
+            s_particle_simulation_state *local_5 = &((s_particle_simulation_state *)g_particle_pool->data)[local_2 & 0xffff];
             long local_6 = local_5->field_4;
             local_5->field_8 += local_5->field_c * arg_5;
             if (local_5->field_8 > 1.0f)
@@ -174,7 +174,7 @@ void particle_emitter_update_particles(s_particle_emitter_chain_entry *arg_1,
             else
             {
                 particle_on_death(arg_2, (s_particle_velocity_view *)local_5, (s_particle_emitter_count *)arg_1);
-                record_pool_release(g_51ec84, local_2);
+                record_pool_release(g_particle_pool, local_2);
                 if (local_3)
                     local_3->field_4 = local_6;
                 else
@@ -192,7 +192,7 @@ void particle_emitter_update_particles(s_particle_emitter_chain_entry *arg_1,
 
 struct s_particle_emitter_datum;
 void particle_emitter_clear_particles(s_particle_emitter_datum *arg_0);
-extern dword g_4ba034;
+extern dword g_render_frame_number;
 
 struct s_248751
 {
@@ -248,7 +248,7 @@ void c_particle_location_updater::particle_location_update_particles(s_particle_
     long local_3 = *(long *)(arg_1 + 4);
     while (local_3 != NONE)
     {
-        s_particle_emitter_chain_entry *local_4 = &((s_particle_emitter_chain_entry *)g_51ec88->data)[local_3 & 0xffff];
+        s_particle_emitter_chain_entry *local_4 = &((s_particle_emitter_chain_entry *)g_particle_emitter_pool->data)[local_3 & 0xffff];
         if (local_2 < arg_0->unknown30)
         {
             s_particle_emitter_dynamics *local_5 = &(*(s_particle_emitter_dynamics **)arg_0->unknown34)[local_2];
@@ -260,11 +260,11 @@ void c_particle_location_updater::particle_location_update_particles(s_particle_
         local_3 = local_4->field_8;
         ++local_2;
     }
-    if (*(long *)(arg_1 + 0x30) + 1 < (long)g_4ba034 && !TEST_FIELD_BIT(arg_0->flag1))
+    if (*(long *)(arg_1 + 0x30) + 1 < (long)g_render_frame_number && !TEST_FIELD_BIT(arg_0->flag1))
     {
         for (long local_11 = *(long *)(arg_1 + 4); local_11 != NONE; )
         {
-            s_particle_emitter_chain_entry *local_12 = &((s_particle_emitter_chain_entry *)g_51ec88->data)[local_11 & 0xffff];
+            s_particle_emitter_chain_entry *local_12 = &((s_particle_emitter_chain_entry *)g_particle_emitter_pool->data)[local_11 & 0xffff];
             particle_emitter_clear_particles((s_particle_emitter_datum *)local_12);
             local_11 = local_12->field_8;
         }

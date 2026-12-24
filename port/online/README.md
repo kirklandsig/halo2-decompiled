@@ -252,7 +252,7 @@ the game sends them with its own datagrams about 12 times a second.
   frames of a port that is off (`voice_send_local_chat_data`).
 - *The voice mask* of the player's profile changes what the microphone
   sends, in talk and in voice mail: the pitch is halved and a third of the
-  voice is breath, by the numbers of the game's own table (`g_43fe48`). How
+  voice is breath, by the numbers of the game's own table (`g_voice_port_mask_table`). How
   the console's library did it is not in the game's source, so it will not
   sound the same. A voice under 108 hertz comes out rougher, since the codec
   holds no pitch under 54.
@@ -455,7 +455,7 @@ that gamepad.
 **A profile that remembers an account** is signed in at once by A, when
 the console's automatic sign-in is on (`HALO2_PORT_AUTO_LOGON=1`) and the
 account is among the port's. The game tries that once a run
-(`online_find_automatic_signin_user` sets `g_51ec90`, which nothing clears). After Cancel the
+(`online_find_automatic_signin_user` sets `g_online_auto_signin_attempted`, which nothing clears). After Cancel the
 same profile gives the list of accounts, and "Don't sign in" there makes
 the profile forget its account.
 
@@ -463,7 +463,7 @@ the profile forget its account.
 
 The global preferences hold each gamepad's last profile and the record of
 which maps the cache's slots hold. They reach the drive only from the main
-loop's `global_preferences_write_if_changed`, and only while `g_510819` is set, which happens
+loop's `global_preferences_write_if_changed`, and only while `g_global_preferences_dirty` is set, which happens
 when a main menu item is chosen. A run that ends before that leaves the
 preferences the game wrote at its start, and the next start copies the
 maps into the cache again. A run made to seed others must choose a main
@@ -473,7 +473,7 @@ menu item before it ends.
 
 A copy started on a new drive first copies the maps a game needs into its
 cache, one step a frame. One map copies and one waits
-(`g_55b4f0.requests`). A map takes the waiting place only when its
+(`g_cache_copy_globals.requests`). A map takes the waiting place only when its
 priority is at least the waiting map's, and stops a copy under way only
 when it is at least that copy's:
 

@@ -7,13 +7,13 @@
 #include <xtl.h>
 
 /* the signature calculation in progress */
-HANDLE g_470024 = INVALID_HANDLE_VALUE;
+HANDLE g_content_signature_handle = INVALID_HANDLE_VALUE;
 
 // @retail 0x213380
 bool signature_calculate_end(XCALCSIG_SIGNATURE *signature)
 {
-	DWORD error = XCalculateSignatureEnd(g_470024, signature);
+	DWORD error = XCalculateSignatureEnd(g_content_signature_handle, signature);
 
-	g_470024 = INVALID_HANDLE_VALUE;
+	g_content_signature_handle = INVALID_HANDLE_VALUE;
 	return error == ERROR_SUCCESS;
 }

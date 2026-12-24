@@ -80,7 +80,7 @@
    that is not in reads.
 
    The game's ticks are its own clock (include/globals.h: the game time
-   globals, g_510c54, whose game_time counts a level's ticks from 0; the
+   globals, g_game_time_globals, whose game_time counts a level's ticks from 0; the
    game runs 30 a second on the console and slower on a slow host). A step
    after a level ("level mark", then "+525t tap a-button") so comes at the
    level's tick 525 whatever the frame rate. The script counts a level when
@@ -721,7 +721,7 @@ static int port_script_read(const char *path, struct port_script *script, int fo
 /* ---- the game's ticks and levels ---- */
 
 /* The game's time globals (include/globals.h, s_game_time_globals): the
-   game's own g_510c54 points to them once its start-up has made them. Their
+   game's own g_game_time_globals points to them once its start-up has made them. Their
    first byte (active) is set while a level runs: the game sets them up at
    each level's start (game_time_globals_initialize, its tick count at 0)
    and clears the byte at the level's end (game_time_stop). The long at +8
@@ -733,9 +733,9 @@ static int port_script_read(const char *path, struct port_script *script, int fo
    which stays null. A definition, not a weak reference: GNU ld takes a
    name with "@@" for a symbol version, and an undefined one without a
    version section stops the link. Either way the game and the script
-   read one pointer. A GCC-built game names it g_510c54, so there the
+   read one pointer. A GCC-built game names it g_game_time_globals, so there the
    script's stays null. */
-unsigned char *volatile port_script_game_time __asm__("?g_510c54@@3PAUs_game_time_globals@@A")
+unsigned char *volatile port_script_game_time __asm__("?g_game_time_globals@@3PAUs_game_time_globals@@A")
 	__attribute__((weak)) = NULL;
 #define PORT_SCRIPT_GAME_TICK 8 /* game_time's offset in the globals */
 #define PORT_SCRIPT_GAME_RATE 2 /* the ticks a second (a short) */

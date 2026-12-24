@@ -12,9 +12,9 @@
 
 long __fastcall render_device_count_vblanks(void const *data);
 
-extern s_connection_counter g_4e6398;
-extern byte g_4e6388;
-extern byte g_4e6389;
+extern s_connection_counter g_main_time_last_frame_vblank_count;
+extern byte g_main_time_vblank_sync_overridden;
+extern byte g_main_time_vblank_sync_override;
 
 /* the tick count, carried past its wrap to 64 bits */
 union u_tick_count
@@ -27,7 +27,7 @@ union u_tick_count
 	} parts;
 };
 
-u_tick_count g_4e6390;
+u_tick_count g_main_time_last_tick_count;
 /* the lengths of the last vertical blanks, a ring of 15 */
 struct s_vblank_history
 {
@@ -47,10 +47,6 @@ struct s_frame_timing
 };
 
 s_frame_timing g_frame_timing;
-#define g_4e63b8 (g_frame_timing.frame_interval)
-#define g_4e63ba (g_frame_timing.requested_interval)
-#define g_4e63bc (g_frame_timing.frame_due)
-#define g_4e6400 (g_frame_timing.history)
 
 // @retail 0x12b2a0
 void __cdecl main_vblank_callback(D3DVBLANKDATA *data)
@@ -59,8 +55,8 @@ void __cdecl main_vblank_callback(D3DVBLANKDATA *data)
 
 	if (count > 0)
 	{
-		g_4e6400.counts[g_4e6400.next] = (short)count;
-		g_4e6400.next = (g_4e6400.next + 1) % 15;
+		g_frame_timing.history.counts[g_frame_timing.history.next] = (short)count;
+		g_frame_timing.history.next = (g_frame_timing.history.next + 1) % 15;
 	}
 }
 
@@ -68,22 +64,22 @@ void __cdecl main_vblank_callback(D3DVBLANKDATA *data)
 // @retail 0x12b070
 void main_frame_timing_reset(void)
 {
-	g_4e6390.parts.low = GetTickCount();
-	g_4e6390.parts.high = 0;
-	g_4e6398.low = 0;
-	g_4e6398.high = 0;
+	g_main_time_last_tick_count.parts.low = GetTickCount();
+	g_main_time_last_tick_count.parts.high = 0;
+	g_main_time_last_frame_vblank_count.low = 0;
+	g_main_time_last_frame_vblank_count.high = 0;
 	D3DDevice_SetVerticalBlankCallback(main_vblank_callback);
-	g_4e6400.next = 0;
-	memset(g_4e6400.counts, 0, sizeof(g_4e6400.counts));
+	g_frame_timing.history.next = 0;
+	memset(g_frame_timing.history.counts, 0, sizeof(g_frame_timing.history.counts));
 }
 
 /* the vertical blank count (game_state_memory.cpp) and the one of the last frame */
 
-#define VBLANK_COUNT (*(__int64 volatile *)&g_485ab0)
-#define LAST_FRAME_VBLANK_COUNT (*(__int64 *)&g_4e6398)
+#define VBLANK_COUNT (*(__int64 volatile *)&g_counters_storage.current)
+#define LAST_FRAME_VBLANK_COUNT (*(__int64 *)&g_main_time_last_frame_vblank_count)
 
-__int64 g_4e63a8;
-__int64 g_4e63b0;
+__int64 g_main_time_wait_begin_vblank_count;
+__int64 g_main_time_wait_end_vblank_count;
 
 /* waits for the vertical blank before the one the last frame asked for, and
    notes whether a frame is due */
@@ -93,23 +89,23 @@ void main_time_wait_for_vblank(void)
 	__int64 elapsed;
 	short frames;
 
-	g_4e63a8 = VBLANK_COUNT + 1;
+	g_main_time_wait_begin_vblank_count = VBLANK_COUNT + 1;
 	if (VBLANK_COUNT < LAST_FRAME_VBLANK_COUNT - 1)
 	{
 		while (VBLANK_COUNT < LAST_FRAME_VBLANK_COUNT - 1)
 		{
 		}
 	}
-	g_4e63b0 = VBLANK_COUNT + 1;
-	elapsed = g_4e63b0 - LAST_FRAME_VBLANK_COUNT;
+	g_main_time_wait_end_vblank_count = VBLANK_COUNT + 1;
+	elapsed = g_main_time_wait_end_vblank_count - LAST_FRAME_VBLANK_COUNT;
 	frames = (short)(elapsed < 0 ? 0 : (elapsed > 0x7fff ? 0x7fff : elapsed));
-	if (g_4e63b8 > 0 && !frames)
+	if (g_frame_timing.frame_interval > 0 && !frames)
 	{
-		g_4e63bc = true;
+		g_frame_timing.frame_due = true;
 	}
 	else
 	{
-		g_4e63bc = false;
+		g_frame_timing.frame_due = false;
 	}
 }
 
@@ -119,32 +115,32 @@ bool main_time_is_synced_to_vblank(void)
 {
 	bool result = true;
 
-	if (!g_485aca)
+	if (!g_runtime_device_configuration.interval)
 	{
 		result = false;
 	}
 	else
 	{
-		if (!g_4e6948)
+		if (!g_current_game_options)
 		{
 			return false;
 		}
-		short local_0 = g_4e6948->flag1120;
+		short local_0 = g_current_game_options->flag1120;
 		if (!local_0)
 		{
 			return false;
 		}
-		if (g_4e6388)
+		if (g_main_time_vblank_sync_overridden)
 		{
-			result = *(bool *)&g_4e6389;
+			result = *(bool *)&g_main_time_vblank_sync_override;
 		}
 	}
 	return result;
 }
 
-short g_485ac0;
-long g_4e638c;
-__int64 g_4e63a0;
+short g_video_refresh_rate;
+long g_main_time_last_game_time;
+__int64 g_main_time_last_update_vblank_count;
 
 bool window_manager_main_menu_focused(void);
 
@@ -156,42 +152,42 @@ real main_time_advance_frame(void)
 {
 	real local_0;
 	dword now = GetTickCount();
-	__int64 target = LAST_FRAME_VBLANK_COUNT > g_4e63b0 ? LAST_FRAME_VBLANK_COUNT : g_4e63b0;
+	__int64 target = LAST_FRAME_VBLANK_COUNT > g_main_time_wait_end_vblank_count ? LAST_FRAME_VBLANK_COUNT : g_main_time_wait_end_vblank_count;
 	__int64 next;
 	__int64 ticks;
 	long game_time;
 	long rate;
 	real elapsed;
 
-	if (g_4e6948 && g_4e6948->flag1120)
-		game_time = g_510c54->game_time;
+	if (g_current_game_options && g_current_game_options->flag1120)
+		game_time = g_game_time_globals->game_time;
 	else
 		game_time = 0;
 	next = target;
 	if (main_time_is_synced_to_vblank())
 	{
-		g_4e63ba = g_485aca;
-		if (g_4e6948->flag1120 && (g_4e6948->state != 3 || window_manager_main_menu_focused()))
-			g_4e63ba = g_4e63ba > 2 ? g_4e63ba : 2;
-		g_4e63b8 = g_4e63ba;
-		next = target + g_4e63b8;
+		g_frame_timing.requested_interval = g_runtime_device_configuration.interval;
+		if (g_current_game_options->flag1120 && (g_current_game_options->state != 3 || window_manager_main_menu_focused()))
+			g_frame_timing.requested_interval = g_frame_timing.requested_interval > 2 ? g_frame_timing.requested_interval : 2;
+		g_frame_timing.frame_interval = g_frame_timing.requested_interval;
+		next = target + g_frame_timing.frame_interval;
 	}
 	now = GetTickCount();
 	ticks = now;
-	ticks |= g_4e6390.value & 0xffffffff00000000;
-	if (ticks < g_4e6390.value)
+	ticks |= g_main_time_last_tick_count.value & 0xffffffff00000000;
+	if (ticks < g_main_time_last_tick_count.value)
 		ticks += 0x100000000;
 	if (VBLANK_COUNT > next)
 		next = VBLANK_COUNT;
-	rate = g_485ac0;
+	rate = g_video_refresh_rate;
 	if (rate <= 0)
 		rate = 60;
 	real frequency = rate;
 	elapsed = (real)(next - LAST_FRAME_VBLANK_COUNT) / frequency;
 	local_0 = 0.0f > elapsed ? 0.0f : (elapsed > 10.0f ? 10.0f : elapsed);
-	g_4e638c = game_time;
+	g_main_time_last_game_time = game_time;
 	LAST_FRAME_VBLANK_COUNT = next;
-	g_4e6390.value = ticks;
-	g_4e63a0 = VBLANK_COUNT;
+	g_main_time_last_tick_count.value = ticks;
+	g_main_time_last_update_vblank_count = VBLANK_COUNT;
 	return local_0;
 }

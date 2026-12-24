@@ -30,7 +30,7 @@ INPUT, POINT, OUTPUT = HEAP + 0x4500, HEAP + 0x4600, HEAP + 0x4700
 IDS, POINTS, PROPERTIES = HEAP + 0x4e00, HEAP + 0x5000, HEAP + 0x7000
 VELOCITY, ADD_SIZES, REMOVE = STOP + 0x100, STOP + 0x110, STOP + 0x120
 NAMES = {
-    0x31be80: 'lane_b_contact_constraint_prefix::add',
+    0x31be80: 's_havok_contact_constraint_prefix::add',
     0x318c10: 'c_havok_contact_constraint_manager::add',
     0x2d9160: 'havok_array_set_capacity', 0x2d91d0: 'havok_array_double_capacity',
     0x30d2b0: 's_havok_world_constraint_view::havok_world_add_constraint',

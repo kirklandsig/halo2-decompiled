@@ -105,7 +105,7 @@ struct s_scenery_animation_state
 	long graph_tag_index;
 };
 
-/* g_4e0344: the structure bsp's entries (the first of the array at +0x84
+/* g_level_baked_lighting: the structure bsp's entries (the first of the array at +0x84
    has a count at +0x58 and 12 byte entries at +0x5c) */
 struct s_bsp_location_entry
 {
@@ -123,10 +123,10 @@ struct s_bsp_locations
 	s_bsp_location_entry *entries;
 };
 
-s_structure_bsp_globals *g_4e0344;
+s_structure_bsp_globals *g_level_baked_lighting;
 
-#define SCENERY_GET(index) (((s_scenery_header *)g_4e0300->data)[(index) & 0xffff].scenery)
-#define TAG_DATA(type, index) ((type *)g_4e3b44[(index) & 0xffff].bytes)
+#define SCENERY_GET(index) (((s_scenery_header *)g_object_headers->data)[(index) & 0xffff].scenery)
+#define TAG_DATA(type, index) ((type *)g_tag_instances[(index) & 0xffff].bytes)
 
 struct s_object;
 s_object *object_try_get(long object_index, dword type_mask);
@@ -223,9 +223,9 @@ void __stdcall scenery_apply_scenario_placement(long scenery_index, s_scenery_pl
 	switch (scenery->value_132)
 	{
 	case 1:
-		if (g_4686c4 >= 0 && g_4686c4 < placement->entry_count)
+		if (g_scenario_loaded_structure >= 0 && g_scenario_loaded_structure < placement->entry_count)
 		{
-			s_scenery_bsp_entry *entry = &placement->entries[g_4686c4];
+			s_scenery_bsp_entry *entry = &placement->entries[g_scenario_loaded_structure];
 			scenery->value_130 = entry->value;
 			if (entry->value != NONE)
 				flags_set_bit(&scenery->object_flags, 22, true);
@@ -263,7 +263,7 @@ long scenery_get_animation_frames_left(long object_index)
 
 	if (object_index != NONE)
 	{
-		if (((s_scenery_header *)g_4e0300->data)[object_index & 0xffff].type == 6)
+		if (((s_scenery_header *)g_object_headers->data)[object_index & 0xffff].type == 6)
 		{
 			s_scenery *scenery = SCENERY_GET(object_index);
 
@@ -321,10 +321,10 @@ struct s_scenery_type_definition
 };
 
 struct s_object_base_type_definition;
-extern s_object_base_type_definition g_4678e8;
-extern s_scenery_type_definition g_467ff0;
+extern s_object_base_type_definition g_object_type_base;
+extern s_scenery_type_definition g_object_type_scenery;
 
-s_scenery_type_definition g_467ff0 =
+s_scenery_type_definition g_object_type_scenery =
 {
 	"scenery",
 	'scen',
@@ -343,7 +343,7 @@ s_scenery_type_definition g_467ff0 =
 	{ 0 },
 	scenery_adjust_root_matrix,
 	{ 0 },
-	{ &g_4678e8, &g_467ff0 }
+	{ &g_object_type_base, &g_object_type_scenery }
 };
 
 bool scenery_animation_begin(long object_index, long animation_name, short frame, long attached_object_index, bool interpolate, bool loop, long animation_graph_index);
@@ -380,9 +380,9 @@ struct s_scenery_scenario_view
 	s_scenery_placement_entry *entries;
 };
 
-extern long *g_51e9cc;
+extern long *g_havok_scenery_map;
 struct c_shape_global_owner;
-extern c_shape_global_owner *g_51e9d0;
+extern c_shape_global_owner *g_havok_bsp_shape_collection;
 void havok_object_wake_neighbors(long object_index);
 void __stdcall object_set_physics_at_rest(long object_index, bool disable);
 void object_request_late_update(long object_index);
@@ -395,7 +395,7 @@ bool __stdcall scenery_create(long scenery_index, void *placement, bool *result)
 	s_scenery *scenery = SCENERY_GET(scenery_index);
 	long name_index = NONE;
 	if (scenery->placement_index != NONE)
-		name_index = ((s_scenery_scenario_view *)g_4e0350)->entries[scenery->placement_index].name_index - 1;
+		name_index = ((s_scenery_scenario_view *)g_scenario)->entries[scenery->placement_index].name_index - 1;
 	scenery_find_lightmap_entry(scenery_index);
 	scenery->attached_object_index = NONE;
 	scenery->value_132 = 3;
@@ -403,7 +403,7 @@ bool __stdcall scenery_create(long scenery_index, void *placement, bool *result)
 	scenery_play_default_animation(scenery_index);
 	scenery->flags = 0;
 	if (name_index != NONE)
-		g_51e9cc[name_index] = scenery_index;
+		g_havok_scenery_map[name_index] = scenery_index;
 	return true;
 }
 
@@ -418,12 +418,12 @@ void __stdcall scenery_unregister(long scenery_index)
         s_scenery *current = SCENERY_GET(scenery_index);
         if (current->placement_index != NONE)
         {
-            long name_index = ((s_scenery_scenario_view *)g_4e0350)->entries[current->placement_index].name_index - 1;
+            long name_index = ((s_scenery_scenario_view *)g_scenario)->entries[current->placement_index].name_index - 1;
             if (name_index != NONE)
             {
-                if (g_51e9d0 != NULL)
+                if (g_havok_bsp_shape_collection != NULL)
                     havok_object_wake_neighbors(scenery_index);
-                g_51e9cc[name_index] = NONE;
+                g_havok_scenery_map[name_index] = NONE;
             }
         }
         scenery->flags |= 2;
@@ -511,7 +511,7 @@ bool object_model_bind_transforms(s_physics_node_matrices *matrices, long object
 // @retail 0x10a520
 bool scenery_has_collision_surfaces(long object_index)
 {
-	s_scenery_header *header = &((s_scenery_header *)g_4e0300->data)[object_index & 0xffff];
+	s_scenery_header *header = &((s_scenery_header *)g_object_headers->data)[object_index & 0xffff];
 	s_scenery_definition *definition = TAG_DATA(s_scenery_definition, header->scenery->definition_index);
 	bool result = false;
 	byte info[0x54];

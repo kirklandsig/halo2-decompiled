@@ -42,22 +42,22 @@ void map_construct_physics_shapes()
     long local_1 = cache_list_find_next(&local_0);
     while (local_1 != NONE)
     {
-        switch (*(dword *)&g_4e3b44[(short)local_1])
+        switch (*(dword *)&g_tag_instances[(short)local_1])
         {
         case 0x62697064:
-            ((s_part_table *)(g_4e3b44[local_1 & 0xffff].bytes + 0x264))->construct_shapes();
+            ((s_part_table *)(g_tag_instances[local_1 & 0xffff].bytes + 0x264))->construct_shapes();
             break;
         case 0x636f6c6c:
             collision_model_construct_shapes(local_1);
             break;
         case 0x63726561:
-            ((s_part_table *)(g_4e3b44[local_1 & 0xffff].bytes + 0xd4))->construct_shapes();
+            ((s_part_table *)(g_tag_instances[local_1 & 0xffff].bytes + 0xd4))->construct_shapes();
             break;
         case 0x70686d6f:
             physics_model_construct_shapes(local_1, false);
             break;
         case 0x76656869:
-            vehicle_construct_sphere_shapes(g_4e3b44[local_1 & 0xffff].bytes + 0x2ac);
+            vehicle_construct_sphere_shapes(g_tag_instances[local_1 & 0xffff].bytes + 0x2ac);
             break;
         }
         local_1 = cache_list_find_next(&local_0);

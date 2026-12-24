@@ -30,7 +30,7 @@ struct s_sound_definition
 
 static inline s_tag_instance_view *tag_instances(void)
 {
-	return (s_tag_instance_view *)g_4e3b44;
+	return (s_tag_instance_view *)g_tag_instances;
 }
 
 static inline byte *tag_get_data(long tag_index)
@@ -53,7 +53,7 @@ s_sound_class_definition *sound_get_class(long tag_index)
 		}
 		else
 		{
-			result = (s_sound_class_definition *)g_51ebd4->entries34 + definition->class_index;
+			result = (s_sound_class_definition *)g_sound_globals_definition->entries34 + definition->class_index;
 		}
 	}
 	return result;

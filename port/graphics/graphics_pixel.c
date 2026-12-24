@@ -12,8 +12,8 @@
    What the game's code shows:
    - The loading text (text_draw_characters through interface_quad_set_material) sets its font
      on stage 0: the 256 x 256 bitmap font_render_cache_initialize makes (bitmap format 9,
-     flags 0x810: linear), which g_450768 makes device format 0x1d, 16 bits
-     a pixel (g_453550). font_render_cache_add_character writes each glyph into it through
+     flags 0x810: linear), which g_texture_hardware_format_table makes device format 0x1d, 16 bits
+     a pixel (g_bitmap_bits_per_pixel_table). font_render_cache_add_character writes each glyph into it through
      the lock, row after row at the pitch the lock gives, with a border of
      0x0fff words around it: a transparent white, so the top four bits are
      the alpha and the other three groups of four the colour.
@@ -34,8 +34,8 @@
      pack_color4f (alpha in the top byte, then red, green, blue).
      PSTextureModes holds 5 bits a stage (interface_quad_set_material builds it), 1 for
      a stage that reads a 2D texture.
-   - Blending: render_state_set_blend_mode's tables give the source factor (g_450718),
-     the destination factor (g_4506e8) and the operation (g_4506b8) of
+   - Blending: render_state_set_blend_mode's tables give the source factor (g_render_blend_source_factor_table),
+     the destination factor (g_render_blend_destination_factor_table) and the operation (g_render_blend_operation_table) of
      each blend mode; mode 0, the text's, is the source alpha, one minus
      the source alpha, added. The values are the public OpenGL
      specification's numbers for those factors and operations, which the

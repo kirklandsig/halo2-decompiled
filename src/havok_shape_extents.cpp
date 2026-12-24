@@ -194,7 +194,7 @@ done:
 
 #include "real_math_types.h"
 #include <float.h>
-extern transform4x3f *g_4687d0;
+extern transform4x3f *g_real_math_identity_matrix4x3;
 
 PRIVATE __forceinline void extent_vector_set(__m128 *out, real x, real y, real z)
 {
@@ -209,11 +209,11 @@ PRIVATE __forceinline void extent_vector_set(__m128 *out, real x, real y, real z
 real __stdcall havok_shape_get_dimensions(c_extent_shape *shape, real *minimum, real *maximum)
 {
 	s_extent_transform transform;
-	extent_vector_set(&transform.rows[0], g_4687d0->forward.i, g_4687d0->forward.j, g_4687d0->forward.k);
-	extent_vector_set(&transform.rows[1], g_4687d0->left.i, g_4687d0->left.j, g_4687d0->left.k);
-	extent_vector_set(&transform.rows[2], g_4687d0->up.i, g_4687d0->up.j, g_4687d0->up.k);
+	extent_vector_set(&transform.rows[0], g_real_math_identity_matrix4x3->forward.i, g_real_math_identity_matrix4x3->forward.j, g_real_math_identity_matrix4x3->forward.k);
+	extent_vector_set(&transform.rows[1], g_real_math_identity_matrix4x3->left.i, g_real_math_identity_matrix4x3->left.j, g_real_math_identity_matrix4x3->left.k);
+	extent_vector_set(&transform.rows[2], g_real_math_identity_matrix4x3->up.i, g_real_math_identity_matrix4x3->up.j, g_real_math_identity_matrix4x3->up.k);
 	__m128 translation;
-	extent_vector_set(&translation, g_4687d0->position.x, g_4687d0->position.y, g_4687d0->position.z);
+	extent_vector_set(&translation, g_real_math_identity_matrix4x3->position.x, g_real_math_identity_matrix4x3->position.y, g_real_math_identity_matrix4x3->position.z);
 	transform.rows[3] = translation;
 	*minimum = FLT_MAX;
 	*maximum = -FLT_MAX;

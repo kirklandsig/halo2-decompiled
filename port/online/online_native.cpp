@@ -130,7 +130,7 @@ int port_option(int level, int name)
 }
 
 /* The key registry. transport_start_network_libraries 0x8d840 asks the console's library for
-   8 keys (cfgKeyRegMax), and the game's own registry (g_4cf7d4) has 8
+   8 keys (cfgKeyRegMax), and the game's own registry (g_transport_key_registry) has 8
    entries, each released (XNetUnregisterKey) before it is reused or
    cleared. Two of the game's entries may hold the same key identifier
    (a session's and a helper's), so a key is counted: it stays until each
@@ -2078,7 +2078,7 @@ int __stdcall XNetQosLookup(DWORD count, const XNADDR **addresses, const XNKID *
 
 /* The online service's probe. qos_service_lookup 0x7b5e0 is its one
    caller, and online_logon_update_qos_probe 0x2bb04e is that one's: while a Live
-   sign-in task's status is 1 (connected) and the game's handle (g_475338)
+   sign-in task's status is 1 (connected) and the game's handle (g_online_logon_qos_probe)
    is NONE, it starts the probe, and it reports the task as still running
    until the probe has no target pending (qos_is_complete 0x7b6c0). The
    port has no online service, so nothing can answer the probe. A failed
@@ -2273,7 +2273,7 @@ HRESULT __stdcall XOnlineCleanup(void)
      sign_in_live 0x24b824, with four users, the signing-in one at its
      controller's place): when one of the four is an account of this
      machine's (its id and gamertag), S_OK and a sign-in task, which
-     online_logon_add_user keeps as g_467214 (type 0) and the online task screen
+     online_logon_add_user keeps as g_online_logon_task_index (type 0) and the online task screen
      (online_task_screen_open 0x1487c3) waits for. Otherwise (no accounts, or a
      user the machine does not have) the offline answer: a failure and no
      task, so sign_in_live runs sign_in_failed 0x24ba33 at once.
@@ -2441,7 +2441,7 @@ HRESULT __stdcall XOnlineTaskClose(XONLINETASK_HANDLE task)
 
 /* ---- addresses ----------------------------------------------------------
    - transport_title_address_update 0x7a9b0 asks for the title address until it gets one
-     (0 is "pending", 1 "none"), keeps it whole (g_4cf793) and, when the
+     (0 is "pending", 1 "none"), keeps it whole (g_transport_title_xnet_address) and, when the
      result has any of the bits 0x1c, keeps its host address byte-swapped
      as the transport's own address; transport_store_hardware_address 0x7ae70 keeps abEnet.
      The port's title address is its own console address (port_own_address)
@@ -2585,7 +2585,7 @@ int __stdcall XNetInAddrToXnAddr(IN_ADDR address, XNADDR *result, XNKID *kid)
      port_voice_speakers_route), which feeds every frame of speech it is
      handed (port_voice_play) to the sound device's voice source; that
      plays a talker only while it is on.
-   - The processing modes are the game's own table (g_52731c), four
+   - The processing modes are the game's own table (g_voice_processing_mode_table), four
      pointers the engine only gets back. The console's library has an
      object of its own behind each; a build from source fills the table
      with four that only stand for them (src/view_limits.cpp). So the

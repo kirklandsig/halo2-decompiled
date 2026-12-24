@@ -5,14 +5,14 @@
 #include "../../src/sound_driver_channel_properties.cpp"
 #undef s_sound_channel
 
-s_sound_system_clock_view *g_4e6380;
+s_sound_system_clock_view *g_sound_system_globals;
 
 /* The game's writer gives a running channel its pitch: a format of the game's three, and cents. */
 void program_pitch(LPDIRECTSOUNDSTREAM stream, long format, real cents)
 {
     static s_sound_driver_globals driver;
-    s_bink_sound_settings *saved_driver = g_51ebe4;
-    g_51ebe4 = (s_bink_sound_settings *)&driver;
+    s_bink_sound_settings *saved_driver = g_sound_driver_globals;
+    g_sound_driver_globals = (s_bink_sound_settings *)&driver;
     driver.unknown0000 = true;
     driver.channels[0].stream = stream;
     driver.channels[0].unknown03_0 = 1;
@@ -23,7 +23,7 @@ void program_pitch(LPDIRECTSOUNDSTREAM stream, long format, real cents)
     input.format = format;
     input.pitch = cents;
     sound_driver_channel_update(0, &input, NULL, false);
-    g_51ebe4 = saved_driver;
+    g_sound_driver_globals = saved_driver;
 }
 
 void program_velocity(LPDIRECTSOUNDSTREAM stream, real source_speed, real listener_speed, real scale)
@@ -36,10 +36,10 @@ void program_velocity(LPDIRECTSOUNDSTREAM stream, real source_speed, real listen
     s_sound_position point = {};
     point.position.x = 10;
     point.velocity.i = source_speed;
-    s_sound_system_clock_view *saved = g_4e6380;
-    g_4e6380 = (s_sound_system_clock_view *)&system;
+    s_sound_system_clock_view *saved = g_sound_system_globals;
+    g_sound_system_globals = (s_sound_system_clock_view *)&system;
     real cents = sound_listener_get_doppler_pitch(0, &point);
-    g_4e6380 = saved;
+    g_sound_system_globals = saved;
 
     /* A running channel with current routing only needs its new pitch. */
     program_pitch(stream, 1, scale * cents);

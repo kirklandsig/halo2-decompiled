@@ -25,8 +25,8 @@ struct s_object_distance_flags
 
 struct s_geometry_block_info;
 #include "target_cache_storage.h"
-extern long g_4ba01c;
-extern byte *g_485a80;
+extern long g_render_object_detail_level_limit;
+extern byte *g_render_globals_definition;
 bool object_or_parent_hidden(long object_index);
 short object_get_render_model_count(long object_index, bool cached);
 bool geometry_cache_block_acquire(s_geometry_block_info *info, dword flags);
@@ -48,18 +48,18 @@ short object_render_batch_setup(byte *output, long object_index, real distance, 
     if (!object_or_parent_hidden(object_index))
     {
         eligible = true;
-        current = object_index == g_4c1bd0;
+        current = object_index == g_target_cache_storage.object_index;
     }
     if (cached) *cached = current;
     if (eligible)
     {
-        byte *object = (byte *)((s_render_object_header *)g_4e0300->data)[object_index & 0xffff].object;
-        byte *definition = g_4e3b44[*(long *)object & 0xffff].bytes;
+        byte *object = (byte *)((s_render_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+        byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
         if (force) *cached = false;
         long model_index = *(long *)(definition + 0x38);
         if (model_index != NONE)
         {
-            byte *model = g_4e3b44[model_index & 0xffff].bytes;
+            byte *model = g_tag_instances[model_index & 0xffff].bytes;
             result = object_get_render_model_count(object_index, *cached);
             if (result > 0)
             {
@@ -68,7 +68,7 @@ short object_render_batch_setup(byte *output, long object_index, real distance, 
                     long geometry = *(long *)(model + 4);
                     if (geometry != NONE)
                     {
-                        byte *geometry_definition = g_4e3b44[geometry & 0xffff].bytes;
+                        byte *geometry_definition = g_tag_instances[geometry & 0xffff].bytes;
                         if (*(long *)(geometry_definition + 0x74) > 0)
                         {
                             byte *blocks = *(byte **)(geometry_definition + 0x78);
@@ -81,15 +81,15 @@ short object_render_batch_setup(byte *output, long object_index, real distance, 
                 if (!*cached)
                 {
                     bool fixed_level = TEST_FIELD_BIT(((s_object_detail_flags const *)(object + 4))->flag19);
-                    byte *object_definition = g_4e3b44[*(long *)object & 0xffff].bytes;
-                    byte *level_definition = g_4e3b44[*(long *)(object_definition + 0x38) & 0xffff].bytes;
-                    if (g_4ba019) distance *= 0.3f;
+                    byte *object_definition = g_tag_instances[*(long *)object & 0xffff].bytes;
+                    byte *level_definition = g_tag_instances[*(long *)(object_definition + 0x38) & 0xffff].bytes;
+                    if (g_render_view_storage.field_279) distance *= 0.3f;
                     if (!fixed_level)
                     {
                         if (TEST_FIELD_BIT(((s_object_distance_flags const *)(object + 0x10a))->flag2)) distance *= 1.7f;
                         real fraction;
                         *level = (signed char)object_choose_detail_level(object_index, distance, (real const *)(level_definition + 0x28), &fraction);
-                        long maximum = (*(dword *)(output + 0x16c) & 0x40) ? 4 : g_4ba01c;
+                        long maximum = (*(dword *)(output + 0x16c) & 0x40) ? 4 : g_render_object_detail_level_limit;
                         *level = (signed char)PIN(*level, 0, maximum);
                     }
                     else
@@ -101,17 +101,17 @@ short object_render_batch_setup(byte *output, long object_index, real distance, 
                     if (*(dword *)(model + 0x9c) & 1)
                     {
                         *(dword *)(output + 0x16c) |= 6;
-                        *(long *)(output + 0x174) = *(long *)(g_485a80 + 0xd0);
+                        *(long *)(output + 0x174) = *(long *)(g_render_globals_definition + 0xd0);
                         *(real *)(output + 0x184) = 0.99f;
                         transparent = true;
                     }
                     else
                     {
-                        byte *current_object = (byte *)((s_render_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+                        byte *current_object = (byte *)((s_render_object_header *)g_object_headers->data)[object_index & 0xffff].object;
                         if (((1 << current_object[0xaa]) & 3) && *(real *)(current_object + 0x2b0) > 0.0f)
                         {
                             *(dword *)(output + 0x16c) |= 2;
-                            *(long *)(output + 0x174) = *(long *)(g_485a80 + 0xd0);
+                            *(long *)(output + 0x174) = *(long *)(g_render_globals_definition + 0xd0);
                             *(real *)(output + 0x184) = *(real *)(current_object + 0x2b0);
                             transparent = true;
                         }

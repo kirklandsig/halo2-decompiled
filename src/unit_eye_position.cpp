@@ -69,7 +69,7 @@ struct s_unit_eye_definition
 	real crouching_height;
 };
 
-/* an entry of g_51e9b8 (0xa0 bytes) */
+/* an entry of g_havok_components (0xa0 bytes) */
 struct s_unit_eye_attachment
 {
 	byte unknown00[0x18];
@@ -93,8 +93,8 @@ struct s_unit_eye_attachment
 	byte unknown78[0xa0 - 0x78];
 };
 
-#define EYE_OBJECT(index) (((s_unit_eye_object_header *)g_4e0300->data)[(index) & 0xffff].object)
-#define EYE_DEFINITION(index) ((s_unit_eye_definition *)g_4e3b44[(index) & 0xffff].bytes)
+#define EYE_OBJECT(index) (((s_unit_eye_object_header *)g_object_headers->data)[(index) & 0xffff].object)
+#define EYE_DEFINITION(index) ((s_unit_eye_definition *)g_tag_instances[(index) & 0xffff].bytes)
 
 point3f *object_get_world_position(long object_index, point3f *result);
 vector3f *vector3f_get_up_for_forward(vector3f const *v, vector3f *out);
@@ -149,7 +149,7 @@ point3f *object_get_center_of_mass(long object_index, point3f *result)
 	attachment_index = (*root_reference)->attachment_index;
 	if (attachment_index != NONE)
 	{
-		s_unit_eye_attachment *attachment = &((s_unit_eye_attachment *)g_51e9b8->data)[attachment_index & 0xffff];
+		s_unit_eye_attachment *attachment = &((s_unit_eye_attachment *)g_havok_components->data)[attachment_index & 0xffff];
 		long element_index = attachment_element_index_b9ef0(attachment);
 
 		if (element_index != NONE)
@@ -170,7 +170,7 @@ extern "C" void _ReadWriteBarrier(void);
 // @retail 0xcafc0
 void unit_get_eye_position(long unit_index, point3f *position)
 {
-	s_unit_eye_object_header *objects = (s_unit_eye_object_header *)g_4e0300->data;
+	s_unit_eye_object_header *objects = (s_unit_eye_object_header *)g_object_headers->data;
 	s_unit_eye_object *unit = objects[unit_index & 0xffff].object;
 	s_unit_eye_definition *definition = EYE_DEFINITION(objects[unit_index & 0xffff].object->definition_index);
 
@@ -201,7 +201,7 @@ void unit_get_eye_position(long unit_index, point3f *position)
 		offset.i = origin.x - position->x;
 		offset.j = origin.y - position->y;
 		offset.k = origin.z - position->z;
-		if (vector3f_normalize_get_length(&offset) > g_45dbd8)
+		if (vector3f_normalize_get_length(&offset) > g_math_real_zero)
 		{
 			point3f point;
 

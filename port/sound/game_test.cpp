@@ -16,7 +16,7 @@ struct s_looping_impulse_parameters {
 };
 struct s_sound_wma_codec_view;
 class c_wma_codec;
-extern c_wma_codec g_47f0d0;
+extern c_wma_codec g_sound_stream_wma_codec;
 bool sound_driver_initialize(const s_sound_driver_counts *);
 void sound_driver_dispose();
 void sound_driver_begin_frame();
@@ -27,13 +27,13 @@ void sound_wma_allocate_packets(s_sound_wma_codec_view *codec);
 void sound_driver_apply_effect_blocks(dword size, const dword *data);
 
 /* Storage normally installed by the surrounding game's startup. */
-s_pool_storage g_pool_storage;
-s_bink_sound_settings *g_51ebe4;
-void *g_510c3c;
-bool g_510c40;
-s_physical_memory_globals g_global_f9ae07;
+s_pool_storage g_game_state_block;
+s_bink_sound_settings *g_sound_driver_globals;
+void *g_sound_driver_static_block;
+bool g_sound_driver_static_block_used;
+s_physical_memory_globals g_physical_memory_stages;
 static vector3f forward = {{1, 0, 0}}, up = {{0, 0, 1}};
-vector3f *g_4687a8 = &forward, *g_4687b0 = &up;
+vector3f *g_real_math_forward3d = &forward, *g_real_math_up3d = &up;
 static byte pool[0x10000];
 static byte cached_samples[3 * 4096];
 static s_sound_cache_entry entries[3];
@@ -58,9 +58,9 @@ static void cache_setup()
     page_pool.data = (byte *)pages;
     cache.pages = &page_pool;
     cache.page_shift = 12;
-    g_502104 = &entry_pool;
-    g_502108 = (dword)cached_samples;
-    g_50210c = &cache;
+    g_sound_cache_entries = &entry_pool;
+    g_sound_cache_memory = (dword)cached_samples;
+    g_sound_cache_allocator = &cache;
     for (long i = 0; i < 3; ++i) {
         pages[i].offset = i;
         entries[i].loaded = 1;
@@ -231,9 +231,9 @@ static void decoded_stream(s_sound_stream *channel)
 {
     const long base = 0x61000, bytes = 2 * 0x10000;
     XPhysicalAlloc(bytes, base, 0, PAGE_READWRITE);
-    g_global_f9ae07.field_c_6[0] = base;
-    g_global_f9ae07.field_20[0] = base + bytes;
-    sound_wma_allocate_packets((s_sound_wma_codec_view *)&g_47f0d0);
+    g_physical_memory_stages.field_c_6[0] = base;
+    g_physical_memory_stages.field_20[0] = base + bytes;
+    sound_wma_allocate_packets((s_sound_wma_codec_view *)&g_sound_stream_wma_codec);
     byte *decoded = (byte *)(base | 0x80000000ul);
     memset(decoded, 0x7f, bytes);
     s_sound_chunk chunk = {0, 31, 2};
@@ -250,24 +250,24 @@ static void decoded_stream(s_sound_stream *channel)
 int main(int argc, char **)
 {
     test_real_clock();
-    g_pool_storage.base = (dword)pool;
+    g_game_state_block.base = (dword)pool;
     cache_setup();
     s_sound_driver_counts counts = {{40, 41, 1}, {36, 0, 36, 0, 1, 0}, 51};
     bool started = sound_driver_initialize(&counts);
-    CHECK(test.driver, started && g_51ebe4);
+    CHECK(test.driver, started && g_sound_driver_globals);
     if (!started) return finish();
     s_sound_driver_globals *driver = SOUND_DRIVER_GLOBALS;
     CHECK(test.driver, driver->unknown0000 && !driver->surround && driver->channel_count == 82 &&
           driver->unknown0008 == 51 && driver->voice_count == 52 && test_stream_count() == 82);
-    CHECK(test.driver, g_510c90 && g_510c90->description->dwEffectCount == 15 && driver->effects &&
-          test_buffer_count() == 68 && g_pool_storage.size < (long)sizeof(pool));
+    CHECK(test.driver, g_sound_effects_image && g_sound_effects_image->description->dwEffectCount == 15 && driver->effects &&
+          test_buffer_count() == 68 && g_game_state_block.size < (long)sizeof(pool));
     CHECK(IDirectSound_CreateSoundStream, test_stream_flags(driver->channels[0].stream) == 0x20000000);
     DWORD block[] = {0, 1ul << 4, 0, 0x00040020, 0x31570246};
     sound_driver_apply_effect_blocks(sizeof(block), block);
     DWORD readback;
     IDirectSound_GetEffectData(driver->direct_sound, 4, 0x20, &readback, 4);
     CHECK(test.effects, readback == block[4] &&
-          *(DWORD *)((byte *)g_510c90->description->aEffectMaps[4].lpvStateSegment + 0x20) == readback);
+          *(DWORD *)((byte *)g_sound_effects_image->description->aEffectMaps[4].lpvStateSegment + 0x20) == readback);
     impulse_playback(driver, argc > 1);
     cached_stream(&driver->channels[0]);
     decoded_stream(&driver->channels[81]);

@@ -21,14 +21,14 @@ struct s_object_hdr
 	short value104;
 };
 
-/* the entries of the object header array (((s_object_header *)g_4e0300->data)) */
+/* the entries of the object header array (((s_object_header *)g_object_headers->data)) */
 struct s_object_header
 {
 	byte unknown00[8];
 	s_object_hdr *object;
 };
 
-/* the tag flags (g_4e3b44's flags pointer); only the bit tested here (108fd0
+/* the tag flags (g_tag_instances's flags pointer); only the bit tested here (108fd0
    has the fuller view) */
 struct s_tag_flags
 {
@@ -36,22 +36,22 @@ struct s_tag_flags
 	unsigned char flag0 : 1;
 };
 
-extern real const g_43f17c, g_45dddc;
+extern real const g_real_math_two_pi, g_math_real_pi;
 
 // retail sets this at start-up (0x376cb0) from the constant at 0x43f17c
-real g_547634 = g_43f17c;
+real g_angle_wrap_period = g_real_math_two_pi;
 // retail sets this at start-up (0x376c90) from the constant at 0x45dddc
-real g_547638 = g_45dddc;
+real g_angle_wrap_limit = g_math_real_pi;
 
 // Finds the structure's stored lighting entry for an object by its placement identifier, or -1.
 // @retail 0xbfd20
 void object_match_baked_lighting(long object_index)
 {
-	s_object_header *headers = (s_object_header *)g_4e0300->data;
-	s_match_globals *globals = g_4e0348;
+	s_object_header *headers = (s_object_header *)g_object_headers->data;
+	s_match_globals *globals = g_loaded_level_section;
 	long header_index = object_index & 0xffff;
 	s_object_hdr *object = headers[header_index].object;
-	if (TEST_FIELD_BIT(g_4e3b44[(object->tag_index & 0xffff)].flags->flag0))
+	if (TEST_FIELD_BIT(g_tag_instances[(object->tag_index & 0xffff)].flags->flag0))
 	{
 		for (long i = 0; i < globals->count; i++)
 		{
@@ -159,10 +159,10 @@ bool s_bit_vector::is_empty() const
 inline real angle_subtract_wrapped(real a, real b)
 {
 	real d = a - b;
-	if (d >= g_547638)
-		d -= g_547634;
-	if (-g_547638 >= d)
-		d = g_547634 + d;
+	if (d >= g_angle_wrap_limit)
+		d -= g_angle_wrap_period;
+	if (-g_angle_wrap_limit >= d)
+		d = g_angle_wrap_period + d;
 	return d;
 }
 
@@ -173,7 +173,7 @@ bool object_is_settling_after_creation(long object_index)
 	bool result = false;
 	if (object_index != NONE)
 	{
-		if (((s_object_header *)g_4e0300->data)[object_index & 0xffff].object->awake_count > 0)
+		if (((s_object_header *)g_object_headers->data)[object_index & 0xffff].object->awake_count > 0)
 			result = true;
 	}
 	return result;
@@ -182,7 +182,7 @@ bool object_is_settling_after_creation(long object_index)
 static __forceinline void object_short_set_ab(long object_index, short value)
 {
     long clamped = value;
-    s_record_pool *objects = g_4e0300;
+    s_record_pool *objects = g_object_headers;
     s_object_hdr *object = ((s_object_header *)objects->data)[object_index & 0xffff].object;
     if (clamped < 0) clamped = 0;
     else if (clamped > 0x7ffe) clamped = 0x7ffe;
@@ -193,7 +193,7 @@ static __forceinline void object_short_set_ab(long object_index, short value)
 // @retail 0xbf830
 void object_set_shield_vitality(long object_index, real shield, short value)
 {
-    s_record_pool *objects = g_4e0300;
+    s_record_pool *objects = g_object_headers;
     ((s_object_header *)objects->data)[object_index & 0xffff].object->shield = shield;
     object_short_set_ab(object_index, value);
 }
@@ -238,15 +238,15 @@ struct s_render_blocks_ab
 bool object_get_lightmap_models(long object_index, long *render_index, long *animation_index)
 {
     bool result = false;
-    s_object_hdr *object = ((s_object_header *)g_4e0300->data)[object_index & 0xffff].object;
-    s_object_model_definition_ab *definition = (s_object_model_definition_ab *)g_4e3b44[object->tag_index & 0xffff].bytes;
+    s_object_hdr *object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+    s_object_model_definition_ab *definition = (s_object_model_definition_ab *)g_tag_instances[object->tag_index & 0xffff].bytes;
     if (definition->model_index != NONE)
     {
-        s_model_pair_ab *model = (s_model_pair_ab *)g_4e3b44[definition->model_index & 0xffff].bytes;
+        s_model_pair_ab *model = (s_model_pair_ab *)g_tag_instances[definition->model_index & 0xffff].bytes;
         long render = model->render_index;
         if (render != NONE && model->animation_index != NONE)
         {
-            s_render_blocks_ab *data = (s_render_blocks_ab *)g_4e3b44[render & 0xffff].bytes;
+            s_render_blocks_ab *data = (s_render_blocks_ab *)g_tag_instances[render & 0xffff].bytes;
             result = data->count_a > 0 && data->count_b > 0;
             *render_index = render;
             *animation_index = model->animation_index;

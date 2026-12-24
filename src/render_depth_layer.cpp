@@ -19,10 +19,10 @@ struct s_cache_record_state
     byte unknown12[2];
 };
 
-extern s_cache_record_state g_4b6280;
-extern real g_485adc, g_485ae0;
-extern long g_4858b8;
-extern bool g_485a74;
+extern s_cache_record_state g_transparent_queue;
+extern real g_render_near_depth, g_render_far_depth;
+extern long g_render_main_target_index;
+extern bool g_bloom_mask_drawn;
 
 void surface_select_with_viewport(short index, short element, bool use_depth);
 void render_target_clear_full_screen(void);
@@ -37,31 +37,31 @@ real g_4b893c;
 // @retail 0x13450
 bool depth_range_apply_parameters(s_render_depth_layer const *parameters)
 {
-    g_4850c4 = *parameters;
-    g_485a74 = false;
-    depth_value_store(&g_485adc, (1.0f / g_485ad4.hi) * g_485ad4.lo * 16777215.0f);
-    depth_value_store(&g_485ae0, (1.0f / g_485ad4.hi) * g_485ad4.hi * 16777215.0f);
+    g_render_current_depth_layer = *parameters;
+    g_bloom_mask_drawn = false;
+    depth_value_store(&g_render_near_depth, (1.0f / g_render_clip_distances.hi) * g_render_clip_distances.lo * 16777215.0f);
+    depth_value_store(&g_render_far_depth, (1.0f / g_render_clip_distances.hi) * g_render_clip_distances.hi * 16777215.0f);
     if (parameters->mode == 1 || parameters->mode == 2)
     {
         if (parameters->mode == 1)
         {
-            depth_value_store(&g_485adc, parameters->distance * (1.0f / g_485ad4.hi) * 16777215.0f);
+            depth_value_store(&g_render_near_depth, parameters->distance * (1.0f / g_render_clip_distances.hi) * 16777215.0f);
         }
         else if (parameters->mode == 2)
         {
-            depth_value_store(&g_485ae0, parameters->distance * (1.0f / g_485ad4.hi) * 16777215.0f);
-            g_4858b8 = 18;
+            depth_value_store(&g_render_far_depth, parameters->distance * (1.0f / g_render_clip_distances.hi) * 16777215.0f);
+            g_render_main_target_index = 18;
             surface_select_with_viewport(18, 0, true);
-            if (g_485607 && !g_4858b8) render_target_clear_full_screen();
+            if (g_frame_storage.scaled && !g_render_main_target_index) render_target_clear_full_screen();
             D3DDevice_Clear(0, 0, 0xf3, 0, 1.0f, 0);
         }
     }
-    D3DDevice_SetDepthClipPlanes(g_485adc, g_485ae0, D3DSDCP_SET_VERTEXPROGRAM_PLANES);
+    D3DDevice_SetDepthClipPlanes(g_render_near_depth, g_render_far_depth, D3DSDCP_SET_VERTEXPROGRAM_PLANES);
     device_state_write_cached(D3DRS_DEPTHCLIPCONTROL, 0);
-    g_4b6280.count = 0;
-    g_4b6280.unknown04 = 0;
-    g_4b6280.unknown10 = true;
-    g_4b6280.available = true;
+    g_transparent_queue.count = 0;
+    g_transparent_queue.unknown04 = 0;
+    g_transparent_queue.unknown10 = true;
+    g_transparent_queue.available = true;
     g_4b893c = 0.0f;
     return true;
 }

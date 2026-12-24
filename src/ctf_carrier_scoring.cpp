@@ -43,44 +43,44 @@ void c_game_engine_markers::v37(long player_index)
 {
 	s_event event;
 	point3f position;
-	s_record_pool *objects = g_4e0300;
-	if (g_4e6948->mode == 4 || !game_engine_is_round_active())
+	s_record_pool *objects = g_object_headers;
+	if (g_current_game_options->mode == 4 || !game_engine_is_round_active())
 		return;
-	byte *player = g_4e8c24->data + (player_index & 0xffff) * 0x21c;
+	byte *player = g_player_records->data + (player_index & 0xffff) * 0x21c;
 	long unit_index = *(long *)(player + 0x2c);
 	if (unit_index == NONE)
 		return;
-	byte *unit = *(byte **)(g_4e0300->data + (unit_index & 0xffff) * 12 + 8);
+	byte *unit = *(byte **)(g_object_headers->data + (unit_index & 0xffff) * 12 + 8);
 	long weapon_index = unit_inventory_weapon_index(unit_index, *(signed char *)(unit + 0x212));
 	if (*(short *)(unit + 0x1fc) != NONE || weapon_index == NONE || (short)weapon_index == NONE ||
-		weapon_get_special_kind(weapon_index) != 1 || *((byte *)g_4e6948 + 0x1128))
+		weapon_get_special_kind(weapon_index) != 1 || *((byte *)g_current_game_options + 0x1128))
 		return;
 	byte *weapon = *(byte **)(objects->data + (weapon_index & 0xffff) * 12 + 8);
 	long slot = *(short *)(weapon + 0x17e);
 	if (slot == NONE)
 		return;
-	if (!g_55e4d0[g_4e9ae8->engine_index]->p35(player_index, 1) && !game_is_distributed_client())
+	if (!g_game_engine_table[g_multiplayer_match_state->engine_index]->p35(player_index, 1) && !game_is_distributed_client())
 		player_weaken_camouflage(player_index);
-	if (g_4e6948->mode_180 == 9 && !(g_51ec80->flags[slot] & 8))
+	if (g_current_game_options->mode_180 == 9 && !(g_ctf_objective_table->flags[slot] & 8))
 	{
 		signed char team = *(signed char *)(player + 0xc0);
 		if (team == NONE)
 			return;
 		if (assault_is_in_arming_zone(team, *(long *)(player + 0x2c)))
 		{
-			if (g_51ec80->e[slot] == NONE)
+			if (g_ctf_objective_table->e[slot] == NONE)
 			{
 				game_engine_event_initialize_inline(&event, 10, 14);
 				game_engine_event_set_cause_player(player_index, &event);
 				game_engine_event_send(&event);
 			}
-			long limit = (short)*(short *)((byte *)g_4e6948 + 0x244) * g_510c54->field_2_3;
-			long ticks = MIN(g_51ec80->e[slot] + 1, limit);
-			g_51ec80->e[slot] = (short)ticks;
+			long limit = (short)*(short *)((byte *)g_current_game_options + 0x244) * g_game_time_globals->field_2_3;
+			long ticks = MIN(g_ctf_objective_table->e[slot] + 1, limit);
+			g_ctf_objective_table->e[slot] = (short)ticks;
 			if ((short)ticks == limit)
 			{
-				byte_flags_set(&g_51ec80->flags[slot], 3, true);
-				byte_flags_set(&g_51ec80->flags[slot], 0, true);
+				byte_flags_set(&g_ctf_objective_table->flags[slot], 3, true);
+				byte_flags_set(&g_ctf_objective_table->flags[slot], 0, true);
 				game_engine_event_initialize_inline(&event, 10, 15);
 				game_engine_event_set_cause_player(player_index, &event);
 				game_engine_event_send(&event);
@@ -88,7 +88,7 @@ void c_game_engine_markers::v37(long player_index)
 			}
 		}
 		else
-			g_51ec80->e[slot] = (short)MAX(g_51ec80->e[slot] - 3, NONE);
+			g_ctf_objective_table->e[slot] = (short)MAX(g_ctf_objective_table->e[slot] - 3, NONE);
 		game_engine_globals_mark_changed(0x100);
 		return;
 	}
@@ -98,16 +98,16 @@ void c_game_engine_markers::v37(long player_index)
 	if (marker == NONE)
 		return;
 	bool allowed = true;
-	if ((g_4e6948->flags22c & 8) && *(long *)((byte *)g_4e6948 + 0x240) != 1 && *(long *)((byte *)g_4e6948 + 0x240) != 2 && g_4e6948->mode_180 != 9)
+	if ((g_current_game_options->flags22c & 8) && *(long *)((byte *)g_current_game_options + 0x240) != 1 && *(long *)((byte *)g_current_game_options + 0x240) != 2 && g_current_game_options->mode_180 != 9)
 	{
 		signed char team = *(signed char *)(player + 0xc0);
-		allowed = game_engine_find_team_entry(team) ? ctf_flag_is_home(g_51ec80, team) : false;
+		allowed = game_engine_find_team_entry(team) ? ctf_flag_is_home(g_ctf_objective_table, team) : false;
 	}
 	if (allowed)
 	{
 		if (game_decides_own_outcomes())
 		{
-			if (g_4e6948->mode_180 == 9)
+			if (g_current_game_options->mode_180 == 9)
 				assault_plant_bomb(marker, weapon_index, player_index);
 			else
 			{

@@ -5,7 +5,7 @@
 #include <string.h>
 // @flags /O2 /arch:SSE /Gr
 
-extern dword g_4e6494;
+extern dword g_geometry_cache_memory;
 
 struct s_node_matrix
 {
@@ -89,7 +89,7 @@ PRIVATE __forceinline void node_matrices_build(long arg_1, transform4x3f const *
 		{
 			byte *local_17 = local_2->field_28 + local_16 * 0x5c;
 			byte *local_18 = NULL;
-			if (!g_4e6494 || geometry_cache_block_acquire((s_geometry_block_info *)(local_17 + 0x38), 0))
+			if (!g_geometry_cache_memory || geometry_cache_block_acquire((s_geometry_block_info *)(local_17 + 0x38), 0))
 				local_18 = *(byte **)(local_17 + 0x34);
 			if (*(long *)(local_18 + 0x64) > 0)
 			{
@@ -119,7 +119,7 @@ PRIVATE __forceinline void node_matrices_build(long arg_1, transform4x3f const *
 // @retail 0x137800
 void render_model_build_matrix_set(long arg_2, long arg_1, transform4x3f const *arg_3, byte const *arg_4, long arg_5, bool arg_6, s_render_model_matrix_set *arg_7)
 {
-	s_render_model_matrix_view *local_2 = (s_render_model_matrix_view *)g_4e3b44[arg_1 & 0xffff].bytes;
+	s_render_model_matrix_view *local_2 = (s_render_model_matrix_view *)g_tag_instances[arg_1 & 0xffff].bytes;
 	long local_3 = local_2->field_3c[arg_5];
 	if (!arg_6 && arg_2 != NONE)
 		arg_3 = object_nodes_complete_for_rendering(arg_2, arg_4, arg_3);

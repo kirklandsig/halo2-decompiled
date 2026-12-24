@@ -7,9 +7,7 @@
 // @flags /O2 /arch:SSE /Gr
 
 /* Sends a game engine event to the clients (as a simulation event of type 7,
-   with the player indices made absolute). Decompiled by lane O because the
-   engines (ctf_assault.cpp, juggernaut.cpp, game_engine_event_responses.cpp) pass the
-   event in a register. */
+   with the player indices made absolute). */
 
 void __stdcall simulation_event_send_excluding_player(long a, long type, long b, long c, long size, void const *data, long d);
 
@@ -29,7 +27,7 @@ PRIVATE inline bool event_mode_sends(long mode)
 // @retail 0xa7c50
 void simulation_event_send_game_engine(s_event *event)
 {
-	long mode = g_4e6948->mode;
+	long mode = g_current_game_options->mode;
 
 	if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
 	{
@@ -41,7 +39,7 @@ void simulation_event_send_game_engine(s_event *event)
 			copy.cause_player_index &= 0xffff;
 		if (copy.effect_player_index != NONE)
 			copy.effect_player_index &= 0xffff;
-		simulation_event_send_excluding_player(NONE, 7, 0, 0, sizeof(copy), &copy, g_4cedf0);
+		simulation_event_send_excluding_player(NONE, 7, 0, 0, sizeof(copy), &copy, g_simulation_event_game_engine_timeout);
 	}
 }
 
@@ -52,23 +50,23 @@ long breakable_surface_get_group_entity(long a, long b);
 // @retail 0xa7810
 void __stdcall game_engine_globals_mark_changed(dword mask)
 {
-	if (g_55e4d0[g_4e9ae8->engine_index] && g_4e9ae8->value24 != NONE)
-		simulation_entity_mark_changed(g_4e9ae8->value24, mask);
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->value24 != NONE)
+		simulation_entity_mark_changed(g_multiplayer_match_state->value24, mask);
 }
 
 // Marks parts of the game engine state of a player as changed, so that the host sends them.
 // @retail 0xa7840
 void __stdcall game_engine_player_mark_changed(short index, dword mask)
 {
-	if (g_55e4d0[g_4e9ae8->engine_index] && g_4e9ae8->slots[index] != NONE)
-		simulation_entity_mark_changed(g_4e9ae8->slots[index], mask);
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->slots[index] != NONE)
+		simulation_entity_mark_changed(g_multiplayer_match_state->slots[index], mask);
 }
 
 // Marks the group of a breakable surface as changed, so that the host sends which surfaces are left.
 // @retail 0xa8ee0
 void breakable_surface_mark_changed(long a, long b)
 {
-	long mode = g_4e6948->mode;
+	long mode = g_current_game_options->mode;
 	if (mode >= 4 && mode <= 5 && mode != 4)
 	{
 		long identifier = breakable_surface_get_group_entity(a, b);
@@ -92,7 +90,7 @@ void simulation_event_request_vehicle_flip(long first, long second)
     {
         objects[0] = second;
         objects[1] = first;
-        simulation_event_send_excluding_player(NONE, 0x13, 2, (long)objects, 0, 0, g_4ceee0);
+        simulation_event_send_excluding_player(NONE, 0x13, 2, (long)objects, 0, 0, g_simulation_event_vehicle_flip_timeout);
     }
 }
 
@@ -105,7 +103,7 @@ void simulation_event_request_device_touch(long first, long second)
     {
         objects[0] = second;
         objects[1] = first;
-        simulation_event_send_excluding_player(NONE, 0x15, 2, (long)objects, 0, 0, g_4cef08);
+        simulation_event_send_excluding_player(NONE, 0x15, 2, (long)objects, 0, 0, g_simulation_event_device_touch_timeout);
     }
 }
 
@@ -123,7 +121,7 @@ void simulation_event_request_player_boot(long first, long second)
     s_player_pair_event_data data;
     data.first = first & 0xffff;
     data.second = second & 0xffff;
-    simulation_event_send_excluding_player(NONE, 0x19, 0, 0, sizeof(data), &data, g_4cef58);
+    simulation_event_send_excluding_player(NONE, 0x19, 0, 0, sizeof(data), &data, g_simulation_event_player_boot_timeout);
 }
 
 // Asks the host to let the unit of a local player enter a seat of a vehicle.
@@ -137,7 +135,7 @@ void simulation_event_request_vehicle_entry(long first, long second, short seat)
         objects[0] = first;
         objects[1] = second;
         data = seat;
-        simulation_event_send_excluding_player(NONE, 0x18, 2, (long)objects, sizeof(data), &data, g_4cef44);
+        simulation_event_send_excluding_player(NONE, 0x18, 2, (long)objects, sizeof(data), &data, g_simulation_event_vehicle_entry_timeout);
     }
 }
 
@@ -146,7 +144,7 @@ struct s_event_object_header
     byte unknown00[8];
     byte *object;
 };
-#define EVENT_OBJECT(index) (((s_event_object_header *)g_4e0300->data)[(index) & 0xffff].object)
+#define EVENT_OBJECT(index) (((s_event_object_header *)g_object_headers->data)[(index) & 0xffff].object)
 
 // Sends that a vehicle does a trick: from the host to the others, or from the client that drives it.
 // @retail 0xa9120
@@ -154,7 +152,7 @@ void __stdcall simulation_event_send_vehicle_trick(long index, long trick)
 {
     long player = NONE;
     bool send = true;
-    if (g_4e6948->mode != 4)
+    if (g_current_game_options->mode != 4)
         simulation_unit_get_controlling_player(index, 0, &player);
     else
     {
@@ -164,7 +162,7 @@ void __stdcall simulation_event_send_vehicle_trick(long index, long trick)
     if (send)
     {
         long data = trick;
-        simulation_event_send_excluding_player(player, 0x14, 1, (long)&index, sizeof(data), &data, g_4ceef4);
+        simulation_event_send_excluding_player(player, 0x14, 1, (long)&index, sizeof(data), &data, g_simulation_event_vehicle_trick_timeout);
     }
 }
 
@@ -181,7 +179,7 @@ void simulation_event_request_vehicle_exit(long index)
         seat = *(short *)(object + 0x1fc);
         objects[0] = index;
         objects[1] = parent;
-        simulation_event_send_excluding_player(NONE, 0xb, 2, (long)objects, sizeof(seat), &seat, g_4cee40);
+        simulation_event_send_excluding_player(NONE, 0xb, 2, (long)objects, sizeof(seat), &seat, g_simulation_event_vehicle_exit_timeout);
     }
 }
 
@@ -208,7 +206,7 @@ void simulation_event_send_teleporter_blocked(long index)
             s_player_event_data data;
             data.definition = NONE;
             data.type = 4;
-            simulation_event_send_to_player(player, 9, 1, (long)&object, sizeof(data), &data, g_4cee18);
+            simulation_event_send_to_player(player, 9, 1, (long)&object, sizeof(data), &data, g_simulation_event_pickup_timeout);
         }
     }
 }
@@ -226,7 +224,7 @@ void simulation_event_send_pickup_weapon(long index, long definition)
             s_player_event_data data;
             data.type = 0;
             data.definition = definition;
-            simulation_event_send_to_player(player, 9, 1, (long)&object, sizeof(data), &data, g_4cee18);
+            simulation_event_send_to_player(player, 9, 1, (long)&object, sizeof(data), &data, g_simulation_event_pickup_timeout);
         }
     }
 }
@@ -244,7 +242,7 @@ void simulation_event_send_pickup_grenade(long index, long definition)
             s_player_event_data data;
             data.type = 2;
             data.definition = definition;
-            simulation_event_send_to_player(player, 9, 1, (long)&object, sizeof(data), &data, g_4cee18);
+            simulation_event_send_to_player(player, 9, 1, (long)&object, sizeof(data), &data, g_simulation_event_pickup_timeout);
         }
     }
 }
@@ -262,7 +260,7 @@ void simulation_event_send_pickup_powerup(long index, long definition)
             s_player_event_data data;
             data.type = 3;
             data.definition = definition;
-            simulation_event_send_to_player(player, 9, 1, (long)&object, sizeof(data), &data, g_4cee18);
+            simulation_event_send_to_player(player, 9, 1, (long)&object, sizeof(data), &data, g_simulation_event_pickup_timeout);
         }
     }
 }
@@ -289,7 +287,7 @@ void simulation_event_request_weapon_pickup(long index, long target, short value
     if (simulation_unit_is_local_on_client(index, 1))
     {
         s_pair_message message(index, target, value);
-        simulation_event_send_excluding_player(NONE, 0x10, 2, (long)message.objects, sizeof(message.data), message.data, g_4ceea4);
+        simulation_event_send_excluding_player(NONE, 0x10, 2, (long)message.objects, sizeof(message.data), message.data, g_simulation_event_weapon_pickup_timeout);
     }
 }
 
@@ -305,7 +303,7 @@ struct s_region_event_data
 // @retail 0xa8360
 void simulation_event_send_section_damage(long index, long region, long permutation, long active)
 {
-    long mode = g_4e6948->mode;
+    long mode = g_current_game_options->mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode) && simulation_object_get_owned_entity(index) != NONE)
     {
         long object = index;
@@ -313,7 +311,7 @@ void simulation_event_send_section_damage(long index, long region, long permutat
         data.region = region;
         data.permutation = permutation;
         data.active = active;
-        simulation_event_send_excluding_player(NONE, 1, 1, (long)&object, sizeof(data), &data, g_4ced78);
+        simulation_event_send_excluding_player(NONE, 1, 1, (long)&object, sizeof(data), &data, g_simulation_event_section_damage_timeout);
     }
 }
 
@@ -321,7 +319,7 @@ void simulation_event_send_section_damage(long index, long region, long permutat
 // @retail 0xa8b10
 void simulation_event_send_vehicle_exit(long index)
 {
-    long mode = g_4e6948->mode;
+    long mode = g_current_game_options->mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
     {
         byte *object = EVENT_OBJECT(index);
@@ -333,7 +331,7 @@ void simulation_event_send_vehicle_exit(long index)
             objects[0] = index;
             objects[1] = parent;
             seat = *(short *)(object + 0x1fc);
-            simulation_event_send_excluding_player(NONE, 11, 2, (long)objects, sizeof(seat), &seat, g_4cee40);
+            simulation_event_send_excluding_player(NONE, 11, 2, (long)objects, sizeof(seat), &seat, g_simulation_event_vehicle_exit_timeout);
         }
     }
 }
@@ -342,7 +340,7 @@ void simulation_event_send_vehicle_exit(long index)
 // @retail 0xa8b90
 void __stdcall simulation_event_send_vehicle_board(long index)
 {
-    long mode = g_4e6948->mode;
+    long mode = g_current_game_options->mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
     {
         byte *object = EVENT_OBJECT(index);
@@ -354,7 +352,7 @@ void __stdcall simulation_event_send_vehicle_board(long index)
             objects[0] = index;
             objects[1] = parent;
             seat = *(short *)(object + 0x1fc);
-            simulation_event_send_excluding_player(NONE, 8, 2, (long)objects, sizeof(seat), &seat, g_4cee04);
+            simulation_event_send_excluding_player(NONE, 8, 2, (long)objects, sizeof(seat), &seat, g_simulation_event_vehicle_board_timeout);
         }
     }
 }
@@ -381,7 +379,7 @@ void simulation_event_request_grenade_release(long index, short value, point3f c
             data.value = value;
             data.origin = *origin;
             data.direction = *direction;
-            simulation_event_send_excluding_player(NONE, 0x16, 1, (long)&index, sizeof(data), &data, g_4cef1c);
+            simulation_event_send_excluding_player(NONE, 0x16, 1, (long)&index, sizeof(data), &data, g_simulation_event_grenade_release_timeout);
         }
     }
 }
@@ -411,7 +409,7 @@ void simulation_event_request_weapon_put_away(long index, short slot)
                 data.selected = *(signed char *)(unit + slot + 0x212);
                 data.definition = *(long *)EVENT_OBJECT(item);
                 data.slot = slot;
-                simulation_event_send_excluding_player(NONE, 17, 1, (long)&index, sizeof(data), &data, g_4ceeb8);
+                simulation_event_send_excluding_player(NONE, 17, 1, (long)&index, sizeof(data), &data, g_simulation_event_weapon_put_away_timeout);
             }
         }
     }
@@ -435,7 +433,7 @@ void simulation_event_request_weapon_drop(long index, short slot)
                 data.selected = *(signed char *)(unit + slot + 0x212);
                 data.definition = *(long *)EVENT_OBJECT(item);
                 data.slot = slot;
-                simulation_event_send_excluding_player(NONE, 18, 1, (long)&index, sizeof(data), &data, g_4ceecc);
+                simulation_event_send_excluding_player(NONE, 18, 1, (long)&index, sizeof(data), &data, g_simulation_event_weapon_drop_timeout);
             }
         }
     }
@@ -452,7 +450,7 @@ struct s_position_event_data
 // @retail 0xa8040
 void simulation_event_send_weapon_effect(long index, long value, point3f const *position)
 {
-    long mode = g_4e6948->mode;
+    long mode = g_current_game_options->mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode) &&
         *(long *)(EVENT_OBJECT(index) + 0xd4) != NONE && weapon_get_special_kind(index) == 1)
     {
@@ -460,7 +458,7 @@ void simulation_event_send_weapon_effect(long index, long value, point3f const *
         s_position_event_data data;
         data.position = *position;
         data.value = value;
-        simulation_event_send_excluding_player(NONE, 0xa, 1, (long)&object, sizeof(data), &data, g_4cee2c);
+        simulation_event_send_excluding_player(NONE, 0xa, 1, (long)&object, sizeof(data), &data, g_simulation_event_weapon_effect_timeout);
     }
 }
 
@@ -475,11 +473,11 @@ void simulation_event_send_pickup_ammunition(long index, long first_definition, 
         {
             long object = index;
             s_player_event_data data;
-            long type_mask = 1 << *(byte *)g_4e3b44[first_definition & 0xffff].bytes;
+            long type_mask = 1 << *(byte *)g_tag_instances[first_definition & 0xffff].bytes;
             data.definition = (type_mask & 4) ? first_definition : second_definition;
             data.count = count;
             data.type = 1;
-            simulation_event_send_to_player(player, 9, 1, (long)&object, sizeof(data), &data, g_4cee18);
+            simulation_event_send_to_player(player, 9, 1, (long)&object, sizeof(data), &data, g_simulation_event_pickup_timeout);
         }
     }
 }
@@ -487,7 +485,7 @@ void simulation_event_send_pickup_ammunition(long index, long first_definition, 
 PRIVATE __forceinline long event_player(long index)
 {
     long player = NONE;
-    long mode = g_4e6948->mode;
+    long mode = g_current_game_options->mode;
     if (mode >= 4 && mode <= 5)
     {
         byte *object = EVENT_OBJECT(index);
@@ -505,7 +503,7 @@ PRIVATE __forceinline long event_player(long index)
 // @retail 0xa8dd0
 void simulation_event_send_weapon_reload(long index)
 {
-    long mode = g_4e6948->mode;
+    long mode = g_current_game_options->mode;
     if (mode >= 4 && mode <= 5)
     {
         long player;
@@ -519,7 +517,7 @@ void simulation_event_send_weapon_reload(long index)
         }
         if (send)
         {
-            simulation_event_send_excluding_player(player, 0xd, 1, (long)&index, 0, 0, g_4cee68);
+            simulation_event_send_excluding_player(player, 0xd, 1, (long)&index, 0, 0, g_simulation_event_weapon_reload_timeout);
         }
     }
 }
@@ -533,7 +531,7 @@ struct s_short_event_data
 // @retail 0xa8cf0
 void __stdcall simulation_event_send_melee_start(long index, long target, long value)
 {
-    long mode = g_4e6948->mode;
+    long mode = g_current_game_options->mode;
     if (mode >= 4 && mode <= 5)
     {
         long player;
@@ -552,7 +550,7 @@ void __stdcall simulation_event_send_melee_start(long index, long target, long v
             objects[1] = target;
             data.value = (short)value;
             objects[0] = index;
-            simulation_event_send_excluding_player(player, 0xf, 2, (long)objects, sizeof(data), &data, g_4cee90);
+            simulation_event_send_excluding_player(player, 0xf, 2, (long)objects, sizeof(data), &data, g_simulation_event_melee_start_timeout);
         }
     }
 }
@@ -561,7 +559,7 @@ void __stdcall simulation_event_send_melee_start(long index, long target, long v
 // @retail 0xa8c10
 void __stdcall simulation_event_send_grenade_start(long index)
 {
-    long mode = g_4e6948->mode;
+    long mode = g_current_game_options->mode;
     if (mode >= 4 && mode <= 5)
     {
         byte *object = EVENT_OBJECT(index);
@@ -581,7 +579,7 @@ void __stdcall simulation_event_send_grenade_start(long index)
             {
                 s_short_event_data data;
                 data.value = *(signed char *)(object + 0x23c);
-                simulation_event_send_excluding_player(player, 0xe, 1, (long)&index, sizeof(data), &data, g_4cee7c);
+                simulation_event_send_excluding_player(player, 0xe, 1, (long)&index, sizeof(data), &data, g_simulation_event_grenade_start_timeout);
             }
         }
     }
@@ -604,7 +602,7 @@ void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *
 // @retail 0xa84e0
 void __stdcall simulation_event_send_projectile_effect(long index, short *material, vector3f const *vector, dword flags)
 {
-    long mode = g_4e6948->mode;
+    long mode = g_current_game_options->mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
     {
         byte *object = EVENT_OBJECT(index);
@@ -622,7 +620,7 @@ void __stdcall simulation_event_send_projectile_effect(long index, short *materi
                 data.material = *material;
                 data.vector = *vector;
             }
-            simulation_event_send_excluding_player(NONE, 4, 0, 0, sizeof(data), &data, g_4cedb4);
+            simulation_event_send_excluding_player(NONE, 4, 0, 0, sizeof(data), &data, g_simulation_event_projectile_effect_timeout);
         }
     }
 }
@@ -646,7 +644,7 @@ struct s_attachment_event_data
 // @retail 0xa83e0
 void simulation_event_send_projectile_attached(long index, long parent, point3f const *point, short node, vector3f const *reference)
 {
-    long mode = g_4e6948->mode;
+    long mode = g_current_game_options->mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
     {
         if (*(long *)(EVENT_OBJECT(index) + 0xd4) != NONE)
@@ -664,9 +662,9 @@ void simulation_event_send_projectile_attached(long index, long parent, point3f 
             {
                 data.reference = NONE;
                 data.region = NONE;
-                data.material = g_4686c4;
+                data.material = g_scenario_loaded_structure;
             }
-            simulation_event_send_excluding_player(NONE, 3, 2, (long)objects, sizeof(data), &data, g_4ceda0);
+            simulation_event_send_excluding_player(NONE, 3, 2, (long)objects, sizeof(data), &data, g_simulation_event_projectile_attached_timeout);
         }
     }
 }
@@ -689,7 +687,7 @@ struct s_effect_event_data
 // @retail 0xa87a0
 void simulation_event_send_surface_damage(long first, long second, long third, byte const *input)
 {
-    long mode = g_4e6948->mode;
+    long mode = g_current_game_options->mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
     {
         s_effect_event_data data;
@@ -701,14 +699,14 @@ void simulation_event_send_surface_damage(long first, long second, long third, b
         data.third = third;
         data.field30 = *(long *)input;
         vector3f const *direction = (vector3f const *)(input + 0x3c);
-        if (memcmp(direction, g_4687b0, sizeof(*direction)) && memcmp(direction, &zero, sizeof(*direction)))
+        if (memcmp(direction, g_real_math_up3d, sizeof(*direction)) && memcmp(direction, &zero, sizeof(*direction)))
             data.direction = *direction;
         else
             data.no_direction = true;
         data.position = *(point3f const *)(input + 0x30);
         data.field0c = *(long *)(input + 0x1c);
         data.field10 = *(long *)(input + 0x20);
-        simulation_event_send_excluding_player(NONE, 2, 0, 0, sizeof(data), &data, g_4ced8c);
+        simulation_event_send_excluding_player(NONE, 2, 0, 0, sizeof(data), &data, g_simulation_event_surface_damage_timeout);
     }
 }
 
@@ -772,15 +770,15 @@ struct s_unit_state_bit_view
 // @retail 0xa80f0
 void simulation_event_send_damage_aftermath(long index, s_damage_report const *report)
 {
-    long mode = g_4e6948->mode;
+    long mode = g_current_game_options->mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
     {
-        s_event_object_header *header = &((s_event_object_header *)g_4e0300->data)[index & 0xffff];
+        s_event_object_header *header = &((s_event_object_header *)g_object_headers->data)[index & 0xffff];
         byte *object = header->object;
         byte const *input = (byte const *)report;
         long definition_index = *(long const *)(input + 8);
-        byte *definition = g_4e3b44[*(long *)object & 0xffff].bytes;
-        byte *local_446d88 = g_4e3b44[definition_index & 0xffff].bytes;
+        byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
+        byte *local_446d88 = g_tag_instances[definition_index & 0xffff].bytes;
         long type = header->unknown00[3];
         long mask = 1 << type;
         long player = NONE;
@@ -816,7 +814,7 @@ void simulation_event_send_damage_aftermath(long index, s_damage_report const *r
                 data.field2c = *(short const *)(input + 0x3c);
                 data.field2e = *(short const *)(input + 0x40);
                 data.field34 = input[0];
-                simulation_event_send_excluding_player(NONE, 0, 2, (long)objects, sizeof(data), &data, g_4ced64);
+                simulation_event_send_excluding_player(NONE, 0, 2, (long)objects, sizeof(data), &data, g_simulation_event_damage_aftermath_timeout);
             }
         }
     }

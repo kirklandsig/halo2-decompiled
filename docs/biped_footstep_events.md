@@ -85,7 +85,7 @@ and runs an entry action from the table at `0x1e55b4`:
 | Mode | Entry action |
 | --- | --- |
 | 1 | `0x1f03e0` on the block |
-| 2 | clears the block's first dword and copies `*g_4687a4` after it |
+| 2 | clears the block's first dword and copies `*g_real_math_zero_vector3d` after it |
 | 3 | `biped_ragdoll_reset` (`src/biped_lunge_and_ragdoll.cpp`) |
 | 4, 5 | `character_physics_begin_animation_tracking` with the object's position, and true for mode 5 |
 | 6 | `0x1eb640` |
@@ -129,7 +129,7 @@ than 0.
 - `0xe5240` returns false unless the mode is 1, and otherwise jumps to
   `biped_is_airborne` (`0xe5269`), returning its result.
 - `0xe57e0` sets bit 0 of `flags_348` and sets `unknown399` to
-  `g_510c54->field_2_3` × 0.18, rounded by `fistp` (0.18 is `0x45df20`). Then
+  `g_game_time_globals->field_2_3` × 0.18, rounded by `fistp` (0.18 is `0x45df20`). Then
   it calls `object_set_physics_at_rest(biped, false)`. `biped_is_airborne` requires the same
   bit and `unknown399` at least that product, and `0xdd360` counts `unknown399`
   up each tick while the bit is set. So this meets both conditions at once,
@@ -204,7 +204,7 @@ transform M from `object_compute_world_transform`, then calls `s_animation_state
 `+0x12a`), with the position and velocity outputs. On success it transforms the
 position by M as a point and the velocity as a vector, each scaled only when
 M's scale is not 1.0. On failure the position is M's position and the velocity
-is `*g_4687a4`, the zero vector.
+is `*g_real_math_zero_vector3d`, the zero vector.
 
 `0xe5040` handles a biped's animation frame events, for `0xbf600`
 ([object core part 2](object_core_part_2.md)). It returns at once when the biped
@@ -238,9 +238,9 @@ it. The stack argument is 1 for entering and boarding and 0 for leaving.
    `+0x278` when leaving, and nothing happens unless it is above 0.
 3. The body is the rigid body that `havok_component_last_mapped_body` finds for the biped's
    `parent_node` (`+0x18`) in the vehicle's Havok component (`+0xb4`).
-4. The velocity change is `*g_4687bc` (0, 0, −1) × (definition `+0x274` of the
-   biped / the body's mass, at least 1) × `g_510c54->rate` ×
-   `g_51e9c4->unknown0` (gravity, as `src/bipeds.cpp:3087` uses it) × the
+4. The velocity change is `*g_real_math_down3d` (0, 0, −1) × (definition `+0x274` of the
+   biped / the body's mass, at least 1) × `g_game_time_globals->rate` ×
+   `g_physics_globals->unknown0` (gravity, as `src/bipeds.cpp:3087` uses it) × the
    factor. `havok_component_rigid_body_point_impulse_apply` applies it at the
    biped's position: multiplied by the mass, or, when the component's `flag1`
    is set, as a plain change of linear velocity.
@@ -249,7 +249,7 @@ it. The stack argument is 1 for entering and boarding and 0 for leaving.
 
 `0xe5470` is true when a player's unit and another unit could swap their
 current weapons (inferred). Lane Q's `0x1515e0` calls it with the player index
-(`g_4e8c24`, 0x21c bytes each, the unit at `+0x2c`) only when the two are not
+(`g_player_records`, 0x21c bytes each, the unit at `+0x2c`) only when the two are not
 enemies, and on true builds a target of kind 2 for `0x151320`.
 
 1. The other unit must have an actor (`+0x12c`), and both units must hold a
@@ -273,7 +273,7 @@ The threshold is 0.4 (`0x45dd30`) when |fallback · v| is below 0.5, else 0.3
 (`0x44ae90`). It writes the index (0 to 3) and the axis, each only when its
 pointer is not NULL. When v has no length it writes index 0 and the direction
 itself, flattened and normalized with `vector3f_normalize_or_default` when flat. When the
-bool is set, w is `*g_4687a4`, the zero vector, so index 2 would give a zero
+bool is set, w is `*g_real_math_zero_vector3d`, the zero vector, so index 2 would give a zero
 axis; neither caller sets it. The callers are lane Q's `0x150400` and the AI's
 `0x1f6090`, neither with source.
 
@@ -288,7 +288,7 @@ character tag at `+0x30c`.
 `0xe6830` runs a unit's actions for the bipeds' update `0xdd360` and the
 vehicles' `0xefde0`. For each of the 60 request types whose bit is set in the
 unit's `s_unit_actions` (at the offset in `+0x346`, `active` at `+4`), it calls
-the type's update from `g_4677c8` (`src/unit_request_dispatch.cpp`), when it has one,
+the type's update from `g_unit_request_definition_table` (`src/unit_request_dispatch.cpp`), when it has one,
 as `update(unit, type)`. A true result keeps the bit and makes the result true;
 a false result clears the bit. Types without an update keep their bit.
 

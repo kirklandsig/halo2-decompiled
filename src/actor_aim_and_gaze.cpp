@@ -134,7 +134,7 @@ struct s_actor_looking_view
 
 static inline s_actor_looking_view *actor_looking_get(long actor_index)
 {
-	return (s_actor_looking_view *)g_4f55f0->data + (actor_index & 0xffff);
+	return (s_actor_looking_view *)g_actors->data + (actor_index & 0xffff);
 }
 
 // Checks whether active aim selects the current target directly or through its prop reference.
@@ -177,7 +177,7 @@ bool actor_is_looking_at_target(long actor_index)
 PRIVATE void actor_reset_idle_directions(long actor_index)
 {
 	s_actor_looking_view *actor = actor_looking_get(actor_index);
-	real ticks = (real)g_510c54->field_2_3;
+	real ticks = (real)g_game_time_globals->field_2_3;
 	long rounded_ticks;
 	/* Retail rounds using the current x87 rounding mode. */
 	__asm
@@ -251,7 +251,7 @@ PRIVATE real actor_score_prop_interest(long actor_index, long prop_ref_index)
 		if (state->unknown5e)
 		{
 			short ticks = *(short *)((byte *)state + 0x5c);
-			interest = 7.f > (real)ticks * g_510c54->rate ? 1.8f : 0.4f;
+			interest = 7.f > (real)ticks * g_game_time_globals->rate ? 1.8f : 0.4f;
 		}
 		else
 			interest = prop_get(reference->prop_index)->unknown23 ? 2.f : 1.f;
@@ -333,7 +333,7 @@ struct s_actor_looking_object_header
 
 static inline s_actor_looking_object *actor_looking_object_get(long index)
 {
-	return ((s_actor_looking_object_header *)g_4e0300->data)[index & 0xffff].object;
+	return ((s_actor_looking_object_header *)g_object_headers->data)[index & 0xffff].object;
 }
 
 struct s_actor_looking_seat
@@ -374,7 +374,7 @@ PRIVATE bool actor_get_look_limits(long actor_index, real *looking_cosine, real 
 			if (unit->seat_index != NONE)
 			{
 				s_actor_looking_object *parent = actor_looking_object_get(unit->parent_index);
-				s_actor_looking_unit_definition *definition = (s_actor_looking_unit_definition *)g_4e3b44[parent->definition_index & 0xffff].bytes;
+				s_actor_looking_unit_definition *definition = (s_actor_looking_unit_definition *)g_tag_instances[parent->definition_index & 0xffff].bytes;
 				s_actor_looking_seat *seat = &definition->seats[unit->seat_index];
 				real yaw = 0.f - seat->minimum_yaw;
 				*aiming_cosine = (real)cos(yaw > seat->maximum_yaw ? yaw : seat->maximum_yaw);
@@ -400,7 +400,7 @@ PRIVATE bool actor_get_look_limits(long actor_index, real *looking_cosine, real 
 PRIVATE long actor_choose_idle_look_duration(long actor_index, bool alternate_range, bool extended)
 {
 	s_actor_looking_view *actor = actor_looking_get(actor_index);
-	long result = g_510c54->field_2_3 * 3;
+	long result = g_game_time_globals->field_2_3 * 3;
 	s_actor_looking_properties *properties = character_looking_settings_get(actor->character_definition_index);
 	if (properties)
 	{
@@ -435,8 +435,8 @@ PRIVATE long actor_choose_idle_look_duration(long actor_index, bool alternate_ra
 		}
 		/* Keep the sample and seconds-to-ticks product in x87 precision until
 		   retail's store to real immediately before integer rounding. */
-		real random = (real)random_next(&g_4e7408->unknown0) * (1.f / 65535.f);
-		real ticks = (lower + (upper - lower) * random) * g_510c54->field_2_3;
+		real random = (real)random_next(&g_random_seeds->unknown0) * (1.f / 65535.f);
+		real ticks = (lower + (upper - lower) * random) * g_game_time_globals->field_2_3;
 		long rounded;
 		__asm
 		{
@@ -495,22 +495,22 @@ PRIVATE bool actor_sample_clear_direction(point3f const *origin, vector3f const 
 	real yaw_lower, real yaw_upper, real pitch_lower, real pitch_upper, vector3f *direction)
 {
 	bool result = false;
-	vector3f best_direction = *g_4687a8;
+	vector3f best_direction = *g_real_math_forward3d;
 	real best_fraction = 0.f;
 	bool clear;
 	vector3f pitch_axis;
 	vector3f_assign(&pitch_axis, -forward->j, forward->i, 0.f);
 	if (actor_looking_normalize3d(&pitch_axis) == 0.f)
-		pitch_axis = *g_4687ac;
+		pitch_axis = *g_real_math_left3d;
 	for (short attempt = 0; attempt < 10; ++attempt)
 	{
 		clear = true;
-		dword *seed = &g_4e7408->unknown0;
+		dword *seed = &g_random_seeds->unknown0;
 		real yaw = random_real_between(seed, __FILE__, __LINE__, yaw_lower, yaw_upper);
 		real pitch = random_real_between(seed, __FILE__, __LINE__, pitch_lower, pitch_upper);
 		vector3f candidate = *forward;
 		rotate_vector_146320(&candidate, &pitch_axis, (real)sin(pitch), (real)cos(pitch));
-		rotate_vector_146320(&candidate, g_4687b0, (real)sin(yaw), (real)cos(yaw));
+		rotate_vector_146320(&candidate, g_real_math_up3d, (real)sin(yaw), (real)cos(yaw));
 		if (test_collision)
 		{
 			s_collision_trace_buffer collision;
@@ -651,7 +651,7 @@ PRIVATE bool actor_resolve_direction(long actor_index, s_actor_direction_specifi
 		goto done;
 
 	case 1:
-		reference = (s_prop_datum *)record_pool_lookup(g_502418, specification->index);
+		reference = (s_prop_datum *)record_pool_lookup(g_prop_references, specification->index);
 		if (!reference)
 			goto done;
 		state = prop_state_get_from_ref(reference);
@@ -818,11 +818,11 @@ PRIVATE bool actor_is_within_look_limits(long actor_index, bool aiming, s_actor_
 }
 
 /* Values assigned by retail startup initializers 378620, 378680, 3786a0. */
-real g_55e5bc, g_55e5c8, g_55e5cc;
+real g_actor_idle_look_pitch_limit, g_actor_idle_look_yaw_range, g_actor_idle_look_pitch_range;
 static bool const initialize_actor_look_limits =
-	(g_55e5bc = 0.17453292f,
-	 g_55e5c8 = 0.17453292f,
-	 g_55e5cc = 0.08726646f, true);
+	(g_actor_idle_look_pitch_limit = 0.17453292f,
+	 g_actor_idle_look_yaw_range = 0.17453292f,
+	 g_actor_idle_look_pitch_range = 0.08726646f, true);
 
 // Samples a clear direction within the allowed angles around facing or aim and falls back to forward.
 // @retail 0x297660
@@ -844,15 +844,15 @@ PRIVATE bool actor_choose_idle_direction(long actor_index, bool use_aiming_direc
 			base = actor->forward;
 			base.k = 0.f;
 			if (vector3f_normalize_get_length(&base) == 0.f)
-				base = *g_4687a8;
+				base = *g_real_math_forward3d;
 			real yaw = properties->aiming_yaw * scale;
 			yaw_upper = yaw;
 			yaw_lower = 0.f - yaw;
-			real minimum = 0.f - g_55e5bc;
+			real minimum = 0.f - g_actor_idle_look_pitch_limit;
 			real pitch = properties->aiming_pitch * scale;
 			real lower = 0.f - pitch;
 			pitch_lower = minimum > lower ? minimum : lower;
-			pitch_upper = g_55e5bc > pitch ? pitch : g_55e5bc;
+			pitch_upper = g_actor_idle_look_pitch_limit > pitch ? pitch : g_actor_idle_look_pitch_limit;
 		}
 		else
 		{
@@ -885,10 +885,10 @@ PRIVATE bool actor_choose_idle_direction(long actor_index, bool use_aiming_direc
 						real pitch = arccosine_clamped(cosine);
 						if (base.k < 0.f)
 							pitch = 0.f - pitch;
-						real yaw_minimum = yaw - g_55e5c8;
-						real yaw_maximum = yaw + g_55e5c8;
-						real pitch_minimum = pitch - g_55e5cc;
-						real pitch_maximum = pitch + g_55e5cc;
+						real yaw_minimum = yaw - g_actor_idle_look_yaw_range;
+						real yaw_maximum = yaw + g_actor_idle_look_yaw_range;
+						real pitch_minimum = pitch - g_actor_idle_look_pitch_range;
+						real pitch_maximum = pitch + g_actor_idle_look_pitch_range;
 						real yaw_limit = angles[0] * scale;
 						real negative_yaw_limit = 0.f - yaw_limit;
 						if (!(yaw_minimum > negative_yaw_limit))
@@ -937,7 +937,7 @@ PRIVATE bool actor_find_open_direction(long actor_index, s_actor_direction_speci
 {
 	bool result = false;
 	s_actor_looking_view *actor = actor_looking_get(actor_index);
-	s_actor_looking_structure_view *structure = (s_actor_looking_structure_view *)g_4e0348;
+	s_actor_looking_structure_view *structure = (s_actor_looking_structure_view *)g_loaded_level_section;
 	s_pathfinding_data *pathfinding = NULL;
 	if (structure->pathfinding_count > 0)
 		pathfinding = structure->pathfinding;
@@ -970,7 +970,7 @@ PRIVATE bool actor_find_open_direction(long actor_index, s_actor_direction_speci
 						directions[i] = *facing;
 						real fraction = 1.f;
 						real angle = (real)i * 0.785398185f;
-						rotate_vector_146320(&directions[i], g_4687b0, (real)sin(angle), (real)cos(angle));
+						rotate_vector_146320(&directions[i], g_real_math_up3d, (real)sin(angle), (real)cos(angle));
 						path_trace_sectors(actor->location.unknown10, NULL, &trace, pathfinding,
 							origin, NONE, &directions[i], 5.f, 0);
 						blocked = *(byte *)&trace.unknown00 != 0;
@@ -1021,8 +1021,8 @@ PRIVATE bool actor_update_idle_direction(long actor_index, bool looking, bool us
 	{
 		if (actor->idle_aiming_timer == 0 || !actor_is_within_look_limits(actor_index, use_character_bounds, ((s_actor_direction_specification *)&actor->idle_aiming_direction_type)))
 		{
-			if (use_character_bounds && (random_next(&g_4e7408->unknown0) & 0x8000) > 0 &&
-				actor->idle_looking_timer > g_510c54->field_2_3 &&
+			if (use_character_bounds && (random_next(&g_random_seeds->unknown0) & 0x8000) > 0 &&
+				actor->idle_looking_timer > g_game_time_globals->field_2_3 &&
 				actor_is_within_look_limits(actor_index, use_character_bounds, ((s_actor_direction_specification *)&actor->idle_looking_direction_type)))
 				*((s_actor_direction_specification *)&actor->idle_aiming_direction_type) = *((s_actor_direction_specification *)&actor->idle_looking_direction_type);
 			else

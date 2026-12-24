@@ -31,11 +31,11 @@ void player_slot_refresh_clan(long index);
 void player_slot_set_online_user(XONLINE_USER const *user, long index);
 void online_get_logon_users(XONLINE_USER *users);
 bool __stdcall dialog_callback_dashboard_online_menu(long controller_index);
-extern bool g_50944f;
+extern bool g_online_logon_message_waiting;
 bool __stdcall dialog_callback_sign_out_player(long controller_index);
 
 /* the online task screen's (not decompiled yet) */
-long g_475338 = NONE;
+long g_online_logon_qos_probe = NONE;
 
 /* whether two strings are equal */
 // @retail 0x24b5bc
@@ -158,7 +158,7 @@ void s_player_slot_profile::sign_in_live()
 		task = online_logon_add_user(player, &user);
 		if (task != NONE)
 		{
-			g_475338 = NONE;
+			g_online_logon_qos_probe = NONE;
 			online_task_screen_open(player, task, (long)player_slot_on_logon_update, 0, (long)this);
 		}
 		else
@@ -183,7 +183,7 @@ void s_player_slot_profile::sign_in_failed()
 // @retail 0x24b779
 void s_player_slot_profile::sign_out()
 {
-	if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_54e8e0)[player].live))
+	if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[player].live))
 	{
 		if (window_manager_channel_in_use(1))
 		{
@@ -205,7 +205,7 @@ void s_player_slot_profile::sign_out()
 			task = online_logon_remove_user(player);
 			if (task != NONE)
 			{
-				g_475338 = NONE;
+				g_online_logon_qos_probe = NONE;
 				online_task_screen_open(player, task, (long)player_slot_on_logon_update, 0, (long)this);
 			}
 			return;
@@ -277,10 +277,10 @@ void s_player_slot_profile::task_succeeded()
 		player_slot_set_online_user(&user, player);
 		player_slot_remember_gamertag(player, user.szGamertag);
 		player_slot_refresh_clan(player);
-		if (g_50944f)
+		if (g_online_logon_message_waiting)
 		{
 			dialog_choice_show(1, 0x28, 4, 1 << player, dialog_callback_dashboard_online_menu, 0, 0);
-			g_50944f = false;
+			g_online_logon_message_waiting = false;
 		}
 	}
 	else if (task_type == 2)
@@ -314,9 +314,9 @@ void s_player_slot_profile::show_task_text(c_online_task_screen *screen)
 bool online_logon_update_qos_probe(long task_index, bool *completion);
 void online_task_screen_finish(c_online_task_screen *screen);
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern dword g_54d5b8;
+extern dword g_window_manager_time_ms;
 #endif
-dword g_51ec94;
+dword g_player_slot_logon_finish_time;
 
 // Updates the sign-in or sign-out screen and applies the logon result to the player slot.
 // @retail 0x24b869
@@ -349,7 +349,7 @@ void __stdcall player_slot_on_logon_update(c_ui_screen *screen_base)
                 if (complete) screen->task_index = NONE;
                 online_task_screen_finish(screen);
             }
-            g_51ec94 = g_54d5b8;
+            g_player_slot_logon_finish_time = g_window_manager_time_ms;
         }
     }
     else online_task_screen_finish(screen);

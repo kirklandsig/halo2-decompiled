@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* STRUCTURE_LOCATION.CPP: the location (leaf and cluster of the structure bsp) of
-   a point. Decompiled by lane F for 0x18c3b0. */
+   a point. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -11,11 +11,11 @@ struct s_bsp3d;
 long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
 
 /* the structure bsp's collision bsp */
-s_bsp3d *g_4e033c;
+s_bsp3d *g_structure_bsp3d;
 
 struct s_slot_entry_list;
-extern s_slot_entry_list *g_4e0340;
-extern long g_4686c0;
+extern s_slot_entry_list *g_structure_collision_bsp;
+extern long g_loaded_scenario_datum;
 void cache_files_dispose_map(void);
 
 // Disposes the loaded map and forgets the scenario and structure that were in use.
@@ -23,14 +23,14 @@ void cache_files_dispose_map(void);
 void scenario_release_and_structure(void)
 {
 	cache_files_dispose_map();
-	g_4686c0 = NONE;
-	g_4e0350 = NULL;
-	g_4e034c = NULL;
-	g_4686c4 = NONE;
-	g_4e0348 = NULL;
-	g_4e0344 = NULL;
-	g_4e0340 = NULL;
-	g_4e033c = NULL;
+	g_loaded_scenario_datum = NONE;
+	g_scenario = NULL;
+	g_globals_tag = NULL;
+	g_scenario_loaded_structure = NONE;
+	g_loaded_level_section = NULL;
+	g_level_baked_lighting = NULL;
+	g_structure_collision_bsp = NULL;
+	g_structure_bsp3d = NULL;
 }
 
 struct s_structure_leaf
@@ -50,24 +50,24 @@ struct s_structure_bsp_leaves_view
 void location_from_leaf(s_location *location, long leaf_index)
 {
 	location->leaf_index = leaf_index;
-	location->cluster_index = leaf_index != NONE ? ((s_structure_bsp_leaves_view *)g_4e0348)->leaves[leaf_index].cluster_index : NONE;
-	location->bsp_index = g_4686c4;
+	location->cluster_index = leaf_index != NONE ? ((s_structure_bsp_leaves_view *)g_loaded_level_section)->leaves[leaf_index].cluster_index : NONE;
+	location->bsp_index = g_scenario_loaded_structure;
 }
 
 // Fills in a location with the leaf and cluster of the structure that a point lies in.
 // @retail 0x11bed0
 void location_find_for_position(s_location *location, point3f const *point)
 {
-	if (g_4686c4 == NONE)
+	if (g_scenario_loaded_structure == NONE)
 	{
 		location->leaf_index = NONE;
 		location->cluster_index = NONE;
 	}
 	else
 	{
-		long leaf_index = bsp3d_find_leaf(g_4e033c, 0, (point3f *)point);
+		long leaf_index = bsp3d_find_leaf(g_structure_bsp3d, 0, (point3f *)point);
 		location->leaf_index = leaf_index;
-		location->cluster_index = leaf_index != NONE ? ((s_structure_bsp_leaves_view *)g_4e0348)->leaves[leaf_index].cluster_index : NONE;
+		location->cluster_index = leaf_index != NONE ? ((s_structure_bsp_leaves_view *)g_loaded_level_section)->leaves[leaf_index].cluster_index : NONE;
 	}
-	location->bsp_index = g_4686c4;
+	location->bsp_index = g_scenario_loaded_structure;
 }

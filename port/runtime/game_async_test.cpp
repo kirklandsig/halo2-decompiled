@@ -20,7 +20,7 @@
 /* what the queue needs from the rest of the game: the worker's scratch
    buffer (saved_game_file_tasks.cpp) and the idle call a waiting caller may make
    (sound_system_update_while_waiting) */
-s_thread_stack g_4fa0c8;
+s_thread_stack g_async_scratch_buffer;
 static long volatile g_idle_calls;
 void sound_system_update_while_waiting(void)
 {

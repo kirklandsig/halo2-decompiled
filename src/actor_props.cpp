@@ -15,7 +15,7 @@
 #include "object_queries.h"
 #include "prop_tracking_samples.h"
 
-s_prop_type_entry g_470f10[9] =
+s_prop_type_entry g_ai_prop_types_table[9] =
 {
 	{0, 0, -1, -1, -1, {0, 0, 0}},
 	{1, 5, 2, 2, 2, {0, 0, 0}},
@@ -36,43 +36,43 @@ struct s_actor_type_definition
 	short leader_type;
 };
 
-extern char const g_456554[] = "brute";
-s_actor_type_definition g_471008 = {g_456554, 0, 17};
-extern char const g_45a71c[] = "flood carrier";
-s_actor_type_definition g_471010 = {g_45a71c, 0, NONE};
-extern char const g_456598[] = "crew";
-s_actor_type_definition g_471018 = {g_456598, 0, NONE};
-extern char const g_455ca8[] = "elite";
-s_actor_type_definition g_471020 = {g_455ca8, 0, NONE};
-extern char const g_4565b4[] = "engineer";
-s_actor_type_definition g_471028 = {g_4565b4, 0, NONE};
-extern char const g_455b5c[] = "flood";
-s_actor_type_definition g_471030 = {g_455b5c, 0, NONE};
-extern char const g_455ccc[] = "grunt";
-s_actor_type_definition g_471038 = {g_455ccc, 0, 0};
-extern char const g_4565c0[] = "hunter";
-s_actor_type_definition g_471040 = {g_4565c0, 0, NONE};
-extern char const g_45a710[] = "infection";
-s_actor_type_definition g_471048 = {g_45a710, 1, NONE};
-extern char const g_455ca0[] = "jackal";
-s_actor_type_definition g_471050 = {g_455ca0, 0, NONE};
-extern char const g_4565a0[] = "marine";
-s_actor_type_definition g_471058 = {g_4565a0, 0, NONE};
-extern char const g_45655c[] = "mounted_weapon";
-s_actor_type_definition g_471060 = {g_45655c, 0, NONE};
-extern char const g_455b40[] = "prophet";
-s_actor_type_definition g_471068 = {g_455b40, 0, NONE};
-extern char const g_45654c[] = "bugger";
-s_actor_type_definition g_471070 = {g_45654c, 0, NONE};
-extern char const g_455b50[] = "sentinel";
-s_actor_type_definition g_471078 = {g_455b50, 0, NONE};
-s_actor_type_definition g_471080 = {"juggernaut", 0, NONE};
+extern char const g_actor_type_brute_name[] = "brute";
+s_actor_type_definition g_actor_type_brute = {g_actor_type_brute_name, 0, 17};
+extern char const g_actor_type_flood_carrier_name[] = "flood carrier";
+s_actor_type_definition g_ai_archetype_flood_carrier = {g_actor_type_flood_carrier_name, 0, NONE};
+extern char const g_ai_crew_class_label[] = "crew";
+s_actor_type_definition g_ai_archetype_crew = {g_ai_crew_class_label, 0, NONE};
+extern char const g_ai_elite_class_label[] = "elite";
+s_actor_type_definition g_ai_archetype_elite = {g_ai_elite_class_label, 0, NONE};
+extern char const g_ai_engineer_class_label[] = "engineer";
+s_actor_type_definition g_ai_archetype_engineer = {g_ai_engineer_class_label, 0, NONE};
+extern char const g_ai_flood_class_label[] = "flood";
+s_actor_type_definition g_ai_archetype_flood = {g_ai_flood_class_label, 0, NONE};
+extern char const g_ai_grunt_class_label[] = "grunt";
+s_actor_type_definition g_ai_archetype_grunt = {g_ai_grunt_class_label, 0, 0};
+extern char const g_ai_hunter_class_label[] = "hunter";
+s_actor_type_definition g_ai_archetype_hunter = {g_ai_hunter_class_label, 0, NONE};
+extern char const g_actor_infection_label[] = "infection";
+s_actor_type_definition g_ai_archetype_infection = {g_actor_infection_label, 1, NONE};
+extern char const g_ai_jackal_class_label[] = "jackal";
+s_actor_type_definition g_ai_archetype_jackal = {g_ai_jackal_class_label, 0, NONE};
+extern char const g_ai_marine_class_label[] = "marine";
+s_actor_type_definition g_ai_archetype_marine = {g_ai_marine_class_label, 0, NONE};
+extern char const g_ai_mounted_weapon_class_label[] = "mounted_weapon";
+s_actor_type_definition g_ai_archetype_mounted_weapon = {g_ai_mounted_weapon_class_label, 0, NONE};
+extern char const g_actor_type_prophet_name[] = "prophet";
+s_actor_type_definition g_actor_type_prophet = {g_actor_type_prophet_name, 0, NONE};
+extern char const g_actor_type_bugger_name[] = "bugger";
+s_actor_type_definition g_ai_archetype_bugger = {g_actor_type_bugger_name, 0, NONE};
+extern char const g_ai_sentinel_class_label[] = "sentinel";
+s_actor_type_definition g_ai_archetype_sentinel = {g_ai_sentinel_class_label, 0, NONE};
+s_actor_type_definition g_actor_type_juggernaut = {"juggernaut", 0, NONE};
 
-s_actor_type_definition *g_471088[] =
+s_actor_type_definition *g_actor_types_table[] =
 {
-	&g_471020, &g_471050, &g_471038, &g_471040, &g_471028, &g_471020, &g_471058, &g_471058,
-	&g_471018, &g_471030, &g_471048, &g_471010, &g_471078, &g_471078, &g_471038, &g_471060,
-	&g_471008, &g_471068, &g_471070, &g_471080
+	&g_ai_archetype_elite, &g_ai_archetype_jackal, &g_ai_archetype_grunt, &g_ai_archetype_hunter, &g_ai_archetype_engineer, &g_ai_archetype_elite, &g_ai_archetype_marine, &g_ai_archetype_marine,
+	&g_ai_archetype_crew, &g_ai_archetype_flood, &g_ai_archetype_infection, &g_ai_archetype_flood_carrier, &g_ai_archetype_sentinel, &g_ai_archetype_sentinel, &g_ai_archetype_grunt, &g_ai_archetype_mounted_weapon,
+	&g_actor_type_brute, &g_actor_type_prophet, &g_ai_archetype_bugger, &g_actor_type_juggernaut
 };
 
 bool actor_behavior_queue_request(long index, short a, short b, long unknown, short c, short d, short e);
@@ -84,7 +84,7 @@ void prop_search_reset(long prop_ref_index);
 real vector3f_normalize_get_length(vector3f *v);
 point3f *object_get_world_position(long object_index, point3f *result);
 
-/* the clumps of g_502420 (0x50 bytes) as the props see them */
+/* the clumps of g_clumps (0x50 bytes) as the props see them */
 struct s_clump_prop_view
 {
 	byte unknown00[0x30];
@@ -249,7 +249,7 @@ void actor_react_to_attacker(long arg_0, long arg_1, vector3f const *arg_2)
 	s_actor_prop_view *local_7 = (s_actor_prop_view *)local_0;
 	if (arg_1 != NONE && local_7->unknown684 <= 0)
 	{
-		local_7->unknown686 = (short)real_to_long(g_510c54->field_2_3 * 2.f);
+		local_7->unknown686 = (short)real_to_long(g_game_time_globals->field_2_3 * 2.f);
 		local_7->unknown688 = 1;
 		local_7->unknown68c = arg_1;
 		local_7->unknown684 = 0;
@@ -263,7 +263,7 @@ void actor_announce_target_reacquired(long arg_0, long arg_1)
 	s_actor_view *local_0 = actor_get(arg_0);
 	s_prop_datum *local_1 = prop_ref_get(arg_1);
 	s_prop_tracking_view *local_2 = prop_ref_view(local_1);
-	if ((g_510c54->game_time - local_2->unknownb0) * g_510c54->rate > 2.f &&
+	if ((g_game_time_globals->game_time - local_2->unknownb0) * g_game_time_globals->rate > 2.f &&
 		arg_1 == *(long *)((byte *)local_0 + 0x338))
 	{
 		if (actor_behavior_find_level(arg_0, 0x2b) != NONE)
@@ -310,7 +310,7 @@ void actor_look_at_contact(long actor_index, long unknown)
 
 	if (actor->unknown684 <= 0)
 	{
-		actor->unknown686 = (short)real_to_long(g_510c54->field_2_3 * 1.5f);
+		actor->unknown686 = (short)real_to_long(g_game_time_globals->field_2_3 * 1.5f);
 		actor->unknown688 = 1;
 		actor->unknown68c = unknown;
 		actor->unknown684 = 0;
@@ -323,7 +323,7 @@ void actor_look_at_event_source(long actor_index, long unknown)
 {
 	if (actor_prop_view_get(actor_index)->unknown684 <= 0)
 	{
-		actor_prop_view_get(actor_index)->unknown686 = (short)real_to_long(g_510c54->field_2_3 * 4.f);
+		actor_prop_view_get(actor_index)->unknown686 = (short)real_to_long(g_game_time_globals->field_2_3 * 4.f);
 		actor_prop_view_get(actor_index)->unknown688 = 6;
 		actor_prop_view_get(actor_index)->unknown68c = unknown;
 		actor_prop_view_get(actor_index)->unknown684 = 0;
@@ -372,7 +372,7 @@ void actor_on_ally_death(long actor_index, long other_index, long prop_ref_index
 		{
 			return;
 		}
-		if (other->unknown004 == g_471088[actor->unknown004]->leader_type)
+		if (other->unknown004 == g_actor_types_table[actor->unknown004]->leader_type)
 		{
 			actor_behavior_queue_request(actor_index, 0x3e, 1, 3, 1, 0x2f, 3);
 		}
@@ -392,9 +392,9 @@ void actor_on_ally_death(long actor_index, long other_index, long prop_ref_index
 // @retail 0x25c170
 void prop_pools_initialize(void)
 {
-	g_50241c = data_new_inlined("prop", 0x100, sizeof(s_ai_prop), 0, g_510c2c);
-	g_502418 = data_new_inlined("prop_ref", 0x400, sizeof(s_prop_datum), 0, g_510c2c);
-	g_502414 = data_new_inlined("tracking", 0x64, sizeof(s_prop_tracking), 0, g_510c2c);
+	g_props = data_new_inlined("prop", 0x100, sizeof(s_ai_prop), 0, g_game_state_allocator);
+	g_prop_references = data_new_inlined("prop_ref", 0x400, sizeof(s_prop_datum), 0, g_game_state_allocator);
+	g_prop_trackings = data_new_inlined("tracking", 0x64, sizeof(s_prop_tracking), 0, g_game_state_allocator);
 }
 
 // @retail 0x25c3e0
@@ -414,7 +414,7 @@ void prop_state_initialize(s_actor_object_observation *state)
 	state->unknown65 = false;
 	state->unknown3c = NONE;
 	state->unknown67 = false;
-	state->unknown48 = *g_468788;
+	state->unknown48 = *g_real_math_origin3d;
 	state->unknown54 = NONE;
 	state->unknown44 = NONE;
 	state->unknown58 = false;
@@ -434,7 +434,7 @@ void prop_view_initialize(s_prop_tracking_view *view)
 	view->unknown5c = 0.f;
 	view->unknown60 = 0.f;
 	view->unknowna2 = false;
-	view->unknown94 = *g_4687a4;
+	view->unknown94 = *g_real_math_zero_vector3d;
 	view->unknownb0 = NONE;
 	view->unknown64 = false;
 	view->unknown66 = 0;
@@ -464,7 +464,7 @@ void prop_search_reset(long prop_ref_index)
 void prop_tracking_release(long actor_index, long prop_ref_index)
 {
 	s_prop_datum *datum = prop_ref_get(prop_ref_index);
-	record_pool_release(g_502414, datum->tracking_index);
+	record_pool_release(g_prop_trackings, datum->tracking_index);
 	datum->tracking_index = NONE;
 
 	s_actor_prop_view *actor = actor_prop_view_get(actor_index);
@@ -477,7 +477,7 @@ void prop_tracking_release(long actor_index, long prop_ref_index)
 		}
 	}
 
-	if (g_470f10[datum->type].unknown8 == 2)
+	if (g_ai_prop_types_table[datum->type].unknown8 == 2)
 	{
 		datum->state = 0;
 	}
@@ -519,11 +519,11 @@ short prop_ref_get_event_priority(long prop_ref_index)
 void prop_search_finish(long prop_ref_index, short type, long actor_index)
 {
 	long const *local_0 = &actor_index;
-	s_actor_view *actor = (s_actor_view *)(g_4f55f0->data + (*local_0 & 0xffff) * sizeof(s_actor_view));
+	s_actor_view *actor = (s_actor_view *)(g_actors->data + (*local_0 & 0xffff) * sizeof(s_actor_view));
 
 	if (prop_ref_index != NONE)
 	{
-		s_prop_datum *datum = (s_prop_datum *)(g_502418->data + (prop_ref_index & 0xffff) * sizeof(s_prop_datum));
+		s_prop_datum *datum = (s_prop_datum *)(g_prop_references->data + (prop_ref_index & 0xffff) * sizeof(s_prop_datum));
 		s_prop_tracking_view *view = prop_view_get_by_index(prop_ref_index);
 
 		if (view)
@@ -556,7 +556,7 @@ void prop_search_finish(long prop_ref_index, short type, long actor_index)
 
 				if (started)
 				{
-					((s_ai_prop *)(g_50241c->data + (datum->prop_index & 0xffff) * sizeof(s_ai_prop)))->unknown34 = true;
+					((s_ai_prop *)(g_props->data + (datum->prop_index & 0xffff) * sizeof(s_ai_prop)))->unknown34 = true;
 				}
 			}
 		}
@@ -627,7 +627,7 @@ s_actor_object_observation *prop_state_get_by_index(long prop_ref_index)
 // @retail 0x25d690
 s_actor_object_observation *prop_state_get_from_ref(s_prop_datum *datum)
 {
-	if (g_470f10[datum->type].kind == 1)
+	if (g_ai_prop_types_table[datum->type].kind == 1)
 	{
 		return &prop_get(datum->prop_index)->state;
 	}
@@ -644,10 +644,10 @@ s_prop_tracking_view *prop_view_get_by_index(long index)
 {
 	long tmp0 = index & 0xffff;
 	s_prop_tracking_view *result = NULL;
-	s_prop_datum *datum = (s_prop_datum *)(g_502418->data + tmp0 * sizeof(s_prop_datum));
+	s_prop_datum *datum = (s_prop_datum *)(g_prop_references->data + tmp0 * sizeof(s_prop_datum));
 	if (datum->tracking_index != NONE)
 	{
-		byte *base = g_502414->data + (datum->tracking_index & 0xffff) * sizeof(s_prop_tracking);
+		byte *base = g_prop_trackings->data + (datum->tracking_index & 0xffff) * sizeof(s_prop_tracking);
 		if (base)
 		{
 			result = (s_prop_tracking_view *)(base + 0x70);
@@ -663,7 +663,7 @@ s_prop_tracking_view *prop_view_get_from_node(s_prop_node *node)
 	s_prop_tracking_view *result = NULL;
 	if (node->tracking_index != NONE)
 	{
-		byte *base = g_502414->data + (node->tracking_index & 0xffff) * sizeof(s_prop_tracking);
+		byte *base = g_prop_trackings->data + (node->tracking_index & 0xffff) * sizeof(s_prop_tracking);
 		if (base)
 		{
 			result = (s_prop_tracking_view *)(base + 0x70);
@@ -722,7 +722,7 @@ bool prop_is_last_position_checked(s_prop_node_view *node)
 
 PRIVATE __forceinline s_ai_prop *prop_get_by_index(long arg_0)
 {
-	return (s_ai_prop *)(g_50241c->data + (arg_0 & 0xffff) * sizeof(s_ai_prop));
+	return (s_ai_prop *)(g_props->data + (arg_0 & 0xffff) * sizeof(s_ai_prop));
 }
 
 // Tests whether tracking, vehicle role or friendly player status allows the actor to remember a lost prop.
@@ -784,15 +784,15 @@ struct s_actor_prop_cleanup_view
 };
 
 /* forgets the props of inactive actors, in up to three passes until five are
-   forgotten: those away for 15 seconds outside g_4686c4, then those away 15
+   forgotten: those away for 15 seconds outside g_scenario_loaded_structure, then those away 15
    seconds or outside it, then all; true if any was forgotten */
 // @retail 0x25db60
 bool prop_tracking_reclaim_inactive()
 {
-	long game_time = g_510c54->game_time;
+	long game_time = g_game_time_globals->game_time;
 	short count = 0;
 
-	if (g_4f55d0->unknown370 < game_time)
+	if (g_ai_shared_state->unknown370 < game_time)
 	{
 		s_actor_iterator iterator;
 		s_actor_prop_cleanup_view *actor;
@@ -800,8 +800,8 @@ bool prop_tracking_reclaim_inactive()
 		actor_iterator_initialize(&iterator, false);
 		while ((actor = (s_actor_prop_cleanup_view *)actor_iterator_advance(&iterator)) != NULL)
 		{
-			if (!actor->active && actor->unknown3e != g_4686c4 &&
-				game_time - actor->unknown10 > real_to_long(g_510c54->field_2_3 * 15.0f))
+			if (!actor->active && actor->unknown3e != g_scenario_loaded_structure &&
+				game_time - actor->unknown10 > real_to_long(g_game_time_globals->field_2_3 * 15.0f))
 			{
 				count += actor_forget_tracked_props(iterator.actor_index);
 			}
@@ -811,8 +811,8 @@ bool prop_tracking_reclaim_inactive()
 			actor_iterator_initialize(&iterator, false);
 			while ((actor = (s_actor_prop_cleanup_view *)actor_iterator_advance(&iterator)) != NULL)
 			{
-				if (!actor->active && (actor->unknown3e != g_4686c4 ||
-					game_time - actor->unknown10 > real_to_long(g_510c54->field_2_3 * 15.0f)))
+				if (!actor->active && (actor->unknown3e != g_scenario_loaded_structure ||
+					game_time - actor->unknown10 > real_to_long(g_game_time_globals->field_2_3 * 15.0f)))
 				{
 					count += actor_forget_tracked_props(iterator.actor_index);
 				}
@@ -856,7 +856,7 @@ long prop_tracking_allocate(long actor_index, long prop_ref_index, short priorit
 			break;
 		}
 
-		s_prop_datum *datum = (s_prop_datum *)datum_get_inlined(g_502418, *tracked);
+		s_prop_datum *datum = (s_prop_datum *)datum_get_inlined(g_prop_references, *tracked);
 
 		if (!datum)
 		{
@@ -885,10 +885,10 @@ long prop_tracking_allocate(long actor_index, long prop_ref_index, short priorit
 		{
 			actor_forget_prop(old_index, prop_ref_get(old_index)->actor_index);
 		}
-		tracking_index = record_pool_allocate(g_502414);
+		tracking_index = record_pool_allocate(g_prop_trackings);
 		if (tracking_index == NONE && prop_tracking_reclaim_inactive())
 		{
-			tracking_index = record_pool_allocate(g_502414);
+			tracking_index = record_pool_allocate(g_prop_trackings);
 		}
 		if (tracking_index != NONE)
 		{
@@ -949,8 +949,8 @@ void actor_remember_prop(long prop_ref_index)
 		view->unknown8c = view->unknown06;
 		prop_search_reset(prop_ref_index);
 
-		view->unknown8e = (short)real_to_long(g_510c54->field_2_3 * 30.f);
-		view->unknownb0 = g_510c54->game_time;
+		view->unknown8e = (short)real_to_long(g_game_time_globals->field_2_3 * 30.f);
+		view->unknownb0 = g_game_time_globals->game_time;
 		view->unknown64 = false;
 		view->unknown66 = 0;
 
@@ -964,7 +964,7 @@ void actor_remember_prop(long prop_ref_index)
 		}
 		else
 		{
-			view->unknown94 = *g_4687a4;
+			view->unknown94 = *g_real_math_zero_vector3d;
 		}
 	}
 }
@@ -974,7 +974,7 @@ void actor_remember_prop(long prop_ref_index)
 bool prop_ref_can_test_perception(s_prop_datum *datum)
 {
 	bool result = false;
-	s_prop_type_entry *entry = &g_470f10[datum->type];
+	s_prop_type_entry *entry = &g_ai_prop_types_table[datum->type];
 	s_ai_prop *prop = prop_get_by_index(datum->prop_index);
 	short type = prop->unknown04;
 
@@ -1054,7 +1054,7 @@ long actor_resolve_object_prop(long object_index, long actor_index, bool create)
 				result = clump_ensure_actor_prop_reference(object_index, actor_index, 3);
 				if (result != NONE)
 				{
-					prop_get(prop_ref_get(result)->prop_index)->unknown10 = g_510c54->game_time + g_510c54->field_2_3 * 60;
+					prop_get(prop_ref_get(result)->prop_index)->unknown10 = g_game_time_globals->game_time + g_game_time_globals->field_2_3 * 60;
 				}
 			}
 		}
@@ -1124,7 +1124,7 @@ void actor_yield_vehicle_seat(long player_index, long actor_index)
 		request.type = 0x1d;
 		if (unit_request_dispatch(actor->unknown018, &request))
 		{
-			actor->unknown2f2 = g_510c54->field_2_3 * 15;
+			actor->unknown2f2 = g_game_time_globals->field_2_3 * 15;
 			if (player_index != NONE)
 			{
 				s_ai_player *player = ai_player_get(player_index);
@@ -1133,7 +1133,7 @@ void actor_yield_vehicle_seat(long player_index, long actor_index)
 				{
 					player->unit_index = parent_index;
 					player->unknown08 = (short)seat_index;
-					player->unknown0a = g_510c54->field_2_3 * 5;
+					player->unknown0a = g_game_time_globals->field_2_3 * 5;
 				}
 			}
 		}
@@ -1170,7 +1170,6 @@ real random_draw_fraction(dword *seed);
 
 struct s_object;
 s_object *object_try_get(long arg_0, dword arg_1);
-#define g_4f55ea (g_4f55dc[14])
 struct s_perception_origin_view;
 struct s_object_motion_view;
 short actor_rate_audibility(long actor_index, s_perception_origin_view const *origin, point3f const *point,
@@ -1207,8 +1206,8 @@ short prop_rate_audibility(long arg_0, long arg_1, short arg_2, void *arg_3, voi
 		local_3 = (s_slot_object_view *)object_try_get(local_2, 3);
 		if (local_3)
 		{
-			byte *local_4 = g_4e3b44[local_3->tag_index & 0xffff].bytes;
-			short local_5 = g_4e6948->state == 1 && g_4f55ea ? 2 : *(short *)(local_4 + 0xc2);
+			byte *local_4 = g_tag_instances[local_3->tag_index & 0xffff].bytes;
+			short local_5 = g_current_game_options->state == 1 && g_campaign_modifiers_active[14] ? 2 : *(short *)(local_4 + 0xc2);
 			result = actor_rate_audibility(arg_0, (s_perception_origin_view const *)arg_3, (point3f const *)arg_4, arg_5, local_5, arg_6);
 		}
 	}
@@ -1275,7 +1274,7 @@ void actor_set_dive_eligibility(long actor_index, long prop_ref_index)
 		{
 			s_character_prop_view *character = (s_character_prop_view *)character_movement_settings_get(actor->character_index);
 
-			actor->unknown35c = character->chance > random_draw_fraction(&g_4e7408->unknown0);
+			actor->unknown35c = character->chance > random_draw_fraction(&g_random_seeds->unknown0);
 		}
 		else
 		{
@@ -1298,7 +1297,7 @@ bool actor_is_engaged_in_combat(long arg_0);
 bool prop_state_update_from_object(s_actor_object_observation *arg_0, long arg_1, short arg_2, s_prop_motion_sample *arg_3)
 {
 	bool updated = true;
-	long local_1 = g_510c54->game_time;
+	long local_1 = g_game_time_globals->game_time;
 	if (arg_0->unknown00 == local_1)
 		updated = false;
 	else
@@ -1368,7 +1367,7 @@ bool prop_state_update_from_object(s_actor_object_observation *arg_0, long arg_1
 			arg_0->unknown64 = *((byte *)local_8 + 0x3dc) == 2;
 			break;
 		case 1:
-			arg_0->unknown64 = ((*(dword *)(g_4e3b44[local_8->tag_index & 0xffff].bytes + 0x1ec) >> 12) & 1) != 0;
+			arg_0->unknown64 = ((*(dword *)(g_tag_instances[local_8->tag_index & 0xffff].bytes + 0x1ec) >> 12) & 1) != 0;
 			break;
 		case 12:
 			arg_0->unknown64 = *((byte *)local_8 + 0x17c) == 2;
@@ -1418,12 +1417,12 @@ bool __stdcall actor_notice_prop(long arg_0, long arg_1, short arg_2)
 	bool local_3 = local_0->state == 0;
 	bool local_4 = local_0->state >= 1 && local_0->state <= 2;
 	local_0->state = 1;
-	if (g_470f10[local_0->type].unknown8 == 2 && local_0->tracking_index == NONE)
+	if (g_ai_prop_types_table[local_0->type].unknown8 == 2 && local_0->tracking_index == NONE)
 		prop_tracking_allocate(arg_0, arg_1, local_0->unknown1a);
 	if (!local_4)
 	{
 		prop_state_get_from_ref(local_0)->unknown68 = 1;
-		if (local_1->unknown04 <= 0 && g_470f10[*(short *)((byte *)local_1 + 2)].unknown4 == 1)
+		if (local_1->unknown04 <= 0 && g_ai_prop_types_table[*(short *)((byte *)local_1 + 2)].unknown4 == 1)
 		{
 			local_1->unknown04 = 1;
 			prop_state_update_from_object(&local_1->state, *(long *)((byte *)local_1 + 8), NONE, NULL);
@@ -1482,14 +1481,14 @@ void __stdcall actor_on_finding_ally_body(long arg_0, long arg_1)
 				*(long *)((byte *)local_8 + 0x2c) = *(long *)((byte *)local_7 + 0x2c);
 				local_8->unknown44 = local_7->unknown44;
 				*(s_path_node_position *)&local_8->unknown48 = *(s_path_node_position *)&local_7->unknown48;
-				long local_9 = real_to_long(g_510c54->field_2_3 * 2.f);
+				long local_9 = real_to_long(g_game_time_globals->field_2_3 * 2.f);
 				actor_behavior_queue_request(arg_0, 0x64, (short)local_9, 3, 0xe, 0x51, 3);
 				return;
 			}
 		}
 	}
 	actor_set_alert_state(arg_0, 3);
-	long local_10 = real_to_long(g_510c54->field_2_3 * 2.f);
+	long local_10 = real_to_long(g_game_time_globals->field_2_3 * 2.f);
 	actor_behavior_queue_request(arg_0, 0x64, (short)local_10, 3, 0x68, NONE, 0);
 }
 
@@ -1531,7 +1530,7 @@ void actor_on_projectile_noticed(long arg_0, long arg_1)
 				else if (!local_7)
 					local_12 = false;
 				else
-					local_12 = *(long *)((byte *)local_7 + 0xc) + 3 * g_510c54->field_2_3 < g_510c54->game_time;
+					local_12 = *(long *)((byte *)local_7 + 0xc) + 3 * g_game_time_globals->field_2_3 < g_game_time_globals->game_time;
 				if (local_12)
 				{
 					if (actor_update_object_knowledge(arg_0, local_4, 0, local_5, NONE, NONE))
@@ -1577,7 +1576,7 @@ void __stdcall actor_on_prop_sighted(long arg_0, long arg_1, bool arg_2)
 	s_ai_prop *local_4 = prop_get(local_1->prop_index);
 	if (local_3 && local_3->unknown14 == NONE)
 	{
-		local_3->unknown14 = g_510c54->game_time;
+		local_3->unknown14 = g_game_time_globals->game_time;
 		arg_2 = true;
 	}
 	if (local_4->unknown25 && local_0->unknown030 != NONE)
@@ -1630,7 +1629,7 @@ void __stdcall actor_on_prop_sighted(long arg_0, long arg_1, bool arg_2)
 		s_actor_prop_view *local_11 = (s_actor_prop_view *)local_0;
 		if (local_11->unknown684 <= 0)
 		{
-			local_11->unknown686 = (short)real_to_long(g_510c54->field_2_3 * 2.f);
+			local_11->unknown686 = (short)real_to_long(g_game_time_globals->field_2_3 * 2.f);
 			local_11->unknown688 = 1;
 			local_11->unknown68c = arg_1;
 			local_11->unknown684 = 0;
@@ -1656,7 +1655,7 @@ void actor_on_prop_noticed(long arg_0, long arg_1, bool arg_2)
 		s_actor_prop_view *local_2 = (s_actor_prop_view *)local_0;
 		if (local_2->unknown684 <= 0)
 		{
-			local_2->unknown686 = (short)real_to_long((real)g_510c54->field_2_3);
+			local_2->unknown686 = (short)real_to_long((real)g_game_time_globals->field_2_3);
 			local_2->unknown688 = 1;
 			local_2->unknown68c = arg_1;
 			local_2->unknown684 = 0;
@@ -1701,9 +1700,9 @@ void actor_on_hearing_gunfire(long arg_0, long arg_1, long arg_2)
 	{
 		if (local_3->player_index != NONE)
 		{
-			byte *local_4 = g_4e8c24->data + (local_3->player_index & 0xffff) * 0x21c;
+			byte *local_4 = g_player_records->data + (local_3->player_index & 0xffff) * 0x21c;
 			if (*(long *)(local_4 + 0x174) != NONE &&
-				*(long *)(local_4 + 0x178) + real_to_long(g_510c54->field_2_3 * 3.f) >= g_510c54->game_time)
+				*(long *)(local_4 + 0x178) + real_to_long(g_game_time_globals->field_2_3 * 3.f) >= g_game_time_globals->game_time)
 			{
 				s_object_header_view *local_5 = object_header_get(*(long *)(local_4 + 0x174));
 				if ((1 << local_5->type) & 3)

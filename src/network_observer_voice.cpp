@@ -17,7 +17,7 @@ long __stdcall network_observer_channel_write_voice(long arg_0, long arg_1, byte
 	if (voice_is_enabled())
 	{
 		bool local_2 = false;
-		switch (g_4c9878.session_kind)
+		switch (g_voice_globals.session_kind)
 		{
 		case 1: local_2 = network_session_manager_get_party(&local_1); break;
 		case 2: local_2 = network_session_manager_get_match(&local_1); break;

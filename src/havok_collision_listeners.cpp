@@ -70,7 +70,7 @@ struct s_havok_retained_entities
 	~s_havok_retained_entities()
 	{
 		if (!(capacity & 0x80000000))
-			g_480118->allocate((long)data, (capacity & 0x7fffffff) * sizeof(long), 0x12);
+			g_havok_memory_allocator->allocate((long)data, (capacity & 0x7fffffff) * sizeof(long), 0x12);
 	}
 };
 
@@ -267,16 +267,16 @@ bool __cdecl havok_can_apply_shape_velocity(hkEntity *entity)
 	if (index != NONE)
 	{
 		long object_index = havok_component_get(index)->object_index;
-		s_havok_platform_rider *object = ((s_havok_platform_rider_header *)g_4e0300->data)[object_index & 0xffff].object;
+		s_havok_platform_rider *object = ((s_havok_platform_rider_header *)g_object_headers->data)[object_index & 0xffff].object;
 		if ((bool)object->flag1 || (bool)object->flag2)
 		{
 			long platform_index = object->platform_index;
 			bool found = false;
 			if (platform_index != NONE)
 			{
-				for (long i = 0; i < g_5107f0->object_count; i++)
+				for (long i = 0; i < g_object_carrier_list->object_count; i++)
 				{
-					if (g_5107f0->object_indices[i] == platform_index)
+					if (g_object_carrier_list->object_indices[i] == platform_index)
 					{
 						found = true;
 						break;
@@ -593,11 +593,11 @@ void c_havok_island_listener::slot1(s_havok_island_collision_view *group)
 }
 
 long havok_overflow_bytes_used(void);
-void *g_55e508;
-void *g_55e50c;
-long g_55e504;
-long g_55e500;
-bool g_55e4fc;
+void *g_havok_narrow_phase_island;
+void *g_havok_merging_island;
+long g_havok_narrow_phase_start_overflow_bytes;
+long g_havok_island_merge_start_overflow_bytes;
+bool g_havok_island_recovery_pending;
 
 struct s_havok_island_overflow_state
 {
@@ -609,19 +609,19 @@ struct s_havok_island_overflow_state
 // @retail 0x278e60
 void __cdecl havok_narrow_phase_track(void *context)
 {
-	g_55e508 = context;
-	g_55e504 = havok_overflow_bytes_used();
+	g_havok_narrow_phase_island = context;
+	g_havok_narrow_phase_start_overflow_bytes = havok_overflow_bytes_used();
 }
 
 // Clears the current island and requests recovery if overflow usage changed during collision detection.
 // @retail 0x278e80
 void __cdecl havok_narrow_phase_end_tracking(s_havok_island_overflow_state *state)
 {
-	g_55e508 = NULL;
-	if (havok_overflow_bytes_used() - g_55e504)
+	g_havok_narrow_phase_island = NULL;
+	if (havok_overflow_bytes_used() - g_havok_narrow_phase_start_overflow_bytes)
 	{
 		state->changed = true;
-		g_55e4fc = true;
+		g_havok_island_recovery_pending = true;
 	}
 }
 
@@ -629,19 +629,19 @@ void __cdecl havok_narrow_phase_end_tracking(s_havok_island_overflow_state *stat
 // @retail 0x278eb0
 void __cdecl havok_island_merge_begin_tracking(void *context)
 {
-	g_55e50c = context;
-	g_55e500 = havok_overflow_bytes_used();
+	g_havok_merging_island = context;
+	g_havok_island_merge_start_overflow_bytes = havok_overflow_bytes_used();
 }
 
 // Clears the merging island and requests recovery if overflow usage changed during the merge.
 // @retail 0x278ed0
 void __cdecl havok_island_merge_end_tracking(s_havok_island_overflow_state *state)
 {
-	g_55e50c = NULL;
-	if (havok_overflow_bytes_used() - g_55e500)
+	g_havok_merging_island = NULL;
+	if (havok_overflow_bytes_used() - g_havok_island_merge_start_overflow_bytes)
 	{
 		state->changed = true;
-		g_55e4fc = true;
+		g_havok_island_recovery_pending = true;
 	}
 }
 
@@ -760,8 +760,8 @@ bool c_havok_component_listener::test(s_havok_overlap_body *first, s_havok_overl
 					long first_object = havok_component_get(first_index)->object_index;
 					// Retail checks both indices, then uses the first for both lookups.
 					long second_object = havok_component_get(first_index)->object_index;
-					s_object_header_view *first_header = &((s_object_header_view *)g_4e0300->data)[first_object & 0xffff];
-					s_object_header_view *second_header = &((s_object_header_view *)g_4e0300->data)[second_object & 0xffff];
+					s_object_header_view *first_header = &((s_object_header_view *)g_object_headers->data)[first_object & 0xffff];
+					s_object_header_view *second_header = &((s_object_header_view *)g_object_headers->data)[second_object & 0xffff];
 					bool neither = first_header->type != 1 && second_header->type != 1;
 					if ((first_header->type == 1 || second_header->type == 1) &&
 						first_header->type != second_header->type || neither)

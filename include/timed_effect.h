@@ -1,4 +1,4 @@
-/* TIMED_EFFECT.H: the timed effect globals (g_5093e0; timed_effects.cpp,
+/* TIMED_EFFECT.H: the timed effect globals (g_timed_effect_globals; timed_effects.cpp,
    render_filters_and_visibility.cpp) */
 
 #ifndef TIMED_EFFECT_H
@@ -8,7 +8,7 @@
 #include "real_math_types.h"
 
 /* a timed effect state: each timed value has a start time and an end time
-   (in seconds against the global time g_4858a0) */
+   (in seconds against the global time g_frame_parameters.time) */
 struct s_timed_effect_globals
 {
 	word unknown00;
@@ -103,13 +103,8 @@ struct s_render_frame_parameters
 typedef char assert_frame_parameters_size[(sizeof(s_render_frame_parameters) == 0x18) ? 1 : -1];
 
 extern s_render_frame_parameters g_frame_parameters;
-#define g_485898 (g_frame_parameters.mode)
-#define g_48589c (g_frame_parameters.identifier)
-#define g_4858a0 (g_frame_parameters.time)
-#define g_4858a8 (g_frame_parameters.unknown10)
-#define g_4858ac (g_frame_parameters.unknown14)
 
-extern s_timed_effect_globals *g_5093e0;
-extern long g_4ba04c;
+extern s_timed_effect_globals *g_timed_effect_globals;
+extern long g_render_player_view_count;
 
 #endif

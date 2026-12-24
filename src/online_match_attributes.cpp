@@ -11,7 +11,7 @@
 #include <string.h>
 
 /* the attributes of a search result: seven integers */
-const XONLINE_ATTRIBUTE_SPEC g_44050c[7] =
+const XONLINE_ATTRIBUTE_SPEC g_online_match_attribute_spec_table[7] =
 {
 	{ X_ATTRIBUTE_DATATYPE_INTEGER, sizeof(ULONGLONG) },
 	{ X_ATTRIBUTE_DATATYPE_INTEGER, sizeof(ULONGLONG) },

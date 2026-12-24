@@ -16,7 +16,7 @@ struct s_surface_key_array;
 struct c_query_transform;
 struct s_query_bounds;
 struct s_havok_tree_shape_type;
-extern s_havok_tree_shape_type g_480504;
+extern s_havok_tree_shape_type g_havok_tree_shape_type;
 struct s_havok_tree_shape_description;
 class c_havok_counted_tree;
 
@@ -69,7 +69,7 @@ struct c_shape_reference : c_shape_reference_base
 	virtual void query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys) = 0;
 	void operator delete(void *block)
 	{
-		g_480118->allocate((long)block, ((c_a *)block)->flags, 0x22);
+		g_havok_memory_allocator->allocate((long)block, ((c_a *)block)->flags, 0x22);
 	}
 };
 
@@ -79,7 +79,7 @@ struct c_shape_library_base_a : c_shape_reference
 	c_shape_library_base_a(c_havok_reference_counted *arg_0, long arg_1);
 	c_shape_library_base_a(s_havok_tree_shape_description const &info);
 	virtual ~c_shape_library_base_a();
-	virtual void *v3() { return &g_480504; }
+	virtual void *v3() { return &g_havok_tree_shape_type; }
 	virtual void v4(dword) {}
 	virtual long v5() { return 0x13; }
 	virtual void get_bounds(s_havok_bounds_transform const &transform, float tolerance, s_havok_local_bounds &bounds) const;
@@ -101,7 +101,7 @@ struct c_shape_library_base_a : c_shape_reference
 
 	void operator delete(void *block)
 	{
-		g_480118->allocate((long)block, ((c_a *)block)->flags, 0x22);
+		g_havok_memory_allocator->allocate((long)block, ((c_a *)block)->flags, 0x22);
 	}
 };
 

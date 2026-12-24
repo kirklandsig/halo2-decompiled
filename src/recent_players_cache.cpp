@@ -2,7 +2,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* RECENT_PLAYERS_CACHE.CPP: the cache of the configurations of the
    players met recently (entries of 0x68 bytes at 0x4cf98c, chained through
-   their next index). Most of the file is outside lane D's region
+   their next index). Most of the file is outside region
    (0x7fb50..0x80be7); lane D has the recent-player iterator. */
 
 #include "base_definitions.h"
@@ -48,7 +48,7 @@ static inline bool player_configuration_cache_iterate(long *iterator, s_player_c
 	long index = *iterator;
 	if (index == NONE)
 		return false;
-	*entry = &g_4cf98c[index];
+	*entry = &g_player_configuration_cache_entries[index];
 	*iterator = (*entry)->next;
 	return true;
 }
@@ -116,9 +116,9 @@ void player_configuration_cache_build_read_requests(long record_capacity, s_cach
 	long record_index = 0;
 	long buffer_index = 0;
 	long property_index = 0;
-	for (long i = 0; i < g_4cf978; i++)
+	for (long i = 0; i < g_player_configuration_cache_count; i++)
 	{
-		s_player_configuration_cache_entry *entry = &g_4cf98c[i];
+		s_player_configuration_cache_entry *entry = &g_player_configuration_cache_entries[i];
 		if (entry->flags & 2)
 		{
 			if (record_capacity <= 0 || property_capacity < 4 || buffer_capacity <= 0)
@@ -161,30 +161,30 @@ void player_configuration_cache_finish_write(s_cache_property_record *records, l
 // @retail 0x7fd10
 void player_configuration_cache_unlink_from_use_order(long index)
 {
-	s_player_configuration_cache_entry *entry = &g_4cf98c[index];
+	s_player_configuration_cache_entry *entry = &g_player_configuration_cache_entries[index];
 	if (entry->previous_other != NONE)
-		g_4cf98c[entry->previous_other].next_other = entry->next_other;
+		g_player_configuration_cache_entries[entry->previous_other].next_other = entry->next_other;
 	if (entry->next_other != NONE)
-		g_4cf98c[entry->next_other].previous_other = entry->previous_other;
-	if (g_4cf97c == index)
-		g_4cf97c = entry->next_other;
-	if (g_4cf980 == index)
-		g_4cf980 = entry->previous_other;
+		g_player_configuration_cache_entries[entry->next_other].previous_other = entry->previous_other;
+	if (g_player_configuration_cache_newest_used == index)
+		g_player_configuration_cache_newest_used = entry->next_other;
+	if (g_player_configuration_cache_oldest_used == index)
+		g_player_configuration_cache_oldest_used = entry->previous_other;
 }
 
 // Takes an entry out of the chain that orders the players by when they were last met.
 // @retail 0x7fd80
 void player_configuration_cache_unlink_from_met_order(long index)
 {
-	s_player_configuration_cache_entry *entry = &g_4cf98c[index];
+	s_player_configuration_cache_entry *entry = &g_player_configuration_cache_entries[index];
 	if (entry->unknown58 != NONE)
-		g_4cf98c[entry->unknown58].next = entry->next;
+		g_player_configuration_cache_entries[entry->unknown58].next = entry->next;
 	if (entry->next != NONE)
-		g_4cf98c[entry->next].unknown58 = entry->unknown58;
-	if (g_4cf984 == index)
-		g_4cf984 = entry->next;
-	if (g_4cf988 == index)
-		g_4cf988 = entry->unknown58;
+		g_player_configuration_cache_entries[entry->next].unknown58 = entry->unknown58;
+	if (g_player_configuration_cache_newest_met == index)
+		g_player_configuration_cache_newest_met = entry->next;
+	if (g_player_configuration_cache_oldest_met == index)
+		g_player_configuration_cache_oldest_met = entry->unknown58;
 }
 
 // Finds the entry of a player, or -1, and the position where it belongs.
@@ -193,14 +193,14 @@ long __stdcall player_configuration_cache_find(const void *identity, long *posit
 {
 	long middle = 0;
 	long lower = 0;
-	long upper = g_4cf978 - 1;
+	long upper = g_player_configuration_cache_count - 1;
 	long result = NONE;
 	bool last = false;
 	while (result == NONE && !last && lower <= upper)
 	{
 		last = lower == upper;
 		middle = (lower + upper) >> 1;
-		long comparison = memcmp(identity, &g_4cf98c[middle].player, 12);
+		long comparison = memcmp(identity, &g_player_configuration_cache_entries[middle].player, 12);
 		if (comparison == 0)
 			result = middle;
 		else if (comparison < 0)
@@ -284,15 +284,15 @@ void player_configuration_build(s_cached_player_view *result, const s_cached_pla
 // @retail 0x7fdf0
 void player_configuration_cache_mark_used(long index)
 {
-	if (g_4cf97c != index)
+	if (g_player_configuration_cache_newest_used != index)
 	{
 		player_configuration_cache_unlink_from_use_order(index);
-		if (g_4cf97c != NONE)
-			g_4cf98c[g_4cf97c].previous_other = (short)index;
-		s_player_configuration_cache_entry *entry = &g_4cf98c[index];
+		if (g_player_configuration_cache_newest_used != NONE)
+			g_player_configuration_cache_entries[g_player_configuration_cache_newest_used].previous_other = (short)index;
+		s_player_configuration_cache_entry *entry = &g_player_configuration_cache_entries[index];
 		entry->previous_other = NONE;
-		entry->next_other = (short)g_4cf97c;
-		g_4cf97c = index;
+		entry->next_other = (short)g_player_configuration_cache_newest_used;
+		g_player_configuration_cache_newest_used = index;
 	}
 }
 
@@ -300,15 +300,15 @@ void player_configuration_cache_mark_used(long index)
 // @retail 0x7fe40
 void player_configuration_cache_mark_met(long index)
 {
-	if (g_4cf984 != index)
+	if (g_player_configuration_cache_newest_met != index)
 	{
 		player_configuration_cache_unlink_from_met_order(index);
-		if (g_4cf984 != NONE)
-			g_4cf98c[g_4cf984].unknown58 = (short)index;
-		s_player_configuration_cache_entry *entry = &g_4cf98c[index];
+		if (g_player_configuration_cache_newest_met != NONE)
+			g_player_configuration_cache_entries[g_player_configuration_cache_newest_met].unknown58 = (short)index;
+		s_player_configuration_cache_entry *entry = &g_player_configuration_cache_entries[index];
 		entry->unknown58 = NONE;
-		entry->next = (short)g_4cf984;
-		g_4cf984 = index;
+		entry->next = (short)g_player_configuration_cache_newest_met;
+		g_player_configuration_cache_newest_met = index;
 	}
 }
 
@@ -323,13 +323,13 @@ bool player_appearance_is_valid(s_player_appearance *appearance);
 bool player_configuration_cache_is_valid(void)
 {
 	bool valid = true;
-	if (g_4cf970 != 8)
+	if (g_player_configuration_cache_version != 8)
 		valid = false;
-	if (g_4cf978 < 0 || g_4cf978 > 350)
+	if (g_player_configuration_cache_count < 0 || g_player_configuration_cache_count > 350)
 		valid = false;
-	for (long i = 0; valid && i < g_4cf978; i++)
+	for (long i = 0; valid && i < g_player_configuration_cache_count; i++)
 	{
-		s_player_configuration_cache_entry *entry = &g_4cf98c[i];
+		s_player_configuration_cache_entry *entry = &g_player_configuration_cache_entries[i];
 		if (i > 0 && memcmp(&entry[-1].player, &entry->player, 12) >= 0)
 			valid = false;
 		if (valid)
@@ -347,86 +347,86 @@ bool player_configuration_cache_is_valid(void)
 				valid = !(view->identity.values[2] & 3) && view->identity.values[2] != 0xbad00000;
 		}
 	}
-	if ((g_4cf97c == NONE || g_4cf980 == NONE) && g_4cf97c != g_4cf980)
+	if ((g_player_configuration_cache_newest_used == NONE || g_player_configuration_cache_oldest_used == NONE) && g_player_configuration_cache_newest_used != g_player_configuration_cache_oldest_used)
 		valid = false;
-	if (g_4cf97c != NONE && (g_4cf97c < 0 || g_4cf97c >= g_4cf978))
+	if (g_player_configuration_cache_newest_used != NONE && (g_player_configuration_cache_newest_used < 0 || g_player_configuration_cache_newest_used >= g_player_configuration_cache_count))
 		valid = false;
-	if (g_4cf980 != NONE && (g_4cf980 < 0 || g_4cf980 >= g_4cf978))
+	if (g_player_configuration_cache_oldest_used != NONE && (g_player_configuration_cache_oldest_used < 0 || g_player_configuration_cache_oldest_used >= g_player_configuration_cache_count))
 		valid = false;
-	if ((g_4cf984 == NONE || g_4cf988 == NONE) && g_4cf984 != g_4cf988)
+	if ((g_player_configuration_cache_newest_met == NONE || g_player_configuration_cache_oldest_met == NONE) && g_player_configuration_cache_newest_met != g_player_configuration_cache_oldest_met)
 		valid = false;
-	if (g_4cf984 != NONE && (g_4cf984 < 0 || g_4cf984 >= g_4cf978))
+	if (g_player_configuration_cache_newest_met != NONE && (g_player_configuration_cache_newest_met < 0 || g_player_configuration_cache_newest_met >= g_player_configuration_cache_count))
 		valid = false;
-	if (g_4cf988 != NONE && (g_4cf988 < 0 || g_4cf988 >= g_4cf978))
+	if (g_player_configuration_cache_oldest_met != NONE && (g_player_configuration_cache_oldest_met < 0 || g_player_configuration_cache_oldest_met >= g_player_configuration_cache_count))
 		valid = false;
-	if (valid && g_4cf97c != NONE)
+	if (valid && g_player_configuration_cache_newest_used != NONE)
 	{
 		dword visited[11];
 		memset(visited, 0, sizeof(visited));
-		long index = g_4cf97c;
-		for (long j = 0; valid && j < g_4cf978; j++)
+		long index = g_player_configuration_cache_newest_used;
+		for (long j = 0; valid && j < g_player_configuration_cache_count; j++)
 		{
 			if (visited[index >> 5] & (1 << (index & 31)))
 				valid = false;
 			else
 			{
 				visited[index >> 5] |= 1 << (index & 31);
-				s_player_configuration_cache_entry *entry = &g_4cf98c[index];
+				s_player_configuration_cache_entry *entry = &g_player_configuration_cache_entries[index];
 				if (j == 0)
 				{
 					if (entry->previous_other != NONE)
 						valid = false;
 				}
-				else if (entry->previous_other < 0 || entry->previous_other >= g_4cf978)
+				else if (entry->previous_other < 0 || entry->previous_other >= g_player_configuration_cache_count)
 					valid = false;
-				if (j + 1 == g_4cf978)
+				if (j + 1 == g_player_configuration_cache_count)
 				{
-					if (entry->next_other != NONE || index != g_4cf980)
+					if (entry->next_other != NONE || index != g_player_configuration_cache_oldest_used)
 						valid = false;
 				}
-				else if (entry->next_other < 0 || entry->next_other >= g_4cf978)
+				else if (entry->next_other < 0 || entry->next_other >= g_player_configuration_cache_count)
 					valid = false;
 				else
 				{
 					long next = entry->next_other;
-					if (g_4cf98c[next].previous_other != index)
+					if (g_player_configuration_cache_entries[next].previous_other != index)
 						valid = false;
 					index = next;
 				}
 			}
 		}
 	}
-	if (valid && g_4cf984 != NONE)
+	if (valid && g_player_configuration_cache_newest_met != NONE)
 	{
 		dword visited[11];
 		memset(visited, 0, sizeof(visited));
-		long index = g_4cf984;
-		for (long j = 0; valid && j < g_4cf978; j++)
+		long index = g_player_configuration_cache_newest_met;
+		for (long j = 0; valid && j < g_player_configuration_cache_count; j++)
 		{
 			if (visited[index >> 5] & (1 << (index & 31)))
 				valid = false;
 			else
 			{
 				visited[index >> 5] |= 1 << (index & 31);
-				s_player_configuration_cache_entry *entry = &g_4cf98c[index];
+				s_player_configuration_cache_entry *entry = &g_player_configuration_cache_entries[index];
 				if (j == 0)
 				{
 					if (entry->unknown58 != NONE)
 						valid = false;
 				}
-				else if (entry->unknown58 < 0 || entry->unknown58 >= g_4cf978)
+				else if (entry->unknown58 < 0 || entry->unknown58 >= g_player_configuration_cache_count)
 					valid = false;
-				if (j + 1 == g_4cf978)
+				if (j + 1 == g_player_configuration_cache_count)
 				{
-					if (entry->next != NONE || index != g_4cf988)
+					if (entry->next != NONE || index != g_player_configuration_cache_oldest_met)
 						valid = false;
 				}
-				else if (entry->next < 0 || entry->next >= g_4cf978)
+				else if (entry->next < 0 || entry->next >= g_player_configuration_cache_count)
 					valid = false;
 				else
 				{
 					long next = entry->next;
-					if (g_4cf98c[next].unknown58 != index)
+					if (g_player_configuration_cache_entries[next].unknown58 != index)
 						valid = false;
 					index = next;
 				}
@@ -442,32 +442,32 @@ void player_configuration_reset(s_profile_record *record);
 /* resets the cache: no entries, both chains empty, every entry cleared */
 // The four chain ends are read from a local pair filled with NONE: the fill takes the -1 once as a copy, so the
 // constant is not hoisted across the loop and the entry's source record keeps EBP as in retail (four plain NONE
-// stores hoist the -1 into EBP). The entry is read as `g_4cf98c[index]` at each use, which bases the loop at the
+// stores hoist the -1 into EBP). The entry is read as `g_player_configuration_cache_entries[index]` at each use, which bases the loop at the
 // view's field 0x4c.
 // @retail 0x7f930
 void player_configuration_cache_reset(void)
 {
-	g_4cf974 = 0;
-	g_4cf978 = 0;
-	g_4cf970 = 8;
+	g_player_configuration_cache_checksum = 0;
+	g_player_configuration_cache_count = 0;
+	g_player_configuration_cache_version = 8;
 	/* both chains start empty: NONE in each end */
 	s_cache_chain_ends empty;
 	memset(&empty, NONE, sizeof(empty));
-	g_4cf980 = empty.last;
-	g_4cf97c = empty.first;
-	g_4cf984 = empty.first;
-	g_4cf988 = empty.last;
+	g_player_configuration_cache_oldest_used = empty.last;
+	g_player_configuration_cache_newest_used = empty.first;
+	g_player_configuration_cache_newest_met = empty.first;
+	g_player_configuration_cache_oldest_met = empty.last;
 	for (long index = 0; index < 350; index++)
 	{
 		s_cached_player_record record;
 		memset(&record.identity, 0, sizeof(record.identity));
 		player_configuration_reset((s_profile_record *)record.source_bytes);
-		player_configuration_build((s_cached_player_view *)&g_4cf98c[index].player, &record.identity,
+		player_configuration_build((s_cached_player_view *)&g_player_configuration_cache_entries[index].player, &record.identity,
 			(const s_cached_player_source *)record.source_bytes, NULL);
-		g_4cf98c[index].unknown58 = g_4cf98c[index].previous_other = NONE;
-		g_4cf98c[index].next = g_4cf98c[index].next_other = NONE;
-		g_4cf98c[index].flags = 0;
-		g_4cf98c[index].field_64 = 0;
+		g_player_configuration_cache_entries[index].unknown58 = g_player_configuration_cache_entries[index].previous_other = NONE;
+		g_player_configuration_cache_entries[index].next = g_player_configuration_cache_entries[index].next_other = NONE;
+		g_player_configuration_cache_entries[index].flags = 0;
+		g_player_configuration_cache_entries[index].field_64 = 0;
 	}
 }
 
@@ -480,9 +480,9 @@ struct file_reference_data;
 void async_create_file_blocking(file_reference_data const *s_file_path_record, dword access_flags, long disposition, dword file_flags, long category, s_file_handle *file);
 bool file_ref_exists(s_file_path_record *file);
 
-char const g_450c68[] = "z:\\player_configuration_cache.dat";
-bool g_467260 = true;
-s_file_handle g_467264 = { INVALID_HANDLE_VALUE };
+char const g_player_configuration_cache_path[] = "z:\\player_configuration_cache.dat";
+bool g_player_configuration_cache_write_done = true;
+s_file_handle g_player_configuration_cache_file = { INVALID_HANDLE_VALUE };
 
 /* loads the cache from its file; true when the file has the cache's size,
    its checksum and a consistent cache */
@@ -496,7 +496,7 @@ bool player_configuration_cache_load(void)
 	local_1.location = NONE;
 	if ((byte)local_1.flags & 1)
 		file_path_string_cut_last_part(local_1.path);
-	file_path_append_name(local_1.path, g_450c68);
+	file_path_append_name(local_1.path, g_player_configuration_cache_path);
 	*(byte *)&local_1.flags |= 1;
 	if (file_ref_exists(&local_1))
 	{
@@ -506,11 +506,11 @@ bool player_configuration_cache_load(void)
 			dword local_3;
 			if (file_ref_open(&local_1, 1, &local_3))
 			{
-				if (file_ref_read(&local_1, 0x8e4c, &g_4cf970, true))
+				if (file_ref_read(&local_1, 0x8e4c, &g_player_configuration_cache_version, true))
 				{
 					dword local_4 = NONE;
-					crc32_add_bytes(&local_4, &g_4cf978, 0x8e44);
-					if (local_4 == (dword)g_4cf974 && player_configuration_cache_is_valid())
+					crc32_add_bytes(&local_4, &g_player_configuration_cache_count, 0x8e44);
+					if (local_4 == (dword)g_player_configuration_cache_checksum && player_configuration_cache_is_valid())
 						local_0 = true;
 				}
 				file_ref_close(&local_1);
@@ -527,21 +527,21 @@ bool player_configuration_cache_save(void)
 {
 	bool local_0 = false;
 	s_file_path_record local_1;
-	file_ref_create(&local_1, false, g_450c68);
-	if (g_467264.handle == INVALID_HANDLE_VALUE)
+	file_ref_create(&local_1, false, g_player_configuration_cache_path);
+	if (g_player_configuration_cache_file.handle == INVALID_HANDLE_VALUE)
 	{
-		async_create_file_blocking((file_reference_data const *)&local_1, 2, 4, 4, 2, &g_467264);
-		g_467260 = true;
-		if (g_467264.handle != INVALID_HANDLE_VALUE)
-			async_resize_queue_task(g_467264, 0, 2, 6, NULL, &g_467260);
+		async_create_file_blocking((file_reference_data const *)&local_1, 2, 4, 4, 2, &g_player_configuration_cache_file);
+		g_player_configuration_cache_write_done = true;
+		if (g_player_configuration_cache_file.handle != INVALID_HANDLE_VALUE)
+			async_resize_queue_task(g_player_configuration_cache_file, 0, 2, 6, NULL, &g_player_configuration_cache_write_done);
 	}
-	if (g_467264.handle != INVALID_HANDLE_VALUE)
+	if (g_player_configuration_cache_file.handle != INVALID_HANDLE_VALUE)
 	{
-		g_4cf974 = NONE;
-		crc32_add_bytes((dword *)&g_4cf974, &g_4cf978, 0x8e44);
-		g_4cf970 = 8;
-		async_wait_until_done(&g_467260, false);
-		function_1a1050_no_flush(g_467264, &g_4cf970, 0x8e4c, 0, 2, 6, NULL, &g_467260);
+		g_player_configuration_cache_checksum = NONE;
+		crc32_add_bytes((dword *)&g_player_configuration_cache_checksum, &g_player_configuration_cache_count, 0x8e44);
+		g_player_configuration_cache_version = 8;
+		async_wait_until_done(&g_player_configuration_cache_write_done, false);
+		function_1a1050_no_flush(g_player_configuration_cache_file, &g_player_configuration_cache_version, 0x8e4c, 0, 2, 6, NULL, &g_player_configuration_cache_write_done);
 		local_0 = true;
 	}
 	return local_0;
@@ -556,13 +556,13 @@ void player_configuration_cache_build_write_requests(long record_capacity, s_cac
 	long record_index = 0;
 	long property_index = 0;
 	long buffer_index = 0;
-	for (long i = 0; i < g_4cf978; i++)
+	for (long i = 0; i < g_player_configuration_cache_count; i++)
 	{
-		if (g_4cf98c[i].flags & 1)
+		if (g_player_configuration_cache_entries[i].flags & 1)
 		{
 			if (record_capacity <= 0 || property_capacity < 4)
 				break;
-			s_player_configuration_cache_entry *entry = &g_4cf98c[i];
+			s_player_configuration_cache_entry *entry = &g_player_configuration_cache_entries[i];
 			long values[3];
 			memcpy(values, (byte *)&entry->player + 0x4c, sizeof(values));
 			memcpy(records[record_index].identity, &entry->player, sizeof(records[record_index].identity));
@@ -636,7 +636,7 @@ void player_configuration_cache_store_read_results(s_cache_property_record *reco
 				}
 				if (absent + present == 4)
 				{
-					s_player_configuration_cache_entry *entry = &g_4cf98c[index];
+					s_player_configuration_cache_entry *entry = &g_player_configuration_cache_entries[index];
 					if (present == 4)
 					{
 						wchar_t *name = (wchar_t *)((byte *)&entry->player + 0xc);
@@ -656,7 +656,7 @@ void player_configuration_cache_store_read_results(s_cache_property_record *reco
 	} while (--local_2);
 }
 
-bool g_51055c;
+bool g_player_configuration_cache_dirty;
 
 struct s_profile_record;
 void player_configuration_reset(s_profile_record *record);
@@ -684,7 +684,7 @@ void player_configuration_cache_update_player(const s_cached_player_identity *id
 	}
 	else
 	{
-		s_player_configuration_cache_entry *entry = &g_4cf98c[index];
+		s_player_configuration_cache_entry *entry = &g_player_configuration_cache_entries[index];
 		s_cached_player_view player;
 		player_configuration_build(&player, identity, source, (const s_cached_player_view *)&entry->player);
 		changed = memcmp(&entry->player, &player, sizeof(entry->player)) != 0;
@@ -698,7 +698,7 @@ void player_configuration_cache_update_player(const s_cached_player_identity *id
 			time_changed = true;
 		*(dword *)entry->unknown64 = hours;
 	}
-	s_player_configuration_cache_entry *entry = &g_4cf98c[index];
+	s_player_configuration_cache_entry *entry = &g_player_configuration_cache_entries[index];
 	if (local)
 	{
 		if (changed)
@@ -714,7 +714,7 @@ void player_configuration_cache_update_player(const s_cached_player_identity *id
 	}
 	player_configuration_cache_mark_updated_met(index);
 	if (changed || time_changed)
-		g_51055c = true;
+		g_player_configuration_cache_dirty = true;
 }
 
 #pragma inline_depth(0)
@@ -733,7 +733,7 @@ long __stdcall player_configuration_cache_insert_unknown(const s_cached_player_i
 	long index = player_configuration_cache_insert(identity, position, &source);
 	if (index != NONE)
  {
-  s_player_configuration_cache_entry *local_0 = g_4cf98c + index;
+  s_player_configuration_cache_entry *local_0 = g_player_configuration_cache_entries + index;
   local_0->flags |= 10;
  }
 	return index;
@@ -745,10 +745,10 @@ long __stdcall player_configuration_cache_insert_unknown(const s_cached_player_i
 long player_configuration_cache_insert(const s_cached_player_identity *identity, long position, const s_cached_player_source *source)
 {
 	long removed = NONE;
-	if (g_4cf978 == 350)
+	if (g_player_configuration_cache_count == 350)
 	{
-		removed = g_4cf980;
-		player_configuration_cache_unlink_from_use_order(g_4cf980);
+		removed = g_player_configuration_cache_oldest_used;
+		player_configuration_cache_unlink_from_use_order(g_player_configuration_cache_oldest_used);
 		player_configuration_cache_unlink_from_met_order(removed);
 	}
 	long lower = 0;
@@ -767,10 +767,10 @@ long player_configuration_cache_insert(const s_cached_player_identity *identity,
 			position--;
 		}
 	}
-	else if (position < g_4cf978)
+	else if (position < g_player_configuration_cache_count)
 	{
 		lower = position;
-		upper = g_4cf978;
+		upper = g_player_configuration_cache_count;
 		downward = false;
 	}
 	if (upper > lower)
@@ -778,32 +778,32 @@ long player_configuration_cache_insert(const s_cached_player_identity *identity,
 		if (downward)
 		{
 			for (long i = lower + 1; i <= upper; i++)
-				g_4cf98c[i - 1] = g_4cf98c[i];
+				g_player_configuration_cache_entries[i - 1] = g_player_configuration_cache_entries[i];
 		}
 		else
 		{
 			for (long i = upper - 1; i >= lower; i--)
-				g_4cf98c[i + 1] = g_4cf98c[i];
+				g_player_configuration_cache_entries[i + 1] = g_player_configuration_cache_entries[i];
 		}
 		long change = downward ? -1 : 1;
 		for (long i = 0; i < 350; i++)
 		{
-			s_player_configuration_cache_entry *entry = &g_4cf98c[i];
+			s_player_configuration_cache_entry *entry = &g_player_configuration_cache_entries[i];
 			if (entry->previous_other >= lower && entry->previous_other <= upper) entry->previous_other += change;
 			if (entry->next_other >= lower && entry->next_other <= upper) entry->next_other += change;
 			if (entry->unknown58 >= lower && entry->unknown58 <= upper) entry->unknown58 += change;
 			if (entry->next >= lower && entry->next <= upper) entry->next += change;
 		}
-		if (g_4cf97c >= lower && g_4cf97c <= upper) g_4cf97c += change;
-		if (g_4cf980 >= lower && g_4cf980 <= upper) g_4cf980 += change;
-		if (g_4cf984 >= lower && g_4cf984 <= upper) g_4cf984 += change;
-		if (g_4cf988 >= lower && g_4cf988 <= upper) g_4cf988 += change;
+		if (g_player_configuration_cache_newest_used >= lower && g_player_configuration_cache_newest_used <= upper) g_player_configuration_cache_newest_used += change;
+		if (g_player_configuration_cache_oldest_used >= lower && g_player_configuration_cache_oldest_used <= upper) g_player_configuration_cache_oldest_used += change;
+		if (g_player_configuration_cache_newest_met >= lower && g_player_configuration_cache_newest_met <= upper) g_player_configuration_cache_newest_met += change;
+		if (g_player_configuration_cache_oldest_met >= lower && g_player_configuration_cache_oldest_met <= upper) g_player_configuration_cache_oldest_met += change;
 	}
-	s_player_configuration_cache_entry *entry = &g_4cf98c[position];
-	entry->next_other = (short)g_4cf97c;
+	s_player_configuration_cache_entry *entry = &g_player_configuration_cache_entries[position];
+	entry->next_other = (short)g_player_configuration_cache_newest_used;
 	entry->previous_other = NONE;
 	entry->next = NONE;
-	entry->unknown58 = (short)g_4cf988;
+	entry->unknown58 = (short)g_player_configuration_cache_oldest_met;
 	entry->flags = 0;
 	unsigned __int64 now = 0;
 	GetSystemTimeAsFileTime((FILETIME *)&now);
@@ -818,16 +818,16 @@ long player_configuration_cache_insert(const s_cached_player_identity *identity,
 	player->field52 = source->field46;
 	player->field53 = source->field47;
 	player->field56 = source->field7f;
-	if (g_4cf97c != NONE && g_4cf97c != position)
-		g_4cf98c[g_4cf97c].previous_other = (short)position;
-	g_4cf97c = position;
-	if (g_4cf980 == NONE) g_4cf980 = position;
-	if (g_4cf988 != NONE && g_4cf988 != position)
-		g_4cf98c[g_4cf988].next = (short)position;
-	g_4cf988 = position;
-	if (g_4cf984 == NONE) g_4cf984 = position;
-	g_51055c = true;
-	if (removed == NONE) g_4cf978++;
+	if (g_player_configuration_cache_newest_used != NONE && g_player_configuration_cache_newest_used != position)
+		g_player_configuration_cache_entries[g_player_configuration_cache_newest_used].previous_other = (short)position;
+	g_player_configuration_cache_newest_used = position;
+	if (g_player_configuration_cache_oldest_used == NONE) g_player_configuration_cache_oldest_used = position;
+	if (g_player_configuration_cache_oldest_met != NONE && g_player_configuration_cache_oldest_met != position)
+		g_player_configuration_cache_entries[g_player_configuration_cache_oldest_met].next = (short)position;
+	g_player_configuration_cache_oldest_met = position;
+	if (g_player_configuration_cache_newest_met == NONE) g_player_configuration_cache_newest_met = position;
+	g_player_configuration_cache_dirty = true;
+	if (removed == NONE) g_player_configuration_cache_count++;
 	return position;
 }
 
@@ -855,34 +855,34 @@ void player_configuration_cache_get_player(const s_cached_player_identity *ident
  long index = player_configuration_cache_find(identity, &position);
  if (index == NONE)
   index = player_configuration_cache_insert_unknown(identity, position);
- memcpy(player, &g_4cf98c[index].player, sizeof(*player));
+ memcpy(player, &g_player_configuration_cache_entries[index].player, sizeof(*player));
  player_configuration_cache_mark_shown_used(index);
 }
 
-bool g_510554;
-dword g_510558;
+bool g_player_configuration_cache_save_enabled;
+dword g_player_configuration_cache_save_time;
 bool player_configuration_cache_save(void);
 
 // Saves a changed cache every ten seconds and marks players not refreshed for about 7 hours as due.
 // @retail 0x80390
 void player_configuration_cache_update(void)
 {
- if (g_51055c && g_510554)
+ if (g_player_configuration_cache_dirty && g_player_configuration_cache_save_enabled)
  {
   dword local_0 = GetTickCount();
-  if (local_0 - g_510558 > 10000)
+  if (local_0 - g_player_configuration_cache_save_time > 10000)
   {
    if (player_configuration_cache_save())
-    g_51055c = false;
-   g_510558 = local_0;
+    g_player_configuration_cache_dirty = false;
+   g_player_configuration_cache_save_time = local_0;
   }
  }
  unsigned __int64 local_1 = 0;
  GetSystemTimeAsFileTime((FILETIME *)&local_1);
  dword local_2 = (dword)(local_1 / 3600000000ULL);
  long local_3 = 0;
- s_player_configuration_cache_entry *local_4 = g_4cf98c;
- if (g_4cf978 > 0)
+ s_player_configuration_cache_entry *local_4 = g_player_configuration_cache_entries;
+ if (g_player_configuration_cache_count > 0)
  {
   do
   {
@@ -890,9 +890,9 @@ void player_configuration_cache_update(void)
     local_4->flags |= 2;
    local_3++;
    local_4++;
-  } while (local_3 < g_4cf978);
+  } while (local_3 < g_player_configuration_cache_count);
  }
 }
 
-s_transport_and_bandwidth_globals g_004cf790;
-s_recent_players_file g_004cf970;
+s_transport_and_bandwidth_globals g_transport_and_bandwidth_globals;
+s_recent_players_file g_recent_players_file;

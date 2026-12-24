@@ -37,9 +37,9 @@ struct s_mp_globals_tag
 
 static inline s_mp_globals_block *mp_globals_block()
 {
-	long index = g_4e034c->index;
+	long index = g_globals_tag->index;
 
-	return ((s_mp_globals_tag *)g_4e3b44[index & 0xffff].bytes)->block;
+	return ((s_mp_globals_tag *)g_tag_instances[index & 0xffff].bytes)->block;
 }
 
 enum e_engine_object
@@ -54,7 +54,7 @@ static inline long engine_object_definition(long object)
 {
 	long definition_index = NONE;
 
-	if (g_55e4d0[g_4e9ae8->engine_index])
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 	{
 		s_mp_globals_block *block = mp_globals_block();
 

@@ -50,7 +50,7 @@ still refresh the attachment, but skip node integration.
 All new chain code lives in `src/flexible_chain.cpp` and its own dependency
 stub file. The two-line cache integration adjustment below is the only
 change to existing source. No shared header, other file's compiler flag or
-inventory changes are part of the contribution. `g_4e0334` holds the pool and `g_4674a0` reproduces
+inventory changes are part of the contribution. `g_antennas` holds the pool and `g_4674a0` reproduces
 the nine populated callback slots and three null slots.
 
 The only new dependency stub is render submission at `0x47870`. The existing

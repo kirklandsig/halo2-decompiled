@@ -157,8 +157,8 @@ def small_program(folder):
 def run_game(args, program, folder, counts):
     functions, places = symbols(program)
     env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
-    env.update(counting(folder, places, {"PASS": "main_loop_run_frame", "TICK": "game_loop_tick", "GAME": "g_4e6948",
-                                         "CLOCK": "g_485ac0"}, counts))
+    env.update(counting(folder, places, {"PASS": "main_loop_run_frame", "TICK": "game_loop_tick", "GAME": "g_current_game_options",
+                                         "CLOCK": "g_video_refresh_rate"}, counts))
     scratch = Path(folder) / "root"
     scratch.mkdir()
     env.update(HALO2_PORT_ROOT=str(scratch), HALO2_PORT_DRIVE_D=str(Path(args.data).resolve()),

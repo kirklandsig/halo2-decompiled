@@ -15,14 +15,14 @@ public:
 	virtual c_havok_text_stream *slot_1() { return 0; }
 };
 
-extern c_havok_output_stream_source *g_48017c;
+extern c_havok_output_stream_source *g_havok_output_streams;
 
 struct c_havok_text_stream_flush_view
 {
 	long havok_text_stream_flush_target();
 };
 
-static __declspec(align(16)) const float g_412420[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+static __declspec(align(16)) const float g_havok_interpolation_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
 // a grid: its origin, with its cell size in the fourth lane
 struct s_havok_sweep_grid_basis
@@ -215,7 +215,7 @@ __forceinline __m128 splat_301a60(float const &value)
 __forceinline __m128 lerp_301a60(__m128 from, __m128 to, float fraction)
 {
 	__m128 const t = splat_301a60(fraction);
-	return _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_412420, t), from), _mm_mul_ps(t, to));
+	return _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, t), from), _mm_mul_ps(t, to));
 }
 
 // a vector less another, in place
@@ -622,8 +622,8 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			key = op - 0x30;
 			goto reached;
 		default:
-			g_48017c->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", op);
-			((c_havok_text_stream_flush_view *)g_48017c->slot_1())->havok_text_stream_flush_target();
+			g_havok_output_streams->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", op);
+			((c_havok_text_stream_flush_view *)g_havok_output_streams->slot_1())->havok_text_stream_flush_target();
 			*(long *)0 = 0;
 			return;
 		case 0x00:

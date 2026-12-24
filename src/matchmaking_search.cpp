@@ -137,7 +137,7 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 		if (session->is_session_host())
 		{
 			long start = state->unknowna7c;
-			long now = g_510548 ? g_51054c : GetTickCount();
+			long now = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 			if (now - start > ((s_session_state_matchmaking_view *)state)->unknown96c + g_network_configuration.value198)
 			{
 				network_session_set_mode(session, 6);

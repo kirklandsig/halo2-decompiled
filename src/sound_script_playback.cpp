@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* SOUND_SCRIPT_PLAYBACK.CPP: plays a sound a number of times, on an object or
-   without a position (an outside function lane A's script functions need;
+   without a position (an outside function script functions need;
    the sound sources of sound_play_requests.cpp) */
 
 #include "base_definitions.h"
@@ -67,7 +67,7 @@ struct s_local_cameras_matrix_view
 };
 
 struct s_sound_system_clock_view;
-extern s_sound_system_clock_view *g_4e6380;
+extern s_sound_system_clock_view *g_sound_system_globals;
 
 struct s_sound_class_distance_view
 {
@@ -99,7 +99,7 @@ static inline long local_player_first_index(void)
 
 	for (long i = 0; i < 4; i++)
 	{
-		if (g_4e8c20->entries[i] != NONE)
+		if (g_local_player_assignments->entries[i] != NONE)
 		{
 			result = i;
 			break;
@@ -113,7 +113,7 @@ static inline long local_player_first_index(void)
 // @retail 0x189b20
 void sound_play_at_camera_angle(long tag_index, real angle, real scale)
 {
-	s_local_camera_matrix_view *camera = &((s_local_cameras_matrix_view *)g_4e6380)->cameras[local_player_first_index()];
+	s_local_camera_matrix_view *camera = &((s_local_cameras_matrix_view *)g_sound_system_globals)->cameras[local_player_first_index()];
 
 	if (camera->active)
 	{
@@ -131,7 +131,7 @@ void sound_play_at_camera_angle(long tag_index, real angle, real scale)
 		if (definition->flags & 0x400)
 			distance = ((s_sound_promotion_distance_view *)sound_class_by_index(definition->promotion_index))->minimum_distance;
 		else
-			distance = ((s_sound_globals_class_distance_view *)g_51ebd4)->classes[definition->class_index].minimum_distance;
+			distance = ((s_sound_globals_class_distance_view *)g_sound_globals_definition)->classes[definition->class_index].minimum_distance;
 
 		real camera_scale = camera->matrix.scale;
 		point.x = distance * direction.i;
@@ -146,8 +146,8 @@ void sound_play_at_camera_angle(long tag_index, real angle, real scale)
 		position.position.x = camera->matrix.up.i * point.z + camera->matrix.left.i * point.y + camera->matrix.forward.i * point.x + camera->matrix.position.x;
 		position.position.y = camera->matrix.up.j * point.z + camera->matrix.left.j * point.y + camera->matrix.forward.j * point.x + camera->matrix.position.y;
 		position.position.z = camera->matrix.up.k * point.z + camera->matrix.left.k * point.y + camera->matrix.forward.k * point.x + camera->matrix.position.z;
-		position.compressed_forward = vector3d_compress(g_4687a8);
-		position.velocity = *g_4687a4;
+		position.compressed_forward = vector3d_compress(g_real_math_forward3d);
+		position.velocity = *g_real_math_zero_vector3d;
 		location_find_for_position(&position.location, &position.position);
 		sound_play_at_position(&position, scale, tag_index);
 	}

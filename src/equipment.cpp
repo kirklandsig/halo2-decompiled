@@ -54,8 +54,8 @@ struct s_equipment_definition_view
 	long pickup_sound_index;
 };
 
-#define EQUIPMENT_GET(index) (((s_equipment_header_view *)g_4e0300->data)[(index) & 0xffff].object)
-#define EQUIPMENT_DEFINITION_GET(index) ((s_equipment_definition_view *)g_4e3b44[(index) & 0xffff].bytes)
+#define EQUIPMENT_GET(index) (((s_equipment_header_view *)g_object_headers->data)[(index) & 0xffff].object)
+#define EQUIPMENT_DEFINITION_GET(index) ((s_equipment_definition_view *)g_tag_instances[(index) & 0xffff].bytes)
 
 void __stdcall object_set_physics_at_rest(long object_index, bool disable);
 long sound_play_nonspatial(real scale, long tag_index);
@@ -120,16 +120,16 @@ struct s_equipment_type_definition_view
 };
 
 struct s_object_base_type_definition;
-extern s_object_base_type_definition g_4678e8;
+extern s_object_base_type_definition g_object_type_base;
 struct s_item_type_definition;
-extern s_item_type_definition g_467c08;
-extern s_equipment_type_definition_view g_467d98;
+extern s_item_type_definition g_object_type_item;
+extern s_equipment_type_definition_view g_object_type_equipment;
 
-s_equipment_type_definition_view g_467d98 =
+s_equipment_type_definition_view g_object_type_equipment =
 {
 	"equipment", 'eqip', 0x184, 0x80, 0x88, 0x38,
 	{ NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL },
 	equipment_apply_scenario_placement,
 	{ NULL },
-	{ &g_4678e8, &g_467c08, &g_467d98 }
+	{ &g_object_type_base, &g_object_type_item, &g_object_type_equipment }
 };

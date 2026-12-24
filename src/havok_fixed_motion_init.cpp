@@ -2,10 +2,10 @@
 // Havok (third-party physics library): returns its third argument offset
 // by 0x80 bytes; the first two arguments are unused. And the constructor of
 // the object whose vtable (0x4151b0) holds it.
-#include "lane_a_motion_leaves.h"
+#include "havok_motion_accessors.h"
 
 // @retail 0x31a6a0
-char const *c_havok_fixed_motion::next_result(lane_a_motion_step const *, float, char const *base)
+char const *c_havok_fixed_motion::next_result(s_havok_motion_step const *, float, char const *base)
 {
     return base + 0x80;
 }

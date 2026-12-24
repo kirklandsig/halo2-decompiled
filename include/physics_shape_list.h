@@ -53,7 +53,7 @@ struct s_havok_inline_child_array : pairs_2fc200
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
 			s_havok_referenced_child *block = data;
-			g_memory_2d88a0->release_block(block, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_referenced_child), 0x12);
+			g_havok_block_allocator->release_block(block, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_referenced_child), 0x12);
 		}
 	}
 };

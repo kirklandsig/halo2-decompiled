@@ -24,17 +24,17 @@ transform4x3f *object_compute_world_transform(long object_index, transform4x3f *
 bool object_model_bind_transforms(s_physics_node_matrices *matrices, long object_index)
 {
 	bool result = false;
-	byte *object = *(byte **)(g_4e0300->data + (object_index & 0xffff) * 12 + 8);
-	byte *definition = g_4e3b44[*(long *)object & 0xffff].bytes;
+	byte *object = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
+	byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
 	(void)&definition;
 	long model_index = *(long *)(definition + 0x38);
 	if (model_index != NONE)
 	{
-		byte *model = g_4e3b44[model_index & 0xffff].bytes;
+		byte *model = g_tag_instances[model_index & 0xffff].bytes;
 		long nodes_index = *(long *)(model + 0x24);
 		if (nodes_index != NONE)
 		{
-			byte *nodes = g_4e3b44[nodes_index & 0xffff].bytes;
+			byte *nodes = g_tag_instances[nodes_index & 0xffff].bytes;
 			byte *indices = object + *(short *)(object + 0x11a);
 			byte *transforms = object + *(short *)(object + 0x116);
 			*(long *)&matrices->unknown00[0] = object_index;
@@ -52,9 +52,9 @@ bool object_model_bind_transforms(s_physics_node_matrices *matrices, long object
 	return result;
 }
 
-byte *g_51e9ec;
-dword g_51e9f0;
-void *g_51e9f4;
+byte *g_sound_permutation_history;
+dword g_sound_permutation_history_saved_address;
+void *g_sound_permutation_history_allocation;
 
 struct s_anim_header
 {
@@ -99,7 +99,7 @@ void s_anim_data::movement_get(vector3f *out, long index_, real *w)
 	s_anim_header *h;
 	byte *p;
 
-	*out = *g_4687a4;
+	*out = *g_real_math_zero_vector3d;
 	*w = 0.0f;
 	switch (type)
 	{
@@ -132,7 +132,7 @@ void animation_compute_average_movement(s_anim_data *data, vector3f *sum, real *
 	long i;
 	short j;
 
-	*sum = *g_4687a4;
+	*sum = *g_real_math_zero_vector3d;
 	*w = 0.0f;
 	switch (data->type)
 	{
@@ -191,8 +191,8 @@ void animation_sample_position_key(s_anim_data *data, vector3f *a, vector3f *b, 
 {
 	s_anim_header *h;
 
-	*a = *(vector3f *)g_468788;
-	*b = *g_4687a4;
+	*a = *(vector3f *)g_real_math_origin3d;
+	*b = *g_real_math_zero_vector3d;
 	h = data->header;
 	if (h->unknown4 != 0)
 	{
@@ -247,32 +247,32 @@ void sound_permutation_history_initialize(void)
 	dword offset = (dword)game_state_globals.base_address + game_state_globals.cpu_allocation_size;
 	game_state_globals.cpu_allocation_size += 0x1880;
 	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, 4);
-	g_51e9f0 = offset;
+	g_sound_permutation_history_saved_address = offset;
 	void *memory = VirtualAlloc(NULL, 0x1880, 0x101000, PAGE_READWRITE);
 	if (!memory)
 	{
 		GetLastError();
 	}
-	g_51e9f4 = memory;
-	g_51e9ec = (byte *)memory;
+	g_sound_permutation_history_allocation = memory;
+	g_sound_permutation_history = (byte *)memory;
 }
 
 // Frees the sound permutation buffer and clears its pointers and game state location.
 // @retail 0x20af50
 void sound_permutation_history_dispose(void)
 {
-	if (!VirtualFree(g_51e9f4, 0, MEM_RELEASE))
+	if (!VirtualFree(g_sound_permutation_history_allocation, 0, MEM_RELEASE))
 	{
 		GetLastError();
 	}
-	g_51e9f4 = NULL;
-	g_51e9f0 = 0;
-	g_51e9ec = NULL;
+	g_sound_permutation_history_allocation = NULL;
+	g_sound_permutation_history_saved_address = 0;
+	g_sound_permutation_history = NULL;
 }
 
 // Clears the used permutations, previous choices and sound timers for a new map.
 // @retail 0x20af90
 void sound_permutation_history_reset(void)
 {
-	memset(g_51e9ec, 0, 0x1880);
+	memset(g_sound_permutation_history, 0, 0x1880);
 }

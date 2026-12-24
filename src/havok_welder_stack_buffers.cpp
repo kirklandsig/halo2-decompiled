@@ -12,7 +12,7 @@
 // the area is too small
 inline void *stack_allocate_2f9c10(long size)
 {
-	c_havok_memory_allocator *memory = g_memory_2d88a0;
+	c_havok_memory_allocator *memory = g_havok_block_allocator;
 	long free = memory->stack_free;
 	if (size > free)
 	{
@@ -40,7 +40,7 @@ s_havok_part_buffer_stack::s_havok_part_buffer_stack(long capacity)
 // @retail 0x2f9ca0
 s_havok_part_buffer_stack::~s_havok_part_buffer_stack()
 {
-	g_memory_2d88a0->release_stack(stack_block, (stack_capacity * sizeof(s_havok_part_buffer) + 15) & ~15);
+	g_havok_block_allocator->release_stack(stack_block, (stack_capacity * sizeof(s_havok_part_buffer) + 15) & ~15);
 }
 
 // the query with the first side replaced by the child of the shape that wraps

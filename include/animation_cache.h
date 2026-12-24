@@ -1,9 +1,9 @@
 /* ANIMATION_CACHE.H: the xbox animation cache (src/animation_cache.cpp,
    0x123180..0x123b00). Retail names its parts "xbox animation cache" (the
-   physical memory g_4e3b54 the resources are loaded into), "xbox animation"
-   (a data array of loads, one per block of that memory, g_4e3b48) and
+   physical memory g_animation_cache_physical_memory the resources are loaded into), "xbox animation"
+   (a data array of loads, one per block of that memory, g_animation_cache_loads) and
    "xbox predicted animations" (a data array of requests waiting to be
-   loaded, g_4e3b4c). The animation graphs' resources (0x14 bytes each) are
+   loaded, g_animation_cache_requests). The animation graphs' resources (0x14 bytes each) are
    what it loads. */
 
 #ifndef ANIMATION_CACHE_H
@@ -26,7 +26,7 @@ struct s_cache_resource
 typedef char assert_cache_resource_size[(sizeof(s_cache_resource) == 0x14) ? 1 : -1];
 typedef char assert_cache_resource_block_index[(offsetof(s_cache_resource, block_index) == 0xc) ? 1 : -1];
 
-/* a load of a resource into its block ("xbox animation", g_4e3b48, one at
+/* a load of a resource into its block ("xbox animation", g_animation_cache_loads, one at
    each block's index): the async read's handle and whether it is done */
 struct s_animation_cache_load
 {
@@ -39,7 +39,7 @@ struct s_animation_cache_load
 };
 typedef char assert_animation_cache_load_size[(sizeof(s_animation_cache_load) == 0x10) ? 1 : -1];
 
-/* a request to load a resource ("xbox predicted animations", g_4e3b4c) */
+/* a request to load a resource ("xbox predicted animations", g_animation_cache_requests) */
 struct s_animation_cache_request
 {
 	short salt;
@@ -61,10 +61,10 @@ struct s_animation_cache_priority
 };
 typedef char assert_animation_cache_priority_size[(sizeof(s_animation_cache_priority) == 0xc) ? 1 : -1];
 
-/* whether the animation cache exists (g_510c20) and whether it streams
-   resources (g_510c21, only between activate and deactivate) */
-extern bool g_510c20;
-extern bool g_510c21;
+/* whether the animation cache exists (g_animation_cache_initialized) and whether it streams
+   resources (g_animation_cache_active, only between activate and deactivate) */
+extern bool g_animation_cache_initialized;
+extern bool g_animation_cache_active;
 
 long animation_cache_find_request(s_cache_resource *resource);
 void animation_cache_request_resource(s_cache_resource *resource, bool urgent);

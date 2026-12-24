@@ -4,7 +4,7 @@
 
 struct s_saved_game_file;
 struct s_saved_game_file_location;
-extern void *g_51ea14;
+extern void *g_saved_game_storage_cache;
 bool saved_game_file_get_location(long arg_1, void *arg_0);
 bool saved_game_has_name_change(long arg_0, word const *arg_1);
 void __stdcall saved_game_file_acquire_lock(long arg_0, bool **arg_1);
@@ -38,14 +38,14 @@ bool saved_game_file_write_async(long arg_0, wchar_t const *arg_1, void *arg_2, 
         s_saved_game_file *local_5;
         if (saved_game_has_name_change(arg_0, (word const *)arg_1))
         {
-            if (!g_51ea14)
+            if (!g_saved_game_storage_cache)
                 goto local_4;
             bool *local_3;
             saved_game_file_acquire_lock(arg_0, &local_3);
             s_saved_game_file *local_6 = (s_saved_game_file *)((byte *)local_2 + 8);
             if (!local_6)
                 goto local_4;
-            local_5 = saved_game_file_new_from_id(local_6, arg_0, arg_1, (s_saved_game_file_location const *)&local_1, (byte *)g_51ea14 + 0x4bf00, local_3);
+            local_5 = saved_game_file_new_from_id(local_6, arg_0, arg_1, (s_saved_game_file_location const *)&local_1, (byte *)g_saved_game_storage_cache + 0x4bf00, local_3);
         }
         else
         {

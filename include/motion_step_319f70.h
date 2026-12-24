@@ -46,9 +46,9 @@ struct s_havok_quaternion_rotated_vector
 
 // the first three lanes
 #ifdef MOTION_STEP_LOCAL_MASK
-static __declspec(align(16)) const unsigned long g_415120[4] = {0xffffffff, 0xffffffff, 0xffffffff, 0};
+static __declspec(align(16)) const unsigned long g_havok_motion_xyz_mask[4] = {0xffffffff, 0xffffffff, 0xffffffff, 0};
 #else
-extern __declspec(align(16)) const unsigned long g_415120[4];
+extern __declspec(align(16)) const unsigned long g_havok_motion_xyz_mask[4];
 #endif
 
 // all four lanes set to one value
@@ -107,7 +107,7 @@ inline s_havok_motion_vector &as_vector_319f70(__m128 &v)
 		as_vector_319f70(field_60)(3) = MOTION_UNROUNDED field_c * *step * as_vector_319f70(field_50).xyz_length(); \
 		c_havok_rotation_quaternion spin; \
 		as_vector_319f70(spin.vector).set_mul(broadcast_319f70(0.5f), field_50); \
-		spin.vector = _mm_and_ps(spin.vector, *(__m128 const *)g_415120); \
+		spin.vector = _mm_and_ps(spin.vector, *(__m128 const *)g_havok_motion_xyz_mask); \
 		c_havok_rotation_quaternion change; \
 		change.havok_quaternion_multiply(spin, *(c_havok_rotation_quaternion const *)&rotation); \
 		rotation = _mm_add_ps(rotation, _mm_mul_ps(broadcast_319f70(*step), change.vector)); \

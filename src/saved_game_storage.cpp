@@ -19,50 +19,50 @@ bool file_ref_exists(s_file_path_record *file);
 char *string_append_suffix(char *string, const char *suffix);
 
 /* the subsystem's state, cleared in one go by saved_game_storage_initialize */
-s_saved_game_storage_globals g_55c030;
+s_saved_game_storage_globals g_saved_game_storage_globals;
 
-s_saved_game_initialization_state g_51e9f8;
+s_saved_game_initialization_state g_saved_game_storage_initialization;
 
 /* the subsystem's initialize (in the table in src/game_engine_shared_rules.cpp,
    with 0x215730 as its dispose): makes sure n:\sgf exists and resets the state */
-// The state from 0x55c030 to 0x55c284 is one structure (g_55c030), cleared by retail's single 0x95-dword rep stosd
-// (0x2156a9); its table holds count + 4 entries, so the file lock and the language follow it. The g_51e9f8 pair is
+// The state from 0x55c030 to 0x55c284 is one structure (g_saved_game_storage_globals), cleared by retail's single 0x95-dword rep stosd
+// (0x2156a9); its table holds count + 4 entries, so the file lock and the language follow it. The g_saved_game_storage_initialization pair is
 // cleared by its own memset (two dword stores, 0x2156ad and 0x2156b3) and its flag is then set by a byte store.
 // get_current_language() is inline (0x2156cf..0x215713).
 // @retail 0x215690
 void saved_game_storage_initialize(void)
 {
     saved_game_storage_ensure_directory("n:\\sgf");
-    memset(&g_55c030, 0, sizeof(g_55c030));
-    // g_55c14f and g_55c14e are already zero after the memset; retail still stores them (0x2156d7, 0x2156fb).
-    // This source order of the stores (g_55c14f first) is what gives them retail's order in the object: writing
+    memset(&g_saved_game_storage_globals, 0, sizeof(g_saved_game_storage_globals));
+    // g_saved_game_profile_locations_retained and g_saved_game_memory_active are already zero after the memset; retail still stores them (0x2156d7, 0x2156fb).
+    // This source order of the stores (g_saved_game_profile_locations_retained first) is what gives them retail's order in the object: writing
     // them in retail's store order instead scores 28.
-    g_55c14f = 0;
-    g_55c14c = true;
-    memset(&g_51e9f8, 0, sizeof(g_51e9f8));
-    g_51e9f8.field_4 = true;
-    g_55c14d = true;
+    g_saved_game_profile_locations_retained = 0;
+    g_saved_game_storage_idle = true;
+    memset(&g_saved_game_storage_initialization, 0, sizeof(g_saved_game_storage_initialization));
+    g_saved_game_storage_initialization.field_4 = true;
+    g_saved_game_storage_initialized = true;
     g_saved_game_file_lock.free = true;
-    g_55c150 = 3;
-    g_55c158 = NONE;
-    g_55c15c = 123;
-    g_55c14e = 0;
-    g_55c280 = get_current_language();
+    g_saved_game_storage_refresh_flags = 3;
+    g_saved_game_type_name_strings = NONE;
+    g_saved_game_cache_next_generation = 123;
+    g_saved_game_memory_active = 0;
+    g_saved_game_name_language = get_current_language();
 }
 
 /* lists the hard disk's files again when they have changed */
 // @retail 0x215790
 void saved_game_storage_update(void)
 {
-    if (g_55c14d && g_51ea14 && (g_55c150 & 1))
+    if (g_saved_game_storage_initialized && g_saved_game_storage_cache && (g_saved_game_storage_refresh_flags & 1))
     {
         saved_game_storage_list_files(0, (s_saved_game_directory_list *)&saved_game_storage_get_cache()->locations);
-        g_55c150 &= ~1;
+        g_saved_game_storage_refresh_flags &= ~1;
     }
 }
 
 /* reads a saved game file into a buffer and waits until the read is done;
-   a failed read leaves its error in g_55c154 */
+   a failed read leaves its error in g_saved_game_storage_last_error */
 // @retail 0x216240
 bool saved_game_file_read_synchronous(long file_index, void *buffer, long size, wchar_t *display_name)
 {
@@ -80,7 +80,7 @@ bool saved_game_file_read_synchronous(long file_index, void *buffer, long size, 
         }
         succeeded = task.succeeded;
         if (!succeeded)
-            g_55c154 = task.state;
+            g_saved_game_storage_last_error = task.state;
     }
     return succeeded;
 }

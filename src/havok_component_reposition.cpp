@@ -83,7 +83,7 @@ void __stdcall havok_component_reposition_bodies(long arg_0, s_havok_component *
  else if (TEST_FIELD_BIT(arg_1->flag9))
  {
   object_compute_world_transform(arg_1->object_index, &local_1[0]);
-  byte *local_8 = (byte *)g_4e0300->data;
+  byte *local_8 = (byte *)g_object_headers->data;
   if (((1 << local_8[(arg_1->object_index & 0xffff) * 12 + 3]) & 1) &&
       biped_get_lunge_height_offset(arg_1->object_index, &local_0))
    local_1[0].position.z -= local_0;

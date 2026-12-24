@@ -8,7 +8,7 @@
 #include <string.h>
 #include <xmmintrin.h>
 
-/* a player (g_4e8c24, 0x21c bytes): +0x28 is its local player slot */
+/* a player (g_player_records, 0x21c bytes): +0x28 is its local player slot */
 struct s_player_request_view
 {
 	byte unknown00[0x28];
@@ -33,7 +33,7 @@ struct s_request_transition
 	short ticks;
 };
 
-/* a local player's state in g_51e9c0 (src/player_request_state.cpp), 0x1b0 bytes:
+/* a local player's state in g_player_request_globals (src/player_request_state.cpp), 0x1b0 bytes:
    the four last unit requests at +0x150 */
 struct s_local_player_state_view
 {
@@ -56,7 +56,7 @@ struct s_local_player_state_view
 };
 
 struct s_player_request_globals;
-extern s_player_request_globals *g_51e9c0;
+extern s_player_request_globals *g_player_request_globals;
 
 void player_request_history_record(s_time_entry *entries, short a, byte b);
 bool player_hint_can_start(long local_index, long type);
@@ -66,20 +66,20 @@ bool player_hint_has_met_goal(long local_index, long type);
 // @retail 0x1e8f60
 void player_hint_on_device_use(long player_index)
 {
-	s_player_request_view *player = (s_player_request_view *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c);
+	s_player_request_view *player = (s_player_request_view *)(g_player_records->data + (player_index & 0xffff) * 0x21c);
 	long index = player->local_player_index;
 	if (index != NONE)
-		((s_local_player_state_view *)g_51e9c0)[index].field_195 = (byte)g_510c54->field_2_3;
+		((s_local_player_state_view *)g_player_request_globals)[index].field_195 = (byte)g_game_time_globals->field_2_3;
 }
 
 // Marks a grenade pickup for one second so the local player can receive the grenade hint.
 // @retail 0x1e9070
 void player_hint_on_grenade_pickup(long player_index)
 {
-	s_player_request_view *player = (s_player_request_view *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c);
+	s_player_request_view *player = (s_player_request_view *)(g_player_records->data + (player_index & 0xffff) * 0x21c);
 	long index = player->local_player_index;
 	if (index != NONE)
-		((s_local_player_state_view *)g_51e9c0)[index].field_19b = (byte)g_510c54->field_2_3;
+		((s_local_player_state_view *)g_player_request_globals)[index].field_19b = (byte)g_game_time_globals->field_2_3;
 }
 
 struct s_request_screen_bounds
@@ -99,7 +99,7 @@ PRIVATE inline long next_request_player(long current)
 		start = current + 1;
 	for (long index = start; index < 4; index++)
 	{
-		if (g_4e8c20->entries[index] != NONE)
+		if (g_local_player_assignments->entries[index] != NONE)
 		{
 			result = index;
 			break;
@@ -110,14 +110,14 @@ PRIVATE inline long next_request_player(long current)
 
 PRIVATE inline void set_request_flag(long local_index, byte flag)
 {
-	long player_index = local_index == NONE ? NONE : g_4e8c20->entries[local_index];
+	long player_index = local_index == NONE ? NONE : g_local_player_assignments->entries[local_index];
 	if (player_index != NONE)
 	{
-		s_player_request_view *player = (s_player_request_view *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c);
+		s_player_request_view *player = (s_player_request_view *)(g_player_records->data + (player_index & 0xffff) * 0x21c);
 		long index = player->local_player_index;
 		if (index != NONE)
 		{
-			s_local_player_state_view *state = &((s_local_player_state_view *)g_51e9c0)[index];
+			s_local_player_state_view *state = &((s_local_player_state_view *)g_player_request_globals)[index];
 			byte flags = state->field_194;
 			state->field_194 = flags | flag;
 		}
@@ -168,7 +168,7 @@ struct s_player_hint_table
 inline s_player_hint_definition *entry_420_get(long index)
 {
 	s_player_hint_definition *result = NULL;
-	s_player_hint_table *table = (s_player_hint_table *)g_510c94;
+	s_player_hint_table *table = (s_player_hint_table *)g_hud_tag_settings;
 	if (table && index >= 0 && index < table->count)
 		result = &table->entries[index];
 	return result;
@@ -180,11 +180,11 @@ long player_hint_get_string_id(long index)
 {
 	long result = 0;
 	s_player_hint_definition *entry = NULL;
-	s_player_hint_table *table = (s_player_hint_table *)g_510c94;
+	s_player_hint_table *table = (s_player_hint_table *)g_hud_tag_settings;
 	if (table && index >= 0 && index < table->count)
 	{
 		/* the table is read a second time for the lookup (retail does; with one read the index lands in another register) */
-		s_player_hint_table *entry_table = (s_player_hint_table *)g_510c94;
+		s_player_hint_table *entry_table = (s_player_hint_table *)g_hud_tag_settings;
 		entry = &entry_table->entries[index];
 	}
 	if (entry)
@@ -197,11 +197,11 @@ long player_hint_get_string_id(long index)
 s_player_hint_definition *player_hint_get_definition(long index)
 {
 	s_player_hint_definition *result = NULL;
-	s_player_hint_table *table = (s_player_hint_table *)g_510c94;
+	s_player_hint_table *table = (s_player_hint_table *)g_hud_tag_settings;
 	if (table && index >= 0 && index < table->count)
 	{
 		/* the table is read a second time for the lookup (retail does; with one read the index lands in another register) */
-		s_player_hint_table *entry_table = (s_player_hint_table *)g_510c94;
+		s_player_hint_table *entry_table = (s_player_hint_table *)g_hud_tag_settings;
 		result = &entry_table->entries[index];
 	}
 	return result;
@@ -211,17 +211,17 @@ s_player_hint_definition *player_hint_get_definition(long index)
 // @retail 0x1e77c0
 void player_request_record_unit_action(long player_index, long type, byte result)
 {
-	s_player_request_view *player = (s_player_request_view *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c);
+	s_player_request_view *player = (s_player_request_view *)(g_player_records->data + (player_index & 0xffff) * 0x21c);
 
 	if (player->local_player_index != NONE)
-		player_request_history_record(((s_local_player_state_view *)g_51e9c0)[player->local_player_index].requests, (short)type, result);
+		player_request_history_record(((s_local_player_state_view *)g_player_request_globals)[player->local_player_index].requests, (short)type, result);
 }
 
 // Checks whether any of the four recorded requests has the given type and is younger than the tick limit.
 // @retail 0x1e69d0
 bool player_request_is_recent(s_time_entry *entries, long type, long age_limit)
 {
-	long now = g_510c54->game_time;
+	long now = g_game_time_globals->game_time;
 	bool result = false;
 	long i = 0;
 	do
@@ -264,7 +264,7 @@ bool player_hint_is_complete(long player, long index)
 	bool result = false;
 	if (player != NONE)
 	{
-		s_flag_pair *flags = (s_flag_pair *)((byte *)g_51e9c0 + player * 0x1b0 + 0x170);
+		s_flag_pair *flags = (s_flag_pair *)((byte *)g_player_request_globals + player * 0x1b0 + 0x170);
 		long value = ((flags->high & (1 << index)) ? 2 : 0) + ((flags->low & (1 << index)) ? 1 : 0);
 		result = value == 3;
 	}
@@ -278,7 +278,7 @@ long player_hint_get_progress(long player, long index)
 	long result = 0;
 	if (player != NONE)
 	{
-		s_flag_pair *flags = (s_flag_pair *)((byte *)g_51e9c0 + player * 0x1b0 + 0x170);
+		s_flag_pair *flags = (s_flag_pair *)((byte *)g_player_request_globals + player * 0x1b0 + 0x170);
 		result = ((flags->high & (1 << index)) ? 2 : 0) + ((flags->low & (1 << index)) ? 1 : 0);
 	}
 	return result;
@@ -353,23 +353,23 @@ bool game_is_team_hostile(short team_a, short team_b);
 // @retail 0x1e6b00
 void player_hint_record_action(long player_index, s_request_source *source)
 {
-	s_player_request_view *player = (s_player_request_view *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c);
+	s_player_request_view *player = (s_player_request_view *)(g_player_records->data + (player_index & 0xffff) * 0x21c);
 	long index = player->local_player_index;
 	if (index != NONE)
 	{
-		s_request_source *current = (s_request_source *)((byte *)&((s_local_player_state_view *)g_51e9c0)[index] + 0x88);
-		*(s_request_source *)((byte *)&((s_local_player_state_view *)g_51e9c0)[index] + 0xe4) = *current;
+		s_request_source *current = (s_request_source *)((byte *)&((s_local_player_state_view *)g_player_request_globals)[index] + 0x88);
+		*(s_request_source *)((byte *)&((s_local_player_state_view *)g_player_request_globals)[index] + 0xe4) = *current;
 		*current = *source;
 		if (player->unit_index != NONE)
 		{
-			s_request_object *unit = ((s_request_object_header *)g_4e0300->data)[player->unit_index & 0xffff].object;
+			s_request_object *unit = ((s_request_object_header *)g_object_headers->data)[player->unit_index & 0xffff].object;
 			if (unit->field_1fc == NONE && source->field_20 != 0xff && source->field_20 != unit->field_216)
 			{
-				((s_local_player_state_view *)g_51e9c0)[index].field_197++;
-				((s_local_player_state_view *)g_51e9c0)[index].field_196 = (byte)(g_510c54->field_2_3 * 2);
+				((s_local_player_state_view *)g_player_request_globals)[index].field_197++;
+				((s_local_player_state_view *)g_player_request_globals)[index].field_196 = (byte)(g_game_time_globals->field_2_3 * 2);
 			}
 		}
-		player_hint_track_interaction((s_request_state *)((byte *)&((s_local_player_state_view *)g_51e9c0)[index] + 0x140), source);
+		player_hint_track_interaction((s_request_state *)((byte *)&((s_local_player_state_view *)g_player_request_globals)[index] + 0x140), source);
 	}
 }
 
@@ -385,7 +385,7 @@ bool __stdcall player_hint_advance_progress(long index, s_local_player_state_vie
 	if (!entry)
 	{
 		output->state = 4;
-		output->ticks = g_510c54->field_2_3 * 5;
+		output->ticks = g_game_time_globals->field_2_3 * 5;
 	}
 	else if (entry->limit != 0 && entry->limit <= 3)
 	{
@@ -399,14 +399,14 @@ bool __stdcall player_hint_advance_progress(long index, s_local_player_state_vie
 		else
 		{
 			output->state = 4;
-			output->ticks = g_510c54->field_2_3 * entry->duration;
+			output->ticks = g_game_time_globals->field_2_3 * entry->duration;
 			player_hint_set_progress(value + 1, flags, index);
 		}
 	}
 	else
 	{
 		output->state = 4;
-		output->ticks = g_510c54->field_2_3 * entry->duration;
+		output->ticks = g_game_time_globals->field_2_3 * entry->duration;
 	}
 	return completed;
 }
@@ -415,19 +415,19 @@ bool __stdcall player_hint_advance_progress(long index, s_local_player_state_vie
 // @retail 0x1e8fa0
 void player_hint_on_enemy_kill(long player_index, long object_index, byte kind)
 {
-	s_player_request_view *player = (s_player_request_view *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c);
-	s_request_object *object = ((s_request_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+	s_player_request_view *player = (s_player_request_view *)(g_player_records->data + (player_index & 0xffff) * 0x21c);
+	s_request_object *object = ((s_request_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 	long local_index = player->local_player_index;
 	if (local_index != NONE && ((1 << object->type) & 3) && game_is_team_hostile(player->team, object->team))
 	{
-		s_local_player_state_view *state = &((s_local_player_state_view *)g_51e9c0)[local_index];
+		s_local_player_state_view *state = &((s_local_player_state_view *)g_player_request_globals)[local_index];
 		byte type = kind & 0x3f;
 		if (type == 0x15 || type == 0x16)
-			state->timer198 = (byte)g_510c54->field_2_3;
+			state->timer198 = (byte)g_game_time_globals->field_2_3;
 		else if (type == 3)
-			state->timer199 = (byte)g_510c54->field_2_3;
+			state->timer199 = (byte)g_game_time_globals->field_2_3;
 		else if ((type >= 5 && type <= 0x13) || (type >= 0x27 && type <= 0x28))
-			state->timer19a = (byte)g_510c54->field_2_3;
+			state->timer19a = (byte)g_game_time_globals->field_2_3;
 	}
 }
 
@@ -469,7 +469,7 @@ struct s_parent_seat_definition
 // @retail 0x1e8eb0
 bool player_is_driving_vehicle_type(long object_index, long type, bool any_nonzero)
 {
-	s_parent_seat_header *headers = (s_parent_seat_header *)g_4e0300->data;
+	s_parent_seat_header *headers = (s_parent_seat_header *)g_object_headers->data;
 	s_parent_seat_object *object = headers[object_index & 0xffff].object;
 	bool result = false;
 	const long *type_reference = &type;
@@ -480,7 +480,7 @@ bool player_is_driving_vehicle_type(long object_index, long type, bool any_nonze
 		s_parent_seat_header *parent = &headers[object->parent_index & 0xffff];
 		if ((1 << parent->type) & 2)
 		{
-			s_parent_seat_definition *definition = (s_parent_seat_definition *)g_4e3b44[parent->object->definition_index & 0xffff].bytes;
+			s_parent_seat_definition *definition = (s_parent_seat_definition *)g_tag_instances[parent->object->definition_index & 0xffff].bytes;
 			if (TEST_FIELD_BIT(definition->seats[seat_index].enabled))
 			{
 				if (definition->type == *type_reference || (*any_reference && definition->type != 0))
@@ -505,15 +505,15 @@ void player_request_state_load_profiles()
 	for (long local_index = next_request_player(NONE); local_index != NONE;
 		local_index = next_request_player(local_index))
 	{
-		long player_index = local_index == NONE ? NONE : g_4e8c20->entries[local_index];
+		long player_index = local_index == NONE ? NONE : g_local_player_assignments->entries[local_index];
 		if (player_index != NONE)
 		{
-			s_player_request_view *player = (s_player_request_view *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c);
+			s_player_request_view *player = (s_player_request_view *)(g_player_records->data + (player_index & 0xffff) * 0x21c);
 			if (*(long *)((byte *)player + 0x24) != NONE)
 			{
 				s_request_profile profile;
 				long version;
-				s_player_slot *slot = &g_54e8e0[*(long *)((byte *)player + 0x24)];
+				s_player_slot *slot = &g_player_slots[*(long *)((byte *)player + 0x24)];
 				if (slot && (*(byte *)slot & 0x10))
 				{
 					profile = *(s_request_profile *)((byte *)slot + 0x18);
@@ -524,30 +524,30 @@ void player_request_state_load_profiles()
 					memset(&profile, 0, sizeof(profile));
 					version = NONE;
 				}
-				memcpy(((s_local_player_state_view *)g_51e9c0)[local_index].request_flags, profile.flags, sizeof(profile.flags));
-				((s_local_player_state_view *)g_51e9c0)[local_index].version = version;
+				memcpy(((s_local_player_state_view *)g_player_request_globals)[local_index].request_flags, profile.flags, sizeof(profile.flags));
+				((s_local_player_state_view *)g_player_request_globals)[local_index].version = version;
 				for (long i = 0; i < 32; i += 4)
 				{
-					((s_local_player_state_view *)g_51e9c0)[local_index].transitions[i].ticks = 0;
+					((s_local_player_state_view *)g_player_request_globals)[local_index].transitions[i].ticks = 0;
 					if (player_hint_is_complete(local_index, i))
-						((s_local_player_state_view *)g_51e9c0)[local_index].transitions[i].state = 5;
+						((s_local_player_state_view *)g_player_request_globals)[local_index].transitions[i].state = 5;
 					else
-						((s_local_player_state_view *)g_51e9c0)[local_index].transitions[i].state = 0;
-					((s_local_player_state_view *)g_51e9c0)[local_index].transitions[i + 1].ticks = 0;
+						((s_local_player_state_view *)g_player_request_globals)[local_index].transitions[i].state = 0;
+					((s_local_player_state_view *)g_player_request_globals)[local_index].transitions[i + 1].ticks = 0;
 					if (player_hint_is_complete(local_index, i + 1))
-						((s_local_player_state_view *)g_51e9c0)[local_index].transitions[i + 1].state = 5;
+						((s_local_player_state_view *)g_player_request_globals)[local_index].transitions[i + 1].state = 5;
 					else
-						((s_local_player_state_view *)g_51e9c0)[local_index].transitions[i + 1].state = 0;
-					((s_local_player_state_view *)g_51e9c0)[local_index].transitions[i + 2].ticks = 0;
+						((s_local_player_state_view *)g_player_request_globals)[local_index].transitions[i + 1].state = 0;
+					((s_local_player_state_view *)g_player_request_globals)[local_index].transitions[i + 2].ticks = 0;
 					if (player_hint_is_complete(local_index, i + 2))
-						((s_local_player_state_view *)g_51e9c0)[local_index].transitions[i + 2].state = 5;
+						((s_local_player_state_view *)g_player_request_globals)[local_index].transitions[i + 2].state = 5;
 					else
-						((s_local_player_state_view *)g_51e9c0)[local_index].transitions[i + 2].state = 0;
-					((s_local_player_state_view *)g_51e9c0)[local_index].transitions[i + 3].ticks = 0;
+						((s_local_player_state_view *)g_player_request_globals)[local_index].transitions[i + 2].state = 0;
+					((s_local_player_state_view *)g_player_request_globals)[local_index].transitions[i + 3].ticks = 0;
 					if (player_hint_is_complete(local_index, i + 3))
-						((s_local_player_state_view *)g_51e9c0)[local_index].transitions[i + 3].state = 5;
+						((s_local_player_state_view *)g_player_request_globals)[local_index].transitions[i + 3].state = 5;
 					else
-						((s_local_player_state_view *)g_51e9c0)[local_index].transitions[i + 3].state = 0;
+						((s_local_player_state_view *)g_player_request_globals)[local_index].transitions[i + 3].state = 0;
 				}
 			}
 		}
@@ -624,7 +624,7 @@ s_damage_object *attached_unit_iterator_next(s_unit_child_iterator *iterator);
 
 PRIVATE inline byte *request_unit(long object_index)
 {
- return *(byte **)(g_4e0300->data + (object_index & 0xffff) * 12 + 8);
+ return *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
 }
 
 PRIVATE inline long request_weapon(s_player_request_view *player, bool secondary)
@@ -639,13 +639,13 @@ long game_time_seconds_to_ticks(real seconds);
 // @retail 0x1e6bd0
 void player_hint_update(long player_index)
 {
- long local_index = ((s_player_request_view *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c))->local_player_index;
- s_game_options_view *options = g_4e6948;
+ long local_index = ((s_player_request_view *)(g_player_records->data + (player_index & 0xffff) * 0x21c))->local_player_index;
+ s_game_options_view *options = g_current_game_options;
  bool restricted = options->state == _game_state_campaign &&
   (game_options_difficulty(options) == 3 || game_options_difficulty(options) == 2);
- if (local_index != NONE && *((byte *)g_51e9c0 + 0x6c5) && !restricted)
+ if (local_index != NONE && *((byte *)g_player_request_globals + 0x6c5) && !restricted)
  {
-  s_local_player_state_view *state = &((s_local_player_state_view *)g_51e9c0)[local_index];
+  s_local_player_state_view *state = &((s_local_player_state_view *)g_player_request_globals)[local_index];
   long selected = state->current_request;
   if (state->field_195 > 0) --state->field_195;
   if (state->field_196 > 0 && --state->field_196 == 0) state->field_197 = 0;
@@ -720,7 +720,7 @@ void player_hint_update(long player_index)
     else if (!player_hint_can_start(local_index, selected))
     {
      transition->state = 3;
-     transition->ticks = entry ? g_510c54->field_2_3 * entry->field_08 : 0;
+     transition->ticks = entry ? g_game_time_globals->field_2_3 * entry->field_08 : 0;
     }
     break;
    case 3:
@@ -794,14 +794,14 @@ void __stdcall player_request_state_save_profiles(dword flush)
 	__declspec(align(8)) s_request_settings settings;
 	for (long index = next_request_player(NONE); index != NONE; index = next_request_player(index))
 	{
-		long player_index = index == NONE ? NONE : g_4e8c20->entries[index];
+		long player_index = index == NONE ? NONE : g_local_player_assignments->entries[index];
 		if (player_index != NONE)
 		{
-			s_player_request_view *player = (s_player_request_view *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c);
+			s_player_request_view *player = (s_player_request_view *)(g_player_records->data + (player_index & 0xffff) * 0x21c);
 			long slot_index = *(long *)((byte *)player + 0x24);
 			if (slot_index != NONE)
 			{
-				s_request_profile_slot *slot = (s_request_profile_slot *)g_54e8e0 + slot_index;
+				s_request_profile_slot *slot = (s_request_profile_slot *)g_player_slots + slot_index;
 				long profile_index;
 				if (slot && (slot->flags & 0x10))
 				{
@@ -815,7 +815,7 @@ void __stdcall player_request_state_save_profiles(dword flush)
 				}
 				if (profile_index != NONE)
 				{
-					s_local_player_state_view *state = &((s_local_player_state_view *)g_51e9c0)[index];
+					s_local_player_state_view *state = &((s_local_player_state_view *)g_player_request_globals)[index];
 					if (state->version == profile_index)
 					{
 						bool changed = false;
@@ -834,7 +834,7 @@ void __stdcall player_request_state_save_profiles(dword flush)
 						else if (*((byte *)state + 0x19d))
 						{
 							player_slot_store_profile(*(long *)((byte *)player + 0x24), (s_player_profile_settings *)&settings, profile_index);
-							*((byte *)g_51e9c0 + index * 0x1b0 + 0x19d) = 0;
+							*((byte *)g_player_request_globals + index * 0x1b0 + 0x19d) = 0;
 						}
 					}
 				}

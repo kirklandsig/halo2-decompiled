@@ -373,7 +373,7 @@ geometry and persistent state. The image remains `cef349f7...` above; no
 production source changes were needed.
 
 The lighting wrapper is already byte-matching and always returns false. These
-fixtures provide a valid fallback color and no lightmap (`g_4e0344 == 0`), so
+fixtures provide a valid fallback color and no lightmap (`g_level_baked_lighting == 0`), so
 the wrapper runs without exercising lightmap lookup/sampling. Earlier mocked
 lighting-success cases were forced caller-branch tests, not evidence that the
 actual wrapper returns true. The commit therefore keeps its default brightness

@@ -9,8 +9,8 @@ static __forceinline __m128 scale_joint_axis(float factor, __m128 const &axis)
 }
 
 // @retail 0x312e00
-void lane_a_ragdoll::build_swing_limits(__m128 const &twist, __m128 const &cone, __m128 const &plane,
-	lane_a_solver_input const *input, lane_a_solver_output *output) const
+void c_havok_ragdoll::build_swing_limits(__m128 const &twist, __m128 const &cone, __m128 const &plane,
+	s_havok_solver_input const *input, s_havok_solver_output *output) const
 {
 	{
 		__m128 axis = joint_cross(twist, cone);
@@ -47,7 +47,7 @@ void lane_a_ragdoll::build_swing_limits(__m128 const &twist, __m128 const &cone,
 }
 
 // @retail 0x312fe0
-void lane_a_ragdoll::build(lane_a_solver_input const *input, lane_a_solver_output *output)
+void c_havok_ragdoll::build(s_havok_solver_input const *input, s_havok_solver_output *output)
 {
 	havok_solver_begin_joint((s_havok_joint_solver_pair const *)input, (s_havok_joint_operation_cursors *)output, (long)results, 8);
 	s_havok_joint_body_view const *a = (s_havok_joint_body_view const *)body_a;

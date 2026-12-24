@@ -3,7 +3,7 @@
 Retail range covered: `0x240820`–`0x240d63`. This is one inventory entry, 1,348
 retail bytes, `todo` with no source: the per-tick update of one team's flag or
 bomb object in the capture the flag and assault engine (vtable `0x459d18`,
-`src/ctf_assault.cpp`). It runs the object's two timers in `g_51ec80` (the
+`src/ctf_assault.cpp`). It runs the object's two timers in `g_ctf_objective_table` (the
 return or detonation countdown, and how long the object has sat untouched),
 fires the engine events for them and for falling below the kill height, and
 posts messages to the local players of the object's team. It also covers its
@@ -14,7 +14,7 @@ provisional. The `function_<va>` form is primary; the descriptions are offered
 for whoever decompiles it.
 
 It uses the names of `src/ctf_assault.cpp` and `include/game_engine_markers.h`
-(`s_slot_table` and `g_51ec80`, `s_ctf_options` through `ctf_options()`,
+(`s_slot_table` and `g_ctf_objective_table`, `s_ctf_options` through `ctf_options()`,
 `s_team_entry`, `slot_object_get`), `src/game_engine_team_lookup.cpp`
 (`game_engine_find_team_entry`), `include/game_engine_events.h` and
 `src/game_engine_event_responses.cpp` (`s_event`, `s_event_player` and the event
@@ -75,11 +75,11 @@ The locals:
 | `F+0x20` | an `s_event` (0x24 bytes, `include/game_engine_events.h:14`, up to `F+0x44`); `F+0x38` is its `effect_team` |
 | `F+0x48` | the argument; the capture the flag path reuses it as a byte (`0x240c20`, `0x240c27`), while the assault path still reads the object index there (`0x240cf1`) |
 
-The object is `g_4e0300`'s header for the index (`+0x44`, entries of 12 bytes,
+The object is `g_object_headers`'s header for the index (`+0x44`, entries of 12 bytes,
 the object at `+8`; `0x240827`–`0x240846`); its slot is the short at `+0x17e`
 (`slot_object_get(object_index)->slot`, `0x24084b`).
 
-The slot's state in `g_51ec80` (`s_slot_table`, `include/game_engine_markers.h:30`),
+The slot's state in `g_ctf_objective_table` (`s_slot_table`, `include/game_engine_markers.h:30`),
 indexed by the slot in `edi`:
 
 | Offset | Name | Use here |
@@ -89,7 +89,7 @@ indexed by the slot in `edi`:
 | `+0x138` | inside `unknown138` | a `short[9]` (`+0x138`–`+0x149`): ticks the object has spent with flag bit 0 set, not carried and with no player in range |
 | `+0x170` | `flags[9]` | bits 0 to 3 (below) |
 
-`g_510c54->field_2_3` (`include/globals.h:16`) is read as the ticks of one
+`g_game_time_globals->field_2_3` (`include/globals.h:16`) is read as the ticks of one
 second, as other source treats it (`0x240979`–`0x24098a`,
 `0x240a80`–`0x240a92`).
 
@@ -208,12 +208,12 @@ at `0x240c0d` without a null test.
 
 The local players are walked with `function_14dde0` (matched,
 `players_first_active_local_player`, `src/player_lifecycle.cpp:608`). A player
-counts when its entry in `g_4e8c20` (`s_index_table`, `+0xc`) is not -1 and
+counts when its entry in `g_local_player_assignments` (`s_index_table`, `+0xc`) is not -1 and
 its `team` (`+0xc0`, `s_event_player`, `include/game_engine_events.h:28`; 0x21c
-bytes in `g_4e8c24`) equals the slot (`0x240c45`–`0x240c72`).
+bytes in `g_player_records`) equals the slot (`0x240c45`–`0x240c72`).
 
 `new_hud_flash_warning_icon` (matched, `src/new_hud_warning_pulses.cpp:31`) takes `arg_0` in
-`edx`, which it multiplies by `0x6c` into `g_510c4c` (`0x2007cb`), `arg_1` in
+`edx`, which it multiplies by `0x6c` into `g_new_hud_state` (`0x2007cb`), `arg_1` in
 `eax`, an entry of nine in that record, and `arg_2`, `arg_3` pushed. Here
 `arg_0` is the local player.
 
@@ -223,7 +223,7 @@ bytes in `g_4e8c24`) equals the slot (`0x240c45`–`0x240c72`).
   `new_hud_flash_warning_icon(local, 5, 1, 6)` when it is not carried and bit 0 is set
   (`0x240c90`–`0x240c9b`; that test is the byte at `F+0x48`,
   `0x240c0d`–`0x240c27`). The next local player is found inline: the first
-  index after the current one, up to 3, whose `g_4e8c20` entry is not -1
+  index after the current one, up to 3, whose `g_local_player_assignments` entry is not -1
   (`0x240ca0`–`0x240cd7`).
 - **Assault** (`engine_type` 9, `0x240ce7`–`0x240d61`). Only when bit 1 is
   set: `assault_get_bomb_target_team` with the object index in `eax`, read from `F+0x48`
@@ -235,7 +235,7 @@ bytes in `g_4e8c24`) equals the slot (`0x240c45`–`0x240c72`).
 
 ## The caller, `0x240d70`
 
-It returns at once unless `g_55e4d0[g_4e9ae8->engine_index]` (`+0xc14`) is
+It returns at once unless `g_game_engine_table[g_multiplayer_match_state->engine_index]` (`+0xc14`) is
 non-null (`0x240d76`–`0x240d85`) and `s_mp_globals::w6c` (`+0x6c`,
 `include/globals.h:206`) is 1 (`0x240d8b`). With `mode` other than 4 it also
 needs `lc04` (`+0xc04`) to be 1 (`0x240da5`), and then calls `ctf_validate_objective_state`
@@ -248,7 +248,7 @@ For each slot `ebx` from 0 to 8 (`0x240dc0`–`0x240dd5`) it calls
 Then, with `mode` other than 4 (`0x240de3`), it calls `ctf_update_overtime_eligibility`
 (matched, `0x240de7`). With `mode` still other than 4 (`0x240dec`), if
 `team_mode` (`+0x240`) is 1,
-`g_51ec80->l1f4` is 0 to 7, and `game_engine_team_has_players(l1f4)` (`ecx`) returns false,
+`g_ctf_objective_table->l1f4` is 0 to 7, and `game_engine_team_has_players(l1f4)` (`ecx`) returns false,
 it calls `game_engine_win_round` with -1 in `ebx` and 0 pushed (`0x240e1d`).
 
 ## Findings for existing source

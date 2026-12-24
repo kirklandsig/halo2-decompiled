@@ -209,11 +209,11 @@ void __cdecl havok_triangle_build_plane_matrix(__m128 const *corners, s_havok_tr
 }
 
 /* Box corner flips and the two SIMD masks used by the collision queries. */
-extern const unsigned short g_413690[7] = {0x50, 0x30, 0x60, 0x10, 0x20, 0x40, 0x00};
-extern __declspec(align(16)) const unsigned long g_455940[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
+extern const unsigned short g_havok_box_corner_flip_table[7] = {0x50, 0x30, 0x60, 0x10, 0x20, 0x40, 0x00};
+extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
 
 /* the sign mask retail keeps once (verified at 0x4124a0), shared with src/havok_box_edge_normals.cpp */
-extern __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
 // a vector of four copies of a float
 inline __m128 splat_308d90(float value)
@@ -223,7 +223,7 @@ inline __m128 splat_308d90(float value)
 }
 
 // a vector of zeros the weights are compared with
-__m128 g_4801e0;
+__m128 g_havok_zero_vector;
 
 // for each set of weights inside the triangle (a bit per corner), the corner
 // to measure from (0 to 2), or the edge (-8 to -6), or -1
@@ -234,8 +234,6 @@ const s_triangle_corner_tables g_triangle_corner_tables =
 	{-1, 0, 1, -6, 2, -7, -8, -1},
 	{2, 0, 1, 2, 0, 0, 0, 0, 0, 0}
 };
-#define g_4136a8 (g_triangle_corner_tables.choices)
-#define g_4136b0 (g_triangle_corner_tables.indices)
 
 // the dot product of two vectors' first three terms
 __forceinline float dot3_308d90(__m128 const &a, __m128 const &b)
@@ -277,7 +275,7 @@ int __cdecl havok_triangle_get_point_distance(__m128 const *point, __m128 const 
 	weights.terms[1] = 1.001f - u - v;
 	weights.terms[2] = v + 0.001f;
 	weights.terms[3] = 0.001f;
-	int const inside = _mm_movemask_ps(_mm_cmplt_ps(g_4801e0, weights.vector)) & 7;
+	int const inside = _mm_movemask_ps(_mm_cmplt_ps(g_havok_zero_vector, weights.vector)) & 7;
 	if (inside == 7)
 	{
 		__m128 const normal = cross_308910(edge_0, edge_2);
@@ -288,7 +286,7 @@ int __cdecl havok_triangle_get_point_distance(__m128 const *point, __m128 const 
 		out->distance = distance;
 		if (distance > 0.0f)
 		{
-			out->normal = _mm_xor_ps(scaled, *(__m128 const *)g_4124a0);
+			out->normal = _mm_xor_ps(scaled, *(__m128 const *)g_havok_vector_sign_mask);
 		}
 		else
 		{
@@ -296,12 +294,12 @@ int __cdecl havok_triangle_get_point_distance(__m128 const *point, __m128 const 
 		}
 		return 0;
 	}
-	int index = g_4136a8[inside];
+	int index = g_triangle_corner_tables.choices[inside];
 	if (index < 0)
 	{
 		index += 8;
 		__m128 nearest;
-		havok_segment_find_closest_point(*point, corners[g_4136b0[index + 2]], corners[g_4136b0[index]], nearest);
+		havok_segment_find_closest_point(*point, corners[g_triangle_corner_tables.indices[index + 2]], corners[g_triangle_corner_tables.indices[index]], nearest);
 		__m128 const offset = _mm_sub_ps(*point, nearest);
 		__m128 const squares = _mm_mul_ps(offset, offset);
 		__m128 const length_squared = _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares));
@@ -311,9 +309,9 @@ int __cdecl havok_triangle_get_point_distance(__m128 const *point, __m128 const 
 		return 1;
 	}
 	__m128 first;
-	havok_segment_find_closest_point(*point, corners[index], corners[g_4136b0[index + 2]], first);
+	havok_segment_find_closest_point(*point, corners[index], corners[g_triangle_corner_tables.indices[index + 2]], first);
 	__m128 second;
-	havok_segment_find_closest_point(*point, corners[g_4136b0[index]], corners[index], second);
+	havok_segment_find_closest_point(*point, corners[g_triangle_corner_tables.indices[index]], corners[index], second);
 	__m128 const first_offset = _mm_sub_ps(*point, first);
 	__m128 const second_offset = _mm_sub_ps(*point, second);
 	float const first_squared = dot3_308d90(first_offset, first_offset);

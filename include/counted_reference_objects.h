@@ -18,7 +18,7 @@ public:
 
     static void operator delete(void *block)
     {
-        g_480118->allocate((long)block, ((c_sized_reference *)block)->flags, 0x10);
+        g_havok_memory_allocator->allocate((long)block, ((c_sized_reference *)block)->flags, 0x10);
     }
 };
 
@@ -71,7 +71,7 @@ public:
     /* retail's slot 0 (0x244930) frees with the shapes' tag, 0x22 */
     static void operator delete(void *block)
     {
-        g_480118->allocate((long)block, ((c_sized_reference *)block)->flags, 0x22);
+        g_havok_memory_allocator->allocate((long)block, ((c_sized_reference *)block)->flags, 0x22);
     }
 #endif
 };

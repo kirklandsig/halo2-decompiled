@@ -38,7 +38,7 @@ c_havok_swept_shape *havok_shape_create_swept_child(long arg_0, void *arg_1, rea
 {
 	(void)&arg_1;
 	(void)&arg_2;
-	c_havok_swept_shape *local_0 = (c_havok_swept_shape *)((c_havok_block_allocator *)g_480118)->havok_shape_create_swept_child(0x40, 0x22);
+	c_havok_swept_shape *local_0 = (c_havok_swept_shape *)((c_havok_block_allocator *)g_havok_memory_allocator)->havok_shape_create_swept_child(0x40, 0x22);
 	local_0->field_4 = 0x40;
 	local_0 = new (local_0) c_havok_swept_shape(arg_0, arg_1, 10.0f);
 	s_havok_sweep_settings local_1;

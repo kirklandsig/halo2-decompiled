@@ -18,7 +18,7 @@ static __forceinline long local_player_first_index(void)
 
 	for (long i = 0; i < 4; i++)
 	{
-		if (g_4e8c20->entries[i] != NONE)
+		if (g_local_player_assignments->entries[i] != NONE)
 		{
 			result = i;
 			break;
@@ -33,8 +33,8 @@ static __forceinline void main_print_message(long local_player_index, long strin
 	word text[0x100];
 
 	text[0] = 0;
-	if (g_510c94 && g_510c94->string_list != NONE)
-		localized_text_copy(g_510c94->string_list, string_handle, text);
+	if (g_hud_tag_settings && g_hud_tag_settings->string_list != NONE)
+		localized_text_copy(g_hud_tag_settings->string_list, string_handle, text);
 	hud_message_queue_text(local_player_index, text);
 }
 

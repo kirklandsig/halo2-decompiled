@@ -66,7 +66,7 @@
 #define TEST_SYSTEM_CALL __attribute__((stdcall))
 
 /* the game's time (window_room.c): no level runs here */
-unsigned char *volatile test_level_time __asm__("?g_510c54@@3PAUs_game_time_globals@@A");
+unsigned char *volatile test_level_time __asm__("?g_game_time_globals@@3PAUs_game_time_globals@@A");
 
 /* ---- the results ---- */
 

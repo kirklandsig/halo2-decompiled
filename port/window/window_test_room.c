@@ -23,17 +23,17 @@ __declspec(dllimport) int __stdcall VirtualFreeEx(void *process, void *address, 
 
 /* the game's own: its options (what is played at 8) and the main loop's requests */
 static unsigned char options[64];
-unsigned char *volatile test_options __asm__("?g_4e6948@@3PAUs_game_options_view@@A") = options;
+unsigned char *volatile test_options __asm__("?g_current_game_options@@3PAUs_game_options_view@@A") = options;
 unsigned char test_requests[0x54] __asm__("?main_globals@@3Us_main_globals@@A");
 /* and its time: a level is there, it stands still, and at +8 its updates */
 static unsigned char time_record[16];
-unsigned char *volatile test_level_time __asm__("?g_510c54@@3PAUs_game_time_globals@@A");
+unsigned char *volatile test_level_time __asm__("?g_game_time_globals@@3PAUs_game_time_globals@@A");
 #define QUIT test_requests[0x49]
 
 /* its sessions with other machines: the manager's record, the two sessions
    (their state at the end), the machines in the one that is on, and the
    leave, which the made-up game does in so many seconds */
-unsigned char test_sessions[0x4000] __asm__("?g_527330@@3Us_session_states@@A");
+unsigned char test_sessions[0x4000] __asm__("?g_session_lifecycle_state@@3Us_session_states@@A");
 static struct { unsigned char rest[0x741c]; int state; } session_a, session_b;
 static int machines, left, left_at_once;
 static double leave_takes = 1.0, left_at;

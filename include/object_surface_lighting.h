@@ -1,5 +1,5 @@
-#ifndef __UNKNOWN_0D0690_H__
-#define __UNKNOWN_0D0690_H__
+#ifndef OBJECT_SURFACE_LIGHTING_H
+#define OBJECT_SURFACE_LIGHTING_H
 
 /* iterating the units riding an object and its riders (object_surface_lighting.cpp) */
 struct s_object_child_iterator

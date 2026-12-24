@@ -29,6 +29,6 @@ real __fastcall direction_unpack_unit_vector(dword index, vector3f *direction)
 	direction->i = (2.f / 63.f) * (real)x_coordinate;
 	direction->j = (2.f / 63.f) * (real)y_coordinate;
 	direction->k = 0.f;
-	direction_face_point(&g_475480[value >> 12], direction, direction);
+	direction_face_point(&g_icosahedron_face_frames_table[value >> 12], direction, direction);
 	return vector3f_normalize_get_length(direction);
 }

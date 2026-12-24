@@ -221,6 +221,6 @@ def test_island_pair_merge(solver_images, precision, mode, overflow, mutate):
     for seed in range(144):
         result = [Run(uc, entry, allocator, activate, helper, seed, mode, overflow, mutate, precision).run()
                   for uc, entry, allocator, activate, helper in zip((retail, compiled), entries,
-                      (0x480118, symbol(mapping, 'g_480118')),
+                      (0x480118, symbol(mapping, 'g_havok_memory_allocator')),
                       (0x30ccd0, symbol(mapping, 'hkWorld::havok_world_activate_island')), helpers)]
         assert result[0] == result[1], (seed, mode, overflow, mutate, precision)

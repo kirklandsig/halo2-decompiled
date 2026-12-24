@@ -26,7 +26,7 @@ void object_list_prepend(long list_index, long object_index);
 
 static inline s_object_tree_view *object_tree_get(long object_index)
 {
-	return ((s_object_tree_header_view *)g_4e0300->data)[object_index & 0xffff].object;
+	return ((s_object_tree_header_view *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
 /* adds an object, its next objects and everything below them (of a definition,

@@ -29,7 +29,7 @@ short __stdcall structure_find_cluster_above_point(s_match_globals *arg_0, point
 {
 	short local_1 = NONE;
 	point3f local_0;
-	long local_2 = bsp3d_find_leaf(((s_structure_cluster_lookup_view *)arg_0)->field_18, 0, point3d_offset_along_vector(arg_1, g_4687b0, 0.1f, &local_0));
+	long local_2 = bsp3d_find_leaf(((s_structure_cluster_lookup_view *)arg_0)->field_18, 0, point3d_offset_along_vector(arg_1, g_real_math_up3d, 0.1f, &local_0));
 	if (local_2 != NONE)
 		local_1 = *(short *)(((s_structure_cluster_lookup_view *)arg_0)->field_30 + local_2 * 8);
 	return local_1;

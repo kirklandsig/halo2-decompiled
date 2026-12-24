@@ -22,43 +22,43 @@ namespace D3D
 
 // Retail has two 24-entry format rows; unrelated data starts at 0x450828.
 // Values map bitmap formats to hardware formats, with -1 for unsupported ones.
-long g_450768[2][24] = {
+long g_texture_hardware_format_table[2][24] = {
     {0x19, 0, 1, 0x1a, -1, -1, 5, -1, 2, 4, 7, 6,
      -1, -1, 0xc, 0xe, 0xf, 0xb, 0xb, -1, -1, -1, 0x28, 0x28},
     {0x1f, 0x13, 0x1b, 0x20, -1, -1, 0x11, -1, 0x10, 0x1d, 0x1e, 0x12,
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 0x17, 0x17}
 };
-dword g_43e8a8[12] = { 0, 1, 2, 1, 1, 1, 8, 0x208, 8, 1, 0, 1 };
-long g_43e8d8[4] = { 3, 2, 1, 0 };  // verified at 0x43e8d8; g_43e8e8 follows it
+dword g_texture_usage_flags_table[12] = { 0, 1, 2, 1, 1, 1, 8, 0x208, 8, 1, 0, 1 };
+long g_device_palette_size_table[4] = { 3, 2, 1, 0 };  // verified at 0x43e8d8; g_palette_color_count_table follows it
 
 s_surface_resource_pairs g_surface_resource_pairs;
-D3DResource *g_485ae4;
-D3DResource *g_485ae8;
-D3DResource *g_485aec;
+D3DResource *g_placeholder_flat_texture;
+D3DResource *g_placeholder_volume_texture;
+D3DResource *g_placeholder_cube_texture;
 
 // Releases the two 64 by 64 render target textures and their surfaces.
 // @retail 0x14a60
 void small_render_targets_dispose(void)
 {
-	if (g_509378)
+	if (g_surface_resource_pairs.pairs[0].surface)
 	{
-		D3DResource_Release(g_509378);
-		g_509378 = NULL;
+		D3DResource_Release(g_surface_resource_pairs.pairs[0].surface);
+		g_surface_resource_pairs.pairs[0].surface = NULL;
 	}
-	if (g_509380)
+	if (g_surface_resource_pairs.pairs[1].surface)
 	{
-		D3DResource_Release(g_509380);
-		g_509380 = NULL;
+		D3DResource_Release(g_surface_resource_pairs.pairs[1].surface);
+		g_surface_resource_pairs.pairs[1].surface = NULL;
 	}
-	if (g_509374)
+	if (g_surface_resource_pairs.pairs[0].texture)
 	{
-		D3DResource_Release(g_509374);
-		g_509374 = NULL;
+		D3DResource_Release(g_surface_resource_pairs.pairs[0].texture);
+		g_surface_resource_pairs.pairs[0].texture = NULL;
 	}
-	if (g_50937c)
+	if (g_surface_resource_pairs.pairs[1].texture)
 	{
-		D3DResource_Release(g_50937c);
-		g_50937c = NULL;
+		D3DResource_Release(g_surface_resource_pairs.pairs[1].texture);
+		g_surface_resource_pairs.pairs[1].texture = NULL;
 	}
 }
 
@@ -66,20 +66,20 @@ void small_render_targets_dispose(void)
 // @retail 0x1d2a0
 void placeholder_textures_dispose(void)
 {
-	if (g_485ae4)
+	if (g_placeholder_flat_texture)
 	{
-		D3DResource_Release(g_485ae4);
-		g_485ae4 = NULL;
+		D3DResource_Release(g_placeholder_flat_texture);
+		g_placeholder_flat_texture = NULL;
 	}
-	if (g_485ae8)
+	if (g_placeholder_volume_texture)
 	{
-		D3DResource_Release(g_485ae8);
-		g_485ae8 = NULL;
+		D3DResource_Release(g_placeholder_volume_texture);
+		g_placeholder_volume_texture = NULL;
 	}
-	if (g_485aec)
+	if (g_placeholder_cube_texture)
 	{
-		D3DResource_Release(g_485aec);
-		g_485aec = NULL;
+		D3DResource_Release(g_placeholder_cube_texture);
+		g_placeholder_cube_texture = NULL;
 	}
 }
 
@@ -109,9 +109,9 @@ struct s_palette_source
 };
 
 
-long g_484dc0[4];
-long g_467000 = NONE;
-long g_5093ac;
+long g_lightmap_stage_palette_indices[4];
+long g_lightmap_active_palette_index = NONE;
+long g_lightmap_palette_count;
 dword **g_407488;
 
 
@@ -126,7 +126,7 @@ bool texture_create_2d(
 	long usage_index,
 	D3DTexture **out)
 {
-	D3DTexture *texture = D3DDevice_CreateTexture2(width, height, 1, levels + 1, g_43e8a8[usage_index], (D3DFORMAT)g_450768[a][b], D3DRTYPE_TEXTURE);
+	D3DTexture *texture = D3DDevice_CreateTexture2(width, height, 1, levels + 1, g_texture_usage_flags_table[usage_index], (D3DFORMAT)g_texture_hardware_format_table[a][b], D3DRTYPE_TEXTURE);
 	D3DTexture *result;
 	bool created;
 	if (texture == NULL)
@@ -152,7 +152,7 @@ bool texture_build_cubemap(
 	long usage_index,
 	D3DCubeTexture **out)
 {
-	D3DCubeTexture *texture = (D3DCubeTexture *)D3DDevice_CreateTexture2(edge, edge, 1, levels + 1, g_43e8a8[usage_index], (D3DFORMAT)g_450768[0][b], D3DRTYPE_CUBETEXTURE);
+	D3DCubeTexture *texture = (D3DCubeTexture *)D3DDevice_CreateTexture2(edge, edge, 1, levels + 1, g_texture_usage_flags_table[usage_index], (D3DFORMAT)g_texture_hardware_format_table[0][b], D3DRTYPE_CUBETEXTURE);
 	D3DCubeTexture *result;
 	bool created;
 	if (texture == NULL)
@@ -180,7 +180,7 @@ bool texture_build_volume(
 	long levels,
 	D3DVolumeTexture **out)
 {
-	D3DVolumeTexture *texture = (D3DVolumeTexture *)D3DDevice_CreateTexture2(width, height, depth, levels + 1, g_43e8a8[usage_index], (D3DFORMAT)g_450768[0][a], D3DRTYPE_VOLUMETEXTURE);
+	D3DVolumeTexture *texture = (D3DVolumeTexture *)D3DDevice_CreateTexture2(width, height, depth, levels + 1, g_texture_usage_flags_table[usage_index], (D3DFORMAT)g_texture_hardware_format_table[0][a], D3DRTYPE_VOLUMETEXTURE);
 	D3DVolumeTexture *result;
 	bool created;
 	if (texture == NULL)
@@ -209,7 +209,7 @@ bool device_palette_new(
 	bool created;
 	do
 	{
-		D3DPalette *palette = D3DDevice_CreatePalette2((D3DPALETTESIZE)g_43e8d8[index]);
+		D3DPalette *palette = D3DDevice_CreatePalette2((D3DPALETTESIZE)g_device_palette_size_table[index]);
 		if (!palette)
 		{
 			result = NULL;
@@ -235,25 +235,25 @@ void lightmap_palettes_load(void)
 
 	for (stage = 0; stage < 4; stage++)
 	{
-		D3DDevice_SetPalette(stage, g_484dbc);
-		g_484dc0[stage] = NONE;
+		D3DDevice_SetPalette(stage, g_palette_storage.palette);
+		g_lightmap_stage_palette_indices[stage] = NONE;
 	}
 
-	long tag_index = g_4e0350->sources[g_4686c4].tag_index;
-	g_467000 = NONE;
-	g_5093ac = 0;
+	long tag_index = g_scenario->sources[g_scenario_loaded_structure].tag_index;
+	g_lightmap_active_palette_index = NONE;
+	g_lightmap_palette_count = 0;
 	if (tag_index != NONE)
 	{
-		field_4_7 = g_4e3b44[tag_index & 0xffff].palette;
+		field_4_7 = g_tag_instances[tag_index & 0xffff].palette;
 		for (group_index = 0; group_index < field_4_7->group_count; group_index++)
 		{
 			s_palette_group *group = &field_4_7->groups[group_index];
 			for (long i = 0; i < group->palette_count; i++)
 			{
-				if (g_5093ac >= 0 && g_5093ac < 32)
+				if (g_lightmap_palette_count >= 0 && g_lightmap_palette_count < 32)
 				{
-					XGSetPaletteHeader(D3DPALETTE_256, &g_484dd0[g_5093ac], (group->palettes + i * 0x400) & 0x7fffffff);
-					g_5093ac++;
+					XGSetPaletteHeader(D3DPALETTE_256, &g_palette_cache_storage.palettes[g_lightmap_palette_count], (group->palettes + i * 0x400) & 0x7fffffff);
+					g_lightmap_palette_count++;
 				}
 			}
 		}
@@ -264,11 +264,11 @@ void lightmap_palettes_load(void)
 // @retail 0x15c90
 void lightmap_palette_select(long stage, long index)
 {
-	if (index != g_467000 && index >= 0 && index < g_5093ac && index != g_484dc0[stage])
+	if (index != g_lightmap_active_palette_index && index >= 0 && index < g_lightmap_palette_count && index != g_lightmap_stage_palette_indices[stage])
 	{
-		D3DDevice_SetPalette(stage, &g_484dd0[index]);
-		g_484dc0[stage] = index;
-		g_467000 = index;
+		D3DDevice_SetPalette(stage, &g_palette_cache_storage.palettes[index]);
+		g_lightmap_stage_palette_indices[stage] = index;
+		g_lightmap_active_palette_index = index;
 	}
 }
 
@@ -278,9 +278,9 @@ dword lightmap_palette_get_color(long index, dword entry)
 {
 	dword result = 0xff4060;
 
-	if (index >= 0 && index < g_5093ac)
+	if (index >= 0 && index < g_lightmap_palette_count)
 	{
-		dword *palette = (dword *)(g_484dd0[index].Data | 0x80000000);
+		dword *palette = (dword *)(g_palette_cache_storage.palettes[index].Data | 0x80000000);
 		if (palette)
 		{
 			result = palette[entry & 0xff];

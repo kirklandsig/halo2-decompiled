@@ -26,10 +26,10 @@ public:
 void c_collision_instance_query::query(s_node *arg_0, s_query_hit const *arg_1)
 {
 	long local_0 = arg_0->field_04;
-	if (g_4e7c20[(short)local_0] != g_4e7c1c)
+	if (g_cluster_marks_storage.field_810[(short)local_0] != g_cluster_marks_storage.field_80c)
 	{
 		s_collision_test_result *local_1 = field_1c;
-		g_4e7c20[(short)local_0] = g_4e7c1c;
+		g_cluster_marks_storage.field_810[(short)local_0] = g_cluster_marks_storage.field_80c;
 		if (collision_trace_instance(local_0, field_08, field_0c, field_10, field_14, local_1))
 		{
 			if (field_08 & 0x10000000)
@@ -81,10 +81,10 @@ bool collision_trace_cluster_instances(long cluster_index, point3f const *point,
     dword flags, dword test_flags, s_collision_test_result *result)
 {
     bool found = false;
-    byte *cluster = *(byte **)((byte *)g_4e0348 + 0xa0) + cluster_index * 0xb0;
+    byte *cluster = *(byte **)((byte *)g_loaded_level_section + 0xa0) + cluster_index * 0xb0;
     if (*(long *)(cluster + 0xa8) > 0)
     {
-        c_marker_object reference((dword)cluster, (dword)g_4e0348);
+        c_marker_object reference((dword)cluster, (dword)g_loaded_level_section);
         c_shape_library_base_a query((c_havok_reference_counted *)&reference, *(long *)(cluster + 0xac));
         point3f end;
         s_havok_ray_workspace workspace;

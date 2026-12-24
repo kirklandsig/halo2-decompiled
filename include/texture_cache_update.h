@@ -9,8 +9,8 @@
 #include "base_definitions.h"
 #include <xtl.h>
 
-extern dword g_4e6480;
-extern long g_4e6484;
+extern dword g_texture_cache_next_bias_time;
+extern long g_texture_cache_frame_load_count;
 
 void texture_cache_update_locks(void);
 void texture_cache_load_predicted_bitmaps(void);
@@ -23,12 +23,12 @@ static inline void texture_cache_update_inlined(void)
 	texture_cache_update_locks();
 	texture_cache_load_predicted_bitmaps();
 	texture_cache_advance_frame();
-	if (GetTickCount() > g_4e6480)
+	if (GetTickCount() > g_texture_cache_next_bias_time)
 	{
-		g_4e6480 = GetTickCount() + 200;
+		g_texture_cache_next_bias_time = GetTickCount() + 200;
 		texture_cache_update_scale();
 	}
-	g_4e6484 = 0;
+	g_texture_cache_frame_load_count = 0;
 }
 
 #endif

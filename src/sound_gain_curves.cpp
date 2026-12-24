@@ -1,6 +1,5 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* SOUND_GAIN_CURVES.CPP: converting a linear gain to decibels.
-   Decompiled by lane F: 0x188cd0 and 0x188d60 call it with the gain in xmm0.
    The result comes back as the bits of a real, in eax. */
 
 #include "base_definitions.h"
@@ -119,5 +118,5 @@ long sound_interpolate_gain(long curve, real lower, real upper, real t)
 long __stdcall sound_gain_from_silence(long curve, real gain, real scale)
 {
 	scale = PIN(scale, 0.0f, 1.0f);
-	return sound_interpolate_gain(curve, g_44a0b4.value, gain, scale);
+	return sound_interpolate_gain(curve, g_sound_silence_db.value, gain, scale);
 }

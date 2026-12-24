@@ -7,13 +7,13 @@
 #include <math.h>
 #include "vector_products.h"
 
-extern real const g_43f17c, g_45dddc;
+extern real const g_real_math_two_pi, g_math_real_pi;
 
 // retail sets this at start-up (0x376f54) from the constant at 0x43f17c
-real g_5476c8 = g_43f17c;
+real g_vector_full_turn_radians = g_real_math_two_pi;
 // retail sets this at start-up (0x376f74) from the constant at 0x45dddc
-real g_5476c4 = g_45dddc;
-vector3f *g_4687bc = (vector3f *)&g_440b60.up;
+real g_vector_half_turn_radians = g_math_real_pi;
+vector3f *g_real_math_down3d = (vector3f *)&g_matrix4x3_negative_identity.up;
 
 real vector3f_normalize_get_length(vector3f *v);
 vector3f *vector3f_get_any_perpendicular(vector3f const *v, vector3f *out);
@@ -29,16 +29,16 @@ void axes_from_forward_and_up(
 {
 	*forward = *in;
 	if (vector3f_normalize_get_length(forward) == 0.f)
-		*forward = *g_4687a8;
+		*forward = *g_real_math_forward3d;
 	cross3f_staged(up, forward, left);
 	if (vector3f_normalize_get_length(left) == 0.f)
 	{
 		vector3f axis;
-		if ((fabs(forward->i - g_4687b0->i) < 0.0001f && fabs(forward->j - g_4687b0->j) < 0.0001f && fabs(forward->k - g_4687b0->k) < 0.0001f)
-			|| (fabs(forward->i - g_4687bc->i) < 0.0001f && fabs(forward->j - g_4687bc->j) < 0.0001f && fabs(forward->k - g_4687bc->k) < 0.0001f))
-			axis = *g_4687a8;
+		if ((fabs(forward->i - g_real_math_up3d->i) < 0.0001f && fabs(forward->j - g_real_math_up3d->j) < 0.0001f && fabs(forward->k - g_real_math_up3d->k) < 0.0001f)
+			|| (fabs(forward->i - g_real_math_down3d->i) < 0.0001f && fabs(forward->j - g_real_math_down3d->j) < 0.0001f && fabs(forward->k - g_real_math_down3d->k) < 0.0001f))
+			axis = *g_real_math_forward3d;
 		else
-			axis = *g_4687b0;
+			axis = *g_real_math_up3d;
 		cross3f_staged(&axis, forward, left);
 		vector3f_normalize_get_length(left);
 	}
@@ -172,12 +172,12 @@ void quaternion_get_angle_and_axis(
 	m = vector3f_normalize_get_length(axis);
 	a = (real)atan2(m, w) * 2.f;
 	*angle = a;
-	if (a > g_5476c4)
+	if (a > g_vector_half_turn_radians)
 	{
 		axis->i = 0.f - axis->i;
 		axis->j = 0.f - axis->j;
 		axis->k = 0.f - axis->k;
-		*angle = g_5476c8 - *angle;
+		*angle = g_vector_full_turn_radians - *angle;
 	}
 }
 

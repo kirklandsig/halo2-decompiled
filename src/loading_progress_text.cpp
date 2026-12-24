@@ -18,14 +18,13 @@ struct short_rect_pair
 
 struct s_default_color_view;
 struct short_rectangle2d;
-extern s_default_color_view *g_4686d4;
+extern s_default_color_view *g_color_argb_black;
 struct s_display_setup
 {
     byte flag;
     short_rect_pair rects;
 };
-extern s_display_setup g_unknown_485a88;
-#define g_485a8a (g_unknown_485a88.rects)
+extern s_display_setup g_render_display_setup;
 
 class c_text_string
 {
@@ -43,8 +42,8 @@ void __stdcall loading_progress_on_frame_draw(real const *arg_0)
 {
 	real const *const *local_5 = &arg_0;
 	long local_4 = (long)(**local_5 * 100.0f);
-	color4f local_0 = *g_4686cc;
-	color4f local_1 = *(color4f const *)g_4686d4;
+	color4f local_0 = *g_color_argb_white;
+	color4f local_1 = *(color4f const *)g_color_argb_black;
 	wchar_t local_2[64];
 	c_text_string const *local_6 = (c_text_string const *)local_2;
 	short_rect local_3;
@@ -57,12 +56,12 @@ void __stdcall loading_progress_on_frame_draw(real const *arg_0)
 	local_2[0] = 0;
 	local_1.blue = 0.03921568766236305f;
 	text_set_style(3, NONE, 2, 0, &local_0, &local_1);
-	g_4e73a0.tab_stop_count = 0;
+	g_text_draw_state.tab_stop_count = 0;
 	wchar_t const *local_7 = loading_text_get();
 	wcsncpy((wchar_t *)local_6, local_7, 62);
 	local_2[62] = 0;
 	ustrnzcatf((wchar_t *)local_6, L" %d%%", local_4);
-	local_3 = g_485a8a.b;
+	local_3 = g_render_display_setup.rects.b;
 	local_3.v0 += 200;
 	text_draw_string(
 		(short_rectangle2d const *)&local_3, (word const *)local_6, 0, 0, 0, 1.0f, 0, 0);

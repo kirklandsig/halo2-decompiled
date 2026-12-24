@@ -87,8 +87,8 @@ bool collision_bsp_is_inside_surface(dword const *arg_1, s_bsp3d const *arg_0, s
   bool local_10 = local_9->field_a == arg_3;
   point3f const *local_11 = &local_0->field_3c[local_9->field_0[local_10]].field_0;
   point3f const *local_16 = &local_0->field_3c[local_9->field_0[!local_10]].field_0;
-  point2f local_12 = { local_11->n[g_440b94[arg_4 * 2 + arg_5][0]], local_11->n[g_440b94[arg_4 * 2 + arg_5][1]] };
-  point2f local_15 = { local_16->n[g_440b94[arg_4 * 2 + arg_5][0]], local_16->n[g_440b94[arg_4 * 2 + arg_5][1]] };
+  point2f local_12 = { local_11->n[g_projection_axis_order_table[arg_4 * 2 + arg_5][0]], local_11->n[g_projection_axis_order_table[arg_4 * 2 + arg_5][1]] };
+  point2f local_15 = { local_16->n[g_projection_axis_order_table[arg_4 * 2 + arg_5][0]], local_16->n[g_projection_axis_order_table[arg_4 * 2 + arg_5][1]] };
   point2f local_14;
   vector2d_from_points2d(&local_12, arg_6, &local_14);
   point2f local_17;
@@ -151,7 +151,7 @@ long collision_bsp_find_leaf_surface(s_bsp3d const *arg_0, long arg_1, point3f c
    local_11.x = arg_7->i * arg_5 + arg_6->x;
    local_11.y = arg_7->j * arg_5 + arg_6->y;
    local_11.z = arg_7->k * arg_5 + arg_6->z;
-   point2f local_13 = { ((real *)&local_11)[g_440b94[local_9 * 2 + local_10][0]], ((real *)&local_11)[g_440b94[local_9 * 2 + local_10][1]] };
+   point2f local_13 = { ((real *)&local_11)[g_projection_axis_order_table[local_9 * 2 + local_10][0]], ((real *)&local_11)[g_projection_axis_order_table[local_9 * 2 + local_10][1]] };
    long local_14 = collision_bsp2d_find_surface((s_collision_bsp2d_tree *)((byte *)arg_0 + 0x20), local_4->field_2, &local_13);
    if (!arg_8 || collision_bsp_is_inside_surface(arg_3, arg_0, arg_2, local_14, local_9, local_10, &local_13))
     return local_14;
@@ -429,7 +429,7 @@ void collision_bsp_collect_surface_hits(s_bsp_sphere_query *arg_0, long arg_1)
    real const *local_21 = (real const *)&local_13[local_19->field_0[local_20]].field_0;
    real const *local_24 = (real const *)&local_13[local_19->field_0[!local_20]].field_0;
    long local_22 = *(short const volatile *)&arg_0->field_21c * 2 + local_27;
-   point2f local_23 = { local_21[g_440b94[local_22][0]], local_21[g_440b94[local_22][1]] };
+   point2f local_23 = { local_21[g_projection_axis_order_table[local_22][0]], local_21[g_projection_axis_order_table[local_22][1]] };
    point2f local_25;
    point3f_project_along_axis(local_24, arg_0->field_21c, arg_0->field_21e, &local_25.x);
    point2f local_28;

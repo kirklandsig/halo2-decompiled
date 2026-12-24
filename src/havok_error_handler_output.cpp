@@ -9,7 +9,7 @@ struct c_havok_flushed_text_stream;
 c_havok_flushed_text_stream *__cdecl havok_text_stream_flush_and_return(c_havok_flushed_text_stream *writer);
 
 class c_havok_output_stream_source;
-extern c_havok_output_stream_source *g_48017c;
+extern c_havok_output_stream_source *g_havok_output_streams;
 
 class c_havok_error_stream_source
 {
@@ -39,7 +39,7 @@ char const *c_havok_default_error_handler::file_name(char const *path) const
 // @retail 0x2d7fb0
 void c_havok_default_error_handler::havok_error_handler_write_text(char const *text) const
 {
-	c_havok_error_stream_source *reporter = (c_havok_error_stream_source *)g_48017c;
+	c_havok_error_stream_source *reporter = (c_havok_error_stream_source *)g_havok_output_streams;
 	havok_text_stream_flush_and_return((c_havok_flushed_text_stream *)reporter->slot_2()->havok_text_stream_write_string(text));
 }
 

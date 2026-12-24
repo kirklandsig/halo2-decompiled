@@ -24,27 +24,27 @@ public:
 };
 int __cdecl havok_library_start_up();
 int __cdecl havok_library_shut_down();
-int (__cdecl *g_461df0)() = havok_library_start_up;
-int (__cdecl *g_461df4)() = havok_library_shut_down;
-byte g_510c58;
-extern long g_47f04c;
-extern long g_47f050;
-extern bool g_47f05b;
-extern long g_479890;
-extern s_record_pool *g_51ebfc;
-extern s_record_pool *g_51ec00;
-extern long g_502138;
+int (__cdecl *g_havok_library_startup_callback)() = havok_library_start_up;
+int (__cdecl *g_havok_library_shutdown_callback)() = havok_library_shut_down;
+byte g_havok_memory_mode_locked;
+extern long g_havok_save_load_depth;
+extern long g_havok_world_entity_count;
+extern bool g_havok_cleanup_in_progress;
+extern long g_havok_memory_phase;
+extern s_record_pool *g_impacts;
+extern s_record_pool *g_impact_arrays;
+extern long g_impact_lowest_sorted_position;
 struct s_impact_component_iterator
 {
  s_havok_component *component;
  s_record_pool_iterator iterator;
 };
-extern s_impact_component_iterator g_5021bc;
-extern byte *g_51eca8;
-extern void *g_51ecac;
-extern s_havok_body_observer_list *g_47f048;
-extern hkWorld *g_51e9a4;
-extern bool g_55e4fc;
+extern s_impact_component_iterator g_impact_component_iterator;
+extern byte *g_havok_component_listener;
+extern void *g_havok_bsp_contact_listener;
+extern s_havok_body_observer_list *g_havok_bsp_rigid_body;
+extern hkWorld *g_physics_simulation_world;
+extern bool g_havok_island_recovery_pending;
 void havok_memory_pools_initialize();
 void havok_memory_pools_dispose();
 void havok_scratch_pool_initialize();
@@ -59,61 +59,61 @@ void havok_components_dispose();
 void havok_start_structure_simulation()
 {
  havok_memory_pools_initialize();
- g_461df0();
- g_47f04c = 0;
- g_51eca8 = (byte *)new c_havok_component_listener;
- g_51ecac = new c_havok_bsp_contact_listener;
- g_51ebfc->valid = true;
- record_pool_release_all(g_51ebfc);
- g_51ec00->valid = true;
- record_pool_release_all(g_51ec00);
- g_502138 = NONE;
- g_51e9b8->valid = true;
- record_pool_release_all(g_51e9b8);
- g_47f058 = true;
+ g_havok_library_startup_callback();
+ g_havok_save_load_depth = 0;
+ g_havok_component_listener = (byte *)new c_havok_component_listener;
+ g_havok_bsp_contact_listener = new c_havok_bsp_contact_listener;
+ g_impacts->valid = true;
+ record_pool_release_all(g_impacts);
+ g_impact_arrays->valid = true;
+ record_pool_release_all(g_impact_arrays);
+ g_impact_lowest_sorted_position = NONE;
+ g_havok_components->valid = true;
+ record_pool_release_all(g_havok_components);
+ g_havok_components_enabled = true;
  havok_bsp_create_structure_shapes();
  havok_world_create();
- if (!g_510c58)
-  g_479890 = 2;
- if (!g_47989c)
+ if (!g_havok_memory_mode_locked)
+  g_havok_memory_phase = 2;
+ if (!g_havok_scratch_pool)
   havok_scratch_pool_initialize();
- havok_world_add_entity(g_47f048, 0);
- g_47f048->havok_body_add_contact_listener((long)g_51ecac);
+ havok_world_add_entity(g_havok_bsp_rigid_body, 0);
+ g_havok_bsp_rigid_body->havok_body_add_contact_listener((long)g_havok_bsp_contact_listener);
  havok_objects_rebuild();
- g_5021bc.iterator.data = g_51e9b8;
- g_5021bc.iterator.index = NONE;
- g_5021bc.iterator.datum_index = NONE;
+ g_impact_component_iterator.iterator.data = g_havok_components;
+ g_impact_component_iterator.iterator.index = NONE;
+ g_impact_component_iterator.iterator.datum_index = NONE;
 }
 
 // Removes object and BSP bodies, releases the physics world and listeners and shuts down Havok.
 // @retail 0x1c27a0
 void havok_stop_structure_simulation()
 {
- bool local_0 = g_47f05b;
+ bool local_0 = g_havok_cleanup_in_progress;
  if (!local_0)
-  g_47f05b = true;
+  g_havok_cleanup_in_progress = true;
  havok_objects_detach_all();
- if (!g_510c58)
-  g_479890 = 1;
- ((c_physics_body_island_view *)g_47f048)->entity_observer_detach((c_havok_entity_observer *)g_51ecac);
- --g_47f050;
- g_51e9a4->entity_world_remove((hkEntity *)g_47f048);
+ if (!g_havok_memory_mode_locked)
+  g_havok_memory_phase = 1;
+ ((c_physics_body_island_view *)g_havok_bsp_rigid_body)->entity_observer_detach((c_havok_entity_observer *)g_havok_bsp_contact_listener);
+ --g_havok_world_entity_count;
+ g_physics_simulation_world->entity_world_remove((hkEntity *)g_havok_bsp_rigid_body);
  havok_recover_pending_islands();
  havok_world_dispose();
  havok_bsp_release_references();
- g_47f058 = false;
+ g_havok_components_enabled = false;
  havok_components_dispose();
- g_51ebfc->valid = false;
- g_51ec00->valid = false;
- memset(&g_47f04c, 0xff, sizeof(g_47f04c));
- delete (c_havok_bsp_contact_listener *)g_51ecac;
- g_51ecac = NULL;
- if (g_51eca8)
-  delete (c_havok_component_listener *)g_51eca8;
- g_51eca8 = NULL;
- g_461df4();
+ g_impacts->valid = false;
+ g_impact_arrays->valid = false;
+ memset(&g_havok_save_load_depth, 0xff, sizeof(g_havok_save_load_depth));
+ delete (c_havok_bsp_contact_listener *)g_havok_bsp_contact_listener;
+ g_havok_bsp_contact_listener = NULL;
+ if (g_havok_component_listener)
+  delete (c_havok_component_listener *)g_havok_component_listener;
+ g_havok_component_listener = NULL;
+ g_havok_library_shutdown_callback();
  havok_memory_pools_dispose();
- g_55e4fc = false;
+ g_havok_island_recovery_pending = false;
  if (!local_0)
-  g_47f05b = false;
+  g_havok_cleanup_in_progress = false;
 }

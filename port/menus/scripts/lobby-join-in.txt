@@ -13,7 +13,7 @@
 # built-in one). Its B then signs it out (two signed in: session_lobby_back_pressed,
 # session_lobby_remove_controller). That it is the second player who goes hangs on the
 # controller the list's handler (profile_list_on_selection) writes into the slot's
-# profile object (+0x208 of g_54e8e0's slots), so the lobby's A comes again
+# profile object (+0x208 of g_player_slots's slots), so the lobby's A comes again
 # after that B: the second pad, signed out, opens its profile choice again, its
 # A signs it in again and its B out again. Then the first player's B leaves the
 # lobby (one signed in), B back to the main menu, B there (the sign-out dialog)

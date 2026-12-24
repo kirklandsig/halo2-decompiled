@@ -16,7 +16,7 @@ public:
 
 	static void operator delete(void *object)
 	{
-		g_memory_2d88a0->release_block(object, ((c_sized_reference *)object)->flags, 0x22);
+		g_havok_block_allocator->release_block(object, ((c_sized_reference *)object)->flags, 0x22);
 	}
 };
 

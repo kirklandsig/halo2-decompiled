@@ -10,7 +10,7 @@
 
 #define MAXIMUM_CONTROLLERS 4
 
-byte g_440070[12];
+byte g_network_empty_identifier[12];
 
 static inline dword string_length_bounded(const char *string, dword maximum_length)
 {
@@ -62,7 +62,7 @@ bool __stdcall session_options_are_valid(const s_session_options *options)
 			if (options->players[player_index].active)
 			{
 				count++;
-				bool unique = ok && options->players[player_index].index >= 0 && options->players[player_index].index < MAXIMUM_CONTROLLERS && memcmp(&options->players[player_index].id, g_440070, sizeof(options->players[player_index].id)) != 0;
+				bool unique = ok && options->players[player_index].index >= 0 && options->players[player_index].index < MAXIMUM_CONTROLLERS && memcmp(&options->players[player_index].id, g_network_empty_identifier, sizeof(options->players[player_index].id)) != 0;
 				for (long j = player_index + 1; j < MAXIMUM_PLAYERS_PER_SESSION; j++)
 				{
 					if (options->players[j].active)
@@ -72,7 +72,7 @@ bool __stdcall session_options_are_valid(const s_session_options *options)
 				}
 				if (options->players[player_index].flag1)
 				{
-					ok = unique && memcmp(&options->players[player_index].machine, g_440070, sizeof(options->players[player_index].machine)) == 0;
+					ok = unique && memcmp(&options->players[player_index].machine, g_network_empty_identifier, sizeof(options->players[player_index].machine)) == 0;
 				}
 				else
 				{
@@ -221,7 +221,7 @@ void __stdcall session_options_add_local_players(long count, s_session_options *
 		long controller = NONE;
 		for (index = 0; index != NONE; index = controller_index_next(index))
 		{
-			if (g_4e61cc[(short)index] && !used[index])
+			if (g_input_gamepad_handles[(short)index] && !used[index])
 			{
 				controller = index;
 				break;

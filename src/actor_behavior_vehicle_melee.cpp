@@ -5,7 +5,7 @@
 #include <math.h>
 #include "actor_movement_goals.h"
 
-/* slot handler 0x7c (g_47ef08) */
+/* slot handler 0x7c (g_actor_behavior_vehicle_melee) */
 
 struct s_slot_7c
 {
@@ -41,7 +41,7 @@ struct s_prop_state_position
 	long unknown3c;
 };
 
-/* the object header (g_4e0300) as these callbacks read it: the object type
+/* the object header (g_object_headers) as these callbacks read it: the object type
    at +3 */
 struct s_object_header_type_view
 {
@@ -52,7 +52,7 @@ struct s_object_header_type_view
 };
 
 /* (0, 0, -1), defined in vector_basis_and_quaternion.cpp */
-extern vector3f *g_4687bc;
+extern vector3f *g_real_math_down3d;
 
 real normalize2d(point2f *v);
 void actor_reset_movement_goal(long index);
@@ -62,7 +62,7 @@ point3f *object_get_world_position(long object_index, point3f *result);
 
 PRIVATE inline byte object_header_type(long object_index)
 {
-	return ((s_object_header_type_view *)g_4e0300->data)[object_index & 0xffff].type;
+	return ((s_object_header_type_view *)g_object_headers->data)[object_index & 0xffff].type;
 }
 
 PRIVATE inline real distance2d(point2f const *a, point2f const *b)
@@ -75,12 +75,12 @@ PRIVATE inline real distance2d(point2f const *a, point2f const *b)
 
 PRIVATE inline real game_ticks_to_seconds(long ticks)
 {
-	return (real)ticks * g_510c54->rate;
+	return (real)ticks * g_game_time_globals->rate;
 }
 
 PRIVATE inline long game_seconds_to_ticks_round(real seconds)
 {
-	real ticks = g_510c54->field_2_3 * seconds;
+	real ticks = g_game_time_globals->field_2_3 * seconds;
 	long result;
 
 	__asm
@@ -139,8 +139,8 @@ short __stdcall actor_behavior_vehicle_melee_priority(long actor_index)
 		if ((prop->unknown3c != NONE || object_header_type(node->object_index) == 1) &&
 			(entry = (s_character_melee_settings *)actor_get_character_melee_settings(actor_index)) != NULL &&
 			entry->unknown04 >= point2f_distance(&prop->position, (point2f *)&actor->position) &&
-			(actor->times[3] == NONE || game_ticks_to_seconds(g_510c54->game_time - actor->times[3]) > entry->unknown18) &&
-			ai_probability_per_tick(entry->unknown08) > random_draw_fraction(&g_4e7408->unknown0))
+			(actor->times[3] == NONE || game_ticks_to_seconds(g_game_time_globals->game_time - actor->times[3]) > entry->unknown18) &&
+			ai_probability_per_tick(entry->unknown08) > random_draw_fraction(&g_random_seeds->unknown0))
 		{
 			result = 3;
 		}
@@ -154,7 +154,7 @@ short __stdcall actor_behavior_vehicle_melee_evaluate(long actor_index, s_slot *
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_7c *state = (s_slot_7c *)slot;
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 
 	if (actor->prop_index == state->prop_index && actor->prop_index != NONE && actor_has_vehicle_melee_markers(actor_index))
 	{
@@ -164,7 +164,7 @@ short __stdcall actor_behavior_vehicle_melee_evaluate(long actor_index, s_slot *
 		long local_4 = actor->unknown018;
 		if (unit_animation_blocks_new_action(local_4))
 		{
-			result = g_46fbe8;
+			result = g_actor_behavior_result_continue;
 		}
 		else if (prop->unknown3c != NONE || object_header_type(node->object_index) == 1)
 		{
@@ -172,33 +172,33 @@ short __stdcall actor_behavior_vehicle_melee_evaluate(long actor_index, s_slot *
 			bool started = *(volatile bool const *)&state->unknown18;
 			real distance = distance2d(&prop->position, (point2f *)&actor->position);
 
-			result = g_46fbe8;
+			result = g_actor_behavior_result_continue;
 			if (started)
 			{
-				int local_1 = g_510c54->game_time;
+				int local_1 = g_game_time_globals->game_time;
                 long local_2 = game_seconds_to_ticks_round(4.0f);
                 if (local_1 - state->unknown14 > local_2)
 				{
-					result = g_46fbe4;
+					result = g_actor_behavior_result_none;
 				}
 			}
 			else if (distance > entry->unknown10)
 			{
-				result = g_46fbe4;
+				result = g_actor_behavior_result_none;
 			}
 			else
 			{
-				long current_time = g_510c54->game_time;
+				long current_time = g_game_time_globals->game_time;
 				if (current_time - state->unknown10 > game_time_seconds_to_ticks(*(real const *)&entry->unknown14))
 				{
-					result = g_46fbe4;
+					result = g_actor_behavior_result_none;
 				}
 			}
 		}
 	}
-	if (result == g_46fbe4)
+	if (result == g_actor_behavior_result_none)
 	{
-		g_46eeb8[0x7c]->unknown8 = g_46f348;
+		g_actor_behavior_handler_table[0x7c]->unknown8 = g_actor_behavior_decision_stamp;
 	}
 	return result;
 }
@@ -225,7 +225,7 @@ bool __stdcall actor_behavior_vehicle_melee_move(long actor_index, s_slot *slot)
 		{
 			if (!state->unknown18)
 			{
-				s_game_time_globals *game = g_510c54;
+				s_game_time_globals *game = g_game_time_globals;
 				state->unknown18 = true;
 				state->unknown14 = game->game_time;
 			}
@@ -247,12 +247,12 @@ bool __stdcall actor_behavior_vehicle_melee_move(long actor_index, s_slot *slot)
 		s_melee_ground_hit collision;
 
 		collision.unknown24 = NONE;
-		vector.i = g_4687bc->i * 4.0f;
-		vector.j = g_4687bc->j * 4.0f;
-		vector.k = g_4687bc->k * 4.0f;
-		position.x += g_4687b0->i;
-		position.y += g_4687b0->j;
-		position.z += g_4687b0->k;
+		vector.i = g_real_math_down3d->i * 4.0f;
+		vector.j = g_real_math_down3d->j * 4.0f;
+		vector.k = g_real_math_down3d->k * 4.0f;
+		position.x += g_real_math_up3d->i;
+		position.y += g_real_math_up3d->j;
+		position.z += g_real_math_up3d->k;
 		if (collision_trace_line(0x1808c0d, &position, &vector, node->object_index, actor->unknown018,
 			(s_collision_test_result *)&collision))
 		{
@@ -261,9 +261,9 @@ bool __stdcall actor_behavior_vehicle_melee_move(long actor_index, s_slot *slot)
 
 			point3f point;
 
-			point.x = g_4687b0->i * 2.5f + collision.point.x;
-			point.y = g_4687b0->j * 2.5f + collision.point.y;
-			point.z = g_4687b0->k * 2.5f + collision.point.z;
+			point.x = g_real_math_up3d->i * 2.5f + collision.point.x;
+			point.y = g_real_math_up3d->j * 2.5f + collision.point.y;
+			point.z = g_real_math_up3d->k * 2.5f + collision.point.z;
 			target.point = point;
 			target.output_index = NONE;
 			return actor_set_point_goal(actor_index, &target, NONE, object_index, true);
@@ -282,8 +282,8 @@ bool __stdcall actor_behavior_vehicle_melee_start(long actor_index, s_slot *slot
 
 	state->unknown0c = false;
 	state->unknown18 = false;
-	state->unknown10 = g_510c54->game_time;
-	state->unknown14 = g_510c54->game_time;
+	state->unknown10 = g_game_time_globals->game_time;
+	state->unknown14 = g_game_time_globals->game_time;
 	state->prop_index = actor->prop_index;
 	actor_reset_state(actor_index);
 	return true;
@@ -293,7 +293,7 @@ bool __stdcall actor_behavior_vehicle_melee_start(long actor_index, s_slot *slot
 // @retail 0x1c04c0
 void __stdcall actor_behavior_melee_stop(long actor_index, s_slot *slot)
 {
-	actor_get(actor_index)->times[3] = g_510c54->game_time;
+	actor_get(actor_index)->times[3] = g_game_time_globals->game_time;
 }
 
 PRIVATE __forceinline bool point2f_normalize_succeeds(point2f *arg_0)
@@ -352,7 +352,7 @@ void __stdcall actor_behavior_release_reference(long actor_index, s_slot *slot, 
 	}
 }
 
-s_slot_handler_2 g_47ef08 =
+s_slot_handler_2 g_actor_behavior_vehicle_melee =
 {
 	{
 		0x7c, 2, NONE, -2, 0,

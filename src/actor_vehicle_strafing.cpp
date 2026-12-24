@@ -68,7 +68,7 @@ void actor_vehicle_turn_toward(long arg_0, long arg_1, real arg_4, point2f const
 	arg_4 += *(real *)((byte *)local_0 + 0x654);
 	vector3f local_7;
 	vector3f local_8 = { arg_2->x, arg_2->y, 0.0f };
-	actor_vehicle_rotate_direction(&local_8, g_4687b0, arg_4, &local_7);
+	actor_vehicle_rotate_direction(&local_8, g_real_math_up3d, arg_4, &local_7);
 	*(real *)((byte *)local_0 + 0x65c) = arg_4;
 	*arg_5 = local_7;
 }
@@ -193,14 +193,14 @@ void actor_update_strafing_vehicle(long arg_0, long arg_1, vector3f const *arg_2
 	object_get_world_position(arg_1, &local_7);
 	vector3f local_8 = *(vector3f *)(local_0 + 0x290);
 	if (actor_vehicle_normalize_heading(&local_8) == 0.0f)
-		local_8 = *g_4687a8;
+		local_8 = *g_real_math_forward3d;
 	if (*(bool *)(local_0 + 0x44d))
 		*(bool *)(local_0 + 0x6d2) = true;
 	vector3f local_9 = *arg_2;
 	if (actor_vehicle_normalize_heading(&local_9) == 0.0f)
 		*(bool *)(local_0 + 0x5d0) = false;
 	real local_10 = magnitude3d(arg_2);
-	vector3f local_12 = *g_4687a4;
+	vector3f local_12 = *g_real_math_zero_vector3d;
 	vector3f local_13 = {-local_8.j, local_8.i, 0.0f};
 	vector3f local_11;
 	copy_vector(&local_11, &local_8);

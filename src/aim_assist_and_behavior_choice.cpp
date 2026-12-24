@@ -81,7 +81,7 @@ struct s_sort_element
 	byte flags58;
 };
 
-#define OBJECT_HEADER(index) (&((s_object_header *)g_4e0300->data)[(index) & 0xffff])
+#define OBJECT_HEADER(index) (&((s_object_header *)g_object_headers->data)[(index) & 0xffff])
 
 
 /* ---- callees ---- */
@@ -90,25 +90,25 @@ void bit_vector_intersect(dword *result, dword *a, dword *b, long bit_count);
 
 /* ---- globals ---- */
 
-s_candidate_table g_4ee4f0[3];
-byte g_4f09c8[0x84];
-dword g_4f0a4c[5];
-s_sort_globals *g_51e99c;
-s_flag_bits g_557c74;
+s_candidate_table g_actor_behavior_requests[3];
+byte g_actor_behavior_request_counts[0x84];
+dword g_actor_behavior_requested_groups[5];
+s_sort_globals *g_aim_assist_sort_settings;
+s_flag_bits g_actor_behavior_default_types;
 
 /* ---- helpers ---- */
 
 #define ACTION_ID_VALID(id) ((id) >= 0 && (id) < 0x83)
 
-/* whether the type's bit is set in the enabled set g_557c40 */
+/* whether the type's bit is set in the enabled set g_actor_behavior_allowed_types */
 PRIVATE __forceinline bool action_type_bit_set(short id)
 {
-	return (g_557c40[id >> 5] & (1 << (id & 0x1f))) != 0;
+	return (g_actor_behavior_allowed_types[id >> 5] & (1 << (id & 0x1f))) != 0;
 }
 
 /* whether the handler is enabled in this build */
 #define ACTION_HANDLER_ENABLED(id) \
-	(g_46eeb8[id]->unknown8 != g_46f348 && (g_46eeb8[id]->mask & g_4ee4ec) == g_4ee4ec && action_type_bit_set(id))
+	(g_actor_behavior_handler_table[id]->unknown8 != g_actor_behavior_decision_stamp && (g_actor_behavior_handler_table[id]->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask && action_type_bit_set(id))
 
 /* ---- functions ---- */
 
@@ -116,7 +116,7 @@ PRIVATE __forceinline bool action_type_bit_set(short id)
 // @retail 0x1a58b0
 bool aim_assist_object_can_be_target(long object_index)
 {
-	s_object_header *header = (s_object_header *)(g_4e0300->data + (object_index & 0xffff) * sizeof(s_object_header));
+	s_object_header *header = (s_object_header *)(g_object_headers->data + (object_index & 0xffff) * sizeof(s_object_header));
 	s_object_view *object = header->object;
 
 	if (((1 << header->type) & 0x83) && !(header->flags & 0x10) && !(object->flags4 & 1))
@@ -233,9 +233,9 @@ int __cdecl aim_assist_candidate_compare(s_sort_element const *a, s_sort_element
 	real score_a = a->value4c;
 	real score_b = b->value4c;
 
-	if (g_51e99c)
+	if (g_aim_assist_sort_settings)
 	{
-		dword flags = g_51e99c->flags;
+		dword flags = g_aim_assist_sort_settings->flags;
 
 		if (flags & 0x20)
 		{
@@ -285,7 +285,7 @@ int __cdecl aim_assist_candidate_compare(s_sort_element const *a, s_sort_element
 bool __fastcall player_is_seated(long player_index)
 {
 	bool result = true;
-	long unit_index = ((s_player_view *)g_4e8c24->data)[player_index & 0xffff].unit_index;
+	long unit_index = ((s_player_view *)g_player_records->data)[player_index & 0xffff].unit_index;
 
 	if (unit_index != NONE)
 	{
@@ -300,7 +300,7 @@ bool __fastcall player_is_seated(long player_index)
 // @retail 0x1a6ea0
 short actor_behavior_merge_children(s_action_node **out, s_candidate_list *list, s_action_node *nodes, short node_count)
 {
-	short current = g_46fbe4;
+	short current = g_actor_behavior_result_none;
 	short i = 0;
 	short out_count = 0;
 	short j = 0;
@@ -367,7 +367,7 @@ short actor_behavior_merge_children(s_action_node **out, s_candidate_list *list,
 void actor_behavior_stamp_running(long owner_index)
 {
 	s_actor_view *owner = actor_get(owner_index);
-	long stamp = ++g_46f34c;
+	long stamp = ++g_actor_behavior_running_stamp;
 	short i = 0;
 
 	if (owner->current >= 0)
@@ -377,7 +377,7 @@ void actor_behavior_stamp_running(long owner_index)
 			short type = owner->slots[i].type;
 
 			if (ACTION_ID_VALID(type))
-				g_46eeb8[type]->unknownc = stamp;
+				g_actor_behavior_handler_table[type]->unknownc = stamp;
 			i++;
 		}
 		while (i <= owner->current);
@@ -391,20 +391,20 @@ short actor_behavior_evaluate_child(long owner_index, short slot_index, long arg
 	s_actor_view *owner = actor_get(owner_index);
 	s_slot *slot = &owner->slots[slot_index];
 	s_slot *next = &owner->slots[slot_index + 1];
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 	short selected = NONE;
 
 	if (next->state == 0 && ACTION_ID_VALID(next->type) && slot->unknown4 != NONE && ACTION_HANDLER_ENABLED(next->type))
 	{
-		s_slot_handler *handler = g_46eeb8[next->type];
+		s_slot_handler *handler = g_actor_behavior_handler_table[next->type];
 		short code;
 
 		if (handler->evaluate_argument)
 			code = handler->evaluate_argument(owner_index, next, argument);
 		else
-			code = g_46fbe8;
+			code = g_actor_behavior_result_continue;
 
-		if (code == g_46fbe8)
+		if (code == g_actor_behavior_result_continue)
 		{
 			selected = next->type;
 			result = code;
@@ -422,16 +422,16 @@ short actor_behavior_evaluate_child(long owner_index, short slot_index, long arg
 				else
 				{
 					slot->unknown4 = NONE;
-					result = g_46fbe4;
+					result = g_actor_behavior_result_none;
 				}
 			}
 			else
 			{
 				slot->unknown4 = NONE;
-				if (code == g_46fbec)
+				if (code == g_actor_behavior_result_abort)
 					result = code;
 				else
-					result = g_46fbe4;
+					result = g_actor_behavior_result_none;
 			}
 		}
 	}
@@ -483,7 +483,7 @@ bool actor_behavior_link_requests(short count, short id, s_action_node **list)
 {
 	bool result = false;
 
-	if (g_4f0a4c[id >> 5] & (1 << (id & 0x1f)))
+	if (g_actor_behavior_requested_groups[id >> 5] & (1 << (id & 0x1f)))
 	{
 		result = true;
 		short i;
@@ -493,9 +493,9 @@ bool actor_behavior_link_requests(short count, short id, s_action_node **list)
 
 		long row;
 
-		for (row = 0; row < g_4f09c8[id]; row++)
+		for (row = 0; row < g_actor_behavior_request_counts[id]; row++)
 		{
-			s_candidate_entry *entry = &g_4ee4f0[row].entries[id];
+			s_candidate_entry *entry = &g_actor_behavior_requests[row].entries[id];
 			s_action_node *node = &entry->node;
 
 			if (entry->kind == 0)
@@ -531,7 +531,7 @@ bool actor_behavior_link_requests(short count, short id, s_action_node **list)
 	return result;
 }
 
-/* where each handler's nodes start in g_4f0a60 and how many there are, by
+/* where each handler's nodes start in g_actor_behavior_child_nodes and how many there are, by
    handler and actor type (filled by 0x1a6d80) */
 struct s_action_table_entry
 {
@@ -540,35 +540,35 @@ struct s_action_table_entry
 	byte unknown03;
 };
 
-s_action_table_entry g_4f2cc0[k_slot_type_count][0x14];
-s_action_node *g_4f0a60[0x898];
+s_action_table_entry g_actor_behavior_children_table[k_slot_type_count][0x14];
+s_action_node *g_actor_behavior_child_nodes[0x898];
 
 /* the candidate lists of each actor type (0x14 types): the lists by slot
    type, each with its candidate entries (retail's data at 0x470c60..0x470f10) */
 #define CANDIDATE(kind, key, node_key, unknown4, unknown8) { kind, key, { node_key, 1, unknown4, { 0 }, unknown8, 0, 0 } }
 
-s_candidate_entry g_470c60[1] = { CANDIDATE(3, 0x2a, 0x78, NONE, 0.0f) };
-s_candidate_entry g_470c78[1] = { CANDIDATE(0, NONE, 0x7f, NONE, 0.0f) };
-s_candidate_list g_470c90[2] = { { 0x1, { 0 }, g_470c60, 1 }, { 0x6a, { 0 }, g_470c78, 1 } };
-s_candidate_entry g_470ca8[1] = { CANDIDATE(3, 0x2a, 0x78, NONE, 0.0f) };
-s_candidate_entry g_470cc0[1] = { CANDIDATE(0, NONE, 0x7f, NONE, 0.0f) };
-s_candidate_entry g_470cd8[1] = { CANDIDATE(0, NONE, 0x82, NONE, 0.0f) };
-s_candidate_list g_470cf0[3] = { { 0x1, { 0 }, g_470ca8, 1 }, { 0x6a, { 0 }, g_470cc0, 1 }, { 0xe, { 0 }, g_470cd8, 1 } };
-s_candidate_entry g_470d14[1] = { CANDIDATE(3, 0x4, 0x7e, NONE, 0.0f) };
-s_candidate_list g_470d2c[1] = { { 0x1, { 0 }, g_470d14, 1 } };
-s_candidate_entry g_470d38[1] = { CANDIDATE(0, NONE, 0xa, -2, -1.0f) };
-s_candidate_entry g_470d50[1] = { CANDIDATE(0, NONE, 0x6c, NONE, 0.0f) };
-s_candidate_list g_470d68[2] = { { 0x2a, { 0 }, g_470d38, 1 }, { 0x6a, { 0 }, g_470d50, 1 } };
-s_candidate_entry g_470d80[1] = { CANDIDATE(0, NONE, 0x82, NONE, 0.0f) };
-s_candidate_list g_470d98[1] = { { 0xe, { 0 }, g_470d80, 1 } };
-s_candidate_entry g_470da4[2] = { CANDIDATE(0, NONE, 0x77, NONE, 0.0f), CANDIDATE(2, 0x2a, 0x78, NONE, 0.0f) };
-s_candidate_entry g_470dd4[1] = { CANDIDATE(2, 0x5, NONE, NONE, 0.0f) };
-s_candidate_list g_470dec[2] = { { 0x1, { 0 }, g_470da4, 2 }, { 0x1b, { 0 }, g_470dd4, 1 } };
-s_candidate_entry g_470e04[1] = { CANDIDATE(0, NONE, 0x7b, NONE, 0.0f) };
-s_candidate_entry g_470e1c[1] = { CANDIDATE(2, 0x10, 0x7c, NONE, 0.0f) };
-s_candidate_list g_470e34[2] = { { 0x1, { 0 }, g_470e04, 1 }, { 0xe, { 0 }, g_470e1c, 1 } };
-s_candidate_entry g_470e4c[1] = { CANDIDATE(2, 0x2a, 0x79, NONE, 0.0f) };
-s_candidate_list g_470e64[1] = { { 0x1, { 0 }, g_470e4c, 1 } };
+s_candidate_entry g_actor_behavior_elite_root_overrides_table[1] = { CANDIDATE(3, 0x2a, 0x78, NONE, 0.0f) };
+s_candidate_entry g_actor_behavior_elite_standby_overrides_table[1] = { CANDIDATE(0, NONE, 0x7f, NONE, 0.0f) };
+s_candidate_list g_actor_behavior_elite_override_lists_table[2] = { { 0x1, { 0 }, g_actor_behavior_elite_root_overrides_table, 1 }, { 0x6a, { 0 }, g_actor_behavior_elite_standby_overrides_table, 1 } };
+s_candidate_entry g_actor_behavior_grunt_root_overrides_table[1] = { CANDIDATE(3, 0x2a, 0x78, NONE, 0.0f) };
+s_candidate_entry g_actor_behavior_grunt_standby_overrides_table[1] = { CANDIDATE(0, NONE, 0x7f, NONE, 0.0f) };
+s_candidate_entry g_actor_behavior_grunt_combat_overrides_table[1] = { CANDIDATE(0, NONE, 0x82, NONE, 0.0f) };
+s_candidate_list g_actor_behavior_grunt_override_lists_table[3] = { { 0x1, { 0 }, g_actor_behavior_grunt_root_overrides_table, 1 }, { 0x6a, { 0 }, g_actor_behavior_grunt_standby_overrides_table, 1 }, { 0xe, { 0 }, g_actor_behavior_grunt_combat_overrides_table, 1 } };
+s_candidate_entry g_actor_behavior_jackal_root_overrides_table[1] = { CANDIDATE(3, 0x4, 0x7e, NONE, 0.0f) };
+s_candidate_list g_actor_behavior_jackal_override_lists_table[1] = { { 0x1, { 0 }, g_actor_behavior_jackal_root_overrides_table, 1 } };
+s_candidate_entry g_actor_behavior_bugger_cover_overrides_table[1] = { CANDIDATE(0, NONE, 0xa, -2, -1.0f) };
+s_candidate_entry g_actor_behavior_bugger_standby_overrides_table[1] = { CANDIDATE(0, NONE, 0x6c, NONE, 0.0f) };
+s_candidate_list g_actor_behavior_bugger_override_lists_table[2] = { { 0x2a, { 0 }, g_actor_behavior_bugger_cover_overrides_table, 1 }, { 0x6a, { 0 }, g_actor_behavior_bugger_standby_overrides_table, 1 } };
+s_candidate_entry g_actor_behavior_marine_combat_overrides_table[1] = { CANDIDATE(0, NONE, 0x82, NONE, 0.0f) };
+s_candidate_list g_actor_behavior_marine_override_lists_table[1] = { { 0xe, { 0 }, g_actor_behavior_marine_combat_overrides_table, 1 } };
+s_candidate_entry g_actor_behavior_flood_root_overrides_table[2] = { CANDIDATE(0, NONE, 0x77, NONE, 0.0f), CANDIDATE(2, 0x2a, 0x78, NONE, 0.0f) };
+s_candidate_entry g_actor_behavior_flood_search_overrides_table[1] = { CANDIDATE(2, 0x5, NONE, NONE, 0.0f) };
+s_candidate_list g_actor_behavior_flood_override_lists_table[2] = { { 0x1, { 0 }, g_actor_behavior_flood_root_overrides_table, 2 }, { 0x1b, { 0 }, g_actor_behavior_flood_search_overrides_table, 1 } };
+s_candidate_entry g_actor_behavior_sentinel_root_overrides_table[1] = { CANDIDATE(0, NONE, 0x7b, NONE, 0.0f) };
+s_candidate_entry g_actor_behavior_sentinel_combat_overrides_table[1] = { CANDIDATE(2, 0x10, 0x7c, NONE, 0.0f) };
+s_candidate_list g_actor_behavior_sentinel_override_lists_table[2] = { { 0x1, { 0 }, g_actor_behavior_sentinel_root_overrides_table, 1 }, { 0xe, { 0 }, g_actor_behavior_sentinel_combat_overrides_table, 1 } };
+s_candidate_entry g_actor_behavior_juggernaut_root_overrides_table[1] = { CANDIDATE(2, 0x2a, 0x79, NONE, 0.0f) };
+s_candidate_list g_actor_behavior_juggernaut_override_lists_table[1] = { { 0x1, { 0 }, g_actor_behavior_juggernaut_root_overrides_table, 1 } };
 
 #undef CANDIDATE
 
@@ -579,31 +579,31 @@ struct s_candidate_group
 	byte unknown06[2];
 };
 
-s_candidate_group g_470e70[0x14] =
+s_candidate_group g_actor_behavior_overrides_table[0x14] =
 {
-	{ g_470c90, 2 },
-	{ g_470d2c, 1 },
-	{ g_470cf0, 3 },
+	{ g_actor_behavior_elite_override_lists_table, 2 },
+	{ g_actor_behavior_jackal_override_lists_table, 1 },
+	{ g_actor_behavior_grunt_override_lists_table, 3 },
 	{ 0, 0 },
 	{ 0, 0 },
 	{ 0, 0 },
 	{ 0, 0 },
-	{ g_470d98, 1 },
+	{ g_actor_behavior_marine_override_lists_table, 1 },
 	{ 0, 0 },
-	{ g_470dec, 2 },
-	{ 0, 0 },
-	{ 0, 0 },
-	{ 0, 0 },
-	{ g_470e34, 2 },
+	{ g_actor_behavior_flood_override_lists_table, 2 },
 	{ 0, 0 },
 	{ 0, 0 },
 	{ 0, 0 },
+	{ g_actor_behavior_sentinel_override_lists_table, 2 },
 	{ 0, 0 },
-	{ g_470d68, 2 },
-	{ g_470e64, 1 },
+	{ 0, 0 },
+	{ 0, 0 },
+	{ 0, 0 },
+	{ g_actor_behavior_bugger_override_lists_table, 2 },
+	{ g_actor_behavior_juggernaut_override_lists_table, 1 },
 };
 
-/* builds g_4f2cc0 and g_4f0a60: the actions of each kind 1 handler for each
+/* builds g_actor_behavior_children_table and g_actor_behavior_child_nodes: the actions of each kind 1 handler for each
    actor type */
 // @retail 0x1a6d80
 void actor_behavior_tables_initialize(void)
@@ -618,29 +618,29 @@ void actor_behavior_tables_initialize(void)
 		short type;
 
 		memset(lists, 0, sizeof(lists));
-		for (i = 0; i < g_470e70[group].count; i++)
-			lists[g_470e70[group].lists[i].type] = &g_470e70[group].lists[i];
+		for (i = 0; i < g_actor_behavior_overrides_table[group].count; i++)
+			lists[g_actor_behavior_overrides_table[group].lists[i].type] = &g_actor_behavior_overrides_table[group].lists[i];
 		for (type = 0; type < k_slot_type_count; type++)
 		{
-			s_slot_handler_1 *handler = (s_slot_handler_1 *)g_46eeb8[type];
+			s_slot_handler_1 *handler = (s_slot_handler_1 *)g_actor_behavior_handler_table[type];
 
 			if (handler && handler->head.kind == 1)
 			{
 				s_action_node *nodes[50];
 				short count = actor_behavior_merge_children(nodes, lists[type], (s_action_node *)handler->children, (short)handler->child_count);
 
-				g_4f2cc0[type][group].index = node_index;
-				g_4f2cc0[type][group].count = (char)count;
+				g_actor_behavior_children_table[type][group].index = node_index;
+				g_actor_behavior_children_table[type][group].count = (char)count;
 				if (count > 0)
 				{
-					memcpy(&g_4f0a60[node_index], nodes, count * sizeof(s_action_node *));
+					memcpy(&g_actor_behavior_child_nodes[node_index], nodes, count * sizeof(s_action_node *));
 					node_index += count;
 				}
 			}
 			else
 			{
-				g_4f2cc0[type][group].index = NONE;
-				g_4f2cc0[type][group].count = 0;
+				g_actor_behavior_children_table[type][group].index = NONE;
+				g_actor_behavior_children_table[type][group].count = 0;
 			}
 		}
 	}
@@ -651,9 +651,9 @@ void actor_behavior_tables_initialize(void)
 s_action_node **actor_behavior_get_children(long owner_index, short id, bool *valid, short *count)
 {
 	s_actor_view *owner = actor_get(owner_index);
-	s_slot_handler const &handler = *g_46eeb8[id];
-	s_action_node **nodes = &g_4f0a60[g_4f2cc0[id][owner->unknown004].index];
-	short node_count = g_4f2cc0[id][owner->unknown004].count;
+	s_slot_handler const &handler = *g_actor_behavior_handler_table[id];
+	s_action_node **nodes = &g_actor_behavior_child_nodes[g_actor_behavior_children_table[id][owner->unknown004].index];
+	short node_count = g_actor_behavior_children_table[id][owner->unknown004].count;
 
 	*valid = actor_behavior_link_requests(node_count, handler.index, nodes);
 	*count = node_count;
@@ -685,14 +685,14 @@ void actor_behavior_get_child_priority(long owner_index, s_action_request *reque
 	if (!ACTION_ID_VALID(id))
 		return;
 
-	s_slot_handler *handler = g_46eeb8[id];
+	s_slot_handler *handler = g_actor_behavior_handler_table[id];
 
-	if (g_46eeb8[id]->unknown8 == g_46f348 || (g_4ee4ec & handler->mask) != g_4ee4ec || !(g_557c40[id >> 5] & (1 << (id & 0x1f))))
+	if (g_actor_behavior_handler_table[id]->unknown8 == g_actor_behavior_decision_stamp || (g_actor_behavior_state_mask & handler->mask) != g_actor_behavior_state_mask || !(g_actor_behavior_allowed_types[id >> 5] & (1 << (id & 0x1f))))
 		return;
 
 	s_actor_view *owner = actor_get(owner_index);
 	short timer = request->timer;
-	s_game_time_globals *time = g_510c54;
+	s_game_time_globals *time = g_game_time_globals;
 
 	if (timer != NONE)
 	{
@@ -703,7 +703,7 @@ void actor_behavior_get_child_priority(long owner_index, s_action_request *reque
 		{
 			long last = owner->times[timer];
 
-			if (last != NONE && !((real)(time->game_time - last) * g_510c54->rate > request->seconds))
+			if (last != NONE && !((real)(time->game_time - last) * g_game_time_globals->rate > request->seconds))
 				return;
 		}
 		else
@@ -733,7 +733,7 @@ void actor_behavior_get_child_priority(long owner_index, s_action_request *reque
 
 	timer = request->timer;
 	if (timer >= 0 && timer < 14)
-		owner->times[timer] = g_510c54->game_time;
+		owner->times[timer] = g_game_time_globals->game_time;
 }
 
 // Returns the bits for the actor's combat status and for being on foot, driving or riding along.
@@ -755,11 +755,11 @@ dword actor_behavior_get_state_mask(long owner_index)
 void actor_behavior_get_allowed_types(long owner_index, s_flag_bits *result)
 {
 	s_actor_view *owner = actor_get(owner_index);
-	s_tag_instance *tags = g_4e3b44;
+	s_tag_instance *tags = g_tag_instances;
 	s_definition_view *definition;
 	long index = owner->unknown858;
 
-	if (index != NONE && (definition = (s_definition_view *)(g_502408->data + (index & 0xffff) * sizeof(s_definition_view)))->unknown86)
+	if (index != NONE && (definition = (s_definition_view *)(g_command_scripts->data + (index & 0xffff) * sizeof(s_definition_view)))->unknown86)
 	{
 		s_type_mask_definition *mask = (s_type_mask_definition *)tags[definition->tag_index88 & 0xffff].bytes;
 		memcpy(result, mask->enabled_types, sizeof(*result));
@@ -771,7 +771,7 @@ void actor_behavior_get_allowed_types(long owner_index, s_flag_bits *result)
 	}
 	else
 	{
-		*result = g_557c74;
+		*result = g_actor_behavior_default_types;
 	}
 
 	if (owner->unknown26c != NONE && !owner->unknown269)
@@ -808,22 +808,22 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 	short level = 0;
 	bool started = false;
 
-	g_46f348++;
-	actor_behavior_get_allowed_types(actor_index, (s_flag_bits *)g_557c40);
-	g_4ee4ec = actor_behavior_get_state_mask(actor_index);
-	memset(g_4f0a4c, 0, sizeof(g_4f0a4c));
+	g_actor_behavior_decision_stamp++;
+	actor_behavior_get_allowed_types(actor_index, (s_flag_bits *)g_actor_behavior_allowed_types);
+	g_actor_behavior_state_mask = actor_behavior_get_state_mask(actor_index);
+	memset(g_actor_behavior_requested_groups, 0, sizeof(g_actor_behavior_requested_groups));
 	for (short i = 0; i < 3; i++)
 	{
 		s_slot_entry *entry = &((s_slot_owner_entry *)owner)->entries[i];
 
 		if (entry->type != NONE)
 		{
-			if (!(g_4f0a4c[entry->field4 >> 5] & (1 << (entry->field4 & 0x1f))))
+			if (!(g_actor_behavior_requested_groups[entry->field4 >> 5] & (1 << (entry->field4 & 0x1f))))
 			{
-				g_4f0a4c[entry->field4 >> 5] |= 1 << (entry->field4 & 0x1f);
-				g_4f09c8[entry->field4] = 0;
+				g_actor_behavior_requested_groups[entry->field4 >> 5] |= 1 << (entry->field4 & 0x1f);
+				g_actor_behavior_request_counts[entry->field4] = 0;
 			}
-			s_candidate_entry *candidate = &g_4ee4f0[g_4f09c8[entry->field4]].entries[entry->field4];
+			s_candidate_entry *candidate = &g_actor_behavior_requests[g_actor_behavior_request_counts[entry->field4]].entries[entry->field4];
 			candidate->kind = entry->field2;
 			candidate->key = entry->field6;
 			candidate->node.key = entry->type;
@@ -831,11 +831,11 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 			candidate->node.unknown4 = NONE;
 			candidate->node.unknown8 = 0.0f;
 			candidate->node.next = NULL;
-			g_4f09c8[entry->field4]++;
+			g_actor_behavior_request_counts[entry->field4]++;
 		}
 	}
 	if (owner->unknown222)
-		g_46eeb8[0x38]->unknown8 = g_46f348;
+		g_actor_behavior_handler_table[0x38]->unknown8 = g_actor_behavior_decision_stamp;
 
 	while (!started && level >= 0)
 	{
@@ -852,7 +852,7 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 			}
 		}
 
-		s_slot_handler *handler = g_46eeb8[type];
+		s_slot_handler *handler = g_actor_behavior_handler_table[type];
 		s_slot *current = level < 4 ? slot : NULL;
 
 		if (!ACTION_HANDLER_ENABLED(type))
@@ -862,7 +862,7 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 		}
 		if (current->state == 1)
 		{
-			handler->unknown8 = g_46f348;
+			handler->unknown8 = g_actor_behavior_decision_stamp;
 			level--;
 		}
 		else if (handler->kind == 2)
@@ -875,7 +875,7 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 			}
 			else
 			{
-				handler->unknown8 = g_46f348;
+				handler->unknown8 = g_actor_behavior_decision_stamp;
 				current->state = 2;
 				level--;
 			}
@@ -886,9 +886,9 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 			memset(&data, 0, sizeof(data));
 			short choice = ((short (__stdcall *)(long, short, s_slot *))((s_slot_handler_1 *)handler)->choose)(actor_index, level, &data);
 
-			if (choice == g_46fbe4)
+			if (choice == g_actor_behavior_result_none)
 			{
-				handler->unknown8 = g_46f348;
+				handler->unknown8 = g_actor_behavior_decision_stamp;
 				level--;
 				continue;
 			}
@@ -896,24 +896,24 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 			short next_type;
 			s_slot_handler *next_handler;
 
-			if (choice == g_46fbe8)
+			if (choice == g_actor_behavior_result_continue)
 			{
 				next_type = owner->slots[level + 1].type;
-				next_handler = g_46eeb8[next_type];
+				next_handler = g_actor_behavior_handler_table[next_type];
 			}
 			else
 			{
 				next_type = choice;
-				next_handler = g_46eeb8[choice];
+				next_handler = g_actor_behavior_handler_table[choice];
 			}
-			if (next_handler->unknown8 == g_46f348 || (next_handler->mask & g_4ee4ec) != g_4ee4ec ||
-				!(g_557c40[next_type >> 5] & (1 << (next_type & 0x1f))))
+			if (next_handler->unknown8 == g_actor_behavior_decision_stamp || (next_handler->mask & g_actor_behavior_state_mask) != g_actor_behavior_state_mask ||
+				!(g_actor_behavior_allowed_types[next_type >> 5] & (1 << (next_type & 0x1f))))
 			{
-				handler->unknown8 = g_46f348;
+				handler->unknown8 = g_actor_behavior_decision_stamp;
 				level--;
 				continue;
 			}
-			if (choice == g_46fbe8)
+			if (choice == g_actor_behavior_result_continue)
 			{
 				level++;
 				continue;
@@ -926,7 +926,7 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 				level = local_0;
 				continue;
 			}
-			next_handler->unknown8 = g_46f348;
+			next_handler->unknown8 = g_actor_behavior_decision_stamp;
 			(local_0 < 4 ? &owner->slots[local_0] : NULL)->state = 2;
 		}
 	}
@@ -950,7 +950,7 @@ static inline s_slot *actor_slot_get(long actor_index, short level)
 short actor_behavior_choose_best_child(long actor_index, s_action_node **nodes, short first, short last, s_slot *slot, long argument,
 	short current, bool children, bool skip_first, short *out_score, short *out_index)
 {
-	short best_result = g_46fbe4;
+	short best_result = g_actor_behavior_result_none;
 	short best_score = 0;
 	short best_index = NONE;
 	short i;
@@ -1045,16 +1045,16 @@ short actor_behavior_choose_sequential(long actor_index, long argument, short le
 	short state = slot->unknown4;
 	short result = actor_behavior_evaluate_child(local_0, level, argument, &probe);
 
-	if (result == g_46fbec)
-		result = g_46fbe4;
-	else if (result == g_46fbe4)
+	if (result == g_actor_behavior_result_abort)
+		result = g_actor_behavior_result_none;
+	else if (result == g_actor_behavior_result_none)
 	{
 		bool valid;
 		s_action_node **nodes = actor_behavior_get_children(local_0, slot->type, &valid, &count);
 
 		if (state < count - 1)
 			result = actor_behavior_choose_best_child(local_0, nodes, state == NONE ? 0 : state, count, slot, argument, NONE, valid, state != NONE, &score, &index);
-		if (result != g_46fbe4)
+		if (result != g_actor_behavior_result_none)
 			slot->unknown4 = index;
 	}
 	return result;
@@ -1072,9 +1072,9 @@ short actor_behavior_choose_looping(long actor_index, long argument, short level
 	short index = NONE;
 	short result = actor_behavior_evaluate_child(local_0, level, argument, (short *)&actor_index);
 
-	if (result == g_46fbec)
-		result = g_46fbe4;
-	else if (result == g_46fbe4)
+	if (result == g_actor_behavior_result_abort)
+		result = g_actor_behavior_result_none;
+	else if (result == g_actor_behavior_result_none)
 	{
 		bool valid;
 		short score;
@@ -1082,9 +1082,9 @@ short actor_behavior_choose_looping(long actor_index, long argument, short level
 
 		if (state < count - 1)
 			result = actor_behavior_choose_best_child(local_0, nodes, state == NONE ? 0 : state, count, slot, argument, NONE, valid, state != NONE, &score, &index);
-		if (result == g_46fbe4 && state > 0)
+		if (result == g_actor_behavior_result_none && state > 0)
 			result = actor_behavior_choose_best_child(local_0, nodes, 0, state, slot, argument, NONE, valid, false, &score, &index);
-		if (result != g_46fbe4)
+		if (result != g_actor_behavior_result_none)
 			slot->unknown4 = index;
 	}
 	return result;
@@ -1099,8 +1099,8 @@ short __stdcall actor_behavior_choose_prioritized(long actor_index, short level,
 	short local_0;
 	short result = actor_behavior_evaluate_child(actor_index, level, *(long *)&active, &local_0);
 
-	if (result == g_46fbec)
-		return g_46fbe4;
+	if (result == g_actor_behavior_result_abort)
+		return g_actor_behavior_result_none;
 
 	bool valid;
 	short score;
@@ -1108,7 +1108,7 @@ short __stdcall actor_behavior_choose_prioritized(long actor_index, short level,
 	s_action_node **nodes = actor_behavior_get_children(actor_index, slot->type, &valid, &count);
 	short choice = actor_behavior_choose_best_child(actor_index, nodes, 0, local_0 == NONE ? count : slot->unknown4, slot, *(long *)&active, local_0, valid, false, &score, &index);
 
-	if ((result == g_46fbe4 && score > 0) || score > 1)
+	if ((result == g_actor_behavior_result_none && score > 0) || score > 1)
 	{
 		slot->unknown4 = index;
 		return choice;
@@ -1166,7 +1166,7 @@ void aim_assist_get_object_velocity(long object_index, vector3f *velocity)
 			/* The queried support velocity uses a separate scratch vector in retail. */
 			struct s_support_velocity_scratch { vector3f field_0; point3f field_c; vector3f field_18; };
 			s_support_velocity_scratch local_3;
-			local_3.field_0 = *g_4687a4;
+			local_3.field_0 = *g_real_math_zero_vector3d;
 			if (!object_get_platform_velocity(object_index, &local_3.field_18, false) && unit->support_index != NONE)
 			{
 				s_surface_support_view *support = (s_surface_support_view *)object_try_get(unit->support_index, NONE);
@@ -1249,10 +1249,10 @@ bool aim_target_get_marker(s_object_marker_target const *target, long *object_in
 		else
 		{
 			long object_definition = OBJECT_HEADER(*object_index)->object->definition_index;
-			long marker_tag = *(long *)(g_4e3b44[object_definition & 0xffff].bytes + 0x38);
+			long marker_tag = *(long *)(g_tag_instances[object_definition & 0xffff].bytes + 0x38);
 			if (marker_tag != NONE)
 			{
-				s_target_marker_table *table = (s_target_marker_table *)g_4e3b44[marker_tag & 0xffff].bytes;
+				s_target_marker_table *table = (s_target_marker_table *)g_tag_instances[marker_tag & 0xffff].bytes;
 				if (*marker_index >= 0 && *marker_index < table->count)
 				{
 					s_object_marker markers[2];
@@ -1347,7 +1347,7 @@ bool weapon_is_ready_to_track(long weapon_index);
 #define WEIGHT_MAX(a, b) ((a) > (b) ? (a) : (b))
 
 /* The pool data pointer is re-read for each object lookup. */
-#define WEIGHT_OBJECT_HEADER(index) (&((s_object_header *)((s_record_pool volatile *)g_4e0300)->data)[(index) & 0xffff])
+#define WEIGHT_OBJECT_HEADER(index) (&((s_object_header *)((s_record_pool volatile *)g_object_headers)->data)[(index) & 0xffff])
 
 // Gets the aim assist angles and ranges of the unit's weapons at a zoom level; false without a weapon.
 // @retail 0x1a50a0
@@ -1363,7 +1363,7 @@ bool aim_assist_get_weapon_limits(long unit_index, short zoom, s_sort_weight_vie
 			long weapon_index = unit->weapons[primary_slot];
 			if (weapon_index != NONE)
 			{
-				s_weight_weapon_definition *definition = (s_weight_weapon_definition *)g_4e3b44[WEIGHT_OBJECT_HEADER(weapon_index)->object->definition_index & 0xffff].bytes;
+				s_weight_weapon_definition *definition = (s_weight_weapon_definition *)g_tag_instances[WEIGHT_OBJECT_HEADER(weapon_index)->object->definition_index & 0xffff].bytes;
 				if (zoom != NONE || !(bool)((definition->flags >> 5) & 1))
 				{
 					real scale = weapon_zoom_level_to_scale(weapon_index, zoom);
@@ -1402,7 +1402,7 @@ bool aim_assist_get_weapon_limits(long unit_index, short zoom, s_sort_weight_vie
 					if (secondary_slot != NONE && unit->weapons[secondary_slot] != NONE)
 					{
 						long secondary_index = unit->weapons[secondary_slot];
-						definition = (s_weight_weapon_definition *)g_4e3b44[WEIGHT_OBJECT_HEADER(secondary_index)->object->definition_index & 0xffff].bytes;
+						definition = (s_weight_weapon_definition *)g_tag_instances[WEIGHT_OBJECT_HEADER(secondary_index)->object->definition_index & 0xffff].bytes;
 						scale = weapon_zoom_level_to_scale(secondary_index, zoom);
 						inverse = 1.0f / scale;
 						weights->secondary_distance = definition->distance;
@@ -1505,7 +1505,7 @@ bool __stdcall aim_assist_target_is_valid(long object_index, long excluded_index
 			s_target_link_view *object = (s_target_link_view *)header->object;
 			s_target_link_definition *definition;
 			s_target_link_definition **local_2 = &definition;
-			*local_2 = (s_target_link_definition *)g_4e3b44[object->definition_index & 0xffff].bytes;
+			*local_2 = (s_target_link_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 			short object_team = object->field_138;
 			result = !(bool)object->field_10a.field_2 && !(bool)((definition->field_bc >> 21) & 1);
 			if (result)
@@ -1525,7 +1525,7 @@ bool __stdcall aim_assist_target_is_valid(long object_index, long excluded_index
 bool aim_assist_vehicle_is_valid(long object_index, long excluded_index, short team, bool *has_hostile)
 {
 	s_target_link_view *object = (s_target_link_view *)OBJECT_HEADER(object_index)->object;
-	s_target_link_definition *definition = (s_target_link_definition *)g_4e3b44[object->definition_index & 0xffff].bytes;
+	s_target_link_definition *definition = (s_target_link_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 	*has_hostile = false;
 	if ((bool)((definition->field_1ec >> 21) & 1))
 		return true;
@@ -1556,7 +1556,7 @@ bool aim_assist_vehicle_is_valid(long object_index, long excluded_index, short t
 PRIVATE __forceinline s_object_header *object_table_get_entry(long arg_0)
 {
     long local_0 = arg_0 & 0xffff;
-    byte *local_1 = (byte *)g_4e0300->data;
+    byte *local_1 = (byte *)g_object_headers->data;
     return (s_object_header *)(local_1 + local_0 * sizeof(s_object_header));
 }
 #pragma optimize("", on)
@@ -1566,7 +1566,7 @@ PRIVATE __forceinline s_object_header *object_table_get_entry(long arg_0)
 bool vehicle_check_riders_allegiance(long object_index, short team, bool *has_hostile)
 {
 	long object_offset = (object_index & 0xffff) * sizeof(s_object_header);
-	s_target_seats_definition *definition = (s_target_seats_definition *)g_4e3b44[object_table_get_entry(object_index)->object->definition_index & 0xffff].bytes;
+	s_target_seats_definition *definition = (s_target_seats_definition *)g_tag_instances[object_table_get_entry(object_index)->object->definition_index & 0xffff].bytes;
 	bool result = false;
 	s_unit_child_iterator iterator;
 	*has_hostile = false;
@@ -1630,7 +1630,7 @@ bool aim_assist_candidate_build(long object_index, bool alternate, long marker_i
 			goto done;
 		if (!aim_assist_get_biped_point(object_index, origin, direction, &candidate->point))
 			goto done;
-		s_candidate_unit_definition *definition = (s_candidate_unit_definition *)g_4e3b44[object->definition_index & 0xffff].bytes;
+		s_candidate_unit_definition *definition = (s_candidate_unit_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 		if (definition->flags & 1)
 			candidate->flags |= 1;
 		else
@@ -1752,7 +1752,7 @@ struct s_candidate_scale_globals
 PRIVATE __forceinline s_target_link_definition *object_get_targeting_definition(long object_index)
 {
 	s_target_link_view *object = (s_target_link_view *)OBJECT_HEADER(object_index)->object;
-	return (s_target_link_definition *)g_4e3b44[object->definition_index & 0xffff].bytes;
+	return (s_target_link_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 }
 
 // Adds an object and each of its target markers to the list of at most 64 aiming candidates.
@@ -1761,11 +1761,11 @@ long aim_assist_add_object_candidates(s_sort_weight_view const *weights, long ob
 	point3f const *origin, vector3f const *direction, long count, s_sort_candidate_view *candidates)
 {
 	s_target_link_view *object = (s_target_link_view *)OBJECT_HEADER(object_index)->object;
-	byte *definition = g_4e3b44[object->definition_index & 0xffff].bytes;
+	byte *definition = g_tag_instances[object->definition_index & 0xffff].bytes;
 	real scale = 1.0f;
 	if (((1 << object->field_aa) & 3) &&
 		(bool)((object_get_targeting_definition(object_index)->field_bc >> 19) & 1))
-		scale = ((s_candidate_scale_globals *)g_4e034c)->field_f4->field_8;
+		scale = ((s_candidate_scale_globals *)g_globals_tag)->field_f4->field_8;
 	if (count < 64)
 	{
 		s_sort_candidate_view *first_candidate = &candidates[count];
@@ -1776,7 +1776,7 @@ long aim_assist_add_object_candidates(s_sort_weight_view const *weights, long ob
 	long marker_tag = *(long *)(definition + 0x38);
 	if (marker_tag != NONE)
 	{
-		s_target_marker_table *table = (s_target_marker_table *)g_4e3b44[marker_tag & 0xffff].bytes;
+		s_target_marker_table *table = (s_target_marker_table *)g_tag_instances[marker_tag & 0xffff].bytes;
 		for (long marker_index = 0; marker_index < table->count; marker_index++)
 		{
 			s_target_marker *marker = &table->markers[marker_index];
@@ -1879,8 +1879,8 @@ long __stdcall aim_assist_collect_candidates(s_sort_weight_view const *arg_0, sh
 		long local_7 = structure_flood_from_cone(arg_1, local_6, arg_2, arg_3, local_3, local_5, 0x200, local_1, NULL);
 		long local_8 = objects_find_in_clusters(1, local_7, local_1, 0x800, local_2);
 		s_record_pool_iterator local_9;
-		g_4de2f8 = true;
-		local_9.data = g_4e8c24;
+		g_object_masks_storage.active = true;
+		local_9.data = g_player_records;
 		local_9.datum_index = NONE;
 		local_9.index = NONE;
 		s_player_view *local_11;
@@ -1897,14 +1897,14 @@ long __stdcall aim_assist_collect_candidates(s_sort_weight_view const *arg_0, sh
 				}
 				while (local_12 != NONE);
 				long local_16 = local_13 & 0xffff;
-				if (g_4de300[local_16] != g_4de2fc)
+				if (g_object_masks_storage.marks[local_16] != g_object_masks_storage.stamp)
 				{
-					g_4de300[local_16] = g_4de2fc;
+					g_object_masks_storage.marks[local_16] = g_object_masks_storage.stamp;
 					local_2[local_8++] = local_13;
 				}
 			}
 		}
-		g_4de2f8 = false;
+		g_object_masks_storage.active = false;
 		long local_14 = 0;
 		if (local_8 > 0)
 		{
@@ -1958,7 +1958,7 @@ byte aim_assist_line_is_clear(real radius, point3f const *arg_0, point3f const *
 }
 
 struct s_bsp3d;
-extern s_bsp3d *g_4e033c;
+extern s_bsp3d *g_structure_bsp3d;
 long bsp3d_find_leaf(s_bsp3d *arg_0, long arg_2, point3f *arg_1);
 
 struct s_leaf_cluster_view
@@ -1980,16 +1980,16 @@ bool __stdcall aim_assist_find_best_target(s_sort_weight_view const *arg_0, poin
 {
 	bool local_0 = false;
 	s_sort_candidate_view local_1[0x40];
-	long local_2 = bsp3d_find_leaf(g_4e033c, 0, (point3f *)arg_1);
+	long local_2 = bsp3d_find_leaf(g_structure_bsp3d, 0, (point3f *)arg_1);
 	if (local_2 != NONE)
 	{
-		short local_3 = ((s_structure_leaf_table *)g_4e0348)->field_30[local_2].field_0;
+		short local_3 = ((s_structure_leaf_table *)g_loaded_level_section)->field_30[local_2].field_0;
 		if (local_3 != NONE)
 		{
 			long local_4 = aim_assist_collect_candidates(arg_0, local_3, arg_1, arg_2, arg_3, arg_4, local_1);
 			if (local_4 > 0)
 			{
-				g_51e99c = (s_sort_globals *)arg_0;
+				g_aim_assist_sort_settings = (s_sort_globals *)arg_0;
 				qsort(local_1, local_4, sizeof(s_sort_candidate_view), (int (__cdecl *)(void const *, void const *))aim_assist_candidate_compare);
 				for (long local_5 = 0; local_5 < local_4; local_5++)
 				{
@@ -2096,14 +2096,14 @@ void __stdcall player_find_aim_target(long arg_0, s_aim_target *arg_1, vector3f 
 		long local_19 = NONE;
 
 		if (arg_0 != NONE)
-			local_19 = g_4e8c20->entries[arg_0];
+			local_19 = g_local_player_assignments->entries[arg_0];
 
-		s_player_view *local_1 = &((s_player_view *)g_4e8c24->data)[local_19 & 0xffff];
+		s_player_view *local_1 = &((s_player_view *)g_player_records->data)[local_19 & 0xffff];
 		long local_2 = unit_get_aiming_object(local_1->unit_index);
 		short local_20 = NONE;
 
 		if (arg_0 != NONE)
-			local_20 = g_4ed284->entries[arg_0].index;
+			local_20 = g_player_control_globals->entries[arg_0].index;
 
 		s_sort_weight_view local_3;
 
@@ -2111,18 +2111,18 @@ void __stdcall player_find_aim_target(long arg_0, s_aim_target *arg_1, vector3f 
 		{
 			point3f const *local_4 = NULL;
 
-			if (arg_0 != NONE && g_4686c4 != NONE)
-				local_4 = &g_4e9bd4[arg_0].state.position;
+			if (arg_0 != NONE && g_scenario_loaded_structure != NONE)
+				local_4 = &g_camera_observer_cameras[arg_0].state.position;
 
 			long local_5 = object_get_controlling_parent(local_2);
 			long local_21 = NONE;
 
 			if (arg_0 != NONE)
-				local_21 = g_4e8c20->entries[arg_0];
+				local_21 = g_local_player_assignments->entries[arg_0];
 
-			s_view_angles const *local_7 = &g_4ed284->entries[arg_0].angles;
+			s_view_angles const *local_7 = &g_player_control_globals->entries[arg_0].angles;
 			real local_8 = (real)cos(local_7->pitch);
-			s_player_view *local_6 = &((s_player_view *)g_4e8c24->data)[local_21 & 0xffff];
+			s_player_view *local_6 = &((s_player_view *)g_player_records->data)[local_21 & 0xffff];
 			vector3f local_9;
 
 			local_9.i = (real)cos(local_7->yaw) * local_8;
@@ -2221,9 +2221,9 @@ bool player_adjust_shot_direction(long player_index, s_entry_pair *pair, bool pr
 {
 	bool result = false;
 	s_object_marker_target const *target = (s_object_marker_target const *)pair;
-	s_player_view *player = &((s_player_view *)g_4e8c24->data)[player_index & 0xffff];
+	s_player_view *player = &((s_player_view *)g_player_records->data)[player_index & 0xffff];
 	long unit_index = unit_get_aiming_object(player->unit_index);
-	long mode = g_4e6948->mode;
+	long mode = g_current_game_options->mode;
 
 	if (mode >= 4 && mode <= 5 && (target->flags & 2))
 	{
@@ -2326,7 +2326,7 @@ bool player_adjust_shot_direction(long player_index, s_entry_pair *pair, bool pr
 		{
 			result = true;
 			player->field_174 = target_index;
-			player->field_178 = g_510c54->game_time;
+			player->field_178 = g_game_time_globals->game_time;
 		}
 	}
 done:

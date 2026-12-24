@@ -4,21 +4,21 @@
 #include "descriptor_callbacks.h"
 #include "convex_hull_shape.h"
 
-extern descriptor_callback const g_4132b4[6];
+extern descriptor_callback const g_havok_convex_hull_callback_table[6];
 struct s_havok_rounded_shape_type;
-extern s_havok_rounded_shape_type g_4802a8;
+extern s_havok_rounded_shape_type g_havok_rounded_shape_type;
 
 struct s_havok_convex_hull_type
 {
 	c_havok_type_descriptor fields;
 };
 
-s_havok_convex_hull_type g_48048c = {
-	c_havok_type_descriptor(0, (long)&g_4802a8, g_4132b4, 0x20, 0, 0, 0, 0) // verified at 0x378ec0
+s_havok_convex_hull_type g_havok_convex_hull_type = {
+	c_havok_type_descriptor(0, (long)&g_havok_rounded_shape_type, g_havok_convex_hull_callback_table, 0x20, 0, 0, 0, 0) // verified at 0x378ec0
 };
 
 // @retail 0x2fd0a0
 void *c_shape_array_members::v3()
 {
-    return &g_48048c;
+    return &g_havok_convex_hull_type;
 }

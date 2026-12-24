@@ -4,7 +4,7 @@
 long __cdecl havok_entity_property_2003_get(hkEntity const *);
 
 // @retail 0x315620
-void c_havok_velocity_bias_contact::build(lane_a_solver_input const *input, lane_a_solver_output *output)
+void c_havok_velocity_bias_contact::build(s_havok_solver_input const *input, s_havok_solver_output *output)
 {
 	s_havok_contact_operation_cursors *cursors = (s_havok_contact_operation_cursors *)output;
 	unsigned char *start = (unsigned char *)cursors->term;

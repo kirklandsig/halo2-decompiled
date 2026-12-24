@@ -12,8 +12,8 @@ s_havok_solver_motion_result const *c_havok_mean_velocity_motion::havok_mean_vel
 {
 	as_vector_319f70(field_40).set_mul(broadcast_319f70(scale), result->linear_velocity);
 	as_vector_319f70(field_50).set_mul(broadcast_319f70(scale), rotate_319f70(transform_rotation, result->angular_velocity));
-	as_vector_319f70(field_40).set_and(*(__m128 const *)g_415120);
-	as_vector_319f70(field_50).set_and(*(__m128 const *)g_415120);
+	as_vector_319f70(field_40).set_and(*(__m128 const *)g_havok_motion_xyz_mask);
+	as_vector_319f70(field_50).set_and(*(__m128 const *)g_havok_motion_xyz_mask);
 	step_2db7a0(step);
 	return result + 1;
 }
@@ -34,7 +34,7 @@ typedef char assert_diagonal_step_prefix[
 	offsetof(c_havok_diagonal_inertia_motion, saved_50) == offsetof(c_havok_diagonal_motion_step, saved_50) &&
 	offsetof(c_havok_diagonal_inertia_motion, diagonal) == sizeof(c_havok_diagonal_motion_step) ? 1 : -1];
 
-void c_havok_diagonal_inertia_motion::integrate(lane_a_motion_step const *step)
+void c_havok_diagonal_inertia_motion::integrate(s_havok_motion_step const *step)
 {
 	((c_havok_diagonal_motion_step *)this)->havok_diagonal_motion_integrate_pose(&step->delta_time);
 }

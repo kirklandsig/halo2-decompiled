@@ -78,8 +78,8 @@ struct s_physics_node_matrices;
 bool object_model_bind_transforms(s_physics_node_matrices *matrices, long object_index);
 void __stdcall havok_component_apply_phantom_forces(s_havok_component *component, real position);
 
-#define CRATE_GET(index) (((s_crate_header_view *)g_4e0300->data)[(index) & 0xffff].object)
-#define CRATE_TAG_GET(type, index) ((type *)g_4e3b44[(index) & 0xffff].bytes)
+#define CRATE_GET(index) (((s_crate_header_view *)g_object_headers->data)[(index) & 0xffff].object)
+#define CRATE_TAG_GET(type, index) ((type *)g_tag_instances[(index) & 0xffff].bytes)
 
 // Sets a new crate's flags from its definition and physics model; false if the model has no rigid bodies.
 // @retail 0x11bbf0
@@ -133,7 +133,7 @@ bool __stdcall crate_update(long object_index)
 	}
 	if (!crate->state.flag8)
 	{
-		crate->time_bc = g_510c54->game_time;
+		crate->time_bc = g_game_time_globals->game_time;
 		result = true;
 	}
 	return result;
@@ -164,10 +164,10 @@ struct s_crate_type_definition_view
 
 bool __stdcall machine_query_function_value(long object_index, long key, long value, long positive);
 struct s_object_base_type_definition;
-extern s_object_base_type_definition g_4678e8;
-extern s_crate_type_definition_view g_468180;
+extern s_object_base_type_definition g_object_type_base;
+extern s_crate_type_definition_view g_object_type_crate;
 
-s_crate_type_definition_view g_468180 =
+s_crate_type_definition_view g_object_type_crate =
 {
 	"crate", 'bloc', 0x130, 0x328, 0x330, 0x4c,
 	{ NULL, NULL, NULL, NULL, NULL, NULL, NULL },
@@ -178,5 +178,5 @@ s_crate_type_definition_view g_468180 =
 	NULL,
 	machine_query_function_value,
 	{ NULL },
-	{ &g_4678e8, &g_468180 }
+	{ &g_object_type_base, &g_object_type_crate }
 };

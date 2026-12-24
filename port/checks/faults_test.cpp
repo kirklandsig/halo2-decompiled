@@ -13,8 +13,8 @@
 
 /* what the function reads of the game's other files, and the constant one
    of the file's own globals starts from before main */
-s_tag_instance *g_4e3b44;
-s_sound_globals *g_51ebd4;
+s_tag_instance *g_tag_instances;
+s_sound_globals *g_sound_globals_definition;
 extern const real g_45e634 = 1.0f;
 
 extern "C" int __cdecl main(void)
@@ -29,8 +29,8 @@ extern "C" int __cdecl main(void)
 	ranges[0].count = 1;
 	view.pitch_ranges = ranges;
 	*(byte **)((byte *)&tags[0] + 8) = (byte *)&definition;
-	g_4e3b44 = tags;
-	g_51ebd4 = (s_sound_globals *)&view;
+	g_tag_instances = tags;
+	g_sound_globals_definition = (s_sound_globals *)&view;
 	return sound_definition_can_play(0) == 1 ? 0 : 3;
 }
 #endif

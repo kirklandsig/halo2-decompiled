@@ -8,15 +8,15 @@ caller havok_allocate_simulation_resources (0x1c25a0), as retail does. */
 #include "globals.h"
 #include <string.h>
 
-extern long *g_51e9cc;
+extern long *g_havok_scenery_map;
 
 // Allocates space in the game state for 2000 scenery object indices if the table is absent.
 // @retail 0x1edbc0
 void havok_scenery_map_allocate(void)
 {
-	if (!g_51e9cc)
+	if (!g_havok_scenery_map)
 	{
-		g_51e9cc = (long *)game_state_reserve_block("unknown", "unknown", 8000);
+		g_havok_scenery_map = (long *)game_state_reserve_block("unknown", "unknown", 8000);
 	}
 }
 
@@ -56,8 +56,8 @@ bool object_placement_can_spawn_here(const s_scenario_object_placement *datum, b
 // @retail 0x1edc10
 void havok_scenery_map_rebuild()
 {
-	s_record_pool *data = g_4e0300;
-	memset(g_51e9cc, 0xff, 8000);
+	s_record_pool *data = g_object_headers;
+	memset(g_havok_scenery_map, 0xff, 8000);
 	long previous = NONE;
 	for (;;)
 	{
@@ -71,12 +71,12 @@ void havok_scenery_map_rebuild()
 			s_mapping_object *object = ((s_mapping_header *)(*(byte *volatile *)&data->data))[object_index & 0xffff].object;
 			if (object->scenario_index != NONE)
 			{
-				s_mapping_definition *definition = &((s_mapping_scenario *)g_4e0350)->definitions[object->scenario_index];
+				s_mapping_definition *definition = &((s_mapping_scenario *)g_scenario)->definitions[object->scenario_index];
 				if (object_placement_can_spawn_here((const s_scenario_object_placement *)definition, true))
 				{
 					long mapping_index = definition->mapping_index - 1;
 					if (mapping_index != NONE)
-						g_51e9cc[mapping_index] = object_index;
+						g_havok_scenery_map[mapping_index] = object_index;
 				}
 			}
 		}

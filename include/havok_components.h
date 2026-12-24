@@ -230,7 +230,7 @@ public:
 };
 
 /* the objects as the physics code sees them: the flag at +0xc0 marks an
-   object counted in g_51e9a0 */
+   object counted in g_havok_object_count */
 struct s_havok_object
 {
 	byte unknown000[0xb4];
@@ -248,16 +248,16 @@ struct s_havok_object_header
 
 inline s_havok_object *havok_object_get(long object_index)
 {
-	return ((s_havok_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+	return ((s_havok_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
-/* counts the object in g_51e9a0, once (0x1c3980) */
+/* counts the object in g_havok_object_count, once (0x1c3980) */
 void havok_object_count(long object_index);
 
 /* the havok components (src/havok_components.cpp): a data array of 0x200
    components of 0xa0 bytes, one per object with Havok rigid bodies.
    Their arrays: data, size, capacity (the top bit set when the array does
-   not own its storage); Havok's thread memory (g_480118) frees the storage */
+   not own its storage); Havok's thread memory (g_havok_memory_allocator) frees the storage */
 struct s_havok_component_rigid_body
 {
 	point3f position;
@@ -332,7 +332,7 @@ struct s_havok_array60
 	{
 		if (!(capacity_and_flags & 0x80000000))
 		{
-			g_480118->allocate((long)data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_component_rigid_body), 0x12);
+			g_havok_memory_allocator->allocate((long)data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_component_rigid_body), 0x12);
 		}
 	}
 };
@@ -347,7 +347,7 @@ struct s_havok_array0c
 	{
 		if (!(capacity_and_flags & 0x80000000))
 		{
-			g_480118->allocate((long)data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_component_element0c), 0x12);
+			g_havok_memory_allocator->allocate((long)data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_component_element0c), 0x12);
 		}
 	}
 };
@@ -362,7 +362,7 @@ struct s_havok_array48
 	{
 		if (!(capacity_and_flags & 0x80000000))
 		{
-			g_480118->allocate((long)data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_component_element48), 0x12);
+			g_havok_memory_allocator->allocate((long)data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_component_element48), 0x12);
 		}
 	}
 };
@@ -378,13 +378,13 @@ struct s_havok_array08
 	{
 		if (!(capacity_and_flags & 0x80000000))
 		{
-			g_480118->allocate((long)data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_component_element08), 0x12);
+			g_havok_memory_allocator->allocate((long)data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_component_element08), 0x12);
 		}
 	}
 
 	static void operator delete(void *block)
 	{
-		g_480118->allocate((long)block, sizeof(s_havok_array08), 0x12);
+		g_havok_memory_allocator->allocate((long)block, sizeof(s_havok_array08), 0x12);
 	}
 
 	/* the last element takes the removed one's place */
@@ -469,7 +469,7 @@ struct s_havok_component
 
 inline s_havok_component *havok_component_get(long component_index)
 {
-	return &((s_havok_component *)g_51e9b8->data)[component_index & 0xffff];
+	return &((s_havok_component *)g_havok_components->data)[component_index & 0xffff];
 }
 
 inline long havok_component_object_index_get(s_havok_component const *component)

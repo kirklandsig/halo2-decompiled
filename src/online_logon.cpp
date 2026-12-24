@@ -1,7 +1,7 @@
 #include "transport_and_player_cache.h"
 // @flags /O2 /arch:SSE /Gr
 /* ONLINE_LOGON.CPP: Xbox Live logon users, services and passcodes
-   (lane D) */
+   */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -24,7 +24,7 @@ struct s_online_service
 
 #define k_online_service_count 13
 
-s_online_service g_467178[k_online_service_count] =
+s_online_service g_online_logon_service_table[k_online_service_count] =
 {
 	{ 0x2, 1, false },
 	{ 0x4, 1, false },
@@ -137,7 +137,7 @@ long online_task_get_change_logon_status(s_online_operation_record *task)
 void online_get_service_ids(DWORD *service_ids)
 {
 	for (long i = 0; i < k_online_service_count; i++)
-		service_ids[i] = g_467178[i].service_id;
+		service_ids[i] = g_online_logon_service_table[i].service_id;
 }
 
 // @retail 0x6c800
@@ -258,8 +258,8 @@ void online_connect_to_service_20(void)
 
 	for (long i = 0; i < k_online_service_count; i++)
 	{
-		if (g_467178[i].service_id == 0x14)
-			connect = g_467178[i].connect;
+		if (g_online_logon_service_table[i].service_id == 0x14)
+			connect = g_online_logon_service_table[i].connect;
 	}
 	if (connect)
 	{
@@ -269,7 +269,7 @@ void online_connect_to_service_20(void)
 	}
 }
 
-extern bool g_50944f;
+extern bool g_online_logon_message_waiting;
 
 // Signs a user in: starts the logon, or changes the logon users if there is one; the task or -1.
 // @retail 0x6c8b0
@@ -278,30 +278,30 @@ long online_logon_add_user(long controller, XONLINE_USER *user)
  long result = NONE;
  if (g_transport_globals.initialized && g_transport_globals.started)
  {
-  if (g_467214 == NONE)
+  if (g_online_logon_task_index == NONE)
   {
    XONLINE_USER users[XONLINE_MAX_LOGON_USERS];
    memset(users, 0, sizeof(users));
    users[controller] = *user;
-   g_467214 = online_task_new();
-   s_online_operation_record *task = online_task_from_index(g_467214);
+   g_online_logon_task_index = online_task_new();
+   s_online_operation_record *task = online_task_from_index(g_online_logon_task_index);
    if (task)
    {
     DWORD services[k_online_service_count];
     online_get_service_ids(services);
-    g_50944f = false;
+    g_online_logon_message_waiting = false;
     if (SUCCEEDED(XOnlineLogon(users, services, k_online_service_count, 0,
      (XONLINETASK_HANDLE *)&task->handle)))
     {
      task->flags = 1;
      task->type = 0;
      task->controller_index = NONE;
-     result = g_467214;
+     result = g_online_logon_task_index;
     }
     else
     {
-     online_task_close(g_467214);
-     g_467214 = NONE;
+     online_task_close(g_online_logon_task_index);
+     g_online_logon_task_index = NONE;
     }
    }
   }
@@ -312,14 +312,14 @@ long online_logon_add_user(long controller, XONLINE_USER *user)
    users[controller] = *user;
    for (long i = 0; i < XONLINE_MAX_LOGON_USERS; i++)
    {
-    if (i != controller && (bool)((*(dword *)&g_54e8e0[i] >> 5) & 1))
-     users[i] = *(const XONLINE_USER *)((const byte *)&g_54e8e0[i] + 0x470);
+    if (i != controller && (bool)((*(dword *)&g_player_slots[i] >> 5) & 1))
+     users[i] = *(const XONLINE_USER *)((const byte *)&g_player_slots[i] + 0x470);
    }
    long index = online_task_new_if_logged_on();
    s_online_operation_record *task = online_task_try_get(index);
    if (task)
    {
-    g_50944f = false;
+    g_online_logon_message_waiting = false;
     online_connect_to_service_20();
     if (SUCCEEDED(XOnlineChangeLogonUsers(users, 0, (XONLINETASK_HANDLE *)&task->handle)))
     {
@@ -354,8 +354,8 @@ struct s_game_variant_globals
  long size;
  long capacity;
 };
-extern s_pending_message_header g_479780;
-extern s_game_variant_globals g_47d8f4;
+extern s_pending_message_header g_online_daily_message_request;
+extern s_game_variant_globals g_matchmaking_hopper_request;
 void __stdcall pending_message_finish(long index, long result);
 void online_tasks_dispose_all(void);
 void player_slot_clear_online_user(long index);
@@ -365,24 +365,24 @@ void bandwidth_estimate_recalculate(void);
 // @retail 0x6cb60
 void online_logon_end(void)
 {
- if (g_467214 != NONE)
+ if (g_online_logon_task_index != NONE)
  {
   for (long i = 0; i < 32; i++)
    pending_message_finish(i, 13);
   online_tasks_dispose_all();
-  g_467214 = NONE;
+  g_online_logon_task_index = NONE;
  }
  for (long controller = 0; controller != NONE; controller = controller_index_next(controller))
   player_slot_clear_online_user(controller);
- g_4cf8e4->flag4e00 = false;
- g_4cf95c = false;
+ g_bandwidth_estimate_observer->flag4e00 = false;
+ g_bandwidth_estimate_enabled = false;
  bandwidth_estimate_recalculate();
  for (long i = 0; i < g_transport_globals.transition_function_count; i++)
   if (g_transport_globals.reset_functions[i])
    g_transport_globals.reset_functions[i](g_transport_globals.contexts[i]);
- g_479780.flags &= (word)~2;
- g_47d8f4.field_4 &= (word)~2;
- g_477058.field_4 &= (word)~2;
+ g_online_daily_message_request.flags &= (word)~2;
+ g_matchmaking_hopper_request.field_4 &= (word)~2;
+ g_network_configuration_online_file.field_4 &= (word)~2;
 }
 
 void pending_message_transfer_finished(long status, long task_index);
@@ -439,7 +439,7 @@ long __stdcall online_logon_remove_user(long controller)
  long const *controller_reference = &controller;
  controller = *controller_reference;
  long result = NONE;
- if (g_467214 != result)
+ if (g_online_logon_task_index != result)
  {
   long previous = online_task_find(3, controller);
   if (previous != result)
@@ -451,7 +451,7 @@ long __stdcall online_logon_remove_user(long controller)
   long i = 0;
   do
   {
-   const s_player_slot &slot = g_54e8e0[i];
+   const s_player_slot &slot = g_player_slots[i];
    if (i != controller && (bool)((*(const dword *)&slot >> 5) & 1))
    {
     users[i] = *(const XONLINE_USER *)((const byte *)&slot + 0x470);

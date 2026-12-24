@@ -64,17 +64,17 @@ void visible_entry_mark_parts_in_sphere(short entry_index, point3f const *center
 // @retail 0x44720
 void visible_entries_mark_parts(void)
 {
-    s_visible_geometry_pass *state = g_4c0b78.state;
-    long end = g_4c0b78.previous;
-    if (state->active) end = g_4c0b78.current;
+    s_visible_geometry_pass *state = g_visible_geometry_globals.state;
+    long end = g_visible_geometry_globals.previous;
+    if (state->active) end = g_visible_geometry_globals.current;
     end = (word)end;
-    word index = (word)(state->active ? g_4c0b78.previous : 0);
+    word index = (word)(state->active ? g_visible_geometry_globals.previous : 0);
     while (index < end)
     {
-        dword entry_flags = g_4ba138[(short)index].unknown00;
+        dword entry_flags = g_visible_geometry_entries[(short)index].unknown00;
         if (!(entry_flags & 1) && (entry_flags & 0x40))
         {
-            s_visible_geometry_entry *entry = &g_4ba138[(short)index];
+            s_visible_geometry_entry *entry = &g_visible_geometry_entries[(short)index];
             if (*(long *)((byte *)state + 0x2a7c) == 1)
             {
                 point3f center = *(point3f *)((byte *)state + 0x2a68);
@@ -108,7 +108,7 @@ void visible_entries_mark_parts(void)
             else if (entry_flags & 8)
             {
                 long section = *(short *)(entry->unknown10 + 8);
-                dword const *words = (dword const *)((byte *)g_4c0b78.state + (section + 0xa6) * 16);
+                dword const *words = (dword const *)((byte *)g_visible_geometry_globals.state + (section + 0xa6) * 16);
                 s_word_bit_iterator iterator = { 4, 0, words[0], words };
                 long visible;
                 while (word_bit_iterator_next(&iterator, &visible))
@@ -125,21 +125,21 @@ void visible_entries_mark_parts(void)
 void __stdcall visible_entries_queue_parts(long group, dword selection_mask, long level,
     dword and_mask, dword or_mask, dword fallback_and_mask, dword fallback_or_mask, bool force)
 {
-    long end = (word)(!group ? g_4c0b78.previous : g_4c0b78.current);
-    long begin = !group ? 0 : (word)g_4c0b78.previous;
+    long end = (word)(!group ? g_visible_geometry_globals.previous : g_visible_geometry_globals.current);
+    long begin = !group ? 0 : (word)g_visible_geometry_globals.previous;
     for (long index = begin; index < end; ++index)
     {
-        dword entry_flags = g_4ba138[(short)index].unknown00;
-        s_visible_geometry_entry *entry = &g_4ba138[(short)index];
+        dword entry_flags = g_visible_geometry_entries[(short)index].unknown00;
+        s_visible_geometry_entry *entry = &g_visible_geometry_entries[(short)index];
         if (!((entry_flags & selection_mask) & 0x1fffff) ||
             ((entry->flags >> 4) & 0x1f) != level || !(entry_flags & 1) || entry->unknown10[0xa] <= 0) continue;
-        byte weight = g_4c0b78.weights[index];
+        byte weight = g_visible_geometry_globals.weights[index];
         long transform_index = entry->flags & 0xf;
-        byte material_index = g_4c0b78.material_indices[(short)index];
+        byte material_index = g_visible_geometry_globals.material_indices[(short)index];
         long material = NONE;
         if (material_index != 0xff)
-            material = g_4c0b78.materials[material_index];
-        byte *geometry = visible_entry_geometry(&g_4ba138[(short)index], entry_flags);
+            material = g_visible_geometry_globals.materials[material_index];
+        byte *geometry = visible_entry_geometry(&g_visible_geometry_entries[(short)index], entry_flags);
         if (!geometry) continue;
         if ((*(byte **)(entry->unknown10))[0x76] == 0xff)
         {
@@ -165,8 +165,8 @@ void __stdcall visible_entries_queue_parts(long group, dword selection_mask, lon
 void visible_entry_mark_parts_in_sphere(short entry_index, point3f const *center, real radius)
 {
     long index = entry_index;
-    byte *geometry = visible_entry_geometry(&g_4ba138[index], g_4ba138[index].unknown00);
-    s_visible_geometry_entry *entry = &g_4ba138[index];
+    byte *geometry = visible_entry_geometry(&g_visible_geometry_entries[index], g_visible_geometry_entries[index].unknown00);
+    s_visible_geometry_entry *entry = &g_visible_geometry_entries[index];
     point3f point = *center;
     if (geometry)
     {
@@ -221,7 +221,7 @@ void visible_entry_mark_parts_in_sphere(short entry_index, point3f const *center
                                 if (count)
                                 {
                                     transform4x3f transform;
-                                    byte *definition = g_4e3b44[tag & 0xffff].bytes;
+                                    byte *definition = g_tag_instances[tag & 0xffff].bytes;
                                     matrix4x3_concatenate(&nodes[bound[0x10]], (transform4x3f *)(*(byte **)(definition + 0x4c) + bound[0x10] * 0x60 + 0x28), &transform);
                                     matrix4x3_unapply_point(&transform, center, &point);
                                     cached_node = bound[0x10];

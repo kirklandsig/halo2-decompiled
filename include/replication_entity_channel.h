@@ -37,7 +37,7 @@ inline void allocator_globals_release(s_allocator_globals *globals, void *block)
 /* the same allocation from the shared allocator globals */
 inline void *handle_allocate(long size)
 {
-	return allocator_globals_allocate(g_4d87f8, size);
+	return allocator_globals_allocate(g_network_heap_allocator, size);
 }
 
 /* a 12-byte item of a node: a handle and what is pending for it (1 or 2) */
@@ -112,7 +112,7 @@ struct s_handle_peer
 class c_replication_entity_channel;
 
 /* the replicated handles and the (up to 15) tables that send them
-   (lane D's replication_entity_table.cpp manages it) */
+   (replication_entity_table.cpp manages it) */
 struct s_handle_peers
 {
 	c_handle_owner *owner;

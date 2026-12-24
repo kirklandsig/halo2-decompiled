@@ -21,7 +21,7 @@ void c_havok_hash_table::havok_hash_table_resize(int capacity)
 {
 	unsigned long *old_slots = slots;
 	int old_capacity = mask + 1;
-	slots = (unsigned long *)g_memory_2d88a0->allocate_block(capacity * 8, 0x12);
+	slots = (unsigned long *)g_havok_block_allocator->allocate_block(capacity * 8, 0x12);
 	havok_memory_fill_bytes(slots, 0, capacity * 4);
 	field_4 = 0;
 	mask = capacity - 1;
@@ -32,5 +32,5 @@ void c_havok_hash_table::havok_hash_table_resize(int capacity)
 			havok_hash_table_insert(old_slots[i], old_slots[old_capacity + i]);
 		}
 	}
-	g_memory_2d88a0->release_block(old_slots, old_capacity * 8, 0x12);
+	g_havok_block_allocator->release_block(old_slots, old_capacity * 8, 0x12);
 }

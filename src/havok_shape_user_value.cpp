@@ -18,15 +18,15 @@ s_havok_shape_description::s_havok_shape_description()
     field_0 = 0;
 }
 
-extern c_havok_type_descriptor g_480120;
+extern c_havok_type_descriptor g_havok_base_type_descriptor;
 
 struct s_havok_shape_base_type
 {
     c_havok_type_descriptor fields;
 };
 
-s_havok_shape_base_type g_4802f8 = {
-    c_havok_type_descriptor(0, (long)&g_480120, 0, 4, 0, 0, 0, 0) // verified at 0x378c80
+s_havok_shape_base_type g_havok_shape_base_type = {
+    c_havok_type_descriptor(0, (long)&g_havok_base_type_descriptor, 0, 4, 0, 0, 0, 0) // verified at 0x378c80
 };
 
 struct c_havok_shape_user_value
@@ -43,7 +43,7 @@ struct c_havok_shape_user_value
 // @retail 0x2df1f0
 s_havok_shape_base_type *c_havok_shape_user_value::havok_shape_get_base_type()
 {
-    return &g_4802f8;
+    return &g_havok_shape_base_type;
 }
 
 // Sets the user value of a shape from its description.

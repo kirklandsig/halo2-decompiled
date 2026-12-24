@@ -58,10 +58,10 @@ long statborg_get_team_score(long team);
 void game_engine_win_round(long team, bool a);
 bool player_iterator_next(long *iterator);
 
-/* the simulation world (g_4cf77c), read through a getter as the engine globals are */
+/* the simulation world (g_simulation_shared_game), read through a getter as the engine globals are */
 static inline s_simulation_world_view *simulation_world_view_get(void)
 {
-	return (s_simulation_world_view *)g_4cf77c;
+	return (s_simulation_world_view *)g_simulation_shared_game;
 }
 
 static inline bool simulation_world_is_authority(void)
@@ -106,7 +106,7 @@ static inline long simulation_entity_create(s_simulation_world_view *world, long
 static inline bool game_engine_round_in_progress(void)
 {
 	return game_engine_get() && game_engine_multiplayer_state()->value6c == 1 &&
-		(g_4e6948->mode == 4 || game_engine_multiplayer_state()->value_c04 == 1);
+		(g_current_game_options->mode == 4 || game_engine_multiplayer_state()->value_c04 == 1);
 }
 
 static inline bool engine_has_teams(void)
@@ -117,7 +117,7 @@ static inline bool engine_has_teams(void)
 	{
 		bool teams;
 
-		result = (g_4e6948->flags184.bit0 & 1) != 0;
+		result = (g_current_game_options->flags184.bit0 & 1) != 0;
 		teams = result;
 	}
 	return result;
@@ -174,21 +174,21 @@ void __stdcall game_engine_on_authority_change(void *engine)
 		}
 	}
 
-	if (game_engine_round_in_progress() && ((s_round_time_limit_view *)g_4e6948)->time_limit)
+	if (game_engine_round_in_progress() && ((s_round_time_limit_view *)g_current_game_options)->time_limit)
 	{
-		long minutes = ((s_round_time_limit_view *)g_4e6948)->time_limit - game_engine_multiplayer_state()->value_e0;
+		long minutes = ((s_round_time_limit_view *)g_current_game_options)->time_limit - game_engine_multiplayer_state()->value_e0;
 
 		if (minutes < 1)
 		{
 			minutes = 1;
 		}
-		((s_round_start_time_view *)game_engine_multiplayer_state())->round_start_time = g_510c54->game_time - g_510c54->field_2_3 * minutes;
+		((s_round_start_time_view *)game_engine_multiplayer_state())->round_start_time = g_game_time_globals->game_time - g_game_time_globals->field_2_3 * minutes;
 	}
 	if (game_engine_round_in_progress())
 	{
 		s_round_recovery_player_iterator iterator;
 
-		iterator.data = g_4e8c24;
+		iterator.data = g_player_records;
 		iterator.index = NONE;
 		iterator.datum_index = NONE;
 		while (player_iterator_next((long *)&iterator))
@@ -197,8 +197,8 @@ void __stdcall game_engine_on_authority_change(void *engine)
 
 			if (player->unit_index == NONE)
 			{
-				player->respawn_ticks = g_510c54->field_2_3 > g_510c54->field_2_3 * player->respawn_seconds ?
-					g_510c54->field_2_3 : g_510c54->field_2_3 * player->respawn_seconds;
+				player->respawn_ticks = g_game_time_globals->field_2_3 > g_game_time_globals->field_2_3 * player->respawn_seconds ?
+					g_game_time_globals->field_2_3 : g_game_time_globals->field_2_3 * player->respawn_seconds;
 			}
 		}
 	}
@@ -210,8 +210,8 @@ void __stdcall game_engine_on_authority_change(void *engine)
 
 			for (team = 0; team < 8; team++)
 			{
-				if (engine_team_is_playing(team) && g_4e6948->score_to_win &&
-					statborg_get_team_score(team) >= g_4e6948->score_to_win)
+				if (engine_team_is_playing(team) && g_current_game_options->score_to_win &&
+					statborg_get_team_score(team) >= g_current_game_options->score_to_win)
 				{
 					game_engine_win_round(team, 0);
 				}
@@ -221,12 +221,12 @@ void __stdcall game_engine_on_authority_change(void *engine)
 		{
 			s_round_recovery_player_iterator iterator;
 
-			iterator.data = g_4e8c24;
+			iterator.data = g_player_records;
 			iterator.index = NONE;
 			iterator.datum_index = NONE;
 			while (player_iterator_next((long *)&iterator))
 			{
-				long score_to_win = g_4e6948->score_to_win;
+				long score_to_win = g_current_game_options->score_to_win;
 
 				if (score_to_win)
 				{

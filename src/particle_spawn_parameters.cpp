@@ -58,7 +58,7 @@ PRIVATE inline void particle_scale_position(real scale, vector3f const *directio
 }
 
 vector3f *random_unit_vector(dword *seed, vector3f *result);
-point2f const *g_468760 = (point2f const *)g_440af4;
+point2f const *g_real_math_origin2d = (point2f const *)g_real_math_zero_components;
 
 PRIVATE __forceinline void particle_random_fraction(dword *seed, real &result)
 {
@@ -68,8 +68,8 @@ PRIVATE __forceinline void particle_random_fraction(dword *seed, real &result)
 PRIVATE __forceinline point2f const *particle_spawn_extents(s_particle_system_datum const *system)
 {
 	if (system->effect_index != NONE)
-		return (point2f const *)&((s_effect_datum *)g_4ea93c->data)[system->effect_index & 0xffff].unknown74;
-	return g_468760;
+		return (point2f const *)&((s_effect_datum *)g_effects->data)[system->effect_index & 0xffff].unknown74;
+	return g_real_math_origin2d;
 }
 
 /* a new particle's lifetime, rotation, spawn position and velocity, from its definition's spawn shape */
@@ -85,11 +85,11 @@ void particle_initialize_from_shape(real const *values, s_particle_spawn_state *
 	case 0:
 	{
 		real azimuth;
-		particle_random_fraction(&g_4e7408->seed, azimuth);
+		particle_random_fraction(&g_random_seeds->seed, azimuth);
 		azimuth *= 6.2831855f;
 		real angle = particle_evaluate_scalar_property(&definition->angle, values) * 0.017453292f;
 		real polar;
-		particle_random_fraction(&g_4e7408->seed, polar);
+		particle_random_fraction(&g_random_seeds->seed, polar);
 		polar *= angle;
 		real radial = (real)sin(polar);
 		particle->position.x = 0.f;
@@ -102,7 +102,7 @@ void particle_initialize_from_shape(real const *values, s_particle_spawn_state *
 	}
 	case 1:
 	{
-		real azimuth = random_real_between(&g_4e7408->seed, NULL, 0, 0.f, 6.2831855f);
+		real azimuth = random_real_between(&g_random_seeds->seed, NULL, 0, 0.f, 6.2831855f);
 		real radius = particle_evaluate_scalar_property(&definition->radius, values);
 		real sine = (real)sin(azimuth);
 		particle->velocity.i = 0.f;
@@ -116,7 +116,7 @@ void particle_initialize_from_shape(real const *values, s_particle_spawn_state *
 	case 2:
 	{
 		real radius = particle_evaluate_scalar_property(&definition->radius, values);
-		random_unit_vector(&g_4e7408->seed, &particle->velocity);
+		random_unit_vector(&g_random_seeds->seed, &particle->velocity);
 		particle->position.x = particle->velocity.i * radius;
 		particle->position.y = particle->velocity.j * radius;
 		particle->position.z = particle->velocity.k * radius;
@@ -125,7 +125,7 @@ void particle_initialize_from_shape(real const *values, s_particle_spawn_state *
 	case 3:
 	{
 		vector3f direction;
-		random_unit_vector(&g_4e7408->seed, &direction);
+		random_unit_vector(&g_random_seeds->seed, &direction);
 		real radius = particle_evaluate_scalar_property(&definition->radius, values);
 		particle_scale_position(radius, &direction, &particle->position);
 		particle->velocity.i = -direction.i;
@@ -136,7 +136,7 @@ void particle_initialize_from_shape(real const *values, s_particle_spawn_state *
 	case 4:
 	{
 		real azimuth;
-		particle_random_fraction(&g_4e7408->seed, azimuth);
+		particle_random_fraction(&g_random_seeds->seed, azimuth);
 		azimuth *= 6.2831855f;
 		real polar = particle_evaluate_scalar_property(&definition->angle, values) * 0.017453292f;
 		real radius = particle_evaluate_scalar_property(&definition->radius, values);
@@ -153,7 +153,7 @@ void particle_initialize_from_shape(real const *values, s_particle_spawn_state *
 	}
 	case 5:
 	{
-		seed = &g_4e7408->seed;
+		seed = &g_random_seeds->seed;
 		real azimuth;
 		particle_random_fraction(seed, azimuth);
 		azimuth *= 6.2831855f;
@@ -175,7 +175,7 @@ void particle_initialize_from_shape(real const *values, s_particle_spawn_state *
 	{
 		point2f const *extents = particle_spawn_extents(system);
 		real polar = particle_evaluate_scalar_property(&definition->angle, values) * 0.017453292f;
-		seed = &g_4e7408->seed;
+		seed = &g_random_seeds->seed;
 		bool side = (real)(long)(random_next(seed) & 1) == 0.f;
 		particle->position.x = 0.f;
 		particle->velocity.i = (real)cos(polar);
@@ -202,7 +202,7 @@ void particle_initialize_from_shape(real const *values, s_particle_spawn_state *
 	case 7:
 	{
 		point2f const *extents = particle_spawn_extents(system);
-		seed = &g_4e7408->seed;
+		seed = &g_random_seeds->seed;
 		real azimuth;
 		particle_random_fraction(seed, azimuth);
 		azimuth *= 6.2831855f;
@@ -219,11 +219,11 @@ void particle_initialize_from_shape(real const *values, s_particle_spawn_state *
 	case 8:
 	{
 		real azimuth;
-		particle_random_fraction(&g_4e7408->seed, azimuth);
+		particle_random_fraction(&g_random_seeds->seed, azimuth);
 		azimuth *= 6.2831855f;
 		real radius = particle_evaluate_scalar_property(&definition->radius, values);
 		real distance;
-		particle_random_fraction(&g_4e7408->seed, distance);
+		particle_random_fraction(&g_random_seeds->seed, distance);
 		distance *= radius;
 		particle->position.x = 0.f;
 		particle->position.y = (real)sin(azimuth) * distance;
@@ -235,7 +235,7 @@ void particle_initialize_from_shape(real const *values, s_particle_spawn_state *
 	}
 	case 9:
 	{
-		seed = &g_4e7408->seed;
+		seed = &g_random_seeds->seed;
 		real azimuth;
 		particle_random_fraction(seed, azimuth);
 		azimuth *= 6.2831855f;

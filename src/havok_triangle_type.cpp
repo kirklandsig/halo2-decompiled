@@ -4,21 +4,21 @@
 #include "descriptor_callbacks.h"
 #include "triangle_shape.h"
 
-extern descriptor_callback const g_413264[6];
+extern descriptor_callback const g_havok_triangle_callback_table[6];
 struct s_havok_rounded_shape_type;
-extern s_havok_rounded_shape_type g_4802a8;
+extern s_havok_rounded_shape_type g_havok_rounded_shape_type;
 
 struct s_havok_triangle_type
 {
 	c_havok_type_descriptor fields;
 };
 
-s_havok_triangle_type g_480464 = {
-	c_havok_type_descriptor(0, (long)&g_4802a8, g_413264, 0x40, 0, 0, 0, 0) // verified at 0x378e80
+s_havok_triangle_type g_havok_triangle_type = {
+	c_havok_type_descriptor(0, (long)&g_havok_rounded_shape_type, g_havok_triangle_callback_table, 0x40, 0, 0, 0, 0) // verified at 0x378e80
 };
 
 // @retail 0x2fca70
 void *c_triangle_shape::v3()
 {
-    return &g_480464;
+    return &g_havok_triangle_type;
 }

@@ -53,23 +53,22 @@ void simulation_flush_watcher_changes(void);
 void rumble_clear_all(void);
 void main_loop_run_frame(void);
 
-extern long g_4ed294;
-extern bool g_4ed39d;
-extern void *g_51ea14;
+extern long g_main_map_state;
+extern bool g_main_map_change_pending;
+extern void *g_saved_game_storage_cache;
 #if GAME_BUILD // a field of the saved preferences in the whole game
 #include "saved_preferences.h"
 #else
-extern bool g_510819;
+extern bool g_global_preferences_dirty;
 #endif
-extern bool g_509340;
-extern bool g_4d8ba0;
-extern c_packet_link *g_510560;
+extern bool g_main_loop_suspended;
+extern bool g_network_subsystems_running;
+extern c_packet_link *g_network_packet_transport;
 
 /* the number of jobs the async queue still holds, as of this pass: the async queue's last field (async_globals +
    0x259c, include/async.h), which 0x120ba0 and the other queue functions read and write at 0x4e28f0 as well (verified
    at 0x12b560 and 0x120ba1: both reach 0x4e28f0) */
 #include "async.h"
-#define g_4e28f0 (async_globals.tasks_added)
 
 // Runs one pass of the main loop: waiting requests, background work, game ticks, drawing and sound.
 // @retail 0x12b450
@@ -80,7 +79,7 @@ void main_loop_run_frame(void)
 		main_globals.unknown2a[0] = false;
 		xbox_start_disc_demo_menu();
 	}
-	if (g_4ed294 != 2 && g_4ed294 != 5 && !g_4ed39d)
+	if (g_main_map_state != 2 && g_main_map_state != 5 && !g_main_map_change_pending)
 		main_menu_request(0);
 	main_perform_pending_map_change();
 	if (main_globals.unknown72)
@@ -95,7 +94,7 @@ void main_loop_run_frame(void)
 		main_perform_checkpoint_save();
 	if (main_globals.quit_game)
 		main_perform_quit();
-	if (main_globals.field_5 && g_4e6948 && g_4e6948->flag1120)
+	if (main_globals.field_5 && g_current_game_options && g_current_game_options->flag1120)
 	{
 		game_state_restore_from_core_file(main_globals.field_6_2);
 		main_globals.field_5 = false;
@@ -104,34 +103,34 @@ void main_loop_run_frame(void)
 		main_perform_profile_save();
 	input_update_all();
 	input_apply_layouts();
-	if (g_55c14d && g_51ea14 && (g_55c150 & 1))
+	if (g_saved_game_storage_initialized && g_saved_game_storage_cache && (g_saved_game_storage_refresh_flags & 1))
 	{
-		saved_game_storage_list_files(0, (s_saved_game_directory_list *)((byte *)g_51ea14 + 0xbef8));
-		g_55c150 &= ~1;
+		saved_game_storage_list_files(0, (s_saved_game_directory_list *)((byte *)g_saved_game_storage_cache + 0xbef8));
+		g_saved_game_storage_refresh_flags &= ~1;
 	}
-	if (g_510819)
+	if (g_global_preferences_dirty)
 		global_preferences_write_if_changed();
 	font_cache_update();
-	g_4e28f0 = async_count_pending_tasks();
-	if (g_55b4f0.done)
+	async_globals.tasks_added = async_count_pending_tasks();
+	if (g_cache_copy_globals.done)
 		cache_copy_advance();
 	map_load_request_update();
-	if (!g_509340)
+	if (!g_main_loop_suspended)
 	{
 		real elapsed = 0.0f;
 		long ticks = 0;
 		real dt = main_time_advance_frame();
-		real seconds = g_509340 ? 0.0f : dt;
+		real seconds = g_main_loop_suspended ? 0.0f : dt;
 
 		window_manager_update(dt);
 		bink_playback_poll_frame_and_skip(false);
-		if (g_4d8ba0)
+		if (g_network_subsystems_running)
 		{
-			g_510548 = true;
-			g_51054c = GetTickCount();
-			network_link_receive(g_510560);
-			g_510548 = false;
-			g_51054c = GetTickCount();
+			g_network_time_is_fixed = true;
+			g_network_time_fixed_value = GetTickCount();
+			network_link_receive(g_network_packet_transport);
+			g_network_time_is_fixed = false;
+			g_network_time_fixed_value = GetTickCount();
 		}
 		network_update_services();
 		simulation_update();

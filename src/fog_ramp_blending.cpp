@@ -58,14 +58,14 @@ long fog_clusters_apply_ramps(long count, s_fog_cluster_distance *clusters, s_fo
 		{0x34, 4}, {0x38, 4}, {0x3c, 4}, {0x44, 12}, {0x50, 4}, {0x54, 4},
 		{0x58, 4}, {0x88, 24}, {0xa0, 4}, {0xa4, 4}, {0xa8, 4}, {0xac, 4}
 	};
-	if (g_4e0350)
+	if (g_scenario)
 	{
 		for (long i = 0; i < count; i++)
 		{
-			byte *local_3 = *(byte **)((byte *)g_4e0348 + 0xa0) + clusters[i].cluster_index * 0xb0;
+			byte *local_3 = *(byte **)((byte *)g_loaded_level_section + 0xa0) + clusters[i].cluster_index * 0xb0;
 			s_fog_entry *local_5 = NULL;
 			if (*(signed char *)(local_3 + 0x6f) != NONE)
-				local_5 = entry_at_index((s_scenario_fog_entries_view *)g_4e0350, *(signed char *)(local_3 + 0x6f));
+				local_5 = entry_at_index((s_scenario_fog_entries_view *)g_scenario, *(signed char *)(local_3 + 0x6f));
 			if (local_5 && local_5->field_d8 > 0)
 			{
 				long local_9;
@@ -76,8 +76,8 @@ long fog_clusters_apply_ramps(long count, s_fog_cluster_distance *clusters, s_fo
 				for (local_9 = 0; local_9 < local_5->field_d8; local_9++)
 				{
 					s_fog_entry_ramp_link *local_10 = &local_5->field_dc[local_9];
-					if (PIN(local_10->field_c, 0, ((s_scenario_fog_entries_view *)g_4e0350)->field_340 - 1) == local_10->field_c &&
-						PIN(local_10->field_e, 0, ((s_scenario_fog_entries_view *)g_4e0350)->field_3c0 - 1) == local_10->field_e)
+					if (PIN(local_10->field_c, 0, ((s_scenario_fog_entries_view *)g_scenario)->field_340 - 1) == local_10->field_c &&
+						PIN(local_10->field_e, 0, ((s_scenario_fog_entries_view *)g_scenario)->field_3c0 - 1) == local_10->field_e)
 					{
 						real local_12 = scenario_ramp_evaluate_current(local_10->field_e);
 						local_12 = PIN(local_12, 0.0f, 1.0f);
@@ -97,7 +97,7 @@ long fog_clusters_apply_ramps(long count, s_fog_cluster_distance *clusters, s_fo
 						if (weight > 0.0f)
 						{
 							long local_16 = local_5->field_dc[local_9].field_c;
-							s_fog_entry *local_18 = entry_at_index((s_scenario_fog_entries_view *)g_4e0350, local_16);
+							s_fog_entry *local_18 = entry_at_index((s_scenario_fog_entries_view *)g_scenario, local_16);
 							for (long local_19 = 0; local_19 < 18; local_19++)
 							{
 								for (long local_20 = 0; local_20 < local_0[local_19][1]; local_20 += 4)

@@ -8,9 +8,9 @@
 // @retail 0x24f0fc
 void hud_marker_draw_border(s_marker_list const *list, s_hud_marker_icon_placement const *placement, real offset, long count)
 {
-	if (!g_510c94 || list->l4 < 0 || list->l4 >= ((s_hud_marker_definitions *)g_510c94)->label_count || !list->b1)
+	if (!g_hud_tag_settings || list->l4 < 0 || list->l4 >= ((s_hud_marker_definitions *)g_hud_tag_settings)->label_count || !list->b1)
 		return;
-	s_hud_marker_label_definition const *kind = &((s_hud_marker_definitions *)g_510c94)->labels[list->l4];
+	s_hud_marker_label_definition const *kind = &((s_hud_marker_definitions *)g_hud_tag_settings)->labels[list->l4];
 	if (kind->bitmap_index == NONE || kind->shader_index == NONE || kind->border_bitmap == NONE ||
 		placement->hidden || count == 0)
 		return;
@@ -25,16 +25,16 @@ void hud_marker_draw_border(s_marker_list const *list, s_hud_marker_icon_placeme
 	rect.x1 = center.x + (placement->scale * right_width + 1.0f);
 	rect.y0 = center.y - (placement->scale * 16.0f + 1.0f);
 	rect.y1 = center.y + (placement->scale * 16.0f + 1.0f);
-	g_4e6950.field_0 = *(color3f const *)&list->color24;
-	g_4e6950.field_c = *(point3f const *)&list->color30;
-	g_4e6950.value18 = 0.0f;
-	g_4e6950.value24 = list->r40;
+	g_interface_draw_inputs.field_0 = *(color3f const *)&list->color24;
+	g_interface_draw_inputs.field_c = *(point3f const *)&list->color30;
+	g_interface_draw_inputs.value18 = 0.0f;
+	g_interface_draw_inputs.value24 = list->r40;
 	if (list->b0)
-		g_4e6950.value1c = g_4e69c0[g_4b9ed8] * list->r3c;
+		g_interface_draw_inputs.value1c = g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user] * list->r3c;
 	else if (placement->hidden)
-		g_4e6950.value1c = 0.0f;
+		g_interface_draw_inputs.value1c = 0.0f;
 	else
-		g_4e6950.value1c = (1.0f - placement->fade) * g_4e69c0[g_4b9ed8] * list->r3c;
+		g_interface_draw_inputs.value1c = (1.0f - placement->fade) * g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user] * list->r3c;
 	box2f bounds;
 	bounds.x0 = 0.0f;
 	bounds.x1 = 1.0f;

@@ -58,7 +58,7 @@ int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const
 // @retail 0x137650
 long render_model_count_matrices(long model_index, long lod, byte const *permutations)
 {
-	s_render_model_view *model = (s_render_model_view *)g_4e3b44[model_index & 0xffff].bytes;
+	s_render_model_view *model = (s_render_model_view *)g_tag_instances[model_index & 0xffff].bytes;
 	long count;
 
 	if (model->flags & 4)
@@ -86,7 +86,7 @@ long render_model_count_matrices(long model_index, long lod, byte const *permuta
 // @retail 0x1376c0
 long render_model_build_vertex_matrices(long model_index, s_node_matrix *matrices, transform4x3f const *nodes)
 {
-	s_render_model_view *model = (s_render_model_view *)g_4e3b44[model_index & 0xffff].bytes;
+	s_render_model_view *model = (s_render_model_view *)g_tag_instances[model_index & 0xffff].bytes;
 
 	for (long node_index = 0; node_index < model->node_count; node_index++)
 	{

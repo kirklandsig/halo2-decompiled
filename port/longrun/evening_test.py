@@ -58,7 +58,7 @@ PLACES = [("c_window_channel", "focus", "%d + (int)offsetof(c_window_channel, cu
           ("s_player_slots_storage", "reconnect", evening.ASKED_BACK),
           ("s_game_state_globals", "flag2", campaign.STORE_SAVED), ("s_game_state_globals", "time", campaign.STORE_TIME)]
 PLACES += [(struct, field, dict((name, where) for name, where, _ in trouble.SCENE_BEGINS)[name]) for struct, field, name in (
-    ("s_ai_globals", "unknown20", "g_4f55d0"), ("s_game_options_view", "flag11f8", "g_4e6948"), ("s_looping_sound_globals", "flag240", "g_4ed288"))]
+    ("s_ai_globals", "unknown20", "g_ai_shared_state"), ("s_game_options_view", "flag11f8", "g_current_game_options"), ("s_looping_sound_globals", "flag240", "g_object_looping_sound_globals"))]
 SIZES = [("s_input_controller_sample", evening.INPUT_STATE_SIZE), ("s_player_slot_view", evening.SLOT_SIZE)]
 
 ASKER = r"""

@@ -135,7 +135,7 @@ void hud_set_timed_event_text(long player_index, word const *text, long value);
 
 inline long game_seconds_to_ticks_round(real seconds)
 {
-	real ticks_real = (real)g_510c54->field_2_3 * seconds;
+	real ticks_real = (real)g_game_time_globals->field_2_3 * seconds;
 	long ticks;
 	__asm
 	{
@@ -151,7 +151,7 @@ inline long game_seconds_to_ticks_round(real seconds)
 s_event_response *game_engine_event_find_response(s_event *event, long player_index, long audience)
 {
 	s_event_response *result = 0;
-	s_event_globals *globals = ((s_event_globals_definition *)g_4e3b44[g_4e034c->index & 0xffff].bytes)->globals;
+	s_event_globals *globals = ((s_event_globals_definition *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->globals;
 	s_event_response_block *block = 0;
 
 	switch (event->type)
@@ -309,8 +309,8 @@ static inline bool teams_enabled_19e1c0()
 {
 	bool result = false;
 
-	if (g_55e4d0[g_4e9ae8->engine_index])
-		result = TEST_FIELD_BIT(g_4e6948->flags184.bit0);
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
+		result = TEST_FIELD_BIT(g_current_game_options->flags184.bit0);
 	return result;
 }
 
@@ -384,7 +384,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 				best_score = statborg_get_team_score(team);
 		}
 
-		mode = g_4e6948->mode_180;
+		mode = g_current_game_options->mode_180;
 		if (mode >= 3 && (mode <= 4 || mode == 8))
 			game_engine_format_time(best_score, buffer.text);
 		else
@@ -396,9 +396,9 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 	}
 	else if (!wcsncmp(L"#local_player_score", token, token_length))
 	{
-		if (g_4b9ed8 != NONE)
+		if (g_render_view_storage.view_context.local_user != NONE)
 		{
-			long player_index = g_4e8c20->entries[g_4b9ed8];
+			long player_index = g_local_player_assignments->entries[g_render_view_storage.view_context.local_user];
 			if (player_index != NONE)
 			{
 				buffer.text[0] = 0;
@@ -411,7 +411,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 	}
 	else if (!wcsncmp(L"#local_team_score", token, token_length) && game_engine_is_team_game())
 	{
-		long player_index = player_get_index(g_4b9ed8);
+		long player_index = player_get_index(g_render_view_storage.view_context.local_user);
 		if (player_index != NONE)
 		{
 			s_event_player *player = event_player_get(player_index);
@@ -428,7 +428,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 	}
 	else if (!wcsncmp(L"#score_to_win", token, token_length))
 	{
-		long score = g_4e6948->score_to_win;
+		long score = g_current_game_options->score_to_win;
 		buffer.text[0] = 0;
 		game_engine_score_to_text(score, buffer.text);
 		count = unicode_string_vsnprintf(destination, remaining, L"%s", buffer.text);
@@ -437,7 +437,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 	}
 	else if (!wcsncmp(L"#local_spawn_time", token, token_length))
 	{
-		long player_index = player_get_index(g_4b9ed8);
+		long player_index = player_get_index(g_render_view_storage.view_context.local_user);
 		if (player_index != NONE)
 		{
 			s_event_player *player = event_player_get(player_index);
@@ -448,7 +448,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 	}
 	else if (!wcsncmp(L"#local_lives_remaining", token, token_length))
 	{
-		long player_index = player_get_index(g_4b9ed8);
+		long player_index = player_get_index(g_render_view_storage.view_context.local_user);
 		if (player_index != NONE)
 		{
 			long lives = event_player_get(player_index)->lives;
@@ -459,14 +459,14 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 	}
 	else if (!wcsncmp(L"#switch_side_time", token, token_length))
 	{
-		long seconds = (short)g_4e9ae8->we0;
+		long seconds = (short)g_multiplayer_match_state->we0;
 		count = unicode_string_vsnprintf(destination, remaining, L"%d", seconds);
 		if (count < 0)
 			count = remaining;
 	}
 	else
 	{
-		long engine_count = g_55e4d0[g_4e9ae8->engine_index]->get_event_token_text(token, token_length, event, destination, remaining);
+		long engine_count = g_game_engine_table[g_multiplayer_match_state->engine_index]->get_event_token_text(token, token_length, event, destination, remaining);
 		if (engine_count)
 			count = engine_count;
 		else
@@ -496,7 +496,7 @@ void game_engine_event_play_sound(s_event_response *response, s_event *event)
 
 	if (response->permutation_count > 0)
 	{
-		real random = random_next_real(&g_4e7408->seed, __FILE__, __LINE__);
+		real random = random_next_real(&g_random_seeds->seed, __FILE__, __LINE__);
 		real sum = 0.0f;
 		long i;
 
@@ -523,10 +523,10 @@ void game_engine_event_play_sound(s_event_response *response, s_event *event)
 void game_engine_event_present_response(long player_index, s_event_response *response, s_event *event)
 {
 	s_event_player *player = event_player_get(player_index);
-	s_event_globals *globals = ((s_event_globals_definition *)g_4e3b44[g_4e034c->index & 0xffff].bytes)->globals;
+	s_event_globals *globals = ((s_event_globals_definition *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->globals;
 	s_event *const *event_reference = &event;
 
-	if (player->local_index != NONE && (!g_4e6948->flag1128 || (*event_reference)->type == 0 && event->subtype == 0x13))
+	if (player->local_index != NONE && (!g_current_game_options->flag1128 || (*event_reference)->type == 0 && event->subtype == 0x13))
 	{
 		if (response->string_handle != NONE && response->string_handle != 0)
 		{
@@ -588,7 +588,7 @@ void s_event_name_buffer::game_engine_event_player_name(long player_index)
 // @retail 0x19eae0
 inline void s_event_name_buffer::game_engine_event_team_name(long team)
 {
-	s_event_universal_globals *universal = ((s_event_globals_definition *)g_4e3b44[g_4e034c->index & 0xffff].bytes)->universal;
+	s_event_universal_globals *universal = ((s_event_globals_definition *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->universal;
 	long team_names;
 
 	text[0] = 0;
@@ -607,7 +607,7 @@ void game_engine_event_dispatch(s_event *event)
 	{
 		s_player_iterator iterator;
 
-		iterator.data = g_4e8c24;
+		iterator.data = g_player_records;
 		iterator.absolute_index = NONE;
 		iterator.index = NONE;
 		while (player_iterator_next((long *)&iterator))

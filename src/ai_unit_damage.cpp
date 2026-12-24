@@ -23,7 +23,7 @@ void ai_on_unit_damaged(long arg_0, long arg_1, word arg_2, real arg_3, long arg
  (void)&arg_3;
  (void)&arg_4;
  (void)&arg_5;
- if (!g_4f55d0->active || !(arg_3 >= 0.0f)) return;
+ if (!g_ai_shared_state->active || !(arg_3 >= 0.0f)) return;
  long local_0 = ai_resolve_damage_source(arg_1, arg_2 != 9);
  byte *local_1 = local_0 == NONE ? NULL : (byte *)havok_object_get(local_0);
  byte *local_2 = (byte *)havok_object_get(arg_0);
@@ -32,9 +32,9 @@ void ai_on_unit_damaged(long arg_0, long arg_1, word arg_2, real arg_3, long arg
   long local_3 = actor_find_known_prop(*(long *)(local_1 + 0x12c), arg_0);
   if (local_3 != NONE)
   {
-   byte *local_4 = g_502418->data + (local_3 & 0xffff) * 0x3c;
+   byte *local_4 = g_prop_references->data + (local_3 & 0xffff) * 0x3c;
    byte *local_5 = (byte *)prop_view_get_from_node((s_prop_node *)local_4);
-   byte *local_6 = g_50241c->data + (*(long *)(local_4 + 8) & 0xffff) * 0xc4;
+   byte *local_6 = g_props->data + (*(long *)(local_4 + 8) & 0xffff) * 0xc4;
    if (local_5) *(real *)(local_5 + 0x54) += 0.2f;
    *(real *)(local_6 + 0x28) += arg_3;
   }
@@ -44,7 +44,7 @@ void ai_on_unit_damaged(long arg_0, long arg_1, word arg_2, real arg_3, long arg
    byte *local_7 = (byte *)ai_player_get(*(long *)(local_1 + 0x13c));
    if (local_7)
    {
-    *(long *)(local_7 + 0x10) = g_510c54->game_time;
+    *(long *)(local_7 + 0x10) = g_game_time_globals->game_time;
     *(long *)(local_7 + 0x14) = object_get_controlling_parent(*(long *)(local_2 + 0x14));
    }
   }

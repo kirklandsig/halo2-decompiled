@@ -16,7 +16,7 @@ public:
 	virtual c_havok_text_stream *slot_1() { return 0; }
 };
 
-extern c_havok_output_stream_source *g_48017c;
+extern c_havok_output_stream_source *g_havok_output_streams;
 
 struct c_havok_text_stream_flush_view
 {
@@ -77,7 +77,7 @@ __forceinline long havok_tree_read_three_bytes(unsigned char const *p)
 	return (high << 16) + (middle << 8) + low;
 }
 
-static __declspec(align(16)) const unsigned long g_455940[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
+static __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
 
 // the sum of a vector's first three terms, in the first
 inline __m128 havok_vector_add_components(__m128 const &v)
@@ -413,8 +413,8 @@ void c_havok_tree_plane_query::havok_tree_collect_within_planes(s_havok_tree_wal
 			havok_tree_walk_state_make_copy(position, copy)->values[0] = value;
 			continue;
 		default:
-			g_48017c->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", op);
-			((c_havok_text_stream_flush_view *)g_48017c->slot_1())->havok_text_stream_flush_target();
+			g_havok_output_streams->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", op);
+			((c_havok_text_stream_flush_view *)g_havok_output_streams->slot_1())->havok_text_stream_flush_target();
 			*(long *)0 = 0;
 			return;
 		case 0x00:
@@ -461,7 +461,7 @@ struct s_havok_sphere_box_test
 		__m128 const extent = _mm_sub_ps(box[1], box[0]);
 		float const diameter = sphere.m128_f32[3];
 		float const diameter_squared = diameter * diameter;
-		__m128 const distance = _mm_and_ps(_mm_sub_ps(_mm_add_ps(box[0], box[1]), sphere), *(__m128 const *)g_455940);
+		__m128 const distance = _mm_and_ps(_mm_sub_ps(_mm_add_ps(box[0], box[1]), sphere), *(__m128 const *)g_havok_vector_absolute_value_mask);
 		__m128 const outside = _mm_sub_ps(_mm_min_ps(distance, extent), distance);
 		float nearest_squared;
 		_mm_store_ss(&nearest_squared, havok_vector_add_components(_mm_mul_ps(outside, outside)));
@@ -738,8 +738,8 @@ void c_havok_tree_sphere_collector::havok_tree_collect_touching_sphere(s_havok_t
 			havok_tree_walk_state_make_copy(position, copy)->values[0] = value;
 			continue;
 		default:
-			g_48017c->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", op);
-			((c_havok_text_stream_flush_view *)g_48017c->slot_1())->havok_text_stream_flush_target();
+			g_havok_output_streams->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", op);
+			((c_havok_text_stream_flush_view *)g_havok_output_streams->slot_1())->havok_text_stream_flush_target();
 			*(long *)0 = 0;
 			return;
 		case 0x00:

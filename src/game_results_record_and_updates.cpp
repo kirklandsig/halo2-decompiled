@@ -10,7 +10,7 @@
 #include <string.h>
 #include <time.h>
 
-s_counter_bits g_46ddc0[86] =
+s_counter_bits g_game_results_statistic_table[86] =
 {
 	{ "games-played", 0, 0, 1, 1 },
 	{ "games-quit", 0, 0, 1, 1 },
@@ -106,18 +106,18 @@ s_counter_bits g_46ddc0[86] =
 // @retail 0x001967d0
 void game_results_add_statistic(long a, long c, long b, long delta)
 {
-	if (g_510ca0 && !g_510ca1)
+	if (g_game_results_enabled && !g_game_results_locked)
 	{
-		long minimum = g_46ddc0[b].minimum;
-		long maximum = g_46ddc0[b].maximum;
+		long minimum = g_game_results_statistic_table[b].minimum;
+		long maximum = g_game_results_statistic_table[b].maximum;
 		if (a != NONE)
 		{
-			s_input_counter *counter = &g_511bf4.all[a * 0x1b5 + b];
+			s_input_counter *counter = &g_game_results_counters.all[a * 0x1b5 + b];
 			counter->value = PIN(counter->value + delta, minimum, maximum);
 		}
 		if (c != NONE)
 		{
-			s_input_counter *counter = &g_511bf4.counters[0][c * 0x2d + b];
+			s_input_counter *counter = &g_game_results_counters.counters[0][c * 0x2d + b];
 			counter->value = PIN(counter->value + delta, minimum, maximum);
 		}
 	}
@@ -127,18 +127,18 @@ void game_results_add_statistic(long a, long c, long b, long delta)
 // @retail 0x001968b0
 void game_results_set_statistic(long a, long c, long b, long value)
 {
-	if (g_510ca0 && !g_510ca1)
+	if (g_game_results_enabled && !g_game_results_locked)
 	{
-		long minimum = g_46ddc0[b].minimum;
-		long maximum = g_46ddc0[b].maximum;
+		long minimum = g_game_results_statistic_table[b].minimum;
+		long maximum = g_game_results_statistic_table[b].maximum;
 		if (a != NONE)
 		{
-			s_input_counter *counter = &g_511bf4.all[a * 0x1b5 + b];
+			s_input_counter *counter = &g_game_results_counters.all[a * 0x1b5 + b];
 			counter->value = value < minimum ? minimum : (value > maximum ? maximum : value);
 		}
 		if (c != NONE)
 		{
-			s_input_counter *counter = &g_511bf4.counters[0][c * 0x2d + b];
+			s_input_counter *counter = &g_game_results_counters.counters[0][c * 0x2d + b];
 			counter->value = value < minimum ? minimum : (value > maximum ? maximum : value);
 		}
 	}
@@ -150,9 +150,9 @@ long game_results_peek_statistic(long a, long b, long c)
 {
 	long result = NONE;
 	if (a != NONE)
-		result = g_511bf4.all[a * 0x1b5 + b].value;
+		result = g_game_results_counters.all[a * 0x1b5 + b].value;
 	if (c != NONE)
-		result = g_511bf4.counters[0][c * 0x2d + b].value;
+		result = g_game_results_counters.counters[0][c * 0x2d + b].value;
 	return result;
 }
 
@@ -161,18 +161,18 @@ long game_results_peek_statistic(long a, long b, long c)
 void game_results_take_snapshot(s_input_record *record)
 {
 	memset(record, 0, sizeof(*record));
-	record->flag1 = g_511020.flag;
+	record->flag1 = g_game_results_began_at.flag;
 	if (record->flag1)
-		record->value4 = g_511020.value;
-	byte flag8 = g_511028.flag;
+		record->value4 = g_game_results_began_at.value;
+	byte flag8 = g_game_results_ended_at.flag;
 	record->flag8 = flag8;
 	if (flag8)
-		record->valuec = g_511028.value;
-	record->flag0 = g_510cb1;
+		record->valuec = g_game_results_ended_at.value;
+	record->flag0 = g_game_results_final;
 	memcpy(record->devices, input_device(0), sizeof(record->devices));
-	memcpy(record->groups, &g_511bf4, sizeof(g_511bf4));
-	memcpy(record->entries, g_511a74, sizeof(record->entries));
-	memcpy(record->addresses, g_51e8d4, sizeof(record->addresses));
+	memcpy(record->groups, &g_game_results_counters, sizeof(g_game_results_counters));
+	memcpy(record->entries, g_game_results_teams, sizeof(record->entries));
+	memcpy(record->addresses, g_game_results_machines, sizeof(record->addresses));
 }
 
 // Writes a list of counters: a bit for each, and the value of those that changed in its own number of bits.
@@ -272,15 +272,15 @@ void game_results_update_encode(s_bitstream *stream, void *results)
 
 		stream_write_bit(stream, group->flag0);
 		if (group->flag0)
-			game_results_counters_encode(stream, group->first, 45, g_46ddc0);
+			game_results_counters_encode(stream, group->first, 45, g_game_results_statistic_table);
 		stream_write_bit(stream, group->flag1);
 		if (group->flag1)
-			game_results_counters_encode(stream, group->second, 32, &g_46ddc0[54]);
+			game_results_counters_encode(stream, group->second, 32, &g_game_results_statistic_table[54]);
 		for (j = 0; j < 45; j++)
 		{
 			stream_write_bit(stream, group->entries[j].flag);
 			if (group->entries[j].flag)
-				game_results_counters_encode(stream, group->entries[j].counters, 7, &g_46ddc0[45]);
+				game_results_counters_encode(stream, group->entries[j].counters, 7, &g_game_results_statistic_table[45]);
 		}
 	}
 
@@ -292,7 +292,7 @@ void game_results_update_encode(s_bitstream *stream, void *results)
 
 			stream_write_bit(stream, pair->flag);
 			if (pair->flag)
-				game_results_counters_encode(stream, pair->counters, 2, &g_46ddc0[52]);
+				game_results_counters_encode(stream, pair->counters, 2, &g_game_results_statistic_table[52]);
 		}
 	}
 
@@ -302,7 +302,7 @@ void game_results_update_encode(s_bitstream *stream, void *results)
 
 		stream_write_bit(stream, counters->flag);
 		if (counters->flag)
-			game_results_counters_encode(stream, counters->counters, 45, g_46ddc0);
+			game_results_counters_encode(stream, counters->counters, 45, g_game_results_statistic_table);
 	}
 
 	for (i = 0; i < 16; i++)
@@ -397,15 +397,15 @@ byte game_results_update_decode(s_bitstream *stream, void *results)
 
 		group->flag0 = stream_read_bit(stream);
 		if (group->flag0)
-			success = success && game_results_counters_decode(stream, group->first, 45, g_46ddc0);
+			success = success && game_results_counters_decode(stream, group->first, 45, g_game_results_statistic_table);
 		group->flag1 = stream_read_bit(stream);
 		if (group->flag1)
-			success = success && game_results_counters_decode(stream, group->second, 32, &g_46ddc0[54]);
+			success = success && game_results_counters_decode(stream, group->second, 32, &g_game_results_statistic_table[54]);
 		for (j = 0; j < 45; j++)
 		{
 			group->entries[j].flag = stream_read_bit(stream);
 			if (group->entries[j].flag)
-				success = success && game_results_counters_decode(stream, group->entries[j].counters, 7, &g_46ddc0[45]);
+				success = success && game_results_counters_decode(stream, group->entries[j].counters, 7, &g_game_results_statistic_table[45]);
 		}
 	}
 
@@ -417,7 +417,7 @@ byte game_results_update_decode(s_bitstream *stream, void *results)
 
 			pair->flag = stream_read_bit(stream);
 			if (pair->flag)
-				success = success && game_results_counters_decode(stream, pair->counters, 2, &g_46ddc0[52]);
+				success = success && game_results_counters_decode(stream, pair->counters, 2, &g_game_results_statistic_table[52]);
 		}
 	}
 
@@ -427,7 +427,7 @@ byte game_results_update_decode(s_bitstream *stream, void *results)
 
 		counters->flag = stream_read_bit(stream);
 		if (counters->flag)
-			success = success && game_results_counters_decode(stream, counters->counters, 45, g_46ddc0);
+			success = success && game_results_counters_decode(stream, counters->counters, 45, g_game_results_statistic_table);
 	}
 
 	for (i = 0; i < 16; i++)
@@ -700,9 +700,9 @@ bool __stdcall game_results_player_is_ranked_below(long a, long b, const void *c
 // @retail 0x00199060
 bool __stdcall game_results_team_is_ranked_below(long a, long b, const void *context)
 {
-	long result = (char)g_511a74[a].unknown01 - (char)g_511a74[b].unknown01;
+	long result = (char)g_game_results_teams[a].unknown01 - (char)g_game_results_teams[b].unknown01;
 	if (result == 0)
-		result = (short)g_511a74[b].value - (short)g_511a74[a].value;
+		result = (short)g_game_results_teams[b].value - (short)g_game_results_teams[a].value;
 	return result > 0;
 }
 
@@ -713,7 +713,7 @@ bool __stdcall game_results_team_is_ranked_below(long a, long b, const void *con
 // @retail 0x1990b0
 void game_results_list_players_and_teams(long *devices, long *device_count, long *entry_count, long *entries)
 {
-	if (g_510cb0 && g_510cb1)
+	if (g_game_results_valid && g_game_results_final)
 	{
 		long i;
 
@@ -732,7 +732,7 @@ void game_results_list_players_and_teams(long *devices, long *device_count, long
 		*entry_count = 0;
 		for (i = 0; i < 16; i++)
 		{
-			if (g_511a74[i].active)
+			if (g_game_results_teams[i].active)
 				entries[(*entry_count)++] = i;
 		}
 		{
@@ -801,14 +801,14 @@ long game_results_find_machine(s_address_table *table, byte const *address)
 long game_results_get_statistic(long a, long c, long b)
 {
 	long result = NONE;
-	if (g_510cb0 && g_510cb1)
+	if (g_game_results_valid && g_game_results_final)
 	{
 		result = game_results_peek_statistic(a, b, c);
 	}
 	return result;
 }
 
-/* the results globals at 0x510cb0 hold the sixteen addresses of g_51e8d4 */
+/* the results globals at 0x510cb0 hold the sixteen addresses of g_game_results_machines */
 struct s_results_globals_view
 {
 	byte unknown0000[0xdc24];
@@ -851,7 +851,7 @@ struct s_results_players_view
 	s_results_player_slot players[16];
 };
 
-/* the machines' addresses (g_4e8c20 + 0x30) and the players' machines */
+/* the machines' addresses (g_local_player_assignments + 0x30) and the players' machines */
 struct s_machine_addresses
 {
 	byte addresses[16][6];
@@ -872,7 +872,7 @@ struct s_machine_player
 
 static inline s_machine_player *machine_player_try_get(long index)
 {
-	s_record_pool *data = g_4e8c24;
+	s_record_pool *data = g_player_records;
 
 	if (index != NONE && index >= 0 && index < data->high_water_index)
 	{
@@ -888,7 +888,7 @@ static inline s_machine_player *machine_player_try_get(long index)
 // @retail 0x199310
 void game_results_update_player_machines(byte *results)
 {
-	s_machine_addresses machines = ((s_machine_table_view *)g_4e8c20)->machines;
+	s_machine_addresses machines = ((s_machine_table_view *)g_local_player_assignments)->machines;
 	s_results_players_view *view = (s_results_players_view *)results;
 	s_address_table *table = (s_address_table *)results;
 	dword used = 0;
@@ -1008,9 +1008,9 @@ static __forceinline long game_results_read_running_team_score(long team)
 // @retail 0x195ed0
 void game_results_update(void)
 {
-	if (g_510ca0 && !g_510cb1)
+	if (g_game_results_enabled && !g_game_results_final)
 	{
-		if (!g_511020.flag)
+		if (!g_game_results_began_at.flag)
 		{
 			game_results_set_start_time();
 		}
@@ -1019,13 +1019,13 @@ void game_results_update(void)
 		{
 			if (game_engine_team_is_active(team))
 			{
-				if (!g_511a74[team].active)
+				if (!g_game_results_teams[team].active)
 				{
-					g_511a74[team].active = true;
+					g_game_results_teams[team].active = true;
 				}
-				if (!g_510ddb)
+				if (!g_game_results_has_teams)
 				{
-					g_510ddb = true;
+					g_game_results_has_teams = true;
 				}
 			}
 			team++;
@@ -1040,13 +1040,13 @@ void game_results_update(void)
 
 				memcpy(&record->configuration, (byte *)player + 0x44, sizeof(record->configuration));
 				record->address_index = 0xff;
-				if (g_510ddb)
+				if (g_game_results_has_teams)
 				{
 					long team = record->configuration.team_index;
 
 					if (team != NONE)
 					{
-						s_input_entry *entry = &g_511a74[team];
+						s_input_entry *entry = &g_game_results_teams[team];
 
 						if (!entry->active)
 						{
@@ -1056,7 +1056,7 @@ void game_results_update(void)
 						}
 					}
 				}
-				g_511bf4.groups[index][0].value = 1;
+				g_game_results_counters.groups[index][0].value = 1;
 			}
 		}
 		if ((bool)((game_engine_multiplayer_state()->flags >> 5) & 1))
@@ -1068,7 +1068,7 @@ void game_results_update(void)
 			for (rank = 0; rank < ranking.team_count; rank++)
 			{
 				short team = ranking.teams[rank];
-				s_input_entry *entry = &g_511a74[team];
+				s_input_entry *entry = &g_game_results_teams[team];
 
 				entry->unknown01 = ranking.team_ranks[rank] / 2;
 				entry->value = (short)(game_results_read_running_team_score(team) < 0 ? 0 : (game_results_read_running_team_score(team) > 0x7fff ? 0x7fff : statborg_get_team_score(team)));
@@ -1078,14 +1078,14 @@ void game_results_update(void)
 				((s_game_results_player *)((s_input_device_view *)((byte *)g_game_results.input.entries + 4) + (ranking.players[rank] & 0xffff)))->rank = ranking.player_ranks[rank] / 2;
 			}
 		}
-		game_results_update_player_machines(&g_510cb0);
+		game_results_update_player_machines(&g_game_results_valid);
 		for (long index = 0; index < 16; index++)
 		{
-			s_input_address *address = &g_51e8d4[index];
+			s_input_address *address = &g_game_results_machines[index];
 
 			if (address->data[6])
 			{
-				if (!memcmp(g_4cf7cc, address->data, 6))
+				if (!memcmp(g_transport_hardware_address, address->data, 6))
 				{
 					address->data[8] = true;
 					address->data[7] = true;
@@ -1096,9 +1096,9 @@ void game_results_update(void)
 					bool connected;
 
 					address->data[8] = false;
-					observer = *(s_network_observer **)((byte *)g_4cf780 + 8);
+					observer = *(s_network_observer **)((byte *)g_simulation_session_tracker + 8);
 					connected = false;
-					if (observer && simulation_watcher_find_machine((s_simulation_world_owner *)g_4cf780,
+					if (observer && simulation_watcher_find_machine((s_simulation_world_owner *)g_simulation_session_tracker,
 						(s_machine_address const *)address->data) != NONE)
 					{
 						long channel = network_observer_find_channel_by_machine(observer, 3,
@@ -1122,31 +1122,31 @@ void game_results_update(void)
 // @retail 0x196390
 void game_results_finish(void)
 {
-	g_510cb1 = true;
-	if (2 == g_4e6948->state)
+	g_game_results_final = true;
+	if (2 == g_current_game_options->state)
 	{
 		long index;
-		index = game_results_find_host_machine(&g_510cb0);
+		index = game_results_find_host_machine(&g_game_results_valid);
 		bool local = false;
 
 		if (index != NONE)
 		{
-			local = game_results_find_machine((s_address_table *)&g_510cb0, g_4cf7cc) == index;
+			local = game_results_find_machine((s_address_table *)&g_game_results_valid, g_transport_hardware_address) == index;
 		}
-		if (online_round_get_status(g_510de0, g_510de4) == 2)
+		if (online_round_get_status(g_game_results_round_id_low, g_game_results_round_id_high) == 2)
 		{
-			online_round_report_results(&g_510cb0);
+			online_round_report_results(&g_game_results_valid);
 		}
-		else if (g_510518)
+		else if (g_online_round_state.state)
 		{
-			g_51051c = true;
-			g_51051d = false;
+			g_online_round_state.unknown_51051c = true;
+			g_online_round_state.unknown_51051d = false;
 		}
 		if (local)
 		{
-			if (!g_510cb2)
+			if (!g_game_results_incomplete)
 			{
-				online_result_upload_game_results(&g_510cb0);
+				online_result_upload_game_results(&g_game_results_valid);
 			}
 		}
 	}
@@ -1157,15 +1157,15 @@ void game_results_finish(void)
 // @retail 0x195e90
 void game_results_finish_incomplete(void)
 {
-	if (g_55e4d0[g_4e9ae8->engine_index])
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 	{
-		if (g_510ca0)
+		if (g_game_results_enabled)
 		{
-			g_510ca0 = false;
+			g_game_results_enabled = false;
 		}
-		if (!g_510cb1)
+		if (!g_game_results_final)
 		{
-			g_510cb2 = true;
+			g_game_results_incomplete = true;
 			game_results_finish();
 		}
 	}
@@ -1175,16 +1175,16 @@ void game_results_finish_incomplete(void)
 // @retail 0x1973f0
 void game_results_load_snapshot(s_input_record *record)
 {
-	if (!g_510cb1)
+	if (!g_game_results_final)
 	{
-		g_511020.flag = record->flag1;
-		g_511020.value = record->value4;
-		g_511028.flag = record->flag8;
-		g_511028.value = record->valuec;
+		g_game_results_began_at.flag = record->flag1;
+		g_game_results_began_at.value = record->value4;
+		g_game_results_ended_at.flag = record->flag8;
+		g_game_results_ended_at.value = record->valuec;
 		memcpy(input_device(0), record->devices, sizeof(record->devices));
-		memcpy(&g_511bf4, record->groups, sizeof(g_511bf4));
-		memcpy(g_511a74, record->entries, sizeof(record->entries));
-		memcpy(g_51e8d4, record->addresses, sizeof(record->addresses));
+		memcpy(&g_game_results_counters, record->groups, sizeof(g_game_results_counters));
+		memcpy(g_game_results_teams, record->entries, sizeof(record->entries));
+		memcpy(g_game_results_machines, record->addresses, sizeof(record->addresses));
 		if (record->flag0)
 		{
 			game_results_finish();
@@ -1196,13 +1196,13 @@ void game_results_load_snapshot(s_input_record *record)
 // @retail 0x199460
 void game_results_set_start_time(void)
 {
-	long index = game_results_find_host_machine(&g_510cb0);
+	long index = game_results_find_host_machine(&g_game_results_valid);
 
-	g_511020.flag = true;
-	g_511020.value = time(NULL);
+	g_game_results_began_at.flag = true;
+	g_game_results_began_at.value = time(NULL);
 	if (index != NONE)
 	{
-		g_51e8d4[index].data[9] = true;
+		g_game_results_machines[index].data[9] = true;
 	}
 }
 
@@ -1214,9 +1214,9 @@ void game_results_set_host_machine(long index)
 
 	for (i = 0; i < 16; i++)
 	{
-		if (g_51e8d4[i].data[6])
+		if (g_game_results_machines[i].data[6])
 		{
-			g_51e8d4[i].data[8] = i == index;
+			g_game_results_machines[i].data[8] = i == index;
 		}
 	}
 }
@@ -1225,13 +1225,13 @@ void game_results_set_host_machine(long index)
 // @retail 0x196430
 void game_results_set_end_time(void)
 {
-	long index = game_results_find_host_machine(&g_510cb0);
+	long index = game_results_find_host_machine(&g_game_results_valid);
 
-	g_511028.flag = true;
-	g_511028.value = time(NULL);
+	g_game_results_ended_at.flag = true;
+	g_game_results_ended_at.value = time(NULL);
 	if (index == NONE)
 	{
-		index = game_results_find_machine((s_address_table *)&g_510cb0, g_4cf7cc);
+		index = game_results_find_machine((s_address_table *)&g_game_results_valid, g_transport_hardware_address);
 		game_results_set_host_machine(index);
 	}
 }
@@ -1278,15 +1278,14 @@ struct s_record_sample
 	byte unknown03[0x24 - 3];
 };
 
-#define g_515c34 (*(s_game_results_event_words (*)[1000])g_game_results.samples)
 
 static inline s_record_player *record_player_try_get(long index)
 {
 	s_record_player *result = 0;
 
-	if (index != NONE && index >= 0 && index < g_4e8c24->high_water_index)
+	if (index != NONE && index >= 0 && index < g_player_records->high_water_index)
 	{
-		s_record_player *player = (s_record_player *)(g_4e8c24->data + g_4e8c24->size * index);
+		s_record_player *player = (s_record_player *)(g_player_records->data + g_player_records->size * index);
 
 		if (player->salt != 0)
 			result = player;
@@ -1299,7 +1298,7 @@ static inline bool record_identifier_equal(void const *a, void const *b)
 	return memcmp(a, b, 12) == 0;
 }
 
-// 0x196470 and the one results object (2026-12-05): with g_510cb0..g_51e8d4
+// 0x196470 and the one results object (2026-12-05): with g_game_results_valid..g_game_results_machines
 // as one 0xdcd8-byte global, this function goes 0 -> 158 (the other users keep
 // their code). Retail tests the second player loop's `index != NONE` on a
 // separate counter (`cmp dword ptr [esp+0x14], 0xffffff5c`); our compiler keeps
@@ -1314,7 +1313,7 @@ static inline bool record_identifier_equal(void const *a, void const *b)
 // @retail 0x196470
 void game_results_rearrange_players(void)
 {
-	if (g_510ca0 && !g_510cb1)
+	if (g_game_results_enabled && !g_game_results_final)
 	{
 		long player_slots[16];
 		long slot_players[16];
@@ -1322,8 +1321,8 @@ void game_results_rearrange_players(void)
 		s_record_device devices[16];
 		s_input_counter groups[16][0x1b5];
 		s_record_device *current_devices = (s_record_device *)input_device(0);
-		s_counter_pair (*current_pairs)[16] = (s_counter_pair (*)[16])g_511bf4.pairs;
-		s_record_sample *sample = (s_record_sample *)g_515c34;
+		s_counter_pair (*current_pairs)[16] = (s_counter_pair (*)[16])g_game_results_counters.pairs;
+		s_record_sample *sample = (s_record_sample *)(*(s_game_results_event_words (*)[1000])g_game_results.samples);
 		s_record_device *device;
 		long player_index;
 		long slot;
@@ -1383,15 +1382,15 @@ void game_results_rearrange_players(void)
 		}
 		while (player_index < 16);
 
-		memcpy(groups, g_511bf4.groups, sizeof(groups));
+		memcpy(groups, g_game_results_counters.groups, sizeof(groups));
 		for (player_index = 0; player_index < 16; player_index++)
 		{
-			s_input_counter *group = g_511bf4.groups[player_index];
+			s_input_counter *group = g_game_results_counters.groups[player_index];
 
 			if (player_slots[player_index] == NONE)
-				memset(group, 0, sizeof(g_511bf4.groups[player_index]));
+				memset(group, 0, sizeof(g_game_results_counters.groups[player_index]));
 			else
-				memcpy(group, groups[player_slots[player_index]], sizeof(g_511bf4.groups[player_index]));
+				memcpy(group, groups[player_slots[player_index]], sizeof(g_game_results_counters.groups[player_index]));
 		}
 
 		memcpy(pairs, current_pairs, sizeof(pairs));
@@ -1422,7 +1421,7 @@ void game_results_rearrange_players(void)
 					*player = NONE;
 			}
 		}
-		game_results_update_player_machines(&g_510cb0);
+		game_results_update_player_machines(&g_game_results_valid);
 	}
 }
 
@@ -1455,7 +1454,7 @@ inline long results_player_unit(s_results_player const *player)
 bool player_get_body_position(long player_index, point3f *position)
 {
 	bool result = false;
-	s_results_player *player = (s_results_player *)(g_4e8c24->data + (player_index & 0xffff) * sizeof(s_results_player));
+	s_results_player *player = (s_results_player *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_results_player));
 	long unit_index = results_player_unit(player);
 	point3f *const *position_reference = &position;
 
@@ -1473,15 +1472,15 @@ bool game_engine_team_is_active(long team);
 // @retail 0x196780
 void game_results_mark_active_teams(void)
 {
-	if (g_510ca0 && !g_510cb1)
+	if (g_game_results_enabled && !g_game_results_final)
 	{
 		long team;
 
 		for (team = 0; team < 16; team++)
 		{
-			if (game_engine_team_is_active(team) && !g_511a74[team].active)
+			if (game_engine_team_is_active(team) && !g_game_results_teams[team].active)
 			{
-				g_511a74[team].active = true;
+				g_game_results_teams[team].active = true;
 			}
 		}
 	}
@@ -1508,9 +1507,9 @@ static inline s_machine_address results_host_machine(byte const *address)
 static inline bool results_machine_is_host(byte const *address)
 {
 	bool result = false;
-	byte *session = *(byte **)((byte *)g_4cf780 + 0xc);
+	byte *session = *(byte **)((byte *)g_simulation_session_tracker + 0xc);
 
-	if (session && simulation_watcher_find_machine((s_simulation_world_owner *)g_4cf780, (s_machine_address const *)address) != NONE)
+	if (session && simulation_watcher_find_machine((s_simulation_world_owner *)g_simulation_session_tracker, (s_machine_address const *)address) != NONE)
 	{
 		s_machine_address host = results_host_machine(session + 0x58 + *(long *)(session + 0x40) * 0x10c);
 
@@ -1524,9 +1523,9 @@ static inline bool results_machine_is_host(byte const *address)
 static inline bool results_machine_is_connected(byte const *address)
 {
 	bool result = false;
-	s_network_observer *observer = *(s_network_observer **)((byte *)g_4cf780 + 8);
+	s_network_observer *observer = *(s_network_observer **)((byte *)g_simulation_session_tracker + 8);
 
-	if (observer && simulation_watcher_find_machine((s_simulation_world_owner *)g_4cf780, (s_machine_address const *)address) != NONE)
+	if (observer && simulation_watcher_find_machine((s_simulation_world_owner *)g_simulation_session_tracker, (s_machine_address const *)address) != NONE)
 	{
 		long channel = network_observer_find_channel_by_machine(observer, 3, (s_session_machine_address const *)address);
 
@@ -1540,12 +1539,12 @@ static inline bool results_machine_is_connected(byte const *address)
 // @retail 0x195a40
 void game_results_start(void)
 {
-	memset(&g_510cb0, 0, sizeof(g_game_results) - offsetof(s_game_results, valid));
-	g_510ca4 = 0;
-	g_510ca8 = (dword)time(NULL);
-	if (g_55e4d0[g_4e9ae8->engine_index])
+	memset(&g_game_results_valid, 0, sizeof(g_game_results) - offsetof(s_game_results, valid));
+	g_game_results_event_index = 0;
+	g_game_results_last_holder_event_time = (dword)time(NULL);
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 	{
-		s_game_options_view const *options = g_4e6948;
+		s_game_options_view const *options = g_current_game_options;
 
 		g_game_results.id_a = options->id_a;
 		g_game_results.id_b = options->id_b;
@@ -1581,13 +1580,13 @@ void game_results_start(void)
 			{
 				memcpy(record->unknown02, player->identity, sizeof(player->identity));
 				memcpy(&record->configuration, player->configuration, sizeof(record->configuration));
-				record->address_index = (byte)game_results_find_machine((s_address_table *)&g_510cb0, player->address);
+				record->address_index = (byte)game_results_find_machine((s_address_table *)&g_game_results_valid, player->address);
 				if (record->address_index == 0xff)
-					record->address_index = (byte)game_results_add_machine((s_address_table *)&g_510cb0, player->address);
+					record->address_index = (byte)game_results_add_machine((s_address_table *)&g_game_results_valid, player->address);
 			}
 		}
-		g_510ddb = g_510e30 & 1;
-		if (g_510ddb)
+		g_game_results_has_teams = g_game_results_variant_flags & 1;
+		if (g_game_results_has_teams)
 		{
 			for (dword i = 0; i < 16; i++)
 			{
@@ -1597,9 +1596,9 @@ void game_results_start(void)
 				{
 					long team = record->configuration.team_index;
 
-					if (team != NONE && !g_511a74[team].active)
+					if (team != NONE && !g_game_results_teams[team].active)
 					{
-						s_input_entry *entry = &g_511a74[team];
+						s_input_entry *entry = &g_game_results_teams[team];
 
 						entry->active = true;
 						entry->unknown01 = 0xff;
@@ -1608,21 +1607,21 @@ void game_results_start(void)
 						/* an entry is three rows of four shorts; unknown04 is the third short of its first row */
 						long row = team * 3;
 						entry->unknown08 = NONE;
-						((short (*)[4])g_511a74)[row][2] = NONE;
-						if (g_game_results.flag13a && memcmp(record->configuration.team_identity, g_440070, sizeof(g_440070)) != 0)
+						((short (*)[4])g_game_results_teams)[row][2] = NONE;
+						if (g_game_results.flag13a && memcmp(record->configuration.team_identity, g_network_empty_identifier, sizeof(g_network_empty_identifier)) != 0)
 						{
 							memcpy(entry->identity, record->configuration.team_identity, sizeof(entry->identity));
 							entry->unknown08 = record->configuration.unknown8c;
-							((short (*)[4])g_511a74)[row][2] = record->configuration.unknown8a;
+							((short (*)[4])g_game_results_teams)[row][2] = record->configuration.unknown8a;
 						}
 					}
 				}
 			}
 		}
-		bool local_host = results_machine_is_host(g_4cf7cc);
+		bool local_host = results_machine_is_host(g_transport_hardware_address);
 		for (dword i = 0; i < 16; i++)
 		{
-			s_input_address *address = &g_51e8d4[i];
+			s_input_address *address = &g_game_results_machines[i];
 
 			if (address->data[6])
 			{
@@ -1643,11 +1642,11 @@ void game_results_start(void)
 					address->data[7] = false;
 			}
 		}
-		g_510cb0 = true;
-		if (g_4e6948->mode != 4)
+		g_game_results_valid = true;
+		if (g_current_game_options->mode != 4)
 		{
-			g_510ca0 = true;
-			g_510ca1 = false;
+			g_game_results_enabled = true;
+			g_game_results_locked = false;
 			game_results_rearrange_players();
 			game_results_mark_active_teams();
 		}

@@ -38,7 +38,7 @@ struct s_shader_cache
 	s_shader_cache();
 };
 
-extern byte const g_43f408[63][21];
+extern byte const g_vertex_stream_descriptor_table[63][21];
 void vertex_streams_reset(void *memory);
 void __stdcall vertex_shader_apply(void *memory);
 
@@ -47,12 +47,12 @@ void __stdcall vertex_shader_apply(void *memory);
 // one, and applies the cache.
 PRIVATE __forceinline void select_immediate_descriptor(long format)
 {
-	byte const *descriptor = g_43f408[format];
-	vertex_streams_reset(g_51f0f0);
-	s_shader_cache *state = (s_shader_cache *)g_51f0f0;
+	byte const *descriptor = g_vertex_stream_descriptor_table[format];
+	vertex_streams_reset(g_shader_storage.data);
+	s_shader_cache *state = (s_shader_cache *)g_shader_storage.data;
 	state->wanted[0] = descriptor;
 	if (state->current[0] != descriptor)
 		state->descriptors_changed = true;
-	vertex_shader_apply(g_51f0f0);
+	vertex_shader_apply(g_shader_storage.data);
 }
 #endif

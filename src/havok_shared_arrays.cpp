@@ -11,7 +11,7 @@ struct s_havok_pointer_array
 	~s_havok_pointer_array()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(void *), 0x12);
+			g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(void *), 0x12);
 	}
 };
 class c_havok_pointer_array_service : public c_havok_referenced_object
@@ -81,7 +81,7 @@ c_havok_pointer_array_service::~c_havok_pointer_array_service() {}
 inline s_havok_text_record_buffer::~s_havok_text_record_buffer()
 {
 	if ((capacity_and_flags & 0x80000000) == 0)
-		g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_text_record), 0x12);
+		g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_text_record), 0x12);
 }
 // Creates the registered service with an empty pointer array.
 // @retail 0x372800 destructor c_havok_text_record_service

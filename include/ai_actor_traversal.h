@@ -1,7 +1,7 @@
-#ifndef __UNKNOWN_1E46C0_H__
-#define __UNKNOWN_1E46C0_H__
+#ifndef AI_ACTOR_TRAVERSAL_H
+#define AI_ACTOR_TRAVERSAL_H
 
-/* AI_ACTOR_TRAVERSAL.H: iterating the actors (g_4f55f0); actor_iterator_advance is
+/* AI_ACTOR_TRAVERSAL.H: iterating the actors (g_actors); actor_iterator_advance is
    0x1e46c0 (actors.cpp), actor_iterator_initialize is inlined everywhere */
 
 #include "base_definitions.h"
@@ -18,9 +18,9 @@ struct s_actor_iterator
 
 static inline void actor_iterator_initialize(s_actor_iterator *iterator, bool active_only)
 {
-	if (g_4f55d0->active)
+	if (g_ai_shared_state->active)
 	{
-		iterator->iterator.data = g_4f55f0;
+		iterator->iterator.data = g_actors;
 		iterator->iterator.index = NONE;
 		iterator->iterator.datum_index = NONE;
 		iterator->active_only = active_only;

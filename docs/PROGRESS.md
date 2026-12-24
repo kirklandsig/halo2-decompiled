@@ -1460,7 +1460,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @NiceLikeTryce's #1992: `g_480bb8` defined beside its caller in `src/havok_entity_deactivator_selection.cpp`, so it is zero at load time and built by a startup initializer that calls `0x3192c0`, as in retail; in the whole-game build it now matches retail, and `0x3192c0` is reachable (nothing lost, no new matches).
+- @NiceLikeTryce's #1992: `g_havok_shared_deactivator` defined beside its caller in `src/havok_entity_deactivator_selection.cpp`, so it is zero at load time and built by a startup initializer that calls `0x3192c0`, as in retail; in the whole-game build it now matches retail, and `0x3192c0` is reachable (nothing lost, no new matches).
 
 ## 2026-12-09: 11165 functions match
 
@@ -1480,7 +1480,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, none lost:
-- @NiceLikeTryce's #1981, #1990: the shape reference (`0x455dc8`) and shape library base (`0x455eb8`) virtual tables wired to their slot functions, and retail-address names and public linkage for the objects six globals point at (`g_467420`, `g_479860`, `g_479864`, `g_468630`, `g_477058`, `g_4670ec`), so all six point where retail does in the whole-game build; `0x24cf66` is back as the known layout flip, not a match from these changes (nothing lost).
+- @NiceLikeTryce's #1981, #1990: the shape reference (`0x455dc8`) and shape library base (`0x455eb8`) virtual tables wired to their slot functions, and retail-address names and public linkage for the objects six globals point at (`g_damage_owner_none`, `g_virtual_memory_allocator`, `g_null_memory_allocator`, `g_object_type_definition_table`, `g_network_configuration_online_file`, `g_render_builtin_vertex_shader_table`), so all six point where retail does in the whole-game build; `0x24cf66` is back as the known layout flip, not a match from these changes (nothing lost).
 
 ## 2026-12-08: 11163 functions match
 
@@ -1490,7 +1490,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @Scarlet-Noble's #1988: five actor behavior handlers and two of their child tables stored at retail's addresses (`g_47e170`, `g_47ebf8`, `g_47efa8`, `g_47d930`, `g_47eba8`, `g_46f350`, `g_46fba8`) with the descriptive names kept as aliases, and `g_46f848` made public, so `g_46eeb8`, `g_47e548`, `g_47d930` and `g_47ebf8` point where retail does in the whole-game build (no new match, nothing lost).
+- @Scarlet-Noble's #1988: five actor behavior handlers and two of their child tables stored at retail's addresses (`g_actor_behavior_command_script`, `g_actor_behavior_wait`, `g_actor_behavior_keep_distance`, `g_actor_behavior_default`, `g_actor_behavior_point_circuit`, `g_actor_behavior_default_child_table`, `g_actor_behavior_wait_child_table`) with the descriptive names kept as aliases, and `g_actor_behavior_root_child_table` made public, so `g_actor_behavior_handler_table`, `g_actor_behavior_root`, `g_actor_behavior_default` and `g_actor_behavior_wait` point where retail does in the whole-game build (no new match, nothing lost).
 
 ## 2026-12-08: 11163 functions match
 
@@ -1500,7 +1500,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @Scarlet-Noble's #1986: the `c_helper_b` vtable at `g_477088` + 0x4 brought to retail for the whole-game build: slot 8 (`0x73750`) moves to `c_helper_update`, so `c_helper_b` has retail's 8 slots (no new match, nothing lost).
+- @Scarlet-Noble's #1986: the `c_helper_b` vtable at `g_session_searches` + 0x4 brought to retail for the whole-game build: slot 8 (`0x73750`) moves to `c_helper_update`, so `c_helper_b` has retail's 8 slots (no new match, nothing lost).
 
 ## 2026-12-08: 11163 functions match
 
@@ -1510,7 +1510,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @Scarlet-Noble's #1983: the `c_game_engine_event` vtable `g_479854` brought to retail for the whole-game build: slots 2, 3, 4 and 7 now resolve to the same shared bodies as retail's (no new match, nothing lost).
+- @Scarlet-Noble's #1983: the `c_game_engine_event` vtable `g_simulation_event_game_engine` brought to retail for the whole-game build: slots 2, 3, 4 and 7 now resolve to the same shared bodies as retail's (no new match, nothing lost).
 
 ## 2026-12-08: 11163 functions match
 
@@ -1570,7 +1570,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @NiceLikeTryce's #1963: - #1963 (NiceLikeTryce): game build, the script tables in `src/hs_script_execution.cpp`. `g_47137c` now has external linkage, so all 1053 pointers in `g_473468` resolve. Its 49 nonzero address fields are filled with retail's targets, each a global named at its retail address. The 14 usage strings of the 25 type entries `g_44b098` to `g_44b218` are named at their retail addresses. No function body changed; 0 lost, and `tools/game_build.py --stubs` still has 0 compile failures and 0 unresolved symbols.
+- @NiceLikeTryce's #1963: - #1963 (NiceLikeTryce): game build, the script tables in `src/hs_script_execution.cpp`. `g_hs_external_global_definitions_table` now has external linkage, so all 1053 pointers in `g_hs_builtin_global_lookup_table` resolve. Its 49 nonzero address fields are filled with retail's targets, each a global named at its retail address. The 14 usage strings of the 25 type entries `g_hs_sequence_signature` to `g_hs_unit_filter_signature` are named at their retail addresses. No function body changed; 0 lost, and `tools/game_build.py --stubs` still has 0 compile failures and 0 unresolved symbols.
 
 ## 2026-12-08: 11161 functions match
 
@@ -1620,7 +1620,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @coldspear's #1951: - #1951 (coldspear): game build, retail's Havok table `0x415360` now has all eight slots as retail has them. Slot 3's marker `0x319290` moves onto `lane_a_constraint::v3` in `src/lane_b_rigid_constraint.cpp`, which already had its body, and the unused free copy in `src/havok_class_descriptors.cpp` is dropped, as `c_havok_physics_entity::v3` already does for `0x315bd0`. `0x319290` stays matched under its new marker, and averycpawelek's `0x31b9e0` and `0x31bab0` in the same file are unchanged. Full check 11161, 0 lost; Havok 1436/1436.
+- @coldspear's #1951: - #1951 (coldspear): game build, retail's Havok table `0x415360` now has all eight slots as retail has them. Slot 3's marker `0x319290` moves onto `c_havok_constraint::v3` in `src/havok_rigid_constraint.cpp`, which already had its body, and the unused free copy in `src/havok_class_descriptors.cpp` is dropped, as `c_havok_physics_entity::v3` already does for `0x315bd0`. `0x319290` stays matched under its new marker, and averycpawelek's `0x31b9e0` and `0x31bab0` in the same file are unchanged. Full check 11161, 0 lost; Havok 1436/1436.
 
 ## 2026-12-07: 11161 functions match
 
@@ -1721,7 +1721,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @coldspear's #1936: - #1936 (coldspear): game build, `g_55c2d0` is computed at start-up as retail's initialiser at `0x378170` does (the cosine of its 45.0 literal, so the image holds 0 as retail's does; the check build keeps the static value, because the start-up code moves layout-sensitive functions there), and `g_4f938c` starts at zero as in retail's image (every use writes it before any read). Definitions only. Full check 11162, 0 lost; the game still links with the stubs.
+- @coldspear's #1936: - #1936 (coldspear): game build, `g_impact_matching_normal_cosine` is computed at start-up as retail's initialiser at `0x378170` does (the cosine of its 45.0 literal, so the image holds 0 as retail's does; the check build keeps the static value, because the start-up code moves layout-sensitive functions there), and `g_hs_running_thread_index` starts at zero as in retail's image (every use writes it before any read). Definitions only. Full check 11162, 0 lost; the game still links with the stubs.
 
 ## 2026-12-07: 11162 functions match
 
@@ -1751,7 +1751,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @coldspear's #1932: - #1932 (coldspear): game build, the last four behaviour slot handlers (`g_47f858`, `g_47f8a8`, `g_47f8f8` and `g_47faa8`) now start with mask 0 and copy it at start-up from a constant defined at its retail address with retail's value (`0x7f8` three times, `0x402`), as retail's initialisers at `0x378580` to `0x3785c0` do. Definitions only. Full check 11160, 0 lost; the game still links with the stubs.
+- @coldspear's #1932: - #1932 (coldspear): game build, the last four behaviour slot handlers (`g_actor_behavior_swarm_scatter`, `g_actor_behavior_swarm_attack`, `g_actor_behavior_swarm_hold_distance` and `g_actor_behavior_provoke_ally`) now start with mask 0 and copy it at start-up from a constant defined at its retail address with retail's value (`0x7f8` three times, `0x402`), as retail's initialisers at `0x378580` to `0x3785c0` do. Definitions only. Full check 11160, 0 lost; the game still links with the stubs.
 
 ## 2026-12-07: 11160 functions match
 
@@ -1801,7 +1801,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @NiceLikeTryce's #1924: - #1924 (NiceLikeTryce): under the game build, g_4674ac now names the +0x14 column of the widget type table g_467498 (three 0x38-byte rows, defined in src/object_widgets.cpp), the way retail lays it out, so the game build keeps one table instead of a second copy that ran past its end into the next global. The duplicate null callback and the game-build-only fields and forward declarations in src/object_lifecycle.cpp are removed. Full check 12627, 0 lost; the matched build is unchanged.
+- @NiceLikeTryce's #1924: - #1924 (NiceLikeTryce): under the game build, g_object_widget_dispose_table now names the +0x14 column of the widget type table g_object_widget_type_table (three 0x38-byte rows, defined in src/object_widgets.cpp), the way retail lays it out, so the game build keeps one table instead of a second copy that ran past its end into the next global. The duplicate null callback and the game-build-only fields and forward declarations in src/object_lifecycle.cpp are removed. Full check 12627, 0 lost; the matched build is unchanged.
 
 ## 2026-12-07: 11158 functions match
 
@@ -1821,7 +1821,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @NiceLikeTryce's #1923: - @NiceLikeTryce (#1923), comments only: the null callback notes that retail folds it with the two-argument `ret 8` at 0x24dc50 (the same body as the widget null callback), and the 0x4674ac range note says it is g_467498's column at +0x14 and ends at 0x467553. No code changes, 0 lost.
+- @NiceLikeTryce's #1923: - @NiceLikeTryce (#1923), comments only: the null callback notes that retail folds it with the two-argument `ret 8` at 0x24dc50 (the same body as the widget null callback), and the 0x4674ac range note says it is g_object_widget_type_table's column at +0x14 and ends at 0x467553. No code changes, 0 lost.
 
 ## 2026-12-06: 11158 functions match
 
@@ -1911,7 +1911,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @NiceLikeTryce's #1912: game build: `g_4153f4` now takes retail's 16 bytes (the next table starts at `0x415404`). The checker build scores the same, no new matches.
+- @NiceLikeTryce's #1912: game build: `g_havok_solver_jacobian_count_label` now takes retail's 16 bytes (the next table starts at `0x415404`). The checker build scores the same, no new matches.
 
 ## 2026-12-06: 11152 functions match
 
@@ -2471,7 +2471,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @NiceLikeTryce's #1845: Game build: g_444ae0 defined under GAME_BUILD as retail's 0 (verified at 0x444ae0), with the stub copy kept for the check build only; count even, nothing lost.
+- @NiceLikeTryce's #1845: Game build: g_sound_source_default_gain defined under GAME_BUILD as retail's 0 (verified at 0x444ae0), with the stub copy kept for the check build only; count even, nothing lost.
 
 ## 2026-12-05: 11124 functions match
 
@@ -2501,7 +2501,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @NiceLikeTryce's #1837: Game build (NiceLikeTryce): c_game_state_allocator moves into its header and 0x124750 builds it in place on g_510c2c, so the game build gets the real table at 0x453498 in place of a zeroed placeholder; 0x124750, 0x124700 and 0x72c70 stay matched, count even, nothing lost.
+- @NiceLikeTryce's #1837: Game build (NiceLikeTryce): c_game_state_allocator moves into its header and 0x124750 builds it in place on g_game_state_allocator, so the game build gets the real table at 0x453498 in place of a zeroed placeholder; 0x124750, 0x124700 and 0x72c70 stay matched, count even, nothing lost.
 
 ## 2026-12-05: 11125 functions match
 
@@ -2531,7 +2531,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @NiceLikeTryce's #1838: HaloScript external globals table (game build): the 1,053 entries at 0x47137c and the pointer table g_473468 from retail, in place of the one-entry placeholder; every matched function in both files stays matched.
+- @NiceLikeTryce's #1838: HaloScript external globals table (game build): the 1,053 entries at 0x47137c and the pointer table g_hs_builtin_global_lookup_table from retail, in place of the one-entry placeholder; every matched function in both files stays matched.
 
 ## 2026-12-05: 11123 functions match
 
@@ -2941,7 +2941,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, 1 lost (`0x41640`, the link-order coin flip already accepted: score 4, its own source unchanged):
-- @coldspear's #1774, @NiceLikeTryce's #1775: game build: `g_468710` points at retail's white colour constant, and the data allocator pointers `g_468758` and `g_46875c` and the memory source `g_47d924` hold retail's objects.
+- @coldspear's #1774, @NiceLikeTryce's #1775: game build: `g_color_rgb_white` points at retail's white colour constant, and the data allocator pointers `g_memory_virtual_allocator` and `g_memory_noop_allocator` and the memory source `g_ui_physical_memory_source` hold retail's objects.
 
 ## 2026-12-03: 11098 functions match
 
@@ -2951,7 +2951,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 1 new matches, 1 lost (`0x24cf66`, a layout flipper already accepted):
-- @coldspear's #1770, #1771, #1772: game engines: the engine pointers and `g_55e4d0`'s starting values as retail's start-up fills them, the markers table's slots 15 and 17 on its class, and the session manager's two searches on their classes; tables `0x459d18`, `0x450b44` and `0x450b68` now hold retail's functions in every slot.
+- @coldspear's #1770, #1771, #1772: game engines: the engine pointers and `g_game_engine_table`'s starting values as retail's start-up fills them, the markers table's slots 15 and 17 on its class, and the session manager's two searches on their classes; tables `0x459d18`, `0x450b44` and `0x450b68` now hold retail's functions in every slot.
 
 ## 2026-12-03: 11098 functions match
 
@@ -2971,7 +2971,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @NiceLikeTryce's #1767: game-build data: the game variants request table at `0x46dd64` (the hopper file name, its version and the two matched callbacks), which `g_47d8f4` now points at as retail does. No match changes.
+- @NiceLikeTryce's #1767: game-build data: the game variants request table at `0x46dd64` (the hopper file name, its version and the two matched callbacks), which `g_matchmaking_hopper_request` now points at as retail does. No match changes.
 
 ## 2026-12-03: 11099 functions match
 

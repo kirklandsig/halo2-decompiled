@@ -1,5 +1,5 @@
 /* LINK_CONNECTION.H: the connections (0xf8 bytes each, at 0x4d87d4) and
-   the two kinds of stream they own (lane D, src/link_connection.cpp) */
+   the two kinds of stream they own (src/link_connection.cpp) */
 
 #ifndef LINK_CONNECTION_H
 #define LINK_CONNECTION_H
@@ -162,10 +162,10 @@ struct s_network_stream_header
 };
 
 /* src/network_memory_dispose.cpp */
-extern void *g_4d87d4;
-extern void *g_4d87d8;
-extern void *g_4d87dc;
-extern long g_4d87d0;
+extern void *g_link_connections;
+extern void *g_network_reliable_streams;
+extern void *g_network_unreliable_streams;
+extern long g_link_connection_capacity;
 
 bool link_remove_entry(s_link *link, long id);
 
@@ -186,17 +186,17 @@ void link_connection_send_acknowledge(s_link_connection *connection, bool reliab
 
 static inline s_link_connection *link_connection_get(long index)
 {
-	return &((s_link_connection *)g_4d87d4)[index];
+	return &((s_link_connection *)g_link_connections)[index];
 }
 
 static inline s_network_stream_header *network_reliable_stream_get(long index)
 {
-	return (s_network_stream_header *)((byte *)g_4d87d8 + index * 0x97c);
+	return (s_network_stream_header *)((byte *)g_network_reliable_streams + index * 0x97c);
 }
 
 static inline s_network_stream_header *network_stream_get(long index)
 {
-	return (s_network_stream_header *)((byte *)g_4d87dc + index * 0x2850);
+	return (s_network_stream_header *)((byte *)g_network_unreliable_streams + index * 0x2850);
 }
 
 #endif

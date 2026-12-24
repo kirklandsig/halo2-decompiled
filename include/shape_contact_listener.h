@@ -20,7 +20,7 @@ struct c_shape_contact_listener : c_shape_contact_fields
 	c_shape_contact_listener(long value) : c_shape_contact_fields(value) {}
 	static void operator delete(void *block)
 	{
-		g_480118->allocate((long)block, ((c_a *)block)->flags, 0x22);
+		g_havok_memory_allocator->allocate((long)block, ((c_a *)block)->flags, 0x22);
 	}
 
 	virtual void *v3();

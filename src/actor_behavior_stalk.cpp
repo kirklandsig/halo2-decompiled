@@ -135,15 +135,15 @@ short __stdcall actor_behavior_stalk_priority(long actor_index)
 	return priority;
 }
 
-/* the slot's status: 0x10 when the prop node's distance is under 0.8; continue (g_46fbe8)
+/* the slot's status: 0x10 when the prop node's distance is under 0.8; continue (g_actor_behavior_result_continue)
    when the prop's object moves slower than 1, the view's unknown54 is under 0.31 and the
-   distance is at most 15; finished (g_46fbe4) otherwise. Retail calls the view getter out
+   distance is at most 15; finished (g_actor_behavior_result_none) otherwise. Retail calls the view getter out
    of line here; LTCG inlines it unless the node test guards the call. */
 // @retail 0x1b81c0
 short __stdcall actor_behavior_stalk_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_slot_12 *state = (s_slot_12 *)slot;
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 
 	if (state->unknown20 > 0)
 	{
@@ -163,7 +163,7 @@ short __stdcall actor_behavior_stalk_evaluate(long actor_index, s_slot *slot, bo
 
 				object_root_read_velocities(node->object_index, &velocity, NULL);
 				if (view && sqrt(length_sq3f(&velocity)) < 1.0f && view->unknown54 < 0.31 && node->unknown28 <= 15.0f)
-					result = g_46fbe8;
+					result = g_actor_behavior_result_continue;
 			}
 		}
 	}
@@ -233,10 +233,10 @@ done:
 	return (short)count;
 }
 
-long g_46fb84 = 0x780;
+long g_actor_behavior_stalk_mask = 0x780;
 
 // retail sets mask at start-up (0x377cd0) from the constant at 0x46fb84
-s_slot_handler_2x g_47e898 =
+s_slot_handler_2x g_actor_behavior_stalk =
 {
 	{
 		{
@@ -249,7 +249,7 @@ s_slot_handler_2x g_47e898 =
 	(t_slot_proc)actor_behavior_stalk_join, 0, (t_slot_release)actor_behavior_stalk_move, actor_behavior_stalk_tick, actor_behavior_stalk_sneak_up_crouch, (t_slot_proc4)actor_behavior_stalk_invite,
 	1, 10, 1.0f, 0
 };
-static c_slot_mask_initializer initialize_mask_47e898(g_47e898.base.head.mask, g_46fb84);
+static c_slot_mask_initializer initialize_mask_47e898(g_actor_behavior_stalk.base.head.mask, g_actor_behavior_stalk_mask);
 
 
 void joint_remove_participant(s_joint_behavior_state *behavior);
@@ -305,7 +305,7 @@ long __stdcall actor_behavior_stalk_join(long actor_index, s_slot *slot)
             else
                 goto failed;
         }
-        state->unknown20 = real_to_long((real)g_510c54->field_2_3 * 10.0f);
+        state->unknown20 = real_to_long((real)g_game_time_globals->field_2_3 * 10.0f);
     }
 done:
     return joint_index;

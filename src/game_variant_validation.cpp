@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* GAME_VARIANT_VALIDATION.CPP: game variant defaults and checks (lane H) */
+/* GAME_VARIANT_VALIDATION.CPP: game variant defaults and checks */
 
 #include "base_definitions.h"
 #include <string.h>

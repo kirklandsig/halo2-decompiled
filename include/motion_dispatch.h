@@ -14,8 +14,8 @@ struct s_havok_solver_axes
 	}
 };
 
-struct lane_a_motion_step { float delta_time; };
-struct lane_a_motion_output
+struct s_havok_motion_step { float delta_time; };
+struct s_havok_motion_output
 {
 	unsigned char kind;
 	unsigned char metadata[11];

@@ -26,7 +26,7 @@ real sound_permutation_reference_duration(long definition_index, s_sound_permuta
 
 	if (definition_index != NONE)
 	{
-		s_sound_duration_definition *definition = (s_sound_duration_definition *)g_4e3b44[definition_index & 0xffff].data;
+		s_sound_duration_definition *definition = (s_sound_duration_definition *)g_tag_instances[definition_index & 0xffff].data;
 
 		if (reference->permutation_index != NONE && reference->pitch_range_index != NONE)
 		{
@@ -62,8 +62,7 @@ short sound_choose_unused_permutation(s_set_ref *ref, short offset, dword *used_
 long sound_permutation_history_bit_offset(s_animation_state *state, s_animation_ref *ref);
 long log2_ceiling_plus_one(dword value);
 
-extern byte *g_51e9ec;
-#define g_4f55e1 (g_4f55dc[5])
+extern byte *g_sound_permutation_history;
 
 #define BIT_VECTOR_TEST(vector, bit) ((((dword *)(vector))[(bit) >> 5] & (1 << ((bit) & 31))) != 0)
 #define BIT_VECTOR_SET(vector, bit, value) ((value) ? (((dword *)(vector))[(bit) >> 5] |= (1 << ((bit) & 31))) : (((dword *)(vector))[(bit) >> 5] &= ~(1 << ((bit) & 31))))
@@ -73,7 +72,7 @@ extern byte *g_51e9ec;
 // @retail 0x20b100
 long sound_random_range(short lower, short upper)
 {
-	dword *seed = &g_4e7408->seed;
+	dword *seed = &g_random_seeds->seed;
 
 	*seed = *seed * 0x19660d + 0x3c6ef35f;
 	return (short)(lower + (((dword)(upper - lower) * (*seed >> 16)) >> 16));
@@ -81,7 +80,7 @@ long sound_random_range(short lower, short upper)
 
 /* chooses the permutation of a sound with one pitch range to play next,
    keeping the permutations played and the last one chosen in the bits of
-   g_51e9ec */
+   g_sound_permutation_history */
 // @retail 0x20b140
 void sound_choose_permutation(long definition_index, s_sound_permutation_reference *reference, bool *all_used)
 {
@@ -92,11 +91,11 @@ void sound_choose_permutation(long definition_index, s_sound_permutation_referen
 
 	if (definition_index != NONE)
 	{
-		s_sound_choice_definition *definition = (s_sound_choice_definition *)g_4e3b44[definition_index & 0xffff].data;
+		s_sound_choice_definition *definition = (s_sound_choice_definition *)g_tag_instances[definition_index & 0xffff].data;
 
 		if (definition->pitch_range_count == 1)
 		{
-			s_permutation_set *set = &g_51ebd4->sets[definition->first_pitch_range_index];
+			s_permutation_set *set = &g_sound_globals_definition->sets[definition->first_pitch_range_index];
 			long count = set->count;
 			long bit_index = sound_permutation_history_bit_offset((s_animation_state *)set, (s_animation_ref *)definition);
 
@@ -118,23 +117,23 @@ void sound_choose_permutation(long definition_index, s_sound_permutation_referen
 
 				for (i = 0; i < count; i++)
 				{
-					SET_BIT(used_mask, i, BIT_VECTOR_TEST(g_51e9ec, bit_index + i));
+					SET_BIT(used_mask, i, BIT_VECTOR_TEST(g_sound_permutation_history, bit_index + i));
 				}
 				for (i = 0; i < previous_bits; i++)
 				{
-					SET_BIT(previous, i, BIT_VECTOR_TEST(g_51e9ec, bit_index + count + i));
+					SET_BIT(previous, i, BIT_VECTOR_TEST(g_sound_permutation_history, bit_index + count + i));
 				}
 
-				mirror = g_4e6948->state == 1 ? g_4f55e1 : false;
-				reference->permutation_index = (char)sound_choose_unused_permutation((s_set_ref *)definition, 0, &used_mask, (short)previous, &g_4e7408->seed, all_used, mirror);
+				mirror = g_current_game_options->state == 1 ? g_campaign_modifiers_active[5] : false;
+				reference->permutation_index = (char)sound_choose_unused_permutation((s_set_ref *)definition, 0, &used_mask, (short)previous, &g_random_seeds->seed, all_used, mirror);
 
 				for (i = 0; i < previous_bits; i++)
 				{
-					BIT_VECTOR_SET(g_51e9ec, bit_index + count + i, reference->permutation_index & (1 << i));
+					BIT_VECTOR_SET(g_sound_permutation_history, bit_index + count + i, reference->permutation_index & (1 << i));
 				}
 				for (i = 0; i < count; i++)
 				{
-					BIT_VECTOR_SET(g_51e9ec, bit_index + i, used_mask & (1 << i));
+					BIT_VECTOR_SET(g_sound_permutation_history, bit_index + i, used_mask & (1 << i));
 				}
 			}
 			else
@@ -156,15 +155,15 @@ short sound_permutation_history_get_mask(long definition_index, dword *mask)
 	short result = 0;
 	if (definition_index != NONE)
 	{
-		s_sound_choice_definition *definition = (s_sound_choice_definition *)g_4e3b44[definition_index & 0xffff].data;
+		s_sound_choice_definition *definition = (s_sound_choice_definition *)g_tag_instances[definition_index & 0xffff].data;
 		if (definition->pitch_range_count == 1)
 		{
-			s_permutation_set *set = &g_51ebd4->sets[definition->first_pitch_range_index];
+			s_permutation_set *set = &g_sound_globals_definition->sets[definition->first_pitch_range_index];
 			long count = set->count;
 			long bit_index = sound_permutation_history_bit_offset((s_animation_state *)set, (s_animation_ref *)definition);
 			dword value = 0;
 			for (long i = 0; i < count && i < 32; i++)
-				SET_BIT(value, i, BIT_VECTOR_TEST(g_51e9ec, bit_index + i));
+				SET_BIT(value, i, BIT_VECTOR_TEST(g_sound_permutation_history, bit_index + i));
 			*mask = value;
 			result = (short)count;
 		}
@@ -179,14 +178,14 @@ bool sound_permutation_history_set_mask(long definition_index, dword mask)
 	bool result = false;
 	if (definition_index != NONE)
 	{
-		s_sound_choice_definition *definition = (s_sound_choice_definition *)g_4e3b44[definition_index & 0xffff].data;
+		s_sound_choice_definition *definition = (s_sound_choice_definition *)g_tag_instances[definition_index & 0xffff].data;
 		if (definition->pitch_range_count == 1)
 		{
-			s_permutation_set *set = &g_51ebd4->sets[definition->first_pitch_range_index];
+			s_permutation_set *set = &g_sound_globals_definition->sets[definition->first_pitch_range_index];
 			long count = set->count;
 			long bit_index = sound_permutation_history_bit_offset((s_animation_state *)set, (s_animation_ref *)definition);
 			for (long i = 0; i < count && i < 32; i++)
-				BIT_VECTOR_SET(g_51e9ec, bit_index + i, mask & (1 << i));
+				BIT_VECTOR_SET(g_sound_permutation_history, bit_index + i, mask & (1 << i));
 			result = true;
 		}
 	}
@@ -201,10 +200,10 @@ bool sound_is_on_cooldown(long definition_index)
 	bool result = false;
 	if (definition_index != NONE)
 	{
-		s_sound_choice_definition *definition = (s_sound_choice_definition *)g_4e3b44[definition_index & 0xffff].data;
+		s_sound_choice_definition *definition = (s_sound_choice_definition *)g_tag_instances[definition_index & 0xffff].data;
 		if (definition->pitch_range_count == 1)
 		{
-			s_permutation_set *set = &g_51ebd4->sets[definition->first_pitch_range_index];
+			s_permutation_set *set = &g_sound_globals_definition->sets[definition->first_pitch_range_index];
 			long bit_index = sound_permutation_history_bit_offset((s_animation_state *)set, (s_animation_ref *)definition);
 			if (bit_index != NONE)
 			{
@@ -213,7 +212,7 @@ bool sound_is_on_cooldown(long definition_index)
 				long local_0 = bit_index + offset;
 				for (long i = 0; i < 5; i++, local_0++)
 				{
-					if (BIT_VECTOR_TEST(g_51e9ec, local_0))
+					if (BIT_VECTOR_TEST(g_sound_permutation_history, local_0))
 					{
 						result = true;
 						break;
@@ -250,8 +249,8 @@ struct s_sound_timer_flags
 // @retail 0x20b660
 void sound_update_cooldowns(void)
 {
-    long period = real_to_long(g_510c54->field_2_3 * 56.25f);
-    if (g_4e6948->state == 1 && g_510c54->game_time % (short)period == 0)
+    long period = real_to_long(g_game_time_globals->field_2_3 * 56.25f);
+    if (g_current_game_options->state == 1 && g_game_time_globals->game_time % (short)period == 0)
     {
         s_tag_iterator iterator;
         iterator.next_index = 0;
@@ -259,14 +258,14 @@ void sound_update_cooldowns(void)
         long index;
         while ((index = cache_list_find_next(&iterator)) != NONE)
         {
-            byte *globals = (byte *)g_4e034c;
-            byte *definition = g_4e3b44[index & 0xffff].bytes;
+            byte *globals = (byte *)g_globals_tag;
+            byte *definition = g_tag_instances[index & 0xffff].bytes;
             byte *sound_globals = *(long *)(globals + 0xc0) ? *(byte **)(globals + 0xc4) : NULL;
-            byte *tag = g_4e3b44[*(long *)(sound_globals + 4) & 0xffff].bytes;
+            byte *tag = g_tag_instances[*(long *)(sound_globals + 4) & 0xffff].bytes;
             byte *category = *(byte **)(tag + 4) + (signed char)definition[2] * 0x5c;
             if (TEST_FIELD_BIT(((s_sound_timer_flags *)category)->timed) && definition[0xa] == 1)
             {
-                s_permutation_set *set = &g_51ebd4->sets[*(short *)(definition + 8)];
+                s_permutation_set *set = &g_sound_globals_definition->sets[*(short *)(definition + 8)];
                 long bit_index = sound_permutation_history_bit_offset((s_animation_state *)set, (s_animation_ref *)definition);
                 if (bit_index != NONE)
                 {
@@ -275,13 +274,13 @@ void sound_update_cooldowns(void)
                     long offset = bit_index + count + width;
                     short timer = 0;
                     for (long i = 0; i < 5; i++)
-                        SET_BIT(timer, i, BIT_VECTOR_TEST(g_51e9ec, offset + i));
+                        SET_BIT(timer, i, BIT_VECTOR_TEST(g_sound_permutation_history, offset + i));
                     if (timer > 0)
                         timer--;
                     for (long i = 0; i < 5; i++)
                     {
                         long bit = offset + i;
-                        BIT_VECTOR_SET(g_51e9ec, bit, timer & (1 << i));
+                        BIT_VECTOR_SET(g_sound_permutation_history, bit, timer & (1 << i));
                     }
                 }
             }

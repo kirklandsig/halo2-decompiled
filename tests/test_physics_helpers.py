@@ -182,7 +182,7 @@ def machines():
         matches = {s.va for s in mapping.symbols if s.name.startswith("??_7" + name + "@@")}
         assert len(matches) == 1, (kind, matches)
         tables[kind] = matches.pop()
-    allocator = mapping.find("g_480118")
+    allocator = mapping.find("g_havok_memory_allocator")
     assert len(allocator) == 1
     retail = Machine(Xbe(path), {v: v for v in TARGETS}, RETAIL_TABLES, 0x480118)
     compiled = Machine(Pe(ROOT / "build/halo2.exe"), entries, tables, allocator[0].va)

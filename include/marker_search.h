@@ -1,4 +1,4 @@
-/* MARKER_SEARCH.H: lookups in the marker table of g_4e0350 */
+/* MARKER_SEARCH.H: lookups in the marker table of g_scenario */
 
 #ifndef MARKER_SEARCH_H
 #define MARKER_SEARCH_H

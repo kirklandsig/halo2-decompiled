@@ -55,7 +55,7 @@ PRIVATE __forceinline s_flock_object *flock_member_iterator_next_inlined(s_flock
 	arg_0->object_index = local_0;
 	if (local_0 != NONE)
 	{
-		local_1 = ((s_flock_object_header *)g_4e0300->data)[local_0 & 0xffff].object;
+		local_1 = ((s_flock_object_header *)g_object_headers->data)[local_0 & 0xffff].object;
 		s_flock_member *local_2 = flock_object_get_member(local_1);
 		arg_0->next_object_index = local_2 ? local_2->next_object_index : NONE;
 	}

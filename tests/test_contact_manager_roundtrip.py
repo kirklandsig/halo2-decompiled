@@ -65,7 +65,7 @@ def test_constructed_contact_manager_interface(solver_images, precision):
                 put(data, array + 4 * j, 'I', 0 if j == 1 else listener)
         results = []
         for uc, original in [(retail, True), (compiled, False)]:
-            uc.mem_write(0x480118 if original else address(symbols, 'g_480118'), struct.pack('<I', ALLOCATOR))
+            uc.mem_write(0x480118 if original else address(symbols, 'g_havok_memory_allocator'), struct.pack('<I', ALLOCATOR))
             heap = data
             cursor = HEAP + 0x9000
             calls, snapshots, active = [], [], []
@@ -159,7 +159,7 @@ def test_constructed_contact_manager_interface(solver_images, precision):
                           (0x18, 'c_havok_default_contact_constraint', 0x4153b8)]
                 if destroyed:
                     tables = [(0, 'c_havok_referenced_object', 0x452c30), (0x10, 'c_sized_reference', 0x452c30),
-                              (0x18, 'lane_a_constraint_interface', 0x415340)]
+                              (0x18, 's_havok_constraint_interface', 0x415340)]
                 for offset, name, table in tables:
                     normalize_table(normalized, MANAGER - HEAP + offset, original, symbols, name, table)
                 snapshots.append(normalized)

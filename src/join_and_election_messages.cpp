@@ -162,7 +162,7 @@ void __stdcall message_join_request_encode(s_bitstream *stream, long size, s_mes
 		bitstream_write_buffer(stream, &message->address1, 32);
 		bitstream_write_buffer(stream, &message->address3, 32);
 		bitstream_write_buffer(stream, &message->address2, 32);
-		bool has_xnaddr = memcmp(&message->xnaddr, g_440070, sizeof(message->xnaddr)) != 0;
+		bool has_xnaddr = memcmp(&message->xnaddr, g_network_empty_identifier, sizeof(message->xnaddr)) != 0;
 		stream_write_bit(stream, has_xnaddr);
 		if (has_xnaddr)
 			bitstream_write_buffer(stream, &message->xnaddr, 96);

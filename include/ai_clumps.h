@@ -34,7 +34,7 @@ struct s_clump_prop
 	byte unknown35[0xc4 - 0x35];
 };
 
-/* the elements of g_502418 (0x3c bytes) */
+/* the elements of g_prop_references (0x3c bytes) */
 struct s_clump_node
 {
 	byte unknown00[4];

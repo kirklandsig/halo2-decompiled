@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* GAME_ENGINE_RESPAWN_RULES.CPP: whether a dead player may respawn yet: the game's
-   minimum count of living players (g_4e6948 +0x1b4) against the players
+   minimum count of living players (g_current_game_options +0x1b4) against the players
    alive and the players waiting ahead of this one */
 
 #include "base_definitions.h"
@@ -35,15 +35,15 @@ bool player_iterator_next(long *iterator);
 
 static inline s_respawn_player *respawn_player_get(long player_index)
 {
-	return (s_respawn_player *)(g_4e8c24->data + (player_index & 0xffff) * sizeof(s_respawn_player));
+	return (s_respawn_player *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_respawn_player));
 }
 
 static inline bool game_engine_is_team_variant()
 {
 	bool result = false;
 
-	if (g_55e4d0[g_4e9ae8->engine_index])
-		result = TEST_FIELD_BIT(g_4e6948->flags184.bit0);
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
+		result = TEST_FIELD_BIT(g_current_game_options->flags184.bit0);
 	return result;
 }
 
@@ -53,7 +53,7 @@ bool player_is_out_of_lives(long player_index)
 {
 	bool result = false;
 
-	if (g_4e6948->value1b8 > 0)
+	if (g_current_game_options->value1b8 > 0)
 	{
 		s_respawn_player *player = respawn_player_get(player_index);
 
@@ -67,12 +67,12 @@ bool player_is_out_of_lives(long player_index)
 // @retail 0x15d770
 bool player_respawn_is_queued(long player_index)
 {
-	s_record_pool *players = g_4e8c24;
+	s_record_pool *players = g_player_records;
 	long absolute_index = player_index & 0xffff;
 	s_respawn_player *player = (s_respawn_player *)(players->data + (player_index & 0xffff) * sizeof(s_respawn_player));
 	bool result = false;
 
-	if (g_4e6948->value1b4 > 0 && player->unit_index == NONE)
+	if (g_current_game_options->value1b4 > 0 && player->unit_index == NONE)
 	{
 		s_respawn_player_iterator iterator;
 		long living_count = 0;
@@ -93,12 +93,12 @@ bool player_respawn_is_queued(long player_index)
 			}
 		}
 
-		if (g_4e6948->value1b4 > living_count)
+		if (g_current_game_options->value1b4 > living_count)
 		{
-			long needed_count = g_4e6948->value1b4 - living_count;
+			long needed_count = g_current_game_options->value1b4 - living_count;
 			long waiting_count = 0;
 
-			iterator.data = g_4e8c24;
+			iterator.data = g_player_records;
 			iterator.index = NONE;
 			iterator.datum_index = NONE;
 			while (player_iterator_next((long *)&iterator))
@@ -134,11 +134,11 @@ bool game_engine_team_has_players(long team);
 // @retail 0x15d920
 bool player_respawn_is_balance_limited(long player_index)
 {
-	s_record_pool *players = g_4e8c24;
+	s_record_pool *players = g_player_records;
 	long index = player_index & 0xffff;
 	s_respawn_player *player = (s_respawn_player *)(players->data + (player_index & 0xffff) * sizeof(s_respawn_player));
 	bool result = false;
-	if ((bool)((((s_respawn_options *)g_4e6948)->flags >> 14) & 1))
+	if ((bool)((((s_respawn_options *)g_current_game_options)->flags >> 14) & 1))
 	{
 		if (game_engine_is_team_variant())
 		{
@@ -170,7 +170,7 @@ bool player_respawn_is_balance_limited(long player_index)
 				{
 					long living_count = 0;
 					long waiting_count = 0;
-					iterator.data = g_4e8c24;
+					iterator.data = g_player_records;
 					iterator.index = NONE;
 					iterator.datum_index = NONE;
 					while (player_iterator_next((long *)&iterator))

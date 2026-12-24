@@ -1,4 +1,4 @@
-/* VISIBILITY_SLOT.H: the table of visibility test slots (g_51f40c; 020560,
+/* VISIBILITY_SLOT.H: the table of visibility test slots (g_render_state_storage.visibility; 020560,
    020670) */
 
 #ifndef VISIBILITY_SLOT_H
@@ -6,7 +6,7 @@
 
 #include "base_definitions.h"
 
-/* a slot of the visibility table (g_51f40c, 32 bytes each; the data begins at
+/* a slot of the visibility table (g_render_state_storage.visibility, 32 bytes each; the data begins at
    +8, the release is 020e50) */
 struct s_slot
 {

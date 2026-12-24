@@ -6,8 +6,8 @@
 // each hit on as seen from the other side, keeping the nearest distance (its
 // table is at 0x412970).
 
-#include "lane_b_flip_collectors.h"
+#include "havok_flip_collectors.h"
 
-typedef lane_b_flip_body_pair_collector swapped_collector_2eb1d0;
-typedef lane_b_flip_point_collector flipped_collector_2ed110;
+typedef c_havok_flip_body_pair_collector swapped_collector_2eb1d0;
+typedef c_havok_flip_point_collector flipped_collector_2ed110;
 #endif

@@ -87,7 +87,7 @@ void character_physics_set_mode(void *state, long mode)
 
 	case 2:
 		*(long *)(physics_state + 0x10) = 0;
-		*(vector3f *)(physics_state + 0x14) = *g_4687a4;
+		*(vector3f *)(physics_state + 0x14) = *g_real_math_zero_vector3d;
 		break;
 
 	case 3:
@@ -231,7 +231,7 @@ void character_physics_set_walking_input(s_biped_physics_output *output, void *p
 	real blend = (state->flags & 4) ? 0.0f : crouch;
 	if ((bool)((state->definition->flags >> 2) & 1) && !airborne)
 	{
-		s_physics_movement_settings *settings = ((s_physics_movement_globals *)g_4e034c)->settings;
+		s_physics_movement_settings *settings = ((s_physics_movement_globals *)g_globals_tag)->settings;
 		vector3f control = state->control;
 		real squared = control.k * control.k;
 		squared += control.j * control.j;
@@ -371,7 +371,7 @@ void character_physics_set_ragdoll_input(s_character_physics_component *componen
 	/* the parameter itself moves on to the selected position */
 	component = (s_character_physics_component *)&component->position;
 	if (!has_position)
-		component = (s_character_physics_component *)g_4687b0;
+		component = (s_character_physics_component *)g_real_math_up3d;
 	datum->pointac = *(point3f *)component;
 	datum->byteb8 = a;
 	datum->byteb9 = b;
@@ -443,7 +443,7 @@ void player_request_history_record(s_time_entry *entries, short a, byte b)
 	{
 		index = 3;
 	}
-	entries[index].time = g_510c54->game_time;
+	entries[index].time = g_game_time_globals->game_time;
 	entries[index].a = a;
 	entries[index].b = b;
 }
@@ -456,8 +456,8 @@ void player_request_history_record(s_time_entry *entries, short a, byte b)
 
 real magnitude3d(vector3f const *v);
 
-bool g_46fcc4 = true;
-bool g_51e9bc;
+bool g_character_physics_flight_animation_enabled = true;
+bool g_character_flight_jitter_enabled;
 
 // The operand orders here follow the count of named locals and inlined calls: the speed is stored and read back,
 // the projection goes straight into the scaled add, the squared length is one expression and the jitter's 0.2
@@ -487,7 +487,7 @@ void character_physics_set_flight_input(s_biped_physics_output *output, real rat
  state->velocity.i = state->control.i * limits.i;
  state->velocity.j = state->control.j * limits.j;
  state->velocity.k = state->control.k * limits.k;
- if (g_46fcc4)
+ if (g_character_physics_flight_animation_enabled)
  {
   vector3f movement;
   real angular;
@@ -506,9 +506,9 @@ void character_physics_set_flight_input(s_biped_physics_output *output, real rat
   vector3f_add_scaled(&state->velocity, &direction, 0.0f - dot3f(&state->velocity, &direction), &state->velocity);
   vector3f_add(&state->velocity, &movement, &state->velocity);
  }
- if (g_51e9bc)
+ if (g_character_flight_jitter_enabled)
  {
-  long bits = g_510c54->game_time * *(long *)((byte *)state + 0x18);
+  long bits = g_game_time_globals->game_time * *(long *)((byte *)state + 0x18);
   vector3f offset;
   offset.i = (bits & 1) ? 1.0f : 0.0f;
   offset.j = (bits & 2) ? 1.0f : 0.0f;
@@ -576,7 +576,7 @@ void character_physics_initialize_movement_input(s_biped_physics_output *state, 
  vector3f const *facing_goal, vector3f const *facing, vector3f const *ground_velocity, long material)
 {
  s_animation_state *animation = (s_animation_state *)animation_state;
- byte *component = g_51e9b8->data + (component_index & 0xffff) * 0xa0;
+ byte *component = g_havok_components->data + (component_index & 0xffff) * 0xa0;
  state->mode = *(byte *)physics;
  state->definition = definition;
  state->component_index = component_index;
@@ -603,7 +603,7 @@ void character_physics_initialize_movement_input(s_biped_physics_output *state, 
  memcpy(&state->facing_goal, facing_goal, sizeof(vector3f));
  memcpy(&state->ground_velocity, ground_velocity, sizeof(vector3f));
  state->material = material;
- memcpy(&state->velocity, g_4687a4, sizeof(vector3f));
+ memcpy(&state->velocity, g_real_math_zero_vector3d, sizeof(vector3f));
  state->speed = 4.8f;
  state->field_148 = 0.0f;
  state->enabled = false;
@@ -618,7 +618,7 @@ void character_physics_initialize_movement_input(s_biped_physics_output *state, 
   {
    vector3f rotated;
    memcpy(&rotated, &state->forward, sizeof(vector3f));
-   real rotation = angle * g_510c54->rate;
+   real rotation = angle * g_game_time_globals->rate;
    real sine = (real)sin(rotation);
    real cosine = (real)cos(rotation);
    rotate_direction(&rotated, &state->up, sine, cosine);

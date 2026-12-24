@@ -70,12 +70,6 @@ struct s_network_search_globals
 	s_session_search_result *sessions;
 };
 typedef char assert_network_search_globals_size[(sizeof(s_network_search_globals) == 0x18) ? 1 : -1];
-extern s_network_search_globals g_4d8f04_globals;
-#define g_4d8f04 (g_4d8f04_globals.active_count)
-#define g_4d8f08 (g_4d8f04_globals.online)
-#define g_4d8f0c (g_4d8f04_globals.session_capacity)
-#define g_4d8f10 (g_4d8f04_globals.allocator)
-#define g_4d8f14 (g_4d8f04_globals.entry_count)
-#define g_4d8f18 (g_4d8f04_globals.sessions)
+extern s_network_search_globals g_session_search_globals;
 
 #endif

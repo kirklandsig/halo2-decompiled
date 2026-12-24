@@ -21,12 +21,7 @@ struct s_shader_player_values
 	real user_values[4];
 };
 
-extern s_shader_player_values g_4e6950;
-
-/* retail reads these places of the record by their own addresses */
-#define g_4e6978 (g_4e6950.bitmap_tag)
-#define g_4e697c (g_4e6950.bitmap_index)
-#define g_4e69c0 (g_4e6950.user_values)
+extern s_shader_player_values g_interface_draw_inputs;
 
 typedef char assert_interface_draw_inputs_size[(sizeof(s_shader_player_values) == 0x80) ? 1 : -1];
 

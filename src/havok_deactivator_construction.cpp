@@ -5,10 +5,10 @@
 // Mutable registration records in this group are 0x28 bytes apart. This
 // accessor returns the record without inspecting its opaque fields.
 struct s_havok_deactivator_class { unsigned char opaque[0x28]; };
-s_havok_deactivator_class g_4806f8;
+s_havok_deactivator_class g_havok_motion_deactivator_type;
 
 // @retail 0x314370
-void *c_havok_motion_deactivator::v3() { return &g_4806f8; }
+void *c_havok_motion_deactivator::v3() { return &g_havok_motion_deactivator_type; }
 
 // Destruction uses the shared reference teardown before freeing tag 0x26.
 // @retail 0x3146e0 deleting c_havok_motion_deactivator

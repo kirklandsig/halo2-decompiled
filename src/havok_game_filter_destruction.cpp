@@ -41,7 +41,7 @@ public:
 c_havok_game_filter_view *c_havok_game_filter_view::havok_game_filter_destroy(dword arg_0)
 {
  ((pair_filter_base *)this)->pair_filter_base::~pair_filter_base();
- if (arg_0 & 1) g_480118->allocate((long)this, field_4, 0x22);
+ if (arg_0 & 1) g_havok_memory_allocator->allocate((long)this, field_4, 0x22);
  return this;
 }
 

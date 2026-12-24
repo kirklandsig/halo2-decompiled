@@ -10,12 +10,12 @@
 #include "object_render_cache.h"
 #include <string.h>
 
-s_record_pool *g_509434;
-double g_4ba040;
-byte g_4c5018[0x6a8];
-extern long g_4ba134;
-extern long g_4b9970[12];
-extern byte g_5093fc;
+s_record_pool *g_object_lighting_cache_pool;
+double g_render_time;
+byte g_sky_render_cache[0x6a8];
+extern long g_object_shadow_marker_count;
+extern long g_object_camera[12];
+extern byte g_object_camera_replaces_view;
 
 bool object_or_parent_hidden(long object_index);
 
@@ -30,7 +30,7 @@ bool object_can_be_rendered(long object_index, bool *out)
 	if (!object_or_parent_hidden(object_index))
 	{
 		result = true;
-		current = object_index == g_4c1bd0;
+		current = object_index == g_target_cache_storage.object_index;
 	}
 	else
 		current = fallback;
@@ -46,32 +46,32 @@ void render_queues_dispose(void);
 void render_globals_teardown(void)
 {
 	render_queues_dispose();
-	g_509434 = 0;
+	g_object_lighting_cache_pool = 0;
 }
 
 // Clears the object render states, the shadow markers and the screen effects for a new map.
 // @retail 0x2b540
 void render_reset_for_map(void)
 {
-	g_4ba040 = 0.0;
-	*(volatile long *)&g_4ba134 = 0;
-	g_509434->valid = true;
-	record_pool_release_all(g_509434);
-	memset(g_4b9970, 0, sizeof(g_4b9970));
-	memset(g_4c5018, 0, sizeof(g_4c5018));
-	g_4b9970[0] = NONE;
-	g_5093fc = false;
+	g_render_time = 0.0;
+	*(volatile long *)&g_object_shadow_marker_count = 0;
+	g_object_lighting_cache_pool->valid = true;
+	record_pool_release_all(g_object_lighting_cache_pool);
+	memset(g_object_camera, 0, sizeof(g_object_camera));
+	memset(g_sky_render_cache, 0, sizeof(g_sky_render_cache));
+	g_object_camera[0] = NONE;
+	g_object_camera_replaces_view = false;
 }
 
 // Marks the cached object render states as unusable when the map ends.
 // @retail 0x2b5a0
 void render_close_map_states(void)
 {
-	if (g_509434)
+	if (g_object_lighting_cache_pool)
 	{
-		if (g_509434->valid)
+		if (g_object_lighting_cache_pool->valid)
 		{
-			g_509434->valid = false;
+			g_object_lighting_cache_pool->valid = false;
 		}
 	}
 }
@@ -95,11 +95,11 @@ void object_render_state_update_colors(long object_index, bool force)
 {
 	(void)&object_index;
 	(void)&force;
-	byte *object = ((s_object_render_header_view *)g_4e0300->data)[object_index & 0xffff].object;
+	byte *object = ((s_object_render_header_view *)g_object_headers->data)[object_index & 0xffff].object;
 	long cache_index = *(long *)(object + 0xcc);
-	if (cache_index != NONE && (force || (g_4e3b44[*(long *)object & 0xffff].bytes[0x1c] & 1)))
+	if (cache_index != NONE && (force || (g_tag_instances[*(long *)object & 0xffff].bytes[0x1c] & 1)))
 	{
-		s_object_render_state_colors_view *cache = &((s_object_render_state_colors_view *)g_509434->data)[cache_index & 0xffff];
+		s_object_render_state_colors_view *cache = &((s_object_render_state_colors_view *)g_object_lighting_cache_pool->data)[cache_index & 0xffff];
 		cache->count = 0;
 		for (long i = 0; i < 4; ++i)
 		{
@@ -113,13 +113,13 @@ void object_render_state_update_colors(long object_index, bool force)
 	}
 }
 
-extern dword g_4ba034;
-long g_4ba050;
+extern dword g_render_frame_number;
+long g_render_cache_view_index;
 struct s_interface_function_context;
 void render_context_initialize(s_interface_function_context *context);
 real __stdcall object_get_function_value_or_zero(long object_index, long name);
 struct s_object_list;
-extern s_object_list *g_4de2f4;
+extern s_object_list *g_object_globals;
 long object_get_root(long object_index);
 long __stdcall object_cached_state_acquire(long object_index);
 
@@ -134,7 +134,7 @@ signed char *object_render_state_get_permutations(long object_index)
         if (cache != NONE)
         {
             // Reload the shared channel index after cache setup.
-            result = (signed char *)(g_509434->data + (cache & 0xffff) * 0x100 + 0xc0 + *(long const *)&g_4ba050 * 16);
+            result = (signed char *)(g_object_lighting_cache_pool->data + (cache & 0xffff) * 0x100 + 0xc0 + *(long const *)&g_render_cache_view_index * 16);
         }
     }
     return result;
@@ -152,8 +152,8 @@ void object_render_state_set_detail_level(long object_index, signed char value)
         byte *slot = NULL;
         long cache = object_cached_state_acquire(object_index);
         if (cache != NONE)
-            slot = g_509434->data + (cache & 0xffff) * 0x100 + 0xbc;
-        slot[g_4ba050] = (byte)value;
+            slot = g_object_lighting_cache_pool->data + (cache & 0xffff) * 0x100 + 0xbc;
+        slot[g_render_cache_view_index] = (byte)value;
     }
 }
 
@@ -163,9 +163,9 @@ byte *__stdcall object_render_state_get_lighting(long object_index)
 {
     (void)&object_index;
     byte *result = NULL;
-    byte *object = ((s_object_render_header_view *)g_4e0300->data)[object_index & 0xffff].object;
+    byte *object = ((s_object_render_header_view *)g_object_headers->data)[object_index & 0xffff].object;
     if (object[7] & 1)
-        result = (byte *)g_4de2f4 + 0x1c;
+        result = (byte *)g_object_globals + 0x1c;
     else if (*(long *)(object + 0x14) != NONE)
         result = object_render_state_get_lighting(object_get_root(object_index));
     else
@@ -173,7 +173,7 @@ byte *__stdcall object_render_state_get_lighting(long object_index)
         long cache = object_cached_state_acquire(object_index);
         if (cache != NONE)
         {
-            byte *record = g_509434->data + (cache & 0xffff) * 0x100;
+            byte *record = g_object_lighting_cache_pool->data + (cache & 0xffff) * 0x100;
             if (record[3]) result = record + 0x54;
         }
     }
@@ -186,7 +186,7 @@ void render_model_get_shown_sections(long object_index, long tag, signed char *o
 {
     (void)&level;
     signed char *current = NULL;
-    byte *definition = g_4e3b44[tag & 0xffff].bytes;
+    byte *definition = g_tag_instances[tag & 0xffff].bytes;
     if (object_index != NONE) current = object_render_state_get_permutations(object_index);
     for (long i = 0; i < *(long *)(definition + 0x1c); ++i)
     {
@@ -204,7 +204,7 @@ void render_model_get_shown_sections(long object_index, long tag, signed char *o
     }
 }
 
-bool g_467464 = true;
+bool g_object_lighting_blend_enabled = true;
 long object_lighting_sample_environment(long object_index, bool value, s_effect_color_query *query);
 void object_lighting_build_record(long type, s_effect_color_query const *query, long flag, s_lighting_record *record);
 void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
@@ -217,15 +217,15 @@ void packed_color_approach(dword *current, dword const *target, real step);
 
 void object_render_state_update_lighting(long cache_index, long object_index, real priority);
 
-s_lighting_record g_55ee60;
+s_lighting_record g_object_lighting_uncached_record;
 
 
 
 
 struct s_first_person_model;
 struct s_unknown_78;
-extern s_unknown_78 *g_510c6c;
+extern s_unknown_78 *g_camera_scripting_globals;
 long camera_get_view_type(long player_index);
 long __stdcall first_person_weapons_get_models(long user_index, long unit_index, long maximum, s_first_person_model *models);
-long g_4b72c0;
+long g_first_person_fallback_unit_index;
 

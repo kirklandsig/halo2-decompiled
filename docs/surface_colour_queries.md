@@ -91,9 +91,9 @@ finds the render model triangle through `object_get_lightmap_models` and `0x14a8
 tests downward from the hit point.
 
 `0xd2a50` finds a triangle near a point (`ebx`). It returns 2 unless the
-structure's lightmap is loaded: `g_4e0344` set with `+0x80` positive,
-`g_4e0348` set, and the lightmap group (`g_4e0344 +0x84`) with a bitmap tag
-(`+0x1c`) and `+4` equal to `g_4e0348 +8`. The rays are the five at `0x4406f0`
+structure's lightmap is loaded: `g_level_baked_lighting` set with `+0x80` positive,
+`g_loaded_level_section` set, and the lightmap group (`g_level_baked_lighting +0x84`) with a bitmap tag
+(`+0x1c`) and `+4` equal to `g_loaded_level_section +8`. The rays are the five at `0x4406f0`
 with flags bit 0 (10 units along −x, +x, −y and +y, and 40 down), the caller's
 direction with bit 2, and otherwise 10 units down (`0x4406e4`). Each starts
 0.001 behind the point, and `0x14af40` casts it, ignoring the given object,
@@ -123,7 +123,7 @@ give. Otherwise the object field (`+8`) chooses the path.
    block.
 4. The base colour: `surface_interpolate_base_uv` gives the texture coordinates, and
    `0xd30d0` samples the bitmap that `geometry_material_get_bitmap` finds for the part's
-   material (`g_4e0348 +0xa8`); 0.5 grey when that fails.
+   material (`g_loaded_level_section +0xa8`); 0.5 grey when that fails.
 5. The vector is `surface_interpolate_normal`'s interpolated normal.
 6. Both colours are pinned to [0, 1] and packed with `pack_color3f` into
    color_a (base) and color_b (lightmap).
@@ -177,7 +177,7 @@ records that lane R's `0x17b5d0` also reads (`src/effect_instances.cpp:3060`).
    `0xd1a30` returns 0.
 
 `0xd1a30` gives the sky's answer at a point. It returns 2 unless a sky is
-current (`g_4b9ee9`, the index `g_4b9eec` into `g_4e0350`'s list, and that
+current (`g_4b9ee9`, the index `g_4b9eec` into `g_scenario`'s list, and that
 tag's data).
 
 1. Without lights (sky `+0x78` not positive), the colour is sky `+0x34` and the
@@ -204,17 +204,17 @@ is never computed: the stack slot of its first argument, which holds only the
 result byte (inferred: an uninitialised local in the original).
 
 `0xd1d70` gives the section of a structure triangle. For an instance it is the
-instance definition's `+0x50` (`g_4e0348 +0x13c`, by the instance's `+0x34`).
+instance definition's `+0x50` (`g_loaded_level_section +0x13c`, by the instance's `+0x34`).
 For a cluster it is `structure_geometry_get_sections`'s answer for cluster `+0xa0` +
 cluster_index × 0xb0. Either way it is given only when that geometry block
 (`+0x28`) is resident (`geometry_cache_block_acquire(..., 3)`). An object's triangle returns
-false. `structure_geometry_get_sections` can return NULL with `g_4e6494` set while `0xd1d70`
+false. `structure_geometry_get_sections` can return NULL with `g_geometry_cache_memory` set while `0xd1d70`
 returns true, and `0xd1e10` would then read through it (inferred).
 
 ### `0xd15e0`, `0xd1630` and `0xd1680`: textures
 
 All three return the bitmap's texture (`+0x50`) when its frame stamp (`+0x70`)
-is newer than `g_4e6488` (`0xd15e9`, `0xd1639`, `0xd1689`). Otherwise they
+is newer than `g_texture_cache_frame_index` (`0xd15e9`, `0xd1639`, `0xd1689`). Otherwise they
 return `texture_cache_bitmap_get_texture`'s (`0x12ccf0`) with their flags (0, 6
 and 4) and bias (`xmm2` for `0xd15e0`, else 0.0), or failing that `0x12ce00`'s.
 This is the shape of `bitmap_predict_texture` and `0x12360` (#86, item 22). Two of

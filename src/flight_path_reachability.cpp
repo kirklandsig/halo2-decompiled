@@ -67,7 +67,7 @@ short path_get_flight_point_access(short arg_1, point3f const *arg_2, s_flight_r
     short local_3 = local_0->field_4;
     if (local_3 == 0)
     {
-        s_structure_flight_navigation *local_1 = (s_structure_flight_navigation *)g_4e0348;
+        s_structure_flight_navigation *local_1 = (s_structure_flight_navigation *)g_loaded_level_section;
         s_pathfinding_flight_routes *local_2 = NULL;
         if (local_1->field_c4 > 0) local_2 = local_1->field_c8;
         local_3 = 2;
@@ -126,7 +126,7 @@ bool __stdcall firing_position_has_reachable_waypoint(point3f const *arg_0, long
         s_firing_position_definition_view *local_2 = firing_position_resolve_reference(arg_2);
         if (local_2 && local_1 >= 0)
         {
-            s_scenario_flight_access *local_3 = (s_scenario_flight_access *)g_4e0350;
+            s_scenario_flight_access *local_3 = (s_scenario_flight_access *)g_scenario;
             if (local_1 < local_3->field_168)
             {
                 s_flight_access_zone *local_4 = &local_3->field_16c[(word)local_1];
@@ -175,7 +175,7 @@ bool firing_position_has_flight_access(byte *arg_0, long arg_1, s_firing_positio
     if (local_3->field_c == NONE || !path_node_point_to_world(local_3->field_c, &local_3->field_0, &local_0))
         local_0 = local_3->field_0;
     bool local_1 = !path_is_flight_segment_clear((point3f *)arg_0, &local_0, arg_1, NONE);
-    if (local_1 && arg_4 && firing_position_reference_value(arg_3) != firing_position_reference_value(g_470fa0) &&
+    if (local_1 && arg_4 && firing_position_reference_value(arg_3) != firing_position_reference_value(g_firing_position_none) &&
         !(arg_3.unknown2 & 0x8000))
         local_1 = !firing_position_has_reachable_waypoint((point3f *)arg_0, arg_1, arg_3, (s_flight_reachability_cache *)arg_4);
     if (!local_1) local_4 = true;

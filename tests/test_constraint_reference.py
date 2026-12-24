@@ -19,7 +19,7 @@ def test_constraint_reference_teardown(solver_images, derived):
     retail, compiled, symbols = solver_images
     constructor = address(symbols, 'c_havok_default_contact_constraint::c_havok_default_contact_constraint')
     destructor = address(symbols, 'c_havok_contact_constraint::~c_havok_contact_constraint'
-                         if derived else 'lane_a_constraint::~lane_a_constraint')
+                         if derived else 'c_havok_constraint::~c_havok_constraint')
     coverage = set()
     for seed in range(96):
         data = bytearray(random.Random(seed + 6000).randbytes(65536))
@@ -34,8 +34,8 @@ def test_constraint_reference_teardown(solver_images, derived):
         put(data, MEMORY_TABLE + 0x14, 'I', RELEASE)
         results = []
         for uc, original in [(retail, True), (compiled, False)]:
-            uc.mem_write(0x480118 if original else address(symbols, 'g_480118'), struct.pack('<I', ALLOCATOR))
-            uc.mem_write(0x48011c if original else address(symbols, 'g_48011c'), struct.pack('<I', REGISTRY))
+            uc.mem_write(0x480118 if original else address(symbols, 'g_havok_memory_allocator'), struct.pack('<I', ALLOCATOR))
+            uc.mem_write(0x48011c if original else address(symbols, 'g_havok_object_name_registry'), struct.pack('<I', REGISTRY))
             heap = bytearray(execute(uc, 0x31c000 if original else constructor, data, [], OBJECT))
             put(heap, OBJECT + 0xc, 'II', first, second)
             if derived:
@@ -94,7 +94,7 @@ def test_constraint_reference_teardown(solver_images, derived):
             retail_va = 0x315510 if derived else 0x31b9e0
             result = bytearray(execute(uc, retail_va if original else destructor, heap, [], OBJECT, hooks))
             normalize_table(result, OBJECT - HEAP, original, symbols, 'c_sized_reference', 0x452c30)
-            normalize_table(result, OBJECT - HEAP + 8, original, symbols, 'lane_a_constraint_interface', 0x415340)
+            normalize_table(result, OBJECT - HEAP + 8, original, symbols, 's_havok_constraint_interface', 0x415340)
             assert [c[1] for c in calls if c[0] == 'unlink'] == [p for p in (first, second) if p]
             assert len([c for c in calls if c[0] == 'unregister']) == (seed & 1)
             if derived:

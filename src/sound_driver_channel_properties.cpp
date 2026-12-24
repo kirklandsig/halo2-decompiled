@@ -114,7 +114,7 @@ public:
 void sound_driver_apply_channel_effects(long channel_index, s_sound_channel_parameters const *parameters, bool force);
 
 /* silence again, the word whose address the gain takes when it is below the floor */
-extern s_decibel_constant const g_44a23c = { -64.0f };
+extern s_decibel_constant const g_sound_driver_channel_silence = { -64.0f };
 
 #define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
 #define CHANNEL_EFFECTS() ((c_channel_effects_view *)SOUND_DRIVER_GLOBALS->effects)
@@ -173,7 +173,7 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 {
 	s_sound_channel *channel = (s_sound_channel *)&SOUND_DRIVER_GLOBALS->channels[channel_index];
 	bool force = !channel->initialized || !SOUND_DRIVER_GLOBALS->unknown0000;
-	s_decibels gain = properties->gain.value > g_44a0b4.value ? properties->gain : (s_decibels const &)g_44a23c;
+	s_decibels gain = properties->gain.value > g_sound_silence_db.value ? properties->gain : (s_decibels const &)g_sound_driver_channel_silence;
 	s_decibels new_gain = gain;
 	bool source_mixed = properties->source_mixed;
 	long mode = channel->channel_count;

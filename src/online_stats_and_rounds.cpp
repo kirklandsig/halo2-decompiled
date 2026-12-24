@@ -17,7 +17,7 @@ static inline s_online_operation_record *online_task_try_and_get(long task_index
 	s_online_operation_record *task = 0;
 	if (task_index != NONE)
 	{
-		s_record_pool *data = g_4cf78c;
+		s_record_pool *data = g_online_tasks;
 		long absolute_index = task_index & 0xffff;
 		if (absolute_index < data->high_water_index)
 		{
@@ -44,7 +44,7 @@ long online_stats_read(word count, XONLINE_STAT_SPEC *specs)
 	}
 	{
 		long task_index = online_task_allocate_if_logged_on();
-		s_online_operation_record *task = (s_online_operation_record *)datum_get_inlined(g_4cf78c, task_index);
+		s_online_operation_record *task = (s_online_operation_record *)datum_get_inlined(g_online_tasks, task_index);
 		if (task)
 		{
 			if (SUCCEEDED(XOnlineStatRead(count, specs, NULL, (PXONLINETASK_HANDLE)&task->handle)))
@@ -71,7 +71,7 @@ done:
 // @retail 0x92330
 bool online_stats_read_result(long task_index, XONLINE_STAT_SPEC *specs, word count, byte *extra_buffer, word extra_size)
 {
-	s_online_operation_record *task = (s_online_operation_record *)datum_get_inlined(g_4cf78c, task_index);
+	s_online_operation_record *task = (s_online_operation_record *)datum_get_inlined(g_online_tasks, task_index);
 	bool result = false;
 	if (task && online_logon_connected() && (task->flag_bits.running || task->flag_bits.finished))
 	{
@@ -88,7 +88,7 @@ long online_stats_write(XONLINE_STAT_SPEC const *specs, word count)
 	long task_index = online_task_new_if_logged_on();
 	if (task_index != NONE)
 	{
-		s_record_pool *local_0 = g_4cf78c;
+		s_record_pool *local_0 = g_online_tasks;
 		long local_1 = task_index & 0xffff;
 		if (local_1 < local_0->high_water_index)
 		{
@@ -166,10 +166,10 @@ static __forceinline long online_task_allocate_if_logged_on()
     long local_0;
     if (online_logon_connected())
     {
-        local_0 = record_pool_allocate(g_4cf78c);
+        local_0 = record_pool_allocate(g_online_tasks);
         if (local_0 != NONE)
         {
-            s_online_operation_record *local_1 = (s_online_operation_record *)g_4cf78c->data + (local_0 & 0xffff);
+            s_online_operation_record *local_1 = (s_online_operation_record *)g_online_tasks->data + (local_0 & 0xffff);
             local_1->handle = 0;
             local_1->type = NONE;
             local_1->controller_index = NONE;

@@ -18,11 +18,11 @@ s_entry_a *window_manager_get_campaign_map();
 
 /* cleared by the attract mode's idle timer (unknown_223976.cpp) a silence
    time before it starts, so the music stops in time */
-extern bool g_4701b8;
+extern bool g_attract_mode_music_allowed;
 
 /* the user interface time (the window manager's) */
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern dword g_54d5b8;
+extern dword g_window_manager_time_ms;
 #endif
 
 /* the music's looping sound tag, or NONE */
@@ -83,9 +83,9 @@ void main_menu_music_update_playing(s_main_menu_music *music)
 {
 	if (music->playing != music->wanted)
 	{
-		dword time = g_54d5b8;
+		dword time = g_window_manager_time_ms;
 
-		if (!music->time || (long)(g_54d5b8 - music->time) > 6000)
+		if (!music->time || (long)(g_window_manager_time_ms - music->time) > 6000)
 		{
 			if (music->wanted == 1)
 			{
@@ -153,7 +153,7 @@ void main_menu_music_check_campaign(s_main_menu_music *music)
 // @retail 0x235bfa
 void main_menu_music_check_screen(s_main_menu_music *music)
 {
-	s_scenario_shell_mode_view *scenario = (s_scenario_shell_mode_view *)g_4e0350;
+	s_scenario_shell_mode_view *scenario = (s_scenario_shell_mode_view *)g_scenario;
 
 	if (scenario && scenario->shell_mode == _shell_mode_main_menu)
 	{
@@ -185,7 +185,7 @@ void main_menu_music_update(s_main_menu_music *music)
 	main_menu_music_check_screen(music);
 	long wanted = music->enabled;
 
-	if (!g_4701b8)
+	if (!g_attract_mode_music_allowed)
 	{
 		wanted = 0;
 	}

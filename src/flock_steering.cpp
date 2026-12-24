@@ -42,7 +42,7 @@ void flock_compute_avoidance(s_flock_avoidance_state const *arg_0, s_flock_avoid
     point3f const *arg_2, vector3f *arg_3, real *arg_4, real *arg_5);
 void ai_update_wander_direction(s_ai_wander_state *arg_0, bool arg_1, real arg_2,
     real arg_3, real arg_4, vector3f *arg_5);
-extern s_record_pool *g_51ecb4;
+extern s_record_pool *g_ai_flock_pool;
 
 struct s_flock_steering_view
 {
@@ -92,10 +92,10 @@ PRIVATE __forceinline void flock_cancel_opposing_wander(s_flock_member_steering 
 
     real projection = vector3d_dot_product_zyx(current, arg_1);
     if (projection < 0.0f)
-        *current = *(vector3f *)g_468788;
+        *current = *(vector3f *)g_real_math_origin3d;
     projection = vector3d_dot_product_zyx(previous, arg_1);
     if (projection < 0.0f)
-        *previous = *(vector3f *)g_468788;
+        *previous = *(vector3f *)g_real_math_origin3d;
 }
 PRIVATE __forceinline void flock_add_steering_force(vector3f *arg_0, vector3f *arg_1,
     real *arg_2, real *arg_3)
@@ -112,8 +112,8 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // @retail 0x294380
 void flock_member_update_steering(long arg_0, long arg_1)
 {
-    s_flock_steering_view *local_0 = &((s_flock_steering_view *)g_51ecb4->data)[arg_0 & 0xffff];
-    s_flock_steering_definition *local_1 = &((s_scenario_flock_steering_view *)g_4e0350)->field_354[local_0->field_2];
+    s_flock_steering_view *local_0 = &((s_flock_steering_view *)g_ai_flock_pool->data)[arg_0 & 0xffff];
+    s_flock_steering_definition *local_1 = &((s_scenario_flock_steering_view *)g_scenario)->field_354[local_0->field_2];
     s_slot_object_view *local_2 = object_get(arg_1);
     s_flock_member_steering *local_3 = (s_flock_member_steering *)flock_object_get_member((s_flock_object *)local_2);
     if (local_2->parent_index != NONE || !local_3) return;
@@ -121,14 +121,14 @@ void flock_member_update_steering(long arg_0, long arg_1)
     real local_5 = 0.0f;
     /* arg_1 reread from its stack slot: keeps arg_0 arriving in eax, as retail */
     object_get_world_position(arg_1, &local_4);
-    vector3f local_6 = *g_4687a4;
+    vector3f local_6 = *g_real_math_zero_vector3d;
     bool local_7 = !TEST_FIELD_BIT((((s_biped_movement const *)
-        (g_4e3b44[local_2->tag_index & 0xffff].bytes + 0xd4))->flags >> 4) & 1);
+        (g_tag_instances[local_2->tag_index & 0xffff].bytes + 0xd4))->flags >> 4) & 1);
     real local_8 = local_1->field_34 * 0.5f;
-    point3f local_9 = *g_468788;
+    point3f local_9 = *g_real_math_origin3d;
     short local_15 = 0;
-    vector3f local_13 = *g_4687a4;
-    vector3f local_14 = *g_4687a4;
+    vector3f local_13 = *g_real_math_zero_vector3d;
+    vector3f local_14 = *g_real_math_zero_vector3d;
     real local_10 = 3.402823466e38f;
     point3f local_11;
     real local_12 = local_1->field_54;
@@ -285,7 +285,7 @@ void flock_member_update_steering(long arg_0, long arg_1)
     }
     else
     {
-        local_6 = *g_4687a4;
+        local_6 = *g_real_math_zero_vector3d;
         object_get_forward(arg_1, &local_19);
         local_3->field_d = false;
     }

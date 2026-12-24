@@ -2,8 +2,8 @@
 /* NETWORK_MEMORY_INITIALIZE.CPP: builds the network memory (released by 0x81f80): the
    connections, their two kinds of stream and the pools, each taken from the
    top of the physical memory map, with the lowest and highest address and the
-   total size kept in g_4d87c8, g_4d87cc and g_4d87c4; then the page heap and
-   the allocator over it at g_4d87f8. */
+   total size kept in g_network_memory_start, g_network_memory_end and g_network_memory_size; then the page heap and
+   the allocator over it at g_network_heap_allocator. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -34,24 +34,22 @@ struct s_flagged
 	bool field29;
 };
 
-extern s_simulation_distribution_dispatchers *g_4d87e8;
-extern s_flagged *g_4d87f0;
-extern s_flagged *g_4d87ec;
-extern void *g_4d87fc;
-extern long g_4d87e0;
-extern byte g_4d87e4;
-extern long g_4d87c4;
-extern long g_4d87c8;
-extern long g_4d87cc;
+extern s_simulation_distribution_dispatchers *g_simulation_distribution;
+extern s_flagged *g_simulation_distributed_views;
+extern s_flagged *g_simulation_views;
+extern void *g_network_heap_memory;
+extern long g_simulation_view_capacity;
+extern byte g_simulation_distribution_available;
+extern long g_network_memory_size;
+extern long g_network_memory_start;
+extern long g_network_memory_end;
 
 /* the sizes of the page heap for the two kinds of stage */
-#define g_4cf760 (g_network_configuration.value1720)
-#define g_4cf764 (g_network_configuration.value1724)
-/* the size of the page heap at g_4d87fc */
-long g_4d87f4;
+/* the size of the page heap at g_network_heap_memory */
+long g_network_heap_size;
 
 /* tables passed to the allocator's library base */
-dword g_46e490[0x80] =
+dword g_network_heap_small_bucket_table[0x80] =
 {
 	4, 0, 0x20, 0x200, 8, 0, 0x20, 0x200,
 	12, 0, 0x40, 0x200, 0x10, 0, 0x40, 0x200,
@@ -70,7 +68,7 @@ dword g_46e490[0x80] =
 	0x340, 0, 0x2000, 0x2000, 0x380, 0, 0x2000, 0x2000,
 	0x3c0, 0, 0x1000, 0x1000, 0, 0, 0, 0
 };
-dword g_46e690[0x44] =
+dword g_network_heap_large_bucket_table[0x44] =
 {
 	0x400, 0, 0x2000, 0x2000, 0x800, 0, 0x2000, 0x2000,
 	0xc00, 0, 0x2000, 0x2000, 0x1000, 0, 0x10000, 0x10000,
@@ -82,7 +80,7 @@ dword g_46e690[0x44] =
 	0x10000, 0, 0x10000, 0x10000, 0x10000, 0, 0x10000, 0x10000,
 	0, 0, 0, 0
 };
-dword g_46e7a0[4] = { 1, 4, 16, 64 };
+dword g_network_heap_bucket_scale_table[4] = { 1, 4, 16, 64 };
 
 struct s_network_observer;
 void network_observer_recreate_connections(s_network_observer *observer);
@@ -127,7 +125,7 @@ public:
 	}
 };
 
-/* the two dispatchers of the 0xa0c4 byte object at g_4d87e8 (vtables
+/* the two dispatchers of the 0xa0c4 byte object at g_simulation_distribution (vtables
    0x450d60 and 0x450cb8) */
 class c_entity_table_storage : public c_entry_table
 {
@@ -178,12 +176,12 @@ public:
 	virtual void v0() {}
 
 	__forceinline c_network_page_allocator(void *heap) :
-		c_paged_heap_allocator(g_46e490, g_46e690, 0x800, 0, 0x400, 0x100000, g_46e7a0, heap, 1, 0, 4, 0x400, 0)
+		c_paged_heap_allocator(g_network_heap_small_bucket_table, g_network_heap_large_bucket_table, 0x800, 0, 0x400, 0x100000, g_network_heap_bucket_scale_table, heap, 1, 0, 4, 0x400, 0)
 	{
 	}
 };
 
-/* g_4d87f8 (s_allocator_globals, with the heap's block count after it) */
+/* g_network_heap_allocator (s_allocator_globals, with the heap's block count after it) */
 struct s_allocator_holder
 {
 	c_network_page_allocator *allocator;
@@ -228,23 +226,23 @@ static __forceinline void network_memory_track(void *block, long size)
 {
 	dword end = (dword)block + size;
 
-	if (!g_4d87c4)
+	if (!g_network_memory_size)
 	{
-		g_4d87c8 = (long)block;
-		g_4d87cc = end;
+		g_network_memory_start = (long)block;
+		g_network_memory_end = end;
 	}
 	else
 	{
-		if ((dword)g_4d87c8 > (dword)block)
+		if ((dword)g_network_memory_start > (dword)block)
 		{
-			g_4d87c8 = (long)block;
+			g_network_memory_start = (long)block;
 		}
-		if ((dword)g_4d87cc <= end)
+		if ((dword)g_network_memory_end <= end)
 		{
-			g_4d87cc = end;
+			g_network_memory_end = end;
 		}
 	}
-	g_4d87c4 += size;
+	g_network_memory_size += size;
 }
 
 // The connection table is walked with a byte offset kept beside the index, set up under the loop's own test and
@@ -258,71 +256,71 @@ void __stdcall network_memory_initialize(long stage)
 
 	if (stage <= 1)
 	{
-		g_4d87e0 = g_4d87d0 = 15;
-		g_4d87f4 = g_4cf760;
-		g_4d87e4 = 1;
+		g_simulation_view_capacity = g_link_connection_capacity = 15;
+		g_network_heap_size = g_network_configuration.value1720;
+		g_simulation_distribution_available = 1;
 	}
 	else
 	{
-		g_4d87f4 = g_4cf764;
-		g_4d87e0 = g_4d87d0 = 1;
-		g_4d87e4 = 0;
+		g_network_heap_size = g_network_configuration.value1724;
+		g_simulation_view_capacity = g_link_connection_capacity = 1;
+		g_simulation_distribution_available = 0;
 	}
-	size = g_4d87d0 * sizeof(s_link_connection);
-	g_4d87d4 = physical_memory_malloc_fixed(size, PAGE_READWRITE);
-	network_memory_track(g_4d87d4, size);
+	size = g_link_connection_capacity * sizeof(s_link_connection);
+	g_link_connections = physical_memory_malloc_fixed(size, PAGE_READWRITE);
+	network_memory_track(g_link_connections, size);
 	i = 0;
-	if (i < g_4d87d0)
+	if (i < g_link_connection_capacity)
 	{
 		long offset = 0;
-		while (i < g_4d87d0)
+		while (i < g_link_connection_capacity)
 		{
-			new ((s_link_connection *)((byte *)g_4d87d4 + offset)) s_link_connection;
+			new ((s_link_connection *)((byte *)g_link_connections + offset)) s_link_connection;
 			i++;
 			offset += sizeof(s_link_connection);
 		}
 	}
 
-	size = g_4d87d0 * sizeof(c_reliable_stream_storage);
-	g_4d87d8 = physical_memory_malloc_fixed(size, PAGE_READWRITE);
-	network_memory_track(g_4d87d8, size);
-	for (i = 0; i < g_4d87d0; i++)
+	size = g_link_connection_capacity * sizeof(c_reliable_stream_storage);
+	g_network_reliable_streams = physical_memory_malloc_fixed(size, PAGE_READWRITE);
+	network_memory_track(g_network_reliable_streams, size);
+	for (i = 0; i < g_link_connection_capacity; i++)
 	{
-		new ((c_reliable_stream_storage *)g_4d87d8 + i) c_reliable_stream_storage;
+		new ((c_reliable_stream_storage *)g_network_reliable_streams + i) c_reliable_stream_storage;
 	}
 
-	size = g_4d87d0 * sizeof(c_unreliable_stream_storage);
-	g_4d87dc = physical_memory_malloc_fixed(size, PAGE_READWRITE);
-	network_memory_track(g_4d87dc, size);
-	for (i = 0; i < g_4d87d0; i++)
+	size = g_link_connection_capacity * sizeof(c_unreliable_stream_storage);
+	g_network_unreliable_streams = physical_memory_malloc_fixed(size, PAGE_READWRITE);
+	network_memory_track(g_network_unreliable_streams, size);
+	for (i = 0; i < g_link_connection_capacity; i++)
 	{
-		new ((c_unreliable_stream_storage *)g_4d87dc + i) c_unreliable_stream_storage;
+		new ((c_unreliable_stream_storage *)g_network_unreliable_streams + i) c_unreliable_stream_storage;
 	}
 
-	size = sizeof(s_record_pool) + g_4d87e0 * 0xb4 + ((g_4d87e0 + 31) >> 5) * 4;
-	g_4d87ec = (s_flagged *)physical_memory_malloc_fixed(size, PAGE_READWRITE);
-	network_memory_track(g_4d87ec, size);
-	network_data_array_new((s_record_pool *)g_4d87ec, "simulation view", g_4d87e0, 0xb4, g_46875c);
-	((s_record_pool *)g_4d87ec)->valid = 1;
-	record_pool_release_all((s_record_pool *)g_4d87ec);
+	size = sizeof(s_record_pool) + g_simulation_view_capacity * 0xb4 + ((g_simulation_view_capacity + 31) >> 5) * 4;
+	g_simulation_views = (s_flagged *)physical_memory_malloc_fixed(size, PAGE_READWRITE);
+	network_memory_track(g_simulation_views, size);
+	network_data_array_new((s_record_pool *)g_simulation_views, "simulation view", g_simulation_view_capacity, 0xb4, g_memory_noop_allocator);
+	((s_record_pool *)g_simulation_views)->valid = 1;
+	record_pool_release_all((s_record_pool *)g_simulation_views);
 
-	if (g_4d87e4)
+	if (g_simulation_distribution_available)
 	{
-		g_4d87e8 = (s_simulation_distribution_dispatchers *)physical_memory_malloc_fixed(sizeof(s_simulation_distribution_storage), PAGE_READWRITE);
-		network_memory_track(g_4d87e8, sizeof(s_simulation_distribution_storage));
-		new (g_4d87e8) s_simulation_distribution_storage;
+		g_simulation_distribution = (s_simulation_distribution_dispatchers *)physical_memory_malloc_fixed(sizeof(s_simulation_distribution_storage), PAGE_READWRITE);
+		network_memory_track(g_simulation_distribution, sizeof(s_simulation_distribution_storage));
+		new (g_simulation_distribution) s_simulation_distribution_storage;
 
-		size = sizeof(s_record_pool) + g_4d87e0 * 0xad30 + ((g_4d87e0 + 31) >> 5) * 4;
-		g_4d87f0 = (s_flagged *)physical_memory_malloc_fixed(size, PAGE_READWRITE);
-		network_memory_track(g_4d87f0, size);
-		network_data_array_new((s_record_pool *)g_4d87f0, "simulation distributed view", g_4d87e0, 0xad30, g_46875c);
-		((s_record_pool *)g_4d87f0)->valid = 1;
-		record_pool_release_all((s_record_pool *)g_4d87f0);
+		size = sizeof(s_record_pool) + g_simulation_view_capacity * 0xad30 + ((g_simulation_view_capacity + 31) >> 5) * 4;
+		g_simulation_distributed_views = (s_flagged *)physical_memory_malloc_fixed(size, PAGE_READWRITE);
+		network_memory_track(g_simulation_distributed_views, size);
+		network_data_array_new((s_record_pool *)g_simulation_distributed_views, "simulation distributed view", g_simulation_view_capacity, 0xad30, g_memory_noop_allocator);
+		((s_record_pool *)g_simulation_distributed_views)->valid = 1;
+		record_pool_release_all((s_record_pool *)g_simulation_distributed_views);
 	}
 
-	g_4d87fc = physical_memory_malloc_fixed(g_4d87f4, PAGE_READWRITE);
-	network_memory_track(g_4d87fc, g_4d87f4);
-	g_4d87f8 = (s_allocator_globals *)new s_allocator_holder(g_4d87fc, g_4d87f4);
+	g_network_heap_memory = physical_memory_malloc_fixed(g_network_heap_size, PAGE_READWRITE);
+	network_memory_track(g_network_heap_memory, g_network_heap_size);
+	g_network_heap_allocator = (s_allocator_globals *)new s_allocator_holder(g_network_heap_memory, g_network_heap_size);
 
-	network_observer_recreate_connections(&g_528000.observer);
+	network_observer_recreate_connections(&g_network_runtime_objects.observer);
 }

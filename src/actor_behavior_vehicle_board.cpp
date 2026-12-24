@@ -7,7 +7,7 @@
 #include "actor_path_movement.h"
 #include "unit_requests.h"
 
-/* slot type 0x50: boarding a vehicle; handler g_47eeb8 */
+/* slot type 0x50: boarding a vehicle; handler g_actor_behavior_vehicle_board */
 
 struct s_slot_vehicle_board
 {
@@ -73,7 +73,7 @@ void __stdcall actor_behavior_50_update48(long actor_index, s_slot *slot);
 
 inline s_vehicle_board_unit_tag *vehicle_board_unit_tag_get(s_slot_object_view *unit)
 {
-	return (s_vehicle_board_unit_tag *)g_4e3b44[unit->tag_index & 0xffff].bytes;
+	return (s_vehicle_board_unit_tag *)g_tag_instances[unit->tag_index & 0xffff].bytes;
 }
 
 /* the view of a prop's tracking data, or NULL */
@@ -83,7 +83,7 @@ inline s_prop_view_fields *vehicle_board_prop_view_get(long tracking_index)
 
 	if (tracking_index != NONE)
 	{
-		byte *tracking = g_502414->data + (tracking_index & 0xffff) * 0x124;
+		byte *tracking = g_prop_trackings->data + (tracking_index & 0xffff) * 0x124;
 
 		if (tracking)
 			view = (s_prop_view_fields *)(tracking + 0x70);
@@ -156,7 +156,7 @@ PRIVATE __forceinline word actor_behavior_vehicle_board_status(long arg_0, s_slo
 {
 	s_actor_view *actor = actor_get(arg_0);
 	s_slot_vehicle_board *state = (s_slot_vehicle_board *)arg_1;
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 
 	if (actor->prop_index == state->prop_index && state->vehicle_index != NONE)
 	{
@@ -169,7 +169,7 @@ PRIVATE __forceinline word actor_behavior_vehicle_board_status(long arg_0, s_slo
 			s_slot_object_view *target;
 			bool seated;
 
-			result = g_46fbe8;
+			result = g_actor_behavior_result_continue;
 			unit = object_get(actor->unknown018);
 			target = object_get(node->object_index);
 			seated = target->parent_index == state->vehicle_index && target->unknown1fc == state->seat_index;
@@ -195,14 +195,14 @@ PRIVATE __forceinline word actor_behavior_vehicle_board_status(long arg_0, s_slo
 					}
 				}
 				actor_reset_movement_goal(arg_0);
-				result = g_46fbe4;
+				result = g_actor_behavior_result_none;
 			}
 			else if (unit->parent_index == state->vehicle_index && unit->unknown1fc == state->vehicle_seat_index)
 			{
 				if (state->boarding)
 				{
 					if (!seated && state->requested)
-						result = g_46fbe4;
+						result = g_actor_behavior_result_none;
 				}
 				else
 				{
@@ -216,13 +216,13 @@ PRIVATE __forceinline word actor_behavior_vehicle_board_status(long arg_0, s_slo
 					}
 					else
 					{
-						result = g_46fbe4;
+						result = g_actor_behavior_result_none;
 					}
 				}
 			}
 			else
 			{
-				result = g_46fbe4;
+				result = g_actor_behavior_result_none;
 			}
 		}
 	}
@@ -236,10 +236,10 @@ short __stdcall actor_behavior_vehicle_board_evaluate(long actor_index, s_slot *
 	return (short)actor_behavior_vehicle_board_status(actor_index, slot, active);
 }
 
-long g_46fbd8 = 0x1ff0;
+long g_actor_behavior_vehicle_board_mask = 0x1ff0;
 
 // retail sets mask at start-up (0x377de0) from the constant at 0x46fbd8
-s_slot_handler_2 g_47eeb8 =
+s_slot_handler_2 g_actor_behavior_vehicle_board =
 {
 	{
 		0x50, 2, 0, -2, 0,
@@ -248,7 +248,7 @@ s_slot_handler_2 g_47eeb8 =
 	},
 	(t_slot_proc)actor_behavior_vehicle_board_move, 0, actor_behavior_50_update48
 };
-static c_slot_mask_initializer initialize_mask_47eeb8(g_47eeb8.head.mask, g_46fbd8);
+static c_slot_mask_initializer initialize_mask_47eeb8(g_actor_behavior_vehicle_board.head.mask, g_actor_behavior_vehicle_board_mask);
 
 long character_movement_settings_get(long index);
 short vehicle_choose_boarding_seat(long actor_index, long object_index, short seat_index, bool vertical);

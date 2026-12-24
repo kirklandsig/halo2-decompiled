@@ -14,14 +14,14 @@
 
 bool signature_calculate_end(XCALCSIG_SIGNATURE *signature);
 
-extern HANDLE g_470024;
+extern HANDLE g_content_signature_handle;
 
 /* the preferences data that the signature covers */
 #define PREFERENCES_DATA(preferences) (&(preferences)->version)
 #define k_preferences_data_size (sizeof(s_global_preferences) - sizeof(XCALCSIG_SIGNATURE))
 #define k_preferences_version 8
 
-char const *g_4687ec = "z:\\preferences.dat";
+char const *g_global_preferences_path = "z:\\preferences.dat";
 
 s_global_preferences_globals global_preferences_globals;
 
@@ -58,9 +58,9 @@ long __stdcall global_preferences_get_game_variant(byte *buffer)
 		word name[0x100];
 		memset(&defaults.value, 0, sizeof(defaults.value));
 		name[0] = 0;
-		if (g_4e034c && g_4e034c->index != NONE)
+		if (g_globals_tag && g_globals_tag->index != NONE)
 		{
-			s_preferences_name_table *table = (s_preferences_name_table *)g_4e3b44[g_4e034c->index & 0xffff].bytes;
+			s_preferences_name_table *table = (s_preferences_name_table *)g_tag_instances[g_globals_tag->index & 0xffff].bytes;
 			if (table->entries->string_index != NONE)
 				localized_text_copy(table->entries->string_index, 0xe000780, name);
 		}
@@ -218,9 +218,9 @@ void global_preferences_write_if_changed(void)
 
 			memcpy(PREFERENCES_DATA(&global_preferences_globals.saved), PREFERENCES_DATA(&global_preferences_globals.current), k_preferences_data_size);
 			signed_data = false;
-			g_470024 = XCalculateSignatureBegin(XCALCSIG_FLAG_NON_ROAMABLE);
-			if (g_470024 != INVALID_HANDLE_VALUE &&
-				XCalculateSignatureUpdate(g_470024, (BYTE const *)PREFERENCES_DATA(&global_preferences_globals.saved), k_preferences_data_size) == ERROR_SUCCESS)
+			g_content_signature_handle = XCalculateSignatureBegin(XCALCSIG_FLAG_NON_ROAMABLE);
+			if (g_content_signature_handle != INVALID_HANDLE_VALUE &&
+				XCalculateSignatureUpdate(g_content_signature_handle, (BYTE const *)PREFERENCES_DATA(&global_preferences_globals.saved), k_preferences_data_size) == ERROR_SUCCESS)
 			{
 				signed_data = signature_calculate_end(&signature);
 			}
@@ -277,7 +277,7 @@ void global_preferences_initialize(void)
 	if (!global_preferences_globals.initialized)
 	{
 		global_preferences_globals.initialized = true;
-		async_open_queue_task(g_4687ec, 3, 3, 4, 8, 6, &global_preferences_globals.file, &global_preferences_globals.done);
+		async_open_queue_task(g_global_preferences_path, 3, 3, 4, 8, 6, &global_preferences_globals.file, &global_preferences_globals.done);
 		async_wait_until_done(&global_preferences_globals.done, false);
 		if (global_preferences_globals.file.handle != INVALID_HANDLE_VALUE)
 		{
@@ -290,9 +290,9 @@ void global_preferences_initialize(void)
 			async_wait_until_done(&global_preferences_globals.done, false);
 
 			bool signed_data = false;
-			g_470024 = XCalculateSignatureBegin(XCALCSIG_FLAG_NON_ROAMABLE);
-			if (g_470024 != INVALID_HANDLE_VALUE &&
-				XCalculateSignatureUpdate(g_470024, (BYTE const *)PREFERENCES_DATA(&preferences), k_preferences_data_size) == ERROR_SUCCESS)
+			g_content_signature_handle = XCalculateSignatureBegin(XCALCSIG_FLAG_NON_ROAMABLE);
+			if (g_content_signature_handle != INVALID_HANDLE_VALUE &&
+				XCalculateSignatureUpdate(g_content_signature_handle, (BYTE const *)PREFERENCES_DATA(&preferences), k_preferences_data_size) == ERROR_SUCCESS)
 			{
 				signed_data = signature_calculate_end(&signature);
 			}

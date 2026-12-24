@@ -87,10 +87,14 @@ typedef char assert_unit_animation_control_blend[(offsetof(s_unit_animation_cont
 typedef char assert_unit_animation_control_channels[(offsetof(s_unit_animation_control, channels) == 0x9c) ? 1 : -1];
 typedef char assert_unit_animation_control_size[(sizeof(s_unit_animation_control) == 0xfc) ? 1 : -1];
 
-#define ANIMATED_UNIT_GET(index) (((s_animated_unit_header *)g_4e0300->data)[(index) & 0xffff].unit)
+// Read the unit pointer from the indexed object header.
+#define ANIMATED_UNIT_GET(index) (((s_animated_unit_header *)g_object_headers->data)[(index) & 0xffff].unit)
+// The unit stores the offset of its animation state.
 #define UNIT_ANIMATION_STATE(unit) ((s_animation_state *)((byte *)(unit) + (unit)->animation_state_offset))
+// Locate the control block at its offset within the unit.
 #define UNIT_ANIMATION_CONTROL(unit) ((s_unit_animation_control *)((byte *)(unit) + (unit)->control_offset))
-#define ANIMATION_GRAPH_OF(index) ((s_graph_tag *)g_4e3b44[(index) & 0xffff].bytes)
+// Read the selected tag as an animation graph.
+#define ANIMATION_GRAPH_OF(index) ((s_graph_tag *)g_tag_instances[(index) & 0xffff].bytes)
 
 void unit_animation_channel_blend_set_by_name(long unit_index, long name, real weight, real seconds);
 

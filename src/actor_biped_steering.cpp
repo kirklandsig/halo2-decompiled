@@ -150,7 +150,7 @@ bool actor_has_uninterruptible_animation(long actor_index);
 bool ai_dialogue_request_actor_line(short type, long actor_index, s_ai_event_payload const *data, long target_index, long unknown);
 void actor_request_jump(long actor_index);
 union vector2f;
-extern vector2f *g_468778;
+extern vector2f *g_real_math_unit_i2d;
 
 /* a jump that is pending for the actor (from its 0x464) */
 struct s_actor_path_jump
@@ -434,7 +434,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 	short override_axis = *(short *)actor->orders.unknown454;
 	short axis = actor->control.movement.direction.unknown5d6;
 	vector3f facing = actor->input.unknown290;
-	vector3f throttle = *g_4687a4;
+	vector3f throttle = *g_real_math_zero_vector3d;
 	real scale = 1.0f;
 	real threshold = 0.8660254f;
 	bool last = false;
@@ -574,7 +574,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 			{
 				bool armed = false;
 				long weapon_index = unit_inventory_weapon_index(actor->identity.unit.unit_index,
-					*((signed char const *)((s_object_header_view *)g_4e0300->data)[actor->identity.unit.unit_index & 0xffff].object + 0x212));
+					*((signed char const *)((s_object_header_view *)g_object_headers->data)[actor->identity.unit.unit_index & 0xffff].object + 0x212));
 				if (weapon_index != NONE)
 				{
 					byte const *element = (byte const *)actor_get_character_retreat_settings(actor_index);
@@ -615,7 +615,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 	{
 		actor->control.animation.flags.unknown6d1 = true;
 		actor->control.movement.state.unknown5d0 = false;
-		actor->control.leap.unknown620 = (short)real_to_long(g_510c54->field_2_3 * 2.0f);
+		actor->control.leap.unknown620 = (short)real_to_long(g_game_time_globals->field_2_3 * 2.0f);
 
 		bool play = true;
 		bool valid = true;
@@ -708,7 +708,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 					angle = -angle;
 				else if (half > 1)
 					actor->control.weave.unknown6fa = 0;
-				vector3d_rotate_about_axis(&turned, g_4687b0, (real)sin(angle), (real)cos(angle));
+				vector3d_rotate_about_axis(&turned, g_real_math_up3d, (real)sin(angle), (real)cos(angle));
 
 				vector3f direction;
 				path_node_vector_from_world(actor->input.unknown27c.point.output_index, &turned, &direction);
@@ -922,7 +922,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 			actor_update_path_location(actor_index);
 			*facing_out = v;
 			*type_out = 0;
-			*movement_out = *g_4687a4;
+			*movement_out = *g_real_math_zero_vector3d;
 			actor->control.animation.flags.unknown6d2 = true;
 			actor->control.animation.flags.unknown6d1 = false;
 			if (actor->input.unknown27c.unknown10 == entry->node_index)
@@ -954,7 +954,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 			if (entry->type == 6)
 			{
 				if (path_align_animation_starts(actor_index, 0x11000555, 0x5000049, 0x6000086, 0x800001e,
-					&point, g_4687a8, &target, NULL, NULL, NULL))
+					&point, g_real_math_forward3d, &target, NULL, NULL, NULL))
 				{
 					target.x = point.x;
 					target.y = point.y;
@@ -967,11 +967,11 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 			moved = actor_try_jump_to_point(actor_index, surface ? surface->types : NULL, &target, !crossing);
 			if (moved)
 			{
-				*movement_out = *g_4687a8;
+				*movement_out = *g_real_math_forward3d;
 			}
 			else if (crossing)
 			{
-				*movement_out = *g_4687a4;
+				*movement_out = *g_real_math_zero_vector3d;
 				actor->control.movement.state.unknown5d0 = false;
 			}
 			else
@@ -987,7 +987,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 				actor_update_path_location(actor_index);
 				*facing_out = v;
 				*type_out = 0;
-				*movement_out = *g_4687a4;
+				*movement_out = *g_real_math_zero_vector3d;
 				actor->control.animation.flags.unknown6d2 = true;
 				actor->control.animation.flags.unknown6d1 = false;
 				*reached = false;
@@ -1038,7 +1038,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 				vector3f vector;
 				if (!path_node_vector_from_world(entry->point.output_index, normal, &vector))
 					vector = *normal;
-				actor->control.leap.landing.unknown634 = g_510c54->game_time + g_510c54->field_2_3 * 4;
+				actor->control.leap.landing.unknown634 = g_game_time_globals->game_time + g_game_time_globals->field_2_3 * 4;
 				actor->control.leap.landing.unknown638 = entry->point;
 				actor->control.leap.landing.unknown648 = vector;
 			}
@@ -1076,7 +1076,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 						if (dot3f(&v, &actor->input.unknown290) > 0.99f)
 						{
 							short shift = 1;
-							s_object_definition const *definition = (s_object_definition const *)g_4e3b44[object->tag_index & 0xffff].bytes;
+							s_object_definition const *definition = (s_object_definition const *)g_tag_instances[object->tag_index & 0xffff].bytes;
 							if (definition->ai_properties.count > 0)
 							{
 								s_object_ai_properties const *properties = (s_object_ai_properties const *)definition->ai_properties.address;
@@ -1103,7 +1103,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 						{
 							*facing_out = v;
 							*type_out = 0;
-							*movement_out = *g_4687a4;
+							*movement_out = *g_real_math_zero_vector3d;
 							actor->control.animation.flags.unknown6d2 = true;
 							actor->control.animation.flags.unknown6d1 = false;
 							actor->control.movement.state.unknown5d0 = false;
@@ -1136,12 +1136,12 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 	/* a jump toward the last point now and then */
 	if (actor->control.movement.state.unknown5d0 && last && actor->control.target.object_index == NONE && !actor->orders.jump.pending &&
 		block && TEST_FIELD_BIT(block->flags & 8) && actor->state.unknown086 >= 3 && distance > 2.0f &&
-		g_510c54->game_time - actor->output.unknown7f8 > g_510c54->field_2_3 * 3)
+		g_game_time_globals->game_time - actor->output.unknown7f8 > g_game_time_globals->field_2_3 * 3)
 	{
 		point3f target;
 		vector3f_add(input, (vector3f const *)&actor->input.position, (vector3f *)&target);
 		actor_try_jump_to_point(actor_index, NULL, &target, false);
-		actor->output.unknown7f8 = g_510c54->game_time;
+		actor->output.unknown7f8 = g_game_time_globals->game_time;
 	}
 
 	/* the pending jump */
@@ -1167,7 +1167,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 			{
 				request.direction = *(point2f *)&actor->input.unknown290;
 				if (normalize2d(&request.direction) == 0.0f)
-					request.direction = *(point2f const *)g_468778;
+					request.direction = *(point2f const *)g_real_math_unit_i2d;
 			}
 			if (unit_request_dispatch(actor->identity.unit.unit_index, (s_unit_request *)&request))
 			{

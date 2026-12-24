@@ -47,9 +47,9 @@ public:
 };
 
 // the labels that open and close a saved stream
-static char const *g_461e14 = "Ii";
-extern char const g_411e1c[] = "Fd";
-char const *g_461e18 = g_411e1c;
+static char const *g_havok_timing_stream_open_label = "Ii";
+extern char const g_havok_timing_end_label[] = "Fd";
+char const *g_havok_timing_stream_close_label = g_havok_timing_end_label;
 
 class c_havok_timing_recorder : public c_havok_timing_label_store
 {
@@ -67,8 +67,8 @@ public:
 // @retail 0x2d8ab0
 void c_havok_timing_recorder::havok_timing_save_marks()
 {
-	char *end = g_480154;
-	char *mark = g_480150;
+	char *end = g_havok_timing_buffer_cursor;
+	char *mark = g_havok_timing_buffer_start;
 	while (mark < end)
 	{
 		if ((bytes.capacity_and_flags & 0x7fffffff) - bytes.size < 0x400)
@@ -112,8 +112,8 @@ void c_havok_timing_recorder::havok_timing_save_marks()
 			return;
 		}
 	}
-	havok_timing_keep_label(g_461e18, 0);
-	havok_timing_keep_label(g_461e14, 0);
+	havok_timing_keep_label(g_havok_timing_stream_close_label, 0);
+	havok_timing_keep_label(g_havok_timing_stream_open_label, 0);
 	havok_timing_keep_label(field_20, 0);
 	havok_timing_keep_label(field_24, 0);
 	long room = (bytes.capacity_and_flags & 0x7fffffff) - bytes.size;
@@ -121,17 +121,17 @@ void c_havok_timing_recorder::havok_timing_save_marks()
 	{
 		return;
 	}
-	long length = g_480154 - g_480150;
+	long length = g_havok_timing_buffer_cursor - g_havok_timing_buffer_start;
 	if (room < length + (long)sizeof(s_havok_timing_stream_header) + 4)
 	{
 		return;
 	}
 	s_havok_timing_stream_header *header = (s_havok_timing_stream_header *)havok_timing_stream_append_space(bytes, length);
-	header->label = g_461e14;
+	header->label = g_havok_timing_stream_open_label;
 	header->field_20 = field_20;
 	header->field_24 = field_24;
 	header->field_18 = field_18;
 	header->field_1c = field_1c;
-	havok_memory_copy_bytes(header + 1, g_480150, length);
-	*(char const **)((char *)(header + 1) + length) = g_461e18;
+	havok_memory_copy_bytes(header + 1, g_havok_timing_buffer_start, length);
+	*(char const **)((char *)(header + 1) + length) = g_havok_timing_stream_close_label;
 }

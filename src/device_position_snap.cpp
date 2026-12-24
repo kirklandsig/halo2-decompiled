@@ -31,7 +31,7 @@ void device_snap_position(long device_index, real value)
 {
 	if (device_index != NONE)
 	{
-		s_device_position_view *device = ((s_device_position_header *)g_4e0300->data)[device_index & 0xffff].device;
+		s_device_position_view *device = ((s_device_position_header *)g_object_headers->data)[device_index & 0xffff].device;
 		if (device->power_group_index != NONE)
 			device_group_snap_value(device->power_group_index, value);
 		device->flags |= 0x80;

@@ -4,7 +4,7 @@ Retail `0xe6830` is a 137-byte function that updates active unit requests.
 The existing callers declare it as `bool __stdcall unit_action_advance_active_requests(long)`.
 This note describes retail behavior; it does not establish a compiler match.
 
-The function reads the object-header array through `g_4e0300`, indexes its
+The function reads the object-header array through `g_object_headers`, indexes its
 12-byte entries with the low 16 bits of the argument, and takes the object
 pointer at entry offset 8. It does not check the argument's high 16 bits.
 The signed 16-bit displacement at object offset `0x346` locates a block whose
@@ -12,7 +12,7 @@ two active-request words start at offset 4. The block address is captured
 before iteration.
 
 For each type from 0 through 59, the function tests the corresponding active
-bit. If set, it loads the definition from `g_4677c8[type]`, then the update
+bit. If set, it loads the definition from `g_unit_request_definition_table[type]`, then the update
 callback at definition offset 4. A null callback leaves the bit unchanged.
 Otherwise the callback receives the original argument and the type.
 

@@ -10,9 +10,9 @@
 #include <string.h>
 #include <xtl.h>
 
-D3DResource *g_509444;
+D3DResource *g_decal_vertex_buffer;
 
-/* a decal (g_4ea950, 0x40 bytes) */
+/* a decal (g_decals, 0x40 bytes) */
 struct s_decal_datum
 {
 	short salt;
@@ -50,7 +50,7 @@ struct s_decal_datum
 	long next_in_group_index;
 };
 
-/* the decal cells in the game state (g_4ea94c, 0x3c2c bytes) */
+/* the decal cells in the game state (g_decal_globals, 0x3c2c bytes) */
 struct s_decal_globals
 {
 	long cells[7][512];
@@ -60,7 +60,7 @@ struct s_decal_globals
 	byte unknown380c[0x3c2c - 0x380c];
 };
 
-s_decal_globals *g_4ea94c;
+s_decal_globals *g_decal_globals;
 
 /* the first decal of each decal definition (game_state_module_callbacks.cpp) */
 
@@ -73,7 +73,7 @@ void decals_clear_kept_marks(bool permanent);
 void decal_unlink_and_release(long decal_index);
 
 struct s_bsp3d;
-extern s_bsp3d *g_4e033c;
+extern s_bsp3d *g_structure_bsp3d;
 long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
 
 struct s_decal_structure_leaf
@@ -88,20 +88,20 @@ struct s_decal_structure_bsp
 	s_decal_structure_leaf *leaves;
 };
 
-#define DECAL(index) ((s_decal_datum *)g_4ea950->data + ((index) & 0xffff))
+#define DECAL(index) ((s_decal_datum *)g_decals->data + ((index) & 0xffff))
 
 // Allocates the decal records and the decal lists of the game state, and sets up the vertex cache.
 // @retail 0x17d220
 void decals_allocate_pool(void)
 {
-	g_4ea950 = data_new_inlined("decals", 0x400, sizeof(s_decal_datum), 0, g_510c2c);
+	g_decals = data_new_inlined("decals", 0x400, sizeof(s_decal_datum), 0, g_game_state_allocator);
 
 	long size = sizeof(s_decal_globals);
 	byte *base = game_state_globals.base_address + game_state_globals.cpu_allocation_size;
 
 	game_state_globals.cpu_allocation_size += sizeof(s_decal_globals);
 	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, 4);
-	g_4ea94c = (s_decal_globals *)base;
+	g_decal_globals = (s_decal_globals *)base;
 	decal_vertex_cache_initialize();
 }
 
@@ -109,20 +109,20 @@ void decals_allocate_pool(void)
 // @retail 0x17d2a0
 void decals_free_vertex_memory(void)
 {
-	g_4ea950 = 0;
-	if (g_509444)
+	g_decals = 0;
+	if (g_decal_vertex_buffer)
 	{
-		D3DResource_Release(g_509444);
-		g_509444 = 0;
+		D3DResource_Release(g_decal_vertex_buffer);
+		g_decal_vertex_buffer = 0;
 	}
-	g_509448->allocator->deallocate(g_509448);
+	g_decal_vertex_cache->allocator->deallocate(g_decal_vertex_cache);
 }
 
 // @retail 0x17d2e0
 void decals_initialize_for_new_map(void)
 {
-	s_decal_globals *globals = g_4ea94c;
-	s_record_pool *decals = g_4ea950;
+	s_decal_globals *globals = g_decal_globals;
+	s_record_pool *decals = g_decals;
 
 	memset(globals, 0, sizeof(*globals));
 	memset(globals->cells, 0xff, sizeof(globals->cells));
@@ -138,14 +138,14 @@ void decals_initialize_for_new_map(void)
 void decals_end_map(void)
 {
 	decals_clear_kept_marks(true);
-	physical_memory_flush((s_physical_object *)g_509448);
-	g_4ea950->valid = false;
+	physical_memory_flush((s_physical_object *)g_decal_vertex_cache);
+	g_decals->valid = false;
 }
 
 // @retail 0x17ce00
 void decal_link(short cell_y, short cell_x, long decal_index)
 {
-	long *cell = &g_4ea94c->cells[0][(cell_x << 9) + cell_y];
+	long *cell = &g_decal_globals->cells[0][(cell_x << 9) + cell_y];
 	long next_index = *cell;
 	s_decal_datum *decal = DECAL(decal_index);
 
@@ -163,7 +163,7 @@ void decal_link(short cell_y, short cell_x, long decal_index)
 // @retail 0x17d100
 long __stdcall decal_copy_to_cluster(long cell_y, long source_index)
 {
-	long decal_index = record_pool_allocate(g_4ea950);
+	long decal_index = record_pool_allocate(g_decals);
 
 	if (decal_index != NONE)
 	{
@@ -176,9 +176,9 @@ long __stdcall decal_copy_to_cluster(long cell_y, long source_index)
 		decal->first_index = source_index;
 		decal->next_in_group_index = NONE;
 		if (source->flag1)
-			g_4ea94c->permanent_count++;
+			g_decal_globals->permanent_count++;
 		if (source->flag0)
-			g_4ea94c->fading_count++;
+			g_decal_globals->fading_count++;
 		decal_link((short)cell_y, source->cell_x, decal_index);
 	}
 	return decal_index;
@@ -187,25 +187,25 @@ long __stdcall decal_copy_to_cluster(long cell_y, long source_index)
 // @retail 0x17d350
 void decals_update_locations(void)
 {
-	if (g_4ea950->valid)
+	if (g_decals->valid)
 	{
-		long decal_index = g_4ea94c->unassigned_index;
+		long decal_index = g_decal_globals->unassigned_index;
 
 		while (decal_index != NONE)
 		{
 			s_decal_datum *decal = DECAL(decal_index);
 			long next_index = decal->next_index;
 
-			if (g_4686c4 != NONE)
+			if (g_scenario_loaded_structure != NONE)
 			{
-				long leaf_index = bsp3d_find_leaf(g_4e033c, 0, &decal->position);
+				long leaf_index = bsp3d_find_leaf(g_structure_bsp3d, 0, &decal->position);
 
 				if (leaf_index != NONE)
 				{
 					s_location cluster_location;
 					cluster_location.leaf_index = leaf_index;
 					volatile short &cluster_index = cluster_location.cluster_index;
-					short cluster_value = ((s_decal_structure_bsp *)g_4e0348)->leaves[leaf_index].cluster_index;
+					short cluster_value = ((s_decal_structure_bsp *)g_loaded_level_section)->leaves[leaf_index].cluster_index;
 					cluster_index = cluster_value;
 
 					if (cluster_value != NONE)
@@ -215,7 +215,7 @@ void decals_update_locations(void)
 						if (decal->previous_index != NONE)
 							DECAL(decal->previous_index)->next_index = decal->next_index;
 						else
-							g_4ea94c->unassigned_index = decal->next_index;
+							g_decal_globals->unassigned_index = decal->next_index;
 						decal_link(cluster_index, decal->cell_x, decal_index);
 					}
 				}
@@ -231,9 +231,9 @@ void decals_leave_structure_bsp(void)
 {
 	decals_clear_structure_clusters();
 
-	if (g_4ea950->valid)
+	if (g_decals->valid)
 	{
-		s_decal_globals *globals = g_4ea94c;
+		s_decal_globals *globals = g_decal_globals;
 
 		for (long cell_y = 0; cell_y < 512; cell_y++)
 		{
@@ -244,7 +244,7 @@ void decals_leave_structure_bsp(void)
 
 				while (decal_index != NONE)
 				{
-					s_decal_datum *decal = (s_decal_datum *)g_4ea950->data + (decal_index & 0xffff);
+					s_decal_datum *decal = (s_decal_datum *)g_decals->data + (decal_index & 0xffff);
 					long next_index = decal->next_index;
 
 					decal->cell_y = NONE;
@@ -252,7 +252,7 @@ void decals_leave_structure_bsp(void)
 					{
 						decal->next_index = globals->unassigned_index;
 						if (globals->unassigned_index != NONE)
-							((s_decal_datum *)g_4ea950->data + (globals->unassigned_index & 0xffff))->previous_index = decal_index;
+							((s_decal_datum *)g_decals->data + (globals->unassigned_index & 0xffff))->previous_index = decal_index;
 						globals->unassigned_index = first_index;
 						globals->cells[cell_x][cell_y] = NONE;
 					}
@@ -286,11 +286,11 @@ PRIVATE __forceinline long record_pool_find_used_index(s_record_pool *data, long
 // @retail 0x17d5f0
 void decals_clear_kept_marks(bool permanent)
 {
-	s_record_pool *decals = g_4ea950;
+	s_record_pool *decals = g_decals;
 
 	if (decals->valid)
 	{
-		s_decal_globals *globals = g_4ea94c;
+		s_decal_globals *globals = g_decal_globals;
 		long index = NONE;
 		s_decal_datum *decal;
 
@@ -343,8 +343,8 @@ PRIVATE __forceinline s_decal_datum *decal_iterator_next(s_record_pool_iterator 
 bool decals_reduce_kept_count(void)
 {
 	s_record_pool_iterator iterator;
-	iterator.data = g_4ea950;
-	s_decal_globals *globals = g_4ea94c;
+	iterator.data = g_decals;
+	s_decal_globals *globals = g_decal_globals;
 	iterator.index = NONE;
 	short attempts = 0;
 
@@ -355,7 +355,7 @@ bool decals_reduce_kept_count(void)
 		s_decal_datum *decal = decal_iterator_next(&iterator);
 		if (!(!decal))
 		{} else {
-			iterator.data = g_4ea950;
+			iterator.data = g_decals;
 			iterator.index = NONE;
 			attempts++;
 			if (attempts >= 100)
@@ -365,7 +365,7 @@ bool decals_reduce_kept_count(void)
 
 		if (decal->first_index == iterator.datum_index && !decal->flag1 && decal->flag0)
 		{
-			long chance = random_next(&g_4e7408->seed) * 100;
+			long chance = random_next(&g_random_seeds->seed) * 100;
 
 			if (chance < 41 * 0xffff || decal->cell_y == NONE)
 			{
@@ -392,7 +392,7 @@ bool decals_reduce_kept_count(void)
 // @retail 0x17cfa0
 long decal_create(long definition_index, long first_index, short cluster_index, short decal_type, bool permanent)
 {
-	s_record_pool *decals = g_4ea950;
+	s_record_pool *decals = g_decals;
 	long decal_index = record_pool_allocate(decals);
 
 	if (decal_index != NONE)
@@ -409,30 +409,30 @@ long decal_create(long definition_index, long first_index, short cluster_index, 
 			if (DECAL(first_index)->flag0)
 			{
 				decal->flag0 = true;
-				g_4ea94c->fading_count++;
+				g_decal_globals->fading_count++;
 			}
 			else
 			{
 				decal->flag0 = false;
 			}
-			globals = g_4ea94c;
+			globals = g_decal_globals;
 		}
 		else
 		{
-			globals = g_4ea94c;
+			globals = g_decal_globals;
 			decal->first_index = decal_index;
 			first = true;
 		}
 		decal->next_in_group_index = NONE;
 		s_decal_datum *head = DECAL(decal_index);
 		if (head->first_index == decal_index)
-			g_4c8798[head->definition_index & 0xffff] = decal_index;
+			g_handles_storage.handles[head->definition_index & 0xffff] = decal_index;
 		if (permanent)
 		{
 			decal->flags = 2;
 			globals->permanent_count++;
 		}
-		else if ((long)(random_next(&g_4e7408->seed) * 100) < 10 * 0xffff && first)
+		else if ((long)(random_next(&g_random_seeds->seed) * 100) < 10 * 0xffff && first)
 		{
 			decal->flags = 1;
 			globals->fading_count++;
@@ -453,7 +453,7 @@ long decal_create(long definition_index, long first_index, short cluster_index, 
 		long index = definition_index & 0xffff;
 
 		if ((index < 0 ? 0 : (index > 0x3ff ? 0x3ff : index)) == index)
-			g_4c8798[index] = NONE;
+			g_handles_storage.handles[index] = NONE;
 	}
 	return decal_index;
 }
@@ -463,7 +463,7 @@ long decal_create(long definition_index, long first_index, short cluster_index, 
 bool decal_update_lifetime(long decal_index)
 {
 	s_decal_datum *decal = DECAL(decal_index);
-	real age = (real)(g_510c54->game_time - decal->creation_time) * g_510c54->rate;
+	real age = (real)(g_game_time_globals->game_time - decal->creation_time) * g_game_time_globals->rate;
 	bool result = false;
 
 	decal->alpha = 0xff;
@@ -474,7 +474,7 @@ bool decal_update_lifetime(long decal_index)
 			if (decal->flag0)
 			{
 				decal->flag0 = false;
-				g_4ea94c->fading_count--;
+				g_decal_globals->fading_count--;
 				for (long index = decal->next_in_group_index; index != NONE; )
 				{
 					s_decal_datum *member = DECAL(index);
@@ -482,12 +482,12 @@ bool decal_update_lifetime(long decal_index)
 					if (member->flag0)
 					{
 						member->flag0 = false;
-						g_4ea94c->fading_count--;
+						g_decal_globals->fading_count--;
 					}
 					index = member->next_in_group_index;
 				}
 			}
-			((s_physical_object *)g_509448)->block_delete(decal->definition_index);
+			((s_physical_object *)g_decal_vertex_cache)->block_delete(decal->definition_index);
 			result = true;
 		}
 		else if (decal->lifetime > 0.0f && decal->fade_time > 0.0f)
@@ -535,7 +535,7 @@ void decal_group_update_fade(long decal_index)
 void decals_frame_update(void)
 {
 	s_record_pool_iterator iterator;
-	iterator.data = g_4ea950;
+	iterator.data = g_decals;
 	if (iterator.data->valid)
 	{
 		decal_vertex_cache_new_frame();
@@ -551,7 +551,7 @@ void decals_delete_all_temporary(void)
 {
 	decals_clear_kept_marks(false);
 
-	s_physical_object *manager = (s_physical_object *)g_509448;
+	s_physical_object *manager = (s_physical_object *)g_decal_vertex_cache;
 
 	if (manager->time == 0x7fffffff)
 		physical_memory_reset_time(manager);
@@ -560,7 +560,7 @@ void decals_delete_all_temporary(void)
 	for (long i = 0; i < 8; i++)
 		manager->limits[i] = 0x7fffffff;
 
-	s_record_pool *decals = g_4ea950;
+	s_record_pool *decals = g_decals;
 	long index = NONE;
 
 	for (;;)
@@ -574,7 +574,7 @@ void decals_delete_all_temporary(void)
 		long datum_index = (decal->salt << 16) | next_index;
 		index = next_index;
 		if (decal->first_index == datum_index && !decal->flag1)
-			((s_physical_object *)g_509448)->block_delete(decal->definition_index);
+			((s_physical_object *)g_decal_vertex_cache)->block_delete(decal->definition_index);
 	}
 }
 
@@ -582,7 +582,7 @@ void decals_delete_all_temporary(void)
 // @retail 0x17d710
 void decals_delete_permanent_in_cluster(short cluster_index)
 {
-	if (g_4ea950->valid)
+	if (g_decals->valid)
 	{
 		for (short i = 0; i < 7; i++)
 		{
@@ -592,11 +592,11 @@ void decals_delete_permanent_in_cluster(short cluster_index)
 			{
 				if (i != 0)
 					continue;
-				decal_index = g_4ea94c->unassigned_index;
+				decal_index = g_decal_globals->unassigned_index;
 			}
 			else
 			{
-				decal_index = g_4ea94c->cells[i][cluster_index];
+				decal_index = g_decal_globals->cells[i][cluster_index];
 			}
 			while (decal_index != NONE)
 			{
@@ -606,7 +606,7 @@ void decals_delete_permanent_in_cluster(short cluster_index)
 				if (decal->flag1 && decal->first_index == decal_index)
 				{
 					decal->flag1 = false;
-					g_4ea94c->permanent_count--;
+					g_decal_globals->permanent_count--;
 					for (long index = decal->next_in_group_index; index != NONE; )
 					{
 						s_decal_datum *member = DECAL(index);
@@ -614,11 +614,11 @@ void decals_delete_permanent_in_cluster(short cluster_index)
 						if (member->flag1)
 						{
 							member->flag1 = false;
-							g_4ea94c->permanent_count--;
+							g_decal_globals->permanent_count--;
 						}
 						index = member->next_in_group_index;
 					}
-					((s_physical_object *)g_509448)->block_delete(decal->definition_index);
+					((s_physical_object *)g_decal_vertex_cache)->block_delete(decal->definition_index);
 				}
 				decal_index = next_index;
 			}
@@ -652,8 +652,8 @@ void decal_unlink_and_release(long decal_index)
 	if (decal->previous_index != NONE)
 		DECAL(decal->previous_index)->next_index = decal->next_index;
 	else if (decal->cell_y == NONE)
-		g_4ea94c->unassigned_index = decal->next_index;
+		g_decal_globals->unassigned_index = decal->next_index;
 	else
-		g_4ea94c->cells[0][(decal->cell_x << 9) + decal->cell_y] = decal->next_index;
-	record_pool_release(g_4ea950, decal_index);
+		g_decal_globals->cells[0][(decal->cell_x << 9) + decal->cell_y] = decal->next_index;
+	record_pool_release(g_decals, decal_index);
 }

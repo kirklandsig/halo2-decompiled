@@ -54,15 +54,15 @@ struct s_surface_object_header { short salt; byte flags, inactive; long unknown4
 
 static inline s_surface_record *surface_record(long index)
 {
-	return (s_surface_record *)(g_4e0338->data + (index & 0xffff) * 0x1258);
+	return (s_surface_record *)(g_cloths->data + (index & 0xffff) * 0x1258);
 }
 static inline s_surface_definition *surface_definition(s_surface_record *record)
 {
-	return (s_surface_definition *)g_4e3b44[record->tag_index & 0xffff].bytes;
+	return (s_surface_definition *)g_tag_instances[record->tag_index & 0xffff].bytes;
 }
 static inline s_surface_object_header *surface_object_header(long index)
 {
-	return (s_surface_object_header *)(g_4e0300->data + (index & 0xffff) * 12);
+	return (s_surface_object_header *)(g_object_headers->data + (index & 0xffff) * 12);
 }
 
 static inline real surface_normalize_horizontal(vector3f *v)
@@ -83,11 +83,11 @@ real vector3f_normalize_get_length(vector3f *);
 long camera_get_view_type(long);
 long player_get_index(long local_player_index);
 void object_widget_delete(long, long);
-extern dword g_4ba034;
-long g_55e710;
-bool g_55e714;
-real g_55ecd0;
-vector3f g_55ecd4;
+extern dword g_render_frame_number;
+long g_cloth_wind_last_frame;
+bool g_cloth_wind_direction_initialized;
+real g_cloth_wind_strength;
+vector3f g_cloth_wind_direction;
 
 bool cloth_choose_attachments(long);
 bool cloth_place_on_object(long, long);
@@ -103,7 +103,7 @@ void cloth_delete_if_owner_dead(long);
 // @retail 0x1168a0
 void __stdcall cloths_update(real elapsed)
 {
-	long index = data_datum_index(g_4e0338, record_pool_get_next_used_index(g_4e0338, 0));
+	long index = data_datum_index(g_cloths, record_pool_get_next_used_index(g_cloths, 0));
 	while (index != NONE)
 	{
 		long slot = index & 0xffff;
@@ -114,7 +114,7 @@ void __stdcall cloths_update(real elapsed)
 		cloth_update_normals(index);
 		cloth_delete_if_owner_dead(index);
 		long next = index == NONE ? 0 : slot + 1;
-		index = data_datum_index(g_4e0338, data_find_index(g_4e0338, next));
+		index = data_datum_index(g_cloths, data_find_index(g_cloths, next));
 	}
 }
 
@@ -125,7 +125,7 @@ long __stdcall cloth_new(long tag_index, long object_index)
 	long result = NONE;
 	if (tag_index != NONE && object_index != NONE)
 	{
-		result = record_pool_allocate(g_4e0338);
+		result = record_pool_allocate(g_cloths);
 		if (result != NONE)
 		{
 			s_surface_record *record = surface_record(result);
@@ -134,7 +134,7 @@ long __stdcall cloth_new(long tag_index, long object_index)
 			record->unknown_c = 0.0f;
 			if (!cloth_place_on_object(object_index, result))
 			{
-				record_pool_release(g_4e0338, result);
+				record_pool_release(g_cloths, result);
 				result = NONE;
 			}
 		}
@@ -152,7 +152,7 @@ void cloth_delete_if_owner_dead(long index)
 		s_surface_object_header *header = surface_object_header(object_index);
 		byte *object = header->object;
 		if (!header->inactive && TEST_FIELD_BIT(((s_surface_object_flags *)object)->bit2) &&
-			(real)(g_510c54->game_time - *(long *)(object + 0xbc)) * g_510c54->rate > 10.0f)
+			(real)(g_game_time_globals->game_time - *(long *)(object + 0xbc)) * g_game_time_globals->rate > 10.0f)
 			object_widget_delete(object_index, index);
 	}
 }
@@ -170,10 +170,10 @@ bool cloth_is_visible(long index)
 		object_index = *(long *)(surface_object_header(object_index)->object + 0x14);
 	}
 	s_surface_object_header *header = surface_object_header(root);
-	if (!header->inactive && g_4b9ed8 != NONE && camera_get_view_type(g_4b9ed8) == 0)
+	if (!header->inactive && g_render_local_player_index != NONE && camera_get_view_type(g_render_local_player_index) == 0)
 	{
 		byte *object = header->object;
-		if (player_get_index(g_4b9ed8) == *(long *)(object + 0x13c))
+		if (player_get_index(g_render_local_player_index) == *(long *)(object + 0x13c))
 			result = false;
 	}
 	return result;
@@ -269,7 +269,7 @@ void cloth_update_normals(long index)
 		vector3f_add(&c->normal, &normal, &c->normal);
 	}
 	for (long i = 0; i < definition->vertex_count; ++i)
-		if (normalize3d(&record->vertices[i].normal) == 0.0f) record->vertices[i].normal = *g_4687a8;
+		if (normalize3d(&record->vertices[i].normal) == 0.0f) record->vertices[i].normal = *g_real_math_forward3d;
 }
 
 // Pulls the linked vertices of a cloth back to their rest distance, in more passes at higher speed.
@@ -385,40 +385,40 @@ long game_time_clock_tick_count(void); /* src/game_time_and_random.cpp */
 void cloth_get_wind(long index, vector3f *wind)
 {
 	s_surface_definition *definition = surface_definition(surface_record(index));
-	real time = (real)game_time_clock_tick_count() * g_510c54->field_2_3;
-	real fraction = random_next_real(&g_4e7408->seed, NULL, 0);
+	real time = (real)game_time_clock_tick_count() * g_game_time_globals->field_2_3;
+	real fraction = random_next_real(&g_random_seeds->seed, NULL, 0);
 	real angle = fraction * (real)cos(time * 0.005f) * (real)cos(time * 0.005f) * 0.15f;
-	if (!g_55e714)
+	if (!g_cloth_wind_direction_initialized)
 	{
-		g_55ecd4 = g_4417f0[random_index(&g_4e7408->seed, 1026)];
-		if (!(fabs(vector3f_normalize_get_length(&g_55ecd4)) < 0.0001f)) g_55e714 = true;
+		g_cloth_wind_direction = g_random_unit_vector_table[random_index(&g_random_seeds->seed, 1026)];
+		if (!(fabs(vector3f_normalize_get_length(&g_cloth_wind_direction)) < 0.0001f)) g_cloth_wind_direction_initialized = true;
 	}
-	if ((long)g_4ba034 > g_55e710)
+	if ((long)g_render_frame_number > g_cloth_wind_last_frame)
 	{
 		vector3f axis;
-		vector3f const *unit = random_unit_vector(&g_4e7408->seed, &axis);
-		real cross_i = g_55ecd4.j * unit->k - g_55ecd4.k * unit->j;
-		real dot = dot3f(&g_55ecd4, &axis);
-		real cross_j = g_55ecd4.k * axis.i;
-		real cross_k = g_55ecd4.i * unit->j;
+		vector3f const *unit = random_unit_vector(&g_random_seeds->seed, &axis);
+		real cross_i = g_cloth_wind_direction.j * unit->k - g_cloth_wind_direction.k * unit->j;
+		real dot = dot3f(&g_cloth_wind_direction, &axis);
+		real cross_j = g_cloth_wind_direction.k * axis.i;
+		real cross_k = g_cloth_wind_direction.i * unit->j;
 		real sine = (real)sin(angle);
 		real cosine = (real)cos(angle);
 		real projection = dot * (1.0f - cosine);
-		cross_j -= g_55ecd4.i * unit->k;
-		cross_k -= g_55ecd4.j * axis.i;
-		g_55ecd4.i = g_55ecd4.i * cosine + projection * axis.i - cross_i * sine;
-		g_55ecd4.j = g_55ecd4.j * cosine + projection * unit->j - cross_j * sine;
-		g_55ecd4.k = g_55ecd4.k * cosine + projection * unit->k - cross_k * sine;
-		vector3f_limit_steepness(&g_55ecd4, &g_55ecd4, 0.34906584f);
+		cross_j -= g_cloth_wind_direction.i * unit->k;
+		cross_k -= g_cloth_wind_direction.j * axis.i;
+		g_cloth_wind_direction.i = g_cloth_wind_direction.i * cosine + projection * axis.i - cross_i * sine;
+		g_cloth_wind_direction.j = g_cloth_wind_direction.j * cosine + projection * unit->j - cross_j * sine;
+		g_cloth_wind_direction.k = g_cloth_wind_direction.k * cosine + projection * unit->k - cross_k * sine;
+		vector3f_limit_steepness(&g_cloth_wind_direction, &g_cloth_wind_direction, 0.34906584f);
 		/* retail reloads the frame count after the call, as for an address-taken global (0x4a7c0, 0x248620) */
-		g_55e710 = *(dword const *)&g_4ba034;
+		g_cloth_wind_last_frame = *(dword const *)&g_render_frame_number;
 	}
 	real wave = (real)((cos((real)(time * 0.001)) * cos(time * 0.0006f) + (real)sin((real)(time * 0.005))) * cos(time * 0.0001f)) * 0.01f;
-	g_55ecd0 += wave * 0.3f;
-	if (g_55ecd0 < -0.1f) g_55ecd0 = -0.1f;
-	else if (g_55ecd0 > 0.1f) g_55ecd0 = 0.1f;
-	double strength = (fabs(g_55ecd0) + 0.0075f) * definition->wind_scale * 0.08000000566244125f;
-	wind->i = (real)(g_55ecd4.i * strength); wind->j = (real)(g_55ecd4.j * strength); wind->k = (real)(g_55ecd4.k * strength);
+	g_cloth_wind_strength += wave * 0.3f;
+	if (g_cloth_wind_strength < -0.1f) g_cloth_wind_strength = -0.1f;
+	else if (g_cloth_wind_strength > 0.1f) g_cloth_wind_strength = 0.1f;
+	double strength = (fabs(g_cloth_wind_strength) + 0.0075f) * definition->wind_scale * 0.08000000566244125f;
+	wind->i = (real)(g_cloth_wind_direction.i * strength); wind->j = (real)(g_cloth_wind_direction.j * strength); wind->k = (real)(g_cloth_wind_direction.k * strength);
 }
 // Moves the loose vertices of a cloth by their speed, gravity and the wind.
 // @retail 0x118140
@@ -431,11 +431,11 @@ void cloth_move_vertices(long index)
 	cloth_get_wind(index, &wind);
 	if (record->speed < 1.5f)
 	{
-		vector3f acceleration = *g_4687a4;
+		vector3f acceleration = *g_real_math_zero_vector3d;
 		real gravity = definition->gravity * -3.2086613178253174f;
 		real current_weight = 2.0f - definition->damping;
 		real previous_weight = 1.0f - definition->damping;
-		acceleration.k += gravity / (real)g_510c54->field_2_3 * 0.03125f;
+		acceleration.k += gravity / (real)g_game_time_globals->field_2_3 * 0.03125f;
 		for (long i = 0; i < definition->vertex_count; ++i)
 		{
 			vector3f force = wind;
@@ -480,18 +480,18 @@ void __stdcall cloth_reset_to_rest_shape(long index)
 		point3f *source = &definition->vertices[i].position;
 		vertex->position = *source;
 		vertex->previous = *source;
-		vertex->normal = *g_4687ac;
+		vertex->normal = *g_real_math_left3d;
 	}
-	record->origin = *g_468788;
+	record->origin = *g_real_math_origin3d;
 	cloth_follow_object(index);
 }
 
 #include "flexible_surface_calls.h"
 #include "shader_cache.h"
-extern s_record_pool *g_509434;
+extern s_record_pool *g_object_lighting_cache_pool;
 long __stdcall object_cached_state_acquire(long);
 void texture_stages_apply();
-byte *g_485a80;
+byte *g_render_globals_definition;
 // Render-state storage read by the two external state helpers.
 // Attribute pairs terminated by 255, as consumed by the retail state helper.
 
@@ -506,7 +506,7 @@ public:
  virtual byte *reference() = 0;
 };
 
-static inline byte *surface_tag(long index) { return g_4e3b44[index & 0xffff].bytes; }
+static inline byte *surface_tag(long index) { return g_tag_instances[index & 0xffff].bytes; }
 static inline byte *surface_pointer(byte *base, long offset) { return *(byte **)(base + offset); }
 
 // Draws both sides of a cloth with one pass of its material.
@@ -520,13 +520,13 @@ void __stdcall cloth_draw_pass(long tag_index, long unused, long group, long var
 	void *lighting = NULL;
 	long lighting_index = object_cached_state_acquire(object_index);
 	if (lighting_index != NONE)
-		lighting = g_509434->data + (lighting_index & 0xffff)*0x100 + 0x44;
+		lighting = g_object_lighting_cache_pool->data + (lighting_index & 0xffff)*0x100 + 0x44;
 	shader_inputs_set_context(lighting);
 	vertex_compression_set_constants(0, 0);
 	material_pass_select(tag_index, group, ((byte *)context)[4], variant, pass);
-	long material_index = tag_index == NONE ? *(long *)(g_485a80 + 0xd0) : tag_index;
+	long material_index = tag_index == NONE ? *(long *)(g_render_globals_definition + 0xd0) : tag_index;
 	byte *reference;
-	dword kind = *(dword *)&g_4e3b44[(short)material_index];
+	dword kind = *(dword *)&g_tag_instances[(short)material_index];
 	if (kind == 0x5052544d || kind == 0x70727433)
 	{
 		c_particle_tag_interface *provider = particle_get_tag_interface(material_index);
@@ -548,14 +548,14 @@ void __stdcall cloth_draw_pass(long tag_index, long unused, long group, long var
 	DWORD old_cull;
 	D3DDevice_GetRenderState(D3DRS_CULLMODE, &old_cull);
 	select_immediate_descriptor(59);
-	vertex_shader_apply(g_51f0f0);
+	vertex_shader_apply(g_vertex_shader_binding_cache);
 	texture_stages_apply();
 	for (long side = 0; side < 2; ++side)
 	{
 		real sign = (real)(side == 0 ? 1 : -1);
 		D3DDevice_SetRenderState(D3DRS_CULLMODE, side == 0 ? D3DCULL_CCW : D3DCULL_CW);
-		if (tangent != NONE) D3DDevice_SetVertexData4f(tangent, g_4687ac->i*sign, g_4687ac->j*sign, g_4687ac->k*sign, 1.0f);
-		if (binormal != NONE) D3DDevice_SetVertexData4f(binormal, g_4687a8->i, g_4687a8->j, g_4687a8->k, 1.0f);
+		if (tangent != NONE) D3DDevice_SetVertexData4f(tangent, g_real_math_left3d->i*sign, g_real_math_left3d->j*sign, g_real_math_left3d->k*sign, 1.0f);
+		if (binormal != NONE) D3DDevice_SetVertexData4f(binormal, g_real_math_forward3d->i, g_real_math_forward3d->j, g_real_math_forward3d->k, 1.0f);
 		D3DDevice_Begin(D3DPT_TRIANGLESTRIP);
 		for (long i = 0; i < definition->strip_index_count; ++i)
 		{

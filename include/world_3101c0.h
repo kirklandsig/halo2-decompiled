@@ -34,6 +34,7 @@ public:
 	virtual void destroy(unsigned int flags) = 0;
 };
 
+// Define an array that releases its owned buffer in units of the element size.
 #define ARRAY_310A70(name, type) \
 	struct name \
 	{ \
@@ -46,7 +47,7 @@ public:
 			if ((capacity_and_flags & 0x80000000) == 0) \
 			{ \
 				type *block = data; \
-				g_memory_2d88a0->release_block(block, (capacity_and_flags & 0x7fffffff) * sizeof(type), 0x12); \
+				g_havok_block_allocator->release_block(block, (capacity_and_flags & 0x7fffffff) * sizeof(type), 0x12); \
 			} \
 		} \
 	};
@@ -75,11 +76,11 @@ struct s_havok_collision_query_settings : s_havok_collision_input_fields
 {
 	static void *operator new(unsigned int size)
 	{
-		return g_memory_2d88a0->allocate_block(size, 0x1a);
+		return g_havok_block_allocator->allocate_block(size, 0x1a);
 	}
 	static void operator delete(void *block, unsigned int size)
 	{
-		g_memory_2d88a0->release_block(block, size, 0x1a);
+		g_havok_block_allocator->release_block(block, size, 0x1a);
 	}
 };
 

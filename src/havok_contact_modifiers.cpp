@@ -2,9 +2,9 @@
 #include "contact_modifiers_315340.h"
 #include <string.h>
 
-void *g_480990;
-void *g_480770;
-void *g_480880;
+void *g_havok_unmodified_contact_table;
+void *g_havok_mass_scaled_contact_table;
+void *g_havok_velocity_bias_contact_table;
 
 static __forceinline unsigned long modifier_scale_bits(float const &value)
 {
@@ -20,14 +20,14 @@ static __forceinline void install_mass_scales(s_havok_contact_modifier_view *con
 	// The compiler copies a float read from memory as a word, so nothing goes
 	// through x87.
 	contact->value.scale_a = *(float const *)&a;
-	lane_b_constraint_sizes sizes;
+	s_havok_constraint_sizes sizes;
 	sizes.total = 0;
 	sizes.term_bytes = 0;
 	sizes.results = 0;
 	contact->scale_b = *(float const *)&b;
 	sizes.op_bytes = 0x88;
-	contact->owner->add((lane_b_contact_constraint_prefix *)contact, &sizes);
-	contact->table = g_480770;
+	contact->owner->add((s_havok_contact_constraint_prefix *)contact, &sizes);
+	contact->table = g_havok_mass_scaled_contact_table;
 }
 
 // Installs inverse mass scales on an unmodified contact in the order of its two bodies.
@@ -35,7 +35,7 @@ static __forceinline void install_mass_scales(s_havok_contact_modifier_view *con
 void __cdecl havok_contact_set_mass_scales(void *manager, hkEntity *first, hkEntity *second, float scale_first, float scale_second)
 {
 	s_havok_contact_modifier_view *contact = (s_havok_contact_modifier_view *)((unsigned char *)manager + 0x10);
-	if (contact->table == g_480990)
+	if (contact->table == g_havok_unmodified_contact_table)
 	{
 		unsigned long a, b;
 		if (first == contact->body_a)
@@ -65,17 +65,17 @@ void __cdecl havok_contact_set_velocity(void *manager, void *body, void const *v
 	s_havok_contact_modifier_view *contact = (s_havok_contact_modifier_view *)((unsigned char *)manager + 0x10);
 	float sign = 1.0f;
 	if (contact->body_a == body) sign = -1.0f;
-	if (contact->table == g_480990)
+	if (contact->table == g_havok_unmodified_contact_table)
 	{
 		contact->value.velocity = velocity;
 		store_modifier_sign(&contact->scale_b, sign);
-		lane_b_constraint_sizes sizes;
+		s_havok_constraint_sizes sizes;
 		sizes.total = 0;
 		sizes.term_bytes = 0;
 		sizes.results = 0;
 		sizes.op_bytes = 0x28;
-		contact->owner->add((lane_b_contact_constraint_prefix *)contact, &sizes);
-		contact->table = g_480880;
+		contact->owner->add((s_havok_contact_constraint_prefix *)contact, &sizes);
+		contact->table = g_havok_velocity_bias_contact_table;
 	}
 }
 

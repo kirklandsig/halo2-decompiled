@@ -4,8 +4,8 @@
 #include "matrix_compare_2da7f0.h"
 
 // every bit but the sign bit, in four lanes
-extern __declspec(align(16)) const unsigned long g_455940[4];
-#define absolute_mask_455940 g_455940
+extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4];
+#define absolute_mask_455940 g_havok_vector_absolute_value_mask
 
 // @retail 0x2da7f0
 s_havok_matrix_comparison_result s_havok_comparable_matrix::equal_within(s_havok_comparable_matrix const &other, float tolerance) const

@@ -18,7 +18,7 @@ struct s_player_appearance
 
 /* 12 bytes written as "xx:" groups by 0x1537a0, 37 bytes with the terminator. Retail's next
    object starts at 0x55ebb0. */
-char g_55eb88[0x28];
+char g_player_identity_text[0x28];
 
 // Tells whether the colors, the model and the emblem of an appearance are all in range.
 // @retail 0x153750
@@ -56,11 +56,11 @@ char *__stdcall player_identity_to_string(byte const *address)
 	long remaining = 12;
 	do
 	{
-		sprintf(&g_55eb88[i * 3], "%02x%c", address[i], (char)(i == 11 ? 0 : ':'));
+		sprintf(&g_player_identity_text[i * 3], "%02x%c", address[i], (char)(i == 11 ? 0 : ':'));
 		i++;
 	}
 	while (--remaining);
-	return g_55eb88;
+	return g_player_identity_text;
 }
 
 /* a profile's record (0x90 bytes) */

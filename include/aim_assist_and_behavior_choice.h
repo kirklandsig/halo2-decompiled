@@ -1,7 +1,7 @@
 /* AIM_ASSIST_AND_BEHAVIOR_CHOICE.H: the candidate lists of aim_assist_and_behavior_choice.cpp (guessed
    layouts; only the fields used are named). The slot owner (s_actor_view), the
    handlers and the tag element are in slot_handler.h; the handler table
-   g_46eeb8 is defined in actor_behavior.cpp. */
+   g_actor_behavior_handler_table is defined in actor_behavior.cpp. */
 
 #ifndef AIM_ASSIST_AND_BEHAVIOR_CHOICE_H
 #define AIM_ASSIST_AND_BEHAVIOR_CHOICE_H
@@ -54,7 +54,7 @@ struct s_flag_bits
 	dword d[5];
 };
 
-/* the sort settings (g_51e99c): flags at +0x14 */
+/* the sort settings (g_aim_assist_sort_settings): flags at +0x14 */
 struct s_sort_globals
 {
 	byte unknown00[0x14];

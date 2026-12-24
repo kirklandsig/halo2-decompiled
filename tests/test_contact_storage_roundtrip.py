@@ -17,8 +17,8 @@ ALLOCATE, RELEASE, ADD, REMOVE = STOP + 0x100, STOP + 0x110, STOP + 0x120, STOP 
 def test_contact_storage_growth_and_reuse(solver_images):
     retail, compiled, symbols = solver_images
     names = {0x31c000: 'c_havok_default_contact_constraint::c_havok_default_contact_constraint',
-             0x31be80: 'lane_b_contact_constraint_prefix::add',
-             0x31bc90: 'lane_b_contact_constraint_prefix::remove',
+             0x31be80: 's_havok_contact_constraint_prefix::add',
+             0x31bc90: 's_havok_contact_constraint_prefix::remove',
              0x315510: 'c_havok_contact_constraint::~c_havok_contact_constraint'}
     for seed in range(64):
         data = bytearray(random.Random(seed + 4000).randbytes(65536))
@@ -30,7 +30,7 @@ def test_contact_storage_growth_and_reuse(solver_images):
         count = [0, 1, 4, 8, 9, 12, 17, 24][seed % 8]
         results = []
         for uc, original in [(retail, True), (compiled, False)]:
-            uc.mem_write(0x480118 if original else address(symbols, 'g_480118'), struct.pack('<I', ALLOCATOR))
+            uc.mem_write(0x480118 if original else address(symbols, 'g_havok_memory_allocator'), struct.pack('<I', ALLOCATOR))
             heap = data
             cursor = HEAP + 0x9000
             calls, snapshots, active = [], [], []
@@ -66,7 +66,7 @@ def test_contact_storage_growth_and_reuse(solver_images):
                 heap = bytearray(execute(uc, va if original else address(symbols, names[va]), heap, args, OBJECT, hooks))
                 normalized = bytearray(heap)
                 if va == 0x315510:
-                    tables = [(0, 'c_sized_reference', 0x452c30), (8, 'lane_a_constraint_interface', 0x415340)]
+                    tables = [(0, 'c_sized_reference', 0x452c30), (8, 's_havok_constraint_interface', 0x415340)]
                 else:
                     tables = [(0, 'c_havok_default_contact_constraint', 0x4153c8), (8, 'c_havok_default_contact_constraint', 0x4153b8)]
                 for offset, name, table in tables:

@@ -31,9 +31,9 @@ struct firing_position_post_evaluator
 	short flags;
 	bool (__stdcall *proc)(long, s_firing_position_search_context *, s_firing_position_candidate *);
 };
-extern firing_position_post_evaluator g_44adf0[];
-extern s_firing_position_candidate *g_51eca0;
-short g_51ec9c;
+extern firing_position_post_evaluator g_firing_position_post_evaluator_table[];
+extern s_firing_position_candidate *g_firing_position_candidate_table;
+short g_firing_position_candidate_count;
 
 struct s_reference_candidate_view;
 struct s_reference_direction_request;
@@ -53,22 +53,22 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 	s_firing_position_search_context *context = (s_firing_position_search_context *)request;
 	s_firing_position_candidate *entries = (s_firing_position_candidate *)entries_argument;
 	s_actor_view *actor = actor_get(actor_index);
-	s_reference result = g_470fa0;
+	s_reference result = g_firing_position_none;
 	bool close_enough = false;
 	bool reachable = false;
 	short best_index = NONE;
 	real best_score = 0.0f;
 
 	*path_found = false;
-	g_4f55d0->unknown03[0] = true;
+	g_ai_shared_state->unknown03[0] = true;
 	if (count == 0)
 	{
 		s_actor_view *actor_again = actor_get(actor_index);
 		actor_again->unknown3fe = 3;
 		s_reference_entry *history = actor_again->unknown400;
 		for (short i = 0; i < 4; i++, history++)
-			history->reference = g_470fa0;
-		return g_470fa0;
+			history->reference = g_firing_position_none;
+		return g_firing_position_none;
 	}
 
 	if (request->has_point && request->unknown053)
@@ -197,13 +197,13 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 
 	if (request->unknown015 && !close_enough)
 	{
-		best_index = random_index(&g_4e7408->unknown0, count);
+		best_index = random_index(&g_random_seeds->unknown0, count);
 		*path_found = false;
 		s_actor_view *actor_again = actor_get(actor_index);
 		actor_again->unknown3fe = 3;
 		s_reference_entry *history = actor_again->unknown400;
 		for (short i = 0; i < 4; i++, history++)
-			history->reference = g_470fa0;
+			history->reference = g_firing_position_none;
 		if (!firing_position_evaluate_fallback(actor_index, (s_prop_search *)request, (s_firing_position_candidate_view *)&entries[best_index]))
 			best_index = NONE;
 	}
@@ -219,12 +219,12 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 			order[position] = position;
 			position++;
 		}
-		g_51ec9c = count;
-		g_51eca0 = entries;
+		g_firing_position_candidate_count = count;
+		g_firing_position_candidate_table = entries;
 		sorter.sort_4byte(order, count, (t_sort_4byte_compare_function)firing_position_is_ranked_lower, NULL);
 		bool can_stop = true;
 		context->unknown680 = 0.0f;
-		firing_position_post_evaluator *evaluator = g_44adf0;
+		firing_position_post_evaluator *evaluator = g_firing_position_post_evaluator_table;
 		while (can_stop && evaluator->proc)
 		{
 			if ((1 << context->type) & evaluator->flags)

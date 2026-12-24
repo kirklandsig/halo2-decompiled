@@ -6,9 +6,9 @@
 // is the one 0x30c3b0 shares.
 #include "reference_base_318970.h"
 
-class lane_a_simple_contact_manager;
+class c_havok_simple_contact_manager;
 class c_havok_contact_constraint_manager;
-struct lane_a_contact_body;
+struct s_havok_contact_entity_body;
 
 class c_havok_simple_contact_factory : public c_havok_reference_base
 {
@@ -16,8 +16,8 @@ public:
 	REFERENCED_NEW_2D88A0(0x1d)
 
 	c_havok_simple_contact_factory(void *owner);
-	virtual lane_a_simple_contact_manager *havok_simple_contact_manager_create(
-		lane_a_contact_body const *first, lane_a_contact_body const *second, void const *input);
+	virtual c_havok_simple_contact_manager *havok_simple_contact_manager_create(
+		s_havok_contact_entity_body const *first, s_havok_contact_entity_body const *second, void const *input);
 
 	void *owner;
 };
@@ -28,7 +28,7 @@ public:
 	REFERENCED_NEW_2D88A0(0x1d)
 
 	c_havok_contact_constraint_factory(void *owner);
-	virtual c_havok_contact_constraint_manager *create(lane_a_contact_body const *, lane_a_contact_body const *, void const *);
+	virtual c_havok_contact_constraint_manager *create(s_havok_contact_entity_body const *, s_havok_contact_entity_body const *, void const *);
 	virtual void slot_2() {}
 
 	void *owner;

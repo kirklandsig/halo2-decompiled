@@ -74,21 +74,21 @@ void __cdecl havok_hinge_description_initialize(void *storage)
 
 // Creates a ragdoll constraint from the supplied joint description.
 // @retail 0x312980
-lane_a_ragdoll *__cdecl havok_ragdoll_create(lane_a_ragdoll_description const *description)
+c_havok_ragdoll *__cdecl havok_ragdoll_create(s_havok_ragdoll_description const *description)
 {
-	return new lane_a_ragdoll(description);
+	return new c_havok_ragdoll(description);
 }
 
 // Constructs a hinge with angular limits and friction from its description.
 // @retail 0x313370
-lane_a_limited_hinge *__cdecl havok_limited_hinge_create(lane_a_limited_hinge_description const *description)
+c_havok_limited_hinge *__cdecl havok_limited_hinge_create(s_havok_limited_hinge_description const *description)
 {
-	return new lane_a_limited_hinge(description);
+	return new c_havok_limited_hinge(description);
 }
 
 // Creates a hinge constraint from the supplied pivots and axes.
 // @retail 0x313b60
-lane_a_hinge *__cdecl havok_hinge_create(lane_a_hinge_description const *description)
+c_havok_hinge *__cdecl havok_hinge_create(s_havok_hinge_description const *description)
 {
-	return new lane_a_hinge(description);
+	return new c_havok_hinge(description);
 }

@@ -9,7 +9,7 @@
 #include "timer_mark_2ebc80.h"
 #include "keyed_list_2ec680.h"
 #if GAME_BUILD // for the two slots below
-#include "lane_b_flip_collectors.h"
+#include "havok_flip_collectors.h"
 #endif
 
 class c_havok_collection_shape_view;
@@ -324,7 +324,7 @@ public:
 	   verified at 0x412984 */
 	virtual void add_pair(long first, long second)
 	{
-		((lane_b_flip_body_pair_collector *)(void *)this)->lane_b_flip_body_pair_collector::add(
+		((c_havok_flip_body_pair_collector *)(void *)this)->c_havok_flip_body_pair_collector::add(
 			(s_havok_child_query_body const *)first, (s_havok_child_query_body const *)second);
 	}
 #else
@@ -356,7 +356,7 @@ public:
 	   verified at 0x412974 */
 	virtual void add_hit(void const *hit)
 	{
-		((lane_b_flip_point_collector *)(void *)this)->lane_b_flip_point_collector::add((lane_b_cd_point const *)hit);
+		((c_havok_flip_point_collector *)(void *)this)->c_havok_flip_point_collector::add((s_havok_collision_point const *)hit);
 	}
 #else
 	virtual void add_hit(void const *hit) {}

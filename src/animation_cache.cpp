@@ -21,20 +21,20 @@ const s_animation_cache_priority g_animation_cache_priorities[3] =
 };
 
 /* the cache's physical memory ("xbox animation cache") */
-s_physical_object *g_4e3b54;
+s_physical_object *g_animation_cache_physical_memory;
 dword g_animation_cache_memory;
 long g_animation_cache_memory_size;
 long g_animation_cache_page_count;
 
 /* the loads, one per block of the memory ("xbox animation") */
-s_record_pool *g_4e3b48;
+s_record_pool *g_animation_cache_loads;
 /* the requests waiting to be loaded ("xbox predicted animations") */
-s_record_pool *g_4e3b4c;
+s_record_pool *g_animation_cache_requests;
 /* when a full request array may next be noted (GetTickCount, every 30 s) */
 dword g_animation_cache_request_full_time;
 /* whether the cache exists, and whether it streams resources */
-bool g_510c20;
-bool g_510c21;
+bool g_animation_cache_initialized;
+bool g_animation_cache_active;
 
 /* how many times the cache has been updated */
 long g_animation_cache_update_count;
@@ -55,7 +55,7 @@ void __stdcall animation_cache_memory_initialize(long stage)
 {
 	long size;
 
-	if (g_4e3b54)
+	if (g_animation_cache_physical_memory)
 	{
 		if (stage > 1)
 		{
@@ -70,7 +70,7 @@ void __stdcall animation_cache_memory_initialize(long stage)
 
 		g_animation_cache_memory_size = size;
 		g_animation_cache_memory = (dword)physical_memory_malloc_fixed(size, PAGE_READWRITE);
-		g_4e3b54->set_page_count(g_animation_cache_page_count);
+		g_animation_cache_physical_memory->set_page_count(g_animation_cache_page_count);
 	}
 }
 
@@ -80,9 +80,9 @@ void animation_cache_memory_dispose(void)
 {
 	g_animation_cache_page_count = 0;
 	g_animation_cache_memory_size = 0;
-	if (g_4e3b54)
+	if (g_animation_cache_physical_memory)
 	{
-		g_4e3b54->set_page_count(0);
+		g_animation_cache_physical_memory->set_page_count(0);
 		g_animation_cache_memory = 0;
 	}
 }
@@ -99,7 +99,7 @@ long animation_cache_find_request(s_cache_resource *resource)
 			s_animation_cache_request *request;
 			s_record_pool_iterator iterator;
 		} search;
-		search.iterator.data = g_4e3b4c;
+		search.iterator.data = g_animation_cache_requests;
 		search.iterator.index = NONE;
 		search.iterator.datum_index = NONE;
 		while ((search.request = (s_animation_cache_request *)slot_walk_advance(&search.iterator)) != NULL)
@@ -119,7 +119,7 @@ long animation_cache_find_request(s_cache_resource *resource)
 // @retail 0x1236f0
 void animation_cache_request_resource(s_cache_resource *resource, bool urgent)
 {
-	if (g_510c21)
+	if (g_animation_cache_active)
 	{
 		long priority = (urgent ? 0 : 1) + 1;
 
@@ -127,11 +127,11 @@ void animation_cache_request_resource(s_cache_resource *resource, bool urgent)
 		{
 			if (animation_cache_find_request(resource) == NONE)
 			{
-				long request_index = record_pool_allocate(g_4e3b4c);
+				long request_index = record_pool_allocate(g_animation_cache_requests);
 
 				if (request_index != NONE)
 				{
-					s_animation_cache_request *request = &((s_animation_cache_request *)g_4e3b4c->data)[request_index & 0xffff];
+					s_animation_cache_request *request = &((s_animation_cache_request *)g_animation_cache_requests->data)[request_index & 0xffff];
 
 					request->priority = priority;
 					request->resource = resource;
@@ -146,8 +146,8 @@ void animation_cache_request_resource(s_cache_resource *resource, bool urgent)
 		else
 		{
 			long age = g_animation_cache_priorities[priority].age;
-			long *last_used_time = &((s_physical_block *)g_4e3b54->blocks->data)[resource->block_index & 0xffff].time;
-			long time = g_4e3b54->time;
+			long *last_used_time = &((s_physical_block *)g_animation_cache_physical_memory->blocks->data)[resource->block_index & 0xffff].time;
+			long time = g_animation_cache_physical_memory->time;
 
 			if (time - *last_used_time > age)
 			{
@@ -168,7 +168,7 @@ void *animation_cache_get_resource(s_cache_resource *resource, long name)
 
 	if (request_index != NONE)
 	{
-		record_pool_release(g_4e3b4c, request_index);
+		record_pool_release(g_animation_cache_requests, request_index);
 	}
 	block_index = resource->block_index;
 	if (block_index == NONE)
@@ -176,7 +176,7 @@ void *animation_cache_get_resource(s_cache_resource *resource, long name)
 		s_animation_cache_load *load;
 
 		block_index = animation_cache_allocate_block(resource, 0, true);
-		load = &((s_animation_cache_load *)g_4e3b48->data)[datum_new_at_index_with_salt(g_4e3b48, block_index) & 0xffff];
+		load = &((s_animation_cache_load *)g_animation_cache_loads->data)[datum_new_at_index_with_salt(g_animation_cache_loads, block_index) & 0xffff];
 		load->handle = NONE;
 		load->done = false;
 		load->resource = resource;
@@ -185,23 +185,23 @@ void *animation_cache_get_resource(s_cache_resource *resource, long name)
 	}
 	else
 	{
-		animation_cache_load_wait(&((s_animation_cache_load *)g_4e3b48->data)[block_index & 0xffff]);
+		animation_cache_load_wait(&((s_animation_cache_load *)g_animation_cache_loads->data)[block_index & 0xffff]);
 	}
-	((s_physical_block *)g_4e3b54->blocks->data)[resource->block_index & 0xffff].time = g_4e3b54->time;
-	block = &((s_physical_block *)g_4e3b54->blocks->data)[resource->block_index & 0xffff];
-	return (void *)(g_animation_cache_memory + (block->offset << g_4e3b54->page_shift));
+	((s_physical_block *)g_animation_cache_physical_memory->blocks->data)[resource->block_index & 0xffff].time = g_animation_cache_physical_memory->time;
+	block = &((s_physical_block *)g_animation_cache_physical_memory->blocks->data)[resource->block_index & 0xffff];
+	return (void *)(g_animation_cache_memory + (block->offset << g_animation_cache_physical_memory->page_shift));
 }
 
 /* creates the load and request arrays and the physical memory, once */
 // @retail 0x123180
 void animation_cache_initialize(void)
 {
-	if (!g_510c20)
+	if (!g_animation_cache_initialized)
 	{
-		g_510c20 = true;
-		g_4e3b48 = data_new("xbox animation", 0x200, sizeof(s_animation_cache_load), 0, g_468758);
-		g_4e3b4c = data_new("xbox predicted animations", 0x80, sizeof(s_animation_cache_request), 0, g_468758);
-		g_4e3b54 = physical_memory_new("xbox animation cache", 0, 0xb, 0x200, animation_cache_block_delete, animation_cache_block_busy, 0, g_468758);
+		g_animation_cache_initialized = true;
+		g_animation_cache_loads = data_new("xbox animation", 0x200, sizeof(s_animation_cache_load), 0, g_memory_virtual_allocator);
+		g_animation_cache_requests = data_new("xbox predicted animations", 0x80, sizeof(s_animation_cache_request), 0, g_memory_virtual_allocator);
+		g_animation_cache_physical_memory = physical_memory_new("xbox animation cache", 0, 0xb, 0x200, animation_cache_block_delete, animation_cache_block_busy, 0, g_memory_virtual_allocator);
 		g_animation_cache_page_count = 0;
 		g_animation_cache_memory_size = 0;
 		g_animation_cache_memory = 0;
@@ -212,43 +212,43 @@ void animation_cache_initialize(void)
 // @retail 0x123310
 void animation_cache_dispose(void)
 {
-	if (g_510c20)
+	if (g_animation_cache_initialized)
 	{
-		if (g_4e3b48)
+		if (g_animation_cache_loads)
 		{
-			data_dispose(g_4e3b48);
-			g_4e3b48 = NULL;
+			data_dispose(g_animation_cache_loads);
+			g_animation_cache_loads = NULL;
 		}
-		if (g_4e3b4c)
+		if (g_animation_cache_requests)
 		{
-			data_dispose(g_4e3b4c);
-			g_4e3b4c = NULL;
+			data_dispose(g_animation_cache_requests);
+			g_animation_cache_requests = NULL;
 		}
-		if (g_4e3b54)
+		if (g_animation_cache_physical_memory)
 		{
-			g_4e3b54->allocator->deallocate(g_4e3b54);
-			g_4e3b54 = NULL;
+			g_animation_cache_physical_memory->allocator->deallocate(g_animation_cache_physical_memory);
+			g_animation_cache_physical_memory = NULL;
 		}
 	}
-	g_510c20 = false;
+	g_animation_cache_initialized = false;
 }
 
 /* starts streaming: empties the load and request arrays and marks them valid */
 // @retail 0x1233a0
 void animation_cache_activate(void)
 {
-	if (g_510c20 && !g_510c21)
+	if (g_animation_cache_initialized && !g_animation_cache_active)
 	{
-		g_510c21 = true;
-		if (g_4e3b48)
+		g_animation_cache_active = true;
+		if (g_animation_cache_loads)
 		{
-			g_4e3b48->valid = true;
-			record_pool_release_all(g_4e3b48);
+			g_animation_cache_loads->valid = true;
+			record_pool_release_all(g_animation_cache_loads);
 		}
-		if (g_4e3b4c)
+		if (g_animation_cache_requests)
 		{
-			g_4e3b4c->valid = true;
-			record_pool_release_all(g_4e3b4c);
+			g_animation_cache_requests->valid = true;
+			record_pool_release_all(g_animation_cache_requests);
 		}
 	}
 }
@@ -257,18 +257,18 @@ void animation_cache_activate(void)
 // @retail 0x1233f0
 void animation_cache_deactivate(void)
 {
-	if (g_510c20 && g_510c21)
+	if (g_animation_cache_initialized && g_animation_cache_active)
 	{
-		physical_memory_flush(g_4e3b54);
-		if (g_4e3b48)
+		physical_memory_flush(g_animation_cache_physical_memory);
+		if (g_animation_cache_loads)
 		{
-			g_4e3b48->valid = false;
+			g_animation_cache_loads->valid = false;
 		}
-		if (g_4e3b4c)
+		if (g_animation_cache_requests)
 		{
-			g_4e3b4c->valid = false;
+			g_animation_cache_requests->valid = false;
 		}
-		g_510c21 = false;
+		g_animation_cache_active = false;
 	}
 }
 
@@ -277,9 +277,9 @@ void animation_cache_deactivate(void)
 // @retail 0x123430
 void animation_cache_update(void)
 {
-	if (g_510c20 && g_510c21)
+	if (g_animation_cache_initialized && g_animation_cache_active)
 	{
-		s_physical_object *physical = g_4e3b54;
+		s_physical_object *physical = g_animation_cache_physical_memory;
 		*(long volatile *)&physical->state = 0;
 		long time = *(long volatile *)&physical->time;
 		if (time == 0x7fffffff)
@@ -298,18 +298,18 @@ void animation_cache_update(void)
 // @retail 0x1234a0
 long animation_cache_allocate_block(s_cache_resource *resource, long allocation_limit, bool flush)
 {
-	long block_index = physical_memory_allocator_reserve(g_4e3b54, resource->size, allocation_limit);
+	long block_index = physical_memory_allocator_reserve(g_animation_cache_physical_memory, resource->size, allocation_limit);
 
 	if (block_index == NONE && flush)
 	{
 		long attempts;
 
-		g_4e3b54->delete_proc = animation_cache_block_delete;
-		g_4e3b54->busy_proc = NULL;
+		g_animation_cache_physical_memory->delete_proc = animation_cache_block_delete;
+		g_animation_cache_physical_memory->busy_proc = NULL;
 		attempts = 3;
 		while (block_index == NONE && attempts > 0)
 		{
-			s_physical_object *physical = g_4e3b54;
+			s_physical_object *physical = g_animation_cache_physical_memory;
 
 			if (physical->time == 0x7fffffff)
 			{
@@ -323,11 +323,11 @@ long animation_cache_allocate_block(s_cache_resource *resource, long allocation_
 			{
 				physical->limits[i] = 0x7fffffff;
 			}
-			block_index = physical_memory_allocator_reserve(g_4e3b54, resource->size, allocation_limit);
+			block_index = physical_memory_allocator_reserve(g_animation_cache_physical_memory, resource->size, allocation_limit);
 			attempts--;
 		}
-		g_4e3b54->delete_proc = animation_cache_block_delete;
-		g_4e3b54->busy_proc = animation_cache_block_busy;
+		g_animation_cache_physical_memory->delete_proc = animation_cache_block_delete;
+		g_animation_cache_physical_memory->busy_proc = animation_cache_block_busy;
 	}
 	return block_index;
 }
@@ -337,14 +337,14 @@ long animation_cache_allocate_block(s_cache_resource *resource, long allocation_
 s_animation_cache_load *animation_cache_load_new(s_cache_resource *resource, long priority)
 {
 	long size = resource->size;
-	s_physical_object *physical = g_4e3b54;
+	s_physical_object *physical = g_animation_cache_physical_memory;
 	long allocation_limit = g_animation_cache_priorities[priority].allocation_limit;
 	s_animation_cache_load *result = NULL;
 	long block_index = physical_memory_allocator_reserve(physical, size, allocation_limit);
 
 	if (block_index != NONE)
 	{
-		result = &((s_animation_cache_load *)g_4e3b48->data)[datum_new_at_index_with_salt(g_4e3b48, block_index) & 0xffff];
+		result = &((s_animation_cache_load *)g_animation_cache_loads->data)[datum_new_at_index_with_salt(g_animation_cache_loads, block_index) & 0xffff];
 		result->done = false;
 		result->handle = NONE;
 		result->resource = resource;
@@ -365,8 +365,8 @@ void animation_cache_load_begin(s_animation_cache_load *load, long name, long pr
 	long size;
 
 	load->done = false;
-	block = &((s_physical_block *)g_4e3b54->blocks->data)[resource->block_index & 0xffff];
-	buffer = (void *)(g_animation_cache_memory + (block->offset << g_4e3b54->page_shift));
+	block = &((s_physical_block *)g_animation_cache_physical_memory->blocks->data)[resource->block_index & 0xffff];
+	buffer = (void *)(g_animation_cache_memory + (block->offset << g_animation_cache_physical_memory->page_shift));
 	size = resource->size;
 	if (size & 0x1ff)
 	{
@@ -387,7 +387,7 @@ void animation_cache_load_begin(s_animation_cache_load *load, long name, long pr
 	{
 		animation_cache_load_wait(load);
 	}
-	((s_physical_block *)g_4e3b54->blocks->data)[load->resource->block_index & 0xffff].time = g_4e3b54->time - g_animation_cache_priorities[priority].age;
+	((s_physical_block *)g_animation_cache_physical_memory->blocks->data)[load->resource->block_index & 0xffff].time = g_animation_cache_physical_memory->time - g_animation_cache_priorities[priority].age;
 }
 
 /* waits for a load's read still in flight; whether it had to */
@@ -414,7 +414,7 @@ bool animation_cache_load_wait(s_animation_cache_load *load)
 bool __stdcall animation_cache_block_busy(long block_index)
 {
 	bool result = false;
-	s_animation_cache_load *load = &((s_animation_cache_load *)g_4e3b48->data)[block_index & 0xffff];
+	s_animation_cache_load *load = &((s_animation_cache_load *)g_animation_cache_loads->data)[block_index & 0xffff];
 
 	if (load->handle != NONE && !load->done)
 	{
@@ -427,11 +427,11 @@ bool __stdcall animation_cache_block_busy(long block_index)
 // @retail 0x1238f0
 void __stdcall animation_cache_block_delete(long block_index)
 {
-	s_animation_cache_load *load = &((s_animation_cache_load *)g_4e3b48->data)[block_index & 0xffff];
+	s_animation_cache_load *load = &((s_animation_cache_load *)g_animation_cache_loads->data)[block_index & 0xffff];
 
 	animation_cache_load_wait(load);
 	load->resource->block_index = NONE;
-	record_pool_release(g_4e3b48, block_index);
+	record_pool_release(g_animation_cache_loads, block_index);
 }
 
 /* how many loads are still reading */
@@ -442,7 +442,7 @@ long animation_cache_count_pending_loads(void)
 	s_record_pool_iterator iterator;
 	s_animation_cache_load *load;
 
-	iterator.data = g_4e3b48;
+	iterator.data = g_animation_cache_loads;
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
 	while ((load = (s_animation_cache_load *)data_iterator_next_inlined(&iterator)) != NULL)
@@ -483,7 +483,7 @@ static __forceinline byte *request_datum_iterator_next(s_data_datum_iterator *it
 // @retail 0x1239d0
 void animation_cache_process_requests(void)
 {
-	s_record_pool *requests = g_4e3b4c;
+	s_record_pool *requests = g_animation_cache_requests;
 
 	if (requests->valid && async_globals.tasks_added <= 25)
 	{
@@ -501,7 +501,7 @@ void animation_cache_process_requests(void)
 			{
 				s_cache_resource *resource = request->resource;
 
-				if (!g_510c21)
+				if (!g_animation_cache_active)
 				{
 					continue;
 				}
@@ -515,12 +515,12 @@ void animation_cache_process_requests(void)
 					}
 					animation_cache_load_begin(load, 0x7000180, 1);
 				}
-				record_pool_release(g_4e3b4c, iterator.datum_index);
+				record_pool_release(g_animation_cache_requests, iterator.datum_index);
 				loads++;
 			}
 		}
 
-		next_iterator.data = g_4e3b4c;
+		next_iterator.data = g_animation_cache_requests;
 		next_iterator.index = NONE;
 		next_iterator.datum_index = NONE;
 		while ((request = (s_animation_cache_request *)request_datum_iterator_next(&next_iterator)) != NULL && loads < 8)
@@ -528,7 +528,7 @@ void animation_cache_process_requests(void)
 			long priority = request->priority;
 			s_cache_resource *resource = request->resource;
 
-			if (g_510c21)
+			if (g_animation_cache_active)
 			{
 				if (resource->block_index == NONE)
 				{
@@ -540,7 +540,7 @@ void animation_cache_process_requests(void)
 					}
 					animation_cache_load_begin(load, 0x7000180, priority);
 				}
-				record_pool_release(g_4e3b4c, next_iterator.datum_index);
+				record_pool_release(g_animation_cache_requests, next_iterator.datum_index);
 				loads++;
 			}
 		}

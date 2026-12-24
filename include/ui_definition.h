@@ -1,10 +1,10 @@
 /* UI_DEFINITION.H: the user interface's tags, as the lookups in
    ui_definition.cpp reach them.
 
-   The global tag data (g_4e034c) holds a block of interface tag references.
+   The global tag data (g_globals_tag) holds a block of interface tag references.
    Its first element names one "shared globals" tag per game mode; the game
-   mode is the scenario's (g_4e0350, +0x10) and the window manager's
-   (g_54d598.shell_mode). The shared globals name the user interface globals tag
+   mode is the scenario's (g_scenario, +0x10) and the window manager's
+   (g_window_manager.shell_mode). The shared globals name the user interface globals tag
    (s_ui_globals_definition, window_channels.h), the screen definitions and the game
    variant settings tag. */
 #ifndef UI_DEFINITION_H
@@ -38,7 +38,7 @@ typedef char assert_interface_tag_references_main_menu[(offsetof(s_ui_tag_refere
 typedef char assert_interface_tag_references_campaign[(offsetof(s_ui_tag_references, campaign_shared_globals.tag_index) == 0x8c) ? 1 : -1];
 typedef char assert_interface_tag_references_multiplayer[(offsetof(s_ui_tag_references, multiplayer_shared_globals.tag_index) == 0x94) ? 1 : -1];
 
-/* the part of the global tag data (g_4e034c) read here: the block of
+/* the part of the global tag data (g_globals_tag) read here: the block of
    interface tag references (an empty block counts as none) */
 struct s_global_interface_tags_view
 {
@@ -48,7 +48,7 @@ struct s_global_interface_tags_view
 };
 typedef char assert_global_interface_tags_view_size[(sizeof(s_global_interface_tags_view) == 0x118) ? 1 : -1];
 
-/* the part of the scenario (g_4e0350) read here: its e_shell_mode */
+/* the part of the scenario (g_scenario) read here: its e_shell_mode */
 struct s_scenario_shell_mode_view
 {
 	byte unknown00[0x10];

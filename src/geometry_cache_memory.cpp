@@ -3,9 +3,9 @@
 #include "voice_memory.h"
 #include "physical_memory.h"
 
-s_physical_object *g_4e649c;
-dword g_4e6494;
-long g_4e6498;
+s_physical_object *g_geometry_cache_physical_memory;
+dword g_geometry_cache_memory;
+long g_geometry_cache_memory_size;
 
 // Takes the memory of the geometry cache for a kind of game and shares it out in pages.
 // @retail 0x12d9f0
@@ -15,7 +15,7 @@ void __stdcall geometry_cache_memory_initialize(long stage)
 	long pages;
 	long bytes;
 
-	if (g_4e649c)
+	if (g_geometry_cache_physical_memory)
 	{
 		switch (stage)
 		{
@@ -35,10 +35,10 @@ void __stdcall geometry_cache_memory_initialize(long stage)
 
 		pages = size / 4096;
 		bytes = pages * 4096;
-		g_4e6494 = (dword)physical_memory_malloc_fixed(bytes, PAGE_READWRITE);
-		g_4e6498 = bytes;
-		g_4e649c->set_page_count(pages);
-		g_4e649c->state = 2;
+		g_geometry_cache_memory = (dword)physical_memory_malloc_fixed(bytes, PAGE_READWRITE);
+		g_geometry_cache_memory_size = bytes;
+		g_geometry_cache_physical_memory->set_page_count(pages);
+		g_geometry_cache_physical_memory->state = 2;
 	}
 }
 
@@ -46,9 +46,9 @@ void __stdcall geometry_cache_memory_initialize(long stage)
 // @retail 0x12dad0
 void geometry_cache_memory_dispose(void)
 {
-	if (g_4e649c)
+	if (g_geometry_cache_physical_memory)
 	{
-		g_4e649c->set_page_count(0);
-		g_4e6494 = 0;
+		g_geometry_cache_physical_memory->set_page_count(0);
+		g_geometry_cache_memory = 0;
 	}
 }

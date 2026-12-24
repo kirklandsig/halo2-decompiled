@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* SIMULATION_PLAYER_UPDATES.CPP: the player collections the simulation watcher keeps
-   (lane D) */
+   */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -8,7 +8,7 @@
 #include "globals.h"
 #include "simulation_view_records.h"
 
-/* a game player (g_4e8c24, 0x21c bytes), as the collection reads it */
+/* a game player (g_player_records, 0x21c bytes), as the collection reads it */
 struct s_simulation_player_datum
 {
 	short salt;
@@ -54,13 +54,13 @@ bool simulation_player_remove_if_left(const s_simulation_player_identity *identi
 {
 	s_simulation_player_datum *player;
 	long index = identity->index;
-	player = simulation_player_at_index(g_4e8c24, index);
+	player = simulation_player_at_index(g_player_records, index);
 	bool result = false;
 	if (player)
 	{
 		if (memcmp(player->key, identity->key, sizeof(player->key)) == 0 && player->field_2_2)
 		{
-			player_release_slot(data_datum_index(g_4e8c24, index));
+			player_release_slot(data_datum_index(g_player_records, index));
 			result = true;
 		}
 	}
@@ -108,7 +108,7 @@ static inline bool player_iterator_next(s_data_datum_iterator *iterator)
 void simulation_player_collection_build(s_simulation_player_collection *collection)
 {
 	s_data_datum_iterator iterator;
-	iterator.data = g_4e8c24;
+	iterator.data = g_player_records;
 	iterator.index = NONE;
 
 	while (player_iterator_next(&iterator))
@@ -148,7 +148,7 @@ void simulation_player_collection_apply_update(s_simulation_player_collection *c
 	{
 	case 0:
 		player->flag0c = true;
-		player->time = g_510c54->game_time;
+		player->time = g_game_time_globals->game_time;
 		memset(&player->machine, 0, sizeof(player->machine));
 		player->controller_index = NONE;
 		player->unknown20 = NONE;
@@ -199,7 +199,7 @@ void simulation_player_collection_apply_update(s_simulation_player_collection *c
 			if (update->field_2_2)
 			{
 				player->flag0c = true;
-				player->time = g_510c54->game_time;
+				player->time = g_game_time_globals->game_time;
 			}
 		}
 		player->machine = update->machine;
@@ -257,13 +257,13 @@ bool simulation_player_leave_if_present(const s_simulation_player_identity *iden
 {
 	s_simulation_player_datum *player;
 	long index = identity->index;
-	player = simulation_player_at_index(g_4e8c24, index);
+	player = simulation_player_at_index(g_player_records, index);
 	bool result = false;
 	if (player)
 	{
 		if (memcmp(player->key, identity->key, sizeof(player->key)) == 0 && !player->field_2_2)
 		{
-			player_leave_game(data_datum_index(g_4e8c24, index));
+			player_leave_game(data_datum_index(g_player_records, index));
 			result = true;
 		}
 	}
@@ -278,9 +278,9 @@ void players_swap_slots(long first, long second);
 bool simulation_player_swap_slots(const s_simulation_player_update *update)
 {
  long first_index = update->player_index;
- s_simulation_player_datum *first = simulation_player_at_index(g_4e8c24, first_index);
+ s_simulation_player_datum *first = simulation_player_at_index(g_player_records, first_index);
  long second_index = update->other_player_index;
- s_simulation_player_datum *second = simulation_player_at_index(g_4e8c24, second_index);
+ s_simulation_player_datum *second = simulation_player_at_index(g_player_records, second_index);
  bool result = false;
  if ((first || second) && (!first || (*(byte *)((byte *)first + 2) & 2)) &&
   (!second || (*(byte *)((byte *)second + 2) & 2)))
@@ -313,7 +313,7 @@ bool __stdcall simulation_player_set_configuration(const s_simulation_player_upd
 {
  const s_simulation_player_update *const *update_reference = &update;
  update = *update_reference;
- s_record_pool *data = g_4e8c24;
+ s_record_pool *data = g_player_records;
  long index = update->player_index;
  s_simulation_player_datum *player = simulation_player_at_index(data, index);
  bool result = false;
@@ -357,7 +357,7 @@ static inline void creation_record_set_team(char *team, const s_simulation_playe
  char value = *team;
  if (value == NONE)
   return;
- if (g_4e6948->flags184.bit0)
+ if (g_current_game_options->flags184.bit0)
  {
   if (value < 0)
   {
@@ -381,7 +381,7 @@ bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update 
 {
  const s_simulation_player_update *const *update_reference = &update;
  update = *update_reference;
- s_record_pool *data = g_4e8c24;
+ s_record_pool *data = g_player_records;
  long index = update->player_index;
  s_simulation_player_datum *existing = simulation_player_at_index(data, index);
  volatile bool result = false;
@@ -392,7 +392,7 @@ bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update 
   return result;
  if (!update->field_2_2)
  {
-  const s_player_machine_table *table = (const s_player_machine_table *)g_4e8c20;
+  const s_player_machine_table *table = (const s_player_machine_table *)g_local_player_assignments;
   dword mask = table->mask;
   s_machine_address machines[16];
   memcpy(machines, table->machines, sizeof(machines));
@@ -407,7 +407,7 @@ bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update 
  }
  s_record_pool_iterator iterator;
  s_simulation_player_datum *player;
- iterator.data = g_4e8c24;
+ iterator.data = g_player_records;
  iterator.index = NONE;
  while ((player = (s_simulation_player_datum *)data_iterator_next_inlined(&iterator)) != 0)
  {
@@ -417,7 +417,7 @@ bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update 
  }
  if (!update->field_2_2)
  {
-  iterator.data = g_4e8c24;
+  iterator.data = g_player_records;
   iterator.index = NONE;
   while ((player = (s_simulation_player_datum *)data_iterator_next_inlined(&iterator)) != 0)
   {

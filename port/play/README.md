@@ -859,12 +859,12 @@ or a wait the driver does not understand.
 
 | What | Place |
 | --- | --- |
-| the player's unit | `unit=g_4e8c24->0x44->0x2c` |
-| an object's record, by the unit's number | `g_4e0300->0x44->8+[unit&0xffff]*12->` and an offset: place `0x64:float3`, facing `0x18c:float3`, body and shield `0xe4:float4` |
-| a script global N | `g_4f9380->0x44->(0x20ec + 8 * N)`, its low half |
-| the trigger volumes | from `g_4e0350->0x10c`, 0x44 bytes each: forward at 0xc, up at 0x18, position at 0x24, size at 0x30 |
-| a device group N | `g_4e0328->0x44->(4 + 12 * N)` |
-| the actors | the first 32 records of `g_4f55f0`, 0x888 bytes each (`include/squads.h`) |
+| the player's unit | `unit=g_player_records->0x44->0x2c` |
+| an object's record, by the unit's number | `g_object_headers->0x44->8+[unit&0xffff]*12->` and an offset: place `0x64:float3`, facing `0x18c:float3`, body and shield `0xe4:float4` |
+| a script global N | `g_hs_global_values->0x44->(0x20ec + 8 * N)`, its low half |
+| the trigger volumes | from `g_scenario->0x10c`, 0x44 bytes each: forward at 0xc, up at 0x18, position at 0x24, size at 0x30 |
+| a device group N | `g_device_groups->0x44->(4 + 12 * N)` |
+| the actors | the first 32 records of `g_actors`, 0x888 bytes each (`include/squads.h`) |
 
 `drive.py` has many more at its head, each with the source file that gives its
 layout.

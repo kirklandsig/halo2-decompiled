@@ -4,7 +4,7 @@
 // Three angular rows hold the frame together, two linear rows keep the
 // pivots on the sliding axis, followed by travel limits and optional friction.
 // @retail 0x314fc0
-void lane_a_prismatic::build(lane_a_solver_input const *input, lane_a_solver_output *output)
+void c_havok_prismatic::build(s_havok_solver_input const *input, s_havok_solver_output *output)
 {
 	havok_solver_begin_joint((s_havok_joint_solver_pair const *)input, (s_havok_joint_operation_cursors *)output, (long)results, 8);
 	void *second = body_b;

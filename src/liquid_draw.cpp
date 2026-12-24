@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* LIQUID_DRAW.CPP: random seeds drawn from the game's random generator
-   (lane D) */
+   */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -40,7 +40,7 @@ static inline real random_draw_real(dword *seed)
 void liquid_noise_randomize(s_random_draw *draw)
 {
 	memset(draw, 0, sizeof(*draw));
-	dword *seed = &g_4e7408->seed;
+	dword *seed = &g_random_seeds->seed;
 	for (long i = 0; i < 9; i++)
 		draw->words[i] = random_draw_next(seed);
 	draw->reals[0] = random_draw_real(seed);
@@ -57,8 +57,8 @@ struct s_random_draw_definition
 	real rates[9];
 };
 
-s_random_draw g_4c9828;
-bool g_50944d;
+s_random_draw g_liquid_shared_noise;
+bool g_liquid_shared_noise_randomized;
 
 static __forceinline void random_draw_advance(real *value, real elapsed)
 {
@@ -73,11 +73,11 @@ void __stdcall liquid_noise_advance(s_random_draw *draw, const s_random_draw_def
 	long count = definition->additional_word_count + 2;
 	if (!draw)
 	{
-		draw = &g_4c9828;
-		if (g_50944d)
+		draw = &g_liquid_shared_noise;
+		if (g_liquid_shared_noise_randomized)
 		{
 			liquid_noise_randomize(draw);
-			g_50944d = true;
+			g_liquid_shared_noise_randomized = true;
 		}
 	}
 	if (elapsed > 0.f)
@@ -230,9 +230,9 @@ struct s_render_reset_state;
 struct s_collision_test_result;
 struct s_tag_data;
 struct s_sprite_strip_point;
-extern byte g_46713c;
-extern byte g_4670bc;
-extern short g_47d8e0;
+extern byte g_sprite_render_state_dirty;
+extern byte g_render_shader_state_dirty;
+extern short g_surface_material_none;
 real vector3f_normalize_get_length(vector3f *v);
 void shader_state_reset(s_render_reset_state *state);
 byte *liquid_get_arc_noise(long index, long element_index);
@@ -272,13 +272,13 @@ void __stdcall liquid_draw(void *payload_data)
 	if (payload->definition_index == NONE)
 		return;
 	s_liquid_arc_definition *definition =
-		(s_liquid_arc_definition *)g_4e3b44[payload->definition_index & 0xffff].bytes;
+		(s_liquid_arc_definition *)g_tag_instances[payload->definition_index & 0xffff].bytes;
 	if (definition->arc_count <= 0)
 		return;
 
 	vector3f to_camera;
 	real fade = 1.0f;
-	vector3d_from_points3d(&payload->position, &g_4b9da0, &to_camera);
+	vector3d_from_points3d(&payload->position, &g_render_view_storage.camera.position, &to_camera);
 	real distance = vector3f_normalize_get_length(&to_camera);
 	if (definition->far_distance > definition->near_distance)
 	{
@@ -294,9 +294,9 @@ void __stdcall liquid_draw(void *payload_data)
 		}
 	}
 
-	g_46713c = true;
-	g_4670bc = true;
-	shader_state_reset((s_render_reset_state *)g_485b48);
+	g_sprite_render_state_dirty = true;
+	g_render_shader_state_dirty = true;
+	shader_state_reset((s_render_reset_state *)g_reset_storage.data);
 
 	s_noise_point points[257];
 	s_liquid_collision collision;
@@ -314,7 +314,7 @@ void __stdcall liquid_draw(void *payload_data)
 			if (payload->liquid_index != NONE)
 				draw = (s_random_draw *)liquid_get_arc_noise(payload->liquid_index, i);
 			else
-				draw = &g_4c9828;
+				draw = &g_liquid_shared_noise;
 			long copies = arc->copies > 8 ? 8 : arc->copies;
 			if (payload->liquid_index == NONE)
 				liquid_noise_advance(NULL, (const s_random_draw_definition *)arc, 1.0f / 30.0f);
@@ -333,12 +333,12 @@ void __stdcall liquid_draw(void *payload_data)
 			else
 			{
 				*up = payload->first;
-				*left = *g_4687b0;
+				*left = *g_real_math_up3d;
 				cross3f_staged(up, left, &bases[0].forward);
 				if (vector3f_normalize_get_length(forward) < 0.0001f)
 				{
-					*forward = *g_4687a4;
-					*left = *g_4687a4;
+					*forward = *g_real_math_zero_vector3d;
+					*left = *g_real_math_zero_vector3d;
 				}
 			}
 			bases[1] = bases[0];
@@ -385,7 +385,7 @@ void __stdcall liquid_draw(void *payload_data)
 						bases[1].position = collision.point;
 						if (effect_tag != NONE && vector3f_normalize_get_length(&ray) > 0.0001f)
 						{
-							material_effects_select_tags(effect_tag, false, &collision.point, c_surface_material_index(g_47d8e0),
+							material_effects_select_tags(effect_tag, false, &collision.point, c_surface_material_index(g_surface_material_none),
 								c_surface_material_index(collision.material), 15, 0, &first_values[0], &second_values[0],
 								&first_values[1], &second_values[1], &first_values[2], &second_values[2]);
 							for (long n = 0; n < 3; n++)
@@ -397,7 +397,7 @@ void __stdcall liquid_draw(void *payload_data)
 									memset(&sound_position, 0, sizeof(sound_position));
 									sound_position.position = collision.point;
 									sound_position.compressed_forward = vector3d_compress(&ray);
-									sound_position.velocity = *g_4687a4;
+									sound_position.velocity = *g_real_math_zero_vector3d;
 									sound_position.location = collision.end_location;
 									sound_play_at_position(&sound_position, 1.0f, first_values[n]);
 								}
@@ -422,8 +422,8 @@ void __stdcall liquid_draw(void *payload_data)
 					s_liquid_strip *strip = &arc->strips[m];
 					real alpha = (real)payload->opacity * alpha_scale * fade * (1.0f / 255.0f);
 					alpha = tag_function_evaluate((s_tag_data const *)&strip->index_curve, (real)m + draw->reals[1], 0.0f) * alpha;
-					real facing = (real)fabs((double)g_4b9dac.i * first->i + g_4b9dac.j * first->j +
-						g_4b9dac.k * first->k);
+					real facing = (real)fabs((double)g_render_view_storage.camera.forward.i * first->i + g_render_view_storage.camera.forward.j * first->j +
+						g_render_view_storage.camera.forward.k * first->k);
 					alpha = tag_function_evaluate((s_tag_data const *)&strip->facing_curve, facing, 0.0f) * alpha;
 					for (long k = 0; k < count; k++)
 					{
@@ -443,9 +443,9 @@ void __stdcall liquid_draw(void *payload_data)
 		}
 	}
 
-	if (!g_46713c)
+	if (!g_sprite_render_state_dirty)
 		device_state_write_cached(D3DRS_SAMPLEALPHA, 0);
-	g_46713c = true;
+	g_sprite_render_state_dirty = true;
 }
 
 #define MIN_516D0(a, b) ((a) > (b) ? (b) : (a))

@@ -1,5 +1,5 @@
-#ifndef LANE_B_ERROR_2D8030_H
-#define LANE_B_ERROR_2D8030_H
+#ifndef ERROR_HANDLER_2D8030_H
+#define ERROR_HANDLER_2D8030_H
 // Havok (third-party physics library): the bookkeeping of its default error
 // handler (vtable 0x411da4): counts of reports per source location, and the
 // report ids switched off.
@@ -35,7 +35,7 @@ struct s_havok_silenced_locations
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_location_silence_count), 0x12);
+			g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_location_silence_count), 0x12);
 		}
 	}
 
@@ -63,7 +63,7 @@ struct s_havok_silenced_report_ids
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
 			s_havok_silenced_report_id *owned = data;
-			g_memory_2d88a0->release_block(owned, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_silenced_report_id), 0x12);
+			g_havok_block_allocator->release_block(owned, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_silenced_report_id), 0x12);
 		}
 	}
 

@@ -8,7 +8,7 @@ void havok_component_rigid_body_point_velocity_get(vector3f *velocity, long rigi
 	point3f const *point);
 void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
 int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
-extern transform4x3f *g_4687d0;
+extern transform4x3f *g_real_math_identity_matrix4x3;
 
 // Gets the main body transform and point velocity, reports the velocity change and saves the new sample.
 // @retail 0x182020
@@ -43,7 +43,7 @@ bool havok_component_sample_point_motion(long component_index, vector3f *previou
 			*rotation = relative.rotation;
 			havok_component_rigid_body_point_velocity_get(&velocity_sample, body_index, component, point);
 			*velocity = velocity_sample;
-			*rotation = g_4687d0->rotation;
+			*rotation = g_real_math_identity_matrix4x3->rotation;
 			delta_velocity->i = velocity_sample.i - previous_velocity->i;
 			delta_velocity->j = velocity_sample.j - previous_velocity->j;
 			delta_velocity->k = velocity_sample.k - previous_velocity->k;
@@ -94,7 +94,7 @@ struct s_material_object_header
 
 static inline s_material_object_header *material_object_header_get(long object_index)
 {
-	return &((s_material_object_header *)g_4e0300->data)[object_index & 0xffff];
+	return &((s_material_object_header *)g_object_headers->data)[object_index & 0xffff];
 }
 
 struct s_entity_material_view
@@ -107,7 +107,7 @@ struct s_entity_material_view
 struct s_lookup_source;
 short *havok_surface_get_material_index(s_lookup_source const *source, short *result);
 long havok_entity_component_index_get(hkEntity const *entity);
-extern short g_54e898;
+extern short g_havok_default_material_index;
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
@@ -124,7 +124,7 @@ void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
 		s_material_properties *properties = 0;
 		if (index != NONE && index >= 0)
 		{
-			s_material_globals_view *globals = (s_material_globals_view *)g_4e034c;
+			s_material_globals_view *globals = (s_material_globals_view *)g_globals_tag;
 			if (index < globals->count)
 				properties = &globals->materials[index];
 		}
@@ -146,7 +146,7 @@ void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
 	}
 	if (!entity)
 	{
-		*material = g_54e898;
+		*material = g_havok_default_material_index;
 		*friction = 1.0f;
 		*restitution = 0.0f;
 		return;
@@ -159,7 +159,7 @@ void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
 		if (type == 0)
 		{
 			s_material_object *object = material_object_header_get(component->object_index)->object;
-			byte *definition = g_4e3b44[object->definition_index & 0xffff].bytes;
+			byte *definition = g_tag_instances[object->definition_index & 0xffff].bytes;
 			bool alternate = (bool)((object->flags >> 2) & 1);
 			*friction = ((s_entity_material_view const *)entity)->friction;
 			*restitution = ((s_entity_material_view const *)entity)->restitution;
@@ -170,7 +170,7 @@ void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
 		else if (type == 12)
 		{
 			s_material_object *object = material_object_header_get(component->object_index)->object;
-			byte *definition = g_4e3b44[object->definition_index & 0xffff].bytes;
+			byte *definition = g_tag_instances[object->definition_index & 0xffff].bytes;
 			bool alternate = (bool)((object->flags >> 2) & 1);
 			*friction = ((s_entity_material_view const *)entity)->friction;
 			*restitution = ((s_entity_material_view const *)entity)->restitution;
@@ -181,12 +181,12 @@ void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
 	}
 	else
 	{
-		*material = g_54e898;
+		*material = g_havok_default_material_index;
 		*friction = 1.0f;
 		*restitution = 0.0f;
 		return;
 	}
-	*material = g_54e898;
+	*material = g_havok_default_material_index;
 	*friction = 1.0f;
 	*restitution = 0.0f;
 }

@@ -9,8 +9,8 @@ struct s_havok_cd_body;
 struct s_havok_impact_contact;
 struct s_havok_component_contact_view;
 class c_havok_contact_manager_view;
-extern short g_54e898;
-extern s_record_pool *g_51ebfc;
+extern short g_havok_default_material_index;
+extern s_record_pool *g_impacts;
 void havok_combine_contact_materials(real *, real *, short *, short *, s_havok_material_body *, s_havok_material_body *, long, long);
 long havok_cd_body_shape_key_get(s_havok_cd_body const *);
 long havok_entity_property_2002_get(hkEntity const *);
@@ -67,8 +67,8 @@ long __stdcall havok_component_record_contact_and_impact(void *arg_0, bool arg_1
         long local_7 = local_6 ? local_6->object_index : NONE;
         char local_12 = 0;
         long local_13 = NONE;
-        c_surface_material_index local_9(g_54e898);
-        c_surface_material_index local_8(g_54e898);
+        c_surface_material_index local_9(g_havok_default_material_index);
+        c_surface_material_index local_8(g_havok_default_material_index);
         real local_11 = 1.0f;
         real local_10 = 0.0f;
         havok_combine_contact_materials(&local_11, &local_10, &local_9.m_index, &local_8.m_index,
@@ -110,7 +110,7 @@ long __stdcall havok_component_record_contact_and_impact(void *arg_0, bool arg_1
             }
             if (local_17 != NONE)
             {
-                byte *local_19 = (byte *)g_51ebfc->data + (local_17 & 0xffff) * 0xa0;
+                byte *local_19 = (byte *)g_impacts->data + (local_17 & 0xffff) * 0xa0;
                 local_15->impact_index = local_17;
                 ++*(short *)(local_19 + 8);
             }

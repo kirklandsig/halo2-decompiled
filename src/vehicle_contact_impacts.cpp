@@ -7,7 +7,7 @@
 #include "havok_component_impact_list.h"
 
 struct s_impact;
-extern s_record_pool *g_51ebfc;
+extern s_record_pool *g_impacts;
 void havok_component_impact_add(s_havok_component *component, long impact_index);
 
 struct s_havok_impact_contact;
@@ -27,7 +27,7 @@ long vehicle_update_contact_impact(long const *object_index, s_impact_data const
 	(void)&vector;
 	(void)&scale;
 	(void)&flag;
-	s_impact_object_view *object = ((s_impact_object_header *)g_4e0300->data)[*object_index & 0xffff].object;
+	s_impact_object_view *object = ((s_impact_object_header *)g_object_headers->data)[*object_index & 0xffff].object;
 	s_havok_component *component = havok_component_get(object->component_index);
 	long index = havok_component_impact_find(component, (s_havok_impact_contact const *)data, false);
 	if (index == NONE)
@@ -37,13 +37,13 @@ long vehicle_update_contact_impact(long const *object_index, s_impact_data const
 		if (!havok_component_impact_make_room(NONE, component, strength))
 			goto local_0;
 		index = impact_new(data, 1);
-		s_component_impact_view *impact = &((s_component_impact_view *)g_51ebfc->data)[index & 0xffff];
+		s_component_impact_view *impact = &((s_component_impact_view *)g_impacts->data)[index & 0xffff];
 		havok_component_impact_add(component, index);
 		impact->count++;
 	}
 	if (index != NONE && !data->unknown38)
 	{
-		s_component_impact_view *impact = &((s_component_impact_view *)g_51ebfc->data)[index & 0xffff];
+		s_component_impact_view *impact = &((s_component_impact_view *)g_impacts->data)[index & 0xffff];
 		impact_set_contact((s_impact *)impact, data, vector, scale, flag);
 	}
 local_0:

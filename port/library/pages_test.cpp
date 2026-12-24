@@ -38,7 +38,7 @@ static void normal_heap()
     CHECK("game holder fits", g && counter);
     if (!g || !counter)
         return;
-    g_4d87f8 = g;
+    g_network_heap_allocator = g;
     CHECK("holder starts empty", g->allocator && !g->count && !*counter);
     byte *a = (byte *)network_heap_allocate(13);
     byte *b = (byte *)network_heap_allocate(15);
@@ -91,7 +91,7 @@ static void normal_heap()
     CHECK("holder releases its allocator through scalar delete once", matching_deletes == 1);
     expected_delete = 0;
     CHECK("game teardown returns live and cached pages", !*counter && !storage[0]);
-    g_4d87f8 = 0;
+    g_network_heap_allocator = 0;
 }
 
 static void exhaustion()
@@ -101,7 +101,7 @@ static void exhaustion()
     CHECK("game holder fits", g && counter);
     if (!g || !counter)
         return;
-    g_4d87f8 = g;
+    g_network_heap_allocator = g;
     void *blocks[128] = {};
     bool all = true;
     for (unsigned i = 0; i < 128; ++i) {
@@ -119,7 +119,7 @@ static void exhaustion()
     query_and_release(g, whole, 4096);
     g->~s_allocator_globals();
     CHECK("small heap balanced at teardown", !*counter);
-    g_4d87f8 = 0;
+    g_network_heap_allocator = 0;
 }
 
 static void placement()
@@ -151,11 +151,11 @@ static void startup_heap()
     CHECK("zero-byte startup heap constructs", g && g->allocator && counter);
     if (!g || !g->allocator || !counter)
         return;
-    g_4d87f8 = g;
+    g_network_heap_allocator = g;
     CHECK("empty provider refuses the game retry", !network_heap_allocate(16) && !g->count && !*counter);
     g->~s_allocator_globals();
     CHECK("empty provider balances teardown", !storage[0] && !*counter);
-    g_4d87f8 = 0;
+    g_network_heap_allocator = 0;
 }
 
 int main()

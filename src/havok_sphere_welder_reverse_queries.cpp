@@ -4,7 +4,7 @@
 // a collector of the nearest result; and a second copy of 0x2f99d0's query.
 #include "child_query_2f9950.h"
 #include "swapped_query_2ed2a0.h"
-#include "lane_b_flip_collectors.h"
+#include "havok_flip_collectors.h"
 
 void __cdecl havok_tree_query_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
@@ -14,7 +14,7 @@ void __cdecl havok_sphere_welder_reverse_proximity(s_havok_child_query_body cons
 {
 	/* the caller's collector, wrapped in the one that turns what the
 	   swapped query finds back (retail table 0x412970) */
-	lane_b_flip_point_collector collector((lane_b_cd_point_collector *)value);
+	c_havok_flip_point_collector collector((c_havok_collision_point_collector *)value);
 	s_havok_child_query_body child(a, a->placement, (s_havok_child_shape_wrapper const *)a->shape);
 	havok_tree_query_closest_points(b, &child, input, &collector);
 }

@@ -78,7 +78,7 @@ addresses).
   (`0x42a07`–`0x42a2e`).
 
 So `c` is NONE for the second caller's records, and then the shared draw state
-`g_4c9828` is used.
+`g_liquid_shared_noise` is used.
 
 ## Data
 
@@ -99,7 +99,7 @@ bytes at `+0x24` of the record. The function reads:
 
 **The liquid definition** is `s_liquid_definition_ab`
 (`src/liquids.cpp:161`). It is the tag data of `b`, reached through
-`g_4e3b44` (16-byte entries, data pointer at `+8`).
+`g_tag_instances` (16-byte entries, data pointer at `+8`).
 
 | Offset | Field | Use here |
 | --- | --- | --- |
@@ -164,7 +164,7 @@ or mapping, and only then are the address and size tested
 `reals[1]` (`+0x4c`) a time offset. With `c` set, `liquid_get_arc_noise` gives the
 liquid element's own state: it returns the datum's address plus `0x20` plus the
 element index × 0x50, or NULL when the pool is unset or invalid, and it is
-stored unchecked (`0x50a5a`). With `c` NONE the shared `g_4c9828` is used.
+stored unchecked (`0x50a5a`). With `c` NONE the shared `g_liquid_shared_noise` is used.
 
 **The points** are `s_noise_point` records (0x18 bytes,
 `src/liquid_draw.cpp:120`): position (`+0x00`), width (`+0x0c`), amount
@@ -218,7 +218,7 @@ the points (`k`).
 1. After `__chkstk`, `b` (`+8` of the payload) is the liquid definition's tag
    index. NONE returns at once, through `0x516c1` (`0x508e7`), with nothing
    pushed.
-2. The definition is `g_4e3b44`'s data for `b` (`0x508ed`–`0x508fc`), kept in
+2. The definition is `g_tag_instances`'s data for `b` (`0x508ed`–`0x508fc`), kept in
    `edi` and at F+0x30. An element count (`+0x68`) of 0 or less returns
    (`0x50903`–`0x50909`).
 3. The fade (F+0x24) starts at 1.0. The vector from the position to `g_4b9da0`
@@ -232,7 +232,7 @@ the points (`k`).
 
 ### Setting up the draw (`0x509dd`–`0x50a0b`)
 
-5. `g_46713c` and `g_4670bc` are set to 1 (`0x509e3`, `0x509ea`), and
+5. `g_sprite_render_state_dirty` and `g_render_shader_state_dirty` are set to 1 (`0x509e3`, `0x509ea`), and
    `shader_state_reset` resets the render state block `g_485b48` with `esi`
    (`0x509f1`), the repository's idiom (`src/render_device.cpp:1842`–1843).
    `i` starts at zero. If the count is not positive, it jumps to the end block
@@ -244,7 +244,7 @@ the points (`k`).
    sub-element count (`+0xd4`) or its copy count (short `+8`) is 0 or less
    (`0x50a2d`, `0x50a3a`).
 7. With `c` not NONE, `liquid_get_arc_noise(c, i)` gives the draw state (`0x50a55`).
-   With `c` NONE the state is `g_4c9828`, and
+   With `c` NONE the state is `g_liquid_shared_noise`, and
    `liquid_noise_advance(NULL, element, 1/30)` (`0x50a88`–`0x50a90`) advances it, so
    that shared state advances by 1/30 second for each element drawn from such a
    record. The copy count is the short at `+8`, at most 8.
@@ -252,9 +252,9 @@ the points (`k`).
    position (`0x50a95`–`0x50ac0`). The up slot is `first`. With flag bit 0 set,
    the left slot is `second` and the forward slot is `first` × `second`, not
    normalized (`0x50acf`–`0x50b65`). With it clear, the left slot is
-   `*g_4687b0`, which is (0, 0, 1), and the forward slot is `first` × left,
+   `*g_real_math_up3d`, which is (0, 0, 1), and the forward slot is `first` × left,
    normalized by `vector3f_normalize_get_length` (`0x50b70`–`0x50c13`); if the length is below
-   0.0001, forward and left both become `*g_4687a4`, the zero vector
+   0.0001, forward and left both become `*g_real_math_zero_vector3d`, the zero vector
    (`0x50c25`–`0x50c50`).
 9. The basis is copied to F+0x84 (13 dwords, `0x50c6e`–`0x50c7e`). Only its
    origin is meaningful: it is overwritten with the end position, position +
@@ -293,7 +293,7 @@ the points (`k`).
     less also goes to the clamp (`0x50fa8`).
 15. **The impact values.** `material_effects_select_tags` runs with the element's tag index
     in `ebx` and twelve stack arguments (`0x50fae`–`0x51000`; `ret 0x30`):
-    `false`, the hit point, the word `g_47d8e0` (zero-extended), the dword at
+    `false`, the hit point, the word `g_surface_material_none` (zero-extended), the dword at
     the result's `+0x24`, the index 15, the variant 0, and six out pointers.
     They fill three pairs: the first values at F+0x124, F+0x128 and F+0x12c,
     and the second values at F+0x118, F+0x11c and F+0x120.
@@ -334,7 +334,7 @@ the points (`k`).
     (`0x51436`–`0x51453`), raw and unmapped. If it is present,
     `tag_function_get_packed_color(function, s)` gives a packed colour and `unpack_color3f`
     unpacks it (`0x5146d`, `0x5147b`); otherwise the colour is the white at
-    `g_4686cc + 4` (`0x51482`–`0x514a1`). The four reals (alpha first) are
+    `g_color_argb_white + 4` (`0x51482`–`0x514a1`). The four reals (alpha first) are
     multiplied by 255.0 and stored with `fistp`, rounded by the x87 control
     word and not clamped (`0x514bf`–`0x514f5`), then packed as alpha << 24 |
     red << 16 | green << 8 | blue into the record's dword at `+0x14`
@@ -353,12 +353,12 @@ the points (`k`).
 
 ### The end (`0x5169c`–`0x516c9`)
 
-24. `ebp` and `ebx` are popped. If `g_46713c` is 0, which `sprite_set_default_states` does
+24. `ebp` and `ebx` are popped. If `g_sprite_render_state_dirty` is 0, which `sprite_set_default_states` does
     inside the strip drawer, then `g_4b8474` is set to 0 and `0x3f5b20(0)` is
     called (`0x516a8`–`0x516b4`). That writes D3DRS_SAMPLEALPHA = 0 (inferred:
     the matched `render_state_set_stipple_mode` makes the same stores and call for that state,
     `src/render_filters_and_visibility.cpp:263`, and `g_4b8474` is the cache slot of state
-    `0x9e`). Then `g_46713c` is set to 1 (`0x516b9`), `edi` popped, the frame
+    `0x9e`). Then `g_sprite_render_state_dirty` is set to 1 (`0x516b9`), `edi` popped, the frame
     released (`0x516c1`) and the function returns (`0x516c7`).
 
 ## Callees without source
@@ -376,10 +376,10 @@ and `material_effects_select_tags` have source and are covered under
   `src/render_device.cpp:672`), with the short as that call's index. The last
   argument, a byte, selects `sprite_set_default_states` (`0x4f800`, `0x4f825`): when it is
   0, `sprite_set_default_states` sets the pixel shader and blend state and clears
-  `g_46713c` if it was set (`src/render_device.cpp:4118`–4143); when it is
+  `g_sprite_render_state_dirty` if it was set (`src/render_device.cpp:4118`–4143); when it is
   nonzero, the callee instead stores 0 in `g_4b8474` and calls `0x3f5b20(0)` if
-  `g_46713c` is clear (the same D3DRS_SAMPLEALPHA reset as at the end of this
-  function, inferred), and sets `g_46713c` to 1 (`0x4f802`–`0x4f81c`). That it
+  `g_sprite_render_state_dirty` is clear (the same D3DRS_SAMPLEALPHA reset as at the end of this
+  function, inferred), and sets `g_sprite_render_state_dirty` to 1 (`0x4f802`–`0x4f81c`). That it
   draws a chain of camera-facing quads, one per segment between points, is
   inferred from its code (`0x4f7e0`–`0x4fe15`). Its fourth and fifth arguments
   (here 1.0 and 0) are a cosine and sine used when the sixth is 0
@@ -404,12 +404,12 @@ Three notes on that source:
 
 - Retail `0x1883e0` uses its fourth stack slot, which the source calls
   `unused`, as the index of the globals element:
-  `[g_4e034c+0x154] + index × 0xb4`, bounded by the count at `+0x150`
+  `[g_globals_tag+0x154] + index × 0xb4`, bounded by the count at `+0x150`
   (`0x1883e5`–`0x18841e`), and as the last argument of both `0x188130` calls
   (`0x188478`, `0x188488`). Its third slot, `element_index`, reaches only
   `0x1882d0` (`0x18849f`–`0x1884b3`). The source's body uses `element_index`
   for the globals element (`src/material_impact_response.cpp:384`). The call here passes
-  `g_47d8e0`, which is NONE, in the third slot and the dword at the result's
+  `g_surface_material_none`, which is NONE, in the third slot and the dword at the result's
   `+0x24`, whose low word is the hit material, in the fourth;
   `src/impacts.cpp:1325` passes `material_a` and `material_b` there.
 - `s_noise_point`'s `flags` (`src/liquid_draw.cpp:125`) holds a packed
@@ -443,8 +443,8 @@ Nothing else is missing a parameter. `vector3f_normalize_get_length`, `shader_st
 - Constants are read from retail `.rdata`: `0x45dbc0` (1.0), `0x45dbdc`
   (0.0001), `0x43f17c` (6.2831855), `0x45dbb4` (0.003921569) and `0x45dc38`
   (255.0); the vectors (0, 0, 0) at `0x440af4`, (0, 0, 1) at `0x440b48` and
-  white at `0x4409e4`, reached through the pointers `g_4687a4`, `g_4687b0` and
-  `g_4686cc`. The immediates are 1/30 (`0x3d088889`), the collision flags
+  white at `0x4409e4`, reached through the pointers `g_real_math_zero_vector3d`, `g_real_math_up3d` and
+  `g_color_argb_white`. The immediates are 1/30 (`0x3d088889`), the collision flags
   `0x680000d`, the index 15 and the word `0xffff`.
 - No document covered the function before this one. Source line numbers are at
   `ffa2bd2`.

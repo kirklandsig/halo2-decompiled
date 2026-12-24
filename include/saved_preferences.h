@@ -59,10 +59,10 @@ extern s_global_preferences_globals global_preferences_globals;
 #if GAME_BUILD
 /* Fields the screens set by their own address: as separate globals they would be second copies that are never saved.
    In the checker's build four symbols fewer cost 0x24cf66, which depends on the whole program's layout, its match. */
-#define g_510819 (global_preferences_globals.dirty)
-#define g_510a08 (global_preferences_globals.current.unknown1e8)
+#define g_global_preferences_dirty (global_preferences_globals.dirty)
+#define g_global_preferences_map_cache_version (global_preferences_globals.current.unknown1e8)
 #define g_main_menu_last_item (*(long *)&global_preferences_globals.current.unknown1f4[0])
-#define g_510a18 (*(long *)&global_preferences_globals.current.unknown1f4[4])
+#define g_xbox_live_menu_last_item (*(long *)&global_preferences_globals.current.unknown1f4[4])
 #endif
 
 #endif

@@ -8,7 +8,7 @@ nothing in it has been built or checked against retail with the original
 compiler. Names are provisional. The `function_<va>` form is primary; the
 descriptions are offered for whoever decompiles it.
 
-It uses the names of `src/breakable_surface_groups.cpp` (the slot entries, `g_4e0340` and
+It uses the names of `src/breakable_surface_groups.cpp` (the slot entries, `g_structure_collision_bsp` and
 the bit vectors one caller tests), `src/havok_bsp_surface_shapes.cpp` (the collision
 surfaces, edges and vertices, and `c_vertex_shape`, which walks a surface's
 edges and tests a point against its polygon the same way), `src/structures.cpp`
@@ -38,7 +38,7 @@ range and then from inside it.
 
 All four arguments are on the stack, and no register carries an input: before
 `0x18445e` the function reads only `eax`, set to `0x11cc` for `__chkstk`
-(`0x184446`), and `cl`, loaded from `g_46dd50` (`0x184450`).
+(`0x184446`), and `cl`, loaded from `g_breakable_surface_effects_enabled` (`0x184450`).
 
 1. `[ebp+8]`, the instance index: -1 for the structure itself (`0x184467`),
    otherwise an index into the structure's instances (`0x18448b`).
@@ -64,7 +64,7 @@ Its two callers:
   data, an `s_surface_damage_event_data` (`src/simulation_unit_events.cpp:1718`;
   `0x9ccae`). It returns false at once unless `cache_tag_get_in_group` accepts the
   data's `+0x30` as a `jpt!` tag (`0x9ccb1`–`0x9ccc1`); after filling the
-  damage data it also returns false unless the byte at `g_4ed280` is set
+  damage data it also returns false unless the byte at `g_breakable_surface_state` is set
   (`0x9cd28`) and `+0x30` is not -1 (`0x9cd42`). It fills a zeroed
   `s_damage_event` on its stack (`0x9ccca`–`0x9cce8`): definition_index from
   `+0x30` (`0x9cd3c`), the eight bytes at `+0x1c` from the payload (`0x9ccf0`,
@@ -74,7 +74,7 @@ Its two callers:
   returns false (`0x9cd5e`).
 - `breakable_surface_try_shatter` (call at `0x1841e0`; a stub in `src/stubs/projectiles.cpp`)
   takes the instance in `eax` and the slot, the damage data and the surface on
-  the stack (`ret 0xc`). It returns unless the byte at `g_4ed280` is set
+  the stack (`ret 0xc`). It returns unless the byte at `g_breakable_surface_state` is set
   (`0x184073`), the damage's definition_index is not -1 (`0x184080`), the slot
   is -1 or `breakable_surface_is_intact` finds its bit set for the instance (`0x18408d`; a
   caller can pass -1, `0x184397`), the global material's tag (see
@@ -121,15 +121,15 @@ than 1024 surfaces in the list, writes past them (`0x184861`, `0x184960`,
 them into a `point2f polygon[8]` (`src/havok_bsp_surface_shapes.cpp:203`) (inferred: the
 same limit).
 
-**The collision BSP** is `g_4e0340` (`src/breakable_surface_groups.cpp:75`) for the
+**The collision BSP** is `g_structure_collision_bsp` (`src/breakable_surface_groups.cpp:75`) for the
 structure (`0x184472`). For an instance it is `+0x70` of the instance's
 instanced geometry definition (`0x184485`–`0x1844a0`): the instance is
-instances (`g_4e0348 +0x144`) + index × `0x58` (`s_structure_instance`,
+instances (`g_loaded_level_section +0x144`) + index × `0x58` (`s_structure_instance`,
 `src/structures.cpp:95`), and its definition_index (`+0x34`) selects a
-0xc8-byte definition in instanced_geometry_definitions (`g_4e0348 +0x13c`).
+0xc8-byte definition in instanced_geometry_definitions (`g_loaded_level_section +0x13c`).
 That `+0x70` is `s_slot_owner`'s list (`src/breakable_surface_groups.cpp:53`), and
 `item_apply_impulse` (`src/items.cpp:474`) computes the same address. For the
-structure, `breakable_surface_try_shatter` reads the BSP from `g_4e0348 +0x18` instead
+structure, `breakable_surface_try_shatter` reads the BSP from `g_loaded_level_section +0x18` instead
 (collision_bsps, `src/structures.cpp:105`; `0x1840c7`). The fields used:
 
 | Offset | Field | Use |
@@ -140,9 +140,9 @@ structure, `breakable_surface_try_shatter` reads the BSP from `g_4e0348 +0x18` i
 | `+0x3c` | vertices | 16-byte `s_shape_vertex` (line 36), the point first |
 
 **The global material and its tag.** The start surface's material indexes
-`g_4e0348`'s entries (`+0x10`, 0x14-byte `s_tag_block_entry`,
+`g_loaded_level_section`'s entries (`+0x10`, 0x14-byte `s_tag_block_entry`,
 `include/globals.h:552`), and that entry's value08 (`+8`) indexes the 0xb4-byte
-`s_globals_element`s (`src/material_impact_response.cpp:107`) of `g_4e034c` (count
+`s_globals_element`s (`src/material_impact_response.cpp:107`) of `g_globals_tag` (count
 `+0x150`, elements `+0x154`). The element's `+0x34`, inside unknown0a, is a tag
 index. Nothing here checks that tag's group, but it becomes each particle
 system's tag_index, and `particle_system_lookup_source_block` finds such a system's definition at
@@ -176,19 +176,19 @@ it:
 
 **Globals.**
 
-- `g_46dd50`, a byte that is 1 in the image, gates the whole function. Its
+- `g_breakable_surface_effects_enabled`, a byte that is 1 in the image, gates the whole function. Its
   address is in the external script global definition at `0x47272c` (type 5,
   `_hs_type_boolean`, `include/hs.h:30`; `s_hs_external_global`,
-  `src/hs_script_execution.cpp:59`), entry 630 of `g_473468` (`0x473e40`). Retail
+  `src/hs_script_execution.cpp:59`), entry 630 of `g_hs_builtin_global_lookup_table` (`0x473e40`). Retail
   holds no name for it.
-- `g_4e7408` (`s_random_globals`, `include/globals.h:797`): the jitter comes
+- `g_random_seeds` (`s_random_globals`, `include/globals.h:797`): the jitter comes
   from its second seed (`+4`), which the comment above that line says is seeded
   from the time.
-- `g_510c74`: the particle systems, 0x54-byte records of an `s_record_pool`
+- `g_particle_system_pool`: the particle systems, 0x54-byte records of an `s_record_pool`
   (data at `+0x44`, `include/data_array.h:26`).
-- `g_4e3b44`: the tag instances (`s_tag_instance`, `include/globals.h:370`),
+- `g_tag_instances`: the tag instances (`s_tag_instance`, `include/globals.h:370`),
   with the group at `+0` and the data at `+8`.
-- `g_4687a4` and `g_4687a8` (`include/globals.h:423`, 445) point at (0, 0, 0)
+- `g_real_math_zero_vector3d` and `g_real_math_forward3d` (`include/globals.h:423`, 445) point at (0, 0, 0)
   and (1, 0, 0).
 
 ## The function
@@ -204,7 +204,7 @@ jumps.
 
 1. The prologue saves `ebp`, aligns `esp` to 8, reserves the frame through
    `__chkstk` and saves `ebx`, `esi` and `edi` (`0x184440`–`0x18445d`). If the
-   byte `g_46dd50` is 0, it returns (`0x184450`–`0x184461`).
+   byte `g_breakable_surface_effects_enabled` is 0, it returns (`0x184450`–`0x184461`).
 2. It selects the collision BSP and the instance as described in [Data](#data)
    (`0x184467`–`0x1844a4`; the BSP is kept at `0x1844cd`).
 3. The start surface's material (`0x1844ab`–`0x1844b8`) gives value08
@@ -242,7 +242,7 @@ For each surface in the list, while the next index is below the count
    (`src/vector_dominant_axis.cpp:9`), inline: 2 when |k| >= |j| and |k| >= |i|, else
    1 when |j| >= |i|, else 0 (`0x184747`–`0x18479d`). Then positive =
    plane[axis] > 0.0 (`0x18479f`–`0x1847b1`), and side = axis × 2 + positive
-   selects a row of `g_440b94` (`include/real_math_types.h:100`;
+   selects a row of `g_projection_axis_order_table` (`include/real_math_types.h:100`;
    `0x1847c5`–`0x1847db`). The row's first two entries are the two coordinates
    the 2D projection keeps.
 
@@ -258,7 +258,7 @@ returns to that edge:
 2. With an instance, the vertex moves to world space in place, in the order of
    `shape_transform_point` (`src/havok_bsp_surface_shapes.cpp:98`), with the scale
    skipped when it is 1.0 (`0x18486f`–`0x184944`).
-3. Its two coordinates from `g_440b94` go into the 2D polygon
+3. Its two coordinates from `g_projection_axis_order_table` go into the 2D polygon
    (`0x184947`–`0x18496e`), and the vertex count rises (`0x184976`).
 4. The neighbour is appended to the list (`0x1849ba`–`0x1849c6`) when a linear
    search does not find it there (`0x184971`–`0x184993`), it is not -1
@@ -298,15 +298,15 @@ For each definition i of the tag (`0x184db3`–`0x184dc5`,
 1. The definition is skipped when its tag_index is -1 (`0x184de0`), when that
    tag's group is neither `PRTM` nor `prt3` (`0x184de6`–`0x184e03`), or when
    its unknown30 is not positive (`0x184e1b`–`0x184e20`). Between the last two,
-   `particle_get_tag_interface` (`src/biped_airborne.cpp:87`) runs inline: `g_479874` for
-   `PRTM` or `g_479868` for `prt3` gets initialize(tag_index) through vtable
+   `particle_get_tag_interface` (`src/biped_airborne.cpp:87`) runs inline: `g_particle_model_tag_interface` for
+   `PRTM` or `g_particle_tag_interface` for `prt3` gets initialize(tag_index) through vtable
    `+0x50` (`0x184e09`–`0x184e18`), which is `c_interface_a::v20` (`0x2243a0`,
    `src/unknown_224240.cpp:267`) in both vtables. These are `particle_system_create`'s
    own tests, without its flag3 test (`src/particle_simulation_and_rendering.cpp:610`).
 2. `particle_system_create` creates the particle system from the definition in `edi`,
    with effect_index -1, the element's tag as tag_index, i as definition_index
    and event_index -1 (`0x184e26`–`0x184e36`). A NONE result skips the
-   definition (`0x184e3b`–`0x184e3e`). The system is that record of `g_510c74`
+   definition (`0x184e3b`–`0x184e3e`). The system is that record of `g_particle_system_pool`
    (`0x184e44`–`0x184e5e`).
 3. The spacing is tag `+0x1c`, or 0.25 when its magnitude is below 0.0001
    (`0x184e57`–`0x184e87`). `set_location` (`0x175180`) gives the system the
@@ -334,7 +334,7 @@ For each definition i of the tag (`0x184db3`–`0x184dc5`,
    (`0x185090`–`0x1850b6`, `0x1854f3`–`0x1854fd`), each counted down from a
    16-bit count of max - min + 1. A row is skipped when min s > max s
    (`0x185080`–`0x18508a`).
-2. Each sample draws twice from `g_4e7408`'s second seed with the step of
+2. Each sample draws twice from `g_random_seeds`'s second seed with the step of
    `_random` (`include/real_math_types.h:140`) and turns each draw r, the seed's
    high 16 bits, into a jitter r × (1/65535) × 1.5 - 0.75
    (`0x1850d9`–`0x18513c`, `0x18510d`–`0x1851d2`). The draw and the scaling by
@@ -346,7 +346,7 @@ For each definition i of the tag (`0x184db3`–`0x184dc5`,
    source called it or wrote the expression is undetermined.
 3. a = (s + first jitter) × spacing and b = (t + second jitter) × spacing, and
    the point is o + u × a + w × b (`0x185186`–`0x185224`).
-4. The point's two coordinates from `g_440b94` (`0x18516a`–`0x185178`,
+4. The point's two coordinates from `g_projection_axis_order_table` (`0x18516a`–`0x185178`,
    `0x18522a`–`0x185250`) go to `polygon2d_is_point_inside` with the 2D polygon and
    epsilon 0.0, and a point outside it is skipped (`0x18523f`–`0x185260`).
    `c_vertex_shape::ray_test` (`src/havok_bsp_surface_shapes.cpp:160`) makes the same
@@ -359,7 +359,7 @@ For each definition i of the tag (`0x184db3`–`0x184dc5`,
    (`0x1852be`–`0x1852ec`). Below 0.0001 the distance becomes 0 and the
    direction stays as it is (`0x18535b`–`0x185367`); otherwise the direction is
    normalized (`0x1852fe`–`0x185328`).
-2. The velocity starts as `*g_4687a4` (`0x185270`–`0x1852d6`), and D is the
+2. The velocity starts as `*g_real_math_zero_vector3d` (`0x185270`–`0x1852d6`), and D is the
    damage definition's data (`0x185295`–`0x1852cc`).
 3. Away from the origin: when D `+0xc0` > 0, f = PIN(1 - distance / D `+0xc0`,
    0, 1), raised to the power D `+0xc4` when that is not 0.0, and the velocity
@@ -379,8 +379,8 @@ For each definition i of the tag (`0x184db3`–`0x184dc5`,
 2. It fills an `s_sound_position` (`include/sound_sources.h:109`) at
    `esp+0x138`: the position is the centre of the `box3f`, (x1 + x0) × 0.5 on
    each axis (`0x18555d`–`0x1855be`); compressed_forward is
-   `vector3d_compress(g_4687a8)` (`0x185577`, `0x1855c7`, `0x1855dc`); the
-   velocity is `*g_4687a4` (`0x1855cc`–`0x185600`); and the location is the
+   `vector3d_compress(g_real_math_forward3d)` (`0x185577`, `0x1855c7`, `0x1855dc`); the
+   velocity is `*g_real_math_zero_vector3d` (`0x1855cc`–`0x185600`); and the location is the
    damage data's `+0x1c` (`0x1855f0`–`0x185619`).
 3. `sound_play_at_position(&position, 1.0f, tag +0x10)` makes the sound request, an
    `s_sound_request` with no object that it passes to `sound_play_request`
@@ -450,9 +450,9 @@ copies it into definition_index (inferred: a damage definition's tag index).
   `0x4409d4` (-3.4028235e38), `0x45dbc0` (1.0), `0x45dbdc` (0.0001), `0x45dc20`
   (0.25), `0x45df28` (-1000.0), `0x45dccc` (1000.0), `0x45dbd8` (0.0),
   `0x45dbb8` (4294967296.0), `0x45dc50` (1.5259022e-05), `0x43ff08` (1.5),
-  `0x45dc2c` (0.75) and `0x45dbbc` (0.5); the table `g_440b94` at `0x440b94`;
+  `0x45dc2c` (0.75) and `0x45dbbc` (0.5); the table `g_projection_axis_order_table` at `0x440b94`;
   and the vectors at `0x440af4` (0, 0, 0) and `0x440b30` (1, 0, 0), through
-  `g_4687a4` and `g_4687a8`.
+  `g_real_math_zero_vector3d` and `g_real_math_forward3d`.
 - Source line numbers are at `9feed5f`.
 - No SDK or outside dataset was used. Names are the repository's own, or
   describe behaviour.

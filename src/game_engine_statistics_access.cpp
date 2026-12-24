@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /Gr
-/* GAME_ENGINE_STATISTICS_ACCESS.CPP: game engine queries outside lane Q's region that its
+/* GAME_ENGINE_STATISTICS_ACCESS.CPP: game engine queries outside region that its
    game engine code calls (the team test and the statistics getter) */
 
 #include "base_definitions.h"

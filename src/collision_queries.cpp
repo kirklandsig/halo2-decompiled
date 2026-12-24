@@ -57,7 +57,7 @@ bool collision_surface_test(s_collision_result_view const *result, long surface_
 	}
 	else if (flags & 0x40000)
 	{
-		s_match_globals_collision_view *globals = (s_match_globals_collision_view *)g_4e0348;
+		s_match_globals_collision_view *globals = (s_match_globals_collision_view *)g_loaded_level_section;
 
 		if (globals->block_count > 0 && globals->blocks)
 		{
@@ -179,7 +179,7 @@ bool collision_object_test(long object_index, s_collision_object_header const *h
 // @retail 0x16b430
 word collision_object_flags(long object_index)
 {
-	s_collision_object_header *header = &((s_collision_object_header *)g_4e0300->data)[object_index & 0xffff];
+	s_collision_object_header *header = &((s_collision_object_header *)g_object_headers->data)[object_index & 0xffff];
 	s_collision_object *object = header->object;
 	long type = object->type;
 	word result = 0;
@@ -231,7 +231,7 @@ bool __stdcall collision_point_inside_objects(long object_index, bool skip_test,
 {
 	do
 	{
-		s_collision_object_header *header = &((s_collision_object_header *)g_4e0300->data)[object_index & 0xffff];
+		s_collision_object_header *header = &((s_collision_object_header *)g_object_headers->data)[object_index & 0xffff];
 		s_collision_object *object = header->object;
 		if (!skip_test)
 		{
@@ -268,7 +268,7 @@ bool __stdcall collision_point_inside_objects(long object_index, bool skip_test,
 
 /* defined in breakable_surface_groups.cpp */
 struct s_slot_entry_list;
-extern s_slot_entry_list *g_4e0340;
+extern s_slot_entry_list *g_structure_collision_bsp;
 
 /* a collision result's surface reference, as read here */
 struct s_collision_reference
@@ -310,11 +310,11 @@ inline void *collision_reference_get_data(s_collision_reference const *reference
 	switch (reference->type)
 	{
 	case 1:
-		result = g_4e0340;
+		result = g_structure_collision_bsp;
 		break;
 	case 3:
 	{
-		s_structure_instance_sections_view *bsp = (s_structure_instance_sections_view *)g_4e0348;
+		s_structure_instance_sections_view *bsp = (s_structure_instance_sections_view *)g_loaded_level_section;
 
 		result = bsp->sections[bsp->permutations[reference->permutation_index].section_index].data;
 		break;
@@ -360,7 +360,7 @@ struct s_collision_geometry_instance
 bool collision_point_inside_instance(long instance_index, point3f const *point, dword flags)
 {
 	bool result = false;
-	s_collision_instances_view *bsp = (s_collision_instances_view *)g_4e0348;
+	s_collision_instances_view *bsp = (s_collision_instances_view *)g_loaded_level_section;
 	s_collision_geometry_instance *instance = &bsp->instances[instance_index];
 	byte *section = bsp->sections + instance->section_index * 0xc8;
 
@@ -501,7 +501,7 @@ struct s_collision_test_result
 	short bsp_surface_index;
 };
 
-/* the structure bsp's test of a vector (lane C's 0x1de630), as read here */
+/* the structure bsp's test of a vector (0x1de630), as read here */
 struct s_collision_bsp_test_vector_result
 {
 	real t;
@@ -618,7 +618,7 @@ bool __stdcall collision_trace_object_chain(long object_index, bool a, dword fla
 	short material[2];
 	do
 	{
-		s_collision_object_header *header = &((s_collision_object_header *)g_4e0300->data)[object_index & 0xffff];
+		s_collision_object_header *header = &((s_collision_object_header *)g_object_headers->data)[object_index & 0xffff];
 		s_collision_object *object = header->object;
 		s_collision_object *saved_object = object;
 		if (a || (collision_object_test(object_index, header, object, flags, ignore_object_index, ignore_unit_index) &&
@@ -660,14 +660,14 @@ done:
 
 struct s_biped_ground_collision;
 struct s_location;
-extern short g_4686c4;
+extern short g_scenario_loaded_structure;
 void location_find_for_position(s_location *location, point3f const *point);
 
 PRIVATE inline void collision_location_set_none(s_collision_location *location)
 {
 	location->leaf_index = NONE;
 	location->cluster_index = NONE;
-	location->bsp_index = g_4686c4;
+	location->bsp_index = g_scenario_loaded_structure;
 }
 
 PRIVATE inline void point_at_line_fraction(point3f const *point, vector3f const *vector, real t, point3f *result)
@@ -705,12 +705,12 @@ bool collision_trace_single_object(long flags, s_biped_ground_collision *output,
 struct s_location;
 void location_find_for_position(s_location *location, point3f const *point);
 
-extern short g_4686c4;
-extern short g_47d8e0;
-extern byte *g_4ed280;
+extern short g_scenario_loaded_structure;
+extern short g_surface_material_none;
+extern byte *g_breakable_surface_state;
 #include "cluster_marks_storage.h"
 #include "instance_marks_storage.h"
-extern s_bsp3d *g_4e033c;
+extern s_bsp3d *g_structure_bsp3d;
 
 static inline long collision_leaf_cluster(long leaf_index)
 {
@@ -718,7 +718,7 @@ static inline long collision_leaf_cluster(long leaf_index)
 
 	if (leaf_index != NONE)
 	{
-		result = ((s_structure_collision_view *)g_4e0348)->leaves[leaf_index].cluster_index;
+		result = ((s_structure_collision_view *)g_loaded_level_section)->leaves[leaf_index].cluster_index;
 	}
 	else
 	{
@@ -748,12 +748,12 @@ inline bool __stdcall collision_point_is_inside_solid(long flags, s_vehicle_ray 
 {
 	bool result = false;
 	point3f const *point = &ray->point;
-	long leaf = bsp3d_find_leaf(g_4e033c, 0, (point3f *)point);
+	long leaf = bsp3d_find_leaf(g_structure_bsp3d, 0, (point3f *)point);
 	if (leaf == NONE)
 		result = true;
 	else if ((flags & 2) || (flags & 0xc))
 	{
-		s_structure_collision_view *bsp = (s_structure_collision_view *)g_4e0348;
+		s_structure_collision_view *bsp = (s_structure_collision_view *)g_loaded_level_section;
 		long cluster_index = bsp->leaves[leaf].cluster_index;
 		if (flags & 2)
 		{
@@ -774,7 +774,7 @@ inline bool __stdcall collision_point_is_inside_solid(long flags, s_vehicle_ray 
 							result = true;
 					}
 				}
-				else if (((s_scenario_fog_palette_view *)g_4e0350)->materials[reference & 0x7f].material != NONE)
+				else if (((s_scenario_fog_palette_view *)g_scenario)->materials[reference & 0x7f].material != NONE)
 					result = true;
 			}
 		}
@@ -833,7 +833,7 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 	bool result = false;
 	dword test_flags;
 	s_collision_bsp_test_vector_result bsp_result;
-	bsp = (s_structure_collision_view *)g_4e0348;
+	bsp = (s_structure_collision_view *)g_loaded_level_section;
 
 	if (!(flags & 0x1800000))
 	{
@@ -847,7 +847,7 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 	collision->unknown3c = NONE;
 	collision->unknown40 = NONE;
 	test_flags = collision_flags_to_test_flags(flags);
-	if (collision_bsp_trace_segment(test_flags, g_4e0340, &bsp_result, 3.4028235e38f, 0x100, g_4ed280 + g_4686c4 * 0x20 + 1, (*point_reference),
+	if (collision_bsp_trace_segment(test_flags, g_structure_collision_bsp, &bsp_result, 3.4028235e38f, 0x100, g_breakable_surface_state + g_scenario_loaded_structure * 0x20 + 1, (*point_reference),
 		(*vector_reference)) && (flags & 1))
 	{
 		short surface_index = bsp_result.surface_index;
@@ -860,7 +860,7 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 		}
 		else
 		{
-			material_type = &g_47d8e0;
+			material_type = &g_surface_material_none;
 		}
 		collision->material_type = *material_type;
 		collision->instance_index = NONE;
@@ -894,27 +894,27 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 		leaf_index = bsp_result.leaves[0];
 		collision->start_location.leaf_index = leaf_index;
 		collision->start_location.cluster_index = (short)collision_leaf_cluster(leaf_index);
-		collision->start_location.bsp_index = g_4686c4;
+		collision->start_location.bsp_index = g_scenario_loaded_structure;
 		leaf_index = bsp_result.leaves[bsp_result.leaf_count - 1];
 		collision->end_location.leaf_index = leaf_index;
 		collision->end_location.cluster_index = (short)collision_leaf_cluster(leaf_index);
-		collision->end_location.bsp_index = g_4686c4;
+		collision->end_location.bsp_index = g_scenario_loaded_structure;
 
 		if ((flags & 0xe) && (!result || !(flags & 0x10000000)))
 		{
 			long leaf;
 
-			g_4e7414++;
-			g_4e7411 = true;
+			g_cluster_marks_storage.field_4++;
+			g_cluster_marks_storage.field_1 = true;
 			if (flags & 4)
 			{
-				g_4e7c1c++;
-				g_4e7c18 = true;
+				g_cluster_marks_storage.field_80c++;
+				g_cluster_marks_storage.field_808 = true;
 			}
 			if (flags & 8)
 			{
-				g_4de2fc++;
-				g_4de2f8 = true;
+				g_object_masks_storage.stamp++;
+				g_object_masks_storage.active = true;
 				if (!(flags & 0x1fff0))
 				{
 					flags |= 0x1fff0;
@@ -924,11 +924,11 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 			{
 				long cluster_index = collision_leaf_cluster(bsp_result.leaves[leaf]);
 
-				if (g_4e7418[(short)cluster_index] == g_4e7414)
+				if (g_cluster_marks_storage.field_8[(short)cluster_index] == g_cluster_marks_storage.field_4)
 				{
 					continue;
 				}
-				g_4e7418[(short)cluster_index] = g_4e7414;
+				g_cluster_marks_storage.field_8[(short)cluster_index] = g_cluster_marks_storage.field_4;
 				s_collision_cluster_view *cluster = &bsp->clusters[cluster_index];
 
 				if (flags & 2)
@@ -1003,11 +1003,11 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 					{
 						long object_mark_index = object_index & 0xffff;
 
-						if (g_4de300[object_mark_index] == g_4de2fc)
+						if (g_object_masks_storage.marks[object_mark_index] == g_object_masks_storage.stamp)
 						{
 							continue;
 						}
-						g_4de300[object_mark_index] = g_4de2fc;
+						g_object_masks_storage.marks[object_mark_index] = g_object_masks_storage.stamp;
 						if ((type_mask & (1 << reference->type)) && !(reference->flags & object_flags) &&
 							segment_intersects_sphere((*point_reference), (*vector_reference), &reference->center, reference->radius) &&
 							object_index != ignore_object_index && object_index != ignore_unit_index &&
@@ -1029,13 +1029,13 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 			}
 			if (flags & 8)
 			{
-				g_4de2f8 = false;
+				g_object_masks_storage.active = false;
 			}
 			if (flags & 4)
 			{
-				g_4e7c18 = false;
+				g_cluster_marks_storage.field_808 = false;
 			}
-			g_4e7411 = false;
+			g_cluster_marks_storage.field_1 = false;
 		}
 	}
 
@@ -1053,7 +1053,7 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 			surface_bsp = NULL;
 		}
 		if ((collision->end_location.leaf_index == NONE ||
-			bsp3d_find_leaf(g_4e033c, 0, &collision->point) == collision->end_location.leaf_index) &&
+			bsp3d_find_leaf(g_structure_bsp3d, 0, &collision->point) == collision->end_location.leaf_index) &&
 			(!surface_bsp || collision->bsp_surface_reference[0] == NONE ||
 			bsp3d_find_leaf(surface_bsp, 0, &collision->point) == collision->bsp_surface_reference[0]))
 		{
@@ -1234,7 +1234,7 @@ void collision_gather_instance_shapes(long instance_index, dword flags, point3f 
     real height, real thickness, s_collision_shape_buffer *collection)
 {
     real const &local_a47c5e = radius;
-    s_collision_instances_view *bsp = (s_collision_instances_view *)g_4e0348;
+    s_collision_instances_view *bsp = (s_collision_instances_view *)g_loaded_level_section;
     s_collision_geometry_instance *instance = &bsp->instances[instance_index];
     byte *section = bsp->sections + instance->section_index * 0xc8;
     if (collision_surface_test((s_collision_result_view const *)section, instance_index, flags))
@@ -1285,7 +1285,7 @@ bool collision_trace_instance(long instance_index, dword flags, dword test_flags
     vector3f const *vector, s_collision_test_result *collision)
 {
     bool found = false;
-    s_collision_instances_view *bsp = (s_collision_instances_view *)g_4e0348;
+    s_collision_instances_view *bsp = (s_collision_instances_view *)g_loaded_level_section;
     s_collision_geometry_instance *instance = &bsp->instances[instance_index];
     byte *section = bsp->sections + instance->section_index * 0xc8;
     if (collision_surface_test((s_collision_result_view const *)section, instance_index, flags) &&
@@ -1305,9 +1305,9 @@ bool collision_trace_instance(long instance_index, dword flags, dword test_flags
             short surface_index = hit.surface_index;
             short const *material_type;
             if (surface_index != NONE)
-                material_type = &((s_structure_collision_view *)g_4e0348)->materials[surface_index].material_type;
+                material_type = &((s_structure_collision_view *)g_loaded_level_section)->materials[surface_index].material_type;
             else
-                material_type = &g_47d8e0;
+                material_type = &g_surface_material_none;
             collision->material_type = *material_type;
             collision->instance_index = NONE;
             collision->unknown3c = instance_index;
@@ -1334,7 +1334,7 @@ void __stdcall collision_gather_object_shapes(long object_index, dword flags, po
 {
     do
     {
-        s_collision_object_header *header = &((s_collision_object_header *)g_4e0300->data)[object_index & 0xffff];
+        s_collision_object_header *header = &((s_collision_object_header *)g_object_headers->data)[object_index & 0xffff];
         s_collision_object *object = header->object;
         if (collision_object_test(object_index, header, object, flags, ignore_object_index, ignore_object_index2))
         {
@@ -1426,57 +1426,57 @@ bool __stdcall collision_gather_shapes_in_sphere(dword flags, point3f const *pos
     {
         s_bsp_sphere_hits hits;
         extent += 0.0625f;
-        bool found = collision_bsp_sphere_gather_hits((s_bsp3d *)g_4e0340, 256,
-            (dword const *)(g_4ed280 + g_4686c4 * 32 + 1), position, extent, &hits);
+        bool found = collision_bsp_sphere_gather_hits((s_bsp3d *)g_structure_collision_bsp, 256,
+            (dword const *)(g_breakable_surface_state + g_scenario_loaded_structure * 32 + 1), position, extent, &hits);
         if (found && test_world)
-            collision_bsp_expand_sphere_hits((s_collision_bsp_feature_hits const *)&hits, (s_collision_bsp_geometry const *)g_4e0340,
+            collision_bsp_expand_sphere_hits((s_collision_bsp_feature_hits const *)&hits, (s_collision_bsp_geometry const *)g_structure_collision_bsp,
                 0, height, radius, NONE, NONE, (s_collision_shape_buffer *)shapes);
         if ((hits.field_c0c.field_0 > 0 && (flags & 4)) || (flags & 8))
         {
-            ++g_4e7414;
-            g_4e7411 = true;
-            if (flags & 4) { ++g_4e7c1c; g_4e7c18 = true; }
+            ++g_cluster_marks_storage.field_4;
+            g_cluster_marks_storage.field_1 = true;
+            if (flags & 4) { ++g_cluster_marks_storage.field_80c; g_cluster_marks_storage.field_808 = true; }
             if (flags & 8)
             {
-                ++g_4de2fc;
-                g_4de2f8 = true;
+                ++g_object_masks_storage.stamp;
+                g_object_masks_storage.active = true;
                 if (!(flags & 0x1fff0)) flags |= 0x1fff0;
             }
-            s_structure_collision_view *bsp = (s_structure_collision_view *)g_4e0348;
+            s_structure_collision_view *bsp = (s_structure_collision_view *)g_loaded_level_section;
             for (long leaf = 0; leaf < hits.field_c0c.field_0; ++leaf)
             {
                 long cluster = collision_leaf_cluster(hits.field_c0c.field_4[leaf]);
-                if (g_4e7418[(short)cluster] == g_4e7414) continue;
-                g_4e7418[(short)cluster] = g_4e7414;
+                if (g_cluster_marks_storage.field_8[(short)cluster] == g_cluster_marks_storage.field_4) continue;
+                g_cluster_marks_storage.field_8[(short)cluster] = g_cluster_marks_storage.field_4;
                 if (flags & 4)
                 {
                     s_collision_cluster_view *entry = &bsp->clusters[cluster];
                     for (long i = 0; i < entry->instance_count; i++)
                     {
                         long instance = entry->instances[i];
-                        if (g_4e7c20[(short)instance] == g_4e7c1c) continue;
-                        g_4e7c20[(short)instance] = g_4e7c1c;
+                        if (g_cluster_marks_storage.field_810[(short)instance] == g_cluster_marks_storage.field_80c) continue;
+                        g_cluster_marks_storage.field_810[(short)instance] = g_cluster_marks_storage.field_80c;
                         collision_gather_instance_shapes(instance, flags, position, extent, height, radius,
                             (s_collision_shape_buffer *)shapes);
                     }
                 }
                 if (flags & 8)
                 {
-                    long next = ((long *)g_4de2e0)[(short)cluster];
-                    for (long object = shape_cluster_next((s_record_pool *)g_4de2e4, &next); object != NONE;
-                        object = shape_cluster_next((s_record_pool *)g_4de2e4, &next))
+                    long next = ((long *)g_partition_colliding_storage.cluster_first_data_references)[(short)cluster];
+                    for (long object = shape_cluster_next((s_record_pool *)g_partition_colliding_storage.data_references, &next); object != NONE;
+                        object = shape_cluster_next((s_record_pool *)g_partition_colliding_storage.data_references, &next))
                     {
                         long index = object & 0xffff;
-                        if (g_4de300[index] == g_4de2fc) continue;
-                        g_4de300[index] = g_4de2fc;
+                        if (g_object_masks_storage.marks[index] == g_object_masks_storage.stamp) continue;
+                        g_object_masks_storage.marks[index] = g_object_masks_storage.stamp;
                         collision_gather_object_shapes(object, flags, position, extent, height, radius,
                             ignore_object, ignore_parent, (s_collision_shape_buffer *)shapes);
                     }
                 }
             }
-            if (flags & 8) g_4de2f8 = false;
-            if (flags & 4) g_4e7c18 = false;
-            g_4e7411 = false;
+            if (flags & 8) g_object_masks_storage.active = false;
+            if (flags & 4) g_cluster_marks_storage.field_808 = false;
+            g_cluster_marks_storage.field_1 = false;
         }
     }
     return counts->count[0] != 0 || counts->count[1] != 0 || counts->count[2] != 0;
@@ -1533,8 +1533,8 @@ bool __stdcall collision_fit_sphere_in_free_space(long flags, point3f const *poi
 	{
 		point3f face_sum;
 		point3f edge_sum;
-		edge_sum = *g_468788;
-		face_sum = *g_468788;
+		edge_sum = *g_real_math_origin3d;
+		face_sum = *g_real_math_origin3d;
 		long edge_count = 0;
 		real edge_radius = radius;
 		long face_count = 0;

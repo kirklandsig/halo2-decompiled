@@ -26,7 +26,7 @@ bool actor_behavior_queue_request(long index, short a, short b, long unknown, sh
 // @retail 0x1b56b0
 short __stdcall actor_behavior_retreat_group_evaluate(long actor_index, s_slot *slot, bool active)
 {
-	short result = g_46fbe8;
+	short result = g_actor_behavior_result_continue;
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (actor->unknown344 == NONE)
@@ -36,7 +36,7 @@ short __stdcall actor_behavior_retreat_group_evaluate(long actor_index, s_slot *
 		if (state->unknown10 != NONE)
 			actor->unknown344 = state->unknown10;
 		else
-			result = g_46fbe4;
+			result = g_actor_behavior_result_none;
 	}
 	return result;
 }
@@ -82,7 +82,7 @@ short __stdcall actor_behavior_retreat_group_choose(long actor_index, short leve
 	return actor_behavior_choose_prioritized(actor_index, level, active);
 }
 
-/* walks the actors of a clump (an element of g_502420) */
+/* walks the actors of a clump (an element of g_clumps) */
 struct s_actor_support_iterator
 {
 	long index;
@@ -163,16 +163,16 @@ short __stdcall actor_behavior_request_support_trigger(long actor_index, s_slot 
 				best->unknown3cc = actor_index;
 				best->unknown3d0 = 0x24;
 				best->unknown3d2 = 0x92;
-				actor_behavior_queue_request(best_index, 0xb, g_510c54->field_2_3, 3, 0x22, 0x23, 3);
+				actor_behavior_queue_request(best_index, 0xb, g_game_time_globals->field_2_3, 3, 0x22, 0x23, 3);
 			}
 		}
 	}
 done:
-	return g_46fbe4;
+	return g_actor_behavior_result_none;
 }
 
 /* the children of slot group 0x38 */
-s_slot_child g_46f7f0[4] =
+s_slot_child g_actor_behavior_retreat_group_child_table[4] =
 {
 	{0x39, 1, -2, {0}, -1.0f, 0, 0},
 	{0x3a, 0, NONE, {0}, 0.0f, 0, 0},
@@ -180,21 +180,21 @@ s_slot_child g_46f7f0[4] =
 	{0x3b, 0, NONE, {0}, 0.0f, 0, 0},
 };
 
-long g_46f840 = 0x1ffc;
+long g_actor_behavior_retreat_group_mask = 0x1ffc;
 
 // retail sets mask at start-up (0x377c10) from the constant at 0x46f840
-s_slot_handler_1 g_47e4f8 =
+s_slot_handler_1 g_actor_behavior_retreat_group =
 {
 	{
 		0x38, 1, 0, -2, 0,
 		actor_behavior_priority_zero, actor_behavior_retreat_group_evaluate, actor_behavior_retreat_group_start, actor_behavior_retreat_group_stop, 1, {0},
 		0, actor_behavior_release_object, 0, 0, 0, 0, 0
 	},
-	actor_behavior_retreat_group_choose, 4, g_46f7f0
+	actor_behavior_retreat_group_choose, 4, g_actor_behavior_retreat_group_child_table
 };
-static c_slot_mask_initializer initialize_mask_47e4f8(g_47e4f8.head.mask, g_46f840);
+static c_slot_mask_initializer initialize_mask_47e4f8(g_actor_behavior_retreat_group.head.mask, g_actor_behavior_retreat_group_mask);
 
-s_slot_handler_0 g_47e594 =
+s_slot_handler_0 g_actor_behavior_request_support =
 {
 	0x28, 0, 0x7ff, -2, 0, actor_behavior_request_support_trigger
 };

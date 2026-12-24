@@ -534,7 +534,7 @@ FRAMES_AT_ONCE = 3      # runs side by side
 # the game's built-in vertex program, which draw_test.cpp runs: its words
 # are read from the game's source (the array vertex_shader_get_program hands out
 # when a shader has no program of its own) into a header in OUT
-GAME_PROGRAM = ("src/render_device.cpp", "g_43f2b0")
+GAME_PROGRAM = ("src/render_device.cpp", "g_vertex_shader_builtin_code")
 FRAME_FILE_NUMBER = 4
 FRAME_RUNS_AT_ONCE = 3  # runs of a frame test side by side (round 372)
 # the host's software Vulkan device, by a part of its name

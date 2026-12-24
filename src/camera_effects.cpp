@@ -21,11 +21,11 @@ struct s_speed_result
 	s_speed_shake shake;
 };
 
-byte g_510c60;
-short g_468cec[7] = { 0, 1, 2, 3, 4, 5, 6 };
+byte g_screen_fade_uses_scenario_color;
+short g_camera_effects_flash_type_table[7] = { 0, 1, 2, 3, 4, 5, 6 };
 
 /* The seven mode pointers start with the name at 0x4539d0. */
-extern __declspec(align(4)) char const g_4539d0[] = "following";
+extern __declspec(align(4)) char const g_camera_following_mode_name[] = "following";
 
 struct s_camera_mode_names
 {
@@ -37,7 +37,7 @@ struct s_camera_mode_names
 	char orbiting[12];
 };
 
-extern s_camera_mode_names const g_45398c =
+extern s_camera_mode_names const g_camera_mode_name_storage =
 {
 	"xsync_camera",
 	"camera",
@@ -47,15 +47,15 @@ extern s_camera_mode_names const g_45398c =
 	"orbiting",
 };
 
-char const *g_468cfc[7] =
+char const *g_camera_mode_name_table[7] =
 {
-	g_4539d0,
-	g_45398c.orbiting,
-	g_45398c.flying,
-	g_45398c.editor,
-	g_45398c.player_view,
-	g_45398c.camera,
-	g_45398c.synchronized_camera,
+	g_camera_following_mode_name,
+	g_camera_mode_name_storage.orbiting,
+	g_camera_mode_name_storage.flying,
+	g_camera_mode_name_storage.editor,
+	g_camera_mode_name_storage.player_view,
+	g_camera_mode_name_storage.camera,
+	g_camera_mode_name_storage.synchronized_camera,
 };
 
 real curve_evaluate_transition(real x, short curve);
@@ -67,7 +67,7 @@ static __forceinline bool local_player_present(long index)
 	bool result = false;
 
 	if (index != NONE)
-		result = g_4e8c20->entries[index] != NONE;
+		result = g_local_player_assignments->entries[index] != NONE;
 	return result;
 }
 
@@ -75,10 +75,10 @@ static __forceinline bool local_player_present(long index)
 // @retail 0x153950
 void camera_effects_update(void)
 {
-	s_game_speed *speed = g_510c5c;
+	s_game_speed *speed = g_camera_effects_globals;
 	long index;
 
-	if (speed->duration != NONE && g_510c54->game_time - speed->start_time > speed->duration && !speed->reverse)
+	if (speed->duration != NONE && g_game_time_globals->game_time - speed->start_time > speed->duration && !speed->reverse)
 	{
 		speed->duration = NONE;
 	}
@@ -91,9 +91,9 @@ void camera_effects_update(void)
 		else if (speed->flags & 2)
 		{
 			speed->flags &= ~1;
-			g_502120->value228 = 0.0f;
-			g_502120->value220 = 0.0f;
-			g_502120->value224 = 0.0f;
+			g_rumble_state->value228 = 0.0f;
+			g_rumble_state->value220 = 0.0f;
+			g_rumble_state->value224 = 0.0f;
 		}
 	}
 
@@ -102,7 +102,7 @@ void camera_effects_update(void)
 		if (local_player_present(index))
 		{
 			s_speed_slot *slot = speed->slots + index;
-			long decay = 255 / real_to_long((real)g_510c54->field_2_3 * 0.25f);
+			long decay = 255 / real_to_long((real)g_game_time_globals->field_2_3 * 0.25f);
 			long i;
 
 			i = 0;
@@ -139,8 +139,8 @@ void camera_effects_update(void)
 				slot->timer7c--;
 				if (slot->timer7c == 0)
 				{
-					g_502120->entries[index].value80 = 0.0f;
-					g_502120->entries[index].value84 = 0.0f;
+					g_rumble_state->entries[index].value80 = 0.0f;
+					g_rumble_state->entries[index].value84 = 0.0f;
 					memset(slot->values6c, 0, sizeof(slot->values6c));
 				}
 			}
@@ -150,12 +150,12 @@ void camera_effects_update(void)
 			long i;
 
 			memset(&speed->slots[index], 0, sizeof(s_speed_slot));
-			memset(&g_502120->entries[index], 0, sizeof(s_speed_table_entry));
+			memset(&g_rumble_state->entries[index], 0, sizeof(s_speed_table_entry));
 			for (i = 0; i < 8; i++)
 			{
-				g_502120->entries[index].items[i].a = NONE;
-				g_502120->entries[index].items[i].b = NONE;
-				g_502120->entries[index].items[i].scale = 1.0f;
+				g_rumble_state->entries[index].items[i].a = NONE;
+				g_rumble_state->entries[index].items[i].b = NONE;
+				g_rumble_state->entries[index].items[i].scale = 1.0f;
 			}
 		}
 	}
@@ -167,16 +167,16 @@ void screen_fade_to_color(short seconds, real x, real y, real z);
 // @retail 0x1538b0
 void camera_effects_initialize(void)
 {
-	s_game_speed *speed = g_510c5c;
+	s_game_speed *speed = g_camera_effects_globals;
 
 	memset(speed, 0, sizeof(*speed));
 	speed->duration = NONE;
-	speed->time2c = g_510c54->game_time;
-	g_510c60 = false;
-	g_4e8c28 = *g_468718;
-	if (g_4e6948->state == 1)
+	speed->time2c = g_game_time_globals->game_time;
+	g_screen_fade_uses_scenario_color = false;
+	g_screen_fade_color = *g_color_rgb_black;
+	if (g_current_game_options->state == 1)
 	{
-		if (g_4e0350->flags & 0x80)
+		if (g_scenario->flags & 0x80)
 		{
 			screen_fade_to_color(0, 1.0f, 1.0f, 1.0f);
 		}
@@ -184,7 +184,7 @@ void camera_effects_initialize(void)
 		{
 			screen_fade_to_color(0, 0.0f, 0.0f, 0.0f);
 		}
-		g_510c60 = true;
+		g_screen_fade_uses_scenario_color = true;
 	}
 }
 
@@ -194,7 +194,7 @@ void camera_effects_clear_flash(long index)
 {
 	if (index != NONE)
 	{
-		s_speed_slot *slot = (g_510c5c)->slots + index;
+		s_speed_slot *slot = (g_camera_effects_globals)->slots + index;
 
 		memset(&slot->request, 0, sizeof(s_speed_request));
 		slot->timer7e = 0;
@@ -211,7 +211,7 @@ void camera_effects_warn_of_damage(long index, real scale)
 {
 	if (index != NONE)
 	{
-		s_speed_slot *slot = &g_510c5c->slots[index];
+		s_speed_slot *slot = &g_camera_effects_globals->slots[index];
 		s_speed_request request;
 		s_speed_values values;
 
@@ -225,8 +225,8 @@ void camera_effects_warn_of_damage(long index, real scale)
 		request.priority = 2;
 		request.duration = 1.0f;
 		request.amount = scale;
-		request.shake = *(s_speed_shake const *)g_4686cc;
-		s_speed_table_entry *entry = &g_502120->entries[index];
+		request.shake = *(s_speed_shake const *)g_color_argb_white;
+		s_speed_table_entry *entry = &g_rumble_state->entries[index];
 		entry->value80 = scale;
 		entry->value84 = scale;
 		camera_effects_request_flash(&request, slot, scale);
@@ -238,11 +238,11 @@ void camera_effects_warn_of_damage(long index, real scale)
 // @retail 0x153cd0
 void rumble_reset_motor_levels(long player_index)
 {
-	long index = *(short *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c + 0x28);
+	long index = *(short *)(g_player_records->data + (player_index & 0xffff) * 0x21c + 0x28);
 
 	if (index != NONE)
 	{
-		s_speed_table_entry *entry = g_502120->entries + index;
+		s_speed_table_entry *entry = g_rumble_state->entries + index;
 
 		entry->value80 = 0.0f;
 		entry->value84 = 0.0f;
@@ -253,38 +253,38 @@ void rumble_reset_motor_levels(long player_index)
 // @retail 0x154220
 void screen_fade_from_color(real x, short seconds, real y, real z)
 {
-	s_game_time_globals *time = g_510c54;
+	s_game_time_globals *time = g_game_time_globals;
 	s_game_speed *speed;
 	real scaled;
 
-	g_4e8c28.x = x;
-	g_4e8c28.y = y;
-	g_4e8c28.z = z;
+	g_screen_fade_color.x = x;
+	g_screen_fade_color.y = y;
+	g_screen_fade_color.z = z;
 	scaled = (real)seconds * (1.0f / 30.0f);
 	scaled = scaled * (real)time->field_2_3;
 	long ticks = real_to_long(scaled);
-	speed = g_510c5c;
+	speed = g_camera_effects_globals;
 	speed->duration = (short)ticks;
 	speed->reverse = false;
 	speed->start_time = time->game_time;
-	g_510c60 = false;
+	g_screen_fade_uses_scenario_color = false;
 }
 
 // Fades the screen to the specified color and holds it there.
 // @retail 0x1542a0
 void screen_fade_to_color(short seconds, real x, real y, real z)
 {
-	s_game_time_globals *time = g_510c54;
+	s_game_time_globals *time = g_game_time_globals;
 	s_game_speed *speed;
 	real scaled;
 
-	g_4e8c28.x = x;
-	g_4e8c28.y = y;
-	g_4e8c28.z = z;
+	g_screen_fade_color.x = x;
+	g_screen_fade_color.y = y;
+	g_screen_fade_color.z = z;
 	scaled = (real)seconds * (1.0f / 30.0f);
 	scaled = scaled * (real)time->field_2_3;
 	long ticks = real_to_long(scaled);
-	speed = g_510c5c;
+	speed = g_camera_effects_globals;
 	speed->duration = (short)ticks;
 	speed->reverse = true;
 	speed->start_time = time->game_time;
@@ -294,7 +294,7 @@ void screen_fade_to_color(short seconds, real x, real y, real z)
 // @retail 0x154310
 void screen_fade_evaluate(long index, s_speed_result *result)
 {
-	s_game_speed *speed = g_510c5c;
+	s_game_speed *speed = g_camera_effects_globals;
 
 	result->amount = 0.0f;
 	if (speed->duration != NONE)
@@ -302,25 +302,25 @@ void screen_fade_evaluate(long index, s_speed_result *result)
 		real t;
 
 		result->type = 1;
-		if (g_510c60)
+		if (g_screen_fade_uses_scenario_color)
 		{
-			if (g_4e0350->flags & 0x80)
+			if (g_scenario->flags & 0x80)
 			{
-				*(point3f *)&result->shake.vector = *g_468710;
+				*(point3f *)&result->shake.vector = *g_color_rgb_white;
 			}
 			else
 			{
-				*(point3f *)&result->shake.vector = *g_468718;
+				*(point3f *)&result->shake.vector = *g_color_rgb_black;
 			}
 		}
 		else
 		{
-			*(point3f *)&result->shake.vector = g_4e8c28;
+			*(point3f *)&result->shake.vector = g_screen_fade_color;
 		}
 		result->shake.scale = 1.0f;
 		if (speed->duration > 0)
 		{
-			t = (real)(g_510c54->game_time - speed->start_time) / (real)speed->duration;
+			t = (real)(g_game_time_globals->game_time - speed->start_time) / (real)speed->duration;
 			if (0.0f > t)
 				t = 0.0f;
 			else if (t > 1.0f)
@@ -344,7 +344,7 @@ void screen_fade_evaluate(long index, s_speed_result *result)
 
 		if (slot->timer7e > 0 || (slot->flags & 1))
 		{
-			result->type = g_468cec[slot->request.type];
+			result->type = g_camera_effects_flash_type_table[slot->request.type];
 			result->shake = slot->request.shake;
 			if (slot->request.duration > 0.0f)
 			{
@@ -363,7 +363,7 @@ void screen_fade_evaluate(long index, s_speed_result *result)
 // @retail 0x1544e0
 void camera_shake_randomize_transform(transform4x3f *matrix, real distance, real angle)
 {
-	s_random_globals *random = g_4e7408;
+	s_random_globals *random = g_random_seeds;
 
 	if (angle != 0.0f)
 	{
@@ -417,13 +417,13 @@ real vector2f_signed_angle_between(vector2f const *a, vector2f const *b); /* src
 // @retail 0x154d70
 void camera_effects_request_flash(s_speed_request *request, s_speed_slot *slot, real scale)
 {
-	s_game_time_globals *time = g_510c54;
+	s_game_time_globals *time = g_game_time_globals;
 
 	if (slot->request.priority > request->priority && (real)slot->timer7e * time->rate > request->duration)
 	{
 		return;
 	}
-	if (g_468cec[request->type] == 0)
+	if (g_camera_effects_flash_type_table[request->type] == 0)
 	{
 		return;
 	}
@@ -440,7 +440,7 @@ void camera_effects_request_kick(long index, s_speed_bounds *bounds, s_speed_slo
 {
 	real timer = (real)slot->timer80;
 
-	if (bounds->duration > timer || priority > slot->priority9c || (priority >= slot->priority9c && bounds->duration > g_510c54->rate * timer))
+	if (bounds->duration > timer || priority > slot->priority9c || (priority >= slot->priority9c && bounds->duration > g_game_time_globals->rate * timer))
 	{
 		vector3f w;
 		vector3f v;
@@ -449,7 +449,7 @@ void camera_effects_request_kick(long index, s_speed_bounds *bounds, s_speed_slo
 		v.k = 0.0f;
 		vector3f_normalize_get_length(&v);
 
-		s_player_control_view *view = g_4ed284->entries + index;
+		s_player_control_view *view = g_player_control_globals->entries + index;
 		s_view_angles angles = view->angles;
 
 		direction_from_angles(&w, angles.yaw, angles.pitch);
@@ -462,16 +462,16 @@ void camera_effects_request_kick(long index, s_speed_bounds *bounds, s_speed_slo
 
 			slot->bounds = *bounds;
 			slot->priority9c = priority;
-			real duration = (real)g_510c54->field_2_3 * slot->bounds.duration;
+			real duration = (real)g_game_time_globals->field_2_3 * slot->bounds.duration;
 			slot->bounds.duration = duration;
 			slot->timer80 = (short)duration;
 			slot->forward.i = (real)cos(angle);
 			slot->forward.j = (real)sin(angle);
 			slot->forward.k = 0.0f;
 
-			real scale = random_real_between(&g_4e7408->seed, __FILE__, __LINE__, slot->bounds.lower, slot->bounds.upper);
-			real rotation = random_real_between(&g_4e7408->seed, __FILE__, __LINE__, 0.0f, 6.2831855f);
-			cross3f_staged(&slot->forward, g_4687b0, &slot->vector);
+			real scale = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__, slot->bounds.lower, slot->bounds.upper);
+			real rotation = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__, 0.0f, 6.2831855f);
+			cross3f_staged(&slot->forward, g_real_math_up3d, &slot->vector);
 			vector3f_normalize_get_length(&slot->vector);
 
 			rotate_vector_170d70(&slot->vector, &slot->forward, (real)sin(rotation), (real)cos(rotation));
@@ -485,7 +485,7 @@ void camera_effects_request_kick(long index, s_speed_bounds *bounds, s_speed_slo
 // @retail 0x155240
 void camera_effects_request_shake(s_speed_values *values, s_speed_slot *slot, real priority)
 {
-	s_game_time_globals *time = g_510c54;
+	s_game_time_globals *time = g_game_time_globals;
 
 	if (values->value[0] > time->rate * (real)slot->timer82 || priority > slot->priority98 || (priority >= slot->priority98 && values->value[0] > time->rate * (real)slot->timer82))
 	{
@@ -544,15 +544,15 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
     long local_index = user_index;
     if (local_index == NONE)
         return;
-    s_damage_feedback_definition *definition = (s_damage_feedback_definition *)g_4e3b44[tag_index & 0xffff].bytes;
-    s_speed_slot *slot = &g_510c5c->slots[local_index];
+    s_damage_feedback_definition *definition = (s_damage_feedback_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+    s_speed_slot *slot = &g_camera_effects_globals->slots[local_index];
     if (local_player_is_active(local_index))
     {
         long player_index = player_get_index(local_index);
-        long unit_index = *(long *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c + 0x2c);
+        long unit_index = *(long *)(g_player_records->data + (player_index & 0xffff) * 0x21c + 0x2c);
         if (unit_index != NONE)
         {
-            byte *unit = *(byte **)(g_4e0300->data + (unit_index & 0xffff) * 12 + 8);
+            byte *unit = *(byte **)(g_object_headers->data + (unit_index & 0xffff) * 12 + 8);
             bool active = *(real *)(unit + 0xf0) > 0.0f;
             for (long i = 0; i < definition->count; i++)
             {
@@ -629,7 +629,7 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
         if (local_player_is_active(local_index))
         {
             long player = player_get_index(local_index);
-            unit_index = *(long *)(g_4e8c24->data + (player & 0xffff) * 0x21c + 0x2c);
+            unit_index = *(long *)(g_player_records->data + (player & 0xffff) * 0x21c + 0x2c);
         }
         else
         {
@@ -680,7 +680,7 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
     }
 }
 
-extern transform4x3f *g_4687d0;
+extern transform4x3f *g_real_math_identity_matrix4x3;
 void matrix4x3_from_euler_angles(real a, real b, real c, transform4x3f *out);
 int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 real curve_evaluate_periodic(short curve, real input);
@@ -755,12 +755,12 @@ void __stdcall camera_effects_apply_motion(long local_index, transform4x3f *matr
 {
     if (local_index == NONE)
         return;
-    s_game_speed *speed = g_510c5c;
+    s_game_speed *speed = g_camera_effects_globals;
     dword flags = speed->flags;
     if (flags & 1)
     {
         real amount = *(real *)&speed->value20;
-        transform4x3f transform = *g_4687d0;
+        transform4x3f transform = *g_real_math_identity_matrix4x3;
         if (speed->timer24 > 0)
         {
             if (flags & 2)
@@ -772,8 +772,8 @@ void __stdcall camera_effects_apply_motion(long local_index, transform4x3f *matr
             amount = 0.0f;
         else if (amount > 1.0f)
             amount = 1.0f;
-        s_random_globals *random = g_4e7408;
-        g_502120->value228 = amount;
+        s_random_globals *random = g_random_seeds;
+        g_rumble_state->value228 = amount;
 #if GAME_BUILD
         /* retail steps the seed three times before it reads any of the three
            results, so the three angles share the last draw, and so do the
@@ -822,7 +822,7 @@ void __stdcall camera_effects_apply_motion(long local_index, transform4x3f *matr
             }
             transform4x3f transform;
             vector3f axis;
-            cross3f(g_4687b0, &slot->forward, &axis);
+            cross3f(g_real_math_up3d, &slot->forward, &axis);
             matrix4x3_from_axis_angle(&transform, &axis, amount * bounds->unknown04[1]);
             real distance = bounds->unknown04[2] * amount;
             vector3f offset;
@@ -836,8 +836,8 @@ void __stdcall camera_effects_apply_motion(long local_index, transform4x3f *matr
         }
         if (slot->timer82 > 0 || (slot->flags & 4))
         {
-            transform4x3f transform = *g_4687d0;
-            s_game_time_globals *time = g_510c54;
+            transform4x3f transform = *g_real_math_identity_matrix4x3;
+            s_game_time_globals *time = g_game_time_globals;
             real amount;
             if (slot->flags & 4)
                 amount = 1.0f;
@@ -864,7 +864,7 @@ void __stdcall camera_effects_apply_motion(long local_index, transform4x3f *matr
                 angle += slot->values6c[3] * fade;
                 real value80 = slot->values6c[0];
                 real value84 = slot->values6c[1];
-                s_speed_table_entry *entry = &g_502120->entries[local_index];
+                s_speed_table_entry *entry = &g_rumble_state->entries[local_index];
                 entry->value80 = value80;
                 entry->value84 = value84;
             }

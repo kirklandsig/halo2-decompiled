@@ -18,7 +18,7 @@ struct s_animation_ref;
 long sound_permutation_history_bit_offset(s_animation_state *state, s_animation_ref *ref);
 long log2_ceiling_plus_one(dword value);
 
-extern byte *g_51e9ec;
+extern byte *g_sound_permutation_history;
 
 #define TIMER_BIT_SET(vector, bit, value) ((value) ? (((dword *)(vector))[(bit) >> 5] |= (1 << ((bit) & 31))) : (((dword *)(vector))[(bit) >> 5] &= ~(1 << ((bit) & 31))))
 
@@ -35,10 +35,10 @@ bool sound_set_cooldown(long definition_index, real ticks)
 	short timer = (short)(long)(ticks * (31.0f / 1800.0f));
 	if (definition_index != NONE)
 	{
-		s_sound_timer_definition *definition = (s_sound_timer_definition *)g_4e3b44[definition_index & 0xffff].data;
+		s_sound_timer_definition *definition = (s_sound_timer_definition *)g_tag_instances[definition_index & 0xffff].data;
 		if (definition->pitch_range_count == 1)
 		{
-			s_permutation_set *set = &g_51ebd4->sets[definition->first_pitch_range_index];
+			s_permutation_set *set = &g_sound_globals_definition->sets[definition->first_pitch_range_index];
 			long bit_index = sound_permutation_history_bit_offset((s_animation_state *)set, (s_animation_ref *)definition);
 			if (bit_index != NONE)
 			{
@@ -47,7 +47,7 @@ bool sound_set_cooldown(long definition_index, real ticks)
 				for (long i = 0; i < 5; i++)
 				{
 					long bit = offset + i;
-					TIMER_BIT_SET(g_51e9ec, bit, timer & (1 << i));
+					TIMER_BIT_SET(g_sound_permutation_history, bit, timer & (1 << i));
 				}
 				result = true;
 			}

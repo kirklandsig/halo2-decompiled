@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* GAME_OPTIONS_DEFAULTS.CPP: the game options (0x1118 bytes, kept at +8 of the
-   game globals g_4e6948): their defaults and starting a game with them */
+   game globals g_current_game_options): their defaults and starting a game with them */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -48,9 +48,9 @@ void transport_get_random_bytes(long count, byte *buffer);
 
 byte g_510c49;
 /* main_frame_timing.cpp */
-extern short g_485ac0;
+extern short g_video_refresh_rate;
 
-#define GAME_GLOBALS ((s_game_globals_options_view *)g_4e6948)
+#define GAME_GLOBALS ((s_game_globals_options_view *)g_current_game_options)
 
 // Copies the options into the game globals, corrects the variant, sets the random seed and resets counts.
 // @retail 0x137dd0
@@ -60,11 +60,11 @@ void game_options_apply(s_game_options const *options)
 
 	GAME_GLOBALS->options = **options_reference;
 	GAME_GLOBALS->options.unknown124 = false;
-	if (GAME_GLOBALS->options.state == 2 || g_4e6948->mode_180)
+	if (GAME_GLOBALS->options.state == 2 || g_current_game_options->mode_180)
 	{
 		game_variant_validate_or_reset(&GAME_GLOBALS->options.variant);
 	}
-	g_4e7408->unknown0 = GAME_GLOBALS->options.field_8_4;
+	g_random_seeds->unknown0 = GAME_GLOBALS->options.field_8_4;
 	GAME_GLOBALS->flag1121 = false;
 	GAME_GLOBALS->flag1128 = false;
 	GAME_GLOBALS->value11fa = 0;
@@ -83,7 +83,7 @@ void game_options_set_defaults(s_game_options *options)
 	options->unknown04 = 1;
 	options->unknown05 = 0;
 	/* read through a const pointer: retail reads the tick rate after the stores above */
-	ticks = *(short const *)&g_485ac0;
+	ticks = *(short const *)&g_video_refresh_rate;
 	if (ticks <= 0)
 		ticks = 60;
 	options->unknown12a = 1;

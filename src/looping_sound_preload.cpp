@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* LOOPING_SOUND_PRELOAD.CPP: requests the first chunks of every sound a looping
-   sound's tracks play (an outside function lane A's script functions need) */
+   sound's tracks play (an outside function script functions need) */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -27,7 +27,7 @@ void looping_sound_definition_request_first_chunks(long definition_index)
 {
 	if (definition_index != NONE)
 	{
-		s_looping_sound_definition_view *definition = (s_looping_sound_definition_view *)g_4e3b44[definition_index & 0xffff].bytes;
+		s_looping_sound_definition_view *definition = (s_looping_sound_definition_view *)g_tag_instances[definition_index & 0xffff].bytes;
 		for (short i = 0; i < definition->track_count; i++)
 			sound_definition_request_first_chunk(definition->tracks[i].sound_index);
 	}

@@ -13,13 +13,13 @@ void main_recover_from_map_failure(void);
 void main_perform_change_bsp(void)
 {
 	bool local_0 = structure_change(main_globals.field_0_3, true);
-	if (g_4e6948->state == 1)
+	if (g_current_game_options->state == 1)
 	{
 		hud_messages_clear_all();
 		long local_1 = NONE;
 		for (long local_2 = 0; local_2 < 4; local_2++)
 		{
-			if (g_4e8c20->entries[local_2] != NONE)
+			if (g_local_player_assignments->entries[local_2] != NONE)
 			{
 				local_1 = local_2;
 				break;
@@ -27,8 +27,8 @@ void main_perform_change_bsp(void)
 		}
 		word local_3[256];
 		local_3[0] = 0;
-		if (g_510c94 && g_510c94->string_list != NONE)
-			localized_text_copy(g_510c94->string_list, 0xf0006a3, local_3);
+		if (g_hud_tag_settings && g_hud_tag_settings->string_list != NONE)
+			localized_text_copy(g_hud_tag_settings->string_list, 0xf0006a3, local_3);
 		hud_message_queue_text(local_1, local_3);
 	}
 	if (!local_0)
@@ -43,7 +43,7 @@ void main_perform_change_bsp(void)
 class c_saved_game_request_group;
 struct s_storage_request;
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern dword g_54d5b8;
+extern dword g_window_manager_time_ms;
 #endif
 s_storage_request *__stdcall saved_game_request_allocate(c_saved_game_request_group *arg_0, byte arg_1);
 void __stdcall saved_game_batch_on_cleanup(c_saved_game_request_group *arg_0);
@@ -61,7 +61,7 @@ struct s_quit_save_slots
 };
 
 struct s_loop_allocator;
-extern s_loop_allocator *g_51e998;
+extern s_loop_allocator *g_ui_heap;
 bool loop_allocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line);
 void window_manager_release_previous_screens(void);
 
@@ -71,10 +71,10 @@ static inline void *loop_allocate_with_retry(long size)
 {
 	void *pointer;
 	#pragma inline_depth(0)
-	if (!loop_allocate(g_51e998, &pointer, size, 0, 0))
+	if (!loop_allocate(g_ui_heap, &pointer, size, 0, 0))
 	{
 		window_manager_release_previous_screens();
-		if (!loop_allocate(g_51e998, &pointer, size, 0, 0))
+		if (!loop_allocate(g_ui_heap, &pointer, size, 0, 0))
 			pointer = 0;
 	}
 	#pragma inline_depth()
@@ -83,7 +83,7 @@ static inline void *loop_allocate_with_retry(long size)
 
 static inline s_quit_save_slots *quit_save_slots_construct(s_quit_save_slots *object)
 {
-	object->field_0 = g_54d5b8;
+	object->field_0 = g_window_manager_time_ms;
 	for (long index = 0; index < 8; index++)
 		memset(&object->field_4[index], 0, sizeof(long));
 	return object;
@@ -95,7 +95,7 @@ void main_perform_quit(void)
 {
 	void *local_5 = loop_allocate_with_retry(sizeof(s_quit_save_slots));
 	s_quit_save_slots *local_0 = local_5 ? quit_save_slots_construct((s_quit_save_slots *)local_5) : NULL;
-	if (g_4e6948->state == 1 && !g_4e6948->flag134)
+	if (g_current_game_options->state == 1 && !g_current_game_options->flag134)
 	{
 		#pragma inline_depth(0)
 		game_state_save_to_profile((s_saved_game_read *)saved_game_request_allocate((c_saved_game_request_group *)local_0, false));
@@ -104,8 +104,8 @@ void main_perform_quit(void)
 	#pragma inline_depth(0)
 	player_slots_start_saving_profiles((long)local_0);
 	#pragma inline_depth()
-	if (!g_510c54->active || !g_510c54->unknown01)
-		g_510c54->unknown01 = true;
+	if (!g_game_time_globals->active || !g_game_time_globals->unknown01)
+		g_game_time_globals->unknown01 = true;
 	s_screen_parameters local_2;
 	local_2.field_c = 0;
 	local_2.type = 0;
@@ -123,7 +123,7 @@ void main_perform_quit(void)
 	*(long *)(local_3 + 0x624) = 0;
 	*(long *)(local_3 + 0x61c) = (long)saved_game_batch_on_poll;
 	*(long *)(local_3 + 0x620) = (long)saved_game_batch_on_cleanup;
-	g_4ee4e0 = true;
+	g_session_lobby_leave_was_chosen = true;
 	if (game_has_two_players())
 	{
 		#pragma inline_depth(0)

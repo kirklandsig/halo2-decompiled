@@ -21,7 +21,7 @@ static inline s_online_operation_record *online_task_try_get_salted(long task_in
 
 	if (task_index != NONE)
 	{
-		s_record_pool *data = g_4cf78c;
+		s_record_pool *data = g_online_tasks;
 		long index = task_index & 0xffff;
 		long salt = task_index >> 16;
 

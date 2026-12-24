@@ -1,6 +1,6 @@
 /* port/graphics/draw_test.cpp: tests of the first geometry: immediate
    primitives (D3DDevice_Begin, the vertex data registers, D3DDevice_End)
-   drawn through the game's own built-in vertex program (g_43f2b0's words,
+   drawn through the game's own built-in vertex program (g_vertex_shader_builtin_code's words,
    which test.py copies out of the game's source into a header beside the
    test's objects) with the window registers render_view_set_constants gives it.
    port/graphics/test.py runs it as it runs frame_test.cpp: on the headless
@@ -31,7 +31,7 @@
    1, as the game's programs end. */
 
 #include "test.h"
-#include "game_program.h"   /* g_43f2b0's words as game_program (test.py) */
+#include "game_program.h"   /* g_vertex_shader_builtin_code's words as game_program (test.py) */
 
 extern "C" void *__cdecl malloc(unsigned int size);
 extern "C" int __cdecl memcmp(const void *a, const void *b, unsigned int size);
@@ -853,7 +853,7 @@ int main()
 			DWORD words = 8 * 5;
 			DWORD *push = D3DDevice_BeginPush(words + 5);
 			*push++ = D3DPUSH_ENCODE(D3DPUSH_SET_BEGIN_END, 1);
-			*push++ = 8;   /* g_43fdc0[3] */
+			*push++ = 8;   /* g_push_buffer_primitive_code_table[3] */
 			*push++ = D3DPUSH_ENCODE(D3DPUSH_INLINE_ARRAY | D3DPUSH_NOINCREMENT_FLAG, words);
 			for (int i = 0; i < 8; i++)
 			{
@@ -884,7 +884,7 @@ int main()
 				push = D3DDevice_MakeSpace();
 			float color[4] = { 0.2f, 0.6f, 1.0f, 1.0f };
 			*push++ = D3DPUSH_ENCODE(D3DPUSH_SET_BEGIN_END, 1);
-			*push++ = 6;   /* g_43fdc0[4], a strip */
+			*push++ = 6;   /* g_push_buffer_primitive_code_table[4], a strip */
 			*push++ = D3DPUSH_ENCODE(0x1a00 + 9 * 16, 4);
 			for (int k = 0; k < 4; k++)
 				*push++ = *(DWORD *)&color[k];

@@ -4,10 +4,10 @@
 // the nearest distance, and one that flips the vectors the children added.
 #include <xmmintrin.h>
 #if GAME_BUILD // for the two slots below
-#include "lane_b_flip_collectors.h"
+#include "havok_flip_collectors.h"
 #endif
 
-static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
 struct s_havok_shape_list_side;
 
@@ -28,7 +28,7 @@ public:
 	/* the whole game calls this slot, whose function is 0x3018d0, for every pair. verified at 0x412984 */
 	virtual void add_pair(void const *first, void const *second)
 	{
-		((lane_b_flip_body_pair_collector *)(void *)this)->lane_b_flip_body_pair_collector::add(
+		((c_havok_flip_body_pair_collector *)(void *)this)->c_havok_flip_body_pair_collector::add(
 			(s_havok_child_query_body const *)first, (s_havok_child_query_body const *)second);
 	}
 #endif
@@ -56,7 +56,7 @@ public:
 	/* the whole game calls this slot, whose function is 0x3018f0, for every hit. verified at 0x412974 */
 	virtual void add_hit(void const *hit)
 	{
-		((lane_b_flip_point_collector *)(void *)this)->lane_b_flip_point_collector::add((lane_b_cd_point const *)hit);
+		((c_havok_flip_point_collector *)(void *)this)->c_havok_flip_point_collector::add((s_havok_collision_point const *)hit);
 	}
 #endif
 
@@ -118,6 +118,6 @@ void c_havok_shape_list_agent::havok_shape_list_agent_collect_contacts_swapped(l
 	for (; first < (*hits)->count; first++)
 	{
 		__m128 &normal = (*hits)->data[first].normal;
-		normal = _mm_xor_ps(normal, *(const __m128 *)g_4124a0);
+		normal = _mm_xor_ps(normal, *(const __m128 *)g_havok_vector_sign_mask);
 	}
 }

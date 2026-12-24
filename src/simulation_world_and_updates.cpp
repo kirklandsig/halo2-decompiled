@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* SIMULATION_WORLD_AND_UPDATES.CPP: the simulation world (g_4cf77c) and the simulation
-   globals' queries (lane D) */
+/* SIMULATION_WORLD_AND_UPDATES.CPP: the simulation world (g_simulation_shared_game) and the simulation
+   globals' queries */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -36,9 +36,9 @@ bool simulation_connection_get_quality(s_player_connection_statistics *entry, lo
 {
 	bool result = false;
 	long minimum = g_network_configuration.valuecdc;
-	if (g_4cf770)
+	if (g_simulation_initialized)
 	{
-		c_network_game_session *session = ((s_simulation_world_owner *)g_4cf780)->session;
+		c_network_game_session *session = ((s_simulation_world_owner *)g_simulation_session_tracker)->session;
 		if (session && session->value18 == 2)
 		{
 			s_connection_quality_members *members = 0;
@@ -92,7 +92,7 @@ bool simulation_connection_get_quality(s_player_connection_statistics *entry, lo
 #pragma function(_ReadWriteBarrier)
 
 
-#define SIMULATION_WORLD ((c_simulation_world_state *)g_4cf77c)
+#define SIMULATION_WORLD ((c_simulation_world_state *)g_simulation_shared_game)
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 
 long simulation_watcher_get_connection_stage(s_simulation_world_owner *watcher);
@@ -102,8 +102,8 @@ long simulation_watcher_get_connection_stage(s_simulation_world_owner *watcher);
 long simulation_get_connection_stage(void)
 {
 	long result = 0;
-	if (g_4cf770)
-		result = simulation_watcher_get_connection_stage((s_simulation_world_owner *)g_4cf780);
+	if (g_simulation_initialized)
+		result = simulation_watcher_get_connection_stage((s_simulation_world_owner *)g_simulation_session_tracker);
 	return result;
 }
 
@@ -120,7 +120,7 @@ bool network_observer_channel_get_quality(long index, s_network_observer *observ
 // @retail 0x68800
 bool simulation_view_get_connection_statistics(c_simulation_view *view, long *delay, long *rate, long *received_rate, long *loss_percent)
 {
-	s_network_observer *observer = *(s_network_observer **)((byte *)g_4cf780 + 8);
+	s_network_observer *observer = *(s_network_observer **)((byte *)g_simulation_session_tracker + 8);
 	bool result = false;
 	long measured_delay;
 	real measured_rate;
@@ -168,11 +168,11 @@ struct s_world_player_input
 void simulation_world_add_player(c_simulation_world_state *world, long player_index)
 {
 	long index = player_index & 0xffff;
-	s_world_player_input *player = &((s_world_player_input *)g_4e8c24->data)[index];
+	s_world_player_input *player = &((s_world_player_input *)g_player_records->data)[index];
 	short local_index = player->local_index;
 	bool local = local_index != NONE;
 	long kind;
-	switch (g_4e6948->mode)
+	switch (g_current_game_options->mode)
 	{
 	case 1: kind = 0; break;
 	case 2:
@@ -284,9 +284,9 @@ bool simulation_world_has_authority(c_simulation_world_state *world)
 bool simulation_is_running(void)
 {
 	bool result = false;
-	if (g_4cf770)
+	if (g_simulation_initialized)
 	{
-		if (g_4e6948 && g_4e6948->flag1120 && g_4e6948->index != NONE && !g_4cf772 && SIMULATION_WORLD->unknown18 == 4)
+		if (g_current_game_options && g_current_game_options->flag1120 && g_current_game_options->index != NONE && !g_simulation_halted && SIMULATION_WORLD->unknown18 == 4)
 			result = true;
 		else
 			result = false;
@@ -299,7 +299,7 @@ bool simulation_is_running(void)
 bool simulation_is_waiting_to_run(void)
 {
 	bool result = false;
-	if (g_4cf770 && !g_4cf772)
+	if (g_simulation_initialized && !g_simulation_halted)
 	{
 		c_simulation_world_state *world = SIMULATION_WORLD;
 		if (world->state)
@@ -317,7 +317,7 @@ void simulation_world_set_actor_control(c_simulation_world_state *world, long ac
 		s_simulation_world_actor *actor = &world->actors[actor_index];
 		if (actor->actor_index != NONE)
 		{
-			actor->time = g_510c54->game_time;
+			actor->time = g_game_time_globals->game_time;
 			memcpy(actor->state, state, sizeof(actor->state));
 		}
 	}
@@ -444,7 +444,7 @@ void c_simulation_world_state::clear_actors(void)
 void simulation_world_prepare_join_data(c_simulation_world_state *world, long *size)
 {
 	for (short i = 0; i < 4; i++)
-		g_46e320[i](0);
+		g_game_state_module_callback_table[i](0);
 	world->flag11fc = 1;
 	*size = 0x3fe000;
 }
@@ -508,9 +508,9 @@ void simulation_world_update_queue_clear(c_simulation_world_state *world)
 	{
 		s_simulation_block *next = block->next;
 		long info;
-		if (!g_4d87f8->allocator->get_info(block, &info))
+		if (!g_network_heap_allocator->allocator->get_info(block, &info))
 			info = NONE;
-		simulation_update_block_release(g_4d87f8, block);
+		simulation_update_block_release(g_network_heap_allocator, block);
 		block = next;
 	}
 	world->first_block = 0;
@@ -525,7 +525,7 @@ void simulation_world_update_queue_clear(c_simulation_world_state *world)
 bool simulation_world_update_queue_push(c_simulation_world_state *world, const s_simulation_block_data *data)
 {
 	bool result = false;
-	s_allocator_globals *globals = g_4d87f8;
+	s_allocator_globals *globals = g_network_heap_allocator;
 	s_simulation_block *block = (s_simulation_block *)globals->allocator->allocate(sizeof(s_simulation_block), 0, 0);
 	if (!block)
 	{
@@ -560,8 +560,8 @@ void simulation_world_update_queue_pop(c_simulation_world_state *world, s_simula
 	if (world->last_block == block)
 		world->last_block = 0;
 	long info;
-	g_4d87f8->allocator->get_info(block, &info);
-	s_allocator_globals *globals = g_4d87f8;
+	g_network_heap_allocator->allocator->get_info(block, &info);
+	s_allocator_globals *globals = g_network_heap_allocator;
 	globals->allocator->release(block, NONE);
 	globals->count--;
 	world->block_count--;
@@ -641,7 +641,7 @@ c_simulation_view *simulation_world_find_view_by_channel(c_simulation_world_stat
 bool simulation_machine_is_ready(const s_machine_address *address)
 {
 	bool result = false;
-	if (g_4cf770)
+	if (g_simulation_initialized)
 	{
 		c_simulation_world_state *world = SIMULATION_WORLD;
 		if (world->state)
@@ -690,8 +690,8 @@ void simulation_world_confirm_players(c_simulation_world_state *world)
 
 static inline long world_time_get(void)
 {
-	if (g_510548)
-		return g_51054c;
+	if (g_network_time_is_fixed)
+		return g_network_time_fixed_value;
 	return GetTickCount();
 }
 
@@ -730,7 +730,7 @@ void simulation_world_start_running(c_simulation_world_state *world)
 	}
 }
 
-/* the machine table (g_4e8c20): a mask of the machines present and their
+/* the machine table (g_local_player_assignments): a mask of the machines present and their
    addresses */
 struct s_machine_table
 {
@@ -739,7 +739,7 @@ struct s_machine_table
 	s_machine_address machines[16];
 };
 
-/* a player (g_4e8c24, 0x21c bytes): its machine and its index on it */
+/* a player (g_player_records, 0x21c bytes): its machine and its index on it */
 struct s_player_datum
 {
 	byte unknown00[0x1a];
@@ -758,7 +758,7 @@ s_replication_world_player *__stdcall simulation_world_find_player_by_controller
 	s_replication_world_player *result = 0;
 	c_simulation_world_state *world = (c_simulation_world_state *)table;
 	s_machine_address machines[16];
-	s_machine_table *machine_table = (s_machine_table *)g_4e8c20;
+	s_machine_table *machine_table = (s_machine_table *)g_local_player_assignments;
 	dword machine_mask = machine_table->machine_mask;
 	memcpy(machines, machine_table->machines, sizeof(machines));
 
@@ -777,7 +777,7 @@ s_replication_world_player *__stdcall simulation_world_find_player_by_controller
 		{
 			if (world->players[j].player_index != NONE)
 			{
-				s_player_datum *datum = (s_player_datum *)g_4e8c24->data + (world->players[j].unknown04 & 0xffff);
+				s_player_datum *datum = (s_player_datum *)g_player_records->data + (world->players[j].unknown04 & 0xffff);
 				if (datum->machine_index == machine_index && datum->controller_index == index)
 					{ result = (s_replication_world_player *)&world->players[j]; break; }
 			}
@@ -798,7 +798,7 @@ void simulation_world_store_remote_actions(c_simulation_world_state *world, s_re
 			if (player && player->unknown08 == 3)
 			{
 				player->state = *states;
-				player->state_time = g_510c54->game_time;
+				player->state_time = g_game_time_globals->game_time;
 			}
 		}
 	}
@@ -808,10 +808,10 @@ void simulation_world_store_remote_actions(c_simulation_world_state *world, s_re
 // @retail 0x682c0
 bool simulation_is_halted()
 {
-	return g_4cf770 && g_4cf772;
+	return g_simulation_initialized && g_simulation_halted;
 }
 
-/* the simulation watcher (g_4cf780) as 0x68350 sees it */
+/* the simulation watcher (g_simulation_session_tracker) as 0x68350 sees it */
 struct s_simulation_watcher
 {
 	byte unknown00[0x1c];
@@ -833,7 +833,7 @@ void simulation_watcher_update_machines(s_simulation_world_owner *watcher);
 // @retail 0x68350
 void simulation_take_machine_change(bool *valid, s_simulation_watcher_state *state)
 {
-	s_simulation_watcher *watcher = (s_simulation_watcher *)g_4cf780;
+	s_simulation_watcher *watcher = (s_simulation_watcher *)g_simulation_session_tracker;
 	*valid = false;
 	if (watcher->unknown84)
 	{
@@ -978,8 +978,8 @@ static inline long world_time_since(long time)
 	return world_time_get() - time;
 }
 
-byte g_4cf778;
-byte g_4cf779;
+byte g_simulation_awaiting_first_authority;
+byte g_simulation_restart_requested;
 
 /* Reset the concrete member vtables before releasing the view storage. */
 inline c_control_replicator::~c_control_replicator() {}
@@ -988,8 +988,8 @@ inline c_replication_entity_channel::~c_replication_entity_channel() {}
 inline c_replication_packet_client::~c_replication_packet_client() {}
 
 struct s_flagged;
-extern s_flagged *g_4d87ec;
-extern s_flagged *g_4d87f0;
+extern s_flagged *g_simulation_views;
+extern s_flagged *g_simulation_distributed_views;
 void simulation_view_close_channel(c_simulation_view *view);
 
 // Detaches and frees every view of the world.
@@ -1012,11 +1012,11 @@ void __stdcall simulation_world_dispose_views(c_simulation_world_state *world)
    }
    c_replication_view_storage *storage = (c_replication_view_storage *)view->data;
    long index = view->unknown04;
-   record_pool_release((s_record_pool *)g_4d87ec, index);
+   record_pool_release((s_record_pool *)g_simulation_views, index);
    if (storage)
    {
     storage->~c_replication_view_storage();
-    record_pool_release((s_record_pool *)g_4d87f0, index);
+    record_pool_release((s_record_pool *)g_simulation_distributed_views, index);
    }
   }
  }
@@ -1050,13 +1050,13 @@ void simulation_world_view_established(c_simulation_world_state *world, c_simula
 {
 	if (established && view == world_get_authority_view(world))
 	{
-		if (g_4cf778)
+		if (g_simulation_awaiting_first_authority)
 		{
-			g_4cf778 = false;
+			g_simulation_awaiting_first_authority = false;
 			
 		}
 		else
-            g_4cf779 = true;
+            g_simulation_restart_requested = true;
 		simulation_world_send_player_acknowledge(world, true);
 	}
 }
@@ -1136,7 +1136,7 @@ void simulation_world_client_check_connection(c_simulation_world_state *world)
 /* the game's main update (not decompiled yet: src/stubs/lane_d.cpp) */
 void game_loop_tick(void);
 
-long g_4cf774;
+long g_simulation_halt_time;
 
 // Gets how many ticks may run before the slowest client is too far behind, and marks the one that stalls.
 // @retail 0x69790
@@ -1237,7 +1237,7 @@ long simulation_get_available_ticks(bool *buffered)
 	*buffered = false;
 	_ReadWriteBarrier();
 	long result = 0x7fffffff;
-	if (g_4cf770 && SIMULATION_WORLD->state)
+	if (g_simulation_initialized && SIMULATION_WORLD->state)
 		result = simulation_world_get_available_ticks(SIMULATION_WORLD, buffered);
 	return result;
 }
@@ -1256,10 +1256,10 @@ static inline void world_reset_to_substate_1(c_simulation_world_state *world)
 // @retail 0x68750
 void simulation_halt(void)
 {
-	if (SIMULATION_WORLD->state && !g_4cf772)
+	if (SIMULATION_WORLD->state && !g_simulation_halted)
 	{
-		g_4cf772 = true;
-		g_4cf774 = world_time_get();
+		g_simulation_halted = true;
+		g_simulation_halt_time = world_time_get();
 		world_reset_to_substate_1(SIMULATION_WORLD);
 	}
 }
@@ -1376,7 +1376,7 @@ valid:
 	if (simulation_world_update_queue_push(world, data))
 	{
 		bool flag25 = world->flag25;
-		while (flag25 && g_4e6948 && g_4e6948->flag1120 && !(g_4cf770 && g_4cf772) && !world->flag2c)
+		while (flag25 && g_current_game_options && g_current_game_options->flag1120 && !(g_simulation_initialized && g_simulation_halted) && !world->flag2c)
 		{
 			bool buffered;
 			if (simulation_world_get_available_ticks(world, &buffered) <= 0)
@@ -1387,7 +1387,7 @@ valid:
 	}
 	else
 	{
-		g_4cf771 = true;
+		g_simulation_halt_requested = true;
 	}
 
 done:
@@ -1402,7 +1402,7 @@ void __stdcall simulation_world_rebuild_players(void *pointer)
 	c_simulation_world_state *world = (c_simulation_world_state *)pointer;
 	world->clear_players();
 	s_record_pool_iterator iterator;
-	iterator.data = g_4e8c24;
+	iterator.data = g_player_records;
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
 	byte *player;
@@ -1458,18 +1458,18 @@ long samples_trimmed_mean(const long *samples, long count);
 bool simulation_update_player_connection_statistics(long player_index, s_player_connection_statistics *entry)
 {
 	bool changed = false;
-	if (g_4cf770)
+	if (g_simulation_initialized)
 	{
-		byte *player = (byte *)g_4e8c24->data + (player_index & 0xffff) * 0x21c;
+		byte *player = (byte *)g_player_records->data + (player_index & 0xffff) * 0x21c;
 		s_player_connection_statistics previous = *entry;
 		memset(entry, 0, sizeof(*entry));
 		if (!(player[2] & 2))
 		{
-			const s_machine_address *address = (const s_machine_address *)((byte *)g_4e8c20 + 0x30 + *(short *)(player + 0x1a) * 6);
-			long machine = simulation_watcher_find_machine((s_simulation_world_owner *)g_4cf780, address);
+			const s_machine_address *address = (const s_machine_address *)((byte *)g_local_player_assignments + 0x30 + *(short *)(player + 0x1a) * 6);
+			long machine = simulation_watcher_find_machine((s_simulation_world_owner *)g_simulation_session_tracker, address);
 			if (machine != NONE)
 			{
-				c_simulation_world_state *world = (c_simulation_world_state *)g_4cf77c;
+				c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
 				if (world->state != 3 && world->state != 5)
 				{
 				if (machine == *(long *)(world->unknown13 + 1))
@@ -1478,7 +1478,7 @@ bool simulation_update_player_connection_statistics(long player_index, s_player_
 					long delay[16], rate[16], received[16], loss[16];
 					s_view_iterator iterator = {0xffffffff, 0};
 					c_simulation_view *view;
-					while (world_next_view((c_simulation_world_state *)g_4cf77c, &iterator, &view))
+					while (world_next_view((c_simulation_world_state *)g_simulation_shared_game, &iterator, &view))
 					{
 						if (simulation_view_get_connection_statistics(view, &delay[count], &rate[count], &received[count], &loss[count]))
 							count++;
@@ -1666,7 +1666,7 @@ long simulation_world_advance_view_join(c_simulation_world_state *world, c_simul
   else
   {
    bool ready = false;
-   if (g_510c54->game_time == 0)
+   if (g_game_time_globals->game_time == 0)
     ready = true;
    else
    {
@@ -1883,11 +1883,11 @@ void __stdcall simulation_world_dispose(c_simulation_world_state *world)
    }
    c_replication_view_storage *storage = (c_replication_view_storage *)view->data;
    long index = view->unknown04;
-   record_pool_release((s_record_pool *)g_4d87ec, index);
+   record_pool_release((s_record_pool *)g_simulation_views, index);
    if (storage)
    {
     storage->~c_replication_view_storage();
-    record_pool_release((s_record_pool *)g_4d87f0, index);
+    record_pool_release((s_record_pool *)g_simulation_distributed_views, index);
    }
   }
  }
@@ -1914,8 +1914,8 @@ void __stdcall simulation_world_dispose(c_simulation_world_state *world)
  world->state = 0;
 }
 
-extern bool g_4ed39c;
-extern long g_4cf784;
+extern bool g_main_map_restart_in_progress;
+extern long g_simulation_definition_registry;
 void game_results_finish_incomplete(void);
 void simulation_world_initialize(s_simulation_world_owner *owner, void *definitions,
  s_simulation_distribution *distribution, c_simulation_world_state *world);
@@ -1940,10 +1940,10 @@ bool simulation_world_become_client(c_simulation_world_state *world)
   s_machine_address address = world->local_address;
   byte preserve = world->unknown2f;
   simulation_world_dispose(world);
-  if (g_510ca0) g_510ca0 = false;
-  g_4e6948->mode = mode;
-  g_4cf778 = false;
-  simulation_world_initialize(owner, (void *)g_4cf784, distribution, world);
+  if (g_game_results_enabled) g_game_results_enabled = false;
+  g_current_game_options->mode = mode;
+  g_simulation_awaiting_first_authority = false;
+  simulation_world_initialize(owner, (void *)g_simulation_definition_registry, distribution, world);
   world->local_address = address;
   world->unknown0c = true;
   *(long *)((byte *)world + 0x14) = local;
@@ -1983,15 +1983,15 @@ bool simulation_world_become_authority(c_simulation_world_state *world)
   s_machine_address address = world->local_address;
   byte preserve = world->unknown2f;
   simulation_world_dispose(world);
-  *(byte *)&g_4e6948->mode = 3;
+  *(byte *)&g_current_game_options->mode = 3;
   _ReadWriteBarrier();
-  simulation_world_initialize(owner, (void *)g_4cf784, distribution, world);
+  simulation_world_initialize(owner, (void *)g_simulation_definition_registry, distribution, world);
   world->local_address = address;
   world->unknown0c = true;
   *(long *)((byte *)world + 0x14) = local;
   simulation_world_rebuild_players(world);
   if (preserve) world->unknown2f = true;
-  g_4cf779 = false;
+  g_simulation_restart_requested = false;
   world_enter_substate_3(world, 0);
   simulation_world_start_running(world);
   result = true;
@@ -2001,23 +2001,23 @@ bool simulation_world_become_authority(c_simulation_world_state *world)
  {
   simulation_world_disconnect(world);
   world->state = 4;
-  g_4e6948->mode = 5;
+  g_current_game_options->mode = 5;
   replication_table_take_ownership((s_handle_peers *)world->distribution);
   simulation_world_rebuild_players(world);
   object_placement_spawn_map_objects(true);
   object_placement_spawn_missing_bsp_objects();
   breakable_surface_release_groups();
   breakable_surface_build_groups();
-  void *engine = g_55e4d0[g_4e9ae8->engine_index];
+  void *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
   if (engine) game_engine_on_authority_change(engine);
-  if (g_55e4d0[g_4e9ae8->engine_index])
+  if (g_game_engine_table[g_multiplayer_match_state->engine_index])
   {
-   g_510ca0 = true;
-   g_510ca1 = false;
+   g_game_results_enabled = true;
+   g_game_results_locked = false;
    game_results_rearrange_players();
    game_results_mark_active_teams();
   }
-  g_4cf779 = false;
+  g_simulation_restart_requested = false;
   result = true;
  }
   break;
@@ -2027,7 +2027,7 @@ bool simulation_world_become_authority(c_simulation_world_state *world)
 }
 #pragma function(_ReadWriteBarrier)
 
-byte g_4cf77a;
+byte g_simulation_restarting;
 void simulation_world_reset_replication(c_simulation_world_state *world);
 void main_restart_current_map(void);
 
@@ -2035,12 +2035,12 @@ void main_restart_current_map(void);
 // @retail 0x687b0
 void simulation_restart_game(void)
 {
- c_simulation_world_state *world = (c_simulation_world_state *)g_4cf77c;
- g_4cf77a = true;
+ c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
+ g_simulation_restarting = true;
  simulation_world_reset_replication(world);
  main_restart_current_map();
- g_4cf779 = false;
- g_4cf77a = false;
+ g_simulation_restart_requested = false;
+ g_simulation_restarting = false;
 }
 
 bool simulation_watcher_update(s_simulation_world_owner *watcher);
@@ -2053,28 +2053,28 @@ void __stdcall main_menu_request(long value);
 // @retail 0x680f0
 void simulation_update(void)
 {
- if (!g_4cf770 || g_4cf772 || !g_4e6948 || !g_4e6948->flag1120) goto done;
- if (g_4cf771)
+ if (!g_simulation_initialized || g_simulation_halted || !g_current_game_options || !g_current_game_options->flag1120) goto done;
+ if (g_simulation_halt_requested)
  {
   simulation_halt();
-  if (g_4cf772) goto done;
+  if (g_simulation_halted) goto done;
  }
- if (g_4cf779)
+ if (g_simulation_restart_requested)
  {
   simulation_restart_game();
-  if (g_4cf772) goto done;
+  if (g_simulation_halted) goto done;
  }
- if (!simulation_watcher_update((s_simulation_world_owner *)g_4cf780)) simulation_halt();
- if (g_4cf772) goto done;
- simulation_world_update((c_simulation_world_state *)g_4cf77c);
- if (g_4cf772) goto done;
+ if (!simulation_watcher_update((s_simulation_world_owner *)g_simulation_session_tracker)) simulation_halt();
+ if (g_simulation_halted) goto done;
+ simulation_world_update((c_simulation_world_state *)g_simulation_shared_game);
+ if (g_simulation_halted) goto done;
  {
-  long state = ((c_simulation_world_state *)g_4cf77c)->state;
-  c_simulation_world_state *world = (c_simulation_world_state *)g_4cf77c;
+  long state = ((c_simulation_world_state *)g_simulation_shared_game)->state;
+  c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
   if ((state == 3 || state == 5) && world->flag2c)
   {
    simulation_halt();
-   if (g_4cf772) goto done;
+   if (g_simulation_halted) goto done;
   }
  }
  {
@@ -2089,7 +2089,7 @@ done:
 
 
 struct s_simulation_distribution_dispatchers;
-extern s_simulation_distribution_dispatchers *g_4d87e8;
+extern s_simulation_distribution_dispatchers *g_simulation_distribution;
 void simulation_watcher_reset(s_simulation_world_owner *watcher);
 void simulation_watcher_initialize_machines(s_simulation_world_owner *watcher);
 void game_results_start(void);
@@ -2107,24 +2107,24 @@ static __forceinline void flag_clear(byte &flag)
 // @retail 0x67ee0
 void simulation_begin_map(void)
 {
- if (!g_4ed39c)
+ if (!g_main_map_restart_in_progress)
  {
-  flag_clear(g_4cf771);
-  flag_clear(g_4cf772);
-  long mode = g_4e6948->mode;
+  flag_clear(g_simulation_halt_requested);
+  flag_clear(g_simulation_halted);
+  long mode = g_current_game_options->mode;
   s_simulation_distribution *distribution = 0;
   if (mode >= 4 && mode <= 5)
-   distribution = (s_simulation_distribution *)g_4d87e8;
-  simulation_world_initialize((s_simulation_world_owner *)g_4cf780, (void *)g_4cf784,
-   distribution, (c_simulation_world_state *)g_4cf77c);
-  s_simulation_world_owner *watcher = (s_simulation_world_owner *)g_4cf780;
-  watcher->world = (c_simulation_world_state *)g_4cf77c;
+   distribution = (s_simulation_distribution *)g_simulation_distribution;
+  simulation_world_initialize((s_simulation_world_owner *)g_simulation_session_tracker, (void *)g_simulation_definition_registry,
+   distribution, (c_simulation_world_state *)g_simulation_shared_game);
+  s_simulation_world_owner *watcher = (s_simulation_world_owner *)g_simulation_session_tracker;
+  watcher->world = (c_simulation_world_state *)g_simulation_shared_game;
   watcher->session = 0;
   *(long *)watcher->unknown08 = 0;
   simulation_watcher_reset(watcher);
-  simulation_watcher_initialize_machines((s_simulation_world_owner *)g_4cf780);
+  simulation_watcher_initialize_machines((s_simulation_world_owner *)g_simulation_session_tracker);
   game_results_start();
-  g_4cf778 = true;
+  g_simulation_awaiting_first_authority = true;
  }
 }
 
@@ -2214,12 +2214,12 @@ void simulation_world_fill_tick_update(c_simulation_world_state *world, s_simula
 	if (world->state != 3)
 	{
 		block->size = world->unknown28;
-		*(long *)(data + 0x4040) = g_510c54->game_time;
+		*(long *)(data + 0x4040) = g_game_time_globals->game_time;
 		bool *valid = (bool *)(data + 0xdd0);
 		s_simulation_watcher_state *state = (s_simulation_watcher_state *)(data + 0xdd4);
-		*(dword *)(data + 0x4044) = g_4e7408->unknown0;
+		*(dword *)(data + 0x4044) = g_random_seeds->unknown0;
 		simulation_take_machine_change(valid, state);
-		simulation_watcher_collect_player_updates((s_simulation_world_owner *)g_4cf780, (long *)(data + 0xe38), (s_simulation_player_update *)(data + 0xe3c));
+		simulation_watcher_collect_player_updates((s_simulation_world_owner *)g_simulation_session_tracker, (long *)(data + 0xe38), (s_simulation_player_update *)(data + 0xe3c));
 		bool active = simulation_is_running();
 		*(bool *)(data + 4) = active;
 		if (active)
@@ -2247,8 +2247,8 @@ void simulation_get_next_tick_update(s_simulation_block_data *block)
 		!((world->state == 3 || world->state == 5) && world->flag2c))
 	{
 		byte *data = (byte *)block;
-		if (block->size != world->unknown28 || *(long *)(data + 0x4040) != g_510c54->game_time ||
-			*(dword *)(data + 0x4044) != g_4e7408->unknown0)
+		if (block->size != world->unknown28 || *(long *)(data + 0x4040) != g_game_time_globals->game_time ||
+			*(dword *)(data + 0x4044) != g_random_seeds->unknown0)
 			world->flag2c = true;
 	}
 }
@@ -2307,7 +2307,7 @@ void __stdcall simulation_apply_tick_update(byte *block)
 		}
 		if (!result)
 		{
-			g_4cf771 = true;
+			g_simulation_halt_requested = true;
 			break;
 		}
 	}
@@ -2315,8 +2315,8 @@ void __stdcall simulation_apply_tick_update(byte *block)
 		(SIMULATION_WORLD->state == 3 || SIMULATION_WORLD->state == 5))
 	{
 		for (short k = 0; k < 4; k++)
-			g_46e320[k](0);
-		g_46e320[4](0);
+			g_game_state_module_callback_table[k](0);
+		g_game_state_module_callback_table[4](0);
 	}
 }
 #pragma inline_depth(255)
@@ -2328,8 +2328,8 @@ bool simulation_watcher_changed(s_simulation_world_owner *watcher);
 void simulation_flush_watcher_changes(void)
 {
 	s_simulation_block_data block;
-	if (g_4cf770 && g_4e6948 && g_4e6948->flag1120 && !g_4cf772 &&
-		simulation_watcher_changed((s_simulation_world_owner *)g_4cf780))
+	if (g_simulation_initialized && g_current_game_options && g_current_game_options->flag1120 && !g_simulation_halted &&
+		simulation_watcher_changed((s_simulation_world_owner *)g_simulation_session_tracker))
 	{
 		simulation_get_next_tick_update(&block);
 		simulation_apply_tick_update((byte *)&block);

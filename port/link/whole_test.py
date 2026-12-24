@@ -288,7 +288,7 @@ def check_known():
         # (src/stubs has empty bodies for the matching build, which no link of the port takes)
         written = [p.name for p, t in texts.items() if p.parent == ROOT / "src" and has_body(t, ident)]
         check("known: %s is written nowhere" % ident, not written, written)
-    linux = {"_ZTV24c_network_page_allocator": "??_7c_network_page_allocator@@6B@", "g_485a80": "?g_485a80@@3PAEA",
+    linux = {"_ZTV24c_network_page_allocator": "??_7c_network_page_allocator@@6B@", "g_render_globals_definition": "?g_render_globals_definition@@3PAEA",
              "_Z24session_lobby_leave_bothb": "?session_lobby_leave_both@@YIX_N@Z", "_Z15function_199e2fb": None}
     got = link.known_as_spelled(doubled, linux)
     check("known: a row is found under a Linux name too", got == {k: doubled[v] for k, v in linux.items() if v}, got)

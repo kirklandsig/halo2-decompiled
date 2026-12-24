@@ -8,7 +8,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
 struct s_cutscene_globals;
-extern s_cutscene_globals *g_510c50;
+extern s_cutscene_globals *g_cutscene_globals;
 struct s_player_control_user_binding
 {
     byte field_0[0x24];
@@ -162,15 +162,15 @@ static __forceinline void player_control_action_set_defaults(s_player_action *ar
 // @retail 0x186ab0
 void __stdcall player_control_build_action(long arg_0, real arg_1, real arg_2, s_player_action *arg_3)
 {
-    s_player_control_user_binding *local_0 = (s_player_control_user_binding *)g_4e8c24->data + (arg_0 & 0xffff);
-    s_player_control_action_state *local_1 = (s_player_control_action_state *)((byte *)g_4ed284 + 0x14) + local_0->field_28;
+    s_player_control_user_binding *local_0 = (s_player_control_user_binding *)g_player_records->data + (arg_0 & 0xffff);
+    s_player_control_action_state *local_1 = (s_player_control_action_state *)((byte *)g_player_control_globals + 0x14) + local_0->field_28;
     s_player_control_input_context local_2;
     s_player_input_sample local_3;
-    byte *local_5 = (byte *)g_4e034c;
+    byte *local_5 = (byte *)g_globals_tag;
     local_2.field_4 = *(byte **)(local_5 + 0xf4);
     local_2.field_0 = NULL;
     player_control_read_gamepad(local_0->field_24, local_0->field_28, arg_1, arg_2, &local_2, &local_3);
-    byte reset = window_manager_is_input_captured(local_0->field_24) | main_has_pending_request() | ((byte *)g_4e8c44)[local_0->field_28 * 0x140 + 0x56];
+    byte reset = window_manager_is_input_captured(local_0->field_24) | main_has_pending_request() | ((byte *)g_camera_modes.entries)[local_0->field_28 * 0x140 + 0x56];
     if (reset)
     {
         bool local_4 = (local_3.field_20 >> 8) & 1;
@@ -188,7 +188,7 @@ void __stdcall player_control_build_action(long arg_0, real arg_1, real arg_2, s
     }
     if (local_1->field_0 != NONE)
     {
-        s_player_control_unit_view *local_4 = ((s_player_control_object_header *)g_4e0300->data)[local_1->field_0 & 0xffff].field_8;
+        s_player_control_unit_view *local_4 = ((s_player_control_object_header *)g_object_headers->data)[local_1->field_0 & 0xffff].field_8;
         if (local_1->field_28 != local_4->field_214)
             *(long *)&local_1->field_28 = *(long *)&local_4->field_214;
         byte request_flags = local_3.field_1c;
@@ -212,7 +212,7 @@ void __stdcall player_control_build_action(long arg_0, real arg_1, real arg_2, s
             local_1->field_2c = local_4->field_23d;
         if ((request_flags & 2) || local_1->field_2c == NONE || !unit_grenades_left_of_type(local_1->field_0, local_1->field_2c))
         {
-            s_player_control_unit_view const *unit = ((s_player_control_object_header *)g_4e0300->data)[local_1->field_0 & 0xffff].field_8;
+            s_player_control_unit_view const *unit = ((s_player_control_object_header *)g_object_headers->data)[local_1->field_0 & 0xffff].field_8;
             short start = local_1->field_2c;
             short result = NONE;
             if (start == NONE)
@@ -231,8 +231,8 @@ void __stdcall player_control_build_action(long arg_0, real arg_1, real arg_2, s
             } while (type != start);
             local_1->field_2c = result;
         }
-        if (!cutscene_is_playing() && !(g_4ed284->flags10 & 1) &&
-            (!g_510c54->active || !g_510c54->unknown01) && !camera_get_view_type(local_0->field_28) &&
+        if (!cutscene_is_playing() && !(g_player_control_globals->flags10 & 1) &&
+            (!g_game_time_globals->active || !g_game_time_globals->unknown01) && !camera_get_view_type(local_0->field_28) &&
             local_1->field_0 != NONE && unit_can_zoom(local_1->field_0))
         {
             if (request_flags & 4)
@@ -262,13 +262,13 @@ void __stdcall player_control_build_action(long arg_0, real arg_1, real arg_2, s
             local_1->field_2e = NONE;
             local_1->field_89 = false;
         }
-        if (!((byte *)g_4e8c44)[local_0->field_28 * 0x140 + 0x55])
+        if (!((byte *)g_camera_modes.entries)[local_0->field_28 * 0x140 + 0x55])
             player_control_apply_look_delta(local_0->field_28, local_3.field_10, local_3.field_14);
         if (local_4->field_14 == NONE)
         {
             bool local_14 = false;
-            if ((bool)((*(dword *)&g_54e8e0[local_0->field_24] >> 4) & 1))
-                local_14 = (bool)((*(dword *)((byte *)&g_54e8e0[local_0->field_24] + 0x114) >> 3) & 1);
+            if ((bool)((*(dword *)&g_player_slots[local_0->field_24] >> 4) & 1))
+                local_14 = (bool)((*(dword *)((byte *)&g_player_slots[local_0->field_24] + 0x114) >> 3) & 1);
             if (local_14 &&
                 (real)fabs((double)local_1->field_18.i) > 0.5f && local_3.field_14 < 0.0001f && !local_1->field_68)
             {
@@ -286,7 +286,7 @@ void __stdcall player_control_build_action(long arg_0, real arg_1, real arg_2, s
         }
         else
             local_1->field_30 = false;
-        if ((byte *)g_4e6948 + 8 && ((byte *)g_4e6948)[0xd] != 3)
+        if ((byte *)g_current_game_options + 8 && ((byte *)g_current_game_options)[0xd] != 3)
         {
             bool toggle = false;
             if (request_flags & 0x40)
@@ -316,7 +316,7 @@ void __stdcall player_control_build_action(long arg_0, real arg_1, real arg_2, s
     local_1->field_24 = local_3.field_c;
     if (local_1->field_0 != NONE)
     {
-        s_player_control_object_header *local_4 = (s_player_control_object_header *)g_4e0300->data + (local_1->field_0 & 0xffff);
+        s_player_control_object_header *local_4 = (s_player_control_object_header *)g_object_headers->data + (local_1->field_0 & 0xffff);
         if ((1 << local_4->field_3) & 1)
         {
             s_player_control_unit_view *object = local_4->field_8;

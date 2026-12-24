@@ -13,7 +13,7 @@ __forceinline long floor_to_long_inline(real value)
 		cvttss2si eax, xmm0
 		cvtsi2ss xmm1, eax
 		cmpneqss xmm1, xmm0
-		cmpltss xmm0, g_45dbd8
+		cmpltss xmm0, g_math_real_zero
 		andps xmm0, xmm1
 		movmskps ecx, xmm0
 		sub eax, ecx

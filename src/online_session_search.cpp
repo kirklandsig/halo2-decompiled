@@ -25,8 +25,8 @@ void qos_release(long handle);
 static inline void free_block(void *block)
 {
 	long info;
-	g_4d87f8->allocator->get_info(block, &info);
-	s_allocator_globals *globals = g_4d87f8;
+	g_network_heap_allocator->allocator->get_info(block, &info);
+	s_allocator_globals *globals = g_network_heap_allocator;
 	globals->allocator->release(block, NONE);
 	if (block != 0)
 		globals->count--;
@@ -37,7 +37,7 @@ static inline s_online_operation_record *online_task_try_and_get(long task_index
 	s_online_operation_record *task = 0;
 	if (task_index != NONE)
 	{
-		s_record_pool *data = g_4cf78c;
+		s_record_pool *data = g_online_tasks;
 		long absolute_index = task_index & 0xffff;
 		if (absolute_index < data->high_water_index)
 		{
@@ -185,7 +185,7 @@ bool online_match_get_found_session(long task_index, s_match_result_data *result
 			if (results[0]->dwNumAttributes == 7)
 			{
 				__int64 properties[7];
-				if (SUCCEEDED(XOnlineMatchSearchParse(results[0], results[0]->dwNumAttributes, g_44050c, properties)))
+				if (SUCCEEDED(XOnlineMatchSearchParse(results[0], results[0]->dwNumAttributes, g_online_match_attribute_spec_table, properties)))
 					online_match_properties_from_attributes(&result->properties, properties);
 			}
 		}
@@ -238,7 +238,7 @@ void session_search_start_query(s_session_search *search)
 	if (search->task_index == NONE)
 		search->state = 4;
 	else
-		search->start_time = g_510548 ? g_51054c : GetTickCount();
+		search->start_time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 }
 
 struct s_qos_target
@@ -312,9 +312,9 @@ long online_match_session_find(XNKID const *session_id)
 /* the release routine, with the block's size written to *info */
 static inline void release_block(void *block, long *info)
 {
-	g_4d87f8->allocator->get_info(block, info);
-	s_allocator_globals *globals = g_4d87f8;
-	g_4d87f8->allocator->release(block, NONE);
+	g_network_heap_allocator->allocator->get_info(block, info);
+	s_allocator_globals *globals = g_network_heap_allocator;
+	g_network_heap_allocator->allocator->release(block, NONE);
 	if (block != 0)
 		globals->count--;
 }
@@ -634,8 +634,8 @@ bool __stdcall session_search_result_allowed(s_session_search *search, s_search_
 	}
 	if (g_transport_globals.initialized && g_transport_globals.started)
 		transport_title_address_update();
-	bool address_valid = g_4cf792;
-	XNADDR address = g_4cf793;
+	bool address_valid = g_transport_has_own_address;
+	XNADDR address = g_transport_title_xnet_address;
 	if (address_valid && memcmp(&address, (byte *)entry + 0x24, sizeof(address)) == 0)
 		return false;
 	if (SEARCH_FLAG(entry, 0xa4) && SEARCH_FLAG(search, 0x15) != 0)
@@ -735,7 +735,7 @@ void __stdcall session_search_score_and_sort(s_session_search *search)
 
 static inline long session_search_elapsed(dword start_time)
 {
-	return (long)((g_510548 ? g_51054c : GetTickCount()) - start_time);
+	return (long)((g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount()) - start_time);
 }
 
 // @retail 0x91400
@@ -884,7 +884,7 @@ struct s_search_team_identity
 
 PRIVATE inline void *session_search_allocate_block(long arg_0)
 {
-	s_allocator_globals *local_0 = g_4d87f8;
+	s_allocator_globals *local_0 = g_network_heap_allocator;
 	void *local_1 = local_0->allocator->allocate(arg_0, 0, 0);
 	if (!local_1)
 	{
@@ -912,8 +912,8 @@ bool session_search_start(s_session_search *arg_0, long arg_1, long arg_2, long 
 	arg_0->unknown88 = 50 * sizeof(s_search_result);
 	{
 		long local_12 = arg_0->unknown88;
-		c_allocator *allocation_interface = g_4d87f8->allocator;
-		s_allocator_globals *local_10 = g_4d87f8;
+		c_allocator *allocation_interface = g_network_heap_allocator->allocator;
+		s_allocator_globals *local_10 = g_network_heap_allocator;
 		void *local_11 = allocation_interface->allocate(local_12, 0, 0);
 		if (!local_11)
 		{
@@ -926,8 +926,8 @@ bool session_search_start(s_session_search *arg_0, long arg_1, long arg_2, long 
 	}
 	{
 		long local_12 = arg_0->unknown88;
-		c_allocator *allocation_interface = g_4d87f8->allocator;
-		s_allocator_globals *local_10 = g_4d87f8;
+		c_allocator *allocation_interface = g_network_heap_allocator->allocator;
+		s_allocator_globals *local_10 = g_network_heap_allocator;
 		void *local_11 = allocation_interface->allocate(local_12, 0, 0);
 		if (!local_11)
 		{
@@ -942,8 +942,8 @@ bool session_search_start(s_session_search *arg_0, long arg_1, long arg_2, long 
 	arg_0->unknown9c = arg_0->seen_capacity * sizeof(XNKID);
 	{
 		long local_12 = arg_0->unknown9c;
-		c_allocator *allocation_interface = g_4d87f8->allocator;
-		s_allocator_globals *local_10 = g_4d87f8;
+		c_allocator *allocation_interface = g_network_heap_allocator->allocator;
+		s_allocator_globals *local_10 = g_network_heap_allocator;
 		void *local_11 = allocation_interface->allocate(local_12, 0, 0);
 		if (!local_11)
 		{
@@ -998,9 +998,9 @@ bool session_search_start(s_session_search *arg_0, long arg_1, long arg_2, long 
 		if (arg_0->results)
 		{
 			void *local_12 = arg_0->results;
-			g_4d87f8->allocator->get_info(local_12, &arg_1);
-			c_allocator *release_interface = g_4d87f8->allocator;
-			s_allocator_globals *local_11 = g_4d87f8;
+			g_network_heap_allocator->allocator->get_info(local_12, &arg_1);
+			c_allocator *release_interface = g_network_heap_allocator->allocator;
+			s_allocator_globals *local_11 = g_network_heap_allocator;
 			release_interface->release(local_12, NONE);
 			if (local_12)
 				local_11->count--;
@@ -1009,9 +1009,9 @@ bool session_search_start(s_session_search *arg_0, long arg_1, long arg_2, long 
 		if (arg_0->unknown90)
 		{
 			void *local_12 = arg_0->unknown90;
-			g_4d87f8->allocator->get_info(local_12, &arg_1);
-			c_allocator *release_interface = g_4d87f8->allocator;
-			s_allocator_globals *local_11 = g_4d87f8;
+			g_network_heap_allocator->allocator->get_info(local_12, &arg_1);
+			c_allocator *release_interface = g_network_heap_allocator->allocator;
+			s_allocator_globals *local_11 = g_network_heap_allocator;
 			release_interface->release(local_12, NONE);
 			if (local_12)
 				local_11->count--;
@@ -1020,9 +1020,9 @@ bool session_search_start(s_session_search *arg_0, long arg_1, long arg_2, long 
 		if (arg_0->seen)
 		{
 			void *local_12 = arg_0->seen;
-			g_4d87f8->allocator->get_info(local_12, &arg_1);
-			c_allocator *release_interface = g_4d87f8->allocator;
-			s_allocator_globals *local_11 = g_4d87f8;
+			g_network_heap_allocator->allocator->get_info(local_12, &arg_1);
+			c_allocator *release_interface = g_network_heap_allocator->allocator;
+			s_allocator_globals *local_11 = g_network_heap_allocator;
 			release_interface->release(local_12, NONE);
 			if (local_12)
 				local_11->count--;

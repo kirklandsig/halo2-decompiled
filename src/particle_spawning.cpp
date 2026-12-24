@@ -86,29 +86,29 @@ PRIVATE __forceinline void particle_spawn_random_fraction(dword *arg_0, real &ar
 void particle_emitter_spawn_at_point(s_particle_list_head *arg_1, s_particle_system_datum *arg_2,
 	point3f const *arg_3, vector3f const *arg_4, dword arg_5, s_particle_spawn_inputs *arg_0)
 {
-	long local_0 = record_pool_allocate(g_51ec84);
+	long local_0 = record_pool_allocate(g_particle_pool);
 	if (local_0 != NONE)
 	{
-		s_particle_spawn_record *local_1 = &((s_particle_spawn_record *)g_51ec84->data)[local_0 & 0xffff];
+		s_particle_spawn_record *local_1 = &((s_particle_spawn_record *)g_particle_pool->data)[local_0 & 0xffff];
 		s_effect_particle_system_definition *local_2 = arg_2->particle_system_lookup_source_block();
 		s_particle_spawn_definition const *local_3 = *(s_particle_spawn_definition const **)local_2->unknown34;
 		local_1->field_04 = arg_1->field_04;
 		arg_1->field_04 = local_0;
 		local_1->field_02 &= 0xe004;
 		local_1->field_02 |= 4;
-		local_1->field_02_13 = (_random(&g_4e7408->seed, 0, 0) * 5) >> 16;
+		local_1->field_02_13 = (_random(&g_random_seeds->seed, 0, 0) * 5) >> 16;
 		local_1->field_08 = 0.f;
 		t_random_248076 local_9;
-		particle_spawn_random_fraction(&g_4e7408->seed, local_9);
+		particle_spawn_random_fraction(&g_random_seeds->seed, local_9);
 		local_1->field_14 = (word)real_truncate(local_9 * 65535.f);
-		particle_spawn_random_fraction(&g_4e7408->seed, local_9);
+		particle_spawn_random_fraction(&g_random_seeds->seed, local_9);
 		local_1->field_16 = (word)real_truncate(local_9 * 65535.f);
-		particle_spawn_random_fraction(&g_4e7408->seed, local_9);
+		particle_spawn_random_fraction(&g_random_seeds->seed, local_9);
 		local_1->field_18 = (word)real_truncate(local_9 * 65535.f);
-		particle_spawn_random_fraction(&g_4e7408->seed, local_9);
+		particle_spawn_random_fraction(&g_random_seeds->seed, local_9);
 		local_1->field_1a = (word)real_truncate(local_9 * 65535.f);
 		local_1->field_10 = arg_2->unknown04;
-		local_1->field_38 = random_real_between(&g_4e7408->seed, 0, 0, 0.f, 1.f);
+		local_1->field_38 = random_real_between(&g_random_seeds->seed, 0, 0, 0.f, 1.f);
 		if (local_1 != arg_0->field_50)
 		{
 			arg_0->field_50 = local_1;
@@ -129,8 +129,8 @@ void particle_emitter_spawn_at_point(s_particle_list_head *arg_1, s_particle_sys
 			local_4 = (c_particle_child_systems *)particle_object_for_tag(local_2->tag_index);
 			if (local_6 != NONE)
 			{
-				s_particle_system_datum *local_7 = DATUM(g_510c74, s_particle_system_datum, local_6);
-				particle_system_link(DATUM(g_510c74, s_particle_system_datum, local_6), &arg_2->first_child_index, &arg_2->last_child_index);
+				s_particle_system_datum *local_7 = DATUM(g_particle_system_pool, s_particle_system_datum, local_6);
+				particle_system_link(DATUM(g_particle_system_pool, s_particle_system_datum, local_6), &arg_2->first_child_index, &arg_2->last_child_index);
 				local_7->parent = arg_2;
 				local_7->unknown4c = local_0;
 				real local_8 = local_1->field_0c > 0.f ? 1.f / local_1->field_0c : 0.f;
@@ -168,7 +168,7 @@ void particle_location_link_emitter(s_particle_emitter_datum *arg_0, long *arg_1
 void particle_location_emit_particle(s_particle_location_emitters *arg_0, s_particle_spawn_inputs *arg_1, s_particle_system_datum *arg_2,
 	point3f const *arg_3, vector3f const *arg_4)
 {
-	s_record_pool *local_0 = g_51ec88;
+	s_record_pool *local_0 = g_particle_emitter_pool;
 	if (arg_0->field_04 == NONE)
 	{
 		long local_1 = record_pool_allocate(local_0);
@@ -270,32 +270,32 @@ void particle_emitter_spawn_from_shape(s_particle_system_datum *arg_2, s_particl
 	long local_0 = arg_2->effect_index;
 	if (local_0 != NONE)
 	{
-		s_effect_datum const *effect = DATUM(g_4ea93c, s_effect_datum, local_0);
+		s_effect_datum const *effect = DATUM(g_effects, s_effect_datum, local_0);
 		s_effect_datum const *const &effect_ref = effect;
 		suppressed = ((*(byte const *)((byte const *)effect_ref + 2) >> 3) & 1) != 0;
 	}
 	if (suppressed)
 		return;
-	long local_1 = record_pool_allocate(g_51ec84);
+	long local_1 = record_pool_allocate(g_particle_pool);
 	if (local_1 != NONE)
 	{
 		s_particle_blend_sample blend_sample;
-		s_particle_spawn_record *local_2 = DATUM(g_51ec84, s_particle_spawn_record, local_1);
+		s_particle_spawn_record *local_2 = DATUM(g_particle_pool, s_particle_spawn_record, local_1);
 		s_effect_particle_system_definition *local_3 = arg_2->particle_system_lookup_source_block();
 		local_2->field_04 = arg_1->field_4;
 		arg_1->field_4 = local_1;
 		local_2->field_02 &= 0xe004;
 		local_2->field_02 |= 4;
-		local_2->field_02_13 = random_index(&g_4e7408->seed, 5);
+		local_2->field_02_13 = random_index(&g_random_seeds->seed, 5);
 		local_2->field_08 = 0.f;
 		t_random_248076 last_sample;
-		particle_spawn_random_fraction(&g_4e7408->seed, last_sample);
+		particle_spawn_random_fraction(&g_random_seeds->seed, last_sample);
 		local_2->field_14 = (word)real_truncate(last_sample * 65535.f);
-		particle_spawn_random_fraction(&g_4e7408->seed, last_sample);
+		particle_spawn_random_fraction(&g_random_seeds->seed, last_sample);
 		local_2->field_16 = (word)real_truncate(last_sample * 65535.f);
-		particle_spawn_random_fraction(&g_4e7408->seed, last_sample);
+		particle_spawn_random_fraction(&g_random_seeds->seed, last_sample);
 		local_2->field_18 = (word)real_truncate(last_sample * 65535.f);
-		particle_spawn_random_fraction(&g_4e7408->seed, last_sample);
+		particle_spawn_random_fraction(&g_random_seeds->seed, last_sample);
 		local_2->field_1a = (word)real_truncate(last_sample * 65535.f);
 		blend_sample.age = arg_2->unknown04;
 		local_2->field_10 = blend_sample.age;
@@ -318,12 +318,12 @@ void particle_emitter_spawn_from_shape(s_particle_system_datum *arg_2, s_particl
 			vector3f const *velocity;
 			if (local_0 != NONE)
 			{
-				s_effect_datum const *vel_eff = DATUM(g_4ea93c, s_effect_datum, arg_2->effect_index);
+				s_effect_datum const *vel_eff = DATUM(g_effects, s_effect_datum, arg_2->effect_index);
 				s_effect_datum const *const &vel_ref = vel_eff;
 				velocity = &vel_ref->velocity;
 			}
 			else
-				velocity = g_4687a4;
+				velocity = g_real_math_zero_vector3d;
 			real remaining = 1.f - arg_5;
 			blend_sample.blend.x = arg_1->field_34.x * arg_5;
 			blend_sample.blend.x += arg_1->field_40.x * remaining;
@@ -381,19 +381,19 @@ void particle_emitter_spawn_from_shape(s_particle_system_datum *arg_2, s_particl
 				long local_14 = particle_system_create(local_12->function_247959((word)local_13), effect_index, tag_index, local_13, NONE);
 				long system_tag_index = local_3->tag_index;
 				c_particle_tag_interface *tag_obj = 0;
-				byte const *group_bytes = (byte const *)&g_4e3b44[(short)system_tag_index];
+				byte const *group_bytes = (byte const *)&g_tag_instances[(short)system_tag_index];
 				byte const *const &tag_ref = group_bytes;
 				switch (*(dword const *)tag_ref)
 				{
-				case 'prt3': tag_obj = (c_particle_tag_interface *)&g_479868; break;
-				case 'PRTM': tag_obj = (c_particle_tag_interface *)&g_479874; break;
+				case 'prt3': tag_obj = (c_particle_tag_interface *)&g_particle_tag_interface; break;
+				case 'PRTM': tag_obj = (c_particle_tag_interface *)&g_particle_model_tag_interface; break;
 				}
 				if (tag_obj) tag_obj->initialize(system_tag_index);
 				local_12 = (c_particle_birth_interface *)tag_obj;
 				if (local_14 != NONE)
 				{
-					s_particle_system_datum *local_15 = DATUM(g_510c74, s_particle_system_datum, local_14);
-					particle_system_link(DATUM(g_510c74, s_particle_system_datum, local_14), &arg_2->first_child_index, &arg_2->last_child_index);
+					s_particle_system_datum *local_15 = DATUM(g_particle_system_pool, s_particle_system_datum, local_14);
+					particle_system_link(DATUM(g_particle_system_pool, s_particle_system_datum, local_14), &arg_2->first_child_index, &arg_2->last_child_index);
 					local_15->parent = arg_2;
 					local_15->unknown4c = local_1;
 					real local_16 = local_2->field_0c > 0.f ? 1.f / local_2->field_0c : 0.f;
@@ -405,7 +405,7 @@ void particle_emitter_spawn_from_shape(s_particle_system_datum *arg_2, s_particl
 			}
 			if (local_12->particle_get_birth_effect() != NONE)
 			{
-				placement_set(&placement, &local_2->field_1c, &local_2->field_28, g_4687b0, 0);
+				placement_set(&placement, &local_2->field_1c, &local_2->field_28, g_real_math_up3d, 0);
 				local_3 = arg_2->particle_system_lookup_source_block();
 				long local_19 = local_3->tag_index;
 				long local_20 = local_12->particle_get_birth_effect();

@@ -44,11 +44,11 @@ static inline long simulation_entity_get_object_index(long entity_index)
 	long object_index = NONE;
 	if (entity_index != NONE)
 	{
-		s_simulation_world_view *world = (s_simulation_world_view *)g_4cf77c;
+		s_simulation_world_view *world = (s_simulation_world_view *)g_simulation_shared_game;
 		s_simulation_entity *entity = simulation_entity_try_get(&world->database->table, entity_index);
 		if (entity)
 		{
-			if (((s_entity_definitions *)g_4cf784)->definitions[entity->type]->v7((s_entity *)entity) && entity->object_index != NONE)
+			if (((s_entity_definitions *)g_simulation_definition_registry)->definitions[entity->type]->v7((s_entity *)entity) && entity->object_index != NONE)
 				object_index = entity->object_index;
 		}
 	}
@@ -100,7 +100,7 @@ real simulation_entities_get_relevance(long count, long const *entity_indices, r
 				real distance_squared = distance_sq3f(&origin, &observer->position);
 				if (minimum_distance_squared > distance_squared)
 					minimum_distance_squared = distance_squared;
-				s_object_header_view *header = &((s_object_header_view *)g_4e0300->data)[object_index & 0xffff];
+				s_object_header_view *header = &((s_object_header_view *)g_object_headers->data)[object_index & 0xffff];
 				if (((1 << header->type) & 3) && observer->type != NONE)
 				{
 					real threshold = 1.0f;
@@ -173,8 +173,8 @@ struct s_object_carried_view
 
 static inline dword network_time_now(void)
 {
-	if (g_510548)
-		return g_51054c;
+	if (g_network_time_is_fixed)
+		return g_network_time_fixed_value;
 	return GetTickCount();
 }
 
@@ -192,7 +192,7 @@ real simulation_entity_get_update_relevance(real *relevance_out, s_creation_requ
 	if (period_out)
 		*period_out = -1;
 	short type = request->definition_index;
-	s_update_weight const *weight = (s_update_weight const *)g_4cef68[type].update;
+	s_update_weight const *weight = (s_update_weight const *)g_simulation_entity_priority_table[type].update;
 	if (weight->fixed_relevance > 0.0f)
 		return weight->fixed_relevance;
 	bool exact = false;
@@ -230,17 +230,13 @@ real simulation_entity_get_update_relevance(real *relevance_out, s_creation_requ
 		result = weight->stale_relevance;
 	if (type == 12 && request->object_index != NONE)
 	{
-		s_object_carried_view *object = (s_object_carried_view *)((s_object_header *)g_4e0300->data)[request->object_index & 0xffff].object;
+		s_object_carried_view *object = (s_object_carried_view *)((s_object_header *)g_object_headers->data)[request->object_index & 0xffff].object;
 		if (object->carrier != NONE)
 			result = weight->carried_bonus + result;
 	}
 	return result;
 }
 
-#define g_4ced0c (g_network_configuration.realccc)
-#define g_4ced10 (g_network_configuration.realcd0)
-#define g_4ced14 (g_network_configuration.realcd4)
-#define g_4ced18 (g_network_configuration.realcd8)
 
 static inline real z_relevance_normalize(vector3f *v)
 {
@@ -267,12 +263,12 @@ real simulation_position_get_relevance(s_relevance_observers const *observers, p
   vector3f direction;
   vector3d_from_points3d(&observer->position, position, &direction);
   real distance = normalize3d(&direction);
-  if (distance < g_4ced0c)
+  if (distance < g_network_configuration.realccc)
    return 1.0f;
   real facing = dot3f(&observer->forward, &direction);
-  if (facing > g_4ced10)
+  if (facing > g_network_configuration.realcd0)
    return 1.0f;
-  if ((facing >= g_4ced14 && distance < maximum_distance) || distance < g_4ced18)
+  if ((facing >= g_network_configuration.realcd4 && distance < maximum_distance) || distance < g_network_configuration.realcd8)
   {
    real candidate = (maximum_distance - distance) / maximum_distance;
    result = result > candidate ? result : candidate;

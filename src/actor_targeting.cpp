@@ -62,7 +62,7 @@ bool actor_aim_weapon_barrel(long actor_index, long weapon_index, short barrel_i
 	{
 		real fraction = 0.0f;
 		bool use_fraction = false;
-		byte *definition = g_4e3b44[definition_index & 0xffff].bytes;
+		byte *definition = g_tag_instances[definition_index & 0xffff].bytes;
 		if (barrel_index >= 0 && barrel_index < *(long *)(definition + 0x2d0))
 		{
 			s_barrel_aim_view *barrel = &(*(s_barrel_aim_view **)(definition + 0x2d4))[barrel_index];
@@ -118,8 +118,8 @@ struct s_projectile_choices
 PRIVATE inline s_projectile_choice *projectile_choice_get(short type)
 {
 	s_projectile_choice *result;
-	if (((s_projectile_choices *)g_4e034c)->count)
-		result = &((s_projectile_choices *)g_4e034c)->choices[type];
+	if (((s_projectile_choices *)g_globals_tag)->count)
+		result = &((s_projectile_choices *)g_globals_tag)->choices[type];
 	else
 		result = NULL;
 	return result;
@@ -186,7 +186,7 @@ struct s_grenade_target_state
 	bool unknown5e;
 };
 
-/* the elements of g_50241c (0xc4 bytes) */
+/* the elements of g_props (0xc4 bytes) */
 struct s_grenade_target_prop
 {
 	byte unknown00[0x23];
@@ -234,7 +234,7 @@ bool actor_is_grenade_target_valid(long actor_index, long prop_index, point3f co
 			{
 				s_prop_node_view *node = prop_node_get(prop_index);
 				s_grenade_target_state *state = (s_grenade_target_state *)prop_state_get_from_ref((s_prop_datum *)node);
-				s_grenade_target_prop *element = (s_grenade_target_prop *)(g_50241c->data + (node->unknown08 & 0xffff) * sizeof(s_grenade_target_prop));
+				s_grenade_target_prop *element = (s_grenade_target_prop *)(g_props->data + (node->unknown08 & 0xffff) * sizeof(s_grenade_target_prop));
 
 				if (element->unknown23 && !state->unknown5e &&
 					((node->unknown24 >= 1 && node->unknown24 <= 2) || prop_has_unchecked_position((s_prop_datum *)node)))
@@ -315,7 +315,7 @@ bool actor_is_blast_area_safe(long actor_index, point3f const *point, real enemy
 	if (result)
 	{
 		s_record_pool_iterator player_cursor;
-		player_cursor.data = g_4e8c24;
+		player_cursor.data = g_player_records;
 		player_cursor.index = NONE;
 		player_cursor.datum_index = NONE;
 		s_player_datum *player;
@@ -371,7 +371,7 @@ bool __stdcall actor_select_target_marker(long actor_index, long object_index)
 {
     s_actor_view *actor = actor_get(actor_index);
     s_slot_object_view *object = object_get(object_index);
-    byte *definition = g_4e3b44[object->tag_index & 0xffff].bytes;
+    byte *definition = g_tag_instances[object->tag_index & 0xffff].bytes;
     bool result = false;
     byte *weapon_settings = (byte *)actor_get_current_weapon_settings(actor_index);
     real best_score = 0.0f;
@@ -394,7 +394,7 @@ bool __stdcall actor_select_target_marker(long actor_index, long object_index)
                 long model_index = *(long *)(definition + 0x38);
                 if (model_index != NONE)
                 {
-                    byte *model = g_4e3b44[model_index & 0xffff].bytes;
+                    byte *model = g_tag_instances[model_index & 0xffff].bytes;
                     if (*(long *)(model + 0x68) > 0)
                     {
                         point3f origin;
@@ -516,7 +516,7 @@ done:
 
 void __stdcall prop_update_path_location(long prop_index);
 bool actor_try_set_grenade_target(s_path_node_position const *target, long actor_index);
-extern vector3f *g_4687b0;
+extern vector3f *g_real_math_up3d;
 /* the cosine of the quarter turn the facing is turned by */
 static real const k_quarter_turn_cosine = 0.0f;
 
@@ -561,7 +561,7 @@ long actor_get_grenade_launch_velocity(long actor_index, point3f const *target, 
 			vector3f turned = actor->unknown290;
 			bool left = cross_product2d((vector2f const *)&actor->unknown290, &horizontal) > 0.0f;
 			real sine = (left ? 1 : -1) * 0.5f;
-			vector3d_rotate_about_axis(&turned, g_4687b0, sine, k_quarter_turn_cosine);
+			vector3d_rotate_about_axis(&turned, g_real_math_up3d, sine, k_quarter_turn_cosine);
 			if (normalize2d((point2f *)&turned) > 0.0f)
 			{
 				turned.i *= magnitude;

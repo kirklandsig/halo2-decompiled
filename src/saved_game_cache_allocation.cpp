@@ -31,20 +31,20 @@ struct s_location_storage
 	byte unknown4bf00[0x6bf00 - 0x4bf00];
 };
 
-extern void *g_51ea14;
+extern void *g_saved_game_storage_cache;
 
 // Matches as a link-time object. The tables are an array of one: the compiler constructs it with its vector
 // constructor iterator, expands that call here, and then cannot expand the same iterator again for the table's
 // records, so retail's call to 0x20670 with the record constructor stays (a lone table member has the record loop
-// expanded instead). Retail loads g_55c15c once per statement (0x2158bc, 0x2158c8): the new cache takes the old
+// expanded instead). Retail loads g_saved_game_cache_next_generation once per statement (0x2158bc, 0x2158c8): the new cache takes the old
 // generation before the global is stepped.
 // @retail 0x215880
 void saved_game_cache_allocate(void *reference)
 {
 	void *buffer = ((c_memory_source *)reference)->allocate(sizeof(s_location_storage));
 	s_location_storage *storage = buffer ? new (buffer) s_location_storage : NULL;
-	storage->generation = g_55c15c;
-	g_51ea14 = storage;
-	g_55c15c = (g_55c15c + 1) % 512;
-	g_55c150 = 3;
+	storage->generation = g_saved_game_cache_next_generation;
+	g_saved_game_storage_cache = storage;
+	g_saved_game_cache_next_generation = (g_saved_game_cache_next_generation + 1) % 512;
+	g_saved_game_storage_refresh_flags = 3;
 }

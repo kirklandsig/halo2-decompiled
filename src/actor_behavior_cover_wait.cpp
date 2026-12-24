@@ -73,8 +73,8 @@ short __stdcall actor_behavior_cover_wait_evaluate(long actor_index, s_slot *slo
 {
 	s_slot_0a_data *state = (s_slot_0a_data *)slot->unknownc;
 	s_actor_view *actor = actor_get(actor_index);
-	short result = g_46fbe8;
-	if (REFERENCE_EQUAL(state->reference, g_470fa0))
+	short result = g_actor_behavior_result_continue;
+	if (REFERENCE_EQUAL(state->reference, g_firing_position_none))
 	{
 		actor_reset_movement_goal(actor_index);
 	}
@@ -86,24 +86,24 @@ short __stdcall actor_behavior_cover_wait_evaluate(long actor_index, s_slot *slo
 				state->unknown06--;
 			else if (actor_get_target_threat_level(actor) >= 10)
 			{
-				real delay = random_real_between(&g_4e7408->unknown0, __FILE__, __LINE__, 3.0f, 5.0f);
-				real wait = random_real_between(&g_4e7408->unknown0, __FILE__, __LINE__, 0.0f, 0.5f);
+				real delay = random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, 3.0f, 5.0f);
+				real wait = random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, 0.0f, 0.5f);
 				state->unknown04 = (short)game_time_seconds_to_ticks(delay);
 				state->unknown06 = (short)game_time_seconds_to_ticks(wait);
 				actor_remember_firing_position(actor_index, state->reference, false);
 				actor_reset_movement_goal(actor_index);
-				state->reference = g_470fa0;
+				state->reference = g_firing_position_none;
 			}
 			else if (--state->unknown04 <= 0)
 			{
-				g_46eeb8[0x2b]->unknown8 = g_46f348;
-				g_46eeb8[0xa]->unknown8 = g_46f348;
-				result = g_46fbe4;
+				g_actor_behavior_handler_table[0x2b]->unknown8 = g_actor_behavior_decision_stamp;
+				g_actor_behavior_handler_table[0xa]->unknown8 = g_actor_behavior_decision_stamp;
+				result = g_actor_behavior_result_none;
 			}
 		}
 		else
 		{
-			result = g_46fbe4;
+			result = g_actor_behavior_result_none;
 		}
 	}
 	return result;
@@ -114,7 +114,7 @@ short __stdcall actor_behavior_cover_wait_evaluate(long actor_index, s_slot *slo
 short __stdcall actor_behavior_cover_wait_priority(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 
 	if (actor->prop_index != NONE)
 	{
@@ -138,16 +138,16 @@ static __forceinline long real_to_long(real value);
 bool __stdcall actor_behavior_cover_wait_start(long actor_index, s_slot *slot)
 {
 	s_slot_0a *state = (s_slot_0a *)slot;
-	real sample = random_next_real(&g_4e7408->unknown0, __FILE__, __LINE__);
+	real sample = random_next_real(&g_random_seeds->unknown0, __FILE__, __LINE__);
 	real delay = (real)(3.0f + 2.0f * sample);
-	real sample2 = random_next_real(&g_4e7408->unknown0, __FILE__, __LINE__);
+	real sample2 = random_next_real(&g_random_seeds->unknown0, __FILE__, __LINE__);
 	real wait = 0.5f * sample2;
 
 	actor_reset_state(actor_index);
-	state->reference = g_470fa0;
+	state->reference = g_firing_position_none;
 
-	state->unknown10 = (short)real_to_long(g_510c54->field_2_3 * delay);
-	state->unknown12 = (short)real_to_long(g_510c54->field_2_3 * wait);
+	state->unknown10 = (short)real_to_long(g_game_time_globals->field_2_3 * delay);
+	state->unknown12 = (short)real_to_long(g_game_time_globals->field_2_3 * wait);
 	return true;
 }
 
@@ -159,14 +159,14 @@ bool __stdcall actor_behavior_cover_wait_move(long actor_index, s_slot *slot)
 	s_slot_0a *state = (s_slot_0a *)slot;
 	bool result = true;
 
-	if (!REFERENCE_EQUAL(state->reference, g_470fa0) && actor->unknown5b4 > 0)
-		state->reference = g_470fa0;
+	if (!REFERENCE_EQUAL(state->reference, g_firing_position_none) && actor->unknown5b4 > 0)
+		state->reference = g_firing_position_none;
 	if (actor->unknown040)
 	{
 		long other_index = NONE;
 
 		result = false;
-		if (REFERENCE_EQUAL(state->reference, g_470fa0))
+		if (REFERENCE_EQUAL(state->reference, g_firing_position_none))
 		{
 			byte *scratch = ai_scratch_buffer_get();
 			s_firing_position_request request;
@@ -182,11 +182,11 @@ bool __stdcall actor_behavior_cover_wait_move(long actor_index, s_slot *slot)
 			request.unknown010 = 10.0f;
 			state->reference = actor_find_firing_position(actor_index, &request, 0, &other_index, scratch, &unknown);
 			ai_scratch_buffer_release(scratch);
-			if (REFERENCE_EQUAL(state->reference, g_470fa0))
+			if (REFERENCE_EQUAL(state->reference, g_firing_position_none))
 				goto done;
 		}
 		state->reference = actor_adopt_firing_position(actor_index, state->reference, other_index, NULL, false, true);
-		result = !REFERENCE_EQUAL(state->reference, g_470fa0);
+		result = !REFERENCE_EQUAL(state->reference, g_firing_position_none);
 	}
 done:
 	return result;
@@ -218,7 +218,7 @@ void __stdcall actor_behavior_cover_wait_forget(long actor_index, s_slot *slot, 
 	s_slot_0a *state = (s_slot_0a *)slot;
 
 	if (!active || (state->reference.unknown2 & 0x8000))
-		state->reference = g_470fa0;
+		state->reference = g_firing_position_none;
 }
 
 // Tells whether the other actor still runs the given behavior against the same target.
@@ -283,10 +283,10 @@ bool __stdcall actor_behavior_support_ally_start(long actor_index, s_slot *slot)
 short __stdcall actor_behavior_support_ally_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_slot_0b *state = (s_slot_0b *)slot;
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 
 	if (actor_ally_shares_target_behavior(actor_index, state->unknown10, state->unknown0c))
-		result = g_46fbe8;
+		result = g_actor_behavior_result_continue;
 	return result;
 }
 
@@ -345,7 +345,7 @@ void __stdcall actor_behavior_support_ally_control(long actor_index, s_slot *slo
 			if (weapon)
 			{
 				s_weapon_difficulty_entry_0b *entry;
-				short local_0 = g_4e6948->state == 1 ? g_4e6948->difficulty : 1;
+				short local_0 = g_current_game_options->state == 1 ? g_current_game_options->difficulty : 1;
 
 				switch (local_0)
 				{
@@ -365,7 +365,7 @@ void __stdcall actor_behavior_support_ally_control(long actor_index, s_slot *slo
 	}
 }
 
-s_slot_handler_2 g_47ee18 =
+s_slot_handler_2 g_actor_behavior_cover_wait =
 {
 	{
 		0xa, 2, 0x7ff, -2, 0,
@@ -375,10 +375,10 @@ s_slot_handler_2 g_47ee18 =
 	(t_slot_proc)actor_behavior_cover_wait_move, 0, actor_behavior_cover_wait_control
 };
 
-long g_46fbd4 = 0xffe;
+long g_actor_behavior_support_ally_mask = 0xffe;
 
 // retail sets mask at start-up (0x377dd0) from the constant at 0x46fbd4
-s_slot_handler_2 g_47ee68 =
+s_slot_handler_2 g_actor_behavior_support_ally =
 {
 	{
 		0xb, 2, 0, -2, 0,
@@ -387,4 +387,4 @@ s_slot_handler_2 g_47ee68 =
 	},
 	0, 0, actor_behavior_support_ally_control
 };
-static c_slot_mask_initializer initialize_mask_47ee68(g_47ee68.head.mask, g_46fbd4);
+static c_slot_mask_initializer initialize_mask_47ee68(g_actor_behavior_support_ally.head.mask, g_actor_behavior_support_ally_mask);

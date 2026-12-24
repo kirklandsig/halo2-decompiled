@@ -24,16 +24,16 @@ void object_children_reattach(long object_index, long marker_name, long parent_m
 	s_object_marker marker;
 	if (object_index != NONE && object_find_markers(object_index, marker_name, &marker, 1, false) == 1)
 	{
-		long child_index = ((s_object_attachment_header *)g_4e0300->data)[object_index & 0xffff].object->first_child_index;
-		g_4de2fc++;
-		g_4de2f8 = true;
+		long child_index = ((s_object_attachment_header *)g_object_headers->data)[object_index & 0xffff].object->first_child_index;
+		g_object_masks_storage.stamp++;
+		g_object_masks_storage.active = true;
 		while (child_index != NONE)
 		{
-			s_object_attachment_view *child = ((s_object_attachment_header *)g_4e0300->data)[child_index & 0xffff].object;
+			s_object_attachment_view *child = ((s_object_attachment_header *)g_object_headers->data)[child_index & 0xffff].object;
 			long next_index = child->next_sibling_index;
-			if (g_4de300[child_index & 0xffff] != g_4de2fc)
+			if (g_object_masks_storage.marks[child_index & 0xffff] != g_object_masks_storage.stamp)
 			{
-				g_4de300[child_index & 0xffff] = g_4de2fc;
+				g_object_masks_storage.marks[child_index & 0xffff] = g_object_masks_storage.stamp;
 				if (child->attached_node_index == marker.node_index)
 				{
 					object_detach_from_parent(child_index);
@@ -42,11 +42,11 @@ void object_children_reattach(long object_index, long marker_name, long parent_m
 			}
 			child_index = next_index;
 		}
-		g_4de2f8 = false;
+		g_object_masks_storage.active = false;
 	}
 }
 
-#define OBJECT_ATTACHMENT_GET(index) (((s_object_attachment_header *)g_4e0300->data)[(index) & 0xffff].object)
+#define OBJECT_ATTACHMENT_GET(index) (((s_object_attachment_header *)g_object_headers->data)[(index) & 0xffff].object)
 
 void __stdcall havok_object_rebuild_component(long object_index, dword flags);
 

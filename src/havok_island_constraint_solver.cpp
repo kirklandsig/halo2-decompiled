@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Assemble solver workspace, export motions, build rows, solve and import.
-#include "lane_a_motion_leaves.h"
-#include "lane_a_constraints.h"
+#include "havok_motion_accessors.h"
+#include "havok_constraint_types.h"
 #include "solver_rows_31e7b0.h"
 #include <string.h>
 #include "stack_array_30d740.h"
@@ -18,9 +18,9 @@ struct s_havok_solver_scratch_buffer
 	unsigned char active;
 };
 s_havok_solver_scratch_buffer *g_484b38;
-char g_4153f4[16] = "MiNumJacobians"; // verified at 0x4153f4
-extern char *g_480154;
-extern char *g_480158;
+char g_havok_solver_jacobian_count_label[16] = "MiNumJacobians"; // verified at 0x4153f4
+extern char *g_havok_timing_buffer_cursor;
+extern char *g_havok_timing_buffer_limit;
 
 struct s_havok_solver_space_requirements
 {
@@ -37,7 +37,7 @@ static __forceinline c_havok_keyframed_motion *havok_solver_get_entity_motion(vo
 // stack area, or from its overflow allocator when the area is too small
 static __forceinline char *havok_solver_stack_allocate(long size)
 {
-	c_havok_memory_allocator *memory = g_memory_2d88a0;
+	c_havok_memory_allocator *memory = g_havok_block_allocator;
 	long rounded = (size + 15) & ~15;
 	long free = memory->stack_free;
 	if (rounded > free)
@@ -126,7 +126,7 @@ void __cdecl havok_island_solve_constraints(void *step_10, void *step_20, void *
 	char *operations;
 	havok_solver_reserve_workspace(sizes, result_bytes, initial, base, end, allocated, overflow, term_limit,
 		terms, results, operations);
-	lane_a_motion_output *zero = (lane_a_motion_output *)base;
+	s_havok_motion_output *zero = (s_havok_motion_output *)base;
 	zero->kind = 2;
 	zero->rows[2] = _mm_setzero_ps();
 	zero->rows[0] = _mm_setzero_ps();
@@ -143,12 +143,12 @@ void __cdecl havok_island_solve_constraints(void *step_10, void *step_20, void *
 		c_havok_keyframed_motion *motion = havok_solver_get_entity_motion(*entity);
 		long offset = body - base;
 		if (motion->field_8 != offset) motion->field_8 = offset;
-		body = motion->export_state((long)step_10, (long)world_info, (lane_a_motion_output *)body);
+		body = motion->export_state((long)step_10, (long)world_info, (s_havok_motion_output *)body);
 	}
 	*body = 3;
 	char *limit = term_limit;
-	lane_a_constraint **constraint = (lane_a_constraint **)field_58;
-	lane_a_constraint **constraint_end = constraint + field_5c;
+	c_havok_constraint **constraint = (c_havok_constraint **)field_58;
+	c_havok_constraint **constraint_end = constraint + field_5c;
 	{
 	s_havok_solver_output_cursors output;
 	output.terms = (__m128 *)terms;
@@ -164,28 +164,28 @@ void __cdecl havok_island_solve_constraints(void *step_10, void *step_20, void *
 			output.terms = (__m128 *)overflow;
 			limit = (char *)0xffffffff;
 		}
-		(*constraint)->build((lane_a_solver_input *)step_50, (lane_a_solver_output *)&output);
+		(*constraint)->build((s_havok_solver_input *)step_50, (s_havok_solver_output *)&output);
 	}
 	*output.operations = 0x400;
 	}
 	for (long i = 0; i < sizes->result_count; ++i) ((float *)results)[i] = 0;
 	long success = havok_solver_execute_constraints((s_havok_solver_step *)step_20,
 		(unsigned char *)operations, (s_havok_solver_velocity_accumulator *)base, (float *)results);
-	if (g_480154 < g_480158)
+	if (g_havok_timing_buffer_cursor < g_havok_timing_buffer_limit)
 	{
-		char *record = g_480154;
-		*(char const **)record = g_4153f4;
+		char *record = g_havok_timing_buffer_cursor;
+		*(char const **)record = g_havok_solver_jacobian_count_label;
 		*(float *)(record + 4) = (float)sizes->result_count;
-		g_480154 = record + 8;
+		g_havok_timing_buffer_cursor = record + 8;
 	}
 	if (success == 1)
 	{
 		float mode = *(float *)((char *)step_20 + 0x20);
 		body = base + 0x80;
 		for (entity = (void **)islands; entity < entity_end; ++entity)
-			body = havok_solver_get_entity_motion(*entity)->integrate_output((lane_a_motion_step *)step_10,
-				mode, (lane_a_motion_output *)body);
+			body = havok_solver_get_entity_motion(*entity)->integrate_output((s_havok_motion_step *)step_10,
+				mode, (s_havok_motion_output *)body);
 	}
 	g_484b38->active = 0;
-	if (allocated) g_memory_2d88a0->release_stack(allocated, (end - allocated + 15) & ~15);
+	if (allocated) g_havok_block_allocator->release_stack(allocated, (end - allocated + 15) & ~15);
 }

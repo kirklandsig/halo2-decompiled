@@ -48,7 +48,6 @@ struct s_subsystem_dispose_view
     dword field_4[8];
 };
 
-#define g_440ddc (*( s_subsystem_dispose_view const (*)[68])((byte const *)g_440dd8 + 4))
 
 #pragma inline_depth(0)
 // Runs the main loop until it is asked to end, then unloads the map and disposes the subsystems in reverse.
@@ -61,13 +60,13 @@ void main_loop_run_until_exit(void)
     while (!main_globals.unknown2a[1])
         main_loop_run_frame();
     main_unload_current_map();
-    g_4e6948 = NULL;
-    s_subsystem_dispose_view const *local_0 = &g_440ddc[67];
+    g_current_game_options = NULL;
+    s_subsystem_dispose_view const *local_0 = &(*( s_subsystem_dispose_view const (*)[68])((byte const *)g_game_subsystem_callback_table + 4))[67];
     do
     {
         local_0->field_0();
         local_0--;
     }
-    while ((long)local_0 >= (long)g_440ddc);
+    while ((long)local_0 >= (long)(*( s_subsystem_dispose_view const (*)[68])((byte const *)g_game_subsystem_callback_table + 4)));
 }
 #pragma inline_depth(255)

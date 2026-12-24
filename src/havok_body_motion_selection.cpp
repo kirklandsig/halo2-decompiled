@@ -11,7 +11,7 @@
 
 #include "motion_31ad80.h"
 
-#include "lane_a_motion_leaves.h"
+#include "havok_motion_accessors.h"
 
 // an object's part, as the object reaches it
 class c_havok_body_motion
@@ -260,7 +260,7 @@ struct s_havok_detached_constraint_array
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(long), 0x12);
+			g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(long), 0x12);
 		}
 	}
 };

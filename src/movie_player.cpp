@@ -4,7 +4,7 @@
 Bink allocates through bink_memory_allocate and
 bink_memory_free, which video_playback_setup (bink_initialization.cpp)
 registers: the allocations come from a permanent block of physical memory
-and are tracked in g_4e9148. */
+and are tracked in g_bink_allocations. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -23,15 +23,15 @@ enum
 };
 
 /* the outstanding Bink allocations and their count */
-void *g_4e9148[k_maximum_bink_allocations];
-long g_510c64;
+void *g_bink_allocations[k_maximum_bink_allocations];
+long g_bink_allocation_count;
 /* the available physical memory, in kilobytes */
-long g_47ff80 = NONE;
-dword g_51ebec;
+long g_bink_available_memory_kb = NONE;
+dword g_attract_mode_idle_start_time;
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern dword g_54d5b8;
+extern dword g_window_manager_time_ms;
 #endif
-extern byte g_4e6388;
+extern byte g_main_time_vblank_sync_overridden;
 
 void __stdcall main_menu_request(long a);
 void texture_cache_take_back_block(long a);
@@ -46,13 +46,13 @@ int __stdcall function_3e2870(void *movie);
 void __stdcall function_3e2e50(void *movie);
 int __stdcall function_3e2830(void *movie, void *destination, long pitch, long height, long x, long y, dword flags);
 
-byte g_4c1a18;
+byte g_immediate_draw_interrupted;
 
 /* the texture cache's physical memory (texture_cache_bitmaps.cpp) */
-byte g_4e6389;
+byte g_main_time_vblank_sync_override;
 
 /* the sound settings Bink plays through (movie_player.h) */
-s_bink_sound_settings *g_51ebe4;
+s_bink_sound_settings *g_sound_driver_globals;
 
 /* the bitmap the movie's texture is drawn as */
 struct s_bink_bitmap
@@ -75,7 +75,7 @@ struct s_bink_bitmap
 	long unknown54;
 };
 
-s_bink_bitmap g_55ece8;
+s_bink_bitmap g_bink_bitmap;
 
 bool cache_copy_is_pending(real *progress);
 struct D3DTexture *bink_create_frame_texture(long width, long height, short format,
@@ -96,7 +96,7 @@ PRIVATE inline void bink_update_memory_available(void)
 	memset(&status, 0, sizeof(status));
 	status.dwLength = sizeof(status);
 	GlobalMemoryStatus(&status);
-	g_47ff80 = status.dwAvailPhys >> 10;
+	g_bink_available_memory_kb = status.dwAvailPhys >> 10;
 }
 
 // Records the current amount of free physical memory in kilobytes.
@@ -110,19 +110,19 @@ void bink_refresh_available_memory(void)
 // @retail 0x155f60
 bool bink_playback_has_open_movie(void)
 {
-	return g_4e9188.movie && g_4e9188.initialized;
+	return g_movie_player_state.movie && g_movie_player_state.initialized;
 }
 
 // Returns the borrowed playback block to the texture cache and clears the memory and texture pointers.
 // @retail 0x1565e0
 void bink_release_memory(void)
 {
-	if (g_4e9188.initialized && g_4e9188.permanent_memory)
+	if (g_movie_player_state.initialized && g_movie_player_state.permanent_memory)
 	{
-		texture_cache_take_back_block((long)g_4e9188.permanent_memory);
-		g_4e9188.permanent_memory = NULL;
-		g_4e9188.texture = NULL;
-		g_4e9188.permanent_memory_size = 0;
+		texture_cache_take_back_block((long)g_movie_player_state.permanent_memory);
+		g_movie_player_state.permanent_memory = NULL;
+		g_movie_player_state.texture = NULL;
+		g_movie_player_state.permanent_memory_size = 0;
 	}
 }
 
@@ -130,18 +130,18 @@ void bink_release_memory(void)
 // @retail 0x156560
 void bink_close_movie(void)
 {
-	if (g_4e9188.initialized)
+	if (g_movie_player_state.initialized)
 	{
-		if (g_4e9188.movie)
+		if (g_movie_player_state.movie)
 		{
-			function_3e2ff0(g_4e9188.movie);
-			g_4e9188.movie = NULL;
+			function_3e2ff0(g_movie_player_state.movie);
+			g_movie_player_state.movie = NULL;
 		}
 		bink_release_memory();
-		if (g_4e9188.flag1)
+		if (g_movie_player_state.flag1)
 		{
-			g_4e9188.flag1 = false;
-			g_4e6388 = 0;
+			g_movie_player_state.flag1 = false;
+			g_main_time_vblank_sync_overridden = 0;
 		}
 	}
 }
@@ -150,18 +150,18 @@ void bink_close_movie(void)
 // @retail 0x1566c0
 void __stdcall bink_on_memory_release(dword a, dword b)
 {
-	if (g_4e9188.initialized)
+	if (g_movie_player_state.initialized)
 	{
-		if (g_4e9188.movie)
+		if (g_movie_player_state.movie)
 		{
-			function_3e2ff0(g_4e9188.movie);
-			g_4e9188.movie = NULL;
+			function_3e2ff0(g_movie_player_state.movie);
+			g_movie_player_state.movie = NULL;
 		}
 		bink_release_memory();
-		if (g_4e9188.flag1)
+		if (g_movie_player_state.flag1)
 		{
-			g_4e9188.flag1 = false;
-			g_4e6388 = 0;
+			g_movie_player_state.flag1 = false;
+			g_main_time_vblank_sync_overridden = 0;
 		}
 	}
 }
@@ -169,13 +169,13 @@ void __stdcall bink_on_memory_release(dword a, dword b)
 // @retail 0x1565a0
 void bink_playback_end(void)
 {
-	if (g_4e9188.initialized)
+	if (g_movie_player_state.initialized)
 	{
 		bink_close_movie();
-		if (g_4e9188.flags & 0x20)
+		if (g_movie_player_state.flags & 0x20)
 			main_menu_request(0);
-		g_4e9188.flags = 0;
-		g_51ebec = g_54d5b8;
+		g_movie_player_state.flags = 0;
+		g_attract_mode_idle_start_time = g_window_manager_time_ms;
 	}
 }
 
@@ -183,13 +183,13 @@ void bink_playback_end(void)
 // @retail 0x155ed0
 void bink_playback_shutdown(void)
 {
-	if (g_4e9188.initialized)
+	if (g_movie_player_state.initialized)
 	{
 		bink_close_movie();
-		if (g_4e9188.flags & 0x20)
+		if (g_movie_player_state.flags & 0x20)
 			main_menu_request(0);
-		g_51ebec = g_54d5b8;
-		memset(&g_4e9188, 0, sizeof(g_4e9188));
+		g_attract_mode_idle_start_time = g_window_manager_time_ms;
+		memset(&g_movie_player_state, 0, sizeof(g_movie_player_state));
 	}
 }
 
@@ -198,7 +198,7 @@ void bink_playback_shutdown(void)
 // @retail 0x156620
 void *__stdcall bink_texture_allocate(long size, long alignment)
 {
-	byte *result = g_4e9188.permanent_memory + (g_4e9188.permanent_memory_size - size);
+	byte *result = g_movie_player_state.permanent_memory + (g_movie_player_state.permanent_memory_size - size);
 
 	if (alignment)
 	{
@@ -210,7 +210,7 @@ void *__stdcall bink_texture_allocate(long size, long alignment)
 			result -= (alignment - 1) & (alignment - (long)result);
 		}
 	}
-	g_4e9188.permanent_memory_size -= size;
+	g_movie_player_state.permanent_memory_size -= size;
 	return result;
 }
 
@@ -220,9 +220,9 @@ bool bink_allocation_table_is_empty(void)
 {
 	bool result = true;
 
-	for (short i = 0; i < g_510c64; i++)
+	for (short i = 0; i < g_bink_allocation_count; i++)
 	{
-		if (g_4e9148[i])
+		if (g_bink_allocations[i])
 			result = false;
 	}
 	return result;
@@ -236,23 +236,23 @@ void *__stdcall bink_memory_allocate(unsigned long size)
 
 	bink_update_memory_available();
 
-	if (g_510c64 > 0 && !g_4e9148[0] && bink_allocation_table_is_empty())
+	if (g_bink_allocation_count > 0 && !g_bink_allocations[0] && bink_allocation_table_is_empty())
 	{
-		g_510c64 = 0;
-		g_4e9188.permanent_memory_used = 0;
+		g_bink_allocation_count = 0;
+		g_movie_player_state.permanent_memory_used = 0;
 	}
 
-	if (g_4e9188.permanent_memory_used + size <= (unsigned long)g_4e9188.permanent_memory_size &&
-		g_510c64 < k_maximum_bink_allocations && g_4e9188.permanent_memory)
+	if (g_movie_player_state.permanent_memory_used + size <= (unsigned long)g_movie_player_state.permanent_memory_size &&
+		g_bink_allocation_count < k_maximum_bink_allocations && g_movie_player_state.permanent_memory)
 	{
-		result = g_4e9188.permanent_memory + g_4e9188.permanent_memory_used;
-		g_4e9188.permanent_memory_used += size;
+		result = g_movie_player_state.permanent_memory + g_movie_player_state.permanent_memory_used;
+		g_movie_player_state.permanent_memory_used += size;
 		XPhysicalProtect(result, size, PAGE_READWRITE);
-		g_4e9148[g_510c64++] = result;
+		g_bink_allocations[g_bink_allocation_count++] = result;
 		bink_refresh_available_memory();
-		g_4e9188.permanent_memory_used += k_bink_allocation_slack;
-		if (g_4e9188.permanent_memory_used > g_4e9188.permanent_memory_size)
-			g_4e9188.permanent_memory_used = g_4e9188.permanent_memory_size;
+		g_movie_player_state.permanent_memory_used += k_bink_allocation_slack;
+		if (g_movie_player_state.permanent_memory_used > g_movie_player_state.permanent_memory_size)
+			g_movie_player_state.permanent_memory_used = g_movie_player_state.permanent_memory_size;
 	}
 	return result;
 }
@@ -262,11 +262,11 @@ void *__stdcall bink_memory_allocate(unsigned long size)
 void __stdcall bink_memory_free(void *block)
 {
 	bink_update_memory_available();
-	for (long i = 0; i < g_510c64; i++)
+	for (long i = 0; i < g_bink_allocation_count; i++)
 	{
-		if (g_4e9148[i] == block)
+		if (g_bink_allocations[i] == block)
 		{
-			g_4e9148[i] = NULL;
+			g_bink_allocations[i] = NULL;
 			break;
 		}
 	}
@@ -297,38 +297,38 @@ void bink_decode_frame(void)
 {
 	D3DLOCKED_RECT locked;
 
-	function_3e2870(g_4e9188.movie);
-	function_3e2e50(g_4e9188.movie);
-	g_4e9188.texture->LockRect(0, &locked, NULL, 0);
+	function_3e2870(g_movie_player_state.movie);
+	function_3e2e50(g_movie_player_state.movie);
+	g_movie_player_state.texture->LockRect(0, &locked, NULL, 0);
 	if (locked.pBits)
-		function_3e2830(g_4e9188.movie, locked.pBits, locked.Pitch, g_4e9188.height, 0, 0, g_4e9188.copy_flags | 0x80000000);
+		function_3e2830(g_movie_player_state.movie, locked.pBits, locked.Pitch, g_movie_player_state.height, 0, 0, g_movie_player_state.copy_flags | 0x80000000);
 }
 
 // Checks frame timing, skip buttons and the end of the movie, stopping playback when required.
 // @retail 0x155f80
 void bink_playback_poll_frame_and_skip(bool synchronous)
 {
-	if (g_4e9188.initialized && g_4e9188.movie)
+	if (g_movie_player_state.initialized && g_movie_player_state.movie)
 	{
 		if (main_time_is_synced_to_vblank())
 		{
 			if (!synchronous)
-				g_4e9188.unknown02 = !function_3e2330(g_4e9188.movie);
+				g_movie_player_state.unknown02 = !function_3e2330(g_movie_player_state.movie);
 		}
 		else if (synchronous)
 		{
-			while (function_3e2330(g_4e9188.movie))
+			while (function_3e2330(g_movie_player_state.movie))
 				;
-			g_4e9188.unknown02 = true;
+			g_movie_player_state.unknown02 = true;
 		}
 
-		if ((g_4e9188.flags & 2) && (!(g_4e9188.flags & 0x100) || g_4e9188.unknown03) && bink_skip_button_is_down() ||
-			g_4e9188.finished)
+		if ((g_movie_player_state.flags & 2) && (!(g_movie_player_state.flags & 0x100) || g_movie_player_state.unknown03) && bink_skip_button_is_down() ||
+			g_movie_player_state.finished)
 			bink_playback_end();
 
-		s_bink_movie *movie = (s_bink_movie *)g_4e9188.movie;
-		if ((!movie || movie->frame_number == movie->frames) && !(g_4e9188.flags & 1))
-			g_4e9188.finished = true;
+		s_bink_movie *movie = (s_bink_movie *)g_movie_player_state.movie;
+		if ((!movie || movie->frame_number == movie->frames) && !(g_movie_player_state.flags & 1))
+			g_movie_player_state.finished = true;
 	}
 }
 
@@ -336,14 +336,14 @@ void bink_playback_poll_frame_and_skip(bool synchronous)
 // @retail 0x156040
 void bink_playback_present_frame(void)
 {
-	if (g_4e9188.initialized && g_4e9188.movie)
+	if (g_movie_player_state.initialized && g_movie_player_state.movie)
 	{
 		if (main_time_is_synced_to_vblank())
-			g_4e9188.unknown02 = true;
-		if (g_4e9188.unknown02)
+			g_movie_player_state.unknown02 = true;
+		if (g_movie_player_state.unknown02)
 		{
 			bink_decode_frame();
-			g_4e9188.unknown02 = false;
+			g_movie_player_state.unknown02 = false;
 		}
 		bink_render_movie_quad();
 		bink_playback_poll_frame_and_skip(true);
@@ -375,7 +375,7 @@ struct s_bink_pixels
 	s_bink_pixels() { size = 0; }
 };
 
-/* what bink_playback_open_movie describes g_55ece8 with; only the pixels at +0x18 are known */
+/* what bink_playback_open_movie describes g_bink_bitmap with; only the pixels at +0x18 are known */
 struct s_bink_image
 {
 	byte unknown00[0x18];
@@ -394,16 +394,16 @@ void bink_playback_open_movie(char const *name, dword flags)
 	s_bink_image image;
 
 	bink_update_memory_available();
-	if (!g_4e9188.initialized)
+	if (!g_movie_player_state.initialized)
 		return;
 
 	bool loading = cache_copy_is_pending(NULL);
 	if (loading && !(flags & 0x100))
 		return;
-	g_4e9188.finished = false;
+	g_movie_player_state.finished = false;
 	if (flags & 0x200)
 	{
-		g_4e9188.unknown03 = false;
+		g_movie_player_state.unknown03 = false;
 	}
 	else
 	{
@@ -411,17 +411,17 @@ void bink_playback_open_movie(char const *name, dword flags)
 		loading = cache_copy_is_pending(NULL);
 		if (loading)
 			allowed = false;
-		g_4e9188.unknown03 = allowed;
+		g_movie_player_state.unknown03 = allowed;
 	}
-	g_4e9188.permanent_memory_size = (flags & 0x100) ? 0x1400000 : 0x400000;
-	g_4e9188.permanent_memory_used = 0;
-	g_4e9188.permanent_memory = NULL;
-	g_4e9188.permanent_memory = (byte *)texture_cache_borrow_with_timeout(g_4e9188.permanent_memory_size, 0, 0, (long)bink_on_memory_release, 30, 0.1f);
-	if (g_4e9188.permanent_memory)
+	g_movie_player_state.permanent_memory_size = (flags & 0x100) ? 0x1400000 : 0x400000;
+	g_movie_player_state.permanent_memory_used = 0;
+	g_movie_player_state.permanent_memory = NULL;
+	g_movie_player_state.permanent_memory = (byte *)texture_cache_borrow_with_timeout(g_movie_player_state.permanent_memory_size, 0, 0, (long)bink_on_memory_release, 30, 0.1f);
+	if (g_movie_player_state.permanent_memory)
 	{
-		XPhysicalProtect(g_4e9188.permanent_memory, g_4e9188.permanent_memory_size, PAGE_READONLY);
+		XPhysicalProtect(g_movie_player_state.permanent_memory, g_movie_player_state.permanent_memory_size, PAGE_READONLY);
 		bink_refresh_available_memory();
-		void *direct_sound = g_51ebe4->direct_sound;
+		void *direct_sound = g_sound_driver_globals->direct_sound;
 		if (direct_sound)
 		{
 			bink_refresh_available_memory();
@@ -429,13 +429,13 @@ void bink_playback_open_movie(char const *name, dword flags)
 			bink_refresh_available_memory();
 		}
 		if (flags & 0x100)
-			g_4e9188.movie = function_3e0af0(name, 0x8002000);
+			g_movie_player_state.movie = function_3e0af0(name, 0x8002000);
 		else
-			g_4e9188.movie = function_3e0af0(name, 0);
+			g_movie_player_state.movie = function_3e0af0(name, 0);
 		bink_refresh_available_memory();
-		if (g_4e9188.movie)
+		if (g_movie_player_state.movie)
 		{
-			if (g_51ebe4->surround)
+			if (g_sound_driver_globals->surround)
 			{
 				dword bins[4];
 				long volumes[4];
@@ -448,8 +448,8 @@ void bink_playback_open_movie(char const *name, dword flags)
 				volumes[2] = 0x5472;
 				bins[3] = 5;
 				volumes[3] = 0x5472;
-				function_3e2630(g_4e9188.movie, 0, bins, 4);
-				function_3e2680(g_4e9188.movie, 0, bins, volumes, 4);
+				function_3e2630(g_movie_player_state.movie, 0, bins, 4);
+				function_3e2680(g_movie_player_state.movie, 0, bins, volumes, 4);
 			}
 			else
 			{
@@ -460,61 +460,61 @@ void bink_playback_open_movie(char const *name, dword flags)
 				volumes[0] = 0x8000;
 				bins[1] = 1;
 				volumes[1] = 0x8000;
-				function_3e2630(g_4e9188.movie, 0, bins, 2);
-				function_3e2680(g_4e9188.movie, 0, bins, volumes, 2);
+				function_3e2630(g_movie_player_state.movie, 0, bins, 2);
+				function_3e2680(g_movie_player_state.movie, 0, bins, volumes, 2);
 			}
-			s_bink_movie *movie = (s_bink_movie *)g_4e9188.movie;
+			s_bink_movie *movie = (s_bink_movie *)g_movie_player_state.movie;
 			long texture_size;
 			void *texture_data;
-			g_4e9188.width = (short)movie->width;
-			g_4e9188.height = (short)movie->height;
+			g_movie_player_state.width = (short)movie->width;
+			g_movie_player_state.height = (short)movie->height;
 			request.surface.copy_flags = 3;
 			request.surface.pixel_format = 10;
 			s_bink_surface surface = request.surface;
-			g_4e9188.copy_flags = surface.copy_flags;
-			g_4e9188.texture = bink_create_frame_texture(g_4e9188.width, g_4e9188.height, (short)request.surface.pixel_format, bink_texture_allocate, &texture_size, &texture_data,
-				(struct D3DTexture *)g_4e9188.texture_header);
-			if (g_4e9188.texture)
+			g_movie_player_state.copy_flags = surface.copy_flags;
+			g_movie_player_state.texture = bink_create_frame_texture(g_movie_player_state.width, g_movie_player_state.height, (short)request.surface.pixel_format, bink_texture_allocate, &texture_size, &texture_data,
+				(struct D3DTexture *)g_movie_player_state.texture_header);
+			if (g_movie_player_state.texture)
 			{
 				bink_refresh_available_memory();
 				XPhysicalProtect(texture_data, texture_size, PAGE_READWRITE | PAGE_WRITECOMBINE);
 				bink_refresh_available_memory();
-				if (g_4e9188.texture)
+				if (g_movie_player_state.texture)
 				{
-					memset(g_4e9188.material, 0, sizeof(g_4e9188.material));
-					((real *)g_4e9188.material)[0x10] = 1.0f;
-					((real *)g_4e9188.material)[0x11] = 1.0f;
-					((real *)g_4e9188.material)[0xa] = 1.0f;
-					((real *)g_4e9188.material)[0xb] = 1.0f;
-					((long *)g_4e9188.material)[0] = 0;
-					g_4e9188.material[0x96] = 0;
-					*(short *)&g_4e9188.material[0x94] = 7;
-					g_55ece8.signature = 'bitm';
-					g_55ece8.width = g_4e9188.width;
-					g_55ece8.height = g_4e9188.height;
-					g_55ece8.depth = 1;
-					g_55ece8.unknown0a = 0;
-					g_55ece8.format = (short)surface.pixel_format;
-					g_55ece8.flags = 0x10;
-					image.pixels.size = bitmap_format_bit_count((short)request.surface.pixel_format) * g_4e9188.height * g_4e9188.width / 8;
-					image.pixels.texture = g_4e9188.texture;
+					memset(g_movie_player_state.material, 0, sizeof(g_movie_player_state.material));
+					((real *)g_movie_player_state.material)[0x10] = 1.0f;
+					((real *)g_movie_player_state.material)[0x11] = 1.0f;
+					((real *)g_movie_player_state.material)[0xa] = 1.0f;
+					((real *)g_movie_player_state.material)[0xb] = 1.0f;
+					((long *)g_movie_player_state.material)[0] = 0;
+					g_movie_player_state.material[0x96] = 0;
+					*(short *)&g_movie_player_state.material[0x94] = 7;
+					g_bink_bitmap.signature = 'bitm';
+					g_bink_bitmap.width = g_movie_player_state.width;
+					g_bink_bitmap.height = g_movie_player_state.height;
+					g_bink_bitmap.depth = 1;
+					g_bink_bitmap.unknown0a = 0;
+					g_bink_bitmap.format = (short)surface.pixel_format;
+					g_bink_bitmap.flags = 0x10;
+					image.pixels.size = bitmap_format_bit_count((short)request.surface.pixel_format) * g_movie_player_state.height * g_movie_player_state.width / 8;
+					image.pixels.texture = g_movie_player_state.texture;
 					s_bink_pixels pixels = image.pixels;
-					g_55ece8.size = pixels.size;
-					g_55ece8.unknown4c = NONE;
-					g_55ece8.unknown28 = NONE;
-					g_55ece8.texture = pixels.texture;
-					g_55ece8.unknown54 = NONE;
-					*(s_bink_bitmap **)&g_4e9188.material[0xc] = &g_55ece8;
-					g_4e9188.flags = flags;
+					g_bink_bitmap.size = pixels.size;
+					g_bink_bitmap.unknown4c = NONE;
+					g_bink_bitmap.unknown28 = NONE;
+					g_bink_bitmap.texture = pixels.texture;
+					g_bink_bitmap.unknown54 = NONE;
+					*(s_bink_bitmap **)&g_movie_player_state.material[0xc] = &g_bink_bitmap;
+					g_movie_player_state.flags = flags;
 					if (flags & 4)
 					{
 						bink_refresh_available_memory();
 						bink_refresh_available_memory();
 					}
 					bink_decode_frame();
-					g_4e6389 = 0;
-					g_4e9188.flag1 = true;
-					g_4e6388 = 1;
+					g_main_time_vblank_sync_override = 0;
+					g_movie_player_state.flag1 = true;
+					g_main_time_vblank_sync_overridden = 1;
 					return;
 				}
 			}

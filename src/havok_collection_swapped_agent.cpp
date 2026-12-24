@@ -7,7 +7,7 @@
 #include "keyed_list_2ec680.h"
 #include "agent_table_2e5d50.h"
 #if GAME_BUILD // for the three slots below
-#include "lane_b_flip_collectors.h"
+#include "havok_flip_collectors.h"
 #endif
 
 // the keyed list's destructor and deleting destructor (slot 0 of retail's
@@ -21,7 +21,7 @@
 struct s_havok_collection_query_side;
 struct s_havok_early_out_collector;
 
-static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
 // the hits a collector gathers: a point, a normal and two more vectors' worth
 struct s_havok_collection_contact
@@ -105,7 +105,7 @@ public:
 	   verified at 0x412984 */
 	virtual void add_pair(long first, long second)
 	{
-		((lane_b_flip_body_pair_collector *)(void *)this)->lane_b_flip_body_pair_collector::add(
+		((c_havok_flip_body_pair_collector *)(void *)this)->c_havok_flip_body_pair_collector::add(
 			(s_havok_child_query_body const *)first, (s_havok_child_query_body const *)second);
 	}
 #else
@@ -136,7 +136,7 @@ public:
 	   verified at 0x412974 */
 	virtual void add_hit(void const *hit)
 	{
-		((lane_b_flip_point_collector *)(void *)this)->lane_b_flip_point_collector::add((lane_b_cd_point const *)hit);
+		((c_havok_flip_point_collector *)(void *)this)->c_havok_flip_point_collector::add((s_havok_collision_point const *)hit);
 	}
 #else
 	virtual void add_hit(void const *hit) {}
@@ -156,7 +156,7 @@ public:
 	/* the whole game calls this slot, whose function is 0x301970, for every hit. verified at 0x41297c */
 	virtual void add_hit(void const *hit)
 	{
-		((lane_b_flip_cast_collector *)(void *)this)->lane_b_flip_cast_collector::add((lane_b_cd_point const *)hit);
+		((c_havok_flip_cast_collector *)(void *)this)->c_havok_flip_cast_collector::add((s_havok_collision_point const *)hit);
 	}
 #endif
 
@@ -189,7 +189,7 @@ void c_havok_collection_agent_swapped::havok_collection_agent_collect_contacts(s
 	for (; index < collector->hits->count; index++)
 	{
 		__m128 &normal = collector->hits->data[index].normal;
-		normal = _mm_xor_ps(normal, *(const __m128 *)g_4124a0);
+		normal = _mm_xor_ps(normal, *(const __m128 *)g_havok_vector_sign_mask);
 	}
 }
 
@@ -214,7 +214,7 @@ void c_havok_collection_agent_swapped::havok_collection_agent_linear_cast(s_havo
 	flipped.head = query->head;
 	flipped.field_20 = query->field_20;
 	flipped.field_24 = query->field_24;
-	flipped.direction = _mm_xor_ps(query->direction, *(const __m128 *)g_4124a0);
+	flipped.direction = _mm_xor_ps(query->direction, *(const __m128 *)g_havok_vector_sign_mask);
 	c_havok_collection_cast_flipper first(query->direction, collector);
 	if (second_collector)
 	{

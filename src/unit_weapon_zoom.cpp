@@ -61,7 +61,7 @@ struct s_zoom_globals
 	s_zoom_sounds *sounds;
 };
 
-#define ZOOM_UNIT_GET(index) (((s_zoom_object_header *)g_4e0300->data)[(index) & 0xffff].unit)
+#define ZOOM_UNIT_GET(index) (((s_zoom_object_header *)g_object_headers->data)[(index) & 0xffff].unit)
 
 static __forceinline long weapon_get_zoom_out_sound(long weapon_index)
 {
@@ -70,7 +70,7 @@ static __forceinline long weapon_get_zoom_out_sound(long weapon_index)
 
 	s_zoom_unit *weapon = ZOOM_UNIT_GET(weapon_index);
 
-	return ((s_zoom_weapon_definition *)g_4e3b44[*(long *)weapon & 0xffff].bytes)->zoom_out_sound_index;
+	return ((s_zoom_weapon_definition *)g_tag_instances[*(long *)weapon & 0xffff].bytes)->zoom_out_sound_index;
 }
 // Matched source: the unit is fetched at the entry through the file's macro; the weapon lookup fetches it again after
 // the two player-index lookups through a copy of the object pool bound to a reference (the idiom src/unit_actions.cpp's
@@ -86,8 +86,8 @@ void unit_zoom_cancel(long unit_index, bool keep_weapon_zoom)
 	if (unit_get_player_index(unit_index) == NONE)
 		user_index = NONE;
 	else
-		user_index = ((s_zoom_player *)(g_4e8c24->data + (unit_get_player_index(unit_index) & 0xffff) * 0x21c))->user_index;
-	s_record_pool *objects = g_4e0300;
+		user_index = ((s_zoom_player *)(g_player_records->data + (unit_get_player_index(unit_index) & 0xffff) * 0x21c))->user_index;
+	s_record_pool *objects = g_object_headers;
 	s_record_pool *&pool = objects;
 	s_unit_weapon_view *weapon_unit = (s_unit_weapon_view *)((s_object_header_weapon_view *)pool->data)[unit_index & 0xffff].object;
 	short slot_index = weapon_unit->current_weapon_index;
@@ -103,7 +103,7 @@ void unit_zoom_cancel(long unit_index, bool keep_weapon_zoom)
 		unit->zoom_transition = 0.0f;
 		if (user_index != NONE)
 		{
-			s_player_control_view *entry = &g_4ed284->entries[user_index];
+			s_player_control_view *entry = &g_player_control_globals->entries[user_index];
 
 			entry->index = NONE;
 			entry->flag = false;
@@ -116,7 +116,7 @@ void unit_zoom_cancel(long unit_index, bool keep_weapon_zoom)
 		if (weapon_zoomed && !keep_weapon_zoom)
 			sound_index = weapon_get_zoom_out_sound(weapon_index);
 		else
-			sound_index = ((s_zoom_globals *)g_4e034c)->sounds->zoom_out_sound_index;
+			sound_index = ((s_zoom_globals *)g_globals_tag)->sounds->zoom_out_sound_index;
 		if (sound_index != NONE)
 			sound_play_nonspatial(1.0f, sound_index);
 	}

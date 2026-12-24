@@ -1,6 +1,6 @@
-/* SIMULATION_VIEW_RECORDS.H: the simulation world (g_4cf77c, 0x1220 bytes at
+/* SIMULATION_VIEW_RECORDS.H: the simulation world (g_simulation_shared_game, 0x1220 bytes at
    0x544b20): its views, the 16 players and 16 actors it tracks, and the
-   queue of 0x404c-byte blocks it buffers (lane D) */
+   queue of 0x404c-byte blocks it buffers */
 
 #ifndef SIMULATION_VIEW_RECORDS_H
 #define SIMULATION_VIEW_RECORDS_H
@@ -203,7 +203,7 @@ struct s_simulation_player_update
 	dword other_key[3];
 };
 
-/* what the world belongs to (the simulation watcher, g_4cf780): its valid
+/* what the world belongs to (the simulation watcher, g_simulation_session_tracker): its valid
    players; unknown1c is the mask of the machines in the game and unknown24
    their addresses */
 class c_network_game_session;

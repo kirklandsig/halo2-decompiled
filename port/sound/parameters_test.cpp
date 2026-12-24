@@ -1,12 +1,12 @@
 /* Feed deterministic authoring values through the game's channel parameter writer. */
 #include "../../src/sound_driver_channels.cpp"
 
-s_bink_sound_settings *g_51ebe4;
+s_bink_sound_settings *g_sound_driver_globals;
 static s_sound_driver_globals driver;
 
 void program_oscillators(LPDIRECTSOUNDSTREAM stream, bool pitch, bool combined, bool extremes)
 {
-    g_51ebe4 = (s_bink_sound_settings *)&driver;
+    g_sound_driver_globals = (s_bink_sound_settings *)&driver;
     driver.channels[0].stream = stream;
     s_sound_lfo_parameters vibrato = {}, tremolo = {};
     s_sound_channel_parameters parameters = {};
@@ -40,14 +40,14 @@ void sound_driver_voice_environment_set(long index, s_decibels attenuation);
 
 void program_voice_room(LPDIRECTSOUNDBUFFER buffer)
 {
-    g_51ebe4 = (s_bink_sound_settings *)&driver;
+    g_sound_driver_globals = (s_bink_sound_settings *)&driver;
     driver.voices[0].buffer = buffer;
     driver.volume_a = .5f;
     driver.volume_b = .75f;
     driver.volume_c = .25f;
     driver.voices[0].unknown2c = .5f;
     driver.voices[0].unknown30 = .75f;
-    g_47005c.unknown84 = 2400;
-    g_47005c.unknown88 = 6;
+    g_sound_driver_effect_parameters.unknown84 = 2400;
+    g_sound_driver_effect_parameters.unknown88 = 6;
     sound_driver_voice_environment_set(0, s_decibels(-6.f));
 }

@@ -64,7 +64,7 @@ void prop_search_finish(long prop_ref_index, short type, long actor_index);
 short __stdcall actor_behavior_search_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 	if (actor->prop_index != NONE)
 	{
 		s_prop_node_view *node = prop_node_get(actor->prop_index);
@@ -74,21 +74,21 @@ short __stdcall actor_behavior_search_evaluate(long actor_index, s_slot *slot, b
 			if (view && !view->unknown69)
 			{
 				s_slot_22 *state = (s_slot_22 *)slot;
-				if (state->unknown14 + state->unknown0e < g_510c54->game_time)
+				if (state->unknown14 + state->unknown0e < g_game_time_globals->game_time)
 				{
 					prop_search_finish(actor->prop_index, 1, actor_index);
 				}
 				else
 				{
-					if (state->unknown10 != NONE && state->unknown14 + state->unknown10 == g_510c54->game_time &&
+					if (state->unknown10 != NONE && state->unknown14 + state->unknown10 == g_game_time_globals->game_time &&
 						clump_can_announce_search(node->unknown08, actor_index, actor->unknown07c))
 						ai_dialogue_request_actor_line(0x2c, actor_index, NULL, node->object_index, NONE);
-					result = g_46fbe8;
+					result = g_actor_behavior_result_continue;
 				}
 			}
-			if (view->unknown69 && g_46eeb8[0x27]->unknown8 != g_46f348 &&
-				(g_46eeb8[0x27]->mask & g_4ee4ec) == g_4ee4ec &&
-				(bool)((g_557c40[0x27 >> 5] >> (0x27 & 31)) & 1))
+			if (view->unknown69 && g_actor_behavior_handler_table[0x27]->unknown8 != g_actor_behavior_decision_stamp &&
+				(g_actor_behavior_handler_table[0x27]->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask &&
+				(bool)((g_actor_behavior_allowed_types[0x27 >> 5] >> (0x27 & 31)) & 1))
 				result = 0x27;
 		}
 	}
@@ -105,9 +105,9 @@ bool __stdcall actor_behavior_search_start(long actor_index, s_slot *slot)
 	s_character_search_duration *character = (s_character_search_duration *)actor_get_character_tracking_settings(actor_index);
 
 	if (character)
-		ticks = random_real_between(&g_4e7408->unknown0, __FILE__, __LINE__, character->unknown4, character->unknown8);
-	state->unknown0e = (short)real_to_long(g_510c54->field_2_3 * ticks);
-	state->unknown14 = g_510c54->game_time;
+		ticks = random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, character->unknown4, character->unknown8);
+	state->unknown0e = (short)real_to_long(g_game_time_globals->field_2_3 * ticks);
+	state->unknown14 = g_game_time_globals->game_time;
 	state->unknown0c = false;
 	state->unknown18 = NONE;
 	actor->unknown220 = true;
@@ -121,8 +121,8 @@ bool __stdcall actor_behavior_search_start(long actor_index, s_slot *slot)
 
 		if (view && view->unknown10 >= 0)
 		{
-			real draw = random_next_real(&g_4e7408->unknown0, __FILE__, __LINE__);
-			state->unknown10 = (short)real_to_long((2.0f + (draw + draw)) * g_510c54->field_2_3);
+			real draw = random_next_real(&g_random_seeds->unknown0, __FILE__, __LINE__);
+			state->unknown10 = (short)real_to_long((2.0f + (draw + draw)) * g_game_time_globals->field_2_3);
 			clump_can_announce_search(node->unknown08, actor_index, actor->unknown07c);
 		}
 	}
@@ -143,12 +143,12 @@ void __stdcall actor_behavior_search_stop(long actor_index, s_slot *slot)
 // @retail 0x1b5ee0
 short __stdcall actor_behavior_after_search_evaluate(long actor_index, s_slot *slot, bool active)
 {
-	short result = g_46fbe8;
+	short result = g_actor_behavior_result_continue;
 
 	if (actor_behavior_search_priority(actor_index) > 0)
 		result = 0x22;
 	else if (actor_get(actor_index)->unknown504 == 2)
-		result = g_46fbe4;
+		result = g_actor_behavior_result_none;
 	return result;
 }
 
@@ -159,7 +159,7 @@ void __stdcall actor_behavior_after_search_control(long actor_index, s_slot *slo
 	actor_get(actor_index)->unknown484 = true;
 }
 
-/* the elements of g_50241c (0xc4 bytes) keep the last 5 references they
+/* the elements of g_props (0xc4 bytes) keep the last 5 references they
    were given */
 struct s_vehicle_charge_prop
 {
@@ -171,11 +171,11 @@ struct s_vehicle_charge_prop
 	byte unknown58[0xc4 - 0x58];
 };
 
-s_reference g_471004 = {NONE, NONE};
+s_reference g_ai_area_reference_none = {NONE, NONE};
 
 inline s_vehicle_charge_prop *prop_get_search_history(long index)
 {
-	return (s_vehicle_charge_prop *)(g_50241c->data + (index & 0xffff) * sizeof(s_vehicle_charge_prop));
+	return (s_vehicle_charge_prop *)(g_props->data + (index & 0xffff) * sizeof(s_vehicle_charge_prop));
 }
 
 // Adds the current search area to the five most recent for this target and clears the current selection.
@@ -184,7 +184,7 @@ bool prop_search_record_area(long index)
 {
 	s_vehicle_charge_prop *element = prop_get_search_history(index);
 
-	if (*(long *)&element->current != *(long *)&g_471004)
+	if (*(long *)&element->current != *(long *)&g_ai_area_reference_none)
 	{
 		element->history[element->history_index] = element->current;
 		element->current.unknown0 = NONE;
@@ -236,7 +236,7 @@ bool prop_search_set_new_area(long index, short unknown0, short unknown2)
 }
 
 /* the children of slot group 0x22 */
-s_slot_child g_46fa50[5] =
+s_slot_child g_actor_behavior_search_child_table[5] =
 {
 	{0x23, 0, NONE, {0}, 0.0f, 0, 0},
 	{0x28, 0, NONE, {0}, 0.0f, 0, 0},
@@ -245,24 +245,24 @@ s_slot_child g_46fa50[5] =
 	{0x26, 0, NONE, {0}, 0.0f, 0, 0},
 };
 
-long g_46fab4 = 0xffc;
+long g_actor_behavior_search_mask = 0xffc;
 
 // retail sets mask at start-up (0x377c20) from the constant at 0x46fab4
-s_slot_handler_1 g_47e5a8 =
+s_slot_handler_1 g_actor_behavior_target_search =
 {
 	{
 		0x22, 1, 0, -2, 0,
 		actor_behavior_search_priority, actor_behavior_search_evaluate, actor_behavior_search_start, actor_behavior_search_stop, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	actor_behavior_search_choose, 5, g_46fa50
+	actor_behavior_search_choose, 5, g_actor_behavior_search_child_table
 };
-static c_slot_mask_initializer initialize_mask_47e5a8(g_47e5a8.head.mask, g_46fab4);
+static c_slot_mask_initializer initialize_mask_47e5a8(g_actor_behavior_target_search.head.mask, g_actor_behavior_search_mask);
 
-long g_46fab8 = 0x47f;
+long g_actor_behavior_after_search_mask = 0x47f;
 
 // retail sets mask at start-up (0x377c30) from the constant at 0x46fab8
-s_slot_handler_2 g_47e5f8 =
+s_slot_handler_2 g_actor_behavior_after_search =
 {
 	{
 		0x27, 2, 0, -2, 0,
@@ -271,7 +271,7 @@ s_slot_handler_2 g_47e5f8 =
 	},
 	(t_slot_proc)actor_behavior_after_search_move, 0, actor_behavior_after_search_control
 };
-static c_slot_mask_initializer initialize_mask_47e5f8(g_47e5f8.head.mask, g_46fab8);
+static c_slot_mask_initializer initialize_mask_47e5f8(g_actor_behavior_after_search.head.mask, g_actor_behavior_after_search_mask);
 
 // Finds a firing position and sends the actor there if it has no active movement order.
 // @retail 0x1b5f30
@@ -287,7 +287,7 @@ bool __stdcall actor_behavior_after_search_move(long actor_index, s_slot *slot)
 		request.type = 8;
 
 		s_reference reference = actor_find_firing_position(actor_index, &request, 0, 0, scratch, &unknown);
-		if (!REFERENCE_EQUAL(reference, g_470fa0))
+		if (!REFERENCE_EQUAL(reference, g_firing_position_none))
 			actor_adopt_firing_position(actor_index, reference, NONE, scratch, unknown, true);
 		ai_scratch_buffer_release(scratch);
 	}
@@ -302,7 +302,7 @@ void prop_search_finish(long prop_ref_index, short type, long actor_index);
 // @retail 0x1b5e00
 short __stdcall actor_behavior_search_choose(long actor_index, short level, t_slot_choice_argument active)
 {
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_22 *state = (s_slot_22 *)&actor->slots[level];
 
@@ -324,7 +324,7 @@ short __stdcall actor_behavior_search_choose(long actor_index, short level, t_sl
 			}
 			/* The choice helper consumes the complete argument slot. */
 			result = actor_behavior_choose_looping(actor_index, *(long *)&active, level);
-			if (result == g_46fbe4)
+			if (result == g_actor_behavior_result_none)
 				prop_search_finish(actor->prop_index, 0, actor_index);
 		}
 	}

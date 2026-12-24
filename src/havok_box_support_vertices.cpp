@@ -4,16 +4,16 @@
 // of tags, and all eight corners (w holding the radius).
 #include "box_shape.h"
 
-extern __declspec(align(16)) const unsigned long g_4124a0[4];
+extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
 // the eight corners' signs, by tag (bit 0 x, bit 1 y, bit 2 z), w zero
-static __declspec(align(16)) const float g_413460[8][4] = {
+static __declspec(align(16)) const float g_havok_box_tag_sign_table[8][4] = {
 	{1.0f, 1.0f, 1.0f, 0.0f}, {-1.0f, 1.0f, 1.0f, 0.0f}, {1.0f, -1.0f, 1.0f, 0.0f}, {-1.0f, -1.0f, 1.0f, 0.0f},
 	{1.0f, 1.0f, -1.0f, 0.0f}, {-1.0f, 1.0f, -1.0f, 0.0f}, {1.0f, -1.0f, -1.0f, 0.0f}, {-1.0f, -1.0f, -1.0f, 0.0f},
 };
 
 // the same signs with w one
-static __declspec(align(16)) const float g_4134e0[8][4] = {
+static __declspec(align(16)) const float g_havok_box_vertex_sign_table[8][4] = {
 	{1.0f, 1.0f, 1.0f, 1.0f}, {-1.0f, 1.0f, 1.0f, 1.0f}, {1.0f, -1.0f, 1.0f, 1.0f}, {-1.0f, -1.0f, 1.0f, 1.0f},
 	{1.0f, 1.0f, -1.0f, 1.0f}, {-1.0f, 1.0f, -1.0f, 1.0f}, {1.0f, -1.0f, -1.0f, 1.0f}, {-1.0f, -1.0f, -1.0f, 1.0f},
 };
@@ -38,7 +38,7 @@ void c_box_shape::get_support(const __m128 *direction, __m128 *out) const
 {
 	__m128 corner = half_extents;
 	*out = corner;
-	corner = _mm_xor_ps(corner, _mm_and_ps(*direction, *(const __m128 *)g_4124a0));
+	corner = _mm_xor_ps(corner, _mm_and_ps(*direction, *(const __m128 *)g_havok_vector_sign_mask));
 	*out = corner;
 	((unsigned long *)out)[3] = (_mm_movemask_ps(corner) & 7) | 0x3f000000;
 }
@@ -48,7 +48,7 @@ void c_box_shape::gather(const unsigned short *tags, int count, __m128 *out) con
 {
 	for (int i = count - 1; i >= 0; i--)
 	{
-		*out = _mm_mul_ps(half_extents, *(const __m128 *)g_413460[*tags]);
+		*out = _mm_mul_ps(half_extents, *(const __m128 *)g_havok_box_tag_sign_table[*tags]);
 		((unsigned long *)out)[3] = *tags | 0x3f000000;
 		out++;
 		tags++;
@@ -64,8 +64,8 @@ __m128 *c_box_shape::get_vertices(__m128 *out) const
 	int i = 0;
 	for (int count = 4; count != 0; count--)
 	{
-		__m128 second = _mm_mul_ps(extents, *(const __m128 *)g_4134e0[i + 1]);
-		out[i] = _mm_mul_ps(extents, *(const __m128 *)g_4134e0[i]);
+		__m128 second = _mm_mul_ps(extents, *(const __m128 *)g_havok_box_vertex_sign_table[i + 1]);
+		out[i] = _mm_mul_ps(extents, *(const __m128 *)g_havok_box_vertex_sign_table[i]);
 		*odd = second;
 		i += 2;
 		odd += 2;

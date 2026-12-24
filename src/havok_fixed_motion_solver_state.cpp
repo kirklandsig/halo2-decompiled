@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): cleared matrices and copying a
 // source's state.
-#include "lane_a_motion_leaves.h"
+#include "havok_motion_accessors.h"
 
 inline void havok_fixed_motion_clear_rows(__m128 *rows, __m128 zero)
 {
@@ -22,7 +22,7 @@ __forceinline void c_havok_keyframed_motion::inertia(__m128 *rows) const
 // clears the state: the kind, then the seven rows of zeros, the third row
 // first, as retail has them
 // @retail 0x31a770
-void *c_havok_fixed_motion::write_state(lane_a_motion_step const *, __m128 const *, lane_a_motion_output *out)
+void *c_havok_fixed_motion::write_state(s_havok_motion_step const *, __m128 const *, s_havok_motion_output *out)
 {
 	__m128 zero = _mm_setzero_ps();
 	out->kind = 2;
@@ -36,9 +36,9 @@ void *c_havok_fixed_motion::write_state(lane_a_motion_step const *, __m128 const
 
 // The fixed motion writes one 0x80-byte result and advances past that
 // same record when reading it. The reader has no velocity to apply.
-typedef char assert_fixed_motion_result_size[(sizeof(lane_a_motion_output) == 0x80) ? 1 : -1];
+typedef char assert_fixed_motion_result_size[(sizeof(s_havok_motion_output) == 0x80) ? 1 : -1];
 
-void const *c_havok_fixed_motion::read_state(lane_a_motion_step const *step, float scale, s_havok_sphere_solver_result const *result)
+void const *c_havok_fixed_motion::read_state(s_havok_motion_step const *step, float scale, s_havok_sphere_solver_result const *result)
 {
 	return next_result(step, scale, (char const *)result);
 }

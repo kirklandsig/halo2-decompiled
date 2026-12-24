@@ -17,7 +17,7 @@ s_reference actor_find_firing_position(long actor_index, s_firing_position_reque
 	s_firing_position_candidate_view entries[0x200];
 
 	if (actor->unknown007)
-		return g_470fa0;
+		return g_firing_position_none;
 
 	firing_position_search_prepare(actor_index, request);
 	if (actor->unknown220)

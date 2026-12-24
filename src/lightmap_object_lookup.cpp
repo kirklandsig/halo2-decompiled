@@ -37,9 +37,9 @@ long lightmap_find_object_entry(s_scenery_location *location, long value)
 {
 	long result = NONE;
 
-	if (g_4e0344 && g_4e0344->count > 0)
+	if (g_level_baked_lighting && g_level_baked_lighting->count > 0)
 	{
-		s_bsp_locations *locations = g_4e0344->locations;
+		s_bsp_locations *locations = g_level_baked_lighting->locations;
 		long i = 0;
 		long count = locations->count;
 

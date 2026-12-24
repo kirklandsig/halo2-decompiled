@@ -25,12 +25,12 @@ struct s_effect_object_header
 
 static inline s_effect_player *effect_player_get(long player_index)
 {
-    return (s_effect_player *)g_4e8c24->data + (player_index & 0xffff);
+    return (s_effect_player *)g_player_records->data + (player_index & 0xffff);
 }
 
 static inline s_effect_unit *effect_unit_get(long object_index)
 {
-    return ((s_effect_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+    return ((s_effect_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
 void player_powerup_effect_begin(long player_index, short effect);
@@ -51,7 +51,7 @@ bool player_powerup_add_time(long player_index, short effect, short ticks)
 	short *timer = &player->effect_timers[effect];
 	if (*timer == 0)
 		player_powerup_effect_begin(player_index, effect);
-	else if (g_4e6948->state != 2)
+	else if (g_current_game_options->state != 2)
 		player_extend_timed_effect(player_index, effect);
 	*timer += *ticks_reference;
 	return true;

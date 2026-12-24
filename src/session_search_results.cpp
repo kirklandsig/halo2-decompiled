@@ -10,7 +10,7 @@
 #include <string.h>
 
 /* the session search globals (0x4d8f04, shared with src/session_search_lists.cpp) */
-s_network_search_globals g_4d8f04_globals;
+s_network_search_globals g_session_search_globals;
 
 /* fills an entry from a Live match search result, found now */
 // @retail 0xb3500
@@ -18,7 +18,7 @@ void session_search_result_initialize(s_online_match_session_info const *match, 
 {
 	memset(entry, 0, sizeof(*entry));
 	entry->used = true;
-	entry->time_found = g_510548 ? g_51054c : GetTickCount();
+	entry->time_found = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 	entry->session_id = match->session_id;
 	entry->key = match->key;
 	entry->address = match->address;
@@ -31,9 +31,9 @@ s_session_search_result *session_search_results_get(long index)
 {
 	s_session_search_result *entry = 0;
 
-	if (index >= 0 && index < g_4d8f14)
+	if (index >= 0 && index < g_session_search_globals.entry_count)
 	{
-		s_session_search_result *candidate = &g_4d8f18[index];
+		s_session_search_result *candidate = &g_session_search_globals.sessions[index];
 		if (candidate->used && candidate->description.kind == 0)
 			entry = candidate;
 	}

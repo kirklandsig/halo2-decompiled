@@ -83,7 +83,7 @@ datum indices of the two data arrays.
 | `0xc3f90` | 344 | stack: one argument (`ret 4`) | | 0 | Updates the liquids |
 
 The functions reach lights through the data (`+0x44`) of the array at
-`0x4e030c`, 0x110 bytes per light, and objects through `g_4e0300` as in the
+`0x4e030c`, 0x110 bytes per light, and objects through `g_object_headers` as in the
 earlier parts.
 
 ## Data
@@ -94,9 +94,9 @@ earlier parts.
 
 - the lights data array at `0x4e030c`: 350 lights of 0x110 bytes, named
   with the retail string "lights" (`0x45323c`). In the repository's terms it
-  is `data_new_inlined("lights", 350, 0x110, 0, g_510c2c)`
+  is `data_new_inlined("lights", 350, 0x110, 0, g_game_state_allocator)`
   (`include/data_array.h`);
-- 12 bytes of game state for the light globals at `g_5107e8`, with an
+- 12 bytes of game state for the light globals at `g_light_globals`, with an
   inlined `game_state_reserve_block` (`src/game_state_memory.cpp`);
 - the light partition, an `s_cluster_partition` (`src/cluster_reference_lists.cpp`)
   at `0x4e0310`, named with the retail string "light" (`0x453234`). Its
@@ -207,7 +207,7 @@ in the same way:
 | 0 | `0xc3a40`: creates the data array | `cloths_initialize` |
 | 1 | `0xc3a80`: makes it valid and empty | `cloths_activate` |
 | 2 | `0xc3aa0`: makes it invalid | `cloths_deactivate` |
-| 3 | `0xc3ab0`: sets `g_4e031c` to NULL | `cloths_dispose`, which also calls `data_dispose` |
+| 3 | `0xc3ab0`: sets `g_liquids` to NULL | `cloths_dispose`, which also calls `data_dispose` |
 | 4 | `0xc3ad0(tag, object)`: creates a liquid | `cloth_new` |
 | 5 | `0xc3cc0(liquid)`: deletes it | `cloth_delete` |
 | 6 | `0xc3f90`: updates the liquids | `cloths_update` |
@@ -215,10 +215,10 @@ in the same way:
 Slots 7 to 11 of the `tdtl` entry are NULL. The function slots start at
 `0x467510`.
 
-The data array is at `g_4e031c`, which `src/liquids.cpp` defines: 64
+The data array is at `g_liquids`, which `src/liquids.cpp` defines: 64
 liquids of 0x110 bytes, named with the retail string "liquid" (`0x453244`).
 `0xc3a40` has the shape of `cloths_initialize`:
-`data_new_inlined("liquid", 64, 0x110, 0, g_510c2c)`. The names in
+`data_new_inlined("liquid", 64, 0x110, 0, g_game_state_allocator)`. The names in
 parentheses below are those of `s_liquid_instance` in the same file.
 
 | Offset | Meaning |
@@ -242,7 +242,7 @@ attachments kind 5 and creates nothing for them.
 
 | Function | Referenced from |
 | --- | --- |
-| `0xc1670` | `0x468668`, the second entry of `g_468664`, the object deletion callbacks (`src/game_engine_shared_rules.cpp`) |
+| `0xc1670` | `0x468668`, the second entry of `g_object_deletion_callback_table`, the object deletion callbacks (`src/game_engine_shared_rules.cpp`) |
 | `0xc3340` | pushed by `0x2c340` as a callback for `masked_list_iterate` |
 | `0xc3a40`, `0xc3a80`, `0xc3aa0`, `0xc3ab0`, `0xc3ad0`, `0xc3cc0`, `0xc3f90` | slots 0 to 6 of the `tdtl` entry, from `0x467510` |
 
@@ -278,7 +278,7 @@ All three walk the lights data array.
 `0xc0230(tag, object, attachment index, value, 16-bit value)`. It creates
 nothing, and returns NONE, when the definition has bit 0 and its `+0x94` is
 NONE, or when the definition's 16 bits at `+0xa4` are 2 and the game options
-state (`g_4e6948`, `+0x8`) is neither 4 nor 5. Otherwise it allocates a light
+state (`g_current_game_options`, `+0x8`) is neither 4 nor 5. Otherwise it allocates a light
 (`record_pool_allocate`) and stores the tag, the object at `+0x4c`, the index
 at `+0x54`, the value at `+0x50` and the 16-bit value at `+0x56`. It sets
 `+0xcc` and `+0xd0` to 1.0, the flags to bit 0 when the definition lacks
@@ -311,7 +311,7 @@ Callers: `effect_create_part`.
 ### `0xc09c0` and `0xc0520`: scenario lights
 
 `0xc09c0` takes the game options state in `eax`, and passes on whether it is
-4 or 5. For each entry of the scenario's lights block (`g_4e0350`, count
+4 or 5. For each entry of the scenario's lights block (`g_scenario`, count
 `+0xe8`, 0x6c-byte placements at `+0xec`), when the placement's palette index
 (16 bits at `+0x0`) is a valid index into the palette (count `+0xf0`, 40-byte
 entries at `+0xf4`) whose tag (`+0x4`) is set, it calls
@@ -344,9 +344,9 @@ flag is clear. Otherwise it allocates a light with the scenario index at
 `0xc0840(point out, distance out)`, from `esi` toward `eax`. It steps from the
 start along the segment, the step growing from 0.001 to at most 0.1 and
 doubling each time. It stops at the first point whose leaf
-(`bsp3d_find_leaf` on `g_4e033c`) has a cluster in `g_4e0348`, writes that
+(`bsp3d_find_leaf` on `g_structure_bsp3d`) has a cluster in `g_loaded_level_section`, writes that
 point and its distance, and returns true. When the map has no structure bsp
-(`g_4686c4` is NONE), no point is accepted. It returns false when no point
+(`g_scenario_loaded_structure` is NONE), no point is accepted. It returns false when no point
 qualifies, and for a segment shorter than 0.0001.
 
 Callers: `0xc2d00`.
@@ -396,7 +396,7 @@ Callers: `0xc0c80`.
    - an attachment light: the intensity is the attachment's function
      (`0xbab40(object, +0x50, &+0xd0)`), and the colours are interpolated by
      it between the definition's pairs with the object's tint
-     (`object_get_tint_color` with `+0x56`, else `*g_468710`) by `color_interpolate_with_tint`;
+     (`object_get_tint_color` with `+0x56`, else `*g_color_rgb_white`) by `color_interpolate_with_tint`;
    - a timed light: the intensity is 1 minus the definition's curve
      (`curve_evaluate_transition`, 16 bits at `+0xb6`) of the elapsed part of the
      duration, times the scale; the colours are interpolated by
@@ -418,7 +418,7 @@ Callers: `0xc0c80`.
    When it was not lit before, `0xc0c80` connects it (`0xc2d00`), unless its
    object is hidden (`object_or_parent_hidden`), its root is not connected
    (header flag `0x40`, `object_root_is_in_clusters`), or the object globals are not
-   active (`g_4de2f4`, as `objects_are_connected_to_map` tests). A light that stops being
+   active (`g_object_globals`, as `objects_are_connected_to_map` tests). A light that stops being
    lit loses bit 1, and is first disconnected (`0xc3220`) when it is
    connected (bit 3).
 
@@ -451,8 +451,8 @@ each (`0xc2d00`). Part 2's `0xbef30` calls it for objects with flag bit 6.
 ### `0xc17f0`: prepare a light for rendering
 
 When the definition lacks bit 8 and the stack flag is set, `0xc17f0`
-refuses the light when the engine object (`g_55e4d0` at `g_4e9ae8`'s
-`engine_index`, `+0xc14`) exists and bit 1 of `g_4e9ae8`'s first 32 bits is
+refuses the light when the engine object (`g_game_engine_table` at `g_multiplayer_match_state`'s
+`engine_index`, `+0xc14`) exists and bit 1 of `g_multiplayer_match_state`'s first 32 bits is
 set. Otherwise, while the light globals' byte at `+0x8` is set and the light
 is lit, it fills the render data in `eax` with the shape (`0xc19f0`) and
 `0xc1a80`. It returns whether the result has any size: for kind 0 a value
@@ -604,7 +604,7 @@ calls it.
 
 `0xc3a40` creates the data array (see [Liquids](#liquids)). `0xc3a80` makes
 it valid and calls `record_pool_release_all`; `0xc3aa0` makes it invalid.
-`0xc3ab0` sets `g_4e031c` to NULL when it is set, without `data_dispose`.
+`0xc3ab0` sets `g_liquids` to NULL when it is set, without `data_dispose`.
 
 ### `0xc3ad0`: create a liquid
 
@@ -655,7 +655,7 @@ At `7431fe6`:
 | Retail | Declared as | Where | What retail shows |
 | --- | --- | --- | --- |
 | `0xc0350` | `void light_create_for_effect(long tag_index, long object_index, long node_index, vector3f const *up, vector3f const *forward, point3f const *position, real scale)` | `src/stubs/lane_r.cpp`, `src/effect_instances.cpp` | It returns the light, or NONE. The first four arguments are on the stack (`ret 0x10`); `forward` is in `edi`, `position` in `ebx` and `scale` in `xmm0`. Its caller with source, `effect_create_part`, is `todo` |
-| `0xc1670` | `void __stdcall lights_on_object_deleted(long object_index)` | `src/stubs/lane_q.cpp`, `src/game_engine_shared_rules.cpp` | Agrees. `src/game_engine_shared_rules.cpp` lists it second in `g_468664`, the object deletion callbacks |
+| `0xc1670` | `void __stdcall lights_on_object_deleted(long object_index)` | `src/stubs/lane_q.cpp`, `src/game_engine_shared_rules.cpp` | Agrees. `src/game_engine_shared_rules.cpp` lists it second in `g_object_deletion_callback_table`, the object deletion callbacks |
 
 Twenty of the functions take register arguments (the table under
 [Conventions](#conventions)). Thirteen take none, and the other twelve take

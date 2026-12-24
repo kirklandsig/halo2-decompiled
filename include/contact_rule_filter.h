@@ -13,7 +13,7 @@ public:
  static void *operator new(size_t size);
  static void operator delete(void *arg_0)
  {
-  g_480118->allocate((long)arg_0, ((c_havok_reference_counted *)arg_0)->allocation_size, 0x22);
+  g_havok_memory_allocator->allocate((long)arg_0, ((c_havok_reference_counted *)arg_0)->allocation_size, 0x22);
  }
 };
 

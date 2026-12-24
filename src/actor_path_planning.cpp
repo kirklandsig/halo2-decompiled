@@ -10,7 +10,7 @@
 #include <math.h>
 #include <string.h>
 
-#define OWNER_STATE(index) ((s_slot_owner_entry *)(g_4f55f0->data + ((index) & 0xffff) * sizeof(s_slot_owner_entry)))
+#define OWNER_STATE(index) ((s_slot_owner_entry *)(g_actors->data + ((index) & 0xffff) * sizeof(s_slot_owner_entry)))
 
 // Checks whether the actor has a path, including one just completed.
 // @retail 0x1f8640
@@ -124,7 +124,7 @@ void actor_on_path_arrival(long actor_index, bool unknown)
 
 	if (unknown)
 	{
-		s_moving_object_header *header = &((s_moving_object_header *)g_4e0300->data)[actor->unit_index & 0xffff];
+		s_moving_object_header *header = &((s_moving_object_header *)g_object_headers->data)[actor->unit_index & 0xffff];
 
 		if (header->type == 0)
 			type = header->object[0x3dc];
@@ -291,7 +291,7 @@ void __stdcall actor_get_local_movement_direction(bool full_frame, vector3f cons
 		vector3f up;
 		vector3f normalized_forward;
 
-		axes_from_forward_and_up(forward, g_4687b0, &normalized_forward, &left, &up);
+		axes_from_forward_and_up(forward, g_real_math_up3d, &normalized_forward, &left, &up);
 		out->i = dot3f(forward, vector);
 		out->j = dot3f(vector, &left);
 		out->k = dot3f(vector, &up);
@@ -523,7 +523,7 @@ bool __stdcall actor_plan_path(long actor_index, long unknown)
 						break;
 					case 1:
 					{
-						s_reference reference = g_470fa0;
+						s_reference reference = g_firing_position_none;
 						long root_index = NONE;
 						if (((s_actor_path_plan_view *)actor)->frame.mode == 4 || ((s_actor_path_plan_view *)actor)->frame.mode == 5 || ((s_actor_path_plan_view *)actor)->frame.mode == 6)
 							reference = ((s_actor_path_plan_view *)actor)->frame.target.reference;

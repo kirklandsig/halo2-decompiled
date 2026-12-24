@@ -27,6 +27,6 @@ struct s_cache_file_table
 typedef char assert_cache_file_table_current[offsetof(s_cache_file_table, current) == 0x3018 ? 1 : -1];
 typedef char assert_cache_file_table_size[sizeof(s_cache_file_table) == 0x385c ? 1 : -1];
 
-extern s_cache_file_table g_557c90;
+extern s_cache_file_table g_cache_file_table;
 
 #endif

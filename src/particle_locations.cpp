@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* PARTICLE_LOCATIONS.CPP: the particle locations (g_51ec8c) and the particle
-   emitters chained to each (g_51ec88) */
+/* PARTICLE_LOCATIONS.CPP: the particle locations (g_particle_location_pool) and the particle
+   emitters chained to each (g_particle_emitter_pool) */
 
 #include "base_definitions.h"
 #include "frame_storage.h"
@@ -9,12 +9,12 @@
 #include "globals.h"
 #include "vector_products.h"
 
-extern s_record_pool *g_51ec84;
-extern s_record_pool *g_51ec88;
-extern s_record_pool *g_51ec8c;
+extern s_record_pool *g_particle_pool;
+extern s_record_pool *g_particle_emitter_pool;
+extern s_record_pool *g_particle_location_pool;
 
 /* the particle emitters (0x4c bytes each): the particles each one owns
-   (g_51ec84) are chained from it */
+   (g_particle_pool) are chained from it */
 struct s_particle_emitter_datum
 {
 	short salt;
@@ -48,7 +48,7 @@ struct s_particle_location_datum
 	dword unknown30;
 };
 
-dword g_4ba034;
+dword g_render_frame_number;
 
 /* the particles (0x40 bytes each) */
 struct s_particle_datum
@@ -69,8 +69,8 @@ void particle_emitter_clear_particles(s_particle_emitter_datum *emitter)
 		long next;
 		do
 		{
-			next = ((s_particle_datum *)g_51ec84->data)[index & 0xffff].next_index;
-			record_pool_release(g_51ec84, index);
+			next = ((s_particle_datum *)g_particle_pool->data)[index & 0xffff].next_index;
+			record_pool_release(g_particle_pool, index);
 			index = next;
 		} while (next != NONE);
 	}
@@ -107,7 +107,7 @@ PRIVATE __forceinline void particle_location_list_append(s_particle_location_dat
 void particle_location_link_emitter(s_particle_emitter_datum *emitter, long *first_index, long *last_index)
 {
 	long local_0 = *(short const volatile *)&emitter->salt;
-	particle_emitter_list_append(emitter, first_index, last_index, g_51ec88, local_0);
+	particle_emitter_list_append(emitter, first_index, last_index, g_particle_emitter_pool, local_0);
 }
 
 // Adds a location from the global pool to the end of the particle system location list.
@@ -115,7 +115,7 @@ void particle_location_link_emitter(s_particle_emitter_datum *emitter, long *fir
 void particle_system_link_location(s_particle_location_datum *particle_location, long *first_index, long *last_index)
 {
 	long local_0 = *(short const volatile *)&particle_location->salt;
-	particle_location_list_append(particle_location, first_index, last_index, g_51ec8c, local_0);
+	particle_location_list_append(particle_location, first_index, last_index, g_particle_location_pool, local_0);
 }
 
 /* the frame a particle system is drawn in */
@@ -151,15 +151,15 @@ void particle_get_draw_transform(matrix3x3 *rotation, s_particle_frame const *fr
 
 		*rotation = frame->rotation;
 		*position = frame->position;
-		offset.forward = g_485618.forward;
-		particle_cross_product3d(&g_485618.up, &g_485618.forward, &offset.left);
-		offset.up = g_485618.up;
+		offset.forward = g_frame_storage.camera.forward;
+		particle_cross_product3d(&g_frame_storage.camera.up, &g_frame_storage.camera.forward, &offset.left);
+		offset.up = g_frame_storage.camera.up;
 		matrix3x3_concatenate(&offset, rotation, rotation);
 
 		vector3f_rotate_into_axes(&offset, (vector3f const *)position, (vector3f *)position);
-		position->x += g_485618.position.x;
-		position->y += g_485618.position.y;
-		position->z += g_485618.position.z;
+		position->x += g_frame_storage.camera.position.x;
+		position->y += g_frame_storage.camera.position.y;
+		position->z += g_frame_storage.camera.position.z;
 
 		*rotation_result = rotation;
 		*position_result = position;
@@ -172,25 +172,25 @@ void particle_get_draw_transform(matrix3x3 *rotation, s_particle_frame const *fr
 }
 
 /* a new particle location at the origin */
-// Matches once g_4ba034 is treated as address-taken (0x117dd0 reads it through its address, as retail
+// Matches once g_render_frame_number is treated as address-taken (0x117dd0 reads it through its address, as retail
 // reloads it there): the frame-count load then stays below the float stores.
 // @retail 0x248620
 long particle_location_create()
 {
-	long location_index = record_pool_allocate(g_51ec8c);
+	long location_index = record_pool_allocate(g_particle_location_pool);
 
 	if (location_index != NONE)
 	{
-		s_particle_location_datum *particle_location = &((s_particle_location_datum *)g_51ec8c->data)[location_index & 0xffff];
+		s_particle_location_datum *particle_location = &((s_particle_location_datum *)g_particle_location_pool->data)[location_index & 0xffff];
 
 		for (long link_index = 0; link_index < 3; link_index++)
 			particle_location->link_indices[link_index] = NONE;
-		particle_location->position = *g_468788;
-		*(point3f *)&particle_location->vector = *g_468788;
+		particle_location->position = *g_real_math_origin3d;
+		*(point3f *)&particle_location->vector = *g_real_math_origin3d;
 		particle_location->unknown2c = 0.5f;
 		particle_location->unknown1c = 1.0f;
-		particle_location->unknown30 = g_4ba034;
-		particle_location->random = (byte)random_index(&g_4e7408->seed, 0xff);
+		particle_location->unknown30 = g_render_frame_number;
+		particle_location->random = (byte)random_index(&g_random_seeds->seed, 0xff);
 	}
 
 	return location_index;
@@ -200,12 +200,12 @@ long particle_location_create()
 // @retail 0x2486e0
 void __stdcall particle_location_delete(long particle_location_index)
 {
-	s_particle_location_datum *particle_location = &((s_particle_location_datum *)g_51ec8c->data)[particle_location_index & 0xffff];
+	s_particle_location_datum *particle_location = &((s_particle_location_datum *)g_particle_location_pool->data)[particle_location_index & 0xffff];
 	long emitter_index = particle_location->first_emitter_index;
 
 	if (emitter_index != NONE)
 	{
-		s_record_pool *data = g_51ec88;
+		s_record_pool *data = g_particle_emitter_pool;
 		long next_index;
 
 		do
@@ -217,7 +217,7 @@ void __stdcall particle_location_delete(long particle_location_index)
 		} while (next_index != NONE);
 	}
 
-	record_pool_release(g_51ec8c, particle_location_index);
+	record_pool_release(g_particle_location_pool, particle_location_index);
 }
 
 /* the particles of a location's emitters */
@@ -229,7 +229,7 @@ long particle_location_count_particles(s_particle_location_datum *particle_locat
 
 	if (emitter_index != NONE)
 	{
-		s_particle_emitter_datum *emitters = (s_particle_emitter_datum *)g_51ec88->data;
+		s_particle_emitter_datum *emitters = (s_particle_emitter_datum *)g_particle_emitter_pool->data;
 
 		do
 		{
@@ -257,7 +257,7 @@ struct s_distance_fade
 };
 
 struct s_cutscene_globals;
-extern s_cutscene_globals *g_510c50;
+extern s_cutscene_globals *g_cutscene_globals;
 
 struct s_particle_fade_settings
 {
@@ -269,7 +269,7 @@ struct s_particle_fade_settings
 // @retail 0x249bb0
 real particle_get_distance_fade(s_distance_fade const *fade, real distance)
 {
-	s_particle_fade_settings *globals = (s_particle_fade_settings *)g_510c50;
+	s_particle_fade_settings *globals = (s_particle_fade_settings *)g_cutscene_globals;
 	real result = 0.0f;
 
 	if (globals && globals->fade_disabled)

@@ -31,8 +31,8 @@ struct s_recorded_animation_version
 		playback_unit_control_view *control, long *remaining_ticks, byte const **cursor);
 };
 
-extern s_recorded_animation_version const g_46fd4c;
-extern s_recorded_animation_version const g_46fd54;
+extern s_recorded_animation_version const g_recorded_animation_current_version;
+extern s_recorded_animation_version const g_recorded_animation_legacy_version;
 
 s_recorded_animation *recorded_animation_find(long *datum_index, long object_index);
 __declspec(noinline) long recorded_animation_get_frames(long object_index);

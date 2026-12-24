@@ -53,18 +53,18 @@ dword lightmap_palette_get_color(long index, dword entry);
 void small_render_targets_dispose(void);
 void placeholder_textures_dispose(void);
 bool push_buffer_reserve(dword **out, long count);
-extern D3DResource *g_485ae4;
-extern D3DResource *g_485ae8;
-extern D3DResource *g_485aec;
-extern long g_5093ac;
-extern long g_484dc0[4];
+extern D3DResource *g_placeholder_flat_texture;
+extern D3DResource *g_placeholder_volume_texture;
+extern D3DResource *g_placeholder_cube_texture;
+extern long g_lightmap_palette_count;
+extern long g_lightmap_stage_palette_indices[4];
 
 /* the three globals texture_creation.cpp reads that other files define: the
-   map's palette source (g_4e0350->sources[g_4686c4].tag_index) and the
-   tag instances (g_4e3b44[tag & 0xffff].palette) */
-short g_4686c4;
-s_palette_source_globals *g_4e0350;
-s_tag_instance *g_4e3b44;
+   map's palette source (g_scenario->sources[g_scenario_loaded_structure].tag_index) and the
+   tag instances (g_tag_instances[tag & 0xffff].palette) */
+short g_scenario_loaded_structure;
+s_palette_source_globals *g_scenario;
+s_tag_instance *g_tag_instances;
 
 static unsigned int video_used(void)
 {
@@ -104,10 +104,10 @@ int main()
 		for (int i = 0; filled && i < 256; i++)
 			destination[i] = 0xff000000 | i;
 		D3DPalette_Unlock(palette);
-		TEST_CHECK("device_palette_new", "its 256 colours (g_43e8e8[3]) take palette_create_from_colors's copy", filled);
-		g_484dbc = palette;
+		TEST_CHECK("device_palette_new", "its 256 colours (g_palette_color_count_table[3]) take palette_create_from_colors's copy", filled);
+		g_palette_storage.palette = palette;
 		for (int stage = 0; stage < 4; stage++)
-			D3DDevice_SetPalette(stage, g_484dbc);
+			D3DDevice_SetPalette(stage, g_palette_storage.palette);
 		D3DPalette *small = NULL;
 		TEST_CHECK("device_palette_new", "index 0 gives the 32-colour palette",
 			device_palette_new(0, &small) && small != NULL);
@@ -117,14 +117,14 @@ int main()
 	/* ---- small_render_targets_create: the two 64 x 64 render textures and their surfaces ---- */
 	{
 		bool first = texture_create_2d(11, 0, 64, 64, 0, 1, &g_surface_resource_pairs.pairs[0].texture);
-		g_509378 = D3DTexture_GetSurfaceLevel2(g_509374, 0);
+		g_surface_resource_pairs.pairs[0].surface = D3DTexture_GetSurfaceLevel2(g_surface_resource_pairs.pairs[0].texture, 0);
 		bool second = texture_create_2d(11, 0, 64, 64, 0, 1, &g_surface_resource_pairs.pairs[1].texture);
-		g_509380 = D3DTexture_GetSurfaceLevel2(g_50937c, 0);
-		TEST_CHECK("texture_create_2d", "two 64 x 64 textures (format 11 of row 0)", first && second && g_509374 && g_50937c);
-		TEST_CHECK("texture_create_2d", "level 0 surfaces over them", g_509378 && g_509380 && g_509378->Data == g_509374->Data);
+		g_surface_resource_pairs.pairs[1].surface = D3DTexture_GetSurfaceLevel2(g_surface_resource_pairs.pairs[1].texture, 0);
+		TEST_CHECK("texture_create_2d", "two 64 x 64 textures (format 11 of row 0)", first && second && g_surface_resource_pairs.pairs[0].texture && g_surface_resource_pairs.pairs[1].texture);
+		TEST_CHECK("texture_create_2d", "level 0 surfaces over them", g_surface_resource_pairs.pairs[0].surface && g_surface_resource_pairs.pairs[1].surface && g_surface_resource_pairs.pairs[0].surface->Data == g_surface_resource_pairs.pairs[0].texture->Data);
 		D3DSURFACE_DESC description;
-		D3DSurface_GetDesc(g_509378, &description);
-		TEST_CHECK("texture_create_2d", "the surface reads 64 x 64 of g_450768[0][11]",
+		D3DSurface_GetDesc(g_surface_resource_pairs.pairs[0].surface, &description);
+		TEST_CHECK("texture_create_2d", "the surface reads 64 x 64 of g_texture_hardware_format_table[0][11]",
 			description.Width == 64 && description.Height == 64 && description.Format == 6);
 		D3DTexture *linear = NULL;
 		TEST_CHECK("texture_create_2d", "a row 1 (linear) format: 0x12 for bitmap format 11",
@@ -135,37 +135,37 @@ int main()
 
 	/* ---- placeholder_textures_create: the 4 x 4 texture, volume and cube, filled ---- */
 	{
-		bool result = texture_create_2d(9, 0, 4, 4, 0, 0, (D3DTexture **)&g_485ae4) &&
-			texture_build_volume(0, 9, 4, 4, 4, 0, (D3DVolumeTexture **)&g_485ae8) &&
-			texture_build_cubemap(4, 9, 0, 0, (D3DCubeTexture **)&g_485aec);
-		TEST_CHECK("texture_build_volume", "placeholder_textures_create's 4 x 4 x 4 volume", result && g_485ae8 != NULL);
-		TEST_CHECK("texture_build_cubemap", "placeholder_textures_create's 4 x 4 cube", result && g_485aec != NULL);
+		bool result = texture_create_2d(9, 0, 4, 4, 0, 0, (D3DTexture **)&g_placeholder_flat_texture) &&
+			texture_build_volume(0, 9, 4, 4, 4, 0, (D3DVolumeTexture **)&g_placeholder_volume_texture) &&
+			texture_build_cubemap(4, 9, 0, 0, (D3DCubeTexture **)&g_placeholder_cube_texture);
+		TEST_CHECK("texture_build_volume", "placeholder_textures_create's 4 x 4 x 4 volume", result && g_placeholder_volume_texture != NULL);
+		TEST_CHECK("texture_build_cubemap", "placeholder_textures_create's 4 x 4 cube", result && g_placeholder_cube_texture != NULL);
 		word colors[2] = { 0x0f00, 0xf0f0 };
 		D3DLOCKED_RECT rectangle;
-		D3DTexture_LockRect((D3DTexture *)g_485ae4, 0, &rectangle, NULL, 0);
+		D3DTexture_LockRect((D3DTexture *)g_placeholder_flat_texture, 0, &rectangle, NULL, 0);
 		word *out = (word *)rectangle.pBits;
 		for (long i = 0; i < 16; i++)
 			out[i] = colors[i & 1];
-		D3DTexture_UnlockRect((D3DTexture *)g_485ae4, 0);
+		D3DTexture_UnlockRect((D3DTexture *)g_placeholder_flat_texture, 0);
 		D3DLOCKED_BOX box;
-		D3DVolumeTexture_LockBox((D3DVolumeTexture *)g_485ae8, 0, &box, NULL, 0);
+		D3DVolumeTexture_LockBox((D3DVolumeTexture *)g_placeholder_volume_texture, 0, &box, NULL, 0);
 		out = (word *)box.pBits;
 		for (long j = 0; j < 64; j++)
 			out[j] = colors[j & 1];
-		D3DVolumeTexture_UnlockBox((D3DVolumeTexture *)g_485ae8, 0);
+		D3DVolumeTexture_UnlockBox((D3DVolumeTexture *)g_placeholder_volume_texture, 0);
 		bool faces = true;
 		for (long face = 0; face < 6; face++)
 		{
-			D3DCubeTexture_LockRect((D3DCubeTexture *)g_485aec, (D3DCUBEMAP_FACES)face, 0, &rectangle, NULL, 0);
+			D3DCubeTexture_LockRect((D3DCubeTexture *)g_placeholder_cube_texture, (D3DCUBEMAP_FACES)face, 0, &rectangle, NULL, 0);
 			out = (word *)rectangle.pBits;
 			faces = faces && out != NULL && rectangle.Pitch == 8;
 			for (long k = 0; out && k < 16; k++)
 				out[k] = colors[k & 1];
-			D3DCubeTexture_UnlockRect((D3DCubeTexture *)g_485aec, (D3DCUBEMAP_FACES)face, 0);
+			D3DCubeTexture_UnlockRect((D3DCubeTexture *)g_placeholder_cube_texture, (D3DCUBEMAP_FACES)face, 0);
 		}
 		TEST_CHECK("texture_build_cubemap", "six faces of 16 two-byte texels (placeholder_textures_create's fill)", faces);
 		TEST_CHECK("texture_create_2d", "the 4 x 4 texture's 16 texels kept",
-			((word *)(((D3DTexture *)g_485ae4)->Data | 0x80000000))[15] == 0xf0f0);
+			((word *)(((D3DTexture *)g_placeholder_flat_texture)->Data | 0x80000000))[15] == 0xf0f0);
 	}
 
 	/* ---- lightmap_palettes_load: the map's palettes, then lightmap_palette_select and lightmap_palette_get_color ---- */
@@ -188,15 +188,15 @@ int main()
 		sources[1].tag_index = 0x10005;
 		globals.sources = sources;
 		instances[5].palette = &tag;
-		g_4686c4 = 1;
-		g_4e0350 = &globals;
-		g_4e3b44 = instances;
+		g_scenario_loaded_structure = 1;
+		g_scenario = &globals;
+		g_tag_instances = instances;
 		lightmap_palettes_load();
-		TEST_CHECK("lightmap_palettes_load", "three palette headers (XGSetPaletteHeader)", g_5093ac == 3 && g_484dd0[2].Common == 0x30001);
+		TEST_CHECK("lightmap_palettes_load", "three palette headers (XGSetPaletteHeader)", g_lightmap_palette_count == 3 && g_palette_cache_storage.palettes[2].Common == 0x30001);
 		TEST_CHECK("lightmap_palette_get_color", "palette 1, entry 5, read at data | 0x80000000", lightmap_palette_get_color(1, 5) == 0x10005);
 		TEST_CHECK("lightmap_palette_get_color", "palette 2, entry 255", lightmap_palette_get_color(2, 0x1ff) == 0x200ff);
 		lightmap_palette_select(2, 1);
-		TEST_CHECK("lightmap_palette_select", "sets palette 1 on stage 2 (D3DDevice_SetPalette)", g_484dc0[2] == 1);
+		TEST_CHECK("lightmap_palette_select", "sets palette 1 on stage 2 (D3DDevice_SetPalette)", g_lightmap_stage_palette_indices[2] == 1);
 		D3DResource_Release(store);
 	}
 
@@ -235,12 +235,12 @@ int main()
 		small_render_targets_dispose();
 		placeholder_textures_dispose();
 		TEST_CHECK("small_render_targets_dispose", "surfaces and textures released, the globals cleared",
-			!g_509374 && !g_509378 && !g_50937c && !g_509380);
-		TEST_CHECK("placeholder_textures_dispose", "the 4 x 4 resources released", !g_485ae4 && !g_485ae8 && !g_485aec);
+			!g_surface_resource_pairs.pairs[0].texture && !g_surface_resource_pairs.pairs[0].surface && !g_surface_resource_pairs.pairs[1].texture && !g_surface_resource_pairs.pairs[1].surface);
+		TEST_CHECK("placeholder_textures_dispose", "the 4 x 4 resources released", !g_placeholder_flat_texture && !g_placeholder_volume_texture && !g_placeholder_cube_texture);
 		/* round 348 (lane 7): stages 0, 1 and 3 still have the palette
 		   render_device_initialize sets on all four: its last release leaves it
 		   there, and it goes when no stage has it any more */
-		D3DResource_Release(g_484dbc);
+		D3DResource_Release(g_palette_storage.palette);
 		unsigned int held = video_used();
 		for (DWORD stage = 0; stage < 4; stage++)
 		{

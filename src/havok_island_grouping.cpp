@@ -141,7 +141,7 @@ void c_havok_island_union_find::havok_island_export_groups(s_havok_island_split_
 		{
 			s_havok_island_group_members &group = havok_island_append_group(groups);
 			long count = -((long *)parents->data)[i];
-			group.data = (long *)g_memory_2d88a0->allocate(count * sizeof(long), 1);
+			group.data = (long *)g_havok_block_allocator->allocate(count * sizeof(long), 1);
 			group.size = -((long *)parents->data)[i];
 			group.data[0] = i;
 			group.written = 1;

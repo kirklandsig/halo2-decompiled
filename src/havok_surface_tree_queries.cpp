@@ -19,8 +19,8 @@ struct c_query_transform
 };
 
 // every lane but the sign, and the sign alone
-static __declspec(align(16)) const unsigned long g_455940[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
-static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+static __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
+static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
 struct s_query_bounds
 {
@@ -99,7 +99,7 @@ public:
 	virtual c_havok_text_stream *slot_1() { return 0; }
 };
 
-extern c_havok_output_stream_source *g_48017c;
+extern c_havok_output_stream_source *g_havok_output_streams;
 
 struct c_havok_text_stream_flush_view
 {
@@ -115,7 +115,7 @@ ELEMENTS_2D91D0(s_havok_surface_key_list, long);
 
 inline c_havok_output_stream_source *reporter_2ff8b0()
 {
-	return g_48017c;
+	return g_havok_output_streams;
 }
 
 // runs a tree's command stream for a range of cells: commands narrow the
@@ -487,14 +487,14 @@ void c_havok_tree_box_query::havok_tree_query_transformed_box(void const *tree_,
 	keys = keys_;
 	tree = (s_havok_bounds_tree const *)tree_;
 	__m128 const e = *extent;
-	__m128 const magnitude_mask = *(__m128 const *)g_455940;
+	__m128 const magnitude_mask = *(__m128 const *)g_havok_vector_absolute_value_mask;
 	__m128 const x = _mm_and_ps(_mm_mul_ps(_mm_shuffle_ps(e, e, 0x00), matrix->axes[0]), magnitude_mask);
 	__m128 const y = _mm_and_ps(_mm_mul_ps(_mm_shuffle_ps(e, e, 0x55), matrix->axes[1]), magnitude_mask);
 	__m128 const z = _mm_and_ps(_mm_mul_ps(_mm_shuffle_ps(e, e, 0xaa), matrix->axes[2]), magnitude_mask);
 	__m128 const tolerances = _mm_set1_ps(tolerance);
 	s_query_bounds bounds;
 	bounds.maximum = _mm_add_ps(_mm_add_ps(_mm_add_ps(x, y), z), tolerances);
-	bounds.minimum = _mm_xor_ps(bounds.maximum, *(__m128 const *)g_4124a0);
+	bounds.minimum = _mm_xor_ps(bounds.maximum, *(__m128 const *)g_havok_vector_sign_mask);
 	bounds.maximum = _mm_add_ps(bounds.maximum, matrix->position);
 	bounds.minimum = _mm_add_ps(bounds.minimum, matrix->position);
 	float const *minimum = (float const *)&bounds.minimum;

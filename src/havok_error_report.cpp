@@ -12,7 +12,7 @@ public:
 	virtual void report(char const *title, unsigned long id, char const *message, char const *file, long line) {}
 };
 
-c_havok_error_handler_interface *g_480178;
+c_havok_error_handler_interface *g_havok_error_handler;
 
 __declspec(nothrow) void __cdecl havok_report_error_message(char const *message);
 
@@ -23,5 +23,5 @@ void __cdecl havok_report_error_message(char const *message)
 	char buffer[0x200];
 	c_havok_text_stream stream(buffer, sizeof(buffer), true);
 	stream.havok_text_stream_write_string(message);
-	g_480178->report("Error", 0x2636fe25, buffer, ".\\error\\hkError.cpp", 27);
+	g_havok_error_handler->report("Error", 0x2636fe25, buffer, ".\\error\\hkError.cpp", 27);
 }

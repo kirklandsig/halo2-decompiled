@@ -4,7 +4,7 @@
 #include "triangle_terms_2f7b20.h"
 #include "pair_agents_2eab70.h"
 
-extern __declspec(align(16)) const unsigned long g_4124a0[4];
+extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
 // with the two sides the other way round, the normals of the hits it adds
 // flipped back
@@ -16,6 +16,6 @@ void c_havok_triangle_multisphere_agent::process_contacts(void const *a, void co
 	for (; i < collector->hits->size; i++)
 	{
 		__m128 *normal = &collector->hits->data[i].normal;
-		*normal = _mm_xor_ps(*normal, *(const __m128 *)g_4124a0);
+		*normal = _mm_xor_ps(*normal, *(const __m128 *)g_havok_vector_sign_mask);
 	}
 }

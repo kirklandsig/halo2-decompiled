@@ -307,7 +307,7 @@ bool c_session_state_in_game::update()
 			}
 			if (game_loop_running())
 			{
-				s_game_options_view *options = g_4e6948;
+				s_game_options_view *options = g_current_game_options;
 				if (options->id_a == id_a && options->id_b == id_b)
 				{
 					long x = NONE;
@@ -353,7 +353,7 @@ void c_session_state_in_game::enter(long a, long b, long c)
 // @retail 0x6ebe0
 void c_session_state_in_game::leave(long a)
 {
-	s_game_options_view *options = g_4e6948;
+	s_game_options_view *options = g_current_game_options;
 	if (options && options->flag1120 && options->id_a == id_a && options->id_b == id_b)
 	{
 		simulation_halt();
@@ -422,7 +422,7 @@ void c_session_state_in_match::enter(long a, long b, long c)
 	id_b = NONE;
 	if (network_session_start_game(s, true))
 	{
-		s_game_options_view *options = g_4e6948;
+		s_game_options_view *options = g_current_game_options;
 		id_a = options->id_a;
 		id_b = options->id_b;
 	}
@@ -435,14 +435,14 @@ void c_session_state_in_match::enter(long a, long b, long c)
 // @retail 0x72b00
 void c_session_state_in_match::leave(long a)
 {
-	s_game_options_view *options = g_4e6948;
+	s_game_options_view *options = g_current_game_options;
 	if (options && options->flag1120 && options->id_a == id_a && options->id_b == id_b)
 	{
 		simulation_halt();
 	}
-	if (g_510548)
+	if (g_network_time_is_fixed)
 	{
-		time = g_51054c;
+		time = g_network_time_fixed_value;
 	}
 	else
 	{
@@ -510,9 +510,9 @@ void c_session_state_matchmaking::enter(long a, long b, long c)
 	unknowna7c = 0;
 	unknown970 = 0;
 	unknowna68 = 0;
-	if (g_510548)
+	if (g_network_time_is_fixed)
 	{
-		time = g_51054c;
+		time = g_network_time_fixed_value;
 	}
 	else
 	{
@@ -809,9 +809,9 @@ void c_session_client::session_client_member_left(const s_session_id *id)
 static inline long session_time_get(void)
 {
 	long time;
-	if (g_510548)
+	if (g_network_time_is_fixed)
 	{
-		time = g_51054c;
+		time = g_network_time_fixed_value;
 	}
 	else
 	{
@@ -839,7 +839,7 @@ bool c_session_state::leave_ended_sessions()
 	{
 		if (b->value7420 == 1)
 		{
-			g_4ee4c4.session_booted = true;
+			g_session_lobby_state.session_booted = true;
 		}
 		network_session_leave(b, false);
 		network_session_leave(a, false);
@@ -848,7 +848,7 @@ bool c_session_state::leave_ended_sessions()
 	{
 		if (a->value7420 == 1)
 		{
-			g_4ee4c4.session_booted = true;
+			g_session_lobby_state.session_booted = true;
 		}
 		network_session_leave(b, false);
 		network_session_leave(a, false);
@@ -942,7 +942,7 @@ bool network_session_host_settle_hosting(c_network_game_session *s, byte *p)
 		*p = false;
 		return false;
 	}
-	if (!g_4cf95c)
+	if (!g_bandwidth_estimate_enabled)
 		goto local_0;
 	{
 		if (s->state == 7 && !s->flag7420)
@@ -1086,8 +1086,8 @@ void matchmaking_update_round_registration(c_session_state_matchmaking *state)
 			s_session_id key;
 			key.a = session->value49f0;
 			key.b = session->value49f4;
-			if (matchmaking_update_round_registration(g_510520, key) ||
-				!online_round_get_status(g_510540.a, g_510540.b))
+			if (matchmaking_update_round_registration(g_online_round_state.round_key, key) ||
+				!online_round_get_status(g_online_round_state.unknown_510540.a, g_online_round_state.unknown_510540.b))
 			{
 				byte *variant = NULL;
 				if (session_state_is_live(session))
@@ -1099,10 +1099,10 @@ void matchmaking_update_round_registration(c_session_state_matchmaking *state)
 				online_round_begin(id, &key, session->get_values_4da0(), free_for_all);
 			}
 		}
-		else if (g_510518)
+		else if (g_online_round_state.state)
 		{
-			g_51051c = true;
-			g_51051d = true;
+			g_online_round_state.unknown_51051c = true;
+			g_online_round_state.unknown_51051d = true;
 		}
 	}
 }
@@ -1295,7 +1295,7 @@ bool matchmaking_update_joining(c_session_state_matchmaking *state)
 		else if (session_state_is_live(other))
 		{
 			network_session_set_mode(session, 9);
-			state->unknown970 = g_510548 ? g_51054c : GetTickCount();
+			state->unknown970 = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 			result = true;
 		}
 	}
@@ -1606,7 +1606,7 @@ void matchmaking_start(c_session_state_matchmaking *state)
 	}
 }
 
-long g_55e6fc;
+long g_matchmaking_strict_nat_search_count;
 long online_get_nat_type(void);
 long network_clock_elapsed(long time);
 
@@ -1638,10 +1638,10 @@ bool matchmaking_update_role_choice(c_session_state_matchmaking *state)
 					host = true;
 				if (!host && restricted && online_get_nat_type() == 3)
 				{
-					if (g_55e6fc++ < g_network_configuration.value1b0)
+					if (g_matchmaking_strict_nat_search_count++ < g_network_configuration.value1b0)
 						host = true;
 					else
-						g_55e6fc = 0;
+						g_matchmaking_strict_nat_search_count = 0;
 				}
 			}
 			if (state->flaga78)

@@ -44,7 +44,7 @@ void animation_graph_request_clip_resource(s_graph_tag *graph, long animation_in
 // @retail 0x1dd9d0
 void animation_graph_request_variants(s_graph_tag *graph, c_animation_in_graph animation_id)
 {
-	if (g_510c20 && g_510c21 && animation_id.index != NONE)
+	if (g_animation_cache_initialized && g_animation_cache_active && animation_id.index != NONE)
 	{
 		s_graph_tag *arg_0e6cbc = graph;
 		s_animation *animation;
@@ -244,7 +244,7 @@ struct s_render_model_nodes
 // @retail 0x1dd4c0
 bool animation_graph_map_model_nodes(long render_model_tag_index, s_graph_tag *graph, long *node_count, long *node_map)
 {
-	s_render_model_nodes *render_model = (s_render_model_nodes *)g_4e3b44[render_model_tag_index & 0xffff].bytes;
+	s_render_model_nodes *render_model = (s_render_model_nodes *)g_tag_instances[render_model_tag_index & 0xffff].bytes;
 	bool result = true;
 	long i;
 
@@ -317,7 +317,7 @@ c_animation_in_graph *animation_graph_choose_variant(s_graph_tag *graph, c_anima
 			animation = graph_animation_get(arg_0e6cbc, animation_id.index);
 			if (1.0f > animation->weight)
 			{
-				real random = first_seed ? random_next_real(&g_4e7408->unknown0, NULL, 0) : random_next_real(&g_4e7408->seed, NULL, 0);
+				real random = first_seed ? random_next_real(&g_random_seeds->unknown0, NULL, 0) : random_next_real(&g_random_seeds->seed, NULL, 0);
 
 				while (animation->next_animation != NONE)
 				{
@@ -768,8 +768,8 @@ void animation_graph_build_node_matrices(s_graph_tag *graph, transform4x3f *matr
 }
 
 /* the identity transform */
-real_quaternion_transform const g_440b0c = { { { 0.0f, 0.0f, 0.0f, 1.0f } }, { { 0.0f, 0.0f, 0.0f } }, 1.0f };
-real_quaternion_transform *g_4687d8 = (real_quaternion_transform *)&g_440b0c;
+real_quaternion_transform const g_real_math_identity_orientation = { { { 0.0f, 0.0f, 0.0f, 1.0f } }, { { 0.0f, 0.0f, 0.0f } }, 1.0f };
+real_quaternion_transform *g_real_math_identity_transform = (real_quaternion_transform *)&g_real_math_identity_orientation;
 
 PRIVATE __forceinline void first_frame_rotation_unpack(s_animation_first_frame const *a, real_quaternion_transform *transform)
 {
@@ -825,7 +825,7 @@ bool animation_graph_get_initial_transform(s_graph_tag *graph, c_animation_in_gr
 	}
 	else
 	{
-		*transform = *g_4687d8;
+		*transform = *g_real_math_identity_transform;
 	}
 	return result;
 }

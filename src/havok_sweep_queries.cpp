@@ -143,9 +143,9 @@ __forceinline void quantize_box_2e3370(c_havok_axis_sweep const *sweep, s_havok_
 	s_havok_quantized_corner lower;
 	s_havok_quantized_corner upper;
 	quantize_corner_2e1090(box.lower, sweep->lower_offset, sweep->scale,
-		*(__m128 const *)g_4125e0, *(__m128 const *)g_4125d0, lower);
+		*(__m128 const *)g_havok_sweep_coordinate_floor, *(__m128 const *)g_havok_sweep_box_ceiling, lower);
 	quantize_corner_2e1090(box.upper, sweep->upper_offset, sweep->scale,
-		*(__m128 const *)g_4125e0, *(__m128 const *)g_4125d0, upper);
+		*(__m128 const *)g_havok_sweep_coordinate_floor, *(__m128 const *)g_havok_sweep_box_ceiling, upper);
 	out.low[0] = lower.words[0] & 0xfffe;
 	out.low[1] = lower.words[1] & 0xfffe;
 	out.low[2] = lower.words[2] & 0xfffe;
@@ -299,7 +299,7 @@ __forceinline void search_boxes_2e3370(c_havok_axis_sweep *sweep, s_havok_sweep_
 
 	// of those, the ones that overlap on y and z too
 	gather_overlaps_2e3370(sweep, first_owner, bits, &range, pairs, found, mode);
-	g_memory_2d88a0->release_stack(bits, (words * sizeof(long) + 15) & ~15);
+	g_havok_block_allocator->release_stack(bits, (words * sizeof(long) + 15) & ~15);
 }
 
 // sorts the entries after the first by key

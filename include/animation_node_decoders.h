@@ -1,4 +1,4 @@
-/* ANIMATION_NODE_DECODERS.H: the animation codecs (their table g_47fb18 is in
+/* ANIMATION_NODE_DECODERS.H: the animation codecs (their table g_animation_codec_table is in
    src/animation_node_sampling.cpp) */
 
 #ifndef ANIMATION_NODE_DECODERS_H
@@ -19,10 +19,10 @@ struct s_animation_codec
 	char (__stdcall *unknown24)(long a, long b, long c, long d);
 };
 
-extern s_animation_codec const g_47fb18[9];
+extern s_animation_codec const g_animation_codec_table[9];
 
 /* a decoded node orientation (0x20 bytes; the decoders write it through
-   g_5044c0) */
+   g_animation_decode_output) */
 struct s_animation_output
 {
 	quaternionf rotation;

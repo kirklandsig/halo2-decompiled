@@ -22,13 +22,13 @@ struct s_list_item_iterator
 
 bool list_item_iterator_next(s_list_item_iterator *iterator);
 
-/* the last variant saved (lane L, not decompiled yet) */
+/* the last variant saved (not decompiled yet) */
 long __stdcall global_preferences_get_game_variant(byte *buffer);
 /* a variant's name (not decompiled yet) */
 word *saved_game_copy_file_title(long variant, word *buffer);
 
 /* the variant being edited and the one chosen last */
-long g_50933c;
+long g_saved_variant_delete_index;
 
 
 
@@ -75,8 +75,8 @@ void c_saved_variant_menu::handle_item(s_controller_reference **controller, long
 				s_screen_parameters parameters;
 				if (flag_a)
 				{
-					g_54e49c = entry->variant;
-					g_54e4a0 = variant;
+					g_game_variant_edit_file_index = entry->variant;
+					g_game_variant_edit_buffer = variant;
 					parameters.field_c = 0;
 					screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index,
 						3, 4, (long)actions_screen_load_game_variant);
@@ -97,13 +97,13 @@ void c_saved_variant_menu::handle_item(s_controller_reference **controller, long
 				return;
 			}
 			flag_c = true;
-			g_50933c = entry->variant;
+			g_saved_variant_delete_index = entry->variant;
 		}
-		else g_50933c = selected;
+		else g_saved_variant_delete_index = selected;
 		dialog_choice_show(1, 0x79, 4, 1 << (*controller)->controller_index, variant_list_on_delete_confirmed, 0, 0);
 		return;
 	}
-	g_55c154 = 0;
+	g_saved_game_storage_last_error = 0;
 	if (saved_game_find_free_name(game_type, name))
 	{
 		long saved = game_variant_create_saved_file(game_type, (*controller)->controller_index, name);
@@ -115,28 +115,28 @@ void c_saved_variant_menu::handle_item(s_controller_reference **controller, long
 			{
 				if (game_variant_load(saved, &variant))
 				{
-					g_54e49c = saved;
-					g_54e4a0 = variant;
-					ui_game_variant_build_default(&g_54e4a0, game_type);
+					g_game_variant_edit_file_index = saved;
+					g_game_variant_edit_buffer = variant;
+					ui_game_variant_build_default(&g_game_variant_edit_buffer, game_type);
 					long maximum_count = 0x20;
-					unicode_string_copy(g_54e4a0.name, variant.name, maximum_count);
+					unicode_string_copy(g_game_variant_edit_buffer.name, variant.name, maximum_count);
 					virtual_keyboard_open_for_variant((*controller)->controller_index, 5,
-						saved_game_file_type_from_variant(&g_54e4a0), g_54e4a0.name, maximum_count);
+						saved_game_file_type_from_variant(&g_game_variant_edit_buffer), g_game_variant_edit_buffer.name, maximum_count);
 					return;
 				}
 			}
 			else if (game_variant_load(selected, &variant))
 			{
-				g_54e49c = saved;
-				g_54e4a0 = variant;
-				g_54e4a0.flags &= ~1;
+				g_game_variant_edit_file_index = saved;
+				g_game_variant_edit_buffer = variant;
+				g_game_variant_edit_buffer.flags &= ~1;
 				virtual_keyboard_open_for_variant((*controller)->controller_index, 7,
-					saved_game_file_type_from_variant(&g_54e4a0), g_54e4a0.name, 0x20);
+					saved_game_file_type_from_variant(&g_game_variant_edit_buffer), g_game_variant_edit_buffer.name, 0x20);
 				return;
 			}
 		}
 	}
-	dialog_show_variant_storage_error(g_55c154, user_flags);
+	dialog_show_variant_storage_error(g_saved_game_storage_last_error, user_flags);
 }
 
 
@@ -299,12 +299,12 @@ void c_saved_variant_menu::v20(c_ui_widget *item, long unused)
 // @retail 0x2ca091
 void c_saved_variant_menu::v3()
 {
-	if (value49a4 != NONE && g_54e49c == NONE || flag_c && g_50933c == NONE)
+	if (value49a4 != NONE && g_game_variant_edit_file_index == NONE || flag_c && g_saved_variant_delete_index == NONE)
 	{
 		fill_and_keep_focus();
 		flag_c = false;
 	}
-	value49a4 = g_54e49c;
+	value49a4 = g_game_variant_edit_file_index;
 	((c_widget *)this)->c_widget::v11();
 }
 
@@ -728,8 +728,8 @@ bool __stdcall variant_list_on_delete_confirmed(long unused)
     /* retail keeps the unused argument, so it returns with ret 4 */
     long const *unused_reference = &unused;
     (void)unused_reference;
-    saved_game_delete_and_reindex(g_50933c);
-    g_50933c = NONE;
+    saved_game_delete_and_reindex(g_saved_variant_delete_index);
+    g_saved_variant_delete_index = NONE;
     return true;
 }
 

@@ -88,7 +88,7 @@ inline bool saved_game_location_iterator_get(s_saved_game_location_iterator *ite
 	return result;
 }
 
-/* the cache g_51ea14 points to, allocated by 0x215880: the built-in files,
+/* the cache g_saved_game_storage_cache points to, allocated by 0x215880: the built-in files,
    the files found on the hard disk (memory unit 0), the generation stamped
    into file indices, and a buffer for copying files */
 struct s_saved_game_storage_cache
@@ -104,7 +104,7 @@ typedef char assert_saved_game_storage_cache_locations[(offsetof(s_saved_game_st
 typedef char assert_saved_game_storage_cache_generation[(offsetof(s_saved_game_storage_cache, generation) == 0x4befc) ? 1 : -1];
 typedef char assert_saved_game_storage_cache_copy_buffer[(offsetof(s_saved_game_storage_cache, copy_buffer) == 0x4bf00) ? 1 : -1];
 
-/* g_55c160_table: up to 4 files with an entry each (the lock follows the
+/* g_saved_game_retained_profile_table: up to 4 files with an entry each (the lock follows the
    fourth entry in the subsystem's state, 0x55c274) */
 struct s_saved_game_cached_profile
 {
@@ -132,49 +132,49 @@ struct s_saved_game_file_lock
 typedef char assert_saved_game_file_lock_size[(sizeof(s_saved_game_file_lock) == 0xc) ? 1 : -1];
 
 /* the cache, NULL until 0x215880 allocates it */
-extern void *g_51ea14;
+extern void *g_saved_game_storage_cache;
 /* the subsystem's state (0x55c030..0x55c284): one structure, which
    saved_game_storage_initialize clears in one go (0x2156a9) */
 struct s_saved_game_storage_globals
 {
 	/* no code reads these first 0x11c bytes */
 	byte reserved[0x11c];
-	/* g_55c14c: the flag the subsystem's dispose waits on */
+	/* g_saved_game_storage_idle: the flag the subsystem's dispose waits on */
 	bool unknown11c;
-	/* g_55c14d: set while the subsystem is initialized */
+	/* g_saved_game_storage_initialized: set while the subsystem is initialized */
 	bool unknown11d;
 	byte unknown11e;
 	byte unknown11f;
-	/* g_55c150, bit 0: the hard disk's files need listing again */
+	/* g_saved_game_storage_refresh_flags, bit 0: the hard disk's files need listing again */
 	long unknown120;
-	/* g_55c154: the last error */
+	/* g_saved_game_storage_last_error: the last error */
 	long unknown124;
-	/* g_55c158: the string list that holds the types' names, NONE when there is none */
+	/* g_saved_game_type_name_strings: the string list that holds the types' names, NONE when there is none */
 	long unknown128;
-	/* g_55c15c: the generation the next cache gets */
+	/* g_saved_game_cache_next_generation: the generation the next cache gets */
 	long unknown12c;
 	s_saved_game_profile_cache table;
 	s_saved_game_file_lock file_lock;
-	/* g_55c280: the language new files' names are in */
+	/* g_saved_game_name_language: the language new files' names are in */
 	long language;
 };
 typedef char assert_saved_game_storage_globals_size[(sizeof(s_saved_game_storage_globals) == 0x254) ? 1 : -1];
 typedef char assert_saved_game_storage_globals_table[(offsetof(s_saved_game_storage_globals, table) == 0x130) ? 1 : -1];
 typedef char assert_saved_game_storage_globals_file_lock[(offsetof(s_saved_game_storage_globals, file_lock) == 0x244) ? 1 : -1];
-extern s_saved_game_storage_globals g_55c030;
+extern s_saved_game_storage_globals g_saved_game_storage_globals;
 
 /* the state's members by their retail addresses */
-#define g_55c14c g_55c030.unknown11c
-#define g_55c14d g_55c030.unknown11d
-#define g_55c14e g_55c030.unknown11e
-#define g_55c14f g_55c030.unknown11f
-#define g_55c150 g_55c030.unknown120
-#define g_55c154 g_55c030.unknown124
-#define g_55c158 g_55c030.unknown128
-#define g_55c15c g_55c030.unknown12c
-#define g_55c160_table g_55c030.table
-#define g_saved_game_file_lock g_55c030.file_lock
-#define g_55c280 g_55c030.language
+#define g_saved_game_storage_idle g_saved_game_storage_globals.unknown11c
+#define g_saved_game_storage_initialized g_saved_game_storage_globals.unknown11d
+#define g_saved_game_memory_active g_saved_game_storage_globals.unknown11e
+#define g_saved_game_profile_locations_retained g_saved_game_storage_globals.unknown11f
+#define g_saved_game_storage_refresh_flags g_saved_game_storage_globals.unknown120
+#define g_saved_game_storage_last_error g_saved_game_storage_globals.unknown124
+#define g_saved_game_type_name_strings g_saved_game_storage_globals.unknown128
+#define g_saved_game_cache_next_generation g_saved_game_storage_globals.unknown12c
+#define g_saved_game_retained_profile_table g_saved_game_storage_globals.table
+#define g_saved_game_file_lock g_saved_game_storage_globals.file_lock
+#define g_saved_game_name_language g_saved_game_storage_globals.language
 
 /* written only by the subsystem's initialize (0x215690) and dispose (0x215730),
    which both clear it */
@@ -183,11 +183,11 @@ struct s_saved_game_initialization_state
 	dword field_0;
 	bool field_4;
 };
-extern s_saved_game_initialization_state g_51e9f8;
+extern s_saved_game_initialization_state g_saved_game_storage_initialization;
 
 inline s_saved_game_storage_cache *saved_game_storage_get_cache(void)
 {
-	return (s_saved_game_storage_cache *)g_51ea14;
+	return (s_saved_game_storage_cache *)g_saved_game_storage_cache;
 }
 
 void saved_game_storage_initialize(void);

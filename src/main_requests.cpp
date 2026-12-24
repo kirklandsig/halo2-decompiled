@@ -14,14 +14,14 @@
 #include "saved_game_storage.h"
 
 /* geometry_cache_blocks.cpp: the geometry cache's pending loads */
-extern long g_4e64a0;
+extern long g_geometry_cache_wait_frame_count;
 
 s_main_globals main_globals;
 
-bool g_4ed39d;
-bool g_4ed39e;
-dword g_4ed3a0;
-long g_4e6470;
+bool g_main_map_change_pending;
+bool g_main_map_unload_requested;
+dword g_main_map_change_request_time;
+long g_texture_cache_wait_frame_count;
 
 void network_session_manager_reset(void);
 
@@ -31,11 +31,11 @@ bool main_has_pending_request(void)
 {
 	bool result = false;
 
-	if (g_4ed39d)
+	if (g_main_map_change_pending)
 	{
 		result = true;
 	}
-	if (main_globals.switch_structure_bsp || main_globals.reset_map || main_globals.unknown6f || main_globals.unknown72 || main_globals.save_map || main_globals.quit_game || main_globals.unknown76 || g_4e6470 > 0 || g_4e64a0 > 0)
+	if (main_globals.switch_structure_bsp || main_globals.reset_map || main_globals.unknown6f || main_globals.unknown72 || main_globals.save_map || main_globals.quit_game || main_globals.unknown76 || g_texture_cache_wait_frame_count > 0 || g_geometry_cache_wait_frame_count > 0)
 	{
 		result = true;
 	}
@@ -44,7 +44,7 @@ bool main_has_pending_request(void)
 
 /* the game's state flags (cutscene_state.cpp), as these functions read them */
 struct s_cutscene_globals;
-extern s_cutscene_globals *g_510c50;
+extern s_cutscene_globals *g_cutscene_globals;
 
 struct s_hs_cutscene_state
 {
@@ -63,7 +63,7 @@ __declspec(noinline) void main_perform_level_restart(void);
 // @retail 0x12ba90
 void main_perform_level_restart(void)
 {
-	if (g_4e6948 && g_4e6948->flag1120 && (!g_510c54->active || !g_510c54->unknown01))
+	if (g_current_game_options && g_current_game_options->flag1120 && (!g_game_time_globals->active || !g_game_time_globals->unknown01))
 	{
 		main_restart_current_map();
 		main_globals.reset_map = false;
@@ -81,7 +81,7 @@ void main_perform_level_restart(void)
 // @retail 0x12bad0
 bool main_start_player_revert(void)
 {
-	s_hs_cutscene_state *state = (s_hs_cutscene_state *)g_510c50;
+	s_hs_cutscene_state *state = (s_hs_cutscene_state *)g_cutscene_globals;
 	bool revert = state->revert_requested;
 	if (revert)
 	{
@@ -112,10 +112,10 @@ bool main_start_player_revert(void)
 void main_request_map_unload(void)
 {
 	main_globals.unknown29 = true;
-	g_4ed39e = true;
-	g_4ed39d = true;
-	g_4ed3a0 = GetTickCount();
-	if (g_527330.initialized && (g_527330.state == 3 || g_527330.state == 8))
+	g_main_map_unload_requested = true;
+	g_main_map_change_pending = true;
+	g_main_map_change_request_time = GetTickCount();
+	if (g_session_lifecycle_state.initialized && (g_session_lifecycle_state.state == 3 || g_session_lifecycle_state.state == 8))
 	{
 		network_session_manager_reset();
 	}
@@ -125,12 +125,12 @@ void main_request_map_unload(void)
 // @retail 0x12bf40
 void main_finish_background_work(void)
 {
-	if (g_55b4f0.state && g_55b4f0.state < 0x11)
+	if (g_cache_copy_globals.state && g_cache_copy_globals.state < 0x11)
 	{
-		g_55b4f0.result = 2;
-		g_55b4f0.state = 0x11;
+		g_cache_copy_globals.result = 2;
+		g_cache_copy_globals.state = 0x11;
 	}
-	async_wait_until_done(&g_55c14c, true);
+	async_wait_until_done(&g_saved_game_storage_idle, true);
 }
 /* ---- the main loop's messages to the local players (loading, saving,
    switching structure bsps) ---- */
@@ -159,11 +159,11 @@ struct s_scenario_structure_bsps_view
 void main_request_checkpoint_save(void)
 {
 	main_globals.save_map = true;
-	if (g_4e6948->state == 1)
+	if (g_current_game_options->state == 1)
 	{
 		hud_messages_clear_all();
-		if (((s_hud_globals_save_view *)g_510c94)->save_sound != NONE)
-			sound_play_nonspatial(1.0f, ((s_hud_globals_save_view *)g_510c94)->save_sound);
+		if (((s_hud_globals_save_view *)g_hud_tag_settings)->save_sound != NONE)
+			sound_play_nonspatial(1.0f, ((s_hud_globals_save_view *)g_hud_tag_settings)->save_sound);
 		for (long i = 0; i < 4; i++)
 		{
 			if (local_player_is_active(i))
@@ -176,15 +176,15 @@ void main_request_checkpoint_save(void)
 // @retail 0x12b850
 void main_ask_to_change_bsp(short field_0_3)
 {
-	if (field_0_3 >= 0 && field_0_3 < ((s_scenario_structure_bsps_view *)g_4e0350)->structure_bsp_count)
+	if (field_0_3 >= 0 && field_0_3 < ((s_scenario_structure_bsps_view *)g_scenario)->structure_bsp_count)
 	{
-		if (field_0_3 == g_4686c4)
+		if (field_0_3 == g_scenario_loaded_structure)
 		{
 			if (main_globals.switch_structure_bsp)
 			{
 				main_globals.field_0_3 = field_0_3;
 				main_globals.switch_structure_bsp = false;
-				if (g_4e6948->state == 1)
+				if (g_current_game_options->state == 1)
 				{
 					hud_messages_clear_all();
 					main_print_message(local_player_first_index(), 0xf0006a3);
@@ -195,7 +195,7 @@ void main_ask_to_change_bsp(short field_0_3)
 		{
 			main_globals.switch_structure_bsp = true;
 			main_globals.field_0_3 = field_0_3;
-			if (g_4e6948->state == 1)
+			if (g_current_game_options->state == 1)
 			{
 				hud_messages_clear_all();
 				main_print_message(local_player_first_index(), 0x110006a2);
@@ -211,7 +211,7 @@ void main_request_profile_save(void)
 	if (!main_globals.unknown76)
 	{
 		main_globals.unknown76 = true;
-		if (g_4e6948 && g_4e6948->flag1120 && g_4e6948->state == 1)
+		if (g_current_game_options && g_current_game_options->flag1120 && g_current_game_options->state == 1)
 		{
 			hud_messages_clear_all();
 			main_print_message(local_player_first_index(), 0x100006a4);
@@ -223,9 +223,9 @@ void main_request_profile_save(void)
 // @retail 0x12bb20
 void main_perform_checkpoint_save(void)
 {
-	if (g_4e6948 && g_4e6948->flag1120)
+	if (g_current_game_options && g_current_game_options->flag1120)
 		game_state_write_next_copy();
-	if (g_4e6948->state == 1)
+	if (g_current_game_options->state == 1)
 	{
 		hud_messages_clear_all();
 		for (long i = 0; i < 4; i++)
@@ -243,7 +243,7 @@ void main_perform_profile_save(void)
 {
 	player_slots_save_changed_profiles();
 	main_globals.unknown76 = false;
-	if (g_4e6948 && g_4e6948->flag1120 && g_4e6948->state == 1)
+	if (g_current_game_options && g_current_game_options->flag1120 && g_current_game_options->state == 1)
 	{
 		hud_messages_clear_all();
 		main_print_message(local_player_first_index(), 0xe0006a5);
@@ -254,15 +254,15 @@ int string_compare_ignore_case(char const *s1, char const *s2);
 bool attract_mode_movie_path(char *path, char const *name);
 void bink_playback_open_movie(char const *name, dword flags);
 #if !GAME_BUILD // a field of the input record in the whole game (globals.h)
-extern dword g_51ebc8;
+extern dword g_input_gamepad_change_grace_start_time;
 #endif
 
 /* the name of the map being loaded (0x509344) */
-char g_509344[8];
+char g_launch_argument_string[8];
 
 static inline bool main_bink_playback_active(void)
 {
-	return g_4e9188.movie && g_4e9188.initialized;
+	return g_movie_player_state.movie && g_movie_player_state.initialized;
 }
 
 /* plays the intro movie when the main loop asked for it (except in the demo
@@ -275,7 +275,7 @@ bool main_play_intro_movie(void)
 
 	if (main_globals.unknown28)
 	{
-		if (string_compare_ignore_case(g_509344, "xdemo") != 0)
+		if (string_compare_ignore_case(g_launch_argument_string, "xdemo") != 0)
 		{
 			if (!main_bink_playback_active() && main_globals.unknown28)
 			{
@@ -286,7 +286,7 @@ bool main_play_intro_movie(void)
 			}
 			result = main_bink_playback_active();
 		}
-		g_51ebc8 = GetTickCount();
+		g_input_gamepad_change_grace_start_time = GetTickCount();
 		main_globals.unknown28 = 0;
 	}
 	return result;

@@ -4,7 +4,7 @@
 // of the object's two flags is set.
 #include <xmmintrin.h>
 
-static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
 struct s_havok_separating_plane
 {
@@ -43,7 +43,7 @@ public:
 void c_havok_convex_contact_builder::havok_convex_extract_contact(void *unused, s_havok_separating_plane *plane, s_havok_convex_contact *out) const
 {
 	out->distance = plane->distance();
-	__m128 const normal = _mm_xor_ps(plane->normal, *(__m128 const *)g_4124a0);
+	__m128 const normal = _mm_xor_ps(plane->normal, *(__m128 const *)g_havok_vector_sign_mask);
 	out->normal = normal;
 	if (first_flag == 1)
 	{

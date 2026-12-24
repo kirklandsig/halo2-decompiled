@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* OBJECT_VALUE_FADES.CPP: object values the script functions change
-   (object_script_values.h): an object's interpolated values (g_5107f4, set in
+   (object_script_values.h): an object's interpolated values (g_object_interpolated_values, set in
    object_interpolated_values.cpp) cleared by name or all at once, and an object's fade
    toward a value over a time.
 
@@ -26,7 +26,7 @@ void object_interpolated_value_clear(long object_index, long name)
 {
 	if (object_index != NONE && name && name != NONE)
 	{
-		s_interpolated_values *values = (s_interpolated_values *)g_5107f4;
+		s_interpolated_values *values = (s_interpolated_values *)g_object_interpolated_values;
 		for (long index = 0; index < 32; index++)
 		{
 			if (values->object_indices[index] == object_index && values->entries[index].name == name)
@@ -44,7 +44,7 @@ void object_interpolated_values_clear_all(long object_index)
 		s_scripted_object *object = scripted_object_get(object_index);
 		if (TEST_FIELD_BIT(object->has_interpolated_values))
 		{
-			s_interpolated_values *values = (s_interpolated_values *)g_5107f4;
+			s_interpolated_values *values = (s_interpolated_values *)g_object_interpolated_values;
 			for (long index = 0; index < 32; index++)
 			{
 				if (values->object_indices[index] == object_index)
@@ -72,7 +72,7 @@ void object_fade_start(long object_index, real target, real seconds)
 		}
 		else
 		{
-			long ticks = real_to_long((real)g_510c54->field_2_3 * seconds);
+			long ticks = real_to_long((real)g_game_time_globals->field_2_3 * seconds);
 			if (ticks > 0x7f)
 				ticks = 0x7f;
 			object->fade_ticks = (char)ticks;

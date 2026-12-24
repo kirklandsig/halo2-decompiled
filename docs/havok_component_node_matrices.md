@@ -58,7 +58,7 @@ It uses the names of:
     and `_set`, `havok_component_rebuild_node_subtree`, `havok_body_relative_node_transform` and `havok_component_body_to_object`.
 - `include/slot_handler.h`: `node_matrices_offset` and `object_node_matrix`.
 - `include/real_math_types.h`: `transform4x3f`.
-- `include/globals.h`: `g_4e0300` and `g_4e3b44`.
+- `include/globals.h`: `g_object_headers` and `g_tag_instances`.
 - `src/havok_shape_extents.cpp`: `c_extent_shape` (`child`).
 - `src/render_model_nodes_and_permutations.cpp`: `s_render_model_definition` (`node_count`).
 - `src/object_attachment.cpp`: `s_object_view` (`unknown110`, `unknown112`),
@@ -165,12 +165,12 @@ range and then from inside it.
 
 ### The object and its tags
 
-Retail reaches each through the object header (`g_4e0300`) and the tag
-instances (`g_4e3b44`), at `0x1d394b`–`0x1d39ab`:
+Retail reaches each through the object header (`g_object_headers`) and the tag
+instances (`g_tag_instances`), at `0x1d394b`–`0x1d39ab`:
 
 | Value | Path | Repository name |
 | --- | --- | --- |
-| The object | `[g_4e0300->data + index × 12 + 8]` | `s_component_node_object` (`src/havok_components.cpp:1619`) |
+| The object | `[g_object_headers->data + index × 12 + 8]` | `s_component_node_object` (`src/havok_components.cpp:1619`) |
 | The definition | the object's `+0` | `definition_index` |
 | The model | the definition's `+0x38` | `s_component_transform_definition::model_index` (`:50`) |
 | The physics model | the model's `+0x24` | `s_component_collision_model_link::physics_model_index` (`:1145`) |

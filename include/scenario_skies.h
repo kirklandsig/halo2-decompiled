@@ -18,7 +18,7 @@ struct s_scenario_sky_reference
 };
 typedef char assert_scenario_sky_reference_size[(sizeof(s_scenario_sky_reference) == 8) ? 1 : -1];
 
-/* the scenario (g_4e0350) as the sky lookups see it: its sky block and flags */
+/* the scenario (g_scenario) as the sky lookups see it: its sky block and flags */
 struct s_scenario_skies_view
 {
 	byte unknown00[8];
@@ -33,7 +33,7 @@ typedef char assert_scenario_skies_view_flags[(offsetof(s_scenario_skies_view, f
 /* the tag data of a scenario sky, or NULL when the index or its tag is NONE */
 __forceinline byte *sky_surface_data(short index)
 {
-	s_scenario_skies_view *scenario = (s_scenario_skies_view *)g_4e0350;
+	s_scenario_skies_view *scenario = (s_scenario_skies_view *)g_scenario;
 	long tag_index = NONE;
 	if (index >= 0)
 	{
@@ -43,7 +43,7 @@ __forceinline byte *sky_surface_data(short index)
 	}
 	byte *result = NULL;
 	if (tag_index != NONE)
-		result = g_4e3b44[tag_index & 0xffff].bytes;
+		result = g_tag_instances[tag_index & 0xffff].bytes;
 	return result;
 }
 

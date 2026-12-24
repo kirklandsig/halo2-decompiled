@@ -265,7 +265,7 @@ share the source's translation unit, so:
   - **When it is allowed:** only after the body matches retail byte for byte with the standard convention, and the ordinary idioms have failed. Write the function `__stdcall` (or as the method it is) as Bungie would have. Never use the marker to steer a function whose retail convention is a register one, and never on stubs or destructors; the build rejects those.
   - **Before the body matches (frame alignment):** the marker may go on an unmatched function when retail's own bytes show the case: its prologue self-aligns its frame (`and esp, -8`), which our build does for such a function only when its address escapes, and it takes no arguments, or retail's callers push every argument as the standard convention does. Its evidence comment says the body doesn't match yet and names the callers the marker lets match. 0x217c40 is the model case.
   - **Constructors:** C++ cannot take a constructor's address, so for a constructor marked `standard` the build instead compiles a caller without LTCG (as it compiles the stubs): `build/gen/<stem>_standard.cpp`, made of the source's `#include` lines and one function that constructs the class into a volatile buffer, linked as `standard_<stem>.obj` after the stubs. A function that code outside LTCG calls keeps the standard (`thiscall`) convention. The class must be declared in a header the source includes; the constructor's body stays in the source's own LTCG object, and nothing else changes for any other function. The evidence rules below apply as for any function. 0x2c4ea0 (`src/profile_and_variant_screens.cpp`) is the model case: in retail it lies on a call cycle through code this project has not written yet, and LTCG keeps the default convention for a cycle member it reaches through a back edge.
-  - **Abstract classes:** a constructor stand-in normally constructs the class into a buffer with placement new, which C++ refuses for a class with pure virtual members. Mark such a constructor `abstract` (`// @retail 0x31bbd0 abstract`) and its stand-in calls it on the buffer explicitly instead (`p->c::c(...)`, which MSVC accepts). Nothing else changes; derived classes still call it as usual. 0x31bbd0 (`src/lane_b_rigid_constraint.cpp`) is the model case.
+  - **Abstract classes:** a constructor stand-in normally constructs the class into a buffer with placement new, which C++ refuses for a class with pure virtual members. Mark such a constructor `abstract` (`// @retail 0x31bbd0 abstract`) and its stand-in calls it on the buffer explicitly instead (`p->c::c(...)`, which MSVC accepts). Nothing else changes; derived classes still call it as usual. 0x31bbd0 (`src/havok_rigid_constraint.cpp`) is the model case.
   - **Evidence:** put a comment above the function that records three things:
     1. Retail's body matches only with the standard convention: the build with the marker matches, and without it LTCG moves the arguments into registers.
     2. Retail holds no reference to the function's address: no data or code in retail holds it, and its callers (list them) are all LTCG code that pushes every argument.
@@ -469,8 +469,8 @@ that marker recreates (`??_H` for `vector_constructor_iterator`); otherwise
 both sides' names (the map symbol, the `name` column) must agree when both
 are known. The check also follows each address field that leaves a function
 (the `targets` of its entry in `build/report.json`, and a summary line): a
-field that points at a marked function, a global named for its retail
-address (`g_<address>`) or a string or floating-point constant is verified
+field that points at a marked function, a global whose address
+`config/globals.csv` or its own name (`g_<address>`) gives, or a string or floating-point constant is verified
 against retail or found to differ; anything else, and a call between
 functions neither side names, is unverified. The linker map gives no sizes,
 so a field far into a global is only judged when its size is known or another
@@ -503,9 +503,10 @@ must still match.
 - **Types:** `s_name` for structs, `c_name` for classes, `e_name` for enums with
   `_name_value` members, `k_name` for constants and counts. Grep `src/` and
   `include/` for a name before adding it to a shared header.
-- **Globals:** `g_name`. Rename a global only when the code you are working on
-  is its only user; otherwise keep `g_<address>` and describe it in a comment
-  beside its declaration.
+- **Globals:** `g_name`, with a row in `config/globals.csv` that has its
+  address and says what it holds. One whose purpose the code does not tell
+  is `g_<address>` and needs no row. `tools/address_fields.py --found` finds
+  the address of a named one from the functions that match.
 - **Data layouts:** put a subsystem's structs in a header named after it.
   Check every struct's size, and any offset you are unsure of, with
   `typedef char assert_x[(cond) ? 1 : -1];` (the compiler has no

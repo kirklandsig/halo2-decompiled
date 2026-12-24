@@ -20,7 +20,7 @@ buffer) and ADDRESS the place of FILM in it, by the program's own symbols.
 import struct
 import time
 
-FILM = "g_4e9188"                   # the film's record (s_bink_globals)
+FILM = "g_movie_player_state"                   # the film's record (s_bink_globals)
 FILM_READY, FILM_FLAGS, FILM_PLAYS = 0x3, 0x8, 0xc
 TAKES_A_BUTTON, HIDES_A_LOADING = 0x2, 0x100
 BUTTON = "x-button"                 # one that no screen behind a film has a use for

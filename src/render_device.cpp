@@ -42,15 +42,15 @@
 #include "render_view_records.h"
 #include "timed_effect.h"
 
-extern D3DPIXELSHADERDEF g_484f68;
-extern byte *g_485a80;
-extern byte g_4670bc;
-extern long g_4858b8;
+extern D3DPIXELSHADERDEF g_render_pixel_shader_definition;
+extern byte *g_render_globals_definition;
+extern byte g_render_shader_state_dirty;
+extern long g_render_main_target_index;
 #if !GAME_BUILD // entries of the render state table in the whole game (render_state_cache.h)
-extern dword g_4b8448, g_4b8308, g_4b82e0, g_4b8438, g_4b8450;
-extern dword g_4b82fc, g_4b843c, g_4b82e8, g_4b82ec, g_4b82f4;
+extern dword g_render_state_cull_mode, g_render_state_color_write_mask, g_render_state_depth_function, g_render_state_depth_mode, g_render_state_depth_bias;
+extern dword g_render_state_depth_write_enabled, g_render_state_stencil_enabled, g_render_state_alpha_blend_enabled, g_render_state_alpha_test_enabled, g_render_state_source_blend;
 #endif
-extern dword g_4b81fc[];
+extern dword g_render_state_cache[];
 struct s_render_reset_state;
 void shader_state_reset(s_render_reset_state *state);
 bool texture_stage_try_tag_bitmap(long tag, short stage, short index);
@@ -62,10 +62,10 @@ PRIVATE inline bool apply_pixel_shader_program(D3DPIXELSHADERDEF const *program)
 void texture_stages_apply(void);
 void texture_stage_bind_render_target(short stage, short index);
 bool texture_stage_bind_tag_bitmap(long tag, short index, short stage, real priority);
-byte g_485a77, g_55e6bd;
+byte g_light_shader_rendering, g_light_bitmap_missing_seen;
 #include "interface_draw_inputs.h"
-long g_485a78[2];
-extern byte g_485a76;
+long g_screen_effect_filter_targets[2];
+extern byte g_first_person_rendering;
 #include "texture_stage_storage.h"
 #include "sampler_state.h"
 #include "floor_to_long.h"
@@ -111,7 +111,7 @@ void __stdcall lens_flare_capture_mask(short target, real const *bounds)
     sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
     sampler_state_write(0, D3DTSS_COLORSIGN, 0);
     sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
-    texture_stage_bind_tag_bitmap(*(long *)(g_485a80 + 0x34), 0, 1, 0.0f);
+    texture_stage_bind_tag_bitmap(*(long *)(g_render_globals_definition + 0x34), 0, 1, 0.0f);
     sampler_state_write(1, D3DTSS_ADDRESSU, 3);
     sampler_state_write(1, D3DTSS_ADDRESSV, 3);
     sampler_state_write(1, D3DTSS_MAGFILTER, 2);
@@ -122,14 +122,14 @@ void __stdcall lens_flare_capture_mask(short target, real const *bounds)
     sampler_state_write(1, D3DTSS_MAXMIPLEVEL, 0);
     sampler_state_write(1, D3DTSS_COLORSIGN, 0);
     sampler_state_write(1, D3DTSS_ALPHAKILL, 0);
-    g_4b8448 = 0; D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
-    g_4b8308 = 0x1010101; D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
-    g_4b82e8 = 0; D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
-    g_4b82ec = 0; D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
-    g_4b8438 = 0; D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
-    g_4b8450 = 0; D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
+    g_render_state_cull_mode = 0; D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
+    g_render_state_color_write_mask = 0x1010101; D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+    g_render_state_alpha_blend_enabled = 0; D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+    g_render_state_alpha_test_enabled = 0; D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+    g_render_state_depth_mode = 0; D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
+    g_render_state_depth_bias = 0; D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
     select_shader_slot_default(1);
-    vertex_shader_apply(g_51f0f0);
+    vertex_shader_apply(g_shader_storage.data);
     real constants[32] = {
         bounds[1] - bounds[0], 0.0f, 0.0f, bounds[0],
         0.0f, bounds[3] - bounds[2], 0.0f, bounds[2],
@@ -141,15 +141,15 @@ void __stdcall lens_flare_capture_mask(short target, real const *bounds)
         0.0f, 1.0f, 0.0f, 0.0f
     };
     D3DDevice_SetVertexShaderConstant(-78, constants, 8);
-    memset(&g_484f68, 0, sizeof(g_484f68));
-    g_484f68.PSTextureModes = 0x21;
-    g_484f68.PSCombinerCount = 1;
-    g_484f68.PSConstant0[0] = 0xc0000000;
-    g_484f68.PSAlphaInputs[0] = 0x19110000;
-    g_484f68.PSAlphaOutputs[0] = 0x100c0;
-    g_484f68.PSFinalCombinerInputsABCD = 0x18;
-    g_484f68.PSFinalCombinerInputsEFG = 0x1c00;
-    apply_pixel_shader_program(&g_484f68);
+    memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
+    g_render_pixel_shader_definition.PSTextureModes = 0x21;
+    g_render_pixel_shader_definition.PSCombinerCount = 1;
+    g_render_pixel_shader_definition.PSConstant0[0] = 0xc0000000;
+    g_render_pixel_shader_definition.PSAlphaInputs[0] = 0x19110000;
+    g_render_pixel_shader_definition.PSAlphaOutputs[0] = 0x100c0;
+    g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0x18;
+    g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1c00;
+    apply_pixel_shader_program(&g_render_pixel_shader_definition);
     surface_select_with_viewport(target, 0, false);
     texture_stages_apply();
 
@@ -164,7 +164,7 @@ void __stdcall lens_flare_capture_mask(short target, real const *bounds)
     corner = draw_fan_edge(corner, &fan_3);
     draw_fan_edge(corner, NULL);
 
-    surface_select_with_viewport((short)g_4858b8, 0, true);
+    surface_select_with_viewport((short)g_render_main_target_index, 0, true);
 }
 
 // Sets the states to draw round shadows on the ground; false while their bitmap is not loaded.
@@ -172,10 +172,10 @@ void __stdcall lens_flare_capture_mask(short target, real const *bounds)
 bool simple_shadow_begin(void)
 {
     bool result = false;
-    if (!texture_stage_try_tag_bitmap(*(long *)(g_485a80 + 0x34), 0, 0))
+    if (!texture_stage_try_tag_bitmap(*(long *)(g_render_globals_definition + 0x34), 0, 0))
     {
-        g_4670bc = true;
-        shader_state_reset((s_render_reset_state *)g_485b48);
+        g_render_shader_state_dirty = true;
+        shader_state_reset((s_render_reset_state *)g_reset_storage.data);
         sampler_state_write(0, D3DTSS_ADDRESSU, 3);
         sampler_state_write(0, D3DTSS_ADDRESSV, 3);
         sampler_state_write(0, D3DTSS_MAGFILTER, 2);
@@ -187,14 +187,14 @@ bool simple_shadow_begin(void)
         sampler_state_write(0, D3DTSS_COLORSIGN, 0);
         sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
         texture_stages_apply();
-        surface_select_with_viewport((short)g_4858b8, 0, true);
-        memset(&g_484f68, 0, sizeof(g_484f68));
-        g_484f68.PSTextureModes = 1;
-        g_484f68.PSCombinerCount = 0x11001;
-        g_484f68.PSAlphaInputs[0] = 0x18140000;
-        g_484f68.PSAlphaOutputs[0] = 0xc0;
-        g_484f68.PSFinalCombinerInputsEFG = 0x1c00;
-        D3DDevice_SetPixelShaderProgram(&g_484f68);
+        surface_select_with_viewport((short)g_render_main_target_index, 0, true);
+        memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
+        g_render_pixel_shader_definition.PSTextureModes = 1;
+        g_render_pixel_shader_definition.PSCombinerCount = 0x11001;
+        g_render_pixel_shader_definition.PSAlphaInputs[0] = 0x18140000;
+        g_render_pixel_shader_definition.PSAlphaOutputs[0] = 0xc0;
+        g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1c00;
+        D3DDevice_SetPixelShaderProgram(&g_render_pixel_shader_definition);
         device_state_write_cached(D3DRS_CULLMODE, 0);
         device_state_write_cached(D3DRS_COLORWRITEENABLE, 0x1010101);
         device_state_write_cached(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
@@ -230,7 +230,7 @@ struct s_render_target
     byte flag95;
     byte unknown96[2];
 };
-extern s_render_target g_4b4b58[39];
+extern s_render_target g_render_targets[39];
 bool render_target_get_size(long index, long *width, long *height);
 void surface_select_with_viewport(short index, short element, bool use_depth);
 
@@ -249,7 +249,7 @@ void __stdcall render_target_fill_levels(long index)
     long width = 0;
     long height = 0;
     long count;
-    s_render_target *entry = &g_4b4b58[index];
+    s_render_target *entry = &g_render_targets[index];
     if (entry->data && !entry->flag95)
         count = entry->element_count;
     else count = index == 0 || index == 3 ? 1 : 0;
@@ -258,11 +258,11 @@ void __stdcall render_target_fill_levels(long index)
     {
         real x = (real)width;
         real y = (real)height;
-        real ratio = g_485ad4.hi / (g_485ad4.hi - g_485ad4.lo);
-        real z = (ratio - g_485ad4.lo * ratio) * 16777215.0f;
+        real ratio = g_render_clip_distances.hi / (g_render_clip_distances.hi - g_render_clip_distances.lo);
+        real z = (ratio - g_render_clip_distances.lo * ratio) * 16777215.0f;
         if (z < 0.0f) z = 0.0f;
         else if (z > 16777215.0f) z = 16777215.0f;
-        real w = (1.0f / g_485ad4.hi) * 16777215.0f;
+        real w = (1.0f / g_render_clip_distances.hi) * 16777215.0f;
         if (w < 0.0f) w = 0.0f;
         else if (w > 16777215.0f) w = 16777215.0f;
         surface_select_with_viewport((short)index, (short)level, false);
@@ -285,7 +285,7 @@ void __stdcall render_target_fill_levels(long index)
 }
 
 __declspec(noinline) bool device_palette_new(long index, D3DPalette **out);
-const long g_43e8e8[4] = { 32, 64, 128, 256 };
+const long g_palette_color_count_table[4] = { 32, 64, 128, 256 };
 // Creates a palette of 32 to 256 colors and fills it with the given ones.
 // @retail 0x1d3f0
 bool palette_create_from_colors(long index, void const *colors, D3DPalette **out)
@@ -299,7 +299,7 @@ bool palette_create_from_colors(long index, void const *colors, D3DPalette **out
 			break;
 		D3DCOLOR *destination = D3DPalette_Lock2(palette, 0);
 		if (destination)
-			memcpy(destination, colors, g_43e8e8[index] * sizeof(D3DCOLOR));
+			memcpy(destination, colors, g_palette_color_count_table[index] * sizeof(D3DCOLOR));
 		D3DPalette_Unlock(palette);
 	} while (false);
 	*out = palette;
@@ -361,9 +361,9 @@ void texture_stage_set_sampling_mode(long stage, long mode)
 	}
 }
 
-short_rectangle2d g_5093c0;
+short_rectangle2d g_screen_overlay_bounds;
 
-void *g_5093b0;
+void *g_render_device;
 
 short bitmap_get_mipmap_count(short width, short height, short depth, short format,
 	bool linear, short maximum_levels);
@@ -405,7 +405,7 @@ bool bitmap_create_texture(byte *data)
 		bitmap->format, (bitmap->flags & 0x10) != 0, bitmap->mipmap_count);
 	bitmap->mipmap_count = levels;
 
-	if (g_5093b0)
+	if (g_render_device)
 	{
 		switch (bitmap->type)
 		{
@@ -449,7 +449,7 @@ void vertex_shader_build_inputs(byte *context, s_vertex_input_attribute *output)
 	long tag = *(long *)(selection + 4);
 	if (tag != NONE)
 	{
-		byte *definition = g_4e3b44[tag & 0xffff].bytes;
+		byte *definition = g_tag_instances[tag & 0xffff].bytes;
 		byte *entry = *(byte **)(definition + 8) + *(long *)(selection + 8) * 0x1c;
 		dword count = *(dword *)(entry + 4);
 		dword j = 0;
@@ -506,16 +506,16 @@ void vertex_shader_build_inputs(byte *context, s_vertex_input_attribute *output)
 		}
 	}
 }
-long g_5093c8;
-long g_5093cc;
+long g_screen_overlay_pixels;
+long g_screen_overlay_brightness;
 
 // Sets the gray image that is copied over each finished frame: its bounds, pixels and brightness.
 // @retail 0x13d50
 void screen_overlay_set_image(short_rectangle2d const *bounds, long mode, long count)
 {
-	g_5093c8 = mode;
-	g_5093c0 = *bounds;
-	g_5093cc = count;
+	g_screen_overlay_pixels = mode;
+	g_screen_overlay_bounds = *bounds;
+	g_screen_overlay_brightness = count;
 }
 
 /* the texture stages: [0] the textures set on the device (0x51f3c8), [1] the
@@ -524,10 +524,10 @@ s_texture_stage_storage g_texture_stage_storage;
 long g_5093d8;
 
 #include "surface_resource_pairs.h"
-D3DTexture *g_509354[2];
-D3DSurface *g_50935c[2], *g_509364, *g_509370;
-D3DTexture *g_509368, *g_50936c;
-D3DSurface *g_509384;
+D3DTexture *g_frame_buffer_textures[2];
+D3DSurface *g_frame_buffer_surfaces[2], *g_frame_buffer_depth_surface, *g_frame_buffer_depth_color_surface;
+D3DTexture *g_frame_buffer_depth_texture, *g_frame_buffer_depth_alternate_texture;
+D3DSurface *g_shadow_map_color_surface;
 D3DTexture *g_50938c;
 D3DSurface *g_509390, *g_509394, *g_509398, *g_50939c, *g_5093a0, *g_5093a4, *g_5093a8;
 
@@ -543,7 +543,7 @@ struct s_screen_quad_vertex
 // @retail 0x363a0
 void __stdcall interface_quad_draw_corners(void *vertices)
 {
-	if (g_485602 == 0)
+	if (g_frame_storage.mode == 0)
 	{
 		texture_stages_apply();
 		D3DDevice::Begin(D3DPT_TRIANGLEFAN);
@@ -582,62 +582,62 @@ void solid_rectangle_draw(s_short_rectangle const *rectangle, color4f const *col
 // @retail 0x14980
 void frame_buffers_release(void)
 {
-	if (g_50935c[0])
+	if (g_frame_buffer_surfaces[0])
 	{
-		D3DResource_Release(g_50935c[0]);
-		g_50935c[0] = NULL;
+		D3DResource_Release(g_frame_buffer_surfaces[0]);
+		g_frame_buffer_surfaces[0] = NULL;
 	}
-	if (g_50935c[1])
+	if (g_frame_buffer_surfaces[1])
 	{
-		D3DResource_Release(g_50935c[1]);
-		g_50935c[1] = NULL;
+		D3DResource_Release(g_frame_buffer_surfaces[1]);
+		g_frame_buffer_surfaces[1] = NULL;
 	}
-	if (g_509364)
+	if (g_frame_buffer_depth_surface)
 	{
-		D3DResource_Release(g_509364);
-		g_509364 = NULL;
+		D3DResource_Release(g_frame_buffer_depth_surface);
+		g_frame_buffer_depth_surface = NULL;
 	}
 	long i = 0;
 	do
 	{
-		if (g_509354[i])
+		if (g_frame_buffer_textures[i])
 		{
-			if (!VirtualFree(g_509354[i], 0, MEM_RELEASE)) GetLastError();
-			g_509354[i] = NULL;
+			if (!VirtualFree(g_frame_buffer_textures[i], 0, MEM_RELEASE)) GetLastError();
+			g_frame_buffer_textures[i] = NULL;
 		}
 		++i;
 	} while (i < 2);
-	if (g_509368)
+	if (g_frame_buffer_depth_texture)
 	{
-		if (!VirtualFree(g_509368, 0, MEM_RELEASE)) GetLastError();
-		g_509368 = NULL;
+		if (!VirtualFree(g_frame_buffer_depth_texture, 0, MEM_RELEASE)) GetLastError();
+		g_frame_buffer_depth_texture = NULL;
 	}
-	if (g_50936c)
+	if (g_frame_buffer_depth_alternate_texture)
 	{
-		if (!VirtualFree(g_50936c, 0, MEM_RELEASE)) GetLastError();
-		g_50936c = NULL;
+		if (!VirtualFree(g_frame_buffer_depth_alternate_texture, 0, MEM_RELEASE)) GetLastError();
+		g_frame_buffer_depth_alternate_texture = NULL;
 	}
-	if (g_509370)
+	if (g_frame_buffer_depth_color_surface)
 	{
-		if (!VirtualFree(g_509370, 0, MEM_RELEASE)) GetLastError();
-		g_509370 = NULL;
+		if (!VirtualFree(g_frame_buffer_depth_color_surface, 0, MEM_RELEASE)) GetLastError();
+		g_frame_buffer_depth_color_surface = NULL;
 	}
 }
-real g_4670c8 = 1.0f;
-extern byte g_5093fc;
-extern __int64 g_485aa0;
+real g_render_viewport_scale = 1.0f;
+extern byte g_object_camera_replaces_view;
+extern __int64 g_render_frame_count;
 #include "texture_stage_dimensions.h"
 s_texture_stage_dimensions g_texture_stage_dimensions;
 
 #include "bitmap_texture_fetch.h"
 struct s_bitmap_view;
-extern byte *g_485a80;
+extern byte *g_render_globals_definition;
 
 PRIVATE inline D3DTexture *cached_bitmap_texture(s_bitmap_view *bitmap)
 {
     s_bitmap_predict_view *view = (s_bitmap_predict_view *)bitmap;
     D3DTexture *texture = NULL;
-    if (view->last_frame > g_4e6488)
+    if (view->last_frame > g_texture_cache_frame_index)
         texture = view->texture;
     return texture;
 }
@@ -691,11 +691,11 @@ bool texture_stage_bind_bitmap(short stage, s_bitmap_element *bitmap, real prior
     if (bitmap)
     {
         long slot = stage;
-        g_51f3c8[1][slot] = bitmap_get_texture_wait((s_bitmap_view *)bitmap, priority);
+        g_texture_stage_storage.textures[1][slot] = bitmap_get_texture_wait((s_bitmap_view *)bitmap, priority);
         long width = *(short *)((byte *)bitmap + 4);
         long height = *(short *)((byte *)bitmap + 6);
-        g_485af4[slot] = width;
-        g_485b04[slot] = height;
+        g_texture_stage_dimensions.width[slot] = width;
+        g_texture_stage_dimensions.height[slot] = height;
     }
     return true;
 }
@@ -709,7 +709,7 @@ bool texture_stage_try_tag_bitmap(long tag, short stage, short index)
     bool result = false;
     if (tag != NONE)
     {
-        byte *group = g_4e3b44[tag & 0xffff].bytes;
+        byte *group = g_tag_instances[tag & 0xffff].bytes;
         if (*(long const *)(group + 0x44) > 0)
         {
             s_bitmap_element *bitmap = bitmap_tag_get_bitmap(tag, (short)(index % *(long const *)(group + 0x44)));
@@ -730,7 +730,7 @@ void texture_stage_bind_typed_bitmap(short stage, long fallback, long tag, short
 {
     if (tag != NONE)
     {
-        byte *group = g_4e3b44[tag & 0xffff].bytes;
+        byte *group = g_tag_instances[tag & 0xffff].bytes;
         if (*(long *)(group + 0x44) > 0)
         {
             s_bitmap_element *bitmap = bitmap_tag_get_bitmap(tag, (short)(index % *(long *)(group + 0x44)));
@@ -741,7 +741,7 @@ void texture_stage_bind_typed_bitmap(short stage, long fallback, long tag, short
             }
         }
     }
-    long fallback_tag = *(long *)(g_485a80 + fallback * 8 + 0x64);
+    long fallback_tag = *(long *)(g_render_globals_definition + fallback * 8 + 0x64);
     if (fallback_tag != NONE)
     {
         s_bitmap_element *bitmap = bitmap_tag_get_bitmap(fallback_tag, fallback_index);
@@ -750,7 +750,7 @@ void texture_stage_bind_typed_bitmap(short stage, long fallback, long tag, short
     }
 }
 
-short g_55ece0, g_55ece2;
+short g_texture_stage_bitmap_width, g_texture_stage_bitmap_height;
 
 // Sets a bitmap of the wanted type or the default one and keeps its size; true while not loaded.
 // @retail 0x14560
@@ -760,7 +760,7 @@ bool texture_stage_try_typed_bitmap(short stage, long tag, long fallback, short 
     s_bitmap_element *bitmap;
     if (tag != NONE)
     {
-        byte *group = g_4e3b44[tag & 0xffff].bytes;
+        byte *group = g_tag_instances[tag & 0xffff].bytes;
         if (*(long *)(group + 0x44) > 0)
         {
             bitmap = bitmap_tag_get_bitmap(tag, (short)(index % *(long *)(group + 0x44)));
@@ -769,8 +769,8 @@ bool texture_stage_try_typed_bitmap(short stage, long tag, long fallback, short 
                 if (*(short *)((byte *)bitmap + 0xa) == fallback)
                 {
                     texture_stage_bind_bitmap(stage, bitmap, 0.0f);
-                    g_55ece0 = *(short *)((byte *)bitmap + 4);
-                    g_55ece2 = *(short *)((byte *)bitmap + 6);
+                    g_texture_stage_bitmap_width = *(short *)((byte *)bitmap + 4);
+                    g_texture_stage_bitmap_height = *(short *)((byte *)bitmap + 6);
                     goto done;
                 }
             }
@@ -781,15 +781,15 @@ bool texture_stage_try_typed_bitmap(short stage, long tag, long fallback, short 
             }
         }
     }
-    tag = *(long *)(g_485a80 + fallback * 8 + 0x64);
+    tag = *(long *)(g_render_globals_definition + fallback * 8 + 0x64);
     if (tag != NONE)
     {
         bitmap = bitmap_tag_get_bitmap(tag, fallback_index);
         if (bitmap)
         {
             texture_stage_bind_bitmap(stage, bitmap, 0.0f);
-            g_55ece0 = *(short *)((byte *)bitmap + 4);
-            g_55ece2 = *(short *)((byte *)bitmap + 6);
+            g_texture_stage_bitmap_width = *(short *)((byte *)bitmap + 4);
+            g_texture_stage_bitmap_height = *(short *)((byte *)bitmap + 6);
         }
     }
 done:
@@ -823,28 +823,28 @@ bool texture_stage_bind_tag_bitmap(long tag, short index, short stage, real prio
     short slot = stage;
     if (tag == NONE)
     {
-        tag = *(long *)(g_485a80 + 0x64);
+        tag = *(long *)(g_render_globals_definition + 0x64);
         index = 0;
     }
     if (tag != NONE)
     {
-        byte *group = g_4e3b44[tag & 0xffff].bytes;
+        byte *group = g_tag_instances[tag & 0xffff].bytes;
         _mm_prefetch((char const *)(*(byte **)(group + 0x48) + index * 0x74), _MM_HINT_T0);
-        _mm_prefetch((char const *)g_485af4, _MM_HINT_T0);
+        _mm_prefetch((char const *)g_texture_stage_dimensions.width, _MM_HINT_T0);
         if (index < 0 || index >= *(long *)(group + 0x44))
         {
-            tag = *(long *)(g_485a80 + 0x64);
+            tag = *(long *)(g_render_globals_definition + 0x64);
             index = 0;
-            group = g_4e3b44[tag & 0xffff].bytes;
+            group = g_tag_instances[tag & 0xffff].bytes;
         }
         if (group && *(long *)(group + 0x44) > 0)
         {
             byte *bitmap = (byte *)bitmap_tag_get_bitmap(tag, index);
             if (bitmap)
             {
-                g_51f3c8[1][slot] = bitmap_get_texture_wait((s_bitmap_view *)bitmap, priority);
-                g_485af4[slot] = *(short *)(bitmap + 4);
-                g_485b04[slot] = *(short *)(bitmap + 6);
+                g_texture_stage_storage.textures[1][slot] = bitmap_get_texture_wait((s_bitmap_view *)bitmap, priority);
+                g_texture_stage_dimensions.width[slot] = *(short *)(bitmap + 4);
+                g_texture_stage_dimensions.height[slot] = *(short *)(bitmap + 6);
                 result = true;
             }
         }
@@ -868,15 +868,15 @@ void surface_select_with_viewport(short index, short element, bool use_depth)
 	bool flag = false;
 	switch (index)
 	{
-	case 0: target = g_50935c[0]; depth = g_509364; flag = true; break;
-	case 4: target = g_50935c[1]; flag = true; break;
-	case 16: case 29: target = (D3DSurface *)g_509378; break;
-	case 17: target = (D3DSurface *)g_509380; break;
-	case 3: target = g_509370; depth = g_509364; flag = true; break;
-	case 1: target = (D3DSurface *)render_target_get_surface(1); depth = g_509364; break;
-	case 18: target = (D3DSurface *)render_target_get_surface(18); depth = g_509364; break;
+	case 0: target = g_frame_buffer_surfaces[0]; depth = g_frame_buffer_depth_surface; flag = true; break;
+	case 4: target = g_frame_buffer_surfaces[1]; flag = true; break;
+	case 16: case 29: target = (D3DSurface *)g_surface_resource_pairs.pairs[0].surface; break;
+	case 17: target = (D3DSurface *)g_surface_resource_pairs.pairs[1].surface; break;
+	case 3: target = g_frame_buffer_depth_color_surface; depth = g_frame_buffer_depth_surface; flag = true; break;
+	case 1: target = (D3DSurface *)render_target_get_surface(1); depth = g_frame_buffer_depth_surface; break;
+	case 18: target = (D3DSurface *)render_target_get_surface(18); depth = g_frame_buffer_depth_surface; break;
 	case 9:
-		target = g_509384;
+		target = g_shadow_map_color_surface;
 		depth = (D3DSurface *)render_target_get_surface(9);
 		target->Size = depth->Size;
 		target->Data = ((D3DSurface *)render_target_get_surface(9))->Data;
@@ -888,7 +888,7 @@ void surface_select_with_viewport(short index, short element, bool use_depth)
 	case 20: target = (D3DSurface *)render_target_get_surface(20); depth = NULL; break;
 	case 23: depth = NULL; break;
 	case 5: case 6: case 7: case 8: case 15:
-		target = (D3DSurface *)render_target_get_surface(index); depth = g_509364; break;
+		target = (D3DSurface *)render_target_get_surface(index); depth = g_frame_buffer_depth_surface; break;
 	case 33: target = g_509390; depth = g_5093a8; break;
 	case 34: target = g_509394; depth = g_5093a8; break;
 	case 35: target = g_509398; depth = g_5093a8; break;
@@ -902,7 +902,7 @@ void surface_select_with_viewport(short index, short element, bool use_depth)
 	}
 	render_target_bind_surfaces(target, use_depth ? depth : NULL, flag);
 	D3DVIEWPORT8 viewport;
-	if (g_485602 == 2)
+	if (g_frame_storage.mode == 2)
 	{
 		viewport.X = 0; viewport.Y = 0;
 		viewport.Width = 128; viewport.Height = 128;
@@ -912,7 +912,7 @@ void surface_select_with_viewport(short index, short element, bool use_depth)
 		real scale;
 		if (index == render_target_get_screen_copy())
 		{
-			if (g_485607)
+			if (g_frame_storage.scaled)
 			{
 				viewport.X = 0; viewport.Y = 0;
 				viewport.Width = 640; viewport.Height = 480;
@@ -922,15 +922,15 @@ void surface_select_with_viewport(short index, short element, bool use_depth)
 		}
 		else
 		{
-			if (g_485607 && !g_5093fc)
-				scale = g_4670c8 < 0.0625f ? 0.0625f : g_4670c8 > 1.0f ? 1.0f : g_4670c8;
+			if (g_frame_storage.scaled && !g_object_camera_replaces_view)
+				scale = g_render_viewport_scale < 0.0625f ? 0.0625f : g_render_viewport_scale > 1.0f ? 1.0f : g_render_viewport_scale;
 			else
 				scale = 1.0f;
 		}
-		viewport.X = (long)((short)g_48564a * (double)scale);
-		viewport.Y = (long)((short)g_485648 * (double)scale);
-		viewport.Width = (long)(((short)g_48564e - (short)g_48564a) * (double)scale);
-		viewport.Height = (long)(((short)g_48564c - (short)g_485648) * (double)scale);
+		viewport.X = (long)((short)g_frame_storage.left * (double)scale);
+		viewport.Y = (long)((short)g_frame_storage.top * (double)scale);
+		viewport.Width = (long)(((short)g_frame_storage.right - (short)g_frame_storage.left) * (double)scale);
+		viewport.Height = (long)(((short)g_frame_storage.bottom - (short)g_frame_storage.top) * (double)scale);
 	}
 	else
 	{
@@ -953,20 +953,20 @@ void texture_stage_bind_render_target(short stage, short index)
 	struct { long width; long height; } dimensions = { 0, 0 };
 	render_target_get_size(index, &dimensions.width, &dimensions.height);
 	long local_c270bf = stage;
-	g_485af4[local_c270bf] = dimensions.width;
-	g_485b04[local_c270bf] = dimensions.height;
+	g_texture_stage_dimensions.width[local_c270bf] = dimensions.width;
+	g_texture_stage_dimensions.height[local_c270bf] = dimensions.height;
 	switch (index)
 	{
-	case 0: texture = g_509354[(g_485aa0 - 1) % 2]; break;
-	case 4: texture = g_509354[g_485aa0 % 2]; break;
-	case 16: case 29: texture = (D3DBaseTexture *)g_509374; break;
-	case 17: texture = (D3DBaseTexture *)g_50937c; break;
-	case 3: texture = g_509368; break;
-	case 24: texture = g_50936c; break;
+	case 0: texture = g_frame_buffer_textures[(g_render_frame_count - 1) % 2]; break;
+	case 4: texture = g_frame_buffer_textures[g_render_frame_count % 2]; break;
+	case 16: case 29: texture = (D3DBaseTexture *)g_surface_resource_pairs.pairs[0].texture; break;
+	case 17: texture = (D3DBaseTexture *)g_surface_resource_pairs.pairs[1].texture; break;
+	case 3: texture = g_frame_buffer_depth_texture; break;
+	case 24: texture = g_frame_buffer_depth_alternate_texture; break;
 	case 1: texture = (D3DBaseTexture *)render_target_get_texture(1); break;
 	case 18: texture = (D3DBaseTexture *)render_target_get_texture(18); break;
 	case 19: texture = (D3DBaseTexture *)render_target_get_texture(19); break;
-	case 23: texture = g_509354[(g_485aa0 - 1) % 2]; break;
+	case 23: texture = g_frame_buffer_textures[(g_render_frame_count - 1) % 2]; break;
 	case 13: texture = (D3DBaseTexture *)render_target_get_texture(13); break;
 	case 20: texture = (D3DBaseTexture *)render_target_get_texture(20); break;
 	case 33: case 34: case 35: case 36: case 37: case 38: texture = g_50938c; break;
@@ -975,7 +975,7 @@ void texture_stage_bind_render_target(short stage, short index)
 	case 14: break;
 	default: __assume(0);
 	}
-	g_51f3c8[1][local_c270bf] = texture;
+	g_texture_stage_storage.textures[1][local_c270bf] = texture;
 }
 
 struct s_mask_offset
@@ -984,7 +984,7 @@ struct s_mask_offset
 	short y;
 };
 
-s_mask_offset const g_43f188[16] =
+s_mask_offset const g_stipple_pixel_order_table[16] =
 {
 	{0, 0}, {2, 2}, {0, 2}, {2, 0},
 	{1, 1}, {3, 3}, {3, 1}, {1, 3},
@@ -996,11 +996,11 @@ s_mask_offset const g_43f188[16] =
 // @retail 0x1c1b0
 void stipple_patterns_build(void)
 {
-	memset(g_487288, 0, sizeof(g_487288));
+	memset(g_reset_storage.texture_masks, 0, sizeof(g_reset_storage.texture_masks));
 	for (long count = 0; count <= 16; count++)
 	{
 		long x;
-		dword *mask = g_487288[count];
+		dword *mask = g_reset_storage.texture_masks[count];
 		for (x = 0; x < 32; x += 4)
 		{
 			long base = x;
@@ -1008,7 +1008,7 @@ void stipple_patterns_build(void)
 			{
 				for (long i = 0; i < count; i++)
 				{
-					long bit = g_43f188[i].y * 32 + base + g_43f188[i].x;
+					long bit = g_stipple_pixel_order_table[i].y * 32 + base + g_stipple_pixel_order_table[i].x;
 					long word_index = bit / 32;
 					mask[word_index] |= 1 << (bit % 32);
 				}
@@ -1021,15 +1021,15 @@ void stipple_patterns_build(void)
 // @retail 0x1cd30
 bool render_target_bind_surfaces(D3DSurface *target, D3DSurface *depth, bool flag)
 {
-	if (g_51f3f4 != target || g_51f3f8 != depth)
+	if (g_texture_stage_storage.target != target || g_texture_stage_storage.depth != depth)
 	{
-		if (g_51f3f4 && target && target->Common == g_51f3f4->Common && target->Format == g_51f3f4->Format && target->Size == g_51f3f4->Size)
+		if (g_texture_stage_storage.target && target && target->Common == g_texture_stage_storage.target->Common && target->Format == g_texture_stage_storage.target->Format && target->Size == g_texture_stage_storage.target->Size)
 			D3DDevice_SetRenderTargetFast(target, depth, 0);
 		else
 			D3DDevice_SetRenderTarget(target, depth);
-		g_51f3f4 = target;
-		g_51f3f8 = depth;
-		g_51f3fc = flag;
+		g_texture_stage_storage.target = target;
+		g_texture_stage_storage.depth = depth;
+		g_texture_stage_storage.target_flag = flag;
 	}
 	return true;
 }
@@ -1056,7 +1056,7 @@ dword *opacity_mask_for_value(real value)
 		index = 0;
 	else if (index > 16)
 		index = 16;
-	return g_487288[index];
+	return g_reset_storage.texture_masks[index];
 }
 
 struct s_shader_pixel_program_view
@@ -1107,7 +1107,7 @@ PRIVATE inline bool apply_pixel_shader_program(D3DPIXELSHADERDEF const *program)
 // @retail 0x1cf50
 void texture_stages_apply()
 {
-	IDirect3DBaseTexture8 **wanted = g_51f3c8[1];
+	IDirect3DBaseTexture8 **wanted = g_texture_stage_storage.textures[1];
 	for (long stage = 0; stage < 4; wanted++, stage++)
 	{
 		IDirect3DBaseTexture8 **current = wanted - 4;
@@ -1125,8 +1125,8 @@ void texture_stages_apply_all(void)
 {
 	for (long stage = 0; stage < 4; stage++)
 	{
-		D3DDevice_SetTexture(stage, g_51f3c8[1][stage]);
-		g_51f3c8[0][stage] = g_51f3c8[1][stage];
+		D3DDevice_SetTexture(stage, g_texture_stage_storage.textures[1][stage]);
+		g_texture_stage_storage.textures[0][stage] = g_texture_stage_storage.textures[1][stage];
 	}
 }
 
@@ -1151,8 +1151,8 @@ bool network_session_manager_get_active(s_network_session_state_view **out)
 {
 	bool result = false;
 	long mode = 0;
-	if (g_527330.initialized)
-		mode = g_527330.state;
+	if (g_session_lifecycle_state.initialized)
+		mode = g_session_lifecycle_state.state;
 
 	switch (mode)
 	{
@@ -1163,9 +1163,9 @@ bool network_session_manager_get_active(s_network_session_state_view **out)
 	case 5:
 	case 6:
 		result = false;
-		if (g_527330.initialized)
+		if (g_session_lifecycle_state.initialized)
 		{
-			s_network_session_state_view *object = g_527330.session_a;
+			s_network_session_state_view *object = g_session_lifecycle_state.session_a;
 			if (object->field_741c)
 			{
 				if (out)
@@ -1178,9 +1178,9 @@ bool network_session_manager_get_active(s_network_session_state_view **out)
 	case 8:
 	case 9:
 		result = false;
-		if (g_527330.initialized)
+		if (g_session_lifecycle_state.initialized)
 		{
-			s_network_session_state_view *object = g_527330.session_b;
+			s_network_session_state_view *object = g_session_lifecycle_state.session_b;
 			if (object->field_741c)
 			{
 				if (out)
@@ -1220,7 +1220,7 @@ struct s_shader_program
 	real field_10;
 };
 
-extern s_shader_program g_4670ec[1];
+extern s_shader_program g_render_builtin_vertex_shader_table[1];
 
 // Gets the code and the length of a vertex program from a tag or from the built in list.
 // @retail 0x1c2e0
@@ -1229,16 +1229,16 @@ dword const *vertex_shader_get_program(long tag, long index, long *count)
 	dword const *result;
 	if (tag != NONE)
 	{
-		s_shader_entry *entry = &((s_shader_tag *)g_4e3b44[tag & 0xffff].bytes)->entries[index];
+		s_shader_entry *entry = &((s_shader_tag *)g_tag_instances[tag & 0xffff].bytes)->entries[index];
 		result = entry->program;
 		if (count)
 			*count = entry->byte_count >> 4;
 	}
 	else
 	{
-		result = g_4670ec[index].program;
+		result = g_render_builtin_vertex_shader_table[index].program;
 		if (count)
-			*count = g_4670ec[index].byte_count >> 4;
+			*count = g_render_builtin_vertex_shader_table[index].byte_count >> 4;
 	}
 	return result;
 }
@@ -1254,7 +1254,7 @@ inline long vertex_shader_get_variant(long mode, dword index, long tag)
 	case 1: return 1;
 	case 2: return 2;
 	case 3:
-		if (*index_reference + 2 < ((s_shader_tag *)g_4e3b44[tag & 0xffff].bytes)->entry_count)
+		if (*index_reference + 2 < ((s_shader_tag *)g_tag_instances[tag & 0xffff].bytes)->entry_count)
 			return *index_reference + 2;
 	case 0: return 0;
 	default: __assume(0);
@@ -1266,7 +1266,7 @@ inline long vertex_shader_get_variant(long mode, dword index, long tag)
 dword vertex_shader_get_input_mask(long tag, long index)
 {
 	dword result = 0;
-	s_shader_entry *entry = &((s_shader_tag *)g_4e3b44[tag & 0xffff].bytes)->entries[index];
+	s_shader_entry *entry = &((s_shader_tag *)g_tag_instances[tag & 0xffff].bytes)->entries[index];
 	for (dword i = 0; i < entry->input_count; i++)
 		result |= 1 << entry->inputs[i];
 	return result;
@@ -1391,9 +1391,9 @@ inline void vertex_stream_add(s_shader_cache *state, long a, long b, long c, byt
 	state->stream_count++;
 }
 
-byte g_485af1;
+byte g_vertex_compression_constants_set;
 
-extern byte *g_485a80;
+extern byte *g_render_globals_definition;
 
 struct s_shader_slot
 {
@@ -1407,7 +1407,7 @@ dword vertex_shader_select_variant(long mode, dword index, long tag)
 {
 	long const *mode_reference = &mode;
 	long selected = vertex_shader_get_variant(*mode_reference, index, tag);
-	vertex_shader_load((s_shader_cache *)g_51f0f0, tag, selected);
+	vertex_shader_load((s_shader_cache *)g_shader_storage.data, tag, selected);
 	return vertex_shader_get_input_mask(tag, selected);
 }
 
@@ -1415,9 +1415,9 @@ dword vertex_shader_select_variant(long mode, dword index, long tag)
 // @retail 0x1cbe0
 inline dword vertex_shader_select_global_variant(long mode, dword index, long slot_index)
 {
-	s_shader_slot *slot = &(*(s_shader_slot **)(g_485a80 + 0x5c))[slot_index];
+	s_shader_slot *slot = &(*(s_shader_slot **)(g_render_globals_definition + 0x5c))[slot_index];
 	long selected = vertex_shader_get_variant(mode, index, slot->tag);
-	vertex_shader_load((s_shader_cache *)g_51f0f0, slot->tag, selected);
+	vertex_shader_load((s_shader_cache *)g_shader_storage.data, slot->tag, selected);
 	return vertex_shader_get_input_mask(slot->tag, selected);
 }
 
@@ -1425,15 +1425,15 @@ inline dword vertex_shader_select_global_variant(long mode, dword index, long sl
 // @retail 0x1cc30
 dword vertex_shader_select_global(long index)
 {
-	s_shader_slot *slot = &(*(s_shader_slot **)(g_485a80 + 0x5c))[index];
-	vertex_shader_load((s_shader_cache *)g_51f0f0, slot->tag, 0);
+	s_shader_slot *slot = &(*(s_shader_slot **)(g_render_globals_definition + 0x5c))[index];
+	vertex_shader_load((s_shader_cache *)g_shader_storage.data, slot->tag, 0);
 	return vertex_shader_get_input_mask(slot->tag, 0);
 }
 
 PRIVATE inline dword select_shader_slot_default(long index)
 {
-	s_shader_slot *slot = &(*(s_shader_slot **)(g_485a80 + 0x5c))[index];
-	vertex_shader_load((s_shader_cache *)g_51f0f0, slot->tag, 0);
+	s_shader_slot *slot = &(*(s_shader_slot **)(g_render_globals_definition + 0x5c))[index];
+	vertex_shader_load((s_shader_cache *)g_shader_storage.data, slot->tag, 0);
 	return vertex_shader_get_input_mask(slot->tag, 0);
 }
 
@@ -1443,7 +1443,7 @@ void __stdcall vertex_shader_cache_release_block(long index)
 {
 	/* The binding index occupies a stack slot in retail. */
 	long const *reference = &index;
-	s_shader_binding *binding = &((s_shader_cache *)g_51f0f0)->bindings[*reference & 0xffff];
+	s_shader_binding *binding = &((s_shader_cache *)g_shader_storage.data)->bindings[*reference & 0xffff];
 	binding->field_0c = NONE;
 	binding->tag = NONE;
 	binding->index = NONE;
@@ -1451,7 +1451,7 @@ void __stdcall vertex_shader_cache_release_block(long index)
 
 #include "physical_memory.h"
 
-s_physical_object *g_487b08;
+s_physical_object *g_vertex_shader_cache;
 
 PRIVATE bool __stdcall shader_block_busy(long index)
 {
@@ -1462,14 +1462,14 @@ PRIVATE bool __stdcall shader_block_busy(long index)
 // @retail 0x1c810
 void vertex_shader_cache_initialize(void)
 {
-	g_51f3f0 = false;
-	g_51f3f4 = NULL;
-	g_51f3f8 = NULL;
-	g_51f3fc = false;
-	memset(g_51f3c8[0], 0, sizeof(g_51f3c8[0]));
-	memset(g_51f3c8[1], 0, sizeof(g_51f3c8[1]));
-	g_487b08 = physical_memory_new("vertex shader lruv cache", 0x88, 0, 8,
-		vertex_shader_cache_release_block, shader_block_busy, NULL, g_468758);
+	g_texture_stage_storage.unknown28 = false;
+	g_texture_stage_storage.target = NULL;
+	g_texture_stage_storage.depth = NULL;
+	g_texture_stage_storage.target_flag = false;
+	memset(g_texture_stage_storage.textures[0], 0, sizeof(g_texture_stage_storage.textures[0]));
+	memset(g_texture_stage_storage.textures[1], 0, sizeof(g_texture_stage_storage.textures[1]));
+	g_vertex_shader_cache = physical_memory_new("vertex shader lruv cache", 0x88, 0, 8,
+		vertex_shader_cache_release_block, shader_block_busy, NULL, g_memory_virtual_allocator);
 }
 
 
@@ -1523,10 +1523,10 @@ struct s_cache_record_state
 	byte unknown12[2];
 };
 
-s_cache_record_state g_4b6280;
+s_cache_record_state g_transparent_queue;
 
 struct hash_table;
-extern hash_table *g_51f400;
+extern hash_table *g_transparent_plane_table;
 
 struct hash_node;
 hash_node *hash_table_lookup_node(hash_table *table, void *key);
@@ -1547,7 +1547,7 @@ void *transparent_plane_find(short index, bool flag, short part)
 	key.index = index;
 	key.flag = flag;
 	key.part = (word)part;
-	hash_node *node = hash_table_lookup_node(g_51f400, &key);
+	hash_node *node = hash_table_lookup_node(g_transparent_plane_table, &key);
 	if (node && *(byte **)node)
 		return *(byte **)node + 4;
 	return 0;
@@ -1563,13 +1563,13 @@ struct s_cache_hash_view
 // @retail 0x1e310
 void transparent_queue_dispose(void)
 {
-	if (g_4b6280.records)
+	if (g_transparent_queue.records)
 	{
-		if (!VirtualFree(g_4b6280.records, 0, MEM_RELEASE)) GetLastError();
-		if (!VirtualFree(g_4b6280.buffer, 0, MEM_RELEASE)) GetLastError();
+		if (!VirtualFree(g_transparent_queue.records, 0, MEM_RELEASE)) GetLastError();
+		if (!VirtualFree(g_transparent_queue.buffer, 0, MEM_RELEASE)) GetLastError();
 	}
-	((s_cache_hash_view *)g_51f400)->allocator->deallocate(g_51f400);
-	g_51f400 = 0;
+	((s_cache_hash_view *)g_transparent_plane_table)->allocator->deallocate(g_transparent_plane_table);
+	g_transparent_plane_table = 0;
 }
 
 // Takes the next free item of the transparent queue, or null when all 1024 are used.
@@ -1577,15 +1577,15 @@ void transparent_queue_dispose(void)
 s_cache_record *transparent_queue_new_item(void)
 {
 	s_cache_record *result = 0;
-	if (g_4b6280.count < 1024)
+	if (g_transparent_queue.count < 1024)
 	{
-		result = &g_4b6280.records[g_4b6280.count];
+		result = &g_transparent_queue.records[g_transparent_queue.count];
 		result->count = 0;
-		g_4b6280.count++;
+		g_transparent_queue.count++;
 		result->active = 0;
 	}
-	else if (g_4b6280.available)
-		g_4b6280.available = false;
+	else if (g_transparent_queue.available)
+		g_transparent_queue.available = false;
 	return result;
 }
 
@@ -1594,15 +1594,15 @@ s_cache_record *transparent_queue_new_item(void)
 static __forceinline s_cache_record *cache_record_new(void)
 {
 	s_cache_record *result = 0;
-	if (g_4b6280.count < 1024)
+	if (g_transparent_queue.count < 1024)
 	{
-		result = &g_4b6280.records[g_4b6280.count];
+		result = &g_transparent_queue.records[g_transparent_queue.count];
 		memset(&result->count, 0, sizeof(result->count));
-		g_4b6280.count++;
+		g_transparent_queue.count++;
 		result->active = 0;
 	}
-	else if (g_4b6280.available)
-		g_4b6280.available = false;
+	else if (g_transparent_queue.available)
+		g_transparent_queue.available = false;
 	return result;
 }
 
@@ -1610,15 +1610,15 @@ static __forceinline s_cache_record *cache_record_new(void)
 static __forceinline s_cache_record *cache_record_take(void)
 {
 	s_cache_record *result = 0;
-	if (g_4b6280.count < 1024)
+	if (g_transparent_queue.count < 1024)
 	{
-		result = &g_4b6280.records[g_4b6280.count];
+		result = &g_transparent_queue.records[g_transparent_queue.count];
 		result->count = 0;
-		g_4b6280.count++;
+		g_transparent_queue.count++;
 		result->active = 0;
 	}
-	else if (g_4b6280.available)
-		g_4b6280.available = false;
+	else if (g_transparent_queue.available)
+		g_transparent_queue.available = false;
 	return result;
 }
 
@@ -1667,14 +1667,14 @@ void vertex_compression_set_constants(real const *bounds, long flags)
 			constants[11] = render_bounds_midpoint(bounds + 8);
 		}
 	}
-	if (active || g_485af1)
+	if (active || g_vertex_compression_constants_set)
 	{
 		D3DDevice_SetVertexShaderConstantFast(74, constants, 3);
-		g_485af1 = active;
+		g_vertex_compression_constants_set = active;
 	}
 }
 
-extern byte const g_43f408[63][21] =
+extern byte const g_vertex_stream_descriptor_table[63][21] =
 {
 	{ 0x00, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 },
 	{ 0x01, 0x00, 0x02, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 },
@@ -1741,7 +1741,7 @@ extern byte const g_43f408[63][21] =
 	{ 0x3e, 0x00, 0x03, 0x03, 0x01, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 },
 };
 
-s_render_mode_pass const g_43fa1c[25] =
+s_render_mode_pass const g_render_mode_pass_table[25] =
 {
     { -1, 0, 0, 0.0f, 0, -1, 0, 0, -1, 1 },
     { 1, 1, 0, 0.0f, 0, 2, 1, 0, 0, 2 },
@@ -1770,7 +1770,7 @@ s_render_mode_pass const g_43fa1c[25] =
     { -1, 0, 0, 0.0f, 0, 26, 0, 0, 0, 0x38d1b717 },
 };
 
-extern dword const g_43f2b0[85] =
+extern dword const g_vertex_shader_builtin_code[85] =
 {
 	0x00152078, 0x00000000, 0x0056e000, 0x7c2a1000, 0x2ca00000,
 	0x00000000, 0x0056e0aa, 0x7c021000, 0x23a00000, 0x00000000,
@@ -1791,9 +1791,9 @@ extern dword const g_43f2b0[85] =
 	0x20a0c858, 0x00000000, 0x0081601a, 0xc5fe286a, 0xf0b0e801,
 };
 
-s_shader_program g_4670ec[1] =
+s_shader_program g_render_builtin_vertex_shader_table[1] =
 {
-	{ g_43f2b0, NONE, 0x154, NONE, 1.0f }
+	{ g_vertex_shader_builtin_code, NONE, 0x154, NONE, 1.0f }
 };
 
 
@@ -1811,14 +1811,14 @@ struct s_stream_description
 // @retail 0x1cda0
 void vertex_stream_add_buffer(s_stream_description const *stream)
 {
-    vertex_stream_add((s_shader_cache *)g_51f0f0, stream->buffer, stream->stride,
-        stream->offset, g_43f408[stream->format]);
+    vertex_stream_add((s_shader_cache *)g_shader_storage.data, stream->buffer, stream->stride,
+        stream->offset, g_vertex_stream_descriptor_table[stream->format]);
 }
 
-extern short g_485ac0;
-extern byte g_485ac2;
-byte g_485ac3, g_485ac4, g_485ac5;
-bool g_485ac6;
+extern short g_video_refresh_rate;
+extern byte g_video_widescreen_enabled;
+byte g_video_letterbox_enabled, g_video_standard_is_pal, g_video_480p_enabled;
+bool g_video_progressive_enabled;
 
 // Reads the console's video standard, refresh rate, wide screen and progressive settings.
 // @retail 0x123b0
@@ -1827,15 +1827,15 @@ void video_settings_read(void)
     dword standard = XGetVideoStandard();
     dword flags = XGetVideoFlags();
     if (standard == 3)
-        g_485ac0 = (byte)flags & 0x40 ? 60 : 50;
+        g_video_refresh_rate = (byte)flags & 0x40 ? 60 : 50;
     byte low = (byte)(flags & 1);
     byte wide = (byte)((flags >> 4) & 1);
     flags &= 8;
-    g_485ac2 = low;
-    g_485ac3 = wide;
-    g_485ac6 = (long)flags != 0;
-    g_485ac5 = flags ? 1 : 0;
-    g_485ac4 = standard == 3;
+    g_video_widescreen_enabled = low;
+    g_video_letterbox_enabled = wide;
+    g_video_progressive_enabled = (long)flags != 0;
+    g_video_480p_enabled = flags ? 1 : 0;
+    g_video_standard_is_pal = standard == 3;
 }
 
 long g_467004 = NONE;
@@ -1845,14 +1845,14 @@ long g_467004 = NONE;
 void render_device_unbind_resources(void)
 {
     g_467004 = NONE;
-    memset(g_51f3c8[1], 0, sizeof(g_51f3c8[1]));
+    memset(g_texture_stage_storage.textures[1], 0, sizeof(g_texture_stage_storage.textures[1]));
     texture_stages_apply();
     D3DDevice_SetIndices(0, 0);
     D3DDevice_SetPixelShader(0);
 }
 
 #include "timed_effect.h"
-extern long g_4858b8;
+extern long g_render_main_target_index;
 s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *result);
 bool render_target_create_temporary(long index, long width, long height);
 bool render_target_is_available(long index);
@@ -1870,9 +1870,9 @@ void saved_screen_fade_draw(void)
     {
         if (state->unknowna0)
         {
-            if ((g_4b4b58[18].data || render_target_create_temporary(18, 640, 480)) && render_target_is_available(18))
+            if ((g_render_targets[18].data || render_target_create_temporary(18, 640, 480)) && render_target_is_available(18))
             {
-                render_target_copy(g_4858b8, 18);
+                render_target_copy(g_render_main_target_index, 18);
                 timed_effect_finish_screen_capture();
             }
             else
@@ -1900,7 +1900,7 @@ void render_target_clear_full_screen(void)
     D3DDevice_SetViewport(&saved);
 }
 
-long g_4858b8;
+long g_render_main_target_index;
 
 // Clears depth, stencil and the chosen color channels of the current target.
 // @retail 0x14b60
@@ -1909,7 +1909,7 @@ void __stdcall render_target_clear(dword flags, dword color, real depth, byte st
     dword clear_flags = (flags & 1 ? 0xf0 : 0) | ((flags & 0x1e) << 3) | ((flags >> 5) & 3);
     if (clear_flags)
     {
-        if (g_485607 && !g_4858b8)
+        if (g_frame_storage.scaled && !g_render_main_target_index)
             render_target_clear_full_screen();
         D3DDevice_Clear(0, NULL, clear_flags, color, depth, stencil);
     }
@@ -1946,29 +1946,29 @@ void bitmap_format_from_surface_format(long format, bool alternate, long *result
 	case 11: *result = alternate ? 17 : 18; break;
 	}
 }
-real g_485adc, g_485ae0;
+real g_render_near_depth, g_render_far_depth;
 
-extern byte *g_50934c;
+extern byte *g_bloom_settings;
 
 // Gets the two current settings of the bloom, faded between their start and end values.
 // @retail 0x137a0
 void __stdcall bloom_get_current_settings(real *first, real *second)
 {
-    real now = (real)g_4858a0;
+    real now = (real)g_frame_parameters.time;
     real *times;
     real *a;
     real *b;
-    if (*g_50934c)
+    if (*g_bloom_settings)
     {
-        times = (real *)(g_50934c + 0x1c);
-        a = (real *)(g_50934c + 0x24);
-        b = (real *)(g_50934c + 0x2c);
+        times = (real *)(g_bloom_settings + 0x1c);
+        a = (real *)(g_bloom_settings + 0x24);
+        b = (real *)(g_bloom_settings + 0x2c);
     }
     else
     {
-        times = (real *)(g_50934c + 4);
-        a = (real *)(g_50934c + 0xc);
-        b = (real *)(g_50934c + 0x14);
+        times = (real *)(g_bloom_settings + 4);
+        a = (real *)(g_bloom_settings + 0xc);
+        b = (real *)(g_bloom_settings + 0x14);
     }
     real x, y;
     if (now <= times[0])
@@ -1996,8 +1996,8 @@ void __stdcall bloom_get_current_settings(real *first, real *second)
 void __stdcall render_depth_planes_apply(real x, real y)
 {
     struct { real near_value; real far_value; } planes;
-    planes.near_value = g_485adc;
-    planes.far_value = g_485ae0;
+    planes.near_value = g_render_near_depth;
+    planes.far_value = g_render_far_depth;
     x = planes.near_value;
     y = planes.far_value;
     real const *near_plane = &x;
@@ -2005,43 +2005,42 @@ void __stdcall render_depth_planes_apply(real x, real y)
     D3DDevice_SetDepthClipPlanes(*near_plane, *far_plane, D3DSDCP_SET_VERTEXPROGRAM_PLANES);
 }
 
-#define g_4b6290 (g_4b6280.unknown10)
 
 
 // Ends a depth layer of the scene: goes back to the main target and the whole depth range.
 // @retail 0x13630
 bool scene_restore_main_target(void)
 {
-    g_4b6290 = false;
-    if (g_4850c8)
+    g_transparent_queue.unknown10 = false;
+    if (g_render_current_depth_layer.mode)
     {
-        g_485adc = 0.0f;
-        g_4858b8 = 0;
-        g_485ae0 = 16777215.0f;
+        g_render_near_depth = 0.0f;
+        g_render_main_target_index = 0;
+        g_render_far_depth = 16777215.0f;
         surface_select_with_viewport(0, 0, true);
         render_depth_planes_apply(0.0f, 0.0f);
     }
     return true;
 }
 
-byte g_4858bc;
+byte g_light_pass_active;
 #if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
-dword g_4b843c;
+dword g_render_state_stencil_enabled;
 #endif
 
 // Ends the drawing of a light or shadow: stencil and scissors off, main target and depth range back.
 // @retail 0x4a780
 void light_pass_end(void)
 {
-    g_4858bc = false;
-    g_4b843c = 0;
+    g_light_pass_active = false;
+    g_render_state_stencil_enabled = 0;
     D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 0);
     D3DDevice_SetScissors(0, FALSE, 0);
     render_depth_planes_apply(0.0f, 0.0f);
-    surface_select_with_viewport((short)g_4858b8, 0, true);
+    surface_select_with_viewport((short)g_render_main_target_index, 0, true);
 }
 
-byte g_4670bc = true;
+byte g_render_shader_state_dirty = true;
 struct s_render_reset_state;
 void shader_state_reset(s_render_reset_state *state);
 
@@ -2049,8 +2048,8 @@ void shader_state_reset(s_render_reset_state *state);
 // @retail 0x1bbd0
 void shader_state_invalidate(void)
 {
-    g_4670bc = true;
-    shader_state_reset((s_render_reset_state *)g_485b48);
+    g_render_shader_state_dirty = true;
+    shader_state_reset((s_render_reset_state *)g_reset_storage.data);
 }
 
 typedef void (__stdcall *t_render_pair_callback)(long, long);
@@ -2065,13 +2064,13 @@ struct s_render_pair_request
 // @retail 0x48e40
 void __stdcall transparent_item_run_object_callback(s_render_pair_request const *request)
 {
-    g_4670bc = true;
-    shader_state_reset((s_render_reset_state *)g_485b48);
+    g_render_shader_state_dirty = true;
+    shader_state_reset((s_render_reset_state *)g_reset_storage.data);
     request->callback(request->first, request->second);
 }
 
 
-byte g_55e6c8;
+byte g_transparent_queue_overflowed;
 
 // Queues a callback with two values, such as an object and a datum, sorted by depth.
 // @retail 0x47870
@@ -2082,11 +2081,11 @@ void transparent_queue_add_object_callback(long first, long second, point3f cons
         s_cache_record *record = transparent_queue_new_item();
         if (record)
         {
-            real x = position->x - g_485618.position.x;
-            real y = position->y - g_485618.position.y;
-            real z = position->z - g_485618.position.z;
+            real x = position->x - g_frame_storage.camera.position.x;
+            real y = position->y - g_frame_storage.camera.position.y;
+            real z = position->z - g_frame_storage.camera.position.z;
             record->count = 3;
-            *(real *)record->unknown04 = 0.0f - (g_485618.forward.k * z + g_485618.forward.j * y + g_485618.forward.i * x);
+            *(real *)record->unknown04 = 0.0f - (g_frame_storage.camera.forward.k * z + g_frame_storage.camera.forward.j * y + g_frame_storage.camera.forward.i * x);
             *(void (__stdcall **)(s_render_pair_request const *))((byte *)record + 0x20) = transparent_item_run_object_callback;
             *(point3f *)((byte *)record + 0x64) = *position;
             s_render_pair_request *request = (s_render_pair_request *)((byte *)record + 0x24);
@@ -2094,8 +2093,8 @@ void transparent_queue_add_object_callback(long first, long second, point3f cons
             request->second = second;
             request->callback = callback;
         }
-        else if (!g_55e6c8)
-            g_55e6c8 = true;
+        else if (!g_transparent_queue_overflowed)
+            g_transparent_queue_overflowed = true;
     }
 }
 
@@ -2155,15 +2154,15 @@ void shader_state_apply_vertex_constants(s_shader_constant_state *state)
     }
 }
 
-extern s_record_pool *g_509434;
+extern s_record_pool *g_object_lighting_cache_pool;
 #include "target_cache_storage.h"
 
 // Creates the pool of cached object render states.
 // @retail 0x3d270
 void object_render_state_pool_create(void)
 {
-	g_509434 = data_new_inlined("cached object render states", 256, 256, 0, g_510c2c);
-	g_4c1bd0 = NONE;
+	g_object_lighting_cache_pool = data_new_inlined("cached object render states", 256, 256, 0, g_game_state_allocator);
+	g_target_cache_storage.object_index = NONE;
 }
 
 typedef dword (__stdcall *t_cache_hash)(void const *);
@@ -2178,18 +2177,18 @@ bool transparent_queue_initialize(void)
     bool result = true;
     void *buffer = VirtualAlloc(0, 0x1c000, 0x101000, PAGE_READWRITE);
     if (!buffer) GetLastError();
-    g_4b6280.records = (s_cache_record *)buffer;
+    g_transparent_queue.records = (s_cache_record *)buffer;
     buffer = VirtualAlloc(0, 0x800, 0x101000, PAGE_READWRITE);
     if (!buffer) GetLastError();
-    g_4b6280.buffer = buffer;
-    g_4b6280.available = true;
-    if (!g_4b6280.records)
+    g_transparent_queue.buffer = buffer;
+    g_transparent_queue.available = true;
+    if (!g_transparent_queue.records)
         result = false;
-    g_4b6280.count = 0;
-    g_4b6280.unknown04 = 0;
-    g_4b6280.unknown10 = 0;
-    g_51f400 = fixed_hash_table_allocate("transparent planes", 16, 4096,
-        (t_cache_hash)transparent_plane_key_hash, (t_cache_compare)transparent_plane_key_equal, 2048, g_468758);
+    g_transparent_queue.count = 0;
+    g_transparent_queue.unknown04 = 0;
+    g_transparent_queue.unknown10 = 0;
+    g_transparent_plane_table = fixed_hash_table_allocate("transparent planes", 16, 4096,
+        (t_cache_hash)transparent_plane_key_hash, (t_cache_compare)transparent_plane_key_equal, 2048, g_memory_virtual_allocator);
     return result;
 }
 
@@ -2206,13 +2205,13 @@ struct s_cache_source_entries
 // @retail 0x1e1c0
 void transparent_planes_load(void)
 {
-    s_cache_source_entries *source = (s_cache_source_entries *)g_4e0348;
-    if (g_51f400)
+    s_cache_source_entries *source = (s_cache_source_entries *)g_loaded_level_section;
+    if (g_transparent_plane_table)
     {
         for (long i = 0; i < source->count; ++i)
         {
             s_cache_lookup_key *key = &source->entries[i];
-            hash_table_insert_copy(g_51f400, key, key->unknown04);
+            hash_table_insert_copy(g_transparent_plane_table, key, key->unknown04);
         }
     }
 }
@@ -2236,8 +2235,8 @@ struct s_shader_transform_table
     s_shader_transform_row transforms[1][3];
 };
 
-s_shader_transform_table *g_485a5c;
-extern byte g_485af0;
+s_shader_transform_table *g_render_model_transform_table;
+extern byte g_effect_sprite_constants_stale;
 
 // Uploads the node transforms of one entry of the current transform table, or an identity.
 // @retail 0x151e0
@@ -2245,11 +2244,11 @@ void vertex_constants_set_current_nodes(long index)
 {
     if (index != NONE)
     {
-        s_shader_transform_table *data = g_485a5c;
+        s_shader_transform_table *data = g_render_model_transform_table;
         s_shader_transform_row *transform = data->transforms[data->entries[index].first];
         long count = data->entries[index].count * 3;
         D3DDevice_SetVertexShaderConstantFast(-46, transform, count);
-        g_485af0 = true;
+        g_effect_sprite_constants_stale = true;
     }
     else
     {
@@ -2286,9 +2285,9 @@ struct s_transparent_draw_item
 };
 
 #if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
-extern dword g_4b8348;
+extern dword g_render_state_stipple_enabled;
 #endif
-extern real g_4b8494;
+extern real g_stipple_opacity;
 void sorted_records_draw_begin(void);
 #include "array_sort.h"
 
@@ -2320,8 +2319,8 @@ bool __stdcall transparent_items_compare(word first, word second, void const *co
 			point += b->position.y * a->plane.j;
 			point += b->position.x * a->plane.i;
 			plane3f const *camera_plane = &a->plane;
-			real camera = camera_plane->k * g_4b9da0.z + camera_plane->j * g_4b9da0.y;
-			camera = camera + camera_plane->i * g_4b9da0.x;
+			real camera = camera_plane->k * g_render_view_storage.camera.position.z + camera_plane->j * g_render_view_storage.camera.position.y;
+			camera = camera + camera_plane->i * g_render_view_storage.camera.position.x;
 			long camera_side = a->plane.d > camera ? 1 : 0;
 			long point_side = a->plane.d > point ? 1 : 0;
 			comparison = camera_side != point_side ? 1 : -1;
@@ -2332,8 +2331,8 @@ bool __stdcall transparent_items_compare(word first, word second, void const *co
 			point += a->position.y * b->plane.j;
 			point += a->position.x * b->plane.i;
 			plane3f const *camera_plane = &b->plane;
-			real camera = camera_plane->k * g_4b9da0.z + camera_plane->j * g_4b9da0.y;
-			camera = camera + camera_plane->i * g_4b9da0.x;
+			real camera = camera_plane->k * g_render_view_storage.camera.position.z + camera_plane->j * g_render_view_storage.camera.position.y;
+			camera = camera + camera_plane->i * g_render_view_storage.camera.position.x;
 			long camera_side = b->plane.d > camera ? 1 : 0;
 			long point_side = b->plane.d > point ? 1 : 0;
 			comparison = camera_side == point_side ? 1 : -1;
@@ -2355,40 +2354,40 @@ bool __stdcall transparent_items_compare(word first, word second, void const *co
 void transparent_queue_draw(void)
 {
 	sorted_records_draw_begin();
-	long first = g_4b6280.unknown04;
-	word *indices = (word *)g_4b6280.buffer;
-	for (long i = first; i < g_4b6280.count; ++i)
+	long first = g_transparent_queue.unknown04;
+	word *indices = (word *)g_transparent_queue.buffer;
+	for (long i = first; i < g_transparent_queue.count; ++i)
 		indices[i - first] = (word)i;
 	{
 		c_array_sorter sorter;
-		sorter.sort_2byte(indices, g_4b6280.count - first, transparent_items_compare, g_4b6280.records);
+		sorter.sort_2byte(indices, g_transparent_queue.count - first, transparent_items_compare, g_transparent_queue.records);
 	}
-	for (long i = 0; i < g_4b6280.count - (long)g_4b6280.unknown04; ++i)
+	for (long i = 0; i < g_transparent_queue.count - (long)g_transparent_queue.unknown04; ++i)
 	{
-		s_transparent_draw_item *record = (s_transparent_draw_item *)&g_4b6280.records[((word *)g_4b6280.buffer)[i]];
+		s_transparent_draw_item *record = (s_transparent_draw_item *)&g_transparent_queue.records[((word *)g_transparent_queue.buffer)[i]];
 		if (record->callback)
 			record->callback(record->payload);
 	}
 	device_state_write_cached(D3DRS_STIPPLEENABLE, 0);
-	if (!(fabs(*(real const *)&g_4b8494 - 1.0f) < 0.0001f))
+	if (!(fabs(*(real const *)&g_stipple_opacity - 1.0f) < 0.0001f))
 	{
 		long index = real_to_long(1.0f * 16.0f);
 		if (index < 0)
 			index = 0;
 		else if (index > 16)
 			index = 16;
-		D3DDevice_SetStipple(g_487288[index]);
-		g_4b8494 = 1.0f;
+		D3DDevice_SetStipple(g_reset_storage.texture_masks[index]);
+		g_stipple_opacity = 1.0f;
 	}
 }
 
 PRIVATE inline void apply_stipple_opacity(real opacity)
 {
 	opacity = clamp_callback(opacity, 0.0f, 1.0f);
-	if (!(fabs(g_4b8494 - opacity) < 0.0001f))
+	if (!(fabs(g_stipple_opacity - opacity) < 0.0001f))
 	{
 		D3DDevice_SetStipple(opacity_mask_for_value(opacity));
-		g_4b8494 = opacity;
+		g_stipple_opacity = opacity;
 	}
 }
 
@@ -2403,17 +2402,17 @@ bool transparent_queue_add_callback(long size, point3f const *position, t_1e4e0_
 	if (record)
 	{
 		vector3f delta;
-		delta.i = position->x - g_485618.position.x;
-		delta.j = position->y - g_485618.position.y;
-		delta.k = position->z - g_485618.position.z;
+		delta.i = position->x - g_frame_storage.camera.position.x;
+		delta.j = position->y - g_frame_storage.camera.position.y;
+		delta.k = position->z - g_frame_storage.camera.position.z;
 		if (size)
 			memcpy(record->payload, data, size);
 		record->type = 3;
 		record->flags = 0;
 		record->callback = callback;
-		real depth = g_485618.forward.k * delta.k;
-		depth += g_485618.forward.j * delta.j;
-		depth += g_485618.forward.i * delta.i;
+		real depth = g_frame_storage.camera.forward.k * delta.k;
+		depth += g_frame_storage.camera.forward.j * delta.j;
+		depth += g_frame_storage.camera.forward.i * delta.i;
 		record->depth = 0.0f - depth;
 		record->position = *position;
 		result = true;
@@ -2448,10 +2447,10 @@ bool transparent_queue_add_geometry(long size, long a, long b, long c,
 		record->flags = 0;
 		record->callback = transparent_item_draw_geometry;
 		vector3f delta;
-		delta.i = position->x - g_485618.position.x;
-		delta.j = position->y - g_485618.position.y;
-		delta.k = position->z - g_485618.position.z;
-		real depth = (real)(g_485618.forward.k * delta.k) + (real)(g_485618.forward.j * delta.j) + (real)(g_485618.forward.i * delta.i);
+		delta.i = position->x - g_frame_storage.camera.position.x;
+		delta.j = position->y - g_frame_storage.camera.position.y;
+		delta.k = position->z - g_frame_storage.camera.position.z;
+		real depth = (real)(g_frame_storage.camera.forward.k * delta.k) + (real)(g_frame_storage.camera.forward.j * delta.j) + (real)(g_frame_storage.camera.forward.i * delta.i);
 		record->depth = 0.0f - depth;
 		record->position = *position;
 		result = true;
@@ -2459,8 +2458,8 @@ bool transparent_queue_add_geometry(long size, long a, long b, long c,
 	return result;
 }
 
-__declspec(align(8)) DWORD const g_43fdc0[5] = {1, 2, 5, 8, 6};
-bool g_47fe85 = true;
+__declspec(align(8)) DWORD const g_push_buffer_primitive_code_table[5] = {1, 2, 5, 8, 6};
+bool g_render_push_buffer_warn_once = true;
 typedef void (__stdcall *t_4b220_fill)(void *, long, void *);
 
 // Draws an immediate-mode primitive into the D3D push buffer.
@@ -2483,7 +2482,7 @@ long push_buffer_draw_vertices(long count, long mode, long primitive, long strid
 			texture_stages_apply();
 			DWORD *push = D3DDevice_BeginPush(requested);
 			*push++ = D3DPUSH_ENCODE(D3DPUSH_SET_BEGIN_END, 1);
-			*push++ = g_43fdc0[primitive];
+			*push++ = g_push_buffer_primitive_code_table[primitive];
 			*push++ = D3DPUSH_ENCODE(D3DPUSH_INLINE_ARRAY | D3DPUSH_NOINCREMENT_FLAG, words);
 			fill(push, count * stride, context);
 			push += words;
@@ -2491,8 +2490,8 @@ long push_buffer_draw_vertices(long count, long mode, long primitive, long strid
 			*push++ = 0;
 			D3DDevice_EndPush(push);
 		}
-		else if (g_47fe85)
-			g_47fe85 = false;
+		else if (g_render_push_buffer_warn_once)
+			g_render_push_buffer_warn_once = false;
 	}
 	return result;
 }
@@ -2509,7 +2508,7 @@ void vertex_constants_set_nodes(long handle, long index)
         s_shader_transform_row *transform = data->transforms[data->entries[index].first];
         long count = data->entries[index].count * 3;
         D3DDevice_SetVertexShaderConstantFast(-46, transform, count);
-        g_485af0 = true;
+        g_effect_sprite_constants_stale = true;
     }
     else
     {
@@ -2611,13 +2610,13 @@ void visible_entry_set_transform(s_render_transform_record const *record)
 void fog_set_vertex_constants(bool enabled)
 {
     real constants[4];
-    constants[3] = 1.0f / (0.0001f > g_4b9fa4 ? 0.0001f : g_4b9fa4);
-    real value = g_4b9ff8 * constants[3];
+    constants[3] = 1.0f / (0.0001f > g_render_view_storage.view_context.field_d0 ? 0.0001f : g_render_view_storage.view_context.field_d0);
+    real value = g_render_view_storage.view_context.field_124 * constants[3];
     value = 0.0f - value;
     constants[0] = value < 0.0f ? 0.0f : value > 1.0f ? 1.0f : value;
     constants[1] = 0.0f;
-    constants[2] = g_4b9f18;
-    constants[3] = enabled ? g_4b9f9c : 0.0f;
+    constants[2] = g_render_view_storage.view_context.field_44;
+    constants[3] = enabled ? g_render_view_storage.view_context.field_c8 : 0.0f;
     D3DDevice_SetVertexShaderConstant(-81, constants, 1);
 }
 
@@ -2625,7 +2624,7 @@ void fog_set_vertex_constants(bool enabled)
 // @retail 0x1cd90
 void vertex_shader_apply_current(void)
 {
-	vertex_shader_apply(g_51f0f0);
+	vertex_shader_apply(g_shader_storage.data);
 }
 
 // Sets the vertex format for vertices that are sent one by one, and applies it.
@@ -2639,8 +2638,8 @@ void vertex_format_select_immediate(long format)
 // @retail 0x1cc60
 void vertex_shader_select_built_in(long index)
 {
-	vertex_shader_load((s_shader_cache *)g_51f0f0, NONE, index);
-	select_immediate_descriptor(g_4670ec[index].field_0c);
+	vertex_shader_load((s_shader_cache *)g_shader_storage.data, NONE, index);
+	select_immediate_descriptor(g_render_builtin_vertex_shader_table[index].field_0c);
 }
 
 // Draws the transparent queue and drops the items that were drawn.
@@ -2648,7 +2647,7 @@ void vertex_shader_select_built_in(long index)
 bool transparent_queue_draw_and_empty(void)
 {
 	transparent_queue_draw();
-	g_4b6280.count = g_4b6280.unknown04;
+	g_transparent_queue.count = g_transparent_queue.unknown04;
 	return true;
 }
 
@@ -2669,13 +2668,13 @@ struct s_queued_material_payload
 // @retail 0x35b00
 void __stdcall transparent_item_draw_geometry(void *payload)
 {
-	g_4670bc = true;
-	shader_state_reset((s_render_reset_state *)g_485b48);
+	g_render_shader_state_dirty = true;
+	shader_state_reset((s_render_reset_state *)g_reset_storage.data);
 	s_queued_material_payload *request = (s_queued_material_payload *)payload;
 	if (request->begin)
 		request->begin(request->data);
 	select_immediate_descriptor(request->format);
-	vertex_shader_apply(g_51f0f0);
+	vertex_shader_apply(g_shader_storage.data);
 	texture_stages_apply();
 	push_buffer_draw_vertices(request->count, 0, request->primitive, request->stride, request->fill, request->data);
 	if (request->end)
@@ -2715,14 +2714,14 @@ void __stdcall liquid_draw(void *payload);
 PRIVATE inline s_cache_record *cache_record_push(void)
 {
     s_cache_record *result = 0;
-    if (g_4b6280.count < 1024)
+    if (g_transparent_queue.count < 1024)
     {
-        result = &g_4b6280.records[g_4b6280.count++];
+        result = &g_transparent_queue.records[g_transparent_queue.count++];
         result->count = 0;
         result->active = 0;
     }
-    else if (g_4b6280.available)
-        g_4b6280.available = false;
+    else if (g_transparent_queue.available)
+        g_transparent_queue.available = false;
     return result;
 }
 
@@ -2739,13 +2738,13 @@ PRIVATE inline void depth_group_get(s_transparent_depth_group const *group, real
 // @retail 0x42760
 void transparent_queue_add_single_groups(long flags)
 {
-    long count = g_4c19ac;
+    long count = g_depth_groups_storage.count;
     long i = 0;
     if (count > 0)
     {
         do
         {
-            s_transparent_depth_group const *entry = &g_4c152c[i];
+            s_transparent_depth_group const *entry = &g_depth_groups_storage.entries[i];
             if (entry->type == 3)
             {
                 s_transparent_draw_item *record = (s_transparent_draw_item *)cache_record_push();
@@ -2793,15 +2792,15 @@ void light_beam_queue_draw(long a, long b, point3f const *position,
         payload->width = width;
         payload->third = *third;
         vector3f delta;
-        delta.i = position->x - g_4b9da0.x;
-        delta.j = position->y - g_4b9da0.y;
-        delta.k = position->z - g_4b9da0.z;
+        delta.i = position->x - g_render_view_storage.camera.position.x;
+        delta.j = position->y - g_render_view_storage.camera.position.y;
+        delta.k = position->z - g_render_view_storage.camera.position.z;
         record->type = 3;
         record->flags = 0;
         record->callback = light_beam_draw;
-        real depth = g_4b9dac.k * delta.k;
-        depth += g_4b9dac.j * delta.j;
-        depth += g_4b9dac.i * delta.i;
+        real depth = g_render_view_storage.camera.forward.k * delta.k;
+        depth += g_render_view_storage.camera.forward.j * delta.j;
+        depth += g_render_view_storage.camera.forward.i * delta.i;
         record->depth = 0.0f - depth;
         record->position = *position;
     }
@@ -2843,15 +2842,15 @@ void liquid_queue_draw(byte type, long a, long b, long c, point3f const *positio
             clamped = value > 255 ? 255 : value;
         payload->opacity = (byte)clamped;
         vector3f delta;
-        delta.i = position->x - g_4b9da0.x;
-        delta.j = position->y - g_4b9da0.y;
-        delta.k = position->z - g_4b9da0.z;
+        delta.i = position->x - g_render_view_storage.camera.position.x;
+        delta.j = position->y - g_render_view_storage.camera.position.y;
+        delta.k = position->z - g_render_view_storage.camera.position.z;
         record->type = 3;
         record->flags = 0;
         record->callback = liquid_draw;
-        real depth = g_4b9dac.k * delta.k;
-        depth += g_4b9dac.j * delta.j;
-        depth += g_4b9dac.i * delta.i;
+        real depth = g_render_view_storage.camera.forward.k * delta.k;
+        depth += g_render_view_storage.camera.forward.j * delta.j;
+        depth += g_render_view_storage.camera.forward.i * delta.i;
         record->depth = 0.0f - depth;
         record->position = *position;
     }
@@ -2891,31 +2890,31 @@ bool vertex_streams_set_for_geometry(byte const *definition, dword mask,
       for (short i = 0; i < *(long const *)(definition + 0x38); ++i)
       {
         s_stream_description const *stream = (s_stream_description const *)(*(byte *const *)(definition + 0x3c) + i * 32);
-        mask &= ~stream_register_mask(g_43f408[stream->format]);
-        vertex_stream_add((s_shader_cache *)g_51f0f0, stream->buffer, stream->stride, stream->offset, g_43f408[stream->format]);
+        mask &= ~stream_register_mask(g_vertex_stream_descriptor_table[stream->format]);
+        vertex_stream_add((s_shader_cache *)g_shader_storage.data, stream->buffer, stream->stride, stream->offset, g_vertex_stream_descriptor_table[stream->format]);
         ++count;
       }
     }
     if (first)
     {
-        vertex_stream_add((s_shader_cache *)g_51f0f0, first->buffer, first->stride, first->offset, g_43f408[first->format]);
-        mask &= ~stream_register_mask(g_43f408[first->format]);
+        vertex_stream_add((s_shader_cache *)g_shader_storage.data, first->buffer, first->stride, first->offset, g_vertex_stream_descriptor_table[first->format]);
+        mask &= ~stream_register_mask(g_vertex_stream_descriptor_table[first->format]);
         ++count;
     }
     if (second)
     {
-        vertex_stream_add((s_shader_cache *)g_51f0f0, second->buffer, second->stride, second->offset, g_43f408[48]);
-        mask &= ~stream_register_mask(g_43f408[48]);
+        vertex_stream_add((s_shader_cache *)g_shader_storage.data, second->buffer, second->stride, second->offset, g_vertex_stream_descriptor_table[48]);
+        mask &= ~stream_register_mask(g_vertex_stream_descriptor_table[48]);
         ++count;
     }
     if (third)
     {
-        vertex_stream_add((s_shader_cache *)g_51f0f0, third->buffer, third->stride, third->offset, g_43f408[third->format]);
-        mask &= ~stream_register_mask(g_43f408[third->format]);
+        vertex_stream_add((s_shader_cache *)g_shader_storage.data, third->buffer, third->stride, third->offset, g_vertex_stream_descriptor_table[third->format]);
+        mask &= ~stream_register_mask(g_vertex_stream_descriptor_table[third->format]);
         ++count;
     }
     if (count > 0)
-        vertex_shader_apply(g_51f0f0);
+        vertex_shader_apply(g_shader_storage.data);
     return mask == 0;
 }
 
@@ -2944,13 +2943,13 @@ bool geometry_part_set_vertex_shader(long tag, byte const *selection, word const
     }
     signed char index = primary ? (signed char)selection[0x10] : (signed char)selection[0x11];
     long shader = vertex_shader_get_variant(mode, index, tag);
-    vertex_shader_load((s_shader_cache *)g_51f0f0, tag, shader);
+    vertex_shader_load((s_shader_cache *)g_shader_storage.data, tag, shader);
     dword mask = vertex_shader_get_input_mask(tag, shader);
     return vertex_streams_set_for_geometry(definition, mask, third, second, first);
 }
 
-long g_509350;
-const dword g_47ffd8[53] = {
+long g_render_device_basic_created;
+const dword g_render_device_default_capabilities[53] = {
     0x00000001, 0x00000000, 0x00020000, 0x00000000, 0x00000000, 0x80000007, 0x00000000, 0x007bbef0,
     0x00000cf2, 0x00377101, 0x000000ff, 0x00001fff, 0x00001fff, 0x000000ff, 0x00084208, 0x0007ec87,
     0x1f030700, 0x1f030700, 0x03030300, 0x00000017, 0x00000017, 0x0000001f, 0x00001000, 0x00001000,
@@ -2959,7 +2958,7 @@ const dword g_47ffd8[53] = {
     0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
     0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
 };
-dword g_484ce8[53];
+dword g_render_device_capabilities[53];
 
 // Creates a device with the default 640 by 480 settings; false if that fails.
 // @retail 0x12490
@@ -2968,8 +2967,8 @@ bool render_device_create_basic()
     bool result = true;
     D3DPRESENT_PARAMETERS parameters;
     memset(&parameters, 0, sizeof(parameters));
-    g_509350 = 1;
-    parameters.FullScreen_RefreshRateInHz = (short)g_485ac0;
+    g_render_device_basic_created = 1;
+    parameters.FullScreen_RefreshRateInHz = (short)g_video_refresh_rate;
     parameters.Flags = D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
     parameters.Windowed = false;
     parameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
@@ -2979,18 +2978,18 @@ bool render_device_create_basic()
     parameters.BackBufferWidth = 640;
     parameters.BackBufferHeight = 480;
     parameters.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
-    if (g_485ac2)
+    if (g_video_widescreen_enabled)
         parameters.Flags |= D3DPRESENTFLAG_WIDESCREEN;
-    if (g_485ac6)
+    if (g_video_progressive_enabled)
         parameters.Flags |= D3DPRESENTFLAG_PROGRESSIVE;
-    Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters, (D3DDevice **)&g_5093b0);
-    if (!g_5093b0)
+    Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters, (D3DDevice **)&g_render_device);
+    if (!g_render_device)
     {
-        g_5093b0 = NULL;
+        g_render_device = NULL;
         result = false;
     }
     else
-        memcpy(g_484ce8, g_47ffd8, sizeof(g_484ce8));
+        memcpy(g_render_device_capabilities, g_render_device_default_capabilities, sizeof(g_render_device_capabilities));
     return result;
 }
 
@@ -3032,7 +3031,7 @@ bool __stdcall bitmap_from_surface(D3DSurface *surface, byte *bitmap)
     return result;
 }
 
-D3DSurface g_484f50;
+D3DSurface g_render_shadow_map_color_surface;
 
 // Creates the two 64 by 64 textures that lens flare glows are drawn and blurred in.
 // @retail 0x14850
@@ -3040,18 +3039,18 @@ bool small_render_targets_create()
 {
     bool result = true;
     texture_create_2d(11, 0, 64, 64, 0, 1, &g_surface_resource_pairs.pairs[0].texture);
-    g_509378 = D3DTexture_GetSurfaceLevel2(g_509374, 0);
+    g_surface_resource_pairs.pairs[0].surface = D3DTexture_GetSurfaceLevel2(g_surface_resource_pairs.pairs[0].texture, 0);
     texture_create_2d(11, 0, 64, 64, 0, 1, &g_surface_resource_pairs.pairs[1].texture);
-    g_509380 = D3DTexture_GetSurfaceLevel2(g_50937c, 0);
-    if (!g_509374 || !g_509378 || !g_50937c || !g_509380)
+    g_surface_resource_pairs.pairs[1].surface = D3DTexture_GetSurfaceLevel2(g_surface_resource_pairs.pairs[1].texture, 0);
+    if (!g_surface_resource_pairs.pairs[0].texture || !g_surface_resource_pairs.pairs[0].surface || !g_surface_resource_pairs.pairs[1].texture || !g_surface_resource_pairs.pairs[1].surface)
         result = false;
-    g_484f50.Common = 0x50001;
-    g_484f50.Data = 0;
-    g_484f50.Lock = 0;
-    g_484f50.Format = 0x11229;
-    g_484f50.Size = 0x1f1ff1ff;
-    g_484f50.Parent = NULL;
-    g_509384 = &g_484f50;
+    g_render_shadow_map_color_surface.Common = 0x50001;
+    g_render_shadow_map_color_surface.Data = 0;
+    g_render_shadow_map_color_surface.Lock = 0;
+    g_render_shadow_map_color_surface.Format = 0x11229;
+    g_render_shadow_map_color_surface.Size = 0x1f1ff1ff;
+    g_render_shadow_map_color_surface.Parent = NULL;
+    g_shadow_map_color_surface = &g_render_shadow_map_color_surface;
     return result;
 }
 
@@ -3064,12 +3063,11 @@ struct s_display_setup
     byte flag;
     short_rect_pair rects;
 };
-extern s_display_setup g_unknown_485a88;
-#define g_485a8a (g_unknown_485a88.rects)
+extern s_display_setup g_render_display_setup;
 
 s_runtime_device_configuration g_runtime_device_configuration;
-long g_467008 = NONE, g_46700c = NONE;
-bool g_5093bc;
+long g_render_flicker_filter_level = NONE, g_render_soft_display_filter_state = NONE;
+bool g_frame_buffers_need_rebuild;
 
 // Stores the display settings and creates the device with them, or resets the one there is.
 // @retail 0x128c0
@@ -3079,14 +3077,14 @@ bool render_device_configure(s_render_device_settings const *settings)
     bool result = true;
     D3DPRESENT_PARAMETERS parameters;
     memset(&parameters, 0, sizeof(parameters));
-    parameters.AutoDepthStencilFormat = (D3DFORMAT)(D3DFMT_D24S8 + ((byte)g_485ac8 ? 1 : 0));
+    parameters.AutoDepthStencilFormat = (D3DFORMAT)(D3DFMT_D24S8 + ((byte)g_runtime_device_configuration.flags ? 1 : 0));
     parameters.Windowed = false;
     parameters.Flags = D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
     parameters.EnableAutoDepthStencil = true;
     parameters.BackBufferFormat = D3DFMT_A8R8G8B8;
-    parameters.BackBufferWidth = g_485a8a.a.v3 - g_485a8a.a.v1;
-    parameters.BackBufferHeight = g_485a8a.a.v2 - g_485a8a.a.v0;
-    switch (g_485aca)
+    parameters.BackBufferWidth = g_render_display_setup.rects.a.v3 - g_render_display_setup.rects.a.v1;
+    parameters.BackBufferHeight = g_render_display_setup.rects.a.v2 - g_render_display_setup.rects.a.v0;
+    switch (g_runtime_device_configuration.interval)
     {
     case 0:
         parameters.SwapEffect = D3DSWAPEFFECT_FLIP;
@@ -3094,36 +3092,36 @@ bool render_device_configure(s_render_device_settings const *settings)
         break;
     case 1:
         parameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
-        parameters.FullScreen_PresentationInterval = 1 + ((byte)(g_485ac8 >> 8) != 0 ? 0x80000000 : 0);
+        parameters.FullScreen_PresentationInterval = 1 + ((byte)(g_runtime_device_configuration.flags >> 8) != 0 ? 0x80000000 : 0);
         break;
     case 2:
         parameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
-        parameters.FullScreen_PresentationInterval = 2 + ((byte)(g_485ac8 >> 8) != 0 ? 0x80000000 : 0);
+        parameters.FullScreen_PresentationInterval = 2 + ((byte)(g_runtime_device_configuration.flags >> 8) != 0 ? 0x80000000 : 0);
         break;
     default:
         parameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
-        g_485aca = 1;
+        g_runtime_device_configuration.interval = 1;
         parameters.FullScreen_PresentationInterval = 0;
         break;
     }
-    parameters.FullScreen_RefreshRateInHz = (short)g_485ac0;
-    if (!g_5093b0)
-        Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters, (D3DDevice **)&g_5093b0);
+    parameters.FullScreen_RefreshRateInHz = (short)g_video_refresh_rate;
+    if (!g_render_device)
+        Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters, (D3DDevice **)&g_render_device);
     else
         D3DDevice_Reset(&parameters);
-    if (!g_5093b0)
+    if (!g_render_device)
     {
         result = false;
-        g_5093b0 = NULL;
+        g_render_device = NULL;
     }
     else
     {
-        memcpy(g_484ce8, g_47ffd8, sizeof(g_484ce8));
-        if (g_485acc < 0 || g_485acc > 5)
-            g_485acc = 3;
-        g_467008 = NONE;
-        g_46700c = NONE;
-        g_5093bc = true;
+        memcpy(g_render_device_capabilities, g_render_device_default_capabilities, sizeof(g_render_device_capabilities));
+        if (g_runtime_device_configuration.quality < 0 || g_runtime_device_configuration.quality > 5)
+            g_runtime_device_configuration.quality = 3;
+        g_render_flicker_filter_level = NONE;
+        g_render_soft_display_filter_state = NONE;
+        g_frame_buffers_need_rebuild = true;
     }
     return result;
 }
@@ -3141,7 +3139,7 @@ namespace D3D {
 // @retail 0x13d80
 void screen_overlay_draw()
 {
-    if (g_5093c8 && g_5093c0.left >= 0 && g_5093c0.top >= 0 && g_5093c0.right <= 640 && g_5093c0.bottom <= 480)
+    if (g_screen_overlay_pixels && g_screen_overlay_bounds.left >= 0 && g_screen_overlay_bounds.top >= 0 && g_screen_overlay_bounds.right <= 640 && g_screen_overlay_bounds.bottom <= 480)
     {
         D3DSurface *surface = D3DDevice_GetBackBuffer2(0);
         D3DSURFACE_DESC description;
@@ -3156,15 +3154,15 @@ void screen_overlay_draw()
             bits = (byte *)((dword)bits | 0xf0000000);
             if (bits)
             {
-                long columns = g_5093c0.right - g_5093c0.left;
-                long rows = g_5093c0.bottom - g_5093c0.top;
+                long columns = g_screen_overlay_bounds.right - g_screen_overlay_bounds.left;
+                long rows = g_screen_overlay_bounds.bottom - g_screen_overlay_bounds.top;
                 for (long y = 0; y < rows; ++y)
                 {
                     for (long x = 0; x < columns; ++x)
                     {
-                        long value = ((byte const *)g_5093c8)[y * columns + x] * g_5093cc;
+                        long value = ((byte const *)g_screen_overlay_pixels)[y * columns + x] * g_screen_overlay_brightness;
                         byte level = (byte)(value < 0 ? 0 : value > 255 ? 255 : value);
-                        ((dword *)(bits + (g_5093c0.top + y) * pitch))[g_5093c0.left + x] =
+                        ((dword *)(bits + (g_screen_overlay_bounds.top + y) * pitch))[g_screen_overlay_bounds.left + x] =
                             (((((dword)level << 8) | level) << 8 | level) << 8) | level;
                     }
                 }
@@ -3175,24 +3173,24 @@ void screen_overlay_draw()
     }
 }
 
-extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
+extern D3DResource *g_placeholder_flat_texture, *g_placeholder_volume_texture, *g_placeholder_cube_texture;
 
 // Creates a small two color checker texture of each kind: flat, volume and cube.
 // @retail 0x1d0e0
 bool placeholder_textures_create()
 {
-    bool result = texture_create_2d(9, 0, 4, 4, 0, 0, (D3DTexture **)&g_485ae4) &&
-        texture_build_volume(0, 9, 4, 4, 4, 0, (D3DVolumeTexture **)&g_485ae8) &&
-        texture_build_cubemap(4, 9, 0, 0, (D3DCubeTexture **)&g_485aec);
+    bool result = texture_create_2d(9, 0, 4, 4, 0, 0, (D3DTexture **)&g_placeholder_flat_texture) &&
+        texture_build_volume(0, 9, 4, 4, 4, 0, (D3DVolumeTexture **)&g_placeholder_volume_texture) &&
+        texture_build_cubemap(4, 9, 0, 0, (D3DCubeTexture **)&g_placeholder_cube_texture);
     if (result)
     {
-        if (!g_485ae4 || !g_485ae8 || !g_485aec)
+        if (!g_placeholder_flat_texture || !g_placeholder_volume_texture || !g_placeholder_cube_texture)
             result = false;
         else
         {
             word colors[2] = { 0x0f00, 0xf0f0 };
             D3DLOCKED_RECT rectangle;
-            D3DTexture_LockRect((D3DTexture *)g_485ae4, 0, &rectangle, NULL, 0);
+            D3DTexture_LockRect((D3DTexture *)g_placeholder_flat_texture, 0, &rectangle, NULL, 0);
             long i = 0;
             word *i_out = (word *)rectangle.pBits;
             for (long i_remaining = 16; i_remaining; --i_remaining)
@@ -3201,9 +3199,9 @@ bool placeholder_textures_create()
                 ++i;
                 ++i_out;
             }
-            D3DTexture_UnlockRect((D3DTexture *)g_485ae4, 0);
+            D3DTexture_UnlockRect((D3DTexture *)g_placeholder_flat_texture, 0);
             D3DLOCKED_BOX box;
-            D3DVolumeTexture_LockBox((D3DVolumeTexture *)g_485ae8, 0, &box, NULL, 0);
+            D3DVolumeTexture_LockBox((D3DVolumeTexture *)g_placeholder_volume_texture, 0, &box, NULL, 0);
             long j = 0;
             word *j_out = (word *)box.pBits;
             for (long j_remaining = 64; j_remaining; --j_remaining)
@@ -3212,11 +3210,11 @@ bool placeholder_textures_create()
                 ++j;
                 ++j_out;
             }
-            D3DVolumeTexture_UnlockBox((D3DVolumeTexture *)g_485ae8, 0);
+            D3DVolumeTexture_UnlockBox((D3DVolumeTexture *)g_placeholder_volume_texture, 0);
             long face = 0;
             for (long faces_left = 6; faces_left; --faces_left)
             {
-                D3DCubeTexture_LockRect((D3DCubeTexture *)g_485aec, (D3DCUBEMAP_FACES)face, 0, &rectangle, NULL, 0);
+                D3DCubeTexture_LockRect((D3DCubeTexture *)g_placeholder_cube_texture, (D3DCUBEMAP_FACES)face, 0, &rectangle, NULL, 0);
                 long k = 0;
                 word *k_out = (word *)rectangle.pBits;
                 for (long k_remaining = 16; k_remaining; --k_remaining)
@@ -3225,7 +3223,7 @@ bool placeholder_textures_create()
                     ++k;
                     ++k_out;
                 }
-                D3DCubeTexture_UnlockRect((D3DCubeTexture *)g_485aec, (D3DCUBEMAP_FACES)face, 0);
+                D3DCubeTexture_UnlockRect((D3DCubeTexture *)g_placeholder_cube_texture, (D3DCUBEMAP_FACES)face, 0);
                 ++face;
             }
         }
@@ -3233,19 +3231,19 @@ bool placeholder_textures_create()
     return result;
 }
 
-extern D3DPIXELSHADERDEF g_484f68;
-extern long g_4b6298;
-extern bool g_4b6294;
+extern D3DPIXELSHADERDEF g_render_pixel_shader_definition;
+extern long g_immediate_primitive_type;
+extern bool g_immediate_draw_active;
 void device_state_write_cached(D3DRENDERSTATETYPE state, dword value);
 
 // Sets the states to draw untextured shapes in the world with vertex colors, opaque or blended.
 // @retail 0x1e930
 void __stdcall immediate_draw_begin_world(long opaque)
 {
-    memset(&g_484f68, 0, sizeof(g_484f68));
-    g_484f68.PSTextureModes = 0;
-    g_484f68.PSCombinerCount = 1;
-    g_484f68.PSFinalCombinerInputsABCD = 4;
+    memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
+    g_render_pixel_shader_definition.PSTextureModes = 0;
+    g_render_pixel_shader_definition.PSCombinerCount = 1;
+    g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 4;
     device_state_write_cached(D3DRS_CULLMODE, 0);
     device_state_write_cached(D3DRS_COLORWRITEENABLE, 0x10101);
     device_state_write_cached(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
@@ -3266,30 +3264,30 @@ void __stdcall immediate_draw_begin_world(long opaque)
         device_state_write_cached(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
         device_state_write_cached(D3DRS_BLENDOP, D3DBLENDOP_ADD);
         device_state_write_cached(D3DRS_ZWRITEENABLE, 0);
-        g_484f68.PSFinalCombinerInputsEFG = 0x1400;
+        g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1400;
     }
     select_shader_slot_default(2);
-    vertex_shader_apply(g_51f0f0);
-    combiner_program_set(&g_484f68);
-    surface_select_with_viewport((short)g_4858b8, 0, true);
+    vertex_shader_apply(g_shader_storage.data);
+    combiner_program_set(&g_render_pixel_shader_definition);
+    surface_select_with_viewport((short)g_render_main_target_index, 0, true);
     texture_stages_apply();
-    g_4b6298 = 0;
-    g_4b6294 = true;
+    g_immediate_primitive_type = 0;
+    g_immediate_draw_active = true;
 }
 
-bool g_55e6bc;
+bool g_render_projection_depth_scaled;
 
 // Computes the view projection matrix and uploads it, with depth shrunk to 0.15 when asked.
 // @retail 0x12d50
 void render_projection_set_constants(bool scaled, real const *projection, real *output)
 {
     real constants[16];
-    D3DDevice_SetDepthClipPlanes((scaled ? 0.15f : 1.0f) * g_485adc, g_485ae0,
+    D3DDevice_SetDepthClipPlanes((scaled ? 0.15f : 1.0f) * g_render_near_depth, g_render_far_depth,
         D3DSDCP_SET_VERTEXPROGRAM_PLANES);
-    real const *matrix = projection ? projection : g_48568c;
+    real const *matrix = projection ? projection : g_frame_storage.projection;
     if (!output)
         output = constants;
-    real scale = 16777215.0f / g_48565c;
+    real scale = 16777215.0f / g_frame_storage.camera.far_distance;
     real const (*axes)[3] = (real const (*)[3])(matrix + 1);
     real const (*clip)[4] = (real const (*)[4])(matrix + 30);
     long k = 0;
@@ -3306,10 +3304,10 @@ void render_projection_set_constants(bool scaled, real const *projection, real *
     if (scaled)
         for (long j = 0; j < 16; ++j)
             output[j] *= 0.15f;
-    if (output == constants && scaled != g_55e6bc)
+    if (output == constants && scaled != g_render_projection_depth_scaled)
     {
         D3DDevice_SetVertexShaderConstant(-96, output, 4);
-        g_55e6bc = scaled;
+        g_render_projection_depth_scaled = scaled;
     }
 }
 
@@ -3318,24 +3316,24 @@ void render_projection_set_constants(bool scaled, real const *projection, real *
 bool frame_buffers_create()
 {
     bool result = true;
-    D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &g_50935c[0]);
-    D3DDevice_GetBackBuffer(-1, D3DBACKBUFFER_TYPE_MONO, &g_50935c[1]);
-    D3DDevice_GetDepthStencilSurface(&g_509364);
-    if (g_50935c[0] && g_50935c[1] && g_509364)
+    D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &g_frame_buffer_surfaces[0]);
+    D3DDevice_GetBackBuffer(-1, D3DBACKBUFFER_TYPE_MONO, &g_frame_buffer_surfaces[1]);
+    D3DDevice_GetDepthStencilSurface(&g_frame_buffer_depth_surface);
+    if (g_frame_buffer_surfaces[0] && g_frame_buffer_surfaces[1] && g_frame_buffer_depth_surface)
     {
         void *memory = VirtualAlloc(NULL, 20, 0x101000, PAGE_READWRITE);
         if (!memory) GetLastError();
-        g_509354[0] = (D3DTexture *)memory;
+        g_frame_buffer_textures[0] = (D3DTexture *)memory;
         memory = VirtualAlloc(NULL, 20, 0x101000, PAGE_READWRITE);
         if (!memory) GetLastError();
-        g_509354[1] = (D3DTexture *)memory;
-        if (g_509354[0] && g_509354[1])
+        g_frame_buffer_textures[1] = (D3DTexture *)memory;
+        if (g_frame_buffer_textures[0] && g_frame_buffer_textures[1])
         {
             for (short i = 0; i < 2; ++i)
             {
-                D3DTexture *texture = g_509354[i];
+                D3DTexture *texture = g_frame_buffer_textures[i];
                 texture->Common = 0x40001;
-                texture->Data = g_50935c[i]->Data;
+                texture->Data = g_frame_buffer_surfaces[i]->Data;
                 texture->Lock = 0;
                 texture->Size = 0x271df27f;
                 texture->Format = 0x11229;
@@ -3348,37 +3346,37 @@ bool frame_buffers_create()
         result = false;
     void *memory = VirtualAlloc(NULL, 24, 0x101000, PAGE_READWRITE);
     if (!memory) GetLastError();
-    g_509370 = (D3DSurface *)memory;
-    if (g_509370)
+    g_frame_buffer_depth_color_surface = (D3DSurface *)memory;
+    if (g_frame_buffer_depth_color_surface)
     {
-        *g_509370 = *g_50935c[0];
-        g_509370->Data = g_509364->Data;
+        *g_frame_buffer_depth_color_surface = *g_frame_buffer_surfaces[0];
+        g_frame_buffer_depth_color_surface->Data = g_frame_buffer_depth_surface->Data;
     }
     else
         result = false;
     memory = VirtualAlloc(NULL, 20, 0x101000, PAGE_READWRITE);
     if (!memory) GetLastError();
-    g_509368 = (D3DTexture *)memory;
-    if (g_509368)
+    g_frame_buffer_depth_texture = (D3DTexture *)memory;
+    if (g_frame_buffer_depth_texture)
     {
-        g_509368->Common = 0x40001;
-        g_509368->Data = g_509364->Data;
-        g_509368->Lock = 0;
-        g_509368->Size = 0x271df27f;
-        g_509368->Format = 0x11229;
+        g_frame_buffer_depth_texture->Common = 0x40001;
+        g_frame_buffer_depth_texture->Data = g_frame_buffer_depth_surface->Data;
+        g_frame_buffer_depth_texture->Lock = 0;
+        g_frame_buffer_depth_texture->Size = 0x271df27f;
+        g_frame_buffer_depth_texture->Format = 0x11229;
     }
     else
         result = false;
     memory = VirtualAlloc(NULL, 20, 0x101000, PAGE_READWRITE);
     if (!memory) GetLastError();
-    g_50936c = (D3DTexture *)memory;
-    if (g_50936c)
+    g_frame_buffer_depth_alternate_texture = (D3DTexture *)memory;
+    if (g_frame_buffer_depth_alternate_texture)
     {
-        g_50936c->Common = 0x40001;
-        g_50936c->Data = g_509364->Data;
-        g_50936c->Lock = 0;
-        g_50936c->Size = 0x271df27f;
-        g_50936c->Format = 0x13f29;
+        g_frame_buffer_depth_alternate_texture->Common = 0x40001;
+        g_frame_buffer_depth_alternate_texture->Data = g_frame_buffer_depth_surface->Data;
+        g_frame_buffer_depth_alternate_texture->Lock = 0;
+        g_frame_buffer_depth_alternate_texture->Size = 0x271df27f;
+        g_frame_buffer_depth_alternate_texture->Format = 0x13f29;
     }
     else
         result = false;
@@ -3395,9 +3393,9 @@ void immediate_draw_begin_screen()
     device_state_write_cached(D3DRS_ZENABLE, 0);
     device_state_write_cached(D3DRS_ZBIAS, 0);
     select_shader_slot_default(13);
-    vertex_shader_apply(g_51f0f0);
-    short width = g_48564e - g_48564a;
-    short height = g_48564c - g_485648;
+    vertex_shader_apply(g_shader_storage.data);
+    short width = g_frame_storage.right - g_frame_storage.left;
+    short height = g_frame_storage.bottom - g_frame_storage.top;
     real constants[20] = {
         2.0f * (1.0f / width), 0.0f, 0.0f, -1.0f - 1.0f / width,
         0.0f, -2.0f * (1.0f / height), 0.0f, 1.0f + 1.0f / height,
@@ -3406,21 +3404,21 @@ void immediate_draw_begin_screen()
         1.0f, 1.0f, 0.0f, 1.0f
     };
     D3DDevice_SetVertexShaderConstant(81, constants, 5);
-    memset(&g_484f68, 0, sizeof(g_484f68));
-    g_484f68.PSTextureModes = 0;
-    g_484f68.PSCombinerCount = 1;
-    g_484f68.PSFinalCombinerInputsABCD = 4;
-    apply_pixel_shader_program(&g_484f68);
+    memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
+    g_render_pixel_shader_definition.PSTextureModes = 0;
+    g_render_pixel_shader_definition.PSCombinerCount = 1;
+    g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 4;
+    apply_pixel_shader_program(&g_render_pixel_shader_definition);
     texture_stages_apply();
-    g_4b6298 = 0;
-    g_4b6294 = true;
+    g_immediate_primitive_type = 0;
+    g_immediate_draw_active = true;
 }
 // Sets the states to draw blended rectangles of one color in screen coordinates.
 // @retail 0x36580
 void solid_rectangle_begin()
 {
-    g_4670bc = true;
-    shader_state_reset((s_render_reset_state *)g_485b48);
+    g_render_shader_state_dirty = true;
+    shader_state_reset((s_render_reset_state *)g_reset_storage.data);
     device_state_write_cached(D3DRS_COLORWRITEENABLE, 0x10101);
     device_state_write_cached(D3DRS_ALPHABLENDENABLE, 1);
     device_state_write_cached(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
@@ -3428,8 +3426,8 @@ void solid_rectangle_begin()
     device_state_write_cached(D3DRS_ZENABLE, 0);
     device_state_write_cached(D3DRS_ZBIAS, 0);
     device_state_write_cached(D3DRS_CULLMODE, 0);
-    short width = g_48564e - g_48564a;
-    short height = g_48564c - g_485648;
+    short width = g_frame_storage.right - g_frame_storage.left;
+    short height = g_frame_storage.bottom - g_frame_storage.top;
     real constants[20] = {
         2.0f * (1.0f / width), 0.0f, 0.0f, -1.0f - 1.0f / width,
         0.0f, -2.0f * (1.0f / height), 0.0f, 1.0f + 1.0f / height,
@@ -3442,30 +3440,30 @@ void solid_rectangle_begin()
     D3DDevice_SetVertexShaderConstant(81, constants, 5);
 
     D3DDevice_SetVertexShaderConstant(86, extra, 6);
-    memset(&g_484f68, 0, sizeof(g_484f68));
-    g_484f68.PSRGBOutputs[0] = 0xc0;
-    g_484f68.PSAlphaOutputs[0] = 0xc0;
-    g_484f68.PSTextureModes = 0;
-    g_484f68.PSCombinerCount = 1;
-    g_484f68.PSRGBInputs[0] = 0x20040000;
-    g_484f68.PSAlphaInputs[0] = 0x20140000;
-    g_484f68.PSFinalCombinerInputsABCD = 0xc;
-    g_484f68.PSFinalCombinerInputsEFG = 0x1c00;
-    apply_pixel_shader_program(&g_484f68);
+    memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
+    g_render_pixel_shader_definition.PSRGBOutputs[0] = 0xc0;
+    g_render_pixel_shader_definition.PSAlphaOutputs[0] = 0xc0;
+    g_render_pixel_shader_definition.PSTextureModes = 0;
+    g_render_pixel_shader_definition.PSCombinerCount = 1;
+    g_render_pixel_shader_definition.PSRGBInputs[0] = 0x20040000;
+    g_render_pixel_shader_definition.PSAlphaInputs[0] = 0x20140000;
+    g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0xc;
+    g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1c00;
+    apply_pixel_shader_program(&g_render_pixel_shader_definition);
     vertex_shader_select_built_in(0);
 }
 
 
-extern byte g_4c1a18;
+extern byte g_immediate_draw_interrupted;
 
 // Sets the states for untextured drawing again if a textured quad interrupted it.
 // @retail 0x36560
 void immediate_draw_resume()
 {
-    if (g_4c1a18)
+    if (g_immediate_draw_interrupted)
     {
         immediate_draw_begin_world(1);
-        g_4c1a18 = 0;
+        g_immediate_draw_interrupted = 0;
     }
 }
 
@@ -3480,10 +3478,10 @@ bool render_device_show_blank_frame()
     if (result)
     {
         D3DDevice_Swap(0);
-        if (g_5093b0)
+        if (g_render_device)
         {
-            ((D3DDevice *)g_5093b0)->Release();
-            g_5093b0 = NULL;
+            ((D3DDevice *)g_render_device)->Release();
+            g_render_device = NULL;
         }
     }
     return result;
@@ -3491,7 +3489,7 @@ bool render_device_show_blank_frame()
 
 
 
-extern byte g_485a75, g_485a76;
+extern byte g_transparent_objects_rendering, g_first_person_rendering;
 void render_state_set_stencil_mode(short mode);
 
 void water_set_ripple_matrices(byte const *state);
@@ -3513,7 +3511,7 @@ short __stdcall lens_flare_blur_mask(short first, short second, short count)
         device_state_write_cached(D3DRS_ZENABLE, 0);
         device_state_write_cached(D3DRS_ZBIAS, 0);
         select_shader_slot_default(1);
-        vertex_shader_apply(g_51f0f0);
+        vertex_shader_apply(g_shader_storage.data);
         real constants[32] = {
             1.0f,0.0f,0.0f,-0.0078125f, 0.0f,1.0f,0.0f,-0.0078125f,
             1.0f,0.0f,0.0f,0.0078125f, 0.0f,1.0f,0.0f,0.0078125f,
@@ -3521,18 +3519,18 @@ short __stdcall lens_flare_blur_mask(short first, short second, short count)
             1.0f,0.0f,0.0f,0.0078125f, 0.0f,1.0f,0.0f,-0.0078125f
         };
         D3DDevice_SetVertexShaderConstant(-78, constants, 8);
-        memset(&g_484f68, 0, sizeof(g_484f68));
-        g_484f68.PSAlphaOutputs[0] = 0xc00;
-        g_484f68.PSRGBOutputs[0] = 0xc00;
-        g_484f68.PSRGBOutputs[1] = 0xc00;
-        g_484f68.PSTextureModes = 0x8421;
-        g_484f68.PSCombinerCount = 2;
-        g_484f68.PSConstant0[0] = 0xff000000;
-        g_484f68.PSAlphaInputs[0] = 0x08a009a0;
-        g_484f68.PSRGBInputs[0] = 0x0aa00ba0;
-        g_484f68.PSRGBInputs[1] = 0x1c110c11;
-        g_484f68.PSFinalCombinerInputsABCD = 0xc;
-        apply_pixel_shader_program(&g_484f68);
+        memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
+        g_render_pixel_shader_definition.PSAlphaOutputs[0] = 0xc00;
+        g_render_pixel_shader_definition.PSRGBOutputs[0] = 0xc00;
+        g_render_pixel_shader_definition.PSRGBOutputs[1] = 0xc00;
+        g_render_pixel_shader_definition.PSTextureModes = 0x8421;
+        g_render_pixel_shader_definition.PSCombinerCount = 2;
+        g_render_pixel_shader_definition.PSConstant0[0] = 0xff000000;
+        g_render_pixel_shader_definition.PSAlphaInputs[0] = 0x08a009a0;
+        g_render_pixel_shader_definition.PSRGBInputs[0] = 0x0aa00ba0;
+        g_render_pixel_shader_definition.PSRGBInputs[1] = 0x1c110c11;
+        g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0xc;
+        apply_pixel_shader_program(&g_render_pixel_shader_definition);
         for (short i = 0; i < count; ++i)
         {
             short source = i & 1 ? second : first;
@@ -3552,8 +3550,8 @@ short __stdcall lens_flare_blur_mask(short first, short second, short count)
                 sampler_state_write(stage, D3DTSS_ALPHAKILL, 0);
             }
             surface_select_with_viewport(target, 0, false);
-            g_484f68.PSConstant0[0] = (i > 0 ? 0x7fu : 0xffu) << 24;
-            apply_pixel_shader_program(&g_484f68);
+            g_render_pixel_shader_definition.PSConstant0[0] = (i > 0 ? 0x7fu : 0xffu) << 24;
+            apply_pixel_shader_program(&g_render_pixel_shader_definition);
             texture_stages_apply();
             D3DDevice_Begin(D3DPT_TRIANGLEFAN);
             D3DDevice_SetVertexData2s(3, 0, 0);
@@ -3566,7 +3564,7 @@ short __stdcall lens_flare_blur_mask(short first, short second, short count)
             D3DDevice_SetVertexData4f(0, 0.53125f, 64.53125f, 16777215.0f, 16777215.0f);
             D3DDevice_End();
         }
-        surface_select_with_viewport((short)g_4858b8, 0, true);
+        surface_select_with_viewport((short)g_render_main_target_index, 0, true);
     }
     return count & 1 ? second : first;
 }
@@ -3576,28 +3574,28 @@ short __stdcall lens_flare_blur_mask(short first, short second, short count)
 void __stdcall visible_entry_begin_draw(short index, long mode, bool setup)
 {
     /* read from the stack: retail passes index there, and mode in edi */
-    s_visible_geometry_entry *entry = &g_4ba138[*(short const volatile *)&index];
+    s_visible_geometry_entry *entry = &g_visible_geometry_entries[*(short const volatile *)&index];
     if (entry->unknown10[10] != 0xff)
     {
         real opacity = (real)entry->unknown10[10] * (1.0f / 255.0f);
-        if (!(fabs(g_4b8494 - opacity) < 0.0001f))
+        if (!(fabs(g_stipple_opacity - opacity) < 0.0001f))
         {
             D3DDevice_SetStipple(opacity_mask_for_value(opacity));
-            g_4b8494 = opacity;
+            g_stipple_opacity = opacity;
         }
     }
     if (entry->unknown00 & 0x800)
         render_projection_set_constants(true, NULL, NULL);
     if (mode == 1 || mode == 3)
     {
-        if (g_485a75 || g_485a76)
+        if (g_transparent_objects_rendering || g_first_person_rendering)
             render_state_set_stencil_mode(0);
         else if (entry->unknown00 & 0x4000)
             render_state_set_stencil_mode(2);
     }
     if (setup)
     {
-        byte *structure = (byte *)g_4e0348;
+        byte *structure = (byte *)g_loaded_level_section;
         if (*(long *)(structure + 0x214) > 0)
         {
             byte *state = *(byte **)(structure + 0x218);
@@ -3612,12 +3610,12 @@ void __stdcall visible_entry_begin_draw(short index, long mode, bool setup)
 void visible_entry_end_draw(short index, long mode, bool texture_applied)
 {
     /* read from the stack: retail passes index there, and mode in edi */
-    s_visible_geometry_entry *entry = &g_4ba138[*(short const volatile *)&index];
+    s_visible_geometry_entry *entry = &g_visible_geometry_entries[*(short const volatile *)&index];
     if (entry->unknown10[10] != 0xff)
         apply_stipple_opacity(1.0f);
     if (entry->unknown00 & 0x800)
         render_projection_set_constants(false, NULL, NULL);
-    if ((mode == 1 || mode == 3) && ((entry->unknown00 & 0x4000) || g_485a75 || g_485a76))
+    if ((mode == 1 || mode == 3) && ((entry->unknown00 & 0x4000) || g_transparent_objects_rendering || g_first_person_rendering))
         render_state_set_stencil_mode(1);
 }
 
@@ -3643,7 +3641,7 @@ long __stdcall lens_flare_draw_test_quad(s_slot *slot, s_lens_flare_record const
     lens_flare_record_unpack(record, &tag, &position, &offset, NULL, NULL, NULL, &scale);
     if (tag != NONE)
     {
-        byte *definition = g_4e3b44[tag & 0xffff].bytes;
+        byte *definition = g_tag_instances[tag & 0xffff].bytes;
         if (!(definition[0x28] & 2))
         {
             real radius = *(real *)(definition + 0x10) * scale;
@@ -3655,7 +3653,7 @@ long __stdcall lens_flare_draw_test_quad(s_slot *slot, s_lens_flare_record const
             switch (*(short *)(definition + 0x14))
             {
             case 0:
-                point_offset_along_vector(&position, &g_4b9dac, -radius, &position);
+                point_offset_along_vector(&position, &g_render_view_storage.camera.forward, -radius, &position);
                 break;
             case 1:
                 point_offset_along_vector(&position, &offset, radius * 1.4142135381698608f, &position);
@@ -3698,9 +3696,9 @@ long __stdcall lens_flare_draw_test_quad(s_slot *slot, s_lens_flare_record const
 // @retail 0x2dd30
 void lens_flares_test_visibility()
 {
-    g_4670bc = true;
-    shader_state_reset((s_render_reset_state *)g_485b48);
-    surface_select_with_viewport(g_485602, 0, true);
+    g_render_shader_state_dirty = true;
+    shader_state_reset((s_render_reset_state *)g_reset_storage.data);
+    surface_select_with_viewport(g_frame_storage.mode, 0, true);
     render_state_set_stencil_mode(0);
     apply_stipple_opacity(1.0f);
     device_state_write_cached(D3DRS_CULLMODE, 0);
@@ -3712,20 +3710,20 @@ void lens_flares_test_visibility()
     device_state_write_cached(D3DRS_ZWRITEENABLE, 0);
     device_state_write_cached(D3DRS_ZBIAS, 0);
     device_state_write_cached(D3DRS_SAMPLEALPHA, 0);
-    g_51f3c8[1][0] = NULL;
-    g_51f3c8[1][1] = NULL;
-    g_51f3c8[1][2] = NULL;
-    g_51f3c8[1][3] = NULL;
+    g_texture_stage_storage.textures[1][0] = NULL;
+    g_texture_stage_storage.textures[1][1] = NULL;
+    g_texture_stage_storage.textures[1][2] = NULL;
+    g_texture_stage_storage.textures[1][3] = NULL;
     texture_stages_apply();
-    memset(&g_484f68, 0, sizeof(g_484f68));
-    g_484f68.PSCombinerCount = 0x11001;
-    g_484f68.PSFinalCombinerInputsABCD = 0;
-    g_484f68.PSFinalCombinerInputsEFG = 0;
-    apply_pixel_shader_program(&g_484f68);
+    memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
+    g_render_pixel_shader_definition.PSCombinerCount = 0x11001;
+    g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0;
+    g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0;
+    apply_pixel_shader_program(&g_render_pixel_shader_definition);
     select_shader_slot_default(10);
-    vertex_shader_apply(g_51f0f0);
-    if (g_485898 < 4 || g_485898 > 7)
-        visibility_slots_draw(g_4b9ed4, 0x1f, NULL, 0, true, (visibility_draw_callback)lens_flare_draw_test_quad);
+    vertex_shader_apply(g_shader_storage.data);
+    if (g_frame_parameters.mode < 4 || g_frame_parameters.mode > 7)
+        visibility_slots_draw(g_render_view_storage.view_context.player_index, 0x1f, NULL, 0, true, (visibility_draw_callback)lens_flare_draw_test_quad);
 }
 
 short bitmap_format_bit_count(short format);
@@ -3738,7 +3736,7 @@ void back_buffer_swap(long bitmap_value, long front_value)
     byte *bitmap = (byte *)bitmap_value;
     if (bitmap && *(void **)(bitmap + 0x54))
     {
-        short_rectangle2d bounds = *(short_rectangle2d const *)&g_485a8a.a;
+        short_rectangle2d bounds = *(short_rectangle2d const *)&g_render_display_setup.rects.a;
         bounds.right = bounds.right > bounds.left + *(short *)(bitmap + 4) ?
             bounds.left + *(short *)(bitmap + 4) : bounds.right;
         bounds.bottom = bounds.bottom > bounds.top + *(short *)(bitmap + 6) ?
@@ -3773,14 +3771,14 @@ void back_buffer_swap(long bitmap_value, long front_value)
     D3DDevice_SetBackBufferScale(1.0f, 1.0f);
     D3DDevice_Swap(0);
     D3DDevice_SetBackBufferScale(1.0f, 1.0f);
-    if (g_467008 != g_485acc || g_46700c != (byte)g_485ad0)
+    if (g_render_flicker_filter_level != g_runtime_device_configuration.quality || g_render_soft_display_filter_state != (byte)g_runtime_device_configuration.extra)
     {
-        D3DDevice_SetFlickerFilter(g_485acc);
-        D3DDevice_SetSoftDisplayFilter((byte)g_485ad0);
-        g_467008 = g_485acc;
-        g_46700c = (byte)g_485ad0;
+        D3DDevice_SetFlickerFilter(g_runtime_device_configuration.quality);
+        D3DDevice_SetSoftDisplayFilter((byte)g_runtime_device_configuration.extra);
+        g_render_flicker_filter_level = g_runtime_device_configuration.quality;
+        g_render_soft_display_filter_state = (byte)g_runtime_device_configuration.extra;
     }
-    ++g_485aa0;
+    ++g_render_frame_count;
 }
 
 
@@ -3795,9 +3793,9 @@ void render_view_set_constants(bool scaled, byte const *camera, real const *proj
     real left = (real)*(short const *)(camera + 0x32);
     real top = (real)*(short const *)(camera + 0x30);
     real scale;
-    if (scaled && !g_5093fc)
+    if (scaled && !g_object_camera_replaces_view)
     {
-        scale = g_4670c8 < 0.0625f ? 0.0625f : g_4670c8 > 1.0f ? 1.0f : g_4670c8;
+        scale = g_render_viewport_scale < 0.0625f ? 0.0625f : g_render_viewport_scale > 1.0f ? 1.0f : g_render_viewport_scale;
     }
     else scale = 1.0f;
     real bias = 0.03125f;
@@ -3888,7 +3886,7 @@ typedef char assert_45ce0_result_size[(sizeof(s_visible_part_info) == 0x2c) ? 1 
 bool visible_part_get_sort_info(short index, byte *out, short part, short transform_index)
 {
     s_visible_part_info *context = (s_visible_part_info *)out;
-    s_visible_geometry_entry *entry = &g_4ba138[index];
+    s_visible_geometry_entry *entry = &g_visible_geometry_entries[index];
     byte *definition = visible_entry_geometry(index);
     bool visible = false;
     if (definition)
@@ -3899,10 +3897,10 @@ bool visible_part_get_sort_info(short index, byte *out, short part, short transf
         context->priority = *(real *)(record + 0x2c) > 0.0f ? *(real *)(record + 0x2c) : 1.0f;
         byte *material;
         if (entry->tag != NONE)
-            material = *(byte **)(g_4e3b44[entry->tag & 0xffff].bytes + 0x64) + *(short *)(record + 4) * 32;
+            material = *(byte **)(g_tag_instances[entry->tag & 0xffff].bytes + 0x64) + *(short *)(record + 4) * 32;
         else
         {
-            material = *(byte **)((byte *)g_4e0348 + 0xa8) + *(short *)(record + 4) * 32;
+            material = *(byte **)((byte *)g_loaded_level_section + 0xa8) + *(short *)(record + 4) * 32;
             long instance = (entry->flags >> 18) & 0x7ff;
             long selected_instance = instance == 0x7ff ? NONE : instance;
             long bit = material[0x1c] == 0xff ? NONE : material[0x1c];
@@ -3921,7 +3919,7 @@ bool visible_part_get_sort_info(short index, byte *out, short part, short transf
                 if (section_index != 0xff)
                 {
                     s_model_section_lookup model;
-                    model.definition = g_4e3b44[entry->tag & 0xffff].bytes;
+                    model.definition = g_tag_instances[entry->tag & 0xffff].bytes;
                     model.section = *(byte **)(model.definition + 0x28) + section_index * 0x5c;
                     byte *transforms = (byte *)table_entry_data(entry->unknown08);
                     short selected = *(short *)(model.section + 0x2c);
@@ -3951,7 +3949,7 @@ bool visible_part_get_sort_info(short index, byte *out, short part, short transf
             }
             else if (entry->unknown00 & 0x1000)
             {
-                s_structure_geometry_instance const *instance = *(s_structure_geometry_instance const **)((byte *)g_4e0348 + 0x144)
+                s_structure_geometry_instance const *instance = *(s_structure_geometry_instance const **)((byte *)g_loaded_level_section + 0x144)
                     + ((entry->flags >> 18) & 0x7ff);
                 void *plane = transparent_plane_find(instance->definition_index, true, part);
                 context->active = plane != NULL;
@@ -3990,23 +3988,23 @@ __declspec(noinline) dword __cdecl pack_color4f(color4f const *color);
 // @retail 0x40890
 void screen_flash_draw(void)
 {
-	if (!g_485870) return;
+	if (!g_screen_flash_blend_mode) return;
 	color4f color, inverse;
-	color.alpha = g_485874 * g_485878;
-	color.red = g_485874 * g_48587c;
-	color.green = g_485874 * g_485880;
-	color.blue = g_485874 * g_485884;
+	color.alpha = g_screen_flash_amount * g_screen_flash_alpha;
+	color.red = g_screen_flash_amount * g_screen_flash_red;
+	color.green = g_screen_flash_amount * g_screen_flash_green;
+	color.blue = g_screen_flash_amount * g_screen_flash_blue;
 	inverse.alpha = color.alpha;
-	inverse.red = (1.0f - g_48587c) * g_485874;
-	inverse.green = (1.0f - g_485880) * g_485874;
-	inverse.blue = (1.0f - g_485884) * g_485874;
+	inverse.red = (1.0f - g_screen_flash_red) * g_screen_flash_amount;
+	inverse.green = (1.0f - g_screen_flash_green) * g_screen_flash_amount;
+	inverse.blue = (1.0f - g_screen_flash_blue) * g_screen_flash_amount;
 	dword packed = pack_color4f(&color);
 	dword constant = pack_color4f(&inverse);
 	device_state_write_cached(D3DRS_CULLMODE, 0x901);
 	device_state_write_cached(D3DRS_COLORWRITEENABLE, 0x10101);
 	device_state_write_cached(D3DRS_ALPHABLENDENABLE, 1);
 	dword local_617c45, rgb_inputs;
-	switch (g_485870)
+	switch (g_screen_flash_blend_mode)
 	{
 	case 1:
 		device_state_write_cached(D3DRS_SRCBLEND, 1);
@@ -4066,9 +4064,9 @@ void screen_flash_draw(void)
 	device_state_write_cached(D3DRS_ZENABLE, 0);
 	device_state_write_cached(D3DRS_ZBIAS, 0);
 	vertex_shader_select_global(13);
-	vertex_shader_apply(g_51f0f0);
-	short width = g_48564e - g_48564a;
-	short height = g_48564c - g_485648;
+	vertex_shader_apply(g_vertex_shader_binding_cache);
+	short width = g_render_frame_right - g_render_frame_left;
+	short height = g_render_frame_bottom - g_render_frame_top;
 	real constants[20] = {
 		2.0f * (1.0f / width), 0.0f, 0.0f, -1.0f - 1.0f / width,
 		0.0f, -2.0f * (1.0f / height), 0.0f, 1.0f + 1.0f / height,
@@ -4077,18 +4075,18 @@ void screen_flash_draw(void)
 		0.0f, 0.0f, 0.0f, 1.0f
 	};
 	D3DDevice_SetVertexShaderConstant(81, constants, 5);
-	memset(&g_484f68, 0, sizeof(g_484f68));
-	g_484f68.PSAlphaInputs[0] = local_617c45;
-	g_484f68.PSCombinerCount = 1;
-	g_484f68.PSConstant0[0] = constant;
-	g_484f68.PSAlphaOutputs[0] = 0xc00;
-	g_484f68.PSRGBInputs[0] = rgb_inputs;
-	g_484f68.PSRGBOutputs[0] = 0xc00;
-	g_484f68.PSFinalCombinerInputsABCD = 0xc;
-	g_484f68.PSFinalCombinerInputsEFG = 0x1c00;
-	combiner_program_set(&g_484f68);
-	width = g_48564e - g_48564a;
-	height = g_48564c - g_485648;
+	memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
+	g_render_pixel_shader_definition.PSAlphaInputs[0] = local_617c45;
+	g_render_pixel_shader_definition.PSCombinerCount = 1;
+	g_render_pixel_shader_definition.PSConstant0[0] = constant;
+	g_render_pixel_shader_definition.PSAlphaOutputs[0] = 0xc00;
+	g_render_pixel_shader_definition.PSRGBInputs[0] = rgb_inputs;
+	g_render_pixel_shader_definition.PSRGBOutputs[0] = 0xc00;
+	g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0xc;
+	g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1c00;
+	combiner_program_set(&g_render_pixel_shader_definition);
+	width = g_render_frame_right - g_render_frame_left;
+	height = g_render_frame_bottom - g_render_frame_top;
 	texture_stages_apply();
 	D3DDevice_Begin(D3DPT_TRIANGLEFAN);
 	D3DDevice_SetVertexData2s(0, 0, 0);
@@ -4108,11 +4106,11 @@ void __stdcall sprite_draw_at_depth(point3f const *point, real depth, real width
     real screen[4], extent[2];
     if (width > 0.0f && height > 0.0f && render_project_sphere_to_screen(point, 1.0f, screen, extent))
     {
-        real ratio = g_485ad4.hi / (g_485ad4.hi - g_485ad4.lo);
-        real z = ((ratio * depth - g_485ad4.lo * ratio) / depth) * 16777215.0f;
+        real ratio = g_render_clip_distances.hi / (g_render_clip_distances.hi - g_render_clip_distances.lo);
+        real z = ((ratio * depth - g_render_clip_distances.lo * ratio) / depth) * 16777215.0f;
         if (z < 0.0f) z = 0.0f;
         else if (z > 16777215.0f) z = 16777215.0f;
-        real w = (depth / g_485ad4.hi) * 16777215.0f;
+        real w = (depth / g_render_clip_distances.hi) * 16777215.0f;
         if (w < 0.0f) w = 0.0f;
         else if (w > 16777215.0f) w = 16777215.0f;
         texture_stages_apply();
@@ -4179,14 +4177,14 @@ void __stdcall transparent_objects_render(void *payload);
 // @retail 0x420a0
 void transparent_queue_add_merged_groups(void)
 {
-    long count = g_4c19ac;
+    long count = g_depth_groups_storage.count;
     dword used[1] = { 0 };
     long i = 0;
     if (count > 0)
     {
         do
         {
-            s_transparent_depth_group const *entry = &g_4c152c[i];
+            s_transparent_depth_group const *entry = &g_depth_groups_storage.entries[i];
             if (entry->type == 1 && !(used[i >> 5] & (1 << (i & 31))))
             {
                 s_transparent_draw_item *record = (s_transparent_draw_item *)cache_record_push();
@@ -4210,13 +4208,13 @@ void transparent_queue_add_merged_groups(void)
                     {
                         if (used[j >> 5] & (1 << (j & 31)))
                             continue;
-                        s_transparent_depth_group const *candidate = &g_4c152c[j];
+                        s_transparent_depth_group const *candidate = &g_depth_groups_storage.entries[j];
                         point3f candidate_position = candidate->position;
                         box2f candidate_bounds = *(box2f const *)candidate->unknown10;
                         bool overlaps = false;
                         for (long k = 0; k < selected; ++k)
                         {
-                            s_transparent_depth_group const *other = &g_4c152c[(signed char)indices[k]];
+                            s_transparent_depth_group const *other = &g_depth_groups_storage.entries[(signed char)indices[k]];
                             box2f previous = *(box2f const *)other->unknown10;
                             if (candidate_bounds.x1 > previous.x0 && candidate_bounds.y1 > previous.y0 &&
                                 previous.x1 > candidate_bounds.x0 && previous.y1 > candidate_bounds.y0)
@@ -4251,9 +4249,9 @@ void transparent_queue_add_merged_groups(void)
 }
 
 #if !GAME_BUILD // entries of the render state table in the whole game (render_state_cache.h)
-extern dword g_4b8448, g_4b8308, g_4b8450;
-extern dword g_4b82e8, g_4b82f4, g_4b82f8;
-dword g_4b8438, g_4b82e0, g_4b82fc, g_4b82ec;
+extern dword g_render_state_cull_mode, g_render_state_color_write_mask, g_render_state_depth_bias;
+extern dword g_render_state_alpha_blend_enabled, g_render_state_source_blend, g_render_state_destination_blend;
+dword g_render_state_depth_mode, g_render_state_depth_function, g_render_state_depth_write_enabled, g_render_state_alpha_test_enabled;
 #endif
 void immediate_vertex_set_color(real const *color);
 // Sets the render states, vertex format and pixel shader for sprites from flags and two modes.
@@ -4267,7 +4265,7 @@ void sprite_set_render_states(word flags, long format, long mode)
     device_state_write_cached(D3DRS_ZWRITEENABLE, (flags >> 2) & 1);
     device_state_write_cached(D3DRS_ZBIAS, 0);
     apply_vertex_alpha(1.0f);
-    immediate_vertex_set_color((real const *)g_4686cc);
+    immediate_vertex_set_color((real const *)g_color_argb_white);
     apply_stipple_opacity(1.0f);
     switch (format)
     {
@@ -4291,16 +4289,16 @@ void sprite_set_render_states(word flags, long format, long mode)
     default:
         __assume(0);
     }
-    vertex_shader_apply(g_51f0f0);
+    vertex_shader_apply(g_shader_storage.data);
     switch (mode)
     {
     case 0:
         device_state_write_cached(D3DRS_ALPHABLENDENABLE, 0);
         device_state_write_cached(D3DRS_ALPHATESTENABLE, 0);
-        memset(&g_484f68, 0, sizeof(g_484f68));
-        g_484f68.PSCombinerCount = 1;
-        g_484f68.PSFinalCombinerInputsABCD = 0x20;
-        apply_pixel_shader_program(&g_484f68);
+        memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
+        g_render_pixel_shader_definition.PSCombinerCount = 1;
+        g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0x20;
+        apply_pixel_shader_program(&g_render_pixel_shader_definition);
         break;
     default:
         if (mode == 1 || mode == 2 || mode == 3)
@@ -4322,70 +4320,70 @@ void sprite_set_render_states(word flags, long format, long mode)
             device_state_write_cached(D3DRS_BLENDOP, D3DBLENDOP_ADD);
         }
         device_state_write_cached(D3DRS_ALPHATESTENABLE, 0);
-        memset(&g_484f68, 0, sizeof(g_484f68));
-        g_484f68.PSTextureModes = (mode == 3 || mode == 5 || mode == 8) ? 0x21 : 1;
+        memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
+        g_render_pixel_shader_definition.PSTextureModes = (mode == 3 || mode == 5 || mode == 8) ? 0x21 : 1;
         if (mode == 7)
         {
-            g_484f68.PSCombinerCount = 3;
-            g_484f68.PSRGBInputs[0] = 0x8080000;
-            g_484f68.PSRGBOutputs[0] = 0xc0;
-            g_484f68.PSRGBInputs[1] = 0xc0c0000;
-            g_484f68.PSRGBOutputs[1] = 0xd0;
-            g_484f68.PSRGBInputs[2] = 0x4082415;
-            g_484f68.PSRGBOutputs[2] = 0x45;
-            g_484f68.PSFinalCombinerInputsABCD = 0x50f0004;
-            g_484f68.PSFinalCombinerInputsEFG = 0xc0d1400;
+            g_render_pixel_shader_definition.PSCombinerCount = 3;
+            g_render_pixel_shader_definition.PSRGBInputs[0] = 0x8080000;
+            g_render_pixel_shader_definition.PSRGBOutputs[0] = 0xc0;
+            g_render_pixel_shader_definition.PSRGBInputs[1] = 0xc0c0000;
+            g_render_pixel_shader_definition.PSRGBOutputs[1] = 0xd0;
+            g_render_pixel_shader_definition.PSRGBInputs[2] = 0x4082415;
+            g_render_pixel_shader_definition.PSRGBOutputs[2] = 0x45;
+            g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0x50f0004;
+            g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0xc0d1400;
         }
         else if (mode == 3 || mode == 5 || mode == 8)
         {
-            g_484f68.PSRGBOutputs[0] = 0xc0;
-            g_484f68.PSAlphaOutputs[0] = 0xc0;
-            g_484f68.PSCombinerCount = 2;
-            g_484f68.PSRGBInputs[0] = 0x8090000;
-            g_484f68.PSAlphaInputs[0] = 0x18190000;
-            g_484f68.PSRGBInputs[1] = 0x50c0000;
+            g_render_pixel_shader_definition.PSRGBOutputs[0] = 0xc0;
+            g_render_pixel_shader_definition.PSAlphaOutputs[0] = 0xc0;
+            g_render_pixel_shader_definition.PSCombinerCount = 2;
+            g_render_pixel_shader_definition.PSRGBInputs[0] = 0x8090000;
+            g_render_pixel_shader_definition.PSAlphaInputs[0] = 0x18190000;
+            g_render_pixel_shader_definition.PSRGBInputs[1] = 0x50c0000;
             if (flags & 0x20)
-                g_484f68.PSRGBOutputs[1] = 0x200d0;
+                g_render_pixel_shader_definition.PSRGBOutputs[1] = 0x200d0;
             else if (flags & 0x10)
-                g_484f68.PSRGBOutputs[1] = 0x100d0;
+                g_render_pixel_shader_definition.PSRGBOutputs[1] = 0x100d0;
             else
-                g_484f68.PSRGBOutputs[1] = 0xd0;
-            g_484f68.PSAlphaInputs[1] = 0x151c0000;
+                g_render_pixel_shader_definition.PSRGBOutputs[1] = 0xd0;
+            g_render_pixel_shader_definition.PSAlphaInputs[1] = 0x151c0000;
             if (flags & 0x80)
-                g_484f68.PSAlphaOutputs[1] = 0x200d0;
+                g_render_pixel_shader_definition.PSAlphaOutputs[1] = 0x200d0;
             else if (flags & 0x40)
-                g_484f68.PSAlphaOutputs[1] = 0x100d0;
+                g_render_pixel_shader_definition.PSAlphaOutputs[1] = 0x100d0;
             else
-                g_484f68.PSAlphaOutputs[1] = 0xd0;
-            g_484f68.PSFinalCombinerInputsABCD = 0xd;
-            g_484f68.PSFinalCombinerInputsEFG = 0x1d00;
+                g_render_pixel_shader_definition.PSAlphaOutputs[1] = 0xd0;
+            g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0xd;
+            g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1d00;
         }
         else if (mode == 2)
         {
-            g_484f68.PSCombinerCount = 1;
-            g_484f68.PSAlphaInputs[0] = 0x15180000;
-            g_484f68.PSAlphaOutputs[0] = 0xc0;
-            g_484f68.PSFinalCombinerInputsABCD = 5;
-            g_484f68.PSFinalCombinerInputsEFG = 0x1c00;
+            g_render_pixel_shader_definition.PSCombinerCount = 1;
+            g_render_pixel_shader_definition.PSAlphaInputs[0] = 0x15180000;
+            g_render_pixel_shader_definition.PSAlphaOutputs[0] = 0xc0;
+            g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 5;
+            g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1c00;
         }
         else
         {
-            g_484f68.PSCombinerCount = 1;
-            g_484f68.PSRGBInputs[0] = 0x5080000;
-            g_484f68.PSRGBOutputs[0] = 0xc0;
-            g_484f68.PSAlphaInputs[0] = 0x15180000;
-            g_484f68.PSAlphaOutputs[0] = 0xc0;
-            g_484f68.PSFinalCombinerInputsABCD = 0xc;
-            g_484f68.PSFinalCombinerInputsEFG = 0x1c00;
+            g_render_pixel_shader_definition.PSCombinerCount = 1;
+            g_render_pixel_shader_definition.PSRGBInputs[0] = 0x5080000;
+            g_render_pixel_shader_definition.PSRGBOutputs[0] = 0xc0;
+            g_render_pixel_shader_definition.PSAlphaInputs[0] = 0x15180000;
+            g_render_pixel_shader_definition.PSAlphaOutputs[0] = 0xc0;
+            g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0xc;
+            g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1c00;
         }
-        apply_pixel_shader_program(&g_484f68);
+        apply_pixel_shader_program(&g_render_pixel_shader_definition);
         break;
     }
 }
 
-byte g_46713c = true;
+byte g_sprite_render_state_dirty = true;
 #if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
-extern dword g_4b8324;
+extern dword g_render_state_blend_operation;
 #endif
 
 extern "C" void _ReadWriteBarrier(void);
@@ -4394,10 +4392,10 @@ extern "C" void _ReadWriteBarrier(void);
 // @retail 0x4fe20
 void sprite_set_default_states(void)
 {
-    if (g_46713c)
+    if (g_sprite_render_state_dirty)
     {
         sprite_set_render_states(2, 0, 6);
-        g_4b82ec = 0;
+        g_render_state_alpha_test_enabled = 0;
         /* alpha test off and stage 0's colour sign cleared, written out: the
            barrier keeps the stage's two dirty-flag updates apart */
         D3DDevice_SetRenderState_Simple(D3DSIMPLERENDERSTATEENCODE[D3DRS_ALPHATESTENABLE], 0);
@@ -4406,32 +4404,32 @@ void sprite_set_default_states(void)
         D3D__RenderState[D3DRS_ALPHATESTENABLE] = 0;
         D3D__TextureState[0][D3DTSS_COLORSIGN] = 0;
         D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 0);
-        g_4b82e8 = 1;
+        g_render_state_alpha_blend_enabled = 1;
         D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
-        g_4b82f4 = D3DBLEND_ONE;
+        g_render_state_source_blend = D3DBLEND_ONE;
         D3DDevice_SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
-        g_4b82f8 = D3DBLEND_INVSRCALPHA;
+        g_render_state_destination_blend = D3DBLEND_INVSRCALPHA;
         D3DDevice_SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
-        g_4b8324 = D3DBLENDOP_ADD;
+        g_render_state_blend_operation = D3DBLENDOP_ADD;
         D3DDevice_SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
-        memset(&g_484f68, 0, sizeof(g_484f68));
-        g_484f68.PSTextureModes = 1;
-        g_484f68.PSCombinerCount = 0x11001;
-        g_484f68.PSRGBInputs[0] = 0x4140000;
-        g_484f68.PSRGBOutputs[0] = 0xc0;
-        g_484f68.PSFinalCombinerInputsABCD = 0x80c0000;
-        D3DDevice_SetPixelShaderProgram(&g_484f68);
-        g_46713c = false;
+        memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
+        g_render_pixel_shader_definition.PSTextureModes = 1;
+        g_render_pixel_shader_definition.PSCombinerCount = 0x11001;
+        g_render_pixel_shader_definition.PSRGBInputs[0] = 0x4140000;
+        g_render_pixel_shader_definition.PSRGBOutputs[0] = 0xc0;
+        g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0x80c0000;
+        D3DDevice_SetPixelShaderProgram(&g_render_pixel_shader_definition);
+        g_sprite_render_state_dirty = false;
     }
 }
 #pragma function(_ReadWriteBarrier)
 
 PRIVATE __forceinline void texture_surface_dimensions(long index, long *width, long *height)
 {
-    if (g_4b4b58[index].data && !g_4b4b58[index].flag95)
+    if (g_render_targets[index].data && !g_render_targets[index].flag95)
     {
-        *width = g_4b4b58[index].width;
-        *height = g_4b4b58[index].height;
+        *width = g_render_targets[index].width;
+        *height = g_render_targets[index].height;
     }
     else
     {
@@ -4455,40 +4453,40 @@ again:
     *height = 1;
     switch (mode)
     {
-    case 1: texture_stage_bind_tag_bitmap(*(long *)(g_485a80 + 0xc), 0, stage, 0.0f); break;
+    case 1: texture_stage_bind_tag_bitmap(*(long *)(g_render_globals_definition + 0xc), 0, stage, 0.0f); break;
     case 2: texture_stage_bind_render_target(stage, 1); break;
     case 3:
         texture_stage_bind_render_target(stage, 1);
         texture_surface_dimensions(1, width, height);
         break;
-    case 4: g_51f3c8[1][stage] = NULL; break;
+    case 4: g_texture_stage_storage.textures[1][stage] = NULL; break;
     case 5:
-        texture_stage_bind_render_target(stage, g_4858b8);
-        render_target_get_size(g_4858b8, width, height);
+        texture_stage_bind_render_target(stage, g_render_main_target_index);
+        render_target_get_size(g_render_main_target_index, width, height);
         break;
     case 6:
         texture_stage_bind_render_target(stage, 3);
-        if (g_4b4b58[3].data && !g_4b4b58[3].flag95)
+        if (g_render_targets[3].data && !g_render_targets[3].flag95)
         {
-            *width = g_4b4b58[3].width;
-            *height = g_4b4b58[3].height;
+            *width = g_render_targets[3].width;
+            *height = g_render_targets[3].height;
         }
         else { *width = 640; *height = 480; }
         break;
-    case 9: texture_stage_bind_tag_bitmap(*(long *)(g_485a80 + 4), 0, stage, 0.0f); break;
+    case 9: texture_stage_bind_tag_bitmap(*(long *)(g_render_globals_definition + 4), 0, stage, 0.0f); break;
     case 10:
-        if (g_4858c8 && g_4858c4)
+        if (g_reset_storage.unknown_4858c8 && g_reset_storage.shader)
         {
-            if (*(dword *)g_4858c4 & 0x80000) { mode = 18; goto again; }
-            if (*(long *)(g_4858c4 + 0xe0) != NONE && !g_485a77)
+            if (*(dword *)g_reset_storage.shader & 0x80000) { mode = 18; goto again; }
+            if (*(long *)(g_reset_storage.shader + 0xe0) != NONE && !g_light_shader_rendering)
                 texture_stage_bind_render_target(stage, 13);
             else
-                texture_stage_bind_typed_bitmap(stage, 0, *(long *)(g_4858c4 + 0x7c), 1, 0, 0.0f);
+                texture_stage_bind_typed_bitmap(stage, 0, *(long *)(g_reset_storage.shader + 0x7c), 1, 0, 0.0f);
         }
         else
         {
-            if (!g_55e6bd) g_55e6bd = true;
-            long tag = *(long *)(g_485a80 + 0x64);
+            if (!g_light_bitmap_missing_seen) g_light_bitmap_missing_seen = true;
+            long tag = *(long *)(g_render_globals_definition + 0x64);
             if (tag != NONE)
             {
                 s_bitmap_element *bitmap = bitmap_tag_get_bitmap(tag, 1);
@@ -4497,8 +4495,8 @@ again:
         }
         break;
     case 12:
-        if (!g_4858c8) texture_stage_bind_tag_bitmap(*(long *)(g_485a80 + 4), 0, stage, 0.0f);
-        else texture_stage_bind_typed_bitmap(stage, 0, *(long *)(g_4858c4 + 0x7c), 1, 0, 0.0f);
+        if (!g_reset_storage.unknown_4858c8) texture_stage_bind_tag_bitmap(*(long *)(g_render_globals_definition + 4), 0, stage, 0.0f);
+        else texture_stage_bind_typed_bitmap(stage, 0, *(long *)(g_reset_storage.shader + 0x7c), 1, 0, 0.0f);
         break;
     case 13:
         texture_stage_bind_render_target(stage, 9);
@@ -4508,17 +4506,17 @@ again:
         texture_stage_bind_render_target(stage, 10);
         texture_surface_dimensions(10, width, height);
         break;
-    case 14: texture_stage_bind_tag_bitmap(*(long *)(g_485a80 + 0x14), 0, stage, 0.0f); break;
-    case 15: texture_stage_bind_tag_bitmap(*(long *)(g_485a80 + 0x14), 1, stage, 0.0f); break;
+    case 14: texture_stage_bind_tag_bitmap(*(long *)(g_render_globals_definition + 0x14), 0, stage, 0.0f); break;
+    case 15: texture_stage_bind_tag_bitmap(*(long *)(g_render_globals_definition + 0x14), 1, stage, 0.0f); break;
     case 16:
-        texture_stage_bind_tag_bitmap(g_4e6978, g_4e697c, stage, 0.0f);
-        if (g_4e6978 != NONE)
+        texture_stage_bind_tag_bitmap(g_interface_draw_inputs.bitmap_tag, g_interface_draw_inputs.bitmap_index, stage, 0.0f);
+        if (g_interface_draw_inputs.bitmap_tag != NONE)
         {
-            byte *definition = g_4e3b44[g_4e6978 & 0xffff].bytes;
-            long clamped = PIN(g_4e697c, 0, *(long *)(definition + 0x44) - 1);
-            if (clamped == g_4e697c)
+            byte *definition = g_tag_instances[g_interface_draw_inputs.bitmap_tag & 0xffff].bytes;
+            long clamped = PIN(g_interface_draw_inputs.bitmap_index, 0, *(long *)(definition + 0x44) - 1);
+            if (clamped == g_interface_draw_inputs.bitmap_index)
             {
-                byte *bitmap = *(byte **)(definition + 0x48) + g_4e697c * 0x74;
+                byte *bitmap = *(byte **)(definition + 0x48) + g_interface_draw_inputs.bitmap_index * 0x74;
                 *width = *(short *)(bitmap + 4);
                 *height = *(short *)(bitmap + 6);
             }
@@ -4529,12 +4527,12 @@ again:
         texture_surface_dimensions(19, width, height);
         break;
     case 18:
-        if (!g_485607)
+        if (!g_frame_storage.scaled)
         {
             surface = render_target_get_screen_copy();
             if (surface != NONE) goto set_surface;
         }
-        texture_stage_bind_tag_bitmap(*(long *)(g_485a80 + 0x64), 0, stage, 0.0f);
+        texture_stage_bind_tag_bitmap(*(long *)(g_render_globals_definition + 0x64), 0, stage, 0.0f);
         break;
     case 19: texture_stage_bind_render_target(stage, 21); texture_surface_dimensions(21, width, height); break;
     case 20: texture_stage_bind_render_target(stage, 22); texture_surface_dimensions(22, width, height); break;
@@ -4543,7 +4541,7 @@ again:
     case 23: texture_stage_bind_render_target(stage, 23); texture_surface_dimensions(23, width, height); break;
     case 24:
     case 25:
-        surface = g_485a78[mode - 24];
+        surface = g_screen_effect_filter_targets[mode - 24];
         if (surface != 25 && surface != 26 && surface != 27)
         {
             texture_stage_bind_render_target(stage, 1);
@@ -4555,12 +4553,12 @@ again:
         break;
     case 26:
         {
-            byte *definition = g_4e3b44[*(long *)(context + 8) & 0xffff].bytes;
+            byte *definition = g_tag_instances[*(long *)(context + 8) & 0xffff].bytes;
             byte *parameters = *(byte **)(definition + 0x24);
             long index = *(short *)(*(byte **)(parameters + 0x60) + 0x10);
             if (index == -1)
             {
-                definition = g_4e3b44[*(long *)(g_485a80 + 0xd0) & 0xffff].bytes;
+                definition = g_tag_instances[*(long *)(g_render_globals_definition + 0xd0) & 0xffff].bytes;
                 parameters = *(byte **)(definition + 0x24);
                 index = *(short *)(*(byte **)(parameters + 0x60) + 0x10);
             }
@@ -4569,14 +4567,14 @@ again:
             break;
         }
     case 27:
-        if (g_485a76)
+        if (g_first_person_rendering)
         {
             texture_stage_bind_render_target(stage, 16);
             texture_surface_dimensions(16, width, height);
         }
         else
         {
-            long tag = *(long *)(g_485a80 + 0x64);
+            long tag = *(long *)(g_render_globals_definition + 0x64);
             if (tag != NONE)
             {
                 s_bitmap_element *bitmap = bitmap_tag_get_bitmap(tag, 0);
@@ -4610,7 +4608,7 @@ void shader_load_textures(byte *state, word const *descriptor)
             {
                 if (*(long *)(state + 0x320 + (signed char)binding[0] * 0x40) != NONE)
                 {
-                    byte *definition = g_4e3b44[*(long *)(state + 0x320 + (signed char)binding[0] * 0x40) & 0xffff].bytes;
+                    byte *definition = g_tag_instances[*(long *)(state + 0x320 + (signed char)binding[0] * 0x40) & 0xffff].bytes;
                     if ((real)*(long *)(definition + 0x44) > *(real *)(state + 0x338 + (signed char)binding[0] * 0x40))
                     {
                         byte *bitmap = *(byte **)(definition + 0x48) + floor_to_long_inline(*(real *)(state + 0x338 + (signed char)binding[0] * 0x40)) * 0x74;
@@ -4635,23 +4633,23 @@ void shader_load_textures(byte *state, word const *descriptor)
             else
             {
                 bool available = false;
-                if (g_4e0344 && *(long *)((byte *)g_4e0344 + 0x80) > 0 && g_4e0348)
+                if (g_level_baked_lighting && *(long *)((byte *)g_level_baked_lighting + 0x80) > 0 && g_loaded_level_section)
                 {
-                    byte *first = *(byte **)((byte *)g_4e0344 + 0x84);
-                    if (*(long *)(first + 0x1c) != NONE && *(long *)(first + 4) == *(long *)((byte *)g_4e0348 + 8))
+                    byte *first = *(byte **)((byte *)g_level_baked_lighting + 0x84);
+                    if (*(long *)(first + 0x1c) != NONE && *(long *)(first + 4) == *(long *)((byte *)g_loaded_level_section + 8))
                         available = true;
                 }
-                if (available && g_485a60 != NONE)
+                if (available && g_reset_storage.bitmap_index != NONE)
                 {
-                    byte *location = *(byte **)((byte *)g_4e0344 + 0x84);
+                    byte *location = *(byte **)((byte *)g_level_baked_lighting + 0x84);
                     if (*(long *)(state + 0x1320 + binding[2] * 0x40) != *(long *)(location + 0x1c)
-                        || *(real *)(state + 0x1338 + binding[2] * 0x40) != (real)g_485a60)
+                        || *(real *)(state + 0x1338 + binding[2] * 0x40) != (real)g_reset_storage.bitmap_index)
                     {
-                        byte *definition = g_4e3b44[*(long *)(location + 0x1c) & 0xffff].bytes;
-                        byte *bitmap = *(byte **)(definition + 0x48) + g_485a60 * 0x74;
+                        byte *definition = g_tag_instances[*(long *)(location + 0x1c) & 0xffff].bytes;
+                        byte *bitmap = *(byte **)(definition + 0x48) + g_reset_storage.bitmap_index * 0x74;
                         *(real *)(state + 0x1330 + binding[2] * 0x40) = 3.0f;
                         *(long *)(state + 0x1320 + binding[2] * 0x40) = *(long *)(location + 0x1c);
-                        *(real *)(state + 0x1338 + binding[2] * 0x40) = (real)g_485a60;
+                        *(real *)(state + 0x1338 + binding[2] * 0x40) = (real)g_reset_storage.bitmap_index;
                         short width = *(short *)(bitmap + 4);
                         short height = *(short *)(bitmap + 6);
                         long maximum = width > height ? width : height;
@@ -4660,7 +4658,7 @@ void shader_load_textures(byte *state, word const *descriptor)
                     *(dword *)(state + 0x1420) |= 1 << binding[2];
                 }
                 else
-                    *(long *)(state + 0x1320 + binding[2] * 0x40) = *(long *)(g_485a80 + 0x64);
+                    *(long *)(state + 0x1320 + binding[2] * 0x40) = *(long *)(g_render_globals_definition + 0x64);
             }
         }
         else
@@ -4677,9 +4675,9 @@ void __stdcall shader_pass_apply(byte *state, long tag, long first, long second,
 // @retail 0x1bbf0
 void shader_pass_set(long tag, long first, long second, long third, long fourth, real scale)
 {
-    if (g_4670bc)
+    if (g_render_shader_state_dirty)
     {
-        shader_state_reset((s_render_reset_state *)g_485b48);
+        shader_state_reset((s_render_reset_state *)g_reset_storage.data);
         D3DDevice_SetRenderState(D3DRS_LOGICOP, 0);
         D3DDevice_SetRenderState(D3DRS_ZENABLE, 2);
         D3DDevice_SetRenderState(D3DRS_ZFUNC, 0x203);
@@ -4693,28 +4691,28 @@ void shader_pass_set(long tag, long first, long second, long third, long fourth,
         D3DDevice_SetTextureStageState(1, D3DTSS_COLORSIGN, 0);
         D3DDevice_SetTextureStageState(2, D3DTSS_COLORSIGN, 0);
         D3DDevice_SetTextureStageState(3, D3DTSS_COLORSIGN, 0);
-        g_51f3c8[1][0] = NULL;
-        g_51f3c8[1][1] = NULL;
-        g_51f3c8[1][2] = NULL;
-        g_51f3c8[1][3] = NULL;
-        g_4670bc = false;
+        g_texture_stage_storage.textures[1][0] = NULL;
+        g_texture_stage_storage.textures[1][1] = NULL;
+        g_texture_stage_storage.textures[1][2] = NULL;
+        g_texture_stage_storage.textures[1][3] = NULL;
+        g_render_shader_state_dirty = false;
     }
-    if (tag != NONE && ((dword *)g_4e3b44)[(short)tag * 4] == 0x73686164)
+    if (tag != NONE && ((dword *)g_tag_instances)[(short)tag * 4] == 0x73686164)
     {
-        byte *definition = g_4e3b44[tag & 0xffff].bytes;
-        g_485a64 = *(word *)(definition + 0x3e);
-        g_485a68 = *(word *)(definition + 0x40);
-        g_485a6c = *(real *)(definition + 0x44);
-        g_485a70 = *(real *)(definition + 0x48);
+        byte *definition = g_tag_instances[tag & 0xffff].bytes;
+        g_reset_storage.unknown_485a64 = *(word *)(definition + 0x3e);
+        g_reset_storage.unknown_485a68 = *(word *)(definition + 0x40);
+        g_reset_storage.unknown_485a6c = *(real *)(definition + 0x44);
+        g_reset_storage.unknown_485a70 = *(real *)(definition + 0x48);
     }
     else
     {
-        g_485a64 = 0;
-        g_485a68 = 0;
-        g_485a6c = 0.0f;
-        g_485a70 = 0.0f;
+        g_reset_storage.unknown_485a64 = 0;
+        g_reset_storage.unknown_485a68 = 0;
+        g_reset_storage.unknown_485a6c = 0.0f;
+        g_reset_storage.unknown_485a70 = 0.0f;
     }
-    shader_pass_apply(g_485b48, tag, first, second, third, fourth, scale);
+    shader_pass_apply(g_reset_storage.data, tag, first, second, third, fourth, scale);
 }
 
 // The values of the pass lookup are the fields of one local record, as in 0x4b2d0: retail keeps each definition in
@@ -4742,8 +4740,8 @@ bool __stdcall shader_draw_to_target(long tag, long stage, long wanted_pass, lon
     if (tag != NONE)
     {
         s_shader_pass_lookup lookup;
-        lookup.definition = g_4e3b44[tag & 0xffff].bytes;
-        lookup.shader = g_4e3b44[*(long *)(lookup.definition + 4) & 0xffff].bytes;
+        lookup.definition = g_tag_instances[tag & 0xffff].bytes;
+        lookup.shader = g_tag_instances[*(long *)(lookup.definition + 4) & 0xffff].bytes;
         byte *tables = *(byte **)(lookup.shader + 0x5c);
         // the first entry, its index clamped to the entry count
         long entry_index = 0;
@@ -4760,19 +4758,19 @@ bool __stdcall shader_draw_to_target(long tag, long stage, long wanted_pass, lon
                     if (wanted_pass == NONE || wanted_pass == lookup.pass)
                     {
                         lookup.pass_entry = *(byte **)(tables + 0x14) + ((*passes & 0x1ff) + lookup.pass) * 10;
-                        lookup.pass_definition = g_4e3b44[*(long *)(lookup.pass_entry + 4) & 0xffff].bytes;
+                        lookup.pass_definition = g_tag_instances[*(long *)(lookup.pass_entry + 4) & 0xffff].bytes;
                         lookup.records = *(byte **)(lookup.pass_definition + 0x20);
                         lookup.record = *(byte **)(lookup.records + 4) + variant * 0x132;
                         if (*(long *)(lookup.record + 0x100) != NONE)
                         {
-                            g_4670bc = true;
-                            shader_state_reset((s_render_reset_state *)g_485b48);
+                            g_render_shader_state_dirty = true;
+                            shader_state_reset((s_render_reset_state *)g_reset_storage.data);
                             shader_pass_set(tag, 0, stage, lookup.pass, variant, 0.0f);
                             lookup.program = *(long *)(lookup.record + 0x100);
-                            vertex_shader_load((s_shader_cache *)g_51f0f0, lookup.program, 0);
-                            vertex_shader_apply(g_51f0f0);
+                            vertex_shader_load((s_shader_cache *)g_shader_storage.data, lookup.program, 0);
+                            vertex_shader_apply(g_shader_storage.data);
                             texture_stages_apply();
-                            g_4b8448 = 0;
+                            g_render_state_cull_mode = 0;
                             D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
                             if (copy) render_target_fill_levels(target);
                             else surface_select_with_viewport((short)target, 0, false);
@@ -4786,7 +4784,7 @@ bool __stdcall shader_draw_to_target(long tag, long stage, long wanted_pass, lon
     return result;
 }
 
-extern long g_4858b4;
+extern long g_render_mode_target;
 void __stdcall render_target_copy_screen(long target, bool multiple);
 long render_mode_from_shader_setting(long format);
 void shader_inputs_set_context(void *state);
@@ -4797,10 +4795,10 @@ void shader_update_render_textures(long tag, long stage)
 {
     if (tag != NONE)
     {
-        byte *definition = g_4e3b44[tag & 0xffff].bytes;
+        byte *definition = g_tag_instances[tag & 0xffff].bytes;
         if (*(long *)(definition + 4) != NONE)
         {
-            byte *shader = g_4e3b44[*(long *)(definition + 4) & 0xffff].bytes;
+            byte *shader = g_tag_instances[*(long *)(definition + 4) & 0xffff].bytes;
             bool changed = false;
             if ((shader[0xe] & 1) && stage == 15)
             {
@@ -4821,21 +4819,21 @@ void shader_update_render_textures(long tag, long stage)
             }
             if (changed)
             {
-                if (g_4858b4 != NONE)
-                    surface_select_with_viewport((short)g_4858b4, 0, true);
+                if (g_render_mode_target != NONE)
+                    surface_select_with_viewport((short)g_render_mode_target, 0, true);
                 else
-                    surface_select_with_viewport((short)g_4858b8, 0, true);
-                g_4670bc = true;
-                shader_state_reset((s_render_reset_state *)g_485b48);
+                    surface_select_with_viewport((short)g_render_main_target_index, 0, true);
+                g_render_shader_state_dirty = true;
+                shader_state_reset((s_render_reset_state *)g_reset_storage.data);
             }
         }
     }
 }
 
-extern real g_4670e4;
+extern real g_render_detail_scale;
 
 #if !GAME_BUILD // entries of the render state table in the whole game (render_state_cache.h)
-extern dword g_4b8340, g_4b8334, g_4b8330;
+extern dword g_render_state_solid_offset_enabled, g_render_state_polygon_offset, g_render_state_polygon_offset_slope;
 #endif
 
 // Applies a shader pass for a part of a visible entry, scaled by its size on screen.
@@ -4843,28 +4841,28 @@ extern dword g_4b8340, g_4b8334, g_4b8330;
 void visible_part_apply_shader(byte const *source, long tag, byte value, short index,
     long first, long second, long third, long fourth)
 {
-    s_visible_geometry_entry *entry = &g_4ba138[index];
-    real scale = value * *(real const *)(source + 0x2c) * g_4670e4 * 4.0f;
+    s_visible_geometry_entry *entry = &g_visible_geometry_entries[index];
+    real scale = value * *(real const *)(source + 0x2c) * g_render_detail_scale * 4.0f;
     if (tag == 10)
     {
-        g_4b8340 = 1;
+        g_render_state_solid_offset_enabled = 1;
         D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 1);
         real offset = 550.0f;
-        g_4b8334 = *(dword *)&offset;
+        g_render_state_polygon_offset = *(dword *)&offset;
         D3DDevice_SetRenderState(D3DRS_POLYGONOFFSETZOFFSET, *(dword *)&offset);
         real slope = 2.0f;
-        g_4b8330 = *(dword *)&slope;
+        g_render_state_polygon_offset_slope = *(dword *)&slope;
         D3DDevice_SetRenderState(D3DRS_POLYGONOFFSETZSLOPESCALE, *(dword *)&slope);
     }
     shader_inputs_set_context(*(void **)entry->unknown10);
     shader_pass_set(first, second, tag, third, fourth, scale);
 }
 
-extern real g_4c19b0, g_4c19b4;
-real g_4c19b8, g_4c19bc;
-byte g_55e6c5;
+extern real g_screen_effect_primary_weight, g_screen_effect_secondary_weight;
+real g_screen_effect_third_weight, g_screen_effect_fourth_weight;
+byte g_screen_effect_blur_size_raised;
 struct s_filter_vector { real x, y, z, w; };
-s_filter_vector const *g_4687c0 = (s_filter_vector const *)g_440af4;
+s_filter_vector const *g_real_math_zero_vector4d = (s_filter_vector const *)g_real_math_zero_components;
 void render_target_set_size(long index, dword width, dword height);
 long render_filter_radial_blur(long count, long source, real radius, real low, real high, long target,
     long alternate, long output, bool configure, bool full_surface, real scale);
@@ -4885,27 +4883,27 @@ struct s_filter_coordinates
 // @retail 0x2d140
 void screen_effect_draw(long tag, real const *weights, long columns, long rows, s_filter_vector const *grid)
 {
-    memcpy(&g_4c19b0, &weights[0], sizeof(real));
-    memcpy(&g_4c19b4, &weights[1], sizeof(real));
-    memcpy(&g_4c19b8, &weights[2], sizeof(real));
-    memcpy(&g_4c19bc, &weights[3], sizeof(real));
+    memcpy(&g_screen_effect_primary_weight, &weights[0], sizeof(real));
+    memcpy(&g_screen_effect_secondary_weight, &weights[1], sizeof(real));
+    memcpy(&g_screen_effect_third_weight, &weights[2], sizeof(real));
+    memcpy(&g_screen_effect_fourth_weight, &weights[3], sizeof(real));
     if (tag == NONE) return;
-    bool visible = g_4b9dd2 < g_4b9dd6 && g_4b9dd0 < g_4b9dd4;
-    if (!visible || g_4858b8) return;
-    byte const *definition = g_4e3b44[tag & 0xffff].bytes;
-    long width = g_4b9dd6 - g_4b9dd2, height = g_4b9dd4 - g_4b9dd0;
+    bool visible = g_render_view_storage.camera.left < g_render_view_storage.camera.right && g_render_view_storage.camera.top < g_render_view_storage.camera.bottom;
+    if (!visible || g_render_main_target_index) return;
+    byte const *definition = g_tag_instances[tag & 0xffff].bytes;
+    long width = g_render_view_storage.camera.right - g_render_view_storage.camera.left, height = g_render_view_storage.camera.bottom - g_render_view_storage.camera.top;
     long material = *(long const *)(definition + 0x44);
-    s_tag_instance const *instance = &g_4e3b44[(short)material];
+    s_tag_instance const *instance = &g_tag_instances[(short)material];
     dword group = *(dword const *)instance->unknown00;
     byte const *parameters;
     if (group == 0x5052544d || group == 0x70727433)
         parameters = (byte const *)particle_get_tag_interface(material)->particle_get_material_parameters();
     else
     {
-        byte const *shader_definition = g_4e3b44[material & 0xffff].bytes;
+        byte const *shader_definition = g_tag_instances[material & 0xffff].bytes;
         parameters = *(byte **)(shader_definition + 0x24);
     }
-    byte const *shader = g_4e3b44[*(long const *)parameters & 0xffff].bytes;
+    byte const *shader = g_tag_instances[*(long const *)parameters & 0xffff].bytes;
     byte const *tables = *(byte **)(shader + 0x5c);
     byte const *shader_entry = *(byte **)(tables + 4);
     word range = *((word *)*(byte **)(tables + 0xc) + (*(word *)shader_entry & 0x1ff) + 15);
@@ -4916,10 +4914,10 @@ void screen_effect_draw(long tag, real const *weights, long columns, long rows, 
     texture_surface_dimensions(26, &width2, &height2);
     texture_surface_dimensions(27, &width3, &height3);
     box2f viewport;
-    viewport.x0 = (real)g_4b9dd2;
-    viewport.y0 = (real)g_4b9dd0;
-    viewport.x1 = (real)g_4b9dd6;
-    viewport.y1 = (real)g_4b9dd4;
+    viewport.x0 = (real)g_render_view_storage.camera.left;
+    viewport.y0 = (real)g_render_view_storage.camera.top;
+    viewport.x1 = (real)g_render_view_storage.camera.right;
+    viewport.y1 = (real)g_render_view_storage.camera.bottom;
     for (long record_index = 0; record_index < *(long const *)(definition + 0x88); ++record_index)
     {
         byte const *record = *(byte **)(definition + 0x8c) + record_index * 0xac;
@@ -4973,7 +4971,7 @@ void screen_effect_draw(long tag, real const *weights, long columns, long rows, 
                             value[1] = (vertex[1] - viewport.y0) / (viewport.y1 - viewport.y0); break;
                         case 2: value[0] = vertex[0] - viewport.x0; value[1] = vertex[1] - viewport.y0; break;
                         case 3: value[0] = vertex[0]; value[1] = vertex[1]; break;
-                        case 4: memcpy(value, g_4687c0, sizeof(value)); break;
+                        case 4: memcpy(value, g_real_math_zero_vector4d, sizeof(value)); break;
                         default: __assume(0);
                         }
                         if (coordinates)
@@ -4986,8 +4984,8 @@ void screen_effect_draw(long tag, real const *weights, long columns, long rows, 
                             value[3] += offset[3];
                             if (coordinates->flags[attribute] & 1)
                             {
-                                value[0] *= g_4b9de4;
-                                value[1] *= g_4b9de4;
+                                value[0] *= g_render_view_storage.camera.far_distance;
+                                value[1] *= g_render_view_storage.camera.far_distance;
                             }
                         }
                         D3DDevice_SetVertexData4f(attribute + 1, value[0], value[1], value[2], value[3]);
@@ -5032,7 +5030,7 @@ void screen_effect_draw(long tag, real const *weights, long columns, long rows, 
             else
             {
                 output = 27;
-                alternate = g_485a78[0] == 25 ? 26 : 25;
+                alternate = g_screen_effect_filter_targets[0] == 25 ? 26 : 25;
             }
             if (!(*(word const *)entry & 1) || weights[0] != 0.0f)
             {
@@ -5049,7 +5047,7 @@ void screen_effect_draw(long tag, real const *weights, long columns, long rows, 
                         scaled_height = (long)((real)target_height * scale);
                         if (scaled_width < 64 || scaled_height < 64)
                         {
-                            if (!g_55e6c5) g_55e6c5 = true;
+                            if (!g_screen_effect_blur_size_raised) g_screen_effect_blur_size_raised = true;
                             scaled_width = 64;
                             scaled_height = 64;
                         }
@@ -5066,16 +5064,16 @@ void screen_effect_draw(long tag, real const *weights, long columns, long rows, 
                         output, alternate, NONE, 1, 0, 0.0f, 0.0f);
                 }
             }
-            g_485a78[filter] = result;
+            g_screen_effect_filter_targets[filter] = result;
         }
     }
     render_target_set_size(1, width0, height0);
     render_target_set_size(25, width1, height1);
     render_target_set_size(25, width2, height2);
     render_target_set_size(27, width3, height3);
-    g_4670bc = true;
-    shader_state_reset((s_render_reset_state *)g_485b48);
-    memset(g_485a78, NONE, sizeof(g_485a78));
+    g_render_shader_state_dirty = true;
+    shader_state_reset((s_render_reset_state *)g_reset_storage.data);
+    memset(g_screen_effect_filter_targets, NONE, sizeof(g_screen_effect_filter_targets));
 }
 
 // The values of the lookup are the fields of one local record: retail forms the tag instance's address before it
@@ -5100,34 +5098,34 @@ struct s_shader_variant_lookup
 // @retail 0x4b2d0
 void material_pass_select(long tag, long first, long third, long second, long fourth)
 {
-    long selected = tag == NONE ? *(long *)(g_485a80 + 0xd0) : tag;
+    long selected = tag == NONE ? *(long *)(g_render_globals_definition + 0xd0) : tag;
     s_shader_variant_lookup lookup;
-    lookup.instance = &g_4e3b44[(short)tag];
+    lookup.instance = &g_tag_instances[(short)tag];
     dword group = *(dword const *)lookup.instance->unknown00;
     if (group == 0x5052544d || group == 0x70727433)
         lookup.parameters = (byte const *)particle_get_tag_interface(tag)->particle_get_material_parameters();
-    else lookup.parameters = *(byte **)(g_4e3b44[tag & 0xffff].bytes + 0x24);
-    lookup.definition = g_4e3b44[*(long const *)lookup.parameters & 0xffff].bytes;
+    else lookup.parameters = *(byte **)(g_tag_instances[tag & 0xffff].bytes + 0x24);
+    lookup.definition = g_tag_instances[*(long const *)lookup.parameters & 0xffff].bytes;
     lookup.tables = *(byte **)(lookup.definition + 0x5c);
     lookup.entry = *(byte **)(lookup.tables + 4) + first * 10;
     lookup.range = (word *)*(byte **)(lookup.tables + 0xc) + ((*(word *)lookup.entry & 0x1ff) + second);
     lookup.pass = *(byte **)(lookup.tables + 0x14) + ((*lookup.range & 0x1ff) + fourth) * 10;
-    lookup.pass_definition = g_4e3b44[*(long *)(lookup.pass + 4) & 0xffff].bytes;
+    lookup.pass_definition = g_tag_instances[*(long *)(lookup.pass + 4) & 0xffff].bytes;
     lookup.records = *(byte **)(lookup.pass_definition + 0x20);
     lookup.record = *(byte **)(lookup.records + 4) + third * 0x132;
     lookup.program = *(long *)(lookup.record + 0x100);
     shader_pass_set(selected, first, second, fourth, third, 640.0f);
-    vertex_shader_load((s_shader_cache *)g_51f0f0, lookup.program, 0);
+    vertex_shader_load((s_shader_cache *)g_shader_storage.data, lookup.program, 0);
 }
 
 #include "geometry_cache.h"
-dword g_55ee58, g_55ee5c;
+dword g_placement_quads_sizes_initialized, g_placement_flat_shapes_sizes_initialized;
 real g_55e6cc, g_55e6d0, g_55e6d4, g_55e6d8, g_55e6dc, g_55e6e0;
 real g_55e6e4, g_55e6e8, g_55e6ec, g_55e6f0, g_55e6f4, g_55e6f8;
-real g_52598c[3], g_525998[3];
+real g_placement_fade_scale_table[3], g_placement_fade_bias_table[3];
 
 struct s_octree_output { long node; point3f center; };
-extern s_octree_output g_4c5700[256];
+extern s_octree_output g_placement_visible_cells[256];
 struct s_placement_tint_settings;
 void placement_get_instance_colors(s_placement_tint_settings const *settings, byte const *data, color3f *light, color3f *color);
 vector3f *placement_unpack_direction(vector3f *out, dword packed);
@@ -5136,10 +5134,10 @@ inline vector3f *vector3f_normalize_in_place(vector3f *vector);
 point3f *placement_unpack_position(dword first, dword second, dword third, point3f *out);
 vector3f *vector3f_get_any_perpendicular(vector3f const *vector, vector3f *perpendicular);
 void matrix4x3_from_euler_angles(real first, real second, real third, transform4x3f *out);
-extern real const g_43f17c;
-real g_5259b4 = g_43f17c;
+extern real const g_real_math_two_pi;
+real g_placement_full_turn_radians = g_real_math_two_pi;
 #if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
-dword g_4b8430;
+dword g_render_state_two_sided_lighting;
 #endif
 struct s_placement_instance
 {
@@ -5288,17 +5286,17 @@ void __stdcall placement_draw_models(long tag, long context, long first, long se
     long third, dword handle, byte *material)
 {
     shader_inputs_set_context(0);
-    g_485a60 = NONE;
-    if ((second == 1 || second == 2 || second == 15) && !(fabs(g_4b8494 - 1.0f) < 0.0001f))
+    g_reset_storage.bitmap_index = NONE;
+    if ((second == 1 || second == 2 || second == 15) && !(fabs(g_stipple_opacity - 1.0f) < 0.0001f))
     {
         D3DDevice_SetStipple(opacity_mask_for_value(1.0f));
-        g_4b8494 = 1.0f;
+        g_stipple_opacity = 1.0f;
     }
     device_state_write_cached(D3DRS_TWOSIDEDLIGHTING, 1);
     shader_inputs_set_context(0);
-    s_octree_output *node = &g_4c5700[handle & 0xff];
-    s_placement_table_view const *table = ((s_structure_placements_view const *)g_4e0348)->tables;
-    s_tag_reference const *references = ((s_scenario_placement_palette const *)g_4e0350)->references;
+    s_octree_output *node = &g_placement_visible_cells[handle & 0xff];
+    s_placement_table_view const *table = ((s_structure_placements_view const *)g_loaded_level_section)->tables;
+    s_tag_reference const *references = ((s_scenario_placement_palette const *)g_scenario)->references;
     s_placement_batch const *record = table->placements + ((handle >> 8) & 0x3fffff);
     s_placement_definition_lookup model;
     model.entry = references + record->model;
@@ -5310,18 +5308,18 @@ void __stdcall placement_draw_models(long tag, long context, long first, long se
     {
         real fade_start = model.definition->fade_start;
         real fade_scale = model.definition->fade_scale;
-        real constants[4] = {g_52598c[handle >> 30], g_525998[handle >> 30], 0.0f, 1.0f};
+        real constants[4] = {g_placement_fade_scale_table[handle >> 30], g_placement_fade_bias_table[handle >> 30], 0.0f, 1.0f};
         D3DDevice_SetVertexShaderConstantFast(-43, constants, 1);
         point3f center;
         center.x = node->center.x - 4.0f;
         center.y = node->center.y - 4.0f;
         center.z = node->center.z - 4.0f;
         s_sorted_draw_record_view const *binding = (s_sorted_draw_record_view const *)material;
-        vertex_shader_load((s_shader_cache *)g_51f0f0, binding->pass->program, 1);
+        vertex_shader_load((s_shader_cache *)g_shader_storage.data, binding->pass->program, 1);
         s_stream_description const *stream = model.definition->streams;
-        vertex_stream_add((s_shader_cache *)g_51f0f0, stream->buffer,
-            stream->stride, stream->offset, g_43f408[stream->format]);
-        vertex_shader_apply(g_51f0f0);
+        vertex_stream_add((s_shader_cache *)g_shader_storage.data, stream->buffer,
+            stream->stride, stream->offset, g_vertex_stream_descriptor_table[stream->format]);
+        vertex_shader_apply(g_shader_storage.data);
         vertex_compression_set_constants(0, 0);
         shader_pass_set(tag, first, second, third, binding->variant, 10000.0f);
         for (long part = 0; part < record->count; ++part)
@@ -5351,8 +5349,8 @@ void __stdcall placement_draw_models(long tag, long context, long first, long se
             transform4x3f basis;
             if (settings->flags & 1)
             {
-                real sine = (real)sin(((packed >> 9) & 0xf) * g_5259b4 * (1.0f / 15.0f));
-                real cosine = (real)cos(((packed >> 9) & 0xf) * g_5259b4 * (1.0f / 15.0f));
+                real sine = (real)sin(((packed >> 9) & 0xf) * g_placement_full_turn_radians * (1.0f / 15.0f));
+                real cosine = (real)cos(((packed >> 9) & 0xf) * g_placement_full_turn_radians * (1.0f / 15.0f));
                 vector3f decoded_direction;
                 basis.up = *placement_unpack_up_vector(&decoded_direction, packed >> 20);
                 vector3f perpendicular, cross;
@@ -5368,7 +5366,7 @@ void __stdcall placement_draw_models(long tag, long context, long first, long se
             }
             else
             {
-                matrix4x3_from_euler_angles(((packed >> 9) & 0xf) * g_5259b4 * (1.0f / 15.0f), 0.0f, 0.0f, &basis);
+                matrix4x3_from_euler_angles(((packed >> 9) & 0xf) * g_placement_full_turn_radians * (1.0f / 15.0f), 0.0f, 0.0f, &basis);
             }
             basis.position = position;
             real clamped_alpha = PIN(alpha, 0.0f, 1.0f);
@@ -5391,21 +5389,21 @@ void __stdcall placement_draw_models(long tag, long context, long first, long se
 void __stdcall placement_draw_quads(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
 {
-    if (!(g_55ee58 & 1))
+    if (!(g_placement_quads_sizes_initialized & 1))
     {
-        g_55ee58 |= 1;
+        g_placement_quads_sizes_initialized |= 1;
         g_55e6dc = 128.0f;
         g_55e6d8 = 64.0f;
         g_55e6e0 = 512.0f;
     }
-    if (!(g_55ee58 & 2))
+    if (!(g_placement_quads_sizes_initialized & 2))
     {
-        g_55ee58 |= 2;
+        g_placement_quads_sizes_initialized |= 2;
         g_55e6cc = 16.0f;
         g_55e6d0 = 32.0f;
         g_55e6d4 = 64.0f;
     }
-    byte *table = *(byte **)((byte *)g_4e0348 + 0x238);
+    byte *table = *(byte **)((byte *)g_loaded_level_section + 0x238);
     byte *record = *(byte **)(table + 0x1c) + ((handle >> 8) & 0x3fffff) * 24;
     byte *block = *(byte **)(table + 0x14) + *(short *)(record + 6) * 0x2c;
     if (geometry_cache_block_acquire((s_geometry_block_info *)block, 3))
@@ -5416,17 +5414,17 @@ void __stdcall placement_draw_quads(long tag, long context, long first, long sec
             shader_inputs_set_context(0);
             vertex_compression_set_constants(0, 0);
             real constants[4];
-            constants[0] = g_52598c[handle >> 30];
-            constants[1] = g_525998[handle >> 30];
+            constants[0] = g_placement_fade_scale_table[handle >> 30];
+            constants[1] = g_placement_fade_bias_table[handle >> 30];
             constants[2] = 0.0f;
             constants[3] = 1.0f;
             // Retail calls the one-vector Fast setter at 0x3f7230 here.
             D3DDevice_SetVertexShaderConstantFast(-43, constants, 1);
-            vertex_shader_load((s_shader_cache *)g_51f0f0,
+            vertex_shader_load((s_shader_cache *)g_shader_storage.data,
                 *(long *)(*(byte **)(material + 0x10) + 0x100), *(word *)(material + 8));
-            vertex_stream_add((s_shader_cache *)g_51f0f0, *(long *)(geometry + 0x10),
-                geometry[1], *(long *)(geometry + 8), g_43f408[geometry[0]]);
-            vertex_shader_apply(g_51f0f0);
+            vertex_stream_add((s_shader_cache *)g_shader_storage.data, *(long *)(geometry + 0x10),
+                geometry[1], *(long *)(geometry + 8), g_vertex_stream_descriptor_table[geometry[0]]);
+            vertex_shader_apply(g_shader_storage.data);
             shader_pass_set(tag, first, second, third, material[4], 10000.0f);
             texture_stages_apply();
             D3DDevice_SetRenderState(D3DRS_ZBIAS, 1);
@@ -5458,16 +5456,16 @@ void __stdcall draw_placement_type_5(long tag, long context, long first, long se
 void __stdcall placement_draw_flat_shapes(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
 {
-    if (!(g_55ee5c & 1))
+    if (!(g_placement_flat_shapes_sizes_initialized & 1))
     {
-        g_55ee5c |= 1;
+        g_placement_flat_shapes_sizes_initialized |= 1;
         g_55e6f4 = 128.0f;
         g_55e6f0 = 64.0f;
         g_55e6f8 = 512.0f;
     }
-    if (!(g_55ee5c & 2))
+    if (!(g_placement_flat_shapes_sizes_initialized & 2))
     {
-        g_55ee5c |= 2;
+        g_placement_flat_shapes_sizes_initialized |= 2;
         g_55e6e4 = 16.0f;
         g_55e6e8 = 32.0f;
         g_55e6ec = 64.0f;
@@ -5475,9 +5473,9 @@ void __stdcall placement_draw_flat_shapes(long tag, long context, long first, lo
     byte *table = placement_table_get();
     byte *record = *(byte **)(table + 0x1c) + ((handle >> 8) & 0x3fffff) * 24;
     byte *block = *(byte **)(table + 0x14) + *(short *)(record + 6) * 0x2c;
-    s_tag_reference const *entry = *(s_tag_reference const **)((byte *)g_4e0350 + 0x37c) + (signed char)record[0];
+    s_tag_reference const *entry = *(s_tag_reference const **)((byte *)g_scenario + 0x37c) + (signed char)record[0];
     s_tag_reference const *const &reference = entry;
-    byte *definition = g_4e3b44[reference->tag_index & 0xffff].bytes;
+    byte *definition = g_tag_instances[reference->tag_index & 0xffff].bytes;
     byte *const &definition_ref = definition;
     byte *part = *(byte **)(definition_ref + 0x14) + record[1] * 20;
     if (geometry_cache_block_acquire((s_geometry_block_info *)block, 3))
@@ -5486,19 +5484,19 @@ void __stdcall placement_draw_flat_shapes(long tag, long context, long first, lo
         if (*(long *)(geometry + 0x28))
         {
             real constants[4];
-            constants[0] = g_52598c[handle >> 30];
-            constants[1] = g_525998[handle >> 30];
+            constants[0] = g_placement_fade_scale_table[handle >> 30];
+            constants[1] = g_placement_fade_bias_table[handle >> 30];
             constants[2] = 0.0f;
             constants[3] = 1.0f;
             shader_inputs_set_context(0);
             // Retail calls the one-vector Fast setter at 0x3f7230 here.
             D3DDevice_SetVertexShaderConstantFast(-43, constants, 1);
             vertex_compression_set_constants(0, 0);
-            vertex_shader_load((s_shader_cache *)g_51f0f0,
+            vertex_shader_load((s_shader_cache *)g_shader_storage.data,
                 *(long *)(*(byte **)(material + 0x10) + 0x100), 0);
-            vertex_stream_add((s_shader_cache *)g_51f0f0, *(long *)(geometry + 0x28),
-                geometry[0x19], *(long *)(geometry + 0x20), g_43f408[geometry[0x18]]);
-            vertex_shader_apply(g_51f0f0);
+            vertex_stream_add((s_shader_cache *)g_shader_storage.data, *(long *)(geometry + 0x28),
+                geometry[0x19], *(long *)(geometry + 0x20), g_vertex_stream_descriptor_table[geometry[0x18]]);
+            vertex_shader_apply(g_shader_storage.data);
             shader_pass_set(tag, first, second, third, material[4], 10000.0f);
             texture_stages_apply();
             D3DDevice_SetRenderState(D3DRS_ZBIAS, 1);
@@ -5521,21 +5519,21 @@ dword __cdecl pack_color4f(color4f const *color);
 void __stdcall interface_quad_set_material(void *material)
 {
     byte *source = (byte *)material;
-    if (g_4b6294)
+    if (g_immediate_draw_active)
     {
         D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
         immediate_primitive_end();
-        g_4b6294 = false;
-        g_4c1a18 = true;
+        g_immediate_draw_active = false;
+        g_immediate_draw_interrupted = true;
     }
-    else g_4c1a18 = false;
+    else g_immediate_draw_interrupted = false;
     if (!source[0x97])
     {
-        g_4670bc = true;
-        shader_state_reset((s_render_reset_state *)g_485b48);
+        g_render_shader_state_dirty = true;
+        shader_state_reset((s_render_reset_state *)g_reset_storage.data);
     }
     g_4c1a19 = false;
-    if (g_485602 != 0) return;
+    if (g_frame_storage.mode != 0) return;
     if (!source[0x97])
     {
         device_state_write_cached(D3DRS_COLORWRITEENABLE, 0x10101);
@@ -5545,8 +5543,8 @@ void __stdcall interface_quad_set_material(void *material)
         device_state_write_cached(D3DRS_CULLMODE, 0x901);
         render_state_set_blend_mode(*(short *)(source + 0x94));
     }
-    short width = (short)(g_48564e - g_48564a);
-    short height = (short)(g_48564c - g_485648);
+    short width = (short)(g_frame_storage.right - g_frame_storage.left);
+    short height = (short)(g_frame_storage.bottom - g_frame_storage.top);
     real *offset = *(real **)(source + 4);
     real x = offset ? offset[0] * 2.0f / width : 0.0f;
     real y = offset ? offset[1] * -2.0f / height : 0.0f;
@@ -5614,11 +5612,11 @@ void __stdcall interface_quad_set_material(void *material)
     {
         byte *bitmap = *(byte **)(source + 0xc + stage * 4);
         if (!bitmap) break;
-        g_51f3c8[1][stage] = bitmap_get_texture_wait((s_bitmap_view *)bitmap, 0.0f);
+        g_texture_stage_storage.textures[1][stage] = bitmap_get_texture_wait((s_bitmap_view *)bitmap, 0.0f);
         int texture_width = *(short *)(bitmap + 4);
         int texture_height = *(short *)(bitmap + 6);
-        g_485af4[stage] = texture_width;
-        g_485b04[stage] = texture_height;
+        g_texture_stage_dimensions.width[stage] = texture_width;
+        g_texture_stage_dimensions.height[stage] = texture_height;
         sampler_state_write(stage, D3DTSS_ADDRESSU, source[0x18 + stage] ? 1 : 3);
         sampler_state_write(stage, D3DTSS_ADDRESSV, source[0x18 + stage] ? 1 : 3);
         sampler_state_write(stage, D3DTSS_MAGFILTER, source[0x96] ? 1 : 2);
@@ -5633,14 +5631,14 @@ void __stdcall interface_quad_set_material(void *material)
     } while (stage < 3);
     if (*(void **)(source + 0xc) && !source[0x97])
     {
-        memset(&g_484f68, 0, sizeof(g_484f68));
-        g_484f68.PSTextureModes = (((*(void **)(source + 0x14) != 0) << 5) |
+        memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
+        g_render_pixel_shader_definition.PSTextureModes = (((*(void **)(source + 0x14) != 0) << 5) |
             (*(void **)(source + 0x10) != 0)) << 5 | (*(void **)(source + 0xc) != 0);
         color4f colors[3];
         for (long i = 0; i < 3; ++i)
         {
             color3f const *color = *(color3f **)(source + 0x58 + i * 8);
-            *(color3f *)&colors[i].red = color ? *color : *(color3f *)g_468710;
+            *(color3f *)&colors[i].red = color ? *color : *(color3f *)g_color_rgb_white;
         }
         real *alpha = *(real **)(source + 0x84);
         colors[0].alpha = alpha ? *alpha : 1.0f;
@@ -5648,31 +5646,31 @@ void __stdcall interface_quad_set_material(void *material)
         colors[1].alpha = alpha ? *alpha : 1.0f;
         alpha = *(real **)(source + 0x8c);
         colors[2].alpha = alpha ? *alpha : 1.0f;
-        g_484f68.PSConstant0[0] = pack_color4f(&colors[0]);
-        g_484f68.PSConstant1[0] = pack_color4f(&colors[1]);
-        g_484f68.PSConstant0[1] = pack_color4f(&colors[2]);
-        g_484f68.PSConstant0[4] = pack_color4f((color4f *)(source + 0x70));
-        g_484f68.PSConstant0[5] = pack_color4f((color4f *)(source + 0x70));
-        g_484f68.PSConstant0[6] = pack_color4f((color4f *)(source + 0x70));
-        g_484f68.PSConstant0[7] = pack_color4f((color4f *)(source + 0x70));
-        g_484f68.PSRGBOutputs[0] = 0x89;
-        g_484f68.PSAlphaOutputs[0] = 0x89;
-        g_484f68.PSRGBInputs[0] = 0x8010902;
-        g_484f68.PSAlphaInputs[0] = 0x18111912;
-        g_484f68.PSRGBInputs[1] = 0xa010804;
-        g_484f68.PSRGBOutputs[1] = 0xac;
-        g_484f68.PSAlphaInputs[1] = 0x1a111814;
-        g_484f68.PSAlphaOutputs[1] = 0xac;
-        g_484f68.PSCombinerCount = 0x11102;
-        g_484f68.PSFinalCombinerInputsABCD = 0xc;
-        g_484f68.PSFinalCombinerInputsEFG = 0x1c00;
-        combiner_program_set(&g_484f68);
+        g_render_pixel_shader_definition.PSConstant0[0] = pack_color4f(&colors[0]);
+        g_render_pixel_shader_definition.PSConstant1[0] = pack_color4f(&colors[1]);
+        g_render_pixel_shader_definition.PSConstant0[1] = pack_color4f(&colors[2]);
+        g_render_pixel_shader_definition.PSConstant0[4] = pack_color4f((color4f *)(source + 0x70));
+        g_render_pixel_shader_definition.PSConstant0[5] = pack_color4f((color4f *)(source + 0x70));
+        g_render_pixel_shader_definition.PSConstant0[6] = pack_color4f((color4f *)(source + 0x70));
+        g_render_pixel_shader_definition.PSConstant0[7] = pack_color4f((color4f *)(source + 0x70));
+        g_render_pixel_shader_definition.PSRGBOutputs[0] = 0x89;
+        g_render_pixel_shader_definition.PSAlphaOutputs[0] = 0x89;
+        g_render_pixel_shader_definition.PSRGBInputs[0] = 0x8010902;
+        g_render_pixel_shader_definition.PSAlphaInputs[0] = 0x18111912;
+        g_render_pixel_shader_definition.PSRGBInputs[1] = 0xa010804;
+        g_render_pixel_shader_definition.PSRGBOutputs[1] = 0xac;
+        g_render_pixel_shader_definition.PSAlphaInputs[1] = 0x1a111814;
+        g_render_pixel_shader_definition.PSAlphaOutputs[1] = 0xac;
+        g_render_pixel_shader_definition.PSCombinerCount = 0x11102;
+        g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0xc;
+        g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1c00;
+        combiner_program_set(&g_render_pixel_shader_definition);
     }
     vertex_shader_select_built_in(0);
 }
 
-byte g_51080c;
-short g_4670c0 = 12;
+byte g_text_drawing_disabled;
+short g_text_draw_call_count = 12;
 typedef void (__stdcall *t_1f070_glyph)(long, long, long, long, long,
     real, real, real, real, real, real, real, long, long);
 void __stdcall text_draw_with_shadow(long, long, long, long, long,
@@ -5699,15 +5697,15 @@ void text_draw_characters(short_rectangle2d const *bounds, short_rectangle2d con
     short_rectangle2d wanted_clip;
     short_rectangle2d wanted_bounds;
     s_bitmap_view *bitmap;
-    if (g_51080c || g_485602 != 0) return;
-    ++g_4670c0;
-    bitmap = g_4b62a0 ? g_4b62ac : 0;
+    if (g_text_drawing_disabled || g_frame_storage.mode != 0) return;
+    ++g_text_draw_call_count;
+    bitmap = g_glyphs_storage.active ? g_glyphs_storage.bitmap : 0;
     if (!bitmap || !*text) return;
-    /* the window rectangle: g_4b9dd0 .. g_4b9dd6 are one rectangle of the camera storage */
+    /* the window rectangle: g_render_view_storage.camera.top .. g_render_view_storage.camera.right are one rectangle of the camera storage */
     if (!bounds)
     {
-        wanted_bounds = g_4b9dd8;
-        offset_rectangle_1f070(&wanted_bounds, -g_4b9dd2, -g_4b9dd0);
+        wanted_bounds = g_render_view_storage.camera.outer;
+        offset_rectangle_1f070(&wanted_bounds, -g_render_view_storage.camera.left, -g_render_view_storage.camera.top);
     }
     else
     {
@@ -5715,13 +5713,13 @@ void text_draw_characters(short_rectangle2d const *bounds, short_rectangle2d con
     }
     if (!clip)
     {
-        wanted_clip = *(short_rectangle2d const *)&g_4b9dd0;
-        offset_rectangle_1f070(&wanted_clip, -g_4b9dd2, -g_4b9dd0);
+        wanted_clip = *(short_rectangle2d const *)&g_render_view_storage.camera.top;
+        offset_rectangle_1f070(&wanted_clip, -g_render_view_storage.camera.left, -g_render_view_storage.camera.top);
     }
     else
     {
-        long bottom = g_4b9dd4 - g_4b9dd0 > clip->bottom ? clip->bottom : g_4b9dd4 - g_4b9dd0;
-        long right = g_4b9dd6 - g_4b9dd2 > clip->right ? clip->right : g_4b9dd6 - g_4b9dd2;
+        long bottom = g_render_view_storage.camera.bottom - g_render_view_storage.camera.top > clip->bottom ? clip->bottom : g_render_view_storage.camera.bottom - g_render_view_storage.camera.top;
+        long right = g_render_view_storage.camera.right - g_render_view_storage.camera.left > clip->right ? clip->right : g_render_view_storage.camera.right - g_render_view_storage.camera.left;
         long top = clip->top < 0 ? 0 : clip->top;
         long left = clip->left < 0 ? 0 : clip->left;
         wanted_clip.left = (short)left;
@@ -5772,7 +5770,7 @@ struct s_model_permutations
 #include "render_memory.h"
 void vertex_constants_set_current_nodes(long index);
 bool geometry_part_skips_lightmap(long type);
-extern dword g_4e6494;
+extern dword g_geometry_cache_memory;
 
 // The setup call's result is kept in `prepared`, cleared for each pass and set only when the support test passes;
 // the draw is guarded by it. That keeps `prepared` a register candidate in the pass block, which ranks the section
@@ -5784,7 +5782,7 @@ void render_model_draw_with_nodes(long tag, transform4x3f const *nodes)
     byte context[0x78];
     s_model_permutations permutations;
     long node_count;
-    byte *definition = g_4e3b44[tag & 0xffff].bytes;
+    byte *definition = g_tag_instances[tag & 0xffff].bytes;
     D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 16);
     render_context_initialize((s_interface_function_context *)context);
     render_model_get_shown_sections(NONE, tag, permutations.indices, 4);
@@ -5797,8 +5795,8 @@ void render_model_draw_with_nodes(long tag, transform4x3f const *nodes)
         {
             s_shader_transform_table *table = 0;
             if (available && render_memory_handle_valid(handle))
-                table = (s_shader_transform_table *)(g_487b18.data + (handle & 0x0fffffff));
-            g_485a5c = table;
+                table = (s_shader_transform_table *)(g_render_memory_arena.workspace.data + (handle & 0x0fffffff));
+            g_render_model_transform_table = table;
             shader_inputs_set_context(context);
             for (long index = 0; index < *(long *)(definition + 0x1c); ++index)
             {
@@ -5807,12 +5805,12 @@ void render_model_draw_with_nodes(long tag, transform4x3f const *nodes)
                 byte *section = *(byte **)(definition + 0x28) + section_index * 0x5c;
                 if (*(word *)(section + 4) <= 0 || *(word *)(section + 6) <= 0 || *(word *)(section + 8) <= 0) continue;
                 byte *geometry = 0;
-                if (!g_4e6494 || geometry_cache_block_acquire((s_geometry_block_info *)(section + 0x38), 0))
+                if (!g_geometry_cache_memory || geometry_cache_block_acquire((s_geometry_block_info *)(section + 0x38), 0))
                     geometry = *(byte **)(section + 0x34);
                 short transform = *(short *)(section + 0x2c);
                 if (transform != NONE)
                 {
-                    D3DDevice_SetVertexShaderConstantFast(-46, g_485a5c->transforms[transform], 3);
+                    D3DDevice_SetVertexShaderConstantFast(-46, g_render_model_transform_table->transforms[transform], 3);
                     g_5093d8 = 0;
                 }
                 else vertex_constants_set_current_nodes(index);
@@ -5825,8 +5823,8 @@ void render_model_draw_with_nodes(long tag, transform4x3f const *nodes)
                     long part_type = *(word *)part;
                     if (part_type == 0 || part_type == 5 || part_type == 1) continue;
                     if (*(long *)(material + 0xc) == NONE) continue;
-                    byte *shader = g_4e3b44[*(long *)(material + 0xc) & 0xffff].bytes;
-                    byte *shader_definition = g_4e3b44[*(long *)(shader + 4) & 0xffff].bytes;
+                    byte *shader = g_tag_instances[*(long *)(material + 0xc) & 0xffff].bytes;
+                    byte *shader_definition = g_tag_instances[*(long *)(shader + 4) & 0xffff].bytes;
                     byte *tables = *(byte **)(shader_definition + 0x5c);
                     byte *stage = *(byte **)(tables + 4);
                     if (!(*(dword *)(stage + 2) & 0x8000)) continue;
@@ -5837,7 +5835,7 @@ void render_model_draw_with_nodes(long tag, transform4x3f const *nodes)
                         if (geometry_part_skips_lightmap(*(word *)part))
                         {
                             byte *entry = *(byte **)(tables + 0x14) + ((*passes & 0x1ff) + pass) * 10;
-                            byte *pass_definition = g_4e3b44[*(long *)(entry + 4) & 0xffff].bytes;
+                            byte *pass_definition = g_tag_instances[*(long *)(entry + 4) & 0xffff].bytes;
                             byte *program = *(byte **)(*(byte **)(pass_definition + 0x20) + 4);
                             prepared = geometry_part_set_vertex_shader(*(long *)(program + 0x100), section + 4, (word const *)part,
                                 geometry, 0, 0, 0);
@@ -5857,7 +5855,7 @@ void render_model_draw_with_nodes(long tag, transform4x3f const *nodes)
                     }
                 }
             }
-            g_485a5c = 0;
+            g_render_model_transform_table = 0;
         }
     }
     D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 0);
@@ -5922,13 +5920,13 @@ void c_text_string::text_draw_string_keep_states(short_rectangle2d const *bounds
 }
 
 s_render_frame_parameters g_frame_parameters;
-extern dword g_467014, g_467018;
+extern dword g_render_default_near_clip, g_render_default_far_clip;
 #if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
-dword g_4b8478;
+dword g_render_state_dxt1_noise_enabled;
 #endif
-real g_4e6738, g_4e673c;
-real g_47fd10 = 1.0f;
-byte g_485a45, g_485a46;
+real g_fog_gamma_weight, g_fog_gamma;
+real g_render_current_gamma = 1.0f;
+byte g_485a45, g_object_shadows_rendering;
 void visibility_slots_begin_frame(void);
 void geometry_cache_update(void);
 void texture_cache_update_frame(void);
@@ -5940,37 +5938,37 @@ void light_samples_update(void);
 void frame_apply_parameters(s_render_frame_parameters const *parameters)
 {
     g_frame_parameters = *parameters;
-    depth_value_store(&g_485adc, (1.0f / g_485ad4.hi) * g_485ad4.lo * 16777215.0f);
-    depth_value_store(&g_485ae0, (1.0f / g_485ad4.hi) * g_485ad4.hi * 16777215.0f);
-    if (g_485ad4.lo == 0.0f) g_485ad4.lo = *(real const *)&g_467014;
-    if (g_485ad4.hi == 0.0f) g_485ad4.hi = *(real const *)&g_467018;
-    real lower_bound = *(real const *)&g_467014;
-    if (g_5093e0 && g_5093e0->unknown190 > 0.0f) lower_bound = g_5093e0->unknown190;
-    g_485ad4.lo = lower_bound;
-    real upper_bound = *(real const *)&g_467018;
-    if (g_5093e0 && g_5093e0->unknown194 > 0.0f) upper_bound = g_5093e0->unknown194;
-    g_485ad4.hi = upper_bound;
+    depth_value_store(&g_render_near_depth, (1.0f / g_render_clip_distances.hi) * g_render_clip_distances.lo * 16777215.0f);
+    depth_value_store(&g_render_far_depth, (1.0f / g_render_clip_distances.hi) * g_render_clip_distances.hi * 16777215.0f);
+    if (g_render_clip_distances.lo == 0.0f) g_render_clip_distances.lo = *(real const *)&g_render_default_near_clip;
+    if (g_render_clip_distances.hi == 0.0f) g_render_clip_distances.hi = *(real const *)&g_render_default_far_clip;
+    real lower_bound = *(real const *)&g_render_default_near_clip;
+    if (g_timed_effect_globals && g_timed_effect_globals->unknown190 > 0.0f) lower_bound = g_timed_effect_globals->unknown190;
+    g_render_clip_distances.lo = lower_bound;
+    real upper_bound = *(real const *)&g_render_default_far_clip;
+    if (g_timed_effect_globals && g_timed_effect_globals->unknown194 > 0.0f) upper_bound = g_timed_effect_globals->unknown194;
+    g_render_clip_distances.hi = upper_bound;
     visibility_slots_begin_frame();
     geometry_cache_update();
     texture_cache_update_frame();
     render_targets_update();
-    if (g_5093bc && (g_485aa0 & 1))
+    if (g_frame_buffers_need_rebuild && (g_render_frame_count & 1))
     {
         frame_buffers_release();
         frame_buffers_create();
-        g_5093bc = false;
+        g_frame_buffers_need_rebuild = false;
     }
-    g_4b8478 = 0;
+    g_render_state_dxt1_noise_enabled = 0;
     D3DDevice_SetRenderState(D3DRS_DXT1NOISEENABLE, 0);
-    real gamma = g_5093e0->unknown3f8;
-    if (g_4e6738 > 0.0f && g_48564a == 0 && g_485648 == 0 &&
-        g_48564e == 640 && g_48564c == 480 && g_4ba04c <= 1)
+    real gamma = g_timed_effect_globals->unknown3f8;
+    if (g_fog_gamma_weight > 0.0f && g_frame_storage.left == 0 && g_frame_storage.top == 0 &&
+        g_frame_storage.right == 640 && g_frame_storage.bottom == 480 && g_render_player_view_count <= 1)
     {
-        real weight = g_4e6738 > 1.0f ? 1.0f : g_4e6738;
-        gamma += (g_4e673c - gamma) * weight;
+        real weight = g_fog_gamma_weight > 1.0f ? 1.0f : g_fog_gamma_weight;
+        gamma += (g_fog_gamma - gamma) * weight;
     }
     if (gamma < 0.1f) gamma = 1.0f;
-    if (g_47fd10 != gamma)
+    if (g_render_current_gamma != gamma)
     {
         D3DGAMMARAMP ramp;
         for (long i = 0; i < 256; ++i)
@@ -5981,12 +5979,12 @@ void frame_apply_parameters(s_render_frame_parameters const *parameters)
             ramp.blue[i] = value;
         }
         D3DDevice_SetGammaRamp(D3DSGR_IMMEDIATE, &ramp);
-        g_47fd10 = gamma;
+        g_render_current_gamma = gamma;
     }
     g_485a45 = false;
-    g_485a46 = false;
-    g_485af1 = true;
-    g_485af0 = true;
+    g_object_shadows_rendering = false;
+    g_vertex_compression_constants_set = true;
+    g_effect_sprite_constants_stale = true;
     light_samples_update();
 }
 
@@ -5998,16 +5996,16 @@ void texture_stage_state_write_direct(dword stage, D3DTEXTURESTAGESTATETYPE type
 void lens_flare_draw_glow(long tag, point3f const *position)
 {
     vector3f direction;
-    byte *definition = g_4e3b44[tag & 0xffff].bytes;
-    vector3d_from_points3d(&g_485618.position, position, &direction);
+    byte *definition = g_tag_instances[tag & 0xffff].bytes;
+    vector3d_from_points3d(&g_frame_storage.camera.position, position, &direction);
     vector3f_normalize_get_length(&direction);
-    real dot = dot3f_kij(&direction, &g_485618.forward);
+    real dot = dot3f_kij(&direction, &g_frame_storage.camera.forward);
     real strength = PIN((dot - 0.7071067690849304f) * 3.4142134189605713f, 0.0f, 1.0f);
-    real scale = g_48565c / dot;
+    real scale = g_frame_storage.camera.far_distance / dot;
     point3f projected;
     for (long axis = 0; axis < 2; ++axis)
-        projected.n[axis] = direction.n[axis] * scale + g_485618.position.n[axis];
-    projected.z = direction.k * scale + g_485618.position.z;
+        projected.n[axis] = direction.n[axis] * scale + g_frame_storage.camera.position.n[axis];
+    projected.z = direction.k * scale + g_frame_storage.camera.position.z;
     real screen[4], extent[2];
     if (!render_project_sphere_to_screen(&projected, *(real *)(definition + 0x10), screen, extent)) return;
     screen[0] = (real)floor(screen[0] + 0.5f);
@@ -6019,21 +6017,21 @@ void lens_flare_draw_glow(long tag, point3f const *position)
     bounds[3] = center_y + 32.0f;
     real filter_bounds[4];
     memcpy(filter_bounds, bounds, sizeof(filter_bounds));
-    if (!((real)(short)g_48564e > filter_bounds[0] && (real)(short)g_48564c > filter_bounds[2] &&
-        filter_bounds[1] > (real)(short)g_48564a && filter_bounds[3] > (real)(short)g_485648)) return;
+    if (!((real)(short)g_frame_storage.right > filter_bounds[0] && (real)(short)g_frame_storage.bottom > filter_bounds[2] &&
+        filter_bounds[1] > (real)(short)g_frame_storage.left && filter_bounds[3] > (real)(short)g_frame_storage.top)) return;
     vertex_shader_select_global(10);
-    vertex_shader_apply(g_51f0f0);
+    vertex_shader_apply(g_shader_storage.data);
     device_state_write_cached(D3DRS_CULLMODE, 0x901);
     device_state_write_cached(D3DRS_COLORWRITEENABLE, 0x1000000);
     device_state_write_cached(D3DRS_ALPHABLENDENABLE, 0);
     device_state_write_cached(D3DRS_ALPHATESTENABLE, 0);
     device_state_write_cached(D3DRS_ZFUNC, 0x207);
     device_state_write_cached(D3DRS_ZBIAS, 0);
-    memset(&g_484f68, 0, sizeof(g_484f68));
-    g_484f68.PSCombinerCount = 1;
-    g_484f68.PSFinalCombinerConstant0 = 0;
-    g_484f68.PSFinalCombinerInputsEFG = 0x1100;
-    pixel_shader_apply(&g_484f68);
+    memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
+    g_render_pixel_shader_definition.PSCombinerCount = 1;
+    g_render_pixel_shader_definition.PSFinalCombinerConstant0 = 0;
+    g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1100;
+    pixel_shader_apply(&g_render_pixel_shader_definition);
     texture_stages_apply();
     D3DDevice::Begin(D3DPT_TRIANGLEFAN);
     D3DDevice::SetVertexData4f(0, bounds[0], bounds[2], 16777215.0f, 16777215.0f);
@@ -6041,10 +6039,10 @@ void lens_flare_draw_glow(long tag, point3f const *position)
     D3DDevice::SetVertexData4f(0, bounds[1], bounds[3], 16777215.0f, 16777215.0f);
     D3DDevice::SetVertexData4f(0, bounds[0], bounds[3], 16777215.0f, 16777215.0f);
     D3DDevice::End();
-    surface_select_with_viewport((short)g_4858b8, 0, true);
+    surface_select_with_viewport((short)g_render_main_target_index, 0, true);
     vertex_shader_select_global(10);
-    vertex_shader_apply(g_51f0f0);
-    texture_stage_bind_tag_bitmap(*(long *)(g_485a80 + 0x34), 0, 0, 0.0f);
+    vertex_shader_apply(g_shader_storage.data);
+    texture_stage_bind_tag_bitmap(*(long *)(g_render_globals_definition + 0x34), 0, 0, 0.0f);
     sampler_state_write(0, D3DTSS_ADDRESSU, 3);
     sampler_state_write(0, D3DTSS_ADDRESSV, 3);
     sampler_state_write(0, D3DTSS_MAGFILTER, 2);
@@ -6063,14 +6061,14 @@ void lens_flare_draw_glow(long tag, point3f const *position)
     device_state_write_cached(D3DRS_ZFUNC, 0x203);
     device_state_write_cached(D3DRS_ZWRITEENABLE, 0);
     device_state_write_cached(D3DRS_ZBIAS, 0);
-    memset(&g_484f68, 0, sizeof(g_484f68));
-    g_484f68.PSTextureModes = 1;
-    g_484f68.PSCombinerCount = 1;
-    g_484f68.PSAlphaInputs[0] = 0x18200000;
-    g_484f68.PSAlphaOutputs[0] = 0x200c0;
-    g_484f68.PSFinalCombinerInputsABCD = 0x1c;
-    g_484f68.PSFinalCombinerInputsEFG = 0x1c00;
-    pixel_shader_apply(&g_484f68);
+    memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
+    g_render_pixel_shader_definition.PSTextureModes = 1;
+    g_render_pixel_shader_definition.PSCombinerCount = 1;
+    g_render_pixel_shader_definition.PSAlphaInputs[0] = 0x18200000;
+    g_render_pixel_shader_definition.PSAlphaOutputs[0] = 0x200c0;
+    g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0x1c;
+    g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1c00;
+    pixel_shader_apply(&g_render_pixel_shader_definition);
     texture_stages_apply();
     D3DDevice::Begin(D3DPT_TRIANGLEFAN);
     D3DDevice::SetVertexData2s(3, 0, 0);
@@ -6085,7 +6083,7 @@ void lens_flare_draw_glow(long tag, point3f const *position)
     lens_flare_capture_mask(16, filter_bounds);
     lens_flare_capture_mask(17, filter_bounds);
     short filtered = lens_flare_blur_mask(16, 17, 4);
-    surface_select_with_viewport((short)g_4858b8, 0, true);
+    surface_select_with_viewport((short)g_render_main_target_index, 0, true);
     vertex_shader_select_global(10);
     vertex_shader_apply_current();
     texture_stage_bind_render_target(0, filtered);
@@ -6108,19 +6106,19 @@ void lens_flare_draw_glow(long tag, point3f const *position)
     device_state_write_cached(D3DRS_ALPHATESTENABLE, 0);
     device_state_write_cached(D3DRS_ZFUNC, 0x207);
     device_state_write_cached(D3DRS_ZBIAS, 0);
-    memset(&g_484f68, 0, sizeof(g_484f68));
-    g_484f68.PSTextureModes = 1;
-    g_484f68.PSCombinerCount = 2;
-    g_484f68.PSConstant0[0] = 0xb0b080;
-    g_484f68.PSConstant1[0] = 0xffffff;
-    g_484f68.PSAlphaInputs[0] = 0x48200000;
-    g_484f68.PSAlphaOutputs[0] = 0xc0;
-    g_484f68.PSRGBInputs[1] = 0x3c011c02;
-    g_484f68.PSRGBOutputs[1] = 0xc00;
-    g_484f68.PSFinalCombinerInputsABCD = 0xc080000;
-    g_484f68.PSFinalCombinerInputsEFG = 0x1400;
-    pixel_shader_apply(&g_484f68);
-    real opacity = 1.0f - g_4857b4;
+    memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
+    g_render_pixel_shader_definition.PSTextureModes = 1;
+    g_render_pixel_shader_definition.PSCombinerCount = 2;
+    g_render_pixel_shader_definition.PSConstant0[0] = 0xb0b080;
+    g_render_pixel_shader_definition.PSConstant1[0] = 0xffffff;
+    g_render_pixel_shader_definition.PSAlphaInputs[0] = 0x48200000;
+    g_render_pixel_shader_definition.PSAlphaOutputs[0] = 0xc0;
+    g_render_pixel_shader_definition.PSRGBInputs[1] = 0x3c011c02;
+    g_render_pixel_shader_definition.PSRGBOutputs[1] = 0xc00;
+    g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0xc080000;
+    g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1400;
+    pixel_shader_apply(&g_render_pixel_shader_definition);
+    real opacity = 1.0f - g_frame_storage.alpha;
     opacity = opacity < 0.0f ? 0.0f : opacity > 1.0f ? 1.0f : opacity;
     strength *= opacity;
     for (short i = 0; i < 16; ++i)
@@ -6142,7 +6140,7 @@ void lens_flare_draw_glow(long tag, point3f const *position)
 }
 
 
-extern long g_50943c, g_509440;
+extern long g_first_person_geometry_count, g_first_person_light_count;
 
 
 struct s_render_part_context;
@@ -6150,35 +6148,35 @@ void render_queue_add_visible_part(long index, long part_index, long group, byte
     s_render_part_context const *context, long material_override, bool force,
     dword and_mask, dword or_mask);
 __declspec(noinline) void *visible_geometry_get_section_data(short index, bool instance, bool load);
-s_index_cache_storage g_4c62f8;
+s_index_cache_storage g_first_person_light_cache;
 bool visible_geometry_part_is_visible(dword const *mask, short index, long part_index);
 
 // Queues the marked parts of the visible entries of a level, each with its material.
 // @retail 0x44ac0
 void __stdcall visible_entries_queue_marked_parts(long group, dword selection_mask, long level)
 {
-    long end = g_4c0b78.previous;
-    if (group) end = g_4c0b78.current;
+    long end = g_visible_geometry_globals.previous;
+    if (group) end = g_visible_geometry_globals.current;
     end = (word)end;
     long begin;
-    if (!group) begin = 0; else begin = (word)g_4c0b78.previous;
+    if (!group) begin = 0; else begin = (word)g_visible_geometry_globals.previous;
     for (long index = begin; index < end; ++index)
     {
-        s_visible_geometry_entry *entry = &g_4ba138[(short)index];
+        s_visible_geometry_entry *entry = &g_visible_geometry_entries[(short)index];
         if (entry->unknown00 & 0x400)
         {
             if (!group)
             {
-                if (g_50943c < 32)
-                    ((word *)g_4c6b00[7].values)[g_50943c++] = (word)index;
+                if (g_first_person_geometry_count < 32)
+                    ((word *)g_first_person_light_records[7].values)[g_first_person_geometry_count++] = (word)index;
             }
             else
             {
-                long count = g_4c62f8.records.blocks[g_509440].count;
+                long count = g_first_person_light_cache.records.blocks[g_first_person_light_count].count;
                 if (count < 32)
                 {
-                    g_4c62f8.records.blocks[g_509440].entries[count] = *entry;
-                    ++g_4c62f8.records.blocks[g_509440].count;
+                    g_first_person_light_cache.records.blocks[g_first_person_light_count].entries[count] = *entry;
+                    ++g_first_person_light_cache.records.blocks[g_first_person_light_count].count;
                 }
             }
             continue;
@@ -6186,11 +6184,11 @@ void __stdcall visible_entries_queue_marked_parts(long group, dword selection_ma
         if (!((entry->unknown00 & selection_mask) & 0x1fffff) ||
             ((entry->flags >> 4) & 0x1f) != level || !(entry->unknown00 & 1) ||
             entry->unknown10[0xa] <= 0u) continue;
-        byte weight = g_4c0b78.weights[index];
+        byte weight = g_visible_geometry_globals.weights[index];
         long transform_index = entry->flags & 0xf;
-        byte material_index = g_4c0b78.material_indices[(short)index];
+        byte material_index = g_visible_geometry_globals.material_indices[(short)index];
         long material = NONE;
-        if (material_index != 0xff) material = g_4c0b78.materials[material_index];
+        if (material_index != 0xff) material = g_visible_geometry_globals.materials[material_index];
         byte *geometry = (byte *)visible_geometry_get_section_data((short)index, (bool)((entry->unknown00 >> 12) & 1), false);
         if (!geometry) continue;
         for (long part = 0; part < *(long *)geometry; ++part)
@@ -6211,9 +6209,9 @@ void __stdcall visible_entries_queue_marked_parts(long group, dword selection_ma
 
 
 #if !GAME_BUILD // entries of the render state table in the whole game (render_state_cache.h)
-extern dword g_4b82f8, g_4b8324;
+extern dword g_render_state_destination_blend, g_render_state_blend_operation;
 #endif
-extern byte g_4c19c0;
+extern byte g_lens_flare_depth_test_enabled;
 struct s_saved_lens_flare { long tag; point3f position; };
 /* the saved records and their count: one block, the count right behind the four records */
 struct s_saved_lens_flare_list
@@ -6221,7 +6219,7 @@ struct s_saved_lens_flare_list
     s_saved_lens_flare records[4];
     dword count;
 };
-extern s_saved_lens_flare_list g_4c19c4;
+extern s_saved_lens_flare_list g_lens_flare_glow_list;
 struct s_lens_flare_record;
 long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const *record);
 void lens_flare_draw_glow(long tag, point3f const *position);
@@ -6230,30 +6228,30 @@ void lens_flare_draw_glow(long tag, point3f const *position);
 // @retail 0x2df00
 void lens_flares_render_additive()
 {
-    g_4670bc = true;
-    shader_state_reset((s_render_reset_state *)g_485b48);
-    surface_select_with_viewport(g_485602, 0, true);
+    g_render_shader_state_dirty = true;
+    shader_state_reset((s_render_reset_state *)g_reset_storage.data);
+    surface_select_with_viewport(g_frame_storage.mode, 0, true);
     render_state_set_stencil_mode(0);
     apply_stipple_opacity(1.0f);
-    g_4b8448 = 0; D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
-    g_4b8308 = 0x10101; D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x10101);
-    g_4b82e8 = 1; D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
-    g_4b82f4 = 0x302; D3DDevice_SetRenderState(D3DRS_SRCBLEND, 0x302);
-    g_4b82f8 = 1; D3DDevice_SetRenderState(D3DRS_DESTBLEND, 1);
-    g_4b8324 = 0x8006; D3DDevice_SetRenderState(D3DRS_BLENDOP, 0x8006);
-    g_4b82ec = 0; D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
-    g_4b81fc[D3DRS_ZENABLE] = 0; D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
-    g_4b82e0 = 0x203; D3DDevice_SetRenderState(D3DRS_ZFUNC, 0x203);
-    g_4b82fc = 0; D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 0);
-    g_4b8450 = 0; D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
+    g_render_state_cull_mode = 0; D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
+    g_render_state_color_write_mask = 0x10101; D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x10101);
+    g_render_state_alpha_blend_enabled = 1; D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
+    g_render_state_source_blend = 0x302; D3DDevice_SetRenderState(D3DRS_SRCBLEND, 0x302);
+    g_render_state_destination_blend = 1; D3DDevice_SetRenderState(D3DRS_DESTBLEND, 1);
+    g_render_state_blend_operation = 0x8006; D3DDevice_SetRenderState(D3DRS_BLENDOP, 0x8006);
+    g_render_state_alpha_test_enabled = 0; D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+    g_render_state_cache[D3DRS_ZENABLE] = 0; D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
+    g_render_state_depth_function = 0x203; D3DDevice_SetRenderState(D3DRS_ZFUNC, 0x203);
+    g_render_state_depth_write_enabled = 0; D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 0);
+    g_render_state_depth_bias = 0; D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
     device_state_write_cached(D3DRS_SAMPLEALPHA, 0);
-    g_51f3c8[1][0] = NULL;
-    g_51f3c8[1][1] = NULL;
-    g_51f3c8[1][2] = NULL;
-    g_51f3c8[1][3] = NULL;
+    g_texture_stage_storage.textures[1][0] = NULL;
+    g_texture_stage_storage.textures[1][1] = NULL;
+    g_texture_stage_storage.textures[1][2] = NULL;
+    g_texture_stage_storage.textures[1][3] = NULL;
     texture_stages_apply();
-    memset(&g_484f68, 0, sizeof(g_484f68));
-    dword *fields = (dword *)&g_484f68;
+    memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
+    dword *fields = (dword *)&g_render_pixel_shader_definition;
     fields[0xd8 / 4] = 1;
     fields[0xd4 / 4] = 0x11002;
     fields[0x88 / 4] = 0x8081524;
@@ -6262,14 +6260,14 @@ void lens_flares_render_additive()
     fields[0xb8 / 4] = 0xd4;
     fields[0x20 / 4] = 0x50f0004;
     fields[0x24 / 4] = 0xc0d1400;
-    pixel_shader_apply(&g_484f68);
+    pixel_shader_apply(&g_render_pixel_shader_definition);
     select_shader_slot_default(10);
-    vertex_shader_apply(g_51f0f0);
-    g_4c19c0 = false;
-    g_4c19c4.count = 0;
-    visibility_slots_draw(g_4b9ed4, 0xf, NULL, 0, false, (visibility_draw_callback)lens_flare_render);
-    for (long i = 0; i < (long)g_4c19c4.count; ++i)
-        lens_flare_draw_glow(g_4c19c4.records[i].tag, &g_4c19c4.records[i].position);
+    vertex_shader_apply(g_shader_storage.data);
+    g_lens_flare_depth_test_enabled = false;
+    g_lens_flare_glow_list.count = 0;
+    visibility_slots_draw(g_render_view_storage.view_context.player_index, 0xf, NULL, 0, false, (visibility_draw_callback)lens_flare_render);
+    for (long i = 0; i < (long)g_lens_flare_glow_list.count; ++i)
+        lens_flare_draw_glow(g_lens_flare_glow_list.records[i].tag, &g_lens_flare_glow_list.records[i].position);
 }
 
 struct s_sprite_strip_point
@@ -6301,17 +6299,17 @@ bool __stdcall sprite_strip_draw(long tag, s_sprite_strip_point const *points, l
     s_sprite_strip_point midpoints[256];
     if (filtered)
     {
-        if (!g_46713c)
+        if (!g_sprite_render_state_dirty)
         {
             device_state_write_cached(D3DRS_SAMPLEALPHA, 0);
         }
-        g_46713c = true;
+        g_sprite_render_state_dirty = true;
     }
     else
         sprite_set_default_states();
     short stage = filtered ? 1 : 0;
     bool skip = tag != NONE ? texture_stage_try_typed_bitmap(stage, tag, 0, 1, bitmap) :
-        texture_stage_try_tag_bitmap(*(long *)(g_485a80 + 0x34), stage, bitmap);
+        texture_stage_try_tag_bitmap(*(long *)(g_render_globals_definition + 0x34), stage, bitmap);
     if (!skip)
     {
         texture_stage_set_sampler_flags(stage, 0);
@@ -6326,7 +6324,7 @@ bool __stdcall sprite_strip_draw(long tag, s_sprite_strip_point const *points, l
                 vector3d_from_points3d(&points[i].field_0, &points[i + 1].field_0, &direction);
                 normalize_inline(&direction);
                 point2f screen;
-                if (render_project_displacement(&direction, &midpoints[i].field_0, &g_4b9e14, &g_4b9ecc, true, true, &screen))
+                if (render_project_displacement(&direction, &midpoints[i].field_0, &g_render_view_storage.projection.camera, &g_render_view_storage.projection.scale, true, true, &screen))
                 {
                     rotations[i].x = (real)cos(atan2(screen.y, screen.x));
                     rotations[i].y = (real)sin(atan2(screen.y, screen.x));
@@ -6353,12 +6351,12 @@ bool __stdcall sprite_strip_draw(long tag, s_sprite_strip_point const *points, l
             if (filtered)
             {
                 vector3f delta;
-                vector3d_from_points3d(&points[i].field_0, &g_4b9da0, &delta);
+                vector3d_from_points3d(&points[i].field_0, &g_render_view_storage.camera.position, &delta);
                 point3f position = points[i].field_0;
-                real depth = 0.0f - basis_dot_xzy(&delta, &g_4b9dac);
+                real depth = 0.0f - basis_dot_xzy(&delta, &g_render_view_storage.camera.forward);
                 real radius = points[i].field_10;
-                real low = PIN(depth - radius, g_4b9de0, g_4b9de4);
-                real high = PIN(depth + radius, g_4b9de0, g_4b9de4);
+                real low = PIN(depth - radius, g_render_view_storage.camera.near_distance, g_render_view_storage.camera.far_distance);
+                real high = PIN(depth + radius, g_render_view_storage.camera.near_distance, g_render_view_storage.camera.far_distance);
                 if (high > low && depth != 0.0f)
                 {
                     real adjusted_depth;
@@ -6367,8 +6365,8 @@ bool __stdcall sprite_strip_draw(long tag, s_sprite_strip_point const *points, l
                         real scale = (adjusted_depth / depth) * 0.0f + 1.0f;
                         real shift = 0.0f - (depth - adjusted_depth) * points[i].field_10;
                         point_offset_along_vector(&points[i].field_0, &delta, shift, &position);
-                        vertex_shader_load((s_shader_cache *)g_51f0f0, *(long *)(*(byte **)(g_485a80 + 0x5c) + 0x84), 0);
-                        vertex_shader_apply(g_51f0f0);
+                        vertex_shader_load((s_shader_cache *)g_shader_storage.data, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x84), 0);
+                        vertex_shader_apply(g_shader_storage.data);
                         texture_stages_apply();
                         s_texture_stage_transform transforms[4];
                         transforms[0].rows[0].x = 1.0f;
@@ -6424,7 +6422,7 @@ bool __stdcall sprite_strip_draw(long tag, s_sprite_strip_point const *points, l
 }
 
 #if !GAME_BUILD // entries of the render state table in the whole game (render_state_cache.h)
-extern dword g_4b82f8, g_4b8324;
+extern dword g_render_state_destination_blend, g_render_state_blend_operation;
 #endif
 bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, real high, long mode,
     bool center, bool shift, bool clip, bool skip_state, real *depth_out);
@@ -6436,10 +6434,10 @@ PRIVATE inline real clamp_callback(real x, real low, real high);
 // @retail 0x37a60
 bool __stdcall weather_layer_draw(void *context)
 {
-    long view_span_x = (short)g_48564e - (short)g_48564a;
-    long view_span_y = (short)g_48564c - (short)g_485648;
+    long view_span_x = (short)g_frame_storage.right - (short)g_frame_storage.left;
+    long view_span_y = (short)g_frame_storage.bottom - (short)g_frame_storage.top;
     byte *input = (byte *)context;
-    byte *view = input + g_485600 * 0xb8;
+    byte *view = input + g_frame_storage.index * 0xb8;
     real const *extents = (real const *)(view + 0x134);
     struct s_filter_vertex { real x, y; byte unknown08[0x10]; point2f coordinates[3]; };
     s_filter_vertex vertices[4];
@@ -6495,22 +6493,22 @@ bool __stdcall weather_layer_draw(void *context)
     if (depth_ramp_set_pixel_shader(configuration, *(real *)(input + 0x80), *(real *)(input + 0x84), 3,
         false, false, true, true, &depth))
     {
-        real ratio = g_485ad4.hi / (g_485ad4.hi - g_485ad4.lo);
-        real z = ((ratio * depth - ratio * g_485ad4.lo) / depth) * 16777215.0f;
+        real ratio = g_render_clip_distances.hi / (g_render_clip_distances.hi - g_render_clip_distances.lo);
+        real z = ((ratio * depth - ratio * g_render_clip_distances.lo) / depth) * 16777215.0f;
         if (z < 0.0f) z = 0.0f;
         else if (z > 16777215.0f) z = 16777215.0f;
-        real w = (depth / g_485ad4.hi) * 16777215.0f;
+        real w = (depth / g_render_clip_distances.hi) * 16777215.0f;
         if (w < 0.0f) w = 0.0f;
         else if (w > 16777215.0f) w = 16777215.0f;
-        real x = (real)(short)g_48564a;
-        real y = (real)(short)g_485648;
-        g_4670bc = true;
-        shader_state_reset((s_render_reset_state *)g_485b48);
+        real x = (real)(short)g_frame_storage.left;
+        real y = (real)(short)g_frame_storage.top;
+        g_render_shader_state_dirty = true;
+        shader_state_reset((s_render_reset_state *)g_reset_storage.data);
         vertices[0].x = x - 0.5f; vertices[0].y = y - 0.5f;
         vertices[1].x = (real)view_span_x + x - 0.5f; vertices[1].y = y - 0.5f;
         vertices[2].x = x - 0.5f; vertices[2].y = (real)view_span_y + y - 0.5f;
         vertices[3].x = (real)view_span_x + x - 0.5f; vertices[3].y = (real)view_span_y + y - 0.5f;
-        surface_select_with_viewport((short)g_4858b8, 0, true);
+        surface_select_with_viewport((short)g_render_main_target_index, 0, true);
         texture_stage_bind_render_target(0, 3);
         sampler_state_write(0, D3DTSS_ADDRESSU, 3);
         sampler_state_write(0, D3DTSS_ADDRESSV, 3);
@@ -6534,7 +6532,7 @@ bool __stdcall weather_layer_draw(void *context)
         device_state_write_cached(D3DRS_ALPHAREF, 0);
         device_state_write_cached(D3DRS_CULLMODE, 0);
         device_state_write_cached(D3DRS_STENCILENABLE, 0);
-        device_state_write_cached(D3DRS_ZENABLE, depth > g_485658 ? 2 : 0);
+        device_state_write_cached(D3DRS_ZENABLE, depth > g_frame_storage.camera.near_distance ? 2 : 0);
         device_state_write_cached(D3DRS_ZWRITEENABLE, 0);
         device_state_write_cached(D3DRS_ZFUNC, 0x203);
         device_state_write_cached(D3DRS_ZBIAS, 0);
@@ -6556,7 +6554,7 @@ bool __stdcall weather_layer_draw(void *context)
         }
         texture_stages_apply_all();
         vertex_shader_select_global_variant(0, 0, 0x15);
-        vertex_shader_apply(g_51f0f0);
+        vertex_shader_apply(g_shader_storage.data);
         D3DDevice_Begin((D3DPRIMITIVETYPE)9);
         D3DDevice_SetVertexData2f(1, vertices[0].x, vertices[0].y);
         D3DDevice_SetVertexData2f(2, vertices[0].coordinates[0].x, vertices[0].coordinates[0].y);
@@ -6595,7 +6593,7 @@ struct s_exposure_state
     long index;
     dword frame_count;
 };
-real g_51ecf0[256];
+real g_exposure_histogram_table[256];
 __declspec(noinline) void exposure_update(s_exposure_state *state, real *histogram, short mode);
 void __stdcall render_filter_bloom(real passes, real distortion, real strength, real falloff,
     real scale, bool blend, bool preserve);
@@ -6605,23 +6603,23 @@ bool frame_mode_omits_screen_effects();
 
 PRIVATE __forceinline void draw_filter_entries()
 {
-    if (g_4e0350 && !frame_mode_omits_screen_effects() && !g_485607 && !g_4850c8 && render_view_is_full_screen())
+    if (g_scenario && !frame_mode_omits_screen_effects() && !g_frame_storage.scaled && !g_render_current_depth_layer.mode && render_view_is_full_screen())
     {
         real weights[4];
         s_filter_vector grid[4];
 
-        grid[0].x = (real)g_4b9dd2; grid[0].y = (real)g_4b9dd0;
-        grid[1].x = (real)g_4b9dd6; grid[1].y = (real)g_4b9dd0;
-        grid[2].x = (real)g_4b9dd2; grid[2].y = (real)g_4b9dd4;
-        grid[3].x = (real)g_4b9dd6; grid[3].y = (real)g_4b9dd4;
+        grid[0].x = (real)g_render_view_storage.camera.left; grid[0].y = (real)g_render_view_storage.camera.top;
+        grid[1].x = (real)g_render_view_storage.camera.right; grid[1].y = (real)g_render_view_storage.camera.top;
+        grid[2].x = (real)g_render_view_storage.camera.left; grid[2].y = (real)g_render_view_storage.camera.bottom;
+        grid[3].x = (real)g_render_view_storage.camera.right; grid[3].y = (real)g_render_view_storage.camera.bottom;
         grid[0].z = 0.0f; grid[0].w = 0.0f;
         grid[1].z = 1.0f; grid[1].w = 0.0f;
         grid[2].z = 0.0f; grid[2].w = 1.0f;
         grid[3].z = 1.0f; grid[3].w = 1.0f;
 
-        for (long i = 0; i < *(long *)((byte *)g_4e0350 + 0x3d0); ++i)
+        for (long i = 0; i < *(long *)((byte *)g_scenario + 0x3d0); ++i)
         {
-            byte *entry = *(byte **)((byte *)g_4e0350 + 0x3d4) + i * 0x24;
+            byte *entry = *(byte **)((byte *)g_scenario + 0x3d4) + i * 0x24;
             if (*(long *)(entry + 0x14) != NONE &&
                 (*(short *)(entry + 0x20) != NONE || *(short *)(entry + 0x22) != NONE))
             {
@@ -6641,14 +6639,14 @@ PRIVATE __forceinline void draw_filter_entries()
 // @retail 0x13870
 void __stdcall screen_effects_draw(bool finish, bool blur)
 {
-    g_4670bc = true;
-    shader_state_reset((s_render_reset_state *)g_485b48);
-    if (g_485890)
+    g_render_shader_state_dirty = true;
+    shader_state_reset((s_render_reset_state *)g_reset_storage.data);
+    if (g_frame_storage.state)
     {
-        g_485890->index = g_485600;
-        exposure_update(g_485890, g_51ecf0, 0);
+        g_frame_storage.state->index = g_frame_storage.index;
+        exposure_update(g_frame_storage.state, g_exposure_histogram_table, 0);
     }
-    s_exposure_state *state = g_485890;
+    s_exposure_state *state = g_frame_storage.state;
     if (blur)
     {
         real strength = 0.0f;
@@ -6661,12 +6659,12 @@ void __stdcall screen_effects_draw(bool finish, bool blur)
         {
             real scaled = (extra + 1.0f) * strength * 0.5f;
             strength = PIN(scaled, 0.0f, 1.0f);
-            if (g_4b9fd0 > 0.0f)
+            if (g_render_view_storage.view_context.blend > 0.0f)
             {
-                distortion = (g_4b9fd4 - distortion) * g_4b9fd0 + distortion;
-                strength = (g_4b9fd8 - strength) * g_4b9fd0 + strength;
+                distortion = (g_render_view_storage.view_context.distortion - distortion) * g_render_view_storage.view_context.blend + distortion;
+                strength = (g_render_view_storage.view_context.strength - strength) * g_render_view_storage.view_context.blend + strength;
             }
-            render_filter_bloom(3.992000102996826f, distortion, strength, 0.25f, 0.0f, true, g_485898 == 6);
+            render_filter_bloom(3.992000102996826f, distortion, strength, 0.25f, 0.0f, true, g_frame_parameters.mode == 6);
         }
     }
     draw_filter_entries();
@@ -6708,14 +6706,14 @@ void __stdcall light_beam_draw(void *payload)
     s_sprite_strip_point points[256];
     s_light_beam_request *state = (s_light_beam_request *)payload;
     if (state->b == NONE) return;
-    byte *definition = g_4e3b44[state->b & 0xffff].bytes;
+    byte *definition = g_tag_instances[state->b & 0xffff].bytes;
     s_tag_array const *groups = (s_tag_array const *)(definition + 8);
     if (groups->count <= 0) return;
     real fade = 1.0f;
     vector3f direction;
-    direction.i = g_4b9da0.x - state->position.x;
-    direction.j = g_4b9da0.y - state->position.y;
-    direction.k = g_4b9da0.z - state->position.z;
+    direction.i = g_render_view_storage.camera.position.x - state->position.x;
+    direction.j = g_render_view_storage.camera.position.y - state->position.y;
+    direction.k = g_render_view_storage.camera.position.z - state->position.z;
     real distance = vector3f_normalize_get_length(&direction);
     if (*(real *)(definition + 4) > *(real *)definition)
     {
@@ -6725,9 +6723,9 @@ void __stdcall light_beam_draw(void *payload)
     }
     fade *= state->width;
     if (!(fade > 0.0f)) return;
-    g_46713c = true;
-    g_4670bc = true;
-    shader_state_reset((s_render_reset_state *)g_485b48);
+    g_sprite_render_state_dirty = true;
+    g_render_shader_state_dirty = true;
+    shader_state_reset((s_render_reset_state *)g_reset_storage.data);
     for (long group = 0; group < groups->count; ++group)
     {
         byte *entry = (byte *)groups->address + group * 0x98;
@@ -6789,7 +6787,7 @@ void __stdcall light_beam_draw(void *payload)
                 color4f colour;
                 if (*(byte **)(entry + 0x2c) && *(long *)(entry + 0x28) > 0)
                     unpack_color3f(tag_function_get_packed_color((s_tag_data *)(entry + 0x28), colour_time), (color3f *)&colour.red);
-                else *(color3f *)&colour.red = *(color3f *)&g_4686cc->red;
+                else *(color3f *)&colour.red = *(color3f *)&g_color_argb_white->red;
                 real red = state->third.i * colour.red;
                 colour.red = clamp_callback(red, 0.0f, 1.0f);
                 real green = state->third.j * colour.green;
@@ -6808,11 +6806,11 @@ void __stdcall light_beam_draw(void *payload)
                 horizontal, vertical, false, false, filtered);
         }
     }
-    if (!g_46713c)
+    if (!g_sprite_render_state_dirty)
     {
         device_state_write_cached(D3DRS_SAMPLEALPHA, 0);
     }
-    g_46713c = true;
+    g_sprite_render_state_dirty = true;
 }
 
 
@@ -6835,12 +6833,12 @@ PRIVATE __forceinline void quad_states_52040()
 void __stdcall interface_quad_draw(void const *request, void const *vertices)
 {
     byte const *source = (byte const *)request;
-    if (g_485602 != 0) return;
+    if (g_frame_storage.mode != 0) return;
     quad_states_52040();
     render_state_set_blend_mode(*(short const *)(source + 0x94));
     {
-    short width = (short)(g_48564e - g_48564a);
-    short height = (short)(g_48564c - g_485648);
+    short width = (short)(g_frame_storage.right - g_frame_storage.left);
+    short height = (short)(g_frame_storage.bottom - g_frame_storage.top);
     real *offset = *(real **)(source + 4);
     real x = offset ? offset[0] * 2.0f / width : 0.0f;
     real y = offset ? offset[1] * -2.0f / height : 0.0f;
@@ -6909,10 +6907,10 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices)
     {
         byte *bitmap = *(byte **)(source + 0xc + stage * 4);
         if (!bitmap) break;
-        g_51f3c8[1][stage] = bitmap_get_texture_wait((s_bitmap_view *)bitmap, 0.0f);
+        g_texture_stage_storage.textures[1][stage] = bitmap_get_texture_wait((s_bitmap_view *)bitmap, 0.0f);
         int texture_height = *(short *)(bitmap + 6);
-        g_485af4[stage] = *(short *)(bitmap + 4);
-        g_485b04[stage] = texture_height;
+        g_texture_stage_dimensions.width[stage] = *(short *)(bitmap + 4);
+        g_texture_stage_dimensions.height[stage] = texture_height;
         sampler_state_write(stage, D3DTSS_ADDRESSU, source[0x18 + stage] ? 1 : 3);
         sampler_state_write(stage, D3DTSS_ADDRESSV, source[0x18 + stage] ? 1 : 3);
         sampler_state_write(stage, D3DTSS_MAGFILTER, source[0x96] ? 1 : 2);
@@ -6928,7 +6926,7 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices)
     vertex_shader_select_global_variant(0, 0, 14);
     // Retail expands descriptor selection here, but calls 1ccb0 at the draw tail.
     select_immediate_descriptor(36);
-    vertex_shader_apply(g_51f0f0);
+    vertex_shader_apply(g_shader_storage.data);
     byte const *record = *(byte const *const *)source;
     if (record)
     {
@@ -6938,124 +6936,124 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices)
         device_state_write_cached(D3DRS_BLENDCOLOR, *(dword const *)(record + 0x14));
         device_state_write_cached(D3DRS_BLENDOP, 0x8006);
         D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 4);
-        memset(&g_484f68, 0, sizeof(g_484f68));
-        g_484f68.PSTextureModes = 1;
-        g_484f68.PSCombinerCount = 0x11104;
-        g_484f68.PSConstant0[0] = *(dword const *)record;
+        memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
+        g_render_pixel_shader_definition.PSTextureModes = 1;
+        g_render_pixel_shader_definition.PSCombinerCount = 0x11104;
+        g_render_pixel_shader_definition.PSConstant0[0] = *(dword const *)record;
         real scaled = *(real const *)(record + 0x18) * 8.0f;
         real denominator = scaled > 1.0f ? scaled : 1.0f;
-        g_484f68.PSConstant1[0] = (*(dword const *)(record + 4) & 0xffffff) | pack_alpha(1.0f / denominator);
-        g_484f68.PSAlphaInputs[0] = 0x12081208;
-        g_484f68.PSRGBInputs[0] = 0x1120e820;
-        g_484f68.PSAlphaOutputs[0] = 0x20c00;
-        g_484f68.PSRGBOutputs[0] = 0x20c00;
-        g_484f68.PSConstant0[1] = *(dword const *)record;
-        g_484f68.PSConstant1[1] = *(dword const *)(record + 4);
-        g_484f68.PSAlphaInputs[1] = 0x6c200000;
-        g_484f68.PSAlphaOutputs[1] = 0xc0;
-        g_484f68.PSRGBInputs[1] = 0x3c011c02;
-        g_484f68.PSRGBOutputs[1] = 0xc00;
-        g_484f68.PSConstant0[2] = *(dword const *)record;
-        g_484f68.PSConstant1[2] = *(dword const *)(record + 0xc);
-        g_484f68.PSAlphaInputs[2] = 0x0820b220;
-        g_484f68.PSAlphaOutputs[2] = 0xc00;
-        g_484f68.PSRGBInputs[2] = 0x0c201c00 | (record[0x10] ? 0xe2 : 2);
-        g_484f68.PSRGBOutputs[2] = 0xc00;
-        g_484f68.PSConstant0[3] = *(dword const *)(record + 8);
-        g_484f68.PSConstant1[3] = *(dword const *)(record + 0x14);
-        g_484f68.PSAlphaInputs[3] = 0x12201120;
-        g_484f68.PSAlphaOutputs[3] = 0x4c00;
-        g_484f68.PSRGBInputs[3] = 0x0c200120;
-        g_484f68.PSRGBOutputs[3] = 0x4c00;
-        g_484f68.PSFinalCombinerInputsABCD = 0x0c180000;
-        g_484f68.PSFinalCombinerInputsEFG = 0x1c00;
+        g_render_pixel_shader_definition.PSConstant1[0] = (*(dword const *)(record + 4) & 0xffffff) | pack_alpha(1.0f / denominator);
+        g_render_pixel_shader_definition.PSAlphaInputs[0] = 0x12081208;
+        g_render_pixel_shader_definition.PSRGBInputs[0] = 0x1120e820;
+        g_render_pixel_shader_definition.PSAlphaOutputs[0] = 0x20c00;
+        g_render_pixel_shader_definition.PSRGBOutputs[0] = 0x20c00;
+        g_render_pixel_shader_definition.PSConstant0[1] = *(dword const *)record;
+        g_render_pixel_shader_definition.PSConstant1[1] = *(dword const *)(record + 4);
+        g_render_pixel_shader_definition.PSAlphaInputs[1] = 0x6c200000;
+        g_render_pixel_shader_definition.PSAlphaOutputs[1] = 0xc0;
+        g_render_pixel_shader_definition.PSRGBInputs[1] = 0x3c011c02;
+        g_render_pixel_shader_definition.PSRGBOutputs[1] = 0xc00;
+        g_render_pixel_shader_definition.PSConstant0[2] = *(dword const *)record;
+        g_render_pixel_shader_definition.PSConstant1[2] = *(dword const *)(record + 0xc);
+        g_render_pixel_shader_definition.PSAlphaInputs[2] = 0x0820b220;
+        g_render_pixel_shader_definition.PSAlphaOutputs[2] = 0xc00;
+        g_render_pixel_shader_definition.PSRGBInputs[2] = 0x0c201c00 | (record[0x10] ? 0xe2 : 2);
+        g_render_pixel_shader_definition.PSRGBOutputs[2] = 0xc00;
+        g_render_pixel_shader_definition.PSConstant0[3] = *(dword const *)(record + 8);
+        g_render_pixel_shader_definition.PSConstant1[3] = *(dword const *)(record + 0x14);
+        g_render_pixel_shader_definition.PSAlphaInputs[3] = 0x12201120;
+        g_render_pixel_shader_definition.PSAlphaOutputs[3] = 0x4c00;
+        g_render_pixel_shader_definition.PSRGBInputs[3] = 0x0c200120;
+        g_render_pixel_shader_definition.PSRGBOutputs[3] = 0x4c00;
+        g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0x0c180000;
+        g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1c00;
     }
     else if (*(void const *const *)(source + 0xc))
     {
-        memset(&g_484f68, 0, sizeof(g_484f68));
-        g_484f68.PSTextureModes = (((*(void **)(source + 0x14) != 0) << 5) |
+        memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
+        g_render_pixel_shader_definition.PSTextureModes = (((*(void **)(source + 0x14) != 0) << 5) |
             (*(void **)(source + 0x10) != 0)) << 5 | (*(void **)(source + 0xc) != 0);
         color4f colors[3];
         color3f const *color0 = *(color3f const *const *)(source + 0x58);
-        memcpy(&colors[0].red, color0 ? color0 : (color3f const *)g_468710, sizeof(color3f));
+        memcpy(&colors[0].red, color0 ? color0 : (color3f const *)g_color_rgb_white, sizeof(color3f));
         color3f const *color1 = *(color3f const *const *)(source + 0x60);
-        memcpy(&colors[1].red, color1 ? color1 : (color3f const *)g_468710, sizeof(color3f));
+        memcpy(&colors[1].red, color1 ? color1 : (color3f const *)g_color_rgb_white, sizeof(color3f));
         color3f const *color2 = *(color3f const *const *)(source + 0x68);
-        memcpy(&colors[2].red, color2 ? color2 : (color3f const *)g_468710, sizeof(color3f));
+        memcpy(&colors[2].red, color2 ? color2 : (color3f const *)g_color_rgb_white, sizeof(color3f));
         real const *alpha0 = *(real const *const *)(source + 0x84);
         colors[0].alpha = alpha0 ? *alpha0 : 1.0f;
         real const *alpha1 = *(real const *const *)(source + 0x88);
         colors[1].alpha = alpha1 ? *alpha1 : 1.0f;
         real const *alpha2 = *(real const *const *)(source + 0x8c);
         colors[2].alpha = alpha2 ? *alpha2 : 1.0f;
-        g_484f68.PSConstant0[0] = pack_color4f(&colors[0]);
-        g_484f68.PSConstant1[0] = pack_color4f(&colors[1]);
-        g_484f68.PSConstant0[1] = pack_color4f(&colors[2]);
-        g_484f68.PSConstant0[4] = pack_color4f((color4f *)(source + 0x70));
-        g_484f68.PSConstant0[5] = pack_color4f((color4f *)(source + 0x70));
-        g_484f68.PSConstant0[6] = pack_color4f((color4f *)(source + 0x70));
-        g_484f68.PSConstant0[7] = pack_color4f((color4f *)(source + 0x70));
-        g_484f68.PSRGBOutputs[0] = 0x89;
-        g_484f68.PSAlphaOutputs[0] = 0x89;
-        g_484f68.PSRGBInputs[0] = 0x8010902;
-        g_484f68.PSAlphaInputs[0] = 0x18111912;
-        g_484f68.PSRGBInputs[1] = 0xa010804;
-        g_484f68.PSRGBOutputs[1] = 0xac;
-        g_484f68.PSAlphaInputs[1] = 0x1a111814;
-        g_484f68.PSAlphaOutputs[1] = 0xac;
+        g_render_pixel_shader_definition.PSConstant0[0] = pack_color4f(&colors[0]);
+        g_render_pixel_shader_definition.PSConstant1[0] = pack_color4f(&colors[1]);
+        g_render_pixel_shader_definition.PSConstant0[1] = pack_color4f(&colors[2]);
+        g_render_pixel_shader_definition.PSConstant0[4] = pack_color4f((color4f *)(source + 0x70));
+        g_render_pixel_shader_definition.PSConstant0[5] = pack_color4f((color4f *)(source + 0x70));
+        g_render_pixel_shader_definition.PSConstant0[6] = pack_color4f((color4f *)(source + 0x70));
+        g_render_pixel_shader_definition.PSConstant0[7] = pack_color4f((color4f *)(source + 0x70));
+        g_render_pixel_shader_definition.PSRGBOutputs[0] = 0x89;
+        g_render_pixel_shader_definition.PSAlphaOutputs[0] = 0x89;
+        g_render_pixel_shader_definition.PSRGBInputs[0] = 0x8010902;
+        g_render_pixel_shader_definition.PSAlphaInputs[0] = 0x18111912;
+        g_render_pixel_shader_definition.PSRGBInputs[1] = 0xa010804;
+        g_render_pixel_shader_definition.PSRGBOutputs[1] = 0xac;
+        g_render_pixel_shader_definition.PSAlphaInputs[1] = 0x1a111814;
+        g_render_pixel_shader_definition.PSAlphaOutputs[1] = 0xac;
         short count = 2;
         if (*(void const *const *)(source + 0x10))
         {
             switch (*(short const *)(source + 0x90))
             {
             case 0:
-                g_484f68.PSRGBInputs[2] = 0xc200920;
-                g_484f68.PSRGBOutputs[2] = 0xc00;
-                g_484f68.PSAlphaInputs[2] = 0x1c201920;
-                g_484f68.PSAlphaOutputs[2] = 0xc00;
+                g_render_pixel_shader_definition.PSRGBInputs[2] = 0xc200920;
+                g_render_pixel_shader_definition.PSRGBOutputs[2] = 0xc00;
+                g_render_pixel_shader_definition.PSAlphaInputs[2] = 0x1c201920;
+                g_render_pixel_shader_definition.PSAlphaOutputs[2] = 0xc00;
                 break;
             case 1:
-                g_484f68.PSRGBInputs[2] = 0xc090000;
-                g_484f68.PSRGBOutputs[2] = 0xc0;
-                g_484f68.PSAlphaInputs[2] = 0x1c190000;
-                g_484f68.PSAlphaOutputs[2] = 0xc0;
+                g_render_pixel_shader_definition.PSRGBInputs[2] = 0xc090000;
+                g_render_pixel_shader_definition.PSRGBOutputs[2] = 0xc0;
+                g_render_pixel_shader_definition.PSAlphaInputs[2] = 0x1c190000;
+                g_render_pixel_shader_definition.PSAlphaOutputs[2] = 0xc0;
                 break;
             case 2:
-                g_484f68.PSRGBInputs[2] = 0xc20e920;
-                g_484f68.PSRGBOutputs[2] = 0xc00;
-                g_484f68.PSAlphaInputs[2] = 0x1c20f920;
-                g_484f68.PSAlphaOutputs[2] = 0xc00;
+                g_render_pixel_shader_definition.PSRGBInputs[2] = 0xc20e920;
+                g_render_pixel_shader_definition.PSRGBOutputs[2] = 0xc00;
+                g_render_pixel_shader_definition.PSAlphaInputs[2] = 0x1c20f920;
+                g_render_pixel_shader_definition.PSAlphaOutputs[2] = 0xc00;
                 break;
             case 3:
-                g_484f68.PSRGBInputs[2] = 0xc090000;
-                g_484f68.PSRGBOutputs[2] = 0x100c0;
-                g_484f68.PSAlphaInputs[2] = 0x1c190000;
-                g_484f68.PSAlphaOutputs[2] = 0x100c0;
+                g_render_pixel_shader_definition.PSRGBInputs[2] = 0xc090000;
+                g_render_pixel_shader_definition.PSRGBOutputs[2] = 0x100c0;
+                g_render_pixel_shader_definition.PSAlphaInputs[2] = 0x1c190000;
+                g_render_pixel_shader_definition.PSAlphaOutputs[2] = 0x100c0;
                 break;
             case 4:
-                g_484f68.PSRGBInputs[2] = 0xc090000;
-                g_484f68.PSRGBOutputs[2] = 0x20c0;
-                g_484f68.PSAlphaInputs[2] = 0x1c190000;
-                g_484f68.PSAlphaOutputs[2] = 0xc0;
+                g_render_pixel_shader_definition.PSRGBInputs[2] = 0xc090000;
+                g_render_pixel_shader_definition.PSRGBOutputs[2] = 0x20c0;
+                g_render_pixel_shader_definition.PSAlphaInputs[2] = 0x1c190000;
+                g_render_pixel_shader_definition.PSAlphaOutputs[2] = 0xc0;
                 break;
             case 5:
-                g_484f68.PSAlphaInputs[2] = 0x820a920;
-                g_484f68.PSAlphaOutputs[2] = 0xc00;
-                g_484f68.PSRGBInputs[2] = 0x1920b820;
-                g_484f68.PSRGBOutputs[2] = 0xc00;
-                g_484f68.PSAlphaInputs[3] = 0x1c1c0c0c;
-                g_484f68.PSAlphaOutputs[3] = 0x24c00;
-                g_484f68.PSRGBInputs[3] = 0x0;
-                g_484f68.PSRGBOutputs[3] = 0x0;
-                g_484f68.PSAlphaInputs[4] = 0x5c5c;
-                g_484f68.PSAlphaOutputs[4] = 0x4d00;
-                g_484f68.PSRGBInputs[4] = 0x0;
-                g_484f68.PSRGBOutputs[4] = 0x0;
+                g_render_pixel_shader_definition.PSAlphaInputs[2] = 0x820a920;
+                g_render_pixel_shader_definition.PSAlphaOutputs[2] = 0xc00;
+                g_render_pixel_shader_definition.PSRGBInputs[2] = 0x1920b820;
+                g_render_pixel_shader_definition.PSRGBOutputs[2] = 0xc00;
+                g_render_pixel_shader_definition.PSAlphaInputs[3] = 0x1c1c0c0c;
+                g_render_pixel_shader_definition.PSAlphaOutputs[3] = 0x24c00;
+                g_render_pixel_shader_definition.PSRGBInputs[3] = 0x0;
+                g_render_pixel_shader_definition.PSRGBOutputs[3] = 0x0;
+                g_render_pixel_shader_definition.PSAlphaInputs[4] = 0x5c5c;
+                g_render_pixel_shader_definition.PSAlphaOutputs[4] = 0x4d00;
+                g_render_pixel_shader_definition.PSRGBInputs[4] = 0x0;
+                g_render_pixel_shader_definition.PSRGBOutputs[4] = 0x0;
                 count = 5;
-                g_484f68.PSAlphaInputs[5] = 0x0;
-                g_484f68.PSAlphaOutputs[5] = 0xc00;
-                g_484f68.PSRGBInputs[5] = 0x1ca01da0;
-                g_484f68.PSRGBOutputs[5] = 0xc00;
+                g_render_pixel_shader_definition.PSAlphaInputs[5] = 0x0;
+                g_render_pixel_shader_definition.PSAlphaOutputs[5] = 0xc00;
+                g_render_pixel_shader_definition.PSRGBInputs[5] = 0x1ca01da0;
+                g_render_pixel_shader_definition.PSRGBOutputs[5] = 0xc00;
                 break;
             }
             ++count;
@@ -7066,50 +7064,50 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices)
             {
             case 0:
                 if (*(short const *)(source + 0x90) == 5)
-                    g_484f68.PSRGBInputs[count] = 0x0c010a00 | (source[0x80] ? 4 : 0x20);
+                    g_render_pixel_shader_definition.PSRGBInputs[count] = 0x0c010a00 | (source[0x80] ? 4 : 0x20);
                 else
-                    g_484f68.PSRGBInputs[count] = 0x0c200a20;
-                g_484f68.PSRGBOutputs[count] = 0xc00;
-                g_484f68.PSAlphaInputs[count] = 0x1c201a20;
-                g_484f68.PSAlphaOutputs[count] = 0xc00;
+                    g_render_pixel_shader_definition.PSRGBInputs[count] = 0x0c200a20;
+                g_render_pixel_shader_definition.PSRGBOutputs[count] = 0xc00;
+                g_render_pixel_shader_definition.PSAlphaInputs[count] = 0x1c201a20;
+                g_render_pixel_shader_definition.PSAlphaOutputs[count] = 0xc00;
                 break;
             case 1:
-                g_484f68.PSRGBInputs[count] = 0xc0a0000;
-                g_484f68.PSRGBOutputs[count] = 0xc0;
-                g_484f68.PSAlphaInputs[count] = 0x1c1a0000;
-                g_484f68.PSAlphaOutputs[count] = 0xc0;
+                g_render_pixel_shader_definition.PSRGBInputs[count] = 0xc0a0000;
+                g_render_pixel_shader_definition.PSRGBOutputs[count] = 0xc0;
+                g_render_pixel_shader_definition.PSAlphaInputs[count] = 0x1c1a0000;
+                g_render_pixel_shader_definition.PSAlphaOutputs[count] = 0xc0;
                 break;
             case 2:
-                g_484f68.PSRGBInputs[count] = 0xc20ea20;
-                g_484f68.PSRGBOutputs[count] = 0xc00;
-                g_484f68.PSAlphaInputs[count] = 0x1c20fa20;
-                g_484f68.PSAlphaOutputs[count] = 0xc00;
+                g_render_pixel_shader_definition.PSRGBInputs[count] = 0xc20ea20;
+                g_render_pixel_shader_definition.PSRGBOutputs[count] = 0xc00;
+                g_render_pixel_shader_definition.PSAlphaInputs[count] = 0x1c20fa20;
+                g_render_pixel_shader_definition.PSAlphaOutputs[count] = 0xc00;
                 break;
             case 3:
-                g_484f68.PSRGBInputs[count] = 0xc0a0000;
-                g_484f68.PSRGBOutputs[count] = 0x100c0;
-                g_484f68.PSAlphaInputs[count] = 0x1c1a0000;
-                g_484f68.PSAlphaOutputs[count] = 0x100c0;
+                g_render_pixel_shader_definition.PSRGBInputs[count] = 0xc0a0000;
+                g_render_pixel_shader_definition.PSRGBOutputs[count] = 0x100c0;
+                g_render_pixel_shader_definition.PSAlphaInputs[count] = 0x1c1a0000;
+                g_render_pixel_shader_definition.PSAlphaOutputs[count] = 0x100c0;
                 break;
             case 4:
-                g_484f68.PSRGBInputs[count] = 0xc0a0000;
-                g_484f68.PSRGBOutputs[count] = 0x20c0;
-                g_484f68.PSAlphaInputs[count] = 0x1c1a0000;
-                g_484f68.PSAlphaOutputs[count] = 0xc0;
+                g_render_pixel_shader_definition.PSRGBInputs[count] = 0xc0a0000;
+                g_render_pixel_shader_definition.PSRGBOutputs[count] = 0x20c0;
+                g_render_pixel_shader_definition.PSAlphaInputs[count] = 0x1c1a0000;
+                g_render_pixel_shader_definition.PSAlphaOutputs[count] = 0xc0;
                 break;
             }
             ++count;
         }
-        g_484f68.PSCombinerCount = 0x11100 | count;
-        g_484f68.PSFinalCombinerInputsABCD = 0xc;
-        g_484f68.PSFinalCombinerInputsEFG = 0x1c00;
+        g_render_pixel_shader_definition.PSCombinerCount = 0x11100 | count;
+        g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0xc;
+        g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1c00;
     }
-    D3DDevice::SetPixelShaderProgram(&g_484f68);
+    D3DDevice::SetPixelShaderProgram(&g_render_pixel_shader_definition);
     device_state_write_cached(D3DRS_CULLMODE, 0x901);
-    vertex_shader_load((s_shader_cache *)g_51f0f0,
-        *(long *)(*(byte **)(g_485a80 + 0x5c) + 0x74), 0);
+    vertex_shader_load((s_shader_cache *)g_shader_storage.data,
+        *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x74), 0);
     vertex_format_select_immediate(36);
-    vertex_shader_apply(g_51f0f0);
+    vertex_shader_apply(g_shader_storage.data);
     texture_stages_apply();
     push_buffer_draw_vertices(20, 0, 3, 4, (t_4b220_fill)screen_quad_fill_vertices, (void *)vertices);
     D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 0);
@@ -7149,85 +7147,85 @@ void contrail_set_shader(long bitmap_index, byte *shader, long tag, dword flags)
     device_state_write_cached(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
     device_state_write_cached(D3DRS_ZBIAS, 0);
     render_state_set_blend_mode(*(short *)(shader + 0x2a));
-    if (!(fabs(g_4b8494 - 1.0f) < 0.0001f))
+    if (!(fabs(g_stipple_opacity - 1.0f) < 0.0001f))
     {
         D3DDevice_SetStipple(opacity_mask_for_value(1.0f));
-        g_4b8494 = 1.0f;
+        g_stipple_opacity = 1.0f;
     }
-    vertex_shader_load((s_shader_cache *)g_51f0f0,
-        *(long *)(*(byte **)(g_485a80 + 0x5c) + 0x24), 0);
+    vertex_shader_load((s_shader_cache *)g_shader_storage.data,
+        *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x24), 0);
     real transform[12] = {1.0f, 0.0f, 0.0f, 0.0f,
         0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
     if (flags & 0x20)
     {
-        transform[0] = g_4856c4[0];
-        transform[1] = g_4856c4[3];
-        transform[2] = g_4856c4[6];
-        transform[3] = g_485618.position.x;
-        transform[4] = g_4856c4[1];
-        transform[5] = g_4856c4[4];
-        transform[6] = g_4856c4[7];
-        transform[7] = g_485618.position.y;
-        transform[8] = g_4856c4[2];
-        transform[9] = g_4856c4[5];
-        transform[10] = g_4856c4[8];
-        transform[11] = g_485618.position.z;
+        transform[0] = g_frame_storage.rotation[0];
+        transform[1] = g_frame_storage.rotation[3];
+        transform[2] = g_frame_storage.rotation[6];
+        transform[3] = g_frame_storage.camera.position.x;
+        transform[4] = g_frame_storage.rotation[1];
+        transform[5] = g_frame_storage.rotation[4];
+        transform[6] = g_frame_storage.rotation[7];
+        transform[7] = g_frame_storage.camera.position.y;
+        transform[8] = g_frame_storage.rotation[2];
+        transform[9] = g_frame_storage.rotation[5];
+        transform[10] = g_frame_storage.rotation[8];
+        transform[11] = g_frame_storage.camera.position.z;
     }
     D3DDevice_SetVertexShaderConstant(78, transform, 3);
-    memset(&g_484f68, 0, sizeof(g_484f68));
-    g_484f68.PSAlphaInputs[0] = 0x18202015;
-    g_484f68.PSAlphaOutputs[0] = 0xc4;
-    g_484f68.PSFinalCombinerInputsABCD = 0xc;
-    g_484f68.PSFinalCombinerInputsEFG = 0x1c00;
+    memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
+    g_render_pixel_shader_definition.PSAlphaInputs[0] = 0x18202015;
+    g_render_pixel_shader_definition.PSAlphaOutputs[0] = 0xc4;
+    g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0xc;
+    g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1c00;
     short count;
     if (extra_combiners)
     {
-        g_484f68.PSRGBInputs[0] = 0x08080000;
-        g_484f68.PSRGBOutputs[0] = 0xc0;
-        g_484f68.PSRGBInputs[1] = 0x0c0c0000;
-        g_484f68.PSRGBOutputs[1] = 0xc0;
-        g_484f68.PSRGBInputs[2] = 0x250c0508;
-        g_484f68.PSRGBOutputs[2] = 0xc00;
+        g_render_pixel_shader_definition.PSRGBInputs[0] = 0x08080000;
+        g_render_pixel_shader_definition.PSRGBOutputs[0] = 0xc0;
+        g_render_pixel_shader_definition.PSRGBInputs[1] = 0x0c0c0000;
+        g_render_pixel_shader_definition.PSRGBOutputs[1] = 0xc0;
+        g_render_pixel_shader_definition.PSRGBInputs[2] = 0x250c0508;
+        g_render_pixel_shader_definition.PSRGBOutputs[2] = 0xc00;
         count = 3;
     }
     else
     {
-        g_484f68.PSRGBInputs[0] = 0x08050000;
-        g_484f68.PSRGBOutputs[0] = 0xc0;
+        g_render_pixel_shader_definition.PSRGBInputs[0] = 0x08050000;
+        g_render_pixel_shader_definition.PSRGBOutputs[0] = 0xc0;
         count = 1;
     }
-    g_484f68.PSTextureModes = 1;
+    g_render_pixel_shader_definition.PSTextureModes = 1;
     if (!(flags & 4))
     {
         switch (*(short *)(shader + 0x2a))
         {
         case 0:
-            g_484f68.PSAlphaInputs[count] = 0x1c140000;
-            g_484f68.PSAlphaOutputs[count] = 0xc00;
+            g_render_pixel_shader_definition.PSAlphaInputs[count] = 0x1c140000;
+            g_render_pixel_shader_definition.PSAlphaOutputs[count] = 0xc00;
             break;
         case 1: case 5:
-            g_484f68.PSRGBInputs[count] = 0x0c142034;
-            g_484f68.PSRGBOutputs[count] = 0xc00;
+            g_render_pixel_shader_definition.PSRGBInputs[count] = 0x0c142034;
+            g_render_pixel_shader_definition.PSRGBOutputs[count] = 0xc00;
             break;
         case 2:
-            g_484f68.PSRGBInputs[count] = 0x0c14a034;
-            g_484f68.PSRGBOutputs[count] = 0xc00;
+            g_render_pixel_shader_definition.PSRGBInputs[count] = 0x0c14a034;
+            g_render_pixel_shader_definition.PSRGBOutputs[count] = 0xc00;
             break;
         case 3: case 4: case 6:
-            g_484f68.PSRGBInputs[count] = 0x0c140000;
-            g_484f68.PSRGBOutputs[count] = 0xc00;
+            g_render_pixel_shader_definition.PSRGBInputs[count] = 0x0c140000;
+            g_render_pixel_shader_definition.PSRGBOutputs[count] = 0xc00;
             break;
         case 7:
-            g_484f68.PSAlphaInputs[count] = 0x1c140000;
-            g_484f68.PSAlphaOutputs[count] = 0xc00;
-            g_484f68.PSRGBInputs[count] = 0x0c140000;
-            g_484f68.PSRGBOutputs[count] = 0xc00;
+            g_render_pixel_shader_definition.PSAlphaInputs[count] = 0x1c140000;
+            g_render_pixel_shader_definition.PSAlphaOutputs[count] = 0xc00;
+            g_render_pixel_shader_definition.PSRGBInputs[count] = 0x0c140000;
+            g_render_pixel_shader_definition.PSRGBOutputs[count] = 0xc00;
             break;
         }
         ++count;
     }
-    g_484f68.PSCombinerCount = count;
-    combiner_program_set(&g_484f68);
+    g_render_pixel_shader_definition.PSCombinerCount = count;
+    combiner_program_set(&g_render_pixel_shader_definition);
 }
 
 
@@ -7238,25 +7236,25 @@ void contrail_set_shader(long bitmap_index, byte *shader, long tag, dword flags)
 // @retail 0x1f2b0
 void font_render_cache_clear()
 {
-    if (g_4b62a0)
+    if (g_glyphs_storage.active)
         for (long i = 0; i < 512; i += 4)
         {
-            if ((dword)g_4b62b0[i].character_index != 0xffffffffu)
+            if ((dword)g_glyphs_storage.entries[i].character_index != 0xffffffffu)
             {
                 long index = i;
                 font_render_entry_clear(index);
             }
-            if ((dword)g_4b62b0[i + 1].character_index != 0xffffffffu)
+            if ((dword)g_glyphs_storage.entries[i + 1].character_index != 0xffffffffu)
             {
                 long index = i + 1;
                 font_render_entry_clear(index);
             }
-            if ((dword)g_4b62b0[i + 2].character_index != 0xffffffffu)
+            if ((dword)g_glyphs_storage.entries[i + 2].character_index != 0xffffffffu)
             {
                 long index = i + 2;
                 font_render_entry_clear(index);
             }
-            if ((dword)g_4b62b0[i + 3].character_index != 0xffffffffu)
+            if ((dword)g_glyphs_storage.entries[i + 3].character_index != 0xffffffffu)
             {
                 long index = i + 3;
                 font_render_entry_clear(index);
@@ -7282,30 +7280,30 @@ void render_queues_build(long mode)
     long mask;
     if (!mode) mask = NONE;
     else mask = mode == 2 ? 0x10 : 0x20;
-    s_visible_geometry_pass *state = g_4c0b78.state;
+    s_visible_geometry_pass *state = g_visible_geometry_globals.state;
     long group = state->active;
     if (!group)
     {
-        g_4c1a48[0].count = 0;
-        g_4c1a48[0].first = 0;
-        g_4c1a48[0].flags = 0;
-        g_4b6280.count = 0;
-        g_4b6280.unknown04 = 0;
+        g_render_source_storage.groups[0].count = 0;
+        g_render_source_storage.groups[0].first = 0;
+        g_render_source_storage.groups[0].flags = 0;
+        g_transparent_queue.count = 0;
+        g_transparent_queue.unknown04 = 0;
     }
     else
     {
-        g_4c1a48[1].count = 0;
-        g_4c1a48[1].first = 0;
-        g_4c1a48[1].flags = 0;
-        g_4c1a48[2].count = 0;
-        g_4c1a48[2].first = 0;
-        g_4c1a48[2].flags = 0;
+        g_render_source_storage.groups[1].count = 0;
+        g_render_source_storage.groups[1].first = 0;
+        g_render_source_storage.groups[1].flags = 0;
+        g_render_source_storage.groups[2].count = 0;
+        g_render_source_storage.groups[2].first = 0;
+        g_render_source_storage.groups[2].flags = 0;
     }
     visible_objects_submit_attachments((short)group, (s_visible_lists_view const *)state);
     visible_entries_queue_marked_parts(group, mask, 0x1f);
     if (!group)
     {
-        if (g_4e6948->state != 3)
+        if (g_current_game_options->state != 3)
         {
             effects_submit_visible_parts();
             particle_systems_queue_for_view(false);
@@ -7340,59 +7338,59 @@ void __stdcall font_render_cache_add_character(long character_index)
         return;
     s_font_character_header *header = font_cache_character_get_header(character_index);
     bool removed = false;
-    if (header->width + g_4b62a4.fields.x > 256)
+    if (header->width + g_glyphs_storage.cursor.fields.x > 256)
     {
-        g_4b62a4.fields.x = 1;
-        g_4b62a8 += g_4b62aa;
-        g_4b62aa = 0;
+        g_glyphs_storage.cursor.fields.x = 1;
+        g_glyphs_storage.y += g_glyphs_storage.line_height;
+        g_glyphs_storage.line_height = 0;
     }
-    if (header->height + g_4b62a8 > 256)
+    if (header->height + g_glyphs_storage.y > 256)
     {
-        g_4b62a8 = 1;
-        g_4b62a4.fields.x = 1;
-        g_4b62aa = 0;
-        while (g_4b62a2 != g_4b62a4.fields.next && font_render_entry_get(g_4b62a2)->position.y > 0)
+        g_glyphs_storage.y = 1;
+        g_glyphs_storage.cursor.fields.x = 1;
+        g_glyphs_storage.line_height = 0;
+        while (g_glyphs_storage.oldest != g_glyphs_storage.cursor.fields.next && font_render_entry_get(g_glyphs_storage.oldest)->position.y > 0)
         {
             removed = true;
-            font_render_entry_clear(g_4b62a2);
-            g_4b62a2 = (g_4b62a2 + 1) & 0x1ff;
+            font_render_entry_clear(g_glyphs_storage.oldest);
+            g_glyphs_storage.oldest = (g_glyphs_storage.oldest + 1) & 0x1ff;
         }
     }
-    if (header->height + 1 > g_4b62aa)
+    if (header->height + 1 > g_glyphs_storage.line_height)
     {
-        long old_end = g_4b62a8 + g_4b62aa;
-        long new_end = g_4b62a8 + header->height;
-        while (g_4b62a2 != g_4b62a4.fields.next
-            && font_render_entry_get(g_4b62a2)->position.y >= old_end
-            && font_render_entry_get(g_4b62a2)->position.y < new_end)
+        long old_end = g_glyphs_storage.y + g_glyphs_storage.line_height;
+        long new_end = g_glyphs_storage.y + header->height;
+        while (g_glyphs_storage.oldest != g_glyphs_storage.cursor.fields.next
+            && font_render_entry_get(g_glyphs_storage.oldest)->position.y >= old_end
+            && font_render_entry_get(g_glyphs_storage.oldest)->position.y < new_end)
         {
             removed = true;
-            font_render_entry_clear(g_4b62a2);
-            g_4b62a2 = (g_4b62a2 + 1) & 0x1ff;
+            font_render_entry_clear(g_glyphs_storage.oldest);
+            g_glyphs_storage.oldest = (g_glyphs_storage.oldest + 1) & 0x1ff;
         }
-        g_4b62aa = header->height + 1;
+        g_glyphs_storage.line_height = header->height + 1;
     }
-    if ((short)((g_4b62a4.fields.next + 1) & 0x1ff) == g_4b62a2)
+    if ((short)((g_glyphs_storage.cursor.fields.next + 1) & 0x1ff) == g_glyphs_storage.oldest)
     {
         removed = true;
-        font_render_entry_clear(g_4b62a2);
-        g_4b62a2 = (g_4b62a2 + 1) & 0x1ff;
+        font_render_entry_clear(g_glyphs_storage.oldest);
+        g_glyphs_storage.oldest = (g_glyphs_storage.oldest + 1) & 0x1ff;
     }
-    long slot = g_4b62a4.fields.next;
+    long slot = g_glyphs_storage.cursor.fields.next;
     if (character_index != NONE)
         font_character_at_index(character_index)->render_index = slot;
     font_render_entry_get(slot)->character_index = character_index;
-    font_render_entry_get(slot)->position.x = g_4b62a4.fields.x;
-    font_render_entry_get(slot)->position.y = g_4b62a8;
+    font_render_entry_get(slot)->position.x = g_glyphs_storage.cursor.fields.x;
+    font_render_entry_get(slot)->position.y = g_glyphs_storage.y;
     font_cache_character_copy_pixels(character_index, pixels);
     long wait = 0;
     if (removed)
         wait = 1;
     long pitch;
-    byte *destination = (byte *)bitmap_lock_pixels(g_4b62ac, wait, &pitch);
+    byte *destination = (byte *)bitmap_lock_pixels(g_glyphs_storage.bitmap, wait, &pitch);
     if (destination)
     {
-        s_bitmap_element *bitmap = (s_bitmap_element *)g_4b62ac;
+        s_bitmap_element *bitmap = (s_bitmap_element *)g_glyphs_storage.bitmap;
         short_rectangle2d clip;
         clip.left = (short)max(font_render_entry_get(slot)->position.x - 1, 0);
         clip.top = (short)max(font_render_entry_get(slot)->position.y - 1, 0);
@@ -7410,10 +7408,10 @@ void __stdcall font_render_cache_add_character(long character_index)
             for (long x = 0; x < header->width; x++) row[x] = pixels[source + x];
             source += header->width;
         }
-        bitmap_predict_inline((s_bitmap_predict_view *)g_4b62ac, 7);
+        bitmap_predict_inline((s_bitmap_predict_view *)g_glyphs_storage.bitmap, 7);
     }
-    g_4b62a4.fields.x += header->width + 1;
-    g_4b62a4.fields.next = (g_4b62a4.fields.next + 1) & 0x1ff;
+    g_glyphs_storage.cursor.fields.x += header->width + 1;
+    g_glyphs_storage.cursor.fields.next = (g_glyphs_storage.cursor.fields.next + 1) & 0x1ff;
 }
 
 
@@ -7426,7 +7424,7 @@ void font_render_cache_clear();
 void render_map_end()
 {
     font_render_cache_clear();
-    g_485a80 = 0;
+    g_render_globals_definition = 0;
 }
 
 
@@ -7442,37 +7440,37 @@ void geometry_cache_dispose();
 // @retail 0x141c0
 void render_device_dispose()
 {
-    if (g_5093e0)
+    if (g_timed_effect_globals)
     {
-        memset(g_5093e0, 0, 0x3fc);
-        if (g_4b4b58[18].data && !g_4b4b58[18].flag95) g_4b4b58[18].flag95 = 1;
+        memset(g_timed_effect_globals, 0, 0x3fc);
+        if (g_render_targets[18].data && !g_render_targets[18].flag95) g_render_targets[18].flag95 = 1;
     }
     frame_buffers_release();
     small_render_targets_dispose();
     placeholder_textures_dispose();
     transparent_queue_dispose();
-    if (g_4b62a0)
+    if (g_glyphs_storage.active)
     {
         font_render_cache_clear();
-        bitmap_release_texture_and_memory((s_bitmap_element *)g_4b62ac);
-        g_4b62a0 = 0;
+        bitmap_release_texture_and_memory((s_bitmap_element *)g_glyphs_storage.bitmap);
+        g_glyphs_storage.active = 0;
     }
     texture_cache_dispose();
     geometry_cache_dispose();
-    if (g_5093b0)
+    if (g_render_device)
     {
         D3DDevice_Release();
-        g_5093b0 = 0;
+        g_render_device = 0;
     }
-    if (g_509350) g_509350 = 0;
+    if (g_render_device_basic_created) g_render_device_basic_created = 0;
 }
 
 
 
 
 
-extern dword g_5093b4;
-dword g_5093b8;
+extern dword g_render_cull_mode;
+dword g_render_reverse_cull_mode;
 dword __cdecl pack_color3f(color3f const *color);
 void fog_set_shader_constants(byte const *state, point3f const *position, vector3f const *direction);
 void __stdcall render_target_clear(dword flags, dword color, real depth, byte stencil);
@@ -7485,56 +7483,56 @@ void __stdcall view_stack_activate_frame(s_saved_frame_view const *frame)
     switch (frame->mode)
     {
     case 1:
-        g_4858b8 = 18;
+        g_render_main_target_index = 18;
         break;
     default:
         /* a statement the release build compiles out: retail still tests mode 0 on its own (`sub eax, 0; je`,
            0x132e9) and sends it to the one zero store the unlisted modes fall into */
         do {} while (false);
     case 0:
-        g_4858b8 = 0;
+        g_render_main_target_index = 0;
         break;
     }
     render_state_set_stencil_mode(0);
-    g_5093b4 = 0x901;
-    g_5093b8 = 0x900;
+    g_render_cull_mode = 0x901;
+    g_render_reverse_cull_mode = 0x900;
     render_view_set_constants(frame->scaled, frame->view, (real const *)frame->projection, frame->mode);
     if (*(short *)(g_frame_storage.data + 8))
     {
         dword color = 0;
         dword flags = 1;
-        if (!g_4670cd)
+        if (!g_screen_transition_active)
         {
             flags = 0x61;
             color = pack_color3f((color3f const *)(g_frame_storage.data + 0xc));
         }
-        surface_select_with_viewport((short)g_4858b8, 0, true);
+        surface_select_with_viewport((short)g_render_main_target_index, 0, true);
         render_target_clear(flags, color, 1.0f, 0);
     }
-    else surface_select_with_viewport((short)g_4858b8, 0, true);
+    else surface_select_with_viewport((short)g_render_main_target_index, 0, true);
     D3DDevice_SetVertexData4f(15, 0.0f, 0.5f, 1.0f, 42.0f);
     device_state_write_cached(D3DRS_FILLMODE, D3DFILL_SOLID);
-    g_4670bc = 1;
-    shader_state_reset((s_render_reset_state *)g_485b48);
+    g_render_shader_state_dirty = 1;
+    shader_state_reset((s_render_reset_state *)g_reset_storage.data);
     if (((byte const *)frame)[0x26c])
     {
-        memcpy(&g_48574c, ((byte const *)frame) + 0x14c, 0x120);
-        fog_set_shader_constants((byte const *)&g_48574c, &g_4b9da0, &g_4b9dac);
+        memcpy(&g_frame_storage.field_14c, ((byte const *)frame) + 0x14c, 0x120);
+        fog_set_shader_constants((byte const *)&g_frame_storage.field_14c, &g_render_view_storage.camera.position, &g_render_view_storage.camera.forward);
     }
 }
 
 
 
 
-extern bool g_4ba022, g_4ba023, g_4ba024;
-extern long g_467130, g_4858b4;
-extern void *g_467134;
-extern s_record_sources *g_467138;
+extern bool g_render_pass_before_lights_enabled, g_render_pass_after_lights_enabled, g_render_glow_pass_enabled;
+extern long g_render_active_mode, g_render_mode_target;
+extern void *g_render_active_mode_group;
+extern s_record_sources *g_render_active_mode_sources;
 void render_state_set_stipple_mode(short mode);
 void shadow_map_states_begin();
 void shadow_compare_states_begin();
 
-extern bool g_485a74;
+extern bool g_bloom_mask_drawn;
 
 // Starts the pass of a render mode: target, clear, culling and stencil; false if nothing needs it.
 // @retail 0x44370
@@ -7568,8 +7566,8 @@ bool program_initialize()
 {
     bool result = false;
     XMountSecondaryUtilityDrive();
-    g_510800_pool_base = (dword)VirtualAlloc(0, 0x23000, MEM_COMMIT, PAGE_READWRITE);
-    g_510804_pool_size = 0;
+    g_game_state_block.base = (dword)VirtualAlloc(0, 0x23000, MEM_COMMIT, PAGE_READWRITE);
+    g_game_state_block.size = 0;
     if (launch_data_check_demo())
     {
     _control87(0x9001f, 0xfffff);
@@ -7580,7 +7578,7 @@ bool program_initialize()
     animation_cache_initialize();
     game_state_allocate_storage();
     render_device_initialize();
-    if (g_5093b0)
+    if (g_render_device)
     {
         input_open_devices();
         sound_system_initialize();
@@ -7594,7 +7592,7 @@ bool program_initialize()
 
 
 void __stdcall view_stack_activate_frame(s_saved_frame_view const *frame);
-extern long g_46701c;
+extern long g_render_view_stack_top;
 struct s_render_camera_viewport;
 struct s_view_camera_fields;
 bool render_camera_get_clip_bounds(s_render_camera_viewport const *view, real *out);
@@ -7604,17 +7602,17 @@ void view_compute_projection_matrices(s_view_camera_fields const *view, box2f co
 // @retail 0x13c20
 void view_stack_pop()
 {
-    if (g_4ba04c > 1) IDirect3DDevice8_Clear(NULL, 0, 0, 0x80, 0, 1.0f, 0);
-    --g_46701c;
-    if (g_46701c >= 0)
+    if (g_render_player_view_count > 1) IDirect3DDevice8_Clear(NULL, 0, 0, 0x80, 0, 1.0f, 0);
+    --g_render_view_stack_top;
+    if (g_render_view_stack_top >= 0)
     {
-        view_stack_activate_frame(&g_4850d0[g_46701c]);
-        g_4b9ed4 = g_4850d0[g_46701c].index;
-        memcpy(&g_4b9ef0, g_4850d0[g_46701c].records, 0x120);
-        memcpy(&g_4b9da0, g_4850d0[g_46701c].view, 0x74);
+        view_stack_activate_frame(&g_saved_frames_storage.frames[g_render_view_stack_top]);
+        g_render_view_storage.view_context.player_index = g_saved_frames_storage.frames[g_render_view_stack_top].index;
+        memcpy(&g_render_view_storage.view_context.mode, g_saved_frames_storage.frames[g_render_view_stack_top].records, 0x120);
+        memcpy(&g_render_view_storage.camera.position, g_saved_frames_storage.frames[g_render_view_stack_top].view, 0x74);
         real bounds[4];
-        render_camera_get_clip_bounds((s_render_camera_viewport const *)&g_4b9da0, bounds);
-        view_compute_projection_matrices((s_view_camera_fields const *)&g_4b9da0, (box2f const *)bounds, (byte *)&g_4b9e14);
+        render_camera_get_clip_bounds((s_render_camera_viewport const *)&g_render_view_storage.camera.position, bounds);
+        view_compute_projection_matrices((s_view_camera_fields const *)&g_render_view_storage.camera.position, (box2f const *)bounds, (byte *)&g_render_view_storage.projection.camera);
     }
 }
 
@@ -7636,18 +7634,18 @@ void render_view_draw_scene(bool skip_effects)
 {
     shader_inputs_mark_view_changed();
     s_timed_effect_globals *effect = timed_effect_update(0);
-    if (g_485602 == 2)
+    if (g_frame_storage.mode == 2)
     {
         render_view_passes(1, 1, false, 0, 0, 0, 0.0f);
         return;
     }
-    bool draw_ui = !skip_effects && g_485898 != 6;
-    bool world_effects = !skip_effects && g_485898 != 7 && render_view_is_full_screen();
+    bool draw_ui = !skip_effects && g_frame_parameters.mode != 6;
+    bool world_effects = !skip_effects && g_frame_parameters.mode != 7 && render_view_is_full_screen();
     if (!frame_mode_omits_screen_effects() && !skip_effects && effect && effect->unknown3c &&
         effect->unknown40 > 0.0f && render_view_is_full_screen() && render_target_is_available(18))
     {
         render_view_passes(1, 1, false, world_effects, 1, 1, effect->unknown40);
-        g_4c0b78.state = (s_visible_geometry_pass *)&g_547f88;
+        g_visible_geometry_globals.state = (s_visible_geometry_pass *)&g_visibility_camera_query;
         render_view_passes(1, 1, false, world_effects, 2, 2, effect->unknown40);
         render_filter_depth_of_field(effect->unknown44, effect->unknown48, effect->unknown40);
     }
@@ -7661,9 +7659,9 @@ s_reset_storage g_reset_storage;
 s_glyphs_storage g_glyphs_storage;
 
 struct s_bloom_overrides;
-extern s_bloom_overrides *g_5093e4;
+extern s_bloom_overrides *g_bloom_overrides;
 struct s_shader_external_vectors;
-extern s_shader_external_vectors *g_485a58;
+extern s_shader_external_vectors *g_shader_input_context;
 void visibility_slot_release(long index);
 
 extern "C" void _ReadWriteBarrier(void);
@@ -7672,10 +7670,10 @@ extern "C" void _ReadWriteBarrier(void);
 // @retail 0x22590
 void render_map_begin()
 {
-    byte *globals = (byte *)g_4e034c;
-    g_485a80 = *(long *)(globals + 0x108) ? *(byte **)(globals + 0x10c) : 0;
+    byte *globals = (byte *)g_globals_tag;
+    g_render_globals_definition = *(long *)(globals + 0x108) ? *(byte **)(globals + 0x10c) : 0;
     font_render_cache_clear();
-    s_timed_effect_globals *effects = g_5093e0;
+    s_timed_effect_globals *effects = g_timed_effect_globals;
     if (effects)
     {
         memset(effects, 0, 0x3fc);
@@ -7687,34 +7685,34 @@ void render_map_begin()
     }
     struct s_bloom_fade { real unknown00[2]; real unknown08[2]; real unknown10[2]; };
     struct s_bloom_settings_view { long unknown00; s_bloom_fade entries[2]; };
-    s_bloom_settings_view *s = (s_bloom_settings_view *)g_50934c;
+    s_bloom_settings_view *s = (s_bloom_settings_view *)g_bloom_settings;
     s->unknown00 = 0;
     for (long i = 0; i < 2; ++i)
     {
         s->entries[i].unknown08[1] = 0.5f;
         s->entries[i].unknown10[1] = 0.5f;
     }
-    ((byte *)g_5093e4)[0] = 0;
-    ((byte *)g_5093e4)[1] = 0;
-    real *value = (real *)(((byte *)g_5093e4) + 4);
+    ((byte *)g_bloom_overrides)[0] = 0;
+    ((byte *)g_bloom_overrides)[1] = 0;
+    real *value = (real *)(((byte *)g_bloom_overrides) + 4);
     for (long i = 0; i < 5; ++i) value[i] = -1.0f;
-    ((byte *)g_5093e4)[0x18] = 1;
-    ((byte *)g_5093e4)[0x19] = 0;
-    *(real *)(((byte *)g_5093e4) + 0x1c) = -1.0f;
-    *(real *)(((byte *)g_5093e4) + 0x20) = -1.0f;
-    ((byte *)g_5093e4)[0x1a] = 0;
+    ((byte *)g_bloom_overrides)[0x18] = 1;
+    ((byte *)g_bloom_overrides)[0x19] = 0;
+    *(real *)(((byte *)g_bloom_overrides) + 0x1c) = -1.0f;
+    *(real *)(((byte *)g_bloom_overrides) + 0x20) = -1.0f;
+    ((byte *)g_bloom_overrides)[0x1a] = 0;
     memset(&g_render_state_storage, 0, sizeof(g_render_state_storage));
     for (long i = 0; i < 0x1ff; ++i) visibility_slot_release(i);
     if (effects) effects->unknown190 = 0.0f;
     // Keep the effect write before the pointer clear.
     _ReadWriteBarrier();
-    g_485a58 = 0;
+    g_shader_input_context = 0;
 }
 #pragma function(_ReadWriteBarrier)
 
 #include "allocator_storage.h"
 #include "font_loading_storage.h"
-extern bool g_5020d8;
+extern bool g_game_state_cache_allocated;
 void game_state_cache_files_close();
 void sound_system_dispose();
 void input_close_all();
@@ -7725,23 +7723,23 @@ void font_cache_dispose();
 /* the job queue's thread, two locks and semaphore (0x4e0354, async.h): as separate globals they would be second
    copies that nothing sets. In the checker's build four symbols fewer cost 0x24cf66 its match, which depends on
    the layout of the whole program. */
-#define g_4e0354 async_globals.thread
-#define g_4e0358 async_globals.free_list_mutex
-#define g_4e035c async_globals.work_list_mutex
-#define g_4e0360 async_globals.work_semaphore
+#define g_async_worker_handle async_globals.thread
+#define g_async_unused_task_lock async_globals.free_list_mutex
+#define g_async_queued_task_lock async_globals.work_list_mutex
+#define g_async_work_semaphore async_globals.work_semaphore
 #else
-HANDLE g_4e0354, g_4e0358, g_4e035c, g_4e0360;
+HANDLE g_async_worker_handle, g_async_unused_task_lock, g_async_queued_task_lock, g_async_work_semaphore;
 #endif
 
 // Shuts down sound, rendering and the caches, closes the job thread handles and frees the pool.
 // @retail 0x12080
 void program_dispose()
 {
-    if (*(byte *)&g_4e3b60)
+    if (*(byte *)&g_game_state_globals)
     {
-        g_5020d8 = 0;
+        g_game_state_cache_allocated = 0;
         game_state_cache_files_close();
-        memset(&g_4e3b60, 0, 0x2540);
+        memset(&g_game_state_globals, 0, 0x2540);
     }
     sound_system_dispose();
     input_close_all();
@@ -7749,15 +7747,15 @@ void program_dispose()
     animation_cache_dispose();
     font_cache_pixels_dispose();
     font_cache_dispose();
-    memset(&g_4e2920, 0, 0x1220);
-    CloseHandle(g_4e0354);
-    CloseHandle(g_4e0360);
-    CloseHandle(g_4e035c);
-    CloseHandle(g_4e0358);
-    if (g_510800_pool_base)
+    memset(&g_font_loading_storage.entries, 0, 0x1220);
+    CloseHandle(g_async_worker_handle);
+    CloseHandle(g_async_work_semaphore);
+    CloseHandle(g_async_queued_task_lock);
+    CloseHandle(g_async_unused_task_lock);
+    if (g_game_state_block.base)
     {
-        VirtualFree((void *)g_510800_pool_base, 0, MEM_RELEASE);
-        memset(&g_pool_storage, 0, sizeof(g_pool_storage));
+        VirtualFree((void *)g_game_state_block.base, 0, MEM_RELEASE);
+        memset(&g_game_state_block, 0, sizeof(g_game_state_block));
     }
 }
 
@@ -7773,38 +7771,38 @@ void program_run()
 {
     render_device_show_blank_frame();
     physical_memory_reserve_game_range();
-    int depth = g_4e6420;
+    int depth = g_nested_heap_depth;
     long next = depth + 1;
-    g_4e642c[depth + 1] = g_4e642c[depth];
+    g_physical_memory_stage_bottoms[depth + 1] = g_physical_memory_stage_bottoms[depth];
     // Retail reloads the stage before reading the second bound.
-    long later = *(long const *)&g_4e6420;
-    g_4e6440[later + 1] = g_4e6440[later];
-    g_4e6420 = next;
+    long later = *(long const *)&g_nested_heap_depth;
+    g_physical_memory_stage_tops[later + 1] = g_physical_memory_stage_tops[later];
+    g_nested_heap_depth = next;
     if (program_initialize())
     {
         main_loop_run_until_exit();
         program_dispose();
     }
-    memset(&g_4e6420, 0, 0x34);
+    memset(&g_nested_heap_depth, 0, 0x34);
     MmFreeContiguousMemory((void *)0x80061000);
     __assume(0);
 }
 
-dword g_55e6b8;
+dword g_vblank_last_swap_count;
 
-// Advances the vertical blank count (g_485ab0, which the main loop waits on as VBLANK_COUNT in
+// Advances the vertical blank count (g_counters_storage.current, which the main loop waits on as VBLANK_COUNT in
 // main_frame_timing.cpp) outside the main thread, so both counts are accessed as volatile: retail
 // reloads them from memory at each use.
 // @retail 0x14280
 long __fastcall render_device_count_vblanks(void const *data)
 {
     long result = 0;
-    ++*(volatile unsigned __int64 *)&g_485ab0;
-    if (((dword const *)data)[1] != g_55e6b8)
+    ++*(volatile unsigned __int64 *)&g_counters_storage.current;
+    if (((dword const *)data)[1] != g_vblank_last_swap_count)
     {
-        result = (long)(*(volatile unsigned __int64 *)&g_485ab0 - *(volatile unsigned __int64 *)&g_485ab8);
-        *(unsigned __int64 *)&g_485ab8 = *(volatile unsigned __int64 *)&g_485ab0;
-        g_55e6b8 = ((dword const *)data)[1];
+        result = (long)(*(volatile unsigned __int64 *)&g_counters_storage.current - *(volatile unsigned __int64 *)&g_counters_storage.previous);
+        *(unsigned __int64 *)&g_counters_storage.previous = *(volatile unsigned __int64 *)&g_counters_storage.current;
+        g_vblank_last_swap_count = ((dword const *)data)[1];
     }
     return result;
 }
@@ -7825,22 +7823,22 @@ bool font_render_cache_initialize()
         memset(&g_glyphs_storage, 0, sizeof(g_glyphs_storage));
         if (bitmap_create_texture(bitmap))
         {
-            g_4b62ac = (s_bitmap_view *)bitmap;
-            g_4b62a0 = true;
-            g_4b62a4.fields.x = 1;
-            g_4b62a8 = 1;
+            g_glyphs_storage.bitmap = (s_bitmap_view *)bitmap;
+            g_glyphs_storage.active = true;
+            g_glyphs_storage.cursor.fields.x = 1;
+            g_glyphs_storage.y = 1;
         }
         else result = false;
     }
     else result = false;
-    s_font_render_entry *entry = g_4b62b0;
+    s_font_render_entry *entry = g_glyphs_storage.entries;
     long count = 512;
     do { memset(entry, 0, sizeof(*entry)); entry->character_index = NONE; ++entry; } while (--count);
     return result;
 }
 
 
-extern long g_4e28f4[11];
+extern long g_font_index_table[11];
 struct s_font_character_header;
 long font_cache_find_character(long font_index, long character);
 struct s_font_cache_flags
@@ -7857,12 +7855,12 @@ void __stdcall text_draw_with_shadow(long unused, long font, long character, lon
     real x, real y, real u, real v, real width, real height, real scale, long callback, long context)
 {
     real positions[2];
-    long index = font_cache_find_character(g_4e28f4[font], character);
+    long index = font_cache_find_character(g_font_index_table[font], character);
     if (index == NONE)
     {
         s_font_cache_flags flags = { true, true };
         font_cache_get_character_header(font, character, flags);
-        index = font_cache_find_character(g_4e28f4[font], character);
+        index = font_cache_find_character(g_font_index_table[font], character);
         if (index == NONE) return;
     }
     font_render_cache_add_character(index);
@@ -7894,11 +7892,9 @@ void timed_effect_initialize();
 void geometry_cache_initialize();
 void texture_cache_initialize();
 void bloom_overrides_allocate();
-extern dword g_468848[256];
-extern long g_4b72c0;
-#define g_485a88 (g_unknown_485a88.flag)
+extern dword g_bitmap_normal_palette_table[256];
+extern long g_first_person_fallback_unit_index;
 // 0x4670f8 is the vertex format field of the one shader program at 0x4670ec
-#define g_4670f8 (g_4670ec[0].field_0c)
 point3f g_4b72b4;
 
 __declspec(noinline) bool palette_create_from_colors(long index, void const *colors, D3DPalette **out);
@@ -7911,31 +7907,31 @@ __declspec(noinline) void render_set_screen_bounds(real scale, long y, long x);
 // @retail 0x12560
 void render_device_initialize()
 {
-    if (g_485a88) return;
+    if (g_render_display_setup.flag) return;
     render_globals_set_defaults();
     short x, y;
-    if (g_485ac5 && g_485ac6) { y = 0x20; x = 0x18; }
+    if (g_video_480p_enabled && g_video_progressive_enabled) { y = 0x20; x = 0x18; }
     else { y = 0x30; x = 0x24; }
     render_set_screen_bounds(1.0f, y, x);
     Direct3D_SetPushBufferSize(0x100000, 0x8000);
     bool success;
-    if (!render_device_configure(&g_43ed80))
+    if (!render_device_configure(&g_device_setup_storage.settings))
         success = false;
     else
     {
-        g_4670bc = 1;
-        shader_state_reset((s_render_reset_state *)g_485b48);
+        g_render_shader_state_dirty = 1;
+        shader_state_reset((s_render_reset_state *)g_reset_storage.data);
         stipple_patterns_build();
         vertex_shader_cache_initialize();
-        success = palette_create_from_colors(3, g_468848, &g_484dbc);
+        success = palette_create_from_colors(3, g_bitmap_normal_palette_table, &g_palette_storage.palette);
         if (success)
             {
-                D3DDevice_SetPalette(0, (D3DPalette *)g_484dbc);
-                D3DDevice_SetPalette(1, (D3DPalette *)g_484dbc);
-                D3DDevice_SetPalette(2, (D3DPalette *)g_484dbc);
-                D3DDevice_SetPalette(3, (D3DPalette *)g_484dbc);
+                D3DDevice_SetPalette(0, (D3DPalette *)g_palette_storage.palette);
+                D3DDevice_SetPalette(1, (D3DPalette *)g_palette_storage.palette);
+                D3DDevice_SetPalette(2, (D3DPalette *)g_palette_storage.palette);
+                D3DDevice_SetPalette(3, (D3DPalette *)g_palette_storage.palette);
             }
-        memset(g_484dd0, 0, 0x180);
+        memset(g_palette_cache_storage.palettes, 0, 0x180);
         if (success)
         {
             D3DDevice_SetShaderConstantMode(D3DSCM_192CONSTANTS | D3DSCM_NORESERVEDCONSTANTS);
@@ -7963,11 +7959,11 @@ void render_device_initialize()
     render_memory_initialize();
     if (success && frame_buffers_create() && small_render_targets_create() && render_targets_initialize() && placeholder_textures_create() && transparent_queue_initialize())
     {
-        g_4670f8 = 0x24;
+        g_render_builtin_vertex_shader_table[0].field_0c = 0x24;
         if (font_render_cache_initialize())
         {
-            memcpy(&g_4b72b4, g_468788, sizeof(g_4b72b4));
-            g_4b72c0 = NONE;
+            memcpy(&g_4b72b4, g_real_math_origin3d, sizeof(g_4b72b4));
+            g_first_person_fallback_unit_index = NONE;
             success = true;
         }
         else success = false;
@@ -7978,11 +7974,11 @@ void render_device_initialize()
     texture_cache_initialize();
     memset(&g_render_state_storage, 0, sizeof(g_render_state_storage));
     for (long i = 0; i < 0x1ff; ++i) visibility_slot_release(i);
-    byte *allocated = g_4e6080 + g_4e6084;
-    g_4e6084 += 0x34;
+    byte *allocated = g_game_state_base_address + g_game_state_allocation_size;
+    g_game_state_allocation_size += 0x34;
     long size = 0x34;
-    crc32_add_bytes(&g_4e608c, &size, 4);
-    g_50934c = allocated;
+    crc32_add_bytes(&g_game_state_allocation_checksum, &size, 4);
+    g_bloom_settings = allocated;
     bloom_overrides_allocate();
-    if (success) g_485a88 = 1;
+    if (success) g_render_display_setup.flag = 1;
 }

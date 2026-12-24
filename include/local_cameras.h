@@ -1,4 +1,4 @@
-/* LOCAL_CAMERAS.H: the per local player cameras in g_4e6380 (defined in
+/* LOCAL_CAMERAS.H: the per local player cameras in g_sound_system_globals (defined in
    game_state_module_callbacks.cpp as s_sound_system_clock_view), as first_player_camera.cpp and
    looping_sound_tag_control.cpp read them */
 #ifndef LOCAL_CAMERAS_H
@@ -8,7 +8,7 @@
 #include "real_math_types.h"
 
 struct s_sound_system_clock_view;
-extern s_sound_system_clock_view *g_4e6380;
+extern s_sound_system_clock_view *g_sound_system_globals;
 
 struct s_local_camera
 {
@@ -28,7 +28,7 @@ struct s_local_cameras
 
 static inline s_local_camera *local_camera_get(long index)
 {
-	return &((s_local_cameras *)g_4e6380)->cameras[index];
+	return &((s_local_cameras *)g_sound_system_globals)->cameras[index];
 }
 
 s_local_camera *local_camera_get_first_player(void);

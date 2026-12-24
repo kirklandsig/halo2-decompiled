@@ -9,7 +9,7 @@
 #include "slot_handler.h"
 #include "firing_position_ownership.h"
 
-/* the blocks of g_4e0350 (the scenario) at +0x16c (0x38 bytes each) that
+/* the blocks of g_scenario (the scenario) at +0x16c (0x38 bytes each) that
    firing_position_resolve_reference looks references up in */
 struct s_reference_range_view
 {
@@ -45,20 +45,20 @@ s_reference actor_adopt_firing_position(long actor_index, s_reference reference,
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (REFERENCE_EQUAL(reference, g_470fa0))
+	if (REFERENCE_EQUAL(reference, g_firing_position_none))
 	{
 		actor_hold_position(actor_index);
-		actor_claim_firing_position(actor_index, g_470fa0);
+		actor_claim_firing_position(actor_index, g_firing_position_none);
 		return actor->unknown418;
 	}
 
-	if (!REFERENCE_EQUAL(actor->unknown418, g_470fa0) && !REFERENCE_EQUAL(actor->unknown418, reference))
+	if (!REFERENCE_EQUAL(actor->unknown418, g_firing_position_none) && !REFERENCE_EQUAL(actor->unknown418, reference))
 		actor_remember_firing_position(actor_index, actor->unknown418, true);
 
-	if (other_actor_index != NONE && record_pool_lookup(g_4f55f0, other_actor_index))
+	if (other_actor_index != NONE && record_pool_lookup(g_actors, other_actor_index))
 	{
 		actor_hold_position(other_actor_index);
-		actor_claim_firing_position(other_actor_index, g_470fa0);
+		actor_claim_firing_position(other_actor_index, g_firing_position_none);
 	}
 
 	if (!REFERENCE_EQUAL(actor->unknown418, reference))
@@ -86,7 +86,7 @@ s_reference actor_adopt_firing_position(long actor_index, s_reference reference,
 				return actor->unknown418;
 		}
 
-		actor_claim_firing_position(actor_index, g_470fa0);
+		actor_claim_firing_position(actor_index, g_firing_position_none);
 	}
 
 	return actor->unknown418;
@@ -96,7 +96,7 @@ s_reference actor_adopt_firing_position(long actor_index, s_reference reference,
 // @retail 0x262800
 void actor_remember_firing_position(long actor_index, s_reference reference, bool unknown)
 {
-	if (!REFERENCE_EQUAL(reference, g_470fa0))
+	if (!REFERENCE_EQUAL(reference, g_firing_position_none))
 	{
 		s_actor_view *actor = actor_get(actor_index);
 		s_reference_entry *entries = actor->unknown400;
@@ -130,7 +130,7 @@ s_firing_position_definition_view *firing_position_resolve_reference(s_reference
 {
 	s_firing_position_definition_view *result = NULL;
 
-	if (!REFERENCE_EQUAL(reference, g_470fa0))
+	if (!REFERENCE_EQUAL(reference, g_firing_position_none))
 	{
 		word block_index = reference.unknown2;
 
@@ -141,7 +141,7 @@ s_firing_position_definition_view *firing_position_resolve_reference(s_reference
 		else
 		{
 			long index = reference.unknown0;
-			s_firing_position_zone *block = &((s_scenario_firing_zones *)g_4e0350)->blocks[block_index];
+			s_firing_position_zone *block = &((s_scenario_firing_zones *)g_scenario)->blocks[block_index];
 			if (index >= 0 && index < block->count)
 				result = &block->entries[index];
 		}
@@ -157,7 +157,7 @@ bool firing_position_is_in_history(long actor_index, s_reference reference)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
-	if (!REFERENCE_EQUAL(reference, g_470fa0))
+	if (!REFERENCE_EQUAL(reference, g_firing_position_none))
 	{
 		for (short i = 0; i < 4; i++)
 		{
@@ -178,7 +178,7 @@ bool firing_position_is_in_area(short block_index, short range_index, s_referenc
 	bool result = false;
 	if (!(reference.unknown2 & 0x8000) && block_index != NONE && range_index != NONE && block_index == reference.unknown2)
 	{
-		s_firing_position_zone *block = &((s_scenario_firing_zones *)g_4e0350)->blocks[(word)block_index];
+		s_firing_position_zone *block = &((s_scenario_firing_zones *)g_scenario)->blocks[(word)block_index];
 		s_reference_range_view *range = &block->ranges[range_index];
 		result = reference.unknown0 >= range->first && reference.unknown0 < range->first + range->count;
 	}
@@ -225,7 +225,7 @@ PRIVATE inline bool reference_table_find(hash_table *table, void *key, void *dat
 inline long firing_position_lookup_claimant(s_reference reference)
 {
 	long result = NONE;
-	reference_table_find((hash_table *)g_557c6c, *(void **)&reference, &result);
+	reference_table_find((hash_table *)g_firing_position_owners, *(void **)&reference, &result);
 	return result;
 }
 
@@ -295,20 +295,20 @@ extern "C" void _ReadWriteBarrier(void);
 void __stdcall actor_claim_firing_position(long actor_index, s_reference reference)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	if (!REFERENCE_EQUAL(actor->unknown418, g_470fa0))
-		hash_table_remove((hash_table *)g_557c6c, *(void **)&actor->unknown418);
-	if (!REFERENCE_EQUAL(reference, g_470fa0))
+	if (!REFERENCE_EQUAL(actor->unknown418, g_firing_position_none))
+		hash_table_remove((hash_table *)g_firing_position_owners, *(void **)&actor->unknown418);
+	if (!REFERENCE_EQUAL(reference, g_firing_position_none))
 	{
 		long previous = NONE;
-		if (reference_table_find((hash_table *)g_557c6c, *(void **)&reference, &previous) && previous != NONE)
+		if (reference_table_find((hash_table *)g_firing_position_owners, *(void **)&reference, &previous) && previous != NONE)
 		{
-			actor_get(previous)->unknown418 = g_470fa0;
+			actor_get(previous)->unknown418 = g_firing_position_none;
 			/* retail stores the cleared reference before the table global is reloaded */
 			_ReadWriteBarrier();
-			reference_table_replace((hash_table *)g_557c6c, *(void **)&reference, &actor_index);
+			reference_table_replace((hash_table *)g_firing_position_owners, *(void **)&reference, &actor_index);
 		}
 		else
-			hash_table_insert_copy((hash_table *)g_557c6c, *(void **)&reference, &actor_index);
+			hash_table_insert_copy((hash_table *)g_firing_position_owners, *(void **)&reference, &actor_index);
 	}
 	actor->unknown418 = reference;
 }

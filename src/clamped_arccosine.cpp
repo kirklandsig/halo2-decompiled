@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* CLAMPED_ARCCOSINE.CPP: the arccosine of a cosine pinned to -1..1 (lane D) */
+/* CLAMPED_ARCCOSINE.CPP: the arccosine of a cosine pinned to -1..1 */
 
 #include "base_definitions.h"
 #include <math.h>

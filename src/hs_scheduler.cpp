@@ -15,9 +15,9 @@
 // @retail 0x209290
 void hs_scheduler_map_end(void)
 {
-	g_4f9384->valid = false;
+	g_hs_threads->valid = false;
 	s_record_pool_iterator iterator;
-	iterator.data = g_4f9380;
+	iterator.data = g_hs_global_values;
 	iterator.index = NONE;
 	while (data_iterator_next_inlined(&iterator))
 	{
@@ -25,7 +25,7 @@ void hs_scheduler_map_end(void)
 		if ((global_value_index & 0xffff) >= k_hs_engine_global_count)
 			record_pool_release(iterator.data, global_value_index);
 	}
-	g_4f9388 = false;
+	g_hs_scheduler_active = false;
 }
 
 void hs_thread_run(long thread_index); /* runs a thread; hs_script_execution.cpp */
@@ -37,14 +37,14 @@ void hs_thread_run(long thread_index); /* runs a thread; hs_script_execution.cpp
 short hs_thread_run_if_due(long thread_index)
 {
 	short result = 2;
-	s_record_pool *threads = g_4f9384;
+	s_record_pool *threads = g_hs_threads;
 	s_hs_thread *thread = (s_hs_thread *)(threads->data + (thread_index & 0xffff) * sizeof(s_hs_thread));
 
 	if (thread->sleep_until == k_hs_thread_sleep_command_script)
 	{
 		thread->sleep_until = 0;
 	}
-	if (thread->sleep_until >= 0 && thread->sleep_until <= g_510c54->game_time)
+	if (thread->sleep_until >= 0 && thread->sleep_until <= g_game_time_globals->game_time)
 	{
 		hs_thread_run(thread_index);
 		result = 0;
@@ -71,10 +71,10 @@ void object_lists_garbage_collect(void);
 // @retail 0x209310
 void hs_scheduler_update(void)
 {
-	if (g_4f9388)
+	if (g_hs_scheduler_active)
 	{
-		long current_time = g_510c54->game_time;
-		s_record_pool *threads = g_4f9384;
+		long current_time = g_game_time_globals->game_time;
+		s_record_pool *threads = g_hs_threads;
 		long thread_index = hs_data_iterate_next(threads, NONE);
 		do
 		{
@@ -85,10 +85,10 @@ void hs_scheduler_update(void)
 			if (thread->type != _hs_thread_kind_static_script && thread->sleep_until >= 0 && thread->sleep_until <= current_time)
 			{
 				hs_thread_run(thread_index);
-				threads = g_4f9384;
+				threads = g_hs_threads;
 			}
 			thread_index = data_datum_index(threads, record_pool_get_next_used_index(threads, absolute_index + 1));
-		} while (g_4f9388);
+		} while (g_hs_scheduler_active);
 		object_lists_garbage_collect();
 	}
 }
@@ -97,7 +97,7 @@ void hs_scheduler_update(void)
 // @retail 0x209e70
 long hs_thread_for_script(short script_index)
 {
-	s_record_pool *threads = g_4f9384;
+	s_record_pool *threads = g_hs_threads;
 	for (long thread_index = hs_data_iterate_next(threads, NONE); thread_index != NONE; thread_index = hs_data_iterate_next(threads, thread_index))
 	{
 		s_hs_thread *thread = (s_hs_thread *)(threads->data + (thread_index & 0xffff) * sizeof(s_hs_thread));
@@ -113,17 +113,17 @@ int string_compare_ignore_case(char const *left, char const *right);
 // @retail 0x209f00
 long __stdcall hs_thread_for_script_name(char const *name)
 {
-	s_record_pool *threads = g_4f9384;
+	s_record_pool *threads = g_hs_threads;
 	long thread_index = data_datum_index(threads, record_pool_get_next_used_index(threads, 0));
 	while (thread_index != NONE)
 	{
 		s_hs_thread *thread = &((s_hs_thread *)threads->data)[thread_index & 0xffff];
 		if (thread->script_index != NONE)
 		{
-			char const *script_name = ((s_hs_scenario *)g_4e0350)->scripts[thread->script_index].name;
+			char const *script_name = ((s_hs_scenario *)g_scenario)->scripts[thread->script_index].name;
 			if (!string_compare_ignore_case(script_name, name))
 				return thread_index;
-			threads = g_4f9384;
+			threads = g_hs_threads;
 		}
 		long next = thread_index == NONE ? 0 : (thread_index & 0xffff) + 1;
 		thread_index = data_datum_index(threads, data_next_absolute_index_inlined(threads, next));
@@ -133,8 +133,8 @@ long __stdcall hs_thread_for_script_name(char const *name)
 
 /* the object lists of the script engine: their headers ("object list
    header") and the references they chain ("list object") */
-extern s_record_pool *g_4f55d8;
-extern s_record_pool *g_4f55d4;
+extern s_record_pool *g_object_list_headers;
+extern s_record_pool *g_object_list_references;
 void hs_temporary_data_release(void);
 
 /* detaches a data array from its storage, once */
@@ -154,10 +154,10 @@ PRIVATE __forceinline void hs_data_disconnect(s_record_pool *data)
 void hs_map_end(void)
 {
 	hs_temporary_data_release();
-	hs_data_disconnect(g_4f9394);
+	hs_data_disconnect(g_hs_expression_nodes);
 	hs_scheduler_map_end();
-	g_4f55d8->valid = false;
-	g_4f55d4->valid = false;
+	g_object_list_headers->valid = false;
+	g_object_list_references->valid = false;
 }
 
 /* releases the expression threads run from outside, and every syntax node
@@ -165,9 +165,9 @@ void hs_map_end(void)
 // @retail 0x20a850
 void hs_temporary_data_release(void)
 {
-	if (g_4f9388)
+	if (g_hs_scheduler_active)
 	{
-		s_record_pool *threads = g_4f9384;
+		s_record_pool *threads = g_hs_threads;
 		for (long thread_index = hs_data_iterate_next(threads, NONE); thread_index != NONE; thread_index = hs_data_iterate_next(threads, thread_index))
 		{
 			s_hs_thread *thread = (s_hs_thread *)(threads->data + (thread_index & 0xffff) * sizeof(s_hs_thread));
@@ -175,7 +175,7 @@ void hs_temporary_data_release(void)
 				record_pool_release(threads, thread_index);
 		}
 	}
-	s_record_pool *expression_nodes = g_4f9394;
+	s_record_pool *expression_nodes = g_hs_expression_nodes;
 	for (long node_index = hs_data_iterate_next(expression_nodes, NONE); node_index != NONE; )
 	{
 		s_hs_expression_node *node = (s_hs_expression_node *)(expression_nodes->data + (node_index & 0xffff) * sizeof(s_hs_expression_node));
@@ -187,7 +187,7 @@ void hs_temporary_data_release(void)
 }
 
 
-extern long g_4686c0; /* the index of the loaded scenario, NONE when none is */
+extern long g_loaded_scenario_datum; /* the index of the loaded scenario, NONE when none is */
 void hs_bind_string_literals(void);
 void hs_scheduler_map_begin(void);
 
@@ -197,18 +197,18 @@ void hs_scheduler_map_begin(void);
 // @retail 0x20a750
 void hs_map_begin(void)
 {
-    s_hs_scenario *scenario = (s_hs_scenario *)g_4e0350;
-    if (g_4686c0 == NONE ? NULL : scenario)
+    s_hs_scenario *scenario = (s_hs_scenario *)g_scenario;
+    if (g_loaded_scenario_datum == NONE ? NULL : scenario)
     {
-        if (g_4f9394->flag1)
-            record_pool_adopt_records(g_4f9394, scenario->expression_node_count, (byte *)scenario->expression_nodes);
+        if (g_hs_expression_nodes->flag1)
+            record_pool_adopt_records(g_hs_expression_nodes, scenario->expression_node_count, (byte *)scenario->expression_nodes);
         if (scenario->script_count || scenario->block_1d0_count <= 0)
             hs_bind_string_literals();
     }
-    g_4f55d8->valid = true;
-    record_pool_release_all(g_4f55d8);
-    g_4f55d4->valid = true;
-    record_pool_release_all(g_4f55d4);
+    g_object_list_headers->valid = true;
+    record_pool_release_all(g_object_list_headers);
+    g_object_list_references->valid = true;
+    record_pool_release_all(g_object_list_references);
     hs_scheduler_map_begin();
 }
 
@@ -221,14 +221,14 @@ long record_pool_allocate_at_index(s_record_pool *data, long index);
 // @retail 0x208ff0
 void hs_scheduler_init(void)
 {
-    g_4f9384 = data_new_inlined("hs thread", k_maximum_hs_threads, sizeof(s_hs_thread), 0, g_510c2c);
-    g_4f9380 = data_new_inlined("hs globals", k_maximum_hs_globals, 8, 0, g_510c2c);
-    if (g_4f9384 && g_4f9380)
+    g_hs_threads = data_new_inlined("hs thread", k_maximum_hs_threads, sizeof(s_hs_thread), 0, g_game_state_allocator);
+    g_hs_global_values = data_new_inlined("hs globals", k_maximum_hs_globals, 8, 0, g_game_state_allocator);
+    if (g_hs_threads && g_hs_global_values)
     {
-        g_4f9380->valid = true;
-        record_pool_release_all(g_4f9380);
+        g_hs_global_values->valid = true;
+        record_pool_release_all(g_hs_global_values);
         for (long global_index = 0; global_index < k_hs_engine_global_count; global_index++)
-            record_pool_allocate_at_index(g_4f9380, global_index);
+            record_pool_allocate_at_index(g_hs_global_values, global_index);
     }
     hs_cast_table_initialize();
 }
@@ -253,7 +253,7 @@ PRIVATE inline s_record_pool *hs_data_new_unattached(char const *name, long coun
 // @retail 0x20a700
 void hs_init(void)
 {
-    g_4f9394 = hs_data_new_unattached("script node", k_maximum_hs_expression_nodes, sizeof(s_hs_expression_node), g_468758);
+    g_hs_expression_nodes = hs_data_new_unattached("script node", k_maximum_hs_expression_nodes, sizeof(s_hs_expression_node), g_memory_virtual_allocator);
     object_list_allocate_pools();
     hs_scheduler_init();
     hs_map_begin();

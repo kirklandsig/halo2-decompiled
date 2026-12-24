@@ -9,7 +9,7 @@
 #include "object_list.h"
 #include <string.h>
 
-s_object_list_state *g_5107f0;
+s_object_list_state *g_object_carrier_list;
 
 /* allocates the list's block from the game state */
 // @retail 0x109300
@@ -21,27 +21,27 @@ void object_list_initialize(void)
 	game_state_globals.cpu_allocation_size += size;
 	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, sizeof(size));
 	memset(state, 0, sizeof(s_object_list_state));
-	g_5107f0 = state;
+	g_object_carrier_list = state;
 }
 
 // @retail 0x109350
 void object_list_dispose(void)
 {
-	g_5107f0 = 0;
+	g_object_carrier_list = 0;
 }
 
 /* empties the list for a new map */
 // @retail 0x109360
 void object_list_initialize_for_new_map(void)
 {
-	memset(g_5107f0, 0, sizeof(s_object_list_state));
-	g_5107f0->locked = true;
+	memset(g_object_carrier_list, 0, sizeof(s_object_list_state));
+	g_object_carrier_list->locked = true;
 }
 
 // @retail 0x109380
 void object_list_dispose_from_old_map(void)
 {
-	g_5107f0->locked = false;
+	g_object_carrier_list->locked = false;
 }
 
 /* adds an object whose definition carries objects to the list, while there
@@ -51,13 +51,13 @@ void object_list_insert(long object_index)
 {
 	s_object_common_datum *object = OBJECT_DATUM_GET(object_index);
 
-	if (TEST_FIELD_BIT(((s_object_definition *)g_4e3b44[object->definition_index & 0xFFFF].bytes)->carries_objects))
+	if (TEST_FIELD_BIT(((s_object_definition *)g_tag_instances[object->definition_index & 0xFFFF].bytes)->carries_objects))
 	{
-		if (g_5107f0->object_count < 32)
+		if (g_object_carrier_list->object_count < 32)
 		{
 			object->in_object_list = true;
-			g_5107f0->object_indices[g_5107f0->object_count] = object_index;
-			g_5107f0->object_count++;
+			g_object_carrier_list->object_indices[g_object_carrier_list->object_count] = object_index;
+			g_object_carrier_list->object_count++;
 		}
 	}
 }
@@ -71,9 +71,9 @@ void biped_on_platform_removed(long object_index);
 void __stdcall object_list_erase(long object_index)
 {
     s_object_common_datum *object = OBJECT_DATUM_GET(object_index);
-    if (TEST_FIELD_BIT(((s_object_definition *)g_4e3b44[object->definition_index & 0xffff].bytes)->carries_objects))
+    if (TEST_FIELD_BIT(((s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes)->carries_objects))
     {
-        s_object_list_state *state = g_5107f0;
+        s_object_list_state *state = g_object_carrier_list;
         for (long i = 0; i < state->object_count; ++i)
         {
             if (state->object_indices[i] == object_index)
@@ -82,7 +82,7 @@ void __stdcall object_list_erase(long object_index)
                 state->object_indices[i] = state->object_indices[state->object_count - 1];
                 --state->object_count;
                 s_record_pool_iterator iterator;
-                iterator.data = g_4e0300;
+                iterator.data = g_object_headers;
                 iterator.index = NONE;
                 s_object_header_datum *header;
                 while ((header = (s_object_header_datum *)data_iterator_next_inlined(&iterator)) != 0)

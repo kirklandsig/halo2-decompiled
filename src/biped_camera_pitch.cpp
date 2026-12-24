@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* BIPED_CAMERA_PITCH.CPP: a unit's camera, moved towards its definition's offset
-   as the unit looks down (lane M, for 0xcafc0) */
+   as the unit looks down (for 0xcafc0) */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -39,10 +39,10 @@ struct s_unit_camera_definition
 	real unknown238;
 };
 
-#define CAMERA_OBJECT(index) (((s_unit_camera_object_header *)g_4e0300->data)[(index) & 0xffff].object)
-#define CAMERA_DEFINITION(index) ((s_unit_camera_definition *)g_4e3b44[(index) & 0xffff].bytes)
+#define CAMERA_OBJECT(index) (((s_unit_camera_object_header *)g_object_headers->data)[(index) & 0xffff].object)
+#define CAMERA_DEFINITION(index) ((s_unit_camera_definition *)g_tag_instances[(index) & 0xffff].bytes)
 
-extern vector2f *g_468778;
+extern vector2f *g_real_math_unit_i2d;
 
 bool vectors_are_orthonormal(vector3f const *forward, vector3f const *up);
 real curve_evaluate_transition(real x, short curve);
@@ -79,7 +79,7 @@ void biped_camera_get_horizontal_axes(vector3f const *forward, vector3f const *u
 			forward2d->j = -forward2d->j;
 		}
 		if (normalize2d(forward2d) == 0.0f)
-			*forward2d = *g_468778;
+			*forward2d = *g_real_math_unit_i2d;
 	}
 	left2d->i = -forward2d->j;
 	left2d->j = forward2d->i;

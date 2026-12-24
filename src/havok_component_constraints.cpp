@@ -171,13 +171,13 @@ struct s_havok_prismatic_frames
 };
 
 // Use the shared constraint layouts and their matched constructors.
-typedef lane_a_spring c_component_joint_3;
-typedef lane_a_ball_socket c_component_joint_4;
-typedef lane_a_prismatic c_component_joint_5;
+typedef c_havok_spring c_component_joint_3;
+typedef c_havok_ball_socket c_component_joint_4;
+typedef c_havok_prismatic c_component_joint_5;
 
 void havok_component_add_constraint(s_havok_component *component, s_havok_contact_entities *contact, short a, short b);
 byte *__fastcall havok_world_get_fixed_body(hkWorld *world);
-extern hkWorld *g_51e9a4;
+extern hkWorld *g_physics_simulation_world;
 
 /* the rigid body a node of the model belongs to */
 static __forceinline char rigid_body_list_get(s_list_rigid_bodies const *bodies, long node)
@@ -213,7 +213,7 @@ static __forceinline s_havok_contact_entities *joint_constraint_create(s_havok_c
 			((s_havok_hinge_frames *)&info)->havok_hinge_frames_initialize(local_560343, rigid_body_b,
 				&frame_a.m_translation.m_quad, &frame_b.m_translation.m_quad,
 				&frame_a.m_rotation.m_col2.m_quad, &frame_b.m_rotation.m_col2.m_quad);
-			constraint = (s_havok_contact_entities *)new lane_a_hinge(&info);
+			constraint = (s_havok_contact_entities *)new c_havok_hinge(&info);
 		}
 		break;
 	case 1:
@@ -231,7 +231,7 @@ static __forceinline s_havok_contact_entities *joint_constraint_create(s_havok_c
 			lower = 0.0f - hinge->minimum;
 			upper = 0.0f - hinge->maximum;
 			info.angle_max = (lower > upper ? lower : upper) * 0.01745329238474369f;
-			constraint = (s_havok_contact_entities *)new lane_a_limited_hinge(&info);
+			constraint = (s_havok_contact_entities *)new c_havok_limited_hinge(&info);
 		}
 		break;
 	case 2:
@@ -248,7 +248,7 @@ static __forceinline s_havok_contact_entities *joint_constraint_create(s_havok_c
 			info.plane_high = (real)sin((angles->plane_minimum > angles->plane_maximum ? angles->plane_minimum : angles->plane_maximum) * 0.01745329238474369f);
 			info.cone_limit = (real)cos((angles->cone_minimum > angles->cone_maximum ? angles->cone_minimum : angles->cone_maximum) * 0.01745329238474369f);
 			info.friction = strength != 0.0f ? strength : angles->strength;
-			constraint = (s_havok_contact_entities *)new lane_a_ragdoll(&info);
+			constraint = (s_havok_contact_entities *)new c_havok_ragdoll(&info);
 		}
 		break;
 	case 3:
@@ -300,7 +300,7 @@ void __stdcall havok_component_build_constraints(s_havok_component *component, s
 	havok_component_map_node_bodies(component_object_index, &bodies);
 	s_physics_constraint_iterator iterator;
 	long physics_model_index = owner->model->physics_model_index;
-	iterator.physics = g_4e3b44[physics_model_index & 0xffff].bytes;
+	iterator.physics = g_tag_instances[physics_model_index & 0xffff].bytes;
 	s_component_joint *joint;
 	long element_size;
 	for (physics_model_constraint_iterator_begin(&iterator); (joint = (s_component_joint *)damage_constraint_element(&iterator, &element_size)) != NULL;
@@ -326,7 +326,7 @@ void __stdcall havok_component_build_constraints(s_havok_component *component, s
 	for (long i = 0; i < component->unknown7c.size; i++)
 	{
 		hkEntity *entity = component->unknown7c.data[i].contact->entity_b;
-		if (entity == (hkEntity *)havok_world_get_fixed_body(g_51e9a4))
+		if (entity == (hkEntity *)havok_world_get_fixed_body(g_physics_simulation_world))
 		{
 			if (component->unknown18 != NONE &&
 				(hkEntity *)component->rigid_bodies.data[component->unknown18].rigid_body == component->unknown7c.data[i].contact->entity_a)

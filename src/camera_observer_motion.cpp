@@ -15,15 +15,15 @@
 #include "axis_rotation.h"
 real magnitude3d(vector3f const *v);
 
-extern real g_54e854;
-extern real g_54e858;
-extern real g_54e85c;
-extern real g_54e860;
+extern real g_camera_default_fov;
+extern real g_camera_minimum_fov;
+extern real g_camera_maximum_fov;
+extern real g_camera_maximum_distance;
 
-extern real g_4e9bd0;
-short g_468d3c[6] = { 3, 3, 2, 1, 1, 3 };
-short g_468d30[6] = { 3, 3, 2, 1, 1, 6 };
-real const g_4449c0[6] = { 1500.0f, 1500.0f, 1500.0f, 100000.0f, 100000.0f, 100000.0f };
+extern real g_camera_observer_time_step;
+short g_camera_observer_curve_stride_table[6] = { 3, 3, 2, 1, 1, 3 };
+short g_camera_observer_state_stride_table[6] = { 3, 3, 2, 1, 1, 6 };
+real const g_camera_observer_acceleration_limit_table[6] = { 1500.0f, 1500.0f, 1500.0f, 100000.0f, 100000.0f, 100000.0f };
 
 struct s_view_setup
 {
@@ -73,7 +73,7 @@ struct s_camera_observer_motion
 // @retail 0x1701f0
 void camera_observer_step_acceleration(long player_index)
 {
-	s_camera_observer_motion *state = (s_camera_observer_motion *)g_4e9bd4 + player_index;
+	s_camera_observer_motion *state = (s_camera_observer_motion *)g_camera_observer_cameras + player_index;
 	real *out = state->second_derivative;
 	real *fifth = state->fifth;
 	real *fourth = state->fourth;
@@ -82,15 +82,15 @@ void camera_observer_step_acceleration(long player_index)
 	real *time = state->times;
 	for (long group = 0; group < 6; ++group)
 	{
-		real t = *time - g_4e9bd0;
+		real t = *time - g_camera_observer_time_step;
 		if (t > 0.0f)
 		{
 			real t2 = t * t;
 			real t3 = t2 * t;
-			for (short i = 0; i < g_468d3c[group]; ++i)
+			for (short i = 0; i < g_camera_observer_curve_stride_table[group]; ++i)
 			{
 				out[i] = fifth[i] * t3 * 20.0f + fourth[i] * t2 * 12.0f + third[i] * t * 6.0f + second[i] * 2.0f;
-				if (out[i] > g_4449c0[group] || 0.0f - g_4449c0[group] > out[i])
+				if (out[i] > g_camera_observer_acceleration_limit_table[group] || 0.0f - g_camera_observer_acceleration_limit_table[group] > out[i])
 				{
 					for (short other = 0; other < 6; ++other)
 						if (other != group && state->times[other] == *time)
@@ -100,12 +100,12 @@ void camera_observer_step_acceleration(long player_index)
 			}
 		}
 		else
-			memset(out, 0, g_468d3c[group] * sizeof(real));
-		out += g_468d3c[group];
-		fifth += g_468d3c[group];
-		fourth += g_468d3c[group];
-		third += g_468d3c[group];
-		second += g_468d3c[group];
+			memset(out, 0, g_camera_observer_curve_stride_table[group] * sizeof(real));
+		out += g_camera_observer_curve_stride_table[group];
+		fifth += g_camera_observer_curve_stride_table[group];
+		fourth += g_camera_observer_curve_stride_table[group];
+		third += g_camera_observer_curve_stride_table[group];
+		second += g_camera_observer_curve_stride_table[group];
 		++time;
 	}
 }
@@ -114,8 +114,8 @@ void camera_observer_step_acceleration(long player_index)
 // @retail 0x1703f0
 void camera_observer_step_velocity(long player_index)
 {
-	real inverse_dt = (real)(1.0 / g_4e9bd0);
-	s_camera_observer_motion *state = (s_camera_observer_motion *)g_4e9bd4 + player_index;
+	real inverse_dt = (real)(1.0 / g_camera_observer_time_step);
+	s_camera_observer_motion *state = (s_camera_observer_motion *)g_camera_observer_cameras + player_index;
 	real *delta = state->delta;
 	real *out = state->first_derivative;
 	real *fifth = state->fifth;
@@ -127,23 +127,23 @@ void camera_observer_step_velocity(long player_index)
 	byte *channel = state->channel_flags;
 	for (short group = 0; group < 6; ++group)
 	{
-		real t = *time - g_4e9bd0;
+		real t = *time - g_camera_observer_time_step;
 		if (t > 0.0f)
 		{
 			real t2 = t * t;
 			real t3 = t2 * t;
 			real t4 = t3 * t;
-			for (short i = 0; i < g_468d3c[group]; ++i)
+			for (short i = 0; i < g_camera_observer_curve_stride_table[group]; ++i)
 				out[i] = fifth[i] * t4 * 5.0f + fourth[i] * t3 * 4.0f + third[i] * t2 * 3.0f + second[i] * t * 2.0f + first[i];
 		}
 		else if ((state->flags & 1) && ((*channel & 2) || (state->flags & 8)))
-			memset(out, 0, g_468d3c[group] * sizeof(real));
+			memset(out, 0, g_camera_observer_curve_stride_table[group] * sizeof(real));
 		else if (state->flags & 1)
 		{
-			for (short i = 0; i < g_468d3c[group]; ++i)
+			for (short i = 0; i < g_camera_observer_curve_stride_table[group]; ++i)
 				out[i] = 0.0f - delta[i] * inverse_dt;
 		}
-		long count = g_468d3c[group];
+		long count = g_camera_observer_curve_stride_table[group];
 		delta += count;
 		out += count;
 		fifth += count;
@@ -256,7 +256,7 @@ PRIVATE inline bool motion_near_zero_170630(real value)
 // @retail 0x170630
 void camera_observer_step_state(long player_index)
 {
-	s_camera_observer_motion *state = (s_camera_observer_motion *)g_4e9bd4 + player_index;
+	s_camera_observer_motion *state = (s_camera_observer_motion *)g_camera_observer_cameras + player_index;
 	real *current = state->current;
 	real values[13];
 	real *value = values;
@@ -273,10 +273,10 @@ void camera_observer_step_state(long player_index)
 	for (short group = 0; group < 6; ++group)
 	{
 		/* retail reads the time step from memory at each use; a const read keeps the compiler from hoisting it */
-		real t = *time - *(real const *)&g_4e9bd0;
+		real t = *time - *(real const *)&g_camera_observer_time_step;
 		if (!(t > 0.0f) && (state->flags & 1))
 		{
-			for (short i = 0; i < g_468d30[group]; ++i)
+			for (short i = 0; i < g_camera_observer_state_stride_table[group]; ++i)
 				current[i] = target[i];
 		}
 		else
@@ -287,25 +287,25 @@ void camera_observer_step_state(long player_index)
 				real t3 = t2 * t;
 				real t4 = t3 * t;
 				real t5 = t4 * t;
-				for (short i = 0; i < g_468d3c[group]; ++i)
+				for (short i = 0; i < g_camera_observer_curve_stride_table[group]; ++i)
 					value[i] = fifth[i] * t5 + fourth[i] * t4 + third[i] * t3 + second[i] * t2 + first[i] * t + constant[i];
 			}
 			else
 			{
-				for (short i = 0; i < g_468d3c[group]; ++i)
-					value[i] = -(velocity[i] * g_4e9bd0);
+				for (short i = 0; i < g_camera_observer_curve_stride_table[group]; ++i)
+					value[i] = -(velocity[i] * g_camera_observer_time_step);
 			}
 			if (group < 5)
 			{
-				for (short i = 0; i < g_468d3c[group]; ++i)
+				for (short i = 0; i < g_camera_observer_curve_stride_table[group]; ++i)
 					current[i] = value[i] + current[i];
 			}
 			else
 				axes_rotate_by_vector((vector3f const *)value, (vector3f *)current, (vector3f *)(current + 3));
 		}
-		current += g_468d30[group];
-		target += g_468d30[group];
-		long count = g_468d3c[group];
+		current += g_camera_observer_state_stride_table[group];
+		target += g_camera_observer_state_stride_table[group];
+		long count = g_camera_observer_curve_stride_table[group];
 		value += count;
 		velocity += count;
 		fifth += count;
@@ -342,7 +342,7 @@ bool point3f_is_in_world_bounds(point3f const *point)
 // @retail 0x1723e0
 bool camera_field_of_view_is_valid(real value)
 {
-	if (real_is_finite(value) && value >= g_54e858 && value <= g_54e85c)
+	if (real_is_finite(value) && value >= g_camera_minimum_fov && value <= g_camera_maximum_fov)
 		return true;
 	return false;
 }
@@ -351,7 +351,7 @@ bool camera_field_of_view_is_valid(real value)
 // @retail 0x172420
 bool camera_distance_is_valid(real value)
 {
-	if (real_is_finite(value) && value >= g_45dbd8 && value <= g_54e860)
+	if (real_is_finite(value) && value >= g_math_real_zero && value <= g_camera_maximum_distance)
 		return true;
 	return false;
 }
@@ -360,7 +360,7 @@ bool camera_distance_is_valid(real value)
 // @retail 0x172460
 bool camera_transition_time_is_valid(real value)
 {
-	if (real_is_finite(value) && value >= g_45dbd8 && value <= 3600.0f)
+	if (real_is_finite(value) && value >= g_math_real_zero && value <= 3600.0f)
 		return true;
 	return false;
 }
@@ -412,8 +412,8 @@ void camera_command_make_valid(s_observer_command *command)
 	{
 		if (!vectors_are_orthonormal(&placement->forward, &placement->up))
 		{
-			placement->forward = *g_4687a8;
-			placement->up = *g_4687b0;
+			placement->forward = *g_real_math_forward3d;
+			placement->up = *g_real_math_up3d;
 		}
 		PLACEMENT_CLAMP_172520(placement->position.x, -50000.0f, 50000.0f);
 		PLACEMENT_CLAMP_172520(placement->position.y, -50000.0f, 50000.0f);
@@ -422,9 +422,9 @@ void camera_command_make_valid(s_observer_command *command)
 		PLACEMENT_CLAMP_172520(placement->target.y, -50000.0f, 50000.0f);
 		PLACEMENT_CLAMP_172520(placement->target.z, -50000.0f, 50000.0f);
 		if (!vector3f_is_finite(&placement->velocity))
-			placement->velocity = *g_4687a4;
-		PLACEMENT_CLAMP_172520(placement->radius, g_54e858, g_54e85c);
-		PLACEMENT_CLAMP_172520(placement->scale, 0.0f, g_54e860);
+			placement->velocity = *g_real_math_zero_vector3d;
+		PLACEMENT_CLAMP_172520(placement->radius, g_camera_minimum_fov, g_camera_maximum_fov);
+		PLACEMENT_CLAMP_172520(placement->scale, 0.0f, g_camera_maximum_distance);
 		if (!camera_command_is_valid(placement))
 			camera_command_set_defaults((s_camera_command_defaults_view *)command);
 	}
@@ -510,7 +510,7 @@ static inline long local_player_next(long index)
 
 	for (long i = start; i < 4; i++)
 	{
-		if (g_4e8c20->entries[i] != NONE)
+		if (g_local_player_assignments->entries[i] != NONE)
 		{
 			result = i;
 			break;
@@ -531,8 +531,8 @@ bool camera_observer_is_near_point(long mode, point3f const *point, real radius)
 		s_player_state *player = NULL;
 		real distance_squared;
 
-		if (i != NONE && g_4686c4 != NONE)
-			player = &g_4e9bd4[i].state;
+		if (i != NONE && g_scenario_loaded_structure != NONE)
+			player = &g_camera_observer_cameras[i].state;
 		vector3f delta;
 		vector3d_from_points3d(point, &player->position, &delta);
 		distance_squared = delta.j * delta.j + delta.k * delta.k + delta.i * delta.i;
@@ -729,7 +729,7 @@ void visibility_find_potential_clusters(long cluster_index, s_visible_cluster_co
 	if (cluster_index != NONE)
 	{
 		dword visible[16];
-		s_match_globals const *bits = g_4e0348;
+		s_match_globals const *bits = g_loaded_level_section;
 		cluster_get_visible_clusters(cluster_index, (s_cluster_visibility_bits_view const *)bits, visible);
 		for (long i = 0; i < bits->list_count; ++i)
 		{
@@ -788,7 +788,7 @@ bool visibility_windows_add_cluster(long *cluster_map, s_pool_lists const *lists
 	}
 	if (result)
 	{
-		s_match_globals const *geometry = g_4e0348;
+		s_match_globals const *geometry = g_loaded_level_section;
 		do
 		{
 			short volume_index = collection->volume_count;
@@ -875,7 +875,7 @@ static inline real rect4_area(s_rect4 const *rect)
 // @retail 0x172c70
 void visibility_windows_merge(s_pool_lists *lists, s_pool *pool)
 {
-	for (long list = 0; list < g_4e0348->list_count; list++)
+	for (long list = 0; list < g_loaded_level_section->list_count; list++)
 	{
 		long index = list_head(lists, (short)list);
 
@@ -959,7 +959,7 @@ void camera_view_update_projection(s_view_setup *view)
 {
 	vector3f original = view->forward;
 
-	view->ratio = view->field_of_view / g_54e854;
+	view->ratio = view->field_of_view / g_camera_default_fov;
 	view->vertical_field_of_view = 2.0f * atan2((double)(tan(view->field_of_view * 0.5f) / view->aspect), 1.0);
 
 	point2f angles;
@@ -969,7 +969,7 @@ void camera_view_update_projection(s_view_setup *view)
 	matrix3x3 rotation;
 	real sine = (real)sin(angles.x);
 	real cosine = (real)cos(angles.x);
-	rotation_from_axis_sine_cosine(&rotation, g_4687b0, sine, cosine);
+	rotation_from_axis_sine_cosine(&rotation, g_real_math_up3d, sine, cosine);
 	matrix3x3_rotate_vector(&rotation, &view->forward, &view->forward);
 	matrix3x3_rotate_vector(&rotation, &view->up, &view->up);
 
@@ -998,7 +998,7 @@ void camera_view_build_from_axes(s_view_setup *view, point3f const *position, ve
 	view->position = *position;
 	view->forward = *forward;
 	view->up = *up;
-	view->field_of_view = g_54e854;
+	view->field_of_view = g_camera_default_fov;
 	view->aspect = 1.3333334f;
 	location_find_for_position(&view->location, position);
 	camera_view_update_projection(view);
@@ -1047,14 +1047,14 @@ bool portal_contains_view_origin(s_portal_view_context const *context, s_portal_
 	projected.y = distance * plane->n.j + origin->position.y;
 	projected.z = plane->n.k * distance + origin->position.z;
 	point2f point;
-	point.x = projected.n[g_440b94[axis * 2 + use_positive_side][0]];
-	point.y = projected.n[g_440b94[axis * 2 + use_positive_side][1]];
+	point.x = projected.n[g_projection_axis_order_table[axis * 2 + use_positive_side][0]];
+	point.y = projected.n[g_projection_axis_order_table[axis * 2 + use_positive_side][1]];
 	for (long i = 0; i < polygon->count; ++i)
 	{
 		point2f *destination = &points[i];
 		point3f const *vertex = &polygon->points[i];
-		destination->x = vertex->n[g_440b94[axis * 2 + use_positive_side][0]];
-		destination->y = vertex->n[g_440b94[axis * 2 + use_positive_side][1]];
+		destination->x = vertex->n[g_projection_axis_order_table[axis * 2 + use_positive_side][0]];
+		destination->y = vertex->n[g_projection_axis_order_table[axis * 2 + use_positive_side][1]];
 	}
 	return polygon2d_is_point_inside(points, (short)polygon->count, &point, 0.0001f) != false;
 }
@@ -1131,29 +1131,29 @@ struct s_portal_projection_cache
 	point2f points[5120];
 };
 
-/* the empty bounds: six reals, of which g_4687dc's readers take the first four and g_4687e0's
+/* the empty bounds: six reals, of which g_real_math_empty_bounds2d's readers take the first four and g_real_math_empty_bounds3d's
    (frustum_projection.cpp) all six */
 struct s_bounds3d
 {
 	real x0, x1, y0, y1, z0, z1;
 };
 
-s_bounds3d g_5476cc;
-box2f *g_4687dc = (box2f *)&g_5476cc;
+s_bounds3d g_math_empty_bounds;
+box2f *g_real_math_empty_bounds2d = (box2f *)&g_math_empty_bounds;
 #if GAME_BUILD
 /* Zero in the image; only start-up (0x376f00) makes every minimum the largest number and every maximum the smallest, so
    that the first point added sets both. verified at 0x376f00, from the constants at 0x44aed4 and 0x4409d4 */
-extern real const g_4409d4, g_44aed4;
+extern real const g_real_math_lowest_float, g_44aed4;
 struct c_empty_bounds_initializer
 {
 	c_empty_bounds_initializer()
 	{
-		g_5476cc.x0 = g_44aed4;
-		g_5476cc.x1 = g_4409d4;
-		g_5476cc.y0 = g_44aed4;
-		g_5476cc.y1 = g_4409d4;
-		g_5476cc.z0 = g_44aed4;
-		g_5476cc.z1 = g_4409d4;
+		g_math_empty_bounds.x0 = g_44aed4;
+		g_math_empty_bounds.x1 = g_real_math_lowest_float;
+		g_math_empty_bounds.y0 = g_44aed4;
+		g_math_empty_bounds.y1 = g_real_math_lowest_float;
+		g_math_empty_bounds.z0 = g_44aed4;
+		g_math_empty_bounds.z1 = g_real_math_lowest_float;
 	}
 };
 static c_empty_bounds_initializer initialize_empty_bounds;
@@ -1189,7 +1189,7 @@ s_portal_projection *portal_get_projection(long polygon_index, s_portal_projecti
 			result->field_8 = ((short const *)polygon)[1];
 			result->distance = FLT_MAX;
 			box2f &bounds = result->bounds;
-			bounds = *g_4687dc;
+			bounds = *g_real_math_empty_bounds2d;
 			s_portal_point_pool *pool = (s_portal_point_pool *)&cache->point_count;
 			point2f *allocated = &pool->points[pool->count];
 			pool->count += 64;
@@ -1311,7 +1311,7 @@ bool __stdcall visibility_flood_through_portals(long key, s_pool *pool, s_short_
 		s_pool_entry *entry = &pool->entries[(short)index];
 		word cluster_index = entry->value08;
 		s_cluster_portal_list_view const *cluster =
-			&(*(s_cluster_portal_list_view **)((byte *)g_4e0348 + 0xa0))[(short)cluster_index];
+			&(*(s_cluster_portal_list_view **)((byte *)g_loaded_level_section + 0xa0))[(short)cluster_index];
 		for (long portal = 0; portal < cluster->portal_count; ++portal)
 		{
 			long portal_index = cluster->portals[portal];
@@ -1322,7 +1322,7 @@ bool __stdcall visibility_flood_through_portals(long key, s_pool *pool, s_short_
 				long word_index = portal_index >> 5;
 				if (((dword *)entry->unknown2c)[word_index] & bit)
 					continue;
-				if (!(((dword *)g_4f93a4)[word_index] & bit))
+				if (!(((dword *)g_machine_portal_open_bits)[word_index] & bit))
 					continue;
 				if ((polygon->state == 1 && (polygon->field_0 & 2)) ||
 					(polygon->state == 2 && (polygon->field_0 & 0x10)))
@@ -1357,7 +1357,7 @@ bool __stdcall visibility_flood_through_portals(long key, s_pool *pool, s_short_
 					next->value08 = (short)other_cluster;
 					next->unknown28 = NONE;
 					next->unknown0a = NONE;
-					next->rect = *(s_rect4 *)g_4687dc;
+					next->rect = *(s_rect4 *)g_real_math_empty_bounds2d;
 					next->unknown24 = polygon->distance;
 					dword *portal_bits = (dword *)next->unknown2c;
 					memcpy(portal_bits, entry->unknown2c, sizeof(next->unknown2c));
@@ -1408,7 +1408,7 @@ void __stdcall visibility_find_clusters_through_portals(long camera_count, byte 
 	if (cluster_index != NONE)
 	{
 		memset(cluster_map, 0xff, sizeof(cluster_map));
-		byte *geometry = (byte *)g_4e0348;
+		byte *geometry = (byte *)g_loaded_level_section;
 		for (long group = 0; group < camera_count; ++group)
 		{
 			byte *camera = cameras + group * 0x1bc;
@@ -1509,7 +1509,7 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 	bool narrow = false;
 	if (location.cluster_index != NONE)
 	{
-		byte *geometry = (byte *)g_4e0348;
+		byte *geometry = (byte *)g_loaded_level_section;
 		s_camera_cluster_fog_view *clusters = *(s_camera_cluster_fog_view **)(geometry + 0xa0);
 		s_camera_cluster_fog_view *cluster = &clusters[location.cluster_index];
 		if (cluster->reference != 0xff)
@@ -1670,7 +1670,7 @@ PRIVATE __forceinline void follow_matrix_vector(transform4x3f const *matrix, vec
 // @retail 0x170fd0
 void __stdcall camera_observer_build_view(long user_index)
 {
-	s_camera_observer_motion *state = (s_camera_observer_motion *)g_4e9bd4 + user_index;
+	s_camera_observer_motion *state = (s_camera_observer_motion *)g_camera_observer_cameras + user_index;
 	point3f position = *(point3f *)&state->current[0];
 	transform4x3f const *matrix = &state->matrix;
 	real distance;
@@ -1681,12 +1681,12 @@ void __stdcall camera_observer_build_view(long user_index)
 	vector3f *forward = (vector3f *)&state->current[10];
 	if (!vectors_are_orthonormal(forward, up))
 	{
-		*forward = *g_4687a8;
-		*up = *g_4687b0;
+		*forward = *g_real_math_forward3d;
+		*up = *g_real_math_up3d;
 	}
 	real field_of_view;
-	if (g_54e858 > state->current[9]) field_of_view = g_54e858;
-	else if (state->current[9] > g_54e85c) field_of_view = g_54e85c;
+	if (g_camera_minimum_fov > state->current[9]) field_of_view = g_camera_minimum_fov;
+	else if (state->current[9] > g_camera_maximum_fov) field_of_view = g_camera_maximum_fov;
 	else field_of_view = state->current[9];
 	state->current[9] = field_of_view;
 	if (-50000.0f > position.x) position.x = -50000.0f;
@@ -1696,7 +1696,7 @@ void __stdcall camera_observer_build_view(long user_index)
 	if (-50000.0f > position.z) position.z = -50000.0f;
 	else if (position.z > 50000.0f) position.z = 50000.0f;
 	if (0.0f > distance) distance = 0.0f;
-	else if (distance > g_54e860) distance = g_54e860;
+	else if (distance > g_camera_maximum_distance) distance = g_camera_maximum_distance;
 	vector2f direction;
 	direction.i = forward->i;
 	direction.j = state->current[11];
@@ -1742,19 +1742,19 @@ void __stdcall camera_observer_build_view(long user_index)
 		if (location.cluster_index != state->view.location.cluster_index)
 		{
 			long new_cluster = location.cluster_index;
-			if (new_cluster >= 0 && new_cluster < *(long *)((byte *)g_4e0348 + 0x9c))
+			if (new_cluster >= 0 && new_cluster < *(long *)((byte *)g_loaded_level_section + 0x9c))
 				cluster_predict_adjacent_resources(new_cluster);
 		}
 		state->view.location = location;
 	}
 	long player_index = NONE;
 	if (user_index != NONE)
-		player_index = g_4e8c20->entries[user_index];
-	byte *player = g_4e8c24->data + (player_index & 0xffff) * 0x21c;
-	if (*(long *)(player + 0x2c) == NONE && !(player[2] & 8) && *g_510c70 == g_4686c4)
+		player_index = g_local_player_assignments->entries[user_index];
+	byte *player = g_player_records->data + (player_index & 0xffff) * 0x21c;
+	if (*(long *)(player + 0x2c) == NONE && !(player[2] & 8) && *g_camera_observer_saved_clusters == g_scenario_loaded_structure)
 	{
-		long cluster_index = g_510c70[user_index + 1];
-		if (cluster_index >= 0 && cluster_index < *(long *)((byte *)g_4e0348 + 0x9c))
+		long cluster_index = g_camera_observer_saved_clusters[user_index + 1];
+		if (cluster_index >= 0 && cluster_index < *(long *)((byte *)g_loaded_level_section + 0x9c))
 			cluster_predict_adjacent_resources(cluster_index);
 	}
 	/* the cast keeps 0.05f a float constant (retail: fld dword); the global holds -FLT_MAX, so this never fires */

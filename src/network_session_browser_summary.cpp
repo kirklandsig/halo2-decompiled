@@ -111,13 +111,13 @@ struct s_summary_player_sort_entry
 bool __stdcall network_session_build_browser_summary(s_session_browser_summary *output)
 {
  bool result = false;
- if (g_527330.initialized)
+ if (g_session_lifecycle_state.initialized)
  {
-  c_network_game_session *current = (c_network_game_session *)g_527330.session_a;
+  c_network_game_session *current = (c_network_game_session *)g_session_lifecycle_state.session_a;
   long state = current->state;
   if (state)
   {
-   c_network_game_session *session = (c_network_game_session *)g_527330.session_a;
+   c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.session_a;
    const long *type = &current->value18;
    if (*type)
    {
@@ -179,7 +179,7 @@ bool __stdcall network_session_build_browser_summary(s_session_browser_summary *
    }
    output->variant = network_session_interface_get_value_49a4() == 2 ? 2 : 1;
    short state = 0;
-   if (g_527330.initialized) state = (short)g_527330.state;
+   if (g_session_lifecycle_state.initialized) state = (short)g_session_lifecycle_state.state;
    output->state = state;
    output->game_type = *(long *)(variant + 0x44);
    output->map = map;
@@ -188,7 +188,7 @@ bool __stdcall network_session_build_browser_summary(s_session_browser_summary *
    output->option = option;
    output->map_variant = map_variant;
    output->teams = (variant[0x48] & 1) != 0;
-   if (g_4e6948 && g_4e6948->flag1120 && g_4e6948->state == 2 && state == 3)
+   if (g_current_game_options && g_current_game_options->flag1120 && g_current_game_options->state == 2 && state == 3)
    {
     statistics = true;
     game_engine_get_clock_for_summary(&output->score_type, &output->score_limit);
@@ -206,9 +206,9 @@ bool __stdcall network_session_build_browser_summary(s_session_browser_summary *
      entries[count].sort.low = i;
      entries[count].sort.middle = 0;
      entries[count].sort.high = 0;
-     if (statistics && i != NONE && i >= 0 && i < g_4e8c24->high_water_index)
+     if (statistics && i != NONE && i >= 0 && i < g_player_records->high_water_index)
      {
-      byte *datum = (byte *)g_4e8c24->data + i * g_4e8c24->size;
+      byte *datum = (byte *)g_player_records->data + i * g_player_records->size;
       if (*(word *)datum && datum[0xc0] != 0xff)
       {
        entries[count].sort.middle = game_engine_get_individual_score(player_index_from_absolute_index(i));

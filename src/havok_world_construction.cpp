@@ -34,7 +34,7 @@ public:
 	virtual void report(char const *title, unsigned long id, char const *message, char const *file, long line) {}
 };
 
-extern c_havok_error_handler_interface *g_480178;
+extern c_havok_error_handler_interface *g_havok_error_handler;
 
 // the dispatcher of pair queries (0x2e5fd0)
 #include "agent_table_2e5d50.h"
@@ -63,7 +63,7 @@ struct s_havok_fixed_body_description : s_havok_body_description
 	{
 		if ((pairs.capacity_and_flags & 0x80000000) == 0)
 		{
-			g_memory_2d88a0->release_block(pairs.data, (pairs.capacity_and_flags & 0x7fffffff) * sizeof(s_havok_description_property), 0x12);
+			g_havok_block_allocator->release_block(pairs.data, (pairs.capacity_and_flags & 0x7fffffff) * sizeof(s_havok_description_property), 0x12);
 		}
 	}
 };
@@ -83,11 +83,11 @@ public:
 #define BLOCK_NEW_3101C0(tag) \
 	static void *operator new(unsigned int size) \
 	{ \
-		return g_memory_2d88a0->allocate_block(size, tag); \
+		return g_havok_block_allocator->allocate_block(size, tag); \
 	} \
 	static void operator delete(void *block, unsigned int size) \
 	{ \
-		g_memory_2d88a0->release_block(block, size, tag); \
+		g_havok_block_allocator->release_block(block, size, tag); \
 	}
 
 // The world's pair notification handler for its special matrix entries.
@@ -175,7 +175,7 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 			->havok_text_stream_write_string("], used with code built with [")
 			->havok_text_stream_write_unsigned(version)
 			->havok_text_stream_write_string("]. **");
-		g_480178->report("Error", 0x53c94b42, buffer, ".\\world\\hkWorld.cpp", 0xa74);
+		g_havok_error_handler->report("Error", 0x53c94b42, buffer, ".\\world\\hkWorld.cpp", 0xa74);
 	}
 	field_130 = 1;
 	field_134 = 0xfffffff;

@@ -23,7 +23,7 @@ struct s_actor_7f_view
 	point3f unknown22c;
 };
 
-/* the clumps of g_502420 (0x50 bytes), with the time at +0x4c */
+/* the clumps of g_clumps (0x50 bytes), with the time at +0x4c */
 struct s_clump_7f_view
 {
 	byte unknown00[0x4c];
@@ -47,8 +47,8 @@ struct s_slot_3a_request
 	bool unknown20;
 };
 
-short g_470c58 = -1;
-short g_470c5c = -2;
+short g_actor_behavior_provoke_ally_done = -1;
+short g_actor_behavior_provoke_ally_continue = -2;
 
 real vector3f_normalize_get_length(vector3f *v);
 real normalize2d(point2f *v);
@@ -64,10 +64,10 @@ bool __stdcall actor_behavior_provoke_ally_update_joint(long actor_index, s_slot
 void __stdcall actor_behavior_provoke_ally_face_partner(long actor_index, s_slot *slot, s_slot_target_list *list);
 short __stdcall actor_behavior_provoke_ally_invite_partner(long actor_index, long joint_index, s_slot *slot, long unknown);
 
-long g_470c54 = 0x402;
+long g_actor_behavior_provoke_ally_mask = 0x402;
 
 // retail sets mask at start-up (0x3785c0) from the constant at 0x470c54
-s_slot_handler_2x g_47faa8 =
+s_slot_handler_2x g_actor_behavior_provoke_ally =
 {
 	{
 		{
@@ -80,16 +80,16 @@ s_slot_handler_2x g_47faa8 =
 	(t_slot_proc)actor_behavior_provoke_ally_create_joint, actor_behavior_provoke_ally_leave_joint, (t_slot_release)actor_behavior_provoke_ally_update_joint, 0, actor_behavior_provoke_ally_face_partner, (t_slot_proc4)actor_behavior_provoke_ally_invite_partner,
 	2, 2, 1.0f, 0
 };
-static c_slot_mask_initializer initialize_mask_47faa8(g_47faa8.base.head.mask, g_470c54);
+static c_slot_mask_initializer initialize_mask_47faa8(g_actor_behavior_provoke_ally.base.head.mask, g_actor_behavior_provoke_ally_mask);
 
 PRIVATE __forceinline s_actor_view *actor_record_get_inlined(long arg_0)
 {
-	return (s_actor_view *)(g_4f55f0->data + (arg_0 & 0xffff) * sizeof(s_actor_view));
+	return (s_actor_view *)(g_actors->data + (arg_0 & 0xffff) * sizeof(s_actor_view));
 }
 
 PRIVATE __forceinline s_clump_7f_view *clump_get_joint_view(long arg_0)
 {
-	return (s_clump_7f_view *)(g_502420->data + (arg_0 & 0xffff) * sizeof(s_actor_clump));
+	return (s_clump_7f_view *)(g_clumps->data + (arg_0 & 0xffff) * sizeof(s_actor_clump));
 }
 
 // Rates the behavior: 3 for the first actor once in 30 seconds per group, for the second when invited.
@@ -105,7 +105,7 @@ short __stdcall actor_behavior_provoke_ally_priority(long actor_index)
 
 		if (actor->unknown004 == 2)
 		{
-			if (clump->time == NONE || (g_510c54->game_time - clump->time) * g_510c54->rate > 30.f)
+			if (clump->time == NONE || (g_game_time_globals->game_time - clump->time) * g_game_time_globals->rate > 30.f)
 			{
 				result = 3;
 			}
@@ -124,7 +124,7 @@ bool actor_request_animation(long actor_index, long animation, long const *targe
 // @retail 0x2576c0
 short __stdcall actor_behavior_provoke_ally_evaluate(long actor_index, s_slot *slot, s_slot *next)
 {
-	short result = g_470c5c;
+	short result = g_actor_behavior_provoke_ally_continue;
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_7f_state *state = (s_slot_7f_state *)slot;
 	s_actor_joint_state *joint = element_502424_get(state->joint_index);
@@ -132,13 +132,13 @@ short __stdcall actor_behavior_provoke_ally_evaluate(long actor_index, s_slot *s
 
 	if (leader_index == NONE)
 	{
-		result = g_470c58;
+		result = g_actor_behavior_provoke_ally_done;
 		goto local_9;
 	}
 	long target_index = joint->target.unknown4;
 	if (target_index == NONE)
 	{
-		result = g_470c58;
+		result = g_actor_behavior_provoke_ally_done;
 		goto local_9;
 	}
 
@@ -147,7 +147,7 @@ short __stdcall actor_behavior_provoke_ally_evaluate(long actor_index, s_slot *s
 		if (((s_joint_7f_view *)joint)->started)
 		{
 			s_slot_3a_request *request = (s_slot_3a_request *)next;
-			long timer = g_510c54->field_2_3 * 3;
+			long timer = g_game_time_globals->field_2_3 * 3;
 
 			request->unknown20 = true;
 			request->target_index = target_index;
@@ -168,7 +168,7 @@ short __stdcall actor_behavior_provoke_ally_evaluate(long actor_index, s_slot *s
 			actor_request_animation(actor_index, 0x700002c, (long const *)&direction))
 		{
 			((s_joint_7f_view *)joint)->started = true;
-			result = g_470c58;
+			result = g_actor_behavior_provoke_ally_done;
 			goto local_9;
 		}
 	}
@@ -245,7 +245,7 @@ long __stdcall actor_behavior_provoke_ally_create_joint(long actor_index, s_slot
 					joint = element_502424_get(joint_index);
 					joint->target.unknown4 = best_index;
 					joint->target.unknown0 = actor_index;
-					((s_clump_7f_view *)clump)->time = g_510c54->game_time;
+					((s_clump_7f_view *)clump)->time = g_game_time_globals->game_time;
 				}
 				result = joint_index;
 			}
@@ -278,7 +278,7 @@ void __stdcall actor_behavior_provoke_ally_leave_joint(long actor_index, s_slot 
 
 	if (actor->unknown07c != NONE)
 	{
-		((s_clump_7f_view *)element_502420_get(actor->unknown07c))->time = g_510c54->game_time;
+		((s_clump_7f_view *)element_502420_get(actor->unknown07c))->time = g_game_time_globals->game_time;
 	}
 }
 
@@ -296,7 +296,7 @@ bool __stdcall actor_behavior_provoke_ally_update_joint(long actor_index, s_slot
 	{
 		if (actor_get(actor_index)->unknown040)
 		{
-			s_actor_view *leader = (s_actor_view *)record_pool_lookup(g_4f55f0, joint->target.unknown4);
+			s_actor_view *leader = (s_actor_view *)record_pool_lookup(g_actors, joint->target.unknown4);
 
 			if (leader)
 			{
@@ -311,7 +311,7 @@ bool __stdcall actor_behavior_provoke_ally_update_joint(long actor_index, s_slot
 	}
 	else
 	{
-		s_actor_view *leader = (s_actor_view *)record_pool_lookup(g_4f55f0, joint->target.unknown0);
+		s_actor_view *leader = (s_actor_view *)record_pool_lookup(g_actors, joint->target.unknown0);
 
 		actor_hold_position(actor_index);
 		if (!leader)
@@ -330,7 +330,7 @@ void __stdcall actor_behavior_provoke_ally_face_partner(long actor_index, s_slot
 	s_actor_view *actor = actor_get(actor_index);
 	s_actor_joint_state *joint = (s_actor_joint_state *)list;
 	long target_index = state->following ? joint->target.unknown4 : joint->target.unknown0;
-	s_actor_7f_view *target = (s_actor_7f_view *)datum_get_inlined(g_4f55f0, target_index);
+	s_actor_7f_view *target = (s_actor_7f_view *)datum_get_inlined(g_actors, target_index);
 
 	if (target)
 	{

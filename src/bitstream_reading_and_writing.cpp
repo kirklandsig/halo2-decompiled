@@ -96,10 +96,10 @@ PRIVATE __forceinline void vector_basis_cross(vector3f const *v, vector3f const 
 // @retail 0x194870
 real vector3f_build_perpendicular_axes(vector3f const *v, vector3f *a, vector3f *b)
 {
-	if ((real)fabs(g_4687a8->i * v->i + g_4687a8->j * v->j + g_4687a8->k * v->k) < (real)fabs(g_4687ac->i * v->i + g_4687ac->j * v->j + g_4687ac->k * v->k))
-		vector_basis_cross(v, g_4687a8, a);
+	if ((real)fabs(g_real_math_forward3d->i * v->i + g_real_math_forward3d->j * v->j + g_real_math_forward3d->k * v->k) < (real)fabs(g_real_math_left3d->i * v->i + g_real_math_left3d->j * v->j + g_real_math_left3d->k * v->k))
+		vector_basis_cross(v, g_real_math_forward3d, a);
 	else
-		vector_basis_cross(g_4687ac, v, a);
+		vector_basis_cross(g_real_math_left3d, v, a);
 	vector3f_normalize_get_length(a);
 	vector_basis_cross(v, a, b);
 	return vector3f_normalize_get_length(b);
@@ -195,7 +195,7 @@ real bitstream_read_logarithmic_real(s_bitstream *stream, real lo, real hi, long
 void bitstream_read_forward_and_up(s_bitstream *stream, vector3f *up, vector3f *forward)
 {
 	if (bitstream_read_flag(stream))
-		*forward = *g_4687b0;
+		*forward = *g_real_math_up3d;
 	else
 		direction_unpack_unit_vector(bitstream_read_number(stream, k_direction_bits), forward);
 	long value = (long)bitstream_read_number(stream, 8);

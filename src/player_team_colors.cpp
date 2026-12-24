@@ -9,7 +9,7 @@
 color3f player_color_from_index(long index);
 
 /* the default team colour */
-color3f const *g_468734 = (color3f const *)&g_440a70.red;
+color3f const *g_color_rgb_pink = (color3f const *)&g_color_opaque_pink.red;
 
 struct s_team_colors
 {
@@ -30,12 +30,12 @@ struct s_multiplayer_globals
 color3f team_get_color(short team)
 {
 	short team_index = (short)team;
-	long tag_index = g_4e034c->index;
-	color3f result = *g_468734;
+	long tag_index = g_globals_tag->index;
+	color3f result = *g_color_rgb_pink;
 
 	if (tag_index != NONE)
 	{
-		s_team_colors *universal = ((s_multiplayer_globals *)g_4e3b44[tag_index & 0xffff].bytes)->universal;
+		s_team_colors *universal = ((s_multiplayer_globals *)g_tag_instances[tag_index & 0xffff].bytes)->universal;
 
 		if (team_index >= 0 && team_index < universal->team_color_count)
 		{
@@ -57,8 +57,8 @@ void player_get_appearance_colors(short team_index, bool use_default, s_player_a
 
 	if (use_default)
 	{
-		colors[0] = *(color3f const *)g_468710;
-		colors[1] = *(color3f const *)g_468710;
+		colors[0] = *(color3f const *)g_color_rgb_white;
+		colors[1] = *(color3f const *)g_color_rgb_white;
 	}
 	else
 	{
@@ -81,17 +81,17 @@ bool player_name_choose_random(word *name, long capacity)
 {
 	bool result = false;
 	word text[256];
-	if (g_4e034c && g_4e034c->index != NONE)
+	if (g_globals_tag && g_globals_tag->index != NONE)
 	{
 		s_multiplayer_globals *settings =
-			(s_multiplayer_globals *)g_4e3b44[g_4e034c->index & 0xffff].bytes;
+			(s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & 0xffff].bytes;
 		if (settings->universal_count > 0)
 		{
 			s_team_colors *universal = settings->universal;
 			if (*(long *)(universal->unknown00 + 4) != NONE)
 			{
-				g_4e7408->seed = 1664525 * g_4e7408->seed + 1013904223;
-				short index = (short)(((g_4e7408->seed >> 16) * 100) >> 16);
+				g_random_seeds->seed = 1664525 * g_random_seeds->seed + 1013904223;
+				short index = (short)(((g_random_seeds->seed >> 16) * 100) >> 16);
 				text[0] = 0;
 				localized_text_copy(*(long *)(universal->unknown00 + 4), string_get_text_handle(index), text);
 				wcsncpy((wchar_t *)name, (const wchar_t *)text, capacity - 1);

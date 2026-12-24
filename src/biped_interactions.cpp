@@ -12,7 +12,7 @@
 #include "unit_weapon_views.h"
 #include "real_math_types.h"
 
-/* an object header of g_4e0300 (12 bytes) */
+/* an object header of g_object_headers (12 bytes) */
 struct s_biped_interaction_header
 {
 	short salt;
@@ -35,10 +35,10 @@ struct s_biped_interaction_object
 	long actor_index;
 };
 
-#define E5300_OBJECT_HEADER_GET(index) (&((s_biped_interaction_header *)g_4e0300->data)[(index) & 0xffff])
+#define E5300_OBJECT_HEADER_GET(index) (&((s_biped_interaction_header *)g_object_headers->data)[(index) & 0xffff])
 #define E5300_OBJECT_GET(index) ((s_biped_interaction_object *)E5300_OBJECT_HEADER_GET(index)->object)
 
-extern vector3f *g_4687bc;
+extern vector3f *g_real_math_down3d;
 
 point3f *object_get_world_position(long object_index, point3f *result);
 long havok_component_last_mapped_body(s_havok_component *component, long node_index);
@@ -63,12 +63,12 @@ void biped_apply_vehicle_seat_impulse(long arg_159e6d_4, long entering)
 
 		if ((1 << vehicle_header->type) & 2)
 		{
-			byte *local_0d520e = g_4e3b44[biped->definition_index & 0xffff].bytes;
+			byte *local_0d520e = g_tag_instances[biped->definition_index & 0xffff].bytes;
 			s_biped_interaction_object *vehicle = (s_biped_interaction_object *)vehicle_header->object;
 
 			if (vehicle->parent_index != NONE)
 			{
-				byte *local_a2a045_2 = g_4e3b44[vehicle->definition_index & 0xffff].bytes;
+				byte *local_a2a045_2 = g_tag_instances[vehicle->definition_index & 0xffff].bytes;
 				point3f position;
 				real factor;
 
@@ -93,12 +93,12 @@ void biped_apply_vehicle_seat_impulse(long arg_159e6d_4, long entering)
 					{
 						real mass = havok_component_rigid_body_mass_get(rigid_body_index, component);
 						real weight = *(real *)(local_0d520e + 0x274) / mass;
-						real scale = weight * g_510c54->rate * g_51e9c4->unknown0 * factor;
+						real scale = weight * g_game_time_globals->rate * g_physics_globals->unknown0 * factor;
 						vector3f velocity;
 
-						velocity.i = g_4687bc->i * scale;
-						velocity.j = g_4687bc->j * scale;
-						velocity.k = g_4687bc->k * scale;
+						velocity.i = g_real_math_down3d->i * scale;
+						velocity.j = g_real_math_down3d->j * scale;
+						velocity.k = g_real_math_down3d->k * scale;
 						havok_component_rigid_body_point_impulse_apply(rigid_body_index, component, &position,
 							&velocity);
 					}
@@ -156,7 +156,7 @@ bool __stdcall player_can_trade_weapons(long player_index, long unit_index)
 
 	if (e5470_object_get(unit_index)->actor_index != NONE)
 	{
-		s_weapon_trade_player *player = (s_weapon_trade_player *)g_4e8c24->data + (player_index & 0xffff);
+		s_weapon_trade_player *player = (s_weapon_trade_player *)g_player_records->data + (player_index & 0xffff);
 		long unit_weapon_index;
 		long player_weapon_index;
 

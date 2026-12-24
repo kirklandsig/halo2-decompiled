@@ -5,7 +5,7 @@ This recovery covers the user-approved bounded group `0x26f150`–`0x27058f`:
 addresses, shared settings and marker records, and internal call graph support
 this grouping; an original source-file boundary is not asserted.
 
-The first helpers read type-indexed movement settings at `g_4e034c +0xc8/+0xcc`.
+The first helpers read type-indexed movement settings at `g_globals_tag +0xc8/+0xcc`.
 Three collectors request marker IDs through `0xb8d30` into 0x70-byte records.
 The selection routines compare orientation and distance, and `0x270130` projects
 an actor position onto a marker segment. The final routines transform transition

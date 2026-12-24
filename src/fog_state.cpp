@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* FOG_STATE.CPP: the fog state blended each tick (lane L's 0x12e5e0
+/* FOG_STATE.CPP: the fog state blended each tick (0x12e5e0
    updates it through these) */
 
 #include "base_definitions.h"
@@ -9,7 +9,7 @@
 
 /* shader_external_vector.cpp: a global colour pointer (its colour at +4) */
 struct s_default_color_view;
-extern s_default_color_view *g_4686d4;
+extern s_default_color_view *g_color_argb_black;
 
 struct s_fog_layer
 {
@@ -75,7 +75,7 @@ void fog_state_validate_sheets(s_fog_state *fog)
 
 	if (fog->value8c == 0.0f)
 	{
-		color3f const *black = (color3f const *)((byte const *)g_4686d4 + 4);
+		color3f const *black = (color3f const *)((byte const *)g_color_argb_black + 4);
 
 		fog->color70 = *black;
 		fog->color7c = *black;
@@ -154,7 +154,7 @@ long fog_state_choose_mode(s_fog_state *fog)
 
 static __forceinline color3f const *fog_black(void)
 {
-	return (color3f const *)((byte const *)g_4686d4 + 4);
+	return (color3f const *)((byte const *)g_color_argb_black + 4);
 }
 
 /* pins a layer's colour, keeps its height above its distance and clears a
@@ -347,7 +347,7 @@ void fog_state_blend_by_plane_depth(point3f const *point, long cluster_index, s_
 		}
 		if (fog->tag_index != NONE)
 		{
-			s_fog_blend_tag *tag = (s_fog_blend_tag *)g_4e3b44[fog->tag_index & 0xffff].bytes;
+			s_fog_blend_tag *tag = (s_fog_blend_tag *)g_tag_instances[fog->tag_index & 0xffff].bytes;
 			if (tag->count > 0)
 			{
 				s_fog_blend_definition *definition = tag->definitions;

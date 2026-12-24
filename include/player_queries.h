@@ -1,4 +1,4 @@
-/* PLAYER_QUERIES.H: the players (g_4e8c24, 0x21c bytes each) and the unit,
+/* PLAYER_QUERIES.H: the players (g_player_records, 0x21c bytes each) and the unit,
    item and tag data player_queries.cpp reads through them. Only the fields
    it touches are named. */
 
@@ -33,7 +33,7 @@ struct s_player_iterator
 	long index;
 };
 
-/* an element of the object headers (g_4e0300) */
+/* an element of the object headers (g_object_headers) */
 struct s_player_object_header
 {
 	byte unknown00[8];

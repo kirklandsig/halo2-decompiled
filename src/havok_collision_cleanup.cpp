@@ -7,7 +7,7 @@
 // @retail 0x1c2480
 void __cdecl havok_child_transform_free(void *arg_0)
 {
-	g_480118->allocate((long)arg_0, 0x50, 0x22);
+	g_havok_memory_allocator->allocate((long)arg_0, 0x50, 0x22);
 }
 
 struct s_havok_allocation_header
@@ -20,14 +20,14 @@ struct s_havok_allocation_header
 // @retail 0x1c24d0
 void __cdecl havok_axis_sweep_free(void *arg_0)
 {
-	g_480118->allocate((long)arg_0, ((s_havok_allocation_header *)arg_0)->field_4, 0x1c);
+	g_havok_memory_allocator->allocate((long)arg_0, ((s_havok_allocation_header *)arg_0)->field_4, 0x1c);
 }
 
 // Returns a collision shape block to the allocator using its stored size.
 // @retail 0x1c2560
 void __cdecl havok_shape_block_free(void *arg_0)
 {
-	g_480118->allocate((long)arg_0, ((s_havok_allocation_header *)arg_0)->field_4, 0x22);
+	g_havok_memory_allocator->allocate((long)arg_0, ((s_havok_allocation_header *)arg_0)->field_4, 0x22);
 }
 
 class c_havok_collection_filter
@@ -75,24 +75,24 @@ void havok_mask_filter_destroy(c_havok_collision_filter_base *arg_0)
 #include "havok_reference.h"
 
 struct s_havok_body_observer_list;
-extern s_havok_body_observer_list *g_47f048;
+extern s_havok_body_observer_list *g_havok_bsp_rigid_body;
 /* the bsp shape 0x1c2910 makes */
-c_havok_reference_counted *g_4f55b0;
+c_havok_reference_counted *g_havok_bsp_surface_shape;
 
-/* drops the references to the bsp shape 0x1c2910 makes and to g_47f048 and
+/* drops the references to the bsp shape 0x1c2910 makes and to g_havok_bsp_rigid_body and
    clears both; retail builds it without link-time code generation (with
    it, the second release folds its count address into the object) */
 // @retail 0x1c2890
 void havok_bsp_release_references(void)
 {
-	c_havok_reference_counted *shape = g_4f55b0;
+	c_havok_reference_counted *shape = g_havok_bsp_surface_shape;
 	if (shape)
 	{
 		havok_reference_remove(shape);
-		g_4f55b0 = NULL;
+		g_havok_bsp_surface_shape = NULL;
 	}
-	havok_reference_remove((c_havok_reference_counted *)g_47f048);
-	g_47f048 = NULL;
+	havok_reference_remove((c_havok_reference_counted *)g_havok_bsp_rigid_body);
+	g_havok_bsp_rigid_body = NULL;
 }
 
 #include "child_transform.h"

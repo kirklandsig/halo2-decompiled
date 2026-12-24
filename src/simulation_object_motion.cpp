@@ -47,7 +47,7 @@ public:
 
 #include "counted_reference_objects.h"
 
-extern real g_47f05c;
+extern real g_havok_contact_margin;
 
 
 
@@ -127,10 +127,10 @@ void simulation_object_move_at_once(long object_index, point3f const *position, 
     vector3f const *up, vector3f const *linear, vector3f const *angular)
 {
     bool update = true;
-    byte *object = *(byte **)(g_4e0300->data + (object_index & 0xffff) * 12 + 8);
+    byte *object = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
     if (position)
     {
-        bool type_zero = g_4e0300->data[(object_index & 0xffff) * 12 + 3] == 0;
+        bool type_zero = g_object_headers->data[(object_index & 0xffff) * 12 + 3] == 0;
         vector3f delta;
         vector3d_from_points3d((point3f *)(object + 0x64), position, &delta);
         bool moved = (real)(delta.j * delta.j) + (real)(delta.k * delta.k) +
@@ -144,12 +144,12 @@ void simulation_object_move_at_once(long object_index, point3f const *position, 
     {
         if (position)
         {
-            byte *current = *(byte **)(g_4e0300->data + (object_index & 0xffff) * 12 + 8);
+            byte *current = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
             simulation_object_smooth_from_position(object_index, (vector3f *)(current + 0x64));
         }
         if (forward && up)
         {
-            byte *current = *(byte **)(g_4e0300->data + (object_index & 0xffff) * 12 + 8);
+            byte *current = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
             simulation_object_smooth_from_orientation(object_index, (vector3f *)(current + 0x70), (vector3f *)(current + 0x7c));
         }
     }

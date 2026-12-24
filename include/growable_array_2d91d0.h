@@ -28,6 +28,7 @@ void __cdecl havok_array_double_capacity(void *array, long element_size);
 	long capacity_and_flags; \
 	ELEMENTS_2D91D0_OPERATIONS(type)
 
+// Grow the buffer on demand and append or remove elements of this type.
 #define ELEMENTS_2D91D0_OPERATIONS(type) \
 	/* the slot after the last element, the array grown first when full */ \
 	__forceinline type &next_slot() \

@@ -3,20 +3,20 @@
 // object in .data.
 #include "eight_values_2d96c0.h"
 
-extern c_havok_type_descriptor g_4802d0;
+extern c_havok_type_descriptor g_havok_rounded_shape_parent_type;
 
 struct s_havok_rounded_shape_type
 {
     c_havok_type_descriptor fields;
 };
 
-s_havok_rounded_shape_type g_4802a8 = {
-    c_havok_type_descriptor(0, (long)&g_4802d0, 0, 8, 0, 0, 0, 0) // verified at 0x378c20
+s_havok_rounded_shape_type g_havok_rounded_shape_type = {
+    c_havok_type_descriptor(0, (long)&g_havok_rounded_shape_parent_type, 0, 8, 0, 0, 0, 0) // verified at 0x378c20
 };
 // its parent, which only other descriptors name; verified at 0x378c50
 struct s_havok_shape_base_type;
-extern s_havok_shape_base_type g_4802f8;
-c_havok_type_descriptor g_4802d0(0, (long)&g_4802f8, 0, 4, 0, 0, 0, 0);
+extern s_havok_shape_base_type g_havok_shape_base_type;
+c_havok_type_descriptor g_havok_rounded_shape_parent_type(0, (long)&g_havok_shape_base_type, 0, 4, 0, 0, 0, 0);
 
 struct c_havok_shape_descriptor_provider
 {
@@ -27,5 +27,5 @@ struct c_havok_shape_descriptor_provider
 // @retail 0x2df1c0
 s_havok_rounded_shape_type *c_havok_shape_descriptor_provider::havok_radius_shape_get_type()
 {
-    return &g_4802a8;
+    return &g_havok_rounded_shape_type;
 }

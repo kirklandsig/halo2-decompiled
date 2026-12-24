@@ -20,19 +20,19 @@ bool __stdcall fog_sheets_depth_begin(void *context);
 bool __stdcall fog_sheets_depth_vertex(long mode, real const *bounds, real const *t, real *out, long unused);
 bool __stdcall fog_sheets_composite_begin(void *context);
 bool __stdcall fog_sheets_composite_vertex(long mode, real const *bounds, real const *t, real *out, long unused);
-extern byte g_5093fd, g_5093fe;
+extern byte g_fog_sheets_blend_requested, g_fog_sheets_draw_to_screen;
 #if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
-extern dword g_4b8344;
+extern dword g_render_state_depth_clip_control;
 #endif
 
 // Draws the drifting fog sheets: blends them and cuts them by depth, or puts the saved ones on the screen.
 // @retail 0x25dc0
 void fog_sheets_draw(bool first, bool second)
 {
-    if (g_4857b8 != NONE && g_4857b8 != 0 && g_4857d8 > 0.0f)
+    if (g_frame_storage.tag_index != NONE && g_frame_storage.tag_index != 0 && g_frame_storage.field_1d8 > 0.0f)
     {
-        g_5093fd = first;
-        g_5093fe = second;
+        g_fog_sheets_blend_requested = first;
+        g_fog_sheets_draw_to_screen = second;
         if (first)
         {
             screen_quad_draw((t_34770_begin)fog_sheets_blend_begin, NULL, fog_sheets_blend_vertex, NULL, 0);
@@ -41,6 +41,6 @@ void fog_sheets_draw(bool first, bool second)
         else if (second)
             screen_quad_draw((t_34770_begin)fog_sheets_composite_begin, NULL, fog_sheets_composite_vertex, NULL, 0);
     }
-    g_4b8344 = 0;
+    g_render_state_depth_clip_control = 0;
     D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 0);
 }

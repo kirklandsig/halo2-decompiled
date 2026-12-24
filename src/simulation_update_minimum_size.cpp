@@ -98,12 +98,12 @@ long object_get_damage_info(long object_index)
 
 	if (object_index != NONE)
 	{
-		s_object_definition_index_view *object = ((s_object_pointer_header_view *)g_4e0300->data)[object_index & 0xffff].object;
-		s_object_definition_model_reference *definition = (s_object_definition_model_reference *)g_4e3b44[object->tag_index & 0xffff].bytes;
+		s_object_definition_index_view *object = ((s_object_pointer_header_view *)g_object_headers->data)[object_index & 0xffff].object;
+		s_object_definition_model_reference *definition = (s_object_definition_model_reference *)g_tag_instances[object->tag_index & 0xffff].bytes;
 
 		if (definition->model_index != NONE)
 		{
-			s_model_damage_info_block_view *tag = (s_model_damage_info_block_view *)g_4e3b44[definition->model_index & 0xffff].bytes;
+			s_model_damage_info_block_view *tag = (s_model_damage_info_block_view *)g_tag_instances[definition->model_index & 0xffff].bytes;
 			if (tag->count > 0)
 				result = tag->first;
 		}

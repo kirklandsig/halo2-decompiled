@@ -135,8 +135,8 @@ PRIVATE __forceinline bool clip_points_equal_23a6f0(point2f const *from, point2f
 }
 
 /* two pi, set up at run time */
-extern real const g_43f17c;
-real g_55e470 = g_43f17c;
+extern real const g_real_math_two_pi;
+real g_55e470 = g_real_math_two_pi;
 
 long polygon2d_build_convex_hull(long count, point2f const *points, point2f *hull);
 short polygon2d_get_convex_hull_indices(short count, point2f const *points, short *indices);

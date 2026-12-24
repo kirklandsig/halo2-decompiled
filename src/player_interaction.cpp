@@ -14,7 +14,7 @@
 #include "player_queries.h"
 #include "online_presence_clear.h"
 
-/* the players (g_4e8c24, 0x21c bytes each) */
+/* the players (g_player_records, 0x21c bytes each) */
 struct s_tail_player
 {
 	short salt;
@@ -36,7 +36,7 @@ struct s_tail_player
 	byte unknown178[0x21c - 0x178];
 };
 
-/* the object header data (g_4e0300, 12 bytes each) */
+/* the object header data (g_object_headers, 12 bytes each) */
 struct s_tail_object_header
 {
 	short salt;
@@ -62,7 +62,7 @@ struct s_target_candidate
 	long object_index;
 };
 
-/* g_4e8c20 seen as the players' census */
+/* g_local_player_assignments seen as the players' census */
 struct s_player_census
 {
 	byte unknown00[4];
@@ -70,7 +70,7 @@ struct s_player_census
 	bool any_available;
 };
 
-/* the view entries of g_4ed284 (0x94 bytes from +0x14) */
+/* the view entries of g_player_control_globals (0x94 bytes from +0x14) */
 struct s_view_entry
 {
 	byte unknown00[0x28];
@@ -100,7 +100,7 @@ point3f *object_get_world_position(long object_index, point3f *result);
 
 static inline s_tail_player *tail_player_get(long player_index)
 {
-	return (s_tail_player *)g_4e8c24->data + (player_index & 0xffff);
+	return (s_tail_player *)g_player_records->data + (player_index & 0xffff);
 }
 
 static inline s_tail_object *tail_object_get(s_record_pool *pool, long object_index)
@@ -141,8 +141,8 @@ void player_interaction_consider_biped(long object_index, long player_index, s_t
 	long const *player_reference = &player_index;
 	s_target_candidate *const *best_reference = &best;
 	s_tail_player *player = tail_player_get(*player_reference);
-	s_interaction_biped_view *object = (s_interaction_biped_view *)tail_object_get(g_4e0300, object_index);
-	byte type = ((s_tail_object_header *)g_4e0300->data)[player->unit_index & 0xffff].type;
+	s_interaction_biped_view *object = (s_interaction_biped_view *)tail_object_get(g_object_headers, object_index);
+	byte type = ((s_tail_object_header *)g_object_headers->data)[player->unit_index & 0xffff].type;
 	if (((1 << type) & 1) && !TEST_FIELD_BIT(object->unknown10a_2))
 	{
 		if (game_is_team_hostile((short)*((char *)player + 0xc0), object->team))
@@ -172,7 +172,7 @@ void __stdcall object_request_deletion(long object_index);
 /* game ticks in the given number of seconds, rounded */
 static inline long game_seconds_to_ticks_round(real seconds)
 {
-	return real_to_long(g_510c54->field_2_3 * seconds);
+	return real_to_long(g_game_time_globals->field_2_3 * seconds);
 }
 
 // Applies equipment that acts at once: shield, health or a timed effect; then reports and deletes it.
@@ -180,9 +180,9 @@ static inline long game_seconds_to_ticks_round(real seconds)
 void player_activate_powerup(long player_index, long object_index)
 {
 	s_tail_player *player = tail_player_get(player_index);
-	s_tail_object_header *header = (s_tail_object_header *)g_4e0300->data + (object_index & 0xffff);
-	byte *object = (byte *)tail_object_get(g_4e0300, object_index);
-	byte *definition = g_4e3b44[*(long *)object & 0xffff].bytes;
+	s_tail_object_header *header = (s_tail_object_header *)g_object_headers->data + (object_index & 0xffff);
+	byte *object = (byte *)tail_object_get(g_object_headers, object_index);
+	byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
 	long ticks = game_seconds_to_ticks_round(*(real *)(definition + 0x130));
 	bool unavailable = false;
 	if (header->flags & 0x10)
@@ -219,7 +219,7 @@ void player_activate_powerup(long player_index, long object_index)
 		}
 		if (proceed)
 		{
-			long definition_index = *(long *)tail_object_get(g_4e0300, object_index);
+			long definition_index = *(long *)tail_object_get(g_object_headers, object_index);
 			hud_message_show_item_pickup(definition_index, player->local_index);
 			simulation_event_send_pickup_powerup(player->unit_index, definition_index);
 			if (player->local_index != NONE) equipment_play_object_pickup_sound(object_index);
@@ -269,7 +269,7 @@ static __forceinline bool player_candidate_has_type(s_target_candidate *candidat
 
 	if (object_try_get_bounded(object_index, NONE))
 	{
-		s_tail_object_header *header = (s_tail_object_header *)g_4e0300->data + (object_index & 0xffff);
+		s_tail_object_header *header = (s_tail_object_header *)g_object_headers->data + (object_index & 0xffff);
 
 		result = (type_mask & (1 << header->type)) != 0;
 	}
@@ -298,20 +298,20 @@ void player_reset_weapon_selection(long player_index)
 	short local_index = player->local_index;
 
 	if (local_index != NONE)
-		local_player_view_clear((s_view_globals *)g_4ed284, local_index);
+		local_player_view_clear((s_view_globals *)g_player_control_globals, local_index);
 }
 
 // Records whether all players are dead and whether any is; one that has not spawned yet is not dead.
 // @retail 0x152340
 void players_update_dead_flags(void)
 {
-	s_player_census *census = (s_player_census *)g_4e8c20;
+	s_player_census *census = (s_player_census *)g_local_player_assignments;
 	s_record_pool_iterator iterator;
 	s_tail_player *player;
 
 	census->all_without_units = true;
 	census->any_available = false;
-	iterator.data = g_4e8c24;
+	iterator.data = g_player_records;
 	iterator.index = NONE;
 	while ((player = (s_tail_player *)data_iterator_next_inlined(&iterator)) != 0)
 	{
@@ -377,11 +377,11 @@ s_tail_traits *player_get_saved_loadout(long player_index)
 	s_tail_player_identifier *player = (s_tail_player_identifier *)tail_player_get(player_index);
 	bool alternate = false;
 
-	if (((s_tail_scenario *)g_4e0350)->entry_count > 0 && ((s_tail_scenario *)g_4e0350)->entries[0].value2c == 1)
+	if (((s_tail_scenario *)g_scenario)->entry_count > 0 && ((s_tail_scenario *)g_scenario)->entries[0].value2c == 1)
 		alternate = true;
 	long i = 0;
 	byte const *identifier = player->identifier;
-	s_tail_options_player *entry = ((s_tail_options *)g_4e6948)->players;
+	s_tail_options_player *entry = ((s_tail_options *)g_current_game_options)->players;
 	s_tail_traits *result = 0;
 	while (i < 16)
 	{
@@ -448,8 +448,8 @@ struct s_tail_unit_state
 // @retail 0x152580
 void weapon_save_loadout_state(long unit_index, s_tail_unit_state *state)
 {
-	s_tail_unit *unit = (s_tail_unit *)((s_tail_object_header *)g_4e0300->data)[unit_index & 0xffff].object;
-	s_tail_unit_definition *definition = (s_tail_unit_definition *)g_4e3b44[unit->definition_index & 0xffff].bytes;
+	s_tail_unit *unit = (s_tail_unit *)((s_tail_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
+	s_tail_unit_definition *definition = (s_tail_unit_definition *)g_tag_instances[unit->definition_index & 0xffff].bytes;
 	long value = 0;
 
 	if (definition->seat_count > 0)
@@ -458,7 +458,7 @@ void weapon_save_loadout_state(long unit_index, s_tail_unit_state *state)
 
 		if (seat->tag90 != NONE)
 		{
-			value = ((s_tail_seat_definition *)g_4e3b44[seat->tag90 & 0xffff].bytes)->value128;
+			value = ((s_tail_seat_definition *)g_tag_instances[seat->tag90 & 0xffff].bytes)->value128;
 		}
 		else if (seat->tag98 != NONE)
 		{
@@ -504,25 +504,25 @@ void vector3f_get_level_forward_and_left(vector3f const *forward, vector3f const
 	{
 		axes->forward = *fallback;
 		axes->forward.k = 0.0f;
-		if (vector3f_normalize_get_length(&axes->forward) == g_45dbd8)
+		if (vector3f_normalize_get_length(&axes->forward) == g_math_real_zero)
 		{
-			axes->forward = *g_4687a8;
+			axes->forward = *g_real_math_forward3d;
 		}
 	}
 	horizontal_left_set(axes->forward.i, axes->forward.j, &axes->left);
 }
 
 /* an object is being deleted: the players forget it (one of the object
-   deletion callbacks, g_468664) */
+   deletion callbacks, g_object_deletion_callback_table) */
 // @retail 0x152cf0
 void __stdcall players_on_object_deleted(long object_index)
 {
-	if ((1 << tail_object_get(g_4e0300, object_index)->type) & 3)
+	if ((1 << tail_object_get(g_object_headers, object_index)->type) & 3)
 	{
 		s_record_pool_iterator iterator;
 		s_tail_player *player;
 
-		iterator.data = g_4e8c24;
+		iterator.data = g_player_records;
 		iterator.index = NONE;
 		while ((player = (s_tail_player *)data_iterator_next_inlined(&iterator)) != 0)
 		{
@@ -561,7 +561,7 @@ bool player_can_auto_pick_up_weapon(long player_index)
 		return true;
 	else
 	{
-		if (g_4e6948->state != 2)
+		if (g_current_game_options->state != 2)
 		{
 			long unit_index = player->unit_index;
 			if (unit_find_unused_weapon(unit_index) == NONE && !unit_is_dual_wielding(unit_index))
@@ -598,7 +598,7 @@ void unit_apply_control_state(long object_index, void *control);
 void unit_apply_idle_control(long unit_index)
 {
 	s_player_motion_control control;
-	s_player_motion_unit *unit = (s_player_motion_unit *)tail_object_get(g_4e0300, unit_index);
+	s_player_motion_unit *unit = (s_player_motion_unit *)tail_object_get(g_object_headers, unit_index);
 	unit_control_state_set_defaults((s_unit_control_input *)&control);
 	control.vector28 = unit->vector150;
 	control.vector34 = unit->vector15c;
@@ -626,8 +626,8 @@ void player_interaction_consider_control(long object_index, long player_index, s
 	long const *player_reference = &player_index;
 	s_target_candidate *const *best_reference = &best;
 	s_tail_player *player = tail_player_get(*player_reference);
-	s_player_target_object *unit = (s_player_target_object *)tail_object_get(g_4e0300, player->unit_index);
-	s_player_target_object *object = (s_player_target_object *)tail_object_get(g_4e0300, object_index);
+	s_player_target_object *unit = (s_player_target_object *)tail_object_get(g_object_headers, player->unit_index);
+	s_player_target_object *object = (s_player_target_object *)tail_object_get(g_object_headers, object_index);
 	point3f eye;
 	unit_get_eye_position(player->unit_index, &eye);
 	if (segment_intersects_sphere(&eye, &unit->direction, &object->position, object->radius) &&
@@ -674,9 +674,9 @@ void player_interaction_consider_weapon(long object_index, long player_index, s_
 	long const *player_reference = &player_index;
 	s_target_candidate *const *best_reference = &best;
 	s_tail_player *player = tail_player_get(*player_reference);
-	s_player_target_object *unit = (s_player_target_object *)tail_object_get(g_4e0300, player->unit_index);
-	s_player_pickup_object *object = (s_player_pickup_object *)tail_object_get(g_4e0300, object_index);
-	s_player_pickup_definition *definition = (s_player_pickup_definition *)g_4e3b44[object->definition_index & 0xffff].bytes;
+	s_player_target_object *unit = (s_player_target_object *)tail_object_get(g_object_headers, player->unit_index);
+	s_player_pickup_object *object = (s_player_pickup_object *)tail_object_get(g_object_headers, object_index);
+	s_player_pickup_definition *definition = (s_player_pickup_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 	bool special = definition->type != 0;
 	real radius = unit->radius + (special ? 0.1f : 0.0f) + 0.3f;
 	if (!(object->flags & 1) && object->field_14c != player->unit_index)
@@ -732,7 +732,7 @@ struct s_player_census_counts
 	long local_machine_index;
 };
 
-extern byte g_4cf77b;
+extern byte g_simulation_loading_game_state;
 
 class c_simulation_world_state;
 void simulation_world_remove_player(c_simulation_world_state *world, long player_index);
@@ -750,12 +750,12 @@ void player_leave_game(long player_index)
 	long unit_index = player->unit_index;
 	if (unit_index != NONE)
 	{
-		s_player_removed_unit *unit = (s_player_removed_unit *)tail_object_get(g_4e0300, unit_index);
+		s_player_removed_unit *unit = (s_player_removed_unit *)tail_object_get(g_object_headers, unit_index);
 		word *flags = &unit->flags;
 		*flags |= 0x400;
 		object_wake_with_parents(unit_index);
 	}
-	if (g_4e6948->mode == 4)
+	if (g_current_game_options->mode == 4)
 	{
 		struct
 		{
@@ -776,8 +776,8 @@ void player_leave_game(long player_index)
 	player_set_unit(*player_reference, NONE);
 	player->previous_unit_index = NONE;
 	/* read through its address: retail loads the flag after the previous_unit_index store */
-	if (*(byte const *)&g_4cf770 && !g_4cf77b)
-		simulation_world_remove_player((c_simulation_world_state *)g_4cf77c, *player_reference);
+	if (*(byte const *)&g_simulation_initialized && !g_simulation_loading_game_state)
+		simulation_world_remove_player((c_simulation_world_state *)g_simulation_shared_game, *player_reference);
 	player->machine_index = NONE;
 	memset(player->machine_address, 0, sizeof(player->machine_address));
 	player->machine_user = NONE;
@@ -787,7 +787,7 @@ void player_leave_game(long player_index)
 	{
 		player_control_set_unit(local_player->local_index, NONE);
 		first_person_user_set_unit(NONE, local_player->local_index, NONE);
-		s_player_census_counts *globals = (s_player_census_counts *)g_4e8c20;
+		s_player_census_counts *globals = (s_player_census_counts *)g_local_player_assignments;
 		globals->users[local_player->local_index] = NONE;
 		globals->user_count--;
 		local_player->local_index = NONE;
@@ -795,15 +795,15 @@ void player_leave_game(long player_index)
 	s_tail_player *controller_player = tail_player_get(*player_reference);
 	if (controller_player->controller_index != NONE)
 	{
-		s_player_census_counts *globals = (s_player_census_counts *)g_4e8c20;
+		s_player_census_counts *globals = (s_player_census_counts *)g_local_player_assignments;
 		globals->controllers[controller_player->controller_index] = NONE;
 		globals->controller_count--;
 		controller_player->controller_index = NONE;
 	}
 	player->flags |= 2;
-	player->leave_time = g_510c54->game_time;
+	player->leave_time = g_game_time_globals->game_time;
 	player->flags &= ~1;
-	((s_player_census_counts *)g_4e8c20)->count--;
+	((s_player_census_counts *)g_local_player_assignments)->count--;
 	game_engine_on_player_left(*player_reference);
 }
 
@@ -841,7 +841,7 @@ static __forceinline void player_object_target_candidate_evaluate(long object_in
 	long const *player_reference = &player_index;
 	s_target_candidate *const *best_reference = &best;
 	s_tail_player *player = tail_player_get(*player_reference);
-	s_player_target_unit *object = (s_player_target_unit *)tail_object_get(g_4e0300, object_index);
+	s_player_target_unit *object = (s_player_target_unit *)tail_object_get(g_object_headers, object_index);
 	if (!TEST_FIELD_BIT(object->flag2))
 	{
 		if (!vehicle_is_overturned(object_index))
@@ -870,7 +870,7 @@ static __forceinline void player_object_target_candidate_evaluate(long object_in
 		}
 		else if (player->unit_index != NONE)
 		{
-			s_player_target_unit *unit = (s_player_target_unit *)tail_object_get(g_4e0300, player->unit_index);
+			s_player_target_unit *unit = (s_player_target_unit *)tail_object_get(g_object_headers, player->unit_index);
 			if (!TEST_FIELD_BIT(object->flag348_6) && object->parent_index == NONE)
 			{
 				vector3f delta;
@@ -931,12 +931,12 @@ void players_save_loadouts(s_tail_transfer_options *options)
 {
 	bool alternate = false;
 	for (long i = 0; i < 16; i++)
-		memcpy(options->players[i].traits, ((s_tail_options *)g_4e6948)->players[i].traits, sizeof(options->players[i].traits));
-	s_tail_scenario *scenario = (s_tail_scenario *)g_4e0350;
+		memcpy(options->players[i].traits, ((s_tail_options *)g_current_game_options)->players[i].traits, sizeof(options->players[i].traits));
+	s_tail_scenario *scenario = (s_tail_scenario *)g_scenario;
 	if (scenario->entry_count > 0 && scenario->entries[0].value2c == 1)
 		alternate = true;
 	s_player_iterator iterator;
-	iterator.data = g_4e8c24;
+	iterator.data = g_player_records;
 	iterator.index = NONE;
 	s_tail_player *player;
 	while ((player = (s_tail_player *)data_iterator_next_inlined((s_record_pool_iterator *)&iterator.data)) != 0)
@@ -953,7 +953,7 @@ void players_save_loadouts(s_tail_transfer_options *options)
 			long unit_index = player->unit_index;
 			if (unit_index != NONE)
 			{
-				s_tail_transfer_unit *unit = (s_tail_transfer_unit *)tail_object_get(g_4e0300, unit_index);
+				s_tail_transfer_unit *unit = (s_tail_transfer_unit *)tail_object_get(g_object_headers, unit_index);
 				long primary = NONE;
 				long secondary = NONE;
 				long other = NONE;
@@ -961,7 +961,7 @@ void players_save_loadouts(s_tail_transfer_options *options)
 				{
 					for (long selection = 0; selection < 2; selection++)
 					{
-						long now = g_510c54->game_time;
+						long now = g_game_time_globals->game_time;
 						long chosen = NONE;
 						long shortest = 0x7fffffff;
 						for (long slot = 0; slot < 4; slot++)
@@ -1027,7 +1027,7 @@ struct s_player_weapon_definition
 
 static __forceinline dword player_weapon_flags(s_tag_instance *tags, long weapon_index)
 {
-	s_player_pickup_object *weapon = (s_player_pickup_object *)tail_object_get(g_4e0300, weapon_index);
+	s_player_pickup_object *weapon = (s_player_pickup_object *)tail_object_get(g_object_headers, weapon_index);
 	return ((s_player_weapon_definition *)tags[weapon->definition_index & 0xffff].bytes)->flags;
 }
 
@@ -1039,15 +1039,15 @@ bool weapon_can_dual_wield(long weapon_index);
 void player_restrict_weapon_pickup_options(long player_index, long weapon_index, bool *modes)
 {
 	s_tail_player *player = tail_player_get(player_index);
-	s_player_pickup_unit *unit = (s_player_pickup_unit *)tail_object_get(g_4e0300, player->unit_index);
+	s_player_pickup_unit *unit = (s_player_pickup_unit *)tail_object_get(g_object_headers, player->unit_index);
 	long held[2];
 	long pending[2];
 	long count = 0;
 	for (long hand = 0; hand < 2; hand++)
 	{
-		held[hand] = unit_weapon_in_slot(unit_weapon_view_get(player->unit_index), ((s_player_pickup_unit *)tail_object_get(g_4e0300, player->unit_index))->held_slots[hand]);
-		pending[hand] = unit_weapon_in_slot(unit_weapon_view_get(player->unit_index), ((s_player_pickup_unit *)tail_object_get(g_4e0300, player->unit_index))->pending_slots[hand]);
-		if (held[hand] != NONE && (bool)((player_weapon_flags(g_4e3b44, held[hand]) >> 3) & 1))
+		held[hand] = unit_weapon_in_slot(unit_weapon_view_get(player->unit_index), ((s_player_pickup_unit *)tail_object_get(g_object_headers, player->unit_index))->held_slots[hand]);
+		pending[hand] = unit_weapon_in_slot(unit_weapon_view_get(player->unit_index), ((s_player_pickup_unit *)tail_object_get(g_object_headers, player->unit_index))->pending_slots[hand]);
+		if (held[hand] != NONE && (bool)((player_weapon_flags(g_tag_instances, held[hand]) >> 3) & 1))
 		{
 			modes[hand] = false;
 			modes[hand + 2] = false;
@@ -1064,7 +1064,7 @@ void player_restrict_weapon_pickup_options(long player_index, long weapon_index,
 	for (long slot = 0; slot < 4; slot++)
 	{
 		long held_weapon = unit->weapons[slot];
-		if (held_weapon != NONE && !(bool)((player_weapon_flags(g_4e3b44, held_weapon) >> 4) & 1))
+		if (held_weapon != NONE && !(bool)((player_weapon_flags(g_tag_instances, held_weapon) >> 4) & 1))
 		{
 			if (!weapon_can_dual_wield(weapon_index) || held_weapon != held[1] || held_weapon != pending[1])
 				count++;
@@ -1076,13 +1076,13 @@ void player_restrict_weapon_pickup_options(long player_index, long weapon_index,
 		{
 			if (hand == 1)
 			{
-				if (held[hand] != NONE && !(bool)((player_weapon_flags(g_4e3b44, held[hand]) >> 4) & 1))
+				if (held[hand] != NONE && !(bool)((player_weapon_flags(g_tag_instances, held[hand]) >> 4) & 1))
 					modes[hand] = false;
 			}
-			else if (!(bool)((player_weapon_flags(g_4e3b44, weapon_index) >> 4) & 1))
+			else if (!(bool)((player_weapon_flags(g_tag_instances, weapon_index) >> 4) & 1))
 			{
 				modes[hand] = false;
-				if (held[hand] != NONE && (bool)((player_weapon_flags(g_4e3b44, held[hand]) >> 4) & 1))
+				if (held[hand] != NONE && (bool)((player_weapon_flags(g_tag_instances, held[hand]) >> 4) & 1))
 					modes[hand + 2] = false;
 			}
 		}
@@ -1117,7 +1117,7 @@ bool player_interaction_flip_vehicle(long player_index, s_target_candidate *cand
 	bool result = false;
 	if (candidate->priority == 8 && player_interaction_target_has_type(candidate, 2))
 	{
-		if (g_4e6948->mode == 4)
+		if (g_current_game_options->mode == 4)
 			simulation_event_request_vehicle_flip(player->unit_index, candidate->object_index);
 		else
 		{
@@ -1140,9 +1140,9 @@ bool player_drop_hand_weapon(long player_index, bool primary)
 	if (player->unit_index != NONE)
 	{
 		long hand = !primary;
-		if (unit_weapon_in_slot(unit_weapon_view_get(player->unit_index), ((s_player_pickup_unit *)tail_object_get(g_4e0300, player->unit_index))->held_slots[hand]) != NONE)
+		if (unit_weapon_in_slot(unit_weapon_view_get(player->unit_index), ((s_player_pickup_unit *)tail_object_get(g_object_headers, player->unit_index))->held_slots[hand]) != NONE)
 		{
-			if (g_4e6948->mode == 4)
+			if (g_current_game_options->mode == 4)
 			{
 				simulation_event_request_weapon_drop(player->unit_index, hand);
 				result = true;
@@ -1158,9 +1158,9 @@ bool player_drop_hand_weapon(long player_index, bool primary)
 // @retail 0x150820
 void players_add_visible_clusters(dword *bits, bool local_only)
 {
-    s_match_globals *table = g_4e0348;
+    s_match_globals *table = g_loaded_level_section;
     s_record_pool_iterator iterator;
-    iterator.data = g_4e8c24;
+    iterator.data = g_player_records;
     iterator.index = NONE;
     s_tail_player *player;
     while ((player = (s_tail_player *)data_iterator_next_inlined(&iterator)) != 0)
@@ -1186,11 +1186,11 @@ bool player_put_away_hand_weapon(long player_index, bool primary)
 	if (player->unit_index != NONE)
 	{
 		long hand = !primary;
-		long weapon_index = unit_weapon_in_slot(unit_weapon_view_get(player->unit_index), ((s_player_pickup_unit *)tail_object_get(g_4e0300, player->unit_index))->held_slots[hand]);
+		long weapon_index = unit_weapon_in_slot(unit_weapon_view_get(player->unit_index), ((s_player_pickup_unit *)tail_object_get(g_object_headers, player->unit_index))->held_slots[hand]);
 		bool modes[4];
 		if (weapon_index != NONE && unit_get_weapon_pickup_options(player->unit_index, weapon_index, modes) && modes[hand])
 		{
-			if (g_4e6948->mode == 4)
+			if (g_current_game_options->mode == 4)
 			{
 				simulation_event_request_weapon_put_away(player->unit_index, hand);
 				result = true;
@@ -1214,7 +1214,7 @@ bool player_interaction_pick_up_weapon(long player_index, bool primary, s_target
 	if ((candidate->priority == 1 || candidate->priority == 7) && player_candidate_has_type(candidate, 4))
 	{
 		long weapon_index = candidate->object_index;
-		s_player_pickup_object *weapon = (s_player_pickup_object *)tail_object_get(g_4e0300, weapon_index);
+		s_player_pickup_object *weapon = (s_player_pickup_object *)tail_object_get(g_object_headers, weapon_index);
 		bool modes[4];
 		if (*(long *)((byte *)weapon + 0x154) == NONE && unit_get_weapon_pickup_options(player->unit_index, weapon_index, modes))
 		{
@@ -1264,7 +1264,7 @@ bool player_interaction_use_target(long player_index, s_target_candidate *candid
 	case 3:
 		if (player_interaction_target_has_type(candidate, 0x380))
 		{
-			if (g_4e6948->mode == 4)
+			if (g_current_game_options->mode == 4)
 				simulation_event_request_device_touch(player->unit_index, candidate->object_index);
 			else
 				device_touched_by_unit(candidate->object_index, player->unit_index);
@@ -1281,8 +1281,8 @@ bool player_interaction_use_target(long player_index, s_target_candidate *candid
 			if (seat >= 0)
 			{
 				long target = candidate->object_index;
-				long definition = *(long *)tail_object_get(g_4e0300, target);
-				byte *tag = g_4e3b44[definition & 0xffff].bytes;
+				long definition = *(long *)tail_object_get(g_object_headers, target);
+				byte *tag = g_tag_instances[definition & 0xffff].bytes;
 				if (seat < *(long *)(tag + 0x1c8))
 				{
 					long blocker = NONE;
@@ -1305,7 +1305,7 @@ bool player_interaction_use_target(long player_index, s_target_candidate *candid
 					}
 					else if (blocker != NONE)
 					{
-						byte *unit = (byte *)tail_object_get(g_4e0300, blocker);
+						byte *unit = (byte *)tail_object_get(g_object_headers, blocker);
 						if (!game_is_distributed_client() && *(long *)(unit + 0x12c) != NONE)
 							ai_unit_is_friendly_player(player->unit_index, *(long *)(unit + 0x12c), true);
 						result = true;
@@ -1315,7 +1315,7 @@ bool player_interaction_use_target(long player_index, s_target_candidate *candid
 		}
 		break;
 	case 2:
-		if (g_4e6948->mode != 4)
+		if (g_current_game_options->mode != 4)
 		{
 			s_unit_request request;
 			request.type = 0x15;
@@ -1366,7 +1366,7 @@ void __stdcall players_rebind_to_controllers(void *address, void *option_data)
         s_tail_player *player;
         s_record_pool_iterator iterator;
     } state;
-    state.iterator.data = g_4e8c24;
+    state.iterator.data = g_player_records;
     for (long pass = 0; pass < 4; pass++)
     {
         state.iterator.index = NONE;
@@ -1419,7 +1419,7 @@ void __stdcall players_rebind_to_controllers(void *address, void *option_data)
             {
                 if (!(controllers_used & (1 << candidate)) &&
                     (pass > 0 || candidate == state.player->controller_index) &&
-                    (pass > 1 || g_4e61cc[(short)candidate]))
+                    (pass > 1 || g_input_gamepad_handles[(short)candidate]))
                 {
                     controller = candidate;
                     break;
@@ -1443,7 +1443,7 @@ void __stdcall players_rebind_to_controllers(void *address, void *option_data)
         users_used |= 1 << user;
         controllers_used |= 1 << controller;
     }
-    s_player_census_counts *globals = (s_player_census_counts *)g_4e8c20;
+    s_player_census_counts *globals = (s_player_census_counts *)g_local_player_assignments;
     if (globals->local_machine_index != NONE)
     {
         state.iterator.index = NONE;
@@ -1460,7 +1460,7 @@ void __stdcall players_rebind_to_controllers(void *address, void *option_data)
         globals->machine_valid_mask |= 1;
         memcpy(globals->machine_addresses[0], machine_address, 6);
     }
-    state.iterator.data = g_4e8c24;
+    state.iterator.data = g_player_records;
     state.iterator.index = NONE;
     while ((state.player = (s_tail_player *)data_iterator_next_inlined(&state.iterator)) != 0)
     {
@@ -1473,7 +1473,7 @@ void __stdcall players_rebind_to_controllers(void *address, void *option_data)
             state.player->machine_controller = NONE;
         }
     }
-    state.iterator.data = g_4e8c24;
+    state.iterator.data = g_player_records;
     state.iterator.index = NONE;
     s_tail_player *player;
     while ((player = (s_tail_player *)data_iterator_next_inlined(&state.iterator)) != 0)
@@ -1481,7 +1481,7 @@ void __stdcall players_rebind_to_controllers(void *address, void *option_data)
         long index = (short)state.iterator.datum_index;
         if (users[index] == NONE) continue;
         memcpy(player->machine_address, machine_address, 6);
-        player->machine_index = (short)((s_player_census_counts *)g_4e8c20)->local_machine_index;
+        player->machine_index = (short)((s_player_census_counts *)g_local_player_assignments)->local_machine_index;
         if (player->local_index == NONE)
         {
             short user = (short)users[index];
@@ -1490,7 +1490,7 @@ void __stdcall players_rebind_to_controllers(void *address, void *option_data)
             player_set_local_user(state.iterator.datum_index, user);
             player_update_controller_binding(state.iterator.datum_index, player->machine_controller);
         }
-        if (TEST_FIELD_BIT(g_54e8e0[player->controller_index].flag4)) *(long *)g_54e8e0[player->controller_index].unknown004 = player->local_index;
+        if (TEST_FIELD_BIT(g_player_slots[player->controller_index].flag4)) *(long *)g_player_slots[player->controller_index].unknown004 = player->local_index;
     }
 }
 
@@ -1507,7 +1507,7 @@ struct s_player_configuration_copy
 void players_reapply_configurations()
 {
     s_record_pool_iterator iterator;
-    iterator.data = g_4e8c24;
+    iterator.data = g_player_records;
     iterator.index = NONE;
     iterator.datum_index = NONE;
     byte *player;
@@ -1545,14 +1545,14 @@ long weapon_create_from_loadout(s_saved_weapon_state const *state, long owner_in
         long tag;
         while ((tag = cache_list_find_next(&iterator)) != NONE)
         {
-            byte *definition = g_4e3b44[tag & 0xffff].bytes;
+            byte *definition = g_tag_instances[tag & 0xffff].bytes;
             if (*(long *)(definition + 0x2d0) > 0)
             {
                 byte *seat = *(byte **)(definition + 0x2d4);
                 long ammunition = *(long *)(seat + 0x90);
                 if (ammunition != NONE)
                 {
-                    if (state->kind == (short)g_4e3b44[ammunition & 0xffff].bytes[0x128]) break;
+                    if (state->kind == (short)g_tag_instances[ammunition & 0xffff].bytes[0x128]) break;
                 }
                 else if (*(long *)(seat + 0x98) != NONE && state->kind == (short)seat[0x88]) break;
             }
@@ -1565,8 +1565,8 @@ long weapon_create_from_loadout(s_saved_weapon_state const *state, long owner_in
             result = object_new_from_placement(creation);
             if (result != NONE)
             {
-                byte *object = (byte *)tail_object_get(g_4e0300, result);
-                byte *definition = g_4e3b44[*(long *)object & 0xffff].bytes;
+                byte *object = (byte *)tail_object_get(g_object_headers, result);
+                byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
                 if (*(long *)(definition + 0x2c0) > 0)
                 {
                     *(short *)(object + 0x22c) = state->total;
@@ -1603,7 +1603,7 @@ void player_align_facing_to_movement(long player_index, vector3f const *forward,
     s_level_movement xy = *(s_level_movement const *)movement;
     if (player_is_walking(player_index))
     {
-        byte *unit = (byte *)tail_object_get(g_4e0300, player->unit_index);
+        byte *unit = (byte *)tail_object_get(g_object_headers, player->unit_index);
         s_horizontal_axes axes;
         vector3f_get_level_forward_and_left(*local_41f0cc_2, (vector3f const *)(unit + 0x70), &axes);
         vector3f const *axis_forward = &axes.forward;
@@ -1651,7 +1651,7 @@ bool unit_apply_loadout(byte const *loadout, long unit_index)
     bool result = false;
     if (loadout[0])
     {
-        byte *unit = (byte *)tail_object_get(g_4e0300, unit_index);
+        byte *unit = (byte *)tail_object_get(g_object_headers, unit_index);
         unit_strip_weapons(unit_index);
         long primary, special, secondary;
         bool success;
@@ -1713,7 +1713,7 @@ void player_apply_action_to_unit(long player_index, long unit_index, byte const 
     *(dword *)control = 0x06000086;
     *(word *)(control + 4) = 0;
     memcpy(control + 0x58, input + 0x34, 0x24);
-    dword *flags = (dword *)((byte *)tail_object_get(g_4e0300, unit_index) + 0x134);
+    dword *flags = (dword *)((byte *)tail_object_get(g_object_headers, unit_index) + 0x134);
     if (input[0x58]) *flags |= 0x40000000;
     else *flags &= ~0x40000000;
     unit_apply_control_state(unit_index, control);
@@ -1734,7 +1734,7 @@ void __stdcall player_find_interaction_target(long player_index, void *output)
     *(long *)((byte *)output + 8) = NONE;
     long unit_index = player->unit_index;
     if (unit_index == NONE) return;
-    byte *unit = (byte *)tail_object_get(g_4e0300, unit_index);
+    byte *unit = (byte *)tail_object_get(g_object_headers, unit_index);
     if (*(long *)(unit + 0x14) != NONE) return;
     struct s_region { real radius; point3f *center; } region;
     region.radius = *(real *)(unit + 0x3c) + 0.4f;
@@ -1744,7 +1744,7 @@ void __stdcall player_find_interaction_target(long player_index, void *output)
     for (long i = 0; i < count; ++i)
     {
         long object_index = objects[i];
-        byte *object = (byte *)tail_object_get(g_4e0300, object_index);
+        byte *object = (byte *)tail_object_get(g_object_headers, object_index);
         long type = *(signed char *)(object + 0xaa);
         dword mask = 1 << type;
         if (mask & 0x1430) continue;
@@ -1772,7 +1772,7 @@ void __stdcall player_find_interaction_target(long player_index, void *output)
                 while (child_index != NONE && (unsigned long)count < 64)
                 {
                     objects[count++] = child_index;
-                    child_index = *(long *)((byte *)tail_object_get(g_4e0300, child_index) + 0xc);
+                    child_index = *(long *)((byte *)tail_object_get(g_object_headers, child_index) + 0xc);
                 }
             }
             break;
@@ -1791,7 +1791,7 @@ void __stdcall hud_message_item_announce_single(long definition_index, long play
 // @retail 0x150e30
 void __stdcall player_touch_item(long player_index, long object_index)
 {
-    s_record_pool *objects = g_4e0300;
+    s_record_pool *objects = g_object_headers;
     s_tail_player *player = tail_player_get(player_index);
     if (player->unit_index == NONE) return;
     byte *unit = (byte *)tail_object_get(objects, player->unit_index);
@@ -1799,7 +1799,7 @@ void __stdcall player_touch_item(long player_index, long object_index)
     bool parent_ok = false;
     if (*(long *)(object + 0x14) != NONE)
     {
-        long parent_type = ((s_tail_object_header *)g_4e0300->data)[*(long *)(object + 0x14) & 0xffff].type;
+        long parent_type = ((s_tail_object_header *)g_object_headers->data)[*(long *)(object + 0x14) & 0xffff].type;
         parent_ok = parent_type == 11 || parent_type == 7;
     }
     if (*(long *)(object + 0x14) != NONE && !parent_ok) return;
@@ -1820,7 +1820,7 @@ void __stdcall player_touch_item(long player_index, long object_index)
         if (weapon_index != NONE && weapon_take_ammunition_from_object(weapon_index, object_index, player->unit_index, player->local_index, &rounds))
         {
             if (rounds > 0)
-                hud_message_item_announce_quantity(player->local_index, *(long *)tail_object_get(g_4e0300, weapon_index), rounds);
+                hud_message_item_announce_quantity(player->local_index, *(long *)tail_object_get(g_object_headers, weapon_index), rounds);
             break;
         }
         ++i;
@@ -1828,7 +1828,7 @@ void __stdcall player_touch_item(long player_index, long object_index)
     s_object *pickup = object_try_get(object_index, 8);
     if (pickup)
     {
-        byte *definition = g_4e3b44[*(long *)pickup & 0xffff].bytes;
+        byte *definition = g_tag_instances[*(long *)pickup & 0xffff].bytes;
         if (*(short *)(definition + 0x12c) == 6)
         {
             if (unit_pick_up_grenade(player->unit_index, object_index))
@@ -1837,7 +1837,7 @@ void __stdcall player_touch_item(long player_index, long object_index)
         else if (*(short *)(definition + 0x12c) != 0 && unit_carried_item_index(player->unit_index) == NONE && !game_is_distributed_client())
             player_activate_powerup(player_index, object_index);
     }
-    byte type = ((s_tail_object_header *)g_4e0300->data)[object_index & 0xffff].type;
+    byte type = ((s_tail_object_header *)g_object_headers->data)[object_index & 0xffff].type;
     if ((1 << type) & 4)
     {
         bool modes[4];
@@ -1861,7 +1861,7 @@ void __stdcall player_touch_nearby_items(long player_index)
     long objects[16];
     if (player->unit_index != NONE)
     {
-        byte *unit = (byte *)tail_object_get(g_4e0300, player->unit_index);
+        byte *unit = (byte *)tail_object_get(g_object_headers, player->unit_index);
         if (*(long *)(unit + 0x14) == NONE)
         {
             long count = objects_search_by_radius(0, 0x89c, unit + 0x28, (point3f *)(unit + 0x30),
@@ -1869,7 +1869,7 @@ void __stdcall player_touch_nearby_items(long player_index)
             for (long i = 0; i < count; ++i)
             {
                 long index = objects[i];
-                byte *object = (byte *)tail_object_get(g_4e0300, index);
+                byte *object = (byte *)tail_object_get(g_object_headers, index);
                 long type = *(signed char *)(object + 0xaa);
                 if (type >= 2 && type <= 3) player_touch_item(player_index, index);
                 if (object[0xaa] == 11 || object[0xaa] == 7)
@@ -1878,7 +1878,7 @@ void __stdcall player_touch_nearby_items(long player_index)
                     while (child != NONE && (unsigned long)count < 16)
                     {
                         objects[count++] = child;
-                        child = *(long *)((byte *)tail_object_get(g_4e0300, child) + 0xc);
+                        child = *(long *)((byte *)tail_object_get(g_object_headers, child) + 0xc);
                     }
                 }
             }

@@ -2,7 +2,7 @@
 /* SESSION_LOBBY_HOSTING.CPP: leaving both sessions, and hosting a new one. Retail
    calls both out of line from every caller (LTCG would otherwise inline
    0x199df9 into callers that pass constants), so they sit in their own /Ob1
-   file (lane H) */
+   file */
 
 #include "base_definitions.h"
 #include <xtl.h>

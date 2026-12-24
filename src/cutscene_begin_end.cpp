@@ -7,11 +7,11 @@
 struct s_object_list;
 struct s_cutscene_globals;
 struct s_unknown_78;
-extern s_object_list *g_4de2f4;
-extern s_cutscene_globals *g_510c50;
-extern s_unknown_78 *g_510c6c;
-extern byte g_509415;
-byte *g_50934c;
+extern s_object_list *g_object_globals;
+extern s_cutscene_globals *g_cutscene_globals;
+extern s_unknown_78 *g_camera_scripting_globals;
+extern byte g_cutscene_object_shadows_enabled;
+byte *g_bloom_settings;
 
 struct s_object_reset_flags
 {
@@ -31,29 +31,29 @@ struct s_interface_reset_flags
 // @retail 0x13ca80
 void cutscene_end(void)
 {
-	s_object_reset_flags *objects = (s_object_reset_flags *)g_4de2f4;
-	s_index_table *players = g_4e8c20;
+	s_object_reset_flags *objects = (s_object_reset_flags *)g_object_globals;
+	s_index_table *players = g_local_player_assignments;
 	objects->flag81 = false;
 	objects->flag80 = false;
-	g_4e6948->flag11f8 = false;
-	s_interface_reset_flags *interface_state = (s_interface_reset_flags *)g_510c50;
+	g_current_game_options->flag11f8 = false;
+	s_interface_reset_flags *interface_state = (s_interface_reset_flags *)g_cutscene_globals;
 	interface_state->flag4 = false;
 	players->unknown00[6] = false;
-	g_4f55d0->unknown20 = true;
+	g_ai_shared_state->unknown20 = true;
 	interface_state->flag5 = false;
-	if (g_5093e0)
+	if (g_timed_effect_globals)
 	{
-		memset(g_5093e0, 0, sizeof(*g_5093e0));
-		g_5093e0->unknown180[0] = 1.0f;
-		g_5093e0->unknown180[1] = 1.0f;
-		g_5093e0->unknown180[2] = 1.0f;
-		g_5093e0->unknown180[3] = 1.0f;
-		g_5093e0->unknown3f8 = 1.0f;
-		g_5093e0->unknown190 = 0.0f;
+		memset(g_timed_effect_globals, 0, sizeof(*g_timed_effect_globals));
+		g_timed_effect_globals->unknown180[0] = 1.0f;
+		g_timed_effect_globals->unknown180[1] = 1.0f;
+		g_timed_effect_globals->unknown180[2] = 1.0f;
+		g_timed_effect_globals->unknown180[3] = 1.0f;
+		g_timed_effect_globals->unknown3f8 = 1.0f;
+		g_timed_effect_globals->unknown190 = 0.0f;
 	}
-	*g_50934c = false;
-	memset((byte *)g_510c6c + 4, 0, 4 * sizeof(long));
-	g_509415 = false;
+	*g_bloom_settings = false;
+	memset((byte *)g_camera_scripting_globals + 4, 0, 4 * sizeof(long));
+	g_cutscene_object_shadows_enabled = false;
 }
 
 void projectile_delete_all(void);
@@ -62,18 +62,18 @@ void projectile_delete_all(void);
 // @retail 0x13bff0
 void cutscene_begin(void)
 {
-	s_object_reset_flags *local_1 = (s_object_reset_flags *)g_4de2f4;
-	s_ai_globals *local_2 = g_4f55d0;
+	s_object_reset_flags *local_1 = (s_object_reset_flags *)g_object_globals;
+	s_ai_globals *local_2 = g_ai_shared_state;
 	local_1->flag81 = true;
 	local_1->flag80 = true;
-	g_4e8c20->unknown00[6] = true;
-	s_interface_reset_flags *local_3 = (s_interface_reset_flags *)g_510c50;
+	g_local_player_assignments->unknown00[6] = true;
+	s_interface_reset_flags *local_3 = (s_interface_reset_flags *)g_cutscene_globals;
 	local_2->unknown20 = false;
 	local_3->flag4 = true;
 	local_3->flag5 = true;
 	projectile_delete_all();
-	*g_50934c = true;
-	g_4e6948->flag11f8 = true;
-	g_4ed288->flag240 = true;
-	g_509415 = false;
+	*g_bloom_settings = true;
+	g_current_game_options->flag11f8 = true;
+	g_object_looping_sound_globals->flag240 = true;
+	g_cutscene_object_shadows_enabled = false;
 }

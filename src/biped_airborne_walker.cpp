@@ -22,7 +22,7 @@ bool biped_is_airborne(long object_index);
 bool biped_walker_is_airborne(long object_index)
 {
     s_biped_physics_mode_view *object =
-        ((s_biped_mode_header *)g_4e0300->data)[object_index & 0xffff].object;
+        ((s_biped_mode_header *)g_object_headers->data)[object_index & 0xffff].object;
 
     bool result = false;
 

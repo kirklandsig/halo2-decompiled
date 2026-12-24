@@ -37,9 +37,9 @@ struct s_ai_bsp_squad_iterator
 /* starts the squad walk; it tests the ai's active flag again, as the walk's step does */
 PRIVATE inline void squad_walk_begin(s_ai_bsp_squad_iterator *arg_0)
 {
- if (g_4f55d0->active)
+ if (g_ai_shared_state->active)
  {
-  arg_0->records.data = g_51e9d8;
+  arg_0->records.data = g_squads;
   arg_0->records.index = NONE;
  }
 }
@@ -47,7 +47,7 @@ PRIVATE inline void squad_walk_begin(s_ai_bsp_squad_iterator *arg_0)
 PRIVATE __forceinline byte *ai_bsp_next_squad(s_ai_bsp_squad_iterator *arg_0)
 {
  byte *result = NULL;
- if (g_4f55d0->active)
+ if (g_ai_shared_state->active)
  {
   byte *datum = data_iterator_next_calling(&arg_0->records);
   if (datum)
@@ -62,9 +62,9 @@ PRIVATE __forceinline byte *ai_bsp_next_squad(s_ai_bsp_squad_iterator *arg_0)
 // @retail 0x1c7bb0
 void ai_reassign_squads_and_flocks()
 {
- if (g_4f55d0->active)
+ if (g_ai_shared_state->active)
  {
-  short local_0 = g_4686c4;
+  short local_0 = g_scenario_loaded_structure;
   s_ai_bsp_squad_iterator local_1;
   byte *datum;
   squad_walk_begin(&local_1);
@@ -73,7 +73,7 @@ void ai_reassign_squads_and_flocks()
    long local_2 = local_1.squad_index;
    if (squad_can_activate(local_2))
    {
-    ((s_ai_bsp_squad_view *)g_51e9d8->data)[local_2 & 0xffff].field_7e = (short)local_0;
+    ((s_ai_bsp_squad_view *)g_squads->data)[local_2 & 0xffff].field_7e = (short)local_0;
     s_squad_actor_iterator local_4;
     squad_actors_begin(&local_4, local_2);
     s_actor_datum *local_6;
@@ -88,14 +88,14 @@ void ai_reassign_squads_and_flocks()
     }
    }
    else
-    ((s_ai_bsp_squad_view *)g_51e9d8->data)[local_2 & 0xffff].field_7e = NONE;
+    ((s_ai_bsp_squad_view *)g_squads->data)[local_2 & 0xffff].field_7e = NONE;
    if (((s_ai_bsp_squad_view *)datum)->field_2 & 0x80)
    {
-    ((s_ai_bsp_squad_view *)g_51e9d8->data)[local_2 & 0xffff].field_28 = 0;
+    ((s_ai_bsp_squad_view *)g_squads->data)[local_2 & 0xffff].field_28 = 0;
     squad_suspend_members(local_2);
    }
   }
-  long local_4 = g_4f55d0->unknown14;
+  long local_4 = g_ai_shared_state->unknown14;
   while (local_4 != NONE)
   {
    s_actor_view *local_6 = actor_get(local_4);
@@ -104,7 +104,7 @@ void ai_reassign_squads_and_flocks()
    if (actor_can_activate(local_5) && actor_update_bsp_locations(local_5))
    {
     long local_7 = *(long *)((byte *)local_6 + 0x34);
-    if (local_7 != NONE && ((s_ai_bsp_squad_view *)g_51e9d8->data)[local_7 & 0xffff].field_7e == (short)local_0)
+    if (local_7 != NONE && ((s_ai_bsp_squad_view *)g_squads->data)[local_7 & 0xffff].field_7e == (short)local_0)
     {
      actor_remove_from_unassigned_list(local_5);
      squad_add_actor(local_5, (short)*(long *)((byte *)local_6 + 0x34), true);
@@ -114,8 +114,8 @@ void ai_reassign_squads_and_flocks()
    if (local_6->unknown009)
    {
     local_6->unknown009 = false;
-    *(long *)((byte *)local_6 + 0x10) = g_510c54->game_time;
-    --*(short *)((byte *)g_4f55d0 + 0x36a);
+    *(long *)((byte *)local_6 + 0x10) = g_game_time_globals->game_time;
+    --*(short *)((byte *)g_ai_shared_state + 0x36a);
    }
   }
   path_bind_objects_to_bsp(local_0);

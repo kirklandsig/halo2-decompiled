@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* SIMULATION_PLAYER_CONTROL_ENCODING.CPP: the writing of a scenario object name into a simulation
-   event as its index in the scenario's sorted block (outside lane J's region;
+   event as its index in the scenario's sorted block (outside region;
    the event encodings of src/simulation_unit_events.cpp call it, and inline the
    reading back) */
 
@@ -27,7 +27,7 @@ void scenario_object_name_encode(long object_name, s_bitstream *stream)
 	if (object_name != NONE)
 	{
 		long key = object_name;
-		s_object_name_scenario_view *scenario = (s_object_name_scenario_view *)g_4e0350;
+		s_object_name_scenario_view *scenario = (s_object_name_scenario_view *)g_scenario;
 		index = NONE;
 		if (scenario && scenario->object_name_count > 0)
 			index = binary_search_elements(&key, scenario->object_names, scenario->object_name_count, sizeof(long), cache_tag_group_compare, 0);

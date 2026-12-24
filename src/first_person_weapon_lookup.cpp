@@ -1,6 +1,6 @@
 // @flags /O1 /Gr
-/* FIRST_PERSON_WEAPON_LOOKUP.CPP: lookups in the per player groups at g_4e9bc8 (the file
-   of first_person_weapon_slot.cpp). Decompiled by lane R for the effects. */
+/* FIRST_PERSON_WEAPON_LOOKUP.CPP: lookups in the per player groups at g_first_person_users (the file
+   of first_person_weapon_slot.cpp). */
 
 #include "base_definitions.h"
 #include "first_person_storage.h"
@@ -27,7 +27,7 @@ struct s_first_person_user_nodes_view
 	byte unknown2094[0x20cc - 0x2094];
 };
 
-#define GROUPS ((s_first_person_user_nodes_view *)g_4e9bc8)
+#define GROUPS ((s_first_person_user_nodes_view *)g_first_person_users)
 
 // Returns the local user whose first person view shows a weapon object, or -1.
 // @retail 0x166244

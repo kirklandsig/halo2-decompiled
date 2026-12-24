@@ -3,7 +3,7 @@
 // swapped, then turning round the normals of the results it added.
 #include <xmmintrin.h>
 
-static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
 struct s_havok_transform_query_side;
 
@@ -35,6 +35,6 @@ void c_havok_transform_agent_view::havok_transform_agent_collect_contacts_swappe
 	havok_transform_agent_collect_contacts(description, arg_1, arg_3, (long)hits);
 	for (; i < (*hits)->size; i++)
 	{
-		(*hits)->data[i].normal = _mm_xor_ps((*hits)->data[i].normal, *(const __m128 *)g_4124a0);
+		(*hits)->data[i].normal = _mm_xor_ps((*hits)->data[i].normal, *(const __m128 *)g_havok_vector_sign_mask);
 	}
 }

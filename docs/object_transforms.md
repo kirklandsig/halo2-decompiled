@@ -55,14 +55,14 @@ it. Calls through pointers are not counted.
 | `0xb8b20` | 71 | `ebx` iterator (`ret`) | cluster index (16 bits), or NONE | 1 | Next cluster |
 | `0xb8b70` | 86 | `esi` object (`ret`) | | 16 + 2 | Refreshes the object's record in the partition at `0x4de2e0` |
 
-The functions that touch objects reach them through `g_4e0300->data`
+The functions that touch objects reach them through `g_object_headers->data`
 (`+0x44`) with 12-byte headers, as the rest of the repository does.
 
 ## Data
 
 ### Object types
 
-`g_468630` holds the 13 object type definitions. Each definition starts with
+`g_object_type_definition_table` holds the 13 object type definitions. Each definition starts with
 a pointer to its name and its tag group; the names below are retail strings.
 `+0x8` is the size of the type's objects, which `0xb7b40` allocates, and
 `+0xa`, `+0xc` and `+0xe` are the scenario block offsets and datum size that
@@ -97,12 +97,12 @@ The type masks the range tests:
 The eight pointers right after the table, at `0x468664`, are the callbacks
 `0xb83b0` calls with an object that is about to be freed: `0xbb880`,
 `0xc1670`, `0x1c9f30`, `0x152cf0`, `0x16651c`, `0x15e7a0`, `0x2095e0` and
-`0x17b3c0`. `include/globals.h` declares `g_468630[16]`, so its last three
+`0x17b3c0`. `include/globals.h` declares `g_object_type_definition_table[16]`, so its last three
 entries are the first three callbacks, not type definitions.
 
 ### The object header
 
-The elements of `g_4e0300` (12 bytes):
+The elements of `g_object_headers` (12 bytes):
 
 | Offset | Meaning in this range |
 | --- | --- |
@@ -132,7 +132,7 @@ Offsets in the object. "At creation" means in `0xb7b40`.
 | `+0x0c`, `+0x10`, `+0x14` | next sibling, first child, parent; NONE at creation |
 | `+0x1a` | 16 bits: the index of the scenario object it was placed from (placement data `+0x10`), else NONE |
 | `+0x24` | placement data `+0xa8` |
-| `+0x28` | location (`s_location`: leaf, cluster, bsp). At creation the leaf and cluster are NONE and the bsp is `g_4686c4`; `0xb8600` sets it |
+| `+0x28` | location (`s_location`: leaf, cluster, bsp). At creation the leaf and cluster are NONE and the bsp is `g_scenario_loaded_structure`; `0xb8600` sets it |
 | `+0x40`, `+0x4c` | bounding sphere: centre and radius |
 | `+0x60` | first cluster reference in the object's partition; NONE at creation |
 | `+0x64`, `+0x70`, `+0x7c` | position, forward, up |
@@ -144,7 +144,7 @@ Offsets in the object. "At creation" means in `0xb7b40`.
 | `+0xaf` | 8 bits, NONE at creation. `0xb8540` passes it to `0x15b220` when it is set |
 | `+0xb0` | bsp policy (placement data `+0x14`) |
 | `+0xb1` | 8 bits, NONE at creation |
-| `+0xb3` | 8 bits: 6 at creation when `g_510c54->game_time` is at least 6 and the object is not a machine, else 0. It is cleared again when the object gets no animation state |
+| `+0xb3` | 8 bits: 6 at creation when `g_game_time_globals->game_time` is at least 6 and the object is not a machine, else 0. It is cleared again when the object gets no animation state |
 | `+0xb4` | havok component index; NONE at creation |
 | `+0xc0` | bit 1 from placement flag `0x20`; bit 6 `physics_active` (`0xb8840`, `0xb8890`) |
 | `+0xc1` | bit 0 `physics_disabled`, from placement flag `0x08` |
@@ -189,8 +189,8 @@ Offsets in the object. "At creation" means in `0xb7b40`.
 | `+0x14` | 0 | bsp policy, to object `+0xb0` |
 | `+0x18` | 0, or `0x20` | flags, see below |
 | `+0x1c` | zero | position |
-| `+0x28` | `*g_4687a8` = (1, 0, 0) | forward |
-| `+0x34` | `*g_4687b0` = (0, 0, 1) | up |
+| `+0x28` | `*g_real_math_forward3d` = (1, 0, 0) | forward |
+| `+0x34` | `*g_real_math_up3d` = (0, 0, 1) | up |
 | `+0x40` | zero | linear velocity |
 | `+0x4c` | zero | angular velocity |
 | `+0x58` | 1.0 | scale |
@@ -282,7 +282,7 @@ its pointer is not NULL. It collects `0x10` for the linear and `0x20` for the
 angular velocity. Unless the stack flag is set, and when it collected
 something and the object's simulation entity (`+0xd4`) is not NONE, it calls
 `simulation_entity_mark_changed(entity, mask)`. That function ORs the mask into the entity's
-update flags while the simulation world (`g_4cf77c`) is in state 4.
+update flags while the simulation world (`g_simulation_shared_game`) is in state 4.
 
 Callers: `0xbc5e0`, `0xdd990`, `0xe4770`, `0xecdc0`, `0xf8eb0`, `0x10b010`,
 `0x10b850`, `0x119020`, `0x119c10`, `0x14e200`, `0x1e55d0`, `0x1ed340`,
@@ -348,7 +348,7 @@ but `0xa5d90` and `object_placement_build_from_scenario` also call `0xb7b40`.
 
 The identifier is 8 bytes: unique id, origin bsp index, type and source. Only
 sources 0 and 1 are looked up; any other gives NULL. The type's scenario
-block comes from `g_468630[type]` (`+0xa`, NULL when NONE) in `g_4e0350`,
+block comes from `g_object_type_definition_table[type]` (`+0xa`, NULL when NONE) in `g_scenario`,
 with the datum size at `+0xe`. A linear search compares each datum's unique id
 (`+0x28`), type (`+0x2e`) and source (`+0x2f`), and for source 0 also its
 origin bsp index (`+0x2c`). On a match it writes the datum's index through the
@@ -360,7 +360,7 @@ Callers: `0x201330`, `0x295e60` and `0x2960e0`.
 
 1. Unless placement flag `0x10` is set, `0x108a40` lets the type handlers
    (slot `0x28`) adjust the placement data. A NONE tag index fails.
-2. The object definition is the tag's data (`g_4e3b44`); its first 16 bits are
+2. The object definition is the tag's data (`g_tag_instances`); its first 16 bits are
    the type. The model definition is the tag at definition `+0x38`, if any.
 3. For the havok types (`0x1883`) it calls `0x146bf0`.
 4. `0xbc280` allocates the object at the type's size (definition `+0x8`).
@@ -369,15 +369,15 @@ Callers: `0x201330`, `0x295e60` and `0x2960e0`.
 5. Identity. When placement `+0x0b` is not NONE, it copies the scenario
    identifier to object `+0xa4`–`+0xab`, the scenario index to `+0x1a`, and
    the low byte of the origin bsp index to `+0xae`. Otherwise it takes a new
-   unique id from the object globals (`g_4de2f4`, `+0x18`, incremented first),
-   with source 2, origin bsp NONE, scenario index NONE and `g_4686c4` as the
+   unique id from the object globals (`g_object_globals`, `+0x18`, incremented first),
+   with source 2, origin bsp NONE, scenario index NONE and `g_scenario_loaded_structure` as the
    bsp.
 6. Copies the position, forward and up vectors, both velocities and the
    scale.
 7. Flags: bit 10 from placement flag `0x01`, and bit 9 when the model's tag
    reference at `+0x8` is set. Bit 31 comes from `0xbf9a0(object, &a, &b)`,
    whose two outputs are not used, and bit 16 from the definition.
-8. Resets the location (leaf and cluster NONE, bsp `g_4686c4`), the header's
+8. Resets the location (leaf and cluster NONE, bsp `g_scenario_loaded_structure`), the header's
    cluster, the links (`+0x0c`, `+0x10`, `+0x14`), `+0x60`, `+0xac`, `+0xaf`,
    `+0x108` and `+0x109`, and copies the bsp policy.
 9. An inlined "show" sequence: when flag bit 0 is set, it clears it, calls
@@ -415,7 +415,7 @@ Callers: `0x201330`, `0x295e60` and `0x2960e0`.
     are 1.0 where the maximum is positive.
 18. `0xbe8e0(object)`; object `+0x24` = placement `+0xa8`; `0xba3d0` when the
     object has an animation state; `0xbd020(object)`.
-19. When the object globals are active (`g_4de2f4` is set and so is its first
+19. When the object globals are active (`g_object_globals` is set and so is its first
     byte), it fills the placement's location once (`0xbf510` into `+0xbc`,
     the result in `+0xb8`). Then it calls `0xb8600(object, &location)`, or
     `0xb8600(object, NULL)` when `0xbf510` failed.
@@ -449,7 +449,7 @@ eight callbacks at `0x468664` with the object, then visits each child
 (`+0x10`, then `+0x0c`):
 
 - Normally it recurses with `(child, false)`.
-- When the game options' mode (`g_4e6948`, byte `+0xc`) is 4 and the child
+- When the game options' mode (`g_current_game_options`, byte `+0xc`) is 4 and the child
   has a simulation entity, it does not recurse. It skips a child whose parent
   is NONE, calls `0xcc590` (child in `eax`) for a biped or vehicle, and calls
   `0xb9a90` (child in `ebx`) for anything else.
@@ -495,7 +495,7 @@ and `0xb8600` call it.
 2. With a cluster, it stores the location at object `+0x28`, puts the cluster
    in the header and clears flag bit 18; without one it sets bit 18.
 3. With flag bit 21, it builds a bit vector on the stack with every bit set,
-   one bit per entry of `g_4e0348->list_count` (`+0x9c`).
+   one bit per entry of `g_loaded_level_section->list_count` (`+0x9c`).
 4. Builds the partition record (`0xb88e0`) and calls `0x1cac60` with the bit
    vector or NULL in `eax`. Its stack arguments are, in order:
    - the partition, chosen by flag bit 9;
@@ -509,7 +509,7 @@ and `0xb8600` call it.
    - the address of a stack slot, which `0xb8600` does not read back.
 5. Sets flag bit 8 and header flag `0x40`, and calls
    `0xbef30(object, 0, 1, 0, 0)`.
-6. Activation. When `0xb6d60(object, &g_4e6948 +0x11b8)` is true it calls
+6. Activation. When `0xb6d60(object, &g_current_game_options +0x11b8)` is true it calls
    `0xb7290`, which activates the object. Otherwise, an object with bit 17
    that `0xa7670` does not keep is deleted (`0xb8540`), and anything else
    gets `0xb7300`, which deactivates it.
@@ -530,12 +530,12 @@ flag `0x40`.
 
 ### `0xb8820`: the object globals are active
 
-Returns true when `g_4de2f4` is not NULL and its first byte is set.
+Returns true when `g_object_globals` is not NULL and its first byte is set.
 `0xb7b40` also makes the same test inline before step 19.
 
 ### `0xb8840` and `0xb8890`: the havok component off and on
 
-When the object has a havok component, they pass its element of `g_51e9b8`
+When the object has a havok component, they pass its element of `g_havok_components`
 (0xa0 bytes) in `ecx`. `0xb8840` passes it to `0x1d1260` and then clears
 `physics_active`. `0xb8890` passes it to `0x1d1540` and then sets it. Both
 change the flag whether or not there is a component.
@@ -611,7 +611,7 @@ Two more notes for whoever decompiles the range:
   `8adcc51` (capstone 5.0.9). Conventions, offsets, masks, callers and the
   callback table at `0x468664` were read from retail code and data.
 - Constants are read from retail `.rdata`: `0x45dbdc` is 0.0001 and
-  `0x45dbc0` is 1.0. `g_4687a8` and `g_4687b0` point at (1, 0, 0) and
+  `0x45dbc0` is 1.0. `g_real_math_forward3d` and `g_real_math_up3d` point at (1, 0, 0) and
   (0, 0, 1).
 - The type names and group tags are strings and values in retail's type
   definitions.

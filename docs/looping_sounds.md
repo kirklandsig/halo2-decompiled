@@ -7,10 +7,10 @@ from the code's shared data and neighboring module initialization.
 ## Evidence for the range
 
 - `0x21a0c0` allocates 128 entries of size `0xd4`, named "looping sounds",
-  and stores the array in `g_502110`.
-- `0x219b40` allocates 64 controller entries of size `0x1c` in `g_51ebd8`
-  and a fallback controller in `g_51ebdc`.
-- The next group (`0x21d110` onward) uses `g_51ebe0`; its initializer at
+  and stores the array in `g_looping_sounds`.
+- `0x219b40` allocates 64 controller entries of size `0x1c` in `g_looping_sound_controllers`
+  and a fallback controller in `g_sound_playback_fallback_controller`.
+- The next group (`0x21d110` onward) uses `g_sound_effects`; its initializer at
   `0x21d490` allocates 16 entries of size `0x14`, named "sounds effects".
 
 ## Function map
@@ -214,7 +214,7 @@ track-pointer advance survives in its disassembly.
 
 Two additional stubs cover `0x12a810` (current fade gain) and `0x2197b0`
 (gain-curve evaluation). No shared headers changed. The gain constant
-`g_44a0f0` was verified as zero in retail data; the debug flag is `g_4e636d`.
+`g_looping_sound_pitch_fade_gain` was verified as zero in retail data; the debug flag is `g_looping_sound_range_debug_enabled`.
 
 Track transition commit selects the next definition and permutation, releases
 its previous playback reference, and checks source and definition voice limits.
@@ -227,7 +227,7 @@ sixteen voice indices, and a limit. Voice entries have a `0x24`-byte stride.
 New stubs cover `0x128500` (voice counts) and `0x128a60` (voice selection).
 The transition uses upstream's `sound_playback_release_reference` and its
 existing `sound_playback_stop` stub with their original declarations. The voice
-array `g_4e6378` remains owned by `sound_playback.cpp`.
+array `g_sound_voices` remains owned by `sound_playback.cpp`.
 
 Playback processing removes stale sources, smooths track gain using the sound
 class rate and elapsed time, updates pitch ranges, and schedules detail sounds.

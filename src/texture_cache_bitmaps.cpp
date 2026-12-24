@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* TEXTURE_CACHE_BITMAPS.CPP: the texture cache: a data array of entries (one per
    bitmap level in memory) whose memory is a block of the physical memory
-   allocator g_4e6464, a data array of predicted bitmaps waiting to be loaded,
+   allocator g_texture_cache_physical_memory, a data array of predicted bitmaps waiting to be loaded,
    and the cache's scale, raised and lowered with how full it is. Its memory
    is set up in geometry_cache_memory.cpp's neighbour 0x12c1e0. */
 
@@ -101,20 +101,20 @@ struct s_texture_cache_lock
 	s_texture_cache_lock *next;
 };
 
-s_record_pool *g_4e6454;
-s_record_pool *g_4e6458;
-s_texture_cache_lock *g_4e645c;
-long g_4e646c;
-dword g_4e6460;
-s_physical_object *g_4e6464;
-bool g_4e6479;
-bool g_4e647a;
-real g_4e647c;
-dword g_4e6480;
-long g_4e6484;
-long g_4e6488;
-dword g_55e724;
-bool g_468841 = true;
+s_record_pool *g_texture_cache_entries;
+s_record_pool *g_texture_cache_requests;
+s_texture_cache_lock *g_texture_cache_first_lock;
+long g_texture_cache_shared_data;
+dword g_bitmap_pages_address;
+s_physical_object *g_texture_cache_physical_memory;
+bool g_texture_cache_map_is_closing;
+bool g_texture_cache_load_failed;
+real g_texture_cache_level_bias;
+dword g_texture_cache_next_bias_time;
+long g_texture_cache_frame_load_count;
+long g_texture_cache_frame_index;
+dword g_texture_cache_requests_full_time;
+bool g_texture_cache_dynamic_scale_enabled = true;
 
 long async_count_pending_tasks(void);
 void __stdcall texture_cache_block_delete(long datum_index);
@@ -123,30 +123,30 @@ bool __stdcall texture_cache_entry_busy(long datum_index);
 
 static inline s_texture_cache_entry *texture_cache_entry_get(long datum_index)
 {
-	return (s_texture_cache_entry *)g_4e6454->data + (datum_index & 0xffff);
+	return (s_texture_cache_entry *)g_texture_cache_entries->data + (datum_index & 0xffff);
 }
 
 // @retail 0x12c0d0
 void texture_cache_initialize(void)
 {
-	g_4e6454 = data_new_inlined("xbox texture", 0x200, sizeof(s_texture_cache_entry), 0, g_468758);
-	g_4e6458 = data_new_inlined("xbox predicted texture", 0xc8, sizeof(s_texture_cache_request), 0, g_468758);
-	g_4e6464 = physical_memory_new("xbox texture cache", 0, 0xc, 0x200, texture_cache_block_delete, texture_cache_entry_busy, texture_cache_entry_state, g_468758);
-	g_4e6464->state = 2;
+	g_texture_cache_entries = data_new_inlined("xbox texture", 0x200, sizeof(s_texture_cache_entry), 0, g_memory_virtual_allocator);
+	g_texture_cache_requests = data_new_inlined("xbox predicted texture", 0xc8, sizeof(s_texture_cache_request), 0, g_memory_virtual_allocator);
+	g_texture_cache_physical_memory = physical_memory_new("xbox texture cache", 0, 0xc, 0x200, texture_cache_block_delete, texture_cache_entry_busy, texture_cache_entry_state, g_memory_virtual_allocator);
+	g_texture_cache_physical_memory->state = 2;
 }
 
 // @retail 0x12c190
 void texture_cache_dispose(void)
 {
-	if (g_4e6454)
+	if (g_texture_cache_entries)
 	{
-		data_dispose(g_4e6454);
-		g_4e6454 = NULL;
+		data_dispose(g_texture_cache_entries);
+		g_texture_cache_entries = NULL;
 	}
-	if (g_4e6464)
+	if (g_texture_cache_physical_memory)
 	{
-		g_4e6464->allocator->deallocate(g_4e6464);
-		g_4e6464 = NULL;
+		g_texture_cache_physical_memory->allocator->deallocate(g_texture_cache_physical_memory);
+		g_texture_cache_physical_memory = NULL;
 	}
 }
 
@@ -156,12 +156,12 @@ void texture_cache_initialize_for_new_map(void)
 	long available = physical_memory_available();
 	long pages = available / 4096;
 
-	g_4e6460 = (dword)physical_memory_malloc_fixed(pages * 4096, PAGE_READWRITE | PAGE_WRITECOMBINE);
-	g_4e6464->set_page_count(pages);
-	g_4e6454->valid = true;
-	record_pool_release_all(g_4e6454);
-	g_4e6458->valid = true;
-	record_pool_release_all(g_4e6458);
+	g_bitmap_pages_address = (dword)physical_memory_malloc_fixed(pages * 4096, PAGE_READWRITE | PAGE_WRITECOMBINE);
+	g_texture_cache_physical_memory->set_page_count(pages);
+	g_texture_cache_entries->valid = true;
+	record_pool_release_all(g_texture_cache_entries);
+	g_texture_cache_requests->valid = true;
+	record_pool_release_all(g_texture_cache_requests);
 }
 
 /* raises the cache's scale while it is nearly full, lowers it while it is not */
@@ -169,56 +169,56 @@ void texture_cache_initialize_for_new_map(void)
 void texture_cache_update_scale(void)
 {
 	real usage = 0.0f;
-	long page_count = g_4e6464->page_count;
+	long page_count = g_texture_cache_physical_memory->page_count;
 
 	if (page_count > 0)
 	{
-		usage = (real)physical_memory_used_pages(g_4e6464, 5) / (real)page_count;
+		usage = (real)physical_memory_used_pages(g_texture_cache_physical_memory, 5) / (real)page_count;
 	}
-	g_4e6464->state = 2;
-	if (g_468841 && page_count > 0)
+	g_texture_cache_physical_memory->state = 2;
+	if (g_texture_cache_dynamic_scale_enabled && page_count > 0)
 	{
-		if (usage >= 0.95f || g_4e647a)
+		if (usage >= 0.95f || g_texture_cache_load_failed)
 		{
-			g_4e647c += 0.05f;
+			g_texture_cache_level_bias += 0.05f;
 		}
 		else if (usage >= 0.85f)
 		{
-			g_4e647c += 0.02f;
+			g_texture_cache_level_bias += 0.02f;
 		}
 		else if (usage <= 0.5f)
 		{
-			g_4e647c -= 0.05f;
+			g_texture_cache_level_bias -= 0.05f;
 		}
 		else if (usage <= 0.6f)
 		{
-			g_4e647c -= 0.02f;
+			g_texture_cache_level_bias -= 0.02f;
 		}
 		else if (usage <= 0.7f)
 		{
-			g_4e647c -= 0.01f;
+			g_texture_cache_level_bias -= 0.01f;
 		}
-		if (g_4e647c < 0.0f)
+		if (g_texture_cache_level_bias < 0.0f)
 		{
-			g_4e647c = 0.0f;
+			g_texture_cache_level_bias = 0.0f;
 		}
-		else if (g_4e647c > 2.0f)
+		else if (g_texture_cache_level_bias > 2.0f)
 		{
-			g_4e647c = 2.0f;
+			g_texture_cache_level_bias = 2.0f;
 		}
 	}
 	else
 	{
-		g_4e647c = 0.0f;
+		g_texture_cache_level_bias = 0.0f;
 	}
-	g_4e647a = false;
+	g_texture_cache_load_failed = false;
 }
 
 static inline bool texture_cache_lock_exists(s_texture_cache_lock *lock)
 {
 	s_texture_cache_lock *other;
 
-	for (other = g_4e645c; other; other = other->next)
+	for (other = g_texture_cache_first_lock; other; other = other->next)
 	{
 		if (other == lock)
 		{
@@ -230,9 +230,9 @@ static inline bool texture_cache_lock_exists(s_texture_cache_lock *lock)
 
 static inline bool texture_cache_lock_is_listed(s_texture_cache_lock *lock)
 {
-	s_texture_cache_lock *other = g_4e645c;
+	s_texture_cache_lock *other = g_texture_cache_first_lock;
 
-	if (g_4e645c)
+	if (g_texture_cache_first_lock)
 	{
 		do
 		{
@@ -249,9 +249,9 @@ static inline bool texture_cache_lock_is_listed(s_texture_cache_lock *lock)
 // @retail 0x12c400
 void texture_cache_update_locks(void)
 {
-	s_texture_cache_lock *lock = g_4e645c;
+	s_texture_cache_lock *lock = g_texture_cache_first_lock;
 
-	if (g_4e645c)
+	if (g_texture_cache_first_lock)
 	{
 		do
 		{
@@ -261,7 +261,7 @@ void texture_cache_update_locks(void)
 			}
 			if (!texture_cache_lock_is_listed(lock))
 			{
-				lock = g_4e645c;
+				lock = g_texture_cache_first_lock;
 			}
 			else
 			{
@@ -275,12 +275,12 @@ void texture_cache_update_locks(void)
 // @retail 0x12c530
 void texture_cache_forget_recent_textures(void)
 {
-	if (g_4e6454->valid)
+	if (g_texture_cache_entries->valid)
 	{
 		s_record_pool_iterator iterator;
 		s_texture_cache_entry *entry;
 
-		iterator.data = g_4e6454;
+		iterator.data = g_texture_cache_entries;
 		iterator.index = NONE;
 		iterator.datum_index = NONE;
 		while ((entry = (s_texture_cache_entry *)slot_walk_advance(&iterator)) != NULL)
@@ -293,7 +293,7 @@ void texture_cache_forget_recent_textures(void)
 			}
 		}
 	}
-	g_4e6488 = 4;
+	g_texture_cache_frame_index = 4;
 }
 
 // @retail 0x12d160
@@ -316,7 +316,7 @@ bool __stdcall texture_cache_entry_busy(long datum_index)
 
 	if (entry->flags & 1)
 		return true;
-	if ((entry->flags & 2) && !g_4e6479)
+	if ((entry->flags & 2) && !g_texture_cache_map_is_closing)
 		return true;
 	if (entry->hardware_format == NONE)
 		return false;
@@ -352,7 +352,7 @@ void __stdcall texture_cache_block_delete(long datum_index)
 			entry->bitmap->unknown70 = 0;
 		}
 	}
-	record_pool_release(g_4e6454, datum_index);
+	record_pool_release(g_texture_cache_entries, datum_index);
 }
 
 /* whether a bitmap format is one the cache scales down (not the compressed
@@ -389,13 +389,13 @@ bool texture_cache_bitmap_request(s_bitmap_data *bitmap)
 {
 	bool result = false;
 
-	if (g_4e6458->valid)
+	if (g_texture_cache_requests->valid)
 	{
 		if (bitmap->block_indices[0] != NONE)
 		{
 			s_texture_cache_entry *entry = texture_cache_entry_get(bitmap->block_indices[0]);
 
-			((s_physical_block *)g_4e6464->blocks->data)[bitmap->block_indices[0] & 0xffff].time = g_4e6464->time;
+			((s_physical_block *)g_texture_cache_physical_memory->blocks->data)[bitmap->block_indices[0] & 0xffff].time = g_texture_cache_physical_memory->time;
 			if (entry->resident)
 			{
 				result = true;
@@ -403,16 +403,16 @@ bool texture_cache_bitmap_request(s_bitmap_data *bitmap)
 		}
 		else if (!(bitmap->flags & 0x400))
 		{
-			long request_index = record_pool_allocate(g_4e6458);
+			long request_index = record_pool_allocate(g_texture_cache_requests);
 
 			if (request_index != NONE)
 			{
-				((s_texture_cache_request *)g_4e6458->data)[request_index & 0xffff].bitmap = bitmap;
+				((s_texture_cache_request *)g_texture_cache_requests->data)[request_index & 0xffff].bitmap = bitmap;
 				bitmap->flags |= 0x400;
 			}
-			else if (GetTickCount() > g_55e724)
+			else if (GetTickCount() > g_texture_cache_requests_full_time)
 			{
-				g_55e724 = GetTickCount() + 30000;
+				g_texture_cache_requests_full_time = GetTickCount() + 30000;
 			}
 		}
 	}
@@ -435,12 +435,12 @@ void texture_cache_bitmap_unload(s_bitmap_data *bitmap)
 
 			iterator.datum_index = NONE;
 			iterator.index = NONE;
-			iterator.data = g_4e6458;
+			iterator.data = g_texture_cache_requests;
 			while ((request = (s_texture_cache_request *)data_iterator_next_calling(&iterator)) != NULL)
 			{
 				if (request->bitmap == bitmap)
 				{
-					record_pool_release(g_4e6458, iterator.datum_index);
+					record_pool_release(g_texture_cache_requests, iterator.datum_index);
 					break;
 				}
 			}
@@ -451,7 +451,7 @@ void texture_cache_bitmap_unload(s_bitmap_data *bitmap)
 		{
 			if (*block_index != NONE)
 			{
-				g_4e6464->block_delete(*block_index);
+				g_texture_cache_physical_memory->block_delete(*block_index);
 				*block_index = NONE;
 			}
 			block_index[6] = 0;
@@ -468,13 +468,13 @@ void texture_cache_bitmap_unload(s_bitmap_data *bitmap)
 long __stdcall texture_cache_borrow_memory(long size, long user_data, long update, long release)
 {
 	long result = 0;
-	long block_index = physical_memory_allocator_reserve(g_4e6464, size + 0x2023, 1);
+	long block_index = physical_memory_allocator_reserve(g_texture_cache_physical_memory, size + 0x2023, 1);
 
 	if (block_index != NONE)
 	{
-		byte *address = (byte *)((((((s_physical_block *)g_4e6464->blocks->data)[block_index & 0xffff].offset << g_4e6464->page_shift) + g_4e6460 + 0x1023)) & 0xfffff000);
+		byte *address = (byte *)((((((s_physical_block *)g_texture_cache_physical_memory->blocks->data)[block_index & 0xffff].offset << g_texture_cache_physical_memory->page_shift) + g_bitmap_pages_address + 0x1023)) & 0xfffff000);
 		s_texture_cache_lock *lock = (s_texture_cache_lock *)address - 1;
-		s_texture_cache_entry *entry = texture_cache_entry_get(datum_new_at_index_with_salt(g_4e6454, block_index));
+		s_texture_cache_entry *entry = texture_cache_entry_get(datum_new_at_index_with_salt(g_texture_cache_entries, block_index));
 
 		lock->signature = (dword)address ^ 0x2281972;
 		lock->block_index = block_index;
@@ -484,12 +484,12 @@ long __stdcall texture_cache_borrow_memory(long size, long user_data, long updat
 		lock->release = (texture_cache_lock_proc)release;
 		lock->user_data = user_data;
 		lock->previous = NULL;
-		lock->next = g_4e645c;
-		if (g_4e645c)
+		lock->next = g_texture_cache_first_lock;
+		if (g_texture_cache_first_lock)
 		{
-			g_4e645c->previous = lock;
+			g_texture_cache_first_lock->previous = lock;
 		}
-		g_4e645c = lock;
+		g_texture_cache_first_lock = lock;
 		XPhysicalProtect(lock->address, lock->size, PAGE_READWRITE);
 		memset(&entry->flags, 0, sizeof(s_texture_cache_entry) - 2);
 		entry->flags |= 1;
@@ -508,16 +508,16 @@ void texture_cache_update_frame(void);
 // @retail 0x12d0a0
 void texture_cache_empty_everything(void)
 {
-	while (g_4e645c)
+	while (g_texture_cache_first_lock)
 	{
-		g_4e645c->release(g_4e645c->address, g_4e645c->user_data);
+		g_texture_cache_first_lock->release(g_texture_cache_first_lock->address, g_texture_cache_first_lock->user_data);
 	}
 	D3DDevice_KickPushBuffer();
 	D3DDevice_IsBusy();
-	physical_memory_flush(g_4e6464);
-	if (g_4e6458->valid)
+	physical_memory_flush(g_texture_cache_physical_memory);
+	if (g_texture_cache_requests->valid)
 	{
-		s_record_pool *data = g_4e6458;
+		s_record_pool *data = g_texture_cache_requests;
 		long index = NONE;
 
 		while ((index = slot_walk_find_used(data, index + 1)) != NONE)
@@ -534,16 +534,16 @@ void texture_cache_empty_everything(void)
 // @retail 0x12c290
 void texture_cache_dispose_from_old_map(void)
 {
-	g_4e6479 = true;
+	g_texture_cache_map_is_closing = true;
 	texture_cache_empty_everything();
-	g_4e6454->valid = false;
-	g_4e6458->valid = false;
-	if (g_4e646c)
+	g_texture_cache_entries->valid = false;
+	g_texture_cache_requests->valid = false;
+	if (g_texture_cache_shared_data)
 	{
-		g_4e646c = 0;
+		g_texture_cache_shared_data = 0;
 	}
-	g_4e6464->set_page_count(0);
-	g_4e6460 = 0;
+	g_texture_cache_physical_memory->set_page_count(0);
+	g_bitmap_pages_address = 0;
 }
 
 /* an iteration over the tags of one group (map_tags_and_load_progress.cpp) */
@@ -560,9 +560,7 @@ long cache_list_find_next(s_tag_iterator *iterator);
 long cache_file_queue_location_read(dword location, long size, void *buffer, dword *bytes_read, bool *done, long category, long priority);
 
 /* where the cache file keeps the bitmaps' shared pixel data, and its size */
-#define g_547858 (cache_file_globals.header.map_fields.shared_pixel_data_offset)
-#define g_54785c (cache_file_globals.header.map_fields.shared_pixel_data_size)
-bool g_4e6468;
+bool g_texture_cache_shared_data_loaded;
 
 struct s_bitmap_group_view
 {
@@ -582,15 +580,15 @@ void texture_cache_load_shared_data(void)
 	iterator.group_tag = 'bitm';
 	while ((tag_index = cache_list_find_next(&iterator)) != NONE)
 	{
-		s_bitmap_group_view *bitmap = (s_bitmap_group_view *)g_4e3b44[tag_index & 0xffff].bytes;
+		s_bitmap_group_view *bitmap = (s_bitmap_group_view *)g_tag_instances[tag_index & 0xffff].bytes;
 
 		for (short i = 0; i < bitmap->bitmap_count; i++)
 		{
 		}
 	}
-	if (g_547858 && g_54785c)
+	if (cache_file_globals.header.map_fields.shared_pixel_data_offset && cache_file_globals.header.map_fields.shared_pixel_data_size)
 	{
-		long size = g_54785c;
+		long size = cache_file_globals.header.map_fields.shared_pixel_data_size;
 		long aligned_size = (size + 0xfff) & 0xfffff000;
 		long read_size = size;
 		void *memory;
@@ -601,9 +599,9 @@ void texture_cache_load_shared_data(void)
 			read_size = (size | 0x1ff) + 1;
 		}
 		memory = physical_memory_malloc_fixed(aligned_size, PAGE_READWRITE | PAGE_WRITECOMBINE);
-		g_4e646c = (long)memory;
-		g_4e6468 = true;
-		cache_file_queue_location_read(g_547858, read_size, memory, NULL, (bool *)&done, 3, 7);
+		g_texture_cache_shared_data = (long)memory;
+		g_texture_cache_shared_data_loaded = true;
+		cache_file_queue_location_read(cache_file_globals.header.map_fields.shared_pixel_data_offset, read_size, memory, NULL, (bool *)&done, 3, 7);
 		if (!done)
 		{
 			while (!done)
@@ -614,11 +612,11 @@ void texture_cache_load_shared_data(void)
 	}
 	else
 	{
-		g_4e6468 = false;
+		g_texture_cache_shared_data_loaded = false;
 	}
 }
 
-extern long g_450768[2][24];
+extern long g_texture_hardware_format_table[2][24];
 short bitmap_get_mipmap_count(short width, short height, short depth, short format, bool linear, short maximum_levels);
 long log2_floor(dword value);
 
@@ -629,9 +627,9 @@ long log2_floor(dword value);
 void texture_cache_bitmap_build_texture(s_bitmap_data *bitmap)
 {
 	D3DTexture *texture = (D3DTexture *)&bitmap->hardware_common;
-	dword data = bitmap->hardware_data + g_4e646c;
+	dword data = bitmap->hardware_data + g_texture_cache_shared_data;
 	short format = bitmap->format;
-	long hardware_format = g_450768[0][format];
+	long hardware_format = g_texture_hardware_format_table[0][format];
 	long levels;
 
 	if ((bitmap->flags & 0x20) && (format == 10 || format == 11))
@@ -669,7 +667,7 @@ D3DTexture *texture_cache_bitmap_get_shared_texture(s_bitmap_data *bitmap)
 {
 	D3DTexture *result = NULL;
 
-	if (g_4e6468)
+	if (g_texture_cache_shared_data_loaded)
 	{
 		D3DTexture *texture = (D3DTexture *)&bitmap->hardware_common;
 
@@ -685,7 +683,7 @@ D3DTexture *texture_cache_bitmap_get_shared_texture(s_bitmap_data *bitmap)
 	return result;
 }
 
-bool g_4e647b;
+bool g_texture_cache_shared_data_preferred;
 
 /* the texture to draw a bitmap with at a scale: its own when it is not
    cached, the shared one for scalable formats, else the cached level the
@@ -699,11 +697,11 @@ D3DTexture *texture_cache_bitmap_get_texture(s_bitmap_data *bitmap, dword flags,
 	bool unscaled;
 	long level;
 
-	if (g_468841)
+	if (g_texture_cache_dynamic_scale_enabled)
 	{
 		scale = (real)bitmap->level_bias * 0.01f;
 		scale += bias;
-		scale += g_4e647c;
+		scale += g_texture_cache_level_bias;
 	}
 	unscaled = (bool)((flags >> 2) & 1);
 	if (unscaled)
@@ -714,7 +712,7 @@ D3DTexture *texture_cache_bitmap_get_texture(s_bitmap_data *bitmap, dword flags,
 	{
 		result = bitmap->texture;
 	}
-	else if (g_4e647b && texture_cache_format_scalable(bitmap->cache_format))
+	else if (g_texture_cache_shared_data_preferred && texture_cache_format_scalable(bitmap->cache_format))
 	{
 		if (unscaled)
 		{
@@ -741,19 +739,19 @@ D3DTexture *texture_cache_bitmap_get_texture(s_bitmap_data *bitmap, dword flags,
 		{
 			s_texture_cache_entry *entry = texture_cache_entry_get(bitmap->block_indices[level]);
 
-			((s_physical_block *)g_4e6464->blocks->data)[bitmap->block_indices[level] & 0xffff].time = g_4e6464->time;
+			((s_physical_block *)g_texture_cache_physical_memory->blocks->data)[bitmap->block_indices[level] & 0xffff].time = g_texture_cache_physical_memory->time;
 			if (entry->resident)
 			{
 				result = (D3DTexture *)&entry->resource;
 				if (!level)
 				{
-					bitmap->unknown70 = g_4e6488 + 2;
+					bitmap->unknown70 = g_texture_cache_frame_index + 2;
 					bitmap->texture = result;
 				}
 			}
 		}
 	}
-	if (bitmap->unknown70 >= g_4e6488 && bitmap->texture)
+	if (bitmap->unknown70 >= g_texture_cache_frame_index && bitmap->texture)
 	{
 		return bitmap->texture;
 	}
@@ -815,7 +813,7 @@ long texture_cache_borrow_memory_with_timeout(long type, long size, long user_da
 		break;
 	}
 
-	if (size > 0 && g_4e6464->page_count > 0)
+	if (size > 0 && g_texture_cache_physical_memory->page_count > 0)
 	{
 		pumps = 0;
 		do
@@ -873,9 +871,9 @@ void texture_cache_take_back_block(long address)
 	}
 	else
 	{
-		g_4e645c = next;
+		g_texture_cache_first_lock = next;
 	}
-	g_4e6464->block_delete(lock->block_index);
+	g_texture_cache_physical_memory->block_delete(lock->block_index);
 }
 
 struct s_bitmap_element;
@@ -907,7 +905,7 @@ void __stdcall texture_cache_level_build_texture(s_bitmap_texture_view const *bi
 	texture->Common = 0x40001;
 	if (bitmap->flags & 0x10)
 	{
-		long format = g_450768[1][bitmap->format];
+		long format = g_texture_hardware_format_table[1][bitmap->format];
 		if ((bitmap->flags & 0x20) && (bitmap->format == 10 || bitmap->format == 11))
 			format = 0x36;
 		texture->Format = (format << 8) | 0x10029;
@@ -922,7 +920,7 @@ void __stdcall texture_cache_level_build_texture(s_bitmap_texture_view const *bi
 		long height = bitmap->height >> reduction;
 		long depth = bitmap->depth >> reduction;
 		long levels = bitmap_get_mipmap_count((short)width, (short)height, (short)depth, bitmap->format, false, bitmap->mipmap_count - reduction);
-		long format = g_450768[0][bitmap->format];
+		long format = g_texture_hardware_format_table[0][bitmap->format];
 		if ((bitmap->flags & 0x20) && (bitmap->format == 10 || bitmap->format == 11))
 			format = 0x33;
 		short width_bits = (short)log2_floor(width);
@@ -942,13 +940,13 @@ bool texture_cache_level_begin_load(s_bitmap_data *arg_0, long arg_1, bool arg_2
 {
 	bool local_5 = arg_2 || arg_3;
 	long local_6 = arg_0->field_34[arg_1];
-	long local_0 = physical_memory_allocator_reserve(g_4e6464, local_6, local_5 ? 2 : 5);
+	long local_0 = physical_memory_allocator_reserve(g_texture_cache_physical_memory, local_6, local_5 ? 2 : 5);
 	if (arg_2 && !arg_3)
 		arg_4 = 7;
 	if (local_0 != NONE)
 	{
-		long local_1 = (((s_physical_block *)g_4e6464->blocks->data)[local_0 & 0xffff].offset << g_4e6464->page_shift) + g_4e6460;
-		datum_new_at_index_with_salt(g_4e6454, local_0);
+		long local_1 = (((s_physical_block *)g_texture_cache_physical_memory->blocks->data)[local_0 & 0xffff].offset << g_texture_cache_physical_memory->page_shift) + g_bitmap_pages_address;
+		datum_new_at_index_with_salt(g_texture_cache_entries, local_0);
 		s_texture_cache_entry *local_2 = texture_cache_entry_get(local_0);
 		local_2->resident = false;
 		*(word *)&local_2->flags &= ~1; /* retail clears the bit with a word-wide and */
@@ -967,7 +965,7 @@ bool texture_cache_level_begin_load(s_bitmap_data *arg_0, long arg_1, bool arg_2
 		volatile long local_4 = arg_0->unknown40[3];
 		local_2->hardware_format = cache_file_queue_location_read(local_7, local_3, (void *)local_1, NULL, &local_2->resident, 3, arg_4);
 		*(long *)local_2->unknown08 = arg_4;
-		g_4e6484++;
+		g_texture_cache_frame_load_count++;
 		return true;
 	}
 	return false;
@@ -981,7 +979,7 @@ void sound_system_update_while_waiting(void);
 D3DTexture *texture_cache_level_fetch_texture(s_bitmap_data *arg_0, long arg_1, bool arg_2, bool arg_3, bool arg_4, long arg_5, bool *arg_6, bool *arg_7)
 {
 	D3DTexture *local_0 = NULL;
-	bool local_1 = async_globals.tasks_added > 25 || g_4e6484 >= 10;
+	bool local_1 = async_globals.tasks_added > 25 || g_texture_cache_frame_load_count >= 10;
 	if (arg_2 && (arg_3 || arg_5 > 2 || !local_1))
 	{
 		if (arg_0->data_offsets[arg_1] != NONE && arg_0->field_34[arg_1] && (!arg_1 || arg_0->field_34[arg_1] > 0x400))
@@ -994,7 +992,7 @@ D3DTexture *texture_cache_level_fetch_texture(s_bitmap_data *arg_0, long arg_1, 
 			if (arg_0->block_indices[arg_1] != NONE)
 			{
 				s_texture_cache_entry *local_3 = texture_cache_entry_get(arg_0->block_indices[arg_1]);
-				((s_physical_block *)g_4e6464->blocks->data)[arg_0->block_indices[arg_1] & 0xffff].time = g_4e6464->time;
+				((s_physical_block *)g_texture_cache_physical_memory->blocks->data)[arg_0->block_indices[arg_1] & 0xffff].time = g_texture_cache_physical_memory->time;
 				if (!local_3->resident)
 				{
 					if (arg_3)
@@ -1018,7 +1016,7 @@ D3DTexture *texture_cache_level_fetch_texture(s_bitmap_data *arg_0, long arg_1, 
 	{
 		long local_4 = arg_0->block_indices[arg_1];
 		s_texture_cache_entry *local_5 = texture_cache_entry_get(local_4);
-		((s_physical_block *)g_4e6464->blocks->data)[local_4 & 0xffff].time = g_4e6464->time;
+		((s_physical_block *)g_texture_cache_physical_memory->blocks->data)[local_4 & 0xffff].time = g_texture_cache_physical_memory->time;
 		if (local_5->resident)
 			local_0 = (D3DTexture *)&local_5->resource;
 	}
@@ -1057,17 +1055,17 @@ D3DTexture *texture_cache_bitmap_fetch_texture(s_bitmap_data *arg_0, dword arg_1
 // @retail 0x12c450
 void texture_cache_load_predicted_bitmaps(void)
 {
-	if (g_4e6458->valid && async_globals.tasks_added <= 25)
+	if (g_texture_cache_requests->valid && async_globals.tasks_added <= 25)
 	{
 		long local_0 = 0;
 		struct { s_texture_cache_request *request; s_record_pool_iterator iterator; } local_1;
-		local_1.iterator.data = g_4e6458;
+		local_1.iterator.data = g_texture_cache_requests;
 		local_1.iterator.index = NONE;
 		local_1.iterator.datum_index = NONE;
 		while ((local_1.request = (s_texture_cache_request *)data_iterator_next_calling(&local_1.iterator)) != NULL && local_0 < 5)
 		{
 			s_bitmap_data *local_3 = local_1.request->bitmap;
-			if (local_3->unknown70 <= g_4e6488 || !local_3->texture)
+			if (local_3->unknown70 <= g_texture_cache_frame_index || !local_3->texture)
 			{
 				_mm_prefetch((char const *)&local_3->flags, _MM_HINT_T0);
 				_mm_prefetch((char const *)&local_3->block_indices[0], _MM_HINT_T0);
@@ -1078,17 +1076,17 @@ void texture_cache_load_predicted_bitmaps(void)
 					texture_cache_bitmap_fetch_texture(local_3, 2, 0.0f);
 			}
 			local_1.request->bitmap->flags &= ~0x400;
-			record_pool_release(g_4e6458, local_1.iterator.datum_index);
+			record_pool_release(g_texture_cache_requests, local_1.iterator.datum_index);
 			local_0++;
 		}
 	}
 }
 
 
-bool g_46883c;
-bool g_46883d;
-extern long g_4e6470, g_4e6474;
-extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
+bool g_texture_cache_half_detail_forced;
+bool g_texture_cache_full_detail_forced;
+extern long g_texture_cache_wait_frame_count, g_texture_cache_wait_mode;
+extern D3DResource *g_placeholder_flat_texture, *g_placeholder_volume_texture, *g_placeholder_cube_texture;
 
 /* the entry of a datum index that may be NONE; the scan in 0x12ce00 has tested the
    index, so the test leaves no code there and is there for the match (retail masks
@@ -1120,17 +1118,17 @@ D3DTexture *texture_cache_bitmap_fetch_texture(s_bitmap_data *bitmap, dword flag
     bool unscaled = (flags & 4) != 0;
     D3DTexture *result = NULL;
     real scale = bias;
-    if (g_468841)
+    if (g_texture_cache_dynamic_scale_enabled)
     {
         scale = (real)bitmap->level_bias * 0.01f;
         scale += bias;
-        scale += g_4e647c;
+        scale += g_texture_cache_level_bias;
     }
     bool restricted = false;
     bool failed = false;
-    if (g_46883d)
+    if (g_texture_cache_full_detail_forced)
         scale = 0.0f;
-    if (g_46883c)
+    if (g_texture_cache_half_detail_forced)
         scale = 1.0f;
     if (!(bitmap->flags & 0x200))
         return bitmap->texture;
@@ -1138,13 +1136,13 @@ D3DTexture *texture_cache_bitmap_fetch_texture(s_bitmap_data *bitmap, dword flag
     if (!unscaled)
     {
         result = texture_cache_bitmap_get_shared_texture(bitmap);
-        if (g_4e6470 > 0)
+        if (g_texture_cache_wait_frame_count > 0)
         {
-            long mode = g_4e6474;
+            long mode = g_texture_cache_wait_mode;
             if (mode == 0 || (mode == 1 && bitmap->cache_format == 3))
             {
                 restricted = true;
-                wait = g_4e6470 == 1;
+                wait = g_texture_cache_wait_frame_count == 1;
             }
             else if (result && !(bitmap->flags & 0x80))
                 wait = false;
@@ -1152,7 +1150,7 @@ D3DTexture *texture_cache_bitmap_fetch_texture(s_bitmap_data *bitmap, dword flag
         else if (result && !(bitmap->flags & 0x80))
             wait = false;
     }
-    if (((g_4e647b && texture_cache_format_scalable(bitmap->cache_format)) ||
+    if (((g_texture_cache_shared_data_preferred && texture_cache_format_scalable(bitmap->cache_format)) ||
         bias >= bitmap->minimum_scale) && result)
         return result;
 
@@ -1181,7 +1179,7 @@ D3DTexture *texture_cache_bitmap_fetch_texture(s_bitmap_data *bitmap, dword flag
             if (index != NONE)
             {
                 s_texture_cache_entry *entry = texture_cache_entry_try_get(*indices);
-                texture_cache_block_try_get(g_4e6464, index)->time = g_4e6464->time;
+                texture_cache_block_try_get(g_texture_cache_physical_memory, index)->time = g_texture_cache_physical_memory->time;
                 D3DTexture *candidate = NULL;
                 if (entry->resident)
                     candidate = (D3DTexture *)&entry->resource;
@@ -1199,13 +1197,13 @@ D3DTexture *texture_cache_bitmap_fetch_texture(s_bitmap_data *bitmap, dword flag
             switch (bitmap->type)
             {
             case 0:
-                texture = g_485ae4;
+                texture = g_placeholder_flat_texture;
                 break;
             case 1:
-                texture = g_485ae8;
+                texture = g_placeholder_volume_texture;
                 break;
             default:
-                texture = g_485aec;
+                texture = g_placeholder_cube_texture;
                 break;
             }
             result = (D3DTexture *)texture;
@@ -1213,6 +1211,6 @@ D3DTexture *texture_cache_bitmap_fetch_texture(s_bitmap_data *bitmap, dword flag
         }
     }
     if (failed)
-        g_4e647a = true;
+        g_texture_cache_load_failed = true;
     return result;
 }

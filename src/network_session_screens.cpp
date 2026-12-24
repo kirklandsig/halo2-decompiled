@@ -135,7 +135,7 @@ void game_variant_setting_show_text(s_game_variant *variant, long index, c_ui_wi
         s_setting_reference_list_view::s_reference const *reference = &list->references[index];
         if (reference->index != NONE)
         {
-            s_setting_definition_view *definition = (s_setting_definition_view *)g_4e3b44[reference->index & 0xffff].bytes;
+            s_setting_definition_view *definition = (s_setting_definition_view *)g_tag_instances[reference->index & 0xffff].bytes;
             s_game_variant_setting_option *option = game_variant_setting_find_option((s_game_variant_setting_definition *)definition, game_variant_read_menu_option(variant, definition->field_index));
             localized_text_copy(definition->string_list, definition->title, title);
             if (option)
@@ -224,7 +224,7 @@ void c_matchmaking_list::v1()
 c_ui_screen *__stdcall matchmaking_screen_load(s_screen_parameters *parameters);
 long network_clock_now(void); /* 0x75870, session_channel_observer.cpp */
 
-bool g_51ec99;
+bool g_matchmaking_leave_confirmed;
 
 /* the matchmaking screen (vtable 0x45a398) */
 class c_matchmaking_screen : public c_ui_screen
@@ -252,13 +252,13 @@ public:
 
 c_ui_screen *__stdcall postgame_film_statistics_screen_load(s_screen_parameters *parameters);
 /* the count of the postgame statistics' players (postgame_statistics.cpp) */
-extern long g_51ec08;
+extern long g_postgame_player_count;
 
 /* opens the saved film's postgame statistics, when there are players */
 // @retail 0x2510aa
 void postgame_lobby_show_last_game_results(long controller_index)
 {
-	if (g_51ec08 > 0)
+	if (g_postgame_player_count > 0)
 	{
 		s_screen_parameters parameters;
 
@@ -335,7 +335,7 @@ c_matchmaking_screen::c_matchmaking_screen(long a, long b, word user_flags) :
 	value1222(0),
 	list(user_flags)
 {
-	g_51ec99 = false;
+	g_matchmaking_leave_confirmed = false;
 }
 
 // Accepts a dialog's choice and does nothing else.
@@ -442,7 +442,7 @@ struct s_network_squad
 };
 
 /* the squad focused last */
-long g_470b18 = NONE;
+long g_network_squad_browser_focused_index = NONE;
 
 // Lists the squads a search found, after an item that creates a new one.
 // @retail 0x252b72
@@ -451,7 +451,7 @@ c_squad_browser_list::c_squad_browser_list(word user_flags, bool alternate) :
 	value308(0),
 	handler(this, (list_item_method)&c_squad_browser_list::handle_item)
 {
-	g_470b18 = NONE;
+	g_network_squad_browser_focused_index = NONE;
 	searching = false;
 	this->alternate = alternate;
 	data = user_interface_data_new("network squad list", 0x21, 0xc);
@@ -505,7 +505,7 @@ void c_squad_browser_list::v3()
 	datum_index = get_focused_datum();
 	if (datum_index != NONE && data)
 	{
-		g_470b18 = ((s_network_squad_datum *)data->data)[datum_index & 0xffff].index;
+		g_network_squad_browser_focused_index = ((s_network_squad_datum *)data->data)[datum_index & 0xffff].index;
 	}
 	((c_widget *)this)->c_widget::v11();
 }
@@ -783,7 +783,7 @@ void c_squad_browser_list::v20(c_ui_widget *item, long unused)
 // @retail 0x252c5e
 void c_squad_browser_list::v2()
 {
-	g_470b18 = NONE;
+	g_network_squad_browser_focused_index = NONE;
 	((c_widget *)this)->c_widget::v10();
 }
 
@@ -859,7 +859,7 @@ bool session_leader_set_editing(byte value);
 // @retail 0x2507dc
 void session_lobby_clear_leader_in_settings(void)
 {
-	if (network_session_manager_is_leader() && session_leader_is_in_settings() && !window_channel_has_screen(&g_54d598.windows_3[4]))
+	if (network_session_manager_is_leader() && session_leader_is_in_settings() && !window_channel_has_screen(&g_window_manager.windows_3[4]))
 	{
 		session_leader_set_editing(0);
 	}
@@ -1681,7 +1681,7 @@ void matchmaking_screen_update_title(c_matchmaking_screen *screen)
 // @retail 0x252150
 bool __stdcall matchmaking_leave_confirmed(long controller)
 {
-	g_51ec99 = true;
+	g_matchmaking_leave_confirmed = true;
 	network_session_manager_request_mode_acknowledge();
 	session_party_return_to_lobby();
 	return true;
@@ -1850,7 +1850,7 @@ void c_session_lobby_screen::set_team_choice_open(long index, bool update)
 		teams[index].valid = false;
 		if ((byte)session_lobby_is_team_game((s_session_player_view *)data))
 		{
-			((s_player_slot_team_view *)g_54e8e0)[index].team = teams[index].team;
+			((s_player_slot_team_view *)g_player_slots)[index].team = teams[index].team;
 			player_slot_send_session_record(index);
 		}
 	}
@@ -1932,7 +1932,7 @@ long network_session_manager_get_value49f8(void);
 void network_session_manager_set_value49f8(long value);
 bool network_session_manager_is_leader(void);
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern dword g_54d5b8;
+extern dword g_window_manager_time_ms;
 #endif
 
 /* shows the session's state in a dialog once; a live session leaves it three
@@ -1971,14 +1971,14 @@ void c_session_lobby_screen::show_session_state()
 		}
 		if (dialog != NONE)
 		{
-			if (dialog != 0xad || !g_51ec99)
+			if (dialog != 0xad || !g_matchmaking_leave_confirmed)
 			{
 				dialog_ok_show(3, dialog, 4, user_flags, 0, 0);
 			}
-			state_shown_time = g_54d5b8;
+			state_shown_time = g_window_manager_time_ms;
 		}
 	}
-	else if (network_session_manager_is_leader() && state && g_54d5b8 - shown_time >= 3000)
+	else if (network_session_manager_is_leader() && state && g_window_manager_time_ms - shown_time >= 3000)
 	{
 		network_session_manager_set_value49f8(0);
 	}
@@ -2003,7 +2003,7 @@ void c_session_lobby_screen::update_countdown(bool signed_in_needed)
 			ui_play_sound(10);
 			if (countdown_stage == 3)
 			{
-				countdown_time = g_54d5b8;
+				countdown_time = g_window_manager_time_ms;
 			}
 		}
 	}
@@ -2019,7 +2019,7 @@ void c_session_lobby_screen::update_countdown(bool signed_in_needed)
 		{
 			for (long controller = 0; controller != NONE; controller = player_slot_iterate_next(controller))
 			{
-				if (((s_player_slot_view_04 *)g_54e8e0)[controller].value04 != NONE)
+				if (((s_player_slot_view_04 *)g_player_slots)[controller].value04 != NONE)
 				{
 					session_lobby_stop_countdown(controller);
 					break;
@@ -2059,7 +2059,7 @@ void c_session_lobby_screen::handle_lobby_choice(s_controller_reference **contro
 	/* the callback's controller reference stays on the stack */
 	s_controller_reference ***controller_reference = &controller;
 	long player = (*controller)->controller_index;
-	if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_54e8e0)[player].signed_in) && network_session_manager_is_leader())
+	if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[player].signed_in) && network_session_manager_is_leader())
 	{
 		if (teams[player].valid)
 			set_team_choice_open(player, false);
@@ -2105,7 +2105,7 @@ bool c_session_lobby_screen::v10(s_widget_event *event)
 	{
 		long controller = event->controller_index;
 
-		if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_54e8e0)[controller].signed_in))
+		if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[controller].signed_in))
 		{
 			switch (event->type)
 			{
@@ -2244,7 +2244,7 @@ void session_lobby_screen_update_campaign_info(c_ui_widget *screen)
 
 	if (text)
 	{
-		text->value6e = g_51ec08 > 0;
+		text->value6e = g_postgame_player_count > 0;
 	}
 	if (bitmap)
 	{
@@ -3075,7 +3075,7 @@ void session_lobby_screen_update_variant_info(c_session_lobby_screen *screen, s_
                 game_variant_setting_show_text(variant, i, settings[i], separator, screen->text[i].text);
         }
     }
-    if (extra_text) extra_text->value6e=g_51ec08>0;
+    if (extra_text) extra_text->value6e=g_postgame_player_count>0;
 }
 
 // Shows the found game: its team names, game type icon, six settings and map picture.

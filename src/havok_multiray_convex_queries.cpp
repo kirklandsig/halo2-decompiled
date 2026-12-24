@@ -11,7 +11,7 @@
 
 void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
-extern __declspec(align(16)) const float g_412420[4];
+extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
 
 // three axes and a position (0x2da4d0)
 struct c_query_transform
@@ -158,7 +158,7 @@ void __cdecl havok_multiray_convex_closest_points(void const *a_, void const *b_
 		{
 			float const fraction = output.fraction;
 			__m128 const along = _mm_set_ps1(fraction);
-			__m128 const point = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_412420, along), input_ray.from), _mm_mul_ps(along, input_ray.to));
+			__m128 const point = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, along), input_ray.from), _mm_mul_ps(along, input_ray.to));
 			hit.point = b->placement->transform.apply(point);
 			hit.point.m128_f32[3] = (fraction - 1.0f) * ray->from.m128_f32[3];
 			hit.normal = b->placement->transform.rotate(output.normal);

@@ -44,7 +44,7 @@ struct s_visibility_object_header_view
 
 static inline s_visibility_object_view *visibility_object_get(long object_index)
 {
-	return ((s_visibility_object_header_view *)g_4e0300->data)[object_index & 0xffff].object;
+	return ((s_visibility_object_header_view *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
 /* clears the shadow flags of the objects of a pass but a viewer's own */
@@ -55,7 +55,7 @@ void visibility_object_lists_update_flags(s_visibility_object_lists *lists, long
 	if (object_index != NONE)
 	{
 		s_visibility_object_view *object = visibility_object_get(object_index);
-		byte *definition = g_4e3b44[object->definition_index & 0xffff].bytes;
+		byte *definition = g_tag_instances[object->definition_index & 0xffff].bytes;
 
 		if (*(long *)(definition + 0x38) != NONE)
 		{
@@ -69,7 +69,7 @@ void visibility_object_lists_update_flags(s_visibility_object_lists *lists, long
 				{
 					short flags;
 
-					if (*(long *)(g_4e3b44[*(long *)(definition + 0x38) & 0xffff].bytes + 4) != NONE)
+					if (*(long *)(g_tag_instances[*(long *)(definition + 0x38) & 0xffff].bytes + 4) != NONE)
 					{
 						flags = list->flags[(short)i];
 					}

@@ -130,7 +130,7 @@ void __stdcall recorded_animation_on_shared_vector(byte *dest, word *src, byte *
 
 // Retail keeps these in a table of per-field readers (at 0x46d0b0 in the XBE);
 // the table keeps the parameters on the stack.
-void *const g_46d0b0_table[] =
+void *const g_recorded_animation_legacy_field_readers[] =
 {
 	(void *)recorded_animation_on_legacy_stance,
 	(void *)recorded_animation_on_legacy_aiming,

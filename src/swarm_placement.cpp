@@ -24,10 +24,10 @@ void __stdcall swarm_delete(long arg_0);
 long __stdcall swarm_create_from_placement(long arg_0, s_swarm_placement const *arg_1)
 {
 	long local_0 = NONE;
-	s_swarm_character_definition *local_1 = (s_swarm_character_definition *)g_4e3b44[arg_0 & 0xffff].bytes;
+	s_swarm_character_definition *local_1 = (s_swarm_character_definition *)g_tag_instances[arg_0 & 0xffff].bytes;
 	if ((*(byte *)character_general_settings_get(arg_0) & 1) && local_1->field_18 != NONE)
 	{
-		local_0 = record_pool_allocate(g_5044c8);
+		local_0 = record_pool_allocate(g_swarms);
 		if (local_0 != NONE)
 		{
 			s_swarm *local_3 = swarm_get(local_0);
@@ -37,9 +37,9 @@ long __stdcall swarm_create_from_placement(long arg_0, s_swarm_placement const *
 			local_3->first_creature_index = NONE;
 			local_3->creature_count = 0;
 			local_3->initial_creature_count = 0;
-			local_3->position = *g_468788;
+			local_3->position = *g_real_math_origin3d;
 			local_3->event_count = 0;
-			local_3->gather_position = *g_468788;
+			local_3->gather_position = *g_real_math_origin3d;
 			local_3->gather_position_valid = false;
 			local_3->spawn_slot_reference = true;
 			if (arg_1->field_2e > 0)

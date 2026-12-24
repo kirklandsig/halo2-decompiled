@@ -16,7 +16,7 @@ s_game_variant_settings *game_variant_settings_table(void)
 	s_user_interface_shared_globals *shared_globals = ui_mode_definition_get();
 
 	if (shared_globals && shared_globals->game_variant_settings.tag_index != NONE)
-		result = (s_game_variant_settings *)g_4e3b44[shared_globals->game_variant_settings.tag_index & 0xffff].bytes;
+		result = (s_game_variant_settings *)g_tag_instances[shared_globals->game_variant_settings.tag_index & 0xffff].bytes;
 	return result;
 }
 
@@ -38,7 +38,7 @@ s_game_variant_setting_definition *game_variant_settings_find_setting(long setti
 
 				if (reference->tag_index != NONE)
 				{
-					s_game_variant_setting_definition *setting = (s_game_variant_setting_definition *)g_4e3b44[reference->tag_index & 0xffff].bytes;
+					s_game_variant_setting_definition *setting = (s_game_variant_setting_definition *)g_tag_instances[reference->tag_index & 0xffff].bytes;
 					if (setting->setting_index == setting_index)
 						result = setting;
 				}

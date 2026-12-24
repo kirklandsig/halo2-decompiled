@@ -34,7 +34,7 @@ c_havok_default_contact_constraint::c_havok_default_contact_constraint()
 	state[10] = 0x3f4d41b3;
 	state[11] = 0x3f4d41b3;
 	initialize_contact_array((s_havok_growable_array *)&properties, inline_properties, 4);
-	lane_b_contact_property *p = inline_properties;
+	s_havok_contact_property *p = inline_properties;
 	p->impulse = 0; p->bias = 0; ++p;
 	p->impulse = 0; p->bias = 0; ++p;
 	p->impulse = 0; p->bias = 0; ++p;
@@ -64,8 +64,8 @@ c_havok_contact_constraint_manager::~c_havok_contact_constraint_manager()
 // @retail 0x319190 deleting c_havok_contact_constraint_manager
 
 // @retail 0x3191c0
-c_havok_contact_constraint_manager *c_havok_contact_constraint_factory::create(lane_a_contact_body const *first,
-	lane_a_contact_body const *second, void const *input)
+c_havok_contact_constraint_manager *c_havok_contact_constraint_factory::create(s_havok_contact_entity_body const *first,
+	s_havok_contact_entity_body const *second, void const *input)
 {
 	hkEntity *a = (hkEntity *)first->entity;
 	hkEntity *b = (hkEntity *)second->entity;

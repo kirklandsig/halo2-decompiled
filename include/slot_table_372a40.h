@@ -23,11 +23,11 @@ public:
 	enum allocation_category { block_category = 0x22 };
 	static void *operator new(unsigned int size, allocation_category category = block_category)
 	{
-		return g_memory_2d88a0->allocate_block(size, category);
+		return g_havok_block_allocator->allocate_block(size, category);
 	}
 	static void operator delete(void *block, unsigned int size)
 	{
-		g_memory_2d88a0->release_block(block, size, 0x22);
+		g_havok_block_allocator->release_block(block, size, 0x22);
 	}
 	static void __cdecl operator delete(void *block, allocation_category)
 	{

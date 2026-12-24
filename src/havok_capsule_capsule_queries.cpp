@@ -8,7 +8,7 @@
 #include <math.h>
 #include <xmmintrin.h>
 
-static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
 // three axes and a position (0x2da4d0)
 struct c_query_transform
@@ -209,7 +209,7 @@ __forceinline void havok_capsule_capsule_report_contact(void const *a, void cons
 				float along = havok_capsule_capsule_dot(across, closest.offset);
 				if (along < 0.0f)
 				{
-					across = _mm_xor_ps(across, *(__m128 const *)g_4124a0);
+					across = _mm_xor_ps(across, *(__m128 const *)g_havok_vector_sign_mask);
 				}
 				head.contact.normal = across;
 				goto normalize;

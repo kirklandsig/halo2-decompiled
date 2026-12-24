@@ -1,7 +1,7 @@
 /* PHYSICAL_MEMORY.H: a physical memory allocator, cut into blocks of pages
-   (src/physical_memory.cpp). The xbox animation cache (g_4e3b54,
+   (src/physical_memory.cpp). The xbox animation cache (g_animation_cache_physical_memory,
    src/animation_cache.cpp) and the geometry cache
-   (g_4e649c, src/geometry_cache_memory.cpp and src/geometry_cache_blocks.cpp) each own one;
+   (g_geometry_cache_physical_memory, src/geometry_cache_memory.cpp and src/geometry_cache_blocks.cpp) each own one;
    the sound cache's page allocator (src/sound_cache.cpp) is one too. The
    blocks are kept in a data array that follows the object, and are linked in
    a doubly linked list by their handles. */

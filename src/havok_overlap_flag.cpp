@@ -2,10 +2,10 @@
 // Havok (third-party physics library): sets the flag at offset 4; its two
 // arguments are unused.
 
-#include "lane_b_bv_agents.h"
+#include "havok_bounding_volume_agents.h"
 
 // @retail 0x3019f0
-void lane_b_flag_body_pair_collector::add(s_havok_child_query_body const *, s_havok_child_query_body const *)
+void c_havok_flag_body_pair_collector::add(s_havok_child_query_body const *, s_havok_child_query_body const *)
 {
     field_4 = true;
 }

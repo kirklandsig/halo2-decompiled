@@ -50,10 +50,10 @@ bool __stdcall network_session_admit_machine(c_network_game_session *session, co
  long player_count, const dword *identities, const long *values, bool reserve,
  long timeout, const s_session_id *id, long *reason);
 
-/* the milliseconds since a machine time (g_51054c while g_510548 is set, else the tick count) */
+/* the milliseconds since a machine time (g_network_time_fixed_value while g_network_time_is_fixed is set, else the tick count) */
 static inline long network_session_time_since(long time)
 {
- long now = g_510548 ? g_51054c : GetTickCount();
+ long now = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
  return now - time;
 }
 
@@ -160,7 +160,7 @@ void __stdcall session_client_update_requests(void *object)
    else if (*(long *)(data + 0x16c) != 2) reason = 10;
    else if (*(long *)(data + 0x18) > matchmaking_hopper_maximum_party_size(variant)) reason = 3;
    else if (!(*(dword *)(ratings + 0x35c) & (1 << (*(long *)(data + 0x18) - 1)))) reason = 4;
-   else if (*(long *)variant == 5 && !memcmp(data + 0x18c, g_440070, 12)) reason = 14;
+   else if (*(long *)variant == 5 && !memcmp(data + 0x18c, g_network_empty_identifier, 12)) reason = 14;
    else if (*(long *)variant == 5 && session_summary_find_machine_user(summary, (XUID *)(data + 0x18c)) != NONE) reason = 15;
    else reason = network_session_evaluate_join_request(client->session, (s_session_join_request *)(data + 0x18));
    if (reason)

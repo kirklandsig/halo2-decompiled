@@ -17,7 +17,7 @@ struct s_particle_impact
 	short index;
 };
 
-extern vector3f *g_4687bc;
+extern vector3f *g_real_math_down3d;
 real vector3f_normalize_or_default(vector3f *v, vector3f const *fallback);
 void effect_markers_from_impact(point3f const *point, vector3f const *direction, s_effect_marker *markers, vector3f const *normal);
 real particle_get_effect_scale(s_particle_velocity_view const *object);
@@ -50,9 +50,9 @@ void particle_build_effect_markers(s_particle_velocity_view const *particle, s_p
 	else
 	{
 		point3f position = *(point3f const *)((byte const *)particle + 0x1c);
-		vector3f normal = *g_4687b0;
+		vector3f normal = *g_real_math_up3d;
 		vector3f direction = particle->vector;
-		vector3f_normalize_or_default(&direction, g_4687bc);
+		vector3f_normalize_or_default(&direction, g_real_math_down3d);
 		effect_markers_from_impact(&position, &direction, markers, &normal);
 	}
 }
@@ -63,8 +63,8 @@ void particle_play_sound(s_particle_velocity_view const *particle, volatile long
 {
 	s_sound_position position;
 	position.position = *(point3f const *)((byte const *)particle + 0x1c);
-	position.compressed_forward = vector3d_compress(g_4687a8);
-	position.velocity = *g_4687a4;
+	position.compressed_forward = vector3d_compress(g_real_math_forward3d);
+	position.velocity = *g_real_math_zero_vector3d;
 	location_find_for_position(&position.location, &position.position);
 	real scale = particle_get_effect_scale(particle);
 	sound_play_at_position(&position, scale, tag_index);

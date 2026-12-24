@@ -37,7 +37,7 @@ struct s_zoom_globals
 	real magnification_maximum;
 };
 
-#define ZOOM_UNIT(index) (((s_zoom_object_header *)g_4e0300->data)[(index) & 0xffff].object)
+#define ZOOM_UNIT(index) (((s_zoom_object_header *)g_object_headers->data)[(index) & 0xffff].object)
 
 bool weapon_can_zoom(long weapon_index);
 real weapon_zoom_level_to_scale(long weapon_index, short field_240);
@@ -63,7 +63,7 @@ real unit_zoom_level_scale(long unit_index, short field_240)
 				goto done;
 			}
 
-			bool unzoomed = (((s_zoom_weapon_definition *)g_4e3b44[ZOOM_UNIT(weapon_index)->definition_index & 0xffff].data)->flags12e & 1) != 0;
+			bool unzoomed = (((s_zoom_weapon_definition *)g_tag_instances[ZOOM_UNIT(weapon_index)->definition_index & 0xffff].data)->flags12e & 1) != 0;
 			/* retail stores the flag in its stack slot (and never reads it
 			   back there): its address is taken */
 			bool const *unzoomed_reference = &unzoomed;
@@ -75,7 +75,7 @@ real unit_zoom_level_scale(long unit_index, short field_240)
 		}
 	}
 
-	s_zoom_globals *globals = *(s_zoom_globals **)((byte *)g_4e034c + 0x134);
+	s_zoom_globals *globals = *(s_zoom_globals **)((byte *)g_globals_tag + 0x134);
 	if (field_240 != NONE)
 	{
 		if (globals->zoom_level_count != 1)

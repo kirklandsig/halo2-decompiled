@@ -1,5 +1,5 @@
 /* OBJECT_LIFECYCLE.H: the list of object type definitions the initialize runs
-   through (g_4e0330, defined in object_lifecycle.cpp) */
+   through (g_object_type_list, defined in object_lifecycle.cpp) */
 
 #ifndef OBJECT_LIFECYCLE_H
 #define OBJECT_LIFECYCLE_H
@@ -14,7 +14,7 @@ struct s_callback_node
 	s_callback_node *next;
 };
 
-extern s_callback_node *g_4e0330;
+extern s_callback_node *g_object_type_list;
 
 struct s_record_pool;
 
@@ -25,10 +25,7 @@ struct s_cluster_partition
 	s_record_pool *cluster_references;
 };
 
-extern s_cluster_partition g_4e0310_partition;
+extern s_cluster_partition g_light_visibility_clusters;
 
-#define g_4e0310 (g_4e0310_partition.cluster_first_data_references)
-#define g_4e0314 (g_4e0310_partition.data_references)
-#define g_4e0318 (g_4e0310_partition.cluster_references)
 
 #endif

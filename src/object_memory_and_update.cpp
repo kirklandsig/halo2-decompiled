@@ -31,7 +31,7 @@ struct s_object_script_flags_header
 
 inline s_object_script_flags_view *object_get_0bbf40(long object_index)
 {
-	return ((s_object_script_flags_header *)g_4e0300->data)[object_index & 0xffff].object;
+	return ((s_object_script_flags_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
 // Sets whether an object stays opaque at any distance.
@@ -70,7 +70,7 @@ void object_refresh_cluster_record(long object_index);
 
 struct s_slot_entry_list;
 struct s_bsp3d;
-extern s_slot_entry_list *g_4e0340;
+extern s_slot_entry_list *g_structure_collision_bsp;
 
 struct s_bsp_index_list
 {
@@ -95,12 +95,12 @@ bool collision_bsp_sphere_gather_hits(s_bsp3d const *bsp, short count, dword con
 bool object_find_location(long object_index, s_location *location)
 {
     s_bsp_sphere_hits hits;
-    byte *object = (byte *)((s_object_script_flags_header *)g_4e0300->data)[object_index & 0xffff].object;
+    byte *object = (byte *)((s_object_script_flags_header *)g_object_headers->data)[object_index & 0xffff].object;
     point3f const *centre = (point3f const *)(object + 0x40);
     location_find_for_position(location, centre);
     if (location->cluster_index == NONE)
     {
-        collision_bsp_sphere_gather_hits((s_bsp3d const *)g_4e0340, 0, 0, centre, *(real *)(object + 0x4c), &hits);
+        collision_bsp_sphere_gather_hits((s_bsp3d const *)g_structure_collision_bsp, 0, 0, centre, *(real *)(object + 0x4c), &hits);
         if (hits.field_c0c.field_0)
             location_from_leaf(location, hits.field_c0c.field_4[0]);
         else
@@ -155,12 +155,12 @@ bool object_definition_request_resources(long definition_index, bool load)
 	{
 		if (load)
 		{
-			s_predicted_resource_block const *block = (s_predicted_resource_block const *)((s_object_definition_resources_view *)g_4e3b44[definition_index & 0xffff].bytes)->field_84;
+			s_predicted_resource_block const *block = (s_predicted_resource_block const *)((s_object_definition_resources_view *)g_tag_instances[definition_index & 0xffff].bytes)->field_84;
 			result = predicted_resources_request(block, 1);
 		}
 		else
 		{
-			s_predicted_resource_block const *block = (s_predicted_resource_block const *)((s_object_definition_resources_view *)g_4e3b44[definition_index & 0xffff].bytes)->field_84;
+			s_predicted_resource_block const *block = (s_predicted_resource_block const *)((s_object_definition_resources_view *)g_tag_instances[definition_index & 0xffff].bytes)->field_84;
 			result = predicted_resources_request(block, 2);
 		}
 	}
@@ -168,9 +168,9 @@ bool object_definition_request_resources(long definition_index, bool load)
 }
 
 struct s_object_list;
-extern s_object_list *g_4de2f4;
+extern s_object_list *g_object_globals;
 struct s_data_header_40;
-extern s_data_header_40 *g_4de2ec;
+extern s_data_header_40 *g_object_memory;
 
 struct s_object_gc_globals_ab
 {
@@ -206,19 +206,19 @@ bool garbage_collection_must_go_on(long level, bool *critical_out)
 	{
 		if (level != 2)
 		{
-			s_loop_allocator *loop = (s_loop_allocator *)g_4de2ec;
+			s_loop_allocator *loop = (s_loop_allocator *)g_object_memory;
 			long used;
 			if (!loop->last)
 				used = 0;
 			else
 				used = (byte *)loop->last + loop->last->size - loop->base;
 			long remaining = loop->size - used;
-			long free_headers = g_4e0300->maximum_count - g_4e0300->high_water_index;
+			long free_headers = g_object_headers->maximum_count - g_object_headers->high_water_index;
 			result = remaining < 0x19999 || free_headers < 0xcc;
 			critical = remaining < 0x6666 || free_headers < 0x33;
 		}
 		else
-			result = ((s_object_gc_globals_ab *)g_4de2f4)->count > 30;
+			result = ((s_object_gc_globals_ab *)g_object_globals)->count > 30;
 	}
 	else
 		result = true;
@@ -231,12 +231,12 @@ bool garbage_collection_must_go_on(long level, bool *critical_out)
 void __stdcall garbage_gather_objects(long level, s_object_gc_buffer_ab *buffer, long size)
 {
 	buffer->count = 0;
-	long index = ((s_object_gc_globals_ab *)g_4de2f4)->first_index;
+	long index = ((s_object_gc_globals_ab *)g_object_globals)->first_index;
 	while (index != NONE && buffer->count < 0x800)
 	{
-		s_object_gc_view_ab *object = (s_object_gc_view_ab *)((s_object_script_flags_header *)g_4e0300->data)[index & 0xffff].object;
+		s_object_gc_view_ab *object = (s_object_gc_view_ab *)((s_object_script_flags_header *)g_object_headers->data)[index & 0xffff].object;
 		bool simulation_attached = false;
-		if (g_4e6948->mode == 4)
+		if (g_current_game_options->mode == 4)
 			simulation_attached = object->simulation_index != NONE;
 		if (!simulation_attached && object->parent_index == NONE)
 			buffer->indices[buffer->count++] = index;
@@ -250,7 +250,7 @@ void loop_compact(s_loop_allocator *loop);
 // @retail 0xbf360
 long __stdcall garbage_compact_memory(long level, void *buffer, long size, bool *again, void *unused, long maximum)
 {
-	loop_compact((s_loop_allocator *)g_4de2ec);
+	loop_compact((s_loop_allocator *)g_object_memory);
 	return 0;
 }
 
@@ -274,9 +274,9 @@ long __stdcall garbage_delete_next_object(long level, void *buffer, long size, b
     if ((long)entries->count > 0)
     {
         long object_index = entries->indices[--entries->count];
-        s_object_script_flags_header *header = &((s_object_script_flags_header *)g_4e0300->data)[object_index & 0xffff];
+        s_object_script_flags_header *header = &((s_object_script_flags_header *)g_object_headers->data)[object_index & 0xffff];
         bool remove = true;
-        if (g_510c54->game_time < *(long *)((byte *)header->object + 0x20))
+        if (g_game_time_globals->game_time < *(long *)((byte *)header->object + 0x20))
             remove = false;
         if (level == 2 && !(((byte *)header)[2] & 1))
             remove = false;
@@ -302,7 +302,7 @@ struct s_object_gc_entry_ab
     object_gc_action_ab action;
 };
 
-s_object_gc_entry_ab g_440570[6] =
+s_object_gc_entry_ab g_object_garbage_collection_table[6] =
 {
     {8, false, 0, garbage_compact_memory},
     {15, false, (object_gc_gather_ab)garbage_gather_objects, garbage_delete_next_object},
@@ -321,19 +321,19 @@ void objects_collect_garbage()
     byte unused[0x200];
     byte scratch[0x2800];
     long level = NONE;
-    byte *globals = (byte *)g_4de2f4;
+    byte *globals = (byte *)g_object_globals;
     if (globals[1])
         level = !globals[2];
     else
     {
         long used;
-        if (!((s_loop_allocator *)g_4de2ec)->last)
+        if (!((s_loop_allocator *)g_object_memory)->last)
             used = 0;
         else
-            used = (byte *)((s_loop_allocator *)g_4de2ec)->last + ((s_loop_allocator *)g_4de2ec)->last->size - ((s_loop_allocator *)g_4de2ec)->base;
-        if (((s_loop_allocator *)g_4de2ec)->size - used <= 0xcccc || 0x800 - g_4e0300->actual_count <= 0x66)
+            used = (byte *)((s_loop_allocator *)g_object_memory)->last + ((s_loop_allocator *)g_object_memory)->last->size - ((s_loop_allocator *)g_object_memory)->base;
+        if (((s_loop_allocator *)g_object_memory)->size - used <= 0xcccc || 0x800 - g_object_headers->actual_count <= 0x66)
             level = 3;
-        else if (((s_object_gc_globals_ab *)g_4de2f4)->count >= 0x32)
+        else if (((s_object_gc_globals_ab *)g_object_globals)->count >= 0x32)
             level = 2;
     }
     if (level != NONE)
@@ -341,7 +341,7 @@ void objects_collect_garbage()
         bool critical = false;
         bool again;
         bool gathered = false;
-        s_object_gc_entry_ab *entry = g_440570;
+        s_object_gc_entry_ab *entry = g_object_garbage_collection_table;
         for (;;)
         {
             bool valid = false;
@@ -349,14 +349,14 @@ void objects_collect_garbage()
                 valid = true;
             if (!valid)
             {
-                ((byte *)g_4de2f4)[1] = 0;
-                ((byte *)g_4de2f4)[2] = 0;
+                ((byte *)g_object_globals)[1] = 0;
+                ((byte *)g_object_globals)[2] = 0;
                 return;
             }
             if (!garbage_collection_must_go_on(level, &critical))
             {
-                ((byte *)g_4de2f4)[1] = 0;
-                ((byte *)g_4de2f4)[2] = 0;
+                ((byte *)g_object_globals)[1] = 0;
+                ((byte *)g_object_globals)[2] = 0;
                 return;
             }
             bool advance = true;
@@ -379,8 +379,8 @@ void objects_collect_garbage()
             }
         }
     }
-    ((byte *)g_4de2f4)[1] = 0;
-    ((byte *)g_4de2f4)[2] = 0;
+    ((byte *)g_object_globals)[1] = 0;
+    ((byte *)g_object_globals)[2] = 0;
 }
 
 
@@ -406,11 +406,11 @@ void object_dispatch_adjust_node_matrices(long object_index, long count, long no
 // @retail 0xbe1d0
 void object_adjust_node_matrices(long object_index)
 {
-	s_object_children_view *object = ((s_object_children_header *)g_4e0300->data)[object_index & 0xffff].object;
-	s_model_reference_ab *definition = (s_model_reference_ab *)g_4e3b44[object->definition_index & 0xffff].bytes;
+	s_object_children_view *object = ((s_object_children_header *)g_object_headers->data)[object_index & 0xffff].object;
+	s_model_reference_ab *definition = (s_model_reference_ab *)g_tag_instances[object->definition_index & 0xffff].bytes;
 	if (definition->model_index != NONE)
 	{
-		s_model_render_ab *model = (s_model_render_ab *)g_4e3b44[definition->model_index & 0xffff].bytes;
+		s_model_render_ab *model = (s_model_render_ab *)g_tag_instances[definition->model_index & 0xffff].bytes;
 		if (model->render_model != NONE && model->field_14_4 != NONE)
 		{
 			long count;
@@ -433,13 +433,13 @@ bool __stdcall object_request_resources(long object_index, bool load)
 	bool result = true;
 	if (object_index != NONE)
 	{
-		s_object_children_view *object = ((s_object_children_header *)g_4e0300->data)[object_index & 0xffff].object;
+		s_object_children_view *object = ((s_object_children_header *)g_object_headers->data)[object_index & 0xffff].object;
 		long child_index;
 
 		result = object_definition_request_resources(object->definition_index, load) & 1;
 		for (child_index = object->first_child_index; child_index != NONE; child_index = object->next_object_index)
 		{
-			object = ((s_object_children_header *)g_4e0300->data)[child_index & 0xffff].object;
+			object = ((s_object_children_header *)g_object_headers->data)[child_index & 0xffff].object;
 			result &= object_request_resources(child_index, load);
 		}
 	}
@@ -453,7 +453,7 @@ bool object_definition_request_with_bitmaps(long definition_index)
 	bool result = true;
 	if (definition_index != NONE)
 	{
-		s_predicted_resource_block const *block = (s_predicted_resource_block const *)((s_object_definition_resources_view *)g_4e3b44[definition_index & 0xffff].bytes)->field_84;
+		s_predicted_resource_block const *block = (s_predicted_resource_block const *)((s_object_definition_resources_view *)g_tag_instances[definition_index & 0xffff].bytes)->field_84;
 		result = predicted_resources_request(block, 2);
 	}
 	return result;
@@ -466,7 +466,7 @@ bool object_definition_request_without_bitmaps(long definition_index)
 	bool result = true;
 	if (definition_index != NONE)
 	{
-		s_predicted_resource_block const *block = (s_predicted_resource_block const *)((s_object_definition_resources_view *)g_4e3b44[definition_index & 0xffff].bytes)->field_84;
+		s_predicted_resource_block const *block = (s_predicted_resource_block const *)((s_object_definition_resources_view *)g_tag_instances[definition_index & 0xffff].bytes)->field_84;
 		result = predicted_resources_request(block, 1);
 	}
 	return result;
@@ -504,7 +504,7 @@ struct s_damage_owner
 // @retail 0xbc190
 void object_get_owner(long object_index, s_damage_owner *owner)
 {
-	s_object_owner_view *object = ((s_object_owner_header *)g_4e0300->data)[object_index & 0xffff].object;
+	s_object_owner_view *object = ((s_object_owner_header *)g_object_headers->data)[object_index & 0xffff].object;
 	owner->object_index = object->owner_index;
 	owner->player_index = object->player_index;
 	owner->team = object->team;
@@ -514,7 +514,7 @@ void object_get_owner(long object_index, s_damage_owner *owner)
 // @retail 0xbf5a0
 bool object_has_animation_state(long object_index)
 {
-	s_object_owner_view *object = ((s_object_owner_header *)g_4e0300->data)[object_index & 0xffff].object;
+	s_object_owner_view *object = ((s_object_owner_header *)g_object_headers->data)[object_index & 0xffff].object;
 	long result = object->animation_offset != NONE;
 	return result != 0;
 }
@@ -523,7 +523,7 @@ bool object_has_animation_state(long object_index)
 // @retail 0xbf5d0
 bool object_stores_pose(long object_index)
 {
-	s_object_owner_view *object = ((s_object_owner_header *)g_4e0300->data)[object_index & 0xffff].object;
+	s_object_owner_view *object = ((s_object_owner_header *)g_object_headers->data)[object_index & 0xffff].object;
 	long result = object->orientations_offset != NONE;
 	return result != 0;
 }
@@ -532,9 +532,9 @@ bool object_stores_pose(long object_index)
 static __forceinline bool object_stamp_ab(long index, long stamp)
 {
     bool result = false;
-    if (g_4de300[index] != stamp)
+    if (g_object_masks_storage.marks[index] != stamp)
     {
-        g_4de300[index] = stamp;
+        g_object_masks_storage.marks[index] = stamp;
         result = true;
     }
     return result;
@@ -544,19 +544,19 @@ static __forceinline bool object_stamp_ab(long index, long stamp)
 // @retail 0xbec70
 bool object_mark_once(long object_index)
 {
-    return object_stamp_ab(object_index & 0xffff, g_4de2fc);
+    return object_stamp_ab(object_index & 0xffff, g_object_masks_storage.stamp);
 }
 
-extern long *g_4de2d0;
+extern long *g_object_indices_by_name;
 
 // Gives a scenario object name to an object, when no other object bears it.
 // @retail 0xbf050
 void object_claim_scenario_name(long object_index, short name_index)
 {
-	s_object_owner_view *object = ((s_object_owner_header *)g_4e0300->data)[object_index & 0xffff].object;
-	if (g_4de2d0[name_index] == NONE)
+	s_object_owner_view *object = ((s_object_owner_header *)g_object_headers->data)[object_index & 0xffff].object;
+	if (g_object_indices_by_name[name_index] == NONE)
 	{
-		g_4de2d0[name_index] = object_index;
+		g_object_indices_by_name[name_index] = object_index;
 		object->name_index = name_index;
 	}
 }
@@ -567,7 +567,7 @@ void object_list_unlink(long *list, long object_index)
 {
 	while (*list != NONE)
 	{
-		s_object_children_view *object = ((s_object_children_header *)g_4e0300->data)[*list & 0xffff].object;
+		s_object_children_view *object = ((s_object_children_header *)g_object_headers->data)[*list & 0xffff].object;
 		if (*list == object_index)
 		{
 			*list = object->next_object_index;
@@ -588,15 +588,15 @@ struct s_scenario_name_count_view
 // @retail 0xbf090
 void object_release_scenario_name(long object_index)
 {
-	s_object_owner_view *object = ((s_object_owner_header *)g_4e0300->data)[object_index & 0xffff].object;
+	s_object_owner_view *object = ((s_object_owner_header *)g_object_headers->data)[object_index & 0xffff].object;
 	if (object->name_index != NONE)
 	{
-		s_scenario_name_count_view *scenario = (s_scenario_name_count_view *)g_4e0350;
+		s_scenario_name_count_view *scenario = (s_scenario_name_count_view *)g_scenario;
 		object->name_index = NONE;
 		for (short i = 0; i < scenario->count; i++)
 		{
-			if (g_4de2d0[i] == object_index)
-				g_4de2d0[i] = NONE;
+			if (g_object_indices_by_name[i] == object_index)
+				g_object_indices_by_name[i] = NONE;
 		}
 	}
 }
@@ -618,7 +618,7 @@ bool __stdcall object_update_bounding_sphere(long object_index);
 // @retail 0xbe690
 void object_widgets_and_attachments_new(long object_index)
 {
-	s_object_typed_header *header = (s_object_typed_header *)g_4e0300->data + (object_index & 0xffff);
+	s_object_typed_header *header = (s_object_typed_header *)g_object_headers->data + (object_index & 0xffff);
 	if (header->type != 5)
 		object_widgets_new(object_index);
 	else
@@ -630,13 +630,13 @@ void object_widgets_and_attachments_new(long object_index)
 // @retail 0xbd020
 void __stdcall object_refresh_nodes_and_bounds(long object_index)
 {
-	s_object_children_view *object = ((s_object_children_header *)g_4e0300->data)[object_index & 0xffff].object;
+	s_object_children_view *object = ((s_object_children_header *)g_object_headers->data)[object_index & 0xffff].object;
 	object_nodes_build_from_pose(object_index);
 	object_update_bounding_sphere(object_index);
 	long child_index = object->first_child_index;
 	while (child_index != NONE)
 	{
-		s_object_children_view *child = ((s_object_children_header *)g_4e0300->data)[child_index & 0xffff].object;
+		s_object_children_view *child = ((s_object_children_header *)g_object_headers->data)[child_index & 0xffff].object;
 		char type = *(char *)((byte *)child + 0xaa);
 		if (!((1 << type) & 0x80))
 			object_refresh_nodes_and_bounds(child_index);
@@ -650,14 +650,14 @@ void object_wake_with_parents(long object_index);
 // @retail 0xbc7b0
 void __stdcall object_wake_attached_units(long object_index)
 {
-	s_object_typed_header *header = (s_object_typed_header *)g_4e0300->data + (object_index & 0xffff);
+	s_object_typed_header *header = (s_object_typed_header *)g_object_headers->data + (object_index & 0xffff);
 	s_object_children_view *object = header->object;
 	if ((1 << header->type) & 0x1003)
 		object_wake_with_parents(object_index);
 	long child_index = object->first_child_index;
 	while (child_index != NONE)
 	{
-		header = (s_object_typed_header *)g_4e0300->data + (child_index & 0xffff);
+		header = (s_object_typed_header *)g_object_headers->data + (child_index & 0xffff);
 		object_wake_attached_units(child_index);
 		child_index = header->object->next_object_index;
 	}
@@ -709,18 +709,18 @@ struct s_object_block_ab
 // @retail 0xbc280
 long __stdcall object_allocate(short size)
 {
-	long index = record_pool_allocate(g_4e0300);
+	long index = record_pool_allocate(g_object_headers);
 	if (index != NONE)
 	{
-		s_object_memory_header_ab *header = (s_object_memory_header_ab *)g_4e0300->data + (index & 0xffff);
-		if (loop_allocate((s_loop_allocator *)g_4de2ec, &header->object, size, 0, 0))
+		s_object_memory_header_ab *header = (s_object_memory_header_ab *)g_object_headers->data + (index & 0xffff);
+		if (loop_allocate((s_loop_allocator *)g_object_memory, &header->object, size, 0, 0))
 		{
 			header->size = size;
 			memset(header->object, 0, size);
 		}
 		else
 		{
-			record_pool_release(g_4e0300, index);
+			record_pool_release(g_object_headers, index);
 			index = NONE;
 		}
 	}
@@ -745,14 +745,14 @@ static __forceinline void object_free_block_ab(s_loop_allocator *loop, void *obj
 // @retail 0xbc300
 void __stdcall object_free(long object_index)
 {
-	s_object_memory_header_ab *header = (s_object_memory_header_ab *)g_4e0300->data + (object_index & 0xffff);
+	s_object_memory_header_ab *header = (s_object_memory_header_ab *)g_object_headers->data + (object_index & 0xffff);
 	header->flags = 0;
 	if (header->object)
 	{
-		object_free_block_ab((s_loop_allocator *)g_4de2ec, header->object);
+		object_free_block_ab((s_loop_allocator *)g_object_memory, header->object);
 		header->object = 0;
 	}
-	record_pool_release(g_4e0300, object_index);
+	record_pool_release(g_object_headers, object_index);
 }
 
 // Adds a cleared block to an object's memory and stores its size and offset in the object.
@@ -760,7 +760,7 @@ void __stdcall object_free(long object_index)
 bool object_memory_append(long object_index, long block_offset, short size, long alignment_bits)
 {
 	bool result = false;
-	s_object_memory_header_ab *header = (s_object_memory_header_ab *)g_4e0300->data + (object_index & 0xffff);
+	s_object_memory_header_ab *header = (s_object_memory_header_ab *)g_object_headers->data + (object_index & 0xffff);
 	if ((short)size == 0)
 	{
 		s_object_block_ab *block = (s_object_block_ab *)((byte *)object_get_0bbf40(object_index) + (short)block_offset);
@@ -771,7 +771,7 @@ bool object_memory_append(long object_index, long block_offset, short size, long
 	long mask = (1 << (byte)alignment_bits) - 1;
 	long extra = (short)size + mask;
 	long new_size = header->size + extra;
-	if (loop_reallocate((s_loop_allocator *)g_4de2ec, &header->object, new_size, 0, 0))
+	if (loop_reallocate((s_loop_allocator *)g_object_memory, &header->object, new_size, 0, 0))
 	{
 		short old_size = header->size;
 		header->size += (short)extra;
@@ -798,7 +798,7 @@ struct s_header_flag7_ab
 // @retail 0xbba20
 void object_request_late_update(long object_index)
 {
-	s_object_script_flags_header *headers = (s_object_script_flags_header *)g_4e0300->data;
+	s_object_script_flags_header *headers = (s_object_script_flags_header *)g_object_headers->data;
 	s_object_script_flags_header *header = &headers[object_index & 0xffff];
 	if (TEST_FIELD_BIT(((s_header_flag7_ab *)((byte *)header + 2))->flag7))
 	{
@@ -820,7 +820,7 @@ s_object *object_try_get(long object_index, dword type_mask);
 
 static __forceinline byte *object_bytes_ab(long index)
 {
-    return (byte *)((s_object_script_flags_header *)g_4e0300->data)[index & 0xffff].object;
+    return (byte *)((s_object_script_flags_header *)g_object_headers->data)[index & 0xffff].object;
 }
 
 struct s_object_flags12c_ab
@@ -948,7 +948,7 @@ void __stdcall object_relink_attached_lights(long object_index, long remove, lon
 {
     do
     {
-        s_light_tree_header_ab *header = &((s_light_tree_header_ab *)g_4e0300->data)[object_index & 0xffff];
+        s_light_tree_header_ab *header = &((s_light_tree_header_ab *)g_object_headers->data)[object_index & 0xffff];
         s_light_tree_object_ab *object = header->object;
         bool hidden;
         if ((byte)own_flags)
@@ -993,7 +993,7 @@ void __stdcall object_relink_attached_lights(long object_index, long remove, lon
 void __stdcall object_update_after_physics(long object_index)
 {
     dword mask[8];
-    s_post_physics_header_ab *header = &((s_post_physics_header_ab *)g_4e0300->data)[object_index & 0xffff];
+    s_post_physics_header_ab *header = &((s_post_physics_header_ab *)g_object_headers->data)[object_index & 0xffff];
     s_post_physics_object_ab *object = header->object;
     if (object->component != NONE)
         object_copy_physics_motion(object_index);
@@ -1001,7 +1001,7 @@ void __stdcall object_update_after_physics(long object_index)
         object_nodes_build_from_pose(object_index);
     else if (object->component != NONE && TEST_FIELD_BIT(object->flag6))
     {
-        byte *component = g_51e9b8->data + (object->component & 0xffff) * 0xa0;
+        byte *component = g_havok_components->data + (object->component & 0xffff) * 0xa0;
         if ((bool)((*(dword *)(component + 4) >> 15) & 1))
         {
             long count = (dword)(long)object->nodes_size / sizeof(transform4x3f);
@@ -1022,7 +1022,7 @@ void __stdcall object_update_after_physics(long object_index)
     while (child != NONE)
     {
         object_update_after_physics(child);
-        child = ((s_post_physics_header_ab *)g_4e0300->data)[child & 0xffff].object->sibling;
+        child = ((s_post_physics_header_ab *)g_object_headers->data)[child & 0xffff].object->sibling;
     }
     object_adjust_node_matrices(object_index);
 }
@@ -1039,7 +1039,7 @@ void havok_component_step_velocities(s_havok_component *component);
 // @retail 0xbc470
 bool __stdcall object_tick_before_physics(long object_index)
 {
-    s_post_physics_header_ab *header = &((s_post_physics_header_ab *)g_4e0300->data)[object_index & 0xffff];
+    s_post_physics_header_ab *header = &((s_post_physics_header_ab *)g_object_headers->data)[object_index & 0xffff];
     bool active = false;
     if (header->flags & 2)
     {
@@ -1047,14 +1047,14 @@ bool __stdcall object_tick_before_physics(long object_index)
             active = true;
         else
         {
-            s_post_physics_object_ab *object = ((s_post_physics_header_ab *)g_4e0300->data)[object_index & 0xffff].object;
+            s_post_physics_object_ab *object = ((s_post_physics_header_ab *)g_object_headers->data)[object_index & 0xffff].object;
             header->flags &= ~4;
             if (TEST_FIELD_BIT(object->flag2))
                 object_request_late_update(object_index);
-            long mode = g_4e6948->mode;
+            long mode = g_current_game_options->mode;
             if (mode >= 4 && mode <= 5 && (((byte *)object)[0xd8] & 1))
                 simulation_object_update_smoothing(object_index);
-            if (*(short *)((byte *)((s_post_physics_header_ab *)g_4e0300->data)[object_index & 0xffff].object + 0x12a) != NONE)
+            if (*(short *)((byte *)((s_post_physics_header_ab *)g_object_headers->data)[object_index & 0xffff].object + 0x12a) != NONE)
             {
                 s_animation_state *animation = (s_animation_state *)((byte *)object + *(short *)((byte *)object + 0x12a));
                 if (animation->graph_tag_index != NONE)
@@ -1067,10 +1067,10 @@ bool __stdcall object_tick_before_physics(long object_index)
             while (child != NONE)
             {
                 active |= object_tick_before_physics(child);
-                child = ((s_post_physics_header_ab *)g_4e0300->data)[child & 0xffff].object->sibling;
+                child = ((s_post_physics_header_ab *)g_object_headers->data)[child & 0xffff].object->sibling;
             }
             if (object->component != NONE && TEST_FIELD_BIT(object->flag6))
-                havok_component_step_velocities((s_havok_component *)(g_51e9b8->data + (object->component & 0xffff) * 0xa0));
+                havok_component_step_velocities((s_havok_component *)(g_havok_components->data + (object->component & 0xffff) * 0xa0));
             if (object->awake_countdown > 0)
             {
                 object->awake_countdown--;
@@ -1111,7 +1111,7 @@ dword object_attachments_release(long object_index)
                 light_disconnect_and_release(attachments[i].index, true);
                 break;
             case 1:
-                record_pool_release(g_4ed28c, attachments[i].index);
+                record_pool_release(g_object_looping_sounds, attachments[i].index);
                 break;
             case 2:
                 effect_finish(attachments[i].index);

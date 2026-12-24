@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* SWARM_SPAWN_SLOT_SETUP.CPP: placing one creature group at a slot of the table at
-   g_5044c4: its placement is read from an object marker (0x2907d0), the actor
+   g_swarm_spawn_slots: its placement is read from an object marker (0x2907d0), the actor
    is spawned through 0x1e0850 (inlined here), activated, and the slot filled. */
 #include "base_definitions.h"
 #include "globals.h"
@@ -41,7 +41,7 @@ struct s_swarm_effect_placement
 	byte unknown62[2];
 };
 
-/* a slot of the table at g_5044c4 (0x50 bytes) */
+/* a slot of the table at g_swarm_spawn_slots (0x50 bytes) */
 struct s_swarm_effect_spawn_slot
 {
 	long object_index;
@@ -56,7 +56,7 @@ struct s_swarm_effect_spawn_slot
 	short ticks;
 };
 
-/* a record of g_5044c8 (0x34 bytes) */
+/* a record of g_swarms (0x34 bytes) */
 struct s_swarm_spawn_link
 {
 	byte unknown00[0x18];
@@ -74,8 +74,8 @@ struct s_swarm_spawn_actor
 };
 
 struct s_swarm_spawn_slot;
-extern s_swarm_spawn_slot *g_5044c4;
-extern s_record_pool *g_5044c8;
+extern s_swarm_spawn_slot *g_swarm_spawn_slots;
+extern s_record_pool *g_swarms;
 
 bool swarm_build_spawn_placement(long arg_0, short arg_1, transform4x3f const *arg_2, s_actor_position_state *arg_3);
 long __stdcall actor_create_from_placement(long character_index, long squad_index, s_squad_starting_location const *placement, bool substitute);
@@ -100,7 +100,7 @@ void __stdcall swarm_initialize_spawn_slot(long arg_0, long arg_1, long arg_2, l
 	real arg_4, real arg_5, transform4x3f const *arg_6, short arg_7)
 {
 	s_swarm_effect_placement placement;
-	s_swarm_effect_spawn_slot *slot = &((s_swarm_effect_spawn_slot *)g_5044c4)[arg_7];
+	s_swarm_effect_spawn_slot *slot = &((s_swarm_effect_spawn_slot *)g_swarm_spawn_slots)[arg_7];
 	bool placed = swarm_build_spawn_placement(arg_2, (short)arg_3, arg_6, (s_actor_position_state *)&placement);
 	if ((short)arg_1 <= 1)
 	{
@@ -118,7 +118,7 @@ void __stdcall swarm_initialize_spawn_slot(long arg_0, long arg_1, long arg_2, l
 		long record = actor->record_index;
 		if (record != NONE)
 		{
-			s_swarm_spawn_link *group = &((s_swarm_spawn_link *)g_5044c8->data)[record & 0xffff];
+			s_swarm_spawn_link *group = &((s_swarm_spawn_link *)g_swarms->data)[record & 0xffff];
 			group->field_31 = true;
 			slot->transform = *arg_6;
 			slot->marker_index = (short)arg_3;
@@ -128,7 +128,7 @@ void __stdcall swarm_initialize_spawn_slot(long arg_0, long arg_1, long arg_2, l
 			slot->field_40 = arg_4;
 			slot->count = (short)arg_1;
 			slot->field_44 = arg_5;
-			real delay = random_real_range(&g_4e7408->unknown0, 0.1f, 0.5f) * g_510c54->field_2_3;
+			real delay = random_real_range(&g_random_seeds->unknown0, 0.1f, 0.5f) * g_game_time_globals->field_2_3;
 			slot->ticks = (short)real_to_long(delay);
 			swarm_launch_spawned_creature(arg_7, group->field_18);
 		}

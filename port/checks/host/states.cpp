@@ -96,8 +96,8 @@ void *states_take(long size, long fast_size)
 
 static void states_seeds(void)
 {
-	g_4e7408->unknown0 = 0x12345678;
-	g_4e7408->seed = 0x9abcdef0;
+	g_random_seeds->unknown0 = 0x12345678;
+	g_random_seeds->seed = 0x9abcdef0;
 }
 
 real states_frame_time(void)
@@ -115,8 +115,8 @@ void states_options(const void *options)
 	states_real_options(options);
 	if (states_wanted())
 	{
-		g_4e6948->id_a = 0x2468ace0;
-		g_4e6948->id_b = 0x13579bdf;
+		g_current_game_options->id_a = 0x2468ace0;
+		g_current_game_options->id_b = 0x13579bdf;
 		states_seeds();
 		states_first_tick = true;
 	}
@@ -186,10 +186,10 @@ void states_tick_end(void)
 	static long last = -1, beginnings = -1;
 	states_real_tick_end();
 	/* a level's own ticks only: 1 is the campaign and 2 a game of several players, 3 the menus */
-	if (!states_wanted() || !states_memory || !g_4e6948 || !g_4e6948->flag1120 ||
-		(g_4e6948->state != 1 && g_4e6948->state != 2))
+	if (!states_wanted() || !states_memory || !g_current_game_options || !g_current_game_options->flag1120 ||
+		(g_current_game_options->state != 1 && g_current_game_options->state != 2))
 		return;
-	long tick = g_510c54->game_time;
+	long tick = g_game_time_globals->game_time;
 	if (beginnings < 0)
 		states_find_pools();
 	if (beginnings < 0 || tick < last)
@@ -203,9 +203,9 @@ void states_tick_end(void)
 	char text[96];
 	dword objects = 0, places = 0;
 	long count = 0;
-	for (long i = 0; i < g_4e0300->high_water_index; i++)
+	for (long i = 0; i < g_object_headers->high_water_index; i++)
 	{
-		byte *header = g_4e0300->data + i * g_4e0300->size;
+		byte *header = g_object_headers->data + i * g_object_headers->size;
 		byte *object = *(word *)header ? *(byte **)(header + 8) : NULL;
 		if (!object)
 			continue;
@@ -214,7 +214,7 @@ void states_tick_end(void)
 		objects = states_sum(objects, object, STATES_OBJECT);
 	}
 	long key = beginnings * STATES_BEGINNING + tick;
-	states_format(text, sizeof(text), "%ld\t%lx\t%ld:%lx\t%lx", key, (unsigned long)g_4e7408->unknown0, count,
+	states_format(text, sizeof(text), "%ld\t%lx\t%ld:%lx\t%lx", key, (unsigned long)g_random_seeds->unknown0, count,
 		(unsigned long)objects, (unsigned long)places);
 	states_put(text);
 	for (long k = 0; k < states_pool_count; k++)

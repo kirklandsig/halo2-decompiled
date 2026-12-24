@@ -33,6 +33,6 @@ void __stdcall player_control_submit_local_actions(real arg_0, real arg_1)
             mask |= 1 << i;
         }
     }
-    if (!g_4cf772 && ((s_player_control_world_view *)g_4cf77c)->field_8)
-        simulation_world_submit_local_actions((c_simulation_world_state *)g_4cf77c, actions, mask);
+    if (!g_simulation_halted && ((s_player_control_world_view *)g_simulation_shared_game)->field_8)
+        simulation_world_submit_local_actions((c_simulation_world_state *)g_simulation_shared_game, actions, mask);
 }

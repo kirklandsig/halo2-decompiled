@@ -12,24 +12,24 @@
 // @retail 0x19bcd0
 void level_handle_tables_initialize(void)
 {
-	s_record_pool *data = data_new_inlined("level handles", 20, 8, 0, g_468758);
-	g_4ee4e8 = data;
-	data = data_new_inlined("multiplayer level handles", 50, 8, 0, g_468758);
-	g_4ee4e4 = data;
+	s_record_pool *data = data_new_inlined("level handles", 20, 8, 0, g_memory_virtual_allocator);
+	g_level_campaign_handles = data;
+	data = data_new_inlined("multiplayer level handles", 50, 8, 0, g_memory_virtual_allocator);
+	g_level_multiplayer_handles = data;
 }
 
 // @retail 0x19bd50
 void level_handle_tables_dispose(void)
 {
-	if (g_4ee4e4)
+	if (g_level_multiplayer_handles)
 	{
-		data_dispose(g_4ee4e4);
-		g_4ee4e4 = 0;
+		data_dispose(g_level_multiplayer_handles);
+		g_level_multiplayer_handles = 0;
 	}
-	if (g_4ee4e8)
+	if (g_level_campaign_handles)
 	{
-		data_dispose(g_4ee4e8);
-		g_4ee4e8 = 0;
+		data_dispose(g_level_campaign_handles);
+		g_level_campaign_handles = 0;
 	}
 }
 
@@ -144,7 +144,7 @@ bool __stdcall level_apply_map_package(s_content_item *item, s_map_package *pack
 				entry->tags.bitmap_tag_index = tags.bitmap_tag_index;
 				entry->tags.tag_index = tags.tag_index;
 				long const *bitmap_tag_index = &entry->tags.bitmap_tag_index;
-				s_bitmap_data *bitmap = *(s_bitmap_data **)(g_4e3b44[*bitmap_tag_index & 0xffff].bytes + 0x48);
+				s_bitmap_data *bitmap = *(s_bitmap_data **)(g_tag_instances[*bitmap_tag_index & 0xffff].bytes + 0x48);
 				bitmap_get_full_texture((s_bitmap_view *)bitmap);
 				texture_cache_bitmap_load_and_pin(bitmap);
 				long stride;

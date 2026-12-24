@@ -9,7 +9,7 @@
 
 void online_task_close(long task_index);
 
-s_session_searches g_477088;
+s_session_searches g_session_searches;
 
 static inline void session_search_initialize(c_helper_a *search, s_session_owner *owner, long type)
 {
@@ -45,16 +45,16 @@ static inline void session_search_dispose(c_helper_a *search)
 // @retail 0x72c80
 void session_searches_initialize(s_session_owner *owner, c_session_state_matchmaking *matchmaking)
 {
-	session_search_initialize(&g_477088.search_a, owner, 4);
-	g_477088.matchmaking = matchmaking;
-	session_search_initialize(&g_477088.search_b, owner, 3);
-	g_477088.initialized = true;
+	session_search_initialize(&g_session_searches.search_a, owner, 4);
+	g_session_searches.matchmaking = matchmaking;
+	session_search_initialize(&g_session_searches.search_b, owner, 3);
+	g_session_searches.initialized = true;
 }
 
 // @retail 0x72d30
 void session_searches_dispose(void)
 {
-	session_search_dispose(&g_477088.search_a);
-	session_search_dispose(&g_477088.search_b);
-	g_477088.initialized = false;
+	session_search_dispose(&g_session_searches.search_a);
+	session_search_dispose(&g_session_searches.search_b);
+	g_session_searches.initialized = false;
 }

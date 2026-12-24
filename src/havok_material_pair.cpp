@@ -58,8 +58,8 @@ void havok_combine_contact_materials(real *arg_0, real *arg_1, short *arg_4, sho
 	{
 		s_havok_component *local_7 = havok_component_get(arg_6);
 		s_havok_component *local_8 = havok_component_get(arg_7);
-		long local_9 = *((byte *)g_4e0300->data + (local_7->object_index & 0xffff) * 12 + 3);
-		long local_10 = *((byte *)g_4e0300->data + (local_8->object_index & 0xffff) * 12 + 3);
+		long local_9 = *((byte *)g_object_headers->data + (local_7->object_index & 0xffff) * 12 + 3);
+		long local_10 = *((byte *)g_object_headers->data + (local_8->object_index & 0xffff) * 12 + 3);
 		if (local_9 == 0 && local_10 == 1 || local_10 == 0 && local_9 == 1)
 		{
 			vector3f local_11;

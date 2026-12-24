@@ -16,7 +16,7 @@ real vector3f_normalize_get_length(vector3f *v);
 
 /* ---- globals ---- */
 
-extern short const g_440b94[6][3] =
+extern short const g_projection_axis_order_table[6][3] =
 {
 	{ 2, 1, 0 },
 	{ 1, 2, 0 },
@@ -224,8 +224,8 @@ real vector3f_normalize_or_default(vector3f *v, vector3f const *fallback)
 // @retail 0x120790
 inline real *plane_unproject_point(real const *plane, real const *point, short axis, byte side, real *out)
 {
-	short a = g_440b94[side + axis * 2][0];
-	short b = g_440b94[side + axis * 2][1];
+	short a = g_projection_axis_order_table[side + axis * 2][0];
+	short b = g_projection_axis_order_table[side + axis * 2][1];
 
 	out[a] = point[0];
 	out[b] = point[1];
@@ -238,8 +238,8 @@ inline real *plane_unproject_point(real const *plane, real const *point, short a
 real *point3f_project_along_axis(real const *point, short axis, byte side, real *out)
 {
 	long index = side + axis * 2;
-	real x = point[g_440b94[index][0]];
-	real y = point[g_440b94[index][1]];
+	real x = point[g_projection_axis_order_table[index][0]];
+	real y = point[g_projection_axis_order_table[index][1]];
 
 	out[0] = x;
 	out[1] = y;

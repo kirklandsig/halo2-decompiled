@@ -40,7 +40,7 @@ struct s_havok_hull_seed_face
 		{ \
 			if ((capacity_and_flags & 0x80000000) == 0) \
 			{ \
-				g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(type), tag); \
+				g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(type), tag); \
 			} \
 		} \
 	};

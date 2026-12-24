@@ -1,13 +1,13 @@
 // @flags /O2 /Gr
 /* UNIT_SEAT_FILTERS.CPP: listing the seats of a unit that pass a filter (outside
-   functions lane A's AI script functions need) */
+   functions AI script functions need) */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
 #include "units.h"
 
-/* the scenario's seat filters (g_4e0350 +0x228): an object definition and a
+/* the scenario's seat filters (g_scenario +0x228): an object definition and a
    bit vector of its seats */
 struct s_seat_filter
 {
@@ -107,10 +107,10 @@ long squad_choose_vehicle_for_seat(long object_index, short type_index, short mo
 	short best_seat;
 	if (mode != 3 && mode != 6 && object_index != NONE)
 	{
-		byte *definition = *(byte **)((byte *)g_4e0350 + 0x7c) + *type_reference * 0x28;
+		byte *definition = *(byte **)((byte *)g_scenario + 0x7c) + *type_reference * 0x28;
 		do
 		{
-			byte *object = *(byte **)(g_4e0300->data + (object_index & 0xffff) * 12 + 8);
+			byte *object = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
 			if (*(long *)(definition + 4) == *(long *)object)
 			{
 				long occupied = 0;
@@ -154,7 +154,7 @@ bool unit_seat_is_allowed(long filter_range, long object_index, long seat_index)
 		long count = (dword)filter_range >> 16;
 		for (long i = 0; i < count; i++)
 		{
-			s_seat_filter *filter = &((s_scenario_seat_filters_view *)g_4e0350)->seat_filters[first + i];
+			s_seat_filter *filter = &((s_scenario_seat_filters_view *)g_scenario)->seat_filters[first + i];
 
 			if (filter->definition_index == definition_index)
 			{
@@ -234,7 +234,7 @@ bool swarm_creature_get_pending_velocity(long object_index, point3f *position);
 bool creature_get_pending_launch_velocity(long object_index, point3f *position)
 {
     point3f *const *position_reference = &position;
-    byte *object = *(byte **)(g_4e0300->data + (object_index & 0xffff) * 12 + 8);
+    byte *object = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
     bool result = false;
     if (!*(long *)(object + 0x134))
         result = swarm_creature_get_pending_velocity(object_index, *position_reference);
@@ -253,7 +253,7 @@ void creature_on_animation_end(long object_index, long arg_1, long arg_2)
        code; without them the callee cleans no stack */
     long const *arg_1_reference = &arg_1;
     long const *arg_2_reference = &arg_2;
-    byte *object = *(byte **)(g_4e0300->data + (object_index & 0xffff) * 12 + 8);
+    byte *object = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
     if (!*(long *)(object + 0x134))
         swarm_creature_convert_parent_unit(object_index);
 }

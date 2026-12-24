@@ -114,10 +114,10 @@ static s_random_globals port_random;
 static transform4x3f port_identity;
 static real port_angles[3];
 static point3f port_offset;
-s_game_speed *g_510c5c = &port_speed;
-s_speed_table *g_502120 = &port_table;
-s_random_globals *g_4e7408 = &port_random;
-transform4x3f *g_4687d0 = &port_identity;
+s_game_speed *g_camera_effects_globals = &port_speed;
+s_speed_table *g_rumble_state = &port_table;
+s_random_globals *g_random_seeds = &port_random;
+transform4x3f *g_real_math_identity_matrix4x3 = &port_identity;
 
 void matrix4x3_from_euler_angles(real a, real b, real c, transform4x3f *)
 {
@@ -163,9 +163,9 @@ static s_random_globals port_random;
 static s_tag_instance port_tags[2];
 static byte port_definition[0x400];
 static transform4x3f port_identity;
-s_random_globals *g_4e7408 = &port_random;
-s_tag_instance *g_4e3b44 = port_tags;
-transform4x3f *g_4687d0 = &port_identity;
+s_random_globals *g_random_seeds = &port_random;
+s_tag_instance *g_tag_instances = port_tags;
+transform4x3f *g_real_math_identity_matrix4x3 = &port_identity;
 
 /* what the file's start-up line reads and the function below calls */
 extern real const g_45e628 = 1.0f;
@@ -185,18 +185,18 @@ int __fastcall matrix4x3_concatenate(transform4x3f const *, transform4x3f const 
 static void port_test(void)
 {
 	port_tags[1].bytes = port_definition;
-	g_4857b8 = 1;
+	g_frame_storage.tag_index = 1;
 	for (int i = 0; i < 1000; i++)
 	{
 		port_random.seed = port_seed = 277 + i;
-		g_4b9a04[0].initialized = false;
+		g_layered_fog_view_states[0].initialized = false;
 		layered_fog_update();
 		for (int j = 0; j < 4; j++)
 		{
 			port_step();
 			long both = port_bits(port_draw());
-			port_put('a', true, both, port_bits(g_4b9a04[0].points[j].x));
-			port_put('a', true, both, port_bits(g_4b9a04[0].points[j].y));
+			port_put('a', true, both, port_bits(g_layered_fog_view_states[0].points[j].x));
+			port_put('a', true, both, port_bits(g_layered_fog_view_states[0].points[j].y));
 		}
 	}
 }
@@ -204,7 +204,7 @@ static void port_test(void)
 #elif PORT_FORM_TEST == 4
 s_render_view_storage g_render_view_storage;
 static vector3f port_zero;
-vector3f *g_4687a4 = &port_zero;
+vector3f *g_real_math_zero_vector3d = &port_zero;
 
 /* a switch's default: the port reports the place and goes on */
 extern "C" void __cdecl port_assume_reached(char const *, int, char const *) {}
@@ -254,9 +254,9 @@ static void port_test(void)
 
 #elif PORT_FORM_TEST == 5
 s_render_view_storage g_render_view_storage;
-s_record_pool *g_4e0300;
-s_tag_instance *g_4e3b44;
-real g_4ba028 = 0.75f;
+s_record_pool *g_object_headers;
+s_tag_instance *g_tag_instances;
+real g_render_object_screen_size_scale = 0.75f;
 static s_bit_vector_pool port_pool;
 static s_object_render_request port_object;
 static bool port_seen;
@@ -297,7 +297,7 @@ static void port_test(void)
 
 	record.field_8 = &instance;
 	pool.data = (byte *)&record;
-	g_4e0300 = &pool;
+	g_object_headers = &pool;
 	list.field_4 = 1;
 	list.field_8 = &flags;
 	list.field_c = &objects;
@@ -328,7 +328,7 @@ static void port_test(void)
 }
 
 #elif PORT_FORM_TEST == 6
-s_record_pool *g_4f55f0, *g_502418, *g_502420, *g_502424;
+s_record_pool *g_actors, *g_prop_references, *g_clumps, *g_joint_states;
 static long port_actors[2][sizeof(s_actor_view) / 4];
 static long port_view[sizeof(s_prop_view_fields) / 4];
 
@@ -342,8 +342,8 @@ static void port_test(void)
 
 	actors.data = (byte *)port_actors;
 	props.data = nodes;
-	g_4f55f0 = &actors;
-	g_502418 = &props;
+	g_actors = &actors;
+	g_prop_references = &props;
 	for (int i = 0; i < 20000; i++)
 	{
 		s_slot_target_list list;
@@ -367,8 +367,8 @@ static void port_test(void)
 }
 
 #elif PORT_FORM_TEST == 7
-s_record_pool *g_4f55f0, *g_502420, *g_4e0300;
-s_match_globals *g_4e0348;
+s_record_pool *g_actors, *g_clumps, *g_object_headers;
+s_match_globals *g_loaded_level_section;
 s_object_masks_storage g_object_masks_storage;
 
 /* nothing is kept (see below), so there is nothing to sort */
@@ -409,10 +409,10 @@ static void port_test(void)
 	actors.data = (byte *)port_actor;
 	clumps.data = clump;
 	objects.data = (byte *)headers;
-	g_4f55f0 = &actors;
-	g_502420 = &clumps;
-	g_4e0300 = &objects;
-	g_4e0348 = (s_match_globals *)structure;
+	g_actors = &actors;
+	g_clumps = &clumps;
+	g_object_headers = &objects;
+	g_loaded_level_section = (s_match_globals *)structure;
 	*(dword **)(structure + 0x58) = port_visible;
 	*(long *)(structure + 0x9c) = 512;
 	for (int i = 0; i < 64; i++)
@@ -449,8 +449,8 @@ static void port_test(void)
 }
 
 #elif PORT_FORM_TEST == 8
-s_input_globals g_4e61b8;
-byte g_51ea18[0x1bc];
+s_input_globals g_input_globals;
+byte g_input_gamepad_globals[0x1bc];
 bool input_is_using_flight_controls(long) { return true; }
 
 static void port_test(void)
@@ -459,10 +459,10 @@ static void port_test(void)
 	{
 		for (int j = 0; j < 4; j++)
 		{
-			s_input_state *state = (s_input_state *)&g_4e61b8.gamepad_states[j];
-			s_gamepad_preferences *preferences = &((s_gamepad_preferences *)g_51ea18)[j];
+			s_input_state *state = (s_input_state *)&g_input_globals.gamepad_states[j];
+			s_gamepad_preferences *preferences = &((s_gamepad_preferences *)g_input_gamepad_globals)[j];
 
-			g_4e61b8.gamepads[j] = state;
+			g_input_globals.gamepads[j] = state;
 			state->thumbsticks[0] = (short)(i + j - 32768);
 			state->thumbsticks[1] = (short)(port_step() >> 16);
 			state->thumbsticks[2] = (short)(port_step() >> 16);
@@ -473,7 +473,7 @@ static void port_test(void)
 		input_apply_layouts();
 		for (int j = 0; j < 4; j++)
 			for (int k = 0; k < 7; k++)
-				port_put('a', false, 0, port_bits((&((s_mapped_gamepad_state *)(g_51ea18 + 0x70))[j].field_30)[k]));
+				port_put('a', false, 0, port_bits((&((s_mapped_gamepad_state *)(g_input_gamepad_globals + 0x70))[j].field_30)[k]));
 	}
 }
 
@@ -486,23 +486,23 @@ static void port_test(void)
 	__asm { fld angle }
 	__asm { fcos }
 	__asm { fstp console }
-	port_put('a', true, port_bits(console), port_bits(g_55c2d0));
+	port_put('a', true, port_bits(console), port_bits(g_impact_matching_normal_cosine));
 }
 
 #else
 /* one actor whose script runs a behaviour of type 0x2b, one of those that write to the slot they are handed */
-s_slot_handler *g_46eeb8[k_slot_type_count];
-long g_46f348 = 1;
-dword g_4ee4ec, g_557c40[5];
-short g_46fbe4 = -1, g_46fbe8 = -2;
-s_record_pool *g_4f55f0;
+s_slot_handler *g_actor_behavior_handler_table[k_slot_type_count];
+long g_actor_behavior_decision_stamp = 1;
+dword g_actor_behavior_state_mask, g_actor_behavior_allowed_types[5];
+short g_actor_behavior_result_none = -1, g_actor_behavior_result_continue = -2;
+s_record_pool *g_actors;
 static long port_actor[sizeof(s_actor_view) / sizeof(long)];
 static long port_argument;
 
 static short __stdcall port_evaluate(long, s_slot *, long argument)
 {
 	port_argument = argument;
-	return g_46fbe8;
+	return g_actor_behavior_result_continue;
 }
 
 static void port_test(void)
@@ -511,11 +511,11 @@ static void port_test(void)
 	static s_slot_handler handler;
 	s_actor_view *actor = (s_actor_view *)port_actor;
 
-	g_4f55f0 = &pool;
+	g_actors = &pool;
 	pool.data = (byte *)actor;
 	handler.evaluate_argument = port_evaluate;
-	g_46eeb8[0x2b] = &handler;
-	g_557c40[0x2b >> 5] = 0xffffffff;
+	g_actor_behavior_handler_table[0x2b] = &handler;
+	g_actor_behavior_allowed_types[0x2b >> 5] = 0xffffffff;
 	actor->slots[1].type = 0x2b;
 	((s_command_script_behavior_state *)&actor->slots[0])->child_active = true;
 	for (int i = 0; i < 20000; i++)

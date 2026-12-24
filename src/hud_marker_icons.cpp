@@ -15,9 +15,9 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 	for (index = 0; index < list->count; ++index)
 	{
 		long kind_index = list->items[index].kind;
-		if (g_510c94 && kind_index >= 0 && kind_index < ((s_hud_marker_definitions *)g_510c94)->image_count)
+		if (g_hud_tag_settings && kind_index >= 0 && kind_index < ((s_hud_marker_definitions *)g_hud_tag_settings)->image_count)
 		{
-			s_hud_marker_icon_definition const *kind = &((s_hud_marker_definitions *)g_510c94)->images[kind_index];
+			s_hud_marker_icon_definition const *kind = &((s_hud_marker_definitions *)g_hud_tag_settings)->images[kind_index];
 			if (kind->bitmap_index != NONE && kind->shader_index != NONE &&
 				(!placement->hidden || kind->hidden_sequence != NONE) &&
 				(!placement->alternate || kind->alternate_sequence != NONE) &&
@@ -44,8 +44,8 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 		{
 			if (mask & (1UL << index))
 			{
-				s_hud_marker_icon_definition const *kind = &((s_hud_marker_definitions *)g_510c94)->images[list->items[index].kind];
-				s_hud_marker_bitmap_group const *group = (s_hud_marker_bitmap_group *)g_4e3b44[kind->bitmap_index & 0xffff].bytes;
+				s_hud_marker_icon_definition const *kind = &((s_hud_marker_definitions *)g_hud_tag_settings)->images[list->items[index].kind];
+				s_hud_marker_bitmap_group const *group = (s_hud_marker_bitmap_group *)g_tag_instances[kind->bitmap_index & 0xffff].bytes;
 				long sequence_index = placement->hidden ? kind->hidden_sequence :
 					placement->alternate ? kind->alternate_sequence : kind->sequence_index;
 				long bitmap_index;
@@ -122,12 +122,12 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 					points[vertex].x += width * dx;
 					points[vertex].y += height * dy;
 				}
-				g_4e6950.field_0 = *(color3f const *)&list->items[index].a;
-				g_4e6950.field_c = *(point3f const *)&list->items[index].b;
-				g_4e6950.value18 = 0.0f;
-				g_4e6950.value1c = g_4e6950.user_values[g_4b9ed8] * list->r3c * alpha;
-				g_4e6950.value20 = list->items[index].r;
-				g_4e6950.value3c = 1.0f;
+				g_interface_draw_inputs.field_0 = *(color3f const *)&list->items[index].a;
+				g_interface_draw_inputs.field_c = *(point3f const *)&list->items[index].b;
+				g_interface_draw_inputs.value18 = 0.0f;
+				g_interface_draw_inputs.value1c = g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user] * list->r3c * alpha;
+				g_interface_draw_inputs.value20 = list->items[index].r;
+				g_interface_draw_inputs.value3c = 1.0f;
 				new_hud_set_colored_player(list->items[index].index);
 				interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)&bounds,
 					kind->bitmap_index, bitmap_index, kind->shader_index);

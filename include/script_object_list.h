@@ -11,7 +11,7 @@
 long script_list_head_object(long list_index, long *reference_index);
 long object_list_advance_reference(long *reference_index);
 
-/* the object references of the object lists (g_4f55d4, object_list_storage.cpp) */
+/* the object references of the object lists (g_object_list_references, object_list_storage.cpp) */
 struct s_script_object_reference
 {
 	byte unknown00[4];
@@ -19,16 +19,16 @@ struct s_script_object_reference
 	long next_reference_index;
 };
 
-extern s_record_pool *g_4f55d4;
+extern s_record_pool *g_object_list_references;
 
-/* the object lists (g_4f55d8), 12 bytes each */
+/* the object lists (g_object_list_headers), 12 bytes each */
 struct s_script_object_list
 {
 	byte unknown00[8];
 	long first_reference_index;
 };
 
-extern s_record_pool *g_4f55d8;
+extern s_record_pool *g_object_list_headers;
 
 /* the inline copy of script_list_head_object (0x1dee50) that retail places in
    callers in other files */
@@ -37,7 +37,7 @@ inline long object_list_get_first_inlined(long list_index, long *reference_index
 	long object_index = NONE;
 	if (list_index != NONE)
 	{
-		*reference_index = ((s_script_object_list *)g_4f55d8->data)[list_index & 0xffff].first_reference_index;
+		*reference_index = ((s_script_object_list *)g_object_list_headers->data)[list_index & 0xffff].first_reference_index;
 		object_index = object_list_advance_reference(reference_index);
 	}
 	return object_index;
@@ -49,8 +49,8 @@ inline long script_list_advance_reference(long *reference_index)
 	long object_index;
 	if (*reference_index != NONE)
 	{
-		long size = g_4f55d4->size;
-		byte *data = g_4f55d4->data;
+		long size = g_object_list_references->size;
+		byte *data = g_object_list_references->data;
 		s_script_object_reference *reference = (s_script_object_reference *)(data + (*reference_index & 0xffff) * size);
 		long next = reference->next_reference_index;
 

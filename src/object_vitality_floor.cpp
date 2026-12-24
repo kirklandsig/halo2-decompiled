@@ -38,7 +38,7 @@ bool object_is_at_vitality_floor(long object_index)
 
 	if (object_index != NONE)
 	{
-		s_object_vitality_floor_view *object = ((s_vitality_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+		s_object_vitality_floor_view *object = ((s_vitality_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 		s_damage_protection_definition *definition = (s_damage_protection_definition *)object_get_damage_info(object_index);
 
 		if (TEST_FIELD_BIT(object->flag10a_14) || (definition && TEST_FIELD_BIT(definition->flag7)))

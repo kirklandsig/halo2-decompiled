@@ -12,13 +12,13 @@ is read and copied. Neither routine calls another function or checks an
 index. The direct-record accessor does not dereference the record when both
 outputs are null.
 
-Caller `0x14f2e0` passes records from `g_4e0350 + 0x104` with a 0x34-byte
+Caller `0x14f2e0` passes records from `g_scenario + 0x104` with a 0x34-byte
 stride, and uses the scalar at offset 0x0c in sine/cosine calculations. The
 source-local `s_marker_position_angle` describes only the 0x10-byte prefix
 read by the accessor, not the whole record.
 
 The indexed accessor uses the existing `marker_entries` pointer at
-`g_4e0350 + 0x11c`, with a 0x20-byte stride. Its scalar is read through the
+`g_scenario + 0x11c`, with a 0x20-byte stride. Its scalar is read through the
 existing four-byte `unknown0c` field. Caller `0x19cf20` combines this scalar
 with an atan2 result before sine/cosine calculations, supporting the angle
 interpretation for this table too.

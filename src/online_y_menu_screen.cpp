@@ -56,7 +56,7 @@ struct s_player_slot_messages_view
 typedef char assert_player_slot_messages_changed[(offsetof(s_player_slot_messages_view, messages_changed) == 0x46d) ? 1 : -1];
 
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern char g_54d5a8;
+extern char g_window_manager_shell_mode;
 #endif
 
 c_ui_screen *__stdcall clan_options_screen_load(s_screen_parameters *parameters);
@@ -68,7 +68,7 @@ c_ui_screen *__stdcall online_y_menu_open(s_screen_parameters *parameters);
 /* the tabs share the menu's screen kind */
 // @retail 0x23148e abstract
 c_y_menu_tab_screen::c_y_menu_tab_screen(long a, long b, word user_flags) :
-	c_ui_screen(g_54d5a8 == 2 ? 0x1a : 0x1c, a, b, user_flags),
+	c_ui_screen(g_window_manager_shell_mode == 2 ? 0x1a : 0x1c, a, b, user_flags),
 	shows_online_status(false)
 {
 }
@@ -374,7 +374,7 @@ c_ui_screen *__stdcall online_y_menu_open(s_screen_parameters *parameters)
 /* the menu reserves the voice pool its tabs use */
 // @retail 0x2319d6
 c_online_y_menu_screen::c_online_y_menu_screen(long a, long b, word user_flags) :
-	c_ui_screen(g_54d5a8 == 2 ? 0x1a : 0x1c, a, b, user_flags),
+	c_ui_screen(g_window_manager_shell_mode == 2 ? 0x1a : 0x1c, a, b, user_flags),
 	controller_index(NONE),
 	tab_bar(user_flags),
 	friends(a, b, user_flags),
@@ -568,7 +568,7 @@ void c_online_y_menu_screen::v18(void *parameters)
 	}
 	message_count = 0x7d;
 	online_messages_enumerate(controller_index, messages, &message_count);
-	((s_player_slot_messages_view *)&g_54e8e0[controller_index])->messages_changed = false;
+	((s_player_slot_messages_view *)&g_player_slots[controller_index])->messages_changed = false;
 	c_ui_widget::v1();
 	friends.v7((c_ui_widget *)parameters);
 }

@@ -50,9 +50,9 @@ bool __stdcall actor_behavior_impulse_start(long actor_index, s_slot *slot)
 		if (bounds->upper > 0.0f)
 		{
 			s_slot_80 *state = (s_slot_80 *)slot;
-			real offset = random_real_between(&g_4e7408->unknown0, __FILE__, __LINE__, 0.0f, bounds->upper - bounds->lower);
+			real offset = random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, 0.0f, bounds->upper - bounds->lower);
 			real seconds = bounds->lower + offset * actor->unknown3bc;
-			state->ticks = (short)real_to_long(seconds * g_510c54->field_2_3);
+			state->ticks = (short)real_to_long(seconds * g_game_time_globals->field_2_3);
 			state->vector = actor->unknown3c0;
 			result = true;
 		}
@@ -91,18 +91,18 @@ void __stdcall actor_behavior_impulse_shake_set_pose(long actor_index, s_slot *s
 // @retail 0x1b7900
 short __stdcall actor_behavior_impulse_evaluate(long actor_index, s_slot *slot, bool active)
 {
-	long result = (long)g_46fbe8;
+	long result = (long)g_actor_behavior_result_continue;
 	s_slot_80 *state = (s_slot_80 *)slot;
 
 	if (state->ticks <= 0)
-		result = (long)g_46fbe4;
+		result = (long)g_actor_behavior_result_none;
 	return result;
 }
 
-long g_46fb7c = 0x7ff;
+long g_actor_behavior_impulse_mask = 0x7ff;
 
 // retail sets mask at start-up (0x377cb0) from the constant at 0x46fb7c
-s_slot_handler_2 g_47e7f8 =
+s_slot_handler_2 g_actor_behavior_impulse_reaction =
 {
 	{
 		0x80, 2, 0, -2, 0,
@@ -111,4 +111,4 @@ s_slot_handler_2 g_47e7f8 =
 	},
 	0, actor_behavior_impulse_tick, actor_behavior_impulse_shake_set_pose
 };
-static c_slot_mask_initializer initialize_mask_47e7f8(g_47e7f8.head.mask, g_46fb7c);
+static c_slot_mask_initializer initialize_mask_47e7f8(g_actor_behavior_impulse_reaction.head.mask, g_actor_behavior_impulse_mask);

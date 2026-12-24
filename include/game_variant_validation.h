@@ -1,6 +1,6 @@
 #pragma once
 /* the game variant as the variant menus and the session pass it, its
-   defaults and its checks (game_variant_validation.cpp, lane H) */
+   defaults and its checks (game_variant_validation.cpp) */
 
 #include "base_definitions.h"
 #include <stddef.h>
@@ -170,9 +170,9 @@ __forceinline s_game_variant *variant_defaults_initialize(s_game_variant *varian
 		break;
 	}
 	name[0] = 0;
-	if (g_4e034c && g_4e034c->index != NONE)
+	if (g_globals_tag && g_globals_tag->index != NONE)
 	{
-		s_multiplayer_globals_element *elements = ((s_multiplayer_globals *)g_4e3b44[g_4e034c->index & 0xffff].bytes)->elements;
+		s_multiplayer_globals_element *elements = ((s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->elements;
 
 		if (elements->string_list_tag_index != NONE)
 		{

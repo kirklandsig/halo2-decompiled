@@ -50,9 +50,9 @@ void input_preferences_set_defaults(s_gamepad_preferences *preferences)
 
 /* the time of the last input and the time gamepads changed while nothing was played */
 #if !GAME_BUILD // a field of the input record in the whole game (globals.h)
-dword g_51ebc8;
+dword g_input_gamepad_change_grace_start_time;
 #endif
-dword g_55e77c;
+dword g_input_gamepad_first_change_time;
 
 void bink_playback_end(void);
 
@@ -61,21 +61,21 @@ void bink_playback_end(void);
 // @retail 0x2184a0
 void input_on_gamepad_change(dword device_changes)
 {
-	if (g_51ebd0)
+	if (g_input_gamepad_initialized)
 	{
 		if (device_changes)
 		{
-			if (GetTickCount() - g_51ebc8 >= 2000 || (g_55e77c && GetTickCount() - g_55e77c >= 2000))
+			if (GetTickCount() - g_input_gamepad_change_grace_start_time >= 2000 || (g_input_gamepad_first_change_time && GetTickCount() - g_input_gamepad_first_change_time >= 2000))
 			{
-				if (g_4e9188.initialized && !(g_4e9188.flags & 0x500))
+				if (g_movie_player_state.initialized && !(g_movie_player_state.flags & 0x500))
 				{
 					bink_playback_end();
 				}
 			}
 		}
-		if ((device_changes & 0xfff000) && !g_55e77c)
+		if ((device_changes & 0xfff000) && !g_input_gamepad_first_change_time)
 		{
-			g_55e77c = GetTickCount();
+			g_input_gamepad_first_change_time = GetTickCount();
 		}
 	}
 }
@@ -114,7 +114,7 @@ struct s_input_unit_seat
 
 static inline byte *input_object_get(long object_index)
 {
-	return ((s_input_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+	return ((s_input_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
 /* whether a local player's unit sits in a seat with its third flag set */
@@ -131,7 +131,7 @@ bool input_is_using_flight_controls(long local_player_index)
 	}
 	else
 	{
-		player_index = ((s_local_player_table_view *)g_4e8c20)->player_indices[local_player_index];
+		player_index = ((s_local_player_table_view *)g_local_player_assignments)->player_indices[local_player_index];
 	}
 	if (player_index == NONE)
 	{
@@ -139,7 +139,7 @@ bool input_is_using_flight_controls(long local_player_index)
 	}
 	else
 	{
-		unit_index = ((s_input_player_view *)g_4e8c24->data)[player_index & 0xffff].unit_index;
+		unit_index = ((s_input_player_view *)g_player_records->data)[player_index & 0xffff].unit_index;
 	}
 
 	result = false;
@@ -155,7 +155,7 @@ bool input_is_using_flight_controls(long local_player_index)
 			if (seat_index != NONE)
 			{
 				byte *parent = input_object_get(parent_index);
-				byte *definition = g_4e3b44[*(long *)parent & 0xffff].bytes;
+				byte *definition = g_tag_instances[*(long *)parent & 0xffff].bytes;
 				short type = *(short *)(definition + 0x1f0);
 
 				if (type == 3 || type == 5)

@@ -3,8 +3,8 @@
 #include <string.h>
 // @flags /O1 /Oi /arch:SSE /Gr
 
-long g_4ba048;
-extern long g_4ba04c;
+long g_render_split_screen_layout;
+extern long g_render_player_view_count;
 
 struct s_short_rectangle_edges
 {
@@ -20,19 +20,19 @@ void interface_rectangle_fill(struct short_rectangle2d const *arg_2, dword arg_1
 // @retail 0x13e635
 void split_screen_draw_dividers(void)
 {
-	if (g_4ba04c > 1)
+	if (g_render_player_view_count > 1)
 	{
 		s_short_rectangle_edges local_1;
-		if (g_4ba048 == 1)
+		if (g_render_split_screen_layout == 1)
 		{
 			local_1.field_0 = 239;
 			local_1.field_2 = 0;
 			local_1.field_4 = 241;
 			local_1.field_6 = 640;
 			interface_rectangle_fill((short_rectangle2d const *)&local_1, 0xff000000);
-			if (g_4ba04c > 2)
+			if (g_render_player_view_count > 2)
 			{
-				if (g_4ba04c == 3)
+				if (g_render_player_view_count == 3)
 				{
 					local_1.field_0 = 240;
 					local_1.field_2 = 319;
@@ -57,9 +57,9 @@ void split_screen_draw_dividers(void)
 			local_1.field_4 = 480;
 			local_1.field_6 = 321;
 			interface_rectangle_fill((short_rectangle2d const *)&local_1, 0xff000000);
-			if (g_4ba04c > 2)
+			if (g_render_player_view_count > 2)
 			{
-				if (g_4ba04c == 3)
+				if (g_render_player_view_count == 3)
 				{
 					local_1.field_2 = 320;
 					local_1.field_0 = 239;

@@ -124,9 +124,9 @@ dword c_entry_table::get_initial_update_mask(dword identifier)
 PRIVATE void free_block(void *block)
 {
 	long dummy;
-	g_4d87f8->allocator->get_info(block, &dummy);
-	s_allocator_globals *globals = g_4d87f8;
-	g_4d87f8->allocator->release(block, -1);
+	g_network_heap_allocator->allocator->get_info(block, &dummy);
+	s_allocator_globals *globals = g_network_heap_allocator;
+	g_network_heap_allocator->allocator->release(block, -1);
 	if (block)
 	{
 		globals->count--;
@@ -195,7 +195,7 @@ void c_entry_table::fill_entry(dword identifier, long handler_index, long a, lon
 
 PRIVATE void *allocate_block(long block_size)
 {
-	s_allocator_globals *globals = g_4d87f8;
+	s_allocator_globals *globals = g_network_heap_allocator;
 	void *block = globals->allocator->allocate(block_size, 0, 0);
 	if (!block)
 	{
@@ -232,7 +232,7 @@ bool c_entry_table::allocate_creation_data(long handler_index, long *size, void 
 	long block_size = handlers->handlers[handler_index]->get_data_size();
 	if (block_size > 0)
 	{
-		block = entity_creation_data_block_allocate(block_size, g_4d87f8);
+		block = entity_creation_data_block_allocate(block_size, g_network_heap_allocator);
 		if (block)
 		{
 			memset(block, 0, block_size);
@@ -267,7 +267,7 @@ bool c_entry_table::allocate_state(long handler_index, long *size, void **data)
 {
 	bool result = true;
 	long block_size = handlers->handlers[handler_index]->get_state_size();
-	void *block = entity_state_block_allocate(block_size, g_4d87f8);
+	void *block = entity_state_block_allocate(block_size, g_network_heap_allocator);
 	if (block)
 	{
 		memset(block, 0, block_size);
@@ -353,7 +353,7 @@ PRIVATE __forceinline void entity_received_block_free(s_allocator_globals *arg_0
 {
  long local_1;
  arg_0->allocator->get_info(arg_1, &local_1);
- s_allocator_globals *local_0 = g_4d87f8;
+ s_allocator_globals *local_0 = g_network_heap_allocator;
  local_0->allocator->release(arg_1, NONE);
  local_0->count--;
 }
@@ -403,9 +403,9 @@ long c_entry_table::read_creation(long a, long *handler_index_out, dword *mask_o
 			result = 3;
 		}
 		if (data)
-			entity_received_block_free(g_4d87f8, data);
+			entity_received_block_free(g_network_heap_allocator, data);
 		if (state)
-			entity_received_block_free(g_4d87f8, state);
+			entity_received_block_free(g_network_heap_allocator, state);
 		return result;
 	}
 	return 3;
@@ -437,7 +437,7 @@ void c_entry_table::creation_relevance(dword identifier, dword flags, s_update_o
 	}
 	else
 	{
-		s_creation_weight_view const *weight = (s_creation_weight_view const *)&g_4cef68[entry->handler_index];
+		s_creation_weight_view const *weight = (s_creation_weight_view const *)&g_simulation_entity_priority_table[entry->handler_index];
 		real value;
 		real local_0;
 		if (weight->weight > 0.0f)
@@ -501,7 +501,7 @@ long c_entry_table::read_update(dword identifier, long *size_out, long a, long *
 	{
 		c_entry_handler *handler = handlers->handlers[entry->handler_index];
 		long volatile state_size = entry->state_size;
-		s_allocator_globals *globals = g_4d87f8;
+		s_allocator_globals *globals = g_network_heap_allocator;
 		void *state = globals->allocator->allocate(entry->state_size, 0, 0);
 		if (state == 0)
 		{
@@ -542,7 +542,7 @@ long c_entry_table::read_update(dword identifier, long *size_out, long a, long *
 			if (!success)
 			{
 				result = 3;
-				entity_received_block_free(g_4d87f8, state);
+				entity_received_block_free(g_network_heap_allocator, state);
 			}
 		}
 	}
@@ -657,7 +657,7 @@ static __forceinline void discard_block(s_allocator_globals *arg_0, void *block)
 	long local_0;
 	if (!arg_0->allocator->get_info(block, &local_0))
 		local_0 = NONE;
-	s_allocator_globals *globals = g_4d87f8;
+	s_allocator_globals *globals = g_network_heap_allocator;
 	globals->allocator->release(block, NONE);
 	globals->count--;
 }
@@ -667,7 +667,7 @@ static __forceinline void discard_block(s_allocator_globals *arg_0, void *block)
 PRIVATE __forceinline void entity_new_block_free(s_allocator_globals *arg_0, void *arg_1, long *arg_2)
 {
  arg_0->allocator->get_info(arg_1, arg_2);
- s_allocator_globals *local_0 = g_4d87f8;
+ s_allocator_globals *local_0 = g_network_heap_allocator;
  local_0->allocator->release(arg_1, NONE);
  local_0->count--;
 }
@@ -698,9 +698,9 @@ long entity_table_new_entity(c_entry_table *table, long handler_index)
 		}
 	}
 	if (data)
-		entity_new_block_free(g_4d87f8, data, &handler_index);
+		entity_new_block_free(g_network_heap_allocator, data, &handler_index);
 	if (state)
-		entity_new_block_free(g_4d87f8, state, &handler_index);
+		entity_new_block_free(g_network_heap_allocator, state, &handler_index);
 local_3:
 	return result;
 }
@@ -742,9 +742,9 @@ bool entity_table_new_entities(long *identifiers, c_entry_table *table, long cou
 		for (i = 0; i < count; i++)
 		{
 			if (datas[i])
-				discard_block(g_4d87f8, datas[i]);
+				discard_block(g_network_heap_allocator, datas[i]);
 			if (states[i])
-				discard_block(g_4d87f8, states[i]);
+				discard_block(g_network_heap_allocator, states[i]);
 		}
 	}
 	return result;
@@ -821,7 +821,7 @@ void simulation_world_initialize(s_simulation_world_owner *owner, void *definiti
  s_simulation_distribution *distribution, c_simulation_world_state *world)
 {
  world->owner = owner;
- switch (g_4e6948->mode)
+ switch (g_current_game_options->mode)
  {
  case 1: world->state = 1; break;
  case 3: world->state = 2; break;
@@ -838,7 +838,7 @@ void simulation_world_initialize(s_simulation_world_owner *owner, void *definiti
  world->unknown28 = 0;
  world->flag2e = false;
  world->unknown30 = 0;
- world->time34 = g_510548 ? g_51054c : GetTickCount();
+ world->time34 = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
  world->unknown38 = 0;
  if (simulation_world_distributes(world))
  {
@@ -872,6 +872,6 @@ void simulation_world_initialize(s_simulation_world_owner *owner, void *definiti
  if (world->unknown18 != 2)
  {
   world_set_substate(world, 2);
-  world->unknown1c = g_510548 ? g_51054c : GetTickCount();
+  world->unknown1c = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
  }
 }

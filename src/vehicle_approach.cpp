@@ -99,13 +99,13 @@ bool __stdcall vehicle_find_approach_point(long arg_0, long arg_1, point3f const
                 }
             }
         }
-        byte *local_14 = (byte *)g_4e0348;
+        byte *local_14 = (byte *)g_loaded_level_section;
         volatile long local_15 = 0;
         if (*(long *)(local_14 + 0xc4) > 0)
             local_15 = *(long *)(local_14 + 0xc8);
         s_approach_ground_hit local_16;
         local_16.field_24 = NONE;
-        long local_17 = path_probe_ground_along_axis(g_4687b0, &local_1, (long *)arg_3, (s_collision_test_result *)&local_16);
+        long local_17 = path_probe_ground_along_axis(g_real_math_up3d, &local_1, (long *)arg_3, (s_collision_test_result *)&local_16);
         if (local_17 != NONE)
         {
             result = true;
@@ -120,9 +120,9 @@ bool __stdcall vehicle_find_approach_point(long arg_0, long arg_1, point3f const
         real local_20 = (real)sqrt(local_19 * local_19 + local_18 * local_18);
         if (local_20 > 2.0f)
         {
-            arg_3->point.x = arg_2->x + g_4687b0->i;
-            arg_3->point.y = arg_2->y + g_4687b0->j;
-            arg_3->point.z = arg_2->z + g_4687b0->k;
+            arg_3->point.x = arg_2->x + g_real_math_up3d->i;
+            arg_3->point.y = arg_2->y + g_real_math_up3d->j;
+            arg_3->point.z = arg_2->z + g_real_math_up3d->k;
             arg_3->output_index = NONE;
             if (arg_6)
                 *arg_6 = true;

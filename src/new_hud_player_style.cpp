@@ -24,7 +24,7 @@ bool new_hud_is_alternate_style(long local_player_index)
 
 	if (player_index != NONE)
 	{
-		s_new_hud_player_type *player = (s_new_hud_player_type *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c);
+		s_new_hud_player_type *player = (s_new_hud_player_type *)(g_player_records->data + (player_index & 0xffff) * 0x21c);
 
 		if (player->type == 1 || player->type == 3)
 		{

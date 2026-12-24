@@ -5,7 +5,7 @@
 #include "data_array.h"
 
 /* The callbacks of the table at 0x4674d8: a data array of 0x1258-byte
-   elements (g_4e0338) and its accessors. */
+   elements (g_cloths) and its accessors. */
 
 struct s_cloth_tag_data
 {
@@ -23,32 +23,32 @@ struct s_cloth_element
 // @retail 0x116a10
 void __stdcall cloths_initialize()
 {
-	g_4e0338 = data_new_inlined("cloth", 8, 0x1258, 0, g_510c2c);
+	g_cloths = data_new_inlined("cloth", 8, 0x1258, 0, g_game_state_allocator);
 }
 
 // Makes the cloth pool valid and empties it.
 // @retail 0x116a50
 void __stdcall cloths_activate()
 {
-	g_4e0338->valid = 1;
-	record_pool_release_all(g_4e0338);
+	g_cloths->valid = 1;
+	record_pool_release_all(g_cloths);
 }
 
 // Marks the cloth pool as not valid.
 // @retail 0x116a70
 void __stdcall cloths_deactivate()
 {
-	g_4e0338->valid = 0;
+	g_cloths->valid = 0;
 }
 
 // Disposes of the cloth pool.
 // @retail 0x116a80
 void __stdcall cloths_dispose()
 {
-	if (g_4e0338)
+	if (g_cloths)
 	{
-		data_dispose(g_4e0338);
-		g_4e0338 = 0;
+		data_dispose(g_cloths);
+		g_cloths = 0;
 	}
 }
 
@@ -56,16 +56,16 @@ void __stdcall cloths_dispose()
 // @retail 0x1169f0
 void __stdcall cloth_delete(long index)
 {
-	record_pool_release(g_4e0338, index);
+	record_pool_release(g_cloths, index);
 }
 
 // Returns the tag index of the material that a cloth is drawn with.
 // @retail 0x116ac0
 long __stdcall cloth_get_material(long index)
 {
-	s_cloth_element *element = (s_cloth_element *)(g_4e0338->data + (index & 0xffff) * 0x1258);
+	s_cloth_element *element = (s_cloth_element *)(g_cloths->data + (index & 0xffff) * 0x1258);
 
-	return ((s_cloth_tag_data *)g_4e3b44[element->tag_index & 0xffff].bytes)->value;
+	return ((s_cloth_tag_data *)g_tag_instances[element->tag_index & 0xffff].bytes)->value;
 }
 
 void __stdcall cloths_update(real elapsed);

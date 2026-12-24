@@ -14,7 +14,7 @@ struct s_biped_movement_header
 	byte *biped;
 };
 
-#define E57E0_BIPED_GET(index) (((s_biped_movement_header *)g_4e0300->data)[(index) & 0xffff].biped)
+#define E57E0_BIPED_GET(index) (((s_biped_movement_header *)g_object_headers->data)[(index) & 0xffff].biped)
 
 void character_physics_set_mode(void *state, long mode);
 long biped_get_default_physics_mode(long object_index);

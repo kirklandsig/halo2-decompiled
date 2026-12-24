@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
 /* ONLINE_FRIENDS.CPP: the Live friends list (online task types 2 and 3),
    friend requests and game invites, and the friend state as the game's
-   flags (lane D) */
+   flags */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -214,9 +214,9 @@ DWORD online_friend_flags_get_state(dword flags)
 static inline c_network_game_session *online_session_get_live(void)
 {
 	c_network_game_session *result = 0;
-	if (g_527330.initialized)
+	if (g_session_lifecycle_state.initialized)
 	{
-		c_network_game_session *session = (c_network_game_session *)g_527330.session_a;
+		c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.session_a;
 		long state = session->state;
 		if (state && SESSION_STATE_IS_LIVE(state))
 			result = session;
@@ -258,9 +258,9 @@ PRIVATE __forceinline s_long_pair *friend_invite_get_session_id(c_network_game_s
 PRIVATE __forceinline s_long_pair *friend_invite_get_current_session_id(void)
 {
  s_long_pair *local_0 = 0;
- if (g_527330.initialized)
+ if (g_session_lifecycle_state.initialized)
  {
-  c_network_game_session *local_1 = (c_network_game_session *)g_527330.session_a;
+  c_network_game_session *local_1 = (c_network_game_session *)g_session_lifecycle_state.session_a;
   long local_2 = local_1->state;
   if (local_2) local_0 = friend_invite_get_session_id(local_1, local_2);
  }

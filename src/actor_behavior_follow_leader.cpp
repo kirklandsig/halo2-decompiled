@@ -9,8 +9,8 @@
 
 /* slot type 6 */
 
-/* g_51e9d8: 0x98 byte elements, each naming an entry (0x7c bytes) of the
-   table at +0x244 of g_4e0350 */
+/* g_squads: 0x98 byte elements, each naming an entry (0x7c bytes) of the
+   table at +0x244 of g_scenario */
 struct s_squad_follow_view
 {
 	byte unknown00[0x2a];
@@ -52,7 +52,7 @@ bool __stdcall actor_behavior_follow_move(long actor_index, s_slot *slot)
 	s_actor_view *actor = actor_get(actor_index);
 	if (actor->unknown040 && actor->unknown030 != NONE)
 	{
-		s_squad_follow_view *element = (s_squad_follow_view *)(g_51e9d8->data + (actor->unknown030 & 0xffff) * sizeof(s_squad_follow_view));
+		s_squad_follow_view *element = (s_squad_follow_view *)(g_squads->data + (actor->unknown030 & 0xffff) * sizeof(s_squad_follow_view));
 		if (element->unknown80 != NONE)
 		{
 			s_slot_object_view *object = object_get(element->unknown80);
@@ -85,7 +85,7 @@ bool __stdcall actor_behavior_follow_move(long actor_index, s_slot *slot)
 			long other_index;
 			bool unknown;
 			s_reference reference = firing_position_search_with_fallback((s_prop_search *)&request, actor_index, NULL, &other_index, scratch, &unknown);
-			if (!REFERENCE_EQUAL(reference, g_470fa0))
+			if (!REFERENCE_EQUAL(reference, g_firing_position_none))
 				actor_adopt_firing_position(actor_index, reference, other_index, scratch, unknown, true);
 			ai_scratch_buffer_release(scratch);
 		}
@@ -116,9 +116,9 @@ short __stdcall actor_behavior_follow_priority(long actor_index)
 
 	if (actor->unknown030 != NONE)
 	{
-		s_squad_follow_view *element = (s_squad_follow_view *)(g_51e9d8->data + (actor->unknown030 & 0xffff) * sizeof(s_squad_follow_view));
+		s_squad_follow_view *element = (s_squad_follow_view *)(g_squads->data + (actor->unknown030 & 0xffff) * sizeof(s_squad_follow_view));
 
-		s_squad_follow_definition *entry = element->entry_index != NONE ? &((s_hs_scenario_strings_view *)g_4e0350)->entries[element->entry_index] : NULL;
+		s_squad_follow_definition *entry = element->entry_index != NONE ? &((s_hs_scenario_strings_view *)g_scenario)->entries[element->entry_index] : NULL;
 
 		if (entry && ((entry->flags & 0x10) || (entry->flags & 0x20) && entry->unknown4e != NONE) &&
 			element->unknown80 != NONE &&
@@ -132,7 +132,7 @@ short __stdcall actor_behavior_follow_priority(long actor_index)
 			vector3f offset;
 			vector3d_from_points3d(&position, &actor->position, &offset);
 			if (length_sq3f(&offset) > maximum_distance_squared &&
-				(*(long *)&actor->unknown418 == *(long *)&g_470fa0 || !actor->unknown5d0 ||
+				(*(long *)&actor->unknown418 == *(long *)&g_firing_position_none || !actor->unknown5d0 ||
 				path_point_world_distance_squared((s_path_node_position *)firing_position_resolve_reference(actor->unknown418), &actor->position) > maximum_distance_squared))
 			{
 				s_firing_position_candidate_view entries[0x200];
@@ -166,20 +166,20 @@ bool __stdcall actor_behavior_start_reset_movement(long actor_index, s_slot *slo
 // @retail 0x1b0a10
 short __stdcall actor_behavior_follow_evaluate(long actor_index, s_slot *slot, bool active)
 {
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 
 	if (actor_get(actor_index)->unknown504 != 2 && actor_get(actor_index)->unknown030 != NONE)
 	{
-		s_squad_follow_view *element = (s_squad_follow_view *)(g_51e9d8->data + (actor_get(actor_index)->unknown030 & 0xffff) * sizeof(s_squad_follow_view));
+		s_squad_follow_view *element = (s_squad_follow_view *)(g_squads->data + (actor_get(actor_index)->unknown030 & 0xffff) * sizeof(s_squad_follow_view));
 
 		if (element->entry_index != NONE)
 		{
-			s_squad_follow_definition *entry = &((s_hs_scenario_strings_view *)g_4e0350)->entries[element->entry_index];
+			s_squad_follow_definition *entry = &((s_hs_scenario_strings_view *)g_scenario)->entries[element->entry_index];
 
 			if (entry && ((entry->flags & 0x10) || (entry->flags & 0x20) && entry->unknown4e != NONE) &&
 				element->unknown80 != NONE)
 			{
-				result = g_46fbe8;
+				result = g_actor_behavior_result_continue;
 			}
 		}
 	}
@@ -208,10 +208,10 @@ void __stdcall actor_behavior_escort_face_path(long actor_index, s_slot *slot)
 	}
 }
 
-long g_46f668 = 0xfff;
+long g_actor_behavior_follow_mask = 0xfff;
 
 // retail sets mask at start-up (0x377b00) from the constant at 0x46f668
-s_slot_handler_2 g_47df10 =
+s_slot_handler_2 g_actor_behavior_follow_leader =
 {
 	{
 		6, 2, 0, -2, 0,
@@ -220,4 +220,4 @@ s_slot_handler_2 g_47df10 =
 	},
 	(t_slot_proc)actor_behavior_follow_move, slot_proc_nothing, actor_behavior_escort_face_path
 };
-static c_slot_mask_initializer initialize_mask_47df10(g_47df10.head.mask, g_46f668);
+static c_slot_mask_initializer initialize_mask_47df10(g_actor_behavior_follow_leader.head.mask, g_actor_behavior_follow_mask);

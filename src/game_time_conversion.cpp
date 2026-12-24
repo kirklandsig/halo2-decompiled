@@ -12,5 +12,5 @@ __declspec(noinline) long game_time_seconds_to_ticks(real seconds);
 // @retail 0x1469f0
 long game_time_seconds_to_ticks(real seconds)
 {
-	return real_to_long((real)g_510c54->field_2_3 * seconds);
+	return real_to_long((real)g_game_time_globals->field_2_3 * seconds);
 }

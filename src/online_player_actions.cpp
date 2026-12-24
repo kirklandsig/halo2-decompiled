@@ -355,8 +355,8 @@ struct s_join_screen_view
 	bool value898;
 };
 
-extern long g_51ec08;
-extern long g_51ec0c;
+extern long g_postgame_player_count;
+extern long g_postgame_team_count;
 
 /* what joining a friend shows in place of the join */
 enum e_join_prompt
@@ -414,7 +414,7 @@ void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_, long controller_
 			else if (mode == 4)
 			{
 			leave:
-				g_4ee4e0 = true;
+				g_session_lobby_leave_was_chosen = true;
 				if (in_this_title)
 				{
 					network_session_manager_leave_session_a(true);
@@ -456,7 +456,7 @@ void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_, long controller_
 		return;
 	}
 
-	bool join_pending = ((s_online_selection *)&g_54d598.settings)->join_pending;
+	bool join_pending = ((s_online_selection *)&g_window_manager.settings)->join_pending;
 
 	if (flags & 0xc0)
 	{
@@ -466,7 +466,7 @@ void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_, long controller_
 	{
 		if (join_pending)
 		{
-			((s_online_selection *)&g_54d598.settings)->join_pending = false;
+			((s_online_selection *)&g_window_manager.settings)->join_pending = false;
 			XOnlineFriendsJoinGame(controller_index, friend_);
 		}
 		online_friend_show_other_title(controller_index);
@@ -481,14 +481,14 @@ void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_, long controller_
 	window_manager_online_menu_close();
 	if (state == 3)
 	{
-		g_54d598.pending_join_type = join_type;
+		g_window_manager.pending_join_type = join_type;
 		if (in_session && join_type == 3)
 		{
 			session_party_request_game_end();
 		}
 		else
 		{
-			g_4ee4e0 = true;
+			g_session_lobby_leave_was_chosen = true;
 			session_lobby_leave_both(true);
 		}
 	}
@@ -496,8 +496,8 @@ void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_, long controller_
 	{
 		if (!network_session_interface_has_user(&friend_->xuid))
 		{
-			g_51ec08 = 0;
-			g_51ec0c = 0;
+			g_postgame_player_count = 0;
+			g_postgame_team_count = 0;
 		}
 		session_lobby_join_target(friend_, controller_index, invited);
 	}
@@ -511,7 +511,7 @@ void __stdcall online_friend_join_with_mode(long controller_index, long mode)
 	window_manager_get_target_player((s_window_manager_target_player *)&selection);
 	if (selection.type == 2)
 	{
-		((s_online_selection *)&g_54d598.settings)->join_pending = true;
+		((s_online_selection *)&g_window_manager.settings)->join_pending = true;
 		online_friend_join_game(&selection.friend_, controller_index, mode);
 	}
 }
@@ -534,7 +534,7 @@ void __stdcall online_message_join_invited_game(long controller_index, void *mes
 	s_online_selection selection;
 	s_game_invite_message_view *invite;
 
-	((s_online_selection *)&g_54d598.settings)->join_pending = false;
+	((s_online_selection *)&g_window_manager.settings)->join_pending = false;
 	window_manager_get_target_player((s_window_manager_target_player *)&selection);
 	switch (selection.type)
 	{
@@ -581,7 +581,6 @@ struct s_clan_task_target
 #pragma pack(pop)
 
 /* the window manager's 12 bytes at +0xe88 (0x54e420), which its constructor 0x1476c7 clears */
-#define g_54e420 (*(s_clan_task_target *)g_54d598.unknowne88)
 
 long online_team_answer_recruit(XUID const *team, long controller_index, long answer);
 
@@ -590,9 +589,9 @@ long online_team_answer_recruit(XUID const *team, long controller_index, long an
 // @retail 0x239300
 void __stdcall clan_invite_accept(long controller_index)
 {
-	if (g_54e420.xuid)
+	if ((*(s_clan_task_target *)g_window_manager.unknowne88).xuid)
 	{
-		long task_index = online_team_answer_recruit((XUID const *)&g_54e420, controller_index, 1);
+		long task_index = online_team_answer_recruit((XUID const *)&(*(s_clan_task_target *)g_window_manager.unknowne88), controller_index, 1);
 
 		if (task_index != NONE)
 		{
@@ -605,9 +604,9 @@ void __stdcall clan_invite_accept(long controller_index)
 // @retail 0x23933a
 void __stdcall clan_invite_decline(long controller_index)
 {
-	if (g_54e420.xuid)
+	if ((*(s_clan_task_target *)g_window_manager.unknowne88).xuid)
 	{
-		long task_index = online_team_answer_recruit((XUID const *)&g_54e420, controller_index, 0);
+		long task_index = online_team_answer_recruit((XUID const *)&(*(s_clan_task_target *)g_window_manager.unknowne88), controller_index, 0);
 
 		if (task_index != NONE)
 		{
@@ -620,9 +619,9 @@ void __stdcall clan_invite_decline(long controller_index)
 // @retail 0x239374
 void __stdcall clan_invite_block(long controller_index)
 {
-	if (g_54e420.xuid)
+	if ((*(s_clan_task_target *)g_window_manager.unknowne88).xuid)
 	{
-		long task_index = online_team_answer_recruit((XUID const *)&g_54e420, controller_index, 2);
+		long task_index = online_team_answer_recruit((XUID const *)&(*(s_clan_task_target *)g_window_manager.unknowne88), controller_index, 2);
 
 		if (task_index != NONE)
 		{

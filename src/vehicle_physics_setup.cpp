@@ -106,8 +106,8 @@ bool __stdcall vehicle_prepare_physics_state(s_vehicle_physics_state *arg_0, lon
     bool result;
     {
         long local_0 = (arg_1 & 0xffff) * 12;
-        byte *local_1 = *(byte **)(g_4e0300->data + local_0 + 8);
-        byte *local_2 = g_4e3b44[*(long *)local_1 & 0xffff].bytes + 0x2ac;
+        byte *local_1 = *(byte **)(g_object_headers->data + local_0 + 8);
+        byte *local_2 = g_tag_instances[*(long *)local_1 & 0xffff].bytes + 0x2ac;
         result = false;
         if (*(long *)(local_1 + 0xb4) == NONE)
             goto done;

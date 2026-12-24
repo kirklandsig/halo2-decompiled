@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* LOOPING_SOUND_TAG_LOOKUP.CPP: lookup in the tag-reference data array (g_4ed28c) */
+/* LOOPING_SOUND_TAG_LOOKUP.CPP: lookup in the tag-reference data array (g_object_looping_sounds) */
 
 #include "base_definitions.h"
 #include "data_array.h"
@@ -33,7 +33,7 @@ struct s_looping_sound_lookup_entry
 // @retail 0x18d1c0
 long __stdcall looping_sound_find_by_tag(long value)
 {
-	s_record_pool *array = g_4ed28c;
+	s_record_pool *array = g_object_looping_sounds;
 	long datum = data_datum_index(array, record_pool_get_next_used_index(array, 0));
 
 	while (datum != NONE)

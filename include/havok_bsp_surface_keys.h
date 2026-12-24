@@ -7,7 +7,7 @@
 #include "globals.h"
 
 class c_havok_type_descriptor;
-extern c_havok_type_descriptor g_480120;
+extern c_havok_type_descriptor g_havok_base_type_descriptor;
 
 struct c_b
 {
@@ -18,7 +18,7 @@ struct c_b
 	static __forceinline void __cdecl operator delete(void *block)
 	{
 		/* The first word records the allocation size; allocator slot 5 frees it. */
-		g_480118->allocate((long)block, ((c_b *)block)->flags, 0x10);
+		g_havok_memory_allocator->allocate((long)block, ((c_b *)block)->flags, 0x10);
 	}
 };
 
@@ -38,7 +38,7 @@ struct c_a : c_b
 
 	virtual unsigned int v1(char *buffer, unsigned int size);
 	virtual void v2(char const *name);
-	virtual void *v3() { return &g_480120; }
+	virtual void *v3() { return &g_havok_base_type_descriptor; }
 	virtual void v4(dword unused) {}
 };
 

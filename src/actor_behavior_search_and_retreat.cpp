@@ -33,7 +33,7 @@ struct s_character_search_settings
 	real unknown14;
 };
 
-/* a joint (an element of g_502424) as slot group 0x1b reads it */
+/* a joint (an element of g_joint_states) as slot group 0x1b reads it */
 struct s_joint_participant_1b
 {
 	long actor_index;
@@ -121,13 +121,13 @@ short actor_behavior_choose_sequential(long actor_index, long a, short level);
 short __stdcall actor_behavior_joint_search_priority(long actor_index)
 {
 	short result = 0;
-	s_actor_view *actor = (s_actor_view *)(g_4f55f0->data + (actor_index & 0xffff) * sizeof(s_actor_view));
+	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
 
 	if (actor->unknown225 || actor->unknown223)
 		result = 0;
 	else if (actor->prop_index != NONE)
 	{
-		s_prop_node_view *node = (s_prop_node_view *)(g_502418->data + (actor->prop_index & 0xffff) * sizeof(s_prop_node_view));
+		s_prop_node_view *node = (s_prop_node_view *)(g_prop_references->data + (actor->prop_index & 0xffff) * sizeof(s_prop_node_view));
 		s_prop_view_fields *view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_node *)node);
 		bool found = false;
 
@@ -145,9 +145,9 @@ short __stdcall actor_behavior_joint_search_priority(long actor_index)
 				iterator.reference.unknown0 = NONE;
 				for (entry = joint_next_unexpired_invitation(&iterator); entry; entry = joint_next_unexpired_invitation(&iterator))
 				{
-					s_actor_joint_state *joint = (s_actor_joint_state *)(g_502424->data + (entry->unknown4 & 0xffff) * sizeof(s_actor_joint_state));
+					s_actor_joint_state *joint = (s_actor_joint_state *)(g_joint_states->data + (entry->unknown4 & 0xffff) * sizeof(s_actor_joint_state));
 
-					if (joint->target.unknown8 != NONE && ((s_prop_node_view *)(g_502418->data + (joint->target.unknown8 & 0xffff) * sizeof(s_prop_node_view)))->object_index == node->object_index)
+					if (joint->target.unknown8 != NONE && ((s_prop_node_view *)(g_prop_references->data + (joint->target.unknown8 & 0xffff) * sizeof(s_prop_node_view)))->object_index == node->object_index)
 					{
 						found = true;
 						break;
@@ -215,13 +215,13 @@ long __stdcall actor_behavior_joint_search_join(long actor_index, s_slot *slot)
 			if (state->unknown0c)
 			{
 #pragma inline_depth(0)
-				real first = random_real_between(&g_4e7408->unknown0, NULL, 0, character->unknown04, character->unknown08);
-				real second = random_real_between(&g_4e7408->unknown0, NULL, 0, character->unknown0c, character->unknown10);
+				real first = random_real_between(&g_random_seeds->unknown0, NULL, 0, character->unknown04, character->unknown08);
+				real second = random_real_between(&g_random_seeds->unknown0, NULL, 0, character->unknown0c, character->unknown10);
 #pragma inline_depth()
 
-				state->unknown1c = (real)g_510c54->game_time;
-				state->unknown28 = (short)real_to_long(g_510c54->field_2_3 * first);
-				state->unknown2a = (short)real_to_long(g_510c54->field_2_3 * second);
+				state->unknown1c = (real)g_game_time_globals->game_time;
+				state->unknown28 = (short)real_to_long(g_game_time_globals->field_2_3 * first);
+				state->unknown2a = (short)real_to_long(g_game_time_globals->field_2_3 * second);
 				joint->unknown80 = (long)state->unknown1c;
 				joint->unknown84 = state->unknown28;
 				joint->unknown86 = state->unknown2a;
@@ -286,7 +286,7 @@ long __stdcall actor_behavior_joint_search_join(long actor_index, s_slot *slot)
 			}
 done:
 			real seconds = (slot_random() + 1.0f) * 2.0f;
-			state->unknown20 = (short)real_to_long(g_510c54->field_2_3 * seconds);
+			state->unknown20 = (short)real_to_long(g_game_time_globals->field_2_3 * seconds);
 			state->unknown24 = actor->prop_index;
 		}
 	}
@@ -298,8 +298,8 @@ done:
 short __stdcall actor_behavior_joint_search_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_slot_1b *state = (s_slot_1b *)slot;
-	short result = g_46fbe8;
-	real elapsed = (real)g_510c54->game_time - state->unknown1c;
+	short result = g_actor_behavior_result_continue;
+	real elapsed = (real)g_game_time_globals->game_time - state->unknown1c;
 	s_actor_view *actor = actor_get(actor_index);
 	s_character_search_settings *character = (s_character_search_settings *)actor_get_character_search_settings(actor_index);
 	long prop_index = actor->prop_index;
@@ -320,9 +320,9 @@ short __stdcall actor_behavior_joint_search_evaluate(long actor_index, s_slot *s
 		}
 	}
 	if (far)
-		result = g_46fbe4;
+		result = g_actor_behavior_result_none;
 
-	if (result == g_46fbe8 && state->unknown20 > 0 && prop_index != NONE)
+	if (result == g_actor_behavior_result_continue && state->unknown20 > 0 && prop_index != NONE)
 	{
 		if (--state->unknown20 == 0)
 		{
@@ -340,8 +340,8 @@ short __stdcall actor_behavior_joint_search_evaluate(long actor_index, s_slot *s
 // @retail 0x1b4d10
 short __stdcall actor_behavior_joint_search_choose(long actor_index, short level, long a, long b)
 {
-	short result = g_46fbe4;
-	s_actor_view *actor = (s_actor_view *)(g_4f55f0->data + (actor_index & 0xffff) * sizeof(s_actor_view));
+	short result = g_actor_behavior_result_none;
+	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
 
 	actor->unknown41c = 3;
 	actor->unknown420 = 2;
@@ -415,7 +415,7 @@ void __stdcall actor_behavior_joint_search_release(long actor_index, s_slot *slo
 // @retail 0x1b4f60
 short __stdcall actor_behavior_retreat_overheat_trigger(long actor_index, s_slot *slot)
 {
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 
 	if (actor_get(actor_index)->unknown6fc & 1)
 		result = 0x38;
@@ -427,7 +427,7 @@ short __stdcall actor_behavior_retreat_overheat_trigger(long actor_index, s_slot
 short __stdcall actor_behavior_retreat_surprise_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 
 	if (actor->unknown3b0 > 0 && actor->unknown3b4 != NONE)
 	{
@@ -443,16 +443,16 @@ short __stdcall actor_behavior_retreat_surprise_trigger(long actor_index, s_slot
 
 PRIVATE __forceinline word actor_retreat_check_pressure(s_slot *arg_0, long arg_1)
 {
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 	s_actor_view *actor = actor_get(arg_1);
 	s_character_retreat_settings *character = (s_character_retreat_settings *)actor_get_character_retreat_settings(arg_1);
 
 	if (actor->prop_index != NONE && character && actor->unknown3d8 >= character->unknown0c)
 	{
-		s_slot_handler *handler = g_46eeb8[0x38];
+		s_slot_handler *handler = g_actor_behavior_handler_table[0x38];
 
-		if (handler->unknown8 == g_46f348 || (handler->mask & g_4ee4ec) != g_4ee4ec ||
-			(((byte *)g_557c40)[0x38 >> 3] & (1 << (0x38 & 7))) == 0)
+		if (handler->unknown8 == g_actor_behavior_decision_stamp || (handler->mask & g_actor_behavior_state_mask) != g_actor_behavior_state_mask ||
+			(((byte *)g_actor_behavior_allowed_types)[0x38 >> 3] & (1 << (0x38 & 7))) == 0)
 		{
 			return result;
 		}
@@ -479,7 +479,7 @@ short __stdcall actor_behavior_retreat_pressure_trigger(long actor_index, s_slot
 short __stdcall actor_behavior_retreat_shield_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 	s_character_retreat_settings *character = (s_character_retreat_settings *)actor_get_character_retreat_settings(actor_index);
 
 	if (character && character->unknown4 >= actor->unknown2d4)
@@ -499,7 +499,7 @@ short __stdcall actor_behavior_retreat_shield_trigger(long actor_index, s_slot *
 short __stdcall actor_behavior_retreat_proximity_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 	s_character_retreat_settings *character = (s_character_retreat_settings *)actor_get_character_retreat_settings(actor_index);
 
 	if (character)
@@ -533,12 +533,12 @@ struct s_actor_type_definition
 	short leader_type;
 };
 
-extern s_actor_type_definition *g_471088[];
+extern s_actor_type_definition *g_actor_types_table[];
 
 /* unless a clump member is of the type that leads the actor's type */
 PRIVATE __forceinline real actor_retreat_random_fraction(void)
 {
-    s_random_globals *local_0 = g_4e7408;
+    s_random_globals *local_0 = g_random_seeds;
     dword *local_1 = &local_0->unknown0;
     *local_1 = 1664525 * *local_1 + 1013904223;
     return (real)(*local_1 >> 16) * (1.f / 65535.f);
@@ -549,7 +549,7 @@ PRIVATE __forceinline real actor_retreat_random_fraction(void)
 short __stdcall actor_behavior_retreat_leader_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_actor_type_definition *type = g_471088[actor->unknown004];
+	s_actor_type_definition *type = g_actor_types_table[actor->unknown004];
 	short result = 0x38;
 	long index = element_502420_get(actor->unknown07c)->first_actor_index;
 
@@ -559,12 +559,12 @@ short __stdcall actor_behavior_retreat_leader_trigger(long actor_index, s_slot *
 	{
 		if (other->unknown004 == type->leader_type)
 		{
-			result = g_46fbe4;
+			result = g_actor_behavior_result_none;
 			goto done;
 		}
 	}
 
-	if (result != g_46fbe4)
+	if (result != g_actor_behavior_result_none)
 	{
 		s_character_retreat_settings *character = (s_character_retreat_settings *)actor_get_character_retreat_settings(actor_index);
 
@@ -580,7 +580,7 @@ short __stdcall actor_behavior_retreat_leader_trigger(long actor_index, s_slot *
 			state->unknown0c = true;
 		}
 		else
-			result = g_46fbe4;
+			result = g_actor_behavior_result_none;
 	}
 done:
 	return result;
@@ -593,22 +593,22 @@ short __stdcall actor_behavior_retreat_casualty_trigger(long actor_index, s_slot
 	s_actor_view *actor = actor_get(actor_index);
 	short result = 0x38;
 
-	if (result != g_46fbe4)
+	if (result != g_actor_behavior_result_none)
 	{
 		real chance = 1.0f;
 		s_character_retreat_settings *character = (s_character_retreat_settings *)actor_get_character_retreat_settings(actor_index);
 
 		if (character)
 		{
-			if (g_510c54->game_time - actor->unknown2fc < 2 * g_510c54->field_2_3)
+			if (g_game_time_globals->game_time - actor->unknown2fc < 2 * g_game_time_globals->field_2_3)
 				chance = character->unknown34;
 			else
 				chance = character->unknown30;
 		}
 		if (!(chance > slot_random()))
-			result = g_46fbe4;
+			result = g_actor_behavior_result_none;
 	}
-	actor->unknown2fc = g_510c54->game_time;
+	actor->unknown2fc = g_game_time_globals->game_time;
 	return result;
 }
 
@@ -616,9 +616,9 @@ short __stdcall actor_behavior_retreat_casualty_trigger(long actor_index, s_slot
 // @retail 0x1b5470
 short __stdcall actor_behavior_retreat_rally_trigger(long actor_index, s_slot *slot)
 {
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 
-	if (actor_behavior_retreat_priority(actor_index) >= 3 && g_46eeb8[0x3a]->unknown8 == g_46f348)
+	if (actor_behavior_retreat_priority(actor_index) >= 3 && g_actor_behavior_handler_table[0x3a]->unknown8 == g_actor_behavior_decision_stamp)
 	{
 		actor_get(actor_index)->unknown222 = true;
 		result = 0x46;
@@ -627,7 +627,7 @@ short __stdcall actor_behavior_retreat_rally_trigger(long actor_index, s_slot *s
 }
 
 /* the children of slot group 0x1b */
-s_slot_child g_46f758[6] =
+s_slot_child g_actor_behavior_joint_search_child_table[6] =
 {
 	{0x20, 0, -2, {0}, -1.0f, 0, 0},
 	{0x1f, 0, 7, {0}, 1.0f, 0, 0},
@@ -637,10 +637,10 @@ s_slot_child g_46f758[6] =
 	{5, 0, NONE, {0}, 0.0f, 0, 0},
 };
 
-long g_46f7d0 = 0x7fc;
+long g_actor_behavior_joint_search_mask = 0x7fc;
 
 // retail sets mask at start-up (0x377ba0) from the constant at 0x46f7d0
-s_slot_handler_1x g_47e3c8 =
+s_slot_handler_1x g_actor_behavior_joint_search =
 {
 	{
 		{
@@ -648,83 +648,83 @@ s_slot_handler_1x g_47e3c8 =
 			actor_behavior_joint_search_priority, actor_behavior_joint_search_evaluate, joint_initiate_b, joint_leave, NONE, {0},
 			0, actor_behavior_joint_search_release, 0, 0, 0, 0, 1
 		},
-		joint_choose_behavior, 6, g_46f758
+		joint_choose_behavior, 6, g_actor_behavior_joint_search_child_table
 	},
 	(t_slot_proc)actor_behavior_joint_search_join, (t_slot_release)actor_behavior_joint_search_leave, (t_slot_proc4)actor_behavior_joint_search_choose, (t_slot_proc4)actor_behavior_joint_search_invite,
 	1, 10, 50.0f
 };
-static c_slot_mask_initializer initialize_mask_47e3c8(g_47e3c8.base.head.mask, g_46f7d0);
+static c_slot_mask_initializer initialize_mask_47e3c8(g_actor_behavior_joint_search.base.head.mask, g_actor_behavior_joint_search_mask);
 
-long g_46f7d4 = 0x780;
+long g_actor_behavior_retreat_overheat_trigger_mask = 0x780;
 
 // retail sets mask at start-up (0x377bb0) from the constant at 0x46f7d4
-s_slot_handler_0 g_47e42c =
+s_slot_handler_0 g_actor_behavior_retreat_overheat =
 {
 	0x44, 0, 0, -2, 0, actor_behavior_retreat_overheat_trigger
 };
-static c_slot_mask_initializer initialize_mask_47e42c(g_47e42c.mask, g_46f7d4);
+static c_slot_mask_initializer initialize_mask_47e42c(g_actor_behavior_retreat_overheat.mask, g_actor_behavior_retreat_overheat_trigger_mask);
 
-s_slot_handler_0 g_47e440 =
+s_slot_handler_0 g_actor_behavior_retreat_surprise =
 {
 	0x43, 0, 0x7ff, -2, 0, actor_behavior_retreat_surprise_trigger
 };
 
-long g_46f7d8 = 0xff0;
+long g_actor_behavior_retreat_outmatched_trigger_mask = 0xff0;
 
 // retail sets mask at start-up (0x377bc0) from the constant at 0x46f7d8
-s_slot_handler_0 g_47e454 =
+s_slot_handler_0 g_actor_behavior_retreat_outmatched =
 {
 	0x3d, 0, 0, -2, 0, actor_behavior_retreat_outmatched_trigger
 };
-static c_slot_mask_initializer initialize_mask_47e454(g_47e454.mask, g_46f7d8);
+static c_slot_mask_initializer initialize_mask_47e454(g_actor_behavior_retreat_outmatched.mask, g_actor_behavior_retreat_outmatched_trigger_mask);
 
-long g_46f7dc = 0xff0;
+long g_actor_behavior_retreat_pressure_trigger_mask = 0xff0;
 
 // retail sets mask at start-up (0x377bd0) from the constant at 0x46f7dc
-s_slot_handler_0 g_47e468 =
+s_slot_handler_0 g_actor_behavior_retreat_pressure =
 {
 	0x40, 0, 0, -2, 0, actor_behavior_retreat_pressure_trigger
 };
-static c_slot_mask_initializer initialize_mask_47e468(g_47e468.mask, g_46f7dc);
+static c_slot_mask_initializer initialize_mask_47e468(g_actor_behavior_retreat_pressure.mask, g_actor_behavior_retreat_pressure_trigger_mask);
 
-long g_46f7e0 = 0xff0;
+long g_actor_behavior_retreat_shield_trigger_mask = 0xff0;
 
 // retail sets mask at start-up (0x377be0) from the constant at 0x46f7e0
-s_slot_handler_0 g_47e47c =
+s_slot_handler_0 g_actor_behavior_retreat_shield =
 {
 	0x3c, 0, 0, -2, 0, actor_behavior_retreat_shield_trigger
 };
-static c_slot_mask_initializer initialize_mask_47e47c(g_47e47c.mask, g_46f7e0);
+static c_slot_mask_initializer initialize_mask_47e47c(g_actor_behavior_retreat_shield.mask, g_actor_behavior_retreat_shield_trigger_mask);
 
-long g_46f7e4 = 0xff0;
+long g_actor_behavior_retreat_proximity_trigger_mask = 0xff0;
 
 // retail sets mask at start-up (0x377bf0) from the constant at 0x46f7e4
-s_slot_handler_0 g_47e490 =
+s_slot_handler_0 g_actor_behavior_retreat_proximity =
 {
 	0x41, 0, 0, -2, 0, actor_behavior_retreat_proximity_trigger
 };
-static c_slot_mask_initializer initialize_mask_47e490(g_47e490.mask, g_46f7e4);
+static c_slot_mask_initializer initialize_mask_47e490(g_actor_behavior_retreat_proximity.mask, g_actor_behavior_retreat_proximity_trigger_mask);
 
-s_slot_handler_0 g_47e4a4 =
+s_slot_handler_0 g_actor_behavior_retreat_leader =
 {
 	0x3e, 0, 0x7ff, -2, 0, actor_behavior_retreat_leader_trigger
 };
 
-s_slot_handler_0 g_47e4b8 =
+s_slot_handler_0 g_actor_behavior_retreat_casualty =
 {
 	0x3f, 0, 0x7ff, -2, 0, actor_behavior_retreat_casualty_trigger
 };
 
-long g_46f7e8 = 0xff0;
+long g_actor_behavior_retreat_rally_trigger_mask = 0xff0;
 
 // retail sets mask at start-up (0x377c00) from the constant at 0x46f7e8
-s_slot_handler_0 g_47e4cc =
+s_slot_handler_0 g_actor_behavior_retreat_rally =
 {
 	0x4a, 0, 0, -2, 0, actor_behavior_retreat_rally_trigger
 };
-static c_slot_mask_initializer initialize_mask_47e4cc(g_47e4cc.mask, g_46f7e8);
+static c_slot_mask_initializer initialize_mask_47e4cc(g_actor_behavior_retreat_rally.mask, g_actor_behavior_retreat_rally_trigger_mask);
 
-s_slot_handler_0 g_47e4e0 =
+s_slot_handler_0 g_actor_behavior_retreat_grenade =
 {
 	0x39, 0, NONE, -2, 0, actor_behavior_retreat_grenade_trigger
 };
@@ -761,7 +761,7 @@ void __stdcall actor_behavior_joint_search_leave(long actor_index, s_slot *slot,
 short __stdcall actor_behavior_retreat_outmatched_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 
 	if (actor->prop_index != NONE)
 	{
@@ -773,10 +773,10 @@ short __stdcall actor_behavior_retreat_outmatched_trigger(long actor_index, s_sl
 
 			if (character && character->unknown08 > 0.0f && view->unknown60 >= character->unknown08 && view->unknown54 >= 0.8f)
 			{
-				s_slot_handler *handler = g_46eeb8[0x38];
+				s_slot_handler *handler = g_actor_behavior_handler_table[0x38];
 
-				if (handler->unknown8 != g_46f348 && (handler->mask & g_4ee4ec) == g_4ee4ec &&
-					(((byte *)g_557c40)[0x38 >> 3] & (1 << (0x38 & 7))) != 0)
+				if (handler->unknown8 != g_actor_behavior_decision_stamp && (handler->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask &&
+					(((byte *)g_actor_behavior_allowed_types)[0x38 >> 3] & (1 << (0x38 & 7))) != 0)
 				{
 					s_slot_38 *state = (s_slot_38 *)slot;
 
@@ -807,14 +807,14 @@ short __stdcall actor_behavior_retreat_grenade_trigger(long actor_index, s_slot 
     {
         byte *entry = (byte *)actor_get_current_grenade_settings(actor_index);
         s_prop_node_view *node = prop_node_get(actor->unknown344);
-        if (g_4f55d0->unknown340 && entry && *(short *)(entry + 6) != NONE &&
+        if (g_ai_shared_state->unknown340 && entry && *(short *)(entry + 6) != NONE &&
             *(signed char *)((byte *)node + 0x27) >= 1 && node->unknown28 > *(real *)(entry + 0x18) &&
             *(short *)((byte *)actor + 0x7c4) <= 0 &&
             (*(long *)((byte *)actor + 0x7c8) == NONE ||
-             (g_510c54->game_time - *(long *)((byte *)actor + 0x7c8)) * g_510c54->rate >= *(real *)(entry + 0x28)))
+             (g_game_time_globals->game_time - *(long *)((byte *)actor + 0x7c8)) * g_game_time_globals->rate >= *(real *)(entry + 0x28)))
         {
             byte *character = (byte *)actor_get_character_retreat_settings(actor_index);
-            if (random_draw_fraction(&g_4e7408->unknown0) < *(real *)(character + 0x40) && actor->unknown07c != NONE)
+            if (random_draw_fraction(&g_random_seeds->unknown0) < *(real *)(character + 0x40) && actor->unknown07c != NONE)
             {
                 s_prop_state_view *state = (s_prop_state_view *)prop_state_get_from_ref((s_prop_datum *)node);
                 vector3f direction;
@@ -836,5 +836,5 @@ short __stdcall actor_behavior_retreat_grenade_trigger(long actor_index, s_slot 
             }
         }
     }
-    return g_46fbe4;
+    return g_actor_behavior_result_none;
 }

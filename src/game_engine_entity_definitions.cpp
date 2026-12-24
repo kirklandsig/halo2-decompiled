@@ -172,13 +172,13 @@ public:
 };
 
 /* the entity definitions of the game engine globals (0x82240 registers them) */
-c_slayer_globals_entity_definition g_4797b0;
-c_ctf_globals_entity_definition g_4797b4;
-c_oddball_globals_entity_definition g_4797b8;
-c_king_globals_entity_definition g_4797bc;
-c_territories_globals_entity_definition g_4797c0;
-c_juggernaut_globals_entity_definition g_4797c4;
-c_game_engine_statborg_entity_definition g_4797cc;
+c_slayer_globals_entity_definition g_simulation_entity_slayer_globals;
+c_ctf_globals_entity_definition g_simulation_entity_ctf_globals;
+c_oddball_globals_entity_definition g_simulation_entity_oddball_globals;
+c_king_globals_entity_definition g_simulation_entity_king_globals;
+c_territories_globals_entity_definition g_simulation_entity_territories_globals;
+c_juggernaut_globals_entity_definition g_simulation_entity_juggernaut_globals;
+c_game_engine_statborg_entity_definition g_simulation_entity_statborg;
 
 /* the globals of each game engine: the fields they all have, then their own */
 struct s_ctf_globals_update
@@ -759,9 +759,9 @@ void c_juggernaut_globals_entity_definition::v26(long a, dword *flags, long size
 /* the statborg of the multiplayer globals, or none without a game engine */
 static void *statborg_get()
 {
-	s_statborg_globals_view *globals = (s_statborg_globals_view *)g_4e9ae8;
+	s_statborg_globals_view *globals = (s_statborg_globals_view *)g_multiplayer_match_state;
 	void *statborg = 0;
-	if (g_55e4d0[g_4e9ae8->engine_index])
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 		statborg = globals->statborg;
 	return statborg;
 }
@@ -782,8 +782,8 @@ long c_game_engine_statborg_entity_definition::v2()
 void c_game_engine_statborg_entity_definition::v10(s_creation_request *request, long parameter, long size, char *buffer)
 {
 	real relevance = -1.0f;
-	s_creation_weight *entry = &g_4cef68[request->definition_index];
-	if (!(entry->weight > g_45dbd8))
+	s_creation_weight *entry = &g_simulation_entity_priority_table[request->definition_index];
+	if (!(entry->weight > g_math_real_zero))
 		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
 	string_format_bounded(buffer, size, "statborg creation: relevance=%5.3f", relevance);
 }
@@ -833,19 +833,19 @@ bool c_game_engine_statborg_entity_definition::v20(s_entity_slot *entity, long b
 // @retail 0x9bb10
 void c_game_engine_statborg_entity_definition::v21(s_entity_slot *entity)
 {
-	if (g_55e4d0[g_4e9ae8->engine_index] && g_4e9ae8->value28 != NONE)
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->value28 != NONE)
 	{
-		if (((entity->id ^ g_4e9ae8->value28) & 0x3ff) == 0)
-			g_4e9ae8->value28 = entity->id;
+		if (((entity->id ^ g_multiplayer_match_state->value28) & 0x3ff) == 0)
+			g_multiplayer_match_state->value28 = entity->id;
 	}
 }
 
 // @retail 0x9ba90
 bool c_game_engine_statborg_entity_definition::v22(s_entity_slot *entity, long b, long c, long d, long e, long f)
 {
-	s_mp_globals *globals = g_4e9ae8;
+	s_mp_globals *globals = g_multiplayer_match_state;
 	long id = NONE;
-	if (g_55e4d0[globals->engine_index])
+	if (g_game_engine_table[globals->engine_index])
 		id = globals->value28;
 	if (id != NONE)
 		globals->value28 = NONE;
@@ -866,13 +866,13 @@ bool c_game_engine_statborg_entity_definition::v23(s_entity_slot *entity, long b
 bool c_game_engine_statborg_entity_definition::v24(s_entity_slot *entity)
 {
 	long id = NONE;
-	if (g_55e4d0[g_4e9ae8->engine_index])
-		id = g_4e9ae8->value28;
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
+		id = g_multiplayer_match_state->value28;
 	long local_1 = entity->id;
 	bool result = false;
 	if (local_1 == id)
 	{
-		g_4e9ae8->value28 = NONE;
+		g_multiplayer_match_state->value28 = NONE;
 		result = true;
 	}
 	return result;
@@ -979,13 +979,13 @@ bool c_game_engine_statborg_entity_definition::v15(long a, dword *flags, long c,
 bool c_game_engine_entity_definition::v19(long a, long b, long c, void *data)
 {
 	bool peer_dispatch_done = false;
-	c_engine_peer *manager = g_55e4d0[g_4e9ae8->engine_index];
+	c_engine_peer *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
 	long id = NONE;
 	if (manager)
 		id = manager->get_current_id();
 	if (v0() == id)
 	{
-		g_55e4d0[g_4e9ae8->engine_index]->p44(c, (long)data);
+		g_game_engine_table[g_multiplayer_match_state->engine_index]->p44(c, (long)data);
 		peer_dispatch_done = true;
 	}
 	return peer_dispatch_done;
@@ -995,13 +995,13 @@ bool c_game_engine_entity_definition::v19(long a, long b, long c, void *data)
 bool c_game_engine_entity_definition::v20(s_entity_slot *entity, long b, long c, void *data)
 {
 	bool result = false;
-	c_engine_peer *manager = g_55e4d0[g_4e9ae8->engine_index];
+	c_engine_peer *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
 	long id = NONE;
 	if (manager)
 		id = manager->get_current_id();
 	if (v0() == id)
 	{
-		g_55e4d0[g_4e9ae8->engine_index]->p45(b, c, (long)data);
+		g_game_engine_table[g_multiplayer_match_state->engine_index]->p45(b, c, (long)data);
 		result = true;
 	}
 	return result;
@@ -1010,16 +1010,16 @@ bool c_game_engine_entity_definition::v20(s_entity_slot *entity, long b, long c,
 // @retail 0xa46c0
 void c_game_engine_entity_definition::v21(s_entity_slot *entity)
 {
-	c_engine_peer *manager = g_55e4d0[g_4e9ae8->engine_index];
+	c_engine_peer *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
 	long id = NONE;
 	if (manager)
 		id = manager->get_current_id();
 	if (v0() == id)
 	{
-		if (g_55e4d0[g_4e9ae8->engine_index] && g_4e9ae8->value24 != NONE)
+		if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->value24 != NONE)
 		{
-			if (((entity->id ^ g_4e9ae8->value24) & 0x3ff) == 0)
-				g_4e9ae8->value24 = entity->id;
+			if (((entity->id ^ g_multiplayer_match_state->value24) & 0x3ff) == 0)
+				g_multiplayer_match_state->value24 = entity->id;
 		}
 	}
 }
@@ -1028,12 +1028,12 @@ void c_game_engine_entity_definition::v21(s_entity_slot *entity)
 bool c_game_engine_entity_definition::v23(s_entity_slot *entity, long b, long c, void *data)
 {
 	bool result = false;
-	c_engine_peer *manager = g_55e4d0[g_4e9ae8->engine_index];
+	c_engine_peer *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
 	long id = NONE;
 	if (manager)
 		id = manager->get_current_id();
 	if (v0() == id)
-		result = g_55e4d0[g_4e9ae8->engine_index]->p46(b, c, (long)data);
+		result = g_game_engine_table[g_multiplayer_match_state->engine_index]->p46(b, c, (long)data);
 	return result;
 }
 
@@ -1041,13 +1041,13 @@ bool c_game_engine_entity_definition::v23(s_entity_slot *entity, long b, long c,
 bool c_game_engine_entity_definition::v25(s_entity_slot *entity)
 {
 	bool result = false;
-	c_engine_peer *manager = g_55e4d0[g_4e9ae8->engine_index];
+	c_engine_peer *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
 	long id = NONE;
 	if (manager)
 		id = manager->get_current_id();
 	if (v0() == id)
 	{
-		g_4e9ae8->value24 = entity->id;
+		g_multiplayer_match_state->value24 = entity->id;
 		result = true;
 	}
 	return result;
@@ -1057,8 +1057,8 @@ bool c_game_engine_entity_definition::v25(s_entity_slot *entity)
 void c_game_engine_entity_definition::v10(s_creation_request *request, long parameter, long size, char *buffer)
 {
  real relevance = -1.0f;
- s_creation_weight *entry = &g_4cef68[request->definition_index];
- if (!(entry->weight > g_45dbd8))
+ s_creation_weight *entry = &g_simulation_entity_priority_table[request->definition_index];
+ if (!(entry->weight > g_math_real_zero))
   relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
  string_format_bounded(buffer, size, "game engine global creation: relevance=%5.3f", relevance);
 }
@@ -1067,10 +1067,10 @@ void c_game_engine_entity_definition::v10(s_creation_request *request, long para
 // @retail 0xa4880
 bool c_game_engine_entity_definition::v22(s_entity_slot *entity, long b, long c, long d, long e, long f)
 {
- c_engine_peer *manager = g_55e4d0[g_4e9ae8->engine_index];
+ c_engine_peer *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
  long identifier = NONE;
  if (manager)
-  identifier = g_4e9ae8->value24;
+  identifier = g_multiplayer_match_state->value24;
  long type = NONE;
  if (manager)
   type = manager->get_current_id();
@@ -1078,10 +1078,10 @@ bool c_game_engine_entity_definition::v22(s_entity_slot *entity, long b, long c,
  if (*(short *)entity->unknown04 == type)
  {
   if (identifier != NONE)
-   g_4e9ae8->value24 = NONE;
-  g_4e9ae8->value24 = entity->id;
+   g_multiplayer_match_state->value24 = NONE;
+  g_multiplayer_match_state->value24 = entity->id;
   if (d)
-   g_55e4d0[g_4e9ae8->engine_index]->p46(d, e, f);
+   g_game_engine_table[g_multiplayer_match_state->engine_index]->p46(d, e, f);
   result = true;
  }
  return result;
@@ -1090,14 +1090,14 @@ bool c_game_engine_entity_definition::v22(s_entity_slot *entity, long b, long c,
 // @retail 0xa4910
 bool c_game_engine_entity_definition::v24(s_entity_slot *entity)
 {
- c_engine_peer *manager = g_55e4d0[g_4e9ae8->engine_index];
+ c_engine_peer *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
  long identifier = NONE;
  if (manager)
-  identifier = g_4e9ae8->value24;
+  identifier = g_multiplayer_match_state->value24;
  bool result = false;
  if (entity->id == identifier)
  {
-  g_4e9ae8->value24 = NONE;
+  g_multiplayer_match_state->value24 = NONE;
   result = true;
  }
  return result;

@@ -6,7 +6,7 @@
 #include <string.h>
 
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern dword g_54d5b8;
+extern dword g_window_manager_time_ms;
 #endif
 
 struct s_slot_update_view
@@ -59,12 +59,12 @@ PRIVATE inline XUID const *slot_update_id(XONLINE_USER const *user)
 
 PRIVATE inline s_slot_update_view *slot_update_get(long index)
 {
-	return &((s_slot_update_view *)g_54e8e0)[index];
+	return &((s_slot_update_view *)g_player_slots)[index];
 }
 
 PRIVATE inline bool slot_update_connected(short index)
 {
-	return g_4e61cc[index] != 0;
+	return g_input_gamepad_handles[index] != 0;
 }
 
 // Dispatches controller input, refreshes device flags and polls each slot for online team and member details.
@@ -72,17 +72,17 @@ PRIVATE inline bool slot_update_connected(short index)
 void player_slots_update()
 {
 	long memory_units[4][2] = { { 1, 2 }, { 3, 4 }, { 5, 6 }, { 7, 8 } };
-	if (g_551aa0[0].type)
+	if (g_player_slots_pending_events[0].type)
 	{
-		s_controller_event *event = g_551aa0;
+		s_controller_event *event = g_player_slots_pending_events;
 		window_manager_dispatch_controller_event(event);
 		for (long i = 0; i < 3; i++)
 			event[i] = event[i + 1];
-		memset(g_551aa0 + 3, 0, sizeof(s_controller_event));
+		memset(g_player_slots_pending_events + 3, 0, sizeof(s_controller_event));
 	}
-	else if (!g_551ae4)
-		controllers_update_menu_input(g_54d5b8);
-	bool *reconnect_flags = g_551ae0;
+	else if (!g_player_slots_menu_input_blocked)
+		controllers_update_menu_input(g_window_manager_time_ms);
+	bool *reconnect_flags = g_controller_unplugged_flags;
 	long index = 0;
 	do
 	{

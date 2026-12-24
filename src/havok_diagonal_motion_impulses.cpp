@@ -204,7 +204,7 @@ void c_havok_diagonal_inertia_motion::apply_accumulated(float const *step, __m12
 	((c_havok_diagonal_body_dynamics *)this)->havok_diagonal_motion_integrate_forces((s_havok_velocity_step const *)step, gravity);
 }
 
-void *c_havok_diagonal_inertia_motion::write_state(lane_a_motion_step const *step, __m128 const *gravity, lane_a_motion_output *out)
+void *c_havok_diagonal_inertia_motion::write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out)
 {
 	return ((c_havok_diagonal_body_dynamics *)this)->havok_diagonal_motion_write_solver_record((s_havok_velocity_step const *)step, gravity, (s_havok_diagonal_solver_state *)out);
 }

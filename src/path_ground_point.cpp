@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /Gr
-/* PATH_GROUND_POINT.CPP: a node point from an object's marker (lane I's outside
+/* PATH_GROUND_POINT.CPP: a node point from an object's marker (outside
    function; 0x26bfa0's only callee among the node point helpers of
    vocalization_selection.cpp) */
 

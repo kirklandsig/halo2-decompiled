@@ -4,7 +4,7 @@
 // @flags /O2 /arch:SSE /Gr
 
 struct s_swarm_spawn_slot;
-extern s_swarm_spawn_slot *g_5044c4;
+extern s_swarm_spawn_slot *g_swarm_spawn_slots;
 
 struct s_swarm_spawn_speed_range
 {
@@ -51,8 +51,8 @@ __forceinline void swarm_rotate_launch_direction(transform4x3f const *arg_0, vec
 // @retail 0x2909b0
 void swarm_launch_spawned_creature(short arg_0, long arg_1)
 {
-	s_swarm_spawn_speed_range *local_0 = &((s_swarm_spawn_speed_range *)g_5044c4)[arg_0];
-	s_swarm_launch_object_header *local_1 = (s_swarm_launch_object_header *)g_4e0300->data;
+	s_swarm_spawn_speed_range *local_0 = &((s_swarm_spawn_speed_range *)g_swarm_spawn_slots)[arg_0];
+	s_swarm_launch_object_header *local_1 = (s_swarm_launch_object_header *)g_object_headers->data;
 	s_swarm_launch_object *local_2 = local_1[arg_1 & 0xffff].field_8;
 	vector3f local_3;
 	if (local_2->field_14 == NONE)
@@ -63,7 +63,7 @@ void swarm_launch_spawned_creature(short arg_0, long arg_1)
 		transform4x3f *local_5 = (transform4x3f *)((byte *)local_4 + local_4->field_116) + local_2->field_18;
 		swarm_rotate_launch_direction(local_5, &local_2->field_70, &local_3);
 	}
-	real local_6 = random_real_between(&g_4e7408->unknown0, NULL, 0, local_0->field_40, local_0->field_44);
+	real local_6 = random_real_between(&g_random_seeds->unknown0, NULL, 0, local_0->field_40, local_0->field_44);
 	local_3.i *= local_6;
 	local_3.j *= local_6;
 	local_3.k *= local_6;

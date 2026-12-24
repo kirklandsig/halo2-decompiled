@@ -16,11 +16,11 @@ void first_person_users_detach_all(void);
 void text_set_style(long font, long style, long justification, dword flags, color4f const *color, color4f const *field_24);
 
 /* hs_game_evaluators.cpp */
-extern long *g_502248;
+extern long *g_mission_objective_states;
 
 /* shader_external_vector.cpp: the second global colour pointer */
 struct s_default_color_view;
-extern s_default_color_view *g_4686d4;
+extern s_default_color_view *g_color_argb_black;
 
 // Initializes the hud, the first person weapons and the mission objectives.
 // @retail 0x13e5c7
@@ -37,8 +37,8 @@ void interface_initialize_for_new_map(void)
 	hud_reset_for_map();
 	text_style_reset();
 	first_person_users_reset_all();
-	memset(g_502248, 0, 5 * sizeof(long));
-	text_set_style(0, NONE, 0, 0, g_4686cc, (color4f const *)g_4686d4);
+	memset(g_mission_objective_states, 0, 5 * sizeof(long));
+	text_set_style(0, NONE, 0, 0, g_color_argb_white, (color4f const *)g_color_argb_black);
 }
 
 // @retail 0x13e610
@@ -64,7 +64,7 @@ struct s_interface_globals_view
 // @retail 0x13e615
 long interface_globals_tag_at(short arg_e332ed)
 {
-	s_interface_globals_view *globals = (s_interface_globals_view *)g_4e034c;
+	s_interface_globals_view *globals = (s_interface_globals_view *)g_globals_tag;
 	s_interface_tag_reference *references = globals->interface_tag_count ? globals->interface_tags : NULL;
 
 	return references[arg_e332ed].index;

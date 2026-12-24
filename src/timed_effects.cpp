@@ -8,10 +8,10 @@
 #include "timed_effect.h"
 #include "render_targets.h"
 
-s_timed_effect_globals *g_5093e0;
-long g_4ba04c;
-point3f *g_468718 = (point3f *)&g_440a00.red;
-point3f *g_468720 = (point3f *)&g_440a20.red;
+s_timed_effect_globals *g_timed_effect_globals;
+long g_render_player_view_count;
+point3f *g_color_rgb_black = (point3f *)&g_color_opaque_black.red;
+point3f *g_color_rgb_green = (point3f *)&g_color_opaque_green.red;
 
 // Allocates the timed effect state in the game state, clears it and sets its scales to 1.
 // @retail 0x1fbb0
@@ -25,7 +25,7 @@ void timed_effect_initialize(void)
 	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, sizeof(size));
 
 	globals = (s_timed_effect_globals *)result;
-	g_5093e0 = globals;
+	g_timed_effect_globals = globals;
 	if (globals)
 	{
 		memset(globals, 0, sizeof(s_timed_effect_globals));
@@ -41,14 +41,14 @@ void timed_effect_initialize(void)
 // @retail 0x1fc30
 void timed_effect_start_depth_blur(real a, real b, real c, real d, real e, real f, real g)
 {
-	s_timed_effect_globals *globals = g_5093e0;
+	s_timed_effect_globals *globals = g_timed_effect_globals;
 
 	if (globals)
 	{
 		globals->unknownd8 = (a < 0.0f) ? 0.0f : a;
 		if (d >= 0.0f)
 		{
-			real time = (real)g_4858a0;
+			real time = (real)g_frame_parameters.time;
 
 			globals->unknowne4 = time;
 			globals->unknowndc = b;
@@ -57,7 +57,7 @@ void timed_effect_start_depth_blur(real a, real b, real c, real d, real e, real 
 		}
 		if (g >= 0.0f)
 		{
-			real time = (real)g_4858a0;
+			real time = (real)g_frame_parameters.time;
 
 			globals->unknownf4 = time;
 			globals->unknownec = e;
@@ -71,13 +71,13 @@ void timed_effect_start_depth_blur(real a, real b, real c, real d, real e, real 
 // @retail 0x1fcd0
 void timed_effect_reset(void)
 {
-	if (g_5093e0)
+	if (g_timed_effect_globals)
 	{
-		memset(g_5093e0, 0, sizeof(s_timed_effect_globals));
-		if (g_4b4b58[18].data)
+		memset(g_timed_effect_globals, 0, sizeof(s_timed_effect_globals));
+		if (g_render_targets[18].data)
 		{
-			if (!g_4b4b58[18].flag95)
-				g_4b4b58[18].flag95 = 1;
+			if (!g_render_targets[18].flag95)
+				g_render_targets[18].flag95 = 1;
 		}
 	}
 }
@@ -86,22 +86,22 @@ void timed_effect_reset(void)
 // @retail 0x1fd00
 void timed_effect_finish_screen_capture(void)
 {
-	if (g_5093e0)
-		g_5093e0->unknowna0 = 0;
+	if (g_timed_effect_globals)
+		g_timed_effect_globals->unknowna0 = 0;
 }
 
 // Keeps a bitmap tag of the right type, with bitmaps in it, for the timed effect and turns it on.
 // @retail 0x204b0
 void timed_effect_set_bitmap(long tag_index)
 {
-	if (g_5093e0 && tag_index != NONE)
+	if (g_timed_effect_globals && tag_index != NONE)
 	{
-		byte *tag = (byte *)g_4e3b44[tag_index & 0xffff].data;
+		byte *tag = (byte *)g_tag_instances[tag_index & 0xffff].data;
 
 		if (*(short *)tag == 2 && *(long *)(tag + 0x44) > 0)
 		{
-			g_5093e0->unknown1ac = 1;
-			g_5093e0->unknown1b0 = tag_index;
+			g_timed_effect_globals->unknown1ac = 1;
+			g_timed_effect_globals->unknown1b0 = tag_index;
 		}
 	}
 }
@@ -122,23 +122,23 @@ PRIVATE inline void timed_effect_interpolate_clamped(real a, real b, real t, rea
 
 PRIVATE inline void timed_effect_point_fallback(point3f *point)
 {
-    if (memcmp(point, g_468718, sizeof(point3f)) == 0)
-        *point = *g_468720;
+    if (memcmp(point, g_color_rgb_black, sizeof(point3f)) == 0)
+        *point = *g_color_rgb_green;
 }
 
 // Works out every timed effect for the current time and returns the state, or the argument if none is on.
 // @retail 0x1fd20
 s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *result)
 {
-    s_timed_effect_globals *globals = g_5093e0;
+    s_timed_effect_globals *globals = g_timed_effect_globals;
 
     if (globals && globals->unknownac)
     {
         real fraction0 = globals->unknownbc != globals->unknownb8
-            ? (real)PIN((g_4858a0 - globals->unknownb8) / (globals->unknownbc - globals->unknownb8), 0.0, 1.0)
+            ? (real)PIN((g_frame_parameters.time - globals->unknownb8) / (globals->unknownbc - globals->unknownb8), 0.0, 1.0)
             : 1.0f;
         real fraction1 = globals->unknownd4 != globals->unknownd0
-            ? (real)PIN((g_4858a0 - globals->unknownd0) / (globals->unknownd4 - globals->unknownd0), 0.0, 1.0)
+            ? (real)PIN((g_frame_parameters.time - globals->unknownd0) / (globals->unknownd4 - globals->unknownd0), 0.0, 1.0)
             : 1.0f;
 
         real &output_04 = globals->unknown04;
@@ -151,7 +151,7 @@ s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *result)
         timed_effect_point_fallback(&globals->unknown18);
 
         bool faded = globals->unknown04 <= 0.0001f;
-        if (g_4ba04c > 1 || faded)
+        if (g_render_player_view_count > 1 || faded)
         {
             globals->unknown04 = 0.0f;
             globals->unknown02 = 0;
@@ -170,9 +170,9 @@ s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *result)
             real fraction2 = 1.0f;
             real fraction3 = 1.0f;
             if (globals->unknowne8 != globals->unknowne4)
-                fraction2 = (real)PIN((g_4858a0 - globals->unknowne4) / (globals->unknowne8 - globals->unknowne4), 0.0, 1.0);
+                fraction2 = (real)PIN((g_frame_parameters.time - globals->unknowne4) / (globals->unknowne8 - globals->unknowne4), 0.0, 1.0);
             if (globals->unknownf8 != globals->unknownf4)
-                fraction3 = (real)PIN((g_4858a0 - globals->unknownf4) / (globals->unknownf8 - globals->unknownf4), 0.0, 1.0);
+                fraction3 = (real)PIN((g_frame_parameters.time - globals->unknownf4) / (globals->unknownf8 - globals->unknownf4), 0.0, 1.0);
 
             real v1 = (1.0f - fraction2) * globals->unknowndc + globals->unknowne0 * fraction2;
             real v2 = (1.0f - fraction3) * globals->unknownec + globals->unknownf0 * fraction3;
@@ -189,7 +189,7 @@ s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *result)
             finished = true;
         }
 
-        if ((globals->unknowne0 == 0.0f && globals->unknownf0 == 0.0f && globals->unknowne8 <= g_4858a0 && globals->unknownf8 <= g_4858a0) || finished)
+        if ((globals->unknowne0 == 0.0f && globals->unknownf0 == 0.0f && globals->unknowne8 <= g_frame_parameters.time && globals->unknownf8 <= g_frame_parameters.time) || finished)
         {
             globals->unknown3c = 0;
             globals->unknown40 = 0.0f;
@@ -208,7 +208,7 @@ s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *result)
 
         real fraction4 = 0.0f;
         if (globals->unknown128 != globals->unknown124)
-            fraction4 = (real)PIN((g_4858a0 - globals->unknown124) / (globals->unknown128 - globals->unknown124), 0.0, 1.0);
+            fraction4 = (real)PIN((g_frame_parameters.time - globals->unknown124) / (globals->unknown128 - globals->unknown124), 0.0, 1.0);
         real &output_4c = globals->unknown4c;
         timed_effect_interpolate(globals->unknownfc, globals->unknown100, fraction4, &output_4c);
         real &output_50_0 = globals->unknown50[0];
@@ -245,7 +245,7 @@ s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *result)
         real fraction5 = 0.0f;
         if (globals->unknown17c != globals->unknown178)
         {
-            real elapsed = (real)PIN((g_4858a0 - globals->unknown178) / (globals->unknown17c - globals->unknown178), 0.0, 1.0);
+            real elapsed = (real)PIN((g_frame_parameters.time - globals->unknown178) / (globals->unknown17c - globals->unknown178), 0.0, 1.0);
             fraction5 = PIN(1.0f - elapsed, 0.0f, 1.0f);
             if (fraction5 > 0.0f && globals->unknown170)
             {

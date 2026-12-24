@@ -83,7 +83,7 @@ void actor_call_out_attacker(long actor_index)
 			{
 				s_prop_tracking_view *view = prop_view_get_from_node(node);
 				if (view->unknown14 != NONE && *(short *)view < 9 &&
-					(real)(g_510c54->game_time - view->unknown14) > g_510c54->rate * 8.0f &&
+					(real)(g_game_time_globals->game_time - view->unknown14) > g_game_time_globals->rate * 8.0f &&
 					vocalization_get_player_weight(object_index) > 0.0f)
 				{
 					ai_dialogue_request_actor_line(0xb7, *actor_reference, NULL, node->object_index, NONE);
@@ -117,7 +117,7 @@ real __stdcall actor_score_target(long actor_index, long prop_index)
 		if (tracking) view = &tracking->view;
 	}
 	if (*(bool *)((byte *)prop + 0x26) || !prop->unknown23 || node->state <= 0 ||
-		(state->unknown5e && *(short *)((byte *)state + 0x5c) * g_510c54->rate >= 5.0f) ||
+		(state->unknown5e && *(short *)((byte *)state + 0x5c) * g_game_time_globals->rate >= 5.0f) ||
 		object_get(node->object_index)->type == 15 || (node->type != 1 && node->type != 6))
 		return 0.0f;
 	short state_score = 0;
@@ -254,7 +254,7 @@ short actor_rate_audibility(long actor_index, s_perception_origin_view const *or
 		{
 			long cluster_a = origin->location.cluster_index;
 			long cluster_b = location->cluster_index;
-			s_structure_bsp_view *bsp = (s_structure_bsp_view *)g_4e0348;
+			s_structure_bsp_view *bsp = (s_structure_bsp_view *)g_loaded_level_section;
 			if (!sound_cluster_pair_is_blocked(bsp, cluster_b, cluster_a))
 			{
 				real distance = sound_cluster_pair_distance(bsp, cluster_b, cluster_a) * 1.3333333730697632f;
@@ -445,11 +445,11 @@ short actor_rate_visual_detection(point3f const *origin, long actor_index, point
 								long occupant = unit_seat_find_seated_child(seat->object_index, seat->seat_index);
 								if (occupant != NONE)
 								{
-									s_slot_object_view *object = (s_slot_object_view *)((s_object_header_view *)g_4e0300->data)[occupant & 0xffff].object;
+									s_slot_object_view *object = (s_slot_object_view *)((s_object_header_view *)g_object_headers->data)[occupant & 0xffff].object;
 									if (object->player_index != NONE)
 									{
 										vector3f side, up;
-										cross3f(g_4687b0, &object->unknown18c, &side);
+										cross3f(g_real_math_up3d, &object->unknown18c, &side);
 										vector3f_normalize_get_length(&side);
 										cross3f(&object->unknown18c, &side, &up);
 										real a, b;
@@ -490,9 +490,9 @@ short actor_rate_visual_detection(point3f const *origin, long actor_index, point
 	return result;
 }
 
-short const g_44ae3c[13] = { 1, 1, 2, 3, 4, 6, 7, 8, 8, 9, 9, 9, 9 };
-short g_470fa4[4] = { 0, 0, 2, 3 };
-short g_470fe0[3] = { 1, 2, 3 };
+short const g_actor_threat_alert_table[13] = { 1, 1, 2, 3, 4, 6, 7, 8, 8, 9, 9, 9, 9 };
+short g_actor_clump_minimum_alertness_table[4] = { 0, 0, 2, 3 };
+short g_actor_variant_minimum_alertness_table[3] = { 1, 2, 3 };
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
@@ -509,7 +509,7 @@ void actor_update_alert_state(long actor_index)
 	long task_index = actor->unknown858;
 	if (task_index != NONE)
 	{
-		byte *task = g_502408->data + (task_index & 0xffff) * 0xd4;
+		byte *task = g_command_scripts->data + (task_index & 0xffff) * 0xd4;
 		if (*(short *)(task + 0x84) > 0)
 		{
 			desired = *(short *)(task + 0x84) - 1;
@@ -517,14 +517,14 @@ void actor_update_alert_state(long actor_index)
 			goto update;
 		}
 	}
-	desired = g_44ae3c[actor->unknown328];
+	desired = g_actor_threat_alert_table[actor->unknown328];
 	{
 		short clump_minimum = 1;
 		short recent_minimum = 0;
 		if (actor->unknown07c != NONE)
 		{
-			s_clump *group = (s_clump *)(g_502420->data + (actor->unknown07c & 0xffff) * 0x50);
-			clump_minimum = g_470fa4[group->state];
+			s_clump *group = (s_clump *)(g_clumps->data + (actor->unknown07c & 0xffff) * 0x50);
+			clump_minimum = g_actor_clump_minimum_alertness_table[group->state];
 		}
 		if (actor->unknown26c == NONE && desired == 1 && actor->unknown086 == 0)
 			desired = 0;
@@ -543,9 +543,9 @@ void actor_update_alert_state(long actor_index)
 			byte *definition = NULL;
 			if (actor->unknown030 != NONE)
 			{
-				byte *squad = g_51e9d8->data + (actor->unknown030 & 0xffff) * 0x98;
+				byte *squad = g_squads->data + (actor->unknown030 & 0xffff) * 0x98;
 				definition = *(short *)(squad + 0x2a) != NONE ?
-					*(byte **)((byte *)g_4e0350 + 0x244) + *(short *)(squad + 0x2a) * 0x7c : NULL;
+					*(byte **)((byte *)g_scenario + 0x244) + *(short *)(squad + 0x2a) * 0x7c : NULL;
 			}
 			if (definition && desired < *(short *)(definition + 0x28) - 1)
 				desired = *(short *)(definition + 0x28) - 1;
@@ -554,7 +554,7 @@ void actor_update_alert_state(long actor_index)
 				byte *variant = (byte *)actor_get_character_variant(*actor_reference);
 				if (variant)
 				{
-					short level = g_470fe0[*(short *)(variant + 0x20)];
+					short level = g_actor_variant_minimum_alertness_table[*(short *)(variant + 0x20)];
 					if (actor->unknown086 >= level && desired < level)
 						desired = level;
 				}
@@ -567,12 +567,12 @@ void actor_update_alert_state(long actor_index)
 			switch (actor->unknown086)
 			{
 			case 3:
-				if (timer * g_510c54->rate >= 0.0f)
+				if (timer * g_game_time_globals->rate >= 0.0f)
 					desired = 2;
 				else
 					break;
 			case 2:
-				if (timer * g_510c54->rate >= 15.0f)
+				if (timer * g_game_time_globals->rate >= 15.0f)
 					desired = 1;
 				break;
 			}
@@ -615,7 +615,7 @@ PRIVATE __forceinline s_prop_tracking_view *actor_tracked_prop_view(long prop_in
 	s_prop_tracking_view *result = NULL;
 	if (node->view_index != NONE)
 	{
-		byte *base = g_502414->data + (node->view_index & 0xffff) * sizeof(s_prop_tracking);
+		byte *base = g_prop_trackings->data + (node->view_index & 0xffff) * sizeof(s_prop_tracking);
 		if (base)
 			result = (s_prop_tracking_view *)(base + 0x70);
 	}
@@ -630,7 +630,7 @@ void prop_mark_unreachable(long prop_index, long actor_index, bool active)
 	if (view)
 	{
 		if (active)
-			view->unknown50 = g_510c54->game_time;
+			view->unknown50 = g_game_time_globals->game_time;
 		else
 			view->unknown50 = NONE;
 		*(real *)((byte *)view + 0x3c) = actor_score_target(actor_index, prop_index);
@@ -709,7 +709,7 @@ short prop_update_threat_level(s_prop_datum *node)
 			result = 2;
 		else if (view->unknown88)
 			result = 3;
-		else if ((g_510c54->game_time - view->unknown10) * g_510c54->rate < 1.0f && *(short *)view >= 5)
+		else if ((g_game_time_globals->game_time - view->unknown10) * g_game_time_globals->rate < 1.0f && *(short *)view >= 5)
 			result = 5;
 		else
 			result = 4;
@@ -810,8 +810,8 @@ real unit_get_combat_strength(long object_index)
 	{
 		s_slot_object_view *object = object_get(object_index);
 		byte *settings = NULL;
-		if (((s_prop_threshold_table *)g_4e034c)->count > 0)
-			settings = (byte *)((s_prop_threshold_table *)g_4e034c)->entries;
+		if (((s_prop_threshold_table *)g_globals_tag)->count > 0)
+			settings = (byte *)((s_prop_threshold_table *)g_globals_tag)->entries;
 		if (!((bool)((s_object_activity_flags *)object)->blocked) && ((1 << object->type) & 3))
 		{
 			s_actor_view *actor = NULL;
@@ -836,15 +836,15 @@ real unit_get_combat_strength(long object_index)
 				s_slot_object_view *parent = object_get(object->parent_index);
 				if (parent->type == 1 && object->unknown1fc != NONE)
 				{
-					byte *tag = g_4e3b44[parent->tag_index & 0xffff].bytes;
+					byte *tag = g_tag_instances[parent->tag_index & 0xffff].bytes;
 					byte *seats = *(byte **)(tag + 0x1cc);
 					result = *(real *)(seats + object->unknown1fc * 0xb0 + 0x38) + result;
 				}
 			}
 			if (first != NONE)
-				result = *(real *)(g_4e3b44[object_get(first)->tag_index & 0xffff].bytes + 0x238) + result;
+				result = *(real *)(g_tag_instances[object_get(first)->tag_index & 0xffff].bytes + 0x238) + result;
 			if (second != NONE)
-				result = *(real *)(g_4e3b44[object_get(second)->tag_index & 0xffff].bytes + 0x238) + result;
+				result = *(real *)(g_tag_instances[object_get(second)->tag_index & 0xffff].bytes + 0x238) + result;
 			if (actor && actor->unknown225 && settings)
 				result = *(real *)(settings + 0x164) + result;
 		}
@@ -879,7 +879,7 @@ short ai_rate_firing_line_proximity(point3f const *point, vector3f const *direct
 	if (distance)
 		*distance = 0.0f;
 	if (offset)
-		*offset = *g_4687a4;
+		*offset = *g_real_math_zero_vector3d;
 	point2f planar = *(point2f const *)direction;
 	real magnitude = (real)sqrt(planar.x * planar.x + planar.y * planar.y);
 	if (fabs(magnitude) < 0.0001f)
@@ -964,8 +964,8 @@ bool prop_get_firing_direction(long actor_index, long prop_index, vector3f *dire
 					result = true;
 				else
 				{
-					long now = g_510c54->game_time;
-					long rounded = real_to_long((real)g_510c54->field_2_3 * 2.5f);
+					long now = g_game_time_globals->game_time;
+					long rounded = real_to_long((real)g_game_time_globals->field_2_3 * 2.5f);
 					long elapsed = now - player->unknown0c;
 					result = false;
 					if (elapsed < rounded) result = true;
@@ -1008,8 +1008,8 @@ bool actor_has_high_base_strength(long actor_index)
 {
 	byte *definition = (byte *)character_general_settings_get(actor_get(actor_index)->unknown054);
 	bool result = false;
-	if (definition && ((s_prop_threshold_table *)g_4e034c)->count > 0)
-		result = *(real *)(definition + 8) >= ((s_prop_threshold_table *)g_4e034c)->entries->actor_threshold;
+	if (definition && ((s_prop_threshold_table *)g_globals_tag)->count > 0)
+		result = *(real *)(definition + 8) >= ((s_prop_threshold_table *)g_globals_tag)->entries->actor_threshold;
 	return result;
 }
 
@@ -1034,10 +1034,10 @@ bool unit_weapon_is_high_threat(long object_index)
 	if (selected != NONE)
 		held_index = object->objects[selected];
 	bool result = false;
-	if (held_index != NONE && ((s_prop_threshold_table *)g_4e034c)->count > 0)
+	if (held_index != NONE && ((s_prop_threshold_table *)g_globals_tag)->count > 0)
 	{
-		s_prop_thresholds *thresholds = ((s_prop_threshold_table *)g_4e034c)->entries;
-		real held_value = *(real *)(g_4e3b44[((s_equipped_object_view *)((s_object_header_view *)((s_record_pool volatile *)g_4e0300)->data)[held_index & 0xffff].object)->tag_index & 0xffff].bytes + 0x238);
+		s_prop_thresholds *thresholds = ((s_prop_threshold_table *)g_globals_tag)->entries;
+		real held_value = *(real *)(g_tag_instances[((s_equipped_object_view *)((s_object_header_view *)((s_record_pool volatile *)g_object_headers)->data)[held_index & 0xffff].object)->tag_index & 0xffff].bytes + 0x238);
 		result = thresholds->object_threshold <= held_value;
 	}
 	return result;
@@ -1076,7 +1076,7 @@ void actor_assess_friendly_fire_risk(long actor_index)
 	byte *data = (byte *)actor;
 	*(real *)(data + 0x3d4) = 0.0f;
 	short level = *(short *)(data + 0x328);
-	s_prop_threshold_table *table = (s_prop_threshold_table *)g_4e034c;
+	s_prop_threshold_table *table = (s_prop_threshold_table *)g_globals_tag;
 	if (table && table->count > 0)
 	{
 		byte *values = (byte *)table->entries;
@@ -1102,9 +1102,9 @@ void actor_assess_friendly_fire_risk(long actor_index)
 	}
 	real decay;
 	if (*(real *)(data + 0x3d4) > *(real *)(data + 0x3d8))
-		decay = expf(-0.6931471824645996f / real_to_long((real)g_510c54->field_2_3 * 0.25f));
+		decay = expf(-0.6931471824645996f / real_to_long((real)g_game_time_globals->field_2_3 * 0.25f));
 	else
-		decay = expf(-0.6931471824645996f / real_to_long((real)g_510c54->field_2_3));
+		decay = expf(-0.6931471824645996f / real_to_long((real)g_game_time_globals->field_2_3));
 	real difference = *(real *)(data + 0x3d4) - *(real *)(data + 0x3d8);
 	real blend = 1.0f - decay;
 	*(real *)(data + 0x3d8) += difference * blend;
@@ -1155,7 +1155,7 @@ void actor_assess_friendly_fire_risk(long actor_index)
 							long player_index = object_get(node->object_index)->player_index;
 							s_ai_player *player;
 							if (player_index != NONE && (player = ai_player_get(player_index)) != NULL)
-								active = game_time_clock_tick_count() - player->unknown0c < real_to_long((real)g_510c54->field_2_3 * 2.5f);
+								active = game_time_clock_tick_count() - player->unknown0c < real_to_long((real)g_game_time_globals->field_2_3 * 2.5f);
 						}
 						if (prop_get(node->prop_index)->unknown25 && active)
 						{
@@ -1192,14 +1192,14 @@ void actor_assess_friendly_fire_risk(long actor_index)
 		{
 			actor_remember_firing_position(actor_index, *(s_reference *)(data + 0x418), true);
 			actor_reset_movement_goal(actor_index);
-			*(short *)(data + 0x3e2) = (short)real_to_long((real)g_510c54->field_2_3);
+			*(short *)(data + 0x3e2) = (short)real_to_long((real)g_game_time_globals->field_2_3);
 		}
 		else if (*(short *)(data + 0x3e2) > 0)
 			--*(short *)(data + 0x3e2);
 		else
 			*(bool *)(data + 0x3dd) = false;
 		if (nearby_player || moving_toward)
-			*(short *)(data + 0x3e0) = (short)real_to_long((real)g_510c54->field_2_3 * 1.5f);
+			*(short *)(data + 0x3e0) = (short)real_to_long((real)g_game_time_globals->field_2_3 * 1.5f);
 		else if (*(short *)(data + 0x3e0) > 0)
 			--*(short *)(data + 0x3e0);
 		else
@@ -1241,7 +1241,7 @@ bool prop_has_powerful_weapon(long node_index)
 {
 	s_prop_node_view volatile *node = prop_node_get(node_index);
 	long object_index = node->object_index;
-	long type = ((s_object_header_view *)g_4e0300->data)[object_index & 0xffff].type;
+	long type = ((s_object_header_view *)g_object_headers->data)[object_index & 0xffff].type;
 	bool result = false;
 	if ((1 << type) & 3)
 		result = unit_weapon_is_high_threat(object_index);
@@ -1320,7 +1320,7 @@ void prop_ref_tick_timers(s_prop_datum *node)
 		if (*age != NONE)
 		{
 			++*age;
-			if ((real)*age * g_510c54->rate >= 1.5f)
+			if ((real)*age * g_game_time_globals->rate >= 1.5f)
 			{
 				view->unknown2a = false;
 				*age = NONE;
@@ -1371,7 +1371,7 @@ struct s_prop_object_link
 // @retail 0x2651e0
 bool object_has_pending_region_damage(long object_index, short *output_index)
 {
-	s_prop_object_links_view *object = (s_prop_object_links_view *)((s_object_header_view *)g_4e0300->data)[object_index & 0xffff].object;
+	s_prop_object_links_view *object = (s_prop_object_links_view *)((s_object_header_view *)g_object_headers->data)[object_index & 0xffff].object;
 	bool result = false;
 	short index = NONE;
 	if (TEST_FIELD_BIT(object->has_links))
@@ -1432,7 +1432,7 @@ long prop_classify_facing(vector3f const *direction, vector3f const *facing, rea
 
 void *actor_get_character_situation_entry(long actor_index);
 
-short const g_44ae58[4][4] =
+short const g_actor_prop_notice_rate_table[4][4] =
 {
 	{0, 0, 1, 3},
 	{0, 1, 2, 3},
@@ -1478,18 +1478,18 @@ real actor_get_prop_notice_increment(long actor_index, long node_index, short ty
 		case 5:
 		case 6:
 		case 7:
-			switch (g_44ae58[(short)actor_get_detection_tier(actor_index)][type])
+			switch (g_actor_prop_notice_rate_table[(short)actor_get_detection_tier(actor_index)][type])
 			{
 			case 0:
 				break;
 			case 1:
-				result = definition->durations[0] > 0.0f ? g_510c54->rate / definition->durations[0] : 1.0f;
+				result = definition->durations[0] > 0.0f ? g_game_time_globals->rate / definition->durations[0] : 1.0f;
 				break;
 			case 2:
-				result = definition->durations[1] > 0.0f ? g_510c54->rate / definition->durations[1] : 1.0f;
+				result = definition->durations[1] > 0.0f ? g_game_time_globals->rate / definition->durations[1] : 1.0f;
 				break;
 			case 3:
-				result = definition->durations[2] > 0.0f ? g_510c54->rate / definition->durations[2] : 1.0f;
+				result = definition->durations[2] > 0.0f ? g_game_time_globals->rate / definition->durations[2] : 1.0f;
 				break;
 			case 4:
 				result = 1.0f;
@@ -1516,19 +1516,19 @@ static inline void count_prop(char *count, bool test)
 
 static inline long wait_in_ticks(long seconds)
 {
-	return g_510c54->field_2_3 * seconds;
+	return g_game_time_globals->field_2_3 * seconds;
 }
 
 static __forceinline void announce_player_unit(short type, long actor_index, short slot)
 {
-	long player_index = g_4f55cc[slot].player_index;
+	long player_index = g_ai_player_records[slot].player_index;
 	s_player_datum *player = (s_player_datum *)event_player_get(player_index);
 	ai_dialogue_request_actor_line(type, actor_index, NULL, player->unit_index, NONE);
 }
 
 static inline long rounded_wait_in_ticks(real seconds)
 {
-	return real_to_long((real)g_510c54->field_2_3 * seconds);
+	return real_to_long((real)g_game_time_globals->field_2_3 * seconds);
 }
 
 static inline bool any_slot_chosen(s_actor_view const *actor)
@@ -1637,7 +1637,7 @@ void actor_assess_combat_situation(long actor_index)
 	if (*(bool *)(data + 0x30c) && *(short *)(data + 0x310) >= 0 &&
 		*(short *)(data + 0x310) < 2 && actor->unknown086 < 8)
 	{
-		s_ai_player *player = &g_4f55cc[*(short *)(data + 0x310)];
+		s_ai_player *player = &g_ai_player_records[*(short *)(data + 0x310)];
 		if (player->unknown0c <= 0 || game_time_clock_tick_count() - player->unknown0c > wait_in_ticks(3))
 		{
 			short first = wait_in_ticks(3);
@@ -1667,7 +1667,7 @@ void actor_assess_combat_situation(long actor_index)
 		return;
 	}
 	s_slot_object_view *vehicle = object_get(actor->unknown26c);
-	byte const *vehicle_tag = g_4e3b44[vehicle->tag_index & 0xffff].bytes;
+	byte const *vehicle_tag = g_tag_instances[vehicle->tag_index & 0xffff].bytes;
 	if (*(short const *)(vehicle_tag + 0x1f0) != 0 &&
 		*(short const *)(vehicle_tag + 0x1f0) != 1 &&
 		*(short const *)(vehicle_tag + 0x1f0) != 4)
@@ -1676,7 +1676,7 @@ void actor_assess_combat_situation(long actor_index)
 		return;
 	}
 	s_data_datum_iterator players;
-	players.data = g_4e8c24;
+	players.data = g_player_records;
 	players.index = NONE;
 	players.datum_index = NONE;
 	while (data_datum_iterator_next(&players))
@@ -1684,7 +1684,7 @@ void actor_assess_combat_situation(long actor_index)
 		s_ai_player *player = NULL;
 		long player_table_index = ai_player_index_get(players.datum_index);
 		if (player_table_index != NONE)
-			player = &g_4f55cc[player_table_index];
+			player = &g_ai_player_records[player_table_index];
 		short player_slot = ai_player_index_get(players.datum_index);
 		real score = 0.0f;
 		long threshold = rounded_wait_in_ticks(2.0f);
@@ -1788,7 +1788,7 @@ bool __stdcall actor_get_perception_origin(long actor_index, s_actor_perception_
 // @retail 0x264210
 void actor_force_prop_update(long actor_index, long prop_ref_index)
 {
-    s_prop_datum *reference = (s_prop_datum *)(g_502418->data + (prop_ref_index & 0xffff) * 0x3c);
+    s_prop_datum *reference = (s_prop_datum *)(g_prop_references->data + (prop_ref_index & 0xffff) * 0x3c);
     s_actor_perception_origin context;
     if (actor_get_perception_origin(actor_index, &context, &prop_state_get_from_ref(reference)->position))
         prop_ref_update_tracking(actor_index, prop_ref_index, &context, 0, true);

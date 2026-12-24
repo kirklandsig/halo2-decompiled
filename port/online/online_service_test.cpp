@@ -17,7 +17,7 @@
    The start-up and the frame are the system link test's
    (system_link_test.cpp): physical memory (physical_memory_reserve_game_range), the async
    worker (async_queue_start), the game state (game_state_allocate_storage), then the
-   subsystem table g_440dd8's first 24 entries (the transport, the
+   subsystem table g_game_subsystem_callback_table's first 24 entries (the transport, the
    network, ..., the simulation world); a frame is the network part of
    main_loop_run_frame 0x12b450, whose network update (network_update_services 0x8df50)
    runs the online tasks' update (online_tasks_update 0x6b4a0) every frame.
@@ -54,8 +54,8 @@ void network_update_services(void);
 void simulation_update(void);
 void network_session_manager_update(void);
 void network_send_frame_updates(void);
-extern c_packet_link *g_510560;
-extern bool g_4d8ba0;
+extern c_packet_link *g_network_packet_transport;
+extern bool g_network_subsystems_running;
 
 long online_logon_add_user(long controller, XONLINE_USER *user);
 long __stdcall online_logon_remove_user(long controller);
@@ -147,10 +147,10 @@ static void check_record(const char *step, const expected_call *expected, int ex
 
 /* ---- the game's state ---- */
 
-/* the online tasks in use (the task pool g_4cf78c, online_tasks.cpp) */
+/* the online tasks in use (the task pool g_online_tasks, online_tasks.cpp) */
 static long tasks_in_use(void)
 {
-	return g_4cf78c ? g_4cf78c->actual_count : -1;
+	return g_online_tasks ? g_online_tasks->actual_count : -1;
 }
 
 /* nobody is signed in and no task is left: the state every step must
@@ -160,10 +160,10 @@ static void check_offline(const char *step)
 	char what[256];
 	long status = -1;
 	bool valid = online_get_logon_status(&status);
-	sprintf(what, "%s: no sign-in task (g_467214 NONE; online_get_logon_status 0x6c7c0 "
+	sprintf(what, "%s: no sign-in task (g_online_logon_task_index NONE; online_get_logon_status 0x6c7c0 "
 		"false with status 10), signed out (online_is_logged_on 0x6c7e0)", step);
-	check(g_467214 == NONE && !valid && status == 10 && !online_is_logged_on(), what);
-	sprintf(what, "%s: no online task in use (the task pool g_4cf78c)", step);
+	check(g_online_logon_task_index == NONE && !valid && status == 10 && !online_is_logged_on(), what);
+	sprintf(what, "%s: no online task in use (the task pool g_online_tasks)", step);
 	check(tasks_in_use() == 0, what);
 	sprintf(what, "%s: the transport is still up", step);
 	check(g_transport_globals.initialized && g_transport_globals.started, what);
@@ -179,18 +179,18 @@ static void start_up(void)
 	async_queue_start();
 	game_state_allocate_storage();
 	for (int i = 0; i < 24; i++)
-		g_440dd8[i].field_0();
+		g_game_subsystem_callback_table[i].field_0();
 }
 
 static void frame(void)
 {
-	if (g_4d8ba0)
+	if (g_network_subsystems_running)
 	{
-		g_510548 = true;
-		g_51054c = GetTickCount();
-		network_link_receive(g_510560);
-		g_510548 = false;
-		g_51054c = GetTickCount();
+		g_network_time_is_fixed = true;
+		g_network_time_fixed_value = GetTickCount();
+		network_link_receive(g_network_packet_transport);
+		g_network_time_is_fixed = false;
+		g_network_time_fixed_value = GetTickCount();
 	}
 	network_update_services();
 	simulation_update();
@@ -216,7 +216,7 @@ static void sign_in(void)
 	   its user record (a local account: no id yet), and on NONE runs
 	   sign_in_failed 0x24ba33. sign_in_live itself is not called here: it
 	   stops and restarts the voice engine, which reads the game state
-	   (g_4e6948) that this start-up leaves out. */
+	   (g_current_game_options) that this start-up leaves out. */
 	XONLINE_USER user;
 	memset(&user, 0, sizeof(user));
 	strcpy(user.szGamertag, "Player");
@@ -357,8 +357,8 @@ extern "C" int __cdecl online_service_test_main(int argc, char **argv)
 	start_up();
 	check(g_transport_globals.initialized && g_transport_globals.started,
 		"start-up: the transport starts (transport_start_network_libraries 0x8d840: XOnlineStartup succeeds natively)");
-	check(g_4d8ba0 && g_510560 != NULL, "start-up: the network starts (network_create_subsystems 0x8d9f0), with its link");
-	check(g_4cf78c != NULL && g_4cf78c->maximum_count > 0, "start-up: the online task pool exists (online_tasks_initialize)");
+	check(g_network_subsystems_running && g_network_packet_transport != NULL, "start-up: the network starts (network_create_subsystems 0x8d9f0), with its link");
+	check(g_online_tasks != NULL && g_online_tasks->maximum_count > 0, "start-up: the online task pool exists (online_tasks_initialize)");
 	NO_CALLS("start-up");
 	check_offline("start-up");
 

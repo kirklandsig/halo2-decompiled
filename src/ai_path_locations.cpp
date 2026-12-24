@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* AI_PATH_LOCATIONS.CPP: the locations of objects and actors (lane I's outside
+/* AI_PATH_LOCATIONS.CPP: the locations of objects and actors (outside
    functions; 0x26c180 has about 30 callers among the slot handlers) */
 
 #include "base_definitions.h"
@@ -23,7 +23,7 @@ struct s_location_object_header
 	s_location_object *object;
 };
 
-/* the structure bsp (g_4e0348) and its pathfinding data at +0xc4 */
+/* the structure bsp (g_loaded_level_section) and its pathfinding data at +0xc4 */
 struct s_location_structure_view
 {
 	byte unknown00[0xc4];
@@ -31,7 +31,7 @@ struct s_location_structure_view
 	void *pathfinding;
 };
 
-#define LOCATION_OBJECT(index) (((s_location_object_header *)g_4e0300->data)[(index) & 0xffff].object)
+#define LOCATION_OBJECT(index) (((s_location_object_header *)g_object_headers->data)[(index) & 0xffff].object)
 
 void biped_get_ground_location(long object_index, long *unknown, long *location_index, point3f *point, long *a, long *b);
 void vehicle_get_ground_location(long object_index, long *unknown, long *location_index, point3f *point, long *a, long *b);
@@ -103,7 +103,7 @@ void path_find_root_ground_point(long object_index, long *location_index, s_loca
 	default:
 		{
 			point3f query_point;
-			s_location_structure_view *structure = (s_location_structure_view *)g_4e0348;
+			s_location_structure_view *structure = (s_location_structure_view *)g_loaded_level_section;
 
 			if (structure->pathfinding_count > 0 && structure->pathfinding)
 			{
@@ -111,7 +111,7 @@ void path_find_root_ground_point(long object_index, long *location_index, s_loca
 
 				query_point = object->center;
 				contact.collision.unknown24 = NONE;
-				result = path_probe_ground_along_axis(g_4687b0, &query_point, (long *)location, &contact.collision);
+				result = path_probe_ground_along_axis(g_real_math_up3d, &query_point, (long *)location, &contact.collision);
 			}
 		}
 		break;
@@ -190,7 +190,7 @@ bool actor_can_update_path_location(long actor_index)
 	if (!actor->unknown229 && actor->unknown26c == NONE)
 	{
 		long object_index = actor->unit_index;
-		if (object_index != NONE && ((s_object_header_view *)g_4e0300->data)[object_index & 0xffff].type == 0)
+		if (object_index != NONE && ((s_object_header_view *)g_object_headers->data)[object_index & 0xffff].type == 0)
 			return biped_can_update_ground_location(object_index);
 	}
 	return true;
@@ -234,7 +234,7 @@ void path_get_target_location(long object_index, s_location_target_view *target)
 // @retail 0x26c2d0
 void __stdcall prop_update_path_location(long prop_index)
 {
- s_prop_node_view *node = (s_prop_node_view *)(g_502418->data + (prop_index & 0xffff) * 0x3c);
+ s_prop_node_view *node = (s_prop_node_view *)(g_prop_references->data + (prop_index & 0xffff) * 0x3c);
  struct s_prop_location_cache_view
  {
   long unknown00;
@@ -257,7 +257,7 @@ void __stdcall prop_update_path_location(long prop_index)
  }
  else if (!state->valid)
  {
-  s_location_structure_view *structure = (s_location_structure_view *)g_4e0348;
+  s_location_structure_view *structure = (s_location_structure_view *)g_loaded_level_section;
   struct
   {
    void *pathfinding;
@@ -267,7 +267,7 @@ void __stdcall prop_update_path_location(long prop_index)
   if (structure->pathfinding_count > 0)
    request.pathfinding = structure->pathfinding;
   request.collision.unknown24 = NONE;
-  state->location_index = path_probe_ground_along_axis(g_4687b0, &state->position, (long *)&state->location, &request.collision);
+  state->location_index = path_probe_ground_along_axis(g_real_math_up3d, &state->position, (long *)&state->location, &request.collision);
   state->valid = true;
  }
 }

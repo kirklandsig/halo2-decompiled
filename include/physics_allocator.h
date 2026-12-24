@@ -1,11 +1,11 @@
-/* PHYSICS_ALLOCATOR.H: the allocator Havok code reaches through g_480118, seen
+/* PHYSICS_ALLOCATOR.H: the allocator Havok code reaches through g_havok_memory_allocator, seen
    from Havok's side (its slots as Havok's own code calls them) */
 
 #ifndef PHYSICS_ALLOCATOR_H
 #define PHYSICS_ALLOCATOR_H
 
 class c_allocator;
-extern c_allocator *g_480118;
+extern c_allocator *g_havok_memory_allocator;
 
 /* slot 0 and slot 4 hand out a block of `size` bytes for a usage tag; slot 5
    gives a block of `size` bytes back */
@@ -22,7 +22,7 @@ public:
 
 inline c_havok_allocator *havok_allocator()
 {
-	return (c_havok_allocator *)g_480118;
+	return (c_havok_allocator *)g_havok_memory_allocator;
 }
 
 #endif

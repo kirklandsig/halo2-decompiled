@@ -9,9 +9,9 @@ struct s_simulation_map_end_view
     byte field_0[0x2f];
     bool field_2f;
 };
-extern byte g_4cf77a;
-extern bool g_4ed39c;
-extern long g_4ed294;
+extern byte g_simulation_restarting;
+extern bool g_main_map_restart_in_progress;
+extern long g_main_map_state;
 void __stdcall simulation_world_dispose_views(c_simulation_world_state *arg_0);
 bool __stdcall structure_change(short arg_0, bool arg_1);
 void game_map_end(void);
@@ -23,18 +23,18 @@ void texture_cache_dispose_from_old_map(void);
 // @retail 0x18eb80
 void main_unload_current_map(void)
 {
-    if (g_4e6948 && g_4e6948->flag1120)
+    if (g_current_game_options && g_current_game_options->flag1120)
     {
-        if (g_4cf770 && ((s_simulation_map_end_view *)g_4cf77c)->field_2f && !g_4cf77a && !g_4ed39c)
+        if (g_simulation_initialized && ((s_simulation_map_end_view *)g_simulation_shared_game)->field_2f && !g_simulation_restarting && !g_main_map_restart_in_progress)
         {
-            s_simulation_map_end_view *local_0 = (s_simulation_map_end_view *)g_4cf77c;
-            simulation_world_dispose_views((c_simulation_world_state *)g_4cf77c);
+            s_simulation_map_end_view *local_0 = (s_simulation_map_end_view *)g_simulation_shared_game;
+            simulation_world_dispose_views((c_simulation_world_state *)g_simulation_shared_game);
             local_0->field_2f = false;
         }
         structure_change(NONE, true);
         game_map_end();
     }
-    switch (g_4ed294)
+    switch (g_main_map_state)
     {
     case 0:
         return;
@@ -48,12 +48,12 @@ void main_unload_current_map(void)
         break;
     case 5:
         texture_cache_dispose_from_old_map();
-        g_4e6420--;
-        g_4ed294 = 0;
+        g_nested_heap_depth--;
+        g_main_map_state = 0;
         return;
     default:
         __assume(0);
     }
-    g_4e6420--;
-    g_4ed294 = 0;
+    g_nested_heap_depth--;
+    g_main_map_state = 0;
 }

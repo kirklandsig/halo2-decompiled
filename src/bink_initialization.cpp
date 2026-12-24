@@ -13,7 +13,7 @@ int __stdcall BinkSetMemory(void *(__stdcall *allocate)(unsigned long), void (__
 // @retail 0x155ea0
 void bink_playback_register_memory_callbacks(void)
 {
-	memset(&g_4e9188, 0, sizeof(g_4e9188));
+	memset(&g_movie_player_state, 0, sizeof(g_movie_player_state));
 	BinkSetMemory(bink_memory_allocate, bink_memory_free);
-	g_4e9188.initialized = true;
+	g_movie_player_state.initialized = true;
 }

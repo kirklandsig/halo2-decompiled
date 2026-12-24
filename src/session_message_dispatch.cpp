@@ -4,7 +4,7 @@
    passes each incoming session message to. Every session message begins
    with the identifier of the session it is for; the handler looks the
    session up in the session manager and passes the message on to the
-   session code (src/network_session_host_and_peers.cpp, lane D). */
+   session code (src/network_session_host_and_peers.cpp). */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -57,7 +57,7 @@ bool __stdcall network_message_of_band_queue(void *x, long a, long ten, long twe
 /* src/link_connection.cpp */
 void link_connection_close(s_link_connection *connection, long reason);
 
-/* lane D's session handlers, not decompiled yet (src/stubs/lane_j.cpp) */
+/* session handlers, not decompiled yet (src/stubs/lane_j.cpp) */
 void __stdcall network_session_become_host(c_network_game_session *session, bool flag);
 bool __stdcall network_session_handle_host_reestablish(c_network_game_session *session, const s_network_address_and_port *address);
 bool __stdcall network_session_handle_membership_update(c_network_game_session *session, const void *message);
@@ -74,7 +74,7 @@ class c_session_message_dispatcher;
 inline __declspec(noinline) bool link_connection_get_address(s_link_connection *connection, s_network_address_and_port *address);
 void link_connection_establish(s_link_connection *connection, long remote_sequence);
 
-/* lane D's region: a connection's reconnect (src/stubs/lane_j.cpp) */
+/* region: a connection's reconnect (src/stubs/lane_j.cpp) */
 void link_connection_connect(const s_network_address_and_port *address, s_link_connection *connection, bool initiator);
 
 struct s_connection_identifier_pair
@@ -94,7 +94,7 @@ struct s_system_link_globals
 	s_session_id session_id;
 };
 #include "system_link_globals.h"
-s_network_link_globals g_4d8ea8;
+s_network_link_globals g_network_link_globals;
 
 /* a broadcast query about a session: identifier 2, then the session */
 struct s_network_message_session_query
@@ -233,9 +233,9 @@ void __stdcall network_message_handler_handle_session_query(const s_network_mess
 {
 	const s_network_address_and_port *const *address_reference = &address;
 	(void)*address_reference;
-	if (message->identifier == 2 && g_4d8eb4.active)
+	if (message->identifier == 2 && g_network_link_globals.system_link.active)
 	{
-		s_session_id id = g_4d8eb4.session_id;
+		s_session_id id = g_network_link_globals.system_link.session_id;
 		if (memcmp(&message->session_id, &id, sizeof(s_session_id)) == 0)
 			system_link_search_store_reply(message);
 	}
@@ -257,9 +257,9 @@ void __stdcall network_message_handler_answer_search(c_session_message_dispatche
 	if (local_0->identifier == 2)
 	{
 		bool local_7 = false;
-		if (g_4d8eb4.active)
+		if (g_network_link_globals.system_link.active)
 		{
-			s_session_id local_1 = g_4d8eb4.session_id;
+			s_session_id local_1 = g_network_link_globals.system_link.session_id;
 			local_7 = memcmp(&local_0->session_id, &local_1, sizeof(local_1)) == 0;
 		}
 		c_network_game_session *local_2;
@@ -270,7 +270,7 @@ void __stdcall network_message_handler_answer_search(c_session_message_dispatche
 			{
 				if (g_transport_globals.initialized && g_transport_globals.started)
 					transport_title_address_update();
-				if (g_4cf792)
+				if (g_transport_has_own_address)
 				{
 					s_system_link_search_reply local_4;
 					memset(&local_4, 0, sizeof(local_4));
@@ -618,7 +618,7 @@ c_simulation_view *simulation_world_find_view_by_channel(c_simulation_world_stat
 bool simulation_world_queue_block(c_simulation_world_state *world, const s_simulation_block_data *data);
 
 
-#define SIMULATION_WORLD ((c_simulation_world_state *)g_4cf77c)
+#define SIMULATION_WORLD ((c_simulation_world_state *)g_simulation_shared_game)
 
 struct s_view_establishment_state
 {
@@ -665,7 +665,7 @@ struct s_network_message_baseline_update
 static inline c_simulation_view *simulation_get_view_by_channel(long channel_index)
 {
 	c_simulation_view *view = 0;
-	if (g_4cf770 && SIMULATION_WORLD->state)
+	if (g_simulation_initialized && SIMULATION_WORLD->state)
 		view = simulation_world_find_view_by_channel(SIMULATION_WORLD, channel_index);
 	return view;
 }
@@ -686,7 +686,7 @@ void c_session_message_dispatcher::handle_player_acknowledge(const s_view_player
 		view->update_player_mask(message->player_mask, message->valid_mask, message->keys);
 }
 
-/* not matched: our simulation_world_queue_block (0x698e0, lane D) takes the
+/* not matched: our simulation_world_queue_block (0x698e0) takes the
    world in another register than retail's esi */
 // @retail 0x94990
 void c_session_message_dispatcher::handle_synchronous_update(const s_simulation_block_data *message, long channel_index)
@@ -708,7 +708,7 @@ void c_session_message_dispatcher::handle_player_update(const s_network_message_
 		view->handle_player_update(message->failed, message->a, message->b, message->controller_mask, message->states);
 }
 
-/* not matched: retail's join_data_begin (0x85dc0, lane D) takes the update
+/* not matched: retail's join_data_begin (0x85dc0) takes the update
    number on the stack, ours in a register */
 // @retail 0x94a10
 void c_session_message_dispatcher::handle_join_data_begin(const s_network_message_join_data_begin *message, long channel_index)
@@ -748,7 +748,7 @@ struct s_connection_end_notice
 	long identifier;
 };
 
-#define CONNECTION(index) (&((s_link_connection *)g_4d87d4)[index])
+#define CONNECTION(index) (&((s_link_connection *)g_link_connections)[index])
 
 static __forceinline void connect_refusal_close_connection(s_connection_refusal const *arg_0, s_link_connection *arg_1)
 {

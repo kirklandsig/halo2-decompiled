@@ -27,7 +27,7 @@ struct s_object_move_header
 	s_object_move_view *object;
 };
 
-#define OBJECT_MOVE_GET(index) (((s_object_move_header *)g_4e0300->data)[(index) & 0xffff].object)
+#define OBJECT_MOVE_GET(index) (((s_object_move_header *)g_object_headers->data)[(index) & 0xffff].object)
 
 void simulation_entity_mark_changed(long index, dword mask);
 void __stdcall object_remove_from_clusters(long object_index);

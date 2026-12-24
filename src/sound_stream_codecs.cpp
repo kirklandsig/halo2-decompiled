@@ -13,8 +13,8 @@
 #include "sound_mixbins.h"
 
 // retail .rdata 0x44f70c, 0x44f710
-extern s_decibels const g_44f70c = 0.0f;
-extern s_decibels const g_44f710 = -64.0f;
+extern s_decibels const g_sound_effect_send_unity_gain = 0.0f;
+extern s_decibels const g_sound_mixbin_muted_level = -64.0f;
 
 /* the sound globals (movie_player.h), viewed for their DirectSound object */
 struct s_sound_globals_view
@@ -61,8 +61,8 @@ public:
 	virtual bool can_submit(s_sound_stream *stream, bool submitted);
 };
 
-c_wma_codec g_47f0d0;
-c_pcm_codec g_47f0f0;
+c_wma_codec g_sound_stream_wma_codec;
+c_pcm_codec g_sound_stream_pcm_codec;
 
 PRIVATE DWORD CALLBACK wma_codec_read_callback(LPVOID context, DWORD offset, DWORD byte_count, LPVOID *data);
 
@@ -90,7 +90,7 @@ void sound_wma_allocate_packets(s_sound_wma_codec_view *codec_view)
 	c_wma_codec *codec = (c_wma_codec *)codec_view;
 	long buffer;
 
-	PHYSICAL_MEMORY_ALLOCATE(buffer, 2 * WMA_PACKET_SIZE);
+	buffer = (long)physical_memory_malloc_fixed(2 * WMA_PACKET_SIZE, PAGE_READWRITE);
 	codec->m_buffer = (byte *)buffer;
 	long packet = 0;
 	do
@@ -209,7 +209,7 @@ dword c_wma_codec::read(dword offset, dword byte_count, void **data)
 {
 	s_sound_chunk *chunk = m_stream->chunks[m_stream->started_count - 1];
 	byte *chunk_data = sound_cache_chunk_get_data(chunk);
-	*data = offset <= SOUND_CHUNK_SIZE(chunk) ? chunk_data + offset : NULL;
+	*data = offset <= (chunk->size_flags & 0x3fffffff) ? chunk_data + offset : NULL;
 
 	s_sound_cache_entry *entry = SOUND_CACHE_ENTRY(chunk->cache_index);
 	if (entry->reference_count)
@@ -217,7 +217,7 @@ dword c_wma_codec::read(dword offset, dword byte_count, void **data)
 		entry->reference_count--;
 	}
 
-	dword remaining = SOUND_CHUNK_SIZE(chunk) - offset;
+	dword remaining = (chunk->size_flags & 0x3fffffff) - offset;
 	dword count = remaining > byte_count ? byte_count : remaining;
 	return count > 0 ? (remaining > byte_count ? byte_count : remaining) : 0;
 }
@@ -286,7 +286,7 @@ bool sound_stream_create(s_sound_stream *stream, c_sound_stream_codec *codec, DS
 	stream->codec = codec;
 	codec->attach(stream);
 	description->dwFlags |= 0x20000000;
-	IDirectSound *direct_sound = ((s_sound_globals_view *)g_51ebe4)->direct_sound;
+	IDirectSound *direct_sound = ((s_sound_globals_view *)g_sound_driver_globals)->direct_sound;
 	bool success = false;
 	if (SUCCEEDED(IDirectSound_CreateSoundStream(direct_sound, description, &stream->stream, NULL)))
 	{
@@ -427,14 +427,14 @@ bool c_pcm_codec::get_packet(s_sound_stream *stream, XMEDIAPACKET *packet)
 	s_sound_chunk *chunk = stream->chunks[stream->started_count];
 	byte *data = sound_cache_chunk_get_data(chunk);
 
-	long offset = MIN(stream->offset, MAX((long)SOUND_CHUNK_SIZE(chunk) - 0x48, 0));
+	long offset = MIN(stream->offset, MAX((long)(chunk->size_flags & 0x3fffffff) - 0x48, 0));
 
 	packet->pdwCompletedSize = NULL;
 	packet->pdwStatus = NULL;
 	packet->prtTimestamp = NULL;
 	packet->pvBuffer = data + offset;
 	packet->hCompletionEvent = (HANDLE)chunk;
-	packet->dwMaxSize = SOUND_CHUNK_SIZE(chunk) - offset;
+	packet->dwMaxSize = (chunk->size_flags & 0x3fffffff) - offset;
 
 	return true;
 }
@@ -629,7 +629,7 @@ void c_sound_effects::initialize(s_sound_effect_settings *settings, s_sound_effe
 /* the level of the effect sends: none in mode 0 */
 inline s_decibels sound_effects_send_level(c_sound_effects *effects, s_sound_send_parameters *parameters, long mode)
 {
-	return mode == 1 ? (TEST_FIELD_BIT(parameters->flag6) ? g_44f70c : effects->m_settings.level2c) : effects->m_settings.level10;
+	return mode == 1 ? (TEST_FIELD_BIT(parameters->flag6) ? g_sound_effect_send_unity_gain : effects->m_settings.level2c) : effects->m_settings.level10;
 }
 
 // @retail 0x2aefe0
@@ -833,11 +833,11 @@ void c_sound_effects::add_source_mixbins(s_sound_mixbin_source *source, bool rea
 			s_decibels level = attenuation;
 			level.value -= 6.0206f;
 			sound_mixbins_add(mixbins, left, level);
-			sound_mixbins_add(mixbins, left, g_44f710);
+			sound_mixbins_add(mixbins, left, g_sound_mixbin_muted_level);
 			level = attenuation;
 			level.value -= 6.0206f;
 			sound_mixbins_add(mixbins, right, level);
-			sound_mixbins_add(mixbins, right, g_44f710);
+			sound_mixbins_add(mixbins, right, g_sound_mixbin_muted_level);
 		}
 		break;
 	}

@@ -47,8 +47,8 @@ bool game_engine_is_team_game();
 PRIVATE inline bool score_has_teams(void)
 {
 	bool result = false;
-	if (g_55e4d0[g_4e9ae8->engine_index])
-		result = ((byte *)g_4e6948)[0x184] & 1;
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
+		result = ((byte *)g_current_game_options)[0x184] & 1;
 	return result;
 }
 
@@ -56,10 +56,10 @@ PRIVATE inline bool score_has_teams(void)
 // @retail 0x23f990
 long game_engine_compare_team_criterion(long first, long second, char criterion, bool fallback)
 {
-	c_engine_peer *engine = g_55e4d0[g_4e9ae8->engine_index];
+	c_engine_peer *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
 	s_score_table *table = 0;
 	if (engine)
-		table = (s_score_table *)((byte *)g_4e9ae8 + 0x304);
+		table = (s_score_table *)((byte *)g_multiplayer_match_state + 0x304);
 	long result = 0;
 	if (first != NONE && second != NONE && score_has_teams() && first != second)
 	{
@@ -137,7 +137,7 @@ PRIVATE inline long score_inactive_player_order(const s_score_player_view *first
 
 PRIVATE inline s_score_player_view *score_player_at(long identifier)
 {
-	return (s_score_player_view *)g_4e8c24->data + (identifier & 0xffff);
+	return (s_score_player_view *)g_player_records->data + (identifier & 0xffff);
 }
 
 // Compares two players by one criterion using player status, individual statistics or their teams.
@@ -145,8 +145,8 @@ PRIVATE inline s_score_player_view *score_player_at(long identifier)
 long __stdcall game_engine_compare_player_criterion(long first, long second, char criterion, bool fallback)
 {
 	s_score_table *table = 0;
-	if (g_55e4d0[g_4e9ae8->engine_index])
-		table = (s_score_table *)((byte *)g_4e9ae8 + 0x304);
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
+		table = (s_score_table *)((byte *)g_multiplayer_match_state + 0x304);
 	s_score_player_view *a = score_player_at(first);
 	s_score_player_view *b = score_player_at(second);
 	long result = 0;
@@ -221,10 +221,10 @@ bool __stdcall scoreboard_player_is_after(long first, long second, const void *c
 	return game_engine_compare_players(sort->criteria, first, second, sort->fallback) > 0;
 }
 
-PRIVATE const byte g_459cec[] = {0, 2, 3, 10, 12, 14, 18, 4, 6, 0xff};
-PRIVATE const byte g_459cf8[] = {0, 2, 3, 10, 12, 14, 15, 16, 17, 18, 4, 6, 7, 8, 9, 0xff};
-PRIVATE const byte g_459d08[] = {0, 2, 3, 10, 13, 18, 5, 0xff};
-PRIVATE const byte g_459d10[] = {0xff};
+PRIVATE const byte g_game_engine_final_criteria_table[] = {0, 2, 3, 10, 12, 14, 18, 4, 6, 0xff};
+PRIVATE const byte g_game_engine_tiebreaker_criteria_table[] = {0, 2, 3, 10, 12, 14, 15, 16, 17, 18, 4, 6, 7, 8, 9, 0xff};
+PRIVATE const byte g_game_engine_round_ranking_criteria[] = {0, 2, 3, 10, 13, 18, 5, 0xff};
+PRIVATE const byte g_game_engine_empty_ranking_criteria[] = {0xff};
 
 PRIVATE inline const byte *score_criteria(long mode)
 {
@@ -232,16 +232,16 @@ PRIVATE inline const byte *score_criteria(long mode)
 	switch (mode)
 	{
 	case 0:
-		criteria = g_459d08;
+		criteria = g_game_engine_round_ranking_criteria;
 		break;
 	case 1:
-		if ((bool)((*(dword *)((byte *)g_4e6948 + 0x184) >> 4) & 1))
-			criteria = g_459cf8;
+		if ((bool)((*(dword *)((byte *)g_current_game_options + 0x184) >> 4) & 1))
+			criteria = g_game_engine_tiebreaker_criteria_table;
 		else
-			criteria = g_459cec;
+			criteria = g_game_engine_final_criteria_table;
 		break;
 	default:
-		criteria = g_459d10;
+		criteria = g_game_engine_empty_ranking_criteria;
 		break;
 	}
 	return criteria;
@@ -358,7 +358,7 @@ long game_engine_get_player_rank(long player, long excluded_team, long mode)
 	long better = 0;
 	long tied = 0;
 	const byte *criteria = score_criteria(mode);
-	s_record_pool *data = g_4e8c24;
+	s_record_pool *data = g_player_records;
 	long cursor = NONE;
 	long other;
 	byte *entry;
@@ -382,7 +382,7 @@ PRIVATE inline bool score_team_present(long team)
 {
 	bool result = false;
 	if (score_has_teams() && team >= 0 && team < 8)
-		result = (g_4e9ae8->we & (1 << team)) != 0;
+		result = (g_multiplayer_match_state->we & (1 << team)) != 0;
 	return result;
 }
 
@@ -391,7 +391,7 @@ PRIVATE inline bool score_team_present(long team)
 void game_engine_build_standings(s_score_display *display, long mode, bool fallback)
 {
 	const byte *criteria = score_criteria(mode);
-	s_record_pool *data = g_4e8c24;
+	s_record_pool *data = g_player_records;
 	display->player_count = 0;
 	display->team_count = 0;
 	long cursor = NONE;
@@ -462,8 +462,8 @@ PRIVATE inline char score_player_rank(const s_score_display *display, long ident
 void __stdcall game_engine_send_lead_events(const s_score_display *previous, const s_score_display *current)
 {
 	bool teams = false;
-	if (g_55e4d0[g_4e9ae8->engine_index])
-		teams = TEST_FIELD_BIT(g_4e6948->flags184.bit0);
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
+		teams = TEST_FIELD_BIT(g_current_game_options->flags184.bit0);
 	long previous_count = teams ? previous->team_count : previous->player_count;
 	for (long i = 0; i < previous_count; i++)
 	{
@@ -516,7 +516,7 @@ void __stdcall game_engine_send_lead_events(const s_score_display *previous, con
 		{
 			if (current_rank == 1)
 			{
-				long mode = g_4e6948->mode_180;
+				long mode = g_current_game_options->mode_180;
 				if (mode != 3 && mode != 4 && mode != 8)
 					event_code = 29 + (teams != false);
 			}
@@ -541,13 +541,13 @@ void __stdcall game_engine_send_lead_events(const s_score_display *previous, con
 void game_engine_refresh_round_leaders()
 {
 	s_score_display display;
-	s_mp_globals *globals = g_4e9ae8;
-	if (g_55e4d0[globals->engine_index] && globals->w6c == 1 &&
-		(g_4e6948->mode == 4 || globals->lc04 == 1) && (*(dword *)globals & 0x20))
+	s_mp_globals *globals = g_multiplayer_match_state;
+	if (g_game_engine_table[globals->engine_index] && globals->w6c == 1 &&
+		(g_current_game_options->mode == 4 || globals->lc04 == 1) && (*(dword *)globals & 0x20))
 	{
 		game_engine_build_standings(&display, 0, false);
-		game_engine_send_lead_events((s_score_display *)((byte *)g_4e9ae8 + 0x74), &display);
-		memcpy((byte *)g_4e9ae8 + 0x74, &display, sizeof(display));
-		*(dword *)g_4e9ae8 &= ~0x20;
+		game_engine_send_lead_events((s_score_display *)((byte *)g_multiplayer_match_state + 0x74), &display);
+		memcpy((byte *)g_multiplayer_match_state + 0x74, &display, sizeof(display));
+		*(dword *)g_multiplayer_match_state &= ~0x20;
 	}
 }

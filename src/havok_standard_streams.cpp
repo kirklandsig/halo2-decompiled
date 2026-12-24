@@ -3,7 +3,7 @@
 #include "stream_holder_2d8e70.h"
 
 bool __cdecl havok_object_is_cache_resident(long value);
-extern c_sized_reference_base *g_480180;
+extern c_sized_reference_base *g_havok_stream_factory;
 
 #include "service_streams_2d8780.h"
 
@@ -23,8 +23,8 @@ static void release_stream_reference(c_havok_referenced_object *stream)
 // are released. Stream ids one and two select the two standard outputs.
 // @retail 0x2d7570
 c_havok_standard_streams::c_havok_standard_streams()
-	: first(((c_havok_standard_stream_factory *)g_480180)->open(1)),
-	  second(((c_havok_standard_stream_factory *)g_480180)->open(2))
+	: first(((c_havok_standard_stream_factory *)g_havok_stream_factory)->open(1)),
+	  second(((c_havok_standard_stream_factory *)g_havok_stream_factory)->open(2))
 {
 	release_stream_reference(first.stream);
 	release_stream_reference(second.stream);

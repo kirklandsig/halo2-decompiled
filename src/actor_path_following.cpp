@@ -260,18 +260,18 @@ void __stdcall actor_transform_movement_input(long object_index, vector3f const 
 	vector3f unused0;
 	vector3f left;
 	vector3f up;
-	axes_from_forward_and_up(forward, g_4687b0, &unused0, &left, &up);
+	axes_from_forward_and_up(forward, g_real_math_up3d, &unused0, &left, &up);
 	vector3f object_forward;
 	object_get_forward(object_index, &object_forward);
 	vector3f unused1;
 	vector3f object_left;
 	vector3f object_up;
-	axes_from_forward_and_up(&object_forward, g_4687b0, &unused1, &object_left, &object_up);
+	axes_from_forward_and_up(&object_forward, g_real_math_up3d, &unused1, &object_left, &object_up);
 	vector3f world;
 	real input_i = vector->i;
-	world.i = g_4687a4->i + object_forward.i * input_i;
-	world.j = g_4687a4->j + object_forward.j * input_i;
-	world.k = g_4687a4->k + object_forward.k * input_i;
+	world.i = g_real_math_zero_vector3d->i + object_forward.i * input_i;
+	world.j = g_real_math_zero_vector3d->j + object_forward.j * input_i;
+	world.k = g_real_math_zero_vector3d->k + object_forward.k * input_i;
 	real input_j = vector->j;
 	world.i += object_left.i * input_j;
 	world.j += object_left.j * input_j;
@@ -346,15 +346,15 @@ void actor_update_idle_animation(long actor_index)
         {
             if (!*((bool *)actor + 0x6c0) && result)
             {
-                real seconds = random_real_between(&g_4e7408->unknown0, 0, 0, *(real *)(entry + 4), *(real *)(entry + 8));
-                real time = (real)g_510c54->field_2_3 * seconds;
+                real seconds = random_real_between(&g_random_seeds->unknown0, 0, 0, *(real *)(entry + 4), *(real *)(entry + 8));
+                real time = (real)g_game_time_globals->field_2_3 * seconds;
                 long ticks;
                 ticks = real_to_long(time);
                 *(long *)((byte *)actor + 0x6c4) = ticks;
             }
             if (result && !active && --*(long *)((byte *)actor + 0x6c4) <= 0)
             {
-                real delay = random_real_between(&g_4e7408->unknown0, 0, 0, *(real *)(entry + 4), *(real *)(entry + 8));
+                real delay = random_real_between(&g_random_seeds->unknown0, 0, 0, *(real *)(entry + 4), *(real *)(entry + 8));
                 s_actor_view *current = actor_get(actor_index);
                 if (current->unknown26c == NONE)
                 {

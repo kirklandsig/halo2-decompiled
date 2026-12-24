@@ -34,7 +34,7 @@ are recovered in `src/garbage.cpp`. The two unused creation arguments remain
 provisional `long` values; retail's `ret 12` and the generic creation slot
 establish three stack arguments. The object view has flags at `+4` and an
 expiration tick at `+0x16c`. The deterministic random seed is at offset zero
-of `g_4e7408`, not the separate seed at `+4`.
+of `g_random_seeds`, not the separate seed at `+4`.
 
 `garbage_create` is a near-match: 173 code bytes versus retail's 169, with the
 first difference at `+0x79`. The compiler exchanges the multiply by ten and

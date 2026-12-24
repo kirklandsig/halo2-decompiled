@@ -11,7 +11,7 @@
 #include "online_result_cache.h"
 
 struct s_http_connection_ab;
-extern s_http_connection_ab g_546a8c;
+extern s_http_connection_ab g_online_result_upload_connection;
 
 bool __stdcall http_connection_close(void *block);
 void online_result_registration_clear(void);
@@ -36,21 +36,21 @@ void __stdcall online_result_upload_memory_initialize(long stage)
 		size = 0xa000;
 	}
 
-	g_547610 = (dword)physical_memory_malloc_fixed(size, PAGE_READWRITE);
-	g_547614 = size;
+	g_upload_storage.buffer = (dword)physical_memory_malloc_fixed(size, PAGE_READWRITE);
+	g_upload_storage.capacity = size;
 }
 
 // Closes the upload connection and forgets the upload buffer and what waits in it.
 // @retail 0xb3db0
 void online_result_upload_memory_dispose(void)
 {
-	if (g_547610)
+	if (g_upload_storage.buffer)
 	{
-		http_connection_close(&g_546a8c);
-		g_547610 = 0;
-		g_547614 = 0;
-		g_547618 = 0;
-		g_54761c = 0;
+		http_connection_close(&g_online_result_upload_connection);
+		g_upload_storage.buffer = 0;
+		g_upload_storage.capacity = 0;
+		g_upload_storage.bytes_written = 0;
+		g_upload_storage.upload_pending = 0;
 	}
 }
 
@@ -58,15 +58,15 @@ void online_result_upload_memory_dispose(void)
 // @retail 0xb4020
 void online_result_upload_finish(void)
 {
-	g_54761c = 0;
+	g_upload_storage.upload_pending = 0;
 	online_result_registration_clear();
-	long task_index = g_510584;
+	long task_index = g_online_result_cache.server_list_task;
 	if (task_index != NONE)
 	{
 		online_task_close(task_index);
-		g_510584 = NONE;
+		g_online_result_cache.server_list_task = NONE;
 	}
-	g_510580 = false;
+	g_online_result_cache.valid = false;
 }
 
 /* built with SSE in its own file, unknown_0b4050.cpp */
@@ -87,9 +87,9 @@ long online_storage_get_download_sizes(long task_index, dword *total_size, dword
 }
 
 
-extern bool g_50944e;
-extern wchar_t const g_4530c4[] = L"test";
-wchar_t const *g_4672dc = g_4530c4;
+extern bool g_online_is_development_machine;
+extern wchar_t const g_online_storage_test_prefix_literal[] = L"test";
+wchar_t const *g_online_storage_test_prefix = g_online_storage_test_prefix_literal;
 void unicode_string_snprintf(word *buffer, long maximum_count, word const *format, ...);
 
 /* builds the server path of a file: the facility from the kind, then the title prefix, and the
@@ -112,11 +112,11 @@ bool online_storage_build_server_path(long kind, struct _XUID owner, wchar_t con
     wchar_t path[0x100];
     if (facility == 4)
     {
-        if (!g_50944e)
+        if (!g_online_is_development_machine)
             unicode_string_snprintf((word *)prefix, 0x100, (word const *)L"%d", 0x2651);
         else
         {
-            wcsncpy(prefix, g_4672dc, 0xff);
+            wcsncpy(prefix, g_online_storage_test_prefix, 0xff);
             prefix[0xff] = 0;
         }
     }
@@ -171,29 +171,29 @@ struct s_http_connection_ab
 /* the upload connection. Retail's dynamic initializer for it, 0x376bf0, constructs it and then
    clears the 0x1c bytes after it (0x54760c-0x547627, g_upload_storage from 0x547610 on), so
    in retail those are probably fields of one larger object */
-s_http_connection_ab g_546a8c;
+s_http_connection_ab g_online_result_upload_connection;
 
 #if GAME_BUILD
 /* the upload servers' port in network order: zero in the image, and only retail's start-up stores it.
    verified at 0x376bc0 */
-word g_546a80 = htons(1000);
+word g_online_result_upload_port = htons(1000);
 #else
-word g_546a80;
+word g_online_result_upload_port;
 #endif
-extern char const g_453094[] = "/upload_server/stats.ashx";
-char const *g_4672d8 = g_453094;
+extern char const g_online_result_upload_path_literal[] = "/upload_server/stats.ashx";
+char const *g_online_result_upload_path = g_online_result_upload_path_literal;
 bool online_result_get_address(long index, IN_ADDR *address);
 
 // Connects to one of the known upload servers, picked by the number of failed attempts.
 // @retail 0xb40b0
 bool online_result_upload_connect()
 {
-    long index = (dword)g_547620 % g_510588.count;
+    long index = (dword)g_upload_storage.attempt_count % g_online_result_cache.list.count;
     bool result = false;
     IN_ADDR address;
     if (online_result_get_address(index, &address))
     {
-        if (g_546a8c.connect(address.s_addr, g_546a80, g_4672d8, false))
+        if (g_online_result_upload_connection.connect(address.s_addr, g_online_result_upload_port, g_online_result_upload_path, false))
             result = true;
     }
     return result;
@@ -205,22 +205,22 @@ bool http_connection_update(s_http_connection_ab *connection, bool *complete);
 // @retail 0xb3fc0
 void online_result_upload_advance()
 {
-    if (!g_546a8c.state)
+    if (!g_online_result_upload_connection.state)
     {
-        if (!g_510580 || !online_result_upload_connect())
+        if (!g_online_result_cache.valid || !online_result_upload_connect())
             online_result_upload_record_failure();
     }
     else
     {
         bool complete = false;
-        if (!http_connection_update(&g_546a8c, &complete) || GetTickCount() >= g_547624)
+        if (!http_connection_update(&g_online_result_upload_connection, &complete) || GetTickCount() >= g_upload_storage.expires)
             online_result_upload_record_failure();
         else if (complete)
             online_result_upload_finish();
     }
 }
 
-bool g_546a89;
+bool g_online_result_service_connected;
 bool online_result_service_connected();
 void online_result_cache_start();
 void online_result_cache_update();
@@ -230,34 +230,34 @@ void online_result_cache_update();
 void online_result_upload_update()
 {
     bool connected = online_result_service_connected();
-    if (g_546a89 != connected)
+    if (g_online_result_service_connected != connected)
     {
-        g_546a89 = connected;
+        g_online_result_service_connected = connected;
         online_result_registration_clear();
-        if (g_510584 != NONE)
+        if (g_online_result_cache.server_list_task != NONE)
         {
-            online_task_close(g_510584);
-            g_510584 = NONE;
+            online_task_close(g_online_result_cache.server_list_task);
+            g_online_result_cache.server_list_task = NONE;
         }
-        g_510580 = false;
-        http_connection_close(&g_546a8c);
-        g_547620 = 0;
+        g_online_result_cache.valid = false;
+        http_connection_close(&g_online_result_upload_connection);
+        g_upload_storage.attempt_count = 0;
     }
-    else if (connected && g_510584 != NONE)
+    else if (connected && g_online_result_cache.server_list_task != NONE)
     {
-        if (GetTickCount() < g_547624)
+        if (GetTickCount() < g_upload_storage.expires)
         {
             online_result_cache_update();
-            if (g_510584 != NONE || g_510580)
+            if (g_online_result_cache.server_list_task != NONE || g_online_result_cache.valid)
                 return;
         }
         online_result_upload_record_failure();
     }
-    else if (g_54761c)
+    else if (g_upload_storage.upload_pending)
     {
         if (!connected)
             online_result_upload_record_failure();
-        else if (!g_510580)
+        else if (!g_online_result_cache.valid)
             online_result_cache_start();
         else
             online_result_upload_advance();
@@ -475,7 +475,7 @@ void __stdcall online_result_upload_game_results(byte *results)
 
 s_upload_storage g_upload_storage;
 
-byte g_546a88;
+byte g_online_result_upload_blocked;
 bool zlib_block_compress(byte const *source, dword source_size, byte *destination, long *compressed_size, dword capacity, long level);
 bool http_upload_rewind(s_upload_ab *upload);
 
@@ -484,23 +484,23 @@ bool http_upload_rewind(s_upload_ab *upload);
 bool __stdcall online_result_upload_start(s_packed_clc const *data, long kind, char const *name)
 {
     bool result = false;
-    if (g_547610 && !g_54761c && !g_546a88)
+    if (g_upload_storage.buffer && !g_upload_storage.upload_pending && !g_online_result_upload_blocked)
     {
-        if (zlib_block_compress((byte const *)data, (dword)kind, (byte *)(g_547610 + 8), &g_547618, g_547614 - 8, 3))
+        if (zlib_block_compress((byte const *)data, (dword)kind, (byte *)(g_upload_storage.buffer + 8), &g_upload_storage.bytes_written, g_upload_storage.capacity - 8, 3))
         {
-            long *header = (long *)g_547610;
-            header[0] = g_547618 + 8;
+            long *header = (long *)g_upload_storage.buffer;
+            header[0] = g_upload_storage.bytes_written + 8;
             header[1] = 1;
-            g_547618 += 8;
-            g_546abc = 1;
-            g_5473f0 = (byte *)g_547610;
-            g_5473f8 = g_547618;
-            http_upload_rewind((s_upload_ab *)&g_546abc);
-            strncpy(g_5470cc, name, 32);
-            g_5470cc[31] = 0;
-            g_547620 = 0;
-            g_547624 = GetTickCount() + 120000;
-            g_54761c = true;
+            g_upload_storage.bytes_written += 8;
+            g_transaction_storage.state.kind = 1;
+            g_transaction_storage.state.memory = (byte *)g_upload_storage.buffer;
+            g_transaction_storage.state.file_length = g_upload_storage.bytes_written;
+            http_upload_rewind((s_upload_ab *)&g_transaction_storage.state.kind);
+            strncpy(g_transaction_storage.state.content_type, name, 32);
+            g_transaction_storage.state.content_type[31] = 0;
+            g_upload_storage.attempt_count = 0;
+            g_upload_storage.expires = GetTickCount() + 120000;
+            g_upload_storage.upload_pending = true;
             result = true;
         }
     }

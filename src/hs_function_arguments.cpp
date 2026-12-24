@@ -26,7 +26,7 @@ struct s_hs_macro_thread
 	byte unknown14[0x418 - 0x14];
 };
 
-/* an expression node (g_4f9394, 20 bytes) */
+/* an expression node (g_hs_expression_nodes, 20 bytes) */
 struct s_hs_macro_expression
 {
 	short salt;
@@ -39,19 +39,19 @@ struct s_hs_macro_expression
 	long value;
 };
 
-extern s_record_pool *g_4f9384;
-extern s_record_pool *g_4f9394;
+extern s_record_pool *g_hs_threads;
+extern s_record_pool *g_hs_expression_nodes;
 
 void hs_thread_evaluate_expression(long thread_index, long *result, long expression_index); /* hs_script_execution.cpp */
 
 static inline s_hs_macro_thread *hs_macro_thread_get(long thread_index)
 {
-	return (s_hs_macro_thread *)(g_4f9384->data + (thread_index & 0xffff) * sizeof(s_hs_macro_thread));
+	return (s_hs_macro_thread *)(g_hs_threads->data + (thread_index & 0xffff) * sizeof(s_hs_macro_thread));
 }
 
 static inline s_hs_macro_expression *hs_macro_expression_get(long expression_index)
 {
-	return (s_hs_macro_expression *)(g_4f9394->data + (expression_index & 0xffff) * sizeof(s_hs_macro_expression));
+	return (s_hs_macro_expression *)(g_hs_expression_nodes->data + (expression_index & 0xffff) * sizeof(s_hs_macro_expression));
 }
 
 /* room in the thread's current frame */

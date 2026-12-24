@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* ORTHONORMAL_VECTORS.CPP: the check that two vectors form an orthonormal pair
-   (lane M, for 0xdf380) */
+   (for 0xdf380) */
 
 #include "base_definitions.h"
 #include "real_math_types.h"

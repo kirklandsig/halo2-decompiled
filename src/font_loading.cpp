@@ -37,13 +37,13 @@ bool async_task_set_priority(long job, long priority);
 void global_preferences_flush(void);
 
 
-extern char const *g_4687f0;
-extern char const *g_4687f4;
-extern long g_4687f8;
-char const *g_55e718;
+extern char const *g_font_cache_directory;
+extern char const *g_font_disc_directory;
+extern long g_font_active_locale;
+char const *g_font_maps_directory;
 
-long g_4e28f4[11];
-bool g_4e3b40;
+long g_font_index_table[11];
+bool g_fonts_loaded;
 
 static inline void csstrncpy(char *destination, char const *source, long size)
 {
@@ -76,7 +76,7 @@ char *font_table_get_name(char *buffer, long buffer_size)
 
 	name[0] = 0;
 	language = language_get_code(get_current_language());
-	if (g_4687f8 != 0)
+	if (g_font_active_locale != 0)
 	{
 		csstrncpy(name, "font_table", sizeof(name));
 		if (*language)
@@ -85,20 +85,20 @@ char *font_table_get_name(char *buffer, long buffer_size)
 			string_append_suffix(name, language);
 		}
 		string_append_suffix(name, ".txt");
-		if (g_4687f8 == NONE)
+		if (g_font_active_locale == NONE)
 		{
 			path[0] = 0;
-			csstrncpy(path, g_4687f4, sizeof(path));
+			csstrncpy(path, g_font_disc_directory, sizeof(path));
 			string_append_suffix(path, name);
 			file_ref_clear(&reference);
 			file_ref_set_name(&reference, path);
 			if (file_ref_exists(&reference))
-				g_4687f8 = get_current_language();
+				g_font_active_locale = get_current_language();
 			else
-				g_4687f8 = 0;
+				g_font_active_locale = 0;
 		}
 	}
-	if (g_4687f8 == 0)
+	if (g_font_active_locale == 0)
 	{
 		csstrncpy(name, "font_table", sizeof(name));
 		string_append_suffix(name, ".txt");
@@ -112,7 +112,7 @@ void fonts_get_source_directory(s_file_path_record *reference)
 {
 	char directory[256];
 
-	g_55e718 = "d:\\maps\\";
+	g_font_maps_directory = "d:\\maps\\";
 	string_format_bounded(directory, sizeof(directory), "%sfonts\\", "d:\\maps\\");
 	file_ref_clear(reference);
 	file_path_append_name(reference->path, directory);
@@ -273,12 +273,12 @@ static inline void font_copy_wait(bool volatile *done)
 
 static __forceinline long font_table_get_language(void)
 {
-	if (g_4687f8 == NONE)
+	if (g_font_active_locale == NONE)
 	{
 		char name[256];
 		font_table_get_name(name, sizeof(name));
 	}
-	return g_4687f8;
+	return g_font_active_locale;
 }
 
 // Copies the font table and its fonts from the disc when the table or the language has changed.
@@ -302,7 +302,7 @@ bool fonts_copy_to_utility_drive(void)
 	bool result;
 	fonts_get_source_directory(&source);
 	file_ref_clear(&destination);
-	file_path_append_name(destination.path, g_4687f0);
+	file_path_append_name(destination.path, g_font_cache_directory);
 	memcpy(&table, &source, 0x108);
 	font_table_get_name(table_name, sizeof(table_name));
 	file_ref_set_name(&table, table_name);
@@ -340,7 +340,7 @@ bool fonts_copy_to_utility_drive(void)
 			{
 				char name[256];
 				font_table_get_name(name, sizeof(name));
-				csstrncpy(path, g_4687f0, sizeof(path));
+				csstrncpy(path, g_font_cache_directory, sizeof(path));
 				string_append_suffix(path, name);
 			}
 			file_ref_clear(&output);
@@ -391,14 +391,14 @@ failed:
 // @retail 0x1222d0
 long __stdcall font_header_read_work(s_async_task *task)
 {
-	s_font_cache_entry *entry = &g_4e2920[task->font_header_load.font_index];
+	s_font_cache_entry *entry = &g_font_loading_storage.entries[task->font_header_load.font_index];
 	bool finished = false;
 
 	if (entry->file.handle == INVALID_HANDLE_VALUE)
 	{
 		char path[256];
 
-		string_format_bounded(path, sizeof(path), "%s%s", g_4687f0, task->font_header_load.name);
+		string_format_bounded(path, sizeof(path), "%s%s", g_font_cache_directory, task->font_header_load.name);
 		entry->file.handle = CreateFileA(path, GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_FLAG_RANDOM_ACCESS, NULL);
 		if (entry->file.handle == INVALID_HANDLE_VALUE)
 		{
@@ -421,7 +421,7 @@ long __stdcall font_header_read_work(s_async_task *task)
 // @retail 0x1223a0
 void font_header_load(long font_index, char const *name, bool wait)
 {
-	s_font_cache_entry *entry = &g_4e2920[font_index];
+	s_font_cache_entry *entry = &g_font_loading_storage.entries[font_index];
 	s_async_task task;
 
 	*(volatile bool *)&entry->pending = true;
@@ -445,7 +445,7 @@ void font_header_load(long font_index, char const *name, bool wait)
 // @retail 0x1224c0
 s_font_header *font_get(long font_index)
 {
-	s_font_cache_entry *entry = &g_4e2920[font_index];
+	s_font_cache_entry *entry = &g_font_loading_storage.entries[font_index];
 	s_font_header *result = NULL;
 
 	if (font_index >= 0 && font_index < k_maximum_font_count && (entry->done || entry->pending))
@@ -464,7 +464,7 @@ s_font_header *font_get(long font_index)
 // @retail 0x122540
 long font_table_entry_line_spacing(long font)
 {
-	s_font_header *header = font_get(g_4e28f4[font]);
+	s_font_header *header = font_get(g_font_index_table[font]);
 	long result = 10;
 
 	if (header)

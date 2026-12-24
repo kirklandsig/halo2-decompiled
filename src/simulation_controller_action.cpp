@@ -75,13 +75,13 @@ bool __stdcall simulation_controller_get_action(s_simulation_controller *control
      s_player_action action;
      simulation_control_to_player_action(&activity, &action);
      controller->action = action;
-     controller->field_28 = g_510c54->game_time;
+     controller->field_28 = g_game_time_globals->game_time;
     }
    }
   }
  }
  if (controller->field_08 != 2 && controller->field_28 != NONE &&
-  (g_510c54->game_time - controller->field_28) * g_510c54->rate < g_4ced44 &&
+  (g_game_time_globals->game_time - controller->field_28) * g_game_time_globals->rate < g_simulation_control_timeout &&
   player_action_input_has_valid_values(&controller->action))
  {
   *output = controller->action;

@@ -86,7 +86,7 @@ PRIVATE __forceinline real particle_evaluate_input(long arg_0, void *arg_1, void
 		break;
 	case 8:
 		{
-			s_game_time_globals *time_globals = g_510c54;
+			s_game_time_globals *time_globals = g_game_time_globals;
 			long ticks = time_globals->game_time;
 			real rate = time_globals->rate;
 			local_0 = (real)ticks * rate;
@@ -97,7 +97,7 @@ PRIVATE __forceinline real particle_evaluate_input(long arg_0, void *arg_1, void
 			long effect_index = local_2->effect_index;
 			if (effect_index != NONE)
 			{
-				s_effect_datum *effects = (s_effect_datum *)g_4ea93c->data;
+				s_effect_datum *effects = (s_effect_datum *)g_effects->data;
 				s_effect_datum *effect = &effects[effect_index & 0xffff];
 				local_0 = effect->scale_a;
 			}
@@ -110,7 +110,7 @@ PRIVATE __forceinline real particle_evaluate_input(long arg_0, void *arg_1, void
 			long effect_index = local_2->effect_index;
 			if (effect_index != NONE)
 			{
-				s_effect_datum *effects = (s_effect_datum *)g_4ea93c->data;
+				s_effect_datum *effects = (s_effect_datum *)g_effects->data;
 				s_effect_datum *effect = &effects[effect_index & 0xffff];
 				local_0 = effect->scale_b;
 			}
@@ -126,11 +126,11 @@ PRIVATE __forceinline real particle_evaluate_input(long arg_0, void *arg_1, void
 		{
 			vector3f local_3;
 			point3f const *position = &local_1->field_1c;
-			local_3.i = position->x - g_485618.position.x;
-			local_3.j = position->y - g_485618.position.y;
-			local_3.k = position->z - g_485618.position.z;
+			local_3.i = position->x - g_frame_storage.camera.position.x;
+			local_3.j = position->y - g_frame_storage.camera.position.y;
+			local_3.k = position->z - g_frame_storage.camera.position.z;
 			vector3f_normalize_in_place(&local_3);
-			local_0 = particle_wrap_view_phase(dot3f(&local_3, &g_485618.forward) * local_1->field_38);
+			local_0 = particle_wrap_view_phase(dot3f(&local_3, &g_frame_storage.camera.forward) * local_1->field_38);
 		}
 		break;
 	case 13:
@@ -139,10 +139,10 @@ PRIVATE __forceinline real particle_evaluate_input(long arg_0, void *arg_1, void
 			vector3f local_3;
 			vector3f local_4;
 			point3f const *position = &local_1->field_1c;
-			local_3.i = position->x - g_485618.position.x;
-			local_3.j = position->y - g_485618.position.y;
-			local_3.k = position->z - g_485618.position.z;
-			cross3f(&g_485618.up, &g_485618.forward, &local_4);
+			local_3.i = position->x - g_frame_storage.camera.position.x;
+			local_3.j = position->y - g_frame_storage.camera.position.y;
+			local_3.k = position->z - g_frame_storage.camera.position.z;
+			cross3f(&g_frame_storage.camera.up, &g_frame_storage.camera.forward, &local_4);
 			vector3f_normalize_in_place(&local_3);
 			local_0 = particle_wrap_view_phase((local_4.k * local_3.k + local_4.j * local_3.j + local_4.i * local_3.i) * local_1->field_38);
 		}

@@ -49,7 +49,7 @@ struct s_ai_projectile_event_search
 void __stdcall ai_report_projectile_event(long arg_0, void const *arg_1, short arg_2, short arg_3, long arg_4)
 {
  s_ai_projectile_event_search local_11;
- if (g_4f55d0->active)
+ if (g_ai_shared_state->active)
  {
   local_11.field_30 = game_time_clock_tick_count();
   do {} while (false);
@@ -63,24 +63,24 @@ void __stdcall ai_report_projectile_event(long arg_0, void const *arg_1, short a
    local_11.field_24 = NULL;
    local_11.field_17 = true;
    local_11.field_28 = NONE;
-   local_11.field_1c = ((s_ai_projectile_event_history *)g_4f55d0)->field_3c;
-   for (; local_11.field_1c != ((s_ai_projectile_event_history *)g_4f55d0)->field_3e; local_11.field_1c = (local_11.field_1c + 1) & 31)
+   local_11.field_1c = ((s_ai_projectile_event_history *)g_ai_shared_state)->field_3c;
+   for (; local_11.field_1c != ((s_ai_projectile_event_history *)g_ai_shared_state)->field_3e; local_11.field_1c = (local_11.field_1c + 1) & 31)
    {
     local_11.field_16 = false;
-    if ((short)arg_2 == ((s_ai_projectile_event_history *)g_4f55d0)->field_40[local_11.field_1c].field_0 &&
-        distance_sq3f(&((s_ai_projectile_event_history *)g_4f55d0)->field_40[local_11.field_1c].field_8, (point3f const *)arg_1) < 1.0f)
+    if ((short)arg_2 == ((s_ai_projectile_event_history *)g_ai_shared_state)->field_40[local_11.field_1c].field_0 &&
+        distance_sq3f(&((s_ai_projectile_event_history *)g_ai_shared_state)->field_40[local_11.field_1c].field_8, (point3f const *)arg_1) < 1.0f)
      local_11.field_16 = true;
-    if (((s_ai_projectile_event_history *)g_4f55d0)->field_40[local_11.field_1c].field_14 <= local_11.field_2c)
+    if (((s_ai_projectile_event_history *)g_ai_shared_state)->field_40[local_11.field_1c].field_14 <= local_11.field_2c)
     {
-     ((s_ai_projectile_event_history *)g_4f55d0)->field_40[local_11.field_1c].field_0 = NONE;
-     if (local_11.field_1c == ((s_ai_projectile_event_history *)g_4f55d0)->field_3c)
-      ((s_ai_projectile_event_history *)g_4f55d0)->field_3c = (local_11.field_1c + 1) & 31;
+     ((s_ai_projectile_event_history *)g_ai_shared_state)->field_40[local_11.field_1c].field_0 = NONE;
+     if (local_11.field_1c == ((s_ai_projectile_event_history *)g_ai_shared_state)->field_3c)
+      ((s_ai_projectile_event_history *)g_ai_shared_state)->field_3c = (local_11.field_1c + 1) & 31;
      else
       local_11.field_28 = local_11.field_1c;
     }
     else if (local_11.field_16)
     {
-     local_11.field_24 = &((s_ai_projectile_event_history *)g_4f55d0)->field_40[local_11.field_1c];
+     local_11.field_24 = &((s_ai_projectile_event_history *)g_ai_shared_state)->field_40[local_11.field_1c];
      local_11.field_24->field_4 = (short)(local_11.field_24->field_4 + 1);
      local_11.field_17 = local_11.field_24->field_14 < local_11.field_18;
      if (local_11.field_24->field_14 < local_11.field_20)
@@ -103,14 +103,14 @@ void __stdcall ai_report_projectile_event(long arg_0, void const *arg_1, short a
    {
     if (local_11.field_28 == NONE)
     {
-     local_11.field_1c = ((s_ai_projectile_event_history *)g_4f55d0)->field_3e;
-     ((s_ai_projectile_event_history *)g_4f55d0)->field_3e = (((s_ai_projectile_event_history *)g_4f55d0)->field_3e + 1) & 31;
-     if (((s_ai_projectile_event_history *)g_4f55d0)->field_3e == ((s_ai_projectile_event_history *)g_4f55d0)->field_3c)
-      ((s_ai_projectile_event_history *)g_4f55d0)->field_3c = (((s_ai_projectile_event_history *)g_4f55d0)->field_3c + 1) & 31;
+     local_11.field_1c = ((s_ai_projectile_event_history *)g_ai_shared_state)->field_3e;
+     ((s_ai_projectile_event_history *)g_ai_shared_state)->field_3e = (((s_ai_projectile_event_history *)g_ai_shared_state)->field_3e + 1) & 31;
+     if (((s_ai_projectile_event_history *)g_ai_shared_state)->field_3e == ((s_ai_projectile_event_history *)g_ai_shared_state)->field_3c)
+      ((s_ai_projectile_event_history *)g_ai_shared_state)->field_3c = (((s_ai_projectile_event_history *)g_ai_shared_state)->field_3c + 1) & 31;
     }
     else
      local_11.field_1c = local_11.field_28;
-    local_11.field_24 = &((s_ai_projectile_event_history *)g_4f55d0)->field_40[local_11.field_1c];
+    local_11.field_24 = &((s_ai_projectile_event_history *)g_ai_shared_state)->field_40[local_11.field_1c];
     local_11.field_24->field_0 = (short)arg_2;
     local_11.field_24->field_2 = (short)arg_3;
     local_11.field_24->field_4 = 1;

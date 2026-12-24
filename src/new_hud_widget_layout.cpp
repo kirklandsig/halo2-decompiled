@@ -38,7 +38,7 @@ struct s_shader_player_values
 typedef char check_widget_color_offset[offsetof(s_shader_player_values, color) == 0x30 ? 1 : -1];
 typedef char check_widget_interface_view_size[sizeof(s_shader_player_values) == 0x80 ? 1 : -1];
 
-extern s_shader_player_values g_4e6950;
+extern s_shader_player_values g_interface_draw_inputs;
 
 struct s_text_widget
 {
@@ -75,7 +75,7 @@ void new_hud_prepare_widget_text(s_text_widget const *widget, s_text_widget_stat
 	if (widget->text && widget->font_tag != NONE)
 	{
 		long mode = new_hud_get_layout_size(widget->mode);
-		g_4e6950.color = *color;
+		g_interface_draw_inputs.color = *color;
 		if (widget->flags & 1)
 		{
 			long value = (long)new_hud_function_evaluate(NONE, widget->text);
@@ -105,7 +105,7 @@ void new_hud_prepare_widget_text(s_text_widget const *widget, s_text_widget_stat
 			long player_index = state->player_index;
 			if (state->has_player && player_index != NONE)
 			{
-				byte *player = record_pool_lookup(g_4e8c24, player_index);
+				byte *player = record_pool_lookup(g_player_records, player_index);
 				if (player)
 					unicode_string_format(text, (word const *)L"%s", player + 0x44);
 				else
@@ -145,7 +145,7 @@ bool new_hud_text_is_ready(s_text_widget const *widget, long unused,
 		long font;
 		text[0] = 0;
 		new_hud_prepare_widget_text(widget, state, color, text, &font);
-		if (!text_string_is_ready(text, g_4e73a0.font))
+		if (!text_string_is_ready(text, g_text_draw_state.font))
 			result = false;
 	}
 	return result;

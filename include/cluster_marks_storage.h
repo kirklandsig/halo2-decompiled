@@ -27,9 +27,6 @@ struct s_cluster_marks_storage
 };
 
 extern s_cluster_marks_storage g_cluster_marks_storage;
-#define g_4e7411 (g_cluster_marks_storage.field_1)
-#define g_4e7414 (g_cluster_marks_storage.field_4)
-#define g_4e7418 (g_cluster_marks_storage.field_8)
 typedef char assert_cluster_marks_offset_1[(offsetof(s_cluster_marks_storage, field_1) == 0x1) ? 1 : -1];
 typedef char assert_cluster_marks_offset_4[(offsetof(s_cluster_marks_storage, field_4) == 0x4) ? 1 : -1];
 typedef char assert_cluster_marks_offset_8[(offsetof(s_cluster_marks_storage, field_8) == 0x8) ? 1 : -1];

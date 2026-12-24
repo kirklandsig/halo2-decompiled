@@ -161,9 +161,9 @@ void c_animation_channel_node_position_get(c_animation_channel const *channel, p
 	g_sampling_settings.next_frame_index = frame_index;
 	g_sampling_settings.field_30 = (s_animation_data *)animated_data;
 	g_sampling_settings.frame_fraction = 0.0f;
-	g_5044c0 = (s_animation_output *)&transform;
-	g_5044b8 = local_0;
-	g_47fb18[*animated_data].samplers[0].translation();
+	g_animation_decode_output = (s_animation_output *)&transform;
+	g_animation_translation_channel_index = local_0;
+	g_animation_codec_table[*animated_data].samplers[0].translation();
 	*position = transform.position;
 }
 
@@ -293,7 +293,7 @@ void c_animation_channel::set_frame_position(real frame)
 	frame_position = PIN(frame, 0.0f, (real)animation->frame_count - 0.0001f);
 	if ((flags & 1) && !(unknown11 & 9))
 	{
-		if (g_510c54->rate * rate * 30.0f + frame_position >= (real)animation->frame_count - 0.0001f)
+		if (g_game_time_globals->rate * rate * 30.0f + frame_position >= (real)animation->frame_count - 0.0001f)
 		{
 			unknown11 |= 2;
 		}
@@ -326,7 +326,7 @@ void c_animation_channel::update(s_animation_state *state, animation_event_callb
 	}
 	else if ((flags & 1) && !(unknown11 & 9))
 	{
-		c_animation_channel_advance(this, g_510c54->rate * rate * 30.0f + frame_position, state, callback, user);
+		c_animation_channel_advance(this, g_game_time_globals->rate * rate * 30.0f + frame_position, state, callback, user);
 	}
 }
 
@@ -421,7 +421,7 @@ void animation_graph_sample_frame(s_graph_tag *graph, c_animation_in_graph anima
 	s_graph_inheritance *inheritance, dword const *node_mask, real_quaternion_transform *transforms, bool interpolate);
 void node_mask_and(dword *mask, dword const *other);
 
-extern dword g_55e590[8];
+extern dword g_animation_combined_node_mask[8];
 
 dword const *node_masks_combine(dword const *mask, dword const *other);
 
@@ -445,11 +445,11 @@ void c_animation_channel::sample(void const *render_model, real weight, dword co
 	}
 	channel_flags = flags;
 	interpolate = (channel_flags >> 6) & 1;
-	if ((channel_flags & 1) && rate != 0.0f && (rate != 1.0f || g_510c54->field_2_3 != 30))
+	if ((channel_flags & 1) && rate != 0.0f && (rate != 1.0f || g_game_time_globals->field_2_3 != 30))
 	{
 		interpolate = true;
 	}
-	tags = g_4e3b44;
+	tags = g_tag_instances;
 	graph_mask = NULL;
 	if (channel_flags & 0x800)
 	{
@@ -728,7 +728,7 @@ bool c_animation_channel::velocity_get(vector3f *delta, vector3f *velocity) cons
 // @retail 0x1c6d00
 void c_animation_channel::movement_rate_get(vector3f *vector, real *value) const
 {
-	*vector = *g_4687a4;
+	*vector = *g_real_math_zero_vector3d;
 	*value = 0.0f;
 	if (animation_id.index != NONE)
 	{
@@ -799,7 +799,7 @@ void c_animation_channel::sample_aiming(real yaw, real pitch, real weight, dword
 void c_animation_channel::sample_ratio(real ratio, real weight, long node_count, real_quaternion_transform *transforms,
 	dword const *node_mask)
 {
-	s_tag_instance *tags = g_4e3b44;
+	s_tag_instance *tags = g_tag_instances;
 	dword const *graph_mask = NULL;
 	dword const *mask;
 	s_graph_inheritance *inheritance;

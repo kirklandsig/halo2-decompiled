@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /Gr
 /* MATCHMAKING_HOPPER_DEFAULTS.CPP: building the built-in game variants: a variant's
    names and descriptions from the user interface's string list, its
-   place-to-points table and its settings (lane H) */
+   place-to-points table and its settings */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -148,11 +148,11 @@ __forceinline void variant_string_table_get(s_string_table *table, long first, l
 __forceinline void variant_string_get(long tag_index, long string_handle, word *buffer)
 {
 	get_current_language();
-	s_variant_string_list_view const *list = (s_variant_string_list_view *)g_4e3b44[tag_index & 0xffff].bytes;
-	s_variant_string_tables_view *tables = (s_variant_string_tables_view *)g_4e034c;
+	s_variant_string_list_view const *list = (s_variant_string_list_view *)g_tag_instances[tag_index & 0xffff].bytes;
+	s_variant_string_tables_view *tables = (s_variant_string_tables_view *)g_globals_tag;
 
-	variant_string_table_get(&tables->tables[g_47ff38], list->languages[g_47ff38].first,
-		list->languages[g_47ff38].count, string_handle, buffer);
+	variant_string_table_get(&tables->tables[g_game_language], list->languages[g_game_language].first,
+		list->languages[g_game_language].count, string_handle, buffer);
 }
 
 /* fills a variant: its type and settings, its nine names and descriptions

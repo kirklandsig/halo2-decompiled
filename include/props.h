@@ -1,11 +1,11 @@
 /* PROPS.H: the ai's props (src/actor_props.cpp): what an actor knows of
    the objects around it.
 
-   - "prop" (g_50241c): 0x100 elements of 0xc4 bytes, one per object an
+   - "prop" (g_props): 0x100 elements of 0xc4 bytes, one per object an
      actor team knows of; its state starts at +0x58.
-   - "prop_ref" (g_502418): 0x400 elements of 0x3c bytes, one per actor and
+   - "prop_ref" (g_prop_references): 0x400 elements of 0x3c bytes, one per actor and
      prop, chained from the actor's first_prop_index.
-   - "tracking" (g_502414): 0x64 elements of 0x124 bytes for the props an
+   - "tracking" (g_prop_trackings): 0x64 elements of 0x124 bytes for the props an
      actor follows closely: a state at +4 and a view at +0x70. */
 
 #ifndef PROPS_H
@@ -171,7 +171,7 @@ struct s_prop_tracking
 	s_prop_tracking_view view;
 };
 
-/* the prop types (g_470f10), indexed by s_prop_datum::type */
+/* the prop types (g_ai_prop_types_table), indexed by s_prop_datum::type */
 struct s_prop_type_entry
 {
 	short id;
@@ -182,9 +182,9 @@ struct s_prop_type_entry
 	short unknowna[3];
 };
 
-extern s_prop_type_entry g_470f10[9];
+extern s_prop_type_entry g_ai_prop_types_table[9];
 
-/* the actor fields the prop code reads (the actor of g_4f55f0, 0x888 bytes) */
+/* the actor fields the prop code reads (the actor of g_actors, 0x888 bytes) */
 struct s_actor_prop_view
 {
 	byte unknown000[9];
@@ -216,21 +216,21 @@ struct s_actor_prop_view
 
 /* a macro, so the pool read is the caller's own: a loop that also walks prop refs through an inlined
    helper then loads this pool first (0x25d770, 0x25d810, 0x26ae30) */
-#define prop_get(prop_index) ((s_ai_prop *)(g_50241c->data + ((prop_index) & 0xffff) * sizeof(s_ai_prop)))
+#define prop_get(prop_index) ((s_ai_prop *)(g_props->data + ((prop_index) & 0xffff) * sizeof(s_ai_prop)))
 
 inline s_prop_datum *prop_ref_get(long prop_ref_index)
 {
-	return (s_prop_datum *)(g_502418->data + (prop_ref_index & 0xffff) * sizeof(s_prop_datum));
+	return (s_prop_datum *)(g_prop_references->data + (prop_ref_index & 0xffff) * sizeof(s_prop_datum));
 }
 
 inline s_prop_tracking *tracking_get(long tracking_index)
 {
-	return (s_prop_tracking *)(g_502414->data + (tracking_index & 0xffff) * sizeof(s_prop_tracking));
+	return (s_prop_tracking *)(g_prop_trackings->data + (tracking_index & 0xffff) * sizeof(s_prop_tracking));
 }
 
 inline s_actor_prop_view *actor_prop_view_get(long actor_index)
 {
-	return (s_actor_prop_view *)(g_4f55f0->data + (actor_index & 0xffff) * sizeof(s_actor_prop_view));
+	return (s_actor_prop_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_prop_view));
 }
 
 s_actor_object_observation *prop_state_get_from_ref(s_prop_datum *datum);

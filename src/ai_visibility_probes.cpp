@@ -21,7 +21,7 @@ bool collision_trace_between_points(long flags, point3f const *point0, point3f c
 bool structure_cluster_can_see_cluster(short row, short column);
 real vector3f_normalize_get_length(vector3f *v);
 real magnitude3d(vector3f const *v);
-extern vector3f *g_4687bc;
+extern vector3f *g_real_math_down3d;
 
 
 
@@ -72,7 +72,7 @@ short __stdcall ai_rate_line_of_sight(short arg_2, point3f const *arg_1, point3f
    local_8.j = arg_4->x - arg_1->x;
    local_8.k = 0.0f;
    if (vector3f_normalize_get_length(&local_8) == 0.0f)
-    local_8 = *g_4687a8;
+    local_8 = *g_real_math_forward3d;
    local_4 |= 0x10000000;
    bool hit;
    if ((short)arg_5 == 1)
@@ -115,9 +115,9 @@ short __stdcall ai_rate_line_of_sight(short arg_2, point3f const *arg_1, point3f
     local_10.x = arg_4->x - local_8.i * 0.1f;
     local_10.y = arg_4->y - local_8.j * 0.1f;
     local_10.z = arg_4->z - local_8.k * 0.1f;
-    local_11.x = arg_4->x + g_4687bc->i * 0.1f;
-    local_11.y = arg_4->y + g_4687bc->j * 0.1f;
-    local_11.z = arg_4->z + g_4687bc->k * 0.1f;
+    local_11.x = arg_4->x + g_real_math_down3d->i * 0.1f;
+    local_11.y = arg_4->y + g_real_math_down3d->j * 0.1f;
+    local_11.z = arg_4->z + g_real_math_down3d->k * 0.1f;
     hit = collision_trace_between_points(local_4, &local_9, arg_1, arg_0, NONE, &local_6);
     if (!hit)
      hit = collision_trace_between_points(local_4, &local_10, arg_1, arg_0, NONE, &local_6);

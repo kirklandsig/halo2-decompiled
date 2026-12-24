@@ -10,6 +10,6 @@ s_havok_island_split_groups::~s_havok_island_split_groups()
 	for (int i = 0; i < size; i++)
 	{
 		long *indices = data[i].data;
-		g_memory_2d88a0->release(indices);
+		g_havok_block_allocator->release(indices);
 	}
 }

@@ -5,7 +5,7 @@
 
 // @flags /O2 /Gr
 
-/* the structure bsp's pathfinding data (g_4e0348) */
+/* the structure bsp's pathfinding data (g_loaded_level_section) */
 struct s_structure_bsp_path_view
 {
 	byte unknown00[0xc4];
@@ -34,7 +34,7 @@ void path_search_initialize(s_path_search_state *state, s_path_location const *l
 		state->location.unknown00 = 0;
 		state->location.unknown02 = 0;
 	}
-	bsp = (s_structure_bsp_path_view *)g_4e0348;
+	bsp = (s_structure_bsp_path_view *)g_loaded_level_section;
 	pathfinding = NULL;
 	if (bsp->pathfinding_count > 0)
 	{

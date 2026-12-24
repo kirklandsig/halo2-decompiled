@@ -62,7 +62,7 @@ typedef struct port_xhv_voice_mask
 
 /* ---- processing modes and talkers ------------------------------------- */
 
-/* the game's table of four modes (g_52731c) is an array of void pointers;
+/* the game's table of four modes (g_voice_processing_mode_table) is an array of void pointers;
    the game only passes its entries back to the engine */
 typedef void *XHV_PROCESSING_MODE;
 
@@ -201,13 +201,13 @@ struct XHVEngine
      than a quarter of a second old (voice_xhv_is_talking 0x551c0, which
      voice_player_is_speaking 0x53750 asks for the game's talker marks).
    - EnableProcessingMode and SetProcessingMode succeed and keep what they
-     are given. The game's table of modes (g_52731c) holds the library's
+     are given. The game's table of modes (g_voice_processing_mode_table) holds the library's
      own objects on the console and four stand-ins in a build from source
      (src/view_limits.cpp), so the engine reads nothing behind a mode:
      the game itself drops the frames of a port that is off or not allowed
      (voice_send_local_chat_data 0x53a20).
    - SetVoiceMask keeps the mask of the player's profile (the game's table
-     of masks, g_43fe48), and what the port's microphone picks up is sent
+     of masks, g_voice_port_mask_table), and what the port's microphone picks up is sent
      changed by it: the pitch and the whisper are used. The first field
      (0.95 in the one mask that does anything) is not, since nothing in
      the game says what it did, and the last is off in both masks. The

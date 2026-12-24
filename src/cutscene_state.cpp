@@ -27,7 +27,7 @@ struct s_cutscene_globals
 	byte unknown23;
 };
 
-s_cutscene_globals *g_510c50;
+s_cutscene_globals *g_cutscene_globals;
 
 PRIVATE __forceinline void ids_clear(s_unknown_ids *ids)
 {
@@ -38,19 +38,19 @@ PRIVATE __forceinline void ids_clear(s_unknown_ids *ids)
 // @retail 0x13bf00
 void cutscene_initialize(void)
 {
-	g_510c50 = (s_cutscene_globals *)game_state_reserve_block("unknown", "unknown", sizeof(s_cutscene_globals));
-	memset(g_510c50, 0, sizeof(*g_510c50));
+	g_cutscene_globals = (s_cutscene_globals *)game_state_reserve_block("unknown", "unknown", sizeof(s_cutscene_globals));
+	memset(g_cutscene_globals, 0, sizeof(*g_cutscene_globals));
 }
 
 // Clears the cutscene state and all titles, with the letterbox already shown in the campaign.
 // @retail 0x13bf60
 void cutscene_state_reset(void)
 {
-	s_cutscene_globals *data = g_510c50;
+	s_cutscene_globals *data = g_cutscene_globals;
 
 	memset(data, 0, sizeof(*data));
 	ids_clear(&data->ids);
-	if (g_4e6948->state == 1)
+	if (g_current_game_options->state == 1)
 	{
 		data->flag4 = true;
 		data->unknown0 = 1.0f;
@@ -61,12 +61,12 @@ void cutscene_state_reset(void)
 // @retail 0x13bfc0
 void cutscene_state_stop(void)
 {
-	if (g_4e6948->state != 1)
+	if (g_current_game_options->state != 1)
 	{
-		g_510c50->flag4 = false;
+		g_cutscene_globals->flag4 = false;
 	}
-	g_510c50->flag5 = false;
-	g_510c50->flag22 = false;
+	g_cutscene_globals->flag5 = false;
+	g_cutscene_globals->flag22 = false;
 }
 
 /* the titles showing: a title index and the ticks it has shown */
@@ -104,7 +104,7 @@ struct s_scenario_titles_view
 // @retail 0x13c1e0
 void __stdcall cutscene_title_show(short title_index, real seconds)
 {
-	s_cutscene_overlay_view *data = (s_cutscene_overlay_view *)g_510c50;
+	s_cutscene_overlay_view *data = (s_cutscene_overlay_view *)g_cutscene_globals;
 	short i;
 	for (i = 0; i < 4; i++)
 	{
@@ -116,16 +116,16 @@ void __stdcall cutscene_title_show(short title_index, real seconds)
 	if (i < 4)
 	{
 		data->titles[i].index = title_index;
-		data->titles[i].ticks = (short)-real_to_long(g_510c54->field_2_3 * seconds);
+		data->titles[i].ticks = (short)-real_to_long(g_game_time_globals->field_2_3 * seconds);
 	}
 }
 
 static inline void timer_update()
 {
-	s_cutscene_overlay_view *data = (s_cutscene_overlay_view *)g_510c50;
+	s_cutscene_overlay_view *data = (s_cutscene_overlay_view *)g_cutscene_globals;
 	if (data->timer_index)
 	{
-		data->timer -= g_510c54->rate;
+		data->timer -= g_game_time_globals->rate;
 		if (0.0f >= data->timer)
 		{
 			memset(&data->timer_index, 0, 8);
@@ -137,13 +137,13 @@ static inline void timer_update()
 // @retail 0x13c680
 void cutscene_update(void)
 {
-	s_game_time_globals *game_time = g_510c54;
+	s_game_time_globals *game_time = g_game_time_globals;
 	timer_update();
 
-	s_cutscene_overlay_view *data = (s_cutscene_overlay_view *)g_510c50;
+	s_cutscene_overlay_view *data = (s_cutscene_overlay_view *)g_cutscene_globals;
 	if (data)
 	{
-		s_scenario_titles_view *globals = (s_scenario_titles_view *)g_4e0350;
+		s_scenario_titles_view *globals = (s_scenario_titles_view *)g_scenario;
 		if (data->fading_in || data->fade > 0.0f)
 		{
 			real fade;
@@ -195,9 +195,9 @@ void cutscene_update(void)
 bool cutscene_is_playing(void)
 {
 	bool result = false;
-	if (g_510c50)
+	if (g_cutscene_globals)
 	{
-		result = g_510c50->flag5;
+		result = g_cutscene_globals->flag5;
 	}
 	return result;
 }
@@ -214,14 +214,14 @@ struct s_scenario_subtitles_view
 // @retail 0x13cb50
 void cutscene_subtitle_show(long string_handle, real seconds)
 {
-	if (g_4e0350)
+	if (g_scenario)
 	{
 		word string[256];
 		string[0] = 0;
-		localized_text_copy(((s_scenario_subtitles_view *)g_4e0350)->strings_tag_index, string_handle, string);
+		localized_text_copy(((s_scenario_subtitles_view *)g_scenario)->strings_tag_index, string_handle, string);
 		if (string[0])
 		{
-			s_cutscene_overlay_view *data = (s_cutscene_overlay_view *)g_510c50;
+			s_cutscene_overlay_view *data = (s_cutscene_overlay_view *)g_cutscene_globals;
 			data->timer_index = string_handle;
 			data->timer = seconds + 1.5f;
 		}
@@ -231,14 +231,14 @@ void cutscene_subtitle_show(long string_handle, real seconds)
 /* the window bounds (radar_blips.cpp, new_hud_state_and_layouts.cpp) */
 
 /* defined with its other readers in src/shader_pass_parameters.cpp: one flag at 0x485ac2 */
-extern byte g_485ac2;
+extern byte g_video_widescreen_enabled;
 
 static __forceinline real cutscene_letterbox_get_fraction(void)
 {
 	real result = 0.0f;
-	if ((g_4e6948 && g_4e6948->flag && g_4e6948->index != NONE && g_4e6948->state == 3) || !g_485ac2)
+	if ((g_current_game_options && g_current_game_options->flag && g_current_game_options->index != NONE && g_current_game_options->state == 3) || !g_video_widescreen_enabled)
 	{
-		result = g_510c50->unknown0 * 0.125f;
+		result = g_cutscene_globals->unknown0 * 0.125f;
 	}
 	return result;
 }
@@ -250,20 +250,20 @@ void cutscene_letterbox_get_rectangles(short_rectangle2d *screen, short_rectangl
 	real letterbox = cutscene_letterbox_get_fraction();
 	real height;
 
-	height = (real)(g_4b9dd4 - g_4b9dd0);
-	screen->left = (short)real_to_long((real)g_4b9dd2);
-	screen->right = (short)real_to_long((real)g_4b9dd6);
+	height = (real)(g_render_view_storage.camera.bottom - g_render_view_storage.camera.top);
+	screen->left = (short)real_to_long((real)g_render_view_storage.camera.left);
+	screen->right = (short)real_to_long((real)g_render_view_storage.camera.right);
 	letterbox *= height;
-	screen->top = (short)real_to_long((real)g_4b9dd0 + letterbox);
-	screen->bottom = (short)real_to_long((real)g_4b9dd4 - letterbox);
-	top_bar->left = (short)real_to_long((real)g_4b9dd2);
-	top_bar->right = (short)real_to_long((real)g_4b9dd6);
-	top_bar->top = (short)real_to_long((real)g_4b9dd0);
-	top_bar->bottom = (short)real_to_long((real)g_4b9dd0 + letterbox);
-	bottom_bar->left = (short)real_to_long((real)g_4b9dd2);
-	bottom_bar->right = (short)real_to_long((real)g_4b9dd6);
-	bottom_bar->top = (short)real_to_long((real)g_4b9dd4 - letterbox);
-	bottom_bar->bottom = (short)real_to_long((real)g_4b9dd4);
+	screen->top = (short)real_to_long((real)g_render_view_storage.camera.top + letterbox);
+	screen->bottom = (short)real_to_long((real)g_render_view_storage.camera.bottom - letterbox);
+	top_bar->left = (short)real_to_long((real)g_render_view_storage.camera.left);
+	top_bar->right = (short)real_to_long((real)g_render_view_storage.camera.right);
+	top_bar->top = (short)real_to_long((real)g_render_view_storage.camera.top);
+	top_bar->bottom = (short)real_to_long((real)g_render_view_storage.camera.top + letterbox);
+	bottom_bar->left = (short)real_to_long((real)g_render_view_storage.camera.left);
+	bottom_bar->right = (short)real_to_long((real)g_render_view_storage.camera.right);
+	bottom_bar->top = (short)real_to_long((real)g_render_view_storage.camera.bottom - letterbox);
+	bottom_bar->bottom = (short)real_to_long((real)g_render_view_storage.camera.bottom);
 }
 
 /* a player profile's subtitle setting (0x1e0 bytes; s_player_profile_settings
@@ -293,7 +293,7 @@ struct s_language_globals_view
 
 static inline s_subtitle_slot_view *subtitle_slot_get(long index)
 {
-	return index != NONE ? (s_subtitle_slot_view *)&g_54e8e0[index] : NULL;
+	return index != NONE ? (s_subtitle_slot_view *)&g_player_slots[index] : NULL;
 }
 
 /* the slot after this one (player_slot_iterator.cpp) */
@@ -310,9 +310,9 @@ bool cutscene_subtitles_are_wanted(void)
 	bool result = false;
 	get_current_language();
 	map_language = 0;
-	if (g_4e0350)
+	if (g_scenario)
 	{
-		s_language_globals_view *globals = (s_language_globals_view *)g_4e034c;
+		s_language_globals_view *globals = (s_language_globals_view *)g_globals_tag;
 		if (globals->language >= 0 && globals->language < 9)
 		{
 			map_language = globals->language;
@@ -321,7 +321,7 @@ bool cutscene_subtitles_are_wanted(void)
 
 	for (index = 0; index != NONE; index = player_slot_iterate_next(index))
 	{
-		if (TEST_FIELD_BIT(g_54e8e0[index].flag4))
+		if (TEST_FIELD_BIT(g_player_slots[index].flag4))
 		{
 			s_subtitle_slot_view *slot = subtitle_slot_get(index);
 			s_subtitle_profile_view profile;
@@ -338,7 +338,7 @@ bool cutscene_subtitles_are_wanted(void)
 			{
 				result = true;
 			}
-			else if (profile.subtitles == 0 && g_47ff38 != map_language)
+			else if (profile.subtitles == 0 && g_game_language != map_language)
 			{
 				result = true;
 			}

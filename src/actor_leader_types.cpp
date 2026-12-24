@@ -11,13 +11,13 @@ struct s_actor_type_definition
 	short leader_type;
 };
 
-extern s_actor_type_definition *g_471088[];
+extern s_actor_type_definition *g_actor_types_table[];
 
 // Checks whether the second actor has the leader type specified for the first actor.
 // @retail 0x277790
 bool actor_can_follow_type(long actor_index, long other_actor_index)
 {
-	short leader_type = g_471088[actor_get(actor_index)->unknown004]->leader_type;
+	short leader_type = g_actor_types_table[actor_get(actor_index)->unknown004]->leader_type;
 	bool result = false;
 	if (leader_type == actor_get(other_actor_index)->unknown004)
 		result = true;

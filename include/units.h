@@ -1,5 +1,5 @@
-#ifndef __UNITS_H__
-#define __UNITS_H__
+#ifndef UNITS_H
+#define UNITS_H
 
 /* the flags of a seat of a unit's tag */
 struct s_seat_definition_flags

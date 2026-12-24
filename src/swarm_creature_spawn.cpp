@@ -82,23 +82,23 @@ long swarm_spawn_creature(long arg_0, long arg_1, long arg_2, s_swarm_placement 
 	}
 	else
 	{
-		real local_1 = random_real_between(&g_4e7408->unknown0, __FILE__, __LINE__, -3.1415927f, 3.1415927f);
+		real local_1 = random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, -3.1415927f, 3.1415927f);
 		real cosine = (real)cos(local_1);
 		real sine = (real)sin(local_1);
 		vector3f local_2;
 		vector3f_assign(&local_2, cosine, sine, 0.0f);
 		if (local_4->field_1c & 2)
 		{
-			real local_3 = random_real_between(&g_4e7408->unknown0, __FILE__, __LINE__, 2.0f, 3.0f);
-			real local_4 = random_real_between(&g_4e7408->unknown0, __FILE__, __LINE__, 0.2617994f, k_maximum_launch_pitch);
+			real local_3 = random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, 2.0f, 3.0f);
+			real local_4 = random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, 0.2617994f, k_maximum_launch_pitch);
 			local_0.field_28 = local_2;
 			vector3f local_5;
-			cross3f_staged(&local_2, g_4687b0, &local_5);
+			cross3f_staged(&local_2, g_real_math_up3d, &local_5);
 			sine = (real)sin(local_4);
 			cosine = (real)cos(local_4);
 			rotate_direction(&local_2, &local_5, sine, cosine);
 			vector3f_add_scaled((vector3f *)&local_0.field_1c, &local_2, 0.1f, (vector3f *)&local_0.field_1c);
-			vector3f_add_scaled((vector3f *)&local_0.field_1c, g_4687b0, 0.1f, (vector3f *)&local_0.field_1c);
+			vector3f_add_scaled((vector3f *)&local_0.field_1c, g_real_math_up3d, 0.1f, (vector3f *)&local_0.field_1c);
 			vector3f_scale(&local_2, local_3, &local_0.field_40);
 		}
 		else
@@ -106,8 +106,8 @@ long swarm_spawn_creature(long arg_0, long arg_1, long arg_2, s_swarm_placement 
 			if (!arg_4)
 			{
 				vector3f local_3;
-				local_3.i = random_real_between(&g_4e7408->unknown0, __FILE__, __LINE__, -0.5f, 0.5f);
-				local_3.j = random_real_between(&g_4e7408->unknown0, __FILE__, __LINE__, -0.5f, 0.5f);
+				local_3.i = random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, -0.5f, 0.5f);
+				local_3.j = random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, -0.5f, 0.5f);
 				local_3.k = 0.0f;
 				vector3f_add((vector3f *)&local_0.field_1c, &local_3, (vector3f *)&local_0.field_1c);
 			}

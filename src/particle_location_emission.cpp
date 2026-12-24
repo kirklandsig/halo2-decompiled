@@ -9,7 +9,7 @@ real magnitude3d(vector3f const *vector);
 struct s_particle_spawn_inputs;
 struct s_particle_emitter_offsets;
 struct s_cutscene_globals;
-extern s_cutscene_globals *g_510c50;
+extern s_cutscene_globals *g_cutscene_globals;
 
 struct s_particle_emission_location
 {
@@ -67,16 +67,16 @@ void particle_location_update_emitters(s_particle_location_datum *arg_0, bool ar
 	if (!arg_5)
 	{
 		local_20->field_1c = 0.f;
-		for (long local_3 = 0; local_3 < *(short *)((byte *)g_4e8c20 + 8); ++local_3)
+		for (long local_3 = 0; local_3 < *(short *)((byte *)g_local_player_assignments + 8); ++local_3)
 		{
 			s_player_state const *local_6 = 0;
-			if (local_3 != NONE && g_4686c4 != NONE)
-				local_6 = (s_player_state const *)((byte const *)(g_4e9bd4 + local_3) + 0xb8);
+			if (local_3 != NONE && g_scenario_loaded_structure != NONE)
+				local_6 = (s_player_state const *)((byte const *)(g_camera_observer_cameras + local_3) + 0xb8);
 			vector3f offset;
 			vector3d_from_points3d(&local_6->position, &local_20->field_10, &offset);
 			real local_10 = magnitude3d(&offset) * local_6->radius;
 			real local_11 = 0.f;
-			if (g_510c50 && ((byte *)g_510c50)[5])
+			if (g_cutscene_globals && ((byte *)g_cutscene_globals)[5])
 				local_11 = 1.f;
 			else if (local_10 > local_1->field_18 && local_1->field_24 > local_10)
 			{
@@ -95,7 +95,7 @@ void particle_location_update_emitters(s_particle_location_datum *arg_0, bool ar
 	*(real *)((byte *)arg_3 + 0x1c) = local_20->field_1c;
 	for (long local_14 = 0; local_14 < child_count; ++local_14)
 	{
-		s_record_pool *local_15 = g_51ec88;
+		s_record_pool *local_15 = g_particle_emitter_pool;
 		if (head == NONE)
 		{
 			long child_index = record_pool_allocate(local_15);

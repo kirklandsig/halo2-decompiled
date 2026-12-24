@@ -40,8 +40,8 @@ struct s_multiplayer_globals_definition
 long __stdcall multiplayer_weapon_from_setting(long default_weapon, char type, long excluded)
 {
 	long result = default_weapon;
-	long index = g_4e034c->index & 0xffff;
-	s_multiplayer_runtime_globals *runtime = ((s_multiplayer_globals_definition *)g_4e3b44[index].bytes)->runtime;
+	long index = g_globals_tag->index & 0xffff;
+	s_multiplayer_runtime_globals *runtime = ((s_multiplayer_globals_definition *)g_tag_instances[index].bytes)->runtime;
 	switch (type)
 	{
 	case 1:
@@ -51,7 +51,7 @@ long __stdcall multiplayer_weapon_from_setting(long default_weapon, char type, l
 	{
 		do
 		{
-			result = multiplayer_weapon_from_setting(default_weapon, (char)(random_index(&g_4e7408->unknown0, 16) + 3), excluded);
+			result = multiplayer_weapon_from_setting(default_weapon, (char)(random_index(&g_random_seeds->unknown0, 16) + 3), excluded);
 		} while (result == excluded && excluded != NONE || result == NONE);
 		break;
 	}
@@ -143,7 +143,7 @@ real weighted_choices_total(s_weighted_choice_block *block)
 // @retail 0x19f1a0
 long weighted_choice_random(long tag_index, long *extra)
 {
-	s_weighted_choice_block *block = (s_weighted_choice_block *)g_4e3b44[tag_index & 0xffff].bytes;
+	s_weighted_choice_block *block = (s_weighted_choice_block *)g_tag_instances[tag_index & 0xffff].bytes;
 	long count = block->count;
 	s_weighted_choice *choices = block->choices;
 	long result = NONE;
@@ -151,7 +151,7 @@ long weighted_choice_random(long tag_index, long *extra)
 
 	if (count > 1)
 	{
-		real value = (real)random_index(&g_4e7408->unknown0, (short)(long)total);
+		real value = (real)random_index(&g_random_seeds->unknown0, (short)(long)total);
 
 		for (long i = 0; i < count; i++)
 		{
@@ -181,7 +181,7 @@ long weighted_choice_random(long tag_index, long *extra)
    (retail calls it from a separate block in 0x15aad0); keep the two bodies identical */
 long weighted_vehicle_choice_random(long tag_index, long *extra)
 {
-	s_weighted_choice_block *block = (s_weighted_choice_block *)g_4e3b44[tag_index & 0xffff].bytes;
+	s_weighted_choice_block *block = (s_weighted_choice_block *)g_tag_instances[tag_index & 0xffff].bytes;
 	long count = block->count;
 	s_weighted_choice *choices = block->choices;
 	long result = NONE;
@@ -189,7 +189,7 @@ long weighted_vehicle_choice_random(long tag_index, long *extra)
 
 	if (count > 1)
 	{
-		real value = (real)random_index(&g_4e7408->unknown0, (short)(long)total);
+		real value = (real)random_index(&g_random_seeds->unknown0, (short)(long)total);
 
 		for (long i = 0; i < count; i++)
 		{
@@ -258,12 +258,12 @@ void __stdcall object_request_deletion(long object_index);
 // @retail 0x19ef40
 void __stdcall unit_give_starting_weapons(long unit_index, long *first_count, long *second_count)
 {
-    s_weapon_rule_globals *globals = (s_weapon_rule_globals *)g_4e0350;
+    s_weapon_rule_globals *globals = (s_weapon_rule_globals *)g_scenario;
     for (long i = 0; i < globals->count; i++)
     {
         s_weapon_rule *rule = &globals->rules[i];
         long type = NONE;
-        c_engine_peer *engine = g_55e4d0[g_4e9ae8->engine_index];
+        c_engine_peer *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
         if (engine)
             type = engine->p0();
         if (game_engine_type_list_find(type, 4, rule->types) != NONE)
@@ -291,15 +291,15 @@ void __stdcall unit_give_starting_weapons(long unit_index, long *first_count, lo
                     }
                 }
             }
-            if (*((byte *)g_4e6948 + 0x212) == 2)
+            if (*((byte *)g_current_game_options + 0x212) == 2)
             {
-                weapons[1] = multiplayer_weapon_from_setting(weapons[1], *((char *)g_4e6948 + 0x213), NONE);
-                weapons[0] = multiplayer_weapon_from_setting(weapons[0], *((char *)g_4e6948 + 0x212), weapons[1]);
+                weapons[1] = multiplayer_weapon_from_setting(weapons[1], *((char *)g_current_game_options + 0x213), NONE);
+                weapons[0] = multiplayer_weapon_from_setting(weapons[0], *((char *)g_current_game_options + 0x212), weapons[1]);
             }
             else
             {
-                weapons[0] = multiplayer_weapon_from_setting(weapons[0], *((char *)g_4e6948 + 0x212), NONE);
-                weapons[1] = multiplayer_weapon_from_setting(weapons[1], *((char *)g_4e6948 + 0x213), weapons[0]);
+                weapons[0] = multiplayer_weapon_from_setting(weapons[0], *((char *)g_current_game_options + 0x212), NONE);
+                weapons[1] = multiplayer_weapon_from_setting(weapons[1], *((char *)g_current_game_options + 0x213), weapons[0]);
             }
             for (long k = 0; k < 2; k++)
             {
@@ -311,7 +311,7 @@ void __stdcall unit_give_starting_weapons(long unit_index, long *first_count, lo
                     long weapon_index = object_new_from_placement(creation);
                     if (weapon_index != NONE)
                     {
-                        byte *weapon = ((s_weapon_rule_header *)g_4e0300->data)[weapon_index & 0xffff].object;
+                        byte *weapon = ((s_weapon_rule_header *)g_object_headers->data)[weapon_index & 0xffff].object;
                         if (!unit_has_weapon_definition(unit_index, *(long *)weapon))
                             unit_give_weapon(unit_index, weapon_index, 1);
                         else
@@ -338,7 +338,7 @@ void __stdcall unit_give_starting_weapons(long unit_index, long *first_count, lo
 #include <math.h>
 #include "effects.h"
 #include "flexible_surface_calls.h"
-extern byte *g_485a80;
+extern byte *g_render_globals_definition;
 void vertex_format_select_immediate(long format);
 void vertex_shader_apply_current();
 void texture_stages_apply();
@@ -361,7 +361,7 @@ public:
 
 PRIVATE inline byte *polygon_tag_19f(long index)
 {
-    return g_4e3b44[index & 0xffff].bytes;
+    return g_tag_instances[index & 0xffff].bytes;
 }
 
 PRIVATE inline byte *polygon_pointer_19f(byte *base, long offset)
@@ -388,10 +388,10 @@ PRIVATE inline long polygon_round_19f(real value)
 
 /* how far past its radius a hill's ring fades out, as a multiple of the radius (retail's .data float
    at 0x47ff94; only 0x19f680 reads it) */
-real g_47ff94 = 1.5f;
+real g_hill_ring_fade_radius_scale = 1.5f;
 
 #include "shader_storage.h"
-extern byte const g_43f408[63][21];
+extern byte const g_vertex_stream_descriptor_table[63][21];
 PRIVATE inline real planar_distance_19f(point2f const *a, point2f const *b)
 {
     double x = (double)a->x - (double)b->x;
@@ -406,12 +406,12 @@ void hill_ring_draw(long tag, long group, long variant, long pass, void *context
     real perimeter, point3f const *color, real height)
 {
     real inner_radius = radius - 0.0001f;
-    real fade = planar_distance_19f((point2f const *)center, (point2f const *)&g_4b9da0) - radius;
+    real fade = planar_distance_19f((point2f const *)center, (point2f const *)&g_render_view_storage.camera.position) - radius;
     if (fade < 0.0f)
         fade = 0.0f;
-    else if (fade > g_47ff94 * radius)
-        fade = g_47ff94 * radius;
-    fade = 1.0f - fade / (g_47ff94 * radius);
+    else if (fade > g_hill_ring_fade_radius_scale * radius)
+        fade = g_hill_ring_fade_radius_scale * radius;
+    fade = 1.0f - fade / (g_hill_ring_fade_radius_scale * radius);
     if (fade > 0.0f)
     {
         real spread = fade * radius * 2.0f;
@@ -419,9 +419,9 @@ void hill_ring_draw(long tag, long group, long variant, long pass, void *context
         shader_inputs_set_context(0);
         vertex_compression_set_constants(0, 0);
         material_pass_select(tag, group, ((byte *)context)[4], variant, pass);
-        long material = tag == NONE ? *(long *)(g_485a80 + 0xd0) : tag;
+        long material = tag == NONE ? *(long *)(g_render_globals_definition + 0xd0) : tag;
         byte *reference;
-        dword kind = *(dword *)&g_4e3b44[(short)material];
+        dword kind = *(dword *)&g_tag_instances[(short)material];
         if (kind == 0x5052544d || kind == 0x70727433)
             reference = ((c_polygon_material_reference_19f *)particle_get_tag_interface(material))->reference();
         else
@@ -445,25 +445,25 @@ void hill_ring_draw(long tag, long group, long variant, long pass, void *context
         DWORD old_cull;
         D3DDevice_GetRenderState(D3DRS_CULLMODE, &old_cull);
         {
-            byte const *descriptor = g_43f408[59];
-            vertex_streams_reset(g_51f0f0);
-            *(byte const **)((byte *)g_51f0f0 + 0x8c) = descriptor;
-            if (*(byte const **)((byte *)g_51f0f0 + 0xcc) != descriptor)
-                *(bool *)((byte *)g_51f0f0 + 0x20c) = true;
-            vertex_shader_apply(g_51f0f0);
+            byte const *descriptor = g_vertex_stream_descriptor_table[59];
+            vertex_streams_reset(g_shader_storage.data);
+            *(byte const **)((byte *)g_shader_storage.data + 0x8c) = descriptor;
+            if (*(byte const **)((byte *)g_shader_storage.data + 0xcc) != descriptor)
+                *(bool *)((byte *)g_shader_storage.data + 0x20c) = true;
+            vertex_shader_apply(g_shader_storage.data);
         }
-        vertex_shader_apply(g_51f0f0);
+        vertex_shader_apply(g_shader_storage.data);
         texture_stages_apply();
         D3DDevice_Begin(D3DPT_TRIANGLESTRIP);
         real repetitions = perimeter / (height * 1.2f);
         long rounded = polygon_round_19f(repetitions);
         real texture_scale = (real)(rounded < 2 ? 2 : polygon_round_19f(repetitions)) / perimeter;
-        long period = g_510c54->field_2_3 * 2;
-        real texture_position = (real)(g_510c54->game_time % period) / (real)period;
+        long period = g_game_time_globals->field_2_3 * 2;
+        real texture_position = (real)(g_game_time_globals->game_time % period) / (real)period;
         for (long step = 0; step <= count; ++step)
         {
             long index = step == count ? 0 : step;
-            real alpha = (maximum_distance - planar_distance_19f(&vertices[index], (point2f const *)&g_4b9da0)) /
+            real alpha = (maximum_distance - planar_distance_19f(&vertices[index], (point2f const *)&g_render_view_storage.camera.position)) /
                 (maximum_distance - spread);
             if (alpha < 0.0f)
                 alpha = 0.0f;

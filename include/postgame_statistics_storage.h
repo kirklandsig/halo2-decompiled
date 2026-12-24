@@ -44,7 +44,7 @@ struct s_postgame_team
 typedef char assert_postgame_player_size[(sizeof(s_postgame_player) == 0x114) ? 1 : -1];
 typedef char assert_postgame_team_size[(sizeof(s_postgame_team) == 0x84) ? 1 : -1];
 
-extern s_postgame_player g_55caf0[16];
-extern s_postgame_team g_55dc30[16];
+extern s_postgame_player g_postgame_players[16];
+extern s_postgame_team g_postgame_teams[16];
 
 #endif

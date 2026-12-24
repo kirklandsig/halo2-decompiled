@@ -7,7 +7,7 @@
 
 void *__fastcall havok_noop_constructor(void *arg_0);
 
-static const unsigned long g_412ff0[0x80 / 4] = {0xffffffff};
+static const unsigned long g_havok_default_collision_mask_table[0x80 / 4] = {0xffffffff};
 
 class c_havok_default_pair_settings
 {
@@ -19,7 +19,7 @@ public:
 	{
 		havok_noop_constructor(this);
 		field_0 = 0;
-		havok_memory_copy_bytes(field_4, g_412ff0, sizeof(field_4));
+		havok_memory_copy_bytes(field_4, g_havok_default_collision_mask_table, sizeof(field_4));
 	}
 };
 

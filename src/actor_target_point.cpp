@@ -20,7 +20,7 @@ PRIVATE __forceinline bool actor_find_prop_marker(s_prop_datum *arg_0, long arg_
 bool actor_get_prop_aim_point(long arg_0, long arg_1, point3f *arg_2, s_path_node_position *arg_3)
 {
     s_path_node_position *const *local_1 = &arg_3;
-    byte *local_2 = g_4f55f0->data + (arg_0 & 0xffff) * 0x888;
+    byte *local_2 = g_actors->data + (arg_0 & 0xffff) * 0x888;
     s_prop_datum *local_3 = prop_ref_get(arg_1);
     byte *local_4 = (byte *)prop_state_get_from_ref(local_3);
     short local_5 = NONE;

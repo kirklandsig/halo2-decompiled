@@ -16,11 +16,11 @@
 #include "sweep_quantize_2e1090.h"
 #include "motion_step_319f70.h"
 
-extern __declspec(align(16)) const float g_4125c0[4] = {65536.0f, 65536.0f, 65536.0f, 65536.0f};
-extern __declspec(align(16)) const float g_4125d0[4] = {65532.0f, 65532.0f, 65532.0f, 65532.0f};
-extern __declspec(align(16)) const float g_4125e0[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+extern __declspec(align(16)) const float g_havok_sweep_quantization_bias[4] = {65536.0f, 65536.0f, 65536.0f, 65536.0f};
+extern __declspec(align(16)) const float g_havok_sweep_box_ceiling[4] = {65532.0f, 65532.0f, 65532.0f, 65532.0f};
+extern __declspec(align(16)) const float g_havok_sweep_coordinate_floor[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 
-#define ARRAY_2E1850(name, T) 	struct name 	{ 		T *data; 		long size; 		unsigned long capacity_and_flags; 		name() : data(0), size(0), capacity_and_flags(0x80000000) {} 		~name() 		{ 			if ((capacity_and_flags & 0x80000000) == 0) 			{ 				g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(T), 0x12); 			} 		} 	};
+#define ARRAY_2E1850(name, T) 	struct name 	{ 		T *data; 		long size; 		unsigned long capacity_and_flags; 		name() : data(0), size(0), capacity_and_flags(0x80000000) {} 		~name() 		{ 			if ((capacity_and_flags & 0x80000000) == 0) 			{ 				g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(T), 0x12); 			} 		} 	};
 
 #define STACK_ARRAY_2E1850(name, base, T) 	struct name : base 	{ 		T *stack_block; 		long stack_capacity; 		name(long capacity); 		~name(); 	};
 
@@ -28,7 +28,7 @@ extern __declspec(align(16)) const float g_4125e0[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 // the area is too small
 inline void *stack_allocate_2e1850(long size)
 {
-	c_havok_memory_allocator *memory = g_memory_2d88a0;
+	c_havok_memory_allocator *memory = g_havok_block_allocator;
 	long free = memory->stack_free;
 	if (size > free)
 	{
@@ -55,7 +55,7 @@ s_havok_sweep_index_stack::s_havok_sweep_index_stack(long capacity)
 // @retail 0x2e18e0
 s_havok_sweep_index_stack::~s_havok_sweep_index_stack()
 {
-	g_memory_2d88a0->release_stack(stack_block, (stack_capacity * sizeof(short) + 15) & ~15);
+	g_havok_block_allocator->release_stack(stack_block, (stack_capacity * sizeof(short) + 15) & ~15);
 }
 
 ARRAY_2E1850(s_havok_vector_array, __m128)
@@ -76,7 +76,7 @@ s_havok_stack_vector_array::s_havok_stack_vector_array(long capacity)
 // @retail 0x2e1a10
 s_havok_stack_vector_array::~s_havok_stack_vector_array()
 {
-	g_memory_2d88a0->release_stack(stack_block, (stack_capacity * sizeof(__m128) + 15) & ~15);
+	g_havok_block_allocator->release_stack(stack_block, (stack_capacity * sizeof(__m128) + 15) & ~15);
 }
 
 ARRAY_2E1850(s_havok_long_array, long)
@@ -97,7 +97,7 @@ s_havok_stack_long_array::s_havok_stack_long_array(long capacity)
 // @retail 0x2e1b40
 s_havok_stack_long_array::~s_havok_stack_long_array()
 {
-	g_memory_2d88a0->release_stack(stack_block, (stack_capacity * sizeof(long) + 15) & ~15);
+	g_havok_block_allocator->release_stack(stack_block, (stack_capacity * sizeof(long) + 15) & ~15);
 }
 
 ARRAY_2E1850(s_havok_byte_array, char)
@@ -118,11 +118,11 @@ s_havok_stack_byte_array::s_havok_stack_byte_array(long capacity)
 // @retail 0x2e1c70
 s_havok_stack_byte_array::~s_havok_stack_byte_array()
 {
-	g_memory_2d88a0->release_stack(stack_block, (stack_capacity * sizeof(char) + 15) & ~15);
+	g_havok_block_allocator->release_stack(stack_block, (stack_capacity * sizeof(char) + 15) & ~15);
 }
 
-extern __declspec(align(16)) const unsigned long g_4124a0[4];
-#define sign_mask_2e1d10 g_4124a0
+extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
+#define sign_mask_2e1d10 g_havok_vector_sign_mask
 
 // stores `value` after the axis's last endpoint, in room already made
 inline void push_endpoint_2e1d10(s_havok_sweep_axis *axis, s_havok_sweep_endpoint value)
@@ -199,7 +199,7 @@ c_havok_axis_sweep::c_havok_axis_sweep(long arg_0, long arg_1, int bits)
 	sweep->cells_used = (1 << bits) - 1;
 	if (sweep->cells_used != 0)
 	{
-		sweep->cells = (s_havok_sweep_grid_cell *)g_memory_2d88a0->allocate(sweep->cells_used * sizeof(s_havok_sweep_grid_cell), 0x1c);
+		sweep->cells = (s_havok_sweep_grid_cell *)g_havok_block_allocator->allocate(sweep->cells_used * sizeof(s_havok_sweep_grid_cell), 0x1c);
 	}
 	for (long cell = 0; cell < sweep->cells_used; cell++)
 	{

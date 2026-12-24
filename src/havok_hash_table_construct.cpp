@@ -6,9 +6,9 @@
 void __cdecl havok_memory_fill_bytes(void *buffer, int value, unsigned long size);
 
 // @retail 0x2d9470
-lane_a_name_table::lane_a_name_table()
+s_havok_name_table::s_havok_name_table()
 {
-	slots = (unsigned long *)g_memory_2d88a0->allocate_block(0x80, 0x12);
+	slots = (unsigned long *)g_havok_block_allocator->allocate_block(0x80, 0x12);
 	havok_memory_fill_bytes(slots, 0, 0x80);
 	field_4 = 0;
 	mask = 0xf;

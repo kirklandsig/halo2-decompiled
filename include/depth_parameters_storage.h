@@ -10,8 +10,7 @@ struct s_render_depth_layer
     real distance;
 };
 
-extern s_render_depth_layer g_4850c4;
-#define g_4850c8 (g_4850c4.mode)
+extern s_render_depth_layer g_render_current_depth_layer;
 
 typedef char assert_depth_parameters_size[(
     offsetof(s_render_depth_layer, mode) == 4 &&

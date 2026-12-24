@@ -65,7 +65,7 @@ short __stdcall actor_behavior_tracking_evaluate(long actor_index, s_slot *slot,
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_24_data *state = (s_slot_24_data *)slot->unknownc;
-	short result = g_46fbe8;
+	short result = g_actor_behavior_result_continue;
 
 	if (state->unknown00)
 	{
@@ -82,19 +82,19 @@ short __stdcall actor_behavior_tracking_evaluate(long actor_index, s_slot *slot,
 					ai_dialogue_request_actor_line(0x30, actor_index, NULL, node->object_index, NONE);
 			}
 		}
-		result = g_46fbe4;
+		result = g_actor_behavior_result_none;
 	}
 	else if (actor->prop_index == NONE || !prop_node_view(prop_node_get(actor->prop_index)))
 	{
-		result = g_46fbe4;
+		result = g_actor_behavior_result_none;
 	}
 	return result;
 }
 
-long g_46f6d8 = 0xffc;
+long g_actor_behavior_tracking_mask = 0xffc;
 
 // retail sets mask at start-up (0x377b30) from the constant at 0x46f6d8
-s_slot_handler_2 g_47e080 ={
+s_slot_handler_2 g_actor_behavior_track_target ={
 	{
 		0x24, 2, 0, -2, 0,
 		actor_behavior_tracking_priority, actor_behavior_tracking_evaluate, actor_behavior_tracking_start, 0, NONE, {0},
@@ -102,7 +102,7 @@ s_slot_handler_2 g_47e080 ={
 	},
 	(t_slot_proc)actor_behavior_tracking_move, 0, actor_behavior_tracking_trail_aim
 };
-static c_slot_mask_initializer initialize_mask_47e080(g_47e080.head.mask, g_46f6d8);
+static c_slot_mask_initializer initialize_mask_47e080(g_actor_behavior_track_target.head.mask, g_actor_behavior_tracking_mask);
 
 short __stdcall ai_rate_line_of_sight(short type, point3f const *origin, point3f const *point, short team,
 	long object_index, long count, bool unknown, bool unknown2, bool unknown3, long *arg_9);
@@ -159,7 +159,7 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 					path_point_get_world_position(&view->unknown78, &point);
 					actor_predict_aim_origin(actor->unknown018, 1, &point, NULL, NULL, &position);
 					cluster = view->unknown78.output_index == NONE ?
-						*(short *)((byte *)view + 0x72) : structure_find_cluster_above_point(g_4e0348, &point);
+						*(short *)((byte *)view + 0x72) : structure_find_cluster_above_point(g_loaded_level_section, &point);
 					state->unknown00 = ai_rate_line_of_sight(*(short *)((byte *)actor + 0x254),
 						(point3f const *)((byte *)actor + 0x22c), &position, cluster, NONE, count, false,
 						actor->unknown26c != NONE, true, NULL) == 0;
@@ -204,7 +204,7 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 		}
 		else if (type == 1)
 		{
-			actor_claim_firing_position(actor_index, g_470fa0);
+			actor_claim_firing_position(actor_index, g_firing_position_none);
 			result = actor_set_point_goal(actor_index, &view->unknown78, *(long *)((byte *)view + 0x74), NONE, false);
 			target = view->unknown78;
 		}
@@ -254,7 +254,7 @@ void __stdcall actor_behavior_tracking_trail_aim(long actor_index, s_slot *slot)
 			actor->unknown41c = 3;
 			actor->unknown420 = 0;
 		}
-		else if (state->unknown0c - state->unknown0a < MAX(state->unknown0c / 3, real_to_long((real)g_510c54->field_2_3 * 3.0f)))
+		else if (state->unknown0c - state->unknown0a < MAX(state->unknown0c / 3, real_to_long((real)g_game_time_globals->field_2_3 * 3.0f)))
 		{
 			if (view)
 			{
@@ -321,12 +321,12 @@ bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot)
     else
     {
         byte *character = (byte *)actor_get_character_tracking_settings(actor_index);
-        duration = character ? random_real_between(&g_4e7408->unknown0, NULL, 0, *(real *)(character + 4), *(real *)(character + 8)) : 8.0f;
+        duration = character ? random_real_between(&g_random_seeds->unknown0, NULL, 0, *(real *)(character + 4), *(real *)(character + 8)) : 8.0f;
         if (!squad_has_nearby_firing_position(actor_index, &view->unknown78, *(long *)((byte *)view + 0x74),
             actor->unknown26c == NONE ? 2.0f : 5.0f, 0.0f))
             goto failed;
     }
-    long ticks = real_to_long((real)g_510c54->field_2_3 * duration);
+    long ticks = real_to_long((real)g_game_time_globals->field_2_3 * duration);
     state->unknown0a = (short)ticks;
     state->unknown0c = (short)ticks;
     state->unknown08 = 0;
@@ -336,7 +336,7 @@ bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot)
     {
         if (view->unknown70 == 0)
         {
-            byte *prop = g_50241c->data + (node->unknown08 & 0xffff) * 0xc4;
+            byte *prop = g_props->data + (node->unknown08 & 0xffff) * 0xc4;
             if (!prop[0x32])
                 prop[0x32] = ai_dialogue_request_actor_line(0x31, actor_index, NULL, node->object_index, NONE);
         }

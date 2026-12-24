@@ -8,7 +8,7 @@
 #include "pair_agents_2eab70.h"
 #include <xmmintrin.h>
 
-extern __declspec(align(16)) const float g_412420[4];
+extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
 
 struct c_query_transform
 {
@@ -179,7 +179,7 @@ void c_havok_multiray_update_view::havok_multiray_convex_agent_update(void const
 			}
 			s_havok_multiray_kept_contact *point = &points->points[points->count++];
 			__m128 f = _mm_set1_ps(output.fraction);
-			__m128 at = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_412420, f), ray.from), _mm_mul_ps(f, ray.to));
+			__m128 at = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, f), ray.from), _mm_mul_ps(f, ray.to));
 			point->position.transform(&b->motion->transform, &at);
 			point->normal.rotate(&b->motion->transform, &output.normal);
 			point->position_and_distance[3] = (output.fraction - 1.0f) * ((float const *)&each->start)[3];

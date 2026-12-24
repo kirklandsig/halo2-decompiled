@@ -47,7 +47,7 @@ bool __stdcall actor_behavior_squad_area_move(long actor_index, s_slot *slot)
 		long other_index;
 		bool unknown;
 
-		if (!REFERENCE_EQUAL(actor->unknown418, g_470fa0) &&
+		if (!REFERENCE_EQUAL(actor->unknown418, g_firing_position_none) &&
 			(actor->unknown504 == 2 || (actor->unknown225 ? 1.2f : 0.6f) > actor_get_remaining_path_length(actor_index)))
 		{
 			actor_remember_firing_position(actor_index, actor->unknown418, false);
@@ -60,7 +60,7 @@ bool __stdcall actor_behavior_squad_area_move(long actor_index, s_slot *slot)
 		request.unknown69c = actor->unknown328 <= 2;
 		scratch = ai_scratch_buffer_get();
 		s_reference reference = actor_find_firing_position(actor_index, &request, 0, &other_index, scratch, &unknown);
-		if (REFERENCE_EQUAL(reference, g_470fa0))
+		if (REFERENCE_EQUAL(reference, g_firing_position_none))
 		{
 			actor_get(actor_index)->unknown040 = false;
 			result = false;
@@ -70,7 +70,7 @@ bool __stdcall actor_behavior_squad_area_move(long actor_index, s_slot *slot)
 			s_reference found_reference = reference;
 
 			reference = actor_adopt_firing_position(actor_index, reference, other_index, scratch, unknown, true);
-			if (REFERENCE_EQUAL(reference, g_470fa0) && (actor->unknown5b4 > 4 || actor->unknown26c != NONE))
+			if (REFERENCE_EQUAL(reference, g_firing_position_none) && (actor->unknown5b4 > 4 || actor->unknown26c != NONE))
 			{
 				actor_remember_firing_position(actor_index, found_reference, false);
 			}
@@ -97,10 +97,10 @@ void __stdcall actor_behavior_squad_area_control(long actor_index, s_slot *slot)
 // @retail 0x1bced0
 short __stdcall actor_behavior_evaluate_continue(long actor_index, s_slot *slot, bool active)
 {
-	return g_46fbe8;
+	return g_actor_behavior_result_continue;
 }
 
-s_slot_handler_2 g_47eb58 =
+s_slot_handler_2 g_actor_behavior_squad_area =
 {
 	{
 		0x6b, 2, 0xfff, -2, 0,

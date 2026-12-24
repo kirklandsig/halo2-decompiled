@@ -100,7 +100,7 @@ class MapFile:
         place, size, address = self.get(a + index * STRUCTURE_SIZE, "<3I")
         self.parts = self.parts[:2] + [(address, size, place)]
         structure = self.word(address + 4)
-        self.symbols = {"g_4e0348": structure, "g_4e0340": self.word(structure + 0x18)}
+        self.symbols = {"g_loaded_level_section": structure, "g_structure_collision_bsp": self.word(structure + 0x18)}
 
     def boxes(self):
         """The trigger volumes as drive.py's watches read them."""
