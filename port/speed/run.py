@@ -481,6 +481,10 @@ def value_at(series, second, column):
     return series[max(i, 0)][column] if i >= 0 else 0
 
 
+# a press as the runtime's gamepad script says it: the second, the line, the button
+PAD_MADE_RE = re.compile(r"^port runtime: gamepad script: ([\d.]+) s \(line (\d+)(?:,[^)]*)?\): (?:pad \d: )?(\S+) (?:down|tap)\b")
+
+
 def screens(pad, end, skip=0.0):
     """The run's windows between gamepad presses: [(label, start, end)].
     A window ends at a press and is named by the press's comment (the
@@ -489,7 +493,7 @@ def screens(pad, end, skip=0.0):
     out = []
     previous = skip
     presses = [p for p in pad if p.get("run second") is not None and
-               re.search(r"(^|\s)(down|press)(\s|$)", p.get("what", ""))]
+               re.search(r"(^|\s)(down|press|tap)(\s|$)", p.get("what", ""))]
     presses.sort(key=lambda p: p["run second"])
     for i, p in enumerate(presses):
         t = float(p["run second"])
@@ -2141,11 +2145,11 @@ def run_image_direct(args, run_dir, preload, samples):
         f.write("seconds\tframes presented\tdraw calls\ttriangles\n")
         for sec, frames, draws, triangles in rows:
             f.write("%.2f\t%d\t%d\t%d\n" % (sec, frames, draws, triangles))
-    pad, at = [], 0.0
-    for st in steps:
-        if st["action"] in ("press", "down"):
-            pad.append({"what": "%s down" % " ".join(st["words"][:1]), "run second": st["time"],
-                        "note": st["note"].strip()})
+    # the presses at the seconds the program made them (a script's line may wait for its screen and have none of its own)
+    notes = dict((st["line"], st["note"].strip()) for st in steps)
+    with open(os.path.join(run_dir, "run.out"), errors="replace") as f:
+        pad = [{"what": m.group(3) + " down", "run second": float(m.group(1)), "note": notes.get(int(m.group(2)), "")}
+               for m in map(PAD_MADE_RE.match, f) if m]
     with open(os.path.join(run_dir, "report.json"), "w") as f:
         json.dump({"settings": {"script": os.path.relpath(script, ROOT) if script else None,
                                 "graphics": args.graphics, "seconds": args.seconds,

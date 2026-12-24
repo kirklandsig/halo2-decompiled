@@ -7,7 +7,10 @@
    for terminals alone; every other call goes on to the C library.
 
    pads.py makes the terminals, links them into the folder the backend searches (HALO2_PORT_INPUT_DIR) and writes the
-   events. A file there called "who-N" holds the address of the pad on terminal N, so that a pad put back is known. */
+   events. A file there called "who-N" holds the address of the pad on terminal N, so that a pad put back is known, and
+   when the terminal was made. The host gives a terminal's number again once it is closed, to another program's pad or to
+   somebody's text window: a terminal made at another time is not ours, and no question of it is answered, so the
+   backend leaves it alone. (Two readers of one terminal would each get a part of what is written.) */
 
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -23,13 +26,29 @@
 #include <unistd.h>
 
 /* a terminal's far end; the host gives these device numbers 136 to 143 */
-static int terminal(int fd, unsigned *number)
+static int terminal(int fd, struct stat *status)
 {
-	struct stat status;
-	if (fstat(fd, &status) != 0 || !S_ISCHR(status.st_mode))
+	return fstat(fd, status) == 0 && S_ISCHR(status->st_mode) && major(status->st_rdev) >= 136 && major(status->st_rdev) <= 143;
+}
+
+/* the address of the pad on a terminal, from its file; 0 when there is none, or the terminal is not the one of the file */
+static int address(const struct stat *status, char *line, int size)
+{
+	char path[1024];
+	const char *folder = getenv("HALO2_PORT_INPUT_DIR");
+	long long second = 0;
+	long part = 0;
+	FILE *file;
+	int known;
+	snprintf(path, sizeof(path), "%s/who-%u", folder ? folder : ".", minor(status->st_rdev));
+	file = fopen(path, "r");
+	if (!file)
 		return 0;
-	*number = minor(status.st_rdev);
-	return major(status.st_rdev) >= 136 && major(status.st_rdev) <= 143;
+	known = fgets(line, size, file) != NULL && fscanf(file, "%lld %ld", &second, &part) == 2 &&
+		second == (long long)status->st_ctim.tv_sec && part == (long)status->st_ctim.tv_nsec;
+	fclose(file);
+	line[strcspn(line, "\n")] = 0;
+	return known;
 }
 
 static void set(unsigned char *bits, unsigned size, unsigned bit)
@@ -39,7 +58,7 @@ static void set(unsigned char *bits, unsigned size, unsigned bit)
 }
 
 /* the answer to one of the backend's questions: a byte count or 0, or -1 for one a pad does not know */
-static int answer(unsigned number, unsigned long request, void *out)
+static int answer(const char *who, unsigned long request, void *out)
 {
 	static const unsigned short keys[] = {BTN_A, BTN_B, BTN_X, BTN_Y, BTN_TL, BTN_TR, BTN_SELECT, BTN_START, BTN_THUMBL, BTN_THUMBR};
 	static const unsigned short axes[] = {ABS_X, ABS_Y, ABS_Z, ABS_RX, ABS_RY, ABS_RZ, ABS_HAT0X, ABS_HAT0Y};
@@ -67,19 +86,7 @@ static int answer(unsigned number, unsigned long request, void *out)
 	if (kind == _IOC_NR(EVIOCGNAME(0)))
 		return snprintf(out, size, "stand-in pad");
 	if (kind == _IOC_NR(EVIOCGUNIQ(0)))
-	{
-		char path[1024];
-		const char *folder = getenv("HALO2_PORT_INPUT_DIR");
-		FILE *file;
-		snprintf(path, sizeof(path), "%s/who-%u", folder ? folder : ".", number);
-		file = fopen(path, "r");
-		if (!file)
-			return -1;
-		if (!fgets(out, (int)size, file))
-			*(char *)out = 0;
-		fclose(file);
-		return (int)strlen(out);
-	}
+		return snprintf(out, size, "%s", who);
 	if (kind == _IOC_NR(EVIOCGBIT(EV_KEY, 0)))
 	{
 		for (i = 0; i < sizeof(keys) / sizeof(keys[0]); i++)
@@ -100,13 +107,10 @@ typedef int (*ioctl_call)(int fd, unsigned long request, ...);
 
 static int asked(const char *name, int fd, unsigned long request, void *argument)
 {
-	unsigned number;
-	int own;
-	if (_IOC_TYPE(request) == 'E' && terminal(fd, &number))
-	{
-		own = answer(number, request, argument);
-		return own;
-	}
+	struct stat status;
+	char who[64] = "";
+	if (_IOC_TYPE(request) == 'E' && terminal(fd, &status))
+		return address(&status, who, sizeof(who)) ? answer(who, request, argument) : -1;
 	return ((ioctl_call)dlsym(RTLD_NEXT, name))(fd, request, argument);
 }
 

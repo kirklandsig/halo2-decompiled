@@ -1,11 +1,13 @@
-/* port/window/window_library.c: the window through the host's window
-   library, the open-source SDL library's version 2, loaded at run time by
-   its file name (libSDL2-2.0.so.0 on Linux, SDL2.dll on Windows;
-   HALO2_PORT_WINDOW_LIBRARY names another), the way port/sound/pulse.c
-   loads the sound server's library. No header of the library is needed:
-   the few calls, structures and numbers used are declared below in the
-   port's own words, from the library's public documentation of its
-   version 2 programming interface (its calls are C calls on both hosts).
+/* port/window/window_library.c: the window on Linux, through the host's
+   window library, the open-source SDL library's version 2, loaded at run
+   time by its file name (libSDL2-2.0.so.0; HALO2_PORT_WINDOW_LIBRARY
+   names another), the way port/sound/pulse.c loads the sound server's
+   library. On Windows this file is empty: window_system.c opens the
+   window with the system's own calls, and a program that looked for this
+   library's file would find whatever file of that name the PC has. No
+   header of the library is needed: the few calls, structures and numbers
+   used are declared below in the port's own words, from the library's
+   public documentation of its version 2 programming interface.
 
    What it does: one window of the frame's size (centred, resizable by the
    player, and switched to full screen in the desktop's own mode on
@@ -17,9 +19,9 @@
    texture and has the graphics card scale it to the picture's place and
    clear the bars (auto, the default, takes an accelerated renderer when
    the library makes one), or into the library's own off-screen pixel
-   surface of the window, each pixel by this code (the picture fitted
-   with bars, window.c), handed to the window system (surface; also
-   auto's way when no accelerated renderer is made). The picture's filter
+   surface of the window, each pixel by this code (the picture fitted with
+   bars, window.c), handed to the window system (surface; also auto's way
+   when no accelerated renderer is made). The picture's filter
    (HALO2_PORT_WINDOW_FILTER, README.md "Sharp or smooth pixels") is the
    renderer's scaling of the frame's texture, nearest or linear, and for
    the sharp filter a pass of the renderer's into a texture at the whole
@@ -27,32 +29,30 @@
    HALO2_PORT_WINDOW_VSYNC=1 the renderer is asked to wait for the
    display's refresh at each hand-over (the library's call that sets it
    for a renderer, or, in versions without that call, the renderer made
-   with it); the window's surface has no such wait (one note). While
-   the window is hidden or minimised nothing is drawn. The
-   library's event queue is read for the
-   keys (by position), the mouse's buttons, wheel and relative motion, the
-   focus, the window's changes of size and uncovered parts, and the
-   close, at which the window is hidden at once (window.c: the program
-   may still be ending for a while after it). The library's own
-   handlers for the interrupt and termination signals are turned off
-   before it starts (its "no signal handlers" setting), so Ctrl+C and the
-   port's own signals keep their meaning. Only the video part of the
-   library is started: its joystick and game controller parts stay off,
-   since the runtime reads gamepads itself (port/runtime/gamepad_evdev.c,
-   gamepad_windows.c). HALO2_PORT_WINDOW_DRIVER picks the library's video
-   driver (its "video driver" setting); the tests use its off-screen and
-   dummy drivers, which open nothing on any display. The library keeps
-   the display's screen saver off while its video is started (its own
-   default, which its "allow screen saver" setting turns round); on
-   Windows the process is asked to be aware of each display's density. A
-   renderer whose graphics device is lost for a while (a locked screen, a
-   PC that slept) is waited for before the surface takes over
+   with it); the window's surface has no such wait (one note). While the
+   window is hidden or minimised nothing is drawn. The library's event
+   queue is read for the keys (by position), the mouse's buttons, wheel
+   and relative motion, the focus, the window's changes of size and
+   uncovered parts, and the close, at which the window is hidden at once
+   (window.c: the program may still be ending for a while after it). The
+   library's own handlers for the interrupt and termination signals are
+   turned off before it starts (its "no signal handlers" setting), so
+   Ctrl+C and the port's own signals keep their meaning. Only the video
+   part of the library is started: its joystick and game controller parts
+   stay off, since the runtime reads gamepads itself
+   (port/runtime/gamepad_evdev.c). HALO2_PORT_WINDOW_DRIVER picks the
+   library's video driver (its "video driver" setting); the tests use its
+   off-screen and dummy drivers, which open nothing on any display. The
+   library keeps the display's screen saver off while its video is started
+   (its own default, which its "allow screen saver" setting turns round).
+   A renderer whose graphics device is lost for a while (a locked screen,
+   a PC that slept) is waited for before the surface takes over
    (port_library_try_later). */
 
-#include <dlfcn.h>
 #ifndef _WIN32
+
+#include <dlfcn.h>
 #include <pthread.h>
-#endif
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -60,11 +60,7 @@
 
 #include "window_backend.h"
 
-#ifdef _WIN32
-#define PORT_WINDOW_LIBRARY_FILE "SDL2.dll"
-#else
 #define PORT_WINDOW_LIBRARY_FILE "libSDL2-2.0.so.0"
-#endif
 
 /* ---- the library's interface, in the port's words ---- */
 
@@ -320,7 +316,6 @@ static unsigned char *port_library_drawn;
 static size_t port_library_drawn_size;
 static unsigned port_library_drawn_width, port_library_drawn_height;
 
-#ifndef _WIN32
 /* A display that goes away on a Wayland desktop: unplugged, or a monitor
    that drops its line as it goes to sleep. Version 2.30.0 of the library
    gives the display's record back and then reads it, and gives it back once
@@ -400,7 +395,6 @@ static void port_library_watch_displays(void)
 	if (watch)
 		watch(port_library_display_watch, NULL);
 }
-#endif
 
 static void port_library_let_go(void)
 {
@@ -594,14 +588,7 @@ static int port_library_renderer_failed(const char *what)
 	return -1;
 }
 
-#ifdef _WIN32
-/* the system's number for the last failure on this thread, and the one of
-   a file that is no library of this program's kind */
-static uint32_t (__attribute__((stdcall)) *port_library_last_error)(void);
-#define PORT_LIBRARY_WRONG_KIND 193u
-#endif
 
-#ifndef _WIN32
 /* on a Wayland desktop the library from 2.30 on opens the
    window by Wayland itself, where its own choice is the X server inside
    the desktop. Through that one the pointer was left outside the window
@@ -617,7 +604,6 @@ static int port_library_wants_wayland(void)
 	port_library_version(&version);
 	return version.major > 2 || (version.major == 2 && version.minor >= 30);
 }
-#endif
 
 static int port_library_open(char *why, size_t room)
 {
@@ -628,13 +614,9 @@ static int port_library_open(char *why, size_t room)
 	port_library_file = port_window_setting("HALO2_PORT_WINDOW_LIBRARY");
 	if (!port_library_file)
 		port_library_file = PORT_WINDOW_LIBRARY_FILE;
-#ifdef _WIN32
-	*(void **)&port_library_last_error = dlsym(dlopen("kernel32.dll", RTLD_NOW), "GetLastError");
-#endif
 	port_library = dlopen(port_library_file, RTLD_NOW | RTLD_LOCAL);
 	if (!port_library)
 	{
-#ifndef _WIN32
 		/* a file that is there and cannot be loaded, most often as another
 		   library it needs has no 32-bit form here: the loader's own words
 		   name that one, and "not there" would send the player after the
@@ -652,25 +634,6 @@ static int port_library_open(char *why, size_t room)
 			snprintf(why, room, "the window library cannot be loaded (%s)", said);
 			return 0;
 		}
-#endif
-#ifdef _WIN32
-		/* a file of that name that is no library for a 32-bit program,
-		   as the 64-bit one of the same name most PCs' games have: said
-		   at once, since the system's own calls then open the window and
-		   the reason would be lost */
-		if (port_library_last_error && port_library_last_error() == PORT_LIBRARY_WRONG_KIND)
-		{
-			/* the line made by itself, not from the reason: the room
-			   for that is short, and a long path would end the line
-			   before it says what is wrong */
-			static char text[1200];
-			snprintf(why, room, "not a window library a 32-bit program can load: %s", port_library_file);
-			snprintf(text, sizeof(text), "the window library %s is there, but not one a 32-bit program can load; the "
-				"system's own window calls are used", port_library_file);
-			port_window_note(text);
-			return 0;
-		}
-#endif
 		snprintf(why, room, "the window library %s is not there", port_library_file);
 		return 0;
 	}
@@ -701,20 +664,9 @@ static int port_library_open(char *why, size_t room)
 	/* before the start: the library's handlers of the interrupt and
 	   termination signals stay off, and a driver asked for is the one */
 	port_library_set("SDL_NO_SIGNAL_HANDLERS", "1");
-#ifndef _WIN32
 	port_library_keep_displays();
-#endif
-#ifdef _WIN32
-	/* Windows: the process aware of each display's density, as the
-	   system's own backend makes it (sizes in the display's pixels, the
-	   picture not enlarged by the system; the library takes what an
-	   older Windows has of it); a version of the library without the
-	   setting leaves it as it is */
-	port_library_set("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2");
-#endif
 	if (driver)
 		port_library_set("SDL_VIDEODRIVER", driver);
-#ifndef _WIN32
 	else if (port_library_wants_wayland())
 	{
 		/* tried first; where it does not start, the library's own choice */
@@ -726,7 +678,6 @@ static int port_library_open(char *why, size_t room)
 			port_library_set("SDL_VIDEODRIVER", "");
 		}
 	}
-#endif
 	if (!started && port_library_start(PORT_LIBRARY_VIDEO) != 0)
 	{
 		snprintf(why, room, "no display: the window library could not start its video (%s)", port_library_error());
@@ -734,9 +685,7 @@ static int port_library_open(char *why, size_t room)
 		port_library_let_go();
 		return 0;
 	}
-#ifndef _WIN32
 	port_library_watch_displays();
-#endif
 	/* keys only: the library's text input (on by default on a desktop,
 	   where it may open the system's input method window) is turned off */
 	*(void **)&port_library_stop_text = dlsym(port_library, "SDL_StopTextInput");
@@ -1185,10 +1134,8 @@ static void port_library_pump(void)
 	union port_library_event event;
 	int taken;
 	double asked, got;
-#ifndef _WIN32
 	/* (the library is done with a display that went) */
 	__atomic_store_n(&port_library_display_went, 0, __ATOMIC_RELEASE);
-#endif
 	port_library_place_back();
 	port_library_anew();
 	/* at most this many a frame, so a flood cannot hold the game; each ask
@@ -1383,3 +1330,5 @@ const struct port_window_backend port_window_library_backend = {
 	port_library_capture, port_library_has_focus, port_library_fullscreen, port_library_describe,
 	port_library_window_id, port_library_title, port_library_hide,
 	NULL /* the library's own pump is how it reads the window system's events: always made */};
+
+#endif

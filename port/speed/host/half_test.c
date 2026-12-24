@@ -67,6 +67,21 @@ int PORT_HOST_CALL port_host_code_memory_free(void *address)
 	return 0;
 }
 
+void *PORT_HOST_CALL port_host_code_pages(size_t length, const char *name)
+{
+	(void)length;
+	(void)name;
+	return NULL;
+}
+
+int PORT_HOST_CALL port_host_code_pages_run(void *at, size_t length, int run)
+{
+	(void)at;
+	(void)length;
+	(void)run;
+	return -1;
+}
+
 static unsigned long long test_state = 88172645463325252ull;
 
 static unsigned test_next(unsigned n)

@@ -259,14 +259,6 @@ close also checks, in an exit-time function of the test's that the
 close's exit runs, that the window was hidden, the mouse let go and the
 gamepad's state nothing held.
 
-With --wine --windows-library FILE (FILE your own copy of the
-window library's DLL for 32-bit Windows: the tree holds none, this host
-has none, and without the option a note says the run was not made) the
-keys mode runs once more as keys-library, with the window opened through
-that DLL in place of the system's calls: the opening line must name the
-library, its version and its video driver, and each read of the key
-script must give the state the Linux program's read gave.
-
 With --wine the Windows test also resizes the window (the system's own
 size call, as the player's drag), switches full screen with F11 and
 Alt+Enter, and presses Alt alone (the system's menu must not hold the
@@ -356,10 +348,15 @@ LIBRARY = "libSDL2-2.0.so.0"
 SAFE_DRIVERS = ("offscreen", "dummy")
 # a library file that is not there
 ABSENT_LIBRARY = "libport-window-absent.so.0"
-# the library's names and the system's window calls, none of which an
-# object may import (window_library.c and window_system.c load them)
-LOADED_NAME_RE = re.compile(r"^(?:__imp_)?_?(SDL_\w+|RegisterClassExA|CreateWindowExA|PeekMessageA|DispatchMessageA|"
-                            r"DefWindowProcA|StretchDIBits|GetRawInputData|RegisterRawInputDevices|ClipCursor)(?:@\d+)?$")
+# the library's names, none of which an object may import: window_library.c
+# loads the library where it is there
+LOADED_NAME_RE = re.compile(r"^(?:__imp_)?_?(SDL_\w+)(?:@\d+)?$")
+# the system's calls that window_system.c looks up while it runs, all of them
+# newer than the oldest Windows the program starts on: every other one is
+# imported (a name kept as text is what a virus scanner stops at)
+LOOKED_UP = {"SetProcessDpiAwarenessContext", "GetDpiForWindow", "GetDpiForSystem", "AdjustWindowRectExForDpi"}
+# the ways to hear keys that are another program's, which no file may name
+OTHERS_KEYS_RE = re.compile(r"GetAsyncKeyState|SetWindowsHook|RegisterHotKey|GetKeyboardState")
 # what the runtime's gamepad backend reads its maps and pads from, and the
 # window's own settings: out of every run's environment
 CLEARED = ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "SDL_VIDEODRIVER", "SDL_VIDEO_DRIVER",
@@ -416,11 +413,11 @@ WINE_C_LIBRARY = "msvcrt"
 # for each time it did (wine_checks)
 WINE_TRIES = 3
 MOMENT_RE = re.compile(r"^MOMENT display ", re.M)
-WINE_SYSTEM_LIBRARIES = ("kernel32", "ntdll", "winmm")
+WINE_SYSTEM_LIBRARIES = ("kernel32", "ntdll", "winmm", "user32", "gdi32", "imm32")
 WINE_MODES = ("no-display", "frames", "input", "resize", "scale-auto", "fullscreen-display", "display-fail",
               "display-none", "cut", "script", "filter-linear", "filter-sharp", "vsync", "title", "close", "answer",
               "events", "keys", "walk", "walk-quarter", "pc", "pc-old", "pc-refused",
-              "session-end", "wrong-library")
+              "session-end")
 # the window's own thread (README.md, "Held
 # by its title bar"). The modes above post a message and look at the next
 # frame's or read's answer, so they run with the events taken there: once by
@@ -429,7 +426,7 @@ WINE_MODES = ("no-display", "frames", "input", "resize", "scale-auto", "fullscre
 # (HALO2_PORT_WINDOW_THREAD=wait). The held modes run that thread as a player
 # has it, and once more without it, where the old stop must show
 OWN = "+own"
-WINE_MODES += tuple(mode + OWN for mode in WINE_MODES if mode not in ("no-display", "wrong-library", "answer"))
+WINE_MODES += tuple(mode + OWN for mode in WINE_MODES if mode not in ("no-display", "answer"))
 # what a held mode is started with (None: nothing set, the thread is there)
 HELD_MODES = {"held": None, "held-old": "0", "held-pc": "yes", "close-held": None, "close-held-old": "0"}
 WINE_MODES += tuple(HELD_MODES)
@@ -641,7 +638,7 @@ ONLY = []
 ONLY_USED = set()
 PARTS = ("demo", "made-up", "play", "windows-room", "screen")
 # a run another run is held against
-ONLY_NEEDS = {"keys+own": "keys-dummy", "keys": "keys-dummy", "keys-library": "keys-dummy"}
+ONLY_NEEDS = {"keys+own": "keys-dummy", "keys": "keys-dummy"}
 
 
 def asked_for(name, whole=False):
@@ -3308,11 +3305,9 @@ def play_checks(wine, exe, out, windows_path, env, log, notes):
     return checks
 
 
-def wine_checks(probe, win_objs, log, library_dll, linux_done):
+def wine_checks(probe, win_objs, log, linux_done):
     """--wine: the Windows backend on the system's own calls, under Wine
-    with no display: (checks, notes, why skipped or None). library_dll
-    (--windows-library): the window library's own DLL for Windows, with
-    which the keys mode runs once more, through the library's backend"""
+    with no display: (checks, notes, why skipped or None)"""
     wine, why_not = probe.wine_ready()
     tools = probe.windows_tools()
     dll_dir = probe.windows_dll_dir(argparse.Namespace(windows_dlls=None))
@@ -3420,17 +3415,14 @@ def wine_checks(probe, win_objs, log, library_dll, linux_done):
         batch = out / (given + ".bat")
         # filter-linear and filter-sharp: the program's filter mode with
         # that word; vsync: its frames mode with the wait asked for
-        # wrong-library: a 64-bit file in the window library's place
         program_mode = "filter" if mode.startswith("filter-") else \
-            "frames" if mode in ("vsync", "wrong-library") else mode
+            "frames" if mode == "vsync" else mode
         more = ""
         if mode.startswith("walk"):
             # the walk key at the default half, and at a quarter
             # by the setting; the value a held key must then give
             program_mode = "walk"
             more = " %d" % walk_value(0.25 if mode == "walk-quarter" else 0.5)
-        elif mode == "keys-library":
-            program_mode = "keys"
         elif mode in HELD_MODES:
             program_mode = "close" if mode.startswith("close") else "held"
             more = " pc" if mode == "held-pc" else " held" if program_mode == "close" else ""
@@ -3458,32 +3450,10 @@ def wine_checks(probe, win_objs, log, library_dll, linux_done):
             script = out / "gamepad-script.txt"
             script.write_text(SCRIPT_LINES)
             mode_env = dict(env, HALO2_PORT_GAMEPAD_SCRIPT=windows_path(script))
-        elif mode == "wrong-library":
-            # in a folder whose path is longer than the room the window
-            # keeps for a reason, as a player's own folder can be, and
-            # shorter than the 260 characters a path may have on Windows
-            wide = out / ("a-long-name-" * 20)[:max(1, 230 - len(windows_path(out / "x" / "wide-library.dll")))] / \
-                "wide-library"
-            wide.parent.mkdir(exist_ok=True)
-            wide.with_suffix(".c").write_text("int wide_library_call(void) { return 1; }\n")
-            for made in (["clang", "--target=x86_64-pc-windows-msvc", "-c", str(wide) + ".c", "-o", str(wide) + ".obj"],
-                         [tools["lld"], "/NOLOGO", "/MACHINE:X64", "/DLL", "/NOENTRY", "/NODEFAULTLIB",
-                          "/EXPORT:wide_library_call", "/OUT:" + str(wide) + ".dll", str(wide) + ".obj"]):
-                run(made, log)
-            assert pathlib.Path(str(wide) + ".dll").exists()
-            mode_env = dict(env, HALO2_PORT_WINDOW_LIBRARY=windows_path(str(wide) + ".dll"))
         elif mode in ("pc", "pc-old", "pc-refused"):
             mode_env = dict(env, HALO2_PORT_WINDOW_MAP=PC_MAP)
         elif mode == "walk-quarter":
             mode_env = dict(env, HALO2_PORT_WINDOW_WALK="0.25")
-        elif mode == "keys-library":
-            # the keys mode once more, the window through the
-            # window library's own DLL (--windows-library) in place of the
-            # system's calls; the same key script
-            script = out / "keys-key-script.txt"
-            script.write_text(keys_scripts()[1])
-            mode_env = dict(env, HALO2_PORT_WINDOW_KEY_SCRIPT=windows_path(script),
-                            HALO2_PORT_WINDOW_LIBRARY=windows_path(library_dll))
         elif mode == "keys":
             # the key script the Linux test runs, by its Windows path
             script = out / "keys-key-script.txt"
@@ -3612,14 +3582,6 @@ def wine_checks(probe, win_objs, log, library_dll, linux_done):
             lines = [line for line in error_text.splitlines() if line.startswith("port window: ")]
             checks.append(("PASS" if len(lines) == 1 and "no display" in lines[0] else "FAIL", "windows",
                            "no-display: one line on the standard error says so (%d)" % len(lines)))
-        if mode == "wrong-library":
-            lines = [line for line in error_text.splitlines() if line.startswith("port window: ")]
-            checks.append(("PASS" if sum("is there, but not one a 32-bit program can load; the system's own window "
-                                         "calls are used" in line for line in lines) == 1 and
-                           any("the system's own window calls" in line and "keyboard and mouse map" in line
-                               for line in lines) else "FAIL", "windows",
-                           "wrong-library: a 64-bit file in the window library's place: one line says it is not one a "
-                           "32-bit program can load, and the system's own calls open the window"))
         if mode in ("frames", "no-display"):
             lines = [line for line in error_text.splitlines() if line.startswith("port window: ")]
             ok, said = state_said(out / (mode + ".state"), lines, "open" if mode == "frames" else "none")
@@ -3680,21 +3642,7 @@ def wine_checks(probe, win_objs, log, library_dll, linux_done):
                            "of counts, each counting the 40 frames' takings and those left to the next read, and the "
                            "first, in the game's rhythm, has frames left to the read (%d lines; the first %s)" % (
                                len(parts), "%s and %s" % parts[0].group(1, 2) if parts else "none")))
-        if mode == "keys-library":
-            # the window opened through the library's DLL, not
-            # through the system's calls (its opening line says which)
-            opening = [line for line in error_text.splitlines()
-                       if line.startswith("port window: ") and "keyboard and mouse map" in line]
-            through = len(opening) == 1 and (", window library %s " % os.path.basename(library_dll)) in opening[0] and \
-                "the system's own window calls" not in opening[0]
-            checks.append(("PASS" if through else "FAIL", "windows",
-                           "keys-library: the window opens through the window library's DLL named by "
-                           "--windows-library, and its opening line names the library, its version and its video "
-                           "driver (%s)" % (opening[0][len("port window: "):].split(";")[0] if opening else
-                                            "; ".join(line for line in error_text.splitlines()
-                                                      if line.startswith("port window: no window")
-                                                      or "window library" in line)[:300] or "no opening line")))
-        if mode in ("keys", "keys-library"):
+        if mode == "keys":
             # the Windows program's reads of the key script
             # against the Linux program's (window_test.cpp's keys mode, there
             # equal read for read to the runtime's scripted gamepad)
@@ -3715,11 +3663,10 @@ def wine_checks(probe, win_objs, log, library_dll, linux_done):
             else:
                 differ = key_states_differ(ours, theirs)
                 checks.append(("PASS" if differ is None and len(theirs) >= 150 else "FAIL", "windows",
-                               "%s: the Windows program's reads of the key script, through %s, "
+                               "%s: the Windows program's reads of the key script, through the system's own calls, "
                                "give the states the Linux program's reads give, read for read, up to the last step "
                                "timed on the reads (%d reads; %s)" % (
-                                   mode, "the window library's DLL" if mode == "keys-library" else
-                                   "the system's own calls", len(theirs), differ or "none differs")))
+                                   mode, len(theirs), differ or "none differs")))
             held = [state for state in after if state[1] != "0" * 16 or state[0] != "0000"]
             checks.append(("PASS" if held and all(state[1] == "00ff000000000000" and state[0] == "0000"
                                                   for state in held) else "FAIL", "windows",
@@ -3735,13 +3682,6 @@ def wine_checks(probe, win_objs, log, library_dll, linux_done):
         checks += play_checks(wine, exe, out, windows_path, env, log, notes)
 
     modes = WINE_MODES
-    if library_dll and os.path.isfile(library_dll):
-        modes += ("keys-library",)
-    elif library_dll:
-        checks.append(("FAIL", "windows", "--windows-library: no file %s" % library_dll))
-    else:
-        notes.append("windows under Wine: the keys mode through the window library's own DLL was not run (no "
-                     "--windows-library FILE; this host has no Windows build of the library)")
     def run_mode_once(mode):
         # the modes with a window: a desktop of Wine's own with no display
         # driver; no-display: Wine's ordinary desktop, which has no display here
@@ -4261,9 +4201,6 @@ def main():
     ap.add_argument("--scale", type=int, default=1, help="the window's scale for --frame-file (default 1)")
     ap.add_argument("--wine", action="store_true", help="also run the Windows backend (the system's own window "
                                                         "calls) under Wine, on a desktop with no display driver")
-    ap.add_argument("--windows-library", metavar="FILE", help="with --wine: the window library's own DLL for 32-bit "
-                    "Windows (your copy; none is in the tree or on this host). The keys mode then runs once more "
-                    "with the window opened through it in place of the system's calls")
     ap.add_argument("--only", metavar="NAME", action="append", default=[], help="run only the runs of this name and "
                     "those whose names go on after it with - or + (keys: keys-dummy, keys-offscreen and, with --wine, "
                     "keys and keys+own), or one of the parts %s; more than once for more" % ", ".join(PARTS))
@@ -4281,12 +4218,19 @@ def main():
         checks.append(("FAIL", "build", problem))
     if not win_problems:
         checks.append(("PASS", "build", "the window's C files compile for Windows (%d objects)" % len(win_objs)))
-    # the screens: nothing of the library or the system's window calls
-    # imported, every defined name the window's own
+    # the screens: nothing of the library imported, the system's calls
+    # imported and not looked up, every defined name the window's own
     imported = sorted({s for obj in window_objs + win_objs if os.path.exists(obj) for s in symbols(obj, True)
                        if LOADED_NAME_RE.match(s)})
     checks.append(("PASS" if not imported else "FAIL", "screen",
-                   "no object imports a window library or system window call (%s)" % (", ".join(imported) or "none")))
+                   "no object imports a window library's call (%s)" % (", ".join(imported) or "none")))
+    texts = {src.name: src.read_text() for src in window_sources()}
+    looked_up = set(re.findall(r'dlsym\((?:port_system_user|dlopen\([^()]*\)), "(\w+)"\)', "".join(texts.values())))
+    checks.append(("PASS" if looked_up == LOOKED_UP else "FAIL", "screen", "the system's calls looked up by name are the four "
+                   "of a newer Windows (others: %s)" % (", ".join(sorted(looked_up ^ LOOKED_UP)) or "none")))
+    heard = sorted({"%s in %s" % (m, name) for name, text in texts.items() for m in OTHERS_KEYS_RE.findall(text)})
+    checks.append(("PASS" if not heard else "FAIL", "screen",
+                   "no file asks the system for keys outside the window (%s)" % (", ".join(heard) or "none")))
     foreign = sorted({s.lstrip("_") for obj in window_objs if os.path.exists(obj)
                       for s in symbols(obj, False, weak=False) if not s.lstrip("_").startswith("port_window_")})
     checks.append(("PASS" if not foreign else "FAIL", "screen",
@@ -4303,8 +4247,7 @@ def main():
     linux_done, wine, wine_log = threading.Event(), None, []
     if args.wine and not win_problems:
         wine = concurrent.futures.ThreadPoolExecutor(1).submit(
-            wine_checks, probe, win_objs, wine_log,
-            os.path.abspath(args.windows_library) if args.windows_library else None, linux_done)
+            wine_checks, probe, win_objs, wine_log, linux_done)
     if not problems:
         c, n = made_up_runs(window_objs, log) if asked_for("made-up", whole=True) else ([], [])
         checks.take(c)

@@ -567,7 +567,8 @@ goto done
 echo The game's program, @IMAGE@, is not beside this file.
 echo If you opened this file inside a ZIP file, unpack the whole ZIP file into a folder
 echo first, and start it there. If the program was here before, a virus scanner may have
-echo taken it away: look at the scanner's list, and allow the file.
+echo taken it away: leave the scanner on, and look at 31 in by-hand.txt, which says what
+echo to compare before you take the file back.
 set "STATUS=2"
 goto done
 :nofolder
@@ -603,8 +604,8 @@ WINDOWS_BUILD_LOOK = '''"%SystemRoot%\\System32\\find.exe" "port build: @BUILD@"
 if not errorlevel 1 goto samebuild
 echo The game's program in this folder, @IMAGE@, is not the one of @BUILD@.
 echo An older one may have stayed here: a virus scanner may have taken the new one away
-echo while the files were unpacked. Look at the scanner's list of what it took, or
-echo unpack the ZIP file into a new folder, and see that @IMAGE@ is in it. Your
+echo while the files were unpacked (31 in by-hand.txt says what to do then). Unpack the
+echo ZIP file into a new folder, and see that @IMAGE@ is in it. Your
 echo profile and saves are in the folder "drives": move it there.
 echo The game was not started.
 set "STATUS=2"
@@ -654,6 +655,17 @@ If this folder came as a ZIP file, unpack the whole file into a folder of your
 own before that; nothing here runs from inside it. A folder that is not synced to
 the net is best (the game writes up to 1.5 GB beside play.cmd). If Windows asks
 before a first start, "More info" and "Run anyway" start the program.
+
+If a virus scanner takes the program away: this is a new program that few PCs
+have, so a scanner may guess. Leave the scanner on. Before you take anything back
+from its list, compare the ZIP file with the release page. In a command prompt
+
+    certutil -hashfile "%USERPROFILE%\\Downloads\\NAME.zip" SHA256
+
+shows its checksum (give the file's own name and place). If the release page has
+another one, or none, delete the ZIP file and this folder. If it is the same, the
+file is the one that was put there; that is no promise that it is safe, and the
+choice is yours. The list is in Windows Security, under Protection history.
 
 2. To play: drag the folder of your copy onto play.cmd. (Or put these files
 beside the maps folder and start play.cmd with a double click; or, in a command
@@ -1531,14 +1543,15 @@ def make_windows_folder(args, sound):
     if name is not None and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .()-]{0,39}", name):
         print("demo.py: --build-name is up to 40 letters, digits, spaces, points and hyphens", file=sys.stderr)
         return 2
-    # (the player's folder's own maker has no words for a build's name yet)
-    maker = PLAYER_FOLDER.is_file() and not name
-    start, guide = windows_texts(settings, name, bool(films))
+    maker = PLAYER_FOLDER.is_file()
+    if not maker:
+        start, guide = windows_texts(settings, name, bool(films))
     out = ROOT / "build" / "port" / args.tag
     image = out / "windows" / WINDOWS_IMAGE
     command = [sys.executable, "port/link.py", "--compiler", "clang", "--tag", args.tag, "--reuse"] + \
         build_options(args) + players_options(args) + (["--online-native"] if PLAYER_FOLDER.is_file() else []) + \
-        ["--windows", "--windows-library", WINDOWS_LIBRARY] + (['--define', 'PORT_BUILD_NAME="%s"' % name] if name else []) + args.link
+        ["--windows", "--windows-library", WINDOWS_LIBRARY] + \
+        (['--define', 'PORT_BUILD_NAME="%s"' % name] if name else []) + args.link
     print("port window demo: the game in a folder for a Windows PC, %s" % folder)
     print("  its start file sets, where the PC's environment does not: " + ", ".join(
         "%s=%s" % (name, settings[name]) for name in sorted(settings)))
@@ -1564,7 +1577,8 @@ def make_windows_folder(args, sound):
         # itself, and has its page, the licence, the commit and a ZIP file
         return subprocess.run([sys.executable, str(PLAYER_FOLDER), "--built", args.tag, "--windows", str(folder)] + [
             word for name in sorted(settings) for word in ("--set", "%s=%s" % (name, settings[name]))] + (
-                ["--film-decoder", os.path.abspath(args.film_decoder)] if films else []), cwd=str(ROOT)).returncode
+                ["--film-decoder", os.path.abspath(args.film_decoder)] if films else []) + (
+                ["--build-name", name] if name else []), cwd=str(ROOT)).returncode
     try:
         folder.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(str(image), str(folder / WINDOWS_PROGRAM))

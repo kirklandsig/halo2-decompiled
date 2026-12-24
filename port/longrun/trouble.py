@@ -1035,11 +1035,13 @@ class UnderWine(Run):
         if word:
             return int(word[0])
         if self.game and image_at(self.game[0], self.args.image) is None:
-            time.sleep(1.5)             # (its end comes just before the batch file's next line)
-            try:
-                return int((self.folder / "status.txt").read_text().split()[0])
-            except (OSError, ValueError, IndexError):
-                return "no status"
+            for _ in range(40):         # (its end comes before the batch file's next line, on a busy machine by some seconds)
+                time.sleep(0.25)
+                try:
+                    return int((self.folder / "status.txt").read_text().split()[0])
+                except (OSError, ValueError, IndexError):
+                    pass
+            return "no status"
         return None
 
     def end(self):

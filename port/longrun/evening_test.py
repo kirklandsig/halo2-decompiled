@@ -165,10 +165,23 @@ def gamepads(folder):
         p = subprocess.Popen([str(asker), str(sorted(place.glob("event*"))[-1])], env=env, stdout=subprocess.PIPE,
                              stderr=subprocess.DEVNULL, text=True)
         first = p.stdout.readline().strip()
-        hands.do("+0 tap a-button", "+%g stick left 0 1" % (pads.TAP + 0.1), "+0.1 unplug")
-        heard.append([first] + p.communicate(timeout=30)[0].split("\n"))
+        hands.do("+0 tap a-button", "+%g stick left 0 1" % (pads.TAP + 0.1))
+        # (pulled out once all of it is heard, not by the clock: what a slow reader has not read by then goes with the gamepad)
+        lines = [first]
+        while lines[-1] not in ("event 3 1 -32767", "ended", ""):
+            lines.append(p.stdout.readline().strip())
+        hands.do("+0 unplug")
+        heard.append(lines + p.communicate(timeout=30)[0].split("\n"))
     want = ["a 1 address stand-in:1 stick 32767", "event 1 304 1", "event 1 304 0", "event 3 0 0", "event 3 1 -32767", "ended", ""]
-    return check(heard[0] == want, "a gamepad's questions, presses and end", str(heard[0])) + \
+    # a link left over from a gamepad that has gone, whose terminal's number another program has got since
+    hands.plug(1)
+    link, who = list(place.glob("event*"))[0], list(place.glob("who-*"))
+    for file in who:
+        file.write_text("stand-in:1\n1 1\n")
+    other = subprocess.run([str(asker), str(link)], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    hands.unplug(1)
+    return check(other.returncode == 1 and not other.stdout, "a terminal made at another time is no gamepad of ours", str(other)) + \
+        check(heard[0] == want, "a gamepad's questions, presses and end", str(heard[0])) + \
         check(heard[1] == want and len(list(place.glob("event*"))) == 0, "the same gamepad put back", str(heard[1]))
 
 
