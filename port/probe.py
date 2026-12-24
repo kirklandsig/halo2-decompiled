@@ -151,6 +151,12 @@ HOST_FP_FLAGS = ["-msse2", "-mfpmath=sse"]
 # of the line, -fmax-type-align=4, has an SSE vector read through a pointer
 # with an instruction that takes any address: the game builds some in stack
 # buffers that only the console's frames happen to align.
+# One flag keeps the two hosts' programs at one function: -fno-builtin-exp2.
+# clang writes pow(2.0, x) as a call of exp2 where it takes the target's C
+# library to have one, which it does for the Linux program's objects and does
+# not for the Windows program's: one source line of the game would ask two
+# functions. With exp2 no builtin, both call pow; nothing else in an object
+# changes (console_results_test.py, part 36).
 # By default clang also gets the
 # console build's fastcall default (--cc) and C++11 (--std); see main().
 # "msvc" follows Microsoft's object layout: a pointer to a member function
@@ -167,6 +173,7 @@ CLANG_COMMON = ["-msse", "-msse2", "-std=gnu++98", "-fsyntax-only",
                 "-fno-exceptions", "-fno-rtti", "-fcheck-new",
                 "-fno-strict-aliasing", "-fwrapv", "-fno-delete-null-pointer-checks",
                 "-fno-strict-return", "-fno-finite-loops", "-fmax-type-align=4",
+                "-fno-builtin-exp2",
                 "-w", "-ferror-limit=50",
                 "-fno-color-diagnostics"]
 CLANG_TARGETS = {

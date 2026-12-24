@@ -431,7 +431,11 @@ __forceinline void quantized_transform_decompress(s_quantized_transform const *i
 		movaps xmm4, xmm0
 		shufps xmm4, xmm4, 0x11
 		addps xmm0, xmm4
+#if GAME_BUILD && defined(PORT_RSQRTPS_XMM0) /* the port's own routine: port/README.md, "Host differences" */
+		PORT_RSQRTPS_XMM0
+#else
 		rsqrtps xmm0, xmm0
+#endif
 		mulps xmm1, xmm0
 		movaps [eax], xmm1
 	}
@@ -1099,7 +1103,11 @@ __forceinline void quaternion_blend(quaternionf *destination, quaternionf const 
 		movaps xmm7, xmm0
 		shufps xmm7, xmm7, 0x55
 		addss xmm0, xmm7
+#if GAME_BUILD && defined(PORT_RSQRTSS_XMM0) /* the port's own routine: port/README.md, "Host differences" */
+		PORT_RSQRTSS_XMM0
+#else
 		rsqrtss xmm0, xmm0
+#endif
 		shufps xmm0, xmm0, 0
 		mulps xmm2, xmm0
 		mov eax, destination

@@ -81,7 +81,11 @@ void animation_codec_blend_screen_rotation_interpolate()
 		movaps xmm6, xmm0
 		shufps xmm6, xmm6, 0x11
 		addps xmm0, xmm6
+#if GAME_BUILD && defined(PORT_RSQRTPS_XMM0) /* the port's own routine: port/README.md, "Host differences" */
+		PORT_RSQRTPS_XMM0
+#else
 		rsqrtps xmm0, xmm0
+#endif
 		mov edx, result
 		mulps xmm2, xmm0
 		movaps [edx], xmm2

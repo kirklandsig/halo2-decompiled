@@ -196,6 +196,36 @@ long __stdcall function_2cb510(unsigned char *destination, long *destination_siz
 #define c_entry_table() c_entry_table
 #endif
 
+/* The processor's approximate reciprocals inside the game's assembly blocks.
+   The source lines that use the intrinsic are answered in compat/xmmintrin.h;
+   an instruction written in a block is reached here. Under GAME_BUILD the
+   game source puts one of these names where the instruction stands, when the
+   name is defined: a call of a routine of compat/msvc_runtime.c that runs
+   the very instruction, or with HALO2_PORT_RECIPROCAL=table gives the table's
+   word (compat/reciprocal.h). The routine keeps every register and flag but
+   the instruction's result. The move of a register onto itself after the call
+   changes nothing; it tells the compiler that the block writes that register,
+   which it reads from the instructions and cannot read from a call. FROM
+   takes the argument from memory: it is pushed, and the routine drops it. */
+#if defined(__clang__) && defined(__i386__)
+#ifdef __cplusplus
+extern "C" {
+#endif
+void __cdecl port_rsqrtps_xmm0(void);      /* rsqrtps xmm0, xmm0 */
+void __cdecl port_rsqrtss_xmm0(void);      /* rsqrtss xmm0, xmm0 */
+void __cdecl port_rsqrtss_xmm0_from(void); /* rsqrtss xmm0, a real in memory */
+void __cdecl port_rcpss_xmm1_xmm0(void);   /* rcpss xmm1, xmm0 */
+void __cdecl port_rcpss_xmm0_from(void);   /* rcpss xmm0, a real in memory */
+#ifdef __cplusplus
+}
+#endif
+#define PORT_RSQRTPS_XMM0 call port_rsqrtps_xmm0 __asm movaps xmm0, xmm0
+#define PORT_RSQRTSS_XMM0 call port_rsqrtss_xmm0 __asm movaps xmm0, xmm0
+#define PORT_RSQRTSS_XMM0_FROM(real_in_memory) push dword ptr real_in_memory __asm call port_rsqrtss_xmm0_from __asm movaps xmm0, xmm0
+#define PORT_RCPSS_XMM1_XMM0 call port_rcpss_xmm1_xmm0 __asm movaps xmm1, xmm1
+#define PORT_RCPSS_XMM0_FROM(real_in_memory) push dword ptr real_in_memory __asm call port_rcpss_xmm0_from __asm movaps xmm0, xmm0
+#endif
+
 /* The console's headers give every game file the two-argument min and max
    macros, and the game source calls them (min in src/unknown_01cf50.cpp).
    The host's headers have no such macros, so the port gives them here, in the

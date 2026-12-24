@@ -772,7 +772,11 @@ PRIVATE __forceinline void first_frame_rotation_unpack(s_animation_first_frame c
 		movaps xmm4, xmm0
 		shufps xmm4, xmm4, 0x11
 		addps xmm0, xmm4
+#if GAME_BUILD && defined(PORT_RSQRTPS_XMM0) /* the port's own routine: port/README.md, "Host differences" */
+		PORT_RSQRTPS_XMM0
+#else
 		rsqrtps xmm0, xmm0
+#endif
 		mulps xmm1, xmm0
 		movaps [eax], xmm1
 	}

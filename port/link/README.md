@@ -287,7 +287,7 @@ game defines is taken from there, and only what neither defines is looked for in
 | `inside.py`, `past.py`, `reach.py`, `loops.py`, `whole.py` | the checks of the objects, each described below |
 | `inside_known.tsv`, `reach_known.tsv`, `names_known.tsv`, `doubled_known.tsv`, `missing_known.tsv` | what those checks found and a person has read through, each row with its reason |
 | `player_folder.py` | the folder for a player |
-| `link_test.py`, `whole_test.py`, `start_test.py`, `library_windows_test.py` | the tests |
+| `link_test.py`, `whole_test.py`, `start_test.py`, `library_windows_test.py`, `two_programs_test.py` | the tests |
 
 A program is made in these steps: the game's files and the port's files compiled side by side; the generated units
 for inline-only functions; the copies of the objects with their names and records mended; the link with every
@@ -724,6 +724,12 @@ file in them is made up by the test itself.
 | `python3 port/link/link_test.py --target linux` | the same in a clang link with Linux names | 2 to 3 minutes |
 | `python3 port/link/link_test.py --compiler gcc` | the same with GCC | 2 minutes |
 | `python3 port/link/library_windows_test.py` | the library's tests as Windows programs under Wine, for both C libraries | 1 minute |
+| `python3 port/link/two_programs_test.py --tag TAG` | that the Linux and the Windows program ask the same functions, read from the objects of a link made with `--windows` | seconds |
+
+two_programs_test.py is run after a link made with `--windows`, on that link's tag: one source line may become a call of
+one C library function for Linux and of another for Windows, the two may round differently, and then a network game
+between the two systems drifts apart. A difference it reports is mended with a flag in port/probe.py or a name in
+compat's headers. `--plant-only` tests the check itself and needs no link.
 
 link_test.py compiles small files as the game's are compiled, links them with link.py's own steps, runs them and looks at
 what comes out. Its description at the top of the file says what each check does. By subject:
