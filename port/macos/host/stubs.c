@@ -2,6 +2,8 @@
    to a player, the fault reports' stacks). Messages go to the terminal. */
 #include <pthread.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -36,7 +38,16 @@ void port_host_interrupt(void)
     fflush(NULL);
     _exit(0);
 }
-void port_host_player_no_window(const char *why) { fprintf(stderr, "no window: %s\n", why); }
+/* HALO2_PORT_WINDOW_NEEDED=1 (the application bundle): a game that nobody can see ends here, with status 4 */
+void port_host_player_no_window(const char *why)
+{
+    const char *needed = getenv("HALO2_PORT_WINDOW_NEEDED");
+    fprintf(stderr, "no window: %s\n", why);
+    if (needed && !strcmp(needed, "1")) {
+        fflush(NULL);
+        _exit(4);
+    }
+}
 /* the image's page allocator needs one lock */
 static pthread_mutex_t pages = PTHREAD_MUTEX_INITIALIZER;
 void port_pages_lock(void) { pthread_mutex_lock(&pages); }

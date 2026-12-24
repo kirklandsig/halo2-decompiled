@@ -109,13 +109,16 @@ char *port_mac_strdup(const char *text)
 }
 
 /* the drawing code asks for Linux's Vulkan loader; MoltenVK is opened itself (HALO2_PORT_MACOS_VULKAN for another).
-   The films' and the music's decoder asks for FFmpeg by Linux's names: libavX.so.N is Homebrew's libavX.N.dylib. */
+   The films' and the music's decoder asks for FFmpeg by Linux's names: libavX.so.N is Homebrew's libavX.N.dylib, or
+   the one in the folder HALO2_PORT_MACOS_LIBRARIES names (the application bundle's, port/macos/bundle.py). */
 void *port_mac_dlopen(const char *name, int how)
 {
-    char library[128];
+    char library[1200];
     const char *so = name && !strncmp(name, "libav", 5) && !strchr(name, '/') ? strstr(name, ".so.") : NULL;
     if (so) {
-        snprintf(library, sizeof(library), "/opt/homebrew/lib/%.*s.%s.dylib", (int)(so - name), name, so + 4);
+        const char *folder = getenv("HALO2_PORT_MACOS_LIBRARIES");
+        snprintf(library, sizeof(library), "%s/%.*s.%s.dylib", folder && *folder ? folder : "/opt/homebrew/lib",
+                 (int)(so - name), name, so + 4);
         name = library;
     }
     if (name && !strcmp(name, "libvulkan.so.1")) {
