@@ -774,7 +774,7 @@ Wine program beside them. No test makes a Wine folder, brings one up to date or 
 | --- | --- |
 | `python3 port/probe.py` | which game files each compiler reads |
 | `python3 port/runtime/settings_test.py` | that each setting the code reads is in a README and each one in this page's two tables is read, that the player's file has no other than a PC needs, and that the scripts and the Python programs read it alike |
-| `python3 port/compat/game_build_blocks_test.py` | fifteen places where a newer compiler or a PC would do something else with the game's source, against what the console's code does |
+| `python3 port/compat/game_build_blocks_test.py` | sixteen places where a newer compiler or a PC would do something else with the game's source, against what the console's code does |
 | `python3 port/compat/float_unit_test.py` | 57 patterns with and without SSE, 20,000 inputs, and the cases the compiler step must leave alone |
 | `python3 port/compat/console_data_test.py` | the places where the source once named another piece of the console's data than the console's code does, or left one out: where a sound goes on after a pause, the physics library's eight services. From the game's own files, at `-O0` and at the player's `-O2`, in a few seconds |
 | `python3 port/compat/start_order_test.py --tag TAG` | whether the order of the files' start-up code can matter: a linked Linux program is started with its own order, the other way round and mixed, stopped where `main` begins, and its variables are compared. A few seconds |
