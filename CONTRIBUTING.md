@@ -2,7 +2,10 @@
 
 Thanks for helping. This is a matching decompilation: a function is done
 when the original compiler turns our source back into the retail XBE's exact
-bytes, and `tools/check.py` decides that automatically.
+bytes, and `tools/check.py` decides that automatically. Every function of the
+game and of Havok is done, so a change to the source has to keep every match.
+The repository preserves the original game: new features belong in a fork, and
+we are glad to hear about yours.
 
 Please read [LEGAL.md](LEGAL.md) and [PROVENANCE.md](PROVENANCE.md) before
 contributing. For a step-by-step start, including a prompt to paste into an AI
@@ -76,8 +79,8 @@ address range or by source file:
    - You may claim one source file, or an address range of up to 0x2000
      bytes, inside any maintainer lane, and the lanes then leave it alone.
    - Only another person's claim (an `@user` row) is off limits.
-   - A claim stays held while it shows work: a pushed match or score gain
-     on one of its functions within 48 hours of the claim, and again within
+   - A claim stays held while it shows work: a pushed change to one of its
+     functions that still matches, within 48 hours of the claim, and again within
      every 48 hours after that. Otherwise it lapses and its functions are
      open to everyone. Earlier work and credit stay, and it can be claimed
      again.
@@ -101,9 +104,11 @@ address range or by source file:
    `python tools/open_work.py --claims claims.md` lists what is open, with
    the claim line to use. It takes a saved copy of the issue. A group of
    related functions, for example one object type's callbacks found through
-   its type table in the executable, is a good unit. Small leaf functions
-   are the easiest start; `python tools/ready.py` lists functions whose
-   callees are already done, and `--claims` leaves every claimed address out.
+   its type table in the executable, is a good unit. Every function matches
+   today, so the tool finds nothing here until one is reopened: claim a file
+   whose workarounds you want to remove, or a part of the whole-game build. In a
+   fork with functions of its own, `python tools/ready.py` lists those whose
+   callees are done, and `--claims` leaves every claimed address out.
    Neither tool reads GitHub, and neither treats the Finished section as
    claimed.
 3. Open a **draft pull request** early with the range in its description,
