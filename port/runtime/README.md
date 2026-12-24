@@ -135,9 +135,12 @@ Files with no game name of their own:
 | `gamepad_evdev.c`, `gamepad_windows.c`, `gamepad_playstation.c`, `gamepad_windows_maps.c`, `gamepad_maps.h` | the gamepad backends of Linux and Windows, and their maps |
 | `gamepad_script.c` | the scripted gamepad |
 | `drives.c` | what is wrong with the drives' folders, in words; the lock against a second copy |
-| `player.c` | Linux: a start with no terminal, the log, the message windows; both: the lines for the player, the log's length |
+| `player.c` | Linux: a start with no terminal, the log, the message windows; both: the lines for the player |
+| `log_limit.c` | the log's length |
+| `saves.c` | writing and recovering individual save files and reserving disk space |
+| `code_memory.c` | allocating and protecting pages of generated code |
 | `sse_fixup.c`, `arm_faults.c` | unaligned SSE moves and arithmetic on x86, Linux fault reports and signal stacks on x86 and 32- and 64-bit ARM |
-| `places_windows.c` | Windows: the new start that gets the fixed places |
+| `places_linux.c`, `places_windows.c` | restarting to get the fixed places on Linux and Windows |
 | `start_beside.c` | Linux: a double click on the program starts `play.sh` |
 | `settings_table.h`, `settings.c`, `settings.py` | every setting of the port; the settings file, for the game and for Python programs |
 | `older_linux.c` | three calls of the C library by names an older Linux has |
@@ -381,7 +384,7 @@ The runtime holds them, with nothing behind them, before anything of the program
 may sit in one already (about 1 start in 14 on Linux and 1 in 11 under Wine). Nothing can move it,
 so **the program starts again by itself**, 20 times at most:
 
-- **Linux** (`memory.c`): the same process runs the program anew, first with the address
+- **Linux** (`places_linux.c`): the same process runs the program anew, first with the address
   randomisation off, then with a new layout each time. Nothing is said.
 - **Windows** (`places_windows.c`): a new process of the same program is made stopped, its places
   are reserved from outside, and only then it goes on. The first process waits and ends with the

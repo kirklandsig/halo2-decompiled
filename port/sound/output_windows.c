@@ -5,17 +5,17 @@
    the system about its speaker setup. Windows only. */
 #ifdef _WIN32
 #include "host_output.h"
+#include "wave_file.h"
 #include "../runtime/host_wave.h"
 #include <dlfcn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
+#include "../runtime/host_settings.h"
+#include "../runtime/monotonic.h"
 
 /* Ten blocks of ten milliseconds go round, so the system holds at most
-   100 ms ahead and a write waits at most that long. (Five, 50 ms, ran dry
-   for a millisecond about once in two minutes when the output's thread was
-   held up on a busy host under Wine.) A block the system has not given
+   100 ms ahead and a write waits at most that long. A block the system has not given
    back after two seconds of looking means the device has stopped. A look
    counts for at most wave_look_ms however long it lasted, so a PC that
    slept, or a program that was held, does not use the patience up. */
@@ -56,13 +56,6 @@ static int paused;
    refused six (fold_down). */
 static unsigned device_channels;
 
-static uint64_t wave_now_ms(void)
-{
-    struct timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
-    return (uint64_t)now.tv_sec * 1000u + (unsigned long)(now.tv_nsec / 1000000);
-}
-
 /* The system writes the state from a thread of its own. */
 static int finished(const struct port_wave_block *block)
 {
@@ -74,12 +67,12 @@ static int finished(const struct port_wave_block *block)
 static int take_back(unsigned index)
 {
     const struct timespec pause = {0, 1000000};
-    uint64_t before = wave_now_ms();
+    uint64_t before = port_monotonic_ms();
     for (unsigned long waited = 0; set->handed[index] && !finished(&set->blocks[index]);) {
         if (waited >= wave_patience_ms)
             return 0;
         nanosleep(&pause, NULL);
-        uint64_t now = wave_now_ms();
+        uint64_t now = port_monotonic_ms();
         waited += now - before < wave_look_ms ? (unsigned long)(now - before) : wave_look_ms;
         before = now;
     }
@@ -230,7 +223,6 @@ static void wave_finish(int played)
 enum { wave_plain_bytes = 18, wave_extended_bytes = 40 };
 static void shape_format(struct port_wave_format *plain, unsigned char *bytes, unsigned channels)
 {
-    static const unsigned char pcm[16] = {1, 0, 0, 0, 0, 0, 0x10, 0, 0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71};
     const unsigned short valid = 16;
     const unsigned long mask = 0x3f;
     memset(bytes, 0, wave_extended_bytes);
@@ -244,7 +236,7 @@ static void shape_format(struct port_wave_format *plain, unsigned char *bytes, u
     if (channels != 2) {
         memcpy(bytes + wave_plain_bytes, &valid, 2);
         memcpy(bytes + wave_plain_bytes + 2, &mask, 4);
-        memcpy(bytes + wave_plain_bytes + 6, pcm, sizeof(pcm));
+        memcpy(bytes + wave_plain_bytes + 6, sound_pcm_id, sizeof(sound_pcm_id));
     }
 }
 
@@ -262,7 +254,8 @@ static void shape_format(struct port_wave_format *plain, unsigned char *bytes, u
    threads may still be in its code). The component library is set up on
    the calling thread for the question and let go after it, unless the
    thread had it set up its own way already. */
-struct component_id { unsigned long first; unsigned short second, third; unsigned char rest[8]; };
+#include "com_windows.h"
+
 static const struct component_id device_list_class = {0xbcde0395, 0xe52f, 0x467c,
                                                       {0x8e, 0x3d, 0xc4, 0x57, 0x92, 0x91, 0x69, 0x2e}};
 static const struct component_id device_list_kind = {0xa95664d2, 0x9614, 0x4f35,
@@ -275,31 +268,18 @@ static const struct component_id audio_client_kind = {0x1cb9ad4c, 0xdbfa, 0x4c32
 enum { any_thread = 0, from_anywhere = 0x17, output_flow = 0, console_role = 0 };
 #define other_setup ((long)0x80010106)
 /* the calls' places in the tables */
-enum { call_release = 2, call_default_device = 4, call_activate = 3, call_mix_format = 8 };
+enum { call_default_device = 4, call_activate = 3, call_mix_format = 8 };
 /* the speakers in a mask: the front pair and centre and low frequency, the
    rear pair, the side pair */
 enum { front_four = 0xf, rear_pair = 0x30, side_pair = 0x600 };
 
-typedef long(__stdcall *setup_call)(void *reserved, unsigned long model);
-typedef void(__stdcall *let_go_call)(void);
 typedef long(__stdcall *make_call)(const struct component_id *kind_of, void *outer, unsigned long places,
                                    const struct component_id *wanted, void **object);
 typedef void(__stdcall *free_call)(void *memory);
-typedef unsigned long(__stdcall *release_call)(void *self);
 typedef long(__stdcall *default_device_call)(void *self, int flow, int role, void **device);
 typedef long(__stdcall *activate_call)(void *self, const struct component_id *wanted, unsigned long places,
                                        void *settings, void **object);
 typedef long(__stdcall *mix_format_call)(void *self, void **format);
-
-static void *table_call(void *object, unsigned place)
-{
-    return (*(void ***)object)[place];
-}
-
-static void release(void *object)
-{
-    ((release_call)table_call(object, call_release))(object);
-}
 
 /* A mix format names its speakers in the extended format's mask (at byte
    20, after the 16 valid bits that follow the plain format's 18); a plain
@@ -319,8 +299,8 @@ unsigned sound_windows_speakers(void)
 {
     static void *library;
     static char loaded[260];
-    const char *path = getenv("HALO2_PORT_SOUND_WINDOWS_SPEAKERS_LIBRARY");
-    const char *name = path && *path ? path : "ole32.dll";
+    const char *path = port_setting("HALO2_PORT_SOUND_WINDOWS_SPEAKERS_LIBRARY");
+    const char *name = path ? path : "ole32.dll";
     if (!library || strcmp(loaded, name)) {
         void *now = strlen(name) < sizeof(loaded) ? dlopen(name, RTLD_NOW) : NULL;
         if (!now)
@@ -329,7 +309,7 @@ unsigned sound_windows_speakers(void)
         strcpy(loaded, name);
     }
     setup_call setup = (setup_call)dlsym(library, "CoInitializeEx");
-    let_go_call let_go = (let_go_call)dlsym(library, "CoUninitialize");
+    undo_call let_go = (undo_call)dlsym(library, "CoUninitialize");
     make_call make = (make_call)dlsym(library, "CoCreateInstance");
     free_call free_memory = (free_call)dlsym(library, "CoTaskMemFree");
     if (!setup || !let_go || !make || !free_memory)
@@ -406,7 +386,7 @@ const struct sound_host sound_windows_host = {"windows", wave_play, wave_finish,
    calls to load in its place (the sound test's stand-in). */
 int sound_windows_open(void)
 {
-    wave = port_host_wave_calls(getenv("HALO2_PORT_SOUND_WINDOWS_LIBRARY"));
+    wave = port_host_wave_calls(port_setting("HALO2_PORT_SOUND_WINDOWS_LIBRARY"));
     device = NULL;
     /* the output's whole set, and the pause and restart that hold a new
        device still */

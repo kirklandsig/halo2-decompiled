@@ -1,38 +1,7 @@
-/* port/runtime/places_windows.c: a start of the program on Windows with
-   every fixed place of memory.c held (host_memory.h, "the fixed places").
-
-   A Windows PC lays a program out anew at each start, and other programs
-   put libraries of their own into it (an overlay, a screen recorder, a
-   virus scanner), all before the program's first instruction. A place the
-   port needs may then be taken, and nothing moves what sits there. So the
-   start-up (windows/start.c) comes here before anything of the program has
-   run:
-
-   - it holds the places. Once held they are the program's: the system
-     gives a reserved range to nobody else;
-   - where one is taken the program starts itself again: a new process of
-     the same program with the same words, folder, settings and open files,
-     made stopped, so that nothing has run in it and only the system's
-     first library is there. Its places are held from outside, and only
-     then it goes on. What is put into it later finds them held, and has to
-     go elsewhere. Where a place is taken even then, that process is ended,
-     still stopped, and another is made, PORT_AGAIN_MOST at most: each has a
-     layout of its own;
-   - the first process waits, does nothing more, and ends with the second
-     one's status, so whoever started it sees one program. Ctrl+C and the
-     text window's closing reach both, and the second one answers them.
-     Should the first one be ended from outside, the system ends the second
-     one with it (a job object with that rule); not where the system ends
-     both itself, at the text window's closing and at a sign-out, since the
-     second one may still be writing a save then.
-
-   With no process to be had, or a place taken in each, the program goes on
-   as it is; memory.c then says what sits there and ends the game, which
-   cannot run so. A 32-bit Windows has no such addresses at all, and no new
-   start helps there.
-
-   What it says goes to the standard error only: it is no fault, and the
-   game runs. Built only for Windows. */
+/* Reserve the fixed ranges before the game runs. If one is taken, start a
+   suspended copy and reserve its ranges before any other libraries load.
+   The parent waits for that copy and returns its exit status. If every
+   attempt fails, memory.c handles the missing range when it is needed. */
 
 #ifdef _WIN32
 

@@ -1,67 +1,7 @@
-/* port/runtime/memory.c: virtual memory (VirtualAlloc, VirtualFree), the
-   console's physical memory (XPhysicalAlloc, XPhysicalProtect,
-   MmFreeContiguousMemory), the memory status, and the default heap behind
-   the game's own XMemAlloc and XMemFree, on mmap, mprotect and the host's
-   allocator (on Windows: VirtualAllocEx and the rest, host_windows.h).
-
-   What the callers rely on:
-   - VirtualAlloc returns committed, zero-filled, page-aligned memory or
-     NULL (the game tests NULL and logs GetLastError); the game passes no
-     address, MEM_COMMIT alone (render_device.cpp's pool) or with
-     MEM_TOP_DOWN, and PAGE_READWRITE. VirtualFree(address, 0, MEM_RELEASE)
-     frees a whole allocation and returns nonzero (the game tests it).
-   - Such memory lies below 0x80000000, as the console's does (its physical
-     memory is what lies above). The game's block allocator counts on it
-     (physical_memory_allocator_reserve, physical_memory.cpp): for every priority above seven
-     it reads one place past its table of limits, the pointer to its
-     blocks, and compares it as a signed number. Above 0x80000000 that is
-     negative and the request is refused: no animation was read ahead of
-     its use. Windows gives low addresses by itself; Linux gives high ones,
-     so there the runtime picks the place (port_pages_in).
-   - The game keeps its own memory map of the console's physical memory
-     (physical_memory_reserve_game_range): XPhysicalAlloc(0x3145000 - 0x61000, 0x61000, 0,
-     PAGE_READWRITE) once at startup, after which it uses physical address
-     a at the address a | 0x80000000 (physical_memory_malloc_low,
-     map_tags_and_load_progress.cpp), so the port maps the block at
-     0x80000000 | 0x61000 = 0x80061000. MmFreeContiguousMemory(0x80061000)
-     frees it (render_device.cpp). Nothing else may take those addresses
-     before the game asks for them (its own large VirtualAllocs, the host's
-     allocator, a graphics driver's mappings), so the runtime reserves the
-     range when the program starts (no access, no memory behind it), maps
-     the block over the reservation, and reserves the range again when the
-     block is freed. The graphics memory's two places are held the same
-     way ("the fixed places", below).
-   - XPhysicalProtect changes the protection of part of that memory:
-     PAGE_READONLY, PAGE_READWRITE, and PAGE_READWRITE | PAGE_WRITECOMBINE
-     for memory the graphics device reads (game_state_lifecycle.cpp,
-     movie_player.cpp); write-combining has no host meaning. The game
-     calls it right after it hands memory to a new user, so once the
-     protection has changed the runtime passes the range on to host code
-     that keeps copies of the game's memory, through the call that code
-     gave (port_host_physical_protect_call, host_memory.h).
-   - GlobalMemoryStatus: the game reads only the free physical memory
-     (+0xc) to size Bink's buffers (bink_update_memory_available).
-   - XMemAllocDefault and XMemFreeDefault: the default case of the game's
-     XMemAlloc and XMemFree (xmemalloc_overrides.cpp, sound_driver_static_block_allocate); bit 30
-     of the attributes asks for zero-filled memory.
-
-   Also, for the port's host code, one block seen at two fixed addresses
-   (host_memory.h: the graphics memory above the game's own, which the
-   game reads at 0x80000000 | p and 0xf0000000 | p): an in-memory file
-   mapped twice on Linux, a section with two views on Windows. It lives
-   here because on Windows its first 64 KB unit is shared with the end of
-   the physical memory's reservation (below).
-
-   The host may have put something of its own in one of these places before
-   the program's first instruction ran, a library as a rule: hosts lay a
-   program's libraries out anew at each start. The program then starts
-   again by itself, on Linux from here (port_start_again), on Windows as a
-   new process whose places are held before it runs (places_windows.c).
-
-   And memory the port's host code writes instructions into and runs
-   (host_memory.h, port_host_code_memory and port_host_code_pages): pages
-   from mmap on Linux and from VirtualAllocEx on Windows, runnable and
-   writable at once or, for port_host_code_pages, never both. */
+/* Allocate the game's heap and virtual and physical memory. Reserve fixed
+   addresses at startup, before the game or a driver can take them. The
+   first graphics view shares the last allocation unit of physical memory
+   on Windows and on hosts with 16 KB pages. Both use port_twin_lock. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows, and its pages */
@@ -73,9 +13,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
-#include <sys/personality.h>
-#include <sys/prctl.h>
-#include <sys/resource.h>
 #include <sys/sysinfo.h>
 #include <unistd.h>
 #endif
@@ -83,20 +20,12 @@
 #include "runtime.h"
 #include "host_settings.h"
 #include "host_memory.h"
+#include "memory_pages.h"
 #include "host_player.h"
 
 #if !defined(_WIN32) && !defined(MAP_FIXED_NOREPLACE)
 #define MAP_FIXED_NOREPLACE 0x100000
 #endif
-/* Linux's name for an anonymous mapping (the prctl's numbers, for C
-   library headers older than the call) */
-#if !defined(_WIN32) && !defined(PR_SET_VMA)
-#define PR_SET_VMA 0x53564d41
-#endif
-#if !defined(_WIN32) && !defined(PR_SET_VMA_ANON_NAME)
-#define PR_SET_VMA_ANON_NAME 0
-#endif
-
 /* the console's physical memory is seen at a | 0x80000000 (physical_memory_reserve_game_range,
    physical_memory_malloc_low) */
 #define PORT_PHYSICAL_BASE 0x80000000u
@@ -106,12 +35,6 @@
 #define PORT_PHYSICAL_END 0x3145000u
 
 /* ---- the allocation list (address and size, for the frees) ---- */
-
-struct port_region
-{
-	uintptr_t address;
-	size_t size;
-};
 
 #define PORT_REGION_COUNT 1024
 static struct port_region port_regions[PORT_REGION_COUNT];
@@ -181,12 +104,6 @@ static int port_region_overlaps(uintptr_t address, size_t size)
 	}
 	pthread_mutex_unlock(&port_region_lock);
 	return result;
-}
-
-static size_t port_page_round(size_t size)
-{
-	size_t page = (size_t)sysconf(_SC_PAGESIZE);
-	return (size + page - 1) & ~(page - 1);
 }
 
 /* ---- the host's pages ---- */
@@ -308,27 +225,6 @@ static int port_twin_unmap_view(uintptr_t address, size_t size, int held)
 	(void)size; /* a view goes whole */
 	(void)held; /* the caller holds the place again */
 	return port_host_shared_unmap((void *)address);
-}
-
-/* pages for written code, an allocation of their own; Windows has no name
-   for them. At once: the program may read, write and run them
-   (PAGE_EXECUTE_READWRITE), else read and write them (PAGE_READWRITE) */
-static void *port_code_pages_new(size_t length, const char *name, int at_once)
-{
-	(void)name;
-	return port_host_virtual_alloc(NULL, length, PORT_HOST_MEM_RESERVE | PORT_HOST_MEM_COMMIT, at_once ? 0x40 : 0x04);
-}
-
-/* pages made runnable (PAGE_EXECUTE_READ) or writable (PAGE_READWRITE) */
-static int port_code_pages_run(void *address, size_t length, int run)
-{
-	return port_host_virtual_protect(address, length, run ? 0x20 : 0x04);
-}
-
-static int port_code_pages_free(void *address, size_t length)
-{
-	(void)length; /* a whole allocation, from its start */
-	return port_host_virtual_free(address, 0, PORT_HOST_MEM_RELEASE);
 }
 
 #else
@@ -559,40 +455,12 @@ static int port_twin_map_views(uintptr_t first, uintptr_t second, size_t size, i
 	return result;
 }
 
-/* pages for written code, a private mapping of their own, with the name in
-   the process's map where the kernel keeps names for such mappings (it
-   copies the name; a kernel without them, or a name it does not take,
-   leaves the mapping unnamed). At once: the program may read, write and
-   run them, else read and write them */
-static void *port_code_pages_new(size_t length, const char *name, int at_once)
-{
-	void *result = mmap(NULL, length, PROT_READ | PROT_WRITE | (at_once ? PROT_EXEC : 0), MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-	if (result == MAP_FAILED)
-		return NULL;
-	if (name && name[0])
-	{
-		int kept = errno;
-		prctl(PR_SET_VMA, PR_SET_VMA_ANON_NAME, (unsigned long)(uintptr_t)result, (unsigned long)length,
-			(unsigned long)(uintptr_t)name);
-		errno = kept;
-	}
-	return result;
-}
-
-/* pages made runnable or writable */
-static int port_code_pages_run(void *address, size_t length, int run)
-{
-	return mprotect(address, length, PROT_READ | (run ? PROT_EXEC : PROT_WRITE));
-}
-
-static int port_code_pages_free(void *address, size_t length)
-{
-	return munmap(address, length);
-}
-
 #endif
 
 /* ---- virtual memory ---- */
+
+/* The game's cache allocator compares a pointer as a signed number.
+   Keep allocations without a requested address below 0x80000000. */
 
 PORT_EXPORT(VirtualAlloc, "_VirtualAlloc@16");
 LPVOID WINAPI port_VirtualAlloc(LPVOID address, SIZE_T size, DWORD allocation_type, DWORD protection)
@@ -725,42 +593,6 @@ static __attribute__((noreturn)) void port_places_end(void)
 	exit(PORT_PLACES_STATUS);
 }
 
-#ifndef _WIN32
-/* what sits in a range, in words: the first mapping's file without its
-   folder, or its kind (Windows's: places_windows.c) */
-void PORT_HOST_CALL port_host_place_holder(const void *start, size_t length, char *words, size_t size)
-{
-	const unsigned long first = (unsigned long)start, end = first + (unsigned long)length;
-	char line[512];
-	FILE *map = fopen("/proc/self/maps", "r");
-#ifdef PORT_APP
-	snprintf(words, size, "%s", map ? "mapping no longer present" : "owner unavailable");
-#else
-	snprintf(words, size, "nothing sits there now");
-#endif
-	while (map && fgets(line, sizeof(line), map))
-	{
-		unsigned long from = 0, to = 0;
-		char *name = strrchr(line, '/');
-		if (sscanf(line, "%lx-%lx", &from, &to) != 2 || from >= end || to <= first)
-			continue;
-		line[strcspn(line, "\n")] = 0;
-#ifdef PORT_APP
-		if (strchr(line, '['))
-			snprintf(words, size, "%.80s sits there", strchr(line, '['));
-		else
-#endif
-		if (name)
-			snprintf(words, size, "%.80s sits there", name + 1);
-		else
-			snprintf(words, size, "other memory of the program sits there");
-		break;
-	}
-	if (map)
-		fclose(map);
-}
-#endif
-
 /* holds each place not held yet; given: a start before this one may have
    held them for this process already (places_windows.c). How many are
    lacking. */
@@ -781,62 +613,6 @@ int port_places_hold(int given)
 	(void)given; /* Linux: an exec keeps no mapping */
 	return lacking;
 }
-
-#ifndef _WIN32
-
-extern char **environ;
-
-/* the most starts the program makes by itself; one is the rule */
-#define PORT_AGAIN_MOST 20
-/* the stack's usual room. Linux lays a program's libraries out below the
-   room its stack may take, so a limit of about 200 MB puts them into the
-   second view's place at every start */
-#define PORT_STACK_USUAL ((rlim_t)8 << 20)
-
-/* Starts the program again, with its arguments: the libraries then lie
-   elsewhere. First with the host's address randomisation off, where they
-   sit above 0xf4000000; should that not be allowed (a container may forbid
-   it) or not help, with it on, as often as it takes. Returns when the
-   program cannot be started again. Before main, and before anything is
-   written to the console. */
-static void port_start_again(char **argv)
-{
-	int persona = personality(0xffffffff);
-	struct rlimit stack;
-	char left[PORT_PLACE_HOLDER + 16];
-	int i, lower;
-	if (persona != -1 && port_again_count >= PORT_AGAIN_MOST)
-		/* no start helped. The graphics folder starts the program again
-		   too when its views have no place, unless the randomisation is
-		   off (graphics_memory.c): off, so that the two do not start it
-		   for ever */
-		personality((unsigned long)persona | ADDR_NO_RANDOMIZE);
-	if (!argv || !argv[0] || port_again_count >= PORT_AGAIN_MOST)
-		return;
-	lower = getrlimit(RLIMIT_STACK, &stack) == 0 && stack.rlim_cur != RLIM_INFINITY && stack.rlim_cur > PORT_STACK_USUAL;
-	if (lower)
-	{
-		stack.rlim_cur = PORT_STACK_USUAL;
-		lower = setrlimit(RLIMIT_STACK, &stack) == 0;
-	}
-	if (persona != -1 && !port_again_count && !(persona & ADDR_NO_RANDOMIZE))
-		personality((unsigned long)persona | ADDR_NO_RANDOMIZE);
-	else if (persona != -1 && (persona & ADDR_NO_RANDOMIZE) && !lower)
-		personality((unsigned long)persona & ~(unsigned long)ADDR_NO_RANDOMIZE); /* it did not help */
-	for (i = 0; !port_again_holder[0] && i < PORT_PLACES; i++)
-		if (!port_places[i].held)
-			port_host_place_holder(port_places[i].start, port_places[i].length, port_again_holder,
-				sizeof(port_again_holder));
-	snprintf(left, sizeof(left), "%d %s", port_again_count + 1, port_again_holder);
-	if (setenv(PORT_AGAIN_SETTING, left, 1) != 0)
-		return;
-	fflush(NULL);
-	execve("/proc/self/exe", argv, environ);
-	if (persona != -1)
-		personality((unsigned long)persona); /* the run goes on as it is */
-}
-
-#endif
 
 /* new starts were made, and none had every place (places_windows.c) */
 void port_places_tried(int count, const char *holder)
@@ -910,24 +686,8 @@ __attribute__((constructor(101))) static void port_physical_reserve(void)
 	port_places_start();
 }
 #else
-/* The system names a program after the file it was told to start, and a new
-   start is told "/proc/self/exe": a list of tasks then had the game as "exe",
-   where a player looks for halo2-port. The file's own name again; before any
-   thread is made, since a thread takes the name of the one that makes it */
-static void port_name_again(void)
-{
-	char place[1024];
-	ssize_t length = readlink("/proc/self/exe", place, sizeof(place) - 1);
-	const char *name;
-	if (length <= 0)
-		return;
-	place[length] = 0;
-	name = strrchr(place, '/');
-	prctl(PR_SET_NAME, (unsigned long)(uintptr_t)(name ? name + 1 : place), 0, 0, 0); /* 15 letters of it, as at a first start */
-}
-
 /* the Linux C library passes a start-up function the program's arguments */
-__attribute__((constructor(101))) static void port_physical_reserve(int argc, char **argv, char **envp)
+__attribute__((constructor(101))) static void port_linux_start(int argc, char **argv, char **envp)
 {
 #ifdef PORT_APP
 	/* No second exec, terminal setup or process-wide log in a host. */
@@ -961,10 +721,7 @@ __attribute__((constructor(101))) static void port_physical_reserve(int argc, ch
 		port_player_start(); /* before any line, and any file, of the program */
 	if (port_settings_say)
 		port_settings_say();
-	if (port_places_before())
-		port_name_again();
-	if (port_places_hold(0))
-		port_start_again(argv);
+	port_linux_places(argv, port_again_holder);
 #endif
 	port_places_start();
 }
@@ -1255,7 +1012,7 @@ int PORT_HOST_CALL port_host_map_twin(void *first, void *second, size_t length)
 	pthread_mutex_lock(&port_twin_lock);
 	first_place = port_twin_place(a - lead, size);
 	second_place = second ? port_twin_place(b - lead, size) : -1;
-	for (i = 0; second && i < PORT_PLACES; i++)
+	for (i = PORT_PLACE_FIRST_VIEW; second && i < PORT_PLACES; i++)
 		ours |= port_place_in_use[i] && b - lead < (uintptr_t)port_places[i].start + port_places[i].length &&
 			(uintptr_t)port_places[i].start < b + length;
 	if (first_place == PORT_PLACE_FIRST_VIEW && port_tail &&
@@ -1342,128 +1099,6 @@ int PORT_HOST_CALL port_host_unmap_twin(void *first, void *second, size_t length
 	port_twin_place_close(second_place);
 	pthread_mutex_unlock(&port_twin_lock);
 	return result;
-}
-
-/* ---- memory the host's own written code runs in (host_memory.h) ---- */
-
-/* the blocks given and not yet freed: each one's start (0: a free place)
-   and its length in whole pages, for the free, and the name it was given,
-   for port_host_code_memory_name. Changed under port_code_lock; that call
-   reads them without it, so a block's start is written last and cleared
-   first. */
-#define PORT_CODE_BLOCKS 32
-#define PORT_CODE_NAME_SIZE 80
-static struct port_region port_code_blocks[PORT_CODE_BLOCKS];
-static unsigned char port_code_apart[PORT_CODE_BLOCKS]; /* never writable and runnable at once */
-static char port_code_names[PORT_CODE_BLOCKS][PORT_CODE_NAME_SIZE];
-static pthread_mutex_t port_code_lock = PTHREAD_MUTEX_INITIALIZER;
-
-static void *port_code_block_new(size_t length, const char *name, int at_once)
-{
-	size_t size = port_page_round(length);
-	void *result = NULL;
-	int i, place = -1, error = 0;
-	if (length == 0 || size < length)
-	{
-		errno = EINVAL;
-		return NULL;
-	}
-	/* a place on the list first, held with the lock while the host maps:
-	   the list never lacks a block the caller has */
-	pthread_mutex_lock(&port_code_lock);
-	for (i = 0; i < PORT_CODE_BLOCKS && place < 0; i++)
-	{
-		if (port_code_blocks[i].address == 0)
-			place = i;
-	}
-	if (place < 0)
-		error = ENOMEM;
-	else if ((result = port_code_pages_new(size, name, at_once)) != NULL)
-	{
-		port_code_apart[place] = !at_once;
-		for (i = 0; name && name[i] && i < PORT_CODE_NAME_SIZE - 1; i++)
-			port_code_names[place][i] = name[i];
-		port_code_names[place][name ? i : 0] = 0;
-		__atomic_store_n(&port_code_blocks[place].size, size, __ATOMIC_RELAXED);
-		__atomic_store_n(&port_code_blocks[place].address, (uintptr_t)result, __ATOMIC_RELEASE);
-	}
-	else
-		error = errno; /* the host's own word */
-	pthread_mutex_unlock(&port_code_lock);
-	if (!result)
-		errno = error;
-	return result;
-}
-
-void *PORT_HOST_CALL port_host_code_memory(size_t length, const char *name)
-{
-	return port_code_block_new(length, name, 1);
-}
-
-void *PORT_HOST_CALL port_host_code_pages(size_t length, const char *name)
-{
-	return port_code_block_new(length, name, 0);
-}
-
-int PORT_HOST_CALL port_host_code_pages_run(void *at, size_t length, int run)
-{
-	uintptr_t first = (uintptr_t)at & ~(uintptr_t)0xfff, inside;
-	int i, result = -1, error = EINVAL;
-	pthread_mutex_lock(&port_code_lock);
-	for (i = 0; length && i < PORT_CODE_BLOCKS; i++)
-	{
-		inside = (uintptr_t)at - port_code_blocks[i].address;
-		if (port_code_blocks[i].address == 0 || inside >= port_code_blocks[i].size)
-			continue;
-		if (port_code_apart[i] && length <= port_code_blocks[i].size - inside)
-		{
-			result = port_code_pages_run((void *)first, port_page_round((uintptr_t)at + length - first), run);
-			error = errno; /* the host's, should it refuse */
-		}
-		break;
-	}
-	pthread_mutex_unlock(&port_code_lock);
-	if (result != 0)
-		errno = error;
-	return result;
-}
-
-int PORT_HOST_CALL port_host_code_memory_free(void *address)
-{
-	int i, result = -1, error = EINVAL; /* not a block's start, or freed already */
-	pthread_mutex_lock(&port_code_lock);
-	for (i = 0; i < PORT_CODE_BLOCKS; i++)
-	{
-		if (address && port_code_blocks[i].address == (uintptr_t)address)
-		{
-			__atomic_store_n(&port_code_blocks[i].address, 0, __ATOMIC_RELEASE);
-			result = port_code_pages_free(address, port_code_blocks[i].size);
-			error = errno; /* the host's, should it refuse */
-			if (result != 0)
-				__atomic_store_n(&port_code_blocks[i].address, (uintptr_t)address, __ATOMIC_RELEASE);
-			break;
-		}
-	}
-	pthread_mutex_unlock(&port_code_lock);
-	if (result != 0)
-		errno = error;
-	return result;
-}
-
-const char *PORT_HOST_CALL port_host_code_memory_name(const void *address, size_t *offset)
-{
-	int i;
-	for (i = 0; i < PORT_CODE_BLOCKS; i++)
-	{
-		uintptr_t start = __atomic_load_n(&port_code_blocks[i].address, __ATOMIC_ACQUIRE);
-		if (start && (uintptr_t)address - start < __atomic_load_n(&port_code_blocks[i].size, __ATOMIC_RELAXED))
-		{
-			if (offset)
-				*offset = (uintptr_t)address - start;
-			return port_code_names[i];
-		}
-	}
-	return NULL;
 }
 
 /* ---- status ---- */

@@ -116,7 +116,7 @@ def measure(family, game, base, log):
     host = RUNTIME_CC + ["-I" + str(base / "platform")]
     support = []
     if family == "movie":
-        for n in ("memory", "errors"):
+        for n in ("memory", "code_memory", "places_linux", "errors"):
             support.append(compile_one(host, base / "runtime" / (n + ".c"), log))
         # the film player opens a film through the compiler layer's own open of a console name
         support.append(compile_one(host, base / "compat" / "msvc_runtime.c", log))

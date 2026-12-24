@@ -1,109 +1,16 @@
-/* Select a sample sink (stereo or six speakers, by the setting or by the
-   host's own speakers) and publish complete PCM blocks to a wave file. */
+/* Choose the mixer width and sink. For live output, ask each available
+   host about its speakers before opening the device on its own thread. */
 #define _POSIX_C_SOURCE 200809L
 #include "host_output.h"
-#include <errno.h>
-#include <fcntl.h>
+#include "wave_file.h"
+#include "../runtime/host_settings.h"
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
 static const struct sound_sink *sink;
 /* Only the mixer sets the width. Zero lets the host choose it. */
 static unsigned channels = 2;
 static unsigned detected = 2;
-/* A stereo file has the plain 44-byte header; six speakers take the
-   extended format's 68 (its channel mask names the six). */
-enum { wave_plain_header = 44, wave_extended_header = 68 };
-static int wave_fd = -1;
-static uint32_t bytes;
-
-static unsigned wave_header_size(void)
-{
-    return channels == 2 ? wave_plain_header : wave_extended_header;
-}
-
-static void put32(unsigned char *p, uint32_t value)
-{
-    for (unsigned i = 0; i < 4; ++i)
-        p[i] = (unsigned char)(value >> (i * 8));
-}
-
-static int write_at(off_t offset, const void *data, size_t size)
-{
-    const unsigned char *p = data;
-    while (size) {
-        ssize_t n = pwrite(wave_fd, p, size, offset);
-        if (n < 0 && errno == EINTR)
-            continue;
-        if (n <= 0)
-            return 0;
-        p += n;
-        offset += n;
-        size -= (size_t)n;
-    }
-    return 1;
-}
-
-/* The extended format (format tag 0xfffe, 22 more bytes): 16 valid bits,
-   the speaker mask of front left, front right, centre, low frequency, rear
-   left and rear right (0x3f), and the plain PCM subformat's identifier. */
-static int wave_header(void)
-{
-    static const unsigned char pcm[16] = {1, 0, 0, 0, 0, 0, 0x10, 0, 0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71};
-    unsigned char header[wave_extended_header] = {0};
-    unsigned size = wave_header_size(), frame = 2 * channels;
-    memcpy(header, "RIFF", 4);
-    put32(header + 4, bytes + size - 8);
-    memcpy(header + 8, "WAVEfmt ", 8);
-    put32(header + 16, size - 28);
-    header[20] = channels == 2 ? 1 : 0xfe;
-    header[21] = channels == 2 ? 0 : 0xff;
-    header[22] = (unsigned char)channels;
-    put32(header + 24, sound_output_rate);
-    put32(header + 28, sound_output_rate * frame);
-    header[32] = (unsigned char)frame;
-    header[34] = 16;
-    if (channels != 2) {
-        header[36] = 22;
-        header[38] = 16;
-        put32(header + 40, 0x3f);
-        memcpy(header + 44, pcm, sizeof(pcm));
-    }
-    memcpy(header + size - 8, "data", 4);
-    put32(header + size - 4, bytes);
-    return write_at(0, header, size);
-}
-
-static int wave_write(const int16_t *frames, unsigned count)
-{
-    unsigned frame = 2 * channels;
-    unsigned room = (UINT32_MAX - (wave_header_size() - 8) - bytes) / frame;
-    unsigned taken = count < room ? count : room;
-    if (!write_at((off_t)bytes + wave_header_size(), frames, taken * frame))
-        return 0;
-    /* A timed game run can end between mixer calls without releasing the device. */
-    bytes += taken * frame;
-    return wave_header() && taken == count;
-}
-
-static void wave_close(void)
-{
-    int ok = ftruncate(wave_fd, (off_t)bytes + wave_header_size()) == 0 && wave_header();
-    if (close(wave_fd) || !ok)
-        fputs("sound: could not finalize wave file\n", stderr);
-    wave_fd = -1;
-}
-
-static const struct sound_sink wave_sink = {wave_write, wave_close};
-
-/* The wave file a device of this process wrote last: a device made again
-   goes on with it after the frames it holds, so the file keeps the whole
-   run's sound (a file that is gone by then, or written with another number
-   of channels, is made anew). */
-static char wave_path[1024];
-static unsigned wave_channels;
 
 /* HALO2_PORT_SOUND_CHANNELS=6 asks for six speakers and 2 for the stereo
    pair; nothing, or auto, has a host output ask its host how many speakers
@@ -112,8 +19,8 @@ static unsigned wave_channels;
 static unsigned channel_setting(void)
 {
     static int told;
-    const char *text = getenv("HALO2_PORT_SOUND_CHANNELS");
-    if (!text || !*text || !strcmp(text, "auto"))
+    const char *text = port_setting("HALO2_PORT_SOUND_CHANNELS");
+    if (!text || !strcmp(text, "auto"))
         return 0;
     if (!strcmp(text, "2"))
         return 2;
@@ -135,38 +42,21 @@ unsigned sound_output_channels(void)
 
 void sound_output_open(void)
 {
-    const char *path = getenv("HALO2_PORT_SOUND_WAV");
-    const char *name = getenv("HALO2_PORT_SOUND_OUTPUT");
+    const char *path = port_setting("HALO2_PORT_SOUND_WAV");
+    const char *name = port_setting("HALO2_PORT_SOUND_OUTPUT");
 #if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
-    if (!name)
+    if (!getenv("HALO2_PORT_SOUND_OUTPUT")) /* empty means silence, on a phone too */
         name = "auto";
 #endif
     unsigned asked = channel_setting();
-    if (!asked && ((path && *path) || !name || !*name))
+    if (!asked && (path || !name))
         asked = 2;
     __atomic_store_n(&channels, asked, __ATOMIC_RELAXED);
     __atomic_store_n(&detected, 2, __ATOMIC_RELAXED);
-    if (path && *path) {
-        int again = !strcmp(path, wave_path) && wave_channels == channels;
-        wave_fd = again ? open(path, O_WRONLY | O_CLOEXEC) : -1;
-        if (wave_fd < 0) {
-            bytes = 0;
-            wave_fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
-        }
-        if (wave_fd >= 0 && wave_header()) {
-            __atomic_store_n(&sink, &wave_sink, __ATOMIC_RELAXED);
-            wave_path[0] = 0;
-            if (strlen(path) < sizeof(wave_path))
-                strcpy(wave_path, path);
-            wave_channels = channels;
-        } else {
-            if (wave_fd >= 0) close(wave_fd);
-            wave_fd = -1;
-            fputs("sound: could not open wave output, using silence\n", stderr);
-        }
-    } else if (name && *name) {
+    if (path)
+        sound_wave_open(path, channels, &sink);
+    else if (name)
         __atomic_store_n(&sink, sound_host_open(name), __ATOMIC_RELAXED);
-    }
 }
 
 /* The host outputs, in the order auto tries them, each with its question
@@ -205,7 +95,7 @@ static const struct output_entry outputs[] = {
     {"pulse", &sound_pulse_host, sound_pulse_open, sound_pulse_speakers,
      "sound: PulseAudio unavailable, using silence. Set HALO2_PORT_SOUND_OUTPUT to auto, and install its 32-bit library: "
      "check-pc.sh names the package\n"},
-    {"alsa", &sound_alsa_host, sound_alsa_open, sound_alsa_speakers, 
+    {"alsa", &sound_alsa_host, sound_alsa_open, sound_alsa_speakers,
      "sound: ALSA unavailable, using silence. Set HALO2_PORT_SOUND_OUTPUT to auto, and install its 32-bit library: "
      "check-pc.sh names the package\n"},
 };
@@ -329,7 +219,7 @@ int sound_output_active(void)
 int sound_output_live(void)
 {
     const struct sound_sink *current = __atomic_load_n(&sink, __ATOMIC_RELAXED);
-    return current && current != &wave_sink;
+    return current && current != &sound_wave_sink;
 }
 
 unsigned sound_output_behind(void)

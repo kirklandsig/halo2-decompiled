@@ -74,14 +74,9 @@ static unsigned word_codes(const BYTE *word)
     return word[0] | (unsigned)word[1] << 8 | (unsigned)word[2] << 16 | (unsigned)word[3] << 24;
 }
 
-/* After the headers each channel has eight codes in a four-byte word, the
-   channels' words taking turns, the low half of each byte first. Each
-   channel's whole words are read at once (eight codes, low four bits
-   first) in one loop over all of their codes; only the last word of a
-   partial block is read byte by byte, as far as its codes go. Every value
-   is the one the recommendation's steps give, code by code. (It read each
-   code's byte and tested the count for every code, and at -O1 the 32-bit
-   host kept the loop's values on the stack.) */
+/* Channels alternate four-byte words, with the low nibble first in each
+   byte. Read whole words except at the end of a partial block, where the
+   last word may have fewer than four bytes. */
 static void decode_block(const BYTE *data, unsigned channels, unsigned count, struct sound_block *block)
 {
     unsigned whole = (count - 1) / 8;
@@ -115,6 +110,46 @@ static void decode_block(const BYTE *data, unsigned channels, unsigned count, st
     block->count = count;
 }
 
+/* Read within one compressed block. Interpolation often needs only the
+   next block's predictor. Take it from the header to keep the current
+   block in the cache. Inline the cache check so only a miss calls the
+   decoder and the single-frame path needs no copy loop. */
+static inline __attribute__((always_inline))
+void read_block(const BYTE *data, unsigned channels, unsigned per_block, uint64_t remaining,
+                unsigned offset, unsigned count, struct sound_block *block, int16_t (*out)[2])
+{
+    unsigned last = channels - 1;
+    if (!offset && count == 1 && block->data != data) {
+        out[0][0] = (int16_t)signed_word(data);
+        out[0][1] = (int16_t)signed_word(data + 4 * last);
+    } else {
+        uint64_t available = remaining + offset;
+        unsigned size = available < per_block ? (unsigned)available : per_block;
+        if (block->data != data || block->count != size)
+            decode_block(data, channels, size, block);
+        for (unsigned j = 0; j < count; ++j) {
+            out[j][0] = block->sample[offset + j][0];
+            out[j][1] = block->sample[offset + j][last];
+        }
+    }
+}
+
+static inline void read_pcm(const struct sound_format *format, const BYTE *data, unsigned count, int16_t (*out)[2])
+{
+    unsigned align = format->wave.nBlockAlign, last = format->wave.nChannels - 1;
+    if (format->wave.wBitsPerSample == 8) {
+        for (unsigned j = 0; j < count; ++j, data += align) {
+            out[j][0] = ((int)data[0] - 128) * 256;
+            out[j][1] = ((int)data[last] - 128) * 256;
+        }
+    } else {
+        for (unsigned j = 0; j < count; ++j, data += align) {
+            out[j][0] = (int16_t)signed_word(data);
+            out[j][1] = (int16_t)signed_word(data + 2 * last);
+        }
+    }
+}
+
 void sound_sample(const struct sound_format *format, const struct sound_span *span,
                   uint64_t frame, struct sound_block *block, int16_t out[2])
 {
@@ -139,76 +174,29 @@ void sound_sample(const struct sound_format *format, const struct sound_span *sp
             index = (unsigned)frame / per_block;
         }
         const BYTE *data = span->data + (size_t)index * format->wave.nBlockAlign;
-        if (!offset && block->data != data) {
-            /* A block's first frame is its header's predictor: read it
-               without decoding, so interpolating across a block boundary
-               keeps the block in hand. */
-            out[0] = (int16_t)signed_word(data);
-            out[1] = (int16_t)signed_word(data + 4 * (channels - 1));
-            return;
-        }
-        uint64_t available = span->frames - frame + offset;
-        unsigned count = available < per_block ? (unsigned)available : per_block;
-        if (block->data != data || block->count != count)
-            decode_block(data, channels, count, block);
-        out[0] = block->sample[offset][0];
-        out[1] = block->sample[offset][channels - 1];
+        read_block(data, channels, per_block, span->frames - frame, offset, 1, block, (int16_t (*)[2])out);
     } else {
-        const BYTE *data = span->data + (size_t)frame * format->wave.nBlockAlign;
-        if (format->wave.wBitsPerSample == 8) {
-            out[0] = ((int)data[0] - 128) * 256;
-            out[1] = ((int)data[channels - 1] - 128) * 256;
-        } else {
-            out[0] = signed_word(data);
-            out[1] = signed_word(data + 2 * (channels - 1));
-        }
+        read_pcm(format, span->data + (size_t)frame * format->wave.nBlockAlign, 1, (int16_t (*)[2])out);
     }
 }
 
-/* COUNT frames from FIRST, all inside the span: the values sound_sample
-   gives one at a time (a block's samples depend only on its bytes), for
-   the mixer's span reading, which takes them all at once. A four-bit
-   block is decoded once for all of its frames read here, and a block of
-   which only the first frame is read is read from its header. */
+/* The mixer asks for a run wholly inside the span. */
 void sound_samples(const struct sound_format *format, const struct sound_span *span, uint64_t first,
                    unsigned count, struct sound_block *block, int16_t (*out)[2])
 {
-    unsigned channels = format->wave.nChannels, align = format->wave.nBlockAlign, last = channels - 1;
+    unsigned channels = format->wave.nChannels, align = format->wave.nBlockAlign;
     if (format->samples_per_block) {
         unsigned per_block = format->samples_per_block;
         while (count) {
             unsigned offset = (unsigned)(first % per_block);
             unsigned n = per_block - offset < count ? per_block - offset : count;
             const BYTE *data = span->data + (size_t)(first / per_block) * align;
-            if (!offset && n == 1 && block->data != data) {
-                out[0][0] = (int16_t)signed_word(data);
-                out[0][1] = (int16_t)signed_word(data + 4 * last);
-            } else {
-                uint64_t available = span->frames - first + offset;
-                unsigned size = available < per_block ? (unsigned)available : per_block;
-                if (block->data != data || block->count != size)
-                    decode_block(data, channels, size, block);
-                for (unsigned j = 0; j < n; ++j) {
-                    out[j][0] = block->sample[offset + j][0];
-                    out[j][1] = block->sample[offset + j][last];
-                }
-            }
+            read_block(data, channels, per_block, span->frames - first, offset, n, block, out);
             out += n;
             first += n;
             count -= n;
         }
     } else {
-        const BYTE *data = span->data + (size_t)first * align;
-        if (format->wave.wBitsPerSample == 8) {
-            for (unsigned j = 0; j < count; ++j, data += align) {
-                out[j][0] = ((int)data[0] - 128) * 256;
-                out[j][1] = ((int)data[last] - 128) * 256;
-            }
-        } else {
-            for (unsigned j = 0; j < count; ++j, data += align) {
-                out[j][0] = (int16_t)signed_word(data);
-                out[j][1] = (int16_t)signed_word(data + 2 * last);
-            }
-        }
+        read_pcm(format, span->data + (size_t)first * align, count, out);
     }
 }

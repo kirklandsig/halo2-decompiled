@@ -37,6 +37,7 @@
 #endif
 
 #include "runtime.h"
+#include "monotonic.h"
 
 /* the device types the game names (system_input.h): the port's own objects,
    told apart by address */
@@ -238,14 +239,6 @@ void PORT_HOST_CALL port_gamepad_device(int port)
 	pthread_mutex_unlock(&port_input_lock);
 }
 
-/* nanoseconds, for the times above */
-static uint64_t port_input_now(void)
-{
-	struct timespec now;
-	clock_gettime(CLOCK_MONOTONIC, &now);
-	return (uint64_t)now.tv_sec * 1000000000u + (uint64_t)now.tv_nsec;
-}
-
 /* whether an analog button's new value has it down, by the game's own rule
    (input_read_gamepads, input_gamepads.cpp): it is up again 0x20 below its
    highest and down 0x40 above its lowest, so a trigger that is pulled again
@@ -342,7 +335,7 @@ static void port_input_change(struct port_input_presses *presses, int device, ui
 static struct port_input_gamepad port_input_taken(struct port_input_presses *presses, int device, const struct port_input_gamepad *pad)
 {
 	struct port_input_gamepad taken = *pad;
-	const uint64_t now = port_input_now();
+	const uint64_t now = port_monotonic_ns();
 	const int away = presses->read && now - presses->read > PORT_INPUT_AWAY;
 	int i;
 	if (device && !away)
@@ -429,7 +422,7 @@ void PORT_HOST_CALL port_gamepad_film(int shown)
 {
 	pthread_mutex_lock(&port_input_lock);
 	port_input_film = shown;
-	port_input_film_from = port_input_now();
+	port_input_film_from = port_monotonic_ns();
 	if (shown)
 		port_input_forget();
 	pthread_mutex_unlock(&port_input_lock);
@@ -466,7 +459,7 @@ static void port_input_film_read(int port)
 		last = port_gamepad_second[port].presses.read;
 	if (port_input_film_from > last)
 		last = port_input_film_from;
-	if (port_input_film && port_input_now() - last > PORT_INPUT_AWAY)
+	if (port_input_film && port_monotonic_ns() - last > PORT_INPUT_AWAY)
 		port_input_forget();
 }
 
@@ -505,7 +498,7 @@ void PORT_HOST_CALL port_gamepad_set_state(int port, WORD buttons, const BYTE an
 /* a gamepad's new state; lock held */
 static void port_gamepad_change(int port, uint64_t when, WORD buttons, const BYTE analog[8], short left_x, short left_y, short right_x, short right_y)
 {
-	port_input_change(&port_gamepads[port].presses, port_gamepads[port].device, when ? when : port_input_now(),
+	port_input_change(&port_gamepads[port].presses, port_gamepads[port].device, when ? when : port_monotonic_ns(),
 		&port_gamepads[port].state.Gamepad, buttons, analog, left_x, left_y, right_x, right_y);
 	/* the first word counts the changes (the port's choice; the game does
 	   not read it) */

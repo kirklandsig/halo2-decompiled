@@ -7,8 +7,8 @@
 
 enum { pre_size = 131072, line_size = 4096, diffuser_size = 512, lines = 8, diffusers = 4 };
 
-/* The echo's four ways out: an ear in front, or one behind. */
-enum { ears = 2, ahead = 0, behind = 1, sides = 2, outputs = sides * ears };
+/* Each row of speakers (front and rear) has a left and a right side. */
+enum { sides = 2, behind = 1, rows = 2, outputs = rows * sides };
 
 /* No part of a room may give the sound back as it went in: a lone copy of
    a footstep or a shot some tens of milliseconds after it is heard as a
@@ -34,9 +34,9 @@ static const double tap_sign[taps] = {1, 1, -1, 1};
    takes four of the lines, one turned over, each at a place of its own along
    the line. These places cover the time the shortest line takes, so the
    field is as dense at its start as later. The two in front take the lines
-   apart, and those behind take the other ear's, elsewhere along them. */
+   apart, and those behind take the other side's, elsewhere along them. */
 static const unsigned line_length[lines] = {1429, 1723, 1877, 2137, 1493, 1747, 1933, 2203};
-static const double line_place[sides][lines] = {
+static const double line_place[rows][lines] = {
     {0, .26, .47, .61, .03, .22, .43, .65}, {.12, .35, .57, .07, .15, .31, .53, .05}};
 static const double line_sign[lines] = {1, 1, -1, 1, 1, -1, 1, 1};
 /* The mix that feeds each line. Fed in their own order, a way through two
@@ -47,7 +47,7 @@ static const unsigned line_mix[lines] = {2, 4, 7, 6, 1, 0, 3, 5};
 
 struct line {
     float past[line_size];
-    unsigned length, place[sides];
+    unsigned length, place[rows];
     struct sound_bands gain; /* a way through the line: by the decay time, and by the highs' own */
     struct sound_split band;
 };
@@ -59,7 +59,7 @@ struct sound_reverb {
     uint32_t quiet;
     unsigned late_delay, tap[outputs][taps];
     double level, rolloff, early, late, diffusion;
-    double even[ears]; /* the gain that keeps the late field at its level, by the four lines an output takes */
+    double even; /* the gain that keeps the late field at its level, by the four lines an output takes */
     float pre[pre_size];
     float scatter[diffusers][diffuser_size];
     struct line line[lines];
@@ -127,8 +127,8 @@ void sound_room_set(struct sound_image *image, DWORD effect)
     for (unsigned k = 0; k < lines; ++k) {
         struct line *l = &r->line[k];
         l->length = (unsigned)lrint(line_length[k] * spacing);
-        for (unsigned side = 0; side < sides; ++side)
-            l->place[side] = (unsigned)lrint(l->length * line_place[side][k]);
+        for (unsigned row = 0; row < rows; ++row)
+            l->place[row] = (unsigned)lrint(l->length * line_place[row][k]);
         double seconds = (double)l->length / sound_output_rate;
         sound_bands_set(&l->gain, pow(.001, seconds / decay), pow(.001, seconds / hf_decay), reference);
         kept[k] = l->gain.low * l->gain.low;
@@ -139,8 +139,7 @@ void sound_room_set(struct sound_image *image, DWORD effect)
        at every line's end: 1 + E / 8 times the input's power, where the ends
        together have E, the sum of KEPT times that. */
     double through = 1 + all / lines / (1 - all / lines);
-    for (unsigned ear = 0; ear < ears; ++ear)
-        r->even[ear] = 1 / sqrt(lines / 2 * through);
+    r->even = 1 / sqrt(lines / 2 * through);
 }
 
 double sound_room_rolloff(unsigned group)
@@ -198,19 +197,11 @@ static void mix_ends(double end[lines][sound_block_frames], unsigned frames)
         }
 }
 
-/* One block of a room (at most sound_block_frames), each step taken through
-   the whole block in turn: the input's band and its all-passes, the input
-   line, then the lines' ends (the shortest, 786 frames, is longer than a
-   block, so no line reads what the same block writes), their mix, the lines
-   and the four outputs. */
-static void room_block(struct sound_reverb *r, const struct sound_pair *in, struct sound_pair *wet,
-                       struct sound_pair *wet_behind, unsigned frames)
+static void diffuse_input(struct sound_reverb *r, const struct sound_pair *in, int *sounding, unsigned frames)
 {
-    static const double part = 0.35355339059327379; /* the root of an eighth */
     uint32_t start = r->frame;
     double high = r->input.high, rest = r->input.low - high, step = r->input.step;
-    int sounding[sound_block_frames];
-    double x[sound_block_frames], end[lines][sound_block_frames];
+    double x[sound_block_frames];
     struct sound_split band = r->input_band;
     for (unsigned i = 0; i < frames; ++i) {
         double v = (in[i].left + in[i].right) / 2;
@@ -233,11 +224,20 @@ static void room_block(struct sound_reverb *r, const struct sound_pair *in, stru
     }
     for (unsigned i = 0; i < frames; ++i)
         r->pre[(start + i) & (pre_size - 1)] = line_value(x[i], &sounding[i]);
+}
+
+/* The shortest delay exceeds a block. Read all eight ends before writing
+   the mix back so no line feeds itself within the block. */
+static void step_feedback_lines(struct sound_reverb *r, int *sounding, unsigned frames)
+{
+    static const double part = 0.35355339059327379; /* the root of an eighth */
+    uint32_t start = r->frame;
+    double x[sound_block_frames], end[lines][sound_block_frames];
     for (unsigned k = 0; k < lines; ++k) {
         struct line *l = &r->line[k];
-        high = part * l->gain.high, rest = part * l->gain.low - high, step = l->gain.step;
+        double high = part * l->gain.high, rest = part * l->gain.low - high, step = l->gain.step;
         uint32_t from = start - l->length;
-        band = l->band;
+        struct sound_split band = l->band;
         for (unsigned i = 0; i < frames; ++i) {
             double past = l->past[(from + i) & (line_size - 1)];
             end[k][i] = past * high + sound_low_band(&band, past, step) * rest;
@@ -253,31 +253,47 @@ static void room_block(struct sound_reverb *r, const struct sound_pair *in, stru
         for (unsigned i = 0; i < frames; ++i)
             past[(start + i) & (line_size - 1)] = line_value(x[i] + back[i], &sounding[i]);
     }
+}
+
+static void mix_reflections(struct sound_reverb *r, struct sound_pair *wet, struct sound_pair *wet_behind,
+                            int *sounding, unsigned frames)
+{
+    uint32_t start = r->frame;
     for (unsigned o = 0; o < outputs; ++o) {
-        unsigned side = o / ears, ear = o % ears, four = side == behind ? !ear : ear;
+        unsigned row = o / sides, side = o % sides, group = row == behind ? !side : side;
         double out[sound_block_frames];
         memset(out, 0, frames * sizeof(*out));
         for (unsigned k = 0; k < taps; ++k)
             add_line(out, r->pre, pre_size, start - r->tap[o][k], r->level * r->early * tap_sign[k], frames);
-        for (unsigned k = four * lines / 2; k < (four + 1) * lines / 2; ++k)
-            add_line(out, r->line[k].past, line_size, start - r->line[k].place[side],
-                     r->level * r->late * r->even[ear] * line_sign[k], frames);
-        struct sound_pair *to = side == behind ? wet_behind : wet;
+        for (unsigned k = group * lines / 2; k < (group + 1) * lines / 2; ++k)
+            add_line(out, r->line[k].past, line_size, start - r->line[k].place[row],
+                     r->level * r->late * r->even * line_sign[k], frames);
+        struct sound_pair *to = row == behind ? wet_behind : wet;
         for (unsigned i = 0; i < frames; ++i) {
             if (out[i] != 0)
                 sounding[i] = 1;
-            if (ear)
+            if (side)
                 to[i].right = out[i];
             else
                 to[i].left = out[i];
         }
     }
+}
+
+/* Any nonzero input, feedback or output breaks the run of quiet frames. */
+static void room_block(struct sound_reverb *r, const struct sound_pair *in, struct sound_pair *wet,
+                       struct sound_pair *wet_behind, unsigned frames)
+{
+    int sounding[sound_block_frames];
+    diffuse_input(r, in, sounding, frames);
+    step_feedback_lines(r, sounding, frames);
+    mix_reflections(r, wet, wet_behind, sounding, frames);
     for (unsigned i = 0; i < frames; ++i)
         if (sounding[i])
             r->quiet = 0;
         else if (r->quiet < pre_size)
             ++r->quiet;
-    r->frame = start + frames;
+    r->frame += frames;
 }
 
 static int split_still(const struct sound_split *s)

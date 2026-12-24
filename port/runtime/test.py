@@ -1849,10 +1849,10 @@ def run_family(name, test, objs, log):
 # arithmetic in the SSE unit (-msse2 -mfpmath=sse), as on Linux (RUNTIME_CC)
 # and in the Windows build of the port's other C files (clang's
 # i686-pc-windows-msvc picks a processor with no SSE).
-WINDOWS_RUNTIME = ["clock_threads.c", "errors.c", "handles.c", "files.c", "paths.c", "drives.c", "times.c", "memory.c",
-                   "console.c", "input.c", "gamepad_script.c", "gamepad_windows.c", "gamepad_windows_maps.c",
-                   "gamepad_playstation.c", "host_windows.c", "places_windows.c",
-                   "player.c", "sse_fixup.c", "settings.c"]
+WINDOWS_RUNTIME = ["clock_threads.c", "errors.c", "handles.c", "files.c", "saves.c", "paths.c", "drives.c", "times.c",
+                   "memory.c", "code_memory.c", "console.c", "input.c", "gamepad_script.c", "gamepad_windows.c",
+                   "gamepad_windows_maps.c", "gamepad_playstation.c", "host_windows.c", "places_windows.c",
+                   "player.c", "log_limit.c", "sse_fixup.c", "settings.c"]
 WINDOWS_CC = ["clang", "--target=i686-pc-windows-msvc", "-std=c99", "-O1", "-msse2", "-mfpmath=sse",
               "-Wall", "-Wextra", "-Wno-unused-parameter", "-Iport/platform"]
 WINDOWS_TEST = "namesakes_test.cpp"

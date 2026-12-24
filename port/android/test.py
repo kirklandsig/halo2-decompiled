@@ -46,7 +46,8 @@ def main():
     _, cc, flags, qemu = answers.KINDS["arm64-32"]
     for name, sources in (
         ("sound", [HOST + "sound_test.c", HOST + "audio_test.c", "port/sound/android/aaudio.c",
-                   "port/sound/output.c", "port/sound/host_output.c"]),
+                   "port/sound/output.c", "port/sound/wave_file.c",
+                   "port/sound/host_output.c"]),
         ("devices", [HOST + "devices_test.c", HOST + "screen.c", HOST + "window.c", HOST + "pads.c",
                      HERE + "/app.c", "port/runtime/input.c", "port/runtime/handles.c", "port/window/window.c"])
     ):
