@@ -8,16 +8,21 @@ below (a picture is blocks of one colour, of 64 given values or kept from
 the picture before; a sound block is one tone a channel), and damaged and
 cut copies of them. Nothing here is taken from a real film. The real ones
 are played only when the caller names a copy's folder (HALO2_PORT_DRIVE_D)
-that has them: each to its end, as fast as it decodes, and its pictures and
-its sound are counted against its own header. They are called film 1, 2 and
-3, in the order of their names; no name, picture or sound of them is
-printed or kept.
+that has them: each to its end, and its pictures and its sound are counted
+against its own header. They are called film 1, 2 and 3, in the order of
+their names; no name, picture or sound of them is printed or kept.
+
+A film's time is the fixture's own (movie_clock_test.c): it moves when the
+player or the game would sleep, and not while the machine is busy with
+something else. So every time below is exact, the limits are the player's own
+steps, and a loaded machine gives the same answer as an idle one. The cases
+that run on the machine's clock and threads (clock=host) are judged by what
+no load can change: the order, the counts, and that nothing comes too early.
 
 measure(binary, shim, out, drive, log) returns (checks passed, a line on
 them) or raises RuntimeError with the checks that failed.
 """
 import math
-import os
 from pathlib import Path
 import struct
 import subprocess
@@ -36,7 +41,10 @@ QUANT = 61              # the step every band of a sound block is given
 UNIT = math.exp(QUANT * 0.15289164787221953823) * 2 / math.sqrt(2048)
 BARS = ((235, 128, 128), (16, 128, 128), (81, 90, 240), (145, 54, 34), (41, 240, 110))
 PURE = ((255, 255, 255), (0, 0, 0), (255, 0, 0), (0, 255, 0), (0, 0, 255))
-LOAD_LIMIT = 64         # above it a case that watches the clock is run once more before it counts
+PACKET = 512 / SOUND_RATE   # the sound goes to the device in packets of this length, and it counts whole ones
+SLACK = 0.010               # how far the film's clock may run past the packet that plays
+WAIT = 0.002                # a wait for a picture ends this close to its time
+GUARD = 900                 # seconds after which a run is taken for one that never ends: no measure of anything
 
 
 class Bits:
@@ -277,7 +285,7 @@ class Cases:
             self.failed.append(label)
         self.log.write("%s %s\n" % ("PASS" if good else "FAIL", label))
 
-    def play(self, path, *words, environment=None, seconds=60, show=True):
+    def play(self, path, *words, environment=None, show=True):
         """the fixture's lines for one film as a record of what it said"""
         played = None
         for word in words:
@@ -285,7 +293,7 @@ class Cases:
                 played = Path(word[7:])
                 self.made.append(played)
         run = subprocess.run([self.binary, str(path), *words], cwd=self.out, capture_output=True, text=True,
-                             errors="replace", timeout=seconds, env=dict(test_settings.fresh(), **(environment or {})))
+                             errors="replace", timeout=GUARD, env=dict(test_settings.fresh(), **(environment or {})))
         if show:
             self.log.write("$ movie_film_test %s %s\n%s%s" % (Path(path).name, " ".join(words), run.stdout, run.stderr))
         said = {"status": run.returncode, "errors": run.stderr, "pictures": [], "notes": [], "holds": {},
@@ -310,12 +318,7 @@ class Cases:
                 said[parts[0]] = pairs
         return said
 
-    def clock_case(self, label, run, judge):
-        """a case that watches the clock: on a very busy machine it is run once more before it counts"""
-        problems = judge(run())
-        if problems and os.getloadavg()[0] > LOAD_LIMIT:
-            self.log.write("load %.1f: once more\n" % os.getloadavg()[0])
-            problems = judge(run())
+    def judged(self, label, problems):
         self.check(label + ("" if not problems else ": " + "; ".join(problems[:6])), not problems)
 
 
@@ -337,6 +340,20 @@ def in_order(said, count, squares=True):
     if end.get("finished") != "1" or end.get("number") != "1" or end.get("last") != str(count):
         problems.append("the film did not end by itself at its last picture (%s)" % end)
     return problems
+
+
+def timing(said, late=0.0):
+    """how far each picture after the first came behind its own time, and how far the sound was then ahead of it"""
+    told = [(p, (int(p["number"]) - 1) * PERIOD + late) for p in said["pictures"][1:]]
+    return [float(p["at"]) - due for p, due in told], [float(p["sound"]) - due for p, due in told]
+
+
+def within(what, values, least, most):
+    """a problem's words when one of the values is outside, or there is none"""
+    if values and min(values) >= least and max(values) <= most:
+        return []
+    return ["%s from %s to %s s, not %.4f to %.4f" % (what, min(values, default=None), max(values, default=None), least,
+                                                       most)]
 
 
 def tone(samples, rate):
@@ -373,27 +390,42 @@ def run_cases(cases, check, play, films, drive):
     sound_file = films / "played.raw"
 
     # ---- a whole film at its own rate: every picture, in order, in step with the sound ----
-    def whole(said):
+    def whole(said, limit=WAIT):
         problems = in_order(said, count)
         if problems:
             return problems
-        pictures = said["pictures"]
-        if len(pictures) < count - 3:
-            problems.append("%d of %d pictures shown on an idle clock" % (len(pictures), count))
-        apart = [float(p["sound"]) - (int(p["number"]) - 1) * PERIOD for p in pictures[1:]]
-        if sorted(abs(a) for a in apart)[len(apart) * 9 // 10] > 0.045 or max(abs(a) for a in apart) > 0.2:
-            problems.append("pictures and sound apart: from %.3f to %.3f s" % (min(apart), max(apart)))
-        if not length - 0.06 <= float(said["end"]["seconds"]) <= length + 0.3:
-            problems.append("the film took %s s, not %.2f" % (said["end"]["seconds"], length))
+        if len(said["pictures"]) != count or said["end"]["passed"] != "0":
+            problems.append("%d of %d pictures shown" % (len(said["pictures"]), count))
+        late, ahead = timing(said)
+        problems += within("pictures behind their time", late, 0, limit)
+        problems += within("the sound ahead of the pictures", ahead, -PACKET - 0.001, limit)
+        problems += within("the film's length", [float(said["end"]["seconds"])], length, length + limit)
         return problems
-    first = [None]
+    said = play(plain, "samples=1", "played=%s" % sound_file)
+    cases.judged("a film plays every picture in order, each at its time and in step with its sound, and ends by itself",
+                 whole(said))
 
-    def run_whole():
-        first[0] = play(plain, "samples=1", "played=%s" % sound_file)
-        return first[0]
-    cases.clock_case("a film plays every picture in order, each at its time and in step with its sound, and ends by itself",
-                     run_whole, whole)
-    said = first[0]
+    def lines(words):
+        run = subprocess.run([cases.binary, str(plain), *words], cwd=cases.out, capture_output=True, text=True,
+                             timeout=GUARD, env=test_settings.fresh())
+        return [line.split(" decode_ms=")[0] for line in run.stdout.splitlines() if not line.startswith("holds ")]
+    first, second = lines(("samples=1", "pass=50")), lines(("samples=1", "pass=50"))
+    check("the same film twice gives the same pictures at the same times, to the last digit (%d lines)" % len(first),
+          first == second and len(first) > 20)
+
+    # ---- on the machine's own clock and threads ----
+    def on_the_host(said):
+        problems = in_order(said, count)
+        if problems:
+            return problems
+        late, ahead = timing(said)
+        # a busy machine shows a picture late, or none for it: but never early, and never before its sound
+        problems += within("pictures behind their time", late, 0, GUARD)
+        problems += within("the sound ahead of the pictures", ahead, -PACKET - SLACK - 0.001, GUARD)
+        problems += within("the film's length", [float(said["end"]["seconds"])], length, GUARD)
+        return problems
+    cases.judged("on the machine's own clock no picture comes before its time or before its sound, and none out of order",
+                 on_the_host(play(plain, "samples=1", "clock=host")))
     device = said.get("device", {})
     check("the film's record gives the game its size, its pictures and its rate",
           said.get("record") == {"width": "64", "height": "48", "frames": str(count), "number": "1",
@@ -424,7 +456,7 @@ def run_cases(cases, check, play, films, drive):
           len(bars) == 5 and all(abs(a - b) <= 3 for got, want in zip(bars, PURE) for a, b in zip(got, want)))
 
     # ---- the game's levels ----
-    said = play(plain, "speed=-1", "surround=1")
+    said = play(plain, "surround=1")
     check("four speakers: the rear pair at the game's lower level, in the device's hundredths of a decibel",
           said["notes"][-2:] == [("outputs", said["notes"][-2][1], [(0, 0), (1, 0), (4, 0), (5, 0)]),
                                  ("levels", said["notes"][-1][1], [(0, 0), (1, 0), (4, -361), (5, -361)])])
@@ -438,61 +470,106 @@ def run_cases(cases, check, play, films, drive):
     # ---- the sound's clock leads ----
     def slow_device(said):
         problems = in_order(said, count)
-        seconds = float(said.get("end", {}).get("seconds", 0))
-        if not problems and not 2 * length - 0.2 <= seconds <= 2 * length + 0.5:
-            problems.append("the film took %.2f s, not twice %.2f" % (seconds, length))
-        if not problems and len(said["pictures"]) < count - 3:
+        if problems:
+            return problems
+        if len(said["pictures"]) != count:
             problems.append("pictures were passed over though the sound was slow")
+        problems += within("the sound ahead of the pictures", timing(said)[1], -PACKET - SLACK - 0.001, WAIT)
+        problems += within("the film's length", [float(said["end"]["seconds"])], 2 * (length - PACKET - SLACK) - 0.001,
+                           2 * length + WAIT)
         return problems
-    cases.clock_case("a device that plays at half the rate has the pictures wait for it: the film takes twice as long",
-                     lambda: play(plain, "speed=0.5", "samples=1"), slow_device)
+    cases.judged("a device that plays at half the rate has the pictures wait for it: the film takes twice as long",
+                 slow_device(play(plain, "speed=0.5", "samples=1")))
+
+    def fast_device(said):
+        problems = in_order(said, count)
+        if problems:
+            return problems
+        # the film follows the packets the device has finished, so a picture waits up to a packet for its own
+        problems += within("the sound ahead of the pictures", timing(said)[1], -PACKET - 0.001, PACKET + WAIT)
+        problems += within("the film's length", [float(said["end"]["seconds"])], length / 1.25 - WAIT,
+                           (length + PACKET) / 1.25 + WAIT)
+        return problems
+    cases.judged("a device that plays a quarter too fast has the pictures keep up with it",
+                 fast_device(play(plain, "speed=1.25", "samples=1")))
+
+    # ---- the pictures go by the sound that is heard ----
+    def heard_later(said, later, stays):
+        """later: from which picture on the sound is heard how much later; stays: how much longer than the others the
+        first picture of each stretch is up"""
+        problems = in_order(said, count)
+        if problems:
+            return problems
+        problems += within("the film's length", [float(said["end"]["seconds"])], length + later[-1][1],
+                           length + later[-1][1] + WAIT)
+        for (first_picture, late), last_picture in zip(later, [l[0] for l in later[1:]] + [count + 1]):
+            part = dict(said, pictures=said["pictures"][:1] + [
+                p for p in said["pictures"] if first_picture <= int(p["number"]) < last_picture])
+            problems += within("pictures from %d on behind their time" % first_picture, timing(part, late)[0], 0, WAIT)
+            # the pictures whose sound had time to come through, up to the end of the sound the device was given
+            part["pictures"] = [p for i, p in enumerate(part["pictures"])
+                                if not i or (int(p["number"]) - 1) * PERIOD + late < count * BLOCK / SOUND_RATE]
+            problems += within("the sound ahead of the pictures from %d on" % first_picture, timing(part, late)[1],
+                               -PACKET - 0.001, WAIT)
+        at = [float(p["at"]) for p in said["pictures"]]
+        up = [b - a - PERIOD for a, b in zip(at, at[1:])]
+        long = [(i + 1, round(d, 2)) for i, d in enumerate(up) if abs(d) > WAIT]
+        if len(said["pictures"]) != count or long != stays:
+            problems.append("%d pictures; up longer or shorter than the others: %s" % (len(said["pictures"]), long))
+        return problems
+    cases.judged("a sound that is heard 0.25 s after the device took it: each picture comes when its sound is heard",
+                 heard_later(play(plain, "behind=250", "samples=1"), [(2, 0.25)], [(1, 0.25)]))
+    cases.judged("a device that is changed for one 0.2 s later in the middle: one picture stays that long, none comes twice",
+                 heard_later(play(plain, "behind=100:20:300", "samples=1"), [(2, 0.1), (21, 0.3)], [(1, 0.1), (20, 0.2)]))
 
     def stalled(said):
         problems = in_order(said, count)
-        seconds = float(said.get("end", {}).get("seconds", 0))
-        if not problems and not length + 0.8 <= seconds <= length + 1.6:
-            problems.append("the film took %.2f s, not a second more than %.2f" % (seconds, length))
+        if problems:
+            return problems
+        # the film stands from the end of its first packet until the device has taken nothing for a second
+        problems += within("the film's length", [float(said["end"]["seconds"])], length + 1 - PACKET - SLACK - 0.001,
+                           length + 1 - PACKET - SLACK + WAIT)
         if "the sound device takes none of its sound" not in said["errors"]:
             problems.append("no line says that the device takes no sound")
         return problems
-    cases.clock_case("a device that takes no sound holds the film a second and no longer: it ends by the host's clock",
-                     lambda: play(plain, "speed=0", "samples=1"), stalled)
+    cases.judged("a device that takes no sound holds the film a second and no longer: it ends by the clock alone",
+                 stalled(play(plain, "speed=0", "samples=1")))
 
     def slow_machine(said):
         problems = in_order(said, count)
         if problems:
             return problems
-        pictures, seconds = said["pictures"], float(said["end"]["seconds"])
-        if len(pictures) > count * 2 // 3 or not int(said["end"]["passed"]):
-            problems.append("a pass of 120 ms passed over no picture (%d shown)" % len(pictures))
-        if not length - 0.06 <= seconds <= length + 0.45:
-            problems.append("the film took %.2f s: the sound was held" % seconds)
-        apart = [float(p["sound"]) - (int(p["number"]) - 1) * PERIOD for p in pictures[1:]]
-        if max(abs(a) for a in apart) > PERIOD + 0.08:
-            problems.append("a picture shown was not the sound's: %.3f to %.3f s apart" % (min(apart), max(apart)))
-        if int(said["device"]["played"]) < min(count * BLOCK, (seconds - 0.25) * SOUND_RATE):
-            problems.append("the sound fell behind the clock")
+        shown, passed = len(said["pictures"]), int(said["end"]["passed"])
+        step = 0.120
+        if shown > length / step + 4 or passed < shown // 2:
+            problems.append("steps of 120 ms: %d pictures shown, %d steps passed some over" % (shown, passed))
+        # a step begins with the picture that is due, and the last picture has a step of its own
+        problems += within("the sound ahead of the pictures", timing(said)[1], -PACKET - 0.001, PERIOD + 0.005)
+        problems += within("the film's length", [float(said["end"]["seconds"])], length,
+                           length + 3 * step + PERIOD)
+        if said["device"]["played"] != str(count * BLOCK):
+            problems.append("the sound fell behind the clock: %s frames played" % said["device"]["played"])
         return problems
-    cases.clock_case("a machine too slow for every picture passes pictures over and keeps the sound at its rate",
-                     lambda: play(plain, "pass=120", "samples=1"), slow_machine)
+    cases.judged("a machine too slow for every picture passes pictures over and keeps the sound at its rate",
+                 slow_machine(play(plain, "pass=120", "samples=1")))
 
     # ---- skipped at any moment; round again ----
     for at in (1, 23, count):
-        said = play(plain, "skip=%d" % at, "memory=1")
+        said = play(plain, "skip=%d" % at, "memory=1", "clock=host")
         check("closed by the game at picture %d: stream given back, memory given back, the sound's thread gone" % at,
               said["done"] and not said["status"] and said.get("device", {}).get("open") == "0" and
               said.get("device", {}).get("releases") == "1" and said.get("memory", {}).get("held") == "0" and
               said["holds"].get("after", {}).get("threads") == said["holds"].get("before", {}).get("threads") and
               len(said["pictures"]) >= min(at, 2) - 1)
-    said = play(plain, "loop=1", "samples=1", "speed=-1")
+    said = play(plain, "loop=1", "samples=1")
     again = said["pictures"][said["rounds"][0]:] if said["rounds"] else []
     check("a game that goes on past the last picture gets the film from its first picture again, sound and all",
-          said["done"] and again and again[0]["number"] == "1" and again[-1]["number"] == str(count) and
+          said["done"] and [int(p["number"]) for p in again] == list(range(1, count + 1)) and
           all(p["pixels"] == scene_pixels(int(p["number"]) - 1) for p in again) and
           said["device"]["frames"] == str(2 * count * BLOCK) and said["device"]["streams"] == "1")
 
     # ---- the game's memory ----
-    said = play(plain, "speed=-1", "memory=1")
+    said = play(plain, "memory=1")
     memory = said.get("memory", {})
     check("with the game's two memory calls set, the film's memory comes from them and all goes back (%s)" % memory,
           not in_order(said, count, squares=False) and memory.get("taken") == "2" and memory.get("given") == "2" and
@@ -505,7 +582,7 @@ def run_cases(cases, check, play, films, drive):
               said.get("open") == "no" and said["done"] and memory.get("held") == "0" and
               memory.get("given") == str(refuse - 1) and said["errors"].count("the game has no memory for it") == 1 and
               said.get("device", {}).get("open") == "0")
-    said = play(plain, "repeat=51", "speed=-1", "skip=6", "quiet=1", "memory=1", seconds=120)
+    said = play(plain, "repeat=51", "speed=-1", "skip=6", "quiet=1", "memory=1", "clock=host")
     before, after = said["holds"].get("before", {}), said["holds"].get("after", {})
     check("opened and closed fifty times: no file, no thread and no memory more than after the first (%s, %s)"
           % (before, after),
@@ -517,36 +594,32 @@ def run_cases(cases, check, play, films, drive):
     # ---- without a sound device ----
     def by_the_clock(said, streams="0"):
         problems = in_order(said, count)
-        seconds = float(said.get("end", {}).get("seconds", 0))
-        if not problems and not length - 0.06 <= seconds <= length + 0.3:
-            problems.append("the film took %.2f s, not %.2f" % (seconds, length))
+        if problems:
+            return problems
+        problems += within("pictures behind their time", timing(said)[0], 0, WAIT)
+        problems += within("the film's length", [float(said["end"]["seconds"])], length, length + WAIT)
         if said.get("device", {}).get("streams") != streams or said.get("outputs") != "0" or said.get("levels") != "0":
             problems.append("a stream was made, or the outputs were taken")
         return problems
-    cases.clock_case("a game without a sound device sees the film silent, at its rate by the host's clock",
-                     lambda: play(plain, "device=0", "samples=1"), by_the_clock)
-    held = [None]
-
-    def refused():
-        held[0] = play(plain, "nocreate=1", "samples=1")
-        return held[0]
-    cases.clock_case("a device that takes no stream leaves the film silent, at its rate",
-                     refused, by_the_clock)
-    check("and one line says so", held[0]["errors"].count("the sound device does not take its sound") == 1)
+    cases.judged("a game without a sound device sees the film silent, at its rate by the clock",
+                 by_the_clock(play(plain, "device=0", "samples=1")))
+    said = play(plain, "nocreate=1", "samples=1")
+    cases.judged("a device that takes no stream leaves the film silent, at its rate", by_the_clock(said))
+    check("and one line says so", said["errors"].count("the sound device does not take its sound") == 1)
 
     # ---- the picture's place ----
-    said = play(plain, "speed=-1", "samples=1", "pitch=400", "x=5", "y=3", "rows=60", "skip=6")
+    said = play(plain, "samples=1", "pitch=400", "x=5", "y=3", "rows=60", "skip=6")
     check("a wider surface, the film at column 5 and row 3: every pixel in its place, nothing beside it",
-          len(said["pictures"]) >= 2 and all(p["kept"] == "1" and p["pixels"] == scene_pixels(int(p["number"]) - 1)
+          len(said["pictures"]) == 6 and all(p["kept"] == "1" and p["pixels"] == scene_pixels(int(p["number"]) - 1)
                                              for p in said["pictures"]))
-    said = play(plain, "speed=-1", "samples=1", "pitch=128", "x=-8", "y=-8", "rows=20", "skip=6")
+    said = play(plain, "samples=1", "pitch=128", "x=-8", "y=-8", "rows=20", "skip=6")
     seen = [p if index % 4 < 2 and index // 4 < 2 else "-" for index, p in enumerate(scene_pixels(0))]
     check("a surface smaller than the film, the film's corner outside it: only what fits is written",
-          len(said["pictures"]) >= 2 and all(p["kept"] == "1" for p in said["pictures"]) and
+          len(said["pictures"]) == 6 and all(p["kept"] == "1" for p in said["pictures"]) and
           said["pictures"][0]["pixels"] == seen)
-    said = play(plain, "speed=-1", "samples=1", "pitch=-256", "skip=6")
+    said = play(plain, "samples=1", "pitch=-256", "skip=6")
     check("rows that run upwards in memory (a pitch below zero) are written upwards",
-          len(said["pictures"]) >= 2 and all(p["kept"] == "1" and p["pixels"] == scene_pixels(int(p["number"]) - 1)
+          len(said["pictures"]) == 6 and all(p["kept"] == "1" and p["pixels"] == scene_pixels(int(p["number"]) - 1)
                                              for p in said["pictures"]))
 
     # ---- other shapes of film ----
@@ -556,10 +629,10 @@ def run_cases(cases, check, play, films, drive):
     odd = cases.write("odd.film", film([picture(luma, u, v, 40)] * 3, width=40, height=24, rate=(12, 1)))
     said = play(odd, "samples=1")
     want = ["%02x%02x%02x" % rgb(90, 100, 150), "%02x%02x%02x" % rgb(110, 110, 140)]
-    check("a film without sound, 40 by 24: its pictures at twelve a second by the host's clock",
+    check("a film without sound, 40 by 24: its pictures at twelve a second by the clock",
           said["done"] and [p["number"] for p in said["pictures"]] == ["1", "2", "3"] and
           all(p["pixels"] == want and p["kept"] == "1" for p in said["pictures"]) and
-          said["device"]["streams"] == "0" and 2 / 12 - 0.03 <= float(said["end"]["seconds"]) <= 2 / 12 + 0.25)
+          said["device"]["streams"] == "0" and not within("its length", [float(said["end"]["seconds"])], 2 / 12, 2 / 12 + WAIT))
     newest = cases.write("newest.film", film([one_colour(128, 128, 128), one_colour(76, 85, 255)] * 2, width=16,
                                              height=16, rate=(30, 1), revision=b"k"))
     said = play(newest, "samples=1")
@@ -583,7 +656,7 @@ def run_cases(cases, check, play, films, drive):
             said.get("memory", {}).get("held") == "0"
 
     def refused_film(label, data, line):
-        said = play(cases.write("bad.film", data), "memory=1", "speed=-1")
+        said = play(cases.write("bad.film", data), "memory=1")
         check("%s: not opened, one line (%s)" % (label, line),
               said.get("open") == "no" and ends(said) and said["errors"].count(line) == 1 and
               said["errors"].count("\n") == 1)
@@ -616,7 +689,7 @@ def run_cases(cases, check, play, films, drive):
     packets = [sound_packet([[(32, 15), (64, 10)]]) for _ in range(count)]
 
     def early(label, data, last, line):
-        said = play(cases.write("bad.film", data), "memory=1", "speed=-1", "samples=1")
+        said = play(cases.write("bad.film", data), "memory=1", "samples=1")
         numbers = [int(p["number"]) for p in said["pictures"]]
         good = [p for p in said["pictures"] if p["copied"] == "1"]
         right = all(p["pixels"] == scene_pixels(int(p["number"]) - 1) for p in good)
@@ -625,7 +698,7 @@ def run_cases(cases, check, play, films, drive):
               % (label, reach, last),
               said.get("open") == "yes" and ends(said) and said["errors"].count(line) == 1 and
               said["errors"].count("\n") == 1 and said.get("end", {}).get("finished") == "1" and
-              said["end"]["number"] == str(count) and reach <= last and (reach > 0) == (last > 0) and right and
+              said["end"]["number"] == str(count) and reach == last and right and
               numbers == sorted(numbers) and all(p["kept"] == "1" for p in said["pictures"]))
         return said
     cut = whole_bytes[:len(whole_bytes) * 6 // 10]
@@ -642,7 +715,7 @@ def run_cases(cases, check, play, films, drive):
     check("and what the game's surface then gets is black, not what happened to be in memory",
           bool(said["pictures"]) and set(said["pictures"][0]["pixels"]) == {"000000"})
     refused_sound = packets[:20] + [struct.pack("<I", BLOCK * 4) + b"\0" * 4] + packets[21:]
-    said = play(cases.write("bad.film", film(frames, refused_sound, channels=2)), "played=%s" % sound_file, "speed=-1")
+    said = play(cases.write("bad.film", film(frames, refused_sound, channels=2)), "played=%s" % sound_file)
     quiet = channel(sound_file, 2, 0)[20 * BLOCK + 256:21 * BLOCK - 256] if sound_file.exists() else [1]
     check("a sound packet the decoder refuses: the film plays on, with silence as long as the packet says",
           not in_order(said, count, squares=False) and said["device"]["frames"] == str(count * BLOCK) and
@@ -650,7 +723,7 @@ def run_cases(cases, check, play, films, drive):
 
     # ---- where the decoder is looked for, and a machine without it ----
     here = str(Path(cases.binary).resolve().parent)
-    said = play(plain, "speed=-1", "skip=3", environment={"LD_PRELOAD": cases.shim})
+    said = play(plain, "skip=3", environment={"LD_PRELOAD": cases.shim})
     asked = [line[6:] for line in said["errors"].splitlines() if line.startswith("asked ")]
     beside = [name for name in asked if name.startswith(here + "/")]
     system = [name for name in asked if "/" not in name]
@@ -674,7 +747,8 @@ def run_cases(cases, check, play, films, drive):
 
 
 def real_films(cases, drive):
-    """each of the copy's films played to its end as fast as it decodes, and counted against its own header"""
+    """each of the copy's films played to its end on the fixture's clock, every picture of it, and counted against its
+    own header"""
     folder = None
     if drive and Path(drive).is_dir():
         folder = next((entry for entry in sorted(Path(drive).iterdir()) if entry.name.lower() == "bink" and entry.is_dir()),
@@ -695,22 +769,20 @@ def real_films(cases, drive):
                 stream.seek(place)
                 packet, said_bytes = struct.unpack("<2I", stream.read(8))
                 sound += said_bytes if packet >= 4 else 0
-        said = cases.play(path, "speed=-1", "quiet=1", seconds=600, show=False)
+        said = cases.play(path, "quiet=1", show=False)
         end, device = said.get("end", {}), said.get("device", {})
         seconds = frames * divisor / rate
         heard = int(device.get("frames", 0)) / SOUND_RATE
-        cases.check("film %d plays to its end: %d pictures of %d by %d, as its header says, and nothing on the standard error"
+        cases.check("film %d plays to its end: all %d pictures of %d by %d, as its header says, and nothing on the standard error"
                     % (number, frames, width, height),
                     said.get("open") == "yes" and said["done"] and not said["errors"] and
                     said.get("record", {}).get("frames") == str(frames) and end.get("last") == str(frames) and
-                    end.get("finished") == "1" and said["record"]["width"] == str(width) and
+                    end.get("shown") == str(frames) and end.get("finished") == "1" and said["record"]["width"] == str(width) and
                     said["record"]["height"] == str(height) and size + 8 == path.stat().st_size)
         cases.check("film %d: its sound is as long as its packets say (%d frames) and as its pictures (%.3f s and %.3f s)"
                     % (number, sound // 4, heard, seconds),
                     tracks == 1 and device.get("frames") == str(sound // 4) and abs(heard - seconds) < BLOCK / SOUND_RATE
                     and device.get("rate") == str(SOUND_RATE) and device.get("channels") == "2")
-        # the fixture times each of its steps, and a step of a film played this fast decodes many pictures
-        cost = float(end.get("decode_ms", 0)) * (int(end.get("shown", 1)) - 1) / frames
-        told.append("film %d %d pictures, %.3f s, sound %.3f s, %.2f ms to decode a picture" % (
-            number, frames, seconds, heard, cost))
+        told.append("film %d %d pictures, %.3f s, sound %.3f s, %.2f ms of the processor to decode a picture" % (
+            number, frames, seconds, heard, float(end.get("decode_ms", 0))))
     return "; the copy's own films, each to its end: " + "; ".join(told)

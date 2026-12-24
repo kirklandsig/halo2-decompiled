@@ -15,7 +15,6 @@
 static int running, rendering;
 static unsigned session;
 static uint64_t last_ns, clock_fraction;
-static double guard = 1; /* the whole mix's gain (keep_under_full_scale) */
 
 /* The device's clock. The console's sound hardware plays between the
    game's calls; here the device renders only when it is called, and the
@@ -110,8 +109,6 @@ void sound_mix_start(void)
             sound_music_prepare();
         last_ns = sound_now();
         clock_fraction = sound_device.frame = 0;
-        guard = 1;
-        sound_deep_start();
         ++session;
         running = 1;
         if (sound_output_live())
@@ -207,16 +204,13 @@ unsigned sound_mix_span(const struct sound_format *format, struct sound_player *
     if (samples) {
         /* Every source frame the output frames read (each one's own and
            the one after it) is read first, all together, so the loop
-           below takes its two frames with no test or call. It read them
-           one at a time, through a test of whether the source frame had
-           moved on that the processor could not guess, and a call for
-           each; this form takes 30 to 45% less time in sample fetching
-           (2026-12-16). The phase's frame (as K frames from BASE) and its
-           fraction are carried from one output frame to the next with no
-           64-bit division (a library call on a 32-bit host). A frame with
-           no fraction adds its difference times zero, which leaves its
-           sample as it is, so every value is the same to the bit as
-           before. */
+           below takes its two frames with no test or call: whether the
+           source frame moves on is a test the processor cannot guess, and
+           this form takes 30 to 45% less time. The phase's frame (as K
+           frames from BASE) and its fraction are carried from one output
+           frame to the next with no 64-bit division (a library call on a
+           32-bit host). A frame with no fraction adds its difference times
+           zero, which leaves its sample as it is. */
         uint64_t base = player->phase / frame_unit;
         uint64_t last = (player->phase + (uint64_t)(frames - 1) * player->step) / frame_unit + 1;
         unsigned whole = (unsigned)(player->step / frame_unit);
@@ -246,6 +240,10 @@ unsigned sound_mix_span(const struct sound_format *format, struct sound_player *
     return frames;
 }
 
+/* A sum that is more than 16 bits hold is cut flat at the largest value of
+   its sign, for each speaker by itself, as the console's arithmetic does
+   with a sum that is too large for its words. The game sets no headroom
+   for any bin, so its loudest fights do reach this. */
 static int16_t quantize(double value)
 {
     if (value >= 32767) return 32767;
@@ -257,57 +255,6 @@ static int16_t quantize(double value)
    renders one block at a time under the device's lock. */
 static struct sound_pair centre_low[sound_block_frames], rear[sound_block_frames];
 static int16_t speakers[sound_output_most * sound_block_frames];
-
-/* The guard against full scale. Where many loud voices add up to more than
-   the output's 16 bits hold, cutting each speaker's peaks flat adds a rasp
-   and moves the sound towards the speakers that are not cut. The whole mix
-   is therefore turned down, every speaker by the same gain, by as much as
-   its loudest sample asks for. The gain comes down to what the block's
-   loudest sample asks for in one straight line over the block's first
-   guard_fall frames, or over the frames up to that sample where it comes
-   sooner (the device adds no delay to look further), and stays there until
-   that sample: a gain that only followed each sample would cut the side of
-   a deep wave flat as it rises. Then it goes back up in a line that would
-   take guard_rise frames from nothing to one (0.4 s after a peak 4 dB
-   over). While the mix stays under full scale and the gain is at one no
-   sample is touched. */
-enum { guard_fall = 64, guard_rise = sound_output_rate };
-
-static double most_gain(double value)
-{
-    return value > 32767 ? 32767 / value : value < -32768 ? -32768 / value : 1;
-}
-
-static double lesser(double a, double b) { return a < b ? a : b; }
-
-static void keep_under_full_scale(struct sound_mix *mix, unsigned count)
-{
-    struct sound_pair *sums[] = {mix->dry, mix->centre, mix->rear};
-    unsigned pairs = mix->centre ? 3 : 1, loudest = 0;
-    double most[sound_block_frames], least = 1, from = guard;
-    for (unsigned i = 0; i < count; ++i) {
-        most[i] = 1;
-        for (unsigned p = 0; p < pairs; ++p)
-            most[i] = lesser(most[i], lesser(most_gain(sums[p][i].left), most_gain(sums[p][i].right)));
-        if (most[i] < least) {
-            least = most[i];
-            loudest = i;
-        }
-    }
-    if (least >= 1 && guard >= 1)
-        return;
-    unsigned fall = loudest < guard_fall ? loudest + 1 : guard_fall;
-    for (unsigned i = 0; i < count; ++i) {
-        double next = guard + 1.0 / guard_rise;
-        if (least < from && i <= loudest)
-            next = i < fall ? from + (least - from) * (i + 1) / fall : least;
-        guard = lesser(1, lesser(next, most[i]));
-        for (unsigned p = 0; p < pairs; ++p) {
-            sums[p][i].left *= guard;
-            sums[p][i].right *= guard;
-        }
-    }
-}
 
 static void render(unsigned count)
 {
@@ -332,8 +279,6 @@ static void render(unsigned count)
     sound_voice_mix(mix, count);
     if (mix) {
         sound_bus_mix(mix, count);
-        sound_deep_take(mix, count);
-        keep_under_full_scale(mix, count);
         if (mix->centre) {
             for (unsigned i = 0; i < count; ++i) {
                 int16_t *frame = speakers + sound_output_most * i;

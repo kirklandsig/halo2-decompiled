@@ -455,9 +455,11 @@ afterwards. It is the port makers' way to run: a player's program is started by 
   many of its pixels are lit and how many colours it has. The file is deleted unless `--keep-run-files` is given. No
   picture of a game frame belongs in the repository.
 - **Samples.** `--sample SECONDS` stops the run for a moment each time and reads where every thread is and by which
-  calls, the game's script threads, the game time and the values `--watch` and `--watch-file` name. A Windows run is
-  read without being stopped. `--sample-command` and `--sample-module` call a program or a Python file of yours after
-  each sample, so a driver can play by what it reads (`port/play/`).
+  calls, the game's script threads, the game time and the values `--watch` and `--watch-file` name. The run's sound
+  stops with the run, so a line that sound was skipped or ran dry (`sound: NAME output: N underruns, M frames dropped`)
+  comes, in a sampled or driven run, from these stops and not from the port. A Windows run is read without being
+  stopped. `--sample-command` and `--sample-module` call a program or a Python file of yours after each sample, so a
+  driver can play by what it reads (`port/play/`).
 - **Files opened.** `--trace-files` lists what the run opened on each drive.
 
 The run ends at its time limit through `exit`, as at Ctrl+C: the sound and the graphics are closed, then `run.txt` and

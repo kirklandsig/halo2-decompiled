@@ -20,11 +20,13 @@
 #include <unistd.h>
 #include "../platform/sound_device.h"
 #include "../runtime/host_faults.h"
+#include "../sound/output.h"
 #include "film_file.h"
 #include "movie_decoder.h"
 
 /* The sound device's four calls for a film's stream, by the names the
-   game's own files call them by, and the runtime's call for a thread the
+   game's own files call them by, the device's word for how much later than
+   it is mixed a sound is heard, and the runtime's call for a thread the
    port starts. In an ELF program they are taken as they come: one without
    them (this folder's tests) still links, and a film is then silent and
    its sound's thread has no stack of the runtime's for a fault. A Windows
@@ -43,6 +45,7 @@ FILM_DEVICE_CALL(IDirectSoundStream_Pause, 8);
 FILM_DEVICE_CALL(IDirectSoundStream_SetMixBins, 8);
 FILM_DEVICE_CALL(IDirectSoundStream_SetMixBinVolumes, 8);
 extern __typeof__(port_host_fault_stack) port_host_fault_stack FILM_OPTIONAL;
+extern __typeof__(sound_output_behind) sound_output_behind FILM_OPTIONAL;
 
 /* A stream's own calls: the object begins with its table, and each call
    takes the object in ecx, at the places the game's own build calls. */
@@ -99,7 +102,7 @@ struct film {
 
     /* the clock, the game's thread's alone */
     int running, lost;
-    double time, seen, period, moved;
+    double time, heard, seen, period, moved;
     uint64_t played_seen;
 
     /* the sound */
@@ -446,24 +449,30 @@ static void film_sound_make(struct film *film, size_t *rooms)
 static void film_start(struct film *film)
 {
     film->running = 1;
-    film->time = 0;
+    film->time = film->heard = 0;
     film->seen = film->moved = film_host_seconds();
     if (film->stream)
         IDirectSoundStream_Pause(film->stream, DSSTREAMPAUSE_RESUME);
 }
 
-/* The film's time in seconds. It runs with the host's clock and is held
-   to the sound: never before what the device has finished, and never past
-   the end of the packet the device plays, so pictures wait for a sound
-   that is late and are passed over for one that is ahead, and the sound
-   is never hurried or held. When the sound has all played, or the film
-   has none, or the device takes nothing for a second, the host's clock
-   alone is the film's. */
+/* The film's time in seconds: the place in the film whose sound is heard
+   now. The sound's own time runs with the host's clock and is held to the
+   device: never before what the device has finished, and never past the end
+   of the packet the device plays, so pictures wait for a sound that is late
+   and are passed over for one that is ahead, and the sound is never hurried
+   or held. When the sound has all played, or the film has none, or the
+   device takes nothing for a second, the host's clock alone is the film's.
+   What the device mixes is heard only when the host has played what it
+   still had before it, about a tenth of a second on, and a picture has to
+   be seen with the sound that is heard. So the film's time is that much
+   behind the sound's own, whatever the host says it is at the moment (a
+   wireless headset has more), and it never goes back: the first picture
+   stays until its sound has come through. */
 static double film_now(struct film *film)
 {
     double host, time;
     if (!film->running)
-        return film->time;
+        return film->heard;
     host = film_host_seconds();
     time = film->time + (host - film->seen);
     if (film->stream && !film->lost) {
@@ -495,7 +504,11 @@ static double film_now(struct film *film)
     }
     film->time = time;
     film->seen = host;
-    return time;
+    if (film->stream && !film->lost && film_has(sound_output_behind))
+        time -= (double)sound_output_behind() / sound_output_rate;
+    if (film->heard < time)
+        film->heard = time;
+    return film->heard;
 }
 
 /* ---- the pictures ---- */
@@ -557,7 +570,7 @@ static void film_rewind(struct film *film)
     film_library.restart(film->pictures.context);
     film->decoded = film->passed = 0;
     film->wrapped = film->running = 0;
-    film->time = 0;
+    film->time = film->heard = 0;
     film_sound_start(film);
 }
 
@@ -806,7 +819,7 @@ void __stdcall function_3e2e50(void *movie)
         film->record.number = 1;
         film->wrapped = 1;
         film->running = 0;
-        film->time = 0;
+        film->time = film->heard = 0;
     } else {
         film->record.number += 1 + film->passed;
     }

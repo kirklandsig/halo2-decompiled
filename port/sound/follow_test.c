@@ -9,9 +9,15 @@
    the same run gives the same counts every time. With "off" the queue does
    not follow. "on A:MS:B" has the player change devices: from second A to
    second B the sound goes to a device that plays all of it MS later (a
-   wireless one), at the same pace. It prints FOLLOW: the frames brought, taken by the device,
-   left out, repeated and dropped, and the times the device ran dry. */
+   wireless one), at the same pace. It prints FOLLOW: the frames brought,
+   taken by the device, left out, repeated and dropped, and the times the
+   device ran dry; and BEHIND: how far the queue's answer to "how far
+   behind the mixer does the host play" was from what the queue and the
+   device really held, at most, in frames, but for the first SETTLE_S
+   seconds and as many after each change of devices, and the least and the
+   most that was held in that time. */
 #define _POSIX_C_SOURCE 200809L
+#include <math.h>
 #include <pthread.h>
 #include <sched.h>
 #include <time.h>
@@ -64,9 +70,13 @@ unsigned sound_output_channels(void)
    the queue's thread. */
 static double frame_us, play_end;
 static unsigned long taken, dry;
+static unsigned carried; /* the frames of a write that waits for room */
 /* The change of devices: from when to when, and how much later it plays. */
 static uint64_t away_from = ~(uint64_t)0, away_to;
 static unsigned later;
+
+/* How long the queue's answer may take to be at a new delay. */
+enum { settle_s = 3 };
 
 static double unplayed(void)
 {
@@ -78,10 +88,12 @@ static int play(const int16_t *samples, unsigned frames)
     (void)samples;
     if (taken && play_end < now_us)
         ++dry;
+    carried = frames;
     while (unplayed() && unplayed() + frames > sound_host_reserve)
         sleep_until(now_us + 1 + (uint64_t)((unplayed() + frames - sound_host_reserve) * frame_us));
     play_end = (play_end > now_us ? play_end : now_us) + frames * frame_us;
     taken += frames;
+    carried = 0;
     return 1;
 }
 
@@ -93,6 +105,22 @@ static unsigned holding(void)
 static void finish(int played)
 {
     (void)played;
+}
+
+/* What a frame made now waits for: the queue, the write that waits for room
+   and the device, on the test's own books. Asked just after a write, so the
+   newest frame is new. */
+static double really_behind(void)
+{
+    pthread_mutex_lock(&lock);
+    unsigned queued = count;
+    pthread_mutex_unlock(&lock);
+    return queued + carried + unplayed() + (now_us >= away_from && now_us < away_to ? later : 0);
+}
+
+static int settling(uint64_t since)
+{
+    return now_us >= since && now_us < since + settle_s * 1000000ull;
 }
 
 /* Until the queue's thread is asleep past now, or has taken every frame
@@ -135,8 +163,17 @@ int main(int argc, char **argv)
         away_to = now_us + (*end ? strtoul(end + 1, NULL, 10) : 0) * 1000000ull;
     }
     unsigned long passes = strtoul(argv[2], NULL, 10) * 100;
+    uint64_t started = now_us;
+    double furthest = 0, least = 1e9, most = 0;
     for (unsigned long pass = 0; pass < passes; ++pass) {
         sink->write(frames, sound_host_period);
+        settled();
+        if (!settling(started) && !settling(away_from) && !settling(away_to)) {
+            double held = really_behind(), wrong = fabs(sound_host_behind() - held);
+            furthest = wrong > furthest ? wrong : furthest;
+            least = held < least ? held : least;
+            most = held > most ? held : most;
+        }
         uint64_t next = now_us + 10000, when;
         do {
             when = settled();
@@ -148,6 +185,7 @@ int main(int argc, char **argv)
         settled();
     }
     pthread_mutex_lock(&lock);
+    printf("BEHIND %.0f %.0f %.0f\n", furthest, least, most);
     printf("FOLLOW %lu %lu %lu %lu %lu %lu\nDONE\n", passes * sound_host_period, taken, left_out, repeated, dropped,
            dry);
     pthread_mutex_unlock(&lock);

@@ -151,6 +151,12 @@ static int answered;       /* it has */
 static int left;           /* the thread was given up on in a host's call: what it holds is its own to give back */
 static int late;           /* the game went on before the call came back: its queue is there and waits for a host */
 static int starved; /* the thread waits for frames: the next write wakes it */
+/* How far the host plays behind the mixer (sound_host_behind), in frames. The
+   thread looks after each write a host takes; the mean moves a part of the
+   way to each look, so one write that came late does not show in it, and is
+   at a new device's own delay about two seconds after a change of devices. */
+enum { behind_parts = 50 };
+static double behind;
 static unsigned long underruns, dropped, stops;
 
 /* Microseconds, so no time needs a 64-bit division. */
@@ -304,6 +310,23 @@ void sound_host_underrun(void)
     pthread_mutex_unlock(&lock);
 }
 
+/* After a write, with what the host then held (under the lock): the frame
+   that is heard now was the mixer's newest as long ago as it takes to play
+   what is queued and what the host holds, and as the newest frame is old. */
+static void look_behind(unsigned host_has)
+{
+    double age = (monotonic_us() - newest_us) * (sound_output_rate / 1e6);
+    behind += (count + host_has + age - behind) / behind_parts;
+}
+
+unsigned sound_host_behind(void)
+{
+    pthread_mutex_lock(&lock);
+    unsigned frames = host || late ? (unsigned)(behind + 0.5) : 0;
+    pthread_mutex_unlock(&lock);
+    return frames;
+}
+
 /* The host failed a write: its device went away, or its server ended, or
    none opened yet (an output whose library is here starts all the same,
    and waits); or it
@@ -430,7 +453,7 @@ static void serve(void)
         if (ok && silence == now)
             fprintf(stderr, "sound: %s output: a sound device opened, playing on it\n", output->name);
         silence = first_loss ? now : ok && silence == now ? (stops ? over : never) : silence;
-        unsigned host_has = ok && follow_on && output->holding ? output->holding() : 0;
+        unsigned host_has = ok && output->holding ? output->holding() : 0;
         pthread_mutex_lock(&lock);
         if (!ok) {
             add(&stops, 1);
@@ -441,6 +464,8 @@ static void serve(void)
             continue;
         }
         add(&streamed, frames);
+        if (!closing)
+            look_behind(output->holding && host_has != sound_host_unknown ? host_has : output->reserve);
         if (follow_on && host_has != sound_host_unknown && !closing) {
             follow.queued += count;
             follow.held += host_has;
@@ -552,6 +577,7 @@ static int make_queue(unsigned samples)
     ring = malloc((size_t)capacity * samples * sizeof(*ring));
     first = count = 0;
     newest_us = 0;
+    behind = lead;
     closing = failed = finished = starved = 0;
     underruns = dropped = left_out = repeated = stops = 0;
     skipped = 0;

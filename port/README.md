@@ -354,7 +354,6 @@ with more words on each.
 | `HALO2_PORT_SOUND_CHANNELS` | `6`: six speakers; `2`: two; unset: as many as the PC says it has when the game starts. A change while it plays counts from the next start on |
 | `HALO2_PORT_SOUND_QUEUE_MS` | how much sound waits ahead, in milliseconds; more keeps it whole on a busy PC, and later |
 | `HALO2_PORT_SOUND_ALSA_DEVICE` | the device for `alsa` |
-| `HALO2_PORT_SOUND_DEEP` | `keep`: what lies under 10 Hz stays in the mix; unset: it is taken out, as nobody hears it and it takes the room of what is heard |
 | `HALO2_PORT_SOUND_WAV` | a wave file that gets the sound, in the speakers' place |
 | `HALO2_PORT_SOUND_TICK_MS`, `HALO2_PORT_SOUND_FOLLOW` | how often the sound is worked out, 1 to 1,000 ms (unset 10; `0`: only as the game asks); `0`: the PC's sound clock is not followed |
 | `HALO2_PORT_SOUND_MUSIC_LIBRARY`, `HALO2_PORT_SOUND_PULSE_LIBRARY`, `HALO2_PORT_SOUND_ALSA_LIBRARY`, `HALO2_PORT_SOUND_WINDOWS_LIBRARY`, `HALO2_PORT_SOUND_WINDOWS_SPEAKERS_LIBRARY` | another file for the music's decoder, or for the system's sound library |

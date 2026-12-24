@@ -152,7 +152,7 @@ double sound_room_rolloff(unsigned group)
    decay goes on into the subnormal range and stays there (each step rounds
    back to the same tiny value), and the host's floating-point unit takes
    many times as long over every subnormal operand: two rooms with no input
-   cost 28 times as much as with sound going in (2026-12-16). A subnormal
+   cost 28 times as much as with sound going in. A subnormal
    float is 40 orders of magnitude below the output's last bit. */
 static float line_value(double value, int *sounding)
 {

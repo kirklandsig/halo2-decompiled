@@ -295,9 +295,13 @@ come. The kept script is never written.
   are comments and every line is played. `tutorial.txt` has three such parts,
   all in the second level.
 - **Samples are not free**: each stops the whole game, for some 0.03 s, and at
-  times for seconds. So the driver asks for one every 4 ticks in a fight (0.12 s at
-  the least) and every 10 ticks on a calm walk (a second at the most), and has
-  only the game's own thread's call chain worked out.
+  times for seconds. The sound stops with it: a line on standard error that
+  sound was skipped or ran dry (`sound: NAME output: N underruns, M frames
+  dropped`) comes, in a driven or sampled run, from those stops and not from
+  the port. Judge the sound in a run without samples. To keep the stops few
+  the driver asks for one every 4 ticks in a fight (0.12 s at the least) and
+  every 10 ticks on a calm walk (a second at the most), and has only the
+  game's own thread's call chain worked out.
 - **Its log** (`drive.log`) has places, distances, ticks and counts only,
   nothing of the game's data. A place is given in the level's start frame: x
   forward from where the unit starts, y to its left, z up. From the fourth

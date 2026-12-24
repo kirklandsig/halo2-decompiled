@@ -62,7 +62,7 @@ def game_flags(base, target="msvc-elf"):
     return [s for s in cmd[:-1] if s != "-fsyntax-only"] + ["-O1", "-I" + str(ROOT / "src")]
 
 
-def link(family, objects, log):
+def link(family, objects, log, wrapped=()):
     # ELF linkers reserve the at sign for symbol versions. Keep every byte of each
     # game name distinguishable through the same substitution as the whole game link.
     decorated = set()
@@ -81,7 +81,7 @@ def link(family, objects, log):
         run(["objcopy", *flags, obj, dest], log)
         renamed.append(dest)
     binary = OUT / (family + "_test")
-    wrap = ["-Wl,--wrap=" + page_delete] if family == "pages" else []
+    wrap = ["-Wl,--wrap=" + name for name in ([page_delete] if family == "pages" else wrapped)]
     run(["clang", "--target=i686-linux-gnu", "-m32", "-no-pie", "-Wl,--gc-sections", *wrap,
          "-o", binary, *renamed, "-lm", "-lpthread"], log)
     return binary
@@ -156,11 +156,14 @@ def measure_startup(game, base, log):
 
 def measure_films(drive, log):
     """The film player against made-up films (movie_test.py): the player and its fixture as a host
-    program with a made-up sound device, and a stand-in for the system's loader call in front of it."""
+    program with a made-up sound device and a clock of its own, and a stand-in for the system's loader
+    call in front of it."""
     strict = RUNTIME_CC + ["-Wall", "-Wextra", "-Werror"]
     native = compile_one(strict, LIBRARY / "movie.c", log)
     fixture = compile_one(strict, LIBRARY / "movie_film_test.c", log)
-    binary = link("movie_film", [fixture, native], log)
+    clock = compile_one(strict, LIBRARY / "movie_clock_test.c", log)
+    binary = link("movie_film", [fixture, clock, native], log,
+                  wrapped=("clock_gettime", "nanosleep", "pthread_create", "pthread_join"))
     shim = OUT / "movie_loader_test.so"
     run(RUNTIME_CC + ["-Wall", "-Wextra", "-Werror", "-shared", "-fPIC", LIBRARY / "movie_loader_test.c", "-o", shim],
         log)

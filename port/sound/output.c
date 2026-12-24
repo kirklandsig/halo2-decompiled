@@ -317,6 +317,11 @@ int sound_output_live(void)
     return sink != NULL && sink != &wave_sink;
 }
 
+unsigned sound_output_behind(void)
+{
+    return sound_output_live() ? sound_host_behind() : 0;
+}
+
 void sound_output_write(const int16_t *frames, unsigned count)
 {
     if (sink && !sink->write(frames, count)) {
