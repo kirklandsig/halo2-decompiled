@@ -2,10 +2,12 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <limits.h>
+#include <mach/mach_time.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <pthread.h>
 #include <string.h>
+#include <sys/event.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -45,9 +47,32 @@ int port_mac_mutex_clocklock(pthread_mutex_t *m, clockid_t clock, const struct t
     }
 }
 
+/* macOS puts the end of a plain sleep off by some milliseconds to group wake-ups (seen: 3 ms at the median, 4 at the
+   most), which shows as uneven frames: the game's vertical blank is timed by this call. A timer of a kqueue marked
+   critical wakes on time (0.05 ms at the most). One queue a thread, made at its first sleep and kept */
 int port_mac_clock_nanosleep(clockid_t clock, int flags, const struct timespec *asked, struct timespec *unslept)
 {
     struct timespec rest = flags ? left(clock, asked) : *asked;
+    static __thread int queue = -1;
+    static mach_timebase_info_data_t base;
+    if (queue < 0) {
+        mach_timebase_info(&base);
+        queue = kqueue();
+    }
+    uint64_t ns = (uint64_t)rest.tv_sec * 1000000000u + (uint64_t)rest.tv_nsec;
+    if (queue >= 0 && ns) {
+        struct kevent64_s timer, fired;
+        EV_SET64(&timer, 1, EVFILT_TIMER, EV_ADD | EV_ONESHOT,
+                 NOTE_ABSOLUTE | NOTE_MACHTIME | NOTE_CRITICAL | NOTE_LEEWAY,
+                 mach_absolute_time() + ns * base.denom / base.numer, 0, 0, 0);
+        if (kevent64(queue, &timer, 1, &fired, 1, 0, NULL) == 1 && !(fired.flags & EV_ERROR))
+            return 0;
+        if (errno == EINTR) {
+            if (unslept && !flags)
+                *unslept = rest;
+            return EINTR;
+        }
+    }
     return nanosleep(&rest, unslept) ? errno : 0;
 }
 
