@@ -1,0 +1,232 @@
+#!/usr/bin/env python3
+"""port/link/saved_state.py: which addresses of the program a saved campaign holds.
+
+    python3 port/link/saved_state.py SAVE PROGRAM
+
+The game saves a campaign as its state lies in memory, 4 MB at one address,
+and reads it back the same way. The console has one program for ever, so an
+address in the state stayed right there. The port's program is another one in
+each version, on each system, and on Windows at another place after each start
+of the PC. So a function or a variable whose address the state holds is not
+there any more when the save is loaded, and the game has to set it again, or
+never use it, before something calls it. A machine that joins a running game
+is sent the host's state in the same way.
+
+SAVE is a saved campaign, or a folder that has some below it (the saves' folder
+u: the newest is taken). PROGRAM is the one that wrote it: link.py's
+image-run.elf, or a Windows image with its .map beside it. Which one wrote it
+is seen by the state's first object, whose class table is the program's own; it
+also says how far Windows had moved the program.
+
+Every word of the state that is the start of one of the program's functions,
+variables or class tables is listed by its name and by the table of the state
+it is in, and held to saved_known.tsv, which says why each known one does no
+harm. Exit status: 0 when all are known, 1 when one is not, 2 when there is
+nothing to read, or another program wrote the save. Nothing else of the save is
+printed. Standard library only.
+"""
+
+import argparse
+import bisect
+import collections
+import re
+import struct
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+KNOWN = HERE / "saved_known.tsv"
+FILE = "auxilary.bin"               # a campaign's file in its save's folder (port/runtime/console.c)
+STATE = 0x3fe000                    # the state's bytes (src/game_state_profile_file.cpp); the signature comes after them
+POOL_MARK, POOL_HEAD = 0x64407440, 0x4c     # include/data_array.h, s_record_pool
+# the state's first object, behind its header (game_state_allocate_storage), and its class table
+FIRST, FIRST_TABLE = 0x1288, "??_7c_game_state_allocator@@6B@"
+MOVED_BY = 0x10000                  # Windows moves a program by whole pieces of this size
+SET_AGAIN, UNUSED = "set again", "not used"
+
+
+class Unusable(Exception):
+    """why there is nothing to look at, a sentence for the one who asked"""
+
+
+# ---- the program ----
+
+def elf_program(data):
+    """([(start, end)] of what it loads, {address: name}) of a 32-bit Linux program"""
+    place, sections, = struct.unpack_from("<II", data, 28)
+    size, count, wide, number = struct.unpack_from("<4H", data, 42)
+    loads, names = [], {}
+    for i in range(count):
+        kind, _, start, _, _, length = struct.unpack_from("<6I", data, place + i * size)
+        if kind == 1:
+            loads.append((start, start + length))
+    heads = [struct.unpack_from("<10I", data, sections + i * wide) for i in range(number)]
+    for head in heads:
+        if head[1] != 2:            # the table of symbols
+            continue
+        text = heads[head[6]][4]
+        for at in range(head[4], head[4] + head[5], 16):
+            name, value, _, info, _, section = struct.unpack_from("<IIIBBH", data, at)
+            if section and info & 15 in (0, 1, 2):
+                end = data.index(b"\0", text + name)
+                names.setdefault(value, data[text + name:end].decode("ascii", "replace").replace("~", "@"))
+    return loads, names
+
+
+def windows_program(data, path):
+    """the same of a Windows program, whose names are in the linker's map"""
+    try:
+        text = path.with_suffix(".map").read_text(errors="replace")
+    except OSError:
+        raise Unusable("%s has no %s beside it, which has the names" % (path, path.with_suffix(".map").name))
+    head = struct.unpack_from("<I", data, 60)[0]
+    count, optional = struct.unpack_from("<H", data, head + 6)[0], struct.unpack_from("<H", data, head + 20)[0]
+    base = struct.unpack_from("<I", data, head + 52)[0]
+    loads, names = [], {}
+    for i in range(count):
+        length, start = struct.unpack_from("<II", data, head + 24 + optional + 40 * i + 8)
+        loads.append((base + start, base + start + length))
+    preferred = re.search(r"^ Preferred load address is ([0-9a-f]+)", text, re.M)
+    by = base - int(preferred.group(1), 16) if preferred else 0
+    for m in re.finditer(r"^ [0-9a-f]{4}:[0-9a-f]{8}\s+(\S+)\s+([0-9a-f]{16})\s", text, re.M):
+        names.setdefault(int(m.group(2), 16) + by, m.group(1))
+    return loads, names
+
+
+def program(path):
+    try:
+        data = path.read_bytes()
+    except OSError as e:
+        raise Unusable("%s cannot be read (%s)" % (path, e.strerror))
+    if data[:5] == b"\x7fELF\x01":
+        got = elf_program(data)
+    elif data[:2] == b"MZ":
+        got = windows_program(data, path)
+    else:
+        raise Unusable("%s is no 32-bit program" % path)
+    # the compiler's own constants are no variables: nothing keeps the address of one
+    names = {a: n for a, n in got[1].items() if not n.startswith(("__xmm@", "__real@", "__ymm@"))}
+    if not names:
+        raise Unusable("%s names none of its functions" % path)
+    return got[0], names
+
+
+def plain(name):
+    """a Microsoft name as the source has it: the function or variable, or whose table of functions it is"""
+    table = re.match(r"\?\?_7(\w+)@", name)
+    if table:
+        return table.group(1) + "'s table of functions"
+    member = re.match(r"\?(\w+)@(\w+)@@", name)
+    if member:
+        return "%s::%s" % (member.group(2), member.group(1))
+    return re.sub(r"^\?(\w+)@@.*", r"\1", name)
+
+
+# ---- the save ----
+
+def saved(path):
+    """the state in a saved campaign, or in the newest one below a folder"""
+    if path.is_dir():
+        found = sorted(path.rglob(FILE), key=lambda p: p.stat().st_mtime)
+        if not found:
+            raise Unusable("no campaign is saved in %s" % path)
+        path = found[-1]
+    try:
+        state = path.read_bytes()[:STATE]
+    except OSError as e:
+        raise Unusable("%s cannot be read (%s)" % (path, e.strerror))
+    if len(state) < STATE or not struct.unpack_from("<I", state, 4)[0]:
+        raise Unusable("%s has no campaign in it: the game keeps its room there from a profile's first game on" % path)
+    return state
+
+
+def tables(state, base):
+    """[(start, end, name, a record's bytes)] of the state's tables, by the heads they have in it"""
+    got = []
+    for mark in re.finditer(re.escape(struct.pack("<I", POOL_MARK)), state):
+        head = mark.start() - 0x2c
+        if head < 0 or head % 4:
+            continue
+        most, size = struct.unpack_from("<II", state, head + 0x20)
+        records = struct.unpack_from("<I", state, head + 0x44)[0] - base
+        name = state[head:head + 32].split(b"\0")[0].decode("ascii", "replace")
+        got.append((head, head + POOL_HEAD, name + ", its head", POOL_HEAD))
+        if 0 <= records and size and records + most * size <= len(state):
+            got.append((records, records + most * size, name, size))
+    return got
+
+
+def moved(state, loads, names, moves):
+    """the program as it lay in memory when it wrote the save; MOVES: whether its system may have moved it"""
+    here = next((a for a, n in names.items() if n == FIRST_TABLE), None)
+    if here is None:
+        raise Unusable("the program has no %s: it is not the whole game" % plain(FIRST_TABLE))
+    by = struct.unpack_from("<I", state, FIRST)[0] - here
+    if by % MOVED_BY or by and not moves:
+        raise Unusable("another program wrote this save, or saved it last")
+    return [(start + by, end + by) for start, end in loads], {a + by: n for a, n in names.items()}
+
+
+def addresses(state, loads, names):
+    """{(name, place): how often} of the program's names in the state, and how many words more lie inside one of them:
+    numbers, as far as anyone has seen"""
+    base = struct.unpack_from("<I", state, 4)[0]
+    known, found, inside = tables(state, base), collections.Counter(), 0
+    low, high = min(l[0] for l in loads), max(l[1] for l in loads)
+    for i, (word,) in enumerate(struct.iter_unpack("<I", state)):
+        if not low <= word < high:
+            continue
+        if word not in names:
+            inside += any(start <= word < end for start, end in loads)
+            continue
+        at = i * 4
+        places = [(end - start, start, name, size) for start, end, name, size in known if start <= at < end]
+        if places:
+            _, start, name, size = min(places)
+            place = "%s +0x%x" % (name, (at - start) % size)
+        else:
+            place = "in no table"
+        found[plain(names[word]), place] += 1
+    return found, inside
+
+
+def known_rows(path=KNOWN):
+    """{name: (kind, why)}"""
+    rows = {}
+    for line in path.read_text().splitlines():
+        if line and not line.startswith("#"):
+            name, kind, why = line.split("\t")
+            if name != "name":
+                rows[name] = (kind, why)
+    return rows
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("save", type=Path, metavar="SAVE", help="a saved campaign, or a folder with some below it")
+    ap.add_argument("program", type=Path, metavar="PROGRAM", help="the program that wrote it")
+    args = ap.parse_args(argv)
+    try:
+        state = saved(args.save)
+        found, inside = addresses(state, *moved(state, *program(args.program), args.program.suffix.lower() == ".exe"))
+    except Unusable as e:
+        print("saved_state.py: %s" % e)
+        return 2
+    rows, new = known_rows(), []
+    print("the campaign's state, %d bytes for 0x%08x: %d addresses of the program, %d names (%d words more only look "
+          "like one)" % (len(state), struct.unpack_from("<I", state, 4)[0], sum(found.values()),
+                         len({n for n, _ in found}), inside))
+    for (name, place), count in sorted(found.items()):
+        kind = rows.get(name, ("NEW",))[0]
+        new += [name] if kind == "NEW" and name not in new else []
+        print("  %-10s %s, %s%s" % (kind, name, place, ", in %d records" % count if count > 1 else ""))
+    if new:
+        print("NOT KNOWN: %s. After a load by another build the state holds the old program's address: read who uses it, "
+              "then have the source set it again after a load, or add a row to saved_known.tsv. (Or it is a number that "
+              "happens to be like one, as small ones are in a Windows program, which lies low in memory: then a save of the "
+              "Linux program has not got it)" % ", ".join(new))
+    return 1 if new else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

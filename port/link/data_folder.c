@@ -40,11 +40,14 @@
    first one in a message window too (port/runtime/player.c); on Windows
    every player whose start file has not said it (HALO2_PORT_DATA_SAID,
    which play.cmd sets).
+   One thing takes the time to read a map whole, and is looked for only once
+   the game has given one up: which map file is damaged
+   (port_link_map_given_up).
    With HALO2_PORT_DATA_CHECK set to anything the program ends after the
    look, with status 1 when a line was written and 0 when none was: a
    start file can so say what is wrong before it starts the game.
 
-   Of a map file it reads the header and the last few bytes and nothing
+   Of a map file the look reads the header and the last few bytes and nothing
    else, of a font one word, and it names a file only on the player's own
    terminal. Letters' case does not matter in a name, as in the runtime's
    mapping.
@@ -61,6 +64,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -81,6 +85,10 @@
    program without it */
 int port_startup_values_missing(void) __attribute__((weak));
 
+/* disc_image.c's: whether a map's contents agree with the checksum in its
+   header (disc_image.h); null in a program without it */
+int port_link_map_sum(const char *path, unsigned seconds) __attribute__((weak));
+
 #ifndef O_CLOEXEC
 #define O_CLOEXEC 0
 #endif
@@ -99,6 +107,12 @@ enum
 	BUILD_PLACE = 0x120,
 	BUILD_BYTES = 0x20,
 	TYPE_PLACE = 0x140,
+	/* which of the three shared files (needed, below) the map goes with, a
+	   byte each; the time it was made; the times those were made */
+	NEEDS_PLACE = 0x174,
+	MADE_PLACE = 0x178,
+	NEEDED_PLACE = 0x180,
+	TIME_BYTES = 8,
 	NAME_PLACE = 0x198,
 	NAME_BYTES = 0x20,
 	FOOTER_PLACE = 0x7fc,
@@ -117,7 +131,15 @@ enum
 	NAMED_FILES = 8,
 	/* the look at the map files takes about a millisecond; past this many
 	   seconds it ends */
-	LOOK_SECONDS = 20
+	LOOK_SECONDS = 20,
+	/* the most seconds for a whole map file, which the program's end may have
+	   to wait for: Windows's start-up gives everything there 15
+	   (port/runtime/windows/start.c) */
+	SUM_SECONDS = 8,
+	/* the maps the game gave up that are kept in mind, each said once: its
+	   own table has 8 (include/cache_file_table.h) */
+	GIVEN_UP = 8,
+	GIVEN_UP_PATH = 256
 };
 #define FONT_VERSION 0xf0000001ul
 
@@ -130,7 +152,9 @@ static const char game_build[] = "02.09.27.09809";
 static const unsigned long largest[] = {0x11800000, 0x5000000, 0x5000000, 0xb400000, 0x20800000};
 #define TYPES (sizeof(largest) / sizeof(largest[0]))
 
-/* the files the menus and every level take, and the reason said for each */
+/* the files the menus and every level take, and the reason said for each; in
+   the order of a header's bytes for them (cache_file_slot_from_type,
+   src/cache_file_slots.cpp) */
 static const struct
 {
 	const char *name;
@@ -146,18 +170,21 @@ static const struct
 /* weak names: a program without player.c writes the lines itself */
 extern __typeof__(port_host_player_say) port_host_player_say __attribute__((weak));
 extern __typeof__(port_host_player_note) port_host_player_note __attribute__((weak));
+/* the same as the program ends (port/runtime/runtime.h): the message window
+   is waited for on Windows, where it would go with the program */
+void port_player_say_end(const char *prefix, const char *text) __attribute__((weak));
+static int others, late, ending;
 
 /* A line with its end. The first is the one for a window: a player closes
    one window, not nine, and mends the first thing first. */
 static void put_line(char *said)
 {
-	static int others;
 	size_t last = strlen(said) - 1;
 	int plain = !port_host_player_say || !port_host_player_note;
 #ifdef _WIN32
 	/* the start file shows the lines of the look, and has shown them */
 	const char *look = getenv(CHECK_SETTING), *shown = getenv("HALO2_PORT_DATA_SAID");
-	plain |= (look && *look) || (shown && *shown);
+	plain |= !late && ((look && *look) || (shown && *shown));
 #endif
 	if (plain)
 	{
@@ -166,7 +193,10 @@ static void put_line(char *said)
 	}
 	if (said[last] == '\n')
 		said[last] = 0; /* these calls end the line themselves */
-	(others ? port_host_player_note : port_host_player_say)(SPEAKER, said + sizeof(SPEAKER) - 1);
+	if (!others && ending && port_player_say_end)
+		port_player_say_end(SPEAKER, said + sizeof(SPEAKER) - 1);
+	else
+		(others ? port_host_player_note : port_host_player_say)(SPEAKER, said + sizeof(SPEAKER) - 1);
 	others = 1;
 }
 #else
@@ -752,6 +782,151 @@ static int look_at_data_folder(void)
 	else
 		SAY("there is no maps folder in %s. " START_WITH THE_FOLDER OR_SET "\n", folder);
 	return 1;
+}
+
+#define DISC_WORDS "The game's own words for it are a dirty or damaged disc. "
+
+/* A map that is whole and goes with other shared files than the ones beside
+   it: its header names the time each of them was made, and theirs name their
+   own (s_copy_header_view, include/cache_copy_globals.h; cache_copy_advance
+   compares the two). 1 when there is a line. */
+static int look_at_company(const char *folder, const char *name)
+{
+	unsigned char header[HEADER_BYTES], other[HEADER_BYTES];
+	unsigned i;
+	int said = 0;
+	for (i = 0; i <= NEEDED && !said; i++)
+	{
+		unsigned char *bytes = i ? other : header;
+		const char *file = i ? needed[i - 1].name : name;
+		char *path = !i || header[NEEDS_PLACE + i - 1] ? joined(folder, file) : NULL;
+		int fd = path ? open(path, O_RDONLY | O_CLOEXEC) : -1;
+		long got = fd >= 0 ? read_at(fd, 0, bytes, HEADER_BYTES) : -1;
+		if (fd >= 0)
+			close(fd);
+		free(path);
+		if (got != HEADER_BYTES && !i)
+			return 0;
+		if (got == HEADER_BYTES && i && memcmp(header + NEEDED_PLACE + (i - 1) * TIME_BYTES, other + MADE_PLACE, TIME_BYTES) != 0)
+		{
+			SAY("%s and %s are of two different discs and do not go together. " DISC_WORDS "Copy the whole maps folder "
+				"from one disc.\n", name, file);
+			said = 1;
+		}
+	}
+	return said;
+}
+
+/* what is wrong with a map file the game gave up, in a line */
+static void look_at_given_up(const char *path)
+{
+	char folder[4096], build[BUILD_BYTES];
+	char *whole, *name = NULL, *at;
+	struct stat status;
+	int sum = 1;
+	if (port_host_path(path, folder, sizeof(folder)) != 0)
+		return;
+	for (at = folder; *at; at++)
+		if (*at == '/' || *at == '\\')
+			name = at;
+	if (!name)
+		return;
+	*name++ = 0;
+	whole = joined(folder, name);
+	if (!whole)
+		return;
+	if (stat(whole, &status) != 0 && errno == ENOENT)
+		SAY("there is no %s in %s, and the game wanted to play it. " DISC_WORDS "Copy the file there.\n", name, folder);
+	else
+		/* one that is cut short, or none at all, gets its line from the look */
+		switch (look_at_map(folder, name, 1, build))
+		{
+		case MAP_OTHER_BUILD:
+			SAY("%s is of build %s of the game, and this program loads %s alone. " DISC_WORDS "Copy the file of that "
+				"build there.\n", name, build, game_build);
+			break;
+		case MAP_WHOLE:
+			if (port_link_map_sum)
+				sum = port_link_map_sum(whole, SUM_SECONDS);
+			if (sum == 0)
+				SAY("%s is damaged: its contents do not agree with the checksum in it, so the game could not play it. "
+					DISC_WORDS "Copy the file again.\n", name);
+			else if (sum == 2)
+				SAY("the game could not use %s, and the file is read too slowly to say why. " DISC_WORDS "Copy the file "
+					"again, to a disk of this PC.\n", name);
+			else if (sum < 0)
+				SAY("%s cannot be read to its end: %s. " DISC_WORDS "Copy the file again.\n", name,
+					errno ? strerror(errno) : "it ends early");
+			else
+				look_at_company(folder, name);
+			break;
+		default:
+			break;
+		}
+	free(whole);
+}
+
+/* The game gave a map up. It plays a map from a copy it makes on its own drive,
+   and holds the copy to the checksum in the map's header; after three tries
+   that failed it says something of the disc and goes back to its menu. It
+   does not say which file it was. start.cpp calls this with the name the
+   file has on the game's drive, as it finds it so and as the program ends (ends:
+   1); each file is looked at once. There is no line for a map nothing is wrong
+   with: then its copy could not be written, and the runtime has said so
+   (port/runtime/drives.c). */
+void port_link_map_given_up(const char *path, int ends);
+void port_link_map_given_up(const char *path, int ends)
+{
+	static pthread_mutex_t one_at_a_time = PTHREAD_MUTEX_INITIALIZER;
+	static char known[GIVEN_UP][GIVEN_UP_PATH];
+	static int count;
+	int i;
+	if ((path[0] | 0x20) != 'd' || path[1] != ':')
+		return;
+	/* (the program's end waits here for a look that goes on) */
+	pthread_mutex_lock(&one_at_a_time);
+	for (i = 0; i < count && strncmp(known[i], path, GIVEN_UP_PATH - 1) != 0; i++)
+		;
+	if (i == count && count < GIVEN_UP)
+	{
+		snprintf(known[count++], GIVEN_UP_PATH, "%s", path);
+#ifdef SAID_TO_THE_PLAYER
+		/* while the game goes on each file has a message window; at the end
+		   the first has one, which is waited for */
+		if (!ends || !ending)
+			others = 0;
+		late = 1;
+		ending = ends;
+#endif
+		look_at_given_up(path);
+	}
+	pthread_mutex_unlock(&one_at_a_time);
+	(void)ends;
+}
+
+static void *watch_maps(void *look)
+{
+	const struct timespec second = {1, 0};
+	for (;;)
+	{
+		nanosleep(&second, NULL);
+		((void (*)(void))look)();
+	}
+	return NULL;
+}
+
+/* calls LOOK, start.cpp's look at the game's table, once a second for as long
+   as the program runs */
+void port_link_maps_watch(void (*look)(void));
+void port_link_maps_watch(void (*look)(void))
+{
+	pthread_attr_t attributes;
+	pthread_t thread;
+	pthread_attr_init(&attributes);
+	pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
+	pthread_attr_setstacksize(&attributes, 262144);
+	pthread_create(&thread, &attributes, watch_maps, (void *)look); /* without it the end says it */
+	pthread_attr_destroy(&attributes);
 }
 
 #ifdef PORT_BUILD_NAME

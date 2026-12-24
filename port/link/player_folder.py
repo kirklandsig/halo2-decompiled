@@ -136,46 +136,8 @@ echo folder that holds the disc's files.
 goto done'''),
     ((":nofolder", "goto done"), None), ((":nomaps", "goto done"), None), ((":itself", "goto done"), None)]
 
-LINUX_CHANGES = [
-    (("#     play.sh              the game, with the folder of the player's own files",
-      "#                          own maps folder. It is kept for the next time"),
-     '''#     play.sh              the game. The first time it asks for the player's
-#                          own copy of the game, and remembers it
-#     play.sh COPY         the same with COPY: the folder that holds the game's
-#                          own maps folder, or the image of the disc'''),
-    (("# (port/runtime/linux/folder.py makes such a folder).", "# says so first when the one of last time is gone."),
-     '''# (port/link/player_folder.py makes such a folder).
-#
-# The copy: the word it was started with, else HALO2_PORT_DRIVE_D's folder,
-# else the folder this file is in when the maps folder is there; else the
-# program takes the one of last time, or asks for one.'''),
-    (('saves=${HALO2_PORT_ROOT:-$shares/halo2-port}',) * 2,
-     '''# With a folder named drives beside this file they are in that one: two
-# copies of the game that run at once on one PC need one each
-if [ -z "${HALO2_PORT_ROOT:-}" ] && [ -d "$here/drives" ]
-then
-	HALO2_PORT_ROOT=$here/drives
-	export HALO2_PORT_ROOT
-fi'''),
-    (("# a folder as the game wants it: the one that holds the maps folder. Of the", "HALO2_PORT_DRIVE_D=$data"),
-     '''# the program takes the folder or the disc's image, or says what is wrong with
-# it and asks for another; without a name it knows the one of last time
-if [ "${1:-}" ]
-then
-	case $1 in
-	/*) HALO2_PORT_DRIVE_D=ask:$1 ;;
-	*) HALO2_PORT_DRIVE_D=ask:$PWD/$1 ;;
-	esac
-elif [ -z "${HALO2_PORT_DRIVE_D:-}" ]
-then
-	HALO2_PORT_DRIVE_D=ask
-	ls "$here" | grep -qi '^maps$' && HALO2_PORT_DRIVE_D=ask:$here
-fi'''),
-    (("# the player's own copy of the game's executable, for the first level", "fi"), None),
-    (('		sh "$here/check-pc.sh" "$program" "$data"',) * 2,
-     '''		# (it knows the copy of last time by itself)
-		case $HALO2_PORT_DRIVE_D in ask*) HALO2_PORT_DRIVE_D= ;; esac
-		sh "$here/check-pc.sh" "$program"''')]
+# (play.sh asks for the copy by itself: nothing in it is another one here)
+LINUX_CHANGES = []
 
 
 def changed(text, changes, name):
@@ -213,7 +175,7 @@ def windows_start(demo, settings):
 def linux_start(settings):
     text = (ROOT / "port" / "runtime" / "linux" / "play.sh").read_text()
     text = changed(text, LINUX_CHANGES, "port/runtime/linux/play.sh")
-    more = "".join("[ \"${%s:-}\" ] || %s='%s'\nexport %s\n" % (name, name, value, name) for name, value in sorted(settings.items()))
+    more = "".join("choose %s '%s'\n" % row for row in sorted(settings.items()))
     if more:
         mark = "\nif [ ! -e \"$program\" ]\n"
         if text.count(mark) != 1:

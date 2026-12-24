@@ -61,6 +61,13 @@
    moves and each power of ten after. port/link.py adds it to the run's
    note.
 
+   A map the game gave up. The game's table of the maps it copies to its own
+   drive counts the tries that failed, and a map that failed three times is not
+   tried again (map_location_get). Once a second, and once more as the program
+   ends, each such file's name goes to port/link/data_folder.c, which finds out what
+   is wrong with the file and says it, each file once (weak names all: a test's
+   image has neither the table nor that file).
+
    The gamepad's motors need no call here. The runtime stops them itself
    from an exit-time function of its own, which the game's first input
    start-up call registers: later than port_link_end, so it has run by
@@ -76,7 +83,20 @@
    format spells it elsewhere (an underscore first in a COFF object, where
    the port's Windows start-up calls it). */
 
+#include <stddef.h>
 #include <stdio.h>
+
+/* the game's table of its map files, of which only the maps it copied are
+   read here. (By the game's own header, so that a table that gets another name
+   or form there stops the build: the weak name alone would go unnoticed.) */
+struct s_cache_file
+{
+	unsigned char unread[0x804];
+};
+#include "cache_file_table.h"
+extern __typeof__(g_cache_file_table) g_cache_file_table __attribute__((weak));
+extern "C" void __cdecl port_link_map_given_up(char const *path, int ends) __attribute__((weak));
+extern "C" void __cdecl port_link_maps_watch(void (__cdecl *look)(void)) __attribute__((weak));
 
 void program_run();
 
@@ -127,9 +147,30 @@ static void port_link_put_number(char **at, unsigned long value)
 }
 #endif
 
+/* the tries after which the game takes a map for one it cannot have */
+#define COPIES_TRIED 3
+
+static void look_at_maps(int ends)
+{
+	if (!&g_cache_file_table || !port_link_map_given_up)
+		return;
+	for (int i = 0; i < MAXIMUM_CACHE_COPIES; i++)
+	{
+		s_cache_copy const *copy = &g_cache_file_table.copies[i];
+		if (copy->path[0] && copy->state >= COPIES_TRIED)
+			port_link_map_given_up(copy->path, ends);
+	}
+}
+
+static void __cdecl look_while_it_runs(void)
+{
+	look_at_maps(0);
+}
+
 static void __cdecl port_link_end(int status, void *data)
 {
 	(void)data;
+	look_at_maps(1);
 #ifdef __ELF__
 	if (port_link_fixup_moves)
 	{
@@ -162,6 +203,8 @@ extern "C" int __cdecl port_link_main(int argc, char **argv)
 	if (port_link_time_ready)
 		port_link_time_ready();
 #endif
+	if (&g_cache_file_table && port_link_maps_watch)
+		port_link_maps_watch(look_while_it_runs);
 	program_run();
 #ifdef __ELF__
 	/* not a return: the C library's start-up would call its own exit, past

@@ -270,6 +270,22 @@ its first byte is read. Eight files are named, then only counted. The case of th
 matter, for the executable neither. The look changes nothing, and a whole folder gets no line. It says nothing of missing
 films.
 
+**A map that is damaged inside** has its line once the game has met it. The look does not read 4 GB, but the game reads
+each map whole: it plays from a copy on its own drive and holds the copy to the checksum in the map's header. After three
+tries in vain it gives the map up, goes back to its menu and shows a box that speaks of a dirty or damaged disc. (Where it
+was the next level's map, the A button on that box ends the program.) Which file it was it says nowhere. So the program
+looks at the game's table of failed copies once a second and once more at its end (`start.cpp`), finds out what is wrong
+with such a file, and says it, each file once: in the log and in a message window. A level's next map is copied while the
+level is played, so its line comes before the level ends.
+
+| The map the game gave up | What the line says |
+| --- | --- |
+| does not agree with its checksum | that it is damaged, and to copy it again |
+| is not there, is cut short or cannot be read to its end | that, and to copy it |
+| is of another build, or was made for other shared files than those beside it | which build; or which two files are of two discs, and to copy the whole folder from one |
+| is read too slowly to be looked at in 8 seconds | to copy it to a disk of this PC |
+| has nothing wrong with it | nothing: its copy could not be written, and the runtime has said why (`port/runtime/README.md`, "When a drive fails") |
+
 With `HALO2_PORT_DATA_CHECK=1` the program looks, writes its lines and ends, with status 1 when there was one and 0
 when there was none; `play.cmd` starts it so first. A player who started the game with no terminal gets the first
 line in a message window, and all of them are in the game's log. Under link.py, and so under the one command, the
@@ -286,10 +302,10 @@ game defines is taken from there, and only what neither defines is looked for in
 | Files | What they do |
 | --- | --- |
 | `port/link.py` | the build, the links, the lists, the runs |
-| `start.cpp` | the program's `main`: it calls the game's own, and ends the process so that the port's exit functions run and the game's static destructors do not |
+| `start.cpp` | the program's `main`: it calls the game's own, has the maps looked at that the game gives up, and ends the process so that the port's exit functions run and the game's static destructors do not |
 | `time_limit.c` | the end from outside: a time limit, Ctrl+C, a termination request or a hang-up ends the program through `exit`, which ends the graphics backend first where there is one |
 | `thread_start.c` | gives every thread, the port's own and those of the host's libraries, a stack for signals, so a stack overflow there is reported |
-| `data_folder.c` | the look at the game's data at the start |
+| `data_folder.c` | the look at the game's data at the start, and at each map the game gives up |
 | `game_runtime.c` | the C library calls of the game's code |
 | `pad.c` | a scripted gamepad for a tree whose runtime has none |
 | `member_tables.cpp` | the game's hand-built objects in a Linux-named link |
@@ -298,7 +314,8 @@ game defines is taken from there, and only what neither defines is looked for in
 | `inside_known.tsv`, `reach_known.tsv`, `names_known.tsv`, `doubled_known.tsv`, `missing_known.tsv` | what those checks found and a person has read through, each row with its reason |
 | `player_folder.py` | the folder for a player |
 | `same_objects_test.py` | whether a change of the source or of the port's headers leaves every game object as it was |
-| `link_test.py`, `whole_test.py`, `start_test.py`, `library_windows_test.py`, `two_programs_test.py`, `first_start_test.py`, `player_folder_test.py` | the tests |
+| `saved_state.py`, `saved_known.tsv` | the program's addresses in a saved campaign, and why each does no harm in another build |
+| `link_test.py`, `whole_test.py`, `start_test.py`, `library_windows_test.py`, `two_programs_test.py`, `first_start_test.py`, `player_folder_test.py`, `saved_state_test.py` | the tests |
 
 A program is made in these steps: the game's files and the port's files compiled side by side; the generated units
 for inline-only functions; the copies of the objects with their names and records mended; the link with every
@@ -355,7 +372,7 @@ names cannot be whole and only lists.
 ### The game's C runtime calls
 
 The console linked its C library into the game. The port's compiler layer (`port/compat/`) gives the names whose
-host meaning differs in a way the game relies on. The other 46 that the game's objects call (`memset`, `sqrt`,
+host meaning differs in a way the game relies on. The other 45 that the game's objects call (`memset`, `sqrt`,
 `strncpy` and `fgets` among them) have definitions of the port's in `game_runtime.c`, `port_game_<name>`, and the link
 points the game's copies at them. Each hands the call
 to the host's function after it has realigned the stack, since the game's code keeps 4 bytes and the host's library
@@ -380,7 +397,7 @@ worth:** its own code then takes about two thirds of the time for each frame.
 Plain `-O2` would hang before the title screen: the game waits in places for memory that another thread writes, plain
 memory by the language's rules, and the compiler may read it once and keep the answer. The console's compiler did
 not. link.py therefore adds flags that take away what clang would assume and the game's source does not keep to. The
-last column is how many of the 1,830 objects each one changes at `-O2`, beside the others:
+last column is how many of some 1,830 objects each one changes at `-O2`, beside the others:
 
 | Flag | What it keeps | Objects |
 | --- | --- | --- |
@@ -510,6 +527,29 @@ built with the compiler's own checks (`--flag=-fsanitize=...` for the game's fil
 finds those in a run; the ones it finds in the game are the console's own, except where "What the link needs next"
 says otherwise.
 
+### A campaign saved by another build
+
+The game saves a campaign as its state lies in memory, 4 MB for one address, and reads it back the same way. The console
+has one program for ever, so the addresses of its functions in that state stayed right. The port's program is another one
+in each version and on each system, and Windows may put it in another place after each start of the PC. A machine that
+joins a running game is sent the host's state in the same way.
+
+So an address of the program's in the state has to be set again after a load, or never used. `saved_state.py SAVE
+PROGRAM` lists the ones a save holds, by their names and the state's tables. `saved_known.tsv` has the 7 names there
+are, each with its reason: the game sets five again after every load, and nothing reads the other two. A name the list
+lacks ends it with status 1 (on Windows, where a program lies low in memory, it can be a small number that is like an
+address). It needs a real save, so it is run by hand, after a change of the game's source that keeps a new address in
+the state.
+
+A save is taken only when the build's name, the state's address and the sum over its tables' sizes are the program's own
+(`game_state_header_fits_build`). Otherwise the level begins from its start without a word. All three are the same on Linux
+and Windows. A change that makes a table of the state larger would cost every player the campaign.
+
+Tried so: campaigns saved by the port's programs of 22 and 24 December 2026, loaded on Linux and by the Windows program at
+another place in memory, and the Windows program's saves of three levels loaded on Linux. The level stands at the save,
+goes on, saves, goes back to that save and is left. (`port/README.md`, "Where the saves are", has the oldest save tried.)
+A Windows program has also joined a Linux host's match while it went on.
+
 ### Alignment, stand-ins and lists
 
 Every global keeps the alignment its object gives it. `alignment.tsv` lists the globals aligned to 16 bytes or more,
@@ -578,12 +618,12 @@ static objects, 64-bit division). `--no-linux-names` and `--no-member-tables` le
 
 Where such a link ends:
 
-- clang's Linux target compiles 1,826 of the 1,830 files. Five compile-time size checks in the source fail (a pointer
+- clang's Linux target compiles 1,829 of the 1,833 files. Five compile-time size checks in the source fail (a pointer
   to a member function is 8 bytes there and 4 in Microsoft's layout), and 28 names of those four files are missing.
 - Past them, a class with a virtual destructor has one slot more than in Microsoft's layout, and the source has
   classes that name such slots by number. A build that plays the game would need these declarations changed, class
   by class.
-- GCC reads 336 files. The others hold Microsoft's inline assembly. GCC's objects get `-fcheck-new -fno-rtti
+- GCC reads 337 files. The others hold Microsoft's inline assembly. GCC's objects get `-fcheck-new -fno-rtti
   -fno-exceptions -fno-stack-protector`; `--gcc-probe-flags` leaves them out.
 
 ## Running it from link.py
@@ -753,6 +793,7 @@ file in them is made up by the test itself.
 | `python3 port/link/link_test.py --target linux` | the same in a clang link with Linux names | 2 to 3 minutes |
 | `python3 port/link/link_test.py --compiler gcc` | the same with GCC | 2 minutes |
 | `python3 port/link/library_windows_test.py` | the library's tests as Windows programs under Wine, for both C libraries | 1 minute |
+| `python3 port/link/saved_state_test.py` | the look at a saved campaign, on made-up saves of made-up programs for both systems | a second |
 | `python3 port/link/two_programs_test.py --tag TAG` | that the Linux and the Windows program ask the same functions, in the same order, read from the objects of a link made with `--windows` | seconds |
 
 two_programs_test.py is what every link with `--windows` asks by itself ("The Windows image"), for a link that is there
@@ -826,7 +867,5 @@ wrong one of two class tables.
 4. **Five size checks** in the game's source stop the Linux-named link: `include/session_lobby_screen.h` (two),
    `include/xbox_live_message_send_screen.h` (two) and `src/window_manager_events.cpp` (one). The player's build does not
    need them changed.
-5. **A map file with a hole in the middle** and a good end is not found by the look at a folder. The sum in the map's
-   head would find it, as it does for a disc image, but takes the time to read 4 GB.
-6. **The Windows program's time limit** (`HALO2_PORT_WINDOWS_SECONDS`) ends it without the exit functions, and its crash
+5. **The Windows program's time limit** (`HALO2_PORT_WINDOWS_SECONDS`) ends it without the exit functions, and its crash
    report takes the callers from the stack's words, not from the frames. Both are the runtime's start file's.

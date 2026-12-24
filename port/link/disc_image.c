@@ -42,6 +42,7 @@
 #include <strings.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <time.h>
 #include <unistd.h>
 #endif
 
@@ -441,42 +442,77 @@ static unsigned long checksum(unsigned long sum, const unsigned char *bytes, siz
 	return sum ^ words[0] ^ words[1];
 }
 
+static unsigned long seconds_now(void)
+{
+	struct timespec now;
+	return clock_gettime(CLOCK_MONOTONIC, &now) == 0 ? (unsigned long)now.tv_sec : 0;
+}
+
+/* whether the contents of a map file agree with the checksum in its header
+   (disc_image.h, port_link_map_sum) */
+static int contents_agree(int fd, unsigned long size, unsigned long wanted, unsigned char *block, unsigned seconds)
+{
+	unsigned long done = PORT_LINK_MAP_HEADER, sum = 0, began = seconds_now();
+	while (done < size)
+	{
+		size_t part = size - done < BLOCK ? size - done : BLOCK;
+		if (seconds && seconds_now() - began > seconds)
+			return 2;
+		errno = 0;
+		if (read_at(fd, done, block, part) != (long)part)
+			return -1;
+		sum = checksum(sum, block, part);
+		done += part;
+	}
+	return sum == wanted;
+}
+
+int port_link_map_sum(const char *path, unsigned seconds)
+{
+	unsigned char *block = malloc(BLOCK);
+	struct stat status;
+	int answer = -1, fd = open(path, O_RDONLY | O_CLOEXEC), error;
+	if (block && fd >= 0 && fstat(fd, &status) == 0 &&
+		read_at(fd, 0, block, PORT_LINK_MAP_HEADER) == PORT_LINK_MAP_HEADER)
+		answer = contents_agree(fd, (unsigned long)status.st_size, word_at(block + CHECKSUM_PLACE), block, seconds);
+	error = errno;
+	if (fd >= 0)
+		close(fd);
+	free(block);
+	errno = error;
+	return answer;
+}
+
 /* whether a file of the folder is this one, whole: a map by its header and
    its contents' checksum, any other byte by byte */
 static int is_there(const struct port_disc *disc, const struct port_disc_file *file, const char *path,
 	unsigned char *block, unsigned char *other)
 {
 	struct stat status;
-	unsigned long done = 0, sum = 0, wanted = 0;
-	int map = is_map(file->name), same = 0, fd;
+	unsigned long done = 0;
+	int same = 1, fd;
 	if (stat(path, &status) != 0 || !S_ISREG(status.st_mode) || status.st_size != (long long)file->size)
 		return 0;
 	fd = open(path, O_RDONLY | O_CLOEXEC);
 	if (fd < 0)
 		return 0;
-	if (map)
+	if (is_map(file->name))
 	{
 		same = read_at(fd, 0, block, PORT_LINK_MAP_HEADER) == PORT_LINK_MAP_HEADER &&
 			read_at(disc->fd, place_of(disc, file), other, PORT_LINK_MAP_HEADER) == PORT_LINK_MAP_HEADER &&
-			memcmp(block, other, PORT_LINK_MAP_HEADER) == 0;
-		wanted = word_at(other + CHECKSUM_PLACE);
-		done = PORT_LINK_MAP_HEADER;
+			memcmp(block, other, PORT_LINK_MAP_HEADER) == 0 &&
+			contents_agree(fd, file->size, word_at(other + CHECKSUM_PLACE), block, 0) == 1;
+		done = file->size;
 	}
-	else
-		same = 1;
 	while (same && done < file->size)
 	{
 		size_t part = file->size - done < BLOCK ? file->size - done : BLOCK;
-		same = read_at(fd, done, block, part) == (long)part;
-		if (same && map)
-			sum = checksum(sum, block, part);
-		else if (same)
-			same = read_at(disc->fd, place_of(disc, file) + done, other, part) == (long)part &&
-				memcmp(block, other, part) == 0;
+		same = read_at(fd, done, block, part) == (long)part &&
+			read_at(disc->fd, place_of(disc, file) + done, other, part) == (long)part && memcmp(block, other, part) == 0;
 		done += part;
 	}
 	close(fd);
-	return same && sum == wanted;
+	return same;
 }
 
 static int make_folder(const char *path)
