@@ -280,7 +280,7 @@ static void start_up(void)
 	physical_memory_reserve_game_range();
 	step("start-up: program_initialize 0x12000");
 	check(program_initialize(), "program_initialize 0x12000 (the game's start-up) succeeds");
-	main_globals.unknown28 = 1;
+	main_globals.intro_movie_pending = 1;
 	main_frame_timing_reset();
 	step("start-up: game_start_subsystems 0x137c20 (the 68 subsystems)");
 	game_start_subsystems();
@@ -324,18 +324,18 @@ static void pace(void)
 /* main_loop_run_frame 0x12b450, in its order, without render_draw_and_present_frame */
 static void frame(void)
 {
-	if (main_globals.unknown2a[0])
+	if (main_globals.exit_requests[0])
 	{
-		main_globals.unknown2a[0] = false;
+		main_globals.exit_requests[0] = false;
 		xbox_start_disc_demo_menu();
 	}
 	if (g_main_map_state != 2 && g_main_map_state != 5 && !g_main_map_change_pending && !leave_out_main_menu)
 		main_menu_request(0);
 	main_perform_pending_map_change();
 	streams_after_load();
-	if (main_globals.unknown72)
+	if (main_globals.player_revert_pending)
 		main_start_player_revert();
-	if (main_globals.unknown6f)
+	if (main_globals.revert_pending)
 		main_perform_revert();
 	if (main_globals.reset_map)
 		main_perform_level_restart();
@@ -345,12 +345,12 @@ static void frame(void)
 		main_perform_checkpoint_save();
 	if (main_globals.quit_game)
 		main_perform_quit();
-	if (main_globals.field_5 && g_current_game_options && g_current_game_options->flag1120)
+	if (main_globals.core_load_pending && g_current_game_options && g_current_game_options->is_running)
 	{
-		game_state_restore_from_core_file(main_globals.field_6_2);
-		main_globals.field_5 = false;
+		game_state_restore_from_core_file(main_globals.core_file_name);
+		main_globals.core_load_pending = false;
 	}
-	if (main_globals.unknown76)
+	if (main_globals.profile_save_pending)
 		main_perform_profile_save();
 	input_update_all();
 	input_apply_layouts();
@@ -420,7 +420,7 @@ static void status(const char *label)
 	s_game_options_view *options = g_current_game_options;
 	printf("%s%s: options %s state %ld loaded %d name '%.40s'; change pending %d; session owner state %ld\n",
 		who, label, options ? "set" : "null", options ? options->state : -1L,
-		options ? (int)options->flag1120 : -1, options ? options->name : "",
+		options ? (int)options->is_running : -1, options ? options->name : "",
 		(int)g_main_map_change_pending, g_session_lifecycle_state.initialized ? g_session_lifecycle_state.state : -1L);
 	fflush(NULL);
 }
@@ -447,7 +447,7 @@ static bool frames(unsigned int milliseconds, bool (*done)(void))
 
 static bool menu_is_loaded(void)
 {
-	return g_current_game_options && g_current_game_options->flag1120 && strstr(g_current_game_options->name, "mainmenu") != NULL;
+	return g_current_game_options && g_current_game_options->is_running && strstr(g_current_game_options->name, "mainmenu") != NULL;
 }
 
 static int menu(const char *directory)
@@ -527,11 +527,11 @@ static void streams_after_load(void)
 		if (!stream->active)
 			continue;
 		active++;
-		if (stream->unknown0c != &g_network_runtime_objects.collection)
+		if (stream->codec_table != &g_network_runtime_objects.collection)
 		{
 			if (!other && !streams_other_frames)
 				printf("%sstream %ld names the message types at %p, not g_network_runtime_objects.collection at %p\n",
-					who, i, stream->unknown0c, (void *)&g_network_runtime_objects.collection);
+					who, i, stream->codec_table, (void *)&g_network_runtime_objects.collection);
 			other++;
 		}
 	}
@@ -642,10 +642,10 @@ static void session_status(const char *label)
 	printf("%s%s: session state %ld type %ld, members %ld (map status", who, label, s->state, s->type,
 		s->member_count);
 	for (long i = 0; i < s->member_count && i < 16; i++)
-		printf(" %ld/%ld", s->members[i].unknown88, s->members[i].unknown8c);
+		printf(" %ld/%ld", s->members[i].map_status, s->members[i].unknown8c);
 	printf("), all %ld at %ld%%, players %ld, countdown %d %ld, map %ld %ld '%.48s', kind %ld; owner state %ld\n",
-		members_status, progress, s->player_count, (int)s->flag49a8, s->value49ac, first, second,
-		name ? (const char *)name : "", s->value4dac, g_session_lifecycle_state.state);
+		members_status, progress, s->player_count, (int)s->is_countdown_active, s->countdown_time, first, second,
+		name ? (const char *)name : "", s->simulation_kind, g_session_lifecycle_state.state);
 	/* this machine's own map status (network_session_interface_update_map_status 0x65340 sets it each
 	   pass), the map's place in the cache (0x213f10), and the copy's state
 	   and queue (g_cache_copy_globals) */
@@ -1114,8 +1114,8 @@ static void world_status(const char *label)
 		who, label, g_game_time_globals ? g_game_time_globals->game_time : -1L, g_game_time_globals ? g_game_time_globals->rate : 0.0f,
 		g_object_headers ? g_object_headers->actual_count : -1L,
 		g_current_game_options ? (int)g_current_game_options->mode : -1,
-		world->state, world->unknown18, world->unknown28, world->block_count, world->unknown1210,
-		world->unknown120c, world->view_count);
+		world->state, world->connection_state, world->expected_tick_sequence, world->block_count, world->last_queued_update,
+		world->first_queued_update, world->view_count);
 	for (long i = 0; i < world->view_count && i < 15; i++)
 	{
 		c_simulation_view *view = world->views[i];
@@ -5478,7 +5478,7 @@ static void end_of_game(const char *directory)
 		frame();
 		pace();
 		c_network_game_session *s = session();
-		long ticks_left = g_current_game_options && g_current_game_options->flag1128 ? g_current_game_options->finish_ticks_left : -1;
+		long ticks_left = g_current_game_options && g_current_game_options->finish_countdown_started ? g_current_game_options->finish_ticks_left : -1;
 		bool counting = (ticks_left > 0) != (last_left > 0);
 		if ((s && (s->state != last_state || s->type != last_type)) || g_session_lifecycle_state.state != last_owner || counting ||
 			port_link_test_milliseconds() - shown >= 5000)
@@ -5491,13 +5491,13 @@ static void end_of_game(const char *directory)
 			last_left = ticks_left;
 			shown = port_link_test_milliseconds();
 			printf("%safter the game: finish countdown %ld ticks left, map '%.48s' loaded %d\n", who, ticks_left,
-				g_current_game_options ? g_current_game_options->name : "", g_current_game_options ? (int)g_current_game_options->flag1120 : -1);
+				g_current_game_options ? g_current_game_options->name : "", g_current_game_options ? (int)g_current_game_options->is_running : -1);
 			session_status("after the game");
 			status("after the game");
 		}
 		if (g_session_lifecycle_state.state != 3)
 			left = true;
-		if (left && !menu_again && g_current_game_options && g_current_game_options->flag1120 && strstr(g_current_game_options->name, "mainmenu"))
+		if (left && !menu_again && g_current_game_options && g_current_game_options->is_running && strstr(g_current_game_options->name, "mainmenu"))
 		{
 			menu_again = true;
 			menu_at = port_link_test_milliseconds();
@@ -5775,7 +5775,7 @@ static bool arrive_late(const char *directory)
 			status("joining late");
 			world_status("joining late");
 		}
-		if (g_session_lifecycle_state.state != 3 || !g_current_game_options || !g_current_game_options->flag1120 || strstr(g_current_game_options->name, "mainmenu"))
+		if (g_session_lifecycle_state.state != 3 || !g_current_game_options || !g_current_game_options->is_running || strstr(g_current_game_options->name, "mainmenu"))
 			continue;
 		if (!in_map)
 		{
@@ -5894,7 +5894,7 @@ static void to_the_map(const char *directory, unsigned int limit)
 			session_status("session");
 			status("game");
 		}
-		if (g_current_game_options && g_current_game_options->flag1120 && !strstr(g_current_game_options->name, "mainmenu"))
+		if (g_current_game_options && g_current_game_options->is_running && !strstr(g_current_game_options->name, "mainmenu"))
 		{
 			step("the map is loaded");
 			tell(directory, numbered(who[1] == 'h' ? "host-loaded" : client_file("loaded")));
@@ -5905,11 +5905,11 @@ static void to_the_map(const char *directory, unsigned int limit)
 	session_status("at the end");
 	status("at the end");
 	bool ending = port_link_test_setting_number("PORT_TEST_END_GAME", 1) != 0 &&
-		g_session_lifecycle_state.state == 3 && g_current_game_options && g_current_game_options->flag1120 && !strstr(g_current_game_options->name, "mainmenu");
+		g_session_lifecycle_state.state == 3 && g_current_game_options && g_current_game_options->is_running && !strstr(g_current_game_options->name, "mainmenu");
 	c_network_game_session *s = session();
 	bool ready = s != NULL && s->member_count > 0;
 	for (long i = 0; s && i < s->member_count && i < 16; i++)
-		ready = ready && s->members[i].unknown88 > 2;
+		ready = ready && s->members[i].map_status > 2;
 	long own_progress = 0;
 	long own = network_session_interface_get_value_90(&own_progress);
 	check(own > 2, "this machine has the map (network_session_interface_update_map_status 0x65340: 3 copied or open, 4 loaded)");
@@ -5918,7 +5918,7 @@ static void to_the_map(const char *directory, unsigned int limit)
 		printf("%sstop: the members do not have the map (own status %ld); the copy (cache_copy_advance 0x2141f0) is in state %ld with %s buffer, and the texture cache it borrows from has %ld pages (they come with a map's load, 0x12c1e0), so the countdown restarts at 1 (0x6e410)\n",
 			who, own, g_cache_copy_globals.state, g_cache_copy_globals.buffer ? "a" : "no", g_texture_cache_physical_memory ? g_texture_cache_physical_memory->page_count : -1L);
 	check(g_session_lifecycle_state.state == 3, "the session states reach the game (the in-game state, 3)");
-	check(g_current_game_options && g_current_game_options->flag1120 && !strstr(g_current_game_options->name, "mainmenu"), "the map is loaded");
+	check(g_current_game_options && g_current_game_options->is_running && !strstr(g_current_game_options->name, "mainmenu"), "the map is loaded");
 	fflush(NULL);
 	if (ending && late_asked && game_number == 1)
 		late_comer_arrives(directory);
@@ -6024,7 +6024,7 @@ static int host(const char *directory, long map_id)
 	game_variant_initialize_defaults(&variant, variant_type);
 	/* a run longer than the default game's 8 minutes: its time limit in
 	   seconds, 0 for none (PORT_TEST_TIME_LIMIT) */
-	variant.unknown54 = port_link_test_setting_number("PORT_TEST_TIME_LIMIT", variant.unknown54);
+	variant.round_time_limit = port_link_test_setting_number("PORT_TEST_TIME_LIMIT", variant.round_time_limit);
 	check(network_session_interface_set_variant(&variant), "the session takes the variant");
 	frames(1000, NULL);
 	session_status("map and variant set");
@@ -6100,13 +6100,13 @@ static int client(const char *directory)
 	s_session_state_joining_view *joining = (s_session_state_joining_view *)&g_session_lifecycle_state.state_joining;
 	session_search_menu_join(index);
 	start = port_link_test_milliseconds();
-	while (joining->unknown104 == 0 && port_link_test_milliseconds() - start < 10000)
+	while (joining->join_result == 0 && port_link_test_milliseconds() - start < 10000)
 	{
 		frame();
 		pace();
 	}
-	printf("%sthe join ended with %ld\n", who, joining->unknown104);
-	check(joining->unknown104 == 2, "the join succeeds (2)");
+	printf("%sthe join ended with %ld\n", who, joining->join_result);
+	check(joining->join_result == 2, "the join succeeds (2)");
 	session_status("joined");
 	tell(directory, "joined");
 	if (late_one())

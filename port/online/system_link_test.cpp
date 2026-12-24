@@ -232,11 +232,11 @@ static void look_at_streams(void)
 		if (!stream->active)
 			continue;
 		active++;
-		if (stream->unknown0c != &g_network_runtime_objects.collection)
+		if (stream->codec_table != &g_network_runtime_objects.collection)
 		{
 			if (!other && !streams_other_frames)
 				printf("%sstream %ld names the message types at %p, not g_network_runtime_objects.collection at %p\n",
-					who, i, stream->unknown0c, (void *)&g_network_runtime_objects.collection);
+					who, i, stream->codec_table, (void *)&g_network_runtime_objects.collection);
 			other++;
 		}
 	}
@@ -262,7 +262,7 @@ static void start_up(void)
 	async_queue_start();
 	game_state_allocate_storage();
 	for (int i = 0; i < 24; i++)
-		g_game_subsystem_callback_table[i].field_0();
+		g_game_subsystem_callback_table[i].initialize();
 	check(g_transport_globals.initialized && g_transport_globals.started,
 		"the transport's start-up (transport_layer_create 0x8d690, transport_start_network_libraries 0x8d840) starts the native networking");
 	check(g_network_subsystems_running && g_network_packet_transport != NULL, "the network's start-up (network_create_subsystems 0x8d9f0) completes, with its link");
@@ -388,7 +388,7 @@ static void join_look(join_view *view)
 	for (int i = 0; i < 3; i++)
 	{
 		c_network_game_session *session = g_network_game_sessions + i;
-		const byte *data = (const byte *)&session->value7420;
+		const byte *data = (const byte *)&session->state_payload;
 		view[i].state = session->state;
 		view[i].connected_after = 0;
 		view[i].requests = 0;
@@ -399,7 +399,7 @@ static void join_look(join_view *view)
 			view[i].requests = *(const long *)(data + 0x1f0);
 		}
 		view[i].members = session->member_count;
-		view[i].membership = session->value4c != NONE && session->update_count != NONE;
+		view[i].membership = session->membership_version != NONE && session->update_count != NONE;
 	}
 }
 
@@ -413,7 +413,7 @@ static void join(long index, const test_summary *hosted, const char *directory)
 	path(file, directory, "joining");
 	port_link_test_write(file, "join", 4);
 	session_search_menu_join(index);
-	check(joining->unknown68, "the join starts (session_search_menu_join 0x199c47, network_session_manager_join_description)");
+	check(joining->has_target_parameters, "the join starts (session_search_menu_join 0x199c47, network_session_manager_join_description)");
 	unsigned int start = port_link_test_milliseconds();
 	unsigned int limit = 10000u > 30u * (unsigned)period ? 10000u : 30u * (unsigned)period;
 	join_view last[3], now[3];
@@ -421,7 +421,7 @@ static void join(long index, const test_summary *hosted, const char *directory)
 	int frames_made = 0;
 	if (period != 16)
 		printf("client: joining with a frame every %d ms\n", period);
-	while (joining->unknown104 == 0 && port_link_test_milliseconds() - start < limit)
+	while (joining->join_result == 0 && port_link_test_milliseconds() - start < limit)
 	{
 		frame();
 		frames_made++;
@@ -437,12 +437,12 @@ static void join(long index, const test_summary *hosted, const char *directory)
 		}
 		port_link_test_sleep(period);
 	}
-	long result = joining->unknown104;
+	long result = joining->join_result;
 	printf("client: the join ended with %ld after %u ms (%d frames)\n", result, port_link_test_milliseconds() - start,
 		frames_made);
 	check(result == 2, "the join succeeds (the joining state's update 0x6fd10 swaps the joined session in: 2)");
 	c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.session_a;
-	check(session->state == 3 && memcmp(&session->unknown1c, &hosted->id, sizeof(hosted->id)) == 0,
+	check(session->state == 3 && memcmp(&session->session_id_low, &hosted->id, sizeof(hosted->id)) == 0,
 		"the client's session is the host's (its id) and live (state 3)");
 	check(session->member_count == 2 && session->current_member == 1, "with two members, the client the second");
 	frames(2000);
