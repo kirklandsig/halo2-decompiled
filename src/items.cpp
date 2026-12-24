@@ -163,9 +163,6 @@ static inline bool item_marker_get(long item_index, long marker_name, s_object_m
 void __stdcall function_b9b90(long object_index, bool disable);
 point3f *function_b9dd0(long object_index, point3f *result);
 
-extern "C" void _ReadWriteBarrier(void);
-#pragma intrinsic(_ReadWriteBarrier)
-
 // @retail 0x10c850
 void function_10c850(long item_index)
 {
@@ -173,11 +170,8 @@ void function_10c850(long item_index)
 
 	function_b9b90(item_index, false);
 	item->item.rest.slow_impact_count = 0;
-	_ReadWriteBarrier();
-	item->item.flag5 = false;
+	word_flags_set(&item->item.flags, 5, false);
 }
-
-#pragma function(_ReadWriteBarrier)
 
 // @retail 0x10cf50
 bool function_10cf50(long item_index)

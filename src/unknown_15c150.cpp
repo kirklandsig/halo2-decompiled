@@ -61,7 +61,6 @@ void function_15ebd0();
 void function_15ece0();
 void function_15ed60();
 bool function_158a50(long player_index);
-static __forceinline long real_to_long(real value);
 
 // @retail 0x15c150
 void function_15c150()

@@ -1034,39 +1034,34 @@ struct s_4b160_entry
 void function_4b160(long first, s_4b160_entry *entries, long mode, long last)
 {
 	long const volatile *last_reference = &last;
-    long bound = *last_reference;
-	volatile long begin;
+	long bound = *last_reference;
+	long i = first;
+	if (i <= bound)
 	{
-    long i = first;
-    if (i <= bound)
-    {
-        begin = first + 1;
-        do
-        {
-		for (long j = begin; j <= bound; ++j)
+		volatile long begin = first + 1;
+		do
 		{
-			s_4b160_entry *previous = &entries[j - 1];
-			s_4b160_entry *current = &entries[j];
-			bool swap;
-			switch (mode)
+			for (long j = begin; j <= bound; ++j)
 			{
-			case 0: swap = current->distance > previous->distance; break;
-			case 1: swap = previous->key < current->key; break;
-			default: swap = current->depth > previous->depth; break;
+				s_4b160_entry *previous = &entries[j - 1];
+				s_4b160_entry *current = &entries[j];
+				bool swap;
+				switch (mode)
+				{
+				case 0: swap = current->distance > previous->distance; break;
+				case 1: swap = previous->key < current->key; break;
+				default: swap = current->depth > previous->depth; break;
+				}
+				if (swap)
+				{
+					s_4b160_entry temporary = *previous;
+					*previous = *current;
+					*current = temporary;
+					bound = *last_reference;
+				}
 			}
-			if (swap)
-			{
-				s_4b160_entry temporary = *previous;
-				*previous = *current;
-				*current = temporary;
-                bound = *last_reference;
-			}
-		}
-	
-            ++i;
-        } while (i <= bound);
-    }
-    }
+		} while (++i <= bound);
+	}
 }
 
 real g_509418;

@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 #include "unknown_11c920.h"
+#include "game_loop.h"
+#include "unknown_25fc30.h"
 #include "slot_handler.h"
 #include "unknown_2626b0.h"
 #include "unknown_2605d0.h"
@@ -54,29 +56,29 @@ bool __stdcall function_1b0ab0(long actor_index, s_slot *slot)
 		{
 			s_slot_object_view *object = object_get(element->unknown80);
 			s_2605d0_request request;
+			s_type_967e20 *context = (s_type_967e20 *)&request;
 			memset(&request, 0, sizeof(request));
 			*(short volatile *)&request.type = 5;
 			*((bool volatile *)&request + 0x20) = true;
 			function_b9dd0(((volatile s_51e9d8_element *)element)->unknown80, (point3f *)((byte *)&request + 0x24));
-			*(long *)((byte *)&request + 0x40) = NONE;
-			*(short *)((byte *)&request + 0x44) = *(short *)((byte *)object + 0x2c);
-			*((bool *)&request + 0x11) = true;
-			*((bool *)&request + 0x59) = true;
-			*((bool *)&request + 0x668) = true;
-			vector3f *direction = (vector3f *)((byte *)&request + 0x66c);
-			*direction = object->velocity;
-			function_30bf0(direction);
+			s_location_view *location = (s_location_view *)((byte *)&request + 0x30);
+			location->unknown10 = NONE;
+			*(short *)((byte *)&request + 0x44) = ((s_object_location_view *)object)->location.cluster_index;
+			context->unknown11 = true;
+			request.unknown059 = 1;
+			context->unknown668 = true;
+			context->unknown66c = object->velocity;
+			function_30bf0(&context->unknown66c);
 			if (object->actor_index != NONE)
 			{
 				s_actor_view *other = actor_get(object->actor_index);
 				function_26c180(object->actor_index);
-				*(long *)((byte *)&request + 0x40) = other->unknown27c.unknown10;
-				*(s_type_c3b527 *)((byte *)&request + 0x30) = other->unknown27c.point;
+				location->unknown10 = other->unknown27c.unknown10;
+				location->point = other->unknown27c.point;
 			}
 			else
 			{
-				function_26bfa0(((volatile s_51e9d8_element *)element)->unknown80, (long *)((byte *)&request + 0x40),
-					(s_location_view *)((byte *)&request + 0x30));
+				function_26bfa0(((volatile s_51e9d8_element *)element)->unknown80, &location->unknown10, location);
 			}
 			byte *scratch = ai_scratch_buffer_get();
 			long other_index;

@@ -43,6 +43,15 @@ bool function_161e10(long team);
 bool function_15db30(long player_index);
 bool function_15eaf0();
 
+/* whether the current game engine plays in teams */
+PRIVATE inline bool score_has_teams(void)
+{
+	bool result = false;
+	if (g_55e4d0[g_4e9ae8->engine_index])
+		result = ((byte *)g_4e6948)[0x184] & 1;
+	return result;
+}
+
 // @retail 0x23f990
 long function_23f990(long first, long second, char criterion, bool fallback)
 {
@@ -51,12 +60,8 @@ long function_23f990(long first, long second, char criterion, bool fallback)
 	if (engine)
 		table = (s_score_table *)((byte *)g_4e9ae8 + 0x304);
 	long result = 0;
-	if (first != NONE && second != NONE && engine)
+	if (first != NONE && second != NONE && score_has_teams() && first != second)
 	{
-		byte teams = ((byte *)g_4e6948)[0x184] & 1;
-		volatile byte observed_teams = teams;
-		if (teams && first != second)
-		{
 		switch (criterion)
 		{
 		case 10:
@@ -89,7 +94,6 @@ long function_23f990(long first, long second, char criterion, bool fallback)
 				result = first - second;
 			break;
 		}
-		}
 	}
 	return result;
 }
@@ -98,15 +102,11 @@ long function_23f990(long first, long second, char criterion, bool fallback)
 long function_23fba0(const byte *criteria, long first, long second, bool fallback)
 {
 	long result = 0;
-	if (*(const volatile byte *)criteria != 0xff)
+	for (dword i = 0; criteria[i] != 0xff; i++)
 	{
-		do
-		{
-			result = function_23f990(first, second, (char)(dword)*criteria, fallback);
-			if (result)
-				break;
-			criteria++;
-		} while (*(const char *)criteria != -1);
+		result = function_23f990(first, second, criteria[i], fallback);
+		if (result)
+			break;
 	}
 	return result;
 }
@@ -199,15 +199,11 @@ long __stdcall function_23f760(long first, long second, char criterion, bool fal
 long function_23fb60(const byte *criteria, long first, long second, bool fallback)
 {
 	long result = 0;
-	if (*(const volatile byte *)criteria != 0xff)
+	for (dword i = 0; criteria[i] != 0xff; i++)
 	{
-		do
-		{
-			result = function_23f760(first, second, (char)(dword)*criteria, fallback);
-			if (result)
-				break;
-			criteria++;
-		} while (*(const char *)criteria != -1);
+		result = function_23f760(first, second, criteria[i], fallback);
+		if (result)
+			break;
 	}
 	return result;
 }
@@ -371,15 +367,6 @@ long function_23f260(long player, long excluded_team, long mode)
 }
 
 #include "array_sort.h"
-
-/* whether the current game engine plays in teams */
-PRIVATE inline bool score_has_teams(void)
-{
-	bool result = false;
-	if (g_55e4d0[g_4e9ae8->engine_index])
-		result = ((byte *)g_4e6948)[0x184] & 1;
-	return result;
-}
 
 PRIVATE inline bool score_team_present(long team)
 {

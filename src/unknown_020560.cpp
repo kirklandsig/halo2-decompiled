@@ -7,6 +7,7 @@
    slots, a pixel shader and the render state wrappers */
 
 #include "unknown_11c920.h"
+#include "packed_shader_alpha.h"
 #include "frame_storage.h"
 #include "depth_parameters_storage.h"
 #include "light_coefficients_storage.h"
@@ -1379,17 +1380,7 @@ void __stdcall function_22070(real strength, real exponent)
         memset(&g_484f68, 0, sizeof(g_484f68));
         g_484f68.PSTextureModes = 1;
         g_484f68.PSCombinerCount = 0x11001;
-        real alpha_scale = 255.0f;
-        long alpha = 0;
-        __asm
-        {
-            fld strength
-            fld alpha_scale
-            fmulp st(1), st(0)
-            fistp alpha
-            shl alpha, 24
-        }
-        g_484f68.PSFinalCombinerConstant0 = (dword)alpha;
+        g_484f68.PSFinalCombinerConstant0 = (dword)packed_shader_alpha(strength);
         g_484f68.PSFinalCombinerInputsABCD = 0x8110000;
         g_484f68.PSFinalCombinerInputsEFG = 0x1100;
         function_1ccf0(&g_484f68);
@@ -1601,7 +1592,7 @@ void function_14bc0(short index, short element, bool use_depth);
 void __stdcall function_214f0(real passes, real distortion, real strength, real falloff,
     real scale, bool blend, bool preserve)
 {
-    real first_factor, second_factor, alpha;
+    real first_factor, second_factor;
     color4f color;
     first_factor = 1.0f;
     second_factor = 0.4f;
@@ -1672,20 +1663,7 @@ void __stdcall function_214f0(real passes, real distortion, real strength, real 
         g_484f68.PSRGBOutputs[3] = 0x20d00;
         g_484f68.PSAlphaInputs[3] = 0x1c110000;
         g_484f68.PSAlphaOutputs[3] = 0x10d00;
-        // Retail clears the alpha conversion slot before rounding.
-        alpha = 0.0f;
-        real alpha_scale = 255.0f;
-        long &packed = *(long *)&distortion;
-        packed = 0;
-        __asm
-        {
-            fld alpha
-            fld alpha_scale
-            fmulp st(1), st(0)
-            fistp distortion
-            shl distortion, 24
-        }
-        g_484f68.PSFinalCombinerConstant0 = (dword)packed;
+        g_484f68.PSFinalCombinerConstant0 = (dword)packed_shader_alpha(0.0f);
         g_484f68.PSFinalCombinerInputsABCD = ((g_485a74 ? 0x1c : 0) << 24) | 0xf000d;
         g_484f68.PSFinalCombinerInputsEFG = ((g_485a74 ? 0x1d : 0) | 0xc1100) << 8;
         function_1ccf0(&g_484f68);

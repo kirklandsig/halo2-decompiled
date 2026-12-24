@@ -2842,15 +2842,7 @@ void function_128020(void)
 			{
 				if (!TEST_FIELD_BIT(sound->flag2))
 				{
-					if (sound_index != NONE)
-					{
-						s_sound_playback *fading = SOUND_PLAYBACK_GET(sound_index);
-						fading->fade_gain = function_12a810(sound_index);
-						fading->fade_curve = 0;
-						fading->fade_start_time = 2000;
-						fading->fade_end_time = NONE;
-						flags_set_bit(&fading->flags, 7, true);
-					}
+					function_126df0(0, NONE, sound_index, 2.0f);
 					sound->flag2 = true;
 				}
 			}

@@ -690,172 +690,177 @@ long function_14a280(s_bsp3d *bsp, long index, point3f *point);
 // @retail 0x261510
 void __stdcall function_261510(long actor_index, s_2605d0_request const *request)
 {
- byte *actor = (byte *)actor_get(actor_index);
- byte *parameters = (byte *)request;
- if (*(short *)(actor + 0x270) > 0) *(real *)(parameters + 0x18) = 80.0f;
- else if (actor[0x229]) *(real *)(parameters + 0x18) = 30.0f;
- else *(real *)(parameters + 0x18) = 15.0f;
- if (*(real *)(parameters + 0x1c) == 0.0f) *(real *)(parameters + 0x1c) = *(real *)(parameters + 0x18);
- point3f *origin = (point3f *)(parameters + 0x60c);
- long unit_index = *(long *)(actor + 0x26c);
- if (unit_index == NONE) unit_index = *(long *)(actor + 0x18);
- function_1caa40(unit_index, origin);
- *(bool *)(parameters + 0x53) = request->type == 5 || request->type == 8 || request->type == 3;
- parameters[0x618] = 0;
- if (request->type == 4) parameters[0x618] = 0;
- else if (parameters[0x20])
- {
-  *(point3f *)(parameters + 0x620) = *(point3f *)(parameters + 0x24);
-  memcpy(parameters + 0x650, parameters + 0x30, 0x10);
-  *(long *)(parameters + 0x64c) = *(long *)(parameters + 0x40);
-  parameters[0x618] = 1;
-  *(short *)(parameters + 0x660) = *(short *)(parameters + 0x44);
-  vector3f delta;
-  vector3d_from_points3d((point3f *)(actor + 0x238), (point3f *)(parameters + 0x620), &delta);
-  *(long *)(parameters + 0x664) = NONE;
-  *(long *)(parameters + 0x648) = NONE;
-  *(real *)(parameters + 0x678) = 0.0f;
-  *(real *)(parameters + 0x61c) = magnitude3d(&delta);
-  function_1e3b00(*(long *)(actor + 0x18), 1, (point3f *)(parameters + 0x620), NULL, NULL, (point3f *)(parameters + 0x62c));
-  *(point3f *)(parameters + 0x638) = *(point3f *)(parameters + 0x62c);
- }
- else
- {
-  long prop_index;
-  if (request->type == 1) prop_index = *(long *)(actor + 0x344);
-  else prop_index = *(long *)(actor + 0x338);
-  if (prop_index != NONE)
-  {
-   s_prop_node *node = (s_prop_node *)prop_node_get(prop_index);
-   s_type_5cfb45 *state = function_25d690(node);
+	s_actor_view *actor = actor_get(actor_index);
+	s_2605d0_request *parameters = (s_2605d0_request *)request;
+	s_type_967e20 *context = (s_type_967e20 *)request;
+
+	if (actor->unknown270 > 0) context->range18 = 80.0f;
+	else if (actor->unknown229) context->range18 = 30.0f;
+	else context->range18 = 15.0f;
+	if (parameters->maximum_distance == 0.0f) parameters->maximum_distance = context->range18;
+
+	point3f *origin = (point3f *)context->unknown60c;
+	long unit_index = actor->unknown26c;
+	if (unit_index == NONE) unit_index = actor->unknown018;
+	function_1caa40(unit_index, origin);
+	parameters->unknown053 = parameters->type == 5 || parameters->type == 8 || parameters->type == 3;
+	parameters->has_point = false;
+	if (parameters->type == 4) parameters->has_point = false;
+	else if (parameters->unknown020[0])
+	{
+		parameters->point = *(point3f *)((byte *)parameters + 0x24);
+		memcpy(parameters->location, (byte *)parameters + 0x30, 0x10);
+		parameters->node_index = *(long *)((byte *)parameters + 0x40);
+		parameters->has_point = true;
+		*(short *)parameters->unknown660 = *(short *)((byte *)parameters + 0x44);
+		vector3f delta;
+		vector3d_from_points3d(&actor->position, &parameters->point, &delta);
+		parameters->prop_index = NONE;
+		*(long *)((byte *)parameters + 0x648) = NONE;
+		context->unknown678 = 0.0f;
+		context->unknown61c = magnitude3d(&delta);
+		function_1e3b00(actor->unknown018, 1, &parameters->point, NULL, NULL, (point3f *)parameters->unknown62c);
+		*(point3f *)((byte *)parameters + 0x638) = *(point3f *)parameters->unknown62c;
+	}
+	else
+	{
+		long prop_index;
+		if (parameters->type == 1) prop_index = actor->unknown344;
+		else prop_index = actor->prop_index;
+		if (prop_index != NONE)
+		{
+			s_prop_node *node = (s_prop_node *)prop_node_get(prop_index);
+			s_type_5cfb45 *state = function_25d690(node);
 #pragma inline_depth(0)
-   s_type_f95cd3 *tracking = function_25d740(node);
+			s_type_f95cd3 *tracking = function_25d740(node);
 #pragma inline_depth()
-   byte *object = (byte *)object_get(node->object_index);
-   function_26c2d0(prop_index);
-   parameters[0x618] = 1;
-   *(point3f *)(parameters + 0x620) = state->position;
-   memcpy(parameters + 0x650, &state->unknown48, 0x10);
-   *(long *)(parameters + 0x64c) = state->unknown44;
-   *(short *)(parameters + 0x660) = *(short *)((byte *)state + 0x2c);
-   *(real *)(parameters + 0x61c) = node->unknown28;
-   *(long *)(parameters + 0x664) = prop_index;
-   *(point3f *)(parameters + 0x62c) = *(point3f *)((byte *)state + 0x30);
-   *(long *)(parameters + 0x648) = NONE;
-   long root;
-   if (object[0xaa] || (root = *(long *)(object + 0x14)) == NONE) root = node->object_index;
-   *(long *)(parameters + 0x648) = function_baf80(root);
-   if (request->type == 2 && ((1 << object[0xaa]) & 3) && node->unknown27 < 1 && tracking && tracking->unknown10 >= 0)
-   {
-    point3f point;
-    function_210850((s_type_c3b527 *)((byte *)tracking + 0x18), &point);
-    function_1e3b00(node->object_index, 1, &point, NULL, NULL, (point3f *)(parameters + 0x638));
-    long leaf = function_14a280(g_4e033c, 0, (point3f *)(parameters + 0x638));
-    if (leaf != NONE) *(short *)(parameters + 0x660) = *(short *)(*(byte **)((byte *)g_4e0348 + 0x30) + leaf * 8);
-   }
-   else *(point3f *)(parameters + 0x638) = *(point3f *)((byte *)state + 0x10);
-   byte *definition = (byte *)function_1e4a10(*(long *)(actor + 0x54));
-   *(real *)(parameters + 0x678) = 0.0f;
-   if (definition) *(real *)(parameters + 0x678) = *(real *)(definition + 0x64);
-   if (node->state >= 3 && !parameters[0x668])
-   {
-    parameters[0x668] = 1;
-    *(vector3f *)(parameters + 0x66c) = tracking->unknown94;
-   }
-   *(bool *)(parameters + 0x644) = request->type == 4 || request->type == 6;
-  }
- }
- if (parameters[0x618] && (request->type == 0 || request->type == 3 || request->type == 2 || request->type == 6)) parameters[0x55] = 1;
- byte *local_67e06b_2 = (byte *)function_1e5240(actor_index);
- if (local_67e06b_2)
- {
-  vector3f *direction = (vector3f *)(local_67e06b_2 + 0x60);
-  if (direction->i * direction->i + direction->j * direction->j + direction->k * direction->k > 0.0001f)
-  {
-   parameters[0x5fc] = 1;
-   *(vector3f *)(parameters + 0x600) = *direction;
-   goto weapon_done;
-  }
- }
- parameters[0x5fc] = 0;
+			s_slot_object_view *object = object_get(node->object_index);
+			function_26c2d0(prop_index);
+			parameters->has_point = true;
+			parameters->point = state->position;
+			memcpy(parameters->location, &state->unknown48, 0x10);
+			parameters->node_index = state->unknown44;
+			*(short *)parameters->unknown660 = state->location.cluster_index;
+			context->unknown61c = node->unknown28;
+			parameters->prop_index = prop_index;
+			*(point3f *)parameters->unknown62c = *(point3f *)((byte *)state + 0x30);
+			*(long *)((byte *)parameters + 0x648) = NONE;
+			long root;
+			if (object->type || (root = object->parent_index) == NONE) root = node->object_index;
+			*(long *)((byte *)parameters + 0x648) = function_baf80(root);
+			if (parameters->type == 2 && ((1 << object->type) & 3) && node->unknown27 < 1 && tracking && tracking->unknown10 >= 0)
+			{
+				point3f point;
+				function_210850((s_type_c3b527 *)tracking->unknown18, &point);
+				function_1e3b00(node->object_index, 1, &point, NULL, NULL, (point3f *)((byte *)parameters + 0x638));
+				long leaf = function_14a280(g_4e033c, 0, (point3f *)((byte *)parameters + 0x638));
+				if (leaf != NONE) *(short *)parameters->unknown660 = *(short *)(*(byte **)((byte *)g_4e0348 + 0x30) + leaf * 8);
+			}
+			else *(point3f *)((byte *)parameters + 0x638) = *(point3f *)state->unknown10;
+			byte *definition = (byte *)function_1e4a10(actor->unknown054);
+			context->unknown678 = 0.0f;
+			if (definition) context->unknown678 = *(real *)(definition + 0x64);
+			if (node->state >= 3 && !context->unknown668)
+			{
+				context->unknown668 = true;
+				context->unknown66c = tracking->unknown94;
+			}
+			context->unknown644 = parameters->type == 4 || parameters->type == 6;
+		}
+	}
+	if (parameters->has_point && (parameters->type == 0 || parameters->type == 3 || parameters->type == 2 || parameters->type == 6)) parameters->unknown055 = true;
+
+	byte *weapon = (byte *)function_1e5240(actor_index);
+	if (weapon)
+	{
+		vector3f *direction = (vector3f *)(weapon + 0x60);
+		if (length_sq3f(direction) > 0.0001f)
+		{
+			context->unknown5fc[0] = 1;
+			*(vector3f *)((byte *)parameters + 0x600) = *direction;
+			goto weapon_done;
+		}
+	}
+	context->unknown5fc[0] = 0;
+
 weapon_done:
- if (*(short *)(actor + 0x358) > 0)
- {
-  byte *node = (byte *)prop_node_get(*(long *)(actor + 0x368));
-  if (*(short *)(node + 0x24) >= 1 && *(real *)(actor + 0x39c) + 3.0f > *(real *)(actor + 0x394)) parameters[0x51] = 1;
- }
- if (*(short *)(actor + 0x270) == 4) { parameters[0x5b] = 1; parameters[0x5c] = 1; }
- parameters[0x56] |= actor[0x229];
- byte *movement = (byte *)function_1e4a50(*(long *)(actor + 0x54));
- if (movement)
- {
-  dword flags = *(dword *)movement;
-  if (flags & 0x20)
-  {
-   parameters[0x59] &= (byte)((flags >> 4) & 1);
-   if (parameters[0x59]) parameters[0x5a] = 1;
-   parameters[0x58] = 1;
-  }
-  else parameters[0x59] = 0;
-  if (function_e70b0(*(long *)(actor + 0x18)).value == 5)
-  {
-   byte *definition = (byte *)function_1e4990(*(long *)(actor + 0x54));
-   if (definition && !(definition[0] & 2) && (movement[0] & 0x20)) parameters[0x56] = 1;
-  }
- }
- else { parameters[0x59] = 0; parameters[0x58] = 0; parameters[0x5a] = 0; }
- *(short *)(parameters + 0x274) = 0;
- *(short *)(parameters + 0x276) = 0;
- *(short *)(parameters + 0x278) = 0;
- bool group = false;
- if (*(short *)(actor + 0x86) >= 5 && *(long *)(actor + 0x7c) != NONE &&
-  element_502420_get(*(long *)(actor + 0x7c))->member_count > 1)
-  group = true;
- switch (request->type)
- {
- case 0: case 2: case 3: case 6:
-  if (group)
-  {
-   s_iterator iterator;
-   s_prop_node *node;
-   function_26be00(actor_index, &iterator);
-   while (*(short *)(parameters + 0x274) < 32 && (node = (s_prop_node *)function_26be30(&iterator)) != NULL)
-   {
-    s_type_5cfb45 *state = function_25d690(node);
-    s_type_76cf92 *prop = prop_get(node->prop_index);
-    vector3f direction;
-    if (node->state >= 1 && !state->unknown5e && !prop->unknown23 && prop->unknown25 && function_267840(actor_index, iterator.index, &direction))
-    {
-     *(short *)(parameters + 0x27c + *(short *)(parameters + 0x274) * 0x1c) = 1;
-     *(point3f *)(parameters + 0x280 + *(short *)(parameters + 0x274) * 0x1c) = state->position;
-     *(vector3f *)(parameters + 0x28c + *(short *)(parameters + 0x274) * 0x1c) = direction;
-     ++*(short *)(parameters + 0x274);
-     ++*(short *)(parameters + 0x276);
-    }
-   }
-   long group_index = *(long *)(actor + 0x7c);
-   if (group_index != NONE)
-   {
-    s_element_502420_member_iterator members;
-    s_actor_view *member;
-    members.next_index = element_502420_get(group_index)->first_actor_index;
-    members.index = NONE;
-    while (*(short *)(parameters + 0x274) < 32 && (member = element_502420_member_next(&members)) != NULL)
-    {
-     byte *other = (byte *)member;
-     vector3f direction;
-     if (other != actor && function_1e1e50(members.index, &direction))
-     {
-      *(short *)(parameters + 0x27c + *(short *)(parameters + 0x274) * 0x1c) = 0;
-      *(point3f *)(parameters + 0x280 + *(short *)(parameters + 0x274) * 0x1c) = *(point3f *)(other + 0x238);
-      *(vector3f *)(parameters + 0x28c + *(short *)(parameters + 0x274) * 0x1c) = direction;
-      ++*(short *)(parameters + 0x274);
-      ++*(short *)(parameters + 0x276);
-     }
-    }
-   }
-  }
-  break;
- }
- *(short *)(parameters + 0x754) = 0;
+	if (actor->unknown358 > 0)
+	{
+		s_prop_node_view *node = prop_node_get(actor->unknown368);
+		if (node->unknown24 >= 1 && actor->unknown39c + 3.0f > *(real *)((byte *)actor + 0x394)) parameters->unknown051 = true;
+	}
+	if (actor->unknown270 == 4) { parameters->unknown05b = true; context->unknown5c = true; }
+	((byte *)parameters)[0x56] |= actor->unknown229;
+	byte *movement = (byte *)function_1e4a50(actor->unknown054);
+	if (movement)
+	{
+		dword flags = *(dword *)movement;
+		if (flags & 0x20)
+		{
+			parameters->unknown059 &= (byte)((flags >> 4) & 1);
+			if (parameters->unknown059) parameters->unknown05a = true;
+			parameters->unknown058 = true;
+		}
+		else parameters->unknown059 = 0;
+		if (function_e70b0(actor->unknown018).value == 5)
+		{
+			byte *definition = (byte *)function_1e4990(actor->unknown054);
+			if (definition && !(definition[0] & 2) && (movement[0] & 0x20)) ((byte *)parameters)[0x56] = 1;
+		}
+	}
+	else { parameters->unknown059 = 0; parameters->unknown058 = false; parameters->unknown05a = false; }
+
+	context->line_count = 0;
+	context->unknown276 = 0;
+	context->unknown278 = 0;
+	bool group = false;
+	if (actor->unknown086 >= 5 && actor->unknown07c != NONE &&
+		element_502420_get(actor->unknown07c)->member_count > 1)
+		group = true;
+	switch (parameters->type)
+	{
+	case 0: case 2: case 3: case 6:
+		if (group)
+		{
+			s_iterator iterator;
+			s_prop_node *node;
+			function_26be00(actor_index, &iterator);
+			while (context->line_count < 32 && (node = (s_prop_node *)function_26be30(&iterator)) != NULL)
+			{
+				s_type_5cfb45 *state = function_25d690(node);
+				s_type_76cf92 *prop = prop_get(node->prop_index);
+				vector3f direction;
+				if (node->state >= 1 && !state->unknown5e && !prop->unknown23 && prop->unknown25 && function_267840(actor_index, iterator.index, &direction))
+				{
+					context->lines[context->line_count].type = 1;
+					context->lines[context->line_count].point = state->position;
+					context->lines[context->line_count].direction = direction;
+					++context->line_count;
+					++context->unknown276;
+				}
+			}
+			long group_index = actor->unknown07c;
+			if (group_index != NONE)
+			{
+				s_element_502420_member_iterator members;
+				s_actor_view *member;
+				members.next_index = element_502420_get(group_index)->first_actor_index;
+				members.index = NONE;
+				while (context->line_count < 32 && (member = element_502420_member_next(&members)) != NULL)
+				{
+					vector3f direction;
+					if (member != actor && function_1e1e50(members.index, &direction))
+					{
+						context->lines[context->line_count].type = 0;
+						context->lines[context->line_count].point = member->position;
+						context->lines[context->line_count].direction = direction;
+						++context->line_count;
+						++context->unknown276;
+					}
+				}
+			}
+		}
+		break;
+	}
+	*(short *)((byte *)parameters + 0x754) = 0;
 }

@@ -2209,27 +2209,14 @@ void function_226ce0(void)
 	} while (count <= 0x20);
 }
 
-/* an iteration over the impacts: the current impact, then the record-pool iterator */
-struct s_impact_iterator_226f80
-{
-	s_impact *impact;
-	s_record_pool_iterator iterator;
-};
-
-static inline bool impact_iterator_next_226f80(s_impact_iterator_226f80 *iterator)
-{
-	iterator->impact = (s_impact *)data_iterator_next_inlined(&iterator->iterator);
-	return iterator->impact != NULL;
-}
-
 // @retail 0x226f80
 void function_226f80(void)
 {
-	s_impact_iterator_226f80 iterator;
+	s_impact_iterator iterator;
 
 	iterator.iterator.data = g_51ebfc;
 	iterator.iterator.index = NONE;
-	while (impact_iterator_next_226f80(&iterator))
+	while ((iterator.impact = (s_impact *)data_iterator_next_inlined(&iterator.iterator)) != NULL)
 	{
 		s_impact *impact = iterator.impact;
 		long impact_index = iterator.iterator.datum_index;

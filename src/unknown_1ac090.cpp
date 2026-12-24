@@ -1061,74 +1061,74 @@ bool function_2613d0(long arg_0, s_reference arg_1, s_prop_search *arg_2);
 bool __stdcall function_1acb50(long arg_0, s_slot *arg_1);
 
 // @retail 0x1acda0
-bool __stdcall function_1acda0(long arg_0, s_slot *arg_1)
+bool __stdcall function_1acda0(long actor_index, s_slot *slot)
 {
-    s_actor_view *local_0 = (s_actor_view *)(g_4f55f0->data + (arg_0 & 0xffff) * sizeof(s_actor_view));
+    s_actor_view *actor = actor_get(actor_index);
     // the slot is read once at entry, as 0x1acfd0 reads its own
-    s_1acda0 *local_1 = (s_1acda0 *)((byte *)*(s_slot *volatile *)&arg_1 + sizeof(s_slot_header));
-    volatile bool local_2 = true;
-    if (local_0->unknown007)
+    s_1acda0 *state = (s_1acda0 *)((byte *)*(s_slot *volatile *)&slot + sizeof(s_slot_header));
+    volatile bool result = true;
+    if (actor->unknown007)
         return false;
-    if (local_1->unknown12)
+    if (state->unknown12)
     {
-        local_2 = false;
-        return local_2;
+        result = false;
+        return result;
     }
-    s_prop_node_view *local_3 = NULL;
-    if (local_0->prop_index != NONE)
-        local_3 = (s_prop_node_view *)(g_502418->data + (local_0->prop_index & 0xffff) * sizeof(s_prop_node_view));
-    if (local_1->unknown22 > 0 || !local_1->unknown0d && function_1f86f0(arg_0) && !local_1->unknown10)
-        function_265bb0(arg_0);
+    s_prop_node_view *node = NULL;
+    if (actor->prop_index != NONE)
+        node = prop_node_get(actor->prop_index);
+    if (state->unknown22 > 0 || !state->unknown0d && function_1f86f0(actor_index) && !state->unknown10)
+        function_265bb0(actor_index);
     long unit_index;
-    if (REFERENCE_EQUAL(local_0->unknown418, g_470fa0) ||
-        local_1->unknown10 && local_3 && local_1->unknown22 == 0 &&
-        (unit_index = local_0->unknown018, !function_110ab0(unit_index)) && function_1acd30(arg_0, (s_prop_datum_54 *)local_3))
+    if (REFERENCE_EQUAL(actor->unknown418, g_470fa0) ||
+        state->unknown10 && node && state->unknown22 == 0 &&
+        (unit_index = actor->unknown018, !function_110ab0(unit_index)) && function_1acd30(actor_index, (s_prop_datum_54 *)node))
     {
-        local_1->unknown0d = true;
-        local_1->unknown10 = false;
+        state->unknown0d = true;
+        state->unknown10 = false;
     }
-    if (!local_1->unknown0d)
+    if (!state->unknown0d)
     {
-        bool active = ((s_actor_view *)g_4f55f0->data)[arg_0 & 0xffff].unknown504 == 2;
+        bool active = actor_get(actor_index)->unknown504 == 2;
         if (active)
         {
-            if (!local_1->unknown10 &&
-                (!local_1->unknown25 || local_1->unknown3a && (unit_index = local_0->unknown018, !function_110ab0(unit_index))))
+            if (!state->unknown10 &&
+                (!state->unknown25 || state->unknown3a && (unit_index = actor->unknown018, !function_110ab0(unit_index))))
             {
-                if (local_3)
-                    function_1fb7e0(0x8a, arg_0, NULL, local_3->object_index, NONE);
-                if (!local_1->unknown3b)
+                if (node)
+                    function_1fb7e0(0x8a, actor_index, NULL, node->object_index, NONE);
+                if (!state->unknown3b)
                 {
-                    function_e68c0(local_0->unknown018, 0);
-                    local_1->unknown3b = true;
+                    function_e68c0(actor->unknown018, 0);
+                    state->unknown3b = true;
                 }
-                local_1->unknown10 = true;
+                state->unknown10 = true;
             }
         }
         else
-            local_1->unknown10 = active;
+            state->unknown10 = active;
     }
-    if (local_0->unknown040)
+    if (actor->unknown040)
     {
-        if (local_1->unknown0d)
+        if (state->unknown0d)
         {
-            bool child_result = function_1acb50(arg_0, (s_slot *)local_1);
-            local_2 = child_result;
+            bool child_result = function_1acb50(actor_index, (s_slot *)state);
+            result = child_result;
             return child_result;
         }
-        if (function_1f8660(arg_0) && !REFERENCE_EQUAL(local_0->unknown418, g_470fa0))
+        if (function_1f8660(actor_index) && !REFERENCE_EQUAL(actor->unknown418, g_470fa0))
         {
-            s_prop_search local_4;
-            memset(&local_4, 0, sizeof(local_4));
-            local_4.type = 2;
-            *(bool *)((byte *)&local_4 + 0x46) = true;
-            *(real *)((byte *)&local_4 + 0x48) = 10.0f;
-            *(real *)((byte *)&local_4 + 0x4c) = 3.0f;
-            *(bool *)((byte *)&local_4 + 0x15) = true;
-            local_4.unknown59 = true;
-            if (!function_2613d0(arg_0, local_0->unknown418, &local_4))
-                local_1->unknown0d = true;
+            s_2605d0_request request;
+            memset(&request, 0, sizeof(request));
+            request.type = 2;
+            request.unknown046 = true;
+            request.pull_weight = 10.0f;
+            request.attractor_radius = 3.0f;
+            request.unknown015 = true;
+            request.unknown059 = 1;
+            if (!function_2613d0(actor_index, actor->unknown418, (s_prop_search *)&request))
+                state->unknown0d = true;
         }
     }
-    return local_2;
+    return result;
 }

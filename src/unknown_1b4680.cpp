@@ -220,22 +220,8 @@ long __stdcall function_1b47b0(long actor_index, s_slot *slot)
 #pragma inline_depth()
 
 				state->unknown1c = (real)g_510c54->game_time;
-				real ticks = g_510c54->field_2_3 * first;
-				long rounded;
-
-				__asm
-				{
-					fld ticks
-					fistp rounded
-				}
-				state->unknown28 = (short)rounded;
-				ticks = g_510c54->field_2_3 * second;
-				__asm
-				{
-					fld ticks
-					fistp rounded
-				}
-				state->unknown2a = (short)rounded;
+				state->unknown28 = (short)real_to_long(g_510c54->field_2_3 * first);
+				state->unknown2a = (short)real_to_long(g_510c54->field_2_3 * second);
 				joint->unknown80 = (long)state->unknown1c;
 				joint->unknown84 = state->unknown28;
 				joint->unknown86 = state->unknown2a;
@@ -300,15 +286,7 @@ long __stdcall function_1b47b0(long actor_index, s_slot *slot)
 			}
 done:
 			real seconds = (slot_random() + 1.0f) * 2.0f;
-			real delay = g_510c54->field_2_3 * seconds;
-			long delay_ticks;
-
-			__asm
-			{
-				fld delay
-				fistp delay_ticks
-			}
-			state->unknown20 = (short)delay_ticks;
+			state->unknown20 = (short)real_to_long(g_510c54->field_2_3 * seconds);
 			state->unknown24 = actor->prop_index;
 		}
 	}

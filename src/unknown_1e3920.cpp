@@ -744,21 +744,14 @@ void __stdcall function_1e2570(long actor_index, word type, long object_index, r
 				s_actor_view *actor = actor_get(actor_index);
 				if (actor->unknown26c != NONE)
 				{
-					long player_index = *(long *)((byte *)ai_object_get(object_index) + 0x13c);
+					long player_index = object_get(object_index)->player_index;
 					if (player_index != NONE)
 					{
 						short player = ai_player_index_get(player_index);
 						if (player == actor->unknown31c || player == NONE)
 						{
 							actor->unknown31c = player;
-							real scaled_ticks = (real)g_510c54->field_2_3 * 0.6f;
-							long rounded_ticks;
-							__asm
-							{
-								fld scaled_ticks
-								fistp rounded_ticks
-							}
-							actor->unknown31e += (short)rounded_ticks;
+							actor->unknown31e += (short)real_to_long((real)g_510c54->field_2_3 * 0.6f);
 						}
 					}
 				}
@@ -766,7 +759,7 @@ void __stdcall function_1e2570(long actor_index, word type, long object_index, r
 		}
 		function_25b9f0(actor_index, prop_ref_index, (vector3f const *)direction);
 	}
-	byte *actor = (byte *)actor_get(actor_index);
+	s_actor_view *actor = actor_get(actor_index);
 	if (amount > 0.0f)
 	{
 		long time = g_510c54->game_time;
@@ -774,34 +767,34 @@ void __stdcall function_1e2570(long actor_index, word type, long object_index, r
 		if (*(long *)((byte *)actor_get(actor_index) + 0x308) == NONE
 			|| time - *(long *)((byte *)actor_get(actor_index) + 0x308) > g_510c54->field_2_3)
 		{
-			if (*(long *)(actor + 0x18) != NONE)
-				function_20ba60(3, *(long *)(actor + 0x18), object_index, NONE, type, NULL);
-			*(long *)(actor + 0x308) = time;
+			if (actor->unknown018 != NONE)
+				function_20ba60(3, actor->unknown018, object_index, NONE, type, NULL);
+			*(long *)((byte *)actor + 0x308) = time;
 		}
-		*(real *)(actor + 0x318) += amount;
-		if (*(long *)(actor + 0x18) != NONE)
+		*(real *)((byte *)actor + 0x318) += amount;
+		if (actor->unknown018 != NONE)
 		{
-			actor = (byte *)actor_get(actor_index);
+			actor = actor_get(actor_index);
 			short ticks = g_510c54->field_2_3 * 2;
-			function_10e9f0(*(long *)(actor + 0x18), 12, 1.0f, 0.5f);
-			*(short *)(actor + 0x6ce) = ticks;
+			function_10e9f0(actor->unknown018, 12, 1.0f, 0.5f);
+			*(short *)((byte *)actor + 0x6ce) = ticks;
 		}
 	}
 	if (type == 11)
 	{
-		actor = (byte *)actor_get(actor_index);
-		if (*(long *)(actor + 0x18) != NONE)
+		actor = actor_get(actor_index);
+		if (actor->unknown018 != NONE)
 		{
-			long child_index = *(long *)((byte *)ai_object_get(*(long *)(actor + 0x18)) + 0x10);
+			long child_index = object_get(actor->unknown018)->first_child_index;
 			s_actor_child_limit_view *first_definition = NULL;
 			short count = 0;
 			short limit = 50;
 			while (child_index != NONE)
 			{
-				byte *child = (byte *)ai_object_get(child_index);
-				if (child[0xaa] == 5)
+				s_slot_object_view *child = object_get(child_index);
+				if (child->type == 5)
 				{
-					s_actor_child_limit_view *definition = (s_actor_child_limit_view *)g_4e3b44[*(long *)child & 0xffff].bytes;
+					s_actor_child_limit_view *definition = (s_actor_child_limit_view *)g_4e3b44[child->tag_index & 0xffff].bytes;
 					if (TEST_FIELD_BIT(definition->limited))
 					{
 						if (!first_definition)
@@ -812,7 +805,7 @@ void __stdcall function_1e2570(long actor_index, word type, long object_index, r
 						count++;
 					}
 				}
-				child_index = *(long *)(child + 0xc);
+				child_index = child->next_object_index;
 			}
 			if (count >= limit)
 				function_1a8220(actor_index, 12, 1, 3, 1, NONE, 0);

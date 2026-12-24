@@ -3,6 +3,8 @@
    0x1a8000..0x1affff) */
 
 #include "unknown_11c920.h"
+#include "squads.h"
+#include "props.h"
 #include "ai_actor.h"
 #include "unknown_2551c0.h"
 #include "object_markers.h"
@@ -447,19 +449,18 @@ s_node_view *function_26be30(s_iterator *iterator);
 void function_1e23c0(long actor_index)
 {
  s_actor_view *actor = actor_get(actor_index);
- location_make_empty((s_location *)((byte *)actor + 0x250));
- *(bool *)((byte *)actor + 0x278) = false;
- *(long *)((byte *)actor + 0x28c) = NONE;
+ location_make_empty(&((s_actor_datum *)actor)->location);
+ actor->unknown278[0] = 0;
+ actor->unknown27c.unknown10 = NONE;
  actor_reset_state(actor_index);
  if (actor->unknown4ac == 2)
-  *(long *)((byte *)actor + 0x4c8) = NONE;
+  actor->unknown4c8 = NONE;
  *(long *)((byte *)actor + 0x4fc) = NONE;
- if (actor->unknown007 && *(long *)actor->unknown01c != NONE)
-  swarm_creatures_clear_index20(*(long *)actor->unknown01c);
+ if (actor->unknown007 && ((s_actor_datum *)actor)->perception_index != NONE)
+  swarm_creatures_clear_index20(((s_actor_datum *)actor)->perception_index);
  for (short i = 0; i <= actor->current; ++i)
  {
-  s_slot *slot = &actor->slots[i];
-  t_slot_proc callback = g_46eeb8[slot->type]->proc30;
+  t_slot_proc callback = g_46eeb8[actor->slots[i].type]->proc30;
   if (callback)
    callback(actor_index, i < 4 ? &actor->slots[i] : NULL);
  }
@@ -470,22 +471,22 @@ void function_1e23c0(long actor_index)
  {
   /* retail calls 0x25d690 here rather than inlining it */
 #pragma inline_depth(0)
-  byte *prop_block = (byte *)function_25d690((s_prop_datum *)prop);
+  s_type_5cfb45 *prop_block = function_25d690((s_prop_datum *)prop);
 #pragma inline_depth()
-  byte *view = (byte *)prop_node_view(prop);
-  location_make_empty((s_location *)(prop_block + 0x28));
-  *(long *)(prop_block + 0x44) = NONE;
-  if (view && *(short *)(view + 0x70) == 1)
+  s_type_f95cd3 *view = (s_type_f95cd3 *)prop_node_view(prop);
+  location_make_empty(&prop_block->location);
+  prop_block->unknown44 = NONE;
+  if (view && view->unknown70 == 1)
   {
-   view[0x68] = false;
-   view[0x69] = false;
-   view[0x4c] = false;
-   *(short *)(view + 0x70) = 0;
-   view[0x6c] = true;
-   view[0x6d] = true;
-   view[0x88] = false;
-   *(short *)(view + 0x90) = 0;
-   *(short *)(view + 0x8a) = 0;
+   view->unknown68 = false;
+   view->unknown69 = false;
+   view->unknown4c = false;
+   view->unknown70 = 0;
+   view->unknown6c = true;
+   view->unknown6d = true;
+   view->unknown88 = false;
+   view->unknown90 = 0;
+   view->unknown8a = 0;
   }
  }
 }

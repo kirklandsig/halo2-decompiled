@@ -164,7 +164,7 @@ void sound_cache_initialize(void)
 
 /* 0x2186b0, the cache's dispose, is in src/sound_cache_dispose.cpp (/Ob1) */
 
-PRIVATE __forceinline bool function_2186f1(s_data_datum_iterator *arg_0, s_record_pool *volatile *arg_1)
+PRIVATE inline bool function_2186f1(s_data_datum_iterator *arg_0, s_record_pool *volatile *arg_1)
 {
 	long local_1 = *(long volatile *)&arg_0->index + 1;
 	byte *local_2 = NULL;
@@ -184,7 +184,7 @@ PRIVATE __forceinline bool function_2186f1(s_data_datum_iterator *arg_0, s_recor
 	return local_2 != NULL;
 }
 
-PRIVATE __forceinline bool function_2186f3(dword arg_0, dword arg_1, dword arg_2)
+static inline bool function_2186f3(dword arg_0, dword arg_1, dword arg_2)
 {
 	return arg_0 - arg_1 >= arg_2;
 }
@@ -193,39 +193,32 @@ PRIVATE __forceinline bool function_2186f3(dword arg_0, dword arg_1, dword arg_2
 void function_2186f0(void)
 {
 	dword volatile start_time = GetTickCount();
-	s_data_datum_iterator local_0;
-	s_record_pool *local_1 = g_502104;
-	s_record_pool *volatile local_2;
-
-	local_0.data = local_1;
-	local_0.index = NONE;
-	local_0.datum_index = NONE;
-	local_2 = local_1;
-	while (function_2186f1(&local_0, &local_2))
+	s_record_pool *cache = g_502104;
+	s_data_datum_iterator iterator;
+	iterator.data = cache;
+	iterator.index = NONE;
+	iterator.datum_index = NONE;
+	s_record_pool *volatile pool = iterator.data;
+	while (function_2186f1(&iterator, &pool))
 	{
-		for (;;)
+		while (sound_cache_entry_busy(iterator.datum_index))
 		{
-			s_sound_cache_entry *entry = &((s_sound_cache_entry *)local_1->data)[local_0.datum_index & 0xffff];
-			if (!entry->lock_count && !entry->reference_count && entry->loaded)
-				break;
 			async_globals.tasks_added = function_120bf0();
-			dword local_2 = GetTickCount();
-			local_1 = g_502104;
-			if (function_2186f3(local_2, start_time, 5000))
-			{
+			dword now = GetTickCount();
+			cache = g_502104;
+			if (function_2186f3(now, start_time, 5000))
 				break;
-			}
 		}
 
-		local_0.datum = (byte *)((s_sound_cache_entry *)local_0.datum)->chunk;
-		long cache_index = ((s_sound_chunk *)local_0.datum)->cache_index;
+		iterator.datum = (byte *)((s_sound_cache_entry *)iterator.datum)->chunk;
+		long cache_index = ((s_sound_chunk *)iterator.datum)->cache_index;
 		if (cache_index != NONE)
 		{
 			sound_cache_pages()->block_delete(cache_index);
-			local_1 = g_502104;
+			cache = g_502104;
 		}
 	}
-	local_1->valid = false;
+	cache->valid = false;
 }
 
 // @retail 0x218810

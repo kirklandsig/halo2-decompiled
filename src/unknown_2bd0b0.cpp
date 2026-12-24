@@ -356,20 +356,20 @@ void c_game_engine_45c878::v40()
             function_a7810(0x40);
         }
         function_2beee0();
-        if (*(short *)((byte *)g_4e6948 + 0x230))
+        if (g_4e6948->s230)
         {
             s_state_2bd0 *state = (s_state_2bd0 *)g_51ecc8;
             if (--state->time_to_move <= 0)
             {
                 /* Keep the timer store before the following state read. */
-                *(volatile long *)&state->time_to_move = *(short *)((byte *)g_4e6948 + 0x230) * g_510c54->field_2_3;
+                *(volatile long *)&state->time_to_move = g_4e6948->s230 * g_510c54->field_2_3;
                 long next = function_2bd0b0(*(volatile long *)&state->hill_index);
                 if (next == NONE)
                     goto changed;
                 for (;;)
                 {
                     ((s_polygon_2be *)state)->hill_set(next);
-                    long count = *(long *)((byte *)state + 0x60);
+                    long count = ((s_polygon_2be *)state)->count;
                     if (count >= 4 && !(count & 1))
                         break;
                     next = function_2bd0b0(state->hill_index);

@@ -20,25 +20,26 @@ struct s_1cfb90
 };
 
 // @retail 0x1cfb90
-void function_1cfb90(s_havok_component *arg_0, transform4x3f const *arg_1, void const *arg_2)
+void function_1cfb90(s_havok_component *component, transform4x3f const *transform, void const *limits)
 {
- if (arg_0->unknown9c)
- {
-  real const *local_0 = (real const *)arg_2;
-  s_1cfb90 local_1;
-  real *local_2 = (real *)&local_1.field_20.m_quad;
-  local_2[0] = (*(real const volatile *)&local_0[0] + local_0[1]) * 0.5f;
-  local_2[1] = (*(real const volatile *)&local_0[2] + local_0[3]) * 0.5f;
-  local_2[2] = (*(real const volatile *)&local_0[5] + local_0[4]) * 0.5f;
-  local_2[3] = 0.0f;
-  local_1.field_0.set((local_0[1] - local_0[0]) * 0.5f, (local_0[3] - local_0[2]) * 0.5f,
-   (local_0[5] - local_0[4]) * 0.5f);
-  local_1.field_30.m_rotation.m_col0.set(arg_1->forward.i, arg_1->forward.j, arg_1->forward.k);
-  local_1.field_30.m_rotation.m_col1.set(arg_1->left.i, arg_1->left.j, arg_1->left.k);
-  local_1.field_30.m_rotation.m_col2.set(arg_1->up.i, arg_1->up.j, arg_1->up.k);
-  local_1.field_10.set(arg_1->position.x, arg_1->position.y, arg_1->position.z);
-  local_1.field_30.m_translation = local_1.field_10;
-  function_1ce210((__m128 const *)&local_1.field_30, &local_1.field_0.m_quad, &local_1.field_20.m_quad, 0.0f, local_1.field_70);
-  ((c_30b080 *)arg_0->unknown9c)->function_30b080(local_1.field_70);
- }
+	if (component->unknown9c)
+	{
+		real_bounds const *bounds = (real_bounds const *)limits;
+		s_1cfb90 box;
+		box.field_20(0) = (*(real const volatile *)&bounds[0].lo + bounds[0].hi) * 0.5f;
+		box.field_20(1) = (bounds[1].lo + bounds[1].hi) * 0.5f;
+		box.field_20(2) = (*(real const volatile *)&bounds[2].hi + bounds[2].lo) * 0.5f;
+		box.field_20(3) = 0.0f;
+		box.field_0.set(
+			(bounds[0].hi - bounds[0].lo) * 0.5f,
+			(bounds[1].hi - bounds[1].lo) * 0.5f,
+			(bounds[2].hi - bounds[2].lo) * 0.5f);
+		box.field_30.m_rotation.m_col0.set(transform->forward.i, transform->forward.j, transform->forward.k);
+		box.field_30.m_rotation.m_col1.set(transform->left.i, transform->left.j, transform->left.k);
+		box.field_30.m_rotation.m_col2.set(transform->up.i, transform->up.j, transform->up.k);
+		box.field_10.set(transform->position.x, transform->position.y, transform->position.z);
+		box.field_30.m_translation = box.field_10;
+		function_1ce210((__m128 const *)&box.field_30, &box.field_0.m_quad, &box.field_20.m_quad, 0.0f, box.field_70);
+		((c_30b080 *)component->unknown9c)->function_30b080(box.field_70);
+	}
 }

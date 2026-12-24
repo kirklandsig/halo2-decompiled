@@ -38,7 +38,7 @@ bool c_session_state_matchmaking::update()
 		mode = 1;
 		goto local_done;
 	}
-	if (local_4 == 5 || local_4 == 6 || local_4 == 7 || local_4 == 8)
+	if (local_1->function_058d20())
 	{
 		if (mode == 3 && !flag10)
 			mode = 19;
@@ -66,10 +66,6 @@ bool c_session_state_matchmaking::update()
 		}
 		if (mode == 3)
 			function_72260(this);
-	}
-	else
-	{
-		volatile long local_7 = local_4;
 	}
 	if (flag97c)
 		function_90840((s_session_search *)&flag97c);
@@ -99,13 +95,8 @@ bool c_session_state_matchmaking::update()
 		function_06df60(local_0, 1, 0, 0);
 		local_3 = true;
 	}
-	local_4 = local_1->state;
-	if (local_4 == 5 || local_4 == 6 || local_4 == 7 || local_4 == 8)
+	if (local_1->function_058d20())
 		network_session_host_set_value49f8(local_1, mode);
-	else
-	{
-		volatile long local_8 = local_4;
-	}
 local_done:
 	return local_3;
 }
