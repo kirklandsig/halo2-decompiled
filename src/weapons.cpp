@@ -4,6 +4,7 @@
    unknown_101e80.cpp. */
 
 #include "unknown_11c920.h"
+#include "real_to_long.h"
 #include "globals.h"
 #include "object_markers.h"
 #include <math.h>
@@ -686,13 +687,7 @@ void function_102e10(long weapon_index, short trigger_index)
 
 	if (local_172694->charging_time > 0.0f)
 	{
-		real ticks_real = (real)g_510c54->field_2_3 * local_172694->charging_time;
-		long ticks;
-		__asm
-		{
-			fld ticks_real
-			fistp ticks
-		}
+		long ticks = real_to_long((real)g_510c54->field_2_3 * local_172694->charging_time);
 		weapon = weapon_get_102e10(weapon_index);
 		weapon->triggers[trigger_index].state = 4;
 		weapon->triggers[trigger_index].timer = (short)ticks;
@@ -1354,15 +1349,7 @@ void function_105a80(short state, long weapon_index, short magazine_index)
 	{
 	case 6:
 	{
-		real time = (real)g_510c54->field_2_3 * magazine_definition->value_18;
-		long rounded;
-
-		__asm
-		{
-			fld time
-			fistp rounded
-		}
-		ticks = (short)rounded;
+		ticks = (short)real_to_long((real)g_510c54->field_2_3 * magazine_definition->value_18);
 		break;
 	}
 	case 1:
@@ -1521,16 +1508,8 @@ void function_103bd0(long weapon_index, short trigger_index)
 void function_103c40(long weapon_index, short trigger_index)
 {
 	long unit_index = weapon_get_owner_unit_index(weapon_index);
-	real time = (real)g_510c54->field_2_3 * 0.5f;
-	long ticks;
-	s_weapon *weapon;
-
-	__asm
-	{
-		fld time
-		fistp ticks
-	}
-	weapon = WEAPON_GET(weapon_index);
+	long ticks = real_to_long((real)g_510c54->field_2_3 * 0.5f);
+	s_weapon *weapon = WEAPON_GET(weapon_index);
 	weapon->triggers[trigger_index].state = 5;
 	weapon->triggers[trigger_index].timer = (short)ticks;
 	if (unit_index != NONE)
@@ -1544,16 +1523,10 @@ void function_103ce0(long weapon_index, short trigger_index)
 	s_weapon_trigger_definition *local_172694 = &WEAPON_DEFINITION(weapon)->triggers[trigger_index];
 	s_weapon_trigger *trigger = &weapon->triggers[trigger_index];
 	long unit_index = weapon_get_owner_unit_index(weapon_index);
-	real time;
 	long ticks;
 
 	trigger->effect_index = function_1039a0(weapon_index, local_172694->effect_tag_index, NONE, 0.0f, 0.0f);
-	time = (real)g_510c54->field_2_3 * local_172694->value_1c;
-	__asm
-	{
-		fld time
-		fistp ticks
-	}
+	ticks = real_to_long((real)g_510c54->field_2_3 * local_172694->value_1c);
 	weapon = WEAPON_GET(weapon_index);
 	weapon->triggers[trigger_index].state = 1;
 	weapon->triggers[trigger_index].timer = (short)ticks;
@@ -1811,7 +1784,6 @@ static inline s_weapon_barrel *weapon_barrel_get(long weapon_index, short barrel
 // @retail 0x101490
 bool function_101490(long weapon_index, long magazine_index)
 {
-	long const volatile *weapon_reference = &weapon_index;
 	s_weapon_definition *definition = WEAPON_DEFINITION(WEAPON_GET(weapon_index));
 	bool result = false;
 
@@ -1838,7 +1810,7 @@ bool function_101490(long weapon_index, long magazine_index)
 					barrel->flag6 = false;
 			}
 			if (definition->reload_style != 1)
-				function_103dd0(*weapon_reference, (short)i);
+				function_103dd0(weapon_index, (short)i);
 		}
 	}
 	return result;
@@ -2247,13 +2219,7 @@ void function_102cc0(long weapon_index, short magazine_index)
 void function_102d60(long weapon_index, short trigger_index)
 {
 	s_weapon_definition *definition = WEAPON_DEFINITION(WEAPON_GET(weapon_index));
-	real duration = g_510c54->field_2_3 * definition->triggers[trigger_index].value_20;
-	long ticks;
-	__asm
-	{
-		fld duration
-		fistp ticks
-	}
+	long ticks = real_to_long(g_510c54->field_2_3 * definition->triggers[trigger_index].value_20);
 	s_weapon *weapon = WEAPON_GET(weapon_index);
 	weapon->triggers[trigger_index].state = 2;
 	weapon->triggers[trigger_index].timer = (short)ticks;
@@ -2290,13 +2256,7 @@ void function_101a10(long weapon_index, real fraction)
 	else if (definition->magazine_count > 0)
 	{
 		s_weapon_magazine_definition *magazine_definition = &definition->magazines[0];
-		real count = magazine_definition->rounds_loaded_maximum * fraction;
-		long loaded;
-		__asm
-		{
-			fld count
-			fistp loaded
-		}
+		long loaded = real_to_long(magazine_definition->rounds_loaded_maximum * fraction);
 		short unloaded = weapon->magazines[0].rounds_unloaded - (short)loaded + weapon->magazines[0].rounds_loaded;
 		weapon->magazines[0].rounds_unloaded = unloaded < 0 ? 0 : (unloaded > magazine_definition->rounds_total_maximum ? magazine_definition->rounds_total_maximum : unloaded);
 		weapon->magazines[0].rounds_loaded = (short)loaded;
@@ -2743,8 +2703,6 @@ bool __stdcall function_fdad0(long weapon_index, void *placement, bool *flag)
 // @retail 0xfdc70
 bool __stdcall function_fdc70(long weapon_index, short magazine_index)
 {
-    (void)&weapon_index;
-    (void)&magazine_index;
     long unit_index = NONE;
     s_record_pool *objects = g_4e0300;
     byte *volatile *headers = &objects->data;

@@ -609,13 +609,8 @@ void __stdcall function_25e800(
 			if (!(sector & 0x8000))
 			{
 				short area = NONE;
-				union
-				{
-					s_reference field_0;
-					long field_1;
-				} local_1;
-				local_1.field_1 = *(long const volatile *)&position->reference;
-				s_262b40_result *result = function_262b40(local_1.field_0);
+				s_reference reference = position->reference;
+				s_262b40_result *result = function_262b40(reference);
 				if (result)
 				{
 					area = result->unknown10;
@@ -1366,14 +1361,7 @@ bool __stdcall function_25fc30(
 
 				if (start != NONE)
 				{
-					real scaled = globals->field_2_3 * local_1;
-					long rounded;
-
-					__asm
-					{
-						fld scaled
-						fistp rounded
-					}
+					long rounded = real_to_long(globals->field_2_3 * local_1);
 
 					if (start + rounded < time)
 						goto use_full;

@@ -9,7 +9,7 @@ bool __stdcall function_64d70(s_session_browser_summary *arg_0);
 void __stdcall session_description_encode(s_bitstream *arg_0, void *arg_1);
 
 // @retail 0x738f0
-long c_helper_update::v5(volatile long arg_0, void *volatile arg_1)
+long c_helper_update::v5(long arg_0, void *arg_1)
 {
 	long local_0 = 0;
 	s_bitstream local_1;

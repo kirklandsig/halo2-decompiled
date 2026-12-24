@@ -3493,7 +3493,7 @@ c_campaign_level_handles_list::c_campaign_level_handles_list(word user_flags, bo
 	handler(this, (list_item_method)&c_campaign_level_handles_list::handle_item)
 {
 	this->alternate = alternate;
-	*(volatile bool *)&unlocked = false;
+	unlocked = false;
 	s_data_datum_iterator iterator;
 
 	s_record_pool *levels = function_19c670();
@@ -3608,8 +3608,7 @@ void c_campaign_level_handles_list::handle_item(s_controller_reference **control
 			g_54e7c4 = level->map_id;
 			if (function_592f0())
 			{
-				long map_id = *(volatile long *)&level->map_id;
-				function_19a6f2(1, map_id);
+				function_19a6f2(1, level->map_id);
 			}
 			function_19040d(level->map_id);
 			function_163890(name, 0);

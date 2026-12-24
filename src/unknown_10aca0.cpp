@@ -10,6 +10,7 @@
    function is made robust to link order. */
 
 #include "unknown_11c920.h"
+#include "real_to_long.h"
 #include "globals.h"
 #include "unknown_10a980.h"
 #include "object_script_values.h"
@@ -71,13 +72,7 @@ void object_fade_start(long object_index, real target, real seconds)
 		}
 		else
 		{
-			real ticks_real = (real)g_510c54->field_2_3 * seconds;
-			long ticks;
-			__asm
-			{
-				fld ticks_real
-				fistp ticks
-			}
+			long ticks = real_to_long((real)g_510c54->field_2_3 * seconds);
 			if (ticks > 0x7f)
 				ticks = 0x7f;
 			object->fade_ticks = (char)ticks;

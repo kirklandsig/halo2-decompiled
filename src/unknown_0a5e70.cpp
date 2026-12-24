@@ -213,7 +213,7 @@ long function_a5e70(long object_index, long flags, long state_pointer, c_object_
 	{
 		s_object_a5e70 *current = OBJECT(object_index);
 		signed char *entry = (signed char *)current + *(short volatile *)&current->offset11a;
-		long count = *(short volatile *)&current->count118 / 10;
+		long count = current->count118 / 10;
 		if (state->count == count && count > 0)
 		{
 			byte *bytes = state->bytes;

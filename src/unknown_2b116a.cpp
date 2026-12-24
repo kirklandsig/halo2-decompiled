@@ -5,6 +5,7 @@
 #include "material_records_storage.h"
 #include "visibility_storage.h"
 #include "unknown_11c920.h"
+#include "real_to_long.h"
 #include <xtl.h>
 #include "globals.h"
 #include "screen_widgets.h"
@@ -282,17 +283,6 @@ void c_class_2b01eb::v4(long frame)
 void function_235f31(s_sprite_element *element, s_float_rect const *from, point2f const *split, dword color, short mode);
 s_type_7ba8e9 *function_2b0b19(s_widget_view_2b0a *widget);
 
-PRIVATE __forceinline long bitmap_channel_round_2b(real value)
-{
-    long result;
-    __asm
-    {
-        fld value
-        fistp result
-    }
-    return result;
-}
-
 // @retail 0x2b0565
 void __stdcall function_2b0565(c_class_2b01eb *widget, long frame)
 {
@@ -303,10 +293,10 @@ void __stdcall function_2b0565(c_class_2b01eb *widget, long frame)
     if (*(long *)((byte *)widget->definition + 0x1c) != NONE)
     {
         long mode = 0;
-        dword color = bitmap_channel_round_2b(alpha * 255.0f);
-        color = (color << 8) | bitmap_channel_round_2b(widget->color.red * 255.0f);
-        color = (color << 8) | bitmap_channel_round_2b(widget->color.green * 255.0f);
-        color = (color << 8) | bitmap_channel_round_2b(widget->color.blue * 255.0f);
+        dword color = real_to_long(alpha * 255.0f);
+        color = (color << 8) | real_to_long(widget->color.red * 255.0f);
+        color = (color << 8) | real_to_long(widget->color.green * 255.0f);
+        color = (color << 8) | real_to_long(widget->color.blue * 255.0f);
         s_type_7ba8e9 *bitmap = function_2b0b19((s_widget_view_2b0a *)widget);
         s_float_rect source;
         source.x0 = source.y0 = 0.0f;
@@ -6155,12 +6145,7 @@ void c_class_2b01eb::v3()
   {
    real progress = value84 < 0.0f ? 0.0f : value84 > 1.0f ? 1.0f : value84;
    real width = (real)(*(short *)((byte *)block + 0x28) - block->x) * progress;
-   long rounded_width;
-   __asm {
-    fld width
-    fistp rounded_width
-   }
-   bounds.right = bounds.left + (short)rounded_width;
+   bounds.right = bounds.left + (short)real_to_long(width);
   }
   else if (block->tag_index != NONE)
   {

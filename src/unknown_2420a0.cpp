@@ -2,6 +2,7 @@
 #include <new.h>
 #include <string.h>
 #include "unknown_11c920.h"
+#include "real_to_long.h"
 #include "globals.h"
 #include "unknown_11cc90.h"
 #include "bit_vector.h"
@@ -124,19 +125,6 @@ static inline void ctf_globals_changed(dword mask)
 {
 	if (g_55e4d0[g_4e9ae8->engine_index] && g_4e9ae8->value24 != NONE)
 		function_b58c0(g_4e9ae8->value24, mask);
-}
-
-/* rounds as the x87 does */
-static __forceinline long ctf_real_to_long(real value)
-{
-	long result;
-
-	__asm
-	{
-		fld value
-		fistp result
-	}
-	return result;
 }
 
 struct s_team_entry
@@ -526,7 +514,6 @@ PRIVATE __forceinline s_color_bits *function_243ed1()
     return local_0;
 }
 
-#pragma inline_depth(1)
 // @retail 0x243ed0
 bool function_243ed0(s_marker_list *list, point3f const *position)
 {
@@ -550,7 +537,6 @@ bool function_243ed0(s_marker_list *list, point3f const *position)
 	list->items[0].index = NONE;
 	return true;
 }
-#pragma inline_depth(255)
 
 // @retail 0x2440a0
 bool function_2440a0(s_marker_list *list, long object_index, point3f const *point)
@@ -844,7 +830,6 @@ void c_game_engine_markers::v34()
 	}
 }
 
-#pragma inline_depth(1)
 // @retail 0x240300
 void c_game_engine_markers::v28(long player_index)
 {
@@ -862,7 +847,6 @@ void c_game_engine_markers::v28(long player_index)
 			function_243250(player_index);
 	}
 }
-#pragma inline_depth(255)
 
 
 // @retail 0x240e30
@@ -1082,7 +1066,7 @@ long c_game_engine_markers::v47(long ticks, bool a, bool b)
 			if (b && (ctf_options()->flags22c.flags & 2))
 			{
 				if (g->b1fc)
-					g->l200 = ctf_real_to_long((real)g_510c54->field_2_3 * 5.0f);
+					g->l200 = real_to_long((real)g_510c54->field_2_3 * 5.0f);
 				else
 					g->l200--;
 			}
@@ -1517,12 +1501,7 @@ long function_242510(long object_index)
 
 							if (marker_index != NONE)
 							{
-								point3f point;
-								point3f const *local_0 = marker_position(marker_index);
-								*(long volatile *)&point.x = ((long const *)local_0)[0];
-								long local_1 = ((long const *)local_0)[2];
-								((long *)&point)[1] = ((long const *)local_0)[1];
-								((long *)&point)[2] = local_1;
+								point3f point = *marker_position(marker_index);
 
 								if (distance_sq3f(&position, &point) < 0.09f)
 								{
@@ -1793,7 +1772,7 @@ void function_2430a0(long player_index, bool flag)
 			event.cause_player_index = player_index;
 			event.cause_team = event_player_get(player_index)->team;
 			function_19eb90(&event);
-			g_51ec80->player_times[absolute_index] = function_146650() + ctf_real_to_long((real)g_510c54->field_2_3 * 4.0f);
+			g_51ec80->player_times[absolute_index] = function_146650() + real_to_long((real)g_510c54->field_2_3 * 4.0f);
 		}
 	}
 }
@@ -1828,7 +1807,6 @@ void function_2431a0()
 	}
 }
 
-#pragma inline_depth(1)
 // @retail 0x243250
 void function_243250(long player_index)
 {
@@ -1842,7 +1820,6 @@ void function_243250(long player_index)
 		game_engine_event_send_inline(&event);
 	}
 }
-#pragma inline_depth(255)
 
 
 // @retail 0x2432e0

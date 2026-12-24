@@ -150,8 +150,6 @@ short __stdcall function_255570(long actor_index, s_slot *slot, bool active)
 {
 	s_slot_0c_state *state = (s_slot_0c_state *)slot;
 	short result = g_470b50;
-	real ticks;
-	long rounded;
 
 	state->timer--;
 	if (state->timer <= 0)
@@ -159,14 +157,7 @@ short __stdcall function_255570(long actor_index, s_slot *slot, bool active)
 		return g_470b4c;
 	}
 
-	ticks = g_510c54->field_2_3 * 0.5f;
-	__asm
-	{
-		fld ticks
-		fistp rounded
-	}
-
-	if (state->timer > rounded)
+	if (state->timer > real_to_long(g_510c54->field_2_3 * 0.5f))
 	{
 		s_actor_view *actor = actor_get(actor_index);
 
@@ -184,15 +175,7 @@ short __stdcall function_255570(long actor_index, s_slot *slot, bool active)
 				child_index = child->next_object_index;
 			}
 
-			long timer;
-
-			ticks = g_510c54->field_2_3 * 0.5f;
-			__asm
-			{
-				fld ticks
-				fistp timer
-			}
-			state->timer = (short)timer;
+			state->timer = (short)real_to_long(g_510c54->field_2_3 * 0.5f);
 		}
 	}
 

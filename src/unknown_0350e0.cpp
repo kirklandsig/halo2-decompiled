@@ -204,9 +204,6 @@ PRIVATE __forceinline real curve_endpoint(s_355e0_function const *curve, real in
 bool function_355e0(long tag, long index, real *first, real *second)
 {
 	long count = 0;
-	(void)&index;
-	(void)&first;
-	(void)&second;
 	byte *definition = *(byte **)(g_4e3b44[tag & 0xffff].bytes + 0x24);
 	*first = 0.0f;
 	*second = 0.0f;
@@ -332,7 +329,6 @@ inline void function_398d0(real seconds)
 // @retail 0x4ca40
 void function_4ca40(s_4ca40_colors const *settings, long step, color3f *light, color3f *color)
 {
-	(void)&step;
 	real blend = step * (1.0f / 7.0f);
 	real amount = settings->color_amount < 0.0f ? 0.0f : settings->color_amount > 1.0f ? 1.0f : settings->color_amount;
 	real light_amount = settings->light_amount < 0.0f ? 0.0f : settings->light_amount > 1.0f ? 1.0f : settings->light_amount;
@@ -381,10 +377,6 @@ PRIVATE inline byte placement_byte(real value)
 void function_2e230(long tag, point3f const *position, vector3f const *direction,
 	color3f const *color, real alpha, real amount, real scale, s_2e3f0_record *record)
 {
-	(void)&color;
-	(void)&alpha;
-	(void)&amount;
-	(void)&scale;
 	byte *definition = g_4e3b44[tag & 0xffff].bytes;
 	record->tag = tag;
 	record->position = *position;
@@ -407,10 +399,6 @@ void function_2e230(long tag, point3f const *position, vector3f const *direction
 void function_2e3f0(s_2e3f0_record const *record, long *tag, point3f *position,
 	vector3f *direction, color3f *color, real *alpha, real *amount, real *scale)
 {
-	(void)&direction;
-	(void)&alpha;
-	(void)&amount;
-	(void)&scale;
 	byte *definition = g_4e3b44[record->tag & 0xffff].bytes;
 	if (tag)
 		*tag = record->tag;
@@ -1020,7 +1008,6 @@ PRIVATE __forceinline real color_delta(real value, real lower, real upper)
 // @retail 0x3e4e0
 void function_3e4e0(dword *current, dword const *target, real step)
 {
-	(void)&target;
 	color3f a, b;
 	unpack_color3f(*current, &a);
 	unpack_color3f(*target, &b);
@@ -1046,8 +1033,6 @@ struct s_4b160_entry
 // @retail 0x4b160
 void function_4b160(long first, s_4b160_entry *entries, long mode, long last)
 {
-	(void)&entries;
-	(void)&mode;
 	long const volatile *last_reference = &last;
     long bound = *last_reference;
 	volatile long begin;
@@ -3866,7 +3851,6 @@ PRIVATE inline signed char cached_level_4c450(long object_index)
 // @retail 0x4c450
 long function_4c450(long object_index, real distance, real const *definition, real *fraction)
 {
-    (void)&object_index;
     real defaults[6] = { 10.0f, 8.0f, 6.0f, 4.0f, 2.0f, 0.0f };
     real thresholds[6];
     real upper;
@@ -4552,7 +4536,7 @@ bool __stdcall function_29370(long context);
 bool __stdcall function_298f0(long mode, real const *bounds, real const *t, real *out, long unused);
 void __stdcall function_2a8d0(long tag, long bitmap, real const *source, real const *destination, long mask, color3f const *color, real strength, bool blend, bool inverse, bool alternate_target, bool screen_target, bool simple, bool preserve_alpha);
 void __stdcall function_29b00(long tag, long first_bitmap, real first_alpha, real first_angle, real first_scale, long second_bitmap, real second_alpha, real second_angle, real second_scale, bool screen_target);
-void __stdcall function_2a2f0(volatile long tag, volatile real alpha);
+void __stdcall function_2a2f0(long tag, real alpha);
 PRIVATE __forceinline real filter_transition_time_289e0()
 {
     real result;
