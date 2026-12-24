@@ -285,6 +285,37 @@ typedef struct port_vk_limits_start
 	uint32_t maxGeometryOutputVertices;
 	uint32_t maxGeometryTotalOutputComponents;
 	uint32_t maxFragmentInputComponents;
+	uint32_t maxFragmentOutputAttachments;
+	uint32_t maxFragmentDualSrcAttachments;
+	uint32_t maxFragmentCombinedOutputResources;
+	uint32_t maxComputeSharedMemorySize;
+	uint32_t maxComputeWorkGroupCount[3];
+	uint32_t maxComputeWorkGroupInvocations;
+	uint32_t maxComputeWorkGroupSize[3];
+	uint32_t subPixelPrecisionBits;
+	uint32_t subTexelPrecisionBits;
+	uint32_t mipmapPrecisionBits;
+	uint32_t maxDrawIndexedIndexValue;
+	uint32_t maxDrawIndirectCount;
+	float maxSamplerLodBias;
+	float maxSamplerAnisotropy;
+	uint32_t maxViewports;
+	uint32_t maxViewportDimensions[2];
+	float viewportBoundsRange[2];
+	uint32_t viewportSubPixelBits;
+	size_t minMemoryMapAlignment;
+	VkDeviceSize minTexelBufferOffsetAlignment;
+	VkDeviceSize minUniformBufferOffsetAlignment;
+	VkDeviceSize minStorageBufferOffsetAlignment;
+	int32_t minTexelOffset;
+	uint32_t maxTexelOffset;
+	int32_t minTexelGatherOffset;
+	uint32_t maxTexelGatherOffset;
+	float minInterpolationOffset;
+	float maxInterpolationOffset;
+	uint32_t subPixelInterpolationOffsetBits;
+	uint32_t maxFramebufferWidth;
+	uint32_t maxFramebufferHeight;
 } port_vk_limits_start;
 
 /* the start of the physical device's properties: the backend reads the

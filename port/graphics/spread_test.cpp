@@ -244,8 +244,10 @@ static DWORD checksum(D3DSurface *surface)
 	return sum;
 }
 
-int main()
+int main(int argc, char **argv)
 {
+	/* (a number: so many frames, for a run whose shaders take the driver long) */
+	int const frames = argc > 1 && argv[1][0] >= '1' && argv[1][0] <= '0' + FRAMES ? argv[1][0] - '0' : FRAMES;
 	D3DPRESENT_PARAMETERS parameters = present_parameters();
 	D3DVIEWPORT8 viewport = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f };
 	void *device = NULL;
@@ -271,7 +273,7 @@ int main()
 	D3DDevice_SetViewport(&viewport);
 	D3DDevice_Swap(0);
 	D3DResource_Release(back);
-	for (int frame = 0; frame < FRAMES; frame++)
+	for (int frame = 0; frame < frames; frame++)
 	{
 		DWORD sum;
 		D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);

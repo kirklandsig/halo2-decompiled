@@ -232,6 +232,7 @@ static uint32_t port_vk_queue_family;
 static int port_vk_queue_computes;
 static VkPhysicalDeviceMemoryProperties port_vk_memory;
 static int port_vk_processor;             /* the host device is the processor itself (llvmpipe) */
+static int port_vk_divides;               /* and its driver's quotients are the processor's (port_shader_divider) */
 static VkCommandPool port_vk_pool;
 static VkCommandBuffer port_vk_commands;  /* the buffer being recorded: one of the two below */
 static int port_vk_recording;            /* commands recorded and not yet given to the host device */
@@ -702,6 +703,8 @@ static int port_vulkan_pick(void)
 				"than the pixel stage's corner has (92)");
 		/* round 360: the subgroup reads on llvmpipe at Vulkan 1.1 */
 		properties.deviceName[sizeof(properties.deviceName) - 1] = 0;
+		/* (llvmpipe divides by the processor's own instruction) */
+		port_vk_divides = port_vk_processor && strstr(properties.deviceName, "llvmpipe") != NULL;
 		port_vk_first_lane = port_vk_instance_11 && properties.apiVersion >= VK_API_VERSION_1_1 &&
 			strstr(properties.deviceName, "llvmpipe") != NULL;
 		/* round 361: and only where the device's subgroups have the reads
@@ -1100,6 +1103,7 @@ static int port_vulkan_start_one(void)
 			}
 		}
 		port_shader_depth_float(port_vk_depth_float);
+		port_shader_divider(port_vk_divides);
 	}
 	if (port_vk_depth_format)
 	{

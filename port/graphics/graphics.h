@@ -1280,6 +1280,25 @@ DWORD port_vulkan_depth_word(float fraction);
 /* graphics_shader.c is told the kind of the host device's depth buffer,
    before the first shader is made for it: 1 a floating-point one */
 void port_shader_depth_float(int on);
+/* and whether the device's own division gives the nearest float to every
+   quotient, as the processor's does: 1 for the driver that draws on the
+   processor alone. Else the shaders put the quotients right that decide
+   something (port_quotient) */
+void port_shader_divider(int exact);
+/* one over a constant in two parts, as a list of two floats: a whole number
+   times the first is exact, so that product plus the number times the
+   second is the nearest float to the number over the constant, with no
+   division: for every whole number up to the constant (127: 128 too; 127.5:
+   one and a half to 127.5; 32767: 32768 too), and below nothing
+   (graphics_shader.c's port_over_ids; host/fraction_test.c holds each) */
+#define PORT_OVER_255 0x1.0p-8f, 0x1.010102p-16f
+#define PORT_OVER_63 0x1.04p-6f, 0x1.041042p-18f
+#define PORT_OVER_31 0x1.08p-5f, 0x1.08421p-15f
+#define PORT_OVER_15 0x1.1p-4f, 0x1.111112p-12f
+#define PORT_OVER_127 0x1.0p-7f, 0x1.020408p-14f
+#define PORT_OVER_127_5 0x1.0p-7f, 0x1.010102p-15f
+#define PORT_OVER_65535 0x1.0p-16f, 0x1.0001p-32f
+#define PORT_OVER_32767 0x1.0p-15f, 0x1.0002p-30f
 
 /* the target a surface header describes; 0 when the device cannot work on
    it (another format, or memory that is not the device's) */
