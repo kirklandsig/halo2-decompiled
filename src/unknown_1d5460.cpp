@@ -6,12 +6,11 @@
 #include "globals.h"
 #include "data_array.h"
 #include "unknown_1cec30.h"
+#include "unknown_2055f0.h"
 
 #define MAXIMUM_IMPACTS 0x20
-#define MAXIMUM_IMPACTS_PER_COMPONENT 15
 
 extern s_record_pool *g_51ebfc;
-extern s_record_pool *g_51ec00;
 extern long g_502138; /* impacts.cpp */
 
 /* an impact (g_51ebfc, 0xa0 bytes) */
@@ -22,14 +21,6 @@ struct s_havok_impact
 	char unknown03;
 	real unknown04;
 	byte unknown08[0xa0 - 0x8];
-};
-
-/* a component's impacts (g_51ec00, 0x40 bytes) */
-struct s_havok_impact_list
-{
-	short identifier;
-	short count;
-	long impact_indices[MAXIMUM_IMPACTS_PER_COMPONENT];
 };
 
 struct s_havok_impact_contact;
@@ -46,11 +37,6 @@ static inline s_havok_impact *havok_impact_get(long impact_index)
 	return &((s_havok_impact *)g_51ebfc->data)[impact_index & 0xffff];
 }
 
-static inline s_havok_impact_list *havok_impact_list_get(long list_index)
-{
-	return &((s_havok_impact_list *)g_51ec00->data)[list_index & 0xffff];
-}
-
 static inline long havok_component_impact_count(s_havok_component const *component)
 {
 	return component->unknown20 == NONE ? 0 : havok_impact_list_get(component->unknown20)->count;
@@ -62,7 +48,7 @@ long havok_component_impact_find(s_havok_component *component, s_havok_impact_co
 	long list_index = component->unknown20;
 	long i;
 
-	for (i = 0; i < (list_index == NONE ? 0 : havok_impact_list_get(list_index)->count); i++)
+	for (i = 0; i < havok_impact_list_count(list_index); i++)
 	{
 		long impact_index = havok_impact_list_get(list_index)->impact_indices[i];
 
