@@ -3267,7 +3267,7 @@ void light_begin_rendering(long resource_index, s_view_source *source, s_view_ca
     }
     else
     {
-        g_485a30 = g_485a34 = g_485a38 = g_485a3c = 1.0f;
+        g_485a3c = g_485a38 = g_485a34 = g_485a30 = 1.0f;
         g_485a40 = 0.0f;
     }
     /* retail passes the light's frame in eax (read above) and its shape in ecx
