@@ -2,7 +2,7 @@
 /* UNKNOWN_0A58D0.CPP: the simulation entity database: an entity's object */
 
 #include "unknown_11c920.h"
-#include "real_to_long.h"
+#include "x87_round.h"
 #include "globals.h"
 #include "unknown_0a58d0.h"
 #include "unknown_xa19f52.h"

@@ -4,7 +4,7 @@
    definitions of vtables 0x4514e8, 0x4517a8, 0x4519f8 and 0x451ae0 */
 
 #include "unknown_11c920.h"
-#include "real_to_long.h"
+#include "x87_round.h"
 #include "globals.h"
 #include "engine_peer.h"
 #include "unknown_0a58d0.h"

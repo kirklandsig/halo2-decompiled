@@ -3,7 +3,7 @@
    unknown_29f5b0.cpp and unknown_1c0290.cpp inline their own) */
 
 #include "unknown_11c920.h"
-#include "real_to_long.h"
+#include "x87_round.h"
 #include "globals.h"
 
 __declspec(noinline) long function_1469f0(real seconds);

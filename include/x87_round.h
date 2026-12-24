@@ -1,7 +1,7 @@
-/* REAL_TO_LONG.H: x87 round-to-nearest conversion shared across subsystems */
+/* X87_ROUND.H: x87 round-to-nearest conversion shared across subsystems */
 
-#ifndef REAL_TO_LONG_H
-#define REAL_TO_LONG_H
+#ifndef X87_ROUND_H
+#define X87_ROUND_H
 
 #include "unknown_11c920.h"
 

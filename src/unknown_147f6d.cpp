@@ -9,7 +9,7 @@
    windows are the screen channels of unknown_234c64.h. */
 
 #include "unknown_11c920.h"
-#include "real_to_long.h"
+#include "x87_round.h"
 #if GAME_BUILD
 #include "unknown_234c64.h"
 #endif

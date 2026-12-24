@@ -3,7 +3,7 @@
    and "tracking" data arrays (include/props.h) */
 
 #include "unknown_11c920.h"
-#include "real_to_long.h"
+#include "x87_round.h"
 #include "globals.h"
 #include "hud_messages.h"
 #include "props.h"

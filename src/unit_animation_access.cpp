@@ -6,7 +6,7 @@
    rest of the control's code is in unknown_10dc70.cpp and unknown_10f1e0.cpp. */
 
 #include "unknown_11c920.h"
-#include "real_to_long.h"
+#include "x87_round.h"
 #include <string.h>
 #include "globals.h"
 #include "unit_animation_access.h"

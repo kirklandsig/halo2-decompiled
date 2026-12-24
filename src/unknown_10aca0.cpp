@@ -10,7 +10,7 @@
    function is made robust to link order. */
 
 #include "unknown_11c920.h"
-#include "real_to_long.h"
+#include "x87_round.h"
 #include "globals.h"
 #include "unknown_10a980.h"
 #include "object_script_values.h"
