@@ -50,8 +50,8 @@ TESTS_OWN = ("HALO2_PORT_TEST_",)
 # all a player's settings file may have: the player's files, a window or the full screen, which card, sound device,
 # gamepad and network, the keys, the log. What changes the picture, the sound or the play is not among them
 PLAYERS = {"HALO2_PORT_" + name for name in (
-    "DRIVE_D XBE ROOT DRIVE_U DRIVE_Z WINDOW_FULLSCREEN GRAPHICS VULKAN_DEVICE SOUND_OUTPUT SOUND_ALSA_DEVICE WINDOW_FULLSCREEN_KEY "
-    "WINDOW_MAP WINDOW_MAP_FILE WINDOW_PLAYER GAMEPADS GAMEPAD_SWAP_XY GAMEPAD_MAP GAMEPAD_MAP_FILE LOG LOG_MB").split()} | {
+    "DRIVE_D XBE ROOT DRIVE_U DRIVE_Z WINDOW_FULLSCREEN GRAPHICS VULKAN_DEVICE SOUND_OUTPUT SOUND_ALSA_DEVICE WINDOW_MOUSE "
+    "WINDOW_FULLSCREEN_KEY WINDOW_MAP WINDOW_MAP_FILE WINDOW_PLAYER GAMEPADS GAMEPAD_SWAP_XY GAMEPAD_MAP GAMEPAD_MAP_FILE LOG LOG_MB").split()} | {
         "PORT_ONLINE_HEADSET", "PORT_ONLINE_HEADSET_MICROPHONE", "PORT_ONLINE_HEADSET_EARPIECE", "PORT_ONLINE_ADDRESS",
         "PORT_ONLINE_BROADCAST"}
 # the parts of port/README.md with a table of the settings, and whether those are the player's

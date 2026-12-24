@@ -10,8 +10,8 @@
 
    What belongs into the file: what a PC needs to be told and the console did
    not, so where the player's files are, a window or the full screen, which
-   card, sound device, gamepad and network, the keys and the log. The port shows and
-   plays the game as the console did, so what changes its picture, its sound or
+   card, sound device, gamepad and network, the mouse, the keys and the log. The port
+   shows and plays the game as the console did, so what changes its picture, its sound or
    its play is no setting of a player's. Where a test needs it, it is a variable
    of the environment, under GROUP_VARIABLES.
 
@@ -89,7 +89,9 @@ SETTING("PORT_ONLINE_ADDRESS", "off|address", "")
 ROW("the other PCs' addresses, such as `203.0.113.11`, with commas between them, where the router keeps back what is sent to everybody: only these are asked then; unset: everybody on the network")
 SETTING("PORT_ONLINE_BROADCAST", "addresses", "")
 
-GROUP("The keys and the gamepads", "window, runtime")
+GROUP("The mouse, the keys and the gamepads", "window, runtime")
+ROW("the mouse's speed, 0 to 100: a higher number turns faster. The look sensitivity in the game's own menu counts on top")
+SETTING("HALO2_PORT_WINDOW_MOUSE", "0.0..100.0", "1")
 ROW("the key for full screen, beside Alt+Enter (`none`: no key)")
 SETTING("HALO2_PORT_WINDOW_FULLSCREEN_KEY", "*", "f11")
 ROW("your own keys, as a line (`window/README.md` has its form) or as a file of such lines")
@@ -146,9 +148,7 @@ SETTING("HALO2_PORT_SOUND_CHANNELS", "auto|2|6", "auto")
 ROW("how much sound waits ahead, 40 to 10,000 milliseconds; more keeps it whole on a busy PC, and later")
 SETTING("HALO2_PORT_SOUND_QUEUE_MS", "40..10000", "200")
 
-GROUP_VARIABLES("The mouse and the walk key", "window")
-ROW("the mouse's speed, 0 to 100; the look sensitivity in the game's own menu counts on top")
-SETTING("HALO2_PORT_WINDOW_MOUSE", "0.0..100.0", "1")
+GROUP_VARIABLES("The pointer and the walk key", "window")
 ROW("`0`: the pointer is never held by the window")
 SETTING("HALO2_PORT_WINDOW_CAPTURE", "0|1", "1")
 ROW("the walk key's part of the stick's way, above 0 and up to 1")
