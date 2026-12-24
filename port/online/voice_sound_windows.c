@@ -256,7 +256,7 @@ struct port_voice_device *port_voice_device_open(int record, const char *what)
 	device->stream = wave_stream_open(record);
 	device->asked = device->due = port_net_milliseconds();
 	if (!device->stream)
-		wave_say(device, " has no sound device now, looking for one every two seconds");
+		wave_say(device, " has no sound device now, looking for one every two seconds: plug it in, or switch it on");
 	return device;
 }
 

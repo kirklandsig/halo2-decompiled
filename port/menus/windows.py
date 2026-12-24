@@ -98,7 +98,7 @@ def play_command(play, path, name, settings, env, cache=None, data=None, look=Fa
         env = play.loopback_env(settings["bases"]) + env
     if cache:
         env = ["HALO2_PORT_DRIVE_%s=%s" % (letter.upper(), wine_path(os.path.join(cache, letter)))
-               for letter in play.CACHE_DRIVES] + ["HALO2_PORT_KEEP_COPIES=1"] + env   # (the start empties n: without it)
+               for letter in play.CACHE_DRIVES] + ["HALO2_PORT_KEEP_COPIES=1"] + env   # (a start takes the menu's away without it)
     cmd += ["--env=%s" % e for e in env]
     if look:
         cmd.append("--png")

@@ -197,22 +197,50 @@ def play(args, programs, name, work):
     return whole if layout.meets else not found and "is in the list within 10 s" in texts["client"]
 
 
+def wine_leaves_out(where, inside):
+    """What a copy of a Wine prefix does without: what programs that run in
+    it now have in their folders for a moment, and everything that somebody
+    has installed there, which is none of a test's business."""
+    where, own = os.path.basename(where).lower(), None
+    if where == "temp":
+        return inside
+    if where == "drive_c":
+        own = ("windows", "users", "programdata", "program files", "program files (x86)")
+    elif where in ("program files", "program files (x86)"):
+        own = ("common files", "internet explorer", "windows media player", "windows nt")
+    return [name for name in inside if own and name.lower() not in own]
+
+
+def copy_wine_folder(folder):
+    """A copy of the user's Wine prefix in folder, unless it is there."""
+    if os.path.exists(os.path.join(folder, "copied")):
+        return
+    shutil.rmtree(folder, ignore_errors=True)
+    shutil.copytree(os.environ.get("WINEPREFIX") or os.path.expanduser("~/.wine"), folder, symlinks=True, ignore=wine_leaves_out)
+    open(os.path.join(folder, "copied"), "w").close()
+
+
 def wine_folders(args):
     """A copy of the Wine prefix for each Windows copy; False with why not."""
     wine, _, why_not = away.load("online_system_link_test", "system_link_test.py").wine_command()
     if not wine:
         print("home network test: Wine cannot be used: %s" % why_not)
         return False
-    source = os.environ.get("WINEPREFIX") or os.path.expanduser("~/.wine")
     for name in args.on_windows:
-        folder = os.path.join(args.wine_folder, name)
-        if not os.path.exists(os.path.join(folder, "copied")):
-            shutil.rmtree(folder, ignore_errors=True)
-            # without what programs that run in it now have in their folders for a moment
-            shutil.copytree(source, folder, symlinks=True,
-                            ignore=lambda where, inside: inside if os.path.basename(where).lower() == "temp" else [])
-            open(os.path.join(folder, "copied"), "w").close()
+        copy_wine_folder(os.path.join(args.wine_folder, name))
     return True
+
+
+def build_windows(args, work, source):
+    """A test's program for Windows; None when it is not built."""
+    def step(name, command, **more):
+        p = subprocess.run(command, cwd=ROOT, env=dict(os.environ, LC_ALL="C", LANG="C"), capture_output=True, text=True,
+                           errors="replace", **more)
+        if p.returncode:
+            print("%s: exit %d" % (name, p.returncode))
+        return p
+    return away.load("online_system_link_test", "system_link_test.py").build_windows_program(
+        args.tag, args.jobs, args.reuse, source, work, step)
 
 
 def build(args, work):
@@ -221,14 +249,7 @@ def build(args, work):
     if len(args.on_windows) < 2:
         programs["posix"] = away.build(args, os.path.join(work, "program"), "home network test", "system_link_test.cpp")
     if args.on_windows:
-        def step(name, command, **more):
-            p = subprocess.run(command, cwd=ROOT, env=dict(os.environ, LC_ALL="C", LANG="C"), capture_output=True, text=True,
-                               errors="replace", **more)
-            if p.returncode:
-                print("%s: exit %d" % (name, p.returncode))
-            return p
-        programs["windows"] = away.load("online_system_link_test", "system_link_test.py").build_windows_program(
-            args.tag, args.jobs, args.reuse, "system_link_test.cpp", os.path.join(work, "program-windows"), step)
+        programs["windows"] = build_windows(args, os.path.join(work, "program-windows"), "system_link_test.cpp")
     return None if None in programs.values() else programs
 
 

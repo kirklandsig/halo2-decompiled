@@ -679,28 +679,32 @@ int port_voice_sound_settings(void)
 		if (server_open(&port_voice_server_in, 1, "Voice microphone", server_record_thread))
 			port_voice_in_kind = port_voice_sound_server;
 		else
-			fputs("voice: the host has nothing to record from, the microphone is silent\n", stderr);
+			fputs("voice: the host has nothing to record from, the microphone is silent. See whether other programs can record here, "
+				"and start the game again\n", stderr);
 	}
 	else if (in)
 	{
 		if (file_microphone_open(in))
 			port_voice_in_kind = port_voice_sound_file;
 		else
-			fprintf(stderr, "voice: %s is not a 16-bit sound file of one channel at 8,000 samples a second, the microphone is silent\n", in);
+			fprintf(stderr, "voice: %s is not a 16-bit sound file of one channel at 8,000 samples a second, the microphone is silent. Name such a file "
+				"in PORT_ONLINE_HEADSET_MICROPHONE, or host for the PC's own\n", in);
 	}
 	if (out && host_name(out))
 	{
 		if (server_open(&port_voice_server_out, 0, "Voice", server_play_thread))
 			port_voice_out_kind = port_voice_sound_server;
 		else
-			fputs("voice: the host has nothing to play on, the earpiece is silent\n", stderr);
+			fputs("voice: the host has nothing to play on, the earpiece is silent. See whether other programs play sound here, and "
+				"start the game again\n", stderr);
 	}
 	else if (out)
 	{
 		if (file_earpiece_open(out))
 			port_voice_out_kind = port_voice_sound_file;
 		else
-			fprintf(stderr, "voice: %s cannot be written, the earpiece is silent\n", out);
+			fprintf(stderr, "voice: %s cannot be written, the earpiece is silent. Name another file in PORT_ONLINE_HEADSET_EARPIECE, "
+				"or host for the PC's own sound\n", out);
 	}
 	if (port_voice_out_kind == port_voice_sound_file && !ending)
 		ending = !atexit(port_voice_sound_end);

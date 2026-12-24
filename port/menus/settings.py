@@ -49,8 +49,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 PROBE_RE = re.compile(r"\{(?:probe ([a-z0-9-]+)|(variant (?:begins|kept|plays|places|puts) [a-z0-9-]+(?: [0-9a-f]+-[0-9a-f]+)*|"
                       r"game (?:ends|holds|near|places) [a-z0-9-]+|game (?:dies|kills|spares|hits|fires|runs|takes|round) \d+|page [1-6]|"
-                      r"session \d+(?: host| guest)?|program stops|campaign [a-z]+(?: [0-3])?))\}")
-TICKLESS = ("variant ", "page ", "game ends", "game places", "game near over", "session ")   # what is read with no level running, too
+                      r"session \d+(?: host| guest)?|film (?:comes|(?:ends|stays) [a-z0-9-]+)|program stops|campaign [a-z]+(?: [0-3])?))\}")
+TICKLESS = ("variant ", "page ", "game ends", "game places", "game near over", "session ", "film ")   # what is read with no level running, too
 KEPT_FILE = "settings.json"  # in a folder of kept saves: the profile as the last run left it
 PROBE_MOST = 240.0          # seconds a measurement may take before the step is made without it
 VIEWS_LEAST = 12            # new views a sweep of the look or the turn needs for a speed (15 to 90 on a machine that keeps up)
@@ -267,10 +267,12 @@ class Probe:
     of the runner until the measurement is over. ADD appends one line to the
     script the game follows, ADDRESS gives a global's place and SESSION the
     session's in the memory given; PUT writes bytes at an address, MEMBERS
-    says who is in the session (games.session), and SHARED is what the copies
-    of one game tell each other."""
+    says who is in the session (games.session), SHARED is what the copies of
+    one game tell each other, and FRONT gives the screen on top and its row
+    with the focus."""
 
-    def __init__(self, add, address, session, pad=0, put=None, page=None, members=None, shared=None):
+    def __init__(self, add, address, session, pad=0, put=None, page=None, members=None, shared=None, front=None):
+        self.front = front
         self.add, self.address, self.session, self.pad, self.put = add, address, session, pad, put
         self.members, self.shared = members, {} if shared is None else shared
         self.page, self.rules, self.kept = page, games.Rules(address), {}
