@@ -835,10 +835,10 @@ def lead_and_two_player_games_keep_their_order():
     assert m, "the host candidates' comparison is not where it was"
     order = [m.group(1).find(words) for words in (
         "if (first_bits > second_bits)", "result = true;", "else if (first_bits < second_bits)",
-        "else if (local_1 < local_2)", "else if (local_1 > local_2)", "session_member_score_order(")]
+        "else if (first_players < second_players)", "else if (first_players > second_players)", "session_member_score_order(")]
     assert -1 not in order and order == sorted(order), order
-    assert "long local_1 = first->player_count;" in m.group(1), "the second key is not the player count"
-    block = m.group(1)[m.group(1).find("else if (local_1 < local_2)"):m.group(1).find("else if (local_1 > local_2)")]
+    assert "long first_players = first->player_count;" in m.group(1), "the second key is not the player count"
+    block = m.group(1)[m.group(1).find("else if (first_players < second_players)"):m.group(1).find("else if (first_players > second_players)")]
     assert "result = true;" in block, "fewer players do not come first"
 
     for number, (host, second, third) in enumerate(threes):
@@ -3202,7 +3202,7 @@ def session_player_records_in_the_consoles_layout():
     with open(os.path.join(ROOT, "src", "network_session_leader_query.cpp")) as f:
         leader = f.read()
     end_game = leader[leader.index("network_session_is_led_locally("):]
-    assert "arg_0->current_member == arg_0->leader_index" in end_game[:end_game.index("\n}")], end_game[:400]
+    assert "session->current_member == session->leader_index" in end_game[:end_game.index("\n}")], end_game[:400]
     assert "if (session->leader_index == member_index)\n\t\tsession->leader_index = 0;" in session
     asked = session[session.index("bool network_session_player_set_properties("):]
     asked = asked[:asked.index("\n}")]
@@ -7074,7 +7074,7 @@ def a_scenes_lines_are_held_to_the_profiles():
     g, m = playing, measuring
     with open(os.path.join(ROOT, "src", "cutscene_draw.cpp")) as f:
         code = f.read()
-    colour = [float(x) for x in re.findall(r"= (0\.\d+|1\.0)f;\s*local_13\.green = (0\.\d+)f;\s*local_13\.blue = (1\.0)f;", code)[0]]
+    colour = [float(x) for x in re.findall(r"= (0\.\d+|1\.0)f;\s*\w+\.green = (0\.\d+)f;\s*\w+\.blue = (1\.0)f;", code)[0]]
     with open(os.path.join(ROOT, "src", "text_layout.cpp")) as f:
         most = float(re.search(r"#define k_maximum_text_brightness (0\.\d+)f", f.read()).group(1))
     assert min(colour) > most       # (then text_set_color darkens it to that)
