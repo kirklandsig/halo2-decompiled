@@ -65,7 +65,15 @@ static unsigned long __stdcall error_thread(void *parameter)
 	return 0;
 }
 
-/* the processor's time stamp counter as the game reads it, in an assembly block */
+/* the processor's time stamp counter as the game reads it: in an assembly block, on another processor than an x86 by
+   the runtime's call */
+#ifndef __i386__
+extern "C" unsigned __int64 __cdecl port_time_stamp(void) PORT_C_LABEL("port_time_stamp");
+static __int64 time_stamp(void)
+{
+	return (__int64)port_time_stamp();
+}
+#else
 static __int64 time_stamp(void)
 {
 	unsigned long low, high;
@@ -117,6 +125,7 @@ static bool time_stamp_keeps_registers(void)
 		same = same && after[i] == before[i] && ((unsigned long *)kept)[i] == ((unsigned long *)vector)[i];
 	return same && carry == 0xffffffff && one == 0x3f800000;
 }
+#endif
 
 int main()
 {
@@ -182,7 +191,9 @@ int main()
 			stamps[1] = now;
 		}
 		TEST_CHECK("rdtsc", "never moves back", forward);
+#ifdef __i386__
 		TEST_CHECK("rdtsc", "leaves the other registers and the flags as they were", time_stamp_keeps_registers());
+#endif
 	}
 
 	/* SwitchToThread and Sleep(0) return */

@@ -71,6 +71,28 @@
    whose last pad had both, else the one whose last pad had the number. Some
    makers give every pad the same number, and some pads have none; two such
    pads that also report one place cannot be told apart.
+   The same pad twice. A program can make an event device of its own, and
+   some show a pad that is there a second time so: Steam can do it with a
+   pad it looks after. One pad would then play for two players, and each
+   press would count twice in the menus. The kernel lists a program's
+   devices in a folder of their own (port_evdev_made), and such a one is
+   told apart by its presses: a copy has one within a moment of a press, or
+   of a stick's push, on the pad itself. Which button it is says nothing,
+   since such a program can change them.
+   - A program's pad that comes while a real one plays has no port until a
+     press of its own that no real pad shares. So a copy never plays, and a
+     friend's pad that is there through a program plays from its first
+     button on.
+   - With no real pad there it plays at once, as the pad of a hand-held PC
+     does. A real pad that comes then may be a friend's and gets a port of
+     its own; only one that nobody has pressed yet gives its port up. When a
+     real pad does share its presses, twelve in a row and each as long
+     before it as the last, it is that one's copy after all (the real one had
+     been asleep), and the real one goes on in its port.
+   - A program may also keep the real pad for itself. That one then has a
+     port and says nothing, so the program's pad takes its port with its
+     first press, and the silent one waits for a press.
+
    HALO2_PORT_GAMEPADS=0 turns the search off. The event devices usually
    belong to the group input, or to the seat's user through the desktop's
    access lists; a user who can open none gets no gamepads.
@@ -203,7 +225,17 @@ static const struct
 	{ABS_GAS, 0, 255},
 };
 
-#define PORT_EVDEV_MAX 8
+#define PORT_EVDEV_MAX 12 /* four that play and as many copies, and some to spare */
+#define PORT_EVDEV_STEAM_PAD 0x28de11ffu /* the pad Steam makes, by its maker's and model's numbers */
+#define PORT_EVDEV_WAITS (-2) /* port_evdev_add: taken, with no port yet */
+/* a copy's press comes so long after the pad's at most, and so long before
+   it, in nanoseconds; and the thread's step while one is looked at */
+#define PORT_EVDEV_COPY_AFTER 150000000ull
+#define PORT_EVDEV_COPY_BEFORE 40000000ull
+#define PORT_EVDEV_COPY_TICK_MS 20
+#define PORT_EVDEV_STIRS 32 /* a real pad's last presses, for a copy that is read after several */
+#define PORT_EVDEV_COPY_SHARES 12 /* so many presses shared in a row, */
+#define PORT_EVDEV_COPY_SPREAD 40000000ll /* whose distances differ by no more: a copy */
 
 /* a map's elements (above): the library's button and axis names, in its
    order */
@@ -264,11 +296,30 @@ struct port_evdev_bind
 #define PORT_MAP_AXIS_MIN (-32768)
 #define PORT_MAP_AXIS_MAX 32767
 
+/* who a gamepad is (above): its bus, vendor, product and version, its own
+   number (empty: it has none) and where it is plugged in */
+struct port_evdev_identity
+{
+	struct input_id id;
+	char number[128];
+	char where[128];
+};
+
 struct port_evdev_pad
 {
 	int fd; /* -1: the entry is free */
-	int port;
+	int port; /* -1: it has none yet ("The same pad twice", above) */
 	dev_t device; /* 0 for a stream that is not a device */
+	struct port_evdev_identity who;
+	int made;         /* a program's device, and maybe a copy */
+	int apart;        /* no copy: it had a press that no real pad shared */
+	unsigned down;    /* what was down at its last report (port_evdev_down) */
+	uint64_t stirred[PORT_EVDEV_STIRS]; /* when something of it went down (nanoseconds), and how often it has */
+	unsigned stirs;
+	uint64_t pressed; /* the press of a program's pad that is looked at, or 0 */
+	int used;         /* a program's pad that has been pressed */
+	int shares;       /* its presses in a row that a real pad shared */
+	long long least, most; /* and how long after that one's they came */
 	int described; /* it answers an event device's calls (a pipe in a test does not) */
 	unsigned char axes[ABS_MAX / 8 + 1]; /* the axes it reports, then */
 	int z_is_stick; /* ABS_Z and ABS_RZ are the right stick (above) */
@@ -344,15 +395,6 @@ static struct port_evdev_reject *port_evdev_rejected;
 static int port_evdev_rejected_count;
 static int port_evdev_rejected_capacity;
 
-/* who a gamepad is (above): its bus, vendor, product and version, its own
-   number (empty: it has none) and where it is plugged in */
-struct port_evdev_identity
-{
-	struct input_id id;
-	char number[128];
-	char where[128];
-};
-
 /* the gamepad each of the game's ports last held (known 0: none yet, or a
    stream that is not a device); under port_evdev_lock */
 #define PORT_EVDEV_PORTS 4
@@ -360,6 +402,7 @@ static struct
 {
 	int known;
 	struct port_evdev_identity who;
+	int spoke; /* a real pad has sent something in it */
 } port_evdev_last[PORT_EVDEV_PORTS];
 
 /* ---- the mapping ---- */
@@ -554,29 +597,8 @@ static unsigned short port_crc16(const char *text)
 static void port_evdev_maps_add_line(const char *line, const char *end)
 {
 	unsigned char guid[16];
-	const char *field;
-	int i;
-	while (line < end && (*line == ' ' || *line == '\t'))
-		line++;
-	if (end - line < 33 || line[32] != ',')
-		return; /* also an empty line or a comment */
-	for (i = 0; i < 16; i++)
-	{
-		int high = port_hex(line[2 * i]), low = port_hex(line[2 * i + 1]);
-		if (high < 0 || low < 0)
-			return;
-		guid[i] = (unsigned char)(high << 4 | low);
-	}
-	for (field = line + 33; field < end; field++)
-	{
-		const char *key, *value;
-		size_t key_length, value_length;
-		field = port_map_field(field, end, &key, &key_length, &value, &value_length);
-		if (port_same_word(key, key_length, "platform") && !port_same_word(value, value_length, "Linux"))
-			return;
-		if (port_same_word(key, key_length, "hint") && !port_map_condition(value, value_length))
-			return;
-	}
+	if (port_map_line(&line, end, "Linux", guid) != PORT_MAP_GOOD)
+		return;
 	if (port_evdev_map_count == port_evdev_map_capacity)
 	{
 		int capacity = port_evdev_map_capacity ? port_evdev_map_capacity * 2 : 16;
@@ -607,11 +629,20 @@ static void port_evdev_maps_add_text(const char *text, size_t length)
 	}
 }
 
+/* whether a setting is the port's own, whose text the player hears about */
+static int port_evdev_own_setting(const char *name)
+{
+	return strncmp(name, "HALO2_", 6) == 0;
+}
+
 static void port_evdev_maps_add_variable(const char *name)
 {
 	const char *text = port_setting(name);
-	if (text)
-		port_evdev_maps_add_text(text, strlen(text));
+	if (!text)
+		return;
+	port_evdev_maps_add_text(text, strlen(text));
+	if (port_evdev_own_setting(name))
+		port_map_tell(name, text, strlen(text), "Linux");
 }
 
 /* the lines of the file a variable names (a file of up to 16 MB) */
@@ -633,7 +664,12 @@ static void port_evdev_maps_add_file(const char *name)
 		fseek(file, 0, SEEK_SET) == 0 && (text = malloc((size_t)length)) != NULL)
 	{
 		if (fread(text, 1, (size_t)length, file) == (size_t)length)
-			port_evdev_maps_add_text(text, (size_t)length);
+		{
+			const size_t plain = port_map_plain(text, (size_t)length);
+			port_evdev_maps_add_text(text, plain);
+			if (port_evdev_own_setting(name))
+				port_map_tell(name, text, plain, "Linux");
+		}
 		free(text);
 	}
 	fclose(file);
@@ -1058,19 +1094,26 @@ static void port_map_state(const struct port_evdev_pad *pad, unsigned short *but
 	sticks[3] = (short)(pad->map_axes[PORT_MAP_RIGHT_Y] ? -1 - pad->map_axes[PORT_MAP_RIGHT_Y] : 0);
 }
 
-static void port_evdev_publish(const struct port_evdev_pad *pad)
+/* the pad's state in the game's terms */
+static void port_evdev_state(const struct port_evdev_pad *pad, unsigned short *buttons, unsigned char analog[PORT_ANALOG_COUNT], short sticks[4])
 {
 	if (pad->binds)
 	{
-		unsigned short buttons;
-		unsigned char analog[PORT_ANALOG_COUNT];
-		short sticks[4];
-		port_map_state(pad, &buttons, analog, sticks);
-		port_gamepad_set_state_at(pad->port, pad->when, buttons, analog, sticks[0], sticks[1], sticks[2], sticks[3]);
+		port_map_state(pad, buttons, analog, sticks);
 		return;
 	}
-	port_gamepad_set_state_at(pad->port, pad->when, (unsigned short)(pad->key_bits | pad->hat_bits), pad->analog,
-		pad->sticks[0], pad->sticks[1], pad->sticks[2], pad->sticks[3]);
+	*buttons = (unsigned short)(pad->key_bits | pad->hat_bits);
+	memcpy(analog, pad->analog, sizeof(pad->analog));
+	memcpy(sticks, pad->sticks, sizeof(pad->sticks));
+}
+
+static void port_evdev_publish(const struct port_evdev_pad *pad)
+{
+	unsigned short buttons;
+	unsigned char analog[PORT_ANALOG_COUNT];
+	short sticks[4];
+	port_evdev_state(pad, &buttons, analog, sticks);
+	port_gamepad_set_state_at(pad->port, pad->when, buttons, analog, sticks[0], sticks[1], sticks[2], sticks[3]);
 }
 
 /* reads the device's current keys and axes (after it is opened, and after
@@ -1128,6 +1171,183 @@ static void port_evdev_sync(struct port_evdev_pad *pad)
 	}
 }
 
+/* ---- a pad that is there twice (above) ---- */
+
+/* what is down, a bit each: the digital buttons, the analog ones past a
+   quarter, and the sticks past half way to each side */
+#define PORT_EVDEV_BUTTONS 0x00ffffffu
+static unsigned port_evdev_down(const struct port_evdev_pad *pad)
+{
+	unsigned short buttons;
+	unsigned char analog[PORT_ANALOG_COUNT];
+	short sticks[4];
+	unsigned down;
+	int i;
+	port_evdev_state(pad, &buttons, analog, sticks);
+	down = buttons;
+	for (i = 0; i < 8; i++)
+		down |= analog[i] > 0x40 ? 0x10000u << i : 0;
+	for (i = 0; i < 4; i++)
+		down |= sticks[i] > 0x4000 ? 0x1000000u << i : sticks[i] < -0x4000 ? 0x10000000u << i : 0;
+	return down;
+}
+
+/* a port for a pad that has none; with the lock. A program's pad takes that
+   of a real one which has never said anything there */
+static int port_evdev_claim(const struct port_evdev_identity *who);
+static void port_evdev_play(struct port_evdev_pad *pad)
+{
+	int i, silent = -1;
+	for (i = 0; i < PORT_EVDEV_MAX && pad->made; i++)
+	{
+		const struct port_evdev_pad *other = &port_evdev_pads[i];
+		if (other->fd >= 0 && !other->made && other->port >= 0 && other->port < PORT_EVDEV_PORTS && !port_evdev_last[other->port].spoke &&
+			(silent < 0 || other->port < port_evdev_pads[silent].port))
+			silent = i;
+	}
+	if (silent >= 0)
+	{
+		pad->port = port_evdev_pads[silent].port;
+		port_gamepad_disconnect(pad->port);
+		port_evdev_pads[silent].port = -1;
+		if (port_gamepad_claim_port(pad->port) != pad->port)
+			pad->port = -1;
+		else
+		{
+			port_evdev_last[pad->port].known = pad->described;
+			port_evdev_last[pad->port].who = pad->who;
+		}
+	}
+	if (pad->port < 0)
+		pad->port = port_evdev_claim(pad->described ? &pad->who : NULL);
+	if (pad->port < 0)
+	{
+		pad->port = -1;
+		return;
+	}
+	port_gamepad_device(pad->port);
+	port_evdev_publish(pad);
+	fprintf(stderr, "port runtime: gamepads: the gamepad %04x:%04x plays in port %d now%s\n", pad->who.id.vendor, pad->who.id.product,
+		pad->port + 1, silent >= 0 ? ", in the place of one that has said nothing" : "");
+}
+
+/* whether a program's press at WHEN is a real pad's at THEIRS too */
+static int port_evdev_shared(uint64_t when, uint64_t theirs)
+{
+	return theirs && theirs <= when + PORT_EVDEV_COPY_BEFORE && theirs + PORT_EVDEV_COPY_AFTER >= when;
+}
+
+/* a press of a program's pad that the real PAD had too, so long before it;
+   with the lock */
+static void port_evdev_share(struct port_evdev_pad *copy, struct port_evdev_pad *pad, long long after)
+{
+	const int port = copy->port;
+	copy->pressed = 0;
+	if (port < 0)
+		return;
+	if (!copy->shares || after < copy->least)
+		copy->least = after;
+	if (!copy->shares || after > copy->most)
+		copy->most = after;
+	copy->shares++;
+	if (copy->most - copy->least > PORT_EVDEV_COPY_SPREAD)
+	{
+		copy->shares = 1;
+		copy->least = copy->most = after;
+	}
+	if (copy->shares < PORT_EVDEV_COPY_SHARES)
+		return;
+	copy->shares = 0;
+	copy->port = -1;
+	port_gamepad_disconnect(port);
+	port_gamepad_disconnect(pad->port);
+	pad->port = port_gamepad_claim_port(port);
+	if (pad->port >= 0 && pad->port < PORT_EVDEV_PORTS)
+	{
+		port_evdev_last[port].known = pad->described;
+		port_evdev_last[port].who = pad->who;
+		port_evdev_last[port].spoke = 1;
+		port_gamepad_device(port);
+		port_evdev_publish(pad);
+	}
+	fprintf(stderr, "port runtime: gamepads: the gamepad %04x:%04x, which a program shows, is the gamepad %04x:%04x; that one plays "
+		"in port %d now\n", copy->who.id.vendor, copy->who.id.product, pad->who.id.vendor, pad->who.id.product, port + 1);
+}
+
+/* looks at what a report has pressed; with the lock */
+static void port_evdev_look(struct port_evdev_pad *pad)
+{
+	const unsigned down = port_evdev_down(pad), fresh = down & ~pad->down;
+	uint64_t when = pad->when;
+	struct port_evdev_pad *other;
+	int i;
+	pad->down = down;
+	if (!fresh || pad->apart)
+		return;
+	if (!when)
+	{
+		struct timespec now;
+		clock_gettime(CLOCK_MONOTONIC, &now);
+		when = (uint64_t)now.tv_sec * 1000000000u + (uint64_t)now.tv_nsec;
+	}
+	if (!pad->made)
+	{
+		pad->stirred[pad->stirs++ % PORT_EVDEV_STIRS] = when;
+		for (other = port_evdev_pads; other < port_evdev_pads + PORT_EVDEV_MAX; other++)
+			if (other->fd >= 0 && other->pressed && port_evdev_shared(other->pressed, when))
+				port_evdev_share(other, pad, (long long)(other->pressed - when));
+		if (pad->port < 0)
+			port_evdev_play(pad);
+		return;
+	}
+	if (!(fresh & PORT_EVDEV_BUTTONS))
+		return;
+	pad->used = 1;
+	for (other = port_evdev_pads; other < port_evdev_pads + PORT_EVDEV_MAX; other++)
+	{
+		for (i = 0; other->fd >= 0 && !other->made && i < PORT_EVDEV_STIRS; i++)
+		{
+			if (port_evdev_shared(when, other->stirred[i]))
+			{
+				port_evdev_share(pad, other, (long long)(when - other->stirred[i]));
+				return;
+			}
+		}
+	}
+	if (!pad->pressed)
+		pad->pressed = when;
+}
+
+/* the presses of programs' pads that no real pad has shared in time; whether
+   one is still looked at; with the lock */
+static int port_evdev_settle(void)
+{
+	struct timespec clock;
+	uint64_t now;
+	int i, real = 0, looked_at = 0;
+	clock_gettime(CLOCK_MONOTONIC, &clock);
+	now = (uint64_t)clock.tv_sec * 1000000000u + (uint64_t)clock.tv_nsec;
+	for (i = 0; i < PORT_EVDEV_MAX; i++)
+		real |= port_evdev_pads[i].fd >= 0 && !port_evdev_pads[i].made;
+	for (i = 0; i < PORT_EVDEV_MAX; i++)
+	{
+		struct port_evdev_pad *pad = &port_evdev_pads[i];
+		if (pad->fd < 0 || !pad->pressed)
+			continue;
+		if (now < pad->pressed + PORT_EVDEV_COPY_AFTER)
+		{
+			looked_at = 1;
+			continue;
+		}
+		pad->pressed = 0;
+		pad->shares = 0;
+		pad->apart = real; /* (with none there it may be the copy of one that sleeps) */
+		if (pad->port < 0)
+			port_evdev_play(pad);
+	}
+	return looked_at;
+}
+
 /* one event; a report hands the state built so far to the game */
 static void port_evdev_event(struct port_evdev_pad *pad, const struct input_event *event)
 {
@@ -1143,12 +1363,15 @@ static void port_evdev_event(struct port_evdev_pad *pad, const struct input_even
 				pad->dropping = 0;
 				port_evdev_sync(pad);
 			}
+			port_evdev_look(pad);
 			port_evdev_publish(pad);
 		}
 		return;
 	}
 	if (pad->dropping)
 		return;
+	if (!pad->made && pad->port >= 0 && pad->port < PORT_EVDEV_PORTS)
+		port_evdev_last[pad->port].spoke = 1;
 	if (event->type == EV_KEY)
 	{
 		if (pad->binds)
@@ -1251,21 +1474,23 @@ static int port_evdev_claim(const struct port_evdev_identity *who)
 }
 
 /* attaches a stream; device is its device number (0 for a stream that is
-   not a device). The port, or -1. */
-static int port_evdev_add(int fd, dev_t device)
+   not a device), made whether it is a program's. The port, or -1; or
+   PORT_EVDEV_WAITS for a program's pad that may be a copy. */
+static int port_evdev_add(int fd, dev_t device, int made)
 {
 	struct port_evdev_pad *pad = NULL;
 	const char *swap = port_setting("HALO2_PORT_GAMEPAD_SWAP_XY");
 	struct port_evdev_description description;
 	struct port_evdev_bind *binds = NULL;
 	const char *map = NULL;
-	int i, port, described, flags, bind_count = 0;
+	int i, port, described, flags, waits = 0, bind_count = 0;
 	port_evdev_start();
 	if (!port_evdev_running || fd < 0)
 		return -1;
 	/* a line for the device (above): its elements bound to the device's
 	   codes */
 	described = port_evdev_describe(fd, &description);
+	made |= described && description.ids == PORT_EVDEV_STEAM_PAD;
 	if (described && (map = port_evdev_find_map(&description)) != NULL)
 	{
 		binds = calloc(PORT_MAP_BINDS_MAX, sizeof(*binds));
@@ -1290,21 +1515,38 @@ static int port_evdev_add(int fd, dev_t device)
 	if (flags >= 0 && (flags & O_ACCMODE) != O_WRONLY &&
 		((flags & O_NONBLOCK) || fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0))
 	{
-		port = port_evdev_claim(described ? &description.who : NULL);
-		if (port < 0 && !(flags & O_NONBLOCK))
+		/* ("The same pad twice", above) */
+		for (i = 0; i < PORT_EVDEV_MAX; i++)
+		{
+			struct port_evdev_pad *other = &port_evdev_pads[i];
+			if (other->fd < 0 || other->port < 0 || other->made == made)
+				continue;
+			if (made)
+				waits = 1;
+			else if (!other->used)
+			{
+				port_gamepad_disconnect(other->port);
+				other->port = -1;
+			}
+		}
+		port = waits ? PORT_EVDEV_WAITS : port_evdev_claim(described ? &description.who : NULL);
+		if (port == -1 && !(flags & O_NONBLOCK))
 			fcntl(fd, F_SETFL, flags);
 	}
-	if (port < 0)
+	if (port == -1)
 	{
 		pthread_mutex_unlock(&port_evdev_lock);
 		free(binds);
 		return -1;
 	}
 	memset(pad, 0, sizeof(*pad));
-	pad->port = port;
+	pad->port = waits ? -1 : port;
 	port_gamepad_device(port);
 	pad->device = device;
 	pad->described = described;
+	pad->made = made;
+	if (described)
+		pad->who = description.who;
 	if (described)
 	{
 		const unsigned char *axes = description.axes, *keys = description.keys;
@@ -1351,9 +1593,13 @@ static int port_evdev_add(int fd, dev_t device)
 	/* a centred stick reads 0 before its first event */
 	pad->fd = fd;
 	port_evdev_sync(pad);
+	pad->down = port_evdev_down(pad);
 	port_evdev_publish(pad);
 	pthread_mutex_unlock(&port_evdev_lock);
-	if (map)
+	if (waits)
+		fprintf(stderr, "port runtime: gamepads: a program shows one more gamepad (%04x:%04x) beside yours. It may be the same one "
+			"twice, as Steam can show it. If it is another, press a button on it, and it plays.\n", pad->who.id.vendor, pad->who.id.product);
+	if (map && !waits)
 	{
 		const char *name = map + 33, *name_end = strchr(name, ',');
 		fprintf(stderr, "port runtime: gamepads: the gamepad in port %d follows the map for \"%.*s\" (%d elements)\n",
@@ -1369,7 +1615,7 @@ int PORT_HOST_CALL port_evdev_attach(int fd)
 	dev_t device = 0;
 	if (fstat(fd, &status) == 0 && S_ISCHR(status.st_mode))
 		device = status.st_rdev;
-	return port_evdev_add(fd, device);
+	return port_evdev_add(fd, device, 0);
 }
 
 /* takes a gamepad out (its stream ended or failed); called with the lock */
@@ -1424,6 +1670,47 @@ static void port_evdev_reject(const struct stat *status)
 	port_evdev_rejected_count++;
 }
 
+/* gamepads and joysticks that number their buttons in a way of their own and
+   have no line, so that nobody can say which is which: those the search met,
+   each model once. The backend's thread alone uses the list */
+static struct { unsigned int ids; int told; } port_evdev_unknown[8];
+static int port_evdev_unknown_count;
+
+static void port_evdev_note_unknown(const struct port_evdev_description *description)
+{
+	int code, i;
+	if (!description->by_ids || !port_bit(description->axes, ABS_X) || !port_bit(description->axes, ABS_Y))
+		return;
+	for (code = BTN_JOYSTICK; code < BTN_DIGI && !port_bit(description->keys, code); code++)
+		;
+	for (i = 0; i < port_evdev_unknown_count && port_evdev_unknown[i].ids != description->ids; i++)
+		;
+	if (code < BTN_DIGI && i == port_evdev_unknown_count && i < (int)(sizeof(port_evdev_unknown) / sizeof(port_evdev_unknown[0])))
+		port_evdev_unknown[port_evdev_unknown_count++].ids = description->ids;
+}
+
+/* says once of each why the game does not have it, after a whole search and
+   while no gamepad plays: a wheel may always be there */
+static void port_evdev_tell_unknown(void)
+{
+	int i, playing = 0;
+	pthread_mutex_lock(&port_evdev_lock);
+	for (i = 0; i < PORT_EVDEV_MAX; i++)
+		playing |= port_evdev_pads[i].fd >= 0;
+	pthread_mutex_unlock(&port_evdev_lock);
+	for (i = 0; i < port_evdev_unknown_count && !playing; i++)
+	{
+		const unsigned int ids = port_evdev_unknown[i].ids;
+		if (port_evdev_unknown[i].told)
+			continue;
+		port_evdev_unknown[i].told = 1;
+		fprintf(stderr, "port runtime: gamepads: a gamepad or joystick is plugged in (%04x:%04x) that numbers its buttons in a way of "
+			"its own, so the game cannot use it as it is. The keyboard and the mouse play, and so does an Xbox pad; or give the "
+			"game a line for it in HALO2_PORT_GAMEPAD_MAP, the one with " PORT_MAP_DIGITS " in its first word.\n",
+			ids >> 16, ids & 0xffff, PORT_MAP_DIGITS_OF(ids >> 16, ids & 0xffff));
+	}
+}
+
 /* whether an open event device is a gamepad: it reports BTN_A or has a
    map's line (above), and the library's device lists do not leave it out */
 static int port_evdev_is_gamepad(int fd)
@@ -1431,7 +1718,10 @@ static int port_evdev_is_gamepad(int fd)
 	struct port_evdev_description description;
 	if (!port_evdev_describe(fd, &description) || port_evdev_ignored_device(&description))
 		return 0;
-	return port_bit(description.keys, BTN_A) || port_evdev_find_map(&description) != NULL;
+	if (port_bit(description.keys, BTN_A) || port_evdev_find_map(&description) != NULL)
+		return 1;
+	port_evdev_note_unknown(&description);
+	return 0;
 }
 
 static int port_evdev_entry(const struct dirent *entry)
@@ -1508,15 +1798,29 @@ static void port_evdev_tell_closed(const char *folder, const char *entry, const 
 		"The package with the rules for gamepads mends that (steam-devices on most systems); plug the gamepad in again after it.\n", entry);
 }
 
-/* looks for gamepads not yet attached, by their numbers (event2 before
-   event10): the folder itself lists the newest first, which would give the
-   first port to the pad plugged in last */
+/* whether a program made an event device: the kernel's list of them has
+   those in a folder of their own. (A pad without a cable is in another one,
+   also where the system's Bluetooth service hands on what it sends.) */
+static int port_evdev_made(const char *folder, const char *entry)
+{
+	char path[1024], target[1024];
+	ssize_t length;
+	if (snprintf(path, sizeof(path), "%s/../../sys/class/input/%s", folder, entry) >= (int)sizeof(path))
+		return 0;
+	length = readlink(path, target, sizeof(target) - 1);
+	target[length > 0 ? length : 0] = 0;
+	return strstr(target, "/devices/virtual/input/") != NULL;
+}
+
+/* looks for gamepads not yet attached, the programs' own last, and by their
+   numbers (event2 before event10): the folder itself lists the newest
+   first, which would give the first port to the pad plugged in last */
 static void port_evdev_search(void)
 {
 	const char *folder = port_setting("HALO2_PORT_INPUT_DIR");
 	const char *enabled = port_setting("HALO2_PORT_GAMEPADS");
 	struct dirent **entries;
-	int count, i, kept = 0;
+	int count, i, made, kept = 0;
 	if (enabled && enabled[0] == '0')
 		return;
 	if (!folder || !*folder)
@@ -1526,19 +1830,23 @@ static void port_evdev_search(void)
 		return;
 	for (i = 0; i < port_evdev_rejected_count; i++)
 		port_evdev_rejected[i].met = 0;
-	for (i = 0; i < count; i++)
+	for (i = 0; i < 2 * count; i++)
 	{
 		char path[1024];
 		struct stat status;
 		char entry[32];
-		int fd, length = snprintf(path, sizeof(path), "%s/%s", folder, entries[i]->d_name);
-		snprintf(entry, sizeof(entry), "%.31s", entries[i]->d_name);
-		free(entries[i]);
+		int fd, length = snprintf(path, sizeof(path), "%s/%s", folder, entries[i % count]->d_name);
+		snprintf(entry, sizeof(entry), "%.31s", entries[i % count]->d_name);
+		if (i >= count)
+			free(entries[i - count]);
 		if (length >= (int)sizeof(path))
 			continue;
 		if (stat(path, &status) != 0 || !S_ISCHR(status.st_mode))
 			continue;
 		if (port_evdev_known(&status))
+			continue;
+		made = port_evdev_made(folder, entry);
+		if (made != i / count)
 			continue;
 		/* for writing too where the user may, for rumble; reading is all
 		   the rest needs */
@@ -1557,7 +1865,7 @@ static void port_evdev_search(void)
 			port_evdev_reject(&status);
 			continue;
 		}
-		if (port_evdev_add(fd, status.st_rdev) < 0)
+		if (port_evdev_add(fd, status.st_rdev, made) == -1)
 			close(fd);
 	}
 	free(entries);
@@ -1565,6 +1873,7 @@ static void port_evdev_search(void)
 		if (port_evdev_rejected[i].met)
 			port_evdev_rejected[kept++] = port_evdev_rejected[i];
 	port_evdev_rejected_count = kept;
+	port_evdev_tell_unknown();
 }
 
 /* reads what a stream has, at most PORT_EVDEV_READS_PER_WAKE buffers
@@ -1722,7 +2031,7 @@ static void *port_evdev_thread(void *unused)
 	{
 		struct pollfd fds[PORT_EVDEV_MAX + 2];
 		int which[PORT_EVDEV_MAX + 2];
-		int count = 2, i, rumble = 0;
+		int count = 2, i, rumble = 0, looked_at;
 		long long now = port_evdev_milliseconds();
 		if (now - searched >= 1000)
 		{
@@ -1735,6 +2044,7 @@ static void *port_evdev_thread(void *unused)
 		fds[1].events = POLLIN;
 		fds[1].revents = 0;
 		pthread_mutex_lock(&port_evdev_lock);
+		looked_at = port_evdev_settle(); /* after every pad's events */
 		for (i = 0; i < PORT_EVDEV_MAX; i++)
 		{
 			if (port_evdev_pads[i].fd >= 0)
@@ -1748,7 +2058,7 @@ static void *port_evdev_thread(void *unused)
 		pthread_mutex_unlock(&port_evdev_lock);
 		if (rumble)
 			port_evdev_send_rumble();
-		if (poll(fds, (nfds_t)count, rumble ? PORT_EVDEV_RUMBLE_TICK_MS : PORT_EVDEV_IDLE_TICK_MS) <= 0)
+		if (poll(fds, (nfds_t)count, rumble ? PORT_EVDEV_RUMBLE_TICK_MS : looked_at ? PORT_EVDEV_COPY_TICK_MS : PORT_EVDEV_IDLE_TICK_MS) <= 0)
 			continue;
 		if (fds[0].revents)
 		{

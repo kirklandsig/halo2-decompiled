@@ -137,7 +137,7 @@ DWORD WINAPI port_XGetGameRegion(void)
 /* automatic sign-in to the online service (online_can_sign_in_automatically signs in when
    it is 1): never on the port, which is offline (0), unless
    $HALO2_PORT_AUTO_LOGON says otherwise */
-unsigned long __stdcall port_XGetAutoLogonFlag(void) __asm__("_XGetAutoLogonFlag@0");
+unsigned long __stdcall port_XGetAutoLogonFlag(void) PORT_SYMBOL(XGetAutoLogonFlag, "_XGetAutoLogonFlag@0");
 unsigned long __stdcall port_XGetAutoLogonFlag(void)
 {
 	return port_setting_number("HALO2_PORT_AUTO_LOGON", 0);
@@ -289,12 +289,29 @@ static struct port_fpu_stack *port_fpu_own(void)
 	return (struct port_fpu_stack *)(((uintptr_t)port_fpu_room + 15) & ~(uintptr_t)15);
 }
 
+/* A state is all of the unit's registers on x86. By ARM's calling convention a
+   call may change every such register but eight, and those eight each function
+   puts back itself, so there the control register is all that has to be kept
+   (two in 64-bit code). */
+#if defined(__arm__)
+#define PORT_FPU_SAVE(state) __asm__ __volatile__("vmrs %0, fpscr" : "=r"(*(unsigned int *)(state)))
+#define PORT_FPU_RESTORE(state) __asm__ __volatile__("vmsr fpscr, %0" : : "r"(*(unsigned int *)(state)))
+#elif defined(__aarch64__)
+#define PORT_FPU_SAVE(state) __asm__ __volatile__("mrs %0, fpcr\n\tmrs %1, fpsr" : "=r"(((uint64_t *)(state))[0]), \
+	"=r"(((uint64_t *)(state))[1]))
+#define PORT_FPU_RESTORE(state) __asm__ __volatile__("msr fpcr, %0\n\tmsr fpsr, %1" : : "r"(((uint64_t *)(state))[0]), \
+	"r"(((uint64_t *)(state))[1]))
+#else
+#define PORT_FPU_SAVE(state) __asm__ __volatile__("fxsave %0" : "=m"(*(state)))
+#define PORT_FPU_RESTORE(state) __asm__ __volatile__("fxrstor %0" : : "m"(*(state)))
+#endif
+
 PORT_EXPORT(XSaveFloatingPointStateForDpc, "_XSaveFloatingPointStateForDpc@0");
 void WINAPI port_XSaveFloatingPointStateForDpc(void)
 {
 	struct port_fpu_stack *stack = port_fpu_own();
 	if (stack->depth < PORT_FPU_DEPTH)
-		__asm__ __volatile__("fxsave %0" : "=m"(stack->states[stack->depth]));
+		PORT_FPU_SAVE(&stack->states[stack->depth]);
 	stack->depth++;
 }
 
@@ -306,7 +323,7 @@ void WINAPI port_XRestoreFloatingPointStateForDpc(void)
 		return;
 	stack->depth--;
 	if (stack->depth < PORT_FPU_DEPTH)
-		__asm__ __volatile__("fxrstor %0" : : "m"(stack->states[stack->depth]));
+		PORT_FPU_RESTORE(&stack->states[stack->depth]);
 }
 
 /* ---- saved games ----

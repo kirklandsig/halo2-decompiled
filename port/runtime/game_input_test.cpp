@@ -7,6 +7,7 @@
    stands in for a gamepad, so each check runs the game's code from a host
    event to the state the game's menus and players read (input_current_buttons_and_sticks),
    and from the game's rumble request to the runtime and on to the device.
+   Last, what the game is told as a fourth gamepad joins the keyboard's port.
    The game file includes <string.h>, so this test needs the compiler
    layer's C headers. */
 
@@ -162,6 +163,39 @@ int main()
 	UPDATE_UNTIL(input_current_buttons_and_sticks(0) == NULL);
 	TEST_CHECK("input_gamepads.cpp", "the end of the stream closes the gamepad", input_current_buttons_and_sticks(0) == NULL);
 	TEST_CHECK("input_gamepads.cpp", "and reports the removal on port 0 (0x1)", g_changes == 0x1);
+
+	/* the keyboard's port and a fourth gamepad: what the game is told of. Any
+	   change ends the film that the menus begin when left alone
+	   (input_on_gamepad_change), so a gamepad that joins the keyboard in a
+	   port the game has open must be none */
+	const unsigned char still[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+	const unsigned char key[8] = {0xff, 0, 0, 0, 0, 0, 0, 0};
+	port_gamepad_connect(0);
+	port_gamepad_lend(0, 0, key, 0, 0, 0, 0);
+	for (int port = 1; port < 4; port++)
+		port_gamepad_connect(port);
+	g_changes = 0;
+	input_update_all();
+	TEST_CHECK("input_gamepads.cpp", "the keyboard and three gamepads come: four insertions (0xf000)", g_changes == 0xf000);
+	g_changes = 0;
+	const int joined = port_gamepad_claim();
+	input_update_all();
+	TEST_CHECK("input_gamepads.cpp", "a fourth gamepad joins the keyboard: no change for the game, the key still down",
+		joined == 0 && g_changes == 0 && input_current_buttons_and_sticks(0) != NULL && input_current_buttons_and_sticks(0)->analog_buttons[0] == 0xff);
+	port_gamepad_set_state(0, 0, still, 0, 32767, 0, 0);
+	input_update_all();
+	TEST_CHECK("input_gamepads.cpp", "the game reads both in that port",
+		input_current_buttons_and_sticks(0)->analog_buttons[0] == 0xff && input_current_buttons_and_sticks(0)->thumbsticks[1] == 32767);
+	port_gamepad_disconnect(joined);
+	input_update_all();
+	TEST_CHECK("input_gamepads.cpp", "pulled out it is a removal, and its player's port is empty",
+		g_changes == 0x1 && input_current_buttons_and_sticks(0) == NULL && input_current_buttons_and_sticks(1) != NULL);
+	g_changes = 0;
+	port_gamepad_connect(0);
+	port_gamepad_lend(0, 0, key, 0, 0, 0, 0);
+	input_update_all();
+	TEST_CHECK("input_gamepads.cpp", "the next key is an insertion, and it plays there again",
+		g_changes == 0x1000 && input_current_buttons_and_sticks(0) != NULL && input_current_buttons_and_sticks(0)->analog_buttons[0] == 0xff);
 
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	return test_failures != 0;

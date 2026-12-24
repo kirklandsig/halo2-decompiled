@@ -27,6 +27,11 @@ PC = "QUILLBOX-7Z"
 GAME_BYTES = b"Vexbytes\x9c\x1f of a level that is nobody's" * 40
 GAME_BUILD = "77.66.55.vexbuild"      # what the head of one says of its build
 
+# The copy can be a whole drive or share. Neither is a folder to learn.
+ROOTS = ("E:\\", "\\\\wrenbox\\games\\")
+SHARE = "//usr/share/"
+COPY_LINE = "port runtime: your copy of the game: "
+ACCENT_USER, ACCENT_PC = "Zyx\u00d6lina", "QUILLB\u00d6X"
 FOLDER = "(a folder: the rest of this line is left out)"
 
 # in every text: {own} the program's folder, {saves}, {copy} the player's copy
@@ -37,10 +42,14 @@ NEVER = [
     Kind("the player's name, in whatever form the PC has it", [
         ("opened by " + USER + ", and by " + USER.upper() + "'s other program", "opened by (user), and by (user)'s other program"),
         ("a word around it: my" + USER + "2", "a word around it: my(user)2"),
+        (PC + " by " + USER, "(this PC) by (user)"),
+        ("Quar\x01renby", "(user)"),
         ("written by " + PERSON + ".", "written by (user)."),
         ("written by Quarrenby, not by a quarry", "written by (user), not by a quarry"),
         ("a file of " + SHORT + ", no quibble", "a file of (user), no quibble"),
+        ("in the other letters: \u00f6zil, \u00d6ZIL, \u00d6zil", "in the other letters: (user), (user), (user)"),
     ], [], [
+        (ACCENT_USER.lower() + " on " + ACCENT_PC.lower() + " for " + PERSON.lower(), "(user) on (this PC) for (user)"),
         (b"in older letters: Joh\xf6lina and \xc3\x96zil".decode("utf-8", "surrogateescape"), "in older letters: (a word left out) and (user)"),
     ], (USER, "quarrenby", "\u00f6zil", "quib,", "lina and")),
     Kind("the PC's name, and another PC's", [
@@ -58,9 +67,38 @@ NEVER = [
         ("the file {saves}{s}n{s}cache is new", "the file (saves){s}n{s}cache is new"),
         ("the file \"{copy}{s}maps{s}shared.map\" is there", "the file \"(your copy of the game){s}maps{s}shared.map\" is there"),
         ("the file {home}{s}Quarrel with Bob{s}notes.txt is not", "the file (home){s}" + FOLDER),
+        ("{copy}{s}bink and {copy}{s}default.xbe", "(your copy of the game){s}bink and (your copy of the game){s}default.xbe"),
+        ("{copy}{s}maps{s}fonts", "(your copy of the game){s}maps{s}fonts"),
+        ("{own}{s}wrenbox works{s}notes.txt", "(the port's folder){s}" + FOLDER),
+        ("[{saves}{s}wrenbox{s}cache]", "[(saves){s}" + FOLDER),
+        ("{copy}{s}maps{s}wrenbox{s}a.txt", "(your copy of the game){s}" + FOLDER),
+        ("{copy}{s}Quarrenby.txt", "(your copy of the game){s}" + FOLDER),
+        ("{own}{s}wrenbox", "(the port's folder){s}" + FOLDER),
+        ("{home}.old{s}wrenbox{s}notes.txt", FOLDER),
+        ("{saves}.old{s}wrenbox{s}notes.txt", FOLDER),
+        ("'{own}.QUILLBOX-7Z{s}wrenbox'", "'" + FOLDER),
+        ("{copy} old{s}wrenbox", FOLDER),
+        ("{own} (old){s}wrenbox", FOLDER),
+        ("{home} old.2{s}wrenbox", FOLDER),
+        ("{home}{s} wrenbox{s}a.txt", "(home){s}" + FOLDER),
+        ("{own}{s}log.txt and {own}{s}log.txt.", "(the port's folder){s}log.txt and (the port's folder){s}log.txt."),
+        ("{copy}{s}MAPS/fonts and {copy}. ", "(your copy of the game){s}MAPS/fonts and (your copy of the game). "),
         ("nothing in {home}, and no more", "nothing in (home), and no more"),
+        ("[" + SHARE + "wrenbox]", "[" + FOLDER),
+        ("//wrenbox/games", FOLDER),
+        (r"\\?\uNc\wrenbox\games\x", FOLDER),
+        (r"\/wrenbox/games\x", FOLDER),
+        (r"\\wrenbox\games\x", FOLDER),
+        (r"E:\wrenbox/notes.txt", FOLDER),
+        ("'/var/games/wrenbox'", "'" + FOLDER),
+        ("[/var/run/media/wrenbox/disk]", "[" + FOLDER),
+        ("/USR/wrenbox", FOLDER),
+        ("/opt/games/wrenbox", FOLDER),
+        ("/srv/games/wrenbox", FOLDER),
+        ("/data/wrenbox/Halo 2", FOLDER),
         ("opened file:///media/bob/disk/x", "opened " + FOLDER),
     ], [
+        ("no space before it: \u3067E:\\Games of Bob\\copy", "no space before it: \u3067" + FOLDER),
         ("a copy in E:\\Games of Bob\\copy one, and more", "a copy in " + FOLDER),
         ("a copy in e:/games/bob", "a copy in " + FOLDER),
         ("a copy in \\\\NAS-of-Bob\\games\\copy", "a copy in " + FOLDER),
@@ -70,6 +108,8 @@ NEVER = [
         ("a copy in /media/bob/My Disk/copy, and more", "a copy in " + FOLDER),
         ("a copy in '/run/media/bob/disk'", "a copy in '" + FOLDER),
         ("a copy in ~/games/bob", "a copy in ~" + FOLDER),
+        ("a copy in //media/bob//copy", "a copy in " + FOLDER),
+        ("no space before it: \u3067/media/bob/copy", "no space before it: \u3067" + FOLDER),
         ("a copy in C:\\Users\\" + USER + "\\copy", "a copy in " + FOLDER),
     ], ("bob", "quarrel")),
     Kind("an address: of a network, of a card in it, of a mailbox, of a page", [
@@ -77,6 +117,8 @@ NEVER = [
          "a game on (address 3):1001, one on (address 4) and again (address 3)."),
         ("a game on 2001:db8:0:1:2:3:4:5, one on [2001:db8::12ab:3]:1001 and ::ffff:192.0.2.9",
          "a game on (address 5), one on [(address 6)]:1001 and (address 7)"),
+        ("no spaces around them: \u3067192.0.2.7\u306b2001:db8:0:1:2:3:4:5\u3067vexlevel_4.map\u306b",
+         "no spaces around them: \u3067(address 3)\u306b(address 5)\u3067(map file 1)\u306b"),
         ("the card 02:00:5e:10:20:30: found; 02-00-5E-10-20-31", "the card (address 8): found; (address 9)"),
         ("mail to some.body+game{at}mail.example.org.", "mail to (address 10)."),
         ("the headset bluez_output.02_00_5E_10_20_32.1 is on", "the headset bluez_output.(address 11).1 is on"),
@@ -87,6 +129,10 @@ NEVER = [
         ("the disk {5ad1c0fe-1b2c-4d3e-8f90-0123456789ab} is whole", "the disk {(number 2)} is whole"),
         ("the account S-1-5-21-1004336348-1177238915-682003330-1001 has it", "the account (number 3) has it"),
         ("Serial number: VX93KQ-7, serial=vx93kq8; S/N 'VX93KQ9'", "Serial number: (number 4), serial=(number 5); S/N '(number 6)'"),
+        ('{"SN":"VX93KQ9"}', '{"SN":"(number 6)"}'),
+        ("sn\tVX93KQ9", "sn\t(number 6)"),
+        ("'SN'\tVX93KQ9", "'SN'\t(number 6)"),
+        ("s-1-5-21-1004336348-1177238915-682003330-1001", "(number 3)"),
         ("the licence 00330-80000-00000-AAVX9 counts", "the licence (number 7) counts"),
         ("the card's maker says VX93KQ7M2T04, no more", "the card's maker says (number 8), no more"),
         ("a pad HID\\VID_045E&PID_028E&IG_00\\7&5AD1C0F&0&0000 came", "a pad HID\\VID_045E&PID_028E(number 9) came"),
@@ -99,10 +145,10 @@ NEVER = [
         ("packet to 192.0.2.7:1001 [0200c0a801070200c0a8]", "packet to (address 3):1001 [(bytes left out)]"),
         ("read 56 65 78 62 79 74 65 73 and 0x56, 0x65, 0x78, 0x62; 0x5665786279746573", "read (bytes left out) and (bytes left out); (bytes left out)"),
         ("port link: game data: vexlevel one.map is of another build of the game (" + GAME_BUILD + "): this program loads only the maps of build 02.09.27.09809",
-         "port link: game data: (map file 1) is of another build of the game (left out): this program loads only the maps of build 02.09.27.09809"),
+         "port link: game data: (map file 2) is of another build of the game (left out): this program loads only the maps of build 02.09.27.09809"),
         ("port link: game data: 3 of the 9 map files (vexlevel two.map and others) are of another build of the game (" + GAME_BUILD + "): this program",
-         "port link: game data: 3 of the 9 map files ((map file 2) and others) are of another build of the game (left out): this program"),
-        ("port link: game data: vexlevel two.map is cut short: it has only 12 bytes.", "port link: game data: (map file 2) is cut short: it has only 12 bytes."),
+         "port link: game data: 3 of the 9 map files ((map file 3) and others) are of another build of the game (left out): this program"),
+        ("port link: game data: vexlevel two.map is cut short: it has only 12 bytes.", "port link: game data: (map file 3) is cut short: it has only 12 bytes."),
         ("port link: game data: the font vexfont-12, which vextable.txt names, is missing from {copy}{s}maps{s}fonts: the game's text needs it.",
          "port link: game data: the font (its name is left out) is missing from (your copy of the game){s}maps{s}fonts: the game's text needs it."),
         ("port link: game data: the font vexfont-12 in {copy}{s}maps{s}fonts is not whole", "port link: game data: the font (its name is left out) in "
@@ -111,15 +157,34 @@ NEVER = [
          "film: (film file 1): the game closed it at picture 5 of 9, 1.2 s after it opened it; buttons down: none"),
         ("film: d:\\bink\\vexfilm.bik: the system has no decoder for it", "film: (film file 2): the system has no decoder for it"),
         ("the level vexlevel_3.map was opened, then mainmenu.map and single_player_shared.map",
-         "the level (map file 3) was opened, then mainmenu.map and single_player_shared.map"),
+         "the level (map file 4) was opened, then mainmenu.map and single_player_shared.map"),
     ], [
         ("port windows: thread 0x00000024 at 0x00401000 (image base 0x00400000); stack pointer 0x0019ff00, top 0x001a0000; "
          "stack words: 0x62786556 0x00401002 0x0019ff40",
          "port windows: thread 0x00000024 at 0x00401000 (image base 0x00400000); stack pointer 0x0019ff00, top 0x001a0000; "
          "stack words: 0x00401002 (2 that are no place in the program are left out)"),
     ], [], ("c0a80107", "56 65 78", "0x56", "56657862", "62786556", "vexlevel", "vexfilm", "vexfont", "vextable", "vexbytes", "vexbuild", "77.66.55")),
+    Kind("other PCs on a home network", [
+        ("wrenbox.fritz.box", "(address 13)"),
+        ("WRENBOX.LOCALDOMAIN", "(address 14)"),
+        ("[wrenbox.internal]:1001", "[(address 15)]:1001"),
+        ("wrenbox.home.arpa.", "(address 16)."),
+        ("wrenbox.lan.private", "(address 17)"),
+        ("wrenbox.localnet, wrenbox.mshome.net, wrenbox.speedport.ip", "(address 18), (address 19), (address 20)"),
+        ("wrenbox.router", "(address 21)"),
+        ("WRENBOX.LOCAL", "(address 1)"),
+        ("wrenbox.local{at}wrenbox.internal", "(address 22)"),
+    ], [], [], ("wrenbox",)),
 ]
 KEPT = [
+    "module c:/WINDOWS/SysWOW64/ntdll.dll + 0x1234",
+    "files x.box, x.private and module.localhost.dll",
+    "the local file module.local.dll is here",
+    "serial number: none, SN: none",
+    "module C:\\Windows\\SysWOW64\\ntdll.dll + 0x1234",
+    "module C:\\Program Files (x86)\\Overlay\\overlay.dll + 0x12",
+    "module /usr/lib/i386-linux-gnu/libSDL2-2.0.so.0 + 0x1234",
+    "devices /dev/dri/renderD128, /proc/self/maps",
     "port runtime: a line with nothing to take out: 0x08048000, 24-bit, 1/2 and/or 12:30:45, std::thing",
     "driver version 580.95.05, 32.0.15.7270, build 26100.1.2, made on 2026-01-02",
     "graphics: 30 30 29 30 31 frames; the format R16G16B16A16, the state ad 12 of 14",
@@ -133,12 +198,13 @@ KEPT = [
     "so the game cannot use it as it is.",
     "port runtime: gamepads: a gamepad that Windows's gamepad library does not know (054c:0ce6) is in port 1 all the same, by a list of its buttons.",
     "port runtime: gamepads: a gamepad is plugged in (event17) that your account may not read, so the game cannot use it.",
+    "port runtime: gamepads: a gamepad or joystick is plugged in (0079:0006) that numbers its buttons in a way of its own, so the game cannot use it as it is.",
+    "port runtime: gamepads: HALO2_PORT_GAMEPAD_MAP has lines for another system alone. Copy the gamepad's line that has platform:Windows in it",
     "the last line: 8 threads, 30 frames",
 ]
 # paths that only one of the systems has
-WINDOWS_KEPT = ["module C:\\Windows\\SysWOW64\\ntdll.dll + 0x1234", "module C:\\Program Files (x86)\\Overlay\\overlay.dll + 0x12"]
-LINUX_KEPT = ["module /usr/lib/i386-linux-gnu/libSDL2-2.0.so.0 + 0x1234", "devices /dev/dri/renderD128, /proc/self/maps",
-              "port runtime: files: d:\\maps opened"]
+WINDOWS_KEPT = [r"module C:\ProgramData\Microsoft\Windows\x.dll"]
+LINUX_KEPT = ["port runtime: files: d:\\maps opened"]
 
 
 def cases(windows):
@@ -165,6 +231,16 @@ def unproved():
     return wrong
 
 
+def root_lines(root):
+    """The first line teaches the filter where the copy was."""
+    return COPY_LINE + root + "\r\n" + root + "wrenbox\\notes.txt\r\n"
+
+
+def long_version(version):
+    """A name across the size limit on version.txt."""
+    return version.ljust(1996) + "Quarrenby\n"
+
+
 def put_game(copy):
     """the made-up copy's files; what of them may be in no report"""
     secrets = []
@@ -181,7 +257,15 @@ def lines(windows, places):
     """cases() with the names of PLACES in them: own, saves, copy, home"""
     parts = {"s": "\\" if windows else "/", "at": "@"}
     fill = lambda text: re.sub(r"\{(own|saves|copy|home|s|at)\}", lambda m: parts.get(m.group(1)) or places[m.group(1)], text)
-    return [(fill(line), fill(want)) for line, want in cases(windows)]
+    pairs = []
+    for line, want in cases(windows):
+        # The first label wins, but home's rule still ends the line.
+        if places["own"] == places["home"]:
+            want = want.replace("(home)", "(the port's folder)")
+            if "{own}{s}" in line:
+                want = want.split("{s}", 1)[0] + "{s}" + FOLDER
+        pairs.append((fill(line), fill(want)))
+    return pairs
 
 
 # what a player can do about a line that says something is wrong: every such

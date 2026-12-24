@@ -2457,7 +2457,7 @@ static int port_input_known_to_library(const char *name)
 	return 0;
 }
 
-int port_host_other_gamepads(void *library, unsigned long *models, int most)
+int port_host_other_gamepads(void *library, struct port_host_pad *pads, int most)
 {
 	unsigned int (__stdcall *list)(struct port_input_device *, unsigned int *, unsigned int) = NULL;
 	unsigned int (__stdcall *tell)(void *, unsigned int, void *, unsigned int *) = NULL;
@@ -2489,7 +2489,7 @@ int port_host_other_gamepads(void *library, unsigned long *models, int most)
 	for (i = 0; i < count && i < PORT_INPUT_DEVICES; i++)
 	{
 		struct port_input_device_told told;
-		char name[512];
+		char name[PORT_HOST_PAD_NAME];
 		unsigned int size = sizeof(told);
 		if (devices[i].kind != 2)
 			continue;
@@ -2502,10 +2502,19 @@ int port_host_other_gamepads(void *library, unsigned long *models, int most)
 		if ((int)tell(devices[i].device, PORT_INPUT_NAME, name, &size) > 0 && port_input_known_to_library(name))
 			continue;
 		if (found < most)
-			models[found] = (told.maker & 0xffff) << 16 | (told.model & 0xffff);
+		{
+			pads[found].model = (told.maker & 0xffff) << 16 | (told.model & 0xffff);
+			memcpy(pads[found].name, name, sizeof(name));
+		}
 		found++;
 	}
 	return found;
+}
+
+int port_host_playstation_pad(unsigned long model)
+{
+	return model == 0x054c05c4ul || model == 0x054c09ccul || /* PlayStation 4, first and second make */
+		model == 0x054c0ce6ul || model == 0x054c0df2ul;      /* PlayStation 5, the plain one and the Edge */
 }
 
 /* ---- the system's wave calls (host_wave.h) ---- */

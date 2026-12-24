@@ -52,6 +52,120 @@ static void PORT_HOST_CALL backend_send_rumble(void)
 	port_gamepad_rumble(1, &g_sent_left, &g_sent_right);
 }
 
+/* six gamepads that come and go in any order beside a keyboard with a port of
+   its own, 20,000 steps: a backend's way of asking for ports (the one a
+   gamepad had, or any), window.c's way of giving the keyboard's state, and
+   the game's way of opening and closing its gamepads. No gamepad may find
+   itself without a port while fewer than four have one. Whenever the game
+   looks, it must have open just the ports that somebody plays in, each
+   gamepad's stick must reach its own port and no other, and the key only
+   the keyboard's */
+#define WALK_PADS 6
+
+extern "C" int __cdecl port_gamepad_claim_port(int port); /* runtime.h, which only the runtime's own files read */
+
+static const char *walk(void)
+{
+	static const BYTE none[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+	HANDLE open[4] = {NULL, NULL, NULL, NULL};
+	int port[WALK_PADS], last[WALK_PADS], own, beside = 0, there = 1, key = 0, step, i, k, round;
+	unsigned long seed = 5;
+	const char *wrong = NULL;
+	XINPUT_STATE state;
+	DWORD in, out;
+	for (i = 0; i < WALK_PADS; i++)
+		port[i] = last[i] = -1;
+	for (i = 0; i < 4; i++) /* nobody left in a port from the checks before */
+	{
+		port_gamepad_connect(i);
+		port_gamepad_disconnect(i);
+	}
+	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &in, &out);
+	own = port_gamepad_claim();
+	port_gamepad_lend(own, 0, none, 0, 0, 0, 0);
+	for (step = 0; step < 20000 && !wrong; step++)
+	{
+		int plays[4] = {0, 0, 0, 0}, held = 0, refused = 0;
+		seed = seed * 1664525 + 1013904223;
+		k = (int)(seed >> 16 & 7);
+		if (k >= WALK_PADS)
+			key = !key;
+		else if (port[k] >= 0)
+		{
+			port_gamepad_disconnect(port[k]);
+			if (port[k] == own)
+				there = 0;
+			port[k] = -1;
+		}
+		else
+		{
+			port[k] = port_gamepad_claim_port(last[k]);
+			if (port[k] < 0)
+				port[k] = port_gamepad_claim();
+			if (port[k] >= 0)
+				last[k] = port[k];
+			refused = port[k] < 0;
+		}
+		/* the keyboard's state, as window.c gives it */
+		if (!beside && port_gamepad_lend(own, (WORD)(key ? 16 : 0), none, 0, 0, 0, 0))
+			beside = 1;
+		if (beside && (key || port_gamepad_beside_there(own)))
+			port_gamepad_beside(own, (WORD)(key ? 16 : 0), none, 0, 0, 0, 0);
+		if (beside && key)
+			there = 1;
+		for (i = 0; i < WALK_PADS; i++)
+			if (port[i] >= 0)
+			{
+				if (plays[port[i]])
+					wrong = "two gamepads have one port";
+				plays[port[i]] = i + 1;
+				held++;
+				port_gamepad_set_state(port[i], 0, none, (short)(1000 * (i + 1)), 0, 0, 0);
+			}
+		if (refused && held < 4)
+			wrong = "a gamepad found no port while fewer than four have one";
+		/* the game (input_update_device_changes) */
+		if (seed >> 24 & 3)
+			continue; /* (it does not look after every step) */
+		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &in, &out);
+		for (i = 0; i < 4; i++)
+		{
+			if ((out >> i & 1) && open[i])
+			{
+				XInputClose(open[i]);
+				open[i] = NULL;
+			}
+			if (in >> i & 1)
+			{
+				if (open[i])
+					wrong = "the game is told of a gamepad it has open already";
+				open[i] = XInputOpen(XDEVICE_TYPE_GAMEPAD, i, XDEVICE_NO_SLOT, NULL);
+			}
+			if (!open[i] != !(plays[i] || (i == own && there)))
+				wrong = i == own ? "the keyboard's port is not open, or open with nobody there" :
+					"a gamepad's port is not open, or open with nobody there";
+			/* (a press of before may have to be given first) */
+			for (round = 0; round < 4 && open[i]; round++)
+				if (!SUCCEEDED(XInputGetState(open[i], &state)))
+					wrong = "an open port cannot be read";
+			if (open[i] && !wrong && state.Gamepad.sThumbLX != 1000 * plays[i])
+				wrong = "a port reads another gamepad's stick";
+			if (open[i] && !wrong && (state.Gamepad.wButtons & 16) != (i == own && key ? 16 : 0))
+				wrong = i == own ? "the key is not down in the keyboard's port, or not up" : "the key is down in a gamepad's port";
+		}
+	}
+	for (i = 0; i < 4; i++)
+	{
+		if (open[i])
+			XInputClose(open[i]);
+		port_gamepad_disconnect(i);
+	}
+	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &in, &out);
+	if (wrong)
+		printf("(step %d)\n", step);
+	return wrong;
+}
+
 /* the way out: the backend's sends after main has returned, and the speeds
    of port 3 they read */
 static int g_main_returned, g_exit_sends;
@@ -635,6 +749,13 @@ int main()
 			"gamepad held", read && pad != NULL && SUCCEEDED(XInputGetState(pad, &state)) && state.Gamepad.wButtons == 16 &&
 			state.Gamepad.bAnalogButtons[1] == 0 && state.Gamepad.sThumbRX == 0);
 		XInputClose(pad);
+	}
+
+	{
+		const char *wrong = walk();
+		if (wrong)
+			printf("(%s)\n", wrong);
+		TEST_CHECK("port_gamepad_lend", "six gamepads come and go 20,000 times beside the keyboard: each reaches its own port", !wrong);
 	}
 
 	/* another program in front: the gamepad plugged in, nothing of it the

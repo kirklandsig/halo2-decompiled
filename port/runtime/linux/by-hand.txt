@@ -1,0 +1,100 @@
+What a person looks at on this PC
+=================================
+
+check-pc.sh looks at what a program can see by itself. These need you: each
+says what to do, then what should happen. Try the ones you can, write what you
+saw after "Seen:", and send this file with pc-check.txt. Write first which
+system and desktop you have, and whether you log in to Wayland or X11.
+
+  1. The double click. Unpack the file with your desktop's own program and
+     double-click halo2-port. A window asks for your copy of the game. (If
+     nothing happens, or an editor opens, write down which file manager it
+     was, and start play.sh as the page says.)
+     Seen:
+
+  2. The copy of your disc. Choose the disc's image. A window shows how far
+     the copy is, and then the game starts by itself. At the next start
+     nothing is asked.
+     Seen:
+
+  3. What is missing. Run check-pc.sh. If it ends with a command to install
+     something, type that as it stands. The system takes it without a
+     complaint, and the check run again finds nothing missing.
+     Seen:
+
+  4. The graphics card. Play the first level for some minutes. The window's
+     title says how many pictures come in a second: write the lowest and the
+     usual number down, with your card's name. No part of the picture
+     flickers, is black or is missing.
+     Seen:
+
+  5. The window. Drag its borders, maximise it, press F11 for full screen and
+     F11 again, and go to another program and back with Alt+Tab. The picture
+     keeps its shape, and the window comes back with the size it had.
+     Seen:
+
+  6. The mouse. While the window has the focus the mouse turns the view and
+     never leaves the window. Alt+Tab frees it for another program, and it
+     turns the view again when you come back.
+     Seen:
+
+  7. The keyboard. With a layout that is not the American one, the keys go by
+     their place: those left of the letter that is under your left forefinger
+     walk. No key stays held after you went to another program.
+     Seen:
+
+  8. Two displays, or a scaled one. Drag the window to the other display and
+     make it full screen there. It fills that display alone, and the picture
+     is as sharp as on the first.
+     Seen:
+
+  9. A gamepad. Plug it in before the start, and once while the game runs. The
+     menus move, both sticks and triggers do what they should and it rumbles
+     in a fight. Pull it out while it rumbles and put it back: it works again.
+     Seen:
+
+ 10. The sound. While the game plays, pull the headset out and put it back, or
+     choose another device in the desktop's sound settings. The sound goes on
+     on the new device, without a restart and without crackling.
+     Seen:
+
+ 11. The films and the music. The game begins with a film, with its sound. The
+     music plays from the title on.
+     Seen:
+
+ 12. The PC asleep, the screen locked. Let the PC sleep in the middle of a
+     level and wake it; lock the screen and unlock it. The game goes on where
+     it was, with its picture and its sound, and no key stays held.
+     Seen:
+
+ 13. The end. Close the window in a level, once right after the game saved.
+     The program is gone within a few seconds, and the save is there at the
+     next start. Log out of the desktop while the game runs: the same.
+     Seen:
+
+ 14. The desktop's menu. Type sh play.sh --menu in a terminal in this folder.
+     The game stands in the desktop's menu under its games, and starts from
+     there.
+     Seen:
+
+ 15. Started from Steam. If you use Steam, add play.sh to it as a game of
+     another maker's, and start it there. The window opens, also with Steam's
+     overlay on, and one gamepad plays one player, not two.
+     Seen:
+
+ 16. A program that draws over games. If you use one that shows the frame
+     rate, start the game with it. The window opens. If it does not, write the
+     program's name down and send log.txt.
+     Seen:
+
+ 17. Two PCs. Start the game on a second PC on the same network, on any
+     system, and open System Link in both. Each sees the other's game, and a
+     match goes to its end. If not, open the ports the page names in both
+     firewalls, and write down whether that was it.
+     Seen:
+
+ 18. The way to the first menu. Give the file to someone who has not seen the
+     game's port, with nothing else said, and watch, up to the main menu. They
+     get there with the folder's own words alone. Write down each place where
+     they stopped or asked.
+     Seen:

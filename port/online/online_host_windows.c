@@ -982,33 +982,21 @@ void port_net_host_pause(void)
 
 /* ---- random bytes ----
 
-   The system's random source, from one of two system libraries, each
-   loaded at run time: the older call first (one library, one call, no
-   handle to open), then the newer one asked for the system's own
-   generator. */
+   The system's random source, its library loaded at run time and asked
+   for the system's own generator. (The older library's call for it has a
+   number for a name, which virus scanners know from programs that lock a
+   user's files.) */
 
 static pthread_once_t ws_random_once = PTHREAD_ONCE_INIT;
-static unsigned char (PORT_WS_CALL *ws_random_old)(void *buffer, unsigned long count);
-static long (PORT_WS_CALL *ws_random_new)(void *algorithm, unsigned char *buffer, unsigned long count, unsigned long flags);
+static long (PORT_WS_CALL *ws_random)(void *algorithm, unsigned char *buffer, unsigned long count, unsigned long flags);
 #define WS_RANDOM_SYSTEM 2
 
 static void ws_random_start(void)
 {
-	void *library = dlopen("advapi32.dll", RTLD_NOW | RTLD_LOCAL), *found = NULL;
-	if (library && (found = dlsym(library, "SystemFunction036")) != NULL)
-	{
-		memcpy(&ws_random_old, &found, sizeof(found));
-		return;
-	}
-	if (library)
-		dlclose(library);
-	library = dlopen("bcrypt.dll", RTLD_NOW | RTLD_LOCAL);
-	if (library && (found = dlsym(library, "BCryptGenRandom")) != NULL)
-	{
-		memcpy(&ws_random_new, &found, sizeof(found));
-		return;
-	}
-	if (library)
+	void *library = dlopen("bcrypt.dll", RTLD_NOW | RTLD_LOCAL), *found = library ? dlsym(library, "BCryptGenRandom") : NULL;
+	if (found)
+		memcpy(&ws_random, &found, sizeof(found));
+	else if (library)
 		dlclose(library);
 }
 
@@ -1017,11 +1005,7 @@ int PORT_NET_CALL port_net_random(void *buffer, unsigned int count)
 	if (!count)
 		return 0;
 	pthread_once(&ws_random_once, ws_random_start);
-	if (ws_random_old)
-		return ws_random_old(buffer, count) ? 0 : -1;
-	if (ws_random_new)
-		return ws_random_new(NULL, (unsigned char *)buffer, count, WS_RANDOM_SYSTEM) == 0 ? 0 : -1;
-	return -1;
+	return ws_random && ws_random(NULL, (unsigned char *)buffer, count, WS_RANDOM_SYSTEM) == 0 ? 0 : -1;
 }
 
 #else

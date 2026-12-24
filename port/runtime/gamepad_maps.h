@@ -1,8 +1,9 @@
 /* port/runtime/gamepad_maps.h: the parts of a gamepad's map line that both
    gamepad backends read alike (gamepad_evdev.c for Linux, "Maps" there has
-   the format; gamepad_windows_maps.c for Windows): its hex digits, its
-   fields, a line's condition, and the lists of gamepads another program has
-   in its own hands. Functions of the file that includes it. */
+   the format; gamepad_windows_maps.c for Windows): a file's text, whether a
+   line is for this system and what the player is told where none is, a
+   line's fields and its condition, and the lists of gamepads another program
+   has in its own hands. Functions of the file that includes it. */
 
 #ifndef PORT_GAMEPAD_MAPS_H
 #define PORT_GAMEPAD_MAPS_H
@@ -69,6 +70,100 @@ static int port_map_condition(const char *value, size_t length)
 		holds = !(found[0] == '0' || strcmp(setting, "false") == 0);
 	}
 	return negate ? !holds : holds;
+}
+
+/* a file's text as plain letters, in its own room; its new length. Editors of
+   Windows put a mark in front, or save 16 bits a letter behind another one;
+   of those only a name in a line can have more than plain letters, and
+   nothing reads that */
+static size_t port_map_plain(char *text, size_t length)
+{
+	const unsigned char *from = (const unsigned char *)text;
+	size_t i, big;
+	if (length >= 3 && from[0] == 0xef && from[1] == 0xbb && from[2] == 0xbf)
+	{
+		memmove(text, text + 3, length - 3);
+		return length - 3;
+	}
+	if (length < 2 || !((from[0] == 0xff && from[1] == 0xfe) || (from[0] == 0xfe && from[1] == 0xff)))
+		return length;
+	big = from[0] == 0xfe;
+	for (i = 1; 2 * i + 1 < length; i++)
+		text[i - 1] = (char)(from[2 * i + !big] || from[2 * i + big] >= 0x80 ? '?' : from[2 * i + big]);
+	return i - 1;
+}
+
+/* what a line is to this system's program */
+enum port_map_kind
+{
+	PORT_MAP_NOTHING,    /* an empty one or a remark */
+	PORT_MAP_UNREADABLE, /* none that begins with a GUID of 32 hex digits */
+	PORT_MAP_ELSEWHERE,  /* one for another system */
+	PORT_MAP_OTHER_WAY,  /* one that numbers a pad's parts as another way to read pads does */
+	PORT_MAP_NOT_NOW,    /* one whose condition does not hold */
+	PORT_MAP_GOOD,
+	PORT_MAP_KINDS
+};
+
+/* a line from *LINE to END, for SYSTEM as the lines name it: its GUID, and
+   *LINE behind the spaces in front */
+static enum port_map_kind port_map_line(const char **line, const char *end, const char *system, unsigned char guid[16])
+{
+	const char *at = *line, *field;
+	int i;
+	while (at < end && (*at == ' ' || *at == '\t'))
+		at++;
+	*line = at;
+	if (at == end || *at == '#')
+		return PORT_MAP_NOTHING;
+	if (end - at < 33 || at[32] != ',')
+		return PORT_MAP_UNREADABLE;
+	for (i = 0; i < 16; i++)
+	{
+		const int high = port_hex(at[2 * i]), low = port_hex(at[2 * i + 1]);
+		if (high < 0 || low < 0)
+			return PORT_MAP_UNREADABLE;
+		guid[i] = (unsigned char)(high << 4 | low);
+	}
+	for (field = at + 33; field < end; field++)
+	{
+		const char *key, *value;
+		size_t key_length, value_length;
+		field = port_map_field(field, end, &key, &key_length, &value, &value_length);
+		if (port_same_word(key, key_length, "platform") && !port_same_word(value, value_length, system))
+			return PORT_MAP_ELSEWHERE;
+		if (port_same_word(key, key_length, "hint") && !port_map_condition(value, value_length))
+			return PORT_MAP_NOT_NOW;
+	}
+	/* (on Linux the mark stands in the GUID the pad is compared with) */
+	return guid[14] && strcmp(system, "Windows") == 0 ? PORT_MAP_OTHER_WAY : PORT_MAP_GOOD;
+}
+
+/* what the player is told of the text of one of the port's own settings,
+   NAME, that has no line for this system: without it the setting would do
+   nothing and nobody would know why */
+static void port_map_tell(const char *name, const char *text, size_t length, const char *system)
+{
+	const char *end = text + length, *line_end;
+	unsigned char guid[16];
+	int seen[PORT_MAP_KINDS] = {0};
+	for (; text < end; text = line_end + 1)
+	{
+		for (line_end = text; line_end < end && *line_end != '\n' && *line_end != '\r'; line_end++)
+			;
+		seen[port_map_line(&text, line_end, system, guid)]++;
+	}
+	if (seen[PORT_MAP_GOOD] || seen[PORT_MAP_NOT_NOW])
+		return;
+	if (seen[PORT_MAP_ELSEWHERE])
+		fprintf(stderr, "port runtime: gamepads: %s has lines for another system alone. Copy the gamepad's line that has "
+			"platform:%s in it\n", name, system);
+	else if (seen[PORT_MAP_OTHER_WAY])
+		fprintf(stderr, "port runtime: gamepads: %s has lines alone that number the buttons in another way than this game reads "
+			"them. Copy the gamepad's line whose first word ends in 0000\n", name);
+	else
+		fprintf(stderr, "port runtime: gamepads: %s has no line that can be read. Copy the gamepad's line whole: its first word "
+			"has 32 digits and letters from a to f, and a comma behind it\n", name);
 }
 
 /* a list of vendor/product pairs (0x045e/0x028e, ...); the count, or -1

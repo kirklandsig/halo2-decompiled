@@ -72,8 +72,13 @@
    returns: Windows may leave a gamepad's motors running after the program
    that started them has ended.
 
-   Two kinds. The library presents some pads only. Any other that Windows
-   lists, a PlayStation or a Nintendo pad say, is read through the system's
+   The library presents some pads only. PlayStation pads can describe
+   their own reports (gamepad_playstation.c), which also lets us compare
+   their sticks with those of a possible copy. With button maps or lists
+   of devices to ignore, the joystick reader applies those choices instead.
+
+   Two kinds. Any other pad that Windows
+   lists, a Nintendo pad say, is read through the system's
    older joystick calls and a map of its buttons (gamepad_windows_maps.c),
    into the same state, and plays like the others but for the motors. For
    one with no map the search says once that it cannot be used and what
@@ -155,10 +160,11 @@ struct port_winpad
 	int last_port; /* the port it had when it was last plugged in, or -1 */
 	int swap_xy; /* HALO2_PORT_GAMEPAD_SWAP_XY when it was plugged in */
 	struct port_winpad_state last; /* the state last passed on */
+	long long pressed; /* when a button last went down, in milliseconds */
+	unsigned presses;  /* and how often one has */
 	/* the motor speeds last sent (changed only with the send lock held) */
 	unsigned sent; /* both together for the lock-free stop */
 	int waits; /* plugged in, and in no port until its first press ("Two kinds" above) */
-	long long pressed; /* when a button of it last went down, or 0 */
 	long long asked; /* the press that is to bring it in, or 0 */
 	struct port_joypad joypad; /* one of another kind: its map */
 };
@@ -211,13 +217,6 @@ static void port_winpad_publish(const struct port_winpad *pad, const struct port
 	port_gamepad_set_state(pad->port, buttons, analog, state->left_x, state->left_y, state->right_x, state->right_y);
 }
 
-static long long port_winpad_milliseconds(void)
-{
-	struct timespec now;
-	clock_gettime(CLOCK_MONOTONIC, &now);
-	return (long long)now.tv_sec * 1000 + now.tv_nsec / 1000000;
-}
-
 /* ---- the ports ---- */
 
 /* whether a gamepad of the other kind is in a port, and has had a button
@@ -265,6 +264,7 @@ static void port_winpad_found(int number, const struct port_winpad_state *state)
 	struct port_winpad *pad = &port_winpads[number];
 	pad->last = *state;
 	pad->pressed = pad->asked = 0;
+	pad->presses = 0;
 	pad->waits = pad->last_port < 0 && port_winpad_other_plays(number, 0);
 	if (!pad->waits)
 		port_winpad_claim(number);
@@ -274,6 +274,13 @@ static void port_winpad_found(int number, const struct port_winpad_state *state)
 }
 
 /* ---- reading ---- */
+
+static long long port_winpad_milliseconds(void)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return (long long)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+}
 
 /* reads a plugged-in gamepad: its state goes to its port when it changed,
    and the gamepad comes out of its port when the library no longer has
@@ -295,6 +302,7 @@ static void port_winpad_read(int number)
 	if (state.buttons & ~pad->last.buttons)
 	{
 		pad->pressed = now;
+		pad->presses++;
 		if (pad->waits && !pad->asked)
 			pad->asked = now;
 	}
@@ -424,7 +432,10 @@ static void port_winpad_search(int lost_only)
 		}
 		pthread_mutex_lock(&port_winpad_lock);
 		port_winpad_found(number, &state);
+		plugged_in = pad->port >= 0;
 		pthread_mutex_unlock(&port_winpad_lock);
+		if (plugged_in)
+			port_playstation_beside(1);
 	}
 }
 
@@ -483,6 +494,47 @@ static void port_winpad_search_others(const unsigned long *models, int count)
 	}
 }
 
+/* ---- a PlayStation gamepad that may be one of the library's ---- */
+
+#define PORT_WINPAD_ALIKE 8192 /* a quarter of the way: a copy may have a dead zone of its own */
+
+int port_windows_gamepad_like(const short stick[4], long long since, long long *when, unsigned *presses)
+{
+	int number, found = -1;
+	pthread_mutex_lock(&port_winpad_lock);
+	if (!stick)
+		found = (int)since;
+	for (number = 0; number < PORT_WINPAD_COUNT && found < 0; number++)
+	{
+		const struct port_winpad *pad = &port_winpads[number];
+		if (pad->port >= 0 && pad->pressed && pad->pressed >= since &&
+			abs(pad->last.left_x - stick[0]) < PORT_WINPAD_ALIKE && abs(pad->last.left_y - stick[1]) < PORT_WINPAD_ALIKE &&
+			abs(pad->last.right_x - stick[2]) < PORT_WINPAD_ALIKE && abs(pad->last.right_y - stick[3]) < PORT_WINPAD_ALIKE)
+			found = number;
+	}
+	if (found >= 0)
+	{
+		*when = port_winpads[found].pressed;
+		*presses = port_winpads[found].presses;
+	}
+	pthread_mutex_unlock(&port_winpad_lock);
+	return found;
+}
+
+void port_windows_gamepad_moves(int number, int port)
+{
+	struct port_winpad *pad = &port_winpads[number];
+	pthread_mutex_lock(&port_winpad_lock);
+	if (pad->port >= 0 && port_gamepad_claim_port(port) == port)
+	{
+		port_gamepad_disconnect(pad->port);
+		pad->port = pad->last_port = port;
+		port_gamepad_device(port);
+		port_winpad_publish(pad, &pad->last);
+	}
+	pthread_mutex_unlock(&port_winpad_lock);
+}
+
 /* says once of each pad that Windows has and the library does not present
    that the game cannot use it; called after a whole search */
 static void port_winpad_tell_others(const unsigned long *models, int count)
@@ -497,16 +549,48 @@ static void port_winpad_tell_others(const unsigned long *models, int count)
 	pthread_mutex_unlock(&port_winpad_lock);
 	for (i = 0; i < count && !playing; i++)
 	{
-		for (k = 0; k < told_count && told[k] != models[i]; k++)
+		const unsigned long model = models[i];
+		for (k = 0; k < told_count && told[k] != model; k++)
 			;
-		if (k < told_count || told_count == most || port_joypad_mapped(models[i]))
+		if (k < told_count || told_count == most || port_joypad_mapped(model) || port_host_playstation_pad(model))
 			continue;
-		told[told_count++] = models[i];
+		told[told_count++] = model;
 		fprintf(stderr, "port runtime: gamepads: Windows has a gamepad or joystick (%04lx:%04lx) that its gamepad library does not "
 			"know and the port has no list of buttons for, so the game cannot use it as it is. The keyboard and the mouse play, "
-			"and so does an Xbox pad; or a program that shows this pad to Windows as an Xbox pad; or a line for it in "
-			"HALO2_PORT_GAMEPAD_MAP.\n", models[i] >> 16, models[i] & 0xffff);
+			"and so does an Xbox pad; or a program that shows this pad to Windows as an Xbox pad; or give the game a line for it "
+			"in HALO2_PORT_GAMEPAD_MAP, the one with " PORT_MAP_DIGITS " in its first word.\n", model >> 16, model & 0xffff,
+			PORT_MAP_DIGITS_OF(model >> 16, model & 0xffff));
 	}
+}
+
+/* A pad must go to just one reader. The joystick reader alone knows the
+   player's maps and the launcher's lists of pads it keeps for itself. */
+static void port_winpad_others(void)
+{
+	void *library = port_winpad_named ? port_winpad_library : NULL;
+	struct port_host_pad pads[PORT_WINPAD_ALL];
+	unsigned long models[PORT_WINPAD_ALL];
+	int listed = port_host_other_gamepads(library, pads, PORT_WINPAD_ALL);
+	int i, count = 0, playing = 0, reports = 0;
+	const int mapped = port_setting("HALO2_PORT_GAMEPAD_MAP") || port_setting("HALO2_PORT_GAMEPAD_MAP_FILE") ||
+		port_setting("SDL_GAMECONTROLLERCONFIG") || port_setting("SDL_GAMECONTROLLERCONFIG_FILE") ||
+		port_setting("SDL_GAMECONTROLLER_IGNORE_DEVICES") || port_setting("SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT");
+	for (i = 0; i < listed && i < PORT_WINPAD_ALL; i++)
+	{
+		if (!mapped && port_host_playstation_pad(pads[i].model))
+			reports = 1;
+		else
+			models[count++] = pads[i].model;
+	}
+	pthread_mutex_lock(&port_winpad_lock);
+	for (i = 0; i < PORT_WINPAD_COUNT; i++)
+		playing |= port_winpads[i].port >= 0;
+	pthread_mutex_unlock(&port_winpad_lock);
+	port_playstation_beside(playing);
+	if (reports)
+		port_playstation_search(library);
+	port_winpad_search_others(models, count);
+	port_winpad_tell_others(models, count);
 }
 
 static void port_winpad_step(void)
@@ -566,11 +650,7 @@ static void *port_winpad_thread(void *unused)
 			returned = now;
 			if (all)
 			{
-				unsigned long models[PORT_WINPAD_ALL];
-				int count = port_host_other_gamepads(port_winpad_named ? port_winpad_library : NULL, models, PORT_WINPAD_ALL);
-				count = count < PORT_WINPAD_ALL ? count : PORT_WINPAD_ALL;
-				port_winpad_search_others(models, count);
-				port_winpad_tell_others(models, count);
+				port_winpad_others();
 				searched = now;
 			}
 		}

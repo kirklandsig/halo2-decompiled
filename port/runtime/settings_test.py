@@ -386,6 +386,8 @@ def cases():
              mode="start", after=added(crlf(older + "# mine"), groups, "\r\n")),
         Case("and in its letters", b"\xff\xfe" + crlf(older).encode("utf-16-le"), {"HALO2_PORT_LOG_MB": "4"}, mode="start",
              after=b"\xff\xfe" + added(crlf(older), groups, "\r\n").encode("utf-16-le")),
+        Case("but not behind half a letter, where nobody could read them", b"\xff\xfe" + crlf(older).encode("utf-16-le") + b"\n",
+             {"HALO2_PORT_LOG_MB": "4"}, mode="start", after="same"),
         Case("a folder nobody may write into", named="shut/mine.txt", mode="start", shut="folder", tells="cannot be written"),
         Case("a file nobody may read", b"HALO2_PORT_LOG_MB = 3\n", mode="start", shut="file", tells="cannot be read"),
         Case("a folder where the file should be", mode="start", shut="folder in its place", tells=""),

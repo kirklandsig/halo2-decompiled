@@ -335,18 +335,18 @@ PORT_IMPORT void *__stdcall OpenThread(unsigned long access, int inherit, unsign
 PORT_IMPORT long __stdcall NtWaitForSingleObject(void *handle, unsigned char alertable, const long long *timeout);
 PORT_IMPORT long __stdcall NtClose(void *handle);
 /* a stack overflow (above): kernel32.dll's stack guarantee, ntdll.dll's
-   memory query and protection change, its thread start, which takes no
-   lock of the C library's or the heap's, and its process end, which runs
-   no DLL's code */
+   memory query, kernel32.dll's protection change, ntdll.dll's thread
+   start, which takes no lock of the C library's or the heap's, and
+   kernel32.dll's process end, which runs no DLL's code */
 PORT_IMPORT int __stdcall SetThreadStackGuarantee(unsigned long *size);
 PORT_IMPORT long __stdcall NtQueryVirtualMemory(void *process, const void *address, int information, void *data,
 	unsigned long size, unsigned long *written);
-PORT_IMPORT long __stdcall NtProtectVirtualMemory(void *process, void **address, unsigned long *size,
-	unsigned long protection, unsigned long *old_protection);
+PORT_IMPORT int __stdcall VirtualProtectEx(void *process, void *address, unsigned long size, unsigned long protection,
+	unsigned long *old_protection);
 PORT_IMPORT long __stdcall RtlCreateUserThread(void *process, void *security, unsigned char suspended,
 	unsigned long zero_bits, unsigned long stack_reserve, unsigned long stack_commit,
 	long (__stdcall *routine)(void *argument), void *argument, void **thread, void *client_id);
-PORT_IMPORT long __stdcall NtTerminateProcess(void *process, long status);
+PORT_IMPORT int __stdcall TerminateProcess(void *process, unsigned int status);
 PORT_IMPORT unsigned int __stdcall timeBeginPeriod(unsigned int milliseconds);
 /* the system's rules for the program (kernel32.dll): kind 4 is its power
    throttling, three words: the form's version (1), the rules the program
@@ -885,7 +885,7 @@ static void port_crash_in_words(void *information)
    calls */
 static __declspec(noreturn) void port_end_process(int status)
 {
-	NtTerminateProcess((void *)-1, status);
+	TerminateProcess(GetCurrentProcess(), (unsigned int)status);
 	for (;;)
 		SleepEx(0xfffffffful, 0);
 }
@@ -1047,9 +1047,8 @@ struct port_memory_place
 void __cdecl port_windows_stack_room(void)
 {
 	struct port_memory_place place;
-	unsigned long room = PORT_STACK_ROOM, top, length = 0x1000, old;
+	unsigned long room = PORT_STACK_ROOM, top, old;
 	char *bottom;
-	void *at;
 	__asm__ volatile("movl %%fs:4, %0" : "=r"(top));
 	/* the stack's bottom: the start of the reservation this frame is in */
 	if (NtQueryVirtualMemory((void *)-1, &place, 0, &place, sizeof(place), 0) < 0)
@@ -1060,8 +1059,7 @@ void __cdecl port_windows_stack_room(void)
 	if (NtQueryVirtualMemory((void *)-1, bottom + PORT_STACK_ROOM, 0, &place, sizeof(place), 0) < 0 ||
 		place.state != PORT_MEMORY_COMMITTED || (place.protection & (PORT_PAGE_NO_ACCESS | PORT_PAGE_GUARD)))
 		return;
-	at = bottom + PORT_STACK_ROOM;
-	NtProtectVirtualMemory((void *)-1, &at, &length, place.protection | PORT_PAGE_GUARD, &old);
+	VirtualProtectEx(GetCurrentProcess(), bottom + PORT_STACK_ROOM, 0x1000, place.protection | PORT_PAGE_GUARD, &old);
 }
 
 /* ---- exit and on_exit ---- */

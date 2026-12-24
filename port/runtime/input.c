@@ -435,6 +435,15 @@ void PORT_HOST_CALL port_gamepad_film(int shown)
 	pthread_mutex_unlock(&port_input_lock);
 }
 
+int port_gamepad_film_shown(void)
+{
+	int shown;
+	pthread_mutex_lock(&port_input_lock);
+	shown = port_input_film;
+	pthread_mutex_unlock(&port_input_lock);
+	return shown;
+}
+
 unsigned PORT_HOST_CALL port_gamepad_forgotten(void)
 {
 	unsigned forgets;

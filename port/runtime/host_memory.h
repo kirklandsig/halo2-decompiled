@@ -162,10 +162,23 @@ void PORT_HOST_CALL port_host_physical_protect_call(port_host_physical_protected
    one, so written code that keeps 16-byte values on the stack aligns it
    itself.
 
+   port_host_code_pages gives such a block, of the same 32, whose pages
+   are never writable and runnable at once: all of it may be written and
+   none of it run, until port_host_code_pages_run says of a part that it
+   is written (run not 0: it may be run and read, not written), and back
+   (run 0). It works on whole pages, every page the part touches, so no
+   thread may run code in a page that is made writable. For code written
+   once and run often this is the call to use: a virus scanner takes
+   memory that can be written and run at once for a sign of a program that
+   unpacks itself, and some systems refuse it. A change costs 10 to 30
+   millionths of a second while other threads run, so code written anew
+   for each draw uses the first call. port_host_code_pages_run: 0, or -1
+   with errno (EINVAL for a part outside a block of this kind).
+
    port_host_code_memory_free takes a whole block away, by the address
    the first call gave; no thread may be running code in it. 0, or -1
    with errno EINVAL for an address that is not a block's start (or one
-   freed already). Both calls are thread-safe.
+   freed already). Every call here is thread-safe.
 
    port_host_code_memory_name says which block an address is in: the
    block's name ("" when it was given none, its first 79 characters when
@@ -176,6 +189,8 @@ void PORT_HOST_CALL port_host_physical_protect_call(port_host_physical_protected
    (the Windows start-up's does; windows/start.c). The text stays the
    runtime's, and holds until the block is freed. */
 void *PORT_HOST_CALL port_host_code_memory(size_t length, const char *name);
+void *PORT_HOST_CALL port_host_code_pages(size_t length, const char *name);
+int PORT_HOST_CALL port_host_code_pages_run(void *at, size_t length, int run);
 int PORT_HOST_CALL port_host_code_memory_free(void *address);
 const char *PORT_HOST_CALL port_host_code_memory_name(const void *address, size_t *offset);
 

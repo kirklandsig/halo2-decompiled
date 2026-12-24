@@ -168,30 +168,9 @@ static const struct
 static const char *port_joy_line(const char *line, const char *end, unsigned long model)
 {
 	unsigned char guid[16];
-	const char *field;
-	int i;
-	while (line < end && (*line == ' ' || *line == '\t'))
-		line++;
-	if (end - line < 33 || line[32] != ',')
+	if (port_map_line(&line, end, "Windows", guid) != PORT_MAP_GOOD ||
+		((unsigned long)(guid[4] | guid[5] << 8) << 16 | (unsigned long)(guid[8] | guid[9] << 8)) != model)
 		return NULL;
-	for (i = 0; i < 16; i++)
-	{
-		const int high = port_hex(line[2 * i]), low = port_hex(line[2 * i + 1]);
-		if (high < 0 || low < 0)
-			return NULL;
-		guid[i] = (unsigned char)(high << 4 | low);
-	}
-	if (((unsigned long)(guid[4] | guid[5] << 8) << 16 | (unsigned long)(guid[8] | guid[9] << 8)) != model || guid[14])
-		return NULL;
-	for (field = line + 33; field < end; field++)
-	{
-		const char *key, *value;
-		size_t key_length, value_length;
-		field = port_map_field(field, end, &key, &key_length, &value, &value_length);
-		if ((port_same_word(key, key_length, "platform") && !port_same_word(value, value_length, "Windows")) ||
-			(port_same_word(key, key_length, "hint") && !port_map_condition(value, value_length)))
-			return NULL;
-	}
 	return line + 33;
 }
 
@@ -225,7 +204,7 @@ static const char *port_joy_file_text(const char *name)
 		return "";
 	if (fseek(file, 0, SEEK_END) == 0 && (length = ftell(file)) > 0 && length <= 16 * 1024 * 1024 &&
 		fseek(file, 0, SEEK_SET) == 0 && (text = (char *)malloc((size_t)length + 1)) != NULL)
-		text[fread(text, 1, (size_t)length, file)] = 0;
+		text[port_map_plain(text, fread(text, 1, (size_t)length, file))] = 0;
 	fclose(file);
 	return text ? text : "";
 }
@@ -270,6 +249,11 @@ static const char *port_joy_map(unsigned long model, size_t *length)
 		{
 			file = port_joy_file_text("HALO2_PORT_GAMEPAD_MAP_FILE");
 			other_file = port_joy_file_text("SDL_GAMECONTROLLERCONFIG_FILE");
+			if (port_setting("HALO2_PORT_GAMEPAD_MAP"))
+				port_map_tell("HALO2_PORT_GAMEPAD_MAP", port_setting("HALO2_PORT_GAMEPAD_MAP"),
+					strlen(port_setting("HALO2_PORT_GAMEPAD_MAP")), "Windows");
+			if (*file)
+				port_map_tell("HALO2_PORT_GAMEPAD_MAP_FILE", file, strlen(file), "Windows");
 		}
 		if (!port_joy_kept_elsewhere(model))
 		{

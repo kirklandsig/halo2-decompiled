@@ -47,6 +47,7 @@ OUT = ROOT / "build" / "port" / "runtime"
 # the test program of each family, in the order of work
 FAMILIES = [
     ("clock and threads", "clock_threads_test.cpp"),
+    ("the processor's time stamp counter", "time_stamp_test.cpp"),
     ("files", "files_test.cpp"),
     ("the drives' folders", "drives_test.cpp"),
     ("saves at the program's end", "finish_test.cpp"),
@@ -59,6 +60,7 @@ FAMILIES = [
     ("input", "input_test.cpp"),
     ("gamepads (Linux event devices)", "gamepad_test.cpp"),
     ("gamepad maps (Linux event devices)", "gamepad_map_test.cpp"),
+    ("a gamepad that is there twice (Linux event devices)", "gamepad_twice_test.cpp"),
     ("the gamepads' whole range (Linux event devices)", "gamepad_range_test.cpp"),
     ("the scripted gamepad", "gamepad_script_test.cpp"),
     ("the game's file layer", "game_files_test.cpp"),
@@ -80,6 +82,7 @@ FAMILIES = [
 # its object comes from a generated unit that includes the file and takes
 # each name's address, so the compiler emits them (as port/link.py does).
 GAME_SOURCES = {
+    "time_stamp_test.cpp": ["src/timing_counters_and_fixups.cpp", "src/havok_processor_clock.cpp"],
     "game_files_test.cpp": ["src/files.cpp", "src/file_search.cpp"],
     "game_input_test.cpp": ["src/input_gamepads.cpp"],
     "gamepad_range_test.cpp": ["src/input_gamepads.cpp", "src/input_gamepad_mapping.cpp"],
@@ -162,7 +165,8 @@ LINK = ["clang", "--target=i686-linux-gnu", "-no-pie"]
 # told the name as HOST_IOCTL (test_rumble.h's stand-in rumble device, and
 # gamepad_map_test.cpp's stand-in pads)
 WRAP_IOCTL = {"gamepad_test.cpp": "gamepad_evdev.o", "game_input_test.cpp": "gamepad_evdev.o",
-              "gamepad_map_test.cpp": "gamepad_evdev.o", "gamepad_range_test.cpp": "gamepad_evdev.o"}
+              "gamepad_map_test.cpp": "gamepad_evdev.o", "gamepad_range_test.cpp": "gamepad_evdev.o",
+              "gamepad_twice_test.cpp": "gamepad_evdev.o"}
 
 # the variables the Linux gamepad backend reads its maps and device lists
 # from (gamepad_evdev.c), beside the port's own settings: taken out of every
@@ -894,18 +898,58 @@ def closed_gamepad_checks(output, errors, mode):
              "a gamepad the user may not read is named once, a keyboard is not (%s)" % (", ".join(told) or "none"))]
 
 
+def map_line_checks(output, errors, mode):
+    """what the Linux backend says of a pad with buttons of its own numbers, and of a player's lines that are none for it"""
+    lines = [line[len("port runtime: gamepads: "):] for line in errors.splitlines() if line.startswith("port runtime: gamepads: ")]
+    if mode == "no-line":
+        want = [r"HALO2_PORT_GAMEPAD_MAP has lines for another system alone\. Copy .* platform:Linux ",
+                r"a gamepad or joystick is plugged in \(7777:0001\) that numbers .* HALO2_PORT_GAMEPAD_MAP, the one with 777700000100 in"]
+    elif mode in ("editors", "editors-16"):
+        want = [r"HALO2_PORT_GAMEPAD_MAP has no line that can be read\. Copy ", r"the gamepad in port 1 follows the map "]
+    else:
+        return []
+    return [("PASS" if len(lines) == len(want) and all(map(re.match, want, lines)) else "FAIL", "port_evdev_attach",
+             "says once why a player's line does nothing, and names a pad that needs one (%s)" % " / ".join(lines))]
+
+
+def joypad_line_checks(errors):
+    """the same on Windows: lines for another way to read pads, and a file with none"""
+    lines = re.findall(r"^port runtime: gamepads: (HALO2_PORT_GAMEPAD_MAP\w* has .*)", errors.replace("\r", ""), re.M)
+    good = len(lines) == 2 and lines[0].startswith("HALO2_PORT_GAMEPAD_MAP has lines alone that number") and lines[1].startswith(
+        "HALO2_PORT_GAMEPAD_MAP_FILE has no line that can be read. Copy")
+    return [("PASS" if good else "FAIL", "XGetDeviceChanges", "says once why a player's lines do nothing (%s)" % " / ".join(lines))]
+
+
 def gamepad_line_checks(output, errors, mode):
     """the backend's line about a pad that Windows has and its gamepad library
     does not know: one for each model, once, and none while a gamepad plays"""
+    if (mode or "").startswith("playstation"):
+        said = [(name, len(re.findall(words, errors.replace("\r", "")))) for name, words in (
+            ("it plays", r"a PlayStation gamepad \(054c:0ce6\) plays in port \d;"),
+            ("it is there beside an Xbox pad", r"a PlayStation gamepad \(054c:0ce6\) is there beside an Xbox pad"),
+            ("it is that one", r"the PlayStation gamepad \(054c:0ce6\) in port 1 is shown to Windows as an Xbox pad too"),
+            ("its form is its own", r"a PlayStation gamepad \(054c:0ce6\) reports in a form of its own"),
+            ("nobody knows it", r"gamepad library does not know"))]
+        wanted = {"playstation": [4, 0, 0, 0, 0], "playstation-beside": [3, 2, 1, 0, 0], "playstation-form": [1, 0, 0, 1, 0]}[mode]
+        return [("PASS" if [n for _, n in said] == wanted else "FAIL", "port_playstation_search",
+                 "what is said of the pads (%s)" % ", ".join("%s: %d" % one for one in said))]
+    if mode == "others":
+        lines = re.findall(r"\((\w+:\w+)\) that its .* the one with (\w+) in its first word\.", errors.replace("\r", ""))
+        if lines != [("1234:0003", "341200000300"), ("1234:0004", "341200000400")]:
+            return [("FAIL", "port_host_other_gamepads", "says which line such a pad needs (%s)" % lines)]
+        if "HALO2_PORT_GAMEPAD_MAP has" in errors:
+            return joypad_line_checks(errors)
     if mode not in ("others", "others-playing"):
         return overflow_report_checks(output, errors, mode)
+    kept = len(re.findall(r"a PlayStation gamepad \(054c:0ce6\) is plugged in, but another program keeps", errors))
     told = re.findall(r"^port runtime: gamepads: Windows has a gamepad or joystick \((\w+:\w+)\) that its gamepad library does not "
                       r"know and the port has no list of buttons for", errors.replace("\r", ""), re.M)
     if mode == "others":
-        return [("PASS" if told == ["1234:0003", "1234:0004"] else "FAIL", "port_host_other_gamepads",
-                 "each pad the library does not know is named once (%s)" % (", ".join(told) or "none"))]
-    return [("PASS" if not told else "FAIL", "port_host_other_gamepads",
-             "nothing is said of such a pad while another plays (%s)" % (", ".join(told) or "none"))]
+        return [("PASS" if told == ["1234:0003", "1234:0004"] and kept == 2 else "FAIL", "port_host_other_gamepads",
+                 "each pad the game cannot use is named once (%s; %d that another program keeps)" % (", ".join(told) or "none", kept))]
+    return [("PASS" if not told and kept == 2 else "FAIL", "port_host_other_gamepads",
+             "nothing is said of a pad the library does not know while another plays (%s; %d that another program keeps)" % (
+                 ", ".join(told) or "none", kept))]
 
 
 def written_code_report_checks(output, errors, mode):
@@ -1204,15 +1248,61 @@ class SettingsRun:
         return self.test.run_checks(self.extra, self.root, self.prefix, output, errors)
 
 
-FILE_CHECKS = {"finish_test.cpp": finish_file_checks, "log_test.cpp": log_file_checks}
+def counter_reading_checks(root, output, mode):
+    """the processor's counter in the whole of the game's source: each file
+    that names the instruction is built. A reading calls port_time_stamp
+    (which reads and scales), or scales the instruction's result at once. A
+    header that names it has to be in one of those files, or a new one would
+    pass unseen"""
+    naming = {}
+    for base in ("src", "include"):
+        for path in (ROOT / base).rglob("*"):
+            if path.suffix in (".cpp", ".h") and path.is_file():
+                text = re.sub(r"//[^\n]*|/\*.*?\*/", " ", path.read_text(errors="replace"), flags=re.S)
+                if re.search(r"\brdtsc\b", text):
+                    naming[path] = set(re.findall(r'#include\s*[<"]([^">]+)[">]', text))
+    files = sorted(path for path in naming if path.suffix == ".cpp")
+    included = set().union(*(naming[path] for path in files))
+    wrong = ["%s is in no file built here" % path.name for path in naming
+             if path.suffix == ".h" and path.name not in included]
+
+    command = game_cxx()
+
+    def readings(path):
+        p = subprocess.run(command + ["-S", str(path.relative_to(ROOT)), "-o", "-"], cwd=ROOT, capture_output=True, text=True)
+        if p.returncode:
+            return 0, 0
+        direct = len(re.findall(r"\bcalll?\s+port_time_stamp\b", p.stdout))
+        return (direct + len(re.findall(r"\brdtsc\b", p.stdout)),
+                direct + len(re.findall(r"\brdtsc\s+calll?\s+port_time_stamp_scale\b", p.stdout)))
+
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        found = list(pool.map(readings, files))
+    wrong += ["%s: %d of %d" % (path.name, scaled, all_of_them) for path, (all_of_them, scaled) in zip(files, found)
+              if not all_of_them or scaled != all_of_them]
+    return [("FAIL" if wrong or not files else "PASS", "port_time_stamp_scale",
+             "scales every reading in the %d game files that name the instruction%s" % (
+                 len(files), " (%s)" % "; ".join(wrong) if wrong else ""))]
+
+
+FILE_CHECKS = {"time_stamp_test.cpp": counter_reading_checks,
+               "finish_test.cpp": finish_file_checks, "log_test.cpp": log_file_checks}
 
 ERROR_CHECKS = {"memory_test.cpp": written_code_report_checks, "places_test.cpp": places_line_checks, "sse_fixup_test.cpp": fixup_report_checks, "console_test.cpp": dashboard_line_checks,
                 "drives_test.cpp": drives_line_checks, "files_test.cpp": user_folder_line_checks,
-                "gamepad_windows_test.cpp": gamepad_line_checks, "gamepad_test.cpp": closed_gamepad_checks}
+                "gamepad_windows_test.cpp": gamepad_line_checks, "gamepad_test.cpp": closed_gamepad_checks,
+                "gamepad_map_test.cpp": map_line_checks}
 
 
 # the Linux tests that run more than once
 LINUX_TEST_RUNS = {"gamepad_test.cpp": [(None, {}), ("a gamepad the user may not read", {"HALO2_PORT_TEST_MODE": "unreadable"})],
+                   "gamepad_map_test.cpp": [
+                       (None, {}),
+                       ("a pad that needs a line", {"HALO2_PORT_TEST_MODE": "no-line", "HALO2_PORT_GAMEPAD_MAP":
+                                                    "03000000777700000100000000000000,Pad,a:b1,platform:Windows,"}),
+                       ("lines in a file with a mark in front", {"HALO2_PORT_TEST_MODE": "editors", "HALO2_PORT_GAMEPAD_MAP":
+                                                                 "3000000777700000100000000000000,Pad,a:b0,platform:Linux,"}),
+                       ("lines in a file of 16-bit letters", {"HALO2_PORT_TEST_MODE": "editors-16", "HALO2_PORT_GAMEPAD_MAP": "a:b0"})],
                    "drives_test.cpp": DRIVES_RUNS, "finish_test.cpp": FINISH_RUNS, "places_test.cpp": PLACES_RUNS_LINUX,
                    "log_test.cpp": LOG_RUNS_LINUX}
 # (the window's close is the interrupt signal here)
@@ -1759,8 +1849,8 @@ def run_family(name, test, objs, log):
 # and in the Windows build of the port's other C files (clang's
 # i686-pc-windows-msvc picks a processor with no SSE).
 WINDOWS_RUNTIME = ["clock_threads.c", "errors.c", "handles.c", "files.c", "paths.c", "drives.c", "times.c", "memory.c",
-                   "console.c", "input.c", "gamepad_script.c", "gamepad_windows.c", "gamepad_windows_maps.c", "host_windows.c",
-                   "places_windows.c",
+                   "console.c", "input.c", "gamepad_script.c", "gamepad_windows.c", "gamepad_windows_maps.c",
+                   "gamepad_playstation.c", "host_windows.c", "places_windows.c",
                    "player.c", "sse_fixup.c", "settings.c"]
 WINDOWS_CC = ["clang", "--target=i686-pc-windows-msvc", "-std=c99", "-O1", "-msse2", "-mfpmath=sse",
               "-Wall", "-Wextra", "-Wno-unused-parameter", "-Iport/platform"]
@@ -1768,6 +1858,7 @@ WINDOWS_TEST = "namesakes_test.cpp"
 # the other tests run as Windows programs: (family, test)
 WINDOWS_MORE_TESTS = [("the scripted gamepad", "gamepad_script_test.cpp"), ("input", "input_test.cpp"),
                       ("times", "times_test.cpp"), ("clock and threads", "clock_threads_test.cpp"),
+                      ("the processor's time stamp counter", "time_stamp_test.cpp"),
                       ("console", "console_test.cpp"), ("files", "files_test.cpp"),
                       ("the drives' folders", "drives_test.cpp"), ("saves at the program's end", "finish_test.cpp"),
                       ("a save cut off", "saves_test.cpp"),
@@ -1798,7 +1889,17 @@ WINDOWS_TEST_LIBRARIES = {
                                   "joyConfigChanged": "_port_fake_joy_anew@4",
                                   "port_fake_joypads": "port_fake_joypads,DATA",
                                   "port_fake_anew": "port_fake_anew,DATA",
-                                  "port_fake_listed": "port_fake_listed,DATA"}),
+                                  "port_fake_listed": "port_fake_listed,DATA",
+                                  "port_fake_report_pads": "port_fake_report_pads,DATA",
+                                  "port_fake_wait_hook": "port_fake_wait_hook,DATA",
+                                  "CreateFileW": "_port_fake_open@28",
+                                  "CloseHandle": "_port_fake_close@4",
+                                  "ReadFile": "_port_fake_read@20",
+                                  "HidD_GetPreparsedData": "_port_fake_describe@8",
+                                  "HidD_FreePreparsedData": "_port_fake_forget@4",
+                                  "HidP_GetCaps": "_port_fake_sizes@8",
+                                  "HidP_GetUsageValue": "_port_fake_value@32",
+                                  "HidP_GetUsages": "_port_fake_buttons@32"}),
 }
 # lines a player has: for the pad nobody knows, and behind that one, since the
 # last that fits counts, a line for another system, one for another way to
@@ -1835,15 +1936,27 @@ WINDOWS_TEST_RUNS = {
                                              "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
         ("pads the system's library does not know", {"HALO2_PORT_TEST_MODE": "others",
                                                      "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
+        ("the same with lines of the player's that are for none", {
+            "HALO2_PORT_TEST_MODE": "others", "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll",
+            "HALO2_PORT_GAMEPAD_MAP": "03000000341200000300000000006800,Pad,a:b1,platform:Windows,", "HALO2_PORT_GAMEPAD_MAP_FILE": "LINES"}),
         ("such pads beside one that plays", {"HALO2_PORT_TEST_MODE": "others-playing",
                                              "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
+        # A launcher with an ignore list selects the joystick reader for these pads too.
         ("pads read by a list of their buttons", {"HALO2_PORT_TEST_MODE": "joypads",
+                                                  "SDL_GAMECONTROLLER_IGNORE_DEVICES": "0x28de/0x11ff",
                                                   "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
         ("one pad that Windows shows twice", {"HALO2_PORT_TEST_MODE": "joypads-twin",
+                                              "SDL_GAMECONTROLLER_IGNORE_DEVICES": "0x28de/0x11ff",
                                               "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
         ("the player's own lists of buttons", {"HALO2_PORT_TEST_MODE": "joypads-map", "HALO2_PORT_GAMEPAD_MAP": JOYPAD_MAPS,
                                                "SDL_GAMECONTROLLER_IGNORE_DEVICES": "0x28de/0x11ff,0x057e/0x2009",
                                                "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
+        ("PlayStation pads", {"HALO2_PORT_TEST_MODE": "playstation",
+                              "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
+        ("PlayStation pads beside an Xbox pad", {"HALO2_PORT_TEST_MODE": "playstation-beside",
+                                                 "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
+        ("a PlayStation pad in the maker's own form", {"HALO2_PORT_TEST_MODE": "playstation-form",
+                                                       "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
         ("the crash report's motor stop", {"HALO2_PORT_TEST_MODE": "crash",
                                             "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
         ("the time limit's motor stop", {"HALO2_PORT_TEST_MODE": "timed", "HALO2_PORT_WINDOWS_SECONDS": "5",
@@ -2331,7 +2444,7 @@ WINDOWS_START_TRACE = {
         ("NtQueryVirtualMemory", r"ffffffff,[0-9a-f]{8},00000000,[0-9a-f]{8},0000001c,00000000", "00000000"),
         ("SetThreadStackGuarantee", r"[0-9a-f]{8}", "00000001"),
         ("NtQueryVirtualMemory", r"ffffffff,[0-9a-f]{4}4000,00000000,[0-9a-f]{8},0000001c,00000000", "00000000"),
-        ("NtProtectVirtualMemory", r"ffffffff,[0-9a-f]{8},[0-9a-f]{8},00000104,[0-9a-f]{8}", "00000000"),
+        ("VirtualProtectEx", r"ffffffff,[0-9a-f]{4}4000,00001000,00000104,[0-9a-f]{8}", "00000001"),
         ("timeBeginPeriod", r"00000001", "00000000"),
         ("LoadLibraryA", r'[0-9a-f]{8} "kernel32.dll"', None),
         ("GetProcAddress", r'[0-9a-f]{8},[0-9a-f]{8} "SetProcessInformation"', None),
@@ -2354,7 +2467,7 @@ WINDOWS_START_TRACE = {
         ("NtQueryVirtualMemory", r"ffffffff,[0-9a-f]{8},00000000,[0-9a-f]{8},0000001c,00000000", "00000000"),
         ("SetThreadStackGuarantee", r"[0-9a-f]{8}", "00000001"),
         ("NtQueryVirtualMemory", r"ffffffff,[0-9a-f]{4}4000,00000000,[0-9a-f]{8},0000001c,00000000", "00000000"),
-        ("NtProtectVirtualMemory", r"ffffffff,[0-9a-f]{8},[0-9a-f]{8},00000104,[0-9a-f]{8}", "00000000"),
+        ("VirtualProtectEx", r"ffffffff,[0-9a-f]{4}4000,00001000,00000104,[0-9a-f]{8}", "00000001"),
         ("timeBeginPeriod", r"00000001", "00000000"),
         ("LoadLibraryA", r'[0-9a-f]{8} "kernel32.dll"', None),
         ("GetProcAddress", r'[0-9a-f]{8},[0-9a-f]{8} "SetProcessInformation"', None),
@@ -2843,6 +2956,16 @@ def run_windows(args):
     own test (windows/start_test.c) runs too, linked with each C library
     DLL's part (WINDOWS_START_RUNS).
     Prints the summary; returns the exit status."""
+    # --family: one test alone, or the host layer's or the start-up's part
+    # (the namesakes and the link are looked at each time)
+    def wanted(*names):
+        chosen = getattr(args, "family", None)
+        return not chosen or chosen in names or chosen in [n.replace("_test.cpp", "") for n in names]
+
+    parts = [(family, test) for family, test in WINDOWS_MORE_TESTS] + [("host layer", WINDOWS_HOST_TEST), ("start-up", WINDOWS_START_TEST)]
+    if not any(wanted(*one) for one in parts):
+        print("no family %s; there are: %s" % (args.family, ", ".join(t.replace("_test.cpp", "") for _, t in parts)))
+        return 2
     probe = load_probe()
     log = []
     c_library = getattr(args, "windows_library", None) or "msvcrt"
@@ -3153,6 +3276,9 @@ def run_windows(args):
                 if extra.get("HALO2_PORT_GAMEPAD_SCRIPT") == "SCRIPT":
                     (test_root / "script.txt").write_text(WINDOWS_TEST_SCRIPT)
                     test_env["HALO2_PORT_GAMEPAD_SCRIPT"] = "Z:" + str(test_root / "script.txt")
+                if extra.get("HALO2_PORT_GAMEPAD_MAP_FILE") == "LINES":
+                    (test_root / "maps.txt").write_bytes(b"\xff\xfe" + "a line with no number\r\n".encode("utf-16-le"))
+                    test_env["HALO2_PORT_GAMEPAD_MAP_FILE"] = "Z:" + str(test_root / "maps.txt")
             test_env["HALO2_PORT_ROOT"] = "Z:" + str(test_root)
             if letters:
                 test_env["LC_ALL"] = WINDOWS_LETTERS_LOCALE
@@ -3240,7 +3366,7 @@ def run_windows(args):
     # run under Wine with a fresh root of its own
     family_built = []
     for family, test in WINDOWS_MORE_TESTS:
-        if args.family and args.family not in (family, test, test.replace("_test.cpp", "")):
+        if not wanted(family, test):
             continue
         stem = pathlib.Path(test).stem
         obj, exe = out / (stem + ".obj"), out / (stem + ".exe")
@@ -3337,7 +3463,8 @@ def run_windows(args):
     test_flags = WINDOWS_CC + ["-Iport/runtime/windows"]
     host_programs, wrong = [], None
     for shows, stem, defines in ((None, "host_layer_test", []),
-                                 ("over a Windows as strict as its documents", "host_layer_strict", [strict_define])):
+                                 ("over a Windows as strict as its documents", "host_layer_strict", [strict_define])
+                                 ) if wanted("host layer", WINDOWS_HOST_TEST) else ():
         exe, obj = host_dir / (stem + ".exe"), out / (stem + ".obj")
         p = run(test_flags + defines + ["-c", "port/runtime/" + WINDOWS_HOST_TEST, "-o", str(obj)], log)
         if p.returncode != 0 or p.stderr.strip():
@@ -3659,7 +3786,8 @@ def run_windows(args):
         report.append("the start-up: its test's library does not build:\n%s" % (p.stdout + p.stderr).strip()[-3000:])
         status = 1
     start_built, start_runs, start_good, start_programs = 0, 0, 0, []
-    for variant, defines in (("", []), ("_plain", ["-DPORT_TEST_PLAIN_MAIN"])):
+    with_start = wanted("start-up", WINDOWS_START_TEST)
+    for variant, defines in (("", []), ("_plain", ["-DPORT_TEST_PLAIN_MAIN"])) if with_start else ():
         test_obj_s = out / ("start_test%s.obj" % variant)
         p = run(WINDOWS_CC + defines + ["-c", "port/runtime/" + WINDOWS_START_TEST, "-o", str(test_obj_s)], log)
         if p.returncode != 0 or p.stderr.strip():
@@ -3700,14 +3828,15 @@ def run_windows(args):
     windows_programs += start_built
     windows_runs += start_runs
     windows_wrong += start_runs - start_good
-    report.append("the start-up (%s, with msvcrt.dll and ucrtbase.dll, main as _main and as \"main\") under Wine: "
-                  "%d programs, %d of %d runs as they must be (%s)"
-                  % (WINDOWS_START, start_built, start_good, start_runs,
-                     ", ".join([mode or "checks" for mode, _, _, _, _, _ in WINDOWS_START_RUNS] +
-                               ["trace", "shell"] + ["started by itself, " + run[0] for run in WINDOWS_ALONE_RUNS] +
-                               ["behind play.cmd, " + run[0] for run in WINDOWS_PLAY_RUNS if run] +
-                               ["by run_program.py, " + run[0] for run in WINDOWS_RUNNER_RUNS])))
-    if start_built < 4:
+    if with_start:
+        report.append("the start-up (%s, with msvcrt.dll and ucrtbase.dll, main as _main and as \"main\") under Wine: "
+                      "%d programs, %d of %d runs as they must be (%s)"
+                      % (WINDOWS_START, start_built, start_good, start_runs,
+                         ", ".join([mode or "checks" for mode, _, _, _, _, _ in WINDOWS_START_RUNS] +
+                                   ["trace", "shell"] + ["started by itself, " + run[0] for run in WINDOWS_ALONE_RUNS] +
+                                   ["behind play.cmd, " + run[0] for run in WINDOWS_PLAY_RUNS if run] +
+                                   ["by run_program.py, " + run[0] for run in WINDOWS_RUNNER_RUNS])))
+    if with_start and start_built < 4:
         status = 1
 
     # the runtime's own calls (its Windows objects' _Name@N) that passed

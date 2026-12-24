@@ -1096,7 +1096,10 @@ static void port_settings_add(const char *bytes, size_t length)
 	const char *line_end;
 	unsigned mark;
 	int file, e;
-	if (text.failed || !text.data || !(mark = port_mark_in(text.data)) || mark == port_settings_list())
+	/* (16-bit letters with half a one at the end: whatever stands behind that
+	   half could not be read, and would be added anew at each start) */
+	if (text.failed || !text.data || !(mark = port_mark_in(text.data)) || mark == port_settings_list() ||
+		((letters == PORT_LETTERS_LITTLE || letters == PORT_LETTERS_BIG) && (length & 1)))
 	{
 		free(text.data);
 		return;

@@ -599,10 +599,19 @@ int port_host_dlclose(void *library);
    nothing of any other pad, so a player whose pad is plugged in and does
    nothing would be told that there is none. Windows's own list of input
    devices has them: this counts the gamepads and joysticks in it that the
-   library leaves out, and gives the first MOST of them as their maker's
-   number << 16 | their model's. LIBRARY: where the list's two calls are
-   looked for first, for a test's stand-in; NULL: only in the system. */
-int port_host_other_gamepads(void *library, unsigned long *models, int most);
+   library leaves out, and gives the first MOST of them. LIBRARY: where the
+   list's two calls are looked for first, for a test's stand-in; NULL: only
+   in the system. */
+#define PORT_HOST_PAD_NAME 512
+struct port_host_pad
+{
+	unsigned long model;           /* its maker's number << 16 | its model's */
+	char name[PORT_HOST_PAD_NAME]; /* the path it opens by */
+};
+int port_host_other_gamepads(void *library, struct port_host_pad *pads, int most);
+/* whether a model is a PlayStation 4 or 5 gamepad, which the port reads
+   without that library (gamepad_playstation.c) */
+int port_host_playstation_pad(unsigned long model);
 
 /* ---- math (math.h's names) ---- */
 
