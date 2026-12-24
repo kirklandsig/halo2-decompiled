@@ -26,8 +26,9 @@ static void finish_first(LPDIRECTSOUNDSTREAM s, DWORD result, DWORD bytes)
     p->result = result;
     if (p->packet.pdwCompletedSize)
         *p->packet.pdwCompletedSize = bytes;
+    /* A film reuses the packet's samples as soon as it sees completion. */
     if (p->packet.pdwStatus)
-        *p->packet.pdwStatus = result;
+        __atomic_store_n(p->packet.pdwStatus, result, __ATOMIC_RELEASE);
     if (p->callback) {
         p->next = NULL;
         *notification_tail = p;
@@ -222,7 +223,7 @@ static HRESULT METHOD submit(LPDIRECTSOUNDSTREAM s, XMEDIAPACKET *in, XMEDIAPACK
     if (in->pdwCompletedSize)
         *in->pdwCompletedSize = 0;
     if (in->pdwStatus)
-        *in->pdwStatus = XMEDIAPACKET_STATUS_PENDING;
+        __atomic_store_n(in->pdwStatus, XMEDIAPACKET_STATUS_PENDING, __ATOMIC_RELEASE);
     if (s->last)
         s->last->next = p;
     else {

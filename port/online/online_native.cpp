@@ -136,8 +136,8 @@ int port_option(int level, int name)
    (a session's and a helper's), so a key is counted: it stays until each
    registration of it is released. A key's identifier goes in the header
    of every datagram sent to a peer's secure address, and a datagram whose
-   key is not registered here is dropped; the key's 16 bytes are kept but
-   not used. All callers run on the game's main loop. */
+   key is not registered here is dropped. All callers run on the game's
+   main loop. */
 const int port_key_room = 8;            /* at most 8: port_association keeps a bit for each */
 const int port_key_default = 8;            /* function_8d840's cfgKeyRegMax */
 int port_key_capacity = port_key_default;
@@ -146,7 +146,6 @@ struct port_key
 {
 	DWORD uses;
 	XNKID kid;
-	XNKEY key;
 };
 
 port_key port_keys[port_key_room];
@@ -1471,7 +1470,6 @@ int __stdcall XNetRegisterKey(const XNKID *kid, const XNKEY *key)
 		return 1;                      /* all 8 in use */
 	entry->uses = 1;
 	entry->kid = *kid;
-	entry->key = *key;
 	port_net_keep(1);
 	return 0;
 }
@@ -1985,6 +1983,8 @@ int __stdcall XNetQosListen(const XNKID *kid, const BYTE *data, DWORD size, DWOR
 		memset(listener, 0, sizeof(*listener));
 		return 0;
 	}
+	if ((flags & port_qos_listen_data) && (size > port_qos_data_limit || (size && !data)))
+		return 1;
 	if (!listener && (flags & XNET_QOS_LISTEN_ENABLE))
 	{
 		if (!port_qos_open())
@@ -2001,9 +2001,8 @@ int __stdcall XNetQosListen(const XNKID *kid, const BYTE *data, DWORD size, DWOR
 		return 1;
 	if (flags & port_qos_listen_data)
 	{
-		if (size > port_qos_data_limit || (size && !data))
-			return 1;
-		memmove(listener->data, data, size);
+		if (size)
+			memmove(listener->data, data, size);
 		listener->size = size;
 	}
 	if (flags & port_qos_listen_rate)
@@ -2663,9 +2662,8 @@ struct port_voice_mail
 {
 	port_voice_mail_state state;
 	BYTE *buffer;              /* recording: the game's buffer */
-	DWORD buffer_size;
 	DWORD limit;               /* recording: the most frames it may take */
-	DWORD longest;             /* recording: the longest time, in milliseconds */
+	DWORD timeout;             /* recording time with grace, in milliseconds */
 	const BYTE *frames;        /* playing: the first frame of the buffer */
 	DWORD count;               /* frames recorded, or frames to play */
 	DWORD played;
@@ -2678,8 +2676,6 @@ struct port_voice_local
 	bool registered;
 	bool headset;              /* what the game was last told */
 	unsigned char number;      /* the running number of the port's next frame */
-	XHV_PROCESSING_MODE mode;
-	XHV_VOICE_MASK mask;
 	port_voice_mail mail;
 };
 
@@ -2693,7 +2689,6 @@ struct port_voice_remote
 	unsigned int last_frame;   /* the host's clock at its last frame */
 	int credit;                /* frames it may still have played now (port_voice_burst) */
 	unsigned int credit_time;  /* the host's clock up to which they are counted */
-	DWORD priority;
 	int held;                  /* frames that wait for an earlier one */
 	bool waiting[port_voice_hold];   /* by number, modulo port_voice_hold */
 	unsigned char number[port_voice_hold];
@@ -2706,7 +2701,6 @@ struct port_voice_state
 {
 	ITitleXHV *callback;
 	DWORD remote_room;
-	DWORD streams;
 	int sync;
 	port_voice_local local[PORT_VOICE_PORTS];
 	port_voice_remote remote[port_voice_remote_room];
@@ -3015,7 +3009,7 @@ HRESULT __stdcall XHVEngine::SetCallbackInterface(ITitleXHV *callback)
 
 HRESULT __stdcall XHVEngine::SetMaxPlaybackStreamsCount(DWORD count)
 {
-	port_voice.streams = count;
+	(void)count;
 	return S_OK;
 }
 
@@ -3040,7 +3034,7 @@ HRESULT __stdcall XHVEngine::SetProcessingMode(DWORD port, XHV_PROCESSING_MODE m
 {
 	if (port >= PORT_VOICE_PORTS)
 		return E_FAIL;
-	port_voice.local[port].mode = mode;
+	(void)mode;
 	return S_OK;
 }
 
@@ -3108,7 +3102,6 @@ HRESULT __stdcall XHVEngine::SetVoiceMask(DWORD port, const XHV_VOICE_MASK *mask
 {
 	if (port >= PORT_VOICE_PORTS || !mask)
 		return E_FAIL;
-	port_voice.local[port].mask = *mask;
 	port_voice_mask((int)port, mask->fPitchScale, mask->fWhisperValue);
 	return S_OK;
 }
@@ -3131,9 +3124,6 @@ HRESULT __stdcall XHVEngine::SetMixBinMapping(XUID xuid, DWORD port, const void 
    is on */
 HRESULT __stdcall XHVEngine::SetPlaybackPriority(XUID xuid, DWORD port, XHV_PLAYBACK_PRIORITY priority)
 {
-	port_voice_remote *entry = port_voice_find(&xuid);
-	if (entry)
-		entry->priority = priority;
 	if (port == PORT_VOICE_SPEAKERS)
 		port_voice_speakers_enable((unsigned int)xuid.qwUserID, priority != (XHV_PLAYBACK_PRIORITY)-1);
 	return S_OK;
@@ -3191,11 +3181,12 @@ HRESULT __stdcall XHVEngine::VoiceMailRecord(DWORD port, DWORD maximum_time, DWO
 	memset(mail, 0, sizeof(*mail));
 	mail->state = port_voice_mail_recording;
 	mail->buffer = buffer;
-	mail->buffer_size = buffer_size;
 	mail->limit = maximum_time / PORT_VOICE_FRAME_MILLISECONDS;
 	if (mail->limit > room)
 		mail->limit = room;
-	mail->longest = maximum_time;
+	mail->timeout = maximum_time;
+	if (maximum_time <= 0xffffffffu - port_voice_mail_grace_milliseconds)
+		mail->timeout += port_voice_mail_grace_milliseconds;
 	mail->start = port_net_milliseconds();
 	return S_OK;
 }
@@ -3238,7 +3229,8 @@ HRESULT __stdcall XHVEngine::DoWork(void)
 				port_voice_mail *mail = &local->mail;
 				if (mail->state == port_voice_mail_recording)
 				{
-					/* a message being recorded is not chat */
+					if (mail->count >= mail->limit)
+						break;
 					memcpy(mail->buffer + port_voice_mail_header + mail->count * PORT_VOICE_HEADSET_SIZE, frame + 1, PORT_VOICE_HEADSET_SIZE);
 					mail->count++;
 					if (mail->count >= mail->limit)
@@ -3251,7 +3243,7 @@ HRESULT __stdcall XHVEngine::DoWork(void)
 			}
 		}
 		if (local->mail.state == port_voice_mail_recording && (local->mail.count >= local->mail.limit ||
-			now - local->mail.start >= local->mail.longest + port_voice_mail_grace_milliseconds))
+			now - local->mail.start >= local->mail.timeout))
 			port_voice_mail_finish((DWORD)port);
 		if (local->mail.state == port_voice_mail_playing)
 			port_voice_mail_play((DWORD)port, now);

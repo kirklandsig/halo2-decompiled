@@ -205,10 +205,36 @@ static int read_blocks(struct reader *r, struct s_block_state *b, struct s_infla
             while (r->length) {
                 if (!s->input_left || !s->output_size)
                     return 0;
-                emit(b, s, r, *s->input++);
-                ++s->total_input;
-                --s->input_left;
-                --r->length;
+                /* Stored bytes are already aligned. Stop each copy at
+                   the next buffer end or history wrap. */
+                unsigned window = b->window_end - b->window;
+                n = b->window_end - b->write;
+                if (n > r->length)
+                    n = r->length;
+                if (n > s->input_left)
+                    n = s->input_left;
+                if (n > s->output_size)
+                    n = s->output_size;
+                /* Keep the order of the two writes if buffers overlap. */
+                const byte *from = s->input;
+                byte *to = s->output, *history = b->write;
+                for (unsigned i = 0; i < n; ++i) {
+                    byte value = from[i];
+                    to[i] = value;
+                    history[i] = value;
+                }
+                s->input += n;
+                s->input_left -= n;
+                s->total_input += n;
+                s->output += n;
+                s->output_size -= n;
+                s->total_output += n;
+                b->write += n;
+                if (b->write == b->window_end)
+                    b->write = b->window;
+                b->read = b->write;
+                r->history += n < window - r->history ? n : window - r->history;
+                r->length -= n;
             }
             end_block(r, b);
             break;

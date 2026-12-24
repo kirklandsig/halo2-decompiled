@@ -372,13 +372,11 @@ void port_voice_encode(struct port_voice_encoder *encoder, const short *samples,
 			else
 			{
 				pitch_part(encoder->excitation, lag, part);
-				for (i = 0; i < PART; i++)
-				{
-					float sum = 0.0f;
-					for (j = 0; j <= i; j++)
-						sum += part[j] * h[i - j];
-					heard[i] = sum;
-				}
+				/* Each output still accumulates the products in pitch order. */
+				memset(heard, 0, sizeof(heard));
+				for (j = 0; j < PART; j++)
+					for (i = j; i < PART; i++)
+						heard[i] += part[j] * h[i - j];
 			}
 			with = dot(target, heard, PART);
 			energy = dot(heard, heard, PART) + 1.0f;

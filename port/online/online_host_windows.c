@@ -188,7 +188,7 @@ int __cdecl _getpid(void);
 
 static pthread_once_t ws_once = PTHREAD_ONCE_INIT;
 static int ws_up;                                 /* the library is loaded and started */
-static long ws_slots[2] = { -1, -1 };             /* a thread's reason and detail */
+static __thread int ws_reason, ws_detail;
 
 static void ws_start(void)
 {
@@ -200,8 +200,6 @@ static void ws_start(void)
 	} answer;
 	void *library;
 	unsigned int i;
-	ws_slots[0] = port_host_thread_slot();
-	ws_slots[1] = port_host_thread_slot();
 	library = dlopen("ws2_32.dll", RTLD_NOW | RTLD_LOCAL);
 	if (!library)
 		return;
@@ -251,25 +249,12 @@ int port_net_host_stand_in(const char *name, void *call, void *was)
 
 void port_net_host_set_last(int reason, int detail)
 {
-	pthread_once(&ws_once, ws_start);
-	if (ws_slots[0] >= 0 && ws_slots[1] >= 0)
-	{
-		port_host_set_thread_value(ws_slots[0], (void *)(intptr_t)reason);
-		port_host_set_thread_value(ws_slots[1], (void *)(intptr_t)detail);
-	}
+	ws_reason = reason;
+	ws_detail = detail;
 }
 
-int port_net_host_last_reason(void)
-{
-	pthread_once(&ws_once, ws_start);
-	return ws_slots[0] >= 0 && ws_slots[1] >= 0 ? (int)(intptr_t)port_host_thread_value(ws_slots[0]) : PORT_NET_ERROR_NONE;
-}
-
-int port_net_host_last_detail(void)
-{
-	pthread_once(&ws_once, ws_start);
-	return ws_slots[0] >= 0 && ws_slots[1] >= 0 ? (int)(intptr_t)port_host_thread_value(ws_slots[1]) : 0;
-}
+int port_net_host_last_reason(void) { return ws_reason; }
+int port_net_host_last_detail(void) { return ws_detail; }
 
 int port_net_host_invalid(void) { return PORT_WS_INVALID; }
 int port_net_host_would_wait(void) { return PORT_WS_WOULD_BLOCK; }
@@ -617,15 +602,14 @@ static void ws_pause(int milliseconds)
 	nanosleep(&wait, NULL);
 }
 
-/* whether a read of the socket would find something now (or fail: the
-   read then says how) */
+/* One when ready, zero when idle, negative on a failed check. */
 static int ws_readable(port_ws_socket s)
 {
 	struct port_ws_set set;
 	struct port_ws_time now = { 0, 0 };
 	set.count = 1;
 	set.sockets[0] = s;
-	return ws_select(0, &set, NULL, NULL, &now) != 0;
+	return ws_select(0, &set, NULL, NULL, &now);
 }
 
 int port_net_host_read_frame(int s, struct port_net_frame *frame, void *buffer,
@@ -640,8 +624,14 @@ int port_net_host_read_frame(int s, struct port_net_frame *frame, void *buffer,
 		int host_length = (int)sizeof(host.bytes);
 		struct port_ws_piece pieces[2];
 		unsigned long read = 0, flags = 0;
-		if (no_wait && !ws_readable(ws_of(s)))
-			return port_net_record(PORT_NET_ERROR_WOULD_BLOCK, PORT_WS_WOULD_BLOCK);
+		if (no_wait)
+		{
+			int ready = ws_readable(ws_of(s));
+			if (ready < 0)
+				return ws_failed();
+			if (!ready)
+				return port_net_record(PORT_NET_ERROR_WOULD_BLOCK, PORT_WS_WOULD_BLOCK);
+		}
 		memset(&host, 0, sizeof(host));
 		pieces[0].bytes = (char *)frame;
 		pieces[0].length = PORT_NET_FRAME_SIZE;

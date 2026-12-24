@@ -410,9 +410,9 @@ static int port_sse_make(const struct port_sse_move *move, unsigned char *xmm)
 
 /* ---- the count and the reports ---- */
 
-static volatile unsigned long port_sse_moves_made;
-static volatile unsigned long port_sse_places_kept;
-static volatile uint32_t port_sse_place[PORT_SSE_PLACES];
+static unsigned long port_sse_moves_made;
+static unsigned long port_sse_places_kept;
+static uint32_t port_sse_place[PORT_SSE_PLACES];
 
 /* a line of the report, made without the C library's print */
 struct port_sse_line
@@ -477,7 +477,7 @@ static int port_sse_new_place(uint32_t at)
 	int i;
 	for (i = 0; i < PORT_SSE_PLACES; i++)
 	{
-		uint32_t seen = port_sse_place[i];
+		uint32_t seen = __atomic_load_n(&port_sse_place[i], __ATOMIC_RELAXED);
 		if (seen == 0)
 			seen = __sync_val_compare_and_swap(&port_sse_place[i], 0, at);
 		if (seen == 0)
@@ -587,7 +587,7 @@ static void port_sse_made(uint32_t at, const struct port_sse_move *move, uint32_
 		if (power == total)
 		{
 			/* read once: another thread may add a place meanwhile */
-			unsigned long places = port_sse_places_kept;
+			unsigned long places = __atomic_load_n(&port_sse_places_kept, __ATOMIC_RELAXED);
 			line.length = 0;
 			port_sse_put(&line, "port runtime: sse fix-up: ");
 			port_sse_put_number(&line, total);
@@ -602,8 +602,8 @@ static void port_sse_made(uint32_t at, const struct port_sse_move *move, uint32_
 unsigned long PORT_HOST_CALL port_sse_fixup_moves(unsigned long *places)
 {
 	if (places)
-		*places = port_sse_places_kept;
-	return port_sse_moves_made;
+		*places = __atomic_load_n(&port_sse_places_kept, __ATOMIC_RELAXED);
+	return __atomic_load_n(&port_sse_moves_made, __ATOMIC_RELAXED);
 }
 
 /* the switch: on unless HALO2_PORT_SSE_FIXUP is "0" */
@@ -772,7 +772,7 @@ static struct port_fault_thread port_fault_threads[PORT_FAULT_THREADS];
 static pthread_key_t port_fault_key;
 static pthread_once_t port_fault_once = PTHREAD_ONCE_INIT;
 static int port_fault_keyed;
-static volatile int port_fault_forking;
+static __thread int port_fault_forking;
 static volatile unsigned long port_fault_reports;
 
 static int port_fault_thread_id(void)
@@ -802,7 +802,7 @@ static struct port_fault_thread *port_fault_find(int thread)
 {
 	int i;
 	for (i = 0; i < PORT_FAULT_THREADS; i++)
-		if (port_fault_threads[i].thread == thread)
+		if (__atomic_load_n(&port_fault_threads[i].thread, __ATOMIC_ACQUIRE) == thread)
 			return &port_fault_threads[i];
 	return NULL;
 }
@@ -810,8 +810,7 @@ static struct port_fault_thread *port_fault_find(int thread)
 static void port_fault_forget(struct port_fault_thread *slot)
 {
 	slot->high = 0;
-	__sync_synchronize();
-	slot->thread = 0;
+	__atomic_store_n(&slot->thread, 0, __ATOMIC_RELEASE);
 }
 
 /* the calling thread's stack put in the table (a slot taken first, then
@@ -876,9 +875,9 @@ static void port_fault_child(void)
 	int me = port_fault_thread_id(), i;
 	for (i = 0; i < PORT_FAULT_THREADS; i++)
 	{
-		int thread = port_fault_threads[i].thread;
+		int thread = __atomic_load_n(&port_fault_threads[i].thread, __ATOMIC_ACQUIRE);
 		if (thread == port_fault_forking && thread != 0)
-			port_fault_threads[i].thread = me;
+			__atomic_store_n(&port_fault_threads[i].thread, me, __ATOMIC_RELEASE);
 		else if (thread != 0)
 			port_fault_forget(&port_fault_threads[i]);
 	}
@@ -905,28 +904,34 @@ int PORT_HOST_CALL port_host_fault_stack(void)
 	if (!(now.ss_flags & SS_DISABLE))
 	{
 		/* one of its own (or the runtime's, from an earlier call): kept */
-		port_fault_record(thread);
-		if (port_fault_keyed && !pthread_getspecific(port_fault_key))
-			pthread_setspecific(port_fault_key, PORT_FAULT_KEPT);
+		if (port_fault_keyed && (pthread_getspecific(port_fault_key) ||
+			pthread_setspecific(port_fault_key, PORT_FAULT_KEPT) == 0))
+			port_fault_record(thread);
 		return 1;
 	}
+	/* A stack we allocate needs its thread's destructor to return it. */
+	if (!port_fault_keyed)
+		return 0;
 	mapping = mmap(NULL, page + bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_STACK, -1, 0);
 	if (mapping == MAP_FAILED)
 		return 0;
 	/* the page below the stack faults, so a handler that runs out of it
 	   ends there and writes nothing over other memory */
-	mprotect(mapping, page, PROT_NONE);
+	if (mprotect(mapping, page, PROT_NONE) != 0 || pthread_setspecific(port_fault_key, mapping) != 0)
+	{
+		munmap(mapping, page + bytes);
+		return 0;
+	}
 	memset(&ours, 0, sizeof(ours));
 	ours.ss_sp = (char *)mapping + page;
 	ours.ss_size = bytes;
 	if (sigaltstack(&ours, NULL) != 0)
 	{
-		munmap(mapping, page + bytes);
+		if (pthread_setspecific(port_fault_key, NULL) == 0)
+			munmap(mapping, page + bytes);
 		return 0;
 	}
 	port_fault_record(thread);
-	if (port_fault_keyed)
-		pthread_setspecific(port_fault_key, mapping);
 	return 1;
 }
 
@@ -948,7 +953,7 @@ static int port_fault_overflow(siginfo_t *information, ucontext_t *state)
 	int thread = port_fault_thread_id(), recorded = 0, overflow;
 	struct port_fault_thread *slot = port_fault_find(thread);
 	struct port_sse_line line;
-	if (slot && slot->thread == thread)
+	if (slot && __atomic_load_n(&slot->thread, __ATOMIC_ACQUIRE) == thread)
 	{
 		high = slot->high;
 		low = slot->low;

@@ -258,7 +258,6 @@ struct port_script_time
 
 struct port_script_step
 {
-	int order;       /* the step's place in the file, for equal times */
 	int line;
 	enum port_script_action action;
 	int pad;         /* its port, 0-3 */
@@ -318,7 +317,6 @@ static int port_script_add(struct port_script *script, const struct port_script_
 		script->capacity = capacity;
 	}
 	script->steps[script->count] = *step;
-	script->steps[script->count].order = script->count;
 	script->count++;
 	return 0;
 }
@@ -759,7 +757,6 @@ unsigned char *volatile port_script_game_time __asm__("?g_510c54@@3PAUs_game_tim
 static pthread_mutex_t port_script_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct port_script port_script_running;
 static const char *port_script_path;  /* the start's own copy of the name */
-static const char *port_script_asked; /* the name in the environment */
 static struct timespec port_script_start_time;
 static int port_script_follow;
 static long port_script_offset;  /* a followed file: the end of its last whole line */
@@ -769,10 +766,10 @@ static int port_script_first;    /* every step before it is made */
    no lock): the first, or -1 when the file could not be read; written
    once, by the start */
 #define PORT_SCRIPT_NOT_STARTED (-2)
-static volatile int port_script_started_port = PORT_SCRIPT_NOT_STARTED;
+static int port_script_started_port = PORT_SCRIPT_NOT_STARTED;
 /* the ports the script owns once started (port_gamepad_script_ports, read
    with no lock): the first, and every pad its steps have named so far */
-static volatile unsigned port_script_owned;
+static unsigned port_script_owned;
 /* the game's reads of the first port since the script started: calls of
    port_script_before_read for it */
 static unsigned long port_script_reads;
@@ -1048,7 +1045,6 @@ static void port_script_begin_pad(const struct port_script_step *step, double no
 	if (state->begun)
 		return;
 	state->begun = 1;
-	port_script_owned |= 1u << step->pad;
 	if (step->action == PORT_SCRIPT_PLUG || step->action == PORT_SCRIPT_UNPLUG)
 		return;
 	if (port_gamepad_connected(step->pad))
@@ -1384,7 +1380,7 @@ static void *port_script_thread(void *unused)
 				script->base[i] = port_script_clock_now(i, now);
 			port_script_take_text(script, port_script_path, added, added_size, &used, &port_script_lines, 1);
 			port_script_offset += used;
-			port_script_owned |= script->pads;
+			__atomic_store_n(&port_script_owned, 1u << PORT_SCRIPT_PORT | script->pads, __ATOMIC_RELEASE);
 			if (script->count > before)
 				fprintf(stderr, "port runtime: gamepad script: %.2f s: %d more steps read (up to line %d)\n", now,
 					script->count - before, port_script_lines);
@@ -1442,11 +1438,16 @@ static void port_script_start_once(void)
 	/* a copy of the file's name: the thread reads the file again by it,
 	   and host code may change the environment while the game runs (on
 	   Windows that frees the old value) */
-	size_t length = strlen(port_script_asked) + 1;
-	char *copy = (char *)malloc(length);
-	if (copy)
-		memcpy(copy, port_script_asked, length);
-	port_script_path = copy ? copy : port_script_asked;
+	const char *asked = getenv("HALO2_PORT_GAMEPAD_SCRIPT");
+	size_t length = asked ? strlen(asked) + 1 : 0;
+	char *copy = length ? (char *)malloc(length) : NULL;
+	if (!copy)
+	{
+		__atomic_store_n(&port_script_started_port, -1, __ATOMIC_RELEASE);
+		return;
+	}
+	memcpy(copy, asked, length);
+	port_script_path = copy;
 	clock_gettime(CLOCK_MONOTONIC, &port_script_start_time);
 	port_script_follow = follow && *follow && strcmp(follow, "0") != 0;
 	pthread_mutex_lock(&port_script_lock);
@@ -1455,12 +1456,14 @@ static void port_script_start_once(void)
 		&port_script_lines, 0);
 	if (lines < 0)
 	{
-		port_script_started_port = -1;
+		free(copy);
+		port_script_path = NULL;
+		__atomic_store_n(&port_script_started_port, -1, __ATOMIC_RELEASE);
 		pthread_mutex_unlock(&port_script_lock);
 		return;
 	}
-	port_script_owned = 1u << PORT_SCRIPT_PORT | port_script_running.pads;
-	port_script_started_port = PORT_SCRIPT_PORT;
+	__atomic_store_n(&port_script_owned, 1u << PORT_SCRIPT_PORT | port_script_running.pads, __ATOMIC_RELAXED);
+	__atomic_store_n(&port_script_started_port, PORT_SCRIPT_PORT, __ATOMIC_RELEASE);
 	memset(port_script_pads, 0, sizeof(port_script_pads));
 	port_script_pads[PORT_SCRIPT_PORT].plugged = 1;
 	port_script_pads[PORT_SCRIPT_PORT].begun = 1;
@@ -1485,7 +1488,7 @@ int PORT_HOST_CALL port_gamepad_script_port(void)
 {
 	const char *path;
 	FILE *file;
-	int started = port_script_started_port;
+	int started = __atomic_load_n(&port_script_started_port, __ATOMIC_ACQUIRE);
 	if (started != PORT_SCRIPT_NOT_STARTED)
 		return started;
 	/* before the start: the file tested as the script's read opens it */
@@ -1504,9 +1507,9 @@ unsigned port_gamepad_script_ports(void)
 	long used;
 	int line;
 	unsigned ports;
-	int started = port_script_started_port;
+	int started = __atomic_load_n(&port_script_started_port, __ATOMIC_ACQUIRE);
 	if (started != PORT_SCRIPT_NOT_STARTED)
-		return started < 0 ? 0 : port_script_owned;
+		return started < 0 ? 0 : __atomic_load_n(&port_script_owned, __ATOMIC_ACQUIRE);
 	/* before the start: the first port while the file can be opened (as
 	   port_gamepad_script_port), and each pad its lines name, read
 	   quietly (the start reports the lines it cannot read) */
@@ -1523,7 +1526,6 @@ int port_gamepad_script_start(void)
 	const char *path = getenv("HALO2_PORT_GAMEPAD_SCRIPT");
 	if (!path || !*path)
 		return 0;
-	port_script_asked = path;
 	pthread_once(&port_script_once, port_script_start_once);
 	return 1;
 }

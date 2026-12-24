@@ -849,8 +849,8 @@ fall behind at another pace: use reads, ticks and levels.
 - **Tick count:** milliseconds since the runtime first read the clock; it comes round after 49.7 days.
 - **Performance counter:** the steady clock in nanoseconds. Waits with a limit count on it too, so
   setting the PC's clock makes none longer.
-- **Threads:** a stack of at least 1 MB, where the game asks for 0x4000 bytes; the priority is kept and
-  has no effect.
+- **Threads** get at least 1 MB of stack where the game asks for 0x4000 bytes.
+  The host chooses their priority.
 - **Errors the game never compares:** bit 29 set, with the host's `errno` in the low bits.
 - **File sharing modes** are not enforced; files may be read, written and deleted by others.
 - **File times:** units of 100 ns from 1601-01-01 UTC, cut and never rounded up, the same on both

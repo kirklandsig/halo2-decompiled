@@ -133,16 +133,24 @@ static int port_region_add(void *address, size_t size)
 	return result;
 }
 
-/* removes an allocation that starts at an address; its size, or 0 */
-static size_t port_region_remove(void *address)
+static int port_pages_free(void *address, size_t length);
+
+/* A failed release leaves the entry available for a retry. */
+static size_t port_region_remove(void *address, int release)
 {
 	int i;
+	DWORD error = PORT_ERROR_INVALID_PARAMETER;
 	size_t size = 0;
 	pthread_mutex_lock(&port_region_lock);
 	for (i = 0; i < PORT_REGION_COUNT; i++)
 	{
 		if (port_regions[i].address == (uintptr_t)address && address)
 		{
+			if (release && port_pages_free(address, port_regions[i].size) != 0)
+			{
+				error = PORT_ERROR_HOST(errno);
+				break;
+			}
 			size = port_regions[i].size;
 			port_regions[i].address = 0;
 			port_regions[i].size = 0;
@@ -150,6 +158,8 @@ static size_t port_region_remove(void *address)
 		}
 	}
 	pthread_mutex_unlock(&port_region_lock);
+	if (release && !size)
+		port_set_error(error);
 	return size;
 }
 
@@ -209,10 +219,13 @@ static void *port_pages_new(void *address, size_t length, int protection)
 	return result;
 }
 
-static void port_pages_free(void *address, size_t length)
+static int port_pages_free(void *address, size_t length)
 {
 	(void)length; /* Windows releases a whole allocation from its start */
-	port_host_virtual_free(address, 0, PORT_HOST_MEM_RELEASE);
+	if (port_host_virtual_free(address, 0, PORT_HOST_MEM_RELEASE) == 0)
+		return 0;
+	errno = EINVAL;
+	return -1;
 }
 
 /* a reservation over a range (no access, nothing behind it); whether it
@@ -379,9 +392,9 @@ static void *port_pages_new(void *address, size_t length, int protection)
 	return result;
 }
 
-static void port_pages_free(void *address, size_t length)
+static int port_pages_free(void *address, size_t length)
 {
-	munmap(address, length);
+	return munmap(address, length);
 }
 
 static void *port_reserve(void *address, size_t length, int flags)
@@ -548,20 +561,12 @@ LPVOID WINAPI port_VirtualAlloc(LPVOID address, SIZE_T size, DWORD allocation_ty
 PORT_EXPORT(VirtualFree, "_VirtualFree@12");
 BOOL WINAPI port_VirtualFree(LPVOID address, SIZE_T size, DWORD free_type)
 {
-	size_t length;
 	if (free_type != MEM_RELEASE || size != 0)
 	{
 		port_set_error(PORT_ERROR_INVALID_PARAMETER);
 		return FALSE;
 	}
-	length = port_region_remove(address);
-	if (length == 0)
-	{
-		port_set_error(PORT_ERROR_INVALID_PARAMETER);
-		return FALSE;
-	}
-	port_pages_free(address, length);
-	return TRUE;
+	return port_region_remove(address, 1) != 0;
 }
 
 /* ---- physical memory ---- */
@@ -949,6 +954,10 @@ static __attribute__((noreturn)) void port_physical_refused(uintptr_t start, siz
 	port_places_end();
 }
 
+/* A competing physical allocation must see the whole transition,
+   including a return to the reservation. */
+static pthread_mutex_t port_physical_lock = PTHREAD_MUTEX_INITIALIZER;
+
 PORT_EXPORT(XPhysicalAlloc, "_XPhysicalAlloc@16");
 void WINAPI port_XPhysicalAlloc(SIZE_T size, DWORD address, DWORD alignment, DWORD protection)
 {
@@ -957,9 +966,17 @@ void WINAPI port_XPhysicalAlloc(SIZE_T size, DWORD address, DWORD alignment, DWO
 	void *wanted = (void *)(uintptr_t)(PORT_PHYSICAL_BASE | address);
 	void *result;
 	(void)alignment; /* the game passes 0 */
-	if (host_protection < 0 || size == 0 || port_region_overlaps((uintptr_t)wanted, length))
+	pthread_mutex_lock(&port_physical_lock);
+	if (host_protection < 0 || size == 0 || length < size || port_region_overlaps((uintptr_t)wanted, length))
 	{
+		pthread_mutex_unlock(&port_physical_lock);
 		port_set_error(PORT_ERROR_INVALID_PARAMETER);
+		return;
+	}
+	if (port_region_add(wanted, length) != 0)
+	{
+		pthread_mutex_unlock(&port_physical_lock);
+		port_set_error(PORT_ERROR_NOT_ENOUGH_MEMORY);
 		return;
 	}
 	/* inside the reservation the block takes its place there, so no other
@@ -969,12 +986,14 @@ void WINAPI port_XPhysicalAlloc(SIZE_T size, DWORD address, DWORD alignment, DWO
 	else
 		result = port_pages_new(wanted, length, host_protection);
 	if (result != wanted)
+		port_region_remove(wanted, 0);
+	pthread_mutex_unlock(&port_physical_lock);
+	if (result != wanted)
 		port_physical_refused((uintptr_t)wanted, length); /* ends the program */
 	/* the graphics memory's fixed place was asked for and could not be had,
 	   which has been said: the game writes there soon (host_memory.h) */
 	if (__atomic_load_n(&port_twin_lacking, __ATOMIC_ACQUIRE))
 		port_places_end();
-	port_region_add(result, length);
 }
 
 /* the host code's call for memory with a new user (host_memory.h), or
@@ -1012,12 +1031,14 @@ void WINAPI port_XPhysicalProtect(LPVOID address, SIZE_T size, DWORD protection)
 PORT_EXPORT(MmFreeContiguousMemory, "_MmFreeContiguousMemory@4");
 void WINAPI port_MmFreeContiguousMemory(PVOID address)
 {
-	size_t length = port_region_remove(address);
-	if (!length)
-		return;
+	size_t length;
+	pthread_mutex_lock(&port_physical_lock);
+	length = port_region_remove(address, 0);
 	/* memory in the reservation goes back to it, in place */
-	if (!port_in_reservation((uintptr_t)address, length) || !port_reservation_decommit((uintptr_t)address, length))
+	if (length && (!port_in_reservation((uintptr_t)address, length) ||
+		!port_reservation_decommit((uintptr_t)address, length)))
 		port_pages_free(address, length);
+	pthread_mutex_unlock(&port_physical_lock);
 }
 
 /* ---- one block seen at two addresses (host_memory.h) ---- */
@@ -1237,7 +1258,7 @@ void *PORT_HOST_CALL port_host_code_memory(size_t length, const char *name)
 		for (i = 0; name && name[i] && i < PORT_CODE_NAME_SIZE - 1; i++)
 			port_code_names[place][i] = name[i];
 		port_code_names[place][name ? i : 0] = 0;
-		port_code_blocks[place].size = size;
+		__atomic_store_n(&port_code_blocks[place].size, size, __ATOMIC_RELAXED);
 		__atomic_store_n(&port_code_blocks[place].address, (uintptr_t)result, __ATOMIC_RELEASE);
 	}
 	else
@@ -1259,7 +1280,8 @@ int PORT_HOST_CALL port_host_code_memory_free(void *address)
 			__atomic_store_n(&port_code_blocks[i].address, 0, __ATOMIC_RELEASE);
 			result = port_code_pages_free(address, port_code_blocks[i].size);
 			error = errno; /* the host's, should it refuse */
-			port_code_blocks[i].size = 0;
+			if (result != 0)
+				__atomic_store_n(&port_code_blocks[i].address, (uintptr_t)address, __ATOMIC_RELEASE);
 			break;
 		}
 	}
@@ -1275,7 +1297,7 @@ const char *PORT_HOST_CALL port_host_code_memory_name(const void *address, size_
 	for (i = 0; i < PORT_CODE_BLOCKS; i++)
 	{
 		uintptr_t start = __atomic_load_n(&port_code_blocks[i].address, __ATOMIC_ACQUIRE);
-		if (start && (uintptr_t)address - start < port_code_blocks[i].size)
+		if (start && (uintptr_t)address - start < __atomic_load_n(&port_code_blocks[i].size, __ATOMIC_RELAXED))
 		{
 			if (offset)
 				*offset = (uintptr_t)address - start;

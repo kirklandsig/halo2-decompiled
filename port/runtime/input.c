@@ -103,8 +103,7 @@ static DWORD port_gamepad_insertions;
 static DWORD port_gamepad_removals;
 static pthread_mutex_t port_input_lock = PTHREAD_MUTEX_INITIALIZER;
 /* the calls of a backend that reads its devices when asked
-   (port_gamepad_backend_calls); set once, before the backend plugs a
-   gamepad in */
+   (port_gamepad_backend_calls), copied under the input lock */
 static void (PORT_HOST_CALL *port_gamepad_before_read)(int port);
 static void (PORT_HOST_CALL *port_gamepad_send_rumble)(void);
 /* the call before a read kept for each port (port_gamepad_port_calls);
@@ -458,8 +457,10 @@ void PORT_HOST_CALL port_gamepad_rumble(int port, WORD *left, WORD *right)
 void PORT_HOST_CALL port_gamepad_backend_calls(void (PORT_HOST_CALL *before_read)(int port),
 	void (PORT_HOST_CALL *send_rumble)(void))
 {
+	pthread_mutex_lock(&port_input_lock);
 	port_gamepad_before_read = before_read;
 	port_gamepad_send_rumble = send_rumble;
+	pthread_mutex_unlock(&port_input_lock);
 }
 
 void PORT_HOST_CALL port_gamepad_port_calls(int port, void (PORT_HOST_CALL *before_read)(int port))
@@ -473,6 +474,7 @@ void PORT_HOST_CALL port_gamepad_port_calls(int port, void (PORT_HOST_CALL *befo
 
 void PORT_HOST_CALL port_gamepad_stop_rumble(void)
 {
+	void (PORT_HOST_CALL *send)(void);
 	int port;
 	pthread_mutex_lock(&port_input_lock);
 	for (port = 0; port < PORT_GAMEPAD_PORTS; port++)
@@ -480,11 +482,12 @@ void PORT_HOST_CALL port_gamepad_stop_rumble(void)
 		port_gamepads[port].rumble_left = 0;
 		port_gamepads[port].rumble_right = 0;
 	}
+	send = port_gamepad_send_rumble;
 	pthread_mutex_unlock(&port_input_lock);
 	/* outside the lock: the backend reads the speeds back through
 	   port_gamepad_rumble */
-	if (port_gamepad_send_rumble)
-		port_gamepad_send_rumble();
+	if (send)
+		send();
 }
 
 /* the way out: every motor stopped when the program ends through exit (a
@@ -620,6 +623,7 @@ DWORD WINAPI port_XInputGetState(HANDLE device, XINPUT_STATE *state)
 	int port = port_device_port(device);
 	DWORD result = (DWORD)E_FAIL;
 	void (PORT_HOST_CALL *port_call)(int port);
+	void (PORT_HOST_CALL *backend)(int port);
 	if (port < 0)
 		return result;
 	/* the port's own call first (port_gamepad_port_calls), then the
@@ -628,11 +632,12 @@ DWORD WINAPI port_XInputGetState(HANDLE device, XINPUT_STATE *state)
 	   since they set the state through it */
 	pthread_mutex_lock(&port_input_lock);
 	port_call = port_gamepad_port_before_read[port];
+	backend = port_gamepad_before_read;
 	pthread_mutex_unlock(&port_input_lock);
 	if (port_call)
 		port_call(port);
-	if (port_gamepad_before_read)
-		port_gamepad_before_read(port);
+	if (backend)
+		backend(port);
 	pthread_mutex_lock(&port_input_lock);
 	if (port_gamepads[port].connected || port_gamepad_second[port].there)
 	{

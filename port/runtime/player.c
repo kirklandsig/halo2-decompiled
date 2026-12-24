@@ -161,26 +161,38 @@ static void port_log_cut(void)
 	{
 		/* whole lines: the first part stays the same from here on */
 		got = pread(port_log_reads, part, PORT_LOG_PART, 0);
+		if (got != PORT_LOG_PART)
+		{
+			free(part);
+			return;
+		}
 		while (got > 0 && part[got - 1] != '\n')
 			got--;
 		first = got > 0 ? got : PORT_LOG_PART;
 	}
 #ifdef _WIN32
 	held = port_host_errors_hold();
+	if (!held)
+	{
+		free(part);
+		return;
+	}
 #else
 	flockfile(stderr);
 #endif
-	if (lseek(port_log_file, first, SEEK_SET) == first && fstat(port_log_reads, &status) == 0)
+	/* Leave the write position alone until both parts are accounted for. */
+	if (fstat(port_log_reads, &status) == 0 && status.st_size > port_log_most &&
+		(got = pread(port_log_reads, part + PORT_LOG_WORDS, PORT_LOG_PART,
+			status.st_size - PORT_LOG_PART)) == PORT_LOG_PART &&
+		lseek(port_log_file, first, SEEK_SET) == first)
 	{
-		got = pread(port_log_reads, part + PORT_LOG_WORDS, PORT_LOG_PART, status.st_size - PORT_LOG_PART);
-		if (got < 0)
-			got = 0; /* a disk that fails: the last part goes too */
+		long long omitted;
 		while (from < got && part[PORT_LOG_WORDS + from] != '\n')
 			from++;
 		from = from < got ? from + 1 : 0;
-		left_out += status.st_size - got + from - first;
+		omitted = left_out + status.st_size - got + from - first;
 		words = snprintf(line, sizeof(line), "port runtime: the log had grown past %lld MB: %lld KB of lines are left out here "
-			"(HALO2_PORT_LOG_MB says how long it may get)\n", port_log_most >> 20, (left_out + 1023) >> 10);
+			"(HALO2_PORT_LOG_MB says how long it may get)\n", port_log_most >> 20, (omitted + 1023) >> 10);
 		memcpy(part + PORT_LOG_WORDS + from - words, line, (size_t)words);
 		at = PORT_LOG_WORDS + from - words;
 		while (at < PORT_LOG_WORDS + got)
@@ -190,13 +202,14 @@ static void port_log_cut(void)
 				break;
 			at += n;
 		}
+		if (at == PORT_LOG_WORDS + got && (at = lseek(port_log_file, 0, SEEK_CUR)) >= first &&
+			ftruncate(port_log_file, at) == 0)
+			left_out = omitted;
+		else
+			(void)lseek(port_log_file, 0, SEEK_END);
 	}
-	at = lseek(port_log_file, 0, SEEK_CUR);
-	if (at >= first)
-		(void)!ftruncate(port_log_file, at);
 #ifdef _WIN32
-	if (held)
-		port_host_errors_free();
+	port_host_errors_free();
 #else
 	funlockfile(stderr);
 #endif
@@ -293,7 +306,7 @@ static int port_player_first = -1;    /* the system's log, for one line that say
 /* whether the lines are in a log, or a memory, of the program's own */
 static int port_log_own(void)
 {
-	return port_player_lines != PORT_LINES_READ;
+	return __atomic_load_n(&port_player_lines, __ATOMIC_ACQUIRE) != PORT_LINES_READ;
 }
 
 /* ---- the message window ---- */
@@ -374,7 +387,7 @@ static void port_player_write(int file, const char *text, size_t length)
 /* the log opened, the one of the game before kept; the descriptor, or -1.
    The file is locked as long as a program writes it, by the system, however
    that ends. It is read too, and not opened to append: port_log_cut */
-static int port_player_open(void)
+static int port_player_open(const char **name)
 {
 	struct stat status;
 	int file, turn;
@@ -387,10 +400,10 @@ static int port_player_open(void)
 		if (flock(file, LOCK_EX | LOCK_NB) != 0 && errno == EWOULDBLOCK)
 		{
 			close(file);
-			port_player_named = port_player_second;
+			*name = port_player_second;
 			return open(port_player_second, O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
 		}
-		port_player_named = port_player_log;
+		*name = port_player_log;
 		if (turn || fstat(file, &status) != 0 || status.st_size == 0 || rename(port_player_log, port_player_before) != 0)
 			break;
 		close(file); /* that was the last game's: a new one */
@@ -402,6 +415,7 @@ void port_player_keep(void)
 {
 	char block[512];
 	int kept, file, taken, saved = errno;
+	const char *name = NULL;
 	off_t at = 0;
 	ssize_t n;
 	/* one thread alone moves them */
@@ -410,16 +424,18 @@ void port_player_keep(void)
 		return;
 	taken = port_log_take(2000);
 	kept = fcntl(2, F_DUPFD_CLOEXEC, 3);
-	file = kept < 0 ? -1 : port_player_open();
+	file = kept < 0 ? -1 : port_player_open(&name);
 	if (file < 0)
 	{
-		/* no place for a log: they stay in memory */
+failed:
+		/* The lines stay in memory until the switch succeeds. */
+		if (file >= 0)
+			close(file);
 		if (kept >= 0)
 			close(kept);
 		if (taken)
 			port_log_give();
 		__atomic_store_n(&port_player_lines, PORT_LINES_MEMORY, __ATOMIC_RELEASE);
-		port_player_named = NULL;
 		errno = saved;
 		return;
 	}
@@ -428,7 +444,9 @@ void port_player_keep(void)
 		port_player_write(file, block, (size_t)n);
 		at += n;
 	}
-	dup2(file, 2); /* kept over an exec, as the standard error is */
+	if (n < 0 || dup2(file, 2) < 0)
+		goto failed;
+	__atomic_store_n(&port_player_named, name, __ATOMIC_RELEASE);
 	/* what other threads wrote in between */
 	while ((n = pread(kept, block, sizeof(block), at)) > 0)
 	{
@@ -443,7 +461,7 @@ void port_player_keep(void)
 	{
 		static const char words[] = "port runtime: the game's lines go to ";
 		port_player_write(port_player_first, words, sizeof(words) - 1);
-		port_player_write(port_player_first, port_player_named, strlen(port_player_named));
+		port_player_write(port_player_first, name, strlen(name));
 		port_player_write(port_player_first, "\n", 1);
 		close(port_player_first);
 		port_player_first = -1;
@@ -535,12 +553,19 @@ void port_player_start(void)
 		return;
 	else
 	{
-		if (S_ISSOCK(status.st_mode))
-			port_player_first = fcntl(2, F_DUPFD_CLOEXEC, 3);
 		memory = memfd_create(PORT_PLAYER_MEMORY, MFD_CLOEXEC);
 		if (memory < 0)
 			return;
-		dup2(memory, 2);
+		if (S_ISSOCK(status.st_mode))
+			port_player_first = fcntl(2, F_DUPFD_CLOEXEC, 3);
+		if (dup2(memory, 2) < 0)
+		{
+			close(memory);
+			if (port_player_first >= 0)
+				close(port_player_first);
+			port_player_first = -1;
+			return;
+		}
 		close(memory);
 		port_player_lines = PORT_LINES_MEMORY;
 	}
@@ -552,8 +577,9 @@ void port_player_start(void)
 static void port_player_message(char *message, size_t size, const char *text)
 {
 	int i, length = 0;
-	const char *const parts[] = {text, "\n\n", "The game's log: ", port_player_named};
-	for (i = 0; i < (port_player_named ? 4 : 1); i++)
+	const char *const parts[] = {text, "\n\n", "The game's log: ",
+		__atomic_load_n(&port_player_named, __ATOMIC_ACQUIRE)};
+	for (i = 0; i < (parts[3] ? 4 : 1); i++)
 	{
 		const char *part = parts[i];
 		while (*part && length + 1 < (int)size)
@@ -568,7 +594,7 @@ void port_player_crashed(void)
 {
 	static char message[PORT_PLAYER_PATH + 256];
 	static int said;
-	if (port_player_lines == PORT_LINES_READ || __atomic_exchange_n(&said, 1, __ATOMIC_ACQ_REL))
+	if (__atomic_load_n(&port_player_lines, __ATOMIC_ACQUIRE) == PORT_LINES_READ || __atomic_exchange_n(&said, 1, __ATOMIC_ACQ_REL))
 		return;
 	port_player_keep();
 	port_player_message(message, sizeof(message), "the game stopped at a fault and has ended. Its log says where: send that file "
@@ -630,7 +656,7 @@ static void port_player_say(const char *prefix, const char *text, int ends)
 	}
 #else
 	(void)ends; /* the desktop's program stays when this one ends */
-	if (port_player_lines != PORT_LINES_READ)
+	if (__atomic_load_n(&port_player_lines, __ATOMIC_ACQUIRE) != PORT_LINES_READ)
 	{
 		const size_t most = strlen(text) + PORT_PLAYER_PATH + 64;
 		char *message = (char *)malloc(most);
@@ -673,7 +699,7 @@ int PORT_HOST_CALL port_host_player_unread(void)
 #ifdef _WIN32
 	return 0;
 #else
-	return port_player_lines != PORT_LINES_READ;
+	return __atomic_load_n(&port_player_lines, __ATOMIC_ACQUIRE) != PORT_LINES_READ;
 #endif
 }
 

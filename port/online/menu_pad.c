@@ -84,6 +84,7 @@
 #ifndef _WIN32
 #define _GNU_SOURCE
 #endif
+#include <errno.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -132,7 +133,7 @@ static void menu_pad_sleep(double seconds)
 		return;
 	t.tv_sec = (time_t)seconds;
 	t.tv_nsec = (long)((seconds - (double)t.tv_sec) * 1e9);
-	while (nanosleep(&t, &t) != 0)
+	while (nanosleep(&t, &t) != 0 && errno == EINTR)
 		;
 }
 
@@ -159,15 +160,15 @@ struct menu_pad_steer_state
 
 struct menu_pad
 {
-	volatile int port; /* -1: not plugged in */
-	volatile int state;
-	volatile int left;
-	volatile int tap_reads; /* reads the button down now is down for */
-	const struct menu_pad_button *volatile tap_button;             /* the button down now */
+	int port; /* -1: not plugged in */
+	int state;
+	int left;
+	int tap_reads; /* reads the button down now is down for */
+	const struct menu_pad_button *tap_button;             /* the button down now */
 	const struct menu_pad_button *tap_buttons[MENU_PAD_TAP_MOST]; /* a tap's buttons, in turn */
-	volatile int tap_count;       /* how many */
-	volatile int tap_next;        /* the next one to go down */
-	volatile unsigned long reads; /* the game's reads of the port */
+	int tap_count;       /* how many */
+	int tap_next;        /* the next one to go down */
+	unsigned long reads; /* the game's reads of the port */
 	struct menu_pad_steer_state steer;
 	int steer_new;     /* a line not taken up yet */
 	int steer_left;    /* reads it is held for still */
@@ -175,7 +176,7 @@ struct menu_pad
 	unsigned long steers; /* how many were */
 };
 static struct menu_pad menu_pads[MENU_PADS] = {{.port = -1}, {.port = -1}, {.port = -1}, {.port = -1}};
-static pthread_mutex_t menu_pad_steer_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t menu_pad_lock = PTHREAD_MUTEX_INITIALIZER;
 static volatile unsigned long menu_pad_reads; /* the game's reads of the first gamepad: its frames */
 static double menu_pad_steer_last = -1e9;     /* when the last steer line of any gamepad was read */
 static int menu_pad_taps;                     /* 1: taps count reads; -1: they cannot */
@@ -200,7 +201,6 @@ static void menu_pad_set(int port, const struct menu_pad_button *button, int dow
 static void menu_pad_steer_read(struct menu_pad *pad)
 {
 	static const unsigned char none[8];
-	pthread_mutex_lock(&menu_pad_steer_lock);
 	if (pad->steer_left > 0)
 	{
 		if (pad->steer_new)
@@ -215,18 +215,17 @@ static void menu_pad_steer_read(struct menu_pad *pad)
 		pad->steer_left = 0;
 		port_gamepad_set_state(pad->port, 0, none, 0, 0, 0, 0);
 	}
-	pthread_mutex_unlock(&menu_pad_steer_lock);
 }
 
 /* a steer line still held is let go: a press or a tap comes next */
 static void menu_pad_steer_end(struct menu_pad *pad)
 {
 	static const unsigned char none[8];
-	pthread_mutex_lock(&menu_pad_steer_lock);
+	pthread_mutex_lock(&menu_pad_lock);
 	if (pad->steer_left != 0)
 		port_gamepad_set_state(pad->port, 0, none, 0, 0, 0, 0);
 	pad->steer_left = pad->steer_new = 0;
-	pthread_mutex_unlock(&menu_pad_steer_lock);
+	pthread_mutex_unlock(&menu_pad_lock);
 }
 
 /* runs in the game's thread just before XInputGetState copies a port's
@@ -235,11 +234,15 @@ static void PORT_HOST_CALL menu_pad_before_read(int port)
 {
 	struct menu_pad *pad = 0;
 	int i;
+	pthread_mutex_lock(&menu_pad_lock);
 	for (i = 0; i < MENU_PADS; i++)
 		if (menu_pads[i].port == port)
 			pad = &menu_pads[i];
 	if (!pad)
+	{
+		pthread_mutex_unlock(&menu_pad_lock);
 		return;
+	}
 	pad->reads++;
 	if (pad == menu_pads)
 		menu_pad_reads++;
@@ -249,7 +252,6 @@ static void PORT_HOST_CALL menu_pad_before_read(int port)
 	case MENU_PAD_PENDING:
 		menu_pad_set(port, pad->tap_button, 1);
 		pad->left = pad->tap_reads - 1;
-		__sync_synchronize();
 		pad->state = MENU_PAD_DOWN;
 		break;
 	case MENU_PAD_DOWN:
@@ -269,7 +271,6 @@ static void PORT_HOST_CALL menu_pad_before_read(int port)
 		}
 		menu_pad_set(port, pad->tap_button, 0);
 		pad->left = 1;
-		__sync_synchronize();
 		pad->state = MENU_PAD_UP;
 		break;
 	case MENU_PAD_UP:
@@ -277,6 +278,7 @@ static void PORT_HOST_CALL menu_pad_before_read(int port)
 			pad->state = MENU_PAD_IDLE;
 		break;
 	}
+	pthread_mutex_unlock(&menu_pad_lock);
 }
 
 /* whether taps can count the game's reads (see the top of the file) */
@@ -315,11 +317,11 @@ static const char *menu_pad_who(const struct menu_pad *pad)
 static void menu_pad_tap(struct menu_pad *pad, const struct menu_pad_button *const *buttons, int count)
 {
 	double start = menu_pad_now();
-	unsigned long reads = pad->reads;
+	unsigned long reads;
 	const char *who = menu_pad_who(pad);
 	int port = pad->port;
 	char names[MENU_PAD_LINE];
-	int i, down = 0;
+	int i, down = 0, state;
 	menu_pad_tap_names(names, sizeof(names), buttons, count);
 	if (!menu_pad_taps_counted())
 	{
@@ -335,6 +337,8 @@ static void menu_pad_tap(struct menu_pad *pad, const struct menu_pad_button *con
 	/* again before every tap: the runtime's start of its device backends
 	   (XInitDevices) sets the calls after this thread has begun */
 	port_gamepad_backend_calls(menu_pad_before_read, 0);
+	pthread_mutex_lock(&menu_pad_lock);
+	reads = pad->reads;
 	for (i = 0; i < count; i++)
 	{
 		pad->tap_buttons[i] = buttons[i];
@@ -344,11 +348,18 @@ static void menu_pad_tap(struct menu_pad *pad, const struct menu_pad_button *con
 	pad->tap_next = 1;
 	pad->tap_button = buttons[0];
 	pad->tap_reads = buttons[0]->analog >= 0 ? 2 : 1;
-	__sync_synchronize();
 	pad->state = MENU_PAD_PENDING;
 	while (pad->state != MENU_PAD_IDLE && menu_pad_now() - start < MENU_PAD_TAP_WAIT)
+	{
+		pthread_mutex_unlock(&menu_pad_lock);
 		menu_pad_sleep(0.005);
-	if (__sync_bool_compare_and_swap(&pad->state, MENU_PAD_PENDING, MENU_PAD_IDLE))
+		pthread_mutex_lock(&menu_pad_lock);
+	}
+	state = pad->state;
+	pad->state = MENU_PAD_IDLE;
+	reads = pad->reads - reads;
+	pthread_mutex_unlock(&menu_pad_lock);
+	if (state == MENU_PAD_PENDING)
 	{
 		for (i = 0; i < count; i++)
 		{
@@ -360,16 +371,15 @@ static void menu_pad_tap(struct menu_pad *pad, const struct menu_pad_button *con
 			who, names, MENU_PAD_TAP_WAIT, menu_pad_now());
 		return;
 	}
-	if (pad->state != MENU_PAD_IDLE)
+	if (state != MENU_PAD_IDLE)
 	{
-		pad->state = MENU_PAD_IDLE;
-		menu_pad_set(port, pad->tap_button, 0);
+		menu_pad_set(port, NULL, 0);
 		fprintf(stderr, "port online: pad: %s%s: the game stopped reading the gamepad; up at %.2f s\n",
 			who, names, menu_pad_now());
 		return;
 	}
 	fprintf(stderr, "port online: pad: %s%s tapped at %.2f s (%d read%s down, %lu reads in %.2f s)\n",
-		who, names, start, down, down == 1 ? "" : "s", pad->reads - reads, menu_pad_now() - start);
+		who, names, start, down, down == 1 ? "" : "s", reads, menu_pad_now() - start);
 }
 
 /* a button by its name, or NULL */
@@ -436,11 +446,11 @@ static int menu_pad_steer_line(struct menu_pad *pad, char **save)
 		return 1;
 	}
 	port_gamepad_backend_calls(menu_pad_before_read, 0); /* again, as before a tap */
-	pthread_mutex_lock(&menu_pad_steer_lock);
+	pthread_mutex_lock(&menu_pad_lock);
 	pad->steer = state;
 	pad->steer_left = (int)reads;
 	pad->steer_new = 1;
-	pthread_mutex_unlock(&menu_pad_steer_lock);
+	pthread_mutex_unlock(&menu_pad_lock);
 	if (!pad->steers || menu_pad_now() - pad->steer_last > MENU_PAD_STEER_REST)
 		fprintf(stderr, "port online: pad: %ssteer lines from %.2f s (%lu before)\n", menu_pad_who(pad),
 			menu_pad_now(), pad->steers);
@@ -461,7 +471,10 @@ static int menu_pad_plug(int last)
 			continue;
 		if (menu_pad_taps_counted())
 			port_gamepad_backend_calls(menu_pad_before_read, 0);
-		menu_pads[i].port = port_gamepad_claim();
+		int port = port_gamepad_claim();
+		pthread_mutex_lock(&menu_pad_lock);
+		menu_pads[i].port = port;
+		pthread_mutex_unlock(&menu_pad_lock);
 		fprintf(stderr, "port online: pad: %splugged into port %d at %.2f s\n", menu_pad_who(&menu_pads[i]),
 			menu_pads[i].port, menu_pad_now());
 		if (menu_pads[i].port < 0)
@@ -581,7 +594,7 @@ static void *menu_pad_thread(void *unused)
 		   backends may set the calls after this thread has begun */
 		if (menu_pad_taps_counted())
 			port_gamepad_backend_calls(menu_pad_before_read, 0);
-		f = fopen(menu_pad_file, "r");
+		f = fopen(menu_pad_file, "rb");
 		if (f)
 		{
 			if (fseek(f, offset, SEEK_SET) == 0)

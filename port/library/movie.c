@@ -109,7 +109,7 @@ struct film {
     LPDIRECTSOUNDSTREAM stream;
     unsigned channels;
     int16_t *slots;
-    DWORD status[film_slots], finished[film_slots];
+    DWORD status[film_slots];
     uint32_t slot_frames[film_slots];
     DSMIXBINVOLUMEPAIR outputs[8];
     unsigned output_count;
@@ -248,7 +248,6 @@ static int film_sound_send(struct film *film)
     slot = (film->first + film->pending) % film_slots;
     packet.pvBuffer = film->filling;
     packet.dwMaxSize = film->filled * film->channels * 2;
-    packet.pdwCompletedSize = &film->finished[slot];
     packet.pdwStatus = &film->status[slot];
     __atomic_store_n(&film->status[slot], XMEDIAPACKET_STATUS_PENDING, __ATOMIC_RELEASE);
     taken = film_stream_calls(film->stream)->submit(film->stream, &packet, NULL);

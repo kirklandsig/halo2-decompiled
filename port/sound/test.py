@@ -1363,6 +1363,9 @@ FAILING_HOST_RUNS = {
              {"SOUND_STAND_IN_STALL": f"open:{HOST_PATIENCE_MS + 2000}"}),
     "question": (["open", "sleep:4500", "close"], {"SOUND_STAND_IN_STALL": f"ask:{HOST_PATIENCE_MS + 2000},open:4000",
                                                    "SOUND_STAND_IN_SPEAKERS": SIX_SPEAKERS}),
+    "replaced": (["open", "close", "set:HALO2_PORT_SOUND_OUTPUT=", "open", "sleep:4500", "close"],
+                 {"SOUND_STAND_IN_STALL": f"ask:{HOST_PATIENCE_MS + 2000},open:4000",
+                  "SOUND_STAND_IN_SPEAKERS": SIX_SPEAKERS}),
     "write": (["open", "write:1000", "close", "set:SOUND_STAND_IN_HOLD=", "open", "sleep:7000", "open", "write:500",
                "close"], {"SOUND_STAND_IN_HOLD": "20:9000"}),
     "away": (["open", "set:SOUND_STAND_IN_FAIL_AFTER=", "set:SOUND_STAND_IN_REFUSE={kind}", "write:2500",
@@ -1478,6 +1481,11 @@ def failing_host_check(name, kind, run):
         expect("the channels at the open and once the answer (six) came", [opens[0][2], *slept], ["2", "2"])
         expect("frames taken", len(numbers), 0)
         label = f"no answer to the question: silence after {opens[0][1]} ms, the late answer changes nothing"
+    elif name == "replaced":
+        expect("said", said, [UNANSWERED_YET])
+        expect("opened", [o[0] for o in opens], [True, False])
+        expect("channels", [o[2] for o in opens] + slept, ["2", "2", "2"])
+        label = "the first device's late answer leaves the next device in stereo"
     elif name == "held":
         expect("said", said, [left_behind, UNANSWERED])
         expect("opened", [o[0] for o in opens], [True, False])

@@ -162,14 +162,12 @@ static int film_file_read_index(struct film_file *file, uint32_t *room, const ch
     return 1;
 }
 
-/* A frame's parts in ROOM (LARGEST bytes at least): the first track's
-   sound packet, which begins with four bytes that say how many bytes of
-   sound it decodes to (NULL and 0 when the frame has none), and the
-   picture's bytes. 0 when the frame is not whole in the file or its parts
-   do not fit it. */
+/* The picture in a frame read into ROOM (LARGEST bytes at least).
+   Skip all sound tracks. Return 0 for an incomplete frame or when
+   its parts do not fit. */
 struct film_parts {
-    const uint8_t *sound, *picture;
-    uint32_t sound_bytes, picture_bytes;
+    const uint8_t *picture;
+    uint32_t picture_bytes;
 };
 
 static int film_file_frame(const struct film_file *file, uint32_t frame, uint8_t *room, struct film_parts *parts)
@@ -180,8 +178,6 @@ static int film_file_frame(const struct film_file *file, uint32_t frame, uint8_t
     bytes = file->index[frame + 1] - file->index[frame];
     if (!film_read(file->pictures, file->index[frame], room, bytes))
         return 0;
-    parts->sound = NULL;
-    parts->sound_bytes = 0;
     for (track = 0; track < file->tracks; ++track) {
         uint32_t size;
         if (bytes - at < 4)
@@ -190,10 +186,6 @@ static int film_file_frame(const struct film_file *file, uint32_t frame, uint8_t
         at += 4;
         if (size > bytes - at)
             return 0;
-        if (!track && size >= 4) {
-            parts->sound = room + at;
-            parts->sound_bytes = size;
-        }
         at += size;
     }
     parts->picture = room + at;

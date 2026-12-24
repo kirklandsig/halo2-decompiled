@@ -150,18 +150,30 @@ static void port_deadline(struct timespec *deadline, DWORD milliseconds)
 	}
 }
 
+/* A thread or semaphore needs both before it can accept a wait. */
+static int port_wait_init(pthread_mutex_t *lock, pthread_cond_t *changed)
+{
+	int error = pthread_mutex_init(lock, NULL);
+	if (!error)
+	{
+		error = pthread_cond_init(changed, NULL);
+		if (error)
+			pthread_mutex_destroy(lock);
+	}
+	if (error)
+		port_set_error(PORT_ERROR_HOST(error));
+	return !error;
+}
+
 /* ---- threads ---- */
 
 struct port_thread
 {
-	pthread_t thread;
 	port_thread_routine routine;
 	void *parameter;
 	pthread_mutex_t lock;
 	pthread_cond_t finished_changed;
 	int finished;
-	DWORD exit_code;
-	int priority;
 	int references; /* the handle and the running thread */
 };
 
@@ -178,14 +190,12 @@ static void port_thread_release(struct port_thread *thread)
 static void *port_thread_start(void *argument)
 {
 	struct port_thread *thread = (struct port_thread *)argument;
-	DWORD exit_code;
 	/* an alternate signal stack, so a stack overflow on the game's thread
 	   is reported (host_faults.h; nothing to do on Windows, where the host
 	   layer's thread start keeps the start-up's room) */
 	port_host_fault_stack();
-	exit_code = thread->routine(thread->parameter);
+	thread->routine(thread->parameter);
 	pthread_mutex_lock(&thread->lock);
-	thread->exit_code = exit_code;
 	thread->finished = 1;
 	pthread_cond_broadcast(&thread->finished_changed);
 	pthread_mutex_unlock(&thread->lock);
@@ -208,6 +218,8 @@ HANDLE WINAPI port_CreateThread(void *security, DWORD stack_size, port_thread_ro
 	void *parameter, DWORD flags, DWORD *thread_id)
 {
 	pthread_attr_t attributes;
+	pthread_t worker;
+	int error;
 	HANDLE handle;
 	struct port_thread *thread = (struct port_thread *)calloc(1, sizeof(*thread));
 	(void)security;
@@ -220,42 +232,47 @@ HANDLE WINAPI port_CreateThread(void *security, DWORD stack_size, port_thread_ro
 	thread->routine = routine;
 	thread->parameter = parameter;
 	thread->references = 2;
-	pthread_mutex_init(&thread->lock, NULL);
-	pthread_cond_init(&thread->finished_changed, NULL);
-	handle = port_handle_new(PORT_HANDLE_THREAD, thread, port_thread_close);
-	if (!handle)
+	if (!port_wait_init(&thread->lock, &thread->finished_changed))
 	{
 		free(thread);
 		return NULL;
 	}
-	pthread_attr_init(&attributes);
-	pthread_attr_setstacksize(&attributes, stack_size > PORT_THREAD_MINIMUM_STACK ? stack_size : PORT_THREAD_MINIMUM_STACK);
-	pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
-	if (pthread_create(&thread->thread, &attributes, port_thread_start, thread) != 0)
+	handle = port_handle_new(PORT_HANDLE_THREAD, thread, port_thread_close);
+	if (!handle)
 	{
-		pthread_attr_destroy(&attributes);
 		thread->references = 1;
+		port_thread_release(thread);
+		return NULL;
+	}
+	error = pthread_attr_init(&attributes);
+	if (!error)
+	{
+		error = pthread_attr_setstacksize(&attributes, stack_size > PORT_THREAD_MINIMUM_STACK ? stack_size : PORT_THREAD_MINIMUM_STACK);
+		if (!error)
+			error = pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
+		if (!error)
+			error = pthread_create(&worker, &attributes, port_thread_start, thread);
+		pthread_attr_destroy(&attributes);
+	}
+	if (error)
+	{
+		port_thread_release(thread); /* no worker to release its reference */
 		port_handle_close(handle);
 		port_set_error(PORT_ERROR_NOT_ENOUGH_MEMORY);
 		return NULL;
 	}
-	pthread_attr_destroy(&attributes);
 	if (thread_id)
 		*thread_id = 0; /* the game passes NULL; the id is known only inside the thread */
 	return handle;
 }
 
-/* the priority is kept but changes nothing on the host: an unprivileged
-   process cannot raise a thread over the others (the port's choice) */
+/* Check the handle only. The port leaves scheduling to the host. */
 PORT_EXPORT(SetThreadPriority, "_SetThreadPriority@8");
 void WINAPI port_SetThreadPriority(HANDLE handle, int priority)
 {
-	struct port_thread *thread = (struct port_thread *)port_handle_hold(handle, PORT_HANDLE_THREAD);
-	if (thread)
-	{
-		thread->priority = priority;
+	(void)priority;
+	if (port_handle_hold(handle, PORT_HANDLE_THREAD))
 		port_handle_drop(handle);
-	}
 }
 
 /* ---- mutexes ---- */
@@ -271,6 +288,7 @@ PORT_EXPORT(CreateMutexA, "_CreateMutexA@12");
 HANDLE WINAPI port_CreateMutexA(void *security, BOOL initial_owner, const char *name)
 {
 	pthread_mutexattr_t attributes;
+	int error;
 	HANDLE handle;
 	pthread_mutex_t *mutex = (pthread_mutex_t *)malloc(sizeof(*mutex));
 	(void)security;
@@ -280,10 +298,20 @@ HANDLE WINAPI port_CreateMutexA(void *security, BOOL initial_owner, const char *
 		port_set_error(PORT_ERROR_NOT_ENOUGH_MEMORY);
 		return NULL;
 	}
-	pthread_mutexattr_init(&attributes);
-	pthread_mutexattr_settype(&attributes, PTHREAD_MUTEX_RECURSIVE);
-	pthread_mutex_init(mutex, &attributes);
-	pthread_mutexattr_destroy(&attributes);
+	error = pthread_mutexattr_init(&attributes);
+	if (!error)
+	{
+		error = pthread_mutexattr_settype(&attributes, PTHREAD_MUTEX_RECURSIVE);
+		if (!error)
+			error = pthread_mutex_init(mutex, &attributes);
+		pthread_mutexattr_destroy(&attributes);
+	}
+	if (error)
+	{
+		free(mutex);
+		port_set_error(PORT_ERROR_HOST(error));
+		return NULL;
+	}
 	handle = port_handle_new(PORT_HANDLE_MUTEX, mutex, port_mutex_close);
 	if (!handle)
 	{
@@ -301,7 +329,9 @@ void WINAPI port_ReleaseMutex(HANDLE handle)
 	pthread_mutex_t *mutex = (pthread_mutex_t *)port_handle_hold(handle, PORT_HANDLE_MUTEX);
 	if (mutex)
 	{
-		pthread_mutex_unlock(mutex);
+		int error = pthread_mutex_unlock(mutex);
+		if (error)
+			port_set_error(PORT_ERROR_HOST(error));
 		port_handle_drop(handle);
 	}
 }
@@ -342,8 +372,11 @@ HANDLE WINAPI port_CreateSemaphoreA(void *security, LONG initial_count, LONG max
 		port_set_error(PORT_ERROR_NOT_ENOUGH_MEMORY);
 		return NULL;
 	}
-	pthread_mutex_init(&semaphore->lock, NULL);
-	pthread_cond_init(&semaphore->count_changed, NULL);
+	if (!port_wait_init(&semaphore->lock, &semaphore->count_changed))
+	{
+		free(semaphore);
+		return NULL;
+	}
 	semaphore->count = initial_count;
 	semaphore->maximum = maximum_count;
 	handle = port_handle_new(PORT_HANDLE_SEMAPHORE, semaphore, port_semaphore_close);

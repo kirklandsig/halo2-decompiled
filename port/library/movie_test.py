@@ -607,6 +607,12 @@ def run_cases(cases, check, play, films, drive):
     cases.judged("a device that takes no stream leaves the film silent, at its rate", by_the_clock(said))
     check("and one line says so", said["errors"].count("the sound device does not take its sound") == 1)
 
+    said = play(plain, "refusefirst=1", "memory=1", "samples=1")
+    device = said.get("device", {})
+    check("refusing the first decoded packet ends the sound and leaves the film running",
+          not in_order(said, count) and device.get("refused") == "1" and device.get("packets") == "0" and
+          device.get("open") == "0" and said.get("memory", {}).get("held") == "0")
+
     # ---- the picture's place ----
     said = play(plain, "samples=1", "pitch=400", "x=5", "y=3", "rows=60", "skip=6")
     check("a wider surface, the film at column 5 and row 3: every pixel in its place, nothing beside it",

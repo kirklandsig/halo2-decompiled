@@ -218,22 +218,31 @@ unsigned sound_mix_span(const struct sound_format *format, struct sound_player *
         int16_t source[source_chunk + 1][2];
         unsigned k = 0;
         source_frames(format, player, span, next, base, last, source);
-        for (unsigned i = 0; i < frames; ++i) {
-            if (k >= source_chunk) {
-                base += k;
-                k = 0;
-                source_frames(format, player, span, next, base, last, source);
+        /* At the output rate a voice on a frame boundary stays on it.
+           Keep the arithmetic under downward rounding, where adding
+           a negative difference times zero to silence makes -0. */
+        if (player->step == frame_unit && !fraction && frames <= source_chunk &&
+            (__builtin_ia32_stmxcsr() & 0x6000) != 0x2000) {
+            for (unsigned i = 0; i < frames; ++i)
+                samples[i] = (struct sound_pair){source[i][0], source[i][1]};
+        } else {
+            for (unsigned i = 0; i < frames; ++i) {
+                if (k >= source_chunk) {
+                    base += k;
+                    k = 0;
+                    source_frames(format, player, span, next, base, last, source);
+                }
+                const int16_t *a = source[k], *b = source[k + 1];
+                double left = a[0], right = a[1];
+                double t = (double)(int)fraction / frame_unit;
+                left += (b[0] - a[0]) * t;
+                right += (b[1] - a[1]) * t;
+                samples[i] = (struct sound_pair){left, right};
+                fraction += part;
+                unsigned carry = fraction >= frame_unit;
+                fraction -= carry ? frame_unit : 0;
+                k += whole + carry;
             }
-            const int16_t *a = source[k], *b = source[k + 1];
-            double left = a[0], right = a[1];
-            double t = (double)(int)fraction / frame_unit;
-            left += (b[0] - a[0]) * t;
-            right += (b[1] - a[1]) * t;
-            samples[i] = (struct sound_pair){left, right};
-            fraction += part;
-            unsigned carry = fraction >= frame_unit;
-            fraction -= carry ? frame_unit : 0;
-            k += whole + carry;
         }
     }
     player->phase += frames * player->step;

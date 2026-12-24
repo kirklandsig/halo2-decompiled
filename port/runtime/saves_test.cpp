@@ -134,6 +134,7 @@ static bool g_filled;
 static long g_filled_room;                /* what was given back since then */
 static long g_has[4096];                  /* the bytes an open file has its room for */
 static int g_reserved;                    /* lengths set that took their room */
+static bool g_empty_write;                /* one write makes no progress */
 static int g_fail_write;                  /* the write to a second file that fails (0: none) */
 static bool g_saves_file[4096], g_second_file[4096];
 static bool g_disk_named;                 /* how much room the disk has: so many bytes */
@@ -144,7 +145,7 @@ static void unwatch()
 	g_watch = false;
 	g_last_call = 0;
 	g_refuse_name = g_refuse_whole = 0;
-	g_refused = g_refuse_open = g_fail_flush = g_server = g_filled = false;
+	g_refused = g_refuse_open = g_fail_flush = g_empty_write = g_server = g_filled = false;
 	g_room = -1;
 	g_fill_at = g_fail_write = 0;
 	g_filled_room = 0;
@@ -214,6 +215,11 @@ int __cdecl HOST_WRITE(__wrap_)(int file, const void *bytes, unsigned int size)
 		}
 		if (g_watch)
 			g_writes_not_flushed++;
+		if (g_empty_write)
+		{
+			g_empty_write = false;
+			return 0;
+		}
 		const long more = (long)HOST_PLACE(file, 0, 1) + (long)size - g_has[file];
 		if (g_second_file[file] && ((g_fail_write && !--g_fail_write) || (g_room >= 0 && more > g_room)))
 		{
@@ -632,6 +638,16 @@ static DWORD WINAPI let_go_later(void *held)
 }
 #endif
 
+/* Two users of a save being rewritten in memory share one position. */
+static DWORD WINAPI write_bytes(void *file)
+{
+	DWORD done;
+	for (int i = 0; i < 1024; ++i)
+		if (!WriteFile(file, "a", 1, &done, NULL) || done != 1)
+			break;
+	return 0;
+}
+
 static void steps()
 {
 	DWORD number = 1;
@@ -657,6 +673,45 @@ static void steps()
 	save_campaign(number + 1);
 	unwatch();
 	TEST_CHECK("CloseHandle", "the disk says only at the end that it failed: the save before stays", campaign_is(number) && !left_over());
+
+	{
+		DWORD written = 1;
+		watch();
+		HANDLE file = CreateFileA(g_campaign, GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
+		g_empty_write = true;
+		good = WriteFile(file, g_back, HEADER, &written, NULL) != 0;
+		CloseHandle(file);
+		TEST_CHECK("WriteFile", "a write of no bytes stops and keeps the old save",
+			!g_empty_write && !good && !written && campaign_is(number) && !left_over());
+		unwatch();
+
+		watch();
+		file = CreateFileA(g_campaign, GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
+		good = put(file, 0, g_data, HEADER);
+		g_fail_flush = true;
+		FlushFileBuffers(file);
+		g_fail_flush = false;
+		CloseHandle(file);
+		unwatch();
+		TEST_CHECK("FlushFileBuffers", "a disk error before the close keeps the old save even if the close succeeds",
+			good && campaign_is(number) && !left_over());
+	}
+
+	{
+		watch();
+		g_room = 0;
+		HANDLE file = CreateFileA(g_campaign, GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
+		HANDLE thread = CreateThread(NULL, 0, write_bytes, file, 0, NULL);
+		write_bytes(file);
+		WaitForSingleObject(thread, INFINITE);
+		CloseHandle(thread);
+		TEST_CHECK("WriteFile", "two writers in place advance the position once for each byte",
+			SetFilePointer(file, 0, NULL, 1) == 2048);
+		/* Restore the bytes read by campaign_is above. */
+		put(file, 0, g_back, 2048);
+		CloseHandle(file);
+		unwatch();
+	}
 
 	watch();
 	g_room = 0;

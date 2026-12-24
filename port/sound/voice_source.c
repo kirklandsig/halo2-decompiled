@@ -85,8 +85,11 @@ void SOUND_VOICE_CALL sound_voice_feed(unsigned talker, const int16_t *samples, 
         } else if (t->held + count > voice_capacity) {
             drop_oldest(t, t->held + count - voice_capacity);
         }
-        for (unsigned i = 0; i < count; ++i)
-            t->samples[(t->first + t->held + i) % voice_capacity] = samples[i];
+        unsigned end = (t->first + t->held) % voice_capacity;
+        unsigned part = voice_capacity - end < count ? voice_capacity - end : count;
+        memcpy(t->samples + end, samples, part * sizeof(*samples));
+        if (part < count)
+            memcpy(t->samples, samples + part, (count - part) * sizeof(*samples));
         t->held += count;
         t->fed_at = sound_device.frame;
     }
