@@ -539,7 +539,7 @@ def rules(folder):
         os.utime(left / "u" / "1" / name, (now - age, now - age))
         waits.append(trouble.left_too_young(left, now))
     said = re.search(r"#define PORT_SAVE_LEFT_SECONDS (\d+)", (ROOT / "port" / "runtime" / "files.c").read_text())
-    return bad + check(waits == [0, 0, 0, 42] and said and int(said.group(1)) == trouble.LEFT_SECONDS,
+    return bad + check(waits == [0, 0, 0, trouble.LEFT_SECONDS - 18] and said and int(said.group(1)) == trouble.LEFT_SECONDS,
                        "the wait until a save clears an unfinished file away", "%s, %s" % (waits, said and said.group(1)))
 
 
