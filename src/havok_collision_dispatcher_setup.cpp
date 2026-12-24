@@ -11,8 +11,8 @@
 s_havok_collision_dispatcher::s_havok_collision_dispatcher(void *default_entry_, c_havok_referenced_object *empty)
 	: c_havok_dispatcher_base(default_entry_)
 {
-	field_4d8c = false;
-	field_4d8d = true;
+	has_installed_agents = false;
+	checks_overrides = true;
 	for (int i = 0; i < 8; i++)
 	{
 		for (int j = 0; j < 8; j++)

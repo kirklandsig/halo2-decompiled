@@ -40,9 +40,9 @@ static inline void stream_finish_writing(s_bitstream *stream)
 {
 	long size_in_bytes = (stream->bit_position + 7) / 8;
 	stream->size_in_bytes = size_in_bytes;
-	long remainder = size_in_bytes % stream->unknown08;
+	long remainder = size_in_bytes % stream->byte_alignment;
 	if (remainder != 0)
-		stream->size_in_bytes = stream->unknown08 - remainder + size_in_bytes;
+		stream->size_in_bytes = stream->byte_alignment - remainder + size_in_bytes;
 	stream->mode = 2;
 }
 
@@ -75,7 +75,7 @@ void network_message_write_header(s_bitstream *stream, long type, long size);
 
 static __forceinline void gateway_stream_begin(s_bitstream *stream)
 {
-	stream->unknown08 = 1;
+	stream->byte_alignment = 1;
 	stream->mode = 1;
 	memset(stream->data, 0, stream->size_in_bytes);
 	stream->bit_position = 0;
@@ -83,8 +83,8 @@ static __forceinline void gateway_stream_begin(s_bitstream *stream)
 	stream->error = false;
 	if (stream->mode == 1)
 	{
-		stream->unknown2c = 0;
-		stream->unknown30 = 0;
+		stream->discarded_bit_count = 0;
+		stream->rollback_count = 0;
 	}
 	else if (stream->mode == 3 || stream->mode == 4)
 	{

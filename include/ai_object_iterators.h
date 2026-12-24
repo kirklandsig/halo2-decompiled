@@ -15,7 +15,7 @@ struct s_perception_datum
 {
 	byte unknown00[0x18];
 	long object_index;
-	short unknown1c;
+	short recent_loss_count;
 	byte unknown1e[0x34 - 0x1e];
 };
 
@@ -31,11 +31,11 @@ struct s_handler_object_view
 	long next_object_index;
 	long first_child_index;
 	byte unknown014[0x19 - 0x14];
-	byte flags19;
+	byte combat_restrictions;
 	byte unknown01a[0xaa - 0x1a];
 	byte type;
 	byte unknownab[0x134 - 0xab];
-	dword flags134;
+	dword creature_controller_type;
 	byte unknown138[0x13a - 0x138];
 	short ai_offset;
 };

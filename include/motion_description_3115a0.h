@@ -25,20 +25,20 @@ public:
 	virtual void slot_9(void *out) = 0;
 
 	char unknown4[0x14 - 0x4];
-	long field_14;
-	long field_18;
+	long linear_damping;
+	long angular_damping;
 	char unknown1c[0x20 - 0x1c];
 };
 
 class c_havok_motion_export_view : public c_havok_motion_description_source
 {
 public:
-	__m128 field_20;
-	__m128 field_30;
-	__m128 field_40;
-	__m128 field_50;
+	__m128 center_and_inverse_mass;
+	__m128 orientation;
+	__m128 linear_velocity;
+	__m128 angular_velocity;
 	char unknown60[0xb0 - 0x60];
-	__m128 field_b0;
+	__m128 transform_translation;
 };
 
 class c_havok_deactivator_kind_query
@@ -56,19 +56,19 @@ public:
 
 struct s_havok_body_motion_description : s_havok_entity_description
 {
-	__m128 field_20;
-	__m128 field_30;
-	__m128 field_40;
-	__m128 field_50;
-	__m128 field_60[3];
-	__m128 field_90;
-	float field_a0;
-	long field_a4;
-	long field_a8;
+	__m128 transform_translation;
+	__m128 orientation;
+	__m128 linear_velocity;
+	__m128 angular_velocity;
+	__m128 local_inertia_matrix[3];
+	__m128 local_center_of_mass;
+	float inertial_mass;
+	long linear_damping;
+	long angular_damping;
 	long field_ac;
-	long field_b0;
-	char field_b4;
-	char field_b5;
+	long restitution;
+	char dynamics_kind;
+	char deactivator_type;
 };
 
 class c_havok_body_motion_view : public c_havok_entity_configuration

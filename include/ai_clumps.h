@@ -16,9 +16,9 @@ struct s_clump
 	short state;
 	long state_time;
 	byte unknown2c[4];
-	byte unknown30;
+	byte has_seen_enemy;
 	byte unknown31[0x0d];
-	word unknown3e;
+	word casualty_count;
 	byte unknown40[0x10];
 };
 
@@ -30,7 +30,7 @@ struct s_clump_prop
 	long next;
 	long first_node;
 	byte unknown1c[0x34 - 0x1c];
-	bool unknown34;
+	bool was_search_result_announced;
 	byte unknown35[0xc4 - 0x35];
 };
 

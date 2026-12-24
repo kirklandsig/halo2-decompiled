@@ -13,16 +13,16 @@
 struct s_path_settings
 {
 	long flags;
-	long unknown04;
-	long unknown08;
-	bool unknown0c;
+	long marker_flags;
+	long jump_type_mask;
+	bool ignores_jump_mask;
 	byte unknown0d;
-	short unknown0e;
-	short unknown10;
-	short unknown12;
-	short unknown14;
+	short max_ignore_priority;
+	short max_smash_priority;
+	short min_jump_priority;
+	short max_jump_priority;
 	byte unknown16[2];
-	long unknown18;
+	long transition_object_index;
 };
 
 /* a point and the cluster it lies in (0x10 bytes) */
@@ -37,17 +37,17 @@ struct s_path_point
 struct s_path_source
 {
 	real radius;
-	byte unknown04;
+	byte can_cross_broken_surfaces;
 	byte unknown05[3];
 	long object_index;
-	long unknown0c;
+	long ignored_object_index;
 	bool has_point;
 	byte unknown11[3];
 	s_path_point point;
-	long unknown24;
+	long start_node_index;
 	union
 	{
-		byte unknown28[0x44 - 0x28];
+		byte attractor_settings[0x44 - 0x28];
 		/* the obstacle the path leads to (path_source_configure_influence) */
 		struct
 		{
@@ -59,11 +59,11 @@ struct s_path_source
 			real unknown40;
 		};
 	};
-	byte unknown44;
-	bool unknown45;
+	byte avoids_attractor;
+	bool distance_limit_valid;
 	byte unknown46[2];
-	real unknown48;
-	real unknown4c;
+	real distance_limit;
+	real link_penalty;
 };
 
 /* the part of the actor's character block that sets the radius of its path source */
@@ -78,17 +78,17 @@ static inline void path_source_initialize(s_path_source *source, real radius, by
 {
 	memset(source, 0, sizeof(*source));
 	source->radius = radius;
-	source->unknown04 = unknown04;
+	source->can_cross_broken_surfaces = unknown04;
 	source->object_index = object_index;
-	source->unknown0c = NONE;
-	source->unknown4c = unknown4c;
+	source->ignored_object_index = NONE;
+	source->link_penalty = unknown4c;
 }
 
 /* a location a search may begin from (0x1c bytes) */
 struct s_path_location
 {
-	short unknown00;
-	short unknown02;
+	short exclusion_mask;
+	short entry_count;
 	byte unknown04[0x18];
 };
 
@@ -113,11 +113,11 @@ struct s_path_search_state
 		/* the obstacles and searches kept between calls, or NULL (0x2c41b0) */
 		struct s_avoidance_cache *cache;
 	};
-	byte unknown54;
+	byte destination_valid;
 	byte unknown55[0x70 - 0x55];
 	s_path_location location;
 	void *pathfinding;
-	short unknown90;
+	short closest_node_index;
 	byte unknown92[0xac - 0x92];
 	bool unknownac;
 	byte unknownad;
@@ -129,8 +129,8 @@ struct s_path_search_state
 	path_heap_entry heap[1024];
 	byte unknown120b2[0x140b8 - 0x120b2];
 	s_path_settings settings;
-	byte unknown140d4[0x14188 - 0x140d4];
-	short unknown14188;
+	byte flight_points[0x14188 - 0x140d4];
+	short flight_point_count;
 };
 
 void path_search_initialize(s_path_search_state *state, s_path_location const *location, s_path_settings const *settings,

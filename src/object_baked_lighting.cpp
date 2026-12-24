@@ -18,7 +18,7 @@ struct s_object_hdr
 	byte unknownd2[0xf0 - 0xd2];
 	real shield;
 	byte unknownf4[0x104 - 0xf4];
-	short value104;
+	short shield_stun_ticks;
 };
 
 /* the entries of the object header array (((s_object_header *)g_object_headers->data)) */
@@ -33,7 +33,7 @@ struct s_object_header
 struct s_tag_flags
 {
 	byte unknown00[3];
-	unsigned char flag0 : 1;
+	unsigned char uses_baked_lighting : 1;
 };
 
 extern real const g_real_math_two_pi, g_math_real_pi;
@@ -51,16 +51,16 @@ void object_match_baked_lighting(long object_index)
 	s_match_globals *globals = g_loaded_level_section;
 	long header_index = object_index & 0xffff;
 	s_object_hdr *object = headers[header_index].object;
-	if (TEST_FIELD_BIT(g_tag_instances[(object->tag_index & 0xffff)].flags->flag0))
+	if (TEST_FIELD_BIT(g_tag_instances[(object->tag_index & 0xffff)].flags->uses_baked_lighting))
 	{
 		for (long i = 0; i < globals->count; i++)
 		{
 			s_match_entry const *entry = &globals->match_entries[i];
 			bool match = true;
-			match &= entry->byte_06 == object->byte_aa;
-			match &= entry->byte_07 == object->byte_ab;
+			match &= entry->object_type == object->byte_aa;
+			match &= entry->placement_source == object->byte_ab;
 			match &= entry->key == object->key;
-			if (match && entry->byte_07 == 0)
+			if (match && entry->placement_source == 0)
 				match &= entry->subkey == object->subkey;
 			if (match)
 			{
@@ -186,7 +186,7 @@ static __forceinline void object_short_set_ab(long object_index, short value)
     s_object_hdr *object = ((s_object_header *)objects->data)[object_index & 0xffff].object;
     if (clamped < 0) clamped = 0;
     else if (clamped > 0x7ffe) clamped = 0x7ffe;
-    object->value104 = (short)clamped;
+    object->shield_stun_ticks = (short)clamped;
 }
 
 // Sets an object's shield and the ticks its recharge is held back for.

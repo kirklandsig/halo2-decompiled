@@ -62,7 +62,7 @@ struct s_corrected_object_view
 	byte unknown000[0xb4];
 	long havok_component_index;
 	byte unknown0b8[0x134 - 0xb8];
-	dword flags_134;
+	dword unit_flags;
 };
 
 struct s_biped_shapes_definition_view
@@ -100,7 +100,7 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 		if (biped_is_moving_freely(object_index))
 		{
 			s_corrected_object_view *active = (s_corrected_object_view *)((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-			near_distance = field_bit_test(active->flags_134, 27) ? 1.5f : 0.8f;
+			near_distance = field_bit_test(active->unit_flags, 27) ? 1.5f : 0.8f;
 		}
 		real far_distance;
 		if (mode == 1)
@@ -119,7 +119,7 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 	}
 	long selection;
 	bool check_mask = false;
-	if (object->field14 == NONE)
+	if (object->parent_index == NONE)
 	{
 		switch (mode)
 		{
@@ -161,7 +161,7 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 	if (check_mask)
 	{
 		s_object_header *header = &((s_object_header *)g_object_headers->data)[object_index & 0xffff];
-		dword mask = 1 << header->unknown03[0];
+		dword mask = 1 << header->type_and_cluster[0];
 		selection = 2;
 		if (!((mask & 0x3) || (mask & 0x800)))
 		{
@@ -170,7 +170,7 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 	}
 	if (g_current_game_options->mode != 4 && position)
 	{
-		if (((s_object_header *)g_object_headers->data)[object_index & 0xffff].unknown03[0] == 0 && selection == 1)
+		if (((s_object_header *)g_object_headers->data)[object_index & 0xffff].type_and_cluster[0] == 0 && selection == 1)
 		{
 			s_object_view *biped = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 			s_biped_shapes_definition_view *definition = (s_biped_shapes_definition_view *)g_tag_instances[biped->definition_index & 0xffff].bytes;

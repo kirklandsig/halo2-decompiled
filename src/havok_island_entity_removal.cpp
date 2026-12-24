@@ -33,11 +33,11 @@ public:
 	virtual void slot_10(s_havok_constraint_storage_requirements *amount) {}
 
 	char unknown8[0xc];
-	long field_14;
+	long constraint_owner;
 	char unknown18[0x24];
-	c_havok_entity_size_provider *field_3c;
+	c_havok_entity_size_provider *body_dynamics;
 	char unknown40[4];
-	long field_44;
+	long island;
 	char unknown48[0x10];
 	long index;
 };
@@ -74,9 +74,9 @@ void c_havok_entity_island::havok_island_remove_entity(c_havok_indexed_island_en
 	entities[entity->index] = entities[entity_count - 1];
 	entities[entity->index]->index = entity->index;
 	entity_count--;
-	entity->field_44 = 0;
+	entity->island = 0;
 	entity->index = -1;
-	slot_4(-entity->field_3c->slot_5());
+	slot_4(-entity->body_dynamics->slot_5());
 	dirty = true;
 }
 
@@ -89,7 +89,7 @@ void c_havok_simulation_island::havok_island_remove_constraint(c_havok_indexed_i
 	entity->slot_10(&state);
 	remove(entity, &state);
 	dirty = true;
-	entity->field_14 = 0;
+	entity->constraint_owner = 0;
 	entity->reference_count--;
 	if (entity->reference_count == 0)
 	{

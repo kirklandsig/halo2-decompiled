@@ -27,5 +27,5 @@ void game_start_subsystems(void)
     g_current_game_options->index = NONE;
     _control87(0x9001f, 0xfffff);
     for (dword i = 0; i < 68; i++)
-        g_game_subsystem_callback_table[i].field_0();
+        g_game_subsystem_callback_table[i].initialize();
 }

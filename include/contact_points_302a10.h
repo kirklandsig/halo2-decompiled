@@ -23,7 +23,7 @@ struct s_havok_contact_manifold_point
 			unsigned long id_and_flags;
 		};
 	};
-	__m128 field_20;
+	__m128 normal_and_distance;
 };
 
 // a contact handed to the owner: its point, with the separation in the

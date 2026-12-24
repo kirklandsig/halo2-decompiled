@@ -23,7 +23,7 @@ long game_results_get_player_team(long index)
 {
 	long result = NONE;
 	if (g_game_results_final && index != NONE && g_game_results_player_records.entries[index].active)
-		result = g_game_results_player_records.entries[index].value_90;
+		result = g_game_results_player_records.entries[index].team_index;
 	return result;
 }
 
@@ -45,7 +45,7 @@ long game_results_get_player_level(long index)
 {
 	long result = NONE;
 	if (g_game_results_final && index != NONE && g_game_results_player_records.entries[index].active)
-		result = g_game_results_player_records.entries[index].value_9c;
+		result = g_game_results_player_records.entries[index].matchmaking_level;
 	return result;
 }
 
@@ -169,8 +169,8 @@ struct s_result_event
 		point3f other_position;
 		struct
 		{
-			long value10;
-			long value14;
+			long objective_index;
+			long objective_type;
 		};
 	};
 	long code;
@@ -213,8 +213,8 @@ void game_results_record_flag_score(long player_index, long value14, long value1
 		event.player_index = (byte)player_index;
 		event.other_player_index = 0xff;
 		event.time = time(NULL) - g_game_results_began_at.value;
-		event.value14 = value14;
-		event.value10 = value10;
+		event.objective_type = value14;
+		event.objective_index = value10;
 		if (player_get_body_position(player_index, &event.position))
 			game_results_append_event((s_game_results_event_words *)&event);
 	}
@@ -237,8 +237,8 @@ void game_results_record_objective_holder(long player_index, long value14, long 
 			event.player_index = (byte)player_index;
 			event.other_player_index = 0xff;
 			event.time = time(NULL) - g_game_results_began_at.value;
-			event.value14 = value14;
-			event.value10 = value10;
+			event.objective_type = value14;
+			event.objective_index = value10;
 			if (player_get_body_position(player_index, &event.position))
 				game_results_append_event((s_game_results_event_words *)&event);
 			g_game_results_last_holder_event_time = now;

@@ -15,7 +15,7 @@ class c_havok_component_removal_view
 {
 public:
 	char unknown0[0x12c];
-	char field_12c;
+	char is_locked;
 	hkBool havok_world_remove_constraint(void *entry);
 };
 class c_havok_contact_constraint_manager : public c_havok_referenced_object

@@ -34,7 +34,7 @@ s_screen_definition *screen_get_definition(c_ui_screen *screen)
 // @retail 0x22f899
 s_screen_pane *c_ui_screen::get_current_pane()
 {
-	short *pane_index = &value5f0;
+	short *pane_index = &current_pane_index;
 	s_screen_pane *active_pane_ptr = 0;
 
 	if (*pane_index != NONE)
@@ -89,7 +89,7 @@ void ui_preload_bitmap_group(long tag_index);
 // @retail 0x22f672
 void c_ui_screen::v19()
 {
-	value5f2 = true;
+	is_loaded = true;
 	s_screen_definition *definition = screen_get_definition(this);
 	if (definition)
 	{
@@ -109,7 +109,7 @@ void c_ui_screen::v19()
 // @retail 0x1473c9
 bool c_ui_screen::v27()
 {
-	return value5f4;
+	return ignores_overlying_windows;
 }
 
 /* the value at offset 2 of the definition's first pane */
@@ -121,7 +121,7 @@ short c_ui_screen::get_first_pane_value()
 
 	if (definition && definition->pane_count > 0)
 	{
-		result = definition->panes->value02;
+		result = definition->panes->animation_index;
 	}
 	return result;
 }
@@ -141,7 +141,7 @@ bool c_ui_screen::set_screen_id(long id)
 {
 	bool result = false;
 
-	if (!value5f2 && ui_definition_has_screen(id))
+	if (!is_loaded && ui_definition_has_screen(id))
 	{
 		screen_id = id;
 		result = true;
@@ -206,7 +206,7 @@ void c_ui_screen::v24(s_screen_focus *focus)
 		next = next ? next->next : 0;
 	}
 	focus->unknown00 = 0;
-	focus->widget_id = screen ? screen->value0c : NONE;
+	focus->widget_id = screen ? screen->unique_id : NONE;
 	focus->datum = datum;
 }
 
@@ -336,13 +336,13 @@ real screen_get_fade(c_ui_screen *screen)
 {
 	real result;
 
-	if (TEST_FIELD_BIT(screen->animation.flags.flag0))
+	if (TEST_FIELD_BIT(screen->animation.flags.is_opening))
 	{
 		dword elapsed = g_window_manager_time_ms - screen->animation.start_time;
 
 		if (elapsed)
 		{
-			result = (real)elapsed / (real)(dword)screen->animation.value20;
+			result = (real)elapsed / (real)(dword)screen->animation.cycle_time;
 		}
 		else
 		{
@@ -352,7 +352,7 @@ real screen_get_fade(c_ui_screen *screen)
 	else if (ANIMATION_FLAG(screen->animation, 1))
 	{
 		dword elapsed = g_window_manager_time_ms - screen->animation.start_time;
-		dword duration = screen->animation.value20;
+		dword duration = screen->animation.cycle_time;
 
 		if (elapsed && duration > 0)
 		{
@@ -383,9 +383,9 @@ real screen_get_fade(c_ui_screen *screen)
 // @retail 0x230427
 void c_ui_screen::select_pane(short *pane_offset)
 {
-	short pane_index = value5f3 + *pane_offset;
+	short pane_index = first_pane_index + *pane_offset;
 	screen_remove_pane_widgets(this);
-	value5f0 = pane_index;
+	current_pane_index = pane_index;
 	screen_build_pane_widgets(this);
 }
 

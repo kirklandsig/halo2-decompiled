@@ -53,7 +53,7 @@ s_sound_class_definition *sound_get_class(long tag_index)
 		}
 		else
 		{
-			result = (s_sound_class_definition *)g_sound_globals_definition->entries34 + definition->class_index;
+			result = (s_sound_class_definition *)g_sound_globals_definition->class_definitions + definition->class_index;
 		}
 	}
 	return result;

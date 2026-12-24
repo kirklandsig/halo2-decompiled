@@ -91,16 +91,16 @@ struct s_object_ai_data
 	byte unknown4e[2];
 	long goal_prop_ref;           /* the prop_ref the creature heads for */
 	short target_state;
-	bool flag56;
+	bool is_gathering;
 	bool velocity_pending;
 	point3f pending_velocity;         /* 0x2900b0's launch velocity, taken by swarm_creature_get_pending_velocity */
-	short index64;
-	short count66;
+	short wander_duration;
+	short wander_elapsed;
 	byte unknown68[0x74 - 0x68];
-	point3f position74;
+	point3f wander_previous;
 	vector3f forward;
 	vector3f up;
-	vector3f vector98;
+	vector3f throttle;
 	bool animation_pending;
 	byte unknowna5[3];
 	long animation_name4;
@@ -115,15 +115,15 @@ typedef char assert_object_ai_data_size[(sizeof(s_object_ai_data) == 0xb0) ? 1 :
    builds the default one) */
 struct s_object_orientation_request
 {
-	long name0;
-	long name4;
+	long animation_mode;
+	long animation_name;
 	word enabled : 1;
 	word : 2;
-	word flag3 : 1;
-	word flag4 : 1;
+	word can_attack : 1;
+	word has_pending_velocity : 1;
 	word : 11;
 	byte unknown0a[2];
-	vector3f vector0c;
+	vector3f throttle;
 	vector3f forward;
 	vector3f up;
 };
@@ -140,8 +140,8 @@ struct s_swarm_object
 	word : 2;
 	word convertible : 1;             /* on a parent unit: swarm_creature_convert_parent_unit may act */
 	word : 2;
-	word flag5 : 1;
-	word flag6 : 1;
+	word is_kill_pending : 1;
+	word is_silent_kill_pending : 1;
 	word : 9;
 	byte unknown10c[0x12c - 0x10c];
 	word orientation_pending : 1;
@@ -183,7 +183,7 @@ inline s_swarm_object_header *swarm_object_header_get(long object_index)
 struct s_swarm_leader
 {
 	byte unknown000[0xc];
-	bool flag00c;
+	bool is_cleanup_eligible;
 	byte unknown00d[0x18 - 0xd];
 	long unit_index;
 	long swarm_handle;

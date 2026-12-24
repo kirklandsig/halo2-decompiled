@@ -131,22 +131,22 @@ void replication_entity_channel_initialize(s_handle_peers *t, long a, c_replicat
 	for (long i = 0; i < 1024; i++)
 	{
 		self->entries[i].handle = NONE;
-		self->entries[i].unknown04 = 0;
+		self->entries[i].dirty_fields = 0;
 		self->entries[i].state = 0;
-		self->entries[i].unknown0a = NONE;
-		self->entries[i].unknown0c = 0;
-		self->entries[i].unknown10 = 0;
+		self->entries[i].next_active_index = NONE;
+		self->entries[i].last_send_time = 0;
+		self->entries[i].was_creation_sent = 0;
 	}
-	self->unknown5024 = NONE;
-	self->unknown502c = 0;
-	self->unknown5028 = 0;
-	self->unknown503c = 0;
-	self->unknown5038 = 0;
-	self->unknown5034 = 0;
-	self->unknown5030 = 0;
-	self->unknown09 = 0;
-	self->unknown0a = 0;
-	self->unknown08 = 1;
+	self->first_active_index = NONE;
+	self->pending_creation_count = 0;
+	self->acknowledged_creation_count = 0;
+	self->pending_deletion_count = 0;
+	self->completed_deletion_count = 0;
+	self->pending_update_count = 0;
+	self->acknowledged_update_count = 0;
+	self->can_send = 0;
+	self->has_allocation_error = 0;
+	self->is_initialized = 1;
 }
 
 // Settles all packets under way as lost and forgets every entity, freeing deleted ones nobody else waits for.
@@ -178,16 +178,16 @@ void c_replication_entity_channel::release_all_entities()
 			}
 			entry->state = (short)local_0;
 			entry->handle = NONE;
-			entry->unknown0a = NONE;
-			entry->unknown10 = (word)local_0;
+			entry->next_active_index = NONE;
+			entry->was_creation_sent = (word)local_0;
 		}
 	}
 
-	unknown502c = 0;
-	unknown5028 = 0;
-	unknown5034 = 0;
-	unknown5030 = 0;
-	unknown5024 = NONE;
+	pending_creation_count = 0;
+	acknowledged_creation_count = 0;
+	pending_update_count = 0;
+	acknowledged_update_count = 0;
+	first_active_index = NONE;
 }
 
 // Adds the given parts of an entity to those that are still to be sent to the other machine.
@@ -198,17 +198,17 @@ void c_replication_entity_channel::mark_entity_changed(long handle, dword mask)
 	s_handle_entry *entry = &entries[index];
 	if (entry->state == 3)
 	{
-		if (!((1 << shift) & table->peers[index].mask) && entry->unknown04 == 0)
-			unknown5034++;
+		if (!((1 << shift) & table->peers[index].mask) && entry->dirty_fields == 0)
+			pending_update_count++;
 	}
-	entry->unknown04 |= mask;
+	entry->dirty_fields |= mask;
 }
 
 // @retail 0x98120
 bool c_replication_entity_channel::v0()
 {
 	bool result = false;
-	if (unknown09)
-		result = (unknown503c != 0) | (unknown5034 != 0) | (unknown502c != 0);
+	if (can_send)
+		result = (pending_deletion_count != 0) | (pending_update_count != 0) | (pending_creation_count != 0);
 	return result;
 }

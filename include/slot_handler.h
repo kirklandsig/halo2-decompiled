@@ -31,7 +31,7 @@ struct s_slot_header
 {
 	short type;
 	short state;
-	short unknown4;
+	short child_index;
 	byte unknown6[2];
 	long time;
 };
@@ -88,7 +88,7 @@ struct s_slot_handler
 	short index;
 	short kind;
 	long mask;
-	long unknown8;
+	long disabled_decision_stamp;
 	long unknownc;
 	t_slot_priority priority;
 	union
@@ -100,13 +100,13 @@ struct s_slot_handler
 	t_slot_proc stop;
 	short wanted_type;
 	byte unknown22[2];
-	t_slot_release release24;
-	t_slot_release release28;
-	t_slot_release release2c;
-	t_slot_proc proc30;
-	t_slot_notify notify34;
+	t_slot_release on_actor_removed;
+	t_slot_release on_prop_removed;
+	t_slot_release on_object_deleted;
+	t_slot_proc on_bsp_locations_cleared;
+	t_slot_notify on_position_claims_released;
 	long unknown38;
-	long unknown3c;
+	long is_joint_behavior;
 };
 
 /* the handlers by slot type (actor_behavior.cpp) and what enables a type:
@@ -123,7 +123,7 @@ inline bool slot_type_enabled(short type)
 {
 	s_slot_handler *handler = g_actor_behavior_handler_table[type];
 
-	return handler->unknown8 != g_actor_behavior_decision_stamp &&
+	return handler->disabled_decision_stamp != g_actor_behavior_decision_stamp &&
 		(handler->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask &&
 		(bool)((g_actor_behavior_allowed_types[type >> 5] >> (type & 31)) & 1);
 }
@@ -131,7 +131,7 @@ inline bool slot_type_enabled(short type)
 /* the game's deterministic random (g_random_seeds), inlined as Bungie's macros do */
 static inline real slot_random(void)
 {
-	dword *seed = &g_random_seeds->unknown0;
+	dword *seed = &g_random_seeds->deterministic_seed;
 
 	*seed = 1664525 * *seed + 1013904223;
 	return (real)(*seed >> 16) * (1.f / 65535.f);
@@ -156,12 +156,12 @@ struct s_tag_element
 	byte unknown08[4];
 	long tag_index;
 	byte unknown10[0x94 - 0x10];
-	real unknown94;
+	real cover_damage_threshold;
 	byte unknown98[0xa4 - 0x98];
-	real unknowna4;
-	real unknowna8;
+	real crouch_damage_threshold;
+	real minimum_crouch_time;
 	real unknownac;
-	short unknownb0;
+	short obstacle_ignore_priority;
 	byte unknownb2[0xb4 - 0xb2];
 };
 
@@ -203,9 +203,9 @@ struct s_slot_handler_1x
 struct s_slot_handler_2
 {
 	s_slot_handler head;
-	t_slot_proc update40;
-	t_slot_proc update44;
-	t_slot_proc update48;
+	t_slot_proc on_decision;
+	t_slot_proc on_behavior_tick;
+	t_slot_proc on_control_update;
 };
 
 struct s_slot_handler_2x
@@ -246,7 +246,7 @@ struct s_slot_memory_entry
 {
 	short type;
 	byte unknown2[2];
-	long unknown4;
+	long joint_index;
 	long time;
 };
 
@@ -262,7 +262,7 @@ s_slot_memory_entry *joint_next_unexpired_invitation(s_slot_entry_iterator *iter
 struct s_location_view
 {
 	s_path_node_position point;
-	long unknown10;
+	long sector_index;
 };
 
 /* the 6 byte entries of the actor's table at +0x400 (s_reference and its
@@ -298,11 +298,11 @@ struct s_slot_target_list
 	byte unknown78[4];
 	short entry_count;
 	byte unknown7e[2];
-	bool unknown80;
+	bool is_ready_to_advance;
 	byte unknown81;
 	short mode;
-	long unknown84;
-	long unknown88;
+	long start_point_index;
+	long end_point_index;
 };
 
 /* trivial callbacks; retail folds each with identical functions elsewhere */
@@ -344,63 +344,63 @@ s_actor_object_observation *prop_state_get_from_ref(s_prop_datum *datum);
 struct s_prop_node_view
 {
 	byte unknown00[4];
-	long unknown04;
-	long unknown08;
+	long actor_index;
+	long prop_index;
 	byte unknown0c[8];
 	long view_index;
 	short type;
 	byte unknown1a[6];
 	long object_index;
-	short unknown24;
-	char unknown26;
-	char unknown27;
-	real unknown28;
+	short state;
+	char perception_priority;
+	char visibility;
+	real distance;
 	long next_index;
 	byte unknown30[0x3c - 0x30];
 };
 
 struct s_prop_view_fields
 {
-	short unknown00;
+	short threat_level;
 	byte unknown02[0x6 - 0x2];
-	short unknown06;
+	short visibility_rating;
 	byte unknown08[0x10 - 0x8];
-	long unknown10;
+	long last_seen_time;
 	byte unknown14[0x18 - 0x14];
-	s_path_node_position unknown18;
+	s_path_node_position last_seen_position;
 	byte unknown28[0x2c - 0x28];
-	vector3f unknown2c;
+	vector3f direction_to_prop;
 	byte unknown38[0x3c - 0x38];
-	real unknown3c;
+	real target_score;
 	byte unknown40[0x4c - 0x40];
-	bool unknown4c;
+	bool has_search_failed;
 	byte unknown4d[0x54 - 0x4d];
-	real unknown54;
+	real enemy_attention;
 	byte unknown58[0x60 - 0x58];
-	real unknown60;
+	real strength_advantage;
 	byte unknown64[0x68 - 0x64];
-	bool unknown68;
-	bool unknown69;
-	byte unknown6a[0x6d - 0x6a];
-	bool unknown6d;
+	bool is_joint_search_finished;
+	bool is_search_finished;
+	byte search_flags[0x6d - 0x6a];
+	bool needs_joint_search_restart;
 	byte unknown6e[0x70 - 0x6e];
-	short unknown70;
+	short search_mode;
 	byte unknown72[0x78 - 0x72];
-	s_path_node_position unknown78;
-	bool unknown88;
+	s_path_node_position investigation_destination;
+	bool is_last_position_checked;
 	byte unknown89[3];
-	short unknown8c;
+	short last_position_sight;
 };
 
 struct s_prop_state_view
 {
-	long unknown00;
+	long observation_time;
 	point3f position;
 	byte unknown10[0x38 - 0x10];
-	real unknown38;
-	long unknown3c;
+	real sight_point_z;
+	long vehicle_index;
 	byte unknown40[0x48 - 0x40];
-	s_path_node_position unknown48;
+	s_path_node_position location;
 };
 
 s_prop_tracking_view *prop_view_get_by_index(long index);
@@ -434,21 +434,21 @@ struct s_slot_object_view
 	long parent_index;
 	char parent_node;
 	byte unknown019[0x30 - 0x19];
-	point3f unknown030;
-	real unknown03c;
+	point3f bounds_center;
+	real bounds_radius;
 	byte unknown040[0x70 - 0x40];
 	vector3f forward;
-	byte unknown07c[0x88 - 0x7c];
+	byte up[0x88 - 0x7c];
 	vector3f velocity;
-	byte unknown094[0xaa - 0x94];
+	byte angular_velocity[0xaa - 0x94];
 	byte type;
 	byte unknownab[0xb2 - 0xab];
-	byte unknownb2;
+	byte ai_flags;
 	byte unknownb3[0xec - 0xb3];
 	real unknownec;
-	real unknownf0;
+	real shield_vitality;
 	byte unknownf4[0x100 - 0xf4];
-	real unknown100;
+	real recent_body_damage;
 	byte unknown104[0x116 - 0x104];
 	short node_matrices_offset;
 	byte unknown118[0x12c - 0x118];
@@ -458,16 +458,16 @@ struct s_slot_object_view
 	byte unknown13a[2];
 	long player_index;
 	byte unknown140[0x18c - 0x140];
-	vector3f unknown18c;
+	vector3f look_direction;
 	byte unknown198[0x1fc - 0x198];
-	short unknown1fc;
+	short seat_index;
 	byte unknown1fe[0x34f - 0x1fe];
-	byte unknown34f;
+	byte contact_ticks;
 	byte unknown350[0x3a0 - 0x350];
-	long unknown3a0;
+	long squad_index;
 	byte unknown3a4[0x3b0 - 0x3a4];
-	dword unknown3b0;
-	dword unknown3b4;
+	dword blocked_seats;
+	dword reserved_seats;
 };
 
 inline s_object_header_view *object_header_get(long object_index)
@@ -559,21 +559,21 @@ static inline bool team_is_enemy(short team_a, short team_b)
    the handlers keep indices into (globals.h) */
 struct s_actor_joint_target
 {
-	long unknown0;
-	long unknown4;
+	long object_or_leader_index;
+	long partner_or_object_index;
 	union
 	{
-		long unknown8;
+		long prop_index;
 		point3f point;
 	};
-	short unknown14;
+	short sighting_type;
 	byte unknown16[2];
 };
 
 struct s_actor_joint_state
 {
 	byte unknown00[4];
-	long unknown04;
+	long leader_index;
 	byte unknown08[0x80 - 0x8];
 	s_actor_joint_target target;
 	byte unknown98[0xbc - 0x98];
@@ -586,7 +586,7 @@ struct s_actor_clump
 	byte unknown12[0x18 - 0x12];
 	long first_actor_index;
 	byte unknown1c[0xa];
-	short unknown26;
+	short state;
 	byte unknown28[0x50 - 0x28];
 };
 
@@ -624,8 +624,8 @@ typedef s_path_node_position s_actor_point_target;
 /* the flags at +0x314 of the actor */
 struct s_actor_flags314
 {
-	dword bit0 : 1;
-	dword bit1 : 1;
+	dword has_started_regrouping : 1;
+	dword was_chosen_for_regrouping : 1;
 	dword unknown : 30;
 };
 
@@ -641,246 +641,246 @@ struct s_actor_view
 {
 	// BEGIN s_actor_view
 	byte unknown000[0x4 - 0x0];
-	short unknown004;
+	short behavior_class;
 	byte unknown006[0x7 - 0x6];
-	bool unknown007;
-	byte unknown008;
-	bool unknown009;
-	byte unknown00a[0x18 - 0xa];
-	long unknown018;           /* the unit */
-	byte unknown01c[0x20 - 0x1c];
-	long unknown020;
-	short unknown024;
+	bool is_swarm;
+	byte needs_reactivation;
+	bool receives_updates;
+	byte is_unassigned[0x18 - 0xa];
+	long unit_index;           /* the unit */
+	byte perception_index[0x20 - 0x1c];
+	long next_actor_index;
+	short team;
 	byte unknown026[0x30 - 0x26];
-	long unknown030;
+	long squad_index;
 	byte unknown034[0x40 - 0x34];
-	bool unknown040;
+	bool can_update_path;
 	byte unknown041[0x54 - 0x41];
-	long unknown054;           /* the character */
+	long character_index;           /* the character */
 	long first_prop_index;
-	byte unknown05c[0x7c - 0x5c];
-	long unknown07c;
+	byte tracked_prop_indices[0x7c - 0x5c];
+	long clump_object_index;
 	long next_index;
-	short unknown084;
+	short activity_mode;
 	union
 	{
-		short unknown086;
+		short alert_state;
 		byte unknown086_byte;
 	};
-	byte unknown088[0x90 - 0x88];
+	byte alert_decay_ticks[0x90 - 0x88];
 	s_slot slots[4];
 	short current;
 	byte unknown192[0x194 - 0x192];
 	s_slot_memory_entry memory[4];
 	byte unknown1c4[0x1e8 - 0x1c4];
 	long times[14];            /* +0x1f4 (times[3]) and +0x1f8 (times[4]): 1f4 and 1f8 */
-	bool unknown220;
-	bool unknown221;
-	byte unknown222;
-	bool unknown223;
-	byte unknown224;
-	bool unknown225;
-	bool unknown226;
-	bool unknown227;
-	bool unknown228;
-	byte unknown229;
-	bool unknown22a;
+	bool is_searching;
+	bool can_share_sightings;
+	byte is_retreat_blocked;
+	bool is_close_approach_enabled;
+	byte avoids_vehicles;
+	bool is_pursuing_aggressively;
+	bool has_handled_pursuit_action;
+	bool has_reached_firing_position;
+	bool is_perception_suppressed;
+	byte is_flying;
+	bool has_deployable_weapon;
 	byte unknown22b[0x238 - 0x22b];
 	point3f position;
 	byte unknown244[0x258 - 0x244];
-	vector3f unknown258;
-	bool unknown264;
+	vector3f velocity;
+	bool is_airborne;
 	byte unknown265;
-	byte unknown266;
-	byte unknown267;
-	byte unknown268;
-	byte unknown269;
+	byte is_driver;
+	byte is_passenger;
+	byte is_gunner;
+	byte is_in_boarding_seat;
 	byte unknown26a[2];
-	long unknown26c;
-	short unknown270;
+	long vehicle_index;
+	short steering_mode;
 	byte unknown272[0x274 - 0x272];
-	long unknown274;
-	byte unknown278[0x27c - 0x278];
-	s_location_view unknown27c;
-	vector3f unknown290;
+	long weapon_holder_index;
+	byte has_cached_location[0x27c - 0x278];
+	s_location_view location;
+	vector3f forward;
 	byte unknown29c[0x2d0 - 0x29c];
-	real unknown2d0;
-	real unknown2d4;
-	byte unknown2d8[0x2e8 - 0x2d8];
-	long unknown2e8;
-	short unknown2ec;
-	byte unknown2ee[0x2f0 - 0x2ee];
-	bool unknown2f0;
+	real body_vitality;
+	real shield_vitality;
+	byte vitality_losses[0x2e8 - 0x2d8];
+	long last_vehicle_index;
+	short last_seat_index;
+	byte vehicle_memory_ticks[0x2f0 - 0x2ee];
+	bool was_vehicle_overturned;
 	byte unknown2f1;
-	short unknown2f2;
-	byte unknown2f4[0x2f8 - 0x2f4];
-	long unknown2f8;
-	long unknown2fc;
-	long unknown300;
+	short seat_reentry_delay_ticks;
+	byte vehicle_exit_delay_ticks[0x2f8 - 0x2f4];
+	long vehicle_crouch_start_time;
+	long last_casualty_time;
+	long transition_object_index;
 	byte unknown304[0x314 - 0x304];
-	s_actor_flags314 unknown314;
+	s_actor_flags314 postcombat_regroup_flags;
 	byte unknown318[0x31c - 0x318];
-	short unknown31c;
-	short unknown31e;
-	byte unknown320[0x328 - 0x320];
-	short unknown328;
+	short attention_player_index;
+	short player_attention_ticks;
+	byte player_attention_loss_ticks[0x328 - 0x320];
+	short threat_level;
 	byte unknown32a[0x338 - 0x32a];
 	long prop_index;
 	byte unknown33c[0x344 - 0x33c];
-	long unknown344;
-	long unknown348;
+	long threat_prop_index;
+	long sight_blocker_index;
 	byte unknown34c[0x354 - 0x34c];
-	bool unknown354;
+	bool reduces_target_bonus;
 	byte unknown355[0x358 - 0x355];
-	short unknown358;
+	short hazard_type;
 	byte unknown35a[0x35e - 0x35a];
-	bool unknown35e;
+	bool is_hazard_attached;
 	byte unknown35f[0x360 - 0x35f];
-	long unknown360;
+	long hazard_object_index;
 	byte unknown364[0x368 - 0x364];
-	long unknown368;
-	real unknown36c;
-	point3f unknown370;
-	vector3f unknown37c;
-	byte unknown388[0x398 - 0x388];
-	real unknown398;
-	real unknown39c;
+	long hazard_prop_index;
+	real hazard_radius;
+	point3f hazard_position;
+	vector3f hazard_velocity;
+	byte predicted_hazard_position[0x398 - 0x388];
+	real hazard_midpoint_distance_squared;
+	real hazard_bounds_radius;
 	byte unknown3a0[0x3b0 - 0x3a0];
-	short unknown3b0;
+	short surprise_level;
 	byte unknown3b2[0x3b4 - 0x3b2];
-	long unknown3b4;
-	bool unknown3b8;
+	long surprise_prop_index;
+	bool has_pending_impulse;
 	byte unknown3b9[0x3bc - 0x3b9];
-	real unknown3bc;
-	vector3f unknown3c0;
-	long unknown3cc;
-	short unknown3d0;
-	short unknown3d2;
+	real impulse_magnitude;
+	vector3f impulse_direction;
+	long support_ally_index;
+	short support_behavior_type;
+	short support_dialogue_type;
 	byte unknown3d4[0x3d8 - 0x3d4];
-	real unknown3d8;
-	byte unknown3dc[0x3e0 - 0x3dc];
-	short unknown3e0;
+	real smoothed_threat;
+	byte firing_line_flags[0x3e0 - 0x3dc];
+	short firing_line_crouch_ticks;
 	short unknown3e2;
-	byte unknown3e4[0x3e8 - 0x3e4];
-	long unknown3e8;
+	byte can_cross_broken_surfaces[0x3e8 - 0x3e4];
+	long last_vehicle_charge_time;
 	byte unknown3ec[0x3f0 - 0x3ec];
-	bool unknown3f0;
+	bool can_reuse_firing_position;
 	bool unknown3f1;
-	bool unknown3f2;
+	bool uses_search_areas;
 	byte unknown3f3[0x3fe - 0x3f3];
-	short unknown3fe;
-	s_reference_entry unknown400[4];
-	s_reference unknown418;
-	short unknown41c;
+	short position_history_index;
+	s_reference_entry firing_position_history[4];
+	s_reference claimed_firing_position;
+	short aiming_mode;
 	byte unknown41e[0x420 - 0x41e];
-	short unknown420;
+	short aiming_direction_type;
 	byte unknown422[0x424 - 0x422];
-	u_actor_target unknown424;
-	short unknown430;
+	u_actor_target aiming_target;
+	short looking_mode;
 	byte unknown432[0x434 - 0x432];
-	short unknown434;
+	short looking_direction_type;
 	byte unknown436[0x438 - 0x436];
-	u_actor_target unknown438;
+	u_actor_target looking_target;
 	short unknown444;
 	byte unknown446[0x449 - 0x446];
-	bool unknown449;
-	bool unknown44a;
-	byte unknown44b[0x44d - 0x44b];
-	bool unknown44d;
+	bool should_crouch_at_rest;
+	bool should_crouch_while_moving;
+	byte animation_mode_flags[0x44d - 0x44b];
+	bool requests_precise_facing;
 	byte unknown44e[0x450 - 0x44e];
-	dword unknown450;
-	byte unknown454[0x456 - 0x454];
-	bool unknown456;
+	dword requested_animation_mode;
+	byte axis_override[0x456 - 0x454];
+	bool has_direct_movement;
 	byte unknown457[0x458 - 0x457];
-	vector3f unknown458;
-	bool unknown464;
-	bool unknown465;
-	bool unknown466;
+	vector3f direct_movement_vector;
+	bool has_pending_jump;
+	bool uses_preparation_animation;
+	bool has_jump_direction;
 	byte unknown467[0x468 - 0x467];
-	s_path_node_position unknown468;
-	byte unknown478[0x480 - 0x478];
-	bool unknown480;
-	byte unknown481;
-	bool unknown482;
-	bool unknown483;
-	bool unknown484;
-	bool unknown485;
+	s_path_node_position jump_parameters;
+	byte steering_overrides[0x480 - 0x478];
+	bool should_stop_moving;
+	byte should_weave;
+	bool can_flight_boost;
+	bool uses_half_throttle;
+	bool allows_idle_animation;
+	bool allows_moving_idle_animation;
 	byte unknown486[0x488 - 0x486];
-	bool unknown488;
-	byte unknown489[0x48c - 0x489];
-	bool unknown48c;
+	bool wants_to_fire;
+	byte firing_override_flags[0x48c - 0x489];
+	bool has_point_target;
 	byte unknown48d[0x490 - 0x48d];
 	union
 	{
 		struct
 		{
-			point3f unknown490;
-			short unknown49c;
+			point3f requested_target_point;
+			short target_output_index;
 		};
 		s_path_node_position unknown490_point;
 	};
-	bool unknown4a0;
-	bool unknown4a1;
-	bool unknown4a2;
+	bool ignores_visibility;
+	bool wants_weapon_lowered;
+	bool wants_weapon_raised;
 	byte unknown4a3;
-	byte unknown4a4;
-	byte unknown4a5;
+	byte swarm_order_type;
+	byte swarm_target_type;
 	byte unknown4a6[0x4a8 - 0x4a6];
-	long unknown4a8;
-	short unknown4ac;
-	bool unknown4ae;
+	long swarm_target_index;
+	short goal_type;
+	bool can_pass_through;
 	byte unknown4af[0x4b0 - 0x4af];
-	real unknown4b0;
-	real unknown4b4;
-	s_path_node_position unknown4b8;
-	long unknown4c8;
-	real unknown4cc;
-	real unknown4d0;
-	bool unknown4d4;
-	bool unknown4d5;
+	real pass_through_speed;
+	real speed_scale;
+	s_path_node_position goal_target;
+	long goal_sector_index;
+	real arrival_radius_override;
+	real prop_radius;
+	bool has_pass_direction;
+	bool has_facing_override;
 	byte unknown4d6[0x4d8 - 0x4d6];
-	vector3f unknown4d8;
-	long unknown4e4;
-	bool unknown4e8;
+	vector3f goal_facing;
+	long target_object_index;
+	bool is_cover_goal;
 	byte unknown4e9[0x504 - 0x4e9];
-	short unknown504;
-	bool unknown506;
+	short route_status;
+	bool has_attempted_path_search;
 	byte unknown507[0x50c - 0x507];
-	bool unknown50c;
+	bool has_valid_path;
 	byte unknown50d[0x510 - 0x50d];
-	s_path_node_position unknown510;
-	byte unknown520[0x524 - 0x520];
-	real unknown524;
-	byte unknown528[0x539 - 0x528];
-	char unknown539;          /* the count of unknown53c (1ada70) */
-	char unknown53a;
+	s_path_node_position path_destination;
+	byte path_destination_sector_index[0x524 - 0x520];
+	real path_destination_gap;
+	byte path_start[0x539 - 0x528];
+	char path_count;          /* the count of unknown53c (1ada70) */
+	char path_index;
 	byte unknown53b;
-	s_actor_point_entry unknown53c[4];
-	long unknown5ac;
-	short unknown5b0;
-	byte unknown5b2[0x5b4 - 0x5b2];
-	short unknown5b4;
-	short unknown5b6;
+	s_actor_point_entry path_entries[4];
+	long blocking_object_index;
+	short obstacle_action;
+	byte is_goal_obstructed[0x5b4 - 0x5b2];
+	short path_exclusion_mask;
+	short saved_link_count;
 	byte unknown5b8[0x5d0 - 0x5b8];
-	bool unknown5d0;
+	bool is_moving;
 	byte unknown5d1;
-	bool unknown5d2;
-	bool unknown5d3;
-	bool unknown5d4;
+	bool has_reached_waypoint;
+	bool is_steering_blocked;
+	bool is_crouching;
 	byte unknown5d5;
-	short unknown5d6;
-	bool unknown5d8;
+	short movement_axis;
+	bool is_stuck;
 	byte unknown5d9;
-	short unknown5da;           /* ticks the actor has stayed near unknown5dc */
-	point3f unknown5dc;
-	short unknown5e8;
+	short stuck_ticks;           /* ticks the actor has stayed near unknown5dc */
+	point3f stuck_reference_position;
+	short isolated_search_count;
 	byte unknown5ea[0x5ec - 0x5ea];
-	vector3f unknown5ec;
+	vector3f path_direction;
 	vector3f unknown5f8;
 	bool unknown604;
-	bool unknown605;
+	bool has_movement_override;
 	byte unknown606[0x61e - 0x606];
-	short unknown61e;
+	short movement_pause_ticks;
 	short unknown620;
 	bool unknown622;
 	byte unknown623;
@@ -892,7 +892,7 @@ struct s_actor_view
 	s_path_node_position unknown638;
 	vector3f unknown648;
 	byte unknown654[0x656 - 0x654];
-	short unknown656;
+	short flight_steering_mode;
 	byte unknown658[0x684 - 0x658];
 	short unknown684;
 	short unknown686;
@@ -900,22 +900,22 @@ struct s_actor_view
 	long unknown6c8;
 	bool unknown6cc;
 	byte unknown6cd[0x6d1 - 0x6cd];
-	bool unknown6d1;
-	bool unknown6d2;
+	bool can_look_freely;
+	bool requires_precise_facing;
 	byte unknown6d3;
-	vector3f unknown6d4;
+	vector3f reference_facing;
 	byte unknown6e0[0x6fa - 0x6e0];
 	short unknown6fa;
-	dword unknown6fc;
+	dword weapon_status_flags;
 	byte unknown700[0x70a - 0x700];
-	short unknown70a;
+	short remaining_charge_count;
 	byte unknown70c[0x710 - 0x70c];
-	long unknown710;
+	long firing_pattern_blend;
 	byte unknown714[0x7c0 - 0x714];
-	real unknown7c0;
+	real outgoing_damage_scale;
 	byte unknown7c4[0x7f8 - 0x7c4];
 	long unknown7f8;
-	long unknown7fc;
+	long animation_mode;
 	byte unknown800[0x810 - 0x800];
 	union
 	{
@@ -925,11 +925,11 @@ struct s_actor_view
 			dword bit13 : 1;
 			dword unknown14 : 18;
 		} unknown810;
-		dword flags810;
+		dword unit_action_requests;
 	};
-	vector3f unknown814;
+	vector3f movement;
 	byte unknown820[0x858 - 0x820];
-	long unknown858;
+	long first_command_script_index;
 	long command_script_index;  /* the command script it runs (actor_behavior_x87.cpp), or NONE */
 	byte unknown860[0x888 - 0x860];
 	// END s_actor_view
@@ -986,13 +986,13 @@ inline void actor_reset_state(long actor_index)
 	s_actor_view *actor = actor_get(actor_index);
 	s_actor_view *movement_actor = actor_get(actor_index);
 
-	actor->unknown50c = false;
-	actor->unknown5ac = NONE;
-	actor->unknown5b0 = NONE;
-	actor->unknown5b4 = 0;
-	actor->unknown5b6 = 0;
-	movement_actor->unknown4ac = 0;
-	movement_actor->unknown504 = 0;
+	actor->has_valid_path = false;
+	actor->blocking_object_index = NONE;
+	actor->obstacle_action = NONE;
+	actor->path_exclusion_mask = 0;
+	actor->saved_link_count = 0;
+	movement_actor->goal_type = 0;
+	movement_actor->route_status = 0;
 }
 
 /* callees of both lane B (0x1b0000..0x1bffff) and lane C (0x1c0000..0x1cffff)

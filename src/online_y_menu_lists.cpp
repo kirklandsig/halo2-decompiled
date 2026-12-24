@@ -59,7 +59,7 @@ c_y_menu_friends_list::c_y_menu_friends_list(word user_flags) :
 // @retail 0x2b2e6b abstract
 c_y_menu_list::c_y_menu_list(word user_flags) :
 	c_list_widget_with_items(user_flags),
-	value88(NONE)
+	controller_index(NONE)
 {
 	if (g_scenario && ((s_scenario_type_view *)g_scenario)->type != 2)
 	{
@@ -83,9 +83,9 @@ c_y_menu_list::~c_y_menu_list()
 // @retail 0x2b2e19
 void c_y_menu_friends_list::v1()
 {
-	data = g_online_player_data.field_4_4;
+	data = g_online_player_data.friends_list;
 	item_count = NONE;
-	((c_widget *)this)->m7f = 0;
+	((c_widget *)this)->owns_record_pool = 0;
 	((c_widget *)this)->c_widget::v9();
 }
 
@@ -93,12 +93,12 @@ void c_y_menu_friends_list::v1()
 // @retail 0x2b2e31
 void c_y_menu_friends_list::v3()
 {
-	data = g_online_player_data.field_4_4;
-	if (g_online_player_data.field_4_4)
+	data = g_online_player_data.friends_list;
+	if (g_online_player_data.friends_list)
 	{
-		if (item_count != g_online_player_data.field_4_4->actual_count)
+		if (item_count != g_online_player_data.friends_list->actual_count)
 		{
-			item_count = g_online_player_data.field_4_4->actual_count;
+			item_count = g_online_player_data.friends_list->actual_count;
 			list_assign_initial_records((c_widget *)this);
 		}
 	}
@@ -169,7 +169,7 @@ void c_y_menu_friends_list::v20(c_ui_widget *item, long unused)
 {
     if ((byte)y_menu_friends_list_is_current((s_y_menu_friends_screen_view *)parent->parent->parent))
     {
-        long index = online_is_logged_on() ? widget_item(item)->value70 : NONE;
+        long index = online_is_logged_on() ? widget_item(item)->datum_index : NONE;
         s_friend *entry = data ? (s_friend *)record_pool_lookup(data, index) : 0;
         if (entry)
         {
@@ -205,7 +205,7 @@ static __forceinline unsigned __int64 *name_request_xuid(s_name_request *request
 // @retail 0x2b393c
 c_y_menu_recent_players_list::c_y_menu_recent_players_list(word user_flags) :
 	c_ui_item_list(user_flags),
-	value88(NONE),
+	controller_index(NONE),
 	handler(this, (list_item_method)&c_y_menu_recent_players_list::handle_item)
 {
 	s_recent_player player;
@@ -269,13 +269,13 @@ dword friend_get_flags(XUID const *xuid)
 {
 	dword result = 0;
 
-	if (g_online_player_data.field_4_4)
+	if (g_online_player_data.friends_list)
 	{
 		s_list_item_iterator iterator;
 
 		iterator.iterator.index = NONE;
 		iterator.iterator.datum_index = NONE;
-		iterator.iterator.data = g_online_player_data.field_4_4;
+		iterator.iterator.data = g_online_player_data.friends_list;
 		while (list_item_iterator_next(&iterator))
 		{
 			if (xuid_equal((XUID const *)&((s_friend_list_entry *)iterator.item)->xuid, xuid, false))

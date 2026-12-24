@@ -19,7 +19,7 @@ struct s_cache_map_fields
 
 struct s_current_map
 {
-	dword unknown00; /* copied into the saved game header */
+	dword map_identifier; /* copied into the saved game header */
 	s_cache_map_fields fields;
 	char short_name[32];
 	byte unknown74[4];
@@ -34,8 +34,8 @@ struct s_cache_header
 	dword unknown0c;
 	dword tag_data_offset;
 	dword tag_data_size;
-	dword unknown18;
-	long unknown1c;
+	dword trailing_tag_size;
+	long tag_memory_size;
 	byte unknown20[0x100];
 	char build_version[0x20];
 	short type;
@@ -99,7 +99,7 @@ static inline unsigned __int64 cache_file_location_make(long file_index, dword o
 struct s_cache_file_globals
 {
 	bool loaded;
-	void *field_4_7;
+	void *tag_memory;
 	s_cache_header header;
 	s_cache_tags_header *tags;
 	s_structure_bsp_header *bsp;

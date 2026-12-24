@@ -23,21 +23,21 @@ struct s_havok_tree_header
 // the nodes still to visit
 struct s_havok_tree_walk_state
 {
-	long field_0;
-	long field_4;
-	long field_8;
+	long node_offset;
+	long command_value;
+	long corner_x;
 	long field_c;
-	long field_10;
-	long field_14;
+	long corner_z;
+	long coordinate_shift;
 
 	s_havok_tree_walk_state()
 	{
-		field_8 = 0;
+		corner_x = 0;
 		field_c = 0;
-		field_10 = 0;
-		field_14 = 0x10;
-		field_0 = 0;
-		field_4 = 0;
+		corner_z = 0;
+		coordinate_shift = 0x10;
+		node_offset = 0;
+		command_value = 0;
 	}
 };
 

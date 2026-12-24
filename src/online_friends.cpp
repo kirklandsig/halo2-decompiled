@@ -227,8 +227,8 @@ static inline c_network_game_session *online_session_get_live(void)
 static inline s_long_pair *online_session_get_data_4999_of(c_network_game_session *session)
 {
 	s_long_pair *result = 0;
-	if (session->flag4998)
-		result = &session->data4999;
+	if (session->has_listing_id)
+		result = &session->listing_id;
 	return result;
 }
 
@@ -249,8 +249,8 @@ PRIVATE __forceinline s_long_pair *friend_invite_get_session_id(c_network_game_s
  s_long_pair *local_0 = 0;
  if (arg_1 > 2 && arg_1 <= 8)
  {
-  bool local_1 = arg_0->flag4998;
-  if (local_1) local_0 = &arg_0->data4999;
+  bool local_1 = arg_0->has_listing_id;
+  if (local_1) local_0 = &arg_0->listing_id;
  }
  return local_0;
 }
@@ -363,10 +363,10 @@ void online_friend_from_user(XONLINE_FRIEND *friend_, const XONLINE_USER *user)
 struct s_friend_presence_status
 {
 	long state;
-	dword value04;
-	dword value08;
-	word time0c;
-	word time0e;
+	dword lobby_privacy;
+	dword multiplayer_mode;
+	word elapsed_minutes;
+	word session_minutes;
 };
 
 // Decodes the state data a friend in this title publishes: activity, minutes and two small values.
@@ -386,21 +386,21 @@ bool online_friend_get_presence_status(const XONLINE_FRIEND *friend_, s_friend_p
 			byte time = friend_->StateData[2];
 			result = true;
 			if (time <= 59)
-				status->time0c = (word)time + 1;
+				status->elapsed_minutes = (word)time + 1;
 			else if (time >= 60 && time <= 83)
-				status->time0c = ((word)time - 47) * 5;
+				status->elapsed_minutes = ((word)time - 47) * 5;
 			else if (time >= 84 && time <= 125)
-				status->time0c = ((word)time - 65) * 10;
+				status->elapsed_minutes = ((word)time - 65) * 10;
 			else if (time == 126)
-				status->time0c = 600;
+				status->elapsed_minutes = 600;
 			else if (time >= 127 && time <= 186)
-				status->time0e = (word)time - 126;
+				status->session_minutes = (word)time - 126;
 			else if (time >= 187 && time <= 210)
-				status->time0e = ((word)time - 174) * 5;
+				status->session_minutes = ((word)time - 174) * 5;
 			else if (time >= 211 && time <= 252)
-				status->time0e = ((word)time - 192) * 10;
+				status->session_minutes = ((word)time - 192) * 10;
 			else
-				status->time0e = 600;
+				status->session_minutes = 600;
 			byte flags = friend_->StateData[3];
 			if (flags & 1)
 				status->state = (flags & 2) ? 6 : 5;
@@ -412,8 +412,8 @@ bool online_friend_get_presence_status(const XONLINE_FRIEND *friend_, s_friend_p
 				status->state = 1;
 			if (friend_->StateDataSize == 4)
 			{
-				status->value04 = (*(const dword *)data >> 28) & 3;
-				status->value08 = *(const dword *)data >> 30;
+				status->lobby_privacy = (*(const dword *)data >> 28) & 3;
+				status->multiplayer_mode = *(const dword *)data >> 30;
 			}
 		}
 	}

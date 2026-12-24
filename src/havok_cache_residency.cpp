@@ -8,7 +8,7 @@
 PRIVATE inline long cache_file_get_loaded_size()
 {
     if (cache_file_globals.loaded)
-        return cache_file_globals.header.unknown1c;
+        return cache_file_globals.header.tag_memory_size;
     return 0;
 }
 

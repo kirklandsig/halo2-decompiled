@@ -36,12 +36,12 @@ static inline long sound_play_unpositioned(s_sound_label_play const *play)
 {
 	s_sound_request request;
 
-	request.location.unknown02 = 0;
+	request.location.distance_mode = 0;
 	request.location.flags = 0;
 	request.location.audible = 0;
 	request.location.requested_audible = 0;
 	request.location.scale = play->scale;
-	request.location.unknown08 = 0;
+	request.location.gain = 0;
 	request.object_index = NONE;
 	request.platform_playback = sound_platform_playback_from_label(play->label);
 	request.marker = NULL;

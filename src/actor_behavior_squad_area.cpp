@@ -27,7 +27,7 @@ short __stdcall actor_behavior_squad_area_priority(long actor_index)
 	short result = 0;
 	s_squad_iterator iterator;
 
-	squad_begin_area_search(&iterator, (short)actor->unknown030, 5, actor->unknown26c != NONE);
+	squad_begin_area_search(&iterator, (short)actor->squad_index, 5, actor->vehicle_index != NONE);
 	if (squad_find_next_area(&iterator) != NONE)
 		result = 1;
 	return result;
@@ -40,29 +40,29 @@ bool __stdcall actor_behavior_squad_area_move(long actor_index, s_slot *slot)
 	bool result = true;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor_get(actor_index)->unknown040)
+	if (actor_get(actor_index)->can_update_path)
 	{
 		byte *scratch;
 		s_firing_position_request request;
 		long other_index;
 		bool unknown;
 
-		if (!REFERENCE_EQUAL(actor->unknown418, g_firing_position_none) &&
-			(actor->unknown504 == 2 || (actor->unknown225 ? 1.2f : 0.6f) > actor_get_remaining_path_length(actor_index)))
+		if (!REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none) &&
+			(actor->route_status == 2 || (actor->is_pursuing_aggressively ? 1.2f : 0.6f) > actor_get_remaining_path_length(actor_index)))
 		{
-			actor_remember_firing_position(actor_index, actor->unknown418, false);
+			actor_remember_firing_position(actor_index, actor->claimed_firing_position, false);
 		}
 
 		memset(&request, 0, sizeof(request));
 		request.type = 4;
-		request.unknown015 = true;
-		request.unknown05b = true;
-		request.unknown69c = actor->unknown328 <= 2;
+		request.allows_random_fallback = true;
+		request.prefers_forward_positions = true;
+		request.restricts_default_areas = actor->threat_level <= 2;
 		scratch = ai_scratch_buffer_get();
 		s_reference reference = actor_find_firing_position(actor_index, &request, 0, &other_index, scratch, &unknown);
 		if (REFERENCE_EQUAL(reference, g_firing_position_none))
 		{
-			actor_get(actor_index)->unknown040 = false;
+			actor_get(actor_index)->can_update_path = false;
 			result = false;
 		}
 		else
@@ -70,7 +70,7 @@ bool __stdcall actor_behavior_squad_area_move(long actor_index, s_slot *slot)
 			s_reference found_reference = reference;
 
 			reference = actor_adopt_firing_position(actor_index, reference, other_index, scratch, unknown, true);
-			if (REFERENCE_EQUAL(reference, g_firing_position_none) && (actor->unknown5b4 > 4 || actor->unknown26c != NONE))
+			if (REFERENCE_EQUAL(reference, g_firing_position_none) && (actor->path_exclusion_mask > 4 || actor->vehicle_index != NONE))
 			{
 				actor_remember_firing_position(actor_index, found_reference, false);
 			}
@@ -86,11 +86,11 @@ void __stdcall actor_behavior_squad_area_control(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	actor->unknown4ae = true;
-	actor->unknown484 = true;
-	actor->unknown485 = true;
-	if (actor->unknown26c != NONE)
-		actor->unknown4b4 = 0.6f;
+	actor->can_pass_through = true;
+	actor->allows_idle_animation = true;
+	actor->allows_moving_idle_animation = true;
+	if (actor->vehicle_index != NONE)
+		actor->speed_scale = 0.6f;
 }
 
 // Keeps the behavior running; shared by the behaviors that never end by themselves.

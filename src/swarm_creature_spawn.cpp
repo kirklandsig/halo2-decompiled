@@ -9,24 +9,24 @@
 struct s_swarm_creature_placement
 {
 	long field_0;
-	s_path_node_position field_4;
-	real field_14;
-	real field_18;
-	long field_1c;
+	s_path_node_position position;
+	real yaw;
+	real pitch;
+	long spawn_flags;
 	byte field_20[0x10];
-	long field_30;
+	long model_variant;
 };
 
 struct s_swarm_creature_creation
 {
 	byte field_0[0x1c];
-	point3f field_1c;
-	vector3f field_28;
-	vector3f field_34;
-	vector3f field_40;
+	point3f position;
+	vector3f forward;
+	vector3f up;
+	vector3f linear_velocity;
 	byte field_4c[0x68];
-	word field_b4;
-	word field_b6;
+	word controller_type;
+	word controller_size;
 	byte field_b8[0xc4 - 0xb8];
 };
 
@@ -57,7 +57,7 @@ __forceinline void swarm_spawn_get_world_position(s_path_node_position const *ar
 __forceinline s_object_ai_data *swarm_creature_get_ai_state(s_handler_object_view *arg_0)
 {
 	s_object_ai_data *local_1;
-	if (!arg_0->flags134)
+	if (!arg_0->creature_controller_type)
 		local_1 = (s_object_ai_data *)((byte *)arg_0 + arg_0->ai_offset);
 	else
 		local_1 = NULL;
@@ -72,54 +72,54 @@ long swarm_spawn_creature(long arg_0, long arg_1, long arg_2, s_swarm_placement 
 	s_swarm_creature_placement const *local_4 = (s_swarm_creature_placement const *)arg_3;
 	s_swarm_creature_creation local_0;
 	object_placement_set_defaults(&local_0, arg_2, NONE, NULL);
-	swarm_spawn_get_world_position(&local_4->field_4, &local_0.field_1c);
-	if (local_4->field_1c & 4)
+	swarm_spawn_get_world_position(&local_4->position, &local_0.position);
+	if (local_4->spawn_flags & 4)
 	{
 		transform4x3f local_1;
-		matrix4x3_from_euler_angles(local_4->field_14, local_4->field_18, 0.0f, &local_1);
-		local_0.field_28 = local_1.forward;
-		local_0.field_34 = local_1.up;
+		matrix4x3_from_euler_angles(local_4->yaw, local_4->pitch, 0.0f, &local_1);
+		local_0.forward = local_1.forward;
+		local_0.up = local_1.up;
 	}
 	else
 	{
-		real local_1 = random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, -3.1415927f, 3.1415927f);
+		real local_1 = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, -3.1415927f, 3.1415927f);
 		real cosine = (real)cos(local_1);
 		real sine = (real)sin(local_1);
 		vector3f local_2;
 		vector3f_assign(&local_2, cosine, sine, 0.0f);
-		if (local_4->field_1c & 2)
+		if (local_4->spawn_flags & 2)
 		{
-			real local_3 = random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, 2.0f, 3.0f);
-			real local_4 = random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, 0.2617994f, k_maximum_launch_pitch);
-			local_0.field_28 = local_2;
+			real local_3 = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, 2.0f, 3.0f);
+			real local_4 = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, 0.2617994f, k_maximum_launch_pitch);
+			local_0.forward = local_2;
 			vector3f local_5;
 			cross3f_staged(&local_2, g_real_math_up3d, &local_5);
 			sine = (real)sin(local_4);
 			cosine = (real)cos(local_4);
 			rotate_direction(&local_2, &local_5, sine, cosine);
-			vector3f_add_scaled((vector3f *)&local_0.field_1c, &local_2, 0.1f, (vector3f *)&local_0.field_1c);
-			vector3f_add_scaled((vector3f *)&local_0.field_1c, g_real_math_up3d, 0.1f, (vector3f *)&local_0.field_1c);
-			vector3f_scale(&local_2, local_3, &local_0.field_40);
+			vector3f_add_scaled((vector3f *)&local_0.position, &local_2, 0.1f, (vector3f *)&local_0.position);
+			vector3f_add_scaled((vector3f *)&local_0.position, g_real_math_up3d, 0.1f, (vector3f *)&local_0.position);
+			vector3f_scale(&local_2, local_3, &local_0.linear_velocity);
 		}
 		else
 		{
 			if (!arg_4)
 			{
 				vector3f local_3;
-				local_3.i = random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, -0.5f, 0.5f);
-				local_3.j = random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, -0.5f, 0.5f);
+				local_3.i = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, -0.5f, 0.5f);
+				local_3.j = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, -0.5f, 0.5f);
 				local_3.k = 0.0f;
-				vector3f_add((vector3f *)&local_0.field_1c, &local_3, (vector3f *)&local_0.field_1c);
+				vector3f_add((vector3f *)&local_0.position, &local_3, (vector3f *)&local_0.position);
 			}
-			local_0.field_28 = local_2;
+			local_0.forward = local_2;
 		}
 	}
-	if (!local_4->field_30)
+	if (!local_4->model_variant)
 		*(long *)((byte *)&local_0 + 0xc) = actor_choose_character_variant(arg_1);
 	else
-		*(long *)((byte *)&local_0 + 0xc) = local_4->field_30;
-	local_0.field_b4 = 0;
-	local_0.field_b6 = 0xb0;
+		*(long *)((byte *)&local_0 + 0xc) = local_4->model_variant;
+	local_0.controller_type = 0;
+	local_0.controller_size = 0xb0;
 	local_1 = object_new_from_placement(&local_0);
 	if (local_1 != NONE)
 	{

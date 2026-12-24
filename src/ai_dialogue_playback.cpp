@@ -45,7 +45,7 @@ struct s_scenario_ai_dialogue_view
 {
 	byte unknown000[0x3b0];
 	long ai_dialogue_globals_count;
-	s_tag_reference_view *field_3b4;
+	s_tag_reference_view *dialogue_tag_references;
 };
 
 /* the globals tag (g_globals_tag): the default name at +0x68 of its first block
@@ -107,7 +107,7 @@ bool ai_dialogue_play_actor_line(long arg_80f1d4, long actor_index, long script_
 		long unit_index = actor->unit_index;
 		if (unit_index != NONE)
 		{
-			long globals_index = scenario->field_3b4[0].index;
+			long globals_index = scenario->dialogue_tag_references[0].index;
 			if (globals_index != NONE)
 			{
 				s_tag_instance *tags = g_tag_instances;
@@ -181,7 +181,7 @@ bool ai_dialogue_play_object_line(long object_index, long arg_80f1d4, real *dura
 		*duration = 0.0f;
 	if (scenario->ai_dialogue_globals_count > 0)
 	{
-		long globals_index = scenario->field_3b4[0].index;
+		long globals_index = scenario->dialogue_tag_references[0].index;
 		if (globals_index != NONE)
 		{
 			s_ai_dialogue_globals *globals = TAG_GET_291EA0(s_ai_dialogue_globals, globals_index);

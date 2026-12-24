@@ -23,6 +23,6 @@ void s_havok_collision_dispatcher::havok_agent_table_register_pair(s_havok_agent
 	registration.first_type = first_type;
 	registration.second_type = second_type;
 	registration.handlers = *handlers;
-	registration.flag = field_4d8d;
+	registration.flag = checks_overrides;
 	havok_agent_table_install_pair(handlers, first_type, second_type, first_type, second_type, false);
 }

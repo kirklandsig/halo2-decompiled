@@ -85,16 +85,16 @@ public:
 
 struct s_havok_deactivation_settings : s_havok_constraint_aggregate
 {
-	long field_0;
-	real field_4, field_8, field_c, field_10;
+	long radius_squared;
+	real strict_distance_limit, strict_angle_limit, field_c, relaxed_angle_limit;
 	s_havok_deactivation_settings();
 };
 
 struct s_havok_sleep_test_result
 {
-	char field_0;
+	char can_sleep;
 	s_havok_sleep_test_result() {}
-	s_havok_sleep_test_result(bool value) : field_0(value) {}
+	s_havok_sleep_test_result(bool value) : can_sleep(value) {}
 };
 class hkEntity;
 class c_havok_deactivation_shape;

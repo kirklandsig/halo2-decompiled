@@ -187,7 +187,7 @@ void __stdcall teleporter_update(s_teleporter *teleporter)
 		real closest_distance = g_teleporter_entrance_radius_squared;
 		s_marker_entry const &entrance = g_scenario->marker_entries[teleporter->entrance_marker_index];
 		point3f position = entrance.position;
-		real entrance_angle = *(real *)entrance.unknown0c;
+		real entrance_angle = *(real *)entrance.facing_angle;
 		long closest_player = NONE;
 		s_teleporter_player_iterator iterator;
 		iterator.data = g_player_records;
@@ -236,7 +236,7 @@ void __stdcall teleporter_update(s_teleporter *teleporter)
 					if (player->local_index != NONE)
 						player_control_point_view(player->local_index, &forward);
 					s_teleporter_globals_definition *definition = (s_teleporter_globals_definition *)g_tag_instances[g_globals_tag->index & 0xffff].bytes;
-					teleporter->recharge_ticks = real_to_long(g_game_time_globals->field_2_3 * definition->runtime->constants->recharge_seconds);
+					teleporter->recharge_ticks = real_to_long(g_game_time_globals->ticks_per_second * definition->runtime->constants->recharge_seconds);
 				}
 				else
 				{
@@ -245,7 +245,7 @@ void __stdcall teleporter_update(s_teleporter *teleporter)
 						teleporter->blocked_message_ticks--;
 					else
 					{
-						teleporter->blocked_message_ticks = g_game_time_globals->field_2_3 * 4;
+						teleporter->blocked_message_ticks = g_game_time_globals->ticks_per_second * 4;
 						if (player->local_index != NONE)
 							teleporter_display_blocked_message(closest_player);
 						simulation_event_send_teleporter_blocked(player->unit_index);

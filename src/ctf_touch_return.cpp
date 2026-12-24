@@ -30,13 +30,13 @@ void c_game_engine_markers::v39(long player_index, long unit_index)
 	if (team == NONE || team == 8)
 		return;
 	s_game_options_view *options = g_current_game_options;
-	if ((options->mode_180 != 9 && team == player->team) || (options->mode_180 == 9 && team != player->team))
+	if ((options->engine_index != 9 && team == player->team) || (options->engine_index == 9 && team != player->team))
 	{
-		if (options->flags22c & 4)
+		if (options->engine_flags & 4)
 		{
-			if (options->mode != 4 && !options->flag1128 && (g_ctf_objective_table->flags[team] & 1))
+			if (options->mode != 4 && !options->finish_countdown_started && (g_ctf_objective_table->flags[team] & 1))
 			{
-				if (options->mode_180 == 9)
+				if (options->engine_index == 9)
 					game_results_add_statistic(absolute_index, player->team, 0x16, 1);
 				else
 				{
@@ -44,7 +44,7 @@ void c_game_engine_markers::v39(long player_index, long unit_index)
 					game_results_add_medal(absolute_index, 0x14, 1);
 				}
 				s_event event;
-				game_engine_event_set_cause_player(player_index, game_engine_event_initialize(options->mode_180 == 9 ? 10 : 3, 3, &event));
+				game_engine_event_set_cause_player(player_index, game_engine_event_initialize(options->engine_index == 9 ? 10 : 3, 3, &event));
 				event.effect_team = (short)event_team((short)team);
 				game_engine_event_send(&event);
 				ctf_return_objective_home(unit_index, false);

@@ -16,7 +16,7 @@ bool __stdcall main_wait_for_map_copy(char const *map_name)
 	g_main_map_state = 5;
 	bool result = map_request_and_wait(map_name, 2);
 	texture_cache_dispose_from_old_map();
-	g_physical_memory_stages.field_0--;
+	g_physical_memory_stages.heap_depth--;
 	g_main_map_state = 0;
 	return result;
 }

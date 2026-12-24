@@ -15,9 +15,9 @@ bool game_state_profile_begin_header_read(long arg_2, s_saved_game_header *arg_0
 
 struct s_game_state_file_task
 {
-	bool volatile field_0;
+	bool volatile done;
 	byte field_1;
-	bool field_2;
+	bool success;
 	byte field_3[0x10c - 3];
 };
 
@@ -33,8 +33,8 @@ bool game_state_profile_read_header(long arg_0, void *arg_1, long arg_2, long ar
 	void *const *local_2 = &arg_1;
 	if (saved_game_auxiliary_read_begin(arg_0, *local_2, arg_2, NULL, arg_3 - arg_2, (s_saved_game_read *)&local_1))
 	{
-		async_wait_until_done(&local_1.field_0, true);
-		local_0 = local_1.field_2;
+		async_wait_until_done(&local_1.done, true);
+		local_0 = local_1.success;
 	}
 	return local_0;
 }
@@ -45,7 +45,7 @@ void game_state_profile_read(long arg_0, void *arg_1, long arg_2)
 {
 	s_game_state_file_task local_0;
 	if (saved_game_auxiliary_read_begin(arg_0, NULL, 0, arg_1, arg_2, (s_saved_game_read *)&local_0))
-		async_wait_until_done(&local_0.field_0, true);
+		async_wait_until_done(&local_0.done, true);
 }
 
 // Writes the game state to the file of a profile and waits; true when it succeeded.
@@ -58,8 +58,8 @@ bool game_state_profile_write(long arg_0, void const *arg_1, long arg_2, long ar
 	long const *local_3 = &arg_0;
 	if (saved_game_auxiliary_write_begin(*local_3, arg_1, arg_2, local_2, arg_3 - arg_2, (s_saved_game_read *)&local_1))
 	{
-		async_wait_until_done(&local_1.field_0, true);
-		local_0 = local_1.field_2;
+		async_wait_until_done(&local_1.done, true);
+		local_0 = local_1.success;
 	}
 	return local_0;
 }

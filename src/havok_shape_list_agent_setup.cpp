@@ -15,7 +15,7 @@ c_havok_shape_list_agent::c_havok_shape_list_agent(s_havok_list_parent_body cons
 {
 	s_havok_list_child_body child;
 	child.parent = description;
-	child.field_8 = description->field_8;
+	child.placement = description->placement;
 	c_havok_indexed_shape_list const *shape = description->shape;
 	children.resize(shape->child_count());
 	for (long i = 0; i < children.size; i++)

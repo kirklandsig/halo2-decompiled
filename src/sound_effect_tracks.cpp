@@ -37,12 +37,12 @@ struct s_sound_track
 	bool active;
 	byte unknown01[3];
 	long effect_index;
-	real unknown08;
+	real elapsed_time;
 	long label;	/* track 0: its definition's tag index */
 	union
 	{
 		long entry_index;	/* track 0 */
-		real unknown10;	/* track 1 */
+		real script_scale;	/* track 1 */
 	};
 };
 
@@ -196,7 +196,7 @@ void sound_effect_start_damage_track(long tag_index, long entry_index)
 
 		track->active = true;
 		track->effect_index = sound_effect_start_standalone(handle, scale, 8);
-		track->unknown08 = 0.0f;
+		track->elapsed_time = 0.0f;
 		track->label = tag_index;
 		track->entry_index = entry_index;
 		sound_track_start_impulse(0, handle);
@@ -219,9 +219,9 @@ void sound_effect_start_script_track(long label)
 		}
 		track->active = true;
 		track->effect_index = sound_effect_start_standalone(handle, 1.0f, 8);
-		track->unknown08 = 0.0f;
+		track->elapsed_time = 0.0f;
 		track->label = label;
-		track->unknown10 = 1.0f;
+		track->script_scale = 1.0f;
 		sound_track_start_impulse(1, handle);
 	}
 }
@@ -279,7 +279,7 @@ struct s_sound_effect_stop_flags
 {
 	byte field_0[4];
 	word field_4 : 3;
-	word field_5 : 2;
+	word source_stop_flags : 2;
 	word field_6 : 11;
 };
 
@@ -302,13 +302,13 @@ void __stdcall sound_effect_tracks_update(real elapsed)
 				{
 					s_sound_track_definition_entry *entry = sound_track_definition_entry(track);
 					real duration = entry->duration > 0.001f ? entry->duration : 0.001f;
-					update.scale = sound_track_function_at_time(&entry->scale, track->unknown08 / duration);
+					update.scale = sound_track_function_at_time(&entry->scale, track->elapsed_time / duration);
 					update.handle = sound_platform_playback_from_label(entry->label);
-					finished = track->unknown08 > entry->duration;
+					finished = track->elapsed_time > entry->duration;
 				}
 				break;
 			case 1:
-				update.scale = track->unknown10;
+				update.scale = track->script_scale;
 				update.handle = sound_platform_playback_from_label(track->label);
 				break;
 			}
@@ -319,7 +319,7 @@ void __stdcall sound_effect_tracks_update(real elapsed)
 				s_sound_effect_buffer buffer = {0};
 				s_effect_inputs inputs;
 				inputs.values[0] = 0.0f;
-				inputs.values[1] = track->unknown08;
+				inputs.values[1] = track->elapsed_time;
 				inputs.values[2] = update.scale;
 				inputs.values[3] = 1.0f;
 				inputs.direction = *(vector3f *)g_real_math_origin3d;
@@ -327,14 +327,14 @@ void __stdcall sound_effect_tracks_update(real elapsed)
 				if (buffer.size > 0)
 					output = buffer;
 			}
-			track->unknown08 += elapsed;
+			track->elapsed_time += elapsed;
 			if (finished)
 			{
 				long local_0 = track->effect_index;
 				if (local_0 != NONE)
 				{
 					s_track_effect_view *effect = &((s_track_effect_view *)((s_record_pool *)g_sound_effects)->data)[local_0 & 0xffff];
-					((s_sound_effect_stop_flags *)effect)->field_5 = 3;
+					((s_sound_effect_stop_flags *)effect)->source_stop_flags = 3;
 					sound_effect_play_entries(local_0, 2);
 					effect->flags |= 1;
 				}

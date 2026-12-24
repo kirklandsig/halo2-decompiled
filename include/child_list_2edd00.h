@@ -36,14 +36,14 @@ struct s_havok_list_parent_body
 {
 	c_havok_indexed_shape_list const *shape;
 	long field_4;
-	long field_8;
+	long placement;
 };
 
 struct s_havok_list_child_body
 {
 	long key;
 	long index;
-	long field_8;
+	long placement;
 	s_havok_list_parent_body const *parent;
 };
 
@@ -112,9 +112,9 @@ class c_havok_collection_agent_base : public c_sized_reference_base
 public:
 	REFERENCED_NEW_WITH_RELEASE(0x1a, s_havok_pair_agent_block, havok_pair_agent_free_block)
 
-	long field_8;
+	long contact_manager;
 
-	c_havok_collection_agent_base(long field_8_) : c_sized_reference_base(c_havok_referenced_object::preserve_reference()), field_8(field_8_) {}
+	c_havok_collection_agent_base(long field_8_) : c_sized_reference_base(c_havok_referenced_object::preserve_reference()), contact_manager(field_8_) {}
 };
 
 struct s_havok_shape_list_side;

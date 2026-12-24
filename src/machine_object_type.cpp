@@ -49,11 +49,11 @@ struct s_machine
 	byte unknown040[0xb4 - 0x40];
 	long havok_component_index;
 	byte unknown0b8[0xc0 - 0xb8];
-	word flags_c0;
+	word physical_state_flags;
 	byte unknown0c2[0xd4 - 0xc2];
-	long value_d4;
+	long replication_target_index;
 	byte unknown0d8[0x10a - 0xd8];
-	word flags_10a;
+	word vitality_flags;
 	byte unknown10c[0x12a - 0x10c];
 	short animation_state_offset;
 	dword device_flags;
@@ -155,7 +155,7 @@ struct s_physics_node_matrices
 	byte unknown3c[0x48 - 0x3c];
 	short *node_indices;
 	byte unknown4c[4];
-	transform4x3f *field_50;
+	transform4x3f *bone_transforms;
 };
 
 #define MACHINE_GET(index) (((s_machine_header *)g_object_headers->data)[(index) & 0xffff].machine)
@@ -317,7 +317,7 @@ struct s_machine_lighting_flags_view
 {
 	byte field_0[0x11e];
 	word : 2;
-	word field_11e : 1;
+	word uses_static_lighting : 1;
 	word : 13;
 };
 
@@ -333,11 +333,11 @@ bool __stdcall machine_new(long machine_index, void const *data, long unused)
 	s_machine_definition *definition = MACHINE_DEFINITION_GET(machine->definition_index);
 
 	machine_set_dynamic_lighting((dword *)&machine->object_flags);
-	if (TEST_FIELD_BIT(((s_machine_lighting_flags_view *)definition)->field_11e))
+	if (TEST_FIELD_BIT(((s_machine_lighting_flags_view *)definition)->uses_static_lighting))
 		machine->object_flags.static_lighting = true;
 	else
 		machine->object_flags.static_lighting = false;
-	if (TEST_FIELD_BIT(((s_machine_lighting_flags_view *)definition)->field_11e))
+	if (TEST_FIELD_BIT(((s_machine_lighting_flags_view *)definition)->uses_static_lighting))
 		machine->object_flags.static_lighting_sideways = true;
 	else
 		machine->object_flags.static_lighting_sideways = false;
@@ -382,13 +382,13 @@ bool __stdcall machine_tick(long machine_index)
 	bool animated = false;
 	bool changed = false;
 
-	if (TEST_FIELD_BIT((machine->flags_c0 >> 12) & 1))
+	if (TEST_FIELD_BIT((machine->physical_state_flags >> 12) & 1))
 	{
-		if ((!(0.0001f > (real)fabs(machine->position)) || TEST_FIELD_BIT((machine->flags_c0 >> 10) & 1)) &&
+		if ((!(0.0001f > (real)fabs(machine->position)) || TEST_FIELD_BIT((machine->physical_state_flags >> 10) & 1)) &&
 			machine->havok_component_index != NONE)
 		{
 			s_havok_component *component = havok_component_get(machine->havok_component_index);
-			real minimum = TEST_FIELD_BIT((machine->flags_c0 >> 10) & 1) ? 1.0f : 0.0f;
+			real minimum = TEST_FIELD_BIT((machine->physical_state_flags >> 10) & 1) ? 1.0f : 0.0f;
 
 			havok_component_apply_phantom_forces(component, machine->position > minimum ? machine->position : minimum);
 			changed = true;
@@ -426,8 +426,8 @@ bool __stdcall machine_tick(long machine_index)
 
 			s_machine *current = MACHINE_GET(machine_index);
 
-			if (current->value_d4 != NONE)
-				simulation_entity_mark_changed(current->value_d4, 0x400);
+			if (current->replication_target_index != NONE)
+				simulation_entity_mark_changed(current->replication_target_index, 0x400);
 			device_mark_moved(machine_index);
 			if (animated)
 				machine->channels[0].set_frame_ratio_and_advance(machine->power, state, object_play_animation_event, machine_index);
@@ -459,7 +459,7 @@ bool __stdcall machine_tick(long machine_index)
 
 				if (((1 << header->type) & 2) && !(TEST_FIELD_BIT((local_98b918->unit_flags >> 20) & 1)))
 					can_open = false;
-				else if (TEST_FIELD_BIT((unit->flags_10a >> 2) & 1))
+				else if (TEST_FIELD_BIT((unit->vitality_flags >> 2) & 1))
 					continue;
 				if ((TEST_FIELD_BIT((local_98b918->object_flags >> 14) & 1)) || !can_open)
 					continue;
@@ -620,13 +620,13 @@ PRIVATE void machine_keyframe_rigid_bodies(long machine_index, bool keyframed)
 				havok_component_rigid_body_angular_velocity_set(i, component, g_real_math_zero_vector3d);
 				long node_index = *node_mapping;
 				havok_component_rigid_body_matrix_set(i, component,
-					node_index == NONE ? &matrices.root_matrix : &matrices.field_50[node_index]);
+					node_index == NONE ? &matrices.root_matrix : &matrices.bone_transforms[node_index]);
 			}
 			else
 			{
 				long node_index = *node_mapping;
 				havok_component_keyframe_body(i, component,
-					node_index == NONE ? &matrices.root_matrix : &matrices.field_50[node_index]);
+					node_index == NONE ? &matrices.root_matrix : &matrices.bone_transforms[node_index]);
 			}
 		}
 	}

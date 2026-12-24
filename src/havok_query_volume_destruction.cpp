@@ -41,10 +41,10 @@ void c_havok_observed_query_volume::slot_9()
 // destruction then returns the two arrays, followed by the held shape.
 c_havok_overlap_volume::~c_havok_overlap_volume()
 {
-	int const count = field_48.size;
+	int const count = destruction_listeners.size;
 	for (int i = count - 1; i >= 0; --i)
 	{
-		c_havok_volume_destruction_listener *listener = field_48.data[i];
+		c_havok_volume_destruction_listener *listener = destruction_listeners.data[i];
 		if (listener)
 			listener->object_destroyed(this);
 	}

@@ -556,7 +556,7 @@ void __stdcall joint_deactivate(long actor_index, s_slot *slot)
 
 PRIVATE inline long joint_invitation_ticks(real seconds)
 {
-	real value = g_game_time_globals->field_2_3 * seconds;
+	real value = g_game_time_globals->ticks_per_second * seconds;
 	long ticks;
 
 	__asm

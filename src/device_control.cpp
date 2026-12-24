@@ -18,7 +18,7 @@ struct s_control_object_view
 {
 	long definition_index;
 	byte unknown004[0x13c - 4];
-	long group_index_13c;
+	long target_group_index;
 	byte unknown140[0x1cc - 0x140];
 	dword flags;
 	short hud_override_index;
@@ -43,7 +43,7 @@ struct s_control_definition_view
 	short type;
 	short trigger;
 	real call_value;
-	long value_124;
+	long prompt_string_id;
 	byte unknown128[4];
 	long on_effect_index;
 	byte unknown130[4];
@@ -98,7 +98,7 @@ long control_get_prompt_text(long control_index)
 {
 	s_control_object_view *control = CONTROL_GET(control_index);
 	s_control_definition_view *definition = CONTROL_DEFINITION_GET(control->definition_index);
-	return definition->value_124;
+	return definition->prompt_string_id;
 }
 
 // Sets the device group to what the control's type asks and plays the on, off or denied effect.
@@ -108,9 +108,9 @@ PRIVATE void control_activate(long control_index)
 	s_control_object_view *control = CONTROL_GET(control_index);
 	s_control_definition_view *definition = CONTROL_DEFINITION_GET(control->definition_index);
 
-	if (control->group_index_13c != NONE)
+	if (control->target_group_index != NONE)
 	{
-		s_control_group_view *group = CONTROL_GROUP_GET(control->group_index_13c);
+		s_control_group_view *group = CONTROL_GROUP_GET(control->target_group_index);
 		real desired_value;
 
 		switch (definition->type)
@@ -131,7 +131,7 @@ PRIVATE void control_activate(long control_index)
 			__assume(0);
 		}
 
-		if (device_group_request_value(control->group_index_13c, desired_value))
+		if (device_group_request_value(control->target_group_index, desired_value))
 			device_play_effect(control_index, desired_value > 0.5f ? definition->on_effect_index : definition->off_effect_index);
 		else
 			device_play_effect(control_index, definition->deny_effect_index);

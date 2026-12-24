@@ -50,14 +50,14 @@ void havok_component_rigid_body_angular_velocity_set(long arg_0, s_havok_compone
 // @retail 0x1d1540
 void havok_component_add_to_world(s_havok_component *arg_0)
 {
- if (arg_0->unknown9c) ((c_contact_query_world *)g_physics_simulation_world)->add((void *)arg_0->unknown9c);
+ if (arg_0->query_bounds_volume) ((c_contact_query_world *)g_physics_simulation_world)->add((void *)arg_0->query_bounds_volume);
  if (arg_0->rigid_body) ((c_contact_query_world *)g_physics_simulation_world)->add(arg_0->rigid_body);
  byte *local_0 = (byte *)havok_object_get(arg_0->object_index);
  for (long local_1 = 0; local_1 < arg_0->rigid_bodies.size; ++local_1)
  {
   __declspec(align(16)) hkRigidBody *local_2 = arg_0->rigid_bodies.data[local_1].rigid_body;
   ((s_havok_body_contact_listeners *)local_2)->havok_body_add_activation_listener(g_havok_component_listener);
-  if (TEST_FIELD_BIT(arg_0->flag0) && !local_2->m_fixed && local_2->m_motion->kind_code() != 6)
+  if (TEST_FIELD_BIT(arg_0->tracks_contacts) && !local_2->m_fixed && local_2->m_motion->kind_code() != 6)
   {
    ((s_havok_body_observer_list *)local_2)->havok_body_add_contact_listener((long)(g_havok_component_listener ? g_havok_component_listener + 4 : NULL));
    *(word *)((byte *)local_2 + 0x5c) = 0;
@@ -69,7 +69,7 @@ void havok_component_add_to_world(s_havok_component *arg_0)
   local_3->flags = 0x70;
   long object_index = arg_0->object_index;
   local_3 = ::new(local_3) c_havok_object_deactivator((hkEntity *)local_2, object_index);
-  if (TEST_FIELD_BIT(arg_0->flag11))
+  if (TEST_FIELD_BIT(arg_0->uses_physics_model))
   {
    byte *local_4 = (byte *)havok_object_get(arg_0->object_index);
    byte *local_5 = g_tag_instances[*(long *)local_4 & 0xffff].bytes;
@@ -79,10 +79,10 @@ void havok_component_add_to_world(s_havok_component *arg_0)
    {
     s_havok_deactivation_settings local_8;
     local_3->export_description(&local_8);
-    local_8.field_4 *= *(real *)(local_7 + 8);
-    local_8.field_8 *= *(real *)(local_7 + 8);
+    local_8.strict_distance_limit *= *(real *)(local_7 + 8);
+    local_8.strict_angle_limit *= *(real *)(local_7 + 8);
     local_8.field_c *= *(real *)(local_7 + 0xc);
-    local_8.field_10 *= *(real *)(local_7 + 0xc);
+    local_8.relaxed_angle_limit *= *(real *)(local_7 + 0xc);
     local_3->import_description(&local_8);
    }
   }
@@ -93,7 +93,7 @@ void havok_component_add_to_world(s_havok_component *arg_0)
   *(c_havok_reference_counted **)((byte *)local_2 + 0x54) = local_9;
   havok_reference_remove(local_9);
  }
- for (long local_11 = 0; local_11 < arg_0->unknown7c.size; ++local_11)
-  ((s_havok_world_constraint_view *)g_physics_simulation_world)->havok_world_add_constraint(arg_0->unknown7c.data[local_11].contact);
- arg_0->unknown04 = (arg_0->unknown04 & ~8) | 0x20;
+ for (long local_11 = 0; local_11 < arg_0->constraints.size; ++local_11)
+  ((s_havok_world_constraint_view *)g_physics_simulation_world)->havok_world_add_constraint(arg_0->constraints.data[local_11].contact);
+ arg_0->flags = (arg_0->flags & ~8) | 0x20;
 }

@@ -14,7 +14,7 @@ struct s_effect_player
 struct s_effect_unit
 {
     byte unknown00[0x134];
-    dword flags134;
+    dword state_flags;
 };
 
 struct s_effect_object_header
@@ -45,7 +45,7 @@ bool player_powerup_add_time(long player_index, short effect, short ticks)
 	if (effect == 0)
 	{
 		s_effect_unit *unit = (s_effect_unit *)effect_unit_get(player->unit_index);
-		if ((bool)((unit->flags134 >> 3) & 1))
+		if ((bool)((unit->state_flags >> 3) & 1))
 			return false;
 	}
 	short *timer = &player->effect_timers[effect];

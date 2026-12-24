@@ -35,12 +35,12 @@ short __stdcall actor_behavior_release_creature_priority(long actor_index)
 	short result = 0;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->unknown018 != NONE)
+	if (actor->unit_index != NONE)
 	{
-		s_object_header_view *header = object_header_get(actor->unknown018);
-		s_handler_object_view *object = handler_object_get(actor->unknown018);
+		s_object_header_view *header = object_header_get(actor->unit_index);
+		s_handler_object_view *object = handler_object_get(actor->unit_index);
 
-		if (!header->type && (object->flags19 & 1) && (object->flags19 & 2))
+		if (!header->type && (object->combat_restrictions & 1) && (object->combat_restrictions & 2))
 		{
 			result = 3;
 		}
@@ -54,7 +54,7 @@ bool __stdcall actor_behavior_release_creature_start(long actor_index, s_slot *s
 {
 	s_slot_77_state *state = (s_slot_77_state *)slot;
 	real seconds = (slot_random() + 1.f) * 2.f;
-	state->timer = (short)real_to_long(seconds * g_game_time_globals->field_2_3);
+	state->timer = (short)real_to_long(seconds * g_game_time_globals->ticks_per_second);
 	return true;
 }
 
@@ -64,8 +64,8 @@ void __stdcall actor_behavior_release_creature_update_movement(long actor_index,
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	actor->unknown456 = true;
-	actor->unknown458 = actor->unknown290;
-	actor->unknown450 = 0x6000085;
-	*(short *)actor->unknown454 = 0;
+	actor->has_direct_movement = true;
+	actor->direct_movement_vector = actor->forward;
+	actor->requested_animation_mode = 0x6000085;
+	*(short *)actor->axis_override = 0;
 }

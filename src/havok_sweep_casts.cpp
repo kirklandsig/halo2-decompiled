@@ -300,7 +300,7 @@ void c_havok_axis_sweep::havok_sweep_cast_rays(s_havok_sweep_ray_bundle const *r
 					position[i] = (s_havok_sweep_endpoint *)((char *)position[i] + step[i]);
 				}
 				inverse.terms[i] = reciprocal;
-				offset.terms[i] = (start - field_7c) * reciprocal;
+				offset.terms[i] = (start - quantization_bias) * reciprocal;
 			}
 		}
 		float time[3];
@@ -537,10 +537,10 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *ray,
 			float const reciprocal = 1.0f / scaled;
 			inverse.terms[i] = reciprocal;
 			{
-				low_offset.terms[i] = ((lower.m128_f32[i] + lower_offset.m128_f32[i]) * scale.m128_f32[i] - field_7c) * reciprocal;
+				low_offset.terms[i] = ((lower.m128_f32[i] + lower_offset.m128_f32[i]) * scale.m128_f32[i] - quantization_bias) * reciprocal;
 			}
 			{
-				high_offset.terms[i] = ((upper.m128_f32[i] + lower_offset.m128_f32[i]) * scale.m128_f32[i] - field_7c) * reciprocal;
+				high_offset.terms[i] = ((upper.m128_f32[i] + lower_offset.m128_f32[i]) * scale.m128_f32[i] - quantization_bias) * reciprocal;
 			}
 		}
 	}

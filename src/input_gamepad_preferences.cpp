@@ -16,9 +16,9 @@ struct s_gamepad_preferences
 	real look_sensitivity_horizontal;
 	real look_sensitivity_vertical;
 	char button_map[16];
-	short unknown18;
-	bool unknown1a;
-	bool unknown1b;
+	short stick_layout;
+	bool is_look_inverted;
+	bool is_flight_look_inverted;
 };
 
 // @retail 0x218420
@@ -43,9 +43,9 @@ void input_preferences_set_defaults(s_gamepad_preferences *preferences)
 	preferences->button_map[13] = 11;
 	preferences->button_map[14] = 0;
 	preferences->button_map[15] = 1;
-	preferences->unknown18 = 0;
-	preferences->unknown1a = false;
-	preferences->unknown1b = false;
+	preferences->stick_layout = 0;
+	preferences->is_look_inverted = false;
+	preferences->is_flight_look_inverted = false;
 }
 
 /* the time of the last input and the time gamepads changed while nothing was played */

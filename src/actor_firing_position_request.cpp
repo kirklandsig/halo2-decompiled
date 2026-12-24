@@ -16,12 +16,12 @@ s_reference actor_find_firing_position(long actor_index, s_firing_position_reque
 	s_actor_view *actor = actor_get(actor_index);
 	s_firing_position_candidate_view entries[0x200];
 
-	if (actor->unknown007)
+	if (actor->is_swarm)
 		return g_firing_position_none;
 
 	firing_position_search_prepare(actor_index, request);
-	if (actor->unknown220)
-		actor->unknown3f2 = true;
+	if (actor->is_searching)
+		actor->uses_search_areas = true;
 
 	short count = firing_position_collect_candidates(actor_index, entries, 0x200, request);
 	return firing_position_select_best_candidate(actor_index, request, entries, count, reported_entry, reported_owner, scratch, unknown3);

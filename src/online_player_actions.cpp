@@ -352,7 +352,7 @@ c_ui_screen *__stdcall squad_leader_screen_load(s_screen_parameters *parameters)
 struct s_join_screen_view
 {
 	byte unknown000[0x898];
-	bool value898;
+	bool should_join_friend;
 };
 
 extern long g_postgame_player_count;
@@ -423,7 +423,7 @@ void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_, long controller_
 			}
 			else if (mode == 3)
 			{
-				((s_join_screen_view *)window_manager_open_channel_3_screen((word)(1 << controller_index), (long)squad_leader_screen_load))->value898 = true;
+				((s_join_screen_view *)window_manager_open_channel_3_screen((word)(1 << controller_index), (long)squad_leader_screen_load))->should_join_friend = true;
 				return;
 			}
 			else
@@ -589,9 +589,9 @@ long online_team_answer_recruit(XUID const *team, long controller_index, long an
 // @retail 0x239300
 void __stdcall clan_invite_accept(long controller_index)
 {
-	if ((*(s_clan_task_target *)g_window_manager.unknowne88).xuid)
+	if ((*(s_clan_task_target *)g_window_manager.clan_invite_sender).xuid)
 	{
-		long task_index = online_team_answer_recruit((XUID const *)&(*(s_clan_task_target *)g_window_manager.unknowne88), controller_index, 1);
+		long task_index = online_team_answer_recruit((XUID const *)&(*(s_clan_task_target *)g_window_manager.clan_invite_sender), controller_index, 1);
 
 		if (task_index != NONE)
 		{
@@ -604,9 +604,9 @@ void __stdcall clan_invite_accept(long controller_index)
 // @retail 0x23933a
 void __stdcall clan_invite_decline(long controller_index)
 {
-	if ((*(s_clan_task_target *)g_window_manager.unknowne88).xuid)
+	if ((*(s_clan_task_target *)g_window_manager.clan_invite_sender).xuid)
 	{
-		long task_index = online_team_answer_recruit((XUID const *)&(*(s_clan_task_target *)g_window_manager.unknowne88), controller_index, 0);
+		long task_index = online_team_answer_recruit((XUID const *)&(*(s_clan_task_target *)g_window_manager.clan_invite_sender), controller_index, 0);
 
 		if (task_index != NONE)
 		{
@@ -619,9 +619,9 @@ void __stdcall clan_invite_decline(long controller_index)
 // @retail 0x239374
 void __stdcall clan_invite_block(long controller_index)
 {
-	if ((*(s_clan_task_target *)g_window_manager.unknowne88).xuid)
+	if ((*(s_clan_task_target *)g_window_manager.clan_invite_sender).xuid)
 	{
-		long task_index = online_team_answer_recruit((XUID const *)&(*(s_clan_task_target *)g_window_manager.unknowne88), controller_index, 2);
+		long task_index = online_team_answer_recruit((XUID const *)&(*(s_clan_task_target *)g_window_manager.clan_invite_sender), controller_index, 2);
 
 		if (task_index != NONE)
 		{
@@ -742,7 +742,7 @@ void online_messages_delete_from_selection(long controller_index)
 
 		if ((entry->flags & 0x10000) && xuid_equal(entry_sender, sender, true))
 		{
-			online_message_delete(controller_index, entry->unknown20, false);
+			online_message_delete(controller_index, entry->message_id, false);
 		}
 	}
 }

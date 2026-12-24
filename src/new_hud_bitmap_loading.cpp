@@ -11,7 +11,7 @@ struct s_new_hud_bitmap_widget
 	byte unknown1e[6];
 	long bitmap_tag;
 	byte unknown28[4];
-	long unknown2c;
+	long shader_index;
 	char sequences[3];
 };
 
@@ -26,7 +26,7 @@ bool new_hud_bitmap_is_ready(long index, byte const *unused, s_new_hud_bitmap_wi
 	byte const *const *unused_reference = &unused;
 	(void)*unused_reference;
 	bool result = true;
-	if (widget->unknown2c != NONE && widget->bitmap_tag != NONE)
+	if (widget->shader_index != NONE && widget->bitmap_tag != NONE)
 	{
 		long width;
 		long height;

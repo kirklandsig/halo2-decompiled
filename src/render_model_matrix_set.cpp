@@ -15,23 +15,23 @@ struct s_node_matrix
 struct s_render_model_matrix_view
 {
 	byte field_0[4];
-	byte field_4;
+	byte flags;
 	byte field_5[0x17];
-	long field_1c;
+	long region_count;
 	byte field_20[8];
-	byte *field_28;
+	byte *sections;
 	byte field_2c[0xc];
-	byte *field_38;
-	char field_3c[0xc];
-	long field_48;
+	byte *blend_groups;
+	char lod_indices[0xc];
+	long node_count;
 };
 
 struct s_render_model_matrix_set
 {
-	short field_0;
+	short base_matrix_count;
 	short field_2;
-	short field_4[16][2];
-	s_node_matrix field_44[256];
+	short region_matrix_ranges[16][2];
+	s_node_matrix transforms[256];
 };
 
 long render_model_build_vertex_matrices(long model_index, s_node_matrix *matrices, transform4x3f const *nodes);
@@ -43,10 +43,10 @@ PRIVATE __forceinline void node_matrices_build(long arg_1, transform4x3f const *
 	s_render_model_matrix_view *local_2, long local_3)
 {
 	__declspec(align(16)) s_node_matrix local_1[255];
-	s_node_matrix *local_4 = (local_2->field_4 & 4) ? local_1 : arg_7->field_44;
-	arg_7->field_2 = (short)local_2->field_1c;
+	s_node_matrix *local_4 = (local_2->flags & 4) ? local_1 : arg_7->transforms;
+	arg_7->field_2 = (short)local_2->region_count;
 	long local_5 = render_model_build_vertex_matrices(arg_1, local_4, arg_3);
-	byte *local_6 = local_2->field_38 + local_3 * 12;
+	byte *local_6 = local_2->blend_groups + local_3 * 12;
 	for (long local_7 = 0; local_7 < *(long *)(local_6 + 4); local_7++)
 	{
 		byte *local_8 = *(byte **)(local_6 + 8) + local_7 * 16;
@@ -76,41 +76,41 @@ PRIVATE __forceinline void node_matrices_build(long arg_1, transform4x3f const *
 		}
 		local_4[local_5++] = local_9;
 	}
-	if (local_2->field_4 & 4)
+	if (local_2->flags & 4)
 	{
-		arg_7->field_44[0] = local_4[0];
+		arg_7->transforms[0] = local_4[0];
 		local_5 = 1;
 	}
-	arg_7->field_0 = (short)local_5;
-	for (long local_15 = 0; local_15 < local_2->field_1c; local_15++)
+	arg_7->base_matrix_count = (short)local_5;
+	for (long local_15 = 0; local_15 < local_2->region_count; local_15++)
 	{
 		byte local_16 = arg_4[local_15];
 		if (local_16 != 0xff)
 		{
-			byte *local_17 = local_2->field_28 + local_16 * 0x5c;
+			byte *local_17 = local_2->sections + local_16 * 0x5c;
 			byte *local_18 = NULL;
 			if (!g_geometry_cache_memory || geometry_cache_block_acquire((s_geometry_block_info *)(local_17 + 0x38), 0))
 				local_18 = *(byte **)(local_17 + 0x34);
 			if (*(long *)(local_18 + 0x64) > 0)
 			{
 				byte *local_19 = *(byte **)(local_18 + 0x68);
-				arg_7->field_4[local_15][0] = (short)local_5;
-				arg_7->field_4[local_15][1] = *(short *)(local_18 + 0x64);
+				arg_7->region_matrix_ranges[local_15][0] = (short)local_5;
+				arg_7->region_matrix_ranges[local_15][1] = *(short *)(local_18 + 0x64);
 				for (long local_20 = 0; local_20 < *(long *)(local_18 + 0x64); local_20++)
-					arg_7->field_44[local_5++] = local_4[local_19[local_20]];
+					arg_7->transforms[local_5++] = local_4[local_19[local_20]];
 			}
 			else
 			{
-				arg_7->field_4[local_15][0] = 0;
-				arg_7->field_4[local_15][1] = local_17[0x24];
-				if (!arg_7->field_4[local_15][1])
-					arg_7->field_4[local_15][1] = (short)(local_2->field_48 < 40 ? local_2->field_48 : 40);
+				arg_7->region_matrix_ranges[local_15][0] = 0;
+				arg_7->region_matrix_ranges[local_15][1] = local_17[0x24];
+				if (!arg_7->region_matrix_ranges[local_15][1])
+					arg_7->region_matrix_ranges[local_15][1] = (short)(local_2->node_count < 40 ? local_2->node_count : 40);
 			}
 		}
 		else
 		{
-			arg_7->field_4[local_15][0] = 0;
-			arg_7->field_4[local_15][1] = 0;
+			arg_7->region_matrix_ranges[local_15][0] = 0;
+			arg_7->region_matrix_ranges[local_15][1] = 0;
 		}
 	}
 }
@@ -120,7 +120,7 @@ PRIVATE __forceinline void node_matrices_build(long arg_1, transform4x3f const *
 void render_model_build_matrix_set(long arg_2, long arg_1, transform4x3f const *arg_3, byte const *arg_4, long arg_5, bool arg_6, s_render_model_matrix_set *arg_7)
 {
 	s_render_model_matrix_view *local_2 = (s_render_model_matrix_view *)g_tag_instances[arg_1 & 0xffff].bytes;
-	long local_3 = local_2->field_3c[arg_5];
+	long local_3 = local_2->lod_indices[arg_5];
 	if (!arg_6 && arg_2 != NONE)
 		arg_3 = object_nodes_complete_for_rendering(arg_2, arg_4, arg_3);
 	node_matrices_build(arg_1, arg_3, arg_4, arg_7, local_2, local_3);

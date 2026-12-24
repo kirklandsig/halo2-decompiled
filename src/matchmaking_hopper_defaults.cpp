@@ -36,13 +36,13 @@ struct s_variant_type4_settings
 	long first_team;
 	long last_team;
 	long field_c;
-	long field_10;
-	long field_14;
-	bool flag_18;
+	long minimum_party_size;
+	long maximum_party_size;
+	bool has_party_team_limits;
 	byte unknown19[3];
-	long field_1c;
-	long field_20;
-	long field_24;
+	long party_team_minimum;
+	long party_team_maximum;
+	long party_team_spread;
 };
 
 /* the settings of a variant of type 5 */
@@ -64,21 +64,21 @@ struct s_variant_field_8
 struct s_built_variant
 {
 	long type;
-	long field_4;
-	s_variant_field_8 field_8;
+	long map_status;
+	s_variant_field_8 identifier;
 	char names[9][0x10];
 	char descriptions[9][0x80];
-	char field_51c[128];
-	long field_59c;
-	long field_5a0;
+	char highest_matched_rating[128];
+	long maximum_wait_time;
+	long maximum_start_wait_time;
 	long points[16];
 	byte unknown5e4[8];
 	union
 	{
 		s_variant_place_settings place;
 		s_variant_team_settings team;
-		s_variant_type4_settings type4;
-		s_variant_type5_settings type5;
+		s_variant_type4_settings party_limited_teams;
+		s_variant_type5_settings whole_teams;
 	} settings;
 };
 
@@ -166,8 +166,8 @@ void matchmaking_hopper_build_common(s_built_variant *variant, long type, s_vari
 
 	text[0] = 0;
 	variant->type = type;
-	variant->field_4 = 0;
-	variant->field_8 = field_8;
+	variant->map_status = 0;
+	variant->identifier = field_8;
 	strings = (s_variant_strings_view *)ui_mode_definition_get();
 	if (strings && strings->string_list_index != NONE)
 	{
@@ -185,19 +185,19 @@ void matchmaking_hopper_build_common(s_built_variant *variant, long type, s_vari
 		}
 	}
 	for (i = 0; i <= 5; i++)
-		variant->field_51c[i] = PIN(i + 5, i, 127);
+		variant->highest_matched_rating[i] = PIN(i + 5, i, 127);
 	for (i = 6; i <= 15; i++)
-		variant->field_51c[i] = PIN(i + 6, i, 127);
+		variant->highest_matched_rating[i] = PIN(i + 6, i, 127);
 	for (i = 16; i <= 25; i++)
-		variant->field_51c[i] = PIN(i + 7, i, 127);
+		variant->highest_matched_rating[i] = PIN(i + 7, i, 127);
 	for (i = 26; i <= 30; i++)
-		variant->field_51c[i] = PIN(i + 8, i, 127);
+		variant->highest_matched_rating[i] = PIN(i + 8, i, 127);
 	for (i = 31; i <= 35; i++)
-		variant->field_51c[i] = PIN(i + 9, i, 127);
+		variant->highest_matched_rating[i] = PIN(i + 9, i, 127);
 	for (i = 36; i <= 127; i++)
-		variant->field_51c[i] = PIN(i + 10, i, 127);
-	variant->field_59c = field_59c;
-	variant->field_5a0 = field_5a0;
+		variant->highest_matched_rating[i] = PIN(i + 10, i, 127);
+	variant->maximum_wait_time = field_59c;
+	variant->maximum_start_wait_time = field_5a0;
 	long const *point_input = points;
 	for (i = 0; i < 16; i++)
 	{
@@ -217,7 +217,7 @@ void matchmaking_hopper_build_limited_teams(s_built_variant *variant, long name_
 
 	matchmaking_hopper_build_team_start_delays(points, settings->team_size, settings->last_team, settings->first_team, scale);
 	matchmaking_hopper_build_common(variant, 4, field_8, description_string, scale, points, field_59c, name_string);
-	variant->settings.type4 = *settings;
+	variant->settings.party_limited_teams = *settings;
 }
 
 /* fills a variant of type 3 */
@@ -250,7 +250,7 @@ void matchmaking_hopper_build_whole_teams(s_built_variant *variant, long name_st
 
 	matchmaking_hopper_build_team_start_delays(points, settings->team_size, settings->last_team, settings->first_team, 0);
 	matchmaking_hopper_build_common(variant, 5, field_8, description_string, 0, points, field_59c, name_string);
-	variant->settings.type5 = *settings;
+	variant->settings.whole_teams = *settings;
 }
 
 /* fills one of the seven built-in variants */
@@ -282,12 +282,12 @@ void matchmaking_hopper_build_default(s_built_variant *variant, long index)
 		settings.first_team = 3;
 		settings.last_team = 4;
 		settings.field_c = 0;
-		settings.field_10 = 1;
-		settings.field_14 = 4;
-		settings.flag_18 = true;
-		settings.field_1c = 3;
-		settings.field_20 = 4;
-		settings.field_24 = 0;
+		settings.minimum_party_size = 1;
+		settings.maximum_party_size = 4;
+		settings.has_party_team_limits = true;
+		settings.party_team_minimum = 3;
+		settings.party_team_maximum = 4;
+		settings.party_team_spread = 0;
 		matchmaking_hopper_build_limited_teams(variant, 0x100007a6, 0x160007a7, field_8, 0x7530, &settings, 0x249f0);
 		break;
 	}
@@ -311,12 +311,12 @@ void matchmaking_hopper_build_default(s_built_variant *variant, long index)
 		settings.first_team = 5;
 		settings.last_team = 8;
 		settings.field_c = 1;
-		settings.field_10 = 1;
-		settings.field_14 = 5;
-		settings.flag_18 = true;
-		settings.field_1c = 3;
-		settings.field_20 = 5;
-		settings.field_24 = 2;
+		settings.minimum_party_size = 1;
+		settings.maximum_party_size = 5;
+		settings.has_party_team_limits = true;
+		settings.party_team_minimum = 3;
+		settings.party_team_maximum = 5;
+		settings.party_team_spread = 2;
 		matchmaking_hopper_build_limited_teams(variant, 0xe0007aa, 0x140007ab, field_8, 0xafc8, &settings, 0x493e0);
 		break;
 	}

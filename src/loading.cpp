@@ -49,7 +49,7 @@ struct s_loading_scenario_view
 struct s_network_session_state_view
 {
 	byte unknown00[0x741c];
-	long field_741c;
+	long session_state;
 };
 
 class c_network_game_session
@@ -107,7 +107,7 @@ bool map_load_request_get(s_map_load_request *request)
 	s_network_session_state_view *session = NULL;
 	s_map_load_request result;
 
-	if (network_session_manager_get_active(&session) && session->field_741c > 2 && session->field_741c <= 8)
+	if (network_session_manager_get_active(&session) && session->session_state > 2 && session->session_state <= 8)
 	{
 		long a;
 		long b;
@@ -291,7 +291,7 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 		if (wait)
 		{
 			g_loading_awaited_map_name = map_name;
-			if (main_globals.unknown28)
+			if (main_globals.intro_movie_pending)
 			{
 				char path[256];
 
@@ -304,7 +304,7 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 				{
 					bink_playback_open_movie(path, 0x3c6);
 				}
-				main_globals.unknown28 = false;
+				main_globals.intro_movie_pending = false;
 			}
 			do
 			{
@@ -350,7 +350,7 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 
 			g_input_gamepad_change_grace_start_time = GetTickCount();
 			input_update_all();
-			g_movie_player_state.unknown03 = 1;
+			g_movie_player_state.can_skip = 1;
 			while (loading_bink_playing())
 			{
 				input_update_all();

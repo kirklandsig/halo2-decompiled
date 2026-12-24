@@ -12,16 +12,16 @@ void interface_render_textured_widget(s_widget_quad const *, s_float_rect const 
 
 struct s_bitmap_quad_bounds
 {
-	short field_0, field_2, field_4, field_6;
+	short top, left, bottom, right;
 };
 
 struct s_shader_player_values
 {
-	color3f field_0;
+	color3f marker_color;
 	byte field_c[0xc];
-	real field_18, field_1c;
+	real field_18, icon_opacity;
 	byte field_20[0x1c];
-	real field_3c;
+	real icon_blue;
 	byte field_40[0x40];
 };
 
@@ -49,13 +49,13 @@ void new_hud_draw_player_icon(s_bitmap_quad_bounds const *arg_0, long arg_1, lon
 		{
 			bool local_3 = local_2 > 1;
 			bool local_4 = local_2 == 1 || local_2 == 2;
-			point2f_set(&local_0[local_2], local_4 ? (real)arg_0->field_6 : (real)arg_0->field_2,
-				local_3 ? (real)arg_0->field_4 : (real)arg_0->field_0);
+			point2f_set(&local_0[local_2], local_4 ? (real)arg_0->right : (real)arg_0->left,
+				local_3 ? (real)arg_0->bottom : (real)arg_0->top);
 		}
-		g_interface_draw_inputs.field_3c = arg_5;
-		g_interface_draw_inputs.field_0 = *g_color_rgb_red;
+		g_interface_draw_inputs.icon_blue = arg_5;
+		g_interface_draw_inputs.marker_color = *g_color_rgb_red;
 		g_interface_draw_inputs.field_18 = 0.0f;
-		g_interface_draw_inputs.field_1c = arg_5;
+		g_interface_draw_inputs.icon_opacity = arg_5;
 		new_hud_set_colored_player(arg_4);
 		interface_render_textured_widget((s_widget_quad const *)local_0,
 			(s_float_rect const *)local_1, arg_2, arg_3, arg_1);

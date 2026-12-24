@@ -24,7 +24,7 @@ struct s_slot_53
 struct s_prop_datum_53
 {
 	byte unknown00[0x24];
-	short unknown24;
+	short perception_state;
 	byte unknown26;
 	char unknown27;
 	real unknown28;
@@ -40,27 +40,27 @@ struct s_prop_state_53
 	byte unknown28[0x3c - 0x28];
 	long object_index;
 	byte unknown40[0x64 - 0x40];
-	bool unknown64;
+	bool is_flying;
 };
 
 struct s_definition_244
 {
 	byte unknown000[0x244];
-	short unknown244;
+	short vehicle_class;
 };
 
 struct s_weapon_entry
 {
-	byte flags00_0 : 1;
+	byte requires_stationary_fire : 1;
 	byte unknown01[0x7a - 0x1];
-	short unknown7a;
+	short special_type;
 };
 
 struct s_tag_element_53
 {
 	byte unknown00[0x8c];
-	real unknown8c;
-	real unknown90;
+	real ram_time;
+	real ram_recovery_time;
 };
 
 long game_time_seconds_to_ticks(real seconds);
@@ -74,21 +74,21 @@ real random_draw_fraction(dword *seed);
 struct s_tag_element_52
 {
 	byte unknown00[0x14];
-	real unknown14;
+	real radius;
 	byte unknown18[0x74 - 0x18];
-	real unknown74;
-	real unknown78;
-	real unknown7c;
-	real unknown80;
-	real unknown84;
-	real unknown88;
+	real alignment_range;
+	real alignment_range_override;
+	real charge_cooldown_time;
+	real closing_speed_scale;
+	real charge_start_range;
+	real charge_continuation_range;
 };
 
 /* an element of g_props (0xc4 bytes) */
 struct s_vehicle_charge_prop
 {
 	byte unknown00[0x25];
-	bool unknown25;
+	bool is_player;
 	byte unknown26[0xc4 - 0x26];
 };
 
@@ -104,14 +104,14 @@ short __stdcall actor_behavior_vehicle_ram_priority(long actor_index)
 	s_actor_view *actor = actor_get(actor_index);
 	short result = 0;
 
-	if (!actor->unknown229 && actor->prop_index != NONE)
+	if (!actor->is_flying && actor->prop_index != NONE)
 	{
 		s_prop_datum_53 *prop = (s_prop_datum_53 *)prop_node_get(actor->prop_index);
-		if (prop->unknown24 >= 1 && prop->unknown24 <= 2)
+		if (prop->perception_state >= 1 && prop->perception_state <= 2)
 		{
 			s_prop_state_53 *state = (s_prop_state_53 *)prop_state_get_from_ref((s_prop_datum *)prop);
 			if (state->object_index == NONE ||
-				object_definition_244(actor->unknown26c)->unknown244 >= object_definition_244(state->object_index)->unknown244)
+				object_definition_244(actor->vehicle_index)->vehicle_class >= object_definition_244(state->object_index)->vehicle_class)
 			{
 				result = 3;
 			}
@@ -141,16 +141,16 @@ bool __stdcall actor_behavior_vehicle_ram_start(long actor_index, s_slot *slot)
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
 
-	if (!actor->unknown229 && actor->prop_index != NONE)
+	if (!actor->is_flying && actor->prop_index != NONE)
 	{
 		s_prop_datum_53 *prop = (s_prop_datum_53 *)prop_node_get(actor->prop_index);
-		if (prop->unknown24 >= 1 && prop->unknown24 <= 2)
+		if (prop->perception_state >= 1 && prop->perception_state <= 2)
 		{
 			s_prop_state_53 *state = (s_prop_state_53 *)prop_state_get_from_ref((s_prop_datum *)prop);
 			s_slot_53 *slot_state = (s_slot_53 *)slot;
 
 			vector3f *direction = actor_target_lead_vector(&state->velocity, 0.5f, &state->position, &actor->position, &slot_state->direction);
-			vector3f const &facing = actor->unknown290;
+			vector3f const &facing = actor->forward;
 			if (0.0f > facing.k * direction->k + facing.j * direction->j + direction->i * facing.i)
 			{
 				vector3d_from_points3d(&actor->position, &state->position, direction);
@@ -158,11 +158,11 @@ bool __stdcall actor_behavior_vehicle_ram_start(long actor_index, s_slot *slot)
 			slot_state->direction.k = 0.0f;
 			if (vector3f_normalize_get_length(direction) > g_math_real_zero)
 			{
-				s_tag_element_53 *element = (s_tag_element_53 *)actor_get_character_vehicle_entry(actor_index, ai_object_get(actor->unknown26c)->definition_index);
+				s_tag_element_53 *element = (s_tag_element_53 *)actor_get_character_vehicle_entry(actor_index, ai_object_get(actor->vehicle_index)->definition_index);
 				short ticks;
-				if (!element || (ticks = (short)game_time_seconds_to_ticks(element->unknown8c)) <= 0)
+				if (!element || (ticks = (short)game_time_seconds_to_ticks(element->ram_time)) <= 0)
 				{
-					real seconds = (real)g_game_time_globals->field_2_3 * 2.5f;
+					real seconds = (real)g_game_time_globals->ticks_per_second * 2.5f;
 					long rounded = real_to_long(seconds);
 					ticks = (short)rounded;
 				}
@@ -188,14 +188,14 @@ short __stdcall actor_behavior_vehicle_ram_evaluate(long actor_index, s_slot *sl
 		if (actor->prop_index != NONE && state->ticks > 0)
 			return result;
 
-		s_tag_element_53 *element = (s_tag_element_53 *)actor_get_character_vehicle_entry(actor_index, ai_object_get(actor->unknown26c)->definition_index);
+		s_tag_element_53 *element = (s_tag_element_53 *)actor_get_character_vehicle_entry(actor_index, ai_object_get(actor->vehicle_index)->definition_index);
 		if (element)
 		{
-			state->timer = (short)real_to_long((real)g_game_time_globals->field_2_3 * element->unknown90);
+			state->timer = (short)real_to_long((real)g_game_time_globals->ticks_per_second * element->ram_recovery_time);
 		}
 		else
 		{
-			state->timer = g_game_time_globals->field_2_3 * 2;
+			state->timer = g_game_time_globals->ticks_per_second * 2;
 		}
 		if (state->timer != 0)
 			return result;
@@ -215,21 +215,21 @@ void __stdcall actor_behavior_vehicle_ram_control(long actor_index, s_slot *slot
 
 	if (state->timer == NONE)
 	{
-		actor->unknown456 = true;
-		actor->unknown458.i = state->direction.i * 20.0f;
-		actor->unknown458.j = state->direction.j * 20.0f;
-		actor->unknown458.k = state->direction.k * 20.0f;
+		actor->has_direct_movement = true;
+		actor->direct_movement_vector.i = state->direction.i * 20.0f;
+		actor->direct_movement_vector.j = state->direction.j * 20.0f;
+		actor->direct_movement_vector.k = state->direction.k * 20.0f;
 		state->ticks--;
 		actor_set_boost(actor_index, true);
-		actor->unknown41c = 4;
-		actor->unknown420 = 0;
+		actor->aiming_mode = 4;
+		actor->aiming_direction_type = 0;
 	}
 	else
 	{
 		actor_hold_position(actor_index);
-		actor->unknown41c = 4;
-		actor->unknown420 = 4;
-		actor->unknown424.vector = actor->unknown290;
+		actor->aiming_mode = 4;
+		actor->aiming_direction_type = 4;
+		actor->aiming_target.vector = actor->forward;
 	}
 }
 
@@ -246,8 +246,8 @@ bool __stdcall actor_behavior_vehicle_charge_start(long actor_index, s_slot *slo
 	if (weapon_index != NONE)
 	{
 		s_weapon_entry *entry = (s_weapon_entry *)actor_get_character_weapon_settings(actor_index, ai_object_get(weapon_index)->definition_index);
-		if (entry && entry->unknown7a == 3 && actor->unknown70a > 0)
-			actor->unknown70a--;
+		if (entry && entry->special_type == 3 && actor->remaining_charge_count > 0)
+			actor->remaining_charge_count--;
 	}
 	if (actor->prop_index != NONE)
 		result = true;
@@ -258,7 +258,7 @@ bool __stdcall actor_behavior_vehicle_charge_start(long actor_index, s_slot *slo
 // @retail 0x1abd70
 void __stdcall actor_behavior_vehicle_charge_stop(long actor_index, s_slot *slot)
 {
-	actor_get(actor_index)->unknown3e8 = g_game_time_globals->game_time;
+	actor_get(actor_index)->last_vehicle_charge_time = g_game_time_globals->game_time;
 }
 
 // Drives toward the target and stops the pursuit if the approach fails.
@@ -272,10 +272,10 @@ bool __stdcall actor_behavior_vehicle_charge_move(long actor_index, s_slot *slot
 	{
 		result = false;
 	}
-	else if (actor->unknown040 && !actor_set_prop_goal(actor_index, actor->prop_index, 0.0f, 1))
+	else if (actor->can_update_path && !actor_set_prop_goal(actor_index, actor->prop_index, 0.0f, 1))
 	{
 		actor_hold_position(actor_index);
-		actor_get(actor_index)->unknown040 = false;
+		actor_get(actor_index)->can_update_path = false;
 		result = false;
 	}
 	return result;
@@ -287,16 +287,16 @@ void __stdcall actor_behavior_vehicle_driver_aim_during_pursuit(long actor_index
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	actor->unknown41c = 4;
-	actor->unknown420 = 2;
-	actor->unknown44d = true;
-	actor->unknown488 = true;
+	actor->aiming_mode = 4;
+	actor->aiming_direction_type = 2;
+	actor->requests_precise_facing = true;
+	actor->wants_to_fire = true;
 	long weapon_index = actor_find_active_weapon(actor_index);
 	if (weapon_index != NONE)
 	{
 		s_weapon_entry *entry = (s_weapon_entry *)actor_get_character_weapon_settings(actor_index, ai_object_get(weapon_index)->definition_index);
 		if (entry)
-			actor->unknown488 = !TEST_FIELD_BIT(entry->flags00_0);
+			actor->wants_to_fire = !TEST_FIELD_BIT(entry->requires_stationary_fire);
 	}
 }
 
@@ -311,16 +311,16 @@ bool actor_vehicle_has_charge_angle(long actor_index, long prop_index, s_tag_ele
 
 	if (view)
 	{
-		real distance = prop->unknown28 - value;
+		real distance = prop->distance - value;
 		real range_scale = strict ? 0.8f : 1.0f;
 		real facing_scale = strict ? 0.8f : 1.0f;
 		real range = 15.0f;
 
-		if (element->unknown74 > 0.0f)
-			range = element->unknown74;
-		if (element->unknown78 > 0.0f)
-			range = element->unknown78;
-		real cosine = dot3f(&actor->unknown290, &view->unknown2c);
+		if (element->alignment_range > 0.0f)
+			range = element->alignment_range;
+		if (element->alignment_range_override > 0.0f)
+			range = element->alignment_range_override;
+		real cosine = dot3f(&actor->forward, &view->direction_to_prop);
 		result = true;
 		if (range * range_scale > distance && facing_scale * 0.5f > cosine)
 			result = false;
@@ -333,7 +333,7 @@ bool actor_vehicle_has_charge_angle(long actor_index, long prop_index, s_tag_ele
 bool actor_vehicle_has_closing_room(long actor_index, long prop_index, real *out)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_slot_object_view *unit = object_get(actor->unknown26c);
+	s_slot_object_view *unit = object_get(actor->vehicle_index);
 	bool result = false;
 	s_tag_element_52 *element = (s_tag_element_52 *)actor_get_character_vehicle_entry(actor_index, unit->tag_index);
 	s_prop_node_view *prop = prop_node_get(prop_index);
@@ -343,19 +343,19 @@ bool actor_vehicle_has_closing_room(long actor_index, long prop_index, real *out
 	if (view)
 	{
 		real scale = 1.0f;
-		real height = unit->unknown03c;
+		real height = unit->bounds_radius;
 		real value;
 
 		if (state->object_index != NONE)
-			height = object_get(state->object_index)->unknown03c + height;
-		real prop_speed = dot3f(&state->velocity, &view->unknown2c);
-		real unit_speed = dot3f(&unit->velocity, &view->unknown2c);
+			height = object_get(state->object_index)->bounds_radius + height;
+		real prop_speed = dot3f(&state->velocity, &view->direction_to_prop);
+		real unit_speed = dot3f(&unit->velocity, &view->direction_to_prop);
 
-		if (element->unknown80 > 0.0f)
-			scale = element->unknown80;
+		if (element->closing_speed_scale > 0.0f)
+			scale = element->closing_speed_scale;
 		value = unit_speed - prop_speed;
 		value *= scale;
-		result = prop->unknown28 - height - value > 0.0f;
+		result = prop->distance - height - value > 0.0f;
 		if (out)
 			*out = value;
 	}
@@ -369,7 +369,7 @@ short __stdcall actor_behavior_vehicle_charge_priority(long actor_index)
 	long result = 0;
 	real value;
 	s_actor_view *actor = actor_get(actor_index);
-	s_tag_element_52 *element = (s_tag_element_52 *)actor_get_character_vehicle_entry(actor_index, ai_object_get(actor->unknown26c)->definition_index);
+	s_tag_element_52 *element = (s_tag_element_52 *)actor_get_character_vehicle_entry(actor_index, ai_object_get(actor->vehicle_index)->definition_index);
 
 	if (element)
 	{
@@ -379,15 +379,15 @@ short __stdcall actor_behavior_vehicle_charge_priority(long actor_index)
 		{
 			s_prop_node_view *prop = prop_node_get(prop_index);
 
-			if ((actor->unknown229 || !((s_prop_state_53 *)prop_node_state(prop))->unknown64) &&
-				(element->unknown84 == g_math_real_zero || element->unknown84 > prop->unknown28) &&
-				prop->unknown27 >= 2 &&
+			if ((actor->is_flying || !((s_prop_state_53 *)prop_node_state(prop))->is_flying) &&
+				(element->charge_start_range == g_math_real_zero || element->charge_start_range > prop->distance) &&
+				prop->visibility >= 2 &&
 				actor_vehicle_has_closing_room(actor_index, actor->prop_index, &value) &&
 				actor_vehicle_has_charge_angle(actor_index, actor->prop_index, element, value, false))
 			{
-				long time = actor->unknown3e8;
+				long time = actor->last_vehicle_charge_time;
 
-				if (time == NONE || (real)(g_game_time_globals->game_time - time) * g_game_time_globals->rate > element->unknown7c)
+				if (time == NONE || (real)(g_game_time_globals->game_time - time) * g_game_time_globals->rate > element->charge_cooldown_time)
 					result = 4;
 			}
 		}
@@ -401,22 +401,22 @@ short __stdcall actor_behavior_vehicle_charge_evaluate(long actor_index, s_slot 
 {
 	short result = g_actor_behavior_result_none;
 	s_actor_view *actor = actor_get(actor_index);
-	s_tag_element_52 *element = (s_tag_element_52 *)actor_get_character_vehicle_entry(actor_index, ai_object_get(actor->unknown26c)->definition_index);
+	s_tag_element_52 *element = (s_tag_element_52 *)actor_get_character_vehicle_entry(actor_index, ai_object_get(actor->vehicle_index)->definition_index);
 
 	if (element && actor->prop_index != NONE)
 	{
 		s_prop_node_view *prop = prop_node_get(actor->prop_index);
 		s_prop_view_fields *view = prop_node_view(prop);
 
-		if (view && actor->unknown26c != NONE &&
-			(element->unknown88 == g_math_real_zero || element->unknown88 > prop->unknown28) &&
-			view->unknown00 >= 5)
+		if (view && actor->vehicle_index != NONE &&
+			(element->charge_continuation_range == g_math_real_zero || element->charge_continuation_range > prop->distance) &&
+			view->threat_level >= 5)
 		{
 			real value;
 			real random;
 			bool close = actor_vehicle_has_closing_room(actor_index, actor->prop_index, &value);
 
-			if (element->unknown14 * 2.0f > prop->unknown28)
+			if (element->radius * 2.0f > prop->distance)
 				close = false;
 			if (actor_vehicle_has_charge_angle(actor_index, actor->prop_index, element, value, true))
 			{
@@ -424,13 +424,13 @@ short __stdcall actor_behavior_vehicle_charge_evaluate(long actor_index, s_slot 
 				{
 					result = g_actor_behavior_result_continue;
 				}
-				else if (g_actor_behavior_handler_table[0x53]->unknown8 != g_actor_behavior_decision_stamp &&
+				else if (g_actor_behavior_handler_table[0x53]->disabled_decision_stamp != g_actor_behavior_decision_stamp &&
 					(g_actor_behavior_handler_table[0x53]->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask &&
-					TEST_FIELD_BIT(SLOT_TYPE_BITS->type53) &&
+					TEST_FIELD_BIT(SLOT_TYPE_BITS->can_ram) &&
 					actor_behavior_vehicle_ram_priority(actor_index) > 0 &&
-					(((s_prop_state_view *)prop_node_state(prop))->unknown3c != NONE ||
-					!((s_vehicle_charge_prop *)g_props->data)[prop->unknown08 & 0xffff].unknown25 ||
-					(random = random_draw_fraction(&g_random_seeds->unknown0), game_get_campaign_modifier(0x1f) > random)))
+					(((s_prop_state_view *)prop_node_state(prop))->vehicle_index != NONE ||
+					!((s_vehicle_charge_prop *)g_props->data)[prop->prop_index & 0xffff].is_player ||
+					(random = random_draw_fraction(&g_random_seeds->deterministic_seed), game_get_campaign_modifier(0x1f) > random)))
 				{
 					result = 0x53;
 				}
@@ -459,10 +459,10 @@ bool __stdcall actor_behavior_vehicle_ram_move(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (!actor->unknown229)
+	if (!actor->is_flying)
 	{
 		actor_update_path_location(actor_index);
-		if (actor->unknown27c.unknown10 != NONE)
+		if (actor->location.sector_index != NONE)
 		{
 			real radius = actor_get_arrival_radius(actor_index);
 			s_pathfinding_structure_53 *structure = (s_pathfinding_structure_53 *)g_loaded_level_section;
@@ -472,14 +472,14 @@ bool __stdcall actor_behavior_vehicle_ram_move(long actor_index, s_slot *slot)
 
 			if (structure->count > 0)
 				pathfinding = structure->data;
-			path_node_vector_from_world(actor->unknown27c.point.output_index, &actor->unknown290, &direction);
-			path_trace_sectors(pathfinding, &actor->unknown27c.point.point, actor->unknown27c.unknown10,
+			path_node_vector_from_world(actor->location.point.output_index, &actor->forward, &direction);
+			path_trace_sectors(pathfinding, &actor->location.point.point, actor->location.sector_index,
 				NONE, &direction, 3.5f, NULL, &trace);
 			s_sector_trace_result *result = (s_sector_trace_result *)&trace;
 			if (result->blocked && result->edge_index != 0xffff)
 			{
 				s_pathfinding_edge *edge = &pathfinding->edges[result->edge_index];
-				if ((*(word *)&edge->unknown04 & 0x400) || ((*(word *)&edge->unknown04 & 0x200) && radius > result->distance))
+				if ((*(word *)&edge->flags_and_surface_index & 0x400) || ((*(word *)&edge->flags_and_surface_index & 0x200) && radius > result->distance))
 					((s_slot_53 *)slot)->ticks = 0;
 			}
 		}

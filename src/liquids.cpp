@@ -24,7 +24,7 @@ struct s_liquid_instance
 struct s_liquid_kind_view
 {
 	byte unknown00[2];
-	short unknown02;
+	short behavior_kind;
 };
 
 // Creates the pool of 64 liquids.
@@ -156,8 +156,8 @@ void liquid_set_opacity_on_object(long tag_index, long object_index, real value)
 			s_liquid_instance *element = (s_liquid_instance *)array->data + (datum & 0xffff);
 
 			if (element->object_index == object_index && element->tag_index == tag_index &&
-				((s_liquid_kind_view *)g_tag_instances[element->tag_index & 0xffff].bytes)->unknown02 == 0 &&
-				definition->unknown02 == 0)
+				((s_liquid_kind_view *)g_tag_instances[element->tag_index & 0xffff].bytes)->behavior_kind == 0 &&
+				definition->behavior_kind == 0)
 			{
 				real clamped;
 

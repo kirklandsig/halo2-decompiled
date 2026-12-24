@@ -28,12 +28,12 @@ bool __stdcall sort_key_less_than(const s_sort_key *a, const s_sort_key *b, void
 struct s_session_membership_view
 {
     long field_0;
-    long field_4;
-    long field_8;
+    long leader_index;
+    long member_count;
     s_session_member field_c[16];
-    long field_10cc;
-    dword field_10d0;
-    s_network_session_player field_10d4[16];
+    long player_count;
+    dword player_mask;
+    s_network_session_player players[16];
 };
 
 typedef bool (__stdcall *t_session_summary_compare)(const void *, const void *, const void *);
@@ -49,7 +49,7 @@ void game_engine_get_clock_for_summary(long *type, long *count);
 struct s_session_browser_summary
 {
  short version;
- short field_02;
+ short unlisted;
  long protocol;
  long build;
  long compatible_build;
@@ -81,7 +81,7 @@ struct s_session_browser_summary
  short field_57e;
  long scores[16];
  short player_teams[16];
- byte field_5e0[16][16];
+ byte player_appearances[16][16];
  dword team_mask;
  long team_scores[8];
  byte field_704[16];
@@ -118,7 +118,7 @@ bool __stdcall network_session_build_browser_summary(s_session_browser_summary *
   if (state)
   {
    c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.session_a;
-   const long *type = &current->value18;
+   const long *type = &current->network_type;
    if (*type)
    {
     if (state > 2)
@@ -131,21 +131,21 @@ bool __stdcall network_session_build_browser_summary(s_session_browser_summary *
    bool statistics = false;
    dword team_mask = 0;
    long member_index = current->member_index;
-   s_session_membership_view *membership = (s_session_membership_view *)&current->value4c;
+   s_session_membership_view *membership = (s_session_membership_view *)&current->membership_version;
    byte *variant = 0;
-   if (SESSION_STATE_IS_LIVE(current->state)) variant = current->data4db0;
-   const wchar_t *name = membership->field_c[membership->field_4].properties.description;
+   if (SESSION_STATE_IS_LIVE(current->state)) variant = current->multiplayer_rules;
+   const wchar_t *name = membership->field_c[membership->leader_index].properties.description;
    current->get_values_4d08(&map, &map_variant, &map_data);
    memset(output, 0, sizeof(*output));
    output->version = 2;
-   output->field_02 = 0;
+   output->unlisted = 0;
    output->protocol = 4;
    output->build = 0x2651;
    output->compatible_build = 0x2651;
    output->type = (short)*type;
-   output->local = (short)session->value14;
+   output->local = (short)session->session_kind;
    long mode = 0;
-   if (SESSION_STATE_IS_LIVE(session->state)) mode = session->value498c;
+   if (SESSION_STATE_IS_LIVE(session->state)) mode = session->privacy;
    output->mode = (short)mode;
    if (*name)
    {
@@ -156,10 +156,10 @@ bool __stdcall network_session_build_browser_summary(s_session_browser_summary *
    network_session_get_key(session, &output->id, output->key, 0, 0);
    memcpy(output->identity, membership->field_c[member_index].words, sizeof(output->identity));
    long maximum = 16;
-   if (SESSION_STATE_IS_LIVE(session->state)) maximum = session->value4990;
-   if (membership->field_8 >= maximum)
+   if (SESSION_STATE_IS_LIVE(session->state)) maximum = session->max_member_count;
+   if (membership->member_count >= maximum)
    {
-    long used = membership->field_10cc;
+    long used = membership->player_count;
     switch (output->mode)
     {
     case 0: output->public_used = (short)used; break;
@@ -168,7 +168,7 @@ bool __stdcall network_session_build_browser_summary(s_session_browser_summary *
    }
    else
    {
-    long used = membership->field_10cc;
+    long used = membership->player_count;
     long available = network_session_get_maximum_players(session) - used;
     switch (output->mode)
     {
@@ -184,11 +184,11 @@ bool __stdcall network_session_build_browser_summary(s_session_browser_summary *
    output->game_type = *(long *)(variant + 0x44);
    output->map = map;
    short option = NONE;
-   if (SESSION_STATE_IS_LIVE(session->state)) option = session->value5dd0;
+   if (SESSION_STATE_IS_LIVE(session->state)) option = session->selected_difficulty;
    output->option = option;
    output->map_variant = map_variant;
    output->teams = (variant[0x48] & 1) != 0;
-   if (g_current_game_options && g_current_game_options->flag1120 && g_current_game_options->state == 2 && state == 3)
+   if (g_current_game_options && g_current_game_options->is_running && g_current_game_options->state == 2 && state == 3)
    {
     statistics = true;
     game_engine_get_clock_for_summary(&output->score_type, &output->score_limit);
@@ -197,12 +197,12 @@ bool __stdcall network_session_build_browser_summary(s_session_browser_summary *
    long count = 0;
    for (long i = 0; i < 16; i++)
    {
-    if (membership->field_10d0 & (1 << i))
+    if (membership->player_mask & (1 << i))
     {
-     const s_network_session_player *source = &membership->field_10d4[i];
+     const s_network_session_player *source = &membership->players[i];
      s_summary_player *player = &entries[count].player;
      memcpy(player->key, source, sizeof(player->key));
-     memcpy(player->properties, source->propertiesa8, sizeof(player->properties));
+     memcpy(player->properties, source->assigned_properties, sizeof(player->properties));
      entries[count].sort.low = i;
      entries[count].sort.middle = 0;
      entries[count].sort.high = 0;
@@ -227,7 +227,7 @@ bool __stdcall network_session_build_browser_summary(s_session_browser_summary *
     memcpy(output->player_names[j], entries[j].player.properties, sizeof(output->player_names[j]));
     output->scores[j] = entries[j].sort.middle;
     output->player_teams[j] = *(signed char *)(entries[j].player.properties + 0x7c);
-    memcpy(output->field_5e0[j], entries[j].player.properties + 0x40, sizeof(output->field_5e0[j]));
+    memcpy(output->player_appearances[j], entries[j].player.properties + 0x40, sizeof(output->player_appearances[j]));
    }
    if ((variant[0x48] & 1) && statistics)
    {

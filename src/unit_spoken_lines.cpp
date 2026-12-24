@@ -17,8 +17,8 @@ struct s_unit_dialogue_owner_view
 	byte unknown10c[0x134 - 0x10c];
 	dword unit_flags;
 	byte unknown138[0x1f6 - 0x138];
-	char index1f6;
-	char index1f7;
+	char left_eye_node_index;
+	char right_eye_node_index;
 	byte unknown1f8[0x342 - 0x1f8];
 	short state_offset;
 };
@@ -34,7 +34,7 @@ struct s_unit_dialogue_object_header
 void unit_eyes_set_follow_player(long unit_index, bool flag)
 {
 	s_unit_dialogue_owner_view *unit = ((s_unit_dialogue_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
-	if (flag && (unit->index1f6 == NONE || unit->index1f7 == NONE))
+	if (flag && (unit->left_eye_node_index == NONE || unit->right_eye_node_index == NONE))
 		flag = false;
 	dword *flags = &unit->unit_flags;
 	flag ? (*flags |= 0x1000000) : (*flags &= ~0x1000000);
@@ -106,8 +106,8 @@ bool unit_dialogue_find_sound(long unit_index, short entry_index, long *tag_inde
 struct s_unit_dialogue_voice
 {
 	long tag_index;
-	long value4;
-	long value8;
+	long definition_name;
+	long playback_label;
 };
 
 struct s_model_variant_dialogue_view
@@ -136,7 +136,7 @@ PRIVATE __forceinline void unit_dialogue_set_definition(long unit_index, long co
 	s_unit_dialogue_owner_view *unit = ((s_unit_dialogue_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
 	s_unit_dialogue_voice *state = (s_unit_dialogue_voice *)((byte *)unit + unit->state_offset);
 	state->tag_index = index;
-	state->value4 = value;
+	state->definition_name = value;
 }
 
 // Picks the unit's dialogue definition by the name of its model variant, or the model's default.
@@ -148,7 +148,7 @@ void unit_dialogue_choose_definition(long unit_index, long name)
 	long model_index = *(long *)(g_tag_instances[unit->definition_index & 0xffff].bytes + 0x38);
 	s_model_dialogue_view *model = (s_model_dialogue_view *)g_tag_instances[model_index & 0xffff].bytes;
 	state->tag_index = model->tag_index;
-	state->value8 = model->value;
+	state->playback_label = model->value;
 	for (short i = 0; i < model->variant_count; i++)
 	{
 		s_model_variant_dialogue_view *variant = &model->variants[i];
@@ -156,14 +156,14 @@ void unit_dialogue_choose_definition(long unit_index, long name)
 		{
 			unit_dialogue_set_definition(unit_index, variant->tag_index);
 			if (variant->value && variant->value != NONE)
-				state->value8 = variant->value;
+				state->playback_label = variant->value;
 			break;
 		}
 		if (variant->tag_index != NONE && state->tag_index == NONE)
 		{
 			unit_dialogue_set_definition(unit_index, variant->tag_index);
 			if (variant->value && variant->value != NONE)
-				state->value8 = variant->value;
+				state->playback_label = variant->value;
 		}
 	}
 }

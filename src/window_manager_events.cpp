@@ -225,12 +225,12 @@ void window_manager_online_menu_open(long user_index)
 // @retail 0x1494af
 void window_manager_handle_main_menu_event(s_event const *event)
 {
-	if (event->type == 5 && event->param == 3 && online_is_logged_on() && TEST_FIELD_BIT(g_player_slots[event->unknown04].flag5) &&
-		!player_slot_is_guest(event->unknown04) && !window_manager_channel_in_use(4) && !window_manager_channel_in_use(2) &&
+	if (event->type == 5 && event->param == 3 && online_is_logged_on() && TEST_FIELD_BIT(g_player_slots[event->controller_index].is_live_user) &&
+		!player_slot_is_guest(event->controller_index) && !window_manager_channel_in_use(4) && !window_manager_channel_in_use(2) &&
 		!window_manager_channel_in_use(0) && !window_manager_channel_in_use(1) && !window_manager_channel_in_use(3) &&
 		session_matchmaking_get_stage() != 6 && session_matchmaking_get_stage() != 7 && !g_screen_transition_active)
 	{
-		window_manager_online_menu_open(event->unknown04);
+		window_manager_online_menu_open(event->controller_index);
 	}
 }
 
@@ -297,7 +297,7 @@ void window_manager_send_pending_join(void)
 // @retail 0x14a0d7
 bool window_manager_online_menu_can_open(long user_index)
 {
-	if (online_is_logged_on() && TEST_FIELD_BIT(g_player_slots[user_index].flag5) && !player_slot_is_guest(user_index) &&
+	if (online_is_logged_on() && TEST_FIELD_BIT(g_player_slots[user_index].is_live_user) && !player_slot_is_guest(user_index) &&
 		!window_manager_channel_in_use(4) && !window_manager_channel_in_use(2) && !window_manager_channel_in_use(0) &&
 		!window_manager_channel_in_use(1) && !window_manager_channel_in_use(3) && window_manager_channel_in_use(5) &&
 		window_manager_can_accept_input(user_index))
@@ -539,7 +539,7 @@ void window_manager_handle_campaign_event(s_event const *event)
 		{
 		case 12:
 		{
-			long user = event->unknown04;
+			long user = event->controller_index;
 			if (((s_player_slot_player_view *)&g_player_slots[user])->player_index != NONE)
 			{
 				if (window_manager_has_any_screen())
@@ -554,14 +554,14 @@ void window_manager_handle_campaign_event(s_event const *event)
 			break;
 		}
 		case 3:
-			if (window_manager_online_menu_can_open(event->unknown04))
+			if (window_manager_online_menu_can_open(event->controller_index))
 			{
 				for (long i = 0; i < 5; i++)
 				{
 					c_window_channel *window = &g_window_manager.windows_5[i];
 					window->dispose();
 				}
-				window_manager_online_menu_open(event->unknown04);
+				window_manager_online_menu_open(event->controller_index);
 			}
 			break;
 		}
@@ -580,7 +580,7 @@ void window_manager_handle_multiplayer_event(s_event const *event)
 		{
 		case 12:
 		{
-			long user = event->unknown04;
+			long user = event->controller_index;
 			if (((s_player_slot_player_view *)&g_player_slots[user])->player_index != NONE)
 			{
 				if (window_manager_has_any_screen())
@@ -602,14 +602,14 @@ void window_manager_handle_multiplayer_event(s_event const *event)
 			break;
 		}
 		case 3:
-			if (window_manager_online_menu_can_open(event->unknown04))
+			if (window_manager_online_menu_can_open(event->controller_index))
 			{
 				for (long i = 0; i < 5; i++)
 				{
 					c_window_channel *window = &g_window_manager.windows_5[i];
 					window->dispose();
 				}
-				window_manager_online_menu_open(event->unknown04);
+				window_manager_online_menu_open(event->controller_index);
 			}
 			break;
 		}

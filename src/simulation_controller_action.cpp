@@ -8,9 +8,9 @@
 
 struct s_simulation_controller
 {
-	long field_00;
+	long player_index;
 	long field_04;
-	long field_08;
+	long control_mode;
 	t_player_key key;
 	s_machine_address machine;
 	byte field_1e[2];
@@ -18,7 +18,7 @@ struct s_simulation_controller
 	bool field_24;
 	bool field_25;
 	byte field_26[2];
-	long field_28;
+	long state_time;
 	s_player_action action;
 };
 
@@ -55,7 +55,7 @@ bool player_action_input_has_valid_values(const s_player_action *action);
 bool __stdcall simulation_controller_get_action(s_simulation_controller *controller, s_player_action *output)
 {
  bool result = false;
- if (controller->field_08 >= 4 && controller->field_08 <= 5)
+ if (controller->control_mode >= 4 && controller->control_mode <= 5)
  {
   c_simulation_world_state *world = controller->world;
   c_simulation_view *view;
@@ -68,20 +68,20 @@ bool __stdcall simulation_controller_get_action(s_simulation_controller *control
    c_control_replicator *source = (c_control_replicator *)((byte *)view->data + 0x5098);
    if (source)
    {
-    long local_0 = controller->field_00;
+    long local_0 = controller->player_index;
     s_weapon_activity_result activity;
     if (source->take_data18(local_0, (s_dword34 *)&activity))
     {
      s_player_action action;
      simulation_control_to_player_action(&activity, &action);
      controller->action = action;
-     controller->field_28 = g_game_time_globals->game_time;
+     controller->state_time = g_game_time_globals->game_time;
     }
    }
   }
  }
- if (controller->field_08 != 2 && controller->field_28 != NONE &&
-  (g_game_time_globals->game_time - controller->field_28) * g_game_time_globals->rate < g_simulation_control_timeout &&
+ if (controller->control_mode != 2 && controller->state_time != NONE &&
+  (g_game_time_globals->game_time - controller->state_time) * g_game_time_globals->rate < g_simulation_control_timeout &&
   player_action_input_has_valid_values(&controller->action))
  {
   *output = controller->action;

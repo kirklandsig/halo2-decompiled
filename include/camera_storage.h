@@ -18,10 +18,10 @@ struct s_camera_storage
     short top, left, bottom, right;
     short_rectangle2d outer;
     real near_distance, far_distance;
-    dword field_48[4];
-    dword field_58;
+    dword near_clip_plane[4];
+    dword has_crop;
     real center_x, center_y, crop_scale;
-    real field_68;
+    real has_offset;
     real offset_x, offset_y;
 };
 
@@ -41,12 +41,12 @@ typedef char assert_camera_offset_36[(offsetof(s_camera_storage, right) == 0x36)
 typedef char assert_camera_offset_38[(offsetof(s_camera_storage, outer) == 0x38) ? 1 : -1];
 typedef char assert_camera_offset_40[(offsetof(s_camera_storage, near_distance) == 0x40) ? 1 : -1];
 typedef char assert_camera_offset_44[(offsetof(s_camera_storage, far_distance) == 0x44) ? 1 : -1];
-typedef char assert_camera_offset_48[(offsetof(s_camera_storage, field_48) == 0x48) ? 1 : -1];
-typedef char assert_camera_offset_58[(offsetof(s_camera_storage, field_58) == 0x58) ? 1 : -1];
+typedef char assert_camera_offset_48[(offsetof(s_camera_storage, near_clip_plane) == 0x48) ? 1 : -1];
+typedef char assert_camera_offset_58[(offsetof(s_camera_storage, has_crop) == 0x58) ? 1 : -1];
 typedef char assert_camera_offset_5c[(offsetof(s_camera_storage, center_x) == 0x5c) ? 1 : -1];
 typedef char assert_camera_offset_60[(offsetof(s_camera_storage, center_y) == 0x60) ? 1 : -1];
 typedef char assert_camera_offset_64[(offsetof(s_camera_storage, crop_scale) == 0x64) ? 1 : -1];
-typedef char assert_camera_offset_68[(offsetof(s_camera_storage, field_68) == 0x68) ? 1 : -1];
+typedef char assert_camera_offset_68[(offsetof(s_camera_storage, has_offset) == 0x68) ? 1 : -1];
 typedef char assert_camera_offset_6c[(offsetof(s_camera_storage, offset_x) == 0x6c) ? 1 : -1];
 typedef char assert_camera_offset_70[(offsetof(s_camera_storage, offset_y) == 0x70) ? 1 : -1];
 

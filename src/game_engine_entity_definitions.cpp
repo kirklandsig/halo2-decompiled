@@ -833,10 +833,10 @@ bool c_game_engine_statborg_entity_definition::v20(s_entity_slot *entity, long b
 // @retail 0x9bb10
 void c_game_engine_statborg_entity_definition::v21(s_entity_slot *entity)
 {
-	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->value28 != NONE)
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->statborg_entity_index != NONE)
 	{
-		if (((entity->id ^ g_multiplayer_match_state->value28) & 0x3ff) == 0)
-			g_multiplayer_match_state->value28 = entity->id;
+		if (((entity->id ^ g_multiplayer_match_state->statborg_entity_index) & 0x3ff) == 0)
+			g_multiplayer_match_state->statborg_entity_index = entity->id;
 	}
 }
 
@@ -846,10 +846,10 @@ bool c_game_engine_statborg_entity_definition::v22(s_entity_slot *entity, long b
 	s_mp_globals *globals = g_multiplayer_match_state;
 	long id = NONE;
 	if (g_game_engine_table[globals->engine_index])
-		id = globals->value28;
+		id = globals->statborg_entity_index;
 	if (id != NONE)
-		globals->value28 = NONE;
-	globals->value28 = entity->id;
+		globals->statborg_entity_index = NONE;
+	globals->statborg_entity_index = entity->id;
 	return true;
 }
 
@@ -867,12 +867,12 @@ bool c_game_engine_statborg_entity_definition::v24(s_entity_slot *entity)
 {
 	long id = NONE;
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
-		id = g_multiplayer_match_state->value28;
+		id = g_multiplayer_match_state->statborg_entity_index;
 	long local_1 = entity->id;
 	bool result = false;
 	if (local_1 == id)
 	{
-		g_multiplayer_match_state->value28 = NONE;
+		g_multiplayer_match_state->statborg_entity_index = NONE;
 		result = true;
 	}
 	return result;
@@ -1016,10 +1016,10 @@ void c_game_engine_entity_definition::v21(s_entity_slot *entity)
 		id = manager->get_current_id();
 	if (v0() == id)
 	{
-		if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->value24 != NONE)
+		if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->globals_entity_index != NONE)
 		{
-			if (((entity->id ^ g_multiplayer_match_state->value24) & 0x3ff) == 0)
-				g_multiplayer_match_state->value24 = entity->id;
+			if (((entity->id ^ g_multiplayer_match_state->globals_entity_index) & 0x3ff) == 0)
+				g_multiplayer_match_state->globals_entity_index = entity->id;
 		}
 	}
 }
@@ -1047,7 +1047,7 @@ bool c_game_engine_entity_definition::v25(s_entity_slot *entity)
 		id = manager->get_current_id();
 	if (v0() == id)
 	{
-		g_multiplayer_match_state->value24 = entity->id;
+		g_multiplayer_match_state->globals_entity_index = entity->id;
 		result = true;
 	}
 	return result;
@@ -1070,16 +1070,16 @@ bool c_game_engine_entity_definition::v22(s_entity_slot *entity, long b, long c,
  c_engine_peer *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
  long identifier = NONE;
  if (manager)
-  identifier = g_multiplayer_match_state->value24;
+  identifier = g_multiplayer_match_state->globals_entity_index;
  long type = NONE;
  if (manager)
   type = manager->get_current_id();
  bool result = false;
- if (*(short *)entity->unknown04 == type)
+ if (*(short *)entity->definition_index == type)
  {
   if (identifier != NONE)
-   g_multiplayer_match_state->value24 = NONE;
-  g_multiplayer_match_state->value24 = entity->id;
+   g_multiplayer_match_state->globals_entity_index = NONE;
+  g_multiplayer_match_state->globals_entity_index = entity->id;
   if (d)
    g_game_engine_table[g_multiplayer_match_state->engine_index]->p46(d, e, f);
   result = true;
@@ -1093,11 +1093,11 @@ bool c_game_engine_entity_definition::v24(s_entity_slot *entity)
  c_engine_peer *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
  long identifier = NONE;
  if (manager)
-  identifier = g_multiplayer_match_state->value24;
+  identifier = g_multiplayer_match_state->globals_entity_index;
  bool result = false;
  if (entity->id == identifier)
  {
-  g_multiplayer_match_state->value24 = NONE;
+  g_multiplayer_match_state->globals_entity_index = NONE;
   result = true;
  }
  return result;

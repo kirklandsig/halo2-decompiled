@@ -6,8 +6,8 @@
 struct s_havok_shape_description_header;
 struct s_shape_query_range
 {
-	long field_0;
-	long field_4;
+	long key;
+	long placement;
 };
 
 struct s_shape_query_body
@@ -21,12 +21,12 @@ struct s_shape_query_body
 class c_shape_query_base : public c_a
 {
 public:
-	long field_8;
+	long user_value;
 	c_shape_query_base() {}
 	struct tag_storage {};
-	explicit c_shape_query_base(tag_storage) : field_8(0) {}
+	explicit c_shape_query_base(tag_storage) : user_value(0) {}
 	explicit c_shape_query_base(word references) : c_a(references) {}
-	c_shape_query_base(word references, long value) : c_a(references), field_8(value) {}
+	c_shape_query_base(word references, long value) : c_a(references), user_value(value) {}
 	explicit c_shape_query_base(s_havok_shape_description_header const &info);
 
 	virtual void *v3();

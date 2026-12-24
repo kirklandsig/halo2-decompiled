@@ -16,11 +16,11 @@ struct s_action_node
 	union
 	{
 		short flags;
-		bool field_2;
+		bool can_interrupt;
 	};
-	short unknown4;
+	short timer_index;
 	byte unknown6[2];
-	real unknown8;
+	real delay_seconds;
 	s_action_node *next;
 	short order;
 	byte unknown12[2];

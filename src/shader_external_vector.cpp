@@ -40,7 +40,7 @@ real object_get_biped_transparency(long selector);
 
 struct s_shader_player_values
 {
-	byte unknown00[0x70];
+	byte widget_inputs[0x70];
 	real user_values[4];
 };
 extern s_shader_player_values g_interface_draw_inputs;
@@ -84,102 +84,102 @@ void shader_external_vector_get(long selector, vector3f *out)
 		break;
 	case 14:
 	{
-		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->vector3c;
+		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->primary_direction;
 		copy_vector(out, vector);
 		break;
 	}
 	case 15:
 	{
-		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->vector30;
+		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->primary_color;
 		copy_vector(out, vector);
 		break;
 	}
 	case 16:
 	{
-		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->vector54;
+		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->secondary_direction;
 		copy_vector(out, vector);
 		break;
 	}
 	case 17:
 	{
-		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->vector48;
+		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->secondary_color;
 		copy_vector(out, vector);
 		break;
 	}
 	case 18:
-		copy_vector(out, &g_frame_storage.field_168);
+		copy_vector(out, &g_frame_storage.first_layer_color);
 		break;
 	case 19:
-		copy_vector(out, &g_frame_storage.field_1ec);
+		copy_vector(out, &g_frame_storage.plane_color);
 		break;
 	case 23:
 	{
-		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->vector30;
+		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->primary_color;
 		*out = *vector;
 		/* the scale is a member of the reset storage aggregate: it is read again after every store through out */
-		out->i = pin_unit(out->i * g_reset_storage.unknown_485a6c);
-		out->j = pin_unit(out->j * g_reset_storage.unknown_485a6c);
-		out->k = pin_unit(out->k * g_reset_storage.unknown_485a6c);
+		out->i = pin_unit(out->i * g_reset_storage.primary_light_scale);
+		out->j = pin_unit(out->j * g_reset_storage.primary_light_scale);
+		out->k = pin_unit(out->k * g_reset_storage.primary_light_scale);
 		break;
 	}
 	case 35:
 	{
-		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->vector30;
+		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->primary_color;
 		*out = *vector;
 		/* the scale is a member of the reset storage aggregate: it is read again after every store through out */
-		out->i = pin_unit(out->i * g_reset_storage.unknown_485a6c * 0.5f);
-		out->j = pin_unit(out->j * g_reset_storage.unknown_485a6c * 0.5f);
-		out->k = pin_unit(out->k * g_reset_storage.unknown_485a6c * 0.5f);
+		out->i = pin_unit(out->i * g_reset_storage.primary_light_scale * 0.5f);
+		out->j = pin_unit(out->j * g_reset_storage.primary_light_scale * 0.5f);
+		out->k = pin_unit(out->k * g_reset_storage.primary_light_scale * 0.5f);
 		break;
 	}
 	case 24:
 	{
-		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->vector10;
+		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->ambient_color;
 		*out = *vector;
 		/* the scale is a member of the reset storage aggregate: it is read again after every store through out */
-		out->i = pin_unit((g_reset_storage.unknown_485a70 + 1.0f) * out->i);
-		out->j = pin_unit((g_reset_storage.unknown_485a70 + 1.0f) * out->j);
-		out->k = pin_unit((g_reset_storage.unknown_485a70 + 1.0f) * out->k);
+		out->i = pin_unit((g_reset_storage.ambient_light_boost + 1.0f) * out->i);
+		out->j = pin_unit((g_reset_storage.ambient_light_boost + 1.0f) * out->j);
+		out->k = pin_unit((g_reset_storage.ambient_light_boost + 1.0f) * out->k);
 		break;
 	}
 	case 25:
-		copy_vector(out, &g_frame_storage.field_168);
+		copy_vector(out, &g_frame_storage.first_layer_color);
 		break;
 	case 26:
-		out->i = g_frame_storage.field_174 * g_frame_storage.field_168.i;
-		out->j = g_frame_storage.field_174 * g_frame_storage.field_168.j;
-		out->k = g_frame_storage.field_174 * g_frame_storage.field_168.k;
+		out->i = g_frame_storage.first_layer_amount * g_frame_storage.first_layer_color.i;
+		out->j = g_frame_storage.first_layer_amount * g_frame_storage.first_layer_color.j;
+		out->k = g_frame_storage.first_layer_amount * g_frame_storage.first_layer_color.k;
 		break;
 	case 27:
-		copy_vector(out, &g_frame_storage.field_180);
+		copy_vector(out, &g_frame_storage.second_layer_color);
 		break;
 	case 28:
-		out->i = g_frame_storage.field_18c * g_frame_storage.field_180.i;
-		out->j = g_frame_storage.field_18c * g_frame_storage.field_180.j;
-		out->k = g_frame_storage.field_18c * g_frame_storage.field_180.k;
+		out->i = g_frame_storage.second_layer_amount * g_frame_storage.second_layer_color.i;
+		out->j = g_frame_storage.second_layer_amount * g_frame_storage.second_layer_color.j;
+		out->k = g_frame_storage.second_layer_amount * g_frame_storage.second_layer_color.k;
 		break;
 	case 29:
-		copy_vector(out, &g_frame_storage.field_198);
+		copy_vector(out, &g_frame_storage.third_layer_color);
 		break;
 	case 30:
-		out->i = g_frame_storage.field_1a4 * g_frame_storage.field_198.i;
-		out->j = g_frame_storage.field_1a4 * g_frame_storage.field_198.j;
-		out->k = g_frame_storage.field_1a4 * g_frame_storage.field_198.k;
+		out->i = g_frame_storage.third_layer_amount * g_frame_storage.third_layer_color.i;
+		out->j = g_frame_storage.third_layer_amount * g_frame_storage.third_layer_color.j;
+		out->k = g_frame_storage.third_layer_amount * g_frame_storage.third_layer_color.k;
 		break;
 	case 31:
-		copy_vector(out, &g_frame_storage.field_1ec);
+		copy_vector(out, &g_frame_storage.plane_color);
 		break;
 	case 32:
-		out->i = g_frame_storage.field_1f8 * g_frame_storage.field_1ec.i;
-		out->j = g_frame_storage.field_1f8 * g_frame_storage.field_1ec.j;
-		out->k = g_frame_storage.field_1f8 * g_frame_storage.field_1ec.k;
+		out->i = g_frame_storage.plane_amount * g_frame_storage.plane_color.i;
+		out->j = g_frame_storage.plane_amount * g_frame_storage.plane_color.j;
+		out->k = g_frame_storage.plane_amount * g_frame_storage.plane_color.k;
 		break;
-	case 33: copy_vector(out, (vector3f *)(g_interface_draw_inputs.unknown00 + 0x00)); break;
-	case 34: copy_vector(out, (vector3f *)(g_interface_draw_inputs.unknown00 + 0x0c)); break;
-	case 36: copy_vector(out, (vector3f *)(g_interface_draw_inputs.unknown00 + 0x40)); break;
-	case 37: copy_vector(out, (vector3f *)(g_interface_draw_inputs.unknown00 + 0x4c)); break;
-	case 38: copy_vector(out, (vector3f *)(g_interface_draw_inputs.unknown00 + 0x58)); break;
-	case 39: copy_vector(out, (vector3f *)(g_interface_draw_inputs.unknown00 + 0x64)); break;
+	case 33: copy_vector(out, (vector3f *)(g_interface_draw_inputs.widget_inputs + 0x00)); break;
+	case 34: copy_vector(out, (vector3f *)(g_interface_draw_inputs.widget_inputs + 0x0c)); break;
+	case 36: copy_vector(out, (vector3f *)(g_interface_draw_inputs.widget_inputs + 0x40)); break;
+	case 37: copy_vector(out, (vector3f *)(g_interface_draw_inputs.widget_inputs + 0x4c)); break;
+	case 38: copy_vector(out, (vector3f *)(g_interface_draw_inputs.widget_inputs + 0x58)); break;
+	case 39: copy_vector(out, (vector3f *)(g_interface_draw_inputs.widget_inputs + 0x64)); break;
 	case 40:
 	{
 		real value = object_get_biped_transparency(*(long *)g_shader_input_context);
@@ -189,9 +189,9 @@ void shader_external_vector_get(long selector, vector3f *out)
 		break;
 	}
 	case 41:
-		if (g_render_view_storage.view_context.field_88 != NONE && g_render_view_storage.view_context.field_b0 > g_render_view_storage.view_context.field_ac)
+		if (g_render_view_storage.view_context.fog_sheet_index != NONE && g_render_view_storage.view_context.sheet_end_distance > g_render_view_storage.view_context.field_ac)
 		{
-			real inverse = 1.0f / (g_render_view_storage.view_context.field_b0 - g_render_view_storage.view_context.field_ac);
+			real inverse = 1.0f / (g_render_view_storage.view_context.sheet_end_distance - g_render_view_storage.view_context.field_ac);
 			out->i = 0.0f - g_render_view_storage.camera.forward.i * inverse;
 			out->j = 0.0f - g_render_view_storage.camera.forward.j * inverse;
 			out->k = 0.0f - g_render_view_storage.camera.forward.k * inverse;

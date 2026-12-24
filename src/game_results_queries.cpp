@@ -88,7 +88,7 @@ void game_results_set_team_score(long team, long score, char standing)
 			score = 0x7fff;
 		}
 		g_game_results_teams[team].value = (word)score;
-		g_game_results_teams[team].unknown01 = standing;
+		g_game_results_teams[team].standing = standing;
 	}
 }
 
@@ -130,7 +130,7 @@ long game_results_get_player_standing(long player)
 			}
 			if (team >= 0 && team < 16 && g_game_results_teams[team].active)
 			{
-				standing = (char)g_game_results_teams[team].unknown01;
+				standing = (char)g_game_results_teams[team].standing;
 			}
 		}
 		else
@@ -147,7 +147,7 @@ long game_results_get_team_standing(long team)
 	long standing = 0;
 	if (g_game_results_valid && g_game_results_final && team >= 0 && team < 8 && g_game_results_teams[team].active)
 	{
-		standing = (char)g_game_results_teams[team].unknown01;
+		standing = (char)g_game_results_teams[team].standing;
 	}
 	return standing;
 }
@@ -171,7 +171,7 @@ void *game_results_get_player_identifier(long player)
 	void *identifier = 0;
 	if (g_game_results_valid && g_game_results_final && player != NONE && input_device(player)->active)
 	{
-		identifier = input_device(player)->unknown02;
+		identifier = input_device(player)->participant_identity;
 	}
 	return identifier;
 }

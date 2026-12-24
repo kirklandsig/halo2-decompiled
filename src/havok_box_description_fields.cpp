@@ -21,13 +21,13 @@ public:
 struct s_havok_box_description : s_havok_rounded_shape_values
 {
 	char field_8[8];
-	__m128 field_10;
+	__m128 half_extents;
 };
 
 class c_havok_box_description_source : public c_havok_rounded_shape_view
 {
 public:
-	__m128 field_10;
+	__m128 half_extents;
 
 	void havok_box_export_description(s_havok_box_description *out) const;
 };
@@ -37,5 +37,5 @@ public:
 void c_havok_box_description_source::havok_box_export_description(s_havok_box_description *out) const
 {
 	havok_shape_export_common_fields(out);
-	out->field_10 = field_10;
+	out->half_extents = half_extents;
 }

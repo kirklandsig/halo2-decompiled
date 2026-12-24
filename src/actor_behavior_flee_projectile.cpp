@@ -23,7 +23,7 @@ struct s_slot_0c_state
 struct s_unit_0c_view
 {
 	byte unknown000[0x346];
-	short unknown346;
+	short actions_offset;
 };
 
 real vector3f_normalize_get_length(vector3f *v);
@@ -57,7 +57,7 @@ short __stdcall actor_behavior_flee_projectile_priority(long actor_index)
 {
 	short local_0 = 0;
 	s_actor_view *local_1 = actor_get(actor_index);
-	local_0 = local_1->unknown018 == NONE ? local_0 : 3;
+	local_0 = local_1->unit_index == NONE ? local_0 : 3;
 	return local_0;
 }
 
@@ -80,20 +80,20 @@ bool __stdcall actor_behavior_flee_projectile_start(long actor_index, s_slot *sl
 	s_slot_0c_state *state = (s_slot_0c_state *)slot;
 	bool result = false;
 
-	if (actor->unknown018 == NONE)
+	if (actor->unit_index == NONE)
 	{
 		goto done;
 	}
 
-	state->timer = g_game_time_globals->field_2_3 * 10;
-	*(vector3f *)&state->point = actor->unknown290;
+	state->timer = g_game_time_globals->ticks_per_second * 10;
+	*(vector3f *)&state->point = actor->forward;
 	state->point.z = 0.f;
 	if (vector3f_normalize_get_length((vector3f *)&state->point) > 0.f)
 	{
-		if (path_can_use_ground_contact(actor->unknown018))
+		if (path_can_use_ground_contact(actor->unit_index))
 		{
 			actor_update_path_location(actor_index);
-			if (actor->unknown27c.unknown10 != NONE)
+			if (actor->location.sector_index != NONE)
 			{
 				s_pathfinding_data *pathfinding = (s_pathfinding_data *)pathfinding_get_current_block();
 				real best_score = 0.f;
@@ -101,7 +101,7 @@ bool __stdcall actor_behavior_flee_projectile_start(long actor_index, s_slot *sl
 				vector3f forward;
 				vector3f best_direction;
 
-				path_node_vector_from_world(actor->unknown27c.point.output_index, &actor->unknown290, &forward);
+				path_node_vector_from_world(actor->location.point.output_index, &actor->forward, &forward);
 				for (short i = 0; i < 8; i++)
 				{
 					real angle = (real)i * 0.7853982f;
@@ -109,8 +109,8 @@ bool __stdcall actor_behavior_flee_projectile_start(long actor_index, s_slot *sl
 					s_path_trace_result trace;
 
 					vector3d_rotate_about_axis(&direction, g_real_math_up3d, (real)sin(angle), (real)cos(angle));
-					path_trace_sectors(actor->unknown27c.unknown10, &actor->unknown27c.point.point, &trace, pathfinding,
-						&actor->unknown27c.point.point, NONE, &direction, 5.f, 0);
+					path_trace_sectors(actor->location.sector_index, &actor->location.point.point, &trace, pathfinding,
+						&actor->location.point.point, NONE, &direction, 5.f, 0);
 
 					real score = direction_score(&forward, &direction, trace.distance);
 					if (score > best_score)
@@ -123,16 +123,16 @@ bool __stdcall actor_behavior_flee_projectile_start(long actor_index, s_slot *sl
 
 				if (found)
 				{
-					path_node_vector_from_world(actor->unknown27c.point.output_index, &best_direction, (vector3f *)&state->point);
+					path_node_vector_from_world(actor->location.point.output_index, &best_direction, (vector3f *)&state->point);
 				}
 			}
 		}
 
-		unit_begin_wandering(actor->unknown018);
-		s_unit_0c_view *unit = (s_unit_0c_view *)object_get(actor->unknown018);
-		if (*(short *)((byte *)unit + unit->unknown346 + 0x36) != 0)
+		unit_begin_wandering(actor->unit_index);
+		s_unit_0c_view *unit = (s_unit_0c_view *)object_get(actor->unit_index);
+		if (*(short *)((byte *)unit + unit->actions_offset + 0x36) != 0)
 		{
-			unit_request_by_type(actor->unknown018, 0x27);
+			unit_request_by_type(actor->unit_index, 0x27);
 		}
 		result = true;
 	}
@@ -144,7 +144,7 @@ done:
 // @retail 0x255520
 void __stdcall actor_behavior_flee_projectile_stop(long actor_index, s_slot *slot)
 {
-	dword *flags = &handler_object_get(actor_get(actor_index)->unknown018)->flags134;
+	dword *flags = &handler_object_get(actor_get(actor_index)->unit_index)->creature_controller_type;
 	*flags &= ~0x200000;
 }
 
@@ -161,13 +161,13 @@ short __stdcall actor_behavior_flee_projectile_evaluate(long actor_index, s_slot
 		return g_actor_behavior_flee_projectile_done;
 	}
 
-	if (state->timer > real_to_long(g_game_time_globals->field_2_3 * 0.5f))
+	if (state->timer > real_to_long(g_game_time_globals->ticks_per_second * 0.5f))
 	{
 		s_actor_view *actor = actor_get(actor_index);
 
-		if (actor->unknown018 != NONE)
+		if (actor->unit_index != NONE)
 		{
-			long child_index = handler_object_get(actor->unknown018)->first_child_index;
+			long child_index = handler_object_get(actor->unit_index)->first_child_index;
 
 			while (child_index != NONE)
 			{
@@ -179,7 +179,7 @@ short __stdcall actor_behavior_flee_projectile_evaluate(long actor_index, s_slot
 				child_index = child->next_object_index;
 			}
 
-			state->timer = (short)real_to_long(g_game_time_globals->field_2_3 * 0.5f);
+			state->timer = (short)real_to_long(g_game_time_globals->ticks_per_second * 0.5f);
 		}
 	}
 
@@ -193,9 +193,9 @@ void __stdcall actor_behavior_flee_projectile_update_movement(long actor_index, 
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_0c_state *state = (s_slot_0c_state *)slot;
 
-	actor->unknown458 = *(vector3f *)&state->point;
-	actor->unknown450 = 0x4000089;
-	actor->unknown456 = true;
+	actor->direct_movement_vector = *(vector3f *)&state->point;
+	actor->requested_animation_mode = 0x4000089;
+	actor->has_direct_movement = true;
 }
 
 struct s_2556c0
@@ -215,7 +215,7 @@ bool actor_obstacle_side_is_clear(point3f const *arg_0, vector3f const *arg_1, l
 	if (local_2.blocked)
 	{
 		long local_5 = local_2.edge_index;
-		if (local_5 >= 0 && local_5 < *(long *)local_0->unknown08)
+		if (local_5 >= 0 && local_5 < *(long *)local_0->edge_count)
 		{
 			s_pathfinding_edge const *local_6 = local_0->edges + local_5;
 			byte const *local_7 = (byte const *)local_6;
@@ -236,11 +236,11 @@ bool actor_obstacle_side_is_clear(point3f const *arg_0, vector3f const *arg_1, l
 struct s_clump_member_view
 {
 	byte field_0[4];
-	point3f field_4;
+	point3f center;
 	short field_10;
-	short field_12;
+	short team;
 	long field_14;
-	long field_18;
+	long first_actor_index;
 };
 
 point3f *object_get_world_position(long object_index, point3f *result);
@@ -313,22 +313,22 @@ bool actor_has_friend_near_point(long arg_0, point3f const *arg_1, real arg_2, r
 		{
 			break;
 		}
-		bool local_8 = game_is_team_hostile(local_0->unknown024, local_6->field_12);
+		bool local_8 = game_is_team_hostile(local_0->team, local_6->team);
 		vector3f local_9;
-		vector3d_from_points3d(&local_6->field_4, arg_1, &local_9);
+		vector3d_from_points3d(&local_6->center, arg_1, &local_9);
 		if (sqrt(length_sq3f(&local_9)) < local_20 + 6.0)
 		{
 			s_clump_member_iterator local_10;
 			s_actor_view *local_11;
-			local_10.next_index = local_6->field_18;
+			local_10.next_index = local_6->first_actor_index;
 			local_10.index = NONE;
 			while ((local_11 = element_502420_member_next(&local_10)) != NULL)
 			{
-				if (local_11->unknown018 != NONE)
+				if (local_11->unit_index != NONE)
 				{
 					point3f local_12;
 					vector3f local_13;
-					object_get_world_position(local_11->unknown018, &local_12);
+					object_get_world_position(local_11->unit_index, &local_12);
 					vector3d_from_points3d(arg_1, &local_12, &local_13);
 					real local_14 = length_sq3f(&local_13);
 					if (local_8)
@@ -347,7 +347,7 @@ bool actor_has_friend_near_point(long arg_0, point3f const *arg_1, real arg_2, r
 			}
 		}
 	}
-	if (!local_3 && !team_is_enemy(local_0->unknown024, 1))
+	if (!local_3 && !team_is_enemy(local_0->team, 1))
 	{
 		s_record_pool_iterator local_15;
 		local_15.data = g_player_records;
@@ -363,7 +363,7 @@ bool actor_has_friend_near_point(long arg_0, point3f const *arg_1, real arg_2, r
 			if (local_18 != NONE)
 			{
 				vector3f local_19;
-				vector3d_from_points3d(arg_1, &object_get(local_18)->unknown030, &local_19);
+				vector3d_from_points3d(arg_1, &object_get(local_18)->bounds_center, &local_19);
 				if (local_1 > length_sq3f(&local_19))
 				{
 					local_3 = true;
@@ -382,20 +382,20 @@ bool actor_has_friend_near_point(long arg_0, point3f const *arg_1, real arg_2, r
 struct s_unit_animation_names_view
 {
 	byte field_0[0x68];
-	long field_68;
+	long graph_tag_index;
 	byte field_6c[4];
-	long field_70;
-	long field_74;
-	long field_78;
+	long mode;
+	long weapon_class;
+	long weapon_type;
 };
 
 struct s_actor_grenade_plan_view
 {
 	byte field_0[0x7cc];
-	bool field_7cc;
+	bool tracks_target;
 	byte field_7cd[3];
-	s_path_node_position field_7d0;
-	long field_7e0;
+	s_path_node_position planned_destination;
+	long prop_index;
 };
 
 real normalize2d(point2f *v);
@@ -416,23 +416,23 @@ bool actor_plan_grenade_throw(long arg_0, s_path_node_position const *arg_1, lon
 	{
 		local_3 = arg_1->point;
 	}
-	long local_4 = local_0->unknown018;
+	long local_4 = local_0->unit_index;
 	byte *local_5 = (byte *)object_get(local_4);
 	s_unit_animation_names_view *local_6 = (s_unit_animation_names_view *)(local_5 + *(short *)(local_5 + 0x12a));
-	long local_7 = local_6->field_70;
+	long local_7 = local_6->mode;
 	if (local_7 == NONE)
 	{
 		local_7 = 0x6000086;
 	}
-	c_animation_in_graph local_8 = ((s_graph_tag *)g_tag_instances[local_6->field_68 & 0xffff].bytes)->overlay_get(
-		local_7, local_6->field_74, local_6->field_78, 0xd000021, NULL, NULL, NULL);
-	if ((local_8.index != NONE || unit_animation_has_action(local_4, 0x7000101, 0xd000021)) && local_0->unknown07c != NONE)
+	c_animation_in_graph local_8 = ((s_graph_tag *)g_tag_instances[local_6->graph_tag_index & 0xffff].bytes)->overlay_get(
+		local_7, local_6->weapon_class, local_6->weapon_type, 0xd000021, NULL, NULL, NULL);
+	if ((local_8.index != NONE || unit_animation_has_action(local_4, 0x7000101, 0xd000021)) && local_0->clump_object_index != NONE)
 	{
 		point2f local_9;
 		local_9.x = local_3.x - local_0->position.x;
 		local_9.y = local_3.y - local_0->position.y;
 		if (normalize2d(&local_9) > 0.f &&
-			local_0->unknown290.i * local_9.x + local_0->unknown290.j * local_9.y >= 0.f)
+			local_0->forward.i * local_9.x + local_0->forward.j * local_9.y >= 0.f)
 		{
 			byte *local_10 = (byte *)actor_get_current_grenade_settings(arg_0);
 			if (local_10 && actor_is_grenade_target_valid(arg_0, arg_2, &local_3, &local_2))
@@ -455,11 +455,11 @@ bool actor_refresh_grenade_throw(long arg_0)
 {
 	bool local_2 = false;
 	s_actor_view *local_0 = actor_get(arg_0);
-	byte *local_1 = (byte *)object_get(local_0->unknown018);
-	if (!unit_animation_blocks_new_action(local_0->unknown018) && *(real *)(local_1 + 0xf8) == 0.f)
+	byte *local_1 = (byte *)object_get(local_0->unit_index);
+	if (!unit_animation_blocks_new_action(local_0->unit_index) && *(real *)(local_1 + 0xf8) == 0.f)
 	{
 		s_actor_grenade_plan_view *local_3 = (s_actor_grenade_plan_view *)local_0;
-		local_2 = actor_plan_grenade_throw(arg_0, &local_3->field_7d0, local_3->field_7e0, local_3->field_7cc);
+		local_2 = actor_plan_grenade_throw(arg_0, &local_3->planned_destination, local_3->prop_index, local_3->tracks_target);
 	}
 	return local_2;
 }
@@ -476,16 +476,16 @@ s_slot_handler_0 g_actor_behavior_smash_obstacle = {8, 0, 0, -2, 0, actor_behavi
 short __stdcall actor_behavior_smash_obstacle_trigger(long arg_0, s_slot *arg_1)
 {
 	s_actor_view *local_0 = actor_get(arg_0);
-	if (local_0->unknown5ac != NONE && local_0->unknown5b0 == 2)
+	if (local_0->blocking_object_index != NONE && local_0->obstacle_action == 2)
 	{
-		long unit_index = local_0->unknown018;
-		if (!unit_animation_blocks_new_action(unit_index) && local_0->unknown5d0)
+		long unit_index = local_0->unit_index;
+		if (!unit_animation_blocks_new_action(unit_index) && local_0->is_moving)
 		{
-			long local_1 = local_0->unknown5ac;
+			long local_1 = local_0->blocking_object_index;
 			s_slot_object_view *local_2 = object_get(local_1);
-			vector3f local_3 = local_0->unknown5ec;
+			vector3f local_3 = local_0->path_direction;
 			local_3.k = 0.f;
-			vector3f local_4 = local_0->unknown290;
+			vector3f local_4 = local_0->forward;
 			local_4.k = 0.f;
 			real local_5 = vector3f_normalize_get_length(&local_3);
 			real heading_length = 0.f;
@@ -493,13 +493,13 @@ short __stdcall actor_behavior_smash_obstacle_trigger(long arg_0, s_slot *arg_1)
 				heading_length = vector3f_normalize_get_length(&local_4);
 			if (heading_length > 0.f)
 			{
-				real local_6 = *(real *)((byte *)character_movement_settings_get(local_0->unknown054) + 4);
+				real local_6 = *(real *)((byte *)character_movement_settings_get(local_0->character_index) + 4);
 				vector3f local_7;
-				vector3d_from_points3d(&local_0->position, &local_2->unknown030, &local_7);
+				vector3d_from_points3d(&local_0->position, &local_2->bounds_center, &local_7);
 				real local_8 = dot3f(&local_7, &local_3);
 				if (local_8 > 0.f)
 				{
-					real size = local_2->unknown03c;
+					real size = local_2->bounds_radius;
 					if (size + local_6 + local_5 > local_8)
 					{
 						vector3f local_10;
@@ -509,10 +509,10 @@ short __stdcall actor_behavior_smash_obstacle_trigger(long arg_0, s_slot *arg_1)
 						real local_11 = dot3f(&local_7, &local_10);
 						if (fabs(local_11) < (size + local_6) * 0.6f)
 						{
-							s_slot_object_view *local_12 = object_get(local_0->unknown018);
+							s_slot_object_view *local_12 = object_get(local_0->unit_index);
 							if (local_12->type == 0)
 								local_8 -= ((s_biped_definition *)g_tag_instances[local_12->tag_index & 0xffff].bytes)->biped.physics.radius;
-							local_8 -= local_2->unknown03c;
+							local_8 -= local_2->bounds_radius;
 							if (dot3f(&local_4, &local_3) > 0.95f)
 							{
 								short local_17;
@@ -555,14 +555,14 @@ short __stdcall actor_behavior_smash_obstacle_trigger(long arg_0, s_slot *arg_1)
 								}
 								short local_19, local_21;
 								real local_20, local_22;
-								if (unit_animation_get_timing(local_0->unknown018, 0x7000101, local_18, &local_19, &local_20, &local_21, &local_22)
+								if (unit_animation_get_timing(local_0->unit_index, 0x7000101, local_18, &local_19, &local_20, &local_21, &local_22)
 									? local_20 * 1.33f > local_8 : 0.4f > local_8)
 								{
 									s_unit_request local_24;
 									*(short *)local_24.arguments = local_17;
-									*(long *)(local_24.arguments + 4) = local_0->unknown5ac;
+									*(long *)(local_24.arguments + 4) = local_0->blocking_object_index;
 									local_24.type = 0x29;
-									unit_request_dispatch(local_0->unknown018, &local_24);
+									unit_request_dispatch(local_0->unit_index, &local_24);
 								}
 							}
 						}

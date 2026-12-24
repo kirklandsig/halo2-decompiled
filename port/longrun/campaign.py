@@ -100,7 +100,7 @@ class Progress:
             return
         if tick < was[3]:
             wrong = None
-            if not saved:                           # (a level read anew has no save: g_allocator_storage's flag2)
+            if not saved:                           # (a level read anew has no save: g_allocator_storage's has_valid_save)
                 self.tell("BEGUN AGAIN", "map %s from tick %s to %s, with no save" % (where, was[3], tick))
                 return
             if tick < was[5] or tick > was[5] + room:

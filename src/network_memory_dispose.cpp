@@ -12,15 +12,15 @@
 struct s_simulation_distribution_dispatchers
 {
 	byte unknown00[0x2098];
-	void *vtable2098;
+	void *entity_table_vtable;
 	byte unknown209c[0xa0ac - 0x209c];
-	void *vtable_a0ac;
+	void *event_dispatcher_vtable;
 };
 
 struct s_flagged
 {
 	byte unknown00[0x29];
-	bool field29;
+	bool is_valid;
 };
 
 #if !GAME_BUILD // stand-ins for two tables, which the whole game has from their classes
@@ -52,22 +52,22 @@ void network_memory_dispose(void)
 	if (g_simulation_distribution)
 	{
 #if GAME_BUILD // the real tables: a call through the checker's empty stand-ins would jump nowhere
-		new (&g_simulation_distribution->vtable_a0ac) c_simulation_event_dispatcher();
-		new (&g_simulation_distribution->vtable2098) c_entry_table();
+		new (&g_simulation_distribution->event_dispatcher_vtable) c_simulation_event_dispatcher();
+		new (&g_simulation_distribution->entity_table_vtable) c_entry_table();
 #else
-		g_simulation_distribution->vtable_a0ac = g_simulation_event_dispatcher_stub_table;
-		g_simulation_distribution->vtable2098 = g_simulation_entity_stub_table;
+		g_simulation_distribution->event_dispatcher_vtable = g_simulation_event_dispatcher_stub_table;
+		g_simulation_distribution->entity_table_vtable = g_simulation_entity_stub_table;
 #endif
 		g_simulation_distribution = 0;
 	}
 	if (g_simulation_distributed_views)
 	{
-		g_simulation_distributed_views->field29 = false;
+		g_simulation_distributed_views->is_valid = false;
 		g_simulation_distributed_views = 0;
 	}
 	if (g_simulation_views)
 	{
-		g_simulation_views->field29 = false;
+		g_simulation_views->is_valid = false;
 		g_simulation_views = 0;
 	}
 	if (g_link_connections)

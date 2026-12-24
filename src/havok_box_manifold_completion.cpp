@@ -24,7 +24,7 @@ class c_havok_box_coverage_manifold
 public:
 	char unknown0[0x20];
 	s_havok_box_feature_contact entries[8];
-	long field_50;
+	long face_contact_count;
 	int count;
 	c_havok_box_completion_flag done;
 	void set_done(c_havok_box_completion_flag state) { done = state; }
@@ -113,7 +113,7 @@ void c_havok_box_manifold_completion::havok_box_check_manifold_completion(c_havo
 	{
 		return;
 	}
-	if (manifold->field_50 >= 4)
+	if (manifold->face_contact_count >= 4)
 	{
 		manifold->set_done(true);
 		return;

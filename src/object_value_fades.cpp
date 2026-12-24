@@ -72,7 +72,7 @@ void object_fade_start(long object_index, real target, real seconds)
 		}
 		else
 		{
-			long ticks = real_to_long((real)g_game_time_globals->field_2_3 * seconds);
+			long ticks = real_to_long((real)g_game_time_globals->ticks_per_second * seconds);
 			if (ticks > 0x7f)
 				ticks = 0x7f;
 			object->fade_ticks = (char)ticks;

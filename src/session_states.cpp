@@ -165,7 +165,7 @@ bool c_session_state_pre_game::update()
 			if (network_session_is_established(a))
 			{
 				long member_index = a->current_member;
-				if (a->members[member_index].unknown88 == 3 || a->members[member_index].unknown88 == 4)
+				if (a->members[member_index].map_status == 3 || a->members[member_index].map_status == 4)
 				{
 					session_owner_request_state(o, 2, 0, 0);
 				}
@@ -215,8 +215,8 @@ void c_session_state_pre_game::enter(long a, long b, long c)
 			network_session_leave(s, false);
 		}
 	}
-	unknown18 = NONE;
-	unknown14 = 0;
+	last_countdown_seconds = NONE;
+	countdown_tick_time = 0;
 	unknown1c = 0;
 }
 
@@ -236,7 +236,7 @@ bool c_session_state_start_game::update()
 		}
 		else if (a->type == 2)
 		{
-			if (a->is_session_host() && network_session_build_game_roster(a) && network_session_host_settle_hosting(a, &flag10))
+			if (a->is_session_host() && network_session_build_game_roster(a) && network_session_host_settle_hosting(a, &has_settled_host))
 			{
 				network_session_stop_countdown(a);
 				network_session_set_mode(a, 4);
@@ -264,7 +264,7 @@ void c_session_state_start_game::enter(long a, long b, long c)
 		}
 	}
 	network_session_host_prepare_game(s);
-	flag10 = 0;
+	has_settled_host = 0;
 }
 
 /* ---- in-game ---- */
@@ -354,7 +354,7 @@ void c_session_state_in_game::enter(long a, long b, long c)
 void c_session_state_in_game::leave(long a)
 {
 	s_game_options_view *options = g_current_game_options;
-	if (options && options->flag1120 && options->id_a == id_a && options->id_b == id_b)
+	if (options && options->is_running && options->id_a == id_a && options->id_b == id_b)
 	{
 		simulation_halt();
 	}
@@ -436,7 +436,7 @@ void c_session_state_in_match::enter(long a, long b, long c)
 void c_session_state_in_match::leave(long a)
 {
 	s_game_options_view *options = g_current_game_options;
-	if (options && options->flag1120 && options->id_a == id_a && options->id_b == id_b)
+	if (options && options->is_running && options->id_a == id_a && options->id_b == id_b)
 	{
 		simulation_halt();
 	}
@@ -464,8 +464,8 @@ void c_session_state_start_match::enter(long a, long b, long c)
 	}
 	network_session_host_renew_seed(s);
 	mode = 3;
-	unknown14 = 0;
-	unknown18 = 0;
+	has_settled_host = 0;
+	countdown_start_time = 0;
 }
 
 #pragma inline_depth(0)
@@ -506,10 +506,10 @@ void c_session_state_matchmaking::enter(long a, long b, long c)
 			network_session_leave(t, false);
 		}
 	}
-	unknown968 = 0;
-	unknowna7c = 0;
-	unknown970 = 0;
-	unknowna68 = 0;
+	search_epoch_time = 0;
+	search_start_time = 0;
+	transfer_start_time = 0;
+	hosting_start_time = 0;
 	if (g_network_time_is_fixed)
 	{
 		time = g_network_time_fixed_value;
@@ -529,8 +529,8 @@ void c_session_state_matchmaking::enter(long a, long b, long c)
 	{
 		volatile long local_0 = state;
 	}
-	flag10 = live;
-	memset(unknown14, 0, sizeof(unknown14));
+	was_host_on_enter = live;
+	memset(search_parameters, 0, sizeof(search_parameters));
 }
 
 #pragma inline_depth(0)
@@ -542,15 +542,15 @@ void c_session_state_matchmaking::leave(long a)
 	{
 		mode = 1;
 	}
-	if (flag97c)
+	if (is_search_active)
 	{
-		session_search_stop(&flag97c);
+		session_search_stop(&is_search_active);
 	}
-	if (flaga78)
+	if (is_timing_search)
 	{
 		finish_search_timing(mode == 2);
 	}
-	if (flaga64)
+	if (is_timing_hosting)
 	{
 		finish_hosting_timing(mode == 2);
 	}
@@ -587,8 +587,8 @@ bool c_session_state_post_match::update()
 			s_session_snapshot snapshot;
 			s_session_snapshot compare;
 			memset(&snapshot, 0, sizeof(snapshot));
-			snapshot.unknown40 = 2;
-			network_session_get_key(b, (s_session_id *)snapshot.unknown04, snapshot.unknown0c, NULL, &snapshot.unknown00);
+			snapshot.network_mode = 2;
+			network_session_get_key(b, (s_session_id *)snapshot.session_id, snapshot.session_key, NULL, &snapshot.uses_lan_transport);
 			memcpy(snapshot.words, b->members[index].words, sizeof(snapshot.words));
 			if (!network_session_get_data5ddc(a, (s_parameters_part *)&compare) || memcmp(&compare, &snapshot, sizeof(snapshot)) != 0)
 				network_session_host_set_data5ddc(a, (const s_parameters_part *)&snapshot);
@@ -612,11 +612,11 @@ bool c_session_state_joining::update()
 	s_session_owner *o = owner;
 	c_network_game_session *c = o->session_c;
 	c_network_game_session *a = o->session_a;
-	if (unknown104 == 0 && flag10)
+	if (join_result == 0 && needs_target_lookup)
 	{
 		session_state_joining_update_lookup(this);
 	}
-	if (unknown104 == 0 && !flag10)
+	if (join_result == 0 && !needs_target_lookup)
 	{
 		if (a->state != 0)
 		{
@@ -627,20 +627,20 @@ bool c_session_state_joining::update()
 			session_state_joining_update_alone(this);
 		}
 	}
-	if (unknown104 != 0)
+	if (join_result != 0)
 	{
 		if (a->is_session_host())
 			network_session_set_mode(a, 1);
 	}
-	if (flagf8)
+	if (is_target_ready)
 	{
 		c_network_game_session *swap = o->session_a;
 		o->session_a = o->session_c;
 		o->session_c = swap;
 		c = swap;
-		unknown104 = 2;
+		join_result = 2;
 	}
-	if (unknown104 != 0)
+	if (join_result != 0)
 	{
 		network_session_leave(c, false);
 		o->failed = true;
@@ -668,8 +668,8 @@ void c_session_state_joining::enter(long a, long b, long c)
 		}
 	}
 	unknownfc = 0;
-	unknown100 = 0;
-	unknown104 = 0;
+	party_ready_time = 0;
+	join_result = 0;
 }
 
 // @retail 0x6fe80
@@ -705,9 +705,9 @@ bool c_session_client::session_client_player_may_join(long a)
 {
 	c_network_game_session *s = session;
 	bool result = false;
-	if (SESSION_STATE_IS_LIVE(s->state) && s->flag49fd)
+	if (SESSION_STATE_IS_LIVE(s->state) && s->has_roster_summary)
 	{
-		void *address = s->data4a00;
+		void *address = s->roster_summary;
 		if (address)
 		{
 			result = session_summary_find_player(address, a) != NONE;
@@ -724,20 +724,20 @@ bool network_session_reply_join_request(c_network_game_session *session, long ad
 void c_session_client::session_client_receive_join_request(long a, s_session_remote *remote)
 {
 	c_network_game_session *s = session;
-	if (SESSION_STATE_IS_LIVE(s->state) && s->flag49fd)
+	if (SESSION_STATE_IS_LIVE(s->state) && s->has_roster_summary)
 	{
-		void *address = s->data4a00;
+		void *address = s->roster_summary;
 		if (address && session_client_request_is_valid(remote))
 		{
 			if (session_client_has_request_from(remote))
 			{
 				return;
 			}
-			if (remote->has_address && session_summary_find_machine(address, remote->address144) != NONE)
+			if (remote->has_address && session_summary_find_machine(address, remote->party_session_id) != NONE)
 			{
 				return;
 			}
-			if (remote->has_address && session_summary_has_any_player(address, remote->address04, remote->id))
+			if (remote->has_address && session_summary_has_any_player(address, remote->player_identities, remote->id))
 			{
 				goto fallback;
 			}
@@ -778,13 +778,13 @@ void c_session_client::session_client_member_left(const s_session_id *id)
 	case 6:
 		return;
 	case 7:
-		if (s->flag7420)
+		if (s->is_leaving_after_handoff)
 		{
 			return;
 		}
 		break;
 	case 8:
-		if (s->flag7420)
+		if (s->is_leaving_after_handoff)
 		{
 			return;
 		}
@@ -837,7 +837,7 @@ bool c_session_state::leave_ended_sessions()
 	bool result = false;
 	if (b->state == 10)
 	{
-		if (b->value7420 == 1)
+		if (b->state_payload == 1)
 		{
 			g_session_lobby_state.session_booted = true;
 		}
@@ -846,7 +846,7 @@ bool c_session_state::leave_ended_sessions()
 	}
 	if (a->state == 10)
 	{
-		if (a->value7420 == 1)
+		if (a->state_payload == 1)
 		{
 			g_session_lobby_state.session_booted = true;
 		}
@@ -872,7 +872,7 @@ bool c_session_state::leave_ended_sessions()
 			result = true;
 		}
 	}
-	if (unknown0d)
+	if (exits_on_party_loss)
 	{
 		if (a->state == 0 || network_session_has_begun_leaving(a))
 		{
@@ -885,9 +885,9 @@ bool c_session_state::leave_ended_sessions()
 static inline long session_get_countdown(c_network_game_session *session)
 {
 	long result = NONE;
-	if (session_state_is_live(session) && session->flag49a8)
+	if (session_state_is_live(session) && session->is_countdown_active)
 	{
-		result = session->value49ac;
+		result = session->countdown_time;
 	}
 	return result;
 }
@@ -898,18 +898,18 @@ bool c_session_state_pre_game::tick_start_countdown()
 {
 	c_network_game_session *session = owner->session_a;
 	long countdown = session_get_countdown(session);
-	if (countdown != unknown18)
+	if (countdown != last_countdown_seconds)
 	{
-		unknown14 = session_time_get();
-		unknown18 = countdown;
+		countdown_tick_time = session_time_get();
+		last_countdown_seconds = countdown;
 	}
 	if (countdown >= 0)
 	{
-		long local_0 = unknown14;
+		long local_0 = countdown_tick_time;
 		if (session_time_get() - local_0 >= 1000 && countdown > 0)
 		{
-			unknown14 = session_time_get();
-			unknown18 = --countdown;
+			countdown_tick_time = session_time_get();
+			last_countdown_seconds = --countdown;
 			network_session_start_countdown(session, true, countdown, 0, NULL);
 		}
 	}
@@ -945,7 +945,7 @@ bool network_session_host_settle_hosting(c_network_game_session *s, byte *p)
 	if (!g_bandwidth_estimate_enabled)
 		goto local_0;
 	{
-		if (s->state == 7 && !s->flag7420)
+		if (s->state == 7 && !s->is_leaving_after_handoff)
 		{
 			return false;
 		}
@@ -972,8 +972,8 @@ bool c_session_client::session_client_request_is_valid(s_session_remote *remote)
 	c_network_game_session *current = session;
 	long index = NONE;
 	if (current->state > 2 && current->state <= 8)
-		index = current->value49c8;
-	if (!matchmaking_hopper_get(index) || remote->unknown170 > remote->unknown16c)
+		index = current->matchmaking_list_index;
+	if (!matchmaking_hopper_get(index) || remote->minimum_level > remote->maximum_level)
 	{
 		result = false;
 	}
@@ -984,7 +984,7 @@ bool c_session_client::session_client_request_is_valid(s_session_remote *remote)
 // @retail 0x70160
 long network_session_get_mode_time(c_network_game_session *session)
 {
-	long started = session->time4984;
+	long started = session->mode_start_time;
 	return session_time_get() - started;
 }
 
@@ -994,13 +994,13 @@ void c_session_state_matchmaking::finish_search_timing(bool flag)
 {
 	if (flag)
 	{
-		long started = unknowna7c;
+		long started = search_start_time;
 		long elapsed = session_time_get() - started;
 		s_session_state_matchmaking_view *state = (s_session_state_matchmaking_view *)this;
-		state->unknowna90++;
-		state->unknowna94 += elapsed;
+		state->search_success_count++;
+		state->successful_search_time += elapsed;
 	}
-	flaga78 = false;
+	is_timing_search = false;
 }
 
 // Ends the timing of a match hosted here and, if it succeeded, adds it to the totals.
@@ -1009,13 +1009,13 @@ void c_session_state_matchmaking::finish_hosting_timing(bool flag)
 {
 	if (flag)
 	{
-		long started = unknowna68;
+		long started = hosting_start_time;
 		long elapsed = session_time_get() - started;
 		s_session_state_matchmaking_view *state = (s_session_state_matchmaking_view *)this;
-		state->unknowna84++;
-		state->unknowna88 += elapsed;
+		state->hosting_success_count++;
+		state->successful_hosting_time += elapsed;
 	}
-	flaga64 = false;
+	is_timing_hosting = false;
 }
 
 // Puts the party's session into searching for a match to join, and starts timing it.
@@ -1023,10 +1023,10 @@ void c_session_state_matchmaking::finish_hosting_timing(bool flag)
 void matchmaking_begin_search(c_session_state_matchmaking *state)
 {
 	network_session_set_mode(state->owner->session_a, 7);
-	state->unknown968 = time(NULL);
-	state->unknowna7c = session_time_get();
-	((s_session_state_matchmaking_view *)state)->unknowna8c++;
-	state->flaga78 = true;
+	state->search_epoch_time = time(NULL);
+	state->search_start_time = session_time_get();
+	((s_session_state_matchmaking_view *)state)->search_attempt_count++;
+	state->is_timing_search = true;
 }
 
 PRIVATE __forceinline void matchmaking_begin_hosting(c_session_state_matchmaking *arg_0, long arg_1)
@@ -1042,10 +1042,10 @@ void matchmaking_begin_hosting(c_session_state_matchmaking *state)
 	c_session_state_matchmaking *const *state_reference = &state;
 	network_session_set_mode((*state_reference)->owner->session_a, 10);
 	long now = session_time_get();
-	long attempts = ((s_session_state_matchmaking_view *)state)->unknowna80;
-	state->unknowna68 = now;
-	((s_session_state_matchmaking_view *)state)->unknowna80 = attempts + 1;
-	state->flaga64 = true;
+	long attempts = ((s_session_state_matchmaking_view *)state)->hosting_attempt_count;
+	state->hosting_start_time = now;
+	((s_session_state_matchmaking_view *)state)->hosting_attempt_count = attempts + 1;
+	state->is_timing_hosting = true;
 	*(long *)((byte *)state + 0xa6c) = 0;
 	matchmaking_begin_hosting(state, session_time_get());
 }
@@ -1058,7 +1058,7 @@ bool matchmaking_is_round_registered(c_session_state_matchmaking *state)
 	bool result = true;
 	for (long index = 0; index < session->member_count && result; index++)
 	{
-		if (session->members[index].properties.unknownc4 != 2)
+		if (session->members[index].properties.online_round_status != 2)
 			result = false;
 	}
 	return result;
@@ -1081,28 +1081,28 @@ void matchmaking_update_round_registration(c_session_state_matchmaking *state)
 	c_network_game_session *session = state->owner->session_b;
 	if (session_state_is_live(session))
 	{
-		if (session_state_is_live(session) && session->flag49e8)
+		if (session_state_is_live(session) && session->has_round_id)
 		{
 			s_session_id key;
-			key.a = session->value49f0;
-			key.b = session->value49f4;
+			key.a = session->round_id_low;
+			key.b = session->round_id_high;
 			if (matchmaking_update_round_registration(g_online_round_state.round_key, key) ||
-				!online_round_get_status(g_online_round_state.unknown_510540.a, g_online_round_state.unknown_510540.b))
+				!online_round_get_status(g_online_round_state.results_round_id.a, g_online_round_state.results_round_id.b))
 			{
 				byte *variant = NULL;
 				if (session_state_is_live(session))
-					variant = session->data4db0;
+					variant = session->multiplayer_rules;
 				bool free_for_all = (variant[0x48] & 1) != 0;
 				const s_session_id *id = NULL;
-				if (session->state && session->flag24)
-					id = (const s_session_id *)&session->unknown1c;
+				if (session->state && session->has_session_key)
+					id = (const s_session_id *)&session->session_id_low;
 				online_round_begin(id, &key, session->get_values_4da0(), free_for_all);
 			}
 		}
 		else if (g_online_round_state.state)
 		{
-			g_online_round_state.unknown_51051c = true;
-			g_online_round_state.unknown_51051d = true;
+			g_online_round_state.should_end_early = true;
+			g_online_round_state.should_skip_statistics = true;
 		}
 	}
 }
@@ -1140,12 +1140,12 @@ void matchmaking_setup_search(c_session_state_matchmaking *state)
 	s_session_owner *owner = state->owner;
 	c_network_game_session *session = owner->session_a;
 	long member = session->member_index;
-	s_member_quality_collection *members = (s_member_quality_collection *)&session->value4c;
+	s_member_quality_collection *members = (s_member_quality_collection *)&session->membership_version;
 	s_matchmaking_player_values *values = (s_matchmaking_player_values *)state;
 	matchmaking_clear_stop_request(session);
 	if (state->mode == 3)
 	{
-		const byte *summary = session_state_is_live(session) && session->flag49fd ? session->data4a00 : NULL;
+		const byte *summary = session_state_is_live(session) && session->has_roster_summary ? session->roster_summary : NULL;
 		if (summary)
 		{
 			memcpy(values->summary, summary, 0x308);
@@ -1155,13 +1155,13 @@ void matchmaking_setup_search(c_session_state_matchmaking *state)
 	}
 	if (state->mode == 3)
 	{
-		long selected = session_state_is_live(session) ? session->value49c8 : NONE;
+		long selected = session_state_is_live(session) ? session->matchmaking_list_index : NONE;
 		if (selected != NONE) values->selected = selected;
 		else state->mode = 1;
 		if (state->mode == 3)
 		{
 			s_surface_description *variant = matchmaking_hopper_get(values->selected);
-			if (variant) memcpy(values->unknown1c, variant, 0x614);
+			if (variant) memcpy(values->hopper_definition, variant, 0x614);
 			else state->mode = 1;
 		}
 	}
@@ -1170,7 +1170,7 @@ void matchmaking_setup_search(c_session_state_matchmaking *state)
 		long level;
 		network_session_choose_best_host(member, members, NULL, NULL, NULL, &level);
 		values->limit = NONE;
-		s_surface_description *variant = (s_surface_description *)values->unknown1c;
+		s_surface_description *variant = (s_surface_description *)values->hopper_definition;
 		long type = *(long *)variant;
 		bool depth_type = type == 5 || type == 3 || type == 4;
 		if (depth_type)
@@ -1200,7 +1200,7 @@ void matchmaking_setup_search(c_session_state_matchmaking *state)
 		values->common_found = session_players_share_group((const s_message_identities *)members,
 			(s_message_identity *)values->common, NULL, NULL);
 		network_session_choose_best_host(member, members, NULL, &values->first, &values->second, NULL);
-		if (state->mode == 3) *(bool *)state->unknown14 = true;
+		if (state->mode == 3) *(bool *)state->search_parameters = true;
 	}
 }
 #pragma function(_ReadWriteBarrier)
@@ -1231,7 +1231,7 @@ long matchmaking_get_stage(c_session_state_matchmaking *state)
 	case 11:
 	case 12:
 	case 13:
-		result = session_state_is_live(session) && session->flag49e8 ? 4 : 2;
+		result = session_state_is_live(session) && session->has_round_id ? 4 : 2;
 		break;
 	}
 	return result;
@@ -1287,7 +1287,7 @@ bool matchmaking_update_joining(c_session_state_matchmaking *state)
 	{
 		if (other->state == 0)
 		{
-			if (state->flag97c)
+			if (state->is_search_active)
 				session_search_mark_session((s_session_search *)((byte *)state + 0x97c), (const s_search_session *)((byte *)state + 0xa20));
 			network_session_set_mode(session, 7);
 			result = true;
@@ -1295,7 +1295,7 @@ bool matchmaking_update_joining(c_session_state_matchmaking *state)
 		else if (session_state_is_live(other))
 		{
 			network_session_set_mode(session, 9);
-			state->unknown970 = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
+			state->transfer_start_time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 			result = true;
 		}
 	}
@@ -1367,7 +1367,7 @@ void matchmaking_check_stop_request(c_session_state_matchmaking *state)
 		{
 			if (network_session_find_member(session, (const s_session_member_identity *)other->members[i].words) != NONE)
 			{
-				long status = other->members[i].properties.unknownc4;
+				long status = other->members[i].properties.online_round_status;
 				if (status != 0)
 				{
 					if (status > 0 && status <= 2)
@@ -1380,7 +1380,7 @@ void matchmaking_check_stop_request(c_session_state_matchmaking *state)
 	}
 	if (failed)
 		state->mode = 17;
-	else if (!waiting && session_state_is_live(session) && session->flag49fc)
+	else if (!waiting && session_state_is_live(session) && session->is_matchmaking_stop_requested)
 		state->mode = 4;
 }
 
@@ -1422,7 +1422,7 @@ void matchmaking_leave_match_session(c_session_state_matchmaking *state)
 			if (session->type != 14 && !network_session_is_leaving(session))
 				network_session_set_mode(session, 14);
 			if (session->member_count <= 1 ||
-				(session->type == 14 && network_session_get_mode_time(session) >= g_network_configuration.value1a8))
+				(session->type == 14 && network_session_get_mode_time(session) >= g_network_configuration.match_departure_time))
 				session->leave(false);
 		}
 		else
@@ -1490,11 +1490,11 @@ bool matchmaking_update_hosting(c_session_state_matchmaking *state)
 					long value = game_variant_get_session_kind((const s_game_variant_type_view *)settings);
 					s_parameters_part part;
 					memset(&part, 0, sizeof(part));
-					part.unknown00 = 0;
-					part.unknown40 = 2;
+					part.uses_local_key = 0;
+					part.network_mode = 2;
 					const s_session_id *id = NULL;
-					if (session->state && session->flag24)
-						id = (const s_session_id *)&session->unknown1c;
+					if (session->state && session->has_session_key)
+						id = (const s_session_id *)&session->session_id_low;
 					s_session_id original = *id;
 					if (network_session_host(other, 2, 0, NULL, NULL,
 						*(long *)((byte *)state + 0x7b4), (const dword *)((byte *)state + 0x7b8),
@@ -1503,12 +1503,12 @@ bool matchmaking_update_hosting(c_session_state_matchmaking *state)
 						byte *manager = *(byte **)((byte *)owner + 0x3c);
 						long current_member, member_index;
 						byte *membership = (byte *)network_session_get_membership_block(other, &current_member, &member_index);
-						if (other->state && other->flag24)
+						if (other->state && other->has_session_key)
 						{
-							*(s_session_id *)part.unknown04 = *(s_session_id *)&other->unknown1c;
-							memcpy(part.unknown0c, other->data25, 16);
+							*(s_session_id *)part.session_id = *(s_session_id *)&other->session_id_low;
+							memcpy(part.session_key, other->session_key, 16);
 						}
-						memcpy(part.unknown1c, membership + 12 + member_index * 0x10c, 36);
+						memcpy(part.host_address, membership + 12 + member_index * 0x10c, 36);
 						network_session_host_set_data5ddc(session, &part);
 						network_session_parameters_set_value49c8(other, *(long *)((byte *)state + 0x18));
 						network_session_parameters_set_language(other, network_session_get_language(session));
@@ -1580,16 +1580,16 @@ static __forceinline void matchmaking_summary_add_players(byte *arg_0, s_matchma
 void matchmaking_start(c_session_state_matchmaking *state)
 {
 	c_network_game_session *session = state->owner->session_a;
-	byte *local_0 = (byte *)&session->value4c;
+	byte *local_0 = (byte *)&session->membership_version;
 	s_matchmaking_summary summary;
 	memset(&summary, 0, sizeof(summary));
 	matchmaking_summary_add_players(local_0, &summary);
 	summary.machine_count = 1;
 	const s_session_id *id = NULL;
-	if (session->state && session->flag24)
-		id = (const s_session_id *)&session->unknown1c;
+	if (session->state && session->has_session_key)
+		id = (const s_session_id *)&session->session_id_low;
 	summary.machine_ids[0] = *id;
-	session_players_share_group((const s_message_identities *)&session->value4c,
+	session_players_share_group((const s_message_identities *)&session->membership_version,
 		(s_message_identity *)&summary.machine_users[0], NULL, NULL);
 	state->mode = 1;
 	if (session->is_session_host())
@@ -1629,25 +1629,25 @@ bool matchmaking_update_role_choice(c_session_state_matchmaking *state)
 		if (state->mode == 3 && *(bool *)((byte *)state + 0x954))
 		{
 			bool host = false;
-			if (!state->unknowna7c || network_clock_elapsed(state->unknowna7c) >= network_clock_elapsed(state->unknowna68))
+			if (!state->search_start_time || network_clock_elapsed(state->search_start_time) >= network_clock_elapsed(state->hosting_start_time))
 				host = true;
 			if (!host)
 			{
-				bool restricted = g_network_configuration.flag1ac;
+				bool restricted = g_network_configuration.is_strict_nat_restricted;
 				if (*(long *)((byte *)state + 0x938) == NONE)
 					host = true;
 				if (!host && restricted && online_get_nat_type() == 3)
 				{
-					if (g_matchmaking_strict_nat_search_count++ < g_network_configuration.value1b0)
+					if (g_matchmaking_strict_nat_search_count++ < g_network_configuration.strict_nat_search_count)
 						host = true;
 					else
 						g_matchmaking_strict_nat_search_count = 0;
 				}
 			}
-			if (state->flaga78)
-				state->flaga78 = false;
-			if (state->flaga64)
-				state->flaga64 = false;
+			if (state->is_timing_search)
+				state->is_timing_search = false;
+			if (state->is_timing_hosting)
+				state->is_timing_hosting = false;
 			if (host)
 				matchmaking_begin_search(state);
 			else
@@ -1664,9 +1664,9 @@ struct s_match_player_list
 	long count;
 	byte unknown10[4];
 	byte identities[16][12];
-	long valuesd4[16];
-	long values114[16];
-	long values154[16];
+	long hopper_levels[16];
+	long hopper_ratings[16];
+	long adjusted_levels[16];
 };
 struct s_match_player_properties
 {
@@ -1676,12 +1676,12 @@ struct s_match_player_properties
 	unsigned __int64 field48;
 	unsigned __int64 field50;
 	byte unknown58[0x7c - 0x58];
-	byte field7c;
+	byte team;
 	byte unknown7d[7];
-	long field84;
-	short field88;
-	short field8a;
-	long field8c;
+	long playlist_slot;
+	short adjusted_level;
+	short hopper_level;
+	long hopper_rating;
 };
 bool network_session_host_set_player_properties(c_network_game_session *session, long player_index, const byte *properties);
 
@@ -1704,18 +1704,18 @@ void matchmaking_assign_teams(c_session_state_matchmaking *state, long value,
 				if (!memcmp(&session->players[player].user_id, list->identities[i], 12))
 				{
 					index = indices[i];
-					first = list->values154[i];
-					second = list->valuesd4[i];
-					third = list->values114[i];
+					first = list->adjusted_levels[i];
+					second = list->hopper_levels[i];
+					third = list->hopper_ratings[i];
 					break;
 				}
 			}
-			s_match_player_properties properties = *(s_match_player_properties *)session->players[player].propertiesa8;
-			properties.field7c = (byte)index;
-			properties.field84 = value;
-			properties.field8c = third;
-			properties.field8a = (short)second;
-			properties.field88 = (short)first;
+			s_match_player_properties properties = *(s_match_player_properties *)session->players[player].assigned_properties;
+			properties.team = (byte)index;
+			properties.playlist_slot = value;
+			properties.hopper_rating = third;
+			properties.hopper_level = (short)second;
+			properties.adjusted_level = (short)first;
 			network_session_host_set_player_properties(session, player, (const byte *)&properties);
 		}
 	}
@@ -1742,19 +1742,19 @@ bool c_session_state_start_match::update()
         }
         else if (b->type == 2 || b->type == 3)
         {
-            bool ready = network_session_build_game_roster(b) && network_session_host_settle_hosting(b, &unknown14);
+            bool ready = network_session_build_game_roster(b) && network_session_host_settle_hosting(b, &has_settled_host);
             if (ready)
             {
-                if (!unknown18)
-                    unknown18 = network_clock_now();
-                long remaining_raw = 10000 - network_clock_elapsed(unknown18);
+                if (!countdown_start_time)
+                    countdown_start_time = network_clock_now();
+                long remaining_raw = 10000 - network_clock_elapsed(countdown_start_time);
                 long remaining = remaining_raw < 0 ? 0 : remaining_raw;
                 network_session_host_become_leader(b);
                 network_session_start_countdown(b, true, (remaining + 999) / 1000, 0, NULL);
                 ready = remaining == 0;
             }
             else
-                unknown18 = 0;
+                countdown_start_time = 0;
             if (mode == 3)
             {
                 if (ready)
@@ -1799,15 +1799,15 @@ bool c_session_state_pre_game::start_when_countdown_ends()
  {
   long remaining = NONE;
   if (SESSION_STATE_IS_LIVE(session->state))
-   remaining = session->value49a4;
+   remaining = session->lobby_mode;
   if (remaining > 1)
   {
    network_session_stop_countdown(session);
-   if (session->value18 == 2)
+   if (session->network_type == 2)
    {
     long variant = NONE;
     if (SESSION_STATE_IS_LIVE(session->state))
-     variant = session->value49c8;
+     variant = session->matchmaking_list_index;
     if (!network_session_check_hopper_eligibility(session, variant))
      matchmaking_start(*(c_session_state_matchmaking **)((byte *)this + 0x10));
    }

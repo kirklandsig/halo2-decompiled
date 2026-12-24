@@ -13,9 +13,9 @@ void c_havok_bounded_pair_agent::havok_tree_agent_cleanup()
 	s_havok_child_agent_entry *end = end_of(elements);
 	while (entry != end)
 	{
-		if (entry->value_8)
+		if (entry->agent)
 		{
-			((s_havok_tree_child_agent *)entry->value_8)->release();
+			((s_havok_tree_child_agent *)entry->agent)->release();
 		}
 		++entry;
 	}

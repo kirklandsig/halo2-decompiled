@@ -39,7 +39,7 @@ struct s_animation_data_sizes
 	char static_node_flags_size;
 	char animated_node_flags_size;
 	short movement_data_size;
-	short unknown04;
+	short position_data_size;
 	short static_data_size;
 	long unknown08;
 	long animated_data_size;
@@ -65,10 +65,10 @@ struct s_animation
 	short frame_count;
 	byte internal_flags;
 	byte unknown17;
-	byte flag0 : 1;
-	byte flag1 : 1;
+	byte disables_blend_in : 1;
+	byte disables_blend_out : 1;
 	byte unknown18_2 : 4;
-	byte flag6 : 1;
+	byte disables_transition_offset : 1;
 	byte unknown18_7 : 1;
 	byte unknown19[3];
 	real weight;
@@ -87,7 +87,7 @@ struct s_animation
 	long sound_event_count;
 	s_animation_sound_event *sound_events;
 	long effect_event_count;
-	s_animation_event *field_60;
+	s_animation_event *visual_triggers;
 	long object_space_parent_node_count;
 	struct s_object_space_parent_node *object_space_parent_nodes;
 };
@@ -168,9 +168,9 @@ struct s_graph_block
 struct s_graph_variant
 {
 	byte unknown00[4];
-	long unknown04;
-	long unknown08;
-	char unknown0c;
+	long destination_mode;
+	long destination_set;
+	char event_kind;
 	byte unknown0d;
 	char unknown0e;
 	char unknown0f;
@@ -193,14 +193,14 @@ struct s_graph_element3c
 {
 	long unknown00;
 	c_animation_in_graph animation_id;
-	long unknown08;
-	real unknown0c;
-	real unknown10;
-	real unknown14;
-	long unknown18;
-	real unknown1c;
-	real unknown20;
-	real unknown24;
+	long marker_name;
+	real ray_offset;
+	real extension_depth;
+	real compression_depth;
+	long damage_region_name;
+	real damaged_ray_offset;
+	real damaged_extension_depth;
+	real damaged_compression_depth;
 };
 
 /* an element of the graph's block at +0x44 (0x14 bytes) */
@@ -208,27 +208,27 @@ struct s_graph_element44
 {
 	long name;
 	c_animation_in_graph animation_id;
-	byte unknown08[0xc];
+	byte function_binding[0xc];
 };
 
 /* the iterator of the graph's block at +0x3c (0x1dceb0) */
 struct s_graph_iterator3c
 {
-	long unknown00;
-	long unknown04;
-	real unknown08;
-	real unknown0c;
-	real unknown10;
-	real unknown14;
-	real unknown18;
-	real unknown1c;
+	long marker_name;
+	long damage_region_name;
+	real ray_offset;
+	real extension_depth;
+	real compression_depth;
+	real damaged_ray_offset;
+	real damaged_extension_depth;
+	real damaged_compression_depth;
 	long index;
 	c_animation_in_graph animation_id;
 	short unknown28;
 	short next_index;
 
 	/* a new iterator, before the block's first element */
-	s_graph_iterator3c() : unknown00(NONE), unknown08(0.0f), unknown0c(0.0f), unknown10(0.0f), index(NONE),
+	s_graph_iterator3c() : marker_name(NONE), ray_offset(0.0f), extension_depth(0.0f), compression_depth(0.0f), index(NONE),
 		unknown28(NONE), next_index(NONE)
 	{
 	}
@@ -297,14 +297,14 @@ struct s_graph_tag
 	long mode_count;
 	void *modes;
 	long unknown3c_count;
-	struct s_graph_element3c *unknown3c;
+	struct s_graph_element3c *suspension_animations;
 	long unknown44_count;
-	struct s_graph_element44 *unknown44;
+	struct s_graph_element44 *function_animations;
 	long inheritance_count;
 	s_graph_inheritance *inheritance;
 	s_graph_block weapons;
-	dword node_mask5c[8];
-	dword node_mask7c[8];
+	dword left_arm_node_mask[8];
+	dword right_arm_node_mask[8];
 	byte unknown9c[0xac - 0x9c];
 	long resource_count;
 	s_cache_resource *resources;

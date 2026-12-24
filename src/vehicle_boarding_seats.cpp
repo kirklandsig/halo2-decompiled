@@ -7,7 +7,7 @@
 struct s_seat_flags
 {
 	dword unknown0 : 11;
-	dword bit11 : 1;
+	dword is_boarding_seat : 1;
 	dword unknown12 : 20;
 };
 
@@ -16,7 +16,7 @@ struct s_vehicle_seat
 {
 	s_seat_flags flags;
 	byte unknown04[0x3e - 0x4];
-	short unknown3e;
+	short boarding_target_seat_index;
 	byte unknown40[0xb0 - 0x40];
 };
 
@@ -54,12 +54,12 @@ short vehicle_choose_boarding_seat(long actor_index, long object_index, short se
 		if (i != seat_index)
 		{
 			s_vehicle_seat *seat = &tag->seats[i];
-			if (TEST_FIELD_BIT(seat->flags.bit11) && (seat->unknown3e == seat_index || seat->unknown3e == NONE))
+			if (TEST_FIELD_BIT(seat->flags.is_boarding_seat) && (seat->boarding_target_seat_index == seat_index || seat->boarding_target_seat_index == NONE))
 			{
 				s_seat_approach_result approach;
 				if (actor_score_seat_approach(actor_index, object_index, i, false, false, vertical, &approach))
 				{
-					if (seat->unknown3e == NONE)
+					if (seat->boarding_target_seat_index == NONE)
 						approach.score *= 0.5f;
 					if (approach.score > best_score)
 					{
@@ -87,7 +87,7 @@ bool vehicle_has_boarding_seat(long actor_index, short seat_index, long object_i
 		{
 			s_vehicle_seat *seat = &tag->seats[i];
 
-			if (TEST_FIELD_BIT(seat->flags.bit11) && (seat->unknown3e == seat_index || seat->unknown3e == NONE) &&
+			if (TEST_FIELD_BIT(seat->flags.is_boarding_seat) && (seat->boarding_target_seat_index == seat_index || seat->boarding_target_seat_index == NONE) &&
 				actor_can_take_seat(actor_index, object_index, i, false))
 			{
 				result = true;

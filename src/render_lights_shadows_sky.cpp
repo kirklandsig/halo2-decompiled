@@ -1162,7 +1162,7 @@ real shader_input_get_scalar(long selector)
         if (g_shader_input_context)
         {
             vector3f summed;
-            vector3f_add(&g_shader_input_context->vector10, &g_shader_input_context->vector30, &summed);
+            vector3f_add(&g_shader_input_context->ambient_color, &g_shader_input_context->primary_color, &summed);
             real value = summed.i * 0.299f + summed.j * 0.587f + summed.k * 0.114f;
             result = 0.0f > value ? 0.0f : value > 1.0f ? 1.0f : value;
         }
@@ -1172,30 +1172,30 @@ real shader_input_get_scalar(long selector)
     case 12: result = 1.0f; break;
     case 22: result = 1.0f; break;
     case 17: result = g_reset_storage.alpha; break;
-    case 10: result = g_frame_storage.field_174; break;
-    case 24: result = g_frame_storage.field_174; break;
-    case 3: result = g_frame_storage.field_1f8; break;
-    case 33: result = g_frame_storage.field_1f8; break;
-    case 4: result = g_frame_storage.field_264; break;
-    case 25: result = g_frame_storage.field_264; break;
-    case 18: result = g_frame_storage.field_264 * g_frame_storage.field_174; break;
-    case 27: result = g_frame_storage.field_264 * g_frame_storage.field_174; break;
-    case 19: result = g_frame_storage.field_258 * g_frame_storage.field_1f8; break;
-    case 36: result = g_frame_storage.field_258 * g_frame_storage.field_1f8; break;
-    case 20: result = (1.0f - g_frame_storage.field_258) * g_frame_storage.field_1f8; break;
-    case 35: result = (1.0f - g_frame_storage.field_258) * g_frame_storage.field_1f8; break;
-    case 21: result = g_reset_storage.unknown_485a6c; break;
-    case 26: result = (1.0f - g_frame_storage.field_264) * g_frame_storage.field_1f8; break;
-    case 28: result = g_frame_storage.field_18c; break;
-    case 29: result = g_frame_storage.field_268; break;
-    case 30: result = (1.0f - g_frame_storage.field_268) * g_frame_storage.field_18c; break;
-    case 31: result = g_frame_storage.field_268 * g_frame_storage.field_174; break;
-    case 32: result = g_frame_storage.field_1a4; break;
-    case 34: result = g_frame_storage.field_258; break;
+    case 10: result = g_frame_storage.first_layer_amount; break;
+    case 24: result = g_frame_storage.first_layer_amount; break;
+    case 3: result = g_frame_storage.plane_amount; break;
+    case 33: result = g_frame_storage.plane_amount; break;
+    case 4: result = g_frame_storage.layers_fraction; break;
+    case 25: result = g_frame_storage.layers_fraction; break;
+    case 18: result = g_frame_storage.layers_fraction * g_frame_storage.first_layer_amount; break;
+    case 27: result = g_frame_storage.layers_fraction * g_frame_storage.first_layer_amount; break;
+    case 19: result = g_frame_storage.plane_viewer_depth * g_frame_storage.plane_amount; break;
+    case 36: result = g_frame_storage.plane_viewer_depth * g_frame_storage.plane_amount; break;
+    case 20: result = (1.0f - g_frame_storage.plane_viewer_depth) * g_frame_storage.plane_amount; break;
+    case 35: result = (1.0f - g_frame_storage.plane_viewer_depth) * g_frame_storage.plane_amount; break;
+    case 21: result = g_reset_storage.primary_light_scale; break;
+    case 26: result = (1.0f - g_frame_storage.layers_fraction) * g_frame_storage.plane_amount; break;
+    case 28: result = g_frame_storage.second_layer_amount; break;
+    case 29: result = g_frame_storage.first_layer_priority; break;
+    case 30: result = (1.0f - g_frame_storage.first_layer_priority) * g_frame_storage.second_layer_amount; break;
+    case 31: result = g_frame_storage.first_layer_priority * g_frame_storage.first_layer_amount; break;
+    case 32: result = g_frame_storage.third_layer_amount; break;
+    case 34: result = g_frame_storage.plane_viewer_depth; break;
     case 37: result = object_get_biped_transparency(*(long *)g_shader_input_context); break;
     case 39:
-        if (g_render_view_storage.view_context.field_88 != NONE && g_render_view_storage.view_context.field_b0 > g_render_view_storage.view_context.field_ac)
-            result = 0.0f - (1.0f / (g_render_view_storage.view_context.field_b0 - g_render_view_storage.view_context.field_ac)) * g_render_view_storage.view_context.field_ac;
+        if (g_render_view_storage.view_context.fog_sheet_index != NONE && g_render_view_storage.view_context.sheet_end_distance > g_render_view_storage.view_context.field_ac)
+            result = 0.0f - (1.0f / (g_render_view_storage.view_context.sheet_end_distance - g_render_view_storage.view_context.field_ac)) * g_render_view_storage.view_context.field_ac;
         else
             result = 0.0f;
         break;
@@ -1273,7 +1273,7 @@ long object_get_root(long object_index);
 void object_get_distance_fades(long object_index, real distance, byte *first, byte *second)
 {
     byte *object = ((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-    bool opaque = (bool)((*(dword *)(object + 4) >> 19) & 1) | g_render_view_storage.field_279;
+    bool opaque = (bool)((*(dword *)(object + 4) >> 19) & 1) | g_render_view_storage.uses_detail_override;
     *first = 0;
     *second = 0;
     if (opaque)
@@ -1585,9 +1585,9 @@ bool __stdcall screen_quad_get_vertex_attribute(long mode, real const *rectangle
 PRIVATE inline void direction_perpendicular_to_up(vector3f const *direction, vector3f *perpendicular)
 {
     vector3f cross;
-    cross.i = direction->j * g_render_view_storage.projection.camera.field_38.k - direction->k * g_render_view_storage.projection.camera.field_38.j;
-    cross.j = direction->k * g_render_view_storage.projection.camera.field_38.i - direction->i * g_render_view_storage.projection.camera.field_38.k;
-    cross.k = direction->i * g_render_view_storage.projection.camera.field_38.j - direction->j * g_render_view_storage.projection.camera.field_38.i;
+    cross.i = direction->j * g_render_view_storage.projection.camera.world_right.k - direction->k * g_render_view_storage.projection.camera.world_right.j;
+    cross.j = direction->k * g_render_view_storage.projection.camera.world_right.i - direction->i * g_render_view_storage.projection.camera.world_right.k;
+    cross.k = direction->i * g_render_view_storage.projection.camera.world_right.j - direction->j * g_render_view_storage.projection.camera.world_right.i;
     perpendicular->k = direction->j * cross.i - direction->i * cross.j;
     perpendicular->j = direction->i * cross.k - direction->k * cross.i;
     perpendicular->i = direction->k * cross.j - direction->j * cross.k;
@@ -1628,10 +1628,10 @@ real lens_flare_get_rotation(point3f const *position, vector3f const *direction,
         reference.i = 0.0f - direction->i;
         reference.j = 0.0f - direction->j;
         reference.k = 0.0f - direction->k;
-        y = g_render_view_storage.projection.camera.field_38.k * reference.k + g_render_view_storage.projection.camera.field_38.j * reference.j;
-        y += g_render_view_storage.projection.camera.field_38.i * reference.i;
-        x = g_render_view_storage.projection.camera.field_50.k * reference.k + g_render_view_storage.projection.camera.field_50.j * reference.j;
-        x += g_render_view_storage.projection.camera.field_50.i * reference.i;
+        y = g_render_view_storage.projection.camera.world_right.k * reference.k + g_render_view_storage.projection.camera.world_right.j * reference.j;
+        y += g_render_view_storage.projection.camera.world_right.i * reference.i;
+        x = g_render_view_storage.projection.camera.world_backward.k * reference.k + g_render_view_storage.projection.camera.world_backward.j * reference.j;
+        x += g_render_view_storage.projection.camera.world_backward.i * reference.i;
         x = 0.0f - x;
         break;
     case 3:
@@ -1653,10 +1653,10 @@ real lens_flare_get_rotation(point3f const *position, vector3f const *direction,
         reference.i = position->x - g_render_view_storage.camera.position.x;
         reference.j = position->y - g_render_view_storage.camera.position.y;
         reference.k = position->z - g_render_view_storage.camera.position.z;
-        y = g_render_view_storage.projection.camera.field_38.k * reference.k + g_render_view_storage.projection.camera.field_38.j * reference.j;
-        y += g_render_view_storage.projection.camera.field_38.i * reference.i;
-        x = g_render_view_storage.projection.camera.field_50.k * reference.k + g_render_view_storage.projection.camera.field_50.j * reference.j;
-        x += g_render_view_storage.projection.camera.field_50.i * reference.i;
+        y = g_render_view_storage.projection.camera.world_right.k * reference.k + g_render_view_storage.projection.camera.world_right.j * reference.j;
+        y += g_render_view_storage.projection.camera.world_right.i * reference.i;
+        x = g_render_view_storage.projection.camera.world_backward.k * reference.k + g_render_view_storage.projection.camera.world_backward.j * reference.j;
+        x += g_render_view_storage.projection.camera.world_backward.i * reference.i;
         x = 0.0f - x;
         break;
     default:
@@ -1790,7 +1790,7 @@ long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const 
     {
         real base_angle = lens_flare_get_rotation(&position, &direction,
             definition->angle_mode, definition->angle_scale);
-        real camera_angle = (real)atan2((double)dot3f(&delta, &g_render_view_storage.projection.camera.field_38), (double)dot3f(&delta, &g_render_view_storage.projection.camera.field_44));
+        real camera_angle = (real)atan2((double)dot3f(&delta, &g_render_view_storage.projection.camera.world_right), (double)dot3f(&delta, &g_render_view_storage.projection.camera.world_up));
         if (definition->tint_curve.count > 0)
         {
             s_tag_data *curve = (s_tag_data *)definition->tint_curve.elements;
@@ -1997,7 +1997,7 @@ void sky_queue_light_flares()
             axes.left.k = forward.j * g_real_math_up3d->i - forward.i * g_real_math_up3d->j;
             axes.up = *g_real_math_up3d;
             vector3f_rotate_into_axes(&axes, &local, &local);
-            if (1.0f > g_render_view_storage.view_context.field_84)
+            if (1.0f > g_render_view_storage.view_context.sky_fog_opacity)
             {
                 g_render_shader_state_dirty = true;
                 shader_state_reset((s_render_reset_state *)g_reset_storage.data);
@@ -2010,7 +2010,7 @@ void sky_queue_light_flares()
                 marker.matrix.forward.k = 0.0f - local.k;
                 vector3f_get_any_perpendicular(&marker.matrix.forward, &marker.matrix.up);
                 vector3f_normalize_get_length(&marker.matrix.up);
-                lens_flare_queue_for_view(entry->tag, false, 3, 0, i, &marker.matrix.position, &marker.matrix.forward, (color3f const *)((byte const *)g_color_argb_white + 4), 1.0f - g_render_view_storage.view_context.field_84, 1.0f, 1.0f);
+                lens_flare_queue_for_view(entry->tag, false, 3, 0, i, &marker.matrix.position, &marker.matrix.forward, (color3f const *)((byte const *)g_color_argb_white + 4), 1.0f - g_render_view_storage.view_context.sky_fog_opacity, 1.0f, 1.0f);
             }
         }
     }
@@ -2874,7 +2874,7 @@ bool __stdcall object_get_shadow_opacity(long object_index, real *out_alpha, boo
     result = alpha > 0.0f;
     if (result && kind == 0)
     {
-        if (TEST_FIELD_BIT(((s_object_flags_10a *)object)->bit2))
+        if (TEST_FIELD_BIT(((s_object_flags_10a *)object)->has_died))
         {
             real elapsed = (g_game_time_globals->game_time - *(long *)(object + 0xbc)) * g_game_time_globals->rate - 2.0f;
             alpha = 1.0f - elapsed;
@@ -3085,7 +3085,7 @@ struct s_collision_test_result
     real t;
     point3f point;
     byte unknown14[0x24 - 0x14];
-    short unknown24;
+    short surface_type_index;
     byte unknown26[0x5c - 0x26];
 };
 bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
@@ -3125,7 +3125,7 @@ void shadow_draw_ground_quad(long object_index, real opacity)
 {
     s_collision_test_result collision;
     byte const *object = ((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-    collision.unknown24 = NONE;
+    collision.surface_type_index = NONE;
     if (opacity > 0.05f && collision_trace_line(0x4800001, (point3f const *)(object + 0x30),
             g_real_math_down3d, NONE, NONE, &collision))
     {
@@ -3178,11 +3178,11 @@ struct s_light_source_frame
     real intensity;
     real field_6c;
     real field_70;
-    real field_74;
-    real field_78;
+    real shadow_opacity;
+    real shadow_resolution_scale;
     real fade;
     real limit;
-    real field_84;
+    real shadow_filter_fade;
 };
 
 typedef char assert_frame_4a1e0[(sizeof(s_light_source_frame) == 0x88) ? 1 : -1];
@@ -3192,9 +3192,9 @@ struct s_view_clip_bounds
     byte unknown00[4];
     transform4x3f matrix;
     byte unknown38[0x70 - 0x38];
-    real depth_70;
+    real near_distance;
     byte unknown74[0x88 - 0x74];
-    real depth_88;
+    real far_distance;
     byte unknown8c[0xa0 - 0x8c];
     box2f clip;
 };
@@ -3224,8 +3224,8 @@ PRIVATE inline void screen_light_bounds(real *bounds, short_rect const *screen, 
     bounds[1] = screen->v3;
     bounds[2] = screen->v0;
     bounds[3] = screen->v2;
-    bounds[4] = 0.0f - context->view.depth_88;
-    bounds[5] = 0.0f - context->view.depth_70;
+    bounds[4] = 0.0f - context->view.far_distance;
+    bounds[5] = 0.0f - context->view.near_distance;
 }
 
 // Makes a light current: sets its colors, constants, screen bounds and shader for the passes to come.
@@ -3255,12 +3255,12 @@ void light_begin_rendering(long resource_index, s_view_source *source, s_view_ca
     g_light_shape_type = *(short *)camera;
     if (resource)
     {
-        g_light_shadow_opacity = input->field_74;
+        g_light_shadow_opacity = input->shadow_opacity;
         g_light_primary_color_fade = input->fade * scale;
         g_light_secondary_color_fade = input->limit > input->fade
             ? input->fade : input->limit;
-        g_light_shadow_resolution_scale = input->field_78;
-        g_light_shadow_filter_fade = input->field_84;
+        g_light_shadow_resolution_scale = input->shadow_resolution_scale;
+        g_light_shadow_filter_fade = input->shadow_filter_fade;
         g_light_primary_color.i *= g_light_primary_color_fade; g_light_primary_color.j *= g_light_primary_color_fade; g_light_primary_color.k *= g_light_primary_color_fade;
         g_light_secondary_color.i *= g_light_secondary_color_fade; g_light_secondary_color.j *= g_light_secondary_color_fade; g_light_secondary_color.k *= g_light_secondary_color_fade;
     }
@@ -3724,7 +3724,7 @@ void light_render_marked_object_shadows()
         if (!view_project_sphere((s_view *)frustum, &marker.matrix.position, &bounds3d, entry->x))
             continue;
         s_record_sources &group = g_render_source_storage.groups[1];
-        group.unknown10 = group.flags;
+        group.saved_flags = group.flags;
         group.flags = 0;
         group.first = group.count;
         real *r = (real *)&bounds3d;
@@ -3738,7 +3738,7 @@ void light_render_marked_object_shadows()
         shadow_map_fit_window((real const *)&bounds3d, clip);
         draw_configured_pass_r18(10);
         draw_render_mode(11);
-        group.flags = group.unknown10;
+        group.flags = group.saved_flags;
         group.first = 0;
         rendered = true;
     }
@@ -3807,7 +3807,7 @@ void light_lights_draw_all()
         byte shape[0x7c], projections[6 * 0x1bc];
         light_prepare_for_render(light_index, (s_light_shape_ab *)shape, true);
         if (g_first_person_light_count < 8) g_first_person_light_records[g_first_person_light_count++].index = light_index;
-        s_bit_vector_pool *parent_visibility = g_render_view_storage.field_270 ? 0 : &g_visibility_camera_query;
+        s_bit_vector_pool *parent_visibility = g_render_view_storage.is_interface_scene ? 0 : &g_visibility_camera_query;
         bool special = !(*(dword *)definition & 8) && g_render_shadows_enabled && *(real *)(light + 0xf8) > 0.0f && *(short *)shape != 0;
         long bsp = *(short *)(light + 0x48);
         if (bsp == NONE && (*(dword *)definition & 0x20) && (*(dword *)definition & 0x40000)) bsp = g_render_view_storage.view_context.cluster;
@@ -3842,7 +3842,7 @@ void __stdcall overlay_object_render(void *payload)
     dword selection_mask = selection[1] | 0xffffffcf;
     long level = (long)selection[0];
     s_record_sources &group = g_render_source_storage.groups[0];
-    group.unknown10 = group.flags;
+    group.saved_flags = group.flags;
     group.flags = 0;
     group.first = group.count;
     render_target_copy_screen(NONE, true);
@@ -3856,7 +3856,7 @@ void __stdcall overlay_object_render(void *payload)
     draw_configured_pass_r18(15);
     draw_configured_pass_r18(21);
     group.first = 0;
-    group.flags = group.unknown10;
+    group.flags = group.saved_flags;
 }
 
 void light_shadow_set_constants(byte const *state, byte const *matrix, byte const *tag);
@@ -3874,7 +3874,7 @@ void light_render(long tag, s_view_camera *camera, long resource, s_view_source 
     render_queues_build(0);
     if (enabled) enabled = (g_render_source_storage.groups[2].flags & 0x400) != 0;
     light_begin_rendering(resource, source, camera, (s_view_flags *)definition, 1024.0f, enabled, scale);
-    g_render_view_storage.field_278 = 1;
+    g_render_view_storage.is_rendering_light = 1;
     g_render_view_storage.flags = 0;
     if ((!g_cutscene_globals || !((byte *)g_cutscene_globals)[5]) && *(short *)(definition + 4) == 0)
         g_reset_storage.directions.second.k = g_reset_storage.directions.second.j = g_reset_storage.directions.second.i = 0.0f;
@@ -3883,7 +3883,7 @@ void light_render(long tag, s_view_camera *camera, long resource, s_view_source 
     if (enabled && !(bool)((g_render_view_storage.flags >> 0) & 1))
     {
         g_render_view_storage.flags |= 0x24;
-        bit_vector_set(&g_render_view_storage.flags, 3, g_reset_storage.unknown_485a40 > 0.0f && *(short *)(definition + 0x14) != 2);
+        bit_vector_set(&g_render_view_storage.flags, 3, g_reset_storage.shadow_filter_fade > 0.0f && *(short *)(definition + 0x14) != 2);
     }
     else g_render_view_storage.flags &= ~0x2c;
     g_render_view_storage.flags = g_render_view_storage.flags & ~0x10;
@@ -3904,15 +3904,15 @@ void light_render(long tag, s_view_camera *camera, long resource, s_view_source 
     D3DDevice_SetScissors(0, false, 0);
     render_depth_planes_apply(0, 0);
     surface_select_with_viewport((short)g_render_main_target_index, 0, true);
-    g_render_view_storage.field_278 = 0;
+    g_render_view_storage.is_rendering_light = 0;
     g_render_view_storage.flags = 0;
 }
 
 PRIVATE __forceinline bool fog_pass_enabled_41cc0()
 {
-    if (g_render_view_storage.view_context.field_88 != NONE && !g_render_view_storage.view_context.field_b4)
+    if (g_render_view_storage.view_context.fog_sheet_index != NONE && !g_render_view_storage.view_context.draws_sheets_early)
     {
-        real maximum = g_render_view_storage.view_context.field_a4 > g_render_view_storage.view_context.field_a8 ? g_render_view_storage.view_context.field_a4 : g_render_view_storage.view_context.field_a8;
+        real maximum = g_render_view_storage.view_context.minimum_sheet_opacity > g_render_view_storage.view_context.maximum_sheet_opacity ? g_render_view_storage.view_context.minimum_sheet_opacity : g_render_view_storage.view_context.maximum_sheet_opacity;
         return maximum > 0.0f;
     }
     return false;
@@ -3928,7 +3928,7 @@ void __stdcall transparent_objects_render(void *payload)
     if (fog_pass_enabled_41cc0()) mask = 0xc0000;
     s_record_sources &group = g_render_source_storage.groups[0];
     g_transparent_objects_rendering = 1;
-    group.unknown10 = group.flags;
+    group.saved_flags = group.flags;
     group.flags = 0;
     group.first = group.count;
     render_target_copy_screen(NONE, true);
@@ -3946,7 +3946,7 @@ void __stdcall transparent_objects_render(void *payload)
     draw_configured_pass_r18(15);
     group.first = 0;
     g_transparent_objects_rendering = 0;
-    group.flags = group.unknown10;
+    group.flags = group.saved_flags;
 }
 
 #include "depth_parameters_storage.h"
@@ -4024,7 +4024,7 @@ void __stdcall render_view_passes(long frame_mode, bool draw_ui, bool world_effe
             }
             if (frame_mode != 2)
             {
-                if (g_frame_storage.field_15c && filter_mode != 2)
+                if (g_frame_storage.is_sky_visible && filter_mode != 2)
                 {
                     render_state_set_stencil_mode(2);
                     sky_model_render();
@@ -4045,7 +4045,7 @@ void __stdcall render_view_passes(long frame_mode, bool draw_ui, bool world_effe
                 else water_render(false, false);
                 if (filter_mode != 2)
                 {
-                    if (g_render_view_storage.view_context.field_b4) fog_sheets_draw(true, true);
+                    if (g_render_view_storage.view_context.draws_sheets_early) fog_sheets_draw(true, true);
                     else if (g_depth_groups_storage.count > 0) fog_sheets_draw(true, false);
                     lens_flares_submit_for_view(world_effects);
                 }
@@ -4058,7 +4058,7 @@ void __stdcall render_view_passes(long frame_mode, bool draw_ui, bool world_effe
             if (draw_ui) transparent_queue_draw();
             if (frame_mode != 2)
             {
-                if (filter_mode != 2 && !g_render_view_storage.view_context.field_b4)
+                if (filter_mode != 2 && !g_render_view_storage.view_context.draws_sheets_early)
                 {
                     if (g_depth_groups_storage.count > 0) fog_sheets_draw(false, true);
                     else fog_sheets_draw(true, true);
@@ -4139,25 +4139,25 @@ bool screen_transition_render()
         long first_tag = *(long *)(settings + 0x1c), rings_tag = *(long *)(settings + 0x24);
         long last_tag = *(long *)(settings + 0x2c), slide_tag = *(long *)(settings + 0x3c);
         long overlay_tag = *(long *)(settings + 0x44);
-        g_filter_buffer_storage.state.field_00 = 1;
-        g_filter_buffer_storage.state.field_01 = 0;
+        g_filter_buffer_storage.state.is_blur_enabled = 1;
+        g_filter_buffer_storage.state.is_distortion_enabled = 0;
         g_filter_buffer_storage.state.color = *(color3f const *)((byte *)g_color_argb_white + 4);
-        g_filter_buffer_storage.state.field_10 = 0.699999988079071f;
-        g_filter_buffer_storage.state.field_14 = 0.699999988079071f;
-        g_filter_buffer_storage.state.field_18 = 0.699999988079071f;
-        g_filter_buffer_storage.state.field_1c = 0.05000000074505806f;
-        g_filter_buffer_storage.state.field_20 = 0.05000000074505806f;
-        g_filter_buffer_storage.state.field_24 = 0.0f;
-        g_filter_buffer_storage.state.field_28 = 0.0f;
+        g_filter_buffer_storage.state.blend_red = 0.699999988079071f;
+        g_filter_buffer_storage.state.blend_green = 0.699999988079071f;
+        g_filter_buffer_storage.state.blend_blue = 0.699999988079071f;
+        g_filter_buffer_storage.state.zoom_step_x = 0.05000000074505806f;
+        g_filter_buffer_storage.state.zoom_step_y = 0.05000000074505806f;
+        g_filter_buffer_storage.state.distortion_scale_x = 0.0f;
+        g_filter_buffer_storage.state.distortion_scale_y = 0.0f;
         if (g_screen_transition_state.active)
         {
-            g_filter_buffer_storage.state.field_34 = 1;
-            g_filter_buffer_storage.state.field_38 = 3;
+            g_filter_buffer_storage.state.primary_target_index = 1;
+            g_filter_buffer_storage.state.alternate_target_index = 3;
             surface_select_with_viewport(1, 0, false);
             render_target_clear(1, 0, 1.0f, 0);
-            if (g_filter_buffer_storage.state.field_01)
+            if (g_filter_buffer_storage.state.is_distortion_enabled)
             {
-                surface_select_with_viewport((short)g_filter_buffer_storage.state.field_38, 0, false);
+                surface_select_with_viewport((short)g_filter_buffer_storage.state.alternate_target_index, 0, false);
                 if (g_frame_storage.scaled && !g_render_main_target_index) render_target_clear_full_screen();
                 D3DDevice_Clear(0, 0, 0xf0, 0x8080ff, 1.0f, 0);
             }
@@ -4198,10 +4198,10 @@ bool screen_transition_render()
         sliding[2] = 0.0f;
         sliding[1] = slide_x + 640.0f;
         sliding[3] = 480.0f;
-        g_filter_buffer_storage.state.field_2c = pow(g_filter_buffer_storage.state.progress, 3.0f) - 0.25f;
+        g_filter_buffer_storage.state.final_fade = pow(g_filter_buffer_storage.state.progress, 3.0f) - 0.25f;
         real c = g_filter_buffer_storage.state.progress * 2.0f - 1.0f;
         real center = 1.0f - c * c;
-        g_filter_buffer_storage.state.field_30 = 1.0f - center * center * 0.6600000262260437f;
+        g_filter_buffer_storage.state.initial_fade = 1.0f - center * center * 0.6600000262260437f;
         screen_transition_draw_bitmap(first_tag, 0, rectangle, rectangle, 0, (color3f const *)((byte *)g_color_argb_white + 4), 1.0f, false, false, false, false, false, false);
         real first_angle = fade * 0.2666666805744171f, second_angle = fade * 0.20392157137393951f;
         for (long i = 0; i < 3; ++i)
@@ -4236,31 +4236,31 @@ bool screen_transition_render()
                 false);
         }
         screen_transition_draw_bitmap(rings_tag, 0, sliding, rectangle, 0, (color3f const *)((byte *)g_color_argb_white + 4), 1.0f, false, true, false, false, false, false);
-        if (g_filter_buffer_storage.state.field_00 || g_filter_buffer_storage.state.field_01)
+        if (g_filter_buffer_storage.state.is_blur_enabled || g_filter_buffer_storage.state.is_distortion_enabled)
         {
-            g_filter_buffer_storage.state.field_3c = 0.0f;
+            g_filter_buffer_storage.state.zoom_strength = 0.0f;
             g_filter_buffer_storage.state.field_40 = 0;
-            g_filter_buffer_storage.state.field_41 = g_filter_buffer_storage.state.field_01;
-            g_filter_buffer_storage.state.field_44 = g_filter_buffer_storage.state.field_34;
+            g_filter_buffer_storage.state.uses_warp_coordinates = g_filter_buffer_storage.state.is_distortion_enabled;
+            g_filter_buffer_storage.state.output_target_index = g_filter_buffer_storage.state.primary_target_index;
             screen_quad_draw(screen_transition_distort_begin, 0, screen_transition_vertex, 0, 0);
-            g_filter_buffer_storage.state.field_3c = 0.0f;
+            g_filter_buffer_storage.state.zoom_strength = 0.0f;
             g_filter_buffer_storage.state.field_40 = 0;
-            g_filter_buffer_storage.state.field_41 = 0;
-            g_filter_buffer_storage.state.field_44 = 0;
+            g_filter_buffer_storage.state.uses_warp_coordinates = 0;
+            g_filter_buffer_storage.state.output_target_index = 0;
             screen_quad_draw(screen_transition_copy_begin, 0, screen_transition_vertex, 0, 0);
             screen_transition_draw_bitmap(slide_tag, 0, 0, 0, -14, (color3f const *)((byte *)g_color_argb_white + 4), fade, true, false, false, true, true, false);
             screen_transition_draw_scrolling_strips(overlay_tag, fade);
-            if (g_filter_buffer_storage.state.field_00)
+            if (g_filter_buffer_storage.state.is_blur_enabled)
             {
-                g_filter_buffer_storage.state.field_3c = 1.0f;
+                g_filter_buffer_storage.state.zoom_strength = 1.0f;
                 g_filter_buffer_storage.state.field_40 = 0;
-                g_filter_buffer_storage.state.field_41 = 0;
-                g_filter_buffer_storage.state.field_44 = g_filter_buffer_storage.state.field_38;
+                g_filter_buffer_storage.state.uses_warp_coordinates = 0;
+                g_filter_buffer_storage.state.output_target_index = g_filter_buffer_storage.state.alternate_target_index;
                 screen_quad_draw(screen_transition_copy_begin, 0, screen_transition_vertex, 0, 0);
-                g_filter_buffer_storage.state.field_3c = 2.0f;
+                g_filter_buffer_storage.state.zoom_strength = 2.0f;
                 g_filter_buffer_storage.state.field_40 = 1;
-                g_filter_buffer_storage.state.field_41 = 0;
-                g_filter_buffer_storage.state.field_44 = g_filter_buffer_storage.state.field_34;
+                g_filter_buffer_storage.state.uses_warp_coordinates = 0;
+                g_filter_buffer_storage.state.output_target_index = g_filter_buffer_storage.state.primary_target_index;
                 screen_quad_draw(screen_transition_blur_begin, 0, screen_transition_vertex, 0, 0);
             }
         }
@@ -4429,7 +4429,7 @@ bool __stdcall object_shadow_render(long index, real input_alpha)
                             visibility_object_lists_update_flags(lists, index, false, 0);
                             visible_geometry_collect(object_type);
                             visible_entries_mark_parts();
-                            g_render_view_storage.field_278 = 1;
+                            g_render_view_storage.is_rendering_light = 1;
                             g_render_view_storage.flags = 0;
                             short object_count = *(short const *)((byte const *)g_visibility_light_query.lists[0] + 4);
                             if (object_count > 0)
@@ -4452,7 +4452,7 @@ bool __stdcall object_shadow_render(long index, real input_alpha)
                                 }
                                 light_pass_end();
                             }
-                            g_render_view_storage.field_278 = 0;
+                            g_render_view_storage.is_rendering_light = 0;
                             g_render_view_storage.flags = 0;
                             result = true;
                         }

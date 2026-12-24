@@ -6,12 +6,12 @@
 #include "havok_reference.h"
 struct c_shape_counted_base : c_a
 {
-	c_shape_counted_base() { unknown06 = 1; }
+	c_shape_counted_base() { reference_count = 1; }
 };
 
 struct referenced_bounds_collection : bounded_shape_collection
 {
-	referenced_bounds_collection() { unknown06 = 1; }
+	referenced_bounds_collection() { reference_count = 1; }
 };
 
 struct c_shape_global_owner : referenced_bounds_collection
@@ -41,7 +41,7 @@ public:
 	explicit c_havok_child_shape_wrapper(c_havok_reference_counted *child)
 		: c_shape_query_base(1)
 	{
-		field_8 = 0;
+		user_value = 0;
 		field_c = child;
 		child->reference_count++;
 	}

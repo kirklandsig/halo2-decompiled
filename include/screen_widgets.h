@@ -32,7 +32,7 @@ struct s_player_profile_settings
 	dword flags;
 	dword flags4;
 	word name[0x20];
-	byte unknown048[0xfc - 0x48];
+	byte gamertag[0xfc - 0x48];
 	struct
 	{
 		dword invert_look : 1;
@@ -47,12 +47,12 @@ struct s_player_profile_settings
 	byte unknown103[0x118 - 0x103];
 	byte colors[4];
 	byte model;
-	byte unknown11d[2];
+	byte emblems[2];
 	bool flag;
 	byte unknown120[0x148 - 0x120];
 	long voice_mask;
 	long voice_through_tv;
-	byte unknown150;
+	byte appear_offline;
 	byte subtitles;
 	byte unknown152[0x1e0 - 0x152];
 };
@@ -136,8 +136,8 @@ struct s_list_definition
 	short item_count;
 	short x;
 	short y;
-	short value0c;
-	short value0e;
+	short animation_index;
+	short intro_delay;
 };
 
 /* a widget's bounds */
@@ -155,15 +155,15 @@ struct s_widget_bounds
 struct s_text_block
 {
 	dword flags;
-	short value04;
-	short value06;
+	short animation_index;
+	short intro_delay;
 	short value08;
 	short font;
 	real alpha;
 	color3f color;
 	s_widget_bounds bounds;
 	long string_handle;
-	short value28;
+	short layer;
 	byte unknown2a[2];
 };
 
@@ -171,8 +171,8 @@ struct s_text_block
 struct s_button_block
 {
 	dword flags;
-	short value04;
-	short value06;
+	short animation_index;
+	short intro_delay;
 	byte unknown08[2];
 	short font;
 	byte unknown0c[4];
@@ -180,9 +180,9 @@ struct s_button_block
 	s_widget_bounds bounds;
 	byte unknown24[4];
 	long bitmap_tag_index;
-	byte unknown2c[4];
+	byte bitmap_offset[4];
 	long string_handle;
-	short value34;
+	short layer;
 	byte unknown36[2];
 	dword text_flags;
 };
@@ -232,7 +232,7 @@ struct s_widget_point
 struct s_screen_pane
 {
 	byte unknown00[2];
-	short value02;
+	short animation_index;
 	long button_count;
 	s_button_block *buttons;
 	long list_count;
@@ -261,15 +261,15 @@ struct s_screen_definition
 		struct
 		{
 			dword flag0 : 1;
-			dword flag1 : 1;
+			dword has_dynamic_panes : 1;
 			dword no_title : 1;
 			dword flag3 : 1;
 			dword flag4 : 1;
-			dword flag5 : 1;
+			dword ignores_overlying_windows : 1;
 		};
 	};
 	short screen_id;
-	short value06;
+	short subtitle_type;
 	color4f subtitle_color;
 	byte unknown18[0x1c - 0x18];
 	long string_list_index;
@@ -323,7 +323,7 @@ struct s_ui_transition_state
 {
 	long type;
 	long target;
-	short value8;
+	short keyframe_count;
 	short valuea;
 	short direction;
 	union
@@ -332,17 +332,17 @@ struct s_ui_transition_state
 		/* the window channels test these at widget +0x42 */
 		struct
 		{
-			word flag0 : 1;
+			word is_opening : 1;
 			word flag1 : 1;
 			word flag2 : 1;
-			word flag3 : 1;
+			word is_paused : 1;
 		} flags;
 	};
 	long duration;
-	long value14;
+	long loop_mode;
 	long start_time;
 	long end_time;
-	long value20;
+	long cycle_time;
 	/* x and y move the widget; z is its depth */
 	point3f offset;
 	real scale;
@@ -417,19 +417,19 @@ public:
 	/* sets the text and how it shows (ui_widgets.cpp) */
 	void setup(word *text, long value04, color3f const *color, short value14, long value18, long value1c, long value24);
 
-	long value04;
+	long font;
 	color3f color;
-	short value14;
-	short value16;
-	long value18;
-	long value1c;
-	real value20;
+	short flags;
+	short draw_flags;
+	long style;
+	long justification;
+	real scale;
 	long value24;
-	byte unknown28[0x38 - 0x28];
-	long value38;
+	byte tab_stops[0x38 - 0x28];
+	long tab_stop_count;
 	short cursor;
 	short length;
-	long value40;
+	long cursor_update_time;
 };
 
 /* a text with its own buffer (vtable 0x458930) */
@@ -571,8 +571,8 @@ public:
 
 	long type;
 	word user_flags;
-	short value0a;
-	long value0c;
+	short definition_index;
+	long unique_id;
 	c_ui_widget *parent;
 	c_ui_widget *child;
 	c_ui_widget *next;
@@ -580,11 +580,11 @@ public:
 	s_widget_bounds bounds;
 	color3f color;
 	s_ui_transition_state animation;
-	short value68;
-	short value6a;
-	bool m6c;
+	short animation_index;
+	short layer;
+	bool is_heap_allocated;
 	bool value6d;
-	bool value6e;
+	bool is_visible;
 	byte unknown6f;
 };
 
@@ -606,7 +606,7 @@ public:
 	void widget_text_project_cursor_bounds(short_rectangle2d const *screen, long character_index, short_rectangle2d *bounds);
 	void widget_text_project_selection_bounds(short_rectangle2d const *screen, short_rectangle2d *bounds);
 
-	long value70;
+	long animation_delay_time;
 };
 
 /* a text widget with its own text buffer (vtable 0x458940); a screen has two */
@@ -656,8 +656,8 @@ public:
 	void widget_text_set_from_screen(long string_handle);
 
 	c_user_interface_text_buffer_32 text;
-	long valuef4;
-	short valuef8;
+	long navigation_block_flags;
+	short button_index;
 	s_list_head handlers;
 };
 
@@ -733,13 +733,13 @@ public:
 	c_long_label_widget title;
 	c_long_label_widget subtitle;
 	/* the pane shown (NONE for none) */
-	short value5f0;
+	short current_pane_index;
 	/* set once the bitmaps load (v19); the screen id is fixed from then */
-	bool value5f2;
+	bool is_loaded;
 	/* the first pane select_pane counts from */
-	char value5f3;
+	char first_pane_index;
 	/* the definition's flag 5: ignores the windows over it (v27) */
-	bool value5f4;
+	bool ignores_overlying_windows;
 	byte unknown5f5[3];
 	c_screen_delegate delegate;
 };
@@ -820,14 +820,14 @@ public:
 	void *list_widget_get_datum(long datum);
 
 	s_record_pool *data;
-	short value74;
-	short value76;
-	long value78;
-	bool value7c;
+	short up_arrow_flash_ticks;
+	short down_arrow_flash_ticks;
+	long animation_delay_time;
+	bool can_wrap_focus;
 	bool wraps;
 	bool notify_screen;
-	bool value7f;
-	s_list_head head80;
+	bool owns_record_pool;
+	s_list_head focus_handlers;
 	s_list_head item_handlers;
 };
 
@@ -845,18 +845,18 @@ public:
 struct s_bitmap_block
 {
 	dword flags;
-	short value04;
-	short value06;
+	short animation_index;
+	short intro_delay;
 	byte unknown08[2];
 	short sequence;
 	short x;
 	short y;
 	byte unknown10[0x1c - 0x10];
 	long tag_index;
-	short value20;
+	short layer;
 	byte unknown22[0x2a - 0x22];
 	short height;
-	byte unknown2c[0x38 - 0x2c];
+	byte role_string_id[0x38 - 0x2c];
 };
 
 struct s_bitmap_element;
@@ -875,10 +875,10 @@ public:
 
 	s_bitmap_block *definition;
 	long start_time;
-	long value78;
-	real value7c;
-	real value80;
-	real value84;
+	long previous_frame_time;
+	real scroll_offset_x;
+	real scroll_offset_y;
+	real fill_fraction;
 	short sequence;
 	byte unknown8a[2];
 	s_bitmap_element *bitmap;
@@ -888,9 +888,9 @@ public:
 struct s_model_block
 {
 	byte unknown00[4];
-	short value04;
-	short value06;
-	short value08;
+	short animation_index;
+	short intro_delay;
+	short layer;
 	byte unknown0a[0x38 - 0x0a];
 	s_widget_bounds bounds;
 	byte unknown40[0x4c - 0x40];
@@ -908,7 +908,7 @@ public:
 	virtual long v6()
 	{
 		if (definition)
-			return definition->value06;
+			return definition->intro_delay;
 		return 0;
 	}
 
@@ -919,9 +919,9 @@ public:
 struct s_widget_block_24
 {
 	byte unknown00[4];
-	short value04;
-	short value06;
-	short value08;
+	short animation_index;
+	short intro_delay;
+	short layer;
 	byte unknown0a[0x10 - 0x0a];
 	long tag_index;
 	byte unknown14[0x1c - 0x14];
@@ -940,14 +940,14 @@ public:
 	virtual long v6()
 	{
 		if (definition)
-			return definition->value06;
+			return definition->intro_delay;
 		return 0;
 	}
 
 	s_widget_block_24 *definition;
-	dword value74[4];
+	dword appearance[4];
 	short value84;
-	byte unknown86[2];
+	byte sequence[2];
 };
 
 /* a widget of a group of a pane's fourth kind (type 10, vtable 0x45ad18,
@@ -974,7 +974,7 @@ public:
 	/* lets the list fill the item, then shows its focus */
 	virtual void v3();
 	/* folded with c_ui_screen's v20 (screen_widget_core.cpp) */
-	virtual long v6() { return value74; }
+	virtual long v6() { return animation_delay_time; }
 	/* a press of A or start chooses the item */
 	virtual bool v10(s_widget_event *event);
 	/* starts the item's animations of the list's skin */
@@ -984,10 +984,10 @@ public:
 	/* whether the item shows a datum */
 	virtual bool v17();
 
-	long value70;
-	long value74;
-	s_list_head head78;
-	s_list_head head7c;
+	long datum_index;
+	long animation_delay_time;
+	s_list_head focus_handlers;
+	s_list_head activation_handlers;
 };
 
 /* an item's text, chosen by the item from a table (list_item_set_table_text) */
@@ -1091,10 +1091,10 @@ struct s_widget_item
 		struct
 		{
 			dword has_value4 : 1;
-			dword unknown1 : 1;
+			dword has_appearance : 1;
 			dword has_value5c : 1;
 			dword has_value58 : 1;
-			dword unknown4 : 1;
+			dword has_inline_text : 1;
 			dword has_value5e : 1;
 			dword has_value60 : 1;
 			dword has_value5f : 1;
@@ -1103,19 +1103,19 @@ struct s_widget_item
 			dword unknown_bits : 22;
 		};
 	};
-	long value4;
-	byte unknown08[4];
+	long display_text;
+	byte inline_text[4];
 	short x;
 	short y;
 	byte unknown10[0x48 - 0x10];
-	dword value48[4];
-	long value58;
-	short value5c;
-	bool value5e;
-	bool value5f;
-	short value60;
+	dword appearance[4];
+	long text_string_id;
+	short team_index;
+	bool shows_placeholder;
+	bool uses_default_colors;
+	short range_index;
 	byte unknown62[2];
-	long value64;
+	long color_icon_frame;
 	color3f color;
 
 	s_widget_item();

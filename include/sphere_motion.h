@@ -8,7 +8,7 @@
 // first two, and the integration step saves both velocities in the last two.
 struct s_havok_sphere_motion_vector
 {
-	union { long value[4]; float m128_f32[4]; __m128 vector; };
+	union { long value[4]; float components[4]; __m128 vector; };
 
 	s_havok_sphere_motion_vector()
 	{

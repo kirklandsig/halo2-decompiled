@@ -41,10 +41,10 @@ struct s_projectile_aim_view
 {
 	byte unknown00[0xbc];
 	dword flag0 : 1;
-	dword flag1 : 1;
+	dword uses_gravity : 1;
 	dword unknownbc : 30;
 	byte unknownc0[0x164 - 0xc0];
-	real unknown164;
+	real gravity_scale;
 };
 
 /* aims the weapon's barrel at the target for the actor: for a projectile barrel at a fraction
@@ -68,8 +68,8 @@ bool actor_aim_weapon_barrel(long actor_index, long weapon_index, short barrel_i
 			s_barrel_aim_view *barrel = &(*(s_barrel_aim_view **)(definition + 0x2d4))[barrel_index];
 			s_actor_view *actor = actor_get(actor_index);
 			if (barrel->projectile_index != NONE &&
-				TEST_FIELD_BIT(TAG_GET(s_projectile_aim_view, barrel->projectile_index)->flag1) &&
-				TAG_GET(s_projectile_aim_view, barrel->projectile_index)->unknown164 > 0.0f)
+				TEST_FIELD_BIT(TAG_GET(s_projectile_aim_view, barrel->projectile_index)->uses_gravity) &&
+				TAG_GET(s_projectile_aim_view, barrel->projectile_index)->gravity_scale > 0.0f)
 			{
 				real distance = distance3d(origin, target);
 				real upper = 1.0f - (0.0f > ranges->maximum_fraction ? 0.0f : ranges->maximum_fraction > 1.0f ? 1.0f : ranges->maximum_fraction);
@@ -83,7 +83,7 @@ bool actor_aim_weapon_barrel(long actor_index, long weapon_index, short barrel_i
 						(ranges->maximum_distance - ranges->minimum_distance) + lower;
 				use_fraction = true;
 			}
-			else if (actor->unknown26c == NONE)
+			else if (actor->vehicle_index == NONE)
 			{
 				point3f adjusted_origin = actor->position;
 				adjusted_origin.z = origin->z;
@@ -181,16 +181,16 @@ struct s_character_variant_ranges
 struct s_grenade_target_state
 {
 	byte unknown00[0x3c];
-	long unknown3c;
+	long vehicle_index;
 	byte unknown40[0x5e - 0x40];
-	bool unknown5e;
+	bool has_depleted_body;
 };
 
 /* the elements of g_props (0xc4 bytes) */
 struct s_grenade_target_prop
 {
 	byte unknown00[0x23];
-	bool unknown23;
+	bool is_hostile;
 	byte unknown24[0xc4 - 0x24];
 };
 
@@ -234,12 +234,12 @@ bool actor_is_grenade_target_valid(long actor_index, long prop_index, point3f co
 			{
 				s_prop_node_view *node = prop_node_get(prop_index);
 				s_grenade_target_state *state = (s_grenade_target_state *)prop_state_get_from_ref((s_prop_datum *)node);
-				s_grenade_target_prop *element = (s_grenade_target_prop *)(g_props->data + (node->unknown08 & 0xffff) * sizeof(s_grenade_target_prop));
+				s_grenade_target_prop *element = (s_grenade_target_prop *)(g_props->data + (node->prop_index & 0xffff) * sizeof(s_grenade_target_prop));
 
-				if (element->unknown23 && !state->unknown5e &&
-					((node->unknown24 >= 1 && node->unknown24 <= 2) || prop_has_unchecked_position((s_prop_datum *)node)))
+				if (element->is_hostile && !state->has_depleted_body &&
+					((node->state >= 1 && node->state <= 2) || prop_has_unchecked_position((s_prop_datum *)node)))
 				{
-					*target = state->unknown3c;
+					*target = state->vehicle_index;
 					result = true;
 				}
 			}
@@ -289,12 +289,12 @@ bool actor_is_blast_area_safe(long actor_index, point3f const *point, real enemy
 	short count = 0;
 	s_actor_point_request request;
 #pragma inline_depth(0)
-	actor_radius_iterator_initialize(&request, actor->unknown024, point, 2, radius);
+	actor_radius_iterator_initialize(&request, actor->team, point, 2, radius);
 #pragma inline_depth()
 	s_actor_view *other = (s_actor_view *)actor_find_next_nearby(&request);
 	while (other)
 	{
-		if (actor->unknown024 != other->unknown024 && game_is_team_hostile(actor->unknown024, other->unknown024))
+		if (actor->team != other->team && game_is_team_hostile(actor->team, other->team))
 		{
 			if (enemy_squared > request.squared_distance)
 			{
@@ -326,12 +326,12 @@ bool actor_is_blast_area_safe(long actor_index, point3f const *point, real enemy
 			{
 				s_slot_object_view *object = object_get(object_index);
 				vector3f delta;
-				vector3d_from_points3d(point, &object->unknown030, &delta);
+				vector3d_from_points3d(point, &object->bounds_center, &delta);
 				real distance_i = delta.i;
 				real distance_j = delta.j;
 				real distance_k = delta.k;
 				real squared_distance = distance_k * distance_k + distance_j * distance_j + distance_i * distance_i;
-				if (actor->unknown024 != 1 && team_is_enemy(actor->unknown024, 1))
+				if (actor->team != 1 && team_is_enemy(actor->team, 1))
 				{
 					if (enemy_squared > squared_distance)
 						count++;
@@ -361,7 +361,7 @@ real vector3f_angle_between(vector3f const *a, vector3f const *b);
 struct s_target_marker_region
 {
     byte unknown00[2];
-    byte unknown02;
+    byte damage_level;
     byte unknown03[5];
 };
 
@@ -410,7 +410,7 @@ bool __stdcall actor_select_target_marker(long actor_index, long object_index)
                                 if (region >= (long)(*(short *)(current + 0x120) / sizeof(s_target_marker_region)))
                                     continue;
                                 s_target_marker_region *regions = (s_target_marker_region *)(current + *(short *)(current + 0x122));
-                                if (regions[region].unknown02 == 0xff)
+                                if (regions[region].damage_level == 0xff)
                                     continue;
                             }
                             s_object_marker marker;
@@ -481,7 +481,7 @@ bool __stdcall actor_adjust_throw_at_release(long arg_0, point3f const *arg_1)
         {
             point2f local_13 = *(point2f *)&local_8;
             point2f *local_13_ptr = &local_13;
-            vector3f *unknown290_ptr = &local_3->unknown290;
+            vector3f *unknown290_ptr = &local_3->forward;
             if (normalize2d(&local_13) > 0.0f &&
                 local_13_ptr->x * unknown290_ptr->i + unknown290_ptr->j * local_13_ptr->y > 0.8660253882408142f)
             {
@@ -495,7 +495,7 @@ bool __stdcall actor_adjust_throw_at_release(long arg_0, point3f const *arg_1)
                 else
                     local_12 = projectile_get_gravity(local_7);
                 if (ai_projectile_path_is_clear(arg_0, arg_1, &local_14, local_10, local_12,
-                    *(long *)((byte *)local_3 + 0x7e4), local_3->unknown26c != NONE))
+                    *(long *)((byte *)local_3 + 0x7e4), local_3->vehicle_index != NONE))
                 {
                     *(vector3f *)((byte *)local_3 + 0x7e8) = local_8;
                     *(real *)((byte *)local_3 + 0x7f4) = local_9;
@@ -537,29 +537,29 @@ long actor_get_grenade_launch_velocity(long actor_index, point3f const *target, 
 	if (prop_index != NONE)
 	{
 		s_prop_node_view *node = prop_node_get(prop_index);
-		short count = node->unknown24;
+		short count = node->state;
 		if (count >= 1)
 			object_index = node->object_index;
 		if (count > 0 && *(bool *)((byte *)actor + 0x7cc))
 		{
 			s_actor_object_observation *state = prop_state_get_from_ref((s_prop_datum *)node);
 			prop_update_path_location(prop_index);
-			s_path_node_position point = *(s_path_node_position const *)&state->unknown48;
+			s_path_node_position point = *(s_path_node_position const *)&state->path_point;
 			point.point.z += 0.2f;
 			actor_try_set_grenade_target(&point, actor_index);
 		}
 	}
 	actor_adjust_throw_at_release(actor_index, target);
 	vector3f direction = *(vector3f *)((byte *)actor + 0x7e8);
-	if (actor->unknown26c == NONE)
+	if (actor->vehicle_index == NONE)
 	{
 		vector2f horizontal;
 		memcpy(&horizontal, &direction, sizeof(horizontal));
 		real magnitude = planar_normalize(&horizontal);
-		if (magnitude > 0.0f && dot_product2d((vector2f const *)&actor->unknown290, &horizontal) < 0.0f)
+		if (magnitude > 0.0f && dot_product2d((vector2f const *)&actor->forward, &horizontal) < 0.0f)
 		{
-			vector3f turned = actor->unknown290;
-			bool left = cross_product2d((vector2f const *)&actor->unknown290, &horizontal) > 0.0f;
+			vector3f turned = actor->forward;
+			bool left = cross_product2d((vector2f const *)&actor->forward, &horizontal) > 0.0f;
 			real sine = (left ? 1 : -1) * 0.5f;
 			vector3d_rotate_about_axis(&turned, g_real_math_up3d, sine, k_quarter_turn_cosine);
 			if (normalize2d((point2f *)&turned) > 0.0f)

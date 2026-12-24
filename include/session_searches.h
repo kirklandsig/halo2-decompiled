@@ -15,11 +15,11 @@ class c_session_state_matchmaking;
 struct s_helper_game
 {
 	byte unknown00[0x18];
-	long l18;
+	long network_type;
 	byte unknown1c[0x1118 - 0x1c];
-	long l1118;
+	long player_count;
 	byte unknown111c[0x4994 - 0x111c];
-	long l4994;
+	long max_player_count;
 	byte unknown4998[0x741c - 0x4998];
 	long mode;
 };
@@ -35,17 +35,17 @@ struct s_helper_source
 
 struct s_helper_output
 {
-	long l0;
-	long l4;
-	long l8;
+	long public_filled_count;
+	long public_open_count;
+	long private_filled_count;
 	long lc;
-	long l10;
-	long l14;
-	long l18;
-	long l1c;
-	long l20;
-	long l24;
-	long l28;
+	long playlist_slot;
+	long average_level;
+	long available_slot_count;
+	long adjusted_minimum_level;
+	long maximum_level;
+	long session_age;
+	long party_size_mask;
 };
 
 struct s_online_match_session_info
@@ -69,21 +69,21 @@ public:
 	virtual bool v7();
 
 	s_helper_source *source;
-	bool b8;
-	bool b9;
+	bool is_initialized;
+	bool is_online;
 	bool ba;
 	byte unknownb;
 	long lc;
-	long l10;
-	long l14;
-	long l18;
-	long l1c;
-	long l20;
+	long last_create_time;
+	long update_task_index;
+	long properties_sent_ticks;
+	long delete_task_index;
+	long last_delete_time;
 	bool listening;
 	byte unknown25[3];
 	long listen_time;
-	long l2c;
-	bool b30;
+	long security_key_index;
+	bool has_remote_listing;
 	byte unknown31[3];
 	s_online_match_session_info info;
 };

@@ -25,7 +25,7 @@ struct hkRotation
 
 struct s_havok_rotation_matrix
 {
-	hkRotation field_0;
+	hkRotation columns;
 
 	void havok_rotation_multiply_by_transpose(hkRotation const *arg_0, hkRotation const *arg_1);
 	void havok_tensor_turn_by_rotation(hkRotation const *arg_0);
@@ -72,7 +72,7 @@ void c_havok_world_inertia_view::havok_motion_get_world_inverse_inertia(s_havok_
 // order of the two stores at the end
 void c_havok_world_inertia_view::havok_motion_get_world_inertia(s_havok_rotation_matrix *out) const
 {
-	hkRotation *rows = &out->field_0;
+	hkRotation *rows = &out->columns;
 	float x = 1.0f / diagonal[0];
 	float y = 1.0f / diagonal[1];
 	float z = 1.0f / diagonal[2];

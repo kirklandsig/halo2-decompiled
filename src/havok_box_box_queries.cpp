@@ -95,7 +95,7 @@ void c_havok_box_pair_agent::havok_box_box_agent_update(s_havok_transform_agent_
 	{
 		__m128 grown_first = _mm_add_ps(first_box->half_extents, _mm_set_ps1(first_box->radius));
 		__m128 grown_second = _mm_add_ps(second_box->half_extents, _mm_set_ps1(second_box->radius));
-		c_havok_box_box_query query((long)a, (long)b, (long)input, field_8, arg_3, (long)a->placement + 0x20, grown_first,
+		c_havok_box_box_query query((long)a, (long)b, (long)input, contact_manager, arg_3, (long)a->placement + 0x20, grown_first,
 			(long)b->placement + 0x20, grown_second, input->tolerance);
 		query.havok_box_update_contact_manifold(&manifold);
 	}

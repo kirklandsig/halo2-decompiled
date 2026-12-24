@@ -50,6 +50,6 @@ void s_havok_body_observer_list::havok_body_add_contact_listener(long value)
 void c_havok_entity_configuration::havok_entity_apply_description(s_havok_entity_description const *description)
 {
 	havok_world_object_apply_properties(description);
-	field_48 = description->field_18;
-	field_5c = description->field_1a;
+	material_kind = description->material_kind;
+	contact_delay_ticks = description->contact_delay_ticks;
 }

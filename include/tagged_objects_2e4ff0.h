@@ -36,7 +36,7 @@ inline shorts_2e4ff0::shorts_2e4ff0() : data(0), size(0), capacity(0x80000000) {
 // an entry of the object's block: two 2-byte values and an array of them
 struct s_havok_sweep_grid_entry
 {
-	long field_0;
+	long boundary_endpoint;
 	shorts_2e4ff0 values;
 };
 

@@ -31,14 +31,14 @@ struct s_draw_sprite_definition
 	byte field_c[0x1c-0xc];
 	s_particle_property color, alpha, size, angle, frame;
 	byte field_6c[0x98-0x6c];
-	dword field_98;
+	dword input_mask;
 	s_draw_sprite_uv geometry;
 	box2f bounds;
 };
 struct s_draw_sprite_seed
 {
 	byte field_0[0x14];
-	word field_14, field_16;
+	word horizontal_flip_seed, sequence_seed;
 	byte field_18[0x3c-0x18];
 	dword color;
 };
@@ -68,7 +68,7 @@ struct s_draw_sprite_context
 	s_draw_sprite_sequence const *sequence;
 	real width;
 };
-typedef char check_draw_sprite_mask[offsetof(s_draw_sprite_definition, field_98)==0x98?1:-1];
+typedef char check_draw_sprite_mask[offsetof(s_draw_sprite_definition, input_mask)==0x98?1:-1];
 typedef char check_draw_sprite_frame[sizeof(s_draw_sprite_frame)==0x20?1:-1];
 
 real particle_evaluate_scalar_property(s_particle_property const *, real const *);
@@ -80,8 +80,8 @@ void effect_sprite_draw_quad(point3f *,point3f *,real,real,dword,real,real *,rea
 
 PRIVATE inline long sprite_flip(s_draw_sprite_definition const *definition,s_draw_sprite_seed const *seed)
 {
-	long flip=(definition->flags&2) && (seed->field_14&1)?1:0;
-	if((definition->flags&4) && (seed->field_16&1)) flip|=2;
+	long flip=(definition->flags&2) && (seed->horizontal_flip_seed&1)?1:0;
+	if((definition->flags&4) && (seed->sequence_seed&1)) flip|=2;
 	else flip&=~2;
 	return flip;
 }
@@ -113,7 +113,7 @@ void __stdcall particle_on_sprite_draw(s_draw_sprite_seed const *seed,s_particle
 {
 	real blend=0.0f;
 	s_draw_sprite_definition const *definition=context->definition;
-	values->particle_inputs_ensure(definition->field_98&0xf80f);
+	values->particle_inputs_ensure(definition->input_mask&0xf80f);
 	real angle=particle_evaluate_scalar_property(&definition->angle,values->values)*6.2831854820251465f;
 	color4f tint;
 	particle_evaluate_color_property(&definition->color,values->values,(color3f *)&tint.red);
@@ -160,7 +160,7 @@ void __stdcall particle_on_sprite_draw(s_draw_sprite_seed const *seed,s_particle
 			if(definition->flags&0x10)
 			{
 				long count=definition->sequence_count<1?1:definition->sequence_count;
-				long index=seed->field_16%count+definition->first_sequence;
+				long index=seed->sequence_seed%count+definition->first_sequence;
 				if(index<0) index=0; else if(index>bitmap->count-1) index=bitmap->count-1;
 				context->sequence=&bitmap->sequences[index];
 			}

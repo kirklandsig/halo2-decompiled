@@ -10,17 +10,17 @@
 
 struct s_simulation_controller
 {
-	long field_00;
-	long field_04;
-	long field_08;
+	long player_index;
+	long game_player_index;
+	long control_mode;
 	t_player_key key;
 	s_machine_address machine;
 	byte field_1e[2];
 	c_simulation_world_state *world;
-	bool field_24;
-	bool field_25;
+	bool has_left_game;
+	bool is_confirmed;
 	byte field_26[2];
-	long field_28;
+	long state_time;
 	s_player_action action;
 };
 
@@ -41,15 +41,15 @@ static __forceinline void simulation_controller_clear_action(s_player_action *ar
 void simulation_controller_initialize(s_simulation_controller *controller, c_simulation_world_state *world,
 	long field_00, long field_04, long field_08, const t_player_key *key, const s_machine_address *machine)
 {
-	controller->field_00 = field_00;
-	controller->field_04 = field_04;
-	controller->field_08 = field_08;
+	controller->player_index = field_00;
+	controller->game_player_index = field_04;
+	controller->control_mode = field_08;
 	memcpy(controller->key, *key, sizeof(controller->key));
 	controller->machine = *machine;
-	controller->field_24 = false;
+	controller->has_left_game = false;
 	controller->world = world;
-	controller->field_25 = !controller_world_is_authority(world);
-	controller->field_28 = NONE;
+	controller->is_confirmed = !controller_world_is_authority(world);
+	controller->state_time = NONE;
 	simulation_controller_clear_action(&controller->action);
 }
 
@@ -71,7 +71,7 @@ static __forceinline void release_block(void *block)
 void replication_node_start(s_replication_event_node *node, s_replication_event_queue *owner, dword mask)
 {
 	bool sent = false;
-	node->unknown00 = 1;
+	node->has_started = 1;
 	node->time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 	long i = 0;
 	do
@@ -198,11 +198,11 @@ s_replication_event_node *replication_node_new(s_replication_event_queue *owner)
 	s_replication_event_node *node = (s_replication_event_node *)handle_allocate(sizeof(s_replication_event_node));
 	if (node)
 	{
-		node->unknown00 = 0;
-		node->unknown04 = NONE;
+		node->has_started = 0;
+		node->definition_index = NONE;
 		node->timeout = NONE;
 		for (long i = 0; i < 2; i++)
-			(&node->unknown10)[i] = NONE;
+			(&node->first_entity_index)[i] = NONE;
 		node->data = 0;
 		node->size = 0;
 		node->active_mask = 0;
@@ -260,8 +260,8 @@ void simulation_event_send_to_machines(s_event_distribution *distribution, long 
 	c_simulation_view *view;
 	while (world_next_view(distribution->world, &iterator, &view))
 	{
-		if (view->established() && view->unknown1c >= 0 && view->unknown1c < 16 &&
-			(machine_mask & (1 << view->unknown1c)))
+		if (view->established() && view->machine_index >= 0 && view->machine_index < 16 &&
+			(machine_mask & (1 << view->machine_index)))
 			mask |= 1 << view->world_index;
 	}
 	if (mask)
@@ -270,14 +270,14 @@ void simulation_event_send_to_machines(s_event_distribution *distribution, long 
 		if (node)
 		{
 			c_simulation_event_definition *definition = distribution->definitions->handlers[type];
-			node->unknown04 = type;
+			node->definition_index = type;
 			node->timeout = timeout;
 			if (entity_count > 0 && entities[0] != NONE)
-				node->unknown10 = entities[0];
+				node->first_entity_index = entities[0];
 			for (long i = 1; i < entity_count; i++)
 			{
 				if (entities[i] != NONE)
-					(&node->unknown10)[i] = entities[i];
+					(&node->first_entity_index)[i] = entities[i];
 			}
 			bool data_copied = true;
 			if (size > 0)
@@ -337,7 +337,7 @@ void simulation_world_distribute_actor_controls(c_simulation_world_state *world,
   if (actor->actor_index != NONE && (mask & (1 << i)))
   {
    s_weapon_activity_result action;
-   simulation_control_from_actor_state(cursor, &action, actor->unknown04);
+   simulation_control_from_actor_state(cursor, &action, actor->unit_index);
    long index = actor->actor_index + 16;
    s_view_iterator iterator = { 0x10, 0 };
    c_simulation_view *view;
@@ -364,13 +364,13 @@ void simulation_world_distribute_player_controls(c_simulation_world_state *world
   s_simulation_world_player *player = &world->players[i];
   if (player->player_index != NONE && (mask & (1 << i)))
   {
-   byte *datum = g_player_records->data + (player->unknown04 & 0xffff) * 0x21c;
+   byte *datum = g_player_records->data + (player->datum_index & 0xffff) * 0x21c;
    s_weapon_activity_result action;
    simulation_control_from_player_action(&action, input + i * 0x5c, *(long *)(datum + 0x2c));
    if (*(long *)(datum + 0x2c) != NONE)
    {
     long index = player->player_index;
-    s_machine_address address = *(s_machine_address *)world->players[i].unknown18;
+    s_machine_address address = *(s_machine_address *)world->players[i].machine;
     s_view_iterator iterator = { 0x10, 0 };
     c_simulation_view *view;
     while (world_next_view(world, &iterator, &view))
@@ -407,29 +407,29 @@ void bitstream_begin_reading(s_bitstream *stream);
 // @retail 0x847d0
 void simulation_controller_set_action(s_simulation_controller *controller, s_player_action *input)
 {
- if (controller->field_08 != 1 && controller->field_08 != 2)
+ if (controller->control_mode != 1 && controller->control_mode != 2)
  {
   byte buffer[0x5c];
   s_bitstream stream;
   stream.data = buffer;
   stream.size_in_bytes = sizeof(buffer);
-  stream.unknown08 = 1;
+  stream.byte_alignment = 1;
   stream.mode = 1;
   memset(buffer, 0, sizeof(buffer));
   stream.bit_position = 0;
   stream.checkpoint_count = 0;
   stream.error = false;
-  stream.unknown2c = 0;
-  stream.unknown30 = 0;
+  stream.discarded_bit_count = 0;
+  stream.rollback_count = 0;
   player_action_encode(&stream, input);
   long size = (stream.bit_position + 7) / 8;
   stream.size_in_bytes = size;
-  long remainder = stream.size_in_bytes % stream.unknown08;
-  if (remainder) stream.size_in_bytes += stream.unknown08 - remainder;
+  long remainder = stream.size_in_bytes % stream.byte_alignment;
+  if (remainder) stream.size_in_bytes += stream.byte_alignment - remainder;
   stream.mode = 2;
   bitstream_begin_reading(&stream);
   player_action_decode(&stream, &controller->action);
-  controller->field_28 = g_game_time_globals->game_time;
+  controller->state_time = g_game_time_globals->game_time;
  }
  else
  {
@@ -438,19 +438,19 @@ void simulation_controller_set_action(s_simulation_controller *controller, s_pla
   s_view_iterator iterator = { 0xa, 0 };
   world_next_view(controller->world, &iterator, &view);
   if (view) destination = (c_control_replicator *)((byte *)view->data + 0x5098);
-  controller->field_28 = g_game_time_globals->game_time;
+  controller->state_time = g_game_time_globals->game_time;
   controller->action = *input;
   s_weapon_activity_result action;
   simulation_control_from_player_action(&action, (const byte *)&controller->action,
-   *(long *)(g_player_records->data + (controller->field_04 & 0xffff) * 0x21c + 0x2c));
+   *(long *)(g_player_records->data + (controller->game_player_index & 0xffff) * 0x21c + 0x2c));
   s_player_object_motion motion;
-  bool valid = simulation_player_get_motion(controller->field_04, &motion);
+  bool valid = simulation_player_get_motion(controller->game_player_index, &motion);
   if (destination)
   {
-   long index = controller->field_00;
-   memcpy(&destination->data18[index], &action, sizeof(action));
+   long index = controller->player_index;
+   memcpy(&destination->controls[index], &action, sizeof(action));
    destination->active_mask |= 1 << index;
-   if (controller->field_08 == 1 && valid)
+   if (controller->control_mode == 1 && valid)
     destination->set_data720(index, (const s_dword40 *)&motion);
   }
  }

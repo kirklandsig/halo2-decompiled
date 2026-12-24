@@ -53,7 +53,7 @@ public:
 	c_ui_list_entry items[4];
 	word gamertags[0x22][0x40];
 	c_list_item_handler handler;
-	long value13a0;
+	long memory_unit_change_time;
 };
 
 // @retail 0x24ae4b
@@ -61,7 +61,7 @@ c_gamertag_select_list::c_gamertag_select_list(word user_flags) :
 	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_gamertag_select_list::handle_item)
 {
-	value13a0 = 0;
+	memory_unit_change_time = 0;
 	data = user_interface_data_new("gamertag list", 0x22, 0x74);
 	record_pool_activate(data);
 	delegate_register(&item_handlers, &handler);
@@ -239,7 +239,7 @@ void c_gamertag_select_list::v1()
 	{
 		add_child(&items[count]);
 	}
-	value13a0 = g_input_memory_unit_change_time;
+	memory_unit_change_time = g_input_memory_unit_change_time;
 	((c_widget *)this)->c_widget::v9();
 	focus_signed_in_gamertag();
 }
@@ -250,7 +250,7 @@ void c_gamertag_select_list::v20(c_ui_widget *widget, long index)
 
 	if (text)
 	{
-		short gamertag = (short)widget_item(widget)->value70;
+		short gamertag = (short)widget_item(widget)->datum_index;
 
 		text->widget_get_text_buffer()->set_text(gamertags[gamertag]);
 	}
@@ -273,7 +273,7 @@ void c_gamertag_select_list::focus_signed_in_gamertag()
 	{
 		char gamertag[16];
 
-		strncpy(gamertag, (char const *)settings.unknown048, 16);
+		strncpy(gamertag, (char const *)settings.gamertag, 16);
 		gamertag[15] = 0;
 		if ((long)string_length_limited(gamertag, 15) > 0)
 		{
@@ -312,7 +312,7 @@ c_ui_screen *__stdcall online_open_account_picker(s_screen_parameters *parameter
 // @retail 0x24b1bf
 void c_gamertag_select_list::reload_if_changed()
 {
-	if (g_input_memory_unit_change_time != value13a0)
+	if (g_input_memory_unit_change_time != memory_unit_change_time)
 	{
 		s_screen_parameters parameters;
 
@@ -342,7 +342,7 @@ c_ui_screen *__stdcall online_open_account_picker(s_screen_parameters *parameter
 {
 	c_gamertag_select_screen *screen = new c_gamertag_select_screen(parameters->a, parameters->b, parameters->user_flags);
 
-	screen->m6c = true;
+	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -389,7 +389,7 @@ void c_gamertag_select_screen::v3()
 	text = find_child(6, 2, false);
 	if (text)
 	{
-		text->value6e = region == 0;
+		text->is_visible = region == 0;
 	}
 	c_ui_widget::v3();
 }

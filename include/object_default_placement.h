@@ -29,11 +29,11 @@ struct s_object_default_placement_view
 	byte unknown000[4];
 	dword : 7;
 	dword hidden : 1;
-	dword flag8 : 1;
+	dword is_in_clusters : 1;
 	dword : 23;
 	byte unknown008[0xc0 - 0x8];
 	byte : 6;
-	byte flag_c0_6 : 1;
+	byte physics_active : 1;
 	byte : 1;
 };
 
@@ -53,7 +53,7 @@ __forceinline void object_reset_default_placement(long object_index, s_object_de
 	bool reset_velocity)
 {
 	object_detach_by_type(object_index);
-	if (TEST_FIELD_BIT(object->flag_c0_6))
+	if (TEST_FIELD_BIT(object->physics_active))
 		object_physics_remove_from_world(object_index);
 	object_set_position_and_axes(object_index, g_real_math_origin3d, g_real_math_forward3d, g_real_math_up3d, NULL, false);
 	if (reset_velocity)
@@ -62,7 +62,7 @@ __forceinline void object_reset_default_placement(long object_index, s_object_de
 
 	s_object_default_placement_view *placed = object_default_placement_get(object_index);
 	placed->hidden = false;
-	if (!TEST_FIELD_BIT(placed->flag8) && g_object_globals && *(byte *)g_object_globals)
+	if (!TEST_FIELD_BIT(placed->is_in_clusters) && g_object_globals && *(byte *)g_object_globals)
 		object_add_to_clusters(object_index, 0);
 	object_make_active(object_index);
 }

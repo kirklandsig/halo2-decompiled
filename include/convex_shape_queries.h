@@ -9,10 +9,10 @@
    it belongs to (or 0) at +8 */
 struct c_model_shape : c_a
 {
-	union { long element; long field_8; };
+	union { long element; long user_value; };
 
 	c_model_shape() : element(0) {}
-	c_model_shape(word references) { unknown06 = references; element = 0; }
+	c_model_shape(word references) { reference_count = references; element = 0; }
 	c_model_shape(void *owner) : element((long)owner) {}
 };
 
@@ -45,7 +45,7 @@ struct s_havok_shape_vertex_layout
 struct c_shape_first_vector
 {
 	char header[0x10];
-	union { __m128 half_extents; long field_10; };
+	union { __m128 half_extents; long vertex_storage; };
 
 	void get_first_vertex(__m128 *out) const;
 	long *get_vertex_storage(long index);

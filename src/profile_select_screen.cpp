@@ -15,11 +15,11 @@ struct s_profile_list_cached_entry
 {
 	long index;
 	byte field_04[8];
-	word field_0c[32];
-	char field_4c[16];
+	word base_name[32];
+	char gamertag[16];
 	byte field_5c[0x11c - 0x5c];
-	byte field_11c[0x1e4 - 0x11c];
-	word field_1e4[50];
+	byte appearance[0x1e4 - 0x11c];
+	word display_name[50];
 };
 
 short player_slot_count_active(void);
@@ -30,7 +30,7 @@ bool profile_edit_prompt_new_name(long controller, long type);
 bool c_profile_selection_list_base::profile_list_prompt_new_name(long controller)
 {
 	long type = 0;
-	if (!field_89)
+	if (!is_edit_mode)
 		type = player_slot_count_active() ? 2 : 1;
 	return profile_edit_prompt_new_name(controller, type);
 }
@@ -103,8 +103,8 @@ bool c_profile_select_screen::profile_select_is_new_entry()
 {
 	s_profile_list_datum *datum = (s_profile_list_datum *)record_pool_lookup(profile_choices.data, profile_choices.get_focused_datum());
 	if (datum)
-		return value19b4 = datum->index == NONE;
-	return value19b4;
+		return is_new_entry_focused = datum->index == NONE;
+	return is_new_entry_focused;
 }
 
 // Caches and returns the focused profile entry, falling back to the cached copy when focus is absent.
@@ -128,7 +128,7 @@ void widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long
 // @retail 0x24a09b
 void c_profile_selection_list_base::v20(c_ui_widget *item, long)
 {
-	long datum_index = ((c_ui_list_entry *)item)->value70;
+	long datum_index = ((c_ui_list_entry *)item)->datum_index;
 	if (datum_index != NONE)
 	{
 		c_label_widget_base *text = (c_label_widget_base *)item->find_child(6, 0, false);
@@ -138,22 +138,22 @@ void c_profile_selection_list_base::v20(c_ui_widget *item, long)
 			s_widget_item layout;
 			if (datum->index == NONE)
 			{
-				layout.value5e = true;
+				layout.shows_placeholder = true;
 				layout.flags = 0x20;
 				text->widget_text_set_from_screen(0x12000195);
-				text->value6e = true;
+				text->is_visible = true;
 			}
 			else
 			{
 				void const *appearance = profile_list_get_appearance(datum->index);
-				layout.value4 = (long)profile_list_get_display_name(datum->index, online_can_sign_in_automatically());
+				layout.display_text = (long)profile_list_get_display_name(datum->index, online_can_sign_in_automatically());
 				layout.flags |= 1;
 				if (appearance)
 				{
-					memcpy(layout.value48, appearance, sizeof(layout.value48));
+					memcpy(layout.appearance, appearance, sizeof(layout.appearance));
 					layout.flags |= 2;
 				}
-				text->value6e = false;
+				text->is_visible = false;
 			}
 			widget_populate_item_groups(&layout, item, 1);
 		}
@@ -171,20 +171,20 @@ word const *c_profile_selection_list_base::profile_list_get_display_name(long in
 	{
 		if (entries[i].index == index)
 		{
-			if (append && entries[i].field_4c[0])
+			if (append && entries[i].gamertag[0])
 			{
 				word suffix[16] = { 0 };
-				ascii_string_to_unicode(entries[i].field_4c, suffix, sizeof(suffix) / sizeof(suffix[0]) - 1);
-				long maximum_length = sizeof(entries[i].field_1e4) / sizeof(entries[i].field_1e4[0]) - 1;
-				unicode_string_copy(entries[i].field_1e4, entries[i].field_0c, maximum_length);
-				wcsncat((wchar_t *)entries[i].field_1e4, L" (", maximum_length);
-				wcsncat((wchar_t *)entries[i].field_1e4, (wchar_t *)suffix, maximum_length);
-				wcsncat((wchar_t *)entries[i].field_1e4, L")", maximum_length);
-				entries[i].field_1e4[maximum_length] = 0;
-				result = entries[i].field_1e4;
+				ascii_string_to_unicode(entries[i].gamertag, suffix, sizeof(suffix) / sizeof(suffix[0]) - 1);
+				long maximum_length = sizeof(entries[i].display_name) / sizeof(entries[i].display_name[0]) - 1;
+				unicode_string_copy(entries[i].display_name, entries[i].base_name, maximum_length);
+				wcsncat((wchar_t *)entries[i].display_name, L" (", maximum_length);
+				wcsncat((wchar_t *)entries[i].display_name, (wchar_t *)suffix, maximum_length);
+				wcsncat((wchar_t *)entries[i].display_name, L")", maximum_length);
+				entries[i].display_name[maximum_length] = 0;
+				result = entries[i].display_name;
 			}
 			else
-				result = entries[i].field_0c;
+				result = entries[i].base_name;
 			break;
 		}
 	}
@@ -206,7 +206,7 @@ void c_profile_selection_list_base::v24()
 	long i = 0;
 	for (c_ui_widget *item = child; item && i < 16; item = item->next, ++i)
 	{
-		long datum_index = ((c_ui_list_entry *)item)->value70;
+		long datum_index = ((c_ui_list_entry *)item)->datum_index;
 		if (datum_index != NONE)
 		{
 			s_profile_list_datum *datum = (s_profile_list_datum *)record_pool_lookup(data, datum_index);
@@ -248,7 +248,7 @@ void c_profile_selection_list_base::v24()
 				else if (!player_profile_load(index, settings))
 				{
 					memset(settings, 0, sizeof(*settings));
-					saved_game_copy_file_title(entry->index, entry->field_0c);
+					saved_game_copy_file_title(entry->index, entry->base_name);
 				}
 			}
 		}
@@ -259,15 +259,15 @@ void c_profile_selection_list_base::v24()
 // @retail 0x249f0d abstract
 c_profile_selection_list_base::c_profile_selection_list_base(word arg_0) :
 	c_list_widget_with_items(arg_0),
-	field_88(0),
-	field_89(false),
-	field_8a(false),
-	field_8c(NONE),
-	field_90(this, (list_item_method)&c_profile_selection_list_base::profile_list_on_selection)
+	requires_online_sign_in(0),
+	is_edit_mode(false),
+	is_delete_pending(false),
+	cached_edit_index(NONE),
+	selection_callback(this, (list_item_method)&c_profile_selection_list_base::profile_list_on_selection)
 {
 	data = user_interface_data_new("player profile list", 0x1001, 8);
 	record_pool_activate(data);
-	delegate_register(&item_handlers, &field_90);
+	delegate_register(&item_handlers, &selection_callback);
 }
 
 void list_detach_children(c_ui_item_list *arg_0);
@@ -281,7 +281,7 @@ void profile_list_rebuild(void *arg_0)
 	c_profile_selection_list_base *local_0 = (c_profile_selection_list_base *)arg_0;
 	record_pool_release_all(local_0->data);
 	list_detach_children(local_0);
-	bool local_1 = !local_0->field_89;
+	bool local_1 = !local_0->is_edit_mode;
 	word local_2 = 0x1000;
 	long local_3[0x1000];
 	long local_4 = 0;
@@ -299,7 +299,7 @@ void profile_list_rebuild(void *arg_0)
 	}
 	for (; local_5 < local_2; ++local_5)
 	{
-		if (local_0->field_89 || !player_slot_profile_in_use(local_3[local_5]))
+		if (local_0->is_edit_mode || !player_slot_profile_in_use(local_3[local_5]))
 		{
 			long local_8 = record_pool_allocate(local_0->data);
 			((s_profile_list_datum *)local_0->data->data)[local_8 & 0xffff].index = local_3[local_5];
@@ -339,7 +339,7 @@ void c_profile_selection_list_base::profile_list_on_selection(s_controller_refer
 	{
 		if (local_0->index == NONE)
 		{
-			if (profile_list_prompt_new_name((*arg_0)->controller_index) && !field_89)
+			if (profile_list_prompt_new_name((*arg_0)->controller_index) && !is_edit_mode)
 				window_manager_go_back(v11(), v12());
 		}
 		else
@@ -347,7 +347,7 @@ void c_profile_selection_list_base::profile_list_on_selection(s_controller_refer
 			s_player_profile_settings local_1;
 			if (player_profile_load(local_0->index, &local_1))
 			{
-				if (field_89)
+				if (is_edit_mode)
 				{
 					s_screen_parameters local_2;
 					local_2.field_c = 0;
@@ -366,7 +366,7 @@ void c_profile_selection_list_base::profile_list_on_selection(s_controller_refer
 					local_4->initialize((*arg_0)->controller_index);
 					local_4->set_profile_index(local_0->index);
 					global_preferences_set_profile_name((*arg_0)->controller_index, (wchar_t const *)local_1.name);
-					if (field_88)
+					if (requires_online_sign_in)
 					{
 						if (transport_is_started())
 						{
@@ -405,7 +405,7 @@ void c_profile_selection_list_base::profile_list_on_selection(s_controller_refer
 			else
 			{
 				g_profile_pending_delete_index = local_0->index;
-				field_8a = true;
+				is_delete_pending = true;
 				dialog_choice_show(1, 0x77, 4, 1 << (*arg_0)->controller_index, dialog_callback_delete_unreadable_profile, 0, 0);
 			}
 		}
@@ -455,7 +455,7 @@ void profile_select_update_model(dword const *arg_0, c_ui_model_view *arg_1, lon
 	if (arg_1)
 	{
 		if (arg_3)
-			arg_1->value6e = false;
+			arg_1->is_visible = false;
 		else
 			model_widget_show_player(arg_1, arg_0, arg_2);
 	}
@@ -478,17 +478,17 @@ void c_profile_select_screen::v3()
 	bool local_0 = profile_select_is_new_entry();
 	s_profile_list_cached_entry *local_1 = profile_select_get_current_entry();
 	dword local_2[4];
-	memcpy(local_2, local_1->field_11c, sizeof(local_2));
+	memcpy(local_2, local_1->appearance, sizeof(local_2));
 	s_widget_item local_3;
 	if (local_0)
 	{
-		local_3.value5e = true;
+		local_3.shows_placeholder = true;
 		local_3.flags = 0x20;
 	}
 	else
 	{
-		local_3.value4 = (long)local_1->field_0c;
-		memcpy(local_3.value48, local_2, sizeof(local_2));
+		local_3.display_text = (long)local_1->base_name;
+		memcpy(local_3.appearance, local_2, sizeof(local_2));
 		local_3.flags = 3;
 	}
 	widget_populate_item_groups(&local_3, this, 1);
@@ -509,7 +509,7 @@ void c_profile_select_screen::v3()
 			}
 		}
 		local_4->widget_text_set_from_screen(local_5);
-		local_4->value6e = true;
+		local_4->is_visible = true;
 	}
 	local_4 = (c_label_widget_base *)find_child(6, 5, false);
 	if (local_4)
@@ -527,7 +527,7 @@ void c_profile_select_screen::v3()
 			}
 		}
 		local_4->widget_text_set_from_screen(local_5);
-		local_4->value6e = true;
+		local_4->is_visible = true;
 	}
 	local_4 = (c_label_widget_base *)find_child(6, 6, false);
 	if (local_4)

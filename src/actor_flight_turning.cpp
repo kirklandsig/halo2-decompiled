@@ -17,9 +17,9 @@ real vector2f_signed_angle_between(vector2f const *a, vector2f const *b);
 struct s_actor_flight_turn_limits
 {
     byte field_0[0x30];
-    real field_30;
-    real field_34;
-    real field_38;
+    real max_turn_angle;
+    real max_turn_change;
+    real yaw_scale;
 };
 
 PRIVATE __forceinline real actor_flight_normalize_heading(vector3f *arg_0, real *length = NULL)
@@ -59,18 +59,18 @@ void actor_flight_turn_toward(long arg_0, long arg_1, vector3f const *arg_2,
     if (local_4 > 0.0f && normalize2d_fast(&local_6) != 0.0f)
     {
         local_8 = vector2f_signed_angle_between(&local_6, (vector2f const *)&local_3);
-        if (local_2->field_38 > 0.0f) local_8 *= local_2->field_38;
+        if (local_2->yaw_scale > 0.0f) local_8 *= local_2->yaw_scale;
         real local_11 = vector3f_angle_between(&local_3, arg_3);
         if (arg_3->k < 0.0f) local_11 = -local_11;
         real local_12 = vector3f_angle_between(arg_2, &local_5);
         if (arg_2->k < 0.0f) local_12 = -local_12;
         local_9 = local_11 - local_12;
-        real local_13 = local_2->field_30 > 0.0f ? local_2->field_30 * 0.01745329238474369f : 1.5707963705062866f;
+        real local_13 = local_2->max_turn_angle > 0.0f ? local_2->max_turn_angle * 0.01745329238474369f : 1.5707963705062866f;
         local_8 = PIN_126660(local_8, -local_13, local_13);
         local_9 = PIN_126660(local_9, -local_13, local_13);
         real yaw_delta = local_8 - *(real *)((byte *)local_0 + 0x658);
         real yaw_limit = 6.2831854820251465f;
-        if (local_2->field_34 > 0.0f) yaw_limit = local_2->field_34 * 0.01745329238474369f;
+        if (local_2->max_turn_change > 0.0f) yaw_limit = local_2->max_turn_change * 0.01745329238474369f;
         if (!(0.0f > *(real *)((byte *)local_0 + 0x658) * yaw_delta))
         {
             yaw_limit *= arg_4;
@@ -81,7 +81,7 @@ void actor_flight_turn_toward(long arg_0, long arg_1, vector3f const *arg_2,
         local_8 = yaw_delta + *(real *)((byte *)local_0 + 0x658);
         real pitch_delta = local_9 - *(real *)((byte *)local_0 + 0x660);
         real pitch_limit = 6.2831854820251465f;
-        if (local_2->field_34 > 0.0f) pitch_limit = local_2->field_34 * 0.01745329238474369f;
+        if (local_2->max_turn_change > 0.0f) pitch_limit = local_2->max_turn_change * 0.01745329238474369f;
         if (!(0.0f > *(real *)((byte *)local_0 + 0x660) * pitch_delta))
         {
             pitch_limit *= arg_4;

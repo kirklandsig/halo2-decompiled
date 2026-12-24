@@ -15,7 +15,7 @@ char const *c_havok_fixed_motion::next_result(s_havok_motion_step const *, float
 c_havok_fixed_motion::c_havok_fixed_motion(void const *position, void const *orientation)
 	: c_havok_keyframed_motion(position, orientation)
 {
-	field_10 = 0;
+	scalar_inverse_inertia = 0;
 	havok_motion_set_inverse_mass(0);
-	field_70.m128_f32[3] = 1.0f;
+	world_centre_and_fraction.m128_f32[3] = 1.0f;
 }

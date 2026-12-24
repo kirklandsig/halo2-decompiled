@@ -18,9 +18,9 @@ void __cdecl havok_welder_query_closest_points(s_havok_child_query_body const *a
 void c_havok_bounded_pair_agent::havok_welder_update_filter(s_havok_tree_type_view **other, s_havok_tree_body_view const *description, s_havok_tree_filter_context const *context)
 {
 	s_havok_tree_body_view wrapped;
-	wrapped.field_8 = description->field_8;
+	wrapped.placement = description->placement;
 	wrapped.parent = description;
 	wrapped.shape = (s_havok_tree_collection_wrapper const *)description->shape->inner;
-	wrapped.field_4 = description->field_4;
+	wrapped.key = description->key;
 	havok_tree_agent_update_filter(other, &wrapped, context);
 }

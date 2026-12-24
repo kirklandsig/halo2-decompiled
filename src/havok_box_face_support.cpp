@@ -54,8 +54,8 @@ public:
 	__m128 first_direction;
 	char unknown40[0x30];
 	s_havok_relative_box_transform transform;
-	__m128 axis_values_b0;
-	__m128 axis_values_c0;
+	__m128 first_frame_center_offset;
+	__m128 second_frame_center_offset;
 
 	void havok_box_first_face_support(s_havok_box_face_candidate *face, int axis) const;
 	void havok_box_second_face_support(s_havok_box_face_candidate *face, int axis) const;
@@ -72,7 +72,7 @@ void c_havok_box_face_support::havok_box_first_face_support(s_havok_box_face_can
 	axis_direction.m128_f32[3] = 0.0f;
 	axis_direction.m128_f32[1] = transform.axes[1].m128_f32[axis];
 	axis_direction.m128_f32[2] = transform.axes[2].m128_f32[axis];
-	if (axis_values_b0.m128_f32[axis] < 0.0f)
+	if (first_frame_center_offset.m128_f32[axis] < 0.0f)
 	{
 		face->side = -1.0f;
 		normal = first_direction;
@@ -85,7 +85,7 @@ void c_havok_box_face_support::havok_box_first_face_support(s_havok_box_face_can
 	float const side_value = face->side;
 	__m128 const zero = _mm_set_ss(0.0f);
 	__m128 const tiny = _mm_set_ss(1e-5f);
-	__m128 const positive = _mm_cmpgt_ps(axis_values_c0, spread_306d00(zero));
+	__m128 const positive = _mm_cmpgt_ps(second_frame_center_offset, spread_306d00(zero));
 	__m128 const negative_tiny = {-1e-5f, -1e-5f, -1e-5f, 0.0f};
 	__m128 const nudge = _mm_or_ps(_mm_and_ps(positive, spread_306d00(tiny)), _mm_andnot_ps(positive, negative_tiny));
 	__m128 signs = _mm_add_ps(axis_direction, _mm_mul_ps(splat_306b90(side_value), nudge));
@@ -101,7 +101,7 @@ void c_havok_box_face_support::havok_box_second_face_support(s_havok_box_face_ca
 {
 	face->axis = (unsigned short)(axis + 3);
 	__m128 const axis_direction = transform.axes[axis];
-	if (axis_values_c0.m128_f32[axis] < 0.0f)
+	if (second_frame_center_offset.m128_f32[axis] < 0.0f)
 	{
 		face->side = -1.0f;
 		face->first_frame_normal = _mm_xor_ps(second_direction, *(__m128 const *)g_havok_vector_sign_mask);
@@ -113,7 +113,7 @@ void c_havok_box_face_support::havok_box_second_face_support(s_havok_box_face_ca
 	}
 	__m128 const zero = _mm_set_ss(0.0f);
 	__m128 const tiny = _mm_set_ss(-1e-5f);
-	__m128 const positive = _mm_cmpgt_ps(axis_values_b0, spread_306d00(zero));
+	__m128 const positive = _mm_cmpgt_ps(first_frame_center_offset, spread_306d00(zero));
 	__m128 const scale = _mm_set_ss(-face->side);
 	__m128 const positive_tiny = {1e-5f, 1e-5f, 1e-5f, 0.0f};
 	__m128 const nudge = _mm_or_ps(_mm_and_ps(positive, spread_306d00(tiny)), _mm_andnot_ps(positive, positive_tiny));

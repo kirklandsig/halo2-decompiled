@@ -32,9 +32,9 @@ public:
 struct s_havok_filter_key_view
 {
 	char unknown0[0x1c];
-	long key_1c;
-	long key_20;
-	long key_24;
+	long body_key;
+	long shape_ray_key;
+	long world_ray_key;
 };
 
 // a pair's side seen as a chain: an object, the key of the part concerned
@@ -47,7 +47,7 @@ struct s_havok_filtered_shape_chain
 	long field_8;
 	s_havok_filtered_shape_chain const *parent;
 	char unknown10[0xc];
-	long key_1c;
+	long collision_filter;
 };
 
 // per-kind flags, bit 2: an object of that kind gives the key of its parts
@@ -92,7 +92,7 @@ typedef char assert_pair_filter_field[(offsetof(c_havok_collision_group_filter, 
 typedef char assert_pair_filter_table[(offsetof(c_havok_collision_group_filter, enabled) == 0x1c) ? 1 : -1];
 typedef char assert_pair_reference_size[(sizeof(c_contact_rule_fallback) == 8) ? 1 : -1];
 typedef char assert_pair_allocation_size[(offsetof(c_contact_rule_fallback, flags) == 4) ? 1 : -1];
-typedef char assert_pair_reference_count[(offsetof(c_contact_rule_fallback, unknown06) == 6) ? 1 : -1];
+typedef char assert_pair_reference_count[(offsetof(c_contact_rule_fallback, reference_count) == 6) ? 1 : -1];
 
 // @retail 0x2df8a0
 hkBool c_contact_rule_fallback::accepts(long a, long b)
@@ -105,15 +105,15 @@ hkBool c_contact_rule_fallback::accepts(long a, long b)
 hkBool c_havok_collision_group_filter::havok_filter_test_ray_child(void const *arg_0, void const *arg_1, long arg_2)
 {
 	long b = ((c_havok_filtered_collection const *)arg_1)->key(arg_2);
-	return test(((s_havok_filter_key_view const *)arg_0)->key_20, b);
+	return test(((s_havok_filter_key_view const *)arg_0)->shape_ray_key, b);
 }
 
 // Tells whether two bodies may collide, by their filter keys.
 // @retail 0x2df9d0
 hkBool c_havok_collision_group_filter::havok_mask_filter_test_bodies(void const *arg_0, void const *arg_1)
 {
-	return test(((s_havok_filter_key_view const *)arg_0)->key_1c,
-		((s_havok_filter_key_view const *)arg_1)->key_1c);
+	return test(((s_havok_filter_key_view const *)arg_0)->body_key,
+		((s_havok_filter_key_view const *)arg_1)->body_key);
 }
 
 // the key of a chain (its outermost link's for the whole, else its part's)
@@ -130,7 +130,7 @@ hkBool c_havok_collision_group_filter::havok_mask_filter_test_child(s_havok_shap
 		{
 			root = root->parent;
 		}
-		a = root->key_1c;
+		a = root->collision_filter;
 	}
 	else
 	{
@@ -143,8 +143,8 @@ hkBool c_havok_collision_group_filter::havok_mask_filter_test_child(s_havok_shap
 // @retail 0x2dfae0
 hkBool c_havok_collision_group_filter::havok_mask_filter_test_ray(void const *arg_0, void const *arg_1)
 {
-	return test(((s_havok_filter_key_view const *)arg_0)->key_24,
-		((s_havok_filter_key_view const *)arg_1)->key_1c);
+	return test(((s_havok_filter_key_view const *)arg_0)->world_ray_key,
+		((s_havok_filter_key_view const *)arg_1)->body_key);
 }
 
 // Filters object pairs, shape children and rays using group exclusions and a table of enabled pairs.

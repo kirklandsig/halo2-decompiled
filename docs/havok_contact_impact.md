@@ -266,7 +266,7 @@ bool havok_contact_try_record_impact(s_component_contact_pair const *contact, hk
 
 		if (biped->unknown3dd[0] && other_object && other_object->type == 0)
 			return false;
-		if (!biped->unknown34b)
+		if (!biped->ragdoll_mode)
 		{
 			bool result = false;
 
@@ -330,8 +330,8 @@ None: both callees are `matched`.
   `0x1cfd24`), the component and the scale on the stack, `ret 8`. It scales
   the impact by the square root of the product of one material value per body
   (see [Findings](#findings-about-existing-names) for its name), and stores
-  it in `component->unknown14` when it is larger than the stored value
-  or 0.35 seconds have passed; it always sets `component->unknown10` to the
+  it in `component->recent_impact_speed` when it is larger than the stored value
+  or 0.35 seconds have passed; it always sets `component->last_impact_time` to the
   game time (`src/havok_components.cpp:1083`–`1117`).
 
 ## Existing declarations

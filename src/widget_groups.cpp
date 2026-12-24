@@ -48,19 +48,19 @@ c_ui_image::c_ui_image(s_bitmap_block *definition) :
 	c_ui_widget(8, 0),
 	definition(definition),
 	start_time(g_window_manager_time_ms),
-	value78(0)
+	previous_frame_time(0)
 {
-	memset(&value7c, 0, 2 * sizeof(real));
-	value7c = 0.0f;
-	value84 = 0.0f;
+	memset(&scroll_offset_x, 0, 2 * sizeof(real));
+	scroll_offset_x = 0.0f;
+	fill_fraction = 0.0f;
 	sequence = 0;
 	bitmap = 0;
-	value80 = 0.0f;
+	scroll_offset_y = 0.0f;
 	s_bitmap_element *shown = 0;
 	s_bitmap_group_view *volatile group = 0;
 	s_widget_bounds bounds;
 
-	value68 = this->definition->value04 - 1;
+	animation_index = this->definition->animation_index - 1;
 	ui_preload_bitmap_group(this->definition->tag_index);
 	if (this->definition->tag_index != NONE)
 	{
@@ -106,7 +106,7 @@ bounds_done:
 	{
 		sequence = this->definition->sequence;
 	}
-	value6a = definition->value20;
+	layer = definition->layer;
 }
 
 // Represents a model in a screen pane and takes its bounds from the model definition.
@@ -115,9 +115,9 @@ c_ui_model_view::c_ui_model_view(s_model_block *definition) :
 	c_ui_widget(7, 0),
 	definition(definition)
 {
-	value68 = definition->value04 - 1;
+	animation_index = definition->animation_index - 1;
 	bounds = definition->bounds;
-	value6a = definition->value08;
+	layer = definition->layer;
 }
 
 // Displays an emblem using the player appearance, team and image selected for the item.
@@ -127,10 +127,10 @@ c_emblem_widget::c_emblem_widget(s_widget_block_24 *definition) :
 	value84(NONE)
 {
 	this->definition = definition;
-	memset(value74, 0, sizeof(value74));
+	memset(appearance, 0, sizeof(appearance));
 	bounds = this->definition->bounds;
-	value68 = definition->value04;
-	value6a = definition->value08;
+	animation_index = definition->animation_index;
+	layer = definition->layer;
 	if (this->definition->tag_index != NONE)
 	{
 		ui_preload_bitmap_group(this->definition->tag_index);
@@ -217,7 +217,7 @@ c_label_widget_base *widget_group_add_text(c_ui_widget *parent, long index, s_te
 	}
 	if (text)
 	{
-		text->m6c = true;
+		text->is_heap_allocated = true;
 		parent->add_child(text);
 		widget_text_apply_definition(text, (short)index, definition);
 		text->widget_get_text_buffer()->set_text((word *)L"");
@@ -233,7 +233,7 @@ c_emblem_widget *widget_add_emblem(c_ui_widget *parent, s_widget_block_24 *defin
 
 	if (widget)
 	{
-		widget->m6c = true;
+		widget->is_heap_allocated = true;
 		parent->add_child(widget);
 	}
 	return widget;
@@ -262,9 +262,9 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 		s_widget_group_definition *definition = (s_widget_group_definition *)g_tag_instances[tag_index & 0xffff].bytes;
 		long team_index = widget_item_get_team(item);
 		word *text_address = (word *)widget_item_record_text_pointer(item);
-		s_player_appearance const *appearance = TEST_FIELD_BIT(item->unknown1) ? (s_player_appearance const *)item->value48 : NULL;
+		s_player_appearance const *appearance = TEST_FIELD_BIT(item->has_appearance) ? (s_player_appearance const *)item->appearance : NULL;
 		long text_id = widget_item_get_text_id(item);
-		word *text = TEST_FIELD_BIT(item->unknown4) ? (word *)item->unknown08 : NULL;
+		word *text = TEST_FIELD_BIT(item->has_inline_text) ? (word *)item->inline_text : NULL;
 		byte shown = widget_item_shows_placeholder(item);
 		long bitmap_index = widget_item_get_range(item);
 		long frame_count = widget_item_get_color_icon_frame(item);
@@ -297,13 +297,13 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 				if (appearance)
 					emblem_widget_set_appearance((s_picture_widget_view *)widget, (short)team_index, (short)bitmap_index, appearance);
 				else
-					widget->value6e = false;
+					widget->is_visible = false;
 				break;
 
 			case 8:
-				if (widget->value0a != NONE)
+				if (widget->definition_index != NONE)
 				{
-					long id = *(long *)definition->bitmaps[widget->value0a].unknown2c;
+					long id = *(long *)definition->bitmaps[widget->definition_index].role_string_id;
 					switch (id)
 					{
 					case 0x1400069a:
@@ -313,42 +313,42 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 							if (frame_count > 1)
 								frame = frame_count - 1;
 							widget->color = colors[0];
-							widget->value6e = true;
+							widget->is_visible = true;
 							bitmap_widget_set_frame((s_picture_widget_view *)widget, (short)frame);
 						}
 						else
-							widget->value6e = false;
+							widget->is_visible = false;
 						break;
 					case 0x0900069c:
 						if ((short)bitmap_index != NONE)
 						{
 							bitmap_widget_set_frame((s_picture_widget_view *)widget, (short)bitmap_index);
-							widget->value6e = true;
+							widget->is_visible = true;
 						}
 						else
-							widget->value6e = false;
+							widget->is_visible = false;
 						break;
 					case 0x0e00069b:
-						widget->value6e = shown != 0;
+						widget->is_visible = shown != 0;
 						break;
 					}
 				}
 				break;
 
 			case 6:
-				if (widget->value0a != NONE)
+				if (widget->definition_index != NONE)
 				{
-					long id = definition->texts[widget->value0a].string_handle;
+					long id = definition->texts[widget->definition_index].string_handle;
 					switch (id)
 					{
 					case 0x0e00069b:
-						widget->value6e = shown != 0;
+						widget->is_visible = shown != 0;
 						break;
 					case 0x0b000698:
 					{
 						if (text_id == NONE && !text && !text_address)
 						{
-							widget->value6e = false;
+							widget->is_visible = false;
 							break;
 						}
 						if (text_id != NONE)
@@ -371,7 +371,7 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 							hue_to_red_green_blue(&hsv, &color);
 						}
 						widget->color = color;
-						widget->value6e = true;
+						widget->is_visible = true;
 						break;
 					}
 					}
@@ -406,7 +406,7 @@ void widget_group_build_children(c_ui_widget *widget, s_widget_group_definition 
 			bounds.right += point->x;
 			bounds.bottom += point->y;
 			bitmap->bounds = bounds;
-			bitmap->value0a = (short)i;
+			bitmap->definition_index = (short)i;
 		}
 	}
 	for (i = 0; i < group->block_24_count; i++)
@@ -427,7 +427,7 @@ void widget_group_build_children(c_ui_widget *widget, s_widget_group_definition 
 			bounds.right += point->x;
 			bounds.bottom += point->y;
 			child->bounds = bounds;
-			child->value0a = (short)i;
+			child->definition_index = (short)i;
 		}
 	}
 	for (i = 0; i < group->block_18_count; i++)
@@ -448,7 +448,7 @@ void widget_group_build_children(c_ui_widget *widget, s_widget_group_definition 
 				height = (short)(child_bounds.bottom - child_bounds.top >= 0 ? child_bounds.bottom - child_bounds.top : child_bounds.top - child_bounds.bottom);
 				child_bounds.top += height;
 				child_bounds.bottom += height;
-				child->value0a = (short)i;
+				child->definition_index = (short)i;
 			}
 		}
 	}
@@ -526,7 +526,7 @@ c_widget_group *widget_add_grid_group(c_ui_widget *parent, s_widget_point *point
 
 	if (widget)
 	{
-		widget->m6c = true;
+		widget->is_heap_allocated = true;
 		parent->add_child(widget);
 		widget->place(point);
 	}

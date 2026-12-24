@@ -10,8 +10,8 @@
 
 struct s_havok_description_property
 {
-	long field_0;
-	long field_4;
+	long key;
+	long stored_setting;
 };
 
 struct s_havok_description_property_array
@@ -35,9 +35,9 @@ struct s_havok_world_object_description
 	// no owner, an empty array that owns nothing, field_8 set (0x315b50)
 	s_havok_world_object_description();
 
-	long field_0;
-	void *field_4;
-	unsigned char field_8;
+	long collision_filter;
+	void *collision_shape;
+	unsigned char broadphase_type;
 	s_havok_description_property_array pairs;
 };
 
@@ -47,8 +47,8 @@ public:
 	char unknown0[0xc];
 	void *field_c;
 	char unknown10[0x24 - 0x10];
-	unsigned char field_24;
-	long field_28;
+	unsigned char broadphase_type;
+	long collision_filter;
 	char unknown2c[0x30 - 0x2c];
 	s_havok_description_property_array pairs;
 
@@ -69,8 +69,8 @@ struct s_havok_entity_description : s_havok_world_object_description
 	// the byte set and the word -1 (0x315be0)
 	s_havok_entity_description();
 
-	unsigned char field_18;
-	short field_1a;
+	unsigned char material_kind;
+	short contact_delay_ticks;
 };
 
 class c_havok_entity_configuration : public c_havok_object_property_view
@@ -80,13 +80,13 @@ public:
 	char unknown40[0x44 - 0x40];
 	// the group the object is simulated in, if any
 	void *group;
-	unsigned char field_48;
+	unsigned char material_kind;
 	char unknown49[0x4c - 0x49];
-	long field_4c;
-	long field_50;
+	long friction;
+	long restitution;
 	c_havok_deactivator_kind_query *query;
 	char unknown58[0x5c - 0x58];
-	short field_5c;
+	short contact_delay_ticks;
 
 	void havok_entity_get_description(s_havok_entity_description *description) const;
 	void havok_entity_apply_description(s_havok_entity_description const *description);

@@ -25,8 +25,8 @@ public:
 struct s_havok_pair_filter_entity
 {
 	char unknown0[0x3c];
-	c_havok_filter_motion_source *field_3c;
-	unsigned char field_40;
+	c_havok_filter_motion_source *motion_state;
+	unsigned char is_stationary;
 };
 
 struct s_havok_pair_filter_collidable
@@ -54,13 +54,13 @@ s_havok_pair_filter_result c_havok_pair_motion_filter::havok_pair_has_immovable_
 	s_havok_pair_filter_entity const *first = a->owner;
 	s_havok_pair_filter_entity const *&first_owner = first;
 	s_havok_pair_filter_entity const *second = b->owner;
-	unsigned char flag = first_owner->field_40;
+	unsigned char flag = first_owner->is_stationary;
 	unsigned char &set = flag;
-	if (set || second->field_40)
+	if (set || second->is_stationary)
 	{
 		return s_havok_pair_filter_result(1);
 	}
-	if (first_owner->field_3c->slot_6() == 6 || second->field_3c->slot_6() == 6)
+	if (first_owner->motion_state->slot_6() == 6 || second->motion_state->slot_6() == 6)
 	{
 		return s_havok_pair_filter_result(1);
 	}

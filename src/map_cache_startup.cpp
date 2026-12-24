@@ -40,7 +40,7 @@ void cache_files_reset_and_open(void)
     g_cache_copy_globals.done = true;
     g_cache_copy_globals.task = NONE;
     g_cache_copy_globals.slot = NONE;
-    preference_update(&global_preferences_globals.current.unknown18, get_current_language());
-    preference_update(&global_preferences_globals.current.unknown1e8, 0x2651);
+    preference_update(&global_preferences_globals.current.map_cache_language, get_current_language());
+    preference_update(&global_preferences_globals.current.map_cache_version, 0x2651);
     cache_files_open_slots();
 }

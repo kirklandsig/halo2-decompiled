@@ -86,10 +86,10 @@ indexed by the slot in `edi`:
 | --- | --- | --- |
 | `+0x114` | `d[9]` | the countdown in seconds; -1 when off |
 | `+0x126` | `times[9]` | the ticks left in the countdown's current second |
-| `+0x138` | inside `unknown138` | a `short[9]` (`+0x138`–`+0x149`): ticks the object has spent with flag bit 0 set, not carried and with no player in range |
+| `+0x138` | inside `unattended_ticks` | a `short[9]` (`+0x138`–`+0x149`): ticks the object has spent with flag bit 0 set, not carried and with no player in range |
 | `+0x170` | `flags[9]` | bits 0 to 3 (below) |
 
-`g_game_time_globals->field_2_3` (`include/globals.h:16`) is read as the ticks of one
+`g_game_time_globals->ticks_per_second` (`include/globals.h:16`) is read as the ticks of one
 second, as other source treats it (`0x240979`–`0x24098a`,
 `0x240a80`–`0x240a92`).
 
@@ -100,7 +100,7 @@ The flag bits, from their writers in retail:
   0.04 (`0x45e468`, compared at `0x2448cb`). The pickup handler `0x240ff0` sets
   it, with bit 1 cleared, the first time the object is picked up
   (`0x24109c`–`0x241105`). `0x2403b0` (no source) sets it together with bit 3
-  when its `e[slot]` counter reaches `scale_a * field_2_3` (`0x240570`–`0x2405ba`).
+  when its `e[slot]` counter reaches `scale_a * ticks_per_second` (`0x240570`–`0x2405ba`).
   `0x2422d0` clears the whole byte (`0x24234c`). The countdown below survives
   only while it is set.
 - **Bit 1**: set when a bomb is armed (`g->flags[slot] |= 2`,
@@ -148,7 +148,7 @@ capture the flag, a member in assault (`engine_type` 9), anyone with
 `team_mode` 2; slot 8 counts as team -1.
 
 - **A player is in range.** If bit 2 was clear and the `+0x138` counter is
-  above four seconds (`4 * field_2_3`, `0x240979`–`0x24098f`), it sends an
+  above four seconds (`4 * ticks_per_second`, `0x240979`–`0x24098f`), it sends an
   event: `game_engine_event_initialize` with the event in `eax`, type in
   `ecx` and subtype in `edx` (`0x2409bf`, `src/game_engine_event_responses.cpp:608`): type
   3, subtype `0xc`, or type 10, subtype `0x10` with `engine_type` 9;
@@ -169,14 +169,14 @@ Then `game_engine_globals_mark_changed(0x200)` (`0x240a3d`).
 Nothing happens when `d[slot]` is -1 (`0x240a4e`), or when a player was in
 range this tick (`F+0xd`), unless `F+0xc` is set (`0x240a54`–`0x240a71`).
 
-`times[slot]` goes down by one, held to `0` … `field_2_3` (signed,
+`times[slot]` goes down by one, held to `0` … `ticks_per_second` (signed,
 `0x240a77`–`0x240a99`). When it reaches 0 a second has passed:
 
 1. `d[slot]` goes down by one: 0 when that is negative, otherwise at most the
    ceiling in `F+0x18`, compared unsigned (`0x240aa7`–`0x240ac5`). Then
    `game_engine_globals_mark_changed(0x80)` (`0x240acd`).
 2. If `d[slot]` is not yet 0, `times[slot]` starts a new second
-   (`field_2_3`, `0x240b7b`).
+   (`ticks_per_second`, `0x240b7b`).
 3. At 0, if the object is carried (`0x240ae7`) or the object's flag word at
    `+4` has bit 8 clear (`0x240aed`–`0x240afa`; `src/bipeds.cpp:4124` reads
    that bit as `sleeping`), `times[slot]` starts a new second
@@ -236,7 +236,7 @@ bytes in `g_player_records`) equals the slot (`0x240c45`–`0x240c72`).
 ## The caller, `0x240d70`
 
 It returns at once unless `g_game_engine_table[g_multiplayer_match_state->engine_index]` (`+0xc14`) is
-non-null (`0x240d76`–`0x240d85`) and `s_mp_globals::w6c` (`+0x6c`,
+non-null (`0x240d76`–`0x240d85`) and `s_mp_globals::round_state` (`+0x6c`,
 `include/globals.h:206`) is 1 (`0x240d8b`). With `mode` other than 4 it also
 needs `lc04` (`+0xc04`) to be 1 (`0x240da5`), and then calls `ctf_validate_objective_state`
 (`0x240db3`; it repeats the `mode` test first).
@@ -248,7 +248,7 @@ For each slot `ebx` from 0 to 8 (`0x240dc0`–`0x240dd5`) it calls
 Then, with `mode` other than 4 (`0x240de3`), it calls `ctf_update_overtime_eligibility`
 (matched, `0x240de7`). With `mode` still other than 4 (`0x240dec`), if
 `team_mode` (`+0x240`) is 1,
-`g_ctf_objective_table->l1f4` is 0 to 7, and `game_engine_team_has_players(l1f4)` (`ecx`) returns false,
+`g_ctf_objective_table->defending_team` is 0 to 7, and `game_engine_team_has_players(l1f4)` (`ecx`) returns false,
 it calls `game_engine_win_round` with -1 in `ebx` and 0 pushed (`0x240e1d`).
 
 ## Findings for existing source
@@ -256,7 +256,7 @@ it calls `game_engine_win_round` with -1 in `ebx` and 0 pushed (`0x240e1d`).
 These are naming notes; nothing here changes behaviour.
 
 1. **Flag bit 0 and the local `away`.** The matched `0x2413f0` and `0x2431a0`
-   name `!bit0` `away` (`src/ctf_assault.cpp:1279`, `:1291`, `:1668`). The
+   name `!is_away_from_home` `away` (`src/ctf_assault.cpp:1279`, `:1291`, `:1668`). The
    capture the flag writers set bit 0 when the object leaves home:
    `ctf_validate_objective_state` past 0.2 from the home marker, and the pickup handler
    `0x240ff0` on the first pickup. `0x240820` keeps the countdown, and counts
@@ -268,7 +268,7 @@ These are naming notes; nothing here changes behaviour.
    it on every tick without one. The matched `0x2431a0` names it `dropped`
    (`src/ctf_assault.cpp:1667`).
 3. **`s_slot_table` has a further `short[9]` parallel array at `+0x138`**,
-   the counter above, inside `unknown138`.
+   the counter above, inside `unattended_ticks`.
 4. **`ctf_options()+0x230` is read as a dword** here (`0x24083d`) and in
    `0x2440a0` (`0x2440e1`, which uses 1 when it is 0). `s_ctf_options` splits
    it into `s230` and `s232`; `0x2411b0` reads the low word into `d[slot]`

@@ -12,7 +12,7 @@ extern s_sound_system_clock_view *g_sound_system_globals;
 
 struct s_local_camera
 {
-	byte unknown00[4];
+	byte leaf_index[4];
 	short index;
 	bool active;
 	byte unknown07[0x30 - 0x7];

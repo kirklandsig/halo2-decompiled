@@ -14,17 +14,17 @@ struct s_entry_source
 	long unknown8;
 	byte type;
 	byte unknownd[3];
-	long unknown10;
-	long unknown14;
-	long unknown18;
-	long unknown1c;
-	long unknown20;
+	long context_low;
+	long context_high;
+	long sent_time_low;
+	long sent_time_high;
+	long message_id;
 	union
 	{
 		byte low;
 		dword all;
 	};
-	long unknown28;
+	long title_id;
 	short unknown2c;
 	short unknown2e;
 	char name[0x10];
@@ -32,7 +32,7 @@ struct s_entry_source
 
 struct s_entry
 {
-	long unknown0;
+	long sender_xuid_low;
 	long unknown4;
 	long unknown8;
 	char name[0x10];
@@ -42,17 +42,17 @@ struct s_entry
 		struct
 		{
 			dword unknown_bits0 : 10;
-			dword flag10 : 1;
-			dword flag11 : 1;
-			dword flag12 : 1;
+			dword is_friend_request : 1;
+			dword is_game_invite : 1;
+			dword is_clan_invite : 1;
 		} flag_bits;
 	};
-	long unknown20;
-	long unknown24;
-	long unknown28;
-	long unknown2c;
-	long unknown30;
-	long unknown34;
+	long message_id;
+	long title_id;
+	long context_low;
+	long context_high;
+	long sent_time_low;
+	long sent_time_high;
 	short unknown38;
 	short unknown3a;
 	byte unknown3c[4];
@@ -62,15 +62,15 @@ struct s_state_block
 {
 	byte active;
 	byte unknown1[3];
-	long unknown4;
-	long unknown8;
+	long message_kind;
+	long send_state;
 	short unknownc;
 	byte unknownE[0x1fe];
-	long unknown20c;
-	long unknown210;
-	byte unknown214[4];
-	long unknown218;
-	long unknown21c;
+	long voice_recording;
+	long voice_size;
+	byte voice_duration[4];
+	long send_task_index;
+	long outgoing_message;
 };
 
 #endif

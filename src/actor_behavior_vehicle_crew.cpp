@@ -21,7 +21,7 @@ real point_to_segment_distance_squared(point3f const *b, point3f const *a, vecto
 struct s_slot_5a
 {
 	s_slot_header header;
-	long unknown0c;
+	long prop_index;
 	byte unknown10[0x40 - 0x10];
 };
 
@@ -45,42 +45,42 @@ void __stdcall actor_behavior_vehicle_combat_tick(long actor_index, s_slot *slot
 short __stdcall actor_behavior_vehicle_escape_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	if (actor->unknown858 != NONE)
+	if (actor->first_command_script_index != NONE)
 		goto done;
 
 	{
-		long vehicle_index = actor->unknown26c;
-		if (vehicle_index == NONE || actor->unknown269)
+		long vehicle_index = actor->vehicle_index;
+		if (vehicle_index == NONE || actor->is_in_boarding_seat)
 			goto done;
 
 		s_slot_object_view *vehicle = object_get(vehicle_index);
 		if (*(long *)((byte *)vehicle + 0x248) == NONE && vehicle->actor_index == NONE)
 		{
-			if ((actor->unknown358 == 2 || actor->unknown358 == 4) && prop_node_get(actor->unknown368)->unknown24 >= 1)
+			if ((actor->hazard_type == 2 || actor->hazard_type == 4) && prop_node_get(actor->hazard_prop_index)->state >= 1)
 			{
 				vector3f direction;
-				point3f const *end = (point3f *)actor->unknown388;
-				point3f const *local_0 = &actor->unknown370;
+				point3f const *end = (point3f *)actor->predicted_hazard_position;
+				point3f const *local_0 = &actor->hazard_position;
 				direction.i = end->x - local_0->x;
 				direction.j = end->y - local_0->y;
 				direction.k = end->z - local_0->z;
-				real radius = actor->unknown36c;
+				real radius = actor->hazard_radius;
 				if (point_to_segment_distance_squared(&actor->position, local_0, &direction) < radius * radius)
 					goto trigger;
 			}
 			if (vehicle->unknownec < 0.1f)
 				goto trigger;
 		}
-		if (actor->unknown358 == 2)
+		if (actor->hazard_type == 2)
 		{
-			s_slot_object_view *object = (s_slot_object_view *)object_try_get(actor->unknown360, NONE);
-			if (object && (object->parent_index == actor->unknown018 || object->parent_index == vehicle_index))
+			s_slot_object_view *object = (s_slot_object_view *)object_try_get(actor->hazard_object_index, NONE);
+			if (object && (object->parent_index == actor->unit_index || object->parent_index == vehicle_index))
 				goto trigger;
 		}
 	}
 	goto done;
 trigger:
-	unit_request_by_type(actor->unknown018, 0x1d);
+	unit_request_by_type(actor->unit_index, 0x1d);
 done:
 	return g_actor_behavior_result_none;
 }
@@ -90,11 +90,11 @@ struct s_slot_59
 {
 	s_slot_header header;
 	real unknown0c;
-	long unknown10;
-	bool unknown14;
-	bool unknown15;
+	long ally_index;
+	bool is_initialized;
+	bool can_change_target;
 	bool unknown16;
-	bool unknown17;
+	bool has_started_approach;
 	byte unknown18[0x40 - 0x18];
 };
 
@@ -116,11 +116,11 @@ short __stdcall actor_behavior_vehicle_halt_priority(long actor_index)
 	short result = 0;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->unknown024 == 1 || !team_is_enemy(actor->unknown024, 1))
+	if (actor->team == 1 || !team_is_enemy(actor->team, 1))
 	{
-		if (actor->unknown31c != NONE)
+		if (actor->attention_player_index != NONE)
 		{
-			if (actor->unknown31e > real_to_long(g_game_time_globals->field_2_3 * 2.0f))
+			if (actor->player_attention_ticks > real_to_long(g_game_time_globals->ticks_per_second * 2.0f))
 				result = 3;
 		}
 	}
@@ -134,7 +134,7 @@ bool __stdcall actor_behavior_vehicle_halt_start(long actor_index, s_slot *slot)
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
 
-	if (actor->unknown024 == 1 || !team_is_enemy(actor->unknown024, 1))
+	if (actor->team == 1 || !team_is_enemy(actor->team, 1))
 	{
 		actor_reset_movement_goal(actor_index);
 		result = true;
@@ -149,7 +149,7 @@ short __stdcall actor_behavior_vehicle_halt_evaluate(long actor_index, s_slot *s
 	s_slot_5a *state = (s_slot_5a *)slot;
 	short result = g_actor_behavior_result_continue;
 
-	if (state->unknown0c == NONE || actor_get(actor_index)->unknown31c == NONE)
+	if (state->prop_index == NONE || actor_get(actor_index)->attention_player_index == NONE)
 		result = g_actor_behavior_result_none;
 	return result;
 }
@@ -161,17 +161,17 @@ long actor_find_nearest_ally_afoot(long actor_index, long ignore_index)
 	s_actor_view *actor = actor_get(actor_index);
 	long result = NONE;
 
-	if (actor->unknown07c != NONE)
+	if (actor->clump_object_index != NONE)
 	{
 		real best_distance = 3.4028235e38f;
 		s_clump_member_iterator iterator;
-		iterator.next_index = element_502420_get(actor->unknown07c)->first_actor_index;
+		iterator.next_index = element_502420_get(actor->clump_object_index)->first_actor_index;
 		s_actor_view *other;
 
 		while ((other = element_502420_member_next(&iterator)) != NULL)
 		{
 			long other_index = iterator.index;
-			if (other_index != actor_index && other_index != ignore_index && other->unknown26c == NONE)
+			if (other_index != actor_index && other_index != ignore_index && other->vehicle_index == NONE)
 			{
 				real distance = distance3d_fast(&actor->position, &other->position);
 
@@ -194,10 +194,10 @@ short __stdcall actor_behavior_vehicle_collect_priority(long actor_index)
 	short result = 0;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->unknown07c == NONE)
+	if (actor->clump_object_index == NONE)
 		return 0;
 
-	if (element_502420_get(actor->unknown07c)->member_count > 1)
+	if (element_502420_get(actor->clump_object_index)->member_count > 1)
 	{
 		s_object_seat seats[0x40];
 		short occupied = 0;
@@ -206,16 +206,16 @@ short __stdcall actor_behavior_vehicle_collect_priority(long actor_index)
 		{
 			short seats_listed = 0;
 
-			unit_collect_seats(actor->unknown26c, seats, &seats_listed, 0x40);
+			unit_collect_seats(actor->vehicle_index, seats, &seats_listed, 0x40);
 			seat_count = seats_listed;
 		}
 		for (short i = 0; i < seat_count; i++)
 		{
 			s_unit_seat_definition *definition = seats[i].definition;
 
-			if (!TEST_FIELD_BIT(definition->flags.bit11))
+			if (!TEST_FIELD_BIT(definition->flags.is_boarding_seat))
 			{
-				bool wanted = TEST_FIELD_BIT(definition->flags.bit3);
+				bool wanted = TEST_FIELD_BIT(definition->flags.controls_weapon);
 
 				if (unit_seat_find_seated_child(seats[i].object_index, seats[i].seat_index) != NONE)
 				{
@@ -240,16 +240,16 @@ bool __stdcall actor_behavior_vehicle_collect_start(long actor_index, s_slot *sl
 	s_slot_59 *state = (s_slot_59 *)slot;
 	bool result = true;
 
-	if (!state->unknown14)
+	if (!state->is_initialized)
 	{
-		state->unknown15 = true;
+		state->can_change_target = true;
 		state->unknown0c = 0.0f;
-		state->unknown10 = actor_find_nearest_ally_afoot(actor_index, NONE);
+		state->ally_index = actor_find_nearest_ally_afoot(actor_index, NONE);
 		state->unknown16 = true;
-		state->unknown14 = true;
-		result = state->unknown10 != NONE;
+		state->is_initialized = true;
+		result = state->ally_index != NONE;
 	}
-	state->unknown17 = false;
+	state->has_started_approach = false;
 	return result;
 }
 
@@ -260,22 +260,22 @@ bool __stdcall actor_behavior_vehicle_collect_move(long actor_index, s_slot *slo
 	s_slot_59 *state = (s_slot_59 *)slot;
 	bool result = true;
 
-	if (state->unknown10 == NONE)
+	if (state->ally_index == NONE)
 		return false;
-	if (actor_get(actor_index)->unknown040)
+	if (actor_get(actor_index)->can_update_path)
 	{
-		s_actor_view *other = actor_get(state->unknown10);
+		s_actor_view *other = actor_get(state->ally_index);
 
-		state->unknown17 = true;
-		actor_update_path_location(state->unknown10);
-		if (other->unknown27c.unknown10 != NONE)
+		state->has_started_approach = true;
+		actor_update_path_location(state->ally_index);
+		if (other->location.sector_index != NONE)
 		{
-			result = actor_set_point_goal(actor_index, &other->unknown27c.point, other->unknown27c.unknown10, NONE, false);
-			if (!result && state->unknown15)
+			result = actor_set_point_goal(actor_index, &other->location.point, other->location.sector_index, NONE, false);
+			if (!result && state->can_change_target)
 			{
-				state->unknown10 = actor_find_nearest_ally_afoot(actor_index, state->unknown10);
-				state->unknown17 = false;
-				result = state->unknown10 != NONE;
+				state->ally_index = actor_find_nearest_ally_afoot(actor_index, state->ally_index);
+				state->has_started_approach = false;
+				result = state->ally_index != NONE;
 			}
 		}
 		else
@@ -290,10 +290,10 @@ void __stdcall actor_behavior_vehicle_collect_control(long actor_index, s_slot *
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->unknown50c)
+	if (actor->has_valid_path)
 	{
-		actor->unknown41c = 2;
-		actor->unknown420 = 0;
+		actor->aiming_mode = 2;
+		actor->aiming_direction_type = 0;
 	}
 }
 
@@ -304,7 +304,7 @@ short __stdcall actor_behavior_vehicle_combat_priority(long actor_index)
 	s_actor_view *actor = actor_get(actor_index);
 	short result = 0;
 
-	if (actor->prop_index != NONE && prop_node_get(actor->prop_index)->unknown26 >= 2)
+	if (actor->prop_index != NONE && prop_node_get(actor->prop_index)->perception_priority >= 2)
 		result = 3;
 	return result;
 }
@@ -313,11 +313,11 @@ short __stdcall actor_behavior_vehicle_combat_priority(long actor_index)
 // @retail 0x1bcc10
 void __stdcall actor_behavior_vehicle_combat_tick(long actor_index, s_slot *slot)
 {
-	bool moving = actor_get(actor_index)->unknown504 == 2;
+	bool moving = actor_get(actor_index)->route_status == 2;
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (moving)
-		actor_remember_firing_position(actor_index, actor->unknown418, false);
+		actor_remember_firing_position(actor_index, actor->claimed_firing_position, false);
 }
 
 bool actor_is_following_path(long actor_index);
@@ -330,22 +330,22 @@ bool __stdcall actor_behavior_vehicle_combat_move(long actor_index, s_slot *slot
 {
 	bool result = true;
 	s_actor_view *actor = actor_get(actor_index);
-	if (actor->unknown040)
+	if (actor->can_update_path)
 	{
 		s_firing_position_request request;
 		memset(&request, 0, sizeof(request));
 		request.type = 0;
-		if (actor->unknown270 == 4 || actor->unknown270 == 5)
-			request.unknown05b = true;
-		if (!REFERENCE_EQUAL(actor->unknown418, g_firing_position_none) &&
+		if (actor->steering_mode == 4 || actor->steering_mode == 5)
+			request.prefers_forward_positions = true;
+		if (!REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none) &&
 			(!actor_is_following_path(actor_index) || actor_get_remaining_path_length(actor_index) < actor_get_arrival_radius(actor_index) * 2.0f))
 		{
-			actor_remember_firing_position(actor_index, actor->unknown418, false);
+			actor_remember_firing_position(actor_index, actor->claimed_firing_position, false);
 		}
 		else
 		{
 			*((bool *)&request + 0x692) = true;
-			*(s_reference *)((byte *)&request + 0x694) = actor->unknown418;
+			*(s_reference *)((byte *)&request + 0x694) = actor->claimed_firing_position;
 		}
 		byte *scratch = ai_scratch_buffer_get();
 		long other_index;
@@ -363,7 +363,7 @@ bool __stdcall actor_behavior_vehicle_combat_move(long actor_index, s_slot *slot
 				actor_remember_firing_position(actor_index, found, false);
 		}
 		if (!result)
-			actor_get(actor_index)->unknown040 = false;
+			actor_get(actor_index)->can_update_path = false;
 		ai_scratch_buffer_release(scratch);
 	}
 	return result;
@@ -375,10 +375,10 @@ void __stdcall actor_behavior_vehicle_combat_control(long actor_index, s_slot *s
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	actor->unknown41c = 3;
-	actor->unknown420 = 2;
-	actor->unknown4ae = true;
-	actor->unknown488 = true;
+	actor->aiming_mode = 3;
+	actor->aiming_direction_type = 2;
+	actor->can_pass_through = true;
+	actor->wants_to_fire = true;
 }
 
 long g_actor_behavior_vehicle_exit_trigger_mask = 0x13fe;
@@ -446,21 +446,21 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
 {
     bool allow_exit = false;
     s_actor_view *actor = actor_get(actor_index);
-    if (actor->unknown858 == NONE && actor->unknown26c != NONE && !actor->unknown269)
+    if (actor->first_command_script_index == NONE && actor->vehicle_index != NONE && !actor->is_in_boarding_seat)
     {
-        byte *tag = g_tag_instances[object_get(actor->unknown26c)->tag_index & 0xffff].bytes;
+        byte *tag = g_tag_instances[object_get(actor->vehicle_index)->tag_index & 0xffff].bytes;
         bool special;
-        if (*(short *)(tag + 0x1f0) == 6 && actor->unknown268)
+        if (*(short *)(tag + 0x1f0) == 6 && actor->is_gunner)
             special = true;
         else
         {
             special = false;
-            if (vehicle_get_steering_unit(actor->unknown26c) != NONE)
+            if (vehicle_get_steering_unit(actor->vehicle_index) != NONE)
                 goto done;
             long seat_object = NONE;
-            short seat = vehicle_find_driver_seat(actor->unknown26c, &seat_object);
+            short seat = vehicle_find_driver_seat(actor->vehicle_index, &seat_object);
             allow_exit = true;
-            if (!team_is_enemy(actor->unknown024, 1))
+            if (!team_is_enemy(actor->team, 1))
             {
                 s_data_datum_iterator iterator;
                 iterator.data = g_player_records;
@@ -477,7 +477,7 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
                         if (player->unit_index == seat_object && *(short *)((byte *)player + 8) == seat &&
                             *(short *)((byte *)player + 0xa) > 0)
                             goto done;
-                        if (actor->unknown31c == player_index)
+                        if (actor->attention_player_index == player_index)
                             goto done;
                     }
                     long unit_index = *(long *)((byte *)iterator.datum + 0x2c);
@@ -485,16 +485,16 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
                     {
                         point3f vehicle_point;
                         point3f unit_point;
-                        object_get_world_position(actor->unknown26c, &vehicle_point);
+                        object_get_world_position(actor->vehicle_index, &vehicle_point);
                         object_get_world_position(unit_index, &unit_point);
                         real x = unit_point.x - vehicle_point.x;
                         real y = unit_point.y - vehicle_point.y;
                         real z = unit_point.z - vehicle_point.z;
                         if (x * x + y * y + z * z < 6.25f)
                         {
-                            short minimum = (short)real_to_long((real)g_game_time_globals->field_2_3 * 3.0f);
-                            if (*(short *)actor->unknown2f4 < minimum)
-                                *(short *)actor->unknown2f4 = minimum;
+                            short minimum = (short)real_to_long((real)g_game_time_globals->ticks_per_second * 3.0f);
+                            if (*(short *)actor->vehicle_exit_delay_ticks < minimum)
+                                *(short *)actor->vehicle_exit_delay_ticks = minimum;
                             goto done;
                         }
                     }
@@ -504,13 +504,13 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
                scan's exit join as its own block (the flag is reloaded there) */
             do {} while (false);
         }
-        if (actor->unknown268)
+        if (actor->is_gunner)
         {
-            if (actor->unknown086 >= 3)
+            if (actor->alert_state >= 3)
             {
-                short minimum = (short)real_to_long((real)g_game_time_globals->field_2_3 * 10.0f);
-                if (*(short *)actor->unknown2f4 < minimum)
-                    *(short *)actor->unknown2f4 = minimum;
+                short minimum = (short)real_to_long((real)g_game_time_globals->ticks_per_second * 10.0f);
+                if (*(short *)actor->vehicle_exit_delay_ticks < minimum)
+                    *(short *)actor->vehicle_exit_delay_ticks = minimum;
                 allow_exit = false;
             }
             else
@@ -519,14 +519,14 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
         if (special && actor->prop_index != NONE)
         {
             s_prop_node_view *prop = prop_node_get(actor->prop_index);
-            if (prop->unknown24 >= 1 && prop->unknown24 <= 2 && !vehicle_gun_can_face_prop(actor->unknown26c, actor->prop_index))
+            if (prop->state >= 1 && prop->state <= 2 && !vehicle_gun_can_face_prop(actor->vehicle_index, actor->prop_index))
             {
-                *(short *)actor->unknown2f4 = 0;
+                *(short *)actor->vehicle_exit_delay_ticks = 0;
                 allow_exit = true;
             }
         }
-        if (allow_exit && *(short *)actor->unknown2f4 <= 0)
-            unit_request_by_type(actor->unknown018, 0x1d);
+        if (allow_exit && *(short *)actor->vehicle_exit_delay_ticks <= 0)
+            unit_request_by_type(actor->unit_index, 0x1d);
     }
 done:
     return g_actor_behavior_result_none;

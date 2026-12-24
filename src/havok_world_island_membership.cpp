@@ -28,7 +28,7 @@ public:
 	char unknown28;
 	bool active;
 	char unknown2a[0x40 - 0x2a];
-	long field_40;
+	long entity_count;
 
 	void havok_island_remove_entity(c_havok_indexed_island_entity *entity);
 };
@@ -61,7 +61,7 @@ public:
 struct s_havok_island_member_entity
 {
 	char unknown0[8];
-	long field_8;
+	long world;
 	char unknownc[0x44 - 0xc];
 	c_havok_entity_island *island;
 };
@@ -119,7 +119,7 @@ public:
 	s_havok_indexed_island_array active_islands;
 	s_havok_indexed_island_array inactive_islands;
 	char unknown20[0x114 - 0x20];
-	s_havok_pending_entity_cleanup pending_114;
+	s_havok_pending_entity_cleanup pending_entity_compactions;
 
 	void havok_entity_detach_from_island(c_havok_indexed_island_entity *entity);
 	c_havok_world_action *havok_world_add_action(c_havok_world_action *joint);
@@ -131,9 +131,9 @@ public:
 void c_havok_island_entity_remover::havok_entity_detach_from_island(c_havok_indexed_island_entity *entity)
 {
 	c_havok_entity_island *island = ((s_havok_island_member_entity *)entity)->island;
-	((s_havok_island_member_entity *)entity)->field_8 = 0;
+	((s_havok_island_member_entity *)entity)->world = 0;
 	island->havok_island_remove_entity(entity);
-	if (island->index != -1 && island->field_40 == 0)
+	if (island->index != -1 && island->entity_count == 0)
 	{
 		if (!island->active)
 		{
@@ -149,10 +149,10 @@ void c_havok_island_entity_remover::havok_entity_detach_from_island(c_havok_inde
 		}
 		((c_havok_island_cleanup_target *)island)->destroy(1);
 	}
-	for (int i = 0; i < pending_114.size; i++)
+	for (int i = 0; i < pending_entity_compactions.size; i++)
 	{
-		((c_havok_entity_list_compactor *)pending_114.data[i])->havok_entity_compact_reference_lists();
-		c_havok_referenced_object *object = (c_havok_referenced_object *)pending_114.data[i];
+		((c_havok_entity_list_compactor *)pending_entity_compactions.data[i])->havok_entity_compact_reference_lists();
+		c_havok_referenced_object *object = (c_havok_referenced_object *)pending_entity_compactions.data[i];
 		object->reference_count--;
 		if (object->reference_count == 0)
 		{
@@ -166,7 +166,7 @@ void c_havok_island_entity_remover::havok_entity_detach_from_island(c_havok_inde
 			}
 		}
 	}
-	pending_114.size = 0;
+	pending_entity_compactions.size = 0;
 }
 
 // the first linked entity's island takes the joint, and is woken when it

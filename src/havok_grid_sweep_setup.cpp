@@ -50,13 +50,13 @@ struct s_havok_grid_sweep_segment
 // the walk's state
 struct s_havok_grid_sweep_state
 {
-	__m128 field_0;
+	__m128 offset;
 	__m128 direction;
 	float length;
-	long field_24;
+	long depth;
 	float scale;
-	long field_2c;
-	long field_30;
+	long key_base;
+	long command_value;
 };
 
 // a vector of four copies of a float
@@ -87,10 +87,10 @@ public:
 	s_havok_sweep_grid const *grid;
 	float inverse_cell_size;
 	long count;
-	float field_1c;
-	float field_20;
-	long field_24;
-	long field_28;
+	float fraction;
+	float last_fraction;
+	long collector;
+	long start_collector;
 	s_havok_grid_sweep_input const *input;
 
 	void havok_grid_sweep_box(s_havok_grid_sweep_input const *input_, long arg_1, long arg_2);
@@ -102,13 +102,13 @@ void c_havok_grid_sweep_walker::havok_grid_sweep_box(s_havok_grid_sweep_input co
 {
 	input = input_;
 	grid = (*input_->holder)->grid;
-	field_24 = arg_1;
-	field_28 = arg_2;
+	collector = arg_1;
+	start_collector = arg_2;
 	count = (*input_->counted)->count();
-	field_1c = 1.0f;
-	field_20 = 1.0f;
+	fraction = 1.0f;
+	last_fraction = 1.0f;
 	s_havok_grid_sweep_state walk;
-	walk.field_0 = _mm_setzero_ps();
+	walk.offset = _mm_setzero_ps();
 	inverse_cell_size = 1.0f / grid->origin.m128_f32[3];
 	float const scale = grid->origin.m128_f32[3] * 1.52587890625e-05f;
 	walk.scale = scale;
@@ -121,9 +121,9 @@ void c_havok_grid_sweep_walker::havok_grid_sweep_box(s_havok_grid_sweep_input co
 	segment.end = _mm_sub_ps(input_->end, origin);
 	segment.start = _mm_mul_ps(splat_3028c0(scale), segment.start);
 	segment.end = _mm_mul_ps(splat_3028c0(scale), segment.end);
-	walk.field_2c = 0;
-	walk.field_24 = 0;
-	walk.field_30 = 0;
+	walk.key_base = 0;
+	walk.depth = 0;
+	walk.command_value = 0;
 	((c_havok_grid_sweep_traversal *)this)->havok_grid_walk_sweep_cells(&walk, cells, &segment);
 }
 

@@ -10,9 +10,9 @@
 struct s_object_type_structure_callbacks
 {
 	byte unknown00[0x20];
-	void (__stdcall *handler20)(long);
-	void (__stdcall *handler24)(long);
-	void (__stdcall *handler28)(void *);
+	void (__stdcall *on_structure_loaded)(long);
+	void (__stdcall *on_structure_unloading)(long);
+	void (__stdcall *adjust_placement)(void *);
 };
 
 struct s_object_type_list_entry
@@ -112,9 +112,9 @@ void object_dispatch_structure_loaded(long object_index)
 	while (definition->handlers[i])
 	{
 		s_object_type_structure_callbacks *handlers = (s_object_type_structure_callbacks *)*slot;
-		if (handlers->handler20)
+		if (handlers->on_structure_loaded)
 		{
-			handlers->handler20(object_index);
+			handlers->on_structure_loaded(object_index);
 		}
 		i++;
 		slot = &definition->handlers[i];
@@ -131,9 +131,9 @@ void object_dispatch_structure_unloading(long object_index)
 	while (definition->handlers[i])
 	{
 		s_object_type_structure_callbacks *handlers = (s_object_type_structure_callbacks *)*slot;
-		if (handlers->handler24)
+		if (handlers->on_structure_unloading)
 		{
-			handlers->handler24(object_index);
+			handlers->on_structure_unloading(object_index);
 		}
 		i++;
 		slot = &definition->handlers[i];
@@ -150,9 +150,9 @@ void object_dispatch_adjust_placement(long *placement)
 	while (definition->handlers[i])
 	{
 		s_object_type_structure_callbacks *handlers = (s_object_type_structure_callbacks *)*slot;
-		if (handlers->handler28)
+		if (handlers->adjust_placement)
 		{
-			handlers->handler28(placement);
+			handlers->adjust_placement(placement);
 		}
 		i++;
 		slot = &definition->handlers[i];

@@ -10,6 +10,6 @@ c_allocator *g_havok_memory_allocator;
 // @retail 0x2d6fc0
 void c_havok_abstract_allocator::havok_allocator_set_stack_buffer(void *buffer, long size)
 {
-	m_unknown08[0] = (long)buffer;
-	m_unknown08[1] = size;
+	scratch_stack_state[0] = (long)buffer;
+	scratch_stack_state[1] = size;
 }

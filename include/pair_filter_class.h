@@ -38,7 +38,7 @@ public:
 class c_contact_rule_fallback : public c_havok_shape_collection_base
 {
 public:
-	c_contact_rule_fallback() { unknown06 = 1; }
+	c_contact_rule_fallback() { reference_count = 1; }
 	hkBool accepts(long a, long b);
 };
 

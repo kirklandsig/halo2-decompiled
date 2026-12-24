@@ -128,7 +128,7 @@ public:
 	union { long cells_used; long entry_count; };
 	long cell_shift;
 	union { s_havok_sweep_grid_cell *cells; s_havok_sweep_grid_entry *entries; };
-	float field_7c;
+	float quantization_bias;
 
 	void havok_sweep_get_box_bounds(s_havok_sweep_box const *element, s_havok_sweep_bounds *bounds);
 	virtual void havok_sweep_add_box(long *owner, s_havok_sweep_bounds const *bounds, pairs_2e1090 *pairs);
@@ -152,15 +152,15 @@ class c_havok_sweep_size_view
 {
 public:
 	char unknown0[0x44];
-	long field_44;
+	long element_count;
 	char unknown48[0x28];
-	long field_70;
+	long cells_used;
 
 	long entry_total() const;
 };
 
-typedef char assert_sweep_element_count[(offsetof(c_havok_axis_sweep, elements.size) == offsetof(c_havok_sweep_size_view, field_44)) ? 1 : -1];
-typedef char assert_sweep_cell_count[(offsetof(c_havok_axis_sweep, cells_used) == offsetof(c_havok_sweep_size_view, field_70)) ? 1 : -1];
+typedef char assert_sweep_element_count[(offsetof(c_havok_axis_sweep, elements.size) == offsetof(c_havok_sweep_size_view, element_count)) ? 1 : -1];
+typedef char assert_sweep_cell_count[(offsetof(c_havok_axis_sweep, cells_used) == offsetof(c_havok_sweep_size_view, cells_used)) ? 1 : -1];
 
 // the quantizing constants: the corner words' ceiling and floor, and the
 // bias that puts a value's integer part in its float's low bits

@@ -13,7 +13,7 @@ struct c_havok_flushable_stream
 struct c_havok_text_stream_flush_view
 {
     char unknown0[0x8];
-    c_havok_flushable_stream *field_8;
+    c_havok_flushable_stream *stream;
 
     long havok_text_stream_flush_target();
 };
@@ -22,5 +22,5 @@ struct c_havok_text_stream_flush_view
 // @retail 0x2d9060
 long c_havok_text_stream_flush_view::havok_text_stream_flush_target()
 {
-    return field_8->forwarded();
+    return stream->forwarded();
 }

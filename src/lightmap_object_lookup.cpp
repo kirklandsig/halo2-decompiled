@@ -9,19 +9,19 @@
 /* as in scenery.cpp */
 struct s_scenery_location
 {
-	long value_00;
-	short value_04;
-	byte value_06;
-	byte value_07;
+	long unique_id;
+	short origin_bsp;
+	byte object_type;
+	byte placement_source;
 };
 
 struct s_bsp_location_entry
 {
-	long value_00;
-	short value_04;
-	byte value_06;
-	byte value_07;
-	long value_08;
+	long unique_id;
+	short origin_bsp;
+	byte object_type;
+	byte placement_source;
+	long model_checksum;
 };
 
 struct s_bsp_locations
@@ -46,12 +46,12 @@ long lightmap_find_object_entry(s_scenery_location *location, long value)
 		for (; i < count; i++)
 		{
 			s_bsp_location_entry *entry = &locations->entries[i];
-			byte match = (entry->value_06 == location->value_06) & (entry->value_07 == location->value_07) & (entry->value_00 == location->value_00);
+			byte match = (entry->object_type == location->object_type) & (entry->placement_source == location->placement_source) & (entry->unique_id == location->unique_id);
 
 			match &= 1;
-			if (match && !entry->value_07)
-				match &= entry->value_04 == location->value_04;
-			if (match && entry->value_08 == value)
+			if (match && !entry->placement_source)
+				match &= entry->origin_bsp == location->origin_bsp;
+			if (match && entry->model_checksum == value)
 			{
 				result = i;
 				goto done;

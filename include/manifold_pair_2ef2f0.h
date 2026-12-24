@@ -13,7 +13,7 @@ struct s_havok_box_manifold_entry
 {
 	unsigned short first;
 	unsigned short second;
-	unsigned short field_4;
+	unsigned short contact_id;
 };
 
 // a manifold of up to eight contacts

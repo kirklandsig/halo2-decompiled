@@ -8,7 +8,7 @@
 
 struct s_havok_entering_volume_body
 {
-	long field_0;
+	long geometry;
 };
 
 ELEMENTS_2D91D0(s_havok_transform_volume_bodies, s_havok_entering_volume_body *);
@@ -26,7 +26,7 @@ public:
 // @retail 0x30bab0
 void c_havok_transform_volume_admission::havok_transform_volume_add_body(s_havok_entering_volume_body *item, bool check)
 {
-	if (item->field_0 != 0)
+	if (item->geometry != 0)
 	{
 		s_havok_prior_overlap_flag found;
 		found.value = false;

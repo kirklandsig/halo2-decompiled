@@ -40,7 +40,7 @@ c_havok_collection_agent::c_havok_collection_agent(s_havok_list_parent_body cons
 	s_havok_list_child_body child;
 	s_havok_collection_child_buffer buffer;
 	child.parent = description;
-	child.field_8 = description->field_8;
+	child.placement = description->placement;
 	c_havok_keyed_shape_collection const *shape = (c_havok_keyed_shape_collection const *)description->shape;
 	long count = shape->child_count();
 	children.ensure_capacity(count);

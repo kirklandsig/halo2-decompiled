@@ -37,7 +37,7 @@ bool visibility_cluster_is_visible(long index, s_visible_cluster_bits_view const
 struct s_sort_entry
 {
 	short value;
-	byte unknown02[0x1a - 2];
+	byte frustum_ranges[0x1a - 2];
 };
 
 struct s_sort_context
@@ -83,10 +83,10 @@ void visibility_find_clusters_in_sphere(s_visibility_sphere_view *data)
 	{
 		if (radius > 0.0f)
 		{
-			g_cluster_marks_storage.field_4++;
-			g_cluster_marks_storage.field_1 = true;
+			g_cluster_marks_storage.current_cluster_stamp++;
+			g_cluster_marks_storage.is_cluster_walk_active = true;
 			count = structure_flood_from_sphere(data->cluster_index, &data->point, radius, 0x200, clusters);
-			g_cluster_marks_storage.field_1 = false;
+			g_cluster_marks_storage.is_cluster_walk_active = false;
 		}
 		else
 		{
@@ -104,7 +104,7 @@ void visibility_find_clusters_in_sphere(s_visibility_sphere_view *data)
 	{
 		s_sort_entry *entry = &data->context->entries[i];
 		entry->value = clusters[i];
-		*(short *)&entry->unknown02[0] = 0;
+		*(short *)&entry->frustum_ranges[0] = 0;
 		data->context->order[i] = i;
 	}
 	c_array_sorter sorter;
@@ -163,7 +163,7 @@ struct s_visible_light_view
 	point3f center;
 	real radius;
 	byte unknown28[0x48 - 0x28];
-	short unknown48;
+	short cluster_index;
 	byte unknown4a[0x110 - 0x4a];
 };
 
@@ -186,7 +186,7 @@ void visibility_add_light(s_bit_vector_pool *data, long index, long section_inde
 					intersects = frustum_set_test_sphere((s_frustum_set_view *)data->context, section_index, &center, radius, &visible);
 				else if (data->query_type == 1)
 					intersects = (char)points_are_within_distance(&data->center, &center, data->radius + radius);
-				if (!(char)intersects && ((char)data->flags2a60 >> 7) == 0)
+				if (!(char)intersects && ((char)data->query_flags >> 7) == 0)
 					return;
 			}
 			if (data->lists[1]->add(index, 0, 0, NONE))
@@ -230,7 +230,7 @@ bool visibility_sphere_check_against_query(s_bit_vector_pool *data, point3f cons
 		if (result)
 			*contained = point_get_distance_in_doubles(&data->center, center) + radius <= data->radius;
 	}
-	if (result && list && (data->flags2a60 & 1))
+	if (result && list && (data->query_flags & 1))
 	{
 		bool found = list->find(index) != NONE;
 		*second = found;
@@ -259,15 +259,15 @@ long visibility_query_begin(s_bit_vector_pool *data, long mode, s_visibility_vie
 	location->bsp_index = g_scenario_loaded_structure;
 	location->leaf_index = NONE;
 	data->mode = mode;
-	data->flags2a60 = flags;
+	data->query_flags = flags;
 	data->frustum_count = (short)count;
 	data->center = *center;
 	data->radius = radius;
 	data->plane_offset = plane_offset;
 	if (use_plane)
-		data->flags2a60 |= 0x200;
+		data->query_flags |= 0x200;
 	else
-		data->flags2a60 &= ~0x200;
+		data->query_flags &= ~0x200;
 	if (use_plane)
 	{
 		data->plane = frusta->plane;
@@ -282,7 +282,7 @@ long visibility_query_begin(s_bit_vector_pool *data, long mode, s_visibility_vie
 	data->filter = filter;
 	if (filter)
 	{
-		data->flags2a60 |= 1;
+		data->query_flags |= 1;
 		/* the counters are one total and two rows of six (see s_volume_overlap_records) */
 		data->counters[0] = 0;
 		for (long i = 0; i < 6; i++)
@@ -290,9 +290,9 @@ long visibility_query_begin(s_bit_vector_pool *data, long mode, s_visibility_vie
 		for (long i = 0; i < 6; i++)
 			data->counters[7 + i] = 0;
 	}
-	if (data->mode == 0 && (data->flags2a60 & 0x80))
+	if (data->mode == 0 && (data->query_flags & 0x80))
 		data->query_type = 2;
-	else if (count && (!(3.0f > radius) || (data->flags2a60 & 0x100)))
+	else if (count && (!(3.0f > radius) || (data->query_flags & 0x100)))
 		data->query_type = 0;
 	else
 		data->query_type = 1;
@@ -366,15 +366,15 @@ inline real real_from_half_float(word value)
 {
 	union u_real_bits
 	{
-		long field_0;
-		real field_00;
+		long bits;
+		real decoded_number;
 	};
 	long local_2 = value >> 15;
 	local_2 = (local_2 << 8) | ((value & 0x1f) + 0x70);
 	local_2 = (local_2 << 10) | ((value >> 5) & 0x3ff);
 	u_real_bits local_1;
-	local_1.field_0 = local_2 << 13;
-	return local_1.field_00;
+	local_1.bits = local_2 << 13;
+	return local_1.decoded_number;
 }
 // Allocates the four item lists and the records of a query by the given sizes.
 // @retail 0x134980
@@ -548,7 +548,7 @@ real cosine_transition_evaluate(real x)
 // @retail 0x132fd0
 void visibility_get_plane_sides(s_bit_vector_pool const *data, point3f const *center, bool *behind, bool *in_front, real radius)
 {
-	if (data->flags2a60 & 0x200)
+	if (data->query_flags & 0x200)
 	{
 		real distance = plane_distance_to_point(&data->plane, center);
 
@@ -582,17 +582,17 @@ dword visibility_get_geometry_flags(s_bit_vector_pool const *data, word flags)
 {
 	dword result = ((((flags >> 2) & 0x2c00) | (flags & 0x4000)) >> 9) | ((flags & 0x200) << 5);
 
-	if (((char)data->flags2a60 >> 7) != 0)
+	if (((char)data->query_flags >> 7) != 0)
 	{
 		result |= 1;
 	}
 	if (g_render_view_storage.view_context.mode == 3)
 	{
-		if (g_render_view_storage.view_context.field_b8 != NONE && g_render_view_storage.view_context.field_128 == 0.0f && !(flags & 0x400) && !(*g_tag_instances[g_render_view_storage.view_context.field_b8 & 0xffff].bytes & 2))
+		if (g_render_view_storage.view_context.planar_fog_index != NONE && g_render_view_storage.view_context.planar_fog_blend == 0.0f && !(flags & 0x400) && !(*g_tag_instances[g_render_view_storage.view_context.planar_fog_index & 0xffff].bytes & 2))
 		{
 			result |= 0x100;
 		}
-		if (!g_render_view_storage.view_context.field_130 || (flags & 0x400))
+		if (!g_render_view_storage.view_context.uses_layered_planar_fog || (flags & 0x400))
 		{
 			result |= 0x80;
 		}
@@ -609,7 +609,7 @@ struct s_visibility_object
 	union
 	{
 		dword flags;
-		struct { dword low_flags : 31; dword flag31 : 1; };
+		struct { dword low_flags : 31; dword has_lightmap_models : 1; };
 	};
 	byte unknown08[0x30 - 8];
 	point3f center;
@@ -649,7 +649,7 @@ void visibility_add_object(s_bit_vector_pool *data, long object_index, short sec
 			center = &object->alternate_center;
 			radius = object->alternate_radius;
 		}
-		bool visible = visibility_sphere_check_against_query(data, center, radius, filter, object_index, section, flag_b, &contained, &first, &second) || ((char)data->flags2a60 >> 7) != 0;
+		bool visible = visibility_sphere_check_against_query(data, center, radius, filter, object_index, section, flag_b, &contained, &first, &second) || ((char)data->query_flags >> 7) != 0;
 		if (data->mode && second)
 			second = !(object->flags & 0x10000);
 		if (visible)
@@ -659,7 +659,7 @@ void visibility_add_object(s_bit_vector_pool *data, long object_index, short sec
 			visibility_get_plane_sides(data, center, &behind, &in_front, radius);
 			dword flags = visibility_pack_entry_flags(first, second, flag_a, flag_b, contained, behind, in_front);
 			long entry = NONE;
-			if (!(flags & 0x800) && TEST_FIELD_BIT(object->flag31))
+			if (!(flags & 0x800) && TEST_FIELD_BIT(object->has_lightmap_models))
 				entry = visibility_new_cluster_mask(data, section);
 			if (data->lists[2]->add(object_index, (short)flags, 0, (short)entry))
 				object_mark_once(object_index);
@@ -857,7 +857,7 @@ static inline c_entry_list *visibility_filter_instance_list(s_bit_vector_pool co
 // @retail 0x134390
 void __stdcall visibility_gather_clusters_and_instances(s_bit_vector_pool *data)
 {
-	if (data->flags2a60 & 0x20)
+	if (data->query_flags & 0x20)
 		return;
 	for (long i = 0; (short)i < ((s_sort_context *)data->context)->count; i++)
 	{
@@ -879,7 +879,7 @@ void __stdcall visibility_gather_clusters_and_instances(s_bit_vector_pool *data)
 			bool behind;
 			bool in_front;
 			visibility_get_plane_sides(data, &center, &behind, &in_front, sqrt(length_sq3f(&extent)));
-			if (data->filter && (data->flags2a60 & 1))
+			if (data->filter && (data->query_flags & 1))
 			{
 				c_entry_list *list = *(c_entry_list **)((byte *)data->filter + 0xc);
 				short index = NONE;
@@ -894,7 +894,7 @@ void __stdcall visibility_gather_clusters_and_instances(s_bit_vector_pool *data)
 				if (index == NONE)
 					continue;
 			}
-			short flags = (cluster_contains_fog(cluster_index, g_render_view_storage.view_context.field_b8) ? 0x400 : 0) |
+			short flags = (cluster_contains_fog(cluster_index, g_render_view_storage.view_context.planar_fog_index) ? 0x400 : 0) |
 				(behind ? 0x8000 : 0) | 0x3000;
 			c_entry_list *list = data->lists[0];
 			if ((word)list->count < list->maximum_count - 1)
@@ -912,25 +912,25 @@ void __stdcall visibility_gather_clusters_and_instances(s_bit_vector_pool *data)
 			s_visibility_bsp *current_bsp = (s_visibility_bsp *)g_loaded_level_section;
 			s_visible_instance *instance = &current_bsp->instances[instance_index];
 			byte *definition = current_bsp->definitions + instance->definition * 0xc8;
-			if (g_cluster_marks_storage.field_810[(short)instance_index] != g_cluster_marks_storage.field_80c)
+			if (g_cluster_marks_storage.instance_visit_stamps[(short)instance_index] != g_cluster_marks_storage.current_instance_stamp)
 			{
 				c_entry_list *filter = visibility_filter_instance_list(data);
 				if (*(word *)(definition + 0x24) > 0)
 				{
 					bool contained, first, second;
-					if (visibility_sphere_check_against_query(data, &instance->center, instance->radius, filter, instance_index, (short)i, false, &contained, &first, &second) || ((char)data->flags2a60 >> 7) != 0)
+					if (visibility_sphere_check_against_query(data, &instance->center, instance->radius, filter, instance_index, (short)i, false, &contained, &first, &second) || ((char)data->query_flags >> 7) != 0)
 					{
 						long entry = NONE;
 						bool behind;
 						bool in_front;
 						visibility_get_plane_sides(data, &instance->center, &behind, &in_front, instance->radius);
-						short flags = (cluster_contains_fog(item->value, g_render_view_storage.view_context.field_b8) ? 0x400 : 0) |
+						short flags = (cluster_contains_fog(item->value, g_render_view_storage.view_context.planar_fog_index) ? 0x400 : 0) |
 							(in_front ? 0x4000 : 0) | (second ? 0x2000 : 0) | (first ? 0x1000 : 0) |
 							(contained ? 0x800 : 0) | (behind ? 0x8000 : 0);
 						if (!(flags & 0x800))
 							entry = visibility_new_cluster_mask(data, (short)i);
 						if (visibility_append(data->lists[3], instance_index, flags, (short)entry))
-							g_cluster_marks_storage.field_810[(short)instance_index] = g_cluster_marks_storage.field_80c;
+							g_cluster_marks_storage.instance_visit_stamps[(short)instance_index] = g_cluster_marks_storage.current_instance_stamp;
 					}
 				}
 			}
@@ -949,7 +949,7 @@ void __stdcall visibility_gather_clusters_and_instances(s_bit_vector_pool *data)
 					short entry_slot = list->shorts_d[index];
 					data->entries[entry_slot][(short)i >> 5] |= 1 << ((short)i & 31);
 				}
-				if (cluster_contains_fog(item->value, g_render_view_storage.view_context.field_b8))
+				if (cluster_contains_fog(item->value, g_render_view_storage.view_context.planar_fog_index))
 					data->lists[3]->shorts_b[index] |= 0x400;
 			}
 		}
@@ -993,22 +993,22 @@ void __stdcall visibility_gather_objects_and_lights(s_bit_vector_pool *data)
 		s_sort_context *context = (s_sort_context *)data->context;
 		s_sort_entry *entry = &context->entries[i];
 		long cluster = entry->value;
-		bool selected = cluster_contains_fog(cluster, g_render_view_storage.view_context.field_b8);
+		bool selected = cluster_contains_fog(cluster, g_render_view_storage.view_context.planar_fog_index);
 		long next;
 		long index;
-		if (!(data->flags2a60 & 0x40))
+		if (!(data->query_flags & 0x40))
 		{
 			next = ((long *)g_partition_colliding_storage.cluster_first_data_references)[cluster];
 			for (index = visibility_next((s_record_pool *)g_partition_colliding_storage.data_references, &next); index != NONE; index = visibility_next((s_record_pool *)g_partition_colliding_storage.data_references, &next))
 			{
-				if (!(data->flags2a60 & 0x400) || *((byte *)((s_visibility_object_header *)g_object_headers->data)[index & 0xffff].object + 0xaa) == 7)
+				if (!(data->query_flags & 0x400) || *((byte *)((s_visibility_object_header *)g_object_headers->data)[index & 0xffff].object + 0xaa) == 7)
 					visibility_add_object(data, index, (short)i, selected, false);
 			}
 			next = ((long *)g_partition_noncolliding_storage.cluster_first_data_references)[entry->value];
 			for (index = visibility_next((s_record_pool *)g_partition_noncolliding_storage.data_references, &next); index != NONE; index = visibility_next((s_record_pool *)g_partition_noncolliding_storage.data_references, &next))
 				visibility_add_object(data, index, (short)i, selected, false);
 		}
-		if (data->mode == 0 && !(data->flags2a60 & 0x10))
+		if (data->mode == 0 && !(data->query_flags & 0x10))
 		{
 			next = ((long *)g_light_visibility_clusters.cluster_first_data_references)[entry->value];
 			for (index = visibility_next((s_record_pool *)g_light_visibility_clusters.data_references, &next); index != NONE; index = visibility_next((s_record_pool *)g_light_visibility_clusters.data_references, &next))
@@ -1021,7 +1021,7 @@ void __stdcall visibility_gather_objects_and_lights(s_bit_vector_pool *data)
 				extra_cluster = (*(short **)(bsp + 0xb0))[g_render_view_storage.view_context.sky_index];
 		}
 	}
-	if (data->mode == 0 && !(data->flags2a60 & 0x10) && data->location.cluster_index != NONE)
+	if (data->mode == 0 && !(data->query_flags & 0x10) && data->location.cluster_index != NONE)
 	{
 		long indices[4];
 		long count = lights_collect_first_person(g_render_view_storage.view_context.player_index, indices, 4);
@@ -1029,14 +1029,14 @@ void __stdcall visibility_gather_objects_and_lights(s_bit_vector_pool *data)
 		{
 			long index = indices[i];
 			s_visible_light_view *light = &((s_visible_light_view *)g_lights->data)[index & 0xffff];
-			if (((s_visible_light_view *)g_lights->data)[index & 0xffff].unknown48 == NONE && light_is_bright_enough(index) && light->stamp != g_light_marks_storage.stamp)
+			if (((s_visible_light_view *)g_lights->data)[index & 0xffff].cluster_index == NONE && light_is_bright_enough(index) && light->stamp != g_light_marks_storage.stamp)
 			{
 				if (data->lists[1]->add(index, 0, 0, NONE))
 					light_mark_visited(index);
 			}
 		}
 	}
-	if (extra_cluster != NONE && !(data->flags2a60 & 0x40))
+	if (extra_cluster != NONE && !(data->query_flags & 0x40))
 	{
 		long next = ((long *)g_partition_colliding_storage.cluster_first_data_references)[extra_cluster];
 		long index;
@@ -1050,10 +1050,10 @@ void __stdcall visibility_gather_objects_and_lights(s_bit_vector_pool *data)
 
 struct s_volume_overlap_records
 {
-	long field_0;
-	long field_4[6];
-	long field_1c[6];
-	byte *field_34;
+	long record_count;
+	long view_overlap_count[6];
+	long first_overlap_indices[6];
+	byte *projected_frustums;
 };
 
 struct s_view;
@@ -1080,17 +1080,17 @@ bool visibility_volumes_clip_in_cluster(s_sort_context const *arg_1, s_sort_cont
 		for (long local_6 = 0; local_6 < ((short const *)local_1)[arg_4 + 1]; local_6++)
 		{
 			byte const *local_7 = (byte const *)arg_1 + 0x1974 + (((short const *)local_1)[7] + local_6) * 0x108;
-			if (arg_8->field_0 >= arg_5)
+			if (arg_8->record_count >= arg_5)
 				return false;
-			byte *local_8 = arg_8->field_34 + arg_8->field_0 * 0x9c;
+			byte *local_8 = arg_8->projected_frustums + arg_8->record_count * 0x9c;
 			if (frustum_project_onto_view((s_view_frustum const *)local_7, (s_view *)((byte const *)arg_2 + 4 + *(long const *)local_5 * 0x1bc), (s_projection_clip_bounds const *)local_5, (s_projected_frustum *)local_8, false))
 			{
-				long local_9 = arg_8->field_0++;
+				long local_9 = arg_8->record_count++;
 				*(long *)(local_8 + 0x94) = ((short const *)local_2)[arg_7 + 7] + local_4;
 				*(long *)(local_8 + 0x98) = arg_7;
-				if (arg_8->field_1c[arg_7] == NONE)
-					arg_8->field_1c[arg_7] = local_9;
-				arg_8->field_4[arg_7]++;
+				if (arg_8->first_overlap_indices[arg_7] == NONE)
+					arg_8->first_overlap_indices[arg_7] = local_9;
+				arg_8->view_overlap_count[arg_7]++;
 				local_3 = true;
 			}
 		}
@@ -1117,11 +1117,11 @@ void visibility_intersect_queries(s_bit_vector_pool *arg_1, s_sort_context const
 			local_2++;
 		else
 		{
-			if (*(short const *)local_4->unknown02 > 0)
+			if (*(short const *)local_4->frustum_ranges > 0)
 			{
 				for (long local_5 = 0; local_5 < *(short const *)arg_2; local_5++)
 				{
-					if (((short const *)local_3->unknown02)[local_5] > 0)
+					if (((short const *)local_3->frustum_ranges)[local_5] > 0)
 						visibility_volumes_clip_in_cluster(arg_3, arg_2, local_1, 0, *(short *)((byte *)arg_1 + 0x2ade), local_2, local_5, (s_volume_overlap_records *)((byte *)arg_1 + 0x2a98));
 				}
 			}
@@ -1161,10 +1161,10 @@ s_bit_vector_pool *visibility_query_run(long mode, long flags, byte const *frust
 		visibility_find_potential_clusters(cluster, (s_visible_cluster_collection *)data->context, frusta);
 		break;
 	}
-	g_cluster_marks_storage.field_80c++;
-	g_cluster_marks_storage.field_808 = true;
+	g_cluster_marks_storage.current_instance_stamp++;
+	g_cluster_marks_storage.is_instance_walk_active = true;
 	visibility_gather_clusters_and_instances(data);
-	g_cluster_marks_storage.field_808 = false;
+	g_cluster_marks_storage.is_instance_walk_active = false;
 	g_object_masks_storage.stamp++;
 	g_object_masks_storage.active = true;
 	g_light_marks_storage.stamp++;

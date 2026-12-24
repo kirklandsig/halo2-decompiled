@@ -41,7 +41,7 @@ struct s_havok_swept_shape_owner
 void c_havok_swept_shape::get_bounds(void *transform, float tolerance, s_havok_swept_bounds *out)
 {
 	((c_havok_bounded_child_shape *)child)->box_around(transform, tolerance, out);
-	s_havok_swept_shape_owner *owner = (s_havok_swept_shape_owner *)field_34;
+	s_havok_swept_shape_owner *owner = (s_havok_swept_shape_owner *)owner_body;
 	__m128 sweep;
 	if (owner && owner->world)
 	{

@@ -188,7 +188,7 @@ public:
 	long index;
 	bool needs_split;
 	char unknown29[0x30 - 0x29];
-	char field_30;
+	char can_add_pairs_directly;
 	char unknown31[0x3c - 0x31];
 	s_havok_island_bodies bodies;
 	char unknown48[4];
@@ -336,7 +336,7 @@ void c_havok_world_stepper::havok_world_split_disconnected_islands()
 					c_havok_split_island *created = (c_havok_split_island *)new c_havok_simulation_island((long)this);
 					havok_world_append_island(islands, created);
 					havok_island_set_index(created, islands.size - 1);
-					created->field_30 = island->field_30;
+					created->can_add_pairs_directly = island->can_add_pairs_directly;
 					s_havok_island_bodies &moved = created->bodies;
 					if ((moved.capacity_and_flags & 0x7fffffff) < groups.data[g].size)
 					{

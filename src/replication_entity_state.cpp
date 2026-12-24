@@ -14,56 +14,56 @@ c_replication_entity_channel *replication_entity_set_state(c_replication_entity_
 	s_handle_peer *peer = &self->table->peers[i];
 
 	if (old_state == 1)
-		self->unknown502c--;
+		self->pending_creation_count--;
 	else if (old_state == 3)
 	{
 		if (peer->mask & (1 << self->shift))
-			self->unknown503c--;
-		else if (self->entries[i].unknown04)
-			self->unknown5034--;
+			self->pending_deletion_count--;
+		else if (self->entries[i].dirty_fields)
+			self->pending_update_count--;
 	}
 
 	if (new_state == 1)
-		self->unknown502c++;
+		self->pending_creation_count++;
 	else if (new_state == 3)
 	{
 		if (peer->mask & (1 << self->shift))
-			self->unknown503c++;
-		else if (self->entries[i].unknown04)
-			self->unknown5034++;
+			self->pending_deletion_count++;
+		else if (self->entries[i].dirty_fields)
+			self->pending_update_count++;
 	}
 
 	if (new_state == 0)
 	{
 		self->entries[i].handle = NONE;
-		if (self->unknown5024 == i)
+		if (self->first_active_index == i)
 		{
-			self->unknown5024 = self->entries[i].unknown0a;
+			self->first_active_index = self->entries[i].next_active_index;
 		}
 		else
 		{
 			long j = 0;
 			do
 			{
-				if (self->entries[j].unknown0a == i)
+				if (self->entries[j].next_active_index == i)
 				{
-					self->entries[j].unknown0a = self->entries[i].unknown0a;
+					self->entries[j].next_active_index = self->entries[i].next_active_index;
 					break;
 				}
 				j++;
 			}
 			while (j < 0x400);
 		}
-		self->entries[i].unknown0a = (short)NONE;
-		self->entries[i].unknown10 = 0;
+		self->entries[i].next_active_index = (short)NONE;
+		self->entries[i].was_creation_sent = 0;
 	}
 	else if (self->entries[i].state == 0)
 	{
 		self->entries[i].handle = index;
-		self->entries[i].unknown04 = 0;
-		self->entries[i].unknown0c = 0;
-		self->entries[i].unknown0a = (short)self->unknown5024;
-		self->unknown5024 = i;
+		self->entries[i].dirty_fields = 0;
+		self->entries[i].last_send_time = 0;
+		self->entries[i].next_active_index = (short)self->first_active_index;
+		self->first_active_index = i;
 	}
 	self->entries[i].state = (short)new_state;
 	return self;

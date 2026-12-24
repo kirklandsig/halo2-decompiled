@@ -9,12 +9,12 @@
 struct s_shader_external_vectors
 {
 	byte unknown00[0x10];
-	vector3f vector10;
+	vector3f ambient_color;
 	byte unknown1c[0x14];
-	vector3f vector30;
-	vector3f vector3c;
-	vector3f vector48;
-	vector3f vector54;
+	vector3f primary_color;
+	vector3f primary_direction;
+	vector3f secondary_color;
+	vector3f secondary_direction;
 };
 
 extern s_shader_external_vectors *g_shader_input_context;

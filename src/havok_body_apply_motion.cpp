@@ -40,8 +40,8 @@ public:
 	virtual void slot_21(__m128 const *velocity) {}
 
 	char unknown4[0x14 - 0x4];
-	long field_14;
-	long field_18;
+	long linear_damping;
+	long angular_damping;
 };
 
 class c_havok_entity_deactivator_view
@@ -54,7 +54,7 @@ public:
 // @retail 0x312150
 void c_havok_body_motion_view::havok_body_apply_motion_settings(s_havok_body_motion_description const *description)
 {
-	havok_body_set_motion_type(description->field_b4);
+	havok_body_set_motion_type(description->dynamics_kind);
 	c_havok_motion_settings_target *state = (c_havok_motion_settings_target *)motion;
 	if (state->slot_6() != 7)
 	{
@@ -63,34 +63,34 @@ void c_havok_body_motion_view::havok_body_apply_motion_settings(s_havok_body_mot
 		{
 			body->activate();
 		}
-		((c_havok_motion_settings_target *)motion)->slot_20(&description->field_40);
+		((c_havok_motion_settings_target *)motion)->slot_20(&description->linear_velocity);
 		if (!body->body_is_simulating().m_bool && group)
 		{
 			body->activate();
 		}
-		((c_havok_motion_settings_target *)motion)->slot_21(&description->field_50);
+		((c_havok_motion_settings_target *)motion)->slot_21(&description->angular_velocity);
 		if (((c_havok_motion_settings_target *)motion)->slot_6() != 6)
 		{
-			((c_havok_motion_settings_target *)motion)->slot_11(description->field_60);
-			((c_havok_motion_settings_target *)motion)->slot_15(&description->field_90);
-			((c_havok_motion_settings_target *)motion)->slot_7(description->field_a0);
+			((c_havok_motion_settings_target *)motion)->slot_11(description->local_inertia_matrix);
+			((c_havok_motion_settings_target *)motion)->slot_15(&description->local_center_of_mass);
+			((c_havok_motion_settings_target *)motion)->slot_7(description->inertial_mass);
 		}
-		((c_havok_motion_settings_target *)motion)->field_14 = description->field_a4;
-		((c_havok_motion_settings_target *)motion)->field_18 = description->field_a8;
+		((c_havok_motion_settings_target *)motion)->linear_damping = description->linear_damping;
+		((c_havok_motion_settings_target *)motion)->angular_damping = description->angular_damping;
 		// the query is asked whether it lets the body through: when it does
 		// and its answer is the one the description holds, nothing is updated,
 		// so the jump leaves the update to the other cases
 		if (query)
 		{
-			int const allowed = description->field_b5;
+			int const allowed = description->deactivator_type;
 			if (query->slot_7() == allowed)
 			{
 				goto after_update;
 			}
 		}
-		((c_havok_entity_deactivator_view *)this)->update(description->field_b5);
+		((c_havok_entity_deactivator_view *)this)->update(description->deactivator_type);
 	}
 after_update:
-	field_4c = description->field_ac;
-	field_50 = description->field_b0;
+	friction = description->field_ac;
+	restitution = description->restitution;
 }

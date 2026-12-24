@@ -26,14 +26,14 @@ struct s_havok_transform_wrapper_view
 
 struct s_havok_transform_agent_placement
 {
-	__m128 field_0;
-	__m128 field_10;
+	__m128 previous_position;
+	__m128 current_position;
 	s_extent_transform transform;
 
 	s_havok_transform_agent_placement(s_havok_transform_agent_placement const &other)
 	{
-		field_0 = other.field_0;
-		field_10 = other.field_10;
+		previous_position = other.previous_position;
+		current_position = other.current_position;
 		transform.rows[0] = other.transform.rows[0];
 		transform.rows[1] = other.transform.rows[1];
 		transform.rows[2] = other.transform.rows[2];
@@ -44,7 +44,7 @@ struct s_havok_transform_agent_placement
 struct s_havok_transform_agent_side
 {
 	s_havok_transform_wrapper_view const *shape;
-	long field_4;
+	long shape_key;
 	s_havok_transform_agent_placement const *placement;
 	s_havok_transform_agent_side const *parent;
 
@@ -52,7 +52,7 @@ struct s_havok_transform_agent_side
 	{
 		placement = placement_;
 		parent = parent_;
-		field_4 = parent->field_4;
+		shape_key = parent->shape_key;
 		shape = shape_;
 	}
 };

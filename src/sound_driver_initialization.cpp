@@ -52,11 +52,11 @@ c_sound_effects g_sound_driver_effects;
 struct s_sound_wma_codec_view
 {
 	void *vtable;
-	long field04;
+	long stream;
 	long field08;
 	long field0c;
-	long field10;
-	void *field14;
+	long output_capacity;
+	void *decoded_samples;
 };
 
 class c_wma_codec;
@@ -117,7 +117,7 @@ bool sound_driver_initialize(s_sound_driver_counts const *counts)
 	crc32_add_bytes(&g_game_state_block.checksum, &allocated_size, sizeof(allocated_size));
 	memset(memory, 0, sizeof(s_sound_driver_globals));
 	g_sound_driver_globals = (s_bink_sound_settings *)memory;
-	SOUND_DRIVER_GLOBALS->unknown0000 = false;
+	SOUND_DRIVER_GLOBALS->is_initialized = false;
 	if (SUCCEEDED(DirectSoundCreate(NULL, &SOUND_DRIVER_GLOBALS->direct_sound, NULL)) &&
 		SUCCEEDED(SOUND_DRIVER_GLOBALS->direct_sound->GetCaps(&SOUND_DRIVER_GLOBALS->caps)) &&
 		SUCCEEDED(SOUND_DRIVER_GLOBALS->direct_sound->SetDistanceFactor(3.048f, DS3D_IMMEDIATE)) &&
@@ -138,23 +138,23 @@ bool sound_driver_initialize(s_sound_driver_counts const *counts)
 				sound_driver_set_listener(&listener);
 				result = true;
 				sound_driver_static_block_initialize();
-				((s_sound_wma_codec_view *)&g_sound_stream_wma_codec)->field04 = 0;
-				((s_sound_wma_codec_view *)&g_sound_stream_wma_codec)->field14 = NULL;
-				((s_sound_wma_codec_view *)&g_sound_stream_wma_codec)->field10 = 0x10000;
+				((s_sound_wma_codec_view *)&g_sound_stream_wma_codec)->stream = 0;
+				((s_sound_wma_codec_view *)&g_sound_stream_wma_codec)->decoded_samples = NULL;
+				((s_sound_wma_codec_view *)&g_sound_stream_wma_codec)->output_capacity = 0x10000;
 				for (long type = 0; type < 3; type++)
 				{
 					long first = SOUND_DRIVER_GLOBALS->channel_count;
-					SOUND_DRIVER_GLOBALS->unknown1a0c[type] = SOUND_DRIVER_GLOBALS->channel_count;
+					SOUND_DRIVER_GLOBALS->first_channel[type] = SOUND_DRIVER_GLOBALS->channel_count;
 					SOUND_DRIVER_GLOBALS->channel_count += counts->channels[type];
 					for (long i = 0; result && i < counts->channels[type]; i++)
 					{
 						result = result && sound_driver_create_channel(first + i, type);
 					}
-					SOUND_DRIVER_GLOBALS->unknown1a12[type] = SOUND_DRIVER_GLOBALS->channel_count - 1;
+					SOUND_DRIVER_GLOBALS->last_channel[type] = SOUND_DRIVER_GLOBALS->channel_count - 1;
 				}
 				short voices = counts->voices;
 				SOUND_DRIVER_GLOBALS->voice_count = voices;
-				SOUND_DRIVER_GLOBALS->unknown0008 = voices;
+				SOUND_DRIVER_GLOBALS->standard_voice_count = voices;
 				for (long voice = 0; result && voice < counts->voices; voice++)
 					result = result && sound_driver_voice_create_buffer(voice);
 				sound_effects_create_input_voices(SOUND_DRIVER_GLOBALS->direct_sound);
@@ -233,13 +233,13 @@ bool sound_driver_initialize(s_sound_driver_counts const *counts)
 				SOUND_DRIVER_GLOBALS->volume_b = 1.0f;
 				SOUND_DRIVER_GLOBALS->volume_c = 1.0f;
 				SOUND_DRIVER_GLOBALS->volume_d = 1.0f;
-				SOUND_DRIVER_GLOBALS->unknown2acc = 8000;
-				SOUND_DRIVER_GLOBALS->unknown2ad0 = 0.0f;
+				SOUND_DRIVER_GLOBALS->filter_cutoff = 8000;
+				SOUND_DRIVER_GLOBALS->filter_gain = 0.0f;
 			}
 		}
 	}
 	if (result)
-		SOUND_DRIVER_GLOBALS->unknown0000 = true;
+		SOUND_DRIVER_GLOBALS->is_initialized = true;
 	else
 		sound_driver_dispose();
 	return result;

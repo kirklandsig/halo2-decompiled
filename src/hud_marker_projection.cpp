@@ -60,7 +60,7 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 		byte unknown00[8];
 		point3f point;
 		byte unknown14[0x24 - 0x14];
-		short unknown24;
+		short material_type;
 		byte unknown26[0x4c - 0x26];
 		long surface_references[3];
 		byte surface_flags[2];
@@ -68,12 +68,12 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 	};
 	point3f const *position = &list->position;
 	real distance = distance3d(position, &g_render_view_storage.camera.position);
-	real lift = list->r18;
+	real lift = list->maximum_lift;
 	if (lift > distance * 0.35)
 		lift = (real)(distance * 0.35);
 
 	vector3f const *up = g_real_math_up3d;
-	real height = list->r14 + lift;
+	real height = list->base_height + lift;
 	point3f point;
 	point.x = up->i * height + position->x;
 	point.y = up->j * height + position->y;
@@ -82,10 +82,10 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 	s_hud_marker_icon_placement placement;
 	placement.size = 0.0f;
 	placement.hidden = false;
-	placement.unknown15 = 0;
+	placement.is_offscreen = 0;
 	placement.fading = false;
 	placement.alternate = false;
-	placement.unknown1c = distance;
+	placement.camera_distance = distance;
 	placement.fade = 0.0f;
 
 	point3f transformed;
@@ -119,7 +119,7 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 	{
 		placement.size = 1.0f;
 		placement.hidden = true;
-		placement.unknown15 = 1;
+		placement.is_offscreen = 1;
 		real scale = (real)sqrt((double)(half_extents * half_extents) / (ey * ey + ex * ex));
 		offset.x = scale * normalized.x;
 		offset.y = scale * normalized.y;
@@ -136,9 +136,9 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 		if (hud_marker_has_occlusion_variant(list))
 		{
 			s_marker_collision_result collision;
-			collision.unknown24 = NONE;
+			collision.material_type = NONE;
 			long unit_index = marker_viewer_unit();
-			if (collision_trace_between_points(0x16808c2d, &g_render_view_storage.camera.position, &point, unit_index, list->l20, (s_collision_test_result *)&collision))
+			if (collision_trace_between_points(0x16808c2d, &g_render_view_storage.camera.position, &point, unit_index, list->ignored_object_index, (s_collision_test_result *)&collision))
 				placement.alternate = true;
 		}
 	}
@@ -149,14 +149,14 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 	placement.position.x = (real)g_render_view_storage.camera.left + placement.position.x;
 	placement.position.y = (real)g_render_view_storage.camera.top + placement.position.y;
 
-	real t = placement.unknown1c * 0.1f;
+	real t = placement.camera_distance * 0.1f;
 	if (0.0f > t)
 		t = 0.0f;
 	else if (t > 1.0f)
 		t = 1.0f;
 	placement.scale = (real)real_floor((1.0f - t) * 24.0f + t * 16.0f + 0.5f);
 	placement.scale *= 0.03125f;
-	placement.position.y -= list->r1c;
+	placement.position.y -= list->screen_height_offset;
 
 	real marker_offset = hud_marker_draw_pointer((s_hud_marker_pointer_view const *)list, (s_hud_marker_pointer_placement const *)&placement);
 	long count = hud_marker_draw_icons(list, &placement, marker_offset);

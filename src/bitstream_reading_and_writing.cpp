@@ -37,8 +37,8 @@ void s_bitstream::bitstream_pop_saved_position(bool discard)
 	{
 		if (mode == 1 && saved < bit_position)
 		{
-			unknown30++;
-			unknown2c = bit_position - saved;
+			rollback_count++;
+			discarded_bit_count = bit_position - saved;
 			if (saved / 8 < size_in_bytes)
 				data[saved / 8] &= (byte)((1 << (saved % 8)) - 1);
 			long count = size_in_bytes - saved / 8 - 1;

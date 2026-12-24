@@ -27,7 +27,7 @@ struct s_havok_turned_direction
 };
 struct s_havok_rotation_matrix
 {
-	hkRotation field_0;
+	hkRotation columns;
 	void havok_rotation_multiply(hkRotation const *, hkRotation const *);
 };
 

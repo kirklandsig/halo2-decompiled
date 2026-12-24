@@ -13,8 +13,8 @@ bool __stdcall main_change_map(s_session_options const *arg_0);
 
 union s_session_options_storage
 {
-    s_session_options field_0;
-    byte field_1[0x1118];
+    s_session_options options;
+    byte option_bytes[0x1118];
     __int64 field_2;
 };
 
@@ -43,26 +43,26 @@ bool network_session_start_game(c_network_game_session *arg_0, bool arg_1)
     name = 0;
     value_4da8 = NONE;
     if (session_state_is_live(arg_0))
-        value_4da8 = arg_0->value4da8;
+        value_4da8 = arg_0->initial_random_state;
     value_4da0 = arg_0->get_values_4da0();
     stored_data = 0;
     if (session_state_is_live(arg_0))
-        stored_data = arg_0->data4db0;
+        stored_data = arg_0->multiplayer_rules;
     local_3 = NONE;
     if (session_state_is_live(arg_0))
-        local_3 = arg_0->value5dd0;
+        local_3 = arg_0->selected_difficulty;
     session_kind = NONE;
     if (session_state_is_live(arg_0))
-        session_kind = arg_0->value4dac;
+        session_kind = arg_0->simulation_kind;
     value_49c8 = NONE;
-    value_18 = arg_0->value18;
+    value_18 = arg_0->network_type;
     arg_0->get_values_4d08(&first_id, &second_id, &name);
     local_2 = 0;
     players = 0;
-    if (session_state_is_live(arg_0) && arg_0->flag4f20)
+    if (session_state_is_live(arg_0) && arg_0->has_game_roster)
     {
-        local_2 = &arg_0->data4f24;
-        players = &arg_0->data4f90;
+        local_2 = &arg_0->game_machines;
+        players = &arg_0->game_players;
     }
     if (arg_1)
     {
@@ -119,32 +119,32 @@ bool network_session_start_game(c_network_game_session *arg_0, bool arg_1)
             }
             s_session_options_storage local_21;
             game_options_set_defaults((s_game_options *)&local_21);
-            s_session_options *local_22 = &local_21.field_0;
-            *(long *)(local_21.field_1 + 0x14) = first_id;
-            *(long *)(local_21.field_1 + 0x18) = second_id;
+            s_session_options *local_22 = &local_21.options;
+            *(long *)(local_21.option_bytes + 0x14) = first_id;
+            *(long *)(local_21.option_bytes + 0x18) = second_id;
             strncpy(local_22->name, (char *)name, sizeof(local_22->name));
             local_22->name[sizeof(local_22->name) - 1] = 0;
-            local_22->unknown4 = (char)mode;
+            local_22->simulation_mode = (char)mode;
             switch (value_18)
             {
-            case 0: local_22->unknown5 = 1; break;
-            case 1: local_22->unknown5 = 2; break;
-            case 2: local_22->unknown5 = 3; break;
+            case 0: local_22->network_type = 1; break;
+            case 1: local_22->network_type = 2; break;
+            case 2: local_22->network_type = 3; break;
             }
-            *(__int64 *)(local_21.field_1 + 8) = value_4da0;
-            *(long *)(local_21.field_1 + 0x10) = value_4da8;
+            *(__int64 *)(local_21.option_bytes + 8) = value_4da0;
+            *(long *)(local_21.option_bytes + 0x10) = value_4da8;
             if (local_3 != NONE)
             {
                 local_22->type = 1;
-                local_22->unknown12a = local_3;
-                local_22->unknown12c = local_17 > 1;
-                local_22->unknown12d[0] = 0;
+                local_22->selected_difficulty = local_3;
+                local_22->is_cooperative = local_17 > 1;
+                local_22->is_solo_start[0] = 0;
             }
             else
             {
                 local_22->type = 2;
-                memcpy(local_22->unknown134, stored_data, sizeof(local_22->unknown134));
-                *(long *)(local_21.field_1 + 0x130) = value_49c8;
+                memcpy(local_22->multiplayer_rules, stored_data, sizeof(local_22->multiplayer_rules));
+                *(long *)(local_21.option_bytes + 0x130) = value_49c8;
             }
             memcpy(&local_22->machine_mask, local_2, sizeof(*local_2));
             memcpy(local_22->players, players, sizeof(*players));
@@ -164,8 +164,8 @@ bool network_session_start_game(c_network_game_session *arg_0, bool arg_1)
 struct s_session_state_game_ids
 {
     byte field_0[0x10];
-    long field_10;
-    long field_14;
+    long game_id_low;
+    long game_id_high;
 };
 
 // Starts the game and keeps its id; if it fails, the host returns to the lobby and others leave.
@@ -175,8 +175,8 @@ void c_session_state::session_state_launch_game(c_network_game_session *arg_0)
     if (network_session_start_game(arg_0, false))
     {
         s_session_state_game_ids *local_0 = (s_session_state_game_ids *)this;
-        local_0->field_10 = g_current_game_options->id_a;
-        local_0->field_14 = g_current_game_options->id_b;
+        local_0->game_id_low = g_current_game_options->id_a;
+        local_0->game_id_high = g_current_game_options->id_b;
     }
     else
     {

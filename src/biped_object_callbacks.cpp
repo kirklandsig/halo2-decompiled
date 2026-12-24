@@ -10,34 +10,34 @@ struct s_dc_object
 {
 	long definition_index;
 	byte unknown04[0x14 - 4];
-	long l14;
+	long parent_object_index;
 	byte unknown18[4];
-	real r1c;
-	real r20;
-	real r24;
+	real spawn_x;
+	real spawn_y;
+	real spawn_z;
 	byte unknown28[0x34 - 0x28];
-	real r34;
-	real r38;
-	real r3c;
+	real up_x;
+	real up_y;
+	real up_z;
 	byte unknown40[0x88 - 0x40];
 	real vx;
 	real vy;
 	real vz;
 	byte unknown94[0x34b - 0x94];
-	byte b34b;
+	byte ragdoll_state;
 	byte unknown34c[4];
-	long l350;
-	long l354;
-	long l358;
-	long l35c;
-	long l360;
-	long l364;
+	long ground_probe_time;
+	long ground_surface_index;
+	long ground_sector_index;
+	long ground_instance_index;
+	long ground_object_index;
+	long ground_bsp_key;
 	byte unknown368[0x390 - 0x368];
-	long l390;
+	long melee_target_index;
 	byte unknown394[0x39d - 0x394];
-	byte b39d;
+	byte stun_ticks;
 	byte unknown39e[0x3dc - 0x39e];
-	byte b3dc;
+	byte physics_mode;
 };
 
 struct s_dc_header
@@ -57,20 +57,20 @@ struct s_dc_tag
 			dword flag0 : 1;
 			dword flag1 : 1;
 			dword flag2 : 1;
-			dword flag3 : 1;
-			dword flag4 : 1;
+			dword can_follow_surfaces : 1;
+			dword is_flying : 1;
 		};
 	};
 	byte unknown268[0x270 - 0x268];
-	real r270;
+	real radius;
 	byte unknown274[0x2dc - 0x274];
-	real r2dc;
+	real flying_max_velocity;
 };
 
 struct s_dc_options
 {
 	byte unknown00[0x1130];
-	long l1130;
+	long active_ragdoll_count;
 };
 
 
@@ -92,12 +92,12 @@ void __stdcall biped_on_bsp_unload(long index)
 {
 	s_dc_object *object = dc_object_get(index);
 
-	object->l354 = NONE;
-	object->l358 = NONE;
-	object->l35c = NONE;
-	object->l360 = NONE;
-	object->l364 = NONE;
-	object->l350 = NONE;
+	object->ground_surface_index = NONE;
+	object->ground_sector_index = NONE;
+	object->ground_instance_index = NONE;
+	object->ground_object_index = NONE;
+	object->ground_bsp_key = NONE;
+	object->ground_probe_time = NONE;
 }
 
 // Offsets the spawn position by one collision radius along the up vector when required by the biped tag.
@@ -106,13 +106,13 @@ void __stdcall biped_offset_spawn_by_radius(s_dc_object *object)
 {
 	s_dc_tag *tag = dc_tag_get(object);
 
-	if ((tag->flags_byte & 1) && !TEST_FIELD_BIT(tag->flag4))
+	if ((tag->flags_byte & 1) && !TEST_FIELD_BIT(tag->is_flying))
 	{
-		real scale = tag->r270;
+		real scale = tag->radius;
 
-		object->r1c = object->r34 * scale + object->r1c;
-		object->r20 = object->r38 * scale + object->r20;
-		object->r24 = object->r3c * scale + object->r24;
+		object->spawn_x = object->up_x * scale + object->spawn_x;
+		object->spawn_y = object->up_y * scale + object->spawn_y;
+		object->spawn_z = object->up_z * scale + object->spawn_z;
 	}
 }
 
@@ -122,8 +122,8 @@ void __stdcall biped_on_remove(long index)
 {
 	s_dc_object *object = dc_object_get(index);
 
-	if (object->b34b == 1)
-		((s_dc_options *)g_current_game_options)->l1130--;
+	if (object->ragdoll_state == 1)
+		((s_dc_options *)g_current_game_options)->active_ragdoll_count--;
 }
 
 // Clears the current melee target when that object is removed.
@@ -132,8 +132,8 @@ void __stdcall biped_on_object_removed(long index, long value)
 {
 	s_dc_object *object = dc_object_get(index);
 
-	if (object->l390 == value)
-		object->l390 = NONE;
+	if (object->melee_target_index == value)
+		object->melee_target_index = NONE;
 }
 
 // Returns the requested flight state, stun state or normalized speed and whether the value is positive.
@@ -149,11 +149,11 @@ bool __stdcall biped_query_function_value(long index, long code, real *out, bool
 	switch (code)
 	{
 	case 0x6000542:
-		if (object->b3dc == 2)
+		if (object->physics_mode == 2)
 			value = 1.0f;
 		goto clamp;
 	case 0x70000c9:
-		if (object->b39d > 0)
+		if (object->stun_ticks > 0)
 		{
 			value = 1.0f;
 			result = true;
@@ -162,9 +162,9 @@ bool __stdcall biped_query_function_value(long index, long code, real *out, bool
 		}
 		break;
 	case 0xc0005a4:
-		if (tag->r2dc > 0.0f)
+		if (tag->flying_max_velocity > 0.0f)
 		{
-			value = (real)sqrt(object->vx * object->vx + object->vy * object->vy + object->vz * object->vz) / tag->r2dc;
+			value = (real)sqrt(object->vx * object->vx + object->vy * object->vy + object->vz * object->vz) / tag->flying_max_velocity;
 clamp:
 			result = true;
 			if (value < 0.0f)
@@ -188,11 +188,11 @@ void __stdcall biped_stay_upright_on_move(long index, long unused, vector3f *a, 
 {
 	s_dc_object *object = dc_object_get(index);
 
-	if (object->l14 == NONE)
+	if (object->parent_object_index == NONE)
 	{
 		s_dc_tag *tag = dc_tag_get(object);
 
-		if (!TEST_FIELD_BIT(tag->flag3) && object->b3dc != 3)
+		if (!TEST_FIELD_BIT(tag->can_follow_surfaces) && object->physics_mode != 3)
 		{
 			if (b)
 			{

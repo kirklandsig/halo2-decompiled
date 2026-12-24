@@ -11,20 +11,20 @@ void havok_get_contact_material(c_material_shape *arg_0, hkEntity const *arg_1,
 
 struct s_havok_material_body
 {
-	c_material_shape *field_0;
+	c_material_shape *collision_shape;
 	byte field_4[8];
 	s_havok_material_body *field_c;
 	byte field_10[8];
-	long field_18;
+	long collidable_kind;
 	long field_1c;
-	hkEntity *field_20;
+	hkEntity *entity;
 };
 
 __forceinline hkEntity *havok_material_get_root_entity(s_havok_material_body *arg_0)
 {
 	while (arg_0->field_c)
 		arg_0 = arg_0->field_c;
-	return arg_0->field_18 == 1 ? arg_0->field_20 : NULL;
+	return arg_0->collidable_kind == 1 ? arg_0->entity : NULL;
 }
 
 __forceinline real real_geometric_mean(real arg_0, real arg_1)
@@ -49,7 +49,7 @@ void havok_combine_contact_materials(real *arg_0, real *arg_1, short *arg_4, sho
 	do
 	{
 		s_havok_material_body *local_5 = local_0[local_4];
-		c_material_shape *local_13 = local_5->field_0;
+		c_material_shape *local_13 = local_5->collision_shape;
 		hkEntity *local_6 = havok_material_get_root_entity(local_5);
 		havok_get_contact_material(local_13, local_6, &local_2[local_4], &local_3[local_4], local_1[local_4]);
 		local_4++;

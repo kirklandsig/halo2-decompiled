@@ -5,11 +5,11 @@
 
 struct s_visible_geometry_entry
 {
-    dword unknown00;
+    dword render_flags;
     long tag;
-    dword unknown08;
+    dword transform_table_handle;
     dword flags;
-    byte unknown10[0x10];
+    byte draw_context[0x10];
 };
 
 struct s_index_cache

@@ -51,7 +51,7 @@ c_ui_screen *xbox_live_message_send_screen_new(s_screen_parameters *parameters, 
 	if (screen)
 	{
 		screen->list.type = type;
-		screen->m6c = true;
+		screen->is_heap_allocated = true;
 		screen->list.to_gamertag = to_gamertag;
 		screen->screen_queue_in_window(parameters);
 	}
@@ -179,7 +179,7 @@ void c_xbox_live_message_send_screen::v3()
 	}
 	if (meter)
 	{
-		meter->value84 = (real)g_voice_message_length * 6.6666667e-5f;
+		meter->fill_fraction = (real)g_voice_message_length * 6.6666667e-5f;
 	}
 	if (length_text)
 	{
@@ -412,7 +412,7 @@ void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 		{
 			online_message_block_set_values(block, (long)g_voice_message_size, (long)g_voice_message_data, g_voice_message_length);
 		}
-		block->unknown4 = type;
+		block->message_kind = type;
 		if (!to_gamertag)
 		{
 			task = online_message_send_to_users(block, (*controller)->controller_index, message_recipients, count);

@@ -163,7 +163,7 @@ void text_set_shadow_color(color4f const *field_24)
 	if (field_24)
 	{
 		g_text_draw_state.shadow = true;
-		g_text_draw_state.field_24 = *field_24;
+		g_text_draw_state.drop_shadow_tint = *field_24;
 	}
 	else
 	{
@@ -189,7 +189,7 @@ void text_set_style(long font, long style, long justification, dword flags, colo
 	if (field_24)
 	{
 		g_text_draw_state.shadow = true;
-		g_text_draw_state.field_24 = *field_24;
+		g_text_draw_state.drop_shadow_tint = *field_24;
 	}
 	else
 	{
@@ -229,7 +229,7 @@ enum
 struct s_text_iterator
 {
 	long font;
-	s_font_header *field_4_3;
+	s_font_header *active_font;
 	dword const *string;
 	short index;
 	short style;
@@ -241,7 +241,7 @@ struct s_text_iterator
 	long token;
 	long previous_token;
 	dword color;
-	dword field_24;
+	dword shadow_tint;
 };
 #pragma pack(pop)
 
@@ -270,14 +270,14 @@ bool text_iterator_initialize(s_text_iterator *iterator, long font, short justif
 	if (*shadow)
 	{
 		real alpha = field_24->alpha > color->alpha ? color->alpha : field_24->alpha;
-		iterator->field_24 = alpha_rgb_to_pixel32(alpha, &field_24->red);
+		iterator->shadow_tint = alpha_rgb_to_pixel32(alpha, &field_24->red);
 	}
 	else
 	{
-		iterator->field_24 = 0;
+		iterator->shadow_tint = 0;
 	}
-	iterator->field_4_3 = font_get(g_font_index_table[font]);
-	return iterator->field_4_3 != NULL;
+	iterator->active_font = font_get(g_font_index_table[font]);
+	return iterator->active_font != NULL;
 }
 
 // Reads the next token: a character, tab, new line, change of justification or the end.
@@ -352,7 +352,7 @@ bool text_characters_are_ready(dword const *string, long font)
 	bool result = true;
 	s_text_iterator iterator;
 
-	if (text_iterator_initialize(&iterator, font, (short)g_text_draw_state.justification, string, (short)g_text_draw_state.style, &g_text_draw_state.color, &g_text_draw_state.shadow, &g_text_draw_state.field_24))
+	if (text_iterator_initialize(&iterator, font, (short)g_text_draw_state.justification, string, (short)g_text_draw_state.style, &g_text_draw_state.color, &g_text_draw_state.shadow, &g_text_draw_state.drop_shadow_tint))
 	{
 		for (;;)
 		{
@@ -482,11 +482,11 @@ bool text_character_is_colored_icon(utf32 codepoint)
 
 struct s_font_character_header
 {
-	word unknown00;
+	word advance_width;
 	word pixels_size;
 	short width;
 	short height;
-	byte unknown08[4];
+	byte bearings[4];
 	dword pixels_offset;
 };
 
@@ -539,10 +539,10 @@ s_text_line_measurement text_measure_line(s_text_iterator *iterator, point2f con
 			s_font_character_header *header = font_cache_get_character_header(iterator->font, iterator->character, flags);
 			if (header)
 			{
-				real kerning = font_get_kerning(iterator->field_4_3, iterator->previous_character, iterator->character) * scale;
-				real offset = *(short *)header->unknown08 * scale;
-				real advance = (short)header->unknown00 * scale;
-				real edge_advance = (short)header->unknown00 * scale;
+				real kerning = font_get_kerning(iterator->active_font, iterator->previous_character, iterator->character) * scale;
+				real offset = *(short *)header->bearings * scale;
+				real advance = (short)header->advance_width * scale;
+				real edge_advance = (short)header->advance_width * scale;
 				if (iterator->can_break)
 				{
 					break_index = index;
@@ -605,7 +605,7 @@ void text_layout_line_characters(box2f const *bounds, box2f const *clip, short f
 	{
 		s_text_iterator iterator;
 		if (text_iterator_initialize(&iterator, g_text_draw_state.font, (short)g_text_draw_state.justification, text,
-			(short)g_text_draw_state.style, &g_text_draw_state.color, &g_text_draw_state.shadow, &g_text_draw_state.field_24))
+			(short)g_text_draw_state.style, &g_text_draw_state.color, &g_text_draw_state.shadow, &g_text_draw_state.drop_shadow_tint))
 		{
 			iterator.index = first;
 			while (iterator.index < last)
@@ -623,10 +623,10 @@ void text_layout_line_characters(box2f const *bounds, box2f const *clip, short f
 						real source_y = 0.0f;
 						real width = header->width;
 						real height = header->height;
-						real kerning = font_get_kerning(iterator.field_4_3, iterator.previous_character, iterator.character) * scale;
-						real offset = *(short *)header->unknown08 * scale;
+						real kerning = font_get_kerning(iterator.active_font, iterator.previous_character, iterator.character) * scale;
+						real offset = *(short *)header->bearings * scale;
 						real x = position->x + offset + kerning;
-						real y = position->y - *(short *)(header->unknown08 + 2) * scale;
+						real y = position->y - *(short *)(header->bearings + 2) * scale;
 						if (x + width > right) width = right - x;
 						if (x < left)
 						{
@@ -650,7 +650,7 @@ void text_layout_line_characters(box2f const *bounds, box2f const *clip, short f
 								x, y, source_x, source_y, width, height, scale,
 								(long)g_text_draw_state.vertex_proc, g_text_draw_state.vertex_proc_parameter);
 						}
-						position->x = (short)header->unknown00 * scale + position->x + offset + kerning;
+						position->x = (short)header->advance_width * scale + position->x + offset + kerning;
 					}
 				}
 			}
@@ -670,7 +670,7 @@ void __stdcall text_layout_lines(text_glyph_callback callback, short_rectangle2d
 	point2f position = { (real)bounds->left, (real)bounds->top };
 	s_text_iterator iterator;
 	if (!text_iterator_initialize(&iterator, g_text_draw_state.font, (short)g_text_draw_state.justification, text,
-		(short)g_text_draw_state.style, &g_text_draw_state.color, &g_text_draw_state.shadow, &g_text_draw_state.field_24))
+		(short)g_text_draw_state.style, &g_text_draw_state.color, &g_text_draw_state.shadow, &g_text_draw_state.drop_shadow_tint))
 		goto done;
 	do
 	{
@@ -684,9 +684,9 @@ void __stdcall text_layout_lines(text_glyph_callback callback, short_rectangle2d
 			else
 			{
 				if ((short)line != 0)
-					line_bounds.x0 += g_text_draw_state.unknown60 * scale;
+					line_bounds.x0 += g_text_draw_state.hanging_indent * scale;
 				else
-					line_bounds.x0 += g_text_draw_state.unknown5e * scale;
+					line_bounds.x0 += g_text_draw_state.first_line_indent * scale;
 			}
 			if ((short)tab < g_text_draw_state.tab_stop_count)
 				line_bounds.x1 = g_text_draw_state.tab_stops[(short)tab] * scale;
@@ -694,23 +694,23 @@ void __stdcall text_layout_lines(text_glyph_callback callback, short_rectangle2d
 		else
 		{
 			if ((short)line != 0)
-				line_bounds.x0 += g_text_draw_state.unknown60 * scale;
+				line_bounds.x0 += g_text_draw_state.hanging_indent * scale;
 			else
-				line_bounds.x0 += g_text_draw_state.unknown5e * scale;
+				line_bounds.x0 += g_text_draw_state.first_line_indent * scale;
 		}
-		s_font_header *header = iterator.field_4_3;
-		position.x = *(short *)header->unknown0a * scale + line_bounds.x0;
+		s_font_header *header = iterator.active_font;
+		position.x = *(short *)header->horizontal_inset * scale + line_bounds.x0;
 		long height = header->descending_height + line_gap;
 		height += header->leading_height;
 		long ascent = header->ascending_height;
 		height += ascent;
 		position.y = (ascent + height * ((short)wrapped_line + (short)line)) * scale + line_bounds.y0;
 		s_text_line_measurement measured = text_measure_line(&iterator, &position, &line_bounds, scale);
-		header = iterator.field_4_3;
+		header = iterator.active_font;
 		switch (justification)
 		{
 		case 1:
-			position.x = line_bounds.x1 - line_bounds.x0 + line_bounds.x0 - measured.width - *(short *)header->unknown0a;
+			position.x = line_bounds.x1 - line_bounds.x0 + line_bounds.x0 - measured.width - *(short *)header->horizontal_inset;
 			break;
 		case 2:
 			position.x = (line_bounds.x1 - line_bounds.x0 - measured.width) * 0.5f + line_bounds.x0;
@@ -730,7 +730,7 @@ void __stdcall text_layout_lines(text_glyph_callback callback, short_rectangle2d
 			}
 			else
 				clipping = NULL;
-			text_layout_line_characters(&line_bounds, clipping, (short)first, callback, &position, iterator.color, iterator.field_24, text, (short)measured.index, scale);
+			text_layout_line_characters(&line_bounds, clipping, (short)first, callback, &position, iterator.color, iterator.shadow_tint, text, (short)measured.index, scale);
 		}
 		iterator.index = (short)measured.index;
 		switch (iterator.token)

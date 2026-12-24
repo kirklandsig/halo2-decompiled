@@ -117,7 +117,7 @@ public:
 	s_havok_island_merge_queue pairs;
 	c_havok_constraint_owner *fixed_island;
 	char unknown30[0x12c - 0x30];
-	char flag_12c;
+	char locked;
 
 	void havok_world_assign_entity_island(s_havok_world_entity *member);
 	void havok_broadphase_insert_entity(s_havok_world_entity *member);
@@ -139,11 +139,11 @@ public:
 // @retail 0x30f340
 void c_havok_entity_inserter::havok_world_reinsert_entity(s_havok_world_entity *member)
 {
-	int flag = flag_12c;
-	flag_12c = 1;
+	int flag = locked;
+	locked = 1;
 	havok_world_assign_entity_island(member);
 	havok_broadphase_insert_entity(member);
-	flag_12c = flag;
+	locked = flag;
 }
 
 // adds the member, gives its island the constraints added with it, and notes

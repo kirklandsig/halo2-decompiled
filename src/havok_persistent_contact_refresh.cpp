@@ -36,13 +36,13 @@ void c_havok_contact_constraint_manager::processed(s_havok_contact_entity_body c
 		unknownc = delay + 1;
 		s_havok_contact_event_header event;
 		s_havok_contact_processed_payload payload = {this, first, second, input};
-		memcpy(event.unknown0,&payload.manager,4);
-		memcpy(event.unknown0+4,&payload.a,8);
-		memcpy(event.unknown0+12,&payload.input,4);
+		memcpy(event.contact_payload,&payload.manager,4);
+		memcpy(event.contact_payload+4,&payload.a,8);
+		memcpy(event.contact_payload+12,&payload.input,4);
 		havok_world_notify_contacts_processed((s_havok_contact_event_world *)world,&event);
-		if (entity_a->listeners_60.size)
+		if (entity_a->constraint_or_contact_listeners.size)
 			havok_entity_notify_contacts_updated((s_havok_event_listener_groups *)entity_a,&event);
-		if (entity_b->listeners_60.size)
+		if (entity_b->constraint_or_contact_listeners.size)
 			havok_entity_notify_contacts_updated((s_havok_event_listener_groups *)entity_b,&event);
 	}
 }

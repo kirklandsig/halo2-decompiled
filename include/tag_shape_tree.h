@@ -27,8 +27,8 @@ struct c_shape_tree_members : c_model_shape
 
 struct c_physics_model_shape_tree : c_shape_tree_members
 {
-	c_physics_model_shape_tree() { unknown06 = 0x80; }
-	c_physics_model_shape_tree(void *list, void *data) : c_shape_tree_members(list, data) { unknown06 = 0x80; }
+	c_physics_model_shape_tree() { reference_count = 0x80; }
+	c_physics_model_shape_tree(void *list, void *data) : c_shape_tree_members(list, data) { reference_count = 0x80; }
 	virtual ~c_physics_model_shape_tree();
 	virtual void *v3();
 	virtual long shape_kind() const { return 0x13; }

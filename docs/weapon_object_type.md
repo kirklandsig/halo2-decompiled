@@ -93,7 +93,7 @@ bytes from `+0x2c4`). Fields the range uses that have no name there:
 | weapon `+0x17e` | a short, NONE when new; the game engine's slot for this weapon (`assault_bomb_charge_fraction`) |
 | weapon `+0x180` | a float that each shot raises and that cools every tick: overheat starts at definition `+0x154` and ends below `+0x150` |
 | weapon `+0x188` | a float, zeroed every tick; cooling waits while it is non-zero |
-| weapon `+0x18c`, `+0x190` | floats: `+0x190` is a target of 0 or 1 that value_16e bit 0 toggles, and `+0x18c` moves toward it |
+| weapon `+0x18c`, `+0x190` | floats: `+0x190` is a target of 0 or 1 that input_commands bit 0 toggles, and `+0x18c` moves toward it |
 | weapon `+0x19e` | a short countdown, set when the weapon is readied |
 | weapon `+0x244` | the index of the overheat effect (definition `+0x170`), or NONE |
 | weapon `+0x248` | a game time that the `0x0e000572` value compares with |
@@ -103,7 +103,7 @@ bytes from `+0x2c4`). Fields the range uses that have no name there:
 | trigger definition `+0x4` | which of three inputs the trigger reads |
 | trigger definition `+0x8` | a barrel index, besides `primary_barrel` (`+0xa`) |
 
-In the update, value_16e (`+0x16e`) carries the inputs that the holding unit
+In the update, input_commands (`+0x16e`) carries the inputs that the holding unit
 writes: bits 1, 2 and 8 are input A for input 0, 1 and 2; bits 3 and 4 are
 input B for inputs 0 and 1. Bit 0 toggles `+0x190`, bit 5 blocks the
 triggers, bit 6 picks `primary_barrel` in behaviour 4, and bit 7 plays
@@ -123,7 +123,7 @@ creation always goes on to the next handler.
    animation state. Inside, the state is stored only when the animation
    can be set, so the store in step 1 is what holds otherwise.
 3. It sets object_index_194 to NONE again, entry_177 (`+0x177`) to `0xff`,
-   time_24c (`+0x24c`) to 0, and the bytes `+0x173`, `+0x174`, `+0x172` and
+   last_target_time (`+0x24c`) to 0, and the bytes `+0x173`, `+0x174`, `+0x172` and
    `+0x171` to 0, in that order (`0xfdb40`).
 4. For each magazine below magazine_count, rounds_loaded becomes the
    smaller of the magazine definition's `+0x6` (the starting rounds) and
@@ -131,8 +131,8 @@ creation always goes on to the next handler.
    of `+0x6` and rounds_total_maximum (`0xfdb6c`–`0xfdbcd`).
 5. Each trigger's effect_index becomes NONE (`0xfdbe4`). Each barrel's timer
    becomes `0x7f` and its `+0x30` NONE (`0xfdc1b`, `0xfdc1e`).
-6. `+0x17e` becomes NONE (`0xfdc37`). value250 and both halves of
-   animation_254 become NONE and value258 0.0, the same four stores as the
+6. `+0x17e` becomes NONE (`0xfdc37`). animation_graph_index and both halves of
+   animation_254 become NONE and playback_time 0.0, the same four stores as the
    matched `weapon_animation_clear`, which may be inlined here
    (`0xfdc2e`–`0xfdc5c`).
 
@@ -185,7 +185,7 @@ the seconds per tick. The function ends with five jump tables
    in_inventory is set (`0xfe032`). It is 1.0 when either is NONE, and
    otherwise the unit's byte `+0x1fb` (`+0x1fa` when this is not the current
    weapon) times rate times 10/3, kept between 0 and 1. When the
-   definition's flag27 is set, f is instead 1.0 or 0.0 from step 2.
+   definition's uses_dual_wield_spread is set, f is instead 1.0 or 0.0 from step 2.
 4. The controlling player: `0x101fb0(eax = weapon)` gives the parent's
    `+0x24c` unit or the parent (the grandparent's, when the parent's
    definition has `+0xbc` bit 26), and that unit's player_index (`+0x13c`)
@@ -196,7 +196,7 @@ the seconds per tick. The function ends with five jump tables
 5. When object_index_194 is set and `0xbadc0` no longer finds that object,
    it becomes NONE (`0xfe09f`).
 6. `0x105e80(weapon)` plays one tick of the weapon's own animation
-   (value250, animation_254, value258) and returns true while it plays; its
+   (animation_graph_index, animation_254, playback_time) and returns true while it plays; its
    result seeds the return value (`0xfe0c5`). When the animation ends, or
    cannot be set up, `weapon_animation_clear` clears it.
 7. When animation_state_offset is not NONE, the weapon's animation state
@@ -209,7 +209,7 @@ the seconds per tick. The function ends with five jump tables
 9. When the definition has flag10 and the weapon lies in the map with no
    parent, `0x10d4e0(edx = weapon)` runs the item's periodic effect
    (`0xfe193`–`0xfe1be`).
-10. value_16e bit 7 plays barrel 0's first firing effect (`0x105840`). Bit 0
+10. input_commands bit 7 plays barrel 0's first firing effect (`0x105840`). Bit 0
     clears `+0x16c` bit 4 and toggles `+0x190` between 0.0 and 1.0.
 11. While `+0x18c` differs from `+0x190`, it moves toward it by definition
     `+0x2d8` times rate when rising or `+0x2dc` times rate when falling.
@@ -237,7 +237,7 @@ the seconds per tick. The function ends with five jump tables
 16. `+0x188` becomes 0.0, and state_ticks counts down (`0xfe517`).
 
 **Inputs** (`0xfe53e`–`0xfe5c4`). It builds input A and B for each of the
-three inputs from value_16e (see [Fields](#fields)). value_16e bit 5, a
+three inputs from input_commands (see [Fields](#fields)). input_commands bit 5, a
 non-zero state_ticks or the overheat blocks the triggers: both inputs read
 as clear and the byte `+0x174` is zeroed.
 
@@ -258,16 +258,16 @@ barrel loop then fires it.
     cx = +0x8)`.
   - 1: with A and trigger flag0 set, request barrel `+0x8` and clear flag0.
     Without A, set flag0 and call `0x102f70` for `+0x8`.
-  - 4: as 1, but the barrel is primary_barrel when value_16e bit 6 is set.
+  - 4: as 1, but the barrel is primary_barrel when input_commands bit 6 is set.
     Without A it sets flag0 and calls `0x102f70` for `+0x8` and
     primary_barrel.
   - 5: with A, flag0 set and `0x102540(weapon, 0, 0)` true: when a player
     controls the weapon, `0x106280` decides between state 5 (`0x103c40`)
     and requesting barrel `+0x8`; with no player it requests
     primary_barrel. Without A, as 4.
-  - 2: when blocked, it clears the bytes `+0x171`, value_170 and `+0x173`. When
-    value_170 or `+0x171` is set (an analog pull), `0x1027b0` reports three
-    events against trigger definition value_10 and value_14, and each event
+  - 2: when blocked, it clears the bytes `+0x171`, trigger_pull and `+0x173`. When
+    trigger_pull or `+0x171` is set (an analog pull), `0x1027b0` reports three
+    events against trigger definition hold_detection_time and hold_pull_threshold, and each event
     sets trigger flag3 or flag4 and acts through the tables at `0xff5b4`
     (definition `+0x1a`) and `0xff5c4` (`+0x18`): request barrel `+0x8` or
     primary_barrel, start charging (`0x103a90`, then `0x103ce0`), state 3
@@ -305,7 +305,7 @@ barrel loop then fires it.
 
 **Barrels** (`0xfefee`–`0xff54c`). For each barrel, with its definition:
 
-- value14 falls by barrel definition `+0xd0` × rate and `+0x18` by
+- shot_pulse falls by barrel definition `+0xd0` × rate and `+0x18` by
   `+0xcc` × rate, each only while positive and not below 0; ticks counts
   down. The state (`+0x1`) picks a case through `0xff5d4`.
 - State 0, idle: when blocked, flag0 is cleared. With flag0 set the barrel
@@ -313,7 +313,7 @@ barrel loop then fires it.
   barrels, and the other barrel is in state 1 with flag9 or state 3 with
   flag10. With flag0 clear, `0x1023d0(eax = barrel, weapon)` checks the
   magazine: when it is low and reserve rounds can fill it, it asks for a
-  reload through `0xfdc70` (unless value_16e bit 5 is set or the weapon has
+  reload through `0xfdc70` (unless input_commands bit 5 is set or the weapon has
   no parent) and returns true; with no reserve, or a full magazine, it
   resets the triggers and stops the firing barrels. A barrel
   that has just gone to state 1 runs state 1 at once.
@@ -357,7 +357,7 @@ at `0xfdf98`, part of its size.
 
 1. Recharge: when the magazine definition's `+0x4` is positive and
    rounds_loaded is below rounds_loaded_maximum, rounds_loaded grows by
-   `+0x4` divided by `g_game_time_globals`'s field_2_3 (used as ticks per second),
+   `+0x4` divided by `g_game_time_globals`'s ticks_per_second (used as ticks per second),
    with the remainder kept in magazine `+0xa` until it makes a whole round;
    the result is capped at the maximum, and `simulation_weapon_mark_ammunition_changed(weapon)` reports it
    (`0xfdda5`–`0xfde0b`).
@@ -367,7 +367,7 @@ at `0xfdf98`, part of its size.
    ticks reaches 0, the magazine goes to state 0 (from 1) or 4 (from 2 and
    3) through `0x105a80`. Then, with reserve rounds (`0x1008f0`), room in
    the magazine and magazine definition flags bit 0 clear, and unless
-   value_16e bit 1 or 2 asks for barrel 0 or 1 and `0x102540(weapon, i, 1)`
+   input_commands bit 1 or 2 asks for barrel 0 or 1 and `0x102540(weapon, i, 1)`
    allows it, it asks for a reload with `0xfdc70` and stops there when that
    is accepted. Otherwise `0x102c60` ends the reload, as interrupted when
    such a barrel was allowed, and sets state 5.
@@ -407,7 +407,7 @@ read from fields or helpers are kept between 0 and 1 (`0xffc16`).
 | `0x09000568` | 0 when `item_is_held_in_hand` is true and `+0x16c` bit 5 is clear; else 1 when heat is below 1, else 0 |
 | `0x0a000066` | when overheated: (`+0x180` - definition `+0x150`) / (1 - `+0x150`), or 0 when `+0x150` is exactly 1; else 0 |
 | `0x0b0005a9` | `+0x175` / 255 |
-| `0x0c000569` | the largest of: each barrel's `+0x18`; for each trigger with value_1c above 0, `weapon_trigger_get_charge_fraction` × trigger definition `+0x28`, and for a trigger in state 2, `+0x28` + (1 - `+0x28`) × `+0x188`; and `+0x180` × definition `+0x164` |
+| `0x0c000569` | the largest of: each barrel's `+0x18`; for each trigger with charge_build_time above 0, `weapon_trigger_get_charge_fraction` × trigger definition `+0x28`, and for a trigger in state 2, `+0x28` + (1 - `+0x28`) × `+0x188`; and `+0x180` × definition `+0x164` |
 | `0x1d0007ba` | 0 when the object globals' byte `+0x82` is set, else as `0x0c000569` |
 | `0x0d0006e7` | 1 when `assault_bomb_get_arming_progress` gives exactly 1, else 0 |
 | `0x0e0006e6` | 1 when `assault_bomb_get_arming_progress` is between 0 and 1, else 0 |
@@ -417,8 +417,8 @@ read from fields or helpers are kept between 0 and 1 (`0xffc16`).
 | `0x0f000574`, `0x11000575` | trigger 0 or 1: `weapon_trigger_get_charge_fraction`, its charge |
 | `0x1200056a`, `0x1400056d` | magazine 0 or 1: rounds_loaded / rounds_loaded_maximum |
 | `0x14000570`, `0x16000571` | barrel 0 or 1: its `+0x10` |
-| `0x1500056e`, `0x1700056f` | barrel 0 or 1: its value14 |
-| `0x14000578`, `0x16000579` | 1 when value_16e bit 1 (or bit 2) is set, else 0 |
+| `0x1500056e`, `0x1700056f` | barrel 0 or 1: its shot_pulse |
+| `0x14000578`, `0x16000579` | 1 when input_commands bit 1 (or bit 2) is set, else 0 |
 | `0x1700056b` | magazine 0's rounds_loaded: its ones digit × 0.1 |
 | `0x1700056c` | magazine 0's rounds_loaded: its tens digit × 0.1 |
 
@@ -484,7 +484,7 @@ unit's slot for a hand; the weapon index is in `edi`.
    `0x7000001`), else `0x7000001`; on success the weapon's state becomes 9.
 3. Unless silent, it plays definition `+0x144` (`weapon_play_effect`).
 4. When immediate, state_ticks becomes 0. Otherwise `+0x16c` bit 5 is
-   cleared, `+0x19e` becomes field_2_3 × definition `+0x138`, rounded, and
+   cleared, `+0x19e` becomes ticks_per_second × definition `+0x138`, rounded, and
    state_ticks the first-person length of `0x5000024`.
 
 It also stores whether the weapon is the unit's current weapon in a local

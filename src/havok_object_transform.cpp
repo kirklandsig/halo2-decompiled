@@ -13,10 +13,10 @@ struct s_havok_transform_flags
   struct
   {
    dword field_400 : 1;
-   dword field_401 : 1;
+   dword ignores_rotation : 1;
    dword field_402 : 5;
-   dword field_407 : 1;
-   dword field_408 : 1;
+   dword requires_forced_sync : 1;
+   dword blocks_placement_sync : 1;
    dword field_409 : 23;
   };
  };
@@ -31,10 +31,10 @@ void havok_object_sync_body_placement(long arg_0, bool arg_1, bool arg_2)
  if (local_0 != NONE)
  {
   s_havok_transform_flags *local_1 = &((s_havok_transform_flags *)g_havok_components->data)[local_0 & 0xffff];
-  if (!(bool)local_1->field_401 || !(byte)arg_1)
+  if (!(bool)local_1->ignores_rotation || !(byte)arg_1)
   {
-   bool local_2 = (bool)local_1->field_408;
-   if (!local_2 && !(bool)local_1->field_407 || (byte)arg_2 && !local_2)
+   bool local_2 = (bool)local_1->blocks_placement_sync;
+   if (!local_2 && !(bool)local_1->requires_forced_sync || (byte)arg_2 && !local_2)
     havok_component_reposition_bodies(local_0, (s_havok_component *)local_1);
   }
  }

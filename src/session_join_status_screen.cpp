@@ -63,7 +63,7 @@ c_ui_screen *__stdcall session_join_status_screen_load(s_screen_parameters *para
 {
 	c_session_join_status_screen *screen = new c_session_join_status_screen(parameters->a, parameters->b, parameters->user_flags);
 
-	screen->m6c = true;
+	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }

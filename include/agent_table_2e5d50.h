@@ -10,9 +10,9 @@
 
 struct s_havok_agent_override_check
 {
- unsigned char field_0;
- s_havok_agent_override_check(bool value) : field_0(value) {}
- s_havok_agent_override_check(s_havok_agent_override_check const &other) : field_0(other.field_0) {}
+ unsigned char checks_overrides;
+ s_havok_agent_override_check(bool value) : checks_overrides(value) {}
+ s_havok_agent_override_check(s_havok_agent_override_check const &other) : checks_overrides(other.checks_overrides) {}
 };
 
 typedef void (__cdecl *handler_2e5d50)(void);
@@ -113,8 +113,8 @@ struct s_havok_collision_dispatcher : c_havok_dispatcher_base
 	unsigned long type_mask[32];
 	handler_2e5d50 handler_tables[4][32][32];
 	s_havok_agent_pair_record pair_records[32][32];
-	unsigned char field_4d8c;
-	unsigned char field_4d8d;
+	unsigned char has_installed_agents;
+	unsigned char checks_overrides;
 	char unknown4d8e[0x4d90 - 0x4d8e];
 	s_havok_alternate_type_list alternate_types;
 	s_havok_agent_registration_list registrations;

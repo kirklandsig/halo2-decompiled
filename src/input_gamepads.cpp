@@ -208,7 +208,7 @@ void input_send_rumble(void)
 {
 	bool stopped = g_input_globals.feedback_suppressed || g_input_globals.suppressed;
 
-	if (!g_current_game_options || !g_current_game_options->flag1120 || g_game_time_globals->active && g_game_time_globals->unknown01)
+	if (!g_current_game_options || !g_current_game_options->is_running || g_game_time_globals->active && g_game_time_globals->is_paused)
 		stopped = true;
 
 	XINPUT_FEEDBACK *feedback = g_input_gamepad_feedback;
@@ -300,7 +300,7 @@ void input_set_gamepad_rumble(short gamepad_index, word left, word right)
 {
 	bool enabled = true;
 
-	if (TEST_FIELD_BIT(g_player_slots[gamepad_index].flag4))
+	if (TEST_FIELD_BIT(g_player_slots[gamepad_index].signed_in))
 		enabled = !TEST_FIELD_BIT(g_player_slots[gamepad_index].settings.vibration_disabled);
 
 	if (enabled)

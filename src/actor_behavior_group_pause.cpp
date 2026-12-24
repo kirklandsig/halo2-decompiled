@@ -52,17 +52,17 @@ short __stdcall actor_behavior_group_pause_priority(long actor_index)
 	s_actor_view *actor = actor_get_unchecked(actor_index);
 	short result = 0;
 
-	if (actor->unknown07c != NONE)
+	if (actor->clump_object_index != NONE)
 	{
 		short count = 0;
 		short ready_count = 0;
 		s_clump_readiness_iterator iterator;
 		s_actor_view *member;
-		iterator.next_index = element_502420_get(actor->unknown07c)->first_actor_index;
+		iterator.next_index = element_502420_get(actor->clump_object_index)->first_actor_index;
 		iterator.index = NONE;
 		while ((member = member_iterator_next_256150(&iterator)) != 0)
 		{
-			if (member->unknown004 == actor->unknown004)
+			if (member->behavior_class == actor->behavior_class)
 			{
 				count++;
 				if (actor_behavior_find_level(iterator.index, 0x1b) != NONE)
@@ -101,13 +101,13 @@ bool __stdcall actor_behavior_group_pause_start(long actor_index, s_slot *slot)
 	s_slot_70_state *state = (s_slot_70_state *)slot;
 	bool local_0 = false;
 
-	if (actor->unknown07c != NONE)
+	if (actor->clump_object_index != NONE)
 	{
 	state->timer = 0;
 
 	s_clump_readiness_iterator iterator;
 	s_actor_view *member;
-	iterator.next_index = element_502420_get(actor->unknown07c)->first_actor_index;
+	iterator.next_index = element_502420_get(actor->clump_object_index)->first_actor_index;
 	iterator.index = NONE;
 	while ((member = member_iterator_next_256150(&iterator)) != 0)
 	{
@@ -140,7 +140,7 @@ short __stdcall actor_behavior_group_pause_evaluate(long actor_index, s_slot *sl
 
 	state->timer++;
 
-	if (state->timer > real_to_long(g_game_time_globals->field_2_3 * 1.5f))
+	if (state->timer > real_to_long(g_game_time_globals->ticks_per_second * 1.5f))
 	{
 		result = g_actor_behavior_group_pause_abort;
 	}

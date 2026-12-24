@@ -12,7 +12,7 @@ struct s_sound_definition
 {
 	word flags;
 	char promotion_index;
-	byte unknown03;
+	byte sample_rate_index;
 	byte type;
 	byte format;
 	short class_index;
@@ -36,7 +36,7 @@ struct s_sound_playback_parameters
 /* the pitch bounds of a pitch range (10 bytes) */
 struct s_sound_pitch_bounds
 {
-	short unknown00;
+	short natural_pitch;
 	short lower;
 	short upper;
 	short playback_lower;
@@ -70,8 +70,8 @@ struct s_sound_rate_limit
 	s_sound_rate_limit_stage *stages;
 	long counter_count;
 	long *counters;
-	long field_0;
-	long field_14_2;
+	long active_stage_index;
+	long previous_check_time;
 	long end_time;
 };
 

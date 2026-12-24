@@ -16,9 +16,9 @@ struct s_shader_player_values
 {
 	byte unknown00[0x18];
 	real value18;
-	real value1c;
-	real value20;
-	real value24;
+	real marker_opacity;
+	real icon_timer_fraction;
+	real marker_fill_fraction;
 	byte unknown28[8];
 	color4f color;
 	byte unknown40[0x30];
@@ -60,16 +60,16 @@ real __stdcall new_hud_function_evaluate(long context, long name)
 		result = g_interface_draw_inputs.color.blue;
 		break;
 	case 0x0c0005cb:
-		result = g_interface_draw_inputs.value1c;
+		result = g_interface_draw_inputs.marker_opacity;
 		break;
 	case 0x0c0005cc:
-		result = g_interface_draw_inputs.value20;
+		result = g_interface_draw_inputs.icon_timer_fraction;
 		break;
 	case 0x0d0005ca:
 		result = g_interface_draw_inputs.value18;
 		break;
 	case 0x0e0005cd:
-		result = g_interface_draw_inputs.value24;
+		result = g_interface_draw_inputs.marker_fill_fraction;
 		break;
 	case 0x11000600:
 		result = ((s_new_hud_function_inputs *)g_new_hud_state)->quantity * (1.0f / 64.0f);

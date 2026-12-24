@@ -7,13 +7,13 @@ typedef void (__stdcall *t_subsystem_440dd8_callback_20)(dword const *, dword co
 
 struct s_subsystem_callbacks
 {
-    t_subsystem_440dd8_callback field_0;
+    t_subsystem_440dd8_callback initialize;
     t_subsystem_440dd8_callback field_4;
     t_subsystem_440dd8_callback field_8;
     t_subsystem_440dd8_callback field_c;
-    t_subsystem_440dd8_callback field_10;
-    t_subsystem_440dd8_callback field_14;
-    t_subsystem_440dd8_callback_18 field_18;
+    t_subsystem_440dd8_callback bsp_begin;
+    t_subsystem_440dd8_callback bsp_end;
+    t_subsystem_440dd8_callback_18 before_bsp_change;
     t_subsystem_440dd8_callback_20 visible_clusters_changed;
     t_subsystem_440dd8_callback_20 active_clusters_changed;
 };

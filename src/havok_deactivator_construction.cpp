@@ -37,10 +37,10 @@ c_havok_motion_deactivator::c_havok_motion_deactivator(hkEntity *entity)
 // @retail 0x3147c0
 c_havok_motion_deactivator::c_havok_motion_deactivator(s_havok_deactivation_settings const *description)
 {
-	distance_a = description->field_4;
-	angle_a = description->field_8;
+	distance_a = description->strict_distance_limit;
+	angle_a = description->strict_angle_limit;
 	distance_b = description->field_c;
-	angle_b = description->field_10;
+	angle_b = description->relaxed_angle_limit;
 	__m128 outside = _mm_set_ss(FLT_MAX);
 	outside = _mm_shuffle_ps(outside, outside, 0);
 	_mm_store_ps(position_a.m128_f32, outside);
@@ -49,5 +49,5 @@ c_havok_motion_deactivator::c_havok_motion_deactivator(s_havok_deactivation_sett
 	rotation_a.m128_f32[3] = 1.0f;
 	_mm_store_ps(rotation_b.m128_f32, _mm_setzero_ps());
 	rotation_b.m128_f32[3] = 1.0f;
-	radius_squared = *(float const *)&description->field_0;
+	radius_squared = *(float const *)&description->radius_squared;
 }

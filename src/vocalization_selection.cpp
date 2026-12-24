@@ -88,7 +88,7 @@ void vocalization_resolve_overlap(s_audio_priority_record *current, s_audio_prio
 			 (previous->forced || current->priority <= previous->priority || !close) &&
 			 (previous->forced || current->priority != previous->priority || !close || current->parent == NONE || previous->parent != NONE)))
 		{
-			current->time = previous->time + previous->duration + real_to_long(g_game_time_globals->field_2_3 * 0.2f);
+			current->time = previous->time + previous->duration + real_to_long(g_game_time_globals->ticks_per_second * 0.2f);
 		}
 	}
 }
@@ -130,7 +130,7 @@ long vocalization_can_play_queued_line(long index, s_audio_priority_table *table
 		*expired = false;
 	if (*((byte *)g_ai_shared_state + 0x20) && *(short *)((byte *)g_ai_shared_state + 0x22) <= 0)
 	{
-		real seconds = g_game_time_globals->field_2_3 * *(real *)((byte *)definition + 0x20);
+		real seconds = g_game_time_globals->ticks_per_second * *(real *)((byte *)definition + 0x20);
 		long ticks = real_to_long(seconds);
 		long start = *(long *)(record + 0x10);
 		if (time - start <= ticks)
@@ -148,7 +148,7 @@ long vocalization_can_play_queued_line(long index, s_audio_priority_table *table
 				{
 					byte *actor = g_actors->data + (actor_index & 0xffff) * 0x888;
 					if (*(short *)(actor + 0x86) > *(short *)((byte *)definition + 0x16) ||
-						time - *(long *)(actor + 0x4c) < g_game_time_globals->field_2_3 * 3)
+						time - *(long *)(actor + 0x4c) < g_game_time_globals->ticks_per_second * 3)
 					{
 						result = false;
 					}
@@ -311,7 +311,7 @@ short vocalization_choose_weighted_candidate(s_audio_weighted_entry *entries, sh
 			else
 				entries[j].weight = 0.0f;
 		}
-		real random = random_next_real(&g_random_seeds->unknown0, NULL, 0);
+		real random = random_next_real(&g_random_seeds->deterministic_seed, NULL, 0);
 		real choice = total * random;
 		real cumulative = 0.0f;
 		for (short k = 0; k < count; k++)
@@ -418,7 +418,7 @@ void vocalization_mark_chain_for_release(long node_index);
 
 PRIVATE inline long audio_queue_delay(void)
 {
-	return real_to_long((real)g_game_time_globals->field_2_3 * 0.2f);
+	return real_to_long((real)g_game_time_globals->ticks_per_second * 0.2f);
 }
 
 // Inserts a line by start time, delays later lines and removes those that miss timing or reply constraints.
@@ -506,13 +506,13 @@ struct s_pair_range
 struct s_pair_item
 {
 	short value;
-	byte byte2;
-	byte byte3;
+	byte vertical_axis;
+	byte projection_side;
 };
 
 struct s_pair_entry
 {
-	dword flag0 : 1;
+	dword has_node_bindings : 1;
 	dword unknown : 31;
 	long lower;
 	long upper;
@@ -543,9 +543,9 @@ struct s_object_with_pair
 	byte unknown00[0xaa];
 	byte type;
 	byte unknownab[0x130 - 0xab];
-	short value130;
+	short scenery_pathfinding_index;
 	byte unknown132[0x1d4 - 0x132];
-	short value1d4;
+	short machine_pathfinding_index;
 };
 
 struct s_output_entry
@@ -554,8 +554,8 @@ struct s_output_entry
 	short unknown04;
 	short index;
 	byte unknown08[2];
-	byte byte0a;
-	byte byte0b;
+	byte vertical_axis;
+	byte projection_side;
 	byte unknown0c[4];
 };
 
@@ -570,11 +570,11 @@ bool path_bind_object_nodes(s_pair_table *table, long object_index)
 
 	if (object->type == 6)
 	{
-		value = object->value130;
+		value = object->scenery_pathfinding_index;
 	}
 	else if (object->type == 7)
 	{
-		value = object->value1d4;
+		value = object->machine_pathfinding_index;
 	}
 
 	if (value >= 0)
@@ -583,7 +583,7 @@ bool path_bind_object_nodes(s_pair_table *table, long object_index)
 		{
 			s_pair_entry *entry = &table->entries[value];
 
-			if (TEST_FIELD_BIT(entry->flag0))
+			if (TEST_FIELD_BIT(entry->has_node_bindings))
 			{
 				short i = 0;
 
@@ -596,8 +596,8 @@ bool path_bind_object_nodes(s_pair_table *table, long object_index)
 
 						output->index = i;
 						output->object_index = object_index;
-						output->byte0a = item->byte2;
-						output->byte0b = item->byte3;
+						output->vertical_axis = item->vertical_axis;
+						output->projection_side = item->projection_side;
 						i++;
 					}
 					while (i < entry->item_count);
@@ -628,18 +628,18 @@ short path_get_object_node_index(long object_index, long a)
 
 		if (object->type == 6)
 		{
-			value = object->value130;
+			value = object->scenery_pathfinding_index;
 		}
 		else if (object->type == 7)
 		{
-			value = object->value1d4;
+			value = object->machine_pathfinding_index;
 		}
 
 		if (value >= 0 && value < table->entry_count)
 		{
 			s_pair_entry *entry = &table->entries[value];
 
-			if (TEST_FIELD_BIT(entry->flag0) && a != NONE)
+			if (TEST_FIELD_BIT(entry->has_node_bindings) && a != NONE)
 			{
 				s_lookup lookup;
 
@@ -679,7 +679,7 @@ inline short path_get_sector_node_index(long index)
 				{
 					s_pair_entry *entry = &table->entries[i];
 
-					if (TEST_FIELD_BIT(entry->flag0) && index >= entry->lower && index <= entry->upper)
+					if (TEST_FIELD_BIT(entry->has_node_bindings) && index >= entry->lower && index <= entry->upper)
 					{
 						short j;
 
@@ -769,7 +769,7 @@ bool path_node_point_to_world(short output_index, point3f const *point, point3f 
 			{
 				point3f local;
 
-				path_restore_node_axes((char)output->byte0a, output->byte0b, (real *)point, &local);
+				path_restore_node_axes((char)output->vertical_axis, output->projection_side, (real *)point, &local);
 				transform4x3f_apply_point((transform4x3f *)((byte *)object + object->nodes_offset) + node_index, &local, out);
 				success = true;
 			}
@@ -843,8 +843,8 @@ void machine_portals_apply_initial_flags(void)
 struct s_object_with_values
 {
 	byte unknown00[0x1da];
-	short value1da;
-	short value1dc;
+	short first_portal_reference;
+	short portal_reference_count;
 };
 
 // Resets the first portal reference and reference count on every machine.
@@ -863,8 +863,8 @@ void machine_portals_clear_references(void)
 	{
 		s_object_with_values *object = (s_object_with_values *)OBJECT_FROM_INDEX(state.iterator.object_index);
 
-		object->value1da = NONE;
-		object->value1dc = 0;
+		object->first_portal_reference = NONE;
+		object->portal_reference_count = 0;
 	}
 }
 struct s_object_mapping_key
@@ -878,8 +878,8 @@ struct s_object_mapping_key
 struct s_object_mapping_entry
 {
 	s_object_mapping_key key;
-	short value1da;
-	short value1dc;
+	short first_portal_reference;
+	short portal_reference_count;
 };
 
 struct s_object_mapping_block
@@ -899,8 +899,8 @@ struct s_mapped_object_view
 	byte unknown000[0xa4];
 	s_object_mapping_key key;
 	byte unknown0ac[0x1da - 0xac];
-	short value1da;
-	short value1dc;
+	short first_portal_reference;
+	short portal_reference_count;
 };
 
 // Assigns BSP portal ranges to machines by object identifier, type, source and placement index.
@@ -932,8 +932,8 @@ void machine_portals_assign_references(void)
 					matches &= entry->key.index == key->index;
 				if (matches)
 				{
-					object->value1da = entry->value1da;
-					object->value1dc = entry->value1dc;
+					object->first_portal_reference = entry->first_portal_reference;
+					object->portal_reference_count = entry->portal_reference_count;
 					break;
 				}
 			}
@@ -954,9 +954,9 @@ struct s_cell_source
 
 struct s_cell_tag
 {
-	real value0;
-	real value4;
-	real value8;
+	real minimum_strength;
+	real maximum_strength;
+	real yaw_range;
 	real valuec;
 };
 
@@ -1062,21 +1062,21 @@ void particle_direction_cells_update(void)
 			vector2f angles;
 			real scale;
 
-			cell->value4 += random_step();
-			cell->value4 = pin_real(cell->value4, 0.0f, 1.0f);
+			cell->strength_fraction += random_step();
+			cell->strength_fraction = pin_real(cell->strength_fraction, 0.0f, 1.0f);
 
 			cell->valuec += random_step();
 			cell->valuec = pin_real(cell->valuec, -1.0f, 1.0f);
 
-			cell->value8 += random_step();
-			cell->value8 = pin_real(cell->value8, -1.0f, 1.0f);
+			cell->yaw_variation += random_step();
+			cell->yaw_variation = pin_real(cell->yaw_variation, -1.0f, 1.0f);
 
-			cell->interpolation = (tag->value4 - tag->value0) * cell->value4 + tag->value0;
+			cell->interpolation = (tag->maximum_strength - tag->minimum_strength) * cell->strength_fraction + tag->minimum_strength;
 
 			vector3f_get_yaw_and_pitch(&angles, &direction);
 			angles.j += tag->valuec * cell->valuec * 0.5f;
 
-			direction_from_angles(&cell->direction, angles.i + cell->value8 * tag->value8 * 0.5f, angles.j);
+			direction_from_angles(&cell->direction, angles.i + cell->yaw_variation * tag->yaw_range * 0.5f, angles.j);
 
 			scale = source->scale * cell->interpolation;
 			cell->direction.i *= scale;
@@ -1105,7 +1105,7 @@ void particle_direction_cells_update(void)
 // @retail 0x211cc0
 void particle_direction_initialize_noise(void)
 {
-	dword *seed = &g_random_seeds->unknown0;
+	dword *seed = &g_random_seeds->deterministic_seed;
 	short k = 0;
 	short m;
 	short b;
@@ -1327,7 +1327,7 @@ bool path_node_vector_to_world(short output_index, vector3f const *vector, vecto
 			{
 				vector3f local;
 
-				path_restore_node_axes((char)output->byte0a, output->byte0b, (real *)vector, (point3f *)&local);
+				path_restore_node_axes((char)output->vertical_axis, output->projection_side, (real *)vector, (point3f *)&local);
 				matrix4x3_turn_and_scale_vector((transform4x3f *)((byte *)object + object->nodes_offset) + node_index, &local, out);
 				success = true;
 			}
@@ -1370,7 +1370,7 @@ bool path_node_point_from_world(short output_index, point3f const *point, point3
 				point3f local;
 
 				matrix4x3_unapply_point((transform4x3f *)((byte *)object + object->nodes_offset) + node_index, point, &local);
-				path_permute_node_axes((char)output->byte0a, output->byte0b, (real *)&local, out);
+				path_permute_node_axes((char)output->vertical_axis, output->projection_side, (real *)&local, out);
 				success = true;
 			}
 			else
@@ -1412,7 +1412,7 @@ bool path_node_vector_from_world(short output_index, vector3f const *vector, vec
 				vector3f local;
 
 				matrix4x3_unapply_vector((transform4x3f *)((byte *)object + object->nodes_offset) + node_index, vector, &local);
-				path_permute_node_axes((char)output->byte0a, output->byte0b, (real *)&local, (point3f *)out);
+				path_permute_node_axes((char)output->vertical_axis, output->projection_side, (real *)&local, (point3f *)out);
 				success = true;
 			}
 			else
@@ -1671,7 +1671,7 @@ void actor_blend_dialogue_animation(long actor_index, short channel, short value
 
 PRIVATE inline long audio_response_ticks(real seconds)
 {
-    return real_to_long(g_game_time_globals->field_2_3 * seconds);
+    return real_to_long(g_game_time_globals->ticks_per_second * seconds);
 }
 
 // Sets actor timers and requests the look target, gesture and animation channel for a spoken line.
@@ -1750,7 +1750,7 @@ void vocalization_on_playback_start(long record_index, long object_index, short 
                 short channel = *(short *)(definition + 0x40);
                 if (channel > 0)
                     actor_blend_dialogue_animation(*(long *)(object + 0x12c), channel - 1,
-                        g_game_time_globals->field_2_3 + *(short *)(record + 0x1c));
+                        g_game_time_globals->ticks_per_second + *(short *)(record + 0x1c));
             }
         }
     }
@@ -1779,7 +1779,7 @@ PRIVATE __forceinline bool audio_target_is_known(byte *unit, long object_index)
         if (index != NONE)
         {
             s_prop_node_view *node = prop_node_get(index);
-            if (node->unknown24 >= 1 && node->unknown24 <= 2)
+            if (node->state >= 1 && node->state <= 2)
                 return true;
         }
     }
@@ -2013,7 +2013,7 @@ short vocalization_evaluate_speaker(long source_index, s_audio_priority_table *t
                     if ((target && *(long *)(target + 0x13c) != NONE) ||
                         (source && *(long *)(source + 0x13c) != NONE))
                         probability = *(real *)(definition + 0x44);
-                    dword random = random_next(&g_random_seeds->unknown0);
+                    dword random = random_next(&g_random_seeds->deterministic_seed);
                     if (!(probability > (real)random * (1.0f / 65535.0f)))
                     {
                         while (type != NONE && definition)
@@ -2175,18 +2175,18 @@ long vocalization_choose_enemy_speaker(long ai_index, s_audio_priority_table *ta
     real chosen_distance = 0.0f;
     struct
     {
-        s_actor_iterator field_0;
-        s_ai_actor_iterator field_18;
+        s_actor_iterator motion_sample;
+        s_ai_actor_iterator group_iterator;
     } local_0;
-    ai_actor_iterator_new(ai_index, &local_0.field_18);
-    s_actor_datum *first = ai_actor_iterator_next(&local_0.field_18);
+    ai_actor_iterator_new(ai_index, &local_0.group_iterator);
+    s_actor_datum *first = ai_actor_iterator_next(&local_0.group_iterator);
     if (first)
     {
         
-        actor_iterator_initialize(&local_0.field_0, true);
+        actor_iterator_initialize(&local_0.motion_sample, true);
         short team = *(short *)((byte *)first + 0x24);
         s_actor_datum *actor;
-        while ((actor = (s_actor_datum *)actor_iterator_advance(&local_0.field_0)) != NULL)
+        while ((actor = (s_actor_datum *)actor_iterator_advance(&local_0.motion_sample)) != NULL)
         {
             short candidate_team = *(short *)((byte *)actor + 0x24);
             if (team == candidate_team || !game_is_team_hostile(team, candidate_team))
@@ -2244,13 +2244,13 @@ long vocalization_choose_vehicle_speaker(s_audio_priority_table *table, byte con
         g_object_headers->data[(parent & 0xffff) * 12 + 3] == 1)
     {
         s_object_seat seats[64];
-        union { long field_0; real field_00; } local_0;
-        local_0.field_0 = 0;
-        unit_collect_seats(vehicle_get_outermost(parent), seats, (short *)&local_0.field_0, 64);
-        if ((short)local_0.field_0 > 0)
+        union { long motion_sample; real refusal_message; } local_0;
+        local_0.motion_sample = 0;
+        unit_collect_seats(vehicle_get_outermost(parent), seats, (short *)&local_0.motion_sample, 64);
+        if ((short)local_0.motion_sample > 0)
         {
             s_object_seat *seat = seats;
-            long remaining = (word)local_0.field_0;
+            long remaining = (word)local_0.motion_sample;
             do
             {
                 long candidate_index = unit_seat_find_seated_child(seat->object_index, seat->seat_index);
@@ -2263,15 +2263,15 @@ long vocalization_choose_vehicle_speaker(s_audio_priority_table *table, byte con
                         long tag;
                         
                         short candidate = vocalization_evaluate_speaker(source_index, table, request, candidate_index,
-                            target_index, previous_index, &tag, &local_0.field_00);
-                        if ((short)candidate != NONE && local_0.field_00 > 0.0f)
+                            target_index, previous_index, &tag, &local_0.refusal_message);
+                        if ((short)candidate != NONE && local_0.refusal_message > 0.0f)
                         {
                             real distance = vocalization_get_player_weight(candidate_index);
-                            real score = distance * local_0.field_00;
+                            real score = distance * local_0.refusal_message;
                             if (score > best)
                             {
                                 best = score;
-                                chosen_weight = local_0.field_00;
+                                chosen_weight = local_0.refusal_message;
                                 chosen_distance = distance;
                                 chosen_type = candidate;
                                 chosen_tag = tag;
@@ -2318,7 +2318,7 @@ long vocalization_choose_joint_speaker(long target_index, s_audio_priority_table
                 if (candidate_slot->type != NONE)
                 {
                     s_slot_handler *handler = g_actor_behavior_handler_table[candidate_slot->type];
-                    if ((handler->kind == 2 || handler->kind == 1) && *(byte *)&handler->unknown3c)
+                    if ((handler->kind == 2 || handler->kind == 1) && *(byte *)&handler->is_joint_behavior)
                     {
                         slot = i;
                         break;
@@ -2793,15 +2793,15 @@ void unit_dialogue_start(long arg_0, void const *arg_1);
 
 struct s_unit_dialogue_queued_request
 {
-    short field_0;
-    short field_2;
-    long field_4;
-    short field_8;
+    short priority;
+    short entry_index;
+    long sound_tag_index;
+    short notification_delay_ticks;
     short field_a;
     short field_c;
     byte field_e[2];
-    long field_10;
-    byte field_14[0x1c];
+    long record_index;
+    byte event_details[0x1c];
 };
 
 // Starts eligible lines due in both queues and discards invalid entries and their dependent replies.
@@ -2854,13 +2854,13 @@ void vocalization_queues_update(void)
                                 goto local_18;
                         }
                         s_unit_dialogue_queued_request local_14;
-                        local_14.field_0 = *(short *)((byte *)local_7 + 0xa);
-                        local_14.field_2 = *(short *)(local_6 + 2);
-                        local_14.field_4 = *(long *)(local_6 + 8);
-                        local_14.field_8 = *(short *)(local_6 + 0x18);
+                        local_14.priority = *(short *)((byte *)local_7 + 0xa);
+                        local_14.entry_index = *(short *)(local_6 + 2);
+                        local_14.sound_tag_index = *(long *)(local_6 + 8);
+                        local_14.notification_delay_ticks = *(short *)(local_6 + 0x18);
                         local_14.field_a = *(short *)(local_6 + 0x1a);
-                        local_14.field_10 = local_5;
-                        memcpy(local_14.field_14, local_6 + 0x24, sizeof(local_14.field_14));
+                        local_14.record_index = local_5;
+                        memcpy(local_14.event_details, local_6 + 0x24, sizeof(local_14.event_details));
                         local_14.field_c = *(short *)(local_6 + 0x20);
                         unit_dialogue_start(*(long *)(local_6 + 4), &local_14);
                         local_6[0x40] = true;

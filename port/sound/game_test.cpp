@@ -232,7 +232,7 @@ static void decoded_stream(s_sound_stream *channel)
     const long base = 0x61000, bytes = 2 * 0x10000;
     XPhysicalAlloc(bytes, base, 0, PAGE_READWRITE);
     g_physical_memory_stages.field_c_6[0] = base;
-    g_physical_memory_stages.field_20[0] = base + bytes;
+    g_physical_memory_stages.stage_tops[0] = base + bytes;
     sound_wma_allocate_packets((s_sound_wma_codec_view *)&g_sound_stream_wma_codec);
     byte *decoded = (byte *)(base | 0x80000000ul);
     memset(decoded, 0x7f, bytes);
@@ -257,8 +257,8 @@ int main(int argc, char **)
     CHECK(test.driver, started && g_sound_driver_globals);
     if (!started) return finish();
     s_sound_driver_globals *driver = SOUND_DRIVER_GLOBALS;
-    CHECK(test.driver, driver->unknown0000 && !driver->surround && driver->channel_count == 82 &&
-          driver->unknown0008 == 51 && driver->voice_count == 52 && test_stream_count() == 82);
+    CHECK(test.driver, driver->is_initialized && !driver->surround && driver->channel_count == 82 &&
+          driver->standard_voice_count == 51 && driver->voice_count == 52 && test_stream_count() == 82);
     CHECK(test.driver, g_sound_effects_image && g_sound_effects_image->description->dwEffectCount == 15 && driver->effects &&
           test_buffer_count() == 68 && g_game_state_block.size < (long)sizeof(pool));
     CHECK(IDirectSound_CreateSoundStream, test_stream_flags(driver->channels[0].stream) == 0x20000000);
@@ -274,12 +274,12 @@ int main(int argc, char **)
     sound_driver_pause_impulses();
     test_clock(0);
     sound_driver_begin_frame();
-    cached_adpcm(&driver->channels[driver->unknown1a0c[1]], 2, argc > 1);
-    cached_adpcm(&driver->channels[driver->unknown1a0c[0] + 1], 1, argc > 1);
+    cached_adpcm(&driver->channels[driver->first_channel[1]], 2, argc > 1);
+    cached_adpcm(&driver->channels[driver->first_channel[0] + 1], 1, argc > 1);
     if (argc == 1)
         CHECK(test.long_lifetimes, repeated_stream_endings(driver->channels));
     sound_driver_dispose();
-    CHECK(test.shutdown, !driver->unknown0000 && !driver->direct_sound && !driver->channel_count &&
+    CHECK(test.shutdown, !driver->is_initialized && !driver->direct_sound && !driver->channel_count &&
           !test_device_count() && !test_buffer_count() && !test_stream_count());
     return finish();
 }

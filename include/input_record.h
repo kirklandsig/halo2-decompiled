@@ -25,11 +25,11 @@ extern s_counter_bits g_game_results_statistic_table[86];
 struct s_input_entry
 {
 	byte active;
-	byte unknown01;
+	byte standing;
 	short value;
 	short unknown04;
 	byte unknown06[2];
-	long unknown08;
+	long matchmaking_rating;
 	byte identity[12];
 };
 
@@ -42,11 +42,11 @@ struct s_input_address
 /* the record of the input state of one tick (0x4cc0 bytes) */
 struct s_input_record
 {
-	byte flag0;
-	byte flag1;
+	byte is_final;
+	byte has_start_time;
 	byte unknown02[2];
-	dword value4;
-	byte flag8;
+	dword start_time;
+	byte has_end_time;
 	byte unknown09[3];
 	dword valuec;
 	s_input_device_view devices[4][4];
@@ -83,10 +83,10 @@ struct s_counters_update
 
 struct s_counter_group_update
 {
-	byte flag0;
+	byte has_statistic_changes;
 	byte unknown01;
 	s_input_counter first[45];
-	byte flag1;
+	byte has_medal_changes;
 	byte unknown5d;
 	s_input_counter second[32];
 	struct
@@ -112,10 +112,10 @@ struct s_address_update
 
 struct s_input_update
 {
-	byte flag0;
+	byte has_start_time;
 	byte unknown01[3];
-	dword value4;
-	byte flag8;
+	dword start_time;
+	byte is_final;
 	byte unknown09[3];
 	dword valuec;
 	s_device_update devices[4][4];
@@ -136,8 +136,8 @@ struct s_flagged_value
 };
 
 /* 0x511020 and 0x511028 lie inside g_game_results_player_records, before its entries */
-#define g_game_results_began_at (*(s_flagged_value *)(g_game_results_player_records.unknown00 + 0x20))
-#define g_game_results_ended_at (*(s_flagged_value *)(g_game_results_player_records.unknown00 + 0x28))
+#define g_game_results_began_at (*(s_flagged_value *)(g_game_results_player_records.match_header + 0x20))
+#define g_game_results_ended_at (*(s_flagged_value *)(g_game_results_player_records.match_header + 0x28))
 
 #include "game_results_object.h"
 

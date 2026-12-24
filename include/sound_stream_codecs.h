@@ -26,7 +26,7 @@ struct s_sound_cache_usage
 
 struct s_sound_stream
 {
-	byte unknown00;
+	byte voice_index;
 	char state : 3;
 	char channel_count : 3;
 	char unknown01_6 : 2;
@@ -35,15 +35,15 @@ struct s_sound_stream
 	char unknown02_6 : 2;
 	byte unknown03_0 : 2;
 	byte flushing : 1;
-	byte unknown03_3 : 1;
+	byte is_last_chunk : 1;
 	byte unknown03_4 : 4;
-	byte unknown04[4];
-	long unknown08;
-	long unknown0c;	/* a gain in decibels, held as real bits */
+	byte last_interpolation[4];
+	long pitch;
+	long gain;	/* a gain in decibels, held as real bits */
 	byte unknown10[0xc];
 	s_sound_chunk *chunks[k_maximum_stream_chunks];
 	IDirectSoundStream *stream;
-	long unknown28;
+	long controller_index;
 	long offset;
 	c_sound_stream_codec *codec;
 };

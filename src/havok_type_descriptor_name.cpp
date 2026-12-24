@@ -6,5 +6,5 @@
 // @retail 0x2d95d0
 long c_havok_type_descriptor::havok_type_descriptor_get_name() const
 {
-    return field_8;
+    return type_name;
 }

@@ -40,10 +40,10 @@ void light_build_projection_constants(
 		shape1 = &source->shape1;
 
 	bool special = ((0x20 & flags->flags)) && (0x40000 & flags->flags);
-	point3f v1 = special ? g_render_view_storage.camera.position : source->v2c;
-	vector3f v2 = special ? g_render_view_storage.camera.forward : camera->v28;
-	vector3f v3 = special ? g_render_view_storage.camera.forward : (shape1 ? shape1->v4 : camera->v28);
-	vector3f v4 = special ? g_render_view_storage.camera.up : camera->v34;
+	point3f v1 = special ? g_render_view_storage.camera.position : source->origin;
+	vector3f v2 = special ? g_render_view_storage.camera.forward : camera->forward;
+	vector3f v3 = special ? g_render_view_storage.camera.forward : (shape1 ? shape1->direction : camera->forward);
+	vector3f v4 = special ? g_render_view_storage.camera.up : camera->up;
 	vector3f w;
 
 	if (special)
@@ -59,27 +59,27 @@ void light_build_projection_constants(
 	}
 	else
 	{
-		w = source->v1c;
+		w = source->left;
 	}
 
 #if GAME_BUILD
 	/* the console tests for mode 1 alone, so any other runs case 2; the light views have mode 0 when a level gives way
 	   to the next, and another compiler may drop a mode that has no case */
-	switch (flags->w8e == 1 ? 1 : 2)
+	switch (flags->projection_mode == 1 ? 1 : 2)
 #else
-	switch (flags->w8e)
+	switch (flags->projection_mode)
 #endif
 	{
 		case 1:
 			if (shape1)
 			{
-				inv = -1.0f / (shape1->f2c - shape1->f28);
+				inv = -1.0f / (shape1->far_distance - shape1->near_distance);
 			}
 			break;
 
 		case 2:
 		{
-			inv = -1.0f / (shape0 ? shape0->f0c : shape1->f2c);
+			inv = -1.0f / (shape0 ? shape0->radius : shape1->far_distance);
 			break;
 		}
 		default:
@@ -88,21 +88,21 @@ void light_build_projection_constants(
 
 	if (source->type != 1)
 	{
-		result->p0 = v1;
-		result->f0c = 1.0f;
-		result->p10 = v1;
+		result->origin = v1;
+		result->origin_w = 1.0f;
+		result->origin_copy = v1;
 	}
 
 	if (source->type == 0)
 	{
-		result->v20.i = source->v1c.i * inv;
-		result->v20.j = source->v1c.j * inv;
-		result->v20.k = source->v1c.k * inv;
-		result->v30.i = camera->v34.i * inv;
-		result->v30.j = camera->v34.j * inv;
-		result->v30.k = camera->v34.k * inv;
-		result->f2c = 0.0f;
-		result->f3c = 0.0f;
+		result->texture_u_axis.i = source->left.i * inv;
+		result->texture_u_axis.j = source->left.j * inv;
+		result->texture_u_axis.k = source->left.k * inv;
+		result->texture_v_axis.i = camera->up.i * inv;
+		result->texture_v_axis.j = camera->up.j * inv;
+		result->texture_v_axis.k = camera->up.k * inv;
+		result->texture_u_bias = 0.0f;
+		result->texture_v_bias = 0.0f;
 	}
 	else if (source->type != 1)
 	{
@@ -110,45 +110,45 @@ void light_build_projection_constants(
 		vector3f s;
 		cross3f_staged(&v3, &v4, &r);
 		cross3f_staged(&v3, &w, &s);
-		real r_scale = -1.0f / shape1->f14;
+		real r_scale = -1.0f / shape1->slope_x;
 		vector3f_add_scaled(&v2, &r, r_scale, &r);
-		real s_scale = -1.0f / shape1->f18;
+		real s_scale = -1.0f / shape1->slope_y;
 		vector3f_add_scaled(&v2, &s, s_scale, &s);
-		vector3f_scale(&r, inv * 0.5f, &result->v20);
-		vector3f_scale(&s, inv * 0.5f, &result->v30);
-		result->f2c = 0.0f;
-		result->f3c = 0.0f;
+		vector3f_scale(&r, inv * 0.5f, &result->texture_u_axis);
+		vector3f_scale(&s, inv * 0.5f, &result->texture_v_axis);
+		result->texture_u_bias = 0.0f;
+		result->texture_v_bias = 0.0f;
 	}
 
 #if GAME_BUILD
-	switch (flags->w8e == 1 ? 1 : 2) /* as above */
+	switch (flags->projection_mode == 1 ? 1 : 2) /* as above */
 #else
-	switch (flags->w8e)
+	switch (flags->projection_mode)
 #endif
 	{
 	case 1:
 	{
-		vector3f const * up = special ? &g_render_view_storage.camera.forward : &camera->v28;
+		vector3f const * up = special ? &g_render_view_storage.camera.forward : &camera->forward;
 		if (source->type != 1)
 		{
-			result->v40.i = up->i * inv;
-			result->v40.j = up->j * inv;
-			result->v40.k = up->k * inv;
-			real depth_offset = shape1->f28 + source->f28;
-			result->f4c = inv * depth_offset;
+			result->depth_axis.i = up->i * inv;
+			result->depth_axis.j = up->j * inv;
+			result->depth_axis.k = up->k * inv;
+			real depth_offset = shape1->near_distance + source->origin_offset;
+			result->depth_bias = inv * depth_offset;
 			if (0x20 & flags->flags)
 			{
-				result->v50 = *g_real_math_zero_vector3d;
-				result->f5c = 1.0f;
+				result->falloff_axis = *g_real_math_zero_vector3d;
+				result->falloff_bias = 1.0f;
 			}
 			else
 			{
-				real h = 0.5f * ((shape1->f2c - shape1->f28) * 0.025f);
-				result->v50.i = result->v40.i * h;
-				result->v50.j = result->v40.j * h;
-				result->v50.k = result->v40.k * h;
-				real bias = source->f28 + 0.0078125f;
-				result->f5c = bias * h * inv + 0.5f;
+				real h = 0.5f * ((shape1->far_distance - shape1->near_distance) * 0.025f);
+				result->falloff_axis.i = result->depth_axis.i * h;
+				result->falloff_axis.j = result->depth_axis.j * h;
+				result->falloff_axis.k = result->depth_axis.k * h;
+				real bias = source->origin_offset + 0.0078125f;
+				result->falloff_bias = bias * h * inv + 0.5f;
 			}
 		}
 		break;
@@ -156,22 +156,22 @@ void light_build_projection_constants(
 
 	case 2:
 	{
-		result->v40.i = v2.i * inv;
-		result->v40.j = v2.j * inv;
-		result->v40.k = v2.k * inv;
-		result->f4c = inv * 0.5f;
-		result->v50 = *g_real_math_zero_vector3d;
-		result->f5c = 0.0f;
+		result->depth_axis.i = v2.i * inv;
+		result->depth_axis.j = v2.j * inv;
+		result->depth_axis.k = v2.k * inv;
+		result->depth_bias = inv * 0.5f;
+		result->falloff_axis = *g_real_math_zero_vector3d;
+		result->falloff_bias = 0.0f;
 		break;
 	}
 	default:
 		__assume(0);
 	}
 
-	*old20 = *(vector4f *)&result->v20;
-	*old30 = *(vector4f *)&result->v30;
-	vector3f_add_scaled(&result->v20, &result->v40, camera->f6c, &result->v20);
-	vector3f_add_scaled(&result->v30, &result->v40, camera->f70, &result->v30);
+	*old20 = *(vector4f *)&result->texture_u_axis;
+	*old30 = *(vector4f *)&result->texture_v_axis;
+	vector3f_add_scaled(&result->texture_u_axis, &result->depth_axis, camera->texture_offset_u, &result->texture_u_axis);
+	vector3f_add_scaled(&result->texture_v_axis, &result->depth_axis, camera->texture_offset_v, &result->texture_v_axis);
 
 	vector3f c = *c_in;
 	vector3f d = *d_in;
@@ -183,32 +183,32 @@ void light_build_projection_constants(
 
 	if (m > 2.0f)
 	{
-		result->f60 = PIN(c.i * 0.25f, 0.0f, 1.0f);
-		result->f64 = PIN(c.j * 0.25f, 0.0f, 1.0f);
-		result->f68 = PIN(c.k * 0.25f, 0.0f, 1.0f);
-		result->f70 = PIN(d.i * 0.25f, 0.0f, 1.0f);
-		result->f74 = PIN(d.j * 0.25f, 0.0f, 1.0f);
-		result->f78 = PIN(d.k * 0.25f, 0.0f, 1.0f);
+		result->primary_red = PIN(c.i * 0.25f, 0.0f, 1.0f);
+		result->primary_green = PIN(c.j * 0.25f, 0.0f, 1.0f);
+		result->primary_blue = PIN(c.k * 0.25f, 0.0f, 1.0f);
+		result->secondary_red = PIN(d.i * 0.25f, 0.0f, 1.0f);
+		result->secondary_green = PIN(d.j * 0.25f, 0.0f, 1.0f);
+		result->secondary_blue = PIN(d.k * 0.25f, 0.0f, 1.0f);
 		*mode = 2;
 	}
 	else if (m > 1.0f)
 	{
-		result->f60 = PIN(c.i * 0.5f, 0.0f, 1.0f);
-		result->f64 = PIN(c.j * 0.5f, 0.0f, 1.0f);
-		result->f68 = PIN(c.k * 0.5f, 0.0f, 1.0f);
-		result->f70 = PIN(d.i * 0.5f, 0.0f, 1.0f);
-		result->f74 = PIN(d.j * 0.5f, 0.0f, 1.0f);
-		result->f78 = PIN(d.k * 0.5f, 0.0f, 1.0f);
+		result->primary_red = PIN(c.i * 0.5f, 0.0f, 1.0f);
+		result->primary_green = PIN(c.j * 0.5f, 0.0f, 1.0f);
+		result->primary_blue = PIN(c.k * 0.5f, 0.0f, 1.0f);
+		result->secondary_red = PIN(d.i * 0.5f, 0.0f, 1.0f);
+		result->secondary_green = PIN(d.j * 0.5f, 0.0f, 1.0f);
+		result->secondary_blue = PIN(d.k * 0.5f, 0.0f, 1.0f);
 		*mode = 1;
 	}
 	else
 	{
-		result->f60 = PIN(c.i, 0.0f, 1.0f);
-		result->f64 = PIN(c.j, 0.0f, 1.0f);
-		result->f68 = PIN(c.k, 0.0f, 1.0f);
-		result->f70 = PIN(d.i, 0.0f, 1.0f);
-		result->f74 = PIN(d.j, 0.0f, 1.0f);
-		result->f78 = PIN(d.k, 0.0f, 1.0f);
+		result->primary_red = PIN(c.i, 0.0f, 1.0f);
+		result->primary_green = PIN(c.j, 0.0f, 1.0f);
+		result->primary_blue = PIN(c.k, 0.0f, 1.0f);
+		result->secondary_red = PIN(d.i, 0.0f, 1.0f);
+		result->secondary_green = PIN(d.j, 0.0f, 1.0f);
+		result->secondary_blue = PIN(d.k, 0.0f, 1.0f);
 		*mode = 0;
 	}
 }
@@ -264,7 +264,7 @@ struct s_ribbon_state
 };
 struct s_ribbon_definition
 {
-    word flags00, flags02;
+    word render_flags, scale_flags;
     byte unknown04[0x14];
     short mode;
     byte unknown1a[2];
@@ -351,12 +351,12 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long unknown, s
     real u = source->u;
     vector2f texture_scale;
     texture_scale.i = definition->u_step;
-    if (definition->flags02 & 0x40)
+    if (definition->scale_flags & 0x40)
         texture_scale.i *= source->scale;
     real u_step = -texture_scale.i;
     real v = source->v;
     texture_scale.j = definition->v_width;
-    if (definition->flags02 & 0x80)
+    if (definition->scale_flags & 0x80)
         texture_scale.j *= source->scale;
     texture_scale.j += v;
     long index = source->point_index[input->slot];
@@ -414,7 +414,7 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long unknown, s
             }
         }
         long object_index = source->object_index;
-        if (object_index != NONE && !(definition->flags00 & 0x80))
+        if (object_index != NONE && !(definition->render_flags & 0x80))
         {
             point3f tint = *g_color_rgb_white;
             byte *object = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
@@ -529,13 +529,13 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long unknown, s
         index = point->next;
     }
     vertex -= input->vertex_count;
-    if (!(definition->flags00 & 1) && source->point_count[input->slot] > 2)
+    if (!(definition->render_flags & 1) && source->point_count[input->slot] > 2)
     {
         dword faded = vertex[0].color & 0xffffff;
         vertex[0].color = faded;
         vertex[1].color = faded;
     }
-    if (!(definition->flags00 & 2))
+    if (!(definition->render_flags & 2))
     {
         dword faded = vertex[input->vertex_count - 1].color & 0xffffff;
         vertex[input->vertex_count - 1].color = faded;

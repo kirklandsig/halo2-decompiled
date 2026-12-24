@@ -49,7 +49,7 @@ public:
 	bool window_channel_has_user(long user_index);
 	bool window_channel_is_controller_required(long controller);
 
-	long m4;
+	long controller_slot_index;
 	c_ui_screen *current;
 	c_ui_screen *next;
 	s_screen_request request;
@@ -79,12 +79,12 @@ public:
 
 	void *get_transition(short index, long *value, short *count, short *frames);
 
-	long m38;
-	real m3c;
+	long transition_keys;
+	real start_scale;
 	byte unknown40[0x10];
-	real m50;
+	real end_scale;
 	byte unknown54[0xc];
-	long m60;
+	long transition_time;
 	long state;
 };
 
@@ -111,8 +111,8 @@ public:
 	virtual short v12(long window);
 
 	s_queued_request *queue;
-	bool m3c;
-	bool m3d;
+	bool closes_when_history_empty;
+	bool preserves_history;
 };
 
 /* a channel derived from the queued one without overrides (its vtable is
@@ -165,10 +165,10 @@ public:
 	virtual void update();
 	virtual void render(long window);
 
-	c_ui_screen *m38;
-	c_ui_screen *m3c;
+	c_ui_screen *online_prompt_screen;
+	c_ui_screen *notification_screen;
 	s_channel_slot slots[4];
-	dword m1c0;
+	dword last_poll_time;
 };
 
 /* a channel with the base's vtable (0x4599dc, folded with the base's): the
@@ -205,15 +205,15 @@ struct s_window_manager_1248
 	s_window_manager_1248()
 	{
 		m10 = NONE;
-		m0 = 0;
-		m4 = 0;
+		playing = 0;
+		wanted = 0;
 		mc = 0;
-		m8 = 0;
+		enabled = 0;
 	}
 
-	long m0;
-	long m4;
-	long m8;
+	long playing;
+	long wanted;
+	long enabled;
 	long mc;
 	long m10;
 };
@@ -232,11 +232,11 @@ class c_window_manager
 public:
 	c_window_manager();
 
-	byte unknown00[4];
+	byte render_window_index[4];
 	bool active;
-	byte unknown05[0x08 - 0x05];
+	byte debug_display_flags[0x08 - 0x05];
 	/* the game variant screens leave out two engines while this is set */
-	bool value08;
+	bool requires_online_play;
 	byte unknown09[0xc - 0x09];
 	/* the kind of join to start for the first signed in user (set by 0x2395dc,
 	   sent by 0x14a08f) */
@@ -244,10 +244,10 @@ public:
 	/* the e_shell_mode whose event handler 0x14954a runs */
 	char shell_mode;
 	byte unknown11[0x14 - 0x11];
-	color3f color14;
+	color3f depth_range;
 	long m20;
 	dword last_input_time;
-	long m28;
+	long opening_fade_start_time;
 	c_menu_background_channel default_window;
 	c_menu_window_channel windows_5[5];
 	c_window_channel windows_3[5];
@@ -264,35 +264,35 @@ public:
 	long team_members_task;
 	s_window_manager_754 team_details;
 	s_window_manager_df6 team_member_details;
-	byte unknowne88[0xe94 - 0xe88];
-	s_window_manager_e94 me94;
-	long mf04;
+	byte clan_invite_sender[0xe94 - 0xe88];
+	s_window_manager_e94 online_menu_user;
+	long edited_variant_file_index;
 	union
 	{
 		s_game_variant edited_variant;
-		byte mf08[0x130];
+		byte variant_edit_buffer[0x130];
 	};
 	/* the profile being edited (g_profile_edit_state) */
 	s_profile_edit profile_edit;
-	bool m1220;
+	bool has_selected_variant;
 	byte unknown1221[3];
-	long m1224;
-	long m1228;
-	long m122c;
-	long m1230;
+	long selected_variant_index;
+	long campaign_id;
+	long campaign_map_id;
+	long selected_challenge_level;
 	/* g_campaign_resume_requested */
-	bool m1234;
-	byte unknown1235;
-	byte m1236[0x10];
+	bool is_campaign_resume_requested;
+	byte was_campaign_chosen;
+	byte message_local_time[0x10];
 	byte unknown1246[0x1248 - 0x1246];
 	s_window_manager_1248 main_menu_music;
-	byte unknown125c[0x1264 - 0x125c];
+	byte music_and_content_status[0x1264 - 0x125c];
 	/* window manager time when the main menu was last focused */
-	dword m1264;
+	dword last_menu_focus_time;
 };
 
 typedef char assert_window_manager_input_time[(offsetof(c_window_manager, last_input_time) == 0x24) ? 1 : -1];
-typedef char assert_window_manager_menu_time[(offsetof(c_window_manager, m1264) == 0x1264) ? 1 : -1];
+typedef char assert_window_manager_menu_time[(offsetof(c_window_manager, last_menu_focus_time) == 0x1264) ? 1 : -1];
 typedef char assert_window_manager_size[(sizeof(c_window_manager) == 0x1268) ? 1 : -1];
 
 extern c_window_manager g_window_manager;
@@ -305,23 +305,23 @@ extern c_window_manager g_window_manager;
 /* globals.h names the fields by their addresses, for the whole game alone; here each address is held to its field */
 #include "globals.h"
 typedef char assert_window_manager_fields[
-	offsetof(c_window_manager, value08) == 0x54d5a0 - 0x54d598 && offsetof(c_window_manager, shell_mode) == 0x54d5a8 - 0x54d598 &&
-	offsetof(c_window_manager, color14) == 0x54d5ac - 0x54d598 && offsetof(c_window_manager, m20) == 0x54d5b8 - 0x54d598 &&
-	offsetof(c_window_manager, profile_edit) == 0x54e5d0 - 0x54d598 && offsetof(c_window_manager, m1234) == 0x54e7cc - 0x54d598 &&
-	offsetof(c_window_manager, unknown1235) == 0x54e7cd - 0x54d598 && offsetof(c_window_manager, unknown125c) == 0x54e7f4 - 0x54d598 ? 1 : -1];
+	offsetof(c_window_manager, requires_online_play) == 0x54d5a0 - 0x54d598 && offsetof(c_window_manager, shell_mode) == 0x54d5a8 - 0x54d598 &&
+	offsetof(c_window_manager, depth_range) == 0x54d5ac - 0x54d598 && offsetof(c_window_manager, m20) == 0x54d5b8 - 0x54d598 &&
+	offsetof(c_window_manager, profile_edit) == 0x54e5d0 - 0x54d598 && offsetof(c_window_manager, is_campaign_resume_requested) == 0x54e7cc - 0x54d598 &&
+	offsetof(c_window_manager, was_campaign_chosen) == 0x54e7cd - 0x54d598 && offsetof(c_window_manager, music_and_content_status) == 0x54e7f4 - 0x54d598 ? 1 : -1];
 #endif
-#define g_main_menu_last_focus_time (g_window_manager.m1264)
+#define g_main_menu_last_focus_time (g_window_manager.last_menu_focus_time)
 
 /* the session menu values at 0x54e7b8..0x54e7c8 are these window manager
    fields: stores to them may alias other stores, as retail orders them
    (0x2c4ea0) */
-#define g_game_variant_edit_file_index (g_window_manager.mf04)
+#define g_game_variant_edit_file_index (g_window_manager.edited_variant_file_index)
 #define g_game_variant_edit_buffer (g_window_manager.edited_variant)
-#define g_window_manager_has_variant (g_window_manager.m1220)
-#define g_window_manager_variant_index (g_window_manager.m1224)
-#define g_window_manager_campaign_id (g_window_manager.m1228)
-#define g_window_manager_campaign_map_id (g_window_manager.m122c)
-#define g_window_manager_campaign_difficulty (g_window_manager.m1230)
+#define g_window_manager_has_variant (g_window_manager.has_selected_variant)
+#define g_window_manager_variant_index (g_window_manager.selected_variant_index)
+#define g_window_manager_campaign_id (g_window_manager.campaign_id)
+#define g_window_manager_campaign_map_id (g_window_manager.campaign_map_id)
+#define g_window_manager_campaign_difficulty (g_window_manager.selected_challenge_level)
 
 struct s_screen_sort_entry
 {
@@ -353,12 +353,12 @@ struct s_widget_animation_definition
 	byte unknown00[4];
 	s_widget_animation_keys a;
 	s_widget_animation_keys b;
-	long value1c;
+	long idle_playback_time;
 	short mode;
 	short pad22;
-	short frames24;
+	short idle_keyframe_count;
 	short pad26;
-	long target28;
+	long idle_keyframes;
 };
 
 /* the widgets every screen of a set shows (0x18 bytes) */
@@ -376,9 +376,9 @@ struct s_ui_globals_definition
 	byte unknown00[0x48];
 	short value48;
 	short value4a;
-	real value4c;
+	real typewriter_text_scale;
 	byte unknown50[0x60 - 0x50];
-	color3f value60;
+	color3f depth_range;
 	color4f tint;
 	byte unknown7c[0x120 - 0x7c];
 	long animation_count;

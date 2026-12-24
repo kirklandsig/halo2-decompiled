@@ -116,7 +116,7 @@ struct s_havok_volume_overlap_world
 	char unknown134[0x138 - 0x134];
 	c_havok_overlap_dispatcher *dispatcher;
 	char unknown13c[0x234 - 0x13c];
-	long pair_capacity_234;
+	long broadphase_pair_capacity;
 	long pair_capacity;
 };
 
@@ -151,8 +151,8 @@ public:
 		list.owner = this;
 	}
 
-	s_havok_volume_pointer_array field_3c;
-	listeners_315950 field_48;
+	s_havok_volume_pointer_array overlap_listeners;
+	listeners_315950 destruction_listeners;
 
 	virtual ~c_havok_overlap_volume();
 	virtual void *v3();
@@ -200,7 +200,7 @@ public:
 	virtual void set_shape(c_havok_query_volume_shape *shape) = 0;
 #endif
 
-	void *field_54;
+	void *shape_kind;
 	s_havok_query_volume_bounds bounds;
 	s_havok_query_transform transform;
 
@@ -213,8 +213,8 @@ public:
 	void havok_placed_shape_replace(c_havok_query_volume_shape *shape);
 };
 
-typedef char assert_placed_word_array[offsetof(c_havok_placed_query_shape, field_3c) == 0x3c ? 1 : -1];
-typedef char assert_placed_listeners[offsetof(c_havok_placed_query_shape, field_48) == 0x48 ? 1 : -1];
+typedef char assert_placed_word_array[offsetof(c_havok_placed_query_shape, overlap_listeners) == 0x3c ? 1 : -1];
+typedef char assert_placed_listeners[offsetof(c_havok_placed_query_shape, destruction_listeners) == 0x48 ? 1 : -1];
 typedef char assert_placed_base_size[sizeof(c_havok_placed_query_shape) == 0xc0 ? 1 : -1];
 
 // a description with bounds, zero when built (0x312310)

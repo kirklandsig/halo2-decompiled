@@ -11,25 +11,25 @@ struct s_game_options_map_path;
 struct s_campaign_start_options_view;
 struct s_map_start_options_view
 {
-    long field_0;
+    long game_type;
     byte field_4[0x120 - 4];
-    short field_120;
+    short initial_bsp_index;
     byte field_122[0x264 - 0x122];
-    long field_264;
+    long menu_reason;
     byte field_268[0x1118 - 0x268];
 };
 struct s_map_restart_options
 {
     union
     {
-        s_map_start_options_view field_0;
+        s_map_start_options_view start_options;
         double field_8;
     };
 };
 struct s_simulation_map_start_view
 {
     byte field_0[0x2f];
-    bool field_2f;
+    bool can_create_views;
 };
 extern bool g_main_map_restart_in_progress;
 extern bool g_main_map_change_pending;
@@ -73,12 +73,12 @@ bool main_start_loaded_map(s_map_start_options_view const *arg_0)
     object_placement_spawn_map_objects(false);
     lights_create_from_scenario(g_current_game_options->state);
     game_add_from_options();
-    short local_1 = arg_0->field_120;
+    short local_1 = arg_0->initial_bsp_index;
     if (structure_change(local_1, true))
     {
-        g_current_game_options->flag1120 = true;
-        if (g_simulation_initialized && !((s_simulation_map_start_view *)g_simulation_shared_game)->field_2f)
-            ((s_simulation_map_start_view *)g_simulation_shared_game)->field_2f = true;
+        g_current_game_options->is_running = true;
+        if (g_simulation_initialized && !((s_simulation_map_start_view *)g_simulation_shared_game)->can_create_views)
+            ((s_simulation_map_start_view *)g_simulation_shared_game)->can_create_views = true;
         game_engine_start_game();
         game_launch_file_wake_script();
         long local_2 = g_current_game_options->mode;
@@ -125,8 +125,8 @@ bool __stdcall main_change_map(s_session_options const *arg_0)
     s_session_options const *local_1 = *(s_session_options const *volatile *)local_9;
     main_globals.switch_structure_bsp = false;
     main_globals.reset_map = false;
-    main_globals.unknown6f = false;
-    main_globals.unknown72 = false;
+    main_globals.revert_pending = false;
+    main_globals.player_revert_pending = false;
     main_globals.save_map = false;
     main_globals.quit_game = false;
     game_memory_switch_stage((s_saved_game_header const *)local_1);
@@ -139,10 +139,10 @@ bool __stdcall main_change_map(s_session_options const *arg_0)
     memset(g_input_gamepad_states, 0, 0x120);
     if (main_load_from_options((s_game_options_map_path const *)local_1) && main_start_loaded_map((s_map_start_options_view const *)local_1))
     {
-        if (((s_map_start_options_view const *)local_1)->field_0 == 1)
+        if (((s_map_start_options_view const *)local_1)->game_type == 1)
             campaign_on_map_started((s_campaign_start_options_view const *)local_1);
-        else if (((s_map_start_options_view const *)local_1)->field_0 == 3 && !main_play_intro_movie())
-            window_manager_open_initial_screen(((s_map_start_options_view const *)local_1)->field_264);
+        else if (((s_map_start_options_view const *)local_1)->game_type == 3 && !main_play_intro_movie())
+            window_manager_open_initial_screen(((s_map_start_options_view const *)local_1)->menu_reason);
         local_0 = true;
         goto local_2;
     }
@@ -160,14 +160,14 @@ void main_restart_current_map(void)
     s_map_restart_options local_0;
     g_main_map_restart_in_progress = true;
     players_prepare_for_map_reset();
-    local_0.field_0 = *(s_map_start_options_view *)((byte *)g_current_game_options + 8);
-    if (local_0.field_0.field_120 == g_scenario_loaded_structure)
+    local_0.start_options = *(s_map_start_options_view *)((byte *)g_current_game_options + 8);
+    if (local_0.start_options.initial_bsp_index == g_scenario_loaded_structure)
         game_bsp_end();
     else
         structure_change(NONE, true);
     game_map_end();
     memset(g_input_gamepad_states, 0, 0x120);
-    bool local_1 = main_start_loaded_map(&local_0.field_0);
+    bool local_1 = main_start_loaded_map(&local_0.start_options);
     g_main_map_restart_in_progress = false;
     if (!local_1)
         main_recover_from_map_failure();
@@ -189,8 +189,8 @@ void main_perform_pending_map_change(void)
                 main_unload_current_map();
                 main_globals.switch_structure_bsp = false;
                 main_globals.reset_map = false;
-                main_globals.unknown6f = false;
-                main_globals.unknown72 = false;
+                main_globals.revert_pending = false;
+                main_globals.player_revert_pending = false;
                 main_globals.save_map = false;
                 main_globals.quit_game = false;
                 game_memory_switch_stage(NULL);

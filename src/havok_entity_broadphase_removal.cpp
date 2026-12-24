@@ -60,7 +60,7 @@ public:
 void c_havok_entity_remover::havok_broadphase_remove_entity(c_havok_indexed_island_entity *entity)
 {
 	s_havok_departing_world_entity *member = (s_havok_departing_world_entity *)entity;
-	s_havok_stack_pair_array removed(pair_capacity_234);
+	s_havok_stack_pair_array removed(broadphase_pair_capacity);
 	s_havok_broadphase_removal_body *collidable = &member->collidable;
 	if (collidable->shape == 0)
 	{

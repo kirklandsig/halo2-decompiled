@@ -100,15 +100,15 @@ void text_set_shadow_color(color4f const *arg_1);
 
 struct s_cutscene_title_definition
 {
-	long field_0;
-	short_rectangle2d field_4;
+	long text_id;
+	short_rectangle2d text_bounds;
 	short field_c;
 	short field_e;
-	dword field_10;
-	dword field_14;
-	real field_18;
-	real field_1c;
-	real field_20;
+	dword foreground_tint;
+	dword backdrop_tint;
+	real fade_in_time;
+	real fade_out_start_time;
+	real fade_out_time;
 };
 
 #include "slot_handler.h"
@@ -143,29 +143,29 @@ void cutscene_draw_overlay(void)
 				{
 					word local_11[256];
 					local_11[0] = 0;
-					localized_text_copy(local_10, local_9->field_0, local_11);
+					localized_text_copy(local_10, local_9->text_id, local_11);
 					if (text_string_is_ready(local_11, g_text_draw_state.font))
 					{
 						real local_13 = 1.0f;
-						short_rectangle2d const *local_12 = &local_9->field_4;
+						short_rectangle2d const *local_12 = &local_9->text_bounds;
 						if (local_12->right == local_12->left || local_12->bottom == local_12->top)
 							local_12 = (short_rectangle2d *)((byte *)g_hud_tag_settings + 0x29c);
 						real local_14 = local_7[1] * g_game_time_globals->rate;
-						if (local_9->field_18 > local_14)
-							local_13 = local_14 / local_9->field_18;
-						else if (local_14 > local_9->field_1c)
-							local_13 = 1.0f - (local_14 - local_9->field_1c) / local_9->field_20;
+						if (local_9->fade_in_time > local_14)
+							local_13 = local_14 / local_9->fade_in_time;
+						else if (local_14 > local_9->fade_out_start_time)
+							local_13 = 1.0f - (local_14 - local_9->fade_out_start_time) / local_9->fade_out_time;
 						if (0.0f > local_13) local_13 = 0.0f;
 						else if (local_13 > 1.0f) local_13 = 1.0f;
 						color4f local_15, local_16;
-						unpack_color3f(local_9->field_10, (color3f *)&local_15.red);
+						unpack_color3f(local_9->foreground_tint, (color3f *)&local_15.red);
 						if (fabs(local_15.red - 1.0f) < 0.0001f && fabs(local_15.green - 1.0f) < 0.0001f && fabs(local_15.blue - 1.0f) < 0.0001f)
 						{
 							if (local_15.red > 0.8f) local_15.red = 0.8f;
 							if (local_15.green > 0.8f) local_15.green = 0.8f;
 							if (local_15.blue > 0.8f) local_15.blue = 0.8f;
 						}
-						unpack_color3f(local_9->field_14, (color3f *)&local_16.red);
+						unpack_color3f(local_9->backdrop_tint, (color3f *)&local_16.red);
 						local_15.alpha = local_13;
 						local_16.alpha = local_13;
 						text_style_reset();

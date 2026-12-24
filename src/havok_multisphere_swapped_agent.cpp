@@ -80,8 +80,8 @@ void c_havok_symmetric_multisphere_agent::havok_multisphere_agent_linear_cast(s_
 	s_havok_linear_cast_query const *cast_input = (s_havok_linear_cast_query const *)input;
 	s_havok_linear_cast_query flipped_input;
 	flipped_input.collision = cast_input->collision;
-	flipped_input.unknown20 = cast_input->unknown20;
-	flipped_input.unknown24 = cast_input->unknown24;
+	flipped_input.minimum_approach = cast_input->minimum_approach;
+	flipped_input.path_length = cast_input->path_length;
 	flipped_input.path = _mm_xor_ps(cast_input->path, *(const __m128 *)g_havok_vector_sign_mask);
 	c_havok_flip_cast_collector flipped(cast_input->path, (c_havok_collision_point_collector *)collector);
 	if (start_collector)

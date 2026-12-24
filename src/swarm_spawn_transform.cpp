@@ -13,10 +13,10 @@ struct s_actor_position_state
 	s_actor_position_state();
 	long flags;
 	point3f position;
-	short field10;
+	short output_index;
 	byte unknown12[2];
-	vector2f field14;
-	long field1c;
+	vector2f yaw;
+	long spawn_flags;
 	short field20;
 	short field22;
 	short field24;
@@ -24,7 +24,7 @@ struct s_actor_position_state
 	short field28;
 	short field2a;
 	short field2c;
-	short field2e;
+	short creature_count;
 	long field30;
 	long field34;
 	real field38;
@@ -86,10 +86,10 @@ bool swarm_build_spawn_placement(long arg_0, short arg_1, transform4x3f const *a
 	{
 		arg_3->s_actor_position_state::s_actor_position_state();
 		arg_3->position = local_0;
-		arg_3->field10 = NONE;
-		vector3f_get_yaw_and_pitch(&arg_3->field14, &local_1);
-		arg_3->field1c = 4;
-		arg_3->field2e = 1;
+		arg_3->output_index = NONE;
+		vector3f_get_yaw_and_pitch(&arg_3->yaw, &local_1);
+		arg_3->spawn_flags = 4;
+		arg_3->creature_count = 1;
 	}
 	return result;
 }

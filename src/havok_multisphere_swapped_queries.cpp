@@ -28,8 +28,8 @@ void __cdecl havok_multisphere_query_linear_cast_swapped(s_havok_child_query_bod
 {
 	s_havok_linear_cast_query flipped_input;
 	flipped_input.collision = input->collision;
-	flipped_input.unknown20 = input->unknown20;
-	flipped_input.unknown24 = input->unknown24;
+	flipped_input.minimum_approach = input->minimum_approach;
+	flipped_input.path_length = input->path_length;
 	flipped_input.path = _mm_xor_ps(input->path, *(const __m128 *)g_havok_vector_sign_mask);
 	c_havok_flip_cast_collector flipped(input->path, collector);
 	if (start_collector)

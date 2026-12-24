@@ -88,12 +88,12 @@ void session_player_table_build_entry(const s_network_session_player *player, co
 	const byte *variant, s_session_summary *summary, char default_team, s_session_player *output, long variant_index)
 {
 	output->active = true;
-	output->flag1 = false;
+	output->has_left_game = false;
 	output->machine = machines[player->member_index];
 	output->index = (short)player->slot;
-	output->controller = player->unknown14;
+	output->controller = player->controller_index;
 	memcpy(&output->id, player, sizeof(output->id));
-	memcpy(output->name, player->propertiesa8, sizeof(player->propertiesa8));
+	memcpy(output->name, player->assigned_properties, sizeof(player->assigned_properties));
 	if (variant_index != NONE)
 	{
 		long index = session_summary_find_player(summary, (long)player);
@@ -105,21 +105,21 @@ void session_player_table_build_entry(const s_network_session_player *player, co
 			*(short *)((byte *)output + 0xa4) = (short)session_summary_get_player_value(summary, index, variant_index);
 		}
 	}
-	if (variant && output->flag98 != 0xff)
+	if (variant && output->team_index != 0xff)
 	{
 		if (variant[0x48] & 1)
 		{
 			long team;
-			if ((char)output->flag98 < 0)
+			if ((char)output->team_index < 0)
 				team = 0;
-			else if ((char)output->flag98 > 7)
+			else if ((char)output->team_index > 7)
 				team = 7;
 			else
-				team = (char)output->flag98;
-			output->flag98 = (byte)team;
+				team = (char)output->team_index;
+			output->team_index = (byte)team;
 		}
 		else
-			output->flag98 = default_team;
+			output->team_index = default_team;
 	}
 }
 
@@ -142,7 +142,7 @@ bool c_session_client::session_client_add_request(long a, s_session_remote *remo
 		if (request)
 		{
 			request->remote = *remote;
-			memcpy(request->key04, (const void *)a, sizeof(request->key04));
+			memcpy(request->sender_address, (const void *)a, sizeof(request->sender_address));
 			request->next = requests;
 			requests = request;
 			request_count++;
@@ -185,7 +185,7 @@ bool c_session_client::session_client_has_request_from(s_session_remote *remote)
 	{
 		if (found)
 			break;
-		if (!memcmp(request->remote.key188, remote->key188, sizeof(remote->key188)))
+		if (!memcmp(request->remote.member_identity, remote->member_identity, sizeof(remote->member_identity)))
 			found = true;
 	}
 	return found;
@@ -198,14 +198,14 @@ void s_session_owner::session_owner_initialize(long unknown40, long unknown44, v
 	memset(owner->states, 0, sizeof(owner->states));
 	owner->mode = 0;
 	owner->unknown40 = unknown40;
-	owner->unknown44 = unknown44;
-	owner->unknown2c = unknown2c;
+	owner->channel_monitor = unknown44;
+	owner->session_list = unknown2c;
 	owner->session_a = session_a;
 	owner->session_c = session_c;
 	owner->session_b = session_b;
-	owner->unknown3c = unknown3c;
-	owner->unknown49 = false;
-	owner->unknown48 = false;
+	owner->client = unknown3c;
+	owner->is_updating_state = false;
+	owner->is_changing_state = false;
 	owner->failed = false;
 }
 
@@ -229,7 +229,7 @@ inline bool network_session_members_ready(c_network_game_session *session, dword
 	bool ready = true;
 	for (long i = 0; i < session->member_count; i++)
 	{
-		if (session->members[i].unknown88 <= 2)
+		if (session->members[i].map_status <= 2)
 		{
 			mask |= 1 << i;
 			ready = false;
@@ -246,20 +246,20 @@ void session_state_joining_initialize(c_session_state_joining *state_, s_session
 	s_session_state_joining_view *state = (s_session_state_joining_view *)state_;
 	state->owner = (s_session_owner_view *)owner;
 	state->index = 5;
-	state->unknown0d = true;
+	state->exits_on_party_loss = true;
 	state->skip_cleanup = false;
 	state->owner->states[5] = (c_session_state *)state_;
-	state->unknown104 = 16;
-	state->unknownf0 = NONE;
-	state->unknownf4 = NONE;
-	state->unknown68 = false;
-	state->unknown10 = false;
-	state->unknown11 = false;
-	state->unknownf8 = false;
-	state->unknowne4 = 0;
-	state->unknowne8 = false;
-	state->unknownf9 = false;
-	state->unknowne9 = false;
+	state->join_result = 16;
+	state->lookup_task_index = NONE;
+	state->qos_lookup_index = NONE;
+	state->has_target_parameters = false;
+	state->needs_target_lookup = false;
+	state->can_join_private = false;
+	state->is_target_ready = false;
+	state->last_target_send_time = 0;
+	state->has_started_party_join = false;
+	state->has_started_connection = false;
+	state->is_cancel_requested = false;
 	state->unknownec = 0;
 }
 
@@ -274,11 +274,11 @@ void session_state_joining_check_target(c_session_state_joining *state_)
 		if (session_state != 0)
 		{
 			if (SESSION_STATE_IS_LIVE(session_state))
-				state->unknownf8 = true;
+				state->is_target_ready = true;
 		}
 		else
 		{
-			state->unknown104 = 16;
+			state->join_result = 16;
 		}
 	}
 }
@@ -289,14 +289,14 @@ void qos_release(long handle);
 /* clears the joining state's progress */
 static inline void session_state_joining_reset(s_session_state_joining_view *state)
 {
-	state->unknown68 = false;
-	state->unknown10 = false;
-	state->unknown11 = false;
-	state->unknownf8 = false;
-	state->unknowne4 = 0;
-	state->unknowne8 = false;
-	state->unknownf9 = false;
-	state->unknowne9 = false;
+	state->has_target_parameters = false;
+	state->needs_target_lookup = false;
+	state->can_join_private = false;
+	state->is_target_ready = false;
+	state->last_target_send_time = 0;
+	state->has_started_party_join = false;
+	state->has_started_connection = false;
+	state->is_cancel_requested = false;
 	state->unknownec = 0;
 }
 
@@ -306,17 +306,17 @@ void c_session_state_joining::session_state_joining_clean_up()
 {
 	s_session_state_joining_view *state = (s_session_state_joining_view *)this;
 	c_network_game_session *session = state->owner->session_c;
-	if (!state->unknown104)
-		state->unknown104 = 16;
-	if (state->unknownf0 != NONE)
+	if (!state->join_result)
+		state->join_result = 16;
+	if (state->lookup_task_index != NONE)
 	{
-		online_task_close(state->unknownf0);
-		state->unknownf0 = NONE;
+		online_task_close(state->lookup_task_index);
+		state->lookup_task_index = NONE;
 	}
-	if (state->unknownf4 != NONE)
+	if (state->qos_lookup_index != NONE)
 	{
-		qos_release(state->unknownf4);
-		state->unknownf4 = NONE;
+		qos_release(state->qos_lookup_index);
+		state->qos_lookup_index = NONE;
 	}
 	if (session->state && !network_session_has_begun_leaving(session))
 		network_session_leave(session, false);
@@ -336,28 +336,28 @@ void c_session_state_matchmaking::session_state_matchmaking_initialize(s_session
 {
 	s_session_state_matchmaking_view *state = (s_session_state_matchmaking_view *)this;
 	session_state_initialize((s_session_state_view *)state, (s_session_owner_view *)owner, 6, true, false);
-	bool &initial_flag = state->unknown97c;
+	bool &initial_flag = state->is_search_active;
 	initial_flag = false;
-	long &first_zero = state->unknowna08;
+	long &first_zero = state->search_results;
 	first_zero = 0;
-	long &second_zero = state->unknowna0c;
+	long &second_zero = state->previous_results;
 	second_zero = 0;
-	long &third_zero = state->unknowna1c;
+	long &third_zero = state->seen_session_ids;
 	third_zero = 0;
-	state->unknown9ec = NONE;
-	state->unknown9f0 = NONE;
-	state->unknown9f4 = NONE;
+	state->online_query_index = NONE;
+	state->quality_probe_index = NONE;
+	state->initial_probe_index = NONE;
 	state->mode = 1;
-	state->unknown96c = session_random_range(0, (short)g_network_configuration.value19c);
-	state->unknown974 = session_random_range(0, (short)g_network_configuration.value194);
-	state->unknowna64 = false;
-	state->unknowna80 = 0;
-	state->unknowna84 = 0;
-	state->unknowna88 = 0;
-	state->unknowna78 = false;
-	state->unknowna8c = 0;
-	state->unknowna90 = 0;
-	state->unknowna94 = 0;
+	state->extra_search_time = session_random_range(0, (short)g_network_configuration.extra_search_time);
+	state->extra_gather_time = session_random_range(0, (short)g_network_configuration.extra_gather_time);
+	state->is_timing_hosting = false;
+	state->hosting_attempt_count = 0;
+	state->hosting_success_count = 0;
+	state->successful_hosting_time = 0;
+	state->is_timing_search = false;
+	state->search_attempt_count = 0;
+	state->search_success_count = 0;
+	state->successful_search_time = 0;
 }
 
 // Sets an error when the present state rules out joining or the local machine does not lead its session.
@@ -369,11 +369,11 @@ void c_session_state_joining::session_state_joining_check_allowed()
 	long mode = owner->mode;
 	c_network_game_session *session = owner->session_a;
 	if (mode != 1 && mode != 0 && mode != 4 && mode != 9)
-		state->unknown104 = 15;
-	if (!state->unknown104)
+		state->join_result = 15;
+	if (!state->join_result)
 	{
 		if (session->state && !network_session_local_is_leader(session))
-			state->unknown104 = 14;
+			state->join_result = 14;
 	}
 }
 
@@ -382,17 +382,17 @@ void c_session_state_joining::session_state_joining_check_allowed()
 void c_session_state_joining::session_state_joining_begin_by_id(bool flag, const void *target, long count, const void *entries)
 {
 	s_session_state_joining_view *state = (s_session_state_joining_view *)this;
-	state->unknown104 = 0;
-	state->unknown11 = flag;
+	state->join_result = 0;
+	state->can_join_private = flag;
 	session_state_joining_check_allowed();
-	if (!state->unknown104)
+	if (!state->join_result)
 	{
 		s_session_owner *owner = (s_session_owner *)state->owner;
 		memcpy(state->target, target, sizeof(state->target));
 		state->entry_count = count;
 		memset(state->entries, 0, sizeof(state->entries));
 		memcpy(state->entries, entries, count * 12);
-		state->unknown10 = true;
+		state->needs_target_lookup = true;
 		session_owner_request_state(owner, 5, 0, 0);
 	}
 }
@@ -402,42 +402,42 @@ void c_session_state_joining::session_state_joining_begin_by_id(bool flag, const
 void c_session_state_joining::session_state_joining_check_description(const s_session_description *description, long count)
 {
 	s_session_state_joining_view *state = (s_session_state_joining_view *)this;
-	long minimum_version = *(volatile long *)&description->unknown0c;
-	long version = *(volatile long *)&description->unknown08;
-	if (description->unknown04 == 4 && version >= 0x2651 && minimum_version <= 0x2651)
+	long minimum_version = *(volatile long *)&description->compatible_build;
+	long version = *(volatile long *)&description->build;
+	if (description->protocol == 4 && version >= 0x2651 && minimum_version <= 0x2651)
 	{
-		if (description->unknown10 == (online_logon_connected() ? 2 : 1))
+		if (description->network_kind == (online_logon_connected() ? 2 : 1))
 		{
-			short kind = description->unknown14;
+			short kind = description->mode;
 			if (kind == 0)
 			{
-				if (count > description->unknown94)
-					state->unknown104 = 7;
+				if (count > description->public_open_count)
+					state->join_result = 7;
 			}
-			else if (kind == 1 && state->unknown11)
+			else if (kind == 1 && state->can_join_private)
 			{
-				if (count > description->unknown96)
-					state->unknown104 = 7;
+				if (count > description->private_open_count)
+					state->join_result = 7;
 			}
 			else
 			{
-				state->unknown104 = 8;
+				state->join_result = 8;
 			}
 		}
 		else
 		{
-			state->unknown104 = 10;
+			state->join_result = 10;
 		}
 	}
 	else
 	{
-		state->unknown104 = 9;
+		state->join_result = 9;
 	}
-	short status = description->unknown9e;
+	short status = description->state;
 	if (status == 7 || status == 8 || status == 6)
-		state->unknown104 = 12;
-	if (description->unknown9e == 5)
-		state->unknown104 = 13;
+		state->join_result = 12;
+	if (description->state == 5)
+		state->join_result = 13;
 }
 
 // Starts joining a session whose description and address a search has found.
@@ -445,22 +445,22 @@ void c_session_state_joining::session_state_joining_check_description(const s_se
 void c_session_state_joining::session_state_joining_begin_with_description(const s_session_description *description, long count, const void *entries)
 {
 	s_session_state_joining_view *state = (s_session_state_joining_view *)this;
-	state->unknown104 = 0;
+	state->join_result = 0;
 	session_state_joining_check_allowed();
-	if (!state->unknown104)
+	if (!state->join_result)
 		session_state_joining_check_description(description, count);
-	if (!state->unknown104)
+	if (!state->join_result)
 	{
 		s_session_owner *owner = (s_session_owner *)state->owner;
 		state->entry_count = count;
 		memset(state->entries, 0, sizeof(state->entries));
 		memcpy(state->entries, entries, count * 12);
-		state->part.unknown00 = description->unknown02;
-		*(XNKID *)state->part.unknown04 = description->kid;
-		*(XNKEY *)state->part.unknown0c = description->key;
-		*(XNADDR *)state->part.unknown1c = description->address;
-		state->part.unknown40 = description->unknown10;
-		state->unknown68 = true;
+		state->part.uses_local_key = description->unlisted;
+		*(XNKID *)state->part.session_id = description->kid;
+		*(XNKEY *)state->part.session_key = description->key;
+		*(XNADDR *)state->part.host_address = description->address;
+		state->part.network_mode = description->network_kind;
+		state->has_target_parameters = true;
 		session_owner_request_state(owner, 5, 0, 0);
 	}
 }
@@ -487,13 +487,13 @@ void session_state_joining_request_host_mode(c_session_state_joining *state_)
 	s_session_state_joining_view *state = (s_session_state_joining_view *)state_;
 	c_network_game_session *session = state->owner->session_a;
 	c_network_game_session *target = state->owner->session_c;
-	state->unknowne8 = true;
+	state->has_started_party_join = true;
 	if (session->is_session_host())
 	{
 		long target_state = target->state;
 		if (!target_state)
 		{
-			state->unknown104 = 16;
+			state->join_result = 16;
 		}
 		else if (target_state > 2 && target_state <= 8)
 		{
@@ -509,24 +509,24 @@ void session_state_joining_check_ready(c_session_state_joining *state_)
 	s_session_state_joining_view *state = (s_session_state_joining_view *)state_;
 	c_network_game_session *session = state->owner->session_a;
 	c_network_game_session *target = state->owner->session_c;
-	state->unknowne8 = true;
+	state->has_started_party_join = true;
 	if (session_state_is_live(target))
 	{
 		if (session->is_session_host())
 		{
-			long start = state->unknown100;
+			long start = state->party_ready_time;
 			long now = session_time_get();
-			if (session->member_count == 1 || now - start > g_network_configuration.value17c)
-				state->unknownf8 = true;
+			if (session->member_count == 1 || now - start > g_network_configuration.party_departure_time)
+				state->is_target_ready = true;
 		}
 		else
 		{
-			state->unknownf8 = true;
+			state->is_target_ready = true;
 		}
 	}
 	else
 	{
-		state->unknown104 = 16;
+		state->join_result = 16;
 	}
 }
 
@@ -538,7 +538,7 @@ void __stdcall session_state_joining_set_mode(c_session_state_joining *state_)
 	if (session->type != 1)
 	{
 		long last = state->unknownec;
-		if (!last || session_time_get() - last > g_network_configuration.value188)
+		if (!last || session_time_get() - last > g_network_configuration.join_cancel_retry_time)
 		{
 			network_session_parameters_set_mode(session, 1);
 			state->unknownec = session_time_get();
@@ -551,22 +551,22 @@ void __stdcall session_state_joining_send_target(c_session_state_joining *state_
 {
 	s_session_state_joining_view *state = (s_session_state_joining_view *)state_;
 	c_network_game_session *session = state->owner->session_a;
-	if (state->unknown68 && network_session_id_differs(session, &state->part))
+	if (state->has_target_parameters && network_session_id_differs(session, &state->part))
 	{
 		if (session->type != 15)
 		{
-			long last = state->unknowne4;
-			if (!last || network_clock_elapsed(last) > g_network_configuration.value184)
+			long last = state->last_target_send_time;
+			if (!last || network_clock_elapsed(last) > g_network_configuration.join_target_retry_time)
 			{
 				network_session_parameters_set_data5ddc(session, &state->part);
 				network_session_parameters_set_mode(session, 15);
-				state->unknowne4 = session_time_get();
+				state->last_target_send_time = session_time_get();
 			}
 		}
 	}
 	else
 	{
-		state->unknown104 = 16;
+		state->join_result = 16;
 	}
 }
 
@@ -578,7 +578,7 @@ static inline bool session_set_machine_limit(c_network_game_session *session, lo
 	{
 		if (session->is_session_host())
 		{
-			session->value4990 = value;
+			session->max_member_count = value;
 			session->update_count++;
 			result = true;
 		}
@@ -595,15 +595,15 @@ bool network_session_build_game_roster(c_network_game_session *session)
 	{
 		const s_unknown_108 *stored_machines = NULL;
 		const s_unknown_3648 *stored_players = NULL;
-		if (session->flag4f20)
+		if (session->has_game_roster)
 		{
-			stored_machines = &session->data4f24;
-			stored_players = &session->data4f90;
+			stored_machines = &session->game_machines;
+			stored_players = &session->game_players;
 		}
 
 		if (!stored_machines || !stored_players)
 		{
-			const byte *variant = session->data4db0;
+			const byte *variant = session->multiplayer_rules;
 			s_session_summary *summary = (s_session_summary *)session_get_data_4a00(session);
 			s_unknown_108 machines;
 			s_session_player players[16];
@@ -623,14 +623,14 @@ bool network_session_build_game_roster(c_network_game_session *session)
 				dword roster;
 				memcpy(&roster, &session->player_mask, sizeof(roster));
 				long variant_index;
-				memcpy(&variant_index, &session->value49c8, sizeof(variant_index));
-				if ((roster & (1 << i)) && session->players[i].unknown14 != NONE)
+				memcpy(&variant_index, &session->matchmaking_list_index, sizeof(variant_index));
+				if ((roster & (1 << i)) && session->players[i].controller_index != NONE)
 					session_player_table_build_entry(&session->players[i], addresses,
 						variant, summary, (char)i, &players[i], variant_index);
 			}
 
 			session->set_data_4f24(&machines, (s_unknown_3648 *)players);
-			if (session_state_is_live(session) && session->value5dd0 != NONE)
+			if (session_state_is_live(session) && session->selected_difficulty != NONE)
 			{
 				session->set_value_4994(2);
 				session_set_machine_limit(session, 1);
@@ -667,7 +667,7 @@ void online_connection_lost_leave_sessions(void)
  long id = 0x38;
  dialog_choice_callback accept = dialog_callback_dashboard_network_configuration;
  bool choice = true;
- if (g_current_game_options && g_current_game_options->flag1120 && g_current_game_options->state == 1 && !g_current_game_options->flag134)
+ if (g_current_game_options && g_current_game_options->is_running && g_current_game_options->state == 1 && !g_current_game_options->is_cooperative)
  {
   choice = false;
   id = 0xb8;
@@ -712,7 +712,7 @@ void __stdcall session_client_answer_all_requests(c_session_client *client, long
   if (!rejection)
    rejection = network_session_evaluate_join_request(client->session,
     (const s_session_join_request *)&request->remote);
-  network_session_reply_join_request(client->session, (long)request->key04,
+  network_session_reply_join_request(client->session, (long)request->sender_address,
    (const s_session_join_request *)&request->remote, rejection);
   session_client_remove_request(client, request);
   request = next;
@@ -731,7 +731,7 @@ void __stdcall network_sessions_on_link_lost(long unused)
  else
  {
   long state = session_lobby_get_mode();
-  if ((state == 2 || state == 3) && g_current_game_options && g_current_game_options->flag1120 && g_current_game_options->state == 2)
+  if ((state == 2 || state == 3) && g_current_game_options && g_current_game_options->is_running && g_current_game_options->state == 2)
   {
    c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.session_a;
    if (session->state)
@@ -782,76 +782,76 @@ PRIVATE __forceinline bool qos_result_decode_description(const s_qos_result *arg
 void session_state_joining_update_lookup(c_session_state_joining *self)
 {
  s_session_state_joining_view *state = (s_session_state_joining_view *)self;
- if (state->unknowne9)
+ if (state->is_cancel_requested)
  {
-  state->unknown104 = 1;
+  state->join_result = 1;
   return;
  }
- if (state->unknownf0 != NONE)
+ if (state->lookup_task_index != NONE)
  {
-  switch (online_task_poll(state->unknownf0))
+  switch (online_task_poll(state->lookup_task_index))
   {
   case 0: goto local_1;
   case 1: return;
   case 2:
    {
     s_match_result_data result;
-    if (online_match_get_found_session(state->unknownf0, &result))
+    if (online_match_get_found_session(state->lookup_task_index, &result))
     {
      s_qos_target target;
      target.kid = result.id;
      target.key = result.key;
      target.xna = result.address;
-     state->unknownf4 = qos_lookup(1, 1, g_network_configuration.value18c, &target);
-     if (state->unknownf4 == NONE)
-      state->unknown104 = 4;
+     state->qos_lookup_index = qos_lookup(1, 1, g_network_configuration.join_probe_bandwidth, &target);
+     if (state->qos_lookup_index == NONE)
+      state->join_result = 4;
     }
     else
-     state->unknown104 = 3;
+     state->join_result = 3;
    }
    break;
   default: break;
   }
-  online_task_close(state->unknownf0);
-  state->unknownf0 = NONE;
+  online_task_close(state->lookup_task_index);
+  state->lookup_task_index = NONE;
  }
- else if (state->unknownf4 != NONE)
+ else if (state->qos_lookup_index != NONE)
  {
-  if (!qos_is_complete(state->unknownf4))
+  if (!qos_is_complete(state->qos_lookup_index))
    return;
   s_qos_result result;
-  if (qos_target_result(state->unknownf4, 0, &result))
+  if (qos_target_result(state->qos_lookup_index, 0, &result))
   {
    struct { s_session_description description; byte remaining[0x714 - sizeof(s_session_description)]; } buffer;
    s_session_description *description = &buffer.description;
    if (qos_result_decode_description(&result, description))
    {
     self->session_state_joining_check_description(description, state->entry_count);
-    state->unknown10 = false;
-    state->unknown11 = false;
-    if (!state->unknown104)
+    state->needs_target_lookup = false;
+    state->can_join_private = false;
+    if (!state->join_result)
     {
-     state->part.unknown40 = description->unknown10;
-     state->part.unknown00 = description->unknown02;
-     *(XNKID *)state->part.unknown04 = description->kid;
-     *(XNKEY *)state->part.unknown0c = description->key;
-     *(XNADDR *)state->part.unknown1c = description->address;
-     state->unknown68 = true;
+     state->part.network_mode = description->network_kind;
+     state->part.uses_local_key = description->unlisted;
+     *(XNKID *)state->part.session_id = description->kid;
+     *(XNKEY *)state->part.session_key = description->key;
+     *(XNADDR *)state->part.host_address = description->address;
+     state->has_target_parameters = true;
     }
    }
    else
-    state->unknown104 = 6;
+    state->join_result = 6;
   }
   else
-   state->unknown104 = 5;
-  qos_release(state->unknownf4);
-  state->unknownf4 = NONE;
+   state->join_result = 5;
+  qos_release(state->qos_lookup_index);
+  state->qos_lookup_index = NONE;
  }
  else
  {
-  state->unknownf0 = online_match_session_find((const XNKID *)(state->target + 0x28));
-  if (state->unknownf0 == NONE)
-   state->unknown104 = 16;
+  state->lookup_task_index = online_match_session_find((const XNKID *)(state->target + 0x28));
+  if (state->lookup_task_index == NONE)
+   state->join_result = 16;
  }
 local_1:
  return;
@@ -901,7 +901,7 @@ bool __stdcall session_state_joining_connect(c_session_state_joining *state, boo
  if (network_session_join(joining, *(long *)((byte *)state + 0xac), *(long *)((byte *)state + 0x6c),
   (const XNKID *)((byte *)state + 0x70), (const XNKEY *)((byte *)state + 0x78),
   (const s_session_member_identity *)((byte *)state + 0x88), count, identities[0], first, second,
-  reserve, g_network_configuration.value180, &id, 0))
+  reserve, g_network_configuration.join_reservation_time, &id, 0))
   return true;
  if (SESSION_STATE_IS_LIVE(current->state))
  {
@@ -917,18 +917,18 @@ bool __stdcall session_state_joining_connect(c_session_state_joining *state, boo
 void session_state_joining_update_alone(c_session_state_joining *self)
 {
  s_session_state_joining_view *state = (s_session_state_joining_view *)self;
- if (state->unknowne9)
-  state->unknown104 = 1;
- else if (!state->unknown68)
-  state->unknown104 = 1;
+ if (state->is_cancel_requested)
+  state->join_result = 1;
+ else if (!state->has_target_parameters)
+  state->join_result = 1;
  else
  {
-  if (!state->unknownf9)
+  if (!state->has_started_connection)
   {
    if (session_state_joining_connect(self, false, true))
-    state->unknownf9 = true;
+    state->has_started_connection = true;
   }
-  if (state->unknownf9)
+  if (state->has_started_connection)
    session_state_joining_check_target(self);
  }
 }
@@ -939,19 +939,19 @@ void session_state_joining_reserve_for_party(c_session_state_joining *self)
 {
  s_session_state_joining_view *state = (s_session_state_joining_view *)self;
  c_network_game_session *session = state->owner->session_a;
- state->unknowne8 = true;
+ state->has_started_party_join = true;
  long value = session->state;
  if (value == 5 || value == 6 || value == 7 || value == 8)
  {
-  if (session_state_is_live(session) && session->flag5dd8)
+  if (session_state_is_live(session) && session->has_join_destination)
   {
-   memcpy(&state->part, session->data5ddc, 0x44);
-   state->unknown68 = true;
+   memcpy(&state->part, session->join_destination, 0x44);
+   state->has_target_parameters = true;
    if (session_state_joining_connect(self, true, true))
     network_session_set_mode(session, 16);
   }
   else
-   state->unknown104 = 16;
+   state->join_result = 16;
  }
  else
  {
@@ -969,7 +969,7 @@ void session_state_joining_transfer_party(c_session_state_joining *self)
  s_session_state_joining_view *state = (s_session_state_joining_view *)self;
  c_network_game_session *current = state->owner->session_a;
  c_network_game_session *joining = state->owner->session_c;
- state->unknowne8 = true;
+ state->has_started_party_join = true;
  if (current->type == 17)
  {
   if (current->is_session_host())
@@ -979,13 +979,13 @@ void session_state_joining_transfer_party(c_session_state_joining *self)
     if (network_session_players_match(current, joining))
     {
      network_session_set_mode(current, 18);
-     state->unknown100 = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
+     state->party_ready_time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
     }
-    else if (network_clock_elapsed(state->unknownfc) > g_network_configuration.value178)
-     state->unknown104 = 16;
+    else if (network_clock_elapsed(state->unknownfc) > g_network_configuration.party_transfer_time)
+     state->join_result = 16;
    }
    else
-    state->unknown104 = 16;
+    state->join_result = 16;
   }
   else
   {
@@ -1004,7 +1004,7 @@ void session_state_joining_transfer_party(c_session_state_joining *self)
      }
      i++;
     } while (i < 16);
-    state->unknown68 = true;
+    state->has_target_parameters = true;
     session_state_joining_connect(self, false, false);
    }
   }
@@ -1018,16 +1018,16 @@ void session_state_joining_transfer_party(c_session_state_joining *self)
 void session_state_joining_update_with_party(c_session_state_joining *self)
 {
  s_session_state_joining_view *state = (s_session_state_joining_view *)self;
- bool cancelled = state->unknowne9;
+ bool cancelled = state->is_cancel_requested;
  c_network_game_session *session = state->owner->session_a;
  if (cancelled)
  {
   bool local = false;
-  if (session_state_is_live(session)) local = session->current_member == session->value50;
+  if (session_state_is_live(session)) local = session->current_member == session->leader_index;
   if (local)
   {
    if (session->type == 1)
-    state->unknown104 = 1;
+    state->join_result = 1;
    else
     session_state_joining_set_mode(self);
   }
@@ -1044,18 +1044,18 @@ void session_state_joining_update_with_party(c_session_state_joining *self)
   case 18: session_state_joining_check_ready(self); return;
   }
   bool local = false;
-  if (session_state_is_live(session)) local = session->current_member == session->value50;
+  if (session_state_is_live(session)) local = session->current_member == session->leader_index;
   if (!local)
   {
-   state->unknown104 = session->type == 1 ? 1 : 16;
+   state->join_result = session->type == 1 ? 1 : 16;
    return;
   }
-  if (!state->unknowne8)
+  if (!state->has_started_party_join)
   {
    session_state_joining_send_target(self);
    return;
   }
 failed:
-  state->unknown104 = 16;
+  state->join_result = 16;
  }
 }

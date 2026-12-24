@@ -13,7 +13,7 @@ struct s_ai_actor_iterator
 	long squad_group_index;
 	long actor_index;
 	bool single_actor;
-	s_squad_actor_iterator field_10;
+	s_squad_actor_iterator squad_member_iterator;
 	s_squad_group_iterator group_iterator;
 };
 

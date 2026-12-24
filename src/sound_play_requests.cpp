@@ -24,9 +24,9 @@ struct s_sound_tag_flags
 struct s_source_object
 {
 	byte unknown00[0x12c];
-	byte flags12c;
+	byte item_flags;
 	byte unknown12d[0x154 - 0x12d];
-	long value154;
+	long unit_index;
 };
 
 struct s_source_object_header
@@ -39,14 +39,14 @@ struct s_source_object_header
 
 struct s_sound_source_description
 {
-	char value0;
+	char node_index;
 	byte flags;
 	byte unknown02[2];
 	point3f position;
 	vector3f direction;
-	long value1c;
-	long value20;
-	long value24;
+	long left_gain;
+	long right_gain;
+	long holder_index;
 };
 
 static inline s_source_object_header *source_object_header(long object_index)
@@ -81,8 +81,8 @@ void sound_marker_initialize(short value, point3f const *position, vector3f cons
 {
 	description->position = *position;
 	description->direction = *direction;
-	description->value24 = NONE;
-	description->value0 = value == NONE ? (char)0 : (char)value;
+	description->holder_index = NONE;
+	description->node_index = value == NONE ? (char)0 : (char)value;
 
 	if (object_index != NONE && sound_source_is_weapon_linked(tag_index, object_index))
 	{
@@ -90,12 +90,12 @@ void sound_marker_initialize(short value, point3f const *position, vector3f cons
 		if ((1 << header->type) & 4)
 		{
 			s_source_object *object = header->object;
-			if (object->flags12c & 1)
+			if (object->item_flags & 1)
 			{
-				long value154 = object->value154;
+				long value154 = object->unit_index;
 				if (value154 != NONE)
 				{
-					description->value24 = value154;
+					description->holder_index = value154;
 				}
 			}
 		}
@@ -106,8 +106,8 @@ struct s_sound_class_play_flags
 {
 	byte unknown00[8];
 	word flag0 : 1;
-	word flag1 : 1;
-	word flag2 : 1;
+	word shares_object_voice : 1;
+	word extends_ambience_timers : 1;
 	word flag3 : 1;
 	word flag4 : 1;
 	word flag5 : 1;
@@ -122,7 +122,7 @@ struct s_sound_class_play_flags
 	word flag14 : 1;
 	word flag15 : 1;
 	word unknown0a : 7;
-	word flag23 : 1;
+	word adds_nonspatial_output : 1;
 	word : 8;
 };
 
@@ -162,7 +162,7 @@ long sound_play_request(s_sound_request const *request, long tag_index)
 		state.source = source;
 		state.platform_playback = request->platform_playback;
 
-		if (TEST_FIELD_BIT(((s_sound_class_play_flags *)sound_class_by_index(sound->class_index))->flag23) && !(sound->flags & 0x100))
+		if (TEST_FIELD_BIT(((s_sound_class_play_flags *)sound_class_by_index(sound->class_index))->adds_nonspatial_output) && !(sound->flags & 0x100))
 		{
 			state.location.flags |= 0x800;
 		}
@@ -189,14 +189,14 @@ long sound_play_request(s_sound_request const *request, long tag_index)
 		if (result != NONE)
 		{
 			s_sound_class_play_flags *sound_class = (s_sound_class_play_flags *)sound_class_by_index(sound->class_index);
-			if (TEST_FIELD_BIT(sound_class->flag1) && TEST_FIELD_BIT(sound_class->flag2))
+			if (TEST_FIELD_BIT(sound_class->shares_object_voice) && TEST_FIELD_BIT(sound_class->extends_ambience_timers))
 			{
-				long end_time = g_game_time_globals->game_time + real_to_long((real)g_game_time_globals->field_2_3 * ((real)sound->duration * 0.001f)) + 10;
+				long end_time = g_game_time_globals->game_time + real_to_long((real)g_game_time_globals->ticks_per_second * ((real)sound->duration * 0.001f)) + 10;
 
-				g_object_looping_sound_globals->value20 = end_time > g_object_looping_sound_globals->value20 ? end_time : g_object_looping_sound_globals->value20;
-				if (TEST_FIELD_BIT(state.location.flag8) || TEST_FIELD_BIT(state.location.flag11) || !state.location.audible)
+				g_object_looping_sound_globals->latest_sound_end_time = end_time > g_object_looping_sound_globals->latest_sound_end_time ? end_time : g_object_looping_sound_globals->latest_sound_end_time;
+				if (TEST_FIELD_BIT(state.location.forces_effect_audibility) || TEST_FIELD_BIT(state.location.adds_nonspatial_output) || !state.location.audible)
 				{
-					g_object_looping_sound_globals->value24 = end_time > g_object_looping_sound_globals->value24 ? end_time : g_object_looping_sound_globals->value24;
+					g_object_looping_sound_globals->ducking_end_time = end_time > g_object_looping_sound_globals->ducking_end_time ? end_time : g_object_looping_sound_globals->ducking_end_time;
 				}
 			}
 		}
@@ -210,13 +210,13 @@ long sound_play_at_position(s_sound_position const *position, real scale, long t
 {
 	s_sound_request request;
 
-	request.location.unknown02 = 0;
+	request.location.distance_mode = 0;
 	request.location.flags = 0;
 	request.location.spatial = *position;
 	request.location.scale = scale;
 	request.location.audible = 1;
 	request.location.requested_audible = 1;
-	request.location.unknown08 = 0;
+	request.location.gain = 0;
 	request.object_index = NONE;
 	request.platform_playback = NONE;
 	request.marker = NULL;
@@ -239,13 +239,13 @@ long sound_play_position_with_label(s_sound_position const *position, s_sound_la
 {
 	s_sound_request request;
 
-	request.location.unknown02 = 0;
+	request.location.distance_mode = 0;
 	request.location.flags = 0;
 	request.location.spatial = *position;
 	request.location.scale = play->scale;
 	request.location.audible = 1;
 	request.location.requested_audible = 1;
-	request.location.unknown08 = 0;
+	request.location.gain = 0;
 	request.object_index = NONE;
 	request.platform_playback = sound_platform_playback_from_label(play->label);
 	request.marker = NULL;
@@ -260,11 +260,11 @@ long sound_play_nonspatial(real scale, long tag_index)
 {
 	s_sound_request request;
 
-	request.location.unknown02 = 0;
+	request.location.distance_mode = 0;
 	request.location.flags = 0;
 	request.location.audible = 0;
 	request.location.requested_audible = 0;
-	request.location.unknown08 = 0;
+	request.location.gain = 0;
 	request.marker = NULL;
 	request.source = NULL;
 	request.variant = NULL;
@@ -284,11 +284,11 @@ long sound_play_queued_event(real scale, long tag_index)
 {
 	s_sound_request request;
 
-	request.location.unknown02 = 0;
+	request.location.distance_mode = 0;
 	request.location.flags = 0;
 	request.location.audible = 0;
 	request.location.requested_audible = 0;
-	request.location.unknown08 = 0;
+	request.location.gain = 0;
 	request.marker = NULL;
 	request.variant = NULL;
 	long local_0 = *(long const volatile *)&tag_index;
@@ -305,12 +305,12 @@ long sound_play_nonspatial_with_label(s_sound_label_play const *play)
 {
 	s_sound_request request;
 
-	request.location.unknown02 = 0;
+	request.location.distance_mode = 0;
 	request.location.flags = 0;
 	request.location.audible = 0;
 	request.location.requested_audible = 0;
 	request.location.scale = play->scale;
-	request.location.unknown08 = 0;
+	request.location.gain = 0;
 	request.object_index = NONE;
 	request.platform_playback = sound_platform_playback_from_label(play->label);
 	request.marker = NULL;
@@ -330,9 +330,9 @@ long sound_play_from_object(long object_index, long tag_index, long audible, s_s
 	sound_adjust_local_player_spatialization(object_index, &local_audible, NULL);
 	request.location.audible = local_audible;
 	request.location.requested_audible = local_audible;
-	request.location.unknown02 = 0;
+	request.location.distance_mode = 0;
 	request.location.flags = 0;
-	request.location.unknown08 = 0;
+	request.location.gain = 0;
 	request.location.spatial.location.leaf_index = NONE;
 	request.location.spatial.location.cluster_index = NONE;
 	request.location.spatial.location.bsp_index = g_scenario_loaded_structure;
@@ -425,18 +425,18 @@ long sound_play_relative_to_camera(s_sound_position const *position, long object
 
 		if ((real)fabs(distance) <= 0.01f)
 		{
-			description.value1c = sides->side[0];
-			description.value20 = sides->side[1];
+			description.left_gain = sides->side[0];
+			description.right_gain = sides->side[1];
 		}
 		else if (distance > 0.0f)
 		{
-			description.value1c = sides->front[0];
-			description.value20 = sides->front[1];
+			description.left_gain = sides->front[0];
+			description.right_gain = sides->front[1];
 		}
 		else
 		{
-			description.value1c = sides->back[0];
-			description.value20 = sides->back[1];
+			description.left_gain = sides->back[0];
+			description.right_gain = sides->back[1];
 		}
 		description.flags |= 2;
 	}
@@ -477,9 +477,9 @@ long sound_play_node_with_label(s_sound_label_play const *play, long object_inde
 	request.location.spatial.location.cluster_index = NONE;
 	request.location.spatial.location.bsp_index = g_scenario_loaded_structure;
 	request.variant = play->variant;
-	request.location.unknown02 = 0;
+	request.location.distance_mode = 0;
 	request.location.flags = 0;
-	request.location.unknown08 = 0;
+	request.location.gain = 0;
 	request.location.scale = play->scale;
 
 	if (sound_source_update_object(object_index, play->tag_index, (s_sound_marker *)&description, &request.location))

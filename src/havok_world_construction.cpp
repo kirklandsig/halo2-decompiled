@@ -99,24 +99,24 @@ struct s_havok_collision_step_settings
 {
 	BLOCK_NEW_3101C0(0x1a)
 
-	bool field_0;
-	float field_4;
-	float field_8;
+	bool can_cache_separation;
+	float contact_merge_distance;
+	float contact_slide_limit;
 	long field_c;
-	long field_10;
+	long weld_alignment_limit;
 	bool field_14;
-	float field_18;
-	long field_1c;
+	float cast_tolerance;
+	long cast_iteration_count;
 
 	s_havok_collision_step_settings()
 	{
-		field_0 = true;
-		field_4 = 0.1f;
-		field_8 = 0.1f;
+		can_cache_separation = true;
+		contact_merge_distance = 0.1f;
+		contact_slide_limit = 0.1f;
 		field_c = 0;
 		field_14 = true;
-		field_18 = 0.01f;
-		field_1c = 20;
+		cast_tolerance = 0.01f;
+		cast_iteration_count = 20;
 	}
 };
 
@@ -128,38 +128,38 @@ struct s_havok_world_option
 // the world's description
 struct s_havok_world_settings
 {
-	__m128 field_0;
-	bool field_10;
+	__m128 gravity_vector;
+	bool uses_separate_islands;
 	char unknown11[3];
-	long field_14;
+	long pair_capacity;
 	char unknown18[8];
-	__m128 field_20;
-	__m128 field_30;
-	long field_40;
-	float field_44;
-	float field_48;
-	long field_4c;
-	bool field_50;
-	s_havok_world_option field_51;
+	__m128 bounds_minimum;
+	__m128 bounds_maximum;
+	long grid_subdivision_count;
+	float solver_error_scale;
+	float solver_velocity_scale;
+	long solver_iteration_count;
+	bool uses_contact_threshold;
+	s_havok_world_option registers_threshold_listener;
 	char unknown52[2];
-	float field_54;
-	float field_58;
-	long field_5c;
-	long field_60;
-	bool field_64;
+	float penetration_limit;
+	float penetration_step_ratio;
+	long minimum_search_step_time;
+	long contact_margin;
+	bool can_cache_separation;
 	char unknown65[3];
-	float field_68;
-	float field_6c;
-	long field_70;
-	long field_74;
+	float contact_merge_distance;
+	float contact_slide_limit;
+	long weld_plane_tolerance;
+	long weld_alignment_limit;
 	bool field_78;
 	char unknown79[3];
-	float field_7c;
-	long field_80;
-	bool field_84;
+	float cast_tolerance;
+	long cast_iteration_count;
+	bool allows_island_sleep;
 	char unknown85[3];
-	long field_88;
-	long field_8c;
+	long strict_sleep_test_time;
+	long relaxed_sleep_test_time;
 };
 
 // Owns the simulation islands, fixed body, collision dispatcher, broad phase, filters and listeners.
@@ -177,19 +177,19 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 			->havok_text_stream_write_string("]. **");
 		g_havok_error_handler->report("Error", 0x53c94b42, buffer, ".\\world\\hkWorld.cpp", 0xa74);
 	}
-	field_130 = 1;
-	field_134 = 0xfffffff;
-	field_e0 = description.field_0;
-	field_23c = description.field_10;
-	field_23d = description.field_84;
-	field_30 = description.field_88;
-	field_34 = description.field_8c;
-	field_210 = description.field_20;
-	field_220 = description.field_30;
-	field_230 = description.field_40;
-	field_c4 = havok_axis_sweep_create((long)&field_210, (long)&field_220, description.field_40);
-	field_234 = description.field_14;
-	field_238 = field_234 / 2;
+	next_id = 1;
+	next_fixed_id = 0xfffffff;
+	gravity = description.gravity_vector;
+	uses_separate_islands = description.uses_separate_islands;
+	allows_island_deactivation = description.allows_island_sleep;
+	strict_sleep_check_time = description.strict_sleep_test_time;
+	relaxed_sleep_check_time = description.relaxed_sleep_test_time;
+	broadphase_minimum = description.bounds_minimum;
+	broadphase_maximum = description.bounds_maximum;
+	sweep_division_count = description.grid_subdivision_count;
+	axis_sweep = havok_axis_sweep_create((long)&broadphase_minimum, (long)&broadphase_maximum, description.grid_subdivision_count);
+	pair_capacity = description.pair_capacity;
+	update_pair_capacity = pair_capacity / 2;
 	slots = new c_havok_pair_dispatch_table();
 	empty_entry = new empty_entry_3101c0();
 	slots->store_slot_372a40(10, empty_entry);
@@ -201,53 +201,53 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 	settings_owner = new settings_owner_3101c0();
 	settings = new s_havok_collision_query_settings();
 	settings->dispatcher = dispatcher;
-	settings->field_8 = description.field_60;
+	settings->tolerance = description.contact_margin;
 	settings->values = new s_havok_collision_step_settings();
-	settings->values->field_4 = description.field_68;
-	settings->values->field_8 = description.field_6c;
-	settings->values->field_c = description.field_70;
-	settings->values->field_10 = description.field_74;
-	settings->values->field_0 = description.field_64;
+	settings->values->contact_merge_distance = description.contact_merge_distance;
+	settings->values->contact_slide_limit = description.contact_slide_limit;
+	settings->values->field_c = description.weld_plane_tolerance;
+	settings->values->weld_alignment_limit = description.weld_alignment_limit;
+	settings->values->can_cache_separation = description.can_cache_separation;
 	settings->values->field_14 = description.field_78;
-	settings->values->field_18 = description.field_7c;
-	settings->values->field_1c = description.field_80;
+	settings->values->cast_tolerance = description.cast_tolerance;
+	settings->values->cast_iteration_count = description.cast_iteration_count;
 	settings->owner = settings_owner;
 	((c_havok_pair_factory_setup *)this)->havok_world_register_contact_factories();
-	field_2c = new c_havok_simulation_island((long)this);
-	field_2c->field_24 = -1;
-	field_2c->flag_29.s_havok_island_state_flag::s_havok_island_state_flag(false);
-	field_2c->flag_30.s_havok_island_state_flag::s_havok_island_state_flag(true);
+	fixed_island = new c_havok_simulation_island((long)this);
+	fixed_island->list_index = -1;
+	fixed_island->is_awake.s_havok_island_state_flag::s_havok_island_state_flag(false);
+	fixed_island->can_add_pairs_directly.s_havok_island_state_flag::s_havok_island_state_flag(true);
 	{
 		s_havok_fixed_body_description fixed;
-		fixed.field_b4 = 7;
-		fixed.field_a0 = 0.0f;
+		fixed.dynamics_kind = 7;
+		fixed.inertial_mass = 0.0f;
 		fixed_body = new c_havok_rigid_body(&fixed);
 		((hkWorld *)this)->entity_world_insert((hkEntity *)fixed_body);
 	}
 	settings_copy = *(s_havok_collision_input_fields *)settings;
-	s_havok_solver_step_parameters &steps = field_160;
+	s_havok_solver_step_parameters &steps = solver_parameters;
 	steps.field_0 = 1.0f;
-	steps.field_4 = description.field_44;
-	steps.field_8 = description.field_48;
-	steps.field_c = description.field_44 * 0.5f;
-	steps.field_1c = description.field_4c;
-	steps.field_20 = 1.0f / description.field_4c;
-	steps.field_18 = 0.99f;
-	s_havok_solver_iteration_factors &pair = field_1a8;
-	pair.field_4 = steps.field_20;
-	pair.field_0 = steps.field_18;
-	field_150 = 0;
-	field_254 = 0;
-	field_23e = false;
-	field_240 = false;
-	if (description.field_50)
+	steps.error_scale = description.solver_error_scale;
+	steps.velocity_scale = description.solver_velocity_scale;
+	steps.field_c = description.solver_error_scale * 0.5f;
+	steps.iteration_count = description.solver_iteration_count;
+	steps.inverse_iteration_count = 1.0f / description.solver_iteration_count;
+	steps.coupling_scale = 0.99f;
+	s_havok_solver_iteration_factors &pair = iteration_factors;
+	pair.inverse_iteration_count = steps.inverse_iteration_count;
+	pair.coupling_scale = steps.coupling_scale;
+	step_time = 0;
+	contact_search_state = 0;
+	is_contact_threshold_enabled = false;
+	is_listener_registered = false;
+	if (description.uses_contact_threshold)
 	{
-		havok_world_enable_contact_threshold(description.field_51);
+		havok_world_enable_contact_threshold(description.registers_threshold_listener);
 	}
-	field_248 = (field_244 = description.field_54) * description.field_58;
-	field_24c = description.field_5c;
-	field_250 = new last_object_3101c0();
-	field_c0 = 0;
-	field_12c = state_3101c0_clear;
-	field_12d = state_3101c0_clear;
+	penetration_increment = (penetration_limit = description.penetration_limit) * description.penetration_step_ratio;
+	minimum_time_fraction = description.minimum_search_step_time;
+	pair_filter = new last_object_3101c0();
+	final_post_simulation_listener = 0;
+	is_locked = state_3101c0_clear;
+	is_detecting_collisions = state_3101c0_clear;
 }

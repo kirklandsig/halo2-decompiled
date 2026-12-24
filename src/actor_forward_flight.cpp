@@ -12,14 +12,14 @@
 struct s_actor_forward_flight_settings
 {
 	byte field_0[0x1c];
-	real field_1c;
+	real turn_distance;
 	byte field_20[0x2c];
-	real field_4c;
-	real field_50;
+	real min_turn_scale;
+	real max_throttle;
 	byte field_54[0x10];
-	real field_64;
-	real field_68;
-	real field_6c;
+	real throttle_smoothing;
+	real full_throttle_speed;
+	real throttle_correction_gain;
 };
 long actor_choose_animation_mode(long arg_0);
 bool actor_has_reached_waypoint(long arg_0, long arg_1, point3f const *arg_2, real arg_3,
@@ -103,7 +103,7 @@ void __stdcall actor_update_forward_flight(long arg_0, long arg_1, vector3f *arg
 			real local_24 = 0.001f;
 			real local_25 = local_14 * local_14;
 			if (local_25 > local_24) local_24 = local_25;
-			real local_20 = local_2->field_1c * 0.5f;
+			real local_20 = local_2->turn_distance * 0.5f;
 			local_20 *= local_20;
 			local_20 /= local_24;
 			local_20 *= 0.5f;
@@ -112,13 +112,13 @@ void __stdcall actor_update_forward_flight(long arg_0, long arg_1, vector3f *arg
 			local_18 = (1.0f - local_26) * 0.5f;
 			local_18 = local_18 * local_20 * 4.0f;
 		}
-		if (local_2->field_4c > local_19) local_19 = local_2->field_4c;
+		if (local_2->min_turn_scale > local_19) local_19 = local_2->min_turn_scale;
 		local_18 = PIN(local_18, local_19, 1.0f);
 		if (!(local_18 > local_17)) local_18 = local_17;
 		vector3f local_27 = local_4;
 		actor_flight_turn_toward(arg_0, arg_1, local_3, &local_4, local_18, &local_4);
 		*(real *)(local_0 + 0x668) = local_18;
-		real local_30 = local_2->field_50;
+		real local_30 = local_2->max_throttle;
 		vector2f local_20 = *(vector2f const *)&local_27;
 		planar_normalize((point2f *)&local_20);
 		local_30 *= actor_get_path_speed_scale(arg_0, arg_1, (point2f const *)&local_7,
@@ -126,18 +126,18 @@ void __stdcall actor_update_forward_flight(long arg_0, long arg_1, vector3f *arg
 		*arg_6 = false;
 		if (local_30 > local_16) local_30 = local_16;
 		vector3f_scale(&g_matrix4x3_identity_transform.forward, local_30, &local_5);
-		if (local_2->field_68 > 0.0f)
+		if (local_2->full_throttle_speed > 0.0f)
 		{
 			vector3f const *local_23 = &local_1->velocity;
 			real local_24 = local_23->k * local_3->k + local_23->j * local_3->j + local_23->i * local_3->i;
-			real local_25 = local_5.i - local_24 / local_2->field_68;
+			real local_25 = local_5.i - local_24 / local_2->full_throttle_speed;
 			long local_26 = local_25 < 0.0f ? -1 : 1;
-			local_5.i = (real)(sqrt(fabs((double)local_25)) * local_2->field_6c * local_26 + local_5.i);
+			local_5.i = (real)(sqrt(fabs((double)local_25)) * local_2->throttle_correction_gain * local_26 + local_5.i);
 		}
 		vector3f_add(&local_5, &local_6, &local_5);
 		vector3f previous;
-		vector3f_scale(&local_5, 1.0f - local_2->field_64, &local_5);
-		vector3f_scale((vector3f const *)(local_0 + 0x678), local_2->field_64, &previous);
+		vector3f_scale(&local_5, 1.0f - local_2->throttle_smoothing, &local_5);
+		vector3f_scale((vector3f const *)(local_0 + 0x678), local_2->throttle_smoothing, &previous);
 		vector3f_add(&previous, &local_5, &local_5);
 		local_5.i = PIN(local_5.i, -1.0f, 1.0f);
 		local_5.j = PIN(local_5.j, -1.0f, 1.0f);

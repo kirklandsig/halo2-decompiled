@@ -14,7 +14,7 @@ extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_m
 // Builds a collidable from object settings and releases its shape reference on destruction.
 // @retail 0x312590
 c_havok_world_shape_owner::c_havok_world_shape_owner(s_havok_world_object_description const *description)
-	: field_8(0), collidable((c_havok_referenced_object *)description->field_4, (signed char)description->field_8)
+	: world(0), collidable((c_havok_referenced_object *)description->collision_shape, (signed char)description->broadphase_type)
 {
 	collidable.owner = this;
 	if (collidable.body.shape)
@@ -52,7 +52,7 @@ void hkRigidBody::pose_write(hkTransform const &transform)
 	s_havok_query_transform const &placement = (s_havok_query_transform const &)transform;
 	((hkTransform &)self->transform).set(transform);
 	s_havok_query_volume_bounds bounds;
-	((c_havok_query_volume_shape *)self->body.shape)->get_bounds(placement, ((s_havok_volume_overlap_world *)self->field_8)->tolerance->value, &bounds);
+	((c_havok_query_volume_shape *)self->body.shape)->get_bounds(placement, ((s_havok_volume_overlap_world *)self->owning_simulation)->tolerance->value, &bounds);
 	self->havok_volume_update_overlaps(&bounds);
 }
 
@@ -60,5 +60,5 @@ void hkRigidBody::pose_write(hkTransform const &transform)
 // @retail 0x312760
 void c_havok_placed_query_shape::havok_query_shape_get_bounds(s_havok_query_volume_bounds *bounds_out) const
 {
-	((c_havok_query_volume_shape *)body.shape)->get_bounds(transform, ((s_havok_volume_overlap_world *)field_8)->tolerance->value, bounds_out);
+	((c_havok_query_volume_shape *)body.shape)->get_bounds(transform, ((s_havok_volume_overlap_world *)owning_simulation)->tolerance->value, bounds_out);
 }

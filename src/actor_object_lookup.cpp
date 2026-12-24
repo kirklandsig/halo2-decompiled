@@ -14,7 +14,7 @@ struct s_actor_object
 	byte unknown0ab[0x12c - 0xab];
 	long actor_index;
 	byte unknown130[0x134 - 0x130];
-	long unknown134;
+	long controller_type;
 	byte unknown138[0x13a - 0x138];
 	short creature_offset;
 };
@@ -45,7 +45,7 @@ long actor_get_for_object(long object_index)
 	else if (object->type == 12)
 	{
 		s_actor_creature *creature;
-		if (!object->unknown134)
+		if (!object->controller_type)
 		{
 			creature = (s_actor_creature *)((byte *)object + object->creature_offset);
 		}

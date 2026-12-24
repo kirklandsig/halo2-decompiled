@@ -37,7 +37,7 @@ struct s_item_object
 	union
 	{
 		dword flags;
-		struct { dword : 7; dword flag7 : 1; };
+		struct { dword : 7; dword is_removed_from_world : 1; };
 	};
 	byte unknown008[0x14 - 8];
 	long parent_index;
@@ -48,10 +48,10 @@ struct s_item_object
 	s_object_axes axes;
 	s_object_velocities velocities;
 	byte unknown0a0[0xc1 - 0xa0];
-	byte flags_c1;
-	short location_c2;
-	long location_c4;
-	long location_c8;
+	byte physics_state_flags;
+	short owner_team;
+	long damage_player_index;
+	long owner_object_index;
 	byte unknown0cc[0x112 - 0xcc];
 	short node_orientations_offset;
 	byte unknown114[0x12c - 0x114];
@@ -102,18 +102,18 @@ struct s_item_data
 		word flags;
 		struct
 		{
-			word flag0 : 1;
-			word flag1 : 1;
-			word flag2 : 1;
-			word flag3 : 1;
-			word flag4 : 1;
-			word flag5 : 1;
-			word flag6 : 1;
-			word flag7 : 1;
+			word is_carried : 1;
+			word is_stowed : 1;
+			word was_picked_up : 1;
+			word is_held_by_player : 1;
+			word is_spinning : 1;
+			word rests_on_structure : 1;
+			word rests_on_object : 1;
+			word does_not_accelerate : 1;
 			word : 8;
 		};
 	};
-	short value_12e;
+	short detonation_ticks;
 	s_item_rest rest;
 	long ignore_object_index;
 	long creation_time;
@@ -125,7 +125,7 @@ struct s_item_data
 	word flag16c_3 : 1;
 	word flag16c_4 : 1;
 	word flag16c_5 : 1;
-	word flag16c_6 : 1;
+	word is_objective : 1;
 	word flag16c_7 : 1;
 	word : 8;
 };
@@ -181,7 +181,7 @@ bool item_is_held_in_hand(long item_index)
 	bool result = false;
 	s_item *item = ITEM_GET(item_index);
 
-	if (TEST_FIELD_BIT(item->item.flag0) && !TEST_FIELD_BIT(item->item.flag1))
+	if (TEST_FIELD_BIT(item->item.is_carried) && !TEST_FIELD_BIT(item->item.is_stowed))
 		result = true;
 	return result;
 }
@@ -192,7 +192,7 @@ void item_get_carried_position(long item_index, point3f *position)
 {
 	s_item *item = ITEM_GET(item_index);
 
-	if (TEST_FIELD_BIT(item->item.flag0))
+	if (TEST_FIELD_BIT(item->item.is_carried))
 	{
 		s_object_marker marker;
 
@@ -230,11 +230,11 @@ void item_update_spin(long item_index)
 	vector3f axis = item->object.velocities.angular;
 	real length = item_axis_normalize(&axis);
 
-	if (length > 0.001f && !(item->object.flags_c1 & 1))
+	if (length > 0.001f && !(item->object.physics_state_flags & 1))
 	{
 		real angle = length * g_game_time_globals->rate;
 
-		item->item.flag4 = true;
+		item->item.is_spinning = true;
 		/* stored through a pointer: retail sets the flag before the copy */
 		vector3f *spin_axis = &item->item.spin.axis;
 		*spin_axis = axis;
@@ -243,7 +243,7 @@ void item_update_spin(long item_index)
 	}
 	else
 	{
-		item->item.flag4 = false;
+		item->item.is_spinning = false;
 		/* through a pointer: retail clears the flag before loading the zero */
 		real *sine = &item->item.spin.sine;
 		*sine = 0.0f;
@@ -256,14 +256,14 @@ struct s_collision_test_result
 {
 	long type;
 	byte unknown04[0x24 - 4];
-	short unknown24;
+	short surface_type_index;
 	byte unknown26[0x3c - 0x26];
 	short surface_index;
 	byte unknown3e[0x50 - 0x3e];
 	short material_index;
 	byte unknown52[0x58 - 0x52];
-	byte value_58;
-	byte value_59;
+	byte surface_flags;
+	byte support_bit_index;
 	byte unknown5a[2];
 };
 
@@ -277,7 +277,7 @@ void __stdcall item_on_structure_loaded(long item_index)
 {
 	s_item *item = ITEM_GET(item_index);
 
-	if (item->object.parent_index == NONE && (item->object.flags_c1 & 1) && TEST_FIELD_BIT(item->item.flag5) && item->item.rest.surface.bsp_index != g_scenario_loaded_structure)
+	if (item->object.parent_index == NONE && (item->object.physics_state_flags & 1) && TEST_FIELD_BIT(item->item.rests_on_structure) && item->item.rest.surface.bsp_index != g_scenario_loaded_structure)
 	{
 		vector3f vector;
 		s_collision_test_result collision;
@@ -285,15 +285,15 @@ void __stdcall item_on_structure_loaded(long item_index)
 		vector.i = g_real_math_down3d->i * 0.1f;
 		vector.j = g_real_math_down3d->j * 0.1f;
 		vector.k = g_real_math_down3d->k * 0.1f;
-		collision.unknown24 = NONE;
+		collision.surface_type_index = NONE;
 		if (collision_trace_line(0x24909c0d, &item->object.position, &vector, item->item.ignore_object_index, NONE, &collision) &&
 			(collision.type == 1 || collision.type == 3))
 		{
 			item->item.rest.surface.bsp_index = g_scenario_loaded_structure;
 			item->item.rest.surface.instance_index = collision.surface_index;
 			item->item.rest.surface.surface_index = collision.material_index;
-			item->item.rest.surface.surface_flags = collision.value_58;
-			item->item.rest.surface.plane_index = collision.value_59;
+			item->item.rest.surface.surface_flags = collision.surface_flags;
+			item->item.rest.surface.plane_index = collision.support_bit_index;
 		}
 		else
 		{
@@ -367,11 +367,11 @@ struct s_item_definition
 		struct
 		{
 			dword flag0 : 1;
-			dword flag1 : 1;
+			dword detonates_on_impulse : 1;
 			dword flag2 : 1;
 			dword flag3 : 1;
 			dword flag4 : 1;
-			dword flag5 : 1;
+			dword hides_attached_items : 1;
 			dword : 26;
 		};
 	};
@@ -392,7 +392,7 @@ void item_update_scale(long item_index)
 	s_item *item = ITEM_GET(item_index);
 	real scale = 1.0f;
 
-	if (!TEST_FIELD_BIT(item->item.flag0))
+	if (!TEST_FIELD_BIT(item->item.is_carried))
 	{
 		s_item_definition *definition = (s_item_definition *)g_tag_instances[item->object.definition_index & 0xffff].bytes;
 		real value = g_current_game_options->state == 2 ? definition->scale_multiplayer : definition->scale;
@@ -428,7 +428,7 @@ bool __stdcall items_find_detonating(long *item_index)
 	item_iterator_new(&iteration.iterator);
 	while ((iteration.item = (s_item *)object_advance_walk(&iteration.iterator)) != NULL)
 	{
-		if (iteration.item->item.value_12e > 0)
+		if (iteration.item->item.detonation_ticks > 0)
 		{
 			*item_index = iteration.iterator.object_index;
 			result = true;
@@ -444,7 +444,7 @@ static inline bool item_held_by_player(long item_index)
 {
 	s_item *item = ITEM_GET(item_index);
 	bool result = false;
-	if (TEST_FIELD_BIT(item->item.flag0))
+	if (TEST_FIELD_BIT(item->item.is_carried))
 		result = ((s_item_unit *)ITEM_GET(item->item.unit_index))->player_index != NONE;
 	return result;
 }
@@ -457,10 +457,10 @@ void item_update_held_by_player(long item_index)
 	s_item *item = ITEM_GET(item_index);
 
 	if (held_by_player)
-		item->item.flag3 = true;
+		item->item.is_held_by_player = true;
 	else
-		item->item.flag3 = false;
-	if (((1 << ((s_item_header *)g_object_headers->data)[item_index & 0xffff].type) & 4) && TEST_FIELD_BIT(item->item.flag16c_6))
+		item->item.is_held_by_player = false;
+	if (((1 << ((s_item_header *)g_object_headers->data)[item_index & 0xffff].type) & 4) && TEST_FIELD_BIT(item->item.is_objective))
 		game_engine_update_objective_holder(item_index);
 }
 
@@ -471,7 +471,7 @@ static __forceinline long real_to_long(real value);
 /* random_real_between (0x259d0) on the first seed of g_random_seeds, inlined */
 inline real item_real_random_range(real lower, real upper)
 {
-	dword *seed = &g_random_seeds->unknown0;
+	dword *seed = &g_random_seeds->deterministic_seed;
 	*seed = *seed * 0x19660d + 0x3c6ef35f;
 	return ((upper - lower) * ((real)(*seed >> 16) * (1.0f / 65535.0f)) + lower);
 }
@@ -483,17 +483,17 @@ void item_start_detonation(long item_index)
 	s_item *item = ITEM_GET(item_index);
 	s_item_definition *definition = (s_item_definition *)g_tag_instances[item->object.definition_index & 0xffff].bytes;
 
-	if (item->item.value_12e == 0)
+	if (item->item.detonation_ticks == 0)
 	{
 		real delay = item_real_random_range(definition->delay_lower, definition->delay_upper);
 		s_item *owner_item = ITEM_GET(item_index);
 		s_effect_owner owner;
 
-		owner.unknown4 = owner_item->object.location_c8;
-		owner.unknown0 = owner_item->object.location_c4;
-		owner.unknown8 = owner_item->object.location_c2;
+		owner.object_index = owner_item->object.owner_object_index;
+		owner.player_index = owner_item->object.damage_player_index;
+		owner.team = owner_item->object.owner_team;
 		effect_start_at_object_position(item_index, &owner, 0.0f, definition->effect_tag_index, 0.0f, NULL, NULL);
-		item->item.value_12e = (short)real_to_long((real)g_game_time_globals->field_2_3 * delay);
+		item->item.detonation_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second * delay);
 	}
 }
 
@@ -518,7 +518,7 @@ void item_take_out_of_inventory(long object_index)
 	s_item *item = ITEM_GET(object_index);
 	if (item->object.definition_index != NONE)
 		predicted_resources_request((s_predicted_resource_block *)(g_tag_instances[item->object.definition_index & 0xffff].bytes + 0xb4), 1);
-	item->item.flag1 = false;
+	item->item.is_stowed = false;
 	item = ITEM_GET(object_index);
 	item->object.flags &= ~0x80;
 	if (!(bool)((item->object.flags >> 8) & 1) && g_object_globals && *(byte *)g_object_globals)
@@ -584,7 +584,7 @@ void item_stand_upright(long object_index)
 {
 	s_item *item = ITEM_GET(object_index);
 	byte *definition = g_tag_instances[item->object.definition_index & 0xffff].bytes;
-	if (item->object.parent_index == NONE && !TEST_FIELD_BIT(item->object.flag7) &&
+	if (item->object.parent_index == NONE && !TEST_FIELD_BIT(item->object.is_removed_from_world) &&
 		(definition[0xbc] & 1) && !(fabs(item->object.axes.up.k - 1.0f) < 0.0001f))
 	{
 		item->object.axes.up = *g_real_math_up3d;
@@ -655,20 +655,20 @@ static __forceinline void item_support_plane_10cf80(s_item &item, plane3f &plane
 void item_apply_impulse(vector3f const *impulse, long item_index, bool trigger_effect)
 {
 	s_item *item = ITEM_GET(item_index);
-	if (TEST_FIELD_BIT(item->item.flag7) || item->object.parent_index != NONE || (item->item.flag_byte & 1))
+	if (TEST_FIELD_BIT(item->item.does_not_accelerate) || item->object.parent_index != NONE || (item->item.flag_byte & 1))
 		return;
 
 	if (trigger_effect && g_current_game_options->state != 2)
 	{
 		s_item_definition *definition = (s_item_definition *)g_tag_instances[item->object.definition_index & 0xffff].bytes;
-		if (TEST_FIELD_BIT(definition->flag1))
+		if (TEST_FIELD_BIT(definition->detonates_on_impulse))
 			item_start_detonation(item_index);
 	}
 
 	vector3f spin;
 	s_object_marker marker;
 
-	if (TEST_FIELD_BIT(item->item.flag5))
+	if (TEST_FIELD_BIT(item->item.rests_on_structure))
 	{
 		if (!(0.0001f > length_sq3f(impulse)))
 		{
@@ -690,20 +690,20 @@ void item_apply_impulse(vector3f const *impulse, long item_index, bool trigger_e
 	}
 
 	real spin_scale;
-	if (item->item.ignore_object_index == NONE && (item->object.flags_c1 & 1) &&
-		(TEST_FIELD_BIT(item->item.flag5) || TEST_FIELD_BIT(item->item.flag6)))
+	if (item->item.ignore_object_index == NONE && (item->object.physics_state_flags & 1) &&
+		(TEST_FIELD_BIT(item->item.rests_on_structure) || TEST_FIELD_BIT(item->item.rests_on_object)))
 	{
 		vector3f axis;
 		if (item_marker_get(item_index, 0xc0000c1, &marker))
 			axis = marker.matrix.up;
 		else
 			axis = *g_real_math_up3d;
-		spin_scale = random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, -1.5707964f, 1.5707964f);
+		spin_scale = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, -1.5707964f, 1.5707964f);
 		vector3f_scale(&axis, spin_scale, &spin);
 	}
 	else
 	{
-		dword *seed = &g_random_seeds->unknown0;
+		dword *seed = &g_random_seeds->deterministic_seed;
 		real speed = (real)sqrt((impulse->j * impulse->j + impulse->k * impulse->k) + impulse->i * impulse->i);
 		if (speed < 0.0001f)
 		{
@@ -838,8 +838,8 @@ void item_set_owner_unit(long object_index, long owner_index)
                 object_orientations_from_matrices(object_index, 0);
             item->object.flags &= ~0x20000000;
         }
-        item->item.flag0 = true;
-        item->item.flag2 = true;
+        item->item.is_carried = true;
+        item->item.was_picked_up = true;
         item->item.unit_index = *owner_reference;
         data = objects->data;
         byte *current = *(byte **)(data + (object_index & 0xffff) * 12 + 8);
@@ -850,11 +850,11 @@ void item_set_owner_unit(long object_index, long owner_index)
                 object_relink_attached_lights(object_index, 0, 1, 0, false);
             object_refresh_cluster_record(object_index);
         }
-        item->item.flag1 = false;
+        item->item.is_stowed = false;
         object_list_update(object_index, false, NONE);
-        item->item.flag5 = false;
-        item->item.flag6 = false;
-        item->item.flag7 = false;
+        item->item.rests_on_structure = false;
+        item->item.rests_on_object = false;
+        item->item.does_not_accelerate = false;
         *(long *)((byte *)item + 0x28) = NONE;
         *(short *)((byte *)item + 0x2c) = NONE;
         *(short *)((byte *)item + 0x2e) = g_scenario_loaded_structure;
@@ -863,7 +863,7 @@ void item_set_owner_unit(long object_index, long owner_index)
         byte type = g_object_headers->data[(object_index & 0xffff) * 12 + 3];
         if ((1 << type) & 4)
         {
-            if (TEST_FIELD_BIT(item->item.flag16c_6))
+            if (TEST_FIELD_BIT(item->item.is_objective))
                 game_engine_on_objective_picked_up(object_index, *owner_reference);
             weapon_request_animations(object_index, *owner_reference);
             item_update_held_by_player(object_index);
@@ -876,10 +876,10 @@ void item_set_owner_unit(long object_index, long owner_index)
         if (g_current_game_options->state == 1)
         {
             bool add = true;
-            if (TEST_FIELD_BIT(item->item.flag3) && header[3] == 2 && weapon_has_ammunition(object_index) &&
+            if (TEST_FIELD_BIT(item->item.is_held_by_player) && header[3] == 2 && weapon_has_ammunition(object_index) &&
                 !(((byte *)item)[0x12d] & 1))
                 add = false;
-            object_list_update(object_index, add, real_to_long((real)g_game_time_globals->field_2_3 * 30.0f));
+            object_list_update(object_index, add, real_to_long((real)g_game_time_globals->ticks_per_second * 30.0f));
         }
         data = objects->data;
         s_item *current = *(s_item **)(data + (object_index & 0xffff) * 12 + 8);
@@ -889,7 +889,7 @@ void item_set_owner_unit(long object_index, long owner_index)
         item_update_scale(object_index);
         simulation_object_create_entities(object_index);
         byte type = g_object_headers->data[(object_index & 0xffff) * 12 + 3];
-        if (((1 << type) & 4) && TEST_FIELD_BIT(item->item.flag16c_6) && g_game_engine_table[g_multiplayer_match_state->engine_index])
+        if (((1 << type) & 4) && TEST_FIELD_BIT(item->item.is_objective) && g_game_engine_table[g_multiplayer_match_state->engine_index])
             game_engine_on_objective_dropped(object_index, old_owner);
     }
     item_update_held_by_player(object_index);
@@ -952,7 +952,7 @@ void item_attach_to_unit_marker(long weapon_index, long unit_index, long parent_
     object_attach_by_markers(unit_index, parent_marker_name, weapon_index, marker_name);
     byte *unit = (byte *)ITEM_GET(unit_index);
     s_item_definition *definition = (s_item_definition *)g_tag_instances[*(long *)unit & 0xffff].bytes;
-    if (TEST_FIELD_BIT(definition->flag5))
+    if (TEST_FIELD_BIT(definition->hides_attached_items))
     {
         s_item *item = ITEM_GET(weapon_index);
         if (!(*(byte *)&item->object.flags & 1))
@@ -1022,7 +1022,7 @@ void __stdcall item_update_motion(long object_index)
 		if (!orientations_valid)
 			item_node_orientations_set_valid(object_index, true);
 		item_stand_upright(object_index);
-		if (!field_bit_test(item->object.flags_c1, 0))
+		if (!field_bit_test(item->object.physics_state_flags, 0))
 		{
 			real seconds = component_time_step();
 			vector3f carrier_delta;
@@ -1174,13 +1174,13 @@ void __stdcall item_update_motion(long object_index)
 				item_update_spin(object_index);
 			bool keeps_active = bit_vector_test(&item->object.flags, 14);
 			if (keeps_active)
-				object_list_update(object_index, true, real_to_long((real)g_game_time_globals->field_2_3 * 15.0f));
+				object_list_update(object_index, true, real_to_long((real)g_game_time_globals->ticks_per_second * 15.0f));
 		}
-		if (TEST_FIELD_BIT(item->item.flag4))
+		if (TEST_FIELD_BIT(item->item.is_spinning))
 		{
 			s_object_marker marker;
 
-			if (field_bit_test(item->object.flags_c1, 0) && item_marker_get(object_index, 0xc0000c1, &marker))
+			if (field_bit_test(item->object.physics_state_flags, 0) && item_marker_get(object_index, 0xc0000c1, &marker))
 			{
 				transform4x3f matrix = marker.matrix;
 
@@ -1227,14 +1227,14 @@ struct s_damage_event
 	s_damage_owner owner;
 	long unknown14;
 	long unknown18;
-	long unknown1c;
+	long leaf_index;
 	short unknown20;
 	short unknown22;
 	point3f position;
 	point3f origin;
 	vector3f direction;
 	vector3f node_direction;
-	real unknown54;
+	real scale;
 	real unknown58;
 	real unknown5c;
 	real distance;
@@ -1247,9 +1247,9 @@ struct s_damage_event
 	short unknown7e;
 	byte unknown80[4];
 #if GAME_BUILD
-	byte unknown84; /* a kind of damage and two flags: see damage.cpp */
+	byte attack_category; /* a kind of damage and two flags: see damage.cpp */
 #else
-	bool unknown84;
+	bool attack_category;
 #endif
 	byte unknown85[3];
 };
@@ -1277,11 +1277,11 @@ bool __stdcall item_advance_tick(long object_index)
     bool result = false;
     if ((bool)((item->object.flags >> 8) & 1))
     {
-        if (item->object.flags_c1 & 1)
+        if (item->object.physics_state_flags & 1)
         {
             if (!(bool)((*(dword *)(definition + 0xbc) >> 2) & 1))
             {
-                if (TEST_FIELD_BIT(item->item.flag5) && item->item.rest.surface.bsp_index == g_scenario_loaded_structure)
+                if (TEST_FIELD_BIT(item->item.rests_on_structure) && item->item.rest.surface.bsp_index == g_scenario_loaded_structure)
                 {
                     if (item->item.rest.surface.surface_flags & 8)
                     {
@@ -1290,13 +1290,13 @@ bool __stdcall item_advance_tick(long object_index)
                             vector3f velocity;
 
                             word_flags_set(&item->item.flags, 5, false);
-                            vector3f_scale(g_real_math_down3d, g_game_time_globals->rate * g_physics_globals->unknown0, &velocity);
+                            vector3f_scale(g_real_math_down3d, g_game_time_globals->rate * g_physics_globals->gravity, &velocity);
                             item_apply_impulse(&velocity, object_index, false);
                         }
                         result = true;
                     }
                 }
-                else if (TEST_FIELD_BIT(item->item.flag6))
+                else if (TEST_FIELD_BIT(item->item.rests_on_object))
                 {
                     long other = *(long *)((byte *)item + 0x13c);
                     if (object_try_get(other, ~0UL))
@@ -1310,29 +1310,29 @@ bool __stdcall item_advance_tick(long object_index)
                     {
                         vector3f velocity;
 
-                        vector3f_scale(g_real_math_down3d, g_game_time_globals->rate * g_physics_globals->unknown0, &velocity);
+                        vector3f_scale(g_real_math_down3d, g_game_time_globals->rate * g_physics_globals->gravity, &velocity);
                         word_flags_set(&item->item.flags, 6, false);
                         item_apply_impulse(&velocity, object_index, false);
                     }
                     result = true;
                 }
             }
-            if (TEST_FIELD_BIT(item->item.flag4))
+            if (TEST_FIELD_BIT(item->item.is_spinning))
             {
                 vector3f_scale(&item->object.velocities.angular, 0.9f, &item->object.velocities.angular);
                 item_update_spin(object_index);
                 result = true;
             }
         }
-        if (!(item->object.flags_c1 & 1))
+        if (!(item->object.physics_state_flags & 1))
         {
             object_request_late_update(object_index);
             result = true;
         }
-        if (item->item.value_12e > 0)
+        if (item->item.detonation_ticks > 0)
         {
-            --item->item.value_12e;
-            if (g_current_game_options->mode != 4 && item->item.value_12e == 0)
+            --item->item.detonation_ticks;
+            if (g_current_game_options->mode != 4 && item->item.detonation_ticks == 0)
             {
                 s_damage_owner owner;
                 object_get_owner(object_index, &owner);
@@ -1343,10 +1343,10 @@ bool __stdcall item_advance_tick(long object_index)
                     s_damage_event data;
                     object_get_world_position(object_index, &position);
                     damage_event_initialize(&data, damage_index);
-                    *(byte *)&data.unknown84 = 4;
+                    *(byte *)&data.attack_category = 4;
                     data.owner = owner;
-                    data.unknown54 = 1.0f;
-                    object_get_root_location(object_index, (s_location *)&data.unknown1c);
+                    data.scale = 1.0f;
+                    object_get_root_location(object_index, (s_location *)&data.leaf_index);
                     data.origin = position;
                     data.position = position;
                     damage_apply_in_radius(&data, NONE);
@@ -1356,7 +1356,7 @@ bool __stdcall item_advance_tick(long object_index)
             }
             result = true;
         }
-        if (item->object.location_c8 != NONE && *(long *)(definition + 0x104) > 0)
+        if (item->object.owner_object_index != NONE && *(long *)(definition + 0x104) > 0)
             bitmap_references_request_textures((s_bitmap_tag_reference_list *)(definition + 0x104));
     }
     else

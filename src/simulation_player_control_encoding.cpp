@@ -192,7 +192,7 @@ struct s_z_input_state
  real angles[2];
  real movement[2];
  word flags;
- byte unknown12[2];
+ byte weapon_set_identifier[2];
  char first;
  char second;
  short third;
@@ -200,9 +200,9 @@ struct s_z_input_state
 struct s_z_input_packet
 {
  s_z_input_state input;
- bool fields18[5];
+ bool trigger_and_aim_flags[5];
  s_z_blend_state blend;
- bool fields30[3];
+ bool dry_fire_and_motion[3];
 };
 bool player_input_state_is_valid(s_z_input_state const *state);
 
@@ -231,19 +231,19 @@ bool simulation_read_player_control(s_bitstream *stream, s_z_input_packet *state
  state->input.movement[0] = z_read_input_real(stream, 5, 30, -1.0f, 1.0f);
  state->input.movement[1] = z_read_input_real(stream, 5, 30, -1.0f, 1.0f);
  if (bitstream_read_flag(stream)) state->input.flags = (word)bitstream_read_number(stream, 4);
- *(short *)state->input.unknown12 = (short)(bitstream_read_number(stream, 5) - 1);
+ *(short *)state->input.weapon_set_identifier = (short)(bitstream_read_number(stream, 5) - 1);
  state->input.first = (char)(bitstream_read_number(stream, 3) - 1);
  state->input.second = (char)(bitstream_read_number(stream, 3) - 1);
  state->input.third = (short)(bitstream_read_number(stream, 2) - 1);
- state->fields18[0] = bitstream_read_flag(stream);
- state->fields18[1] = bitstream_read_flag(stream);
- state->fields18[2] = bitstream_read_flag(stream);
- state->fields18[3] = bitstream_read_flag(stream);
- state->fields18[4] = bitstream_read_flag(stream);
- if (state->fields18[4]) result = simulation_read_aim_target(stream, &state->blend) != false;
- state->fields30[0] = bitstream_read_flag(stream);
- state->fields30[1] = bitstream_read_flag(stream);
- state->fields30[2] = bitstream_read_flag(stream);
+ state->trigger_and_aim_flags[0] = bitstream_read_flag(stream);
+ state->trigger_and_aim_flags[1] = bitstream_read_flag(stream);
+ state->trigger_and_aim_flags[2] = bitstream_read_flag(stream);
+ state->trigger_and_aim_flags[3] = bitstream_read_flag(stream);
+ state->trigger_and_aim_flags[4] = bitstream_read_flag(stream);
+ if (state->trigger_and_aim_flags[4]) result = simulation_read_aim_target(stream, &state->blend) != false;
+ state->dry_fire_and_motion[0] = bitstream_read_flag(stream);
+ state->dry_fire_and_motion[1] = bitstream_read_flag(stream);
+ state->dry_fire_and_motion[2] = bitstream_read_flag(stream);
  if (result && player_input_state_is_valid(&state->input)) return true;
  return false;
 }
@@ -271,19 +271,19 @@ void simulation_write_player_control(s_bitstream *stream, s_z_input_packet const
  z_write_input_real(stream, state->input.movement[1], -1.0f, 15.0f, 5);
  stream_write_bit(stream, state->input.flags != 0);
  if (state->input.flags) stream_write_checked(stream, state->input.flags, 4);
- stream_write_checked(stream, *(short const *)state->input.unknown12 + 1, 5);
+ stream_write_checked(stream, *(short const *)state->input.weapon_set_identifier + 1, 5);
  stream_write_checked(stream, state->input.first + 1, 3);
  stream_write_checked(stream, state->input.second + 1, 3);
  stream_write_checked(stream, state->input.third + 1, 2);
- stream_write_bit(stream, state->fields18[0]);
- stream_write_bit(stream, state->fields18[1]);
- stream_write_bit(stream, state->fields18[2]);
- stream_write_bit(stream, state->fields18[3]);
- stream_write_bit(stream, state->fields18[4]);
- if (state->fields18[4]) simulation_write_aim_target(&state->blend, stream);
- stream_write_bit(stream, state->fields30[0]);
- stream_write_bit(stream, state->fields30[1]);
- stream_write_bit(stream, state->fields30[2]);
+ stream_write_bit(stream, state->trigger_and_aim_flags[0]);
+ stream_write_bit(stream, state->trigger_and_aim_flags[1]);
+ stream_write_bit(stream, state->trigger_and_aim_flags[2]);
+ stream_write_bit(stream, state->trigger_and_aim_flags[3]);
+ stream_write_bit(stream, state->trigger_and_aim_flags[4]);
+ if (state->trigger_and_aim_flags[4]) simulation_write_aim_target(&state->blend, stream);
+ stream_write_bit(stream, state->dry_fire_and_motion[0]);
+ stream_write_bit(stream, state->dry_fire_and_motion[1]);
+ stream_write_bit(stream, state->dry_fire_and_motion[2]);
 }
 
 

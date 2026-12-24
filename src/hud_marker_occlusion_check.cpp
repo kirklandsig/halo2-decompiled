@@ -7,8 +7,8 @@
 struct s_marker_kind_entry
 {
 	byte unknown00[0x10];
-	short value10;
-	short value12;
+	short sequence_index;
+	short alternate_sequence;
 	byte unknown14[4];
 };
 
@@ -35,7 +35,7 @@ bool hud_marker_has_occlusion_variant(s_marker_list const *list)
 			if (globals && index >= 0 && index < globals->count)
 			{
 				s_marker_kind_entry const *entry = &globals->entries[index];
-				if (entry->value12 != entry->value10)
+				if (entry->alternate_sequence != entry->sequence_index)
 					result = true;
 			}
 			item++;

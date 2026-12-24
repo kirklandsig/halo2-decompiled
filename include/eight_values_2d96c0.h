@@ -11,14 +11,14 @@ typedef void (__cdecl *descriptor_callback)();
 
 struct s_havok_type_descriptor_settings
 {
-	long value_0;
-	descriptor_callback const *value_4;
-	long value_8;
+	long type_name;
+	descriptor_callback const *callbacks;
+	long parent;
 	long value_c;
-	long value_10;
-	long value_14;
-	long value_18;
-	long value_1c;
+	long declared_items;
+	long declared_item_count;
+	long members;
+	long member_count;
 };
 
 struct s_havok_descriptor_own_type;
@@ -43,14 +43,14 @@ public:
 	unsigned int havok_type_descriptor_copy_name(char *buffer, unsigned int size) const;
 	s_havok_descriptor_own_type *havok_type_descriptor_get_own_type();
 
-	union { long field_8; char const *text; };
+	union { long type_name; char const *text; };
 	union { long field_c; c_havok_type_descriptor *parent; };
-	descriptor_callback const *field_10;
-	long field_14;
-	union { long field_18; long *items; };
-	union { long field_1c; int item_count; };
-	union { long field_20; s_havok_type_member *entries; };
-	union { long field_24; int entry_count; };
+	descriptor_callback const *callbacks;
+	long description_size;
+	union { long declared_items; long *items; };
+	union { long declared_item_count; int item_count; };
+	union { long members; s_havok_type_member *entries; };
+	union { long member_count; int entry_count; };
 
 	c_havok_type_descriptor(s_havok_type_descriptor_settings const &values);
 	c_havok_type_descriptor(long a, long b, descriptor_callback const *c, long d, long e, long f, long g, long h);

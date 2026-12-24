@@ -41,7 +41,7 @@ PRIVATE __forceinline real vector3f_length(vector3f const *arg_0)
 // @retail 0x1a8fa0
 void actor_check_threat_path(long actor_index, real distance, bool *near_point, bool *near_actor, bool *near_segment)
 {
-	s_ai_object *target = ai_object_get(actor_get(actor_index)->unknown360);
+	s_ai_object *target = ai_object_get(actor_get(actor_index)->hazard_object_index);
 	s_actor_view *actor = actor_get(actor_index);
 	bool segment = false;
 	bool point;
@@ -53,9 +53,9 @@ void actor_check_threat_path(long actor_index, real distance, bool *near_point, 
 	if (speed > 0.1f)
 	{
 		vector3f direction;
-		direction.i = actor->unknown370.x - actor->position.x;
-		direction.j = actor->unknown370.y - actor->position.y;
-		direction.k = actor->unknown370.z - actor->position.z;
+		direction.i = actor->hazard_position.x - actor->position.x;
+		direction.j = actor->hazard_position.y - actor->position.y;
+		direction.k = actor->hazard_position.z - actor->position.z;
 		vector3f_normalize_get_length(&direction);
 		if (target->velocity.k * direction.k + target->velocity.j * direction.j + target->velocity.i * direction.i > 0.1f)
 		{
@@ -70,29 +70,29 @@ void actor_check_threat_path(long actor_index, real distance, bool *near_point, 
 	}
 	else
 	{
-		point3f *start = &actor->unknown370;
+		point3f *start = &actor->hazard_position;
 		point3f end;
-		end.x = actor->unknown37c.i * 1.5f + start->x;
-		end.y = actor->unknown37c.j * 1.5f + start->y;
-		end.z = actor->unknown37c.k * 1.5f + start->z;
+		end.x = actor->hazard_velocity.i * 1.5f + start->x;
+		end.y = actor->hazard_velocity.j * 1.5f + start->y;
+		end.z = actor->hazard_velocity.k * 1.5f + start->z;
 		vector3f line;
 		vector3d_from_points3d(start, &end, &line);
 		point3f *position = &actor->position;
-		distance += actor->unknown36c;
+		distance += actor->hazard_radius;
 		within = point_to_segment_distance_squared(position, start, &line) < distance * distance;
-		if (actor->unknown50c && (near_point || near_segment))
+		if (actor->has_valid_path && (near_point || near_segment))
 		{
 			point3f other;
-			path_point_get_world_position(&actor->unknown510, &other);
-			real reach = actor->unknown36c;
+			path_point_get_world_position(&actor->path_destination, &other);
+			real reach = actor->hazard_radius;
 			point = point_to_segment_distance_squared(&other, start, &line) < reach * reach;
-			if (near_segment && actor->unknown5d0 && !within && !point)
+			if (near_segment && actor->is_moving && !within && !point)
 			{
 				vector3f segment_vector;
-				segment_vector.i = actor->unknown5ec.i * 3.0f;
-				segment_vector.j = actor->unknown5ec.j * 3.0f;
-				segment_vector.k = actor->unknown5ec.k * 3.0f;
-				reach = actor->unknown36c;
+				segment_vector.i = actor->path_direction.i * 3.0f;
+				segment_vector.j = actor->path_direction.j * 3.0f;
+				segment_vector.k = actor->path_direction.k * 3.0f;
+				reach = actor->hazard_radius;
 				if (segment_to_segment_distance_squared(position, &segment_vector, start, &line) < reach * reach)
 					segment = true;
 				else
@@ -131,12 +131,12 @@ short __stdcall actor_behavior_avoid_threat_priority(long actor_index)
 	s_actor_view *actor = actor_get(actor_index);
 	short result = 0;
 
-	if (actor->unknown358 != 0 &&
-		prop_node_get(actor->unknown368)->unknown24 >= 1 &&
-		!actor->unknown35e)
+	if (actor->hazard_type != 0 &&
+		prop_node_get(actor->hazard_prop_index)->state >= 1 &&
+		!actor->is_hazard_attached)
 	{
-		real range = actor->unknown39c + 3.0f;
-		if (!(actor->unknown398 > range * range) && !actor->unknown225)
+		real range = actor->hazard_bounds_radius + 3.0f;
+		if (!(actor->hazard_midpoint_distance_squared > range * range) && !actor->is_pursuing_aggressively)
 		{
 			bool near_point;
 			bool near_actor;
@@ -146,8 +146,8 @@ short __stdcall actor_behavior_avoid_threat_priority(long actor_index)
 			actor_check_threat_path(actor_index, 0.0f, &near_point, &near_actor, &near_segment);
 			if (near_point || near_segment && !near_actor)
 			{
-				if (!REFERENCE_EQUAL(actor->unknown418, g_firing_position_none))
-					actor_remember_firing_position(actor_index, actor->unknown418, true);
+				if (!REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none))
+					actor_remember_firing_position(actor_index, actor->claimed_firing_position, true);
 			}
 			if (near_actor || near_segment)
 				result = 3;
@@ -163,7 +163,7 @@ short __stdcall actor_behavior_avoid_threat_evaluate(long actor_index, s_slot *s
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_result_continue;
 
-	if (actor->unknown358 == 0 || actor->unknown35e)
+	if (actor->hazard_type == 0 || actor->is_hazard_attached)
 		result = g_actor_behavior_result_none;
 	return result;
 }
@@ -174,7 +174,7 @@ bool __stdcall actor_behavior_avoid_threat_move(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->unknown040 && actor->unknown358)
+	if (actor->can_update_path && actor->hazard_type)
 	{
 		byte *buffer = ai_scratch_buffer_get();
 		s_prop_search search;
@@ -184,8 +184,8 @@ bool __stdcall actor_behavior_avoid_threat_move(long actor_index, s_slot *slot)
 
 		memset(&search, 0, sizeof(search));
 		search.type = 6;
-		search.unknown14 = true;
-		search.unknown59 = true;
+		search.allows_fallback_candidates = true;
+		search.allows_both_area_types = true;
 		reference = firing_position_search_with_fallback(&search, actor_index, NULL, &a, buffer, &b);
 		actor_adopt_firing_position(actor_index, reference, a, buffer, b, true);
 		ai_scratch_buffer_release(buffer);
@@ -204,21 +204,21 @@ void __stdcall actor_behavior_avoid_threat_control(long actor_index, s_slot *slo
 		short *view = (short *)prop_view_get_by_index(actor->prop_index);
 		if (view && *view >= 6)
 		{
-			actor->unknown488 = true;
-			actor->unknown41c = 4;
-			actor->unknown420 = 2;
+			actor->wants_to_fire = true;
+			actor->aiming_mode = 4;
+			actor->aiming_direction_type = 2;
 			return;
 		}
 	}
-	if (actor->unknown358 > 0)
+	if (actor->hazard_type > 0)
 	{
-		actor->unknown41c = 2;
-		actor->unknown420 = 5;
+		actor->aiming_mode = 2;
+		actor->aiming_direction_type = 5;
 	}
 	else
 	{
-		actor->unknown41c = 2;
-		actor->unknown420 = 2;
+		actor->aiming_mode = 2;
+		actor->aiming_direction_type = 2;
 	}
 }
 #pragma inline_depth(255)
@@ -230,13 +230,13 @@ short __stdcall actor_behavior_driver_evasion_priority(long actor_index)
 	short result = 0;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->unknown270 == 3 &&
-		actor->unknown358 != 0 &&
-		prop_node_get(actor->unknown368)->unknown24 >= 1 &&
-		!actor->unknown35e)
+	if (actor->steering_mode == 3 &&
+		actor->hazard_type != 0 &&
+		prop_node_get(actor->hazard_prop_index)->state >= 1 &&
+		!actor->is_hazard_attached)
 	{
-		real range = actor->unknown39c + 3.0f;
-		if (!(actor->unknown398 > range * range) && !actor->unknown225)
+		real range = actor->hazard_bounds_radius + 3.0f;
+		if (!(actor->hazard_midpoint_distance_squared > range * range) && !actor->is_pursuing_aggressively)
 		{
 			bool near_point;
 			bool near_actor;
@@ -246,8 +246,8 @@ short __stdcall actor_behavior_driver_evasion_priority(long actor_index)
 			actor_check_threat_path(actor_index, 0.5f, &near_point, &near_actor, &near_segment);
 			if (near_point || near_segment && !near_actor)
 			{
-				if (!REFERENCE_EQUAL(actor->unknown418, g_firing_position_none))
-					actor_remember_firing_position(actor_index, actor->unknown418, true);
+				if (!REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none))
+					actor_remember_firing_position(actor_index, actor->claimed_firing_position, true);
 			}
 			if (near_actor || near_segment)
 				result = 3;
@@ -263,7 +263,7 @@ bool __stdcall actor_behavior_driver_evasion_start(long actor_index, s_slot *slo
 	s_slot_58 *state = (s_slot_58 *)slot;
 
 	state->ticks = 0;
-	long unit_index = actor_get(actor_index)->unknown018;
+	long unit_index = actor_get(actor_index)->unit_index;
 	if (unit_index != NONE)
 		vocalization_request(0x26, unit_index, NONE, NONE, NONE, NULL);
 	return true;
@@ -276,7 +276,7 @@ short __stdcall actor_behavior_driver_evasion_evaluate(long actor_index, s_slot 
 	s_slot_58 *state = (s_slot_58 *)slot;
 	short result = g_actor_behavior_result_continue;
 
-	if (actor_get(actor_index)->unknown358 == 0)
+	if (actor_get(actor_index)->hazard_type == 0)
 	{
 		result = g_actor_behavior_result_none;
 	}
@@ -365,7 +365,7 @@ static c_slot_mask_initializer initialize_mask_47da30(g_actor_behavior_driver_ev
 struct s_unit_evade_definition
 {
     byte field_0[0x120];
-    real field_120;
+    real sideways_distance;
 };
 
 real normalize2d(point2f *v);
@@ -382,42 +382,42 @@ bool actor_try_evade_sideways(long arg_0)
 {
     bool local_0 = false;
     s_actor_view *local_1 = actor_get(arg_0);
-    if (local_1->unknown26c != NONE)
+    if (local_1->vehicle_index != NONE)
         goto local_10;
     if (actor_has_uninterruptible_animation(arg_0))
         goto local_10;
-    if (local_1->prop_index == NONE || local_1->unknown264 || local_1->unknown018 == NONE)
+    if (local_1->prop_index == NONE || local_1->is_airborne || local_1->unit_index == NONE)
         goto local_10;
     {
-        s_unit_evade_definition *local_2 = (s_unit_evade_definition *)g_tag_instances[ai_object_get(local_1->unknown018)->definition_index & 0xffff].bytes;
+        s_unit_evade_definition *local_2 = (s_unit_evade_definition *)g_tag_instances[ai_object_get(local_1->unit_index)->definition_index & 0xffff].bytes;
         s_prop_view_fields *local_3 = prop_node_view(prop_node_get(local_1->prop_index));
-        if (!local_3 || !(local_2->field_120 > g_math_real_zero))
+        if (!local_3 || !(local_2->sideways_distance > g_math_real_zero))
             goto local_10;
         point2f local_5;
         real local_11;
-        if (*(byte *)character_general_settings_get(local_1->unknown054) & 2)
+        if (*(byte *)character_general_settings_get(local_1->character_index) & 2)
         {
-            local_11 = dot3f(&local_3->unknown2c, &local_1->unknown290);
+            local_11 = dot3f(&local_3->direction_to_prop, &local_1->forward);
         }
         else
         {
-            local_5 = *(point2f const *)&local_3->unknown2c;
+            local_5 = *(point2f const *)&local_3->direction_to_prop;
             if (!(normalize2d(&local_5) > g_math_real_zero))
                 goto local_12;
-            local_11 = local_1->unknown290.i * local_5.x + local_1->unknown290.j * local_5.y;
+            local_11 = local_1->forward.i * local_5.x + local_1->forward.j * local_5.y;
         }
         if (!(local_11 > 0.4f))
             goto local_10;
 local_12:
         long local_6 = 4;
-        local_5 = *(point2f const *)&local_3->unknown2c;
+        local_5 = *(point2f const *)&local_3->direction_to_prop;
         if (normalize2d(&local_5) == g_math_real_zero)
         {
-            local_5 = *(point2f const *)&local_1->unknown290;
+            local_5 = *(point2f const *)&local_1->forward;
         }
         bool local_7;
         s_path_trace_result local_8;
-        if (actor_choose_evasion_direction(&local_5, arg_0, local_2->field_120, (short *)&local_6, 0.0f, &local_7, &local_8))
+        if (actor_choose_evasion_direction(&local_5, arg_0, local_2->sideways_distance, (short *)&local_6, 0.0f, &local_7, &local_8))
         {
             long local_9 = (short)local_6 == 1 ? 0x0b00002e : 0x0a00002d;
             if (actor_can_play_animation(arg_0, local_9))
@@ -433,9 +433,9 @@ local_10:
 
 struct s_character_evade_settings
 {
-    real field_0;
-    real field_4;
-    real field_8;
+    real minimum_pressure;
+    real cooldown_time;
+    real evade_chance;
     real field_c;
 };
 
@@ -453,19 +453,19 @@ short __stdcall actor_behavior_evade_trigger(long arg_0, s_slot *arg_1)
     {
         long local_3 = local_1->prop_index;
         s_prop_node_view *local_4 = prop_node_get(local_3);
-        real local_5 = local_2->field_0;
-        if (local_3 != NONE && local_4->unknown27 >= 1 &&
-            !local_1->unknown3dc[1] && !local_1->unknown3dc[0] &&
-            (local_5 > g_math_real_zero && local_1->unknown3d8 > local_5 ||
-                local_2->field_c > local_4->unknown28))
+        real local_5 = local_2->minimum_pressure;
+        if (local_3 != NONE && local_4->visibility >= 1 &&
+            !local_1->firing_line_flags[1] && !local_1->firing_line_flags[0] &&
+            (local_5 > g_math_real_zero && local_1->smoothed_threat > local_5 ||
+                local_2->field_c > local_4->distance))
         {
             long local_6 = local_1->times[10];
-            if (local_6 == NONE || (real)(g_game_time_globals->game_time - local_6) * g_game_time_globals->rate > local_2->field_4)
+            if (local_6 == NONE || (real)(g_game_time_globals->game_time - local_6) * g_game_time_globals->rate > local_2->cooldown_time)
             {
-                real local_7 = random_draw_fraction(&g_random_seeds->unknown0);
-                if (ai_probability_per_tick(local_2->field_8) > local_7 && actor_try_evade_sideways(arg_0))
+                real local_7 = random_draw_fraction(&g_random_seeds->deterministic_seed);
+                if (ai_probability_per_tick(local_2->evade_chance) > local_7 && actor_try_evade_sideways(arg_0))
                 {
-                    local_1->unknown3d8 = 0.0f;
+                    local_1->smoothed_threat = 0.0f;
                     local_1->times[10] = g_game_time_globals->game_time;
                     local_1->unknown3f1 = true;
                     ai_dialogue_request_actor_line(0x25, arg_0, NULL, NONE, NONE);
@@ -488,10 +488,10 @@ static c_slot_mask_initializer initialize_mask_47de0c(g_actor_behavior_evade_tri
 
 struct s_actor_dive_animation
 {
-    long field_0;
-    short field_4;
+    long action_name;
+    short axis;
     short field_6;
-    real field_8;
+    real score_bias;
 };
 
 s_actor_dive_animation g_actor_dive_animation_table[] =
@@ -515,7 +515,7 @@ bool actor_try_dive_animation(long arg_0, point2f const *arg_1, short arg_2, rea
     bool local_0 = false;
     bool local_2;
     s_path_trace_result local_3;
-    if (local_1->unknown26c == NONE && actor_choose_evasion_direction(arg_1, arg_0, arg_3, &arg_2, arg_4, &local_2, &local_3))
+    if (local_1->vehicle_index == NONE && actor_choose_evasion_direction(arg_1, arg_0, arg_3, &arg_2, arg_4, &local_2, &local_3))
     {
         point2f local_4;
         switch (arg_2)
@@ -542,10 +542,10 @@ bool actor_try_dive_animation(long arg_0, point2f const *arg_1, short arg_2, rea
         real local_5[4];
         /* the facing turned a quarter left, then the point's offsets along the facing and along that */
         vector2f left;
-        left.i = 0.0f - local_1->unknown290.j;
-        left.j = local_1->unknown290.i;
-        real facing_i = local_1->unknown290.i;
-        real facing_j = local_1->unknown290.j;
+        left.i = 0.0f - local_1->forward.j;
+        left.j = local_1->forward.i;
+        real facing_i = local_1->forward.i;
+        real facing_j = local_1->forward.j;
         local_5[2] = facing_i * local_4.x + facing_j * local_4.y;
         local_5[0] = left.i * local_4.x + left.j * local_4.y;
         local_5[3] = 0.0f - local_5[2];
@@ -556,9 +556,9 @@ bool actor_try_dive_animation(long arg_0, point2f const *arg_1, short arg_2, rea
         s_actor_dive_animation *local_9 = g_actor_dive_animation_table;
         do
         {
-            real const &bias = local_9->field_8;
-            short const &axis = local_9->field_4;
-            long const &identifier = local_9->field_0;
+            real const &bias = local_9->score_bias;
+            short const &axis = local_9->axis;
+            long const &identifier = local_9->action_name;
             if (local_5[axis] + bias > local_6 && actor_can_play_animation(arg_0, identifier))
             {
                 local_8 = axis;
@@ -567,7 +567,7 @@ bool actor_try_dive_animation(long arg_0, point2f const *arg_1, short arg_2, rea
             }
             local_9++;
         }
-        while (local_9->field_0 != NONE);
+        while (local_9->action_name != NONE);
         if (local_7 != NONE)
         {
             switch (local_8)

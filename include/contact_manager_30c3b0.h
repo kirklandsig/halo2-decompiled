@@ -25,7 +25,7 @@ public:
 	virtual ~c_havok_null_contact_factory();
 	virtual c_havok_null_contact_manager *havok_get_null_contact_manager(long arg_0, long arg_1, long arg_2);
 
-	c_havok_null_contact_manager field_8;
+	c_havok_null_contact_manager manager;
 };
 
 #endif

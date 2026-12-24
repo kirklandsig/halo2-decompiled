@@ -97,10 +97,10 @@ struct s_havok_convex_search_state
 {
 	unsigned short first_id;
 	unsigned short second_id;
-	unsigned short field_4;
-	unsigned short field_6;
-	bool field_8;
-	unsigned char field_9;
+	unsigned short third_id;
+	unsigned short fourth_id;
+	bool first_count;
+	unsigned char second_count;
 	signed char first_flag;   /* corner limits, read as signed counts by the search */
 	signed char second_flag;
 
@@ -128,10 +128,10 @@ void s_havok_convex_search_state::start(c_havok_pair_support_shape const *first,
 	s_havok_tagged_support_vertex second_vertex;
 	second->support(&local.value, &second_vertex);
 	second_id = second_vertex.vertex.id;
-	field_4 = 0xffff;
-	field_6 = 0xffff;
-	field_8 = true;
-	field_9 = true;
+	third_id = 0xffff;
+	fourth_id = 0xffff;
+	first_count = true;
+	second_count = true;
 	first_flag = first->slot_15();
 	second_flag = second->slot_15();
 }
@@ -143,8 +143,8 @@ void s_havok_convex_search_state::start(c_havok_pair_support_shape const *first,
 void s_havok_convex_search_state::havok_convex_start_triangle_search(c_havok_pair_support_shape const *first, s_havok_pair_search_triangle const *triangle, c_query_transform const *transform)
 {
 	second_id = 0;
-	field_4 = 0x10;
-	field_6 = 0x20;
+	third_id = 0x10;
+	fourth_id = 0x20;
 	s_havok_transformed_triangle_corner corners[3];
 	__m128 const *corner = triangle->corners;
 	s_havok_transformed_triangle_corner *placed = corners;
@@ -168,8 +168,8 @@ void s_havok_convex_search_state::havok_convex_start_triangle_search(c_havok_pai
 	s_havok_tagged_support_vertex vertex;
 	first->support(&normal, &vertex);
 	first_id = vertex.vertex.id;
-	field_8 = true;
-	field_9 = 3;
+	first_count = true;
+	second_count = 3;
 	first_flag = first->slot_15();
 	second_flag = 3;
 }

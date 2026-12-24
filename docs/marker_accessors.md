@@ -19,7 +19,7 @@ read by the accessor, not the whole record.
 
 The indexed accessor uses the existing `marker_entries` pointer at
 `g_scenario + 0x11c`, with a 0x20-byte stride. Its scalar is read through the
-existing four-byte `unknown0c` field. Caller `0x19cf20` combines this scalar
+existing four-byte `facing_angle` field. Caller `0x19cf20` combines this scalar
 with an atan2 result before sine/cosine calculations, supporting the angle
 interpretation for this table too.
 

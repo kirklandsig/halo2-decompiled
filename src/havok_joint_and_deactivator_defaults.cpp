@@ -22,11 +22,11 @@ c_component_joint_snapshot_3::c_component_joint_snapshot_3()
 // @retail 0x314320
 s_havok_deactivation_settings::s_havok_deactivation_settings()
 {
-	*(float *)&field_0 = -1.0f;
-	field_4 = 0.01f;
-	field_8 = 0.005f;
+	*(float *)&radius_squared = -1.0f;
+	strict_distance_limit = 0.01f;
+	strict_angle_limit = 0.005f;
 	field_c = 0.1f;
-	field_10 = 0.2f;
+	relaxed_angle_limit = 0.2f;
 }
 
 // Constructs a ball and socket description with both pivots at zero in the supplied storage.

@@ -51,6 +51,6 @@ void c_physics_body_island_view::entity_observer_detach(c_havok_entity_observer 
 void c_havok_entity_configuration::havok_entity_get_description(s_havok_entity_description *description) const
 {
 	havok_world_object_get_description(description);
-	description->field_18 = field_48;
-	description->field_1a = field_5c;
+	description->material_kind = material_kind;
+	description->contact_delay_ticks = contact_delay_ticks;
 }

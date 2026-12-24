@@ -31,7 +31,7 @@ c_ui_screen *__stdcall mp_pause_game_open(s_screen_parameters *parameters)
 {
 	c_mp_pause_game_screen *screen = new c_mp_pause_game_screen(parameters->a, parameters->b, parameters->user_flags);
 
-	screen->m6c = true;
+	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -303,7 +303,7 @@ bool mp_pause_game_can_change_teams()
 
 	if (session && session_lobby_is_custom_game())
 	{
-		if ((TEST_FIELD_BIT(session->flag0) || TEST_FIELD_BIT(session->flag5)) && TEST_FIELD_BIT(session->flag6))
+		if ((TEST_FIELD_BIT(session->teams_enabled) || TEST_FIELD_BIT(session->allows_no_team)) && TEST_FIELD_BIT(session->allows_team_switching))
 		{
 			result = true;
 		}
@@ -451,7 +451,7 @@ void c_mp_pause_game_screen::v3()
 
 		if (controller != NONE)
 		{
-			bitmap->value6e = ((s_player_slot_pause_view *)g_player_slots)[controller].bitmap_shown;
+			bitmap->is_visible = ((s_player_slot_pause_view *)g_player_slots)[controller].bitmap_shown;
 		}
 	}
 	c_ui_widget::v3();

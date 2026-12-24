@@ -26,20 +26,20 @@ void c_havok_contact_constraint_manager::remove(unsigned short id)
 	payload.manager = this;
 	payload.a = first;
 	payload.b = second;
-	memcpy(event.unknown0, &payload.id, sizeof(payload.id));
-	memcpy(event.unknown0 + 4, &payload.manager, 12);
+	memcpy(event.contact_payload, &payload.id, sizeof(payload.id));
+	memcpy(event.contact_payload + 4, &payload.manager, 12);
 	havok_world_notify_contact_removed((s_havok_contact_event_world *)world, &event);
-	if (first->listeners_60.size)
+	if (first->constraint_or_contact_listeners.size)
 		havok_entity_notify_contact_removed(first, &event);
-	if (second->listeners_60.size)
+	if (second->constraint_or_contact_listeners.size)
 		havok_entity_notify_contact_removed(second, &event);
 	contacts().remove(id);
 	if (contacts().property_count == 0)
 	{
-		long previous_flag = world->field_12c;
-		world->field_12c = 0;
+		long previous_flag = world->is_locked;
+		world->is_locked = 0;
 		world->havok_world_remove_constraint(&constraint);
-		world->field_12c = previous_flag;
+		world->is_locked = previous_flag;
 	}
 }
 

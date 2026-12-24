@@ -30,8 +30,8 @@ struct s_record_pool
 	long size;
 	byte alignment_bits;
 	byte valid;
-	word flag0 : 1;
-	word flag1 : 1;
+	word uses_external_storage : 1;
+	word is_disconnected : 1;
 	word allocated : 1;
 	word initialize_to_bad : 1;
 	word unknown2a : 12;

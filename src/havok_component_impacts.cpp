@@ -19,7 +19,7 @@ struct s_havok_impact
 	short identifier;
 	byte unknown02;
 	char unknown03;
-	real unknown04;
+	real priority;
 	byte unknown08[0xa0 - 0x8];
 };
 
@@ -39,13 +39,13 @@ static inline s_havok_impact *havok_impact_get(long impact_index)
 
 static inline long havok_component_impact_count(s_havok_component const *component)
 {
-	return component->unknown20 == NONE ? 0 : havok_impact_list_get(component->unknown20)->count;
+	return component->impact_list_index == NONE ? 0 : havok_impact_list_get(component->impact_list_index)->count;
 }
 
 // @retail 0x1d5460
 long havok_component_impact_find(s_havok_component *component, s_havok_impact_contact const *contact, bool check_position)
 {
-	long list_index = component->unknown20;
+	long list_index = component->impact_list_index;
 	long i;
 
 	for (i = 0; i < havok_impact_list_count(list_index); i++)
@@ -66,7 +66,7 @@ bool havok_component_impact_make_room(long rigid_body_index, s_havok_component *
 	long weakest = NONE;
 	bool result = false;
 
-	if (rigid_body_index == NONE || (component->rigid_bodies.data[rigid_body_index].flags45 & 1))
+	if (rigid_body_index == NONE || (component->rigid_bodies.data[rigid_body_index].flags & 1))
 	{
 		if (havok_component_impact_count(component) == MAXIMUM_IMPACTS_PER_COMPONENT)
 		{
@@ -74,7 +74,7 @@ bool havok_component_impact_make_room(long rigid_body_index, s_havok_component *
 
 			for (i = 0; i < havok_component_impact_count(component); i++)
 			{
-				if (havok_impact_get(havok_impact_list_get(component->unknown20)->impact_indices[i])->unknown04 > strength)
+				if (havok_impact_get(havok_impact_list_get(component->impact_list_index)->impact_indices[i])->priority > strength)
 				{
 					weakest = i;
 				}
@@ -86,13 +86,13 @@ bool havok_component_impact_make_room(long rigid_body_index, s_havok_component *
 		}
 		if (weakest != NONE)
 		{
-			impact_delete(havok_impact_list_get(component->unknown20)->impact_indices[weakest]);
+			impact_delete(havok_impact_list_get(component->impact_list_index)->impact_indices[weakest]);
 		}
 		else if (g_impacts->actual_count == MAXIMUM_IMPACTS)
 		{
 			long impact_index = impacts_last_sorted();
 
-			if (impact_index != NONE && havok_impact_get(impact_index)->unknown04 > strength)
+			if (impact_index != NONE && havok_impact_get(impact_index)->priority > strength)
 			{
 				impact_delete(impact_index);
 				if (g_impact_lowest_sorted_position > 0)

@@ -106,12 +106,12 @@ void quaternion_blend_linear(
 
 struct s_quaternion_arc_terms
 {
-	real field_0;
-	real field_4;
+	real angle_cosine;
+	real first_weight;
 	union
 	{
-		real field_8;
-		long field_08;
+		real angle;
+		long rounded_fraction;
 	};
 };
 
@@ -124,24 +124,24 @@ void quaternion_blend_spherical(
 	real t)
 {
 	s_quaternion_arc_terms local_0;
-	local_0.field_4 = 1.f - t;
-	local_0.field_0 = a->j * b->j + a->k * b->k + b->i * a->i + a->w * b->w;
+	local_0.first_weight = 1.f - t;
+	local_0.angle_cosine = a->j * b->j + a->k * b->k + b->i * a->i + a->w * b->w;
 	real sin_omega;
 	real ta;
 
-	if (local_0.field_0 > 1.f)
-		local_0.field_0 = 1.f;
-	else if (-1.f > local_0.field_0)
-		local_0.field_0 = -1.f;
-	local_0.field_8 = (real)acos(local_0.field_0);
-	sin_omega = (real)sin(local_0.field_8);
+	if (local_0.angle_cosine > 1.f)
+		local_0.angle_cosine = 1.f;
+	else if (-1.f > local_0.angle_cosine)
+		local_0.angle_cosine = -1.f;
+	local_0.angle = (real)acos(local_0.angle_cosine);
+	sin_omega = (real)sin(local_0.angle);
 	if (!(0.0001f > (real)fabs(sin_omega)))
 	{
 		real inv = 1.f / sin_omega;
 
-		ta = (real)sin(local_0.field_8 * t) * inv;
-		local_0.field_4 = (real)sin(local_0.field_8 * local_0.field_4) * inv;
-		if (local_0.field_0 < 0.f)
+		ta = (real)sin(local_0.angle * t) * inv;
+		local_0.first_weight = (real)sin(local_0.angle * local_0.first_weight) * inv;
+		if (local_0.angle_cosine < 0.f)
 			ta = 0.f - ta;
 	}
 	else
@@ -150,9 +150,9 @@ void quaternion_blend_spherical(
 		__asm
 		{
 			fld t
-			fistp local_0.field_08
+			fistp local_0.rounded_fraction
 		}
-		if (0.f > (real)local_0.field_08)
+		if (0.f > (real)local_0.rounded_fraction)
 		{
 			ta = 0.f;
 		}
@@ -161,9 +161,9 @@ void quaternion_blend_spherical(
 			__asm
 			{
 				fld t
-				fistp local_0.field_08
+				fistp local_0.rounded_fraction
 			}
-			if ((real)local_0.field_08 > 1.f)
+			if ((real)local_0.rounded_fraction > 1.f)
 			{
 				ta = 1.f;
 			}
@@ -172,17 +172,17 @@ void quaternion_blend_spherical(
 				__asm
 				{
 					fld t
-					fistp local_0.field_08
+					fistp local_0.rounded_fraction
 				}
-				ta = (real)local_0.field_08;
+				ta = (real)local_0.rounded_fraction;
 			}
 		}
-		local_0.field_4 = 1.f - ta;
+		local_0.first_weight = 1.f - ta;
 	}
-	out->i = a->i * local_0.field_4 + b->i * ta;
-	out->j = b->j * ta + local_0.field_4 * a->j;
-	out->k = b->k * ta + local_0.field_4 * a->k;
-	out->w = b->w * ta + a->w * local_0.field_4;
+	out->i = a->i * local_0.first_weight + b->i * ta;
+	out->j = b->j * ta + local_0.first_weight * a->j;
+	out->k = b->k * ta + local_0.first_weight * a->k;
+	out->w = b->w * ta + a->w * local_0.first_weight;
 }
 
 /* p scaled by s into result (p and result may be the same point) */

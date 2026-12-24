@@ -112,7 +112,7 @@ int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **point
 			s_havok_contact_manifold_point *dest = points[i];
 			dest->position = source->position;
 			dest->normal = source->normal;
-			dest->field_20 = source->field_20;
+			dest->normal_and_distance = source->normal_and_distance;
 			used[i] = used[count - 1];
 			count--;
 		}
@@ -188,7 +188,7 @@ void __cdecl havok_contact_manifold_insert(void const *a, void const *b, void co
 		float const distance = length_squared_302a10(_mm_sub_ps(points[i].position, candidate->position));
 		if (distance < nearest)
 		{
-			if (length_squared_302a10(_mm_sub_ps(points[i].field_20, candidate->normal)) < 0.1f * 0.1f)
+			if (length_squared_302a10(_mm_sub_ps(points[i].normal_and_distance, candidate->normal)) < 0.1f * 0.1f)
 			{
 				nearest = distance;
 				found = i;
@@ -201,8 +201,8 @@ void __cdecl havok_contact_manifold_insert(void const *a, void const *b, void co
 		float const id = point->normal.m128_f32[3];
 		point->position = candidate->position;
 		point->normal = candidate->other;
-		point->field_20 = candidate->normal;
-		point->field_20.m128_f32[3] = candidate->distance;
+		point->normal_and_distance = candidate->normal;
+		point->normal_and_distance.m128_f32[3] = candidate->distance;
 		point->position.m128_f32[3] = candidate->fraction;
 		point->normal.m128_f32[3] = id;
 		return;
@@ -211,9 +211,9 @@ void __cdecl havok_contact_manifold_insert(void const *a, void const *b, void co
 	s_havok_contact_manifold_point *slot = i < 4 ? &points[i] : &spare;
 	slot->position = candidate->position;
 	slot->normal = candidate->other;
-	slot->field_20 = candidate->normal;
+	slot->normal_and_distance = candidate->normal;
 	slot->position.m128_f32[3] = candidate->fraction;
-	slot->field_20.m128_f32[3] = candidate->distance;
+	slot->normal_and_distance.m128_f32[3] = candidate->distance;
 	void const *frame_b = ((s_havok_contact_body const *)b)->placement->transform;
 	void const *frame_a = ((s_havok_contact_body const *)a)->placement->transform;
 	c_transformed_point on_a;
@@ -225,8 +225,8 @@ void __cdecl havok_contact_manifold_insert(void const *a, void const *b, void co
 	__m128 const splat = _mm_shuffle_ps(scale, scale, 0);
 	s_havok_manifold_contact_request contact;
 	contact.position = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, splat), on_b.value), _mm_mul_ps(splat, on_a.value));
-	contact.position.m128_f32[3] = slot->field_20.m128_f32[3];
-	contact.normal = slot->field_20;
+	contact.position.m128_f32[3] = slot->normal_and_distance.m128_f32[3];
+	contact.normal = slot->normal_and_distance;
 	unsigned short const id = owner->add_contact(a, b, input, &contact);
 	if (id != 0xffff)
 	{

@@ -13,7 +13,7 @@ struct s_slot
 {
 	short type;
 	short state;
-	short unknown4;
+	short child_index;
 	byte unknown6[2];
 	long time;
 	byte unknownc[0x34];
@@ -22,10 +22,10 @@ struct s_slot
 struct s_slot_entry
 {
 	short type;
-	short field2;
-	short field4;
-	short field6;
-	short field8;
+	short insertion_mode;
+	short group_index;
+	short reference_behavior_type;
+	short remaining_ticks;
 	short priority;
 };
 
@@ -43,7 +43,7 @@ struct s_slot_owner_entry
 	byte unknown0[0x7c];
 	long joint_index;
 	byte unknown80[4];
-	short unknown84;
+	short readiness_mode;
 	byte unknown86[0xa];
 	s_slot slots[4];
 	short current;
@@ -51,19 +51,19 @@ struct s_slot_owner_entry
 	s_joint_invitation joint_invitations[4];
 	s_slot_entry entries[3];
 	byte unknown1e8[0x4ac - 0x1e8];
-	short unknown4ac;
+	short movement_goal_type;
 	byte unknown4ae[0x56];
-	short unknown504;
+	short path_status;
 	byte unknown506[2];
-	short unknown508;
+	short path_failure_count;
 	byte unknown50a[2];
-	byte unknown50c;
+	byte has_valid_path;
 	byte unknown50d[0x9f];
-	long unknown5ac;
-	short unknown5b0;
+	long blocking_object_index;
+	short obstacle_action;
 	byte unknown5b2[2];
-	short unknown5b4;
-	short unknown5b6;
+	short path_exclusion_mask;
+	short saved_link_count;
 	byte unknown5b8[0x2d0];
 };
 

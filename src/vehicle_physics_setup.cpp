@@ -11,31 +11,31 @@ struct s_vehicle_physics_state;
 
 struct s_vehicle_hover_point_setup
 {
-    transform4x3f field_0;
-    point3f field_34;
+    transform4x3f matrix;
+    point3f position;
     byte field_40[0x41];
-    bool field_81;
+    bool is_on_root_node;
     byte field_82[2];
-    point3f field_84;
+    point3f node_local_position;
     byte field_90[0x18];
 };
 
 struct s_vehicle_contact_setup
 {
-    transform4x3f field_0;
-    point3f field_34;
+    transform4x3f matrix;
+    point3f position;
     byte field_40[0x42];
-    bool field_82;
+    bool is_braking;
     byte field_83[0x30];
-    bool field_b3;
+    bool is_destroyed;
     byte field_b4[0x24];
 };
 
 struct s_vehicle_contact_marker_flags
 {
     dword : 4;
-    dword bit4 : 1;
-    dword bit5 : 1;
+    dword uses_handbrake : 1;
+    dword can_be_destroyed : 1;
     dword : 26;
 };
 
@@ -44,32 +44,32 @@ struct s_vehicle_physics_marker
     long marker_name;
     s_vehicle_contact_marker_flags flags;
     byte field_8[0x3a];
-    short field_42;
+    short damage_state_threshold;
     byte field_44[4];
-    long field_48;
+    long region_index;
 };
 
 struct s_vehicle_contact_brake_flags
 {
     word : 5;
-    word bit5 : 1;
+    word is_handbrake_engaged : 1;
     word : 10;
 };
 
 struct s_vehicle_physics_setup
 {
-    long field_0;
-    byte *field_4;
-    transform4x3f field_8;
-    matrix3x3 field_3c;
-    vector3f field_60;
-    real field_6c;
-    real field_70;
-    vector3f field_74;
-    vector3f field_80;
-    real field_8c;
-    s_vehicle_hover_point_setup field_90[16];
-    s_vehicle_contact_setup field_b10[16];
+    long object_index;
+    byte *ground_settings;
+    transform4x3f matrix;
+    matrix3x3 world_inertia_tensor;
+    vector3f torque_origin;
+    real mass;
+    real engine_load_torque;
+    vector3f movement_input;
+    vector3f local_motion_direction;
+    real steering_angle;
+    s_vehicle_hover_point_setup hover_points[16];
+    s_vehicle_contact_setup contacts[16];
 };
 
 void object_root_read_velocities(long arg_0, vector3f *arg_1, vector3f *arg_2);
@@ -117,21 +117,21 @@ bool __stdcall vehicle_prepare_physics_state(s_vehicle_physics_state *arg_0, lon
         vector3f local_5;
         object_root_read_velocities(arg_1, &local_5, NULL);
         s_vehicle_physics_setup *local_6 = (s_vehicle_physics_setup *)arg_0;
-        local_4->rigid_body_inertia_get(0, &local_6->field_3c);
+        local_4->rigid_body_inertia_get(0, &local_6->world_inertia_tensor);
         byte *local_7 = (byte *)local_4->rigid_bodies.data[0].rigid_body->m_motion;
         vector3f const *motion = (vector3f const *)(local_7 + 0x70);
-        real_point3d_set((point3f *)&local_6->field_60, motion->i, motion->j, motion->k);
-        local_6->field_0 = arg_1;
-        local_6->field_4 = local_2;
-        local_6->field_6c = local_4->rigid_body_mass_get(0);
-        local_6->field_70 = 0.0f;
-        transform4x3f *local_8 = &local_6->field_8;
+        real_point3d_set((point3f *)&local_6->torque_origin, motion->i, motion->j, motion->k);
+        local_6->object_index = arg_1;
+        local_6->ground_settings = local_2;
+        local_6->mass = local_4->rigid_body_mass_get(0);
+        local_6->engine_load_torque = 0.0f;
+        transform4x3f *local_8 = &local_6->matrix;
         object_compute_world_transform(arg_1, local_8);
-        vector3f_normalize_get_length(vehicle_vector_to_local(local_8, &local_5, &local_6->field_80));
-        local_6->field_8c = 0.0f;
-        local_6->field_74 = *(vector3f *)(local_1 + 0x1b0);
-        memset(local_6->field_90, 0, *(long *)(local_2 + 0x3c) * sizeof(s_vehicle_hover_point_setup));
-        memset(local_6->field_b10, 0, *(long *)(local_2 + 0x44) * sizeof(s_vehicle_contact_setup));
+        vector3f_normalize_get_length(vehicle_vector_to_local(local_8, &local_5, &local_6->local_motion_direction));
+        local_6->steering_angle = 0.0f;
+        local_6->movement_input = *(vector3f *)(local_1 + 0x1b0);
+        memset(local_6->hover_points, 0, *(long *)(local_2 + 0x3c) * sizeof(s_vehicle_hover_point_setup));
+        memset(local_6->contacts, 0, *(long *)(local_2 + 0x44) * sizeof(s_vehicle_contact_setup));
         long local_9;
         long local_10;
         object_get_region_arrays(arg_1, &local_9, NULL, NULL, &local_10);
@@ -141,22 +141,22 @@ bool __stdcall vehicle_prepare_physics_state(s_vehicle_physics_state *arg_0, lon
         {
             s_vehicle_physics_marker *local_14 = &(*(s_vehicle_physics_marker **)(local_2 + 0x40))[local_13];
             object_find_markers(arg_1, local_14->marker_name, &local_12, 1, false);
-            local_6->field_90[local_13].field_0 = *local_8;
-            local_6->field_90[local_13].field_34 = local_12.matrix.position;
-            local_6->field_90[local_13].field_84 = local_12.node_matrix.position;
-            local_6->field_90[local_13].field_81 = local_12.node_index == 0;
+            local_6->hover_points[local_13].matrix = *local_8;
+            local_6->hover_points[local_13].position = local_12.matrix.position;
+            local_6->hover_points[local_13].node_local_position = local_12.node_matrix.position;
+            local_6->hover_points[local_13].is_on_root_node = local_12.node_index == 0;
         }
         for (long local_16 = 0; local_16 < *(long *)(local_2 + 0x44); local_16++)
         {
             s_vehicle_physics_marker *local_17 = &(*(s_vehicle_physics_marker **)(local_2 + 0x48))[local_16];
             object_find_markers(arg_1, local_17->marker_name, &local_12, 1, false);
-            local_6->field_b10[local_16].field_0 = *local_8;
-            local_6->field_b10[local_16].field_34 = local_12.matrix.position;
-            local_6->field_b10[local_16].field_82 = TEST_FIELD_BIT(local_17->flags.bit4) &&
-                TEST_FIELD_BIT(((s_vehicle_contact_brake_flags *)(local_1 + 0x348))->bit5);
-            if (TEST_FIELD_BIT(local_17->flags.bit5) && local_17->field_48 != NONE &&
-                local_11[local_17->field_48 * 8 + 1] >= local_17->field_42)
-                local_6->field_b10[local_16].field_b3 = true;
+            local_6->contacts[local_16].matrix = *local_8;
+            local_6->contacts[local_16].position = local_12.matrix.position;
+            local_6->contacts[local_16].is_braking = TEST_FIELD_BIT(local_17->flags.uses_handbrake) &&
+                TEST_FIELD_BIT(((s_vehicle_contact_brake_flags *)(local_1 + 0x348))->is_handbrake_engaged);
+            if (TEST_FIELD_BIT(local_17->flags.can_be_destroyed) && local_17->region_index != NONE &&
+                local_11[local_17->region_index * 8 + 1] >= local_17->damage_state_threshold)
+                local_6->contacts[local_16].is_destroyed = true;
         }
         havok_component_transform_set(local_4, local_8);
         if (*(long *)(local_2 + 0x4c))

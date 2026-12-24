@@ -8,22 +8,22 @@
 struct s_ai_death_event_unit
 {
  byte field_0[0x12c];
- long field_12c;
+ long actor_index;
  byte field_130[8];
- short field_138;
+ short team;
  byte field_13a[2];
- long field_13c;
+ long player_index;
 };
 struct s_ai_death_event_clump
 {
  byte field_0[0x26];
- short field_26;
+ short alert_state;
  byte field_28[0x50 - 0x28];
 };
 struct s_ai_damage_prop
 {
  byte field_0[0x2c];
- real field_2c;
+ real damage_dealt;
  byte field_30[0xc4 - 0x30];
 };
 long ai_resolve_damage_source(long object_index, bool a);
@@ -40,22 +40,22 @@ void ai_on_unit_killed(long arg_0, long arg_1, short arg_2, real arg_3)
  if (g_ai_shared_state->active)
  {
   s_ai_death_event_unit *local_0 = (s_ai_death_event_unit *)object_get(arg_0);
-  if (local_0->field_12c != NONE || local_0->field_13c != NONE)
+  if (local_0->actor_index != NONE || local_0->player_index != NONE)
   {
    long local_1 = ai_resolve_damage_source(arg_1, arg_2 != 9);
    bool local_2 = false;
    s_ai_event_payload local_3;
-   if (local_0->field_12c != NONE && local_1 != NONE)
+   if (local_0->actor_index != NONE && local_1 != NONE)
    {
-    s_actor_view *local_4 = actor_get(local_0->field_12c);
+    s_actor_view *local_4 = actor_get(local_0->actor_index);
     s_ai_death_event_unit *local_5 = (s_ai_death_event_unit *)object_get(local_1);
-    if (local_0->field_138 != local_5->field_138 &&
-        game_has_team_alliance(local_0->field_138, local_5->field_138))
+    if (local_0->team != local_5->team &&
+        game_has_team_alliance(local_0->team, local_5->team))
     {
      bool local_6 = false;
      bool local_7 = true;
-     if (local_4->unknown07c != NONE)
-      local_6 = ((s_ai_death_event_clump *)g_clumps->data)[local_4->unknown07c & 0xffff].field_26 < 3;
+     if (local_4->clump_object_index != NONE)
+      local_6 = ((s_ai_death_event_clump *)g_clumps->data)[local_4->clump_object_index & 0xffff].alert_state < 3;
      switch (arg_2)
      {
      case 3:
@@ -71,37 +71,37 @@ void ai_on_unit_killed(long arg_0, long arg_1, short arg_2, real arg_3)
      }
      if (local_7)
      {
-      local_3.unknown00 = 1;
+      local_3.message_type = 1;
       local_3.unknown04 = NONE;
-      ((short *)&local_3.unknown08)[0] = local_5->field_138;
-      ((short *)&local_3.unknown08)[1] = local_0->field_138;
-      *(short *)&local_3.unknown0c = local_6 != 0;
+      ((short *)&local_3.target_index)[0] = local_5->team;
+      ((short *)&local_3.target_index)[1] = local_0->team;
+      *(short *)&local_3.joint_index = local_6 != 0;
       local_2 = true;
      }
     }
    }
    vocalization_queue_remove_speaker(arg_0);
-   if (local_0->field_13c != NONE)
+   if (local_0->player_index != NONE)
     vocalization_on_player_death(arg_0);
    vocalization_request(0, arg_0, local_1, NONE, arg_2, local_2 ? &local_3 : NULL);
-   if (local_0->field_12c != NONE)
+   if (local_0->actor_index != NONE)
    {
-    long actor_index = local_0->field_12c;
+    long actor_index = local_0->actor_index;
     s_ai_event_payload local_12 = { 6, NONE };
     s_actor_view *local_4 = actor_get(actor_index);
     s_ai_unit_event local_8;
-    local_8.unknown00 = 0;
-    local_8.unknown02 = 1;
+    local_8.stimulus_kind = 0;
+    local_8.sound_type = 1;
     local_8.data = local_12;
     ai_event_dispatch(actor_index, arg_0, true, 1, &local_8);
-    long local_9 = local_4->unknown07c;
+    long local_9 = local_4->clump_object_index;
     if (local_9 != NONE)
     {
      long local_10 = clump_find_object_prop(local_9, local_1);
      if (local_10 != NONE)
      {
       s_ai_damage_prop *local_11 = &((s_ai_damage_prop *)g_props->data)[local_10 & 0xffff];
-      local_11->field_2c += arg_3 > 1.0f ? 1.0f : arg_3;
+      local_11->damage_dealt += arg_3 > 1.0f ? 1.0f : arg_3;
      }
     }
    }

@@ -49,7 +49,7 @@ struct s_surface_definition
 	long link_count;
 	s_surface_link *links;
 };
-struct s_surface_object_flags { byte unknown0[0x10a]; word bit0 : 1, bit1 : 1, bit2 : 1; };
+struct s_surface_object_flags { byte unknown0[0x10a]; word bit0 : 1, bit1 : 1, has_died : 1; };
 struct s_surface_object_header { short salt; byte flags, inactive; long unknown4; byte *object; };
 
 static inline s_surface_record *surface_record(long index)
@@ -151,7 +151,7 @@ void cloth_delete_if_owner_dead(long index)
 	{
 		s_surface_object_header *header = surface_object_header(object_index);
 		byte *object = header->object;
-		if (!header->inactive && TEST_FIELD_BIT(((s_surface_object_flags *)object)->bit2) &&
+		if (!header->inactive && TEST_FIELD_BIT(((s_surface_object_flags *)object)->has_died) &&
 			(real)(g_game_time_globals->game_time - *(long *)(object + 0xbc)) * g_game_time_globals->rate > 10.0f)
 			object_widget_delete(object_index, index);
 	}
@@ -385,7 +385,7 @@ long game_time_clock_tick_count(void); /* src/game_time_and_random.cpp */
 void cloth_get_wind(long index, vector3f *wind)
 {
 	s_surface_definition *definition = surface_definition(surface_record(index));
-	real time = (real)game_time_clock_tick_count() * g_game_time_globals->field_2_3;
+	real time = (real)game_time_clock_tick_count() * g_game_time_globals->ticks_per_second;
 	real fraction = random_next_real(&g_random_seeds->seed, NULL, 0);
 	real angle = fraction * (real)cos(time * 0.005f) * (real)cos(time * 0.005f) * 0.15f;
 	if (!g_cloth_wind_direction_initialized)
@@ -435,7 +435,7 @@ void cloth_move_vertices(long index)
 		real gravity = definition->gravity * -3.2086613178253174f;
 		real current_weight = 2.0f - definition->damping;
 		real previous_weight = 1.0f - definition->damping;
-		acceleration.k += gravity / (real)g_game_time_globals->field_2_3 * 0.03125f;
+		acceleration.k += gravity / (real)g_game_time_globals->ticks_per_second * 0.03125f;
 		for (long i = 0; i < definition->vertex_count; ++i)
 		{
 			vector3f force = wind;

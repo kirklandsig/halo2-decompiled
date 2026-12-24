@@ -22,7 +22,7 @@ unsigned long c_havok_hash_table::find(unsigned long key) const
 // @retail 0x2d93b0
 void c_havok_hash_table::havok_hash_table_remove_slot(unsigned long hole)
 {
-	field_4--;
+	entry_count--;
 	slots[hole] = 0;
 	unsigned long start = (hole + mask) & mask;
 	while (slots[start] != 0)

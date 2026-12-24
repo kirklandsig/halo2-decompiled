@@ -167,7 +167,7 @@ The light definition fields the range reads:
 | `+0x94`, `+0xa0` | tag references that `0xc3340` draws. When `+0x94` is NONE, `0xc0230` and `0xc0520` can refuse to create the light |
 | `+0x98` | the smallest bounding radius |
 | `+0xa4` | 16 bits; 2 keeps `0xc0230` from creating the light outside game options states 4 and 5 |
-| `+0xb0`, `+0xb6` | the duration of a timed light, and its curve (`curve_evaluate_transition`). `0xc0c80` divides the ticks since creation by the duration times the time globals' `field_2_3` for the curve, and `0xc1400` deletes the light once the ticks exceed that product |
+| `+0xb0`, `+0xb6` | the duration of a timed light, and its curve (`curve_evaluate_transition`). `0xc0c80` divides the ticks since creation by the duration times the time globals' `ticks_per_second` for the curve, and `0xc1400` deletes the light once the ticks exceed that product |
 | `+0xb8`, `+0xba`, `+0xbc` | indices into the fade tables (`0xc12d0`) |
 | `+0xc0` | the animation block (`0xc0b00`) |
 
@@ -377,7 +377,7 @@ calls `0xc12d0` for every lit light.
 the game time, times `rate`, when the block's first byte has bit 0.
 Otherwise it first adds an offset to the game time: the light's index times
 0x1387, with the sign bit cleared, modulo 60 times the time globals'
-`field_2_3`. With the block's functions:
+`ticks_per_second`. With the block's functions:
 
 - `+0x4` and `+0x8`: the value to scale is multiplied by `tag_function_evaluate_fraction`
   of the time and the range. When the function's byte at `+0x1` has none of

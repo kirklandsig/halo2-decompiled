@@ -5,5 +5,5 @@
 // @retail 0x7f8a0
 s_lobby_text_buffer::s_lobby_text_buffer()
 {
-	field_0[0] = 0;
+	characters[0] = 0;
 }

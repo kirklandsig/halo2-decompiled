@@ -51,11 +51,11 @@ struct s_view_camera_fields
 	byte unknown25[3];
 	real angle;
 	real scale;
-	byte unknown30[0x10];
+	byte viewport_rectangles[0x10];
 	real near_distance;
 	real far_distance;
-	byte unknown48[0x10];
-	bool flag58;
+	byte near_clip_plane[0x10];
+	bool is_cropped;
 };
 
 struct s_view_grid_size
@@ -99,9 +99,9 @@ bool render_camera_get_clip_bounds(s_render_camera_viewport const *view, real *o
     out[1] = (view->right - center_x) * horizontal_scale;
     out[2] = (center_y - view->bottom) * vertical_scale;
     out[3] = (center_y - view->top) * vertical_scale;
-    g_render_view_storage.field_279 = view->crop || view->offset;
+    g_render_view_storage.uses_detail_override = view->crop || view->offset;
     if (g_scenario)
-        g_render_view_storage.field_279 |= *(short *)((byte *)g_scenario + 0x10) == 2;
+        g_render_view_storage.uses_detail_override |= *(short *)((byte *)g_scenario + 0x10) == 2;
     if (view->crop)
     {
         real width = out[1] - out[0];
@@ -162,7 +162,7 @@ void view_camera_from_placement(s_view_camera_fields *view, s_camera_placement c
 	view->flag24 = false;
 	view->near_distance = g_render_clip_distances.lo;
 	view->far_distance = g_render_clip_distances.hi;
-	view->flag58 = false;
+	view->is_cropped = false;
 }
 
 extern byte g_video_widescreen_enabled;
@@ -185,7 +185,7 @@ byte render_is_widescreen();
 // @retail 0x2fb70
 void render_camera_get_projection_terms(s_view_camera_fields const *view, box2f const *clip, s_projection_scalars *out)
 {
-    short const *viewport = (short const *)view->unknown30;
+    short const *viewport = (short const *)view->viewport_rectangles;
     out->width = (real)(viewport[3] - viewport[1]);
     out->height = (real)(viewport[2] - viewport[0]);
     if (!clip)
@@ -472,7 +472,7 @@ void view_compute_projection_matrices(s_view_camera_fields const *view, box2f co
     plane3f plane;
     if (view->near_distance == 0.0f)
     {
-        matrix_transform_plane(&projection->inverse, (plane3f const *)view->unknown48, &plane);
+        matrix_transform_plane(&projection->inverse, (plane3f const *)view->near_clip_plane, &plane);
     }
     else
     {
@@ -777,11 +777,11 @@ void layered_fog_update(void)
     if (g_frame_storage.scaled) g_layered_fog_view_index = 4;
     /* retail takes the cosine of the unrounded product */
     real blend = (cosf(g_frame_storage.camera.forward.k * 3.1415927f) + 1.0f) * 0.5f;
-    g_filter_kernel_storage.field_118 = 19;
+    g_filter_kernel_storage.render_target_index = 19;
     g_filter_kernel_storage.scale = 0.5f;
     g_filter_kernel_storage.aspect = *(real *)(definition + 0x20) * (1.0f - blend) + *(real *)(definition + 0x1c) * blend;
     g_filter_kernel_storage.multiplier = *(real *)(definition + 0x24) * (1.0f - blend) + blend;
-    g_filter_kernel_storage.field_128 = (definition[0] & 1) != 0;
+    g_filter_kernel_storage.cuts_sheets_separately = (definition[0] & 1) != 0;
     transform4x3f identity = *g_real_math_identity_matrix4x3;
     transform4x3f *previous = &state->previous;
     if (!state->initialized)

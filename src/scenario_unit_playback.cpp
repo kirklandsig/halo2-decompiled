@@ -143,14 +143,14 @@ struct s_scenario_recorded_animation
 	byte unknown23;
 	short length_ticks;
 	byte unknown26[0x30 - 0x26];
-	byte const *field_30_2;
+	byte const *control_stream;
 };
 
 struct s_scenario_recorded_animations_view
 {
 	byte unknown000[0x110];
 	long recorded_animation_count;
-	s_scenario_recorded_animation *field_114;
+	s_scenario_recorded_animation *unit_recordings;
 };
 
 struct s_recorded_animation_object
@@ -196,7 +196,7 @@ bool recorded_animation_start(long unit_index, short recording_index, long flags
 		{
 			long datum_index;
 			s_recorded_animation *animation = recorded_animation_find(&datum_index, unit_index);
-			s_scenario_recorded_animation *recording = &scenario->field_114[recording_index];
+			s_scenario_recorded_animation *recording = &scenario->unit_recordings[recording_index];
 
 			if (!recorded_animation_playing(unit_index))
 			{
@@ -213,7 +213,7 @@ bool recorded_animation_start(long unit_index, short recording_index, long flags
 					animation->object_index = unit_index;
 					animation->remaining_ticks = 0;
 					animation->ticks = recording->length_ticks;
-					animation->cursor = recording->field_30_2;
+					animation->cursor = recording->control_stream;
 					animation->version = recording->version - 1;
 					animation->flags &= ~1;
 					g_recorded_animation_versions_table[animation->version]->initialize((s_recorded_animation_directions *)animation->controller,

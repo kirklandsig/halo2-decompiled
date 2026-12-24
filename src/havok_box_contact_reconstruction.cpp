@@ -154,7 +154,7 @@ struct s_havok_first_face_feature
 	__m128 point;
 	char pad_20[0x10];
 	float distance;
-	long field_34;
+	long separation;
 };
 
 struct s_havok_first_face_contact
@@ -189,7 +189,7 @@ void c_havok_first_face_contact::havok_box_first_face_contact(s_havok_first_face
 	__m128 const scalar = _mm_set_ss(-feature->distance);
 	__m128 const &direction = directions[index];
 	out->normal = _mm_mul_ps(_mm_shuffle_ps(scalar, scalar, 0), direction);
-	((long *)&out->point)[3] = feature->field_34;
+	((long *)&out->point)[3] = feature->separation;
 }
 
 // Havok (third-party physics library): a corner of one box from a feature
@@ -282,7 +282,7 @@ struct s_havok_second_face_feature
 	__m128 point;
 	char pad_10[0x20];
 	float distance;
-	long field_34;
+	long separation;
 };
 
 struct s_havok_second_face_contact
@@ -317,7 +317,7 @@ void c_havok_second_face_contact::havok_box_second_face_contact(s_havok_second_f
 	__m128 const scalar = _mm_set_ss(-feature->distance);
 	__m128 const &direction = directions[index];
 	out->normal = _mm_mul_ps(_mm_shuffle_ps(scalar, scalar, 0), direction);
-	((long *)&out->point)[3] = feature->field_34;
+	((long *)&out->point)[3] = feature->separation;
 }
 
 // Havok (third-party physics library): bringing a box pair's kept contacts
@@ -334,7 +334,7 @@ struct s_havok_box_manifold_entry
 {
 	unsigned short first;
 	unsigned short second;
-	unsigned short field_4;
+	unsigned short contact_id;
 };
 
 // a manifold of up to eight contacts (0x308180)
@@ -343,7 +343,7 @@ class c_havok_box_contact_manifold
 public:
 	char unknown0[0x20];
 	s_havok_box_manifold_entry entries[8];
-	long field_50;
+	long face_contact_count;
 	int count;
 	bool changed;
 
@@ -360,7 +360,7 @@ struct s_havok_reconstructed_box_feature
 	float scale;
 	float distance;
 	unsigned short kind;
-	unsigned short field_3a;
+	unsigned short second_edge_key;
 };
 
 struct s_havok_box_feature_result
@@ -420,8 +420,8 @@ public:
 class c_havok_box_contact_validator
 {
 public:
-	long field_0;
-	long field_4;
+	long first_body;
+	long second_body;
 	long field_8;
 	c_havok_box_contact_owner *owner;
 	s_havok_box_contact_output *results;
@@ -477,7 +477,7 @@ void c_havok_box_contact_validator::havok_box_refresh_saved_contacts(c_havok_box
 		{
 			s_havok_reconstructed_box_feature feature;
 			feature.kind = kind;
-			feature.field_3a = entry->second;
+			feature.second_edge_key = entry->second;
 			if (((c_havok_box_contact_generator *)this)->havok_box_find_edge_contact((s_havok_box_contact_candidate *)&feature).value)
 			{
 				s_havok_refreshed_box_contact *contact = &results->contacts->next_slot();
@@ -493,9 +493,9 @@ void c_havok_box_contact_validator::havok_box_refresh_saved_contacts(c_havok_box
 	drop:
 		if (entry->first <= 5)
 		{
-			manifold->field_50--;
+			manifold->face_contact_count--;
 		}
-		owner->release_id(manifold->entries[i].field_4);
-		manifold->remove(i, field_0, field_4);
+		owner->release_id(manifold->entries[i].contact_id);
+		manifold->remove(i, first_body, second_body);
 	}
 }

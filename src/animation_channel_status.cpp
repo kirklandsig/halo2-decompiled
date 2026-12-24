@@ -9,7 +9,7 @@
 inline bool animation_channel_is_stopped(c_animation_channel const *channel)
 {
 	// Retail materializes a full-width 0/1, then tests its low byte.
-	long playing = ((channel->flags & 1) && !(channel->unknown11 & 9)) ? 1 : 0;
+	long playing = ((channel->flags & 1) && !(channel->status_flags & 9)) ? 1 : 0;
 
 	return !(byte)playing;
 }

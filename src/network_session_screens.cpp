@@ -51,36 +51,36 @@ void session_lobby_screen_update_leader_buttons(c_session_lobby_screen *screen)
     }
     if (connected)
     {
-        screen->button0.value6e = true;
-        screen->button1.value6e = true;
-        if (text) text->value6e = false;
+        screen->button0.is_visible = true;
+        screen->button1.is_visible = true;
+        if (text) text->is_visible = false;
     }
     else
     {
-        screen->button0.value6e = false;
-        screen->button1.value6e = false;
-        if (text) text->value6e = true;
+        screen->button0.is_visible = false;
+        screen->button1.is_visible = false;
+        if (text) text->is_visible = true;
     }
-    if (enabled != screen->value810)
+    if (enabled != screen->leader_buttons_enabled)
     {
         if (network_session_manager_is_leader())
         {
             if (enabled)
             {
-                if (screen->value811)
+                if (screen->was_start_button_focused)
                     screen->v7(&screen->button0);
                 else
                     screen->v7(&screen->button1);
             }
             else
             {
-                screen->value811 = screen->button0.is_in_window();
+                screen->was_start_button_focused = screen->button0.is_in_window();
                 screen->function_22ecb4_2(true);
             }
         }
         else
             screen->function_22ecb4_2(true);
-        screen->value810 = enabled;
+        screen->leader_buttons_enabled = enabled;
     }
 }
 
@@ -146,7 +146,7 @@ void game_variant_setting_show_text(s_game_variant *variant, long index, c_ui_wi
     {
         unicode_string_format(buffer, (word const *)L"%s%s%s", title, separator, value);
         widget->widget_get_text_buffer()->set_text(buffer);
-        widget->value6e = true;
+        widget->is_visible = true;
     }
 }
 
@@ -177,11 +177,11 @@ void c_session_lobby_screen::update_privacy_text()
 	{
 		if (session_lobby_is_offline())
 		{
-			text->value6e = false;
+			text->is_visible = false;
 		}
 		else
 		{
-			text->value6e = true;
+			text->is_visible = true;
 			switch (session_lobby_get_privacy())
 			{
 			case 0:
@@ -239,13 +239,13 @@ public:
 
 	long get_title();
 
-	long value610;
-	long value614;
-	long value618;
-	long value61c;
-	bool value620;
+	long matchmaking_stage;
+	long pane_start_time;
+	long current_pane;
+	long message_refresh_time;
+	bool has_checked_message;
 	s_lobby_text_buffer texts[6];
-	short value1222;
+	short cached_announcement;
 	byte unknown1224[0x1424 - 0x1224];
 	c_matchmaking_list list;
 };
@@ -287,7 +287,7 @@ void player_list_item_hide_voice_icon(c_ui_widget *item)
 
 	if (bitmap)
 	{
-		bitmap->value6e = false;
+		bitmap->is_visible = false;
 	}
 }
 
@@ -310,7 +310,7 @@ void player_list_item_show_voice_icon(c_ui_widget *item, long player)
 			index = 2;
 		}
 		bitmap_widget_set_frame((s_picture_widget_view *)bitmap, index);
-		bitmap->value6e = true;
+		bitmap->is_visible = true;
 	}
 }
 
@@ -320,7 +320,7 @@ c_ui_screen *__stdcall matchmaking_screen_load(s_screen_parameters *parameters)
 {
 	c_matchmaking_screen *screen = new c_matchmaking_screen(parameters->a, parameters->b, parameters->user_flags);
 
-	screen->m6c = true;
+	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -328,11 +328,11 @@ c_ui_screen *__stdcall matchmaking_screen_load(s_screen_parameters *parameters)
 // @retail 0x2519f7
 c_matchmaking_screen::c_matchmaking_screen(long a, long b, word user_flags) :
 	c_ui_screen(0xd2, a, b, user_flags),
-	value610(0),
-	value618(0),
-	value61c(network_clock_now()),
-	value620(false),
-	value1222(0),
+	matchmaking_stage(0),
+	current_pane(0),
+	message_refresh_time(network_clock_now()),
+	has_checked_message(false),
+	cached_announcement(0),
 	list(user_flags)
 {
 	g_matchmaking_leave_confirmed = false;
@@ -398,7 +398,7 @@ public:
 
 	c_squad_browser_list list;
 	bool alternate;
-	bool value93d;
+	bool is_search_open;
 	bool value93e;
 };
 
@@ -428,7 +428,7 @@ struct s_network_squad
 	/* its game's category (0 when it has none) */
 	long category;
 	byte unknowna4[4];
-	long valuea8;
+	long coop_challenge_level;
 	/* the key of its map's entry */
 	long map_key;
 	bool has_teams;
@@ -515,7 +515,7 @@ void session_search_menu_set_running(bool start);
 struct s_session_search_result
 {
 	byte unknown00[0x44];
-	bool value44;
+	bool reply_received;
 };
 s_session_search_result *session_search_results_get(long index);
 struct s_network_address_and_port;
@@ -580,7 +580,7 @@ void __stdcall network_squad_browser_rebuild_items(c_squad_browser_list *list)
 				{
 					own = memcmp(&squad->address, &address, sizeof(address)) == 0;
 				}
-				if (entry && entry->value44 && !own)
+				if (entry && entry->reply_received && !own)
 				{
 					datum_index = record_pool_allocate(list->data);
 					if (datum_index == NONE)
@@ -592,18 +592,18 @@ void __stdcall network_squad_browser_rebuild_items(c_squad_browser_list *list)
 					datum->index = index;
 				}
 			}
-			changed = list->items[0].value70 == NONE || old_count != list->data->actual_count;
+			changed = list->items[0].datum_index == NONE || old_count != list->data->actual_count;
 			for (i = 0; i < 5; i++)
 			{
 				if (changed)
 				{
 					break;
 				}
-				if (list->items[i].value70 == NONE)
+				if (list->items[i].datum_index == NONE)
 				{
 					return;
 				}
-				if (!record_pool_lookup(list->data, list->items[i].value70))
+				if (!record_pool_lookup(list->data, list->items[i].datum_index))
 				{
 					changed = true;
 				}
@@ -612,12 +612,12 @@ void __stdcall network_squad_browser_rebuild_items(c_squad_browser_list *list)
 			{
 				for (i = 0; i < 5; i++)
 				{
-					list->items[i].value70 = NONE;
+					list->items[i].datum_index = NONE;
 				}
 				datum_index = record_pool_next_used(list->data, NONE);
 				for (i = 0; i < 5 && datum_index != NONE; i++)
 				{
-					list->items[i].value70 = datum_index;
+					list->items[i].datum_index = datum_index;
 					datum_index = record_pool_next_used(list->data, datum_index);
 				}
 				list->select_datum(focused);
@@ -641,7 +641,7 @@ void c_squad_browser_list::v20(c_ui_widget *item, long unused)
 {
 	c_ui_widget *name_text = item->find_child(6, 0, false);
 	c_ui_widget *game_text = item->find_child(6, 1, false);
-	long datum_index = widget_item(item)->value70;
+	long datum_index = widget_item(item)->datum_index;
 
 	if (datum_index != NONE)
 	{
@@ -796,7 +796,7 @@ c_ui_screen *__stdcall network_squad_browser_screen_load_system_link(s_screen_pa
 {
 	c_network_squad_browser_screen *screen = new c_network_squad_browser_screen(parameters->a, parameters->b, parameters->user_flags, false);
 
-	screen->m6c = true;
+	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -807,7 +807,7 @@ c_ui_screen *__stdcall network_squad_browser_screen_load_online(s_screen_paramet
 {
 	c_network_squad_browser_screen *screen = new c_network_squad_browser_screen(parameters->a, parameters->b, parameters->user_flags, true);
 
-	screen->m6c = true;
+	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -818,7 +818,7 @@ c_network_squad_browser_screen::c_network_squad_browser_screen(long a, long b, w
 	list(user_flags, alternate)
 {
 	this->alternate = alternate;
-	value93d = false;
+	is_search_open = false;
 	value93e = false;
 }
 
@@ -1171,21 +1171,21 @@ void matchmaking_screen_update_gathering(c_matchmaking_screen *screen)
     c_label_widget_base *message = (c_label_widget_base *)screen->find_child(6, 7, false);
     if (title)
         title->widget_text_set_from_screen(screen->get_title());
-    if (network_clock_elapsed(screen->value61c) > 15000)
+    if (network_clock_elapsed(screen->message_refresh_time) > 15000)
     {
-        screen->value620 = false;
-        screen->value61c = network_clock_now();
+        screen->has_checked_message = false;
+        screen->message_refresh_time = network_clock_now();
     }
-    if (!screen->value620)
+    if (!screen->has_checked_message)
     {
         word buffer[0x100];
         buffer[0] = 0;
         if (message_of_the_day_read(1, (s_name_buffer *)buffer))
-            name_buffer_set((s_name_buffer *)&screen->value1222, (wchar_t const *)buffer);
-        screen->value620 = true;
+            name_buffer_set((s_name_buffer *)&screen->cached_announcement, (wchar_t const *)buffer);
+        screen->has_checked_message = true;
     }
-    if (message && (long)unicode_string_length_bounded((word *)&screen->value1222) > 0)
-        message->widget_get_text_buffer()->set_text((word *)&screen->value1222);
+    if (message && (long)unicode_string_length_bounded((word *)&screen->cached_announcement) > 0)
+        message->widget_get_text_buffer()->set_text((word *)&screen->cached_announcement);
     if (status)
     {
         if (capacity)
@@ -1194,7 +1194,7 @@ void matchmaking_screen_update_gathering(c_matchmaking_screen *screen)
             if (player_count >= limit)
             {
                 status->widget_text_set_from_screen(0x11000762);
-                status->value6e = true;
+                status->is_visible = true;
             }
             else
             {
@@ -1209,11 +1209,11 @@ void matchmaking_screen_update_gathering(c_matchmaking_screen *screen)
                 format.load((c_widget *)screen, 0xe000761);
                 unicode_string_format(buffer, format.text, limit - player_count);
                 status->widget_get_text_buffer()->set_text(buffer);
-                status->value6e = true;
+                status->is_visible = true;
             }
         }
         else
-            status->value6e = false;
+            status->is_visible = false;
     }
 }
 
@@ -1262,13 +1262,13 @@ void widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long
 struct s_matchmaking_player
 {
 	byte unknown00[0x40];
-	dword value40[4];
-	byte unknown50[0x7c - 0x50];
+	dword appearance[4];
+	byte group_name[0x7c - 0x50];
 	char team;
 	byte unknown7d;
-	char value7e;
+	char hopper_level;
 	byte unknown7f[0x81 - 0x7f];
-	char value81;
+	char color_icon_frame;
 };
 
 /* a datum of the list: a player, 16 for an empty slot or NONE */
@@ -1303,7 +1303,7 @@ void matchmaking_append_team_names(c_ui_screen *screen, word *buffer)
 			{
 				if (first)
 				{
-					unicode_string_append(buffer, (word const *)player->unknown50, 0x100);
+					unicode_string_append(buffer, (word const *)player->group_name, 0x100);
 					first = false;
 				}
 				else
@@ -1314,7 +1314,7 @@ void matchmaking_append_team_names(c_ui_screen *screen, word *buffer)
 					buffer[0xff] = 0;
 					unicode_string_append(buffer, (word const *)L" ", 0x100);
 					buffer[0xff] = 0;
-					unicode_string_append(buffer, (word const *)player->unknown50, 0x100);
+					unicode_string_append(buffer, (word const *)player->group_name, 0x100);
 				}
 				buffer[0xff] = 0;
 				team_listed[player->team] = true;
@@ -1338,11 +1338,11 @@ int __cdecl matchmaking_compare_team_and_value(void const *a, void const *b)
 	{
 		return -1;
 	}
-	if (player_a->value7e < player_b->value7e)
+	if (player_a->hopper_level < player_b->hopper_level)
 	{
 		return 1;
 	}
-	return player_a->value7e > player_b->value7e ? -1 : 0;
+	return player_a->hopper_level > player_b->hopper_level ? -1 : 0;
 }
 
 /* by team */
@@ -1366,11 +1366,11 @@ int __cdecl matchmaking_compare_value(void const *a, void const *b)
 	s_matchmaking_player *player_a = (s_matchmaking_player *)session_match_get_player_properties(*(long const *)a);
 	s_matchmaking_player *player_b = (s_matchmaking_player *)session_match_get_player_properties(*(long const *)b);
 
-	if (player_a->value7e < player_b->value7e)
+	if (player_a->hopper_level < player_b->hopper_level)
 	{
 		return 1;
 	}
-	return player_a->value7e > player_b->value7e ? -1 : 0;
+	return player_a->hopper_level > player_b->hopper_level ? -1 : 0;
 }
 
 /* the largest player count the session allows, or 0 when it cannot be read;
@@ -1498,11 +1498,11 @@ void show_open_slot(c_matchmaking_list *list, c_ui_widget *item)
 	c_ui_widget *bitmap = item->find_child(10, 0, false)->find_child(8, 1, false);
 
 	bitmap_widget_set_frame((s_picture_widget_view *)bitmap, 1);
-	text->value6e = true;
+	text->is_visible = true;
 	text->widget_text_set_from_screen(0xe00075e);
 	player_list_item_hide_voice_icon(item);
 	s_widget_item definition;
-	definition.value5e = true;
+	definition.shows_placeholder = true;
 	definition.flags = 0x20;
 	widget_item_set_value_range(NONE, &definition);
 	widget_populate_item_groups(&definition, item, 1);
@@ -1517,10 +1517,10 @@ void show_empty_slot(c_matchmaking_list *list, c_ui_widget *item)
 	c_ui_widget *bitmap = item->find_child(10, 0, false)->find_child(8, 1, false);
 
 	bitmap_widget_set_frame((s_picture_widget_view *)bitmap, 0);
-	text->value6e = false;
+	text->is_visible = false;
 	player_list_item_hide_voice_icon(item);
 	s_widget_item definition;
-	definition.value5e = true;
+	definition.shows_placeholder = true;
 	definition.flags = 0x20;
 	widget_item_set_value_range(NONE, &definition);
 	widget_populate_item_groups(&definition, item, 1);
@@ -1539,10 +1539,10 @@ void show_player(c_matchmaking_list *list, c_ui_widget *item, long player_index)
 	long mode = matchmaking_screen_get_pane();
 	s_matchmaking_player *player;
 
-	text->value6e = false;
-	bitmap1->value6e = false;
-	bitmap3->value6e = false;
-	bitmap2->value6e = true;
+	text->is_visible = false;
+	bitmap1->is_visible = false;
+	bitmap3->is_visible = false;
+	bitmap2->is_visible = true;
 	if (mode != 3 && (mode < 1 || session_hopper_has_party_limits()))
 	{
 		if (!session_party_has_player(player_index))
@@ -1566,17 +1566,17 @@ void show_player(c_matchmaking_list *list, c_ui_widget *item, long player_index)
 		definition.flags = 0;
 		if (session_hopper_has_party_limits())
 		{
-			widget_item_set_value_range(player->value7e, &definition);
+			widget_item_set_value_range(player->hopper_level, &definition);
 		}
 		else
 		{
 			widget_item_set_range(&definition, (short)ui_definition_find_range(NONE));
 		}
-		memcpy(definition.value48, player->value40, sizeof(definition.value48));
+		memcpy(definition.appearance, player->appearance, sizeof(definition.appearance));
 		definition.flags |= 2;
-		definition.value4 = (long)player;
+		definition.display_text = (long)player;
 		definition.flags |= 1;
-		definition.value64 = player->value81;
+		definition.color_icon_frame = player->color_icon_frame;
 		definition.flags |= 0x100;
 		if (network_session_manager_get_value49ac() != NONE && session_hopper_has_teams())
 		{
@@ -1584,16 +1584,16 @@ void show_player(c_matchmaking_list *list, c_ui_widget *item, long player_index)
 
 			if (team >= 0 && team < 8)
 			{
-				definition.value5c = team;
+				definition.team_index = team;
 				definition.flags |= 4;
-				definition.value5f = false;
+				definition.uses_default_colors = false;
 				definition.flags |= 0x80;
 			}
 			else if (team == NONE)
 			{
-				definition.value5c = NONE;
+				definition.team_index = NONE;
 				definition.flags |= 4;
-				definition.value5f = true;
+				definition.uses_default_colors = true;
 				definition.flags |= 0x80;
 			}
 		}
@@ -1609,7 +1609,7 @@ empty:
 // @retail 0x2516b3
 void c_matchmaking_list::v20(c_ui_widget *item, long unused)
 {
-	long datum_index = widget_item(item)->value70;
+	long datum_index = widget_item(item)->datum_index;
 
 	if (datum_index != NONE)
 	{
@@ -1641,7 +1641,7 @@ void session_party_return_to_lobby(void);
 // @retail 0x251bff
 long c_matchmaking_screen::get_title()
 {
-	switch (value610)
+	switch (matchmaking_stage)
 	{
 	case 0:
 		return 0x1400043a;
@@ -1705,7 +1705,7 @@ bool __stdcall matchmaking_leave_dialog_is_outdated(c_ui_screen *screen, long di
 // @retail 0x25217b
 void matchmaking_screen_ask_to_leave(c_matchmaking_screen *screen, s_widget_event *event)
 {
-	bool show_dialog = matchmaking_screen_get_pane() < 2 || network_clock_elapsed(screen->value614) >= 60000;
+	bool show_dialog = matchmaking_screen_get_pane() < 2 || network_clock_elapsed(screen->pane_start_time) >= 60000;
 	if (show_dialog)
 	{
 		long local_player_count = session_party_local_player_count();
@@ -1796,7 +1796,7 @@ void game_variant_show_type_icon(byte *data, c_ui_widget *bitmap)
 	if (bitmap)
 	{
 		bitmap_widget_set_frame((s_picture_widget_view *)bitmap, index);
-		bitmap->value6e = true;
+		bitmap->is_visible = true;
 	}
 }
 
@@ -1806,18 +1806,18 @@ void c_session_lobby_screen::close_settings_screens()
 {
 	if (session_lobby_is_starting() && ((byte)window_manager_is_current_screen(3, 4, 10) || (byte)window_manager_is_current_screen(3, 4, 0x14) || (byte)window_manager_is_current_screen(3, 4, 0x15)))
 	{
-		if (!value813)
+		if (!closed_settings_screens)
 		{
 			window_manager_close_screen(3, 4, 10);
 			window_manager_close_screen(3, 4, 0x14);
 			window_manager_close_screen(3, 4, 0x15);
 			ui_play_sound(2);
-			value813 = true;
+			closed_settings_screens = true;
 		}
 	}
 	else
 	{
-		value813 = false;
+		closed_settings_screens = false;
 	}
 }
 
@@ -1862,12 +1862,12 @@ long session_lobby_get_maximum_teams(void);
 struct s_session_flags_view
 {
 	byte unknown00[0x48];
-	dword flag0 : 1;
+	dword has_teams : 1;
 	dword flag1 : 1;
 	dword flag2 : 1;
 	dword flag3 : 1;
 	dword flag4 : 1;
-	dword flag5 : 1;
+	dword allows_no_team : 1;
 };
 
 /* steps a valid slot's team by delta, wrapping around the team count (to no
@@ -1883,7 +1883,7 @@ void c_session_lobby_screen::change_team(long index, long delta)
 		s_session_flags_view *data = (s_session_flags_view *)network_session_interface_get_data_4db0();
 		long minimum = 0;
 
-		if (data && TEST_FIELD_BIT(data->flag5))
+		if (data && TEST_FIELD_BIT(data->allows_no_team))
 		{
 			minimum = NONE;
 		}
@@ -1903,7 +1903,7 @@ void c_session_lobby_screen::change_team(long index, long delta)
 // @retail 0x250f3a
 void c_session_lobby_screen::reset_teams_on_game_change(byte *data)
 {
-	if (value812 != (byte)session_lobby_is_team_game((s_session_player_view *)data))
+	if (was_team_game != (byte)session_lobby_is_team_game((s_session_player_view *)data))
 	{
 		long index = 0;
 
@@ -1925,7 +1925,7 @@ void c_session_lobby_screen::reset_teams_on_game_change(byte *data)
 		}
 		while (index != NONE);
 	}
-	value812 = (byte)session_lobby_is_team_game((s_session_player_view *)data);
+	was_team_game = (byte)session_lobby_is_team_game((s_session_player_view *)data);
 }
 
 long network_session_manager_get_value49f8(void);
@@ -2019,7 +2019,7 @@ void c_session_lobby_screen::update_countdown(bool signed_in_needed)
 		{
 			for (long controller = 0; controller != NONE; controller = player_slot_iterate_next(controller))
 			{
-				if (((s_player_slot_view_04 *)g_player_slots)[controller].value04 != NONE)
+				if (((s_player_slot_view_04 *)g_player_slots)[controller].session_user_index != NONE)
 				{
 					session_lobby_stop_countdown(controller);
 					break;
@@ -2244,7 +2244,7 @@ void session_lobby_screen_update_campaign_info(c_ui_widget *screen)
 
 	if (text)
 	{
-		text->value6e = g_postgame_player_count > 0;
+		text->is_visible = g_postgame_player_count > 0;
 	}
 	if (bitmap)
 	{
@@ -2349,7 +2349,7 @@ void c_session_lobby_screen::update_alone_hint_text()
 	{
 		bool show = session_network_is_xbox_live() && session_party_machine_count() <= 1;
 
-		text->value6e = show;
+		text->is_visible = show;
 		if (show)
 		{
 			long state = session_lobby_get_privacy();
@@ -2443,27 +2443,27 @@ void session_lobby_screen_update_player_list(c_session_lobby_screen *screen, lon
 			long local;
 
 			item->flags = 0;
-			item->value4 = (long)player;
+			item->display_text = (long)player;
 			item->flags |= 1;
-			widget_item_set_value_range(player->value7e, item);
-			memcpy(item->value48, player->value40, sizeof(item->value48));
+			widget_item_set_value_range(player->hopper_level, item);
+			memcpy(item->appearance, player->appearance, sizeof(item->appearance));
 			item->flags |= 2;
-			item->value64 = player->value81;
+			item->color_icon_frame = player->color_icon_frame;
 			item->flags |= 0x100;
-			if (!session_lobby_is_matchmaking() && !in_matchmaking && session && TEST_FIELD_BIT(session->flag0))
+			if (!session_lobby_is_matchmaking() && !in_matchmaking && session && TEST_FIELD_BIT(session->has_teams))
 			{
 				char team = player->team;
 
 				if (team >= 0 && team < 8)
 				{
-					item->value5c = team;
-					item->value5f = false;
+					item->team_index = team;
+					item->uses_default_colors = false;
 					item->flags |= 0x84;
 				}
 				else if (team == NONE)
 				{
-					item->value5c = NONE;
-					item->value5f = true;
+					item->team_index = NONE;
+					item->uses_default_colors = true;
 					item->flags |= 0x84;
 				}
 			}
@@ -2476,8 +2476,8 @@ void session_lobby_screen_update_player_list(c_session_lobby_screen *screen, lon
 						short team = screen->teams[local].team;
 						long name;
 
-						item->value5c = team;
-						item->value5f = team == NONE;
+						item->team_index = team;
+						item->uses_default_colors = team == NONE;
 						item->flags |= 0x84;
 						switch (team)
 						{
@@ -2512,7 +2512,7 @@ void session_lobby_screen_update_player_list(c_session_lobby_screen *screen, lon
 							name = 0;
 							break;
 						}
-						item->value58 = name;
+						item->text_string_id = name;
 						item->flags |= 8;
 					}
 					break;
@@ -2541,7 +2541,7 @@ void session_lobby_screen_update_player_list(c_session_lobby_screen *screen, lon
 
 		local = local_player_find(local_list, players[i]);
 		lobby_slot_widget_indices(screen->mode, i, &text_a, &text_b, &bitmap_a, &bitmap_b);
-		if (!in_matchmaking && session && TEST_FIELD_BIT(session->flag0))
+		if (!in_matchmaking && session && TEST_FIELD_BIT(session->has_teams))
 		{
 			char team = player->team;
 
@@ -2551,21 +2551,21 @@ void session_lobby_screen_update_player_list(c_session_lobby_screen *screen, lon
 				no_team = team_index == NONE;
 			}
 		}
-		player_get_appearance_colors(team_index, no_team, (s_player_appearance const *)player->value40, colors);
+		player_get_appearance_colors(team_index, no_team, (s_player_appearance const *)player->appearance, colors);
 		bitmap = screen->find_text(text_a);
 		if (bitmap)
 		{
-			bitmap->value6e = false;
+			bitmap->is_visible = false;
 		}
 		bitmap = screen->find_text(text_b);
 		if (bitmap)
 		{
-			bitmap->value6e = false;
+			bitmap->is_visible = false;
 		}
 		bitmap = screen->find_bitmap(bitmap_a);
 		if (bitmap)
 		{
-			bitmap->value6e = false;
+			bitmap->is_visible = false;
 		}
 		bitmap = screen->find_bitmap(bitmap_b);
 		if (bitmap)
@@ -2581,7 +2581,7 @@ void session_lobby_screen_update_player_list(c_session_lobby_screen *screen, lon
 				state = 2;
 			}
 			bitmap_widget_set_frame((s_picture_widget_view *)bitmap, state);
-			bitmap->value6e = true;
+			bitmap->is_visible = true;
 		}
 	}
 	for (long j = shown_count; j < 0x10; j++)
@@ -2660,10 +2660,10 @@ bool network_squad_list_is_empty(c_squad_browser_list *list)
 // @retail 0x253319
 void c_network_squad_browser_screen::v2()
 {
-	if (value93d)
+	if (is_search_open)
 	{
 		session_search_menu_close();
-		value93d = false;
+		is_search_open = false;
 	}
 	c_ui_widget::v2();
 }
@@ -2718,10 +2718,10 @@ struct s_map_entry_view
 // @retail 0x25329b
 void c_network_squad_browser_screen::v19()
 {
-	if (!value93d)
+	if (!is_search_open)
 	{
 		session_search_menu_open(alternate);
-		value93d = true;
+		is_search_open = true;
 	}
 	list.searching = true;
 	set_user_flags(player_slots_signed_in_mask());
@@ -2755,19 +2755,19 @@ wchar_t *localized_short_name_get(s_localized_short_name *definition);
 PRIVATE inline void squad_item_set_name(s_widget_item *item, word const *name)
 {
 	item->flags |= 1;
-	item->value4 = (long)name;
+	item->display_text = (long)name;
 }
 
 PRIVATE inline void squad_item_set_appearance(s_widget_item *item, dword const *appearance)
 {
 	item->flags |= 2;
-	memcpy(item->value48, appearance, sizeof(item->value48));
+	memcpy(item->appearance, appearance, sizeof(item->appearance));
 }
 
 PRIVATE inline void squad_item_set_team(s_widget_item *item, short team)
 {
 	item->flags |= 4;
-	item->value5c = team;
+	item->team_index = team;
 }
 
 /* fills the squad browser: the focused squad's players, its game type title and
@@ -2892,7 +2892,7 @@ void c_network_squad_browser_screen::v3()
 			}
 			else
 			{
-				switch (squad->valuea8)
+				switch (squad->coop_challenge_level)
 				{
 				case 0:
 					index = 0;
@@ -2988,28 +2988,28 @@ void c_network_squad_browser_screen::v3()
 			{
 				if (i < squad->player_count)
 				{
-					text->value6e = true;
+					text->is_visible = true;
 					text->widget_get_text_buffer()->set_text(squad->player_names[i]);
 				}
 				else
 				{
-					text->value6e = false;
+					text->is_visible = false;
 				}
 			}
 			else
 			{
-				text->value6e = false;
+				text->is_visible = false;
 			}
 		}
 		if (bitmap)
 		{
 			if (squad)
 			{
-				bitmap->value6e = i < squad->player_count;
+				bitmap->is_visible = i < squad->player_count;
 			}
 			else
 			{
-				bitmap->value6e = false;
+				bitmap->is_visible = false;
 			}
 		}
 	}
@@ -3062,7 +3062,7 @@ void session_lobby_screen_update_variant_info(c_session_lobby_screen *screen, s_
     if (variant)
     {
         s_screen_definition *definition=screen_get_definition(screen);
-        if (title) title->value6e=true;
+        if (title) title->is_visible=true;
         if (caption) caption->widget_text_set_from_screen(0xf0001df);
         game_variant_show_type_icon((byte *)variant, bitmap);
         if (definition)
@@ -3075,7 +3075,7 @@ void session_lobby_screen_update_variant_info(c_session_lobby_screen *screen, s_
                 game_variant_setting_show_text(variant, i, settings[i], separator, screen->text[i].text);
         }
     }
-    if (extra_text) extra_text->value6e=g_postgame_player_count>0;
+    if (extra_text) extra_text->is_visible=g_postgame_player_count>0;
 }
 
 // Shows the found game: its team names, game type icon, six settings and map picture.
@@ -3124,7 +3124,7 @@ void matchmaking_screen_update_game_info(c_matchmaking_screen *screen)
             game_variant_setting_show_text((s_game_variant *)variant, 5, setting5, separator.text, screen->texts[5].text);
         }
     }
-    if (title) title->value6e=network_session_manager_get_value49ac()!=NONE;
+    if (title) title->is_visible=network_session_manager_get_value49ac()!=NONE;
     matchmaking_screen_update_map_image(screen);
 }
 
@@ -3136,14 +3136,14 @@ void c_matchmaking_screen::v3()
     if (!ANIMATION_FLAG(animation, 1))
     {
         long state=matchmaking_screen_get_pane();
-        if (value618!=state)
+        if (current_pane!=state)
         {
             long delta=state;
             select_pane((short *)&delta);
-            value610=session_matchmaking_get_stage();
-            value618=state;
-            value614=network_clock_now();
-            if (value618>=1)
+            matchmaking_stage=session_matchmaking_get_stage();
+            current_pane=state;
+            pane_start_time=network_clock_now();
+            if (current_pane>=1)
                 window_manager_online_menu_close();
             if (state==3)
                 ui_play_sound(12);
@@ -3159,7 +3159,7 @@ void c_matchmaking_screen::v3()
     poll_members:
         if (!online_is_logged_on() || !player_slot_count_active())
         {
-            value610=1;
+            matchmaking_stage=1;
             matchmaking_screen_ask_to_leave(this, 0);
         }
     }

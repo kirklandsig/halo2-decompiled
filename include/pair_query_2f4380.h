@@ -26,7 +26,7 @@ class c_havok_single_contact_owner;
 class c_valued_pair_query : public c_havok_pair_cast_agent
 {
 public:
-	explicit c_valued_pair_query(long value) : field_8(value) {}
-	union { long field_8; c_havok_single_contact_owner *owner; };
+	explicit c_valued_pair_query(long value) : contact_manager(value) {}
+	union { long contact_manager; c_havok_single_contact_owner *owner; };
 };
 #endif

@@ -1184,8 +1184,8 @@ OBJECT_VITALITY, OBJECT_TEAM = 0xe4, 0x138
 OBJECT_UNIT_TYPES = (0, 1)
 OBJECT_MOST = 4096
 # names for groups of specs: the render camera (include/camera_storage.h, at
-# the start of g_render_view_storage): its point (field_0) and its first
-# vector (field_c), three floats each; and the count of the game's sound work calls
+# the start of g_render_view_storage): its point (position) and its first
+# vector (forward), three floats each; and the count of the game's sound work calls
 # that port/link.py's Windows images keep (a counting
 # entry in front of the game's sound update, port_link_work_calls in the
 # map; an image without it reads the name as missing)

@@ -86,39 +86,39 @@ static __forceinline void *refill_small_22c830(c_havok_page_pool_allocator *pool
 	class_size = pool->class_sizes[size_class];
 	long offset;
 	offset = class_size;
-	if ((unsigned long)(pool->unknown20 + class_size) > (unsigned long)pool->unknown1c)
+	if ((unsigned long)(pool->current_page_cursor + class_size) > (unsigned long)pool->current_page_end)
 	{
 		if (pool->page_count >= 0x76)
 		{
 			return 0;
 		}
 		unsigned long page = (long)&pool->pages[0x4010 + (pool->page_count << 13)];
-		pool->unknown18 = page;
-		pool->unknown20 = page;
+		pool->current_page = page;
+		pool->current_page_cursor = page;
 		++pool->page_count;
 		long page_limit = page + 0x1fc0;
-		pool->unknown1c = page_limit;
-		pool->unknown2d0[0]++;
+		pool->current_page_end = page_limit;
+		pool->pool_statistics[0]++;
 	}
-	result = (char *)pool->unknown20;
-	pool->unknown20 = pool->unknown20 + class_size;
-	in_use = pool->unknown2e8[size_class].first;
+	result = (char *)pool->current_page_cursor;
+	pool->current_page_cursor = pool->current_page_cursor + class_size;
+	in_use = pool->in_use_counts[size_class].first;
 	for (; 0x100 > offset; offset += class_size)
 	{
-		char *block = (char *)pool->unknown20;
-		if ((unsigned long)((long)block + class_size) >= (unsigned long)pool->unknown1c)
+		char *block = (char *)pool->current_page_cursor;
+		if ((unsigned long)((long)block + class_size) >= (unsigned long)pool->current_page_end)
 		{
 			break;
 		}
-		pool->unknownf0344[size_class]++;
-		pool->unknownf0388[size_class]++;
-		pool->unknown2e8[size_class].first--;
-		*(long *)block = pool->unknown24[size_class];
-		pool->unknown24[size_class] = (long)block;
-		pool->unknown20 += class_size;
+		pool->total_block_counts[size_class]++;
+		pool->free_block_counts[size_class]++;
+		pool->in_use_counts[size_class].first--;
+		*(long *)block = pool->free_lists[size_class];
+		pool->free_lists[size_class] = (long)block;
+		pool->current_page_cursor += class_size;
 	}
-	pool->unknown2e8[size_class].first = in_use;
-	pool->unknownf0344[size_class]++;
+	pool->in_use_counts[size_class].first = in_use;
+	pool->total_block_counts[size_class]++;
 	return result;
 }
 
@@ -132,19 +132,19 @@ static __forceinline void *refill_large_22c830(c_havok_page_pool_allocator *pool
 	{
 		result = (char *)&pool->pages[0x4010 + (pool->page_count << 13)];
 		++pool->page_count;
-		pool->unknown2d0[0]++;
-		in_use = pool->unknown2e8[size_class].first;
+		pool->pool_statistics[0]++;
+		in_use = pool->in_use_counts[size_class].first;
 		char *block = result + class_size;
 		for (long offset = class_size; offset < 0x2000; offset += class_size, block += class_size)
 		{
-			pool->unknownf0344[size_class]++;
-			pool->unknownf0388[size_class]++;
-			pool->unknown2e8[size_class].first--;
-			*(long *)block = pool->unknown24[size_class];
-			pool->unknown24[size_class] = (long)block;
+			pool->total_block_counts[size_class]++;
+			pool->free_block_counts[size_class]++;
+			pool->in_use_counts[size_class].first--;
+			*(long *)block = pool->free_lists[size_class];
+			pool->free_lists[size_class] = (long)block;
 		}
-		pool->unknown2e8[size_class].first = in_use;
-		pool->unknownf0344[size_class]++;
+		pool->in_use_counts[size_class].first = in_use;
+		pool->total_block_counts[size_class]++;
 		return result;
 	}
 	return 0;
@@ -164,12 +164,12 @@ void *c_havok_page_pool_allocator::allocate16(long size, long memory_class)
 		{
 			size_class = large_classes[(size - 1) >> 10];
 		}
-		long *free_block = (long *)unknown24[size_class];
-		unknown2e8[size_class].first++;
+		long *free_block = (long *)free_lists[size_class];
+		in_use_counts[size_class].first++;
 		if (free_block)
 		{
-			unknown24[size_class] = *free_block;
-			unknownf0388[size_class]--;
+			free_lists[size_class] = *free_block;
+			free_block_counts[size_class]--;
 			return free_block;
 		}
 		return 0x200 >= size ? refill_small_22c830(this, size_class) : refill_large_22c830(this, size_class);
@@ -191,10 +191,10 @@ void c_havok_page_pool_allocator::deallocate16(void *address, long size, long me
 		{
 			size_class = large_classes[(size - 1) >> 10];
 		}
-		unknownf0388[size_class]++;
-		unknown2e8[size_class].first--;
-		*(long *)address = unknown24[size_class];
-		unknown24[size_class] = (long)address;
+		free_block_counts[size_class]++;
+		in_use_counts[size_class].first--;
+		*(long *)address = free_lists[size_class];
+		free_lists[size_class] = (long)address;
 	}
 	else
 	{
@@ -207,13 +207,13 @@ void c_havok_page_pool_allocator::deallocate16(void *address, long size, long me
 void c_havok_page_pool_allocator::method7(long unknown)
 {
 	long *statistics = (long *)unknown;
-	statistics[2] = unknown2d0[2];
-	statistics[3] = unknown2d0[3];
+	statistics[2] = pool_statistics[2];
+	statistics[3] = pool_statistics[3];
 	long used = 0;
 	for (long i = 1; i < 17; i++)
 	{
-		used += unknown2e8[i].first * class_sizes[i];
+		used += in_use_counts[i].first * class_sizes[i];
 	}
-	statistics[0] = (page_size + unknown2e4) * unknown2d0[0];
+	statistics[0] = (page_size + page_overhead) * pool_statistics[0];
 	statistics[1] = used;
 }

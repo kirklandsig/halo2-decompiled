@@ -12,16 +12,16 @@ struct s_index_pair
 {
 	long index;
 	byte unknown04[2];
-	short index2;
+	short animation_index;
 };
 
 struct s_index_triple
 {
 	long index;
 	byte unknown04[2];
-	short index2;
+	short animation_index;
 	byte unknown08[0x60];
-	long index3;
+	long graph_tag_index;
 };
 
 struct s_small_index
@@ -69,14 +69,14 @@ unsigned long string_length_255(const char *string)
 // @retail 0x000b6760
 inline bool animation_channel_has_animation(const s_index_pair *pair)
 {
-	return pair->index != NONE && pair->index2 != NONE;
+	return pair->index != NONE && pair->animation_index != NONE;
 }
 
 // Tells whether an animation state has a graph and its first channel has an animation.
 // @retail 0x000b6780
 bool animation_state_has_animation(const s_index_triple *triple)
 {
-	return triple->index3 != NONE && triple->index != NONE && triple->index2 != NONE;
+	return triple->graph_tag_index != NONE && triple->index != NONE && triple->animation_index != NONE;
 }
 
 __declspec(noinline) short havok_component_main_body_index(const s_small_index *data);

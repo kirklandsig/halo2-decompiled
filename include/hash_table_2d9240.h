@@ -17,7 +17,7 @@ class c_havok_hash_table
 {
 public:
 	unsigned long *slots;
-	long field_4;
+	long entry_count;
 	long mask;
 
 	~c_havok_hash_table();

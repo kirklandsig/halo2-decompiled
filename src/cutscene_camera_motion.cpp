@@ -144,7 +144,7 @@ static __forceinline long real_to_long(real value);
 
 static inline long camera_seconds_to_ticks_round(real seconds)
 {
-	return real_to_long((real)g_game_time_globals->field_2_3 * seconds);
+	return real_to_long((real)g_game_time_globals->ticks_per_second * seconds);
 }
 
 /* the cross product a x b, its components computed before the stores (the shared
@@ -711,9 +711,9 @@ struct s_observer_command
 	long object_index;
 	real timer;
 	byte unknown8c[4];
-	byte unknown90;
+	byte fov_channel_flags;
 	byte unknown91[0xa4 - 0x91];
-	real unknowna4;
+	real fov_timer;
 };
 
 extern real g_camera_default_fov;
@@ -742,7 +742,7 @@ void __stdcall camera_scripting_on_director_update(long user_index, long unused,
 	real field_of_view;
 
 	command->flags = 8;
-	if (g_game_time_globals->active && g_game_time_globals->unknown01)
+	if (g_game_time_globals->active && g_game_time_globals->is_paused)
 	{
 		command->flags = 0x28;
 	}
@@ -915,7 +915,7 @@ void __stdcall camera_scripting_on_director_update(long user_index, long unused,
 		}
 	}
 	command->field_of_view = field_of_view;
-	command->unknown90 = 3;
-	command->unknowna4 = 0.0f;
+	command->fov_channel_flags = 3;
+	command->fov_timer = 0.0f;
 	camera_command_make_valid(command);
 }

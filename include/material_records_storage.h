@@ -10,7 +10,7 @@
 
 struct s_visible_geometry_pass
 {
-	byte unknown00[0x2a78];
+	byte visibility_query_state[0x2a78];
 	long active;
 };
 
@@ -28,7 +28,7 @@ struct s_visible_geometry_globals
 	s_visible_geometry_pass *state;
 	union
 	{
-		byte unknown0c[0x9b0 - 0xc];
+		byte weights_and_materials[0x9b0 - 0xc];
 		struct
 		{
 			byte weights[850];
@@ -43,14 +43,14 @@ struct s_visible_geometry_globals
 
 struct s_material_records_storage
 {
-    s_visible_geometry_entry field_0[850];
+    s_visible_geometry_entry visible_geometry_entries[850];
     s_visible_geometry_globals positions;
 };
 
 extern s_material_records_storage g_material_records_storage;
-#define g_visible_geometry_entries (g_material_records_storage.field_0)
+#define g_visible_geometry_entries (g_material_records_storage.visible_geometry_entries)
 #define g_visible_geometry_globals (g_material_records_storage.positions)
-typedef char assert_material_records_offset_0[(offsetof(s_material_records_storage, field_0) == 0x0) ? 1 : -1];
+typedef char assert_material_records_offset_0[(offsetof(s_material_records_storage, visible_geometry_entries) == 0x0) ? 1 : -1];
 typedef char assert_material_records_offset_6a40[(offsetof(s_material_records_storage, positions) == 0x6a40) ? 1 : -1];
 
 typedef char assert_material_records_size[(sizeof(s_material_records_storage) == 0x6a40 + 0xe38) ? 1 : -1];

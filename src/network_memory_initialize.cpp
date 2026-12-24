@@ -121,7 +121,7 @@ public:
 		stream_window_construct(&m_fragment_window, 0x200);
 		m_active = false;
 		m_owner = 0;
-		m_unknown0c = 0;
+		codec_table = 0;
 	}
 };
 
@@ -133,8 +133,8 @@ public:
 	__forceinline c_entity_table_storage()
 	{
 		initialized = false;
-		unknown08 = 0;
-		unknown0c = 0;
+		world = 0;
+		distribution = 0;
 		handlers = 0;
 	}
 };
@@ -144,9 +144,9 @@ class c_event_dispatcher_storage : public c_simulation_event_dispatcher
 public:
 	__forceinline c_event_dispatcher_storage()
 	{
-		unknown04[0] = 0;
-		*(long *)&unknown04[4] = 0;
-		*(long *)&unknown04[8] = 0;
+		world_binding[0] = 0;
+		*(long *)&world_binding[4] = 0;
+		*(long *)&world_binding[8] = 0;
 		handlers = 0;
 		datums = 0;
 	}
@@ -205,8 +205,8 @@ static __forceinline void network_data_array_new(s_record_pool *data, const char
 
 	memset(data, 0, sizeof(s_record_pool));
 	strncpy(data->name, name, 0x20);
-	data->flag0 = 1;
-	data->flag1 = 1;
+	data->uses_external_storage = 1;
+	data->is_disconnected = 1;
 	data->name[0x1f] = 0;
 	data->maximum_count = maximum_count;
 	data->size = size;
@@ -216,8 +216,8 @@ static __forceinline void network_data_array_new(s_record_pool *data, const char
 	data->valid = 0;
 	data->bitmap = (dword *)(elements + maximum_count * size);
 	data->allocator = allocator;
-	data->flag0 = 0;
-	data->flag1 = 0;
+	data->uses_external_storage = 0;
+	data->is_disconnected = 0;
 	data->data = elements;
 	memset(data->bitmap, 0, ((maximum_count + 31) >> 5) * 4);
 }
@@ -257,12 +257,12 @@ void __stdcall network_memory_initialize(long stage)
 	if (stage <= 1)
 	{
 		g_simulation_view_capacity = g_link_connection_capacity = 15;
-		g_network_heap_size = g_network_configuration.value1720;
+		g_network_heap_size = g_network_configuration.distributed_heap_size;
 		g_simulation_distribution_available = 1;
 	}
 	else
 	{
-		g_network_heap_size = g_network_configuration.value1724;
+		g_network_heap_size = g_network_configuration.single_connection_heap_size;
 		g_simulation_view_capacity = g_link_connection_capacity = 1;
 		g_simulation_distribution_available = 0;
 	}

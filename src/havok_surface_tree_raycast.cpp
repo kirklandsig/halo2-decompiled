@@ -41,7 +41,7 @@ struct s_havok_filtered_ray
 {
 	__m128 from;
 	__m128 to;
-	long field_20;
+	long filter_key;
 	class c_havok_ray_leaf_filter *filter;
 
 	// takes another ray's ends and filter
@@ -49,7 +49,7 @@ struct s_havok_filtered_ray
 	{
 		from = other->from;
 		to = other->to;
-		field_20 = other->field_20;
+		filter_key = other->filter_key;
 		filter = other->filter;
 	}
 };
@@ -80,7 +80,7 @@ public:
 struct s_havok_ray_callback_limit
 {
 	long field_0;
-	long field_4;
+	long early_out_fraction;
 };
 
 // where the closest hit so far is kept
@@ -132,7 +132,7 @@ struct s_havok_ray_leaf_context
 {
 	c_havok_raycast_leaf *leaf;
 	long key;
-	long field_8;
+	long placement;
 	s_havok_ray_context *output;
 };
 
@@ -206,7 +206,7 @@ struct c_havok_tree_ray_cast
 	bool hit;
 	union
 	{
-		long field_54;
+		long cutoff_fraction;
 		float fraction;
 	};
 	s_havok_closest_ray_hit *closest;
@@ -642,18 +642,18 @@ reached:
 			return;
 		}
 		hit = true;
-		field_54 = closest->fraction;
+		cutoff_fraction = closest->fraction;
 		closest->key = key;
 	}
 	else
 	{
 		s_havok_ray_leaf_context info;
 		info.output = output;
-		info.field_8 = ((long *)output)[2];
+		info.placement = ((long *)output)[2];
 		info.leaf = leaf;
 		info.key = key;
 		leaf->cast_reporting(&ray, &info, callback);
-		field_54 = ((s_havok_ray_callback_limit const *)callback)->field_4;
+		cutoff_fraction = ((s_havok_ray_callback_limit const *)callback)->early_out_fraction;
 	}
 }
 
@@ -706,7 +706,7 @@ void c_havok_tree_ray_cast::havok_tree_collect_ray_hits(void const *shape_, void
 	closest = 0;
 	output = output_;
 	callback = callback_;
-	field_54 = ((s_havok_ray_callback_limit const *)callback_)->field_4;
+	cutoff_fraction = ((s_havok_ray_callback_limit const *)callback_)->early_out_fraction;
 	s_havok_raycast_tree const *source = (s_havok_raycast_tree const *)tree_;
 	tree = source;
 	// the tree's commands are always there

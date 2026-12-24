@@ -12,7 +12,7 @@ issue #9). Its neighbours `0x211030` (`src/physics_medium_masses.cpp`) and `0x21
 seconds, using a physics definition that its two callers find by tag index:
 
 1. It picks a medium. Unless the caller says otherwise, that is always the one
-   that `0x211030` derives from `g_physics_globals->unknown8` (see
+   that `0x211030` derives from `g_physics_globals->air_density` (see
    [The medium](#the-medium-0x21108a0x2111b4)).
 2. It reads a cell vector at the point (`particle_direction_sample_cell` or
    `particle_direction_sample_location`, the cells of `src/vocalization_selection.cpp`).
@@ -66,7 +66,7 @@ both cell calls share (see [Code-shape notes](#code-shape-notes)).
 
 | Argument | Where | Use here |
 | --- | --- | --- |
-| `flags` | `entry+4` | Bit 0: the caller gives a cell index (`0x2110d1`). Bit 1: with bit 0, use the `unknown4` medium (`0x2110e3`–`0x2110ed`). Bit 2: no collision (`0x2112d0`) |
+| `flags` | `entry+4` | Bit 0: the caller gives a cell index (`0x2110d1`). Bit 1: with bit 0, use the `water_density` medium (`0x2110e3`–`0x2110ed`). Bit 2: no collision (`0x2112d0`) |
 | `physics` | `entry+8` | The definition, held in `ebp` (`0x21106d`) |
 | `location` | `entry+0xc` | An `s_location`, read by `particle_direction_sample_location` and rewritten when a lookup gives a leaf |
 | `cell_slot` | `entry+0x10` | Read only under bit 0, as `particle_direction_sample_cell`'s index (`0x2110e6`) |
@@ -131,8 +131,8 @@ it, so the names below describe what each field does here:
 | `+0` | dword flags | `0x21109c`, `0x2111a3`, `0x2112ae` | Bit 1 (`0x2`): collide with the structure, and run `collision_trace_line`'s per-cluster test (see [Collision flags](#collision-flags-0x2112ae0x2112d8)). Bit 2 (`0x4`): collide with the clusters' planes. Bits 3 and 4 (`0x8`, `0x10`): the cell mode's bits 0 and 1. Bit 5 (`0x20`): no gravity |
 | `+4` | real | `0x211093` | Added to the medium's unit mass (`0x211129`, `0x211178`); read here as the point's own unit mass (an inference, see [Findings](#findings)) |
 | `+0x20` | real | `0x211124`, `0x21113b`, `0x21116b`, `0x211182` | Density, compared with the medium's |
-| `+0x24` | real | `0x211193` | Drag coefficient in the `unknown8` medium |
-| `+0x28` | real | `0x21114c` | Drag coefficient in the `unknown4` medium |
+| `+0x24` | real | `0x211193` | Drag coefficient in the `air_density` medium |
+| `+0x28` | real | `0x21114c` | Drag coefficient in the `water_density` medium |
 | `+0x2c` | real | `0x211448` | Tangential loss on a bounce (`1 − x` keeps the rest) |
 | `+0x30` | real | `0x211451` | Normal restitution on a bounce |
 
@@ -140,9 +140,9 @@ it, so the names below describe what each field does here:
 
 | Global | What it is | Source |
 | --- | --- | --- |
-| `g_physics_globals` | `s_physics_globals *`: `+0` gravity (4.1712594), `+4` `unknown4` (1.0), `+8` `unknown8` (0.0011) | `src/physics_globals.cpp:16`–`18`, `include/physics_globals.h:10`; `+0` as gravity: `src/projectiles.cpp:863` |
-| `g_physics_water_unit_mass` | `unknown4 · 118613.344` | `src/physics_medium_masses.cpp:14` |
-| `g_physics_air_unit_mass` | `unknown8 · 118613.344` | `src/physics_medium_masses.cpp:13` |
+| `g_physics_globals` | `s_physics_globals *`: `+0` gravity (4.1712594), `+4` `water_density` (1.0), `+8` `air_density` (0.0011) | `src/physics_globals.cpp:16`–`18`, `include/physics_globals.h:10`; `+0` as gravity: `src/projectiles.cpp:863` |
+| `g_physics_water_unit_mass` | `water_density · 118613.344` | `src/physics_medium_masses.cpp:14` |
+| `g_physics_air_unit_mass` | `air_density · 118613.344` | `src/physics_medium_masses.cpp:13` |
 
 `0x211030` is the only writer of `g_physics_water_unit_mass` and `g_physics_air_unit_mass`, and `0x211060` the
 only other reader (`tools/xrefs.py`).
@@ -175,7 +175,7 @@ calls, and `edi` points at the cell vector (`0x2110d5`).
   `location` in `ecx` (`0x2110f7`–`0x211106`), and `bl` is its return value.
   Retail's `0x211b30` always returns 0 (`xor al, al` at `0x211b67`; the repo's
   source returns `false`, `src/vocalization_selection.cpp:1053`). So without bit 0
-  the function always uses the `unknown8` medium.
+  the function always uses the `air_density` medium.
 
 `particle_direction_sample_cell` (`src/vocalization_selection.cpp:1006`–`1038`) writes the cell's
 direction plus a noise term, or `*g_real_math_zero_vector3d` when the index is out of range or
@@ -190,7 +190,7 @@ values:
 | Value | `bl` set (`0x211117`) | `bl` clear (`0x21115e`) |
 | --- | --- | --- |
 | unit mass (`entry−0x88`) | `g_physics_water_unit_mass + physics[+4]` | `g_physics_air_unit_mass + physics[+4]` |
-| `b` | `2 · density / (g_physics_globals->unknown4 + density)` | `2 · density / (g_physics_globals->unknown8 + density)` |
+| `b` | `2 · density / (g_physics_globals->water_density + density)` | `2 · density / (g_physics_globals->air_density + density)` |
 | drag coefficient (`xmm1`) | `physics[+0x28]` | `physics[+0x24]` |
 | return flags | 2 | 1 |
 
@@ -214,7 +214,7 @@ at `0x45dbe0` (`fucomip`, then the `test ah, 0x44` pattern).
 ### Gravity and drag (`0x211250`–`0x2112a9`)
 
 ```
-velocity.k += g_physics_globals->unknown0 · gravity_scale · dt;   // 0x211250–0x21126c
+velocity.k += g_physics_globals->gravity · gravity_scale · dt;   // 0x211250–0x21126c
 velocity.j += (cell.j − velocity.j) · drag;              // stored at 0x211284
 velocity.i += (cell.i − velocity.i) · drag;              // stored at 0x2112a5
 velocity.k += (cell.k − velocity.k) · drag;              // stored at 0x2112a9
@@ -330,14 +330,14 @@ long physics_move_point(dword flags, s_point_mover_settings const *physics, s_lo
 	if (medium_4)
 	{
 		unit_mass = g_physics_water_unit_mass + physics->unit_mass;
-		buoyancy = physics->density * 2.0f / (g_physics_globals->unknown4 + physics->density);
+		buoyancy = physics->density * 2.0f / (g_physics_globals->water_density + physics->density);
 		coefficient = physics->drag_4;
 		result = 2;
 	}
 	else
 	{
 		unit_mass = g_physics_air_unit_mass + physics->unit_mass;
-		buoyancy = physics->density * 2.0f / (g_physics_globals->unknown8 + physics->density);
+		buoyancy = physics->density * 2.0f / (g_physics_globals->air_density + physics->density);
 		coefficient = physics->drag_8;
 		result = 1;
 	}
@@ -366,7 +366,7 @@ long physics_move_point(dword flags, s_point_mover_settings const *physics, s_lo
 	else
 		drag = coefficient != 0.0f ? 1.0f : 0.0f;
 
-	velocity->k += g_physics_globals->unknown0 * gravity_scale * dt;
+	velocity->k += g_physics_globals->gravity * gravity_scale * dt;
 	velocity->i += (cell.i - velocity->i) * drag;
 	velocity->j += (cell.j - velocity->j) * drag;
 	velocity->k += (cell.k - velocity->k) * drag;
@@ -478,7 +478,7 @@ others are `matched`.
 
 | Where | Declaration | Retail |
 | --- | --- | --- |
-| `src/flexible_chain.cpp:86`, `src/contrail_points.cpp:20` | `void physics_move_point(long unknown0, void *physics, s_location *location, long unknown3, point3f *position, long unknown5, long unknown6, long unknown7, real radius, real dt, vector3f *velocity)` | Returns the flags in `eax` (neither caller reads them). `unknown0` is `flags`, `unknown3` the cell index, `unknown5` a `vector3f const *`, `unknown6` a `vector3f *`, `unknown7` a `short *`; `velocity` is in `eax` |
+| `src/flexible_chain.cpp:86`, `src/contrail_points.cpp:20` | `void physics_move_point(long gravity, void *physics, s_location *location, long unknown3, point3f *position, long unknown5, long unknown6, long unknown7, real radius, real dt, vector3f *velocity)` | Returns the flags in `eax` (neither caller reads them). `gravity` is `flags`, `unknown3` the cell index, `unknown5` a `vector3f const *`, `unknown6` a `vector3f *`, `unknown7` a `short *`; `velocity` is in `eax` |
 | `src/stubs/lane_r.cpp:26`–`27` | The same signature, `// @stub 0x211060`, empty body | — |
 | `src/vocalization_selection.cpp:1006` | `void particle_direction_sample_cell(short index, real const *position, byte flags, vector3f *out)` | `index` in `ax`, `out` in `edi`; `position` and `flags` on the stack, `ret 8` |
 | `src/vocalization_selection.cpp:1041` | `bool particle_direction_sample_location(byte const *location, real const *position, byte flags, vector3f *out)` | `location` in `ecx`, `out` in `edi` (passed through); `position` and `flags` on the stack, `ret 8`; always returns 0 |
@@ -504,13 +504,13 @@ others are `matched`.
   steps of `(4π/3) · 1000 · 3.048³` = 118613.33 (the stored float is
   118613.34375; one step here is 0.0078). If it is that product, `g_physics_water_unit_mass`
   and `g_physics_air_unit_mass` are the masses of a sphere of radius one world unit, in
-  kilograms, of densities `unknown4` and `unknown8` in g/mL, with a world
+  kilograms, of densities `water_density` and `air_density` in g/mL, with a world
   unit of 3.048 m. The repo already uses 3.048 for the world unit's metres
-  (`SetDistanceFactor(3.048f, …)`, `src/sound_driver_initialization.cpp:110`). `unknown4`
-  = 1.0 and `unknown8` = 0.0011 then read as water and air, and the
+  (`SetDistanceFactor(3.048f, …)`, `src/sound_driver_initialization.cpp:110`). `water_density`
+  = 1.0 and `air_density` = 0.0011 then read as water and air, and the
   definition's `+4` as its own unit mass, added to the medium's. This is an
   inference from the arithmetic; the repo names none of it.
-- **The location path never uses the `unknown4` medium**, because retail's
+- **The location path never uses the `water_density` medium**, because retail's
   `0x211b30` always returns 0. Only a caller that sets `flags` bit 0 can
   choose it with bit 1, and neither existing caller does.
 - **`particle_direction_sample_location`'s name for its first argument** is

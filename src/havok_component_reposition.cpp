@@ -46,7 +46,7 @@ PRIVATE __forceinline vector3f *transform_forward_normalize_1d3fc0(transform4x3f
 
 static inline bool havok_component_begin_rebuild(s_havok_component *component)
 {
- bool was_active = TEST_FIELD_BIT(component->flag5);
+ bool was_active = TEST_FIELD_BIT(component->is_in_world);
  if (was_active)
   havok_component_remove_from_world(component);
  havok_component_release_bodies(component);
@@ -73,14 +73,14 @@ void __stdcall havok_component_reposition_bodies(long arg_0, s_havok_component *
 {
  real local_0;
  transform4x3f local_1[6];
- if (TEST_FIELD_BIT(arg_1->flag10))
+ if (TEST_FIELD_BIT(arg_1->is_constrained_to_world))
  {
   bool was_active = havok_component_begin_rebuild(arg_1);
   object_refresh_nodes_and_bounds(arg_1->object_index);
   havok_component_build_for_object(arg_0);
   havok_component_end_rebuild(arg_1, was_active);
  }
- else if (TEST_FIELD_BIT(arg_1->flag9))
+ else if (TEST_FIELD_BIT(arg_1->is_single_root_body))
  {
   object_compute_world_transform(arg_1->object_index, &local_1[0]);
   byte *local_8 = (byte *)g_object_headers->data;
@@ -99,7 +99,7 @@ void __stdcall havok_component_reposition_bodies(long arg_0, s_havok_component *
   {
    arg_1->rigid_body_matrix_get(local_9, &local_1[3]);
    matrix4x3_concatenate(&local_1[5], &local_1[3], &local_1[0]);
-   if (arg_1->unknown04 & 0x10000)
+   if (arg_1->flags & 0x10000)
    {
     vector3f *forward = transform_forward_normalize_1d3fc0(&local_1[0]);
     vector3f *up = vector3f_normalize_axis(&local_1[0].up);
@@ -113,6 +113,6 @@ void __stdcall havok_component_reposition_bodies(long arg_0, s_havok_component *
    }
    havok_component_rigid_body_matrix_set(local_9, arg_1, &local_1[0]);
   }
-  arg_1->unknown04 |= 0x10000;
+  arg_1->flags |= 0x10000;
  }
 }

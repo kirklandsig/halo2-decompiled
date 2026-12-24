@@ -18,26 +18,26 @@ struct s_object
 		struct
 		{
 			dword : 14;
-			dword flag14 : 1;
-			dword flag15 : 1;
+			dword is_on_garbage_list : 1;
+			dword is_exempt_from_cleanup : 1;
 			dword : 16;
 		};
 	};
 	byte unknown08[0x14];
 	long next_index;
 	long next_time;
-	byte export24;
-	byte export25;
+	byte emblem_foreground;
+	byte emblem_background;
 	byte export_flags;
 	byte unknown27[0xad];
-	long unknownd4;
-	byte unknownd8;
+	long network_entity_index;
+	byte smoothing_flags;
 };
 
 struct s_object_header
 {
 	short identifier;
-	byte flag0 : 1;
+	byte is_in_use : 1;
 	byte : 7;
 	byte type;
 	byte unknown04[4];
@@ -51,7 +51,7 @@ struct s_object_list
 	short unknown06;
 	long first_index;
 	byte unknown0c[8];
-	long time14;
+	long last_loud_shot_time;
 
 };
 
@@ -79,8 +79,8 @@ bool object_value_from(long object_index, long id, real *value_out)
 			switch (id)
 			{
 			case 0x0d0005ff: value = 1.0f; break;
-			case 0x170005fa: value = object->export24 * (1.0f / 64.0f); break;
-			case 0x170005fb: value = object->export25 * (1.0f / 32.0f); break;
+			case 0x170005fa: value = object->emblem_foreground * (1.0f / 64.0f); break;
+			case 0x170005fb: value = object->emblem_background * (1.0f / 32.0f); break;
 			case 0x180005fc: if (!(object->export_flags & 1)) value = 1.0f; break;
 			case 0x1d0005fd: value = (object->export_flags & 2) ? 1.0f : -1.0f; break;
 			case 0x1d0005fe: value = (object->export_flags & 4) ? 1.0f : -1.0f; break;
@@ -109,7 +109,7 @@ long holiday_get_today();
 // @retail 0xbca70
 real loud_shot_get_function_value()
 {
-	long stamp = g_object_globals->time14;
+	long stamp = g_object_globals->last_loud_shot_time;
 	real result = 1.0f;
 	if (stamp && g_game_time_globals->game_time > stamp)
 	{
@@ -200,7 +200,7 @@ long object_from_scenario_name(short index)
 // @retail 0xbb780
 void object_attach_simulation_entity(long object_index, long value)
 {
-	((s_object_header *)g_object_headers->data)[object_index & 0xffff].object->unknownd4 = value;
+	((s_object_header *)g_object_headers->data)[object_index & 0xffff].object->network_entity_index = value;
 	object_dispatch_attach_simulation_entity(object_index);
 }
 
@@ -212,16 +212,16 @@ void object_detach_simulation_entity(long object_index)
 {
 	s_object *object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 	object_dispatch_detach_simulation_entity(object_index);
-	object->unknownd4 = NONE;
-	object->unknownd8 = 0;
+	object->network_entity_index = NONE;
+	object->smoothing_flags = 0;
 }
 
 PRIVATE __forceinline void object_clear_notification_inline(long object_index)
 {
 	s_object *object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 	object_dispatch_detach_simulation_entity(object_index);
-	object->unknownd4 = NONE;
-	object->unknownd8 = 0;
+	object->network_entity_index = NONE;
+	object->smoothing_flags = 0;
 }
 
 // Detaches the network entity from every object that has one.
@@ -236,7 +236,7 @@ void objects_detach_simulation_entities()
 	object_iterator_new(&state.iterator, 0, 0);
 	while ((state.object = object_advance_walk(&state.iterator)) != 0)
 	{
-		if (state.object->unknownd4 != NONE)
+		if (state.object->network_entity_index != NONE)
 			object_clear_notification_inline(state.iterator.object_index);
 	}
 }
@@ -283,18 +283,18 @@ void object_list_update(long object_index, bool add, long delta)
 
 	if (add)
 	{
-		if (!TEST_FIELD_BIT(object->flag14) && !TEST_FIELD_BIT(object->flag15))
+		if (!TEST_FIELD_BIT(object->is_on_garbage_list) && !TEST_FIELD_BIT(object->is_exempt_from_cleanup))
 		{
 			s_object_list *list = g_object_globals;
 			object->next_index = list->first_index;
 			list->first_index = object_index;
-			object->flag14 = 1;
-			if (TEST_FIELD_BIT(header->flag0))
+			object->is_on_garbage_list = 1;
+			if (TEST_FIELD_BIT(header->is_in_use))
 				list->count++;
 		}
 		object->next_time = (object->next_time > delta + g_game_time_globals->game_time) ? object->next_time : delta + g_game_time_globals->game_time;
 	}
-	else if (TEST_FIELD_BIT(object->flag14))
+	else if (TEST_FIELD_BIT(object->is_on_garbage_list))
 	{
 		s_object_list *list = g_object_globals;
 		long *link = &list->first_index;
@@ -304,7 +304,7 @@ void object_list_update(long object_index, bool add, long delta)
 		*link = next;
 		next = NONE;
 		object->flags &= ~0x4000UL;
-		if (TEST_FIELD_BIT(header->flag0))
+		if (TEST_FIELD_BIT(header->is_in_use))
 			list->count--;
 	}
 }
@@ -329,7 +329,7 @@ bool __stdcall object_query_function_value(long object_index, long id, real *out
     {
     case 0x030005a6: value = 1.0f; break;
     case 0x040005a7: value = 0.0f; break;
-    case 0x0500055b: value = TEST_FIELD_BIT(((s_object_flags_10a *)object)->bit2) ? 0.0f : 1.0f; break;
+    case 0x0500055b: value = TEST_FIELD_BIT(((s_object_flags_10a *)object)->has_died) ? 0.0f : 1.0f; break;
     case 0x0700055c:
         {
             transform4x3f *matrix = object_node_transform(object_index, 0);
@@ -440,7 +440,7 @@ struct s_colour_choice_ab
     real weight;
     color3f lower;
     color3f upper;
-    long field_1c_4;
+    long required_model_variant;
 };
 struct s_colour_choices_ab
 {
@@ -494,7 +494,7 @@ void __stdcall object_choose_tint_colors(long object_index, dword color_mask, co
                 for (long j = 0; choice_count > j; ++j)
                 {
                     s_colour_choice_ab *choice = &entry->choices[j];
-                    if (!choice->field_1c_4 || choice->field_1c_4 == variant)
+                    if (!choice->required_model_variant || choice->required_model_variant == variant)
                     {
                         last = j;
                         weight += choice->weight;

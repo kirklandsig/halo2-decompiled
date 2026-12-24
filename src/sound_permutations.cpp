@@ -249,7 +249,7 @@ struct s_sound_timer_flags
 // @retail 0x20b660
 void sound_update_cooldowns(void)
 {
-    long period = real_to_long(g_game_time_globals->field_2_3 * 56.25f);
+    long period = real_to_long(g_game_time_globals->ticks_per_second * 56.25f);
     if (g_current_game_options->state == 1 && g_game_time_globals->game_time % (short)period == 0)
     {
         s_tag_iterator iterator;

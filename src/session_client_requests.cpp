@@ -100,7 +100,7 @@ void __stdcall session_client_update_requests(void *object)
     reason = 12;
    if (!reason)
     reason = network_session_evaluate_join_request(client->session, (s_session_join_request *)(data + 0x18));
-   network_session_reply_join_request(client->session, (long)request->key04, (s_session_join_request *)(data + 0x18), reason);
+   network_session_reply_join_request(client->session, (long)request->sender_address, (s_session_join_request *)(data + 0x18), reason);
    session_client_remove_request(client, request);
   }
   request = next;
@@ -116,7 +116,7 @@ void __stdcall session_client_update_requests(void *object)
   {
    if (memcmp(&session->members[host].id, &current.machine_ids[machine], sizeof(s_session_id)))
    {
-    if (network_session_time_since(current.machine_times[machine]) >= g_network_configuration.value360)
+    if (network_session_time_since(current.machine_times[machine]) >= g_network_configuration.missing_player_wait_time)
     {
      for (long player = 0; player < current.player_count; player++)
      {
@@ -144,7 +144,7 @@ void __stdcall session_client_update_requests(void *object)
    if (reservation->active && !reservation->joined)
     pending++;
   }
-  if (session->value4994 - session->player_count - pending <= 0) break;
+  if (session->max_player_count - session->player_count - pending <= 0) break;
   request = client->requests;
   s_session_request *best = 0;
   summary = (s_session_summary *)session_get_data_4a00(session);
@@ -165,24 +165,24 @@ void __stdcall session_client_update_requests(void *object)
    else reason = network_session_evaluate_join_request(client->session, (s_session_join_request *)(data + 0x18));
    if (reason)
    {
-    network_session_reply_join_request(client->session, (long)request->key04, (s_session_join_request *)(data + 0x18), reason);
+    network_session_reply_join_request(client->session, (long)request->sender_address, (s_session_join_request *)(data + 0x18), reason);
     session_client_remove_request(client, request);
    }
    else
    {
     *(long *)(data + 0x1c4) = 0;
-    long score = *(long *)(data + 0x178) * g_network_configuration.value368;
+    long score = *(long *)(data + 0x178) * g_network_configuration.request_wait_weight;
     if (score < 0) score = 0;
-    else if (score > g_network_configuration.value364) score = g_network_configuration.value364;
+    else if (score > g_network_configuration.maximum_wait_bonus) score = g_network_configuration.maximum_wait_bonus;
     *(long *)(data + 0x1c4) = score;
     if (*(dword *)(ratings + 0x360) & (1 << (*(long *)(data + 0x18) - 1)))
-     *(long *)(data + 0x1c4) += g_network_configuration.value36c;
-    *(long *)(data + 0x1c4) -= abs(*(long *)(data + 0x180) - *(long *)ratings) * g_network_configuration.value370;
+     *(long *)(data + 0x1c4) += g_network_configuration.party_team_bonus;
+    *(long *)(data + 0x1c4) -= abs(*(long *)(data + 0x180) - *(long *)ratings) * g_network_configuration.rating_gap_penalty;
    }
    request = next;
   }
   for (request = client->requests; request; request = request->next)
-   if (!best || *(long *)request->unknown1c4 > *(long *)best->unknown1c4) best = request;
+   if (!best || *(long *)request->score > *(long *)best->score) best = request;
   if (!best) break;
   s_session_summary current = *summary;
   byte *data = (byte *)best;
@@ -190,10 +190,10 @@ void __stdcall session_client_update_requests(void *object)
    *(long *)(data + 0x18), (XUID *)(data + 0x1c), (long *)(data + 0x11c), (long *)(data + 0xdc)))
   {
    network_session_host_set_summary(client->session, &current);
-   network_session_reply_join_request(client->session, (long)best->key04, (s_session_join_request *)(data + 0x18), 0);
+   network_session_reply_join_request(client->session, (long)best->sender_address, (s_session_join_request *)(data + 0x18), 0);
   }
   else
-   network_session_reply_join_request(client->session, (long)best->key04, (s_session_join_request *)(data + 0x18), 3);
+   network_session_reply_join_request(client->session, (long)best->sender_address, (s_session_join_request *)(data + 0x18), 3);
   session_client_remove_request(client, best);
  }
 }

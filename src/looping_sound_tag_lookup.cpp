@@ -13,7 +13,7 @@ struct s_looping_sound_lookup_flags
 	word flag2 : 1;
 	word flag3 : 1;
 	word flag4 : 1;
-	word flag5 : 1;
+	word is_active_for_tag : 1;
 	word flag6 : 1;
 	word flag7 : 1;
 	word flag8 : 8;
@@ -40,7 +40,7 @@ long __stdcall looping_sound_find_by_tag(long value)
 	{
 		s_looping_sound_lookup_entry *element = (s_looping_sound_lookup_entry *)(array->data + sizeof(s_looping_sound_lookup_entry) * (datum & 0xffff));
 
-		if (element->value == value && TEST_FIELD_BIT(element->flags.flag5))
+		if (element->value == value && TEST_FIELD_BIT(element->flags.is_active_for_tag))
 			break;
 
 		datum = data_datum_index(array, data_find_index(array, datum == NONE ? 0 : (datum & 0xffff) + 1));

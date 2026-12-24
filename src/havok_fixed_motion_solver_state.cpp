@@ -50,10 +50,10 @@ void c_havok_keyframed_motion::set_source(c_havok_keyframed_motion *new_source)
 	if (new_source)
 	{
 		field_c = new_source->field_c;
-		field_20 = new_source->field_20;
-		field_20.m128_f32[3] = 0.0f;
-		field_70 = new_source->field_70;
-		field_60 = new_source->field_60;
+		local_centre_inverse_mass = new_source->local_centre_inverse_mass;
+		local_centre_inverse_mass.m128_f32[3] = 0.0f;
+		world_centre_and_fraction = new_source->world_centre_and_fraction;
+		previous_centre_and_sweep = new_source->previous_centre_and_sweep;
 	}
 }
 

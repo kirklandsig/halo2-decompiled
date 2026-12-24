@@ -8,20 +8,20 @@
 struct s_flock_avoidance_state
 {
 	byte field_0[0x12];
-	short field_12;
-	point3f field_14;
-	real field_20;
-	short field_24;
+	short nearby_player_mask;
+	point3f disturbance_position;
+	real disturbance_strength;
+	short disturbance_ticks;
 };
 
 struct s_flock_avoidance_settings
 {
 	byte field_0[0x54];
-	real field_54;
-	real field_58;
+	real minimum_speed;
+	real maximum_speed;
 	byte field_5c[0x10];
-	real field_6c;
-	real field_70;
+	real proximity_radius;
+	real avoidance_weight;
 };
 
 point3f *object_get_world_position(long arg_0, point3f *arg_1);
@@ -57,9 +57,9 @@ void flock_compute_avoidance(s_flock_avoidance_state const *arg_0, s_flock_avoid
 	*arg_3 = *g_real_math_zero_vector3d;
 	real local_0 = 0.0f;
 	real local_1 = 3.0f;
-	if (arg_1->field_6c > 0.0f)
-		local_1 = arg_1->field_6c;
-	if (arg_0->field_12 > 0)
+	if (arg_1->proximity_radius > 0.0f)
+		local_1 = arg_1->proximity_radius;
+	if (arg_0->nearby_player_mask > 0)
 	{
 		s_record_pool_iterator local_2;
 		local_2.data = g_player_records;
@@ -91,12 +91,12 @@ void flock_compute_avoidance(s_flock_avoidance_state const *arg_0, s_flock_avoid
 			}
 		}
 	}
-	if (arg_0->field_24 > 0)
+	if (arg_0->disturbance_ticks > 0)
 	{
 		vector3f local_9;
-		vector3d_from_points3d(arg_2, &arg_0->field_14, &local_9);
+		vector3d_from_points3d(arg_2, &arg_0->disturbance_position, &local_9);
 		real local_10 = vector3f_normalize_get_length(&local_9);
-		real local_11 = arg_0->field_20 * local_1;
+		real local_11 = arg_0->disturbance_strength * local_1;
 		real local_12 = 0.0f;
 		if (local_11 > local_10)
 			local_12 = 1.0f;
@@ -104,7 +104,7 @@ void flock_compute_avoidance(s_flock_avoidance_state const *arg_0, s_flock_avoid
 			local_12 = (local_11 * 2.0f - local_10) / local_11;
 		if (local_12 > 0.0f)
 		{
-			local_12 = arg_0->field_20 * local_12;
+			local_12 = arg_0->disturbance_strength * local_12;
 			vector3f_accumulate_scaled(arg_3, 0.0f - local_12, &local_9);
 			if (local_12 > local_0)
 				local_0 = local_12;
@@ -113,12 +113,12 @@ void flock_compute_avoidance(s_flock_avoidance_state const *arg_0, s_flock_avoid
 	if (local_0 > 0.0f)
 	{
 		vector3f_normalize_get_length(arg_3);
-		real local_13 = arg_1->field_70 * local_0;
+		real local_13 = arg_1->avoidance_weight * local_0;
 		arg_3->i *= local_13;
 		arg_3->j *= local_13;
 		arg_3->k *= local_13;
 		*arg_4 = local_0;
 		real local_14 = local_0 > 1.0f ? 1.0f : local_0;
-		*arg_5 = (arg_1->field_58 - arg_1->field_54) * local_14 + arg_1->field_54;
+		*arg_5 = (arg_1->maximum_speed - arg_1->minimum_speed) * local_14 + arg_1->minimum_speed;
 	}
 }

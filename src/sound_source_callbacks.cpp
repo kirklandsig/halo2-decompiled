@@ -19,7 +19,7 @@ void __stdcall sound_source_on_object_stop(long object_index, long source_index,
 	if (g_object_looping_sounds->valid && object_try_get(object_index, 3))
 	{
 		s_looping_sound_source *source = (s_looping_sound_source *)g_sound_sources->data + (source_index & 0xffff);
-		unit_animation_clear_sound_trigger(object_index, source->value0c);
+		unit_animation_clear_sound_trigger(object_index, source->definition_index);
 	}
 }
 
@@ -56,7 +56,7 @@ bool __stdcall sound_marker_is_equal(void const *a, void const *b)
 // @retail 0x18c980
 bool __stdcall sound_source_has_same_holder(long a, s_sound_source_state const *state_a, long b, s_sound_source_state const *state_b)
 {
-	return state_a->value24 != NONE && state_b->value24 != NONE && state_a->value24 == state_b->value24;
+	return state_a->holder_index != NONE && state_b->holder_index != NONE && state_a->holder_index == state_b->holder_index;
 }
 
 // Applies spatial settings from the sound class or a directional override from the source marker.
@@ -75,24 +75,24 @@ bool __stdcall sound_source_on_spatialization(long object_index, long tag_index,
 			{
 				spatialization->flags |= 2;
 			}
-			if (TEST_FIELD_BIT(class_spatialization->bits.bit1))
+			if (TEST_FIELD_BIT(class_spatialization->bits.overrides_voice_gain))
 			{
-				spatialization->value4 = class_spatialization->value8;
+				spatialization->voice_gain = class_spatialization->voice_gain;
 			}
-			if (TEST_FIELD_BIT(class_spatialization->bits.bit2))
+			if (TEST_FIELD_BIT(class_spatialization->bits.overrides_nonspatial_gain))
 			{
 				spatialization->flags |= 1;
-				spatialization->value8 = class_spatialization->valuec;
+				spatialization->nonspatial_gain = class_spatialization->valuec;
 			}
 		}
 	}
 	if (source->flags & 2)
 	{
 		spatialization->flags = 1;
-		spatialization->value8 = 0.0f;
-		spatialization->value4 = -64.0f;
-		spatialization->valuec = source->value1c;
-		spatialization->value10 = source->value20;
+		spatialization->nonspatial_gain = 0.0f;
+		spatialization->voice_gain = -64.0f;
+		spatialization->valuec = source->left_gain;
+		spatialization->right_gain = source->right_gain;
 	}
 	return source->flags != 0;
 }

@@ -7,13 +7,13 @@
 
 struct s_squad_starting_location
 {
-    long field_0;
-    point3f field_4;
-    short field_10;
+    long location_name;
+    point3f position;
+    short output_index;
     byte field_12[2];
-    vector2f field_14;
+    vector2f facing;
     byte field_1c[4];
-    short field_20;
+    short character_type_index;
     byte field_22[0x64 - 0x22];
 };
 
@@ -30,7 +30,7 @@ long squad_spawn_actor_at_location(long arg_0, short arg_1, short arg_2, bool ar
     {
         byte *local_3 = *(byte **)((byte *)g_scenario + 0x164) + (word)arg_2 * 0x74;
         s_squad_starting_location *local_4 = (s_squad_starting_location *)(*(byte **)(local_3 + 0x4c) + arg_1 * 0x64);
-        word local_5 = local_4->field_20;
+        word local_5 = local_4->character_type_index;
         short local_10;
         if ((short)local_5 != NONE)
             local_10 = (short)local_5;
@@ -47,9 +47,9 @@ long squad_spawn_actor_at_location(long arg_0, short arg_1, short arg_2, bool ar
                 if (arg_0 != NONE && object_find_markers(arg_0, 0x700061d, &local_9, 1, false) > 0)
                 {
                     local_7 = *local_4;
-                    local_7.field_4 = local_9.matrix.position;
-                    local_7.field_10 = NONE;
-                    vector3f_get_yaw_and_pitch(&local_7.field_14, &local_9.matrix.forward);
+                    local_7.position = local_9.matrix.position;
+                    local_7.output_index = NONE;
+                    vector3f_get_yaw_and_pitch(&local_7.facing, &local_9.matrix.forward);
                     local_8 = &local_7;
                 }
                 else
@@ -59,7 +59,7 @@ long squad_spawn_actor_at_location(long arg_0, short arg_1, short arg_2, bool ar
                 long actor_index = actor_create_from_placement(local_6[1], arg_2, local_8, true);
                 if (actor_index != NONE)
                 {
-                    *(long *)(g_actors->data + (actor_index & 0xffff) * 0x888 + 0x38) = local_4->field_0;
+                    *(long *)(g_actors->data + (actor_index & 0xffff) * 0x888 + 0x38) = local_4->location_name;
                     local_0 = actor_index;
                 }
             }

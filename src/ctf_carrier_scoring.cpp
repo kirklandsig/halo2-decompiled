@@ -61,7 +61,7 @@ void c_game_engine_markers::v37(long player_index)
 		return;
 	if (!g_game_engine_table[g_multiplayer_match_state->engine_index]->p35(player_index, 1) && !game_is_distributed_client())
 		player_weaken_camouflage(player_index);
-	if (g_current_game_options->mode_180 == 9 && !(g_ctf_objective_table->flags[slot] & 8))
+	if (g_current_game_options->engine_index == 9 && !(g_ctf_objective_table->flags[slot] & 8))
 	{
 		signed char team = *(signed char *)(player + 0xc0);
 		if (team == NONE)
@@ -74,7 +74,7 @@ void c_game_engine_markers::v37(long player_index)
 				game_engine_event_set_cause_player(player_index, &event);
 				game_engine_event_send(&event);
 			}
-			long limit = (short)*(short *)((byte *)g_current_game_options + 0x244) * g_game_time_globals->field_2_3;
+			long limit = (short)*(short *)((byte *)g_current_game_options + 0x244) * g_game_time_globals->ticks_per_second;
 			long ticks = MIN(g_ctf_objective_table->e[slot] + 1, limit);
 			g_ctf_objective_table->e[slot] = (short)ticks;
 			if ((short)ticks == limit)
@@ -98,7 +98,7 @@ void c_game_engine_markers::v37(long player_index)
 	if (marker == NONE)
 		return;
 	bool allowed = true;
-	if ((g_current_game_options->flags22c & 8) && *(long *)((byte *)g_current_game_options + 0x240) != 1 && *(long *)((byte *)g_current_game_options + 0x240) != 2 && g_current_game_options->mode_180 != 9)
+	if ((g_current_game_options->engine_flags & 8) && *(long *)((byte *)g_current_game_options + 0x240) != 1 && *(long *)((byte *)g_current_game_options + 0x240) != 2 && g_current_game_options->engine_index != 9)
 	{
 		signed char team = *(signed char *)(player + 0xc0);
 		allowed = game_engine_find_team_entry(team) ? ctf_flag_is_home(g_ctf_objective_table, team) : false;
@@ -107,7 +107,7 @@ void c_game_engine_markers::v37(long player_index)
 	{
 		if (game_decides_own_outcomes())
 		{
-			if (g_current_game_options->mode_180 == 9)
+			if (g_current_game_options->engine_index == 9)
 				assault_plant_bomb(marker, weapon_index, player_index);
 			else
 			{

@@ -31,37 +31,37 @@ inline void *c_havok_bsp_collision_filter::operator new(size_t size)
 
 struct s_havok_world_settings
 {
- hkVector4 field_0;
+ hkVector4 gravity_vector;
  byte field_10[0x10];
- hkVector4 field_20;
- hkVector4 field_30;
+ hkVector4 bounds_minimum;
+ hkVector4 bounds_maximum;
  long field_40;
- real field_44;
- real field_48;
- long field_4c;
+ real solver_error_scale;
+ real solver_velocity_scale;
+ long solver_iteration_count;
  long field_50;
- real field_54;
+ real penetration_limit;
  byte field_58[8];
- real field_60;
+ real contact_margin;
  long field_64;
- real field_68;
- real field_6c;
+ real contact_merge_distance;
+ real contact_slide_limit;
  long field_70;
- real field_74;
+ real weld_alignment_limit;
  byte field_78[0x18];
  s_havok_world_settings();
 };
 struct s_havok_world_option
 {
- byte field_0;
- s_havok_world_option(bool arg_0) : field_0(arg_0) {}
- s_havok_world_option(s_havok_world_option const &arg_0) : field_0(arg_0.field_0) {}
+ byte is_enabled;
+ s_havok_world_option(bool arg_0) : is_enabled(arg_0) {}
+ s_havok_world_option(s_havok_world_option const &arg_0) : is_enabled(arg_0.is_enabled) {}
 };
 struct s_havok_axis_sweep_arrays
 {
  byte field_0[0x40];
- s_havok_array field_40;
- s_havok_array field_4c[3];
+ s_havok_array boxes;
+ s_havok_array axis_endpoints[3];
 };
 struct s_havok_collision_dispatcher;
 void havok_register_collision_agents(s_havok_collision_dispatcher *arg_0);
@@ -83,8 +83,8 @@ public:
  void havok_world_set_collision_filter(c_havok_collision_group_filter *arg_0, s_havok_world_option arg_1);
  void havok_world_add_island_listener(c_havok_island_listener *arg_0);
  byte field_0[0xc4];
- s_havok_axis_sweep_arrays *field_c4;
- s_havok_collision_dispatcher *field_c8;
+ s_havok_axis_sweep_arrays *axis_sweep_arrays;
+ s_havok_collision_dispatcher *collision_dispatcher;
  byte field_cc[0x260 - 0xcc];
 };
 class c_havok_boundary_world_view;
@@ -128,27 +128,27 @@ void havok_world_create()
 {
  c_havok_bsp_collision_filter *local_0 = new c_havok_bsp_collision_filter;
  s_havok_world_settings local_1;
- local_1.field_0.m_quad = _mm_setzero_ps();
+ local_1.gravity_vector.m_quad = _mm_setzero_ps();
  real const *local_2 = (real const *)((byte *)g_loaded_level_section + 0x1ec);
  hkVector4 local_3;
  local_3.set(64.0f, 64.0f, 64.0f);
- local_1.field_20.set(local_2[0], local_2[1], local_2[2]);
- local_1.field_30.set(local_2[3], local_2[4], local_2[5]);
- local_1.field_20.m_quad = _mm_sub_ps(local_1.field_20.m_quad, local_3.m_quad);
- local_1.field_30.m_quad = _mm_add_ps(local_1.field_30.m_quad, local_3.m_quad);
- local_1.field_44 = 0.6f;
- local_1.field_48 = 1.0f;
- local_1.field_60 = g_havok_contact_margin;
- local_1.field_54 = g_havok_contact_penetration_limit;
- local_1.field_6c *= 0.328f;
- local_1.field_4c = 8;
- local_1.field_68 *= 0.328f;
- local_1.field_74 = 0.995f;
+ local_1.bounds_minimum.set(local_2[0], local_2[1], local_2[2]);
+ local_1.bounds_maximum.set(local_2[3], local_2[4], local_2[5]);
+ local_1.bounds_minimum.m_quad = _mm_sub_ps(local_1.bounds_minimum.m_quad, local_3.m_quad);
+ local_1.bounds_maximum.m_quad = _mm_add_ps(local_1.bounds_maximum.m_quad, local_3.m_quad);
+ local_1.solver_error_scale = 0.6f;
+ local_1.solver_velocity_scale = 1.0f;
+ local_1.contact_margin = g_havok_contact_margin;
+ local_1.penetration_limit = g_havok_contact_penetration_limit;
+ local_1.contact_slide_limit *= 0.328f;
+ local_1.solver_iteration_count = 8;
+ local_1.contact_merge_distance *= 0.328f;
+ local_1.weld_alignment_limit = 0.995f;
  c_havok_world *local_4 = new (havok_allocate_sized_block(0x260, 0x2a)) c_havok_world(local_1, 0x4f4c);
  g_physics_simulation_world = (hkWorld *)local_4;
- s_havok_axis_sweep_arrays *local_5 = local_4->field_c4;
- havok_array_reserve(&local_5->field_40, 0x400, 0x10);
- s_havok_array *local_6 = local_5->field_4c;
+ s_havok_axis_sweep_arrays *local_5 = local_4->axis_sweep_arrays;
+ havok_array_reserve(&local_5->boxes, 0x400, 0x10);
+ s_havok_array *local_6 = local_5->axis_endpoints;
  long local_7 = 3;
  do
  {
@@ -218,7 +218,7 @@ void havok_world_create()
  local_0->havok_mask_filter_disable_pair(13, 9);
  ((c_havok_world *)g_physics_simulation_world)->havok_world_set_collision_filter(local_0, s_havok_world_option(false));
  havok_reference_remove((c_havok_reference_counted *)local_0);
- havok_register_collision_agents(((c_havok_world *)g_physics_simulation_world)->field_c8);
+ havok_register_collision_agents(((c_havok_world *)g_physics_simulation_world)->collision_dispatcher);
  if (g_havok_swept_collision_enabled)
   havok_contact_speed_limiter_create(g_physics_simulation_world);
  if (g_havok_island_listener_enabled)

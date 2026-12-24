@@ -13,13 +13,13 @@ class c_havok_default_pair_settings
 {
 public:
 	long field_0;
-	unsigned char field_4[0x80];
+	unsigned char masks[0x80];
 
 	c_havok_default_pair_settings()
 	{
 		havok_noop_constructor(this);
 		field_0 = 0;
-		havok_memory_copy_bytes(field_4, g_havok_default_collision_mask_table, sizeof(field_4));
+		havok_memory_copy_bytes(masks, g_havok_default_collision_mask_table, sizeof(masks));
 	}
 };
 

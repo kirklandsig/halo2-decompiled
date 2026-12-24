@@ -6,7 +6,7 @@
 // a value in the first term of a vector
 struct s_havok_simd_scalar
 {
-	__m128 field_0;
+	__m128 scalar;
 	s_havok_simd_scalar(real arg_0);
 };
 #include "../src/havok_simd_scalar.cpp"

@@ -55,8 +55,8 @@ struct s_havok_tree_collection_wrapper
 struct s_havok_tree_body_view
 {
 	s_havok_tree_collection_wrapper const *shape;
-	long field_4;
-	long field_8;
+	long key;
+	long placement;
 	s_havok_tree_body_view const *parent;
 };
 
@@ -64,7 +64,7 @@ struct s_havok_tree_child_body
 {
 	long key;
 	long index;
-	long field_8;
+	long placement;
 	s_havok_tree_body_view const *parent;
 };
 

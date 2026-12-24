@@ -24,9 +24,9 @@ struct s_havok_island_state_flag
 // usage figures added and taken away (0x315f60, 0x315fb0)
 struct s_havok_constraint_storage_requirements
 {
-	long field_0;
-	long field_4;
-	long field_8;
+	long maximum_term_bytes;
+	long term_bytes;
+	long operation_bytes;
 	long field_c;
 };
 
@@ -145,16 +145,16 @@ class c_havok_island_solver_usage : public c_havok_referenced_object
 {
 public:
 	c_havok_island_solver_usage()
-		: c_havok_referenced_object(preserve_reference()), peak(0), field_c(0), field_10(0), field_14(0), field_18(0)
+		: c_havok_referenced_object(preserve_reference()), peak(0), field_c(0), operation_bytes(0), motion_state_bytes(0), result_count(0)
 	{
 	}
 	virtual ~c_havok_island_solver_usage() {}
 
 	long peak;
 	long field_c;
-	long field_10;
-	long field_14;
-	long field_18;
+	long operation_bytes;
+	long motion_state_bytes;
+	long result_count;
 };
 
 class c_havok_simulation_island : public c_havok_island_solver_usage, public c_havok_broadphase_pair_listener
@@ -173,39 +173,39 @@ public:
 	virtual void slot_1(void const *pair);
 	virtual void slot_2(void const *pair);
 
-	long field_20;
-	long field_24;
+	long world;
+	long list_index;
 	s_havok_island_state_flag dirty;
-	s_havok_island_state_flag flag_29;
+	s_havok_island_state_flag is_awake;
 	char unknown2a[2];
-	s_havok_island_state_flag flag_2c;
+	s_havok_island_state_flag successful_check_count;
 	char unknown2d[3];
-	s_havok_island_state_flag flag_30;
+	s_havok_island_state_flag can_add_pairs_directly;
 	char unknown31[3];
-	long field_34;
-	long field_38;
-	s_havok_island_body_array longs_3c;
+	long short_deactivation_time;
+	long long_deactivation_time;
+	s_havok_island_body_array bodies;
 	longs_317280 longs_4c;
 	s_havok_ordered_island_constraints ordered;
 	vectors_317280 vectors_68;
 	pairs_317280 pairs_74;
 	pairs_317280 pairs_80;
-	pairs_317280 pairs_8c;
+	pairs_317280 pending_pair_removals;
 	char unknown98[0x10];
-	long field_a8;
+	long contact_flags_time;
 	short field_ac;
 	char flag_ae;
 };
 
 typedef char assert_owner_317280_peak[(offsetof(c_havok_simulation_island, peak) == 0x8) ? 1 : -1];
-typedef char assert_owner_317280_field_18[(offsetof(c_havok_simulation_island, field_18) == 0x18) ? 1 : -1];
-typedef char assert_owner_317280_field_20[(offsetof(c_havok_simulation_island, field_20) == 0x20) ? 1 : -1];
+typedef char assert_owner_317280_field_18[(offsetof(c_havok_simulation_island, result_count) == 0x18) ? 1 : -1];
+typedef char assert_owner_317280_field_20[(offsetof(c_havok_simulation_island, world) == 0x20) ? 1 : -1];
 typedef char assert_owner_317280_dirty[(offsetof(c_havok_simulation_island, dirty) == 0x28) ? 1 : -1];
-typedef char assert_owner_317280_flag_30[(offsetof(c_havok_simulation_island, flag_30) == 0x30) ? 1 : -1];
-typedef char assert_owner_317280_longs_3c[(offsetof(c_havok_simulation_island, longs_3c) == 0x3c) ? 1 : -1];
+typedef char assert_owner_317280_flag_30[(offsetof(c_havok_simulation_island, can_add_pairs_directly) == 0x30) ? 1 : -1];
+typedef char assert_owner_317280_longs_3c[(offsetof(c_havok_simulation_island, bodies) == 0x3c) ? 1 : -1];
 typedef char assert_owner_317280_ordered[(offsetof(c_havok_simulation_island, ordered) == 0x58) ? 1 : -1];
-typedef char assert_owner_317280_pairs_8c[(offsetof(c_havok_simulation_island, pairs_8c) == 0x8c) ? 1 : -1];
-typedef char assert_owner_317280_field_a8[(offsetof(c_havok_simulation_island, field_a8) == 0xa8) ? 1 : -1];
+typedef char assert_owner_317280_pairs_8c[(offsetof(c_havok_simulation_island, pending_pair_removals) == 0x8c) ? 1 : -1];
+typedef char assert_owner_317280_field_a8[(offsetof(c_havok_simulation_island, contact_flags_time) == 0xa8) ? 1 : -1];
 typedef char assert_owner_317280_flag_ae[(offsetof(c_havok_simulation_island, flag_ae) == 0xae) ? 1 : -1];
 typedef char assert_owner_317280_size[(sizeof(c_havok_simulation_island) == 0xb0) ? 1 : -1];
 

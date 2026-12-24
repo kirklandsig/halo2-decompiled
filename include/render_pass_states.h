@@ -8,19 +8,19 @@
 struct s_view_shape_0
 {
 	byte unknown00[0xc];
-	real f0c;
+	real radius;
 };
 
 struct s_view_shape_1
 {
 	byte unknown00[4];
-	vector3f v4;
+	vector3f direction;
 	byte unknown10[4];
-	real f14;
-	real f18;
+	real slope_x;
+	real slope_y;
 	byte unknown1c[0xc];
-	real f28;
-	real f2c;
+	real near_distance;
+	real far_distance;
 };
 
 struct s_view_source
@@ -31,9 +31,9 @@ struct s_view_source
 		short type_low;
 	};
 	byte unknown04[0x18];
-	vector3f v1c;
-	real f28;
-	point3f v2c;
+	vector3f left;
+	real origin_offset;
+	point3f origin;
 	union
 	{
 		s_view_shape_0 shape0;
@@ -44,18 +44,18 @@ struct s_view_source
 struct s_view_camera
 {
 	byte unknown00[0x28];
-	vector3f v28;
-	vector3f v34;
+	vector3f forward;
+	vector3f up;
 	byte unknown40[0x2c];
-	real f6c;
-	real f70;
+	real texture_offset_u;
+	real texture_offset_v;
 };
 
 struct s_view_flags
 {
 	dword flags;
 	byte unknown04[0x8a];
-	short w8e;
+	short projection_mode;
 };
 
 struct vector4f
@@ -65,25 +65,25 @@ struct vector4f
 
 struct s_view_result
 {
-	point3f p0;
-	real f0c;
-	point3f p10;
+	point3f origin;
+	real origin_w;
+	point3f origin_copy;
 	byte unknown1c[4];
-	vector3f v20;
-	real f2c;
-	vector3f v30;
-	real f3c;
-	vector3f v40;
-	real f4c;
-	vector3f v50;
-	real f5c;
-	real f60;
-	real f64;
-	real f68;
+	vector3f texture_u_axis;
+	real texture_u_bias;
+	vector3f texture_v_axis;
+	real texture_v_bias;
+	vector3f depth_axis;
+	real depth_bias;
+	vector3f falloff_axis;
+	real falloff_bias;
+	real primary_red;
+	real primary_green;
+	real primary_blue;
 	real f6c;
-	real f70;
-	real f74;
-	real f78;
+	real secondary_red;
+	real secondary_green;
+	real secondary_blue;
 };
 
 #endif

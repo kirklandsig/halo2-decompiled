@@ -35,7 +35,7 @@ bool player_slot_get_identity(long index, s_player_identity *identity);
 struct s_name_request
 {
 	long type;
-	XONLINE_FRIEND field_xb3bdcf;
+	XONLINE_FRIEND target_friend;
 	byte unknown[0x78 - 4 - sizeof(XONLINE_FRIEND)];
 };
 
@@ -61,7 +61,7 @@ struct s_player_reference_view
 struct s_player_status_view
 {
 	byte unknown00[0x1c];
-	long value1c;
+	long clan_rank;
 };
 
 // @retail 0x2b3f15
@@ -76,21 +76,21 @@ c_y_menu_players_list::c_y_menu_players_list(word user_flags) :
 // @retail 0x2b3f78
 void c_y_menu_players_list::v1()
 {
-	data = g_online_player_data.field_8_2;
+	data = g_online_player_data.clan_members_list;
 	item_count = NONE;
-	((c_widget *)this)->m7f = 0;
+	((c_widget *)this)->owns_record_pool = 0;
 	((c_widget *)this)->c_widget::v9();
 }
 
 // @retail 0x2b3f90
 void c_y_menu_players_list::v3()
 {
-	data = g_online_player_data.field_8_2;
-	if (g_online_player_data.field_8_2)
+	data = g_online_player_data.clan_members_list;
+	if (g_online_player_data.clan_members_list)
 	{
-		if (item_count != g_online_player_data.field_8_2->actual_count)
+		if (item_count != g_online_player_data.clan_members_list->actual_count)
 		{
-			item_count = g_online_player_data.field_8_2->actual_count;
+			item_count = g_online_player_data.clan_members_list->actual_count;
 			list_assign_initial_records((c_widget *)this);
 		}
 	}
@@ -136,7 +136,7 @@ void c_y_menu_players_list::handle_item(s_controller_reference **controller, lon
 				{
 					s_player_slot_blockb82 block;
 
-					if (player_slot_get_online_status(controller_index, &block) && ((s_player_status_view *)&block)->value1c >= 1)
+					if (player_slot_get_online_status(controller_index, &block) && ((s_player_status_view *)&block)->clan_rank >= 1)
 					{
 						window_manager_set_target_player(0, 1);
 						name[0] = 0;
@@ -157,7 +157,7 @@ void c_y_menu_players_list::handle_item(s_controller_reference **controller, lon
 				s_name_request request;
 
 				request.type = 2;
-				friend_get_online_friend((s_friend const *)player, &request.field_xb3bdcf);
+				friend_get_online_friend((s_friend const *)player, &request.target_friend);
 				window_manager_set_target_player(&request, 0);
 				parameters.load = y_menu_select_clan_member;
 				parameters.load(&parameters);
@@ -210,7 +210,7 @@ bool c_y_menu_tab_bar::v10(s_widget_event *event)
 						tab = tab->previous;
 					}
 				}
-			} while (tab && !tab->value6e);
+			} while (tab && !tab->is_visible);
 			if (tab && tab != focused)
 			{
 				v7(tab);
@@ -238,7 +238,7 @@ bool c_y_menu_tab_bar::v10(s_widget_event *event)
 						tab = tab->next;
 					}
 				}
-			} while (tab && !tab->value6e);
+			} while (tab && !tab->is_visible);
 			if (tab && tab != focused)
 			{
 				v7(tab);
@@ -276,7 +276,7 @@ void c_y_menu_players_list::v20(c_ui_widget *item, long unused)
 {
     if ((byte)y_menu_players_list_is_current((s_y_menu_players_screen_view *)parent->parent->parent))
     {
-        long index = online_is_logged_on() ? widget_item(item)->value70 : NONE;
+        long index = online_is_logged_on() ? widget_item(item)->datum_index : NONE;
         s_friend *entry = 0;
         if (data && g_online_player_data.clan_member_reference_data)
         {

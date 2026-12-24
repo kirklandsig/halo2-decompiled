@@ -68,7 +68,7 @@ struct s_havok_collision_input_fields
 {
 	void *dispatcher;
 	settings_part_b_3101c0 *owner;
-	long field_8;
+	long tolerance;
 	union { s_havok_collision_step_settings *values; void *block; };
 };
 
@@ -89,19 +89,19 @@ typedef s_havok_collision_query_settings settings_310a70;
 struct s_havok_solver_step_parameters
 {
 	float field_0;
-	float field_4;
-	float field_8;
+	float error_scale;
+	float velocity_scale;
 	float field_c;
 	char unknown10[8];
-	float field_18;
-	long field_1c;
-	float field_20;
+	float coupling_scale;
+	long iteration_count;
+	float inverse_iteration_count;
 };
 
 struct s_havok_solver_iteration_factors
 {
-	float field_0;
-	float field_4;
+	float coupling_scale;
+	float inverse_iteration_count;
 };
 
 enum s_havok_world_step_flag { state_3101c0_clear = 0 };
@@ -112,9 +112,9 @@ public:
 	groups_310a70 active_groups;
 	groups_310a70 inactive_groups;
 	pairs_310a70 pending;
-	union { c_havok_simulation_island *field_2c; c_havok_body_group *fixed_group; };
-	long field_30;
-	long field_34;
+	union { c_havok_simulation_island *fixed_island; c_havok_body_group *fixed_group; };
+	long strict_sleep_check_time;
+	long relaxed_sleep_check_time;
 	hkEntity *fixed_body;
 	pointers_310a70 array_3c;
 	pointers_310a70 array_48;
@@ -127,13 +127,13 @@ public:
 	pointers_310a70 array_9c;
 	pointers_310a70 array_a8;
 	pointers_310a70 array_b4;
-	long field_c0;
-	union { class_2e4ff0 *field_c4; c_havok_referenced_object *counted_c4; };
+	long final_post_simulation_listener;
+	union { class_2e4ff0 *axis_sweep; c_havok_referenced_object *counted_c4; };
 	union { s_havok_collision_dispatcher *dispatcher; c_havok_referenced_object *counted_c8; };
 	s_havok_collision_query_settings *settings;
 	union { settings_owner_3101c0 *settings_owner; c_havok_referenced_object *counted_d0; };
 	char unknownd4[0xe0 - 0xd4];
-	__m128 field_e0;
+	__m128 gravity;
 	counted_310a70 waiting;
 	pointers_310a70 array_fc;
 	pointers_310a70 array_108;
@@ -141,36 +141,36 @@ public:
 	pointers_310a70 volumes;
 	union
 	{
-		struct { s_havok_world_step_flag field_12c : 8; s_havok_world_step_flag field_12d : 8; };
+		struct { s_havok_world_step_flag is_locked : 8; s_havok_world_step_flag is_detecting_collisions : 8; };
 		bool locked;
 	};
-	long field_130;
-	long field_134;
+	long next_id;
+	long next_fixed_id;
 	union { c_havok_pair_dispatch_table *slots; c_havok_pair_dispatch_table *helper; };
 	union { c_havok_volume_pair_notifier *empty_entry; c_havok_world_resource_destructor *owned_13c; };
 	s_havok_collision_input_fields settings_copy;
-	long field_150;
+	long step_time;
 	char unknown154[0x160 - 0x154];
-	s_havok_solver_step_parameters field_160;
+	s_havok_solver_step_parameters solver_parameters;
 	char unknown184[0x1a8 - 0x184];
-	s_havok_solver_iteration_factors field_1a8;
+	s_havok_solver_iteration_factors iteration_factors;
 	char unknown1b0[0x210 - 0x1b0];
-	__m128 field_210;
-	__m128 field_220;
-	long field_230;
-	long field_234;
-	long field_238;
-	bool field_23c;
-	bool field_23d;
-	bool field_23e;
+	__m128 broadphase_minimum;
+	__m128 broadphase_maximum;
+	long sweep_division_count;
+	long pair_capacity;
+	long update_pair_capacity;
+	bool uses_separate_islands;
+	bool allows_island_deactivation;
+	bool is_contact_threshold_enabled;
 	char unknown23f;
-	bool field_240;
+	bool is_listener_registered;
 	char unknown241[3];
-	float field_244;
-	float field_248;
-	long field_24c;
-	union { last_object_3101c0 *field_250; c_havok_referenced_object *counted_250; };
-	union { long field_254; c_havok_world_resource_destructor *owned_254; };
+	float penetration_limit;
+	float penetration_increment;
+	long minimum_time_fraction;
+	union { last_object_3101c0 *pair_filter; c_havok_referenced_object *counted_250; };
+	union { long contact_search_state; c_havok_world_resource_destructor *owned_254; };
 
 	REFERENCED_NEW_WITH_RELEASE(0x2a, s_havok_world_allocation, havok_world_free_storage)
 	c_havok_world(s_havok_world_settings const &description, long version);

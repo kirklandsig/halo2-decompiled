@@ -64,8 +64,8 @@ void __stdcall new_hud_draw_text_widget(long arg_0, byte const *arg_1, byte cons
 			unpack_color3f(*(dword const *)((byte const *)g_hud_tag_settings + 0xa4), (color3f *)&g_interface_draw_inputs);
 			shader_pass_set(*(long const *)(arg_2 + 0x24), 0, 1, 0, 0, 100.0f);
 			texture_stages_apply();
-			g_text_draw_state.unknown5e = 0;
-			g_text_draw_state.unknown60 = 0;
+			g_text_draw_state.first_line_indent = 0;
+			g_text_draw_state.hanging_indent = 0;
 
 			forward.x = 1.0f;
 			forward.y = 0.0f;

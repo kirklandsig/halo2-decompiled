@@ -29,23 +29,23 @@ struct s_session_owner
 struct s_session_remote
 {
 	long id;
-	byte address04[0x140];
-	byte address144[8];
+	byte player_identities[0x140];
+	byte party_session_id[8];
 	byte has_address;
 	byte unknown14d[0x16c - 0x14d];
-	long unknown16c;
-	long unknown170;
+	long maximum_level;
+	long minimum_level;
 	byte unknown174[0x188 - 0x174];
-	dword key188[9];
+	dword member_identity[9];
 };
 
 /* a request the client queues (0x1c8 bytes; lane D, network_session_client.cpp) */
 struct s_session_request
 {
 	s_session_request *next;
-	dword key04[5];
+	dword sender_address[5];
 	s_session_remote remote;
-	byte unknown1c4[4];
+	byte score[4];
 };
 
 /* the client of a session: slot 0 connects, slot 1 checks an id, slot 3 asks
@@ -71,11 +71,11 @@ public:
 /* a snapshot of a session member, built by 05a620 and compared with the live one */
 struct s_session_snapshot
 {
-	long unknown00;
-	byte unknown04[8];
-	byte unknown0c[0x10];
+	long uses_lan_transport;
+	byte session_id[8];
+	byte session_key[0x10];
 	dword words[9];
-	long unknown40;
+	long network_mode;
 };
 
 /* the common base of the states: slot 0 updates the state, slot 1 enters it,
@@ -94,7 +94,7 @@ public:
 	long index;
 	s_session_owner *owner;
 	bool skip_cleanup;
-	bool unknown0d;
+	bool exits_on_party_loss;
 };
 
 /* in-game */
@@ -137,9 +137,9 @@ public:
 	void function_072950();
 
 	long mode;
-	byte unknown14;
+	byte has_settled_host;
 	byte unknown15[3];
-	long unknown18;
+	long countdown_start_time;
 };
 
 /* pre-game */
@@ -154,8 +154,8 @@ public:
 	bool start_when_countdown_ends();
 
 	byte unknown0d[4];
-	long unknown14;
-	long unknown18;
+	long countdown_tick_time;
+	long last_countdown_seconds;
 	long unknown1c;
 };
 
@@ -172,26 +172,26 @@ public:
 	void finish_search_timing(bool flag);
 	void finish_hosting_timing(bool flag);
 
-	byte flag10;
+	byte was_host_on_enter;
 	byte unknown11[3];
-	long unknown14[0x254];
+	long search_parameters[0x254];
 	long time;
-	long unknown968;
+	long search_epoch_time;
 	byte unknown96c[4];
-	long unknown970;
+	long transfer_start_time;
 	long extra_wait;
 	long mode;
-	byte flag97c;
+	byte is_search_active;
 	byte unknown97d[0xa64 - 0x97d];
-	byte flaga64;
+	byte is_timing_hosting;
 	byte unknowna65[3];
-	long unknowna68;
+	long hosting_start_time;
 	dword last_player_count;
 	long last_player_time;
 	byte unknowna74[4];
-	byte flaga78;
+	byte is_timing_search;
 	byte unknowna79[3];
-	long unknowna7c;
+	long search_start_time;
 };
 
 /* the matchmaking state's player summary and rank values (0x72330, 0x72540) */
@@ -199,10 +199,10 @@ struct s_matchmaking_player_values
 {
 	byte unknown00[0x18];
 	long selected;
-	byte unknown1c[0x630 - 0x1c];
+	byte hopper_definition[0x630 - 0x1c];
 	byte summary[0x184];
 	long player_count;
-	byte unknown7b8[0x878 - 0x7b8];
+	byte player_identities[0x878 - 0x7b8];
 	long ranks[16];
 	long values[16];
 	byte unknown8f8[0x938 - 0x8f8];
@@ -243,7 +243,7 @@ public:
 	virtual void enter(long a, long b, long c);
 	virtual const char *describe_session_state();
 
-	byte flag10;
+	byte has_settled_host;
 };
 
 /* joining */
@@ -261,15 +261,15 @@ public:
 	void session_state_joining_check_description(const struct s_session_description *description, long count);
 	void session_state_joining_begin_with_description(const struct s_session_description *description, long count, const void *entries);
 
-	byte flag10;
+	byte needs_target_lookup;
 	byte unknown11[0xe9 - 0x11];
-	bool flage9;
+	bool is_cancel_requested;
 	byte unknownea[0xf8 - 0xea];
-	byte flagf8;
+	byte is_target_ready;
 	byte unknownf9[3];
 	long unknownfc;
-	long unknown100;
-	long unknown104;
+	long party_ready_time;
+	long join_result;
 };
 
 /* post-game */
@@ -322,8 +322,8 @@ static inline byte *session_get_data_4a00(c_network_game_session *s)
 
 	if (s->state > 2 && s->state <= 8)
 	{
-		if (s->flag49fd)
-			result = s->data4a00;
+		if (s->has_roster_summary)
+			result = s->roster_summary;
 	}
 	return result;
 }

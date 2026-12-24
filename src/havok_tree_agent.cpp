@@ -107,7 +107,7 @@ struct s_havok_tree_child_source
 	s_havok_tree_child_source(s_havok_tree_body_view const *owner)
 	{
 		child.parent = owner;
-		child.placement = owner->field_8;
+		child.placement = owner->placement;
 	}
 };
 
@@ -239,20 +239,20 @@ __forceinline void havok_child_agents_refresh_in_place(s_havok_child_agent_array
 		unsigned long *const keys_end = keys->data + keys->size;
 		for (; entry != end; entry++)
 		{
-			if (key != keys_end && (unsigned long)entry->value_0 == *key)
+			if (key != keys_end && (unsigned long)entry->key == *key)
 			{
 				key++;
 				continue;
 			}
 			for (key = keys->data; key != keys_end; key++)
 			{
-				if ((unsigned long)entry->value_0 == *key)
+				if ((unsigned long)entry->key == *key)
 				{
 					key++;
 					goto kept;
 				}
 			}
-			((s_havok_tree_child_agent *)entry->value_8)->release();
+			((s_havok_tree_child_agent *)entry->agent)->release();
 			havok_child_agents_remove(elements, entry);
 			entry--;
 			end--;
@@ -267,15 +267,15 @@ __forceinline void havok_child_agents_refresh_in_place(s_havok_child_agent_array
 		unsigned long *const keys_end = keys->data + keys->size;
 		for (; key != keys_end; key++)
 		{
-			if (entry != entries_end && (unsigned long)entry->value_0 == *key)
+			if (entry != entries_end && (unsigned long)entry->key == *key)
 			{
 				entry++;
 				continue;
 			}
 			int const index = key - keys->data;
 			entry = havok_child_agents_open_gap(elements, index, 1);
-			entry->value_8 = (long)havok_tree_create_child_agent(a, children, context, key, query, value);
-			entry->value_0 = *key;
+			entry->agent = (long)havok_tree_create_child_agent(a, children, context, key, query, value);
+			entry->key = *key;
 			entries_end = elements->data + elements->size;
 			entry++;
 		}
@@ -296,7 +296,7 @@ __forceinline void havok_child_agents_rebuild(c_havok_bounded_pair_agent *self, 
 	s_havok_child_agent_entry *out = fresh.data;
 	while (old != old_end && key != keys_end)
 	{
-		if (*key == (unsigned long)old->value_0)
+		if (*key == (unsigned long)old->key)
 		{
 			*out = *old;
 			out++;
@@ -304,34 +304,34 @@ __forceinline void havok_child_agents_rebuild(c_havok_bounded_pair_agent *self, 
 			key++;
 			continue;
 		}
-		if (*key < (unsigned long)old->value_0)
+		if (*key < (unsigned long)old->key)
 		{
-			out->value_8 = (long)havok_tree_create_child_agent(a, children, context, key, query, value);
-			out->value_0 = *key;
+			out->agent = (long)havok_tree_create_child_agent(a, children, context, key, query, value);
+			out->key = *key;
 			out++;
 			key++;
 			continue;
 		}
 		{
-			if (old->value_8)
+			if (old->agent)
 			{
-				((s_havok_tree_child_agent *)old->value_8)->release();
+				((s_havok_tree_child_agent *)old->agent)->release();
 			}
 			old++;
 		}
 	}
 	while (old != old_end)
 	{
-		if (old->value_8)
+		if (old->agent)
 		{
-			((s_havok_tree_child_agent *)old->value_8)->release();
+			((s_havok_tree_child_agent *)old->agent)->release();
 		}
 		old++;
 	}
 	while (key != keys_end)
 	{
-		out->value_8 = (long)havok_tree_create_child_agent(a, children, context, key, query, value);
-		out->value_0 = *key;
+		out->agent = (long)havok_tree_create_child_agent(a, children, context, key, query, value);
+		out->key = *key;
 		out++;
 		key++;
 	}

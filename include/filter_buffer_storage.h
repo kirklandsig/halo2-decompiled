@@ -6,26 +6,26 @@
 
 struct s_filter_buffer_state
 {
-    byte field_00;
-    byte field_01;
+    byte is_blur_enabled;
+    byte is_distortion_enabled;
     byte pad_02[2];
     color3f color;
-    real field_10;
-    real field_14;
-    real field_18;
-    real field_1c;
-    real field_20;
-    real field_24;
-    real field_28;
-    real field_2c;
-    real field_30;
-    long field_34;
-    long field_38;
-    real field_3c;
+    real blend_red;
+    real blend_green;
+    real blend_blue;
+    real zoom_step_x;
+    real zoom_step_y;
+    real distortion_scale_x;
+    real distortion_scale_y;
+    real final_fade;
+    real initial_fade;
+    long primary_target_index;
+    long alternate_target_index;
+    real zoom_strength;
     byte field_40;
-    byte field_41;
+    byte uses_warp_coordinates;
     byte pad_42[2];
-    long field_44;
+    long output_target_index;
     real progress;
 };
 

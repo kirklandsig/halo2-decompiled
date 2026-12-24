@@ -19,7 +19,7 @@ struct s_squad_group_datum
 	long next_sibling_index;
 	long parent_index;
 	byte unknown14[0x2c - 0x14];
-	short value2c;
+	short combatant_count;
 	byte unknown2e[0x38 - 0x2e];
 };
 
@@ -27,27 +27,27 @@ struct s_squad_group_datum
 struct s_squad_datum
 {
 	byte unknown00[2];
-	word flag0 : 1;
-	word flag1 : 1;
+	word is_blind : 1;
+	word is_deaf : 1;
 	word : 7;
-	word flag9 : 1;
+	word is_always_active : 1;
 	word : 6;
-	byte unknown04[4];
+	byte substitution_balance[4];
 	short actor_count;
 	short count_a;
 	short count_c;
 	byte unknown0e[2];
-	real value10;
+	real average_vitality;
 	byte unknown14[2];
-	short value16;
-	byte unknown18[0x24 - 0x18];
-	short value24;
-	byte unknown26[0x68 - 0x26];
+	short combatant_count;
+	byte position[0x24 - 0x18];
+	short spawn_count;
+	byte alertness_and_orders[0x68 - 0x26];
 	long first_actor_index;
-	byte unknown6c[0x70 - 0x6c];
+	byte parent_group_index[0x70 - 0x6c];
 	long first_vehicle_index;
 	short next_squad_index;
-	byte unknown76[0x84 - 0x76];
+	byte team_and_state[0x84 - 0x76];
 	dword enabled_types[5];        /* a set of 0x83 slot types; all set when the squad is created */
 };
 
@@ -59,16 +59,16 @@ struct s_actor_datum
 	bool swarm;                    /* a swarm actor: no unit; its creatures go by perception_index */
 	byte unknown008;
 	bool active;
-	bool flag00a;
+	bool is_unassigned;
 	bool flag00b;
-	bool flag00c;
+	bool is_cleanup_eligible;
 	byte unknown00d[0x18 - 0xd];
 	long unit_index;
 	long perception_index;
 	long next_actor_index;
 	byte unknown024[0x30 - 0x24];
 	long squad_index;
-	byte unknown034[0x38 - 0x34];
+	byte previous_squad_index[0x38 - 0x34];
 	long starting_location_name;
 	byte unknown03c[0x3e - 0x3c];
 	short bsp_index;               /* the structure bsp its locations are in */
@@ -77,27 +77,27 @@ struct s_actor_datum
 	byte unknown058[0x7c - 0x58];
 	long clump_object_index;
 	byte unknown080[0x86 - 0x80];
-	short value086;
+	short alert_state;
 	byte unknown088[0x223 - 0x88];
-	bool flag223;
+	bool use_close_approach;
 	union
 	{
-		byte unknown224[0x228 - 0x224];
+		byte status_flags[0x228 - 0x224];
 		struct
 		{
 			byte unknown224_0;
-			bool flag225;          /* mirrored in its unit's flags (+0x134 bit 0x20) */
-			bool flag226;
+			bool is_aggressive_pursuit;          /* mirrored in its unit's flags (+0x134 bit 0x20) */
+			bool has_triggered_pursuit;
 			byte unknown227;
 		};
 	};
-	bool flag228;
+	bool is_blind;
 	byte unknown229[0x238 - 0x229];
 	point3f position;
 	byte unknown244[0x250 - 0x244];
 	s_location location;
 	byte unknown258[0x26c - 0x258];
-	long unknown26c;
+	long vehicle_index;
 	byte unknown270[0x306 - 0x270];
 	short state_ticks;             /* compared with a number of seconds in ticks */
 	byte unknown308[0x328 - 0x308];
@@ -107,7 +107,7 @@ struct s_actor_datum
 	long location_record_owner_index;
 	short location_record_update_count;
 	byte unknown3fe[0x620 - 0x3fe];
-	short value620;
+	short fire_delay_ticks;
 	byte unknown622[0x858 - 0x622];
 	long command_script_index;
 	long active_command_script_index;
@@ -118,9 +118,9 @@ typedef char assert_actor_datum_bsp_index[(offsetof(s_actor_datum, bsp_index) ==
 typedef char assert_actor_datum_location[(offsetof(s_actor_datum, location) == 0x250) ? 1 : -1];
 typedef char assert_actor_datum_state_level[(offsetof(s_actor_datum, state_level) == 0x328) ? 1 : -1];
 typedef char assert_actor_datum_location_record[(offsetof(s_actor_datum, location_record_index) == 0x3f4) ? 1 : -1];
-typedef char assert_actor_datum_flag225[(offsetof(s_actor_datum, flag225) == 0x225) ? 1 : -1];
+typedef char assert_actor_datum_flag225[(offsetof(s_actor_datum, is_aggressive_pursuit) == 0x225) ? 1 : -1];
 typedef char assert_actor_datum_character_index[(offsetof(s_actor_datum, character_index) == 0x54) ? 1 : -1];
-typedef char assert_actor_datum_value620[(offsetof(s_actor_datum, value620) == 0x620) ? 1 : -1];
+typedef char assert_actor_datum_value620[(offsetof(s_actor_datum, fire_delay_ticks) == 0x620) ? 1 : -1];
 
 extern s_record_pool *g_squad_groups;
 
@@ -166,7 +166,7 @@ inline void squad_actors_begin(s_squad_actor_iterator *iterator, long squad_inde
 		iterator->squad_index = squad_index;
 		iterator->actor_index = NONE;
 		if (squad_index == NONE)
-			iterator->next_actor_index = g_ai_shared_state->unknown14;
+			iterator->next_actor_index = g_ai_shared_state->first_unassigned_actor_index;
 		else
 			iterator->next_actor_index = squad_get(squad_index)->first_actor_index;
 	}

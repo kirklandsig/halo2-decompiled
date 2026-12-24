@@ -6,7 +6,7 @@ struct s_havok_box_manifold_entry
 {
 	unsigned short first;
 	unsigned short second;
-	unsigned short field_4;
+	unsigned short contact_id;
 };
 
 class c_havok_box_contact_manifold
@@ -14,7 +14,7 @@ class c_havok_box_contact_manifold
 public:
 	char unknown0[0x20];
 	s_havok_box_manifold_entry entries[8];
-	long field_50;
+	long face_contact_count;
 	int count;
 	bool changed;
 
@@ -38,23 +38,23 @@ void c_havok_box_contact_manifold::remove(int index, long a, long b)
 c_havok_box_contact_manifold::c_havok_box_contact_manifold()
 {
 	s_havok_box_manifold_entry *e = entries;
-	e->field_4 = 0;
+	e->contact_id = 0;
 	e++;
-	e->field_4 = 0;
+	e->contact_id = 0;
 	e++;
-	e->field_4 = 0;
+	e->contact_id = 0;
 	e++;
-	e->field_4 = 0;
+	e->contact_id = 0;
 	e++;
-	e->field_4 = 0;
+	e->contact_id = 0;
 	e++;
-	e->field_4 = 0;
+	e->contact_id = 0;
 	e++;
-	e->field_4 = 0;
+	e->contact_id = 0;
 	e++;
-	e->field_4 = 0;
+	e->contact_id = 0;
 	e++;
 	count = 0;
-	field_50 = 0;
+	face_contact_count = 0;
 	changed = false;
 }

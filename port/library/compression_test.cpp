@@ -39,7 +39,7 @@ static void round_trip(int level)
     memset(game_pool, 0x5c, sizeof(game_pool));
     s_loop_allocator *pool = (s_loop_allocator *)game_pool;
     loop_allocator_initialize(pool, 0x4afb0, "test", 0);
-    pool->field3c = pool->field3d = true;
+    pool->disables_compaction = pool->reuses_gaps = true;
     for (unsigned i = 0; i < sizeof(source); ++i)
         source[i] = (byte)((i % 29) * 9);
     memset(wire, 0xa5, sizeof(wire));
@@ -60,7 +60,7 @@ static void round_trip(int level)
     memset(read_pool, 0xc5, sizeof(read_pool));
     s_loop_allocator *reader_pool = (s_loop_allocator *)read_pool;
     loop_allocator_initialize(reader_pool, 0xffb0, "test", 0);
-    reader_pool->field3c = reader_pool->field3d = true;
+    reader_pool->disables_compaction = reader_pool->reuses_gaps = true;
     status = zlib_unpack_buffer(decoded, &length, wire, used, loop_allocator_zalloc, loop_allocator_zfree, &reader_pool);
     CHECK("game decoder success", status == 0 && length == (long)sizeof(source));
     CHECK("decoded bytes and guard", !memcmp(source, decoded, sizeof(source)) && decoded[length] == 0xa5);

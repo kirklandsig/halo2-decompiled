@@ -245,15 +245,15 @@ struct s_view
 	byte unknown00[4];
 	transform4x3f matrix;
 	byte unknown38[0x54 - 0x38];
-	point3f point54;
+	point3f backward_direction;
 	byte unknown60[0x84 - 0x60];
-	byte flag84;
-	byte flag85;
+	byte has_far_clip;
+	byte clips_segments_at_depth;
 	byte unknown86[0xb0 - 0x86];
 	real margin;
-	vector3f vector_b4;
+	vector3f far_plane_origin;
 	byte unknownc0[0xe4 - 0xc0];
-	vector3f vector_e4;
+	vector3f near_plane_origin;
 };
 
 struct s_bounds3d
@@ -630,7 +630,7 @@ bool view_clip_and_project_segments(s_view *view, real margin, const point3f *po
 	plane3f planes[2];
 	bool culled = true;
 
-	use_plane1 &= (view->flag84 || view->flag85);
+	use_plane1 &= (view->has_far_clip || view->clips_segments_at_depth);
 	*bounds = *g_real_math_empty_bounds3d;
 
 	memset(segment_culled, 0, sizeof(segment_culled));
@@ -638,15 +638,15 @@ bool view_clip_and_project_segments(s_view *view, real margin, const point3f *po
 	real near_sum = view->margin + margin;
 	real near_distance = 1.52588e-5f > near_sum ? 1.52588e-5f : near_sum;
 
-	vector3f const *near_origin = &view->vector_e4;
-	planes[0].n = *(vector3f const *)&view->point54;
+	vector3f const *near_origin = &view->near_plane_origin;
+	planes[0].n = *(vector3f const *)&view->backward_direction;
 	planes[0].d = near_origin->i * planes[0].n.i + near_origin->k * planes[0].n.k + near_origin->j * planes[0].n.j;
 	plane_flip(&planes[0], &planes[0]);
 	planes[0].d += near_distance;
 
 	vector3f negated;
-	vector3f_negate((vector3f const *)&view->point54, &negated);
-	vector3f const *far_origin = &view->vector_b4;
+	vector3f_negate((vector3f const *)&view->backward_direction, &negated);
+	vector3f const *far_origin = &view->far_plane_origin;
 	planes[1].n = negated;
 	planes[1].d = far_origin->i * planes[1].n.i + far_origin->k * planes[1].n.k + far_origin->j * planes[1].n.j;
 	plane_flip(&planes[1], &planes[1]);

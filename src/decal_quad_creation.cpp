@@ -14,41 +14,41 @@ struct s_cluster_query
 };
 struct s_decal_projected_vertex
 {
-    point3f field_0;
+    point3f position;
     real field_c;
-    real field_10;
+    real texture_v;
 };
 struct s_decal_projected_polygons
 {
-    s_decal_projected_vertex field_0[1024];
-    short field_5000;
-    short field_5002[1024];
-    short field_5802;
+    s_decal_projected_vertex vertices[1024];
+    short vertex_count;
+    short polygon_sizes[1024];
+    short face_count;
 };
 struct s_decal_quad_vertex
 {
-    point3f field_0;
+    point3f position;
     dword field_c;
 };
 struct s_decal_chain_fractions
 {
-    bool field_0;
+    bool reuse;
     byte field_1[7];
-    real field_8;
+    real color_fraction;
     real field_c;
-    real field_10;
+    real fade_time_fraction;
 };
 struct s_decal_projection_settings
 {
     byte field_0[0x8c];
-    real_bounds field_8c[3];
+    real_bounds orientation_bounds[3];
     byte field_a4[0xec - 0xa4];
     real field_ec;
-    real field_f0;
-    real field_f4;
-    real field_f8;
+    real texture_u_max;
+    real texture_v_min;
+    real texture_v_max;
     byte field_fc[4];
-    byte field_100;
+    byte bitmap_index;
 };
 struct s_decal_block_request
 {
@@ -57,7 +57,7 @@ struct s_decal_block_request
 };
 union s_decal_vertex_attributes
 {
-    color3f field_0;
+    color3f color;
     vector3f field_c;
 };
 real vector3f_normalize_get_length(vector3f *arg_0);
@@ -109,22 +109,22 @@ __forceinline void decal_transform_point(transform4x3f const *arg_0, point3f *ar
 long __stdcall decal_create_from_polygons(s_decal_projection_settings const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_decal_projected_polygons const *arg_5, s_decal_chain_fractions *arg_6)
 {
     s_decal_quad_vertex local_0[1024];
-    if (arg_5->field_5802 <= 0 || arg_5->field_5000 <= 0 || arg_3->cluster_index == NONE) return NONE;
+    if (arg_5->face_count <= 0 || arg_5->vertex_count <= 0 || arg_3->cluster_index == NONE) return NONE;
     {
         byte const *local_2 = g_tag_instances[arg_2 & 0xffff].bytes;
         vector3f local_3 = {0.0f, 0.0f, 0.0f};
         long quad_total = 0;
-        if (arg_0->field_8c[0].hi - arg_0->field_8c[0].lo <= 0.5f &&
-            arg_0->field_8c[1].hi - arg_0->field_8c[1].lo <= 0.5f &&
-            arg_0->field_8c[2].hi - arg_0->field_8c[2].lo <= 0.5f)
+        if (arg_0->orientation_bounds[0].hi - arg_0->orientation_bounds[0].lo <= 0.5f &&
+            arg_0->orientation_bounds[1].hi - arg_0->orientation_bounds[1].lo <= 0.5f &&
+            arg_0->orientation_bounds[2].hi - arg_0->orientation_bounds[2].lo <= 0.5f)
         {
             for (long axis = 0; axis < 3; ++axis)
-                local_3.n[axis] = arg_0->field_8c[axis].hi + arg_0->field_8c[axis].lo;
+                local_3.n[axis] = arg_0->orientation_bounds[axis].hi + arg_0->orientation_bounds[axis].lo;
             vector3f_normalize_get_length(&local_3);
             vector3f_scale(&local_3, 0.00390625f, &local_3);
         }
-        for (short strip_index = 0; strip_index < arg_5->field_5802; strip_index++)
-            quad_total += (arg_5->field_5002[strip_index] - 1) / 2;
+        for (short strip_index = 0; strip_index < arg_5->face_count; strip_index++)
+            quad_total += (arg_5->polygon_sizes[strip_index] - 1) / 2;
         s_decal_block_request const request = {(short)quad_total * sizeof(s_decal_quad_vertex[4]), 1};
         long block_index = physical_memory_allocator_reserve((s_physical_object *)g_decal_vertex_cache, request.bytes, request.type);
         if (block_index != NONE)
@@ -139,24 +139,24 @@ long __stdcall decal_create_from_polygons(s_decal_projection_settings const *arg
                     real local_9 = 0.0f;
                     real local_10 = 1.0f;
                     s_decal_vertex_attributes local_11;
-                    if ((*(short *)(local_2 + 4) == 0 || *(short *)(local_2 + 4) == 1) && lightmap_get_collision_color(arg_3, &local_11.field_0))
-                        local_10 = local_11.field_0.red * 0.29899999499320984f + local_11.field_0.blue * 0.11400000005960464f + local_11.field_0.green * 0.5870000123977661f;
+                    if ((*(short *)(local_2 + 4) == 0 || *(short *)(local_2 + 4) == 1) && lightmap_get_collision_color(arg_3, &local_11.color))
+                        local_10 = local_11.color.red * 0.29899999499320984f + local_11.color.blue * 0.11400000005960464f + local_11.color.green * 0.5870000123977661f;
                     short point_index = 0;
-                    if (point_index < arg_5->field_5000)
+                    if (point_index < arg_5->vertex_count)
                     {
                         local_11.field_c.k = local_10;
-                        for (; point_index < arg_5->field_5000; point_index++)
+                        for (; point_index < arg_5->vertex_count; point_index++)
                         {
-                            s_decal_projected_vertex const *local_13 = &arg_5->field_0[point_index];
-                            local_11.field_c.i = PIN((arg_0->field_f0 - arg_0->field_ec) * local_13->field_c + arg_0->field_ec, 0.0f, 1.0f);
-                            local_11.field_c.j = PIN((arg_0->field_f8 - arg_0->field_f4) * local_13->field_10 + arg_0->field_f4, 0.0f, 1.0f);
+                            s_decal_projected_vertex const *local_13 = &arg_5->vertices[point_index];
+                            local_11.field_c.i = PIN((arg_0->texture_u_max - arg_0->field_ec) * local_13->field_c + arg_0->field_ec, 0.0f, 1.0f);
+                            local_11.field_c.j = PIN((arg_0->texture_v_max - arg_0->texture_v_min) * local_13->texture_v + arg_0->texture_v_min, 0.0f, 1.0f);
                             local_0[point_index].field_c = vector3d_pack(&local_11.field_c);
-                            local_0[point_index].field_0.x = local_13->field_0.x + local_3.i;
-                            local_0[point_index].field_0.y = local_13->field_0.y + local_3.j;
-                            local_0[point_index].field_0.z = local_13->field_0.z + local_3.k;
-                            real local_17 = local_0[point_index].field_0.x - arg_3->point.x;
-                            real local_15 = local_0[point_index].field_0.y - arg_3->point.y;
-                            real local_16 = local_0[point_index].field_0.z - arg_3->point.z;
+                            local_0[point_index].position.x = local_13->position.x + local_3.i;
+                            local_0[point_index].position.y = local_13->position.y + local_3.j;
+                            local_0[point_index].position.z = local_13->position.z + local_3.k;
+                            real local_17 = local_0[point_index].position.x - arg_3->point.x;
+                            real local_15 = local_0[point_index].position.y - arg_3->point.y;
+                            real local_16 = local_0[point_index].position.z - arg_3->point.z;
                             real local_18 = local_16 * local_16 + local_15 * local_15 + local_17 * local_17;
                             if (point_index == 0) local_9 = local_18;
                             else if (local_18 > local_9) local_9 = local_18;
@@ -164,24 +164,24 @@ long __stdcall decal_create_from_polygons(s_decal_projection_settings const *arg
                     }
                     *(point3f *)(local_7 + 0xc) = arg_3->point;
                     *(long *)(local_7 + 0x18) = g_game_time_globals->game_time;
-                    local_7[0x29] = arg_0->field_100;
-                    if (!arg_6->field_0)
+                    local_7[0x29] = arg_0->bitmap_index;
+                    if (!arg_6->reuse)
                     {
                         arg_6->field_c = decal_random_fraction();
-                        arg_6->field_10 = decal_random_fraction();
+                        arg_6->fade_time_fraction = decal_random_fraction();
                     }
                     *(real *)(local_7 + 0x1c) = (*(real *)(local_2 + 0x38) - *(real *)(local_2 + 0x34)) * arg_6->field_c + *(real *)(local_2 + 0x34);
-                    *(real *)(local_7 + 0x20) = (*(real *)(local_2 + 0x40) - *(real *)(local_2 + 0x3c)) * arg_6->field_10 + *(real *)(local_2 + 0x3c);
+                    *(real *)(local_7 + 0x20) = (*(real *)(local_2 + 0x40) - *(real *)(local_2 + 0x3c)) * arg_6->fade_time_fraction + *(real *)(local_2 + 0x3c);
                     *(short *)(local_7 + 0x2a) = (short)quad_total;
                     *(long *)(local_7 + 0x2c) = arg_2;
-                    if (!arg_6->field_0) arg_6->field_8 = decal_random_fraction();
-                    color_interpolate(&local_11.field_0, (color3f *)(local_2 + 0x1c), (color3f *)(local_2 + 0x28), ((dword)local_2[0] >> 1) & 3, arg_6->field_8);
-                    *(dword *)(local_7 + 0x24) = pack_color3f(&local_11.field_0);
+                    if (!arg_6->reuse) arg_6->color_fraction = decal_random_fraction();
+                    color_interpolate(&local_11.color, (color3f *)(local_2 + 0x1c), (color3f *)(local_2 + 0x28), ((dword)local_2[0] >> 1) & 3, arg_6->color_fraction);
+                    *(dword *)(local_7 + 0x24) = pack_color3f(&local_11.color);
                     local_7[0x27] = 0xff;
                     point_index = 0;
-                    for (short local_14 = 0; local_14 < arg_5->field_5802; local_14++)
+                    for (short local_14 = 0; local_14 < arg_5->face_count; local_14++)
                     {
-                        short local_15 = arg_5->field_5002[local_14];
+                        short local_15 = arg_5->polygon_sizes[local_14];
                         for (short local_16 = 1; local_16 + 1 < local_15; local_16 += 2)
                         {
                             local_8[0] = local_0[point_index];
@@ -190,16 +190,16 @@ long __stdcall decal_create_from_polygons(s_decal_projection_settings const *arg
                             local_8[3] = local_0[local_16 + 2 >= local_15 ? point_index : point_index + local_16 + 2];
                             if (arg_1)
                             {
-                                decal_transform_point(arg_1, &local_8[0].field_0);
-                                decal_transform_point(arg_1, &local_8[1].field_0);
-                                decal_transform_point(arg_1, &local_8[2].field_0);
-                                decal_transform_point(arg_1, &local_8[3].field_0);
+                                decal_transform_point(arg_1, &local_8[0].position);
+                                decal_transform_point(arg_1, &local_8[1].position);
+                                decal_transform_point(arg_1, &local_8[2].position);
+                                decal_transform_point(arg_1, &local_8[3].position);
                             }
                             local_8 += 4;
                         }
                         point_index += local_15;
                     }
-                    arg_6->field_0 = (local_2[0] & 1) != 0;
+                    arg_6->reuse = (local_2[0] & 1) != 0;
                     long local_1 = *(long *)(local_2 + 0xc);
                     decal_spread_to_clusters(arg_3, local_9, local_6);
                     return local_1;

@@ -14,12 +14,12 @@ void c_havok_prismatic::build(s_havok_solver_input const *input, s_havok_solver_
 		s_havok_rotation_matrix frame;
 		frame.havok_rotation_multiply((hkRotation const *)constraint_transform_314220(first), (hkRotation const *)frame_b);
 		s_havok_angular_alignment_input angular;
-		angular.error_a = frame.field_0.m_col0.m_quad;
+		angular.error_a = frame.columns.m_col0.m_quad;
 		angular.error_b = second_frame->axes[1];
-		angular.axis = frame.field_0.m_col2.m_quad;
+		angular.axis = frame.columns.m_col2.m_quad;
 		havok_solver_add_angular_correction(&angular, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
 		s_havok_angular_alignment_input other;
-		other.error_a = frame.field_0.m_col1.m_quad;
+		other.error_a = frame.columns.m_col1.m_quad;
 		other.error_b = second_frame->axes[2];
 		other.axis = angular.error_a;
 		havok_solver_add_angular_correction(&other, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);

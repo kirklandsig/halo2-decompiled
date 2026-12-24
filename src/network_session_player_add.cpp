@@ -19,7 +19,7 @@ struct s_network_message_player_add
 	s_session_id session_id;
 	long slot;
 	dword identity[3];
-	long unknown18;
+	long controller_index;
 	byte properties[0x90];
 	long unknownac;
 };
@@ -41,7 +41,7 @@ bool __stdcall network_session_handle_player_add(c_network_game_session *session
 
 	if (session_state_is_live(session) && session->is_session_host())
 	{
-		long channel_index = network_observer_find_channel(session->observer, session->value10, remote_index);
+		long channel_index = network_observer_find_channel(session->observer, session->owner_index, remote_index);
 		long member_index = network_session_find_member_by_channel(session, channel_index);
 		if (member_index != NONE && member_index != session->current_member)
 		{
@@ -51,22 +51,22 @@ bool __stdcall network_session_handle_player_add(c_network_game_session *session
 			if (player_index != NONE)
 			{
 				s_network_session_player *player = &session->players[player_index];
-				player->unknown14 = message->unknown18;
-				memcpy(player->properties18, message->properties, sizeof(player->properties18));
-				player->unknown138 = message->unknownac;
+				player->controller_index = message->controller_index;
+				memcpy(player->requested_properties, message->properties, sizeof(player->requested_properties));
+				player->voice_flags = message->unknownac;
 			}
 			else
 			{
 			s_network_message_player_refuse refuse;
 			memset(&refuse, 0, sizeof(refuse));
-			refuse.session_id = *(s_session_id *)&session->unknown1c;
+			refuse.session_id = *(s_session_id *)&session->session_id_low;
 			refuse.slot = message->slot;
 			refuse.identity[0] = identity[0];
 			refuse.identity[1] = identity[1];
 			refuse.identity[2] = identity[2];
 			s_network_session_member_state *state = &session->member_states[member_index];
-			if (state->flag1)
-				network_observer_send_message(session->observer, session->value10, state->unknown04, false, _network_message_type_player_refuse, sizeof(refuse), &refuse);
+			if (state->has_channel)
+				network_observer_send_message(session->observer, session->owner_index, state->channel_index, false, _network_message_type_player_refuse, sizeof(refuse), &refuse);
 			}
 			result = true;
 		}

@@ -14,10 +14,10 @@ void physics_globals_initialize(void)
 {
 	s_physics_globals *data = (s_physics_globals *)game_state_reserve_block("unknown", "unknown", sizeof(s_physics_globals));
 
-	data->unknown0 = 4.1712594f;
-	data->unknown4 = 1.0f;
-	data->unknown8 = 0.0011f;
-	data->unknown18 = 0;
+	data->gravity = 4.1712594f;
+	data->water_density = 1.0f;
+	data->air_density = 0.0011f;
+	data->ground_adhesion_resume_time = 0;
 	g_physics_globals = data;
 	data->vector = *g_real_math_zero_vector3d;
 }
@@ -35,9 +35,9 @@ void physics_globals_reset_for_map(void)
 {
 	s_physics_globals *reset_settings_block = g_physics_globals;
 
-	reset_settings_block->unknown0 = 4.1712594f;
-	reset_settings_block->unknown4 = 1.0f;
-	reset_settings_block->unknown8 = 0.0011f;
-	reset_settings_block->unknown18 = 0;
+	reset_settings_block->gravity = 4.1712594f;
+	reset_settings_block->water_density = 1.0f;
+	reset_settings_block->air_density = 0.0011f;
+	reset_settings_block->ground_adhesion_resume_time = 0;
 	reset_settings_block->vector = *g_real_math_zero_vector3d;
 }

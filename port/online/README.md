@@ -399,10 +399,10 @@ These are the game's, in its own code, and the port changes none of them:
 | --- | --- | --- |
 | A copy that looks for games asks | every 1.5 seconds | `system_link_search_update` |
 | A game it has not heard from leaves its list | after 2 seconds | `system_link_search_update` |
-| A join: the channel to the host | within 8 seconds | the network configuration's `value1458` |
-| A join: the membership, from the channel on | within 8 seconds, asked for again every second | `value145c`, `value1454` |
+| A join: the channel to the host | within 8 seconds | the network configuration's `join_channel_wait_time` |
+| A join: the membership, from the channel on | within 8 seconds, asked for again every second | `join_state_wait_time`, `join_request_retry_time` |
 | The host gives up a channel that does not come about | after 2 seconds | the connection settings |
-| The host puts a joining machine out that has not finished | 6 seconds after its first request | `value1468`, `network_session_admit_machine` |
+| The host puts a joining machine out that has not finished | 6 seconds after its first request | `member_properties_grace_time`, `network_session_admit_machine` |
 | A silent machine leaves the session | after about 22 seconds | |
 | A new host leads, when the host went without a word | about 40 seconds after it went | |
 | The longest datagram | 1,304 bytes | `network_link_send_packet` |

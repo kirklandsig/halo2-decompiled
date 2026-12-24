@@ -11,8 +11,8 @@ void game_bsp_end()
 {
     for (long i = 67; i >= 0; i--)
     {
-        if (g_game_subsystem_callback_table[i].field_14)
-            g_game_subsystem_callback_table[i].field_14();
+        if (g_game_subsystem_callback_table[i].bsp_end)
+            g_game_subsystem_callback_table[i].bsp_end();
     }
     g_current_game_options->index = NONE;
 }

@@ -23,7 +23,7 @@ c_havok_default_contact_constraint::c_havok_default_contact_constraint()
 	body_b = 0;
 	body_a = 0;
 	priority = 0;
-	initialize_contact_array((s_havok_growable_array *)&ids, unknown2c, 8);
+	initialize_contact_array((s_havok_growable_array *)&ids, inline_ids, 8);
 	points.data = 0;
 	points.size = 0;
 	points.capacity_and_flags = 0x80000000;

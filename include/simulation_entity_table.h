@@ -66,10 +66,10 @@ struct s_entry
 {
 	dword identifier;
 	short handler_index;
-	byte unknown06;
-	signed char unknown07;
-	long unknown08;
-	long unknown0c;
+	byte has_game_entity;
+	signed char pending_event_count;
+	long object_index;
+	long dirty_fields;
 	long data_size;
 	void *data;
 	long state_size;
@@ -110,8 +110,8 @@ struct c_entry_table
 	bool initialized;
 	bool busy;
 	byte unknown06[2];
-	long unknown08;
-	long unknown0c;
+	long world;
+	long distribution;
 	struct { long count; c_entry_handler *handlers[1]; } *handlers;
 	s_entry entries[1024];
 

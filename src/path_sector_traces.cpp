@@ -149,8 +149,8 @@ bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *or
 	result->sector_index = NONE;
 	result->edge_index = (word)NONE;
 	result->distance = distance;
-	result->unknown20 = 3.4028235e38f;
-	result->unknown1c = false;
+	result->jump_transition_distance = 3.4028235e38f;
+	result->has_jump_transition = false;
 	real last_distance = -0.1f;
 	if (pathfinding && sector_index != target_sector_index && sector_index >= 0 && sector_index < pathfinding->node_count)
 	{
@@ -178,11 +178,11 @@ bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *or
 				next_sector_index = NONE;
 				s_pathfinding_node const *current_sector = &pathfinding->nodes[current_sector_index];
 
-				if (!(current_sector->flags & 0x10) && !result->unknown1c &&
+				if (!(current_sector->flags & 0x10) && !result->has_jump_transition &&
 					(edge == 0 || (((s_sector_edge const *)edge)->flags & 0x200)))
 				{
-					result->unknown1c = true;
-					result->unknown20 = last_distance;
+					result->has_jump_transition = true;
+					result->jump_transition_distance = last_distance;
 				}
 				if (current_sector_index == target_sector_index)
 				{

@@ -16,7 +16,7 @@ extern s_new_hud_visibility_view *g_new_hud_state;
 struct s_new_hud_scale_view
 {
 	byte unknown000[0x1bc];
-	dword field_1bc;
+	dword current_status;
 	byte unknown1c0[0x1d8 - 0x1c0];
 	real scale;
 };
@@ -25,7 +25,7 @@ struct s_new_hud_scale_view
 struct s_hud_player_status
 {
 	byte unknown000[0x3c];
-	short field_3c;
+	short magnification_step;
 	byte unknown03e[0x270 - 0x3e];
 };
 
@@ -106,7 +106,7 @@ void new_hud_render_current_view(void)
 			{
 				new_hud_status_draw(index, (byte *)&g_new_hud_drawn_statuses[index]);
 			}
-			if (game_engine_player_has_motion_sensor(player) && hud.field_3c == NONE)
+			if (game_engine_player_has_motion_sensor(player) && hud.magnification_step == NONE)
 			{
 				long mode = new_hud_get_layout_size(4);
 				point2f point;
@@ -123,7 +123,7 @@ void new_hud_render_current_view(void)
 		}
 		game_engine_render_overlay();
 		render_mode_end();
-		((s_new_hud_scale_view *)g_new_hud_state)->field_1bc = 0;
+		((s_new_hud_scale_view *)g_new_hud_state)->current_status = 0;
 	}
 	else
 	{

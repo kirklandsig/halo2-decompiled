@@ -125,7 +125,7 @@ bool main_time_is_synced_to_vblank(void)
 		{
 			return false;
 		}
-		short local_0 = g_current_game_options->flag1120;
+		short local_0 = g_current_game_options->is_running;
 		if (!local_0)
 		{
 			return false;
@@ -159,7 +159,7 @@ real main_time_advance_frame(void)
 	long rate;
 	real elapsed;
 
-	if (g_current_game_options && g_current_game_options->flag1120)
+	if (g_current_game_options && g_current_game_options->is_running)
 		game_time = g_game_time_globals->game_time;
 	else
 		game_time = 0;
@@ -167,7 +167,7 @@ real main_time_advance_frame(void)
 	if (main_time_is_synced_to_vblank())
 	{
 		g_frame_timing.requested_interval = g_runtime_device_configuration.interval;
-		if (g_current_game_options->flag1120 && (g_current_game_options->state != 3 || window_manager_main_menu_focused()))
+		if (g_current_game_options->is_running && (g_current_game_options->state != 3 || window_manager_main_menu_focused()))
 			g_frame_timing.requested_interval = g_frame_timing.requested_interval > 2 ? g_frame_timing.requested_interval : 2;
 		g_frame_timing.frame_interval = g_frame_timing.requested_interval;
 		next = target + g_frame_timing.frame_interval;

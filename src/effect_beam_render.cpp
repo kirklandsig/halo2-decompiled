@@ -24,7 +24,7 @@ struct s_effect_beam_material_record
 	long index;
 	byte kind;
 	byte mode;
-	word value6;
+	word subkey;
 	short count;
 	short unknowna;
 	long valuec;
@@ -107,7 +107,7 @@ long __stdcall effect_beam_fill_material_record(long tag, long unused1, long row
 	material->kind = 0;
 	material->count = 8;
 	material->state = &g_function_context_storage.entry;
-	material->value6 = NONE;
+	material->subkey = NONE;
 	material->valuec = NONE;
 	long dependency = *(long *)(material->definition + 0x100);
 	if (dependency != NONE)

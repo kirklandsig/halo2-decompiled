@@ -22,8 +22,8 @@ struct s_havok_shape_list_cast_query
 {
 	s_havok_shape_list_cast_header head;
 	__m128 direction;
-	long field_20;
-	long field_24;
+	long minimum_approach;
+	long path_length;
 };
 
 typedef c_havok_flip_cast_collector c_havok_shape_list_cast_flipper;
@@ -41,8 +41,8 @@ void c_havok_shape_list_agent::havok_shape_list_agent_linear_cast_swapped(long a
 {
 	s_havok_shape_list_cast_query flipped;
 	flipped.head = query->head;
-	flipped.field_20 = query->field_20;
-	flipped.field_24 = query->field_24;
+	flipped.minimum_approach = query->minimum_approach;
+	flipped.path_length = query->path_length;
 	flipped.direction = _mm_xor_ps(query->direction, *(const __m128 *)g_havok_vector_sign_mask);
 	c_havok_shape_list_cast_flipper first(query->direction, arg_3);
 	if (arg_4)

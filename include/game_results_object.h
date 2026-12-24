@@ -23,20 +23,20 @@ struct s_game_results
 {
 	byte enabled;                         /* +0       g_game_results_enabled */
 	byte locked;                          /* +1       g_game_results_locked */
-	byte unknown02;                       /* +2       g_game_results_received_from_host */
+	byte is_receiving_from_host;                       /* +2       g_game_results_received_from_host */
 	byte unknown03;                       /* +3 */
 	dword sample_index;                   /* +4       g_game_results_event_index, the next slot of samples */
 	dword event_time;                     /* +8       g_game_results_last_holder_event_time, the last type 2 event (0x1972a0) */
 	byte unknown0c[0x10 - 0xc];
 	byte valid;                           /* +0x10    g_game_results_valid, set last by 0x195a40 */
 	byte final;                           /* +0x11    g_game_results_final */
-	byte unknown12;                       /* +0x12    g_game_results_incomplete */
+	byte is_incomplete;                       /* +0x12    g_game_results_incomplete */
 	byte unknown13;
 	long variant_index;                   /* +0x14    g_game_results_hopper_index */
 	word names[9][0x10];                  /* +0x18    the variant's name in each language */
-	bool flag138;                         /* +0x138   0x193470 of the variant */
-	bool flag139;                         /* +0x139   0x1934b0 of the variant */
-	bool flag13a;                         /* +0x13a   the variant is of type 5 */
+	bool is_party_limited;                         /* +0x138   0x193470 of the variant */
+	bool hopper_has_teams;                         /* +0x139   0x1934b0 of the variant */
+	bool uses_team_parties;                         /* +0x13a   the variant is of type 5 */
 	byte team_mode;                       /* +0x13b   g_game_results_has_teams */
 	byte unknown013c[0x140 - 0x13c];
 	long id_a;                            /* +0x140   g_game_results_round_id_low */
@@ -47,7 +47,7 @@ struct s_game_results
 		{
 			byte unknown0148[0x18c - 0x148];
 			dword game_type;              /* +0x18c   g_game_results_game_type */
-			dword unknown0190;            /* +0x190   g_game_results_variant_flags */
+			dword variant_flags;            /* +0x190   g_game_results_variant_flags */
 			byte unknown0194[0x360 - 0x194];
 			s_input_device_globals input; /* +0x360   g_game_results_player_records */
 		};
@@ -71,12 +71,12 @@ typedef char assert_game_results_sample_index[(offsetof(s_game_results, sample_i
 typedef char assert_game_results_event_time[(offsetof(s_game_results, event_time) == 8) ? 1 : -1];
 typedef char assert_game_results_valid[(offsetof(s_game_results, valid) == 0x10) ? 1 : -1];
 typedef char assert_game_results_final[(offsetof(s_game_results, final) == 0x11) ? 1 : -1];
-typedef char assert_game_results_unknown12[(offsetof(s_game_results, unknown12) == 0x12) ? 1 : -1];
+typedef char assert_game_results_unknown12[(offsetof(s_game_results, is_incomplete) == 0x12) ? 1 : -1];
 typedef char assert_game_results_team_mode[(offsetof(s_game_results, team_mode) == 0x13b) ? 1 : -1];
 typedef char assert_game_results_id_a[(offsetof(s_game_results, id_a) == 0x140) ? 1 : -1];
 typedef char assert_game_results_id_b[(offsetof(s_game_results, id_b) == 0x144) ? 1 : -1];
 typedef char assert_game_results_game_type[(offsetof(s_game_results, game_type) == 0x18c) ? 1 : -1];
-typedef char assert_game_results_unknown0190[(offsetof(s_game_results, unknown0190) == 0x190) ? 1 : -1];
+typedef char assert_game_results_unknown0190[(offsetof(s_game_results, variant_flags) == 0x190) ? 1 : -1];
 typedef char assert_game_results_input[(offsetof(s_game_results, input) == 0x360) ? 1 : -1];
 typedef char assert_game_results_options[(offsetof(s_game_results, options) == 0x148) ? 1 : -1];
 typedef char assert_game_results_players[(offsetof(s_game_results, players) == 0x10 + 0x384) ? 1 : -1];
@@ -90,17 +90,17 @@ extern s_game_results g_game_results;
 
 #define g_game_results_enabled (g_game_results.enabled)
 #define g_game_results_locked (g_game_results.locked)
-#define g_game_results_received_from_host (g_game_results.unknown02)
+#define g_game_results_received_from_host (g_game_results.is_receiving_from_host)
 #define g_game_results_event_index (g_game_results.sample_index)
 #define g_game_results_last_holder_event_time (g_game_results.event_time)
 #define g_game_results_valid (g_game_results.valid)
 #define g_game_results_final (g_game_results.final)
-#define g_game_results_incomplete (g_game_results.unknown12)
+#define g_game_results_incomplete (g_game_results.is_incomplete)
 #define g_game_results_has_teams (g_game_results.team_mode)
 #define g_game_results_round_id_low (g_game_results.id_a)
 #define g_game_results_round_id_high (g_game_results.id_b)
 #define g_game_results_game_type (g_game_results.game_type)
-#define g_game_results_variant_flags (g_game_results.unknown0190)
+#define g_game_results_variant_flags (g_game_results.variant_flags)
 #if GAME_BUILD // the game clears its results as one block, so this must be a part of them and no second copy
 #define g_game_results_player_records (g_game_results.input)
 #else

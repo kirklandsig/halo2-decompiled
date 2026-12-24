@@ -161,7 +161,7 @@ struct s_havok_linear_cast_input
 {
 	s_havok_cast_distance_query header;
 	__m128 direction;
-	float field_20;
+	float minimum_approach;
 	float extra_tolerance;
 };
 
@@ -208,7 +208,7 @@ void __cdecl havok_pair_linear_cast(void const *a_, void const *b_, void const *
 	{
 		return;
 	}
-	if (approach + input->field_20 >= 0.0f)
+	if (approach + input->minimum_approach >= 0.0f)
 	{
 		return;
 	}
@@ -319,7 +319,7 @@ void c_havok_pair_cast_agent::havok_pair_agent_linear_cast(void const *a_, void 
 	{
 		return;
 	}
-	if (approach + input->field_20 >= 0.0f)
+	if (approach + input->minimum_approach >= 0.0f)
 	{
 		return;
 	}

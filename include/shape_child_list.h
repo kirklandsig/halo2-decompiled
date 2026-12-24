@@ -31,14 +31,14 @@ typedef s_havok_shape_collection_bounds aabb_2fc120;
 // A child array can occupy the four inline entries or point to external storage.
 struct s_havok_list_shape_base : c_havok_shape_collection
 {
-	s_havok_list_shape_base() : field_8(0) {}
-	long field_8;
+	s_havok_list_shape_base() : user_value(0) {}
+	long user_value;
 };
 
 struct s_havok_indexed_child_shape
 {
 	void const *value;
-	long field_4;
+	long collision_filter;
 };
 
 struct s_shape_child_storage
@@ -50,8 +50,8 @@ struct s_shape_child_storage
 		struct
 		{
 			union { s_havok_indexed_child_shape *entries; s_vehicle_sphere_set_child *field_c; };
-			union { long child_count; long field_10; long count; };
-			dword field_14;
+			union { long child_count; long shape_count; long count; };
+			dword capacity_and_flags;
 		};
 	};
 	s_shape_child_storage() {}
@@ -83,8 +83,8 @@ public:
 
 struct c_physics_model_shape_list : c_havok_shape_list
 {
-	c_physics_model_shape_list() { unknown06 = 0x80; }
-	c_physics_model_shape_list(s_list_child *list) : c_havok_shape_list(list) { unknown06 = 0x80; }
+	c_physics_model_shape_list() { reference_count = 0x80; }
+	c_physics_model_shape_list(s_list_child *list) : c_havok_shape_list(list) { reference_count = 0x80; }
 	c_physics_model_shape_list(s_vehicle_sphere_set_child *list, long count);
 	virtual ~c_physics_model_shape_list();
 	virtual long child_count();

@@ -109,25 +109,25 @@ c_particle_interface g_particle_tag_interface;
 // @retail 0x224cf0
 long c_particle_model_interface::v0()
 {
-	return model()->value60;
+	return model()->impact_effect_group;
 }
 
 // @retail 0x224d00
 long c_particle_model_interface::v1()
 {
-	return model()->value64;
+	return model()->impact_effect_index;
 }
 
 // @retail 0x224d10
 long c_particle_model_interface::v2()
 {
-	return model()->value68;
+	return model()->death_effect_group;
 }
 
 // @retail 0x224d20
 long c_particle_model_interface::v3()
 {
-	return model()->value6c;
+	return model()->death_effect_index;
 }
 
 // @retail 0x224240
@@ -181,25 +181,25 @@ void c_particle_model_interface::render(long particle_system, long particle_loca
 // @retail 0x2242e0
 bool c_particle_model_interface::v12()
 {
-	return TEST_FIELD_BIT(definition->flag14);
+	return TEST_FIELD_BIT(definition->uses_first_material_variant);
 }
 
 // @retail 0x2242f0
 bool c_particle_model_interface::v13()
 {
-	return TEST_FIELD_BIT(definition->flag9);
+	return TEST_FIELD_BIT(definition->dies_at_rest);
 }
 
 // @retail 0x224300
 bool c_particle_model_interface::v14()
 {
-	return TEST_FIELD_BIT(definition->flag10);
+	return TEST_FIELD_BIT(definition->dies_on_surface);
 }
 
 // @retail 0x224310
 bool c_particle_model_interface::v15()
 {
-	return TEST_FIELD_BIT(definition->flag11);
+	return TEST_FIELD_BIT(definition->dies_on_object);
 }
 
 // @retail 0x224320
@@ -239,22 +239,22 @@ void c_particle_model_interface::initialize(long index)
 
 long c_particle_interface::v0()
 {
-	return particle()->value6c;
+	return particle()->impact_effect_group;
 }
 
 long c_particle_interface::v1()
 {
-	return particle()->value70;
+	return particle()->impact_effect_index;
 }
 
 long c_particle_interface::v2()
 {
-	return particle()->value74;
+	return particle()->death_effect_group;
 }
 
 long c_particle_interface::v3()
 {
-	return particle()->value78;
+	return particle()->death_effect_index;
 }
 
 long c_particle_interface::v4()
@@ -304,22 +304,22 @@ void c_particle_interface::render(long particle_system, long particle_location, 
 
 bool c_particle_interface::v12()
 {
-	return TEST_FIELD_BIT(definition->flag14);
+	return TEST_FIELD_BIT(definition->uses_first_material_variant);
 }
 
 bool c_particle_interface::v13()
 {
-	return TEST_FIELD_BIT(definition->flag9);
+	return TEST_FIELD_BIT(definition->dies_at_rest);
 }
 
 bool c_particle_interface::v14()
 {
-	return TEST_FIELD_BIT(definition->flag10);
+	return TEST_FIELD_BIT(definition->dies_on_surface);
 }
 
 bool c_particle_interface::v15()
 {
-	return TEST_FIELD_BIT(definition->flag11);
+	return TEST_FIELD_BIT(definition->dies_on_object);
 }
 
 bool c_particle_interface::v16()
@@ -341,7 +341,7 @@ bool c_particle_interface::tinted()
 // @retail 0x224350
 real c_particle_interface::function_maximum()
 {
-	return particle()->function44.get_range_maximum();
+	return particle()->size_curve.get_range_maximum();
 }
 
 void c_particle_interface::initialize(long index)

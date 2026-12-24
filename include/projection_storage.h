@@ -13,16 +13,16 @@ struct s_camera
 	vector3f forward;
 	point3f position;
 	byte unknown34[4];
-	vector3f field_38;
-	vector3f field_44;
-	vector3f field_50;
+	vector3f world_right;
+	vector3f world_up;
+	vector3f world_backward;
 	byte unknown5c[0x78 - 0x5c];
-	real unknown78;
+	real projection_scale_x;
 	byte unknown7c[0x10];
-	real unknown8c;
+	real projection_scale_y;
 	byte unknown90[8];
-	real unknown98;
-	real unknown9c;
+	real projection_offset_x;
+	real projection_offset_y;
 };
 
 struct s_projection_storage
@@ -39,9 +39,9 @@ typedef char assert_projection_offset_c[(offsetof(s_projection_storage, camera.r
 typedef char assert_projection_offset_18[(offsetof(s_projection_storage, camera.up.k) == 0x18) ? 1 : -1];
 typedef char assert_projection_offset_24[(offsetof(s_projection_storage, camera.forward.k) == 0x24) ? 1 : -1];
 typedef char assert_projection_offset_30[(offsetof(s_projection_storage, camera.position.z) == 0x30) ? 1 : -1];
-typedef char assert_projection_offset_38[(offsetof(s_projection_storage, camera.field_38) == 0x38) ? 1 : -1];
-typedef char assert_projection_offset_44[(offsetof(s_projection_storage, camera.field_44) == 0x44) ? 1 : -1];
-typedef char assert_projection_offset_50[(offsetof(s_projection_storage, camera.field_50) == 0x50) ? 1 : -1];
+typedef char assert_projection_offset_38[(offsetof(s_projection_storage, camera.world_right) == 0x38) ? 1 : -1];
+typedef char assert_projection_offset_44[(offsetof(s_projection_storage, camera.world_up) == 0x44) ? 1 : -1];
+typedef char assert_projection_offset_50[(offsetof(s_projection_storage, camera.world_backward) == 0x50) ? 1 : -1];
 typedef char assert_projection_offset_a0[(offsetof(s_projection_storage, field_a0) == 0xa0) ? 1 : -1];
 typedef char assert_projection_offset_b8[(offsetof(s_projection_storage, scale) == 0xb8) ? 1 : -1];
 typedef char assert_projection_offset_bc[(offsetof(s_projection_storage, scale.y) == 0xbc) ? 1 : -1];

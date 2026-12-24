@@ -81,7 +81,7 @@ struct s_havok_sweep_target_body
 {
 	s_havok_sweep_tree_shape *holder;
 	long field_4;
-	long field_8;
+	long placement;
 };
 
 struct s_havok_sweep_dispatch;
@@ -99,7 +99,7 @@ struct s_havok_sweep_leaf_body
 {
 	c_havok_sweep_leaf *leaf;
 	long key;
-	long field_8;
+	long placement;
 	s_havok_sweep_target_body const *body;
 };
 
@@ -172,7 +172,7 @@ public:
 	float fraction;
 	float last_fraction;
 	s_havok_sweep_hit_limit *collector;
-	long field_28;
+	long start_collector;
 	s_havok_tree_cast_input const *input;
 
 	float cell_scale() const { return inverse_cell_size; }
@@ -644,13 +644,13 @@ reached:
 		s_havok_sweep_leaf_body info;
 		s_havok_sweep_target_body const *body = input->body;
 		info.body = body;
-		info.field_8 = body->field_8;
+		info.placement = body->placement;
 		info.leaf = leaf;
 		info.key = key;
 		long const type = leaf->leaf_kind();
 		s_havok_sweep_dispatch *dispatcher = input->dispatcher;
 		((collide_301a60 *)(dispatcher->table + 0x318c))[swept_type * 32 + type](input->swept, &info, dispatcher,
-			collector, field_28);
+			collector, start_collector);
 		fraction = collector->fraction;
 	}
 }

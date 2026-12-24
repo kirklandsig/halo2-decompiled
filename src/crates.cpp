@@ -17,9 +17,9 @@ struct s_crate_object_view
 	struct
 	{
 		word : 8;
-		word flag8 : 1;
+		word is_at_rest : 1;
 		word : 3;
-		word flag12 : 1;
+		word has_phantom_forces : 1;
 		word : 3;
 	} state;
 	byte unknown0c2[0x12c - 0xc2];
@@ -126,12 +126,12 @@ bool __stdcall crate_update(long object_index)
 {
 	s_crate_object_view *crate = CRATE_GET(object_index);
 	bool result = false;
-	if (TEST_FIELD_BIT(crate->state.flag12) && crate->havok_component_index != NONE)
+	if (TEST_FIELD_BIT(crate->state.has_phantom_forces) && crate->havok_component_index != NONE)
 	{
 		havok_component_apply_phantom_forces(havok_component_get(crate->havok_component_index), 1.0f);
 		result = true;
 	}
-	if (!crate->state.flag8)
+	if (!crate->state.is_at_rest)
 	{
 		crate->time_bc = g_game_time_globals->game_time;
 		result = true;

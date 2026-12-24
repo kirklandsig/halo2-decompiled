@@ -98,10 +98,10 @@ void render_sphere_get_screen_bounds(point3f const *p, s_view const *view, s_cam
 
 	if (cz + radius_value > 0.01f)
 	{
-		real m78 = camera->unknown78;
-		real m98 = camera->unknown98;
-		real m8c = camera->unknown8c;
-		real m9c = camera->unknown9c;
+		real m78 = camera->projection_scale_x;
+		real m98 = camera->projection_offset_x;
+		real m8c = camera->projection_scale_y;
+		real m9c = camera->projection_offset_y;
 		box2f half;
 		half.x0 = view->bounds.left * 0.5f;
 		half.y0 = view->bounds.top * 0.5f;
@@ -192,8 +192,8 @@ bool render_project_point_to_screen(s_camera const *camera, short_rectangle2d co
 		real width = (real)(rect->right - rect->left);
 		real height = (real)(rect->bottom - rect->top);
 		real inv = -1.f / v->k;
-		out->x = (camera->unknown78 * v->i + camera->unknown98 * v->k) * inv;
-		out->y = 0.f - (camera->unknown8c * v->j + camera->unknown9c * v->k) * inv;
+		out->x = (camera->projection_scale_x * v->i + camera->projection_offset_x * v->k) * inv;
+		out->y = 0.f - (camera->projection_scale_y * v->j + camera->projection_offset_y * v->k) * inv;
 		if (out->x >= -1.f && 1.f >= out->x && out->y >= -1.f && 1.f >= out->y)
 			result = true;
 		real scaled_x = (out->x + 1.f) * 0.5f;
@@ -308,7 +308,7 @@ void object_center_and_radius(dword handle, point3f *position, long *out)
 {
 	s_obj *obj = ((s_obj_array *)g_object_headers->data)->elements[handle & 0xffff].obj;
 	*position = obj->position;
-	*out = obj->unknown3c;
+	*out = obj->bounds_radius;
 }
 
 // Sets or clears one of the flags that describe the light being drawn.

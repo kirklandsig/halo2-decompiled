@@ -74,17 +74,17 @@ extern c_packet_link *g_network_packet_transport;
 // @retail 0x12b450
 void main_loop_run_frame(void)
 {
-	if (main_globals.unknown2a[0])
+	if (main_globals.exit_requests[0])
 	{
-		main_globals.unknown2a[0] = false;
+		main_globals.exit_requests[0] = false;
 		xbox_start_disc_demo_menu();
 	}
 	if (g_main_map_state != 2 && g_main_map_state != 5 && !g_main_map_change_pending)
 		main_menu_request(0);
 	main_perform_pending_map_change();
-	if (main_globals.unknown72)
+	if (main_globals.player_revert_pending)
 		main_start_player_revert();
-	if (main_globals.unknown6f)
+	if (main_globals.revert_pending)
 		main_perform_revert();
 	if (main_globals.reset_map)
 		main_perform_level_restart();
@@ -94,12 +94,12 @@ void main_loop_run_frame(void)
 		main_perform_checkpoint_save();
 	if (main_globals.quit_game)
 		main_perform_quit();
-	if (main_globals.field_5 && g_current_game_options && g_current_game_options->flag1120)
+	if (main_globals.core_load_pending && g_current_game_options && g_current_game_options->is_running)
 	{
-		game_state_restore_from_core_file(main_globals.field_6_2);
-		main_globals.field_5 = false;
+		game_state_restore_from_core_file(main_globals.core_file_name);
+		main_globals.core_load_pending = false;
 	}
-	if (main_globals.unknown76)
+	if (main_globals.profile_save_pending)
 		main_perform_profile_save();
 	input_update_all();
 	input_apply_layouts();

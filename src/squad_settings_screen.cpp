@@ -110,7 +110,7 @@ c_ui_screen *__stdcall squad_settings_screen_load(s_screen_parameters *parameter
 {
 	c_squad_settings_screen *screen = new c_squad_settings_screen(parameters->a, parameters->b, parameters->user_flags);
 
-	screen->m6c = true;
+	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -208,11 +208,11 @@ void c_squad_settings_screen::v3()
 		description = 0xf0005ed;
 		value = 0x700055d;
 		variant = (s_game_variant *)network_session_interface_get_data_4db0();
-		if (bitmap && variant && variant->field_xcb8724)
+		if (bitmap && variant && variant->engine_type)
 		{
 			long index;
 
-			switch (variant->field_xcb8724)
+			switch (variant->engine_type)
 			{
 			case 1:
 				index = 6;
@@ -455,7 +455,7 @@ void squad_settings_open_variant_rules(s_controller_reference **controller)
 	s_game_variant *variant = (s_game_variant *)network_session_interface_get_data_4db0();
 	long type;
 
-	switch (variant->field_xcb8724)
+	switch (variant->engine_type)
 	{
 	case 1:
 		type = 0x16;

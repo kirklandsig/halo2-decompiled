@@ -16,11 +16,11 @@ struct s_looping_sound_datum
 	byte unknown02;
 	byte state;
 	word flag0 : 1;
-	word flag1 : 1;
-	word flag2 : 1;
-	word flag3 : 1;
+	word is_stop_requested : 1;
+	word uses_timed_fade : 1;
+	word uses_fast_fade : 1;
 	word flag4 : 1;
-	word flag5 : 1;
+	word is_active_for_tag : 1;
 	word flag6 : 1;
 	word flag7 : 1;
 	word unknown04 : 8;
@@ -48,7 +48,7 @@ void looping_sound_set_active_instance(long tag_index, long looping_sound_index)
 		s_looping_sound_datum *looping_sound = looping_sound_get(index);
 		if (looping_sound->tag_index == tag_index)
 		{
-			looping_sound->flag5 = false;
+			looping_sound->is_active_for_tag = false;
 		}
 	}
 	if (looping_sound_index != NONE)
@@ -56,7 +56,7 @@ void looping_sound_set_active_instance(long tag_index, long looping_sound_index)
 		s_looping_sound_datum *looping_sound = looping_sound_get(looping_sound_index);
 		if (looping_sound->tag_index == tag_index)
 		{
-			looping_sound->flag5 = true;
+			looping_sound->is_active_for_tag = true;
 		}
 	}
 }
@@ -71,8 +71,8 @@ void looping_sound_stop_with_mode(long tag_index, long mode)
 		if (index != NONE)
 		{
 			s_looping_sound_datum *looping_sound = looping_sound_get(index);
-			looping_sound->flag5 = false;
-			looping_sound_get(index)->flag1 = true;
+			looping_sound->is_active_for_tag = false;
+			looping_sound_get(index)->is_stop_requested = true;
 
 			long other_index = looping_sound_find_by_tag(tag_index);
 			if (other_index != NONE)
@@ -80,17 +80,17 @@ void looping_sound_stop_with_mode(long tag_index, long mode)
 				s_looping_sound_datum *other = looping_sound_get(other_index);
 				if (other->tag_index == tag_index)
 				{
-					other->flag5 = false;
+					other->is_active_for_tag = false;
 				}
 			}
 
 			switch (mode)
 			{
 			case 1:
-				looping_sound->flag2 = true;
+				looping_sound->uses_timed_fade = true;
 				break;
 			case 2:
-				looping_sound->flag3 = true;
+				looping_sound->uses_fast_fade = true;
 				break;
 			}
 		}
@@ -237,7 +237,7 @@ bool sound_has_listener_in_range(point3f const *point, real radius)
 struct s_globals_sound_view
 {
 	byte unknown00[0x54];
-	real value54;
+	real loop_fade_time;
 };
 
 struct s_tag_header_alt_view
@@ -264,7 +264,7 @@ real looping_sound_get_fade_duration(void)
 
 	if (tag_index != NONE)
 	{
-		result = ((s_globals_sound_view *)g_tag_instances[tag_index & 0xffff].bytes)->value54;
+		result = ((s_globals_sound_view *)g_tag_instances[tag_index & 0xffff].bytes)->loop_fade_time;
 	}
 	return result;
 }

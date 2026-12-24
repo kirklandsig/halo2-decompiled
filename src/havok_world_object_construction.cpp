@@ -7,7 +7,7 @@
 // Retains a shape, initializes its broadphase type and links the property list back to the object.
 // @retail 0x30b340
 c_havok_world_object::c_havok_world_object(c_havok_referenced_object *object_, long value)
-	: field_8(0), body(object_), handle(value)
+	: owning_simulation(0), body(object_), handle(value)
 {
 	list.owner = this;
 	if (object_)

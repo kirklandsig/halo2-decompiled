@@ -49,7 +49,7 @@ void window_channel_draw_screen(c_ui_screen *screen, long window);
 
 // @retail 0x234e43
 c_window_channel::c_window_channel() :
-	m4(4),
+	controller_slot_index(4),
 	current(0),
 	next(0),
 	previous(0),
@@ -248,7 +248,7 @@ void c_window_channel::remove(c_ui_screen *screen)
 		previous = 0;
 	if (focus && (focus == screen || focus->get_screen() == screen))
 		focus = 0;
-	if (screen->value5f2)
+	if (screen->is_loaded)
 		screen->v2();
 	screen->~c_ui_screen();
 	user_interface_memory_pool_return_block(screen);
@@ -305,7 +305,7 @@ bool window_channel_dispatch_event(c_window_channel *channel, s_event *event)
 		c_ui_widget *screen = channel->focus;
 		if (screen)
 		{
-			screen = widget_parent_for_user(screen, event->unknown04);
+			screen = widget_parent_for_user(screen, event->controller_index);
 		}
 		if (screen)
 			return screen->v10((s_widget_event *)event);
@@ -322,7 +322,7 @@ bool window_channel_can_accept_input(c_window_channel *channel)
 	if (channel->focus)
 	{
 		c_ui_screen *root = channel->focus->get_screen();
-		if (root && root == channel->current && !ANIMATION_FLAG(root->animation, 1) && !TEST_FIELD_BIT(root->animation.flags.flag0))
+		if (root && root == channel->current && !ANIMATION_FLAG(root->animation, 1) && !TEST_FIELD_BIT(root->animation.flags.is_opening))
 			result = true;
 	}
 	return result;
@@ -368,14 +368,14 @@ void window_channel_close_current_screen(c_window_channel *channel)
 c_menu_background_channel::c_menu_background_channel()
 {
 	state = NONE;
-	m60 = 250;
-	memset(&m38, 0, 0x28);
+	transition_time = 250;
+	memset(&transition_keys, 0, 0x28);
 }
 
 // @retail 0x234c8b
 void c_menu_background_channel::clear()
 {
-	memset(&m38, 0, 0x28);
+	memset(&transition_keys, 0, 0x28);
 	state = NONE;
 	c_window_channel::clear();
 }
@@ -391,7 +391,7 @@ void c_menu_background_channel::v2()
 void c_menu_background_channel::dispose()
 {
 	c_window_channel::dispose();
-	memset(&m38, 0, 0x28);
+	memset(&transition_keys, 0, 0x28);
 	state = NONE;
 }
 
@@ -424,43 +424,43 @@ void c_menu_background_channel::update()
 			switch (new_state)
 			{
 			case 0:
-				m3c = 0.f;
+				start_scale = 0.f;
 				value = 0.f;
 				break;
 			case 1:
 				if (state >= 1)
 				{
-					m3c = 1.f;
+					start_scale = 1.f;
 					value = 0.f;
 				}
 				else
 				{
-					m3c = 0.f;
+					start_scale = 0.f;
 					value = 0.f;
 				}
 				break;
 			case 2:
 				if (!(state >= 2))
 				{
-					m3c = 0.f;
+					start_scale = 0.f;
 					value = 1.f;
 				}
 				else
 				{
-					m3c = 1.f;
+					start_scale = 1.f;
 					value = 1.f;
 				}
 				break;
 			case 3:
-				m3c = 1.f;
+				start_scale = 1.f;
 				value = 1.f;
 				break;
 			default:
-				m3c = 0.f;
+				start_scale = 0.f;
 				value = 0.f;
 				break;
 			}
-			m50 = value;
+			end_scale = value;
 			screen->widget_start_animation(4);
 			state = new_state;
 		}
@@ -504,8 +504,8 @@ void window_channel_load_menu_background(c_window_channel *channel)
 c_screen_history_channel::c_screen_history_channel()
 {
 	queue = 0;
-	m3c = false;
-	m3d = false;
+	closes_when_history_empty = false;
+	preserves_history = false;
 }
 
 // Provides screen history for each controller menu and the shared menu.
@@ -557,10 +557,10 @@ void window_channel_push_request(c_screen_history_channel *channel, s_screen_par
 // @retail 0x23548f
 void c_screen_history_channel::dispose()
 {
-	if (!m3d)
+	if (!preserves_history)
 		window_channel_clear_history(this);
 	c_window_channel::dispose();
-	m3d = false;
+	preserves_history = false;
 }
 
 // @retail 0x2354aa
@@ -611,7 +611,7 @@ void c_screen_history_channel::v11(short count)
 		request.type |= 3;
 		request.load(&request);
 	}
-	else if (m3c && current)
+	else if (closes_when_history_empty && current)
 	{
 		if (previous)
 		{
@@ -646,7 +646,7 @@ short c_screen_history_channel::v12(long window)
 // @retail 0x235661
 void c_screen_history_channel::v9()
 {
-	m3d = true;
+	preserves_history = true;
 	c_window_channel::v9();
 }
 
@@ -684,10 +684,10 @@ void *c_menu_background_channel::get_transition(short index, long *value, short 
 	}
 	else
 	{
-		*value = m60;
+		*value = transition_time;
 		*count = 1;
 		*frames = 2;
-		result = &m38;
+		result = &transition_keys;
 	}
 	return result;
 }
@@ -702,9 +702,9 @@ c_dialog_window_channel::c_dialog_window_channel()
 // @retail 0x2357d9
 c_online_notification_channel::c_online_notification_channel()
 {
-	m38 = 0;
-	m3c = 0;
-	m1c0 = 0;
+	online_prompt_screen = 0;
+	notification_screen = 0;
+	last_poll_time = 0;
 	memset(slots, 0, sizeof(slots));
 }
 
@@ -712,10 +712,10 @@ c_online_notification_channel::c_online_notification_channel()
 // @retail 0x235906
 void window_channel_hide_online_prompt(c_online_notification_channel *channel)
 {
-	if (channel->m38)
+	if (channel->online_prompt_screen)
 	{
-		channel->remove(channel->m38);
-		channel->m38 = 0;
+		channel->remove(channel->online_prompt_screen);
+		channel->online_prompt_screen = 0;
 	}
 }
 
@@ -723,12 +723,12 @@ void window_channel_hide_online_prompt(c_online_notification_channel *channel)
 // @retail 0x2359a9
 void window_channel_clear_notifications(c_online_notification_channel *channel)
 {
-	if (channel->m3c)
+	if (channel->notification_screen)
 	{
-		channel->remove(channel->m3c);
+		channel->remove(channel->notification_screen);
 		memset(channel->slots, 0, sizeof(channel->slots));
-		channel->m3c = 0;
-		channel->m1c0 = 0;
+		channel->notification_screen = 0;
+		channel->last_poll_time = 0;
 	}
 }
 
@@ -758,7 +758,7 @@ inline char const *message_entry_get_name(s_entry const *entry)
 // @retail 0x23591a
 void window_channel_show_notification(c_online_notification_channel *channel, long index)
 {
-	if (!channel->m3c)
+	if (!channel->notification_screen)
 	{
 		s_screen_request request;
 
@@ -768,14 +768,14 @@ void window_channel_show_notification(c_online_notification_channel *channel, lo
 		request.b = 4;
 		memset(request.id, 0xff, sizeof(request.id));
 		request.load = notification_screen_load;
-		channel->m3c = notification_screen_load(&request);
-		if (channel->m3c)
+		channel->notification_screen = notification_screen_load(&request);
+		if (channel->notification_screen)
 		{
 			s_entry *entry = &channel->slots[index].message.entry;
 			short bitmap;
 
-			channel->m3c->start_animation(0);
-			((c_notification_screen *)channel->m3c)->set_text(message_entry_get_name(entry));
+			channel->notification_screen->start_animation(0);
+			((c_notification_screen *)channel->notification_screen)->set_text(message_entry_get_name(entry));
 			bitmap = 6;
 			switch (channel->slots[index].message.type)
 			{
@@ -786,7 +786,7 @@ void window_channel_show_notification(c_online_notification_channel *channel, lo
 				bitmap = 0x12;
 				break;
 			}
-			((c_notification_screen *)channel->m3c)->set_bitmap(bitmap);
+			((c_notification_screen *)channel->notification_screen)->set_bitmap(bitmap);
 		}
 	}
 }
@@ -796,7 +796,7 @@ void window_channel_show_notification(c_online_notification_channel *channel, lo
 // @retail 0x235abc
 void window_channel_update_notification(c_online_notification_channel *channel)
 {
-	if (channel->m3c)
+	if (channel->notification_screen)
 	{
 		dword time = g_window_manager_time_ms;
 		long index = 0;
@@ -809,7 +809,7 @@ void window_channel_update_notification(c_online_notification_channel *channel)
 			{
 				if (slot->time >= time)
 				{
-					channel->m3c->v3();
+					channel->notification_screen->v3();
 					return;
 				}
 				slot->time = 0;
@@ -827,8 +827,8 @@ void window_channel_update_notification(c_online_notification_channel *channel)
 			if (channel->slots[index].time)
 			{
 				window_channel_show_notification(channel, index);
-				if (channel->m3c)
-					channel->m3c->v3();
+				if (channel->notification_screen)
+					channel->notification_screen->v3();
 				return;
 			}
 			index = channel_slot_next(index);
@@ -851,7 +851,7 @@ void window_channel_show_online_prompt(c_online_notification_channel *channel)
 	s_screen_request request;
 	screen_parameters_initialize((s_message *)&request, 0, 0, player_slots_online_mask(), 4, 4, (long)online_menu_prompt_screen_load);
 	c_ui_screen *screen = request.load(&request);
-	channel->m38 = screen;
+	channel->online_prompt_screen = screen;
 	if (screen)
 		screen->widget_start_animation(0);
 }
@@ -863,13 +863,13 @@ void window_channel_update_online_prompt(c_online_notification_channel *channel)
 	if (!window_channel_has_screen(channel) && online_is_logged_on() && !g_screen_transition_active &&
 		session_matchmaking_get_stage() != 6 && session_matchmaking_get_stage() != 7)
 	{
-		if (!channel->m38)
+		if (!channel->online_prompt_screen)
 		{
 			window_channel_show_online_prompt(channel);
-			if (!channel->m38)
+			if (!channel->online_prompt_screen)
 				return;
 		}
-		channel->m38->v3();
+		channel->online_prompt_screen->v3();
 		return;
 	}
 	window_channel_hide_online_prompt(channel);
@@ -898,7 +898,7 @@ void window_channel_poll_notifications(c_online_notification_channel *channel)
 	{
 		dword time = g_window_manager_time_ms;
 
-		if (time - channel->m1c0 >= 1000)
+		if (time - channel->last_poll_time >= 1000)
 		{
 			long index = 0;
 
@@ -910,7 +910,7 @@ void window_channel_poll_notifications(c_online_notification_channel *channel)
 
 					if (online_notification_receive(index, &message))
 					{
-						if (CompareFileTime((FILETIME const *)&message.entry.unknown30, (FILETIME const *)&channel->slots[index].message.entry.unknown30) == 1)
+						if (CompareFileTime((FILETIME const *)&message.entry.sent_time_low, (FILETIME const *)&channel->slots[index].message.entry.sent_time_low) == 1)
 						{
 							channel->slots[index].message = message;
 						}
@@ -926,7 +926,7 @@ void window_channel_poll_notifications(c_online_notification_channel *channel)
 				index = next_controller_index(index);
 			}
 			while (index != NONE);
-			channel->m1c0 = time;
+			channel->last_poll_time = time;
 		}
 	}
 }
@@ -944,10 +944,10 @@ void c_online_notification_channel::update()
 void c_online_notification_channel::render(long window)
 {
 	c_window_channel::render(window);
-	if (m38)
-		window_channel_draw_screen(m38, window);
-	if (m3c)
-		window_channel_draw_screen(m3c, window);
+	if (online_prompt_screen)
+		window_channel_draw_screen(online_prompt_screen, window);
+	if (notification_screen)
+		window_channel_draw_screen(notification_screen, window);
 }
 
 /* ---- drawing the screens back to front ---- */
@@ -964,7 +964,7 @@ void __stdcall screen_collect_visible_widgets(c_ui_widget *screen, s_screen_sort
 		{
 			entries[*count].screen = screen;
 			entries[*count].depth = widget_get_depth((c_widget *)screen);
-			entries[*count].layer = screen->value6a;
+			entries[*count].layer = screen->layer;
 			(*count)++;
 		}
 	}

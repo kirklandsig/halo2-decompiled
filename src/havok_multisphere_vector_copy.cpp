@@ -9,7 +9,7 @@ ELEMENTS_2D91D0_ALIGNED(s_havok_sphere_vector_array, __m128);
 
 struct s_havok_multisphere_description
 {
-	long field_0;
+	long user_value;
 	s_havok_sphere_vector_array vectors;
 };
 
@@ -26,7 +26,7 @@ public:
 // @retail 0x2fc820
 void c_havok_multisphere_source::havok_multisphere_export_description(s_havok_multisphere_description *out) const
 {
-	havok_shape_get_user_value(&out->field_0);
+	havok_shape_get_user_value(&out->user_value);
 	for (long i = 0; i < vector_count; i++)
 	{
 		out->vectors.next_slot() = vectors[i];

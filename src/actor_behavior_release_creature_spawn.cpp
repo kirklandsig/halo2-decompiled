@@ -18,18 +18,18 @@ struct s_actor_position_state
 	s_actor_position_state();
 	long flags;
 	point3f position;
-	short field10;
+	short output_index;
 	byte unknown12[2];
 	real facing;
-	real field18;
-	long field1c;
+	real pitch;
+	long spawn_flags;
 	byte unknown20[0xe];
-	short field2e;
+	short creature_count;
 	byte unknown30[0x64 - 0x30];
 };
 typedef char assert_256bd0_placement_size[(sizeof(s_actor_position_state) == 0x64) ? 1 : -1];
 typedef char assert_256bd0_placement_facing[(offsetof(s_actor_position_state, facing) == 0x14) ? 1 : -1];
-typedef char assert_256bd0_placement_field2e[(offsetof(s_actor_position_state, field2e) == 0x2e) ? 1 : -1];
+typedef char assert_256bd0_placement_field2e[(offsetof(s_actor_position_state, creature_count) == 0x2e) ? 1 : -1];
 struct s_swarm_placement;
 struct s_squad_starting_location;
 extern short g_actor_behavior_group_assault_done, g_actor_behavior_group_assault_continue;
@@ -65,7 +65,7 @@ static inline byte *perception_iterator_next_256bd0(s_swarm_iterator *iterator)
 struct s_creature_release_flags
 {
 	word unknown0 : 6;
-	word bit6 : 1;
+	word should_die_without_reaction : 1;
 };
 // When its delay is up, launches a creature into a near swarm or as a new actor, and flags its own unit.
 // @retail 0x256bd0
@@ -93,12 +93,12 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 		}
 		s_actor_position_state placement;
 		placement.position = position;
-		placement.field10 = NONE;
+		placement.output_index = NONE;
 		vector2f const *forward = (vector2f const *)g_real_math_unit_i2d;
 		placement.facing = vector2f_signed_angle_between(forward, (vector2f const *)&direction);
-		placement.field18 = 0.0f;
-		placement.field1c = 4;
-		placement.field2e = 1;
+		placement.pitch = 0.0f;
+		placement.spawn_flags = 4;
+		placement.creature_count = 1;
 		byte *unit = *(byte **)(g_object_headers->data + (*(long *)(actor + 0x18) & 0xffff) * 12 + 8);
 		byte *definition = g_tag_instances[*(long *)unit & 0xffff].bytes;
 		long definition_index = *(long *)(definition + 0x30c);
@@ -162,7 +162,7 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 		{
 			long unit_index = *(long *)(actor + 0x18);
 			s_creature_release_flags *flags = (s_creature_release_flags *)(*(byte **)(g_object_headers->data + (unit_index & 0xffff) * 12 + 8) + 0x10a);
-			flags->bit6 = true;
+			flags->should_die_without_reaction = true;
 			object_wake_with_parents(*(long *)(actor + 0x18));
 		}
 		return g_actor_behavior_group_assault_done;

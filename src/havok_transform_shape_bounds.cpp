@@ -13,13 +13,13 @@ struct c_havok_shape_user_value
 
 struct s_havok_transform_shape_values
 {
-	long field_0;
-	long field_4;
+	long user_value;
+	long wrapped_target;
 	char field_8[8];
-	__m128 field_10;
-	__m128 field_20;
-	__m128 field_30;
-	__m128 field_40;
+	__m128 rotation_x;
+	__m128 rotation_y;
+	__m128 rotation_z;
+	__m128 translation;
 };
 
 class c_havok_bounded_child
@@ -39,10 +39,10 @@ class c_havok_transform_shape_view
 public:
 	char field_0[0xc];
 	c_havok_bounded_child *target;
-	__m128 field_10;
-	__m128 field_20;
-	__m128 field_30;
-	__m128 field_40;
+	__m128 rotation_x;
+	__m128 rotation_y;
+	__m128 rotation_z;
+	__m128 translation;
 
 	void havok_transform_shape_get_description(s_havok_transform_shape_values *out) const;
 	void havok_transform_shape_get_bounds(s_extent_transform const *transform, long arg_1, long arg_2);
@@ -52,12 +52,12 @@ public:
 // @retail 0x2de810
 void c_havok_transform_shape_view::havok_transform_shape_get_description(s_havok_transform_shape_values *out) const
 {
-	((c_havok_shape_user_value const *)this)->havok_shape_get_user_value(&out->field_0);
-	out->field_4 = (long)target;
-	out->field_10 = field_10;
-	out->field_20 = field_20;
-	out->field_30 = field_30;
-	out->field_40 = field_40;
+	((c_havok_shape_user_value const *)this)->havok_shape_get_user_value(&out->user_value);
+	out->wrapped_target = (long)target;
+	out->rotation_x = rotation_x;
+	out->rotation_y = rotation_y;
+	out->rotation_z = rotation_z;
+	out->translation = translation;
 }
 
 // Combines the given transform with its own and asks the child for its bounds under the result.
@@ -65,6 +65,6 @@ void c_havok_transform_shape_view::havok_transform_shape_get_description(s_havok
 void c_havok_transform_shape_view::havok_transform_shape_get_bounds(s_extent_transform const *transform, long arg_1, long arg_2)
 {
 	s_extent_transform combined;
-	combined.compose(transform, (s_extent_transform const *)&field_10);
+	combined.compose(transform, (s_extent_transform const *)&rotation_x);
 	target->slot6(&combined, arg_1, arg_2);
 }

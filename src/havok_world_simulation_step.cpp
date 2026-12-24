@@ -105,7 +105,7 @@ void __cdecl havok_island_notify_post_collision(s_havok_island_event_world *worl
 struct s_havok_step_timing
 {
 	float delta;
-	float field_4;
+	float inverse_delta_time;
 };
 
 struct s_havok_solver_timing;
@@ -114,8 +114,8 @@ struct s_havok_solver_timing;
 struct s_havok_solver_step_times
 {
 	float scaled_delta;
-	float scaled_field_4;
-	float field_8;
+	float inverse_substep_time;
+	float full_step_time;
 	float field_c;
 
 	inline void set_from(s_havok_solver_timing const *terms);
@@ -125,17 +125,17 @@ struct s_havok_solver_step_times
 struct s_havok_solver_timing
 {
 	float scaled_delta;
-	float scaled_field_4;
+	float inverse_substep_time;
 	char unknown8[0xc - 8];
 	long field_c;
-	float field_10;
+	float iteration_time_fraction;
 	char unknown14[0x28 - 0x14];
 	s_havok_solver_step_times products;
 
 	void scale_by(s_havok_step_timing const *description)
 	{
-		scaled_delta = description->delta * field_10;
-		scaled_field_4 = field_c * description->field_4;
+		scaled_delta = description->delta * iteration_time_fraction;
+		inverse_substep_time = field_c * description->inverse_delta_time;
 		products.set_from(this);
 	}
 };
@@ -145,9 +145,9 @@ struct s_havok_solver_timing
 inline void s_havok_solver_step_times::set_from(s_havok_solver_timing const *terms)
 {
 	scaled_delta = terms->scaled_delta;
-	scaled_field_4 = terms->scaled_field_4;
-	field_8 = terms->field_c * terms->scaled_delta;
-	field_c = terms->field_10 * terms->scaled_field_4;
+	inverse_substep_time = terms->inverse_substep_time;
+	full_step_time = terms->field_c * terms->scaled_delta;
+	field_c = terms->iteration_time_fraction * terms->inverse_substep_time;
 }
 struct s_havok_step_collision_input
 {
@@ -163,8 +163,8 @@ struct s_havok_collision_step_times
 	float scaled_delta;
 	float scaled_field_4;
 	char unknown20[4];
-	long field_24;
-	float field_28;
+	long solver_iteration_count;
+	float iteration_time_fraction;
 	char unknown2c[0x14];
 	s_havok_solver_step_times products;
 };
@@ -191,7 +191,7 @@ public:
 struct s_havok_island_integration_state
 {
 	char unknown0[0x30];
-	bool field_30;
+	bool has_completed_broadphase;
 };
 
 struct s_havok_deactivation_vote
@@ -270,9 +270,9 @@ public:
 		};
 	};
 	char unknown1a8[0x23c - 0x1a8];
-	bool flag_23c;
+	bool uses_separate_islands;
 	// islands may be discarded after integrating
-	bool flag_23d;
+	bool can_deactivate_islands;
 
 	void function_30fcb0(s_havok_step_timing const *description);
 	void havok_world_integrate_islands(s_havok_step_timing const *description);
@@ -292,13 +292,13 @@ void c_havok_world_stepper::function_30fcb0(s_havok_step_timing const *descripti
 		s_havok_step_collision_input &base = state;
 		base = *info;
 		s_havok_collision_step_times &terms = state.terms;
-		terms.scaled_delta = description_->delta * terms.field_28;
-		terms.scaled_field_4 = description_->field_4 * terms.field_24;
+		terms.scaled_delta = description_->delta * terms.iteration_time_fraction;
+		terms.scaled_field_4 = description_->inverse_delta_time * terms.solver_iteration_count;
 		s_havok_solver_step_times &products = terms.products;
 		products.scaled_delta = terms.scaled_delta;
-		products.scaled_field_4 = terms.scaled_field_4;
-		products.field_8 = terms.scaled_delta * terms.field_24;
-		products.field_c = terms.scaled_field_4 * terms.field_28;
+		products.inverse_substep_time = terms.scaled_field_4;
+		products.full_step_time = terms.scaled_delta * terms.solver_iteration_count;
+		products.field_c = terms.scaled_field_4 * terms.iteration_time_fraction;
 	}
 	stepping = true;
 	if (pending_count > 0)
@@ -366,10 +366,10 @@ void c_havok_world_stepper::havok_world_integrate_islands(s_havok_step_timing co
 	for (int i = island_count - 1; i >= 0; i--)
 	{
 		c_havok_island_narrow_phase *island = islands[i];
-		if (!(flag_23d && ((c_havok_island_deactivation_timers *)island)->havok_island_can_deactivate(&description_->delta).value))
+		if (!(can_deactivate_islands && ((c_havok_island_deactivation_timers *)island)->havok_island_can_deactivate(&description_->delta).value))
 		{
 			((c_havok_island_integrator *)island)->havok_island_integrate((s_havok_island_step_input *)&input);
-			((s_havok_island_integration_state *)island)->field_30 = false;
+			((s_havok_island_integration_state *)island)->has_completed_broadphase = false;
 		}
 		else
 		{
@@ -382,7 +382,7 @@ void c_havok_world_stepper::havok_world_integrate_islands(s_havok_step_timing co
 			timer_add_2ebc80("Et");
 		}
 	}
-	if (flag_23c)
+	if (uses_separate_islands)
 	{
 		havok_world_split_disconnected_islands();
 	}

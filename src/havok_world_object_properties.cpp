@@ -11,14 +11,14 @@ typedef char assert_array_312530_size[(sizeof(s_havok_entity_property_array) == 
 // @retail 0x312430
 void c_havok_object_property_view::havok_world_object_get_description(s_havok_world_object_description *description) const
 {
-	description->field_4 = field_c;
-	description->field_8 = field_24;
+	description->collision_shape = field_c;
+	description->broadphase_type = broadphase_type;
 	description->pairs.ensure_capacity(pairs.size);
 	for (int i = 0; i < pairs.size; i++)
 	{
 		description->pairs.append_unchecked(&pairs.data[i]);
 	}
-	description->field_0 = field_28;
+	description->collision_filter = collision_filter;
 }
 
 // Capture the pair and destination before either store: the first write can
@@ -26,16 +26,16 @@ void c_havok_object_property_view::havok_world_object_get_description(s_havok_wo
 // @retail 0x3124c0
 void c_havok_object_property_view::havok_world_object_apply_properties(s_havok_world_object_description const *description)
 {
-	if (field_28 != description->field_0)
+	if (collision_filter != description->collision_filter)
 	{
-		field_28 = description->field_0;
+		collision_filter = description->collision_filter;
 	}
 	pairs.resize(description->pairs.size);
 	for (int i = 0; i < description->pairs.size; i++)
 	{
 		s_havok_description_property saved;
-		saved.field_0 = description->pairs[i].field_0;
-		saved.field_4 = description->pairs[i].field_4;
+		saved.key = description->pairs[i].key;
+		saved.stored_setting = description->pairs[i].stored_setting;
 		pairs[i] = saved;
 	}
 }

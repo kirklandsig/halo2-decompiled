@@ -48,13 +48,13 @@ struct s_havok_saved_motion_slot
 // @retail 0x311410
 c_havok_rigid_body::~c_havok_rigid_body()
 {
-	c_havok_body_motion_type *held = field_3c;
-	if (field_3c->type() == 6)
+	c_havok_body_motion_type *held = active_motion_object;
+	if (active_motion_object->type() == 6)
 	{
 		c_havok_saved_motion *owned = (c_havok_saved_motion *)((s_havok_saved_motion_slot *)held)->havok_get_saved_dynamic_motion();
 		delete owned;
 	}
-	if (field_3c->type() == 7)
+	if (active_motion_object->type() == 7)
 	{
 		c_havok_saved_motion *owned = (c_havok_saved_motion *)((s_havok_saved_motion_slot *)held)->havok_get_saved_dynamic_motion();
 		delete owned;

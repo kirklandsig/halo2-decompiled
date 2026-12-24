@@ -364,7 +364,7 @@ struct s_placement_defaults_ab
 {
 	long tag_index;
 	s_scenario_identifier_ab identifier;
-	long field_0c;
+	long model_variant_override;
 	long scenario_index;
 	byte bsp_policy;
 	byte unknown15[3];
@@ -379,11 +379,11 @@ struct s_placement_defaults_ab
 	long object_index;
 	long team;
 	s_effect_owner owner;
-	long field_74;
+	long change_color_mask;
 	byte unknown78[0xb4 - 0x78];
-	short field_b4;
+	short creature_ai_type;
 	byte unknownb6[2];
-	byte field_b8;
+	byte has_location;
 	byte unknownb9[0xc4 - 0xb9];
 };
 
@@ -392,7 +392,7 @@ struct s_placement_source_ab
 	byte unknown00[0xaa];
 	byte type;
 	byte unknownab[0xc0 - 0xab];
-	word flags_c0;
+	word physics_and_script_flags;
 	byte unknownc2[0x138 - 0xc2];
 	short team;
 	byte unknown13a[2];
@@ -412,13 +412,13 @@ void object_placement_set_defaults(void *data, long tag_index, long object_index
 	s_placement_defaults_ab *placement = (s_placement_defaults_ab *)data;
 	memset(placement, 0, sizeof(*placement));
 	placement->tag_index = tag_index;
-	placement->field_0c = 0;
+	placement->model_variant_override = 0;
 	memset(&placement->flags, 0, sizeof(placement->flags));
 	placement->forward = *g_real_math_forward3d;
 	placement->up = *g_real_math_up3d;
 	placement->scale = 1.0f;
-	placement->field_74 = 0;
-	short *unknown_b4 = &placement->field_b4;
+	placement->change_color_mask = 0;
+	short *unknown_b4 = &placement->creature_ai_type;
 	*unknown_b4 = NONE;
 	placement->bsp_policy = 0;
 	s_placement_source_ab *object = (s_placement_source_ab *)object_try_get(object_index, NONE);
@@ -427,7 +427,7 @@ void object_placement_set_defaults(void *data, long tag_index, long object_index
 	if (object)
 	{
 		placement->object_index = object_index;
-		SET_FLAG(placement->flags, 5, (bool)((object->flags_c0 >> 2) & 1));
+		SET_FLAG(placement->flags, 5, (bool)((object->physics_and_script_flags >> 2) & 1));
 		if ((1 << object->type) & 3)
 		{
 			placement->player_index = object->player_index;
@@ -440,9 +440,9 @@ void object_placement_set_defaults(void *data, long tag_index, long object_index
 		placement->owner = *owner;
 	else
 	{
-		placement->owner.unknown4 = NONE;
-		placement->owner.unknown0 = NONE;
-		placement->owner.unknown8 = NONE;
+		placement->owner.object_index = NONE;
+		placement->owner.player_index = NONE;
+		placement->owner.team = NONE;
 	}
 	s_scenario_identifier_ab *identifier = &placement->identifier;
 	identifier->type = NONE;
@@ -450,7 +450,7 @@ void object_placement_set_defaults(void *data, long tag_index, long object_index
 	identifier->origin_bsp = NONE;
 	identifier->unique_id = NONE;
 	placement->scenario_index = NONE;
-	placement->field_b8 = 0;
+	placement->has_location = 0;
 }
 
 struct s_scenario_type_ab
@@ -605,10 +605,10 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
     {
         if (radius > 0.0f)
         {
-            ++g_cluster_marks_storage.field_4;
-            g_cluster_marks_storage.field_1 = true;
+            ++g_cluster_marks_storage.current_cluster_stamp;
+            g_cluster_marks_storage.is_cluster_walk_active = true;
             cluster_count = structure_flood_from_sphere(cluster, position, radius, 0x200, clusters);
-            g_cluster_marks_storage.field_1 = false;
+            g_cluster_marks_storage.is_cluster_walk_active = false;
         }
         else
         {
@@ -713,10 +713,10 @@ void __stdcall object_apply_function_animations(long object_index, s_render_mode
         if (index >= graph->unknown44_count)
             break;
         iterator.next_index = index;
-        s_graph_element44 *entry = &graph->unknown44[index];
+        s_graph_element44 *entry = &graph->function_animations[index];
         iterator.animation_id = entry->animation_id;
-        iterator.value_name = *(long *)(entry->unknown08 + 4);
-        iterator.kind = *(short *)(entry->unknown08 + 2);
+        iterator.value_name = *(long *)(entry->function_binding + 4);
+        iterator.kind = *(short *)(entry->function_binding + 2);
         if (iterator.animation_id.index != NONE)
             animation_graph_request_variants(graph, iterator.animation_id);
         if (iterator.value_name && state->graph_tag_index != NONE &&
@@ -828,11 +828,11 @@ void object_sample_animation_pose(long object_index, s_render_model_default_node
         }
         object_apply_function_animations(object_index, render_model, state, node_mask, node_count, orientations);
         object_dispatch_adjust_node_orientations(object_index, node_mask, node_count, (long)orientations);
-        if (state->unknown64.unknown1 && !(state->unknown64.unknown3 & 2))
+        if (state->pose_blend.count && !(state->pose_blend.state_bits & 2))
         {
             byte *object = (byte *)((s_object_transform_header *)g_object_headers->data)[object_index & 0xffff].object;
             s_blend_orientation *targets = (s_blend_orientation *)(object + *(short *)(object + 0x10e));
-            animation_blend_node_orientations((s_blend_counter const *)&state->unknown64, (short)node_count, (dword const *)node_mask, targets,
+            animation_blend_node_orientations((s_blend_counter const *)&state->pose_blend, (short)node_count, (dword const *)node_mask, targets,
                 (s_blend_orientation *)orientations);
         }
     }
@@ -1046,8 +1046,8 @@ struct s_scripted_primary_light
 {
 	byte unknown00[0x28];
 	vector3f direction_copy;
-	real value34;
-	real value38;
+	real direction_length;
+	real shadow_intensity;
 	point3f point;
 	vector3f direction;
 	byte unknown54[0x6c - 0x54];
@@ -1068,8 +1068,8 @@ void __stdcall scripted_lighting_set_primary_light(real a, real b, real c, real 
     vector3f_negate(&state->direction, &state->direction);
     real_point3d_set(&state->point, c, d, e);
     state->direction_copy = state->direction;
-    state->value34 = 0.8f;
-    state->value38 = 0.8f;
+    state->direction_length = 0.8f;
+    state->shadow_intensity = 0.8f;
     state->unknown6c = NONE;
 }
 

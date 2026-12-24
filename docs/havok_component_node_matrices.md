@@ -10,7 +10,7 @@ for whoever decompiles it.
 
 **What it does.**
 
-1. It returns at once when the component's `flag9` is set or it has no rigid
+1. It returns at once when the component's `is_single_root_body` is set or it has no rigid
    bodies.
 2. It finds the object's physics model and render model, and the object's
    orientation block.
@@ -34,7 +34,7 @@ for whoever decompiles it.
 It uses the names of:
 
 - `include/havok_components.h`:
-  - `s_havok_component` (`flag9`, `transformed`, `object_index`, `transform`,
+  - `s_havok_component` (`is_single_root_body`, `transformed`, `object_index`, `transform`,
     `rigid_bodies`);
   - `s_havok_component_rigid_body` (`rigid_body`, `nodes`, `node_count`);
   - `hkRigidBody` (`m_motion`), `c_havok_body_motion_state` (`kind_code`), `hkTransform` and
@@ -61,7 +61,7 @@ It uses the names of:
 - `include/globals.h`: `g_object_headers` and `g_tag_instances`.
 - `src/havok_shape_extents.cpp`: `c_extent_shape` (`child`).
 - `src/render_model_nodes_and_permutations.cpp`: `s_render_model_definition` (`node_count`).
-- `src/object_attachment.cpp`: `s_object_view` (`unknown110`, `unknown112`),
+- `src/object_attachment.cpp`: `s_object_view` (`orientations_size`, `orientations_offset`),
   `s_object_node_orientation` and `object_blend_node_orientations`.
 - `src/object_memory_and_update.cpp`: `s_object_owner_view` (`orientations_offset`) and
   `object_stores_pose`.
@@ -157,7 +157,7 @@ range and then from inside it.
 
 | Where | Name | Use here |
 | --- | --- | --- |
-| Component `+0x04` | `flag9` (bit 9) | When set, the function returns. Retail tests it with `shr eax, 9; test al, 1` (`0x1d3933`–`0x1d3936`), the form of a one-bit field. `0x1d6ad0` sets the bit when the component has exactly one rigid body and that body gives no node (no nodes, or a first link with node NONE), and clears it otherwise (`0x1d6b40`–`0x1d6b6b`) |
+| Component `+0x04` | `is_single_root_body` (bit 9) | When set, the function returns. Retail tests it with `shr eax, 9; test al, 1` (`0x1d3933`–`0x1d3936`), the form of a one-bit field. `0x1d6ad0` sets the bit when the component has exactly one rigid body and that body gives no node (no nodes, or a first link with node NONE), and clears it otherwise (`0x1d6b40`–`0x1d6b6b`) |
 | Component `+0x08` | `object_index` | The object (`0x1d394b`, `0x1d3b02`) |
 | Component `+0x70`, `+0x74` | `rigid_bodies.data`, `.size` | The outer loop (`0x1d3a20`, `0x1d3cd0`) |
 | Body `+0x40` | `rigid_body` | Its `m_motion` (`+0x3c`) for `kind_code` (`0x1d3a7d`–`0x1d3a86`), and its shape at `+0xc` for `get_frame` (`0x1d3b5d`–`0x1d3b73`) |
@@ -180,7 +180,7 @@ instances (`g_tag_instances`), at `0x1d394b`–`0x1d39ab`:
 - **Orientations.**
   - A 16-bit size at `+0x110` and offset at `+0x112`.
     `s_object_view` (`src/object_attachment.cpp:69`–`70`) names them
-    `unknown110` and `unknown112`.
+    `orientations_size` and `orientations_offset`.
   - When the offset is not NONE, `L+0x30` = object + offset, and `L+0x28` =
     the size divided by 32 as unsigned (`movsx`, then `shr eax, 5`; a signed
     `short >> 5` would be `sar`) (`0x1d39d3`–`0x1d3a06`).
@@ -226,7 +226,7 @@ above 0: `node_count` in `s_render_model_definition`
 
 ### Setup (`0x1d3920`–`0x1d3a17`)
 
-1. **Early exits.** It returns when `flag9` is set (`0x1d393a`) or
+1. **Early exits.** It returns when `is_single_root_body` is set (`0x1d393a`) or
    `rigid_bodies.size` is not above 0 (`0x1d3945`).
 2. **The tags.** It finds the object and its tags (see above) and keeps the
    physics model in `edi` and `L+0x20`, and the render model in `L+0x34`.
@@ -366,7 +366,7 @@ region" (`:5`), though both of this function's callers are lane AB's.
   - The source of `biped_ragdoll_get_node_offset` (`src/bipeds.cpp:1956`) describes it as
     "how fast a dead biped's ragdoll falls, while it has fallen over".
   - This function adds that value to each written node's `position.z`.
-  - On the `flag9` path, the matched `havok_component_body_to_object` (`0x1d43d0`,
+  - On the `is_single_root_body` path, the matched `havok_component_body_to_object` (`0x1d43d0`,
     `src/havok_components.cpp:98`) likewise adds `biped_get_lunge_height_offset`'s value to
     `position.z`.
 
@@ -427,7 +427,7 @@ void __stdcall havok_component_update_node_matrices(s_havok_component *component
   (`src/havok_components.cpp:2296`) and `s_component_node_link` (`:1626`) are
   the same 12-byte record of the physics model's `nodes` block.
 - **The object's orientation block.** `s_object_view` leaves `+0x110` and
-  `+0x112` as `unknown110` and `unknown112`. Other code already reads them as
+  `+0x112` as `orientations_size` and `orientations_offset`. Other code already reads them as
   the size and offset of 32-byte orientations:
   - its own file's draft of `object_blend_node_orientations` divides by
     `sizeof(s_object_node_orientation)` (`src/object_attachment.cpp:277`–`280`);

@@ -26,8 +26,8 @@ struct s_slot_3b
 	s_slot_header header;
 	short ticks;
 	short timer;
-	short unknown10;
-	bool unknown12;
+	short dialogue_delay_ticks;
+	bool has_watch_point;
 	byte unknown13[0x40 - 0x13];
 };
 
@@ -39,8 +39,8 @@ struct s_joint_view
 	byte unknown04[0x7c - 0x4];
 	short participant_count;
 	byte unknown7e[2];
-	bool unknown80;
-	bool unknown81;
+	bool is_ready_to_rally;
+	bool should_abort;
 	byte unknown82[0xbc - 0x82];
 };
 
@@ -48,19 +48,19 @@ struct s_joint_view
 struct s_character_rally_settings
 {
 	byte unknown00[0x14];
-	real unknown14;
-	real unknown18;
-	real unknown1c;
-	real unknown20;
-	real unknown24;
-	real unknown28;
+	real minimum_delay_time;
+	real maximum_delay_time;
+	real minimum_wait_time;
+	real maximum_wait_time;
+	real rally_distance;
+	real attention_threshold;
 };
 
 struct s_character_crouch_thresholds
 {
 	byte unknown00[4];
-	real unknown04;
-	real unknown08;
+	real crouch_threshold;
+	real stand_threshold;
 };
 
 struct s_prop_datum_48
@@ -68,38 +68,38 @@ struct s_prop_datum_48
 	byte unknown00[0x14];
 	long view_index;
 	byte unknown18[0x27 - 0x18];
-	char unknown27;
-	real unknown28;
+	char visibility;
+	real distance;
 	byte unknown2c[0x3c - 0x2c];
 };
 
 struct s_prop_view_54
 {
 	byte unknown00[0x54];
-	real unknown54;
+	real enemy_attention;
 };
 
 struct s_ai_actor_view_344
 {
 	byte unknown000[0x344];
-	long unknown344;
+	long threat_prop_index;
 	byte unknown348[0x3d8 - 0x348];
-	real unknown3d8;
+	real smoothed_threat;
 	byte unknown3dc[0x449 - 0x3dc];
-	bool unknown449;
-	bool unknown44a;
+	bool should_crouch_at_rest;
+	bool should_crouch_while_moving;
 	byte unknown44b[0x480 - 0x44b];
-	bool unknown480;
+	bool should_stop_moving;
 	byte unknown481[0x5d4 - 0x481];
-	bool unknown5d4;
+	bool is_crouching;
 };
 
 #define ACTOR_VIEW_344(actor) ((s_ai_actor_view_344 *)(actor))
 
 /* the game's deterministic random, as Bungie's macro */
 #define AI_RANDOM_REAL() \
-	(g_random_seeds->unknown0 = 1664525 * g_random_seeds->unknown0 + 1013904223, \
-	(real)(g_random_seeds->unknown0 >> 16) * (1.f / 65535.f))
+	(g_random_seeds->deterministic_seed = 1664525 * g_random_seeds->deterministic_seed + 1013904223, \
+	(real)(g_random_seeds->deterministic_seed >> 16) * (1.f / 65535.f))
 
 void *actor_get_character_retreat_settings(long actor_index);
 void *actor_get_character_crouch_settings(long actor_index);
@@ -119,10 +119,10 @@ short __stdcall actor_behavior_rally_range_trigger(long actor_index, s_slot *slo
 	if (actor->prop_index != NONE)
 	{
 		s_prop_datum_48 *prop = (s_prop_datum_48 *)prop_node_get(actor->prop_index);
-		if (prop->unknown27 >= 2)
+		if (prop->visibility >= 2)
 		{
 			s_character_rally_settings *entry = (s_character_rally_settings *)actor_get_character_retreat_settings(actor_index);
-			if (entry && entry->unknown24 >= prop->unknown28)
+			if (entry && entry->rally_distance >= prop->distance)
 				result = 0x46;
 		}
 	}
@@ -158,7 +158,7 @@ short __stdcall actor_behavior_rally_threat_trigger(long actor_index, s_slot *sl
 		{
 			s_prop_datum_48 *prop = (s_prop_datum_48 *)prop_node_get(actor->prop_index);
 			s_prop_view_54 *view = prop_node_find_perception((s_prop_node_view *)prop);
-			if (view && prop->unknown27 > 0 && entry->unknown28 > view->unknown54)
+			if (view && prop->visibility > 0 && entry->attention_threshold > view->enemy_attention)
 				result = 0x46;
 		}
 	}
@@ -192,16 +192,16 @@ short __stdcall actor_behavior_joint_rally_evaluate(long actor_index, s_slot *sl
 			}
 			else
 			{
-				joint->unknown80 = true;
+				joint->is_ready_to_rally = true;
 				result = 0x46;
 			}
 		}
 	}
-	else if (joint->unknown80)
+	else if (joint->is_ready_to_rally)
 	{
 		result = 0x46;
 	}
-	else if (joint->unknown81)
+	else if (joint->should_abort)
 	{
 		result = g_actor_behavior_result_none;
 	}
@@ -218,13 +218,13 @@ long __stdcall actor_behavior_joint_rally_join(long actor_index, s_slot *slot)
 	long joint_index;
 
 	iterator.actor_index = actor_index;
-	iterator.reference.unknown2 = 0x47;
-	iterator.reference.unknown0 = NONE;
+	iterator.reference.block_or_type = 0x47;
+	iterator.reference.entry_index = NONE;
 	for (entry = joint_next_unexpired_invitation(&iterator); entry; entry = joint_next_unexpired_invitation(&iterator))
 	{
-		if (joint_accept_invitation(actor_index, iterator.reference.unknown0, (s_joint_behavior_state *)slot))
+		if (joint_accept_invitation(actor_index, iterator.reference.entry_index, (s_joint_behavior_state *)slot))
 		{
-			joint_index = entry->unknown4;
+			joint_index = entry->joint_index;
 			if (joint_index != NONE)
 				return joint_index;
 			break;
@@ -267,11 +267,11 @@ short __stdcall actor_behavior_joint_rally_invite(long actor_index, long joint_i
 	short count = 0;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->unknown07c != NONE)
+	if (actor->clump_object_index != NONE)
 	{
 		s_rally_member_iterator iterator;
 		s_actor_view *other;
-		iterator.next_index = element_502420_get(actor->unknown07c)->first_actor_index;
+		iterator.next_index = element_502420_get(actor->clump_object_index)->first_actor_index;
 		iterator.index = NONE;
 		while ((other = actor_rally_next_member(&iterator)) != 0)
 		{
@@ -291,14 +291,14 @@ short __stdcall actor_behavior_retreat_wait_evaluate(long actor_index, s_slot *s
 	s_slot_3b *state = (s_slot_3b *)slot;
 	short result;
 
-	if (ACTOR_VIEW_344(actor_get(actor_index))->unknown344 == NONE)
+	if (ACTOR_VIEW_344(actor_get(actor_index))->threat_prop_index == NONE)
 	{
 		result = g_actor_behavior_result_none;
 		goto local_0;
 	}
 	if (state->timer <= 0)
 	{
-		g_actor_behavior_handler_table[0x3b]->unknown8 = g_actor_behavior_decision_stamp;
+		g_actor_behavior_handler_table[0x3b]->disabled_decision_stamp = g_actor_behavior_decision_stamp;
 		result = 0x46;
 		goto local_0;
 	}
@@ -322,13 +322,13 @@ bool __stdcall actor_behavior_retreat_wait_start(long actor_index, s_slot *slot)
 
 	if (entry)
 	{
-		real delay = actor_random_wait_duration(entry->unknown14, entry->unknown18);
-		real duration = actor_random_wait_duration(entry->unknown1c, entry->unknown20);
-		state->ticks = (short)real_to_long(g_game_time_globals->field_2_3 * delay);
+		real delay = actor_random_wait_duration(entry->minimum_delay_time, entry->maximum_delay_time);
+		real duration = actor_random_wait_duration(entry->minimum_wait_time, entry->maximum_wait_time);
+		state->ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * delay);
 		{
-			long rounded = real_to_long(g_game_time_globals->field_2_3 * duration);
-			state->unknown10 = 0;
-			state->unknown12 = false;
+			long rounded = real_to_long(g_game_time_globals->ticks_per_second * duration);
+			state->dialogue_delay_ticks = 0;
+			state->has_watch_point = false;
 			state->timer = (short)rounded;
 		}
 	}
@@ -343,7 +343,7 @@ void __stdcall actor_behavior_forget_watch_point(long actor_index, s_slot *slot)
 {
 	s_slot_3b *state = (s_slot_3b *)slot;
 
-	state->unknown12 = false;
+	state->has_watch_point = false;
 }
 
 /* ---- slot type 0x16 ---- */
@@ -355,7 +355,7 @@ short __stdcall actor_behavior_squad_area_trigger(long actor_index, s_slot *slot
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_result_none;
 
-	if (actor->unknown225 && actor_behavior_squad_area_priority(actor_index) > 0)
+	if (actor->is_pursuing_aggressively && actor_behavior_squad_area_priority(actor_index) > 0)
 		result = 0x6b;
 	return result;
 }
@@ -364,11 +364,11 @@ short __stdcall actor_behavior_squad_area_trigger(long actor_index, s_slot *slot
 
 PRIVATE __forceinline bool actor_crouch_is_requested(s_ai_actor_view_344 *view, s_character_crouch_thresholds *entry)
 {
-	bool flag = view->unknown5d4;
-	real value = view->unknown3d8;
-	if (!flag && value > entry->unknown04)
+	bool flag = view->is_crouching;
+	real value = view->smoothed_threat;
+	if (!flag && value > entry->crouch_threshold)
 		return true;
-	if (view->unknown5d4 && entry->unknown08 > value)
+	if (view->is_crouching && entry->stand_threshold > value)
 		return false;
 	return flag;
 }
@@ -384,10 +384,10 @@ short __stdcall actor_behavior_crouch_trigger(long actor_index, s_slot *slot)
 	if (entry)
 	{
 		bool flag = actor_crouch_is_requested(view, entry);
-		view->unknown449 = flag;
-		view->unknown44a = flag;
-		if (flag && !(*(byte *)character_movement_settings_get(actor->unknown054) & 1))
-			view->unknown480 = true;
+		view->should_crouch_at_rest = flag;
+		view->should_crouch_while_moving = flag;
+		if (flag && !(*(byte *)character_movement_settings_get(actor->character_index) & 1))
+			view->should_stop_moving = true;
 	}
 	return g_actor_behavior_result_none;
 }
@@ -469,7 +469,7 @@ static c_slot_mask_initializer initialize_mask_47ddd0(g_actor_behavior_crouch_tr
 struct s_actor_grenade_history
 {
 	byte field_0[0x7c8];
-	long field_7c8;
+	long last_throw_time;
 };
 
 struct s_character_grenade_throw_settings
@@ -477,8 +477,8 @@ struct s_character_grenade_throw_settings
 	byte field_0[6];
 	short field_6;
 	byte field_8[0x24 - 8];
-	real field_24;
-	real field_28;
+	real infantry_throw_chance;
+	real throw_cooldown_time;
 };
 
 real random_draw_fraction(dword *arg_0);
@@ -491,31 +491,31 @@ bool actor_plan_grenade_throw(long arg_0, s_path_node_position const *arg_1, lon
 short __stdcall actor_behavior_infantry_grenade_trigger(long arg_0, s_slot *arg_1)
 {
 	s_actor_view *local_0 = actor_get(arg_0);
-	if (local_0->prop_index != NONE && !local_0->unknown225)
+	if (local_0->prop_index != NONE && !local_0->is_pursuing_aggressively)
 	{
 		s_prop_node_view *local_1 = prop_node_get(local_0->prop_index);
-		if (local_1->unknown24 >= 1 && local_1->unknown24 <= 2 &&
-			prop_node_state(local_1)->unknown3c == NONE)
+		if (local_1->state >= 1 && local_1->state <= 2 &&
+			prop_node_state(local_1)->vehicle_index == NONE)
 		{
-			long unit_index = local_0->unknown018;
+			long unit_index = local_0->unit_index;
 			if (!unit_animation_blocks_new_action(unit_index))
 			{
 				s_character_grenade_throw_settings *local_2 = (s_character_grenade_throw_settings *)actor_get_current_grenade_settings(arg_0);
-				if (g_ai_shared_state->unknown340 && local_2 && local_2->field_6 != NONE)
+				if (g_ai_shared_state->grenades_enabled && local_2 && local_2->field_6 != NONE)
 				{
 					long local_3 = g_game_time_globals->game_time;
-					real local_4 = game_get_campaign_modifier(0x18) * local_2->field_28;
-					long local_5 = ((s_actor_grenade_history *)local_0)->field_7c8;
+					real local_4 = game_get_campaign_modifier(0x18) * local_2->throw_cooldown_time;
+					long local_5 = ((s_actor_grenade_history *)local_0)->last_throw_time;
 					if (local_5 == NONE || function_2ac270_get(9) ||
 						(real)(local_3 - local_5) * g_game_time_globals->rate >= local_4)
 					{
-						real local_6 = ai_probability_per_tick(game_get_campaign_modifier(0x17) * local_2->field_24);
+						real local_6 = ai_probability_per_tick(game_get_campaign_modifier(0x17) * local_2->infantry_throw_chance);
 						if (function_2ac270_get(9))
 							local_6 = 0.5f;
-						if (local_6 > random_draw_fraction(&g_random_seeds->unknown0) && local_0->unknown07c != NONE)
+						if (local_6 > random_draw_fraction(&g_random_seeds->deterministic_seed) && local_0->clump_object_index != NONE)
 						{
 							prop_update_path_location(local_0->prop_index);
-							actor_plan_grenade_throw(arg_0, &prop_node_state(local_1)->unknown48, local_0->prop_index, true);
+							actor_plan_grenade_throw(arg_0, &prop_node_state(local_1)->location, local_0->prop_index, true);
 						}
 					}
 				}
@@ -538,15 +538,15 @@ static c_slot_mask_initializer initialize_mask_47ddf8(g_actor_behavior_infantry_
 struct s_grenade_target_motion
 {
 	byte field_0[0x1c];
-	vector3f field_1c;
+	vector3f velocity;
 	byte field_28[0x48 - 0x28];
-	s_path_node_position field_48;
+	s_path_node_position path_position;
 };
 
 struct s_character_vehicle_grenade_chance
 {
 	byte field_0[0x30];
-	real field_30;
+	real vehicle_throw_chance;
 };
 
 // Leads a vehicle target by a second and a half and calls out if a grenade throw can be planned.
@@ -556,30 +556,30 @@ short __stdcall actor_behavior_vehicle_grenade_trigger(long arg_0, s_slot *arg_1
 	s_actor_view *local_0 = actor_get(arg_0);
 	if (local_0->prop_index != NONE)
 	{
-		long unit_index = local_0->unknown018;
-		if (!unit_animation_blocks_new_action(unit_index) && g_ai_shared_state->unknown340)
+		long unit_index = local_0->unit_index;
+		if (!unit_animation_blocks_new_action(unit_index) && g_ai_shared_state->grenades_enabled)
 		{
 			s_prop_node_view *local_1 = prop_node_get(local_0->prop_index);
 			s_prop_state_view *local_2 = prop_node_state(local_1);
-			if (local_1->unknown24 >= 1 && local_1->unknown24 <= 2 && local_2->unknown3c != NONE)
+			if (local_1->state >= 1 && local_1->state <= 2 && local_2->vehicle_index != NONE)
 			{
 				s_character_grenade_throw_settings *local_3 = (s_character_grenade_throw_settings *)actor_get_current_grenade_settings(arg_0);
 				if (local_3 && local_3->field_6 != NONE)
 				{
-					real local_4 = game_get_campaign_modifier(0x18) * local_3->field_28;
-					long local_5 = ((s_actor_grenade_history *)local_0)->field_7c8;
+					real local_4 = game_get_campaign_modifier(0x18) * local_3->throw_cooldown_time;
+					long local_5 = ((s_actor_grenade_history *)local_0)->last_throw_time;
 					if (local_5 == NONE || function_2ac270_get(9) || (real)(g_game_time_globals->game_time - local_5) * g_game_time_globals->rate >= local_4)
 					{
-						real local_6 = ai_probability_per_tick(((s_character_vehicle_grenade_chance *)local_3)->field_30) * game_get_campaign_modifier(0x17);
+						real local_6 = ai_probability_per_tick(((s_character_vehicle_grenade_chance *)local_3)->vehicle_throw_chance) * game_get_campaign_modifier(0x17);
 						if (function_2ac270_get(9))
 							local_6 = 1.0f;
-						if (local_6 > random_draw_fraction(&g_random_seeds->unknown0) && local_0->unknown07c != NONE)
+						if (local_6 > random_draw_fraction(&g_random_seeds->deterministic_seed) && local_0->clump_object_index != NONE)
 						{
 							prop_update_path_location(local_0->prop_index);
 							s_grenade_target_motion *local_7 = (s_grenade_target_motion *)local_2;
 							vector3f local_8;
-							path_node_vector_from_world(local_7->field_48.output_index, &local_7->field_1c, &local_8);
-							s_path_node_position local_9 = local_7->field_48;
+							path_node_vector_from_world(local_7->path_position.output_index, &local_7->velocity, &local_8);
+							s_path_node_position local_9 = local_7->path_position;
 							local_9.point.x += local_8.i * 1.5f;
 							local_9.point.y += local_8.j * 1.5f;
 							local_9.point.z += local_8.k * 1.5f;
@@ -607,28 +607,28 @@ static c_slot_mask_initializer initialize_mask_47dde4(g_actor_behavior_vehicle_g
 
 struct s_actor_retreat_wait_state
 {
-	short field_0;
-	short field_2;
-	short field_4;
-	bool field_6;
+	short initial_delay_ticks;
+	short rally_timeout_ticks;
+	short dialogue_delay_ticks;
+	bool has_watch_point;
 	byte field_7;
-	s_path_node_position field_8;
+	s_path_node_position watch_point;
 };
 
 struct s_retreat_path_radius
 {
 	byte field_0[4];
-	real field_4;
+	real radius;
 };
 
 struct s_retreat_path_destination
 {
 	byte field_0[0x54];
-	bool field_54;
+	bool has_destination;
 	byte field_55[3];
-	s_path_node_position field_58;
-	long field_68;
-	real field_6c;
+	s_path_node_position destination;
+	long destination_node_index;
+	real destination_radius;
 };
 
 short __stdcall actor_behavior_retreat_priority(long arg_0);
@@ -644,78 +644,78 @@ short __stdcall actor_behavior_retreat_wait_choose(long arg_0, short arg_1, t_sl
 	s_actor_view *local_0 = actor_get(arg_0);
 	s_actor_retreat_wait_state *local_2 = (s_actor_retreat_wait_state *)((byte *)local_0 + 0x9c + arg_1 * 0x40);
 	short local_1 = g_actor_behavior_result_none;
-	local_0->unknown449 = true;
-	if (local_2->field_0 > 0)
-		local_2->field_0--;
-	if (local_2->field_2 > 0)
-		local_2->field_2--;
-	if (local_0->unknown040 && local_0->unknown344 != NONE)
+	local_0->should_crouch_at_rest = true;
+	if (local_2->initial_delay_ticks > 0)
+		local_2->initial_delay_ticks--;
+	if (local_2->rally_timeout_ticks > 0)
+		local_2->rally_timeout_ticks--;
+	if (local_0->can_update_path && local_0->threat_prop_index != NONE)
 	{
-		s_retreat_path_radius *local_3 = (s_retreat_path_radius *)character_movement_settings_get(local_0->unknown054);
-		s_prop_node_view *local_4 = prop_node_get(local_0->unknown344);
+		s_retreat_path_radius *local_3 = (s_retreat_path_radius *)character_movement_settings_get(local_0->character_index);
+		s_prop_node_view *local_4 = prop_node_get(local_0->threat_prop_index);
 		s_prop_state_view *local_5 = prop_node_state(local_4);
-		local_2->field_6 = false;
-		if (local_4->unknown24 >= 1)
-			prop_update_path_location(local_0->unknown344);
+		local_2->has_watch_point = false;
+		if (local_4->state >= 1)
+			prop_update_path_location(local_0->threat_prop_index);
 		s_path_settings local_6;
 		actor_build_path_settings(arg_0, &local_6);
-		long local_7 = local_5->unknown3c == NONE ? local_4->object_index : local_5->unknown3c;
+		long local_7 = local_5->vehicle_index == NONE ? local_4->object_index : local_5->vehicle_index;
 		s_path_source local_8;
 		memset(&local_8, 0, sizeof(local_8));
-		local_8.radius = local_3->field_4;
-		local_8.unknown04 = false;
+		local_8.radius = local_3->radius;
+		local_8.can_cross_broken_surfaces = false;
 		local_8.object_index = local_7;
-		local_8.unknown4c = 0.0f;
+		local_8.link_penalty = 0.0f;
 		local_8.has_point = true;
-		*(s_path_node_position *)&local_8.point = local_5->unknown48;
-		local_8.unknown24 = *(long *)((byte *)local_5 + 0x44);
-		local_8.unknown0c = local_0->unknown018;
+		*(s_path_node_position *)&local_8.point = local_5->location;
+		local_8.start_node_index = *(long *)((byte *)local_5 + 0x44);
+		local_8.ignored_object_index = local_0->unit_index;
 		byte *local_9 = ai_scratch_buffer_get();
 		path_search_initialize((s_path_search_state *)local_9, NULL, &local_6, &local_8, 0);
 		actor_update_path_location(arg_0);
 		s_retreat_path_destination *local_10 = (s_retreat_path_destination *)local_9;
-		long local_18 = local_0->unknown27c.unknown10;
-		local_10->field_54 = true;
-		local_10->field_58 = local_0->unknown27c.point;
-		local_10->field_68 = local_18;
-		local_10->field_6c = 0.0f;
+		long local_18 = local_0->location.sector_index;
+		local_10->has_destination = true;
+		local_10->destination = local_0->location.point;
+		local_10->destination_node_index = local_18;
+		local_10->destination_radius = 0.0f;
 		if (path_search_run(local_9))
 		{
 			bool local_11;
-			local_2->field_6 = path_find_approach_point((s_path_search_state *)local_9,
-				&local_0->unknown27c.point, local_0->unknown27c.unknown10,
-				&local_11, &local_2->field_8);
+			local_2->has_watch_point = path_find_approach_point((s_path_search_state *)local_9,
+				&local_0->location.point, local_0->location.sector_index,
+				&local_11, &local_2->watch_point);
 		}
 		ai_scratch_buffer_release(local_9);
 	}
-	if (local_2->field_6)
+	if (local_2->has_watch_point)
 	{
 		point3f local_12;
-		path_point_get_world_position(&local_2->field_8, &local_12);
-		local_0->unknown41c = 3;
-		local_0->unknown420 = 3;
-		local_0->unknown424.point = local_12;
+		path_point_get_world_position(&local_2->watch_point, &local_12);
+		local_0->aiming_mode = 3;
+		local_0->aiming_direction_type = 3;
+		local_0->aiming_target.point = local_12;
 	}
 	if (actor_behavior_retreat_priority(arg_0) >= 3 && slot_type_enabled(0x3a))
 		local_1 = 0x3a;
-	else if (local_2->field_0 == 0)
+	else if (local_2->initial_delay_ticks == 0)
 		local_1 = actor_behavior_choose_prioritized(arg_0, arg_1, arg_2);
 	if (local_1 == g_actor_behavior_result_none)
 	{
-		long local_13 = local_0->unknown018;
+		long local_13 = local_0->unit_index;
 		byte *local_14 = (byte *)ai_object_get(local_13);
 		short local_15 = *(short *)(local_14 + 0x342);
 		if (*(short *)(local_14 + local_15 + 0xc) > 0)
 			local_1 = 2;
-		else if (local_2->field_4 > 0)
+		else if (local_2->dialogue_delay_ticks > 0)
 		{
-			local_2->field_4--;
+			local_2->dialogue_delay_ticks--;
 			local_1 = 2;
 		}
 		else
 		{
 			unit_dialogue_request_entry(NONE, 0xd, local_13, 0xd, NULL);
-			local_2->field_4 = (short)real_to_long((AI_RANDOM_REAL() + 2.0f) * g_game_time_globals->field_2_3);
+			local_2->dialogue_delay_ticks = (short)real_to_long((AI_RANDOM_REAL() + 2.0f) * g_game_time_globals->ticks_per_second);
 			local_1 = 2;
 		}
 	}

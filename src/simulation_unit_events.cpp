@@ -45,21 +45,21 @@ struct s_unit_object_view
 {
 	long definition_index;
 	byte unknown04[0x16];
-	short field1a;
+	short scenario_placement_index;
 	byte unknown1c[8];
-	long field24;
+	long emblem_settings;
 	byte unknown28[0xaf - 0x28];
 	byte field_af;
 	byte unknownb0[0x138 - 0xb0];
-	short field138;
+	short team_index;
 	byte unknown13a[2];
-	long field13c;
+	long controlling_player_index;
 	byte unknown140[0x2a0 - 0x140];
-	long field2a0;
-	short field2a4;
+	long replicated_vehicle_index;
+	short replicated_seat_index;
 	byte unknown2a6[2];
-	long field2a8;
-	long field2ac;
+	long replicated_player_index;
+	long replicated_actor_slot_index;
 };
 
 /* the identifier in one of the eight slot table slots, or NONE outside them */
@@ -116,12 +116,12 @@ static void long4_clear(s_long4 *value)
 
 static void unit_state_clear(s_unit_entity_state *state)
 {
-	state->field0 = 0;
-	state->field4 = 0;
-	*(long *)&state->field8 = 0;
+	state->scenario_index = 0;
+	state->definition_index = 0;
+	*(long *)&state->map_item_index = 0;
 	state->fieldc = 0;
-	long4_clear(&state->field10);
-	*(long *)&state->field20 = 0;
+	long4_clear(&state->colors_and_emblem);
+	*(long *)&state->team_index = 0;
 }
 
 // ---- the unit object type ----
@@ -215,7 +215,7 @@ void c_unit_type::v21(s_entity *entity)
 	s_unit_entity_data *data = unit->data;
 
 	if (unit->object_index != NONE)
-		*(long *)((byte *)OBJECT(unit->object_index) + 0xd4) = unit->field0;
+		*(long *)((byte *)OBJECT(unit->object_index) + 0xd4) = unit->entity_index;
 	if (data->identifier != NONE)
 	{
 		long salt = (unsigned long)data->identifier >> 28;
@@ -234,25 +234,25 @@ void c_unit_type::v26(long index, long b, s_entity_state *state)
 	memset(unit_state, 0, sizeof(*unit_state));
 
 	object = UNIT_OBJECT(index);
-	unit_state->field4 = object->definition_index;
-	unit_state->field0 = object->field1a;
-	unit_state->field8 = object->field_af;
-	unit_state->fieldc = object->field24;
+	unit_state->definition_index = object->definition_index;
+	unit_state->scenario_index = object->scenario_placement_index;
+	unit_state->map_item_index = object->field_af;
+	unit_state->fieldc = object->emblem_settings;
 
-	memset(&unit_state->field10, 0, sizeof(unit_state->field10));
-	if (first->field13c != NONE)
+	memset(&unit_state->colors_and_emblem, 0, sizeof(unit_state->colors_and_emblem));
+	if (first->controlling_player_index != NONE)
 	{
-		s_long4 *element = (s_long4 *)(g_player_records->data + (first->field13c & 0xffff) * 0x21c + 0x84);
+		s_long4 *element = (s_long4 *)(g_player_records->data + (first->controlling_player_index & 0xffff) * 0x21c + 0x84);
 
-		unit_state->field10 = *element;
+		unit_state->colors_and_emblem = *element;
 	}
-	unit_state->field20 = first->field138;
+	unit_state->team_index = first->team_index;
 }
 
 // @retail 0x9d250
 bool c_unit_type::v28(long index)
 {
-	return !TEST_FIELD_BIT(OBJECT(index)->flag2);
+	return !TEST_FIELD_BIT(OBJECT(index)->is_body_depleted);
 }
 
 // @retail 0x9dc90
@@ -260,10 +260,10 @@ bool c_unit_type::v32(long index)
 {
 	s_unit_object_view *object = UNIT_OBJECT(index);
 
-	object->field2a0 = NONE;
-	object->field2a4 = -1;
-	object->field2a8 = NONE;
-	object->field2ac = NONE;
+	object->replicated_vehicle_index = NONE;
+	object->replicated_seat_index = -1;
+	object->replicated_player_index = NONE;
+	object->replicated_actor_slot_index = NONE;
 	return true;
 }
 
@@ -860,7 +860,7 @@ struct s_unit_melee_request
 {
 	long type;
 	short melee_type;
-	bool unknown6;
+	bool suppresses_hit_damage;
 	byte unknown7;
 	long target_index;
 	byte unknown0c[0x20 - 0xc];
@@ -904,7 +904,7 @@ bool c_unit_enter_vehicle_event_definition::v11(long a, long const *entities, lo
 		{
 			s_event_unit_view *unit = (s_event_unit_view *)OBJECT(unit_index);
 			s_event_unit_view *vehicle = (s_event_unit_view *)OBJECT(vehicle_index);
-			if (!TEST_FIELD_BIT(unit->object.flag2) && unit->object.field14 == NONE && !TEST_FIELD_BIT(vehicle->object.flag2))
+			if (!TEST_FIELD_BIT(unit->object.is_body_depleted) && unit->object.parent_index == NONE && !TEST_FIELD_BIT(vehicle->object.is_body_depleted))
 			{
 				long const *seat_index = (long const *)data;
 				if (*seat_index >= 0 && *seat_index < EVENT_UNIT_DEFINITION(&vehicle->object)->seat_count)
@@ -936,7 +936,7 @@ bool c_unit_board_vehicle_event_definition::v11(long a, long const *entities, lo
 	{
 		s_event_unit_view *unit = (s_event_unit_view *)OBJECT(unit_index);
 		long vehicle_index = simulation_entity_get_object(entities[1]);
-		if (!TEST_FIELD_BIT(unit->object.flag2) && vehicle_index != NONE)
+		if (!TEST_FIELD_BIT(unit->object.is_body_depleted) && vehicle_index != NONE)
 		{
 			s_event_unit_view *vehicle = (s_event_unit_view *)OBJECT(vehicle_index);
 			if ((1 << vehicle->object.type) & 2)
@@ -951,14 +951,14 @@ bool c_unit_board_vehicle_event_definition::v11(long a, long const *entities, lo
 						if (TEST_FIELD_BIT(seat->boardable) && seat->boarding_seat != NONE)
 						{
 							bool enter = false;
-							if (unit->object.field14 == NONE)
+							if (unit->object.parent_index == NONE)
 								enter = true;
-							else if (unit->object.field14 != vehicle_index || unit->seat_index != *seat_index)
+							else if (unit->object.parent_index != vehicle_index || unit->seat_index != *seat_index)
 							{
 								unit_request_by_type(unit_index, 0x1e);
 								enter = true;
 							}
-							if (!TEST_FIELD_BIT(vehicle->object.flag2) && enter)
+							if (!TEST_FIELD_BIT(vehicle->object.is_body_depleted) && enter)
 							{
 								long occupant = unit_seat_find_seated_child(vehicle_index, (short)*seat_index);
 								if (occupant != NONE && occupant != unit_index)
@@ -971,7 +971,7 @@ bool c_unit_board_vehicle_event_definition::v11(long a, long const *entities, lo
 								request.unknownb = false;
 								unit_request_dispatch(unit_index, (s_unit_request *)&request);
 							}
-							if (unit->object.field14 == vehicle_index && unit->seat_index == *seat_index)
+							if (unit->object.parent_index == vehicle_index && unit->seat_index == *seat_index)
 							{
 								unit_request_by_type(unit_index, 0x1f);
 								result = true;
@@ -999,7 +999,7 @@ bool c_unit_grenade_initiate_event_definition::v11(long a, long const *entities,
 		if (unit->object.type != 0)
 		{
 		}
-		else if (TEST_FIELD_BIT(unit->object.flag2))
+		else if (TEST_FIELD_BIT(unit->object.is_body_depleted))
 		{
 		}
 		else
@@ -1030,7 +1030,7 @@ bool c_unit_grenade_release_event_definition::v11(long a, long const *entities, 
 		if (unit->object.type != 0)
 		{
 		}
-		else if (TEST_FIELD_BIT(unit->object.flag2))
+		else if (TEST_FIELD_BIT(unit->object.is_body_depleted))
 		{
 		}
 		else
@@ -1060,13 +1060,13 @@ bool c_unit_melee_initiate_event_definition::v11(long a, long const *entities, l
 		s_event_unit_view *unit = (s_event_unit_view *)OBJECT(unit_index);
 		if (target_index != NONE && !((1 << ((s_typed_object_header *)g_object_headers->data)[target_index & 0xffff].type) & 3))
 			target_index = NONE;
-		if (unit->object.type == 0 && !TEST_FIELD_BIT(unit->object.flag2))
+		if (unit->object.type == 0 && !TEST_FIELD_BIT(unit->object.is_body_depleted))
 		{
 			s_unit_melee_request request;
 			memset(&request, 0, sizeof(request));
 			request.type = 0x1b;
 			request.melee_type = ((s_unit_action_event_data const *)data)->type;
-			request.unknown6 = true;
+			request.suppresses_hit_damage = true;
 			request.target_index = target_index;
 			unit_request_dispatch(unit_index, (s_unit_request *)&request);
 		}
@@ -1088,8 +1088,8 @@ bool c_vehicle_flip_event_definition::v11(long a, long const *entities, long c, 
 			if (!((1 << headers[unit_index & 0xffff].type) & 3)) goto done;
 			{
 				s_typed_object_header *current_headers = (s_typed_object_header *)g_object_headers->data;
-				if (!TEST_FIELD_BIT(((s_object_view *)OBJECT(unit_index))->flag2) &&
-					!TEST_FIELD_BIT(((s_object_view *)current_headers[vehicle_index & 0xffff].object)->flag2))
+				if (!TEST_FIELD_BIT(((s_object_view *)OBJECT(unit_index))->is_body_depleted) &&
+					!TEST_FIELD_BIT(((s_object_view *)current_headers[vehicle_index & 0xffff].object)->is_body_depleted))
 				{
 					s_unit_flip_request request;
 					request.type = 0x21;
@@ -1367,17 +1367,17 @@ struct s_game_engine_player_update
 {
 	byte team;
 	byte unknown01[3];
-	long unknown04;
-	byte unknown08[12];
-	real unknown14;
-	bool unknown18;
+	long respawn_ticks;
+	byte death_position[12];
+	real speed_multiplier;
+	bool is_blocking_teleporter;
 	byte unknown19;
-	short unknown1a;
-	long unknown1c;
-	short unknown20;
-	bool unknown22;
-	bool unknown23;
-	bool unknown24;
+	short remaining_life_count;
+	long last_betrayer_index;
+	short displayed_respawn_time;
+	bool is_vehicle_entry_banned;
+	bool is_active_in_game;
+	bool is_sitting_out;
 	byte unknown25;
 	struct
 	{
@@ -1386,7 +1386,7 @@ struct s_game_engine_player_update
 		short a[3];
 		short b[3];
 		short c;
-	} unknown26;
+	} connection_statistics;
 };
 
 void bitstream_write_flag(s_bitstream *stream, bool value);
@@ -1403,53 +1403,53 @@ bool c_game_engine_player_entity_definition::v14(long a1, long a2, long a3, long
 	{
 		if (flags_writer_begin(&writer, 0, "respawn-timer-exists"))
 		{
-			stream_write_checked(stream, update->unknown04, 16);
-			bitstream_write_buffer(stream, update->unknown08, 96);
+			stream_write_checked(stream, update->respawn_ticks, 16);
+			bitstream_write_buffer(stream, update->death_position, 96);
 		}
 		flags_writer_end(&writer);
 		if (flags_writer_begin(&writer, 1, "speed-multiplier-exists"))
 		{
-			bitstream_write_number(stream, real_to_long(update->unknown14 * 32767.5f), 16);
+			bitstream_write_number(stream, real_to_long(update->speed_multiplier * 32767.5f), 16);
 		}
 		flags_writer_end(&writer);
 		if (flags_writer_begin(&writer, 2, "waypoint-action-exists"))
 			stream_write_checked(stream, (char)update->team, 3);
 		flags_writer_end(&writer);
 		if (flags_writer_begin(&writer, 3, "blocking-teleporter-exists"))
-			bitstream_write_flag(stream, update->unknown18);
+			bitstream_write_flag(stream, update->is_blocking_teleporter);
 		flags_writer_end(&writer);
 		if (flags_writer_begin(&writer, 4, "netdebug-exists"))
 		{
-			bitstream_write_flag(stream, update->unknown26.valid);
-			if (update->unknown26.valid)
+			bitstream_write_flag(stream, update->connection_statistics.valid);
+			if (update->connection_statistics.valid)
 			{
-				stream_write_checked(stream, (word)update->unknown26.a[0], 16);
-				stream_write_checked(stream, (word)update->unknown26.a[1], 16);
-				stream_write_checked(stream, (word)update->unknown26.a[2], 16);
+				stream_write_checked(stream, (word)update->connection_statistics.a[0], 16);
+				stream_write_checked(stream, (word)update->connection_statistics.a[1], 16);
+				stream_write_checked(stream, (word)update->connection_statistics.a[2], 16);
 			}
-			stream_write_checked(stream, (word)update->unknown26.b[0], 16);
-			stream_write_checked(stream, (word)update->unknown26.b[1], 16);
-			stream_write_checked(stream, (word)update->unknown26.b[2], 16);
-			stream_write_checked(stream, (word)update->unknown26.c, 7);
+			stream_write_checked(stream, (word)update->connection_statistics.b[0], 16);
+			stream_write_checked(stream, (word)update->connection_statistics.b[1], 16);
+			stream_write_checked(stream, (word)update->connection_statistics.b[2], 16);
+			stream_write_checked(stream, (word)update->connection_statistics.c, 7);
 		}
 		flags_writer_end(&writer);
 		if (flags_writer_begin(&writer, 5, "lives-remaining-exists"))
-			stream_write_checked(stream, update->unknown1a + 1, 7);
+			stream_write_checked(stream, update->remaining_life_count + 1, 7);
 		flags_writer_end(&writer);
 		if (flags_writer_begin(&writer, 6, "last-betrayer-exists"))
-			stream_write_checked(stream, update->unknown1c + 1, 5);
+			stream_write_checked(stream, update->last_betrayer_index + 1, 5);
 		flags_writer_end(&writer);
 		if (flags_writer_begin(&writer, 7, "respawn-timer-exists"))
-			stream_write_checked(stream, (word)update->unknown20, 10);
+			stream_write_checked(stream, (word)update->displayed_respawn_time, 10);
 		flags_writer_end(&writer);
 		if (flags_writer_begin(&writer, 8, "vehicle-entrance-ban-exists"))
-			bitstream_write_flag(stream, update->unknown22);
+			bitstream_write_flag(stream, update->is_vehicle_entry_banned);
 		flags_writer_end(&writer);
 		if (flags_writer_begin(&writer, 9, "active-in-game-exists"))
-			bitstream_write_flag(stream, update->unknown23);
+			bitstream_write_flag(stream, update->is_active_in_game);
 		flags_writer_end(&writer);
 		if (flags_writer_begin(&writer, 10, "sitting-out-exists"))
-			bitstream_write_flag(stream, update->unknown24);
+			bitstream_write_flag(stream, update->is_sitting_out);
 		flags_writer_end(&writer);
 		*(dword *)a3 |= writer.written;
 		result = true;
@@ -1464,13 +1464,13 @@ bool c_game_engine_player_entity_definition::v15(long a, dword *flags, long c, v
 	dword update_flags = 0;
 	if (bitstream_read_flag(stream))
 	{
-		update->unknown04 = bitstream_read_number(stream, 16);
-		bitstream_read_buffer(stream, update->unknown08, 96);
+		update->respawn_ticks = bitstream_read_number(stream, 16);
+		bitstream_read_buffer(stream, update->death_position, 96);
 		update_flags = 1;
 	}
 	if (bitstream_read_flag(stream))
 	{
-		update->unknown14 = event_dequantize_real(bitstream_read_number(stream, 16), 0xffff, 0.0f, 2.0f);
+		update->speed_multiplier = event_dequantize_real(bitstream_read_number(stream, 16), 0xffff, 0.0f, 2.0f);
 		update_flags |= 2;
 	}
 	if (bitstream_read_flag(stream))
@@ -1480,53 +1480,53 @@ bool c_game_engine_player_entity_definition::v15(long a, dword *flags, long c, v
 	}
 	if (bitstream_read_flag(stream))
 	{
-		update->unknown18 = bitstream_read_flag(stream);
+		update->is_blocking_teleporter = bitstream_read_flag(stream);
 		update_flags |= 8;
 	}
 	if (bitstream_read_flag(stream))
 	{
-		memset(&update->unknown26, 0, sizeof(update->unknown26));
-		update->unknown26.valid = bitstream_read_flag(stream);
-		if (update->unknown26.valid)
+		memset(&update->connection_statistics, 0, sizeof(update->connection_statistics));
+		update->connection_statistics.valid = bitstream_read_flag(stream);
+		if (update->connection_statistics.valid)
 		{
-			update->unknown26.a[0] = (short)bitstream_read_number(stream, 16);
-			update->unknown26.a[1] = (short)bitstream_read_number(stream, 16);
-			update->unknown26.a[2] = (short)bitstream_read_number(stream, 16);
+			update->connection_statistics.a[0] = (short)bitstream_read_number(stream, 16);
+			update->connection_statistics.a[1] = (short)bitstream_read_number(stream, 16);
+			update->connection_statistics.a[2] = (short)bitstream_read_number(stream, 16);
 		}
-		update->unknown26.b[0] = (short)bitstream_read_number(stream, 16);
-		update->unknown26.b[1] = (short)bitstream_read_number(stream, 16);
-		update->unknown26.b[2] = (short)bitstream_read_number(stream, 16);
-		update->unknown26.c = (short)bitstream_read_number(stream, 7);
+		update->connection_statistics.b[0] = (short)bitstream_read_number(stream, 16);
+		update->connection_statistics.b[1] = (short)bitstream_read_number(stream, 16);
+		update->connection_statistics.b[2] = (short)bitstream_read_number(stream, 16);
+		update->connection_statistics.c = (short)bitstream_read_number(stream, 7);
 		update_flags |= 0x10;
 	}
 	if (bitstream_read_flag(stream))
 	{
-		update->unknown1a = (short)(bitstream_read_number(stream, 7) - 1);
+		update->remaining_life_count = (short)(bitstream_read_number(stream, 7) - 1);
 		update_flags |= 0x20;
 	}
 	if (bitstream_read_flag(stream))
 	{
-		update->unknown1c = bitstream_read_number(stream, 5) - 1;
+		update->last_betrayer_index = bitstream_read_number(stream, 5) - 1;
 		update_flags |= 0x40;
 	}
 	if (bitstream_read_flag(stream))
 	{
-		update->unknown20 = (short)bitstream_read_number(stream, 10);
+		update->displayed_respawn_time = (short)bitstream_read_number(stream, 10);
 		update_flags |= 0x80;
 	}
 	if (bitstream_read_flag(stream))
 	{
-		update->unknown22 = bitstream_read_flag(stream);
+		update->is_vehicle_entry_banned = bitstream_read_flag(stream);
 		update_flags |= 0x100;
 	}
 	if (bitstream_read_flag(stream))
 	{
-		update->unknown23 = bitstream_read_flag(stream);
+		update->is_active_in_game = bitstream_read_flag(stream);
 		update_flags |= 0x200;
 	}
 	if (bitstream_read_flag(stream))
 	{
-		update->unknown24 = bitstream_read_flag(stream);
+		update->is_sitting_out = bitstream_read_flag(stream);
 		update_flags |= 0x400;
 	}
 	*flags = update_flags;
@@ -1729,9 +1729,9 @@ void simulation_read_position(s_bitstream *stream, real *position, long bits);
 
 struct s_surface_damage_event_data
 {
-	long index0;
-	long index4;
-	long index8;
+	long instance_index;
+	long intact_bit_index;
+	long collision_surface_index;
 	byte payload[8];
 	bool no_direction;
 	vector3f direction;
@@ -1743,9 +1743,9 @@ struct s_surface_damage_event_data
 void c_breakable_surface_damage_event_definition::v9(long a, void const *data, s_bitstream *stream)
 {
 	s_surface_damage_event_data const *event = (s_surface_damage_event_data const *)data;
-	stream_write_checked(stream, event->index0 + 1, 10);
-	stream_write_checked(stream, event->index4 + 1, 8);
-	stream_write_checked(stream, event->index8 + 1, 17);
+	stream_write_checked(stream, event->instance_index + 1, 10);
+	stream_write_checked(stream, event->intact_bit_index + 1, 8);
+	stream_write_checked(stream, event->collision_surface_index + 1, 17);
 	bitstream_write_buffer(stream, event->payload, 64);
 	stream_write_bit(stream, event->no_direction);
 	if (!event->no_direction)
@@ -1796,9 +1796,9 @@ static inline long event_scenario_object_name(long index)
 bool c_breakable_surface_damage_event_definition::v10(long a, void *data, s_bitstream *stream)
 {
 	s_surface_damage_event_data *event = (s_surface_damage_event_data *)data;
-	event->index0 = bitstream_read_number(stream, 10) - 1;
-	event->index4 = bitstream_read_number(stream, 8) - 1;
-	event->index8 = bitstream_read_number(stream, 17) - 1;
+	event->instance_index = bitstream_read_number(stream, 10) - 1;
+	event->intact_bit_index = bitstream_read_number(stream, 8) - 1;
+	event->collision_surface_index = bitstream_read_number(stream, 17) - 1;
 	bitstream_read_buffer(stream, event->payload, 64);
 	event->no_direction = bitstream_read_flag(stream);
 	if (!event->no_direction)
@@ -1828,31 +1828,31 @@ struct s_damage_aftermath_event_data
 	bool has_direction;
 	byte unknown0b;
 	vector3f direction;
-	real unknown18;
-	real unknown1c;
+	real damage_scale;
+	real player_effect_scale;
 	union
 	{
 		dword flags;
 		struct
 		{
 			dword flag0 : 1;
-			dword flag1 : 1;
-			dword flag2 : 1;
-			dword flag3 : 1;
-			dword flag4 : 1;
-			dword flag5 : 1;
-			dword flag6 : 1;
-			dword flag7 : 1;
+			dword was_shield_depleted : 1;
+			dword is_area_damage : 1;
+			dword has_base_damage : 1;
+			dword is_friendly_fire : 1;
+			dword suppresses_reactions : 1;
+			dword is_instant_kill : 1;
+			dword hit_lethal_region : 1;
 			dword flag8 : 1;
-			dword flag9 : 1;
+			dword is_outside_blast : 1;
 		};
 	};
-	real unknown24;
-	real unknown28;
-	short unknown2c;
-	short unknown2e;
-	long unknown30;
-	byte unknown34;
+	real shield_damage;
+	real body_damage;
+	short hit_location_index;
+	short hit_node_index;
+	long reaction_type;
+	byte damage_kind_and_modifier;
 };
 
 // @retail 0x9bf30
@@ -1864,22 +1864,22 @@ void c_damage_aftermath_event_definition::v9(long a, void const *data, s_bitstre
 	stream_write_bit(stream, event->has_direction);
 	if (event->has_direction)
 		event_write_direction(stream, &event->direction);
-	bitstream_write_number(stream, real_to_long(event->unknown18 * 15.5f), 5);
-	bitstream_write_number(stream, real_to_long(event->unknown1c * 15.5f), 5);
-	stream_write_bit(stream, TEST_FIELD_BIT(event->flag1));
-	stream_write_bit(stream, TEST_FIELD_BIT(event->flag2));
-	stream_write_bit(stream, TEST_FIELD_BIT(event->flag3));
-	stream_write_bit(stream, TEST_FIELD_BIT(event->flag4));
-	stream_write_bit(stream, TEST_FIELD_BIT(event->flag5));
-	stream_write_bit(stream, TEST_FIELD_BIT(event->flag6));
-	stream_write_bit(stream, TEST_FIELD_BIT(event->flag9));
-	stream_write_bit(stream, TEST_FIELD_BIT(event->flag7));
-	bitstream_write_number(stream, real_to_long(event->unknown28 * (127.0f / 9.0f)), 7);
-	bitstream_write_number(stream, real_to_long(event->unknown24 * 21.0f), 6);
-	stream_write_checked(stream, event->unknown2c + 1, 4);
-	stream_write_checked(stream, event->unknown2e + 1, 8);
-	stream_write_checked(stream, event->unknown30, 3);
-	stream_write_checked(stream, event->unknown34, 8);
+	bitstream_write_number(stream, real_to_long(event->damage_scale * 15.5f), 5);
+	bitstream_write_number(stream, real_to_long(event->player_effect_scale * 15.5f), 5);
+	stream_write_bit(stream, TEST_FIELD_BIT(event->was_shield_depleted));
+	stream_write_bit(stream, TEST_FIELD_BIT(event->is_area_damage));
+	stream_write_bit(stream, TEST_FIELD_BIT(event->has_base_damage));
+	stream_write_bit(stream, TEST_FIELD_BIT(event->is_friendly_fire));
+	stream_write_bit(stream, TEST_FIELD_BIT(event->suppresses_reactions));
+	stream_write_bit(stream, TEST_FIELD_BIT(event->is_instant_kill));
+	stream_write_bit(stream, TEST_FIELD_BIT(event->is_outside_blast));
+	stream_write_bit(stream, TEST_FIELD_BIT(event->hit_lethal_region));
+	bitstream_write_number(stream, real_to_long(event->body_damage * (127.0f / 9.0f)), 7);
+	bitstream_write_number(stream, real_to_long(event->shield_damage * 21.0f), 6);
+	stream_write_checked(stream, event->hit_location_index + 1, 4);
+	stream_write_checked(stream, event->hit_node_index + 1, 8);
+	stream_write_checked(stream, event->reaction_type, 3);
+	stream_write_checked(stream, event->damage_kind_and_modifier, 8);
 }
 
 static __forceinline real damage_event_dequantize_real(long arg_0, long arg_1, real arg_2, real arg_3)
@@ -1909,8 +1909,8 @@ bool c_damage_aftermath_event_definition::v10(long a, void *data, s_bitstream *s
 	}
 	else
 		event->direction = *g_real_math_zero_vector3d;
-	event->unknown18 = damage_event_dequantize_real(bitstream_read_number(stream, 5), 31, 0.0f, 2.0f);
-	event->unknown1c = damage_event_dequantize_real(bitstream_read_number(stream, 5), 31, 0.0f, 2.0f);
+	event->damage_scale = damage_event_dequantize_real(bitstream_read_number(stream, 5), 31, 0.0f, 2.0f);
+	event->player_effect_scale = damage_event_dequantize_real(bitstream_read_number(stream, 5), 31, 0.0f, 2.0f);
 	event->flags = 0;
 	SET_FLAG(event->flags, 1, bitstream_read_flag(stream));
 	SET_FLAG(event->flags, 2, bitstream_read_flag(stream));
@@ -1920,12 +1920,12 @@ bool c_damage_aftermath_event_definition::v10(long a, void *data, s_bitstream *s
 	SET_FLAG(event->flags, 6, bitstream_read_flag(stream));
 	SET_FLAG(event->flags, 9, bitstream_read_flag(stream));
 	SET_FLAG(event->flags, 7, bitstream_read_flag(stream));
-	event->unknown28 = event_dequantize_real(bitstream_read_number(stream, 7), 127, 0.0f, 9.0f);
-	event->unknown24 = event_dequantize_real(bitstream_read_number(stream, 6), 63, 0.0f, 3.0f);
-	event->unknown2c = (short)(bitstream_read_number(stream, 4) - 1);
-	event->unknown2e = (short)(bitstream_read_number(stream, 8) - 1);
-	event->unknown30 = bitstream_read_number(stream, 3);
-	event->unknown34 = (byte)bitstream_read_number(stream, 8);
+	event->body_damage = event_dequantize_real(bitstream_read_number(stream, 7), 127, 0.0f, 9.0f);
+	event->shield_damage = event_dequantize_real(bitstream_read_number(stream, 6), 63, 0.0f, 3.0f);
+	event->hit_location_index = (short)(bitstream_read_number(stream, 4) - 1);
+	event->hit_node_index = (short)(bitstream_read_number(stream, 8) - 1);
+	event->reaction_type = bitstream_read_number(stream, 3);
+	event->damage_kind_and_modifier = (byte)bitstream_read_number(stream, 8);
 	return true;
 }
 
@@ -1979,10 +1979,10 @@ void c_damage_aftermath_event_definition::v8(long a, long b, long c, long size, 
 
 struct s_unit_update_record_weapon
 {
-	long field_0;
-	short field_4;
-	short field_6;
-	short field_8;
+	long definition_index;
+	short objective_index;
+	short loaded_round_count;
+	short reserve_round_count;
 	byte field_a[2];
 	real field_c;
 };
@@ -1990,21 +1990,21 @@ struct s_unit_update_record_weapon
 struct s_unit_update_record
 {
 	byte field_0[0x90];
-	short field_90;
-	short field_92;
-	long field_94;
-	short field_98;
+	short controlling_player_index;
+	short actor_slot_index;
+	long vehicle_entity_index;
+	short seat_index;
 	byte field_9a[2];
-	real field_9c;
-	real field_a0;
-	real field_a4;
-	long field_a8;
+	real desired_aim_x;
+	real desired_aim_y;
+	real desired_aim_z;
+	long requested_loadout;
 	s_unit_update_record_weapon field_ac[4];
 	short field_ec;
 	byte field_ee;
 	byte field_ef;
-	real field_f0;
-	real field_f4;
+	real camouflage_strength;
+	real camouflage_fade_rate;
 };
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
@@ -2038,10 +2038,10 @@ long c_unit_type::v27(long arg_0, long arg_1, long arg_2, long arg_3)
 			local_6 = *(short *)(local_1 + 0x13c);
 		if (local_6 == NONE || local_7 == NONE)
 		{
-			if (local_2->field_90 != local_6 || local_2->field_92 != local_7)
+			if (local_2->controlling_player_index != local_6 || local_2->actor_slot_index != local_7)
 			{
-				local_2->field_90 = local_6;
-				local_2->field_92 = local_7;
+				local_2->controlling_player_index = local_6;
+				local_2->actor_slot_index = local_7;
 				local_4 |= 0x400;
 			}
 		}
@@ -2061,28 +2061,28 @@ long c_unit_type::v27(long arg_0, long arg_1, long arg_2, long arg_3)
 					local_6 = local_8;
 			}
 		}
-		if (local_2->field_94 != local_5 || local_2->field_98 != local_6)
+		if (local_2->vehicle_entity_index != local_5 || local_2->seat_index != local_6)
 		{
-			local_2->field_94 = local_5;
-			local_2->field_98 = local_6;
+			local_2->vehicle_entity_index = local_5;
+			local_2->seat_index = local_6;
 			local_4 |= 0x800;
 		}
 	}
 	if (local_3 & 0x1000)
 	{
-		if (!(fabs(local_2->field_9c - *(real *)(local_1 + 0x15c)) < 0.0001f &&
-			fabs(local_2->field_a0 - *(real *)(local_1 + 0x160)) < 0.0001f &&
-			fabs(local_2->field_a4 - *(real *)(local_1 + 0x164)) < 0.0001f))
+		if (!(fabs(local_2->desired_aim_x - *(real *)(local_1 + 0x15c)) < 0.0001f &&
+			fabs(local_2->desired_aim_y - *(real *)(local_1 + 0x160)) < 0.0001f &&
+			fabs(local_2->desired_aim_z - *(real *)(local_1 + 0x164)) < 0.0001f))
 		{
-			local_2->field_9c = *(real *)(local_1 + 0x15c);
-			local_2->field_a0 = *(real *)(local_1 + 0x160);
-			local_2->field_a4 = *(real *)(local_1 + 0x164);
+			local_2->desired_aim_x = *(real *)(local_1 + 0x15c);
+			local_2->desired_aim_y = *(real *)(local_1 + 0x160);
+			local_2->desired_aim_z = *(real *)(local_1 + 0x164);
 			local_4 |= 0x1000;
 		}
 	}
-	if ((local_3 & 0x2000) && memcmp(&local_2->field_a8, local_1 + 0x214, sizeof(long)))
+	if ((local_3 & 0x2000) && memcmp(&local_2->requested_loadout, local_1 + 0x214, sizeof(long)))
 	{
-		local_2->field_a8 = *(long *)(local_1 + 0x214);
+		local_2->requested_loadout = *(long *)(local_1 + 0x214);
 		local_4 |= 0x2000;
 	}
 	long local_5 = 0;
@@ -2109,16 +2109,16 @@ long c_unit_type::v27(long arg_0, long arg_1, long arg_2, long arg_3)
 					local_12 = *(short *)(local_14 + 0x22a);
 				}
 			}
-			if ((local_3 & (1 << (local_5 + 14))) && (local_2->field_ac[local_5].field_0 != local_9 || local_2->field_ac[local_5].field_4 != local_10))
+			if ((local_3 & (1 << (local_5 + 14))) && (local_2->field_ac[local_5].definition_index != local_9 || local_2->field_ac[local_5].objective_index != local_10))
 			{
-				local_2->field_ac[local_5].field_0 = local_9;
-				local_2->field_ac[local_5].field_4 = local_10;
+				local_2->field_ac[local_5].definition_index = local_9;
+				local_2->field_ac[local_5].objective_index = local_10;
 				local_4 |= 1 << (local_5 + 14);
 			}
-			if ((local_3 & (1 << (local_5 + 18))) && (local_2->field_ac[local_5].field_6 != local_11 || local_2->field_ac[local_5].field_8 != local_12 || local_2->field_ac[local_5].field_c != local_13))
+			if ((local_3 & (1 << (local_5 + 18))) && (local_2->field_ac[local_5].loaded_round_count != local_11 || local_2->field_ac[local_5].reserve_round_count != local_12 || local_2->field_ac[local_5].field_c != local_13))
 			{
-				local_2->field_ac[local_5].field_6 = (short)local_11;
-				local_2->field_ac[local_5].field_8 = (short)local_12;
+				local_2->field_ac[local_5].loaded_round_count = (short)local_11;
+				local_2->field_ac[local_5].reserve_round_count = (short)local_12;
 				local_2->field_ac[local_5].field_c = local_13;
 				local_4 |= 1 << (local_5 + 18);
 			}
@@ -2143,14 +2143,14 @@ long c_unit_type::v27(long arg_0, long arg_1, long arg_2, long arg_3)
 			local_2->field_ee = local_7;
 			local_8 = true;
 		}
-		if (local_2->field_f0 != local_5)
+		if (local_2->camouflage_strength != local_5)
 		{
-			local_2->field_f0 = local_5;
+			local_2->camouflage_strength = local_5;
 			local_9 = true;
 		}
-		if (local_2->field_f4 != local_6)
+		if (local_2->camouflage_fade_rate != local_6)
 		{
-			local_2->field_f4 = local_6;
+			local_2->camouflage_fade_rate = local_6;
 			local_10 = true;
 		}
 		if (local_8 || local_9 || local_10)

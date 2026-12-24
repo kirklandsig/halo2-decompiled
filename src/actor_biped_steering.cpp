@@ -31,7 +31,7 @@ struct s_actor_movement_block
 {
 	byte flags;
 	byte unknown01[3];
-	real unknown04;
+	real radius;
 	real arrival_radius;
 	byte unknown0c[0x1c - 0xc];
 	dword marker_flags;
@@ -57,7 +57,7 @@ struct s_actor_path_surface
 	word unknown04;
 	word first_vertex;
 	word second_vertex;
-	word unknown0a;
+	word vertex_or_vertical_mode;
 	byte flags;
 	signed char types[3];
 	short source_output;
@@ -70,7 +70,7 @@ struct s_request_move
 	long type;
 	point3f point;
 	point2f direction;
-	bool unknown18;
+	bool is_immediate;
 	byte unknown19[0x20 - 0x19];
 };
 
@@ -92,7 +92,7 @@ struct s_actor_landing_collision
 struct s_request_jump
 {
 	long type;
-	bool unknown04;
+	bool has_direction;
 	byte unknown05[3];
 	point2f direction;
 	byte unknown10[0x20 - 0x10];
@@ -156,7 +156,7 @@ extern vector2f *g_real_math_unit_i2d;
 struct s_actor_path_jump
 {
 	bool pending;
-	bool unknown01;
+	bool uses_preparation_animation;
 	bool has_direction;
 	byte unknown03;
 	point2f direction;
@@ -193,7 +193,7 @@ struct s_movement_actor
 	byte unknown000[0x4 - 0x0];
 	struct
 	{
-		short unknown004;
+		short character_kind;
 		byte unknown006[0x14 - 0x6];
 		struct
 		{
@@ -208,7 +208,7 @@ struct s_movement_actor
 	struct
 	{
 		byte unknown07c[0x86 - 0x7c];
-		short unknown086;
+		short alert_state;
 		byte unknown088[0xa8 - 0x88];
 	} state;
 	byte unknown0a8[0x220 - 0xa8];
@@ -218,10 +218,10 @@ struct s_movement_actor
 		struct
 		{
 			byte unknown224;
-			bool unknown225;
-			bool unknown226;
+			bool is_pursuing_aggressively;
+			bool has_resolved_flinch;
 			byte unknown227[0x229 - 0x227];
-			byte unknown229;
+			byte is_flying;
 			byte unknown22a[0x230 - 0x22a];
 		} kick;
 		byte unknown230[0x238 - 0x230];
@@ -232,60 +232,60 @@ struct s_movement_actor
 		byte unknown244[0x264 - 0x244];
 		struct
 		{
-			bool unknown264;
+			bool is_airborne;
 			byte unknown265[0x267 - 0x265];
-			byte unknown267;
+			byte is_passenger;
 			struct
 			{
 				byte unknown268[0x26c - 0x268];
-				long unknown26c;
+				long vehicle_index;
 				byte unknown270[0x274 - 0x270];
-				long unknown274;
+				long weapon_holder_index;
 				byte unknown278[0x27c - 0x278];
 			} seat;
 		} unit;
-		s_location_view unknown27c;
-		vector3f unknown290;
+		s_location_view path_location;
+		vector3f forward;
 		byte unknown29c[0x2f0 - 0x29c];
 	} input; /* what it perceives of itself and its unit */
 	byte unknown2f0[0x3e0 - 0x2f0];
 	struct
 	{
-		short unknown3e0;
-		short unknown3e2;
+		short firing_line_crouch_ticks;
+		short firing_line_pause_ticks;
 		byte unknown3e4[0x3e8 - 0x3e4];
 	} timers;
 	byte unknown3e8[0x444 - 0x3e8];
 	struct
 	{
 		byte unknown444[0x449 - 0x444];
-		bool unknown449;
-		bool unknown44a;
+		bool crouches_at_rest;
+		bool crouches_while_moving;
 		byte unknown44b[0x44d - 0x44b];
-		bool unknown44d;
+		bool requests_precise_facing;
 		byte unknown44e[0x450 - 0x44e];
 	} output_flags;
 	struct
 	{
 		byte unknown450[0x454 - 0x450];
-		byte unknown454[2];
+		byte axis_override[2];
 		byte unknown456[0x464 - 0x456];
 		s_actor_path_jump jump;
 		byte unknown478[0x480 - 0x478];
 		struct
 		{
 			byte unknown480;
-			byte unknown481;
+			byte should_weave;
 			byte unknown482;
-			bool unknown483;
+			bool uses_half_throttle;
 			byte unknown484[0x490 - 0x484];
 		} throttle;
 		byte unknown490[0x4a8 - 0x490];
 		struct
 		{
 			byte unknown4a8[0x4ac - 0x4a8];
-			short unknown4ac;
-			bool unknown4ae;
+			short goal_type;
+			bool should_pass_through;
 			byte unknown4af[0x4c0 - 0x4af];
 		} move;
 		byte unknown4c0[0x4f8 - 0x4c0];
@@ -296,17 +296,17 @@ struct s_movement_actor
 		byte unknown500[0x504 - 0x500];
 		struct
 		{
-			short unknown504;
+			short route_status;
 			byte unknown506[0x50c - 0x506];
-			bool unknown50c;
+			bool has_valid_path;
 			byte unknown50d[0x538 - 0x50d];
 			struct
 			{
 				byte unknown538;
-				char unknown539;
-				char unknown53a;
+				char path_count;
+				char path_index;
 				byte unknown53b;
-				s_actor_point_entry unknown53c[4];
+				s_actor_point_entry path_entries[4];
 			} steps;
 		} path;
 		s_actor_target_view target;
@@ -316,46 +316,46 @@ struct s_movement_actor
 			byte unknown5cc[0x5d0 - 0x5cc];
 			struct
 			{
-				bool unknown5d0;
-				byte unknown5d1;
-				bool unknown5d2;
+				bool is_moving;
+				byte has_movement_aim;
+				bool has_reached_waypoint;
 				byte unknown5d3;
 			} state;
 			struct
 			{
 				byte unknown5d4[0x5d6 - 0x5d4];
-				short unknown5d6;
+				short movement_axis;
 				byte unknown5d8[0x5f8 - 0x5d8];
-				vector3f unknown5f8;
+				vector3f movement_aiming_direction;
 			} direction;
-			bool unknown604;
+			bool is_turning_in_place;
 			byte unknown605[0x60c - 0x605];
 		} movement;
 		byte unknown60c[0x61c - 0x60c];
 		struct
 		{
 			byte unknown61c[0x620 - 0x61c];
-			short unknown620;
-			bool unknown622;
+			short fire_delay_ticks;
+			bool has_jump_velocity;
 			byte unknown623;
-			real unknown624;
+			real jump_direction_x;
 			byte unknown628[0x62c - 0x628];
-			real unknown62c;
+			real horizontal_jump_speed;
 			struct
 			{
 				byte unknown630[0x634 - 0x630];
-				long unknown634;
-				s_path_node_position unknown638;
-				vector3f unknown648;
+				long perch_expiration_time;
+				s_path_node_position perch_position;
+				vector3f perch_normal;
 				byte unknown654[0x660 - 0x654];
 			} landing;
 		} leap;
 		byte unknown660[0x684 - 0x660];
 		struct
 		{
-			short unknown684;
-			short unknown686;
-			byte unknown688[0x6bc - 0x688];
+			short override_priority;
+			short override_ticks;
+			byte temporary_look_target[0x6bc - 0x688];
 			byte unknown6bc[0x6c0 - 0x6bc];
 		} aim;
 		byte unknown6c0[0x6c4 - 0x6c0];
@@ -364,15 +364,15 @@ struct s_movement_actor
 			byte unknown6c4[0x6c8 - 0x6c4];
 			struct
 			{
-				long unknown6c8;
-				bool unknown6cc;
+				long pending_animation;
+				bool requires_facing_alignment;
 				byte unknown6cd[0x6d0 - 0x6cd];
 			} pending;
 			struct
 			{
 				byte unknown6d0;
-				bool unknown6d1;
-				bool unknown6d2;
+				bool can_look_freely;
+				bool requires_precise_facing;
 				byte unknown6d3;
 			} flags;
 		} animation;
@@ -380,15 +380,15 @@ struct s_movement_actor
 		struct
 		{
 			byte unknown6f8[0x6fa - 0x6f8];
-			short unknown6fa;
+			short weave_ticks;
 		} weave;
 		byte unknown6fc[0x7c0 - 0x6fc];
 	} control; /* how it carries that out */
 	struct
 	{
 		byte unknown7c0[0x7f8 - 0x7c0];
-		long unknown7f8;
-		long unknown7fc;
+		long last_jump_attempt_time;
+		long animation_mode;
 		byte unknown800[0x818 - 0x800];
 	} output; /* what goes to the unit */
 };
@@ -429,11 +429,11 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
 {
 	s_actor_movement_block const *block =
-		(s_actor_movement_block const *)character_movement_settings_get(actor_get(actor_index)->unknown054);
+		(s_actor_movement_block const *)character_movement_settings_get(actor_get(actor_index)->character_index);
 	s_movement_actor *actor = (s_movement_actor *)actor_get(actor_index);
-	short override_axis = *(short *)actor->orders.unknown454;
-	short axis = actor->control.movement.direction.unknown5d6;
-	vector3f facing = actor->input.unknown290;
+	short override_axis = *(short *)actor->orders.axis_override;
+	short axis = actor->control.movement.direction.movement_axis;
+	vector3f facing = actor->input.forward;
 	vector3f throttle = *g_real_math_zero_vector3d;
 	real scale = 1.0f;
 	real threshold = 0.8660254f;
@@ -447,7 +447,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 	v.k = 0.0f;
 	real distance = norm2_(&v);
 	if (distance == 0.0f)
-		v = actor->input.unknown290;
+		v = actor->input.forward;
 
 	real radius;
 	if (block)
@@ -459,10 +459,10 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 		radius = 0.2f;
 	}
 
-	if (actor->control.path.unknown50c && actor->control.path.unknown504 == 1)
+	if (actor->control.path.has_valid_path && actor->control.path.route_status == 1)
 	{
-		entry = (s_actor_path_entry *)&actor->control.path.steps.unknown53c[actor->control.path.steps.unknown53a];
-		last = actor->control.path.steps.unknown53a == actor->control.path.steps.unknown539 - 1;
+		entry = (s_actor_path_entry *)&actor->control.path.steps.path_entries[actor->control.path.steps.path_index];
+		last = actor->control.path.steps.path_index == actor->control.path.steps.path_count - 1;
 		if (entry->type != 2)
 			*reached = radius > distance;
 	}
@@ -472,14 +472,14 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 	}
 
 	/* a request made once */
-	if (actor->requests.kick.unknown225 && !actor->requests.kick.unknown226 && !movement_actor_unit_busy(actor) &&
-		!actor->input.unit.unknown264 && !actor->requests.kick.unknown229)
+	if (actor->requests.kick.is_pursuing_aggressively && !actor->requests.kick.has_resolved_flinch && !movement_actor_unit_busy(actor) &&
+		!actor->input.unit.is_airborne && !actor->requests.kick.is_flying)
 	{
 		if (unit_action_get_pose_mode(actor->identity.unit.unit_index).value == 0)
 		{
 			if (unit_request_by_type(actor->identity.unit.unit_index, 0x33))
 				unit_dialogue_request_entry(NONE, 0x10, actor->identity.unit.unit_index, 0xd, NULL);
-			actor->requests.kick.unknown226 = true;
+			actor->requests.kick.has_resolved_flinch = true;
 		}
 	}
 
@@ -494,19 +494,19 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 		{
 			unit_request_by_type(actor->identity.unit.unit_index, 0x27);
 		}
-		else if ((actor->orders.move.unknown4ac == 6 || actor->orders.move.unknown4ac == 5 || actor->orders.move.unknown4ac == 3) &&
-			!actor->requests.kick.unknown229 && (block->flags & 0x20))
+		else if ((actor->orders.move.goal_type == 6 || actor->orders.move.goal_type == 5 || actor->orders.move.goal_type == 3) &&
+			!actor->requests.kick.is_flying && (block->flags & 0x20))
 		{
 			if (action->value == 5)
 				unit_request_by_type(actor->identity.unit.unit_index, 0x28);
-			else if (!actor->input.unit.unknown264)
+			else if (!actor->input.unit.is_airborne)
 				unit_request_by_type(actor->identity.unit.unit_index, 0x2c);
-			actor->control.movement.state.unknown5d0 = false;
+			actor->control.movement.state.is_moving = false;
 		}
 		else if (entry->type == 2)
 		{
 			long surface_index = entry->surface_index;
-			if (surface_index != NONE && !actor->input.unit.unknown264)
+			if (surface_index != NONE && !actor->input.unit.is_airborne)
 			{
 				if (action->value == 5)
 				{
@@ -518,14 +518,14 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 					request.type = 0x22;
 					request.point = position;
 					request.direction = *(point2f *)&forward;
-					request.unknown18 = true;
+					request.is_immediate = true;
 					unit_request_dispatch(actor->identity.unit.unit_index, (s_unit_request *)&request);
 				}
 				else if (action->value == 0)
 				{
 					s_actor_path_surface *surface = (s_actor_path_surface *)
 						((s_pathfinding_data *)pathfinding_get_current_block())->surfaces + surface_index;
-					if (surface->unknown0a == 2)
+					if (surface->vertex_or_vertical_mode == 2)
 					{
 						*reached = true;
 					}
@@ -539,7 +539,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 						request.type = 0x22;
 						request.point = *start;
 						request.direction = *(point2f *)end;
-						request.unknown18 = false;
+						request.is_immediate = false;
 						unit_request_dispatch(actor->identity.unit.unit_index, (s_unit_request *)&request);
 					}
 				}
@@ -548,7 +548,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 					unit_request_by_type(actor->identity.unit.unit_index, 0x27);
 				}
 			}
-			actor->control.movement.state.unknown5d0 = false;
+			actor->control.movement.state.is_moving = false;
 		}
 		else if (entry->type == NONE && action->value == 5)
 		{
@@ -564,7 +564,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 	long mode = actor_choose_animation_mode(actor_index);
 	if (mode == 0x4000089)
 	{
-		if (actor->input.unit.seat.unknown26c == NONE)
+		if (actor->input.unit.seat.vehicle_index == NONE)
 		{
 			long unit_index = actor->identity.unit.unit_index;
 			long first;
@@ -597,58 +597,58 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 		}
 	}
 	if (mode != NONE)
-		actor->output.unknown7fc = mode;
+		actor->output.animation_mode = mode;
 
 	/* whether the actor may move, and a pending animation */
-	if (actor->input.unit.unknown267)
+	if (actor->input.unit.is_passenger)
 	{
-		actor->control.movement.state.unknown5d0 = false;
-		actor->control.movement.direction.unknown5d6 = 0;
-		actor->control.animation.flags.unknown6d1 = actor->identity.unknown004 == 0xf || actor->input.unit.seat.unknown274 != NONE;
+		actor->control.movement.state.is_moving = false;
+		actor->control.movement.direction.movement_axis = 0;
+		actor->control.animation.flags.can_look_freely = actor->identity.character_kind == 0xf || actor->input.unit.seat.weapon_holder_index != NONE;
 	}
 	else if (actor_has_uninterruptible_animation(actor_index))
 	{
-		actor->control.movement.state.unknown5d0 = false;
-		actor->control.animation.flags.unknown6d1 = false;
+		actor->control.movement.state.is_moving = false;
+		actor->control.animation.flags.can_look_freely = false;
 	}
-	else if (actor->control.animation.pending.unknown6c8 != 0)
+	else if (actor->control.animation.pending.pending_animation != 0)
 	{
-		actor->control.animation.flags.unknown6d1 = true;
-		actor->control.movement.state.unknown5d0 = false;
-		actor->control.leap.unknown620 = (short)real_to_long(g_game_time_globals->field_2_3 * 2.0f);
+		actor->control.animation.flags.can_look_freely = true;
+		actor->control.movement.state.is_moving = false;
+		actor->control.leap.fire_delay_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * 2.0f);
 
 		bool play = true;
 		bool valid = true;
-		if (actor->control.animation.pending.unknown6cc)
+		if (actor->control.animation.pending.requires_facing_alignment)
 		{
 			vector3f direction;
 			play = false;
 			valid = false;
-			if (actor->control.aim.unknown686 > 0 && actor->control.aim.unknown684 >= 1 &&
-				actor_resolve_direction(actor_index, (s_actor_direction_specification *)actor->control.aim.unknown688, false, &direction, NULL, NULL))
+			if (actor->control.aim.override_ticks > 0 && actor->control.aim.override_priority >= 1 &&
+				actor_resolve_direction(actor_index, (s_actor_direction_specification *)actor->control.aim.temporary_look_target, false, &direction, NULL, NULL))
 			{
 				direction.k = 0.0f;
 				if (vector3f_normalize_get_length(&direction) > 0.0f)
 				{
 					valid = true;
-					play = dot3f(&actor->input.unknown290, &direction) > 0.98f;
+					play = dot3f(&actor->input.forward, &direction) > 0.98f;
 				}
 			}
 		}
 		if (play)
 		{
-			actor_request_animation(actor_index, actor->control.animation.pending.unknown6c8, NULL);
-			actor->control.animation.pending.unknown6c8 = 0;
-			actor->control.animation.pending.unknown6cc = false;
+			actor_request_animation(actor_index, actor->control.animation.pending.pending_animation, NULL);
+			actor->control.animation.pending.pending_animation = 0;
+			actor->control.animation.pending.requires_facing_alignment = false;
 		}
 		else if (!valid)
 		{
-			actor->control.animation.pending.unknown6c8 = 0;
-			actor->control.animation.pending.unknown6cc = false;
+			actor->control.animation.pending.pending_animation = 0;
+			actor->control.animation.pending.requires_facing_alignment = false;
 		}
-		else if (actor->control.animation.pending.unknown6cc)
+		else if (actor->control.animation.pending.requires_facing_alignment)
 		{
-			actor->output_flags.unknown44d = true;
+			actor->output_flags.requests_precise_facing = true;
 		}
 
 	}
@@ -658,84 +658,84 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 		action = (s_unit_action_view const *)(unit + *(short const *)(unit + 0x346));
 		if (action->value != 0)
 		{
-			actor->control.movement.state.unknown5d0 = false;
-			actor->control.animation.flags.unknown6d1 = false;
+			actor->control.movement.state.is_moving = false;
+			actor->control.animation.flags.can_look_freely = false;
 		}
-		else if (actor->output.unknown7fc == 0x6000084)
+		else if (actor->output.animation_mode == 0x6000084)
 		{
-			actor->control.movement.state.unknown5d0 = false;
-			actor->control.animation.flags.unknown6d1 = false;
+			actor->control.movement.state.is_moving = false;
+			actor->control.animation.flags.can_look_freely = false;
 		}
-		else if (actor->input.unit.unknown264 && !actor->requests.kick.unknown229)
+		else if (actor->input.unit.is_airborne && !actor->requests.kick.is_flying)
 		{
-			actor->control.movement.state.unknown5d0 = false;
-			actor->control.animation.flags.unknown6d1 = true;
+			actor->control.movement.state.is_moving = false;
+			actor->control.animation.flags.can_look_freely = true;
 		}
-		else if (actor->timers.unknown3e2 > 0)
+		else if (actor->timers.firing_line_pause_ticks > 0)
 		{
-			actor->control.movement.state.unknown5d0 = false;
+			actor->control.movement.state.is_moving = false;
 		}
-		else if (actor->output.unknown7fc != 0x6000086 || (block && TEST_FIELD_BIT(block->flags & 2)))
+		else if (actor->output.animation_mode != 0x6000086 || (block && TEST_FIELD_BIT(block->flags & 2)))
 		{
-			actor->control.movement.state.unknown5d1 = false;
+			actor->control.movement.state.has_movement_aim = false;
 		}
 	}
 
-	if (actor->timers.unknown3e0 > 0)
+	if (actor->timers.firing_line_crouch_ticks > 0)
 	{
-		actor->output_flags.unknown449 = true;
-		actor->output_flags.unknown44a = true;
+		actor->output_flags.crouches_at_rest = true;
+		actor->output_flags.crouches_while_moving = true;
 	}
-	if (actor->output_flags.unknown44d)
-		actor->control.animation.flags.unknown6d2 = true;
+	if (actor->output_flags.requests_precise_facing)
+		actor->control.animation.flags.requires_precise_facing = true;
 
-	if (actor->control.movement.state.unknown5d0 && !actor->control.movement.state.unknown5d2)
+	if (actor->control.movement.state.is_moving && !actor->control.movement.state.has_reached_waypoint)
 	{
 		/* weaving from side to side */
-		if (actor->orders.throttle.unknown481 && distance > 0.8f)
+		if (actor->orders.throttle.should_weave && distance > 0.8f)
 		{
 			byte const *element = (byte const *)actor_get_character_retreat_settings(actor_index);
 			if (element && *(real const *)(element + 0x3c) > 0.0f && *(real const *)(element + 0x38) > 0.0f &&
-				(actor_update_path_location(actor_index), actor->input.unknown27c.unknown10 != NONE))
+				(actor_update_path_location(actor_index), actor->input.path_location.sector_index != NONE))
 			{
 				real angle = *(real const *)(element + 0x38);
 				vector3f turned = v;
 				long ticks = game_time_seconds_to_ticks(*(real const *)(element + 0x3c));
 				if (1.6f > distance)
 					angle = (distance - 0.8f) * angle * 1.25f;
-				short half = (short)(actor->control.weave.unknown6fa * 2 / (short)ticks);
+				short half = (short)(actor->control.weave.weave_ticks * 2 / (short)ticks);
 				if (half == 1)
 					angle = -angle;
 				else if (half > 1)
-					actor->control.weave.unknown6fa = 0;
+					actor->control.weave.weave_ticks = 0;
 				vector3d_rotate_about_axis(&turned, g_real_math_up3d, (real)sin(angle), (real)cos(angle));
 
 				vector3f direction;
-				path_node_vector_from_world(actor->input.unknown27c.point.output_index, &turned, &direction);
+				path_node_vector_from_world(actor->input.path_location.point.output_index, &turned, &direction);
 				s_sector_trace_result trace;
-				sector_index = actor->input.unknown27c.unknown10;
+				sector_index = actor->input.path_location.sector_index;
 				pathfinding = (s_pathfinding_data *)pathfinding_get_current_block();
-				path_trace_sectors(pathfinding, &actor->input.unknown27c.point.point,
+				path_trace_sectors(pathfinding, &actor->input.path_location.point.point,
 					sector_index, NONE, &direction, 0.5f, NULL, (s_path_trace_result *)&trace);
 				if (trace.blocked)
 				{
-					actor->control.weave.unknown6fa = 0;
+					actor->control.weave.weave_ticks = 0;
 				}
 				else
 				{
 					copy_vector(&v, &turned);
-					actor->control.weave.unknown6fa++;
+					actor->control.weave.weave_ticks++;
 					threshold = -0.2f;
 				}
 			}
 			else
 			{
-				actor->control.weave.unknown6fa = 0;
+				actor->control.weave.weave_ticks = 0;
 			}
 		}
 		else
 		{
-			actor->control.weave.unknown6fa = 0;
+			actor->control.weave.weave_ticks = 0;
 		}
 
 		/* the facing */
@@ -773,9 +773,9 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 		{
 			if (distance > 0.8f && threshold > 0.0f)
 				threshold = 0.0f;
-			if (actor->control.movement.state.unknown5d1)
+			if (actor->control.movement.state.has_movement_aim)
 			{
-				unit_snap_facing_to_axis(input, &actor->control.movement.direction.unknown5f8, &actor->input.unknown290, false, &facing, &axis);
+				unit_snap_facing_to_axis(input, &actor->control.movement.direction.movement_aiming_direction, &actor->input.forward, false, &facing, &axis);
 			}
 			else
 			{
@@ -785,8 +785,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 		}
 
 		/* turning in place or moving */
-		real dot = dot3f(&actor->input.unknown290, &facing);
-		if (actor->control.movement.unknown604 && !(threshold > 0.99f))
+		real dot = dot3f(&actor->input.forward, &facing);
+		if (actor->control.movement.is_turning_in_place && !(threshold > 0.99f))
 			threshold = 0.99f;
 		bool moving = dot > threshold;
 		if (moving)
@@ -794,9 +794,9 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 			if (path_can_use_ground_contact(actor->identity.unit.unit_index))
 			{
 				actor_update_path_location(actor_index);
-				if (actor->input.unknown27c.unknown10 != NONE)
+				if (actor->input.path_location.sector_index != NONE)
 				{
-					vector3f const *forward = &actor->input.unknown290;
+					vector3f const *forward = &actor->input.forward;
 					vector3f direction;
 					switch (axis)
 					{
@@ -822,18 +822,18 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 					if (normalize2d((point2f *)&direction) > 0.0f)
 					{
 						vector3f converted;
-						path_node_vector_from_world(actor->input.unknown27c.point.output_index, &direction, &converted);
-						sector_index = actor->input.unknown27c.unknown10;
+						path_node_vector_from_world(actor->input.path_location.point.output_index, &direction, &converted);
+						sector_index = actor->input.path_location.sector_index;
 						pathfinding = (s_pathfinding_data *)pathfinding_get_current_block();
 						s_sector_trace_result trace;
-						if (path_trace_sectors(pathfinding, &actor->input.unknown27c.point.point,
+						if (path_trace_sectors(pathfinding, &actor->input.path_location.point.point,
 							sector_index, NONE, &converted, 0.4f, NULL, (s_path_trace_result *)&trace))
 						{
 							if (!(threshold > 0.95f))
 								threshold = 0.95f;
 							moving = dot > threshold;
 						}
-						if (trace.unknown1c && block->unknown04 * 1.5f > trace.unknown20 && trace.unknown20 > 0.0f)
+						if (trace.has_jump_transition && block->radius * 1.5f > trace.jump_transition_distance && trace.jump_transition_distance > 0.0f)
 							actor_path_jump_pending(&actor->orders.jump, (point2f const *)&direction, 0.75f);
 					}
 				}
@@ -844,7 +844,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 		real stopping;
 		real round_trip;
 		actor_estimate_braking_travel(actor_index, &stopping, &round_trip);
-		if (!actor->orders.move.unknown4ae && stopping > distance)
+		if (!actor->orders.move.should_pass_through && stopping > distance)
 		{
 			if (distance > round_trip + 0.05f && stopping > round_trip)
 			{
@@ -877,24 +877,24 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 				   this arm as a block of its own, where the j cases meet it to read throttle.i again */
 				do {} while (false);
 			}
-			if (actor->orders.throttle.unknown483)
+			if (actor->orders.throttle.uses_half_throttle)
 				scale = 0.5f;
 			if (block && block->maximum_scale > 0.0f && scale > block->maximum_scale)
 				scale = block->maximum_scale;
 			vector3f_scale(&throttle, scale, &throttle);
-			actor->control.movement.unknown604 = false;
+			actor->control.movement.is_turning_in_place = false;
 			*turning = false;
 		}
 		else
 		{
-			actor->control.movement.unknown604 = true;
-			actor->control.animation.flags.unknown6d2 = true;
+			actor->control.movement.is_turning_in_place = true;
+			actor->control.animation.flags.requires_precise_facing = true;
 			*turning = true;
 		}
 	}
 	else
 	{
-		actor->control.movement.unknown604 = false;
+		actor->control.movement.is_turning_in_place = false;
 	}
 
 	*type_out = axis;
@@ -904,7 +904,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 
 	/* the current entry's own movement */
 	s_movement_actor *current = (s_movement_actor *)actor_get(actor_index);
-	if (current->control.path.unknown50c && current->control.path.unknown504 == 1 && !movement_actor_unit_busy(actor) &&
+	if (current->control.path.has_valid_path && current->control.path.route_status == 1 && !movement_actor_unit_busy(actor) &&
 		!handled && entry->type != NONE)
 	{
 		pathfinding = (s_pathfinding_data *)pathfinding_get_current_block();
@@ -923,18 +923,18 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 			*facing_out = v;
 			*type_out = 0;
 			*movement_out = *g_real_math_zero_vector3d;
-			actor->control.animation.flags.unknown6d2 = true;
-			actor->control.animation.flags.unknown6d1 = false;
-			if (actor->input.unknown27c.unknown10 == entry->node_index)
+			actor->control.animation.flags.requires_precise_facing = true;
+			actor->control.animation.flags.can_look_freely = false;
+			if (actor->input.path_location.sector_index == entry->node_index)
 			{
 				*reached = true;
 				break;
 			}
 
 			bool lined_up = false;
-			if (actor->control.movement.state.unknown5d0)
+			if (actor->control.movement.state.is_moving)
 			{
-				if (v.j * actor->input.unknown290.j + v.i * actor->input.unknown290.i > 0.95)
+				if (v.j * actor->input.forward.j + v.i * actor->input.forward.i > 0.95)
 					lined_up = true;
 			}
 			else if (unit_action_get_pose_mode(actor->identity.unit.unit_index).value == 5)
@@ -943,7 +943,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 			}
 			if (!lined_up || (surface && surface->type == 1 && TEST_FIELD_BIT(surface->flags & 1)))
 			{
-				actor->control.movement.state.unknown5d0 = false;
+				actor->control.movement.state.is_moving = false;
 				break;
 			}
 
@@ -972,7 +972,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 			else if (crossing)
 			{
 				*movement_out = *g_real_math_zero_vector3d;
-				actor->control.movement.state.unknown5d0 = false;
+				actor->control.movement.state.is_moving = false;
 			}
 			else
 			{
@@ -982,16 +982,16 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 			break;
 		}
 		case 5:
-			if (actor->control.movement.state.unknown5d0)
+			if (actor->control.movement.state.is_moving)
 			{
 				actor_update_path_location(actor_index);
 				*facing_out = v;
 				*type_out = 0;
 				*movement_out = *g_real_math_zero_vector3d;
-				actor->control.animation.flags.unknown6d2 = true;
-				actor->control.animation.flags.unknown6d1 = false;
+				actor->control.animation.flags.requires_precise_facing = true;
+				actor->control.animation.flags.can_look_freely = false;
 				*reached = false;
-				if (v.j * actor->input.unknown290.j + v.i * actor->input.unknown290.i > 0.95)
+				if (v.j * actor->input.forward.j + v.i * actor->input.forward.i > 0.95)
 				{
 					s_path_settings settings;
 					actor_build_path_settings(actor_index, &settings);
@@ -1002,7 +1002,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 						s_request_vector request;
 						request.type = 0x2b;
 						request.point = *end;
-						point3f const *away = &vertices[surface->unknown0a];
+						point3f const *away = &vertices[surface->vertex_or_vertical_mode];
 						request.vector.i = away->x * -1.0f;
 						request.vector.j = away->y * -1.0f;
 						request.vector.k = away->z * -1.0f;
@@ -1016,20 +1016,20 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 				}
 				else
 				{
-					actor->control.movement.state.unknown5d0 = false;
+					actor->control.movement.state.is_moving = false;
 				}
 			}
 			break;
 		}
 
 		/* where the actor will face after the transition */
-		if (moved && entry->type == 6 && !actor->input.unit.unknown264)
+		if (moved && entry->type == 6 && !actor->input.unit.is_airborne)
 		{
 			s_pathfinding_node const *node = &pathfinding->nodes[entry->node_index];
 			s_actor_landing_collision collision;
 			point3f entry_point;
 			vector3f up;
-			collision.prefix.unknown24 = NONE;
+			collision.prefix.surface_type_index = NONE;
 			path_point_get_world_position(&entry->point, &entry_point);
 			pathfinding_get_sector_up(&up, (short)node->flags);
 			if (path_probe_ground_along_axis(&up, &entry_point, NULL, &collision.prefix) != NONE)
@@ -1038,9 +1038,9 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 				vector3f vector;
 				if (!path_node_vector_from_world(entry->point.output_index, normal, &vector))
 					vector = *normal;
-				actor->control.leap.landing.unknown634 = g_game_time_globals->game_time + g_game_time_globals->field_2_3 * 4;
-				actor->control.leap.landing.unknown638 = entry->point;
-				actor->control.leap.landing.unknown648 = vector;
+				actor->control.leap.landing.perch_expiration_time = g_game_time_globals->game_time + g_game_time_globals->ticks_per_second * 4;
+				actor->control.leap.landing.perch_position = entry->point;
+				actor->control.leap.landing.perch_normal = vector;
 			}
 		}
 	}
@@ -1051,7 +1051,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 		point3f target;
 		s_actor_target_view *target_record = &actor->control.target;
 		if ((block->marker_flags & 0x1803) && target_record->object_index != NONE &&
-			!movement_actor_unit_busy(actor) && actor->control.movement.state.unknown5d0)
+			!movement_actor_unit_busy(actor) && actor->control.movement.state.is_moving)
 		{
 			if (target_record->type == 3)
 				handled = actor_try_obstacle_transition(actor_index, 3, true, facing_out, type_out, movement_out);
@@ -1061,19 +1061,19 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 		if (!handled)
 		{
 			bool approached = false;
-			if (target_record->type == 1 && !movement_actor_unit_busy(actor) && actor->control.movement.state.unknown5d0)
+			if (target_record->type == 1 && !movement_actor_unit_busy(actor) && actor->control.movement.state.is_moving)
 			{
 				s_slot_object_view *object = object_get(target_record->object_index);
 				vector3f offset;
-				vector3d_from_points3d(&actor->input.position, &object->unknown030, &offset);
+				vector3d_from_points3d(&actor->input.position, &object->bounds_center, &offset);
 				real length = vector3f_normalize_get_length(&offset);
-				if (length > 0.0f && block->unknown04 * 2.0f + object->unknown03c > length)
+				if (length > 0.0f && block->radius * 2.0f + object->bounds_radius > length)
 				{
 					real along = dot3f(&offset, &v) * length;
 					if (along > 0.0f)
 					{
 						approached = true;
-						if (dot3f(&v, &actor->input.unknown290) > 0.99f)
+						if (dot3f(&v, &actor->input.forward) > 0.99f)
 						{
 							short shift = 1;
 							s_object_definition const *definition = (s_object_definition const *)g_tag_instances[object->tag_index & 0xffff].bytes;
@@ -1104,24 +1104,24 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 							*facing_out = v;
 							*type_out = 0;
 							*movement_out = *g_real_math_zero_vector3d;
-							actor->control.animation.flags.unknown6d2 = true;
-							actor->control.animation.flags.unknown6d1 = false;
-							actor->control.movement.state.unknown5d0 = false;
+							actor->control.animation.flags.requires_precise_facing = true;
+							actor->control.animation.flags.can_look_freely = false;
+							actor->control.movement.state.is_moving = false;
 						}
 					}
 				}
 			}
 			if (!approached && (block->marker_flags & 0xe0) && target_record->type == 4 &&
-				!movement_actor_unit_busy(actor) && actor->control.movement.state.unknown5d0)
+				!movement_actor_unit_busy(actor) && actor->control.movement.state.is_moving)
 			{
 				s_object_marker marker;
-				if (path_choose_leap_marker(actor_index, target_record->object_index, block->unknown04, &marker, &target))
+				if (path_choose_leap_marker(actor_index, target_record->object_index, block->radius, &marker, &target))
 				{
 					vector3f offset;
 					vector3d_from_points3d(&actor->input.position, &target, &offset);
 					real length = magnitude3d(&offset);
 					if (length > 0.0f &&
-						block->unknown04 * 2.0f + object_get(target_record->object_index)->unknown03c > length &&
+						block->radius * 2.0f + object_get(target_record->object_index)->bounds_radius > length &&
 						actor_try_jump_to_point(actor_index, NULL, &target, true))
 					{
 						actor_remember_transition_object(actor_index, target_record->object_index);
@@ -1134,38 +1134,38 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 	}
 
 	/* a jump toward the last point now and then */
-	if (actor->control.movement.state.unknown5d0 && last && actor->control.target.object_index == NONE && !actor->orders.jump.pending &&
-		block && TEST_FIELD_BIT(block->flags & 8) && actor->state.unknown086 >= 3 && distance > 2.0f &&
-		g_game_time_globals->game_time - actor->output.unknown7f8 > g_game_time_globals->field_2_3 * 3)
+	if (actor->control.movement.state.is_moving && last && actor->control.target.object_index == NONE && !actor->orders.jump.pending &&
+		block && TEST_FIELD_BIT(block->flags & 8) && actor->state.alert_state >= 3 && distance > 2.0f &&
+		g_game_time_globals->game_time - actor->output.last_jump_attempt_time > g_game_time_globals->ticks_per_second * 3)
 	{
 		point3f target;
 		vector3f_add(input, (vector3f const *)&actor->input.position, (vector3f *)&target);
 		actor_try_jump_to_point(actor_index, NULL, &target, false);
-		actor->output.unknown7f8 = g_game_time_globals->game_time;
+		actor->output.last_jump_attempt_time = g_game_time_globals->game_time;
 	}
 
 	/* the pending jump */
-	if (actor->input.unit.unknown264 || actor->input.unit.seat.unknown26c != NONE)
+	if (actor->input.unit.is_airborne || actor->input.unit.seat.vehicle_index != NONE)
 	{
-		actor->control.leap.unknown622 = false;
+		actor->control.leap.has_jump_velocity = false;
 		return;
 	}
 	if (actor->orders.jump.pending && !actor_has_uninterruptible_animation(actor_index))
 	{
 		bool jumped = false;
-		if (actor->orders.jump.unknown01)
+		if (actor->orders.jump.uses_preparation_animation)
 		{
 			s_request_jump request;
 			memset(&request, 0, sizeof(request));
 			request.type = 0x30;
-			request.unknown04 = true;
+			request.has_direction = true;
 			if (actor->orders.jump.has_direction)
 			{
 				request.direction = actor->orders.jump.direction;
 			}
 			else
 			{
-				request.direction = *(point2f *)&actor->input.unknown290;
+				request.direction = *(point2f *)&actor->input.forward;
 				if (normalize2d(&request.direction) == 0.0f)
 					request.direction = *(point2f const *)g_real_math_unit_i2d;
 			}
@@ -1179,9 +1179,9 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 			actor_request_jump(actor_index);
 		if (actor->orders.jump.has_direction)
 		{
-			actor->control.leap.unknown622 = true;
-			*(point2f *)&actor->control.leap.unknown624 = actor->orders.jump.direction;
-			*(point2f *)&actor->control.leap.unknown62c = *(point2f const *)&actor->orders.jump.minimum_distance;
+			actor->control.leap.has_jump_velocity = true;
+			*(point2f *)&actor->control.leap.jump_direction_x = actor->orders.jump.direction;
+			*(point2f *)&actor->control.leap.horizontal_jump_speed = *(point2f const *)&actor->orders.jump.minimum_distance;
 		}
 	}
 }

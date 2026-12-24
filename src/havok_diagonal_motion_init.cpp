@@ -7,10 +7,10 @@
 c_havok_diagonal_inertia_motion::c_havok_diagonal_inertia_motion(void const *position, void const *orientation)
 	: class_3114d0(position,orientation)
 {
-	field_f0 = _mm_setzero_ps();
-	field_100 = _mm_setzero_ps();
+	accumulated_force = _mm_setzero_ps();
+	accumulated_torque = _mm_setzero_ps();
 	saved_linear = _mm_setzero_ps();
 	saved_angular = _mm_setzero_ps();
 	// The shared base currently models this floating-point field as a word.
-	field_10 = (long)0xbf800000;
+	scalar_inverse_inertia = (long)0xbf800000;
 }

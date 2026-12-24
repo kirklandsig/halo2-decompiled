@@ -12,20 +12,20 @@
 struct s_actor_vehicle_turn_settings
 {
 	byte field_0[0x20];
-	real field_20;
-	real field_24;
+	real turn_radius;
+	real minimum_tangent_distance;
 };
 
 struct s_actor_vehicle_turn
 {
-	byte field_0;
-	bool field_1;
+	byte uses_left_circle;
+	bool ends_moving_away;
 	byte field_2[2];
-	real field_4;
-	real field_8;
+	real arc_angle;
+	real score;
 	point2f field_c;
 	byte field_14[4];
-	short field_18;
+	short candidate_index;
 	byte field_1a[0xe];
 };
 
@@ -35,7 +35,7 @@ void actor_vehicle_score_turn(long arg_0, s_actor_vehicle_turn_settings const *a
 	real arg_3, s_actor_vehicle_turn *arg_4, point2f const *arg_5)
 {
 	s_slot_object_view *local_0 = object_get(arg_0);
-	bool local_1 = arg_4->field_4 < 0.0f;
+	bool local_1 = arg_4->arc_angle < 0.0f;
 	bool local_2 = arg_3 > 0.0;
 	real local_3 = 10.0f;
 	real local_4;
@@ -47,17 +47,17 @@ void actor_vehicle_score_turn(long arg_0, s_actor_vehicle_turn_settings const *a
 	}
 	else
 		local_4 = 15.0f;
-	if ((local_1 || arg_4->field_1) && local_2)
+	if ((local_1 || arg_4->ends_moving_away) && local_2)
 		local_3 /= (arg_3 / local_4) * 0.5f + 1.0f;
-	if (local_1 || arg_4->field_1)
-		local_3 /= arg_1->field_20 * arg_2 * 0.03333333507180214f + 1.0f;
-	if (arg_4->field_1)
+	if (local_1 || arg_4->ends_moving_away)
+		local_3 /= arg_1->turn_radius * arg_2 * 0.03333333507180214f + 1.0f;
+	if (arg_4->ends_moving_away)
 		local_3 *= 0.8f;
-	local_3 = (real)(local_3 / (fabs(arg_4->field_4) * 0.2f + 1.0f));
+	local_3 = (real)(local_3 / (fabs(arg_4->arc_angle) * 0.2f + 1.0f));
 	if (arg_5)
-		arg_4->field_8 = (arg_4->field_c.y * arg_5->y + arg_4->field_c.x * arg_5->x + 3.0f) * local_3 * 0.25f;
+		arg_4->score = (arg_4->field_c.y * arg_5->y + arg_4->field_c.x * arg_5->x + 3.0f) * local_3 * 0.25f;
 	else
-		arg_4->field_8 = local_3;
+		arg_4->score = local_3;
 }
 
 s_actor_vehicle_turn g_actor_vehicle_turn_candidates[8];
@@ -98,8 +98,8 @@ __forceinline void actor_vehicle_add_turn(bool arg_1, real const *arg_2, point2f
 	point2f const *arg_4, long arg_5, s_actor_vehicle_turn_settings const *arg_6, real arg_7, real arg_8, point2f const *arg_9, point2f *arg_10)
 {
 	point2f &local_0 = *arg_10;
-	g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_4 = *arg_2;
-	g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_0 = arg_1;
+	g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].arc_angle = *arg_2;
+	g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].uses_left_circle = arg_1;
 	if (*arg_2 < 0.0f)
 	{
 		local_0.x = arg_3->x * -1.0f;
@@ -107,10 +107,10 @@ __forceinline void actor_vehicle_add_turn(bool arg_1, real const *arg_2, point2f
 	}
 	else
 		local_0 = *arg_3;
-	g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_1 = local_0.y * arg_4->y + local_0.x * arg_4->x < 0.0f;
+	g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].ends_moving_away = local_0.y * arg_4->y + local_0.x * arg_4->x < 0.0f;
 	g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_c = *arg_3;
 	actor_vehicle_score_turn(arg_5, arg_6, arg_7, arg_8, &g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count], arg_9);
-	g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_18 = g_actor_vehicle_turn_candidate_count;
+	g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].candidate_index = g_actor_vehicle_turn_candidate_count;
 	g_actor_vehicle_turn_candidate_count++;
 }
 
@@ -140,9 +140,9 @@ void actor_vehicle_generate_turns(long arg_0, long arg_1, s_actor_vehicle_turn_s
 		point2f *local_8 = &local_3[local_7];
 		bool local_10 = local_7 == 1;
 		real local_9 = point2d_distance(&local_1, local_8);
-		if (local_9 < arg_2->field_24)
+		if (local_9 < arg_2->minimum_tangent_distance)
 		{
-			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_4 = 1.5707963705062866f;
+			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].arc_angle = 1.5707963705062866f;
 			if (local_7 == 0)
 				{
 					real _c = cosf(1.5707963705062866f);
@@ -155,12 +155,12 @@ void actor_vehicle_generate_turns(long arg_0, long arg_1, s_actor_vehicle_turn_s
 					real _s = sinf(1.5707963705062866f);
 					point2f_set(&g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_c, _c * arg_3->x - _s * arg_3->y, arg_3->x * _s + arg_3->y * _c);
 				}
-			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_0 = local_10;
-			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_1 = false;
-			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_8 = 1.0f;
-			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_18 = g_actor_vehicle_turn_candidate_count;
+			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].uses_left_circle = local_10;
+			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].ends_moving_away = false;
+			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].score = 1.0f;
+			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].candidate_index = g_actor_vehicle_turn_candidate_count;
 			g_actor_vehicle_turn_candidate_count++;
-			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_4 = -1.5707963705062866f;
+			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].arc_angle = -1.5707963705062866f;
 			if (local_7 == 0)
 				{
 					real _c = cosf(-1.5707963705062866f);
@@ -173,10 +173,10 @@ void actor_vehicle_generate_turns(long arg_0, long arg_1, s_actor_vehicle_turn_s
 					real _s = sinf(-1.5707963705062866f);
 					point2f_set(&g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_c, _c * arg_3->x - _s * arg_3->y, arg_3->x * _s + arg_3->y * _c);
 				}
-			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_0 = local_10;
-			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_1 = false;
-			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_8 = 1.0f;
-			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].field_18 = g_actor_vehicle_turn_candidate_count;
+			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].uses_left_circle = local_10;
+			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].ends_moving_away = false;
+			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].score = 1.0f;
+			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].candidate_index = g_actor_vehicle_turn_candidate_count;
 			g_actor_vehicle_turn_candidate_count++;
 		}
 		else
@@ -222,15 +222,15 @@ void actor_vehicle_generate_turns(long arg_0, long arg_1, s_actor_vehicle_turn_s
 struct s_vehicle_turn_obstacle
 {
 	long field_0;
-	long field_4;
-	point2f field_8;
-	real field_10;
+	long object_index;
+	point2f center;
+	real radius;
 };
 
 struct s_vehicle_turn_obstacles
 {
 	short field_0;
-	short field_2;
+	short entry_count;
 	byte field_4[8];
 	s_vehicle_turn_obstacle field_c[64]; // 0x2c0d00 adds no more than 64; verified at 0x2c0d04
 };
@@ -295,7 +295,7 @@ bool actor_vehicle_is_turn_clear(long arg_0, s_actor_vehicle_turn *arg_1, s_acto
 	bool local_0 = true;
 	s_actor_view *local_1 = actor_get(arg_0);
 	point2f local_2;
-	if (arg_1->field_0)
+	if (arg_1->uses_left_circle)
 	{
 		point2f_offset_along_vector((point2f const *)arg_3, arg_6, (point2f const *)arg_5, &local_2);
 	}
@@ -311,7 +311,7 @@ bool actor_vehicle_is_turn_clear(long arg_0, s_actor_vehicle_turn *arg_1, s_acto
 	path_node_vector_from_world(local_4, arg_4, &forward);
 	path_node_vector_from_world(local_4, arg_5, &local_6);
 	point3f local_7;
-	if (arg_1->field_0)
+	if (arg_1->uses_left_circle)
 	{
 		point2f_offset_along_vector((point2f const *)local_5, arg_6, (point2f const *)&local_6, (point2f *)&local_7);
 	}
@@ -333,7 +333,7 @@ bool actor_vehicle_is_turn_clear(long arg_0, s_actor_vehicle_turn *arg_1, s_acto
 		path_trace_sectors(pathfinding_get_active_table(), local_5, local_11, NONE, &local_8, local_3, NULL, &local_13);
 		long local_16 = ((s_sector_trace_result *)&local_13)->sector_index;
 		point2f local_17, local_18, local_19;
-		if (arg_1->field_0)
+		if (arg_1->uses_left_circle)
 		{
 			real scale = -(arg_6 - local_12.distance);
 			planar_scale((vector2f const *)&local_6, scale, (vector2f *)&local_17);
@@ -359,16 +359,16 @@ bool actor_vehicle_is_turn_clear(long arg_0, s_actor_vehicle_turn *arg_1, s_acto
 		real reverse_offset = -local_13.distance;
 		point2f_offset_along_vector((point2f const *)local_5, reverse_offset, (point2f const *)&local_6, (point2f *)&local_22);
 		local_22.z = local_5->z;
-		short local_23 = (short)ceil(fabs(arg_1->field_4) * 1.2732394933700562f);
+		short local_23 = (short)ceil(fabs(arg_1->arc_angle) * 1.2732394933700562f);
 		real angle_cosine;
 		point2f rotated;
 		point3f local_24, local_25, local_26;
 		for (short local_27 = 1; local_27 <= local_23; local_27++)
 		{
-			real local_28 = arg_1->field_4 < 0.0f ? -local_27 * 0.7853981852531433f : local_27 * 0.7853981852531433f;
+			real local_28 = arg_1->arc_angle < 0.0f ? -local_27 * 0.7853981852531433f : local_27 * 0.7853981852531433f;
 			if (local_27 == local_23)
-				local_28 = arg_1->field_4;
-			if (!arg_1->field_0)
+				local_28 = arg_1->arc_angle;
+			if (!arg_1->uses_left_circle)
 				local_28 *= -1.0f;
 			real local_29 = sinf(local_28);
 			angle_cosine = cosf(local_28);
@@ -385,7 +385,7 @@ bool actor_vehicle_is_turn_clear(long arg_0, s_actor_vehicle_turn *arg_1, s_acto
 				if (!local_10)
 					local_15 = ((s_sector_trace_result *)&local_12)->sector_index;
 				else
-					arg_1->field_8 *= 0.8f;
+					arg_1->score *= 0.8f;
 			}
 			bool local_33 = path_trace_sectors(pathfinding_get_active_table(), &local_20, local_11, NONE, &local_6, local_31, NULL, &local_14);
 			if (!local_33)
@@ -397,12 +397,12 @@ bool actor_vehicle_is_turn_clear(long arg_0, s_actor_vehicle_turn *arg_1, s_acto
 				if (!local_9)
 					local_16 = ((s_sector_trace_result *)&local_13)->sector_index;
 				else
-					arg_1->field_8 *= 0.8f;
+					arg_1->score *= 0.8f;
 			}
 			if (local_33 || (local_10 && local_9))
 			{
-				arg_1->field_4 = arg_1->field_0 ? local_28 : -local_28;
-				arg_1->field_8 *= (real)(local_27 - 1) / local_23;
+				arg_1->arc_angle = arg_1->uses_left_circle ? local_28 : -local_28;
+				arg_1->score *= (real)(local_27 - 1) / local_23;
 				local_0 = false;
 				break;
 			}
@@ -414,58 +414,58 @@ bool actor_vehicle_is_turn_clear(long arg_0, s_actor_vehicle_turn *arg_1, s_acto
 		{
 			short local_35 = NONE;
 			real local_36 = 0.0f;
-			for (short local_37 = 0; local_37 < arg_7->field_2; local_37++)
+			for (short local_37 = 0; local_37 < arg_7->entry_count; local_37++)
 			{
 				s_vehicle_turn_obstacle const *local_38 = &arg_7->field_c[local_37];
-				s_slot_object_view *local_39 = object_get(local_38->field_4);
+				s_slot_object_view *local_39 = object_get(local_38->object_index);
 				if (local_39->type == 0)
 				{
 					long local_40 = *(long *)((byte *)local_39 + 0x12c);
 					if (local_40 != NONE)
 					{
 						s_actor_view *owner = actor_get(local_40);
-						if (game_is_team_hostile(local_1->unknown024, owner->unknown024))
+						if (game_is_team_hostile(local_1->team, owner->team))
 							continue;
 					}
 				}
-				real local_41 = local_2.x - local_38->field_8.x;
-				real local_42 = local_2.y - local_38->field_8.y;
+				real local_41 = local_2.x - local_38->center.x;
+				real local_42 = local_2.y - local_38->center.y;
 				real local_43 = (real)sqrt(local_41 * local_41 + local_42 * local_42);
-				real local_44 = local_38->field_10 + local_3 + arg_6;
-				real local_45 = arg_6 - local_3 - local_38->field_10;
+				real local_44 = local_38->radius + local_3 + arg_6;
+				real local_45 = arg_6 - local_3 - local_38->radius;
 				if (!(local_44 > local_43 && local_43 > local_45))
 					continue;
 				point2f local_46;
-				vector2d_from_points2d(&local_2, &local_38->field_8, &local_46);
+				vector2d_from_points2d(&local_2, &local_38->center, &local_46);
 				vector2f_normalize_in_place(&local_46);
 				bool local_47 = dot_product2d((vector2f const *)&local_46, (vector2f const *)arg_4) >= 0.0f;
 				real local_48 = dot_product2d((vector2f const *)&local_46, (vector2f const *)arg_5);
 				real local_49 = arccosine_clamped(local_48 > 1.0 ? 1.0 : local_48 < -1.0 ? -1.0 : local_48);
 				real local_50;
-				if (arg_1->field_0)
+				if (arg_1->uses_left_circle)
 					local_50 = local_47 ? 3.1415927410125732f - local_49 : local_49 + 3.1415927410125732f;
 				else
 					local_50 = !local_47 ? 6.2831854820251465f - local_49 : local_49;
 				real local_51;
-				if (arg_1->field_4 > 0.0 ? arg_1->field_4 > local_50 :
-					local_50 > arg_1->field_4 + 6.2831854820251465f)
+				if (arg_1->arc_angle > 0.0 ? arg_1->arc_angle > local_50 :
+					local_50 > arg_1->arc_angle + 6.2831854820251465f)
 					local_51 = arg_6 > local_43 ? local_43 - local_45 : local_44 - local_43;
 				else
 				{
 					point2f local_55;
-					if (arg_1->field_0)
+					if (arg_1->uses_left_circle)
 					{
-						real local_52 = arg_1->field_4 + 3.1415927410125732f;
+						real local_52 = arg_1->arc_angle + 3.1415927410125732f;
 						rot2d_sc((point2f const *)arg_5, sinf(local_52), cosf(local_52), &local_55);
 					}
 					else
 					{
-						rot2d_sc((point2f const *)arg_5, sinf(-arg_1->field_4), cosf(-arg_1->field_4), &local_55);
+						rot2d_sc((point2f const *)arg_5, sinf(-arg_1->arc_angle), cosf(-arg_1->arc_angle), &local_55);
 					}
 					point2f local_56;
 					point2f_offset_along_vector(&local_2, arg_6, &local_55, &local_56);
-					vector2d_from_points2d(&local_38->field_8, &local_56, &local_56);
-					local_51 = local_3 + local_38->field_10 - magnitude2d((vector2f const *)&local_56);
+					vector2d_from_points2d(&local_38->center, &local_56, &local_56);
+					local_51 = local_3 + local_38->radius - magnitude2d((vector2f const *)&local_56);
 					if (!(local_51 > 0.0f))
 						continue;
 				}
@@ -480,9 +480,9 @@ bool actor_vehicle_is_turn_clear(long arg_0, s_actor_vehicle_turn *arg_1, s_acto
 			{
 				local_0 = false;
 				if (local_36 > 1.0)
-					arg_1->field_8 = 0.0f;
+					arg_1->score = 0.0f;
 				else
-					arg_1->field_8 *= 1.0f - local_36;
+					arg_1->score *= 1.0f - local_36;
 			}
 		}
 		return local_0;
@@ -552,7 +552,7 @@ void actor_vehicle_steer_by_arc(long arg_0, long arg_1, vector3f const *arg_2, v
 	{
 		point3f local_7;
 		object_get_world_position(arg_1, &local_7);
-		real local_8 = local_2->field_20;
+		real local_8 = local_2->turn_radius;
 		real local_9 = (real)sqrt(arg_2->i * arg_2->i + arg_2->j * arg_2->j + arg_2->k * arg_2->k);
 		actor_update_path_location(arg_0);
 		vector3f local_10;
@@ -596,10 +596,10 @@ void actor_vehicle_steer_by_arc(long arg_0, long arg_1, vector3f const *arg_2, v
 				else if (!(local_17 > 0.93f))
 				{
 					bool local_18 = dot_product2d((vector2f const *)&local_15->field_c, (vector2f const *)&local_11) > 0.0f;
-					if (local_15->field_0)
-						local_16 = (local_15->field_4 > 0.0f && !local_18) || (local_15->field_4 < 0.0f && local_18);
+					if (local_15->uses_left_circle)
+						local_16 = (local_15->arc_angle > 0.0f && !local_18) || (local_15->arc_angle < 0.0f && local_18);
 					else
-						local_16 = (local_15->field_4 > 0.0f && local_18) || (local_15->field_4 < 0.0f && !local_18);
+						local_16 = (local_15->arc_angle > 0.0f && local_18) || (local_15->arc_angle < 0.0f && !local_18);
 				}
 			}
 			if (local_16)
@@ -608,7 +608,7 @@ void actor_vehicle_steer_by_arc(long arg_0, long arg_1, vector3f const *arg_2, v
 					local_3 ? (point2f *)&local_10 : NULL, local_8, (point2f *)&local_7, (point2f const *)arg_2);
 				short local_19 = *(short *)(local_0 + 0x66c);
 				if (local_19 >= 0 && local_19 < g_actor_vehicle_turn_candidate_count)
-					g_actor_vehicle_turn_candidates[local_19].field_8 *= 1.25f;
+					g_actor_vehicle_turn_candidates[local_19].score *= 1.25f;
 				short local_20 = 0;
 				local_21 = false;
 				for (;;)
@@ -617,9 +617,9 @@ void actor_vehicle_steer_by_arc(long arg_0, long arg_1, vector3f const *arg_2, v
 					real local_23 = 0.0f;
 					for (short local_24 = 0; local_24 < g_actor_vehicle_turn_candidate_count; local_24++)
 					{
-						if (g_actor_vehicle_turn_candidates[local_24].field_8 > local_23)
+						if (g_actor_vehicle_turn_candidates[local_24].score > local_23)
 						{
-							local_23 = g_actor_vehicle_turn_candidates[local_24].field_8;
+							local_23 = g_actor_vehicle_turn_candidates[local_24].score;
 							local_22 = local_24;
 						}
 					}
@@ -627,7 +627,7 @@ void actor_vehicle_steer_by_arc(long arg_0, long arg_1, vector3f const *arg_2, v
 						break;
 					if (local_20 & (1 << local_22))
 					{
-						if (!(g_actor_vehicle_turn_candidates[local_22].field_8 > 0.0f))
+						if (!(g_actor_vehicle_turn_candidates[local_22].score > 0.0f))
 							break;
 						local_21 = true;
 					}
@@ -640,29 +640,29 @@ void actor_vehicle_steer_by_arc(long arg_0, long arg_1, vector3f const *arg_2, v
 						if (!local_21)
 							continue;
 					}
-					local_15->field_0 = g_actor_vehicle_turn_candidates[local_22].field_0;
-					local_15->field_1 = g_actor_vehicle_turn_candidates[local_22].field_1;
-					local_15->field_4 = g_actor_vehicle_turn_candidates[local_22].field_4;
-					local_15->field_8 = g_actor_vehicle_turn_candidates[local_22].field_8;
+					local_15->uses_left_circle = g_actor_vehicle_turn_candidates[local_22].uses_left_circle;
+					local_15->ends_moving_away = g_actor_vehicle_turn_candidates[local_22].ends_moving_away;
+					local_15->arc_angle = g_actor_vehicle_turn_candidates[local_22].arc_angle;
+					local_15->score = g_actor_vehicle_turn_candidates[local_22].score;
 					local_15->field_c = g_actor_vehicle_turn_candidates[local_22].field_c;
-					local_15->field_18 = g_actor_vehicle_turn_candidates[local_22].field_18;
+					local_15->candidate_index = g_actor_vehicle_turn_candidates[local_22].candidate_index;
 					*(bool *)(local_0 + 0x678) = true;
 					break;
 				}
 			}
 			else
 			{
-				if (local_15->field_0)
-					local_15->field_4 -= local_6 - *(real *)(local_0 + 0x668);
+				if (local_15->uses_left_circle)
+					local_15->arc_angle -= local_6 - *(real *)(local_0 + 0x668);
 				else
-					local_15->field_4 += local_6 - *(real *)(local_0 + 0x668);
-				local_15->field_4 = -3.1415927410125732f > local_15->field_4 ? -3.1415927410125732f :
-					(local_15->field_4 > 3.1415927410125732f ? 3.1415927410125732f : local_15->field_4);
+					local_15->arc_angle += local_6 - *(real *)(local_0 + 0x668);
+				local_15->arc_angle = -3.1415927410125732f > local_15->arc_angle ? -3.1415927410125732f :
+					(local_15->arc_angle > 3.1415927410125732f ? 3.1415927410125732f : local_15->arc_angle);
 			}
 			if (local_21)
 			{
 				real local_27 = 0.0f;
-				if (local_3 && local_15->field_4 > 0.0f && !local_15->field_1)
+				if (local_3 && local_15->arc_angle > 0.0f && !local_15->ends_moving_away)
 				{
 					long path_offset = *(char *)(local_0 + 0x53a) * 0x1c;
 					local_27 = actor_get_turn_adjustment(arg_0, arg_1, (short)!local_4,
@@ -672,16 +672,16 @@ void actor_vehicle_steer_by_arc(long arg_0, long arg_1, vector3f const *arg_2, v
 				real local_28 = *(real *)((byte const *)local_2 + 0x30) * 0.01745329238474369f;
 				real local_29 = *(real *)((byte const *)local_2 + 0x38);
 				real local_30;
-				if (local_15->field_0)
+				if (local_15->uses_left_circle)
 				{
-					local_30 = (local_27 + local_15->field_4) * local_29;
-					if (local_15->field_4 < 0.0f && local_15->field_1)
+					local_30 = (local_27 + local_15->arc_angle) * local_29;
+					if (local_15->arc_angle < 0.0f && local_15->ends_moving_away)
 						local_30 = -local_28;
 				}
 				else
 				{
-					local_30 = (local_27 - local_15->field_4) * local_29;
-					if (local_15->field_4 < 0.0f && local_15->field_1)
+					local_30 = (local_27 - local_15->arc_angle) * local_29;
+					if (local_15->arc_angle < 0.0f && local_15->ends_moving_away)
 						local_30 = local_28;
 				}
 				if (-local_28 > local_30)
@@ -696,7 +696,7 @@ void actor_vehicle_steer_by_arc(long arg_0, long arg_1, vector3f const *arg_2, v
 				if (vector3f_normalize_get_length(arg_3) == 0.0f)
 					*arg_3 = *facing_axis;
 				real local_33;
-				if (local_15->field_4 >= 0.0f)
+				if (local_15->arc_angle >= 0.0f)
 				{
 					point2f local_34 = *(point2f const *)arg_2;
 					normalize2d(&local_34);

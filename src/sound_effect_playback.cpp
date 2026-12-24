@@ -69,11 +69,11 @@ struct s_sound_effect
 		struct { byte flags; byte unknown05; };
 		struct
 		{
-			word flag0 : 1;
-			word flag1 : 1;
+			word is_pending_deletion : 1;
+			word was_interrupted : 1;
 			word flag2 : 1;
-			word flag3 : 1;
-			word flag4 : 1;
+			word is_unmanaged : 1;
+			word is_stopped : 1;
 			word unknown_flags : 11;
 		};
 	};
@@ -321,7 +321,7 @@ long sound_play_with_effect(s_sound_play_state *state, long tag_index)
 		s_sound_effect_class_flags *sound_class = (s_sound_effect_class_flags *)sound_get_platform_playback(tag_index, platform_playback);
 		if (sound_class && (sound_class->flags & 1))
 		{
-			state->location.flag8 = true;
+			state->location.forces_effect_audibility = true;
 		}
 		sound_effect_attach(effect_index, state);
 
@@ -404,10 +404,10 @@ void sound_effect_stop(long effect_index)
 {
 	s_sound_effect *effect = sound_effect_get(effect_index);
 
-	effect->flag3 = true;
-	effect->flag4 = true;
+	effect->is_unmanaged = true;
+	effect->is_stopped = true;
 	sound_effect_play_entries(effect_index, 2);
-	effect->flag0 = true;
+	effect->is_pending_deletion = true;
 }
 
 // Refreshes the attached source when needed and reports whether to update the effect entries.
@@ -448,20 +448,20 @@ bool sound_effect_can_update(long effect_index)
 // @retail 0x21d390
 void sound_effects_update(void)
 {
-	struct { s_sound_effect *field_0; s_record_pool_iterator field_4; } local_0;
+	struct { s_sound_effect *motion_sample; s_record_pool_iterator pool_iterator; } local_0;
 
-	local_0.field_4.data = sound_effect_get_pool();
-	local_0.field_4.index = NONE;
-	local_0.field_4.datum_index = NONE;
-	while ((local_0.field_0 = (s_sound_effect *)data_iterator_next_inlined(&local_0.field_4)) != NULL)
+	local_0.pool_iterator.data = sound_effect_get_pool();
+	local_0.pool_iterator.index = NONE;
+	local_0.pool_iterator.datum_index = NONE;
+	while ((local_0.motion_sample = (s_sound_effect *)data_iterator_next_inlined(&local_0.pool_iterator)) != NULL)
 	{
-		if (TEST_BIT(local_0.field_0->flags, name_756383))
+		if (TEST_BIT(local_0.motion_sample->flags, name_756383))
 		{
-			sound_effect_delete(local_0.field_4.datum_index);
+			sound_effect_delete(local_0.pool_iterator.datum_index);
 		}
-		else if (sound_effect_can_update(local_0.field_4.datum_index))
+		else if (sound_effect_can_update(local_0.pool_iterator.datum_index))
 		{
-			sound_effect_play_entries(local_0.field_4.datum_index, 1);
+			sound_effect_play_entries(local_0.pool_iterator.datum_index, 1);
 		}
 	}
 }
@@ -483,14 +483,14 @@ bool sound_effects_initialize(void)
 // @retail 0x21d4d0
 void sound_effects_delete_all(void)
 {
-	struct { byte *field_0; s_record_pool_iterator field_4; } local_0;
+	struct { byte *motion_sample; s_record_pool_iterator pool_iterator; } local_0;
 
-	local_0.field_4.data = sound_effect_get_pool();
-	local_0.field_4.index = NONE;
-	local_0.field_4.datum_index = NONE;
-	while ((local_0.field_0 = data_iterator_next_inlined(&local_0.field_4)) != NULL)
+	local_0.pool_iterator.data = sound_effect_get_pool();
+	local_0.pool_iterator.index = NONE;
+	local_0.pool_iterator.datum_index = NONE;
+	while ((local_0.motion_sample = data_iterator_next_inlined(&local_0.pool_iterator)) != NULL)
 	{
-		sound_effect_delete(local_0.field_4.datum_index);
+		sound_effect_delete(local_0.pool_iterator.datum_index);
 	}
 }
 
@@ -505,7 +505,7 @@ void sound_effect_update_location(long effect_index, s_sound_source_location *lo
 		location->audible = 0;
 		location->requested_audible = 0;
 		location->scale = effect->scale;
-		location->unknown08 = 0;
+		location->gain = 0;
 		break;
 	case 1:
 		{
@@ -543,8 +543,8 @@ bool __stdcall sound_effect_only_update(long object_index, long tag_index, s_sou
 {
 	long effect_index = sound_effect_marker(marker)->link.effect_index;
 	s_sound_effect *effect = (s_sound_effect *)datum_get_inlined(sound_effect_get_pool(), effect_index);
-	bool result = effect && !TEST_FIELD_BIT(effect->flag0);
-	if (result && !TEST_FIELD_BIT(effect->flag4))
+	bool result = effect && !TEST_FIELD_BIT(effect->is_pending_deletion);
+	if (result && !TEST_FIELD_BIT(effect->is_stopped))
 		sound_effect_update_location(effect_index, location);
 	return result;
 }
@@ -611,9 +611,9 @@ void __stdcall sound_effect_source_stop(long object_index, long sound_index, lon
 			link->source->stop(object_index, sound_index, reason);
 		}
 		if (reason != 2)
-			effect->flag1 = true;
+			effect->was_interrupted = true;
 		else
-			effect->flag1 = false;
+			effect->was_interrupted = false;
 		sound_effect_stop(link->effect_index);
 	}
 }
@@ -729,7 +729,7 @@ void __stdcall sound_effect_play_entries(long effect_index, long mode)
 				bool use_loop_state = (entry_flags & 0x20) && effect->type == 2;
 				long state = use_loop_state ? g_sound_effect_repeat_state_table[loop_snapshot.repeat_state] : g_sound_effect_mode_state_table[mode];
 				bool alternate = use_loop_state ? loop_snapshot.alternate : (entry_flags & 8) ||
-					((bool)effect->flag4 && (bool)effect->flag1 && (entry_flags & 0x10));
+					((bool)effect->is_stopped && (bool)effect->was_interrupted && (entry_flags & 0x10));
 				dword sound_flags = (word)effect->priority;
 				if (*tag_flags & 8)
 					sound_flags &= ~1;
@@ -739,7 +739,7 @@ void __stdcall sound_effect_play_entries(long effect_index, long mode)
 				SET_BIT(flags, 0, alternate);
 				SET_BIT(flags, 1, mode == 2);
 				s_sound_source_location source = location;
-				*(real *)&source.unknown08 += entry->gain;
+				*(real *)&source.gain += entry->gain;
 				looping_sound_start_or_continue(tag_index, sound_flags, sound_effect_get_sound_index(effect_index, effect),
 					controller_definition_index, &source, state, flags, 0.0f);
 			}

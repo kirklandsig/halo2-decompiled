@@ -26,14 +26,14 @@ void replication_table_clear_senders(s_sender_tables *senders);
 // @retail 0x68dc0
 void simulation_world_reset_replication(c_simulation_world_state *world)
 {
-	world->flag25 = false;
-	world->flag2c = false;
-	world->flag2e = false;
+	world->is_catching_up = false;
+	world->is_out_of_sync = false;
+	world->save_sync_pending = false;
 	if (world->state == 4 || world->state == 5)
 	{
 		replication_table_reset((s_handle_peers *)world->distribution->peers);
-		replication_table_clear_senders((s_sender_tables *)world->distribution->unknown2048);
-		((c_entry_table *)&world->distribution->field_2098)->reset_entries();
+		replication_table_clear_senders((s_sender_tables *)world->distribution->event_senders);
+		((c_entry_table *)&world->distribution->replicated_entries)->reset_entries();
 		world->clear_actors();
 	}
 	if (world->state == 3)
@@ -50,16 +50,16 @@ void entry_table_flush_updates(c_entry_table *table)
 	for (long i = 0; i < 1024; i++)
 	{
 		s_entry *entry = &table->entries[i];
-		if (entry->identifier != NONE && entry->unknown0c)
+		if (entry->identifier != NONE && entry->dirty_fields)
 		{
-			if (entry->unknown06)
+			if (entry->has_game_entity)
 			{
 				c_entry_handler *handler = table->handlers->handlers[entry->handler_index];
-				long mask = entry->unknown0c;
+				long mask = entry->dirty_fields;
 				if (handler->load(entry, &mask, entry->state_size, entry->state) && mask)
-					replication_table_mark((s_handle_peers *)table->unknown0c, entry->identifier, mask);
+					replication_table_mark((s_handle_peers *)table->distribution, entry->identifier, mask);
 			}
-			entry->unknown0c = 0;
+			entry->dirty_fields = 0;
 		}
 	}
 }
@@ -183,10 +183,10 @@ void c_entry_table::fill_entry(dword identifier, long handler_index, long a, lon
 	s_entry *entry = &entries[ENTRY_INDEX(identifier)];
 	entry->identifier = identifier;
 	entry->handler_index = (short)handler_index;
-	entry->unknown06 = 0;
-	entry->unknown08 = NONE;
-	entry->unknown0c = 0;
-	entry->unknown07 = 0;
+	entry->has_game_entity = 0;
+	entry->object_index = NONE;
+	entry->dirty_fields = 0;
+	entry->pending_event_count = 0;
 	entry->data_size = a;
 	entry->data = (void *)b;
 	entry->state_size = c;
@@ -422,7 +422,7 @@ void c_entry_table::create(dword identifier, long handler_index, long a, long co
 	c_entry_handler *handler = handlers->handlers[handler_index];
 	fill_entry(identifier, handler_index, data_size, (long)data, state_size, (long)state);
 	s_entry *entry = &entries[ENTRY_INDEX(identifier)];
-	entry->unknown06 = handler->v22(entry, entry->data_size, entry->data, a, entry->state_size, entry->state) != false;
+	entry->has_game_entity = handler->v22(entry, entry->data_size, entry->data, a, entry->state_size, entry->state) != false;
 }
 
 // @retail 0x8a460
@@ -586,7 +586,7 @@ void c_entry_table::update_relevance(dword identifier, dword flags, long time, s
 // @retail 0x8aca0
 void c_entry_table::deletion_relevance(dword identifier, long a, real *relevance)
 {
-	if (entries[ENTRY_INDEX(identifier)].unknown07 > 0)
+	if (entries[ENTRY_INDEX(identifier)].pending_event_count > 0)
 		*relevance = 0.0f;
 	else
 		*relevance = 0.85f;
@@ -596,11 +596,11 @@ void c_entry_table::deletion_relevance(dword identifier, long a, real *relevance
 void c_entry_table::v15(dword identifier)
 {
 	s_entry *entry = &entries[ENTRY_INDEX(identifier)];
-	if (entry->unknown06)
+	if (entry->has_game_entity)
 	{
 		handlers->handlers[entry->handler_index]->v24(entry);
-		entry->unknown06 = 0;
-		entry->unknown0c = 0;
+		entry->has_game_entity = 0;
+		entry->dirty_fields = 0;
 	}
 }
 
@@ -642,8 +642,8 @@ void c_entry_table::capture_from_game(dword identifier)
 	c_entry_handler *handler = handlers->handlers[entry->handler_index];
 	handler->v18(entry, entry->data_size, entry->data);
 	handler->save(entry->data_size, (long)entry->data, entry->state_size, entry->state);
-	entry->unknown06 = true;
-	entry->unknown0c = (1 << handler->get_bit_count()) - 1;
+	entry->has_game_entity = true;
+	entry->dirty_fields = (1 << handler->get_bit_count()) - 1;
 }
 
 /* src/replication_entity_table.cpp */
@@ -685,7 +685,7 @@ long entity_table_new_entity(c_entry_table *table, long handler_index)
 
 	if (local_2->allocate_creation_data(local_1, &data_size, &data) && local_2->allocate_state(local_1, &state_size, &state))
 	{
-		s_handle_peers *peers = (s_handle_peers *)local_2->unknown0c;
+		s_handle_peers *peers = (s_handle_peers *)local_2->distribution;
 		long identifier = NONE;
 		long index = replication_table_allocate(peers);
 		if (index != NONE)
@@ -730,7 +730,7 @@ bool entity_table_new_entities(long *identifiers, c_entry_table *table, long cou
 			break;
 		}
 	}
-	if (result && !replication_table_create_chain((s_handle_peers *)table->unknown0c, count, identifiers))
+	if (result && !replication_table_create_chain((s_handle_peers *)table->distribution, count, identifiers))
 		result = false;
 	if (result)
 	{
@@ -796,8 +796,8 @@ inline void entry_table_initialize(c_entry_table *table, c_simulation_world_stat
  void *definitions)
 {
  table->busy = false;
- table->unknown08 = (long)world;
- table->unknown0c = (long)distribution;
+ table->world = (long)world;
+ table->distribution = (long)distribution;
  *(void **)&table->handlers = definitions;
  ((s_handle_peers *)distribution->peers)->owner = (c_handle_owner *)table;
  table->reset_entries();
@@ -830,33 +830,33 @@ void simulation_world_initialize(s_simulation_world_owner *owner, void *definiti
  case 4: world->state = 5; break;
  default: __assume(0);
  }
- world->unknown18 = 0;
- world->flag24 = false;
- world->flag25 = false;
- world->unknown2f = false;
- world->flag2c = false;
- world->unknown28 = 0;
- world->flag2e = false;
- world->unknown30 = 0;
- world->time34 = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
- world->unknown38 = 0;
+ world->connection_state = 0;
+ world->can_run_ticks = false;
+ world->is_catching_up = false;
+ world->can_create_views = false;
+ world->is_out_of_sync = false;
+ world->expected_tick_sequence = 0;
+ world->save_sync_pending = false;
+ world->failed_join_count = 0;
+ world->recovery_start_time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
+ world->next_state_id = 0;
  if (simulation_world_distributes(world))
  {
   world->distribution = distribution;
   replication_table_initialize((s_handle_peers *)distribution->peers);
-  distribution_senders_initialize((s_distribution_sender_setup *)world->distribution->unknown2048,
+  distribution_senders_initialize((s_distribution_sender_setup *)world->distribution->event_senders,
    (s_handle_peers *)world->distribution->peers);
-  entry_table_initialize((c_entry_table *)&world->distribution->field_2098, world, world->distribution, definitions);
+  entry_table_initialize((c_entry_table *)&world->distribution->replicated_entries, world, world->distribution, definitions);
   distribution_events_initialize((s_distribution_event_setup *)((byte *)world->distribution + 0xa0ac), world,
-   (s_distribution_sender_setup *)world->distribution->unknown2048, (c_entry_table *)&world->distribution->field_2098,
+   (s_distribution_sender_setup *)world->distribution->event_senders, (c_entry_table *)&world->distribution->replicated_entries,
    definitions);
  }
  else
  {
-  world->flag11fc = false;
+  world->is_join_state_prepared = false;
   world->buffer_size = NONE;
   world->buffer = 0;
-  *(long *)world->unknown1208 = NONE;
+  *(long *)world->last_send_failure_time = NONE;
  }
  if (world->state == 3)
  {
@@ -868,10 +868,10 @@ void simulation_world_initialize(s_simulation_world_owner *owner, void *definiti
  world->view_count = 0;
  memset(world->views, 0, sizeof(world->views));
  *(long *)((byte *)world + 0x14) = NONE;
- world->unknown0c = false;
- if (world->unknown18 != 2)
+ world->has_local_address = false;
+ if (world->connection_state != 2)
  {
   world_set_substate(world, 2);
-  world->unknown1c = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
+  world->connection_state_time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
  }
 }

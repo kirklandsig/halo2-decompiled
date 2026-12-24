@@ -50,8 +50,8 @@ static inline void local_rigid_body_linear_velocity_get(long rigid_body_index, s
 /* where a point lies: two indices that the tracking copies together */
 struct s_tracking_location
 {
-	short unknown0;
-	short unknown2;
+	short graph_index;
+	short animation_index;
 };
 
 struct s_tracked_point
@@ -60,8 +60,8 @@ struct s_tracked_point
 	vector3f offset;
 	vector3f velocity;
 	s_tracking_location location;
-	bool unknown28;
-	bool unknown29;
+	bool is_vertical;
+	bool has_pending_offset;
 };
 
 // Starts tracking at the current position, clears past motion and records whether movement is vertical.
@@ -70,11 +70,11 @@ void character_physics_begin_animation_tracking(s_tracked_point *tracked, point3
 {
 	tracked->offset = *g_real_math_zero_vector3d;
 	tracked->point = *point;
-	tracked->unknown29 = false;
+	tracked->has_pending_offset = false;
 	tracked->velocity = *g_real_math_zero_vector3d;
-	*(volatile bool *)&tracked->unknown28 = unknown;
-	*(volatile short *)&tracked->location.unknown0 = NONE;
-	*(volatile short *)&tracked->location.unknown2 = NONE;
+	*(volatile bool *)&tracked->is_vertical = unknown;
+	*(volatile short *)&tracked->location.graph_index = NONE;
+	*(volatile short *)&tracked->location.animation_index = NONE;
 }
 
 /* Updates an object's position from Havok state and adjusts its rigid-body linear velocity. */
@@ -129,13 +129,13 @@ void character_physics_end_animation_tracking(long object_index, s_tracked_point
 struct s_tracking_source
 {
 	byte unknown00[0x28];
-	bool unknown28;
+	bool is_vertical;
 };
 
 struct s_tracking_target
 {
 	byte unknown00[0xe4];
-	real unknowne4;
+	real vertical_control;
 };
 
 struct s_tracking_result
@@ -148,11 +148,11 @@ struct s_tracking_result
 // @retail 0x1fc620
 void character_physics_choose_vertical_direction(s_tracking_result *result, s_tracking_source const *source, s_tracking_target const *target)
 {
-	if (source->unknown28)
+	if (source->is_vertical)
 	{
-		if (target->unknowne4 < 0.0f)
+		if (target->vertical_control < 0.0f)
 			result->direction = 0xb;
-		else if (target->unknowne4 > 0.0f)
+		else if (target->vertical_control > 0.0f)
 			result->direction = 0xa;
 		else
 			result->direction = 1;
@@ -162,12 +162,12 @@ void character_physics_choose_vertical_direction(s_tracking_result *result, s_tr
 struct s_tracking_state
 {
 	byte unknown00[0x2c];
-	point3f unknown2c;
-	point3f unknown38;
+	point3f physics_origin;
+	point3f target_position;
 	vector3f velocity;
 	s_tracking_location location;
 	byte unknown54[0xe8 - 0x54];
-	vector3f unknowne8;
+	vector3f world_origin;
 };
 
 struct s_tracking_output
@@ -176,7 +176,7 @@ struct s_tracking_output
 	byte unknown04[0xc - 0x4];
 	vector3f velocity;
 	byte unknown18[0x54 - 0x18];
-	bool unknown54;
+	bool has_placement;
 	byte unknown55[3];
 	point3f point;
 };
@@ -185,21 +185,21 @@ struct s_tracking_output
 // @retail 0x1fc660
 void character_physics_check_animation_alignment(s_tracked_point *tracked, s_tracking_state const *state, s_tracking_output *output)
 {
-	if (tracked->location.unknown0 == state->location.unknown0 && tracked->location.unknown2 == state->location.unknown2)
+	if (tracked->location.graph_index == state->location.graph_index && tracked->location.animation_index == state->location.animation_index)
 	{
 		vector3f delta;
 
-		vector3d_from_points3d(&state->unknown38, &state->unknown2c, &delta);
+		vector3d_from_points3d(&state->target_position, &state->physics_origin, &delta);
 		if (length_sq3f(&delta) > 0.1f * 0.1f)
 			output->flags |= 4;
 	}
-	if (tracked->unknown29)
+	if (tracked->has_pending_offset)
 	{
-		output->point.x = state->unknowne8.i + tracked->offset.i;
-		output->point.y = state->unknowne8.j + tracked->offset.j;
-		output->point.z = state->unknowne8.k + tracked->offset.k;
-		output->unknown54 = true;
-		tracked->unknown29 = false;
+		output->point.x = state->world_origin.i + tracked->offset.i;
+		output->point.y = state->world_origin.j + tracked->offset.j;
+		output->point.z = state->world_origin.k + tracked->offset.k;
+		output->has_placement = true;
+		tracked->has_pending_offset = false;
 	}
 }
 
@@ -214,17 +214,17 @@ void character_physics_track_animation_motion(s_tracked_point *tracked, s_tracki
 	s_tracked_point *const *tracked_reference = &tracked;
 	character_physics_check_animation_alignment(*tracked_reference, state, output);
 	real rate = g_game_time_globals->rate;
-	long ticks = g_game_time_globals->field_2_3;
-	vector3f_add_scaled((vector3f const *)&state->unknown38, &state->velocity, rate, &velocity);
-	vector3d_from_points3d(&state->unknown2c, (point3f const *)&velocity, &velocity);
+	long ticks = g_game_time_globals->ticks_per_second;
+	vector3f_add_scaled((vector3f const *)&state->target_position, &state->velocity, rate, &velocity);
+	vector3d_from_points3d(&state->physics_origin, (point3f const *)&velocity, &velocity);
 	local_scale3d(&velocity, (real)ticks, &velocity);
 	vector3d_from_points3d((point3f const *)&state->velocity, (point3f const *)&velocity, &delta);
 	(void)delta.i; /* no-code read: retail gives the i change its own register ahead of j and k; match-only form */
 	real length_squared = length_sq3f(&delta);
 	limit = g_game_time_globals->rate * 0.5f;
 	if (!(limit * limit > length_squared) &&
-		tracked->location.unknown0 == state->location.unknown0 &&
-		tracked->location.unknown2 == state->location.unknown2)
+		tracked->location.graph_index == state->location.graph_index &&
+		tracked->location.animation_index == state->location.animation_index)
 	{
 		real scale = limit / ((real)sqrt(length_squared) * g_game_time_globals->rate);
 
@@ -245,7 +245,7 @@ void character_physics_track_animation_motion(s_tracked_point *tracked, s_tracki
 struct s_actor_aim_unit
 {
 	byte unknown000[0x212];
-	char field_212;
+	char current_weapon_index;
 	byte unknown213[0x218 - 0x213];
 	long weapons[4];
 };
@@ -256,7 +256,7 @@ void unit_get_eye_position(long unit_index, point3f *position);
 PRIVATE inline bool actor_weapon_position(long unit_index, point3f *position)
 {
 	s_actor_aim_unit *unit = (s_actor_aim_unit *)object_get(unit_index);
-	short slot = unit->field_212;
+	short slot = unit->current_weapon_index;
 	bool result = false;
 
 	if (slot != NONE)
@@ -274,12 +274,12 @@ void actor_get_aim_origin(long actor_index, point3f *position)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->unknown274 != NONE)
+	if (actor->weapon_holder_index != NONE)
 	{
-		if (!actor_weapon_position(actor->unknown274, position))
-			unit_get_eye_position(actor->unknown018, position);
+		if (!actor_weapon_position(actor->weapon_holder_index, position))
+			unit_get_eye_position(actor->unit_index, position);
 	}
-	else if (!actor_weapon_position(actor->unknown018, position))
+	else if (!actor_weapon_position(actor->unit_index, position))
 	{
 		*position = *(point3f *)((byte *)actor + 0x22c);
 	}

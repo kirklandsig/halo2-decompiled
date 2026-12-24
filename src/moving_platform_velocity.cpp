@@ -10,7 +10,7 @@ struct s_platform_definition_flags
 {
 	word unknown00;
 	word : 7;
-	word flag7 : 1;
+	word rotates_riders : 1;
 	word : 8;
 };
 
@@ -23,8 +23,8 @@ struct s_platform_rider_view
 	long platform_index;
 	byte unknown0bc[0xc0 - 0xbc];
 	word flag0 : 1;
-	word flag1 : 1;
-	word flag2 : 1;
+	word was_carried_by_platform : 1;
+	word is_carried_by_platform : 1;
 	word : 13;
 };
 
@@ -57,14 +57,14 @@ bool object_get_platform_velocity(long object_index, vector3f *velocity, bool de
 	s_platform_rider_view *root = OBJECT_GET_109e00(object_get_root_parent(object_index));
 	bool result = false;
 
-	if (TEST_FIELD_BIT(root->flag1) || TEST_FIELD_BIT(root->flag2))
+	if (TEST_FIELD_BIT(root->was_carried_by_platform) || TEST_FIELD_BIT(root->is_carried_by_platform))
 	{
 		long platform_index = root->platform_index;
 
 		for (long i = 0; i < g_object_carrier_list->object_count; i++)
 		{
 			if (g_object_carrier_list->object_indices[i] == platform_index &&
-				(!definition_flag_required || TEST_FIELD_BIT(((s_platform_definition_flags *)g_tag_instances[OBJECT_GET_109e00(platform_index)->definition_index & 0xffff].bytes)->flag7)))
+				(!definition_flag_required || TEST_FIELD_BIT(((s_platform_definition_flags *)g_tag_instances[OBJECT_GET_109e00(platform_index)->definition_index & 0xffff].bytes)->rotates_riders)))
 			{
 				s_object_list_entry *entry = &g_object_carrier_list->entries[i];
 

@@ -37,7 +37,7 @@ class __declspec(novtable) c_havok_contact_constraint : public c_havok_constrain
 public:
 	unsigned long unknown1c;
 	contact_ids_315510 ids;
-	unsigned char unknown2c[8];
+	unsigned char inline_ids[8];
 	contact_points_315510 points;
 	union { float scale_a; void const *velocity; } modifier;
 	float scale_b;

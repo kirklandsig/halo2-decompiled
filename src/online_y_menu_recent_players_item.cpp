@@ -50,7 +50,7 @@ void c_y_menu_recent_players_list::v20(c_ui_widget *item, long index)
     c_ui_widget *invite = item->find_child(8, 3, false);
     c_ui_widget *session = item->find_child(8, 5, false);
     c_ui_widget *voice = item->find_child(8, 4, false);
-    long datum_index = widget_item(item)->value70;
+    long datum_index = widget_item(item)->datum_index;
     if (datum_index != NONE)
     {
         s_recent_player_datum *datum = &((s_recent_player_datum *)data->data)[datum_index & 0xffff];
@@ -73,7 +73,7 @@ void c_y_menu_recent_players_list::v20(c_ui_widget *item, long index)
             display_name[255] = 0;
         }
         long player = in_session ? session_active_find_xuid(xuid) : NONE;
-        long local_player = voice_find_player(value88);
+        long local_player = voice_find_player(controller_index);
         bool has_voice = player != NONE ? voice_port_flag0_only(player) : false;
         bool unavailable = !has_voice || (player != NONE ? voice_port_flag1(player) : false);
         bool muted = player != NONE && local_player != NONE ? voice_test_unknownF0(local_player, player) : false;
@@ -121,31 +121,31 @@ void c_y_menu_recent_players_list::v20(c_ui_widget *item, long index)
         {
             if (in_session && muted)
             {
-                voice->value6e = true;
+                voice->is_visible = true;
                 bitmap_widget_set_frame((s_picture_widget_view *)voice, 3);
             }
             else if (in_session && speaking)
             {
-                voice->value6e = true;
+                voice->is_visible = true;
                 bitmap_widget_set_frame((s_picture_widget_view *)voice, 30);
             }
             else if (in_session && unavailable)
             {
-                voice->value6e = true;
+                voice->is_visible = true;
                 bitmap_widget_set_frame((s_picture_widget_view *)voice, 5);
             }
             else if (in_session && has_voice)
             {
-                voice->value6e = true;
+                voice->is_visible = true;
                 bitmap_widget_set_frame((s_picture_widget_view *)voice, 4);
             }
-            else voice->value6e = false;
+            else voice->is_visible = false;
         }
         if (session)
         {
             if (active)
             {
-                session->value6e = true;
+                session->is_visible = true;
                 if (joinable)
                     bitmap_widget_set_frame((s_picture_widget_view *)session, 29);
                 else
@@ -153,24 +153,24 @@ void c_y_menu_recent_players_list::v20(c_ui_widget *item, long index)
             }
             else if (in_session)
             {
-                session->value6e = true;
+                session->is_visible = true;
                 bitmap_widget_set_frame((s_picture_widget_view *)session, 0);
             }
-            else session->value6e = false;
+            else session->is_visible = false;
         }
         if (invite)
         {
             if (blocked)
             {
-                invite->value6e = true;
+                invite->is_visible = true;
                 bitmap_widget_set_frame((s_picture_widget_view *)invite, 18);
             }
             else if (invitation)
             {
-                invite->value6e = true;
+                invite->is_visible = true;
                 bitmap_widget_set_frame((s_picture_widget_view *)invite, 2);
             }
-            else invite->value6e = false;
+            else invite->is_visible = false;
         }
         s_widget_item layout;
         if (has_identifier)
@@ -179,14 +179,14 @@ void c_y_menu_recent_players_list::v20(c_ui_widget *item, long index)
             player_configuration_get_appearance((s_player_status_values *)values, (s_player_status_source const *)xuid);
             widget_item_set_value_range(datum->player.range_value, &layout);
             word *name_text = datum->player.name;
-            memcpy(layout.value48, values, sizeof(values));
+            memcpy(layout.appearance, values, sizeof(values));
             layout.flags |= 2;
-            layout.value4 = (long)name_text;
+            layout.display_text = (long)name_text;
             layout.flags |= 1;
         }
         else
         {
-            layout.value5e = true;
+            layout.shows_placeholder = true;
             layout.flags = 0x20;
         }
         widget_populate_item_groups(&layout, item, 1);

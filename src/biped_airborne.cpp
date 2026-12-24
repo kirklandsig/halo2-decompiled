@@ -12,15 +12,15 @@ struct s_biped_airborne_view
 	byte unknown00[0x14];
 	long parent_index;
 	byte unknown18[0xa9];
-	byte flag_c1_0 : 1;
+	byte physics_disabled : 1;
 	byte unknownc1 : 7;
 	byte unknownc2[0x286];
-	byte flag_348_0 : 1;
+	byte is_airborne : 1;
 	byte unknown348 : 7;
 	byte unknown349[0x50];
-	char value_399;
+	char airborne_ticks;
 	byte unknown39a[0x42];
-	byte state_3dc;
+	byte physics_mode;
 };
 
 struct s_biped_airborne_header
@@ -37,9 +37,9 @@ bool biped_is_airborne(long object_index)
 {
 	s_biped_airborne_view *object = ((s_biped_airborne_header *)g_object_headers->data)[object_index & 0xffff].object;
 
-	return !TEST_FIELD_BIT(object->flag_c1_0) && TEST_FIELD_BIT(object->flag_348_0) &&
-		object->value_399 >= real_to_long(g_game_time_globals->field_2_3 * 0.18f) &&
-		(object->state_3dc == 1 || object->state_3dc == 3) &&
+	return !TEST_FIELD_BIT(object->physics_disabled) && TEST_FIELD_BIT(object->is_airborne) &&
+		object->airborne_ticks >= real_to_long(g_game_time_globals->ticks_per_second * 0.18f) &&
+		(object->physics_mode == 1 || object->physics_mode == 3) &&
 		object->parent_index == NONE;
 }
 

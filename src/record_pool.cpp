@@ -26,8 +26,8 @@ void record_pool_initialize_in_place(s_record_pool *data, const char *name, long
 	byte *elements = (byte *)(((dword)data + sizeof(s_record_pool) + alignment_mask) & ~alignment_mask);
 
 	data_array_construct(data, name, maximum_count, size, alignment_bits, allocator, (dword *)(elements + maximum_count * size));
-	data->flag0 = 0;
-	data->flag1 = 0;
+	data->uses_external_storage = 0;
+	data->is_disconnected = 0;
 	data->data = elements;
 	memset(data->bitmap, 0, ((maximum_count + 31) >> 5) * 4);
 }
@@ -37,8 +37,8 @@ void data_array_construct(s_record_pool *data, const char *name, long maximum_co
 {
 	memset(data, 0, sizeof(s_record_pool));
 	strncpy(data->name, name, 0x20);
-	data->flag0 = 1;
-	data->flag1 = 1;
+	data->uses_external_storage = 1;
+	data->is_disconnected = 1;
 	data->name[0x1f] = 0;
 	data->maximum_count = maximum_count;
 	data->size = size;
@@ -56,7 +56,7 @@ void record_pool_adopt_records(s_record_pool *data, long maximum_count, byte *el
 {
 	long index = 0;
 
-	data->flag1 = 0;
+	data->is_disconnected = 0;
 	data->maximum_count = maximum_count;
 	data->data = elements;
 	data->valid = 1;

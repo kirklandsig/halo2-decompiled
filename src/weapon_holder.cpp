@@ -38,22 +38,22 @@ struct s_object_attachments
 struct s_object
 {
 	dword tag_index;
-	byte flags04;
+	byte visibility_flags;
 	byte unknown05[3];
 	byte unknown08[0xc];
 	long parent_index;
 	byte unknown18[0x114];
 	union
 	{
-		byte flags12c;
-		dword flag12c_0 : 1;
+		byte item_flags;
+		dword is_in_inventory : 1;
 	};
 	byte unknown130[0x24];
 	long child_index;
 	byte unknown158[0x20];
-	long field_178;
+	long weapon_state;
 	byte unknown17c[8];
-	real field_184;
+	real heat;
 	byte unknown188[0x1c];
 	s_object_link links[2];
 	union
@@ -62,7 +62,7 @@ struct s_object
 		s_object_attachments attachments;
 	};
 	byte unknown228[0x24];
-	long field_24c;
+	long gunner_index;
 };
 
 struct s_object_header
@@ -84,8 +84,8 @@ struct s_tag_slot
 struct s_tag_link
 {
 	dword : 9;
-	dword flag9 : 1;
-	dword flag10 : 1;
+	dword waits_for_burst_end : 1;
+	dword waits_for_recovery_end : 1;
 	dword : 21;
 	real start;
 	real end;
@@ -98,13 +98,13 @@ struct s_tag_link
 struct s_object_tag
 {
 	byte unknown00[0x38];
-	long field_38;
+	long model_tag_index;
 	byte unknown3c[0x80];
 	dword : 26;
 	dword flagbc_26 : 1;
 	dword : 5;
 	byte unknownc0[0x198];
-	real field_258;
+	real heat_delay_scale;
 	byte unknown25c[0x6c];
 	long slot_count;
 	s_tag_slot *slots;
@@ -120,7 +120,7 @@ struct s_object_tag
 long weapon_is_idle(long object_index)
 {
 	s_object *object = OBJECT_HEADER(object_index)->object;
-	if (object->slots[0].state || object->slots[1].state || object->field_178)
+	if (object->slots[0].state || object->slots[1].state || object->weapon_state)
 		return false;
 	return true;
 }
@@ -135,7 +135,7 @@ long weapon_get_visible_object(long object_index)
 	s_object_tag *tag = OBJECT_TAG(object);
 	s_object_tag *const &selected = tag;
 
-	if ((flags & 0x10) || (object->flags04 & 1) || selected->field_38 == NONE)
+	if ((flags & 0x10) || (object->visibility_flags & 1) || selected->model_tag_index == NONE)
 	{
 		if (object->parent_index != NONE)
 			object_index = object->parent_index;
@@ -150,7 +150,7 @@ long weapon_get_inventory_owner(long object_index)
 	s_object *object = OBJECT_HEADER(object_index)->object;
 	long result = NONE;
 
-	if (TEST_FIELD_BIT(object->flag12c_0))
+	if (TEST_FIELD_BIT(object->is_in_inventory))
 		result = object->child_index;
 	return result;
 }
@@ -162,7 +162,7 @@ long weapon_get_inventory_slot(long object_index)
 	s_object *object = OBJECT_HEADER(object_index)->object;
 	long child_index = NONE;
 
-	if (TEST_FIELD_BIT(object->flag12c_0))
+	if (TEST_FIELD_BIT(object->is_in_inventory))
 		child_index = object->child_index;
 
 	long result = NONE;
@@ -203,7 +203,7 @@ long weapon_find_operating_unit(long object_index)
 			if (!(TEST_FIELD_BIT(tag->flagbc_26) && parent->parent_index != NONE
 				&& ((1 << OBJECT_HEADER(parent->parent_index)->type) & 3)))
 			{
-				result = parent->field_24c;
+				result = parent->gunner_index;
 				if (result == NONE)
 					result = parent_index;
 			}
@@ -212,7 +212,7 @@ long weapon_find_operating_unit(long object_index)
 				parent_index = ((volatile s_object *)parent)->parent_index;
 				s_object *ancestor = OBJECT_HEADER(parent_index)->object;
 				s_object *const &selected = ancestor;
-				result = selected->field_24c;
+				result = selected->gunner_index;
 				if (result == NONE)
 					result = parent_index;
 			}
@@ -246,21 +246,21 @@ bool weapon_barrel_shot_is_due(short link_index, long object_index, bool *out_a,
 
 	real duration = (tag_link->end - tag_link->start) * link->rate + tag_link->start;
 	if (duration > 0.0001f)
-		rate = (real)g_game_time_globals->field_2_3 / duration;
+		rate = (real)g_game_time_globals->ticks_per_second / duration;
 	else
 		rate = 0.0f;
 
-	if (OBJECT_TAG(object)->field_258 > 0.0f)
-		rate = (object->field_184 * OBJECT_TAG(object)->field_258 + 1.0f) * rate;
+	if (OBJECT_TAG(object)->heat_delay_scale > 0.0f)
+		rate = (object->heat * OBJECT_TAG(object)->heat_delay_scale + 1.0f) * rate;
 
-	bool flag9 = TEST_FIELD_BIT(tag_link->flag9);
-	if ((flag9 || TEST_FIELD_BIT(tag_link->flag10)) && OBJECT_TAG(object)->link_count > 1)
+	bool flag9 = TEST_FIELD_BIT(tag_link->waits_for_burst_end);
+	if ((flag9 || TEST_FIELD_BIT(tag_link->waits_for_recovery_end)) && OBJECT_TAG(object)->link_count > 1)
 	{
 		s_object_link *other = &object->links[link_index == 0];
 
 		if (other->state == 1 && flag9)
 			blocked = true;
-		if ((other->state == 3 || other->state == 2) && TEST_FIELD_BIT(tag_link->flag10))
+		if ((other->state == 3 || other->state == 2) && TEST_FIELD_BIT(tag_link->waits_for_recovery_end))
 			blocked = true;
 	}
 
@@ -295,7 +295,7 @@ bool weapon_barrel_shot_is_due(short link_index, long object_index, bool *out_a,
 	else if (result)
 	{
 		s_object *holder = OBJECT_HEADER(object_index)->object;
-		if ((holder->flags12c & 1) && holder->child_index != NONE)
+		if ((holder->item_flags & 1) && holder->child_index != NONE)
 		{
 			s_object *child = object_get_102100(holder->child_index);
 			short first = child->attachments.first;

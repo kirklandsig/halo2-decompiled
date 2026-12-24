@@ -113,37 +113,37 @@ and frame offsets here are from `esp` after the four register pushes
 
 | Offset | Name in the source | Use here |
 | --- | --- | --- |
-| `+0x18` | unknown018, the unit | requests and tests |
-| `+0x54` | unknown054, the character | for `character_movement_settings_get` and `character_general_settings_get` |
+| `+0x18` | unit_index, the unit | requests and tests |
+| `+0x54` | character_index, the character | for `character_movement_settings_get` and `character_general_settings_get` |
 | `+0x86` | alert_state (`src/actor_aim_and_gaze.cpp:24`) | at least 3 for the timed jump |
-| `+0x225`, `+0x226` | unknown225, unknown226 | a one-shot request, and its done mark |
-| `+0x229` | unknown229 | blocks some requests |
+| `+0x225`, `+0x226` | is_pursuing_aggressively, has_resolved_flinch | a one-shot request, and its done mark |
+| `+0x229` | is_flying | blocks some requests |
 | `+0x238` | position | |
-| `+0x264` | unknown264; direction_locked (`src/actor_aim_and_gaze.cpp:30`) | blocks requests, the point prepared for type 6 and the pending jump |
-| `+0x267` | unknown267; seated (`src/actor_aim_and_gaze.cpp:33`) | stops the movement |
-| `+0x26c` | unknown26c; the vehicle (`src/actor_path_maneuvers.cpp:55`) | must be NONE for the weapon change and the pending jump |
+| `+0x264` | is_airborne; direction_locked (`src/actor_aim_and_gaze.cpp:30`) | blocks requests, the point prepared for type 6 and the pending jump |
+| `+0x267` | is_passenger; seated (`src/actor_aim_and_gaze.cpp:33`) | stops the movement |
+| `+0x26c` | vehicle_index; the vehicle (`src/actor_path_maneuvers.cpp:55`) | must be NONE for the weapon change and the pending jump |
 | `+0x27c` | unknown27c (`s_location_view`), with the output index at `+0x288` and the sector at `+0x28c` | origin and sector of the traces |
-| `+0x290` | unknown290; forward (`src/actor_aim_and_gaze.cpp:39`) | the current facing |
+| `+0x290` | forward; forward (`src/actor_aim_and_gaze.cpp:39`) | the current facing |
 | `+0x454` | unnamed word | forces the axis when it is 0 to 3 |
-| `+0x464`–`+0x474` | unknown464, unknown465, unknown466, unknown468 | the pending jump: set; send request `0x30`; has a direction; then x, y and two reals. unknown468 is typed `s_path_node_position`, whose output_index would be at `+0x474`, where this function writes a real |
-| `+0x504`, `+0x50c` | unknown504 and unknown50c; `src/actor_aim_and_gaze.cpp:65` names `+0x50c` path_active | the path is active when `+0x50c` is set and `+0x504` is 1 |
+| `+0x464`–`+0x474` | has_pending_jump, uses_preparation_animation, has_jump_direction, jump_parameters | the pending jump: set; send request `0x30`; has a direction; then x, y and two reals. jump_parameters is typed `s_path_node_position`, whose output_index would be at `+0x474`, where this function writes a real |
+| `+0x504`, `+0x50c` | route_status and has_valid_path; `src/actor_aim_and_gaze.cpp:65` names `+0x50c` path_active | the path is active when `+0x50c` is set and `+0x504` is 1 |
 | `+0x539`, `+0x53a` | path_count, path_index (`include/actor_path_movement.h:95-96`) | the current entry |
-| `+0x53c` | unknown53c[4] | the path entries, below |
-| `+0x5ac`, `+0x5b0` | unknown5ac, unknown5b0 | a target object and its kind (1, 3, 4 or 5) |
-| `+0x5d0` | unknown5d0; movement_aiming (`src/actor_aim_and_gaze.cpp:72`) | moving along the path; cleared to stop |
-| `+0x5d1` | unknown5d1 (`s_actor_moving`); movement_aiming_valid (`src/actor_aim_and_gaze.cpp:73`) | lets `0xe64e0` choose the axis |
+| `+0x53c` | path_entries[4] | the path entries, below |
+| `+0x5ac`, `+0x5b0` | blocking_object_index, obstacle_action | a target object and its kind (1, 3, 4 or 5) |
+| `+0x5d0` | is_moving; movement_aiming (`src/actor_aim_and_gaze.cpp:72`) | moving along the path; cleared to stop |
+| `+0x5d1` | has_movement_aim (`s_actor_moving`); movement_aiming_valid (`src/actor_aim_and_gaze.cpp:73`) | lets `0xe64e0` choose the axis |
 | `+0x5f8` | movement_aiming_direction (`src/actor_aim_and_gaze.cpp:76`) | the direction `0xe64e0` snaps to an axis |
 | `+0x604` | unnamed byte | set while the actor turns in place |
-| `+0x622`–`+0x630` | unknown622 to unknown630 (`s_actor_moving`) | the pending facing |
-| `+0x634`–`+0x648` | unknown634, unknown638, unknown648 (`s_actor_moving`) | a deadline, a point and a vector for `actor_approach_perch` |
+| `+0x622`–`+0x630` | has_jump_velocity to vertical_jump_speed (`s_actor_moving`) | the pending facing |
+| `+0x634`–`+0x648` | perch_expiration_time, unknown638, perch_normal (`s_actor_moving`) | a deadline, a point and a vector for `actor_approach_perch` |
 | `+0x6c8`, `+0x6cc` | unnamed; `actor_create` clears both (`src/ai.cpp:1334-1335`) | a pending animation, and whether it waits for the facing |
-| `+0x6d1`, `+0x6d2` | unknown6d1 (`s_actor_moving`); unrestricted_looking, attention_selected (`src/actor_aim_and_gaze.cpp:94-95`) | set or cleared by branch |
+| `+0x6d1`, `+0x6d2` | can_look_freely (`s_actor_moving`); unrestricted_looking, attention_selected (`src/actor_aim_and_gaze.cpp:94-95`) | set or cleared by branch |
 | `+0x6fa` | unnamed word, cleared by `actor_create` (`src/ai.cpp:1331`) | the weave counter |
 | `+0x7f8` | unnamed | the game time of the last timed jump |
-| `+0x7fc` | field_7fc (`src/actor_lifecycle.cpp:42`) | the unit animation mode |
+| `+0x7fc` | animation_mode (`src/actor_lifecycle.cpp:42`) | the unit animation mode |
 
 **The path entries.** The current entry is `actor + 0x53c` + path_index × 0x1c
-(`lea edi, [edx + ebp + 0x53c]` at `0x1f6234`): s_actor_view's unknown53c[4],
+(`lea edi, [edx + ebp + 0x53c]` at `0x1f6234`): s_actor_view's path_entries[4],
 an `s_actor_point_entry` (`include/slot_handler.h:607`) whose first 0xc bytes
 the header leaves unnamed. This function reads:
 
@@ -156,7 +156,7 @@ the header leaves unnamed. This function reads:
 
 `include/actor_path_movement.h:98` starts path[4] at `+0x548` with the point first.
 The point is at the same address, but for i ≥ 1 entry i's first three fields
-would fall in path[i − 1]'s unknown10 (entry 0's in s_actor_moving's
+would fall in path[i − 1]'s sector_index (entry 0's in s_actor_moving's
 unknown53b), and path[3] would run over `+0x5ac` and `+0x5b0`, which this
 function reads as a long and a word. The header's comment records that
 disagreement (lines 1-6); this function's base fits `s_actor_view` (inferred).
@@ -167,7 +167,7 @@ block of its character tag" (`src/actor_lifecycle.cpp:45-50`):
 | Offset | Use |
 | --- | --- |
 | `+0` | flags byte: bit 5 (`0x20`) for requests, bit 1 (`2`) for `+0x5d1`, bit 3 (`8`) for the timed jump |
-| `+4` | a real, unknown4 of `s_character_a50` (`src/actor_behavior_blocker_leap.cpp:30-34`): a distance in the jump tests |
+| `+4` | a real, animation_variant of `s_character_a50` (`src/actor_behavior_blocker_leap.cpp:30-34`): a distance in the jump tests |
 | `+8` | arrival_radius |
 | `+0x1c` | marker_flags of `s_transition_character` (`src/path_transitions.cpp:34-38`): tested with `0x1803` and `0xe0` |
 | `+0x20` | a real: the largest scale, when positive |
@@ -279,7 +279,7 @@ case that applies:
    first hand, also changing weapons (`src/unit_object_type.cpp:5348-5353`). If
    one of the first tests fails, the mode is kept (`0x1f6644`); only a failure
    in the weapon steps sets `mode = 0x6000086` (`0x1f6638`).
-3. field_7fc = mode, unless the mode is NONE (`0x1f663f`–`0x1f6644`).
+3. animation_mode = mode, unless the mode is NONE (`0x1f663f`–`0x1f6644`).
 
 ### Whether to move, and a pending animation (`0x1f664a`–`0x1f689a`)
 
@@ -291,7 +291,7 @@ The first case that applies, each going on to the flags at `0x1f689b`:
 2. The unit is not NONE and `unit_animation_blocks_new_action(unit)` is true: `+0x5d0` = 0 and
    `+0x6d1` = 0 (`0x1f6691`–`0x1f66be`).
 3. A pending animation (long `+0x6c8` not 0): `+0x6d1` = 1, `+0x5d0` = 0, and
-   word `+0x620` = 2.0 × field_2_3, through `cvtsi2ss` and `fistp`
+   word `+0x620` = 2.0 × ticks_per_second, through `cvtsi2ss` and `fistp`
    (`0x1f66d5`–`0x1f671a`), which is two seconds in ticks (inferred from
    `game_time_seconds_to_ticks`, `src/game_time_conversion.cpp:2-3`). With `+0x6cc` clear,
    `actor_request_animation(arg1, +0x6c8, NULL)` plays it at once (`0x1f67c6`). With
@@ -302,11 +302,11 @@ The first case that applies, each going on to the flags at `0x1f689b`:
    plays when dir · `+0x290` > 0.98, and otherwise sets `+0x44d` = 1 and keeps
    the animation (`0x1f677c`–`0x1f67eb`). Playing it, or failing any of those
    tests, clears `+0x6c8` and `+0x6cc` (`0x1f67cb`).
-4. Otherwise (`0x1f67f7`): a non-zero action word, or `field_7fc == 0x6000084`,
+4. Otherwise (`0x1f67f7`): a non-zero action word, or `animation_mode == 0x6000084`,
    sets `+0x5d0` = 0 and `+0x6d1` = 0; `+0x264` set with `+0x229` clear sets
    `+0x5d0` = 0 and `+0x6d1` = 1; word `+0x3e2` above 0 sets `+0x5d0` = 0. When
    none of these applies, `+0x5d1` is cleared (`0x1f6894`), unless
-   `field_7fc == 0x6000086` and the block is NULL or lacks bit 1.
+   `animation_mode == 0x6000086` and the block is NULL or lacks bit 1.
 
 ### Flags (`0x1f689b`–`0x1f68de`)
 
@@ -374,7 +374,7 @@ on to the outputs. They then hold the starting values: facing `+0x290`, the old
    source of `path_trace_sectors` (`todo`), true goes with `blocked` set (for
    example `src/path_sector_traces.cpp:205-207` and 309-311).
 5. Whatever it returned, when the trace's unknown1c (`+0x1c`) is set and its
-   unknown20 (`+0x20`) is above 0 and below 1.5 × block `+4`, a jump is made
+   jump_transition_distance (`+0x20`) is above 0 and below 1.5 × block `+4`, a jump is made
    pending: `+0x464` = `+0x466` = 1, `+0x468` and `+0x46c` = the direction's x
    and y, and `+0x470` = `+0x474` = 0.75 (`0x1f6e31`–`0x1f6e96`).
    `actor_try_jump_to_point` fills the same fields (`src/actor_path_maneuvers.cpp:623-638`).
@@ -457,7 +457,7 @@ while the game time is before `+0x634`, it can turn `*arg3` toward the point at
 7. For type 6 with `+0x264` clear, after a true result or the pending jump
    (`0x1f7450`–`0x1f7466`), it prepares the point that `actor_approach_perch` will
    face. node = the pathfinding nodes + entry `+4` × 8; the collision result at
-   `esp+0xa0` gets unknown24 = NONE (`0x1f7482`); the entry's point in world
+   `esp+0xa0` gets surface_type_index = NONE (`0x1f7482`); the entry's point in world
    space again, at `esp+0x94` (`0x1f748c`); the vector at `esp+0x2c`, still
    point, becomes the axis of the node's flags through `pathfinding_get_sector_up`
    (`0x1f7498`), which leaves it as it is when no flag matches; then
@@ -466,7 +466,7 @@ while the game time is before `+0x634`, it can turn `*arg3` toward the point at
    (`esp+0xc8`) is converted by `path_node_vector_from_world(entry +0x18, ...)`, and the
    converted vector is kept when that succeeds, the raw one otherwise
    (`0x1f74c0`–`0x1f74e0`, `0x1f7563`). Then `+0x634` = the game time + 4 ×
-   field_2_3, `+0x638` = the entry's point and `+0x648` = the vector
+   ticks_per_second, `+0x638` = the entry's point and `+0x648` = the vector
    (`0x1f756f`–`0x1f75ac`).
 
 **Type 5** (`0x1f7178`–`0x1f72ed`):
@@ -531,7 +531,7 @@ This part needs a block and `+0x5ac` not NONE (`0x1f75af`–`0x1f75c2`).
 
 When `+0x5d0` and last are set, `+0x5ac` is NONE, `+0x464` is clear, the block
 has bit 3 (`8`), alert_state is at least 3, d > 2.0, and the game time less
-`+0x7f8` exceeds 3 × field_2_3 (`0x1f79e4`–`0x1f7a64`):
+`+0x7f8` exceeds 3 × ticks_per_second (`0x1f79e4`–`0x1f7a64`):
 `actor_try_jump_to_point(arg1, NULL, &(+0x238 + *arg2), false)` (`0x1f7ab5`), whose
 result is not read, and `+0x7f8` = the game time (`0x1f7ac3`). The target is
 the actor's position plus `arg2`: normally the current path point, the path's
@@ -550,7 +550,7 @@ the plane normal `+0x458` there instead).
    (`0x1f7b14`–`0x1f7ba1`). When the request succeeds:
    `ai_dialogue_request_actor_line(arg1, 0x5a, NULL, NONE, -1)` (`0x1f7bc7`).
 4. With `+0x465` clear, or when the request fails: `actor_request_jump(arg1)`,
-   which sets bit 1 of flags810 (`0x1f7bd5`; `src/actor_state_and_controls.cpp:66-72`).
+   which sets bit 1 of unit_action_requests (`0x1f7bd5`; `src/actor_state_and_controls.cpp:66-72`).
 5. With `+0x466` set: `+0x624` to `+0x630` = `+0x468` to `+0x474` and `+0x622`
    = 1 (`0x1f7be4`–`0x1f7c17`), the pending facing that `actor_apply_jump_velocity`
    applies (`src/actor_path_maneuvers.cpp:55-72`).
@@ -592,7 +592,7 @@ in `eax`, the collision result in `ecx`, NULL in `edx` and the point on the
 stack (`ret 4`), the order of `0x26bfa0`'s call (`0x26c046`–`0x26c056`), and
 its result is compared with −1. Its callers with source all pass `g_real_math_up3d`,
 (0, 0, 1), as `up`, and those in `src/ai_path_locations.cpp` and
-`src/path_transitions.cpp` set unknown24 to NONE first, as this one does (for
+`src/path_transitions.cpp` set surface_type_index to NONE first, as this one does (for
 example `src/ai_path_locations.cpp:105-106`). This one passes the axis of the
 node's flags or, when no flag matches, the entry's point. It then reads a
 vector at `+0x28` of the collision result, which `s_collision_test_result`

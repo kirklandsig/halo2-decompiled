@@ -18,7 +18,7 @@ struct s_scenery_definition
 	byte unknown03c[0xbc - 0x3c];
 	short pathfinding_policy;
 	byte unknown0be[2];
-	short value_c0;
+	short lightmap_policy;
 };
 
 struct s_model_definition_view
@@ -30,7 +30,7 @@ struct s_model_definition_view
 struct s_collision_model_view
 {
 	byte unknown00[8];
-	long value_08;
+	long checksum;
 };
 
 /* where a scenery is placed */
@@ -75,9 +75,9 @@ struct s_scenery
 	byte unknown118[0x12a - 0x118];
 	short animation_state_offset;
 	dword flags;
-	short value_130;
-	short value_132;
-	long value_134;
+	short pathfinding_owner_index;
+	short pathfinding_policy;
+	long lightmap_entry_index;
 	long attached_object_index;
 };
 
@@ -150,9 +150,9 @@ void scenery_find_lightmap_entry(long scenery_index)
 	{
 		long collision_model_index = TAG_DATA(s_model_definition_view, definition->model_index)->collision_model_index;
 		if (collision_model_index != NONE)
-			result = lightmap_find_object_entry(&scenery->location, TAG_DATA(s_collision_model_view, collision_model_index)->value_08);
+			result = lightmap_find_object_entry(&scenery->location, TAG_DATA(s_collision_model_view, collision_model_index)->checksum);
 	}
-	scenery->value_134 = result;
+	scenery->lightmap_entry_index = result;
 }
 
 // Finds the scenery's baked lighting again when a new part of the map is in use.
@@ -197,7 +197,7 @@ short __fastcall scenery_get_pathfinding_policy(long definition_index, s_scenery
 // @retail 0x10a0b0
 short scenery_get_lightmap_policy(long scenery_index)
 {
-	return TAG_DATA(s_scenery_definition, SCENERY_GET(scenery_index)->definition_index)->value_c0;
+	return TAG_DATA(s_scenery_definition, SCENERY_GET(scenery_index)->definition_index)->lightmap_policy;
 }
 
 void object_refresh_cluster_record(long object_index);
@@ -216,17 +216,17 @@ static inline void flags_set_bit(dword *flags, long bit, bool value)
 void __stdcall scenery_apply_scenario_placement(long scenery_index, s_scenery_placement *placement)
 {
 	s_scenery *scenery = SCENERY_GET(scenery_index);
-	scenery->value_130 = NONE;
+	scenery->pathfinding_owner_index = NONE;
 	flags_set_bit(&scenery->object_flags, 22, false);
 	flags_set_bit(&scenery->object_flags, 23, false);
-	scenery->value_132 = scenery_get_pathfinding_policy(scenery->definition_index, placement);
-	switch (scenery->value_132)
+	scenery->pathfinding_policy = scenery_get_pathfinding_policy(scenery->definition_index, placement);
+	switch (scenery->pathfinding_policy)
 	{
 	case 1:
 		if (g_scenario_loaded_structure >= 0 && g_scenario_loaded_structure < placement->entry_count)
 		{
 			s_scenery_bsp_entry *entry = &placement->entries[g_scenario_loaded_structure];
-			scenery->value_130 = entry->value;
+			scenery->pathfinding_owner_index = entry->value;
 			if (entry->value != NONE)
 				flags_set_bit(&scenery->object_flags, 22, true);
 		}
@@ -398,7 +398,7 @@ bool __stdcall scenery_create(long scenery_index, void *placement, bool *result)
 		name_index = ((s_scenery_scenario_view *)g_scenario)->entries[scenery->placement_index].name_index - 1;
 	scenery_find_lightmap_entry(scenery_index);
 	scenery->attached_object_index = NONE;
-	scenery->value_132 = 3;
+	scenery->pathfinding_policy = 3;
 	object_set_physics_at_rest(scenery_index, true);
 	scenery_play_default_animation(scenery_index);
 	scenery->flags = 0;

@@ -227,7 +227,7 @@ struct s_render_target
     void *data;
     byte unknown8c[8];
     bool flag94;
-    byte flag95;
+    byte is_pending_release;
     byte unknown96[2];
 };
 extern s_render_target g_render_targets[39];
@@ -250,7 +250,7 @@ void __stdcall render_target_fill_levels(long index)
     long height = 0;
     long count;
     s_render_target *entry = &g_render_targets[index];
-    if (entry->data && !entry->flag95)
+    if (entry->data && !entry->is_pending_release)
         count = entry->element_count;
     else count = index == 0 || index == 3 ? 1 : 0;
     render_target_get_size(index, &width, &height);
@@ -1142,7 +1142,7 @@ bool __stdcall geometry_draw_indexed(D3DPRIMITIVETYPE type, word const *indices,
 struct s_network_session_state_view
 {
 	byte unknown00[0x741c];
-	long field_741c;
+	long session_state;
 };
 
 // Gets the session that the current network mode works on; false if there is none in use.
@@ -1166,7 +1166,7 @@ bool network_session_manager_get_active(s_network_session_state_view **out)
 		if (g_session_lifecycle_state.initialized)
 		{
 			s_network_session_state_view *object = g_session_lifecycle_state.session_a;
-			if (object->field_741c)
+			if (object->session_state)
 			{
 				if (out)
 					*out = object;
@@ -1181,7 +1181,7 @@ bool network_session_manager_get_active(s_network_session_state_view **out)
 		if (g_session_lifecycle_state.initialized)
 		{
 			s_network_session_state_view *object = g_session_lifecycle_state.session_b;
-			if (object->field_741c)
+			if (object->session_state)
 			{
 				if (out)
 					*out = object;
@@ -1216,7 +1216,7 @@ struct s_shader_program
 	dword const *program;
 	long field_04;
 	dword byte_count;
-	long field_0c;
+	long immediate_vertex_format;
 	real field_10;
 };
 
@@ -1281,21 +1281,21 @@ void __stdcall vertex_shader_apply(void *memory)
 	s_shader_cache *state = (s_shader_cache *)memory;
 	bool changed = false;
 	if (state->descriptors_changed)
-		vertex_shader_build_inputs((byte *)state, (s_vertex_input_attribute *)state->field_10c);
+		vertex_shader_build_inputs((byte *)state, (s_vertex_input_attribute *)state->vertex_attributes);
 	if (state->descriptors_changed || state->streams_changed)
 	{
 		D3DDevice_SetVertexShaderInputDirect(
-			state->stream_count > 0 ? (D3DVERTEXATTRIBUTEFORMAT *)state->field_10c : NULL,
+			state->stream_count > 0 ? (D3DVERTEXATTRIBUTEFORMAT *)state->vertex_attributes : NULL,
 			state->stream_count,
 			state->stream_count > 0 ? (D3DSTREAM_INPUT *)state->streams : NULL);
 		state->streams_changed = false;
 		changed = true;
 	}
-	if (state->field_88 || state->descriptors_changed)
+	if (state->program_changed || state->descriptors_changed)
 	{
 		changed = true;
-		D3DDevice_SelectVertexShaderDirect((D3DVERTEXATTRIBUTEFORMAT *)state->field_10c, state->field_84);
-		state->field_88 = false;
+		D3DDevice_SelectVertexShaderDirect((D3DVERTEXATTRIBUTEFORMAT *)state->vertex_attributes, state->program_start);
+		state->program_changed = false;
 	}
 	state->stream_count = 0;
 	if (changed)
@@ -1319,9 +1319,9 @@ s_shader_cache::s_shader_cache()
 		wanted[j] = NULL;
 	for (long k = 0; k < 16; k++)
 	{
-		streams[k].field_08 = 0;
-		streams[k].field_04 = 0;
-		streams[k].field_00 = 0;
+		streams[k].offset = 0;
+		streams[k].stride = 0;
+		streams[k].vertex_source = 0;
 	}
 }
 
@@ -1335,9 +1335,9 @@ void vertex_streams_reset(void *memory)
 	state->descriptors_changed = true;
 	for (long i = 0; i < 16; i++)
 	{
-		state->streams[i].field_08 = 0;
-		state->streams[i].field_04 = 0;
-		state->streams[i].field_00 = 0;
+		state->streams[i].offset = 0;
+		state->streams[i].stride = 0;
+		state->streams[i].vertex_source = 0;
 	}
 	state->descriptors_changed = true;
 	memset(state->current, 0, sizeof(state->current));
@@ -1358,15 +1358,15 @@ void vertex_shader_load(s_shader_cache *state, long tag, long index)
 		state->bindings[0].index = index;
 		state->bindings[0].field_0c = 0;
 		D3DDevice_LoadVertexShaderProgram(program, 0);
-		state->field_84 = 0;
-		state->field_88 = true;
+		state->program_start = 0;
+		state->program_changed = true;
 		memset(state->current, 0, sizeof(state->current));
 		state->descriptors_changed = true;
 		for (long i = 0; i < 16; i++)
 		{
-			state->streams[i].field_08 = 0;
-			state->streams[i].field_04 = 0;
-			state->streams[i].field_00 = 0;
+			state->streams[i].offset = 0;
+			state->streams[i].stride = 0;
+			state->streams[i].vertex_source = 0;
 		}
 		state->streams_changed = true;
 		state->stream_count = 0;
@@ -1378,11 +1378,11 @@ void vertex_shader_load(s_shader_cache *state, long tag, long index)
 inline void vertex_stream_add(s_shader_cache *state, long a, long b, long c, byte const *descriptor)
 {
 	long index = state->stream_count;
-	if (state->streams[index].field_04 != b || state->streams[index].field_00 != a || state->streams[index].field_08 != c)
+	if (state->streams[index].stride != b || state->streams[index].vertex_source != a || state->streams[index].offset != c)
 	{
-		state->streams[index].field_08 = c;
-		state->streams[index].field_04 = b;
-		state->streams[index].field_00 = a;
+		state->streams[index].offset = c;
+		state->streams[index].stride = b;
+		state->streams[index].vertex_source = a;
 		state->streams_changed = true;
 	}
 	state->wanted[index] = descriptor;
@@ -1507,7 +1507,7 @@ long __stdcall transparent_plane_key_equal(s_cache_key const *a, s_cache_key con
 struct s_cache_record
 {
 	long count;
-	byte unknown04[8];
+	byte depth[8];
 	byte active;
 	byte unknown0d[0x63];
 };
@@ -1515,10 +1515,10 @@ struct s_cache_record
 struct s_cache_record_state
 {
 	long count;
-	dword unknown04;
+	dword first_draw_index;
 	s_cache_record *records;
 	void *buffer;
-	byte unknown10;
+	byte is_depth_layer_active;
 	bool available;
 	byte unknown12[2];
 };
@@ -1536,7 +1536,7 @@ struct s_cache_lookup_key
 	short index;
 	word flag : 1;
 	word part : 15;
-	byte unknown04[16];
+	byte sort_plane[16];
 };
 
 // Finds the sort plane of a part of a cluster or an instanced geometry, or null.
@@ -1866,9 +1866,9 @@ void __stdcall render_filter_fade_saved_frame(real strength, real exponent);
 void saved_screen_fade_draw(void)
 {
     s_timed_effect_globals *state = timed_effect_update(NULL);
-    if (state && state->unknowna4 > 0.0f)
+    if (state && state->fade_strength > 0.0f)
     {
-        if (state->unknowna0)
+        if (state->is_capture_requested)
         {
             if ((g_render_targets[18].data || render_target_create_temporary(18, 640, 480)) && render_target_is_available(18))
             {
@@ -1878,7 +1878,7 @@ void saved_screen_fade_draw(void)
             else
                 timed_effect_reset();
         }
-        render_filter_fade_saved_frame(state->unknowna4, state->unknowna8);
+        render_filter_fade_saved_frame(state->fade_strength, state->current_fade_exponent);
     }
 }
 
@@ -2011,7 +2011,7 @@ void __stdcall render_depth_planes_apply(real x, real y)
 // @retail 0x13630
 bool scene_restore_main_target(void)
 {
-    g_transparent_queue.unknown10 = false;
+    g_transparent_queue.is_depth_layer_active = false;
     if (g_render_current_depth_layer.mode)
     {
         g_render_near_depth = 0.0f;
@@ -2085,7 +2085,7 @@ void transparent_queue_add_object_callback(long first, long second, point3f cons
             real y = position->y - g_frame_storage.camera.position.y;
             real z = position->z - g_frame_storage.camera.position.z;
             record->count = 3;
-            *(real *)record->unknown04 = 0.0f - (g_frame_storage.camera.forward.k * z + g_frame_storage.camera.forward.j * y + g_frame_storage.camera.forward.i * x);
+            *(real *)record->depth = 0.0f - (g_frame_storage.camera.forward.k * z + g_frame_storage.camera.forward.j * y + g_frame_storage.camera.forward.i * x);
             *(void (__stdcall **)(s_render_pair_request const *))((byte *)record + 0x20) = transparent_item_run_object_callback;
             *(point3f *)((byte *)record + 0x64) = *position;
             s_render_pair_request *request = (s_render_pair_request *)((byte *)record + 0x24);
@@ -2185,8 +2185,8 @@ bool transparent_queue_initialize(void)
     if (!g_transparent_queue.records)
         result = false;
     g_transparent_queue.count = 0;
-    g_transparent_queue.unknown04 = 0;
-    g_transparent_queue.unknown10 = 0;
+    g_transparent_queue.first_draw_index = 0;
+    g_transparent_queue.is_depth_layer_active = 0;
     g_transparent_plane_table = fixed_hash_table_allocate("transparent planes", 16, 4096,
         (t_cache_hash)transparent_plane_key_hash, (t_cache_compare)transparent_plane_key_equal, 2048, g_memory_virtual_allocator);
     return result;
@@ -2211,7 +2211,7 @@ void transparent_planes_load(void)
         for (long i = 0; i < source->count; ++i)
         {
             s_cache_lookup_key *key = &source->entries[i];
-            hash_table_insert_copy(g_transparent_plane_table, key, key->unknown04);
+            hash_table_insert_copy(g_transparent_plane_table, key, key->sort_plane);
         }
     }
 }
@@ -2354,7 +2354,7 @@ bool __stdcall transparent_items_compare(word first, word second, void const *co
 void transparent_queue_draw(void)
 {
 	sorted_records_draw_begin();
-	long first = g_transparent_queue.unknown04;
+	long first = g_transparent_queue.first_draw_index;
 	word *indices = (word *)g_transparent_queue.buffer;
 	for (long i = first; i < g_transparent_queue.count; ++i)
 		indices[i - first] = (word)i;
@@ -2362,7 +2362,7 @@ void transparent_queue_draw(void)
 		c_array_sorter sorter;
 		sorter.sort_2byte(indices, g_transparent_queue.count - first, transparent_items_compare, g_transparent_queue.records);
 	}
-	for (long i = 0; i < g_transparent_queue.count - (long)g_transparent_queue.unknown04; ++i)
+	for (long i = 0; i < g_transparent_queue.count - (long)g_transparent_queue.first_draw_index; ++i)
 	{
 		s_transparent_draw_item *record = (s_transparent_draw_item *)&g_transparent_queue.records[((word *)g_transparent_queue.buffer)[i]];
 		if (record->callback)
@@ -2610,13 +2610,13 @@ void visible_entry_set_transform(s_render_transform_record const *record)
 void fog_set_vertex_constants(bool enabled)
 {
     real constants[4];
-    constants[3] = 1.0f / (0.0001f > g_render_view_storage.view_context.field_d0 ? 0.0001f : g_render_view_storage.view_context.field_d0);
-    real value = g_render_view_storage.view_context.field_124 * constants[3];
+    constants[3] = 1.0f / (0.0001f > g_render_view_storage.view_context.planar_fog_depth ? 0.0001f : g_render_view_storage.view_context.planar_fog_depth);
+    real value = g_render_view_storage.view_context.fog_plane_distance * constants[3];
     value = 0.0f - value;
     constants[0] = value < 0.0f ? 0.0f : value > 1.0f ? 1.0f : value;
     constants[1] = 0.0f;
-    constants[2] = g_render_view_storage.view_context.field_44;
-    constants[3] = enabled ? g_render_view_storage.view_context.field_c8 : 0.0f;
+    constants[2] = g_render_view_storage.view_context.primary_fog_intensity;
+    constants[3] = enabled ? g_render_view_storage.view_context.planar_fog_intensity : 0.0f;
     D3DDevice_SetVertexShaderConstant(-81, constants, 1);
 }
 
@@ -2639,7 +2639,7 @@ void vertex_format_select_immediate(long format)
 void vertex_shader_select_built_in(long index)
 {
 	vertex_shader_load((s_shader_cache *)g_shader_storage.data, NONE, index);
-	select_immediate_descriptor(g_render_builtin_vertex_shader_table[index].field_0c);
+	select_immediate_descriptor(g_render_builtin_vertex_shader_table[index].immediate_vertex_format);
 }
 
 // Draws the transparent queue and drops the items that were drawn.
@@ -2647,7 +2647,7 @@ void vertex_shader_select_built_in(long index)
 bool transparent_queue_draw_and_empty(void)
 {
 	transparent_queue_draw();
-	g_transparent_queue.count = g_transparent_queue.unknown04;
+	g_transparent_queue.count = g_transparent_queue.first_draw_index;
 	return true;
 }
 
@@ -3575,22 +3575,22 @@ void __stdcall visible_entry_begin_draw(short index, long mode, bool setup)
 {
     /* read from the stack: retail passes index there, and mode in edi */
     s_visible_geometry_entry *entry = &g_visible_geometry_entries[*(short const volatile *)&index];
-    if (entry->unknown10[10] != 0xff)
+    if (entry->draw_context[10] != 0xff)
     {
-        real opacity = (real)entry->unknown10[10] * (1.0f / 255.0f);
+        real opacity = (real)entry->draw_context[10] * (1.0f / 255.0f);
         if (!(fabs(g_stipple_opacity - opacity) < 0.0001f))
         {
             D3DDevice_SetStipple(opacity_mask_for_value(opacity));
             g_stipple_opacity = opacity;
         }
     }
-    if (entry->unknown00 & 0x800)
+    if (entry->render_flags & 0x800)
         render_projection_set_constants(true, NULL, NULL);
     if (mode == 1 || mode == 3)
     {
         if (g_transparent_objects_rendering || g_first_person_rendering)
             render_state_set_stencil_mode(0);
-        else if (entry->unknown00 & 0x4000)
+        else if (entry->render_flags & 0x4000)
             render_state_set_stencil_mode(2);
     }
     if (setup)
@@ -3611,11 +3611,11 @@ void visible_entry_end_draw(short index, long mode, bool texture_applied)
 {
     /* read from the stack: retail passes index there, and mode in edi */
     s_visible_geometry_entry *entry = &g_visible_geometry_entries[*(short const volatile *)&index];
-    if (entry->unknown10[10] != 0xff)
+    if (entry->draw_context[10] != 0xff)
         apply_stipple_opacity(1.0f);
-    if (entry->unknown00 & 0x800)
+    if (entry->render_flags & 0x800)
         render_projection_set_constants(false, NULL, NULL);
-    if ((mode == 1 || mode == 3) && ((entry->unknown00 & 0x4000) || g_transparent_objects_rendering || g_first_person_rendering))
+    if ((mode == 1 || mode == 3) && ((entry->render_flags & 0x4000) || g_transparent_objects_rendering || g_first_person_rendering))
         render_state_set_stencil_mode(1);
 }
 
@@ -3921,7 +3921,7 @@ bool visible_part_get_sort_info(short index, byte *out, short part, short transf
                     s_model_section_lookup model;
                     model.definition = g_tag_instances[entry->tag & 0xffff].bytes;
                     model.section = *(byte **)(model.definition + 0x28) + section_index * 0x5c;
-                    byte *transforms = (byte *)table_entry_data(entry->unknown08);
+                    byte *transforms = (byte *)table_entry_data(entry->transform_table_handle);
                     short selected = *(short *)(model.section + 0x2c);
                     if (selected != NONE)
                     {
@@ -3942,12 +3942,12 @@ bool visible_part_get_sort_info(short index, byte *out, short part, short transf
                         context->position.y = *(real *)(transforms + 0x60);
                         context->position.z = *(real *)(transforms + 0x70);
                     }
-                    if (entry->unknown10[11] & 15)
-                        context->radius = ((entry->unknown10[11] & 15) - 5) * 0.001f;
+                    if (entry->draw_context[11] & 15)
+                        context->radius = ((entry->draw_context[11] & 15) - 5) * 0.001f;
                 }
                 else visible = false;
             }
-            else if (entry->unknown00 & 0x1000)
+            else if (entry->render_flags & 0x1000)
             {
                 s_structure_geometry_instance const *instance = *(s_structure_geometry_instance const **)((byte *)g_loaded_level_section + 0x144)
                     + ((entry->flags >> 18) & 0x7ff);
@@ -4210,12 +4210,12 @@ void transparent_queue_add_merged_groups(void)
                             continue;
                         s_transparent_depth_group const *candidate = &g_depth_groups_storage.entries[j];
                         point3f candidate_position = candidate->position;
-                        box2f candidate_bounds = *(box2f const *)candidate->unknown10;
+                        box2f candidate_bounds = *(box2f const *)candidate->projected_rectangle;
                         bool overlaps = false;
                         for (long k = 0; k < selected; ++k)
                         {
                             s_transparent_depth_group const *other = &g_depth_groups_storage.entries[(signed char)indices[k]];
-                            box2f previous = *(box2f const *)other->unknown10;
+                            box2f previous = *(box2f const *)other->projected_rectangle;
                             if (candidate_bounds.x1 > previous.x0 && candidate_bounds.y1 > previous.y0 &&
                                 previous.x1 > candidate_bounds.x0 && previous.y1 > candidate_bounds.y0)
                             {
@@ -4426,7 +4426,7 @@ void sprite_set_default_states(void)
 
 PRIVATE __forceinline void texture_surface_dimensions(long index, long *width, long *height)
 {
-    if (g_render_targets[index].data && !g_render_targets[index].flag95)
+    if (g_render_targets[index].data && !g_render_targets[index].is_pending_release)
     {
         *width = g_render_targets[index].width;
         *height = g_render_targets[index].height;
@@ -4466,7 +4466,7 @@ again:
         break;
     case 6:
         texture_stage_bind_render_target(stage, 3);
-        if (g_render_targets[3].data && !g_render_targets[3].flag95)
+        if (g_render_targets[3].data && !g_render_targets[3].is_pending_release)
         {
             *width = g_render_targets[3].width;
             *height = g_render_targets[3].height;
@@ -4475,7 +4475,7 @@ again:
         break;
     case 9: texture_stage_bind_tag_bitmap(*(long *)(g_render_globals_definition + 4), 0, stage, 0.0f); break;
     case 10:
-        if (g_reset_storage.unknown_4858c8 && g_reset_storage.shader)
+        if (g_reset_storage.light_kind && g_reset_storage.shader)
         {
             if (*(dword *)g_reset_storage.shader & 0x80000) { mode = 18; goto again; }
             if (*(long *)(g_reset_storage.shader + 0xe0) != NONE && !g_light_shader_rendering)
@@ -4495,7 +4495,7 @@ again:
         }
         break;
     case 12:
-        if (!g_reset_storage.unknown_4858c8) texture_stage_bind_tag_bitmap(*(long *)(g_render_globals_definition + 4), 0, stage, 0.0f);
+        if (!g_reset_storage.light_kind) texture_stage_bind_tag_bitmap(*(long *)(g_render_globals_definition + 4), 0, stage, 0.0f);
         else texture_stage_bind_typed_bitmap(stage, 0, *(long *)(g_reset_storage.shader + 0x7c), 1, 0, 0.0f);
         break;
     case 13:
@@ -4700,17 +4700,17 @@ void shader_pass_set(long tag, long first, long second, long third, long fourth,
     if (tag != NONE && ((dword *)g_tag_instances)[(short)tag * 4] == 0x73686164)
     {
         byte *definition = g_tag_instances[tag & 0xffff].bytes;
-        g_reset_storage.unknown_485a64 = *(word *)(definition + 0x3e);
-        g_reset_storage.unknown_485a68 = *(word *)(definition + 0x40);
-        g_reset_storage.unknown_485a6c = *(real *)(definition + 0x44);
-        g_reset_storage.unknown_485a70 = *(real *)(definition + 0x48);
+        g_reset_storage.secondary_color_mode = *(word *)(definition + 0x3e);
+        g_reset_storage.material_switch = *(word *)(definition + 0x40);
+        g_reset_storage.primary_light_scale = *(real *)(definition + 0x44);
+        g_reset_storage.ambient_light_boost = *(real *)(definition + 0x48);
     }
     else
     {
-        g_reset_storage.unknown_485a64 = 0;
-        g_reset_storage.unknown_485a68 = 0;
-        g_reset_storage.unknown_485a6c = 0.0f;
-        g_reset_storage.unknown_485a70 = 0.0f;
+        g_reset_storage.secondary_color_mode = 0;
+        g_reset_storage.material_switch = 0;
+        g_reset_storage.primary_light_scale = 0.0f;
+        g_reset_storage.ambient_light_boost = 0.0f;
     }
     shader_pass_apply(g_reset_storage.data, tag, first, second, third, fourth, scale);
 }
@@ -4854,7 +4854,7 @@ void visible_part_apply_shader(byte const *source, long tag, byte value, short i
         g_render_state_polygon_offset_slope = *(dword *)&slope;
         D3DDevice_SetRenderState(D3DRS_POLYGONOFFSETZSLOPESCALE, *(dword *)&slope);
     }
-    shader_inputs_set_context(*(void **)entry->unknown10);
+    shader_inputs_set_context(*(void **)entry->draw_context);
     shader_pass_set(first, second, tag, third, fourth, scale);
 }
 
@@ -4894,7 +4894,7 @@ void screen_effect_draw(long tag, real const *weights, long columns, long rows, 
     long width = g_render_view_storage.camera.right - g_render_view_storage.camera.left, height = g_render_view_storage.camera.bottom - g_render_view_storage.camera.top;
     long material = *(long const *)(definition + 0x44);
     s_tag_instance const *instance = &g_tag_instances[(short)material];
-    dword group = *(dword const *)instance->unknown00;
+    dword group = *(dword const *)instance->group_and_index;
     byte const *parameters;
     if (group == 0x5052544d || group == 0x70727433)
         parameters = (byte const *)particle_get_tag_interface(material)->particle_get_material_parameters();
@@ -5101,7 +5101,7 @@ void material_pass_select(long tag, long first, long third, long second, long fo
     long selected = tag == NONE ? *(long *)(g_render_globals_definition + 0xd0) : tag;
     s_shader_variant_lookup lookup;
     lookup.instance = &g_tag_instances[(short)tag];
-    dword group = *(dword const *)lookup.instance->unknown00;
+    dword group = *(dword const *)lookup.instance->group_and_index;
     if (group == 0x5052544d || group == 0x70727433)
         lookup.parameters = (byte const *)particle_get_tag_interface(tag)->particle_get_material_parameters();
     else lookup.parameters = *(byte **)(g_tag_instances[tag & 0xffff].bytes + 0x24);
@@ -5943,10 +5943,10 @@ void frame_apply_parameters(s_render_frame_parameters const *parameters)
     if (g_render_clip_distances.lo == 0.0f) g_render_clip_distances.lo = *(real const *)&g_render_default_near_clip;
     if (g_render_clip_distances.hi == 0.0f) g_render_clip_distances.hi = *(real const *)&g_render_default_far_clip;
     real lower_bound = *(real const *)&g_render_default_near_clip;
-    if (g_timed_effect_globals && g_timed_effect_globals->unknown190 > 0.0f) lower_bound = g_timed_effect_globals->unknown190;
+    if (g_timed_effect_globals && g_timed_effect_globals->near_clip_distance > 0.0f) lower_bound = g_timed_effect_globals->near_clip_distance;
     g_render_clip_distances.lo = lower_bound;
     real upper_bound = *(real const *)&g_render_default_far_clip;
-    if (g_timed_effect_globals && g_timed_effect_globals->unknown194 > 0.0f) upper_bound = g_timed_effect_globals->unknown194;
+    if (g_timed_effect_globals && g_timed_effect_globals->far_clip_distance > 0.0f) upper_bound = g_timed_effect_globals->far_clip_distance;
     g_render_clip_distances.hi = upper_bound;
     visibility_slots_begin_frame();
     geometry_cache_update();
@@ -5960,7 +5960,7 @@ void frame_apply_parameters(s_render_frame_parameters const *parameters)
     }
     g_render_state_dxt1_noise_enabled = 0;
     D3DDevice_SetRenderState(D3DRS_DXT1NOISEENABLE, 0);
-    real gamma = g_timed_effect_globals->unknown3f8;
+    real gamma = g_timed_effect_globals->screen_gamma;
     if (g_fog_gamma_weight > 0.0f && g_frame_storage.left == 0 && g_frame_storage.top == 0 &&
         g_frame_storage.right == 640 && g_frame_storage.bottom == 480 && g_render_player_view_count <= 1)
     {
@@ -6163,7 +6163,7 @@ void __stdcall visible_entries_queue_marked_parts(long group, dword selection_ma
     for (long index = begin; index < end; ++index)
     {
         s_visible_geometry_entry *entry = &g_visible_geometry_entries[(short)index];
-        if (entry->unknown00 & 0x400)
+        if (entry->render_flags & 0x400)
         {
             if (!group)
             {
@@ -6181,21 +6181,21 @@ void __stdcall visible_entries_queue_marked_parts(long group, dword selection_ma
             }
             continue;
         }
-        if (!((entry->unknown00 & selection_mask) & 0x1fffff) ||
-            ((entry->flags >> 4) & 0x1f) != level || !(entry->unknown00 & 1) ||
-            entry->unknown10[0xa] <= 0u) continue;
+        if (!((entry->render_flags & selection_mask) & 0x1fffff) ||
+            ((entry->flags >> 4) & 0x1f) != level || !(entry->render_flags & 1) ||
+            entry->draw_context[0xa] <= 0u) continue;
         byte weight = g_visible_geometry_globals.weights[index];
         long transform_index = entry->flags & 0xf;
         byte material_index = g_visible_geometry_globals.material_indices[(short)index];
         long material = NONE;
         if (material_index != 0xff) material = g_visible_geometry_globals.materials[material_index];
-        byte *geometry = (byte *)visible_geometry_get_section_data((short)index, (bool)((entry->unknown00 >> 12) & 1), false);
+        byte *geometry = (byte *)visible_geometry_get_section_data((short)index, (bool)((entry->render_flags >> 12) & 1), false);
         if (!geometry) continue;
         for (long part = 0; part < *(long *)geometry; ++part)
         {
             byte context[0x2c];
             if (visible_part_get_sort_info((short)index, context, (short)part, (short)transform_index) &&
-                visible_geometry_part_is_visible(*(dword const **)(entry->unknown10 + 4), (short)index, part))
+                visible_geometry_part_is_visible(*(dword const **)(entry->draw_context + 4), (short)index, part))
             {
                 long chosen = *(long *)context;
                 if (material != NONE) chosen = material;
@@ -6272,10 +6272,10 @@ void lens_flares_render_additive()
 
 struct s_sprite_strip_point
 {
-    point3f field_0;
+    point3f position;
     real field_c;
-    real field_10;
-    dword field_14;
+    real half_height;
+    dword color;
 };
 void sprite_strip_get_segment_midpoint(s_sprite_strip_point const *a, bool perspective, s_sprite_strip_point *out);
 bool render_project_displacement(vector3f const *direction, point3f const *point, s_camera const *camera,
@@ -6321,10 +6321,10 @@ bool __stdcall sprite_strip_draw(long tag, s_sprite_strip_point const *points, l
             {
                 sprite_strip_get_segment_midpoint(points + i, segments && perspective, midpoints + i);
                 vector3f direction;
-                vector3d_from_points3d(&points[i].field_0, &points[i + 1].field_0, &direction);
+                vector3d_from_points3d(&points[i].position, &points[i + 1].position, &direction);
                 normalize_inline(&direction);
                 point2f screen;
-                if (render_project_displacement(&direction, &midpoints[i].field_0, &g_render_view_storage.projection.camera, &g_render_view_storage.projection.scale, true, true, &screen))
+                if (render_project_displacement(&direction, &midpoints[i].position, &g_render_view_storage.projection.camera, &g_render_view_storage.projection.scale, true, true, &screen))
                 {
                     rotations[i].x = (real)cos(atan2(screen.y, screen.x));
                     rotations[i].y = (real)sin(atan2(screen.y, screen.x));
@@ -6351,10 +6351,10 @@ bool __stdcall sprite_strip_draw(long tag, s_sprite_strip_point const *points, l
             if (filtered)
             {
                 vector3f delta;
-                vector3d_from_points3d(&points[i].field_0, &g_render_view_storage.camera.position, &delta);
-                point3f position = points[i].field_0;
+                vector3d_from_points3d(&points[i].position, &g_render_view_storage.camera.position, &delta);
+                point3f position = points[i].position;
                 real depth = 0.0f - basis_dot_xzy(&delta, &g_render_view_storage.camera.forward);
-                real radius = points[i].field_10;
+                real radius = points[i].half_height;
                 real low = PIN(depth - radius, g_render_view_storage.camera.near_distance, g_render_view_storage.camera.far_distance);
                 real high = PIN(depth + radius, g_render_view_storage.camera.near_distance, g_render_view_storage.camera.far_distance);
                 if (high > low && depth != 0.0f)
@@ -6363,8 +6363,8 @@ bool __stdcall sprite_strip_draw(long tag, s_sprite_strip_point const *points, l
                     if (depth_ramp_set_pixel_shader((byte const *)NONE, low, high, 0, true, true, true, false, &adjusted_depth) && depth != adjusted_depth)
                     {
                         real scale = (adjusted_depth / depth) * 0.0f + 1.0f;
-                        real shift = 0.0f - (depth - adjusted_depth) * points[i].field_10;
-                        point_offset_along_vector(&points[i].field_0, &delta, shift, &position);
+                        real shift = 0.0f - (depth - adjusted_depth) * points[i].half_height;
+                        point_offset_along_vector(&points[i].position, &delta, shift, &position);
                         vertex_shader_load((s_shader_cache *)g_shader_storage.data, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x84), 0);
                         vertex_shader_apply(g_shader_storage.data);
                         texture_stages_apply();
@@ -6402,19 +6402,19 @@ bool __stdcall sprite_strip_draw(long tag, s_sprite_strip_point const *points, l
                         transforms[3].rows[1].z = 0.0f;
                         transforms[3].rows[1].w = 0.0f;
                         D3DDevice_SetVertexShaderConstant(-78, transforms, 8);
-                        real width = points[i].field_c > points[i].field_10 ? points[i].field_c : points[i].field_10;
-                        sprite_draw_at_depth(&position, adjusted_depth, width * scale, points[i].field_10 * scale,
-                            rotations[i].x, rotations[i].y, points[i].field_14);
+                        real width = points[i].field_c > points[i].half_height ? points[i].field_c : points[i].half_height;
+                        sprite_draw_at_depth(&position, adjusted_depth, width * scale, points[i].half_height * scale,
+                            rotations[i].x, rotations[i].y, points[i].color);
                     }
                 }
             }
             else
             {
                 real const &span = points[i].field_c;
-                real const &radius = points[i].field_10;
+                real const &radius = points[i].half_height;
                 real width = span > radius ? span : radius;
-                sprite_draw(&points[i].field_0, width, radius,
-                    rotations[i].x, rotations[i].y, points[i].field_14);
+                sprite_draw(&points[i].position, width, radius,
+                    rotations[i].x, rotations[i].y, points[i].color);
             }
         }
     }
@@ -6797,10 +6797,10 @@ void __stdcall light_beam_draw(void *payload)
                 colour.alpha = clamp_callback(opacity * fade, 0.0f, 1.0f);
                 point3f point;
                 point_offset_along_vector(&state->position, &state->first, length, &point);
-                points[i].field_0 = point;
+                points[i].position = point;
                 points[i].field_c = width * output[0];
-                points[i].field_10 = width * output[1];
-                points[i].field_14 = pack_color4f(&colour);
+                points[i].half_height = width * output[1];
+                points[i].color = pack_color4f(&colour);
             }
             sprite_strip_draw(*(long *)(entry + 8), points, *(long *)(entry + 0xc), 0,
                 horizontal, vertical, false, false, filtered);
@@ -7288,7 +7288,7 @@ void render_queues_build(long mode)
         g_render_source_storage.groups[0].first = 0;
         g_render_source_storage.groups[0].flags = 0;
         g_transparent_queue.count = 0;
-        g_transparent_queue.unknown04 = 0;
+        g_transparent_queue.first_draw_index = 0;
     }
     else
     {
@@ -7443,7 +7443,7 @@ void render_device_dispose()
     if (g_timed_effect_globals)
     {
         memset(g_timed_effect_globals, 0, 0x3fc);
-        if (g_render_targets[18].data && !g_render_targets[18].flag95) g_render_targets[18].flag95 = 1;
+        if (g_render_targets[18].data && !g_render_targets[18].is_pending_release) g_render_targets[18].is_pending_release = 1;
     }
     frame_buffers_release();
     small_render_targets_dispose();
@@ -7516,8 +7516,8 @@ void __stdcall view_stack_activate_frame(s_saved_frame_view const *frame)
     shader_state_reset((s_render_reset_state *)g_reset_storage.data);
     if (((byte const *)frame)[0x26c])
     {
-        memcpy(&g_frame_storage.field_14c, ((byte const *)frame) + 0x14c, 0x120);
-        fog_set_shader_constants((byte const *)&g_frame_storage.field_14c, &g_render_view_storage.camera.position, &g_render_view_storage.camera.forward);
+        memcpy(&g_frame_storage.fog_mode, ((byte const *)frame) + 0x14c, 0x120);
+        fog_set_shader_constants((byte const *)&g_frame_storage.fog_mode, &g_render_view_storage.camera.position, &g_render_view_storage.camera.forward);
     }
 }
 
@@ -7641,13 +7641,13 @@ void render_view_draw_scene(bool skip_effects)
     }
     bool draw_ui = !skip_effects && g_frame_parameters.mode != 6;
     bool world_effects = !skip_effects && g_frame_parameters.mode != 7 && render_view_is_full_screen();
-    if (!frame_mode_omits_screen_effects() && !skip_effects && effect && effect->unknown3c &&
-        effect->unknown40 > 0.0f && render_view_is_full_screen() && render_target_is_available(18))
+    if (!frame_mode_omits_screen_effects() && !skip_effects && effect && effect->is_depth_blur_active &&
+        effect->depth_split_distance > 0.0f && render_view_is_full_screen() && render_target_is_available(18))
     {
-        render_view_passes(1, 1, false, world_effects, 1, 1, effect->unknown40);
+        render_view_passes(1, 1, false, world_effects, 1, 1, effect->depth_split_distance);
         g_visible_geometry_globals.state = (s_visible_geometry_pass *)&g_visibility_camera_query;
-        render_view_passes(1, 1, false, world_effects, 2, 2, effect->unknown40);
-        render_filter_depth_of_field(effect->unknown44, effect->unknown48, effect->unknown40);
+        render_view_passes(1, 1, false, world_effects, 2, 2, effect->depth_split_distance);
+        render_filter_depth_of_field(effect->near_blur_strength, effect->far_blur_strength, effect->depth_split_distance);
     }
     else render_view_passes(1, 1, draw_ui, world_effects, 0, 0, 0.0f);
 }
@@ -7677,20 +7677,20 @@ void render_map_begin()
     if (effects)
     {
         memset(effects, 0, 0x3fc);
-        effects->unknown180[0] = 1.0f;
-        effects->unknown180[1] = 1.0f;
-        effects->unknown180[2] = 1.0f;
-        effects->unknown180[3] = 1.0f;
-        effects->unknown3f8 = 1.0f;
+        effects->channel_scales[0] = 1.0f;
+        effects->channel_scales[1] = 1.0f;
+        effects->channel_scales[2] = 1.0f;
+        effects->channel_scales[3] = 1.0f;
+        effects->screen_gamma = 1.0f;
     }
-    struct s_bloom_fade { real unknown00[2]; real unknown08[2]; real unknown10[2]; };
-    struct s_bloom_settings_view { long unknown00; s_bloom_fade entries[2]; };
+    struct s_bloom_fade { real unknown00[2]; real base_strength[2]; real strength_adjustment[2]; };
+    struct s_bloom_settings_view { long is_cutscene_active; s_bloom_fade entries[2]; };
     s_bloom_settings_view *s = (s_bloom_settings_view *)g_bloom_settings;
-    s->unknown00 = 0;
+    s->is_cutscene_active = 0;
     for (long i = 0; i < 2; ++i)
     {
-        s->entries[i].unknown08[1] = 0.5f;
-        s->entries[i].unknown10[1] = 0.5f;
+        s->entries[i].base_strength[1] = 0.5f;
+        s->entries[i].strength_adjustment[1] = 0.5f;
     }
     ((byte *)g_bloom_overrides)[0] = 0;
     ((byte *)g_bloom_overrides)[1] = 0;
@@ -7703,7 +7703,7 @@ void render_map_begin()
     ((byte *)g_bloom_overrides)[0x1a] = 0;
     memset(&g_render_state_storage, 0, sizeof(g_render_state_storage));
     for (long i = 0; i < 0x1ff; ++i) visibility_slot_release(i);
-    if (effects) effects->unknown190 = 0.0f;
+    if (effects) effects->near_clip_distance = 0.0f;
     // Keep the effect write before the pointer clear.
     _ReadWriteBarrier();
     g_shader_input_context = 0;
@@ -7959,7 +7959,7 @@ void render_device_initialize()
     render_memory_initialize();
     if (success && frame_buffers_create() && small_render_targets_create() && render_targets_initialize() && placeholder_textures_create() && transparent_queue_initialize())
     {
-        g_render_builtin_vertex_shader_table[0].field_0c = 0x24;
+        g_render_builtin_vertex_shader_table[0].immediate_vertex_format = 0x24;
         if (font_render_cache_initialize())
         {
             memcpy(&g_4b72b4, g_real_math_origin3d, sizeof(g_4b72b4));

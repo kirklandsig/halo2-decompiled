@@ -81,7 +81,7 @@ struct s_planar_camera
 	byte unknown6d[3];
 	real offset;
 	plane3f plane;
-	byte unknown84[4];
+	byte has_far_plane[4];
 	real depth;
 	bool valid;
 	byte unknown8d[3];
@@ -124,7 +124,7 @@ void planar_camera_from_view(s_planar_camera_source const *source, s_planar_came
 	vector3f const &normal = source->normal;
 	state->plane.n = normal;
 	state->plane.d = normal.k * source->origin.z + normal.j * source->origin.y + normal.i * source->origin.x + source->offset;
-	*(bool *)state->unknown84 = true;
+	*(bool *)state->has_far_plane = true;
 	state->depth = source->depth;
 	box2f const *rectangle = (box2f const *)(view + 0x68);
 	rectangle_corners(rectangle, state->outline.points);
@@ -181,25 +181,25 @@ struct s_sort_record
 {
 	word index;
 	word key;
-	byte unknown04;
+	byte material_variant;
 	byte group;
 	word subkey;
-	word value08;
+	word vertex_shader_variant;
 	word unknown0a;
-	dword value0c;
-	dword value10;
+	dword geometry_key;
+	dword shader_block;
 	dword unknown14;
 };
 
 struct s_record_source
 {
 	bool (__stdcall *fill)(long, void *, long, long, long, void *, s_sort_record *);
-	dword unknown04;
+	dword draw;
 	long key;
 	void *context;
 	dword flags;
-	byte value14;
-	byte value15;
+	byte stage_entry_index;
+	byte pass_index;
 	word unknown16;
 };
 
@@ -239,7 +239,7 @@ public:
 PRIVATE __forceinline byte *record_format_groups(long tag_index)
 {
 	long *reference;
-	dword kind = *(dword *)g_tag_instances[(short)tag_index].unknown00;
+	dword kind = *(dword *)g_tag_instances[(short)tag_index].group_and_index;
 	if (kind == 0x5052544d || kind == 0x70727433)
 	{
 		c_record_reference_view *provider = (c_record_reference_view *)particle_get_tag_interface(tag_index);
@@ -303,17 +303,17 @@ bool __stdcall placement_geometry_fill_record(long tag, long context, long pass,
 	s_geometry_block_info *block = (s_geometry_block_info *)(*(byte **)(table + 0x14) + *(short *)(record + 6) * 0x2c);
 	if (geometry_cache_block_acquire(block, 3) && *(word *)(record + 0xe) > 0)
 	{
-		out->value0c = handle;
-		out->unknown04 = 0;
+		out->geometry_key = handle;
+		out->material_variant = 0;
 		out->group = 4;
 		out->subkey = 0xffff;
 		byte *material = record_material(tag, pass, stage, entry);
-		out->value10 = (dword)material;
-		out->value08 = 0;
+		out->shader_block = (dword)material;
+		out->vertex_shader_variant = 0;
 		out->unknown14 = 0;
 		// The helper returns 0 or 1, so its low byte is the bool result.
 		union { long value; bool ready; } result;
-		result.value = vertex_shader_has_variant(*(long *)((byte *)out->value10 + 0x100), 0);
+		result.value = vertex_shader_has_variant(*(long *)((byte *)out->shader_block + 0x100), 0);
 		return result.ready;
 	}
 	return false;
@@ -326,7 +326,7 @@ bool __stdcall placement_model_fill_record(long tag, long context, long pass, lo
     bool final_value;
 	(void)&tag; (void)&context; (void)&pass; (void)&stage;
 	(void)&entry; (void)&handle; (void)&out;
-	out->unknown04 = 0;
+	out->material_variant = 0;
 	if (stage == 1) { final_value = false; goto complete; }
 	byte *table = placement_table_get();
 	byte *record = *(byte **)(table + 0x1c) + (((dword)handle >> 8) & 0x3fffff) * 24;
@@ -335,16 +335,16 @@ bool __stdcall placement_model_fill_record(long tag, long context, long pass, lo
 	s_geometry_block_info *block = (s_geometry_block_info *)(*(byte **)(table + 0x14) + *(short *)(record + 6) * 0x2c);
 	if (geometry_cache_block_acquire((s_geometry_block_info *)(definition + 0x38), 3) && geometry_cache_block_acquire(block, 3))
 	{
-		dword index = out->unknown04;
+		dword index = out->material_variant;
 		out->group = 1;
 		out->subkey = 0xffff;
-		out->value0c = handle;
+		out->geometry_key = handle;
 		byte *material = record_material(tag, pass, stage, entry) + index * 0x132;
-		out->value10 = (dword)material;
-		out->value08 = 1;
+		out->shader_block = (dword)material;
+		out->vertex_shader_variant = 1;
 		out->unknown14 = 0;
 		union { long value; bool ready; } availability;
-		availability.value = vertex_shader_has_variant(*(long *)((byte *)out->value10 + 0x100), 1);
+		availability.value = vertex_shader_has_variant(*(long *)((byte *)out->shader_block + 0x100), 1);
 		final_value = availability.ready;
 		goto complete;
 	}
@@ -356,7 +356,7 @@ complete:
 static __forceinline byte *material_get_format_groups(long tag_index)
 {
 	long *reference;
-	dword const *kind_pointer = (dword const *)g_tag_instances[(short)tag_index].unknown00;
+	dword const *kind_pointer = (dword const *)g_tag_instances[(short)tag_index].group_and_index;
 	dword const *const &kept_kind = kind_pointer;
 	dword kind = *kept_kind;
 	if (kind == 0x5052544d || kind == 0x70727433)
@@ -411,21 +411,21 @@ bool __stdcall placement_quads_fill_record(long tag, long context, long pass, lo
 	byte *part = *(byte **)(definition + 0x14) + record[1] * 20;
 	if (geometry_cache_block_acquire(block, 3) && *(word *)(record + 0xe) > 0)
 	{
-		out->value0c = handle;
-		out->unknown04 = 0;
+		out->geometry_key = handle;
+		out->material_variant = 0;
 		out->group = 4;
 		out->subkey = 0xffff;
 		byte *material = material_stage_get_block(tag, pass, stage, entry);
-		out->value10 = (dword)material;
+		out->shader_block = (dword)material;
 		switch (part[4])
 		{
-		case 3: out->value08 = 7; break;
-		case 4: out->value08 = 8; break;
-		default: out->value08 = 0; break;
+		case 3: out->vertex_shader_variant = 7; break;
+		case 4: out->vertex_shader_variant = 8; break;
+		default: out->vertex_shader_variant = 0; break;
 		}
 		out->unknown14 = 0;
 		union { long value; bool ready; } availability;
-		availability.value = vertex_shader_has_variant(*(long *)(material + 0x100), out->value08);
+		availability.value = vertex_shader_has_variant(*(long *)(material + 0x100), out->vertex_shader_variant);
 		return availability.ready;
 	}
 	return false;
@@ -439,17 +439,17 @@ bool render_queue_add_source(s_record_sources *data, long tag_index, long pass, 
 	t_record_fill fill, dword value04, void *context, byte value14)
 {
 	bool result = false;
-	if (data->count < (long)data->unknown00)
+	if (data->count < (long)data->capacity)
 	{
 		byte *groups = record_format_groups(tag_index);
 		dword flags = *(dword *)(*(byte **)(groups + 4) + pass * 10 + 2);
 		s_record_source *source = &data->sources[data->count++];
 		source->fill = fill;
-		source->unknown04 = value04;
+		source->draw = value04;
 		source->context = context;
 		source->key = tag_index;
-		source->value14 = value14;
-		source->value15 = (byte)pass;
+		source->stage_entry_index = value14;
+		source->pass_index = (byte)pass;
 		source->flags = (flags & and_mask) | or_mask;
 		data->flags |= source->flags;
 		result = true;
@@ -463,17 +463,17 @@ s_render_source_storage g_render_source_storage;
 // @retail 0x3b8a0
 void render_queues_initialize(void)
 {
-	g_render_source_storage.groups[0].unknown00 = 0xa00;
+	g_render_source_storage.groups[0].capacity = 0xa00;
 	g_render_source_storage.groups[0].count = 0;
 	void *buffer = VirtualAlloc(0, 0xf000, 0x101000, PAGE_READWRITE);
 	if (!buffer) GetLastError();
 	g_render_source_storage.groups[0].sources = (s_record_source *)buffer;
-	g_render_source_storage.groups[1].unknown00 = 0x400;
+	g_render_source_storage.groups[1].capacity = 0x400;
 	g_render_source_storage.groups[1].count = 0;
 	buffer = VirtualAlloc(0, 0x6000, 0x101000, PAGE_READWRITE);
 	if (!buffer) GetLastError();
 	g_render_source_storage.groups[1].sources = (s_record_source *)buffer;
-	g_render_source_storage.groups[2].unknown00 = 0x200;
+	g_render_source_storage.groups[2].capacity = 0x200;
 	g_render_source_storage.groups[2].count = 0;
 	buffer = VirtualAlloc(0, 0x3000, 0x101000, PAGE_READWRITE);
 	if (!buffer) GetLastError();
@@ -519,14 +519,14 @@ bool __stdcall render_record_compare_shader(void const *a, void const *b, void c
 {
 	s_sort_record const *left = (s_sort_record const *)a;
 	s_sort_record const *right = (s_sort_record const *)b;
-	if (left->value10 > right->value10) return true;
-	if (left->value10 < right->value10) return false;
+	if (left->shader_block > right->shader_block) return true;
+	if (left->shader_block < right->shader_block) return false;
 	if (left->key > right->key) return true;
 	if (left->key < right->key) return false;
 	if (left->group > right->group) return true;
 	if (left->group < right->group) return false;
-	if (left->value08 > right->value08) return true;
-	if (left->value08 < right->value08) return false;
+	if (left->vertex_shader_variant > right->vertex_shader_variant) return true;
+	if (left->vertex_shader_variant < right->vertex_shader_variant) return false;
 	return false;
 }
 
@@ -540,12 +540,12 @@ bool __stdcall render_record_compare_group(void const *a, void const *b, void co
 	if (left->group < right->group) return false;
 	if (left->subkey > right->subkey) return true;
 	if (left->subkey < right->subkey) return false;
-	if (left->value10 > right->value10) return true;
-	if (left->value10 < right->value10) return false;
+	if (left->shader_block > right->shader_block) return true;
+	if (left->shader_block < right->shader_block) return false;
 	if (left->key > right->key) return true;
 	if (left->key < right->key) return false;
-	if (left->value0c > right->value0c) return true;
-	if (left->value0c < right->value0c) return false;
+	if (left->geometry_key > right->geometry_key) return true;
+	if (left->geometry_key < right->geometry_key) return false;
 	if (left->index > right->index) return true;
 	if (left->index < right->index) return false;
 	return false;
@@ -571,11 +571,11 @@ long render_queue_collect_records(s_record_sources *data, void *context, long mo
 		if (source->flags & (1 << mode))
 		{
 			long key = source->key;
-			long value15 = source->value15;
+			long value15 = source->pass_index;
 			s_sort_record *record = &out[count++];
 			record->index = (word)i;
 			record->key = (word)source->key;
-			if (!source->fill(key, context, value15, mode, source->value14, source->context, record))
+			if (!source->fill(key, context, value15, mode, source->stage_entry_index, source->context, record))
 				--count;
 		}
 	}
@@ -600,11 +600,11 @@ void render_queue_draw_stage(void *context, s_record_sources *data, long mode)
         do
         {
             s_record_source *source = &data->sources[record->index];
-            if (*(long *)((byte *)record->value10 + 0x100) != NONE)
+            if (*(long *)((byte *)record->shader_block + 0x100) != NONE)
             {
-                t_record_draw callback = (t_record_draw)source->unknown04;
-                callback(source->key, *context_reference, source->value15, mode,
-                    source->value14, source->context, record);
+                t_record_draw callback = (t_record_draw)source->draw;
+                callback(source->key, *context_reference, source->pass_index, mode,
+                    source->stage_entry_index, source->context, record);
             }
             count = remaining;
             ++record;
@@ -669,7 +669,7 @@ void render_mode_draw_queue(void)
     shader_state_reset((s_render_reset_state *)g_reset_storage.data);
     long mode = g_render_active_mode;
     if (((1 << mode) & 0xbffdee) &&
-        (mode != 16 || g_frame_storage.field_14c == 3 || g_transparent_objects_rendering || g_first_person_rendering))
+        (mode != 16 || g_frame_storage.fog_mode == 3 || g_transparent_objects_rendering || g_first_person_rendering))
         render_queue_draw_stage(g_render_active_mode_group, g_render_active_mode_sources, mode);
     g_render_queue_drawn_mode = NONE;
 }
@@ -684,7 +684,7 @@ bool material_choose_detail_pass(long level, long tag, real distance, long *out)
     long const *tag_pointer = &tag;
     byte *groups = record_format_groups(*tag_pointer);
     long count = *(long *)groups;
-    if (g_render_view_storage.field_279)
+    if (g_render_view_storage.uses_detail_override)
         distance *= 2.0f;
     if (level != 5)
     {
@@ -692,7 +692,7 @@ bool material_choose_detail_pass(long level, long tag, real distance, long *out)
         for (selected = 0; selected < count; ++selected)
         {
             long *reference;
-            dword kind = *(dword *)g_tag_instances[(short)*tag_pointer].unknown00;
+            dword kind = *(dword *)g_tag_instances[(short)*tag_pointer].group_and_index;
             if (kind == 0x5052544d || kind == 0x70727433)
             {
                 c_record_reference_view *provider = 0;
@@ -1231,8 +1231,8 @@ void render_queue_add_visible_part(long index, long part_index, long group, byte
     }
     if ((flags & 0xffff7fff) || force)
     {
-        bool first = (entry->unknown00 & 2) != 0;
-        bool second = (entry->unknown00 & 4) && group != 3;
+        bool first = (entry->render_flags & 2) != 0;
+        bool second = (entry->render_flags & 4) && group != 3;
         if (first && second && group != 0)
             render_queue_add_material(2, material, priority, record_definition_level(definition), *(word const *)part,
                 and_mask, or_mask, (t_record_fill)visible_part_fill_record, (dword)visible_part_draw_record, (void *)handle);
@@ -1275,11 +1275,11 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
     short index = (short)(handle >> 8);
     s_visible_geometry_entry *source = &g_visible_geometry_entries[index];
     long mode = material_stage_choose_variant(tag, stage, pass, source->tag != NONE,
-        (bool)((source->unknown00 >> 10) & 1));
+        (bool)((source->render_flags >> 10) & 1));
     switch (stage)
     {
     case 3:
-        switch (source->unknown00 >> 29)
+        switch (source->render_flags >> 29)
         {
         case 0: mode = 0; break;
         case 1: mode = 1; break;
@@ -1298,7 +1298,7 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
             byte *pass_entry = *(byte **)(groups + 4) + pass * 10;
             tag = *(long *)(g_render_globals_definition + 0xd0);
             pass = 0;
-            byte *object = *(byte **)source->unknown10;
+            byte *object = *(byte **)source->draw_context;
             if (object)
             {
                 if (!(*(dword *)(pass_entry + 2) & 0x8000)) mode = object[0x76] >= 0xff;
@@ -1314,17 +1314,17 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
         {
             tag = *(long *)(g_render_globals_definition + 0xd0);
             pass = 0;
-            byte *object = *(byte **)source->unknown10;
-            if (object && g_render_view_storage.view_context.field_88 != NONE && !g_render_view_storage.view_context.field_b4 &&
-                (g_render_view_storage.view_context.field_a4 > g_render_view_storage.view_context.field_a8 ? g_render_view_storage.view_context.field_a4 : g_render_view_storage.view_context.field_a8) > 0.0f && object[0x76] < 0xff)
+            byte *object = *(byte **)source->draw_context;
+            if (object && g_render_view_storage.view_context.fog_sheet_index != NONE && !g_render_view_storage.view_context.draws_sheets_early &&
+                (g_render_view_storage.view_context.minimum_sheet_opacity > g_render_view_storage.view_context.maximum_sheet_opacity ? g_render_view_storage.view_context.minimum_sheet_opacity : g_render_view_storage.view_context.maximum_sheet_opacity) > 0.0f && object[0x76] < 0xff)
                 mode = 0;
         }
         break;
     }
     case 16:
     {
-        bool enabled = g_render_view_storage.view_context.field_130 && !g_transparent_objects_rendering && !g_first_person_rendering;
-        dword bits = source->unknown00;
+        bool enabled = g_render_view_storage.view_context.uses_layered_planar_fog && !g_transparent_objects_rendering && !g_first_person_rendering;
+        dword bits = source->render_flags;
         if ((bits >> 7) & 1)
         {
             if ((bits >> 8) & 1) mode = enabled ? NONE : 1;
@@ -1335,7 +1335,7 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
         break;
     }
     }
-    out->unknown04 = (byte)mode;
+    out->material_variant = (byte)mode;
     if (mode != NONE)
     {
         if (source->flags >> 29)
@@ -1343,17 +1343,17 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
             if (source->flags >> 29 != 1)
             {
                 out->group = 2;
-                out->value0c = ((source->flags >> 9) & 0x1ff) | ((source->tag & 0xffff) << 11);
+                out->geometry_key = ((source->flags >> 9) & 0x1ff) | ((source->tag & 0xffff) << 11);
             }
             else
             {
                 out->group = 1;
-                out->value0c = ((source->flags >> 9) & 0x1ff) | ((source->tag & 0xffff) << 11);
+                out->geometry_key = ((source->flags >> 9) & 0x1ff) | ((source->tag & 0xffff) << 11);
             }
         }
         else
             out->group = 1;
-        byte *section = (byte *)visible_geometry_get_section_info(index, (bool)((source->unknown00 >> 12) & 1));
+        byte *section = (byte *)visible_geometry_get_section_info(index, (bool)((source->render_flags >> 12) & 1));
         byte *geometry;
         {
             s_visible_geometry_entry *entry = &g_visible_geometry_entries[index];
@@ -1366,7 +1366,7 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
             else
             {
                 byte *structure = (byte *)g_loaded_level_section;
-                if (!(bool)((source->unknown00 >> 12) & 1))
+                if (!(bool)((source->render_flags >> 12) & 1))
                     geometry = *(byte **)(*(byte **)(structure + 0xa0) + ((entry->flags >> 9) & 0x1ff) * 0xb0 + 0x50);
                 else
                 {
@@ -1377,8 +1377,8 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
             }
         }
         byte *geometry_entry = *(byte **)(geometry + 4) + (short)key * 72;
-        dword material_index = out->unknown04;
-        out->value10 = (dword)(record_material(tag, pass, stage, entry_index) + material_index * 0x132);
+        dword material_index = out->material_variant;
+        out->shader_block = (dword)(record_material(tag, pass, stage, entry_index) + material_index * 0x132);
         word primitive = *(word *)geometry_entry;
         bool first;
         switch (primitive)
@@ -1398,12 +1398,12 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
         }
         byte selection = first ? section[0x10] : section[0x11];
         long shader = vertex_shader_get_variant(*(word *)(section + 0x14), (signed char)selection,
-            *(long *)((byte *)out->value10 + 0x100));
-        out->value08 = (word)shader;
-        out->unknown14 = *(dword *)source->unknown10;
-        result = (byte)vertex_shader_has_variant(*(long *)((byte *)out->value10 + 0x100), (word)shader) != 0;
+            *(long *)((byte *)out->shader_block + 0x100));
+        out->vertex_shader_variant = (word)shader;
+        out->unknown14 = *(dword *)source->draw_context;
+        result = (byte)vertex_shader_has_variant(*(long *)((byte *)out->shader_block + 0x100), (word)shader) != 0;
         if (stage == 5)
-            result = (bool)((source->unknown00 >> 13) & 1);
+            result = (bool)((source->render_flags >> 13) & 1);
     }
     return result;
 }
@@ -1444,7 +1444,7 @@ bool __stdcall water_render(bool render, bool clear)
             {
                 s_tag_instance *instance = g_tag_instances + (short)tag;
                 byte *material_reference;
-                switch (*(dword *)instance->unknown00)
+                switch (*(dword *)instance->group_and_index)
                 {
                 case 0x5052544d:
                 case 0x70727433:
@@ -1624,7 +1624,7 @@ void __stdcall visible_part_draw_record(long tag, long first, long second, long 
     }
     bool compound = (definition[0x16] & 1) != 0;
     long entry_index = index;
-    dword entry_flags = g_visible_geometry_entries[entry_index].unknown00;
+    dword entry_flags = g_visible_geometry_entries[entry_index].render_flags;
     s_visible_geometry_entry *entry = &g_visible_geometry_entries[entry_index];
     bool texture_applied = false;
     if ((entry_flags & 0x4000) && mode == 16) return;
@@ -1633,7 +1633,7 @@ void __stdcall visible_part_draw_record(long tag, long first, long second, long 
     shader_update_render_textures(tag, mode);
     visible_entry_set_transform((s_render_transform_record *)entry);
     visible_geometry_set_vertex_bounds((dword *)entry, (word *)part);
-    byte const *selection = (byte const *)visible_geometry_get_section_info(index, (entry->unknown00 & 0x1000) != 0);
+    byte const *selection = (byte const *)visible_geometry_get_section_info(index, (entry->render_flags & 0x1000) != 0);
     void *extra = 0;
     if (mode == 5 && entry->tag != NONE && !compound)
     {
@@ -1641,13 +1641,13 @@ void __stdcall visible_part_draw_record(long tag, long first, long second, long 
         if (*(long *)(model + 0x74) > 0)
         {
             s_light_transfer_definition *resource = *(s_light_transfer_definition **)(model + 0x78);
-            long key = **(long **)entry->unknown10;
+            long key = **(long **)entry->draw_context;
             light_transfer_set_shader_constants(key, (s_surface_size const *)resource, entry->flags & 15);
             extra = light_transfer_get_vertex_stream(key, resource, ((entry->flags >> 9) & 0x1ff));
         }
     }
     void *mask = 0, *stream = 0;
-    if (mode == 3 && (entry->unknown00 >> 29) != 3 && !compound)
+    if (mode == 3 && (entry->render_flags >> 29) != 3 && !compound)
     {
         long bitmap = NONE;
         long texture = NONE;
@@ -1655,7 +1655,7 @@ void __stdcall visible_part_draw_record(long tag, long first, long second, long 
         {
             if (entry->tag != NONE)
             {
-                if ((entry->unknown00 >> 29) != 2)
+                if ((entry->render_flags >> 29) != 2)
                 {
                     s_lightmap_geometry_view *data = *(s_lightmap_geometry_view **)((byte *)g_level_baked_lighting + 0x84);
                     mask = primitive_mask_get(data, ((entry->flags >> 18) & 0x7ff), false, ((entry->flags >> 9) & 0x1ff));
@@ -1718,10 +1718,10 @@ void __stdcall visible_part_draw_record(long tag, long first, long second, long 
     {
         visible_part_apply_shader(part, mode, value, entry_index, tag, second, fourth, record[4]);
         visible_entry_begin_draw(entry_index, mode, compound);
-        bool strip = TEST_FIELD_BIT((entry->unknown00 >> 9) & 1) && !(part[2] & 8);
-        bool filtered = (entry->unknown00 & 0x40) && *(long *)(entry->unknown10 + 4) && *(long *)(geometry + 8);
+        bool strip = TEST_FIELD_BIT((entry->render_flags >> 9) & 1) && !(part[2] & 8);
+        bool filtered = (entry->render_flags & 0x40) && *(long *)(entry->draw_context + 4) && *(long *)(geometry + 8);
         geometry_part_draw_triangles(filtered, strip, (s_draw_geometry *)geometry,
-            (s_draw_part *)part, *(dword **)(entry->unknown10 + 4));
+            (s_draw_part *)part, *(dword **)(entry->draw_context + 4));
         visible_entry_end_draw(entry_index, mode, texture_applied);
     }
 }

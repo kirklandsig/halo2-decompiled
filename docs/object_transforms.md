@@ -148,7 +148,7 @@ Offsets in the object. "At creation" means in `0xb7b40`.
 | `+0xb4` | havok component index; NONE at creation |
 | `+0xc0` | bit 1 from placement flag `0x20`; bit 6 `physics_active` (`0xb8840`, `0xb8890`) |
 | `+0xc1` | bit 0 `physics_disabled`, from placement flag `0x08` |
-| `+0xc2`, `+0xc4`, `+0xc8` | the owner: `s_effect_owner`'s `unknown8`, `unknown0` and `unknown4` |
+| `+0xc2`, `+0xc4`, `+0xc8` | the owner: `s_effect_owner`'s `team`, `player_index` and `object_index` |
 | `+0xcc`, `+0xd0` | NONE at creation (32 and 16 bits) |
 | `+0xd4` | simulation entity index; NONE at creation |
 | `+0xd8` | 0 at creation |

@@ -33,7 +33,7 @@ struct s_havok_box_contact_candidate
 	char unknown30[0x34 - 0x30];
 	float distance;
 	unsigned short kind;
-	unsigned short field_3a;
+	unsigned short second_edge_key;
 };
 
 // a vector of four copies of a float
@@ -99,9 +99,9 @@ s_havok_box_feature_result c_havok_box_contact_generator::havok_box_find_edge_co
 {
 	int const first_axis = feature->kind & 0xf;
 	__m128 const first_signs = *(__m128 const *)((feature->kind & 0xf0) + (char const *)g_havok_box_corner_signs);
-	int const second_axis = 0xf & feature->field_3a;
+	int const second_axis = 0xf & feature->second_edge_key;
 	__m128 first_corner = _mm_mul_ps(first_signs, first_half_extents);
-	__m128 const second_local = _mm_mul_ps(*(__m128 const *)((char const *)g_havok_box_corner_signs + (feature->field_3a & 0xf0)), second_half_extents);
+	__m128 const second_local = _mm_mul_ps(*(__m128 const *)((char const *)g_havok_box_corner_signs + (feature->second_edge_key & 0xf0)), second_half_extents);
 	__m128 second_edge = _mm_mul_ps(splat_306f80(second_half_extents.m128_f32[second_axis] + second_half_extents.m128_f32[second_axis]), axes[second_axis]);
 	__m128 between = _mm_sub_ps(_mm_add_ps(_mm_add_ps(
 		_mm_mul_ps(axes[0], _mm_shuffle_ps(second_local, second_local, 0x00)),

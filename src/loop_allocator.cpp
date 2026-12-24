@@ -65,8 +65,8 @@ void loop_allocator_initialize(s_loop_allocator *loop, long size, const char *na
 	loop->free = size;
 	loop->first = NULL;
 	loop->last = NULL;
-	loop->field3c = false;
-	loop->field3d = false;
+	loop->disables_compaction = false;
+	loop->reuses_gaps = false;
 	loop->debug_headers = false;
 }
 
@@ -228,7 +228,7 @@ bool loop_allocate(s_loop_allocator *loop, void **pointer, long size, char const
 		block_size = (block_size | 15) + 1;
 	}
 
-	if (loop->field3d)
+	if (loop->reuses_gaps)
 	{
 		block = loop_allocate_in_gap(loop, block_size, file, line);
 		if (!block)
@@ -247,7 +247,7 @@ bool loop_allocate(s_loop_allocator *loop, void **pointer, long size, char const
 
 	if (block)
 	{
-		block->owner = loop->field3c ? NULL : pointer;
+		block->owner = loop->disables_compaction ? NULL : pointer;
 		loop->free -= block->size;
 		*pointer = block + 1;
 		return true;
@@ -321,7 +321,7 @@ bool loop_reallocate(s_loop_allocator *loop, void **pointer, long size, char con
 		{
 			memcpy(new_pointer, *pointer, block->size - loop_block_header_size(loop));
 			loop_free(loop, pointer);
-			((s_loop_block *)new_pointer - 1)->owner = (*local_2)->field3c ? NULL : pointer;
+			((s_loop_block *)new_pointer - 1)->owner = (*local_2)->disables_compaction ? NULL : pointer;
 			*pointer = new_pointer;
 			result = true;
 		}
@@ -332,7 +332,7 @@ bool loop_reallocate(s_loop_allocator *loop, void **pointer, long size, char con
 // @retail 0x18e470
 void loop_compact(s_loop_allocator *loop)
 {
-	if (!loop->field3c && loop->first)
+	if (!loop->disables_compaction && loop->first)
 	{
 		byte *address = loop->base;
 		s_loop_block *previous = NULL;
@@ -350,7 +350,7 @@ void loop_compact(s_loop_allocator *loop)
 				{
 					block = (s_loop_block *)(address + sizeof(s_loop_block_debug_header));
 				}
-				if (loop->field3c)
+				if (loop->disables_compaction)
 				{
 					block->owner = NULL;
 				}

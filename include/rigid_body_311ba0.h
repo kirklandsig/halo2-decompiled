@@ -17,15 +17,15 @@ public:
 	void *world;
 	void *shape;
 	long unknown10;
-	char *field_14;
+	char *collision_motion;
 	char unknown18[0x3c - 0x18];
-	union { c_havok_body_motion *part; c_havok_body_motion_type *field_3c; };
+	union { c_havok_body_motion *part; c_havok_body_motion_type *active_motion_object; };
 	bool kind_7;
 	char unknown41[3];
 	void *group;
 	char unknown48[4];
-	long field_4c;
-	long field_50;
+	long friction;
+	long restitution;
 	char unknown54[0xa0 - 0x54];
 
 	// 0x30bc60 called when 0x30bc40 says false and field_44 is set

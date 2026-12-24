@@ -106,7 +106,7 @@ void node_mask_and(dword *mask, dword const *other);
 PRIVATE inline long animation_data_size(s_animation_data_sizes const *sizes)
 {
 	return sizes->static_node_flags_size + sizes->animated_node_flags_size + sizes->movement_data_size +
-		sizes->unknown04 + sizes->static_data_size + sizes->unknown08 + sizes->animated_data_size;
+		sizes->position_data_size + sizes->static_data_size + sizes->unknown08 + sizes->animated_data_size;
 }
 
 PRIVATE inline void node_mask_clear(dword *mask)
@@ -145,11 +145,11 @@ void animation_sample_clip_nodes(s_animation_data *data, real frame, real weight
 		g_sampling_settings.frame_fraction = 0.0f;
 		g_sampling_settings.blend_weight = 1.0f;
 		g_sampling_settings.animation = animation;
-		g_sampling_settings.field_30 = NULL;
+		g_sampling_settings.codec_data = NULL;
 		g_sampling_settings.rotation_bit_flags = NULL;
 		g_sampling_settings.translation_bit_flags = NULL;
 		g_sampling_settings.scale_bit_flags = NULL;
-		g_sampling_settings.field_4c = transforms;
+		g_sampling_settings.destination_transforms = transforms;
 		g_sampling_settings.blend_frames = blend;
 		if (blend)
 		{
@@ -219,7 +219,7 @@ void animation_sample_clip_nodes(s_animation_data *data, real frame, real weight
 
 			byte *static_data = data->data;
 
-			g_sampling_settings.field_30 = (struct s_animation_data *)static_data;
+			g_sampling_settings.codec_data = (struct s_animation_data *)static_data;
 			g_sampling_settings.decompressors = g_animation_codec_table[*static_data].samplers[0];
 			g_sampling_settings.rotation_bit_flags = data->data + data->sizes->static_data_size + data->sizes->animated_data_size;
 			flags_size = ((data->node_count + 31) >> 3) & ~3;
@@ -239,7 +239,7 @@ void animation_sample_clip_nodes(s_animation_data *data, real frame, real weight
 				g_sampling_settings.blend_method = 4;
 			}
 			animated_data = data->data + data->sizes->static_data_size;
-			g_sampling_settings.field_30 = (struct s_animation_data *)animated_data;
+			g_sampling_settings.codec_data = (struct s_animation_data *)animated_data;
 			g_sampling_settings.decompressors = g_animation_codec_table[*animated_data].samplers[interpolate ? 1 : 0];
 			g_sampling_settings.rotation_bit_flags = data->data + data->sizes->static_data_size + data->sizes->animated_data_size +
 				data->sizes->static_node_flags_size;
@@ -1358,7 +1358,7 @@ __forceinline void component_apply(long blend_method, long component, s_animatio
 __forceinline void compute_component_orientations(long blend_method, long node_kind, bool destination_mask, bool interpolate, long component, byte const *&bit_flags, long &node_index, long node_count, s_graph_inheritance const *const &inheritance)
 {
 	bool in_place = blend_method == 0 || blend_method == 4;
-	s_animation_output *destination = (s_animation_output *)g_sampling_settings.field_4c;
+	s_animation_output *destination = (s_animation_output *)g_sampling_settings.destination_transforms;
 
 	g_animation_decode_output = in_place ? destination : &g_animation_first_frame_output;
 	bit_flags = component == 0 ? g_sampling_settings.rotation_bit_flags : (component == 1 ? g_sampling_settings.translation_bit_flags : g_sampling_settings.scale_bit_flags);
@@ -1396,7 +1396,7 @@ __forceinline void compute_component_orientations(long blend_method, long node_k
 					{
 						if (node_kind != 0)
 						{
-							destination = (s_animation_output *)g_sampling_settings.field_4c + destination_index;
+							destination = (s_animation_output *)g_sampling_settings.destination_transforms + destination_index;
 							if (in_place)
 							{
 								g_animation_decode_output = destination;
@@ -1592,7 +1592,7 @@ __forceinline void animation_apply_decoded_component(long arg_0, long arg_1, s_a
 #define FUNCTION_288572(blend_method, node_kind, destination_mask, interpolate, component, node_index, bit_flags, node_count, inheritance) \
 { \
 	bool in_place = blend_method == 0 || blend_method == 4; \
-	s_animation_output *destination = (s_animation_output *)g_sampling_settings.field_4c; \
+	s_animation_output *destination = (s_animation_output *)g_sampling_settings.destination_transforms; \
 	g_animation_decode_output = in_place ? destination : &g_animation_first_frame_output; \
 	bit_flags = component == 0 ? g_sampling_settings.rotation_bit_flags : (component == 1 ? g_sampling_settings.translation_bit_flags : g_sampling_settings.scale_bit_flags); \
 	for (node_index = 0; node_index < node_count; ) \
@@ -1626,7 +1626,7 @@ __forceinline void animation_apply_decoded_component(long arg_0, long arg_1, s_a
 					{ \
 						if (node_kind != 0) \
 						{ \
-							destination = (s_animation_output *)g_sampling_settings.field_4c + destination_index; \
+							destination = (s_animation_output *)g_sampling_settings.destination_transforms + destination_index; \
 							if (in_place) \
 							{ \
 								g_animation_decode_output = destination; \
@@ -1743,7 +1743,7 @@ __forceinline void compute_component_orientations_shared(long blend_method, long
 	bool interpolate, long component, long node_count, long &node_index, byte const *&bit_flags, long &destination_index, long &flags, long &last)
 {
 	bool in_place = blend_method == 0 || blend_method == 4;
-	s_animation_output *destination = (s_animation_output *)g_sampling_settings.field_4c;
+	s_animation_output *destination = (s_animation_output *)g_sampling_settings.destination_transforms;
 
 	g_animation_decode_output = in_place ? destination : &g_animation_first_frame_output;
 	bit_flags = component == 0 ? g_sampling_settings.rotation_bit_flags : (component == 1 ? g_sampling_settings.translation_bit_flags : g_sampling_settings.scale_bit_flags);
@@ -1779,7 +1779,7 @@ __forceinline void compute_component_orientations_shared(long blend_method, long
 					{
 						if (node_kind != 0)
 						{
-							destination = (s_animation_output *)g_sampling_settings.field_4c + destination_index;
+							destination = (s_animation_output *)g_sampling_settings.destination_transforms + destination_index;
 							if (in_place)
 							{
 								g_animation_decode_output = destination;
@@ -2387,7 +2387,7 @@ __forceinline bool node_destination_mapping_get(s_graph_inheritance const *inher
 __forceinline void compute_component_orientations_mapping(long blend_method, long node_kind, bool destination_mask, bool interpolate, long component, byte const *&bit_flags, long &node_index, long node_count, s_graph_inheritance const *const &inheritance)
 {
 	bool in_place = blend_method == 0 || blend_method == 4;
-	s_animation_output *destination = (s_animation_output *)g_sampling_settings.field_4c;
+	s_animation_output *destination = (s_animation_output *)g_sampling_settings.destination_transforms;
 
 	g_animation_decode_output = in_place ? destination : &g_animation_first_frame_output;
 	bit_flags = component == 0 ? g_sampling_settings.rotation_bit_flags : (component == 1 ? g_sampling_settings.translation_bit_flags : g_sampling_settings.scale_bit_flags);
@@ -2427,7 +2427,7 @@ __forceinline void compute_component_orientations_mapping(long blend_method, lon
 					{
 						if (node_kind != 0)
 						{
-							destination = (s_animation_output *)g_sampling_settings.field_4c + destination_index;
+							destination = (s_animation_output *)g_sampling_settings.destination_transforms + destination_index;
 							if (in_place)
 							{
 								g_animation_decode_output = destination;

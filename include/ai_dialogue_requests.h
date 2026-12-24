@@ -5,17 +5,17 @@
    (0x14 bytes, copied into the event ai_event_dispatch takes) */
 struct s_ai_event_payload
 {
-	long unknown00;
+	long message_type;
 	long unknown04;
-	long unknown08;
-	long unknown0c;
+	long target_index;
+	long joint_index;
 	long unknown10;
 };
 
 struct s_ai_unit_event
 {
-	short unknown00;
-	short unknown02;
+	short stimulus_kind;
+	short sound_type;
 	s_ai_event_payload data;
 };
 

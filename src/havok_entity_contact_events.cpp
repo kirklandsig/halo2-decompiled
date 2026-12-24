@@ -8,7 +8,7 @@
 void __cdecl havok_entity_body_report_new_contact(s_havok_event_listener_groups *world, s_havok_contact_event_header *event)
 {
 	event->world = world;
-	LISTENER_WORLD_315D20_SEND(world->listeners_60, slot0, event)
+	LISTENER_WORLD_315D20_SEND(world->constraint_or_contact_listeners, slot0, event)
 }
 
 // Identifies the receiving entity and tells its listeners that a contact point is being removed.
@@ -16,7 +16,7 @@ void __cdecl havok_entity_body_report_new_contact(s_havok_event_listener_groups 
 void __cdecl havok_entity_notify_contact_removed(s_havok_event_listener_groups *world, s_havok_contact_event_header *event)
 {
 	event->world = world;
-	LISTENER_WORLD_315D20_SEND(world->listeners_60, slot1, event)
+	LISTENER_WORLD_315D20_SEND(world->constraint_or_contact_listeners, slot1, event)
 }
 
 // Identifies the receiving entity and sends the latest contact results to its listeners.
@@ -24,5 +24,5 @@ void __cdecl havok_entity_notify_contact_removed(s_havok_event_listener_groups *
 void __cdecl havok_entity_notify_contacts_updated(s_havok_event_listener_groups *world, s_havok_contact_event_header *event)
 {
 	event->world = world;
-	LISTENER_WORLD_315D20_SEND(world->listeners_60, slot2, event)
+	LISTENER_WORLD_315D20_SEND(world->constraint_or_contact_listeners, slot2, event)
 }

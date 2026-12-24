@@ -139,7 +139,7 @@ long havok_component_select_collision_layer(s_havok_component *component, long k
 		break;
 	case 0:
 		/* retail looks the object up again from the component here */
-		result = TEST_FIELD_BIT(((s_object_view *)havok_object_get(component->object_index))->flag2) ? 11 : 9;
+		result = TEST_FIELD_BIT(((s_object_view *)havok_object_get(component->object_index))->is_body_depleted) ? 11 : 9;
 		break;
 	case 7:
 		if (kind == 6)
@@ -234,7 +234,7 @@ void s_physics_component_walk::physics_model_collect_linked_bodies(s_physics_mod
     char *output, long *output_count, void *other_context, dword *visited, bool *active)
 {
     s_havok_component *component = this;
-    bool replace = !(bool)((component->unknown04 >> 13) & 1);
+    bool replace = !(bool)((component->flags >> 13) & 1);
     if ((current == NONE ? groups->groups[256].count : groups->groups[current].count) > 0)
     {
         for (long i = 0; i < (current == NONE ? groups->groups[256].count : groups->groups[current].count); ++i)
@@ -261,9 +261,9 @@ void s_physics_component_walk::physics_model_collect_linked_bodies(s_physics_mod
             }
             output[(*output_count)++] = (char)output_index;
             if (replaced)
-                component->unknown04 |= 0x100000;
+                component->flags |= 0x100000;
             if (available)
-                component->unknown04 |= 0x80000;
+                component->flags |= 0x80000;
         }
         if (current != NONE)
             visited[current >> 5] |= 1 << (current & 31);

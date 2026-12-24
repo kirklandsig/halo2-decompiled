@@ -68,7 +68,7 @@ struct s_havok_multiray_query_cast_input
 	__m128 from;
 	__m128 to;
 	long field_20;
-	long field_24;
+	long filter;
 };
 
 // what a ray cast found: the normal, and how far along the ray
@@ -146,7 +146,7 @@ void __cdecl havok_multiray_convex_closest_points(void const *a_, void const *b_
 	hit.a = a;
 	hit.b = b;
 	s_havok_multiray_query_cast_input input_ray;
-	input_ray.field_24 = 0;
+	input_ray.filter = 0;
 	for (long i = ray_count; i > 0; i--)
 	{
 		input_ray.from = a_in_b.apply(ray->from);

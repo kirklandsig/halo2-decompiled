@@ -31,8 +31,8 @@ extern c_pcm_codec g_sound_stream_pcm_codec;
 struct s_sound_driver_channel_usage
 {
 	dword channels_by_state[4][4];
-	long unknown40[3];
-	long unknown4c[3];
+	long first_channel[3];
+	long last_channel[3];
 	dword free_voices[2];
 };
 
@@ -184,7 +184,7 @@ void __stdcall sound_driver_stream_callback(LPVOID stream_context, LPVOID arg_3e
 			s_sound_stream *stream = sound_driver_channel_get(channel_index);
 
 			stream->codec->chunk_finished(stream, (s_sound_chunk *)arg_3e805a, status);
-			if (status == XMEDIAPACKET_STATUS_SUCCESS && !(stream->flushing || stream->unknown03_3))
+			if (status == XMEDIAPACKET_STATUS_SUCCESS && !(stream->flushing || stream->is_last_chunk))
 			{
 				sound_stream_update(stream);
 			}
@@ -236,7 +236,7 @@ void __stdcall sound_driver_synchronize_controller_streams(long controller_index
 
 	for (i = 0; i < globals->channel_count; i++)
 	{
-		if (globals->channels[i].unknown28 == controller_index && globals->channels[i].state)
+		if (globals->channels[i].controller_index == controller_index && globals->channels[i].state)
 		{
 			IDirectSoundStream_Pause(globals->channels[i].stream, DSSTREAMPAUSE_SYNCHPLAYBACK);
 			globals = SOUND_DRIVER_GLOBALS;
@@ -266,13 +266,13 @@ real sound_driver_channel_playback_rate(long channel_index, long mode)
 	switch (mode)
 	{
 	case 0:
-		result = sound_pitch_ratio(stream->unknown08 + 0x11f5);
+		result = sound_pitch_ratio(stream->pitch + 0x11f5);
 		break;
 	case 1:
-		result = sound_pitch_ratio(stream->unknown08 + 0x1f5);
+		result = sound_pitch_ratio(stream->pitch + 0x1f5);
 		break;
 	default:
-		result = sound_pitch_ratio(stream->unknown08 + 0x95c);
+		result = sound_pitch_ratio(stream->pitch + 0x95c);
 		break;
 	}
 	return result;
@@ -286,16 +286,16 @@ void __stdcall sound_driver_get_channel_usage(s_sound_driver_channel_usage *usag
 	long i;
 
 	memset(usage, 0, sizeof(*usage));
-	memset(usage->free_voices, 0xff, ((globals->unknown0008 + 31) >> 5) * sizeof(dword));
+	memset(usage->free_voices, 0xff, ((globals->standard_voice_count + 31) >> 5) * sizeof(dword));
 	for (i = 0; i < globals->channel_count; i++)
 	{
 		s_sound_stream *stream = &globals->channels[i];
 		dword *by_state = usage->channels_by_state[stream->state];
 
 		by_state[i >> 5] |= 1 << (i & 31);
-		if (stream->unknown00 != 0xff && stream->state)
+		if (stream->voice_index != 0xff && stream->state)
 		{
-			char voice_index = stream->unknown00;
+			char voice_index = stream->voice_index;
 			dword *free_voices = usage->free_voices;
 
 			free_voices[voice_index >> 5] &= ~(1 << (voice_index & 31));
@@ -304,8 +304,8 @@ void __stdcall sound_driver_get_channel_usage(s_sound_driver_channel_usage *usag
 	i = 0;
 	do
 	{
-		usage->unknown40[i] = globals->unknown1a0c[i];
-		usage->unknown4c[i] = globals->unknown1a12[i];
+		usage->first_channel[i] = globals->first_channel[i];
+		usage->last_channel[i] = globals->last_channel[i];
 		i++;
 	}
 	while (i < 3);
@@ -318,10 +318,10 @@ void sound_driver_reset_channel(long channel_index, long offset)
 	s_sound_stream *stream = sound_driver_channel_get(channel_index);
 
 	sound_driver_channel_halt(stream);
-	stream->unknown0c = 0xc2800000;	/* -64.0f */
+	stream->gain = 0xc2800000;	/* -64.0f */
 	sound_stream_stop(stream);
 	stream->offset = offset > 0 ? offset : 0;
-	if (stream->unknown28 != NONE)
+	if (stream->controller_index != NONE)
 	{
 		IDirectSoundStream_Pause(stream->stream, DSSTREAMPAUSE_PAUSE);
 	}
@@ -339,7 +339,7 @@ void sound_driver_stop_all_channels(void)
 		s_sound_stream *stream = sound_driver_channel_get(i);
 
 		sound_driver_channel_halt(stream);
-		stream->unknown0c = 0xc2800000;	/* -64.0f */
+		stream->gain = 0xc2800000;	/* -64.0f */
 		sound_stream_stop(stream);
 	}
 }
@@ -463,7 +463,7 @@ void sound_driver_dispose(void)
 
 	((c_wma_codec *)&g_sound_stream_wma_codec)->release_decoder();
 	g_sound_driver_static_block = NULL;
-	SOUND_DRIVER_GLOBALS->unknown0000 = false;
+	SOUND_DRIVER_GLOBALS->is_initialized = false;
 }
 
 /* an effect data block: the effects it applies to, then the data written at
@@ -510,19 +510,19 @@ void sound_driver_apply_effect_blocks(dword size, dword const *buffer)
 {
 	if (buffer && size)
 	{
-		struct { s_bit_iterator field_0; dword field_8; dword field_c; long field_10; } local_2;
-		local_2.field_10 = (size - 4) >> 2;
+		struct { s_bit_iterator motion_sample; dword parameter_byte_count; dword field_c; long payload_word_count; } local_2;
+		local_2.payload_word_count = (size - 4) >> 2;
 
-		for (long i = 0; i < local_2.field_10; i += (EFFECT_DATA(i)->size + 0xf) >> 2)
+		for (long i = 0; i < local_2.payload_word_count; i += (EFFECT_DATA(i)->size + 0xf) >> 2)
 		{
 			if (!(EFFECT_DATA(i)->flags & 2))
 			{
 
-				local_2.field_0.mask = EFFECT_DATA(i)->effect_mask;
-				local_2.field_0.index = NONE;
-				while (bit_iterator_next(&local_2.field_0))
+				local_2.motion_sample.mask = EFFECT_DATA(i)->effect_mask;
+				local_2.motion_sample.index = NONE;
+				while (bit_iterator_next(&local_2.motion_sample))
 				{
-					long effect_index = local_2.field_0.index;
+					long effect_index = local_2.motion_sample.index;
 
 					if (EFFECT_DATA(i)->flags & 1)
 					{
@@ -530,13 +530,13 @@ void sound_driver_apply_effect_blocks(dword size, dword const *buffer)
 					}
 					else
 					{
-						local_2.field_8 = EFFECT_DATA(i)->size;
+						local_2.parameter_byte_count = EFFECT_DATA(i)->size;
 						local_2.field_c = EFFECT_DATA(i)->offset;
 						if ((dword)(EFFECT_DATA(i)->offset + EFFECT_DATA(i)->size) <= g_sound_effects_image->description->aEffectMaps[effect_index].dwStateSize * 4 &&
-							memcmp(EFFECT_DATA(i)->data, (byte *)g_sound_effects_image->description->aEffectMaps[effect_index].lpvStateSegment + local_2.field_c, local_2.field_8) != 0)
+							memcmp(EFFECT_DATA(i)->data, (byte *)g_sound_effects_image->description->aEffectMaps[effect_index].lpvStateSegment + local_2.field_c, local_2.parameter_byte_count) != 0)
 						{
 							IDirectSound_SetEffectData(SOUND_DRIVER_GLOBALS->direct_sound, effect_index, local_2.field_c,
-								EFFECT_DATA(i)->data, local_2.field_8, DSFX_IMMEDIATE);
+								EFFECT_DATA(i)->data, local_2.parameter_byte_count, DSFX_IMMEDIATE);
 						}
 					}
 				}
@@ -603,7 +603,7 @@ void sound_driver_apply_channel_effects(long channel_index, s_sound_channel_para
 		s_sound_filter_parameters const *filter = parameters->filter;
 		if (filter)
 		{
-			if (!force && fabs(parameters->interpolation - *(real *)stream->unknown04) < 0.0001f)
+			if (!force && fabs(parameters->interpolation - *(real *)stream->last_interpolation) < 0.0001f)
 				goto finished;
 			DSFILTERDESC description = {0};
 			real a = sound_evaluate_random_parameter(&filter->coefficients[0], &seed, interpolation);
@@ -711,7 +711,7 @@ void sound_driver_apply_channel_effects(long channel_index, s_sound_channel_para
 			}
 		}
 	finished:
-		*(real *)stream->unknown04 = interpolation;
+		*(real *)stream->last_interpolation = interpolation;
 		sound_driver_apply_effect_blocks(parameters->effect_data_size, parameters->effect_words);
 	}
 }
@@ -912,7 +912,7 @@ void sound_driver_set_listener(s_sound_listener const *listener)
 	long environment_count;
 	long i;
 
-	if (!globals->unknown0000)
+	if (!globals->is_initialized)
 	{
 		/* the driver is y up */
 		IDirectSound_SetPosition(globals->direct_sound, listener->position.x, listener->position.z, listener->position.y, DS3D_DEFERRED);
@@ -925,7 +925,7 @@ void sound_driver_set_listener(s_sound_listener const *listener)
 		sound_real_equal(listener->forward.k, globals->listener_forward.k, 0.05f) &&
 		sound_real_equal(listener->up.i, globals->listener_up.i, 0.05f) &&
 		sound_real_equal(listener->up.j, globals->listener_up.j, 0.05f) &&
-		sound_real_equal(listener->up.k, globals->listener_up.k, 0.05f)) || !globals->unknown0000)
+		sound_real_equal(listener->up.k, globals->listener_up.k, 0.05f)) || !globals->is_initialized)
 	{
 		IDirectSound_SetOrientation(globals->direct_sound,
 			listener->forward.i, listener->forward.k, listener->forward.j,
@@ -941,17 +941,17 @@ void sound_driver_set_listener(s_sound_listener const *listener)
 	{
 		s_sound_listener_environment const *environment = &listener->environments[i];
 
-		if (memcmp(environment->reverb, &SOUND_DRIVER_GLOBALS->reverbs[i], sizeof(s_sound_driver_reverb)) != 0 || !SOUND_DRIVER_GLOBALS->unknown0000)
+		if (memcmp(environment->reverb, &SOUND_DRIVER_GLOBALS->reverbs[i], sizeof(s_sound_driver_reverb)) != 0 || !SOUND_DRIVER_GLOBALS->is_initialized)
 		{
 			SOUND_DRIVER_GLOBALS->reverbs[i] = *environment->reverb;
 			SOUND_DRIVER_GLOBALS->reverb_dirty[i] = true;
 		}
-		if (memcmp(&SOUND_DRIVER_GLOBALS->occlusions[i], &environment->occlusion, sizeof(s_sound_driver_occlusion)) != 0 || !SOUND_DRIVER_GLOBALS->unknown0000)
+		if (memcmp(&SOUND_DRIVER_GLOBALS->occlusions[i], &environment->occlusion, sizeof(s_sound_driver_occlusion)) != 0 || !SOUND_DRIVER_GLOBALS->is_initialized)
 		{
 			SOUND_DRIVER_GLOBALS->occlusions[i] = environment->occlusion;
 			SOUND_DRIVER_GLOBALS->occlusion_dirty[i] = true;
 		}
-		if (!sound_real_equal(SOUND_DRIVER_GLOBALS->reverb_scales[i], environment->scale, 0.0001f) || !SOUND_DRIVER_GLOBALS->unknown0000)
+		if (!sound_real_equal(SOUND_DRIVER_GLOBALS->reverb_scales[i], environment->scale, 0.0001f) || !SOUND_DRIVER_GLOBALS->is_initialized)
 		{
 			SOUND_DRIVER_GLOBALS->reverb_scales[i] = environment->scale;
 			SOUND_DRIVER_GLOBALS->occlusion_dirty[i] = true;
@@ -960,12 +960,12 @@ void sound_driver_set_listener(s_sound_listener const *listener)
 
 	for (i = environment_count; i < k_sound_driver_reverb_count; i++)
 	{
-		if (memcmp(&g_sound_driver_default_reverb, &SOUND_DRIVER_GLOBALS->reverbs[i], sizeof(s_sound_driver_reverb)) != 0 || !SOUND_DRIVER_GLOBALS->unknown0000)
+		if (memcmp(&g_sound_driver_default_reverb, &SOUND_DRIVER_GLOBALS->reverbs[i], sizeof(s_sound_driver_reverb)) != 0 || !SOUND_DRIVER_GLOBALS->is_initialized)
 		{
 			SOUND_DRIVER_GLOBALS->reverbs[i] = g_sound_driver_default_reverb;
 			SOUND_DRIVER_GLOBALS->reverb_dirty[i] = true;
 		}
-		if (!(fabs(SOUND_DRIVER_GLOBALS->reverb_scales[i]) < 0.0001f) || !SOUND_DRIVER_GLOBALS->unknown0000)
+		if (!(fabs(SOUND_DRIVER_GLOBALS->reverb_scales[i]) < 0.0001f) || !SOUND_DRIVER_GLOBALS->is_initialized)
 		{
 			SOUND_DRIVER_GLOBALS->reverb_scales[i] = 0.0f;
 			SOUND_DRIVER_GLOBALS->occlusion_dirty[i] = true;
@@ -984,12 +984,12 @@ void sound_effects_reload_image(void);
 // @retail 0x21ec00
 void sound_driver_begin_frame(void)
 {
-	if (SOUND_DRIVER_GLOBALS->unknown2ad4 != g_dwDirectSoundDeltaPanicCount)
+	if (SOUND_DRIVER_GLOBALS->last_reset_count != g_dwDirectSoundDeltaPanicCount)
 	{
 		/* the processor was reset: download its image and the reverbs again */
 		sound_effects_reload_image();
 		memset(SOUND_DRIVER_GLOBALS->reverb_dirty, true, sizeof(SOUND_DRIVER_GLOBALS->reverb_dirty));
-		SOUND_DRIVER_GLOBALS->unknown2ad4 = g_dwDirectSoundDeltaPanicCount;
+		SOUND_DRIVER_GLOBALS->last_reset_count = g_dwDirectSoundDeltaPanicCount;
 	}
 
 	DirectSoundDoWork();

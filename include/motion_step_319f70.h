@@ -100,13 +100,13 @@ inline s_havok_motion_vector &as_vector_319f70(__m128 &v)
 #define MOTION_STEP_319F70 \
 	__forceinline void turn_319f70(float const *step) \
 	{ \
-		saved_40 = field_40; \
-		saved_50 = field_50; \
-		field_60 = field_70; \
-		as_vector_319f70(field_70).add_mul(broadcast_319f70(*step), field_40); \
-		as_vector_319f70(field_60)(3) = MOTION_UNROUNDED field_c * *step * as_vector_319f70(field_50).xyz_length(); \
+		saved_40 = world_linear_velocity; \
+		saved_50 = world_angular_velocity; \
+		previous_centre_and_sweep = world_centre_and_fraction; \
+		as_vector_319f70(world_centre_and_fraction).add_mul(broadcast_319f70(*step), world_linear_velocity); \
+		as_vector_319f70(previous_centre_and_sweep)(3) = MOTION_UNROUNDED field_c * *step * as_vector_319f70(world_angular_velocity).xyz_length(); \
 		c_havok_rotation_quaternion spin; \
-		as_vector_319f70(spin.vector).set_mul(broadcast_319f70(0.5f), field_50); \
+		as_vector_319f70(spin.vector).set_mul(broadcast_319f70(0.5f), world_angular_velocity); \
 		spin.vector = _mm_and_ps(spin.vector, *(__m128 const *)g_havok_motion_xyz_mask); \
 		c_havok_rotation_quaternion change; \
 		change.havok_quaternion_multiply(spin, *(c_havok_rotation_quaternion const *)&rotation); \
@@ -117,18 +117,18 @@ inline s_havok_motion_vector &as_vector_319f70(__m128 &v)
 	__forceinline void step_319f70(float const *step) \
 	{ \
 		turn_319f70(step); \
-		transform_translation = _mm_sub_ps(field_70, rotate_319f70(transform_rotation, field_20)); \
-		as_vector_319f70(field_70)(3) = 1.0f; \
+		transform_translation = _mm_sub_ps(world_centre_and_fraction, rotate_319f70(transform_rotation, local_centre_inverse_mass)); \
+		as_vector_319f70(world_centre_and_fraction)(3) = 1.0f; \
 	} \
 	__forceinline void step_2db7a0(float const *step) \
 	{ \
 		turn_319f70(step); \
 		{ \
 			s_havok_quaternion_rotated_vector centre; \
-			centre.havok_quaternion_rotate_vector(*(s_havok_quaternion const *)&rotation, *(s_havok_quaternion_rotated_vector const *)&field_20); \
-			transform_translation = _mm_sub_ps(field_70, centre.v); \
+			centre.havok_quaternion_rotate_vector(*(s_havok_quaternion const *)&rotation, *(s_havok_quaternion_rotated_vector const *)&local_centre_inverse_mass); \
+			transform_translation = _mm_sub_ps(world_centre_and_fraction, centre.v); \
 		} \
-		as_vector_319f70(field_70)(3) = 1.0f; \
+		as_vector_319f70(world_centre_and_fraction)(3) = 1.0f; \
 	}
 
 #endif

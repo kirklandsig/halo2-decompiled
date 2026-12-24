@@ -6,11 +6,11 @@
 struct s_record_source;
 struct s_record_sources
 {
-    dword unknown00;
+    dword capacity;
     long count;
     dword flags;
     long first;
-    dword unknown10;
+    dword saved_flags;
     s_record_source *sources;
 };
 

@@ -31,7 +31,7 @@ struct s_object_cluster_view
 {
     long definition_index;
     dword flag0_8 : 9;
-    dword flag9 : 1;
+    dword uses_colliding_partition : 1;
     dword flag10_31 : 22;
     byte unknown08[0x14 - 8];
     long parent_index;
@@ -63,7 +63,7 @@ short object_cluster_walk_begin(long object_index, s_object_link_iterator *itera
         object_index = OBJECT_GET(object_index)->parent_index;
     }
     s_object_cluster_view *object = OBJECT_GET(root);
-    iterator->owner = TEST_FIELD_BIT(object->flag9)
+    iterator->owner = TEST_FIELD_BIT(object->uses_colliding_partition)
         ? (s_object_link_owner const *)&g_partition_colliding_storage
         : (s_object_link_owner const *)&g_partition_noncolliding_storage;
     iterator->index = object->first_cluster_reference;

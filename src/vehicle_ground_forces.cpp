@@ -384,8 +384,8 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 				{
 					s_havok_component *world_component = havok_component_get(object->component_index);
 
-					if (TEST_FIELD_BIT(world_component->flag5) && world_component->unknown9c &&
-						((c_bounded_query_world *)world_component->unknown9c)->havok_bounded_ray_find_nearest(&ray, NONE))
+					if (TEST_FIELD_BIT(world_component->is_in_world) && world_component->query_bounds_volume &&
+						((c_bounded_query_world *)world_component->query_bounds_volume)->havok_bounded_ray_find_nearest(&ray, NONE))
 					{
 						real distance = (radius + height) * ray.t - radius;
 						real full = point_definition->slope_full;
@@ -482,7 +482,7 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 					long body_index = result->other_index;
 					if (!havok_component_rigid_body_get(body_index, other)->m_fixed && !other->rigid_body_keyframed(body_index))
 					{
-						real push_speed = g_game_time_globals->field_2_3 * normal_speed;
+						real push_speed = g_game_time_globals->ticks_per_second * normal_speed;
 						hkRigidBody *rigid_body = havok_component_rigid_body_get(body_index, other);
 						real body_mass = MAX(1.0f, rigid_body->m_motion->getMass());
 						real mass = real_pin(body_mass, state->mass * 0.0625f, state->mass * 16.0f);
@@ -564,7 +564,7 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 					impact_data_set(&data, false, object->component_index, 0, contact_definition->material, NONE, NONE,
 						contact->material, &position, &contact->normal, i, NULL);
 					vehicle_update_contact_impact(&state->object_index, &data, &direction, strength, contact->braking || contact->locked);
-					data.unknown38 = true;
+					data.is_shared_sound = true;
 					long impact_index = vehicle_update_contact_impact(&state->object_index, &data, &direction, strength, contact->braking || contact->locked);
 					if (impact_index != NONE)
 					{
@@ -619,9 +619,9 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 			vehicle_release_contact_impacts(&state->object_index, i, true);
 		}
 	}
-	for (long i = 0; i < havok_impact_list_count(component->unknown20); i++)
+	for (long i = 0; i < havok_impact_list_count(component->impact_list_index); i++)
 	{
-		long impact_index = havok_impact_list_get(component->unknown20)->impact_indices[i];
+		long impact_index = havok_impact_list_get(component->impact_list_index)->impact_indices[i];
 		s_impact *impact = impact_get(impact_index);
 
 		if (impact->unknowne)
@@ -633,11 +633,11 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 				if (found[k] == impact_index)
 				{
 					long j = 0;
-					s_havok_impact_list *list = havok_impact_list_get(component->unknown20);
+					s_havok_impact_list *list = havok_impact_list_get(component->impact_list_index);
 
-					for (; j < (component->unknown20 == NONE ? 0 : list->count); j++)
+					for (; j < (component->impact_list_index == NONE ? 0 : list->count); j++)
 					{
-						s_impact *other = impact_get(havok_impact_list_get(component->unknown20)->impact_indices[j]);
+						s_impact *other = impact_get(havok_impact_list_get(component->impact_list_index)->impact_indices[j]);
 
 						if (other->unknownd != NONE && !other->unknowne &&
 							other->material_a == c_surface_material_index(impact->material_a) &&

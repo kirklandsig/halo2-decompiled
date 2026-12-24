@@ -71,8 +71,8 @@ void object_looping_sounds_initialize_for_new_map(void)
 
 		s_looping_sound_globals *globals = g_object_looping_sound_globals;
 		memset(globals->indices, 0xff, sizeof(globals->indices));
-		globals->value20 = 0;
-		globals->value24 = 0;
+		globals->latest_sound_end_time = 0;
+		globals->ducking_end_time = 0;
 
 		short scale = real_to_short(0.0f);
 		for (long j = 0; j < 0x80; j++)
@@ -85,8 +85,8 @@ void object_looping_sounds_initialize_for_new_map(void)
 		{
 			globals->gains[k] = 1.0f;
 		}
-		globals->value238 = 8000;
-		globals->value23c = 0.0f;
+		globals->filter_frequency = 8000;
+		globals->filter_gain = 0.0f;
 		sound_driver_set_volumes((s_sound_driver_volumes const *)globals->gains);
 	}
 	sound_classes_fade_in_map();
@@ -101,8 +101,8 @@ void object_looping_sounds_dispose_from_old_map(void)
 	{
 		object_looping_sounds_before_load(0);
 		data->valid = false;
-		g_object_looping_sound_globals->value20 = 0;
-		g_object_looping_sound_globals->value24 = 0;
+		g_object_looping_sound_globals->latest_sound_end_time = 0;
+		g_object_looping_sound_globals->ducking_end_time = 0;
 	}
 }
 

@@ -30,7 +30,7 @@ class c_havok_capsule_triangle_agent : public c_shape_pair_queries
 public:
 	unsigned short field_c;
 	unsigned short field_e;
-	unsigned short field_10;
+	unsigned short third_contact_id;
 	s_havok_triangle_measures measures;
 
 	__forceinline c_havok_capsule_triangle_agent(s_havok_capsule_query_triangle const **triangle, long arg_3) :
@@ -38,7 +38,7 @@ public:
 	{
 		field_c = 0xffff;
 		field_e = 0xffff;
-		field_10 = 0xffff;
+		third_contact_id = 0xffff;
 		havok_triangle_get_normalization_factors((*triangle)->vertices, &measures);
 	}
 	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector)

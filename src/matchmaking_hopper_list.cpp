@@ -345,7 +345,7 @@ long matchmaking_hopper_get_required_level(long index)
 
 	if (matchmaking_hopper_valid(index))
 	{
-		result = g_matchmaking_hoppers[index].field_5e4;
+		result = g_matchmaking_hoppers[index].required_level;
 	}
 	return result;
 }
@@ -358,7 +358,7 @@ bool matchmaking_hopper_is_always_listed(long index)
 
 	if (matchmaking_hopper_valid(index))
 	{
-		result = g_matchmaking_hoppers[index].flag_5e8;
+		result = g_matchmaking_hoppers[index].is_always_listed;
 	}
 	return result;
 }
@@ -854,7 +854,7 @@ static __forceinline s_game_variants_file *variants_buffer_allocate(void)
 /* the result 0x81050 recorded for a request's last message */
 static inline short pending_request_last_result(s_pending_message_header const *header)
 {
-	return ((short const *)&header->unknown0c)[1];
+	return ((short const *)&header->last_operation_and_result)[1];
 }
 
 /* a received hopper file: decompressed into a fresh buffer and saved */

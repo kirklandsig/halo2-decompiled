@@ -462,9 +462,9 @@ PRIVATE void font_character_header_verify(s_font_character_header *header)
 		header->height = header->height < 0 ? 0 : header->height > 0x80 ? 0x80 : header->height;
 		header->pixels_size = header->pixels_size < 1 ? 1 : header->pixels_size > 0x1000 ? 0x1000 : header->pixels_size;
 
-		if (global_preferences_globals.current.unknown1c != NONE)
+		if (global_preferences_globals.current.font_cache_language != NONE)
 		{
-			global_preferences_globals.current.unknown1c = NONE;
+			global_preferences_globals.current.font_cache_language = NONE;
 			global_preferences_globals.dirty = true;
 			global_preferences_flush();
 		}

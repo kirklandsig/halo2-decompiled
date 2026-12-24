@@ -6,19 +6,19 @@
 
 struct s_havok_weld_entry_block
 {
-	__m128 field_0;
-	__m128 field_10;
-	long field_20;
-	long field_24;
-	__m128 field_30;
-	__m128 field_40;
-	__m128 field_50;
-	__m128 field_60;
-	long field_70;
-	long field_74;
-	long field_78;
-	bool field_7c;
-	bool field_7d;
+	__m128 local_normal;
+	__m128 point_a;
+	long separation;
+	long fraction;
+	__m128 point_b;
+	__m128 world_normal;
+	__m128 surface_point;
+	__m128 surface_direction;
+	long agent;
+	long child_geometry;
+	long shape_key;
+	bool is_weldable;
+	bool has_contact;
 
 	s_havok_weld_entry_block(s_havok_weld_entry_block const &other);
 };

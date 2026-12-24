@@ -7,9 +7,9 @@
 struct s_havok_contact_event_world
 {
 	char unknown0[0x6c];
-	s_havok_event_listener_array listeners_6c;
+	s_havok_event_listener_array destruction_listeners;
 	char unknown78[0x3c];
-	s_havok_event_listener_array listeners_b4;
+	s_havok_event_listener_array contact_listeners;
 };
 
 // Clears the event world pointer and reports a new contact point to world listeners.
@@ -17,7 +17,7 @@ struct s_havok_contact_event_world
 void __cdecl havok_world_notify_contact_created(s_havok_contact_event_world *world, s_havok_contact_event_header *event)
 {
 	event->world = 0;
-	LISTENER_WORLD_315D20_SEND(world->listeners_b4, slot0, event)
+	LISTENER_WORLD_315D20_SEND(world->contact_listeners, slot0, event)
 }
 
 // Clears the event world pointer and reports a contact point removal to world listeners.
@@ -25,7 +25,7 @@ void __cdecl havok_world_notify_contact_created(s_havok_contact_event_world *wor
 void __cdecl havok_world_notify_contact_removed(s_havok_contact_event_world *world, s_havok_contact_event_header *event)
 {
 	event->world = 0;
-	LISTENER_WORLD_315D20_SEND(world->listeners_b4, slot1, event)
+	LISTENER_WORLD_315D20_SEND(world->contact_listeners, slot1, event)
 }
 
 // Clears the event world pointer and reports the completed contact query to world listeners.
@@ -33,12 +33,12 @@ void __cdecl havok_world_notify_contact_removed(s_havok_contact_event_world *wor
 void __cdecl havok_world_notify_contacts_processed(s_havok_contact_event_world *world, s_havok_contact_event_header *event)
 {
 	event->world = 0;
-	LISTENER_WORLD_315D20_SEND(world->listeners_b4, slot2, event)
+	LISTENER_WORLD_315D20_SEND(world->contact_listeners, slot2, event)
 }
 
 // Passes the world to its destruction listeners and removes cleared entries.
 // @retail 0x3184d0
 void __cdecl havok_world_notify_destruction(s_havok_contact_event_world *world)
 {
-	LISTENER_WORLD_315D20_SEND(world->listeners_6c, slot1, world)
+	LISTENER_WORLD_315D20_SEND(world->destruction_listeners, slot1, world)
 }

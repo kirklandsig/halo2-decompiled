@@ -81,7 +81,7 @@ static inline void sequence_window_advance(s_sequence_window *window, long seque
 bool c_network_reliable_stream::v1(long *reason)
 {
 	bool result = false;
-	if (m_active && m_unknown05)
+	if (m_active && has_error)
 	{
 		result = true;
 		if (reason)
@@ -94,7 +94,7 @@ bool c_network_reliable_stream::v1(long *reason)
 bool c_network_unreliable_stream::v1(long *reason)
 {
 	bool result = false;
-	if (m_active && m_unknown05)
+	if (m_active && has_error)
 	{
 		result = true;
 		if (reason)
@@ -194,7 +194,7 @@ void unreliable_stream_reset(s_network_stream_header *header)
 			}
 		}
 	}
-	stream->m_unknown05 = false;
+	stream->has_error = false;
 	sequence_window_restart(&stream->m_message_window);
 	sequence_window_restart(&stream->m_fragment_window);
 	stream->m_message_bytes = 0;
@@ -276,7 +276,7 @@ bool unreliable_stream_add_fragment(c_network_unreliable_stream *stream, long se
 			else
 				fragment->flags &= ~2;
 			fragment->data = block;
-			fragment->unknown02 = identifier;
+			fragment->bit_count = identifier;
 			fragment->size = (byte)size;
 			memcpy(block, data, size);
 			stream->m_fragment_bytes += size;
@@ -329,22 +329,22 @@ bool c_network_unreliable_stream::v4(long identifier, s_bitstream *stream, long 
 					if (message->flags & 8)
 					{
 						stream_write_bit(stream, true);
-						stream_write_checked(stream, message->unknown02 - 1, 8);
+						stream_write_checked(stream, message->bit_count - 1, 8);
 					}
 					else
 						stream_write_bit(stream, false);
-					bitstream_write_buffer(stream, message->data, message->unknown02);
+					bitstream_write_buffer(stream, message->data, message->bit_count);
 					if ((stream->size_in_bytes << 3) - stream->bit_position < reserved_bits + 2)
 					{
 						if (previous == NONE)
-							m_unknown05 = true;
+							has_error = true;
 						result = true;
 						stream->bitstream_pop_saved_position(true);
 						break;
 					}
 					stream->checkpoint_count--;
 					message->flags = (message->flags & ~4) | 2;
-					message->unknown08 = identifier;
+					message->packet_sequence = identifier;
 					previous = sequence;
 				}
 			}
@@ -458,8 +458,8 @@ long c_network_unreliable_stream::v5(long const *identifier, s_bitstream *stream
 void reliable_stream_reset(s_network_stream_header *header)
 {
 	c_network_reliable_stream *stream = (c_network_reliable_stream *)header;
-	stream->m_unknown05 = false;
-	long sequence = (dword)(g_network_configuration.value16a8 * network_time_now()) / 1000 & 0xff;
+	stream->has_error = false;
+	long sequence = (dword)(g_network_configuration.sequence_clock_rate * network_time_now()) / 1000 & 0xff;
 	*(volatile long *)&stream->m_message_window.newest = sequence;
 	*(volatile long *)&stream->m_message_window.oldest = sequence;
 	*(volatile long *)&stream->m_message_window.head = 0;
@@ -469,18 +469,18 @@ void reliable_stream_reset(s_network_stream_header *header)
 	*(volatile bool *)&stream->m_acknowledgement_window.valid = false;
 	*(volatile long *)&stream->m_next_sequence = sequence;
 	stream->m_bytes = 0;
-	stream->m_unknown950 = 0;
-	stream->m_unknown954 = 0;
+	stream->last_ack_sent = 0;
+	stream->peer_window_base = 0;
 	stream->m_unknown95c = 0;
 	stream->m_unknown960 = 0;
 	stream->m_unknown964 = 0;
-	stream->m_unknown958 = false;
+	stream->is_peer_window_empty = false;
 	stream->m_last_sequence = sequence - 1;
-	stream->m_unknown959 = true;
-	stream->m_round_trip_minimum = g_network_configuration.value16cc;
-	stream->m_round_trip_average = g_network_configuration.value16d0;
-	stream->m_round_trip_deviation = g_network_configuration.value16d4;
-	stream->m_timeout = g_network_configuration.value16d8;
+	stream->is_send_window_clear = true;
+	stream->m_round_trip_minimum = g_network_configuration.initial_minimum_reply_time;
+	stream->m_round_trip_average = g_network_configuration.initial_average_reply_time;
+	stream->m_round_trip_deviation = g_network_configuration.initial_reply_deviation_time;
+	stream->m_timeout = g_network_configuration.initial_retransmission_time;
 	stream->m_backoff = 0;
 }
 
@@ -489,11 +489,11 @@ bool c_network_reliable_stream::v2(bool *pending)
 {
 	bool result = false;
 	if (m_acknowledgement_window.valid &&
-		(m_unknown950 < m_acknowledgement_window.newest || m_unknown954 < m_acknowledgement_window.newest))
+		(last_ack_sent < m_acknowledgement_window.newest || peer_window_base < m_acknowledgement_window.newest))
 	{
 		result = true;
 	}
-	if (!m_unknown959)
+	if (!is_send_window_clear)
 		result = true;
 	return result;
 }
@@ -576,9 +576,9 @@ long c_network_reliable_stream::read_acknowledgement(long *message_sequence, lon
 		*message_sequence = acknowledged;
 	else
 		*message_sequence = NONE;
-	m_unknown958 = *local_0 == 0;
+	is_peer_window_empty = *local_0 == 0;
 	long oldest = acknowledged - *local_0;
-	m_unknown954 = oldest > m_unknown954 ? oldest : m_unknown954;
+	peer_window_base = oldest > peer_window_base ? oldest : peer_window_base;
 	if (m_acknowledgement_window.newest <= oldest)
 	{
 		sequence_window_initialize(&m_acknowledgement_window, oldest);
@@ -636,10 +636,10 @@ long c_network_reliable_stream::apply_acknowledgements(long sequence, long bit_c
 		previous = acknowledged - message->distance;
 	else
 		previous = m_next_sequence;
-	m_unknown959 = false;
+	is_send_window_clear = false;
 	if (acknowledged <= m_message_window.oldest)
 	{
-		if (acknowledged < m_message_window.oldest - g_network_configuration.value16ac)
+		if (acknowledged < m_message_window.oldest - g_network_configuration.stale_ack_tolerance)
 			result = 2;
 	}
 	else
@@ -671,14 +671,14 @@ long c_network_reliable_stream::apply_acknowledgements(long sequence, long bit_c
 						type = 5;
 					else
 						type = 4;
-					entry->unknown08 = network_time_now() - start;
-					update_round_trip(type, entry->unknown08, current, network_time_now());
+					entry->elapsed_time = network_time_now() - start;
+					update_round_trip(type, entry->elapsed_time, current, network_time_now());
 				}
 			}
 		}
 	}
 	if (acknowledged == m_message_window.newest && m_next_sequence == m_message_window.newest && complete)
-		m_unknown959 = true;
+		is_send_window_clear = true;
 	return result;
 }
 
@@ -760,18 +760,18 @@ void c_network_reliable_stream::update_round_trip(long type, long round_trip_tim
 		m_round_trip_minimum = m_round_trip_minimum > round_trip_time ? round_trip_time : m_round_trip_minimum;
 		long average = m_round_trip_average;
 		long error = round_trip_time - average;
-		m_round_trip_average = (error >> g_network_configuration.value16b8) + average;
-		m_round_trip_deviation = ((abs(error) - m_round_trip_deviation) >> g_network_configuration.value16bc) + m_round_trip_deviation;
-		long variance = m_round_trip_deviation * g_network_configuration.value16c0;
-		m_timeout = (variance <= g_network_configuration.value16c4 ? g_network_configuration.value16c4 : variance) + m_round_trip_average;
-		m_timeout = m_timeout <= g_network_configuration.value16c8 ? g_network_configuration.value16c8 : m_timeout;
-		m_backoff -= g_network_configuration.value16e4;
+		m_round_trip_average = (error >> g_network_configuration.rtt_average_shift) + average;
+		m_round_trip_deviation = ((abs(error) - m_round_trip_deviation) >> g_network_configuration.rtt_deviation_shift) + m_round_trip_deviation;
+		long variance = m_round_trip_deviation * g_network_configuration.rtt_deviation_multiplier;
+		m_timeout = (variance <= g_network_configuration.minimum_timeout_margin_time ? g_network_configuration.minimum_timeout_margin_time : variance) + m_round_trip_average;
+		m_timeout = m_timeout <= g_network_configuration.minimum_retransmission_time ? g_network_configuration.minimum_retransmission_time : m_timeout;
+		m_backoff -= g_network_configuration.backoff_decrease_time;
 		m_backoff = m_backoff <= 0 ? 0 : m_backoff;
 	}
 	else if (type == 3)
 	{
-		m_backoff += g_network_configuration.value16dc;
-		m_backoff = m_backoff > g_network_configuration.value16e0 ? g_network_configuration.value16e0 : m_backoff;
+		m_backoff += g_network_configuration.backoff_increase_time;
+		m_backoff = m_backoff > g_network_configuration.maximum_backoff_time ? g_network_configuration.maximum_backoff_time : m_backoff;
 	}
 }
 
@@ -794,24 +794,24 @@ bool c_network_reliable_stream::get_next_send(long *type, long *sequence, long *
 			**type_reference = (flags & 2) ? 2 : 1;
 			*sequence = next;
 			*size = message->size;
-			*time = message->unknown08;
+			*time = message->elapsed_time;
 			message->flags |= 4;
 		}
 		else
 		{
 			long local_1 = message->time;
 			long elapsed = network_time_now() - local_1;
-			if (elapsed >= m_timeout + m_backoff || m_last_sequence - next >= g_network_configuration.value16b0)
+			if (elapsed >= m_timeout + m_backoff || m_last_sequence - next >= g_network_configuration.loss_sequence_gap)
 			{
-				message->unknown08 = elapsed;
+				message->elapsed_time = elapsed;
 				**type_reference = 3;
 				*sequence = next;
 				*size = message->size;
-				*time = message->unknown08;
+				*time = message->elapsed_time;
 				message->flags |= 8;
 				network_time_now();
-				m_backoff += g_network_configuration.value16dc;
-				m_backoff = m_backoff > g_network_configuration.value16e0 ? g_network_configuration.value16e0 : m_backoff;
+				m_backoff += g_network_configuration.backoff_increase_time;
+				m_backoff = m_backoff > g_network_configuration.maximum_backoff_time ? g_network_configuration.maximum_backoff_time : m_backoff;
 			}
 		}
 		word pending_flags = message->flags;
@@ -849,7 +849,7 @@ long c_network_reliable_stream::get_next_event(long *sequence, long *size, long 
 				result = 4;
 				*sequence = next;
 				*size = message->size;
-				*time = message->unknown08;
+				*time = message->elapsed_time;
 				message->flags |= 2;
 				break;
 			}
@@ -880,16 +880,16 @@ long c_network_reliable_stream::allocate_sequence(long time)
 			sequence = newest + 1;
 			sequence_window_extend(&m_message_window, sequence);
 			long distance = sequence - m_next_sequence;
-			m_unknown959 = false;
+			is_send_window_clear = false;
 			s_reliable_message *message = reliable_stream_get_message(this, sequence);
 			memset(message, 0, sizeof(*message));
 			message->distance = (word)distance;
 			message->time = time;
-			message->unknown08 = NONE;
+			message->elapsed_time = NONE;
 		}
 		else
 		{
-			m_unknown05 = true;
+			has_error = true;
 		}
 	}
 	return sequence;
@@ -910,7 +910,7 @@ static __forceinline bool reliable_stream_can_retire_oldest(c_network_reliable_s
 			s_reliable_message *message = reliable_stream_get_message(stream, first);
 			word flags = message->flags;
 			if ((flags & 4) || force || (flags & 1) ||
-				network_clock_elapsed(message->time) >= stream->m_timeout + g_network_configuration.value16b4)
+				network_clock_elapsed(message->time) >= stream->m_timeout + g_network_configuration.extra_message_retention_time)
 			{
 				*oldest = first;
 				result = true;
@@ -952,9 +952,9 @@ void c_network_unreliable_stream::v7(long identifier, bool delivered)
 			message = 0;
 			if (index != NONE)
 				message = &m_messages[index];
-			if (message->unknown08 == identifier)
+			if (message->packet_sequence == identifier)
 			{
-				message->unknown08 = NONE;
+				message->packet_sequence = NONE;
 				if (delivered)
 					message->flags |= 1;
 				else
@@ -992,8 +992,8 @@ static inline void stream_begin_payload(s_bitstream *stream)
 	stream->error = false;
 	if (stream->mode == 1)
 	{
-		stream->unknown2c = 0;
-		stream->unknown30 = 0;
+		stream->discarded_bit_count = 0;
+		stream->rollback_count = 0;
 	}
 	else if (stream->mode == 3 || stream->mode == 4)
 	{
@@ -1011,7 +1011,7 @@ static __forceinline void stream_begin_writing(s_bitstream *arg_0, void *arg_1, 
 {
 	arg_0->data = (byte *)arg_1;
 	arg_0->size_in_bytes = arg_2;
-	arg_0->unknown08 = 1;
+	arg_0->byte_alignment = 1;
 	arg_0->mode = 1;
 	memset(arg_0->data, 0, arg_0->size_in_bytes);
 	arg_0->bit_position = 0;
@@ -1020,8 +1020,8 @@ static __forceinline void stream_begin_writing(s_bitstream *arg_0, void *arg_1, 
 	long local_0 = arg_0->mode;
 	if (local_0 == 1)
 	{
-		arg_0->unknown2c = 0;
-		arg_0->unknown30 = 0;
+		arg_0->discarded_bit_count = 0;
+		arg_0->rollback_count = 0;
 	}
 	else if (local_0 == 3 || local_0 == 4)
 	{
@@ -1047,15 +1047,15 @@ void __stdcall unreliable_stream_queue_message(void *header, long message_type, 
 	s_bitstream stream;
 	stream_begin_writing(&stream, payload.data, sizeof(payload.data));
 	c_network_unreliable_stream *self = (c_network_unreliable_stream *)header;
-	c_network_message_type_table *types = (c_network_message_type_table *)self->m_unknown0c;
+	c_network_message_type_table *types = (c_network_message_type_table *)self->codec_table;
 	network_message_write_header(&stream, message_type, message_size);
 	types->m_types[message_type].encode(&stream, message_size, (void *)message_data);
 	long bits = stream.bit_position + 32;
 	long bytes = (bits + 7) / 8;
 	stream.size_in_bytes = (stream.bit_position + 7) / 8;
-	long remainder = stream.size_in_bytes % stream.unknown08;
+	long remainder = stream.size_in_bytes % stream.byte_alignment;
 	if (remainder)
-		stream.size_in_bytes += stream.unknown08 - remainder;
+		stream.size_in_bytes += stream.byte_alignment - remainder;
 	stream.mode = 2;
 	payload.crc = NONE;
 	crc32_add_bytes(&payload.crc, &payload, bytes);
@@ -1103,12 +1103,12 @@ void __stdcall unreliable_stream_queue_message(void *header, long message_type, 
 				memset(message, 0, sizeof(*message));
 				message->flags = 4;
 				message->size = (byte)size;
-				message->unknown08 = NONE;
+				message->packet_sequence = NONE;
 				if (last)
 					message->flags |= 8;
 				else
 					message->flags &= ~8;
-				message->unknown02 = (word)fragment_bits;
+				message->bit_count = (word)fragment_bits;
 				message->data = block;
 				self->m_message_bytes += size;
 				sent_bits += 256;
@@ -1117,10 +1117,10 @@ void __stdcall unreliable_stream_queue_message(void *header, long message_type, 
 					done = true;
 			}
 			else
-				self->m_unknown05 = true;
+				self->has_error = true;
 		}
 		else
-			self->m_unknown05 = true;
+			self->has_error = true;
 	}
 }
 
@@ -1154,7 +1154,7 @@ bool __stdcall unreliable_stream_read_message(s_network_stream_header *header, l
 			stream.bit_position = 0;
 			stream.checkpoint_count = 0;
 			stream.error = false;
-			stream.unknown08 = 1;
+			stream.byte_alignment = 1;
 			stream.data = payload.data;
 			stream.size_in_bytes = sizeof(payload.data);
 			long bytes = 0;
@@ -1168,7 +1168,7 @@ bool __stdcall unreliable_stream_read_message(s_network_stream_header *header, l
 				long size;
 				if (fragment->flags & 2)
 				{
-					size = (fragment->unknown02 + 7) / 8;
+					size = (fragment->bit_count + 7) / 8;
 					last = true;
 				}
 				else
@@ -1188,26 +1188,26 @@ bool __stdcall unreliable_stream_read_message(s_network_stream_header *header, l
 				stream.size_in_bytes = bytes - 4;
 				stream.mode = 3;
 				stream_begin_payload(&stream);
-				c_network_message_type_table *types = (c_network_message_type_table *)self->m_unknown0c;
+				c_network_message_type_table *types = (c_network_message_type_table *)self->codec_table;
 				if (network_message_read_header(&stream, message_type, types, message_size))
 				{
 					s_message_type *type = &types->m_types[*message_type];
 					memset(message_data, 0, *message_size);
 					if (!type->decode(&stream, *message_size, message_data))
 					{
-						self->m_unknown05 = true;
+						self->has_error = true;
 						result = false;
 					}
 				}
 				else
 				{
-					self->m_unknown05 = true;
+					self->has_error = true;
 					result = false;
 				}
 			}
 			else
 			{
-				self->m_unknown05 = true;
+				self->has_error = true;
 				result = false;
 			}
 		}
@@ -1242,7 +1242,7 @@ bool c_network_reliable_stream::v4(long arg_0, s_bitstream *arg_1, long arg_2, l
 	stream_write_checked(arg_1, local_0 & 0xff, 8);
 	stream_write_checked(arg_1, local_1, 7);
 	if (!local_1)
-		m_unknown959 = true;
+		is_send_window_clear = true;
 	advance_acknowledgements();
 	if (m_acknowledgement_window.valid)
 	{
@@ -1250,12 +1250,12 @@ bool c_network_reliable_stream::v4(long arg_0, s_bitstream *arg_1, long arg_2, l
 		long local_13 = local_2 & 0xff;
 		--local_2;
 		stream_write_checked(arg_1, local_13, 8);
-		m_unknown950 = m_acknowledgement_window.newest;
+		last_ack_sent = m_acknowledgement_window.newest;
 		if (!sequence_window_count(&m_acknowledgement_window))
 		{
 			stream_write_bit(arg_1, false);
 			stream_write_bit(arg_1, false);
-			bitstream_write_flag(arg_1, m_unknown958);
+			bitstream_write_flag(arg_1, is_peer_window_empty);
 		}
 		else if (sequence_window_count(&m_acknowledgement_window) <= 9)
 		{

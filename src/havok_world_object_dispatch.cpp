@@ -93,10 +93,10 @@ class c_havok_collision_group_filter;
 
 struct s_havok_world_option
 {
-	byte field_0;
+	byte is_enabled;
 
-	s_havok_world_option(byte value) : field_0(value) {}
-	s_havok_world_option(s_havok_world_option const &other) : field_0(other.field_0) {}
+	s_havok_world_option(byte value) : is_enabled(value) {}
+	s_havok_world_option(s_havok_world_option const &other) : is_enabled(other.is_enabled) {}
 };
 
 // @retail 0x3109b0

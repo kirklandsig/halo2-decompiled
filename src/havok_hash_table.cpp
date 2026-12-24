@@ -54,7 +54,7 @@ s_havok_hash_index_validity c_havok_hash_table::is_valid(int index) const
 // @retail 0x2d92f0
 void c_havok_hash_table::havok_hash_table_insert(unsigned long key, unsigned long value)
 {
-	if (field_4 * 2 > mask)
+	if (entry_count * 2 > mask)
 	{
 		havok_hash_table_resize(mask * 2 + 2);
 	}
@@ -66,7 +66,7 @@ void c_havok_hash_table::havok_hash_table_insert(unsigned long key, unsigned lon
 			break;
 		}
 	}
-	field_4 += slots[index] != key;
+	entry_count += slots[index] != key;
 	slots[index] = key;
 	slots[mask + index + 1] = value;
 }

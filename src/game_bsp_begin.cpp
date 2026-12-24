@@ -17,7 +17,7 @@ void game_bsp_begin()
     g->index = g_scenario_loaded_structure;
     for (dword i = 0; i < 68; i++)
     {
-        if (g_game_subsystem_callback_table[i].field_10)
-            g_game_subsystem_callback_table[i].field_10();
+        if (g_game_subsystem_callback_table[i].bsp_begin)
+            g_game_subsystem_callback_table[i].bsp_begin();
     }
 }

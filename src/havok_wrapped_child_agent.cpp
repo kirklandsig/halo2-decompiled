@@ -207,8 +207,8 @@ void __cdecl havok_wrapped_child_query_linear_cast_swapped(s_havok_child_query_b
 {
 	s_havok_linear_cast_query flipped_input;
 	flipped_input.collision = input->collision;
-	flipped_input.unknown20 = input->unknown20;
-	flipped_input.unknown24 = input->unknown24;
+	flipped_input.minimum_approach = input->minimum_approach;
+	flipped_input.path_length = input->path_length;
 	flipped_input.path = _mm_xor_ps(input->path, *(const __m128 *)g_havok_vector_sign_mask);
 	c_havok_flip_cast_collector flipped(input->path, collector);
 	if (start_collector)
@@ -228,8 +228,8 @@ void c_havok_symmetric_wrapper_agent::linear_cast(s_havok_child_query_body const
 	s_havok_linear_cast_query const *cast_input = (s_havok_linear_cast_query const *)input;
 	s_havok_linear_cast_query flipped_input;
 	flipped_input.collision = cast_input->collision;
-	flipped_input.unknown20 = cast_input->unknown20;
-	flipped_input.unknown24 = cast_input->unknown24;
+	flipped_input.minimum_approach = cast_input->minimum_approach;
+	flipped_input.path_length = cast_input->path_length;
 	flipped_input.path = _mm_xor_ps(cast_input->path, *(const __m128 *)g_havok_vector_sign_mask);
 	c_havok_flip_cast_collector flipped(cast_input->path, (c_havok_collision_point_collector *)collector);
 	s_havok_child_query_body const *side = (s_havok_child_query_body const *)b;

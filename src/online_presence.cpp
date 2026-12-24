@@ -116,7 +116,7 @@ bool __stdcall presence_name_cache_find_team(void *cache, long allow_stale, unsi
 			found = true;
 			if (entry->state == 3)
 			{
-				long duration = g_network_configuration.value1728 * 1000;
+				long duration = g_network_configuration.team_cache_expiry_time * 1000;
 				if (!allow_stale)
 				{
 					dword time = entry->time;

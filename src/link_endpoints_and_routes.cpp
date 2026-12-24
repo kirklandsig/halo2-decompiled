@@ -602,7 +602,7 @@ void __stdcall voice_receive_packet(void const *data, long size);
 /* a stream over data that is read */
 static inline void stream_set_data(s_bitstream *stream, void const *data, long size)
 {
-	stream->unknown08 = 1;
+	stream->byte_alignment = 1;
 	stream->data = (byte *)data;
 	stream->size_in_bytes = size;
 	stream->mode = 0;

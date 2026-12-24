@@ -29,9 +29,9 @@ struct s_message_join_request
 	dword address1;
 	dword address2;
 	dword address3;
-	long data0;
-	long data1;
-	long data2;
+	long average_level;
+	long maximum_level;
+	long minimum_level;
 	byte xnaddr[12];
 	byte nonce2[8];
 	byte session_data[36];
@@ -77,8 +77,8 @@ struct s_election_message
 	byte session_id[8];
 	byte address0[0x24];
 	byte address1[0x24];
-	dword unknown50;
-	dword unknown54;
+	dword membership_version;
+	dword host_member_index;
 	byte address2[4];
 	long peer_count;
 	byte peers[0x10][6];
@@ -97,10 +97,10 @@ struct s_election_refuse_message
 struct s_time_synchronize_message
 {
 	byte session_id[8];
-	dword unknown08;
-	dword unknown0c;
-	dword unknown10;
-	dword unknown14;
+	dword peer_send_time;
+	dword peer_receive_time;
+	dword host_receive_time;
+	dword host_send_time;
 	word type;
 };
 
@@ -155,9 +155,9 @@ void __stdcall message_join_request_encode(s_bitstream *stream, long size, s_mes
 	stream_write_checked(stream, message->join_type, 2);
 	if (message->join_type == 2)
 	{
-		stream_write_checked(stream, message->data0, 7);
-		stream_write_checked(stream, message->data1, 7);
-		stream_write_checked(stream, message->data2, 7);
+		stream_write_checked(stream, message->average_level, 7);
+		stream_write_checked(stream, message->maximum_level, 7);
+		stream_write_checked(stream, message->minimum_level, 7);
 		bitstream_write_buffer(stream, &message->address0, 32);
 		bitstream_write_buffer(stream, &message->address1, 32);
 		bitstream_write_buffer(stream, &message->address3, 32);
@@ -190,9 +190,9 @@ bool __stdcall message_join_request_decode(s_bitstream *stream, long size, s_mes
 	message->join_type = bitstream_read_number(stream, 2);
 	if (message->join_type == 2)
 	{
-		message->data0 = bitstream_read_number(stream, 7);
-		message->data1 = bitstream_read_number(stream, 7);
-		message->data2 = bitstream_read_number(stream, 7);
+		message->average_level = bitstream_read_number(stream, 7);
+		message->maximum_level = bitstream_read_number(stream, 7);
+		message->minimum_level = bitstream_read_number(stream, 7);
 		bitstream_read_buffer(stream, &message->address0, 32);
 		bitstream_read_buffer(stream, &message->address1, 32);
 		bitstream_read_buffer(stream, &message->address3, 32);
@@ -318,8 +318,8 @@ void __stdcall election_encode(s_bitstream *stream, long unknown, s_election_mes
 	bitstream_write_buffer(stream, message, 0x40);
 	bitstream_write_buffer(stream, message->address0, 0x120);
 	bitstream_write_buffer(stream, message->address1, 0x120);
-	bitstream_write_number(stream, message->unknown50, 0x20);
-	stream_write_checked(stream, message->unknown54, 4);
+	bitstream_write_number(stream, message->membership_version, 0x20);
+	stream_write_checked(stream, message->host_member_index, 4);
 	bitstream_write_buffer(stream, message->address2, 0x20);
 	stream_write_checked(stream, message->peer_count, 5);
 	for (long index = 0; index < message->peer_count; index++)
@@ -335,8 +335,8 @@ bool __stdcall election_decode(s_bitstream *stream, long unknown, s_election_mes
 	bitstream_read_buffer(stream, message->session_id, 0x40);
 	bitstream_read_buffer(stream, message->address0, 0x120);
 	bitstream_read_buffer(stream, message->address1, 0x120);
-	message->unknown50 = bitstream_read_number(stream, 0x20);
-	message->unknown54 = bitstream_read_number(stream, 4);
+	message->membership_version = bitstream_read_number(stream, 0x20);
+	message->host_member_index = bitstream_read_number(stream, 4);
 	bitstream_read_buffer(stream, message->address2, 0x20);
 	message->peer_count = bitstream_read_number(stream, 5);
 	if (message->peer_count >= 0 && (dword)message->peer_count <= 0x10)
@@ -395,8 +395,8 @@ void __stdcall time_synchronize_encode(s_bitstream *stream, long unknown, s_time
 	case 1:
 	{
 		dword time = network_session_time_since_start((const s_session_id *)message);
-		bitstream_write_number(stream, message->unknown08, 0x20);
-		bitstream_write_number(stream, message->unknown10, 0x20);
+		bitstream_write_number(stream, message->peer_send_time, 0x20);
+		bitstream_write_number(stream, message->host_receive_time, 0x20);
 		bitstream_write_number(stream, time, 0x20);
 		return;
 	}
@@ -416,16 +416,16 @@ bool __stdcall time_synchronize_decode(s_bitstream *stream, long unknown, s_time
 		switch (message->type)
 		{
 		case 0:
-			message->unknown08 = bitstream_read_number(stream, 0x20);
-			message->unknown0c = NONE;
-			message->unknown10 = network_session_time_since_start((const s_session_id *)message);
-			message->unknown14 = NONE;
+			message->peer_send_time = bitstream_read_number(stream, 0x20);
+			message->peer_receive_time = NONE;
+			message->host_receive_time = network_session_time_since_start((const s_session_id *)message);
+			message->host_send_time = NONE;
 			break;
 		case 1:
-			message->unknown08 = bitstream_read_number(stream, 0x20);
-			message->unknown0c = GetTickCount();
-			message->unknown10 = bitstream_read_number(stream, 0x20);
-			message->unknown14 = bitstream_read_number(stream, 0x20);
+			message->peer_send_time = bitstream_read_number(stream, 0x20);
+			message->peer_receive_time = GetTickCount();
+			message->host_receive_time = bitstream_read_number(stream, 0x20);
+			message->host_send_time = bitstream_read_number(stream, 0x20);
 			break;
 		default:
 			__assume(0);
@@ -437,8 +437,8 @@ bool __stdcall time_synchronize_decode(s_bitstream *stream, long unknown, s_time
 // @retail 0xada90
 bool __stdcall time_synchronize_clear(s_bitstream *stream, long unknown, s_time_synchronize_message *message)
 {
-	memset(&message->unknown08, 0xff, 8);
-	memset(&message->unknown10, 0xff, 8);
+	memset(&message->peer_send_time, 0xff, 8);
+	memset(&message->host_receive_time, 0xff, 8);
 	return true;
 }
 

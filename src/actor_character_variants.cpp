@@ -68,9 +68,9 @@ void *actor_get_character_variant(long actor_index)
 	void *result = 0;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->unknown858 != NONE)
+	if (actor->first_command_script_index != NONE)
 	{
-		s_squad_character_variant_view *squad = (s_squad_character_variant_view *)(g_command_scripts->data + (actor->unknown858 & 0xffff) * sizeof(s_squad_character_variant_view));
+		s_squad_character_variant_view *squad = (s_squad_character_variant_view *)(g_command_scripts->data + (actor->first_command_script_index & 0xffff) * sizeof(s_squad_character_variant_view));
 		if (squad->has_variant)
 		{
 			result = g_tag_instances[squad->variant_tag_index & 0xffff].bytes;
@@ -79,9 +79,9 @@ void *actor_get_character_variant(long actor_index)
 		}
 	}
 
-	if (actor->unknown030 != NONE)
+	if (actor->squad_index != NONE)
 	{
-		s_swarm_starting_location_view *swarm = (s_swarm_starting_location_view *)(g_squads->data + (actor->unknown030 & 0xffff) * sizeof(s_swarm_starting_location_view));
+		s_swarm_starting_location_view *swarm = (s_swarm_starting_location_view *)(g_squads->data + (actor->squad_index & 0xffff) * sizeof(s_swarm_starting_location_view));
 		short location_index = *(volatile short *)&swarm->starting_location_index;
 		if (location_index != NONE)
 		{

@@ -36,8 +36,8 @@ struct c_sphere_set_shape : c_model_shape
 
 struct c_physics_model_sphere_set : c_sphere_set_shape
 {
-	c_physics_model_sphere_set() { unknown06 = 0x80; }
-	c_physics_model_sphere_set(void *owner) : c_sphere_set_shape(owner) { unknown06 = 0x80; }
+	c_physics_model_sphere_set() { reference_count = 0x80; }
+	c_physics_model_sphere_set(void *owner) : c_sphere_set_shape(owner) { reference_count = 0x80; }
 	virtual ~c_physics_model_sphere_set();
 };
 

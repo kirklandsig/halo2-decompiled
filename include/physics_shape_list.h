@@ -9,8 +9,8 @@
 
 struct s_havok_referenced_child
 {
-	union { c_havok_referenced_object *field_0; c_havok_referenced_object *object; };
-	c_havok_referenced_object *field_4;
+	union { c_havok_referenced_object *retained_object; c_havok_referenced_object *object; };
+	c_havok_referenced_object *collision_filter;
 };
 
 typedef s_havok_referenced_child pair_2fc200;
@@ -20,9 +20,9 @@ ELEMENTS_2D91D0(references_2fc200, c_havok_referenced_object *);
 
 struct s_havok_shape_list_info
 {
-	union { long field_0; s_havok_shape_description_header shape_info; };
-	references_2fc200 field_4;
-	references_2fc200 field_10;
+	union { long user_value; s_havok_shape_description_header shape_info; };
+	references_2fc200 child_shapes;
+	references_2fc200 child_filters;
 };
 
 // The descriptor exports these pairs through its nonvirtual storage view.

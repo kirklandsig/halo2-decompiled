@@ -38,11 +38,11 @@ struct s_havok_rotation_columns
 
 struct s_havok_transform_shape_description : s_havok_shape_description
 {
-	long field_4;
+	long wrapped_target;
 	s_havok_rotation_columns rotation;
 	__m128 translation;
 
-	s_havok_transform_shape_description() : field_4(0)
+	s_havok_transform_shape_description() : wrapped_target(0)
 	{
 		rotation.load_unit_columns();
 		translation = _mm_setzero_ps();

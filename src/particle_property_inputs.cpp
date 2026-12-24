@@ -8,13 +8,13 @@
 struct s_particle_input_state
 {
 	byte field_00[8];
-	real field_08;
+	real normalized_age;
 	real field_0c;
-	real field_10;
-	word field_14[4];
-	point3f field_1c;
+	real system_age_at_birth;
+	word random_channels[4];
+	point3f position;
 	byte field_28[0x38 - 0x28];
-	real field_38;
+	real rotation_phase;
 };
 
 
@@ -46,17 +46,17 @@ PRIVATE __forceinline real particle_evaluate_input(long arg_0, void *arg_1, void
 	switch (arg_0)
 	{
 	case 0:
-		if (local_1) local_0 = local_1->field_08;
+		if (local_1) local_0 = local_1->normalized_age;
 		break;
 	case 1:
-		if (local_1) local_0 = local_1->field_10;
+		if (local_1) local_0 = local_1->system_age_at_birth;
 		break;
 	case 2:
 	case 3:
 		if (local_1)
 		{
 			long channel_index = arg_0 - 2;
-			word channel = local_1->field_14[channel_index];
+			word channel = local_1->random_channels[channel_index];
 			local_0 = channel * (1.f / 65535.f);
 		}
 		break;
@@ -65,12 +65,12 @@ PRIVATE __forceinline real particle_evaluate_input(long arg_0, void *arg_1, void
 		if (local_1)
 		{
 			long channel_index = arg_0 - 12;
-			word channel = local_1->field_14[channel_index];
+			word channel = local_1->random_channels[channel_index];
 			local_0 = channel * (1.f / 65535.f);
 		}
 		break;
 	case 4:
-		if (local_2) local_0 = local_2->unknown04;
+		if (local_2) local_0 = local_2->normalized_age;
 		break;
 	case 5:
 	case 6:
@@ -119,18 +119,18 @@ PRIVATE __forceinline real particle_evaluate_input(long arg_0, void *arg_1, void
 		}
 		break;
 	case 11:
-		if (local_1) local_0 = particle_wrap_rotation(&local_1->field_38);
+		if (local_1) local_0 = particle_wrap_rotation(&local_1->rotation_phase);
 		break;
 	case 12:
 		if (local_1 && local_5)
 		{
 			vector3f local_3;
-			point3f const *position = &local_1->field_1c;
+			point3f const *position = &local_1->position;
 			local_3.i = position->x - g_frame_storage.camera.position.x;
 			local_3.j = position->y - g_frame_storage.camera.position.y;
 			local_3.k = position->z - g_frame_storage.camera.position.z;
 			vector3f_normalize_in_place(&local_3);
-			local_0 = particle_wrap_view_phase(dot3f(&local_3, &g_frame_storage.camera.forward) * local_1->field_38);
+			local_0 = particle_wrap_view_phase(dot3f(&local_3, &g_frame_storage.camera.forward) * local_1->rotation_phase);
 		}
 		break;
 	case 13:
@@ -138,13 +138,13 @@ PRIVATE __forceinline real particle_evaluate_input(long arg_0, void *arg_1, void
 		{
 			vector3f local_3;
 			vector3f local_4;
-			point3f const *position = &local_1->field_1c;
+			point3f const *position = &local_1->position;
 			local_3.i = position->x - g_frame_storage.camera.position.x;
 			local_3.j = position->y - g_frame_storage.camera.position.y;
 			local_3.k = position->z - g_frame_storage.camera.position.z;
 			cross3f(&g_frame_storage.camera.up, &g_frame_storage.camera.forward, &local_4);
 			vector3f_normalize_in_place(&local_3);
-			local_0 = particle_wrap_view_phase((local_4.k * local_3.k + local_4.j * local_3.j + local_4.i * local_3.i) * local_1->field_38);
+			local_0 = particle_wrap_view_phase((local_4.k * local_3.k + local_4.j * local_3.j + local_4.i * local_3.i) * local_1->rotation_phase);
 		}
 		break;
 	case 16:

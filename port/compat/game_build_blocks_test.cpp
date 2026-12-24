@@ -152,7 +152,7 @@ static long port_other[0x40];
 c_havok_pair_dispatch_table::c_havok_pair_dispatch_table() {}
 c_havok_contact_constraint_factory::c_havok_contact_constraint_factory(void *) {}
 s_havok_collision_dispatcher::s_havok_collision_dispatcher(void *entry, c_havok_referenced_object *empty) : c_havok_dispatcher_base(entry) { empty->reference_count++; }
-c_havok_simulation_island::c_havok_simulation_island(long) : dirty(false), flag_29(false), flag_2c(false), flag_30(false) {}
+c_havok_simulation_island::c_havok_simulation_island(long) : dirty(false), is_awake(false), successful_check_count(false), can_add_pairs_directly(false) {}
 s_havok_world_object_description::s_havok_world_object_description() {}
 s_havok_entity_description::s_havok_entity_description() {}
 s_havok_body_description::s_havok_body_description() { pairs.capacity_and_flags = 0x80000000; }
@@ -167,7 +167,7 @@ static void port_test(void)
 	static __m128 description[sizeof(s_havok_world_settings) / sizeof(__m128) + 1];
 	c_havok_world *world = ::new (room) c_havok_world(*(s_havok_world_settings *)description, 0x4f4c);
 
-	port_check_block(world->field_250, 8, 4, "the world's pair filter");
+	port_check_block(world->pair_filter, 8, 4, "the world's pair filter");
 }
 
 #elif PORT_BLOCK_TEST == 5
@@ -314,7 +314,7 @@ static void port_test(void)
 	static s_unit_melee_hit hit;
 
 	port_make_object();
-	((s_unit *)port_object)->unknown13c = NONE; /* no player: nothing to end */
+	((s_unit *)port_object)->player_index = NONE; /* no player: nothing to end */
 	hit.object_index = NONE;
 	for (int kind = 0; kind < 256; kind++)
 	{

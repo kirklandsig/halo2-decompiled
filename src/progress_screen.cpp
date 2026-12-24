@@ -70,7 +70,7 @@ c_progress_screen::c_progress_screen(long a, long b, word user_flags) :
 c_ui_screen *__stdcall progress_screen_load(s_screen_parameters *parameters)
 {
 	c_progress_screen *screen = new c_progress_screen(parameters->a, parameters->b, parameters->user_flags);
-	screen->m6c = true;
+	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -114,8 +114,8 @@ void c_progress_screen::v3()
 	if (bitmap)
 	{
 		real *fraction_reference = &fraction;
-		bitmap->value6e = progress_fraction_visible(fraction_reference);
-		bitmap->value84 = *fraction_reference;
+		bitmap->is_visible = progress_fraction_visible(fraction_reference);
+		bitmap->fill_fraction = *fraction_reference;
 	}
 }
 

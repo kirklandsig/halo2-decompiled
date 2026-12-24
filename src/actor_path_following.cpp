@@ -23,12 +23,12 @@ void actor_path_update_direction(long actor_index)
 	point3f position;
 	s_actor_path_point *point;
 
-	actor->unknown5d2 = false;
-	actor->unknown5d0 = true;
-	if (actor->unknown229)
+	actor->has_reached_waypoint = false;
+	actor->is_moving = true;
+	if (actor->is_flying)
 	{
-		if (actor->unknown26c != NONE)
-			ai_object_get_position(actor->unknown26c, &position);
+		if (actor->vehicle_index != NONE)
+			ai_object_get_position(actor->vehicle_index, &position);
 		else
 			ai_object_get_position(actor->unit_index, &position);
 	}
@@ -40,14 +40,14 @@ void actor_path_update_direction(long actor_index)
 	point = &actor->path[actor->path_index];
 	if (point->node.output_index == NONE)
 	{
-		vector3d_from_points3d(&position, &point->node.point, &actor->unknown5ec);
+		vector3d_from_points3d(&position, &point->node.point, &actor->steering_vector);
 	}
 	else
 	{
 		point3f world;
 
 		path_point_get_world_position(&point->node, &world);
-		vector3d_from_points3d(&position, &world, &actor->unknown5ec);
+		vector3d_from_points3d(&position, &world, &actor->steering_vector);
 	}
 }
 
@@ -58,7 +58,7 @@ bool actor_path_advance(long actor_index)
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	bool result = false;
 
-	if (actor->unknown504 == 1 && actor->unknown50c)
+	if (actor->route_status == 1 && actor->has_valid_path)
 	{
 		if (actor->path_index < actor->path_count - 1)
 		{
@@ -66,15 +66,15 @@ bool actor_path_advance(long actor_index)
 			actor_path_update_direction(actor_index);
 			result = true;
 		}
-		else if (actor->unknown538)
+		else if (actor->is_path_complete)
 		{
 			actor_on_path_arrival(actor_index, true);
-			actor->unknown5d0 = false;
+			actor->is_moving = false;
 		}
 		else
 		{
-			actor->unknown504 = 4;
-			actor->unknown5d0 = false;
+			actor->route_status = 4;
+			actor->is_moving = false;
 		}
 	}
 
@@ -85,25 +85,25 @@ bool actor_path_advance(long actor_index)
 // @retail 0x1f3190
 void actor_update_path_following(long actor_index)
 {
-	bool active = actor_moving_get(actor_index)->unknown040;
+	bool active = actor_moving_get(actor_index)->can_update_path;
 	s_actor_moving *actor = actor_moving_get(actor_index);
 
-	if (active && !actor->unknown506)
+	if (active && !actor->has_attempted_path_search)
 	{
-		if (actor_is_following_path(actor_index) || actor->unknown504 == 3)
+		if (actor_is_following_path(actor_index) || actor->route_status == 3)
 			actor_plan_path(actor_index, 0);
 	}
 
 	actor_path_finish_on_arrival(actor_index);
-	if (actor_moving_get(actor_index)->unknown50c && actor_moving_get(actor_index)->unknown504 == 1)
+	if (actor_moving_get(actor_index)->has_valid_path && actor_moving_get(actor_index)->route_status == 1)
 	{
 		actor_path_update_direction(actor_index);
 	}
 	else
 	{
-		actor->unknown5d0 = false;
-		actor->unknown5d2 = false;
-		actor->unknown50c = false;
+		actor->is_moving = false;
+		actor->has_reached_waypoint = false;
+		actor->has_valid_path = false;
 	}
 }
 
@@ -112,7 +112,7 @@ void actor_update_path_following(long actor_index)
 bool actor_has_reached_destination(long actor_index, real radius)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
-	s_path_node_position *target = &actor->unknown4ec;
+	s_path_node_position *target = &actor->destination;
 	point3f *position = &actor->position;
 	vector3f delta;
 	real distance_squared;
@@ -132,7 +132,7 @@ bool actor_has_reached_destination(long actor_index, real radius)
 	}
 	bool result = false;
 
-	if (actor->unknown26c == NONE && actor->unknown4ae)
+	if (actor->vehicle_index == NONE && actor->can_pass_through)
 	{
 		if (actor->path_index == actor->path_count - 1)
 		{
@@ -151,7 +151,7 @@ bool actor_has_reached_destination(long actor_index, real radius)
 	{
 		result = true;
 	}
-	else if (actor->unknown4ae)
+	else if (actor->can_pass_through)
 	{
 		radius += 0.5f;
 		if (radius * radius > distance_squared)
@@ -175,7 +175,7 @@ bool actor_path_finish_on_arrival(long actor_index)
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	bool result = false;
 
-	if (actor->unknown50c && actor_moving_get(actor_index)->unknown504 == 1)
+	if (actor->has_valid_path && actor_moving_get(actor_index)->route_status == 1)
 	{
 		if (actor->path_index >= actor->path_count)
 		{
@@ -200,14 +200,14 @@ bool actor_path_finish_on_arrival(long actor_index)
 bool actor_start_directional_move(long actor_index, point3f const *point, vector3f const *normal, real distance, short ticks)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
-	plane3f *plane = &actor->unknown608;
+	plane3f *plane = &actor->movement_plane;
 
 	plane->n = *normal;
 	plane->d = plane->k * point->z + plane->j * point->y + *(real const volatile *)&point->x * plane->i;
-	actor->unknown618 = distance;
-	actor->unknown61c = ticks;
-	actor->unknown605 = true;
-	actor->unknown5d8 = false;
+	actor->movement_distance_limit = distance;
+	actor->movement_override_ticks = ticks;
+	actor->has_movement_override = true;
+	actor->is_stuck = false;
 	return true;
 }
 
@@ -218,22 +218,22 @@ bool actor_get_movement_override(long actor_index, vector3f *normal)
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	bool result = false;
 
-	if (actor->unknown605)
+	if (actor->has_movement_override)
 	{
 		result = true;
-		if (plane_distance_to_point(&actor->unknown608, &actor->position) > actor->unknown618 ||
-			actor->unknown61c == 0 || actor->unknown5d8)
+		if (plane_distance_to_point(&actor->movement_plane, &actor->position) > actor->movement_distance_limit ||
+			actor->movement_override_ticks == 0 || actor->is_stuck)
 			result = false;
 		if (result)
 		{
-			*normal = actor->unknown608.n;
-			if (actor->unknown61c > 0)
-				actor->unknown61c--;
+			*normal = actor->movement_plane.n;
+			if (actor->movement_override_ticks > 0)
+				actor->movement_override_ticks--;
 		}
 		else
 		{
-			actor->unknown605 = false;
-			actor->unknown61c = 0;
+			actor->has_movement_override = false;
+			actor->movement_override_ticks = 0;
 		}
 	}
 
@@ -246,8 +246,8 @@ bool actor_extend_movement_pause(long actor_index, short value)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
 
-	if (actor->unknown61e < value)
-		actor->unknown61e = value;
+	if (actor->movement_pause_ticks < value)
+		actor->movement_pause_ticks = value;
 	return true;
 }
 
@@ -306,24 +306,24 @@ void actor_update_idle_animation(long actor_index)
     bool result = false;
     bool active = false;
     byte *entry = (byte *)actor_get_idle_animation_settings(actor_index);
-    if (!actor->unknown007 && entry)
+    if (!actor->is_swarm && entry)
     {
         if (*((bool *)actor + 0x6c0))
         {
             long first, second;
-            if (unit_animation_get_current_names(actor->unknown018, &first, &second))
+            if (unit_animation_get_current_names(actor->unit_index, &first, &second))
                 active = second == 0x600005f;
         }
         if (*(long *)((byte *)actor + 0x858) != NONE)
             result = false;
-        else if ((*(long *)((byte *)actor + 0x7fc) == 0x6000086 && (byte)unit_animation_is_weapon_raised(actor->unknown018)) || actor->unknown086 >= 6)
+        else if ((*(long *)((byte *)actor + 0x7fc) == 0x6000086 && (byte)unit_animation_is_weapon_raised(actor->unit_index)) || actor->alert_state >= 6)
             result = false;
         else
         {
             bool blocked = false;
             if (!active)
             {
-                long unit_index = actor->unknown018;
+                long unit_index = actor->unit_index;
                 blocked = unit_animation_blocks_new_action(unit_index);
             }
             if (blocked)
@@ -334,36 +334,36 @@ void actor_update_idle_animation(long actor_index)
                 result = false;
             else
             {
-                result = (actor->unknown5d0 && *((bool *)actor + 0x485)) ||
-                    ((!actor->unknown5d0 || active) && *((bool *)actor + 0x484));
+                result = (actor->is_moving && *((bool *)actor + 0x485)) ||
+                    ((!actor->is_moving || active) && *((bool *)actor + 0x484));
             }
         }
         if (active && !result)
         {
-            unit_animation_base_change(actor->unknown018, 0x7000101, 0x7000101, 0x7000101, 0x400000c, 0.2f, false, 0);
+            unit_animation_base_change(actor->unit_index, 0x7000101, 0x7000101, 0x7000101, 0x400000c, 0.2f, false, 0);
         }
         else
         {
             if (!*((bool *)actor + 0x6c0) && result)
             {
-                real seconds = random_real_between(&g_random_seeds->unknown0, 0, 0, *(real *)(entry + 4), *(real *)(entry + 8));
-                real time = (real)g_game_time_globals->field_2_3 * seconds;
+                real seconds = random_real_between(&g_random_seeds->deterministic_seed, 0, 0, *(real *)(entry + 4), *(real *)(entry + 8));
+                real time = (real)g_game_time_globals->ticks_per_second * seconds;
                 long ticks;
                 ticks = real_to_long(time);
                 *(long *)((byte *)actor + 0x6c4) = ticks;
             }
             if (result && !active && --*(long *)((byte *)actor + 0x6c4) <= 0)
             {
-                real delay = random_real_between(&g_random_seeds->unknown0, 0, 0, *(real *)(entry + 4), *(real *)(entry + 8));
+                real delay = random_real_between(&g_random_seeds->deterministic_seed, 0, 0, *(real *)(entry + 4), *(real *)(entry + 8));
                 s_actor_view *current = actor_get(actor_index);
-                if (current->unknown26c == NONE)
+                if (current->vehicle_index == NONE)
                 {
                     s_unit_request request;
                     memset(&request, 0, sizeof(request));
                     request.type = 0x19;
-                    request.type19.animation = 0x600005f;
-                    request.type19.mode = 2;
-                    unit_request_dispatch(current->unknown018, &request);
+                    request.animation_impulse.animation = 0x600005f;
+                    request.animation_impulse.mode = 2;
+                    unit_request_dispatch(current->unit_index, &request);
                 }
                 *(long *)((byte *)actor + 0x6c4) = game_time_seconds_to_ticks(delay);
             }

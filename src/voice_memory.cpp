@@ -59,8 +59,8 @@ void __stdcall voice_memory_initialize(long stage)
 			loop_allocator_initialize(loop, size, "voice pool", source);
 		}
 		g_voice_globals.pool = loop;
-		g_voice_globals.pool->field3c = 1;
-		g_voice_globals.pool->field3d = 1;
+		g_voice_globals.pool->disables_compaction = 1;
+		g_voice_globals.pool->reuses_gaps = 1;
 		g_voice_globals.pool->field3e = 1;
 
 		if (!g_voice_xhv.initialized)

@@ -37,7 +37,7 @@ void __stdcall game_variant_settings_add_presets(void *settings_tag)
             variant.name[0x1f] = 0;
             long percentage = preset->percentage < 0 ? 0 : (preset->percentage > 100 ? 100 : preset->percentage);
             if (percentage == preset->percentage)
-                variant.unknown03 = preset->percentage;
+                variant.preset_text_index = preset->percentage;
             for (long setting = 0; setting < preset->setting_count; ++setting)
                 game_variant_set_setting(preset->settings[setting].setting_index, &variant, preset->settings[setting].value);
             if (game_variant_validate_or_reset(&variant))

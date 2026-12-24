@@ -41,8 +41,8 @@ struct s_havok_capsule_vertex_layout
 };
 
 typedef char assert_capsule_radius[(offsetof(c_z_capsule_temp, radius) == offsetof(c_part_c, radius)) ? 1 : -1];
-typedef char assert_capsule_first_point[(offsetof(c_z_capsule_temp, first_point) == offsetof(c_part_c, field_10)) ? 1 : -1];
-typedef char assert_capsule_second_point[(offsetof(c_z_capsule_temp, second_point) == offsetof(c_part_c, field_20)) ? 1 : -1];
+typedef char assert_capsule_first_point[(offsetof(c_z_capsule_temp, first_point) == offsetof(c_part_c, endpoint_a)) ? 1 : -1];
+typedef char assert_capsule_second_point[(offsetof(c_z_capsule_temp, second_point) == offsetof(c_part_c, endpoint_b)) ? 1 : -1];
 typedef char assert_capsule_size[(sizeof(c_z_capsule_temp) == sizeof(c_part_c)) ? 1 : -1];
 
 static inline c_part_c *capsule_segment(c_z_capsule_temp const *capsule)

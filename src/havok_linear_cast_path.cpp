@@ -7,7 +7,7 @@ class c_havok_linear_cast_path
 {
 public:
 	char unknown0[8];
-	long field_8;
+	long tolerance;
 	char unknownc[4];
 	__m128 vector;
 	char unknown20[4];
@@ -25,5 +25,5 @@ void c_havok_linear_cast_path::set(__m128 const *vector_, long value)
 	float result;
 	_mm_store_ss(&result, _mm_sqrt_ss(sum));
 	length = result;
-	field_8 = value;
+	tolerance = value;
 }

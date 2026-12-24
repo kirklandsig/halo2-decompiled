@@ -42,7 +42,7 @@ struct c_shape_reference_base : c_a
 	union
 	{
 		long field_8_long;
-		byte field_8[4];
+		byte user_data[4];
 	};
 };
 

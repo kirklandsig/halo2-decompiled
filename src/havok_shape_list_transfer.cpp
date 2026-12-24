@@ -7,15 +7,15 @@
 // @retail 0x2fc200
 void c_havok_shape_list_storage::havok_shape_list_export_entries(s_havok_shape_list_info *lists) const
 {
-	havok_shape_get_user_value(&lists->field_0);
-	lists->field_4.size = 0;
+	havok_shape_get_user_value(&lists->user_value);
+	lists->child_shapes.size = 0;
 	long count = pairs.size;
-	lists->field_4.resize(count);
-	lists->field_10.resize(count);
+	lists->child_shapes.resize(count);
+	lists->child_filters.resize(count);
 	for (long i = 0; i < count; i++)
 	{
-		lists->field_4.data[i] = pairs.data[i].field_0;
-		lists->field_10.data[i] = pairs.data[i].field_4;
+		lists->child_shapes.data[i] = pairs.data[i].retained_object;
+		lists->child_filters.data[i] = pairs.data[i].collision_filter;
 	}
 }
 
@@ -28,8 +28,8 @@ void c_havok_shape_list_storage::havok_shape_list_set_children(c_havok_reference
 	{
 		if (first[i] != 0)
 		{
-			pairs.data[i].field_0 = first[i];
-			pairs.data[i].field_4 = second != 0 ? second[i] : 0;
+			pairs.data[i].retained_object = first[i];
+			pairs.data[i].collision_filter = second != 0 ? second[i] : 0;
 			first[i]->reference_count++;
 		}
 	}

@@ -39,8 +39,8 @@ struct s_havok_child_ray
 {
 	__m128 from;
 	__m128 to;
-	long field_20;
-	long field_24;
+	long filter_key;
+	long filter;
 };
 
 // what a cast fills in, starting with the normal at the hit
@@ -57,8 +57,8 @@ struct s_extent_transform
 
 struct s_havok_shape_placement
 {
-	__m128 field_0;
-	__m128 field_10;
+	__m128 previous_center;
+	__m128 current_center;
 	s_extent_transform transform;
 };
 
@@ -67,7 +67,7 @@ struct s_havok_shape_placement
 struct s_havok_child_collidable
 {
 	unsigned long shape;
-	long field_4;
+	long shape_key;
 	s_havok_shape_placement const *placement;
 	s_havok_child_collidable const *parent;
 };
@@ -133,8 +133,8 @@ float c_child_transform::havok_transform_shape_get_reach(__m128 const &direction
 c_havok_child_ray_result c_child_transform::havok_transform_shape_cast_ray(s_havok_child_ray const *ray, s_havok_child_ray_hit *hit) const
 {
 	s_havok_child_ray local;
-	local.field_20 = ray->field_20;
-	local.field_24 = ray->field_24;
+	local.filter_key = ray->filter_key;
+	local.filter = ray->filter;
 	local.from = inverse_transform_2de9e0(transform, ray->from);
 	local.to = inverse_transform_2de9e0(transform, ray->to);
 	c_havok_child_ray_result result;
@@ -155,18 +155,18 @@ c_havok_child_ray_result c_child_transform::havok_transform_shape_cast_ray(s_hav
 void c_child_transform::havok_transform_shape_collect_hits(s_havok_child_ray const *ray, s_havok_child_collidable const *description, void *collector) const
 {
 	s_havok_child_ray local;
-	local.field_20 = ray->field_20;
+	local.filter_key = ray->filter_key;
 	local.from = inverse_transform_2de9e0(transform, ray->from);
-	local.field_24 = ray->field_24;
+	local.filter = ray->filter;
 	local.to = inverse_transform_2de9e0(transform, ray->to);
 	s_havok_shape_placement placement;
-	placement.field_0 = description->placement->field_0;
-	placement.field_10 = description->placement->field_10;
+	placement.previous_center = description->placement->previous_center;
+	placement.current_center = description->placement->current_center;
 	placement.transform.compose((s_extent_transform const *)((unsigned long)description->placement + offsetof(s_havok_shape_placement, transform)), (s_extent_transform const *)&transform);
 	s_havok_child_collidable child_description;
 	child_description.parent = description;
 	child_description.placement = &placement;
-	child_description.field_4 = child_description.parent->field_4;
+	child_description.shape_key = child_description.parent->shape_key;
 	child_description.shape = (unsigned long)child;
 	((c_havok_child_shape_queries *)child)->slot_9(&local, &child_description, collector);
 }

@@ -13,21 +13,21 @@ void __cdecl havok_child_transform_free(void *arg_0)
 struct s_havok_allocation_header
 {
 	long field_0;
-	word field_4;
+	word allocation_size;
 };
 
 // Frees a three-axis sweep object using the size recorded in its header.
 // @retail 0x1c24d0
 void __cdecl havok_axis_sweep_free(void *arg_0)
 {
-	g_havok_memory_allocator->allocate((long)arg_0, ((s_havok_allocation_header *)arg_0)->field_4, 0x1c);
+	g_havok_memory_allocator->allocate((long)arg_0, ((s_havok_allocation_header *)arg_0)->allocation_size, 0x1c);
 }
 
 // Returns a collision shape block to the allocator using its stored size.
 // @retail 0x1c2560
 void __cdecl havok_shape_block_free(void *arg_0)
 {
-	g_havok_memory_allocator->allocate((long)arg_0, ((s_havok_allocation_header *)arg_0)->field_4, 0x22);
+	g_havok_memory_allocator->allocate((long)arg_0, ((s_havok_allocation_header *)arg_0)->allocation_size, 0x22);
 }
 
 class c_havok_collection_filter

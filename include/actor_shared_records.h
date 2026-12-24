@@ -24,22 +24,22 @@
 struct s_character_melee_settings
 {
 	long unknown00;
-	real unknown04;
-	real unknown08;
-	real unknown0c;
-	real unknown10;
-	long unknown14;
-	real unknown18;
+	real initiation_range;
+	real attack_probability;
+	real strike_range;
+	real pursuit_range;
+	long maximum_approach_time;
+	real cooldown_time;
 	byte unknown1c[0x40 - 0x1c];
 };
 
 /* a collision result (0x5c bytes, all of which collision_trace_line writes) */
 struct s_collision_test_result
 {
-	byte unknown00[8];
+	byte type_and_fraction[8];
 	point3f point;
 	byte unknown14[0x24 - 0x14];
-	short unknown24;
+	short surface_type_index;
 	byte unknown26[0x5c - 0x26];
 };
 
@@ -50,7 +50,7 @@ struct s_firing_position
 {
 	byte unknown00[0x20];
 	s_actor_point_target target;
-	long unknown30;
+	long sector_index;
 	real facing;
 	byte unknown38[4];
 };
@@ -97,11 +97,11 @@ struct s_prop_search
 {
 	short type;
 	byte unknown02[0x14 - 0x2];
-	bool unknown14;
+	bool allows_fallback_candidates;
 	byte unknown15[0x19 - 0x15];
 	bool unknown19;
 	byte unknown1a[0x59 - 0x1a];
-	bool unknown59;
+	bool allows_both_area_types;
 	byte unknown5a[0x70 - 0x5a];
 	long point_count;
 	s_prop_search_point points[32];

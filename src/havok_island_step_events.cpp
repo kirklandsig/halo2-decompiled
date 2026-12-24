@@ -20,15 +20,15 @@ struct s_havok_island_observer_list
 struct s_havok_island_event_world
 {
 	char unknown0[0x9c];
-	s_havok_island_observer_list listeners_9c;
-	s_havok_island_observer_list listeners_a8;
+	s_havok_island_observer_list post_integration_listeners;
+	s_havok_island_observer_list post_collision_listeners;
 };
 
 // Notifies listeners after an island integration step and removes cleared entries.
 // @retail 0x318830
 void __cdecl havok_island_notify_post_integration(s_havok_island_event_world *world, void *first, void *second)
 {
-	s_havok_island_observer_list &array = world->listeners_9c;
+	s_havok_island_observer_list &array = world->post_integration_listeners;
 	for (int i = array.size - 1; i >= 0; i--)
 	{
 		c_havok_island_step_observer *listener = array.data[i];
@@ -54,7 +54,7 @@ void __cdecl havok_island_notify_post_integration(s_havok_island_event_world *wo
 // @retail 0x3188c0
 void __cdecl havok_island_notify_post_collision(s_havok_island_event_world *world, void *first, void *second)
 {
-	s_havok_island_observer_list &array = world->listeners_a8;
+	s_havok_island_observer_list &array = world->post_collision_listeners;
 	for (int i = array.size - 1; i >= 0; i--)
 	{
 		c_havok_island_step_observer *listener = array.data[i];

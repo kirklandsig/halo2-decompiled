@@ -13,7 +13,7 @@ struct s_object_marker
 	short unknown02;
 	transform4x3f node_matrix;
 	transform4x3f matrix;
-	real unknown6c;
+	real scale;
 };
 
 /* the flag comes last: retail loads cl after ebx (the markers) at every call */

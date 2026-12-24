@@ -20,7 +20,7 @@ struct s_player_creation_record
 	bool active;
 	bool field_2_2;
 	short controller_index;
-	long value04;
+	long gamepad_index;
 	s_machine_address machine;
 	dword key[3];
 	byte unknown1a[2];
@@ -94,7 +94,7 @@ static __forceinline void players_pending_creation_process(s_record_pool_iterato
 			memset(&record, 0, sizeof(record));
 			record.machine = *(s_machine_address *)(player + 0x14);
 			record.controller_index = *(short *)(player + 0x1c);
-			record.value04 = *(long *)(player + 0x20);
+			record.gamepad_index = *(long *)(player + 0x20);
 			memcpy(record.key, player + 4, sizeof(record.key));
 			record.active = true;
 			memcpy(record.configuration, player + 0xd4, sizeof(record.configuration));

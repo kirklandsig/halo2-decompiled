@@ -7,7 +7,7 @@
 // @retail 0x2ddcc0
 long *c_shape_first_vector::get_vertex_storage(long arg_0)
 {
-    return &field_10;
+    return &vertex_storage;
 }
 
 long *c_sphere_set_shape::get_vertex_storage(long index)

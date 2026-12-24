@@ -14,25 +14,25 @@ struct s_slot_0a
 {
 	s_slot_header header;
 	s_reference reference;
-	short unknown10;
-	short unknown12;
+	short hold_ticks;
+	short initial_delay_ticks;
 	byte unknown14[0x40 - 0x14];
 };
 
 struct s_slot_0a_data
 {
 	s_reference reference;
-	short unknown04;
-	short unknown06;
+	short hold_ticks;
+	short initial_delay_ticks;
 	byte unknown08[0x34 - 0x08];
 };
 
 struct s_slot_0b
 {
 	s_slot_header header;
-	word unknown0c;
+	word ally_behavior_type;
 	byte unknown0e[2];
-	long unknown10;
+	long ally_index;
 	byte unknown14[0x40 - 0x14];
 };
 
@@ -50,7 +50,7 @@ void __stdcall actor_behavior_support_ally_control(long actor_index, s_slot *slo
 struct s_character_cover_thresholds
 {
 	byte unknown00[0x2c];
-	real unknown2c;
+	real proximity_distance;
 };
 
 void *actor_get_character_cover_settings(long actor_index);
@@ -80,24 +80,24 @@ short __stdcall actor_behavior_cover_wait_evaluate(long actor_index, s_slot *slo
 	}
 	else if (actor_has_arrived(actor_index))
 	{
-		if (unit_action_get_pose_mode(actor->unknown018).value == 5)
+		if (unit_action_get_pose_mode(actor->unit_index).value == 5)
 		{
-			if (state->unknown06 > 0)
-				state->unknown06--;
+			if (state->initial_delay_ticks > 0)
+				state->initial_delay_ticks--;
 			else if (actor_get_target_threat_level(actor) >= 10)
 			{
-				real delay = random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, 3.0f, 5.0f);
-				real wait = random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, 0.0f, 0.5f);
-				state->unknown04 = (short)game_time_seconds_to_ticks(delay);
-				state->unknown06 = (short)game_time_seconds_to_ticks(wait);
+				real delay = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, 3.0f, 5.0f);
+				real wait = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, 0.0f, 0.5f);
+				state->hold_ticks = (short)game_time_seconds_to_ticks(delay);
+				state->initial_delay_ticks = (short)game_time_seconds_to_ticks(wait);
 				actor_remember_firing_position(actor_index, state->reference, false);
 				actor_reset_movement_goal(actor_index);
 				state->reference = g_firing_position_none;
 			}
-			else if (--state->unknown04 <= 0)
+			else if (--state->hold_ticks <= 0)
 			{
-				g_actor_behavior_handler_table[0x2b]->unknown8 = g_actor_behavior_decision_stamp;
-				g_actor_behavior_handler_table[0xa]->unknown8 = g_actor_behavior_decision_stamp;
+				g_actor_behavior_handler_table[0x2b]->disabled_decision_stamp = g_actor_behavior_decision_stamp;
+				g_actor_behavior_handler_table[0xa]->disabled_decision_stamp = g_actor_behavior_decision_stamp;
 				result = g_actor_behavior_result_none;
 			}
 		}
@@ -124,7 +124,7 @@ short __stdcall actor_behavior_cover_wait_priority(long actor_index)
 		{
 			s_prop_node_view *node = prop_node_get(actor->prop_index);
 
-			if (node->unknown24 >= 1 && node->unknown24 <= 2 && character->unknown2c * 2.0f > node->unknown28)
+			if (node->state >= 1 && node->state <= 2 && character->proximity_distance * 2.0f > node->distance)
 				result = 3;
 		}
 	}
@@ -138,16 +138,16 @@ static __forceinline long real_to_long(real value);
 bool __stdcall actor_behavior_cover_wait_start(long actor_index, s_slot *slot)
 {
 	s_slot_0a *state = (s_slot_0a *)slot;
-	real sample = random_next_real(&g_random_seeds->unknown0, __FILE__, __LINE__);
+	real sample = random_next_real(&g_random_seeds->deterministic_seed, __FILE__, __LINE__);
 	real delay = (real)(3.0f + 2.0f * sample);
-	real sample2 = random_next_real(&g_random_seeds->unknown0, __FILE__, __LINE__);
+	real sample2 = random_next_real(&g_random_seeds->deterministic_seed, __FILE__, __LINE__);
 	real wait = 0.5f * sample2;
 
 	actor_reset_state(actor_index);
 	state->reference = g_firing_position_none;
 
-	state->unknown10 = (short)real_to_long(g_game_time_globals->field_2_3 * delay);
-	state->unknown12 = (short)real_to_long(g_game_time_globals->field_2_3 * wait);
+	state->hold_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * delay);
+	state->initial_delay_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * wait);
 	return true;
 }
 
@@ -159,9 +159,9 @@ bool __stdcall actor_behavior_cover_wait_move(long actor_index, s_slot *slot)
 	s_slot_0a *state = (s_slot_0a *)slot;
 	bool result = true;
 
-	if (!REFERENCE_EQUAL(state->reference, g_firing_position_none) && actor->unknown5b4 > 0)
+	if (!REFERENCE_EQUAL(state->reference, g_firing_position_none) && actor->path_exclusion_mask > 0)
 		state->reference = g_firing_position_none;
-	if (actor->unknown040)
+	if (actor->can_update_path)
 	{
 		long other_index = NONE;
 
@@ -175,11 +175,11 @@ bool __stdcall actor_behavior_cover_wait_move(long actor_index, s_slot *slot)
 			memset(&request, 0, sizeof(request));
 			unknown = false;
 			request.type = 7;
-			request.unknown008 = 5.0f;
-			request.unknown00c = 5.0f;
-			request.unknown056 = true;
-			request.unknown057 = true;
-			request.unknown010 = 10.0f;
+			request.minimum_travel_distance = 5.0f;
+			request.minimum_target_distance = 5.0f;
+			request.uses_flight_paths = true;
+			request.requires_perch = true;
+			request.preferred_target_distance = 10.0f;
 			state->reference = actor_find_firing_position(actor_index, &request, 0, &other_index, scratch, &unknown);
 			ai_scratch_buffer_release(scratch);
 			if (REFERENCE_EQUAL(state->reference, g_firing_position_none))
@@ -202,11 +202,11 @@ void __stdcall actor_behavior_cover_wait_control(long actor_index, s_slot *slot)
 	{
 		s_prop_node_view *node = prop_node_get(actor->prop_index);
 
-		if (node->unknown24 >= 1 && node->unknown24 <= 2)
+		if (node->state >= 1 && node->state <= 2)
 		{
-			actor->unknown41c = 3;
-			actor->unknown420 = 2;
-			actor->unknown488 = true;
+			actor->aiming_mode = 3;
+			actor->aiming_direction_type = 2;
+			actor->wants_to_fire = true;
 		}
 	}
 }
@@ -217,7 +217,7 @@ void __stdcall actor_behavior_cover_wait_forget(long actor_index, s_slot *slot, 
 {
 	s_slot_0a *state = (s_slot_0a *)slot;
 
-	if (!active || (state->reference.unknown2 & 0x8000))
+	if (!active || (state->reference.block_or_type & 0x8000))
 		state->reference = g_firing_position_none;
 }
 
@@ -233,7 +233,7 @@ bool actor_ally_shares_target_behavior(long actor_index, long other_index, short
 		s_actor_view *other = actor_get(other_index);
 
 		if (other->prop_index != NONE && actor->prop_index != NONE &&
-			prop_node_get(actor->prop_index)->unknown08 == prop_node_get(other->prop_index)->unknown08 &&
+			prop_node_get(actor->prop_index)->prop_index == prop_node_get(other->prop_index)->prop_index &&
 			actor_behavior_find_level(other_index, type) != NONE)
 		{
 			result = true;
@@ -249,7 +249,7 @@ short __stdcall actor_behavior_support_ally_priority(long actor_index)
 	short result = 0;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor_behavior_suppress_priority(actor_index) && actor_ally_shares_target_behavior(actor_index, actor->unknown3cc, actor->unknown3d0))
+	if (actor_behavior_suppress_priority(actor_index) && actor_ally_shares_target_behavior(actor_index, actor->support_ally_index, actor->support_behavior_type))
 		result = 3;
 	return result;
 }
@@ -261,17 +261,17 @@ bool __stdcall actor_behavior_support_ally_start(long actor_index, s_slot *slot)
 	bool result = false;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor_ally_shares_target_behavior(actor_index, actor->unknown3cc, actor->unknown3d0))
+	if (actor_ally_shares_target_behavior(actor_index, actor->support_ally_index, actor->support_behavior_type))
 	{
 		s_slot_0b *state = (s_slot_0b *)slot;
 		short type;
 
-		state->unknown10 = actor->unknown3cc;
-		state->unknown0c = actor->unknown3d0;
-		type = actor->unknown3d2;
-		actor->unknown3cc = NONE;
+		state->ally_index = actor->support_ally_index;
+		state->ally_behavior_type = actor->support_behavior_type;
+		type = actor->support_dialogue_type;
+		actor->support_ally_index = NONE;
 		if (type != NONE)
-			ai_dialogue_request_actor_line(type, actor_index, NULL, actor_get(state->unknown10)->unknown018, NONE);
+			ai_dialogue_request_actor_line(type, actor_index, NULL, actor_get(state->ally_index)->unit_index, NONE);
 		actor_reset_movement_goal(actor_index);
 		result = true;
 	}
@@ -285,7 +285,7 @@ short __stdcall actor_behavior_support_ally_evaluate(long actor_index, s_slot *s
 	s_slot_0b *state = (s_slot_0b *)slot;
 	short result = g_actor_behavior_result_none;
 
-	if (actor_ally_shares_target_behavior(actor_index, state->unknown10, state->unknown0c))
+	if (actor_ally_shares_target_behavior(actor_index, state->ally_index, state->ally_behavior_type))
 		result = g_actor_behavior_result_continue;
 	return result;
 }
@@ -294,7 +294,7 @@ short __stdcall actor_behavior_support_ally_evaluate(long actor_index, s_slot *s
 struct s_weapon_difficulty_entry_0b
 {
 	long unknown0;
-	long unknown4;
+	long final_blend;
 	long unknown8;
 };
 
@@ -314,29 +314,29 @@ void __stdcall actor_behavior_support_ally_control(long actor_index, s_slot *slo
 	s_prop_view_fields *view = prop_node_view(node);
 	long weapon_index = actor_find_active_weapon(actor_index);
 
-	if (node->unknown24 >= 1 && node->unknown24 <= 2)
+	if (node->state >= 1 && node->state <= 2)
 	{
-		actor->unknown488 = true;
-		actor->unknown41c = 4;
-		actor->unknown420 = 2;
+		actor->wants_to_fire = true;
+		actor->aiming_mode = 4;
+		actor->aiming_direction_type = 2;
 	}
 	else if (view)
 	{
-		s_path_node_position point = view->unknown18;
+		s_path_node_position point = view->last_seen_position;
 		point3f position;
 
-		point.point.z += s_actor_object_observation->unknown38 - s_actor_object_observation->position.z;
+		point.point.z += s_actor_object_observation->sight_point_z - s_actor_object_observation->position.z;
 		path_point_get_world_position(&point, &position);
-		actor->unknown41c = 3;
-		actor->unknown420 = 3;
-		actor->unknown424.point = position;
-		actor->unknown430 = 2;
-		actor->unknown434 = 3;
-		actor->unknown438.point = position;
+		actor->aiming_mode = 3;
+		actor->aiming_direction_type = 3;
+		actor->aiming_target.point = position;
+		actor->looking_mode = 2;
+		actor->looking_direction_type = 3;
+		actor->looking_target.point = position;
 		actor->unknown444 = NONE;
-		actor->unknown488 = true;
-		actor->unknown4a0 = true;
-		actor->unknown48c = true;
+		actor->wants_to_fire = true;
+		actor->ignores_visibility = true;
+		actor->has_point_target = true;
 		actor->unknown490_point = point;
 		if (weapon_index != NONE)
 		{
@@ -359,7 +359,7 @@ void __stdcall actor_behavior_support_ally_control(long actor_index, s_slot *slo
 					entry = &weapon->difficulty[0];
 					break;
 				}
-				actor->unknown710 = entry->unknown4;
+				actor->firing_pattern_blend = entry->final_blend;
 			}
 		}
 	}

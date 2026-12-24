@@ -23,9 +23,9 @@ bool unit_turn_motion_step(s_unit_motion const *motion, real time, real position
 	{
 		real after_accel = time;
 
-		if (motion->field_10_4 > 0.0f)
+		if (motion->ramp_up_duration > 0.0f)
 		{
-			real step = time > motion->field_10_4 ? motion->field_10_4 : time;
+			real step = time > motion->ramp_up_duration ? motion->ramp_up_duration : time;
 			real change = motion->acceleration * step;
 
 			integrated_position = (change * 0.5f + integrated_velocity) * step + integrated_position;

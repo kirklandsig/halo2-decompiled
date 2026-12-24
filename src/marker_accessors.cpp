@@ -26,5 +26,5 @@ void marker_get_position_and_angle(long index, point3f *position, real *angle)
 	if (position)
 		*position = entry->position;
 	if (angle)
-		*angle = *(real const *)entry->unknown0c;
+		*angle = *(real const *)entry->facing_angle;
 }

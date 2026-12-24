@@ -84,7 +84,7 @@ struct s_havok_penetration_result
 	__m128 direction;
 	__m128 point;
 	float distance;
-	float field_24;
+	float weight;
 };
 
 // the one-byte answer of a step, returned through a hidden pointer
@@ -176,7 +176,7 @@ c_havok_simplex_test_result c_havok_simplex_support_search::havok_simplex_add_fi
 		out->distance = length3_3094d0(_mm_load_ps(difference->m128_f32));
 		out->direction = direction;
 		out->point = support.first;
-		out->field_24 = 0.5f;
+		out->weight = 0.5f;
 		return true;
 	}
 	return false;

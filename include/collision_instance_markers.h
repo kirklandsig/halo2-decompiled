@@ -10,17 +10,17 @@ struct c_havok_shape_collection_base : c_a
 
 struct c_marker_base : c_havok_shape_collection_base
 {
-    dword d8;
+    dword user_value;
     union
     {
         dword dc;
-        dword value0c;
+        dword level_section;
     };
     c_marker_base(dword other)
     {
         dc = other;
-        unknown06 = 1;
-        d8 = 0;
+        reference_count = 1;
+        user_value = 0;
     }
     void operator delete(void *block)
     {
@@ -33,10 +33,10 @@ class c_collision_marker_callback;
 // The cluster holds the collection. Its factory constructs one marker in the caller's buffer.
 struct c_marker_collection : c_marker_base
 {
-    dword d10;
+    dword cluster;
     c_marker_collection(dword value, dword other) : c_marker_base(other)
     {
-        d10 = value;
+        cluster = value;
     }
     virtual long v5() { return 2; }
     virtual void v6() { unsupported_query(); }
@@ -54,10 +54,10 @@ struct c_marker_collection : c_marker_base
 // The placed marker has its own descriptor and reports a hit through slot 9.
 struct c_marker_collection::c_marker_object : c_marker_base
 {
-    dword d10;
+    dword instance_index;
     c_marker_object(dword value, dword other) : c_marker_base(other)
     {
-        d10 = value;
+        instance_index = value;
     }
 
     virtual void *v3();

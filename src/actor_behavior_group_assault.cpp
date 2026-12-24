@@ -9,9 +9,9 @@
 /* the ai's 0x24 bytes at g_ai_assault_state (ai.cpp allocates them) */
 struct s_ai_assault_state_view
 {
-	short unknown0;
+	short phase;
 	byte unknown2[0xe];
-	bool unknown10;
+	bool was_target_seen;
 };
 
 extern void *g_ai_assault_state;
@@ -47,7 +47,7 @@ short __stdcall actor_behavior_group_assault_priority(long actor_index)
 {
 	short result = 0;
 
-	if (((s_ai_assault_state_view *)g_ai_assault_state)->unknown0 == 1 && actor_get(actor_index)->prop_index != NONE)
+	if (((s_ai_assault_state_view *)g_ai_assault_state)->phase == 1 && actor_get(actor_index)->prop_index != NONE)
 	{
 		result = 3;
 	}
@@ -60,7 +60,7 @@ short __stdcall actor_behavior_group_assault_evaluate(long actor_index, s_slot *
 {
 	short result = g_actor_behavior_group_assault_done;
 
-	if (((s_ai_assault_state_view *)g_ai_assault_state)->unknown0 == 1 && actor_get(actor_index)->prop_index != NONE)
+	if (((s_ai_assault_state_view *)g_ai_assault_state)->phase == 1 && actor_get(actor_index)->prop_index != NONE)
 	{
 		result = g_actor_behavior_group_assault_continue;
 	}
@@ -79,7 +79,7 @@ short __stdcall actor_behavior_group_assault_choose(long actor_index, short leve
 		s_prop_datum *prop = prop_ref_get(actor->prop_index);
 		if (prop->state >= 1 && prop->state <= 2)
 		{
-			((s_ai_assault_state_view *)g_ai_assault_state)->unknown10 = true;
+			((s_ai_assault_state_view *)g_ai_assault_state)->was_target_seen = true;
 		}
 	}
 	return result;

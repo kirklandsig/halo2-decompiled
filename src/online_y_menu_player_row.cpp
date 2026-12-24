@@ -40,8 +40,8 @@ void online_friend_get_title_name(XONLINE_FRIEND const *friend_, wchar_t *name, 
 struct s_friend_presence_status
 {
     long state;
-    dword value04;
-    dword value08;
+    dword lobby_privacy;
+    dword multiplayer_mode;
     word time0c;
     word time0e;
 };
@@ -160,7 +160,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
         player_outgoing = (bool)((flags >> 11) & 1);
         in_session = network_session_interface_has_user(xuid);
         long player = in_session ? session_active_find_xuid(xuid) : NONE;
-        long local = voice_find_player(list->value88);
+        long local = voice_find_player(list->controller_index);
         voice_available = player != NONE ? voice_port_flag0_only(player) : false;
         voice_disabled = !voice_available || (player != NONE ? voice_port_flag1(player) : false);
         muted = player != NONE && local != NONE ? voice_test_unknownF0(local, player) : false;
@@ -178,7 +178,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
     {
         s_string_buffer message;
         message.text[0] = 0;
-        status->value6e = (!empty && !self) ? true : false;
+        status->is_visible = (!empty && !self) ? true : false;
         long text = NONE;
         if (pending && friends) text = 0x16000266;
         else if (player_pending && !friends) text = 0x140002e8;
@@ -212,10 +212,10 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
                 else if (in_session) message.load((c_widget *)list->get_screen(), 0x13000252);
                 else if (presence.state == 1)
                 {
-                    if (presence.value04)
+                    if (presence.lobby_privacy)
                     {
                         message.load((c_widget *)list->get_screen(), 0x11000253);
-                        switch (presence.value04)
+                        switch (presence.lobby_privacy)
                         {
                         case 2:
                             suffix.load((c_widget *)list->get_screen(), 0x12000255);
@@ -258,10 +258,10 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
                     unicode_string_append(message.text, suffix.text, 256);
                     message.text[255] = 0;
                 }
-                else if (presence.value08 == 1)
+                else if (presence.multiplayer_mode == 1)
                 {
                     message.load((c_widget *)list->get_screen(), 0x1900025a);
-                    switch (presence.value04)
+                    switch (presence.lobby_privacy)
                     {
                     case 2:
                         suffix.load((c_widget *)list->get_screen(), 0x12000255);
@@ -289,7 +289,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
                         break;
                     }
                 }
-                else if (presence.value08 == 2 || presence.value08 == 3)
+                else if (presence.multiplayer_mode == 2 || presence.multiplayer_mode == 3)
                 {
                     message.load((c_widget *)list->get_screen(), 0x1500025b);
                     suffix.load((c_widget *)list->get_screen(), 0x13000257);
@@ -352,56 +352,56 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
     }
     if (invite)
     {
-        if (self) invite->value6e = false;
+        if (self) invite->is_visible = false;
         else if (invitations >= 10)
         {
-            invite->value6e = true;
+            invite->is_visible = true;
             if (received) bitmap_widget_set_frame((s_picture_widget_view *)invite, 28);
             else bitmap_widget_set_frame((s_picture_widget_view *)invite, 17);
         }
         else if (invitations > 1)
         {
-            invite->value6e = true;
+            invite->is_visible = true;
             if (received) bitmap_widget_set_frame((s_picture_widget_view *)invite, (short)(invitations + 18));
             else bitmap_widget_set_frame((s_picture_widget_view *)invite, (short)(invitations + 7));
         }
         else if ((player_pending && !friends) || (pending && friends))
         {
-            invite->value6e = true;
+            invite->is_visible = true;
             bitmap_widget_set_frame((s_picture_widget_view *)invite, 1);
         }
         else if (received && invitations > 0)
         {
-            invite->value6e = true;
+            invite->is_visible = true;
             bitmap_widget_set_frame((s_picture_widget_view *)invite, 18);
         }
         else if (sent)
         {
-            invite->value6e = true;
+            invite->is_visible = true;
             bitmap_widget_set_frame((s_picture_widget_view *)invite, 6);
         }
         else if ((player_outgoing && !friends) || (outgoing && friends))
         {
-            invite->value6e = true;
+            invite->is_visible = true;
             bitmap_widget_set_frame((s_picture_widget_view *)invite, 2);
         }
         else if (declined)
         {
-            invite->value6e = true;
+            invite->is_visible = true;
             bitmap_widget_set_frame((s_picture_widget_view *)invite, 7);
         }
-        else invite->value6e = false;
+        else invite->is_visible = false;
     }
     if (session)
     {
         if (online)
         {
-            session->value6e = true;
+            session->is_visible = true;
             if (joinable) bitmap_widget_set_frame((s_picture_widget_view *)session, 29);
             else if (active) bitmap_widget_set_frame((s_picture_widget_view *)session, 19);
             else bitmap_widget_set_frame((s_picture_widget_view *)session, 0);
         }
-        else session->value6e = false;
+        else session->is_visible = false;
     }
     if (voice)
     {
@@ -409,27 +409,27 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
         {
             if (muted)
             {
-                voice->value6e = true;
+                voice->is_visible = true;
                 bitmap_widget_set_frame((s_picture_widget_view *)voice, 3);
             }
             else if (voice_disabled)
             {
-                voice->value6e = true;
+                voice->is_visible = true;
                 bitmap_widget_set_frame((s_picture_widget_view *)voice, 5);
             }
             else if (voice_available)
             {
-                voice->value6e = true;
+                voice->is_visible = true;
                 bitmap_widget_set_frame((s_picture_widget_view *)voice, 4);
             }
-            else voice->value6e = false;
+            else voice->is_visible = false;
         }
         else if (voice_enabled)
         {
-            voice->value6e = true;
+            voice->is_visible = true;
             bitmap_widget_set_frame((s_picture_widget_view *)voice, 4);
         }
-        else voice->value6e = false;
+        else voice->is_visible = false;
     }
     s_recent_player player;
     s_widget_item layout;
@@ -438,9 +438,9 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
     player_configuration_cache_get_player((s_cached_player_identity *)((byte *)datum + 4), &player);
     player_configuration_get_appearance((s_player_status_values *)values, (s_player_status_source *)&player);
     widget_item_set_value_range(empty ? NONE : *(signed char *)((byte *)&player + 0x56), &layout);
-    memcpy(layout.value48, values, sizeof(values));
+    memcpy(layout.appearance, values, sizeof(values));
     layout.flags |= 2;
-    layout.value4 = 0;
+    layout.display_text = 0;
     layout.flags |= 1;
     widget_populate_item_groups(&layout, item, 1);
 }

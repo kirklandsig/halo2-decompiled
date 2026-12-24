@@ -12,7 +12,7 @@ void main_recover_from_map_failure(void);
 // @retail 0x12bd40
 void main_perform_change_bsp(void)
 {
-	bool local_0 = structure_change(main_globals.field_0_3, true);
+	bool local_0 = structure_change(main_globals.requested_bsp_index, true);
 	if (g_current_game_options->state == 1)
 	{
 		hud_messages_clear_all();
@@ -34,7 +34,7 @@ void main_perform_change_bsp(void)
 	if (!local_0)
 		main_recover_from_map_failure();
 	main_globals.switch_structure_bsp = false;
-	main_globals.field_0_3 = NONE;
+	main_globals.requested_bsp_index = NONE;
 }
 
 #include "screen_widgets.h"
@@ -56,8 +56,8 @@ void __stdcall main_menu_request(long arg_0);
 
 struct s_quit_save_slots
 {
-	dword field_0;
-	long field_4[8];
+	dword start_time;
+	long requests[8];
 };
 
 struct s_loop_allocator;
@@ -83,9 +83,9 @@ static inline void *loop_allocate_with_retry(long size)
 
 static inline s_quit_save_slots *quit_save_slots_construct(s_quit_save_slots *object)
 {
-	object->field_0 = g_window_manager_time_ms;
+	object->start_time = g_window_manager_time_ms;
 	for (long index = 0; index < 8; index++)
-		memset(&object->field_4[index], 0, sizeof(long));
+		memset(&object->requests[index], 0, sizeof(long));
 	return object;
 }
 
@@ -95,7 +95,7 @@ void main_perform_quit(void)
 {
 	void *local_5 = loop_allocate_with_retry(sizeof(s_quit_save_slots));
 	s_quit_save_slots *local_0 = local_5 ? quit_save_slots_construct((s_quit_save_slots *)local_5) : NULL;
-	if (g_current_game_options->state == 1 && !g_current_game_options->flag134)
+	if (g_current_game_options->state == 1 && !g_current_game_options->is_cooperative)
 	{
 		#pragma inline_depth(0)
 		game_state_save_to_profile((s_saved_game_read *)saved_game_request_allocate((c_saved_game_request_group *)local_0, false));
@@ -104,8 +104,8 @@ void main_perform_quit(void)
 	#pragma inline_depth(0)
 	player_slots_start_saving_profiles((long)local_0);
 	#pragma inline_depth()
-	if (!g_game_time_globals->active || !g_game_time_globals->unknown01)
-		g_game_time_globals->unknown01 = true;
+	if (!g_game_time_globals->active || !g_game_time_globals->is_paused)
+		g_game_time_globals->is_paused = true;
 	s_screen_parameters local_2;
 	local_2.field_c = 0;
 	local_2.type = 0;

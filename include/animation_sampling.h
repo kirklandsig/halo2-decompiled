@@ -35,12 +35,12 @@ struct s_animation_sampling_settings
 	s_animation *animation;
 	s_graph_inheritance *inheritance;
 	dword const *destination_node_mask;
-	s_animation_data *field_30;
+	s_animation_data *codec_data;
 	s_animation_samplers decompressors;
 	byte *rotation_bit_flags;
 	byte *translation_bit_flags;
 	byte *scale_bit_flags;
-	real_quaternion_transform *field_4c;
+	real_quaternion_transform *destination_transforms;
 	bool blend_frames;
 	long blend_frame_index;
 	long blend_next_frame_index;

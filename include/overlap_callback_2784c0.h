@@ -40,7 +40,7 @@ public:
 	virtual void havok_boundary_on_overlap(s_havok_boundary_overlap_event *event);
 	virtual void slot2(s_havok_overlap_removal_event *event);
 
-	union { c_havok_boundary_world_view *field_10; c_havok_world_listener_list *library; };
+	union { c_havok_boundary_world_view *world; c_havok_world_listener_list *library; };
 
 	static void operator delete(void *block)
 	{

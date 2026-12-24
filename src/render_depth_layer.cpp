@@ -11,10 +11,10 @@ struct s_cache_record;
 struct s_cache_record_state
 {
     long count;
-    dword unknown04;
+    dword first_draw_index;
     s_cache_record *records;
     void *buffer;
-    byte unknown10;
+    byte is_depth_layer_active;
     bool available;
     byte unknown12[2];
 };
@@ -59,8 +59,8 @@ bool depth_range_apply_parameters(s_render_depth_layer const *parameters)
     D3DDevice_SetDepthClipPlanes(g_render_near_depth, g_render_far_depth, D3DSDCP_SET_VERTEXPROGRAM_PLANES);
     device_state_write_cached(D3DRS_DEPTHCLIPCONTROL, 0);
     g_transparent_queue.count = 0;
-    g_transparent_queue.unknown04 = 0;
-    g_transparent_queue.unknown10 = true;
+    g_transparent_queue.first_draw_index = 0;
+    g_transparent_queue.is_depth_layer_active = true;
     g_transparent_queue.available = true;
     g_4b893c = 0.0f;
     return true;

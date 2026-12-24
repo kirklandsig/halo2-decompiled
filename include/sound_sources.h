@@ -15,7 +15,7 @@ extern s_record_pool *g_sound_sources;
 struct s_looping_sound_source
 {
 	byte unknown00[0xc];
-	long value0c;
+	long definition_index;
 	byte unknown10[0xbc - 0x10];
 };
 
@@ -44,12 +44,12 @@ struct s_sound_class_spatialization
 		struct
 		{
 			dword bit0 : 1;
-			dword bit1 : 1;
-			dword bit2 : 1;
+			dword overrides_voice_gain : 1;
+			dword overrides_nonspatial_gain : 1;
 		} bits;
 	};
 	real angle;
-	real value8;
+	real voice_gain;
 	real valuec;
 };
 
@@ -71,17 +71,17 @@ struct s_sound_source_view
 	byte unknown00;
 	byte flags;
 	byte unknown02[0x1a];
-	long value1c;
-	long value20;
+	long left_gain;
+	long right_gain;
 };
 
 struct s_sound_spatialization_view
 {
 	dword flags;
-	real value4;
-	real value8;
+	real voice_gain;
+	real nonspatial_gain;
 	long valuec;
-	long value10;
+	long right_gain;
 };
 
 static inline s_sound_class_spatialization *sound_class_get_spatialization(s_sound_class_view *sound_class)
@@ -121,38 +121,38 @@ struct s_sound_source_location
 	{
 		struct
 		{
-			word flag0 : 1;
-			word flag1 : 1;
-			word flag2 : 1;
-			word flag3 : 1;
+			word is_ambient : 1;
+			word has_no_position : 1;
+			word override_minimum_distance : 1;
+			word override_maximum_distance : 1;
 			word flag4 : 1;
 			word flag5 : 1;
 			word flag6 : 1;
 			word flag7 : 1;
-			word flag8 : 1;
+			word forces_effect_audibility : 1;
 			word flag9 : 1;
 			word flag10 : 1;
-			word flag11 : 1;
+			word adds_nonspatial_output : 1;
 			word unknown0c : 4;
 		};
 		struct
 		{
 			word flags;
-			byte unknown02;
+			byte distance_mode;
 			char audible : 4;
 			char requested_audible : 4;
 		};
 	};
 	real scale;
-	dword unknown08;
+	dword gain;
 	s_sound_position spatial;
-	byte unknown30[0x44 - 0x30];
+	byte spatial_overrides[0x44 - 0x30];
 };
 
 struct s_sound_source_state
 {
 	byte unknown00[0x24];
-	long value24;
+	long holder_index;
 };
 
 /* the sound source types: what a playing sound asks of its source */

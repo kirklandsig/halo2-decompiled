@@ -7,7 +7,7 @@
 struct s_approach_ground_hit
 {
     byte field_0[0x24];
-    short field_24;
+    short material_type;
     byte field_26[0x5c - 0x26];
 };
 
@@ -104,7 +104,7 @@ bool __stdcall vehicle_find_approach_point(long arg_0, long arg_1, point3f const
         if (*(long *)(local_14 + 0xc4) > 0)
             local_15 = *(long *)(local_14 + 0xc8);
         s_approach_ground_hit local_16;
-        local_16.field_24 = NONE;
+        local_16.material_type = NONE;
         long local_17 = path_probe_ground_along_axis(g_real_math_up3d, &local_1, (long *)arg_3, (s_collision_test_result *)&local_16);
         if (local_17 != NONE)
         {

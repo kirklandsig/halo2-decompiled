@@ -69,7 +69,7 @@ PRIVATE inline void input_set_gamepad_rumbler_state_inline(short gamepad_index, 
 {
 	bool enabled = true;
 
-	if (TEST_FIELD_BIT(g_player_slots[gamepad_index].flag4))
+	if (TEST_FIELD_BIT(g_player_slots[gamepad_index].signed_in))
 		enabled = !TEST_FIELD_BIT(g_player_slots[gamepad_index].settings.vibration_disabled);
 
 	if (enabled)
@@ -213,8 +213,8 @@ s_rumble_state rumble_player_evaluate(
 	real motors[2];
 	long i;
 
-	motors[0] = entry->value80;
-	motors[1] = entry->value84;
+	motors[0] = entry->base_left_motor;
+	motors[1] = entry->base_right_motor;
 	for (i = 0; i < 8; i++)
 	{
 		s_speed_table_item *item = &entry->items[i];
@@ -244,10 +244,10 @@ s_rumble_state rumble_player_evaluate(
 			}
 		}
 	}
-	if (g_rumble_state->value228 != 0.0f)
+	if (g_rumble_state->shake_scale != 0.0f)
 	{
-		motors[0] += g_rumble_state->value220 * g_rumble_state->value228;
-		motors[1] += g_rumble_state->value224 * g_rumble_state->value228;
+		motors[0] += g_rumble_state->shake_left_motor * g_rumble_state->shake_scale;
+		motors[1] += g_rumble_state->shake_right_motor * g_rumble_state->shake_scale;
 	}
 	motors[0] *= 65535.0f;
 	result.left = real_to_word_round(PIN(motors[0], 0.0f, 65535.0f));
@@ -291,7 +291,7 @@ void rumble_advance_gamepad_effects(
 				{
 					bool enabled = true;
 
-					if (TEST_FIELD_BIT(g_player_slots[player->gamepad_index].flag4))
+					if (TEST_FIELD_BIT(g_player_slots[player->gamepad_index].signed_in))
 						enabled = !TEST_FIELD_BIT(g_player_slots[player->gamepad_index].settings.vibration_disabled);
 					if (enabled)
 					{

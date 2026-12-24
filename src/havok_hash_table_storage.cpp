@@ -23,7 +23,7 @@ void c_havok_hash_table::havok_hash_table_resize(int capacity)
 	int old_capacity = mask + 1;
 	slots = (unsigned long *)g_havok_block_allocator->allocate_block(capacity * 8, 0x12);
 	havok_memory_fill_bytes(slots, 0, capacity * 4);
-	field_4 = 0;
+	entry_count = 0;
 	mask = capacity - 1;
 	for (int i = 0; i < old_capacity; i++)
 	{

@@ -47,8 +47,8 @@ struct s_property_input
 	long v1;
 	long v2;
 	long v3;
-	long v4;
-	long v5;
+	long maximum_rating;
+	long session_age;
 	dword flags;
 };
 

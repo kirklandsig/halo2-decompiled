@@ -26,16 +26,16 @@ void c_animation_channel::reset()
 	local_0[0] = NONE;
 	local_0[1] = NONE;
 	frame_position = 0.0f;
-	unknown10 = 0;
-	unknown11 = 0;
+	delay_ticks = 0;
+	status_flags = 0;
 	flags = 0;
 	rate = 1.0f;
-	unknown14 = 0;
-	unknown16 = 0;
-	unknown08 = NONE;
-	unknown0e = NONE;
-	unknown0c = NONE;
-	unknown0d = NONE;
+	triggered_events = 0;
+	remaining_events = 0;
+	set_id = NONE;
+	source_kind = NONE;
+	item_index = NONE;
+	animation_index = NONE;
 }
 
 // @retail 0x1c6390
@@ -43,15 +43,15 @@ c_animation_channel *c_animation_channel::copy_from(c_animation_channel const *o
 {
 	graph_tag_index = other->graph_tag_index;
 	animation_id = other->animation_id;
-	unknown08 = other->unknown08;
-	unknown0c = other->unknown0c;
-	unknown0d = other->unknown0d;
-	unknown0e = other->unknown0e;
-	unknown10 = other->unknown10;
-	unknown11 = other->unknown11;
+	set_id = other->set_id;
+	item_index = other->item_index;
+	animation_index = other->animation_index;
+	source_kind = other->source_kind;
+	delay_ticks = other->delay_ticks;
+	status_flags = other->status_flags;
 	flags = other->flags;
-	unknown14 = other->unknown14;
-	unknown16 = other->unknown16;
+	triggered_events = other->triggered_events;
+	remaining_events = other->remaining_events;
 	rate = other->rate;
 	frame_position = other->frame_position;
 	return this;
@@ -65,16 +65,16 @@ void c_animation_channel::clear()
 	local_0[0] = NONE;
 	local_0[1] = NONE;
 	frame_position = 0.0f;
-	unknown10 = 0;
-	unknown11 = 0;
+	delay_ticks = 0;
+	status_flags = 0;
 	flags = 0;
 	rate = 1.0f;
-	unknown14 = 0;
-	unknown16 = 0;
-	unknown08 = NONE;
-	unknown0c = NONE;
-	unknown0d = NONE;
-	unknown0e = NONE;
+	triggered_events = 0;
+	remaining_events = 0;
+	set_id = NONE;
+	item_index = NONE;
+	animation_index = NONE;
+	source_kind = NONE;
 }
 
 // @retail 0x1c6470
@@ -86,21 +86,21 @@ bool c_animation_channel::set(long graph_tag_index, word flags, c_animation_in_g
 		short *local_0 = (short *)&this->animation_id;
 		local_0[0] = NONE;
 		local_0[1] = NONE;
-		byte *local_1 = &this->unknown10;
+		byte *local_1 = &this->delay_ticks;
 		local_1[0] = 0;
 		local_1[1] = 0;
 		this->graph_tag_index = graph_tag_index;
 		this->animation_id = animation_id;
-		this->unknown14 = 0;
-		this->unknown16 = 0;
-		this->unknown08 = unknown08;
-		this->unknown0c = unknown0c;
+		this->triggered_events = 0;
+		this->remaining_events = 0;
+		this->set_id = unknown08;
+		this->item_index = unknown0c;
 		this->flags = flags;
-		this->unknown0d = unknown0d;
+		this->animation_index = unknown0d;
 		this->frame_position = 0.0f;
 		this->rate = 1.0f;
-		this->unknown0e = unknown0e;
-		this->unknown10 = (flags >> 14) & 2;
+		this->source_kind = unknown0e;
+		this->delay_ticks = (flags >> 14) & 2;
 		return true;
 	}
 	return false;
@@ -159,7 +159,7 @@ void c_animation_channel_node_position_get(c_animation_channel const *channel, p
 	long local_0 = *(volatile short const *)&node_index;
 	g_sampling_settings.frame_index = frame_index;
 	g_sampling_settings.next_frame_index = frame_index;
-	g_sampling_settings.field_30 = (s_animation_data *)animated_data;
+	g_sampling_settings.codec_data = (s_animation_data *)animated_data;
 	g_sampling_settings.frame_fraction = 0.0f;
 	g_animation_decode_output = (s_animation_output *)&transform;
 	g_animation_translation_channel_index = local_0;
@@ -221,7 +221,7 @@ void c_animation_channel::update_events()
 {
 	long i = 0;
 
-	unknown16 = 0;
+	remaining_events = 0;
 	if (animation_id.index != NONE)
 	{
 		s_animation *animation = animation_channel_get_clip();
@@ -246,12 +246,12 @@ void c_animation_channel::update_events()
 					local_724437 = upper >= frame;
 				if (local_724437)
 				{
-					unknown16 |= 1 << event->type;
+					remaining_events |= 1 << event->type;
 				}
 			}
 			else if (frame >= lower && upper > frame)
 			{
-				unknown16 |= 1 << event->type;
+				remaining_events |= 1 << event->type;
 			}
 		}
 	}
@@ -281,8 +281,8 @@ void c_animation_channel::set_frame_last()
 		frame = 0.0f;
 	}
 	frame_position = frame;
-	unknown11 |= 0xa;
-	unknown10 = 0;
+	status_flags |= 0xa;
+	delay_ticks = 0;
 }
 
 // @retail 0x1c6560
@@ -291,15 +291,15 @@ void c_animation_channel::set_frame_position(real frame)
 	s_animation *animation = animation_channel_get_clip();
 
 	frame_position = PIN(frame, 0.0f, (real)animation->frame_count - 0.0001f);
-	if ((flags & 1) && !(unknown11 & 9))
+	if ((flags & 1) && !(status_flags & 9))
 	{
 		if (g_game_time_globals->rate * rate * 30.0f + frame_position >= (real)animation->frame_count - 0.0001f)
 		{
-			unknown11 |= 2;
+			status_flags |= 2;
 		}
 		else
 		{
-			unknown11 &= ~2;
+			status_flags &= ~2;
 		}
 	}
 	update_events();
@@ -318,13 +318,13 @@ void c_animation_channel::set_frame_ratio(real ratio)
 // @retail 0x1c68c0
 void c_animation_channel::update(s_animation_state *state, animation_event_callback callback, long user)
 {
-	unknown14 = 0;
-	unknown16 = 0;
-	if (unknown10 > 0)
+	triggered_events = 0;
+	remaining_events = 0;
+	if (delay_ticks > 0)
 	{
-		unknown10--;
+		delay_ticks--;
 	}
-	else if ((flags & 1) && !(unknown11 & 9))
+	else if ((flags & 1) && !(status_flags & 9))
 	{
 		c_animation_channel_advance(this, g_game_time_globals->rate * rate * 30.0f + frame_position, state, callback, user);
 	}
@@ -338,7 +338,7 @@ void c_animation_channel::set_frame_ratio_and_advance(real ratio, s_animation_st
 	real last_frame;
 	real frame;
 
-	unknown10 = 0;
+	delay_ticks = 0;
 	last_frame = (real)(animation->frame_count - 1) + 0.0001f;
 	frame = last_frame * ratio;
 	c_animation_channel_advance(this, PIN(frame, 0.0f, last_frame), state, callback, user);
@@ -399,7 +399,7 @@ bool c_animation_channel::is_unflagged0() const
 
 	if (graph_tag_index != NONE && animation_id.index != NONE)
 	{
-		result = !TEST_FIELD_BIT(animation_channel_get_clip()->flag0);
+		result = !TEST_FIELD_BIT(animation_channel_get_clip()->disables_blend_in);
 	}
 	return result;
 }
@@ -411,7 +411,7 @@ bool c_animation_channel::is_unflagged6() const
 
 	if (graph_tag_index != NONE && animation_id.index != NONE)
 	{
-		result = !TEST_FIELD_BIT(animation_channel_get_clip()->flag6);
+		result = !TEST_FIELD_BIT(animation_channel_get_clip()->disables_transition_offset);
 	}
 	return result;
 }
@@ -437,7 +437,7 @@ void c_animation_channel::sample(void const *render_model, real weight, dword co
 	s_tag_instance *tags;
 	word channel_flags;
 
-	if (unknown10 && animation->type)
+	if (delay_ticks && animation->type)
 	{
 		c_animation_in_graph id = animation_id;
 		animation_graph_request_variants(graph_tag_get(graph_tag_index), id);
@@ -445,7 +445,7 @@ void c_animation_channel::sample(void const *render_model, real weight, dword co
 	}
 	channel_flags = flags;
 	interpolate = (channel_flags >> 6) & 1;
-	if ((channel_flags & 1) && rate != 0.0f && (rate != 1.0f || g_game_time_globals->field_2_3 != 30))
+	if ((channel_flags & 1) && rate != 0.0f && (rate != 1.0f || g_game_time_globals->ticks_per_second != 30))
 	{
 		interpolate = true;
 	}
@@ -453,11 +453,11 @@ void c_animation_channel::sample(void const *render_model, real weight, dword co
 	graph_mask = NULL;
 	if (channel_flags & 0x800)
 	{
-		graph_mask = ((s_graph_tag *)tags[graph_tag_index & 0xffff].bytes)->node_mask5c;
+		graph_mask = ((s_graph_tag *)tags[graph_tag_index & 0xffff].bytes)->left_arm_node_mask;
 	}
 	else if (channel_flags & 0x400)
 	{
-		graph_mask = ((s_graph_tag *)tags[graph_tag_index & 0xffff].bytes)->node_mask7c;
+		graph_mask = ((s_graph_tag *)tags[graph_tag_index & 0xffff].bytes)->right_arm_node_mask;
 	}
 	mask = NULL;
 	if (graph_mask || node_mask)
@@ -591,7 +591,7 @@ long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword
 
 		for (i = 0; i < count; i++)
 		{
-			s_animation_event *event = &animation->field_60[i];
+			s_animation_event *event = &animation->visual_triggers[i];
 			real frame = (real)event->frame;
 
 			if (frame >= lower && upper > frame && event->type != NONE)
@@ -651,26 +651,26 @@ void __stdcall c_animation_channel_advance(c_animation_channel *channel, real fr
 	real next_frame;
 	long events;
 
-	channel->unknown14 = 0;
-	channel->unknown16 = 0;
+	channel->triggered_events = 0;
+	channel->remaining_events = 0;
 	next_frame = frame;
 	last_frame = (real)animation->frame_count - 0.0001f;
 	if (0.0f > next_frame)
 	{
 		next_frame = 0.0f;
 	}
-	channel->unknown11 &= ~0xe;
+	channel->status_flags &= ~0xe;
 	events = animation_events_dispatch(graph, animation, channel->flags, position, next_frame, callback, user);
 	if (animation_id == channel->animation_id)
 	{
-		channel->unknown14 |= events;
+		channel->triggered_events |= events;
 		if (next_frame >= last_frame)
 		{
 			events = animation_events_dispatch(graph, animation, channel->flags, position, FLT_MAX, callback, user);
 			if (animation_id == channel->animation_id)
 			{
-				channel->unknown14 |= events;
-				if (TEST_FIELD_BIT(channel->flag1))
+				channel->triggered_events |= events;
+				if (TEST_FIELD_BIT(channel->is_looping))
 				{
 					if ((channel->flags & 0x20) && animation->loop_frame_index == 0)
 					{
@@ -690,13 +690,13 @@ void __stdcall c_animation_channel_advance(c_animation_channel *channel, real fr
 					events = animation_events_dispatch(graph, animation, channel->flags, position, next_frame, callback, user);
 					if (animation_id == channel->animation_id)
 					{
-						channel->unknown14 |= events;
-						channel->unknown11 |= 4;
+						channel->triggered_events |= events;
+						channel->status_flags |= 4;
 					}
 				}
 				else
 				{
-					channel->unknown11 |= 8;
+					channel->status_flags |= 8;
 					next_frame = (real)animation->frame_count - 0.0001f;
 				}
 			}
@@ -758,9 +758,9 @@ PRIVATE __forceinline dword const *animation_channel_get_node_mask(c_animation_c
 {
 	dword const *local_0 = NULL;
 	if (arg_0->flags & 0x800)
-		local_0 = graph_tag_get(arg_0->graph_tag_index)->node_mask5c;
+		local_0 = graph_tag_get(arg_0->graph_tag_index)->left_arm_node_mask;
 	else if (arg_0->flags & 0x400)
-		local_0 = graph_tag_get(arg_0->graph_tag_index)->node_mask7c;
+		local_0 = graph_tag_get(arg_0->graph_tag_index)->right_arm_node_mask;
 	return local_0;
 }
 
@@ -806,11 +806,11 @@ void c_animation_channel::sample_ratio(real ratio, real weight, long node_count,
 
 	if (flags & 0x800)
 	{
-		graph_mask = ((s_graph_tag *)tags[graph_tag_index & 0xffff].bytes)->node_mask5c;
+		graph_mask = ((s_graph_tag *)tags[graph_tag_index & 0xffff].bytes)->left_arm_node_mask;
 	}
 	else if (flags & 0x400)
 	{
-		graph_mask = ((s_graph_tag *)tags[graph_tag_index & 0xffff].bytes)->node_mask7c;
+		graph_mask = ((s_graph_tag *)tags[graph_tag_index & 0xffff].bytes)->right_arm_node_mask;
 	}
 	mask = NULL;
 	if (graph_mask || node_mask)

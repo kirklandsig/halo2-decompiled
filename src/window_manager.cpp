@@ -168,7 +168,7 @@ void window_manager_resume_game(void)
 {
 	if ((byte)game_time_is_paused() && !window_manager_any_window_in_use())
 	{
-		g_game_time_globals->unknown01 = false;
+		g_game_time_globals->is_paused = false;
 		sound_system_pause_or_resume(1);
 	}
 }
@@ -559,8 +559,8 @@ void window_manager_close_screen(long channel, long index, long screen_id)
 struct s_window_manager_text
 {
 	long type;
-	char text04[0xc];
-	char text10[1];
+	char typed_gamertag[0xc];
+	char player_gamertag[1];
 };
 
 // Returns the gamertag from a user, friend or typed name selection, or an empty string.
@@ -572,13 +572,13 @@ const char *window_manager_get_target_gamertag(s_window_manager_text *text)
 	switch (text->type)
 	{
 	case 1:
-		result = text->text10;
+		result = text->player_gamertag;
 		break;
 	case 2:
-		result = text->text10;
+		result = text->player_gamertag;
 		break;
 	case 3:
-		result = text->text04;
+		result = text->typed_gamertag;
 		break;
 	}
 	return result;
@@ -598,11 +598,11 @@ void window_manager_set_menu_user(s_window_manager_e94 *value)
 {
 	if (value)
 	{
-		g_window_manager.me94 = *value;
+		g_window_manager.online_menu_user = *value;
 	}
 	else
 	{
-		memset(&g_window_manager.me94, 0, sizeof(g_window_manager.me94));
+		memset(&g_window_manager.online_menu_user, 0, sizeof(g_window_manager.online_menu_user));
 	}
 }
 
@@ -610,23 +610,23 @@ void window_manager_set_menu_user(s_window_manager_e94 *value)
 // @retail 0x148a58
 void game_variant_commit_changes()
 {
-	if (g_window_manager.mf04 != NONE)
+	if (g_window_manager.edited_variant_file_index != NONE)
 	{
-		if (!(bool)(((dword)g_window_manager.mf04 >> 21) & 1))
+		if (!(bool)(((dword)g_window_manager.edited_variant_file_index >> 21) & 1))
 		{
-			saved_game_store_variant(NONE, g_window_manager.mf04, g_window_manager.mf08, 0);
+			saved_game_store_variant(NONE, g_window_manager.edited_variant_file_index, g_window_manager.variant_edit_buffer, 0);
 		}
-		g_window_manager.mf04 = NONE;
+		g_window_manager.edited_variant_file_index = NONE;
 	}
-	memset(g_window_manager.mf08, 0, sizeof(g_window_manager.mf08));
+	memset(g_window_manager.variant_edit_buffer, 0, sizeof(g_window_manager.variant_edit_buffer));
 }
 
 // Clears the variant index and edited settings without saving them.
 // @retail 0x148a8d
 void game_variant_edit_cancel()
 {
-	g_window_manager.mf04 = NONE;
-	memset(g_window_manager.mf08, 0, sizeof(g_window_manager.mf08));
+	g_window_manager.edited_variant_file_index = NONE;
+	memset(g_window_manager.variant_edit_buffer, 0, sizeof(g_window_manager.variant_edit_buffer));
 }
 
 bool __stdcall dialog_callback_dashboard_memory(long controller);
@@ -764,8 +764,8 @@ void global_preferences_set_playlist(long value);
 // @retail 0x148cfc
 void window_manager_set_variant_index(long value)
 {
-	g_window_manager.m1220 = true;
-	g_window_manager.m1224 = value;
+	g_window_manager.has_selected_variant = true;
+	g_window_manager.selected_variant_index = value;
 	global_preferences_set_playlist(value);
 }
 
@@ -775,11 +775,11 @@ void window_manager_set_campaign_difficulty(long value)
 {
 	if (value < 0)
 	{
-		g_window_manager.m1230 = 0;
+		g_window_manager.selected_challenge_level = 0;
 	}
 	else
 	{
-		g_window_manager.m1230 = value > 3 ? 3 : value;
+		g_window_manager.selected_challenge_level = value > 3 ? 3 : value;
 	}
 }
 
@@ -790,7 +790,7 @@ s_entry_a *level_find_campaign_scenario(long key0, long key1);
 // @retail 0x148d61
 s_entry_a *window_manager_get_campaign_map()
 {
-	return level_find_campaign_scenario(g_window_manager.m1228, g_window_manager.m122c);
+	return level_find_campaign_scenario(g_window_manager.campaign_id, g_window_manager.campaign_map_id);
 }
 
 // Returns the selected campaign map name, or null if the map or its name is missing.
@@ -1002,14 +1002,14 @@ void window_manager_dispose_old_map(void)
 			g_window_manager.window_2.dispose();
 		}
 	}
-	g_window_manager.mf04 = NONE;
+	g_window_manager.edited_variant_file_index = NONE;
 	g_profile_edit_state.profile_index = NONE;
 	g_window_manager.main_menu_music.m10 = NONE;
 	g_window_manager.active = false;
-	g_window_manager.main_menu_music.m0 = 0;
-	g_window_manager.main_menu_music.m4 = 0;
+	g_window_manager.main_menu_music.playing = 0;
+	g_window_manager.main_menu_music.wanted = 0;
 	g_window_manager.main_menu_music.mc = 0;
-	g_window_manager.main_menu_music.m8 = 0;
+	g_window_manager.main_menu_music.enabled = 0;
 }
 
 bool __stdcall dialog_callback_dashboard_memory_for_profile(long controller);
@@ -1100,9 +1100,9 @@ void window_manager_update_depth_range(void)
 
 	if (globals)
 	{
-		g_window_manager.color14.red = globals->value60.red;
-		g_window_manager.color14.green = globals->value60.green;
-		g_window_manager.color14.blue = globals->value60.blue;
+		g_window_manager.depth_range.red = globals->depth_range.red;
+		g_window_manager.depth_range.green = globals->depth_range.green;
+		g_window_manager.depth_range.blue = globals->depth_range.blue;
 	}
 }
 
@@ -1342,7 +1342,7 @@ void window_manager_dispatch_controller_event(s_controller_event *event)
 				break;
 			if (index == 4)
 			{
-				index = controller_get_window_index(message->unknown04);
+				index = controller_get_window_index(message->controller_index);
 				if (index != NONE)
 					continue;
 			}
@@ -1414,7 +1414,7 @@ void __stdcall window_manager_open_initial_screen(long reason)
 		parameters.load = press_start_screen_open;
 		if (count == 0)
 		{
-			if (g_window_manager.value08 && !g_window_manager_legal_screen_shown)
+			if (g_window_manager.requires_online_play && !g_window_manager_legal_screen_shown)
 			{
 				parameters.load = legalese_open;
 				g_window_manager_legal_screen_shown = true;
@@ -1453,12 +1453,12 @@ void player_slots_initialize();
 // @retail 0x1476c7
 void window_manager_initialize()
 {
-    *(long *)g_window_manager.unknown00 = NONE;
+    *(long *)g_window_manager.render_window_index = NONE;
     g_window_manager.active = false;
-    g_window_manager.unknown05[0] = false;
-    g_window_manager.unknown05[1] = false;
-    g_window_manager.unknown05[2] = false;
-    g_window_manager.value08 = false;
+    g_window_manager.debug_display_flags[0] = false;
+    g_window_manager.debug_display_flags[1] = false;
+    g_window_manager.debug_display_flags[2] = false;
+    g_window_manager.requires_online_play = false;
     g_window_manager.pending_join_type = 0;
     g_window_manager_shell_mode = (char)0xff;
     g_window_manager_near_depth = 0.f;
@@ -1468,19 +1468,19 @@ void window_manager_initialize()
     for (long i = 0; i < 5; i++)
     {
         ((c_window_channel *)&g_window_manager.windows_5[i])->clear();
-        g_window_manager.windows_5[i].m4 = i;
+        g_window_manager.windows_5[i].controller_slot_index = i;
         ((c_window_channel *)&g_window_manager.windows_3[i])->clear();
-        g_window_manager.windows_3[i].m4 = i;
+        g_window_manager.windows_3[i].controller_slot_index = i;
         ((c_window_channel *)&g_window_manager.windows_1[i])->clear();
-        g_window_manager.windows_1[i].m4 = i;
+        g_window_manager.windows_1[i].controller_slot_index = i;
         if (i == 4)
         {
             g_window_manager.window_0.c_window_channel::clear();
-            g_window_manager.window_0.m4 = i;
+            g_window_manager.window_0.controller_slot_index = i;
             g_window_manager.window_4.c_window_channel::clear();
-            g_window_manager.window_4.m4 = i;
+            g_window_manager.window_4.controller_slot_index = i;
             g_window_manager.window_2.c_window_channel::clear();
-            g_window_manager.window_2.m4 = i;
+            g_window_manager.window_2.controller_slot_index = i;
         }
     }
     player_slots_initialize();
@@ -1489,29 +1489,29 @@ void window_manager_initialize()
     g_window_manager.team_members_task = NONE;
     memset(&g_window_manager.team_details, 0, sizeof(g_window_manager.team_details));
     memset(&g_window_manager.team_member_details, 0, sizeof(g_window_manager.team_member_details));
-    memset(g_window_manager.unknowne88, 0, sizeof(g_window_manager.unknowne88));
-    g_window_manager.m1220 = false;
-    g_window_manager.m1234 = false;
-    g_window_manager.m1264 = 0;
+    memset(g_window_manager.clan_invite_sender, 0, sizeof(g_window_manager.clan_invite_sender));
+    g_window_manager.has_selected_variant = false;
+    g_window_manager.is_campaign_resume_requested = false;
+    g_window_manager.last_menu_focus_time = 0;
     memset(&g_session_lobby_state, 0, sizeof(g_session_lobby_state));
-    g_window_manager.value08 = false;
-    g_window_manager.mf04 = NONE;
+    g_window_manager.requires_online_play = false;
+    g_window_manager.edited_variant_file_index = NONE;
     g_window_manager.profile_edit.player = NONE;
     g_window_manager.profile_edit.profile_index = NONE;
-    g_window_manager.m1224 = NONE;
-    g_window_manager.m1228 = NONE;
-    g_window_manager.m122c = NONE;
-    g_window_manager.m1230 = NONE;
-    memset(g_window_manager.m1236, 0, sizeof(g_window_manager.m1236));
+    g_window_manager.selected_variant_index = NONE;
+    g_window_manager.campaign_id = NONE;
+    g_window_manager.campaign_map_id = NONE;
+    g_window_manager.selected_challenge_level = NONE;
+    memset(g_window_manager.message_local_time, 0, sizeof(g_window_manager.message_local_time));
 }
 
 
 struct s_short_rectangle_edges
 {
-    short field_0;
-    short field_2;
-    short field_4;
-    short field_6;
+    short top;
+    short left;
+    short bottom;
+    short right;
 };
 
 void interface_rectangle_fill(short_rectangle2d const *bounds, dword color);
@@ -1531,12 +1531,12 @@ void window_fill_rectangle(s_short_rectangle_edges const *window, dword color)
 void c_render_window::window_fill_background(dword color)
 {
     s_short_rectangle_edges bounds = *(s_short_rectangle_edges const *)this;
-    short top = -bounds.field_0;
-    short left = -bounds.field_2;
-    bounds.field_0 += top;
-    bounds.field_4 += top;
-    bounds.field_2 += left;
-    bounds.field_6 += left;
+    short top = -bounds.top;
+    short left = -bounds.left;
+    bounds.top += top;
+    bounds.bottom += top;
+    bounds.left += left;
+    bounds.right += left;
     interface_rectangle_fill((short_rectangle2d const *)&bounds, color);
 }
 
@@ -1652,7 +1652,7 @@ void window_manager_render(long index, long fallback_index, c_render_window *win
     {
         index = *fallback_reference;
     }
-    *(long *)g_window_manager.unknown00 = index;
+    *(long *)g_window_manager.render_window_index = index;
     if (!bink_playback_has_open_movie())
     {
         if (index >= 0 && index < 5)
@@ -1675,7 +1675,7 @@ void window_manager_render(long index, long fallback_index, c_render_window *win
         }
         if (index == 4)
         {
-            dword elapsed = g_window_manager_time_ms - g_window_manager.m28;
+            dword elapsed = g_window_manager_time_ms - g_window_manager.opening_fade_start_time;
             dword color;
             if (elapsed <= 3000)
                 color = 0xff000000;
@@ -1693,7 +1693,7 @@ void window_manager_render(long index, long fallback_index, c_render_window *win
                 color = 0;
             if (color)
                 (*window_reference)->window_fill_background(color);
-            if (g_window_manager.unknown05[0])
+            if (g_window_manager.debug_display_flags[0])
             {
                 color4f outline;
                 short_rectangle2d bounds;
@@ -1742,7 +1742,7 @@ void window_manager_initialize_for_map()
         window_manager_set_target_player(NULL, 1);
     long type = scenario ? scenario->type : NONE;
     g_window_manager_shell_mode = (char)type;
-    g_window_manager.m28 = g_window_manager_time_ms;
+    g_window_manager.opening_fade_start_time = g_window_manager_time_ms;
     g_window_manager.default_window.c_menu_background_channel::v2();
     for (long i = 0; i < 5; i++)
     {

@@ -41,8 +41,8 @@ void widget_text_measure_prefix(c_ui_text_base *text, short_rectangle2d const *b
 		buffer[0] = 0;
 	buffer[length] = 0;
 	parse_text_substitutions(buffer, 0x400);
-	text_set_font(text->value04);
-	text_draw_state_set_format(text->value18, text->value1c, text->value16);
+	text_set_font(text->font);
+	text_draw_state_set_format(text->style, text->justification, text->draw_flags);
 	point3f first, last;
 	first.x = (real)bounds->left;
 	first.y = (real)bounds->top;
@@ -60,7 +60,7 @@ void widget_text_measure_prefix(c_ui_text_base *text, short_rectangle2d const *b
 	projected.right = (short)last.x;
 	projected.bottom = (short)last.y;
 	text_measure_string(buffer, &projected, &measured, ink_bounds,
-		(last.x - first.x) * text->value20 / (real)width);
+		(last.x - first.x) * text->scale / (real)width);
 	output->top = projected.top;
 	output->left = (short)left;
 	output->right = measured.right;
@@ -104,8 +104,8 @@ c_ui_widget::c_ui_widget(long type, word user_flags)
 {
 	s_ui_transition_state animation;
 
-	value0a = NONE;
-	value0c = NONE;
+	definition_index = NONE;
+	unique_id = NONE;
 	this->type = type;
 	this->user_flags = user_flags;
 	parent = 0;
@@ -114,11 +114,11 @@ c_ui_widget::c_ui_widget(long type, word user_flags)
 	previous = 0;
 	memset(&bounds, 0, sizeof(bounds));
 	memset(&color, 0, sizeof(color));
-	value68 = NONE;
-	value6a = 0;
-	m6c = false;
+	animation_index = NONE;
+	layer = 0;
+	is_heap_allocated = false;
 	value6d = true;
-	value6e = true;
+	is_visible = true;
 	memset(&bounds, 0, sizeof(bounds));
 	color.red = 1.0f;
 	color.blue = 1.0f;
@@ -127,7 +127,7 @@ c_ui_widget::c_ui_widget(long type, word user_flags)
 	memset(&animation, 0, sizeof(animation));
 	animation.type = NONE;
 	animation.direction = 1;
-	animation.value14 = 0;
+	animation.loop_mode = 0;
 	set_animation(&animation);
 }
 
@@ -185,14 +185,14 @@ void c_ui_widget::update(dword time)
 	bool restart = false;
 	bool dispose;
 
-	if (animation.value8 > 0 && animation.value20 > 0 && animation.end_time <= g_window_manager_time_ms)
+	if (animation.keyframe_count > 0 && animation.cycle_time > 0 && animation.end_time <= g_window_manager_time_ms)
 	{
 		word playback_flags = animation.valuee;
 		long elapsed;
 		dword next_time;
 		long frame_time;
 
-		frame_time = animation.value20 / (animation.value8 - 1);
+		frame_time = animation.cycle_time / (animation.keyframe_count - 1);
 		next_time = animation.end_time + frame_time;
 		elapsed = time - animation.end_time;
 		dispose = false;
@@ -210,14 +210,14 @@ void c_ui_widget::update(dword time)
 					break;
 				}
 				restart = type == 0 && ((playback_flags & 1) || (playback_flags & 2));
-				switch (animation.value14)
+				switch (animation.loop_mode)
 				{
 				case 0:
 					frame = animation.valuea;
 					if (restart) goto finished_advancing;
 					goto commit_frame;
 				case 1:
-					frame = animation.value8 - 1;
+					frame = animation.keyframe_count - 1;
 					if (restart) goto finished_advancing;
 					goto commit_frame;
 				case 2:
@@ -231,7 +231,7 @@ void c_ui_widget::update(dword time)
 					goto commit_frame;
 				}
 			}
-			else if (frame == animation.value8)
+			else if (frame == animation.keyframe_count)
 			{
 				dispose = (playback_flags & 2) && type == 0;
 				if (dispose)
@@ -239,7 +239,7 @@ void c_ui_widget::update(dword time)
 					break;
 				}
 				restart = type == 0 && ((playback_flags & 1) || (playback_flags & 2));
-				switch (animation.value14)
+				switch (animation.loop_mode)
 				{
 				case 0:
 					frame = animation.valuea;
@@ -280,13 +280,13 @@ void c_ui_widget::update(dword time)
 
 			if (next < 0)
 			{
-				switch (animation.value14)
+				switch (animation.loop_mode)
 				{
 				case 0:
 					next = animation.valuea;
 					break;
 				case 1:
-					animation.valuea = animation.value8 - 1;
+					animation.valuea = animation.keyframe_count - 1;
 					next = animation.valuea - 1;
 					break;
 				case 2:
@@ -298,9 +298,9 @@ void c_ui_widget::update(dword time)
 					break;
 				}
 			}
-			else if (next == animation.value8)
+			else if (next == animation.keyframe_count)
 			{
-				switch (animation.value14)
+				switch (animation.loop_mode)
 				{
 				case 0:
 					next = animation.valuea;
@@ -363,7 +363,7 @@ void c_ui_widget::delete_children()
 		c_ui_widget *next_widget = widget->next;
 
 		widget->delete_children();
-		if (widget->m6c)
+		if (widget->is_heap_allocated)
 		{
 			widget->~c_ui_widget();
 			user_interface_memory_pool_return_block(widget);
@@ -380,7 +380,7 @@ void c_ui_widget::set_animation(s_ui_transition_state *definition)
 
 	animation.type = definition->type;
 	animation.target = definition->target;
-	animation.value8 = definition->value8;
+	animation.keyframe_count = definition->keyframe_count;
 	animation.valuea = definition->valuea;
 	if (definition->direction)
 	{
@@ -393,10 +393,10 @@ void c_ui_widget::set_animation(s_ui_transition_state *definition)
 	animation.direction = direction >= 0 ? 1 : -1;
 	animation.valuee = definition->valuee;
 	animation.duration = definition->duration;
-	animation.value14 = definition->value14;
+	animation.loop_mode = definition->loop_mode;
 	animation.start_time = time;
 	animation.end_time = definition->duration + time;
-	animation.value20 = definition->value20;
+	animation.cycle_time = definition->cycle_time;
 	animation.offset.z = 0.0f;
 	animation.offset.y = 0.0f;
 	animation.offset.x = 0.0f;
@@ -525,7 +525,7 @@ void c_ui_widget::function_22ecb4_2(bool focus)
 // @retail 0x22e315
 void c_ui_widget::v1()
 {
-	value0c = new_widget_id();
+	unique_id = new_widget_id();
 	for (c_ui_widget *widget = child; widget; widget = widget->next)
 	{
 		widget->v1();
@@ -658,7 +658,7 @@ void c_ui_widget::remove_child(c_ui_widget *widget)
 			widget->parent = 0;
 			widget->next = 0;
 			widget->previous = 0;
-			widget->value0c = NONE;
+			widget->unique_id = NONE;
 			return;
 		}
 	}
@@ -702,7 +702,7 @@ void c_ui_widget::set_child_value6e(long type, short index, bool value)
 
 	if (widget)
 	{
-		widget->value6e = value;
+		widget->is_visible = value;
 	}
 }
 
@@ -711,7 +711,7 @@ c_ui_widget *c_ui_widget::find_by_id(long id)
 {
 	c_ui_widget *result;
 
-	if (value0c == id)
+	if (unique_id == id)
 	{
 		return this;
 	}
@@ -785,7 +785,7 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 
 		animation->type = type;
 		animation->target = 0;
-		animation->value8 = 0;
+		animation->keyframe_count = 0;
 		animation->valuea = 0;
 		animation->direction = 1;
 		animation->valuee = 0;
@@ -802,10 +802,10 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 		animation->offset.z = 0.0f;
 		animation->offset.y = 0.0f;
 		animation->offset.x = 0.0f;
-		animation->value14 = 0;
+		animation->loop_mode = 0;
 		animation->start_time = 0;
 		animation->end_time = 0;
-		animation->value20 = 0;
+		animation->cycle_time = 0;
 		animation->scale = 1.0f;
 		if (transition)
 		{
@@ -817,8 +817,8 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 
 			animation->direction = direction;
 			animation->end_time = g_window_manager.m20;
-			animation->value20 = value;
-			animation->value8 = frames;
+			animation->cycle_time = value;
+			animation->keyframe_count = frames;
 			animation->target = (long)keys;
 			animation->valuea = direction >= 0 ? 0 : frames - 1;
 		}
@@ -829,8 +829,8 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 				(s_widget_animation_definition *)list->get_item_animation(is_in_window() ? 0 : 2);
 
 			animation->target = definition->a.target;
-			animation->value8 = definition->a.frames;
-			animation->value20 = definition->a.value;
+			animation->keyframe_count = definition->a.frames;
+			animation->cycle_time = definition->a.value;
 		}
 		else if (index >= 0 && index < globals->animation_count)
 		{
@@ -840,50 +840,50 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 			{
 			case 0:
 				animation->target = definition->a.target;
-				animation->value8 = definition->a.frames;
+				animation->keyframe_count = definition->a.frames;
 				animation->direction = 1;
-				animation->value20 = definition->a.value;
+				animation->cycle_time = definition->a.value;
 				break;
 			case 1:
 				animation->target = definition->b.target;
-				animation->value8 = definition->b.frames;
-				animation->valuea = animation->value8 > 0 ? animation->value8 - 1 : 0;
+				animation->keyframe_count = definition->b.frames;
+				animation->valuea = animation->keyframe_count > 0 ? animation->keyframe_count - 1 : 0;
 				animation->direction = -1;
-				animation->value20 = definition->b.value;
+				animation->cycle_time = definition->b.value;
 				break;
 			case 2:
 				animation->target = definition->a.target;
-				animation->value8 = definition->a.frames;
-				animation->valuea = animation->value8 > 0 ? animation->value8 - 1 : 0;
+				animation->keyframe_count = definition->a.frames;
+				animation->valuea = animation->keyframe_count > 0 ? animation->keyframe_count - 1 : 0;
 				animation->direction = -1;
-				animation->value20 = definition->a.value;
+				animation->cycle_time = definition->a.value;
 				break;
 			case 3:
 				animation->target = definition->b.target;
-				animation->value8 = definition->b.frames;
+				animation->keyframe_count = definition->b.frames;
 				animation->direction = 1;
-				animation->value20 = definition->b.value;
+				animation->cycle_time = definition->b.value;
 				break;
 			case 4:
-				animation->target = definition->target28;
-				animation->value8 = definition->frames24;
+				animation->target = definition->idle_keyframes;
+				animation->keyframe_count = definition->idle_keyframe_count;
 				animation->direction = 1;
 				switch (definition->mode)
 				{
 				case 0:
-					animation->value14 = 0;
+					animation->loop_mode = 0;
 					break;
 				case 1:
-					animation->value14 = 3;
+					animation->loop_mode = 3;
 					break;
 				case 2:
-					animation->value14 = 1;
+					animation->loop_mode = 1;
 					break;
 				case 3:
-					animation->value14 = 0;
+					animation->loop_mode = 0;
 					break;
 				}
-				animation->value20 = definition->value1c;
+				animation->cycle_time = definition->idle_playback_time;
 				break;
 			}
 		}
@@ -897,7 +897,7 @@ void c_ui_widget::start_animation(long type)
 {
 	s_ui_transition_state animation;
 
-	build_animation(&animation, value68, type);
+	build_animation(&animation, animation_index, type);
 	if (this->type == 2)
 	{
 		v5((s_widget_event *)&animation);
@@ -915,7 +915,7 @@ void c_ui_widget::start_animation(long type)
 // @retail 0x22e3b4
 bool c_ui_widget::v16()
 {
-	return value6d && value6e && animation.end_time <= g_window_manager_time_ms;
+	return value6d && is_visible && animation.end_time <= g_window_manager_time_ms;
 }
 
 void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget);
@@ -937,7 +937,7 @@ void widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long
 		if (child)
 		{
 			widget_group_apply_item(&items[i], child);
-			child->value6e = true;
+			child->is_visible = true;
 		}
 	}
 	for (i = *count_reference; i < 0x10; i++)
@@ -1014,7 +1014,7 @@ inline bool widget_is_transitioning(c_widget *widget)
 {
 	c_ui_widget *base = (c_ui_widget *)(void *)widget;
 
-	return ANIMATION_FLAG(base->animation, 1) || TEST_FIELD_BIT(base->animation.flags.flag0);
+	return ANIMATION_FLAG(base->animation, 1) || TEST_FIELD_BIT(base->animation.flags.is_opening);
 }
 
 // @retail 0x22f4cd
@@ -1027,18 +1027,18 @@ void delegate_register(s_list_head *list, c_list_item_delegate *delegate)
 // @retail 0x22cc8e
 c_ui_text_base::c_ui_text_base()
 {
-	value04 = 0;
+	font = 0;
 	memset(&color, 0, sizeof(color));
-	value18 = NONE;
+	style = NONE;
 	value24 = NONE;
 	cursor = NONE;
-	value14 = 0;
-	value38 = 0;
+	flags = 0;
+	tab_stop_count = 0;
 	length = 0;
-	value40 = 0;
-	value16 = 1;
-	value1c = 2;
-	value20 = 1.0f;
+	cursor_update_time = 0;
+	draw_flags = 1;
+	justification = 2;
+	scale = 1.0f;
 	color.blue = 1.0f;
 	color.green = 1.0f;
 	color.red = 1.0f;
@@ -1048,11 +1048,11 @@ c_ui_text_base::c_ui_text_base()
 void c_ui_text_base::setup(word *text, long value04, color3f const *color, short value14, long value18, long value1c, long value24)
 {
 	set_text(text);
-	this->value04 = value04;
+	this->font = value04;
 	this->color = *color;
-	this->value14 = value14;
-	this->value18 = value18;
-	this->value1c = value1c;
+	this->flags = value14;
+	this->style = value18;
+	this->justification = value1c;
 	this->value24 = value24;
 }
 
@@ -1090,7 +1090,7 @@ void c_user_interface_text_buffer::set_text(word *string)
 c_label_widget_base::c_label_widget_base(word user_flags) :
 	c_ui_widget(6, user_flags)
 {
-	value70 = 0;
+	animation_delay_time = 0;
 }
 
 /* the constructors for one controller's user (any user when NONE) */
@@ -1098,7 +1098,7 @@ c_label_widget_base::c_label_widget_base(word user_flags) :
 c_label_widget_base::c_label_widget_base(long controller_index) :
 	c_ui_widget(6, controller_index != NONE ? 1 << controller_index : 0)
 {
-	value70 = 0;
+	animation_delay_time = 0;
 }
 
 // @retail 0x2bac52
@@ -1117,7 +1117,7 @@ c_long_label_widget::c_long_label_widget(long controller_index) :
 // @retail 0x253aee
 long c_label_widget_base::v6()
 {
-	return value70;
+	return animation_delay_time;
 }
 
 // Returns the text object owned by a widget or the character array owned by a text buffer.
@@ -1170,14 +1170,14 @@ c_ui_screen::c_ui_screen(long screen_id, long a, long b, word user_flags) :
 	next_widget_id(NONE),
 	title((word)0),
 	subtitle((word)0),
-	value5f0(NONE),
-	value5f2(false),
-	value5f3(0),
-	value5f4(false),
+	current_pane_index(NONE),
+	is_loaded(false),
+	first_pane_index(0),
+	ignores_overlying_windows(false),
 	delegate(this, &c_ui_screen::select_pane)
 {
 	type = 0;
-	value0c = ++next_widget_id;
+	unique_id = ++next_widget_id;
 	value6d = true;
 	*(s_screen_bounds *)&bounds = *(s_screen_bounds *)&g_render_display_setup.rects.b;
 }
@@ -1191,13 +1191,13 @@ c_ui_screen::c_ui_screen(long screen_id, long a, long b, word user_flags) :
 c_ui_item_list::c_ui_item_list(word user_flags) :
 	c_ui_widget(1, user_flags),
 	data(0),
-	value74(0),
-	value76(0),
-	value78(0),
-	value7c(false),
+	up_arrow_flash_ticks(0),
+	down_arrow_flash_ticks(0),
+	animation_delay_time(0),
+	can_wrap_focus(false),
 	wraps(false),
 	notify_screen(false),
-	value7f(true)
+	owns_record_pool(true)
 {
 }
 
@@ -1216,8 +1216,8 @@ c_container_widget::c_container_widget(long type, word user_flags) :
 // @retail 0x24abae
 c_ui_list_entry::c_ui_list_entry() :
 	c_container_widget(2, 0),
-	value70(NONE),
-	value74(0)
+	datum_index(NONE),
+	animation_delay_time(0)
 {
 	type = 2;
 	value6d = true;
@@ -1235,7 +1235,7 @@ bool c_ui_list_entry::v10(s_widget_event *event)
 {
 	if (parent->type == 1 && event->type == 5 && (event->param == 0 || event->param == 12))
 	{
-		delegate_broadcast_argument((s_item_list *)&head7c, (long)&event);
+		delegate_broadcast_argument((s_item_list *)&activation_handlers, (long)&event);
 		ui_play_sound(1);
 		parent->v10(event);
 		return true;
@@ -1256,15 +1256,15 @@ bool c_ui_list_entry::v16()
 // @retail 0x24ac76
 bool c_ui_list_entry::v17()
 {
-	return value70 != NONE;
+	return datum_index != NONE;
 }
 
 /* an item animation of a list's skin (16 bytes) */
 struct s_list_item_animation
 {
 	long unknown00;
-	long value20;
-	short value8;
+	long playback_time;
+	short frame_count;
 	short unknown0a;
 	long target;
 };
@@ -1343,22 +1343,22 @@ void c_ui_list_entry::v13()
 
 		animation.type = 4;
 		animation.target = item_animation->target;
-		animation.value8 = item_animation->value8;
+		animation.keyframe_count = item_animation->frame_count;
 		animation.valuea = 0;
 		animation.direction = 1;
 		animation.valuee = 0;
 		animation.duration = 0;
-		animation.value14 = 0;
+		animation.loop_mode = 0;
 		animation.start_time = 0;
 		animation.end_time = 0;
-		animation.value20 = item_animation->value20;
+		animation.cycle_time = item_animation->playback_time;
 		animation.offset.z = 0.0f;
 		animation.offset.y = 0.0f;
 		animation.offset.x = 0.0f;
 		animation.scale = 1.0f;
 		v5((s_widget_event *)&animation);
 	}
-	widget_delegates_invoke(&head78);
+	widget_delegates_invoke(&focus_handlers);
 }
 
 // @retail 0x24ad0b
@@ -1377,7 +1377,7 @@ void c_ui_list_entry::v14()
 				memset(&animation, 0, sizeof(animation));
 				animation.type = 4;
 				animation.direction = 1;
-				animation.value14 = 0;
+				animation.loop_mode = 0;
 				v5((s_widget_event *)&animation);
 			}
 			else
@@ -1387,15 +1387,15 @@ void c_ui_list_entry::v14()
 				memset(&animation, 0, sizeof(animation));
 				animation.type = 4;
 				animation.target = item_animation->target;
-				animation.value8 = item_animation->value8;
+				animation.keyframe_count = item_animation->frame_count;
 				animation.valuea = 0;
 				animation.direction = 1;
 				animation.valuee = 0;
 				animation.duration = 0;
-				animation.value14 = 0;
+				animation.loop_mode = 0;
 				animation.start_time = 0;
 				animation.end_time = 0;
-				animation.value20 = item_animation->value20;
+				animation.cycle_time = item_animation->playback_time;
 				animation.offset.z = 0.0f;
 				animation.offset.y = 0.0f;
 				animation.offset.x = 0.0f;
@@ -1510,16 +1510,16 @@ void widget_text_draw(c_ui_text_base *text, short_rectangle2d const *bounds,
 			glyph = cursor_character;
 			terminator = 0;
 			text->cursor = (short)cursor;
-			if (!text->value40)
+			if (!text->cursor_update_time)
 			{
-				text->value40 = time;
+				text->cursor_update_time = time;
 			}
 			else
 			{
 				long delay = settings ? settings->delay : 50;
-				if (time - text->value40 >= (dword)delay)
+				if (time - text->cursor_update_time >= (dword)delay)
 				{
-					text->value40 = time;
+					text->cursor_update_time = time;
 					text->cursor = cursor + 1;
 					if (text->cursor == text->length)
 						text->cursor = NONE;
@@ -1528,18 +1528,18 @@ void widget_text_draw(c_ui_text_base *text, short_rectangle2d const *bounds,
 		}
 		}
 		parse_text_substitutions(buffer, 0x400);
-		if (text->value14 & 1)
+		if (text->flags & 1)
 			alpha *= (real)((cos(g_window_manager_time_ms * 0.003f) + 1.0f) * 0.5f);
-		if (text->value14 & 2)
+		if (text->flags & 2)
 			unicode_string_upper(buffer, 0x400);
-		text_set_font(text->value04);
-		text_draw_state_set_format(text->value18, text->value1c, text->value16);
+		text_set_font(text->font);
+		text_draw_state_set_format(text->style, text->justification, text->draw_flags);
 		{
 			color4f color;
 			color4f shadow;
 			color.alpha = alpha;
 			*(color3f *)&color.red = text->color;
-			shadow.alpha = text->value14 & 4 ? 0.0f : alpha;
+			shadow.alpha = text->flags & 4 ? 0.0f : alpha;
 			shadow.blue = 0.0f;
 			shadow.green = 0.0f;
 			shadow.red = 0.0f;
@@ -1581,17 +1581,17 @@ void widget_text_draw(c_ui_text_base *text, short_rectangle2d const *bounds,
 			projected_clip = projected;
 		}
 		short tab_stops[8];
-		if (text->value38 > 0)
+		if (text->tab_stop_count > 0)
 		{
-			for (long i = 0; i < text->value38; i++)
-				tab_stops[i] = ((short *)text->unknown28)[i] + projected.left;
-			text_set_tab_stops(tab_stops, (short)text->value38);
+			for (long i = 0; i < text->tab_stop_count; i++)
+				tab_stops[i] = ((short *)text->tab_stops)[i] + projected.left;
+			text_set_tab_stops(tab_stops, (short)text->tab_stop_count);
 		}
 		else
 		{
 			text_set_tab_stops(0, 0);
 		}
-		real scale = (last.x - first.x) * text->value20 / (real)(bounds->right - bounds->left);
+		real scale = (last.x - first.x) * text->scale / (real)(bounds->right - bounds->left);
 		if (text_string_is_ready(buffer, g_text_draw_state.font))
 			text_draw_string(&projected, (word const *)buffer, &projected_clip, 0, 0, scale, 0, 0);
 	}
@@ -1619,7 +1619,7 @@ void __stdcall widget_text_set_if_ready(c_ui_widget *widget, long string_handle)
             word *buffer = local.data;
             buffer[0] = 0;
             local.load((c_widget *)screen, string_handle);
-            if (text_string_is_ready(local.data, widget->widget_get_text_buffer()->value04))
+            if (text_string_is_ready(local.data, widget->widget_get_text_buffer()->font))
                 widget->widget_get_text_buffer()->set_text(buffer);
         }
     }
@@ -1635,7 +1635,7 @@ void c_label_widget_base::v4(long screen_rect_address)
     short_rectangle2d const *screen = (short_rectangle2d const *)screen_rect_address;
     real alpha = animation.scale;
     real depth = get_depth();
-    byte debug = g_window_manager.unknown05[2];
+    byte debug = g_window_manager.debug_display_flags[2];
     short x, y;
     ui_get_split_screen_offset(screen, &x, &y);
     short_rectangle2d rectangle;
@@ -1660,7 +1660,7 @@ void c_label_widget_base::v4(long screen_rect_address)
     {
         c_user_interface_text_buffer_32 label;
         word buffer[16];
-        unicode_string_snprintf(buffer, 16, (word const *)L"%d", value0a);
+        unicode_string_snprintf(buffer, 16, (word const *)L"%d", definition_index);
         c_ui_text_base *label_text = &label;
         label_text->setup(buffer, 0, (color3f const *)g_color_rgb_green, 0, NONE, 0, NONE);
         widget_text_draw(label_text, &rectangle, &rectangle, depth, alpha, screen);

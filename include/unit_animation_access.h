@@ -17,7 +17,7 @@ struct s_animated_unit
 {
 	long definition_index;
 	byte unknown004[0xb3 - 4];
-	byte value_b3; /* the timing query runs only while this is zero */
+	byte awake_countdown; /* the timing query runs only while this is zero */
 	byte unknown0b4[0x12a - 0xb4];
 	short animation_state_offset;
 	byte unknown12c[0x14c - 0x12c];
@@ -72,7 +72,7 @@ enum
 struct s_unit_animation_control
 {
 	word : 7;
-	word flag7 : 1;
+	word is_playing_hit_reaction : 1;
 	word : 8;
 	byte countdown; /* ticks until the periodic animation plays */
 	char stance_request_delay;

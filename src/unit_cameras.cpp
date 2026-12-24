@@ -34,14 +34,14 @@ struct s_camera_object_view
 /* a vehicle seat (0xb0 bytes) and the camera it gives its unit */
 struct s_camera_seat_view
 {
-	dword flag0 : 1;
+	dword hides_occupant : 1;
 	dword flag1 : 1;
-	dword flag2 : 1;
+	dword is_driver : 1;
 	dword flag3 : 1;
-	dword flag4 : 1;
+	dword uses_third_person_camera : 1;
 	dword flag5 : 1;
 	dword flag6 : 1;
-	dword flag7 : 1;
+	dword uses_camera_marker : 1;
 	byte unknown04[0x60 - 4];
 	byte camera[0xb0 - 0x60];
 };
@@ -82,7 +82,7 @@ void *camera_get_active(long unit_index)
 			s_camera_vehicle_tag_view *definition = (s_camera_vehicle_tag_view *)tags[vehicle->tag_index & 0xffff].flags;
 			s_camera_seat_view *seat = &definition->seats[unit->seat_index];
 
-			if (TEST_FIELD_BIT(seat->flag2) || TEST_FIELD_BIT(seat->flag0) || TEST_FIELD_BIT(seat->flag4))
+			if (TEST_FIELD_BIT(seat->is_driver) || TEST_FIELD_BIT(seat->hides_occupant) || TEST_FIELD_BIT(seat->uses_third_person_camera))
 			{
 				camera = seat->camera;
 			}
@@ -172,7 +172,7 @@ void camera_build_first_person_command(long unit_index, vector3f const *forward,
 			if (parent)
 			{
 				s_camera_vehicle_tag_view *definition = (s_camera_vehicle_tag_view *)g_tag_instances[parent->tag_index & 0xffff].bytes;
-				if (TEST_FIELD_BIT(definition->seats[unit->seat_index].flag7))
+				if (TEST_FIELD_BIT(definition->seats[unit->seat_index].uses_camera_marker))
 				{
 					s_object_marker marker;
 					if (object_find_markers(parent_index, 0xf0000db, &marker, 1, false))
@@ -219,7 +219,7 @@ void camera_get_first_person_view(long unit_index, point3f *position, vector3f *
 		{
 			s_camera_vehicle_tag_view *definition = (s_camera_vehicle_tag_view *)g_tag_instances[vehicle->tag_index & 0xffff].flags;
 
-			if (TEST_FIELD_BIT(definition->seats[unit->seat_index].flag7))
+			if (TEST_FIELD_BIT(definition->seats[unit->seat_index].uses_camera_marker))
 			{
 				s_object_marker marker;
 

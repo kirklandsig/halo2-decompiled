@@ -16,7 +16,7 @@ struct s_squad_follow_view
 	byte unknown00[0x2a];
 	short entry_index;
 	byte unknown2c[0x80 - 0x2c];
-	long unknown80;
+	long leader_object_index;
 	byte unknown84[0x98 - 0x84];
 };
 
@@ -25,7 +25,7 @@ struct s_squad_follow_definition
 	byte unknown00[0x24];
 	dword flags;
 	byte unknown28[0x4e - 0x28];
-	short unknown4e;
+	short linked_squad_index;
 	byte unknown50[0x7c - 0x50];
 };
 
@@ -50,36 +50,36 @@ real vector3f_normalize_get_length(vector3f *v);
 bool __stdcall actor_behavior_follow_move(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	if (actor->unknown040 && actor->unknown030 != NONE)
+	if (actor->can_update_path && actor->squad_index != NONE)
 	{
-		s_squad_follow_view *element = (s_squad_follow_view *)(g_squads->data + (actor->unknown030 & 0xffff) * sizeof(s_squad_follow_view));
-		if (element->unknown80 != NONE)
+		s_squad_follow_view *element = (s_squad_follow_view *)(g_squads->data + (actor->squad_index & 0xffff) * sizeof(s_squad_follow_view));
+		if (element->leader_object_index != NONE)
 		{
-			s_slot_object_view *object = object_get(element->unknown80);
+			s_slot_object_view *object = object_get(element->leader_object_index);
 			s_firing_position_request request;
 			s_firing_position_search_context *context = (s_firing_position_search_context *)&request;
 			memset(&request, 0, sizeof(request));
 			*(short volatile *)&request.type = 5;
 			*((bool volatile *)&request + 0x20) = true;
-			object_get_world_position(((volatile s_squad_follow_view *)element)->unknown80, (point3f *)((byte *)&request + 0x24));
+			object_get_world_position(((volatile s_squad_follow_view *)element)->leader_object_index, (point3f *)((byte *)&request + 0x24));
 			s_location_view *location = (s_location_view *)((byte *)&request + 0x30);
-			location->unknown10 = NONE;
+			location->sector_index = NONE;
 			*(short *)((byte *)&request + 0x44) = ((s_object_location_view *)object)->location.cluster_index;
-			context->unknown11 = true;
-			request.unknown059 = 1;
-			context->unknown668 = true;
-			context->unknown66c = object->velocity;
-			vector3f_normalize_get_length(&context->unknown66c);
+			context->is_following_leader = true;
+			request.allows_perches = 1;
+			context->has_preferred_direction = true;
+			context->preferred_direction = object->velocity;
+			vector3f_normalize_get_length(&context->preferred_direction);
 			if (object->actor_index != NONE)
 			{
 				s_actor_view *other = actor_get(object->actor_index);
 				actor_update_path_location(object->actor_index);
-				location->unknown10 = other->unknown27c.unknown10;
-				location->point = other->unknown27c.point;
+				location->sector_index = other->location.sector_index;
+				location->point = other->location.point;
 			}
 			else
 			{
-				path_find_root_ground_point(((volatile s_squad_follow_view *)element)->unknown80, &location->unknown10, location);
+				path_find_root_ground_point(((volatile s_squad_follow_view *)element)->leader_object_index, &location->sector_index, location);
 			}
 			byte *scratch = ai_scratch_buffer_get();
 			long other_index;
@@ -99,7 +99,7 @@ void actor_follow_squared_distances(long actor_index, long object_index, real *d
 {
 	real result = 100.0f;
 
-	if (object_get(object_index)->unknown1fc == NONE && actor_get(actor_index)->unknown26c == NONE)
+	if (object_get(object_index)->seat_index == NONE && actor_get(actor_index)->vehicle_index == NONE)
 		result = 16.0f;
 	if (distance_squared)
 		*distance_squared = result;
@@ -114,26 +114,26 @@ short __stdcall actor_behavior_follow_priority(long actor_index)
 	s_actor_view *actor = actor_get(actor_index);
 	short result = 0;
 
-	if (actor->unknown030 != NONE)
+	if (actor->squad_index != NONE)
 	{
-		s_squad_follow_view *element = (s_squad_follow_view *)(g_squads->data + (actor->unknown030 & 0xffff) * sizeof(s_squad_follow_view));
+		s_squad_follow_view *element = (s_squad_follow_view *)(g_squads->data + (actor->squad_index & 0xffff) * sizeof(s_squad_follow_view));
 
 		s_squad_follow_definition *entry = element->entry_index != NONE ? &((s_hs_scenario_strings_view *)g_scenario)->entries[element->entry_index] : NULL;
 
-		if (entry && ((entry->flags & 0x10) || (entry->flags & 0x20) && entry->unknown4e != NONE) &&
-			element->unknown80 != NONE &&
-			!game_is_team_hostile(actor->unknown024, object_get(element->unknown80)->team))
+		if (entry && ((entry->flags & 0x10) || (entry->flags & 0x20) && entry->linked_squad_index != NONE) &&
+			element->leader_object_index != NONE &&
+			!game_is_team_hostile(actor->team, object_get(element->leader_object_index)->team))
 		{
 			real maximum_distance_squared;
 			point3f position;
 
-			actor_follow_squared_distances(actor_index, element->unknown80, NULL, &maximum_distance_squared);
-			object_get_world_position(element->unknown80, &position);
+			actor_follow_squared_distances(actor_index, element->leader_object_index, NULL, &maximum_distance_squared);
+			object_get_world_position(element->leader_object_index, &position);
 			vector3f offset;
 			vector3d_from_points3d(&position, &actor->position, &offset);
 			if (length_sq3f(&offset) > maximum_distance_squared &&
-				(*(long *)&actor->unknown418 == *(long *)&g_firing_position_none || !actor->unknown5d0 ||
-				path_point_world_distance_squared((s_path_node_position *)firing_position_resolve_reference(actor->unknown418), &actor->position) > maximum_distance_squared))
+				(*(long *)&actor->claimed_firing_position == *(long *)&g_firing_position_none || !actor->is_moving ||
+				path_point_world_distance_squared((s_path_node_position *)firing_position_resolve_reference(actor->claimed_firing_position), &actor->position) > maximum_distance_squared))
 			{
 				s_firing_position_candidate_view entries[0x200];
 				short count = firing_position_collect_candidates(actor_index, entries, 0x200, NULL);
@@ -168,16 +168,16 @@ short __stdcall actor_behavior_follow_evaluate(long actor_index, s_slot *slot, b
 {
 	short result = g_actor_behavior_result_none;
 
-	if (actor_get(actor_index)->unknown504 != 2 && actor_get(actor_index)->unknown030 != NONE)
+	if (actor_get(actor_index)->route_status != 2 && actor_get(actor_index)->squad_index != NONE)
 	{
-		s_squad_follow_view *element = (s_squad_follow_view *)(g_squads->data + (actor_get(actor_index)->unknown030 & 0xffff) * sizeof(s_squad_follow_view));
+		s_squad_follow_view *element = (s_squad_follow_view *)(g_squads->data + (actor_get(actor_index)->squad_index & 0xffff) * sizeof(s_squad_follow_view));
 
 		if (element->entry_index != NONE)
 		{
 			s_squad_follow_definition *entry = &((s_hs_scenario_strings_view *)g_scenario)->entries[element->entry_index];
 
-			if (entry && ((entry->flags & 0x10) || (entry->flags & 0x20) && entry->unknown4e != NONE) &&
-				element->unknown80 != NONE)
+			if (entry && ((entry->flags & 0x10) || (entry->flags & 0x20) && entry->linked_squad_index != NONE) &&
+				element->leader_object_index != NONE)
 			{
 				result = g_actor_behavior_result_continue;
 			}
@@ -192,18 +192,18 @@ void __stdcall actor_behavior_escort_face_path(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->unknown270 != 4)
+	if (actor->steering_mode != 4)
 	{
-		if (actor->unknown086 >= 7)
+		if (actor->alert_state >= 7)
 		{
-			actor->unknown488 = true;
-			actor->unknown41c = 3;
-			actor->unknown420 = 2;
+			actor->wants_to_fire = true;
+			actor->aiming_mode = 3;
+			actor->aiming_direction_type = 2;
 		}
 		else
 		{
-			actor->unknown41c = 2;
-			actor->unknown420 = 2;
+			actor->aiming_mode = 2;
+			actor->aiming_direction_type = 2;
 		}
 	}
 }

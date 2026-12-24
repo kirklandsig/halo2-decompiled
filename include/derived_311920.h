@@ -75,21 +75,21 @@ struct s_havok_motion_rotation_matrix
 class c_havok_motion_parameter_base : public c_havok_reference_base
 {
 public:
-	c_havok_motion_parameter_base() : c_havok_reference_base(count_untouched), field_8(0) {}
+	c_havok_motion_parameter_base() : c_havok_reference_base(count_untouched), solver_body_offset(0) {}
 
-	long field_8;
+	long solver_body_offset;
 	float field_c;
 	union
 	{
-		c_motion_inertia_word field_10;
+		c_motion_inertia_word scalar_inverse_inertia;
 		float inverse_inertia;
 		float scale;
 		float mass;
 		float reciprocal;
 		float value;
 	};
-	union { long field_14; float linear_damping; };
-	union { long field_18; float angular_damping; };
+	union { long linear_damping_rate; float linear_damping; };
+	union { long angular_damping_rate; float angular_damping; };
 	long field_1c;
 };
 
@@ -114,7 +114,7 @@ class c_motion_fields : public c_havok_motion_parameter_base
 public:
 	union
 	{
-		__m128 field_20;
+		__m128 local_centre_inverse_mass;
 		__m128 local_point;
 		struct { float local_centre_xyz[3]; union { float inverse_mass; float scale; }; };
 	};
@@ -125,10 +125,10 @@ public:
 		struct
 		{
 			c_motion_orientation rotation;
-			union { __m128 field_40; __m128 sum; s_havok_motion_velocity_vector linear_velocity; s_havok_motion_velocity_vector velocity; };
-			union { __m128 field_50; __m128 scaled_sum; s_havok_motion_velocity_vector angular_velocity; s_havok_motion_velocity_vector turning_velocity; };
-			union { __m128 field_60; struct { float previous_centre_xyz[3]; float elapsed_6c; }; };
-			union { __m128 field_70; __m128 position; __m128 centre; __m128 mass_centre; c_motion_point point_in_world; };
+			union { __m128 world_linear_velocity; __m128 sum; s_havok_motion_velocity_vector linear_velocity; s_havok_motion_velocity_vector velocity; };
+			union { __m128 world_angular_velocity; __m128 scaled_sum; s_havok_motion_velocity_vector angular_velocity; s_havok_motion_velocity_vector turning_velocity; };
+			union { __m128 previous_centre_and_sweep; struct { float previous_centre_xyz[3]; float angular_sweep_distance; }; };
+			union { __m128 world_centre_and_fraction; __m128 position; __m128 centre; __m128 mass_centre; c_motion_point point_in_world; };
 			union
 			{
 				c_motion_transform transform;

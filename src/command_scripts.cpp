@@ -22,8 +22,8 @@ struct s_cs_order
 {
 	short type;
 	short selector;
-	real unknown04;
-	real unknown08;
+	real primary_argument;
+	real secondary_argument;
 	byte unknown0c[0x24 - 0xc];
 	long reference;
 	long second_reference;
@@ -40,10 +40,10 @@ struct s_cs_datum
 		{
 			short type;
 			byte unknown06[2];
-			real unknown08;
+			real primary_argument;
 			byte unknown0c[0x28 - 0xc];
-			long unknown28;
-			long unknown2c;
+			long reference;
+			long second_reference;
 		};
 		s_cs_order command;
 	};
@@ -53,61 +53,61 @@ struct s_cs_datum
 	long thread_index;
 	long next_index;
 	long joint_index;
-	bool unknown44;
-	bool unknown45;
-	bool unknown46;
+	bool is_joint_follower;
+	bool is_firing;
+	bool has_aim_target;
 	byte unknown47;
-	short unknown48;
+	short aim_target_type;
 	byte unknown4a[2];
-	long unknown4c;
-	byte unknown50;
-	bool unknown51;
-	bool unknown52;
+	long aim_target_index;
+	byte should_face_target;
+	bool lowers_weapon;
+	bool has_look_target;
 	byte unknown53;
-	short unknown54;
+	short look_target_type;
 	byte unknown56[2];
-	long unknown58;
-	bool unknown5c;
+	long look_target_index;
+	bool should_crouch;
 	byte unknown5d[3];
-	real unknown60;
-	bool unknown64;
-	byte unknown65[7];
-	bool unknown6c;
-	byte unknown6d[7];
-	bool unknown74;
-	bool unknown75;
-	byte unknown76;
-	bool unknown77;
-	bool unknown78;
-	bool unknown79;
-	bool unknown7a;
+	real crouch_speed;
+	bool has_speed_override;
+	byte speed_override[7];
+	bool has_flight_turn_override;
+	byte flight_turn_scale[7];
+	bool should_boost;
+	bool ignores_obstacles;
+	byte retries_failed_paths;
+	bool has_move_goal;
+	bool continues_moving;
+	bool ends_on_alert;
+	bool ends_on_damage;
 	byte unknown7b;
-	short unknown7c;
-	bool unknown7e;
-	bool unknown7f;
-	bool unknown80;
-	bool unknown81;
-	bool unknown82;
-	bool unknown83;
-	short unknown84;
-	bool unknown86;
+	short alert_limit;
+	bool is_pending_removal;
+	bool allows_targeting;
+	bool allows_looking;
+	bool allows_movement;
+	bool allows_vocalizations;
+	bool suppresses_vocalizations;
+	short alertness_override;
+	bool has_style_override;
 	byte unknown87[5];
-	bool unknown8c;
+	bool has_pending_animation;
 	byte unknown8d[3];
-	long unknown90;
-	long unknown94;
+	long animation_name;
+	long animation_mode;
 	byte unknown98;
-	bool unknown99;
+	bool is_throw_prepared;
 	short unknown9a;
-	byte unknown9c[0xac - 0x9c];
+	byte grenade_target[0xac - 0x9c];
 	bool unknownac;
 	byte unknownad[3];
-	long unknownb0;
+	long follow_target_index;
 	byte unknownb4[0xb8 - 0xb4];
-	real unknownb8;
+	real acquisition_radius_squared;
 	byte unknownbc[0xd0 - 0xbc];
-	bool unknownd0;
-	bool unknownd1;
+	bool waits_for_arrival;
+	bool has_reached_target;
 	byte unknownd2[2];
 };
 
@@ -116,7 +116,7 @@ struct s_joint_cs_participant
 {
 	long actor_index;
 	long cs_index;
-	short unknown8;
+	short participant_index;
 	byte unknowna[2];
 };
 
@@ -126,7 +126,7 @@ struct s_joint_cs_datum
 	short salt;
 	byte unknown02[2];
 	long script_index;
-	short unknown08;
+	short scene_index;
 	short participant_count;
 	long thread_index;
 	s_joint_cs_participant participants[10];
@@ -149,7 +149,7 @@ struct s_actor_cs_view
 		short unknowna;
 	} entries[3];
 	byte unknown1e8[0x3b8 - 0x1e8];
-	bool unknown3b8;
+	bool has_pending_impulse;
 	byte unknown3b9[0x858 - 0x3b9];
 	long first_cs_index;
 	long current_cs_index;
@@ -182,11 +182,11 @@ struct s_cs_scenario_view
 struct s_cs_state
 {
 	short ticks;
-	byte flags2;
-	byte flags3;
-	short unknown4;
+	byte wait_flags;
+	byte action_flags;
+	short order_result;
 	byte unknown6[2];
-	short unknown8;
+	short facing_mode_or_ticks;
 	byte unknowna[2];
 	vector3f direction;
 	point3f origin;
@@ -196,24 +196,24 @@ struct s_cs_state
 struct s_cs_slot_4c
 {
 	byte unknown00[0x1c];
-	long unknown1c;
+	long vehicle_index;
 	short seat_index;
 	byte flags;
 	byte unknown23[0x28 - 0x23];
-	real unknown28;
-	real unknown2c;
+	real near_radius;
+	real far_radius;
 };
 
 /* the fields a command script sets in the state of slot 0x7e */
 struct s_cs_slot_7e
 {
 	byte unknown00[0x1e];
-	short unknown1e;
-	long unknown20;
-	bool unknown24;
+	short formation_mode;
+	long group_index;
+	bool uses_script_points;
 	byte unknown25[3];
-	long unknown28;
-	long unknown2c;
+	long start_point_index;
+	long end_point_index;
 };
 
 typedef short (__stdcall *cs_iterate_proc)(long actor_index, long object_index, s_cs_state *state, long cs_index);
@@ -226,7 +226,7 @@ struct s_cs_squad
 	struct
 	{
 		dword flag0 : 1;
-		dword flag1 : 1;
+		dword allows_vocalizations : 1;
 		dword unknown : 30;
 	} flags;
 	byte unknown08[0x18 - 0x8];
@@ -243,7 +243,7 @@ struct s_cs_point
 {
 	byte unknown00[0x20];
 	s_path_node_position point;
-	long unknown30;
+	long sector_index;
 	byte unknown34[0x3c - 0x34];
 };
 
@@ -251,9 +251,9 @@ struct s_cs_point
 struct s_actor_cs_move_view
 {
 	byte unknown000[0x478];
-	bool unknown478;
+	bool ignores_obstacles;
 	byte unknown479[0x4d8 - 0x479];
-	vector3f unknown4d8;
+	vector3f goal_facing;
 };
 
 extern s_record_pool *g_joint_command_scripts;
@@ -326,36 +326,36 @@ long command_script_allocate(long script_index, long thread_index)
 			cs->thread_index = hs_thread_start_command_script(script_index);
 		}
 
-		cs->unknown45 = false;
-		cs->unknown46 = false;
-		cs->unknown51 = false;
-		cs->unknown52 = false;
-		cs->unknown5c = false;
-		cs->unknown64 = false;
-		cs->unknown6c = false;
-		cs->unknown74 = false;
-		cs->unknown75 = false;
-		cs->unknown7e = false;
-		cs->unknown79 = false;
-		cs->unknown7a = false;
-		cs->unknown7f = false;
-		cs->unknown80 = false;
-		cs->unknown81 = false;
-		cs->unknown82 = false;
-		cs->unknown83 = false;
-		cs->unknown84 = 0;
-		cs->unknown86 = false;
-		cs->unknown8c = false;
-		cs->unknown99 = false;
-		cs->unknown77 = false;
-		cs->unknown78 = false;
+		cs->is_firing = false;
+		cs->has_aim_target = false;
+		cs->lowers_weapon = false;
+		cs->has_look_target = false;
+		cs->should_crouch = false;
+		cs->has_speed_override = false;
+		cs->has_flight_turn_override = false;
+		cs->should_boost = false;
+		cs->ignores_obstacles = false;
+		cs->is_pending_removal = false;
+		cs->ends_on_alert = false;
+		cs->ends_on_damage = false;
+		cs->allows_targeting = false;
+		cs->allows_looking = false;
+		cs->allows_movement = false;
+		cs->allows_vocalizations = false;
+		cs->suppresses_vocalizations = false;
+		cs->alertness_override = 0;
+		cs->has_style_override = false;
+		cs->has_pending_animation = false;
+		cs->is_throw_prepared = false;
+		cs->has_move_goal = false;
+		cs->continues_moving = false;
 		cs->state = 1;
 		cs->joint_index = NONE;
 		cs->next_index = NONE;
-		cs->unknown60 = 0.f;
-		cs->unknown7c = 10;
-		cs->unknown90 = NONE;
-		cs->unknown94 = NONE;
+		cs->crouch_speed = 0.f;
+		cs->alert_limit = 10;
+		cs->animation_name = NONE;
+		cs->animation_mode = NONE;
 		cs->unknown9a = NONE;
 		command_script_clear_follow_target(cs_index);
 	}
@@ -397,7 +397,7 @@ long command_script_replace_queue(long actor_index, short script_index, long thr
 		for (long cs_index = actor->first_cs_index; cs_index != NONE; )
 		{
 			s_cs_datum *cs = cs_get(cs_index);
-			cs->unknown7e = true;
+			cs->is_pending_removal = true;
 			cs_index = cs->next_index;
 		}
 		return command_script_enqueue(actor_index, script_index, thread_index);
@@ -496,7 +496,7 @@ bool joint_command_script_start(short squad_index, short script_index, long *act
 		}
 
 		joint->participant_count = count > 10 ? (short)10 : count;
-		joint->unknown08 = squad_index;
+		joint->scene_index = squad_index;
 		joint->unknown8a = false;
 		for (short i = 0; i < joint->participant_count; i++)
 		{
@@ -509,7 +509,7 @@ bool joint_command_script_start(short squad_index, short script_index, long *act
 				cs->joint_index = joint_index;
 				if (squad)
 				{
-					cs->unknown83 = !TEST_FIELD_BIT(squad->flags.flag1);
+					cs->suppresses_vocalizations = !TEST_FIELD_BIT(squad->flags.allows_vocalizations);
 				}
 				if (first)
 				{
@@ -518,11 +518,11 @@ bool joint_command_script_start(short squad_index, short script_index, long *act
 				}
 				else
 				{
-					cs->unknown44 = true;
+					cs->is_joint_follower = true;
 				}
 				joint->participants[i].actor_index = actor_indices[i];
 				joint->participants[i].cs_index = cs_index;
-				joint->participants[i].unknown8 = i;
+				joint->participants[i].participant_index = i;
 			}
 			else
 			{
@@ -588,7 +588,7 @@ bool command_script_transfer(long cs_index, short mode, long actor_index, long n
 		}
 
 		new_cs->state = 1;
-		new_cs->unknown44 = cs->unknown44;
+		new_cs->is_joint_follower = cs->is_joint_follower;
 		cs->joint_index = NONE;
 		cs->thread_index = NONE;
 		cs->type = 0x17;
@@ -615,13 +615,13 @@ bool joint_command_script_set_leader(short participant_index, long joint_index)
 		long cs_index = joint->participants[joint->leader].cs_index;
 		if (cs_index != NONE)
 		{
-			cs_get(cs_index)->unknown44 = true;
+			cs_get(cs_index)->is_joint_follower = true;
 		}
 
 		cs_index = joint->participants[participant_index].cs_index;
 		if (cs_index != NONE)
 		{
-			cs_get(cs_index)->unknown44 = false;
+			cs_get(cs_index)->is_joint_follower = false;
 			joint->leader = participant_index;
 			goto local_2;
 		}
@@ -685,7 +685,7 @@ void joint_command_script_remove_actor(long joint_index, long actor_index)
 			else if (joint->participants[i].actor_index != NONE)
 			{
 				local_1 = 1;
-				cs->unknown7e = (bool)local_1;
+				cs->is_pending_removal = (bool)local_1;
 			}
 		}
 	}
@@ -752,7 +752,7 @@ void command_script_clear_queue(long actor_index)
 struct s_actor_cs_run_view
 {
 	byte unknown00[0x30];
-	long unknown30;
+	long squad_index;
 };
 
 inline s_actor_cs_run_view *actor_cs_run_get(long actor_index)
@@ -780,7 +780,7 @@ short command_script_run_thread(long actor_index, long cs_index)
 
 	while (cs->thread_index != NONE)
 	{
-		if (cs->unknown44)
+		if (cs->is_joint_follower)
 		{
 			cs->state = 1;
 			result = 2;
@@ -788,9 +788,9 @@ short command_script_run_thread(long actor_index, long cs_index)
 		}
 		g_ai_script_context_actor = (actor_index & 0xffff) | 0x80000000;
 		_ReadWriteBarrier();
-		if (actor->unknown30 != NONE)
+		if (actor->squad_index != NONE)
 		{
-			g_ai_script_context_squad = actor->unknown30 & 0xffff;
+			g_ai_script_context_squad = actor->squad_index & 0xffff;
 		}
 		else
 		{
@@ -799,15 +799,15 @@ short command_script_run_thread(long actor_index, long cs_index)
 		g_command_script_current_actor_index = actor_index;
 		long const *thread_index = &cs->thread_index;
 		cs->type = NONE;
-		cs->unknown28 = NONE;
-		cs->unknown2c = NONE;
+		cs->reference = NONE;
+		cs->second_reference = NONE;
 		g_command_script_current_index = cs_index;
 		result = hs_thread_run_if_due(*thread_index);
 		g_ai_script_context_actor = NONE;
 		_ReadWriteBarrier();
 		g_command_script_current_actor_index = NONE;
 		g_command_script_current_index = NONE;
-		if (cs->unknown44)
+		if (cs->is_joint_follower)
 		{
 			cs->state = 1;
 			result = 2;
@@ -849,12 +849,12 @@ local_9:
 struct s_actor_cs_update_view
 {
 	byte unknown000[0x86];
-	short unknown086;
+	short alert_state;
 	byte unknown088[0x2d8 - 0x88];
-	real unknown2d8;
-	real unknown2dc;
+	real recent_body_damage;
+	real recent_shield_damage;
 	byte unknown2e0[0x480 - 0x2e0];
-	bool unknown480;
+	bool should_stop_moving;
 	byte unknown481[0x858 - 0x481];
 	long first_cs_index;
 	long current_cs_index;
@@ -882,19 +882,19 @@ void command_script_update_queue(long actor_index)
 		again = false;
 		cs = cs_get(cs_index);
 		finish = false;
-		if (cs->unknown79)
+		if (cs->ends_on_alert)
 		{
-			finish = actor->unknown086 >= 2;
+			finish = actor->alert_state >= 2;
 		}
-		if (!finish && cs->unknown7a)
+		if (!finish && cs->ends_on_damage)
 		{
-			finish = actor->unknown2d8 > 0.f || actor->unknown2dc > 0.f;
+			finish = actor->recent_body_damage > 0.f || actor->recent_shield_damage > 0.f;
 		}
-		if (!finish && cs->unknown7c < 10)
+		if (!finish && cs->alert_limit < 10)
 		{
-			finish = actor->unknown086 >= cs->unknown7c;
+			finish = actor->alert_state >= cs->alert_limit;
 		}
-		if (cs->unknown7e || finish)
+		if (cs->is_pending_removal || finish)
 		{
 			cs->state = 2;
 		}
@@ -948,7 +948,7 @@ void command_script_update_queue(long actor_index)
 				{
 					again = true;
 				}
-				if (!cs->unknown78)
+				if (!cs->continues_moving)
 				{
 					actor->current_cs_index = NONE;
 				}
@@ -964,13 +964,13 @@ void command_script_update_queue(long actor_index)
 	{
 		s_cs_datum *cs = cs_get(actor->first_cs_index);
 
-		if (!cs->unknown7f)
+		if (!cs->allows_targeting)
 		{
 			actor_change_combat_focus(NONE, actor_index);
 		}
-		if (cs->state == 1 && !cs->unknown81 && !cs->unknown78)
+		if (cs->state == 1 && !cs->allows_movement && !cs->continues_moving)
 		{
-			actor->unknown480 = true;
+			actor->should_stop_moving = true;
 		}
 	}
 }
@@ -988,7 +988,7 @@ short command_script_step_behavior(long actor_index, long unknown, long cs_index
 
 	g_command_script_behavior_result = (long)result;
 	g_command_script_behavior_parameters = unknown;
-	if (cs->unknown7e)
+	if (cs->is_pending_removal)
 	{
 		cs->state = 2;
 	}
@@ -1184,7 +1184,7 @@ void command_script_suspend(long index, long actor_index)
 short __stdcall command_script_reset_participant(long actor_index, long object_index, s_cs_state *state, long cs_index)
 {
 	memset(state, 0, sizeof(s_cs_state));
-	state->unknown4 = 0;
+	state->order_result = 0;
 	return 0;
 }
 
@@ -1194,13 +1194,13 @@ void command_script_clear_follow_target(long cs_index)
 {
 	s_cs_datum *cs = cs_get(cs_index);
 
-	if (cs->unknownac || cs->unknownb0 != NONE)
+	if (cs->unknownac || cs->follow_target_index != NONE)
 	{
 		cs->unknownac = false;
-		cs->unknownb0 = NONE;
-		cs->unknownd1 = false;
-		cs->unknown52 = false;
-		cs->unknown46 = false;
+		cs->follow_target_index = NONE;
+		cs->has_reached_target = false;
+		cs->has_look_target = false;
+		cs->has_aim_target = false;
 	}
 }
 
@@ -1222,40 +1222,40 @@ bool command_script_set_move_goal(long actor_index, long cs_index)
 	s_actor_view *actor = (s_actor_view *)(local_2->data + (actor_index & 0xffff) * sizeof(s_actor_view));
 	s_cs_datum *cs = (s_cs_datum *)(local_1->data + (cs_index & 0xffff) * sizeof(s_cs_datum));
 	volatile bool result = true;
-	s_cs_point *point = cs_point_get(cs->unknown28);
+	s_cs_point *point = cs_point_get(cs->reference);
 
-	if (actor->unknown018 == NONE)
+	if (actor->unit_index == NONE)
 	{
 		return result;
 	}
 
 	bool exact = cs->type == 2 || cs->type == 16;
 
-	((s_actor_cs_move_view *)actor)->unknown478 = cs->unknown75;
+	((s_actor_cs_move_view *)actor)->ignores_obstacles = cs->ignores_obstacles;
 	switch (cs->type)
 	{
 	case 15:
 	case 16:
 	case 17:
 		{
-			bool local_0 = actor_set_point_goal(actor_index, &point->point, NONE, actor->unknown018, exact);
+			bool local_0 = actor_set_point_goal(actor_index, &point->point, NONE, actor->unit_index, exact);
 			result = local_0;
 			if (!local_0)
 			{
 				return result;
 			}
 		}
-		actor->unknown4cc = cs->unknown08;
+		actor->arrival_radius_override = cs->primary_argument;
 		break;
 	case 1:
 	case 2:
 	case 3:
 	case 19:
-		if (point->unknown30 != NONE)
+		if (point->sector_index != NONE)
 		{
-			exact |= cs->unknown08 != 0.f;
+			exact |= cs->primary_argument != 0.f;
 			{
-				bool local_0 = actor_set_point_goal(actor_index, &point->point, point->unknown30, NONE, exact);
+				bool local_0 = actor_set_point_goal(actor_index, &point->point, point->sector_index, NONE, exact);
 				result = local_0;
 				if (!local_0)
 				{
@@ -1264,7 +1264,7 @@ bool command_script_set_move_goal(long actor_index, long cs_index)
 			}
 			if (exact)
 			{
-				actor->unknown4b0 = cs->unknown08;
+				actor->pass_through_speed = cs->primary_argument;
 			}
 		}
 		else
@@ -1278,22 +1278,22 @@ bool command_script_set_move_goal(long actor_index, long cs_index)
 
 	if (cs->type == 17 || cs->type == 3)
 	{
-		vector3f *facing = &((s_actor_cs_move_view *)actor)->unknown4d8;
+		vector3f *facing = &((s_actor_cs_move_view *)actor)->goal_facing;
 
-		path_point_vector_between(&point->point, &cs_point_get(cs->unknown2c)->point, facing);
+		path_point_vector_between(&point->point, &cs_point_get(cs->second_reference)->point, facing);
 		if (vector3f_normalize_get_length(facing) != 0.f)
 		{
-			actor->unknown4d5 = true;
+			actor->has_facing_override = true;
 		}
 	}
 	else if (cs->type == 2)
 	{
-		vector3f *facing = &((s_actor_cs_move_view *)actor)->unknown4d8;
+		vector3f *facing = &((s_actor_cs_move_view *)actor)->goal_facing;
 
-		path_point_vector_between(&point->point, &cs_point_get(cs->unknown2c)->point, facing);
+		path_point_vector_between(&point->point, &cs_point_get(cs->second_reference)->point, facing);
 		if (vector3f_normalize_get_length(facing) != 0.f)
 		{
-			actor->unknown4d4 = true;
+			actor->has_pass_direction = true;
 		}
 	}
 	return result;
@@ -1309,17 +1309,17 @@ void command_script_forget_object(long actor_index, long object_index)
 	{
 		s_cs_datum *cs = cs_get(cs_index);
 
-		if (cs->unknown46 && cs->unknown48 == 1 && cs->unknown4c == object_index)
+		if (cs->has_aim_target && cs->aim_target_type == 1 && cs->aim_target_index == object_index)
 		{
-			cs->unknown46 = false;
-			cs->unknown4c = NONE;
+			cs->has_aim_target = false;
+			cs->aim_target_index = NONE;
 		}
-		if (cs->unknown52 && cs->unknown54 == 1 && cs->unknown58 == object_index)
+		if (cs->has_look_target && cs->look_target_type == 1 && cs->look_target_index == object_index)
 		{
-			cs->unknown52 = false;
-			cs->unknown58 = NONE;
+			cs->has_look_target = false;
+			cs->look_target_index = NONE;
 		}
-		if (cs->unknownb0 == object_index)
+		if (cs->follow_target_index == object_index)
 		{
 			command_script_clear_follow_target(cs_index);
 		}
@@ -1335,13 +1335,13 @@ bool command_script_get_crouch_speed(long actor_index, real *value)
 	long cs_index = ((s_actor_cs_view *)actor)->first_cs_index;
 	bool result = false;
 
-	if (cs_index != NONE && !actor->unknown007)
+	if (cs_index != NONE && !actor->is_swarm)
 	{
 		s_cs_datum *cs = cs_get(cs_index);
 
-		if ((cs->state == 0 || cs->state == 1) && cs->unknown60 > 0.f)
+		if ((cs->state == 0 || cs->state == 1) && cs->crouch_speed > 0.f)
 		{
-			*value = cs->unknown60;
+			*value = cs->crouch_speed;
 			result = true;
 		}
 	}
@@ -1390,10 +1390,10 @@ extern vector2f *g_real_math_unit_i2d;
 struct s_command_script_follow_view
 {
 	byte field_0[0xb4];
-	real field_b4;
-	real field_b8;
+	real stop_radius_squared;
+	real acquisition_radius_squared;
 	real field_bc;
-	s_path_node_position field_c0;
+	s_path_node_position follow_origin;
 };
 
 struct s_object;
@@ -1421,94 +1421,94 @@ void command_script_apply_controls(long arg_0)
 	{
 		return;
 	}
-	if (local_2->unknown45)
+	if (local_2->is_firing)
 	{
-		local_0->unknown488 = true;
-		local_0->unknown4a2 = true;
-		local_0->unknown4a1 = false;
+		local_0->wants_to_fire = true;
+		local_0->wants_weapon_raised = true;
+		local_0->wants_weapon_lowered = false;
 	}
-	else if (local_2->unknown52)
+	else if (local_2->has_look_target)
 	{
-		if (!local_2->unknown51)
+		if (!local_2->lowers_weapon)
 		{
-			local_0->unknown4a2 = true;
-			local_0->unknown4a1 = false;
+			local_0->wants_weapon_raised = true;
+			local_0->wants_weapon_lowered = false;
 		}
 		else
 		{
-			local_0->unknown4a2 = false;
-			local_0->unknown4a1 = true;
+			local_0->wants_weapon_raised = false;
+			local_0->wants_weapon_lowered = true;
 		}
 	}
-	else if (!local_2->unknown7f)
+	else if (!local_2->allows_targeting)
 	{
-		local_0->unknown4a2 = false;
-		local_0->unknown4a1 = true;
+		local_0->wants_weapon_raised = false;
+		local_0->wants_weapon_lowered = true;
 	}
-	if (local_2->unknown46)
+	if (local_2->has_aim_target)
 	{
 		bool target_set = false;
-		switch (local_2->unknown48)
+		switch (local_2->aim_target_type)
 		{
 		case 1:
-			local_0->unknown430 = 2;
-			local_0->unknown434 = 6;
-			local_0->unknown438.object_index = local_2->unknown4c;
+			local_0->looking_mode = 2;
+			local_0->looking_direction_type = 6;
+			local_0->looking_target.object_index = local_2->aim_target_index;
 			target_set = true;
 			break;
 		case 2:
-			if (command_script_point_is_valid(local_2->unknown4c))
+			if (command_script_point_is_valid(local_2->aim_target_index))
 			{
 				point3f local_3;
-				path_point_get_world_position(&cs_point_get(local_2->unknown4c)->point, &local_3);
-				local_0->unknown434 = 3;
-				local_0->unknown438.point = local_3;
-				local_0->unknown430 = 2;
+				path_point_get_world_position(&cs_point_get(local_2->aim_target_index)->point, &local_3);
+				local_0->looking_direction_type = 3;
+				local_0->looking_target.point = local_3;
+				local_0->looking_mode = 2;
 				target_set = true;
 			}
 			break;
 		}
 		if (!target_set)
 		{
-			local_0->unknown438.vector = local_0->unknown290;
-			local_0->unknown434 = 4;
-			local_0->unknown430 = 2;
+			local_0->looking_target.vector = local_0->forward;
+			local_0->looking_direction_type = 4;
+			local_0->looking_mode = 2;
 		}
 		local_0->unknown444 = NONE;
 	}
-	else if (local_2->state == 1 && !local_2->unknown80 && !local_2->unknown52)
+	else if (local_2->state == 1 && !local_2->allows_looking && !local_2->has_look_target)
 	{
-		local_0->unknown438.vector = local_0->unknown290;
-		local_0->unknown434 = 4;
-		local_0->unknown430 = 2;
+		local_0->looking_target.vector = local_0->forward;
+		local_0->looking_direction_type = 4;
+		local_0->looking_mode = 2;
 		local_0->unknown444 = NONE;
 	}
-	if (local_2->unknown52)
+	if (local_2->has_look_target)
 	{
 		s_path_node_position local_4;
 		bool local_5 = false;
-		switch (local_2->unknown54)
+		switch (local_2->look_target_type)
 		{
 		case 2:
-			if (command_script_point_is_valid(local_2->unknown58))
+			if (command_script_point_is_valid(local_2->look_target_index))
 			{
-				s_cs_point *local_6 = cs_point_get(local_2->unknown58);
+				s_cs_point *local_6 = cs_point_get(local_2->look_target_index);
 				point3f local_7;
 				path_point_get_world_position(&local_6->point, &local_7);
-				local_0->unknown41c = 3;
-				local_0->unknown420 = 3;
-				local_0->unknown424.point = local_7;
+				local_0->aiming_mode = 3;
+				local_0->aiming_direction_type = 3;
+				local_0->aiming_target.point = local_7;
 				local_4 = local_6->point;
 				local_5 = true;
 			}
 			break;
 		case 1:
-			if (object_try_get(local_2->unknown58, (dword)NONE))
+			if (object_try_get(local_2->look_target_index, (dword)NONE))
 			{
-				local_0->unknown41c = 3;
-				local_0->unknown420 = 6;
-				local_0->unknown424.object_index = local_2->unknown58;
-				ai_object_get_position(local_2->unknown58, &local_4.point);
+				local_0->aiming_mode = 3;
+				local_0->aiming_direction_type = 6;
+				local_0->aiming_target.object_index = local_2->look_target_index;
+				ai_object_get_position(local_2->look_target_index, &local_4.point);
 				local_4.output_index = NONE;
 				local_5 = true;
 			}
@@ -1516,145 +1516,145 @@ void command_script_apply_controls(long arg_0)
 		}
 		if (local_5)
 		{
-			if (local_2->unknown45)
+			if (local_2->is_firing)
 			{
-				local_0->unknown48c = true;
+				local_0->has_point_target = true;
 				local_0->unknown490_point = local_4;
-				local_0->unknown4a0 = true;
-				local_0->unknown489[2] = true;
+				local_0->ignores_visibility = true;
+				local_0->firing_override_flags[2] = true;
 			}
 		}
 		else
 		{
-			local_0->unknown41c = 3;
-			local_0->unknown420 = 4;
-			local_0->unknown424.vector = local_0->unknown290;
+			local_0->aiming_mode = 3;
+			local_0->aiming_direction_type = 4;
+			local_0->aiming_target.vector = local_0->forward;
 		}
-		local_0->unknown44d = *(bool *)&local_2->unknown50;
+		local_0->requests_precise_facing = *(bool *)&local_2->should_face_target;
 	}
-	else if (local_2->state == 1 && !local_2->unknown80)
+	else if (local_2->state == 1 && !local_2->allows_looking)
 	{
-		local_0->unknown41c = 3;
-		local_0->unknown420 = 4;
-		local_0->unknown424.vector = local_0->unknown290;
+		local_0->aiming_mode = 3;
+		local_0->aiming_direction_type = 4;
+		local_0->aiming_target.vector = local_0->forward;
 	}
-	else if (local_2->unknown7f)
+	else if (local_2->allows_targeting)
 	{
-		if (local_2->unknown45)
+		if (local_2->is_firing)
 		{
-			local_0->unknown41c = 3;
-			local_0->unknown420 = 2;
+			local_0->aiming_mode = 3;
+			local_0->aiming_direction_type = 2;
 		}
 		else
 		{
-			local_0->unknown41c = 2;
-			local_0->unknown420 = 2;
+			local_0->aiming_mode = 2;
+			local_0->aiming_direction_type = 2;
 		}
 	}
-	((s_actor_cs_move_view *)local_0)->unknown478 = local_2->unknown75;
-	if (local_2->unknown78)
+	((s_actor_cs_move_view *)local_0)->ignores_obstacles = local_2->ignores_obstacles;
+	if (local_2->continues_moving)
 	{
-		if (actor_is_following_path(arg_0) || (actor_get(arg_0)->unknown504 == 3 && !local_2->unknown76))
+		if (actor_is_following_path(arg_0) || (actor_get(arg_0)->route_status == 3 && !local_2->retries_failed_paths))
 		{
-			local_2->unknown78 = true;
+			local_2->continues_moving = true;
 		}
 		else
 		{
-			local_2->unknown78 = false;
+			local_2->continues_moving = false;
 		}
 	}
-	if (local_2->state == 1 && !local_2->unknown81 && !local_2->unknown78)
+	if (local_2->state == 1 && !local_2->allows_movement && !local_2->continues_moving)
 	{
-		local_0->unknown480 = true;
+		local_0->should_stop_moving = true;
 	}
-	if (local_2->unknown74)
+	if (local_2->should_boost)
 	{
 		actor_set_boost(arg_0, true);
 	}
-	if (!local_2->unknownac && local_2->unknownb0 != NONE)
+	if (!local_2->unknownac && local_2->follow_target_index != NONE)
 	{
 		s_command_script_follow_view *local_8 = (s_command_script_follow_view *)local_2;
 		point3f local_9;
 		vector3f local_10;
-		object_get_world_position(local_2->unknownb0, &local_9);
+		object_get_world_position(local_2->follow_target_index, &local_9);
 		vector3d_from_points3d(&local_0->position, &local_9, &local_10);
-		if (local_8->field_b4 > length_sq3f(&local_10))
+		if (local_8->stop_radius_squared > length_sq3f(&local_10))
 		{
 			if (actor_is_following_path(arg_0))
 			{
 				actor_reset_movement_goal(arg_0);
 			}
-			if (!local_2->unknownd1)
+			if (!local_2->has_reached_target)
 			{
 				actor_update_path_location(arg_0);
-				local_8->field_c0 = local_0->unknown27c.point;
-				local_2->unknownd1 = true;
+				local_8->follow_origin = local_0->location.point;
+				local_2->has_reached_target = true;
 			}
 		}
 		else
 		{
-			real local_11 = local_2->unknownd1 ? local_8->field_bc : local_8->field_b8;
+			real local_11 = local_2->has_reached_target ? local_8->field_bc : local_8->acquisition_radius_squared;
 			point3f local_12;
 			vector3f local_13;
-			path_point_get_world_position(&local_8->field_c0, &local_12);
+			path_point_get_world_position(&local_8->follow_origin, &local_12);
 			vector3d_from_points3d(&local_12, &local_9, &local_13);
-			if (!(length_sq3f(&local_13) > local_11) && local_0->unknown040)
+			if (!(length_sq3f(&local_13) > local_11) && local_0->can_update_path)
 			{
 				long local_14;
 				s_path_node_position local_15; /* 0x26bfa0 fills only the point */
-				path_find_root_ground_point(local_2->unknownb0, &local_14, (s_location_view *)&local_15);
-				if (actor_set_point_goal(arg_0, &local_15, local_14, local_2->unknownb0, false) && local_8->field_b4 > 0.f)
+				path_find_root_ground_point(local_2->follow_target_index, &local_14, (s_location_view *)&local_15);
+				if (actor_set_point_goal(arg_0, &local_15, local_14, local_2->follow_target_index, false) && local_8->stop_radius_squared > 0.f)
 				{
-					local_0->unknown4cc = (real)sqrt(local_8->field_b4) * 0.75f;
+					local_0->arrival_radius_override = (real)sqrt(local_8->stop_radius_squared) * 0.75f;
 				}
 			}
 		}
 		actor_behavior_queue_request(arg_0, 3, 1, 3, 1, 0x2f, 3);
-		local_0->unknown480 = false;
+		local_0->should_stop_moving = false;
 	}
-	if (local_2->unknown83)
+	if (local_2->suppresses_vocalizations)
 	{
-		long local_17 = real_to_long(g_game_time_globals->field_2_3 * 2.f);
-		if ((short)local_17 > g_ai_shared_state->unknown22)
+		long local_17 = real_to_long(g_game_time_globals->ticks_per_second * 2.f);
+		if ((short)local_17 > g_ai_shared_state->vocalization_silence_ticks)
 		{
-			g_ai_shared_state->unknown22 = (short)local_17;
+			g_ai_shared_state->vocalization_silence_ticks = (short)local_17;
 		}
 	}
-	if (local_2->unknown6c)
+	if (local_2->has_flight_turn_override)
 	{
-		*(real *)&local_0->unknown478[4] = *(real *)&local_2->unknown6d[3];
+		*(real *)&local_0->steering_overrides[4] = *(real *)&local_2->flight_turn_scale[3];
 	}
 	else
 	{
-		*(real *)&local_0->unknown478[4] = 0.f;
+		*(real *)&local_0->steering_overrides[4] = 0.f;
 	}
-	if (local_2->unknown64)
+	if (local_2->has_speed_override)
 	{
-		local_0->unknown4b4 = *(real *)&local_2->unknown65[3];
+		local_0->speed_scale = *(real *)&local_2->speed_override[3];
 	}
 	else
 	{
-		local_0->unknown4b4 = 0.f;
+		local_0->speed_scale = 0.f;
 	}
-	if (local_2->unknown94 != NONE)
+	if (local_2->animation_mode != NONE)
 	{
-		local_0->unknown450 = local_2->unknown94;
+		local_0->requested_animation_mode = local_2->animation_mode;
 	}
-	local_0->unknown449 = local_2->unknown5c;
-	local_0->unknown44a = local_2->unknown5c;
+	local_0->should_crouch_at_rest = local_2->should_crouch;
+	local_0->should_crouch_while_moving = local_2->should_crouch;
 }
 
 struct s_command_script_order_state
 {
-	short field_0;
+	short remaining_ticks;
 	byte field_2;
-	byte field_3;
+	byte action_flags;
 	short field_4;
 	byte field_6[2];
-	short field_8;
+	short facing_mode_or_ticks;
 	byte field_a[2];
 	vector3f field_c;
-	point3f field_18;
+	point3f origin;
 };
 
 struct s_named_entry_owner;
@@ -1698,7 +1698,7 @@ short __stdcall command_script_start_order(long arg_0, long arg_1, s_cs_state *a
 		switch (command->type)
 		{
 		case 0:
-			local_2->field_0 = (short)command->unknown04;
+			local_2->remaining_ticks = (short)command->primary_argument;
 			success = true;
 			break;
 		case 17:
@@ -1716,17 +1716,17 @@ short __stdcall command_script_start_order(long arg_0, long arg_1, s_cs_state *a
 				success = command_script_set_move_goal(arg_0, arg_3);
 				if (success)
 				{
-					local_1->unknown77 = true;
+					local_1->has_move_goal = true;
 				}
-				else if (local_1->unknown76)
+				else if (local_1->retries_failed_paths)
 				{
-					local_1->unknown77 = false;
+					local_1->has_move_goal = false;
 					success = true;
 				}
 				break;
 			}
 		case 3:
-			local_2->field_0 = 0;
+			local_2->remaining_ticks = 0;
 		case 2:
 			if (!command_script_point_is_valid(local_1->command.second_reference))
 			{
@@ -1738,59 +1738,59 @@ short __stdcall command_script_start_order(long arg_0, long arg_1, s_cs_state *a
 			{
 				break;
 			}
-			if (local_0->unknown018 != NONE)
+			if (local_0->unit_index != NONE)
 			{
 				success = command_script_set_move_goal(arg_0, arg_3);
 				if (success)
 				{
-					local_1->unknown77 = true;
+					local_1->has_move_goal = true;
 				}
-				else if (local_1->unknown76)
+				else if (local_1->retries_failed_paths)
 				{
-					local_1->unknown77 = false;
+					local_1->has_move_goal = false;
 					success = true;
 				}
 				break;
 			}
 			*(s_path_node_position *)((byte *)local_2 + 8) = cs_point_get(command->reference)->point;
-			local_2->field_3 |= 0x40;
+			local_2->action_flags |= 0x40;
 			success = true;
 			break;
 		case 4:
 			{
-				object_get_world_position(arg_1, &local_2->field_18);
-				real local_5 = command->unknown08 * 0.01745329238474369f;
+				object_get_world_position(arg_1, &local_2->origin);
+				real local_5 = command->secondary_argument * 0.01745329238474369f;
 				local_2->field_c.k = 0.f;
 				local_2->field_c.i = (real)cos(local_5);
 				local_2->field_c.j = (real)sin(local_5);
 				short local_6 = command->selector;
 				if (local_6 >= 0 && local_6 <= 3)
 				{
-					local_2->field_8 = local_6;
+					local_2->facing_mode_or_ticks = local_6;
 				}
 				else
 				{
-					local_2->field_8 = NONE;
+					local_2->facing_mode_or_ticks = NONE;
 				}
-				if (local_0->unknown018 == arg_1)
+				if (local_0->unit_index == arg_1)
 				{
 					actor_reset_movement_goal(arg_0);
 				}
-				local_2->field_3 = (local_2->field_3 & ~2) | 1;
+				local_2->action_flags = (local_2->action_flags & ~2) | 1;
 				success = true;
 				break;
 			}
 		case 7:
 			{
-				if (arg_1 == local_0->unknown018 && local_0->unknown26c != NONE)
+				if (arg_1 == local_0->unit_index && local_0->vehicle_index != NONE)
 				{
 					break;
 				}
-				local_2->field_3 = (local_2->field_3 & ~0x18) | 4;
+				local_2->action_flags = (local_2->action_flags & ~0x18) | 4;
 				bool local_7;
-				if (arg_1 == local_0->unknown018)
+				if (arg_1 == local_0->unit_index)
 				{
-					local_7 = local_0->unknown5d0 && *(short *)((byte *)local_0 + 0x5d6) == 0;
+					local_7 = local_0->is_moving && *(short *)((byte *)local_0 + 0x5d6) == 0;
 				}
 				else
 				{
@@ -1804,45 +1804,45 @@ short __stdcall command_script_start_order(long arg_0, long arg_1, s_cs_state *a
 				}
 				else
 				{
-					local_9 = real_to_long(g_game_time_globals->field_2_3 * 0.33f);
+					local_9 = real_to_long(g_game_time_globals->ticks_per_second * 0.33f);
 				}
-				local_2->field_8 = (short)local_9;
-				local_2->field_0 = (short)real_to_long(g_game_time_globals->field_2_3 * 2.f);
-				local_2->field_c.i = (real)cos(command->unknown04 * 0.01745329238474369f) * command->unknown08;
-				local_2->field_c.j = (real)sin(command->unknown04 * 0.01745329238474369f) * command->unknown08;
+				local_2->facing_mode_or_ticks = (short)local_9;
+				local_2->remaining_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * 2.f);
+				local_2->field_c.i = (real)cos(command->primary_argument * 0.01745329238474369f) * command->secondary_argument;
+				local_2->field_c.j = (real)sin(command->primary_argument * 0.01745329238474369f) * command->secondary_argument;
 				success = true;
 				break;
 			}
 		case 8:
 			{
-				if (arg_1 == local_0->unknown018 && local_0->unknown26c != NONE)
+				if (arg_1 == local_0->unit_index && local_0->vehicle_index != NONE)
 				{
 					break;
 				}
-				local_2->field_3 = (local_2->field_3 & ~8) | 0x14;
-				local_2->field_8 = 0;
-				local_2->field_c.i = command->unknown04;
-				local_2->field_c.j = command->unknown08;
-				local_2->field_0 = (short)real_to_long(g_game_time_globals->field_2_3 * 2.f);
+				local_2->action_flags = (local_2->action_flags & ~8) | 0x14;
+				local_2->facing_mode_or_ticks = 0;
+				local_2->field_c.i = command->primary_argument;
+				local_2->field_c.j = command->secondary_argument;
+				local_2->remaining_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * 2.f);
 				success = true;
 				break;
 			}
 		case 10:
-			local_1->unknown8c = false;
+			local_1->has_pending_animation = false;
 			switch (command->selector)
 			{
-			case 0: local_1->unknown8c = true; local_1->unknown90 = 0x700002c; break;
-			case 1: local_1->unknown8c = true; local_1->unknown90 = 0xe00002a; break;
-			case 2: local_1->unknown8c = true; local_1->unknown90 = 0xd00002b; break;
-			case 3: local_1->unknown8c = true; local_1->unknown90 = 0xa00002d; break;
-			case 4: local_1->unknown8c = true; local_1->unknown90 = 0xb00002e; break;
-			case 5: local_1->unknown8c = true; local_1->unknown90 = 0xa000010; break;
-			case 6: local_1->unknown8c = true; local_1->unknown90 = 0x9000011; break;
-			case 7: local_1->unknown8c = true; local_1->unknown90 = 0x9000012; break;
-			case 8: local_1->unknown8c = true; local_1->unknown90 = 0xa000013; break;
-			case 9: case 10: local_1->unknown90 = NONE; local_1->unknown8c = true; break;
+			case 0: local_1->has_pending_animation = true; local_1->animation_name = 0x700002c; break;
+			case 1: local_1->has_pending_animation = true; local_1->animation_name = 0xe00002a; break;
+			case 2: local_1->has_pending_animation = true; local_1->animation_name = 0xd00002b; break;
+			case 3: local_1->has_pending_animation = true; local_1->animation_name = 0xa00002d; break;
+			case 4: local_1->has_pending_animation = true; local_1->animation_name = 0xb00002e; break;
+			case 5: local_1->has_pending_animation = true; local_1->animation_name = 0xa000010; break;
+			case 6: local_1->has_pending_animation = true; local_1->animation_name = 0x9000011; break;
+			case 7: local_1->has_pending_animation = true; local_1->animation_name = 0x9000012; break;
+			case 8: local_1->has_pending_animation = true; local_1->animation_name = 0xa000013; break;
+			case 9: case 10: local_1->animation_name = NONE; local_1->has_pending_animation = true; break;
 			}
-			success = local_1->unknown8c;
+			success = local_1->has_pending_animation;
 			break;
 		case 5:
 			{
@@ -1852,16 +1852,16 @@ short __stdcall command_script_start_order(long arg_0, long arg_1, s_cs_state *a
 					break;
 				}
 				s_cs_point *local_15 = cs_point_get(command->reference);
-				unit_give_grenades(local_0->unknown018, *(short *)(local_14 + 4), 1);
-				local_1->unknown99 = false;
-				*(s_path_node_position *)local_1->unknown9c = local_15->point;
+				unit_give_grenades(local_0->unit_index, *(short *)(local_14 + 4), 1);
+				local_1->is_throw_prepared = false;
+				*(s_path_node_position *)local_1->grenade_target = local_15->point;
 				local_1->unknown9a = 0;
 				short local_16 = command->selector;
 				if (local_16 >= 0 && local_16 < 3)
 				{
 					local_1->unknown9a = local_16;
 				}
-				local_2->field_0 = (short)real_to_long(g_game_time_globals->field_2_3 * 2.f);
+				local_2->remaining_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * 2.f);
 				success = true;
 				break;
 			}
@@ -1886,11 +1886,11 @@ short __stdcall command_script_start_order(long arg_0, long arg_1, s_cs_state *a
 				s_slot_object_view *local_object = object_get(arg_1);
 				if (command->selector == 1)
 				{
-					((s_swarm_object *)local_object)->flag6 = true;
+					((s_swarm_object *)local_object)->is_silent_kill_pending = true;
 				}
 				else
 				{
-					((s_swarm_object *)local_object)->flag5 = true;
+					((s_swarm_object *)local_object)->is_kill_pending = true;
 				}
 				object_wake_with_parents(arg_1);
 				success = true;
@@ -1898,8 +1898,8 @@ short __stdcall command_script_start_order(long arg_0, long arg_1, s_cs_state *a
 			}
 		case 20:
 			actor_update_path_location(arg_0);
-			local_1->unknownd1 = false;
-			((s_command_script_follow_view *)local_1)->field_c0 = local_0->unknown27c.point;
+			local_1->has_reached_target = false;
+			((s_command_script_follow_view *)local_1)->follow_origin = local_0->location.point;
 			local_1->unknownac = true;
 			actor_reset_movement_goal(arg_0);
 			success = true;
@@ -1934,7 +1934,7 @@ void actor_behavior_tick_requests(long actor_index)
 {
 	s_actor_cs_view *actor = actor_cs_get(actor_index);
 
-	actor->unknown3b8 = false;
+	actor->has_pending_impulse = false;
 	short *local_0 = &actor->entries[0].timer;
 	long local_1 = 3;
 	do
@@ -1970,7 +1970,7 @@ __forceinline s_handler_object_view *cs_creature_iterator_next(s_ai_object_itera
 
 		object = handler_object_get(iterator->next_index);
 		iterator->index = iterator->next_index;
-		if (!object->flags134)
+		if (!object->creature_controller_type)
 		{
 			creature = (s_object_ai_data *)((byte *)object + object->ai_offset);
 		}
@@ -2000,7 +2000,7 @@ short command_script_visit_participants(long actor_index, cs_iterate_proc proc, 
 	s_actor_view *actor = actor_get(actor_index);
 	short result = 2;
 
-	if (actor->unknown007)
+	if (actor->is_swarm)
 	{
 		long perception_index = ((s_handler_actor_view *)actor)->perception_index;
 		if (perception_index != NONE)
@@ -2015,7 +2015,7 @@ short command_script_visit_participants(long actor_index, cs_iterate_proc proc, 
 			while ((object = cs_creature_iterator_next(&iterator)) != NULL)
 			{
 				byte *data;
-				if (!object->flags134)
+				if (!object->creature_controller_type)
 				{
 					data = (byte *)object + object->ai_offset;
 				}
@@ -2051,7 +2051,7 @@ short command_script_visit_participants(long actor_index, cs_iterate_proc proc, 
 	}
 	else
 	{
-		result = proc(actor_index, actor->unknown018, (s_cs_state *)((byte *)actor + 0x864), cs_index);
+		result = proc(actor_index, actor->unit_index, (s_cs_state *)((byte *)actor + 0x864), cs_index);
 		*(short *)((byte *)actor + 0x868) = result;
 	}
 	return result;
@@ -2071,26 +2071,26 @@ short __stdcall command_script_stop_order(long actor_index, long object_index, s
 	case 15:
 	case 16:
 	case 17:
-		if (actor->unknown018 != NONE)
+		if (actor->unit_index != NONE)
 		{
 			actor_hold_position(actor_index);
 			return 1;
 		}
-		state->flags3 &= ~0x40;
+		state->action_flags &= ~0x40;
 		break;
 	case 4:
-		state->flags3 &= ~1;
-		state->unknown8 = NONE;
+		state->action_flags &= ~1;
+		state->facing_mode_or_ticks = NONE;
 		break;
 	case 7:
 	case 8:
-		state->flags3 &= ~4;
-		state->unknown8 = 0;
+		state->action_flags &= ~4;
+		state->facing_mode_or_ticks = 0;
 		break;
 	case 6:
 	case 14:
 	case 18:
-		state->flags3 &= ~0x20;
+		state->action_flags &= ~0x20;
 		break;
 	}
 	return 1;
@@ -2117,12 +2117,12 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 	switch (cs->type)
 	{
 	case 1:
-		if (*(long *)actor->unknown01c != NONE)
+		if (*(long *)actor->perception_index != NONE)
 		{
 			point3f position;
 
 			object_get_world_position(object_index, &position);
-			if (path_point_world_distance_squared((s_path_node_position *)&state->unknown8, &position) > 1.f)
+			if (path_point_world_distance_squared((s_path_node_position *)&state->facing_mode_or_ticks, &position) > 1.f)
 				done = false;
 			break;
 		}
@@ -2132,41 +2132,41 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 	case 16:
 	case 17:
 	case 19:
-		if (!cs->unknown77)
+		if (!cs->has_move_goal)
 		{
 			done = false;
-			if (actor->unknown040)
+			if (actor->can_update_path)
 			{
 				if (command_script_set_move_goal(actor_index, cs_index))
-					cs->unknown77 = true;
-				else if (!cs->unknown76)
+					cs->has_move_goal = true;
+				else if (!cs->retries_failed_paths)
 					done = true;
 			}
 		}
-		if (cs->unknown77)
+		if (cs->has_move_goal)
 		{
 			done = false;
-			if (actor_has_arrived(actor_index) || (actor_has_failed_to_arrive(actor_index) && !cs->unknown76) || cs->type == 19)
+			if (actor_has_arrived(actor_index) || (actor_has_failed_to_arrive(actor_index) && !cs->retries_failed_paths) || cs->type == 19)
 			{
 				bool turning = false;
 
-				if (actor->unknown4d5 && actor->unknown270 == 0)
+				if (actor->has_facing_override && actor->steering_mode == 0)
 				{
-					vector2f facing = *(vector2f *)&actor->unknown4d8;
+					vector2f facing = *(vector2f *)&actor->goal_facing;
 
-					turning = normalize2d((point2f *)&facing) > 0.f && dot_product2d((vector2f *)&actor->unknown290, &facing) < 0.984f;
+					turning = normalize2d((point2f *)&facing) > 0.f && dot_product2d((vector2f *)&actor->forward, &facing) < 0.984f;
 				}
 				if (turning)
 				{
-					actor->unknown41c = 3;
-					actor->unknown420 = 4;
-					actor->unknown424.vector = actor->unknown4d8;
-					actor->unknown44d = true;
+					actor->aiming_mode = 3;
+					actor->aiming_direction_type = 4;
+					actor->aiming_target.vector = actor->goal_facing;
+					actor->requests_precise_facing = true;
 				}
 				else
 				{
 					if (cs->type == 19)
-						cs->unknown78 = true;
+						cs->continues_moving = true;
 					else
 						actor_hold_position(actor_index);
 					done = true;
@@ -2174,7 +2174,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 				}
 			}
 			if (!actor_has_arrived(actor_index) && !actor_is_following_path(actor_index) && !actor_has_failed_to_arrive(actor_index))
-				cs->unknown77 = false;
+				cs->has_move_goal = false;
 		}
 		break;
 	case 4:
@@ -2184,16 +2184,16 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 
 			object_get_world_position(object_index, &position);
 			vector3d_from_points3d(&state->origin, &position, &offset);
-			done = dot3f(&state->direction, &offset) > cs->unknown08;
+			done = dot3f(&state->direction, &offset) > cs->primary_argument;
 		}
 		break;
 	case 7:
 	case 8:
-		if (state->flags3 & 4)
+		if (state->action_flags & 4)
 		{
-			bool stopped = object_index == actor->unknown018 ? actor->unknown264 : true;
+			bool stopped = object_index == actor->unit_index ? actor->is_airborne : true;
 
-			if (state->flags3 & 8 && stopped)
+			if (state->action_flags & 8 && stopped)
 				state->ticks = 0;
 			done = state->ticks == 0;
 		}
@@ -2202,49 +2202,49 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 		done = state->ticks == 0;
 		break;
 	case 5:
-		if (object_index == actor->unknown018)
+		if (object_index == actor->unit_index)
 		{
-			if (cs->unknown99)
-				state->ticks = unit_action_get_grenade_state(object_index) == 0 ? 0 : g_game_time_globals->field_2_3;
+			if (cs->is_throw_prepared)
+				state->ticks = unit_action_get_grenade_state(object_index) == 0 ? 0 : g_game_time_globals->ticks_per_second;
 			else if (!unit_animation_blocks_new_action(object_index))
 			{
-				if (actor_prepare_grenade_throw((s_path_node_position *)cs->unknown9c, actor_index, NONE, NONE, false))
-					cs->unknown99 = true;
+				if (actor_prepare_grenade_throw((s_path_node_position *)cs->grenade_target, actor_index, NONE, NONE, false))
+					cs->is_throw_prepared = true;
 			}
 			done = state->ticks == 0;
 		}
 		break;
 	case 9:
-		if (actor->unknown018 == object_index)
+		if (actor->unit_index == object_index)
 			done = !recorded_animation_playing(object_index);
 		break;
 	case 10:
-		done = !cs->unknown8c;
+		done = !cs->has_pending_animation;
 		break;
 	case 12:
 		switch (cs->command.selector)
 		{
 		case 0:
-			done = actor->unknown086 > 1;
+			done = actor->alert_state > 1;
 			break;
 		case 1:
-			done = actor->unknown086 >= 7;
+			done = actor->alert_state >= 7;
 			break;
 		case 2:
-			if (state->flags2 & 8)
+			if (state->wait_flags & 8)
 			{
-				state->flags2 &= ~0x18;
+				state->wait_flags &= ~0x18;
 			}
 			else
 			{
-				state->flags2 |= 0x10;
+				state->wait_flags |= 0x10;
 				done = false;
 			}
 			break;
 		}
 		break;
 	case 11:
-		if (actor->unknown018 == object_index)
+		if (actor->unit_index == object_index)
 		{
 			byte *unit = (byte *)object_get(object_index);
 
@@ -2252,43 +2252,43 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 		}
 		break;
 	case 6:
-		if (!(state->flags3 & 0x20) && object_index == actor->unknown018)
+		if (!(state->action_flags & 0x20) && object_index == actor->unit_index)
 		{
-			long vehicle_index = cs->unknown28;
+			long vehicle_index = cs->reference;
 			s_cs_slot_4c *slot = (s_cs_slot_4c *)g_command_script_behavior_parameters;
 
 			slot->seat_index = NONE;
-			slot->unknown1c = vehicle_index;
-			slot->unknown28 = 1000.f;
-			slot->unknown2c = 1000.f;
+			slot->vehicle_index = vehicle_index;
+			slot->near_radius = 1000.f;
+			slot->far_radius = 1000.f;
 			slot->flags |= 0x29;
 			((s_cs_slot_4c *)g_command_script_behavior_parameters)->flags |= 0x48;
-			state->flags3 |= 0x20;
+			state->action_flags |= 0x20;
 			*(short *)g_command_script_behavior_result = 0x4c;
 			done = false;
 		}
 		break;
 	case 18:
-		if (!(state->flags3 & 0x20))
+		if (!(state->action_flags & 0x20))
 		{
-			long first = cs->unknown28;
+			long first = cs->reference;
 
 			if (command_script_point_is_valid(first))
 			{
-				long second = cs->unknown2c;
+				long second = cs->second_reference;
 
 				if (command_script_point_is_valid(second))
 				{
 					short selector = cs->command.selector;
-					long value = *(long *)&cs->unknown08;
+					long value = *(long *)&cs->primary_argument;
 					s_cs_slot_7e *slot = (s_cs_slot_7e *)g_command_script_behavior_parameters;
 
-					slot->unknown1e = selector;
-					slot->unknown20 = value;
-					slot->unknown24 = true;
-					slot->unknown28 = first;
-					slot->unknown2c = second;
-					state->flags3 |= 0x20;
+					slot->formation_mode = selector;
+					slot->group_index = value;
+					slot->uses_script_points = true;
+					slot->start_point_index = first;
+					slot->end_point_index = second;
+					state->action_flags |= 0x20;
 					*(short *)g_command_script_behavior_result = 0x7e;
 					done = false;
 				}
@@ -2296,21 +2296,21 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 		}
 		break;
 	case 21:
-		if (!(state->flags3 & 0x20))
+		if (!(state->action_flags & 0x20))
 		{
-			if (command_script_point_is_valid(cs->unknown28))
+			if (command_script_point_is_valid(cs->reference))
 			{
-				actor_deployment_set_script_point((s_slot_82 *)g_command_script_behavior_parameters, cs->unknown28);
-				state->flags3 |= 0x20;
+				actor_deployment_set_script_point((s_slot_82 *)g_command_script_behavior_parameters, cs->reference);
+				state->action_flags |= 0x20;
 				*(short *)g_command_script_behavior_result = 0x82;
 				done = false;
 			}
 		}
 		break;
 	case 14:
-		if (!(state->flags3 & 0x20))
+		if (!(state->action_flags & 0x20))
 		{
-			state->flags3 |= 0x20;
+			state->action_flags |= 0x20;
 			*(short *)g_command_script_behavior_result = cs->command.selector;
 			done = false;
 		}
@@ -2318,9 +2318,9 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 	case 20:
 		if (cs->unknownac)
 		{
-			if (cs->unknownb0 == NONE)
+			if (cs->follow_target_index == NONE)
 			{
-				real nearest = cs->unknownb8;
+				real nearest = cs->acquisition_radius_squared;
 				s_data_datum_iterator iterator;
 
 				iterator.data = g_player_records;
@@ -2339,35 +2339,35 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 						if (distance < nearest)
 						{
 							cs->unknownac = false;
-							cs->unknownb0 = player->unit_index;
+							cs->follow_target_index = player->unit_index;
 							nearest = distance;
 						}
 					}
 				}
-				if (cs->unknownb0 != NONE)
+				if (cs->follow_target_index != NONE)
 				{
-					cs->unknown52 = true;
-					cs->unknown54 = 1;
-					cs->unknown58 = cs->unknownb0;
-					cs->unknown46 = true;
-					cs->unknown48 = 1;
-					cs->unknown4c = cs->unknownb0;
+					cs->has_look_target = true;
+					cs->look_target_type = 1;
+					cs->look_target_index = cs->follow_target_index;
+					cs->has_aim_target = true;
+					cs->aim_target_type = 1;
+					cs->aim_target_index = cs->follow_target_index;
 				}
 			}
 			else
 			{
 				point3f position;
 
-				object_get_world_position(cs->unknownb0, &position);
-				if (cs->unknownb8 > distance_squared(&position, &actor->position))
+				object_get_world_position(cs->follow_target_index, &position);
+				if (cs->acquisition_radius_squared > distance_squared(&position, &actor->position))
 					cs->unknownac = false;
 			}
 			done = false;
-			if (!cs->unknownac && !cs->unknownd0)
+			if (!cs->unknownac && !cs->waits_for_arrival)
 				done = true;
 		}
 		else
-			done = cs->unknownb0 == NONE || cs->unknownd1;
+			done = cs->follow_target_index == NONE || cs->has_reached_target;
 		break;
 	}
 	if (done)
@@ -2376,65 +2376,65 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 	{
 		if (state->ticks > 0)
 			state->ticks--;
-		if (state->flags3 & 4 && state->unknown8 > 0)
-			state->unknown8--;
-		if ((state->flags3 & 1) && (state->flags3 & 2))
+		if (state->action_flags & 4 && state->facing_mode_or_ticks > 0)
+			state->facing_mode_or_ticks--;
+		if ((state->action_flags & 1) && (state->action_flags & 2))
 			command_script_update_facing(actor_index, object_index, (s_cs_facing *)state);
-		if (!actor->unknown007)
+		if (!actor->is_swarm)
 		{
-			if (cs->unknown8c && !actor_has_uninterruptible_animation(actor_index))
+			if (cs->has_pending_animation && !actor_has_uninterruptible_animation(actor_index))
 			{
-				long animation = cs->unknown90;
+				long animation = cs->animation_name;
 
 				if (animation != NONE)
 				{
-					vector2f facing = *(vector2f *)&actor->unknown6d4;
+					vector2f facing = *(vector2f *)&actor->reference_facing;
 
 					normalize2d((point2f *)&facing);
 					actor_request_animation(actor_index, animation, (long const *)&facing);
 				}
-				cs->unknown8c = false;
+				cs->has_pending_animation = false;
 			}
-			if (state->flags3 & 1)
+			if (state->action_flags & 1)
 			{
-				actor->unknown456 = true;
-				actor->unknown458 = state->direction;
-				*(short *)actor->unknown454 = state->unknown8;
+				actor->has_direct_movement = true;
+				actor->direct_movement_vector = state->direction;
+				*(short *)actor->axis_override = state->facing_mode_or_ticks;
 			}
-			if (state->flags3 & 4)
+			if (state->action_flags & 4)
 			{
 				bool stand;
 
-				if (state->flags3 & 8)
-					stand = state->unknown8 > 0;
-				else if (state->unknown8 != 0 || actor->unknown264)
+				if (state->action_flags & 8)
+					stand = state->facing_mode_or_ticks > 0;
+				else if (state->facing_mode_or_ticks != 0 || actor->is_airborne)
 					stand = true;
 				else
 				{
-					long unit_index = actor->unknown018;
+					long unit_index = actor->unit_index;
 
 					stand = unit_animation_blocks_new_action(unit_index);
 					if (!stand)
 					{
-						vector2f facing = *(vector2f *)&actor->unknown290;
+						vector2f facing = *(vector2f *)&actor->forward;
 
 						if (normalize2d((point2f *)&facing) == 0.f)
 							facing = *g_real_math_unit_i2d;
-						actor->unknown464 = true;
-						actor->unknown465 = state->direction.i * 0.7f > state->direction.j;
-						actor->unknown466 = true;
-						*(vector2f *)&actor->unknown468.point.x = facing;
-						*(vector2f *)&actor->unknown468.point.z = *(vector2f *)&state->direction;
-						state->flags3 |= 8;
-						if (!(state->flags3 & 0x10))
-							state->unknown8 = (short)real_to_long(g_game_time_globals->field_2_3 * 0.5f);
+						actor->has_pending_jump = true;
+						actor->uses_preparation_animation = state->direction.i * 0.7f > state->direction.j;
+						actor->has_jump_direction = true;
+						*(vector2f *)&actor->jump_parameters.point.x = facing;
+						*(vector2f *)&actor->jump_parameters.point.z = *(vector2f *)&state->direction;
+						state->action_flags |= 8;
+						if (!(state->action_flags & 0x10))
+							state->facing_mode_or_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * 0.5f);
 					}
 				}
 				if (stand)
 				{
-					actor->unknown456 = true;
-					actor->unknown458 = actor->unknown290;
-					*(short *)actor->unknown454 = 0;
+					actor->has_direct_movement = true;
+					actor->direct_movement_vector = actor->forward;
+					*(short *)actor->axis_override = 0;
 				}
 			}
 		}

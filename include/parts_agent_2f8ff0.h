@@ -54,8 +54,8 @@ class c_ray_pair_storage : public c_sized_reference_base
 {
 public:
 	REFERENCED_NEW_WITH_RELEASE(0x1a, s_havok_pair_agent_block, havok_pair_agent_free_block)
-	explicit c_ray_pair_storage(long value) : c_sized_reference_base(c_havok_referenced_object::preserve_reference()), field_8(value) {}
-	long field_8;
+	explicit c_ray_pair_storage(long value) : c_sized_reference_base(c_havok_referenced_object::preserve_reference()), contact_manager(value) {}
+	long contact_manager;
 };
 
 class c_havok_multiray_convex_agent : public c_ray_pair_storage

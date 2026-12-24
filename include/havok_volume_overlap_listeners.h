@@ -13,7 +13,7 @@ struct s_havok_listener_array
 class c_havok_overlap_volume_view : public c_havok_world_object
 {
 public:
-	s_havok_listener_array field_3c;
+	s_havok_listener_array overlap_listeners;
 	void havok_volume_add_overlap_listener(void *listener);
 };
 #endif

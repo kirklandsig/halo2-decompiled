@@ -8,10 +8,10 @@ struct s_havok_collidable_body
 {
 	c_havok_referenced_object *shape;
 	long key;
-	long field_8;
+	long placement;
 	long field_c;
 
-	s_havok_collidable_body(c_havok_referenced_object *shape_) : shape(shape_), field_8(0)
+	s_havok_collidable_body(c_havok_referenced_object *shape_) : shape(shape_), placement(0)
 	{
 		field_c = 0;
 		key = -1;

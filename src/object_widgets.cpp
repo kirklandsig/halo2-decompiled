@@ -8,13 +8,13 @@ struct s_sort_record
 {
 	word index;
 	word key;
-	byte unknown04;
+	byte material_variant;
 	byte group;
 	word subkey;
-	word value08;
+	word vertex_shader_variant;
 	word unknown0a;
-	dword value0c;
-	dword value10;
+	dword geometry_key;
+	dword shader_block;
 	dword unknown14;
 };
 
@@ -35,11 +35,11 @@ struct s_widget_type
 	long unknown04;
 	void (*initialize)(void);
 	void (*field_c_5)(void);
-	void (*field_10_2)(void);
+	void (*deactivate)(void);
 	void *unknown14;
 	long (__stdcall *create)(long arg, long object_index);
 	void (__stdcall *dispose)(long handle);
-	void (__stdcall *field_20)(long object_index);
+	void (__stdcall *advance_simulation)(long object_index);
 	long unknown24;
 	long tag_index;
 	t_41490_callback callback;
@@ -218,8 +218,8 @@ void object_widgets_on_map_unload(void)
 
 	for (i = 0; i < 3; i++)
 	{
-		if (g_object_widget_type_table[i].field_10_2)
-			g_object_widget_type_table[i].field_10_2();
+		if (g_object_widget_type_table[i].deactivate)
+			g_object_widget_type_table[i].deactivate();
 	}
 
 	g_object_widgets->valid = 0;
@@ -234,8 +234,8 @@ void __stdcall object_widgets_update_frame(long object_index)
 
 	for (long remaining = 3; remaining != 0; --remaining, ++entry)
 	{
-		if (entry->field_20)
-			entry->field_20(*index_reference);
+		if (entry->advance_simulation)
+			entry->advance_simulation(*index_reference);
 	}
 }
 
@@ -366,18 +366,18 @@ bool __stdcall render_queue_fill_surface_record(long tag, long context, long pas
 {
 	s_sort_record *out = (s_sort_record *)record;
 	out->group = 0;
-	out->value0c = NONE;
+	out->geometry_key = NONE;
 	out->subkey = 0xffff;
-	out->unknown04 = material_stage_choose_variant(tag, stage, pass, true, false);
+	out->material_variant = material_stage_choose_variant(tag, stage, pass, true, false);
 	if (stage == 3)
-		out->unknown04 = 2;
+		out->material_variant = 2;
 	else if (stage == 10)
-		out->unknown04 = (bool)((g_render_view_storage.flags >> 4) & 1) && !(bool)((g_render_view_storage.flags >> 5) & 1) ? 0 : 1;
-	bool result = out->unknown04 != 0xff;
+		out->material_variant = (bool)((g_render_view_storage.flags >> 4) & 1) && !(bool)((g_render_view_storage.flags >> 5) & 1) ? 0 : 1;
+	bool result = out->material_variant != 0xff;
 	if (result)
 	{
 		long const *reference;
-		dword kind = *(dword *)g_tag_instances[(short)tag].unknown00;
+		dword kind = *(dword *)g_tag_instances[(short)tag].group_and_index;
 		if (kind == 0x5052544d || kind == 0x70727433)
 			reference = particle_get_tag_interface(tag)->particle_get_material_parameters();
 		else
@@ -387,8 +387,8 @@ bool __stdcall render_queue_fill_surface_record(long tag, long context, long pas
 		long first = (*(word **)(groups + 0xc))[group + stage] & 0x1ff;
 		long material = *(long *)(*(byte **)(groups + 0x14) + (first + entry) * 10 + 4);
 		byte *data = *(byte **)(*(byte **)(g_tag_instances[material & 0xffff].bytes + 0x20) + 4);
-		out->value10 = (dword)data;
-		out->value08 = 0;
+		out->shader_block = (dword)data;
+		out->vertex_shader_variant = 0;
 		out->unknown14 = 0;
 	}
 	return result;

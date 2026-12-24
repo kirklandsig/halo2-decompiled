@@ -8,9 +8,9 @@
 c_havok_swept_shape::c_havok_swept_shape(s_havok_swept_shape_description const &info)
 	: c_havok_sweep_radius_base(info), child(info.child)
 {
-	field_10 = _mm_setzero_ps();
+	sweep_offset = _mm_setzero_ps();
 	child->reference_count++;
-	field_34 = 0;
+	owner_body = 0;
 	distance_squared = info.distance * info.distance;
 	distance = info.distance;
 	float second = info.second_distance;

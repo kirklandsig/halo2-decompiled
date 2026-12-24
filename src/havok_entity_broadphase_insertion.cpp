@@ -98,7 +98,7 @@ void c_havok_entity_inserter::havok_broadphase_insert_entity(s_havok_world_entit
 	{
 		return;
 	}
-	s_havok_stack_pair_array added(pair_capacity_234);
+	s_havok_stack_pair_array added(broadphase_pair_capacity);
 	s_havok_query_volume_bounds bounds;
 	c_havok_broadphase_insertion_shape *const shape = collidable->get_shape();
 	float const tolerance_value = tolerance->value;

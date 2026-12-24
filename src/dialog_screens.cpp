@@ -230,7 +230,7 @@ c_ui_screen *__stdcall dialog_ok_screen_load(s_screen_parameters *parameters)
 
 	if (screen)
 	{
-		screen->m6c = true;
+		screen->is_heap_allocated = true;
 		screen->screen_queue_in_window(parameters);
 	}
 	return screen;
@@ -326,7 +326,7 @@ void c_dialog_choice_list::v20(c_ui_widget *item, long unused)
 		word *first = screen->first_choice;
 		word *second = screen->second_choice;
 
-		switch ((short)((c_ui_list_entry *)item)->value70)
+		switch ((short)((c_ui_list_entry *)item)->datum_index)
 		{
 		case 0:
 			if (first && *first)
@@ -376,7 +376,7 @@ c_ui_screen *__stdcall dialog_choice_screen_load(s_screen_parameters *parameters
 
 	if (screen)
 	{
-		screen->m6c = true;
+		screen->is_heap_allocated = true;
 		screen->screen_queue_in_window(parameters);
 	}
 	return screen;

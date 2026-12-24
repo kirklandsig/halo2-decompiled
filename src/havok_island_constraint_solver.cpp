@@ -142,7 +142,7 @@ void __cdecl havok_island_solve_constraints(void *step_10, void *step_20, void *
 	{
 		c_havok_keyframed_motion *motion = havok_solver_get_entity_motion(*entity);
 		long offset = body - base;
-		if (motion->field_8 != offset) motion->field_8 = offset;
+		if (motion->solver_body_offset != offset) motion->solver_body_offset = offset;
 		body = motion->export_state((long)step_10, (long)world_info, (s_havok_motion_output *)body);
 	}
 	*body = 3;
@@ -157,8 +157,8 @@ void __cdecl havok_island_solve_constraints(void *step_10, void *step_20, void *
 	{
 		void **pair = (void **)step_50;
 		c_havok_keyframed_motion *second = havok_solver_get_entity_motion((*constraint)->body_b);
-		pair[0] = base + havok_solver_get_entity_motion((*constraint)->body_a)->field_8;
-		pair[1] = base + second->field_8;
+		pair[0] = base + havok_solver_get_entity_motion((*constraint)->body_a)->solver_body_offset;
+		pair[1] = base + second->solver_body_offset;
 		if ((char *)output.terms >= limit)
 		{
 			output.terms = (__m128 *)overflow;

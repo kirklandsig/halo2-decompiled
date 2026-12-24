@@ -76,7 +76,7 @@ long saved_game_refresh_profile_index(long file_index)
 
 					if (location.type != type)
 						continue;
-					if (strncmp((char const *)cached->unknown04, location.name, 20))
+					if (strncmp((char const *)cached->location, location.name, 20))
 						continue;
 					result = file_handle_build_2170e0(saved_game_storage_get_cache()->generation, (short)current, false, type);
 					break;
@@ -135,7 +135,7 @@ void saved_game_memory_dispose(void)
 		{
 			s_saved_game_cached_profile *entry = &g_saved_game_retained_profile_table.entries[i];
 			long file_index = (long)entry->file_index;
-			saved_game_file_get_location(file_index, entry->unknown04);
+			saved_game_file_get_location(file_index, entry->location);
 		}
 		g_saved_game_profile_locations_retained = 1;
 	}
@@ -182,7 +182,7 @@ bool saved_game_file_get_location(long file_index, void *location)
 			long cached_index = (long)g_saved_game_retained_profile_table.entries[i].file_index;
 			if (cached_index != NONE && cached_index == file_index)
 			{
-				*(s_profile_location_bytes *)location = *(s_profile_location_bytes *)g_saved_game_retained_profile_table.entries[i].unknown04;
+				*(s_profile_location_bytes *)location = *(s_profile_location_bytes *)g_saved_game_retained_profile_table.entries[i].location;
 				result = true;
 				break;
 			}
@@ -224,7 +224,7 @@ bool saved_game_file_set_location(long file_index, s_saved_game_file_location *l
 				long cached_index = (long)g_saved_game_retained_profile_table.entries[i].file_index;
 				if (cached_index != NONE && cached_index == *index_reference)
 				{
-					*(s_profile_location_bytes *)g_saved_game_retained_profile_table.entries[i].unknown04 = *(s_profile_location_bytes const *)location;
+					*(s_profile_location_bytes *)g_saved_game_retained_profile_table.entries[i].location = *(s_profile_location_bytes const *)location;
 					break;
 				}
 			}

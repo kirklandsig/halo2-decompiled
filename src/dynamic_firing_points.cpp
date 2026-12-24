@@ -27,7 +27,7 @@ struct s_location_record_view
 	long time;
 	dword active[1];
 	s_firing_position_definition_view entries[32];
-	byte unknown444[0x40];
+	byte marker_types[0x40];
 };
 
 struct s_location_record_actor_view
@@ -276,8 +276,8 @@ void dynamic_firing_points_attach_actor(long record_index, long actor_index)
 s_firing_position_definition_view *__stdcall dynamic_firing_points_get_entry(s_reference reference)
 {
 	s_firing_position_definition_view *result = NULL;
-	long index = reference.unknown0;
-	s_location_record_view *record = &((s_location_record_view *)g_ai_dynamic_firing_points->data)[reference.unknown2 & 0x7fff];
+	long index = reference.entry_index;
+	s_location_record_view *record = &((s_location_record_view *)g_ai_dynamic_firing_points->data)[reference.block_or_type & 0x7fff];
 	if (index >= 0 && index < record->count && (record->active[index >> 5] & (1 << (index & 0x1f))))
 		result = &record->entries[index];
 	return result;
@@ -327,7 +327,7 @@ struct s_location_entry_view
 			word flags;
 		};
 	};
-	short field10;
+	short area_index;
 	short sector;
 	long owner;
 	vector2f direction;
@@ -385,7 +385,7 @@ bool dynamic_firing_points_add_marker(long record_index, s_path_node_position co
 			entry->owner = owner;
 			entry->location = *point;
 			entry->flags = 0;
-			entry->field10 = NONE;
+			entry->area_index = NONE;
 			if (direction)
 				vector3f_get_yaw_and_pitch(&entry->direction, direction);
 			else
@@ -398,7 +398,7 @@ bool dynamic_firing_points_add_marker(long record_index, s_path_node_position co
 			dword flags = entry->flags;
 			if (type_value > 0 && type_value <= 3)
 				entry->flags = (word)(flags | 0x90);
-			((short *)record->unknown444)[entry_index] = type;
+			((short *)record->marker_types)[entry_index] = type;
 		}
 		result = true;
 	}
@@ -460,7 +460,7 @@ struct s_record_collision_view
 	real fraction;
 	point3f point;
 	byte field_14[0x24 - 0x14];
-	short unknown24;
+	short material_type;
 	byte field_26[0x5c - 0x26];
 };
 
@@ -503,7 +503,7 @@ long dynamic_firing_points_generate_rings(long object_index)
 					real_point3d_set(&point, direction.i * trace_distance + origin->x,
 						direction.j * trace_distance + origin->y, direction.k * trace_distance + origin->z);
 					s_record_collision_view collision;
-					collision.unknown24 = NONE;
+					collision.material_type = NONE;
 					s_location_entry_view *entry = (s_location_entry_view *)&record->entries[record->count];
 					for (long component = 0; component < 3; ++component)
 						point.n[component] += g_real_math_up3d->n[component] * 0.5f;
@@ -528,8 +528,8 @@ long dynamic_firing_points_generate_rings(long object_index)
 						entry->flags |= 0x40;
 						entry->direction.i = 0.0f;
 						entry->direction.j = 1.5707963705062866f;
-						entry->field10 = NONE;
-						((short *)record->unknown444)[record->count] = 0;
+						entry->area_index = NONE;
+						((short *)record->marker_types)[record->count] = 0;
 						location_entry_activate(record->active, record->count);
 						if (++record->count == 32)
 							break;
@@ -570,7 +570,7 @@ void __stdcall dynamic_firing_points_update_actor(long actor_index)
 				if (record_index != NONE)
 				{
 					dynamic_firing_points_attach_actor(record_index, actor_index);
-					*(short *)((byte *)actor + 0x2c) += g_game_time_globals->field_2_3 * 8;
+					*(short *)((byte *)actor + 0x2c) += g_game_time_globals->ticks_per_second * 8;
 				}
 				else
 					goto failure;

@@ -8,50 +8,50 @@
 struct s_object_render_request
 {
 	long field_0;
-	long field_4[4];
+	long matrix_set_indices[4];
 	byte field_14[4];
-	long field_18[4];
+	long region_count[4];
 	byte field_28[4];
-	byte field_2c[4];
+	byte node_transform_count[4];
 	byte field_30[0x18];
-	byte *field_48[4];
+	byte *model_caches[4];
 	byte field_58[4];
-	long field_5c[4];
+	long render_model_indices[4];
 	byte field_6c[4];
-	byte field_70[4];
+	byte is_first_person_foreground[4];
 	byte field_74;
-	byte field_75[4][16];
+	byte region_geometry_choices[4][16];
 	byte field_b5[0xc6 - 0xb5];
-	word field_c6[4][16];
+	word region_sort_bias[4][16];
 	byte field_146[0x166 - 0x146];
-	short field_166;
+	short model_count;
 	byte field_168[2];
-	short field_16a;
-	bool field_16c;
+	short scenery_lightmap_index;
+	bool uses_first_person_models;
 	byte field_16d[3];
-	dword field_170;
+	dword batch_flags;
 	byte field_174[0x194 - 0x174];
-	point3f field_194;
-	real field_1a0;
+	point3f bounds_center;
+	real bounds_radius;
 	byte field_1a4[8];
-	dword field_1ac;
-	dword field_1b0;
-	real field_1b4;
+	dword geometry_flags;
+	dword part_visibility_flags;
+	real projected_diameter;
 	byte field_1b8[4];
-	byte field_1bc;
+	byte distance_opacity;
 	byte field_1bd;
-	short field_1be;
-	long field_1c0;
-	long field_1c4;
+	short cluster_mask_index;
+	long depth_group_index;
+	long depth_group_type;
 	byte field_1c8[4];
-	bool field_1cc;
+	bool has_depth_group;
 	byte field_1cd[3];
-	long field_1d0;
-	bool field_1d4;
+	long override_material_index;
+	bool is_camouflage_pass;
 	byte field_1d5[3];
-	real field_1d8;
-	real field_1dc;
-	real field_1e0;
+	real camouflage_strength;
+	real overlay_opacity;
+	real group_depth;
 };
 
 typedef char t_object_render_request_size_check[sizeof(s_object_render_request) == 0x1e4 ? 1 : -1];
@@ -68,38 +68,38 @@ void object_render_request_submit(s_object_render_request const *record, bool ar
 {
 	s_object_render_request const *const original = record;
 	s_object_render_request copy;
-	for (long i = 0; i < record->field_166; i++)
+	for (long i = 0; i < record->model_count; i++)
 	{
 		record = original;
-		if (i <= 0 || !arg_2 || *(long *)original->field_48[i] == *(long *)original->field_48[0])
+		if (i <= 0 || !arg_2 || *(long *)original->model_caches[i] == *(long *)original->model_caches[0])
 		{
-			if (record->field_1c4 == 1)
+			if (record->depth_group_type == 1)
 			{
-				byte const *definition = *(byte **)(g_object_headers->data + (*(long *)original->field_48[i] & 0xffff) * 12 + 8);
+				byte const *definition = *(byte **)(g_object_headers->data + (*(long *)original->model_caches[i] & 0xffff) * 12 + 8);
 				if (definition[0xaa] == 2 ? (bool)*(short *)(g_tag_instances[*(long *)definition & 0xffff].bytes + 0x290) : false)
 				{
 					memcpy(&copy, original, sizeof(copy));
-					copy.field_1cc = false;
-					copy.field_1c0 = 0x1f;
-					copy.field_1c4 = NONE;
-					copy.field_1d0 = NONE;
-					copy.field_1d4 = false;
-					copy.field_1d8 = 0.0f;
+					copy.has_depth_group = false;
+					copy.depth_group_index = 0x1f;
+					copy.depth_group_type = NONE;
+					copy.override_material_index = NONE;
+					copy.is_camouflage_pass = false;
+					copy.camouflage_strength = 0.0f;
 					record = &copy;
 				}
 			}
-			dword flags = ((record->field_170 & 4) << 13) | ((record->field_170 & 0x40) << 7)
-				| (record->field_70[i] ? 0x800 : 0) | (record->field_16c ? 0x400 : 0)
-				| record->field_1ac | record->field_1b0;
-			for (long j = 0; j < record->field_18[i]; j++)
+			dword flags = ((record->batch_flags & 4) << 13) | ((record->batch_flags & 0x40) << 7)
+				| (record->is_first_person_foreground[i] ? 0x800 : 0) | (record->uses_first_person_models ? 0x400 : 0)
+				| record->geometry_flags | record->part_visibility_flags;
+			for (long j = 0; j < record->region_count[i]; j++)
 			{
-				byte selected = record->field_75[i][j];
+				byte selected = record->region_geometry_choices[i][j];
 				long index;
 				if (selected != 0xff)
 					index = selected;
 				else
 					index = NONE;
-				dword entry_flags = record->field_170;
+				dword entry_flags = record->batch_flags;
 				bool first = false;
 				bool second = false;
 				if (entry_flags & 2)
@@ -108,11 +108,11 @@ void object_render_request_submit(s_object_render_request const *record, bool ar
 					second = (bool)((entry_flags >> 4) & 1);
 				}
 				visible_geometry_add(index, flags,
-					record->field_5c[i], record->field_4[i], record->field_2c[i], record->field_16a, j, record->field_48[i],
-					record->field_1be, record->field_1bc, NULL, record->field_1d0, record->field_1b4,
-					record->field_1c0, record->field_1c4, first, second, record->field_1d4,
-					record->field_1d8, record->field_1dc, record->field_1e0,
-					record->field_c6[i][j], &record->field_194, record->field_1a0);
+					record->render_model_indices[i], record->matrix_set_indices[i], record->node_transform_count[i], record->scenery_lightmap_index, j, record->model_caches[i],
+					record->cluster_mask_index, record->distance_opacity, NULL, record->override_material_index, record->projected_diameter,
+					record->depth_group_index, record->depth_group_type, first, second, record->is_camouflage_pass,
+					record->camouflage_strength, record->overlay_opacity, record->group_depth,
+					record->region_sort_bias[i][j], &record->bounds_center, record->bounds_radius);
 			}
 		}
 	}

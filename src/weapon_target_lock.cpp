@@ -55,17 +55,17 @@ struct s_object
 	byte unknown04[0xa6];
 	byte type;
 	byte unknownab[0xe8 - 0xab];
-	real value_e8;
+	real maximum_shield_vitality;
 	byte unknownec[4];
-	real value_f0;
+	real shield_vitality;
 	byte unknownf4[0x177 - 0xf4];
-	byte byte177;
+	byte target_marker_index;
 	byte unknown178[0x194 - 0x178];
-	long object_index194;
+	long target_object_index;
 	byte unknown198[0x1c8 - 0x198];
 	s_slot slot;
 	byte unknown1e8[0x20c - 0x1e8];
-	byte state20c;
+	byte primary_trigger_state;
 	byte unknown20d[0x24c - 0x20d];
 	long time;
 };
@@ -79,9 +79,9 @@ struct s_entry_pair
 struct s_entry_view
 {
 	byte unknown00[6];
-	short s6;
+	short behavior;
 	byte unknown08[0x10];
-	short s18;
+	short hold_action;
 };
 
 s_object *object_try_get_bounded(long object_index, dword type_mask);
@@ -133,15 +133,15 @@ bool weapon_get_recent_target(long object_index, long *out_index, byte *out_entr
 	s_game_time_globals *time = g_game_time_globals;
 	long now = time->game_time;
 	bool result = false;
-	long ticks = real_to_long((real)time->field_2_3);
+	long ticks = real_to_long((real)time->ticks_per_second);
 	if (now - unit->time < ticks)
 	{
-		long other = unit->object_index194;
+		long other = unit->target_object_index;
 
 		if (other != NONE && object_try_get_bounded(other, NONE))
 		{
 			*out_index = other;
-			*out_entry = unit->byte177;
+			*out_entry = unit->target_marker_index;
 			result = true;
 		}
 	}
@@ -161,7 +161,7 @@ bool weapon_charged_shot_can_track(s_entry_pair *pair)
 
 		if (unit)
 		{
-			positive = unit->value_f0 > 0.0f && unit->value_e8 > 0.0f;
+			positive = unit->shield_vitality > 0.0f && unit->maximum_shield_vitality > 0.0f;
 
 			s_parent_tag_data *parent = (s_parent_tag_data *)TAG_DATA(unit->tag_index);
 			long one = 1;
@@ -200,9 +200,9 @@ bool weapon_has_charged_shot(long object_index, bool flag)
 	{
 		s_entry_view *entries = (s_entry_view *)parent->entries;
 
-		if (flag || unit->state20c == 2)
+		if (flag || unit->primary_trigger_state == 2)
 		{
-			if (entries->s6 == 2 && entries->s18 == 1)
+			if (entries->behavior == 2 && entries->hold_action == 1)
 				result = true;
 		}
 	}

@@ -92,15 +92,15 @@ long sound_format_duration_to_bytes(long encoding, long compression, long arg_da
 struct s_sound_class_pitch_bounds
 {
 	byte field_0[0x18];
-	short field_18;
-	short field_1a;
+	short pitch_lower;
+	short pitch_upper;
 	byte field_1c[0x38 - 0x1c];
 };
 
 struct s_sound_playback_pitch_bounds
 {
 	byte field_0[8];
-	short field_8;
+	short pitch_lower;
 	short field_a;
 	byte field_c[8];
 };
@@ -111,13 +111,13 @@ real sound_permutation_duration(s_sound_definition const *definition, s_sound_pi
 	s_sound_globals_permutations_view *globals = SOUND_GLOBALS_PERMUTATIONS;
 	s_sound_class_pitch_bounds const *local_1 = (s_sound_class_pitch_bounds const *)&globals->classes[definition->class_index];
 	s_sound_playback_pitch_bounds const *local_2 = (s_sound_playback_pitch_bounds const *)&globals->playback_parameters[definition->playback_index];
-	long natural_pitch = SOUND_GLOBALS_DEFINITIONS->pitch_bounds[arg_58ecd0->bounds_index].unknown00;
-	short local_3 = local_1->field_18;
-	long pitch = (short)(local_3 > local_1->field_1a ? local_1->field_1a : local_3) +
-		(short)(local_2->field_8 > local_2->field_a ? local_2->field_a : local_2->field_8);
+	long natural_pitch = SOUND_GLOBALS_DEFINITIONS->pitch_bounds[arg_58ecd0->bounds_index].natural_pitch;
+	short local_3 = local_1->pitch_lower;
+	long pitch = (short)(local_3 > local_1->pitch_upper ? local_1->pitch_upper : local_3) +
+		(short)(local_2->pitch_lower > local_2->field_a ? local_2->field_a : local_2->pitch_lower);
 	real rate = sound_pitch_to_rate(natural_pitch);
 	return rate * g_sound_samples_per_byte_table[(char)definition->format] * g_sound_inverse_channel_count_table[(char)definition->type] * sample_count * 1000.0f /
-		(g_sound_sample_rate_table[(char)definition->unknown03] * sound_pitch_to_rate(pitch));
+		(g_sound_sample_rate_table[(char)definition->sample_rate_index] * sound_pitch_to_rate(pitch));
 }
 
 /* the duration in milliseconds of a permutation played at a pitch */
@@ -129,7 +129,7 @@ real sound_definition_permutation_duration(long definition_index, long pitch_ran
 
 	return sound_permutation_duration(definition, selected_range,
 		SOUND_GLOBALS_PERMUTATIONS->permutations[selected_range->first_permutation + permutation_index].sample_count) *
-		(real)exp((pitch - SOUND_GLOBALS_DEFINITIONS->pitch_bounds[selected_range->bounds_index].unknown00) * 0.000577622675f);
+		(real)exp((pitch - SOUND_GLOBALS_DEFINITIONS->pitch_bounds[selected_range->bounds_index].natural_pitch) * 0.000577622675f);
 }
 
 /* the pitch range of a rate limit's stage, or 0 */

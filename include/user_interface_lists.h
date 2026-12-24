@@ -293,7 +293,7 @@ public:
 	long variants[0x1065];
 	long game_type;
 	long value49a0;
-	long value49a4;
+	long previous_edit_file_index;
 	bool flag_a;
 	bool flag_b;
 	bool flag_c;
@@ -316,7 +316,7 @@ public:
 	void handle_item(s_controller_reference **controller, long *item);
 
 	c_ui_list_entry items[2];
-	bool value188;
+	bool saves_on_selection;
 	byte unknown189[0x18c - 0x189];
 	c_list_item_handler handler;
 };
@@ -337,7 +337,7 @@ public:
 	void handle_item(s_controller_reference **controller, long *item);
 
 	c_ui_list_entry items[4];
-	bool value288;
+	bool saves_on_selection;
 	byte unknown289[0x28c - 0x289];
 	c_list_item_handler handler;
 };
@@ -357,7 +357,7 @@ public:
 	void handle_item(s_controller_reference **controller, long *item);
 
 	c_ui_list_entry items[4];
-	bool value288;
+	bool saves_on_selection;
 	byte unknown289[0x28c - 0x289];
 	c_list_item_handler handler;
 };
@@ -377,7 +377,7 @@ public:
 	void handle_item(s_controller_reference **controller, long *item);
 
 	c_ui_list_entry items[4];
-	bool value288;
+	bool saves_on_selection;
 	byte unknown289[0x28c - 0x289];
 	c_list_item_handler handler;
 };
@@ -397,7 +397,7 @@ public:
 	void handle_item(s_controller_reference **controller, long *item);
 
 	c_ui_list_entry items[2];
-	bool value188;
+	bool saves_on_selection;
 	byte unknown189[0x18c - 0x189];
 	c_list_item_handler handler;
 };
@@ -417,7 +417,7 @@ public:
 	void handle_item(s_controller_reference **controller, long *item);
 
 	c_ui_list_entry items[4];
-	bool value288;
+	bool saves_on_selection;
 	byte unknown289[0x28c - 0x289];
 	c_list_item_handler handler;
 };
@@ -437,7 +437,7 @@ public:
 	void handle_item(s_controller_reference **controller, long *item);
 
 	c_ui_list_entry items[2];
-	bool value188;
+	bool saves_on_selection;
 	byte unknown189[0x18c - 0x189];
 	c_list_item_handler handler;
 };
@@ -457,7 +457,7 @@ public:
 	void handle_item(s_controller_reference **controller, long *item);
 
 	c_ui_list_entry items[2];
-	bool value188;
+	bool saves_on_selection;
 	byte unknown189[0x18c - 0x189];
 	c_list_item_handler handler;
 };
@@ -571,7 +571,7 @@ public:
 
 	c_ui_list_entry items[4];
 	c_list_item_handler handler;
-	long value2a0;
+	long color_slot_index;
 };
 
 /* "choose emblem list" (vtable 0x45d7e0; profile_and_variant_screens.cpp): the emblems
@@ -852,8 +852,8 @@ public:
 	virtual void v18(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
-	long value610;
-	bool value614;
+	long loading_mode;
+	bool has_requested_return;
 };
 
 #endif

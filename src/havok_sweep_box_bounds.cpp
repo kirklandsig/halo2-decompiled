@@ -6,7 +6,7 @@
 // @retail 0x2e0000
 long c_havok_sweep_size_view::entry_total() const
 {
-	return (field_44 - field_70) * 24 + 0x24;
+	return (element_count - cells_used) * 24 + 0x24;
 }
 
 // Computes the world bounds of a box from the values of its six endpoints.

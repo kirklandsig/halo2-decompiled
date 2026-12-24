@@ -208,8 +208,8 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
                 {
                     for (short attempt = 0; attempt < 8 && !result; ++attempt)
                     {
-                        g_random_seeds->unknown0 = g_random_seeds->unknown0 * 0x19660d + 0x3c6ef35f;
-                        vector3f random_offset = g_random_unit_vector_table[(short)(((g_random_seeds->unknown0 >> 16) * 1026) >> 16)];
+                        g_random_seeds->deterministic_seed = g_random_seeds->deterministic_seed * 0x19660d + 0x3c6ef35f;
+                        vector3f random_offset = g_random_unit_vector_table[(short)(((g_random_seeds->deterministic_seed >> 16) * 1026) >> 16)];
                         point3f candidate;
                         candidate.x = random_offset.i * search_radius + placed.x;
                         candidate.y = random_offset.j * search_radius + placed.y;

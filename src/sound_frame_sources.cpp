@@ -12,39 +12,39 @@ extern dword g_sound_audible_clusters[16];
 
 struct s_looping_sound_frame_view
 {
-	short field_0;
+	short salt;
 	byte field_2;
-	byte field_3;
+	byte attachment_kind;
 	union
 	{
 		word flags;
 		struct
 		{
-			byte field_4;
-			byte field_5;
+			byte loop_flags;
+			byte audibility_flags;
 		};
 	};
 	short field_6;
 	real field_8;
 	long field_c;
-	long field_10;
+	long source_or_end_time;
 	long field_14;
 };
 
 struct s_sound_system_update_flags
 {
 	byte field_0[0x78];
-	bool field_78;
-	bool field_79;
-	bool field_7a;
+	bool initialized;
+	bool hardware_available;
+	bool enabled;
 	byte field_7b[3];
-	bool field_7e;
+	bool sources_updated;
 };
 
 struct s_sound_ambience_cutscene_view
 {
 	byte field_0[5];
-	bool field_5;
+	bool is_playing;
 };
 
 void sound_listeners_update(bool arg_0);
@@ -64,9 +64,9 @@ bool object_root_is_in_clusters(long arg_0);
 // @retail 0x18c060
 void __stdcall game_looping_sounds_update(real arg_0)
 {
-	if (((s_sound_system_update_flags *)g_sound_system_globals)->field_78 &&
-		((s_sound_system_update_flags *)g_sound_system_globals)->field_79 &&
-		((s_sound_system_update_flags *)g_sound_system_globals)->field_7a)
+	if (((s_sound_system_update_flags *)g_sound_system_globals)->initialized &&
+		((s_sound_system_update_flags *)g_sound_system_globals)->hardware_available &&
+		((s_sound_system_update_flags *)g_sound_system_globals)->enabled)
 		sound_listeners_update(false);
 
 	sound_audible_clusters_update();
@@ -74,9 +74,9 @@ void __stdcall game_looping_sounds_update(real arg_0)
 	sound_effect_tracks_update(arg_0);
 	sound_impulse_update_unit_animations();
 	long local_0 = NONE;
-	if (g_cutscene_globals && ((s_sound_ambience_cutscene_view *)g_cutscene_globals)->field_5)
+	if (g_cutscene_globals && ((s_sound_ambience_cutscene_view *)g_cutscene_globals)->is_playing)
 		local_0 = 0;
-	else if (g_object_looping_sound_globals->value24 >= g_game_time_globals->game_time)
+	else if (g_object_looping_sound_globals->ducking_end_time >= g_game_time_globals->game_time)
 		local_0 = 1;
 	sound_set_ambience(local_0);
 
@@ -108,17 +108,17 @@ void __stdcall game_looping_sounds_update(real arg_0)
 		local_3 = (s_looping_sound_frame_view *)(local_11->data + local_11->size * local_10);
 		local_2.datum = (byte *)local_3;
 		local_2.index = local_10;
-		local_2.datum_index = (local_3->field_0 << 16) | local_10;
-		if (local_3->field_3 == 4 && local_3->field_10 != NONE &&
-			local_3->field_10 <= g_game_time_globals->game_time)
+		local_2.datum_index = (local_3->salt << 16) | local_10;
+		if (local_3->attachment_kind == 4 && local_3->source_or_end_time != NONE &&
+			local_3->source_or_end_time <= g_game_time_globals->game_time)
 		{
 			((s_looping_sound_frame_view *)g_object_looping_sounds->data)[local_2.datum_index & 0xffff].flags |= 2;
 		}
-		if (local_3->field_3 != 1)
+		if (local_3->attachment_kind != 1)
 		{
 			object_looping_sound_update(local_2.datum_index);
 		}
-		else if ((local_3->field_4 & 1) && !object_try_get(local_3->field_10, (dword)NONE))
+		else if ((local_3->loop_flags & 1) && !object_try_get(local_3->source_or_end_time, (dword)NONE))
 		{
 			if (looping_sound_find_by_tag(local_3->field_c) == local_2.datum_index)
 			{
@@ -128,25 +128,25 @@ void __stdcall game_looping_sounds_update(real arg_0)
 				{
 					s_looping_sound_frame_view *local_7 = (s_looping_sound_frame_view *)g_object_looping_sounds->data + (local_6 & 0xffff);
 					if (local_7->field_c == local_5)
-						local_7->field_4 &= ~0x20;
+						local_7->loop_flags &= ~0x20;
 				}
 			}
 			record_pool_release(g_object_looping_sounds, local_2.datum_index);
 		}
-		else if (object_root_is_in_clusters(local_3->field_10))
+		else if (object_root_is_in_clusters(local_3->source_or_end_time))
 		{
 			s_location local_8;
-			object_get_root_location(local_3->field_10, &local_8);
+			object_get_root_location(local_3->source_or_end_time, &local_8);
 			if (local_8.cluster_index != NONE &&
 				(g_sound_audible_clusters[local_8.cluster_index >> 5] & (1 << (local_8.cluster_index & 0x1f))))
 			{
 				object_looping_sound_update(local_2.datum_index);
 			}
 			else
-				local_3->field_5 &= ~1;
+				local_3->audibility_flags &= ~1;
 		}
 	}
-	((s_sound_system_update_flags *)g_sound_system_globals)->field_7e = true;
+	((s_sound_system_update_flags *)g_sound_system_globals)->sources_updated = true;
 	sound_effects_update();
 }
 #pragma inline_depth(255)

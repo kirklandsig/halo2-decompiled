@@ -41,5 +41,5 @@ void s_havok_agent_reset_view::reset()
 // @retail 0x2e5a10
 void s_havok_collision_dispatcher::havok_agent_table_check_overrides(s_havok_agent_override_check arg_0)
 {
-    field_4d8d = arg_0.field_0;
+    checks_overrides = arg_0.checks_overrides;
 }

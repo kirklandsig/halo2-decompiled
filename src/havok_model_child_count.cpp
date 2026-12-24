@@ -6,5 +6,5 @@
 // @retail 0x2fc1a0
 long c_physics_model_shape_list::child_count()
 {
-    return field_10;
+    return shape_count;
 }

@@ -7,12 +7,12 @@ struct s_object
 {
 	byte unknown00[4];
 	dword : 26;
-	dword flag26 : 1;
+	dword is_variant_child : 1;
 	dword : 5;
 	byte unknown08[0xc];
 	long parent_index;
 	byte unknown18[0xc0 - 0x18];
-    word flags_c0;
+    word physics_and_script_flags;
     byte unknownc2[0x124 - 0xc2];
 	short markers_size;
 	short markers_offset;

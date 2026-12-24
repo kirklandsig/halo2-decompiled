@@ -7,32 +7,32 @@
 struct s_flock_spawn_state
 {
 	short field_0;
-	short field_2;
+	short definition_index;
 	byte field_4[0xc];
-	short field_10;
+	short active_source_mask;
 	byte field_12[0x16];
 };
 
 struct s_flock_spawn_point
 {
-	point3f field_0;
+	point3f position;
 	real field_c;
 	byte field_10[4];
-	real field_14;
-	real field_18;
+	real axis_spread;
+	real weight;
 };
 
 struct s_flock_spawn_definition
 {
 	byte field_0[0xc];
 	long field_c;
-	s_flock_spawn_point *field_10;
-	long field_14;
+	s_flock_spawn_point *sources;
+	long destination_count;
 	byte field_18[8];
-	real field_20;
-	real field_24;
+	real minimum_scale;
+	real maximum_scale;
 	byte field_28[4];
-	long field_2c;
+	long creature_definition_index;
 	byte field_30[0x54];
 };
 
@@ -40,19 +40,19 @@ struct s_scenario_flock_spawn_view
 {
 	byte field_0[0x350];
 	long field_350;
-	s_flock_spawn_definition *field_354;
+	s_flock_spawn_definition *flocks;
 };
 
 struct s_flock_object_placement
 {
 	byte field_0[0x1c];
-	point3f field_1c;
-	vector3f field_28;
+	point3f position;
+	vector3f forward;
 	byte field_34[0x24];
-	real field_58;
+	real scale;
 	byte field_5c[0x58];
-	word field_b4;
-	word field_b6;
+	word controller_type;
+	word controller_size;
 	byte field_b8[0xc];
 };
 
@@ -66,17 +66,17 @@ struct s_ai_wander_state
 
 struct s_flock_member_initial_state
 {
-	long field_0;
-	short field_4;
+	long flock_index;
+	short destination_index;
 	byte field_6[6];
 	bool field_c;
 	bool field_d;
 	bool field_e;
 	byte field_f;
-	short field_10;
+	short inactive_ticks;
 	short field_12;
 	long field_14;
-	s_ai_wander_state field_18;
+	s_ai_wander_state wander_state;
 };
 
 struct s_effect_owner;
@@ -123,10 +123,10 @@ long __stdcall flock_spawn_member(long arg_0)
 	long flock_absolute_index = arg_0 & 0xffff;
 	s_flock_spawn_state *local_2 = &((s_flock_spawn_state *)g_ai_flock_pool->data)[flock_absolute_index];
 	s_scenario_flock_spawn_view *definition = (s_scenario_flock_spawn_view *)g_scenario;
-	short source_index = local_2->field_2;
-	s_flock_spawn_definition *local_3 = &definition->field_354[source_index];
+	short source_index = local_2->definition_index;
+	s_flock_spawn_definition *local_3 = &definition->flocks[source_index];
 	long local_0 = NONE;
-	if (local_3->field_2c != NONE && local_3->field_c > 0 && local_2->field_10 > 0)
+	if (local_3->creature_definition_index != NONE && local_3->field_c > 0 && local_2->active_source_mask > 0)
 	{
 		real local_5 = 0.0f;
 		real total_weight = 0.0f;
@@ -136,23 +136,23 @@ long __stdcall flock_spawn_member(long arg_0)
 		short local_8 = NONE;
 		for (local_7 = 0; local_7 < local_3->field_c; local_7++)
 		{
-			if (local_2->field_10 & (1 << local_7))
+			if (local_2->active_source_mask & (1 << local_7))
 			{
-				s_flock_spawn_point *entry = &local_3->field_10[local_7];
-				total_weight += entry->field_18;
+				s_flock_spawn_point *entry = &local_3->sources[local_7];
+				total_weight += entry->weight;
 				local_6++;
 			}
 		}
 		if (total_weight > 0.0f)
 		{
-			real random_fraction = _random(&g_random_seeds->unknown0, NULL, 0) * (1.0f / 65535.0f);
+			real random_fraction = _random(&g_random_seeds->deterministic_seed, NULL, 0) * (1.0f / 65535.0f);
 			real selection_weight = total_weight * random_fraction;
 			for (local_7 = 0; local_7 < local_3->field_c; local_7++)
 			{
-				if (local_2->field_10 & (1 << local_7))
+				if (local_2->active_source_mask & (1 << local_7))
 				{
-					s_flock_spawn_point *entry = &local_3->field_10[local_7];
-					local_5 += entry->field_18;
+					s_flock_spawn_point *entry = &local_3->sources[local_7];
+					local_5 += entry->weight;
 					if (local_5 >= selection_weight)
 					{
 						local_8 = local_7;
@@ -163,11 +163,11 @@ long __stdcall flock_spawn_member(long arg_0)
 		}
 		else if (local_6 > 0)
 		{
-			short local_9 = random_index(&g_random_seeds->unknown0, local_6);
+			short local_9 = random_index(&g_random_seeds->deterministic_seed, local_6);
 			short local_10 = 0;
 			for (local_17 = 0; local_17 < local_3->field_c; local_17++)
 			{
-				if (local_2->field_10 & (1 << local_17))
+				if (local_2->active_source_mask & (1 << local_17))
 				{
 					if (local_9 == local_10)
 					{
@@ -180,28 +180,28 @@ long __stdcall flock_spawn_member(long arg_0)
 		}
 		if (local_8 != NONE)
 		{
-			s_flock_spawn_point *local_11 = &local_3->field_10[local_8];
-			long tag_absolute_index = local_3->field_2c & 0xffff;
+			s_flock_spawn_point *local_11 = &local_3->sources[local_8];
+			long tag_absolute_index = local_3->creature_definition_index & 0xffff;
 			byte *tag = g_tag_instances[tag_absolute_index].bytes;
 			dword tag_flags = *(dword *)(tag + 0xd4);
 			bool local_12 = !((tag_flags >> 4) & 1);
-			object_placement_set_defaults(&local_13, local_3->field_2c, NONE, NULL);
-			local_13.field_b4 = 1;
-			local_13.field_b6 = 0x34;
-			if (local_3->field_20 > 0.0f && local_3->field_24 > 0.0f)
+			object_placement_set_defaults(&local_13, local_3->creature_definition_index, NONE, NULL);
+			local_13.controller_type = 1;
+			local_13.controller_size = 0x34;
+			if (local_3->minimum_scale > 0.0f && local_3->maximum_scale > 0.0f)
 			{
-				real scale = random_real_between(&g_random_seeds->unknown0, NULL, 0, local_3->field_20, local_3->field_24);
-				local_13.field_58 = scale;
+				real scale = random_real_between(&g_random_seeds->deterministic_seed, NULL, 0, local_3->minimum_scale, local_3->maximum_scale);
+				local_13.scale = scale;
 			}
-			local_13.field_1c.x = random_real_between(&g_random_seeds->unknown0, NULL, 0, -local_11->field_14, local_11->field_14) + local_11->field_0.x;
-			local_13.field_1c.y = random_real_between(&g_random_seeds->unknown0, NULL, 0, -local_11->field_14, local_11->field_14) + local_11->field_0.y;
+			local_13.position.x = random_real_between(&g_random_seeds->deterministic_seed, NULL, 0, -local_11->axis_spread, local_11->axis_spread) + local_11->position.x;
+			local_13.position.y = random_real_between(&g_random_seeds->deterministic_seed, NULL, 0, -local_11->axis_spread, local_11->axis_spread) + local_11->position.y;
 			if (local_12)
-				local_13.field_1c.z = local_11->field_0.z;
+				local_13.position.z = local_11->position.z;
 			else
-				local_13.field_1c.z = random_real_between(&g_random_seeds->unknown0, NULL, 0, -local_11->field_14, local_11->field_14) + local_11->field_0.z;
+				local_13.position.z = random_real_between(&g_random_seeds->deterministic_seed, NULL, 0, -local_11->axis_spread, local_11->axis_spread) + local_11->position.z;
 			real local_18 = local_11->field_c;
-			local_13.field_28 = *g_real_math_forward3d;
-			vector3f_rotate_in_place(local_18, g_real_math_up3d, &local_13.field_28);
+			local_13.forward = *g_real_math_forward3d;
+			vector3f_rotate_in_place(local_18, g_real_math_up3d, &local_13.forward);
 			local_0 = object_new_from_placement(&local_13);
 			if (local_0 != NONE)
 			{
@@ -211,23 +211,23 @@ long __stdcall flock_spawn_member(long arg_0)
 				s_flock_member_initial_state *local_15 = (s_flock_member_initial_state *)flock_object_get_member(object);
 				if (local_15)
 				{
-					local_15->field_0 = NONE;
-					local_15->field_4 = NONE;
+					local_15->flock_index = NONE;
+					local_15->destination_index = NONE;
 					local_15->field_12 = NONE;
 					local_15->field_14 = NONE;
 					local_15->field_c = false;
 					local_15->field_d = false;
 					local_15->field_e = true;
-					local_15->field_10 = 0;
-					s_ai_wander_state *state = &local_15->field_18;
+					local_15->inactive_ticks = 0;
+					s_ai_wander_state *state = &local_15->wander_state;
 					state->duration = NONE;
 					state->elapsed = 0;
 					state->previous = *(vector3f *)g_real_math_origin3d;
 					flock_add_member(arg_0, local_0);
-					if (local_3->field_14 > 0)
+					if (local_3->destination_count > 0)
 					{
-						short drawn_index = random_index(&g_random_seeds->unknown0, (short)local_3->field_14);
-						local_15->field_4 = drawn_index;
+						short drawn_index = random_index(&g_random_seeds->deterministic_seed, (short)local_3->destination_count);
+						local_15->destination_index = drawn_index;
 					}
 				}
 				else

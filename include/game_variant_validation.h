@@ -12,22 +12,22 @@
 struct s_game_variant_flag_settings
 {
 	dword flags;          // 8 bits
-	long unknownf4;       // 0..0x7fff
-	long unknownf8;       // 0..2
+	long reset_time;       // 0..0x7fff
+	long carrier_speed;       // 0..2
 	long unknownfc;       // 0..1
-	long unknown100;      // 0..3
-	long unknown104;      // 0..2
-	short unknown108;     // 0..15 (assault)
-	short unknown10a;     // 0..15 (assault)
+	long marker_mode;      // 0..3
+	long objective_mode;      // 0..2
+	short bomb_arming_time;     // 0..15 (assault)
+	short bomb_fuse_time;     // 0..15 (assault)
 };
 
 /* the settings of oddball (3) */
 struct s_game_variant_ball_settings
 {
 	dword flags;          // 3 bits
-	short unknownf4;      // 0..3
-	short unknownf6;      // 0..1
-	short unknownf8;      // 0..2
+	short ball_count;      // 0..3
+	short carrier_damage;      // 0..1
+	short carrier_speed;      // 0..2
 	short unknownfa;      // 0..3
 };
 
@@ -35,15 +35,15 @@ struct s_game_variant_ball_settings
 struct s_game_variant_king_settings
 {
 	dword flags;          // 5 bits (king), 7 bits (juggernaut)
-	short unknownf4;
+	short mode_parameter;
 };
 
 /* the settings of territories (8) */
 struct s_game_variant_territories_settings
 {
-	short unknownf0;      // 1..8
-	short unknownf2;      // 1..0x7fff
-	short unknownf4;      // 1..0x7fff
+	short territory_count;      // 1..8
+	short neutralization_time;      // 1..0x7fff
+	short capture_time;      // 1..0x7fff
 };
 
 /* a game variant (0x130 bytes): its name, its game engine and flags, as the
@@ -52,12 +52,12 @@ struct s_game_variant
 {
 	word flags;
 	byte unknown02;
-	char unknown03;
+	char preset_text_index;
 	wchar_t name[0x20];
-	long field_xcb8724; // 1..9
+	long engine_type; // 1..9
 	union
 	{
-		dword flags48;    // 15 bits
+		dword rule_flags;    // 15 bits
 		struct
 		{
 			dword teams_enabled : 1;
@@ -65,36 +65,36 @@ struct s_game_variant
 			dword flags_bits2 : 30;
 		};
 	};
-	long unknown4c;
-	long unknown50;
-	long unknown54;
+	long round_limit;
+	long score_limit;
+	long round_time_limit;
 	long unknown58;
 	byte unknown5c[0x74 - 0x5c];
 	long unknown74;
-	long unknown78;
-	long unknown7c;
-	long unknown80;
-	long unknown84;
-	long unknown88;
+	long living_player_limit;
+	long starting_lives;
+	long respawn_time;
+	long suicide_penalty_time;
+	long shield_mode;
 	byte unknown8c[0xa4 - 0x8c];
-	long unknowna4;
-	long unknowna8;
+	long team_scoring;
+	long team_respawn_mode;
 	long unknownac;
 	long unknownb0;
-	long unknownb4;
+	long team_limit;
 	byte unknownb8[0xcc - 0xb8];
 	char unknowncc;
 	char unknowncd;
 	char unknownce;
 	char unknowncf;
-	char unknownd0;
-	char unknownd1;
-	char unknownd2;
-	char unknownd3;
-	char unknownd4;
-	char unknownd5;
-	char unknownd6;
-	char unknownd7;
+	char fourth_vehicle_choice;
+	char fifth_vehicle_choice;
+	char sixth_vehicle_choice;
+	char seventh_vehicle_choice;
+	char map_pickup_palette;
+	char weapon_respawn_rate;
+	char primary_starting_weapon;
+	char secondary_starting_weapon;
 	byte unknownd8[0xf0 - 0xd8];
 	union
 	{
@@ -181,113 +181,113 @@ __forceinline s_game_variant *variant_defaults_initialize(s_game_variant *varian
 	}
 	wcsncpy(result.name, name, 0x1f);
 	result.name[0x1f] = 0;
-	result.field_xcb8724 = engine;
-	result.unknown03 = -1;
+	result.engine_type = engine;
+	result.preset_text_index = -1;
 	/* capture the flag, assault and territories default to teams (flags48 bit 0) */
 	bool teams_by_default = type >= 4 && type <= 6;
 
 	if (teams_by_default)
 	{
-		result.flags48 |= 1;
+		result.rule_flags |= 1;
 	}
 	else
 	{
-		result.flags48 &= ~1;
+		result.rule_flags &= ~1;
 	}
-	result.flags48 = (result.flags48 & 0xffff8f9b) | 0xf9a;
-	result.unknown4c = 0;
+	result.rule_flags = (result.rule_flags & 0xffff8f9b) | 0xf9a;
+	result.round_limit = 0;
 	switch (type)
 	{
 	case 0:
-		result.unknown50 = 0x19;
+		result.score_limit = 0x19;
 		break;
 	case 2:
-		result.unknown50 = 0xf;
+		result.score_limit = 0xf;
 		break;
 	case 3:
-		result.unknown50 = 0x78;
+		result.score_limit = 0x78;
 		break;
 	case 1:
-		result.unknown50 = 0x78;
+		result.score_limit = 0x78;
 		break;
 	case 6:
-		result.unknown50 = 0x12c;
+		result.score_limit = 0x12c;
 		break;
 	case 4:
-		result.unknown50 = 3;
+		result.score_limit = 3;
 		break;
 	case 5:
-		result.unknown50 = 3;
+		result.score_limit = 3;
 		break;
 	}
-	result.unknown54 = 0x1e0;
+	result.round_time_limit = 0x1e0;
 	result.unknown58 = 0;
 	result.unknown74 = 0x10;
-	result.unknown78 = 0x10;
-	result.unknown7c = 0;
-	result.unknown80 = type >= 4 && type <= 6 ? 10 : 5;
-	result.unknown84 = type >= 4 && type <= 6 ? 10 : 5;
-	result.unknown88 = 0;
-	result.unknowna4 = 0;
-	result.unknowna8 = 2;
+	result.living_player_limit = 0x10;
+	result.starting_lives = 0;
+	result.respawn_time = type >= 4 && type <= 6 ? 10 : 5;
+	result.suicide_penalty_time = type >= 4 && type <= 6 ? 10 : 5;
+	result.shield_mode = 0;
+	result.team_scoring = 0;
+	result.team_respawn_mode = 2;
 	result.unknownac = 10;
 	result.unknownb0 = 0;
 	result.unknowncc = 0;
 	result.unknowncd = 0;
 	result.unknownce = 0;
 	result.unknowncf = 0;
-	result.unknownd0 = 0;
-	result.unknownd1 = 0;
-	result.unknownd2 = 0;
-	result.unknownd3 = 0;
-	result.unknownd4 = 0;
-	result.unknownd5 = 0;
-	result.unknownd6 = 0;
-	result.unknownd7 = 0;
+	result.fourth_vehicle_choice = 0;
+	result.fifth_vehicle_choice = 0;
+	result.sixth_vehicle_choice = 0;
+	result.seventh_vehicle_choice = 0;
+	result.map_pickup_palette = 0;
+	result.weapon_respawn_rate = 0;
+	result.primary_starting_weapon = 0;
+	result.secondary_starting_weapon = 0;
 	switch (type)
 	{
 	case 0:
 		result.engine_flags = (result.engine_flags & ~5) | 2;
 		break;
 	case 2:
-		result.king.unknownf4 = 2;
+		result.king.mode_parameter = 2;
 		result.king.flags = (result.king.flags & ~0x24) | 0x1b;
 		break;
 	case 3:
 		result.king.flags &= ~0x1f;
-		result.king.unknownf4 = 0x3c;
+		result.king.mode_parameter = 0x3c;
 		break;
 	case 1:
 		result.ball.flags &= ~7;
-		result.ball.unknownf4 = 1;
-		result.ball.unknownf6 = 0;
-		result.ball.unknownf8 = 0;
+		result.ball.ball_count = 1;
+		result.ball.carrier_damage = 0;
+		result.ball.carrier_speed = 0;
 		result.ball.unknownfa = 0;
 		break;
 	case 5:
 		result.flag.flags = (result.flag.flags & ~0xdc) | 0x22;
 		result.flag.unknownfc = 0;
-		result.flag.unknown108 = 5;
-		result.flag.unknown10a = 3;
-		result.flag.unknownf4 = 0x1e;
-		result.flag.unknownf8 = 0;
-		result.flag.unknown104 = 0;
-		result.flag.unknown100 = 1;
+		result.flag.bomb_arming_time = 5;
+		result.flag.bomb_fuse_time = 3;
+		result.flag.reset_time = 0x1e;
+		result.flag.carrier_speed = 0;
+		result.flag.objective_mode = 0;
+		result.flag.marker_mode = 1;
 		break;
 	case 4:
 		result.flag.flags = (result.flag.flags & ~0xfc) | 2;
 		result.flag.unknownfc = 0;
-		result.flag.unknown108 = 0;
-		result.flag.unknown10a = 0;
-		result.flag.unknownf4 = 0x1e;
-		result.flag.unknownf8 = 0;
-		result.flag.unknown104 = 0;
-		result.flag.unknown100 = 0;
+		result.flag.bomb_arming_time = 0;
+		result.flag.bomb_fuse_time = 0;
+		result.flag.reset_time = 0x1e;
+		result.flag.carrier_speed = 0;
+		result.flag.objective_mode = 0;
+		result.flag.marker_mode = 0;
 		break;
 	case 6:
-		result.territories.unknownf4 = 5;
-		result.territories.unknownf0 = 3;
-		result.territories.unknownf2 = 5;
+		result.territories.capture_time = 5;
+		result.territories.territory_count = 3;
+		result.territories.neutralization_time = 5;
 		break;
 	}
 	*variant = result;

@@ -21,12 +21,12 @@ public:
 	__forceinline c_havok_wrapper_ray_body(const s_2fc080_input *body)
 	{
 		parent = body;
-		placement = body->range.field_4;
+		placement = body->range.placement;
 	}
 
 	__forceinline void set_shape(c_havok_wrapped_ray_target *value)
 	{
-		key = parent->range.field_0;
+		key = parent->range.key;
 		shape = value;
 	}
 };

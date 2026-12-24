@@ -7,12 +7,12 @@
 // @retail 0x2d96c0
 c_havok_type_descriptor::c_havok_type_descriptor(s_havok_type_descriptor_settings const &values)
 {
-	field_8 = values.value_0;
-	field_c = values.value_8;
-	field_10 = values.value_4;
-	field_14 = values.value_c;
-	field_18 = values.value_10;
-	field_1c = values.value_14;
-	field_20 = values.value_18;
-	field_24 = values.value_1c;
+	type_name = values.type_name;
+	field_c = values.parent;
+	callbacks = values.callbacks;
+	description_size = values.value_c;
+	declared_items = values.declared_items;
+	declared_item_count = values.declared_item_count;
+	members = values.members;
+	member_count = values.member_count;
 }

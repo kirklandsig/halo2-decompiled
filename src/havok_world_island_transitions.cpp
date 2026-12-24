@@ -55,10 +55,10 @@ public:
 	char unknown28;
 	bool active;
 	char unknown2a[0x30 - 0x2a];
-	bool field_30;
+	bool can_add_pairs_directly;
 	char unknown31[0x34 - 0x31];
-	long field_34;
-	long field_38;
+	long short_deactivation_time;
+	long long_deactivation_time;
 };
 
 ELEMENTS_2D91D0(s_havok_simulation_island_list, c_havok_body_group *);
@@ -80,7 +80,7 @@ public:
 	s_havok_simulation_island_list inactive_islands;
 	char unknown20[0x108 - 0x20];
 	s_havok_pending_world_objects pending_islands;
-	s_havok_pending_world_objects pending_114;
+	s_havok_pending_world_objects pending_entity_compactions;
 
 	void havok_world_queue_body_deactivation(void *pending);
 	void world_island_discard(c_havok_body_group *island);
@@ -123,10 +123,10 @@ void hkWorld::havok_world_activate_island(c_havok_body_group *island)
 	index = active_islands.size - 1;
 	bool &active = island->active;
 	active = true;
-	island->field_34 = 0;
-	island->field_38 = 0;
+	island->short_deactivation_time = 0;
+	island->long_deactivation_time = 0;
 	havok_island_notify_activation((s_havok_activation_event_world *)this, (s_havok_activation_event_island *)island);
-	island->field_30 = false;
+	island->can_add_pairs_directly = false;
 }
 
 // Retains the entity until the world can compact its listener, constraint and action lists.
@@ -134,7 +134,7 @@ void hkWorld::havok_world_activate_island(c_havok_body_group *island)
 void hkWorld::havok_world_queue_entity_compaction(void *pending)
 {
 	((c_havok_referenced_object *)pending)->reference_count++;
-	pending_114.append(pending);
+	pending_entity_compactions.append(pending);
 }
 
 struct s_havok_queued_constraint_body

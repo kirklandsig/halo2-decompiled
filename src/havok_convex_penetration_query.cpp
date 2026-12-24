@@ -70,7 +70,7 @@ struct s_havok_penetration_result
 	__m128 direction;
 	__m128 point;
 	float distance;
-	float field_24;
+	float weight;
 };
 
 // the one-byte answer of a step, returned through a hidden pointer
@@ -398,7 +398,7 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long arg_0
 					float const share = second_size / (first_size + second_size + 1.192092896e-07f);
 					__m128 const share4 = _mm_set_ps1(share);
 					result->point = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, share4), simplex->points[0]), _mm_mul_ps(share4, simplex->points[1]));
-					result->field_24 = 0.5f;
+					result->weight = 0.5f;
 					return 0;
 				}
 				simplex->count--;
@@ -416,7 +416,7 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long arg_0
 				float weights[3];
 				havok_triangle_get_barycentric_weights(&g_havok_zero_vector, &differences[0], &differences[1], &differences[2], weights);
 				result->point = spread_weighted_309b50(simplex->points, weights);
-				result->field_24 = 0.5f;
+				result->weight = 0.5f;
 			finished:
 				return 0;
 			}

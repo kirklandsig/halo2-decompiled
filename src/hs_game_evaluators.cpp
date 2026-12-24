@@ -51,25 +51,25 @@ struct s_object
 	byte unknown08[0xc];
 	long parent_index;
 	byte unknown18;
-	byte flags19;
+	byte ai_combat_flags;
 	byte unknown1a[0x30 - 0x1a];
 	point3f center;
 	byte unknown3c[0xc0 - 0x3c];
-	word flags_c0;
+	word physics_and_script_flags;
 	byte unknownc2[0xe8 - 0xc2];
 	real maximum_vitality;
 	real body_vitality;
 	real shield_vitality;
 	byte unknownf4[0x104 - 0xf4];
-	short value_104;
+	short shield_stun_ticks;
 	byte unknown106[4];
 	union
 	{
-		word flags_10a;
+		word vitality_status;
 		struct
 		{
 			word : 2;
-			word flag_10a_2 : 1;
+			word is_body_depleted : 1;
 			word : 13;
 		};
 	};
@@ -87,7 +87,7 @@ s_object *object_try_get(long object_index, dword type_mask);
 struct s_unit
 {
 	byte unknown000[0x12c];
-	long index_12c;
+	long actor_index;
 	byte unknown130[4];
 	union
 	{
@@ -101,16 +101,16 @@ struct s_unit
 			dword : 4;
 		};
 	};
-	short value_138;
+	short team_index;
 	byte unknown13a[0x1fc - 0x13a];
-	short index_1fc;
+	short parent_seat_index;
 	byte unknown1fe[0x23e - 0x1fe];
-	char counts_23e[2];
+	char throwable_count[2];
 	byte unknown240[0x248 - 0x240];
-	long index_248;
-	long index_24c;
+	long vehicle_driver_index;
+	long vehicle_gunner_index;
 	byte unknown250[0x33e - 0x250];
-	short offset_33e;
+	short animation_control_block_offset;
 };
 
 struct s_device
@@ -148,15 +148,15 @@ extern s_object_list *g_object_globals;
 struct s_object_globals_view
 {
 	byte unknown00;
-	bool field_1;
-	bool field_2;
+	bool garbage_collection_requested;
+	bool force_garbage_collection;
 	byte unknown03[0x1c - 3];
-	point3f point_1c;
+	point3f ambient_color;
 	byte unknown28[0x70 - 0x28];
-	real values_70[4];
-	bool flag80;
-	bool flag81;
-	bool flag82;
+	real function_values[4];
+	bool holds_final_pose;
+	bool filters_sound_curves;
+	bool weapon_output_disabled;
 };
 
 /* a byte array of 0x4201 bytes (183c60) */
@@ -169,10 +169,10 @@ extern s_unknown_78 *g_camera_scripting_globals;
 struct s_hs_camera_state
 {
 	byte unknown00;
-	bool flag1;
-	short value2;
+	bool has_new_command;
+	short mode;
 	byte unknown04[0x14 - 4];
-	long value14;
+	long remaining_ticks;
 	byte unknown18[0x3c - 0x18];
 	long unit_index;
 };
@@ -183,45 +183,45 @@ extern s_cutscene_globals *g_cutscene_globals;
 
 struct s_hs_cutscene_state
 {
-	real value0;
-	bool flag4;
+	real letterbox_fade;
+	bool shows_letterbox;
 	byte unknown05;
-	bool flag6;
-	bool flag7;
+	bool allows_player_revert;
+	bool skips_object_placement;
 	byte unknown08[0x22 - 8];
-	bool flag22;
+	bool requires_revert_check;
 };
 
 /* the timed effect globals g_timed_effect_globals (timed_effect.h) */
 
 struct s_timed_effect_view
 {
-	byte unknown000[0xac];
+	byte current_parameters[0xac];
 	bool flagac;
 	bool flagad;
 	byte unknownae[0x170 - 0xae];
-	bool flag170;
+	bool fade_start_pending;
 	byte unknown171[3];
-	real value174;
-	real start178;
-	real end17c;
-	real values180[4];
-	real value190;
-	real value194;
-	bool flag198;
+	real fade_exponent;
+	real fade_start_time;
+	real fade_end_time;
+	real channel_scales[4];
+	real near_clip_distance;
+	real far_clip_distance;
+	bool blend_requested;
 	byte unknown199[3];
 	real value19c;
 	real value1a0;
-	real start1a4;
-	real end1a8;
-	bool flag1ac;
+	real blend_start_time;
+	real blend_end_time;
+	bool bitmap_enabled;
 	byte unknown1ad[0x1b4 - 0x1ad];
-	bool flag1b4;
+	bool custom_colors_enabled;
 	byte unknown1b5[3];
 	color4f color1b8;
 	color4f color1c8;
 	byte unknown1d8[0x3f8 - 0x1d8];
-	real value3f8;
+	real screen_gamma;
 };
 
 void timed_effect_start_depth_blur(real a, real b, real c, real d, real e, real f, real g);
@@ -244,20 +244,20 @@ struct s_input_globals_view
 /* the globals of 0x5093e4 */
 struct s_bloom_overrides
 {
-	bool flag0;
-	bool flag1;
+	bool is_enabled;
+	bool reset_requested;
 	byte unknown02[2];
-	real value4;
-	real value8;
+	real blur_pass_count;
+	real distortion;
 	real valuec;
-	real value10;
-	real value14;
-	bool flag18;
-	bool flag19;
+	real falloff;
+	real blur_scale;
+	bool source_blending_enabled;
+	bool discards_destination;
 	bool flag1a;
 	byte unknown1b;
-	real value1c;
-	real value20;
+	real composite_alpha;
+	real blur_offset;
 };
 
 s_bloom_overrides *g_bloom_overrides;
@@ -301,7 +301,7 @@ inline void hs_return_real(long thread_index, real value)
 
 inline long game_seconds_to_ticks_round(real seconds)
 {
-	return real_to_long((real)g_game_time_globals->field_2_3 * seconds);
+	return real_to_long((real)g_game_time_globals->ticks_per_second * seconds);
 }
 byte g_vehicle_ground_spray_enabled;
 bool g_campaign_modifiers_active[16];
@@ -316,18 +316,18 @@ struct s_hud_timer_view
 	long time1398;
 	short ticks139c;
 	short ticks139e;
-	short value13a0;
-	short value13a2;
+	short offset_x;
+	short offset_y;
 	short corner13a4;
-	bool flag13a6;
-	bool flag13a7;
+	bool is_paused;
+	bool countdown_enabled;
 };
 
 struct s_hud_state_view
 {
 	byte unknown0000[0x1380];
-	long time1380;
-	bool flag1384;
+	long highlight_start_time;
+	bool tutorial_highlight_enabled;
 	byte unknown1385[0x1398 - 0x1385];
 	s_hud_timer_view timer;
 };
@@ -347,10 +347,10 @@ struct s_clump_view
 /* the globals of 0x5107e8 */
 struct s_light_globals
 {
-	bool flag0;
+	bool is_switched_on;
 	byte unknown01[3];
-	long time4;
-	bool flag8;
+	long switch_start_time;
+	bool is_rendering_enabled;
 };
 
 s_light_globals *g_light_globals;
@@ -368,9 +368,9 @@ long object_list_from_players(void);
 struct s_local_player_flags_view
 {
 	byte unknown00[5];
-	bool flag5;
-	bool flag6;
-	bool flag7;
+	bool any_player_dead;
+	bool control_disabled;
+	bool allows_look_only;
 };
 
 point3f g_screen_fade_color;
@@ -380,9 +380,9 @@ point3f g_screen_fade_color;
 struct s_looping_sound_script_view
 {
 	byte unknown00[4];
-	word flags4;
+	word flags;
 	byte unknown06[2];
-	real scale8;
+	real scale;
 	byte unknown0c[0x18 - 0xc];
 };
 
@@ -395,16 +395,16 @@ extern s_sound_effect_tracks *g_sound_effect_tracks;
 struct s_script_sound_track_view
 {
 	byte unknown00[0x14];
-	bool flag14;
+	bool has_playing_effect;
 	byte unknown15[0x20 - 0x15];
-	long id20;
-	real value24;
+	long label;
+	real playback_strength;
 };
 
 struct s_new_hud_visibility_view
 {
 	byte unknown000[0x1d2];
-	bool flag1d2;
+	bool is_visible;
 };
 
 s_new_hud_visibility_view *g_new_hud_state;
@@ -416,8 +416,8 @@ extern s_view_globals *g_hud_visibility_flags;
 struct s_hud_script_flags
 {
 	byte unknown00;
-	bool flag1;
-	bool flag2;
+	bool tutorials_enabled;
+	bool messages_enabled;
 };
 
 /* a state at g_player_request_globals (1e6a40) */
@@ -427,9 +427,9 @@ extern s_player_request_globals *g_player_request_globals;
 struct s_player_hint_script_view
 {
 	byte unknown000[0x6c0];
-	long value6c0;
-	bool flag6c4;
-	bool flag6c5;
+	long override_text_id;
+	bool override_enabled;
+	bool hints_enabled;
 };
 
 /* the vehicles (a view of the object data beyond s_object) */
@@ -806,7 +806,7 @@ void object_delay_shield_recharge(long object_index, real seconds)
 	{
 		long ticks = game_seconds_to_ticks_round(seconds);
 		s_object *object = (s_object *)object_get(object_index);
-		object->value_104 = (short)PIN(ticks, 0, 0x7ffe);
+		object->shield_stun_ticks = (short)PIN(ticks, 0, 0x7ffe);
 	}
 }
 
@@ -857,7 +857,7 @@ void object_list_request_resources(long list_index, bool flag)
 struct s_cluster_resource_view
 {
 	byte unknown00[0x84];
-	byte field_84[0xb0 - 0x84];
+	byte preload_list[0xb0 - 0x84];
 };
 
 struct s_structure_resource_clusters
@@ -884,7 +884,7 @@ void cluster_request_resources_at_point(real x, real y, real z)
 	point.z = z;
 	location_find_for_position(&location, &point);
 	if (location.cluster_index >= 0 && location.cluster_index < bsp->cluster_count)
-		predicted_resources_request((s_predicted_resource_block const *)bsp->clusters[location.cluster_index].field_84, 1);
+		predicted_resources_request((s_predicted_resource_block const *)bsp->clusters[location.cluster_index].preload_list, 1);
 }
 
 struct s_hs_object_definition_view
@@ -957,7 +957,7 @@ struct s_damage_data_view
 	point3f position;
 	point3f origin;
 	byte unknown3c[0x7c - 0x3c];
-	short unknown7c;
+	short material_index;
 	byte unknown7e[0x88 - 0x7e];
 };
 
@@ -974,7 +974,7 @@ void damage_at_cutscene_flag(short cutscene_flag_index, long definition_index)
 	{
 		s_scenario_cutscene_flag_view *const &flag = &((s_scenario_cutscene_flags_view *)g_scenario)->cutscene_flags[cutscene_flag_index];
 		s_damage_data_view data;
-		data.unknown7c = NONE;
+		data.material_index = NONE;
 		damage_event_initialize((s_damage_event *)&data, definition_index);
 		point3f *position = &flag->position;
 		data.origin = *position;
@@ -991,7 +991,7 @@ void damage_apply_scripted_hit(long definition_index, long object_index)
 	if (g_current_game_options->mode != 4 && object_index != NONE)
 	{
 		s_damage_data_view data;
-		data.unknown7c = NONE;
+		data.material_index = NONE;
 		damage_event_initialize((s_damage_event *)&data, definition_index);
 		object_get_world_position(object_index, &data.position);
 		data.origin = data.position;
@@ -1067,7 +1067,7 @@ void damage_local_player_units(long definition_index)
 				if (unit_index != NONE)
 				{
 					s_damage_data_view data;
-					data.unknown7c = NONE;
+					data.material_index = NONE;
 					damage_event_initialize((s_damage_event *)&data, definition_index);
 					object_get_world_position(unit_index, &data.position);
 					data.origin = data.position;
@@ -1084,7 +1084,7 @@ struct s_player_profile_view
 {
 	__int64 unknown000;
 	byte unknown008[0x5c - 8];
-	long value5c;
+	long campaign_level;
 	byte unknown060[0x1e0 - 0x60];
 };
 
@@ -1093,7 +1093,7 @@ struct s_player_slot_view
 	byte flags;
 	byte unknown001[0x18 - 1];
 	s_player_profile_view profile;
-	long value1f8;
+	long profile_index;
 };
 
 static inline s_player_slot_view *player_slot_get(long index)
@@ -1110,8 +1110,8 @@ long player_slot_get_selected_level(short index)
 	if (slot && (slot->flags & FLAG(4)))
 	{
 		s_player_profile_view profile = slot->profile;
-		if (slot->value1f8 != NONE)
-			result = profile.value5c;
+		if (slot->profile_index != NONE)
+			result = profile.campaign_level;
 	}
 	return result;
 }
@@ -1475,8 +1475,8 @@ extern s_hs_builtin_signature const g_hs_list_count_signature = { _hs_type_short
 /* retail function not identified */
 inline void object_globals_set_value_70(long index, real value)
 {
-	if (index >= 0 && index < NUMBEROF(((s_object_globals_view *)g_object_globals)->values_70))
-		((s_object_globals_view *)g_object_globals)->values_70[index] = PIN(value, 0.0f, 1.0f);
+	if (index >= 0 && index < NUMBEROF(((s_object_globals_view *)g_object_globals)->function_values))
+		((s_object_globals_view *)g_object_globals)->function_values[index] = PIN(value, 0.0f, 1.0f);
 }
 
 inline void object_create_if_named(short name_index, bool flag)
@@ -1874,7 +1874,7 @@ void __stdcall hs_object_force_open(short function_index, long thread_index, boo
 		if (object_index != NONE)
 		{
 			s_object *object = (s_object *)object_get(object_index);
-			word *flags = &object->flags_c0;
+			word *flags = &object->physics_and_script_flags;
 			SET_FLAG(*flags, 10, *(bool *)&arguments[1]);
 		}
 		hs_thread_return_value(thread_index, 0);
@@ -1914,7 +1914,7 @@ void __stdcall function_2a1920(short function_index, long thread_index, bool ini
 		if (object_index != NONE)
 		{
 			s_object *object = (s_object *)object_get(object_index);
-			byte *flags = &object->flags19;
+			byte *flags = &object->ai_combat_flags;
 			SET_FLAG(*flags, 1, *(bool *)&arguments[1]);
 		}
 		hs_thread_return_value(thread_index, 0);
@@ -1935,7 +1935,7 @@ void __stdcall function_2a19a0(short function_index, long thread_index, bool ini
 		if (object_index != NONE)
 		{
 			s_object *object = (s_object *)object_get(object_index);
-			byte *flags = &object->flags19;
+			byte *flags = &object->ai_combat_flags;
 			SET_FLAG(*flags, 0, *(bool *)&arguments[1]);
 		}
 		hs_thread_return_value(thread_index, 0);
@@ -1952,7 +1952,7 @@ inline real object_get_body_vitality(long object_index)
 	if (object)
 	{
 		result = 0.0f;
-		if (!TEST_FIELD_BIT(object->flag_10a_2))
+		if (!TEST_FIELD_BIT(object->is_body_depleted))
 			result = object->body_vitality;
 	}
 	return result;
@@ -1982,7 +1982,7 @@ inline real object_get_shield_vitality(long object_index)
 	if (object)
 	{
 		result = 0.0f;
-		if (!TEST_FIELD_BIT(object->flag_10a_2))
+		if (!TEST_FIELD_BIT(object->is_body_depleted))
 			result = object->shield_vitality;
 	}
 	return result;
@@ -2031,7 +2031,7 @@ void __stdcall function_2a1b50(short function_index, long thread_index, bool ini
 		if (object_index != NONE)
 		{
 			s_object *object = (s_object *)object_get(object_index);
-			word *flags = &object->flags_c0;
+			word *flags = &object->physics_and_script_flags;
 			SET_FLAG(*flags, 7, !*(bool *)&arguments[1]);
 		}
 		hs_thread_return_value(thread_index, 0);
@@ -2245,7 +2245,7 @@ void __stdcall hs_object_prevent_death(short function_index, long thread_index, 
 		if (object_index != NONE)
 		{
 			s_object *object = (s_object *)object_get(object_index);
-			word *flags = &object->flags_10a;
+			word *flags = &object->vitality_status;
 			SET_FLAG(*flags, 14, *(bool *)&arguments[1]);
 		}
 		hs_thread_return_value(thread_index, 0);
@@ -2277,8 +2277,8 @@ extern s_hs_builtin_signature const g_hs_vitality_floor_test_signature = { _hs_t
 void __stdcall hs_evaluate_garbage_collection(short function_index, long thread_index, bool initialize)
 {
 	s_object_globals_view *globals = (s_object_globals_view *)g_object_globals;
-	globals->field_1 = true;
-	globals->field_2 = false;
+	globals->garbage_collection_requested = true;
+	globals->force_garbage_collection = false;
 	hs_thread_return_value(thread_index, 0);
 }
 
@@ -2289,8 +2289,8 @@ extern s_hs_builtin_signature const g_hs_garbage_collection_signature = { _hs_ty
 void __stdcall hs_evaluate_forced_collection(short function_index, long thread_index, bool initialize)
 {
 	s_object_globals_view *globals = (s_object_globals_view *)g_object_globals;
-	globals->field_1 = true;
-	globals->field_2 = true;
+	globals->garbage_collection_requested = true;
+	globals->force_garbage_collection = true;
 	hs_thread_return_value(thread_index, 0);
 }
 
@@ -2300,9 +2300,9 @@ extern s_hs_builtin_signature const g_hs_forced_collection_signature = { _hs_typ
 inline void object_globals_set_point_1c(real x, real y, real z)
 {
 	s_object_globals_view *globals = (s_object_globals_view *)g_object_globals;
-	globals->point_1c.x = x;
-	globals->point_1c.y = y;
-	globals->point_1c.z = z;
+	globals->ambient_color.x = x;
+	globals->ambient_color.y = y;
+	globals->ambient_color.z = z;
 }
 
 /* 89: void () */
@@ -2603,7 +2603,7 @@ void __stdcall hs_object_suspend_shield_recharge(short function_index, long thre
 	{
 		long object_index = arguments[0];
 		if (object_index != NONE)
-			((s_object *)object_get(object_index))->value_104 = 0x7fff;
+			((s_object *)object_get(object_index))->shield_stun_ticks = 0x7fff;
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -2824,7 +2824,7 @@ void __stdcall hs_evaluate_random_short(short function_index, long thread_index,
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		*(short *)&result = random_short_from_seed(&g_random_seeds->unknown0, *(short *)&arguments[0], *(short *)&arguments[1]);
+		*(short *)&result = random_short_from_seed(&g_random_seeds->deterministic_seed, *(short *)&arguments[0], *(short *)&arguments[1]);
 		hs_thread_return_value(thread_index, result);
 	}
 }
@@ -2834,7 +2834,7 @@ extern s_hs_builtin_signature const g_hs_random_short_signature = { _hs_type_sho
 /* random_real_between (0x259d0, random_real_between.cpp) on the first seed of g_random_seeds */
 inline real real_random_range(real lower, real upper)
 {
-	dword *seed = &g_random_seeds->unknown0;
+	dword *seed = &g_random_seeds->deterministic_seed;
 	*seed = *seed * 0x19660d + 0x3c6ef35f;
 	return lower + (upper - lower) * ((real)(*seed >> 16) * (1.0f / 65535.0f));
 }
@@ -2859,10 +2859,10 @@ extern s_hs_builtin_signature const g_hs_random_real_signature = { _hs_type_real
 void __stdcall hs_evaluate_physics_reset(short function_index, long thread_index, bool initialize)
 {
 	s_physics_globals *globals = g_physics_globals;
-	globals->unknown0 = 4.1712594f;
-	globals->unknown4 = 1.0f;
-	globals->unknown8 = 0.0011f;
-	globals->unknown18 = 0;
+	globals->gravity = 4.1712594f;
+	globals->water_density = 1.0f;
+	globals->air_density = 0.0011f;
+	globals->ground_adhesion_resume_time = 0;
 	globals->vector = *g_real_math_zero_vector3d;
 	hs_thread_return_value(thread_index, 0);
 }
@@ -2877,7 +2877,7 @@ void __stdcall hs_evaluate_gravity_scale(short function_index, long thread_index
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		g_physics_globals->unknown0 = *(real *)&arguments[0] * 4.1712594f;
+		g_physics_globals->gravity = *(real *)&arguments[0] * 4.1712594f;
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -2920,7 +2920,7 @@ void __stdcall hs_evaluate_physics_timeout(short function_index, long thread_ind
 		seconds = PIN(seconds, 0.0f, 5.0f);
 		s_game_time_globals *game_time = g_game_time_globals;
 		long game_time_now = game_time->game_time;
-		g_physics_globals->unknown18 = real_to_long(game_time->field_2_3 * seconds) + game_time_now;
+		g_physics_globals->ground_adhesion_resume_time = real_to_long(game_time->ticks_per_second * seconds) + game_time_now;
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -3046,7 +3046,7 @@ void __stdcall hs_lights_set_enabled(short function_index, long thread_index, bo
 	if (arguments)
 	{
 		bool value = *(bool *)&arguments[0];
-		g_light_globals->flag8 = value;
+		g_light_globals->is_rendering_enabled = value;
 		*(bool *)&result = value;
 		hs_thread_return_value(thread_index, result);
 	}
@@ -3290,7 +3290,7 @@ void __stdcall hs_unit_request_kill(short function_index, long thread_index, boo
 		if (unit_index != NONE)
 		{
 			s_object *unit = (s_object *)object_get(unit_index);
-			word *flags = &unit->flags_10a;
+			word *flags = &unit->vitality_status;
 			SET_FLAG(*flags, 5, true);
 			object_wake_with_parents(unit_index);
 		}
@@ -3312,7 +3312,7 @@ void __stdcall hs_unit_kill_without_reaction(short function_index, long thread_i
 		if (unit_index != NONE)
 		{
 			s_object *unit = (s_object *)object_get(unit_index);
-			word *flags = &unit->flags_10a;
+			word *flags = &unit->vitality_status;
 			SET_FLAG(*flags, 6, true);
 			object_wake_with_parents(unit_index);
 		}
@@ -3517,7 +3517,7 @@ void __stdcall function_2a37f0(short function_index, long thread_index, bool ini
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		((s_object_globals_view *)g_object_globals)->flag80 = *(bool *)&arguments[0];
+		((s_object_globals_view *)g_object_globals)->holds_final_pose = *(bool *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -3532,7 +3532,7 @@ void __stdcall function_2a3840(short function_index, long thread_index, bool ini
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		((s_object_globals_view *)g_object_globals)->flag81 = *(bool *)&arguments[0];
+		((s_object_globals_view *)g_object_globals)->filters_sound_curves = *(bool *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -3566,7 +3566,7 @@ inline short unit_get_value_138(long unit_index)
 	s_unit *unit = (s_unit *)object_try_get(unit_index, 3);
 	short result = NONE;
 	if (unit)
-		result = unit->value_138;
+		result = unit->team_index;
 	return result;
 }
 
@@ -3645,7 +3645,7 @@ extern s_hs_builtin_signature const g_hs_vehicle_entry_blocked_signature = { _hs
 inline bool unit_has_index_1fc(long unit_index)
 {
 	bool result = false;
-	if (unit_index != NONE && ((s_unit *)object_get(unit_index))->index_1fc != NONE)
+	if (unit_index != NONE && ((s_unit *)object_get(unit_index))->parent_seat_index != NONE)
 		result = true;
 	return result;
 }
@@ -3837,7 +3837,7 @@ void __stdcall hs_unit_request_exit(short function_index, long thread_index, boo
 		{
 			s_object *unit = (s_object *)object_get(unit_index);
 
-			if (unit->parent_index != NONE && ((s_unit *)unit)->index_1fc != NONE)
+			if (unit->parent_index != NONE && ((s_unit *)unit)->parent_seat_index != NONE)
 				unit_request_by_type(unit_index, 0x1d);
 		}
 		hs_thread_return_value(thread_index, 0);
@@ -3874,7 +3874,7 @@ void __stdcall hs_unit_set_health_limits(short function_index, long thread_index
 		real shield_vitality = *(real *)&arguments[2];
 		real body_vitality = *(real *)&arguments[1];
 		long unit_index = arguments[0];
-		if (unit_index != NONE && !TEST_FIELD_BIT(((s_object *)object_get(unit_index))->flag_10a_2))
+		if (unit_index != NONE && !TEST_FIELD_BIT(((s_object *)object_get(unit_index))->is_body_depleted))
 			object_set_vitality_limits(unit_index, &body_vitality, &shield_vitality);
 		hs_thread_return_value(thread_index, 0);
 	}
@@ -3974,7 +3974,7 @@ void __stdcall function_2a41a0(short function_index, long thread_index, bool ini
 		if (unit_index != NONE)
 		{
 			s_unit *unit = (s_unit *)object_get(unit_index);
-			*(long *)((byte *)unit + unit->offset_33e + 0x2c) = arguments[1];
+			*(long *)((byte *)unit + unit->animation_control_block_offset + 0x2c) = arguments[1];
 		}
 		hs_thread_return_value(thread_index, 0);
 	}
@@ -3988,7 +3988,7 @@ inline long unit_get_index_248(long unit_index)
 	s_unit *unit = (s_unit *)object_try_get(unit_index, 3);
 	long result = NONE;
 	if (unit)
-		result = unit->index_248;
+		result = unit->vehicle_driver_index;
 	return result;
 }
 
@@ -4034,7 +4034,7 @@ inline long unit_get_index_24c(long unit_index)
 	s_unit *unit = (s_unit *)object_try_get(unit_index, 3);
 	long result = NONE;
 	if (unit)
-		result = unit->index_24c;
+		result = unit->vehicle_gunner_index;
 	return result;
 }
 
@@ -4056,7 +4056,7 @@ inline short unit_get_count_23e(long unit_index)
 	s_unit *unit = (s_unit *)object_try_get(unit_index, 3);
 	short result = 0;
 	if (unit)
-		result = unit->counts_23e[0] + unit->counts_23e[1];
+		result = unit->throwable_count[0] + unit->throwable_count[1];
 	return result;
 }
 
@@ -4208,7 +4208,7 @@ void __stdcall hs_weapon_enable_output(short function_index, long thread_index, 
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		((s_object_globals_view *)g_object_globals)->flag82 = !*(bool *)&arguments[0];
+		((s_object_globals_view *)g_object_globals)->weapon_output_disabled = !*(bool *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -4551,7 +4551,7 @@ void __stdcall hs_ai_allow_grenades(short function_index, long thread_index, boo
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		g_ai_shared_state->unknown340 = *(bool *)&arguments[0];
+		g_ai_shared_state->grenades_enabled = *(bool *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -4566,7 +4566,7 @@ void __stdcall function_2a4dc0(short function_index, long thread_index, bool ini
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		g_ai_shared_state->unknown20 = *(bool *)&arguments[0];
+		g_ai_shared_state->vocalizations_enabled = *(bool *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -4654,8 +4654,8 @@ void __stdcall hs_ai_detach_unit(short function_index, long thread_index, bool i
 		if (unit_index != NONE)
 		{
 			s_unit *unit = (s_unit *)object_get(unit_index);
-			if (unit->index_12c != NONE)
-				actor_release_and_unlink(unit->index_12c, 0);
+			if (unit->actor_index != NONE)
+				actor_release_and_unlink(unit->actor_index, 0);
 		}
 		hs_thread_return_value(thread_index, 0);
 	}
@@ -4711,7 +4711,7 @@ void __stdcall hs_ai_spawn_counted(short function_index, long thread_index, bool
 		{
 			if (!(ai_index & 0xc0000000) && value > 0)
 				squad_spawn(value, (short)ai_index, NONE, 0, 1);
-			g_ai_shared_state->unknown364 = ai_index;
+			g_ai_shared_state->last_spawned_index = ai_index;
 		}
 		hs_thread_return_value(thread_index, 0);
 	}
@@ -5392,7 +5392,7 @@ inline void command_script_set_point(short type, long index, real value)
 		s_command_script *script = command_script_get(script_index);
 		script->type = type;
 		script->index_a = index;
-		script->value8 = value;
+		script->primary_argument = value;
 	}
 }
 
@@ -5405,7 +5405,7 @@ inline void command_script_set_points(short type, long index_a, long index_b, re
 		script->type = type;
 		script->index_a = index_a;
 		script->index_b = index_b;
-		script->value8 = value;
+		script->primary_argument = value;
 	}
 }
 
@@ -5438,11 +5438,11 @@ inline void command_script_set_target(short type, bool enable, long index)
 	if (script_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
-		script->flag46 = enable;
+		script->has_aim_target = enable;
 		if (enable)
 		{
-			script->type48 = type;
-			script->index4c = index;
+			script->aim_target_type = type;
+			script->aim_target_index = index;
 		}
 	}
 }
@@ -5455,12 +5455,12 @@ inline void command_script_set_value_68(real value)
 		s_command_script *script = command_script_get(script_index);
 		if (value > 0.0f)
 		{
-			script->flag64 = true;
-			script->value68 = value;
+			script->has_speed_override = true;
+			script->speed_override = value;
 		}
 		else
 		{
-			script->flag64 = false;
+			script->has_speed_override = false;
 		}
 	}
 }
@@ -5484,7 +5484,7 @@ inline void command_script_set_reals(short type, real value8, real valuec)
 	{
 		s_command_script *script = command_script_get(script_index);
 		script->type = type;
-		script->value8 = value8;
+		script->primary_argument = value8;
 		script->valuec = valuec;
 	}
 }
@@ -5506,9 +5506,9 @@ inline void command_script_set_value_60(bool enable, real value)
 	if (script_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
-		script->flag5c = enable;
+		script->is_crouching = enable;
 		if (value > 0.0001f)
-			script->value60 = 1.0f / value;
+			script->crouch_speed = 1.0f / value;
 	}
 }
 
@@ -5518,9 +5518,9 @@ inline void command_script_set_value_70(bool enable, real value)
 	if (script_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
-		script->flag6c = enable;
+		script->overrides_flight_turn = enable;
 		if (enable)
-			script->value70 = value;
+			script->flight_turn_scale = value;
 	}
 }
 
@@ -5530,9 +5530,9 @@ inline void command_script_set_flag_7f(bool value)
 	if (script_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
-		script->flag7f = value;
+		script->allows_targeting = value;
 		if (value)
-			script->flag80 = value;
+			script->allows_looking = value;
 	}
 }
 
@@ -5542,8 +5542,8 @@ inline void command_script_set_style(long style)
 	if (script_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
-		script->style88 = style;
-		script->flag86 = true;
+		script->style_index = style;
+		script->has_style_override = true;
 	}
 }
 
@@ -5551,7 +5551,7 @@ inline void command_script_set_value_84(short value)
 {
 	long script_index = g_command_script_current_index;
 	if (script_index != NONE && value >= 0 && value < 5)
-		command_script_get(script_index)->value84 = value;
+		command_script_get(script_index)->alertness_override = value;
 }
 
 inline long ai_index_get_starting_location_vehicle(long ai_index)
@@ -5763,7 +5763,7 @@ void __stdcall hs_vehicle_request_flip(short function_index, long thread_index, 
 		long unit_index = arguments[0];
 
 		request.type = 0x21;
-		request.type1c.object_index = NONE;
+		request.vehicle_entry.object_index = NONE;
 		unit_request_dispatch(unit_index, &request);
 		hs_thread_return_value(thread_index, 0);
 	}
@@ -6510,8 +6510,8 @@ inline void command_script_look_at_point(bool enable, long point_index)
 		command_script_target_point(enable, point_index);
 		if (enable)
 		{
-			script->flag50 = true;
-			script->flag51 = true;
+			script->should_face_target = true;
+			script->lowers_weapon = true;
 		}
 	}
 }
@@ -6526,8 +6526,8 @@ inline void command_script_look_at_object(bool enable, long object_index)
 		command_script_target_object(enable, object_index);
 		if (enable)
 		{
-			script->flag50 = true;
-			script->flag51 = true;
+			script->should_face_target = true;
+			script->lowers_weapon = true;
 		}
 	}
 }
@@ -6608,8 +6608,8 @@ void __stdcall hs_command_look_at_player(short function_index, long thread_index
 			command_script_target_player(enable);
 			if (enable)
 			{
-				script->flag50 = true;
-				script->flag51 = true;
+				script->should_face_target = true;
+				script->lowers_weapon = true;
 			}
 		}
 		hs_thread_return_value(thread_index, 0);
@@ -6675,7 +6675,7 @@ void __stdcall hs_command_set_firing(short function_index, long thread_index, bo
 	{
 		long index = g_command_script_current_index;
 		if (index != NONE)
-			command_script_get(index)->flag45 = *(bool *)&arguments[0];
+			command_script_get(index)->is_firing = *(bool *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -6974,7 +6974,7 @@ void __stdcall hs_command_crouch(short function_index, long thread_index, bool i
 	{
 		long index = g_command_script_current_index;
 		if (index != NONE)
-			command_script_get(index)->flag5c = *(bool *)&arguments[0];
+			command_script_get(index)->is_crouching = *(bool *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -7164,7 +7164,7 @@ void __stdcall hs_command_ignore_obstacles(short function_index, long thread_ind
 	{
 		long index = g_command_script_current_index;
 		if (index != NONE)
-			command_script_get(index)->flag75 = *(bool *)&arguments[0];
+			command_script_get(index)->ignores_obstacles = *(bool *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -7211,7 +7211,7 @@ void __stdcall hs_command_boost(short function_index, long thread_index, bool in
 	{
 		long index = g_command_script_current_index;
 		if (index != NONE)
-			command_script_get(index)->flag74 = *(bool *)&arguments[0];
+			command_script_get(index)->is_boosting = *(bool *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -7228,7 +7228,7 @@ void __stdcall hs_command_end_on_alert(short function_index, long thread_index, 
 	{
 		long index = g_command_script_current_index;
 		if (index != NONE)
-			command_script_get(index)->flag79 = *(bool *)&arguments[0];
+			command_script_get(index)->ends_on_alert = *(bool *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -7245,7 +7245,7 @@ void __stdcall hs_command_end_on_damage(short function_index, long thread_index,
 	{
 		long index = g_command_script_current_index;
 		if (index != NONE)
-			command_script_get(index)->flag7a = *(bool *)&arguments[0];
+			command_script_get(index)->ends_on_damage = *(bool *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -7262,7 +7262,7 @@ void __stdcall hs_command_set_alert_limit(short function_index, long thread_inde
 	{
 		long index = g_command_script_current_index;
 		if (index != NONE)
-			command_script_get(index)->value7c = *(short *)&arguments[0];
+			command_script_get(index)->alert_limit = *(short *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -7294,7 +7294,7 @@ void __stdcall hs_command_allow_looking(short function_index, long thread_index,
 	{
 		long index = g_command_script_current_index;
 		if (index != NONE)
-			command_script_get(index)->flag80 = *(bool *)&arguments[0];
+			command_script_get(index)->allows_looking = *(bool *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -7311,7 +7311,7 @@ void __stdcall hs_command_allow_movement(short function_index, long thread_index
 	{
 		long index = g_command_script_current_index;
 		if (index != NONE)
-			command_script_get(index)->flag81 = *(bool *)&arguments[0];
+			command_script_get(index)->allows_movement = *(bool *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -7328,7 +7328,7 @@ void __stdcall function_2a8770(short function_index, long thread_index, bool ini
 	{
 		long index = g_command_script_current_index;
 		if (index != NONE)
-			command_script_get(index)->flag82 = *(bool *)&arguments[0];
+			command_script_get(index)->allows_vocalizations = *(bool *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -7345,7 +7345,7 @@ void __stdcall function_2a87d0(short function_index, long thread_index, bool ini
 	{
 		long index = g_command_script_current_index;
 		if (index != NONE)
-			command_script_get(index)->flag83 = *(bool *)&arguments[0];
+			command_script_get(index)->suppresses_vocalizations = *(bool *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -7392,7 +7392,7 @@ void __stdcall hs_command_retry_path(short function_index, long thread_index, bo
 	{
 		long index = g_command_script_current_index;
 		if (index != NONE)
-			command_script_get(index)->flag76 = *(bool *)&arguments[0];
+			command_script_get(index)->retries_path = *(bool *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -7525,8 +7525,8 @@ void __stdcall hs_camera_use_first_person(short function_index, long thread_inde
 		long unit_index = arguments[0];
 		if (unit_index != NONE)
 		{
-			((s_hs_camera_state *)g_camera_scripting_globals)->value2 = 4;
-			((s_hs_camera_state *)g_camera_scripting_globals)->flag1 = true;
+			((s_hs_camera_state *)g_camera_scripting_globals)->mode = 4;
+			((s_hs_camera_state *)g_camera_scripting_globals)->has_new_command = true;
 			((s_hs_camera_state *)g_camera_scripting_globals)->unit_index = unit_index;
 		}
 		hs_thread_return_value(thread_index, 0);
@@ -7540,7 +7540,7 @@ extern s_hs_builtin_signature const g_hs_camera_first_person_signature = { _hs_t
 void __stdcall hs_evaluate_camera_duration(short function_index, long thread_index, bool initialize)
 {
 	long result = 0;
-	long ticks = real_to_long((real)((s_hs_camera_state *)g_camera_scripting_globals)->value14 * g_game_time_globals->rate * 30.0f);
+	long ticks = real_to_long((real)((s_hs_camera_state *)g_camera_scripting_globals)->remaining_ticks * g_game_time_globals->rate * 30.0f);
 	*(short *)&result = (short)ticks;
 	hs_thread_return_value(thread_index, result);
 }
@@ -7643,12 +7643,12 @@ void __stdcall hs_game_focus_object(short function_index, long thread_index, boo
 		s_game_options_view *options = g_current_game_options;
 		if (object_index == NONE)
 		{
-			options->value11fa = 0;
+			options->focus_type = 0;
 		}
 		else
 		{
-			options->value11fc = object_index;
-			options->value11fa = 1;
+			options->focus_object_index = object_index;
+			options->focus_type = 1;
 		}
 		hs_thread_return_value(thread_index, 0);
 	}
@@ -7677,7 +7677,7 @@ extern s_hs_builtin_signature const g_hs_game_focus_point_signature = { _hs_type
 // @retail 0x2a8e70
 void __stdcall hs_game_clear_focus(short function_index, long thread_index, bool initialize)
 {
-	g_current_game_options->value11fa = 0;
+	g_current_game_options->focus_type = 0;
 	hs_thread_return_value(thread_index, 0);
 }
 
@@ -7706,7 +7706,7 @@ void __stdcall hs_players_enable_control(short function_index, long thread_index
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		((s_local_player_flags_view *)g_local_player_assignments)->flag6 = !*(bool *)&arguments[0];
+		((s_local_player_flags_view *)g_local_player_assignments)->control_disabled = !*(bool *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -7721,7 +7721,7 @@ void __stdcall function_2a8f30(short function_index, long thread_index, bool ini
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		((s_local_player_flags_view *)g_local_player_assignments)->flag7 = *(bool *)&arguments[0];
+		((s_local_player_flags_view *)g_local_player_assignments)->allows_look_only = *(bool *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -7760,7 +7760,7 @@ void __stdcall hs_player_enable_look(short function_index, long thread_index, bo
 	if (arguments)
 	{
 		bool value = *(bool *)&arguments[0];
-		dword *flags = &g_player_control_globals->flags10;
+		dword *flags = &g_player_control_globals->look_restrictions;
 		SET_FLAG(*flags, 0, !value);
 		*(bool *)&result = value;
 		hs_thread_return_value(thread_index, result);
@@ -7774,8 +7774,8 @@ extern s_hs_builtin_signature const g_hs_player_enable_look_signature = { _hs_ty
 void __stdcall hs_player_reset_actions(short function_index, long thread_index, bool initialize)
 {
 	s_player_control_globals_view *globals = g_player_control_globals;
-	globals->flags4 = 0;
-	globals->flags8 = 0;
+	globals->action_mask = 0;
+	globals->suppression_mask = 0;
 	hs_thread_return_value(thread_index, 0);
 }
 
@@ -7786,7 +7786,7 @@ extern s_hs_builtin_signature const g_hs_player_reset_actions_signature = { _hs_
 void __stdcall hs_player_has_requested_jump(short function_index, long thread_index, bool initialize)
 {
 	long result = 0;
-	*(bool *)&result = TEST_FIELD_BIT(g_player_control_globals->bits4.bit1);
+	*(bool *)&result = TEST_FIELD_BIT(g_player_control_globals->action_flags.has_requested_jump);
 	hs_thread_return_value(thread_index, result);
 }
 
@@ -7797,7 +7797,7 @@ extern s_hs_builtin_signature const g_hs_player_jump_query_signature = { _hs_typ
 void __stdcall hs_player_has_trigger_input(short function_index, long thread_index, bool initialize)
 {
 	long result = 0;
-	*(bool *)&result = TEST_FIELD_BIT(g_player_control_globals->bits4.bit4);
+	*(bool *)&result = TEST_FIELD_BIT(g_player_control_globals->action_flags.has_trigger_input);
 	hs_thread_return_value(thread_index, result);
 }
 
@@ -7808,7 +7808,7 @@ extern s_hs_builtin_signature const g_hs_player_trigger_query_signature = { _hs_
 void __stdcall hs_player_has_requested_grenade(short function_index, long thread_index, bool initialize)
 {
 	long result = 0;
-	*(bool *)&result = TEST_FIELD_BIT(g_player_control_globals->bits4.bit5);
+	*(bool *)&result = TEST_FIELD_BIT(g_player_control_globals->action_flags.has_requested_grenade);
 	hs_thread_return_value(thread_index, result);
 }
 
@@ -7819,7 +7819,7 @@ extern s_hs_builtin_signature const g_hs_player_grenade_throw_signature = { _hs_
 void __stdcall hs_player_has_toggled_light(short function_index, long thread_index, bool initialize)
 {
 	long result = 0;
-	*(bool *)&result = TEST_FIELD_BIT(g_player_control_globals->bits4.bit20);
+	*(bool *)&result = TEST_FIELD_BIT(g_player_control_globals->action_flags.has_toggled_flashlight);
 	hs_thread_return_value(thread_index, result);
 }
 
@@ -7830,7 +7830,7 @@ extern s_hs_builtin_signature const g_hs_player_light_toggle_signature = { _hs_t
 void __stdcall hs_player_has_requested_zoom(short function_index, long thread_index, bool initialize)
 {
 	long result = 0;
-	*(bool *)&result = TEST_FIELD_BIT(g_player_control_globals->bits4.bit9);
+	*(bool *)&result = TEST_FIELD_BIT(g_player_control_globals->action_flags.has_requested_zoom);
 	hs_thread_return_value(thread_index, result);
 }
 
@@ -7841,7 +7841,7 @@ extern s_hs_builtin_signature const g_hs_player_zoom_request_signature = { _hs_t
 void __stdcall hs_player_has_switched_weapon(short function_index, long thread_index, bool initialize)
 {
 	long result = 0;
-	*(bool *)&result = TEST_FIELD_BIT(g_player_control_globals->bits4.bit7);
+	*(bool *)&result = TEST_FIELD_BIT(g_player_control_globals->action_flags.has_requested_weapon_switch);
 	hs_thread_return_value(thread_index, result);
 }
 
@@ -7852,7 +7852,7 @@ extern s_hs_builtin_signature const g_hs_player_weapon_switch_signature = { _hs_
 void __stdcall hs_player_has_switched_grenade(short function_index, long thread_index, bool initialize)
 {
 	long result = 0;
-	*(bool *)&result = TEST_FIELD_BIT(g_player_control_globals->bits4.bit8);
+	*(bool *)&result = TEST_FIELD_BIT(g_player_control_globals->action_flags.has_requested_grenade_switch);
 	hs_thread_return_value(thread_index, result);
 }
 
@@ -7863,7 +7863,7 @@ extern s_hs_builtin_signature const g_hs_player_grenade_switch_signature = { _hs
 void __stdcall hs_player_has_requested_melee(short function_index, long thread_index, bool initialize)
 {
 	long result = 0;
-	*(bool *)&result = TEST_FIELD_BIT(g_player_control_globals->bits4.bit6);
+	*(bool *)&result = TEST_FIELD_BIT(g_player_control_globals->action_flags.has_requested_melee);
 	hs_thread_return_value(thread_index, result);
 }
 
@@ -7875,9 +7875,9 @@ void __stdcall hs_player_has_primary_interaction(short function_index, long thre
 {
 	long result = 0;
 	s_player_control_globals_view *globals = g_player_control_globals;
-	globals->bits8.bit0 = true;
-	globals->bitsc.bit0 = true;
-	*(bool *)&result = TEST_FIELD_BIT(globals->bits4.bit0);
+	globals->suppression_flags.has_requested_interaction = true;
+	globals->bitsc.has_requested_interaction = true;
+	*(bool *)&result = TEST_FIELD_BIT(globals->action_flags.has_requested_interaction);
 	hs_thread_return_value(thread_index, result);
 }
 
@@ -7889,9 +7889,9 @@ void __stdcall hs_player_has_confirm_input(short function_index, long thread_ind
 {
 	long result = 0;
 	s_player_control_globals_view *globals = g_player_control_globals;
-	globals->bits8.bit2 = true;
-	globals->bitsc.bit2 = true;
-	*(bool *)&result = TEST_FIELD_BIT(globals->bits4.bit2);
+	globals->suppression_flags.has_confirmed = true;
+	globals->bitsc.has_confirmed = true;
+	*(bool *)&result = TEST_FIELD_BIT(globals->action_flags.has_confirmed);
 	hs_thread_return_value(thread_index, result);
 }
 
@@ -7903,9 +7903,9 @@ void __stdcall hs_player_has_cancel_input(short function_index, long thread_inde
 {
 	long result = 0;
 	s_player_control_globals_view *globals = g_player_control_globals;
-	globals->bits8.bit3 = true;
-	globals->bitsc.bit3 = true;
-	*(bool *)&result = TEST_FIELD_BIT(globals->bits4.bit3);
+	globals->suppression_flags.has_cancelled = true;
+	globals->bitsc.has_cancelled = true;
+	*(bool *)&result = TEST_FIELD_BIT(globals->action_flags.has_cancelled);
 	hs_thread_return_value(thread_index, result);
 }
 
@@ -7916,7 +7916,7 @@ extern s_hs_builtin_signature const g_hs_player_cancel_query_signature = { _hs_t
 void __stdcall hs_player_has_positive_yaw(short function_index, long thread_index, bool initialize)
 {
 	long result = 0;
-	*(bool *)&result = TEST_FIELD_BIT(g_player_control_globals->bits4.bit10);
+	*(bool *)&result = TEST_FIELD_BIT(g_player_control_globals->action_flags.has_looked_up);
 	hs_thread_return_value(thread_index, result);
 }
 
@@ -7927,7 +7927,7 @@ extern s_hs_builtin_signature const g_hs_player_positive_yaw_signature = { _hs_t
 void __stdcall hs_player_has_negative_yaw(short function_index, long thread_index, bool initialize)
 {
 	long result = 0;
-	*(bool *)&result = TEST_FIELD_BIT(g_player_control_globals->bits4.bit11);
+	*(bool *)&result = TEST_FIELD_BIT(g_player_control_globals->action_flags.has_looked_down);
 	hs_thread_return_value(thread_index, result);
 }
 
@@ -7938,7 +7938,7 @@ extern s_hs_builtin_signature const g_hs_player_negative_yaw_signature = { _hs_t
 void __stdcall hs_player_has_positive_pitch(short function_index, long thread_index, bool initialize)
 {
 	long result = 0;
-	*(bool *)&result = TEST_FIELD_BIT(g_player_control_globals->bits4.bit12);
+	*(bool *)&result = TEST_FIELD_BIT(g_player_control_globals->action_flags.has_turned_left);
 	hs_thread_return_value(thread_index, result);
 }
 
@@ -7949,7 +7949,7 @@ extern s_hs_builtin_signature const g_hs_player_positive_pitch_signature = { _hs
 void __stdcall hs_player_has_negative_pitch(short function_index, long thread_index, bool initialize)
 {
 	long result = 0;
-	*(bool *)&result = TEST_FIELD_BIT(g_player_control_globals->bits4.bit13);
+	*(bool *)&result = TEST_FIELD_BIT(g_player_control_globals->action_flags.has_turned_right);
 	hs_thread_return_value(thread_index, result);
 }
 
@@ -7960,7 +7960,7 @@ extern s_hs_builtin_signature const g_hs_player_negative_pitch_signature = { _hs
 void __stdcall hs_player_has_looked(short function_index, long thread_index, bool initialize)
 {
 	long result = 0;
-	*(bool *)&result = (g_player_control_globals->flags4 & 0x3c00) != 0;
+	*(bool *)&result = (g_player_control_globals->action_mask & 0x3c00) != 0;
 	hs_thread_return_value(thread_index, result);
 }
 
@@ -7971,7 +7971,7 @@ extern s_hs_builtin_signature const g_hs_player_look_query_signature = { _hs_typ
 void __stdcall hs_player_has_moved(short function_index, long thread_index, bool initialize)
 {
 	long result = 0;
-	*(bool *)&result = (g_player_control_globals->flags4 & 0x3c000) != 0;
+	*(bool *)&result = (g_player_control_globals->action_mask & 0x3c000) != 0;
 	hs_thread_return_value(thread_index, result);
 }
 
@@ -7982,7 +7982,7 @@ extern s_hs_builtin_signature const g_hs_player_movement_query_signature = { _hs
 void __stdcall hs_player_has_left_trigger(short function_index, long thread_index, bool initialize)
 {
 	long result = 0;
-	*(bool *)&result = TEST_FIELD_BIT(g_player_control_globals->bits4.bit18);
+	*(bool *)&result = TEST_FIELD_BIT(g_player_control_globals->action_flags.has_pressed_start);
 	hs_thread_return_value(thread_index, result);
 }
 
@@ -7993,7 +7993,7 @@ extern s_hs_builtin_signature const g_hs_player_left_trigger_signature = { _hs_t
 void __stdcall hs_player_has_right_trigger(short function_index, long thread_index, bool initialize)
 {
 	long result = 0;
-	*(bool *)&result = TEST_FIELD_BIT(g_player_control_globals->bits4.bit19);
+	*(bool *)&result = TEST_FIELD_BIT(g_player_control_globals->action_flags.has_pressed_back);
 	hs_thread_return_value(thread_index, result);
 }
 
@@ -8039,7 +8039,7 @@ void __stdcall hs_player_force_positive_yaw(short function_index, long thread_in
 	s_player_control_globals_view *globals = g_player_control_globals;
 	flag_set(globals->flagsc, 12, true);
 	flag_set(globals->flagsc, 13, true);
-	globals->flags4 |= FLAG(21);
+	globals->action_mask |= FLAG(21);
 	hs_thread_return_value(thread_index, 0);
 }
 
@@ -8052,7 +8052,7 @@ void __stdcall hs_player_force_negative_yaw(short function_index, long thread_in
 	s_player_control_globals_view *globals = g_player_control_globals;
 	flag_set(globals->flagsc, 12, true);
 	flag_set(globals->flagsc, 13, true);
-	globals->flags4 |= FLAG(22);
+	globals->action_mask |= FLAG(22);
 	hs_thread_return_value(thread_index, 0);
 }
 
@@ -8075,7 +8075,7 @@ extern s_hs_builtin_signature const g_hs_player_unlock_pitch_signature = { _hs_t
 void __stdcall hs_player_has_positive_zoom(short function_index, long thread_index, bool initialize)
 {
 	long result = 0;
-	*(bool *)&result = TEST_FIELD_BIT(g_player_control_globals->bits4.bit23);
+	*(bool *)&result = TEST_FIELD_BIT(g_player_control_globals->action_flags.was_stick_pushed_up);
 	hs_thread_return_value(thread_index, result);
 }
 
@@ -8086,7 +8086,7 @@ extern s_hs_builtin_signature const g_hs_player_positive_zoom_signature = { _hs_
 void __stdcall hs_player_has_negative_zoom(short function_index, long thread_index, bool initialize)
 {
 	long result = 0;
-	*(bool *)&result = TEST_FIELD_BIT(g_player_control_globals->bits4.bit24);
+	*(bool *)&result = TEST_FIELD_BIT(g_player_control_globals->action_flags.was_stick_pushed_down);
 	hs_thread_return_value(thread_index, result);
 }
 
@@ -8187,7 +8187,7 @@ extern s_hs_builtin_signature const g_hs_cutscene_end_signature = { _hs_type_voi
 // @retail 0x2a9780
 void __stdcall hs_cutscene_allow_revert(short function_index, long thread_index, bool initialize)
 {
-	((s_hs_cutscene_state *)g_cutscene_globals)->flag6 = true;
+	((s_hs_cutscene_state *)g_cutscene_globals)->allows_player_revert = true;
 	hs_thread_return_value(thread_index, 0);
 }
 
@@ -8197,7 +8197,7 @@ extern s_hs_builtin_signature const g_hs_cutscene_allow_revert_signature = { _hs
 // @retail 0x2a97a0
 void __stdcall hs_cutscene_block_revert(short function_index, long thread_index, bool initialize)
 {
-	((s_hs_cutscene_state *)g_cutscene_globals)->flag6 = false;
+	((s_hs_cutscene_state *)g_cutscene_globals)->allows_player_revert = false;
 	hs_thread_return_value(thread_index, 0);
 }
 
@@ -8211,7 +8211,7 @@ void __stdcall hs_cutscene_set_letterbox(short function_index, long thread_index
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		((s_hs_cutscene_state *)g_cutscene_globals)->flag4 = *(bool *)&arguments[0];
+		((s_hs_cutscene_state *)g_cutscene_globals)->shows_letterbox = *(bool *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -8228,8 +8228,8 @@ void __stdcall hs_cutscene_snap_letterbox(short function_index, long thread_inde
 	{
 		bool value = *(bool *)&arguments[0];
 		s_hs_cutscene_state *state = (s_hs_cutscene_state *)g_cutscene_globals;
-		state->flag4 = value;
-		state->value0 = value ? 1.0f : 0.0f;
+		state->shows_letterbox = value;
+		state->letterbox_fade = value ? 1.0f : 0.0f;
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -8274,7 +8274,7 @@ void __stdcall hs_cutscene_skip_object_placement(short function_index, long thre
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		((s_hs_cutscene_state *)g_cutscene_globals)->flag7 = *(bool *)&arguments[0];
+		((s_hs_cutscene_state *)g_cutscene_globals)->skips_object_placement = *(bool *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -8329,9 +8329,9 @@ extern s_hs_builtin_signature const g_hs_game_revert_countdown_signature = { _hs
 // @retail 0x2a9a10
 void __stdcall hs_game_request_revert(short function_index, long thread_index, bool initialize)
 {
-	main_globals.unknown6f = true;
-	main_globals.unknown75 = true;
-	main_globals.unknown74 = true;
+	main_globals.revert_pending = true;
+	main_globals.preserves_cinematic_music = true;
+	main_globals.preserves_revert_sounds = true;
 	hs_thread_return_value(thread_index, 0);
 }
 
@@ -8343,7 +8343,7 @@ void __stdcall hs_game_is_campaign_shared(short function_index, long thread_inde
 {
 	long result = 0;
 	s_game_options_view *options = g_current_game_options;
-	*(bool *)&result = options->state == 1 && options->flag134;
+	*(bool *)&result = options->state == 1 && options->is_cooperative;
 	hs_thread_return_value(thread_index, result);
 }
 
@@ -8366,7 +8366,7 @@ inline void sequence_start_stage(long stage)
 	if (g_checkpoint_sequence_globals.stage < stage)
 	{
 		g_checkpoint_sequence_globals.stage = stage;
-		g_checkpoint_sequence_globals.unknown4 = 0;
+		g_checkpoint_sequence_globals.retry_delay_ticks = 0;
 		g_checkpoint_sequence_globals.start_time = g_game_time_globals->game_time;
 		g_checkpoint_sequence_globals.unknownc = 0;
 	}
@@ -8382,10 +8382,10 @@ void __stdcall hs_lights_set_switch(short function_index, long thread_index, boo
 	{
 		s_light_globals *globals = g_light_globals;
 		bool value = *(bool *)&arguments[0];
-		if (globals->flag0 != value)
+		if (globals->is_switched_on != value)
 		{
-			globals->flag0 = value;
-			globals->time4 = g_current_game_options && g_current_game_options->flag1120 ? g_game_time_globals->game_time : 0;
+			globals->is_switched_on = value;
+			globals->switch_start_time = g_current_game_options && g_current_game_options->is_running ? g_game_time_globals->game_time : 0;
 		}
 		hs_thread_return_value(thread_index, 0);
 	}
@@ -8396,9 +8396,9 @@ extern s_hs_builtin_signature const g_hs_lights_set_switch_signature = { _hs_typ
 /* asks for a core save to be loaded */
 inline void core_load_name(char const *name)
 {
-	main_globals.field_5 = true;
-	strncpy(main_globals.field_6_2, name, sizeof(main_globals.field_6_2));
-	main_globals.field_6_2[sizeof(main_globals.field_6_2) - 1] = 0;
+	main_globals.core_load_pending = true;
+	strncpy(main_globals.core_file_name, name, sizeof(main_globals.core_file_name));
+	main_globals.core_file_name[sizeof(main_globals.core_file_name) - 1] = 0;
 }
 
 /* 576: void () */
@@ -8443,7 +8443,7 @@ void __stdcall hs_checkpoint_is_projectile_clear(short function_index, long thre
 {
 	long result = 0;
 	long value;
-	*(bool *)&result = !projectile_find_first(&value) && !((s_local_player_flags_view *)g_local_player_assignments)->flag5;
+	*(bool *)&result = !projectile_find_first(&value) && !((s_local_player_flags_view *)g_local_player_assignments)->any_player_dead;
 	hs_thread_return_value(thread_index, result);
 }
 
@@ -8538,7 +8538,7 @@ inline void looping_sound_set_scale(long tag_index, real scale)
 		if (sound_index != NONE)
 		{
 			s_looping_sound_script_view *element = looping_sound_get(sound_index);
-			element->scale8 = real_pin(scale, 0.0f, 1.0f);
+			element->scale = real_pin(scale, 0.0f, 1.0f);
 		}
 	}
 }
@@ -8759,7 +8759,7 @@ inline void looping_sound_set_flag4(long tag_index, bool value)
 		long sound_index = looping_sound_find_by_tag(tag_index);
 		if (sound_index != NONE)
 		{
-			word *flags = &looping_sound_get(sound_index)->flags4;
+			word *flags = &looping_sound_get(sound_index)->flags;
 			SET_FLAG(*flags, 4, value);
 		}
 	}
@@ -8858,8 +8858,8 @@ void __stdcall hs_sound_effect_set_scale(short function_index, long thread_index
 	if (arguments)
 	{
 		s_script_sound_track_view *state = (s_script_sound_track_view *)g_sound_effect_tracks;
-		if (state->flag14 && state->id20 == arguments[0])
-			state->value24 = *(real *)&arguments[1];
+		if (state->has_playing_effect && state->label == arguments[0])
+			state->playback_strength = *(real *)&arguments[1];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -8915,7 +8915,7 @@ void __stdcall hs_biped_request_ragdoll_death(short function_index, long thread_
 			s_object *object = object_try_get(unit_index, 1);
 			if (object)
 			{
-				word *flags = &object->flags_10a;
+				word *flags = &object->vitality_status;
 				*flags |= FLAG(6);
 				((s_unit *)object)->unit_flag27 = true;
 				object_wake_with_parents(unit_index);
@@ -8952,7 +8952,7 @@ void __stdcall hs_hud_set_visible(short function_index, long thread_index, bool 
 	if (arguments)
 	{
 		bool value = *(bool *)&arguments[0];
-		g_new_hud_state->flag1d2 = value;
+		g_new_hud_state->is_visible = value;
 		*(bool *)&result = value;
 		hs_thread_return_value(thread_index, result);
 	}
@@ -8970,7 +8970,7 @@ void __stdcall function_2aa640(short function_index, long thread_index, bool ini
 	if (arguments)
 	{
 		bool value = *(bool *)&arguments[0];
-		((s_hud_script_flags *)g_hud_visibility_flags)->flag1 = value;
+		((s_hud_script_flags *)g_hud_visibility_flags)->tutorials_enabled = value;
 		*(bool *)&result = value;
 		hs_thread_return_value(thread_index, result);
 	}
@@ -8988,7 +8988,7 @@ void __stdcall hs_hud_enable_messages(short function_index, long thread_index, b
 	if (arguments)
 	{
 		bool value = *(bool *)&arguments[0];
-		((s_hud_script_flags *)g_hud_visibility_flags)->flag2 = value;
+		((s_hud_script_flags *)g_hud_visibility_flags)->messages_enabled = value;
 		*(bool *)&result = value;
 		hs_thread_return_value(thread_index, result);
 	}
@@ -9006,9 +9006,9 @@ void __stdcall hs_hud_set_tutorial_highlight(short function_index, long thread_i
 	{
 		bool value = *(bool *)&arguments[0];
 		s_hud_state_view *hud = (s_hud_state_view *)g_hud_state;
-		if (value && !hud->flag1384)
-			hud->time1380 = g_game_time_globals->game_time;
-		hud->flag1384 = value;
+		if (value && !hud->tutorial_highlight_enabled)
+			hud->highlight_start_time = g_game_time_globals->game_time;
+		hud->tutorial_highlight_enabled = value;
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -9020,8 +9020,8 @@ extern s_hs_builtin_signature const g_hs_hud_tutorial_highlight_signature = { _h
 void __stdcall hs_hud_restart_tutorial_highlight(short function_index, long thread_index, bool initialize)
 {
 	s_hud_state_view *hud = (s_hud_state_view *)g_hud_state;
-	if (hud->flag1384)
-		hud->time1380 = g_game_time_globals->game_time;
+	if (hud->tutorial_highlight_enabled)
+		hud->highlight_start_time = g_game_time_globals->game_time;
 	hs_thread_return_value(thread_index, 0);
 }
 
@@ -9035,7 +9035,7 @@ void __stdcall hs_hud_override_hint(short function_index, long thread_index, boo
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		((s_player_hint_script_view *)g_player_request_globals)->flag6c4 = *(bool *)&arguments[0];
+		((s_player_hint_script_view *)g_player_request_globals)->override_enabled = *(bool *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -9050,7 +9050,7 @@ void __stdcall hs_hud_set_hint_text(short function_index, long thread_index, boo
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		((s_player_hint_script_view *)g_player_request_globals)->value6c0 = arguments[0];
+		((s_player_hint_script_view *)g_player_request_globals)->override_text_id = arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -9065,7 +9065,7 @@ void __stdcall hs_hud_enable_hints(short function_index, long thread_index, bool
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		((s_player_hint_script_view *)g_player_request_globals)->flag6c5 = *(bool *)&arguments[0];
+		((s_player_hint_script_view *)g_player_request_globals)->hints_enabled = *(bool *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -9300,8 +9300,8 @@ extern s_hs_builtin_signature const g_hs_camera_shake_rotation_signature = { _hs
 
 inline void rumble_set_shake_motors(real a, real b)
 {
-	g_rumble_state->value220 = a;
-	g_rumble_state->value224 = b;
+	g_rumble_state->shake_left_motor = a;
+	g_rumble_state->shake_right_motor = b;
 }
 
 /* 653: void (real, real) */
@@ -9321,12 +9321,12 @@ extern s_hs_builtin_signature const g_hs_camera_shake_rumble_signature = { _hs_t
 
 inline void point_timer_set_value(long value, real seconds)
 {
-	g_camera_effects_globals->value20 = value;
+	g_camera_effects_globals->shake_strength = value;
 	short ticks = (short)game_seconds_to_ticks_round(seconds);
-	g_camera_effects_globals->flag1 = false;
-	g_camera_effects_globals->flag0 = true;
-	g_camera_effects_globals->timer24 = ticks;
-	g_camera_effects_globals->timer26 = ticks;
+	g_camera_effects_globals->is_fading_out = false;
+	g_camera_effects_globals->is_shake_active = true;
+	g_camera_effects_globals->remaining_fade_ticks = ticks;
+	g_camera_effects_globals->fade_duration_ticks = ticks;
 }
 
 /* 654: void (real, real) */
@@ -9354,8 +9354,8 @@ void __stdcall hs_camera_shake_fade_out(short function_index, long thread_index,
 	{
 		short ticks = (short)game_seconds_to_ticks_round(*(real *)&arguments[0]);
 		s_game_speed *state = g_camera_effects_globals;
-		state->timer24 = ticks;
-		state->timer26 = ticks;
+		state->remaining_fade_ticks = ticks;
+		state->fade_duration_ticks = ticks;
 		state->flags |= FLAG(1);
 		hs_thread_return_value(thread_index, 0);
 	}
@@ -9428,7 +9428,7 @@ void __stdcall hs_hud_set_secondary_time(short function_index, long thread_index
 	{
 		short minutes = *(short *)&arguments[0];
 		short seconds = *(short *)&arguments[1];
-		((s_hud_state_view *)g_hud_state)->timer.ticks139e = (short)((minutes * 60 + seconds) * g_game_time_globals->field_2_3);
+		((s_hud_state_view *)g_hud_state)->timer.ticks139e = (short)((minutes * 60 + seconds) * g_game_time_globals->ticks_per_second);
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -9437,8 +9437,8 @@ extern s_hs_builtin_signature const g_hs_hud_secondary_time_signature = { _hs_ty
 
 __forceinline void hud_set_position(short x, short y, short corner)
 {
-	((s_hud_state_view *)g_hud_state)->timer.value13a0 = x;
-	((s_hud_state_view *)g_hud_state)->timer.value13a2 = y;
+	((s_hud_state_view *)g_hud_state)->timer.offset_x = x;
+	((s_hud_state_view *)g_hud_state)->timer.offset_y = y;
 	((s_hud_state_view *)g_hud_state)->timer.corner13a4 = PIN(corner, 0, 4);
 }
 
@@ -9465,7 +9465,7 @@ void __stdcall hs_hud_enable_timer(short function_index, long thread_index, bool
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		((s_hud_state_view *)g_hud_state)->timer.flag13a7 = *(bool *)&arguments[0];
+		((s_hud_state_view *)g_hud_state)->timer.countdown_enabled = *(bool *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -9500,10 +9500,10 @@ void __stdcall hs_hud_timer_remaining(short function_index, long thread_index, b
 	long result = 0;
 	s_hud_state_view *hud = (s_hud_state_view *)g_hud_state;
 	short ticks = 0;
-	if (hud->timer.flag13a7)
+	if (hud->timer.countdown_enabled)
 	{
 		ticks = hud->timer.ticks139c;
-		if (ticks != NONE && !hud->timer.flag13a6)
+		if (ticks != NONE && !hud->timer.is_paused)
 			ticks = hud_timer_ticks_left(&hud->timer);
 	}
 	long script_ticks;
@@ -9543,7 +9543,7 @@ void __stdcall hs_effect_set_channel_scale(short function_index, long thread_ind
 		if (globals)
 		{
 			if (index >= 0 && index < 4)
-				globals->values180[index] = *(real *)&arguments[1];
+				globals->channel_scales[index] = *(real *)&arguments[1];
 		}
 		hs_thread_return_value(thread_index, 0);
 	}
@@ -9564,7 +9564,7 @@ void __stdcall hs_effect_begin(short function_index, long thread_index, bool ini
 		{
 			if (*(bool *)&arguments[0] || !globals->flagad)
 			{
-				memset(globals->unknown000, 0, sizeof(globals->unknown000));
+				memset(globals->current_parameters, 0, sizeof(globals->current_parameters));
 				globals->flagad = true;
 			}
 			globals->flagac = true;
@@ -9595,10 +9595,10 @@ inline void timed_effect_start_fade(real seconds, real value)
 	s_timed_effect_view *globals = (s_timed_effect_view *)g_timed_effect_globals;
 	if (globals)
 	{
-		globals->flag170 = true;
-		globals->value174 = value;
-		globals->start178 = (real)g_frame_parameters.time;
-		globals->end17c = globals->start178 + seconds;
+		globals->fade_start_pending = true;
+		globals->fade_exponent = value;
+		globals->fade_start_time = (real)g_frame_parameters.time;
+		globals->fade_end_time = globals->fade_start_time + seconds;
 	}
 }
 
@@ -9640,8 +9640,8 @@ void __stdcall hs_effect_reset(short function_index, long thread_index, bool ini
 	if (globals)
 	{
 		memset(globals, 0, sizeof(*globals));
-		if (g_render_targets[18].data && !g_render_targets[18].flag95)
-			g_render_targets[18].flag95 = true;
+		if (g_render_targets[18].data && !g_render_targets[18].is_pending_release)
+			g_render_targets[18].is_pending_release = true;
 	}
 	hs_thread_return_value(thread_index, 0);
 }
@@ -9658,7 +9658,7 @@ void __stdcall hs_effect_set_near_depth(short function_index, long thread_index,
 	{
 		s_timed_effect_view *globals = (s_timed_effect_view *)g_timed_effect_globals;
 		if (globals)
-			globals->value190 = *(real *)&arguments[0];
+			globals->near_clip_distance = *(real *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -9675,7 +9675,7 @@ void __stdcall hs_effect_set_far_depth(short function_index, long thread_index, 
 	{
 		s_timed_effect_view *globals = (s_timed_effect_view *)g_timed_effect_globals;
 		if (globals)
-			globals->value194 = *(real *)&arguments[0];
+			globals->far_clip_distance = *(real *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -9687,11 +9687,11 @@ inline void timed_effect_start_blend(real a, real b, real seconds)
 	s_timed_effect_view *globals = (s_timed_effect_view *)g_timed_effect_globals;
 	if (globals)
 	{
-		globals->flag198 = true;
-		globals->start1a4 = (real)g_frame_parameters.time;
+		globals->blend_requested = true;
+		globals->blend_start_time = (real)g_frame_parameters.time;
 		globals->value19c = a;
 		globals->value1a0 = b;
-		globals->end1a8 = (real)(seconds + g_frame_parameters.time);
+		globals->blend_end_time = (real)(seconds + g_frame_parameters.time);
 	}
 }
 
@@ -9731,7 +9731,7 @@ void __stdcall hs_effect_enable_bitmap(short function_index, long thread_index, 
 {
 	s_timed_effect_view *globals = (s_timed_effect_view *)g_timed_effect_globals;
 	if (globals)
-		globals->flag1ac = true;
+		globals->bitmap_enabled = true;
 	hs_thread_return_value(thread_index, 0);
 }
 
@@ -9742,7 +9742,7 @@ inline void timed_effect_set_colors(real red0, real green0, real blue0, real alp
 	s_timed_effect_view *globals = (s_timed_effect_view *)g_timed_effect_globals;
 	if (globals)
 	{
-		globals->flag1b4 = true;
+		globals->custom_colors_enabled = true;
 		globals->color1b8.red = red0;
 		globals->color1b8.green = green0;
 		globals->color1b8.blue = blue0;
@@ -9775,7 +9775,7 @@ void __stdcall hs_effect_disable_colors(short function_index, long thread_index,
 {
 	s_timed_effect_view *globals = (s_timed_effect_view *)g_timed_effect_globals;
 	if (globals)
-		globals->flag1b4 = false;
+		globals->custom_colors_enabled = false;
 	hs_thread_return_value(thread_index, 0);
 }
 
@@ -10450,8 +10450,8 @@ inline void looping_sound_set_volumes(real a, real b, real c, real d, long e, re
 	globals->gains[1] = b;
 	globals->gains[2] = c;
 	globals->gains[3] = d;
-	globals->value238 = e;
-	globals->value23c = f;
+	globals->filter_frequency = e;
+	globals->filter_gain = f;
 	sound_driver_set_volumes((s_sound_driver_volumes const *)globals->gains);
 }
 
@@ -10494,7 +10494,7 @@ extern s_hs_builtin_signature const g_hs_cutscene_checkpoint_request_signature =
 // @retail 0x2ac3e0
 void __stdcall hs_cutscene_require_revert_check(short function_index, long thread_index, bool initialize)
 {
-	((s_hs_cutscene_state *)g_cutscene_globals)->flag22 = true;
+	((s_hs_cutscene_state *)g_cutscene_globals)->requires_revert_check = true;
 	hs_thread_return_value(thread_index, 0);
 }
 
@@ -10508,7 +10508,7 @@ void __stdcall hs_sound_allow_cutscene_loops(short function_index, long thread_i
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		g_object_looping_sound_globals->flag240 = *(bool *)&arguments[0];
+		g_object_looping_sound_globals->allows_cutscene_loops = *(bool *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -10525,7 +10525,7 @@ void __stdcall hs_screen_set_gamma(short function_index, long thread_index, bool
 	{
 		real value = *(real *)&arguments[0];
 		value = PIN(value, 0.0f, 5.0f);
-		((s_timed_effect_view *)g_timed_effect_globals)->value3f8 = value;
+		((s_timed_effect_view *)g_timed_effect_globals)->screen_gamma = value;
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -10632,7 +10632,7 @@ void __stdcall hs_bloom_enable_overrides(short function_index, long thread_index
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		g_bloom_overrides->flag0 = *(bool *)&arguments[0];
+		g_bloom_overrides->is_enabled = *(bool *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -10647,7 +10647,7 @@ void __stdcall hs_bloom_request_reset(short function_index, long thread_index, b
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		g_bloom_overrides->flag1 = *(bool *)&arguments[0];
+		g_bloom_overrides->reset_requested = *(bool *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -10662,7 +10662,7 @@ void __stdcall hs_bloom_set_passes(short function_index, long thread_index, bool
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		g_bloom_overrides->value4 = *(real *)&arguments[0];
+		g_bloom_overrides->blur_pass_count = *(real *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -10677,7 +10677,7 @@ void __stdcall hs_bloom_set_distortion(short function_index, long thread_index, 
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		g_bloom_overrides->value8 = *(real *)&arguments[0];
+		g_bloom_overrides->distortion = *(real *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -10707,7 +10707,7 @@ void __stdcall hs_bloom_set_falloff(short function_index, long thread_index, boo
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		g_bloom_overrides->value10 = *(real *)&arguments[0];
+		g_bloom_overrides->falloff = *(real *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -10722,7 +10722,7 @@ void __stdcall hs_bloom_set_scale(short function_index, long thread_index, bool 
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		g_bloom_overrides->value14 = *(real *)&arguments[0];
+		g_bloom_overrides->blur_scale = *(real *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -10737,7 +10737,7 @@ void __stdcall hs_bloom_set_blending(short function_index, long thread_index, bo
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		g_bloom_overrides->flag18 = *(bool *)&arguments[0];
+		g_bloom_overrides->source_blending_enabled = *(bool *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -10752,7 +10752,7 @@ void __stdcall hs_bloom_set_preserve(short function_index, long thread_index, bo
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		g_bloom_overrides->flag19 = *(bool *)&arguments[0];
+		g_bloom_overrides->discards_destination = *(bool *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -10782,7 +10782,7 @@ void __stdcall hs_bloom_set_alpha(short function_index, long thread_index, bool 
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		g_bloom_overrides->value1c = *(real *)&arguments[0];
+		g_bloom_overrides->composite_alpha = *(real *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -10797,7 +10797,7 @@ void __stdcall hs_bloom_set_offset(short function_index, long thread_index, bool
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		g_bloom_overrides->value20 = *(real *)&arguments[0];
+		g_bloom_overrides->blur_offset = *(real *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -10818,7 +10818,7 @@ extern s_hs_builtin_signature const g_hs_resources_request_wait_signature = { _h
 // @retail 0x2ac9f0
 void __stdcall hs_sound_skip_environment_refresh(short function_index, long thread_index, bool initialize)
 {
-	g_object_looping_sound_globals->flag241 = true;
+	g_object_looping_sound_globals->skip_environment_refresh = true;
 	hs_thread_return_value(thread_index, 0);
 }
 

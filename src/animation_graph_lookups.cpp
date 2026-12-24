@@ -317,7 +317,7 @@ c_animation_in_graph *animation_graph_choose_variant(s_graph_tag *graph, c_anima
 			animation = graph_animation_get(arg_0e6cbc, animation_id.index);
 			if (1.0f > animation->weight)
 			{
-				real random = first_seed ? random_next_real(&g_random_seeds->unknown0, NULL, 0) : random_next_real(&g_random_seeds->seed, NULL, 0);
+				real random = first_seed ? random_next_real(&g_random_seeds->deterministic_seed, NULL, 0) : random_next_real(&g_random_seeds->seed, NULL, 0);
 
 				while (animation->next_animation != NONE)
 				{
@@ -622,8 +622,8 @@ c_animation_in_graph s_graph_weapon_type::variant_find(long name, char a, char b
 			{
 				s_graph_variant *variant = &reference->variants[j];
 
-				if (variant->unknown04 == c && variant->unknown08 == d && variant->unknown0e == e &&
-					variant->unknown0f == f && variant->unknown0c == g)
+				if (variant->destination_mode == c && variant->destination_set == d && variant->unknown0e == e &&
+					variant->unknown0f == f && variant->event_kind == g)
 				{
 					return variant->animation_id;
 				}
@@ -644,17 +644,17 @@ bool animation_graph_next_suspension(s_graph_iterator3c *iterator, s_graph_tag *
 		s_graph_element3c *element;
 
 		iterator->next_index = index;
-		element = &graph->unknown3c[index];
+		element = &graph->suspension_animations[index];
 		iterator->animation_id = element->animation_id;
-		iterator->unknown10 = element->unknown14;
-		iterator->unknown0c = element->unknown10;
-		iterator->unknown00 = element->unknown08;
-		iterator->unknown08 = element->unknown0c;
+		iterator->compression_depth = element->compression_depth;
+		iterator->extension_depth = element->extension_depth;
+		iterator->marker_name = element->marker_name;
+		iterator->ray_offset = element->ray_offset;
 		iterator->index = index;
-		iterator->unknown04 = element->unknown18;
-		iterator->unknown1c = element->unknown24;
-		iterator->unknown18 = element->unknown20;
-		iterator->unknown14 = element->unknown1c;
+		iterator->damage_region_name = element->damage_region_name;
+		iterator->damaged_compression_depth = element->damaged_compression_depth;
+		iterator->damaged_extension_depth = element->damaged_extension_depth;
+		iterator->damaged_ray_offset = element->damaged_ray_offset;
 		if (iterator->animation_id.index != NONE)
 		{
 			animation_graph_request_variants(graph, iterator->animation_id);

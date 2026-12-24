@@ -37,7 +37,7 @@ char const *__cdecl havok_shape_type_get_name(long type);
 void s_havok_collision_dispatcher::havok_agent_table_install_pair(s_havok_agent_callbacks const *handlers, long first_type, long second_type,
 	long first_type_again, long second_type_again, long level)
 {
-	field_4d8c = 1;
+	has_installed_agents = 1;
 	for (long index = 0; index < alternate_types.size; ++index)
 	{
 		s_havok_alternate_shape_type const &alternate = alternate_types.data[index];
@@ -73,7 +73,7 @@ void s_havok_collision_dispatcher::havok_agent_table_install_pair(s_havok_agent_
 			for (long slot = 0; slot < 4; ++slot)
 				handler_tables[slot][first][second] = handlers->handler[slot];
 			s_havok_agent_pair_record &record = pair_records[first][second];
-			if (field_4d8d && registration_level > record.level)
+			if (checks_overrides && registration_level > record.level)
 			{
 				char buffer[1024];
 				char const *old_first = havok_shape_type_get_name(record.first_type);

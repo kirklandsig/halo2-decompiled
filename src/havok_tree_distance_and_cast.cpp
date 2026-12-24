@@ -134,8 +134,8 @@ typedef void (__cdecl *t_havok_linear_cast_query)(s_havok_child_query_body const
 struct s_havok_distance_and_cast_table
 {
 	char unknown0[0x218c];
-	t_havok_closest_points_query queries_218c[32][32];
-	t_havok_linear_cast_query path_queries_318c[32][32];
+	t_havok_closest_points_query closest_point_handlers[32][32];
+	t_havok_linear_cast_query linear_cast_handlers[32][32];
 };
 
 // a query's input: the dispatcher, the filter and the tolerance
@@ -215,7 +215,7 @@ void __cdecl havok_tree_query_linear_cast(void const *a_, void const *b_, void c
 			s_havok_child_shape_key const geometry = { shape, *key };
 			static_cast<s_havok_child_shape_key &>(child) = geometry;
 			long const kind_b = shape->kind();
-			t_havok_linear_cast_query query = input->dispatcher->path_queries_318c[kind_a][kind_b];
+			t_havok_linear_cast_query query = input->dispatcher->linear_cast_handlers[kind_a][kind_b];
 			query(a, &child, input, collector, second_collector);
 		}
 	}
@@ -291,7 +291,7 @@ void __cdecl havok_tree_query_closest_points(s_havok_child_query_body const *a, 
 				s_havok_child_shape_key const geometry = { shape, *key };
 				static_cast<s_havok_child_shape_key &>(child) = geometry;
 				long const kind_b = shape->kind();
-				t_havok_closest_points_query query = input->dispatcher->queries_218c[kind_a][kind_b];
+				t_havok_closest_points_query query = input->dispatcher->closest_point_handlers[kind_a][kind_b];
 				query(a, &child, input, collector);
 			}
 		}

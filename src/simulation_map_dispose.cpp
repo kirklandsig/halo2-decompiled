@@ -25,7 +25,7 @@ void simulation_leave_map(void)
 	if (!g_main_map_restart_in_progress)
 	{
 		s_simulation_world_owner *watcher = (s_simulation_world_owner *)g_simulation_session_tracker;
-		byte **link = (byte **)((s_simulation_world_owner *)g_simulation_session_tracker)->unknown08;
+		byte **link = (byte **)((s_simulation_world_owner *)g_simulation_session_tracker)->observer;
 		if (*link)
 		{
 			*(long *)(*link + 0x80) = 0;

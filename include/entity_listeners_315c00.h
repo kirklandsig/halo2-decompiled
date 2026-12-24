@@ -41,8 +41,8 @@ class c_havok_entity_listener_view
 public:
 	char unknown0[0x7c];
 	s_havok_entity_listener_array listeners;
-	s_havok_entity_attachment_array objects_88;
-	s_havok_entity_attachment_array objects_94;
+	s_havok_entity_attachment_array constraints;
+	s_havok_entity_attachment_array actions;
 };
 
 void __cdecl havok_entity_notify_destroyed(c_havok_entity_listener_view *entity);

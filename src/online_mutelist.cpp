@@ -132,7 +132,7 @@ bool online_mutelist_contains(long controller_index, const XUID *xuid)
 {
 	bool result = false;
 	long count = g_online_mutelist_globals.user_counts[controller_index];
-	if (count != NONE && TEST_FIELD_BIT(g_player_slots[controller_index].flag5))
+	if (count != NONE && TEST_FIELD_BIT(g_player_slots[controller_index].is_live_user))
 	{
 		for (long i = 0; i < count; i++)
 		{
@@ -172,7 +172,7 @@ inline bool network_session_local_is_leader(c_network_game_session *s)
 	bool result = false;
 	if (s->state > 2 && s->state <= 8)
 	{
-		result = s->current_member == s->value50;
+		result = s->current_member == s->leader_index;
 	}
 	return result;
 }

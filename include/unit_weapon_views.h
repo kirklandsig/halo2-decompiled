@@ -79,15 +79,15 @@ struct s_character_weapon
 {
 	byte unknown00[8];
 	long weapon_tag_index;
-	real unknown0c;
+	real maximum_firing_range;
 	real unknown10;
-	real unknown14;
-	real unknown18;
+	real default_minimum_range;
+	real default_maximum_range;
 	byte unknown1c[0x24 - 0x1c];
-	real unknown24;
-	real unknown28;
-	real unknown2c;
-	real unknown30;
+	real first_override_minimum_range;
+	real first_override_maximum_range;
+	real second_override_minimum_range;
+	real second_override_maximum_range;
 	byte unknown34[0xcc - 0x34];
 };
 

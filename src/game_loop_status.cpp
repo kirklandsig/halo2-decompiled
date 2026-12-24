@@ -11,7 +11,7 @@
 bool game_loop_running()
 {
 	bool result = false;
-	if (g_current_game_options && g_current_game_options->flag1120)
+	if (g_current_game_options && g_current_game_options->is_running)
 	{
 		result = true;
 	}

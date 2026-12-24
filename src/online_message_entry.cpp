@@ -143,12 +143,12 @@ void online_message_entry_from_summary(s_entry_source *source, s_entry *entry)
 		break;
 	}
 
-	entry->unknown20 = source->unknown20;
-	entry->unknown24 = source->unknown28;
-	entry->unknown28 = source->unknown10;
-	entry->unknown2c = source->unknown14;
-	entry->unknown30 = source->unknown18;
-	entry->unknown34 = source->unknown1c;
+	entry->message_id = source->message_id;
+	entry->title_id = source->title_id;
+	entry->context_low = source->context_low;
+	entry->context_high = source->context_high;
+	entry->sent_time_low = source->sent_time_low;
+	entry->sent_time_high = source->sent_time_high;
 	entry->unknown38 = source->unknown2c;
 	entry->unknown3a = source->unknown2e;
 }
@@ -218,11 +218,11 @@ void online_message_block_initialize(s_state_block *block)
 {
 	block->unknownc = 0;
 	memset(&block->unknownc, 0, sizeof(block->unknownc));  /* retail stores this twice */
-	block->unknown210 = 0;
-	block->unknown20c = 0;
-	block->unknown4 = 0;
-	block->unknown8 = 0;
-	block->unknown21c = 0;
-	block->unknown218 = NONE;
+	block->voice_size = 0;
+	block->voice_recording = 0;
+	block->message_kind = 0;
+	block->send_state = 0;
+	block->outgoing_message = 0;
+	block->send_task_index = NONE;
 	block->active = 1;
 }

@@ -35,10 +35,10 @@ bool __stdcall session_options_are_valid(const s_session_options *options)
 {
 	bool result;
 	if (options->type >= 0 && options->type < 6 &&
-		options->unknown4 >= 0 && options->unknown4 < 6 &&
-		options->unknown6 > 0 && options->unknown6 <= 300 &&
+		options->simulation_mode >= 0 && options->simulation_mode < 6 &&
+		options->updates_per_second > 0 && options->updates_per_second <= 300 &&
 		string_length_bounded(options->name, sizeof(options->name)) > 0 &&
-		options->unknown120 >= 0 && options->unknown120 < 16)
+		options->starting_bsp_index >= 0 && options->starting_bsp_index < 16)
 	{
 		long count = 0;
 		dword mask = options->machine_mask;
@@ -70,7 +70,7 @@ bool __stdcall session_options_are_valid(const s_session_options *options)
 						unique = unique && memcmp(&options->players[player_index].id, &options->players[j].id, sizeof(options->players[player_index].id)) != 0;
 					}
 				}
-				if (options->players[player_index].flag1)
+				if (options->players[player_index].has_left_game)
 				{
 					ok = unique && memcmp(&options->players[player_index].machine, g_network_empty_identifier, sizeof(options->players[player_index].machine)) == 0;
 				}
@@ -93,8 +93,8 @@ bool __stdcall session_options_are_valid(const s_session_options *options)
 		switch (options->type)
 		{
 		case 1:
-			ok = ok && options->unknown12a >= 0 && options->unknown12a < 4;
-			if (options->unknown12c)
+			ok = ok && options->selected_difficulty >= 0 && options->selected_difficulty < 4;
+			if (options->is_cooperative)
 			{
 				ok = ok && count > 1 && count <= 2;
 			}
@@ -130,7 +130,7 @@ bool __stdcall session_options_are_valid(const s_session_options *options)
 // @retail 0x1384a0
 bool __stdcall session_options_match(const s_session_options *a, const s_session_options *b)
 {
-	if (strcmp(a->name, b->name) == 0 && a->type == b->type && a->unknown6 == b->unknown6)
+	if (strcmp(a->name, b->name) == 0 && a->type == b->type && a->updates_per_second == b->updates_per_second)
 	{
 		dword masks[2];
 		for (long k = 0; k < 2; k++)
@@ -142,7 +142,7 @@ bool __stdcall session_options_match(const s_session_options *a, const s_session
 				for (long j = 0; j < MAXIMUM_PLAYERS_PER_SESSION; j++)
 				{
 					const s_session_player *player = &options->players[j];
-					if (player->active && !player->flag1 && memcmp(&player->machine, &options->local_machine, sizeof(s_session_machine)) == 0)
+					if (player->active && !player->has_left_game && memcmp(&player->machine, &options->local_machine, sizeof(s_session_machine)) == 0)
 					{
 						masks[k] |= 1 << (byte)player->index;
 					}
@@ -155,10 +155,10 @@ bool __stdcall session_options_match(const s_session_options *a, const s_session
 			switch (a->type)
 			{
 			case 1:
-				equal = a->unknown12c == b->unknown12c && a->unknown12a == b->unknown12a;
+				equal = a->is_cooperative == b->is_cooperative && a->selected_difficulty == b->selected_difficulty;
 				break;
 			case 2:
-				equal = memcmp(a->unknown134, b->unknown134, sizeof(a->unknown134)) == 0;
+				equal = memcmp(a->multiplayer_rules, b->multiplayer_rules, sizeof(a->multiplayer_rules)) == 0;
 				break;
 			}
 			return equal;
@@ -251,7 +251,7 @@ void __stdcall session_options_add_local_players(long count, s_session_options *
 	for (long i = 0; i < count; i++)
 	{
 		options->players[i].active = 1;
-		options->players[i].flag1 = 0;
+		options->players[i].has_left_game = 0;
 		options->players[i].machine = options->local_machine;
 		options->players[i].controller = order[i];
 		options->players[i].index = (short)i;
@@ -262,14 +262,14 @@ void __stdcall session_options_add_local_players(long count, s_session_options *
 		options->players[i].id.unknown3 = 0xff;
 		wcsncpy(options->players[i].name, L"", 0x1f);
 		options->players[i].name[0x1f] = 0;
-		memset(options->players[i].unknown5c, 0, sizeof(options->players[i].unknown5c));
+		memset(options->players[i].appearance, 0, sizeof(options->players[i].appearance));
 		if (options->type == 2)
 		{
-			options->players[i].flag98 = (byte)i;
+			options->players[i].team_index = (byte)i;
 		}
 		else
 		{
-			options->players[i].flag98 = 1;
+			options->players[i].team_index = 1;
 		}
 	}
 }

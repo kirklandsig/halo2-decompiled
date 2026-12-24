@@ -265,10 +265,10 @@ struct s_havok_component_rigid_body
 	vector3f angular_velocity;
 	byte unknown24[0x30 - 0x24];
 	/* the velocity of the surfaces the body rests on (havok_body_update_surface_velocity) */
-	hkVector4 unknown30;
+	hkVector4 conveyor_motion;
 	hkRigidBody *rigid_body;
-	byte unknown44;
-	byte flags45;
+	byte surface_velocity_mode;
+	byte flags;
 	byte unknown46[0x48 - 0x46];
 	/* the object's nodes the body drives */
 	char *nodes;
@@ -287,8 +287,8 @@ struct s_havok_contact_entities
 /* a contact (unknown7c): its impact (src/impacts.cpp) */
 struct s_havok_component_element0c
 {
-	short unknown00;
-	short unknown02;
+	short constraint_type;
+	short definition_index;
 	long impact_index;
 	s_havok_contact_entities *contact;
 };
@@ -296,7 +296,7 @@ struct s_havok_component_element0c
 /* a constraint (unknown88): its impact and the rigid bodies it joins */
 struct s_havok_component_element48
 {
-	byte unknown00[0x8];
+	byte id_and_shape_key[0x8];
 	long impact_index;
 	byte unknown0c[0x10 - 0xc];
 	short material_a;
@@ -309,7 +309,7 @@ struct s_havok_component_element48
 	byte unknown34[0x38 - 0x34];
 	real impulse;
 	byte unknown3c[0x44 - 0x3c];
-	byte flags44;
+	byte surface_flags;
 	char rigid_body_index_a;
 	char rigid_body_index_b;
 	byte unknown47;
@@ -403,50 +403,50 @@ struct s_havok_component
 	byte unknown02[2];
 	union
 	{
-		dword unknown04;
+		dword flags;
 		struct
 		{
-			dword flag0 : 1;
-			dword flag1 : 1;
-			dword flag2 : 1;
+			dword tracks_contacts : 1;
+			dword is_rotation_locked : 1;
+			dword ignores_gravity : 1;
 			dword flag3 : 1;
 			dword flag4 : 1;
-			dword flag5 : 1;
+			dword is_in_world : 1;
 			dword transformed : 1;
 			dword flag7 : 1;
-			dword flag8 : 1;
-			dword flag9 : 1;
-			dword flag10 : 1;
-			dword flag11 : 1;
-			dword flags12 : 20;
+			dword is_point_tracked : 1;
+			dword is_single_root_body : 1;
+			dword is_constrained_to_world : 1;
+			dword uses_physics_model : 1;
+			dword outside_world_flags : 20;
 		};
 		struct
 		{
 			dword : 18;
 			/* no surface-velocity push (havok_body_update_surface_velocity, havok_component_update_contact) */
-			dword flag18 : 1;
+			dword ignores_surface_velocity : 1;
 		};
 	};
 	long object_index;
 	long unknown0c;
-	long unknown10;
-	real unknown14;
-	char unknown18;
-	char unknown19;
-	bool unknown1a;
-	bool unknown1b;
-	signed char unknown1c;
+	long last_impact_time;
+	real recent_impact_speed;
+	char main_rigid_body_index;
+	char main_body_node_index;
+	bool phantom_activity;
+	bool phantom_speed_ratio;
+	signed char maximum_body_level;
 	byte unknown1d[3];
-	long unknown20;
+	long impact_list_index;
 	byte unknown24[0x30 - 0x24];
 	/* applied to the rigid bodies' transforms when transformed is set */
 	hkTransform transform;
 	s_havok_array60 rigid_bodies;
-	s_havok_array0c unknown7c;
-	s_havok_array48 unknown88;
-	s_havok_array08 *unknown94;
+	s_havok_array0c constraints;
+	s_havok_array48 contacts;
+	s_havok_array08 *phantom_overlaps;
 	hkRigidBody *rigid_body;
-	long unknown9c;
+	long query_bounds_volume;
 
 	~s_havok_component();
 	void initialize(long object_index);
@@ -514,9 +514,9 @@ inline short havok_component_main_rigid_body_index_get(s_havok_component const *
 {
 	short rigid_body_index;
 
-	if (component->unknown18 >= 0 && component->unknown18 < component->rigid_bodies.size)
+	if (component->main_rigid_body_index >= 0 && component->main_rigid_body_index < component->rigid_bodies.size)
 	{
-		rigid_body_index = component->unknown18;
+		rigid_body_index = component->main_rigid_body_index;
 	}
 	else
 	{

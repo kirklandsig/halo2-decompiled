@@ -22,7 +22,7 @@ long online_match_search(s_range_input const *input);
 struct s_system_link_globals
 {
 	bool active;
-	byte unknown01[7];
+	byte query_state[7];
 	s_session_id session_id;
 };
 
@@ -85,13 +85,13 @@ bool system_link_search_start(void *entries, long count)
 	if (!g_network_link_globals.system_link.active && g_transport_globals.initialized && g_transport_globals.started)
 	{
 		g_network_link_globals.system_link.active = true;
-		g_network_link_globals.system_link.unknown01[0] = 0;
-		*(dword *)&g_network_link_globals.system_link.unknown01[3] = 0;
+		g_network_link_globals.system_link.query_state[0] = 0;
+		*(dword *)&g_network_link_globals.system_link.query_state[3] = 0;
 		transport_get_random_identifier((byte *)&g_network_link_globals.system_link.session_id);
-		g_network_link_globals.unknown1c = count;
-		g_network_link_globals.unknown20 = entries;
+		g_network_link_globals.search_slot_count = count;
+		g_network_link_globals.search_results = entries;
 		// Re-read the stored count so its global write stays ahead of the entry clear.
-		memset(entries, 0, (*(long const *)&g_network_link_globals.unknown1c) * 0x784);
+		memset(entries, 0, (*(long const *)&g_network_link_globals.search_slot_count) * 0x784);
 	}
 	return g_network_link_globals.system_link.active;
 }
@@ -123,7 +123,7 @@ void system_link_search_update(void)
 {
 	if (g_network_link_globals.system_link.active)
 	{
-		long last_query = *(long const *)&g_network_link_globals.system_link.unknown01[3];
+		long last_query = *(long const *)&g_network_link_globals.system_link.query_state[3];
 		if ((long)(search_time() - last_query) > 1500)
 		{
 			s_network_message_session_query query;
@@ -136,11 +136,11 @@ void system_link_search_update(void)
 			address.port = 1001;
 			network_message_of_band_queue(g_network_link_globals.gateway, (long)&address, 2, sizeof(query), &query);
 			long now = search_time();
-			*(long *)&g_network_link_globals.system_link.unknown01[3] = now;
+			*(long *)&g_network_link_globals.system_link.query_state[3] = now;
 		}
-		for (long i = 0; i < g_network_link_globals.unknown1c; i++)
+		for (long i = 0; i < g_network_link_globals.search_slot_count; i++)
 		{
-			byte *entry = (byte *)g_network_link_globals.unknown20 + i * 0x784;
+			byte *entry = (byte *)g_network_link_globals.search_results + i * 0x784;
 			if (entry[0])
             {
                 long previous_time = *(long *)(entry + 4);
@@ -148,7 +148,7 @@ void system_link_search_update(void)
                 if ((long)(current_time - previous_time) > 2000)
                 {
                     memset(entry, 0, 0x784);
-                    g_network_link_globals.system_link.unknown01[0] = 1;
+                    g_network_link_globals.system_link.query_state[0] = 1;
                 }
             }
 		}
@@ -165,9 +165,9 @@ void __stdcall system_link_search_store_reply(s_network_message_session_query co
 		long free_index = NONE;
 		long match = NONE;
 		long replacement = NONE;
-		for (long i = 0; i < g_network_link_globals.unknown1c; i++)
+		for (long i = 0; i < g_network_link_globals.search_slot_count; i++)
 		{
-			byte *entry = (byte *)g_network_link_globals.unknown20 + i * 0x784;
+			byte *entry = (byte *)g_network_link_globals.search_results + i * 0x784;
 			if (!entry[0])
 			{
 				if (free_index == NONE)
@@ -185,14 +185,14 @@ void __stdcall system_link_search_store_reply(s_network_message_session_query co
 		long index = match != NONE ? match : (free_index != NONE ? free_index : (replacement != NONE ? replacement : NONE));
 		if (index != NONE)
 		{
-			byte *entry = (byte *)g_network_link_globals.unknown20 + index * 0x784;
+			byte *entry = (byte *)g_network_link_globals.search_results + index * 0x784;
 			if (index != match)
 				memset(entry, 0, 0x784);
 			if (memcmp(entry + 0x70, reply + 0xc, 0x714) != 0)
 			{
 				memcpy(entry + 0x70, reply + 0xc, 0x714);
 				entry[0x6c] = 1;
-				g_network_link_globals.system_link.unknown01[0] = 1;
+				g_network_link_globals.system_link.query_state[0] = 1;
 			}
 			entry[0] = 1;
 			*(long *)(entry + 4) = search_time();

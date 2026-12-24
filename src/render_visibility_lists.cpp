@@ -508,8 +508,8 @@ long shader_external_index_get(long mode, dword flags)
     case 1: return g_reset_storage.mode;
     case 2: return *(short *)(g_reset_storage.shader + 0x8a);
     case 3: return *(short *)(g_reset_storage.shader + 0x80);
-    case 4: return g_reset_storage.unknown_485a64;
-    case 5: return g_reset_storage.unknown_485a68;
+    case 4: return g_reset_storage.secondary_color_mode;
+    case 5: return g_reset_storage.material_switch;
     case 6:
         if (!(*g_reset_storage.shader & 2) && (bool)((g_render_view_storage.flags >> 1) & 1) && (flags & 0x2000))
             return 1;
@@ -792,9 +792,9 @@ void visible_geometry_mark_subparts(short index, bool ranges, s_geometry_visibil
 	short const *index_reference = &index;
 	byte *geometry = visible_entry_geometry(*index_reference);
 	s_visible_geometry_entry *entry = &g_visible_geometry_entries[*index_reference];
-	dword *mask = *(dword **)(entry->unknown10 + 4);
+	dword *mask = *(dword **)(entry->draw_context + 4);
 	if (first->count > 0 || second->count > 0)
-		entry->unknown00 |= 1;
+		entry->render_flags |= 1;
 	for (long i = 0; i < first->count; ++i)
 	{
 		if (!ranges)
@@ -834,9 +834,9 @@ void visible_geometry_mark_parts(short index, bool ranges, s_geometry_visibility
 	short const *index_reference = &index;
 	byte *geometry = visible_entry_geometry(*index_reference);
 	s_visible_geometry_entry *entry = &g_visible_geometry_entries[*index_reference];
-	dword *mask = *(dword **)(entry->unknown10 + 4);
+	dword *mask = *(dword **)(entry->draw_context + 4);
 	if (first->count > 0 || second->count > 0)
-		entry->unknown00 |= 1;
+		entry->render_flags |= 1;
 	for (long i = 0; i < first->count; ++i)
 	{
 		if (!ranges)
@@ -960,7 +960,7 @@ bool visible_geometry_part_is_visible(dword const *mask, short index, long part_
 {
 	// The render-entry index is passed on the stack in retail.
 	short const *index_reference = &index;
-	dword flags = g_visible_geometry_entries[*index_reference].unknown00;
+	dword flags = g_visible_geometry_entries[*index_reference].render_flags;
 	s_visible_geometry_entry *entry = &g_visible_geometry_entries[*index_reference];
 	bool result = true;
 	if (flags & 0x40)
@@ -1362,7 +1362,7 @@ void object_render_batch_prepare(bool force, long override, long object_index, r
     batch->count = 0;
     short type = NONE;
     s_render_object_header *header = &((s_render_object_header *)g_object_headers->data)[object_index & 0xffff];
-    if (header->unknown00[3] == 6) type = *(short *)((byte *)header->object + 0x134);
+    if (header->identity_and_flags[3] == 6) type = *(short *)((byte *)header->object + 0x134);
     batch->type = type;
     for (long index = 0; index < entries; ++index)
     {

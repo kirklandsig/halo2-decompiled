@@ -121,10 +121,10 @@ bool cache_files_load_map(char const *map_name)
 	byte *base = (byte *)port_checks_test_console(0);
 
 	(void)map_name;
-	cache_file_globals.field_4_7 = base;
+	cache_file_globals.tag_memory = base;
 	cache_file_globals.header.tag_data_size = 0x300;
-	cache_file_globals.header.unknown18 = 0x900;
-	cache_file_globals.header.unknown1c = 0x400 + 0x1800 + 0x900;
+	cache_file_globals.header.trailing_tag_size = 0x900;
+	cache_file_globals.header.tag_memory_size = 0x400 + 0x1800 + 0x900;
 	memset(base, 1, 0x400);
 	memset(base + 0x400 + 0x1800, 2, 0xa00);
 	cache_file_globals.loaded = true;
@@ -134,7 +134,7 @@ bool cache_files_load_map(char const *map_name)
 void cache_files_dispose_map(void)
 {
 	cache_file_globals.loaded = false;
-	cache_file_globals.field_4_7 = NULL;
+	cache_file_globals.tag_memory = NULL;
 }
 
 bool cache_files_load_structure_bsp(s_structure_bsp_reference *bsp)

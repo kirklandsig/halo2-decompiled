@@ -5,10 +5,10 @@
 struct s_seat_definition_flags
 {
 	dword unknown0 : 2;
-	dword bit2 : 1;
-	dword bit3 : 1;
+	dword can_steer : 1;
+	dword controls_weapon : 1;
 	dword unknown4 : 7;
-	dword bit11 : 1;
+	dword is_boarding_seat : 1;
 	dword bit12 : 1;
 	dword unknown13 : 19;
 };

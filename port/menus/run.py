@@ -266,7 +266,7 @@ NOTE_RE = re.compile(r"\[(?P<id>0x[0-9a-fA-F]+|\d+|any)(?: (?P<row>\d+|\?)/(?P<r
 # parents is it (c_ui_widget::is_in_window). A menu's rows are the used
 # entries of its list's data (c_ui_item_list::data, a record pool: the bits
 # of its bitmap below its high water index), and a list item (widget type 2)
-# holds the datum it shows (c_ui_list_entry::value70), so the focused item's
+# holds the datum it shows (c_ui_list_entry::datum_index), so the focused item's
 # datum says which row it is, also on a list longer than its screen, whose
 # items stay where they are while their data move. Buttons (type 3) have no
 # data: their row is their place among their sibling buttons. Offsets of the
@@ -368,7 +368,7 @@ SAVES_EVERY = 1.0
 
 # What the game holds about a game's teams, read with the
 # screens and kept at each change (read_facts):
-# - the session's game variant (c_network_game_session::data4db0, an s_game_variant
+# - the session's game variant (c_network_game_session::multiplayer_rules, an s_game_variant
 #   of include/game_variant_validation.h, which network_session_interface_get_data_4db0
 #   hands the menus): its game engine (+0x44, 1 to 9) and three bits of its
 #   flags at +0x48: bit 0 teams on, bit 5 the "no team" entry of the change
@@ -455,9 +455,9 @@ SESSION_OWN_MEMBER = 0x72d8
 SESSION_HOST_MEMBER = 0x40
 # The session's leader: the member whose copy may end the game
 # (the pause list's end game, network_session_manager_is_leader in src/network_session_leader_query.cpp:
-# current_member == value50), takes the post-game statistics' B back to its
+# current_member == leader_index), takes the post-game statistics' B back to its
 # lobby and may boot a player (network_session_interface_kick_player in
-# src/session_local_users.cpp) (c_network_game_session::value50, +0x50; removing the
+# src/session_local_users.cpp) (c_network_game_session::leader_index, +0x50; removing the
 # leader's member makes member 0 the leader, src/network_session_host_and_peers.cpp). It is
 # not always the host's member: when a host quits with two guests in, the
 # first guest may take the session over and hand the host's part on to the

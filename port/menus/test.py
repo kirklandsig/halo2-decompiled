@@ -1017,12 +1017,12 @@ def handed_on_lead_and_two_player_leaders_quit_keep_their_order():
     with open(os.path.join(ROOT, "src", "network_session_host_and_peers.cpp")) as f:
         source = f.read()
     m = re.search(r"\nbool __stdcall network_session_handle_delegate_leader\(.*?\n\{(.*?)\n\}", source, re.S)
-    assert m and "member_index == session->value50 && member_index != session->current_member" in m.group(1), \
+    assert m and "member_index == session->leader_index && member_index != session->current_member" in m.group(1), \
         "the host does not take the hand-over request from the leader alone"
     m = re.search(r"\nbool __stdcall network_session_delegate_leader\(.*?\n\{(.*?)\n\}", source, re.S)
-    assert m and m.group(1).find("session->value50 = member_index;") < m.group(1).find(
+    assert m and m.group(1).find("session->leader_index = member_index;") < m.group(1).find(
         "network_session_send_to_host(session, _network_message_type_delegate_leader") and \
-        "session->value50 = member_index;" in m.group(1), "a leader that does not host sends no request"
+        "session->leader_index = member_index;" in m.group(1), "a leader that does not host sends no request"
     with open(os.path.join(ROOT, "src", "network_session_screens.cpp")) as f:
         source = f.read()
     m = re.search(r"\nvoid session_lobby_back_pressed\(long controller\)\s*\{(.*?)\n\}", source, re.S)
@@ -1515,7 +1515,7 @@ def window_offsets_in_the_consoles_layout():
             ("c_window_channel", "focus", menus.WINDOW_FOCUS + 0x8), ("c_window_channel", "current", 0x8),
             ("c_ui_widget", "type", menus.WIDGET_TYPE), ("c_ui_widget", "parent", menus.WIDGET_PARENT),
             ("c_ui_widget", "child", menus.WIDGET_CHILD), ("c_ui_widget", "next", menus.WIDGET_NEXT),
-            ("c_ui_item_list", "data", menus.LIST_DATA), ("c_ui_list_entry", "value70", menus.ITEM_DATUM),
+            ("c_ui_item_list", "data", menus.LIST_DATA), ("c_ui_list_entry", "datum_index", menus.ITEM_DATUM),
             ("s_record_pool", "maximum_count", menus.POOL_MAXIMUM), ("s_record_pool", "size", menus.POOL_SIZE),
             ("s_record_pool", "high_water_index", menus.POOL_HIGH_WATER), ("s_record_pool", "data", menus.POOL_DATA),
             ("s_record_pool", "bitmap", menus.POOL_BITMAP))):
@@ -2998,7 +2998,7 @@ def session_offsets_in_the_consoles_layout():
              "typedef char m1[(offsetof(s_session_states, state) == 0x%x) ? 1 : -1];" % menus.MANAGER_STATE,
              "typedef char m2[(offsetof(s_session_states, session_a) == 0x%x) ? 1 : -1];" % menus.MANAGER_SESSION,
              "typedef char s0[(offsetof(c_network_game_session, state) == 0x%x) ? 1 : -1];" % menus.SESSION_STATE,
-             "typedef char s1[(offsetof(c_network_game_session, flag49a8) == 0x%x) ? 1 : -1];" % menus.SESSION_COUNTDOWN,
+             "typedef char s1[(offsetof(c_network_game_session, is_countdown_active) == 0x%x) ? 1 : -1];" % menus.SESSION_COUNTDOWN,
              "typedef char s2[(offsetof(c_network_game_session, member_count) == 0x%x) ? 1 : -1];" % menus.SESSION_MEMBERS,
              "typedef char s3[(offsetof(c_network_game_session, player_count) == 0x%x) ? 1 : -1];" % menus.SESSION_PLAYERS,
              # the player slots
@@ -3044,15 +3044,15 @@ def team_offsets_in_the_consoles_layout():
     lines = ['#include "party_and_match_sessions.h"', '#include "network_session_records.h"', '#include "player_slots.h"',
              '#include "game_variant_validation.h"', '#include "globals.h"', '#include "saved_game_storage.h"',
              '#include "mp_pause_game.h"',
-             "typedef char v0[(offsetof(c_network_game_session, data4db0) == 0x%x) ? 1 : -1];" % menus.SESSION_VARIANT,
-             "typedef char v1[(offsetof(s_game_variant, field_xcb8724) == 0x%x) ? 1 : -1];" % menus.VARIANT_ENGINE,
-             "typedef char v2[(offsetof(s_game_variant, flags48) == 0x%x) ? 1 : -1];" % menus.VARIANT_FLAGS,
+             "typedef char v0[(offsetof(c_network_game_session, multiplayer_rules) == 0x%x) ? 1 : -1];" % menus.SESSION_VARIANT,
+             "typedef char v1[(offsetof(s_game_variant, engine_type) == 0x%x) ? 1 : -1];" % menus.VARIANT_ENGINE,
+             "typedef char v2[(offsetof(s_game_variant, rule_flags) == 0x%x) ? 1 : -1];" % menus.VARIANT_FLAGS,
              # the pause list's view of the session's data: the same flags word
              "typedef char v3[(sizeof(s_mp_pause_session_view) == 0x%x + 4) ? 1 : -1];" % menus.VARIANT_FLAGS,
              "typedef char t0[(offsetof(s_player_slot_view, team) == 0x%x) ? 1 : -1];" % menus.SLOT_TEAM,
              # the handicap: the long after the team (c_handicap_settings_edit_list's +0x200)
              "typedef char t1[(offsetof(s_player_slot_view, unknown200) == 0x%x) ? 1 : -1];" % menus.SLOT_HANDICAP,
-             "typedef char f0[(offsetof(s_game_options_view, flag1128) == 0x%x) ? 1 : -1];" % menus.FINISH_FLAG,
+             "typedef char f0[(offsetof(s_game_options_view, finish_countdown_started) == 0x%x) ? 1 : -1];" % menus.FINISH_FLAG,
              "typedef char f1[(offsetof(s_game_options_view, finish_ticks_left) == 0x%x) ? 1 : -1];" %
              menus.FINISH_TICKS,
              "typedef char c0[(offsetof(s_saved_game_storage_cache, builtin_file_count) == 0x%x) ? 1 : -1];" %
@@ -3079,8 +3079,8 @@ def team_offsets_in_the_consoles_layout():
 @check
 def team_bits_from_the_source():
     """The three team bits the runner names are the source's: the pause
-    list's view of the session's flags has flag0, flag5 and flag6 at bits
-    0, 5 and 6 and offers change teams on (flag0 or flag5) and flag6; the
+    list's view of the session's flags has teams_enabled, allows_no_team and allows_team_switching at bits
+    0, 5 and 6 and offers change teams on (the first or the second) and the third; the
     variant settings' descriptors 0xd and 0x16 write bits 5 and 6 of +0x48;
     the defaults clear bits 5 and 6; the finish countdown is 7 s."""
     with open(os.path.join(ROOT, "include", "mp_pause_game.h")) as f:
@@ -3091,14 +3091,14 @@ def team_bits_from_the_source():
     for name, width in re.findall(r"dword\s+(\w+)\s*:\s*(\d+)\s*;", view):
         bits[name] = bit
         bit += int(width)
-    assert (bits["flag0"], bits["flag5"], bits["flag6"]) == (0, 5, 6), bits
+    assert (bits["teams_enabled"], bits["allows_no_team"], bits["allows_team_switching"]) == (0, 5, 6), bits
     assert sum(1 << b for b, _ in menus.VARIANT_BITS) == menus.VARIANT_BIT_MASK == 0x61
     with open(os.path.join(ROOT, "src", "mp_pause_game.cpp")) as f:
         pause = f.read()
     body = pause[pause.index("bool mp_pause_game_can_change_teams()"):]
     body = body[:body.index("\n}")]
-    assert re.search(r"\(TEST_FIELD_BIT\(session->flag0\)\s*\|\|\s*TEST_FIELD_BIT\(session->flag5\)\)\s*&&\s*"
-                     r"TEST_FIELD_BIT\(session->flag6\)", body), body
+    assert re.search(r"\(TEST_FIELD_BIT\(session->teams_enabled\)\s*\|\|\s*TEST_FIELD_BIT\(session->allows_no_team\)\)\s*&&\s*"
+                     r"TEST_FIELD_BIT\(session->allows_team_switching\)", body), body
     with open(os.path.join(ROOT, "src", "game_variant_fields.cpp")) as f:
         settings = f.read()
     table = settings[settings.index("g_game_variant_fields_table[0x70] ="):]
@@ -3111,7 +3111,7 @@ def team_bits_from_the_source():
         assert "*offset = 0x%x;" % menus.VARIANT_FLAGS in body and "param->i = %d;" % want in body, (index, body)
     with open(os.path.join(ROOT, "include", "game_variant_validation.h")) as f:
         defaults = f.read()
-    assert "result.flags48 = (result.flags48 & 0xffff8f9b) | 0xf9a;" in defaults
+    assert "result.rule_flags = (result.rule_flags & 0xffff8f9b) | 0xf9a;" in defaults
     assert 0xffff8f9b & 0x60 == 0 and 0xf9a & 0x60 == 0
     with open(os.path.join(ROOT, "include", "game_loop.h")) as f:
         assert re.search(r"#define k_game_finish_countdown_seconds 7\.0f", f.read())
@@ -3137,24 +3137,24 @@ def session_player_records_in_the_consoles_layout():
              "typedef char r4[(offsetof(s_network_session_player, member_index) == 0x%x) ? 1 : -1];" %
              menus.PLAYER_RECORD_MEMBER,
              "typedef char r5[(offsetof(s_network_session_player, slot) == 0x%x) ? 1 : -1];" % menus.PLAYER_RECORD_SLOT,
-             "typedef char r6[(offsetof(s_network_session_player, properties18) == 0x%x) ? 1 : -1];" %
+             "typedef char r6[(offsetof(s_network_session_player, requested_properties) == 0x%x) ? 1 : -1];" %
              menus.PLAYER_RECORD_ASKED,
-             "typedef char r7[(offsetof(s_network_session_player, propertiesa8) == 0x%x) ? 1 : -1];" %
+             "typedef char r7[(offsetof(s_network_session_player, assigned_properties) == 0x%x) ? 1 : -1];" %
              menus.PLAYER_RECORD_SET,
              "typedef char r8[(sizeof(s_player_properties) == sizeof(((s_network_session_player *)0)->properties18)) "
              "? 1 : -1];",
              "typedef char r9[(offsetof(s_player_properties, team) == 0x%x) ? 1 : -1];" % menus.PROPERTIES_TEAM,
-             "typedef char ra[(offsetof(s_player_properties, unknown7d) == 0x%x) ? 1 : -1];" %
+             "typedef char ra[(offsetof(s_player_properties, handicap) == 0x%x) ? 1 : -1];" %
              menus.PROPERTIES_HANDICAP,
              "typedef char rb[(offsetof(c_network_game_session, member_index) == 0x%x) ? 1 : -1];" % menus.SESSION_HOST_MEMBER,
              "typedef char rc[(offsetof(c_network_game_session, current_member) == 0x%x) ? 1 : -1];" %
              menus.SESSION_OWN_MEMBER,
-             "typedef char rf[(offsetof(c_network_game_session, value50) == 0x%x) ? 1 : -1];" % menus.SESSION_LEADER_MEMBER,
+             "typedef char rf[(offsetof(c_network_game_session, leader_index) == 0x%x) ? 1 : -1];" % menus.SESSION_LEADER_MEMBER,
              # the variant the settings edit, in the window manager
              '#include "window_channels.h"',
              "typedef char rd[(offsetof(c_window_manager, edited_variant) == 0x%x) ? 1 : -1];" %
              menus.EDITED_VARIANT,
-             "typedef char re[(offsetof(s_game_variant, flags48) == 0x%x) ? 1 : -1];" % menus.VARIANT_FLAGS]
+             "typedef char re[(offsetof(s_game_variant, rule_flags) == 0x%x) ? 1 : -1];" % menus.VARIANT_FLAGS]
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         src = os.path.join(d, "records.cpp")
         with open(src, "w") as f:
@@ -3173,11 +3173,11 @@ def session_player_records_in_the_consoles_layout():
     with open(os.path.join(ROOT, "src", "network_session_leader_query.cpp")) as f:
         leader = f.read()
     end_game = leader[leader.index("network_session_is_led_locally("):]
-    assert "arg_0->current_member == arg_0->value50" in end_game[:end_game.index("\n}")], end_game[:400]
-    assert "if (session->value50 == member_index)\n\t\tsession->value50 = 0;" in session
+    assert "arg_0->current_member == arg_0->leader_index" in end_game[:end_game.index("\n}")], end_game[:400]
+    assert "if (session->leader_index == member_index)\n\t\tsession->leader_index = 0;" in session
     asked = session[session.index("bool network_session_player_set_properties("):]
     asked = asked[:asked.index("\n}")]
-    assert "memcpy(player->properties18, properties" in asked and "propertiesa8" not in asked, asked
+    assert "memcpy(player->requested_properties, properties" in asked and "assigned_properties" not in asked, asked
     set_ = session[session.index("bool network_session_host_set_player_properties("):]
     set_ = set_[:set_.index("\n}")]
     assert "memcpy(session->players[player_index].propertiesa8, properties" in set_ and \
@@ -3199,8 +3199,8 @@ def session_player_records_in_the_consoles_layout():
         record = f.read()
     body = record[record.index("void player_slot_get_session_record("):]
     body = body[:body.index("\n}")]
-    assert "record->value7d = (char)controller->unknown200;" in body and \
-        "team = controller->unknown1fc;" in body, body
+    assert "record->handicap = (char)controller->handicap;" in body and \
+        "team = controller->team;" in body, body
     # the host's rule for the team it sets in a custom game
     with open(os.path.join(ROOT, "src", "session_local_users.cpp")) as f:
         host = f.read()
@@ -5879,7 +5879,7 @@ def the_settings_readings_are_where_the_source_keeps_them():
              ("offsetof(s_player_profile_settings, flag) + 1", m.LOOKS_AT + m.LOOKS_SIZE),
              ("offsetof(s_player_profile_settings, voice_mask)", m.MASK_AT),
              ("offsetof(s_player_profile_settings, voice_through_tv)", m.OUTPUT_AT),
-             ("offsetof(s_player_profile_settings, unknown150)", m.OFFLINE_AT),
+             ("offsetof(s_player_profile_settings, appear_offline)", m.OFFLINE_AT),
              ("offsetof(s_player_profile_settings, subtitles)", m.SUBTITLES_AT),
              ("sizeof(s_player_profile_settings)", m.PROFILE_SIZE),
              ("offsetof(s_player_control_globals_view, entries)", m.CONTROL_FIRST),
@@ -5889,7 +5889,7 @@ def the_settings_readings_are_where_the_source_keeps_them():
              ("offsetof(s_record_pool, maximum_count)", m.POOL_COUNT), ("offsetof(s_record_pool, data)", m.POOL_DATA),
              ("sizeof(s_object_header_view)", m.HEADER_SIZE),
              ("offsetof(c_window_manager, edited_variant)", m.EDITED_AT),
-             ("offsetof(s_game_variant, flags48)", m.FIELDS[0xb][1])]
+             ("offsetof(s_game_variant, rule_flags)", m.FIELDS[0xb][1])]
     lines = ['#include "%s.h"' % h for h in ("base_definitions", "globals", "screen_widgets", "window_channels",
                                                 "data_array", "slot_handler")]
     lines += ["typedef char h%d[(%s == 0x%x) ? 1 : -1];" % (i, what, at) for i, (what, at) in enumerate(holds)]
@@ -6254,7 +6254,7 @@ def the_games_readings_are_where_the_source_keeps_them():
         body = text[text.index("\n%s" % name):]
         return body[:body.index("\n}")]
     shield = function("real game_engine_get_maximum_shield(")
-    shield = shield[shield.index("else\n\t\t{\n\t\t\tswitch (engine_options()->value1c4)"):]
+    shield = shield[shield.index("else\n\t\t{\n\t\t\tswitch (engine_options()->shield_mode)"):]
     scales = [float(x) for x in re.findall(r"result \*?= ([\d.]+)f;", shield)]
     assert scales == [g.SHIELDS[n] for n in range(3)] + [g.HANDICAPS[n] for n in range(4)], scales
     clang = shutil.which("clang++")
@@ -6266,29 +6266,29 @@ def the_games_readings_are_where_the_source_keeps_them():
             ("offsetof(s_game_options_view, state)", g.STATE_AT), ("offsetof(s_game_options_view, mode)", g.MODE_AT),
             ("offsetof(s_game_options_view, difficulty)", g.DIFFICULTY),
             ("offsetof(s_game_options_view, name)", g.MAP_NAME),
-            ("offsetof(s_game_options_view, s230)", g.measuring.VARIANT_AT + g.measuring.FIELDS[0x28][1]),
-            ("offsetof(s_game_engine_globals, value6c)", g.ROUND_STATE), ("offsetof(s_game_engine_globals, value6e)", g.ROUND_NUMBER),
-            ("offsetof(s_engine_round_clock, start_time)", g.ROUND_BEGAN), ("offsetof(s_game_engine_globals, value_e0)", g.CLOCK),
-            ("offsetof(s_game_engine_globals, value_c04)", g.GOING), ("offsetof(s_game_engine_globals, engine_index) + 4", g.THINGS),
+            ("offsetof(s_game_options_view, mode_setting)", g.measuring.VARIANT_AT + g.measuring.FIELDS[0x28][1]),
+            ("offsetof(s_game_engine_globals, round_state)", g.ROUND_STATE), ("offsetof(s_game_engine_globals, current_round_index)", g.ROUND_NUMBER),
+            ("offsetof(s_engine_round_clock, start_time)", g.ROUND_BEGAN), ("offsetof(s_game_engine_globals, round_time)", g.CLOCK),
+            ("offsetof(s_game_engine_globals, requested_round_state)", g.GOING), ("offsetof(s_game_engine_globals, engine_index) + 4", g.THINGS),
             ("offsetof(s_game_engine_globals, statborg.players)", g.SCORES), ("sizeof(s_statborg_player)", g.SCORE_SIZE),
             ("offsetof(s_game_engine_globals, statborg.teams)", g.TEAM_SCORES), ("sizeof(s_statborg_team)", g.TEAM_SCORE_SIZE),
             ("offsetof(s_engine_player, local_index)", g.PLAYER_LOCAL), ("offsetof(s_engine_player, unit_index)", g.PLAYER_UNIT),
-            ("offsetof(s_engine_player, team)", g.PLAYER_TEAM), ("offsetof(s_engine_player, value_c1)", g.PLAYER_HANDICAP),
-            ("offsetof(s_engine_player, value164)", g.PLAYER_WAIT), ("offsetof(s_engine_player, value1ac)", g.PLAYER_LIVES),
+            ("offsetof(s_engine_player, team)", g.PLAYER_TEAM), ("offsetof(s_engine_player, handicap)", g.PLAYER_HANDICAP),
+            ("offsetof(s_engine_player, respawn_ticks)", g.PLAYER_WAIT), ("offsetof(s_engine_player, remaining_life_count)", g.PLAYER_LIVES),
             ("sizeof(s_engine_player)", g.PLAYER_SIZE), ("offsetof(s_multiplayer_globals_blocks, count)", g.WEAPONS_LISTED)],
         "postgame_statistics": [("offsetof(%s, tab_bar.focused)" % page, g.PAGE_AT)] + [
             ("offsetof(%s, tab%d)" % (page, i + 1), at) for i, at in enumerate(g.PAGES)],
         "hill_game_engine": [("offsetof(s_hill_move_state, hill_index)", g.HILL_AT), ("offsetof(s_hill_move_state, time_to_move)", g.HILL_AT + 4)],
-        "hill_and_territories": [("offsetof(s_territories_state, w110)", g.TERRITORIES_AT), ("offsetof(s_territories_state, w114)", g.TERRITORIES_AT + 4)],
-        "game_engine_shared_rules": [("offsetof(s_multiplayer_globals_data, objects7c)", g.EXTRAS[0]),
-                           ("offsetof(s_multiplayer_globals_data, objects84)", g.EXTRAS[1])],
+        "hill_and_territories": [("offsetof(s_territories_state, neutralization_ticks)", g.TERRITORIES_AT), ("offsetof(s_territories_state, territory_count)", g.TERRITORIES_AT + 4)],
+        "game_engine_shared_rules": [("offsetof(s_multiplayer_globals_data, paired_pickups)", g.EXTRAS[0]),
+                           ("offsetof(s_multiplayer_globals_data, individual_pickup_references)", g.EXTRAS[1])],
         "new_hud_state_and_layouts": [("sizeof(s_new_hud_drawn_status)", g.HUD_SIZE)],
         "game_engine_team_lookup": [("offsetof(s_team_globals, team_count)", g.THINGS), ("offsetof(s_team_globals, teams)", g.THINGS + 4),
                            ("sizeof(s_team_entry)", g.THING_SIZE)],
         "cutscene_state": [("offsetof(s_cutscene_globals, unknown18)", g.LINE_AT), ("offsetof(s_draw_string_globals, color)", 16),
                            ("offsetof(s_draw_string_globals, justification)", 12), ("offsetof(s_draw_string_globals, shadow)", g.TEXT_SIZE)],
         "weapons": [("offsetof(s_weapon, magazines) + 6", g.ROUNDS_AT), ("sizeof(s_weapon_magazine)", 0x10)],
-        "game_state_memory": [("offsetof(s_game_state_globals, flag2)", g.STORE_SAVED), ("offsetof(s_game_state_globals, time)", g.STORE_TIME)],
+        "game_state_memory": [("offsetof(s_game_state_globals, has_valid_save)", g.STORE_SAVED), ("offsetof(s_game_state_globals, time)", g.STORE_TIME)],
     }
     assert g.THINGS + 4 + g.THINGS_MOST * g.THING_SIZE <= g.GLOBALS_SIZE
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
@@ -6794,7 +6794,7 @@ def a_guests_game_ends_by_what_a_guest_keeps():
     where the copy is no guest): on a guest the end, the clock and a wait are read from what the game sends it."""
     g = playing
     source = " ".join(open(os.path.join(ROOT, "src", "game_engine_shared_rules.cpp"), errors="replace").read().split())
-    assert "if (first_mode == %d || globals->value_c04 == 1)" % g.GUEST in source
+    assert "if (first_mode == %d || globals->requested_round_state == 1)" % g.GUEST in source
     for guest in (False, True):
         game = PlayedGame(2, {0x2: 1}, guest=guest)
         game.run(8)

@@ -13,7 +13,7 @@ struct s_rider_object_view
 	byte unknown14[0xaa - 0x14];
 	byte object_type;
 	byte unknownab[0x1fc - 0xab];
-	short unknown1fc;
+	short parent_seat_index;
 };
 
 struct s_rider_object_header
@@ -43,7 +43,7 @@ long object_list_new_from_riders(long object_index)
 			while (child_index != NONE)
 			{
 				s_rider_object_view *child = ((s_rider_object_header *)objects->data)[child_index & 0xffff].object;
-				if ((1 << child->object_type) & 3 && child->unknown1fc != NONE)
+				if ((1 << child->object_type) & 3 && child->parent_seat_index != NONE)
 					object_list_prepend(list_index, child_index);
 				child_index = child->next_object_index;
 			}

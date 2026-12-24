@@ -5,7 +5,7 @@
 struct c_havok_tree_ray_cast
 {
     char unknown0[0x44];
-    long field_44;
+    long ray_filter;
 
     c_havok_tree_ray_cast();
 };
@@ -14,5 +14,5 @@ struct c_havok_tree_ray_cast
 // @retail 0x2df670
 c_havok_tree_ray_cast::c_havok_tree_ray_cast()
 {
-    field_44 = 0;
+    ray_filter = 0;
 }

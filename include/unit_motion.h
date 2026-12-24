@@ -12,7 +12,7 @@ struct s_unit_motion
 	real position;
 	real velocity;
 	real acceleration;
-	real field_10_4;
+	real ramp_up_duration;
 	real coast_time;
 	real deceleration;
 	real s_type_8c87de;

@@ -37,7 +37,7 @@ void c_havok_sphere_motion::push_at(const __m128 &force, const __m128 &point)
 void c_havok_sphere_motion::add_torque(const __m128 &vector)
 {
 	sum = _mm_add_ps(sum, vector);
-	sum.m128_f32[3] = 1.0f;
+	sum.components[3] = 1.0f;
 }
 
 // @retail 0x319cd0

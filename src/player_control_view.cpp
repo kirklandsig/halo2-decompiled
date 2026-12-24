@@ -19,14 +19,14 @@ struct yaw_pitch2f
 /* 0x44 of an entry (0x24 bytes) */
 struct s_player_control_aim
 {
-	long value44;
-	long value48;
+	long object_index;
+	long marker_index;
 	long player_index;
 	byte unknown50[0xc];
-	short value5c;
+	short flags;
 	byte unknown5e[2];
-	real value60;
-	real value64;
+	real primary_score;
+	real secondary_score;
 };
 
 struct s_player_control_target
@@ -40,16 +40,16 @@ struct s_player_control_entry
 {
 	long unit_index;
 	byte unknown04[8];
-	short value0c;
-	short value0e;
+	short blocked_buttons;
+	short blocked_until_release;
 	yaw_pitch2f facing;
 	byte unknown18[0x10];
-	short value28;
-	char value2a;
-	char value2b;
-	short value2c;
-	short value2e;
-	byte value30;
+	short weapon_set_identifier;
+	char main_hand_slot;
+	char offhand_slot;
+	short next_grenade_index;
+	short desired_zoom_level;
+	byte can_recenter_pitch;
 	byte unknown31[0x13];
 	s_player_control_aim aim;
 	byte unknown68[4];
@@ -57,8 +57,8 @@ struct s_player_control_entry
 	byte unknown78[8];
 	real minimum_pitch;
 	real maximum_pitch;
-	byte value88;
-	byte value89;
+	byte is_crouch_held;
+	byte is_zoom_held;
 	byte unknown8a[0xa];
 };
 
@@ -66,10 +66,10 @@ struct s_player_control_globals
 {
 	bool initialized;
 	byte unknown01[3];
-	dword flags4;
-	dword flags8;
+	dword recorded_actions;
+	dword blocked_actions;
 	dword flagsc;
-	dword flags10;
+	dword look_restrictions;
 	s_player_control_entry entries[k_maximum_local_players];
 };
 
@@ -88,11 +88,11 @@ struct s_control_object
 	byte unknown00[0x150];
 	vector3f forward;
 	byte unknown15c[0x214 - 0x15c];
-	byte value214[4];
+	byte desired_weapons[4];
 	byte unknown218[0x23d - 0x218];
-	char value23d;
+	char next_grenade_index;
 	byte unknown23e[3];
-	char value241;
+	char desired_zoom_level;
 };
 
 struct s_object_header
@@ -158,12 +158,12 @@ static inline s_player_control_entry *player_control_local_state(long player_ind
 
 static inline void player_control_aim_reset(s_player_control_aim *aim)
 {
-	aim->value60 = 0.0f;
-	aim->value64 = 0.0f;
-	aim->value44 = NONE;
-	aim->value48 = NONE;
+	aim->primary_score = 0.0f;
+	aim->secondary_score = 0.0f;
+	aim->object_index = NONE;
+	aim->marker_index = NONE;
 	aim->player_index = NONE;
-	aim->value5c = 0;
+	aim->flags = 0;
 }
 
 static inline void player_control_target_reset(s_player_control_target *target)
@@ -190,18 +190,18 @@ void player_control_set_unit(long player_index, long unit_index)
 		{
 			memset(entry, 0, sizeof(*entry));
 			entry->maximum_pitch = 1.4922565f;
-			entry->value89 = 0;
-			entry->value88 = 0;
-			entry->value30 = 0;
+			entry->is_zoom_held = 0;
+			entry->is_crouch_held = 0;
+			entry->can_recenter_pitch = 0;
 			entry->minimum_pitch = -1.4922565f;
-			entry->value0c = 0;
-			entry->value0e = 0;
+			entry->blocked_buttons = 0;
+			entry->blocked_until_release = 0;
 			entry->unit_index = unit_index;
-			entry->value28 = NONE;
-			entry->value2a = NONE;
-			entry->value2b = NONE;
-			entry->value2c = NONE;
-			entry->value2e = NONE;
+			entry->weapon_set_identifier = NONE;
+			entry->main_hand_slot = NONE;
+			entry->offhand_slot = NONE;
+			entry->next_grenade_index = NONE;
+			entry->desired_zoom_level = NONE;
 			player_control_aim_reset(&entry->aim);
 			player_control_target_new(&entry->target);
 
@@ -210,9 +210,9 @@ void player_control_set_unit(long player_index, long unit_index)
 				s_control_object *object = ((s_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
 
 				player_control_entry_set_facing(entry, &object->forward);
-				*(long *)&entry->value28 = *(long *)object->value214;
-				entry->value2c = object->value23d;
-				entry->value2e = object->value241;
+				*(long *)&entry->weapon_set_identifier = *(long *)object->desired_weapons;
+				entry->next_grenade_index = object->next_grenade_index;
+				entry->desired_zoom_level = object->desired_zoom_level;
 			}
 		}
 	}
@@ -222,9 +222,9 @@ void player_control_set_unit(long player_index, long unit_index)
 struct s_player_control_seat
 {
 	dword : 2;
-	dword flag2 : 1;
+	dword is_driver : 1;
 	dword : 1;
-	dword flag4 : 1;
+	dword uses_vehicle_center : 1;
 	dword : 27;
 	byte unknown04[0x60 - 4];
 	byte camera[0xb0 - 0x60];
@@ -285,7 +285,7 @@ void player_control_get_camera(long player_index, s_player_control_camera *camer
 			camera->unit_index = unit->parent_index;
 			camera->camera = seat->camera;
 			camera->seat_index = unit->seat_index;
-			if (TEST_FIELD_BIT(seat->flag4) && TEST_FIELD_BIT(seat->flag2))
+			if (TEST_FIELD_BIT(seat->uses_vehicle_center) && TEST_FIELD_BIT(seat->is_driver))
 			{
 				object_get_center_of_mass(camera->unit_index, &camera->position);
 			}
@@ -310,8 +310,8 @@ real unit_zoom_level_scale(long unit_index, short field_240); /* unit_view_scali
 /* the field of view of a player's unit at its zoom level */
 struct s_player_control_fov
 {
-	real field_0;
-	real field_4;
+	real base_angle;
+	real effective_angle;
 };
 
 // Returns the field of view at the current zoom, keeping the base angle if the result is out of range.
@@ -320,28 +320,28 @@ real player_control_zoomed_view_angle(long player_index)
 {
 	s_player_control_entry *entry = player_control_local_state(player_index);
 	s_player_control_fov local_0;
-	local_0.field_4 = g_camera_default_fov;
+	local_0.effective_angle = g_camera_default_fov;
 
 	if (entry->unit_index != NONE)
 	{
-		short field_240 = entry->value2e;
+		short field_240 = entry->desired_zoom_level;
 		s_player_control_unit *unit = PLAYER_CONTROL_UNIT(entry->unit_index);
-		local_0.field_0 = ((s_player_control_fov_definition *)g_tag_instances[unit->definition_index & 0xffff].data)->field_of_view;
+		local_0.base_angle = ((s_player_control_fov_definition *)g_tag_instances[unit->definition_index & 0xffff].data)->field_of_view;
 		real magnification;
 
-		local_0.field_4 = local_0.field_0;
+		local_0.effective_angle = local_0.base_angle;
 		magnification = unit_zoom_level_scale(entry->unit_index, field_240);
 		if (magnification != 1.0f)
 		{
-			real zoomed = local_0.field_0 / magnification;
+			real zoomed = local_0.base_angle / magnification;
 
 			if (zoomed > 0.031415928f && 3.1101768f > zoomed)
 			{
-				local_0.field_4 = zoomed;
+				local_0.effective_angle = zoomed;
 			}
 		}
 	}
-	return local_0.field_4;
+	return local_0.effective_angle;
 }
 
 // Clears shared control flags, detaches all local units and marks the control state initialized.
@@ -350,10 +350,10 @@ void player_control_reset_users(void)
 {
 	s_player_control_globals *globals = player_control_globals();
 
-	globals->flags8 = 0;
-	globals->flags4 = 0;
+	globals->blocked_actions = 0;
+	globals->recorded_actions = 0;
 	globals->flagsc = 0;
-	globals->flags10 = 0;
+	globals->look_restrictions = 0;
 	for (long i = 0; i < k_maximum_local_players; i++)
 	{
 		player_control_set_unit(i, NONE);
@@ -397,7 +397,7 @@ real player_control_get_aim_score(long player_index)
 {
 	s_player_control_globals *globals = player_control_globals();
 
-	return globals->entries[player_index].aim.value60 > globals->entries[player_index].aim.value64 ? globals->entries[player_index].aim.value60 : globals->entries[player_index].aim.value64;
+	return globals->entries[player_index].aim.primary_score > globals->entries[player_index].aim.secondary_score ? globals->entries[player_index].aim.primary_score : globals->entries[player_index].aim.secondary_score;
 }
 
 // Returns the targeted player index if the player still has a unit, or -1 otherwise.
@@ -428,7 +428,7 @@ short player_control_current_magnification_index(long player_index)
 
 	if (player_index != NONE)
 	{
-		result = player_control_globals()->entries[player_index].value2e;
+		result = player_control_globals()->entries[player_index].desired_zoom_level;
 	}
 	return result;
 }
@@ -441,14 +441,14 @@ void player_control_on_object_deleted(long datum_index)
 	{
 		s_player_control_entry *entry = &player_control_globals()->entries[i];
 
-		if (entry->aim.value44 == datum_index)
+		if (entry->aim.object_index == datum_index)
 		{
-			entry->aim.value60 = 0.0f;
-			entry->aim.value64 = 0.0f;
-			entry->aim.value44 = NONE;
-			entry->aim.value48 = NONE;
+			entry->aim.primary_score = 0.0f;
+			entry->aim.secondary_score = 0.0f;
+			entry->aim.object_index = NONE;
+			entry->aim.marker_index = NONE;
 			entry->aim.player_index = NONE;
-			entry->aim.value5c = 0;
+			entry->aim.flags = 0;
 		}
 	}
 }
@@ -460,8 +460,8 @@ struct s_player_action_flags1c
 	dword bit1 : 1;
 	dword bit2 : 1;
 	dword bit3 : 1;
-	dword bit4 : 1;
-	dword bit5 : 1;
+	dword is_confirm_down : 1;
+	dword is_cancel_down : 1;
 	dword unknown : 26;
 };
 
@@ -469,7 +469,7 @@ struct s_player_action_flags20
 {
 	word bit0 : 1;
 	word bit1 : 1;
-	word bit2 : 1;
+	word primary_pressed : 1;
 	word bit3 : 1;
 	word unknown : 12;
 };
@@ -482,16 +482,16 @@ struct s_player_action
 	byte unknown0c[4];
 	real pitch;
 	real yaw;
-	dword flags18;
+	dword unit_commands;
 	union
 	{
-		dword flags1c;
-		s_player_action_flags1c bits1c;
+		dword request_flags;
+		s_player_action_flags1c request_bits;
 	};
 	union
 	{
-		word flags20;
-		s_player_action_flags20 bits20;
+		word interaction_flags;
+		s_player_action_flags20 interaction_bits;
 	};
 	byte unknown22[2];
 	real zoom;
@@ -510,153 +510,153 @@ struct s_player_action_triggers
 // @retail 0x187b30
 void player_control_update_action_flags(s_player_action *action, s_player_action_triggers const *triggers)
 {
-	if (action->flags20 & FLAG(2))
+	if (action->interaction_flags & FLAG(2))
 	{
-		g_player_control_globals->flags4 |= FLAG(0);
+		g_player_control_globals->action_mask |= FLAG(0);
 	}
-	if (action->flags18 & FLAG(1))
+	if (action->unit_commands & FLAG(1))
 	{
-		g_player_control_globals->flags4 |= FLAG(1);
+		g_player_control_globals->action_mask |= FLAG(1);
 	}
-	if (action->flags18 & FLAG(26))
+	if (action->unit_commands & FLAG(26))
 	{
-		g_player_control_globals->flags4 |= FLAG(5);
+		g_player_control_globals->action_mask |= FLAG(5);
 	}
-	if (action->flags18 & FLAG(2))
+	if (action->unit_commands & FLAG(2))
 	{
-		g_player_control_globals->flags4 |= FLAG(20);
+		g_player_control_globals->action_mask |= FLAG(20);
 	}
-	if (action->flags18 & FLAG(5))
+	if (action->unit_commands & FLAG(5))
 	{
-		g_player_control_globals->flags4 |= FLAG(6);
+		g_player_control_globals->action_mask |= FLAG(6);
 	}
-	if (action->flags1c & FLAG(4))
+	if (action->request_flags & FLAG(4))
 	{
-		g_player_control_globals->flags4 |= FLAG(2);
+		g_player_control_globals->action_mask |= FLAG(2);
 	}
-	if (action->flags1c & FLAG(5))
+	if (action->request_flags & FLAG(5))
 	{
-		g_player_control_globals->flags4 |= FLAG(3);
+		g_player_control_globals->action_mask |= FLAG(3);
 	}
-	if (action->flags1c & FLAG(2))
+	if (action->request_flags & FLAG(2))
 	{
-		g_player_control_globals->flags4 |= FLAG(9);
+		g_player_control_globals->action_mask |= FLAG(9);
 	}
-	if (action->flags1c & FLAG(0))
+	if (action->request_flags & FLAG(0))
 	{
-		g_player_control_globals->flags4 |= FLAG(7);
+		g_player_control_globals->action_mask |= FLAG(7);
 	}
-	if (action->flags1c & FLAG(1))
+	if (action->request_flags & FLAG(1))
 	{
-		g_player_control_globals->flags4 |= FLAG(8);
+		g_player_control_globals->action_mask |= FLAG(8);
 	}
 	if (action->trigger > 0.0f)
 	{
-		g_player_control_globals->flags4 |= FLAG(4);
+		g_player_control_globals->action_mask |= FLAG(4);
 	}
 	if (triggers->left > 0)
 	{
-		g_player_control_globals->flags4 |= FLAG(18);
+		g_player_control_globals->action_mask |= FLAG(18);
 	}
 	if (triggers->right > 0)
 	{
-		g_player_control_globals->flags4 |= FLAG(19);
+		g_player_control_globals->action_mask |= FLAG(19);
 	}
 	if (action->yaw > 0.0f)
 	{
-		g_player_control_globals->flags4 |= FLAG(10);
+		g_player_control_globals->action_mask |= FLAG(10);
 	}
 	else if (action->yaw < 0.0f)
 	{
-		g_player_control_globals->flags4 |= FLAG(11);
+		g_player_control_globals->action_mask |= FLAG(11);
 	}
 	if (action->pitch > 0.0f)
 	{
-		g_player_control_globals->flags4 |= FLAG(12);
+		g_player_control_globals->action_mask |= FLAG(12);
 	}
 	else if (action->pitch < 0.0f)
 	{
-		g_player_control_globals->flags4 |= FLAG(13);
+		g_player_control_globals->action_mask |= FLAG(13);
 	}
 	if (action->throttle_i > 0.0f)
 	{
-		g_player_control_globals->flags4 |= FLAG(14);
+		g_player_control_globals->action_mask |= FLAG(14);
 	}
 	else if (action->throttle_i < 0.0f)
 	{
-		g_player_control_globals->flags4 |= FLAG(15);
+		g_player_control_globals->action_mask |= FLAG(15);
 	}
 	if (action->throttle_j > 0.0f)
 	{
-		g_player_control_globals->flags4 |= FLAG(16);
+		g_player_control_globals->action_mask |= FLAG(16);
 	}
 	else if (action->throttle_j < 0.0f)
 	{
-		g_player_control_globals->flags4 |= FLAG(17);
+		g_player_control_globals->action_mask |= FLAG(17);
 	}
 	if (action->zoom > 0.0f)
 	{
-		g_player_control_globals->flags4 |= FLAG(23);
+		g_player_control_globals->action_mask |= FLAG(23);
 	}
 	else if (action->zoom < 0.0f)
 	{
-		g_player_control_globals->flags4 |= FLAG(24);
+		g_player_control_globals->action_mask |= FLAG(24);
 	}
 
 	s_player_control_globals_view *globals = g_player_control_globals;
-	if (TEST_FIELD_BIT(globals->bits8.bit0))
+	if (TEST_FIELD_BIT(globals->suppression_flags.has_requested_interaction))
 	{
-		action->flags20 = (action->flags20 & ~(FLAG(1) | FLAG(2))) | FLAG(3);
+		action->interaction_flags = (action->interaction_flags & ~(FLAG(1) | FLAG(2))) | FLAG(3);
 	}
-	else if (TEST_FIELD_BIT(g_player_control_globals->bitsc.bit0))
+	else if (TEST_FIELD_BIT(g_player_control_globals->bitsc.has_requested_interaction))
 	{
-		SET_FLAG(globals->flagsc, 0, TEST_FIELD_BIT(action->bits20.bit2));
-		action->flags20 = (action->flags20 & ~(FLAG(1) | FLAG(2))) | FLAG(3);
-	}
-
-	if (TEST_FIELD_BIT(globals->bits8.bit2))
-	{
-		action->flags1c &= ~FLAG(4);
-	}
-	else if (TEST_FIELD_BIT(g_player_control_globals->bitsc.bit2))
-	{
-		SET_FLAG(globals->flagsc, 2, TEST_FIELD_BIT(action->bits1c.bit4));
-		action->flags1c &= ~FLAG(4);
+		SET_FLAG(globals->flagsc, 0, TEST_FIELD_BIT(action->interaction_bits.primary_pressed));
+		action->interaction_flags = (action->interaction_flags & ~(FLAG(1) | FLAG(2))) | FLAG(3);
 	}
 
-	if (TEST_FIELD_BIT(globals->bits8.bit3))
+	if (TEST_FIELD_BIT(globals->suppression_flags.has_confirmed))
 	{
-		action->flags1c &= ~FLAG(5);
+		action->request_flags &= ~FLAG(4);
 	}
-	else if (TEST_FIELD_BIT(g_player_control_globals->bitsc.bit3))
+	else if (TEST_FIELD_BIT(g_player_control_globals->bitsc.has_confirmed))
 	{
-		SET_FLAG(globals->flagsc, 3, TEST_FIELD_BIT(action->bits1c.bit5));
-		action->flags1c &= ~FLAG(5);
+		SET_FLAG(globals->flagsc, 2, TEST_FIELD_BIT(action->request_bits.is_confirm_down));
+		action->request_flags &= ~FLAG(4);
 	}
 
-	s_player_control_flags bits = globals->bits4;
-	if (TEST_FIELD_BIT(bits.bit21))
+	if (TEST_FIELD_BIT(globals->suppression_flags.has_cancelled))
+	{
+		action->request_flags &= ~FLAG(5);
+	}
+	else if (TEST_FIELD_BIT(g_player_control_globals->bitsc.has_cancelled))
+	{
+		SET_FLAG(globals->flagsc, 3, TEST_FIELD_BIT(action->request_bits.is_cancel_down));
+		action->request_flags &= ~FLAG(5);
+	}
+
+	s_player_control_flags bits = globals->action_flags;
+	if (TEST_FIELD_BIT(bits.forces_upward_look))
 	{
 		action->yaw = (real)fabs(action->yaw);
 	}
-	else if (TEST_FIELD_BIT(bits.bit22))
+	else if (TEST_FIELD_BIT(bits.forces_downward_look))
 	{
 		action->yaw = -(real)fabs(action->yaw);
 	}
 
-	if (TEST_FIELD_BIT(globals->bitsc.bit12))
+	if (TEST_FIELD_BIT(globals->bitsc.has_turned_left))
 	{
 		action->pitch = action->pitch > 0.0f ? 0.0f : action->pitch;
 	}
-	if (TEST_FIELD_BIT(globals->bitsc.bit13))
+	if (TEST_FIELD_BIT(globals->bitsc.has_turned_right))
 	{
 		action->pitch = action->pitch > 0.0f ? action->pitch : 0.0f;
 	}
-	if (TEST_FIELD_BIT(globals->bitsc.bit10))
+	if (TEST_FIELD_BIT(globals->bitsc.has_looked_up))
 	{
 		action->yaw = action->yaw > 0.0f ? 0.0f : action->yaw;
 	}
-	if (TEST_FIELD_BIT(globals->bitsc.bit11))
+	if (TEST_FIELD_BIT(globals->bitsc.has_looked_down))
 	{
 		action->yaw = action->yaw > 0.0f ? action->yaw : 0.0f;
 	}
@@ -679,7 +679,7 @@ struct s_control_pitch_camera
 struct s_control_turn_seat
 {
 	byte field_0[8];
-	long field_8;
+	long marker_name;
 	byte field_c[0x88 - 0xc];
 	real minimum;
 	real maximum;
@@ -689,8 +689,8 @@ struct s_control_turn_seat
 struct s_control_pitch_unit
 {
 	byte field_0[0x7c];
-	vector3f field_7c;
-	vector3f field_88;
+	vector3f up;
+	vector3f linear_velocity;
 };
 
 real magnitude3d(vector3f const *v);
@@ -739,7 +739,7 @@ void __stdcall player_control_apply_look_delta(long player_index, real yaw_delta
 		s_control_turn_seat *seat = &((s_control_turn_seat *)PLAYER_CONTROL_UNIT_DEFINITION(unit->definition_index)->seats)[camera.seat_index];
 		if (seat->minimum != 0.0f || seat->maximum != 0.0f)
 		{
-			object_find_markers(camera.unit_index, seat->field_8, &marker, 1, false);
+			object_find_markers(camera.unit_index, seat->marker_name, &marker, 1, false);
 			yaw_pitch2f angles;
 			player_control_direction_to_angles(&angles, &marker.matrix.forward);
 			real lower = seat->minimum + angles.yaw;
@@ -772,11 +772,11 @@ void __stdcall player_control_apply_look_delta(long player_index, real yaw_delta
 		{
 			minimum = definition->minimum;
 			maximum = definition->maximum;
-			if (camera.seat_index != NONE && unit->field_7c.k > 0.2f)
+			if (camera.seat_index != NONE && unit->up.k > 0.2f)
 			{
 				vector3f direction;
 				seat_direction_from_yaw_187510(&direction, entry->facing.yaw, 0.0f);
-				real angle = 1.5707964f - vector3f_angle_between(&direction, &unit->field_7c);
+				real angle = 1.5707964f - vector3f_angle_between(&direction, &unit->up);
 				minimum -= angle;
 				maximum -= angle;
 				target -= angle;
@@ -784,10 +784,10 @@ void __stdcall player_control_apply_look_delta(long player_index, real yaw_delta
 			minimum = control_pitch_pin(minimum, -1.4922565f, 1.4922565f);
 			maximum = control_pitch_pin(maximum, -1.4922565f, 1.4922565f);
 		}
-		if (target != 0.0f || entry->value30)
+		if (target != 0.0f || entry->can_recenter_pitch)
 		{
 			real amount = (real)fabs(entry->facing.pitch - target) * 0.63661975f;
-			real movement = magnitude3d(&unit->field_88) * g_game_time_globals->rate;
+			real movement = magnitude3d(&unit->linear_velocity) * g_game_time_globals->rate;
 			if (target != 0.0f)
 			{
 				real rate = movement * amount * 0.08f;

@@ -190,8 +190,8 @@ void __stdcall game_engine_score_unit_death(void *engine_globals, long object_in
 	byte damage_code = code;
 	if (victim != NONE)
 		victim_team = (char)g_player_records->data[(victim & 0xffff) * 0x21c + 0xc0];
-	long cutoff = game_time_clock_tick_count() - real_to_long((real)g_game_time_globals->field_2_3 * 4.0f);
-	long recent = game_time_clock_tick_count() - real_to_long((real)g_game_time_globals->field_2_3 * 6.0f);
+	long cutoff = game_time_clock_tick_count() - real_to_long((real)g_game_time_globals->ticks_per_second * 4.0f);
+	long recent = game_time_clock_tick_count() - real_to_long((real)g_game_time_globals->ticks_per_second * 6.0f);
 	s_object_damage_view *object = *(s_object_damage_view **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
 	short reported_slot = NONE;
 	bool consider_team = true;
@@ -332,8 +332,8 @@ void game_engine_add_player_statistic(long player_index, long counter, s_statbor
 {
 	long index = player_index & 0xffff;
 	((s_object_values *)statistics)->values[index][field] = (short)PIN_126660(((s_object_values *)statistics)->values[index][field] + (short)delta, -30000, 30000);
-	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->value28 != NONE)
-		simulation_entity_mark_changed(g_multiplayer_match_state->value28, 1 << index);
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->statborg_entity_index != NONE)
+		simulation_entity_mark_changed(g_multiplayer_match_state->statborg_entity_index, 1 << index);
 	if (counter != NONE) game_results_set_statistic(index, NONE, counter, ((s_object_values *)statistics)->values[index][field]);
 	if (by_team && game_engine_is_team_variant())
 	{
@@ -350,8 +350,8 @@ void game_engine_clear_player_statistic(long object_index, long column, s_object
 	s_object_values *const *table_reference = &table;
 	long index = object_index & 0xffff;
 	(*table_reference)->values[index][column] = 0;
-	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->value28 != NONE)
-		simulation_entity_mark_changed(g_multiplayer_match_state->value28, 1 << index);
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->statborg_entity_index != NONE)
+		simulation_entity_mark_changed(g_multiplayer_match_state->statborg_entity_index, 1 << index);
 }
 
 // Clears every statistic for one player and marks the row for replication.
@@ -361,8 +361,8 @@ void game_engine_reset_player_statistics(long object_index, s_object_values *tab
 	s_object_values *const *table_reference = &table;
 	long index = object_index & 0xffff;
 	memset((*table_reference)->values[index], 0, sizeof(table->values[index]));
-	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->value28 != NONE)
-		simulation_entity_mark_changed(g_multiplayer_match_state->value28, 1 << index);
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->statborg_entity_index != NONE)
+		simulation_entity_mark_changed(g_multiplayer_match_state->statborg_entity_index, 1 << index);
 }
 
 // Adds round scores to player and team totals, resets streaks and clears round scores when required.
@@ -379,10 +379,10 @@ void game_engine_accumulate_round_scores(s_object_values *table)
 		if (row[0] != 0)
 		{
 			row[1] += row[0];
-			if (!g_current_game_options->flag1128)
+			if (!g_current_game_options->finish_countdown_started)
 				row[0] = 0;
-			if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->value28 != NONE)
-				simulation_entity_mark_changed(g_multiplayer_match_state->value28, 1 << i);
+			if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->statborg_entity_index != NONE)
+				simulation_entity_mark_changed(g_multiplayer_match_state->statborg_entity_index, 1 << i);
 		}
 	}
 	long team = 0;
@@ -392,10 +392,10 @@ void game_engine_accumulate_round_scores(s_object_values *table)
 		if (row[0] != 0)
 		{
 			row[1] += row[0];
-			if (!g_current_game_options->flag1128)
+			if (!g_current_game_options->finish_countdown_started)
 				row[0] = 0;
-			if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->value28 != NONE)
-				simulation_entity_mark_changed(g_multiplayer_match_state->value28, 1 << (team + 16));
+			if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->statborg_entity_index != NONE)
+				simulation_entity_mark_changed(g_multiplayer_match_state->statborg_entity_index, 1 << (team + 16));
 		}
 		team++;
 	} while (team < 8);
@@ -621,10 +621,10 @@ void game_engine_swap_player_statistics(long first, s_object_values *table, long
 		memcpy(temporary, table->values[first], sizeof(temporary));
 		memcpy(table->values[first], table->values[*second_reference], sizeof(temporary));
 		memcpy(table->values[*second_reference], temporary, sizeof(temporary));
-		if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->value28 != NONE)
-			simulation_entity_mark_changed(g_multiplayer_match_state->value28, 1 << first);
-		if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->value28 != NONE)
-			simulation_entity_mark_changed(g_multiplayer_match_state->value28, 1 << *second_reference);
+		if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->statborg_entity_index != NONE)
+			simulation_entity_mark_changed(g_multiplayer_match_state->statborg_entity_index, 1 << first);
+		if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->statborg_entity_index != NONE)
+			simulation_entity_mark_changed(g_multiplayer_match_state->statborg_entity_index, 1 << *second_reference);
 	}
 }
 
@@ -690,8 +690,8 @@ void game_engine_record_betrayal_assist(long arg_1f407d, long player_index, s_ob
 		else if (value > 30000)
 			value = 30000;
 		*entry = (short)value;
-		if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->value28 != NONE)
-			simulation_entity_mark_changed(g_multiplayer_match_state->value28, 1 << index);
+		if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->statborg_entity_index != NONE)
+			simulation_entity_mark_changed(g_multiplayer_match_state->statborg_entity_index, 1 << index);
 	}
 }
 
@@ -849,8 +849,8 @@ void game_engine_add_team_statistic(long team, s_statborg *statistics, long fiel
  else if (value > 30000)
   value = 30000;
  *entry = (short)value;
- if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->value28 != NONE)
-  simulation_entity_mark_changed(g_multiplayer_match_state->value28, 1 << (team + 16));
+ if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->statborg_entity_index != NONE)
+  simulation_entity_mark_changed(g_multiplayer_match_state->statborg_entity_index, 1 << (team + 16));
  if (counter != NONE)
   game_results_set_statistic(NONE, team, counter, *entry);
 }
@@ -962,7 +962,7 @@ void player_hint_draw(long local_player_index)
    if (!entry)
     return;
    word delay = *(word *)(entry + 4);
-   if (delay && g_game_time_globals->field_2_3 * delay <= state->time)
+   if (delay && g_game_time_globals->ticks_per_second * delay <= state->time)
     return;
    string_handle = player_hint_get_string_id(state->current);
   }

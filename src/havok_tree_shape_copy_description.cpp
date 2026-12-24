@@ -18,13 +18,13 @@ public:
 
 struct s_havok_tree_shape_values : s_havok_rounded_shape_values
 {
-	long field_8;
+	long tree_code;
 };
 
 class c_havok_tree_shape_source_view : public c_havok_rounded_shape_view
 {
 public:
-	long field_10;
+	long tree_code;
 
 	void havok_tree_shape_get_description(s_havok_tree_shape_values *out) const;
 };
@@ -34,5 +34,5 @@ public:
 void c_havok_tree_shape_source_view::havok_tree_shape_get_description(s_havok_tree_shape_values *out) const
 {
 	havok_shape_export_common_fields(out);
-	out->field_8 = field_10;
+	out->tree_code = tree_code;
 }

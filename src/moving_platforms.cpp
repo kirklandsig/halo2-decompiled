@@ -22,7 +22,7 @@ struct s_carried_object
 	byte unknown0bc[4];
 	word flag0 : 1;
 	word flag1 : 1;
-	word flag2 : 1;
+	word is_carried_by_platform : 1;
 	word : 13;
 };
 
@@ -39,7 +39,7 @@ struct s_carrier_definition
 {
 	word unknown00;
 	word : 7;
-	word flag7 : 1;
+	word rotates_riders : 1;
 	word : 8;
 };
 
@@ -74,7 +74,7 @@ bool object_move_with_platform(long object_index, vector3f *delta, bool rotate, 
 static inline real game_time_ticks_as_real(void)
 {
 	s_game_time_globals *globals = g_game_time_globals;
-	short ticks = globals->field_2_3;
+	short ticks = globals->ticks_per_second;
 	real rate = (real)ticks;
 	return rate;
 }
@@ -85,7 +85,7 @@ static __forceinline bool carried_object_motion_apply(long object_index, vector3
 	s_carried_object *object = headers[object_index & 0xffff].object;
 	bool result = false;
 
-	if (TEST_FIELD_BIT(object->flag2))
+	if (TEST_FIELD_BIT(object->is_carried_by_platform))
 	{
 		long platform_index = object->platform_index;
 		for (long i = 0; i < g_object_carrier_list->object_count; i++)
@@ -103,7 +103,7 @@ static __forceinline bool carried_object_motion_apply(long object_index, vector3
 					{
 						transform4x3f matrix;
 						object_compute_world_transform(object_index, &matrix);
-						if (rotate && TEST_FIELD_BIT(definition->flag7))
+						if (rotate && TEST_FIELD_BIT(definition->rotates_riders))
 						{
 							transform4x3f moved;
 							vector3f previous_velocity;
@@ -188,10 +188,10 @@ void platform_mark_carried_objects(long object_index)
 		if ((header->flags & 1) && !(header->flags & 0x18))
 		{
 			s_carried_object *child = header->object;
-			if (!TEST_FIELD_BIT(child->flag2))
+			if (!TEST_FIELD_BIT(child->is_carried_by_platform))
 			{
 				s_carried_object *attached = ((s_carried_object_header *)pool->data)[index & 0xffff].object;
-				attached->flag2 = true;
+				attached->is_carried_by_platform = true;
 				attached->platform_index = object_index;
 				object_wake_with_parents(index);
 				if ((1 << header->type) & 0x3c)

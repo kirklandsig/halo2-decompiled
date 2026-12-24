@@ -286,8 +286,8 @@ static long heap_case(const char *name, char *state)
 	else
 		XPhysicalProtect(piece, size, PAGE_READWRITE);
 	loop_allocator_initialize(heap, 0x800, objects ? "objects" : "ui memory pool", NULL);
-	heap->field3c = !objects;
-	heap->field3d = !objects;
+	heap->disables_compaction = !objects;
+	heap->reuses_gaps = !objects;
 	port_checks_test_heap = heap;
 	for (i = 0; i < 3; i++)
 	{

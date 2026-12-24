@@ -8,7 +8,7 @@ extern s_swarm_spawn_slot *g_swarm_spawn_slots;
 struct s_swarm_spawn_slot_count
 {
 	byte field_0[0x4c];
-	short field_4c;
+	short event_delay_ticks;
 	byte field_4e[2];
 };
 
@@ -20,7 +20,7 @@ __forceinline short swarm_find_free_spawn_slot()
 	short local_0;
 	for (local_0 = 0; local_0 < 5; local_0++)
 	{
-		if (((s_swarm_spawn_slot_count *)g_swarm_spawn_slots)[local_0].field_4c <= 0)
+		if (((s_swarm_spawn_slot_count *)g_swarm_spawn_slots)[local_0].event_delay_ticks <= 0)
 			return local_0;
 	}
 	return NONE;

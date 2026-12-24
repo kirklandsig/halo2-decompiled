@@ -10,7 +10,7 @@
 struct s_ai_dialogue_unit
 {
 	byte unknown000[0x12c];
-	long unknown12c;
+	long actor_index;
 };
 
 struct s_ai_dialogue_unit_header
@@ -28,7 +28,7 @@ __declspec(noinline) bool ai_dialogue_request_actor_line(short type, long actor_
 bool ai_dialogue_request_actor_line(short type, long actor_index, s_ai_event_payload const *data, long target_index, long unknown)
 {
 	bool result = false;
-	long unit_index = actor_get(actor_index)->unknown018;
+	long unit_index = actor_get(actor_index)->unit_index;
 
 	if (unit_index != NONE)
 	{
@@ -38,10 +38,10 @@ bool ai_dialogue_request_actor_line(short type, long actor_index, s_ai_event_pay
 		s_ai_dialogue_unit *unit = ((s_ai_dialogue_unit_header *)g_object_headers->data)[unit_index & 0xffff].object;
 		s_ai_unit_event event;
 
-		event.unknown00 = 0;
-		event.unknown02 = 1;
+		event.stimulus_kind = 0;
+		event.sound_type = 1;
 		event.data = *data;
-		ai_event_dispatch(unit->unknown12c, unit_index, true, 0, &event);
+		ai_event_dispatch(unit->actor_index, unit_index, true, 0, &event);
 		result = true;
 	}
 

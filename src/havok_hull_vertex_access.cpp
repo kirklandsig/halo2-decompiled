@@ -6,18 +6,18 @@
 
 struct s_havok_hull_coordinate_rows
 {
-	long field_0;
+	long first_x;
 	long unknown4[3];
-	long field_10;
+	long first_y;
 	long unknown14[3];
-	long field_20;
+	long first_z;
 };
 
 struct s_havok_first_shape_vertex
 {
-	long field_0;
-	long field_4;
-	long field_8;
+	long x;
+	long y;
+	long z;
 	long field_c;
 };
 
@@ -33,9 +33,9 @@ public:
 // @retail 0x2fd230
 void c_havok_hull_first_vertex::get(s_havok_first_shape_vertex *out) const
 {
-	out->field_0 = source->field_0;
-	out->field_4 = source->field_10;
-	out->field_8 = source->field_20;
+	out->x = source->first_x;
+	out->y = source->first_y;
+	out->z = source->first_z;
 	out->field_c = 0;
 }
 

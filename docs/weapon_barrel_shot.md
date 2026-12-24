@@ -59,8 +59,8 @@ Fields this function uses that `src/weapons.cpp` leaves unnamed:
 | weapon `+0x1a2` | extra shots for barrel 0 from barrel 1's definition |
 | projectile `+0x1a4`, `+0x1a8` | the weapon's definition index, the player mark |
 
-The barrel definition's flag0, flag3, flag5 to flag8 also matter here: aim at
-the aim-assist object (0), fire every marker (3), let the weapon's value_16e
+The barrel definition's flag0, flag3, flag5 to is_overheated also matter here: aim at
+the aim-assist object (0), fire every marker (3), let the weapon's input_commands
 bit 6 skip the error cone (5), skip the unit (6), give every projectile the
 first one's direction (7), and aim an actor from the markers' mean position
 (8). The weapon barrel's flag5 marks a damaged barrel, one of whose markers is
@@ -80,7 +80,7 @@ it a loop over the projectiles of each marker's shot.
    unit or the parent itself, as in the weapon update. dual =
    `weapon_is_dual_wielded(weapon)`.
 3. The blend factor f = `0xd1490(holder, weapon)`, or 1.0 or 0.0 from dual when
-   the definition has flag27, as in the update. f weights the barrel
+   the definition has uses_dual_wield_spread, as in the update. f weights the barrel
    definition's second value set against the first in what follows.
 4. In game options mode 4 or 5, barrel definition `+0x34` sets whether the shot
    is sent and the projectiles registered (see [Data](#data)).
@@ -89,7 +89,7 @@ it a loop over the projectiles of each marker's shot.
    fills up to 64 markers of the object `0x101ec0` gives. With none found it
    still fills one from the first node. Unless the barrel definition has flag3,
    only the first marker fires.
-6. With flag8, the mean of the markers' positions is kept for an actor's aim.
+6. With is_overheated, the mean of the markers' positions is kept for an actor's aim.
 7. With the weapon barrel's flag5, a marker is chosen from a seed that starts
    at the weapon index, so the same weapon always deflects the same marker by
    the same angles (`0x1043bd`–`0x1043e4`). Only `weapon_barrel_set_damaged`, from the
@@ -139,7 +139,7 @@ without checking that there is a barrel 1), n is multiplied by `+0x1a2`, and
 plus one and is cleared. `0x102fb0` stores that count there; it also subtracts
 it from barrel `+0x24` (the float `0x102100` accumulates;
 s_object_link.accumulator in `src/weapon_holder.cpp`) and adds it, plus 1, to
-value06 (`+0x6`). The first marker to reach this point clears both counters, so
+burst_shot_count (`+0x6`). The first marker to reach this point clears both counters, so
 later markers use the plain n. With no projectile definition, or n not
 positive, the marker goes straight to its damage. For each projectile:
 
@@ -162,7 +162,7 @@ positive, the marker goes straight to its damage. For each projectile:
    per marker, unless the actor supplied one. Then `0x146320`
    (random_vector_in_cone) turns the forward by a random angle between `+0x70`
    × (1 - f) + `+0x58` × f and the error, unless flag5 and the weapon's
-   value_16e bit 6 are both set.
+   input_commands bit 6 are both set.
 4. With flag7, every projectile after the first takes the first one's
    direction.
 5. The up vector is the forward crossed with the world axis of its smallest

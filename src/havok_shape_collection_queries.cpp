@@ -11,7 +11,7 @@ struct s_havok_collection_ray_body
 {
 	void const *shape;
 	long key;
-	long field_8;
+	long placement;
 	s_havok_collection_ray_body const *parent;
 };
 
@@ -71,7 +71,7 @@ void c_havok_shape_collection::havok_collection_collect_ray_hits(s_havok_collect
 		{
 			c_havok_collection_child_shape const *shape = part(key, buffer);
 			part_body.parent = body;
-			part_body.field_8 = body->field_8;
+			part_body.placement = body->placement;
 			part_body.shape = shape;
 			part_body.key = key;
 			shape->cast_ray(ray, &part_body, collector);
@@ -85,7 +85,7 @@ void c_havok_shape_collection::havok_collection_collect_ray_hits(s_havok_collect
 			{
 				c_havok_collection_child_shape const *shape = part(key, buffer);
 				part_body.parent = body;
-				part_body.field_8 = body->field_8;
+				part_body.placement = body->placement;
 				part_body.shape = shape;
 				part_body.key = key;
 				shape->cast_ray(ray, &part_body, collector);

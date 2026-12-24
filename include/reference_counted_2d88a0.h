@@ -24,7 +24,7 @@ public:
 	char *stack_cursor;
 	long stack_free;
 	long field_10;
-	void *field_14;
+	void *overflow_payload;
 
 	// a block from the top of the stack area, or from slot 9 when the area
 	// is too small
@@ -42,7 +42,7 @@ public:
 
 	void release_stack(void *block, long size)
 	{
-		if (size != 0 && (block == field_14 || field_14 == 0))
+		if (size != 0 && (block == overflow_payload || overflow_payload == 0))
 		{
 			release_stack_overflow(block, size);
 		}

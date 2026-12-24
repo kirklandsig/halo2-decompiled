@@ -144,7 +144,7 @@ bool voice_observer_talked_recently(c_voice_observer *observer, long player_inde
 	{
 		s_game_time_globals *game_time = g_game_time_globals;
 		real seconds = (real)(dword)(game_time->game_time - time) * game_time->rate;
-		if (g_network_configuration.real16f8 > seconds)
+		if (g_network_configuration.maximum_radio_talk_time > seconds)
 			return true;
 	}
 	return false;
@@ -177,7 +177,7 @@ void voice_observer_update_talk_button(c_voice_observer *observer, long player, 
 				observer->last_talk_times[player] = now;
 			}
 		}
-		else if ((real)(now - start) * g_game_time_globals->rate >= g_network_configuration.real16f8 || unavailable)
+		else if ((real)(now - start) * g_game_time_globals->rate >= g_network_configuration.maximum_radio_talk_time || unavailable)
 		{
 			if (observer->last_talk_times[player])
 			{
@@ -189,7 +189,7 @@ void voice_observer_update_talk_button(c_voice_observer *observer, long player, 
 		}
 		else if (pressed || voice_player_is_speaking(player))
 			observer->last_talk_times[player] = now;
-		else if ((real)(now - observer->last_talk_times[player]) * g_game_time_globals->rate >= g_network_configuration.real16f4)
+		else if ((real)(now - observer->last_talk_times[player]) * g_game_time_globals->rate >= g_network_configuration.radio_silence_time)
 		{
 			observer->play_radio_effect(player, 1);
 			observer->talk_times[player] = 0;

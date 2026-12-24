@@ -43,7 +43,7 @@ bool __stdcall garbage_create(long object_index, long creation_argument1, long c
 	object_list_update(object_index, true, 0);
 	dword *flags = &garbage->object_flag_bits;
 	*flags |= 0x20000;
-	real sample = random_next_real(&g_random_seeds->unknown0, NULL, 0);
+	real sample = random_next_real(&g_random_seeds->deterministic_seed, NULL, 0);
 	real seconds = (sample + 1.0f) * 10.0f;
 	garbage->expiration_tick = game_time_get_delayed_tick((byte const *)g_game_time_globals, seconds);
 	*flags |= 0x10000;

@@ -96,14 +96,14 @@ long physics_move_point(dword flags, void const *mover_settings, s_location *loc
 		if (medium_unknown4)
 		{
 			total_unit_mass = g_physics_water_unit_mass + unit_mass;
-			gravity_scale = 1.0f - physics->density * 2.0f / (g_physics_globals->unknown4 + physics->density);
+			gravity_scale = 1.0f - physics->density * 2.0f / (g_physics_globals->water_density + physics->density);
 			coefficient = physics->drag_unknown4 * radius_squared;
 			result = 2;
 		}
 		else
 		{
 			total_unit_mass = g_physics_air_unit_mass + unit_mass;
-			gravity_scale = 1.0f - physics->density * 2.0f / (g_physics_globals->unknown8 + physics->density);
+			gravity_scale = 1.0f - physics->density * 2.0f / (g_physics_globals->air_density + physics->density);
 			coefficient = physics->drag_unknown8 * radius_squared;
 			result = 1;
 		}
@@ -132,7 +132,7 @@ long physics_move_point(dword flags, void const *mover_settings, s_location *loc
 			drag = coefficient != 0.0f ? 1.0f : 0.0f;
 		}
 
-		velocity->k += g_physics_globals->unknown0 * gravity_scale * dt;
+		velocity->k += g_physics_globals->gravity * gravity_scale * dt;
 		velocity->i += (cell.i - velocity->i) * drag;
 		velocity->j += (cell.j - velocity->j) * drag;
 		velocity->k += (cell.k - velocity->k) * drag;

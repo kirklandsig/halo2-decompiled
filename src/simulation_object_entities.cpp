@@ -67,7 +67,7 @@ bool c_object_type_definition::v6(s_entity *entity)
 // @retail 0xa5bb0
 bool c_object_type_definition::v7(s_entity *entity)
 {
-	if (entity->object_index != NONE && entity->field_6)
+	if (entity->object_index != NONE && entity->has_live_object)
 	{
 		return true;
 	}
@@ -213,7 +213,7 @@ void c_turret_entity_definition::v21(s_entity *entity)
 	s_entity_info *info = entity->info;
 	if (entity->object_index != NONE)
 	{
-		OBJECT(entity->object_index)->field_d4 = entity->field0;
+		OBJECT(entity->object_index)->network_entity_index = entity->entity_index;
 	}
 	if (info->identifier != NONE)
 	{
@@ -235,7 +235,7 @@ bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info
         if (!(((s_object_header *)((s_record_pool volatile *)g_object_headers)->data)[entity->object_index & 0xFFFF].flags & 0x10))
         {
             extern void object_attach_simulation_entity(long object_index, long value);
-            object_attach_simulation_entity(entity->object_index, entity->field0);
+            object_attach_simulation_entity(entity->object_index, entity->entity_index);
             result = true;
             if (value)
             {
@@ -298,11 +298,11 @@ void c_turret_entity_definition::v26(long index, long b, s_entity_state *state)
 	s_object_view *object = OBJECT(index);
 	memset(state, 0, sizeof(*state));
 	s_object_view *current = OBJECT(index);
-	state->field4 = current->definition_index;
-	state->field0 = current->field1a;
-	state->field8 = current->field_af;
-	state->fieldc = current->field24;
-	state->field10 = simulation_object_get_owned_entity(object->field14);
+	state->definition_index = current->definition_index;
+	state->placement_index = current->scenario_placement_index;
+	state->map_item_index = current->field_af;
+	state->fieldc = current->emblem_settings;
+	state->variant_or_parent_index = simulation_object_get_owned_entity(object->parent_index);
 }
 
 // @retail 0xa3a00
@@ -316,7 +316,7 @@ bool c_object_type_definition::v28(long index)
 {
 	s_object_view *object = OBJECT(index);
 	bool result = false;
-	if (object->field_ab != 2 || !TEST_FIELD_BIT(object->flag2))
+	if (object->field_ab != 2 || !TEST_FIELD_BIT(object->is_body_depleted))
 	{
 		result = true;
 	}
@@ -337,7 +337,7 @@ long c_turret_entity_definition::v29(long a, s_entity_info *info, long *c, long 
 			do
 			{
 				s_object_view *object = OBJECT(child);
-				if (object->definition_index == definition_index && object->field_d4 == NONE && result == NONE)
+				if (object->definition_index == definition_index && object->network_entity_index == NONE && result == NONE)
 				{
 					result = child;
 				}
@@ -354,12 +354,12 @@ bool c_turret_entity_definition::v30(long index)
 {
 	bool result = false;
 	s_object_view *object = OBJECT(index);
-	long field14 = object->field14;
+	long field14 = object->parent_index;
 	if (field14 != NONE)
 	{
 		object_dispatch_detach_simulation_entity(index);
-		object->field_d4 = NONE;
-		object->field_d8 = 0;
+		object->network_entity_index = NONE;
+		object->smoothing_flags = 0;
 		result = true;
 	}
 	return result;
@@ -418,7 +418,7 @@ bool c_generic_type::v28(long index)
 {
 	s_object_view *object = OBJECT(index);
 	bool result = false;
-	if (object->field_ab != 2 || (((1 << object->type) & 2) && !TEST_FIELD_BIT(object->flag2)))
+	if (object->field_ab != 2 || (((1 << object->type) & 2) && !TEST_FIELD_BIT(object->is_body_depleted)))
 		result = true;
 	return result;
 }
@@ -568,10 +568,10 @@ struct s_z_impact_payload
  vector3f direction;
  vector3f position;
  vector3f normal;
- word field_30;
+ word material_index;
  byte unknown32[2];
- bool field_34;
- dword field_38;
+ bool has_stopped;
+ dword node_index;
 };
 
 PRIVATE inline void z_write_impact_scale(s_bitstream *stream, real value)
@@ -621,7 +621,7 @@ void c_projectile_impact_effect_event::v9(long a, void const *data, s_bitstream 
  bitstream_write_direction(stream, &event->direction);
  simulation_write_position(stream, (real const *)&event->position, 12, true);
  bitstream_write_direction(stream, &event->normal);
- bitstream_write_buffer(stream, &event->field_30, 16);
+ bitstream_write_buffer(stream, &event->material_index, 16);
 }
 
 // @retail 0xa1ba0
@@ -634,9 +634,9 @@ void c_projectile_object_impact_effect_event::v9(long a, void const *data, s_bit
  bitstream_write_direction(stream, &event->direction);
  simulation_write_position(stream, (real const *)&event->position, 12, true);
  bitstream_write_direction(stream, &event->normal);
- bitstream_write_buffer(stream, &event->field_30, 16);
- stream_write_checked(stream, event->field_38, 8);
- stream_write_bit(stream, event->field_34);
+ bitstream_write_buffer(stream, &event->material_index, 16);
+ stream_write_checked(stream, event->node_index, 8);
+ stream_write_bit(stream, event->has_stopped);
 }
 
 // @retail 0xa1960
@@ -651,7 +651,7 @@ bool c_projectile_impact_effect_event::v10(long a, void *data, s_bitstream *stre
  simulation_read_position(stream, (real *)&event->position, 12);
  long packed_direction_2 = bitstream_read_number(stream, 17);
  direction_unpack_unit_vector(packed_direction_2, &event->normal);
- bitstream_read_buffer(stream, &event->field_30, 16);
+ bitstream_read_buffer(stream, &event->material_index, 16);
  return true;
 }
 
@@ -667,9 +667,9 @@ bool c_projectile_object_impact_effect_event::v10(long a, void *data, s_bitstrea
  simulation_read_position(stream, (real *)&event->position, 12);
  long packed_direction_4 = bitstream_read_number(stream, 17);
  direction_unpack_unit_vector(packed_direction_4, &event->normal);
- bitstream_read_buffer(stream, &event->field_30, 16);
- event->field_38 = bitstream_read_number(stream, 8);
- event->field_34 = bitstream_read_flag(stream);
+ bitstream_read_buffer(stream, &event->material_index, 16);
+ event->node_index = bitstream_read_number(stream, 8);
+ event->has_stopped = bitstream_read_flag(stream);
  return true;
 }
 
@@ -717,7 +717,7 @@ bool c_projectile_impact_effect_event::v11(long a, long const *entities, long c,
   !(event->scale_a < 0.0f || event->scale_a > 1.0f || event->scale_b < 0.0f || event->scale_b > 1.0f))
  {
   projectile_play_impact_effects(event->object_name, event->scale_a, event->scale_b, &event->direction,
-   (point3f const *)&event->position, &event->normal, event->field_30, false, NONE, NONE, false);
+   (point3f const *)&event->position, &event->normal, event->material_index, false, NONE, NONE, false);
  }
  return true;
 }
@@ -1092,7 +1092,7 @@ struct s_z_weapon_update_object
  word flag3 : 1;
  word flag4 : 1;
  word flag5 : 1;
- word flag6 : 1;
+ word is_registered_objective : 1;
  word flag7 : 1;
  word flag8 : 1;
  word flag9 : 1;
@@ -1103,12 +1103,12 @@ struct s_z_weapon_update_object
  word flag14 : 1;
  word flag15 : 1;
  byte unknown16e[0x17e - 0x16e];
- short field17e;
+ short objective_slot;
  byte unknown180[4];
- long field184;
+ long heat;
  byte unknown188[0x22a - 0x188];
- short field22a;
- short field22c;
+ short reserve_round_count;
+ short loaded_round_count;
 };
 
 // @retail 0xa2140
@@ -1141,9 +1141,9 @@ void c_weapon_type::v31(long a, long b, long c, long d)
     if (*(byte const *)(d + 0x94) & 8) object->flag11 = true;
     else object->flag11 = false;
    }
-   if ((b & 0x1000) && object->field17e != *(short const *)(d + 0x96))
+   if ((b & 0x1000) && object->objective_slot != *(short const *)(d + 0x96))
    {
-    if (TEST_FIELD_BIT(object->flag6))
+    if (TEST_FIELD_BIT(object->is_registered_objective))
      game_engine_unregister_objective(a);
     word value = *(word const *)(d + 0x96);
     if (value != 0xffff)
@@ -1154,7 +1154,7 @@ void c_weapon_type::v31(long a, long b, long c, long d)
  if (b & 0x2000)
  {
   byte *tag = *(byte **)((byte *)g_tag_instances + (object->definition_index & 0xffff) * 16 + 8);
-  object->field184 = *(long const *)(d + 0x9c);
+  object->heat = *(long const *)(d + 0x9c);
   if (*(long const *)(tag + 0x2c0) > 0)
   {
    byte *entry = *(byte **)(tag + 0x2c4);
@@ -1162,8 +1162,8 @@ void c_weapon_type::v31(long a, long b, long c, long d)
    short second = *(short const *)(d + 0x9a);
    if (first <= *(short const *)(entry + 0xa) && second <= *(short const *)(entry + 0xc))
    {
-    object->field22c = first;
-    object->field22a = *(short const *)(d + 0x9a);
+    object->loaded_round_count = first;
+    object->reserve_round_count = *(short const *)(d + 0x9a);
    }
   }
  }
@@ -1279,9 +1279,9 @@ long c_item_type::v29(long a, s_entity_info *info, long *flags, long size, long 
     byte creation[0xc4];
     simulation_object_fill_placement(creation, info, flags, state, this);
     long index;
-    if (info->field0 != NONE) index = simulation_object_create_from_scenario(info);
+    if (info->placement_index != NONE) index = simulation_object_create_from_scenario(info);
     else index = object_new_from_placement(creation);
-    if (index != NONE) ((byte *)((s_object_header *)g_object_headers->data)[index & 0xffff].object)[0xaf] = info->byte8;
+    if (index != NONE) ((byte *)((s_object_header *)g_object_headers->data)[index & 0xffff].object)[0xaf] = info->map_item_index;
     return index;
 }
 
@@ -1291,11 +1291,11 @@ long c_device_type::v29(long a, s_entity_info *info, long *flags, long size, lon
     byte creation[0xc4];
     simulation_object_fill_placement(creation, info, flags, state, this);
     long index;
-    if (info->field0 != NONE) index = simulation_object_create_from_scenario(info);
+    if (info->placement_index != NONE) index = simulation_object_create_from_scenario(info);
     else index = object_new_from_placement(creation);
     if (index != NONE)
     {
-        ((byte *)((s_object_header *)g_object_headers->data)[index & 0xffff].object)[0xaf] = info->byte8;
+        ((byte *)((s_object_header *)g_object_headers->data)[index & 0xffff].object)[0xaf] = info->map_item_index;
         if (*flags & 0xc00)
         {
             device_apply_network_values(index, true, (*flags & 0x400) != 0, *(real *)(state + 0x90),
@@ -1337,13 +1337,13 @@ long c_projectile_type::v29(long a, s_entity_info *info, long *flags, long size,
         }
     }
     long index;
-    if (info->field0 != NONE) index = simulation_object_create_from_scenario(info);
+    if (info->placement_index != NONE) index = simulation_object_create_from_scenario(info);
     else index = object_new_from_placement(creation);
     if (index != NONE)
     {
         long offset = (index & 0xffff) * 12;
         byte *object = *(byte **)(g_object_headers->data + offset + 8);
-        object[0xaf] = info->byte8;
+        object[0xaf] = info->map_item_index;
         if (fields[0x1d])
         {
             object = *(byte **)(g_object_headers->data + offset + 8);

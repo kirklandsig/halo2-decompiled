@@ -10,11 +10,11 @@
 struct s_slot_7c
 {
 	s_slot_header header;
-	bool unknown0c;
+	bool is_within_horizontal_range;
 	byte unknown0d[3];
-	long unknown10;
-	long unknown14;
-	bool unknown18;
+	long approach_start_time;
+	long attack_start_time;
+	bool has_started_attack;
 	byte unknown19[3];
 	long prop_index;
 	byte unknown20[0x40 - 0x20];
@@ -28,7 +28,7 @@ struct s_melee_ground_hit
 	byte unknown00[8];
 	point3f point;
 	byte unknown14[0x24 - 0x14];
-	short unknown24;
+	short material_type;
 	byte unknown26[0x5c - 0x26];
 };
 
@@ -38,7 +38,7 @@ struct s_prop_state_position
 	long unknown00;
 	point2f position;
 	byte unknown0c[0x3c - 0xc];
-	long unknown3c;
+	long vehicle_index;
 };
 
 /* the object header (g_object_headers) as these callbacks read it: the object type
@@ -80,7 +80,7 @@ PRIVATE inline real game_ticks_to_seconds(long ticks)
 
 PRIVATE inline long game_seconds_to_ticks_round(real seconds)
 {
-	real ticks = g_game_time_globals->field_2_3 * seconds;
+	real ticks = g_game_time_globals->ticks_per_second * seconds;
 	long result;
 
 	__asm
@@ -98,13 +98,13 @@ bool actor_has_vehicle_melee_markers(long actor_index)
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
 
-	if (actor->unknown018 != NONE)
+	if (actor->unit_index != NONE)
 	{
 		s_object_marker marker;
 
-		if (object_find_markers(actor->unknown018, 0x11000799, &marker, 1, false))
+		if (object_find_markers(actor->unit_index, 0x11000799, &marker, 1, false))
 		{
-			long object_index = actor->unknown018;
+			long object_index = actor->unit_index;
 
 			if (object_find_markers(object_index, 0x1100079a, &marker, 1, false))
 			{
@@ -136,11 +136,11 @@ short __stdcall actor_behavior_vehicle_melee_priority(long actor_index)
 		s_prop_state_position *prop = (s_prop_state_position *)prop_node_state(node);
 		s_character_melee_settings *entry;
 
-		if ((prop->unknown3c != NONE || object_header_type(node->object_index) == 1) &&
+		if ((prop->vehicle_index != NONE || object_header_type(node->object_index) == 1) &&
 			(entry = (s_character_melee_settings *)actor_get_character_melee_settings(actor_index)) != NULL &&
-			entry->unknown04 >= point2f_distance(&prop->position, (point2f *)&actor->position) &&
-			(actor->times[3] == NONE || game_ticks_to_seconds(g_game_time_globals->game_time - actor->times[3]) > entry->unknown18) &&
-			ai_probability_per_tick(entry->unknown08) > random_draw_fraction(&g_random_seeds->unknown0))
+			entry->initiation_range >= point2f_distance(&prop->position, (point2f *)&actor->position) &&
+			(actor->times[3] == NONE || game_ticks_to_seconds(g_game_time_globals->game_time - actor->times[3]) > entry->cooldown_time) &&
+			ai_probability_per_tick(entry->attack_probability) > random_draw_fraction(&g_random_seeds->deterministic_seed))
 		{
 			result = 3;
 		}
@@ -161,15 +161,15 @@ short __stdcall actor_behavior_vehicle_melee_evaluate(long actor_index, s_slot *
 		s_prop_node_view *node = prop_node_get(actor->prop_index);
 		s_prop_state_position *prop = (s_prop_state_position *)prop_node_state(node);
 
-		long local_4 = actor->unknown018;
+		long local_4 = actor->unit_index;
 		if (unit_animation_blocks_new_action(local_4))
 		{
 			result = g_actor_behavior_result_continue;
 		}
-		else if (prop->unknown3c != NONE || object_header_type(node->object_index) == 1)
+		else if (prop->vehicle_index != NONE || object_header_type(node->object_index) == 1)
 		{
 			s_character_melee_settings *entry = (s_character_melee_settings *)actor_get_character_melee_settings(actor_index);
-			bool started = *(volatile bool const *)&state->unknown18;
+			bool started = *(volatile bool const *)&state->has_started_attack;
 			real distance = distance2d(&prop->position, (point2f *)&actor->position);
 
 			result = g_actor_behavior_result_continue;
@@ -177,19 +177,19 @@ short __stdcall actor_behavior_vehicle_melee_evaluate(long actor_index, s_slot *
 			{
 				int local_1 = g_game_time_globals->game_time;
                 long local_2 = game_seconds_to_ticks_round(4.0f);
-                if (local_1 - state->unknown14 > local_2)
+                if (local_1 - state->attack_start_time > local_2)
 				{
 					result = g_actor_behavior_result_none;
 				}
 			}
-			else if (distance > entry->unknown10)
+			else if (distance > entry->pursuit_range)
 			{
 				result = g_actor_behavior_result_none;
 			}
 			else
 			{
 				long current_time = g_game_time_globals->game_time;
-				if (current_time - state->unknown10 > game_time_seconds_to_ticks(*(real const *)&entry->unknown14))
+				if (current_time - state->approach_start_time > game_time_seconds_to_ticks(*(real const *)&entry->maximum_approach_time))
 				{
 					result = g_actor_behavior_result_none;
 				}
@@ -198,7 +198,7 @@ short __stdcall actor_behavior_vehicle_melee_evaluate(long actor_index, s_slot *
 	}
 	if (result == g_actor_behavior_result_none)
 	{
-		g_actor_behavior_handler_table[0x7c]->unknown8 = g_actor_behavior_decision_stamp;
+		g_actor_behavior_handler_table[0x7c]->disabled_decision_stamp = g_actor_behavior_decision_stamp;
 	}
 	return result;
 }
@@ -214,46 +214,46 @@ bool __stdcall actor_behavior_vehicle_melee_move(long actor_index, s_slot *slot)
 	point3f position;
 
 	object_get_world_position(node->object_index, &position);
-	state->unknown0c = false;
+	state->is_within_horizontal_range = false;
 	if (2.0f > distance2d((point2f *)&position, (point2f *)&actor->position))
 	{
 		real height;
 
-		state->unknown0c = true;
+		state->is_within_horizontal_range = true;
 		height = actor->position.z - position.z;
-		if (height >= 0.0f && entry->unknown0c > height)
+		if (height >= 0.0f && entry->strike_range > height)
 		{
-			if (!state->unknown18)
+			if (!state->has_started_attack)
 			{
 				s_game_time_globals *game = g_game_time_globals;
-				state->unknown18 = true;
-				state->unknown14 = game->game_time;
+				state->has_started_attack = true;
+				state->attack_start_time = game->game_time;
 			}
-			long unit_index = actor->unknown018;
+			long unit_index = actor->unit_index;
 			if (!unit_animation_blocks_new_action(unit_index))
 			{
 				s_unit_request action;
 
 				action.type = 0x1a;
-				action.type1a.unknown4 = 0;
-				action.type1a.unknown6 = false;
-				unit_request_dispatch(actor->unknown018, &action);
+				action.melee_animation.animation_variant = 0;
+				action.melee_animation.has_melee_facing = false;
+				unit_request_dispatch(actor->unit_index, &action);
 			}
 		}
 	}
-	if (actor->unknown040)
+	if (actor->can_update_path)
 	{
 		vector3f vector;
 		s_melee_ground_hit collision;
 
-		collision.unknown24 = NONE;
+		collision.material_type = NONE;
 		vector.i = g_real_math_down3d->i * 4.0f;
 		vector.j = g_real_math_down3d->j * 4.0f;
 		vector.k = g_real_math_down3d->k * 4.0f;
 		position.x += g_real_math_up3d->i;
 		position.y += g_real_math_up3d->j;
 		position.z += g_real_math_up3d->k;
-		if (collision_trace_line(0x1808c0d, &position, &vector, node->object_index, actor->unknown018,
+		if (collision_trace_line(0x1808c0d, &position, &vector, node->object_index, actor->unit_index,
 			(s_collision_test_result *)&collision))
 		{
 			long object_index = object_get_root(node->object_index);
@@ -280,10 +280,10 @@ bool __stdcall actor_behavior_vehicle_melee_start(long actor_index, s_slot *slot
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_7c *state = (s_slot_7c *)slot;
 
-	state->unknown0c = false;
-	state->unknown18 = false;
-	state->unknown10 = g_game_time_globals->game_time;
-	state->unknown14 = g_game_time_globals->game_time;
+	state->is_within_horizontal_range = false;
+	state->has_started_attack = false;
+	state->approach_start_time = g_game_time_globals->game_time;
+	state->attack_start_time = g_game_time_globals->game_time;
 	state->prop_index = actor->prop_index;
 	actor_reset_state(actor_index);
 	return true;
@@ -313,14 +313,14 @@ void __stdcall actor_behavior_vehicle_melee_control(long actor_index, s_slot *sl
 {
 	s_slot_7c *state = (s_slot_7c *)slot;
 
-	if (state->unknown0c)
+	if (state->is_within_horizontal_range)
 	{
 		s_actor_view *local_0 = actor_get(actor_index);
-		local_0->flags810 = local_0->flags810 | 0x2000;
+		local_0->unit_action_requests = local_0->unit_action_requests | 0x2000;
 	}
 	else
 	{
-		if (actor_get(actor_index)->unknown50c && actor_get(actor_index)->unknown504 == 1)
+		if (actor_get(actor_index)->has_valid_path && actor_get(actor_index)->route_status == 1)
 		{
 			s_actor_view *actor = actor_get(actor_index);
 			s_prop_state_position *prop = (s_prop_state_position *)prop_node_state(prop_node_get(actor->prop_index));
@@ -330,10 +330,10 @@ void __stdcall actor_behavior_vehicle_melee_control(long actor_index, s_slot *sl
 			vector2d_from_points2d_1c0a30((point2f const *)&actor->position, &prop->position, &direction);
 			if (point2f_normalize_succeeds(&direction))
 			{
-				facing = *(point2f *)&actor->unknown290;
+				facing = *(point2f *)&actor->forward;
 				if (point2f_normalize_succeeds(&facing) && direction.y * facing.y + direction.x * facing.x > 0.9f)
 				{
-					actor->unknown482 = true;
+					actor->can_flight_boost = true;
 				}
 			}
 		}

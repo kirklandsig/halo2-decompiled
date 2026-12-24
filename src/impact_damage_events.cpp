@@ -12,8 +12,8 @@
 struct s_collision_damage_object
 {
 	byte unknown00[0x28];
-	long value28;
-	long value2c;
+	long leaf_index;
+	long cluster_and_bsp;
 	byte unknown30[0xb4 - 0x30];
 	long component_index;
 };
@@ -80,7 +80,7 @@ struct s_collision_damage_location
 
 PRIVATE __forceinline s_havok_component_element48 *collision_damage_contact_get(s_havok_component *component, long index)
 {
-	return &component->unknown88.data[index];
+	return &component->contacts.data[index];
 }
 
 PRIVATE __forceinline void collision_damage_location(dword key, long *instance, long *material, long *surface)
@@ -119,10 +119,10 @@ bool havok_collision_build_surface_damage(long object_index, long contact_index,
 	bool result = false;
 	/* retail reads the impulse through the component again (it computes the
 	   component pointer and then drops it) */
-	if (component->unknown88.data[contact_index].impulse > 0.4f)
+	if (component->contacts.data[contact_index].impulse > 0.4f)
 	{
 		s_collision_damage_location location;
-		collision_damage_location(*(dword *)&contact->unknown00[4], &location.instance, &location.material, &location.surface);
+		collision_damage_location(*(dword *)&contact->id_and_shape_key[4], &location.instance, &location.material, &location.surface);
 		damage_event_initialize((s_damage_event *)entry, ((s_collision_damage_globals *)g_globals_tag)->definition->damage_index);
 		entry->origin = contact->position;
 		entry->position = contact->position;
@@ -130,9 +130,9 @@ bool havok_collision_build_surface_damage(long object_index, long contact_index,
 		vector3f_normalize_or_default(&entry->direction, g_real_math_forward3d);
 		entry->kind = 2;
 		s_collision_damage_material material = *(s_collision_damage_material const *)&contact->material_b;
-		*(s_collision_damage_material *)&entry->unknown7c = material;
-		entry->object_value28 = object->value28;
-		entry->object_value2c = object->value2c;
+		*(s_collision_damage_material *)&entry->material = material;
+		entry->object_value28 = object->leaf_index;
+		entry->object_value2c = object->cluster_and_bsp;
 		entry->flags |= 0x100;
 		entry->instance_index = location.instance;
 		entry->material_index = location.material;
@@ -151,7 +151,7 @@ bool havok_collision_build_surface_damage(long object_index, long contact_index,
 bool havok_component_unknown10_recent(s_havok_component const *component)
 {
 	long game_time = g_game_time_globals->game_time;
-	real seconds = g_game_time_globals->field_2_3 * 0.35f;
+	real seconds = g_game_time_globals->ticks_per_second * 0.35f;
 	long ticks;
 
 	__asm
@@ -159,7 +159,7 @@ bool havok_component_unknown10_recent(s_havok_component const *component)
 		fld seconds
 		fistp ticks
 	}
-	return game_time - component->unknown10 < ticks;
+	return game_time - component->last_impact_time < ticks;
 }
 
 struct s_damage_owner;
@@ -200,14 +200,14 @@ struct s_collision_damage_event
 PRIVATE inline bool collision_damage_recent_inlined(s_havok_component const *component)
 {
  long game_time = g_game_time_globals->game_time;
- real seconds = g_game_time_globals->field_2_3 * 0.35f;
+ real seconds = g_game_time_globals->ticks_per_second * 0.35f;
  long ticks;
  __asm
  {
   fld seconds
   fistp ticks
  }
- return game_time - component->unknown10 < ticks;
+ return game_time - component->last_impact_time < ticks;
 }
 
 // Scales damage by the higher impact speed, applies it to the object and clears any recent impact bonus.
@@ -307,9 +307,9 @@ bool havok_collision_apply_transferred_damage(point3f const *position, long obje
             real scale = 1.0f;
             if (havok_component_unknown10_recent(component))
             {
-                body_speed += component->unknown14;
+                body_speed += component->recent_impact_speed;
                 if (speed >= 0.001f)
-                    scale = (component->unknown14 + speed) / speed;
+                    scale = (component->recent_impact_speed + speed) / speed;
             }
             real maximum_speed = impulse > body_speed ? impulse : body_speed;
             if (!(1.5f > impulse && 1.5f > body_speed))

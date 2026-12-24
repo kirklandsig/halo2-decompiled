@@ -36,7 +36,7 @@ struct s_havok_box_contact_candidate
 struct s_havok_box_feature_key
 {
 	unsigned short index;
-	unsigned short field_2;
+	unsigned short corner_or_edge;
 	unsigned short id;
 };
 
@@ -61,7 +61,7 @@ class c_havok_box_feature_table
 public:
 	char unknown0[0x20];
 	s_havok_box_contact_entry entries[8];
-	long field_50;
+	long face_contact_count;
 	int count;
 
 };
@@ -118,9 +118,9 @@ public:
 class c_havok_box_contact_generator
 {
 public:
-	long field_0;
-	long field_4;
-	long field_8;
+	long first_body;
+	long second_body;
+	long collision_input;
 	c_havok_box_contact_allocator *owner;
 	s_havok_box_contact_array **contacts;
 	s_havok_box_contact_transform const *first_transform;
@@ -198,7 +198,7 @@ void c_havok_box_contact_generator::havok_box_add_manifold_contact(c_havok_box_f
 	{
 		return;
 	}
-	int index = ((c_havok_box_feature_set *)table)->havok_box_insert_feature_pair(field_0, field_4, (s_havok_box_feature_entry const *)key);
+	int index = ((c_havok_box_feature_set *)table)->havok_box_insert_feature_pair(first_body, second_body, (s_havok_box_feature_entry const *)key);
 	if (index < 0)
 	{
 		return;
@@ -226,23 +226,23 @@ void c_havok_box_contact_generator::havok_box_add_manifold_contact(c_havok_box_f
 		if (dot <= 0.0f)
 		{
 			(*contacts)->size--;
-			((c_havok_box_contact_manifold *)table)->remove(index, field_0, field_4);
+			((c_havok_box_contact_manifold *)table)->remove(index, first_body, second_body);
 			return;
 		}
 	}
-	unsigned short id = owner->add_contact(field_0, field_4, field_8, contact);
+	unsigned short id = owner->add_contact(first_body, second_body, collision_input, contact);
 	table->entries[index].id = id;
 	if (id == 0xffff)
 	{
 		(*contacts)->size--;
-		((c_havok_box_contact_manifold *)table)->remove(index, field_0, field_4);
+		((c_havok_box_contact_manifold *)table)->remove(index, first_body, second_body);
 		return;
 	}
 	key->id = id;
 	contact->id = table->entries[index].id;
 	if (key->index <= 5)
 	{
-		table->field_50++;
+		table->face_contact_count++;
 	}
 }
 
@@ -261,10 +261,10 @@ void c_havok_box_contact_generator::havok_box_test_second_corners(c_havok_box_fe
 			continue;
 		}
 		s_havok_box_feature_key corner = key;
-		corner.field_2 = (unsigned short)((key.field_2 ^ flip) | (corner.field_2 & 0xff0f));
+		corner.corner_or_edge = (unsigned short)((key.corner_or_edge ^ flip) | (corner.corner_or_edge & 0xff0f));
 		for (int i = table->count - 1; i >= 0; i--)
 		{
-			if (table->entries[i].first == corner.index && table->entries[i].second == corner.field_2)
+			if (table->entries[i].first == corner.index && table->entries[i].second == corner.corner_or_edge)
 			{
 				goto next;
 			}
@@ -297,10 +297,10 @@ void c_havok_box_contact_generator::havok_box_test_first_corners(c_havok_box_fea
 			continue;
 		}
 		s_havok_box_feature_key corner = key;
-		corner.field_2 = (unsigned short)((key.field_2 ^ flip) | (corner.field_2 & 0xff0f));
+		corner.corner_or_edge = (unsigned short)((key.corner_or_edge ^ flip) | (corner.corner_or_edge & 0xff0f));
 		for (int i = table->count - 1; i >= 0; i--)
 		{
-			if (table->entries[i].first == corner.index && table->entries[i].second == corner.field_2)
+			if (table->entries[i].first == corner.index && table->entries[i].second == corner.corner_or_edge)
 			{
 				goto next;
 			}

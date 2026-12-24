@@ -13,7 +13,7 @@ bool collision_trace_between_points(long flags, point3f const *point0, point3f c
 struct s_nav_point_trace_result
 {
 	byte field_00[0x24];
-	short field_24;
+	short material_type;
 	byte field_26[0x5c - 0x26];
 };
 
@@ -23,7 +23,7 @@ long hud_nav_point_get_occlusion(point3f const *point0, point3f const *point1,
 	long ignore_unit_index, long local_player_index)
 {
 	s_nav_point_trace_result result;
-	result.field_24 = NONE;
+	result.material_type = NONE;
 	long object_index;
 	if (local_player_is_active(local_player_index))
 	{

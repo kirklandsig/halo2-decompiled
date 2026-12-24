@@ -43,7 +43,7 @@ bool swarm_creature_get_script_movement(long arg_0, vector3f *arg_1, vector3f *a
 	volatile bool local_0 = false;
 	s_handler_object_view *local_1 = handler_object_get(arg_0);
 	byte *local_2;
-	if (!local_1->flags134)
+	if (!local_1->creature_controller_type)
 		local_2 = (byte *)local_1 + local_1->ai_offset;
 	else
 		local_2 = NULL;
@@ -78,23 +78,23 @@ struct s_swarm_creature_motion
 	byte field_0[0xc];
 	long field_c;
 	long field_10;
-	point3f field_14;
+	point3f position;
 	long field_20;
 	byte field_24[0x5c];
-	vector3f field_80;
-	vector3f field_8c;
+	vector3f forward;
+	vector3f up;
 };
 
 struct s_swarm_creature_physics
 {
 	byte field_0[0x12c];
 	word field_12c : 5;
-	word field_12c_5 : 1;
+	word is_airborne : 1;
 	word field_12c_6 : 10;
 	byte field_12e[0x4e];
-	byte field_17c;
+	byte physics_mode;
 	byte field_17d[0x73];
-	vector3f field_1f0;
+	vector3f ground_normal;
 };
 
 void object_get_facing_in_world(long arg_0, vector3f *arg_1, vector3f *arg_2);
@@ -115,43 +115,43 @@ __forceinline void swarm_orientation_cross_product(vector3f const *a, vector3f c
 void swarm_creature_align_facing(long arg_0, s_swarm_creature_motion *arg_1)
 {
 	s_swarm_creature_physics *local_0 = (s_swarm_creature_physics *)object_get(arg_0);
-	if (local_0->field_17c == 1 && !(bool)local_0->field_12c_5)
+	if (local_0->physics_mode == 1 && !(bool)local_0->is_airborne)
 	{
-		vector3f const *new_up = &local_0->field_1f0;
-		arg_1->field_8c = *new_up;
+		vector3f const *new_up = &local_0->ground_normal;
+		arg_1->up = *new_up;
 		vector3f local_1;
-		swarm_orientation_cross_product(&arg_1->field_8c, &arg_1->field_80, &local_1);
+		swarm_orientation_cross_product(&arg_1->up, &arg_1->forward, &local_1);
 		if (vector3f_normalize_get_length(&local_1) > 0.0f)
 		{
-			vector3f *forward = &arg_1->field_80;
-			swarm_orientation_cross_product(&local_1, &arg_1->field_8c, forward);
+			vector3f *forward = &arg_1->forward;
+			swarm_orientation_cross_product(&local_1, &arg_1->up, forward);
 			if (vector3f_normalize_get_length(forward) != 0.0f)
 				return;
 		}
-		object_get_facing_in_world(arg_0, &arg_1->field_80, &arg_1->field_8c);
+		object_get_facing_in_world(arg_0, &arg_1->forward, &arg_1->up);
 	}
 	else
-		vector3f_get_up_for_forward(&arg_1->field_80, &arg_1->field_8c);
+		vector3f_get_up_for_forward(&arg_1->forward, &arg_1->up);
 }
 
 struct s_swarm_center_view
 {
 	long field_0;
-	long field_4;
-	point3f field_8;
-	short field_14;
+	long actor_index;
+	point3f position;
+	short creature_count;
 	short field_16;
-	long field_18;
+	long first_creature_index;
 };
 
 struct s_swarm_wander_settings
 {
 	byte field_0[0x14];
-	real field_14;
-	real field_18;
-	real field_1c;
-	real field_20;
-	real field_24;
+	real strength;
+	real minimum_blend_time;
+	real maximum_blend_time;
+	real low_alert_threshold;
+	real high_alert_threshold;
 };
 
 struct s_ai_wander_state;
@@ -192,7 +192,7 @@ PRIVATE __forceinline void swarm_clamp_movement_input(vector3f *arg_0)
 void swarm_creature_apply_wander(long arg_0, long arg_1)
 {
 	s_handler_object_view *local_0 = handler_object_get(arg_1);
-	if (!local_0->flags134)
+	if (!local_0->creature_controller_type)
 	{
 		s_swarm_creature_motion *local_1 = (s_swarm_creature_motion *)((byte *)local_0 + local_0->ai_offset);
 		if (local_1)
@@ -202,8 +202,8 @@ void swarm_creature_apply_wander(long arg_0, long arg_1)
 			{
 				vector3f local_3 = *g_real_math_zero_vector3d;
 				ai_update_wander_direction((s_ai_wander_state *)((byte *)local_1 + 0x64), true, 1.0f,
-					local_2->field_18, local_2->field_1c, &local_3);
-				real local_4 = *(short *)((byte *)actor_get(arg_0) + 0x86) <= 1 ? local_2->field_20 : local_2->field_24;
+					local_2->minimum_blend_time, local_2->maximum_blend_time, &local_3);
+				real local_4 = *(short *)((byte *)actor_get(arg_0) + 0x86) <= 1 ? local_2->low_alert_threshold : local_2->high_alert_threshold;
 				if (local_4 > fabs(local_3.i))
 					local_3.i = 0.0f;
 				if (local_4 > fabs(local_3.j))
@@ -214,16 +214,16 @@ void swarm_creature_apply_wander(long arg_0, long arg_1)
 					real magnitude = vector3f_normalize_get_length(&local_3);
 					if (magnitude > 0.0f)
 					{
-						local_1->field_80 = local_3;
+						local_1->forward = local_3;
 						swarm_creature_align_facing(arg_1, local_1);
-						local_5->i = local_2->field_14;
+						local_5->i = local_2->strength;
 						local_5->j = 0.0f;
 						local_5->k = 0.0f;
 					}
 				}
 				else
 				{
-					swarm_scale_wander_vector(&local_3, local_2->field_14);
+					swarm_scale_wander_vector(&local_3, local_2->strength);
 					swarm_add_wander_movement(local_5, &local_3, local_5);
 				}
 				swarm_clamp_movement_input(local_5);
@@ -261,26 +261,26 @@ PRIVATE __forceinline void swarm_copy_center_point(point3f const *source, point3
    count are reset */
 PRIVATE __forceinline void swarm_recompute_center(s_swarm_center_view *arg_0)
 {
-	long local_2 = arg_0->field_18;
-	swarm_copy_center_point(g_real_math_origin3d, &arg_0->field_8);
-	arg_0->field_14 = 0;
+	long local_2 = arg_0->first_creature_index;
+	swarm_copy_center_point(g_real_math_origin3d, &arg_0->position);
+	arg_0->creature_count = 0;
 	while (local_2 != NONE)
 	{
 		s_handler_object_view *local_3 = handler_object_get(local_2);
 		s_swarm_creature_motion *local_4;
-		if (!local_3->flags134)
+		if (!local_3->creature_controller_type)
 			local_4 = (s_swarm_creature_motion *)((byte *)local_3 + local_3->ai_offset);
 		else
 			local_4 = NULL;
 		swarm_creature_reset_position(local_2, (s_object_ai_data *)local_4);
-		swarm_add_creature_position(&arg_0->field_8, &local_4->field_14, &arg_0->field_8);
-		arg_0->field_14++;
+		swarm_add_creature_position(&arg_0->position, &local_4->position, &arg_0->position);
+		arg_0->creature_count++;
 		local_2 = local_4->field_c;
 	}
-	if (arg_0->field_14 > 0)
+	if (arg_0->creature_count > 0)
 	{
-		real local_5 = 1.0f / arg_0->field_14;
-		swarm_scale_position_sum(&arg_0->field_8, local_5);
+		real local_5 = 1.0f / arg_0->creature_count;
+		swarm_scale_position_sum(&arg_0->position, local_5);
 	}
 }
 
@@ -289,15 +289,15 @@ PRIVATE __forceinline void swarm_recompute_center(s_swarm_center_view *arg_0)
 void swarm_refresh_actor_motion(long arg_0)
 {
 	s_swarm_center_view *local_0 = (s_swarm_center_view *)perception_get(arg_0);
-	if (local_0->field_4 != NONE)
+	if (local_0->actor_index != NONE)
 	{
-		byte *local_1 = (byte *)actor_get(local_0->field_4);
+		byte *local_1 = (byte *)actor_get(local_0->actor_index);
 		swarm_recompute_center(local_0);
 		memset(local_1 + 0x22c, 0, 0xbc);
 		*(long *)(local_1 + 0x26c) = NONE;
 		*(long *)(local_1 + 0x274) = NONE;
 		*(long *)(local_1 + 0x28c) = NONE;
 		*(bool *)(local_1 + 0x278) = false;
-		actor_sample_object_motion(local_0->field_18, (s_actor_object_sample *)(local_1 + 0x22c));
+		actor_sample_object_motion(local_0->first_creature_index, (s_actor_object_sample *)(local_1 + 0x22c));
 	}
 }

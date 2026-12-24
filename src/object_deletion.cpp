@@ -10,10 +10,10 @@
 /* the four bytes after a long and a short at +0xa4 */
 struct s_object_hide_identifier
 {
-	long field_0;
-	short field_4;
+	long unique_id;
+	short origin_bsp;
 	byte field_6;
-	char field_7;
+	char placement_source;
 };
 
 struct s_object_hide_view
@@ -46,9 +46,9 @@ void object_interpolated_values_clear_all(long object_index);
 
 static inline void object_identifier_clear(s_object_hide_identifier *identifier)
 {
-	identifier->field_7 = -1;
-	identifier->field_4 = -1;
-	identifier->field_0 = -1;
+	identifier->placement_source = -1;
+	identifier->origin_bsp = -1;
+	identifier->unique_id = -1;
 }
 
 // Hides an object, marks it to be deleted and releases its name, identifier and network entity.

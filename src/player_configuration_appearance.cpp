@@ -5,11 +5,11 @@
 struct s_player_status_source
 {
 	byte unknown00[0x4c];
-	long value4c;
-	byte value50;
-	byte value51;
-	byte value52;
-	byte value53;
+	long colors;
+	byte model;
+	byte emblem_foreground;
+	byte emblem_background;
+	byte emblem_flags;
 };
 
 struct s_player_status_values
@@ -25,9 +25,9 @@ struct s_player_status_values
 void player_configuration_get_appearance(s_player_status_values *values, const s_player_status_source *source)
 {
 	memset(values, 0, sizeof(*values));
-	values->value = source->value4c;
-	values->flags[0] = source->value50;
-	values->flags[1] = source->value51;
-	values->flags[2] = source->value52;
-	values->flags[3] = source->value53;
+	values->value = source->colors;
+	values->flags[0] = source->model;
+	values->flags[1] = source->emblem_foreground;
+	values->flags[2] = source->emblem_background;
+	values->flags[3] = source->emblem_flags;
 }

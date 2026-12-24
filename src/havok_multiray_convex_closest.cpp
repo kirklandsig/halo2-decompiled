@@ -54,7 +54,7 @@ struct s_havok_multiray_agent_cast_input
 	__m128 from;
 	__m128 to;
 	long field_20;
-	long field_24;
+	long filter;
 };
 
 struct s_havok_multiray_agent_cast_output
@@ -136,7 +136,7 @@ void c_havok_multiray_closest_view::havok_multiray_convex_agent_closest(s_havok_
 	touch.first = a;
 	touch.second = b;
 	s_havok_multiray_agent_cast_input ray;
-	ray.field_24 = 0;
+	ray.filter = 0;
 	for (int i = count; i > 0; i--)
 	{
 		ray.from = b_in_a.apply(each->start);

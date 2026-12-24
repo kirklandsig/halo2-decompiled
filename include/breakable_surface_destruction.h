@@ -3,10 +3,10 @@
 
 struct s_havok_tree_reuse_flag
 {
-	s_havok_tree_reuse_flag(bool value) : field_0(value) {}
-	s_havok_tree_reuse_flag(s_havok_tree_reuse_flag const &other) : field_0(other.field_0) {}
+	s_havok_tree_reuse_flag(bool value) : enabled(value) {}
+	s_havok_tree_reuse_flag(s_havok_tree_reuse_flag const &other) : enabled(other.enabled) {}
 
-	bool field_0;
+	bool enabled;
 };
 
 void __cdecl havok_set_tree_agent_reuse(s_havok_tree_reuse_flag arg_0);

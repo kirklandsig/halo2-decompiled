@@ -10,7 +10,7 @@ struct s_blend_counter
 {
 	char value;
 	char count;
-	char unknown02;
+	char curve_type;
 	byte flag;
 };
 #pragma optimize("p", on)
@@ -31,7 +31,7 @@ void animation_blend_counter_set(s_blend_counter *p, char flag, real x)
 	long n;
 	long q;
 
-	x = g_game_time_globals->field_2_3 * x;
+	x = g_game_time_globals->ticks_per_second * x;
 	q = real_to_long(x);
 	n = q;
 
@@ -166,7 +166,7 @@ real animation_blend_get_weight(s_blend_counter const *p)
 			count = 1.0f;
 		}
 		result = (real)p->value / count;
-		switch (p->unknown02)
+		switch (p->curve_type)
 		{
 		case 1:
 			result = smoothstep(result);

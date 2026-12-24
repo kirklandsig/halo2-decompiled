@@ -25,8 +25,8 @@ void __stdcall user_interface_memory_pool_create(long stage)
 	g_ui_heap = loop;
 	if (loop)
 	{
-		loop->field3c = 1;
-		loop->field3d = 1;
+		loop->disables_compaction = 1;
+		loop->reuses_gaps = 1;
 	}
 }
 

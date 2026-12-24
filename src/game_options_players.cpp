@@ -22,9 +22,9 @@ struct s_player_settings_source
 	byte unknown10[4];
 	s_player_bytes6 address;
 	byte unknown1a[2];
-	short value1c;
+	short local_user_slot;
 	byte unknown1e[2];
-	long value20;
+	long gamepad_index;
 	byte unknown24[0x44 - 0x24];
 	byte settings[0x90];
 };
@@ -33,8 +33,8 @@ struct s_player_settings_entry
 {
 	bool valid;
 	bool flag;
-	short value02;
-	long value04;
+	short local_user_slot;
+	long gamepad_index;
 	s_player_bytes6 address;
 	s_player_bytes12 identifier;
 	byte unknown1a[2];
@@ -45,18 +45,18 @@ struct s_player_settings_entry
 struct s_player_settings_globals
 {
 	byte unknown00[0x2c];
-	long value2c;
+	long occupied_machine_slots;
 	byte settings[0x60];
-	byte value90;
+	byte has_local_machine;
 	s_player_bytes6 address;
 };
 
 struct s_player_settings_snapshot
 {
 	byte unknown00[0x268];
-	long value268;
+	long occupied_machine_slots;
 	byte settings[0x60];
-	byte value2cc;
+	byte has_local_machine;
 	s_player_bytes6 address;
 	byte unknown2d3;
 	s_player_settings_entry players[16];
@@ -72,9 +72,9 @@ void game_options_store_players(s_player_settings_snapshot *snapshot)
 {
 	unsigned long count = 0;
 	s_player_settings_globals *source = (s_player_settings_globals *)g_local_player_assignments;
-	snapshot->value268 = source->value2c;
+	snapshot->occupied_machine_slots = source->occupied_machine_slots;
 	memcpy(snapshot->settings, source->settings, sizeof(snapshot->settings));
-	snapshot->value2cc = source->value90;
+	snapshot->has_local_machine = source->has_local_machine;
 	snapshot->address = source->address;
 	memset(snapshot->players, 0, sizeof(snapshot->players));
 
@@ -95,8 +95,8 @@ void game_options_store_players(s_player_settings_snapshot *snapshot)
 		entry->flag = (bool)((player->flags >> 1) & 1);
 		entry->identifier = player->identifier;
 		entry->address = player->address;
-		entry->value02 = player->value1c;
-		entry->value04 = player->value20;
+		entry->local_user_slot = player->local_user_slot;
+		entry->gamepad_index = player->gamepad_index;
 		memcpy(entry->settings, player->settings, sizeof(entry->settings));
 	}
 }

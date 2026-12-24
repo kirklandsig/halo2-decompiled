@@ -93,7 +93,7 @@ void biped_apply_vehicle_seat_impulse(long arg_159e6d_4, long entering)
 					{
 						real mass = havok_component_rigid_body_mass_get(rigid_body_index, component);
 						real weight = *(real *)(local_0d520e + 0x274) / mass;
-						real scale = weight * g_game_time_globals->rate * g_physics_globals->unknown0 * factor;
+						real scale = weight * g_game_time_globals->rate * g_physics_globals->gravity * factor;
 						vector3f velocity;
 
 						velocity.i = g_real_math_down3d->i * scale;

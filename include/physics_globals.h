@@ -9,11 +9,11 @@
 
 struct s_physics_globals
 {
-	real unknown0;
-	real unknown4;
-	real unknown8;
+	real gravity;
+	real water_density;
+	real air_density;
 	vector3f vector;
-	long unknown18;
+	long ground_adhesion_resume_time;
 };
 
 extern s_physics_globals *g_physics_globals;
@@ -21,7 +21,7 @@ extern s_physics_globals *g_physics_globals;
 /* the world's gravity (the first value of entry 25's globals) */
 inline real physics_gravity_get(void)
 {
-	return g_physics_globals->unknown0;
+	return g_physics_globals->gravity;
 }
 
 #endif

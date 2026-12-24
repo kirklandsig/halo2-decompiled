@@ -140,9 +140,9 @@ void hs_temporary_data_release(void);
 /* detaches a data array from its storage, once */
 PRIVATE __forceinline void hs_data_disconnect(s_record_pool *data)
 {
-	if (!data->flag1)
+	if (!data->is_disconnected)
 	{
-		data->flag1 = true;
+		data->is_disconnected = true;
 		data->data = NULL;
 		data->valid = false;
 	}
@@ -200,7 +200,7 @@ void hs_map_begin(void)
     s_hs_scenario *scenario = (s_hs_scenario *)g_scenario;
     if (g_loaded_scenario_datum == NONE ? NULL : scenario)
     {
-        if (g_hs_expression_nodes->flag1)
+        if (g_hs_expression_nodes->is_disconnected)
             record_pool_adopt_records(g_hs_expression_nodes, scenario->expression_node_count, (byte *)scenario->expression_nodes);
         if (scenario->script_count || scenario->block_1d0_count <= 0)
             hs_bind_string_literals();

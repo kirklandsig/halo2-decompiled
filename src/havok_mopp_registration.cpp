@@ -8,7 +8,7 @@
 struct s_havok_mopp_order_value
 {
 	char unknown0[0x20];
-	long field_20;
+	long code_size;
 };
 
 struct s_havok_mopp_shape_view
@@ -33,8 +33,8 @@ c_havok_bounded_pair_agent *__cdecl havok_mopp_pair_agent_create(s_havok_mopp_sh
 	s_havok_mopp_order_value *second_info = second_holder->info;
 	s_havok_mopp_order_value *first_info = first_holder->info;
 	// the values compared: each info's field_20 less 0x30
-	long first = first_info->field_20 - 0x30;
-	long second = second_info->field_20 - 0x30;
+	long first = first_info->code_size - 0x30;
+	long second = second_info->code_size - 0x30;
 	if (first < second)
 	{
 		return new c_havok_mopp_pair_agent(value);

@@ -952,7 +952,7 @@ void c_havok_tree_sphere_query::havok_tree_query_sphere(void const *tree_, const
 struct c_havok_tree_reference
 {
     char unknown0[0x24];
-    long field_24;
+    long reference_count;
 
     void havok_tree_add_reference();
 };
@@ -961,5 +961,5 @@ struct c_havok_tree_reference
 // @retail 0x3009b0
 void c_havok_tree_reference::havok_tree_add_reference()
 {
-    field_24++;
+    reference_count++;
 }

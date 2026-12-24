@@ -68,10 +68,10 @@ struct s_havok_inline_entity_observers
 struct s_havok_entity_material
 {
 	unsigned char kind;
-	float field_4;
-	float field_8;
+	float friction;
+	float restitution;
 
-	s_havok_entity_material() : field_4(0.5f), field_8(0.4f) {}
+	s_havok_entity_material() : friction(0.5f), restitution(0.4f) {}
 };
 
 class c_havok_physics_entity : public c_havok_world_shape_owner
@@ -85,12 +85,12 @@ public:
 	ENTITY_REGISTRY_30BEB0
 
 	long field_3c;
-	unsigned char field_40;
-	long field_44;
+	unsigned char is_immovable;
+	long owner_island;
 	s_havok_entity_material material;
-	c_havok_referenced_object *field_54;
-	long field_58;
-	short field_5c;
+	c_havok_referenced_object *deactivator;
+	long island_index;
+	short contact_report_delay;
 	s_havok_inline_entity_observers field_60;
 	s_havok_entity_pointer_array field_70;
 	s_havok_entity_pointer_array listeners;
@@ -104,12 +104,12 @@ c_havok_physics_entity::c_havok_physics_entity(s_havok_body_description const *d
 	: c_havok_world_shape_owner(description)
 {
 	collidable.owner = this;
-	material.kind = description->field_18;
-	field_44 = 0;
-	field_40 = 0;
-	field_5c = description->field_1a;
-	field_54 = 0;
-	field_58 = -1;
+	material.kind = description->material_kind;
+	owner_island = 0;
+	is_immovable = 0;
+	contact_report_delay = description->contact_delay_ticks;
+	deactivator = 0;
+	island_index = -1;
 }
 
 // Owns the collidable, material and listener lists shared by physics entities.
@@ -117,7 +117,7 @@ c_havok_physics_entity::c_havok_physics_entity(s_havok_body_description const *d
 c_havok_physics_entity::~c_havok_physics_entity()
 {
 	havok_entity_notify_destroyed((c_havok_entity_listener_view *)this);
-	c_havok_referenced_object *object = field_54;
+	c_havok_referenced_object *object = deactivator;
 	if (object)
 	{
 		object->reference_count--;

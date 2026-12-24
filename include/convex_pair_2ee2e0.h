@@ -51,8 +51,8 @@ struct s_havok_convex_search_state
 // where a body sits: two vectors, then its transform
 struct s_havok_convex_body_placement
 {
-	__m128 field_0;
-	__m128 field_10;
+	__m128 previous_position;
+	__m128 current_position;
 	c_query_transform transform;
 };
 
@@ -99,9 +99,9 @@ class c_havok_convex_pair_agent : public c_valued_pair_query
 {
 public:
 	s_havok_convex_search_state state;
-	union { long field_18; int count; };
+	union { long contact_count; int count; };
 	char unknown1c[0x20 - 0x1c];
-	union { __m128 separation; struct { float normal[3]; float field_2c; }; };
+	union { __m128 separation; struct { float normal[3]; float separation_distance; }; };
 	union { s_havok_contact_manifold_point points[4]; s_havok_contact_manifold_point entries[4]; };
 
 	c_havok_convex_pair_agent(s_havok_transform_agent_side const *first, s_havok_transform_agent_side const *second, long arg_3);
@@ -136,13 +136,13 @@ private:
 class c_havok_swept_pair_agent : public c_havok_convex_pair_agent
 {
 public:
-	union { long moving; long field_f0; };
+	union { long moving; long moving_sides; };
 	char unknownf4[0x100 - 0xf4];
 
 	__forceinline c_havok_swept_pair_agent(s_havok_transform_agent_side const *first, s_havok_transform_agent_side const *second, long arg_3) :
 		c_havok_convex_pair_agent(first, second, arg_3)
 	{
-		field_f0 = 0;
+		moving_sides = 0;
 	}
 
 	virtual s_havok_convex_contact_result find_contact(s_havok_convex_query_body const *a, s_havok_convex_query_body const *b, void const *input, s_havok_convex_contact_candidate *out);
@@ -274,10 +274,10 @@ __forceinline s_havok_convex_contact_result query_kept_2ee610(c_havok_convex_pai
 	if (pair->separation.m128_f32[3] > 0.0f)
 	{
 		timer_add_2ebc80("StTim");
-		__m128 const moved = _mm_mul_ps(_mm_sub_ps(_mm_sub_ps(b->placement->field_10, b->placement->field_0), _mm_sub_ps(a->placement->field_10, a->placement->field_0)), pair->separation);
+		__m128 const moved = _mm_mul_ps(_mm_sub_ps(_mm_sub_ps(b->placement->current_position, b->placement->previous_position), _mm_sub_ps(a->placement->current_position, a->placement->previous_position)), pair->separation);
 		float along;
 		_mm_store_ss(&along, _mm_add_ss(_mm_shuffle_ps(moved, moved, 0xaa), _mm_add_ss(_mm_shuffle_ps(moved, moved, 0x55), moved)));
-		pair->separation.m128_f32[3] -= b->placement->field_0.m128_f32[3] + a->placement->field_0.m128_f32[3] + along;
+		pair->separation.m128_f32[3] -= b->placement->previous_position.m128_f32[3] + a->placement->previous_position.m128_f32[3] + along;
 		if (pair->separation.m128_f32[3] > 0.0f)
 		{
 			return s_havok_convex_contact_result(false);
@@ -310,7 +310,7 @@ __forceinline s_havok_convex_contact_result query_kept_2ee610(c_havok_convex_pai
 			out->local_point = local.value;
 			return s_havok_convex_contact_result(true);
 		}
-		if (pair->field_18 == 0 && *input->keep_separation)
+		if (pair->contact_count == 0 && *input->keep_separation)
 		{
 			pair->separation = normal->value;
 			pair->separation.m128_f32[3] = distance - input->tolerance * 1.1f;

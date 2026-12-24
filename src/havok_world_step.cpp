@@ -19,8 +19,8 @@ void havok_trim_crowded_islands();
 void havok_entity_request_late_update(hkEntity const *entity);
 struct s_havok_step_timing
 {
- real field_0;
- real field_4;
+ real delta_time;
+ real inverse_delta_time;
 };
 class c_havok_world_stepper
 {
@@ -58,11 +58,11 @@ bool havok_island_entity_iterator_next(s_havok_island_entity_iterator *iterator)
 struct s_havok_step_body_queue
 {
  byte field_0[8];
- c_havok_reference_counted **field_8;
+ c_havok_reference_counted **retained_entities;
  long field_c;
  long field_10;
- long field_14;
- byte field_18;
+ long last_released_index;
+ byte is_collecting_deactivations;
 };
 extern hkWorld *g_physics_simulation_world;
 extern byte *g_havok_component_listener;
@@ -78,7 +78,7 @@ void havok_world_step()
  {
   real local_0 = g_game_time_globals->rate;
   havok_set_tree_agent_reuse(s_havok_tree_reuse_flag(false));
-  ((s_havok_step_body_queue *)g_havok_component_listener)->field_18 = true;
+  ((s_havok_step_body_queue *)g_havok_component_listener)->is_collecting_deactivations = true;
   /* read through a pointer: retail stores field_18 before this load */
   if (*(c_havok_timing_recorder *const *)&g_havok_timing_recorder)
   {
@@ -86,8 +86,8 @@ void havok_world_step()
    havok_timing_buffer_clear();
   }
   s_havok_step_timing local_1;
-  local_1.field_0 = local_0;
-  local_1.field_4 = 1.0f / local_0;
+  local_1.delta_time = local_0;
+  local_1.inverse_delta_time = 1.0f / local_0;
   havok_memory_relieve_pressure();
   _control87(0x9001f, 0x8001f);
   _mm_setcsr(_mm_getcsr() | 0x1f80);
@@ -101,7 +101,7 @@ void havok_world_step()
   if (g_havok_timing_recorder)
    g_havok_timing_recorder->havok_timing_save_marks();
   s_havok_step_body_queue *local_2 = (s_havok_step_body_queue *)g_havok_component_listener;
-  local_2->field_18 = false;
+  local_2->is_collecting_deactivations = false;
   s_havok_island_entity_iterator local_3;
   local_3.groups = (s_havok_world_islands *)g_physics_simulation_world;
   local_3.mode = 0;
@@ -116,10 +116,10 @@ void havok_world_step()
     : local_3.groups->second[local_3.group]->entities[local_3.index]);
   }
   --g_havok_entity_iteration_depth;
-  while (local_2->field_14 + 1 < local_2->field_c)
+  while (local_2->last_released_index + 1 < local_2->field_c)
   {
-   ++local_2->field_14;
-   c_havok_reference_counted *local_6 = local_2->field_8[local_2->field_14];
+   ++local_2->last_released_index;
+   c_havok_reference_counted *local_6 = local_2->retained_entities[local_2->last_released_index];
    havok_reference_remove(local_6);
    if (!((hkRigidBody *)local_6)->body_is_simulating().m_bool)
     havok_entity_request_late_update((hkEntity *)local_6);

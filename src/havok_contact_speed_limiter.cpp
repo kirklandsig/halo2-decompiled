@@ -157,8 +157,8 @@ public:
 	virtual int slot_5() { return 0; }
 
 	char unknown4[0x24 - 4];
-	float field_24;
-	float field_28;
+	float speed_limit;
+	float speed_margin;
 };
 
 // a collidable, held by its parent when it is part of another
@@ -185,7 +185,7 @@ struct s_havok_contact_event
 	s_havok_contact_collidable *second;
 	char unknown10[0x18 - 0x10];
 	s_havok_new_contact_state *state;
-	float field_1c;
+	float closing_speed;
 };
 
 struct s_component_contact_pair;
@@ -240,10 +240,10 @@ void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contac
 		float speed_squared = havok_velocity_length_squared(((hkRigidBody *)entity)->m_motion->m_linear_velocity);
 		hkEntity *other = second->entity;
 		if (havok_contact_try_record_impact((s_component_contact_pair const *)contact, entity, other,
-			shape->field_24, shape->field_24 - shape->field_28, contact->field_1c))
+			shape->speed_limit, shape->speed_limit - shape->speed_margin, contact->closing_speed))
 		{
 			float const inverse = 1.0f / (float)sqrt(speed_squared);
-			float const scale = inverse * (shape->field_24 - shape->field_28);
+			float const scale = inverse * (shape->speed_limit - shape->speed_margin);
 			__m128 const single = _mm_set_ss(scale);
 			hkVector4 velocity;
 			velocity.m_quad = _mm_mul_ps(_mm_shuffle_ps(single, single, 0), ((hkRigidBody *)entity)->m_motion->m_linear_velocity.m_quad);
@@ -258,10 +258,10 @@ void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contac
 		float speed_squared = havok_velocity_length_squared(((hkRigidBody *)entity)->m_motion->m_linear_velocity);
 		hkEntity *other = first->entity;
 		if (havok_contact_try_record_impact((s_component_contact_pair const *)contact, entity, other,
-			shape->field_24, shape->field_24 - shape->field_28, contact->field_1c))
+			shape->speed_limit, shape->speed_limit - shape->speed_margin, contact->closing_speed))
 		{
 			float const inverse = 1.0f / (float)sqrt(speed_squared);
-			float const scale = inverse * (shape->field_24 - shape->field_28);
+			float const scale = inverse * (shape->speed_limit - shape->speed_margin);
 			__m128 const single = _mm_set_ss(scale);
 			hkVector4 velocity;
 			velocity.m_quad = _mm_mul_ps(_mm_shuffle_ps(single, single, 0), ((hkRigidBody *)entity)->m_motion->m_linear_velocity.m_quad);

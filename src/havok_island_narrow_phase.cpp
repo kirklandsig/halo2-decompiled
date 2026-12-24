@@ -102,7 +102,7 @@ struct s_havok_narrow_phase_pair
 struct s_havok_narrow_phase_settings
 {
 	char unknown0[0x23e];
-	bool flag_23e;
+	bool uses_contact_time_search;
 };
 
 class c_havok_island_narrow_phase
@@ -160,7 +160,7 @@ void c_havok_island_narrow_phase::havok_island_detect_collisions(void const *ste
 {
 	havok_narrow_phase_track(this);
 	havok_broad_phase_sweep_island(step, input);
-	if (world->flag_23e)
+	if (world->uses_contact_time_search)
 	{
 		havok_narrow_phase_search_pairs(input);
 	}

@@ -70,10 +70,10 @@ struct s_map_package
 	long unknown110;
 	byte names[9][0x40];
 	byte descriptions[9][0x100];
-	long valuec54;
+	long sort_order;
 	byte flags;
 	byte unknownc59[3];
-	dword metadatac5c[4];
+	dword team_limits_by_mode[4];
 	byte images[207][0x370];
 };
 
@@ -90,10 +90,10 @@ struct s_loaded_map_view
 	byte names[9][0x40];
 	byte descriptions[9][0x100];
 	char path[0x100];
-	long valuec4c;
+	long sort_order;
 	byte flags;
 	byte unknownc51[3];
-	dword metadatac54[4];
+	dword team_limits_by_mode[4];
 };
 
 struct s_content_item
@@ -137,10 +137,10 @@ bool __stdcall level_apply_map_package(s_content_item *item, s_map_package *pack
 				memcpy(entry->descriptions, package->descriptions, sizeof(entry->descriptions));
 				entry->flags = package->flags;
 				entry->map_id = package->map_id;
-				memcpy(entry->metadatac54, package->metadatac5c, sizeof(entry->metadatac54));
+				memcpy(entry->team_limits_by_mode, package->team_limits_by_mode, sizeof(entry->team_limits_by_mode));
 				memcpy(entry->names, package->names, sizeof(entry->names));
 				memcpy(entry->path, package->path, sizeof(entry->path));
-				entry->valuec4c = package->valuec54;
+				entry->sort_order = package->sort_order;
 				entry->tags.bitmap_tag_index = tags.bitmap_tag_index;
 				entry->tags.tag_index = tags.tag_index;
 				long const *bitmap_tag_index = &entry->tags.bitmap_tag_index;

@@ -76,8 +76,8 @@ static __forceinline void view_face_direction(s_view_point *view, vector3f const
 
 struct s_view_state : s_view_point
 {
-	real unknown14;
-	real unknown18;
+	real roll;
+	real field_of_view;
 };
 
 struct s_view_globals
@@ -92,8 +92,8 @@ struct s_player
 {
 	short identifier;
 	byte unknown02[0x2a];
-	long value2c;
-	byte unknown30[0x90];
+	long unit_index;
+	byte last_object_index[0x90];
 	char team;
 	byte unknownc1[0x21c - 0xc1];
 };
@@ -103,7 +103,7 @@ struct s_object
 	byte unknown00[0x14];
 	long parent_index;
 	byte unknown18[0x14];
-	short value2c;
+	short cluster_index;
 };
 
 void __stdcall camera_orbit_on_enter(s_view_state *state);
@@ -119,7 +119,7 @@ struct s_director_camera
 	byte unknown0c[0x20 - 0xc];
 	vector3f forward;
 	vector3f up;
-	real value38;
+	real field_of_view;
 	byte unknown3c[0x54 - 0x3c];
 };
 
@@ -200,8 +200,8 @@ void camera_director_initialize(s_view_state *state, long temporary)
 	state->position.x = 0.f;
 	state->yaw = 0.f;
 	state->pitch = 0.f;
-	state->unknown14 = 0.f;
-	state->unknown18 = g_camera_default_fov;
+	state->roll = 0.f;
+	state->field_of_view = g_camera_default_fov;
 	state->position = g_camera_director_start_pose.position;
 	view_face_direction(state, &forward);
 	if (!temporary)
@@ -254,7 +254,7 @@ void __stdcall camera_director_on_update(void *state, void *input, s_observer_co
 	g_camera_director_last_view.position = *(point3f *)state;
 	g_camera_director_last_view.forward = *(vector3f *)((byte *)command + 0x2c);
 	g_camera_director_last_view.up = *(vector3f *)((byte *)command + 0x38);
-	g_camera_director_last_view.value38 = *(real *)((byte *)command + 0x28);
+	g_camera_director_last_view.field_of_view = *(real *)((byte *)command + 0x28);
 finished:
 	g_camera_director_start_pose.position = g_camera_director_last_view.position;
 	view_face_direction(&g_camera_director_start_pose, &g_camera_director_last_view.forward);
@@ -376,7 +376,7 @@ long camera_spectator_find_next_player(long player_index, long last_index, bool 
 			break;
 		s_player *player = (s_player *)(players->data + players->size * index);
 		long datum = (player->identifier << 16) | index;
-		if (datum != player_index && player->value2c != NONE && (!same_team || player->team == team))
+		if (datum != player_index && player->unit_index != NONE && (!same_team || player->team == team))
 		{
 			if (result == NONE)
 				result = datum;
@@ -410,7 +410,7 @@ long camera_spectator_find_scenery(void)
 	state.iterator.object_index = NONE;
 	while ((state.object = object_advance_walk(&state.iterator)) != 0)
 	{
-		if (state.object->parent_index == NONE && state.object->value2c != NONE)
+		if (state.object->parent_index == NONE && state.object->cluster_index != NONE)
 			result = state.iterator.object_index;
 	}
 	return result;
@@ -420,7 +420,7 @@ long camera_spectator_find_scenery(void)
 struct s_observer_state
 {
 	point3f position;
-	byte unknown0c[0x18 - 0xc];
+	byte locked_position[0x18 - 0xc];
 	real yaw;
 	real pitch;
 	real distance;
@@ -472,10 +472,10 @@ void camera_spectator_initialize(s_observer_state *observer, long local_index, l
 	if (player_index != NONE)
 	{
 		s_player *player = player_entry_23d970(player_index);
-		if (player->value2c != NONE)
-			observer->target_unit_index = player->value2c;
-		else if (*(long *)player->unknown30 != NONE)
-			observer->target_unit_index = *(long *)player->unknown30;
+		if (player->unit_index != NONE)
+			observer->target_unit_index = player->unit_index;
+		else if (*(long *)player->last_object_index != NONE)
+			observer->target_unit_index = *(long *)player->last_object_index;
 		else
 			camera_spectator_advance_target(observer);
 	}
@@ -484,14 +484,14 @@ void camera_spectator_initialize(s_observer_state *observer, long local_index, l
 struct s_game_options_flags_view
 {
 	byte unknown00[0x184];
-	byte flag0 : 1;
+	byte teams_enabled : 1;
 };
 
 PRIVATE inline bool observer_team_mode_23dda0(s_game_options_view *options)
 {
 	bool result = false;
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
-		result = TEST_FIELD_BIT(((s_game_options_flags_view *)options)->flag0);
+		result = TEST_FIELD_BIT(((s_game_options_flags_view *)options)->teams_enabled);
 	return result;
 }
 
@@ -514,7 +514,7 @@ void camera_spectator_advance_target(s_observer_state *observer)
 
 	observer->target_player_index = camera_spectator_find_next_player(observer->player_index, observer->target_player_index, same_team);
 	if (observer->target_player_index != NONE)
-		unit_index = player_entry_23d970(observer->target_player_index)->value2c;
+		unit_index = player_entry_23d970(observer->target_player_index)->unit_index;
 
 	real delay = 3.f;
 	if (unit_index != observer->target_unit_index && unit_index != NONE)
@@ -616,7 +616,7 @@ PRIVATE __forceinline void command_set_channel_23de50(s_camera_spectator_command
 
 PRIVATE __forceinline bool simulation_paused_23de50(void)
 {
-	return g_game_time_globals->active && g_game_time_globals->unknown01;
+	return g_game_time_globals->active && g_game_time_globals->is_paused;
 }
 
 PRIVATE __forceinline dword target_is_biped_23de50(byte const *object)
@@ -687,12 +687,12 @@ void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_c
 			{
 				if (target_flag15_23de50(object) || observer->reset > 0)
 				{
-					long maximum = real_to_long((real)(g_game_time_globals->field_2_3 * 0.33f));
+					long maximum = real_to_long((real)(g_game_time_globals->ticks_per_second * 0.33f));
 					if (observer->reset < maximum)
 						observer->reset++;
 				}
-				if (observer->reset == real_to_long((real)(g_game_time_globals->field_2_3 * 0.33f)))
-					*(point3f *)observer->unknown0c = camera_observer_player_get_view_state(observer->local_index)->position;
+				if (observer->reset == real_to_long((real)(g_game_time_globals->ticks_per_second * 0.33f)))
+					*(point3f *)observer->locked_position = camera_observer_player_get_view_state(observer->local_index)->position;
 			}
 		}
 		else
@@ -703,11 +703,11 @@ void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_c
 	}
 	else
 		command->position = observer->position;
-	if (observer->reset == real_to_long((real)(g_game_time_globals->field_2_3 * 0.33f)))
+	if (observer->reset == real_to_long((real)(g_game_time_globals->ticks_per_second * 0.33f)))
 	{
 		vector3f previous_up = saved_up_23de50(observer->local_index);
 		vector3f direction;
-		vector3d_from_points3d((point3f *)observer->unknown0c, &command->position, &direction);
+		vector3d_from_points3d((point3f *)observer->locked_position, &command->position, &direction);
 		command->distance = vector3f_normalize_get_length(&direction);
 		command->forward = direction;
 		vector3f right;

@@ -22,10 +22,10 @@ inline bool network_session_has_begun_leaving(c_network_game_session *s)
 		result = true;
 		break;
 	case 7:
-		result = s->flag7420;
+		result = s->is_leaving_after_handoff;
 		break;
 	case 8:
-		result = s->flag7420;
+		result = s->is_leaving_after_handoff;
 		break;
 	}
 	return result;

@@ -36,7 +36,7 @@ public:
 		add((s_havok_child_query_body const *)a, (s_havok_child_query_body const *)b);
 	}
 
-	union { bool early_out; bool field_4; };
+	union { bool early_out; bool can_stop_early; };
 };
 
 // collects points found between two bodies (retail table 0x453b70)

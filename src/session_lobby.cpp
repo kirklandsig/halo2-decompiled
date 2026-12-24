@@ -398,7 +398,7 @@ void session_refresh_recent_players(void)
 		&& network_session_get_membership(session, &member_value, &host_member_index, NULL, NULL, NULL, NULL, NULL, &player_mask, &players)
 		&& network_session_interface_get_id(&id, NULL))
 	{
-		if (!g_session_lobby_state.field_1_2 || memcmp(&id, g_session_lobby_state.session_id, sizeof(id)) != 0 || member_value != g_session_lobby_state.membership_value)
+		if (!g_session_lobby_state.has_cached_membership || memcmp(&id, g_session_lobby_state.session_id, sizeof(id)) != 0 || member_value != g_session_lobby_state.membership_value)
 		{
 			long index;
 
@@ -412,13 +412,13 @@ void session_refresh_recent_players(void)
 				}
 			}
 		}
-		g_session_lobby_state.field_1_2 = true;
+		g_session_lobby_state.has_cached_membership = true;
 		g_session_lobby_state.membership_value = member_value;
 		memcpy(g_session_lobby_state.session_id, &id, sizeof(id));
 	}
 	else
 	{
-		g_session_lobby_state.field_1_2 = false;
+		g_session_lobby_state.has_cached_membership = false;
 	}
 }
 // Counts the local controllers with a signed-in player.
@@ -430,7 +430,7 @@ long session_count_signed_in_controllers(void)
 
 	for (index = 0; index != NONE; index = player_slot_iterate_next(index))
 	{
-		if (TEST_FIELD_BIT(g_player_slots[index].flag4))
+		if (TEST_FIELD_BIT(g_player_slots[index].signed_in))
 		{
 			count++;
 		}
@@ -647,7 +647,7 @@ long session_party_find_controller_player(long value)
 			for (index = 0; index < 4; index++)
 			{
 				long player_index = members[host_member_index].player_indices[index];
-				if (player_index != NONE && players[player_index].unknown14 == value)
+				if (player_index != NONE && players[player_index].controller_index == value)
 				{
 					result = player_index;
 					break;
@@ -673,7 +673,7 @@ byte *session_party_get_player_properties(long player_index)
 
 		if (network_session_get_membership(session, NULL, NULL, NULL, NULL, NULL, NULL, NULL, &player_mask, &players) && (player_mask & (1 << index)))
 		{
-			result = players[index].propertiesa8;
+			result = players[index].assigned_properties;
 		}
 	}
 	return result;
@@ -694,7 +694,7 @@ byte *session_match_get_player_properties(long player_index)
 
 		if (network_session_get_membership(session, NULL, NULL, NULL, NULL, NULL, NULL, NULL, &player_mask, &players) && (player_mask & (1 << index)))
 		{
-			result = players[index].propertiesa8;
+			result = players[index].assigned_properties;
 		}
 	}
 	return result;
@@ -1435,7 +1435,7 @@ void session_lobby_on_state_change(long change, long pending, long error)
 			{
 				return;
 			}
-			if (g_session_lobby_state.unknown1c)
+			if (g_session_lobby_state.leave_was_chosen)
 			{
 				main_menu_request(0);
 				return;
@@ -1746,7 +1746,7 @@ bool __stdcall session_lobby_set_variant(s_game_variant *variant)
 {
 	bool result = false;
 
-	if (!variant || !variant->field_xcb8724 || game_variant_is_valid(variant))
+	if (!variant || !variant->engine_type || game_variant_is_valid(variant))
 	{
 		result = network_session_interface_set_variant(variant);
 		if (result && variant)
@@ -1781,7 +1781,7 @@ long __stdcall global_preferences_get_game_variant(byte *buffer);
 void session_lobby_restore_custom_game(void)
 {
 	s_game_variant variant;
-	long map_id = global_preferences_globals.current.unknown16c;
+	long map_id = global_preferences_globals.current.last_map_id;
 
 	if (map_id == NONE || !session_lobby_set_map(NONE, map_id))
 	{
@@ -1817,7 +1817,7 @@ void session_lobby_reset_settings(void)
 // @retail 0x199cfc
 long session_join_get_result(void)
 {
-	switch (g_session_lifecycle_state.state_joining.unknown104)
+	switch (g_session_lifecycle_state.state_joining.join_result)
 	{
 	case 0:
 		return 0;
@@ -2303,7 +2303,7 @@ bool session_lobby_set_map(long campaign_id, long map_id)
 		result = network_session_interface_set_value4d08_and_stop_countdown(campaign_id, map_id, path);
 		if (result)
 		{
-			global_preferences_globals.current.unknown16c = map_id;
+			global_preferences_globals.current.last_map_id = map_id;
 			global_preferences_globals.dirty = true;
 		}
 	}

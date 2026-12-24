@@ -119,9 +119,9 @@ public:
 struct s_havok_contact_removal_event
 {
 	byte field_0[8];
-	hkEntity *field_8;
+	hkEntity *entity_a;
 	hkEntity *field_c;
-	hkEntity *field_10;
+	hkEntity *receiving_entity;
 };
 
 void havok_contact_remove_by_id(hkEntity const *arg_0, hkEntity const *arg_1,
@@ -131,11 +131,11 @@ void havok_contact_remove_by_id(hkEntity const *arg_0, hkEntity const *arg_1,
 void c_havok_component_listener::event1(void *arg_0)
 {
 	s_havok_contact_removal_event *local_0 = (s_havok_contact_removal_event *)arg_0;
-	hkEntity *local_1 = local_0->field_8;
+	hkEntity *local_1 = local_0->entity_a;
 	hkEntity *local_2 = local_0->field_c;
 	long local_3 = havok_entity_property_get(local_1, 0x2001);
 	long local_4 = havok_entity_property_get(local_2, 0x2001);
-	if (local_0->field_10 == local_1)
+	if (local_0->receiving_entity == local_1)
 	{
 		s_havok_component *local_5 = havok_component_get(local_3);
 		if (*(byte *)((byte *)local_5 + 4) & 1)
@@ -201,7 +201,7 @@ void c_havok_component_listener::slot2(hkEntity *entity)
 	if (index != NONE)
 	{
 		s_havok_component *component = havok_component_get(index);
-		component->unknown04 &= ~8;
+		component->flags &= ~8;
 		object_wake_with_parents(component->object_index);
 		impact_bind_shape_contacts(index);
 	}
@@ -233,7 +233,7 @@ void c_havok_component_listener::slot1(hkEntity *entity)
 	if (index != NONE)
 	{
 		s_havok_component *component = havok_component_get(index);
-		if ((bool)component->flag5)
+		if ((bool)component->is_in_world)
 		{
 			for (long i = 0; i < component->rigid_bodies.size; i++)
 				havok_component_rigid_body_state_update(i, component);
@@ -247,8 +247,8 @@ struct s_havok_platform_rider
 	long platform_index;
 	long unknownbc;
 	word flag0 : 1;
-	word flag1 : 1;
-	word flag2 : 1;
+	word was_carried_by_platform : 1;
+	word is_carried_by_platform : 1;
 	word others : 13;
 };
 
@@ -268,7 +268,7 @@ bool __cdecl havok_can_apply_shape_velocity(hkEntity *entity)
 	{
 		long object_index = havok_component_get(index)->object_index;
 		s_havok_platform_rider *object = ((s_havok_platform_rider_header *)g_object_headers->data)[object_index & 0xffff].object;
-		if ((bool)object->flag1 || (bool)object->flag2)
+		if ((bool)object->was_carried_by_platform || (bool)object->is_carried_by_platform)
 		{
 			long platform_index = object->platform_index;
 			bool found = false;
@@ -322,7 +322,7 @@ void c_havok_overlap_listener::slot2(s_havok_overlap_removal_event *event)
 			if (index != NONE)
 			{
 				s_havok_component *component = havok_component_get(index);
-				component->flags12 &= ~1;
+				component->outside_world_flags &= ~1;
 			}
 		}
 	}
@@ -367,7 +367,7 @@ struct s_havok_collision_pair_entry
 	byte *first;
 	byte *second;
 	c_havok_pair_agent *resource;
-	long unknown0c;
+	long search_step_count;
 };
 
 struct s_havok_island_collision_view
@@ -422,7 +422,7 @@ public:
 struct s_havok_pair_filter_view
 {
 	byte unknown00[8];
-	byte interface08[4];
+	byte body_pair_filter[4];
 };
 
 struct s_havok_agent_dispatcher;
@@ -548,7 +548,7 @@ void c_havok_island_listener::slot1(s_havok_island_collision_view *group)
 			hkRigidBody *first_body = first->type == 1 ? (hkRigidBody *)first->entity : NULL;
 			hkRigidBody *second_body = second->type == 1 ? (hkRigidBody *)second->entity : NULL;
 			c_havok_collision_world_view *context = group->context;
-			if (context->filter_object && !((c_havok_body_pair_filter *)context->filter_object->interface08)->test0(first, second).m_bool)
+			if (context->filter_object && !((c_havok_body_pair_filter *)context->filter_object->body_pair_filter)->test0(first, second).m_bool)
 			{
 				group->entries[i].resource = NULL;
 				continue;
@@ -571,12 +571,12 @@ void c_havok_island_listener::slot1(s_havok_island_collision_view *group)
 					(active_second->m_motion->kind_code() != 6 && !active_second->m_fixed))
 				{
 					if (group->context->filter()->test1(first, second).m_bool)
-						group->entries[i].unknown0c = 0;
+						group->entries[i].search_step_count = 0;
 					else
-						group->entries[i].unknown0c = NONE;
+						group->entries[i].search_step_count = NONE;
 				}
 				else
-					group->entries[i].unknown0c = NONE;
+					group->entries[i].search_step_count = NONE;
 			}
 			else
 			{
@@ -791,20 +791,20 @@ struct s_havok_contact_body_link
 	byte field_4[8];
 	s_havok_contact_body_link *field_c;
 	byte field_10[8];
-	long field_18;
+	long collidable_kind;
 	long field_1c;
-	hkEntity *field_20;
+	hkEntity *entity;
 };
 struct s_havok_contact_added_event
 {
-	short field_0;
+	short contact_id;
 	byte field_2[2];
-	c_havok_contact_manager_view *field_4;
-	s_havok_contact_body_link *field_8;
+	c_havok_contact_manager_view *contact_manager;
+	s_havok_contact_body_link *body_a;
 	s_havok_contact_body_link *field_c;
-	hkEntity *field_10;
+	hkEntity *receiving_entity;
 	byte field_14[0xc];
-	long field_20;
+	long is_rejected;
 };
 bool havok_mass_ratio_is_extreme(real arg_0, real arg_1);
 void __cdecl havok_contact_compute_mass_scales(s_scale_owner const *arg_0, s_scale_owner const *arg_1, real *arg_2, real *arg_3);
@@ -816,16 +816,16 @@ long __stdcall havok_component_record_contact_and_impact(void *arg_0, bool arg_1
 PRIVATE __forceinline hkEntity *havok_contact_get_root_entity(s_havok_contact_body_link *arg_0)
 {
 	while (arg_0->field_c) arg_0 = arg_0->field_c;
-	return arg_0->field_18 == 1 ? arg_0->field_20 : NULL;
+	return arg_0->collidable_kind == 1 ? arg_0->entity : NULL;
 }
 
 // @retail 0x277a00
 void c_havok_component_listener::event0(void *arg_0)
 {
 	s_havok_contact_added_event *local_0 = (s_havok_contact_added_event *)arg_0;
-	if (local_0->field_20 != 1)
+	if (local_0->is_rejected != 1)
 	{
-		hkEntity *local_1 = havok_contact_get_root_entity(local_0->field_8);
+		hkEntity *local_1 = havok_contact_get_root_entity(local_0->body_a);
 		hkEntity *local_2 = havok_contact_get_root_entity(local_0->field_c);
 		if (local_1 && local_2)
 		{
@@ -840,16 +840,16 @@ void c_havok_component_listener::event0(void *arg_0)
 					((s_scale_owner *)local_2)->get_inverse_scale()))
 			{
 				havok_contact_compute_mass_scales((s_scale_owner *)local_1, (s_scale_owner *)local_2, &local_3, &local_4);
-				havok_contact_set_mass_scales(local_0->field_4, local_1, local_2, local_3, local_4);
+				havok_contact_set_mass_scales(local_0->contact_manager, local_1, local_2, local_3, local_4);
 			}
-			if (local_0->field_10 == local_1)
-				havok_component_record_contact_and_impact(this, false, local_3, local_0->field_4, local_0->field_0,
-					(s_havok_material_body *)local_0->field_8, (s_havok_material_body *)local_0->field_c,
+			if (local_0->receiving_entity == local_1)
+				havok_component_record_contact_and_impact(this, false, local_3, local_0->contact_manager, local_0->contact_id,
+					(s_havok_material_body *)local_0->body_a, (s_havok_material_body *)local_0->field_c,
 					local_1, local_2, (c_havok_impact_shape_view **)local_0->field_c);
 			else
-				havok_component_record_contact_and_impact(this, true, local_4, local_0->field_4, local_0->field_0,
-					(s_havok_material_body *)local_0->field_c, (s_havok_material_body *)local_0->field_8,
-					local_2, local_1, (c_havok_impact_shape_view **)local_0->field_8);
+				havok_component_record_contact_and_impact(this, true, local_4, local_0->contact_manager, local_0->contact_id,
+					(s_havok_material_body *)local_0->field_c, (s_havok_material_body *)local_0->body_a,
+					local_2, local_1, (c_havok_impact_shape_view **)local_0->body_a);
 		}
 	}
 }
@@ -857,10 +857,10 @@ void c_havok_component_listener::event0(void *arg_0)
 struct s_havok_pair_update_event
 {
     byte field_0[4];
-    s_havok_contact_body_link *field_4;
-    s_havok_contact_body_link *field_8;
+    s_havok_contact_body_link *body_a;
+    s_havok_contact_body_link *body_b;
     byte field_c[4];
-    hkEntity *field_10;
+    hkEntity *receiving_entity;
 };
 struct s_havok_contact_update_event;
 void havok_component_refresh_pair_contacts(s_havok_contact_update_event *arg_0, s_havok_component *arg_1, long arg_2,
@@ -871,24 +871,24 @@ long havok_entity_property_2002_get(hkEntity const *arg_0);
 void c_havok_component_listener::event2(void *arg_0)
 {
     s_havok_pair_update_event *local_0 = (s_havok_pair_update_event *)arg_0;
-    hkEntity *local_1 = havok_contact_get_root_entity(local_0->field_4);
-    hkEntity *local_2 = havok_contact_get_root_entity(local_0->field_8);
+    hkEntity *local_1 = havok_contact_get_root_entity(local_0->body_a);
+    hkEntity *local_2 = havok_contact_get_root_entity(local_0->body_b);
     if (local_1 && local_2)
     {
         long local_3 = havok_entity_component_index_get(local_1);
         long local_4 = havok_entity_component_index_get(local_2);
         long local_5 = havok_entity_property_2002_get(local_1);
         long local_6 = havok_entity_property_2002_get(local_2);
-        if (local_0->field_10 == local_1)
+        if (local_0->receiving_entity == local_1)
         {
             s_havok_component *local_7 = havok_component_get(local_3);
-            if (local_7->unknown04 & 1)
+            if (local_7->flags & 1)
                 havok_component_refresh_pair_contacts((s_havok_contact_update_event *)local_0, local_7, local_3, local_4, local_5, local_6);
         }
         else
         {
             s_havok_component *local_8 = havok_component_get(local_4);
-            if (local_8->unknown04 & 1)
+            if (local_8->flags & 1)
                 havok_component_refresh_pair_contacts((s_havok_contact_update_event *)local_0, local_8, local_4, local_3, local_6, local_5);
         }
     }

@@ -22,12 +22,12 @@ struct s_interface_definition
 	unsigned long flag6 : 1;
 	unsigned long multiplied : 1;
 	unsigned long tinted : 1;
-	unsigned long flag9 : 1;
-	unsigned long flag10 : 1;
-	unsigned long flag11 : 1;
+	unsigned long dies_at_rest : 1;
+	unsigned long dies_on_surface : 1;
+	unsigned long dies_on_object : 1;
 	unsigned long flag12 : 1;
 	unsigned long flag13 : 1;
-	unsigned long flag14 : 1;
+	unsigned long uses_first_material_variant : 1;
 	unsigned long flag15 : 1;
 	unsigned long flags_high : 16;
 };
@@ -63,12 +63,12 @@ struct s_function_data
 struct s_particle_tag_view : s_interface_definition
 {
 	byte unknown04[0x44 - 0x04];
-	s_function_data function44;
+	s_function_data size_curve;
 	byte unknown4c[0x6c - 0x4c];
-	long value6c;
-	long value70;
-	long value74;
-	long value78;
+	long impact_effect_group;
+	long impact_effect_index;
+	long death_effect_group;
+	long death_effect_index;
 	long name_count;
 	long const *names;
 	long particle_system_count;
@@ -84,10 +84,10 @@ struct s_particle_model_definition : s_interface_definition
 	dword render_group_tag;
 	long render_tag_index;
 	byte unknown20[0x60 - 0x20];
-	long value60;
-	long value64;
-	long value68;
-	long value6c;
+	long impact_effect_group;
+	long impact_effect_index;
+	long death_effect_group;
+	long death_effect_index;
 	long name_count;
 	long const *names;
 	long particle_system_count;
@@ -104,7 +104,7 @@ struct s_particle_model_render_tag
 
 typedef char assert_interface_definition_size[(sizeof(s_interface_definition) == 4) ? 1 : -1];
 typedef char assert_function_header_size[(sizeof(s_function_header) == 0xc) ? 1 : -1];
-typedef char assert_particle_function_offset[(offsetof(s_particle_tag_view, function44) == 0x44) ? 1 : -1];
+typedef char assert_particle_function_offset[(offsetof(s_particle_tag_view, size_curve) == 0x44) ? 1 : -1];
 typedef char assert_particle_names_offset[(offsetof(s_particle_tag_view, name_count) == 0x7c) ? 1 : -1];
 typedef char assert_particle_shaders_offset[(offsetof(s_particle_tag_view, shaders) == 0x90) ? 1 : -1];
 typedef char assert_particle_model_render_offset[(offsetof(s_particle_model_definition, render_tag_index) == 0x1c) ? 1 : -1];

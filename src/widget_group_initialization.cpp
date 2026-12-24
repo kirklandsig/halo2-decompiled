@@ -6,5 +6,5 @@
 void c_widget_group::v1()
 {
 	c_ui_widget::v1();
-	value6e = false;
+	is_visible = false;
 }

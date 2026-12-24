@@ -7,7 +7,7 @@
 
 struct s_havok_contact_event_header
 {
-	char unknown0[0x10];
+	char contact_payload[0x10];
 	void *world;
 };
 
@@ -30,10 +30,10 @@ struct s_havok_event_listener_array
 struct s_havok_event_listener_groups
 {
 	char unknown0[0x3c];
-	s_havok_event_listener_array listeners_3c;
-	s_havok_event_listener_array listeners_48;
-	s_havok_event_listener_array listeners_54;
-	s_havok_event_listener_array listeners_60;
+	s_havok_event_listener_array action_listeners;
+	s_havok_event_listener_array entity_listeners;
+	s_havok_event_listener_array volume_listeners;
+	s_havok_event_listener_array constraint_or_contact_listeners;
 };
 
 // sends the event to one slot of every listener in the array, last first,

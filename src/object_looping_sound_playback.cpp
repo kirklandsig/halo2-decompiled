@@ -11,36 +11,36 @@
 struct s_looping_sound
 {
 	short salt;
-	byte value2;
+	byte playback_state;
 	char type;
 	union
 	{
 		word flags;
 		struct
 		{
-			word bit0 : 1;
-			word bit1 : 1;
-			word bit2 : 1;
-			word bit3 : 1;
+			word uses_explicit_control : 1;
+			word is_stop_requested : 1;
+			word uses_timed_fade : 1;
+			word uses_fast_fade : 1;
 			word bit4 : 1;
-			word bit5 : 1;
+			word is_active_for_tag : 1;
 			word bit6 : 1;
-			word bit7 : 1;
-			word bit8 : 1;
+			word suppresses_detail_sounds : 1;
+			word was_audible : 1;
 		} flag_bits;
 	};
-	short value6;
-	real value8;
+	short attachment_index;
+	real scale;
 	long tag_index;
-	long value10;
+	long source_index;
 	union
 	{
-		long value14;
+		long function_name;
 		struct
 		{
-			char byte14;
+			char ambient_source_index;
 			char byte15;
-			short short16;
+			short cluster_index;
 		};
 	};
 };
@@ -105,7 +105,7 @@ long sound_impulse_slot_acquire(long tag_index)
 			else
 			{
 				real duration = sound_permutation_reference_duration(slot->datum_index, &slot->permutation);
-				long ticks = real_to_long((real)g_game_time_globals->field_2_3 * duration);
+				long ticks = real_to_long((real)g_game_time_globals->ticks_per_second * duration);
 
 				if (slot->end_time + ticks <= g_game_time_globals->game_time)
 				{
@@ -149,7 +149,7 @@ long sound_impulse_permutation_time_left(long tag_index)
 			s_looping_sound_slot *slot = &g_object_looping_sound_globals->slots[index];
 			real duration = sound_permutation_reference_duration(tag_index, &slot->permutation);
 			s_game_time_globals *game_time = g_game_time_globals;
-			long ticks = real_to_long((real)game_time->field_2_3 * duration);
+			long ticks = real_to_long((real)game_time->ticks_per_second * duration);
 
 			result = (real)(slot->end_time - game_time->game_time + ticks) * game_time->rate;
 			result = result > 0.0f ? result : 0.0f;
@@ -171,7 +171,7 @@ long sound_impulse_get_remaining_ticks(long datum_index, long seconds)
 		{
 			s_game_time_globals *game_time = g_game_time_globals;
 			real scaled = (real)seconds * (1.0f / 30.0f);
-			long ticks = real_to_long(scaled * (real)game_time->field_2_3);
+			long ticks = real_to_long(scaled * (real)game_time->ticks_per_second);
 			long remaining = g_object_looping_sound_globals->slots[index].end_time - game_time->game_time + ticks;
 			result = remaining > 0 ? remaining : 0;
 		}
@@ -249,23 +249,23 @@ long looping_sound_new_attached(long tag_index, long object_index, short marker_
 			s_looping_sound *const &sound = looping_sound_get(datum_index);
 
 			sound->tag_index = tag_index;
-			sound->value2 = 3;
+			sound->playback_state = 3;
 			sound->flags = 0;
 			word_flags_set(&sound->flags, 8, true);
 			if (object_index != NONE)
 			{
 				sound->type = 1;
-				sound->value14 = value;
-				sound->value10 = object_index;
-				sound->value6 = marker_index;
+				sound->function_name = value;
+				sound->source_index = object_index;
+				sound->attachment_index = marker_index;
 			}
 			else
 			{
-				sound->value6 = NONE;
+				sound->attachment_index = NONE;
 				sound->type = 0;
-				sound->value10 = 0;
-				sound->byte14 = NONE;
-				sound->short16 = NONE;
+				sound->source_index = 0;
+				sound->ambient_source_index = NONE;
+				sound->cluster_index = NONE;
 			}
 		}
 	}
@@ -285,8 +285,8 @@ long looping_sound_create(long tag_index, long object_index, real value)
 		if (datum_index != NONE)
 		{
 			s_looping_sound *sound = looping_sound_get(datum_index);
-			sound->flag_bits.bit0 = true;
-			sound->value8 = value;
+			sound->flag_bits.uses_explicit_control = true;
+			sound->scale = value;
 		}
 	}
 	return datum_index;
@@ -309,22 +309,22 @@ long looping_sound_create_timed_source(long tag_index, real value)
 			s_looping_sound *sound = looping_sound_get(datum_index);
 
 			sound->type = 4;
-			sound->value2 = 3;
+			sound->playback_state = 3;
 			sound->flags = 0;
 			word_flags_set(&sound->flags, 8, true);
-			sound->value8 = value;
+			sound->scale = value;
 			sound->tag_index = tag_index;
-			sound->value6 = NONE;
+			sound->attachment_index = NONE;
 			word_flags_set(&sound->flags, 0, true);
 			if (definition->duration > 0.0f)
 			{
 				s_game_time_globals *local_0 = g_game_time_globals;
 				long local_1 = local_0->game_time;
-				sound->value10 = local_1 + real_to_long((real)g_game_time_globals->field_2_3 * definition->duration);
+				sound->source_index = local_1 + real_to_long((real)g_game_time_globals->ticks_per_second * definition->duration);
 			}
 			else
 			{
-				sound->value10 = NONE;
+				sound->source_index = NONE;
 			}
 		}
 	}
@@ -345,13 +345,13 @@ long looping_sound_attach_to_impact(long tag_index, long value)
 			s_looping_sound *sound = looping_sound_get(datum_index);
 
 			sound->type = 2;
-			sound->value2 = 3;
-			sound->value10 = value;
+			sound->playback_state = 3;
+			sound->source_index = value;
 			sound->flags = 0;
 			word_flags_set(&sound->flags, 8, true);
-			sound->value8 = 0.0f;
+			sound->scale = 0.0f;
 			sound->tag_index = tag_index;
-			sound->value6 = NONE;
+			sound->attachment_index = NONE;
 			word_flags_set(&sound->flags, 0, true);
 		}
 	}
@@ -372,13 +372,13 @@ long looping_sound_attach_to_effect(long tag_index, long value)
 			s_looping_sound *sound = looping_sound_get(datum_index);
 
 			sound->type = 3;
-			sound->value2 = 3;
-			sound->value10 = value;
+			sound->playback_state = 3;
+			sound->source_index = value;
 			sound->flags = 0;
 			word_flags_set(&sound->flags, 8, true);
-			sound->value8 = 0.0f;
+			sound->scale = 0.0f;
 			sound->tag_index = tag_index;
-			sound->value6 = NONE;
+			sound->attachment_index = NONE;
 			word_flags_set(&sound->flags, 0, true);
 		}
 	}
@@ -396,8 +396,8 @@ static inline void looping_sounds_stop_tag(long tag_index, long mode)
 		if (index != NONE)
 		{
 			s_looping_sound *sound = looping_sound_get(index);
-			sound->flag_bits.bit5 = false;
-			looping_sound_get(index)->flag_bits.bit1 = true;
+			sound->flag_bits.is_active_for_tag = false;
+			looping_sound_get(index)->flag_bits.is_stop_requested = true;
 
 			long other_index = looping_sound_find_by_tag(tag_index);
 			if (other_index != NONE)
@@ -405,17 +405,17 @@ static inline void looping_sounds_stop_tag(long tag_index, long mode)
 				s_looping_sound *other = looping_sound_get(other_index);
 				if (other->tag_index == tag_index)
 				{
-					other->flag_bits.bit5 = false;
+					other->flag_bits.is_active_for_tag = false;
 				}
 			}
 
 			switch (mode)
 			{
 			case 1:
-				sound->flag_bits.bit2 = true;
+				sound->flag_bits.uses_timed_fade = true;
 				break;
 			case 2:
-				sound->flag_bits.bit3 = true;
+				sound->flag_bits.uses_fast_fade = true;
 				break;
 			}
 		}
@@ -541,7 +541,7 @@ struct s_loop_update_object_header
 
 PRIVATE inline long loop_update_owner(s_looping_sound const *sound)
 {
-	return sound->type == 1 ? sound->value10 : NONE;
+	return sound->type == 1 ? sound->source_index : NONE;
 }
 
 // Updates the source and playback state of a loop and releases its record when it finishes.
@@ -552,16 +552,16 @@ void __stdcall object_looping_sound_update(long datum_index)
 	byte *local_0 = (byte *)sound;
 	s_loop_update_definition *definition = (s_loop_update_definition *)g_tag_instances[sound->tag_index & 0xffff].bytes;
 	bool active;
-	real scale = sound->value8;
-	bool previous = TEST_FIELD_BIT(sound->flag_bits.bit8);
-	if (!TEST_FIELD_BIT(sound->flag_bits.bit0))
-		active = object_find_named_value(loop_update_owner(sound), sound->value14, &scale);
-	else active = !TEST_FIELD_BIT(sound->flag_bits.bit1);
+	real scale = sound->scale;
+	bool previous = TEST_FIELD_BIT(sound->flag_bits.was_audible);
+	if (!TEST_FIELD_BIT(sound->flag_bits.uses_explicit_control))
+		active = object_find_named_value(loop_update_owner(sound), sound->function_name, &scale);
+	else active = !TEST_FIELD_BIT(sound->flag_bits.is_stop_requested);
 	long identifier = datum_index;
 	s_looping_sound *current = looping_sound_get(datum_index);
 	if (current->type == 0)
 	{
-		long const &local_1 = (long)current->byte14;
+		long const &local_1 = (long)current->ambient_source_index;
 		if (local_1 != NONE)
 			identifier = current->tag_index | 0x8000;
 	}
@@ -571,9 +571,9 @@ void __stdcall object_looping_sound_update(long datum_index)
 		long owner = loop_update_owner(sound);
 		controller = owner != NONE ? owner : datum_index | 0x2000;
 	}
-	if (!active && (sound->value2 == 3 || !previous))
+	if (!active && (sound->playback_state == 3 || !previous))
 	{
-		if (sound->value2 != 3) sound->value2 = 3;
+		if (sound->playback_state != 3) sound->playback_state = 3;
 	}
 	else
 	{
@@ -585,44 +585,44 @@ void __stdcall object_looping_sound_update(long datum_index)
 		s_sound_source_location location;
 		location.flags = 0;
 		object_looping_sound_get_location(datum_index, &location);
-		real radius = TEST_FIELD_BIT(location.flag3) ? *(real *)(location.unknown30 + 8) : definition->radius;
+		real radius = TEST_FIELD_BIT(location.override_maximum_distance) ? *(real *)(location.spatial_overrides + 8) : definition->radius;
 		dword flags;
 		if (sound->flags & 0x10) flags = 1;
 		else flags = 0;
-		if (TEST_FIELD_BIT(sound->flag_bits.bit7)) flags |= 4;
+		if (TEST_FIELD_BIT(sound->flag_bits.suppresses_detail_sounds)) flags |= 4;
 		else flags &= ~4;
 		if (sound->type == 4) flags |= 0x10;
 		else flags &= ~0x10;
-		if ((play_flags & 2) && !TEST_FIELD_BIT(location.flag1) && !sound_has_listener_in_range(&location.spatial.position, radius))
+		if ((play_flags & 2) && !TEST_FIELD_BIT(location.has_no_position) && !sound_has_listener_in_range(&location.spatial.position, radius))
 			local_0[5] &= 0xfe;
 		else
 		{
 			if (active)
 			{
 				bool resume = g_cutscene_globals && ((s_looping_sound_cutscene_view *)g_cutscene_globals)->enabled && sound->type == 1 &&
-					((1 << ((s_loop_update_object_header *)g_object_headers->data)[sound->value10 & 0xffff].type) & 2);
+					((1 << ((s_loop_update_object_header *)g_object_headers->data)[sound->source_index & 0xffff].type) & 2);
 				long state;
-				if (resume || ((1 << sound->value2) & 3))
+				if (resume || ((1 << sound->playback_state) & 3))
 				{
 					state = 1;
-					sound->value2 = 1;
+					sound->playback_state = 1;
 				}
 				else
 				{
 					state = 0;
-					sound->value2 = 0;
+					sound->playback_state = 0;
 				}
 				if (looping_sound_start_or_continue(sound->tag_index, play_flags, identifier, controller, &location, state, flags, 0.0f))
 				{
 					sound->flags |= 2;
-					sound->value2 = 3;
+					sound->playback_state = 3;
 				}
 				else if (controller != NONE)
 				{
 					s_sound_source_location fallback = location;
 					if (sound->type == 1)
 					{
-						long owner = sound->value10;
+						long owner = sound->source_index;
 						vector3f forward;
 						object_get_world_position(owner, &fallback.spatial.position);
 						object_get_facing_in_world(owner, &forward, NULL);
@@ -634,16 +634,16 @@ void __stdcall object_looping_sound_update(long datum_index)
 			}
 			else
 			{
-				real fade = TEST_FIELD_BIT(sound->flag_bits.bit2) ? looping_sound_get_fade_duration() :
-					(TEST_FIELD_BIT(sound->flag_bits.bit3) ? 0.01f : 0.0f);
+				real fade = TEST_FIELD_BIT(sound->flag_bits.uses_timed_fade) ? looping_sound_get_fade_duration() :
+					(TEST_FIELD_BIT(sound->flag_bits.uses_fast_fade) ? 0.01f : 0.0f);
 				if (!previous || looping_sound_start_or_continue(sound->tag_index, play_flags, identifier, controller, &location, 2, flags, fade))
-					sound->value2 = 3;
-				else sound->value2 = 2;
+					sound->playback_state = 3;
+				else sound->playback_state = 2;
 			}
-			sound->flag_bits.bit8 = true;
+			sound->flag_bits.was_audible = true;
 		}
 	}
-	if (sound->value2 == 3 && (sound->flags & 0xe) && TEST_FIELD_BIT(sound->flag_bits.bit0))
+	if (sound->playback_state == 3 && (sound->flags & 0xe) && TEST_FIELD_BIT(sound->flag_bits.uses_explicit_control))
 	{
 		if (looping_sound_find_by_tag(sound->tag_index) == datum_index)
 		{
@@ -652,7 +652,7 @@ void __stdcall object_looping_sound_update(long datum_index)
 			if (index != NONE)
 			{
 				s_looping_sound *other = looping_sound_get(index);
-				if (other->tag_index == tag) other->flag_bits.bit5 = false;
+				if (other->tag_index == tag) other->flag_bits.is_active_for_tag = false;
 			}
 		}
 		record_pool_release(g_object_looping_sounds, datum_index);

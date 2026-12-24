@@ -77,15 +77,15 @@ bool player_marker_build(long player_index, s_marker_list *list)
 	bool result = true;
 	short height = (short)player_marker_get_font_height(g_render_player_view_count > 1 ? 5 : 6);
 
-	list->r14 = 0.05f;
+	list->base_height = 0.05f;
 	list->b0 = false;
 	list->b1 = false;
-	list->l4 = 1;
-	list->r18 = 0.0f;
-	list->r1c = (real)height;
-	list->l20 = player->unit_index;
-	list->r3c = 1.0f;
-	list->r40 = 1.0f;
+	list->label_index = 1;
+	list->maximum_lift = 0.0f;
+	list->screen_height_offset = (real)height;
+	list->ignored_object_index = player->unit_index;
+	list->alpha = 1.0f;
+	list->fill_fraction = 1.0f;
 	list->count = 1;
 	list->items[0].kind = 3;
 	list->items[0].a = *(s_color_bits *)g_color_rgb_black;
@@ -97,7 +97,7 @@ bool player_marker_build(long player_index, s_marker_list *list)
 	{
 		s_object_marker marker;
 
-		list->b0 = info->b14 != 0;
+		list->b0 = info->marker_state != 0;
 		object_find_markers(player->unit_index, 0x4000095, &marker, 1, false);
 		list->position = marker.matrix.position;
 
@@ -114,53 +114,53 @@ bool player_marker_build(long player_index, s_marker_list *list)
 					color = (s_color_bits *)&g_hud_marker_style_colors[1].red;
 			}
 		}
-		list->color24 = *color;
+		list->primary_color = *color;
 
 		if (engine_mode_one_active() && voice_player_is_speaking(absolute_index))
 		{
 			list->b1 = true;
-			list->color30 = *(s_color_bits *)g_color_rgb_white;
+			list->secondary_color = *(s_color_bits *)g_color_rgb_white;
 		}
 		else
 		{
-			switch ((char)info->b14)
+			switch ((char)info->marker_state)
 			{
 			case 0:
-				list->color30 = *player_get_marker_color(g_render_view_storage.view_context.local_user);
+				list->secondary_color = *player_get_marker_color(g_render_view_storage.view_context.local_user);
 				break;
 			case 1:
 				list->b1 = true;
-				list->color30 = *(s_color_bits *)g_color_rgb_yellow;
+				list->secondary_color = *(s_color_bits *)g_color_rgb_yellow;
 				break;
 			case 2:
 				list->b1 = true;
-				list->color30 = *(s_color_bits *)g_color_rgb_white;
+				list->secondary_color = *(s_color_bits *)g_color_rgb_white;
 				break;
 			case 3:
 				list->b1 = true;
-				list->color30 = *(s_color_bits *)g_color_rgb_red;
+				list->secondary_color = *(s_color_bits *)g_color_rgb_red;
 				break;
 			case 4:
 				list->b1 = true;
-				list->color30 = *(s_color_bits *)g_color_rgb_blue;
+				list->secondary_color = *(s_color_bits *)g_color_rgb_blue;
 				break;
 			case 5:
 				list->b1 = true;
-				list->color30 = *(s_color_bits *)g_color_rgb_gray;
+				list->secondary_color = *(s_color_bits *)g_color_rgb_gray;
 				break;
 			default:
 				list->b1 = true;
-				list->color30 = *(s_color_bits *)g_color_rgb_red;
+				list->secondary_color = *(s_color_bits *)g_color_rgb_red;
 				break;
 			}
 		}
 	}
-	else if (info->b0 && info->w10)
+	else if (info->b0 && info->death_marker_duration_ticks)
 	{
 		list->position = info->v;
-		list->color24 = *(s_color_bits *)g_color_rgb_red;
-		list->color30 = *(s_color_bits *)g_color_rgb_red;
-		list->r40 = 1.0f - (real)(short)info->w12 / (real)(short)info->w10;
+		list->primary_color = *(s_color_bits *)g_color_rgb_red;
+		list->secondary_color = *(s_color_bits *)g_color_rgb_red;
+		list->fill_fraction = 1.0f - (real)(short)info->death_marker_remaining_ticks / (real)(short)info->death_marker_duration_ticks;
 		list->items[0].kind = 4;
 		list->items[0].a = *(s_color_bits *)g_color_rgb_red;
 		list->items[0].b = *(s_color_bits *)g_color_rgb_red;

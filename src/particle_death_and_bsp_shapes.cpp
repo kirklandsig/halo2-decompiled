@@ -25,7 +25,7 @@ public:
 struct s_particle_emitter_count
 {
 	short field_00;
-	short field_02;
+	short particle_count;
 };
 
 // Triggers the death effect if present, clears the particle link and decreases the live count.
@@ -40,7 +40,7 @@ void particle_on_death(s_particle_system_datum *system, s_particle_velocity_view
 		particle_trigger_effect(particle, definition_index, definition->v2(), definition->v3(), 0);
 	}
 	*(long *)((byte *)particle + 4) = NONE;
-	--emitter->field_02;
+	--emitter->particle_count;
 }
 
 /* the block whose count 0x246c60 tests (+0x28) */
@@ -57,7 +57,7 @@ class c_collision_bsp_tree_wrapper : public c_havok_child_shape_wrapper
 public:
 	c_collision_bsp_tree_wrapper(c_object_246c60_b *child) : c_havok_child_shape_wrapper((c_havok_reference_counted *)child)
 	{
-		unknown06 = 0x80;
+		reference_count = 0x80;
 	}
 };
 

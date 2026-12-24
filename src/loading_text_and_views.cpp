@@ -103,18 +103,18 @@ struct s_view_camera_fields;
 
 struct s_render_view_setup
 {
-	long field_0, field_4, field_8;
+	long is_interface_view, view_index, local_player_index;
 	byte field_c[0x74];
-	byte field_80[0x30];
-	short_rect field_b0, field_b8;
+	byte camera[0x30];
+	short_rect outer_bounds, inner_bounds;
 	byte field_c0[0x34];
 };
 
 struct s_render_camera_source
 {
-	point3f field_0;
+	point3f position;
 	byte field_c[0x14];
-	vector3f field_20, field_2c;
+	vector3f forward, up;
 	byte field_38[0x1c];
 };
 
@@ -144,25 +144,25 @@ void render_view_initialize(long arg_0, long arg_1, long arg_2, s_render_view_se
 {
 	s_render_camera_source local_0;
 	s_grid_pair local_1, local_2, local_3;
-	arg_3->field_0 = arg_0;
-	arg_3->field_4 = arg_1;
-	arg_3->field_8 = arg_2;
+	arg_3->is_interface_view = arg_0;
+	arg_3->view_index = arg_1;
+	arg_3->local_player_index = arg_2;
 	if (!arg_0)
 	{
 		s_render_camera_source const *local_4 = arg_6;
-		if (g_current_game_options && g_current_game_options->flag1120 && g_current_game_options->state == 3 && (byte)window_manager_away_from_main_menu())
+		if (g_current_game_options && g_current_game_options->is_running && g_current_game_options->state == 3 && (byte)window_manager_away_from_main_menu())
 		{
 			local_0 = *arg_6;
-			local_0.field_0 = *g_real_math_origin3d;
-			local_0.field_20 = *g_real_math_down3d;
-			local_0.field_2c = *g_real_math_forward3d;
+			local_0.position = *g_real_math_origin3d;
+			local_0.forward = *g_real_math_down3d;
+			local_0.up = *g_real_math_forward3d;
 			local_4 = &local_0;
 		}
 		split_screen_choose_grid(arg_4, arg_5, &local_1);
 		split_screen_place_view(arg_1, &local_1, &local_2, arg_4, arg_5, &local_3);
 		split_screen_get_view_bounds((s_view_grid_point *)&local_3, (s_view_grid_point *)&local_1,
-			(s_view_grid_point *)&local_2, &arg_3->field_b0, &arg_3->field_b8);
-		view_camera_from_placement((s_view_camera_fields *)arg_3->field_80, (s_camera_placement *)local_4, (s_view_grid_size *)&local_2, (s_view_grid_size *)&local_1);
+			(s_view_grid_point *)&local_2, &arg_3->outer_bounds, &arg_3->inner_bounds);
+		view_camera_from_placement((s_view_camera_fields *)arg_3->camera, (s_camera_placement *)local_4, (s_view_grid_size *)&local_2, (s_view_grid_size *)&local_1);
 		render_set_split_screen_detail(arg_4);
 		if (g_geometry_cache_wait_frame_count <= 0)
 			g_game_state_loaded_from_profile = false;
@@ -171,9 +171,9 @@ void render_view_initialize(long arg_0, long arg_1, long arg_2, s_render_view_se
 	}
 	else
 	{
-		arg_3->field_b0 = g_render_display_setup.rects.a;
-		arg_3->field_b8 = g_render_display_setup.rects.b;
-		view_camera_from_placement((s_view_camera_fields *)arg_3->field_80, (s_camera_placement *)arg_6, 0, 0);
+		arg_3->outer_bounds = g_render_display_setup.rects.a;
+		arg_3->inner_bounds = g_render_display_setup.rects.b;
+		view_camera_from_placement((s_view_camera_fields *)arg_3->camera, (s_camera_placement *)arg_6, 0, 0);
 	}
-	memcpy(arg_3->field_c, arg_3->field_80, sizeof(arg_3->field_c));
+	memcpy(arg_3->field_c, arg_3->camera, sizeof(arg_3->field_c));
 }

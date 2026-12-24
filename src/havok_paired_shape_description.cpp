@@ -20,10 +20,10 @@ struct c_havok_shape_user_value
 
 struct s_havok_empty_paired_shape : s_havok_shape_description
 {
-	long field_4;
-	long field_8;
+	long bounding_shape;
+	long ray_target;
 
-	s_havok_empty_paired_shape() : field_4(0), field_8(0) {}
+	s_havok_empty_paired_shape() : bounding_shape(0), ray_target(0) {}
 };
 
 // Constructs a paired shape description in place with both child references cleared.
@@ -35,9 +35,9 @@ void __cdecl havok_paired_shape_init_description(void *memory)
 
 struct s_havok_paired_shape_description
 {
-	long field_0;
-	long field_4;
-	long field_8;
+	long user_value;
+	long bounding_shape;
+	long ray_target;
 };
 
 class c_havok_paired_shape_source
@@ -45,7 +45,7 @@ class c_havok_paired_shape_source
 public:
 	char field_0[0xc];
 	long field_c;
-	long field_10;
+	long ray_target;
 
 	void havok_paired_shape_export_description(s_havok_paired_shape_description *out) const;
 };
@@ -54,7 +54,7 @@ public:
 // @retail 0x2fe170
 void c_havok_paired_shape_source::havok_paired_shape_export_description(s_havok_paired_shape_description *out) const
 {
-	((c_havok_shape_user_value const *)this)->havok_shape_get_user_value(&out->field_0);
-	out->field_4 = field_c;
-	out->field_8 = field_10;
+	((c_havok_shape_user_value const *)this)->havok_shape_get_user_value(&out->user_value);
+	out->bounding_shape = field_c;
+	out->ray_target = ray_target;
 }

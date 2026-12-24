@@ -127,11 +127,11 @@ void network_message_types_register_test(c_network_message_type_table *collectio
    0x1488 (parameters-update), written by 0xb2330 and read by 0xb23d0 */
 struct s_parameters_part
 {
-	long unknown00;
-	byte unknown04[8];
-	byte unknown0c[16];
-	byte unknown1c[36];
-	long unknown40;
+	long uses_local_key;
+	byte session_id[8];
+	byte session_key[16];
+	byte host_address[36];
+	long network_mode;
 };
 
 void session_destination_encode(s_parameters_part *part, s_bitstream *stream);

@@ -3,14 +3,14 @@
 
 struct s_havok_type_description
 {
-	long field_0;
-	long field_4;
-	long field_8;
+	long type_name;
+	long callbacks;
+	long parent_type;
 	long field_c;
 	long field_10;
 	long field_14;
-	long field_18;
-	long field_1c;
+	long members;
+	long member_count;
 };
 
 class c_havok_type_descriptor_values
@@ -18,14 +18,14 @@ class c_havok_type_descriptor_values
 public:
 	long field_0;
 	long field_4;
-	long field_8;
+	long type_name;
 	long field_c;
-	long field_10;
-	long field_14;
+	long callbacks;
+	long description_size;
 	long field_18;
 	long field_1c;
-	long field_20;
-	long field_24;
+	long members;
+	long member_count;
 
 	void get(s_havok_type_description *out) const;
 };
@@ -33,10 +33,10 @@ public:
 // @retail 0x2d9570
 void c_havok_type_descriptor_values::get(s_havok_type_description *out) const
 {
-	out->field_0 = field_8;
-	out->field_8 = field_c;
-	out->field_4 = field_10;
-	out->field_c = field_14;
-	out->field_18 = field_20;
-	out->field_1c = field_24;
+	out->type_name = type_name;
+	out->parent_type = field_c;
+	out->callbacks = callbacks;
+	out->field_c = description_size;
+	out->members = members;
+	out->member_count = member_count;
 }

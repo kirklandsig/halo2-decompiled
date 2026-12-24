@@ -41,15 +41,15 @@ struct s_havok_owned_property_array : public c_havok_object_property_array
 // Four broad-phase words, including the type and the query filter value.
 struct s_havok_broadphase_filter_info
 {
-	long field_1c;
-	long field_20;
+	long sweep_box_index;
+	long object_id;
 	long type;
 	long filter;
 
-	__forceinline s_havok_broadphase_filter_info() : field_1c(0), field_20(0), type(2), filter(0) {}
-	explicit s_havok_broadphase_filter_info(long value) : field_1c(0), type(value)
+	__forceinline s_havok_broadphase_filter_info() : sweep_box_index(0), object_id(0), type(2), filter(0) {}
+	explicit s_havok_broadphase_filter_info(long value) : sweep_box_index(0), type(value)
 	{
-		field_20 = 0;
+		object_id = 0;
 		filter = 0;
 	}
 };
@@ -78,9 +78,9 @@ public:
 	c_havok_world_shape_owner(s_havok_world_object_description const *description);
 
 	// A query volume starts with an empty shape owner and its broad-phase type.
-	__forceinline c_havok_world_shape_owner() : field_8(0) {}
+	__forceinline c_havok_world_shape_owner() : world(0) {}
 
-	long field_8;
+	long world;
 	s_havok_world_collidable collidable;
 
 	virtual ~c_havok_world_shape_owner();

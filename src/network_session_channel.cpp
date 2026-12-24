@@ -14,7 +14,7 @@ long network_session_find_member_by_channel(c_network_game_session *session, lon
 	{
 		for (long i = 0; i < MAXIMUM_PLAYERS_PER_SESSION; i++)
 		{
-			if (session->member_states[i].unknown00 && session->member_states[i].unknown04 == channel_index)
+			if (session->member_states[i].is_initialized && session->member_states[i].channel_index == channel_index)
 			{
 				result = i;
 				break;

@@ -323,7 +323,7 @@ void __stdcall sound_ambience_update_loops(s_loop_path_bsp *bsp, long listener, 
 			target->tag = choice->tag;
 			target->decibels = choice->decibels;
 			target->gain = gain;
-			target->audible = i == 0 && (!g_cutscene_globals || !((byte *)g_cutscene_globals)[5] || g_object_looping_sound_globals->flag240);
+			target->audible = i == 0 && (!g_cutscene_globals || !((byte *)g_cutscene_globals)[5] || g_object_looping_sound_globals->allows_cutscene_loops);
 			target->cluster = choice->cluster;
 			target->priority = i;
 			target->source = choice->source;
@@ -499,12 +499,12 @@ struct s_sound_environment_cues
 PRIVATE __forceinline void sound_environment_play_cue(long tag)
 {
 	s_sound_request request;
-	request.location.unknown02 = 0;
+	request.location.distance_mode = 0;
 	request.location.flags = 0;
 	request.location.audible = 0;
 	request.location.requested_audible = 0;
 	request.location.scale = 1.0f;
-	request.location.unknown08 = 0;
+	request.location.gain = 0;
 	request.object_index = NONE;
 	request.platform_playback = NONE;
 	request.marker = NULL;

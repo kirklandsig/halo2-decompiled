@@ -25,14 +25,14 @@ struct s_havok_radius_description : s_havok_convex_description
 
 struct s_havok_default_box_description : s_havok_radius_description
 {
-	__m128 field_10;
+	__m128 half_extents;
 
 	s_havok_default_box_description()
 	{
-		field_10.m128_f32[0] = 1.0f;
-		field_10.m128_f32[1] = 1.0f;
-		field_10.m128_f32[2] = 1.0f;
-		field_10.m128_f32[3] = 0.0f;
+		half_extents.m128_f32[0] = 1.0f;
+		half_extents.m128_f32[1] = 1.0f;
+		half_extents.m128_f32[2] = 1.0f;
+		half_extents.m128_f32[3] = 0.0f;
 	}
 };
 

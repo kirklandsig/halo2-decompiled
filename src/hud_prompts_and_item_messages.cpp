@@ -359,7 +359,7 @@ void hud_draw_teammate_marker(long player_index);
 struct s_bitmap_view;
 struct D3DTexture;
 struct s_bitmap_element;
-struct s_bitmap_screen_position { short field_0, field_2; };
+struct s_bitmap_screen_position { short x, y; };
 void unit_locate_head(long unit_index, point3f *point);
 point3f *transform4x3f_apply_point(transform4x3f const *matrix, point3f const *point, point3f *out);
 bool render_project_point_to_screen(s_camera const *camera, short_rectangle2d const *rect,
@@ -389,8 +389,8 @@ void hud_draw_teammate_marker(long player_index)
 		if (bitmap_request_texture((s_bitmap_view *)bitmap, 0.0f))
 		{
 			s_bitmap_screen_position screen;
-			screen.field_0 = (short)(real_to_long(projected.x) - g_render_view_storage.camera.left);
-			screen.field_2 = (short)(real_to_long(projected.y) - g_render_view_storage.camera.top);
+			screen.x = (short)(real_to_long(projected.x) - g_render_view_storage.camera.left);
+			screen.y = (short)(real_to_long(projected.y) - g_render_view_storage.camera.top);
 			real fraction = 1.0f - ((-transformed.z - g_render_view_storage.camera.near_distance) * 100.0f) / (g_render_view_storage.camera.far_distance - g_render_view_storage.camera.near_distance);
 			if (fraction < 0.075f) fraction = 0.075f;
 			else if (fraction > 1.0f) fraction = 1.0f;

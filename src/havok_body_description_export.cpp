@@ -16,19 +16,19 @@
 void c_havok_body_motion_view::havok_body_get_description(s_havok_body_motion_description *description) const
 {
 	havok_entity_get_description(description);
-	description->field_20 = motion->field_b0;
-	description->field_30 = motion->field_30;
-	description->field_40 = motion->field_40;
-	description->field_50 = motion->field_50;
-	description->field_b4 = motion->slot_6();
-	motion->slot_9(description->field_60);
-	float mass = motion->field_20.m128_f32[3];
-	description->field_a0 = mass == 0.0f ? 0.0f : 1.0f / mass;
-	description->field_90 = motion->field_20;
-	description->field_ac = field_4c;
-	description->field_a4 = motion->field_14;
-	description->field_a8 = motion->field_18;
-	description->field_b0 = field_50;
+	description->transform_translation = motion->transform_translation;
+	description->orientation = motion->orientation;
+	description->linear_velocity = motion->linear_velocity;
+	description->angular_velocity = motion->angular_velocity;
+	description->dynamics_kind = motion->slot_6();
+	motion->slot_9(description->local_inertia_matrix);
+	float mass = motion->center_and_inverse_mass.m128_f32[3];
+	description->inertial_mass = mass == 0.0f ? 0.0f : 1.0f / mass;
+	description->local_center_of_mass = motion->center_and_inverse_mass;
+	description->field_ac = friction;
+	description->linear_damping = motion->linear_damping;
+	description->angular_damping = motion->angular_damping;
+	description->restitution = restitution;
 	c_havok_deactivator_kind_query *const asker = query;
 	int allowed;
 	if (asker)
@@ -39,5 +39,5 @@ void c_havok_body_motion_view::havok_body_get_description(s_havok_body_motion_de
 	{
 		allowed = 1;
 	}
-	description->field_b5 = allowed;
+	description->deactivator_type = allowed;
 }

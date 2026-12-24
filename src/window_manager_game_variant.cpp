@@ -14,9 +14,9 @@ long window_manager_get_game_variant_index()
 {
 	long result = NONE;
 
-	if (g_window_manager.m1220)
+	if (g_window_manager.has_selected_variant)
 	{
-		result = g_window_manager.m1224;
+		result = g_window_manager.selected_variant_index;
 	}
 	return result;
 }

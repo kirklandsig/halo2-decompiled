@@ -362,19 +362,19 @@ void geometry_cache_load_predicted_blocks(void)
 		long requests = geometry_cache_count_loading_blocks();
 		struct
 		{
-			s_pending_block *field_0;
-			s_record_pool_iterator field_4;
+			s_pending_block *motion_sample;
+			s_record_pool_iterator pool_iterator;
 		} local_0;
 
-		local_0.field_4.data = pending_blocks;
-		local_0.field_4.index = NONE;
-		local_0.field_4.datum_index = NONE;
-		while ((local_0.field_0 = (s_pending_block *)data_iterator_next_calling(&local_0.field_4)) != NULL && requests < 5)
+		local_0.pool_iterator.data = pending_blocks;
+		local_0.pool_iterator.index = NONE;
+		local_0.pool_iterator.datum_index = NONE;
+		while ((local_0.motion_sample = (s_pending_block *)data_iterator_next_calling(&local_0.pool_iterator)) != NULL && requests < 5)
 		{
-			geometry_cache_block_acquire(local_0.field_0->block, 6);
-			byte *local_1 = &local_0.field_0->block->flags;
+			geometry_cache_block_acquire(local_0.motion_sample->block, 6);
+			byte *local_1 = &local_0.motion_sample->block->flags;
 			*local_1 &= ~4;
-			record_pool_release(g_geometry_cache_requests, local_0.field_4.datum_index);
+			record_pool_release(g_geometry_cache_requests, local_0.pool_iterator.datum_index);
 			requests++;
 		}
 	}
@@ -556,7 +556,7 @@ bool game_mode_uses_network();
 struct s_scripted_scene_flags_view
 {
 	byte unknown00[5];
-	bool flag5;
+	bool is_playing;
 };
 struct s_cutscene_globals;
 extern s_cutscene_globals *g_cutscene_globals;
@@ -570,7 +570,7 @@ void geometry_cache_recover_from_failed_loads(void)
 {
 	if (g_geometry_cache_recovery_enabled && g_geometry_cache_load_failed)
 	{
-		if (g_geometry_cache_wait_frame_count <= 0 && (!g_cutscene_globals || !((s_scripted_scene_flags_view *)g_cutscene_globals)->flag5) && game_loop_running() &&
+		if (g_geometry_cache_wait_frame_count <= 0 && (!g_cutscene_globals || !((s_scripted_scene_flags_view *)g_cutscene_globals)->is_playing) && game_loop_running() &&
 			g_current_game_options->state == 1 && !game_mode_uses_network())
 		{
 			dword time = GetTickCount();

@@ -49,7 +49,7 @@ struct s_havok_multiray_update_cast_input
 	__m128 from;
 	__m128 to;
 	long field_20;
-	long field_24;
+	long filter;
 };
 
 struct s_havok_multiray_update_cast_output
@@ -153,7 +153,7 @@ void c_havok_multiray_update_view::havok_multiray_convex_agent_update(void const
 	c_query_transform transform;
 	transform.inverse_product(&b->motion->transform, &a->motion->transform);
 	int const count = rays->ray_count;
-	ray.field_24 = 0;
+	ray.filter = 0;
 	s_havok_multiray_update_ray const *each = rays->rays;
 	for (int i = 0; i < count; i++)
 	{

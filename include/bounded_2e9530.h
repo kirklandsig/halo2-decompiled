@@ -9,9 +9,9 @@
 
 struct s_havok_child_agent_entry
 {
-	long value_0;
+	long key;
 	long value_4;
-	long value_8;
+	long agent;
 };
 
 struct s_havok_child_agent_array

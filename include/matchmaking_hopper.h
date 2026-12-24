@@ -68,8 +68,8 @@ struct s_surface_description
 	/* for each player count from 1, the milliseconds to wait before starting
 	   with that many: 0x7fffffff outside the hopper's limits, 0 when full */
 	long start_delays[k_matchmaking_hopper_maximum_players];          // 0x5a4
-	long field_5e4;
-	bool flag_5e8;
+	long required_level;
+	bool is_always_listed;
 	byte unknown5e9[3];
 	union
 	{
@@ -84,7 +84,7 @@ typedef char assert_matchmaking_hopper_teams_size[(sizeof(s_matchmaking_hopper_t
 typedef char assert_matchmaking_hopper_size[(sizeof(s_matchmaking_hopper) == 0x614) ? 1 : -1];
 typedef char assert_matchmaking_hopper_ratings[(offsetof(s_matchmaking_hopper, highest_matched_rating) == 0x51c) ? 1 : -1];
 typedef char assert_matchmaking_hopper_start_delays[(offsetof(s_matchmaking_hopper, start_delays) == 0x5a4) ? 1 : -1];
-typedef char assert_matchmaking_hopper_limits[(offsetof(s_matchmaking_hopper, field_5e4) == 0x5e4) ? 1 : -1];
+typedef char assert_matchmaking_hopper_limits[(offsetof(s_matchmaking_hopper, required_level) == 0x5e4) ? 1 : -1];
 
 /* the globals at 0x47d8f4: the request for the hopper file
    (include/pending_messages.h, 0x2c-byte prefix) and its capacity. Flag 2 =

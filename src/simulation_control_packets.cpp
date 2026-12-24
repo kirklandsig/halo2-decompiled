@@ -18,7 +18,7 @@ struct s_control_unit_view
 	byte unknown018[0xaa - 0x18];
 	char type;
 	byte unknown0ab[0x10a - 0xab];
-	struct { word bit0 : 1; word bit1 : 1; word bit2 : 1; word unused : 13; } flags10a;
+	struct { word bit0 : 1; word bit1 : 1; word is_body_depleted : 1; word unused : 13; } vitality_state;
 	byte unknown10c[0x13c - 0x10c];
 	long controller;
 	byte unknown140[0x212 - 0x140];
@@ -402,7 +402,7 @@ void simulation_player_apply_motion(long player_index, s_player_object_motion *m
   s_control_unit_view *object = control_unit_get(object_index);
   if ((1 << object->type) & 3)
   {
-   if (((object->controller == player_index && !TEST_FIELD_BIT(object->flags10a.bit2)) ||
+   if (((object->controller == player_index && !TEST_FIELD_BIT(object->vitality_state.is_body_depleted)) ||
     (object->occupant != NONE && control_unit_get(object->occupant)->controller == player_index)) &&
     object->parent == NONE)
    {

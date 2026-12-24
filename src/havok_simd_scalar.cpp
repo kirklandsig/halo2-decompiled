@@ -9,6 +9,6 @@
 // @retail 0x1c58f0
 inline s_havok_simd_scalar::s_havok_simd_scalar(real arg_0)
 {
-	field_0 = _mm_set_ss(arg_0);
+	scalar = _mm_set_ss(arg_0);
 }
 #endif

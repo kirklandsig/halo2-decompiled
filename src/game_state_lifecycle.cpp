@@ -38,8 +38,8 @@ void game_state_map_begin(void)
 	game_state_protect_memory(game_state_globals.base_address);
 
 	game_state_globals.flag1 = true;
-	game_state_globals.flag2 = false;
-	game_state_globals.flag3 = false;
+	game_state_globals.has_valid_save = false;
+	game_state_globals.has_previous_save = false;
 	memset(game_state_globals.saved_headers, 0, sizeof(game_state_globals.saved_headers));
 
 	game_state_globals.game_time = NONE;
@@ -48,9 +48,9 @@ void game_state_map_begin(void)
 	ARENA->base_address = (long)game_state_globals.base_address;
 	csstrncpy(ARENA->map_name, cache_file_globals.header.current_map.map_name, sizeof(ARENA->map_name));
 	csstrncpy(ARENA->version, g_game_state_build_version, sizeof(ARENA->version));
-	ARENA->unknown128 = cache_file_globals.header.current_map.unknown00;
+	ARENA->map_identifier = cache_file_globals.header.current_map.map_identifier;
 	/* the session options at +8 of the game options */
-	memcpy(ARENA->field_130_2, (byte *)g_current_game_options + 8, sizeof(ARENA->field_130_2));
+	memcpy(ARENA->session_options, (byte *)g_current_game_options + 8, sizeof(ARENA->session_options));
 	game_state_globals.arena_flag = false;
 }
 
@@ -58,7 +58,7 @@ void game_state_map_begin(void)
 // @retail 0x123d20
 void game_state_bsp_begin(void)
 {
-	ARENA->unknown1248 = g_scenario_loaded_structure;
+	ARENA->loaded_level_part = g_scenario_loaded_structure;
 }
 
 /* called as a revert starts: counts reverts made within 8 seconds of the
@@ -67,7 +67,7 @@ void game_state_bsp_begin(void)
 // @retail 0x123ed0
 void game_state_rollback_done(void)
 {
-	if (game_state_globals.flag2 && game_state_globals.flag3)
+	if (game_state_globals.has_valid_save && game_state_globals.has_previous_save)
 	{
 		dword elapsed = g_game_time_globals->game_time - game_state_globals.time;
 
@@ -76,8 +76,8 @@ void game_state_rollback_done(void)
 			if (++game_state_globals.counter >= 5)
 			{
 				game_state_globals.slot = (game_state_globals.slot + 1) % 2;
-				game_state_globals.flag2 = true;
-				game_state_globals.flag3 = false;
+				game_state_globals.has_valid_save = true;
+				game_state_globals.has_previous_save = false;
 			}
 			return;
 		}

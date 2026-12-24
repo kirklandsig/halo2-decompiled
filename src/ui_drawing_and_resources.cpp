@@ -230,10 +230,10 @@ void ui_project_point(point3f *point, short_rectangle2d const *bounds)
 {
 	real half_width = (real)(bounds->right - bounds->left) * 0.5f;
 	real half_height = (real)(bounds->bottom - bounds->top) * 0.5f;
-	real depth = g_window_manager.color14.green;
+	real depth = g_window_manager.depth_range.green;
 	real scale;
 
-	if (real_is_tiny(g_window_manager.color14.green))
+	if (real_is_tiny(g_window_manager.depth_range.green))
 	{
 		depth = 1.0f;
 	}
@@ -351,7 +351,7 @@ struct s_local_player_entry
 {
 	bool valid;
 	byte unknown01;
-	short value02;
+	short session_user_index;
 	long index;
 	s_machine_address address;
 	byte xuid[0x1c - 0xe];
@@ -380,7 +380,7 @@ void __stdcall player_slots_list_local_players(void *c, void *a, void *b)
 
 			entry->valid = true;
 			entry->address = *address;
-			entry->value02 = (short)((s_player_slot_view_04 *)g_player_slots)[index].value04;
+			entry->session_user_index = (short)((s_player_slot_view_04 *)g_player_slots)[index].session_user_index;
 			entry->index = index;
 			player_slot_get_session_record(index, (dword *)entry->xuid, (s_profile_record *)entry->record);
 		}
@@ -397,18 +397,18 @@ struct s_game_options
 	long state;
 	byte unknown004[0x10 - 0x4];
 	dword time;
-	long value14;
-	long value18;
+	long selected_campaign_id;
+	long selected_map_id;
 	char map_name[0x104];
 	byte unknown120[0x12a - 0x120];
-	short value12a;
+	short selected_difficulty;
 	bool split_screen;
 	bool single_player;
 	byte unknown12e[0x268 - 0x12e];
-	long value268;
+	long occupied_machine_slots;
 	s_machine_address host_address;
 	byte unknown272[0x2cc - 0x272];
-	bool value2cc;
+	bool has_local_machine;
 	s_machine_address address;
 	byte unknown2d3;
 	s_local_player_entry players[16];
@@ -439,18 +439,18 @@ void campaign_start_selected_map(void)
 		long count;
 
 		game_options_set_defaults(&options);
-		options.value12a = *(short volatile *)&value12a;
-		options.value18 = value18;
+		options.selected_difficulty = *(short volatile *)&value12a;
+		options.selected_map_id = value18;
 		options.state = 1;
 		options.single_player = false;
-		options.value14 = value14;
+		options.selected_campaign_id = value14;
 		strncpy(options.map_name, map_name, sizeof(options.map_name));
 		options.map_name[sizeof(options.map_name) - 1] = 0;
 		options.time = random_seed_generate();
 		player_slots_list_local_players(options.players, &address, &count);
-		options.value2cc = true;
+		options.has_local_machine = true;
 		options.address = address;
-		options.value268 = 1;
+		options.occupied_machine_slots = 1;
 		options.host_address = address;
 		options.split_screen = count > 1;
 		options.single_player = !options.split_screen;
@@ -639,11 +639,11 @@ struct s_interface_draw_request
 	byte unknown04[8];
 	s_bitmap_view *bitmap;
 	byte unknown10[0x18];
-	real scale28;
-	real scale2c;
+	real shader_scale_x;
+	real shader_scale_y;
 	byte unknown30[0x10];
-	real scale40;
-	real scale44;
+	real transform_scale_x;
+	real transform_scale_y;
 	byte unknown48[0x4c];
 	short mode;
 	byte unknown96[2];
@@ -678,10 +678,10 @@ void ui_draw_textured_rectangle(s_bitmap_view *bitmap, s_texture_rect const *tex
 	s_interface_draw_request request;
 	memset(&request, 0, sizeof(request));
 	request.mode = mode;
-	request.scale44 = 1.0f;
-	request.scale40 = 1.0f;
-	request.scale2c = 1.0f;
-	request.scale28 = 1.0f;
+	request.transform_scale_y = 1.0f;
+	request.transform_scale_x = 1.0f;
+	request.shader_scale_y = 1.0f;
+	request.shader_scale_x = 1.0f;
 	request.bitmap = bitmap;
 	if (bitmap_request_texture(bitmap, 0.0f))
 	{

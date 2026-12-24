@@ -137,7 +137,7 @@ static void port_test(void)
 	transform4x3f matrix = port_identity;
 
 	port_speed.flags = 1;
-	*(real *)&port_speed.value20 = 1.0f;
+	*(real *)&port_speed.shake_strength = 1.0f;
 	port_speed.angles[0] = port_speed.angles[1] = port_speed.angles[2] = 1.0f;
 	port_speed.point.x = port_speed.point.y = port_speed.point.z = 1.0f;
 	port_random.seed = port_seed;
@@ -222,7 +222,7 @@ static void port_view(s_port_view *out, s_view_source *source, s_view_camera *ca
 	s_view_flags flags = { 0 };
 
 	memset(out, 0, sizeof(*out));
-	flags.w8e = view_mode;
+	flags.projection_mode = view_mode;
 	port_dirty((long)port_step());
 	light_build_projection_constants(source, &out->result, camera, &flags, a, b, 1.5f, &out->mode, &out->old20, &out->old30);
 }
@@ -274,9 +274,9 @@ void object_get_distance_fades(long, real distance, byte *level, byte *other)
 void object_render_batch_prepare(bool, long, long, real, real, s_object_render_request *from_4, point3f const *, bool)
 {
 	s_object_render_request *object = (s_object_render_request *)((byte *)from_4 - 4);
-	object->field_166 = 1;
-	object->field_16c = true;
-	object->field_170 = 0;
+	object->model_count = 1;
+	object->uses_first_person_models = true;
+	object->batch_flags = 0;
 }
 
 void object_render_request_submit(s_object_render_request const *object, bool)
@@ -295,22 +295,22 @@ static void port_test(void)
 	static long objects;
 	long counter = 0;
 
-	record.field_8 = &instance;
+	record.instance = &instance;
 	pool.data = (byte *)&record;
 	g_object_headers = &pool;
-	list.field_4 = 1;
-	list.field_8 = &flags;
+	list.object_count = 1;
+	list.flags = &flags;
 	list.field_c = &objects;
-	list.field_14 = &markers;
+	list.cluster_mask_indices = &markers;
 	port_pool.lists[2] = (c_entry_list *)&list;
 	for (unsigned int i = 0; i < sizeof(g_render_view_storage) / 4; i++)
 		((real *)&g_render_view_storage)[i] = port_between(-2.0f, 2.0f);
 	for (int i = 0; i < 20000; i++)
 	{
-		instance.field_30.x = port_between(-50.0f, 50.0f);
-		instance.field_30.y = port_between(-50.0f, 50.0f);
-		instance.field_30.z = port_between(-50.0f, 50.0f);
-		instance.field_3c = port_between(0.1f, 5.0f);
+		instance.center.x = port_between(-50.0f, 50.0f);
+		instance.center.y = port_between(-50.0f, 50.0f);
+		instance.center.z = port_between(-50.0f, 50.0f);
+		instance.radius = port_between(0.1f, 5.0f);
 		flags = (short)(port_step() >> 16);
 		markers = (short)(port_step() >> 30) - 1;
 		port_pool.mode = i % 3;
@@ -318,12 +318,12 @@ static void port_test(void)
 		port_dirty((long)port_step());
 		visibility_submit_object(&port_pool, 0, false, &counter, i, true);
 		s_object_render_request const &o = port_object;
-		long const found[] = { port_seen, o.field_0, port_bits(o.field_1a0), (long)o.field_1ac, (long)o.field_1b0,
-			port_bits(o.field_1b4), *(long const *)o.field_1b8, o.field_1bc, o.field_1be, o.field_1c0, o.field_1cc,
-			o.field_1d0, o.field_1d4, port_bits(o.field_1d8), port_bits(o.field_1dc), port_bits(o.field_1e0) };
+		long const found[] = { port_seen, o.object_index, port_bits(o.bounds_radius), (long)o.geometry_flags, (long)o.part_visibility_flags,
+			port_bits(o.projected_diameter), *(long const *)o.camera_distance, o.distance_opacity, o.cluster_mask_index, o.depth_group_index, o.has_depth_group,
+			o.override_material_index, o.is_camouflage_pass, port_bits(o.camouflage_strength), port_bits(o.overlay_opacity), port_bits(o.group_depth) };
 		for (unsigned int j = 0; j < sizeof(found) / 4; j++)
 			port_put('a', false, 0, found[j]);
-		port_put('b', false, 0, o.field_1c4);
+		port_put('b', false, 0, o.depth_group_type);
 	}
 }
 
@@ -355,12 +355,12 @@ static void port_test(void)
 		for (int j = 0; j < 10; j++)
 			list.entries[j].actor_index = (long)(port_step() >> 30) - 1 > 0 ? 1 : NONE;
 		/* with no target this is the memory past the arrays, which may hold anything */
-		view->unknown8c = (short)(port_step() >> 30) - 1;
-		*(byte *)&view->unknown88 = (byte)(port_step() >> 31);
+		view->last_position_sight = (short)(port_step() >> 30) - 1;
+		*(byte *)&view->is_last_position_checked = (byte)(port_step() >> 31);
 		actor->prop_index = none ? NONE : i & 2 ? 1 : 0;
 		actor_behavior_cover_regroup_control(0, 0, &list);
-		long const found[] = { actor->unknown41c, actor->unknown420, actor->unknown4a1, actor->unknown430,
-			actor->unknown434, actor->unknown438.object_index, actor->unknown444 };
+		long const found[] = { actor->aiming_mode, actor->aiming_direction_type, actor->wants_weapon_lowered, actor->looking_mode,
+			actor->looking_direction_type, actor->looking_target.object_index, actor->unknown444 };
 		for (unsigned int j = 0; j < sizeof(found) / 4; j++)
 			port_put(none ? 'b' : 'a', false, 0, found[j]);
 	}
@@ -467,13 +467,13 @@ static void port_test(void)
 			state->thumbsticks[1] = (short)(port_step() >> 16);
 			state->thumbsticks[2] = (short)(port_step() >> 16);
 			state->thumbsticks[3] = (short)(i + j - 32768);
-			preferences->unknown18 = (short)(i >> 2) & 3;
-			preferences->unknown1a = (port_step() >> 31) != 0;
+			preferences->stick_layout = (short)(i >> 2) & 3;
+			preferences->is_look_inverted = (port_step() >> 31) != 0;
 		}
 		input_apply_layouts();
 		for (int j = 0; j < 4; j++)
 			for (int k = 0; k < 7; k++)
-				port_put('a', false, 0, port_bits((&((s_mapped_gamepad_state *)(g_input_gamepad_globals + 0x70))[j].field_30)[k]));
+				port_put('a', false, 0, port_bits((&((s_mapped_gamepad_state *)(g_input_gamepad_globals + 0x70))[j].left_trigger)[k]));
 	}
 }
 

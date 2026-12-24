@@ -25,7 +25,7 @@ public:
 	bool initialized;
 	byte unknown05[3];
 	long mode;
-	long unknown0c;
+	long processing_mode_mask;
 	XHVEngine *engine;
 	XHV_VOICE_MASK masks[4];
 	long port_modes[4];

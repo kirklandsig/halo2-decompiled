@@ -40,7 +40,7 @@ void saved_game_storage_initialize(void)
     g_saved_game_profile_locations_retained = 0;
     g_saved_game_storage_idle = true;
     memset(&g_saved_game_storage_initialization, 0, sizeof(g_saved_game_storage_initialization));
-    g_saved_game_storage_initialization.field_4 = true;
+    g_saved_game_storage_initialization.is_initialized = true;
     g_saved_game_storage_initialized = true;
     g_saved_game_file_lock.free = true;
     g_saved_game_storage_refresh_flags = 3;

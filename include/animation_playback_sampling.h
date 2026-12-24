@@ -60,24 +60,24 @@ public:
 
 	long graph_tag_index;
 	c_animation_in_graph animation_id;
-	long unknown08;
-	char unknown0c;
-	char unknown0d;
-	short unknown0e;
-	byte unknown10;
-	byte unknown11;
+	long set_id;
+	char item_index;
+	char animation_index;
+	short source_kind;
+	byte delay_ticks;
+	byte status_flags;
 	union
 	{
 		word flags;
 		struct
 		{
-			word flag0 : 1;
-			word flag1 : 1;
+			word is_playing : 1;
+			word is_looping : 1;
 			word flags2 : 14;
 		};
 	};
-	short unknown14;
-	short unknown16;
+	short triggered_events;
+	short remaining_events;
 	real rate;
 	real frame_position;
 };

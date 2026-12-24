@@ -48,7 +48,7 @@ c_ui_screen *__stdcall legalese_open(s_screen_parameters *parameters)
 {
 	c_legalese_screen *screen = new c_legalese_screen(parameters->a, parameters->b, parameters->user_flags);
 
-	screen->m6c = true;
+	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -74,7 +74,7 @@ c_ui_screen *__stdcall main_menu_open(s_screen_parameters *parameters)
 {
 	c_main_menu_screen *screen = new c_main_menu_screen(parameters->a, parameters->b, parameters->user_flags);
 
-	screen->m6c = true;
+	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -138,7 +138,7 @@ void c_legalese_acceptance_list::v20(c_ui_widget *widget, long index)
 	{
 		long string_handle;
 
-		switch (((short)widget_item(widget)->value70))
+		switch (((short)widget_item(widget)->datum_index))
 		{
 		case 0:
 			string_handle = 0xe000223;
@@ -199,7 +199,7 @@ void c_main_menu_list::v20(c_ui_widget *widget, long index)
 	{
 		long string_handle;
 
-		switch (((short)widget_item(widget)->value70))
+		switch (((short)widget_item(widget)->datum_index))
 		{
 		case 0:
 			string_handle = 0x800010b;

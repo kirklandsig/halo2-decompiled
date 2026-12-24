@@ -22,9 +22,9 @@ struct s_effect_marker
 /* who caused an effect */
 struct s_effect_owner
 {
-	long unknown0;
-	long unknown4;
-	short unknown8;
+	long player_index;
+	long object_index;
+	short team;
 };
 
 /* what an effect is started near (s_effect_parameters::source) */
@@ -45,8 +45,8 @@ struct s_effect_parameters
 		struct
 		{
 			dword attached : 1;
-			dword flag1 : 1;
-			dword flag2 : 1;
+			dword uses_object_functions : 1;
+			dword forces_creation : 1;
 			dword colors_set : 1;
 			dword : 28;
 		};
@@ -54,19 +54,19 @@ struct s_effect_parameters
 	long tag_index;
 	long object_index;
 	s_effect_owner owner;
-	short unknown18;
+	short node_index;
 	s_effect_marker *markers;
 	long marker_count;
 	vector3f velocity;
-	long unknown30;
-	long unknown34;
-	long unknown38;
-	short unknown3c;
+	long marker_name;
+	long scale_a_function;
+	long scale_b_function;
+	short tint_color_index;
 	real scale_a;
 	real scale_b;
 	point3f const *origin;
 	vector3f const *direction;
-	long const *unknown50;
+	long const *spawn_extents;
 	dword color_a;
 	dword color_b;
 	s_effect_source *source;
@@ -78,25 +78,25 @@ struct s_effect_particle_system_definition
 	byte unknown00[4];
 	long tag_index;
 	long location_index;
-	short unknown0c;
+	short coordinate_system;
 	short placement;
-	short unknown10;
+	short create_in_mode;
 	word location_mode;
-	byte unknown14[2];
-	word flag0 : 1;
-	word flag1 : 1;
-	word flag2 : 1;
+	byte sort_depth_bias[2];
+	word stops_on_first_expiry : 1;
+	word persists_offscreen : 1;
+	word recycles_particles : 1;
 	word flag3 : 1;
-	word flag4 : 1;
-	word flag5 : 1;
-	word flag6 : 1;
+	word inherits_velocity : 1;
+	word is_hidden : 1;
+	word draws_when_zoomed : 1;
 	word flag7 : 1;
 	word flag8 : 1;
-	word flag9 : 1;
+	word ignores_cluster_visibility : 1;
 	word : 6;
 	byte unknown18[0x30 - 0x18];
-	long unknown30;
-	byte unknown34[4];
+	long emitter_count;
+	byte emitters[4];
 };
 
 /* the effect tag ('effe') */
@@ -105,11 +105,11 @@ struct s_effect_part
 	short create_in;
 	short create_in_mode;
 	short location;
-	word flag0 : 1;
-	word flag1 : 1;
-	word flag2 : 1;
+	word faces_down : 1;
+	word seeks_free_space : 1;
+	word is_detached : 1;
 	word flag3 : 1;
-	word flag4 : 1;
+	word always_places_decal : 1;
 	word : 11;
 	dword base_group_tag;
 	dword group_tag;
@@ -165,16 +165,16 @@ struct s_effect_event
 
 struct s_effect_definition
 {
-	dword flag0 : 1;
-	dword flag1 : 1;
-	dword flag2 : 1;
+	dword ends_when_inactive : 1;
+	dword advances_on_creation : 1;
+	dword is_deterministic : 1;
 	dword flag3 : 1;
 	dword flag4 : 1;
-	dword flag5 : 1;
+	dword has_liquid_parts : 1;
 	dword : 26;
 	short restart_event_index;
 	short location_flags_low;
-	real unknown08;
+	real danger_radius;
 	long location_count;
 	dword *locations;
 	long event_count;
@@ -189,8 +189,8 @@ struct s_effect_definition
 
 struct s_effect_event_slot
 {
-	long unknown0;
-	long unknown4;
+	long source_block;
+	long particle_system_index;
 };
 
 /* the effects (g_effects, 0x190 bytes each) */
@@ -202,26 +202,26 @@ struct s_effect_datum
 		word flags;
 		struct
 		{
-			word flag0 : 1;
-			word flag1 : 1;
-			word flag2 : 1;
-			word flag3 : 1;
-			word flag4 : 1;
-			word flag5 : 1;
-			word flag6 : 1;
-			word flag7 : 1;
-			word flag8 : 1;
-			word flag9 : 1;
-			word flag10 : 1;
+			word is_event_active : 1;
+			word uses_object_functions : 1;
+			word is_stopped : 1;
+			word is_hidden : 1;
+			word finishes_on_resume : 1;
+			word uses_dead_biped_parts : 1;
+			word is_finishing : 1;
+			word is_attached : 1;
+			word has_no_owner : 1;
+			word is_sustained : 1;
+			word suppresses_object_parts : 1;
 			word : 5;
 		};
 	};
 	long tag_index;
 	long looping_sound_index;
-	long unknown0c;
-	long unknown10;
-	long unknown14;
-	short unknown18;
+	long marker_name;
+	long scale_a_function;
+	long scale_b_function;
+	short tint_color_index;
 	short unknown1a;
 	s_location location;
 	point3f origin;
@@ -238,16 +238,16 @@ struct s_effect_datum
 	};
 	long object_index;
 	s_effect_owner owner;
-	long unknown58;
+	long weapon_view_index;
 	short event_index;
-	short unknown5e;
-	real unknown60;
+	short previous_event_index;
+	real event_elapsed_time;
 	real event_delay;
 	real unknown68;
 	real scale_a;
 	real scale_b;
-	real unknown74;
-	real unknown78;
+	real spawn_half_width;
+	real spawn_half_height;
 	long location_indices[32];
 	long first_particle_system_index;
 	long last_particle_system_index;
@@ -272,35 +272,35 @@ struct s_particle_system_datum
 {
 	short salt;
 	short unknown02;
-	real unknown04;
-	real unknown08;
-	word flag0 : 1;
+	real normalized_age;
+	real inverse_lifetime;
+	word is_emitting : 1;
 	word flag1 : 1;
 	word flag2 : 1;
-	word flag3 : 1;
+	word simulates_particles : 1;
 	word flag4 : 1;
-	word flag5 : 1;
-	word flag6 : 1;
+	word persists_offscreen : 1;
+	word recycles_particles : 1;
 	word flag7 : 1;
-	word flag8 : 1;
-	word flag9 : 1;
-	word flag10 : 1;
+	word has_current_emission : 1;
+	word has_previous_emission : 1;
+	word is_in_sky : 1;
 	word : 5;
 	word definition_index;
 	long tag_index;
 	long event_index;
 	long effect_index;
 	s_location location;
-	long unknown24;
+	long source_location_index;
 	real random[2];
 	long location_index;
-	long unknown34;
+	long last_location_index;
 	long next_index;
 	long previous_index;
 	long first_child_index;
 	long last_child_index;
 	s_particle_system_datum *parent;
-	long unknown4c;
+	long parent_particle_index;
 	dword color;
 
 	void set_location(s_location const *location);

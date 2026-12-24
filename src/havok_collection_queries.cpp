@@ -20,7 +20,7 @@ struct s_havok_collection_query_side
 {
 	c_havok_collection_shape_view const *shape;
 	long key;
-	long field_8;
+	long placement;
 	s_havok_collection_query_side const *parent;
 };
 
@@ -76,9 +76,9 @@ typedef void (__cdecl *t_havok_collection_cast_query)(s_havok_collection_query_s
 struct s_havok_collection_query_tables
 {
 	char unknown0[0x118c];
-	t_havok_collection_penetration_query queries_118c[32][32];
-	t_havok_collection_closest_query queries_218c[32][32];
-	t_havok_collection_cast_query queries_318c[32][32];
+	t_havok_collection_penetration_query penetration_queries[32][32];
+	t_havok_collection_closest_query closest_point_queries[32][32];
+	t_havok_collection_cast_query linear_cast_queries[32][32];
 };
 
 // a query's input: the dispatcher and the filter
@@ -108,7 +108,7 @@ public:
 
 struct s_havok_collection_agent_entry
 {
-	long field_0;
+	long child_key;
 	c_havok_collection_child_agent *object;
 };
 
@@ -146,10 +146,10 @@ void c_havok_collection_agent::havok_collection_agent_collect_contacts(s_havok_c
 	s_havok_collection_agent_entry const *entry = (s_havok_collection_agent_entry const *)children.data;
 	s_havok_collection_query_side part;
 	part.parent = body;
-	part.field_8 = body->field_8;
+	part.placement = body->placement;
 	for (int i = children.size - 1; i >= 0; i--)
 	{
-		long const key = entry->field_0;
+		long const key = entry->child_key;
 		part.shape = container->part(key, buffer);
 		part.key = key;
 		entry->object->slot4(&part, arg_1, arg_2, arg_3);
@@ -168,10 +168,10 @@ void c_havok_collection_agent::havok_collection_agent_closest_points(s_havok_col
 	s_havok_collection_agent_entry const *entry = (s_havok_collection_agent_entry const *)children.data;
 	s_havok_collection_query_side part;
 	part.parent = body;
-	part.field_8 = body->field_8;
+	part.placement = body->placement;
 	for (int i = children.size - 1; i >= 0; i--)
 	{
-		long const key = entry->field_0;
+		long const key = entry->child_key;
 		part.shape = container->part(key, buffer);
 		part.key = key;
 		entry->object->slot2(&part, arg_1, arg_2, arg_3);
@@ -188,7 +188,7 @@ void __cdecl havok_collection_query_closest_points(s_havok_collection_query_side
 	timer_add_2ebc80("TtShapeCollection");
 	__declspec(align(16)) char buffer[0x100];
 	s_havok_collection_query_side part;
-	part.field_8 = a->field_8;
+	part.placement = a->placement;
 	c_havok_collection_shape_view const *container = a->shape;
 	part.parent = a;
 	long const kind_b = b->shape->kind();
@@ -198,7 +198,7 @@ void __cdecl havok_collection_query_closest_points(s_havok_collection_query_side
 		{
 			part.shape = container->part(key, buffer);
 			part.key = key;
-			input->dispatcher->queries_218c[part.shape->kind()][kind_b](&part, b, input, collector);
+			input->dispatcher->closest_point_queries[part.shape->kind()][kind_b](&part, b, input, collector);
 		}
 	}
 	timer_add_2ebc80("Et");
@@ -215,10 +215,10 @@ void c_havok_collection_agent::havok_collection_agent_linear_cast(s_havok_collec
 	s_havok_collection_agent_entry const *entry = (s_havok_collection_agent_entry const *)children.data;
 	s_havok_collection_query_side part;
 	part.parent = body;
-	part.field_8 = body->field_8;
+	part.placement = body->placement;
 	for (int i = children.size - 1; i >= 0; i--)
 	{
-		long const key = entry->field_0;
+		long const key = entry->child_key;
 		part.shape = container->part(key, buffer);
 		part.key = key;
 		entry->object->slot3(&part, arg_1, arg_2, arg_3, arg_4);
@@ -233,7 +233,7 @@ void __cdecl havok_collection_query_linear_cast(s_havok_collection_query_side co
 	timer_add_2ebc80("TtShapeCollection");
 	__declspec(align(16)) char buffer[0x100];
 	s_havok_collection_query_side part;
-	part.field_8 = a->field_8;
+	part.placement = a->placement;
 	c_havok_collection_shape_view const *container = a->shape;
 	part.parent = a;
 	long const kind_b = b->shape->kind();
@@ -243,7 +243,7 @@ void __cdecl havok_collection_query_linear_cast(s_havok_collection_query_side co
 		{
 			part.shape = container->part(key, buffer);
 			part.key = key;
-			input->dispatcher->queries_318c[part.shape->kind()][kind_b](&part, b, input, arg_3, arg_4);
+			input->dispatcher->linear_cast_queries[part.shape->kind()][kind_b](&part, b, input, arg_3, arg_4);
 		}
 	}
 	timer_add_2ebc80("Et");
@@ -259,10 +259,10 @@ void c_havok_collection_agent::havok_collection_agent_penetrations(s_havok_colle
 	s_havok_collection_agent_entry const *entry = (s_havok_collection_agent_entry const *)children.data;
 	s_havok_collection_query_side part;
 	part.parent = body;
-	part.field_8 = body->field_8;
+	part.placement = body->placement;
 	for (int i = children.size - 1; i >= 0; i--)
 	{
-		long const key = entry->field_0;
+		long const key = entry->child_key;
 		part.shape = container->part(key, buffer);
 		part.key = key;
 		entry->object->slot1(&part, arg_1, arg_2, collector);
@@ -282,7 +282,7 @@ void __cdecl havok_collection_query_penetrations(s_havok_collection_query_side c
 	timer_add_2ebc80("TtShapeCollection");
 	__declspec(align(16)) char buffer[0x100];
 	s_havok_collection_query_side part;
-	part.field_8 = a->field_8;
+	part.placement = a->placement;
 	c_havok_collection_shape_view const *container = a->shape;
 	part.parent = a;
 	long const kind_b = b->shape->kind();
@@ -292,7 +292,7 @@ void __cdecl havok_collection_query_penetrations(s_havok_collection_query_side c
 		{
 			part.shape = container->part(key, buffer);
 			part.key = key;
-			input->dispatcher->queries_118c[part.shape->kind()][kind_b](&part, b, input, collector);
+			input->dispatcher->penetration_queries[part.shape->kind()][kind_b](&part, b, input, collector);
 			if (collector->early_out)
 			{
 				break;

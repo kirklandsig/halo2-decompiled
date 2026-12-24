@@ -36,10 +36,10 @@ struct s_audio_weighted_entry
 
 struct s_vocalization_context
 {
-    short field_0;
+    short rule_group_index;
     short field_2;
-    long field_4;
-    s_ai_event_payload field_8;
+    long target_index;
+    s_ai_event_payload listener_event;
 };
 
 struct s_audio_queue;
@@ -89,12 +89,12 @@ bool __stdcall vocalization_submit_selection(s_audio_priority_table *arg_0, long
     if (local_19)
         *local_19 = NONE;
     s_vocalization_context local_6;
-    local_6.field_0 = arg_2;
-    local_6.field_4 = local_18->target_index;
+    local_6.rule_group_index = arg_2;
+    local_6.target_index = local_18->target_index;
     if (arg_4)
-        local_6.field_8 = *arg_4;
+        local_6.listener_event = *arg_4;
     else
-        local_6.field_8.unknown00 = 0;
+        local_6.listener_event.message_type = 0;
     if (*(short *)((byte *)local_5 + 0xa) >= 13)
     {
         short local_14 = local_18->type;
@@ -112,7 +112,7 @@ bool __stdcall vocalization_submit_selection(s_audio_priority_table *arg_0, long
     }
     if (local_7)
     {
-        real local_9 = g_game_time_globals->field_2_3 * *(real *)((byte *)&arg_0->entries[local_18->type] + 0x30);
+        real local_9 = g_game_time_globals->ticks_per_second * *(real *)((byte *)&arg_0->entries[local_18->type] + 0x30);
         long local_10 = real_to_long(local_9);
         *(long *)(local_4 + local_18->type * 4) = local_0 + local_10;
     }
@@ -124,7 +124,7 @@ bool __stdcall vocalization_submit_selection(s_audio_priority_table *arg_0, long
 bool __stdcall vocalization_request(short type, long unit_index, long target_index, long unknown, short unknown2, s_ai_event_payload const *data)
 {
     volatile bool result = false;
-    if (g_ai_shared_state->unknown20 && g_ai_shared_state->unknown22 <= 0)
+    if (g_ai_shared_state->vocalizations_enabled && g_ai_shared_state->vocalization_silence_ticks <= 0)
     {
         long count = 0;
         s_audio_selection selections[100];
@@ -217,7 +217,7 @@ bool __stdcall vocalization_schedule_reply(long arg_0, long arg_1, long arg_2, s
     if (local_12 != NONE)
     {
         long local_1;
-        long local_14 = *(long *)(local_3 + 0x14) + *(short *)(local_3 + 0x1c) + real_to_long(g_game_time_globals->field_2_3 * 0.2f);
+        long local_14 = *(long *)(local_3 + 0x14) + *(short *)(local_3 + 0x1c) + real_to_long(g_game_time_globals->ticks_per_second * 0.2f);
         s_audio_selection *local_15 = &local_6[local_12];
         if (vocalization_submit_selection(local_2, local_14, NONE, local_15, NULL, arg_2, &local_1))
         {

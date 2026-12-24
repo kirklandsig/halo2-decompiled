@@ -687,7 +687,7 @@ Notes on the declarations of `interface_quad_draw`:
   `s_interface_draw_request`, but retail dereferences it as a pointer to a
   record of at least 0x1c bytes (`0x52711`–`0x5281d`).
 - The selector words at `+0x90` and `+0x92` and the byte at `+0x80` lie inside
-  opaque members (`unknown48[0x4c]` in `s_interface_draw_request`;
+  opaque members (`far_blur_strength[0x4c]` in `s_interface_draw_request`;
   `field_48[0x48]` and `field_90` in `s_bitmap_quad_request`). The mode at `+0x94` is the
   named member `mode` in `s_interface_draw_request` but lies inside `field_90`
   in `s_bitmap_quad_request`.

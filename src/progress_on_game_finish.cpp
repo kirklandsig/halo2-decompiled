@@ -39,7 +39,7 @@ static __forceinline long game_finish_progress_kind_next(long kind)
 void game_finish(void)
 {
 	s_game_options_view *options = g_current_game_options;
-	if (options && options->flag1120)
+	if (options && options->is_running)
 	{
 		if (options->state == _game_state_campaign)
 		{

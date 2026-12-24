@@ -22,23 +22,23 @@ struct s_object_view
 	byte unknown04[8];
 	long next_sibling;
 	long first_child;
-	long field14;
+	long parent_index;
 	byte unknown18[2];
-	short field1a;
+	short scenario_placement_index;
 	byte unknown1c[8];
-	long field24;
+	long emblem_settings;
 	byte unknown28[0xaa - 0x28];
 	signed char type;
 	byte field_ab;
 	byte unknownac[3];
 	byte field_af;
 	byte unknownb0[0xd4 - 0xb0];
-	long field_d4;
-	byte field_d8;
+	long network_entity_index;
+	byte smoothing_flags;
 	byte unknownd9[0x10a - 0xd9];
 	word flag0 : 1;
 	word flag1 : 1;
-	word flag2 : 1;
+	word is_body_depleted : 1;
 	word flag3 : 1;
 	word flag4 : 1;
 	word flag5 : 1;
@@ -58,7 +58,7 @@ struct s_object_header
 {
 	byte unknown00[2];
 	byte flags;
-	byte unknown03[5];
+	byte type_and_cluster[5];
 	s_object_view *object;
 };
 
@@ -67,12 +67,12 @@ struct s_object_header
    bytes of data there instead. */
 struct s_entity_info
 {
-	long field0;
+	long placement_index;
 	long definition_index;
 	union
 	{
 		long field8;
-		byte byte8;
+		byte map_item_index;
 		byte unknown08[8];
 	};
 	union
@@ -85,9 +85,9 @@ struct s_entity_info
 /* the entity: field 8 is the object index once created */
 struct s_entity
 {
-	long field0;
+	long entity_index;
 	byte unknown04[2];
-	bool field_6;
+	bool has_live_object;
 	byte unknown07;
 	long object_index;
 	byte unknown0c[8];
@@ -96,15 +96,15 @@ struct s_entity
 
 struct s_entity_state
 {
-	long field0;
-	long field4;
+	long placement_index;
+	long definition_index;
 	union
 	{
-		byte field8;
+		byte map_item_index;
 		long field8_long;
 	};
 	long fieldc;
-	long field10;
+	long variant_or_parent_index;
 };
 
 struct s_entity_data

@@ -44,8 +44,8 @@ public:
 	union { __m128 saved_linear; __m128 saved_40; };
 	union { __m128 saved_angular; __m128 saved_50; };
 	s_havok_inverse_mass_properties diagonal;
-	union { __m128 field_f0; __m128 force; };
-	union { __m128 field_100; __m128 torque; };
+	union { __m128 accumulated_force; __m128 force; };
+	union { __m128 accumulated_torque; __m128 torque; };
 
 	virtual void integrate(s_havok_motion_step const *step);
 	virtual void apply_accumulated(float const *step, __m128 const *gravity);

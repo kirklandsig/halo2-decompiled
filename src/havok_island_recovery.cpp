@@ -4,23 +4,23 @@
 struct s_havok_pending_island
 {
 	byte field_0[0x3c];
-	hkRigidBody **field_3c;
-	long field_40;
+	hkRigidBody **bodies;
+	long body_count;
 	byte field_44[0x6a];
 	bool field_ae;
 };
 
 struct s_havok_island_array
 {
-	s_havok_pending_island **field_0;
-	long field_4;
+	s_havok_pending_island **islands;
+	long island_count;
 	long field_8;
 };
 
 struct s_havok_island_object_header
 {
 	byte field_0[3];
-	byte field_3;
+	byte object_type;
 	byte field_4[4];
 	s_havok_object *field_8;
 };
@@ -29,8 +29,8 @@ struct s_havok_object_recovery_flags
 {
 	byte field_0[0xc0];
 	word : 5;
-	word field_c0_5 : 1;
-	word field_c0 : 1;
+	word has_fixed_motion : 1;
+	word is_physics_active : 1;
 	word : 9;
 	byte field_c2[0x12];
 	long field_d4;
@@ -63,9 +63,9 @@ void havok_recover_pending_islands()
 				local_3 = (s_havok_island_array *)((byte *)g_physics_simulation_world + 8);
 			else
 				local_3 = (s_havok_island_array *)((byte *)g_physics_simulation_world + 0x14);
-			for (long island_index = 0; island_index < local_3->field_4; island_index++)
+			for (long island_index = 0; island_index < local_3->island_count; island_index++)
 			{
-				s_havok_pending_island *local_5 = local_3->field_0[island_index];
+				s_havok_pending_island *local_5 = local_3->islands[island_index];
 				if (!local_5->field_ae)
 					continue;
 				island_index--;
@@ -79,14 +79,14 @@ void havok_recover_pending_islands()
 					{
 						local_7 = 0;
 						local_8 = 0;
-						for (long local_10 = 0; local_10 < local_5->field_40; local_10++)
+						for (long local_10 = 0; local_10 < local_5->body_count; local_10++)
 						{
-							hkRigidBody *local_11 = local_5->field_3c[local_10];
+							hkRigidBody *local_11 = local_5->bodies[local_10];
 							if (!local_11->m_fixed)
 							{
 								long local_12 = havok_component_get(havok_entity_property_get((hkEntity *)local_11, 0x2001))->object_index;
 								s_havok_island_object_header *local_13 = &((s_havok_island_object_header *)g_object_headers->data)[local_12 & 0xffff];
-								bool local_14 = local_9 > 0 || !(((1 << local_13->field_3) & 1) || ((1 << local_13->field_3) & 0x80));
+								bool local_14 = local_9 > 0 || !(((1 << local_13->object_type) & 1) || ((1 << local_13->object_type) & 0x80));
 								bool local_15 = false;
 								long local_16;
 								for (local_16 = 0; local_16 < local_7; local_16++)
@@ -124,12 +124,12 @@ void havok_recover_pending_islands()
 						s_havok_object *local_12 = havok_object_get(local_11);
 						if (simulation_object_is_client_copy(local_11))
 						{
-							((s_havok_object_recovery_flags *)local_12)->field_c0_5 = true;
+							((s_havok_object_recovery_flags *)local_12)->has_fixed_motion = true;
 							havok_object_rebuild_component(local_11, 0);
 						}
 						else
 						{
-							bool local_13 = TEST_FIELD_BIT(((s_havok_object_recovery_flags *)local_12)->field_c0);
+							bool local_13 = TEST_FIELD_BIT(((s_havok_object_recovery_flags *)local_12)->is_physics_active);
 							if (local_13)
 								havok_memory_relieve_pressure();
 							local_12 = havok_object_get(local_11);
@@ -168,7 +168,7 @@ void havok_recover_pending_islands()
 						s_havok_object *local_12 = havok_object_get(local_11);
 						if (local_12->havok_component_index != NONE)
 							havok_component_remove_from_world(havok_component_get(local_12->havok_component_index));
-						((s_havok_object_recovery_flags *)local_12)->field_c0 = false;
+						((s_havok_object_recovery_flags *)local_12)->is_physics_active = false;
 						object_physics_add_to_world(local_11);
 					}
 				} while (false);

@@ -18,10 +18,10 @@ struct s_long_triple
 
 struct s_slot_flags
 {
-	byte bit0 : 1;
-	byte bit1 : 1;
-	byte bit2 : 1;
-	byte bit3 : 1;
+	byte is_away_from_home : 1;
+	byte is_planted : 1;
+	byte has_eligible_player_nearby : 1;
+	byte is_fully_charged : 1;
 	byte unused : 4;
 };
 
@@ -35,11 +35,11 @@ struct s_slot_table
 	short a[9];
 	short b[9];
 	short c[9];
-	long l38;
+	long neutral_spawn_marker_index;
 	point3f bounds[2][9];
 	short d[9];
 	short times[9];
-	byte unknown138[0x14c - 0x138];
+	byte unattended_ticks[0x14c - 0x138];
 	long objects[9];
 	union
 	{
@@ -55,12 +55,12 @@ struct s_slot_table
 	short e[9];
 	byte unknown1b2[2];
 	long player_times[16];
-	long l1f4;
+	long defending_team;
 	byte unknown1f8[4];
-	bool b1fc;
+	bool can_extend_round;
 	byte unknown1fd[3];
-	long l200;
-	word w204;
+	long overtime_ticks;
+	word is_drop_event_suppressed;
 	byte unknown206[2];
 };
 

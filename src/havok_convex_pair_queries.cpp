@@ -154,13 +154,13 @@ void c_havok_convex_pair_agent::process_contacts(s_havok_convex_query_body const
 	s_havok_convex_contact_candidate kept;
 	if (query_kept_2ee610(this, a, b, input_, &kept).value)
 	{
-		havok_contact_manifold_insert(a, b, input_, (s_havok_contact_candidate const *)&kept, (c_havok_manifold_contact_owner *)field_8, points, (int *)&field_18);
+		havok_contact_manifold_insert(a, b, input_, (s_havok_contact_candidate const *)&kept, (c_havok_manifold_contact_owner *)contact_manager, points, (int *)&contact_count);
 		havok_contact_manifold_refresh((s_havok_manifold_body const *)a, (s_havok_manifold_body const *)b, (s_havok_manifold_refresh_input const *)input_, kept.found.distance - 0.001f,
-			(s_havok_manifold_contact *)points, (int *)&field_18, (s_havok_world_contact_list **)out, (c_havok_contact_id_owner *)field_8);
+			(s_havok_manifold_contact *)points, (int *)&contact_count, (s_havok_world_contact_list **)out, (c_havok_contact_id_owner *)contact_manager);
 	}
 	else
 	{
-		havok_contact_manifold_clear((s_3029d0_entry *)points, (int *)&field_18, (class_3029d0_owner *)field_8);
+		havok_contact_manifold_clear((s_3029d0_entry *)points, (int *)&contact_count, (class_3029d0_owner *)contact_manager);
 	}
 	timer_add_2ebc80("lt");
 }

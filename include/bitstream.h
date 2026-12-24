@@ -17,15 +17,15 @@ struct s_bitstream
 		dword *buffer;
 	};
 	long size_in_bytes;
-	long unknown08;
+	long byte_alignment;
 	long mode;                 /* 1 is writing, 3 is reading */
 	long bit_position;
 	bool error;
 	byte unknown15[3];
 	long checkpoint_count;
 	long checkpoints[4];       /* bit positions saved by the push, popped at 194710 */
-	long unknown2c;
-	long unknown30;
+	long discarded_bit_count;
+	long rollback_count;
 
 	/* 0x194710, src/bitstream_reading_and_writing.cpp: pops the last saved position */
 	void bitstream_pop_saved_position(bool discard);

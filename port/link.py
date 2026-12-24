@@ -11323,7 +11323,7 @@ FIELDS_KEPT_FILE = "places.json"             # in inside_fields' folder: its ans
 def inside_fields(inside, files, compile_cmd, outdir, jobs, reuse=False):
     """Where the records begin that the game's source names without an address
     but defines names with one as fields of ("#define g_48574c
-    (g_frame_storage.field_14c.value)"): ({the record's name in the objects:
+    (g_frame_storage.fog_mode.value)"): ({the record's name in the objects:
     its retail address}, faults: a line for each name defined at another
     place than its address says, the files that define such names, those of
     them the compiler could not read). Each file is asked with a small file

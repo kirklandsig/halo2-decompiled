@@ -50,8 +50,8 @@ long breakable_surface_get_group_entity(long a, long b);
 // @retail 0xa7810
 void __stdcall game_engine_globals_mark_changed(dword mask)
 {
-	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->value24 != NONE)
-		simulation_entity_mark_changed(g_multiplayer_match_state->value24, mask);
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->globals_entity_index != NONE)
+		simulation_entity_mark_changed(g_multiplayer_match_state->globals_entity_index, mask);
 }
 
 // Marks parts of the game engine state of a player as changed, so that the host sends them.
@@ -141,7 +141,7 @@ void simulation_event_request_vehicle_entry(long first, long second, short seat)
 
 struct s_event_object_header
 {
-    byte unknown00[8];
+    byte object_metadata[8];
     byte *object;
 };
 #define EVENT_OBJECT(index) (((s_event_object_header *)g_object_headers->data)[(index) & 0xffff].object)
@@ -674,13 +674,13 @@ struct s_effect_event_data
     long first;
     long second;
     long third;
-    long field0c;
-    long field10;
+    long leaf_index;
+    long cluster_and_bsp;
     bool no_direction;
     byte unknown15[3];
     vector3f direction;
     point3f position;
-    long field30;
+    long damage_definition_index;
 };
 
 // Sends the damage that broke a surface, with its position and direction.
@@ -697,15 +697,15 @@ void simulation_event_send_surface_damage(long first, long second, long third, b
         data.first = first;
         data.second = second;
         data.third = third;
-        data.field30 = *(long *)input;
+        data.damage_definition_index = *(long *)input;
         vector3f const *direction = (vector3f const *)(input + 0x3c);
         if (memcmp(direction, g_real_math_up3d, sizeof(*direction)) && memcmp(direction, &zero, sizeof(*direction)))
             data.direction = *direction;
         else
             data.no_direction = true;
         data.position = *(point3f const *)(input + 0x30);
-        data.field0c = *(long *)(input + 0x1c);
-        data.field10 = *(long *)(input + 0x20);
+        data.leaf_index = *(long *)(input + 0x1c);
+        data.cluster_and_bsp = *(long *)(input + 0x20);
         simulation_event_send_excluding_player(NONE, 2, 0, 0, sizeof(data), &data, g_simulation_event_surface_damage_timeout);
     }
 }
@@ -744,14 +744,14 @@ struct s_damage_event_data
     byte unknown0b;
     vector3f direction;
     real scale;
-    real field1c;
+    real feedback_scale;
     dword flags;
-    real field24;
-    real field28;
-    short field2c;
-    short field2e;
-    long field30;
-    byte field34;
+    real shield_damage;
+    real body_damage;
+    short reaction_animation_index;
+    short hit_node_index;
+    long reaction_type;
+    byte damage_kind;
     byte unknown35[3];
 };
 
@@ -779,7 +779,7 @@ void simulation_event_send_damage_aftermath(long index, s_damage_report const *r
         long definition_index = *(long const *)(input + 8);
         byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
         byte *local_446d88 = g_tag_instances[definition_index & 0xffff].bytes;
-        long type = header->unknown00[3];
+        long type = header->object_metadata[3];
         long mask = 1 << type;
         long player = NONE;
         if (mask & 3)
@@ -806,14 +806,14 @@ void simulation_event_send_damage_aftermath(long index, s_damage_report const *r
                 if (vector3f_normalize_get_length(&data.direction) > 0.0001f)
                     data.has_direction = true;
                 data.scale = PIN(*(real const *)(input + 0x34), 0.0f, 2.0f);
-                data.field1c = PIN(*(real const *)(input + 0x38), 0.0f, 2.0f);
+                data.feedback_scale = PIN(*(real const *)(input + 0x38), 0.0f, 2.0f);
                 data.flags = *(dword const *)(input + 4);
-                data.field30 = *(long const *)(input + 0x50);
-                data.field28 = PIN(*(real const *)(input + 0x44), 0.0f, 9.0f);
-                data.field24 = PIN(*(real const *)(input + 0x48), 0.0f, 3.0f);
-                data.field2c = *(short const *)(input + 0x3c);
-                data.field2e = *(short const *)(input + 0x40);
-                data.field34 = input[0];
+                data.reaction_type = *(long const *)(input + 0x50);
+                data.body_damage = PIN(*(real const *)(input + 0x44), 0.0f, 9.0f);
+                data.shield_damage = PIN(*(real const *)(input + 0x48), 0.0f, 3.0f);
+                data.reaction_animation_index = *(short const *)(input + 0x3c);
+                data.hit_node_index = *(short const *)(input + 0x40);
+                data.damage_kind = input[0];
                 simulation_event_send_excluding_player(NONE, 0, 2, (long)objects, sizeof(data), &data, g_simulation_event_damage_aftermath_timeout);
             }
         }

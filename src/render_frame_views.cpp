@@ -37,7 +37,7 @@ struct s_render_camera_source;
 struct s_cutscene_globals;
 struct s_local_player_camera_slot
 {
-	byte field_0[0x358];
+	byte observer_state[0x358];
 };
 /* retail 0x4e9c8c is g_camera_observer_cameras + 0xb8: the local players' view state (g_camera_observer_cameras[i].state,
    0x358 bytes apart), read here as an array of its own. One object, so a name for it, not a
@@ -127,7 +127,7 @@ void render_draw_game_views(void)
 		{
 			local_5 = 0;
 			if (g_scenario_loaded_structure != NONE)
-				local_5 = ((s_local_player_camera_slot *)&g_camera_observer_cameras[0].state)[local_1].field_0;
+				local_5 = ((s_local_player_camera_slot *)&g_camera_observer_cameras[0].state)[local_1].observer_state;
 		}
 		render_view_initialize(0, local_0, local_1, (s_render_view_setup *)&g_render_game_frame_views[local_0],
 			local_2, local_3, (s_render_camera_source const *)local_5);
@@ -141,7 +141,7 @@ void render_draw_game_views(void)
 // @retail 0x223240
 void render_draw_and_present_frame(void)
 {
-	if (g_current_game_options && g_current_game_options->flag1120 && g_current_game_options->index != NONE && !simulation_is_waiting_to_run())
+	if (g_current_game_options && g_current_game_options->is_running && g_current_game_options->index != NONE && !simulation_is_waiting_to_run())
 		render_draw_game_views();
 	else
 		render_draw_interface_only();

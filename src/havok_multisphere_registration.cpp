@@ -31,7 +31,7 @@ extern bool g_havok_tree_agent_reuse_enabled;
 // @retail 0x2e90a0
 void __cdecl havok_set_tree_agent_reuse(s_havok_tree_reuse_flag arg_0)
 {
-	g_havok_tree_agent_reuse_enabled = arg_0.field_0;
+	g_havok_tree_agent_reuse_enabled = arg_0.enabled;
 }
 
 // Creates the agent for two shapes with the routine registered for their types.

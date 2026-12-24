@@ -157,7 +157,7 @@ struct s_network_stream_header
 	bool active;
 	byte unknown05[3];
 	long owner;
-	void *unknown0c;
+	void *codec_table;
 	s_network_stream_window window;
 };
 

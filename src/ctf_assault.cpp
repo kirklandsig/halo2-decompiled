@@ -36,9 +36,9 @@ struct s_slot_object
 	byte unknown04[0xaa - 0x04];
 	byte object_type;
 	byte unknownab[0xc2 - 0xab];
-	short sc2;
-	long lc4;
-	long lc8;
+	short owner_team;
+	long credited_player_index;
+	long owner_object_index;
 	byte unknowncc[0x13c - 0xcc];
 	long player_index;
 	byte unknown140[0x17e - 0x140];
@@ -85,21 +85,21 @@ struct s_ctf_options
 			dword bit3 : 1;
 			dword bit4 : 1;
 			dword bit5 : 1;
-			dword bit6 : 1;
-			dword bit7 : 1;
+			dword carrier_resists_damage : 1;
+			dword carrier_has_camouflage : 1;
 			dword unknown : 24;
 		} bits;
-	} flags22c;
-	short s230;
+	} objective_flags;
+	short return_time;
 	short s232;
 	long carrier_speed;
-	long l238;
+	long carrier_damage_mode;
 	byte unknown23c[4];
 	long team_mode;
 	short scale_a;
 	short scale_b;
 	byte unknown248[0x1128 - 0x248];
-	bool b1128;
+	bool is_game_ending;
 };
 
 static inline s_ctf_options *ctf_options()
@@ -123,8 +123,8 @@ long game_time_clock_tick_count(void);
 /* the engine's globals changed: tell the clients */
 static inline void ctf_globals_changed(dword mask)
 {
-	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->value24 != NONE)
-		simulation_entity_mark_changed(g_multiplayer_match_state->value24, mask);
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->globals_entity_index != NONE)
+		simulation_entity_mark_changed(g_multiplayer_match_state->globals_entity_index, mask);
 }
 
 struct s_team_entry
@@ -132,7 +132,7 @@ struct s_team_entry
 	long object_index;
 	short team;
 	byte unknown06[2];
-	long l8;
+	long carrier_unit_index;
 	long lc;
 };
 
@@ -188,8 +188,8 @@ c_game_engine *g_game_engine_ctf_assault = &g_ctf_assault_engine;
 struct s_marker_update
 {
 	byte unknown00[0x24];
-	long l24;
-	long l28;
+	long defensive_team;
+	long flag_swap_time;
 	short a[9];
 	short b[9];
 	byte c[9];
@@ -219,7 +219,7 @@ long c_game_engine_markers::v7(long player_index, byte *flag)
 	if (*((byte *)player + 0xc0) != 0xff)
 	{
 		if (player_find_unit_item_of_type(player_index, 1) != NONE)
-			result = (g_current_game_options->mode_180 == 9) * 8 + 0xb;
+			result = (g_current_game_options->engine_index == 9) * 8 + 0xb;
 	}
 
 	return result;
@@ -270,11 +270,11 @@ void c_game_engine_markers::v15(dword *flags, long, long update_)
 	g = g_ctf_objective_table;
 	if (*flags & 0x20)
 	{
-		long value = g->l1f4;
+		long value = g->defending_team;
 
-		if (update->l24 != value)
+		if (update->defensive_team != value)
 		{
-			update->l24 = value;
+			update->defensive_team = value;
 			changed |= 0x20;
 		}
 	}
@@ -368,9 +368,9 @@ long ctf_find_scenario_markers(long key_b, bool team_only, long *second)
 	long key_a;
 
 	if (team_only)
-		key_a = options->mode_180 != 9 ? 0 : 2;
+		key_a = options->engine_index != 9 ? 0 : 2;
 	else
-		key_a = (options->mode_180 == 9) * 2 + 1;
+		key_a = (options->engine_index == 9) * 2 + 1;
 
 	long count = marker_find_matching(0, 0.0f, (short)key_a, (short)key_b, 0, 8, results, 0.0f);
 	long result = NONE;
@@ -419,7 +419,7 @@ void ctf_compute_goal_bounds(long slot)
 		if (marker_index != NONE)
 		{
 			long results[8];
-			long key = (g_current_game_options->mode_180 == 9) * 2 + 1;
+			long key = (g_current_game_options->engine_index == 9) * 2 + 1;
 			long count = marker_find_matching(0, 0.0f, (short)key, (short)slot, (short)(k + 1), 8, results, 0.0f);
 			point3f point;
 			ctf_marker_get_position(g_scenario->marker_entries, marker_index, &point);
@@ -523,16 +523,16 @@ bool ctf_build_goal_marker(s_marker_list *list, point3f const *position)
 {
 	list->b0 = 1;
 	list->b1 = 0;
-	list->l4 = 1;
+	list->label_index = 1;
 	list->position = *position;
-	list->r14 = 0.0f;
-	list->r18 = 0.1f;
-	list->r1c = 0.0f;
-	list->l20 = NONE;
-	list->color24 = *ctf_get_marker_color();
-	list->color30 = *ctf_get_marker_color();
-	list->r3c = 1.0f;
-	list->r40 = 1.0f;
+	list->base_height = 0.0f;
+	list->maximum_lift = 0.1f;
+	list->screen_height_offset = 0.0f;
+	list->ignored_object_index = NONE;
+	list->primary_color = *ctf_get_marker_color();
+	list->secondary_color = *ctf_get_marker_color();
+	list->alpha = 1.0f;
+	list->fill_fraction = 1.0f;
 	list->count = 1;
 	list->items[0].a = *ctf_get_marker_color();
 	list->items[0].b = *ctf_get_marker_color();
@@ -557,14 +557,14 @@ bool ctf_marker_add_item_icon(s_marker_list *list, long object_index, point3f co
 
 		list->items[list->count].a = *(s_color_bits *)point;
 		list->items[list->count].b = *(s_color_bits *)point;
-		list->items[list->count].kind = (options->mode_180 == 9) + 1;
+		list->items[list->count].kind = (options->engine_index == 9) + 1;
 		list->items[list->count].index = NONE;
 
 		short slot = object->slot;
 		if (slot >= 0 && slot < 9)
 			value = g_ctf_objective_table->d[slot];
 
-		if (options->mode_180 == 9 && (g_ctf_objective_table->flags[slot] & 2))
+		if (options->engine_index == 9 && (g_ctf_objective_table->flags[slot] & 2))
 			list->items[list->count].r = value == NONE ? 0.0f : (real)value / (real)scale;
 		else
 			list->items[list->count].r = value == NONE ? 0.0f : (real)value / (real)divisor;
@@ -584,7 +584,7 @@ bool ctf_marker_add_item_icon(s_marker_list *list, long object_index, point3f co
 // @retail 0x244bb0
 c_marker_collection::c_marker_object *c_marker_collection::create(dword value, void *memory)
 {
-	return new (memory) c_marker_object(value, value0c);
+	return new (memory) c_marker_object(value, level_section);
 }
 
 /* ---- the list of lines drawn by a marker ---- */
@@ -597,7 +597,7 @@ struct s_line_a
 	byte e;
 	short f;
 	point3f position;
-	real r1c;
+	real radius;
 };
 
 struct s_line_b
@@ -609,10 +609,10 @@ struct s_line_b
 	byte e;
 	short f;
 	point3f position;
-	real r1c;
-	real r20;
-	real r24;
-	real r28;
+	real axis_x;
+	real axis_y;
+	real axis_z;
+	real radius;
 };
 
 struct s_line_list
@@ -646,7 +646,7 @@ void collision_add_vertical_capsule(real height, real radius, s_line_list *list,
 		line->c = c;
 		line->f = f;
 		line->position = *position;
-		line->r1c = radius;
+		line->radius = radius;
 	}
 
 	if (height > 0.0f)
@@ -664,7 +664,7 @@ void collision_add_vertical_capsule(real height, real radius, s_line_list *list,
 			line->e = e;
 			line->f = f;
 			collision_set_capsule_point(&line->position, position->x, position->y, z);
-			line->r1c = radius;
+			line->radius = radius;
 		}
 
 		if (list->count_b < 0x100)
@@ -678,10 +678,10 @@ void collision_add_vertical_capsule(real height, real radius, s_line_list *list,
 			line->e = e;
 			line->f = f;
 			collision_set_capsule_point(&line->position, position->x, position->y, z);
-			line->r1c = 0.0f;
-			line->r20 = 0.0f;
-			line->r24 = height;
-			line->r28 = radius;
+			line->axis_x = 0.0f;
+			line->axis_y = 0.0f;
+			line->axis_z = height;
+			line->radius = radius;
 		}
 	}
 }
@@ -732,7 +732,7 @@ static inline bool ctf_game_has_teams()
 	bool result = false;
 
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
-		result = g_current_game_options->flags184.bit0;
+		result = g_current_game_options->variant_flags.bit0;
 
 	return result;
 }
@@ -758,7 +758,7 @@ long ctf_create_objective(point3f const *point);
 void ctf_slot_spawn_objective(long slot);
 bool ctf_reconcile_objective_slots();
 long assault_get_bomb_target_team(long object_index);
-struct s_ctf_goal_query { point3f const *field_0; };
+struct s_ctf_goal_query { point3f const *carrier_position; };
 long ctf_find_nearby_goal(s_ctf_goal_query arg_0, long team);
 void ctf_warn_action_blocked(long player_index, bool flag);
 void ctf_update_overtime_eligibility();
@@ -798,7 +798,7 @@ bool c_game_engine_markers::v23()
 		ctf_compute_goal_bounds(i);
 	}
 
-	table->l38 = ctf_find_scenario_markers(NONE, true, NULL);
+	table->neutral_spawn_marker_index = ctf_find_scenario_markers(NONE, true, NULL);
 	table->initialized = true;
 
 	for (i = 0; i < 9; i++)
@@ -824,7 +824,7 @@ void c_game_engine_markers::v34()
 	{
 		if (ctf_options()->team_mode == 1)
 		{
-			g_ctf_objective_table->l1f4 = game_engine_next_playing_team(NONE);
+			g_ctf_objective_table->defending_team = game_engine_next_playing_team(NONE);
 			ctf_globals_changed(0x20);
 		}
 
@@ -956,7 +956,7 @@ void c_game_engine_markers::v45(long object_index, long unit_index)
 					long absolute_index = player_index & 0xffff;
 					s_player_view *player = ctf_player_get(player_index);
 
-					if (!g_ctf_objective_table->flag_bits[slot].bit0)
+					if (!g_ctf_objective_table->flag_bits[slot].is_away_from_home)
 					{
 						if (ctf_options()->engine_type != 9)
 						{
@@ -1023,8 +1023,8 @@ void c_game_engine_markers::v46(long object_index, long unit_index)
 
 				if (g->flags[slot] & 1)
 				{
-					g->d[slot] = ctf_options()->s230;
-					g->times[slot] = g_game_time_globals->field_2_3;
+					g->d[slot] = ctf_options()->return_time;
+					g->times[slot] = g_game_time_globals->ticks_per_second;
 				}
 				else
 				{
@@ -1037,13 +1037,13 @@ void c_game_engine_markers::v46(long object_index, long unit_index)
 				{
 					if (!(g->flags[slot] & 1))
 						g->e[slot] = NONE;
-					else if (!(ctf_options()->flags22c.flags & 0x20))
+					else if (!(ctf_options()->objective_flags.flags & 0x20))
 						g->e[slot] = NONE;
 					game_engine_globals_mark_changed(0x100);
 				}
 
 				player_index = unit->player_index;
-				if (player_index != NONE && !(g->w204 & 1))
+				if (player_index != NONE && !(g->is_drop_event_suppressed & 1))
 				{
 					s_event event;
 
@@ -1069,16 +1069,16 @@ long c_game_engine_markers::v47(long ticks, bool a, bool b)
 		case false:
 		{
 			g = g_ctf_objective_table;
-			if (b && (ctf_options()->flags22c.flags & 2))
+			if (b && (ctf_options()->objective_flags.flags & 2))
 			{
-				if (g->b1fc)
-					g->l200 = real_to_long((real)g_game_time_globals->field_2_3 * 5.0f);
+				if (g->can_extend_round)
+					g->overtime_ticks = real_to_long((real)g_game_time_globals->ticks_per_second * 5.0f);
 				else
-					g->l200--;
+					g->overtime_ticks--;
 			}
 			else
 			{
-				g->l200 = 0;
+				g->overtime_ticks = 0;
 			}
 			break;
 		}
@@ -1086,8 +1086,8 @@ long c_game_engine_markers::v47(long ticks, bool a, bool b)
 			g = g_ctf_objective_table;
 			break;
 		}
-		if (ticks <= g->l200)
-			ticks = g->l200;
+		if (ticks <= g->overtime_ticks)
+			ticks = g->overtime_ticks;
 	}
 
 	return ticks;
@@ -1099,7 +1099,7 @@ long c_game_engine_markers::v48()
 	if (g_scenario->flags & 8)
 		return game_engine_next_playing_team(NONE);
 
-	return g_ctf_objective_table->l1f4;
+	return g_ctf_objective_table->defending_team;
 }
 
 // @retail 0x2413f0
@@ -1111,11 +1111,11 @@ bool c_game_engine_markers::v3(long player_index, long query_)
 
 	if ((flags & 1) || (flags & 2) && ctf_options()->engine_type != 9)
 	{
-		long team = ctf_options()->team_mode == 1 ? g_ctf_objective_table->l1f4 : ctf_player_get(player_index)->team;
+		long team = ctf_options()->team_mode == 1 ? g_ctf_objective_table->defending_team : ctf_player_get(player_index)->team;
 
 		if (game_engine_find_team_entry((short)team))
 		{
-			bool away = !g_ctf_objective_table->flag_bits[team].bit0;
+			bool away = !g_ctf_objective_table->flag_bits[team].is_away_from_home;
 
 			if ((flags & 1) && away || (flags & 2) && !away)
 				result = false;
@@ -1123,11 +1123,11 @@ bool c_game_engine_markers::v3(long player_index, long query_)
 	}
 	else if ((flags & 4) || (flags & 8) && ctf_options()->engine_type == 9)
 	{
-		long team = ctf_options()->team_mode == 1 ? g_ctf_objective_table->l1f4 : ctf_player_get(player_index)->team;
+		long team = ctf_options()->team_mode == 1 ? g_ctf_objective_table->defending_team : ctf_player_get(player_index)->team;
 
 		if (game_engine_find_team_entry((short)team))
 		{
-			bool away = !g_ctf_objective_table->flag_bits[team].bit0;
+			bool away = !g_ctf_objective_table->flag_bits[team].is_away_from_home;
 
 			if ((flags & 4) && away || (flags & 8) && !away)
 				result = false;
@@ -1141,9 +1141,9 @@ bool c_game_engine_markers::v3(long player_index, long query_)
 struct s_ctf_engine_state
 {
 	byte unknown00[0x6c];
-	short w6c;
+	short round_state;
 	byte unknown6e[0xc04 - 0x6e];
-	long lc04;
+	long requested_round_state;
 	byte unknownc08[0xc14 - 0xc08];
 	long engine_index;
 };
@@ -1153,7 +1153,7 @@ static inline bool ctf_engine_running()
 	s_ctf_engine_state *g = (s_ctf_engine_state *)g_multiplayer_match_state;
 	bool result = false;
 
-	if (g_game_engine_table[g->engine_index] && g->w6c == 1 && (g_current_game_options->mode == 4 || g->lc04 == 1))
+	if (g_game_engine_table[g->engine_index] && g->round_state == 1 && (g_current_game_options->mode == 4 || g->requested_round_state == 1))
 		result = true;
 
 	return result;
@@ -1189,7 +1189,7 @@ void c_game_engine_markers::v6(long value)
 {
 	if (value == 1)
 	{
-		long team = g_ctf_objective_table->l1f4;
+		long team = g_ctf_objective_table->defending_team;
 		long next = game_engine_next_playing_team(team);
 
 		if (team != NONE && next == NONE)
@@ -1217,11 +1217,11 @@ bool c_game_engine_markers::v5(long player_index, long type)
 	if (player_find_unit_item_of_type(player_index, 1) != NONE)
 	{
 		if (type == 2)
-			result = ctf_options()->l238 == 0;
+			result = ctf_options()->carrier_damage_mode == 0;
 		else if (type == 3)
-			result = ctf_options()->flags22c.bits.bit6;
+			result = ctf_options()->objective_flags.bits.carrier_resists_damage;
 		else if (type == 1)
-			result = ctf_options()->flags22c.bits.bit7;
+			result = ctf_options()->objective_flags.bits.carrier_has_camouflage;
 	}
 	else
 	{
@@ -1239,7 +1239,7 @@ long ctf_get_spawn_marker(long team)
 
 	if (team == 8)
 	{
-		result = g_ctf_objective_table->l38;
+		result = g_ctf_objective_table->neutral_spawn_marker_index;
 	}
 	else if (team >= 0 && team < 8)
 	{
@@ -1434,27 +1434,27 @@ struct s_damage_event
 	s_damage_owner owner;
 	long field_14;
 	long field_18;
-	s_location field_1c;
+	s_location location;
 	point3f position;
 	point3f origin;
 	vector3f direction;
 	byte field_48[0x54 - 0x48];
-	real field_54;
+	real scale;
 	byte field_58[0x7c - 0x58];
-	short field_7c;
+	short material_index;
 	byte field_7e[0x84 - 0x7e];
-	byte field_84;
+	byte attack_category;
 	byte field_85[3];
 };
 
 struct s_assault_bomb_effects
 {
 	byte field_0[0xe0];
-	long field_e0;
+	long detonation_effect_index;
 	long field_e4;
-	long field_e8;
+	long detonation_damage_index;
 	long field_ec;
-	long field_f0;
+	long return_effect_index;
 };
 
 void effect_new_at_markers(s_effect_owner const *owner, long marker_count, s_effect_marker *markers, long mode, long tag_index);
@@ -1473,7 +1473,7 @@ void ctf_return_objective_home(long object_index, bool arg_1)
 {
 	s_slot_object *object = slot_object_get(object_index);
 
-	if (ctf_options()->engine_type == 9 && !ctf_options()->b1128)
+	if (ctf_options()->engine_type == 9 && !ctf_options()->is_game_ending)
 	{
 		long slot = object->slot;
 		s_assault_bomb_effects const *constants = (s_assault_bomb_effects const *)mp_globals_block()->constants;
@@ -1495,13 +1495,13 @@ void ctf_return_objective_home(long object_index, bool arg_1)
 					g_ctf_objective_table->carriers[object->slot] = NONE;
 					game_engine_globals_mark_changed(0x400);
 				}
-				effect_index = constants->field_e0;
-				damage_index = constants->field_e8;
+				effect_index = constants->detonation_effect_index;
+				damage_index = constants->detonation_damage_index;
 				value = 0;
 			}
 			else
 			{
-				effect_index = constants->field_f0;
+				effect_index = constants->return_effect_index;
 				value = 1;
 			}
 
@@ -1540,16 +1540,16 @@ void ctf_return_objective_home(long object_index, bool arg_1)
 				s_damage_event data;
 				point3f position;
 
-				data.field_7c = NONE;
+				data.material_index = NONE;
 				object_get_world_position(object_index, &position);
 				damage_event_initialize(&data, damage_index);
 				object_get_owner(object_index, &data.owner);
-				data.field_54 = 1.0f;
-				object_get_root_location(object_index, &data.field_1c);
+				data.scale = 1.0f;
+				object_get_root_location(object_index, &data.location);
 				data.origin = position;
 				data.position = position;
 				data.direction = *g_real_math_up3d;
-				data.field_84 = 0x19;
+				data.attack_category = 0x19;
 				damage_apply_in_radius(&data, NONE);
 			}
 		}
@@ -1563,7 +1563,7 @@ void ctf_return_objective_home(long object_index, bool arg_1)
 #pragma inline_depth()
 
 		g_ctf_objective_table->d[object->slot] = NONE;
-		g_ctf_objective_table->times[object->slot] = g_game_time_globals->field_2_3;
+		g_ctf_objective_table->times[object->slot] = g_game_time_globals->ticks_per_second;
 		ctf_globals_changed(0x80);
 		if (ctf_options()->engine_type == 9)
 		{
@@ -1578,10 +1578,10 @@ void ctf_return_objective_home(long object_index, bool arg_1)
 			g_ctf_objective_table->flags[object->slot] &= ~2;
 			g_ctf_objective_table->flags[object->slot] &= ~8;
 			ctf_globals_changed(0x200);
-			g_ctf_objective_table->w204 |= 1;
+			g_ctf_objective_table->is_drop_event_suppressed |= 1;
 			point = *marker_position(marker_index);
 			game_engine_return_objective(&point, object_index);
-			g_ctf_objective_table->w204 &= ~1;
+			g_ctf_objective_table->is_drop_event_suppressed &= ~1;
 		}
 	}
 }
@@ -1604,7 +1604,7 @@ PRIVATE __forceinline long ctf_search_team_goals(s_slot_table *g, s_ctf_goal_que
 					bool valid;
 
 					if (ctf_options()->team_mode == 1 && ctf_options()->engine_type == 9)
-						valid = i != team && i == g->l1f4;
+						valid = i != team && i == g->defending_team;
 					else
 						valid = ctf_options()->engine_type == 9 ? i != team : i == team;
 
@@ -1618,7 +1618,7 @@ PRIVATE __forceinline long ctf_search_team_goals(s_slot_table *g, s_ctf_goal_que
 						((long *)&marker)[2] = local_1;
 
 						g = g_ctf_objective_table;
-						point3f const *point = *(point3f const *const volatile *)&arg_0.field_0;
+						point3f const *point = *(point3f const *const volatile *)&arg_0.carrier_position;
 						if (distance_sq3f(point, &marker) < 1.0f)
 						{
 							result = marker_index;
@@ -1658,7 +1658,7 @@ void ctf_warn_action_blocked(long player_index, bool flag)
 			event.cause_player_index = player_index;
 			event.cause_team = event_player_get(player_index)->team;
 			game_engine_event_send(&event);
-			g_ctf_objective_table->player_times[absolute_index] = game_time_clock_tick_count() + real_to_long((real)g_game_time_globals->field_2_3 * 4.0f);
+			g_ctf_objective_table->player_times[absolute_index] = game_time_clock_tick_count() + real_to_long((real)g_game_time_globals->ticks_per_second * 4.0f);
 		}
 	}
 }
@@ -1669,8 +1669,8 @@ void ctf_update_overtime_eligibility()
 {
 	s_ctf_options *options = ctf_options();
 
-	g_ctf_objective_table->b1fc = false;
-	if (options->flags22c.flags & 2)
+	g_ctf_objective_table->can_extend_round = false;
+	if (options->objective_flags.flags & 2)
 	{
 		for (long i = 0; i < 9; i++)
 		{
@@ -1680,13 +1680,13 @@ void ctf_update_overtime_eligibility()
 			{
 				bool carried = entry->lc != NONE;
 				s_slot_flags flags = g_ctf_objective_table->flag_bits[i];
-				bool dropped = flags.bit2;
-				bool away = !flags.bit0;
-				bool armed = options->engine_type == 9 && flags.bit1;
+				bool dropped = flags.has_eligible_player_nearby;
+				bool away = !flags.is_away_from_home;
+				bool armed = options->engine_type == 9 && flags.is_planted;
 
 				if (carried || dropped || armed || away && ctf_has_eligible_player_nearby(entry->object_index, NULL))
 				{
-					g_ctf_objective_table->b1fc = true;
+					g_ctf_objective_table->can_extend_round = true;
 					return;
 				}
 			}
@@ -1703,7 +1703,7 @@ void ctf_announce_defending_team(long player_index)
 		s_event event;
 
 		game_engine_event_initialize_inline(&event, ctf_options()->engine_type == 9 ? 10 : 3, 6);
-		event.cause_team = g_ctf_objective_table->l1f4;
+		event.cause_team = g_ctf_objective_table->defending_team;
 		event.a = player_index;
 		game_engine_event_send_inline(&event);
 	}
@@ -1717,7 +1717,7 @@ void ctf_set_defending_team(long team)
 	if (ctf_options()->mode != 4)
 		game_engine_delete_all_objectives();
 
-	g_ctf_objective_table->l1f4 = team;
+	g_ctf_objective_table->defending_team = team;
 	ctf_globals_changed(0x20);
 
 	if (ctf_options()->mode != 4)
@@ -1731,7 +1731,7 @@ void ctf_set_defending_team(long team)
 		}
 	}
 
-	g_ctf_objective_table->l200 = 0;
+	g_ctf_objective_table->overtime_ticks = 0;
 }
 
 // @retail 0x243380
@@ -1747,8 +1747,8 @@ void c_game_engine_markers::v14(long, s_stats *update_)
 
 	memset(update, 0, sizeof(s_marker_update));
 	((c_engine_peer *)this)->p41(update_);
-	update->l24 = game_engine_next_playing_team(NONE);
-	update->l28 = 0;
+	update->defensive_team = game_engine_next_playing_team(NONE);
+	update->flag_swap_time = 0;
 	memset(update->a, 0xff, sizeof(update->a));
 	memset(update->triples, 0xff, sizeof(update->triples));
 	update->b80 = 0;
@@ -1784,9 +1784,9 @@ bool ctf_slot_is_active(long slot)
 			if (team_mode == 1)
 			{
 				if (ctf_options()->engine_type == 9)
-					result = slot != g_ctf_objective_table->l1f4;
+					result = slot != g_ctf_objective_table->defending_team;
 				else
-					result = slot == g_ctf_objective_table->l1f4;
+					result = slot == g_ctf_objective_table->defending_team;
 			}
 			else
 			{
@@ -1931,7 +1931,7 @@ bool ctf_validate_objective_state()
 
 		if (entry && entry->object_index != NONE && !(g_ctf_objective_table->flags[i] & 1))
 		{
-			if (entry->l8 == NONE)
+			if (entry->carrier_unit_index == NONE)
 			{
 				long marker_index = ctf_get_spawn_marker(i);
 				point3f position;
@@ -2091,7 +2091,7 @@ void __stdcall ctf_objective_update(long arg_0)
 
 		if (!(ctf_options()->engine_type == 9 && local_9) && ctf_has_eligible_player_nearby(arg_0, &local_10))
 		{
-			if (!(g_ctf_objective_table->flags[local_2] & 4) && ((short *)g_ctf_objective_table->unknown138)[local_2] > 4 * g_game_time_globals->field_2_3)
+			if (!(g_ctf_objective_table->flags[local_2] & 4) && ((short *)g_ctf_objective_table->unattended_ticks)[local_2] > 4 * g_game_time_globals->ticks_per_second)
 			{
 				game_engine_event_initialize(ctf_options()->engine_type == 9 ? 10 : 3, ctf_options()->engine_type == 9 ? 0x10 : 0xc, &local_3);
 				local_3.effect_team = ctf_get_objective_team((short)local_2);
@@ -2100,14 +2100,14 @@ void __stdcall ctf_objective_update(long arg_0)
 			}
 			g_ctf_objective_table->flags[local_2] |= 4;
 			local_7 = true;
-			((short *)g_ctf_objective_table->unknown138)[local_2] = 0;
+			((short *)g_ctf_objective_table->unattended_ticks)[local_2] = 0;
 		}
 		else
 		{
 			if (!local_9 && !local_8)
-				((short *)g_ctf_objective_table->unknown138)[local_2]++;
+				((short *)g_ctf_objective_table->unattended_ticks)[local_2]++;
 			else
-				((short *)g_ctf_objective_table->unknown138)[local_2] = 0;
+				((short *)g_ctf_objective_table->unattended_ticks)[local_2] = 0;
 			g_ctf_objective_table->flags[local_2] &= ~4;
 		}
 		game_engine_globals_mark_changed(0x200);
@@ -2119,8 +2119,8 @@ void __stdcall ctf_objective_update(long arg_0)
 			s_game_time_globals *local_23 = g_game_time_globals;
 			if (local_12 < 0)
 				local_12 = 0;
-			else if (local_12 > local_23->field_2_3)
-				local_12 = local_23->field_2_3;
+			else if (local_12 > local_23->ticks_per_second)
+				local_12 = local_23->ticks_per_second;
 			g_ctf_objective_table->times[local_2] = (short)local_12;
 			if ((short)local_12 == 0)
 			{
@@ -2141,12 +2141,12 @@ void __stdcall ctf_objective_update(long arg_0)
 					}
 					else
 					{
-						g_ctf_objective_table->times[local_2] = local_23->field_2_3;
+						g_ctf_objective_table->times[local_2] = local_23->ticks_per_second;
 					}
 				}
 				else
 				{
-					g_ctf_objective_table->times[local_2] = local_23->field_2_3;
+					g_ctf_objective_table->times[local_2] = local_23->ticks_per_second;
 				}
 			}
 		}
@@ -2200,10 +2200,10 @@ void __stdcall ctf_objective_update(long arg_0)
 void c_game_engine_markers::v40()
 {
 	s_ctf_engine_state *state = (s_ctf_engine_state *)g_multiplayer_match_state;
-	if (g_game_engine_table[state->engine_index] && state->w6c == 1)
+	if (g_game_engine_table[state->engine_index] && state->round_state == 1)
 	{
 		long const &first_mode = (long)ctf_options()->mode;
-		if (first_mode == 4 || state->lc04 == 1)
+		if (first_mode == 4 || state->requested_round_state == 1)
 		{
 			long const &mode = (long)ctf_options()->mode;
 			if (mode != 4)
@@ -2220,7 +2220,7 @@ void c_game_engine_markers::v40()
 				ctf_update_overtime_eligibility();
 				if (ctf_options()->mode != 4 && ctf_options()->team_mode == 1)
 				{
-					long team = g_ctf_objective_table->l1f4;
+					long team = g_ctf_objective_table->defending_team;
 
 					if (team >= 0 && team < 8 && !game_engine_team_has_players(team))
 						game_engine_win_round(NONE, false);
@@ -2298,24 +2298,24 @@ bool ctf_build_objective_marker(s_marker_list *list, long object_index, point3f 
 {
 	list->b0 = 1;
 	list->b1 = 0;
-	list->l4 = 1;
+	list->label_index = 1;
 	item_get_carried_position(object_index, &list->position);
 	if (ctf_options()->engine_type == 9)
 	{
-		list->r14 = 0.1f;
-		list->r18 = 0.1f;
+		list->base_height = 0.1f;
+		list->maximum_lift = 0.1f;
 	}
 	else
 	{
-		list->r14 = 0.8f;
-		list->r18 = 0.1f;
+		list->base_height = 0.8f;
+		list->maximum_lift = 0.1f;
 	}
-	list->r1c = 0.0f;
-	list->l20 = object_index;
-	list->color24 = *(s_color_bits const *)point;
-	list->color30 = *(s_color_bits const *)point;
-	list->r3c = 1.0f;
-	list->r40 = 1.0f;
+	list->screen_height_offset = 0.0f;
+	list->ignored_object_index = object_index;
+	list->primary_color = *(s_color_bits const *)point;
+	list->secondary_color = *(s_color_bits const *)point;
+	list->alpha = 1.0f;
+	list->fill_fraction = 1.0f;
 	list->count = 0;
 	ctf_marker_add_item_icon(list, object_index, point);
 	return true;
@@ -2374,9 +2374,9 @@ bool c_game_engine_markers::v16(dword flags, long, long update_)
 		result = ((c_engine_peer *)this)->p43(mask, update_) != 0;
 
 	g = g_ctf_objective_table;
-	if ((flags & 0x20) && g->l1f4 != update->l24)
+	if ((flags & 0x20) && g->defending_team != update->defensive_team)
 	{
-		ctf_set_defending_team(update->l24);
+		ctf_set_defending_team(update->defensive_team);
 		g = g_ctf_objective_table;
 	}
 
@@ -2437,16 +2437,16 @@ void assault_plant_bomb(long marker_index, long object_index, long player_index)
 			s_slot_object *object;
 
 			ctf_marker_get_position(g_scenario->marker_entries, marker_index, &point);
-			g_ctf_objective_table->w204 |= 1;
+			g_ctf_objective_table->is_drop_event_suppressed |= 1;
 			game_engine_return_objective(&point, object_index);
 			g = g_ctf_objective_table;
-			g->w204 &= ~1;
+			g->is_drop_event_suppressed &= ~1;
 			g->carriers[slot] = player_index;
 			ctf_globals_changed(0x400);
 			g->d[slot] = ctf_options()->scale_b;
 			if (!g->d[slot])
 				g->d[slot] = 10;
-			g->times[slot] = g_game_time_globals->field_2_3;
+			g->times[slot] = g_game_time_globals->ticks_per_second;
 			ctf_globals_changed(0x80);
 			g->flags[slot] |= 2;
 			ctf_globals_changed(0x200);
@@ -2462,9 +2462,9 @@ void assault_plant_bomb(long marker_index, long object_index, long player_index)
 			}
 
 			object = slot_object_get(object_index);
-			object->lc8 = NONE;
-			object->lc4 = NONE;
-			object->sc2 = NONE;
+			object->owner_object_index = NONE;
+			object->credited_player_index = NONE;
+			object->owner_team = NONE;
 		}
 	}
 }
@@ -2628,7 +2628,7 @@ void c_game_engine_markers::v36(long arg_0)
 		s_team_entry *local_5 = game_engine_find_team_entry(8);
 		if (local_5)
 		{
-			bool local_6 = !(bool)g_ctf_objective_table->flag_bits[8].bit0;
+			bool local_6 = !(bool)g_ctf_objective_table->flag_bits[8].is_away_from_home;
 			bool local_7 = local_5->lc != NONE;
 			bool local_8 = !local_6 && !local_7;
 			bool local_10 = false;
@@ -2636,7 +2636,7 @@ void c_game_engine_markers::v36(long arg_0)
 			s_color_bits local_9 = *(s_color_bits *)g_color_rgb_gray;
 			if (local_7 && ctf_player_get(local_5->lc)->team == local_1->team)
 				local_10 = true;
-			if (ctf_options()->engine_type == 9 && g_ctf_objective_table->flag_bits[8].bit3)
+			if (ctf_options()->engine_type == 9 && g_ctf_objective_table->flag_bits[8].is_fully_charged)
 				local_11 = true;
 			bool local_12 = false;
 			if (!local_7 || !local_10)
@@ -2681,7 +2681,7 @@ void c_game_engine_markers::v36(long arg_0)
 		if (ctf_team_is_active(local_15))
 		{
 			s_team_entry *local_16 = game_engine_find_team_entry((short)local_15);
-			if ((local_15 == local_1->team && local_2) || (local_15 != local_1->team && local_4) || (local_15 == g_ctf_objective_table->l1f4 && local_3))
+			if ((local_15 == local_1->team && local_2) || (local_15 != local_1->team && local_4) || (local_15 == g_ctf_objective_table->defending_team && local_3))
 			{
 				long local_17 = game_engine_find_team_designator(local_15);
 				if (local_17 != NONE)
@@ -2701,7 +2701,7 @@ void c_game_engine_markers::v36(long arg_0)
 			}
 			if (local_16)
 			{
-				bool local_22 = !(bool)g_ctf_objective_table->flag_bits[local_15].bit0;
+				bool local_22 = !(bool)g_ctf_objective_table->flag_bits[local_15].is_away_from_home;
 				bool local_23 = local_16->lc != NONE;
 				bool local_24 = !local_22 && !local_23;
 				bool local_25 = false;
@@ -2710,7 +2710,7 @@ void c_game_engine_markers::v36(long arg_0)
 				s_color_bits local_28 = *(s_color_bits *)&local_27;
 				if (local_23 && ctf_player_get(local_16->lc)->team == local_1->team)
 					local_25 = true;
-				if (ctf_options()->engine_type == 9 && g_ctf_objective_table->flag_bits[local_15].bit3)
+				if (ctf_options()->engine_type == 9 && g_ctf_objective_table->flag_bits[local_15].is_fully_charged)
 					local_26 = true;
 				bool local_29 = false;
 				if (!local_23 || !local_25)

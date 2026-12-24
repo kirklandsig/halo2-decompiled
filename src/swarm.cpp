@@ -40,10 +40,10 @@ void swarm_creature_initialize(s_object_ai_data *creature)
 	point3f &position = creature->position;
 	position = *g_real_math_origin3d;
 	creature->goal_prop_ref = NONE;
-	creature->flag56 = false;
-	creature->count66 = 0;
-	creature->index64 = NONE;
-	creature->position74 = *g_real_math_origin3d;
+	creature->is_gathering = false;
+	creature->wander_elapsed = 0;
+	creature->wander_duration = NONE;
+	creature->wander_previous = *g_real_math_origin3d;
 }
 
 point3f *object_get_world_position(long object_index, point3f *result);
@@ -63,13 +63,13 @@ void swarm_creature_reset_position(long object_index, s_object_ai_data *creature
 
 inline s_object_ai_data *object_ai_data(s_handler_object_view *object)
 {
-	return object->flags134 ? NULL : (s_object_ai_data *)((byte *)object + object->ai_offset);
+	return object->creature_controller_type ? NULL : (s_object_ai_data *)((byte *)object + object->ai_offset);
 }
 
 __forceinline s_object_ai_data *object_ai_data_checked(s_handler_object_view *object)
 {
 	s_object_ai_data *result;
-	if (!object->flags134)
+	if (!object->creature_controller_type)
 		result = (s_object_ai_data *)((byte *)object + object->ai_offset);
 	else
 		result = NULL;
@@ -85,7 +85,7 @@ __forceinline s_handler_object_view *swarm_creature_iterator_step(s_ai_object_it
 		object = handler_object_get(iterator->next_index);
 		iterator->index = iterator->next_index;
 		s_object_ai_data *creature;
-		if (!object->flags134 && (creature = (s_object_ai_data *)((byte *)object + object->ai_offset)) != NULL)
+		if (!object->creature_controller_type && (creature = (s_object_ai_data *)((byte *)object + object->ai_offset)) != NULL)
 			iterator->next_index = creature->next_creature_index;
 		else
 			iterator->next_index = NONE;
@@ -156,9 +156,9 @@ void swarm_creatures_set_object_flag(long swarm_handle, bool flag6)
 		if (!creature)
 			break;
 		if (flag6)
-			((s_swarm_object *)object)->flag6 = true;
+			((s_swarm_object *)object)->is_silent_kill_pending = true;
 		else
-			((s_swarm_object *)object)->flag5 = true;
+			((s_swarm_object *)object)->is_kill_pending = true;
 		object_wake_with_parents(object_index);
 		object_index = creature->next_creature_index;
 	}
@@ -409,8 +409,8 @@ void swarm_creature_reset_orientation(long object_index)
 	s_object_orientation_request request;
 	memset(&request, 0, sizeof(request));
 	request.forward = *g_real_math_forward3d;
-	request.name0 = 0x6000086;
-	request.name4 = 0x400000c;
+	request.animation_mode = 0x6000086;
+	request.animation_name = 0x400000c;
 	request.up = *g_real_math_up3d;
 	object_get_facing_in_world(object_index, &request.forward, &request.up);
 	swarm_object_header_get(object_index)->object->orientation = request;
@@ -504,7 +504,7 @@ void swarm_creature_dispose(long object_index)
 			if (creature->goal_prop_ref != NONE)
 			{
 				long prop_index = prop_ref_get(creature->goal_prop_ref)->prop_index;
-				prop_get(prop_index)->unknown36 = false;
+				prop_get(prop_index)->is_body_claimed = false;
 				creature->target_state = NONE;
 			}
 			swarm_remove_creature(creature->swarm_handle, object_index, false, true);
@@ -521,7 +521,7 @@ void creature_control_set_defaults(s_creature_control_request *request);
 void swarm_creature_apply_orientation(long object_index)
 {
 	s_handler_object_view *object = handler_object_get(object_index);
-	if (!object->flags134)
+	if (!object->creature_controller_type)
 	{
 		s_object_ai_data *creature = (s_object_ai_data *)((byte *)object + object->ai_offset);
 		if (creature)
@@ -529,17 +529,17 @@ void swarm_creature_apply_orientation(long object_index)
 			s_object_orientation_request request;
 			creature_control_set_defaults((s_creature_control_request *)&request);
 			if (creature->velocity_pending)
-				request.flag4 = true;
+				request.has_pending_velocity = true;
 			else
-				request.flag4 = false;
-			request.flag3 = true;
+				request.has_pending_velocity = false;
+			request.can_attack = true;
 			request.forward = creature->forward;
 			request.up = creature->up;
-			request.vector0c = creature->vector98;
+			request.throttle = creature->throttle;
 			if (creature->animation_pending)
 			{
-				request.name0 = creature->animation_name0;
-				request.name4 = creature->animation_name4;
+				request.animation_mode = creature->animation_name0;
+				request.animation_name = creature->animation_name4;
 				request.enabled = true;
 				creature->animation_pending = false;
 			}

@@ -9,10 +9,10 @@
 struct s_slot_38
 {
 	s_slot_header header;
-	bool unknown0c;
+	bool has_retreat_request;
 	byte unknown0d[3];
-	long unknown10;
-	short unknown14;
+	long threat_prop_index;
+	short callout_type;
 	byte unknown16[0x40 - 0x16];
 };
 
@@ -29,12 +29,12 @@ short __stdcall actor_behavior_retreat_group_evaluate(long actor_index, s_slot *
 	short result = g_actor_behavior_result_continue;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->unknown344 == NONE)
+	if (actor->threat_prop_index == NONE)
 	{
 		s_slot_38 *state = (s_slot_38 *)slot;
 
-		if (state->unknown10 != NONE)
-			actor->unknown344 = state->unknown10;
+		if (state->threat_prop_index != NONE)
+			actor->threat_prop_index = state->threat_prop_index;
 		else
 			result = g_actor_behavior_result_none;
 	}
@@ -49,21 +49,21 @@ bool __stdcall actor_behavior_retreat_group_start(long actor_index, s_slot *slot
 	s_slot_38 *state = (s_slot_38 *)slot;
 	short type;
 
-	if (state->unknown0c)
+	if (state->has_retreat_request)
 	{
-		actor->unknown344 = state->unknown10;
-		type = state->unknown14;
+		actor->threat_prop_index = state->threat_prop_index;
+		type = state->callout_type;
 	}
 	else
 	{
-		actor->unknown344 = actor->prop_index;
-		state->unknown10 = actor->prop_index;
+		actor->threat_prop_index = actor->prop_index;
+		state->threat_prop_index = actor->prop_index;
 		type = 0x3d;
 	}
 	if (type == NONE)
 		type = 0x3d;
-	if (actor->unknown344 != NONE)
-		ai_dialogue_request_actor_line(type, actor_index, NULL, prop_node_get(actor->unknown344)->object_index, NONE);
+	if (actor->threat_prop_index != NONE)
+		ai_dialogue_request_actor_line(type, actor_index, NULL, prop_node_get(actor->threat_prop_index)->object_index, NONE);
 	return true;
 }
 
@@ -71,14 +71,14 @@ bool __stdcall actor_behavior_retreat_group_start(long actor_index, s_slot *slot
 // @retail 0x1b5790
 void __stdcall actor_behavior_retreat_group_stop(long actor_index, s_slot *slot)
 {
-	actor_get(actor_index)->unknown344 = NONE;
+	actor_get(actor_index)->threat_prop_index = NONE;
 }
 
 // Sets the retreat state and chooses the next child behavior.
 // @retail 0x1b57c0
 short __stdcall actor_behavior_retreat_group_choose(long actor_index, short level, t_slot_choice_argument active)
 {
-	actor_get(actor_index)->unknown084 = 5;
+	actor_get(actor_index)->activity_mode = 5;
 	return actor_behavior_choose_prioritized(actor_index, level, active);
 }
 
@@ -109,19 +109,19 @@ short __stdcall actor_behavior_request_support_trigger(long actor_index, s_slot 
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_index != NONE && actor->unknown07c != NONE)
+	if (actor->prop_index != NONE && actor->clump_object_index != NONE)
 	{
 		s_prop_node_view *node = prop_node_get(actor->prop_index);
 		s_prop_view_fields *view = prop_node_view(node);
 
-		if (view && view->unknown70 == 0)
+		if (view && view->search_mode == 0)
 		{
 			real best_weight = 0.0f;
 			long best_index = NONE;
 			s_actor_support_iterator iterator;
 			s_actor_view *other;
 
-			iterator.next_index = element_502420_get(actor->unknown07c)->first_actor_index;
+			iterator.next_index = element_502420_get(actor->clump_object_index)->first_actor_index;
 			while ((other = actor_support_next_clump_member(&iterator)) != 0)
 			{
 				long other_index = iterator.index;
@@ -130,12 +130,12 @@ short __stdcall actor_behavior_request_support_trigger(long actor_index, s_slot 
 				{
 					s_prop_node_view *other_node = prop_node_get(other->prop_index);
 
-					if (other_node->unknown08 == node->unknown08 &&
+					if (other_node->prop_index == node->prop_index &&
 						(actor_behavior_find_level(other_index, 0x22) != NONE || actor_behavior_find_level(other_index, 0x1b) != NONE))
 					{
 						s_prop_view_fields *other_view = prop_node_view(other_node);
 
-						if (other_view && other_view->unknown70 == 0)
+						if (other_view && other_view->search_mode == 0)
 						{
 							real distance = distance3d(&actor->position, &other->position);
 
@@ -160,10 +160,10 @@ short __stdcall actor_behavior_request_support_trigger(long actor_index, s_slot 
 			{
 				s_actor_view *best = actor_get(best_index);
 
-				best->unknown3cc = actor_index;
-				best->unknown3d0 = 0x24;
-				best->unknown3d2 = 0x92;
-				actor_behavior_queue_request(best_index, 0xb, g_game_time_globals->field_2_3, 3, 0x22, 0x23, 3);
+				best->support_ally_index = actor_index;
+				best->support_behavior_type = 0x24;
+				best->support_dialogue_type = 0x92;
+				actor_behavior_queue_request(best_index, 0xb, g_game_time_globals->ticks_per_second, 3, 0x22, 0x23, 3);
 			}
 		}
 	}

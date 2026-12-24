@@ -165,7 +165,7 @@ c_havok_axis_sweep::c_havok_axis_sweep(long arg_0, long arg_1, int bits)
 				high = middle;
 			}
 		}
-		sweep->field_7c = (low + high) * 0.5f - 11.0f;
+		sweep->quantization_bias = (low + high) * 0.5f - 11.0f;
 	}
 	{
 		__m128 const extent = _mm_sub_ps(*(__m128 const *)arg_1, *(__m128 const *)arg_0);
@@ -207,8 +207,8 @@ c_havok_axis_sweep::c_havok_axis_sweep(long arg_0, long arg_1, int bits)
 		s_havok_sweep_endpoint endpoint;
 		endpoint.id = (unsigned short)sweep->elements.size;
 		endpoint.value = (unsigned short)((cell + 1) << (16 - sweep->cell_shift));
-		((unsigned short *)&entry->field_0)[0] = endpoint.id;
-		((unsigned short *)&entry->field_0)[1] = endpoint.value;
+		((unsigned short *)&entry->boundary_endpoint)[0] = endpoint.id;
+		((unsigned short *)&entry->boundary_endpoint)[1] = endpoint.value;
 		s_havok_sweep_box &element = sweep->elements.next_slot();
 		element.slots[4] = (unsigned short)sweep->axes[0].size;
 		push_endpoint_2e1d10(axis, endpoint);

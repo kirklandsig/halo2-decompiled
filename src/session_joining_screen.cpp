@@ -47,7 +47,7 @@ c_ui_screen *__stdcall session_joining_screen_load(s_screen_parameters *paramete
 
 	parameters->type_bit2 = true;
 	screen = new c_session_joining_screen(parameters->a, parameters->b, parameters->user_flags);
-	screen->m6c = true;
+	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -120,7 +120,7 @@ void c_session_joining_screen::v3()
 			}
 			if (join_progress)
 			{
-				join_progress->value84 = progress;
+				join_progress->fill_fraction = progress;
 			}
 		}
 		else

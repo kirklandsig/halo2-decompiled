@@ -134,10 +134,10 @@ struct s_havok_convex_part_contact
 {
 	s_havok_turned_direction field_0;
 	s_havok_turned_direction field_10;
-	float field_20;
+	float distance;
 	float field_24;
-	s_havok_turned_direction field_30;
-	s_havok_turned_direction field_40;
+	s_havok_turned_direction local_point;
+	s_havok_turned_direction world_normal;
 };
 
 // a ray: a point and a direction (src/havok_weld_contact_culling.cpp)
@@ -320,10 +320,10 @@ void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void con
 			{
 				welded.data[welded.size - 1].contact = contact;
 				s_havok_turned_direction direction;
-				direction.inverse_rotate(&part.placement->transform, &contact.field_40.value);
+				direction.inverse_rotate(&part.placement->transform, &contact.world_normal.value);
 				s_havok_weld_surface *surface = &welded.data[welded.size - 1].surface;
-				float const separation = contact.field_20;
-				surface->point = contact.field_30;
+				float const separation = contact.distance;
+				surface->point = contact.local_point;
 				surface->direction = direction;
 				surface->point(3) = separation;
 				char const kind = agent->kind;
@@ -343,13 +343,13 @@ void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void con
 	for (long i = 0; i < count; i++)
 	{
 		s_havok_weld_candidate *first = &welded.data[i];
-		float closest_distance = first->contact.field_20;
+		float closest_distance = first->contact.distance;
 		long closest = i;
 		for (long j = i; j < count; j++)
 		{
-			if (welded.data[j].contact.field_20 < closest_distance)
+			if (welded.data[j].contact.distance < closest_distance)
 			{
-				closest_distance = welded.data[j].contact.field_20;
+				closest_distance = welded.data[j].contact.distance;
 				closest = j;
 			}
 		}
@@ -397,7 +397,7 @@ void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void con
 			havok_contact_manifold_insert(a, &part, input, (s_havok_contact_candidate const *)entry, agents->owner,
 				(s_havok_contact_manifold_point *)agent->points, &agent->count);
 		}
-		float const minimum = welded.data[k].contact.field_20 - 0.001f;
+		float const minimum = welded.data[k].contact.distance - 0.001f;
 		havok_contact_manifold_refresh((s_havok_manifold_body const *)a, (s_havok_manifold_body const *)&part, (s_havok_manifold_refresh_input const *)input,
 			minimum, (s_havok_manifold_contact *)agent->points, &agent->count,
 			(s_havok_world_contact_list **)collector, (c_havok_contact_id_owner *)agents->owner);

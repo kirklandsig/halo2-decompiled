@@ -57,7 +57,7 @@ bool __stdcall actor_update_object_knowledge(long actor_index, long object_index
 	if (reference_index != NONE)
 	{
 		reference = prop_ref_get(reference_index);
-		priority = reference->unknown1a;
+		priority = reference->tracking_priority;
 	}
 	if (prop_ref_index == NONE)
 	{
@@ -85,21 +85,21 @@ bool __stdcall actor_update_object_knowledge(long actor_index, long object_index
 			if (reference_index != NONE)
 			{
 				s_actor_object_observation *reference_state = prop_state_get_from_ref(reference);
-				if (state != reference_state && reference_state->unknown00 > state->unknown00)
+				if (state != reference_state && reference_state->sample_ticks > state->sample_ticks)
 				{
 					*state = *reference_state;
 					if (view)
 					{
 						s_prop_tracking_view *reference_view = prop_view_get_from_node((s_prop_node *)reference);
 						if (reference_view)
-							view->unknown94 = reference_view->unknown94;
+							view->search_direction = reference_view->search_direction;
 					}
 					s_actor_perception_origin sample;
 					if (actor_get_perception_origin(actor_index, &sample, &state->position))
-						datum->unknown28 = distance3d(&sample.field_c, &state->position);
+						datum->distance = distance3d(&sample.field_c, &state->position);
 				}
 			}
-			else if (state->unknown00 < g_game_time_globals->game_time)
+			else if (state->sample_ticks < g_game_time_globals->game_time)
 			{
 				s_prop_motion_sample motion;
 				s_actor_perception_origin sample;
@@ -109,26 +109,26 @@ bool __stdcall actor_update_object_knowledge(long actor_index, long object_index
 			}
 			if (view)
 			{
-				view->unknown8e = (short)real_to_long(g_game_time_globals->field_2_3 * 30.f);
+				view->memory_remaining_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * 30.f);
 				real radius;
-				if (datum->unknown28 < 10.f)
+				if (datum->distance < 10.f)
 					radius = 1.5f;
 				else
-					radius = (datum->unknown28 - 10.f) * 0.5 + 1.5;
+					radius = (datum->distance - 10.f) * 0.5 + 1.5;
 				if (!noticed)
 				{
-					if (!view->unknowna2 || point_distance_squared(&state->position, &view->unknowna4) > radius * radius)
+					if (!view->has_remembered_position || point_distance_squared(&state->position, &view->remembered_position) > radius * radius)
 					{
 						prop_search_reset(prop_ref_index);
-						if (view->unknowna2)
+						if (view->has_remembered_position)
 						{
-							vector3d_from_points3d(&view->unknowna4, &state->position, &view->unknown94);
-							vector3f_normalize_get_length(&view->unknown94);
+							vector3d_from_points3d(&view->remembered_position, &state->position, &view->search_direction);
+							vector3f_normalize_get_length(&view->search_direction);
 						}
 						else
-							view->unknown94 = *g_real_math_zero_vector3d;
-						view->unknowna4 = state->position;
-						view->unknowna2 = true;
+							view->search_direction = *g_real_math_zero_vector3d;
+						view->remembered_position = state->position;
+						view->has_remembered_position = true;
 					}
 				}
 			}

@@ -13,21 +13,21 @@ struct s_shader_binding
 
 struct s_shader_stream
 {
-	long field_00;
-	long field_04;
-	long field_08;
+	long vertex_source;
+	long stride;
+	long offset;
 };
 
 struct s_shader_cache
 {
 	s_shader_binding bindings[8];
 	long active;
-	long field_84;
-	bool field_88;
+	long program_start;
+	bool program_changed;
 	byte field_89[3];
 	byte const *wanted[16];
 	byte const *current[16];
-	byte field_10c[0x100];
+	byte vertex_attributes[0x100];
 	bool descriptors_changed;
 	byte field_20d[3];
 	s_shader_stream streams[16];

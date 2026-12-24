@@ -40,7 +40,7 @@ bool c_session_state_matchmaking::update()
 	}
 	if (local_1->is_session_host())
 	{
-		if (mode == 3 && !flag10)
+		if (mode == 3 && !was_host_on_enter)
 			mode = 19;
 		if (mode == 3 && !*(bool *)((byte *)this + 0x14))
 			matchmaking_setup_search(this);
@@ -50,7 +50,7 @@ bool c_session_state_matchmaking::update()
 		{
 			for (long local_5 = 0; local_5 < local_2->member_count; local_5++)
 			{
-				if (local_2->members[local_5].unknown88 == 1 &&
+				if (local_2->members[local_5].map_status == 1 &&
 					network_session_find_member(local_1,
 						(const s_session_member_identity *)&local_2->members[local_5]) != NONE)
 					mode = 5;
@@ -60,15 +60,15 @@ bool c_session_state_matchmaking::update()
 		{
 			long local_6 = NONE;
 			if (local_1->state > 2 && local_1->state <= 8)
-				local_6 = local_1->value49c8;
+				local_6 = local_1->matchmaking_list_index;
 			if (network_session_check_hopper_eligibility(local_1, local_6))
 				mode = 7;
 		}
 		if (mode == 3)
 			matchmaking_check_stop_request(this);
 	}
-	if (flag97c)
-		session_search_update((s_session_search *)&flag97c);
+	if (is_search_active)
+		session_search_update((s_session_search *)&is_search_active);
 	matchmaking_update_round_registration(this);
 	if (mode == 3)
 	{
@@ -86,8 +86,8 @@ bool c_session_state_matchmaking::update()
 		}
 	}
 	local_4 = local_1->type;
-	if (local_4 != 7 && local_4 != 8 && local_4 != 9 && local_4 != 13 && flag97c)
-		session_search_stop(&flag97c);
+	if (local_4 != 7 && local_4 != 8 && local_4 != 9 && local_4 != 13 && is_search_active)
+		session_search_stop(&is_search_active);
 	if (mode != 3 && mode != 2)
 	{
 		if (local_1->is_session_host())

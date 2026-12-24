@@ -33,10 +33,10 @@ struct s_actor_looking_view
 	byte unknown041[0x54 - 0x41];
 	long character_definition_index;
 	byte unknown058[0x84 - 0x58];
-	short field_xe428b1;
+	short activity_state;
 	short alert_state;
 	byte unknown088[0x229 - 0x88];
-	bool unknown229;
+	bool is_flying;
 	byte unknown22a[2];
 	point3f position;
 	byte unknown238[0x264 - 0x238];
@@ -51,9 +51,9 @@ struct s_actor_looking_view
 	s_location_view location;
 	vector3f forward;
 	byte unknown29c[0x328 - 0x29c];
-	short unknown328;
+	short threat_level;
 	byte unknown32a[0x338 - 0x32a];
-	long field_x50962e;
+	long prop_index;
 	long target_marker;
 	bool target_marker_valid;
 	byte unknown341[0x358 - 0x341];
@@ -73,11 +73,11 @@ struct s_actor_looking_view
 	byte unknown436[2];
 	long looking_prop_index;
 	byte unknown43c[0x48a - 0x43c];
-	bool unknown48a;
+	bool ignores_firing_direction;
 	byte unknown48b[0x50c - 0x48b];
 	union
 	{
-		s_actor_look_path records_50c;
+		s_actor_look_path route;
 		struct
 		{
 			bool path_active;
@@ -92,7 +92,7 @@ struct s_actor_looking_view
 	bool movement_aiming;
 	bool movement_aiming_valid;
 	byte unknown5d2[0x5ec - 0x5d2];
-	vector3f field_x6d9d38;
+	vector3f waypoint_delta;
 	vector3f movement_aiming_direction;
 	byte unknown604[0x684 - 0x604];
 	short override_priority;
@@ -115,8 +115,8 @@ struct s_actor_looking_view
 	bool attention_selected;
 	byte unknown6d3;
 	vector3f reference_vector;
-	vector3f field_xe66477;
-	vector3f field_x6f2625;
+	vector3f aiming_direction;
+	vector3f looking_direction;
 	bool aiming;
 	byte unknown6f9[0x758 - 0x6f9];
 	vector3f combat_direction;
@@ -146,7 +146,7 @@ bool actor_is_aiming_at_target(long actor_index)
 	if (actor->aiming && actor->aiming_mode >= 2)
 	{
 		if (actor->aiming_direction_type == 2 ||
-			(actor->aiming_direction_type == 1 && actor->aiming_prop_index == actor->field_x50962e))
+			(actor->aiming_direction_type == 1 && actor->aiming_prop_index == actor->prop_index))
 			result = true;
 	}
 	return result;
@@ -166,7 +166,7 @@ bool actor_is_looking_at_target(long actor_index)
 	else if (actor->looking_mode == 2)
 	{
 		if (actor->looking_direction_type == 2 ||
-			(actor->looking_direction_type == 1 && actor->looking_prop_index == actor->field_x50962e))
+			(actor->looking_direction_type == 1 && actor->looking_prop_index == actor->prop_index))
 			result = true;
 	}
 	return result;
@@ -177,7 +177,7 @@ bool actor_is_looking_at_target(long actor_index)
 PRIVATE void actor_reset_idle_directions(long actor_index)
 {
 	s_actor_looking_view *actor = actor_looking_get(actor_index);
-	real ticks = (real)g_game_time_globals->field_2_3;
+	real ticks = (real)g_game_time_globals->ticks_per_second;
 	long rounded_ticks;
 	/* Retail rounds using the current x87 rounding mode. */
 	__asm
@@ -248,19 +248,19 @@ PRIVATE real actor_score_prop_interest(long actor_index, long prop_ref_index)
 	real interest = 0.f;
 	if (reference->state >= 1 && reference->state <= 2)
 	{
-		if (state->unknown5e)
+		if (state->has_depleted_body)
 		{
 			short ticks = *(short *)((byte *)state + 0x5c);
 			interest = 7.f > (real)ticks * g_game_time_globals->rate ? 1.8f : 0.4f;
 		}
 		else
-			interest = prop_get(reference->prop_index)->unknown23 ? 2.f : 1.f;
+			interest = prop_get(reference->prop_index)->is_hostile ? 2.f : 1.f;
 	}
-	else if (prop_get(reference->prop_index)->unknown23 && reference->state >= 3)
+	else if (prop_get(reference->prop_index)->is_hostile && reference->state >= 3)
 		interest = 1.5f;
-	if (reference->object_index == actor->object_index || state->unknown3c == actor->object_index)
+	if (reference->object_index == actor->object_index || state->vehicle_index == actor->object_index)
 		interest = 0.f;
-	real scale = state->unknown3c == NONE ? 1.f : 1.5f;
+	real scale = state->vehicle_index == NONE ? 1.f : 1.5f;
 	if (view)
 	{
 		switch (*(char *)((byte *)view + 0x3a))
@@ -270,7 +270,7 @@ PRIVATE real actor_score_prop_interest(long actor_index, long prop_ref_index)
 		case 3: interest += scale * 2.f; break;
 		}
 	}
-	if (state->unknown63)
+	if (state->has_fired_recently)
 		interest += scale * 2.f;
 	if (view)
 	{
@@ -381,7 +381,7 @@ PRIVATE bool actor_get_look_limits(long actor_index, real *looking_cosine, real 
 			}
 		}
 		*looking_cosine = properties->looking_cosine;
-		if (actor->field_xe428b1 == 4)
+		if (actor->activity_state == 4)
 		{
 			*idle_aiming_cosine = (real)cos(properties->moving_aiming_angle);
 			*idle_looking_cosine = (real)cos(properties->moving_looking_angle);
@@ -400,7 +400,7 @@ PRIVATE bool actor_get_look_limits(long actor_index, real *looking_cosine, real 
 PRIVATE long actor_choose_idle_look_duration(long actor_index, bool alternate_range, bool extended)
 {
 	s_actor_looking_view *actor = actor_looking_get(actor_index);
-	long result = g_game_time_globals->field_2_3 * 3;
+	long result = g_game_time_globals->ticks_per_second * 3;
 	s_actor_looking_properties *properties = character_looking_settings_get(actor->character_definition_index);
 	if (properties)
 	{
@@ -435,8 +435,8 @@ PRIVATE long actor_choose_idle_look_duration(long actor_index, bool alternate_ra
 		}
 		/* Keep the sample and seconds-to-ticks product in x87 precision until
 		   retail's store to real immediately before integer rounding. */
-		real random = (real)random_next(&g_random_seeds->unknown0) * (1.f / 65535.f);
-		real ticks = (lower + (upper - lower) * random) * g_game_time_globals->field_2_3;
+		real random = (real)random_next(&g_random_seeds->deterministic_seed) * (1.f / 65535.f);
+		real ticks = (lower + (upper - lower) * random) * g_game_time_globals->ticks_per_second;
 		long rounded;
 		__asm
 		{
@@ -461,7 +461,7 @@ PRIVATE bool actor_can_choose_idle_direction(long actor_index)
 		s_actor_looking_object *unit = actor_looking_object_get(actor->unit_index);
 		if (unit->type == 0 && unit->movement_state == 5)
 			result = false;
-		else if (actor->field_xe428b1 >= 4 && actor->movement_aiming)
+		else if (actor->activity_state >= 4 && actor->movement_aiming)
 			result = false;
 		else if (unit_animation_blocks_new_action(actor->unit_index))
 			result = false;
@@ -505,7 +505,7 @@ PRIVATE bool actor_sample_clear_direction(point3f const *origin, vector3f const 
 	for (short attempt = 0; attempt < 10; ++attempt)
 	{
 		clear = true;
-		dword *seed = &g_random_seeds->unknown0;
+		dword *seed = &g_random_seeds->deterministic_seed;
 		real yaw = random_real_between(seed, __FILE__, __LINE__, yaw_lower, yaw_upper);
 		real pitch = random_real_between(seed, __FILE__, __LINE__, pitch_lower, pitch_upper);
 		vector3f candidate = *forward;
@@ -514,7 +514,7 @@ PRIVATE bool actor_sample_clear_direction(point3f const *origin, vector3f const 
 		if (test_collision)
 		{
 			s_collision_trace_buffer collision;
-			collision.result.unknown24 = NONE;
+			collision.result.surface_type_index = NONE;
 			vector3f ray;
 			vector3f_scale(&candidate, 3.f, &ray);
 			clear = !collision_trace_line(0x10800001, origin, &ray, NONE, NONE, &collision.result);
@@ -597,12 +597,12 @@ PRIVATE bool actor_resolve_direction(long actor_index, s_actor_direction_specifi
 	{
 		if (!actor->movement_aiming)
 			goto done;
-		*direction = actor->field_x6d9d38;
+		*direction = actor->waypoint_delta;
 		if (actor_is_following_path(actor_index) && actor->object_index == NONE &&
-			actor->field_xe428b1 == 4 && actor->records_50c.index < actor->records_50c.count - 1 &&
-			magnitude3d(&actor->field_x6d9d38) < 1.f)
+			actor->activity_state == 4 && actor->route.index < actor->route.count - 1 &&
+			magnitude3d(&actor->waypoint_delta) < 1.f)
 		{
-			s_actor_look_path const *route = &actor->records_50c;
+			s_actor_look_path const *route = &actor->route;
 			path_point_vector_between(&route->points[route->index].node,
 				&route->points[route->index + 1].node, direction);
 		}
@@ -610,9 +610,9 @@ PRIVATE bool actor_resolve_direction(long actor_index, s_actor_direction_specifi
 	}
 
 	case 2:
-		if (actor->field_x50962e == NONE)
+		if (actor->prop_index == NONE)
 			goto done;
-		reference = prop_ref_get(actor->field_x50962e);
+		reference = prop_ref_get(actor->prop_index);
 		state = prop_state_get_from_ref(reference);
 		point_valid = true;
 		if (reference->state >= 1 && reference->state <= 2)
@@ -640,9 +640,9 @@ PRIVATE bool actor_resolve_direction(long actor_index, s_actor_direction_specifi
 				point = *(point3f *)((byte *)state + 0x30);
 			goto aim_at_point;
 		}
-		else if (state->unknown00 != NONE)
+		else if (state->sample_ticks != NONE)
 		{
-			path_point_get_world_position((s_path_node_position const *)&state->unknown48, &point);
+			path_point_get_world_position((s_path_node_position const *)&state->path_point, &point);
 			if (!aiming)
 				actor_predict_aim_origin(reference->object_index, 1, &point, NULL, NULL, &point);
 			goto aim_at_point;
@@ -671,9 +671,9 @@ PRIVATE bool actor_resolve_direction(long actor_index, s_actor_direction_specifi
 				ai_object_get_position(object_index, &point);
 			goto aim_at_point;
 		}
-		else if (reference->state >= 1 && state->unknown00 != NONE)
+		else if (reference->state >= 1 && state->sample_ticks != NONE)
 		{
-			path_point_get_world_position((s_path_node_position const *)&state->unknown48, &point);
+			path_point_get_world_position((s_path_node_position const *)&state->path_point, &point);
 			if (!aiming)
 				actor_predict_aim_origin(reference->object_index, 1, &point, NULL, NULL, &point);
 			goto aim_at_point;
@@ -857,7 +857,7 @@ PRIVATE bool actor_choose_idle_direction(long actor_index, bool use_aiming_direc
 		else
 		{
 			if (use_aiming_direction)
-				base = actor->field_xe66477;
+				base = actor->aiming_direction;
 			else if (!actor_resolve_direction(actor_index,
 				(s_actor_direction_specification *)&actor->idle_aiming_direction_type, false, &base, NULL, NULL))
 				base = actor->forward;
@@ -865,11 +865,11 @@ PRIVATE bool actor_choose_idle_direction(long actor_index, bool use_aiming_direc
 			horizontal.k = 0.f;
 			if (vector3f_normalize_get_length(&horizontal) != 0.f)
 			{
-				vector3f aiming_horizontal = actor->field_xe66477;
+				vector3f aiming_horizontal = actor->aiming_direction;
 				aiming_horizontal.k = 0.f;
 				if (vector3f_normalize_get_length(&aiming_horizontal) != 0.f)
 				{
-					real *angles = actor->field_xe428b1 == 4 ? &properties->moving_aiming_angle : &properties->idle_aiming_angle;
+					real *angles = actor->activity_state == 4 ? &properties->moving_aiming_angle : &properties->idle_aiming_angle;
 					if (use_aiming_direction)
 					{
 						yaw_lower = 0.f - angles[0];
@@ -941,10 +941,10 @@ PRIVATE bool actor_find_open_direction(long actor_index, s_actor_direction_speci
 	s_pathfinding_data *pathfinding = NULL;
 	if (structure->pathfinding_count > 0)
 		pathfinding = structure->pathfinding;
-	if (actor->object_index == NONE && !actor->unknown229 && !actor->direction_locked)
+	if (actor->object_index == NONE && !actor->is_flying && !actor->direction_locked)
 	{
 		actor_update_path_location(actor_index);
-		if (actor->location.unknown10 != NONE)
+		if (actor->location.sector_index != NONE)
 		{
 			vector3f const *facing = &actor->forward;
 			vector3f forward = *facing;
@@ -955,10 +955,10 @@ PRIVATE bool actor_find_open_direction(long actor_index, s_actor_direction_speci
 				path_node_vector_from_world(actor->location.point.output_index, &forward, &forward);
 				point3f const *origin = &actor->location.point.point;
 				s_path_trace_result trace;
-				path_trace_sectors(actor->location.unknown10, NULL, &trace, pathfinding,
+				path_trace_sectors(actor->location.sector_index, NULL, &trace, pathfinding,
 					origin, NONE, &forward, 1.25f, 0);
 				/* Retail tests the first byte, not the helper's return value. */
-				bool blocked = *(byte *)&trace.unknown00 != 0;
+				bool blocked = *(byte *)&trace.blocked != 0;
 				if (blocked)
 				{
 					long const direction_count = 8;
@@ -971,9 +971,9 @@ PRIVATE bool actor_find_open_direction(long actor_index, s_actor_direction_speci
 						real fraction = 1.f;
 						real angle = (real)i * 0.785398185f;
 						rotate_vector_146320(&directions[i], g_real_math_up3d, (real)sin(angle), (real)cos(angle));
-						path_trace_sectors(actor->location.unknown10, NULL, &trace, pathfinding,
+						path_trace_sectors(actor->location.sector_index, NULL, &trace, pathfinding,
 							origin, NONE, &directions[i], 5.f, 0);
-						blocked = *(byte *)&trace.unknown00 != 0;
+						blocked = *(byte *)&trace.blocked != 0;
 						if (blocked)
 						{
 							real distance = trace.distance;
@@ -1021,8 +1021,8 @@ PRIVATE bool actor_update_idle_direction(long actor_index, bool looking, bool us
 	{
 		if (actor->idle_aiming_timer == 0 || !actor_is_within_look_limits(actor_index, use_character_bounds, ((s_actor_direction_specification *)&actor->idle_aiming_direction_type)))
 		{
-			if (use_character_bounds && (random_next(&g_random_seeds->unknown0) & 0x8000) > 0 &&
-				actor->idle_looking_timer > g_game_time_globals->field_2_3 &&
+			if (use_character_bounds && (random_next(&g_random_seeds->deterministic_seed) & 0x8000) > 0 &&
+				actor->idle_looking_timer > g_game_time_globals->ticks_per_second &&
 				actor_is_within_look_limits(actor_index, use_character_bounds, ((s_actor_direction_specification *)&actor->idle_looking_direction_type)))
 				*((s_actor_direction_specification *)&actor->idle_aiming_direction_type) = *((s_actor_direction_specification *)&actor->idle_looking_direction_type);
 			else
@@ -1084,8 +1084,8 @@ void actor_update_looking(long actor_index)
 	point3f aim_place;
 
 	actor_count_down_idle_look(actor_index);
-	actor->field_xe66477 = actor->forward;
-	actor->field_x6f2625 = actor->forward;
+	actor->aiming_direction = actor->forward;
+	actor->looking_direction = actor->forward;
 
 	real looking_cosine, aiming_cosine;
 	real idle_cosines[2];
@@ -1107,12 +1107,12 @@ void actor_update_looking(long actor_index)
 				aiming_cosine = -1.f;
 			}
 		}
-		else if (actor_is_firing_at_target(actor_index) && !actor->unknown48a)
+		else if (actor_is_firing_at_target(actor_index) && !actor->ignores_firing_direction)
 		{
 			direction = actor->combat_direction;
 			found = vector3f_normalize_get_length(&direction) > 0.f;
 		}
-		else if (actor->field_xe428b1 < 4 && actor->override_timer > 0 &&
+		else if (actor->activity_state < 4 && actor->override_timer > 0 &&
 			(actor->aiming_mode < 4 || actor->override_priority >= 1))
 		{
 			if (actor_resolve_direction(actor_index, (s_actor_direction_specification *)&actor->override_direction_type,
@@ -1127,7 +1127,7 @@ void actor_update_looking(long actor_index)
 			switch (actor->aiming_mode)
 			{
 			case 0:
-				if (actor->field_xe428b1 >= 4 && actor->movement_aiming)
+				if (actor->activity_state >= 4 && actor->movement_aiming)
 				{
 					s_actor_direction_specification movement;
 					movement.type = 0;
@@ -1163,9 +1163,9 @@ void actor_update_looking(long actor_index)
 		}
 
 		if (found && (actor->unrestricted_looking || unrestricted ||
-			actor_direction_is_within_cone(aiming_cosine, &actor->forward, &direction, actor->unknown229)))
+			actor_direction_is_within_cone(aiming_cosine, &actor->forward, &direction, actor->is_flying)))
 		{
-			actor->field_xe66477 = direction;
+			actor->aiming_direction = direction;
 			actor->aiming = true;
 		}
 		else if (found && turning_in_place)
@@ -1173,12 +1173,12 @@ void actor_update_looking(long actor_index)
 			unit_index = actor->unit_index;
 			if (!unit_animation_blocks_new_action(unit_index))
 				unit_request_by_type(actor->unit_index, 0x27);
-			actor->field_xe66477 = direction;
+			actor->aiming_direction = direction;
 			actor->aiming = true;
 		}
 		else
 		{
-			actor->field_xe66477 = actor->reference_vector;
+			actor->aiming_direction = actor->reference_vector;
 			actor->aiming = false;
 		}
 
@@ -1186,7 +1186,7 @@ void actor_update_looking(long actor_index)
 		bool looked = false;
 		if (action.value == 6)
 		{
-			looking = actor->field_xe66477;
+			looking = actor->aiming_direction;
 			looked = true;
 		}
 		else if (actor->override_timer > 0 && (actor->aiming_mode < 4 || actor->override_priority >= 1))
@@ -1204,11 +1204,11 @@ void actor_update_looking(long actor_index)
 			{
 			case 0:
 			case 1:
-				if (actor->aiming_mode >= 4 || actor->unknown328 >= 4 ||
-					(actor->field_xe428b1 >= 4 && actor->movement_aiming) ||
+				if (actor->aiming_mode >= 4 || actor->threat_level >= 4 ||
+					(actor->activity_state >= 4 && actor->movement_aiming) ||
 					!actor_can_choose_idle_direction(actor_index) || (idle && actor->alert_state >= 3))
 				{
-					looking = actor->field_xe66477;
+					looking = actor->aiming_direction;
 					looked = true;
 				}
 				else if (actor_update_idle_direction(actor_index, true, false, &direction))
@@ -1229,20 +1229,20 @@ void actor_update_looking(long actor_index)
 			}
 		}
 		if (looked)
-			actor->field_x6f2625 = looking;
+			actor->looking_direction = looking;
 		else
-			actor->field_x6f2625 = actor->forward;
+			actor->looking_direction = actor->forward;
 
 		if (!idle)
 			actor_reset_idle_directions(actor_index);
 		if (actor->unrestricted_looking)
 		{
-			actor->reference_vector = actor->field_xe66477;
+			actor->reference_vector = actor->aiming_direction;
 			actor->unrestricted_looking = false;
 		}
 	}
 
-	if (!actor->unknown229)
+	if (!actor->is_flying)
 	{
 		actor->reference_vector.k = 0.f;
 		if (vector3f_normalize_get_length(&actor->reference_vector) == 0.f)
@@ -1272,7 +1272,7 @@ void actor_update_looking(long actor_index)
 				default:
 					goto turn_done;
 				}
-				point2f aiming = *(point2f const *)&actor->field_xe66477;
+				point2f aiming = *(point2f const *)&actor->aiming_direction;
 				point2f forward = *(point2f const *)&actor->forward;
 				if (normalize2d(&aiming) > 0.f && normalize2d(&forward) > 0.f)
 				{
@@ -1296,8 +1296,8 @@ turn_done:
 		unit_animation_channel_blend_set(actor->unit_index, NONE, 1.f, 2.5f);
 
 	actor->output_reference = actor->reference_vector;
-	actor->output_aiming = actor->field_xe66477;
-	actor->output_looking = actor->field_x6f2625;
+	actor->output_aiming = actor->aiming_direction;
+	actor->output_looking = actor->looking_direction;
 	s_actor_looking_view *output = actor_looking_get(actor_index);
 	if (actor->attention_selected)
 		output->output_flags |= 8;

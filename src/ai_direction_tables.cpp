@@ -6,8 +6,8 @@
 struct s_ai_direction_sample
 {
 	real field_0;
-	vector3f field_4;
-	vector3f field_10;
+	vector3f lateral_offset;
+	vector3f direction;
 };
 
 extern real const g_45e64c, g_45dcd4, g_45e650;
@@ -45,12 +45,12 @@ void ai_initialize_direction_tables(void)
 		real local_3 = g_ai_central_cone_angle * g_ai_direction_spread_scale_table[local_0];
 		real local_4 = (real)sin(local_3);
 		g_ai_forward_direction_table[local_0].field_0 = 1.0f;
-		g_ai_forward_direction_table[local_0].field_4.i = 0.0f;
-		g_ai_forward_direction_table[local_0].field_4.j = local_2 * g_ai_direction_offset_scale_table[local_0] * 0.7f;
-		g_ai_forward_direction_table[local_0].field_4.k = local_1 * g_ai_direction_offset_scale_table[local_0] * 0.7f;
-		g_ai_forward_direction_table[local_0].field_10.i = (real)cos(local_3);
-		g_ai_forward_direction_table[local_0].field_10.j = local_4 * local_2;
-		g_ai_forward_direction_table[local_0].field_10.k = local_4 * local_1;
+		g_ai_forward_direction_table[local_0].lateral_offset.i = 0.0f;
+		g_ai_forward_direction_table[local_0].lateral_offset.j = local_2 * g_ai_direction_offset_scale_table[local_0] * 0.7f;
+		g_ai_forward_direction_table[local_0].lateral_offset.k = local_1 * g_ai_direction_offset_scale_table[local_0] * 0.7f;
+		g_ai_forward_direction_table[local_0].direction.i = (real)cos(local_3);
+		g_ai_forward_direction_table[local_0].direction.j = local_4 * local_2;
+		g_ai_forward_direction_table[local_0].direction.k = local_4 * local_1;
 		local_0++;
 	} while (--local_9);
 	long local_5 = 0;
@@ -67,9 +67,9 @@ void ai_initialize_direction_tables(void)
 			g_ai_radial_vector_table[local_8].j = (real)cos(g_ai_octant_angle_table[local_8]);
 			g_ai_radial_vector_table[local_8].k = (real)sin(g_ai_octant_angle_table[local_8]);
 			g_ai_radial_direction_table[local_8][local_5].field_0 = 0.7f;
-			ai_scale_radial_vector(g_ai_octant_radius_table[local_5], &g_ai_radial_vector_table[local_8], &g_ai_radial_direction_table[local_8][local_5].field_4);
-			ai_scale_radial_vector(local_6, &g_ai_radial_vector_table[local_8], &g_ai_radial_direction_table[local_8][local_5].field_10);
-			g_ai_radial_direction_table[local_8][local_5].field_10.i = local_7;
+			ai_scale_radial_vector(g_ai_octant_radius_table[local_5], &g_ai_radial_vector_table[local_8], &g_ai_radial_direction_table[local_8][local_5].lateral_offset);
+			ai_scale_radial_vector(local_6, &g_ai_radial_vector_table[local_8], &g_ai_radial_direction_table[local_8][local_5].direction);
+			g_ai_radial_direction_table[local_8][local_5].direction.i = local_7;
 			local_8++;
 		} while (--local_11);
 		local_5++;

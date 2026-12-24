@@ -23,8 +23,8 @@ struct s_havok_swept_ray_result
 
 struct s_havok_body_key_placement
 {
-	long field_0;
-	long field_4;
+	long key;
+	long placement;
 };
 
 struct s_havok_swept_ray_body
@@ -41,8 +41,8 @@ struct s_havok_swept_cast_answer
 struct s_havok_swept_ray_hit
 {
 	__m128 point;
-	long field_10;
-	long field_14;
+	long shape_key;
+	long hit_fraction;
 };
 
 struct s_havok_sweep_body_rotation
@@ -54,7 +54,7 @@ struct s_havok_sweep_body_rotation
 struct s_havok_sweep_ray_body
 {
 	long field_0;
-	long field_4;
+	long key;
 	s_havok_sweep_body_rotation *motion;
 };
 
@@ -63,7 +63,7 @@ class c_havok_sweep_hit_collector
 public:
 	virtual void add(s_havok_sweep_ray_body const *body, s_havok_swept_ray_hit const *hit) {}
 
-	long field_4;
+	long early_out_fraction;
 };
 
 class c_havok_swept_cast_view
@@ -138,11 +138,11 @@ public:
 	virtual void collect_hit(void const *query, s_havok_sweep_ray_body const *body, c_havok_sweep_hit_collector *collector) const
 	{
 		s_havok_swept_ray_hit hit;
-		hit.field_14 = collector->field_4;
+		hit.hit_fraction = collector->early_out_fraction;
 		if (((c_havok_swept_cast_view const *)this)->find_point(query, &hit.point).value)
 		{
 			__m128 const point = hit.point;
-			hit.field_10 = body->field_4;
+			hit.shape_key = body->key;
 			__m128 const *rotation = body->motion->rotation;
 			hit.point = _mm_add_ps(_mm_add_ps(
 				_mm_mul_ps(rotation[0], _mm_shuffle_ps(point, point, 0)),
@@ -159,22 +159,22 @@ public:
 	virtual long slot_15() const { return -1; }
 	virtual void slot_16(long a, const s_havok_swept_ray_body *input, long c);
 
-	__m128 field_10;
+	__m128 sweep_offset;
 	float distance_squared;
 	float distance;
 	float second_distance;
 	float shortfall_squared;
 	c_havok_sweep_radius_base *child;
-	long field_34;
+	long owner_body;
 
 	// the declaration game code calls (src/havok_swept_shape_creation.cpp)
 	c_havok_swept_shape(long arg_0, void *arg_1, float arg_2);
 	c_havok_swept_shape(s_havok_swept_shape_description const &info);
 };
 
-typedef char assert_c_2dbfc0_field_10[(offsetof(c_havok_swept_shape, field_10) == 0x10) ? 1 : -1];
+typedef char assert_c_2dbfc0_field_10[(offsetof(c_havok_swept_shape, sweep_offset) == 0x10) ? 1 : -1];
 typedef char assert_c_2dbfc0_child[(offsetof(c_havok_swept_shape, child) == 0x30) ? 1 : -1];
-typedef char assert_c_2dbfc0_field_34[(offsetof(c_havok_swept_shape, field_34) == 0x34) ? 1 : -1];
+typedef char assert_c_2dbfc0_field_34[(offsetof(c_havok_swept_shape, owner_body) == 0x34) ? 1 : -1];
 typedef char assert_c_2dbfc0_size[(sizeof(c_havok_swept_shape) == 0x40) ? 1 : -1];
 
 #endif

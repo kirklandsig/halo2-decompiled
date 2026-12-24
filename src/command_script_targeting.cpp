@@ -19,10 +19,10 @@ void command_script_start_player_follow(real a, real b, real c)
 		s_command_script *script = command_script_get(script_index);
 		script->type = 0x14;
 		script->flagac = true;
-		script->flagd0 = false;
-		script->indexb0 = NONE;
-		script->valueb4 = a * a;
-		script->valueb8 = b * b;
+		script->waits_for_arrival = false;
+		script->follow_target_index = NONE;
+		script->stop_distance_squared = a * a;
+		script->acquisition_radius_squared = b * b;
 		script->valuebc = c * c;
 	}
 }
@@ -30,12 +30,12 @@ inline void command_script_set_look(bool enable, short type, long index)
 {
 	long script_index = g_command_script_current_index;
 	s_command_script *script = command_script_get(script_index);
-	script->flag52 = enable;
+	script->has_look_target = enable;
 	if (enable)
 	{
-		script->type54 = type;
-		script->index58 = index;
-		script->flag51 = false;
+		script->look_target_type = type;
+		script->look_target_index = index;
+		script->lowers_weapon = false;
 	}
 }
 
@@ -43,11 +43,11 @@ inline void command_script_set_aim(bool enable, short type, long index)
 {
 	long script_index = g_command_script_current_index;
 	s_command_script *script = command_script_get(script_index);
-	script->flag46 = enable;
+	script->has_aim_target = enable;
 	if (enable)
 	{
-		script->type48 = type;
-		script->index4c = index;
+		script->aim_target_type = type;
+		script->aim_target_index = index;
 	}
 }
 
@@ -61,25 +61,25 @@ void command_script_start_object_follow(long object_index, real a, real b, real 
 		s_command_script *script = command_script_get(script_index);
 		script->type = 0x14;
 		script->flagac = true;
-		script->flagd0 = false;
-		script->indexb0 = object_index;
-		script->valueb4 = a * a;
-		script->valueb8 = b * b;
+		script->waits_for_arrival = false;
+		script->follow_target_index = object_index;
+		script->stop_distance_squared = a * a;
+		script->acquisition_radius_squared = b * b;
 		script->valuebc = c * c;
 		if (object_index != NONE)
 		{
 			s_command_script *look_script = command_script_get(script_index);
-			look_script->flag52 = true;
-			*(volatile bool *)&look_script->flag46 = false;
-			*(volatile bool *)&look_script->flag51 = false;
-			look_script->type54 = 1;
-			look_script->index58 = object_index;
+			look_script->has_look_target = true;
+			*(volatile bool *)&look_script->has_aim_target = false;
+			*(volatile bool *)&look_script->lowers_weapon = false;
+			look_script->look_target_type = 1;
+			look_script->look_target_index = object_index;
 			s_command_script *aim_script = command_script_get(script_index);
-			aim_script->flag46 = true;
-			aim_script->type48 = 1;
-			aim_script->index4c = object_index;
-			look_script->flag50 = true;
-			look_script->flag51 = true;
+			aim_script->has_aim_target = true;
+			aim_script->aim_target_type = 1;
+			aim_script->aim_target_index = object_index;
+			look_script->should_face_target = true;
+			look_script->lowers_weapon = true;
 		}
 	}
 }
@@ -98,13 +98,13 @@ inline void command_script_set_look_at_object(bool enable, long object_index)
 {
 	long script_index = g_command_script_current_index;
 	s_command_script *script = command_script_get(script_index);
-	script->flag52 = enable;
+	script->has_look_target = enable;
 	if (enable)
 	{
-		script->flag46 = false;
-		script->type54 = 1;
-		script->index58 = object_index;
-		script->flag51 = false;
+		script->has_aim_target = false;
+		script->look_target_type = 1;
+		script->look_target_index = object_index;
+		script->lowers_weapon = false;
 	}
 }
 
@@ -134,25 +134,25 @@ void command_script_target_player(bool enable)
 			long object_index = actor_find_player_to_watch(g_command_script_current_actor_index);
 			if (object_index != NONE)
 			{
-				script->flag52 = true;
-				script->type54 = 1;
-				script->index58 = object_index;
+				script->has_look_target = true;
+				script->look_target_type = 1;
+				script->look_target_index = object_index;
 				s_command_script *aim_script = command_script_pool_get(scripts, script_index);
-				aim_script->flag46 = true;
-				aim_script->type48 = 1;
-				aim_script->index4c = object_index;
-				script->flag51 = looking;
+				aim_script->has_aim_target = true;
+				aim_script->aim_target_type = 1;
+				aim_script->aim_target_index = object_index;
+				script->lowers_weapon = looking;
 			}
 			else
 			{
-				script->flag52 = looking;
-				command_script_pool_get(scripts, script_index)->flag46 = looking;
+				script->has_look_target = looking;
+				command_script_pool_get(scripts, script_index)->has_aim_target = looking;
 			}
 		}
 		else
 		{
-			script->flag52 = looking;
-			command_script_pool_get(scripts, script_index)->flag46 = looking;
+			script->has_look_target = looking;
+			command_script_pool_get(scripts, script_index)->has_aim_target = looking;
 		}
 	}
 }
@@ -171,13 +171,13 @@ void command_script_aim_at_player(bool enable)
 			long object_index = actor_find_player_to_watch(g_command_script_current_actor_index);
 			if (object_index != NONE)
 			{
-				script->flag46 = true;
-				script->type48 = 1;
-				script->index4c = object_index;
+				script->has_aim_target = true;
+				script->aim_target_type = 1;
+				script->aim_target_index = object_index;
 				return;
 			}
 		}
-		script->flag46 = false;
+		script->has_aim_target = false;
 	}
 }
 
@@ -199,7 +199,7 @@ void command_script_move_by_heading(real a, real b, real c)
 	if (script_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
-		script->value8 = b;
+		script->primary_argument = b;
 		script->type = 4;
 		script->index_a = NONE;
 		script->valuec = a;
@@ -221,13 +221,13 @@ void command_script_fire_at_object(bool enable, long object_index)
 	if (script_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
-		script->flag45 = enable;
+		script->is_firing = enable;
 		if (enable && object_index != NONE)
 		{
-			script->flag52 = true;
-			script->type54 = 1;
-			script->index58 = object_index;
-			script->flag46 = false;
+			script->has_look_target = true;
+			script->look_target_type = 1;
+			script->look_target_index = object_index;
+			script->has_aim_target = false;
 		}
 	}
 }
@@ -241,7 +241,7 @@ void command_script_wait_seconds(real seconds)
 	{
 		s_command_script *script = command_script_get(script_index);
 		script->type = 0;
-		script->value8 = (real)real_to_long(seconds * (real)g_game_time_globals->field_2_3);
+		script->primary_argument = (real)real_to_long(seconds * (real)g_game_time_globals->ticks_per_second);
 	}
 }
 
@@ -253,13 +253,13 @@ void command_script_fire_at_point(bool enable, long point_index)
 	if (script_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
-		script->flag45 = enable;
+		script->is_firing = enable;
 		if (enable && point_index != NONE)
 		{
-			script->flag52 = true;
-			script->type54 = 2;
-			script->index58 = point_index;
-			script->flag46 = false;
+			script->has_look_target = true;
+			script->look_target_type = 2;
+			script->look_target_index = point_index;
+			script->has_aim_target = false;
 		}
 	}
 }
@@ -276,9 +276,9 @@ void command_script_set_animation_mode(short index)
 	{
 		s_command_script *script = command_script_get(script_index);
 		if (index >= 0 && index < 7)
-			script->name94 = g_command_script_animation_mode_table[index];
+			script->animation_mode_name = g_command_script_animation_mode_table[index];
 		else
-			script->name94 = NONE;
+			script->animation_mode_name = NONE;
 	}
 }
 
@@ -291,11 +291,11 @@ void command_script_set_formation(short value, long index_a, long index_b, long 
 	{
 		s_command_script *script = command_script_get(script_index);
 		script->value_short = value;
-		*(long *)&script->value8 = index_a;
+		*(long *)&script->primary_argument = index_a;
 		script->type = 0x12;
 		script->index_a = index_b;
 		script->index_b = index_c;
-		script->flag5c = true;
+		script->is_crouching = true;
 	}
 }
 
@@ -307,9 +307,9 @@ struct s_actor_vehicle_speed_view
 	long object_index;
 	short mode;
 	byte unknown272[0x658 - 0x272];
-	real value658;
+	real previous_strafing_throttle;
 	byte unknown65c[0x674 - 0x65c];
-	real value674;
+	real previous_arc_throttle;
 };
 
 struct s_unit_forward_speed_view
@@ -340,8 +340,8 @@ void __stdcall command_script_set_vehicle_speed(real value)
 			s_unit_forward_speed_view *unit = ((s_vehicle_speed_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 			object_set_velocity_along_axes(object_index, value, 0.0f, 0.0f);
 			unit->speed = value;
-			script->flag64 = true;
-			script->value68 = value;
+			script->has_speed_override = true;
+			script->speed_override = value;
 			real direction;
 			if (fabs(value) < 1.5f)
 				direction = 0.0f;
@@ -350,10 +350,10 @@ void __stdcall command_script_set_vehicle_speed(real value)
 			switch (actor->mode)
 			{
 			case 3:
-				actor->value658 = direction;
+				actor->previous_strafing_throttle = direction;
 				break;
 			case 5:
-				actor->value674 = direction;
+				actor->previous_arc_throttle = direction;
 				break;
 			}
 		}

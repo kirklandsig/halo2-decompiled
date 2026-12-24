@@ -15,8 +15,8 @@ struct s_firing_position_orientation
 	short field_c;
 	byte field_e;
 	byte field_f[9];
-	real field_18;
-	real field_1c;
+	real yaw;
+	real pitch;
 };
 
 // Converts the stored yaw and pitch to a world direction or returns world up when flagged.
@@ -30,10 +30,10 @@ bool firing_position_get_world_facing(vector3f *arg_0, s_reference arg_1)
 		return true;
 	}
 	vector3f local_1;
-	real local_2 = (real)cos(local_0->field_1c);
-	local_1.i = (real)cos(local_0->field_18) * local_2;
-	local_1.j = (real)sin(local_0->field_18) * local_2;
-	local_1.k = (real)sin(local_0->field_1c);
+	real local_2 = (real)cos(local_0->pitch);
+	local_1.i = (real)cos(local_0->yaw) * local_2;
+	local_1.j = (real)sin(local_0->yaw) * local_2;
+	local_1.k = (real)sin(local_0->pitch);
 	return path_node_vector_to_world(local_0->field_c, &local_1, arg_0);
 }
 
@@ -78,7 +78,7 @@ bool firing_position_find_cover_corner(long index, s_pathfinding_data *pathfindi
 			bool facing = true;
 			if (direction)
 			{
-				path_node_vector_from_world(definition->unknown0c, direction, &local_direction);
+				path_node_vector_from_world(definition->output_index, direction, &local_direction);
 				if (0.0f > dot3f(&edge_normal, &local_direction))
 					facing = false;
 			}

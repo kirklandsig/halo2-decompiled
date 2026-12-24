@@ -73,21 +73,21 @@ struct s_havok_query_body_view
  byte field_0[0xc];
  c_havok_query_shape_view *field_c;
  byte field_10[0x30];
- byte field_40;
+ byte is_immovable;
 };
 struct s_havok_query_body_entry
 {
  byte field_0[0x40];
- s_havok_query_body_view *field_40;
+ s_havok_query_body_view *rigid_body;
  byte field_44[0x1c];
 };
 struct s_havok_query_component_view
 {
  long field_0;
- struct { dword field_0 : 5; dword field_5 : 1; } field_4;
+ struct { dword field_0 : 5; dword is_in_world : 1; } flags;
  byte field_8[0x68];
- s_havok_query_body_entry *field_70;
- long field_74;
+ s_havok_query_body_entry *rigid_bodies;
+ long rigid_body_count;
  byte field_78[0x28];
 };
 struct s_havok_distance_context;
@@ -95,13 +95,13 @@ typedef void (__cdecl *t_havok_shape_distance_query)(void const *, void const *,
 struct s_havok_distance_dispatch
 {
  byte field_0[0x218c];
- t_havok_shape_distance_query field_218c[32][32];
+ t_havok_shape_distance_query closest_point_queries[32][32];
 };
 struct __declspec(align(16)) s_havok_distance_context
 {
- s_havok_distance_dispatch *field_0;
+ s_havok_distance_dispatch *dispatcher;
  long field_4;
- real field_8;
+ real tolerance;
  long field_c;
 };
 struct s_havok_query_world_view
@@ -111,8 +111,8 @@ struct s_havok_query_world_view
 };
 struct s_havok_distance_contact
 {
- __m128 field_0;
- __m128 field_10;
+ __m128 position;
+ __m128 normal;
  __m128 field_20;
 };
 class hkWorld;
@@ -120,8 +120,8 @@ extern hkWorld *g_physics_simulation_world;
 
 struct s_havok_distance_collector
 {
- c_query_array_collector field_0;
- s_havok_distance_contact field_20[8];
+ c_query_array_collector collector;
+ s_havok_distance_contact inline_contacts[8];
 };
 
 // Returns the nearest point and normal found by testing a small sphere against all nonfixed bodies.
@@ -132,7 +132,7 @@ bool havok_component_find_closest_point(long arg_0, point3f const *arg_1, point3
  s_havok_distance_context local_0 = *p;
  s_havok_query_component_view *local_1 = &((s_havok_query_component_view *)g_havok_components->data)[arg_0 & 0xffff];
  bool local_2 = false;
- if (TEST_FIELD_BIT(local_1->field_4.field_5))
+ if (TEST_FIELD_BIT(local_1->flags.is_in_world))
  {
   _control87(0x9001f, 0x8001f);
   _mm_setcsr(_mm_getcsr() | 0x1f80);
@@ -151,37 +151,37 @@ bool havok_component_find_closest_point(long arg_0, point3f const *arg_1, point3
   local_4.shape = &local_3;
   c_contact_query_transform_volume local_5(&local_4);
   c_havok_query_shape_view *local_6 = *(c_havok_query_shape_view **)((byte *)&local_5 + 0xc);
-  local_0.field_8 = FLT_MAX;
+  local_0.tolerance = FLT_MAX;
   real local_7 = FLT_MAX;
-  for (long local_8 = 0; local_8 < local_1->field_74; ++local_8)
+  for (long local_8 = 0; local_8 < local_1->rigid_body_count; ++local_8)
   {
-   if (!local_1->field_70[local_8].field_40->field_40)
+   if (!local_1->rigid_bodies[local_8].rigid_body->is_immovable)
    {
     s_havok_distance_collector local_23;
-    c_query_array_collector &local_10 = local_23.field_0;
-    local_10.entries.data = local_23.field_20;
+    c_query_array_collector &local_10 = local_23.collector;
+    local_10.entries.data = local_23.inline_contacts;
     local_10.entries.capacity_and_flags = 0x80000008;
     local_10.entries.count = 0;
     local_10.maximum = FLT_MAX;
-    c_havok_query_shape_view **local_12 = &local_1->field_70[local_8].field_40->field_c;
+    c_havok_query_shape_view **local_12 = &local_1->rigid_bodies[local_8].rigid_body->field_c;
     long local_13 = (*local_12)->function_5();
     long local_14 = local_6->function_5();
-    local_0.field_0->field_218c[local_14][local_13]((byte *)&local_5 + 0xc, local_12, &local_0, &local_10);
+    local_0.dispatcher->closest_point_queries[local_14][local_13]((byte *)&local_5 + 0xc, local_12, &local_0, &local_10);
     s_havok_distance_contact *local_15 = (s_havok_distance_contact *)local_10.entries.data;
     for (long local_16 = 0; local_16 < local_10.entries.count; ++local_16)
     {
-     if (local_7 > local_15[local_16].field_0.m128_f32[3])
+     if (local_7 > local_15[local_16].position.m128_f32[3])
      {
-      local_7 = local_15[local_16].field_0.m128_f32[3];
-      real local_17 = local_15[local_16].field_0.m128_f32[0];
-      real local_18 = local_15[local_16].field_0.m128_f32[2];
-      real local_19 = local_15[local_16].field_0.m128_f32[1];
+      local_7 = local_15[local_16].position.m128_f32[3];
+      real local_17 = local_15[local_16].position.m128_f32[0];
+      real local_18 = local_15[local_16].position.m128_f32[2];
+      real local_19 = local_15[local_16].position.m128_f32[1];
       arg_2->x = local_17;
       arg_2->y = local_19;
       arg_2->z = local_18;
-      real local_20 = local_15[local_16].field_10.m128_f32[0];
-      real local_21 = local_15[local_16].field_10.m128_f32[2];
-      real local_22 = local_15[local_16].field_10.m128_f32[1];
+      real local_20 = local_15[local_16].normal.m128_f32[0];
+      real local_21 = local_15[local_16].normal.m128_f32[2];
+      real local_22 = local_15[local_16].normal.m128_f32[1];
       arg_3->i = local_20;
       arg_3->j = local_22;
       arg_3->k = local_21;

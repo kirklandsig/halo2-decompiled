@@ -88,7 +88,7 @@ defined global or `#define` at that address; every row also has an
 | `+0x134` | `0x510de4` | 4 | The options' `id_b` (`+0x14`) | `0x195a92`, `0x195b33` | `g_game_results_round_id_high` (`:837`) |
 | `+0x138` | `0x510de8` | 0x130 | A copy of the options' `+0x13c`–`+0x26b` | `rep movsd`, `ecx` = 0x4c, `0x195b38`–`0x195b48` | — |
 | `+0x17c` | `0x510e2c` | 4 | (in that copy) the options' `mode_180` | read at `0x196aa6` (in `0x196a90`) | `g_game_results_game_type` (`src/globals.cpp:41`) |
-| `+0x180` | `0x510e30` | 4 | (in that copy) the options' `flags184` | `0x195bda` | `g_game_results_variant_flags` (`src/globals.cpp:42`) |
+| `+0x180` | `0x510e30` | 4 | (in that copy) the options' `variant_flags` | `0x195bda` | `g_game_results_variant_flags` (`src/globals.cpp:42`) |
 | `+0x268` | `0x510f18` | 4 | The options' `position_b` (`+0x20`) | `0x195b4d` | — |
 | `+0x26c` | `0x510f1c` | 0x104 | A copy of the options' `+0x24`–`+0x127` (`name[0x100]` and 4 bytes) | `rep movsd`, `ecx` = 0x41, `0x195b53`–`0x195b60` | inside `g_game_results_player_records` from `0x511000` (see [Findings](#findings)) |
 | `+0x370` | `0x511020` | 8 | A flag (byte) and a dword | 4 and 6 functions | `g_game_results_began_at` (`include/input_record.h:136`) |
@@ -111,7 +111,7 @@ Notes on the table:
   (`0x195aa9`–`0x195aaf`).
 - **`+0x17c` and `+0x180`** fall inside the 0x130-byte copy, at its `+0x44` and
   `+0x48`, so they are the options' `+0x180` (`mode_180`) and `+0x184`
-  (`flags184`). `0x195a40` reads `+0x180`'s low byte back for the team mode
+  (`variant_flags`). `0x195a40` reads `+0x180`'s low byte back for the team mode
   (`mov al, byte ptr [0x510e30]` at `0x195bda`, `and al, 1` at `0x195bdf`,
   stored at `0x195be1`); `game_results_queries.cpp:62` reads `+0x17c` as the
   game type.
@@ -120,14 +120,14 @@ Notes on the table:
   `0x515294 + 0x400 = 0x515694`. `0x515694 + 16 × 45 × 2 = 0x515c34`, where the
   samples begin.
 - **`s_grs_source`'s fields** at those offsets (`src/packed_game_results.cpp:596`):
-  `unknown0000[4]` (`+0`–`+3`), `unknown0004`, `unknown0008` (`s_block20x9`),
-  `unknown0128`–`unknown012a`, `unknown012b[5]`, `unknown0130`, `unknown0134`,
+  `unknown0000[4]` (`+0`–`+3`), `playlist_slot`, `unknown0008` (`s_block20x9`),
+  `is_party_limited`–`uses_team_parties`, `unknown012b[5]`, `unknown0130`, `unknown0134`,
   `unknown0138` (`s_vr_source`, whose `unknown44` and `unknown48` are `+0x17c`
-  and `+0x180`) and `unknown0210`, `unknown0268`, `unknown026c`
-  (`s_block104`, 0x41 dwords), `unknown0370`–`unknown037c`,
-  `unknown0380`–`unknown0383`, `unknown0384[16]` (`s_pgd_source`),
-  `unknown0dc4[16]` (`s_grs_entry_source`), `unknown0f44` (`s_sta_source`),
-  `unknown4f84` (`s_block8ca0`, 0x2328 dwords) and `unknowndc24[16]`
+  and `+0x180`) and `unknown0210`, `map_id`, `map_path`
+  (`s_block104`, 0x41 dwords), `has_start_time`–`end_time`,
+  `unknown0380`–`unknown0383`, `players[16]` (`s_pgd_source`),
+  `teams[16]` (`s_grs_entry_source`), `statistics` (`s_sta_source`),
+  `events` (`s_block8ca0`, 0x2328 dwords) and `machines[16]`
   (`s_grs_mac_source`, 11 bytes). It ends at `+0xdcd4`, 4 bytes before the end
   of retail's clear.
 
@@ -193,12 +193,12 @@ team entries, the 0x4040 bytes of counters, 16 addresses).
   one object.
 - **The same fields have different names in different files**: `+0x12b` is
   `g_game_results_has_teams`, `team_mode` and `s_grs_source::unknown012b[0]`; `+4` is `key`,
-  `unknown0004` and `results + 4` (which `online_round_report_results` passes to
+  `playlist_slot` and `results + 4` (which `online_round_report_results` passes to
   `matchmaking_hopper_get`; `0x195a40` stores that value at `+4`, `0x195aa2`, and
   passes the same value from the options, `0x195aa9`); the records are `players[16]`,
-  `unknown0384`, `g_game_results_player_records.entries` (shifted) and `input_device()`; the team
-  entries are `teams[16]`, `entries[16]`, `unknown0dc4` and `g_game_results_teams`; the
-  addresses are `s_address_table::entries`, `addresses[16]`, `unknowndc24` and
+  `players`, `g_game_results_player_records.entries` (shifted) and `input_device()`; the team
+  entries are `teams[16]`, `entries[16]`, `teams` and `g_game_results_teams`; the
+  addresses are `s_address_table::entries`, `addresses[16]`, `machines` and
   `g_game_results_machines`.
 - **Three namings of the object** coexist: the `s_input_*` names
   (`include/globals.h:686`, `include/input_record.h:1`) call it input-device
@@ -255,10 +255,10 @@ object would be `g_game_results_valid`:
    globals and two of the `#define`s into `#define`s of its fields: `g_game_results_final` → `+1`, `g_game_results_incomplete` → `+2`,
    `g_game_results_has_teams` → `unknown012b[0]`, `g_game_results_round_id_low` → `unknown0130`, `g_game_results_round_id_high` →
    `unknown0134`, `g_game_results_game_type` → `unknown0138.unknown44`, `g_game_results_variant_flags` →
-   `unknown0138.unknown48`, `g_game_results_teams` → `unknown0dc4`, `g_game_results_counters` →
-   `unknown0f44`, `g_game_results_events` → `unknown4f84`, `g_game_results_machines` → `unknowndc24`;
-   `g_game_results_began_at` and `g_game_results_ended_at` → `unknown0370` and `unknown0378`.
-3. Retire `g_game_results_player_records`: its users reach the records through `unknown0384` (or
+   `unknown0138.unknown48`, `g_game_results_teams` → `teams`, `g_game_results_counters` →
+   `statistics`, `g_game_results_events` → `events`, `g_game_results_machines` → `machines`;
+   `g_game_results_began_at` and `g_game_results_ended_at` → `has_start_time` and `has_end_time`.
+3. Retire `g_game_results_player_records`: its users reach the records through `players` (or
    `input_device()` rebased on it).
 4. The dozen or so uses of `g_game_results_valid` as the valid byte (for example
    `src/game_results_queries.cpp:24`) become the `+0` field.
@@ -271,8 +271,8 @@ The types would need reconciling first:
   `s_game_results_event_words[1000]` and `s_block8ca0` (0x8ca0, `dword[0x2328]`).
 - `g_game_results_began_at` and `g_game_results_ended_at` are `s_flagged_value`s (8 bytes, used as `.flag`
   and `.value`, for example `src/game_results_record_and_updates.cpp:921`), but `s_grs_source`
-  splits each into a `byte` and a `long` (`unknown0370`/`unknown0374`,
-  `unknown0378`/`unknown037c`); `s_grs_source` would take
+  splits each into a `byte` and a `long` (`has_start_time`/`start_time`,
+  `has_end_time`/`end_time`); `s_grs_source` would take
   `s_flagged_value` there.
 - `g_game_results_variant_flags` is a `dword`, but `s_vr_source::unknown48` is `byte[4]`
   (`src/packed_game_results.cpp:20`).

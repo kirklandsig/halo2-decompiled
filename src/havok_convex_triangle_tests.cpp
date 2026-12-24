@@ -55,8 +55,8 @@ struct s_havok_oriented_triangle
 {
 	__m128 vertices[3];
 	__m128 field_30;
-	__m128 field_40;
-	__m128 field_50;
+	__m128 first_source;
+	__m128 second_source;
 };
 
 // a segment's two ends, and where each came from
@@ -91,11 +91,11 @@ class c_havok_convex_feature_reducer
 {
 public:
 	char unknown0[0x10];
-	long field_10;
+	long restricted_side;
 	char unknown14[0x20 - 0x14];
-	__m128 field_20;
+	__m128 first_vertex_a;
 	char unknown30[0xa0 - 0x30];
-	__m128 field_a0;
+	__m128 first_vertex_b;
 	char unknownb0[0x120 - 0xb0];
 	__m128 normal;
 	char unknown130[0x160 - 0x130];
@@ -143,13 +143,13 @@ int c_havok_convex_feature_reducer::havok_convex_test_triangle_edges(__m128 cons
 		normal = n;
 		if (outside == 7)
 		{
-			__m128 d = _mm_mul_ps(n, _mm_sub_ps(field_a0, field_20));
+			__m128 d = _mm_mul_ps(n, _mm_sub_ps(first_vertex_b, first_vertex_a));
 			__m128 sum = _mm_add_ss(_mm_shuffle_ps(d, d, 0xaa), _mm_add_ss(_mm_shuffle_ps(d, d, 0x55), d));
 			if (_mm_movemask_ps(sum) & 1)
 			{
 				normal = _mm_xor_ps(n, *(__m128 const *)g_havok_vector_sign_mask);
 				swap_vectors_303360(triangle->vertices[0], triangle->vertices[1]);
-				swap_vectors_303360(triangle->field_40, triangle->field_50);
+				swap_vectors_303360(triangle->first_source, triangle->second_source);
 				swap_floats_303360(edge_dot[0], edge_dot[1]);
 			}
 		}
@@ -235,7 +235,7 @@ int c_havok_convex_feature_reducer::havok_convex_reduce_segment_triangle(s_havok
 		(*segment_count)--;
 		segment->ends[0] = segment->ends[1];
 		segment->sources[0] = segment->sources[1];
-		field_10 = value;
+		restricted_side = value;
 		return 0;
 	}
 	float const *old_dot = old_dots.m128_f32;

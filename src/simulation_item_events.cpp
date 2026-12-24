@@ -42,45 +42,45 @@ struct s_projectile_object
 {
 	long definition_index;
 	byte unknown04[0x16];
-	short field1a;
+	short placement_index;
 	byte unknown1c[8];
-	long field24;
+	long emblem;
 	byte unknown28[0xaf - 0x28];
 	byte field_af;
 	byte unknownb0[0xc4 - 0xb0];
-	long field_c4;
+	long firing_player_index;
 	byte unknownc8[0xd4 - 0xc8];
-	long field_d4;
+	long replicated_object_index;
 	byte unknownd8[0x12c - 0xd8];
-	dword flags_12c;
-	short field_130;
+	dword flight_flags;
+	short end_action;
 	byte unknown132[0x144 - 0x132];
-	long field_144;
-	short field_148;
+	long target_object_index;
+	short target_node_index;
 };
 
 /* the projectile's state: 0x20 bytes */
 struct s_projectile_state
 {
-	long field0;
-	long field4;
-	byte field8;
+	long placement_index;
+	long definition_index;
+	byte map_item_index;
 	long fieldc;
-	long field10;
-	long field14;
-	long field18;
-	byte field1c;
-	byte field1d;
+	long firing_player_index;
+	long target_entity_index;
+	long target_node_index;
+	byte is_tracer;
+	byte has_speed_override;
 };
 
 /* the item, weapon and device state: 0x10 bytes */
 struct s_simple_state
 {
-	long field0;
-	long field4;
+	long placement_index;
+	long definition_index;
 	union
 	{
-		byte field8;
+		byte map_item_index;
 		long field8_long;
 	};
 	long fieldc;
@@ -96,9 +96,9 @@ struct s_simple_object
 {
 	long definition_index;
 	byte unknown04[0x16];
-	short field1a;
+	short placement_index;
 	byte unknown1c[8];
-	long field24;
+	long emblem;
 	byte unknown28[0xaf - 0x28];
 	byte field_af;
 };
@@ -107,9 +107,9 @@ struct s_simple_object
 struct s_projectile_entity_info
 {
 	byte unknown00[0x10];
-	long field10;
+	long firing_player_index;
 	long identifier;
-	long field18;
+	long target_node_index;
 };
 
 struct s_projectile_entity
@@ -133,13 +133,13 @@ struct s_projectile_creation
 struct s_event_data
 {
 	byte unknown00[4];
-	long field4;
-	long field8;
+	long subtype;
+	long recipient_player_index;
 	long fieldc;
-	long field10;
-	long field14;
-	long field18;
-	long field1c;
+	long cause_team;
+	long effect_player_index;
+	long effect_team;
+	long display_count;
 };
 
 struct s_event_holder
@@ -159,7 +159,7 @@ struct s_boot_event_data
 	byte unknown00[0xc];
 	bool field_c;
 	byte unknownd[0x38 - 0xd];
-	bool field_38;
+	bool has_linked_entity;
 };
 
 struct s_boot_event_holder
@@ -218,10 +218,10 @@ void c_item_type::v26(long index, long b, s_entity_state *state)
 	s_simple_state *s = (s_simple_state *)state;
 	simple_state_clear(s);
 	s_simple_object *object = (s_simple_object *)OBJECT_FROM_INDEX(index);
-	s->field4 = object->definition_index;
-	s->field0 = object->field1a;
-	s->field8 = object->field_af;
-	s->fieldc = object->field24;
+	s->definition_index = object->definition_index;
+	s->placement_index = object->placement_index;
+	s->map_item_index = object->field_af;
+	s->fieldc = object->emblem;
 }
 
 // ---- projectile ----
@@ -251,9 +251,9 @@ void c_projectile_type::v9(long a, long b, long *size)
 	long extra = 0;
 	if (info->identifier != NONE)
 	{
-		extra = 1 + (info->field18 == NONE ? 0 : 5);
+		extra = 1 + (info->target_node_index == NONE ? 0 : 5);
 	}
-	*size = 0x69 + extra + (info->field10 == NONE ? 0 : 4) + (info->identifier == NONE ? 0 : 0xe);
+	*size = 0x69 + extra + (info->firing_player_index == NONE ? 0 : 4) + (info->identifier == NONE ? 0 : 0xe);
 }
 
 // @retail 0xa11f0
@@ -262,7 +262,7 @@ void c_projectile_type::v21(s_entity *entity)
 	s_projectile_entity_info *info = ((s_projectile_entity *)entity)->info;
 	if (entity->object_index != NONE)
 	{
-		((s_projectile_object *)OBJECT_FROM_INDEX(entity->object_index))->field_d4 = entity->field0;
+		((s_projectile_object *)OBJECT_FROM_INDEX(entity->object_index))->replicated_object_index = entity->entity_index;
 	}
 	if (info->identifier != NONE)
 	{
@@ -279,31 +279,31 @@ void c_projectile_type::v26(long index, long b, s_entity_state *state)
 	s_projectile_object *definition = (s_projectile_object *)OBJECT_FROM_INDEX(index);
 	memset(s, 0, sizeof(s_projectile_state));
 	s_projectile_object *object = (s_projectile_object *)OBJECT_FROM_INDEX(index);
-	s->field4 = object->definition_index;
-	s->field0 = object->field1a;
-	s->field8 = object->field_af;
-	s->fieldc = object->field24;
-	if (definition->field_c4 != NONE)
-		s->field10 = definition->field_c4 & 0xffff;
+	s->definition_index = object->definition_index;
+	s->placement_index = object->placement_index;
+	s->map_item_index = object->field_af;
+	s->fieldc = object->emblem;
+	if (definition->firing_player_index != NONE)
+		s->firing_player_index = definition->firing_player_index & 0xffff;
 	else
-		s->field10 = NONE;
-	s->field14 = NONE;
-	s->field18 = NONE;
-	if (definition->field_144 != NONE)
+		s->firing_player_index = NONE;
+	s->target_entity_index = NONE;
+	s->target_node_index = NONE;
+	if (definition->target_object_index != NONE)
 	{
-		s->field14 = ((s_projectile_object *)OBJECT_FROM_INDEX(definition->field_144))->field_d4;
-		s->field18 = definition->field_148;
+		s->target_entity_index = ((s_projectile_object *)OBJECT_FROM_INDEX(definition->target_object_index))->replicated_object_index;
+		s->target_node_index = definition->target_node_index;
 	}
-	s->field1c = (definition->flags_12c >> 1) & 1;
-	s->field1d = (definition->flags_12c >> 8) & 1;
+	s->is_tracer = (definition->flight_flags >> 1) & 1;
+	s->has_speed_override = (definition->flight_flags >> 8) & 1;
 }
 
 // @retail 0xa0dd0
 bool c_projectile_type::v30(long index)
 {
 	s_projectile_object *object = (s_projectile_object *)OBJECT_FROM_INDEX(index);
-	if (object->field_130 < 2)
-		object->field_130 = 2;
+	if (object->end_action < 2)
+		object->end_action = 2;
 	return false;
 }
 
@@ -334,10 +334,10 @@ void c_weapon_type::v26(long index, long b, s_entity_state *state)
 	simple_state_clear(s);
 	simple_state_clear(s);
 	s_simple_object *object = (s_simple_object *)OBJECT_FROM_INDEX(index);
-	s->field4 = object->definition_index;
-	s->field0 = object->field1a;
-	s->field8 = object->field_af;
-	s->fieldc = object->field24;
+	s->definition_index = object->definition_index;
+	s->placement_index = object->placement_index;
+	s->map_item_index = object->field_af;
+	s->fieldc = object->emblem;
 }
 
 // ---- device ----
@@ -464,7 +464,7 @@ void c_weapon_fire_event::v6(void *a, long b, long *size)
 	*size = 0xf;
 	if (data->field_c)
 		*size = 0x3b;
-	if (data->field_38)
+	if (data->has_linked_entity)
 		*size += 0x13;
 }
 
@@ -557,12 +557,12 @@ real c_game_engine_event::v7(long a, long b, long c)
 bool c_game_engine_event::v5(s_event_holder *a, s_event_mask *b)
 {
 	bool result = true;
-	if (a->data->field8 != NONE)
-		result = (b->mask & (1 << a->data->field8)) != 0;
+	if (a->data->recipient_player_index != NONE)
+		result = (b->mask & (1 << a->data->recipient_player_index)) != 0;
 	if (a->data->fieldc != NONE)
 		result = result && (b->mask & (1 << a->data->fieldc));
-	if (a->data->field14 != NONE)
-		result = result && (b->mask & (1 << a->data->field14));
+	if (a->data->effect_player_index != NONE)
+		result = result && (b->mask & (1 << a->data->effect_player_index));
 	return result;
 }
 
@@ -571,17 +571,17 @@ void c_game_engine_event::v6(void *a, long b, long *size)
 {
 	s_event_data *data = ((s_event_holder *)a)->data;
 	long base;
-	if (data->field1c)
-		base = (data->field1c != 1) ? 0x21 : 1;
+	if (data->display_count)
+		base = (data->display_count != 1) ? 0x21 : 1;
 	else
 		base = 0;
-	long t18 = data->field18 == NONE ? 0 : 4;
-	long t14 = data->field14 == NONE ? 0 : 4;
-	long t10 = data->field10 == NONE ? 0 : 4;
+	long t18 = data->effect_team == NONE ? 0 : 4;
+	long t14 = data->effect_player_index == NONE ? 0 : 4;
+	long t10 = data->cause_team == NONE ? 0 : 4;
 	long t0c = data->fieldc == NONE ? 0 : 4;
-	long t08 = data->field8 == NONE ? 0 : 4;
+	long t08 = data->recipient_player_index == NONE ? 0 : 4;
 	long result = t08 + ((t0c + base) + (t18 + t14 + t10)) + 0x10;
-	if (data->field4 == 9)
+	if (data->subtype == 9)
 		result += 4;
 	*size = result;
 }
@@ -774,41 +774,41 @@ bool c_weapon_effect_event::v10(long a, void *data, s_bitstream *stream)
 
 struct s_weapon_pickup_payload
 {
-	short field_0;
-	char field_2;
-	char field_3;
-	long field_4;
+	short weapon_set_revision;
+	char primary_weapon_slot;
+	char secondary_weapon_slot;
+	long pickup_mode;
 };
 
 // @retail 0xa32d0
 void c_weapon_pickup_event::v9(long a, void const *data, s_bitstream *stream)
 {
 	s_weapon_pickup_payload const *event = (s_weapon_pickup_payload const *)data;
-	stream_write_checked(stream, event->field_0 + 1, 5);
-	stream_write_checked(stream, event->field_2 + 1, 3);
-	stream_write_checked(stream, event->field_3 + 1, 3);
-	stream_write_checked(stream, event->field_4, 3);
+	stream_write_checked(stream, event->weapon_set_revision + 1, 5);
+	stream_write_checked(stream, event->primary_weapon_slot + 1, 3);
+	stream_write_checked(stream, event->secondary_weapon_slot + 1, 3);
+	stream_write_checked(stream, event->pickup_mode, 3);
 }
 
 // @retail 0xa33b0
 bool c_weapon_pickup_event::v10(long a, void *data, s_bitstream *stream)
 {
 	s_weapon_pickup_payload *event = (s_weapon_pickup_payload *)data;
-	event->field_0 = (short)(bitstream_read_number(stream, 5) - 1);
-	event->field_2 = (char)(bitstream_read_number(stream, 3) - 1);
-	event->field_3 = (char)(bitstream_read_number(stream, 3) - 1);
-	event->field_4 = bitstream_read_number(stream, 3);
-	if ((event->field_2 == NONE || (event->field_2 >= 0 && event->field_2 < 4)) &&
-		(event->field_3 == NONE || (event->field_3 >= 0 && event->field_3 < 4)) &&
-		event->field_4 >= 0 && event->field_4 < 8)
+	event->weapon_set_revision = (short)(bitstream_read_number(stream, 5) - 1);
+	event->primary_weapon_slot = (char)(bitstream_read_number(stream, 3) - 1);
+	event->secondary_weapon_slot = (char)(bitstream_read_number(stream, 3) - 1);
+	event->pickup_mode = bitstream_read_number(stream, 3);
+	if ((event->primary_weapon_slot == NONE || (event->primary_weapon_slot >= 0 && event->primary_weapon_slot < 4)) &&
+		(event->secondary_weapon_slot == NONE || (event->secondary_weapon_slot >= 0 && event->secondary_weapon_slot < 4)) &&
+		event->pickup_mode >= 0 && event->pickup_mode < 8)
 		return true;
 	return false;
 }
 
 struct s_weapon_drop_payload
 {
-	short field_0;
-	short field_2;
+	short hand;
+	short inventory_slot_index;
 	long object_name;
 };
 
@@ -839,8 +839,8 @@ PRIVATE __forceinline long z_event_read_object_name(s_bitstream *stream)
 void c_weapon_object_event::v9(long a, void const *data, s_bitstream *stream)
 {
 	s_weapon_drop_payload const *event = (s_weapon_drop_payload const *)data;
-	stream_write_checked(stream, event->field_0, 1);
-	stream_write_checked(stream, event->field_2, 3);
+	stream_write_checked(stream, event->hand, 1);
+	stream_write_checked(stream, event->inventory_slot_index, 3);
 	scenario_object_name_encode(event->object_name, stream);
 }
 
@@ -848,18 +848,18 @@ void c_weapon_object_event::v9(long a, void const *data, s_bitstream *stream)
 bool c_weapon_object_event::v10(long a, void *data, s_bitstream *stream)
 {
 	s_weapon_drop_payload *event = (s_weapon_drop_payload *)data;
-	event->field_0 = (short)bitstream_read_number(stream, 1);
-	event->field_2 = (short)bitstream_read_number(stream, 3);
+	event->hand = (short)bitstream_read_number(stream, 1);
+	event->inventory_slot_index = (short)bitstream_read_number(stream, 3);
 	event->object_name = z_event_read_object_name(stream);
-	if (event->field_0 >= 0 && event->field_0 < 2 && event->field_2 >= 0 && event->field_2 < 4)
+	if (event->hand >= 0 && event->hand < 2 && event->inventory_slot_index >= 0 && event->inventory_slot_index < 4)
 		return true;
 	return false;
 }
 
 struct s_projectile_attached_payload
 {
-	bool field_0;
-	short field_2;
+	bool has_target_node;
+	short node_index;
 	real position[3];
 	byte payload[8];
 };
@@ -868,9 +868,9 @@ struct s_projectile_attached_payload
 void c_projectile_attached_event::v9(long a, void const *data, s_bitstream *stream)
 {
 	s_projectile_attached_payload const *event = (s_projectile_attached_payload const *)data;
-	stream_write_bit(stream, event->field_0);
-	if (event->field_0)
-		stream_write_checked(stream, event->field_2, 8);
+	stream_write_bit(stream, event->has_target_node);
+	if (event->has_target_node)
+		stream_write_checked(stream, event->node_index, 8);
 	simulation_write_position(stream, event->position, 13, false);
 	bitstream_write_buffer(stream, event->payload, 64);
 }
@@ -879,11 +879,11 @@ void c_projectile_attached_event::v9(long a, void const *data, s_bitstream *stre
 bool c_projectile_attached_event::v10(long a, void *data, s_bitstream *stream)
 {
 	s_projectile_attached_payload *event = (s_projectile_attached_payload *)data;
-	event->field_0 = bitstream_read_flag(stream);
-	if (event->field_0)
-		event->field_2 = (short)bitstream_read_number(stream, 8);
+	event->has_target_node = bitstream_read_flag(stream);
+	if (event->has_target_node)
+		event->node_index = (short)bitstream_read_number(stream, 8);
 	else
-		event->field_2 = NONE;
+		event->node_index = NONE;
 	simulation_read_position(stream, event->position, 13);
 	bitstream_read_buffer(stream, event->payload, 64);
 	return true;
@@ -908,7 +908,7 @@ struct s_z_projectile_effect_payload
  real direction[3];
  dword flags;
  real secondary_direction[3];
- word field_2c;
+ word material_index;
 };
 void bitstream_write_direction(s_bitstream *stream, vector3f const *direction);
 
@@ -922,7 +922,7 @@ void c_projectile_effect_event::v9(long a, void const *data, s_bitstream *stream
  bitstream_write_direction(stream, (vector3f const *)event->direction);
  if (event->flags & 4)
  {
-  bitstream_write_buffer(stream, &event->field_2c, 16);
+  bitstream_write_buffer(stream, &event->material_index, 16);
   bitstream_write_direction(stream, (vector3f const *)event->secondary_direction);
  }
 }
@@ -970,13 +970,13 @@ bool c_projectile_effect_event::v10(long a, void *data, s_bitstream *stream)
  direction_unpack_unit_vector(packed_direction_1, (vector3f *)event->direction);
  if (event->flags & 4)
  {
-  bitstream_read_buffer(stream, &event->field_2c, 16);
+  bitstream_read_buffer(stream, &event->material_index, 16);
   long packed_direction_2 = bitstream_read_number(stream, 17);
  direction_unpack_unit_vector(packed_direction_2, (vector3f *)event->secondary_direction);
  }
  else
  {
-  event->field_2c = g_surface_material_none;
+  event->material_index = g_surface_material_none;
   *(vector3f *)event->secondary_direction = *g_real_math_up3d;
  }
  return true;
@@ -1003,7 +1003,7 @@ bool c_projectile_effect_event::v11(long a, long const *entities, long c, void c
    projectile_play_detonation_sound(event->object_name, (point3f const *)event->position, (vector3f const *)event->direction);
   if (event->flags & 4)
    projectile_play_material_effects(event->object_name, (point3f const *)event->position, (vector3f const *)event->direction,
-    0, event->field_2c, (vector3f const *)event->secondary_direction);
+    0, event->material_index, (vector3f const *)event->secondary_direction);
  }
  return true;
 }

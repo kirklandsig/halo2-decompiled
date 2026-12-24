@@ -9,9 +9,9 @@ struct s_swarm_collection_record
 {
 	short field_0;
 	byte field_2[2];
-	long field_4;
+	long actor_index;
 	byte field_8[0xc];
-	short field_14;
+	short creature_count;
 };
 
 extern s_record_pool *g_swarms;
@@ -62,18 +62,18 @@ long __stdcall garbage_delete_swarms(long arg_0, void *arg_1, long arg_2, bool *
 	swarm_datum_walk_new(&swarms);
 	while ((swarm = swarm_datum_walk_next(&swarms, g_ai_shared_state->active)) != NULL)
 	{
-		long local_7 = swarm->field_4;
+		long local_7 = swarm->actor_index;
 		if (local_7 != NONE)
 		{
 			s_actor_view *actor = actor_get(local_7);
-			if (actor->unknown009 || *(long *)((byte *)actor + 0x10) == NONE)
+			if (actor->receives_updates || *(long *)((byte *)actor + 0x10) == NONE)
 				continue;
 		}
-		local_0 += swarm->field_14;
+		local_0 += swarm->creature_count;
 		if (local_7 != NONE)
 		{
 			s_actor_view *local_4 = actor_get(local_7);
-			long local_5 = local_4->unknown018;
+			long local_5 = local_4->unit_index;
 			long local_6 = *(long *)((byte *)local_4 + 0x1c);
 			actor_remove_and_adjust_drops(local_7);
 			if (local_5 != NONE)

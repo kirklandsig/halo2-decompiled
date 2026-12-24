@@ -47,14 +47,14 @@ bool scenery_animation_begin(long scenery_index, long animation_name, short fram
 						if (attached_object_index != NONE)
 						{
 							object_detach_by_type(scenery_index);
-							if (TEST_FIELD_BIT(scenery->flag6))
+							if (TEST_FIELD_BIT(scenery->physics_active))
 								object_physics_remove_from_world(scenery_index);
 							object_set_position_and_axes(scenery_index, g_real_math_origin3d, g_real_math_forward3d, g_real_math_up3d, NULL, false);
 							object_wake_with_parents(scenery_index);
 							s_object_default_placement_view *placed = (s_object_default_placement_view *)
 								((s_object_header_datum *)(g_object_headers->data + header_offset))->object;
 							placed->hidden = false;
-							if (!TEST_FIELD_BIT(placed->flag8) && g_object_globals && *(byte *)g_object_globals)
+							if (!TEST_FIELD_BIT(placed->is_in_clusters) && g_object_globals && *(byte *)g_object_globals)
 								object_add_to_clusters(scenery_index, 0);
 							object_make_active(scenery_index);
 						}

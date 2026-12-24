@@ -8,8 +8,8 @@ struct s_havok_blank_weld_entry
 {
 	__m128 unknown0[7];
 	long unknown70[3];
-	bool field_7c;
-	bool field_7d;
+	bool can_be_culled;
+	bool has_contact;
 };
 
 // Appends a welding candidate with both flags clear and returns the new entry.
@@ -17,8 +17,8 @@ struct s_havok_blank_weld_entry
 s_havok_weld_entry_block *c_havok_weld_entry_array::havok_weld_entry_append()
 {
 	s_havok_blank_weld_entry blank;
-	blank.field_7d = false;
-	blank.field_7c = false;
+	blank.has_contact = false;
+	blank.can_be_culled = false;
 	// constructs the new slot in place (the compiler's explicit constructor call)
 	blocks.next_slot().s_havok_weld_entry_block::s_havok_weld_entry_block((s_havok_weld_entry_block const &)blank);
 	return &blocks.data[blocks.size - 1];

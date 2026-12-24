@@ -10,10 +10,10 @@
 // @retail 0x31a8c0
 s_havok_solver_motion_result const *c_havok_mean_velocity_motion::havok_mean_velocity_motion_advance(float const *step, float scale, s_havok_solver_motion_result const *result)
 {
-	as_vector_319f70(field_40).set_mul(broadcast_319f70(scale), result->linear_velocity);
-	as_vector_319f70(field_50).set_mul(broadcast_319f70(scale), rotate_319f70(transform_rotation, result->angular_velocity));
-	as_vector_319f70(field_40).set_and(*(__m128 const *)g_havok_motion_xyz_mask);
-	as_vector_319f70(field_50).set_and(*(__m128 const *)g_havok_motion_xyz_mask);
+	as_vector_319f70(world_linear_velocity).set_mul(broadcast_319f70(scale), result->linear_velocity);
+	as_vector_319f70(world_angular_velocity).set_mul(broadcast_319f70(scale), rotate_319f70(transform_rotation, result->angular_velocity));
+	as_vector_319f70(world_linear_velocity).set_and(*(__m128 const *)g_havok_motion_xyz_mask);
+	as_vector_319f70(world_angular_velocity).set_and(*(__m128 const *)g_havok_motion_xyz_mask);
 	step_2db7a0(step);
 	return result + 1;
 }

@@ -17,7 +17,7 @@ struct hkRotation
 
 struct s_havok_rotation_matrix
 {
-	hkRotation field_0;
+	hkRotation columns;
 	void havok_rotation_multiply(hkRotation const *arg_0, hkRotation const *arg_1);
 };
 
@@ -33,7 +33,7 @@ static inline void havok_rotate_by_matrix_columns(hkVector4 &out, const hkVector
 // @retail 0x2da8c0
 void s_havok_rotation_matrix::havok_rotation_multiply(hkRotation const *arg_0, hkRotation const *arg_1)
 {
-	hkVector4 *out = &field_0.m_col0;
+	hkVector4 *out = &columns.m_col0;
 	const hkVector4 *in = &arg_1->m_col0;
 	for (int i = 0; i < 3; i++)
 	{

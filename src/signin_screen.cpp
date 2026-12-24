@@ -72,9 +72,9 @@ void c_4way_signin_screen::v3()
             s_widget_item *item = &items[controller];
             item->flags |= 2;
             for (long word_index = 0; word_index < 4; ++word_index)
-                item->value48[word_index] = appearance[word_index];
+                item->appearance[word_index] = appearance[word_index];
             item->flags |= 1;
-            item->value4 = (long)&profile.data[2];
+            item->display_text = (long)&profile.data[2];
         }
         long name, connection, warning, live0, live1, live2, model0, model1, active_bitmap, missing_bitmap;
         switch (controller)
@@ -103,16 +103,16 @@ void c_4way_signin_screen::v3()
             if (connected)
             {
                 if (signed_in)
-                    text->value6e = false;
+                    text->is_visible = false;
                 else
                 {
-                    text->value6e = true;
+                    text->is_visible = true;
                     text->widget_text_set_from_screen(0xf00028a);
                 }
             }
             else
             {
-                text->value6e = true;
+                text->is_visible = true;
                 text->widget_text_set_from_screen(0x1100028b);
             }
         }
@@ -121,11 +121,11 @@ void c_4way_signin_screen::v3()
         {
             if (signed_in)
             {
-                text->value6e = true;
+                text->is_visible = true;
                 text->widget_text_set_from_screen(0x1300028c);
             }
             else
-                text->value6e = false;
+                text->is_visible = false;
         }
         set_child_value6e(6, (short)live0, signed_in);
         set_child_value6e(6, (short)live1, live);
@@ -138,11 +138,11 @@ void c_4way_signin_screen::v3()
             model_widget_show_player((c_ui_model_view *)model, appearance, 1);
         c_ui_widget *bitmap = find_child(8, (short)active_bitmap, false);
         if (bitmap)
-            bitmap->value6e = signed_in;
+            bitmap->is_visible = signed_in;
         bitmap = find_child(8, (short)missing_bitmap, false);
         if (bitmap)
         {
-            bitmap->value6e = !signed_in;
+            bitmap->is_visible = !signed_in;
             if (!signed_in)
             {
                 short frame = input_get_gamepad_type((short)controller) > 1 ? (short)(connected != 0) : (short)(connected ? 2 : 0);
@@ -168,7 +168,7 @@ c_4way_signin_screen *signin_screen_new(s_screen_parameters *parameters)
 {
 	c_4way_signin_screen *screen = new c_4way_signin_screen(parameters->a, parameters->b, parameters->user_flags);
 
-	screen->m6c = true;
+	screen->is_heap_allocated = true;
 	return screen;
 }
 
@@ -260,8 +260,8 @@ void c_4way_signin_screen::v18(void *parameters)
 
 	build(&layout);
 	c_ui_widget::v1();
-	g_window_manager.m1224 = NONE;
-	g_window_manager.m1220 = false;
+	g_window_manager.selected_variant_index = NONE;
+	g_window_manager.has_selected_variant = false;
 }
 
 c_ui_screen *__stdcall press_start_screen_open(s_screen_parameters *parameters);

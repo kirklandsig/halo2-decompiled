@@ -6,7 +6,7 @@
 struct s_node
 {
 	byte unknown00[4];
-	long field_04;
+	long instance_index;
 	byte unknown08[4];
 	s_node *next;
 	s_node *get_next_event() const;

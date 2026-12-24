@@ -36,12 +36,12 @@ static inline void havok_vertex_move_keep_id(__m128 *vertex, __m128 const &offse
 void c_havok_swept_shape::get_support(__m128 const *direction, __m128 *out) const
 {
 	((c_havok_support_vertex_shape *)child)->support(direction, out);
-	__m128 d = _mm_mul_ps(field_10, *direction);
+	__m128 d = _mm_mul_ps(sweep_offset, *direction);
 	float dot;
 	_mm_store_ss(&dot, _mm_add_ss(_mm_shuffle_ps(d, d, 0xaa), _mm_add_ss(_mm_shuffle_ps(d, d, 0x55), d)));
 	if (dot > 0.0f)
 	{
-		havok_vertex_move_keep_id(out, field_10);
+		havok_vertex_move_keep_id(out, sweep_offset);
 	}
 }
 
@@ -51,7 +51,7 @@ void c_havok_swept_shape::support_batch(__m128 const *directions, int count, __m
 	((c_havok_support_vertex_shape *)child)->support_batch(directions, count, out);
 	for (int i = count - 1; i >= 0; i--)
 	{
-		havok_vertex_move_keep_id(out, field_10);
+		havok_vertex_move_keep_id(out, sweep_offset);
 		out++;
 	}
 }

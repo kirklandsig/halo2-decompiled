@@ -134,7 +134,7 @@ struct s_havok_capsule_cap_ray
 	__m128 start;
 	__m128 end;
 	long unknown20;
-	long unknown24;
+	long filter;
 };
 
 // the three-term sum of a vector's squares
@@ -265,7 +265,7 @@ s_havok_sphere_cast_answer c_havok_capsule_cast_view::havok_capsule_cast_segment
 	{
 		// the side
 		s_havok_simd_scalar const fraction(entry_along / axis_length);
-		__m128 const scale = _mm_shuffle_ps(fraction.field_0, fraction.field_0, 0);
+		__m128 const scale = _mm_shuffle_ps(fraction.scalar, fraction.scalar, 0);
 		__m128 const second = _mm_mul_ps(scale, b);
 		__m128 const first = _mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, scale), a);
 		__m128 const on_axis = _mm_add_ps(first, second);
@@ -288,7 +288,7 @@ s_havok_sphere_cast_answer c_havok_capsule_cast_view::havok_capsule_cast_segment
 		return s_havok_sphere_cast_answer(false);
 	}
 	s_havok_capsule_cap_ray cap;
-	cap.unknown24 = 0;
+	cap.filter = 0;
 	if (entry_along <= 0.0f)
 	{
 		start = _mm_sub_ps(start, a);

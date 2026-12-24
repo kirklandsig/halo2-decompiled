@@ -262,7 +262,7 @@ bool session_description_decode_buffer(long size, const byte *data, void *descri
 	if (size > 0 && data)
 	{
 		s_bitstream stream;
-		stream.unknown08 = 1;
+		stream.byte_alignment = 1;
 		stream_set_buffer(&stream, data, size);
 		bitstream_begin_reading(&stream);
 		result = session_description_decode(&stream, description);

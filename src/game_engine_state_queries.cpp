@@ -9,9 +9,9 @@
 struct s_engine_state_globals
 {
 	byte unknown00[0x6c];
-	short w6c;
+	short round_state;
 	byte unknown6e[0xc04 - 0x6e];
-	long lc04;
+	long requested_round_state;
 	byte unknownc08[0xc14 - 0xc08];
 	long engine_index;
 };
@@ -27,7 +27,7 @@ bool game_engine_is_round_active()
 	s_engine_state_globals *g = (s_engine_state_globals *)g_multiplayer_match_state;
 	bool mode_gate_open = false;
 
-	if (g_game_engine_table[g->engine_index] && g->w6c == 1 && (g_current_game_options->mode == 4 || g->lc04 == 1))
+	if (g_game_engine_table[g->engine_index] && g->round_state == 1 && (g_current_game_options->mode == 4 || g->requested_round_state == 1))
 		mode_gate_open = true;
 
 	return mode_gate_open;
@@ -40,7 +40,7 @@ bool game_engine_is_team_game()
 	bool result = false;
 
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
-		result = g_current_game_options->flags184.bit0;
+		result = g_current_game_options->variant_flags.bit0;
 
 	return result;
 }

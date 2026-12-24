@@ -70,7 +70,7 @@ void fonts_initialize(void)
 		if (!fonts_copy_to_utility_drive())
 		{
 			g_disc_error_active = true;
-			main_globals.unknown29 = true;
+			main_globals.has_load_error = true;
 			g_main_map_unload_requested = true;
 			g_main_map_change_pending = true;
 			g_main_map_change_request_time = GetTickCount();

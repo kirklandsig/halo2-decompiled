@@ -13,7 +13,7 @@ real __stdcall particle_system_get_shader_input(s_particle_system_datum const *p
 	switch (key)
 	{
 	case 0x03000577:
-		result = particle_system->unknown04;
+		result = particle_system->normalized_age;
 		break;
 	case 0x0d00069e:
 		result = particle_system->random[0];

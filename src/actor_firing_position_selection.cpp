@@ -24,25 +24,25 @@ bool actor_choose_firing_position(long arg_0, s_actor_firing_position_state *arg
     s_actor_view *local_0 = actor_get(arg_0);
     s_prop_node_view *local_1 = prop_node_get(local_0->prop_index);
     s_actor_object_observation *local_2 = prop_state_get_from_ref((s_prop_datum *)local_1);
-    s_reference local_3 = local_0->unknown418;
+    s_reference local_3 = local_0->claimed_firing_position;
     dword *local_4 = (dword *)actor_get_character_crouch_settings(arg_0);
     bool local_6 = false;
-    arg_1->field_7 = local_6;
+    arg_1->needs_new_position = local_6;
     arg_1->field_a = local_6;
     arg_1->field_b = local_6;
-    arg_1->field_28 = local_6;
-    arg_1->field_8 = local_6;
+    arg_1->cover_pose_type = local_6;
+    arg_1->is_inside_minimum_range = local_6;
     bool local_5 = true;
     s_object_marker local_7[32];
     short local_8[32];
-    if (!*(bool *)((byte *)local_0 + 0x3c) && local_0->unknown227)
+    if (!*(bool *)((byte *)local_0 + 0x3c) && local_0->has_reached_firing_position)
         local_6 = actor_collect_object_cover_positions(arg_0, &local_2->position, local_7, local_8);
     s_prop_search local_9;
     memset(&local_9, 0, sizeof(local_9));
     local_9.type = 0;
     *(short *)((byte *)&local_9 + 0x69a) = 2;
     *(bool *)((byte *)&local_9 + 0x698) = true;
-    local_9.unknown59 = local_4 && (*local_4 & 1);
+    local_9.allows_both_area_types = local_4 && (*local_4 & 1);
     s_object_marker *local_10 = local_6 ? local_7 : NULL;
     *(s_object_marker **)((byte *)&local_9 + 0x64) = local_10;
     byte *local_11 = ai_scratch_buffer_get();
@@ -52,14 +52,14 @@ bool actor_choose_firing_position(long arg_0, s_actor_firing_position_state *arg
     s_reference local_15 = firing_position_search_with_fallback(&local_9, arg_0, &local_12, &local_13, local_11, &local_14);
     if (REFERENCE_EQUAL(local_15, g_firing_position_none))
     {
-        if (!local_0->unknown227)
+        if (!local_0->has_reached_firing_position)
         {
-            arg_1->field_0 = 0;
-            arg_1->field_6 = true;
+            arg_1->position_change_ticks = 0;
+            arg_1->has_failed_search = true;
         }
         else
         {
-            actor_get(arg_0)->unknown040 = false;
+            actor_get(arg_0)->can_update_path = false;
             local_5 = false;
         }
     }
@@ -72,7 +72,7 @@ bool actor_choose_firing_position(long arg_0, s_actor_firing_position_state *arg
             *(long *)((byte *)local_16 + 0x14) != NONE && *(long *)((byte *)local_16 + 0x14) != 0xffff)
         {
             local_18 = actor_set_cover_pose_goal((s_actor_cover_pose const *)&local_12, arg_0, local_15, (s_actor_cover_marker const *)local_10,
-                true, &arg_1->field_c, &arg_1->field_1c, &arg_1->field_28, &local_17);
+                true, &arg_1->field_c, &arg_1->cover_facing, &arg_1->cover_pose_type, &local_17);
             if (local_18)
             {
                 arg_1->field_a = true;
@@ -85,18 +85,18 @@ bool actor_choose_firing_position(long arg_0, s_actor_firing_position_state *arg
             local_15 = actor_adopt_firing_position(arg_0, local_15, local_13, local_11, local_14, true);
         if (!REFERENCE_EQUAL(local_15, local_3))
         {
-            long local_21 = real_to_long(random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, 5.0f, 5.0f) * g_game_time_globals->field_2_3);
-            arg_1->field_0 = (short)local_21;
+            long local_21 = real_to_long(random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, 5.0f, 5.0f) * g_game_time_globals->ticks_per_second);
+            arg_1->position_change_ticks = (short)local_21;
         }
         if (!REFERENCE_EQUAL(local_15, g_firing_position_none))
         {
-            arg_1->field_4 = 0;
-            local_0->unknown4ae = true;
+            arg_1->movement_delay_ticks = 0;
+            local_0->can_pass_through = true;
             real local_22;
             long local_25;
             if (actor_lookup_engagement_limits(arg_0, (long *)&local_22, &local_25) &&
                 local_22 > path_point_world_distance((s_path_node_position const *)local_16, &local_2->position))
-                arg_1->field_8 = true;
+                arg_1->is_inside_minimum_range = true;
         }
         long local_23 = actor_find_active_weapon(arg_0);
         if (local_23 != NONE)
@@ -105,7 +105,7 @@ bool actor_choose_firing_position(long arg_0, s_actor_firing_position_state *arg
             byte *local_24 = (byte *)actor_get_character_weapon_settings(arg_0, ai_object_get(local_23)->definition_index);
             if (local_24)
             {
-                if (*(real *)(local_24 + 0xc) > local_1->unknown28)
+                if (*(real *)(local_24 + 0xc) > local_1->distance)
                     local_26 = false;
                 else if (!REFERENCE_EQUAL(local_15, g_firing_position_none))
                 {

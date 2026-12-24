@@ -66,7 +66,7 @@ bool actor_set_cover_pose_goal(s_actor_cover_pose const *entries, long actor_ind
     vector3f direction;
     long sector;
     signed char type;
-    if (!(reference.unknown2 & 0x8000))
+    if (!(reference.block_or_type & 0x8000))
     {
         if (!entries->type)
             goto done;
@@ -83,17 +83,17 @@ bool actor_set_cover_pose_goal(s_actor_cover_pose const *entries, long actor_ind
     {
         if (!source)
             goto done;
-        s_dynamic_firing_points_view *record = (s_dynamic_firing_points_view *)(g_ai_dynamic_firing_points->data + (reference.unknown2 & 0x7fff) * sizeof(s_dynamic_firing_points_view));
+        s_dynamic_firing_points_view *record = (s_dynamic_firing_points_view *)(g_ai_dynamic_firing_points->data + (reference.block_or_type & 0x7fff) * sizeof(s_dynamic_firing_points_view));
         if (record->type != 1)
             goto done;
-        point3f const *point = &source[reference.unknown0].point;
+        point3f const *point = &source[reference.entry_index].point;
         path_node_point_from_world(record->point.output_index, point, &origin.point);
         origin.output_index = record->point.output_index;
         if (entries->type != 1 && entries->type != 2 && entries->type != 3)
             goto done;
         type = (signed char)entries->type;
-        direction.i = -1.0f * source[reference.unknown0].direction.x;
-        direction.j = -1.0f * source[reference.unknown0].direction.y;
+        direction.i = -1.0f * source[reference.entry_index].direction.x;
+        direction.j = -1.0f * source[reference.entry_index].direction.y;
         direction.k = 0.0f;
         if (!(vector3f_normalize_get_length(&direction) > 0.0f))
             goto done;
@@ -109,7 +109,7 @@ bool actor_set_cover_pose_goal(s_actor_cover_pose const *entries, long actor_ind
         {
             transform4x3f matrix;
             s_actor_view *path_actor = actor_get(actor_index);
-            if (!path_build_animation_start_transform(path_actor->unknown018, mode, 0x5000049, point, &direction, &matrix))
+            if (!path_build_animation_start_transform(path_actor->unit_index, mode, 0x5000049, point, &direction, &matrix))
                 goto done;
             adjusted = matrix.position;
         }
@@ -121,17 +121,17 @@ bool actor_set_cover_pose_goal(s_actor_cover_pose const *entries, long actor_ind
             goto done;
     }
     *available_out = true;
-    if (actor->unknown27c.point.output_index == ((s_path_node_position *)target)->output_index)
+    if (actor->location.point.output_index == ((s_path_node_position *)target)->output_index)
     {
-        s_slot_object_view *unit = object_get(actor->unknown018);
+        s_slot_object_view *unit = object_get(actor->unit_index);
         short animation = *(short *)((byte *)unit + *(short *)((byte *)unit + 0x346) + 0x36);
         if (animation == 6 || animation == 7)
         {
             point3f world;
             point3f position;
             path_point_get_world_position(&origin, &world);
-            object_get_world_position(actor->unknown018, &position);
-            unit = object_get(actor->unknown018);
+            object_get_world_position(actor->unit_index, &position);
+            unit = object_get(actor->unit_index);
             vector3f forward;
             long parent_index = *(long *)((byte *)unit + 0x14);
             if (parent_index == NONE)
@@ -154,12 +154,12 @@ bool actor_set_cover_pose_goal(s_actor_cover_pose const *entries, long actor_ind
             real z = world.z - position.z;
             if (0.1f * 0.1f > z * z + y * y + x * x &&
                 (forward.j * direction.j + forward.i * direction.i) + forward.k * direction.k > 0.99f)
-                destination = actor->unknown27c.point;
+                destination = actor->location.point;
         }
     }
     if (actor_set_point_goal(actor_index, &destination, sector, NONE, false))
     {
-        actor->unknown4e8 = true;
+        actor->is_cover_goal = true;
         result = true;
         *arg_26ef00 = origin;
         *direction_out = direction;
@@ -173,34 +173,34 @@ done:
 /* the actor's state at +0x4ac */
 struct s_actor_movement_goal
 {
-	short field_0;
-	bool field_2;
+	short goal_type;
+	bool can_pass_through;
 	byte field_3;
-	real field_4;
-	real field_8;
+	real pass_through_speed;
+	real speed_scale;
 	s_path_node_position field_c;
 	long field_1c;
-	real field_20;
-	real field_24;
-	bool field_28;
-	bool field_29;
+	real arrival_radius_override;
+	real prop_radius;
+	bool has_pass_direction;
+	bool has_facing_override;
 	byte field_2a[0x38 - 0x2a];
-	long field_38;
-	bool field_3c;
+	long target_object_index;
+	bool is_cover_goal;
 };
 
 inline void actor_movement_goal_reset(s_actor_movement_goal *arg_0)
 {
-	arg_0->field_0 = 0;
-	arg_0->field_2 = false;
-	arg_0->field_4 = 0.0f;
-	arg_0->field_8 = 0.0f;
-	arg_0->field_20 = 0.0f;
-	arg_0->field_24 = 0.0f;
-	arg_0->field_28 = false;
-	arg_0->field_29 = false;
-	arg_0->field_38 = NONE;
-	arg_0->field_3c = false;
+	arg_0->goal_type = 0;
+	arg_0->can_pass_through = false;
+	arg_0->pass_through_speed = 0.0f;
+	arg_0->speed_scale = 0.0f;
+	arg_0->arrival_radius_override = 0.0f;
+	arg_0->prop_radius = 0.0f;
+	arg_0->has_pass_direction = false;
+	arg_0->has_facing_override = false;
+	arg_0->target_object_index = NONE;
+	arg_0->is_cover_goal = false;
 }
 
 // Asks the actor to stop, setting the current position as the goal for certain moving vehicles.
@@ -208,7 +208,7 @@ inline void actor_movement_goal_reset(s_actor_movement_goal *arg_0)
 bool __stdcall actor_hold_position(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	if (actor->unknown270 == 4 && actor->unknown5d0)
+	if (actor->steering_mode == 4 && actor->is_moving)
 	{
 		s_path_node_position point;
 		point.point = actor->position;
@@ -216,8 +216,8 @@ bool __stdcall actor_hold_position(long actor_index)
 		return actor_set_point_goal(actor_index, &point, NONE, NONE, true);
 	}
 	actor_claim_firing_position(actor_index, g_firing_position_none);
-	if (actor->unknown4ac != 1)
-		actor->unknown4ac = 1;
+	if (actor->goal_type != 1)
+		actor->goal_type = 1;
 	return actor_plan_path(actor_index, 0);
 }
 
@@ -228,7 +228,7 @@ bool actor_set_point_goal(long actor_index, s_path_node_position const *point, l
 	bool result = true;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (!actor->unknown229 && target_index == NONE)
+	if (!actor->is_flying && target_index == NONE)
 	{
 		actor_reset_movement_goal(actor_index);
 		result = false;
@@ -236,23 +236,23 @@ bool actor_set_point_goal(long actor_index, s_path_node_position const *point, l
 	else
 	{
 		actor_claim_firing_position(actor_index, g_firing_position_none);
-		if (actor->unknown4ac == 2 && actor->unknown4c8 == target_index &&
-			!(path_point_distance_squared(point, &actor->unknown4b8) > 0.1f * 0.1f))
+		if (actor->goal_type == 2 && actor->goal_sector_index == target_index &&
+			!(path_point_distance_squared(point, &actor->goal_target) > 0.1f * 0.1f))
 		{
-			if (actor->unknown040 && !actor->unknown506)
+			if (actor->can_update_path && !actor->has_attempted_path_search)
 				result = actor_plan_path(actor_index, 0);
 		}
 		else
 		{
 			actor_reset_movement_goal(actor_index);
-			actor_movement_goal_reset((s_actor_movement_goal *)&actor->unknown4ac);
-			actor->unknown4ac = 2;
-			actor->unknown4ae = unknown2;
-			actor->unknown4b8 = *point;
-			actor->unknown4c8 = target_index;
-			actor->unknown4e4 = unknown;
-			if (actor->unknown229)
-				actor->unknown656 = 0;
+			actor_movement_goal_reset((s_actor_movement_goal *)&actor->goal_type);
+			actor->goal_type = 2;
+			actor->can_pass_through = unknown2;
+			actor->goal_target = *point;
+			actor->goal_sector_index = target_index;
+			actor->target_object_index = unknown;
+			if (actor->is_flying)
+				actor->flight_steering_mode = 0;
 			result = actor_plan_path(actor_index, 0);
 		}
 	}
@@ -266,21 +266,21 @@ bool actor_set_direct_point_goal(long actor_index, s_path_node_position const *p
 	bool result = true;
 	s_actor_view *actor = actor_get(actor_index);
 	actor_claim_firing_position(actor_index, g_firing_position_none);
-	if (actor->unknown4ac == 3 && !(path_point_distance_squared(point, &actor->unknown4b8) > 0.1f * 0.1f))
+	if (actor->goal_type == 3 && !(path_point_distance_squared(point, &actor->goal_target) > 0.1f * 0.1f))
 	{
-		if (actor->unknown040 && !actor->unknown506)
+		if (actor->can_update_path && !actor->has_attempted_path_search)
 			result = actor_plan_path(actor_index, 0);
 	}
 	else
 	{
 		actor_reset_movement_goal(actor_index);
-		actor_movement_goal_reset((s_actor_movement_goal *)&actor->unknown4ac);
-		actor->unknown4ac = 3;
-		actor->unknown4ae = unknown;
-		actor->unknown4b8 = *point;
-		actor->unknown4c8 = NONE;
-		actor->unknown4e4 = target_index;
-		actor->unknown656 = 0;
+		actor_movement_goal_reset((s_actor_movement_goal *)&actor->goal_type);
+		actor->goal_type = 3;
+		actor->can_pass_through = unknown;
+		actor->goal_target = *point;
+		actor->goal_sector_index = NONE;
+		actor->target_object_index = target_index;
+		actor->flight_steering_mode = 0;
 		result = actor_plan_path(actor_index, 0);
 	}
 	return result;
@@ -292,11 +292,11 @@ bool __stdcall actor_set_firing_position_goal(long actor_index, short type, s_re
 {
 	bool result = true;
 	s_actor_view *actor = actor_get(actor_index);
-	if (actor->unknown4ac == type && *(long *)&actor->unknown4b8 == *(long *)&reference)
+	if (actor->goal_type == type && *(long *)&actor->goal_target == *(long *)&reference)
 	{
-		if (actor->unknown040 && !actor->unknown506)
+		if (actor->can_update_path && !actor->has_attempted_path_search)
 		{
-			if (actor->unknown5b4 > 0)
+			if (actor->path_exclusion_mask > 0)
 				scratch = NULL;
 			result = actor_plan_path(actor_index, (long)scratch);
 		}
@@ -306,12 +306,12 @@ bool __stdcall actor_set_firing_position_goal(long actor_index, short type, s_re
 		actor_reset_movement_goal(actor_index);
 		if (scratch)
 			memcpy((byte *)actor + 0x5b4, scratch + 0x70, 0x1c);
-		actor_movement_goal_reset((s_actor_movement_goal *)&actor->unknown4ac);
-		actor->unknown4ac = type;
-		*(s_reference *)&actor->unknown4b8 = reference;
+		actor_movement_goal_reset((s_actor_movement_goal *)&actor->goal_type);
+		actor->goal_type = type;
+		*(s_reference *)&actor->goal_target = reference;
 		*((byte *)actor + 0x4bc) = false;
 		actor->unknown3f1 = false;
-		actor->unknown4ae = unknown;
+		actor->can_pass_through = unknown;
 		result = actor_plan_path(actor_index, (long)scratch);
 	}
 	return result;
@@ -373,11 +373,11 @@ void actor_estimate_braking_travel(long actor_index, real *stopping_distance, re
 	real acceleration = 15.0f;
 	real deceleration = 24.0f;
 
-	if (actor->unknown26c != NONE)
+	if (actor->vehicle_index != NONE)
 	{
-		if (actor->unknown270 == 3)
+		if (actor->steering_mode == 3)
 		{
-			s_stopping_object *vehicle = ((s_stopping_object_header *)g_object_headers->data)[actor->unknown26c & 0xffff].object;
+			s_stopping_object *vehicle = ((s_stopping_object_header *)g_object_headers->data)[actor->vehicle_index & 0xffff].object;
 			s_stopping_vehicle_definition *definition = (s_stopping_vehicle_definition *)g_tag_instances[vehicle->definition_index & 0xffff].bytes;
 
 			speed = dot3f(&vehicle->velocity, &vehicle->forward);
@@ -386,9 +386,9 @@ void actor_estimate_braking_travel(long actor_index, real *stopping_distance, re
 			deceleration = definition->acceleration;
 		}
 	}
-	else if (actor->unknown018 != NONE)
+	else if (actor->unit_index != NONE)
 	{
-		s_stopping_object *unit = (s_stopping_object *)object_try_get(actor->unknown018, 1);
+		s_stopping_object *unit = (s_stopping_object *)object_try_get(actor->unit_index, 1);
 
 		if (unit)
 		{
@@ -400,7 +400,7 @@ void actor_estimate_braking_travel(long actor_index, real *stopping_distance, re
 				maximum_speed = definition->maximum_speed;
 				acceleration = definition->acceleration;
 				deceleration = definition->deceleration;
-				if (actor->unknown5d4 && definition->speed_scale > 0.0f)
+				if (actor->is_crouching && definition->speed_scale > 0.0f)
 				{
 					maximum_speed = definition->speed_scale * maximum_speed;
 					acceleration = definition->speed_scale * acceleration;
@@ -433,20 +433,20 @@ bool __stdcall actor_set_prop_goal(long actor_index, long prop_index, real dista
 	bool reset = false;
 
 	actor_claim_firing_position(actor_index, g_firing_position_none);
-	actor->unknown4ae = unknown;
-	if (actor->unknown4ac == 7 && *(long *)&actor->unknown4b8 == prop_index && actor->unknown4d0 == distance)
+	actor->can_pass_through = unknown;
+	if (actor->goal_type == 7 && *(long *)&actor->goal_target == prop_index && actor->prop_radius == distance)
 	{
 		real separation = 0.0f;
 		s_actor_object_observation *state = prop_state_get_from_ref((s_prop_datum *)prop_node_get(prop_index));
 		prop_update_path_location(prop_index);
-		if (actor->unknown229)
-			separation = path_point_world_distance(&((s_actor_moving *)actor)->unknown4ec, (point3f *)state->unknown10);
+		if (actor->is_flying)
+			separation = path_point_world_distance(&((s_actor_moving *)actor)->destination, (point3f *)state->torso_marker_point);
 		else
 		{
-			((s_actor_moving *)actor)->unknown4ec = ((s_prop_state_view *)state)->unknown48;
-			if (actor->unknown510.output_index == state->unknown54 && *(long *)actor->unknown520 == state->unknown44)
+			((s_actor_moving *)actor)->destination = ((s_prop_state_view *)state)->location;
+			if (actor->path_destination.output_index == state->output_index && *(long *)actor->path_destination_sector_index == state->sector_index)
 			{
-				separation = path_point_distance(&actor->unknown510, &((s_prop_state_view *)state)->unknown48);
+				separation = path_point_distance(&actor->path_destination, &((s_prop_state_view *)state)->location);
 			}
 			else
 				reset = true;
@@ -461,13 +461,13 @@ bool __stdcall actor_set_prop_goal(long actor_index, long prop_index, real dista
 		s_prop_node_view *node = prop_node_get(prop_index);
 		s_prop_state_view *state = prop_node_state(node);
 		actor_reset_movement_goal(actor_index);
-		actor_movement_goal_reset((s_actor_movement_goal *)&actor->unknown4ac);
-		actor->unknown4ac = 7;
-		*(long *)&actor->unknown4b8 = prop_index;
-		actor->unknown4d0 = distance;
-		actor->unknown4e4 = state->unknown3c != NONE ? state->unknown3c : node->object_index;
-		if (actor->unknown229)
-			actor->unknown656 = 0;
+		actor_movement_goal_reset((s_actor_movement_goal *)&actor->goal_type);
+		actor->goal_type = 7;
+		*(long *)&actor->goal_target = prop_index;
+		actor->prop_radius = distance;
+		actor->target_object_index = state->vehicle_index != NONE ? state->vehicle_index : node->object_index;
+		if (actor->is_flying)
+			actor->flight_steering_mode = 0;
 	}
 	bool result = actor_plan_path(actor_index, 0);
 	prop_mark_unreachable(prop_index, actor_index, !result);

@@ -25,9 +25,9 @@ long character_general_settings_get(long character_index)
 		do
 		{
 			s_character_definition *character = character_definition_get(character_index);
-			if (character->block34.count > 0)
+			if (character->general_settings.count > 0)
 			{
-				result = (long)character->block34.address;
+				result = (long)character->general_settings.address;
 				break;
 			}
 			character_index = character->parent_index;
@@ -67,9 +67,9 @@ long character_vitality_settings_get(long character_index)
 		do
 		{
 			s_character_definition *character = character_definition_get(character_index);
-			if (character->block3c.count > 0)
+			if (character->vitality_settings.count > 0)
 			{
-				result = (long)character->block3c.address;
+				result = (long)character->vitality_settings.address;
 				break;
 			}
 			character_index = character->parent_index;
@@ -88,9 +88,9 @@ long character_movement_settings_get(long character_index)
 		do
 		{
 			s_character_definition *character = character_definition_get(character_index);
-			if (character->block5c.count > 0)
+			if (character->movement_settings.count > 0)
 			{
-				result = (long)character->block5c.address;
+				result = (long)character->movement_settings.address;
 				break;
 			}
 			character_index = character->parent_index;
@@ -109,9 +109,9 @@ long character_get_player_stare_delays(long character_index)
 		do
 		{
 			s_character_definition *character = character_definition_get(character_index);
-			if (character->blockb4.count > 0)
+			if (character->player_stare_delays.count > 0)
 			{
-				result = (long)character->blockb4.address;
+				result = (long)character->player_stare_delays.address;
 				break;
 			}
 			character_index = character->parent_index;
@@ -151,9 +151,9 @@ long character_taunt_settings_get(long character_index)
 		do
 		{
 			s_character_definition *character = character_definition_get(character_index);
-			if (character->blockc4.count > 0)
+			if (character->taunt_settings.count > 0)
 			{
-				result = (long)character->blockc4.address;
+				result = (long)character->taunt_settings.address;
 				break;
 			}
 			character_index = character->parent_index;
@@ -589,7 +589,7 @@ void *actor_get_current_grenade_settings(long actor_index)
 
 	if (unit_index != NONE)
 	{
-		short grenade_type = ai_object_get(unit_index)->unknown23c;
+		short grenade_type = ai_object_get(unit_index)->selected_grenade_type;
 		if (grenade_type != NONE)
 			result = character_grenade_settings_get(actor->character_index, grenade_type);
 	}
@@ -658,17 +658,17 @@ void *actor_get_character_situation_entry(long actor_index)
 	while (character_index != NONE)
 	{
 		s_character_definition *character = character_definition_get(character_index);
-		if (character->situation_entries.count > 1 && actor->unknown26c != NONE)
+		if (character->situation_entries.count > 1 && actor->vehicle_index != NONE)
 		{
 			result = character->situation_entries.address + 1 * k_character_situation_entry_size;
 			break;
 		}
-		if (character->situation_entries.count > 2 && actor->value086 >= 4)
+		if (character->situation_entries.count > 2 && actor->alert_state >= 4)
 		{
 			result = character->situation_entries.address + 2 * k_character_situation_entry_size;
 			break;
 		}
-		if (character->situation_entries.count > 3 && actor->value086 <= 1)
+		if (character->situation_entries.count > 3 && actor->alert_state <= 1)
 		{
 			result = character->situation_entries.address + 3 * k_character_situation_entry_size;
 			break;

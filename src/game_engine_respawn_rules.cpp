@@ -16,7 +16,7 @@ struct s_respawn_player
 	byte unknown30[0xc0 - 0x30];
 	char team;
 	byte unknownc1[0x1ac - 0xc1];
-	short s1ac;
+	short remaining_life_count;
 	byte unknown1ae[0x1b4 - 0x1ae];
 	long respawn_time;
 	byte unknown1b8[0x21c - 0x1b8];
@@ -43,7 +43,7 @@ static inline bool game_engine_is_team_variant()
 	bool result = false;
 
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
-		result = TEST_FIELD_BIT(g_current_game_options->flags184.bit0);
+		result = TEST_FIELD_BIT(g_current_game_options->variant_flags.bit0);
 	return result;
 }
 
@@ -53,11 +53,11 @@ bool player_is_out_of_lives(long player_index)
 {
 	bool result = false;
 
-	if (g_current_game_options->value1b8 > 0)
+	if (g_current_game_options->lives_per_round > 0)
 	{
 		s_respawn_player *player = respawn_player_get(player_index);
 
-		if (player->unit_index == NONE && player->s1ac == 0)
+		if (player->unit_index == NONE && player->remaining_life_count == 0)
 			result = true;
 	}
 	return result;
@@ -72,7 +72,7 @@ bool player_respawn_is_queued(long player_index)
 	s_respawn_player *player = (s_respawn_player *)(players->data + (player_index & 0xffff) * sizeof(s_respawn_player));
 	bool result = false;
 
-	if (g_current_game_options->value1b4 > 0 && player->unit_index == NONE)
+	if (g_current_game_options->living_player_limit > 0 && player->unit_index == NONE)
 	{
 		s_respawn_player_iterator iterator;
 		long living_count = 0;
@@ -93,9 +93,9 @@ bool player_respawn_is_queued(long player_index)
 			}
 		}
 
-		if (g_current_game_options->value1b4 > living_count)
+		if (g_current_game_options->living_player_limit > living_count)
 		{
-			long needed_count = g_current_game_options->value1b4 - living_count;
+			long needed_count = g_current_game_options->living_player_limit - living_count;
 			long waiting_count = 0;
 
 			iterator.data = g_player_records;

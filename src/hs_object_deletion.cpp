@@ -10,8 +10,8 @@
 bool __stdcall object_is_tied_to_player(long arg_0);
 void __stdcall object_request_deletion(long arg_0);
 
-struct s_hs_deletion_player { byte field_0[0x2c]; long field_2c; };
-struct s_hs_object_deletion_iterator { s_slot_object_view *field_0; s_object_table_cursor field_4; };
+struct s_hs_deletion_player { byte field_0[0x2c]; long unit_index; };
+struct s_hs_object_deletion_iterator { s_slot_object_view *current_candidate; s_object_table_cursor iterator; };
 
 PRIVATE __forceinline void object_iterator_start_by_type(s_object_table_cursor *arg_0, dword arg_1)
 {
@@ -35,7 +35,7 @@ void __stdcall hs_objects_delete_by_type(long arg_0)
         s_hs_deletion_player *local_1;
         while ((local_1 = (s_hs_deletion_player *)data_iterator_next_inlined(&local_0)) != NULL)
         {
-            long local_2 = local_1->field_2c;
+            long local_2 = local_1->unit_index;
             if (local_2 != NONE)
             {
                 long local_3 = local_2;
@@ -56,8 +56,8 @@ void __stdcall hs_objects_delete_by_type(long arg_0)
         }
     }
     s_hs_object_deletion_iterator local_6;
-    object_iterator_start_by_type(&local_6.field_4, arg_0);
-    while ((local_6.field_0 = (s_slot_object_view *)object_advance_walk(&local_6.field_4)) != NULL)
-        if (local_6.field_0->parent_index == NONE && !object_is_tied_to_player(local_6.field_4.object_index))
-            object_request_deletion(local_6.field_4.object_index);
+    object_iterator_start_by_type(&local_6.iterator, arg_0);
+    while ((local_6.current_candidate = (s_slot_object_view *)object_advance_walk(&local_6.iterator)) != NULL)
+        if (local_6.current_candidate->parent_index == NONE && !object_is_tied_to_player(local_6.iterator.object_index))
+            object_request_deletion(local_6.iterator.object_index);
 }
