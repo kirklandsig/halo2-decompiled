@@ -20,7 +20,7 @@ int __android_log_print(int priority, const char *tag, const char *format, ...)
 }
 
 void port_window(struct ANativeWindow *window) { (void)window; }
-int port_android_show(port_paint *paint, void *frame) { (void)paint; (void)frame; return 0; }
+int port_android_show(const struct port_frame *frame) { (void)frame; return 0; }
 
 int main(int argc, char **argv)
 {

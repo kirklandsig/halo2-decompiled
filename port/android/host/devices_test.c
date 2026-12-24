@@ -1,5 +1,5 @@
 /* The app, its window backend and the real input slots. The stand-ins
-   supply a mapped frame and keep a presentation busy during removal. */
+   fit the frame and keep a presentation busy during removal. */
 #define _GNU_SOURCE
 #include "app_internal.h"
 #include "../../runtime/runtime.h"
@@ -39,22 +39,20 @@ port_entry port_load(port_init **starts, size_t *count)
 void port_unload(void) {}
 
 struct ANativeWindow { int refs, width, height; };
-static unsigned area[24];
+static struct port_window_picture place;
 static atomic_int drawing, removed;
 static int closes;
 
 void ANativeWindow_acquire(struct ANativeWindow *window) { window->refs++; }
 void ANativeWindow_release(struct ANativeWindow *window) { assert(!drawing); window->refs--; }
 void port_surface_close(void) { assert(!drawing); closes++; }
-unsigned char *port_surface_begin(struct ANativeWindow *window, unsigned *width, unsigned *height)
+int port_surface_present(struct ANativeWindow *window, const struct port_frame *frame)
 {
 	assert(window->refs == 1);
-	*width = window->width;
-	*height = window->height;
-	return (unsigned char *)area;
-}
-int port_surface_present(void)
-{
+	assert(frame->width == 2 && frame->height == 2 && frame->pitch == 8);
+	assert(frame->pixels[0] == 1 && frame->pixels[12] == 4);
+	unsigned across, down;
+	assert(frame->fit(frame, window->width, window->height, &across, &down) == PORT_WINDOW_NEAREST);
 	drawing = 1;
 	usleep(50000);
 	assert(!removed);
@@ -65,7 +63,6 @@ int port_surface_present(void)
 static int picture(void)
 {
 	const unsigned frame[4] = {1, 2, 3, 4};
-	struct port_window_picture place;
 	return port_window_library_backend.show((const unsigned char *)frame, 2, 2, 8, &place);
 }
 
@@ -88,12 +85,12 @@ static void window_test(void)
 	removed = 1;
 	assert(!pthread_join(thread, NULL));
 	assert(!wide.refs && closes == 1 && !picture());
-	assert(area[0] == 0xff000000 && area[1] == 0xff000001 && area[4] == 0xff000002 && area[5] == 0xff000000);
+	assert(place.x == 1 && place.y == 0 && place.width == 4 && place.height == 4);
 	removed = 0;
 	port_window(&wide);
 	port_window(&tall);
 	assert(!wide.refs && tall.refs && picture());
-	assert(area[0] == 0xff000000 && area[4] == 0xff000001 && area[19] == 0xff000004 && area[20] == 0xff000000);
+	assert(place.x == 0 && place.y == 1 && place.width == 4 && place.height == 4);
 	port_window(NULL);
 	assert(!tall.refs && closes == 3);
 	puts("PASS window attach, bars, in-flight removal, replace, rotate and detach");

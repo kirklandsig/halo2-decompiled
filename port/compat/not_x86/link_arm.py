@@ -152,7 +152,7 @@ def build_loader(out, native, flags, app, android):
         bionic = load("android_link", "port/android/link.py")
         options += [bionic.table(android, out), "-I" + HERE, "port/android/host/screen.c",
                     "port/android/host/surface.c", "-lvulkan"]
-        libraries = ["-ldl", "-lm", "-llog", "-landroid", "-laaudio", "-Wl,-soname,libgame.so"]
+        libraries = ["-ldl", "-lm", "-llog", "-landroid", "-lnativewindow", "-laaudio", "-Wl,-soname,libgame.so"]
     subprocess.run([android or "clang"] + native + flags + ["-O2", "-Wall", "-Wextra", *options,
                    IMAGE_PAGES, "-Wl,--no-as-needed",
                    "-Xassembler", "-I" + str(out), str(embed), HERE + "/loader.c",

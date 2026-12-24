@@ -28,20 +28,10 @@ void port_window(struct ANativeWindow *window)
 	pthread_mutex_unlock(&lock);
 }
 
-int port_android_show(port_paint *paint, void *frame)
+int port_android_show(const struct port_frame *frame)
 {
-	int shown = 0;
 	pthread_mutex_lock(&lock);
-	if (current)
-	{
-		unsigned width, height;
-		unsigned char *pixels = port_surface_begin(current, &width, &height);
-		if (pixels)
-		{
-			paint(frame, pixels, width, height);
-			shown = port_surface_present();
-		}
-	}
+	int shown = current && port_surface_present(current, frame);
 	pthread_mutex_unlock(&lock);
 	return shown;
 }

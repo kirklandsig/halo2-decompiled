@@ -1,0 +1,251 @@
+/* Run the Android backend with a headless surface. On selected frames
+   copy the finished swapchain image before the presentation engine gets it. */
+#define _GNU_SOURCE
+#define VK_USE_PLATFORM_ANDROID_KHR
+#include <vulkan/vulkan.h>
+#include <android/native_window.h>
+#include <android/log.h>
+#include <assert.h>
+#include <stdarg.h>
+#include "app_internal.h"
+
+/* Change filters between frames, including for the reference drawing.
+   The app's attach call has the same name as the window's private state. */
+#define port_window window_state
+#include "../../window/window.c"
+#undef port_window
+
+static struct port_session host = {.show = port_android_show};
+struct port_session *session = &host;
+struct ANativeWindow { int width, height, refs, hints; };
+
+void ANativeWindow_acquire(ANativeWindow *window) { window->refs++; }
+void ANativeWindow_release(ANativeWindow *window) { window->refs--; }
+int ANativeWindow_getWidth(ANativeWindow *window) { return window->width; }
+int ANativeWindow_getHeight(ANativeWindow *window) { return window->height; }
+int ANativeWindow_setFrameRate(ANativeWindow *window, float rate, int8_t compatibility)
+{
+	assert(window->refs == 1 && rate == 30 && compatibility == ANATIVEWINDOW_FRAME_RATE_COMPATIBILITY_DEFAULT);
+	window->hints++;
+	return 0;
+}
+
+int __android_log_print(int priority, const char *tag, const char *format, ...)
+{
+	(void)priority;
+	(void)tag;
+	va_list args;
+	va_start(args, format);
+	int size = vfprintf(stderr, format, args);
+	va_end(args);
+	return size;
+}
+
+void port_surface_error(const char *what, int code)
+{
+	fprintf(stderr, "surface error %s (%d)\n", what, code);
+	abort();
+}
+
+#undef VK_KHR_ANDROID_SURFACE_EXTENSION_NAME
+#define VK_KHR_ANDROID_SURFACE_EXTENSION_NAME VK_EXT_HEADLESS_SURFACE_EXTENSION_NAME
+
+VkResult vkCreateAndroidSurfaceKHR(VkInstance instance, const VkAndroidSurfaceCreateInfoKHR *info,
+	const VkAllocationCallbacks *allocator, VkSurfaceKHR *surface)
+{
+	assert(info->window->refs == 1);
+	PFN_vkCreateHeadlessSurfaceEXT create =
+		(PFN_vkCreateHeadlessSurfaceEXT)vkGetInstanceProcAddr(instance, "vkCreateHeadlessSurfaceEXT");
+	VkHeadlessSurfaceCreateInfoEXT headless = {.sType = VK_STRUCTURE_TYPE_HEADLESS_SURFACE_CREATE_INFO_EXT};
+	assert(create);
+	return create(instance, &headless, allocator, surface);
+}
+
+/* Exercise both byte orders when the driver offers them. */
+static VkFormat preferred, format;
+static VkResult offer_format(VkPhysicalDevice gpu, VkSurfaceKHR surface, uint32_t *count, VkSurfaceFormatKHR *list)
+{
+	VkResult result = vkGetPhysicalDeviceSurfaceFormatsKHR(gpu, surface, count, list);
+	if (result != VK_SUCCESS || !list)
+		return result;
+	for (uint32_t i = 0; i < *count; i++)
+		if (list[i].format == preferred)
+		{
+			list[0] = list[i];
+			*count = 1;
+			break;
+		}
+	return result;
+}
+
+static VkResult swapchain(VkDevice device, const VkSwapchainCreateInfoKHR *info,
+	const VkAllocationCallbacks *allocator, VkSwapchainKHR *chain)
+{
+	VkSwapchainCreateInfoKHR copy = *info;
+	assert(copy.presentMode == VK_PRESENT_MODE_FIFO_KHR);
+	copy.imageUsage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+	format = copy.imageFormat;
+	return vkCreateSwapchainKHR(device, &copy, allocator, chain);
+}
+
+static uint32_t acquired;
+static VkResult skip;
+static VkResult acquire(VkDevice device, VkSwapchainKHR chain, uint64_t timeout, VkSemaphore semaphore,
+	VkFence fence, uint32_t *index)
+{
+	if (skip)
+		return skip;
+	VkResult result = vkAcquireNextImageKHR(device, chain, timeout, semaphore, fence, index);
+	if (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR)
+		acquired = *index;
+	return result;
+}
+
+static VkResult finish(VkCommandBuffer commands);
+#define vkGetPhysicalDeviceSurfaceFormatsKHR offer_format
+#define vkCreateSwapchainKHR swapchain
+#define vkAcquireNextImageKHR acquire
+#define vkEndCommandBuffer finish
+#include "surface.c"
+#undef vkGetPhysicalDeviceSurfaceFormatsKHR
+#undef vkCreateSwapchainKHR
+#undef vkAcquireNextImageKHR
+#undef vkEndCommandBuffer
+
+static VkBuffer readback;
+static VkResult finish(VkCommandBuffer commands)
+{
+	if (readback)
+	{
+		VkImage image = view.images[acquired];
+		VkImageMemoryBarrier barrier = {.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+			.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT, .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT,
+			.oldLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, .newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+			.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+			.image = image, .subresourceRange = colour};
+		vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+			0, 0, NULL, 0, NULL, 1, &barrier);
+		VkBufferImageCopy copy = {.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+			.imageExtent = {view.extent.width, view.extent.height, 1}};
+		vkCmdCopyImageToBuffer(commands, image, barrier.newLayout, readback, 1, &copy);
+		barrier.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+		barrier.dstAccessMask = 0;
+		barrier.oldLayout = barrier.newLayout;
+		barrier.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+		vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
+			0, 0, NULL, 0, NULL, 1, &barrier);
+	}
+	return vkEndCommandBuffer(commands);
+}
+
+static int compare(const unsigned char *actual, const unsigned char *reference, const struct port_window_picture *p)
+{
+	int worst = 0;
+	for (unsigned y = 0; y < p->area_height; y++)
+		for (unsigned x = 0; x < p->area_width; x++)
+		{
+			unsigned i = 4 * (y * p->area_width + x);
+			assert(actual[i + 3] == 255);
+			int bar = x < p->x || x >= p->x + p->width || y < p->y || y >= p->y + p->height;
+			for (unsigned c = 0; c < 3; c++)
+			{
+				unsigned channel = format == VK_FORMAT_R8G8B8A8_UNORM ? 2 - c : c;
+				int difference = abs(actual[i + channel] - reference[i + c]);
+				assert(!bar || !actual[i + channel]);
+				if (difference > worst)
+					worst = difference;
+			}
+		}
+	return worst;
+}
+
+static void picture(unsigned width, unsigned height, int filter)
+{
+	unsigned w = view.extent.width, h = view.extent.height;
+	unsigned pitch = 4 * width + 7;
+	unsigned char *pixels = malloc(pitch * height), *reference = malloc(4 * w * h);
+	assert(pixels && reference);
+	uint32_t seed = 1234567 + filter;
+	for (unsigned i = 0; i < pitch * height; i++)
+	{
+		seed = seed * 1664525 + 1013904223;
+		pixels[i] = seed >> 24;
+	}
+
+	VkBufferCreateInfo buffer = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+		.size = 4 * w * h, .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT};
+	VkMemoryRequirements need;
+	VkDeviceMemory memory;
+	assert(!vkCreateBuffer(view.device, &buffer, NULL, &readback));
+	vkGetBufferMemoryRequirements(view.device, readback, &need);
+	assert(allocate(need, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &memory, NULL));
+	assert(!vkBindBufferMemory(view.device, readback, memory, 0));
+
+	struct port_window_picture p, expected;
+	window_state.filter = filter;
+	const char *name = port_window_filter_name();
+	struct frame_slot *slot = &view.slots[view.next];
+	assert(port_window_library_backend.show(pixels, width, height, pitch, &p));
+	assert(!vkWaitForFences(view.device, 1, &slot->done, VK_TRUE, UINT64_MAX));
+	assert(slot->upload.frame.size.width == width && slot->upload.frame.size.height == height);
+	port_window_fit(width, height, w, h, &expected);
+	assert(!memcmp(&p, &expected, sizeof(p)));
+	port_window_draw(reference, 4 * w, pixels, width, height, pitch, &expected);
+
+	void *mapped;
+	assert(!vkMapMemory(view.device, memory, 0, VK_WHOLE_SIZE, 0, &mapped));
+	int worst = compare(mapped, reference, &expected);
+	int limit = filter == PORT_WINDOW_NEAREST ? 0 : 2;
+	printf("%s %s %s %ux%u in %ux%u at %u,%u %ux%u max error %d\n", worst <= limit ? "PASS" : "FAIL",
+		format == VK_FORMAT_R8G8B8A8_UNORM ? "RGBA" : "BGRA", name, width, height, w, h,
+		p.x, p.y, p.width, p.height, worst);
+	assert(worst <= limit);
+	vkUnmapMemory(view.device, memory);
+	vkDestroyBuffer(view.device, readback, NULL);
+	readback = VK_NULL_HANDLE;
+	vkFreeMemory(view.device, memory, NULL);
+	free(reference);
+	free(pixels);
+}
+
+static void check(int w, int h, unsigned width, unsigned height)
+{
+	ANativeWindow window = {w, h, 0, 0};
+	unsigned char small[4 * 5 * 3] = {0};
+	struct port_window_picture p;
+	port_window(&window);
+	skip = VK_TIMEOUT;
+	assert(!port_window_library_backend.show(small, 5, 3, 20, &p));
+	skip = VK_SUCCESS;
+	assert(view.extent.width == (unsigned)w && view.extent.height == (unsigned)h);
+	for (int filter = PORT_WINDOW_NEAREST; filter <= PORT_WINDOW_SHARP; filter++)
+		picture(width, height, filter);
+	skip = VK_ERROR_OUT_OF_DATE_KHR;
+	assert(!port_window_library_backend.show(small, 5, 3, 20, &p));
+	assert(!view.device && window.refs == 1);
+	skip = VK_SUCCESS;
+	/* Reuse both slots and detach without any readback waits. */
+	for (int i = 0; i < 8; i++)
+	{
+		small[0]++;
+		assert(port_window_library_backend.show(small, 5, 3, 20, &p));
+	}
+	port_window(NULL);
+	assert(!view.device && !window.refs && window.hints == 2);
+}
+
+int main(void)
+{
+	setbuf(stdout, NULL);
+	preferred = VK_FORMAT_B8G8R8A8_UNORM;
+	check(96, 72, 32, 24);
+	check(101, 159, 37, 23);
+	preferred = VK_FORMAT_R8G8B8A8_UNORM;
+	check(192, 72, 32, 24);
+	check(43, 29, 79, 59);
+	check(2992, 1344, 640, 480);
+	window_state.fit_whole = 1;
+	check(173, 121, 40, 30);
+	puts("PASS acquire timeout, out of date, reopen, repeated submissions, frame resize and detach");
+	return 0;
+}

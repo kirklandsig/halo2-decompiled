@@ -200,8 +200,9 @@ port_last(tail, sizeof tail);
   for presentation and drops the old reference, even while paused. With
   no surface the game continues unseen. Detach synchronously on surface
   destruction. Keep late attachments from racing a stop. The frame is
-  fitted to the surface with black bars. Presentation uses Vulkan even
-  when drawing in software.
+  fitted to the surface with black bars. Even with software drawing,
+  Vulkan scales the frame, not the processor. Two uploads can be in flight.
+  Presentation uses FIFO and gives Android a 30 fps hint.
 * Assign Android device IDs to slots 0 through 3. Send a whole state
   when connected and on changes. Use the bit and byte order in the
   header, 255 for a pressed face button, and up positive for both
@@ -231,8 +232,8 @@ can work through memory. It uses robust buffer access when available.
 The renderer needs coherent mapped buffers and sampled, blendable BGRA
 targets with transfers. It can fall back to software. The separate
 presenter still needs a graphics queue for the surface, a swapchain
-that takes copies in BGRA8 or RGBA8 and a host-visible upload buffer.
-It flushes the buffer when the memory is noncoherent.
+that takes transfers in BGRA8 or RGBA8 and a host-visible upload buffer.
+It checks the blit formats and flushes noncoherent memory.
 
 ## Settings
 
@@ -244,6 +245,8 @@ to ignore that file. The app need not modify its environment.
 | --- | --- |
 | `HALO2_PORT_GRAPHICS` | Defaults to `vulkan` with software fallback. Use `software` for comparison. |
 | `HALO2_PORT_WINDOW` | On by default. Use `0` for headless runs. |
+| `HALO2_PORT_WINDOW_FILTER` | `sharp` (default here), `nearest` or `linear`: see [Sharp or smooth pixels](../window/README.md#sharp-or-smooth-pixels). |
+| `HALO2_PORT_WINDOW_FIT` | `any` fills the available space keeping the aspect ratio. `whole` prefers whole multiples of the frame height. Android sets the surface size, so desktop `HALO2_PORT_WINDOW_SCALE` cannot resize it. |
 | `HALO2_PORT_RASTER_THREADS` | Limit software drawing workers, for example to `4`. |
 | `HALO2_PORT_SOUND_OUTPUT` | Defaults to `auto` for AAudio. An empty value gives silence. Output retries after a route loss. |
 | `HALO2_PORT_GAMEPADS` | `0` disables physical pads. A gamepad script takes precedence. |
@@ -275,7 +278,10 @@ import table and the outer loader. It starts on an empty drive under
 `qemu-aarch64` with 4 KB and 16 KB pages, compares both disc pictures
 byte for byte with the Linux library, then tests a restart with only the
 folders. Logs and pictures are in `build/port/arm64-android/tests`.
-Use `--devices` to run the stand-ins alone.
+Use `--devices` to run the stand-ins alone. With `vulkaninfo` and
+llvmpipe's headless surface, these include reading back the swapchain
+and comparing it with the CPU filters. The test enables Khronos
+validation when installed and reports a skip without the driver.
 
 The tests cover surface ownership and fitting, sound loss and reopening,
 touch layout, simultaneous fingers, drags at 30 and 60 reads per second,
