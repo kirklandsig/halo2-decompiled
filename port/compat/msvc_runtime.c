@@ -2038,6 +2038,16 @@ static int port_heap_forget(const void *block)
 	return 1;
 }
 
+#ifdef __APPLE__
+/* the game hands back 4 bytes of an address in the window; the table has the whole (port/macos) */
+#include "../macos/pass/guest_bias.h"
+#define PORT_HEAP_WHOLE(block) \
+	((block) && !((unsigned long long)(size_t)(block) >> 32) \
+		? (void *)(size_t)(GUEST_BIAS | (unsigned long long)(size_t)(block)) : (void *)(block))
+#else
+#define PORT_HEAP_WHOLE(block) ((void *)(block))
+#endif
+
 /* 1 when operator new handed this address out and operator delete has not
    taken it back. Not a game name: for the runtime's own test, and for port
    code that wants to ask before it releases something. */
@@ -2045,7 +2055,7 @@ int port_operator_new_owns(const void *block)
 {
 	int owns;
 	port_heap_enter();
-	owns = port_heap_find(block) >= 0;
+	owns = port_heap_find(PORT_HEAP_WHOLE(block)) >= 0;
 	port_heap_leave();
 	return owns;
 }
@@ -2090,6 +2100,7 @@ static void port_heap_release(void *block, const char *name, void *caller)
 	int noted;
 	if (!block)
 		return;
+	block = PORT_HEAP_WHOLE(block);
 	port_heap_enter();
 	noted = port_heap_forget(block);
 	port_heap_leave();

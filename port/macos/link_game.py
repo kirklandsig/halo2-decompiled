@@ -24,7 +24,7 @@ sys.dont_write_bytecode = True
 
 
 # plain C inside the image, by its file name
-GUEST_C = ["port/macos/guest/strings.c", "port/macos/guest/console.c"]
+GUEST_C = ["port/macos/guest/strings.c"]
 
 
 def load(name, path):

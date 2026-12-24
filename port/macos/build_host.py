@@ -57,7 +57,8 @@ def main():
     run([LLVM + "clang++"] + flags + ["-shared", "-fPIC", "-undefined", "dynamic_lookup",
                                       "port/macos/pass/host_bias.cpp", "-o", plugin])
     sdk = run(["xcrun", "--show-sdk-path"]).strip()
-    base = [LLVM + "clang", "-isysroot", sdk, "-std=gnu11", "-O1", "-g", "-w", "-D_DARWIN_C_SOURCE"]
+    base = [LLVM + "clang", "-isysroot", sdk, "-std=gnu11", "-O3", "-g", "-w", "-D_DARWIN_C_SOURCE",
+            "-fno-strict-aliasing", "-fwrapv", "-fno-delete-null-pointer-checks", "-fno-strict-return"]
     ported = base + ["-DPORT_LOW_LINK", "-ffp-contract=off", "-fsigned-char", "-Iport/platform", "-Iport/runtime",
                      "-Iport/compat/not_x86", "-Iport/macos/host", "-include", "port/compat/not_x86/x86_names.h",
                      "-include", "port/macos/host/compat.h", "-fpass-plugin=" + str(plugin)]
