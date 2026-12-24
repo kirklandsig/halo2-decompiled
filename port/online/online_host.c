@@ -231,10 +231,11 @@ int port_net_host_close(int s)
 	return close(s) ? port_net_failed() : 0;
 }
 
-int PORT_NET_CALL port_net_bind(int s, const struct port_net_address *address)
+int port_net_host_bind(int s, const struct port_net_address *address, int choosing)
 {
 	union port_net_host_address host;
 	socklen_t length = port_net_to_host(address, &host);
+	(void)choosing; /* a fresh socket already has the port to itself */
 	if (!length)
 		return port_net_fail(PORT_NET_ERROR_OTHER);
 	return bind(s, &host.any, length) ? port_net_failed() : 0;
@@ -1036,61 +1037,96 @@ static void port_net_take_address(void)
 
 /* ---- the port base ---- */
 
-/* 1 when nobody has the ports a copy with this base needs (the game's
-   four and the port's own, online_native.cpp) */
-static int port_net_base_is_free(unsigned int base)
+/* With every base taken, report the default one's failure as before,
+   without binding a port its owner may still be on the way to. */
+static int port_net_base_error;
+
+int PORT_NET_CALL port_net_bind(int s, const struct port_net_address *address)
 {
-	static const unsigned int ports[] = { 1000, 1001, 1002, 1005, 1006 };
-	int sockets[sizeof(ports) / sizeof(ports[0])];
-	unsigned int i, held = 0;
+	if (port_net_base_error && address && address->family == PORT_NET_FAMILY_IPV4)
+	{
+		unsigned int port = (unsigned int)address->port[0] << 8 | address->port[1];
+		if (port >= PORT_NET_PORT_BASE_DEFAULT + 1000 && port <= PORT_NET_PORT_BASE_DEFAULT + 1006)
+			return port_net_record(PORT_NET_ERROR_OTHER, port_net_base_error);
+	}
+	return port_net_host_bind(s, address, 0);
+}
+
+/* Neither the game nor the probes use 1003. Take it first, before
+   trying any port another copy might be about to bind. Give it up last
+   on failure, and on success let the system close it when the copy ends. */
+static int port_net_claim_base(unsigned int base)
+{
+	static const unsigned int ports[] = { 1003, 1000, 1001, 1002, 1004, 1005, 1006 };
+	int claim = -1;
+	unsigned int i;
 	for (i = 0; i < sizeof(ports) / sizeof(ports[0]); i++)
 	{
 		struct port_net_address address;
+		int s = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM);
 		memset(&address, 0, sizeof(address));
 		address.family = PORT_NET_FAMILY_IPV4;
 		address.port[0] = (unsigned char)((base + ports[i]) >> 8);
 		address.port[1] = (unsigned char)(base + ports[i]);
-		sockets[i] = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM);
-		if (sockets[i] >= 0 && !port_net_bind(sockets[i], &address))
-			held++;
+		if (s < 0 || port_net_host_bind(s, &address, 1))
+		{
+			if (s >= 0)
+				port_net_host_close(s);
+			if (claim >= 0)
+				port_net_host_close(claim);
+			return -1;
+		}
+		if (!i)
+			claim = s;
+		else
+			port_net_host_close(s);
 	}
-	for (i = 0; i < sizeof(ports) / sizeof(ports[0]); i++)
-	{
-		if (sockets[i] >= 0)
-			port_net_host_close(sockets[i]);
-	}
-	return held == i;
+	return claim;
 }
 
 /* The base: the setting's, or the first whose ports are free, so that a
-   second copy on one PC plays beside the first. With none free it is the
-   default one, and the game's own binds then say what is in the way */
+   second copy on one PC plays beside the first. */
 static void port_net_choose_base(void)
 {
 	const char *base = getenv("PORT_ONLINE_PORT_BASE");
 	static unsigned int told;
-	int i;
-	port_net_base = PORT_NET_PORT_BASE_DEFAULT;
-	port_net_base_own_choice = 1;
+	static int claim = -1;
+	int i, first_error = 0;
 	if (base && *base)
 	{
 		char *end;
 		unsigned long value = strtoul(base, &end, 10);
 		if (!*end && value <= 0xffff)
 		{
+			if (claim >= 0)
+				port_net_host_close(claim);
+			claim = -1;
+			port_net_base_error = 0;
 			port_net_base = (unsigned int)value;
 			port_net_base_own_choice = 0;
+			return;
 		}
 	}
-	if (!port_net_base_own_choice)
+	/* Starting the transport reads the settings again. Keep the same
+	   ports even while the transport is down. */
+	if (claim >= 0)
 		return;
+	port_net_base = PORT_NET_PORT_BASE_DEFAULT;
+	port_net_base_own_choice = 1;
 	for (i = 0; i < PORT_NET_PORT_BASES; i++)
 	{
-		if (!port_net_base_is_free(PORT_NET_PORT_BASE_DEFAULT + i * PORT_NET_PORT_BASE_STEP))
+		unsigned int candidate = PORT_NET_PORT_BASE_DEFAULT + i * PORT_NET_PORT_BASE_STEP;
+		claim = port_net_claim_base(candidate);
+		if (claim < 0)
+		{
+			if (!i)
+				first_error = port_net_host_last_detail();
 			continue;
-		port_net_base = PORT_NET_PORT_BASE_DEFAULT + i * PORT_NET_PORT_BASE_STEP;
+		}
+		port_net_base = candidate;
 		break;
 	}
+	port_net_base_error = claim < 0 ? first_error : 0;
 	if (port_net_base != PORT_NET_PORT_BASE_DEFAULT && port_net_base != told)
 	{
 		told = port_net_base;

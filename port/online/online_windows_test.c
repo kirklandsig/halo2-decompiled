@@ -612,6 +612,7 @@ static void test_one_port(void)
 	alone_refused = 1;
 	address.port[1] = 0x36;
 	b = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM);
+	check(port_net_host_bind(b, &address, 1) == -1, "a port the system will not give us alone cannot claim a base");
 	check(!port_net_bind(b, &address), "a system that refuses the request still binds the port");
 	alone_refused = 0;
 	stand_in("bind", (void *)real_bind, NULL);

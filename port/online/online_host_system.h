@@ -7,7 +7,7 @@
    those two files includes this.
 
    Every socket call of online_host.h that is not named here is defined
-   by the host's part directly (open, bind, connect, send and receive on a
+   by the host's part directly (open, connect, send and receive on a
    stream, the options, shutdown, blocking or not, random bytes). */
 #ifndef PORT_ONLINE_HOST_SYSTEM_H
 #define PORT_ONLINE_HOST_SYSTEM_H
@@ -40,6 +40,9 @@ void port_net_host_error_text(int detail, char *text, int size);
 
 /* closes the host's socket: 0, or -1 with the failure recorded */
 int port_net_host_close(int s);
+
+/* A fresh socket used to choose a base must have the port to itself. */
+int port_net_host_bind(int s, const struct port_net_address *address, int choosing);
 
 /* a datagram with the port's header in front (online_host.h's
    port_net_send_frame and port_net_receive_frame, the arguments already

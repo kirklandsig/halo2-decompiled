@@ -348,10 +348,11 @@ writes a line on the standard error:
 
     port online: ERROR: cannot bind the game's port 1001 (the host's port 31001): ...
 
-Without `PORT_ONLINE_PORT_BASE` the port does not come to that: it takes
-30000, or else 30100, 30200 or 30300, where the game's five ports are free,
-and says so. Four copies on one PC, started at the same moment, find each
-other. With a base of the settings' own, or none of the four free, the link
+Without `PORT_ONLINE_PORT_BASE` a copy tries the bases 30000, 30100, 30200
+and 30300 in turn and says when it passes over the first. It takes port
+1003 plus the base before trying the others and keeps it for the rest of
+the run. So even four copies started together take different ports.
+With the base the settings name taken, or none of the four free, the link
 reads as down, so the main menu's system link item says that there is no
 network. The port is tried again once a second until it is free.
 
@@ -776,7 +777,8 @@ Output goes to `build/port/TAG/`.
 
 | Script | What it checks | Needs |
 | --- | --- | --- |
-| `build_test.py` | Offline answers: 159 checks. `--native`: 103 offline checks on the native build and 378 native ones, the name rule, and a stack overflow on each of the headset's threads. `--windows` builds both as Windows programs, with 67 checks of a real PC's ways, `--wine` runs them, `--windows-library ucrtbase` takes the other C library. `--cc`, `--std`, `--compiler gcc` and `--host-headers` are other ways to build. | clang; for Windows, `lld-link` and Wine's 32-bit DLLs |
+| `build_test.py` | Offline answers: 159 checks. `--native`: 103 offline checks on the native build and 378 native ones, the name rule, and a stack overflow on each of the headset's threads. `--windows` builds both as Windows programs, with 68 checks of a real PC's ways, `--wine` runs them, `--windows-library ucrtbase` takes the other C library. `--cc`, `--std`, `--compiler gcc` and `--host-headers` are other ways to build. | clang; for Windows, `lld-link` and Wine's 32-bit DLLs |
+| `online_host_test.py` | Two, three and four copies on one PC wait until all have chosen their ports, then take them. | Linux with the four ranges free, or run with `unshare -Urn python3 port/online/online_host_test.py` |
 | `changing_network_test.py` | 14 parts, 20 seconds: which card is taken, a cable out, another address, a network away for 1.5 to 13 seconds, a datagram that comes twice or to the wrong machine, floods. | Linux with user namespaces |
 | `home_network_test.py` | 17 layouts of two PCs' networks, 10 seconds each, below. `--windows host` or `client` makes that copy a Windows program. | the link; Linux with `nft` |
 | `headset_server_test.py` | The sound server goes and comes back. 6 seconds. | Linux |

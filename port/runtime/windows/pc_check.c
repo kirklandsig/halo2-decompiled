@@ -1905,6 +1905,7 @@ int port_net_record(int reason, int detail)
 }
 
 int PORT_NET_CALL port_net_fail(int reason) { return port_net_record(reason, 0); }
+int PORT_NET_CALL port_net_bind(int s, const struct port_net_address *address) { return port_net_host_bind(s, address, 0); }
 
 /* a card's broadcast address and the best card's own, as online_host.c works
    them out: which card is the best is the shared header's rule */
