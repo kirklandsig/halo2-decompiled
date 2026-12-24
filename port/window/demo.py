@@ -1531,6 +1531,8 @@ def make_windows_folder(args, sound):
     if name is not None and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .()-]{0,39}", name):
         print("demo.py: --build-name is up to 40 letters, digits, spaces, points and hyphens", file=sys.stderr)
         return 2
+    # (the player's folder's own maker has no words for a build's name yet)
+    maker = PLAYER_FOLDER.is_file() and not name
     start, guide = windows_texts(settings, name, bool(films))
     out = ROOT / "build" / "port" / args.tag
     image = out / "windows" / WINDOWS_IMAGE
@@ -1557,7 +1559,7 @@ def make_windows_folder(args, sound):
         print("demo.py: the link made no Windows program (%s), so nothing was put in %s" % (image, folder),
               file=sys.stderr)
         return 1
-    if PLAYER_FOLDER.is_file():
+    if maker:
         # the folder to hand on: it asks for the player's copy of the game by
         # itself, and has its page, the licence, the commit and a ZIP file
         return subprocess.run([sys.executable, str(PLAYER_FOLDER), "--built", args.tag, "--windows", str(folder)] + [
