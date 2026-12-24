@@ -41,7 +41,7 @@ bool swarm_creature_attach_to_body(long arg_2, s_swarm_attachment_marker const *
     object_set_position_and_axes(arg_2, &arg_1->field_60, NULL, NULL, NULL, false);
 local_6:
     object_link_to_parent_node(arg_3, arg_2, (short)(arg_1->field_0));
-    s_object_header_view *header = &((s_object_header_view *)g_4e0300->data)[arg_2 & 0xffff];
+    s_object_header_view *header = &((s_object_header_view *)g_object_headers->data)[arg_2 & 0xffff];
     header->flags &= ~0x20;
     if (local_0->field_134 == 0)
     {

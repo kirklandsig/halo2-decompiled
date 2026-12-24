@@ -18,7 +18,7 @@ struct s_local_user_identifier
 inline void machine_identifier_build(s_local_user_identifier *identifier, long index)
 {
 	memset(identifier, 0, sizeof(s_local_user_identifier));
-	identifier->value = (((((((__int64)g_4cf7cc[5] << 8 | (__int64)g_4cf7cc[4]) << 8 | (__int64)g_4cf7cc[3]) << 8 |
-		(__int64)g_4cf7cc[2]) << 8 | (__int64)g_4cf7cc[1]) << 8 | (__int64)g_4cf7cc[0]) << 16) | (__int64)index;
+	identifier->value = (((((((__int64)g_transport_hardware_address[5] << 8 | (__int64)g_transport_hardware_address[4]) << 8 | (__int64)g_transport_hardware_address[3]) << 8 |
+		(__int64)g_transport_hardware_address[2]) << 8 | (__int64)g_transport_hardware_address[1]) << 8 | (__int64)g_transport_hardware_address[0]) << 16) | (__int64)index;
 	identifier->signature = 0xbad00000;
 }

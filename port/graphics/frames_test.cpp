@@ -40,7 +40,7 @@
       answer the last count known, 0 or not */
 
 #include "test.h"
-#include "game_program.h"   /* g_43f2b0's words as game_program (test.py) */
+#include "game_program.h"   /* g_vertex_shader_builtin_code's words as game_program (test.py) */
 
 extern "C" char *__cdecl getenv(char const *name);
 /* the host C library's clock: seconds and nanoseconds, 32 bits each */

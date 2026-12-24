@@ -20,7 +20,7 @@ __declspec(noinline) short actor_behavior_find_level(long actor_index, short typ
 short actor_behavior_find_level(long actor_index, short type)
 {
 	short result = NONE;
-	s_slot_owner_entry *owner = (s_slot_owner_entry *)(g_4f55f0->data + (actor_index & 0xffff) * sizeof(s_slot_owner_entry));
+	s_slot_owner_entry *owner = (s_slot_owner_entry *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_slot_owner_entry));
 	short current = owner->current;
 	short level;
 
@@ -57,18 +57,18 @@ short __stdcall actor_behavior_command_script_choose(long actor_index, short lev
 		s_slot *child = level + 1 < 4 ? &actor->slots[level + 1] : NULL;
 		short type = child->type;
 		if (type >= 0 && type < k_slot_type_count &&
-			g_46eeb8[type]->unknown8 != g_46f348 &&
-			(g_46eeb8[type]->mask & g_4ee4ec) == g_4ee4ec &&
-			(g_557c40[type >> 5] & (1 << (type & 31))) && child->state == 0 &&
+			g_actor_behavior_handler_table[type]->unknown8 != g_actor_behavior_decision_stamp &&
+			(g_actor_behavior_handler_table[type]->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask &&
+			(g_actor_behavior_allowed_types[type >> 5] & (1 << (type & 31))) && child->state == 0 &&
 #if GAME_BUILD
 			/* the slot's whole address, as retail pushes it (0x1b2f42): some evaluators fill in the slot it points at, and
 			   a compiler that passes a bool as a byte would cut it short */
-			g_46eeb8[type]->evaluate_argument(actor_index, child, active) == g_46fbe8)
+			g_actor_behavior_handler_table[type]->evaluate_argument(actor_index, child, active) == g_actor_behavior_result_continue)
 #else
-			g_46eeb8[type]->evaluate(actor_index, child, *(bool *)&active) == g_46fbe8)
+			g_actor_behavior_handler_table[type]->evaluate(actor_index, child, *(bool *)&active) == g_actor_behavior_result_continue)
 #endif
 		{
-			result = g_46fbe8;
+			result = g_actor_behavior_result_continue;
 		}
 		else
 			state->child_active = false;
@@ -123,7 +123,7 @@ bool __stdcall actor_behavior_command_script_start(long actor_index, s_slot *slo
 // @retail 0x1b2e00
 void __stdcall actor_behavior_command_script_stop(long actor_index, s_slot *slot)
 {
-	s_actor_view *actor = (s_actor_view *)(g_4f55f0->data + (actor_index & 0xffff) * sizeof(s_actor_view));
+	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
 	s_command_script_behavior_state *state = (s_command_script_behavior_state *)slot;
 
 	if (!state->finished && actor->command_script_index != NONE)
@@ -137,12 +137,12 @@ void __stdcall actor_behavior_command_script_stop(long actor_index, s_slot *slot
 short __stdcall actor_behavior_command_script_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_command_script_behavior_state *state = (s_command_script_behavior_state *)slot;
-	short result = g_46fbe8;
+	short result = g_actor_behavior_result_continue;
 
 	if (actor_get(actor_index)->command_script_index == NONE)
 	{
 		state->finished = true;
-		result = g_46fbe4;
+		result = g_actor_behavior_result_none;
 	}
 	return result;
 }
@@ -158,7 +158,7 @@ s_slot_handler_1 g_actor_behavior_command_script_handler =
 	(t_slot_choose)actor_behavior_command_script_choose, 0, 0
 };
 
-/* behavior 0x81's update48 (its handler, g_47eff8, is in
+/* behavior 0x81's update48 (its handler, g_actor_behavior_path_recovery, is in
    actor_behavior_path_recovery.cpp): when the actor's prop is of type 1 or 2 the actor
    faces it */
 // @retail 0x1c22c0

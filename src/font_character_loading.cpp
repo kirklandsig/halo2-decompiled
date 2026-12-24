@@ -54,7 +54,7 @@ long async_count_pending_tasks(void);
 void global_preferences_flush(void);
 long font_character_decode_pixels(long size, void const *pixels, void *destination);
 
-extern c_data_allocator *g_468758;
+extern c_data_allocator *g_memory_virtual_allocator;
 
 
 /* a predicted character (0xc bytes) */
@@ -79,17 +79,17 @@ struct s_font_pixels
 
 #include "font_cache_characters.h"
 
-hash_table *g_54d570;
-s_record_pool *g_54d574;
-s_record_pool *g_54d578;
-s_record_pool *g_54d57c;
-s_physical_object *g_54d580;
-byte *g_54d584;
-long g_54d588;
+hash_table *g_font_glyph_lookup_table;
+s_record_pool *g_font_glyph_records;
+s_record_pool *g_font_cache_predictions;
+s_record_pool *g_font_cache_pixel_records;
+s_physical_object *g_font_cache_pixel_allocator;
+byte *g_font_cache_pixel_buffer;
+long g_font_cache_frame_count;
 
 
-#define FONT_PIXELS(datum_index) (&((s_font_pixels *)g_54d57c->data)[(datum_index) & 0xffff])
-#define PHYSICAL_BLOCK(datum_index) (&((s_physical_block *)g_54d580->blocks->data)[(datum_index) & 0xffff])
+#define FONT_PIXELS(datum_index) (&((s_font_pixels *)g_font_cache_pixel_records->data)[(datum_index) & 0xffff])
+#define PHYSICAL_BLOCK(datum_index) (&((s_physical_block *)g_font_cache_pixel_allocator->blocks->data)[(datum_index) & 0xffff])
 
 static __forceinline void async_wait(bool volatile *done)
 {
@@ -167,12 +167,12 @@ static inline void font_pixels_memory_new_frame(s_physical_object *physical)
 // @retail 0x1406b0
 void font_cache_update(void)
 {
-	font_pixels_memory_new_frame(g_54d580);
+	font_pixels_memory_new_frame(g_font_cache_pixel_allocator);
 
-	g_54d588++;
+	g_font_cache_frame_count++;
 
 	s_data_datum_iterator iterator;
-	iterator.data = g_54d578;
+	iterator.data = g_font_cache_predictions;
 	iterator.index = NONE;
 
 	while (data_datum_iterator_next_inlined(&iterator))
@@ -187,7 +187,7 @@ void font_cache_update(void)
 		{
 			if (font_cache_character_get_header(character_index))
 			{
-				record_pool_release(g_54d578, datum_index);
+				record_pool_release(g_font_cache_predictions, datum_index);
 			}
 		}
 	}
@@ -196,7 +196,7 @@ void font_cache_update(void)
 // @retail 0x1407d0
 long font_cache_get_character(long font_index, long character, s_font_cache_flags flags)
 {
-	long font = g_4e28f4[font_index];
+	long font = g_font_index_table[font_index];
 	long datum_index = font_cache_find_character(font, character);
 	bool wait = TEST_FIELD_BIT(flags.wait);
 
@@ -226,7 +226,7 @@ long font_cache_get_character(long font_index, long character, s_font_cache_flag
 		while (wait && !ready);
 	}
 
-	font_character_at_index(datum_index)->last_used_frame = g_54d588;
+	font_character_at_index(datum_index)->last_used_frame = g_font_cache_frame_count;
 
 	if (!ready)
 	{
@@ -254,7 +254,7 @@ bool font_cache_character_load_pixels(long datum_index, s_font_cache_flags flags
 		{
 			void *pixels = font_cache_pixels_get(character->pixels_index, wait);
 
-			PHYSICAL_BLOCK(character->pixels_index)->time = g_54d580->time;
+			PHYSICAL_BLOCK(character->pixels_index)->time = g_font_cache_pixel_allocator->time;
 			result = pixels != NULL;
 		}
 	}
@@ -298,35 +298,35 @@ PRIVATE bool __stdcall font_cache_compare(const void *key_a, const void *key_b);
 // @retail 0x1409d0
 void font_cache_initialize(void)
 {
-	g_54d574 = data_new_inlined("character data", 0x200, sizeof(s_font_character), 0, g_468758);
-	g_54d578 = data_new_inlined("predicted data", 0x100, sizeof(s_font_prediction), 0, g_468758);
-	g_54d570 = fixed_hash_table_allocate("font character hash table", sizeof(long), 0x400, font_cache_hash, font_cache_compare, 0x200, g_468758);
+	g_font_glyph_records = data_new_inlined("character data", 0x200, sizeof(s_font_character), 0, g_memory_virtual_allocator);
+	g_font_cache_predictions = data_new_inlined("predicted data", 0x100, sizeof(s_font_prediction), 0, g_memory_virtual_allocator);
+	g_font_glyph_lookup_table = fixed_hash_table_allocate("font character hash table", sizeof(long), 0x400, font_cache_hash, font_cache_compare, 0x200, g_memory_virtual_allocator);
 
-	data_make_valid_inlined(g_54d574);
-	data_make_valid_inlined(g_54d578);
+	data_make_valid_inlined(g_font_glyph_records);
+	data_make_valid_inlined(g_font_cache_predictions);
 }
 
 // @retail 0x140aa0
 void font_cache_dispose(void)
 {
-	if (g_54d570)
+	if (g_font_glyph_lookup_table)
 	{
-		g_54d570->allocator->deallocate(g_54d570);
-		g_54d570 = NULL;
+		g_font_glyph_lookup_table->allocator->deallocate(g_font_glyph_lookup_table);
+		g_font_glyph_lookup_table = NULL;
 	}
 
-	if (g_54d578)
+	if (g_font_cache_predictions)
 	{
 		// Read the pool receiver through a const pointer at this later use.
-		data_dispose(*(s_record_pool *const *)&g_54d578);
-		g_54d578 = NULL;
+		data_dispose(*(s_record_pool *const *)&g_font_cache_predictions);
+		g_font_cache_predictions = NULL;
 	}
 
-	if (g_54d574)
+	if (g_font_glyph_records)
 	{
 		// Read the second pool through a const pointer at this later use.
-		data_dispose(*(s_record_pool *const *)&g_54d574);
-		g_54d574 = NULL;
+		data_dispose(*(s_record_pool *const *)&g_font_glyph_records);
+		g_font_glyph_records = NULL;
 	}
 }
 
@@ -338,7 +338,7 @@ PRIVATE long font_cache_find_character(long font_index, long character)
 
 	key.font_index = font_index;
 	key.character = character;
-	hash_table_find_data(g_54d570, &key, &datum_index);
+	hash_table_find_data(g_font_glyph_lookup_table, &key, &datum_index);
 
 	return datum_index;
 }
@@ -350,13 +350,13 @@ PRIVATE long font_cache_new_character(long font_index, long character)
 
 	if (datum_index == NONE)
 	{
-		datum_index = record_pool_allocate(g_54d574);
+		datum_index = record_pool_allocate(g_font_glyph_records);
 		if (datum_index == NONE)
 		{
 			long oldest_age = 0;
 			s_data_datum_iterator iterator;
 
-			iterator.data = g_54d574;
+			iterator.data = g_font_glyph_records;
 			iterator.index = NONE;
 			while (data_datum_iterator_next_called(&iterator))
 			{
@@ -364,7 +364,7 @@ PRIVATE long font_cache_new_character(long font_index, long character)
 
 				if (!font_cache_character_in_use(iterator.datum_index))
 				{
-					long age = g_54d588 - candidate->last_used_frame;
+					long age = g_font_cache_frame_count - candidate->last_used_frame;
 
 					if (age > oldest_age)
 					{
@@ -377,7 +377,7 @@ PRIVATE long font_cache_new_character(long font_index, long character)
 			if (datum_index != NONE)
 			{
 				font_cache_delete_character(datum_index);
-				datum_index = datum_new_at_index_with_salt(g_54d574, datum_index);
+				datum_index = datum_new_at_index_with_salt(g_font_glyph_records, datum_index);
 			}
 		}
 
@@ -395,10 +395,10 @@ PRIVATE long font_cache_new_character(long font_index, long character)
 			local_d3550b->pixels_index = NONE;
 			local_d3550b->key.font_index = font_index;
 			// Read the frame counter and the table through const pointers at these later uses.
-			local_d3550b->last_used_frame = *(long const *)&g_54d588;
+			local_d3550b->last_used_frame = *(long const *)&g_font_cache_frame_count;
 			local_d3550b->render_index = NONE;
 
-			hash_table_insert_copy(*(hash_table *const *)&g_54d570, &local_d3550b->key, &datum_index);
+			hash_table_insert_copy(*(hash_table *const *)&g_font_glyph_lookup_table, &local_d3550b->key, &datum_index);
 		}
 	}
 
@@ -414,18 +414,18 @@ PRIVATE void font_cache_delete_character(long datum_index)
 
 	if (character->pixels_index != NONE)
 	{
-		g_54d580->block_delete(character->pixels_index);
+		g_font_cache_pixel_allocator->block_delete(character->pixels_index);
 	}
 
-	hash_table_remove(g_54d570, &character->key);
-	record_pool_release(g_54d574, datum_index);
+	hash_table_remove(g_font_glyph_lookup_table, &character->key);
+	record_pool_release(g_font_glyph_records, datum_index);
 }
 
 // @retail 0x140d50
 PRIVATE bool font_cache_character_in_use(long datum_index)
 {
 	s_font_character *character = font_character_at_index(datum_index);
-	bool in_use = g_54d588 - character->last_used_frame <= 1 ||
+	bool in_use = g_font_cache_frame_count - character->last_used_frame <= 1 ||
 		character->state == _font_character_state_reading_header_offset ||
 		character->state == _font_character_state_reading_header;
 
@@ -581,32 +581,32 @@ void font_cache_pixels_initialize(void)
 	{
 		GetLastError();
 	}
-	g_54d584 = buffer;
+	g_font_cache_pixel_buffer = buffer;
 
-	g_54d57c = data_new_inlined("font pixel data", 0x200, sizeof(s_font_pixels), 0, g_468758);
+	g_font_cache_pixel_records = data_new_inlined("font pixel data", 0x200, sizeof(s_font_pixels), 0, g_memory_virtual_allocator);
 
-	s_physical_object *physical = font_pixels_memory_create(g_468758);
-	g_54d580 = physical;
+	s_physical_object *physical = font_pixels_memory_create(g_memory_virtual_allocator);
+	g_font_cache_pixel_allocator = physical;
 	// Read the physical receiver through a const pointer at this later use.
-	(*(s_physical_object *const *)&g_54d580)->state = 2;
+	(*(s_physical_object *const *)&g_font_cache_pixel_allocator)->state = 2;
 
-	data_make_valid_inlined(g_54d57c);
+	data_make_valid_inlined(g_font_cache_pixel_records);
 }
 
 // @retail 0x141190
 void font_cache_pixels_dispose(void)
 {
-	if (g_54d580)
+	if (g_font_cache_pixel_allocator)
 	{
-		(*(c_data_allocator **)((byte *)g_54d580 + 0x6c))->deallocate(g_54d580);
-		g_54d580 = NULL;
+		(*(c_data_allocator **)((byte *)g_font_cache_pixel_allocator + 0x6c))->deallocate(g_font_cache_pixel_allocator);
+		g_font_cache_pixel_allocator = NULL;
 	}
 
-	if (g_54d57c)
+	if (g_font_cache_pixel_records)
 	{
 		// Read the pool through a const pointer at this later use.
-		data_dispose(*(s_record_pool *const *)&g_54d57c);
-		g_54d57c = NULL;
+		data_dispose(*(s_record_pool *const *)&g_font_cache_pixel_records);
+		g_font_cache_pixel_records = NULL;
 	}
 }
 
@@ -621,7 +621,7 @@ PRIVATE void __stdcall font_cache_pixels_delete(long pixels_index)
 	}
 
 	character->pixels_index = NONE;
-	record_pool_release(g_54d57c, pixels_index);
+	record_pool_release(g_font_cache_pixel_records, pixels_index);
 }
 
 // @retail 0x141290
@@ -674,11 +674,11 @@ PRIVATE bool font_cache_character_allocate_pixels(long datum_index, bool wait)
 	else if (character->state == _font_character_state_ready)
 	{
 		long size = character->header.pixels_size;
-		long block_index = physical_memory_allocator_reserve(g_54d580, size, 1);
+		long block_index = physical_memory_allocator_reserve(g_font_cache_pixel_allocator, size, 1);
 
 		if (block_index != NONE)
 		{
-			long pixels_index = datum_new_at_index_with_salt(g_54d57c, block_index);
+			long pixels_index = datum_new_at_index_with_salt(g_font_cache_pixel_records, block_index);
 
 			if (pixels_index != NONE)
 			{
@@ -706,7 +706,7 @@ PRIVATE bool font_cache_character_allocate_pixels(long datum_index, bool wait)
 PRIVATE byte *font_cache_pixels_get_buffer(long pixels_index)
 {
 	// Read the pixel buffer through a const pointer, as the file's other pools are.
-	return *(byte *const *)&g_54d584 + (PHYSICAL_BLOCK(pixels_index)->offset << g_54d580->page_shift);
+	return *(byte *const *)&g_font_cache_pixel_buffer + (PHYSICAL_BLOCK(pixels_index)->offset << g_font_cache_pixel_allocator->page_shift);
 }
 
 // @retail 0x141480
@@ -736,7 +736,7 @@ bool font_cache_predict_character(s_font_prediction_argument font_index, s_font_
 		s_record_pool_iterator iterator;
 		s_font_prediction *prediction;
 
-		iterator.data = g_54d578;
+		iterator.data = g_font_cache_predictions;
 		iterator.index = NONE;
 		while ((prediction = (s_font_prediction *)data_iterator_next_inlined(&iterator)) != NULL)
 		{
@@ -748,10 +748,10 @@ bool font_cache_predict_character(s_font_prediction_argument font_index, s_font_
 
 		if (!prediction)
 		{
-			long datum_index = record_pool_allocate(g_54d578);
+			long datum_index = record_pool_allocate(g_font_cache_predictions);
 			if (datum_index != NONE)
 			{
-				prediction = (s_font_prediction *)&((s_font_prediction *)g_54d578->data)[datum_index & 0xffff];
+				prediction = (s_font_prediction *)&((s_font_prediction *)g_font_cache_predictions->data)[datum_index & 0xffff];
 				prediction->font_index = font_index;
 				prediction->character = character;
 			}

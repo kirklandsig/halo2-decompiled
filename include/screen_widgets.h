@@ -67,7 +67,7 @@ struct s_profile_edit
 };
 
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern s_profile_edit g_54e5d0;
+extern s_profile_edit g_profile_edit_state;
 #endif
 
 /* the game variant being edited (or shown when no session holds one) and

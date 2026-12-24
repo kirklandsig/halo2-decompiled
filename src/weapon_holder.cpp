@@ -112,8 +112,8 @@ struct s_object_tag
 	s_tag_link *links;
 };
 
-#define OBJECT_HEADER(index) (&((s_object_header *)g_4e0300->data)[(index) & 0xffff])
-#define OBJECT_TAG(object) ((s_object_tag *)g_4e3b44[(object)->tag_index & 0xffff].data)
+#define OBJECT_HEADER(index) (&((s_object_header *)g_object_headers->data)[(index) & 0xffff])
+#define OBJECT_TAG(object) ((s_object_tag *)g_tag_instances[(object)->tag_index & 0xffff].data)
 
 // Tells whether the weapon is in the idle state with both triggers idle.
 // @retail 0x101e80
@@ -223,12 +223,12 @@ long weapon_find_operating_unit(long object_index)
 
 /* an object, with its header's address formed as well although nothing
    reads it: that keeps a later lookup of the same object from reusing this
-   one, so g_4e0300's data pointer and the object are read again for each
+   one, so g_object_headers's data pointer and the object are read again for each
    lookup, as in retail (the idiom of 0xe5470's e5470_object_get) */
 PRIVATE inline s_object *object_get_102100(long object_index)
 {
-	s_object *object = ((s_object_header *)((object_index & 0xffff) * sizeof(s_object_header) + (byte *)g_4e0300->data))->object;
-	s_object_header *local_header = (s_object_header *)((object_index & 0xffff) * sizeof(s_object_header) + (byte *)g_4e0300->data);
+	s_object *object = ((s_object_header *)((object_index & 0xffff) * sizeof(s_object_header) + (byte *)g_object_headers->data))->object;
+	s_object_header *local_header = (s_object_header *)((object_index & 0xffff) * sizeof(s_object_header) + (byte *)g_object_headers->data);
 
 	return object;
 }
@@ -246,7 +246,7 @@ bool weapon_barrel_shot_is_due(short link_index, long object_index, bool *out_a,
 
 	real duration = (tag_link->end - tag_link->start) * link->rate + tag_link->start;
 	if (duration > 0.0001f)
-		rate = (real)g_510c54->field_2_3 / duration;
+		rate = (real)g_game_time_globals->field_2_3 / duration;
 	else
 		rate = 0.0f;
 
@@ -343,7 +343,7 @@ real weapon_trigger_get_charge_fraction(long object_index, short slot_index)
 		switch (slot->state)
 		{
 		case 1:
-			result = 1.0f - (real)slot->value / tag->slots[slot_index].duration * g_510c54->rate;
+			result = 1.0f - (real)slot->value / tag->slots[slot_index].duration * g_game_time_globals->rate;
 			break;
 		case 2:
 			result = 1.0f;

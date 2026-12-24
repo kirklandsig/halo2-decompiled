@@ -21,7 +21,7 @@ struct s_havok_object_pointer_array
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
 			long const capacity = capacity_and_flags & 0x7fffffff;
-			g_memory_2d88a0->release_block(data, capacity * sizeof(void *), 0x12);
+			g_havok_block_allocator->release_block(data, capacity * sizeof(void *), 0x12);
 		}
 	}
 

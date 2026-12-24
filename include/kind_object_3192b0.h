@@ -32,10 +32,10 @@ public:
 
 	static void operator delete(void *object)
 	{
-		g_memory_2d88a0->release_block(object, ((c_sized_reference *)object)->flags, 0x26);
+		g_havok_block_allocator->release_block(object, ((c_sized_reference *)object)->flags, 0x26);
 	}
 };
 
-extern c_havok_shared_deactivator g_480bb8;
+extern c_havok_shared_deactivator g_havok_shared_deactivator;
 
 #endif

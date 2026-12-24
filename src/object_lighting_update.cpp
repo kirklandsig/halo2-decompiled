@@ -5,9 +5,9 @@
 #include "real_math_types.h"
 #include "object_tag_definitions.h"
 
-extern s_record_pool *g_509434;
-extern dword g_4ba034;
-extern bool g_467464;
+extern s_record_pool *g_object_lighting_cache_pool;
+extern dword g_render_frame_number;
+extern bool g_object_lighting_blend_enabled;
 long object_lighting_sample_environment(long object_index, bool value, s_effect_color_query *query);
 void object_lighting_build_record(long type, s_effect_color_query const *query, long flag, s_lighting_record *record);
 void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
@@ -26,12 +26,12 @@ void packed_color_approach(dword *current, dword const *target, real step);
 // @retail 0x3dfe0
 void object_render_state_update_lighting(long cache_index, long object_index, real priority)
 {
-    s_object_lighting_cache *cache = (s_object_lighting_cache *)(g_509434->data + (cache_index & 0xffff) * 0x100);
-    long elapsed = g_4ba034 - cache->sample_time;
+    s_object_lighting_cache *cache = (s_object_lighting_cache *)(g_object_lighting_cache_pool->data + (cache_index & 0xffff) * 0x100);
+    long elapsed = g_render_frame_number - cache->sample_time;
     if (!elapsed) return;
     bool update = false;
-    long update_elapsed = g_4ba034 - cache->update_time;
-    byte *object = ((s_object_render_header_view *)g_4e0300->data)[object_index & 0xffff].object;
+    long update_elapsed = g_render_frame_number - cache->update_time;
+    byte *object = ((s_object_render_header_view *)g_object_headers->data)[object_index & 0xffff].object;
     bool force = !cache->initialized || !cache->valid;
     if (elapsed < 0) elapsed = 1;
     bool sample;
@@ -63,7 +63,7 @@ void object_render_state_update_lighting(long cache_index, long object_index, re
         }
         if (!stationary)
         {
-            cache->sample_time = g_4ba034;
+            cache->sample_time = g_render_frame_number;
             if ((byte)object_lighting_sample_environment(object_index, force, &cache->target))
             {
                 cache->valid = true;
@@ -72,7 +72,7 @@ void object_render_state_update_lighting(long cache_index, long object_index, re
         }
     }
     if (!cache->valid) return;
-    if (cache->initialized && g_467464 && !update)
+    if (cache->initialized && g_object_lighting_blend_enabled && !update)
     {
         s_effect_color_query *current = &cache->current;
         s_effect_color_query const *target = &cache->target;
@@ -97,8 +97,8 @@ void object_render_state_update_lighting(long cache_index, long object_index, re
     long type = NONE;
     if (cache->parent != NONE)
     {
-        byte *parent = ((s_object_render_header_view *)g_4e0300->data)[cache->parent & 0xffff].object;
-        s_object_definition *definition = (s_object_definition *)g_4e3b44[*(long *)parent & 0xffff].bytes;
+        byte *parent = ((s_object_render_header_view *)g_object_headers->data)[cache->parent & 0xffff].object;
+        s_object_definition *definition = (s_object_definition *)g_tag_instances[*(long *)parent & 0xffff].bytes;
         type = definition->object_type;
         if ((bool)(((*(dword *)(parent + 4)) >> 13) & 1)) special = 1;
         if ((bool)((definition->flags >> 1) & 1)) special |= 1;

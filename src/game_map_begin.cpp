@@ -22,13 +22,13 @@ struct s_subsystem_map_begin_entry
 void __stdcall game_map_begin(s_game_options const *options)
 {
 	_control87(0x9001f, 0xfffff);
-	g_4e6948->unknown00 = 1;
+	g_current_game_options->unknown00 = 1;
 	game_options_apply(options);
 	for (dword i = 0; i < 68; i++)
 	{
-		if ((*(s_subsystem_map_begin_entry const (*)[68])((byte const *)g_440dd8 + 8))[i].field_0)
-			(*(s_subsystem_map_begin_entry const (*)[68])((byte const *)g_440dd8 + 8))[i].field_0();
+		if ((*(s_subsystem_map_begin_entry const (*)[68])((byte const *)g_game_subsystem_callback_table + 8))[i].field_0)
+			(*(s_subsystem_map_begin_entry const (*)[68])((byte const *)g_game_subsystem_callback_table + 8))[i].field_0();
 	}
-	g_4e6948->unknown00 = 0;
-	g_4e6948->flag = 1;
+	g_current_game_options->unknown00 = 0;
+	g_current_game_options->flag = 1;
 }

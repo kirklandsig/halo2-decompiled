@@ -1,6 +1,6 @@
 /* MAIN_MENU_MUSIC.H: the main menu's music (src/main_menu_music.cpp): which
    screens want it, the looping sound that plays it, and how long it has been
-   silent. The window manager (g_54d598, +0x1248) holds its state. */
+   silent. The window manager (g_window_manager, +0x1248) holds its state. */
 
 #ifndef MAIN_MENU_MUSIC_H
 #define MAIN_MENU_MUSIC_H
@@ -21,7 +21,7 @@ struct s_main_menu_music
 	long wanted;
 	/* whether the current screen wants it */
 	long enabled;
-	/* when it last started or stopped (user interface time, g_54d5b8) */
+	/* when it last started or stopped (user interface time, g_window_manager_time_ms) */
 	dword time;
 	/* its looping sound, or NONE */
 	long sound_index;

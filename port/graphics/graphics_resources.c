@@ -28,10 +28,10 @@ static BYTE *port_container_bits(struct D3DPixelContainer const *container, DWOR
 /* D3DDevice_CreateTexture2(width, height, depth, levels, usage, format,
    type): texture_create_2d (flat: depth 1), texture_build_cubemap (cube: width
    = height = the edge) and texture_build_volume (volume) pass the levels the
-   bitmap has (levels + 1), a usage word from g_43e8a8 and a device format
-   from g_450768 (row 0 swizzled, row 1 linear), and test the result for
-   null; then the game locks level 0 (placeholder_textures_create fills g_485ae4,
-   g_485ae8 and g_485aec), takes level 0's surface (small_render_targets_create) and
+   bitmap has (levels + 1), a usage word from g_texture_usage_flags_table and a device format
+   from g_texture_hardware_format_table (row 0 swizzled, row 1 linear), and test the result for
+   null; then the game locks level 0 (placeholder_textures_create fills g_placeholder_flat_texture,
+   g_placeholder_volume_texture and g_placeholder_cube_texture), takes level 0's surface (small_render_targets_create) and
    releases each with D3DResource_Release (small_render_targets_dispose). So: a header
    of the game's texture form (the common word 0x1040001 its inlined
    creation writes, the format word as texture_cache_bitmap_build_texture
@@ -93,9 +93,9 @@ struct D3DTexture *WINAPI port_D3DDevice_CreateTexture2(UINT width, UINT height,
 	return (struct D3DTexture *)&r->header.container;
 }
 
-/* D3DDevice_CreatePalette2(size): device_palette_new passes g_43e8d8[index]
+/* D3DDevice_CreatePalette2(size): device_palette_new passes g_device_palette_size_table[index]
    (3, 2, 1 or 0) and tests the result for null; palette_create_from_colors then locks
-   it and copies g_43e8e8[index] colours (32, 64, 128 or 256: 256 >> size)
+   it and copies g_palette_color_count_table[index] colours (32, 64, 128 or 256: 256 >> size)
    into it, and the game sets it on the four stages (render_device_initialize). So:
    a palette header (0xc bytes) and its colours, zero-filled. */
 PORT_GFX_EXPORT(D3DDevice_CreatePalette2, "_D3DDevice_CreatePalette2@4");
@@ -109,7 +109,7 @@ struct D3DPalette *WINAPI port_D3DDevice_CreatePalette2(D3DPALETTESIZE size)
 }
 
 /* XGSetPaletteHeader(size, palette, data): lightmap_palettes_load fills
-   g_484dd0's 32 headers (0xc bytes each) over the palettes in the map's
+   g_lightmap_palettes's 32 headers (0xc bytes each) over the palettes in the map's
    tag data, passing D3DPALETTE_256 and the colours' address with bit 31
    cleared; lightmap_palette_get_color then reads the colours at data | 0x80000000.
    So: the common word of a palette with one reference (0x30001, the
@@ -175,7 +175,7 @@ static int port_is_set(void const *header)
    surface before its texture; placeholder_textures_dispose; bitmap_release_texture_and_memory's
    bitmaps), what it got (frame_buffers_release, back_buffer_swap, screen_overlay_draw:
    frame buffers) and one header it built itself (decals_free_vertex_memory's
-   g_509444); it never
+   g_decal_vertex_buffer); it never
    reads the result. One reference less; a resource the device created
    goes away with its last (a level's surface releases its texture); a
    header the game built itself only loses the reference. Lane 7's round
@@ -328,7 +328,7 @@ void port_resource_wait_counts(unsigned long counts[3])
    whole epoch, as before, and so does any other kind of header (a
    palette, a header with no size). With the switch at 2 it marks the
    kept textures over its first page alone: the geometry cache's memory
-   is a region of its own for the map (g_4e6494, geometry_cache_memory_initialize), from
+   is a region of its own for the map (g_geometry_cache_memory, geometry_cache_memory_initialize), from
    which no texture is drawn, and a texture whose memory goes back to the
    memory's pools goes through its own busy test first (the texture
    cache's blocks through texture_cache_block_delete, an entry's data
@@ -452,7 +452,7 @@ static void port_lock(struct D3DPixelContainer const *container, DWORD face, UIN
 }
 
 /* D3DTexture_LockRect(texture, level, locked, rectangle, flags):
-   placeholder_textures_create (g_485ae4, level 0), bitmap_lock_pixels (flags from its
+   placeholder_textures_create (g_placeholder_flat_texture, level 0), bitmap_lock_pixels (flags from its
    caller) and exposure_curve_build write rows at the bits, pitch apart; only the
    bits and the pitch are read. */
 PORT_GFX_EXPORT(D3DTexture_LockRect, "_D3DTexture_LockRect@20");
@@ -474,7 +474,7 @@ void WINAPI port_D3DTexture_UnlockRect(struct D3DTexture *texture, UINT level)
 }
 
 /* D3DCubeTexture_LockRect(texture, face, level, locked, rectangle, flags):
-   placeholder_textures_create locks level 0 of each of g_485aec's six faces and fills
+   placeholder_textures_create locks level 0 of each of g_placeholder_cube_texture's six faces and fills
    it; bits and pitch as above, per face. */
 PORT_GFX_EXPORT(D3DCubeTexture_LockRect, "_D3DCubeTexture_LockRect@24");
 void WINAPI port_D3DCubeTexture_LockRect(struct D3DCubeTexture *texture, D3DCUBEMAP_FACES face, UINT level,
@@ -494,7 +494,7 @@ void WINAPI port_D3DCubeTexture_UnlockRect(struct D3DCubeTexture *texture, D3DCU
 }
 
 /* D3DVolumeTexture_LockBox(texture, level, locked, box, flags):
-   placeholder_textures_create locks level 0 of g_485ae8 and fills it slice by slice
+   placeholder_textures_create locks level 0 of g_placeholder_volume_texture and fills it slice by slice
    from the bits alone (the platform header's box is the bits word only,
    so only that word is written). */
 PORT_GFX_EXPORT(D3DVolumeTexture_LockBox, "_D3DVolumeTexture_LockBox@20");
@@ -522,7 +522,7 @@ void WINAPI port_D3DVolumeTexture_UnlockBox(struct D3DVolumeTexture *texture, UI
 }
 
 /* D3DPalette_Lock2(palette, flags): palette_create_from_colors copies
-   g_43e8e8[index] colours to the pointer it returns when it is not null. */
+   g_palette_color_count_table[index] colours to the pointer it returns when it is not null. */
 PORT_GFX_EXPORT(D3DPalette_Lock2, "_D3DPalette_Lock2@8");
 D3DCOLOR *WINAPI port_D3DPalette_Lock2(struct D3DPalette *palette, DWORD flags)
 {
@@ -545,7 +545,7 @@ void WINAPI port_D3DPalette_Unlock(struct D3DPalette *palette)
 /* ---- surfaces ---- */
 
 /* D3DTexture_GetSurfaceLevel2(texture, level): small_render_targets_create takes level
-   0 of its two 64 x 64 render textures (g_509378, g_509380), tests each
+   0 of its two 64 x 64 render textures (g_small_render_target_surface, g_small_render_target_blur_surface), tests each
    for null and releases them before the textures (small_render_targets_dispose). So:
    a surface header (0x18 bytes) over the level's memory, with the
    texture as its parent, holding a reference on the texture. */
@@ -629,7 +629,7 @@ void WINAPI port_D3DSurface_UnlockRect(struct D3DSurface *surface)
 /* D3D::PixelJar::FindSurfaceWithinTexture(container, face, level, bits,
    pitch, width, height, slice): screen_overlay_draw (the back buffer) and
    exposure_histogram_read_back (the histogram texture, a header of the game's own in
-   g_4b4b58) pass face 0 and level 0 and read the bits (screen_overlay_draw
+   g_render_targets) pass face 0 and level 0 and read the bits (screen_overlay_draw
    ORs 0xf0000000 into them), the pitch (exposure_histogram_read_back reads pitch / 4
    pixels a row) and the width and height. A container with no data gives
    null bits and zero sizes. The memory holds what the device has put in

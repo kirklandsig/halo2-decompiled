@@ -8,7 +8,7 @@ struct s_sound_wma_codec_view
 };
 
 class c_wma_codec;
-extern c_wma_codec g_47f0d0;
+extern c_wma_codec g_sound_stream_wma_codec;
 
 void sound_wma_allocate_packets(s_sound_wma_codec_view *p);
 
@@ -18,7 +18,7 @@ void __stdcall sound_wma_memory_initialize(long stage)
 {
 	if (stage == 1)
 	{
-		sound_wma_allocate_packets((s_sound_wma_codec_view *)&g_47f0d0);
+		sound_wma_allocate_packets((s_sound_wma_codec_view *)&g_sound_stream_wma_codec);
 	}
 }
 
@@ -26,8 +26,8 @@ void __stdcall sound_wma_memory_initialize(long stage)
 // @retail 0x21ebe0
 void sound_wma_memory_dispose(void)
 {
-	if (((s_sound_wma_codec_view *)&g_47f0d0)->field14)
+	if (((s_sound_wma_codec_view *)&g_sound_stream_wma_codec)->field14)
 	{
-		((s_sound_wma_codec_view *)&g_47f0d0)->field14 = 0;
+		((s_sound_wma_codec_view *)&g_sound_stream_wma_codec)->field14 = 0;
 	}
 }

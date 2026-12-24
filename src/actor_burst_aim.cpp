@@ -92,9 +92,9 @@ void actor_prepare_burst_aim(long actor_index, byte const *pattern_data, byte co
 	actor->second_barrel = actor->special_second_barrel;
 	actor->special_second_barrel = false;
 
-	real seconds = random_real_between(&g_4e7408->unknown0, __FILE__, __LINE__, pattern->duration.lo, pattern->duration.hi);
-	actor->timer = (short)real_to_long(seconds * (real)g_510c54->field_2_3);
-	actor->unknown718 = g_510c54->game_time;
+	real seconds = random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, pattern->duration.lo, pattern->duration.hi);
+	actor->timer = (short)real_to_long(seconds * (real)g_game_time_globals->field_2_3);
+	actor->unknown718 = g_game_time_globals->game_time;
 	actor->unknown714 = actor->unknown5d0;
 
 	actor->projectile_error = pattern->projectile_error;
@@ -140,7 +140,7 @@ void actor_prepare_burst_aim(long actor_index, byte const *pattern_data, byte co
 		real distance = (real)sqrt(direction.j * direction.j + direction.k * direction.k + direction.i * direction.i);
 		actor->burst_distance = distance;
 
-		if ((random_next(&g_4e7408->unknown0) & 0x8000) > 0)
+		if ((random_next(&g_random_seeds->unknown0) & 0x8000) > 0)
 			vector3f_negate_ab(&side, &side);
 		real origin_angle_bound = pattern->origin_angle;
 		real length_low = pattern->return_length.lo;
@@ -148,9 +148,9 @@ void actor_prepare_burst_aim(long actor_index, byte const *pattern_data, byte co
 		real return_angle_bound = pattern->return_angle;
 		real radius = pattern->origin_radius;
 		real angular_velocity = pattern->angular_velocity;
-		real origin_angle = random_real_between(&g_4e7408->unknown0, __FILE__, __LINE__, -origin_angle_bound, origin_angle_bound);
-		real return_angle = random_real_between(&g_4e7408->unknown0, __FILE__, __LINE__, -return_angle_bound, return_angle_bound) + origin_angle;
-		real length = random_real_between(&g_4e7408->unknown0, __FILE__, __LINE__, length_low, length_high);
+		real origin_angle = random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, -origin_angle_bound, origin_angle_bound);
+		real return_angle = random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, -return_angle_bound, return_angle_bound) + origin_angle;
+		real length = random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, length_low, length_high);
 
 		if (radius > 0.0f && distance > 0.0f && (real)atan2(radius, distance) > pattern->maximum_error_angle)
 			radius = (real)tan(pattern->maximum_error_angle) * distance;
@@ -160,7 +160,7 @@ void actor_prepare_burst_aim(long actor_index, byte const *pattern_data, byte co
 		if (actor->timer > 0 && angular_velocity > 0.0f)
 		{
 			real ticks = (real)actor->timer;
-			real angle = g_510c54->rate * ticks * angular_velocity;
+			real angle = g_game_time_globals->rate * ticks * angular_velocity;
 
 			if (angle > 0.7853981852531433f)
 				angle = 0.7853981852531433f;

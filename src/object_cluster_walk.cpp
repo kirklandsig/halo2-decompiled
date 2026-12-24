@@ -49,7 +49,7 @@ struct s_object_cluster_header
     s_object_cluster_view *object;
 };
 
-#define OBJECT_GET(index) (((s_object_cluster_header *)g_4e0300->data)[(index) & 0xffff].object)
+#define OBJECT_GET(index) (((s_object_cluster_header *)g_object_headers->data)[(index) & 0xffff].object)
 
 // Starts an iteration over the clusters of an object's root parent and
 // returns the first cluster, or NONE.

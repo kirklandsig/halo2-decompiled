@@ -119,5 +119,5 @@ long sound_interpolate_gain(long curve, real lower, real upper, real t)
 long __stdcall sound_gain_from_silence(long curve, real gain, real scale)
 {
 	scale = PIN(scale, 0.0f, 1.0f);
-	return sound_interpolate_gain(curve, g_44a0b4.value, gain, scale);
+	return sound_interpolate_gain(curve, g_sound_silence_db.value, gain, scale);
 }

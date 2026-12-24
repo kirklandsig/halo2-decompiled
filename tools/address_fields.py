@@ -151,7 +151,7 @@ def main():
     table = read_globals()
     if args.found:
         for name, base in found_addresses(refs, table):
-            print(f'{base:08x},{name}')
+            print(f'{base:08x},{name},')
         return
     found = {name for name, _, _ in refs}
     for name in args.names:

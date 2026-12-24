@@ -28,7 +28,7 @@
    taps at one time on two pads each read by its own pad, and its unplug
    a removal of the second port alone. Then the game's ticks and levels:
    the test is the game here, with time globals of its own (the script
-   reads the game's by name, g_510c54): a step at a level that has begun
+   reads the game's by name, g_game_time_globals): a step at a level that has begun
    made at once, a mark at the next level's start and a tap three ticks
    into that level (not at its tick 2, at its tick 3), and a tap five ticks
    on that comes at the fifth tick counted when the level goes back to an
@@ -97,7 +97,7 @@ struct s_game_time_globals
 	long game_time;
 	float rest[6];
 };
-s_game_time_globals *g_510c54;
+s_game_time_globals *g_game_time_globals;
 static s_game_time_globals g_time;
 
 /* a folder's path and a name (the root is far shorter than the buffers) */
@@ -283,7 +283,7 @@ int main()
 	port_gamepad_disconnect(claimed);
 	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
 	/* the game's time globals made, no level running yet */
-	g_510c54 = &g_time;
+	g_game_time_globals = &g_time;
 	QueryPerformanceFrequency(&g_frequency);
 	QueryPerformanceCounter(&g_start);
 	XInitDevices(1, device_types);

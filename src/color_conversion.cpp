@@ -54,7 +54,7 @@ struct s_color_table_globals
 // @retail 0x1318a0
 byte *scenario_get_planar_fog_entry(long index)
 {
-	s_color_table_globals *globals = (s_color_table_globals *)g_4e0350;
+	s_color_table_globals *globals = (s_color_table_globals *)g_scenario;
 	byte *result = 0;
 
 	if (globals && index >= 0 && index < globals->count)

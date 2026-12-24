@@ -26,7 +26,7 @@ struct s_cached_profile_files
 	} entries[1];
 };
 
-extern void *g_51ea14;
+extern void *g_saved_game_storage_cache;
 
 void sound_system_update_while_waiting(void);
 bool saved_game_file_get_location(long file_index, void *location);
@@ -66,7 +66,7 @@ bool saved_game_file_read_blocking(long file_index, void *buffer, long size)
 		}
 		result = task.succeeded;
 		if (!result)
-			g_55c154 = task.state;
+			g_saved_game_storage_last_error = task.state;
 	}
 	return result;
 }
@@ -77,9 +77,9 @@ bool saved_game_file_read_async(long file_index, void *buffer, long size, s_save
 {
 	bool result = false;
 
-	if ((bool)(((dword)file_index >> 21) & 1) && g_51ea14)
+	if ((bool)(((dword)file_index >> 21) & 1) && g_saved_game_storage_cache)
 	{
-		s_cached_profile_files *files = (s_cached_profile_files *)g_51ea14;
+		s_cached_profile_files *files = (s_cached_profile_files *)g_saved_game_storage_cache;
 		long index = (file_index >> 8) & 0x1fff;
 		long bounded_index = index < 0 ? 0 : index > files->count - 1 ? files->count - 1 : index;
 		if (bounded_index == index && (dword)size <= 0x1e0)

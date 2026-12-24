@@ -39,8 +39,8 @@ short vector3f_get_dominant_axis(vector3f const *v);
 PRIVATE inline void collision_project_prism_vertex(point3f const *point, short axis,
 	byte side, point2f *out)
 {
-	real x = point->n[g_440b94[axis * 2 + side][0]];
-	real y = point->n[g_440b94[axis * 2 + side][1]];
+	real x = point->n[g_projection_axis_order_table[axis * 2 + side][0]];
+	real y = point->n[g_projection_axis_order_table[axis * 2 + side][1]];
 	out->x = x;
 	out->y = y;
 }
@@ -73,7 +73,7 @@ PRIVATE __forceinline void collision_store_projected_face(real thickness, short 
 			prism->field_10.d -= prism->field_10.k * height;
 			if (prism->field_24 != 2)
 			{
-				short axis = g_440b94[prism->field_24 * 2 + prism->field_26][1] == 2;
+				short axis = g_projection_axis_order_table[prism->field_24 * 2 + prism->field_26][1] == 2;
 				for (short i = 0; i < prism->field_28; ++i)
 					((real *)&prism->field_2c[i])[axis] -= height;
 			}
@@ -135,7 +135,7 @@ PRIVATE __forceinline void collision_add_edge_prism(real thickness, short count,
 			prism->field_10.d -= prism->field_10.k * height;
 			if (prism->field_24 != 2)
 			{
-				short axis = g_440b94[prism->field_24 * 2 + prism->field_26][1] == 2;
+				short axis = g_projection_axis_order_table[prism->field_24 * 2 + prism->field_26][1] == 2;
 				for (short i = 0; i < prism->field_28; ++i)
 					((real *)&prism->field_2c[i])[axis] -= height;
 			}

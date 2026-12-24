@@ -18,7 +18,7 @@ static __forceinline long real_to_long(real value);
 // @flags /O2 /Gr /arch:SSE
 
 /* the 20 icosahedron faces (retail 0x475480..0x475890) */
-s_direction_face g_475480[20] =
+s_direction_face g_icosahedron_face_frames_table[20] =
 {
 	{ 1.0f, { { { 0.0f, 0.0f, 1.0f } }, { { 0.934171975f, -0.356822014f, 0.0f } }, { { 0.356822014f, 0.934171975f, 0.0f } } }, { { 0.0f, 1.61803401f, -1.0f } } },
 	{ 1.0f, { { { 0.0f, 0.0f, -1.0f } }, { { -0.934171975f, -0.356822014f, 0.0f } }, { { -0.356822014f, 0.934171975f, 0.0f } } }, { { 0.0f, 1.61803401f, 1.0f } } },
@@ -98,7 +98,7 @@ static __forceinline void decode_direction(long index, vector3f *direction)
 	real x = direction->i;
 	real y = direction->j;
 	real z = direction->k;
-	s_direction_face const *face = &g_475480[index >> 12];
+	s_direction_face const *face = &g_icosahedron_face_frames_table[index >> 12];
 	if (face->scale != 1.f)
 	{
 		x = face->scale * x;
@@ -115,7 +115,7 @@ static __forceinline void decode_direction(long index, vector3f *direction)
 void bitstream_write_forward_and_up(s_bitstream *stream, vector3f const *up, vector3f const *forward)
 {
 	vector3f direction;
-	if (!(fabs(forward->i - g_4687b0->i) < k_real_epsilon && fabs(forward->j - g_4687b0->j) < k_real_epsilon && fabs(forward->k - g_4687b0->k) < k_real_epsilon))
+	if (!(fabs(forward->i - g_real_math_up3d->i) < k_real_epsilon && fabs(forward->j - g_real_math_up3d->j) < k_real_epsilon && fabs(forward->k - g_real_math_up3d->k) < k_real_epsilon))
 	{
 		long index = direction_pack_unit_vector(forward);
 		bitstream_write_flag(stream, false);
@@ -132,7 +132,7 @@ void bitstream_write_forward_and_up(s_bitstream *stream, vector3f const *up, vec
 	else
 	{
 		bitstream_write_flag(stream, true);
-		direction = *g_4687b0;
+		direction = *g_real_math_up3d;
 	}
 	real angle = direction_get_roll_angle(&direction, up);
 	bitstream_write_number(stream, real_to_long((angle - -k_pi) * 40.42535400390625f), 8);
@@ -152,7 +152,7 @@ void bitstream_read_direction_and_length(s_bitstream *stream, vector3f *out, rea
 		vector3f_assign(out, magnitude * direction.i, magnitude * direction.j, magnitude * direction.k);
 	}
 	else
-		*out = *g_4687a4;
+		*out = *g_real_math_zero_vector3d;
 }
 
 // Tells whether two vectors have the same direction and length once written to a stream.

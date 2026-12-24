@@ -23,7 +23,7 @@ dword zlib_block_get_unpacked_size(void *data, dword size)
 	return result;
 }
 
-extern s_physical_object *g_4e6464;
+extern s_physical_object *g_texture_cache_physical_memory;
 long __stdcall texture_cache_borrow_memory(long size, long user_data, long update, long release);
 void texture_cache_update_frame(void);
 void texture_cache_take_back_block(long address);
@@ -41,7 +41,7 @@ static __forceinline s_loop_allocator *compression_pool_allocate(long size)
 {
     s_loop_allocator *result = NULL;
     __int64 start = timing_read_timestamp_counter();
-    if (g_4e6464->page_count > 0)
+    if (g_texture_cache_physical_memory->page_count > 0)
     {
         long retries = 0;
         do

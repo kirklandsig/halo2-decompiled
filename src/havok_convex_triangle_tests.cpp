@@ -11,8 +11,8 @@
 #include <xmmintrin.h>
 #include "search_flag_3037a0.h"
 
-static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
-static __declspec(align(16)) const float g_ones_412420[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+static __declspec(align(16)) const float g_havok_vector_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
 // the closest point on the first segment, the offset from the closest point
 // on the second, and the square of that offset's length (0x308590)
@@ -84,7 +84,7 @@ inline __m128 sum_3037a0(__m128 const &v)
 // the point a fraction of the way between two points
 inline __m128 between_3037a0(__m128 const &from, __m128 const &to, __m128 const &fraction)
 {
-	return _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_ones_412420, fraction), from), _mm_mul_ps(fraction, to));
+	return _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_vector_ones, fraction), from), _mm_mul_ps(fraction, to));
 }
 
 class c_havok_convex_feature_reducer
@@ -147,7 +147,7 @@ int c_havok_convex_feature_reducer::havok_convex_test_triangle_edges(__m128 cons
 			__m128 sum = _mm_add_ss(_mm_shuffle_ps(d, d, 0xaa), _mm_add_ss(_mm_shuffle_ps(d, d, 0x55), d));
 			if (_mm_movemask_ps(sum) & 1)
 			{
-				normal = _mm_xor_ps(n, *(__m128 const *)g_4124a0);
+				normal = _mm_xor_ps(n, *(__m128 const *)g_havok_vector_sign_mask);
 				swap_vectors_303360(triangle->vertices[0], triangle->vertices[1]);
 				swap_vectors_303360(triangle->field_40, triangle->field_50);
 				swap_floats_303360(edge_dot[0], edge_dot[1]);

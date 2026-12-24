@@ -99,7 +99,7 @@ bool __stdcall actor_update_object_knowledge(long actor_index, long object_index
 						datum->unknown28 = distance3d(&sample.field_c, &state->position);
 				}
 			}
-			else if (state->unknown00 < g_510c54->game_time)
+			else if (state->unknown00 < g_game_time_globals->game_time)
 			{
 				s_prop_motion_sample motion;
 				s_actor_perception_origin sample;
@@ -109,7 +109,7 @@ bool __stdcall actor_update_object_knowledge(long actor_index, long object_index
 			}
 			if (view)
 			{
-				view->unknown8e = (short)real_to_long(g_510c54->field_2_3 * 30.f);
+				view->unknown8e = (short)real_to_long(g_game_time_globals->field_2_3 * 30.f);
 				real radius;
 				if (datum->unknown28 < 10.f)
 					radius = 1.5f;
@@ -126,7 +126,7 @@ bool __stdcall actor_update_object_knowledge(long actor_index, long object_index
 							vector3f_normalize_get_length(&view->unknown94);
 						}
 						else
-							view->unknown94 = *g_4687a4;
+							view->unknown94 = *g_real_math_zero_vector3d;
 						view->unknowna4 = state->position;
 						view->unknowna2 = true;
 					}

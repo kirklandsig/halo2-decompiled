@@ -88,7 +88,7 @@ bool pending_message_request_get_progress(s_pending_message_header *header, real
 	long index = header->pending_index;
 	if (index != NONE)
 	{
-		s_pending_message *message = &g_4d8c28[index];
+		s_pending_message *message = &g_pending_messages[index];
 		if (message->task_index != NONE)
 			return online_task_transfer_get_fraction_done(message->task_index, progress);
 		*progress = 0.0f;
@@ -146,7 +146,7 @@ bool pending_message_request_send(s_pending_message_header *header, long value10
 	return result;
 }
 
-long g_55e700;
+long g_pending_message_retry_count;
 
 static __forceinline void request_flags_set_to(word *arg_0, word arg_1, bool arg_2)
 {
@@ -222,16 +222,16 @@ retry:
 		{
 			if (*(short *)&header->unknown0c == 1)
 			{
-				g_55e700++;
+				g_pending_message_retry_count++;
 				pending_message_request_receive(header, header->unknown10, header->values, header->unknown06);
 			}
 			else if (*(short *)&header->unknown0c == 2)
 			{
-				g_55e700++;
+				g_pending_message_retry_count++;
 				pending_message_request_send(header, header->unknown10, header->values, header->unknown06);
 			}
 			else
-				g_55e700++;
+				g_pending_message_retry_count++;
 		}
 	}
 }
@@ -253,7 +253,7 @@ void __stdcall pending_message_request_release_memory(void *allocation, s_pendin
  }
 }
 
-extern s_physical_object *g_4e6464;
+extern s_physical_object *g_texture_cache_physical_memory;
 long __stdcall texture_cache_borrow_memory(long size, long user_data, long update, long release);
 void texture_cache_update_frame(void);
 double timing_ticks_to_seconds(__int64 ticks);

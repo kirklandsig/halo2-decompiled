@@ -12,7 +12,7 @@ issue #9). Its neighbours `0x211030` (`src/physics_medium_masses.cpp`) and `0x21
 seconds, using a physics definition that its two callers find by tag index:
 
 1. It picks a medium. Unless the caller says otherwise, that is always the one
-   that `0x211030` derives from `g_51e9c4->unknown8` (see
+   that `0x211030` derives from `g_physics_globals->unknown8` (see
    [The medium](#the-medium-0x21108a0x2111b4)).
 2. It reads a cell vector at the point (`particle_direction_sample_cell` or
    `particle_direction_sample_location`, the cells of `src/vocalization_selection.cpp`).
@@ -111,7 +111,7 @@ cell index, the position, three zeros (no force, no normal, no material
 type), the radius and `dt`; `velocity` goes in `eax` last
 (`lea eax, [esi + 0xc]` at `0x116386`, `lea eax, [esi + 0x28]` at
 `0x17c76b`). The definition is the tag's data pointer,
-`[g_4e3b44 + (index & 0xffff) · 0x10 + 8]` (`0x116372`–`0x116381`,
+`[g_tag_instances + (index & 0xffff) · 0x10 + 8]` (`0x116372`–`0x116381`,
 `0x17c757`–`0x17c766`). The radius is 0.02 for a chain node
 (`push 0x3ca3d70a` at `0x116358`) and half the state's width for a contrail
 point (`0x17c733`–`0x17c742`).
@@ -140,11 +140,11 @@ it, so the names below describe what each field does here:
 
 | Global | What it is | Source |
 | --- | --- | --- |
-| `g_51e9c4` | `s_physics_globals *`: `+0` gravity (4.1712594), `+4` `unknown4` (1.0), `+8` `unknown8` (0.0011) | `src/physics_globals.cpp:16`–`18`, `include/physics_globals.h:10`; `+0` as gravity: `src/projectiles.cpp:863` |
-| `g_4f93ac` | `unknown4 · 118613.344` | `src/physics_medium_masses.cpp:14` |
-| `g_4f93b0` | `unknown8 · 118613.344` | `src/physics_medium_masses.cpp:13` |
+| `g_physics_globals` | `s_physics_globals *`: `+0` gravity (4.1712594), `+4` `unknown4` (1.0), `+8` `unknown8` (0.0011) | `src/physics_globals.cpp:16`–`18`, `include/physics_globals.h:10`; `+0` as gravity: `src/projectiles.cpp:863` |
+| `g_physics_water_unit_mass` | `unknown4 · 118613.344` | `src/physics_medium_masses.cpp:14` |
+| `g_physics_air_unit_mass` | `unknown8 · 118613.344` | `src/physics_medium_masses.cpp:13` |
 
-`0x211030` is the only writer of `g_4f93ac` and `g_4f93b0`, and `0x211060` the
+`0x211030` is the only writer of `g_physics_water_unit_mass` and `g_physics_air_unit_mass`, and `0x211060` the
 only other reader (`tools/xrefs.py`).
 
 **Constants** (from the retail image): `0x45dbd8` = 0.0f, `0x45dbc0` = 1.0f,
@@ -178,19 +178,19 @@ calls, and `edi` points at the cell vector (`0x2110d5`).
   the function always uses the `unknown8` medium.
 
 `particle_direction_sample_cell` (`src/vocalization_selection.cpp:1006`–`1038`) writes the cell's
-direction plus a noise term, or `*g_4687a4` when the index is out of range or
+direction plus a noise term, or `*g_real_math_zero_vector3d` when the index is out of range or
 the cell is inactive. Mode bit 0 drops the `1 − noise_scale` factor from the
 direction; mode bit 1 scales the result by `1 − damping`.
 
 ### The medium (`0x21110d`–`0x2111b4`)
 
-`ecx` = `g_51e9c4` (`0x21110f`). The two branches compute the same four
+`ecx` = `g_physics_globals` (`0x21110f`). The two branches compute the same four
 values:
 
 | Value | `bl` set (`0x211117`) | `bl` clear (`0x21115e`) |
 | --- | --- | --- |
-| unit mass (`entry−0x88`) | `g_4f93ac + physics[+4]` | `g_4f93b0 + physics[+4]` |
-| `b` | `2 · density / (g_51e9c4->unknown4 + density)` | `2 · density / (g_51e9c4->unknown8 + density)` |
+| unit mass (`entry−0x88`) | `g_physics_water_unit_mass + physics[+4]` | `g_physics_air_unit_mass + physics[+4]` |
+| `b` | `2 · density / (g_physics_globals->unknown4 + density)` | `2 · density / (g_physics_globals->unknown8 + density)` |
 | drag coefficient (`xmm1`) | `physics[+0x28]` | `physics[+0x24]` |
 | return flags | 2 | 1 |
 
@@ -214,7 +214,7 @@ at `0x45dbe0` (`fucomip`, then the `test ah, 0x44` pattern).
 ### Gravity and drag (`0x211250`–`0x2112a9`)
 
 ```
-velocity.k += g_51e9c4->unknown0 · gravity_scale · dt;   // 0x211250–0x21126c
+velocity.k += g_physics_globals->unknown0 · gravity_scale · dt;   // 0x211250–0x21126c
 velocity.j += (cell.j − velocity.j) · drag;              // stored at 0x211284
 velocity.i += (cell.i − velocity.i) · drag;              // stored at 0x2112a5
 velocity.k += (cell.k − velocity.k) · drag;              // stored at 0x2112a9
@@ -329,15 +329,15 @@ long physics_move_point(dword flags, s_point_mover_settings const *physics, s_lo
 	real unit_mass, buoyancy, coefficient;
 	if (medium_4)
 	{
-		unit_mass = g_4f93ac + physics->unit_mass;
-		buoyancy = physics->density * 2.0f / (g_51e9c4->unknown4 + physics->density);
+		unit_mass = g_physics_water_unit_mass + physics->unit_mass;
+		buoyancy = physics->density * 2.0f / (g_physics_globals->unknown4 + physics->density);
 		coefficient = physics->drag_4;
 		result = 2;
 	}
 	else
 	{
-		unit_mass = g_4f93b0 + physics->unit_mass;
-		buoyancy = physics->density * 2.0f / (g_51e9c4->unknown8 + physics->density);
+		unit_mass = g_physics_air_unit_mass + physics->unit_mass;
+		buoyancy = physics->density * 2.0f / (g_physics_globals->unknown8 + physics->density);
 		coefficient = physics->drag_8;
 		result = 1;
 	}
@@ -366,7 +366,7 @@ long physics_move_point(dword flags, s_point_mover_settings const *physics, s_lo
 	else
 		drag = coefficient != 0.0f ? 1.0f : 0.0f;
 
-	velocity->k += g_51e9c4->unknown0 * gravity_scale * dt;
+	velocity->k += g_physics_globals->unknown0 * gravity_scale * dt;
 	velocity->i += (cell.i - velocity->i) * drag;
 	velocity->j += (cell.j - velocity->j) * drag;
 	velocity->k += (cell.k - velocity->k) * drag;
@@ -502,8 +502,8 @@ others are `matched`.
   definition, so a draft can take that one.
 - **`118613.344` (`src/physics_medium_masses.cpp:13`–`14`)** is within two float
   steps of `(4π/3) · 1000 · 3.048³` = 118613.33 (the stored float is
-  118613.34375; one step here is 0.0078). If it is that product, `g_4f93ac`
-  and `g_4f93b0` are the masses of a sphere of radius one world unit, in
+  118613.34375; one step here is 0.0078). If it is that product, `g_physics_water_unit_mass`
+  and `g_physics_air_unit_mass` are the masses of a sphere of radius one world unit, in
   kilograms, of densities `unknown4` and `unknown8` in g/mL, with a world
   unit of 3.048 m. The repo already uses 3.048 for the world unit's metres
   (`SetDistanceFactor(3.048f, …)`, `src/sound_driver_initialization.cpp:110`). `unknown4`

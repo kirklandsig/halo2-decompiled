@@ -406,7 +406,7 @@ inline s_player_slot_profile *local_profile_slot_get(long index)
 
 	if (index != NONE)
 	{
-		slot = (s_player_slot_profile *)&g_54e8e0[index];
+		slot = (s_player_slot_profile *)&g_player_slots[index];
 	}
 	return slot;
 }

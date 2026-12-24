@@ -10,7 +10,7 @@ struct s_havok_shape_kind_flags;
 struct s_havok_filtered_shape_chain;
 struct s_havok_mask_filter_description;
 struct s_havok_mask_filter_descriptor;
-extern s_havok_mask_filter_descriptor g_48039c;
+extern s_havok_mask_filter_descriptor g_havok_mask_filter_type;
 
 class pair_object_filter
 {
@@ -55,7 +55,7 @@ public:
 	virtual hkBool havok_mask_filter_test_ray(void const *, void const *) = 0;
 	static void __cdecl operator delete(void *block)
 	{
-		g_480118->allocate((long)block, ((pair_filter_base *)block)->flags, 0x22);
+		g_havok_memory_allocator->allocate((long)block, ((pair_filter_base *)block)->flags, 0x22);
 	}
 };
 
@@ -74,7 +74,7 @@ public:
 	}
 	void havok_mask_filter_enable_groups(long arg_0, long arg_1);
 	void havok_mask_filter_disable_pair(long arg_0, long arg_1);
-	virtual void *v3() { return &g_48039c; }
+	virtual void *v3() { return &g_havok_mask_filter_type; }
 	virtual hkBool havok_mask_filter_test_bodies(void const *, void const *);
 	virtual hkBool havok_filter_test_ray_child(void const *, void const *, long);
 	virtual hkBool havok_mask_filter_test_ray(void const *, void const *);

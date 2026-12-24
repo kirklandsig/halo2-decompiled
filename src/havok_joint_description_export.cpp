@@ -5,26 +5,26 @@
 // Mutable registration records are initially zero; neighbouring records are
 // 0x28 bytes apart. These accessors do not inspect their internal fields.
 struct s_havok_joint_class_record { unsigned char opaque[0x28]; };
-s_havok_joint_class_record g_480658;
-s_havok_joint_class_record g_480680;
-s_havok_joint_class_record g_4806a8;
+s_havok_joint_class_record g_havok_ragdoll_type;
+s_havok_joint_class_record g_havok_limited_hinge_type;
+s_havok_joint_class_record g_havok_hinge_type;
 
 // @retail 0x3128f0
-void *lane_a_ragdoll::v3() { return &g_480658; }
+void *c_havok_ragdoll::v3() { return &g_havok_ragdoll_type; }
 // @retail 0x313310
-void *lane_a_limited_hinge::v3() { return &g_480680; }
+void *c_havok_limited_hinge::v3() { return &g_havok_limited_hinge_type; }
 // @retail 0x313b20
-void *lane_a_hinge::v3() { return &g_4806a8; }
+void *c_havok_hinge::v3() { return &g_havok_hinge_type; }
 
 // Returns the memory of a constraint to the physics allocator using its stored size.
 // @retail 0x312900
 void __cdecl havok_constraint_free_storage(void *object)
 {
-	g_memory_2d88a0->release_block(object, ((lane_a_constraint *)object)->flags, 0x27);
+	g_havok_block_allocator->release_block(object, ((c_havok_constraint *)object)->flags, 0x27);
 }
 
 // @retail 0x312ab0
-void lane_a_ragdoll::export_description(lane_a_ragdoll_description *description) const
+void c_havok_ragdoll::export_description(s_havok_ragdoll_description *description) const
 {
 	export_base(description);
 	description->pivot_a = pivot_a;
@@ -42,7 +42,7 @@ void lane_a_ragdoll::export_description(lane_a_ragdoll_description *description)
 }
 
 // @retail 0x3134a0
-void lane_a_limited_hinge::export_description(lane_a_limited_hinge_description *description) const
+void c_havok_limited_hinge::export_description(s_havok_limited_hinge_description *description) const
 {
 	export_base(description);
 	description->pivot_a = pivot_a;
@@ -58,7 +58,7 @@ void lane_a_limited_hinge::export_description(lane_a_limited_hinge_description *
 }
 
 // @retail 0x313c50
-void lane_a_hinge::export_description(lane_a_hinge_description *description) const
+void c_havok_hinge::export_description(s_havok_hinge_description *description) const
 {
 	export_base(description);
 	description->pivot_a = pivot_a;
@@ -70,37 +70,37 @@ void lane_a_hinge::export_description(lane_a_hinge_description *description) con
 
 // Copies ragdoll pivots, axes, swing and twist limits and friction into a description.
 // @retail 0x3128d0
-void __cdecl havok_ragdoll_export_description(lane_a_ragdoll const *object, lane_a_ragdoll_description *description)
+void __cdecl havok_ragdoll_export_description(c_havok_ragdoll const *object, s_havok_ragdoll_description *description)
 {
 	object->export_description(description);
 }
 // Copies the hinge pivots, axes, reference, angular limits and friction into a description.
 // @retail 0x3132f0
-void __cdecl havok_limited_hinge_export(lane_a_limited_hinge const *object, lane_a_limited_hinge_description *description)
+void __cdecl havok_limited_hinge_export(c_havok_limited_hinge const *object, s_havok_limited_hinge_description *description)
 {
 	object->export_description(description);
 }
 // Copies the hinge pivots, axles and perpendicular direction into a description.
 // @retail 0x313b00
-void __cdecl havok_hinge_export_description(lane_a_hinge const *object, lane_a_hinge_description *description)
+void __cdecl havok_hinge_export_description(c_havok_hinge const *object, s_havok_hinge_description *description)
 {
 	object->export_description(description);
 }
 
 // Refresh the owner's solver storage when friction changes its row count.
 // @retail 0x312b80
-void lane_a_ragdoll::set_strength(float strength)
+void c_havok_ragdoll::set_strength(float strength)
 {
 	if (owner)
 	{
-		lane_a_constraint_info sizes;
+		s_havok_constraint_info sizes;
 		info(&sizes);
-		((lane_b_constraint_owner *)owner)->remove((lane_b_contact_constraint_prefix *)this,
-			(lane_b_constraint_sizes const *)&sizes);
+		((s_havok_constraint_owner *)owner)->remove((s_havok_contact_constraint_prefix *)this,
+			(s_havok_constraint_sizes const *)&sizes);
 		friction = strength;
 		info(&sizes);
-		((lane_b_constraint_owner *)owner)->add((lane_b_contact_constraint_prefix *)this,
-			(lane_b_constraint_sizes const *)&sizes);
+		((s_havok_constraint_owner *)owner)->add((s_havok_contact_constraint_prefix *)this,
+			(s_havok_constraint_sizes const *)&sizes);
 	}
 	else
 		friction = strength;

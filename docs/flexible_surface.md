@@ -4,7 +4,7 @@ Retail range claimed: `0x1168a0`–`0x11850f`.
 
 The retail callback table at `0x4674d8` identifies this group. Its entries
 include creation (`0x116980`), update (`0x1168a0`), rendering (`0x116b00`)
-and render submission (`0x117060`). They share the record pool `g_4e0338`;
+and render submission (`0x117060`). They share the record pool `g_cloths`;
 its existing initializer uses the retail string `cloth` and a record size
 of `0x1258`. Calls from those callbacks reach the remaining helpers through
 `0x118430`. The next routine, `0x118510`, starts a separate call graph and

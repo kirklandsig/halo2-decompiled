@@ -21,21 +21,21 @@ struct s_online_mutelist_globals
 	long user_counts[4];
 };
 
-s_online_mutelist_globals g_4c99c0;
+s_online_mutelist_globals g_online_mutelist_globals;
 
 // @retail 0x58a50
 void online_mutelist_reset(long controller_index)
 {
-	g_4c99c0.startup_task = NONE;
-	g_4c99c0.tasks[controller_index] = NONE;
-	memset(g_4c99c0.users[controller_index], 0, sizeof(g_4c99c0.users[controller_index]));
-	g_4c99c0.user_counts[controller_index] = NONE;
+	g_online_mutelist_globals.startup_task = NONE;
+	g_online_mutelist_globals.tasks[controller_index] = NONE;
+	memset(g_online_mutelist_globals.users[controller_index], 0, sizeof(g_online_mutelist_globals.users[controller_index]));
+	g_online_mutelist_globals.user_counts[controller_index] = NONE;
 }
 
 // @retail 0x58a90
 void online_mutelist_startup(long controller_index)
 {
-	if (g_4c99c0.startup_task == NONE)
+	if (g_online_mutelist_globals.startup_task == NONE)
 	{
 		long task_index = online_task_new_if_logged_on();
 		if (task_index != NONE)
@@ -48,12 +48,12 @@ void online_mutelist_startup(long controller_index)
 					task->flags = 1;
 					task->type = 11;
 					task->controller_index = controller_index;
-					g_4c99c0.startup_task = task_index;
+					g_online_mutelist_globals.startup_task = task_index;
 				}
 				else
 				{
-					online_task_close(g_4c99c0.startup_task);
-					g_4c99c0.startup_task = NONE;
+					online_task_close(g_online_mutelist_globals.startup_task);
+					g_online_mutelist_globals.startup_task = NONE;
 				}
 			}
 		}
@@ -63,26 +63,26 @@ void online_mutelist_startup(long controller_index)
 // @retail 0x58b00
 void online_mutelist_dispose(long controller_index)
 {
-	long startup_task = g_4c99c0.startup_task;
+	long startup_task = g_online_mutelist_globals.startup_task;
 
-	if (g_4c99c0.tasks[controller_index] != NONE)
+	if (g_online_mutelist_globals.tasks[controller_index] != NONE)
 	{
-		online_task_close(g_4c99c0.tasks[controller_index]);
-		g_4c99c0.tasks[controller_index] = NONE;
-		g_4c99c0.user_counts[controller_index] = NONE;
-		memset(g_4c99c0.users[controller_index], 0, sizeof(g_4c99c0.users[controller_index]));
+		online_task_close(g_online_mutelist_globals.tasks[controller_index]);
+		g_online_mutelist_globals.tasks[controller_index] = NONE;
+		g_online_mutelist_globals.user_counts[controller_index] = NONE;
+		memset(g_online_mutelist_globals.users[controller_index], 0, sizeof(g_online_mutelist_globals.users[controller_index]));
 	}
 	if (startup_task != NONE && !online_task_exists(12, 0xff))
 	{
 		online_task_close(startup_task);
-		g_4c99c0.startup_task = NONE;
+		g_online_mutelist_globals.startup_task = NONE;
 	}
 }
 
 // @retail 0x58b70
 void online_mutelist_get(long controller_index)
 {
-	if (g_4c99c0.tasks[controller_index] == NONE || !online_task_from_index(g_4c99c0.tasks[controller_index]))
+	if (g_online_mutelist_globals.tasks[controller_index] == NONE || !online_task_from_index(g_online_mutelist_globals.tasks[controller_index]))
 	{
 		long task_index = online_task_new_if_logged_on();
 		if (task_index != NONE)
@@ -90,19 +90,19 @@ void online_mutelist_get(long controller_index)
 			s_online_operation_record *task = online_task_from_index(task_index);
 			if (task)
 			{
-				g_4c99c0.user_counts[controller_index] = NONE;
+				g_online_mutelist_globals.user_counts[controller_index] = NONE;
 				if (SUCCEEDED(XOnlineMutelistGet(controller_index, MAX_MUTELISTUSERS, NULL, (PXONLINETASK_HANDLE)&task->handle,
-					g_4c99c0.users[controller_index], (DWORD *)&g_4c99c0.user_counts[controller_index])))
+					g_online_mutelist_globals.users[controller_index], (DWORD *)&g_online_mutelist_globals.user_counts[controller_index])))
 				{
 					task->controller_index = controller_index;
 					task->flags = 9;
 					task->type = 12;
-					g_4c99c0.tasks[controller_index] = task_index;
+					g_online_mutelist_globals.tasks[controller_index] = task_index;
 				}
 				else
 				{
-					online_task_close(g_4c99c0.tasks[controller_index]);
-					g_4c99c0.tasks[controller_index] = NONE;
+					online_task_close(g_online_mutelist_globals.tasks[controller_index]);
+					g_online_mutelist_globals.tasks[controller_index] = NONE;
 				}
 			}
 		}
@@ -112,7 +112,7 @@ void online_mutelist_get(long controller_index)
 // @retail 0x58c10
 void online_mutelist_add(long controller_index, const XUID *xuid)
 {
-	long count = g_4c99c0.user_counts[controller_index];
+	long count = g_online_mutelist_globals.user_counts[controller_index];
 
 	if (online_logon_connected() && count != NONE && SUCCEEDED(XOnlineMutelistAdd(controller_index, *xuid)))
 		online_mutelist_get(controller_index);
@@ -121,7 +121,7 @@ void online_mutelist_add(long controller_index, const XUID *xuid)
 // @retail 0x58c60
 void online_mutelist_remove(long controller_index, const XUID *xuid)
 {
-	long count = g_4c99c0.user_counts[controller_index];
+	long count = g_online_mutelist_globals.user_counts[controller_index];
 
 	if (online_logon_connected() && count != NONE && SUCCEEDED(XOnlineMutelistRemove(controller_index, *xuid)))
 		online_mutelist_get(controller_index);
@@ -131,12 +131,12 @@ void online_mutelist_remove(long controller_index, const XUID *xuid)
 bool online_mutelist_contains(long controller_index, const XUID *xuid)
 {
 	bool result = false;
-	long count = g_4c99c0.user_counts[controller_index];
-	if (count != NONE && TEST_FIELD_BIT(g_54e8e0[controller_index].flag5))
+	long count = g_online_mutelist_globals.user_counts[controller_index];
+	if (count != NONE && TEST_FIELD_BIT(g_player_slots[controller_index].flag5))
 	{
 		for (long i = 0; i < count; i++)
 		{
-			if (memcmp(xuid, &g_4c99c0.users[controller_index][i].xuid, sizeof(*xuid)) == 0)
+			if (memcmp(xuid, &g_online_mutelist_globals.users[controller_index][i].xuid, sizeof(*xuid)) == 0)
 			{
 				result = true;
 				break;

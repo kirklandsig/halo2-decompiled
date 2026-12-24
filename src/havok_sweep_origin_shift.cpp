@@ -6,7 +6,7 @@
 #include <xmmintrin.h>
 #include "axis_sweep_2e1090.h"
 
-extern __declspec(align(16)) const unsigned long g_4124a0[4];
+extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
 class c_havok_sweep_origin_view
 {
@@ -34,7 +34,7 @@ public:
 // @retail 0x2e0120
 void c_havok_sweep_origin_view::havok_sweep_move_origin(__m128 const *direction, __m128 *out, void *context)
 {
-	__m128 const sign = *(__m128 const *)g_4124a0;
+	__m128 const sign = *(__m128 const *)g_havok_vector_sign_mask;
 	__m128 reversed = _mm_xor_ps(*direction, sign);
 	__m128 response;
 	respond(&reversed, &response, context);
@@ -45,7 +45,7 @@ void c_havok_sweep_origin_view::havok_sweep_move_origin(__m128 const *direction,
 	((float *)&reciprocal)[2] = 1.0f / scale[2];
 	((float *)&reciprocal)[3] = 0.0f;
 	offset = _mm_add_ps(accumulated, reciprocal);
-	*out = _mm_xor_ps(response, *(__m128 const *)g_4124a0);
+	*out = _mm_xor_ps(response, *(__m128 const *)g_havok_vector_sign_mask);
 }
 
 // an entry sorted by its 16-bit key

@@ -39,13 +39,13 @@ void object_list_update(long object_index, bool add, long delta);
 bool __stdcall garbage_create(long object_index, long creation_argument1, long creation_argument2)
 {
 	s_garbage_object_view *garbage =
-		((s_garbage_header_view *)g_4e0300->data)[object_index & 0xffff].object;
+		((s_garbage_header_view *)g_object_headers->data)[object_index & 0xffff].object;
 	object_list_update(object_index, true, 0);
 	dword *flags = &garbage->object_flag_bits;
 	*flags |= 0x20000;
-	real sample = random_next_real(&g_4e7408->unknown0, NULL, 0);
+	real sample = random_next_real(&g_random_seeds->unknown0, NULL, 0);
 	real seconds = (sample + 1.0f) * 10.0f;
-	garbage->expiration_tick = game_time_get_delayed_tick((byte const *)g_510c54, seconds);
+	garbage->expiration_tick = game_time_get_delayed_tick((byte const *)g_game_time_globals, seconds);
 	*flags |= 0x10000;
 	return true;
 }
@@ -69,16 +69,16 @@ struct s_garbage_type_definition_view
 };
 
 struct s_object_base_type_definition;
-extern s_object_base_type_definition g_4678e8;
+extern s_object_base_type_definition g_object_type_base;
 struct s_item_type_definition;
-extern s_item_type_definition g_467c08;
-extern s_garbage_type_definition_view g_467e60;
+extern s_item_type_definition g_object_type_item;
+extern s_garbage_type_definition_view g_object_type_garbage;
 
-s_garbage_type_definition_view g_467e60 =
+s_garbage_type_definition_view g_object_type_garbage =
 {
 	"garbage", 'garb', 0x170, NONE, NONE, NONE,
 	{ NULL, NULL, NULL, NULL, NULL, NULL, NULL },
 	garbage_create,
 	{ NULL },
-	{ &g_4678e8, &g_467c08, &g_467e60 }
+	{ &g_object_type_base, &g_object_type_item, &g_object_type_garbage }
 };

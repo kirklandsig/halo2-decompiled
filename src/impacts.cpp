@@ -108,7 +108,7 @@ struct s_impact_object_header
 
 PRIVATE inline s_impact_object_header *impact_object_header_get(long object_index)
 {
-	return (s_impact_object_header *)g_4e0300->data + (object_index & 0xffff);
+	return (s_impact_object_header *)g_object_headers->data + (object_index & 0xffff);
 }
 
 /* the impacts of one havok component */
@@ -128,16 +128,16 @@ struct s_impact_player
 
 /* the two data arrays (defined in game_state_module_callbacks.cpp, whose game state
    callbacks clear them) */
-extern s_record_pool *g_51ebfc;
-extern s_record_pool *g_51ec00;
-long g_502138;
-long g_50213c[32];
+extern s_record_pool *g_impacts;
+extern s_record_pool *g_impact_arrays;
+long g_impact_lowest_sorted_position;
+long g_impacts_by_priority[32];
 /* retail's start-up initialiser 0x378170 computes it: fld qword [0x45e640] (the literal 45.0); fcos; fstp. The
    start-up code moves layout-sensitive functions in the check build, so only the game build computes it. */
 #if GAME_BUILD // for the console's own whole program; the port has the same number either way
-real g_55c2d0 = (real)cos(45.0);
+real g_impact_matching_normal_cosine = (real)cos(45.0);
 #else
-real g_55c2d0 = 0.52532196f;
+real g_impact_matching_normal_cosine = 0.52532196f;
 #endif
 
 struct s_small_index;
@@ -155,7 +155,7 @@ void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
 
 PRIVATE inline long game_seconds_to_ticks_round(real seconds)
 {
-	real ticks = g_510c54->field_2_3 * seconds;
+	real ticks = g_game_time_globals->field_2_3 * seconds;
 	long result;
 
 	__asm
@@ -172,9 +172,9 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 {
 	s_player_state *result = NULL;
 
-	if (local_index != NONE && g_4686c4 != NONE)
+	if (local_index != NONE && g_scenario_loaded_structure != NONE)
 	{
-		s_camera_observer_state_view *player = &g_4e9bd4[local_index];
+		s_camera_observer_state_view *player = &g_camera_observer_cameras[local_index];
 		result = &player->state;
 	}
 	return result;
@@ -314,17 +314,17 @@ void impact_orientation_get(s_impact const *impact, long impact_index, long rigi
 
 PRIVATE inline s_impact *impact_get(long impact_index)
 {
-	return &((s_impact *)g_51ebfc->data)[impact_index & 0xffff];
+	return &((s_impact *)g_impacts->data)[impact_index & 0xffff];
 }
 
 PRIVATE inline s_impact_array *impact_array_get(long array_index)
 {
-	return &((s_impact_array *)g_51ec00->data)[array_index & 0xffff];
+	return &((s_impact_array *)g_impact_arrays->data)[array_index & 0xffff];
 }
 
 PRIVATE inline byte *impact_tag_get(long tag_index)
 {
-	return g_4e3b44[tag_index & 0xffff].bytes;
+	return g_tag_instances[tag_index & 0xffff].bytes;
 }
 
 /* the definition of a havok component's object */
@@ -338,25 +338,25 @@ PRIVATE __forceinline bool impact_type_is_continuous(char type)
 	return PIN(type, 2, 3) == type;
 }
 
-real g_47f05c = 0.0328f;
-bool g_47f07a = true;
+real g_havok_contact_margin = 0.0328f;
+bool g_impacts_effects_enabled = true;
 
 // Allocates the pools of impacts and per-component impact lists.
 // @retail 0x2263c0
 void impacts_initialize(void)
 {
-	g_51ebfc = data_new_inlined("impacts", 0x20, sizeof(s_impact), 0, g_468758);
-	g_51ec00 = data_new_inlined("impact arrarys", 0x20, sizeof(s_impact_array), 0, g_468758);
+	g_impacts = data_new_inlined("impacts", 0x20, sizeof(s_impact), 0, g_memory_virtual_allocator);
+	g_impact_arrays = data_new_inlined("impact arrarys", 0x20, sizeof(s_impact_array), 0, g_memory_virtual_allocator);
 }
 
 // Frees both impact pools and clears their global pointers.
 // @retail 0x226440
 void impacts_dispose(void)
 {
-	data_dispose(g_51ebfc);
-	data_dispose(g_51ec00);
-	g_51ebfc = NULL;
-	g_51ec00 = NULL;
+	data_dispose(g_impacts);
+	data_dispose(g_impact_arrays);
+	g_impacts = NULL;
+	g_impact_arrays = NULL;
 }
 
 // Checks whether two impact material pairs contain the same materials in either order.
@@ -382,7 +382,7 @@ long __stdcall impact_sort_compare(
 	long impact_index_b,
 	void *context)
 {
-	s_impact *impacts = (s_impact *)g_51ebfc->data;
+	s_impact *impacts = (s_impact *)g_impacts->data;
 
 	return impacts[impact_index_a & 0xffff].priority > impacts[impact_index_b & 0xffff].priority;
 }
@@ -390,15 +390,15 @@ long __stdcall impact_sort_compare(
 // @retail 0x227390
 long impacts_last_sorted(void)
 {
-	long index = g_502138;
+	long index = g_impact_lowest_sorted_position;
 	long result = NONE;
 
 	if (index != NONE)
 	{
-		result = g_50213c[index];
-		while (index >= 0 && g_50213c[index] == NONE)
+		result = g_impacts_by_priority[index];
+		while (index >= 0 && g_impacts_by_priority[index] == NONE)
 		{
-			g_502138 = --index;
+			g_impact_lowest_sorted_position = --index;
 		}
 	}
 	return result;
@@ -437,7 +437,7 @@ real impact_distance_squared_to_nearest_player(
 	s_record_pool_iterator iterator;
 	s_impact_player *player;
 
-	iterator.data = g_4e8c24;
+	iterator.data = g_player_records;
 	iterator.index = NONE;
 	while ((player = (s_impact_player *)data_iterator_next_inlined(&iterator)) != NULL)
 	{
@@ -539,7 +539,7 @@ void impact_set_contact_from_component(
 	impact->unknown40 = 0.0f;
 	impact->unknown44 = 0.0f;
 	impact->unknown50 = object->velocity;
-	if (vector3f_normalize_get_length(&impact->unknown50) == g_45dbd8)
+	if (vector3f_normalize_get_length(&impact->unknown50) == g_math_real_zero)
 		impact->unknown50 = object->unknown70;
 }
 
@@ -611,7 +611,7 @@ bool impact_matches_data(
 			vector3d_from_points3d(&impact->position, &data->position, &delta);
 			distance_squared = vector3d_length_squared(&delta);
 			if (!(distance_squared < 0.25f) &&
-				(!(distance_squared < 16.0f) || !(dot3f(&impact->normal, &data->normal) > g_55c2d0)))
+				(!(distance_squared < 16.0f) || !(dot3f(&impact->normal, &data->normal) > g_impact_matching_normal_cosine)))
 			{
 				return false;
 			}
@@ -870,11 +870,11 @@ void impact_orientation_get(
 	{
 		*half_width = 0.0f;
 		*half_length = 0.0f;
-		cross3f_staged(up, g_4687b0, forward);
+		cross3f_staged(up, g_real_math_up3d, forward);
 		real length = vector3f_normalize_get_length(forward);
 		if (length < 0.001f)
 		{
-			cross3f_staged(up, g_4687a8, forward);
+			cross3f_staged(up, g_real_math_forward3d, forward);
 			vector3f_normalize_get_length(forward);
 		}
 		cross3f_staged(up, forward, left);
@@ -1075,13 +1075,13 @@ void impact_type_update(
 		real rolling_total = 0.0f;
 		long i;
 
-		for (i = 0; i < (list_index == NONE ? 0 : ((s_impact_array *)g_51ec00->data)[list_index & 0xffff].count); i++)
+		for (i = 0; i < (list_index == NONE ? 0 : ((s_impact_array *)g_impact_arrays->data)[list_index & 0xffff].count); i++)
 		{
-			long other_index = ((s_impact_array *)g_51ec00->data)[list_index & 0xffff].impacts[i];
+			long other_index = ((s_impact_array *)g_impact_arrays->data)[list_index & 0xffff].impacts[i];
 
 			if (other_index != impact_index)
 			{
-				s_impact *other = &((s_impact *)g_51ebfc->data)[other_index & 0xffff];
+				s_impact *other = &((s_impact *)g_impacts->data)[other_index & 0xffff];
 
 				if (!other->unknowne &&
 					impact->material_a == c_surface_material_index(other->material_a) &&
@@ -1141,7 +1141,7 @@ void impact_type_update(
 		}
 		else
 		{
-			velocity = *g_4687a4;
+			velocity = *g_real_math_zero_vector3d;
 		}
 		if (impact->component_b != NONE)
 		{
@@ -1255,7 +1255,7 @@ void impact_delete(
 
 	if (impact->sort_index != NONE)
 	{
-		g_50213c[impact->sort_index] = NONE;
+		g_impacts_by_priority[impact->sort_index] = NONE;
 	}
 	impact_sounds_stop(impact, true, true);
 	if (impact->reference_count != 0)
@@ -1300,10 +1300,10 @@ void impact_delete(
 	}
 	if (impact_array_get(component->unknown20)->count == 0)
 	{
-		record_pool_release(g_51ec00, component->unknown20);
+		record_pool_release(g_impact_arrays, component->unknown20);
 		component->unknown20 = NONE;
 	}
-	record_pool_release(g_51ebfc, impact_index);
+	record_pool_release(g_impacts, impact_index);
 }
 
 // @retail 0x2264a0
@@ -1311,7 +1311,7 @@ long impact_new(
 	s_impact_data const *data,
 	long type)
 {
-	long impact_index = record_pool_allocate(g_51ebfc);
+	long impact_index = record_pool_allocate(g_impacts);
 	byte *definition_a;
 	s_impact *impact = impact_get(impact_index);
 
@@ -1353,7 +1353,7 @@ long impact_new(
 	impact->unknown18 = 0.0f;
 	impact->unknown1f = NONE;
 	impact->normal = data->normal;
-	vector3f_normalize_or_default(&impact->normal, g_4687b0);
+	vector3f_normalize_or_default(&impact->normal, g_real_math_up3d);
 	dword const *local_0 = (dword const *)&data->position;
 	*(dword *)&impact->position.x = local_0[0];
 	*(dword *)&impact->position.y = local_0[1];
@@ -1434,9 +1434,9 @@ void impact_material_effects_get_for_component(
 
 	if (!has_component_b)
 	{
-		point.x += normal->i * g_47f05c;
-		point.y += normal->j * g_47f05c;
-		point.z += normal->k * g_47f05c;
+		point.x += normal->i * g_havok_contact_margin;
+		point.y += normal->j * g_havok_contact_margin;
+		point.z += normal->k * g_havok_contact_margin;
 	}
 	location_find_for_position(&location, &point);
 	if (location.cluster_index == NONE)
@@ -1589,7 +1589,7 @@ void impact_update_sounds_and_effects(
 	effect_location.unknown18 = 0x600022b;
 	effect_location.normal = impact->normal;
 
-	if (impact->unknown11 && g_47f07a && impact->unknown1c > 2)
+	if (impact->unknown11 && g_impacts_effects_enabled && impact->unknown1c > 2)
 	{
 		impulse = true;
 		if (impact_type_is_continuous(impact->unknown1d))
@@ -1615,7 +1615,7 @@ void impact_update_sounds_and_effects(
 		long effect_c = NONE;
 		sound_position.position = impact->position;
 		sound_position.compressed_forward = vector3d_compress(&impact->unknown50);
-		sound_position.velocity = *g_4687a4;
+		sound_position.velocity = *g_real_math_zero_vector3d;
 		sound_position.location = object->location;
 		impact_material_effects_get(impact, &impact->position, c_surface_material_index(impact->material_a), c_surface_material_index(impact->material_b), 0,
 			&sound_a, &effect_a, &sound_b, &effect_b, &sound_c, &effect_c);
@@ -1684,7 +1684,7 @@ void impact_update_sounds_and_effects(
 				impulse_effect_b = effect_new_from_parameters((s_effect_parameters *)&data);
 			}
 		}
-		impact->time = g_510c54->game_time;
+		impact->time = g_game_time_globals->game_time;
 		impact->unknown98 = scale;
 		impact->unknown1c = 0;
 		impact->unknown10 = 0;
@@ -1692,7 +1692,7 @@ void impact_update_sounds_and_effects(
 	else
 	{
 		char type = impact->type;
-		if (impact->type == 1 && impact->unknown1e * g_510c54->rate > 0.5f && impact_has_sounds_or_effects(impact))
+		if (impact->type == 1 && impact->unknown1e * g_game_time_globals->rate > 0.5f && impact_has_sounds_or_effects(impact))
 		{
 			impact_sounds_stop(impact, true, true);
 			impact->unknown1d = NONE;
@@ -1700,7 +1700,7 @@ void impact_update_sounds_and_effects(
 		else if (impact_type_is_continuous(type) && impact->unknown91 > 2)
 		{
 			char previous_type = impact->unknown1d;
-			if (type != previous_type && impact->unknown1e * g_510c54->rate > 0.5f)
+			if (type != previous_type && impact->unknown1e * g_game_time_globals->rate > 0.5f)
 			{
 				bool continuing = false;
 
@@ -1712,7 +1712,7 @@ void impact_update_sounds_and_effects(
 				}
 				if (impact->unknown1f == type)
 				{
-					if (impact->unknown20 * g_510c54->rate > 0.3f || !impact_has_sounds_or_effects(impact))
+					if (impact->unknown20 * g_game_time_globals->rate > 0.3f || !impact_has_sounds_or_effects(impact))
 					{
 						if (impact_has_sounds_or_effects(impact))
 						{
@@ -1722,7 +1722,7 @@ void impact_update_sounds_and_effects(
 						impact->unknown1d = NONE;
 					}
 				}
-				if (g_47f07a && (!impact_has_sounds_or_effects(impact) || continuing))
+				if (g_impacts_effects_enabled && (!impact_has_sounds_or_effects(impact) || continuing))
 				{
 					bool start_looping_sounds = impact->unknownd == NONE || impact->unknowne;
 					bool start_effects = (impact->unknownd == NONE || !impact->unknowne) && impact->shape.type == NONE;
@@ -1822,7 +1822,7 @@ void impact_update_sounds_and_effects(
 		}
 		else
 		{
-			velocity = *g_4687a4;
+			velocity = *g_real_math_zero_vector3d;
 		}
 		if (impact->reference_count != 0 && impact->component_b != NONE)
 		{
@@ -1895,10 +1895,10 @@ void impact_update(
 			vector3f_add_scaled((vector3f const *)&impact->position, &delta, 0.5f, (vector3f *)&impact->position);
 		}
 	}
-	normal = *g_4687a4;
+	normal = *g_real_math_zero_vector3d;
 	impact->unknown44 = 0.0f;
 	impact->unknown40 = 0.0f;
-	position = *g_468788;
+	position = *g_real_math_origin3d;
 	if (impact->shape.type == NONE)
 	{
 		real mass_ratio = 1.0f;
@@ -1934,7 +1934,7 @@ void impact_update(
 				distance_squared += delta.k * delta.k;
 				distance_squared += delta.j * delta.j;
 				bool keep = distance_squared < 0.25f ||
-					(distance_squared < 16.0f && impact_constraint_alignment(impact, constraint) > g_55c2d0);
+					(distance_squared < 16.0f && impact_constraint_alignment(impact, constraint) > g_impact_matching_normal_cosine);
 				if (keep)
 				{
 					impact->unknown40 = MAX(constraint->impulse * mass_ratio, impact->unknown40);
@@ -1961,7 +1961,7 @@ void impact_update(
 		real speed_squared;
 
 		impact->normal = normal;
-		vector3f_normalize_or_default(&impact->normal, g_4687b0);
+		vector3f_normalize_or_default(&impact->normal, g_real_math_up3d);
 		{
 			vector3f point_vel_a;
 			havok_component_rigid_body_point_velocity_get(&point_vel_a, rigid_body_index_a, component, &impact->position);
@@ -1990,7 +1990,7 @@ void impact_update(
 			impact->unknown44 = vector3f_normalize_get_length(&impact->unknown50);
 			if (impact->unknown44 == 0.0f)
 			{
-				impact->unknown50 = *g_4687b0;
+				impact->unknown50 = *g_real_math_up3d;
 			}
 		}
 		vector3f_scale((vector3f const *)&position, 1.0f / impact->reference_count, (vector3f *)&position);
@@ -2117,16 +2117,16 @@ struct s_impact_iterator
 	s_record_pool_iterator iterator;
 };
 
-/* the havok component the constraint update reached (g_5021bc) */
+/* the havok component the constraint update reached (g_impact_component_iterator) */
 struct s_impact_component_iterator
 {
 	s_havok_component *component;
 	s_record_pool_iterator iterator;
 };
 
-s_impact_component_iterator g_5021bc;
+s_impact_component_iterator g_impact_component_iterator;
 
-/* steps g_5021bc's iterator to the next havok component and stores it; false past the last one (0x226ce0's walk:
+/* steps g_impact_component_iterator's iterator to the next havok component and stores it; false past the last one (0x226ce0's walk:
    the component's address in its own local, the result assigned last in each arm and stored once at the join) */
 static __forceinline bool impact_component_iterator_next(s_impact_component_iterator *iterator)
 {
@@ -2157,19 +2157,19 @@ void impacts_assign_component_contacts(void)
 {
 	long count = 0;
 
-	if (!data_datum_iterator_next((s_data_datum_iterator *)&g_5021bc))
+	if (!data_datum_iterator_next((s_data_datum_iterator *)&g_impact_component_iterator))
 	{
-		g_5021bc.iterator.data = g_51e9b8;
-		g_5021bc.iterator.index = NONE;
-		g_5021bc.iterator.datum_index = NONE;
+		g_impact_component_iterator.iterator.data = g_havok_components;
+		g_impact_component_iterator.iterator.index = NONE;
+		g_impact_component_iterator.iterator.datum_index = NONE;
 	}
 	do
 	{
-		if (!impact_component_iterator_next(&g_5021bc))
+		if (!impact_component_iterator_next(&g_impact_component_iterator))
 		{
 			break;
 		}
-		s_havok_component *component = g_5021bc.component;
+		s_havok_component *component = g_impact_component_iterator.component;
 		if (havok_component_any_rigid_body_active(component) &&
 			(component->unknown20 == NONE ? 0 : impact_array_get(component->unknown20)->count) < 15)
 		{
@@ -2178,7 +2178,7 @@ void impacts_assign_component_contacts(void)
 			for (i = 0; i < component->unknown88.size; i++)
 			{
 				s_havok_component_element48 *constraint = &component->unknown88.data[i];
-				long component_index = g_5021bc.iterator.datum_index;
+				long component_index = g_impact_component_iterator.iterator.datum_index;
 
 				if (constraint->impact_index == NONE)
 				{
@@ -2212,7 +2212,7 @@ void impacts_assign_component_contacts(void)
 				}
 			}
 		}
-		impact_bind_shape_contacts(g_5021bc.iterator.datum_index);
+		impact_bind_shape_contacts(g_impact_component_iterator.iterator.datum_index);
 		count++;
 	} while (count <= 0x20);
 }
@@ -2223,7 +2223,7 @@ void impacts_merge_nearby(void)
 {
 	s_impact_iterator iterator;
 
-	iterator.iterator.data = g_51ebfc;
+	iterator.iterator.data = g_impacts;
 	iterator.iterator.index = NONE;
 	while ((iterator.impact = (s_impact *)data_iterator_next_inlined(&iterator.iterator)) != NULL)
 	{
@@ -2300,29 +2300,29 @@ void impacts_sort_by_priority(void)
 	long count = 0;
 	long i;
 
-	iterator.data = g_51ebfc;
+	iterator.data = g_impacts;
 	iterator.index = NONE;
 	while (data_iterator_next_inlined(&iterator))
 	{
-		g_50213c[count++] = iterator.datum_index;
+		g_impacts_by_priority[count++] = iterator.datum_index;
 	}
 	if (count > 1)
 	{
 		c_array_sorter sorter;
 
-		sorter.sort_4byte(g_50213c, count, (t_sort_4byte_compare_function)impact_sort_compare, NULL);
+		sorter.sort_4byte(g_impacts_by_priority, count, (t_sort_4byte_compare_function)impact_sort_compare, NULL);
 	}
 	for (i = 0; i < count; i++)
 	{
-		impact_get(g_50213c[i])->sort_index = (char)i;
+		impact_get(g_impacts_by_priority[i])->sort_index = (char)i;
 	}
 	if (count > 0)
 	{
-		g_502138 = count - 1;
+		g_impact_lowest_sorted_position = count - 1;
 	}
 	else
 	{
-		g_502138 = NONE;
+		g_impact_lowest_sorted_position = NONE;
 	}
 }
 
@@ -2332,7 +2332,7 @@ void impacts_update(void)
 	s_impact_iterator iterator;
 
 	impacts_assign_component_contacts();
-	iterator.iterator.data = g_51ebfc;
+	iterator.iterator.data = g_impacts;
 	iterator.iterator.index = NONE;
 	while ((iterator.impact = (s_impact *)data_iterator_next_inlined(&iterator.iterator)) != NULL)
 	{
@@ -2350,7 +2350,7 @@ void impacts_update(void)
 			impact->age = MIN(impact->age + 1, 0x7e);
 			if (!impact_has_sounds_or_effects(impact) &&
 				(impact->time == NONE || game_time_clock_tick_count() - impact->time > game_seconds_to_ticks_round(0.2f)) ||
-				impact->age * g_510c54->rate >= 0.2f)
+				impact->age * g_game_time_globals->rate >= 0.2f)
 			{
 				impact_delete(impact_index);
 				continue;
@@ -2368,7 +2368,7 @@ void impacts_update(void)
 
 /* ---- where an impact's sound plays ---- */
 
-extern vector3f *g_4687a4;
+extern vector3f *g_real_math_zero_vector3d;
 
 /* the location of an impact's sound */
 struct s_impact_sound_location
@@ -2454,7 +2454,7 @@ void impact_sound_location_get(s_impact const *impact, s_impact_sound_location *
 	}
 
 	arg_26d7e7->normal = vector3d_compress(&impact->unknown50);
-	arg_26d7e7->velocity = *g_4687a4;
+	arg_26d7e7->velocity = *g_real_math_zero_vector3d;
 	arg_26d7e7->location = object->location;
 	*scale = PIN(value, 0.0f, 1.0f);
 }

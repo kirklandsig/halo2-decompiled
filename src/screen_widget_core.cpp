@@ -25,7 +25,7 @@ s_screen_definition *screen_get_definition(c_ui_screen *screen)
 
 	if (tag_index != NONE)
 	{
-		definition = (s_screen_definition *)g_4e3b44[tag_index & 0xffff].bytes;
+		definition = (s_screen_definition *)g_tag_instances[tag_index & 0xffff].bytes;
 	}
 	return definition;
 }
@@ -266,7 +266,7 @@ void c_widget::screen_get_string(long string_handle, word *buffer)
 }
 
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern dword g_54d5b8;
+extern dword g_window_manager_time_ms;
 #endif
 bool window_manager_channel_window_in_use(long channel, long index);
 
@@ -338,7 +338,7 @@ real screen_get_fade(c_ui_screen *screen)
 
 	if (TEST_FIELD_BIT(screen->animation.flags.flag0))
 	{
-		dword elapsed = g_54d5b8 - screen->animation.start_time;
+		dword elapsed = g_window_manager_time_ms - screen->animation.start_time;
 
 		if (elapsed)
 		{
@@ -351,7 +351,7 @@ real screen_get_fade(c_ui_screen *screen)
 	}
 	else if (ANIMATION_FLAG(screen->animation, 1))
 	{
-		dword elapsed = g_54d5b8 - screen->animation.start_time;
+		dword elapsed = g_window_manager_time_ms - screen->animation.start_time;
 		dword duration = screen->animation.value20;
 
 		if (elapsed && duration > 0)

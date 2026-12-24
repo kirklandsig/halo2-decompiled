@@ -48,7 +48,7 @@ struct s_sound_driver_volumes
 	real unknown14;
 };
 
-s_sound_effect_parameters g_47005c =
+s_sound_effect_parameters g_sound_driver_effect_parameters =
 {
 	true, {0, 0, 0},
 	0, 0, 0, 0,
@@ -78,9 +78,9 @@ PRIVATE inline long sound_gain_to_volume(real gain)
 }
 
 
-s_sound_class_fade *g_502118;
-bool g_50211c;
-char const *g_470090[k_sound_class_count] =
+s_sound_class_fade *g_sound_class_fades;
+bool g_sound_class_fades_active;
+char const *g_sound_driver_category_labels_table[k_sound_class_count] =
 {
 	"projectile_impact", "projectile_detonation", "projectile_flyby", "",
 	"weapon_fire", "weapon_ready", "weapon_reload", "weapon_empty",
@@ -134,11 +134,11 @@ PRIVATE __forceinline void sound_driver_create_silent_loop(long arg_0, long arg_
 
 	DirectSoundCreateBuffer(&description, &buffer);
 
-	top = (byte *)g_pool_storage.base + g_pool_storage.size;
+	top = (byte *)g_game_state_block.base + g_game_state_block.size;
 	memory = (byte *)(((dword)top + 3) & ~3);
 	aligned_size = (memory - top) + k_silence_buffer_size;
-	g_pool_storage.size += aligned_size;
-	crc32_add_bytes(&g_pool_storage.checksum, &aligned_size, sizeof(aligned_size));
+	g_game_state_block.size += aligned_size;
+	crc32_add_bytes(&g_game_state_block.checksum, &aligned_size, sizeof(aligned_size));
 
 	memset(memory, 0, k_silence_buffer_size);
 	IDirectSoundBuffer_SetBufferData(buffer, memory, k_silence_buffer_size);
@@ -307,8 +307,8 @@ void s_mixbin_settings::set_on_buffer(
 // @retail 0x221850
 void sound_class_fades_initialize(void)
 {
-	g_502118 = (s_sound_class_fade *)game_state_reserve_block("", "", k_sound_class_count * sizeof(s_sound_class_fade));
-	memset(g_502118, 0, k_sound_class_count * sizeof(s_sound_class_fade));
+	g_sound_class_fades = (s_sound_class_fade *)game_state_reserve_block("", "", k_sound_class_count * sizeof(s_sound_class_fade));
+	memset(g_sound_class_fades, 0, k_sound_class_count * sizeof(s_sound_class_fade));
 }
 
 // Enables class fades for the new map and resets every current and target level to zero decibels.
@@ -317,12 +317,12 @@ void sound_class_fades_begin_map(void)
 {
 	long i;
 
-	g_50211c = true;
+	g_sound_class_fades_active = true;
 	for (i = 0; i < k_sound_class_count; i++)
 	{
-		g_502118[i].current = s_decibels(0ul);
-		g_502118[i].target = s_decibels(0ul);
-		g_502118[i].time = 0.0f;
+		g_sound_class_fades[i].current = s_decibels(0ul);
+		g_sound_class_fades[i].target = s_decibels(0ul);
+		g_sound_class_fades[i].time = 0.0f;
 	}
 }
 
@@ -330,14 +330,14 @@ void sound_class_fades_begin_map(void)
 // @retail 0x2218e0
 void sound_class_fades_end_map(void)
 {
-	g_50211c = false;
+	g_sound_class_fades_active = false;
 }
 
 // Clears the pointer to the sound class fade table.
 // @retail 0x2218f0
 void sound_class_fades_dispose(void)
 {
-	g_502118 = NULL;
+	g_sound_class_fades = NULL;
 }
 
 // The step's fraction and the new time share one local, bound to a reference
@@ -352,21 +352,21 @@ void sound_class_fades_update(
 	{
 		for (i = 0; i < k_sound_class_count; i++)
 		{
-			real time = g_502118[i].time;
+			real time = g_sound_class_fades[i].time;
 			real &time_left = time;
 			if (time_left > delta)
 			{
-				s_decibels target = g_502118[i].target;
-				s_decibels current = g_502118[i].current;
-				time_left = delta / g_502118[i].time;
-				g_502118[i].current = (target.value - current.value) * time_left + current.value;
-				time_left = g_502118[i].time - delta;
-				g_502118[i].time = time_left;
+				s_decibels target = g_sound_class_fades[i].target;
+				s_decibels current = g_sound_class_fades[i].current;
+				time_left = delta / g_sound_class_fades[i].time;
+				g_sound_class_fades[i].current = (target.value - current.value) * time_left + current.value;
+				time_left = g_sound_class_fades[i].time - delta;
+				g_sound_class_fades[i].time = time_left;
 			}
 			else
 			{
-				g_502118[i].current = g_502118[i].target;
-				g_502118[i].time = 0.0f;
+				g_sound_class_fades[i].current = g_sound_class_fades[i].target;
+				g_sound_class_fades[i].time = 0.0f;
 			}
 		}
 	}
@@ -384,9 +384,9 @@ void __stdcall sound_classes_fade_by_name(
 
 	for (i = 0; i < k_sound_class_count; i++)
 	{
-		if (*g_470090[i] && strstr(g_470090[i], local_0))
+		if (*g_sound_driver_category_labels_table[i] && strstr(g_sound_driver_category_labels_table[i], local_0))
 		{
-			s_sound_class_fade *fade = &g_502118[i];
+			s_sound_class_fade *fade = &g_sound_class_fades[i];
 			*(long volatile *)&name = value_bits;
 			real value = *(real *)&name;
 			dword target;
@@ -426,12 +426,12 @@ void sound_classes_set_ducking(
 
 	for (i = 0; i < k_sound_class_count; ++i)
 	{
-		if (*g_470090[i] && strstr(g_470090[i], name))
-			set_fade_flag(g_502118[i], !set);
+		if (*g_sound_driver_category_labels_table[i] && strstr(g_sound_driver_category_labels_table[i], name))
+			set_fade_flag(g_sound_class_fades[i], !set);
 	}
 }
 
-void (__stdcall *const g_221980_callbacks[])(char const *, long, real) =
+void (__stdcall *const g_sound_fade_callbacks[])(char const *, long, real) =
 {
 	sound_classes_fade_by_name
 };
@@ -588,20 +588,20 @@ void sound_driver_set_volumes(
 	globals->volume_d = PIN(volumes->volume_d, 0.0f, 1.0f);
 	globals->unknown2acc = volumes->unknown10;
 	globals->unknown2ad0 = volumes->unknown14;
-	g_47005c.room = sound_gain_to_volume(globals->volume_a);
-	g_47005c.room_hf = sound_gain_to_volume(globals->volume_b);
-	g_47005c.unknown70 = 0.0f;
-	g_47005c.unknown78 = 0.0f;
-	g_47005c.unknown80 = 0.25f;
+	g_sound_driver_effect_parameters.room = sound_gain_to_volume(globals->volume_a);
+	g_sound_driver_effect_parameters.room_hf = sound_gain_to_volume(globals->volume_b);
+	g_sound_driver_effect_parameters.unknown70 = 0.0f;
+	g_sound_driver_effect_parameters.unknown78 = 0.0f;
+	g_sound_driver_effect_parameters.unknown80 = 0.25f;
 	volume = sound_gain_to_volume(globals->volume_c);
 	volume = PIN(volume, -10000, 0);
-	g_47005c.direct = volume;
-	g_47005c.direct_hf = volume;
-	g_47005c.unknown84 = globals->unknown2acc;
-	g_47005c.unknown88 = globals->unknown2ad0;
+	g_sound_driver_effect_parameters.direct = volume;
+	g_sound_driver_effect_parameters.direct_hf = volume;
+	g_sound_driver_effect_parameters.unknown84 = globals->unknown2acc;
+	g_sound_driver_effect_parameters.unknown88 = globals->unknown2ad0;
 	for (i = 0; i < globals->voice_count; i++)
 		globals->voices[i].flags &= ~2;
-	g_47005c.dirty = true;
+	g_sound_driver_effect_parameters.dirty = true;
 }
 
 /* where a level lies between -64 decibels (0) and 0 decibels (1) */
@@ -637,8 +637,8 @@ void sound_driver_voice_environment_set(
 	IDirectSoundBuffer_SetI3DL2Source(voice->buffer, &parameters, DS3D_DEFERRED);
 	filter.dwMode = DSFILTER_MODE_DLS2;
 	filter.dwQCoefficient = 0;
-	filter.adwCoefficients[0] = sound_filter_frequency_coefficient((real)g_47005c.unknown84);
-	filter.adwCoefficients[1] = sound_filter_gain_coefficient(g_47005c.unknown88);
+	filter.adwCoefficients[0] = sound_filter_frequency_coefficient((real)g_sound_driver_effect_parameters.unknown84);
+	filter.adwCoefficients[1] = sound_filter_gain_coefficient(g_sound_driver_effect_parameters.unknown88);
 	filter.adwCoefficients[2] = 0;
 	filter.adwCoefficients[3] = 0;
 	IDirectSoundBuffer_SetFilter(voice->buffer, &filter);

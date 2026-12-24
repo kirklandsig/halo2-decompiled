@@ -78,12 +78,12 @@ real vector3f_normalize_get_length(vector3f *v);
 
 static inline s_dc_object *dc_object_get(long index)
 {
-	return ((s_dc_header *)g_4e0300->data)[index & 0xffff].object;
+	return ((s_dc_header *)g_object_headers->data)[index & 0xffff].object;
 }
 
 static inline s_dc_tag *dc_tag_get(s_dc_object *object)
 {
-	return (s_dc_tag *)g_4e3b44[object->definition_index & 0xffff].bytes;
+	return (s_dc_tag *)g_tag_instances[object->definition_index & 0xffff].bytes;
 }
 
 // Clears cached ground contacts and the last probe time before the structure unloads.
@@ -123,7 +123,7 @@ void __stdcall biped_on_remove(long index)
 	s_dc_object *object = dc_object_get(index);
 
 	if (object->b34b == 1)
-		((s_dc_options *)g_4e6948)->l1130--;
+		((s_dc_options *)g_current_game_options)->l1130--;
 }
 
 // Clears the current melee target when that object is removed.
@@ -196,16 +196,16 @@ void __stdcall biped_stay_upright_on_move(long index, long unused, vector3f *a, 
 		{
 			if (b)
 			{
-				if (b->k != g_4687b0->k)
-					*b = *g_4687b0;
+				if (b->k != g_real_math_up3d->k)
+					*b = *g_real_math_up3d;
 			}
 			if (a)
 			{
 				if (a->k != 0.0f)
 				{
 					a->k = 0.0f;
-					if (vector3f_normalize_get_length(a) == g_45dbd8)
-						*a = *g_4687a8;
+					if (vector3f_normalize_get_length(a) == g_math_real_zero)
+						*a = *g_real_math_forward3d;
 				}
 			}
 		}

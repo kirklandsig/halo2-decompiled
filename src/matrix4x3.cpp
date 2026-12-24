@@ -97,8 +97,8 @@ void matrix4x3_from_forward_and_up(
 real vector3f_normalize_get_length(vector3f *v);
 bool vector3f_axes_are_orthonormal(vector3f const *forward, vector3f const *left, vector3f const *up);
 
-quaternionf *g_4687cc = (quaternionf *)&g_440b0c;
-extern transform4x3f *g_4687d0;
+quaternionf *g_real_math_identity_quaternion = (quaternionf *)&g_real_math_identity_orientation;
+extern transform4x3f *g_real_math_identity_matrix4x3;
 
 /* rotates a vector by a unit quaternion: the vector form of quaternion_rotate_point
    (src/quaternion_and_segment_math.cpp), with the same terms; here w squared is named and the doubled
@@ -159,10 +159,10 @@ void matrix4x3_rotation_between_vectors(
 	}
 	else
 	{
-		rotation = *g_4687cc;
+		rotation = *g_real_math_identity_quaternion;
 	}
 
-	*matrix = *g_4687d0;
+	*matrix = *g_real_math_identity_matrix4x3;
 	quaternion_transform_vector(&rotation, &matrix->forward, &matrix->forward);
 	quaternion_transform_vector(&rotation, &matrix->up, &matrix->up);
 	quaternion_transform_vector(&rotation, &matrix->left, &matrix->left);
@@ -326,8 +326,8 @@ void matrix4x3_from_position_and_quaternion(
 }
 
 static real const g_45dbdc = 0.0001f;
-extern const real g_45dbc0;
-__declspec(align(16)) static const unsigned long g_453750[4] = {0x80000000, 0, 0, 0x80000000};
+extern const real g_math_real_one;
+__declspec(align(16)) static const unsigned long g_matrix4x3_quaternion_sign_mask[4] = {0x80000000, 0, 0, 0x80000000};
 
 // Builds a transform from an orientation: quaternion, position and scale.
 // @retail 0x1421f0
@@ -351,7 +351,7 @@ void __stdcall matrix4x3_to(
 		addss xmm0, xmm1
 		comiss xmm0, epsilon
 		ja big
-		movss xmm0, g_45dbc0
+		movss xmm0, g_math_real_one
 		movlps qword ptr [ecx + 4], xmm0
 		movhps qword ptr [ecx + 0xc], xmm0
 		movlps qword ptr [ecx + 0x14], xmm0
@@ -386,21 +386,21 @@ void __stdcall matrix4x3_to(
 		shufps xmm0, xmm0, 0x99
 		movaps xmm1, xmm5
 		shufps xmm1, xmm1, 0x66
-		xorps xmm1, xmmword ptr g_453750
+		xorps xmm1, xmmword ptr g_matrix4x3_quaternion_sign_mask
 		addps xmm0, xmm1
 		movhps qword ptr [ecx + 8], xmm0
 		movss dword ptr [ecx + 0x10], xmm0
 		movlps qword ptr [ecx + 0x18], xmm0
 		movhlps xmm2, xmm6
 		shufps xmm6, xmm6, 0x55
-		movss xmm0, g_45dbc0
+		movss xmm0, g_math_real_one
 		subss xmm0, xmm7
 		movss xmm1, xmm0
 		subss xmm0, xmm6
 		movss dword ptr [ecx + 4], xmm0
 		subss xmm1, xmm4
 		movss dword ptr [ecx + 0x14], xmm1
-		movss xmm3, g_45dbc0
+		movss xmm3, g_math_real_one
 		subss xmm3, xmm4
 		subss xmm3, xmm6
 		movss dword ptr [ecx + 0x24], xmm3

@@ -3,7 +3,7 @@
 #include <new>
 // Nullable placement construction of the existing contact aggregate.
 // @retail 0x31c4b0
-void __cdecl lane_a_construct_constraint_aggregate(void *storage)
+void __cdecl havok_construct_constraint_aggregate(void *storage)
 {
-	new (storage) lane_b_constraint_aggregate;
+	new (storage) s_havok_constraint_aggregate;
 }

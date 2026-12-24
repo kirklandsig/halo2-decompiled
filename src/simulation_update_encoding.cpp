@@ -234,7 +234,7 @@ byte player_action_decode(s_bitstream *stream, s_player_action *action)
   long index = bitstream_read_number(stream, 4);
   long player = NONE;
   if (index != NONE)
-   player = (*(short *)(g_4e8c24->data + g_4e8c24->size * index) << 16) | index;
+   player = (*(short *)(g_player_records->data + g_player_records->size * index) << 16) | index;
   result->player = player;
  }
  return player_action_input_has_valid_values(action) != false;

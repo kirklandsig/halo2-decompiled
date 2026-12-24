@@ -19,14 +19,14 @@ public:
 	virtual c_havok_text_stream *slot_1() { return 0; }
 };
 
-extern c_havok_output_stream_source *g_48017c;
+extern c_havok_output_stream_source *g_havok_output_streams;
 
 struct c_havok_text_stream_flush_view
 {
 	long havok_text_stream_flush_target();
 };
 
-static __declspec(align(16)) const float g_412420[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+static __declspec(align(16)) const float g_havok_interpolation_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
 // the tree's origin, with the size of one unit as the fourth term, and the
 // tree itself at 0x30
@@ -248,7 +248,7 @@ __forceinline s_havok_ray_walk_state *writable_3009e0(s_havok_ray_walk_state *&p
 __forceinline __m128 lerp_3009e0(__m128 from, __m128 to, float fraction)
 {
 	__m128 const t = splat_3009e0(fraction);
-	return _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_412420, t), from), _mm_mul_ps(t, to));
+	return _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, t), from), _mm_mul_ps(t, to));
 }
 
 // The ray's walk down the tree: splits test the ray's two ends against the
@@ -615,8 +615,8 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 			key = op - 0x30;
 			goto reached;
 		default:
-			g_48017c->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", op);
-			((c_havok_text_stream_flush_view *)g_48017c->slot_1())->havok_text_stream_flush_target();
+			g_havok_output_streams->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", op);
+			((c_havok_text_stream_flush_view *)g_havok_output_streams->slot_1())->havok_text_stream_flush_target();
 			*(long *)0 = 0;
 			return;
 		case 0x00:

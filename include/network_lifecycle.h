@@ -3,7 +3,7 @@
    builds the link, the message gateway, the observer, the three sessions, the
    simulation world, the world's watcher and the definition registry in place,
    and its destructor (0x816f0) takes them apart; every other file reaches
-   them as members of g_528000. */
+   them as members of g_network_runtime_objects. */
 
 #ifndef NETWORK_LIFECYCLE_H
 #define NETWORK_LIFECYCLE_H
@@ -119,14 +119,14 @@ public:
 	}
 };
 
-/* the three sessions' pointers (g_510578) */
+/* the three sessions' pointers (g_network_session_list) */
 struct s_network_session_list
 {
 	c_network_game_session *sessions[3];
 };
 
 /* what the link, the message table, the gateway, the observer and the
-   sessions are called by (read through g_51056c, src/network_startup.cpp) */
+   sessions are called by (read through g_session_message_dispatcher, src/network_startup.cpp) */
 struct s_network_dispatch_context
 {
 	s_network_dispatch_context() : initialized(false) {}
@@ -230,6 +230,6 @@ typedef char lifecycle_world_offset[(offsetof(c_lifecycle_network, world) == 0x1
 typedef char lifecycle_watcher_offset[(offsetof(c_lifecycle_network, watcher) == 0x1dd40) ? 1 : -1];
 typedef char lifecycle_registry_offset[(offsetof(c_lifecycle_network, registry) == 0x1e974) ? 1 : -1];
 
-extern c_lifecycle_network g_528000;
+extern c_lifecycle_network g_network_runtime_objects;
 
 #endif

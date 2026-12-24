@@ -4,7 +4,7 @@
    interface_quad_set_material's vertex constants for a 640 x 480 window (its transform
    rows at 81 and the texture scale at 85, its six registers at 86),
    render_view_set_constants's window registers, the game's built-in vertex program
-   (g_43f2b0, copied by test.py into game_program.h), and each glyph as
+   (g_vertex_shader_builtin_code, copied by test.py into game_program.h), and each glyph as
    interface_quad_draw_corners sends it: a fan of four corners, each the colour
    (register 9), the texture coordinate (register 3) and the place
    (register 0). port/graphics/test.py runs it as it runs draw_test.cpp:
@@ -42,7 +42,7 @@
    themselves. */
 
 #include "test.h"
-#include "game_program.h"   /* g_43f2b0's words as game_program (test.py) */
+#include "game_program.h"   /* g_vertex_shader_builtin_code's words as game_program (test.py) */
 
 extern "C" char *__cdecl getenv(char const *name);
 
@@ -66,7 +66,7 @@ static DWORD const g_width = 640, g_height = 480;
 static DWORD *g_expected;
 static unsigned char *g_read;
 static int g_frames;
-static D3DPIXELSHADERDEF g_program;   /* filled again for each draw, as the game fills g_484f68 */
+static D3DPIXELSHADERDEF g_program;   /* filled again for each draw, as the game fills g_render_pixel_shader_definition */
 
 static D3DPRESENT_PARAMETERS present_parameters(DWORD width, DWORD height)
 {
@@ -298,7 +298,7 @@ static void plain_program(DWORD texture_modes, DWORD reg)
 }
 
 /* the font: 256 x 256 (font_render_cache_initialize: bitmap format 9, flags 0x810, so
-   linear: g_450768[1][9] = 0x1d), filled by font_render_cache_add_character's rule: the
+   linear: g_texture_hardware_format_table[1][9] = 0x1d), filled by font_render_cache_add_character's rule: the
    glyph's rectangle and one texel around it set to 0x0fff, then the
    glyph's own words */
 static D3DTexture *g_font;
@@ -642,7 +642,7 @@ int main()
 				if (glyph_opaque(x, y))
 					expect_pixel(160 + x, 100 + y, 0x00ffffffu, 0xff00ff00);
 		same = backend_holds_expected();
-		TEST_CHECK("pixel", "the program is copied at the call: the caller's later change to g_484f68's words does not "
+		TEST_CHECK("pixel", "the program is copied at the call: the caller's later change to g_render_pixel_shader_definition's words does not "
 			"reach the draw", same);
 		/* opaque and fully transparent columns of the shaded glyph */
 		glyph(180, 100, 4, 12, 13, 1, 0xffffffff);
@@ -2911,7 +2911,7 @@ int main()
 				   the headers render_target_create builds over entry 9 (format
 				   0x12e29: texture_pack_format's alternate kind, 0x2e, linear,
 				   with the packed size word) and the colour target
-				   surface_select_with_viewport puts over the same memory (g_484f50:
+				   surface_select_with_viewport puts over the same memory (g_render_shadow_map_color_surface:
 				   format 0x11229, entry 9's size word). Render mode 10: the
 				   depth cleared to 1.0, colour writes off, a quad drawn at w
 				   4000 over the map's left half (the depth test on w, less
@@ -3104,7 +3104,7 @@ int main()
 				   writes off, through a colour target over the depth
 				   surface's memory (64 x 32 here, entry 9's headers as
 				   above). shadow_map_states_begin sets D3DRS_DEPTHCLIPCONTROL to 1
-				   (0x10 when g_4ba014's bit 4 is set) and the depth offset:
+				   (0x10 when g_render_light_flags's bit 4 is set) and the depth offset:
 				   D3DRS_SOLIDOFFSETENABLE 1, the offset 550.0 and the slope
 				   2.0 */
 				D3DTexture *memory = D3DDevice_CreateTexture2(64, 32, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
@@ -4424,7 +4424,7 @@ int main()
 	}
 
 	/* ---- frame 11 (round 360): every texture format the game's bitmaps
-	   are made in (g_450768's device formats, swizzled and linear: the
+	   are made in (g_texture_hardware_format_table's device formats, swizzled and linear: the
 	   alpha alone, the greys, the grey that is the alpha too, alpha above
 	   grey, 5-6-5, 1-5-5-5, 4-4-4-4, the words with and without alpha, the
 	   three block formats and the palette), each a 16 x 16 texture of

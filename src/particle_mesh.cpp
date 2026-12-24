@@ -58,7 +58,7 @@ matrix3x3 *matrix3x3_concatenate(matrix3x3 const *right, matrix3x3 const *left, 
 void texture_stages_apply();
 
 /* the rotation by an angle (given as its sine and cosine) about a unit axis, with the i-j term
-   as (t * i) * j, the text of the matched 0x1544e0: retail's copy for the g_4687b0 axis forms
+   as (t * i) * j, the text of the matched 0x1544e0: retail's copy for the g_real_math_up3d axis forms
    the term that way and its other copy as (j * t) * i (axis_rotation_from_sine_cosine in
    axis_rotation_matrix.h); VC keeps a parenthesised float product's order and reschedules an
    unparenthesised chain, so particle_on_model_draw needs both texts (byte match) */
@@ -107,11 +107,11 @@ void __stdcall particle_on_model_draw(s_draw_mesh_seed const *seed, s_draw_value
 	case 0:
 	case 1:
 	case 3:
-		axis_rotation_from_sine_cosine(g_4687ac,sine,cosine,&rotation);
+		axis_rotation_from_sine_cosine(g_real_math_left3d,sine,cosine,&rotation);
 		break;
 	case 2:
 	case 4:
-		draw_rotation_up(g_4687b0,sine,cosine,&rotation);
+		draw_rotation_up(g_real_math_up3d,sine,cosine,&rotation);
 		break;
 	default: __assume(0);
 	}
@@ -134,7 +134,7 @@ void __stdcall particle_on_model_draw(s_draw_mesh_seed const *seed, s_draw_value
 		break;
 	case 3:
 	case 4:
-		basis.up=*g_4687b0;
+		basis.up=*g_real_math_up3d;
 		cross3f(&basis.up,&g_frame_storage.camera.forward,&basis.left);
 		cross3f(&basis.left,&basis.up,&basis.forward);
 		break;

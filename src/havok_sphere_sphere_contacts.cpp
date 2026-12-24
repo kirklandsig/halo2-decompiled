@@ -11,7 +11,7 @@
 #include <math.h>
 
 // the direction used when the centres coincide
-extern __declspec(align(16)) const float g_461ea0[16];
+extern __declspec(align(16)) const float g_havok_identity_transform[16];
 
 struct s_havok_sphere_update_shape
 {
@@ -88,7 +88,7 @@ void c_havok_sphere_pair_agent::process_contacts(s_havok_sphere_update_body cons
 		}
 		else
 		{
-			contact.normal = *(__m128 const *)g_461ea0;
+			contact.normal = *(__m128 const *)g_havok_identity_transform;
 			distance = -(a_shape->radius + b_shape->radius);
 		}
 		__m128 along = _mm_set_ss(distance * 0.5f + b_shape->radius);

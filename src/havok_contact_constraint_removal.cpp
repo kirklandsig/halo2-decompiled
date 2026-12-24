@@ -19,7 +19,7 @@ void __stdcall c_havok_pair_symmetry_query::havok_pair_agent_is_symmetric(bool *
 }
 
 // sizes that start at zero
-struct s_havok_contact_size_reduction : lane_b_constraint_sizes
+struct s_havok_contact_size_reduction : s_havok_constraint_sizes
 {
 	s_havok_contact_size_reduction()
 	{
@@ -31,7 +31,7 @@ struct s_havok_contact_size_reduction : lane_b_constraint_sizes
 };
 
 // @retail 0x31bc90
-void lane_b_contact_constraint_prefix::remove(unsigned short id)
+void s_havok_contact_constraint_prefix::remove(unsigned short id)
 {
 	long removed_index = ids.data[id];
 	ids.data[id] = 0xff;
@@ -46,7 +46,7 @@ void lane_b_contact_constraint_prefix::remove(unsigned short id)
 	--new_count;
 	for (long i = removed_index; i < new_count; ++i)
 	{
-		lane_b_contact_property *base = properties;
+		s_havok_contact_property *base = properties;
 		base[i] = base[i + 1];
 	}
 	properties[removed_index].flags = 0;

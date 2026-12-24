@@ -10,7 +10,7 @@
 #include "object_iterator.h"
 #include "object_surface_lighting.h"
 
-/* the influences' weights (g_502250 + 2, cleared by game_engine_shared_rules.cpp): two
+/* the influences' weights (g_spawn_influence_definitions + 2, cleared by game_engine_shared_rules.cpp): two
    shared values, three per influence type, then the influence table */
 struct s_spawn_influence_type
 {
@@ -32,9 +32,9 @@ struct s_spawn_influence_globals
 /* retail's code holds no absolute address of the two words at 0x502250 and does not clear them; the weights follow
    them. Retail addresses the type records 8 bytes below this symbol, which the compiler keeps as an integer offset
    only within 8 bytes of it */
-extern dword g_502250[0x29];
+extern dword g_spawn_influence_definitions[0x29];
 
-byte g_4709f0[48] =
+byte g_spawn_influence_types_table[48] =
 {
 	140, 7, 0, 5, 141, 7, 0, 6, 142, 7, 0, 13, 143, 7, 0, 16,
 	144, 7, 0, 13, 145, 7, 0, 17, 146, 7, 0, 17, 147, 7, 0, 14,
@@ -69,17 +69,17 @@ struct s_scenario_spawn_settings_view
 // @retail 0x23aea0
 void spawn_influences_initialize()
 {
-	byte *tag = g_4e3b44[g_4e034c->index & 0xffff].bytes;
+	byte *tag = g_tag_instances[g_globals_tag->index & 0xffff].bytes;
 	byte *definition = *(byte **)(tag + 0xc);
-	s_scenario_spawn_settings_view *scenario = (s_scenario_spawn_settings_view *)g_4e0350;
-	s_spawn_influence_globals *globals = (s_spawn_influence_globals *)(g_502250 + 2);
-	globals->table = g_4709f0;
+	s_scenario_spawn_settings_view *scenario = (s_scenario_spawn_settings_view *)g_scenario;
+	s_spawn_influence_globals *globals = (s_spawn_influence_globals *)(g_spawn_influence_definitions + 2);
+	globals->table = g_spawn_influence_types_table;
 	globals->value4 = *(real *)(definition + 0x154);
 	globals->value0 = *(real *)(definition + 0x150);
 	byte *source = definition + 0x184;
 	for (long offset = 0x18; offset < 0xa8; offset += 0x48)
 	{
-		s_spawn_influence_type *records = (s_spawn_influence_type *)((byte *)g_502250 + offset - 8);
+		s_spawn_influence_type *records = (s_spawn_influence_type *)((byte *)g_spawn_influence_definitions + offset - 8);
 		for (long j = 0; j < 6; j++)
 		{
 			records[j].value0 = *(real const *)(source + j * 0x1c - 4);
@@ -143,7 +143,7 @@ __forceinline void spawn_influence_add(s_spawn_influence_list *list, point3f con
 // @retail 0x23ba10
 void spawn_influence_add_by_type(long type, point3f const *point, s_spawn_influence_list *list)
 {
-	s_spawn_influence_globals *globals = (s_spawn_influence_globals *)(g_502250 + 2);
+	s_spawn_influence_globals *globals = (s_spawn_influence_globals *)(g_spawn_influence_definitions + 2);
 	s_spawn_influence_type *definition = &globals->types[type];
 
 	spawn_influence_add(list, point, definition->value0, definition->value4, globals->value0,
@@ -229,12 +229,12 @@ struct s_spawn_globals_tag_view
 // @retail 0x23b3f0
 void spawn_zone_get_height_limits(s_spawn_settings_view *settings, real *distance20, real *distance1c)
 {
-	s_spawn_scenario_view *scenario = (s_spawn_scenario_view *)g_4e0350;
+	s_spawn_scenario_view *scenario = (s_spawn_scenario_view *)g_scenario;
 
 	if (settings->distance1c == 0.0f)
 	{
-		long globals_index = ((s_spawn_tag_header_view *)g_4e034c)->globals_index;
-		s_spawn_globals_tag_view *tag = (s_spawn_globals_tag_view *)g_4e3b44[globals_index & 0xffff].flags;
+		long globals_index = ((s_spawn_tag_header_view *)g_globals_tag)->globals_index;
+		s_spawn_globals_tag_view *tag = (s_spawn_globals_tag_view *)g_tag_instances[globals_index & 0xffff].flags;
 		long scenario_count = scenario->spawn_data_count;
 		byte *globals = tag->data;
 
@@ -256,8 +256,8 @@ void spawn_zone_get_height_limits(s_spawn_settings_view *settings, real *distanc
 	}
 	if (settings->distance20 == 0.0f)
 	{
-		long globals_index = ((s_spawn_tag_header_view *)g_4e034c)->globals_index;
-		s_spawn_globals_tag_view *tag = (s_spawn_globals_tag_view *)g_4e3b44[globals_index & 0xffff].flags;
+		long globals_index = ((s_spawn_tag_header_view *)g_globals_tag)->globals_index;
+		s_spawn_globals_tag_view *tag = (s_spawn_globals_tag_view *)g_tag_instances[globals_index & 0xffff].flags;
 		long scenario_count = scenario->spawn_data_count;
 		byte *globals = tag->data;
 
@@ -289,7 +289,7 @@ static __forceinline real spawn_random(bool deterministic, dword *seed)
 	}
 	else
 	{
-		random = _random(&g_4e7408->seed, NULL, 0);
+		random = _random(&g_random_seeds->seed, NULL, 0);
 	}
 	return (real)random * (1.f / 65535.f);
 }
@@ -306,8 +306,8 @@ real spawn_point_score(point3f const *point, long player_index, bool determinist
 
 	if (game_engine_get())
 	{
-		s_spawn_tag_header_view *header = (s_spawn_tag_header_view *)g_4e034c;
-		byte *globals = ((s_spawn_globals_tag_view *)g_4e3b44[header->globals_index & 0xffff].flags)->data;
+		s_spawn_tag_header_view *header = (s_spawn_tag_header_view *)g_globals_tag;
+		byte *globals = ((s_spawn_globals_tag_view *)g_tag_instances[header->globals_index & 0xffff].flags)->data;
 
 		real *random_weight_pointer = *(real **)(globals + 0x534);
 		real *const *random_weight_reference = &random_weight_pointer;
@@ -317,7 +317,7 @@ real spawn_point_score(point3f const *point, long player_index, bool determinist
 		if (use_seed)
 			random = (real)_random(seed, NULL, 0);
 		else
-			random = (real)(dword)_random(&g_4e7408->seed, NULL, 0);
+			random = (real)(dword)_random(&g_random_seeds->seed, NULL, 0);
 		weight += random_weight * ((real)random * (1.f / 65535.f));
 	}
 	return weight;
@@ -377,8 +377,8 @@ public:
 // @retail 0x23b170
 void spawn_influences_collect_zones(long player_index, s_spawn_influence_list *list)
 {
-	s_spawn_player_view *player = &((s_spawn_player_view *)g_4e8c24->data)[player_index & 0xffff];
-	s_scenario_spawn_settings_view *scenario = (s_scenario_spawn_settings_view *)g_4e0350;
+	s_spawn_player_view *player = &((s_spawn_player_view *)g_player_records->data)[player_index & 0xffff];
+	s_scenario_spawn_settings_view *scenario = (s_scenario_spawn_settings_view *)g_scenario;
 	if (scenario->count > 0)
 	{
 		byte *settings = (byte *)scenario->settings;
@@ -392,7 +392,7 @@ void spawn_influences_collect_zones(long player_index, s_spawn_influence_list *l
 			s_spawn_zone *zone = &block->zones[i];
 			bool teams = game_engine_get() != NULL;
 			if (teams)
-				teams = TEST_FIELD_BIT(g_4e6948->flags184.bit0);
+				teams = TEST_FIELD_BIT(g_current_game_options->flags184.bit0);
 			if (teams && player->team != NONE)
 			{
 				bool accepted = false;
@@ -496,10 +496,10 @@ static inline bool spawn_teams_test_23b8e0(short team, short other_team)
 // @retail 0x23b8e0
 void spawn_influences_collect_players(long player_index, s_spawn_influence_list *list)
 {
-	s_spawn_player_view *player = &((s_spawn_player_view *)g_4e8c24->data)[player_index & 0xffff];
+	s_spawn_player_view *player = &((s_spawn_player_view *)g_player_records->data)[player_index & 0xffff];
 	s_spawn_player_iterator iterator;
 
-	iterator.data = g_4e8c24;
+	iterator.data = g_player_records;
 	iterator.absolute_index = NONE;
 	iterator.index = NONE;
 	while (player_iterator_next((long *)&iterator))
@@ -510,7 +510,7 @@ void spawn_influences_collect_players(long player_index, s_spawn_influence_list 
 
 		if (unit_index != NONE && index != player_index)
 		{
-			s_spawn_unit_view *unit = ((s_spawn_object_header_view *)g_4e0300->data)[unit_index & 0xffff].object;
+			s_spawn_unit_view *unit = ((s_spawn_object_header_view *)g_object_headers->data)[unit_index & 0xffff].object;
 
 			if (!TEST_FIELD_BIT(unit->dead))
 			{
@@ -528,7 +528,7 @@ void spawn_influences_collect_players(long player_index, s_spawn_influence_list 
 		{
 			if (!game_engine_get() || !game_engine_is_team_variant() || !spawn_teams_test_23b8e0(player->team, other->team))
 			{
-				s_spawn_player_state_view *state = &((s_spawn_engine_globals_view *)g_4e9ae8)->players[index & 0xffff];
+				s_spawn_player_state_view *state = &((s_spawn_engine_globals_view *)g_multiplayer_match_state)->players[index & 0xffff];
 
 				if (state->valid && state->value10)
 				{
@@ -583,9 +583,9 @@ static inline void point_along_vector_23b500(point3f const *point, vector3f cons
 // @retail 0x23b500
 void spawn_influences_collect_moving_objects(long player_index, s_spawn_influence_list *list)
 {
-	byte *globals_tag = *(byte **)(g_4e3b44[g_4e034c->index & 0xffff].bytes + 0xc);
+	byte *globals_tag = *(byte **)(g_tag_instances[g_globals_tag->index & 0xffff].bytes + 0xc);
 	s_spawn_motion_settings *settings = *(s_spawn_motion_settings **)(globals_tag + 0x534);
-	s_spawn_player_view *player = &((s_spawn_player_view *)g_4e8c24->data)[player_index & 0xffff];
+	s_spawn_player_view *player = &((s_spawn_player_view *)g_player_records->data)[player_index & 0xffff];
 	struct
 	{
 		s_spawn_moving_object_view *object;
@@ -611,12 +611,12 @@ void spawn_influences_collect_moving_objects(long player_index, s_spawn_influenc
 			while (unit_rider_iterator_next(&children))
 			{
 				s_spawn_moving_object_view *child = (s_spawn_moving_object_view *)
-					((s_spawn_object_header_view *)g_4e0300->data)[children.child_index & 0xffff].object;
+					((s_spawn_object_header_view *)g_object_headers->data)[children.child_index & 0xffff].object;
 				if ((1 << child->type) & 1)
 				{
 					no_unit_child = false;
 					if (child->player_index != NONE &&
-						((s_spawn_player_view *)g_4e8c24->data)[child->player_index & 0xffff].team != player->team)
+						((s_spawn_player_view *)g_player_records->data)[child->player_index & 0xffff].team != player->team)
 						friendly = false;
 				}
 			}
@@ -634,20 +634,20 @@ void spawn_influences_collect_moving_objects(long player_index, s_spawn_influenc
 				point3f predicted;
 				point_along_vector_23b500(&object->position, &object->velocity, settings->vehicle_time, &predicted);
 				spawn_influence_add(list, &predicted, radius, radius * 1.2f,
-					((s_spawn_influence_globals *)(g_502250 + 2))->value0,
-					((s_spawn_influence_globals *)(g_502250 + 2))->value4, settings->vehicle_weight);
+					((s_spawn_influence_globals *)(g_spawn_influence_definitions + 2))->value0,
+					((s_spawn_influence_globals *)(g_spawn_influence_definitions + 2))->value4, settings->vehicle_weight);
 			}
 		}
 		else if (type_mask & 0x20)
 		{
-			byte *definition = g_4e3b44[object->tag_index & 0xffff].bytes;
+			byte *definition = g_tag_instances[object->tag_index & 0xffff].bytes;
 			if (*(real *)(definition + 0xcc) > 0.f && *(real *)(definition + 0xd0) > 0.f)
 			{
 				point3f predicted;
 				point_along_vector_23b500(&object->position, &object->velocity, settings->projectile_time, &predicted);
 				spawn_influence_add(list, &predicted, settings->projectile_inner, settings->projectile_outer,
-					((s_spawn_influence_globals *)(g_502250 + 2))->value0,
-					((s_spawn_influence_globals *)(g_502250 + 2))->value4, settings->projectile_weight);
+					((s_spawn_influence_globals *)(g_spawn_influence_definitions + 2))->value0,
+					((s_spawn_influence_globals *)(g_spawn_influence_definitions + 2))->value4, settings->projectile_weight);
 			}
 		}
 	}
@@ -676,7 +676,7 @@ bool spawn_point_has_room(long tag_index, point3f const *position)
     bool result = true;
     if (tag_index != NONE)
     {
-        byte *definition = g_4e3b44[tag_index & 0xffff].bytes;
+        byte *definition = g_tag_instances[tag_index & 0xffff].bytes;
         transform4x3f matrix;
         matrix.scale = 1.f;
         matrix.forward.i = 1.f;

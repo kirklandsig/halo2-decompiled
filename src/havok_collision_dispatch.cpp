@@ -26,7 +26,7 @@ void __cdecl havok_convex_welder_register(s_havok_collision_dispatcher *arg_0);
 void __cdecl havok_sphere_welder_register(s_havok_collision_dispatcher *arg_0);
 void __cdecl havok_swept_pair_register(s_havok_collision_dispatcher *arg_0);
 
-byte g_47f06f = 1;
+byte g_havok_swept_collision_enabled = 1;
 
 // Installs fallback shape types and the collision routines for each supported pair.
 // @retail 0x1c3a40
@@ -59,5 +59,5 @@ void havok_register_collision_agents(s_havok_collision_dispatcher *arg_0)
  havok_multiray_convex_agent_register(arg_0);
  havok_convex_welder_register(arg_0);
  havok_sphere_welder_register(arg_0);
- if (g_47f06f) havok_swept_pair_register(arg_0);
+ if (g_havok_swept_collision_enabled) havok_swept_pair_register(arg_0);
 }

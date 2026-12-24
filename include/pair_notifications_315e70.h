@@ -67,7 +67,7 @@ public:
 	// The world allocates this four-byte handler with tag 0x1c.
 	static void *operator new(unsigned int size)
 	{
-		return g_memory_2d88a0->allocate_block(size, 0x1c);
+		return g_havok_block_allocator->allocate_block(size, 0x1c);
 	}
 	virtual ~c_havok_volume_pair_notifier();
 	virtual void slot_1(void const *pair);

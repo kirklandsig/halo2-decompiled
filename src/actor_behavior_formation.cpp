@@ -29,7 +29,7 @@ struct s_slot_7e
 bool __stdcall actor_hold_position(long actor_index);
 real normalize2d(point2f *v);
 
-/* the points command_script_point_is_valid validates: g_4e0350 + 0x1dc */
+/* the points command_script_point_is_valid validates: g_scenario + 0x1dc */
 struct s_point_block
 {
 	byte unknown00[0x24];
@@ -59,7 +59,7 @@ struct s_point_entry
 
 __forceinline s_point_entry *point_entry_get(long reference)
 {
-	s_point_block *block = &((s_scenario_formation_points *)g_4e0350)->points->blocks[(reference >> 16) & 0xffff];
+	s_point_block *block = &((s_scenario_formation_points *)g_scenario)->points->blocks[(reference >> 16) & 0xffff];
 
 	return (s_point_entry *)block->points + (reference & 0xffff);
 }
@@ -69,7 +69,7 @@ __forceinline point2f *point_get(long reference)
 	return (point2f *)&point_entry_get(reference)->location;
 }
 
-vector2f *g_468778 = (vector2f *)&g_440b2c.forward;
+vector2f *g_real_math_unit_i2d = (vector2f *)&g_matrix4x3_identity_transform.forward;
 
 static inline real distance2d(point2f const *a, point2f const *b)
 {
@@ -104,10 +104,10 @@ short __stdcall actor_behavior_formation_priority(long actor_index)
 short __stdcall actor_behavior_formation_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_slot_7e *state = (s_slot_7e *)slot;
-	short result = g_46fbe8;
+	short result = g_actor_behavior_result_continue;
 
 	if (element_502424_get(state->element_index)->unknown04 == NONE)
-		result = g_46fbe4;
+		result = g_actor_behavior_result_none;
 	return result;
 }
 
@@ -223,7 +223,7 @@ void actor_formation_get_direction(s_slot_target_list *list, vector2f *direction
 		if (normalize2d_fast(direction) != 0.0f)
 			return;
 	}
-	*direction = *g_468778;
+	*direction = *g_real_math_unit_i2d;
 }
 
 // Returns the current behavior slot of an accepted participant, or null if unavailable.
@@ -531,7 +531,7 @@ short __stdcall actor_behavior_formation_invite(long actor_index, long leader_in
 	return (short)count;
 }
 
-s_slot_handler_2x g_47df60 =
+s_slot_handler_2x g_actor_behavior_formation =
 {
 	{
 		{
@@ -578,7 +578,7 @@ bool __stdcall actor_behavior_formation_move(long arg_0, s_slot *arg_1, long arg
                     local_3 = false;
                 goto done;
             }
-            if (!REFERENCE_EQUAL(local_0->unknown418, g_470fa0) && actor_has_arrived(arg_0))
+            if (!REFERENCE_EQUAL(local_0->unknown418, g_firing_position_none) && actor_has_arrived(arg_0))
                 actor_remember_firing_position(arg_0, local_0->unknown418, false);
             s_firing_position_request local_6;
             memset(&local_6, 0, sizeof(local_6));
@@ -591,7 +591,7 @@ bool __stdcall actor_behavior_formation_move(long arg_0, s_slot *arg_1, long arg
             bool local_9;
             s_reference local_10 = actor_find_firing_position(arg_0, &local_6, 0, &local_8, local_7, &local_9);
             local_10 = actor_adopt_firing_position(arg_0, local_10, local_8, local_7, local_9, true);
-            if (REFERENCE_EQUAL(local_10, g_470fa0))
+            if (REFERENCE_EQUAL(local_10, g_firing_position_none))
                 local_3 = false;
             ai_scratch_buffer_release(local_7);
             goto done;
@@ -613,7 +613,7 @@ bool __stdcall actor_behavior_formation_move(long arg_0, s_slot *arg_1, long arg
                 local_13.i = local_18.i;
                 local_13.j = local_18.j;
                 if (normalize2d((point2f *)&local_13) == 0.0f)
-                    local_13 = *g_468778;
+                    local_13 = *g_real_math_unit_i2d;
                 /* as in retail, this path leaves local_12 unfilled */
 #if GAME_BUILD
                 /* retail keeps the vector between the two points in local_12's memory, so that is the place it goes on
@@ -631,7 +631,7 @@ bool __stdcall actor_behavior_formation_move(long arg_0, s_slot *arg_1, long arg
                 local_13.i = local_11->unknown290.i;
                 local_13.j = local_11->unknown290.j;
                 if (normalize2d((point2f *)&local_13) == 0.0f)
-                    local_13 = *g_468778;
+                    local_13 = *g_real_math_unit_i2d;
                 local_14 = NONE;
             }
             point3f local_19;

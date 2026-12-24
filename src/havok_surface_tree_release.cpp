@@ -24,7 +24,7 @@ void c_havok_counted_tree::drop_one_reference()
 {
 	if (--reference_count == 0)
 	{
-		c_havok_tree_allocator *allocator = (c_havok_tree_allocator *)g_480118;
+		c_havok_tree_allocator *allocator = (c_havok_tree_allocator *)g_havok_memory_allocator;
 		allocator->free_object(this);
 	}
 }

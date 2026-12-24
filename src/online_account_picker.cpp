@@ -19,7 +19,7 @@ bool __stdcall dialog_callback_dashboard_account_signup(long controller_index);
 void xbox_open_system_menu(long page, dword context, dword parameter1, dword parameter2);
 
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern bool g_54d5a0;
+extern bool g_window_manager_requires_online_play;
 #endif
 
 /* a gamertag the list shows (0x74 bytes) */
@@ -85,7 +85,7 @@ void c_gamertag_select_list::handle_item(s_controller_reference **controller, lo
 		}
 		else if (datum->type == 0x1023)
 		{
-			if (g_54d5a0)
+			if (g_window_manager_requires_online_play)
 			{
 				ui_play_sound(2);
 			}
@@ -93,7 +93,7 @@ void c_gamertag_select_list::handle_item(s_controller_reference **controller, lo
 			{
 				long player = (*controller)->controller_index;
 
-				if (!TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_54e8e0)[player].signed_in))
+				if (!TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[player].signed_in))
 				{
 					player_slot_profile_get(player)->sign_in(0);
 				}
@@ -190,7 +190,7 @@ void c_gamertag_select_list::v1()
 	user_count = online_get_users(users);
 	for (index = 0; index != NONE; index = next_controller_index(index))
 	{
-		if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_54e8e0)[index].live))
+		if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[index].live))
 		{
 			player_slot_get_online_user(index, (dword *)&signed_in_users[index]);
 		}
@@ -239,7 +239,7 @@ void c_gamertag_select_list::v1()
 	{
 		add_child(&items[count]);
 	}
-	value13a0 = g_4e6364;
+	value13a0 = g_input_memory_unit_change_time;
 	((c_widget *)this)->c_widget::v9();
 	focus_signed_in_gamertag();
 }
@@ -312,7 +312,7 @@ c_ui_screen *__stdcall online_open_account_picker(s_screen_parameters *parameter
 // @retail 0x24b1bf
 void c_gamertag_select_list::reload_if_changed()
 {
-	if (g_4e6364 != value13a0)
+	if (g_input_memory_unit_change_time != value13a0)
 	{
 		s_screen_parameters parameters;
 
@@ -365,7 +365,7 @@ bool c_gamertag_select_screen::v10(s_widget_event *event)
 	if (event->type == 5 && (event->param == 0xd || event->param == 1))
 	{
 		start_animation(3);
-		if (g_54e5d0.profile_index != NONE)
+		if (g_profile_edit_state.profile_index != NONE)
 		{
 			profile_edit_end();
 		}

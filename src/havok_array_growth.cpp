@@ -7,11 +7,11 @@
 void __cdecl havok_array_set_capacity(void *array, long capacity, long element_size)
 {
 	s_havok_growable_array *self = (s_havok_growable_array *)array;
-	void *data = g_memory_2d88a0->allocate_block(capacity * element_size, 0x12);
+	void *data = g_havok_block_allocator->allocate_block(capacity * element_size, 0x12);
 	havok_memory_copy_bytes(data, self->data, self->size * element_size);
 	if ((self->capacity_and_flags & 0x80000000) == 0)
 	{
-		g_memory_2d88a0->release_block(self->data, (self->capacity_and_flags & 0x7fffffff) * element_size, 0x12);
+		g_havok_block_allocator->release_block(self->data, (self->capacity_and_flags & 0x7fffffff) * element_size, 0x12);
 	}
 	self->data = data;
 	self->capacity_and_flags = capacity;
@@ -27,11 +27,11 @@ void __cdecl havok_array_double_capacity(void *array, long element_size)
 	{
 		capacity = 1;
 	}
-	void *data = g_memory_2d88a0->allocate_block(capacity * element_size, 0x12);
+	void *data = g_havok_block_allocator->allocate_block(capacity * element_size, 0x12);
 	havok_memory_copy_bytes(data, self->data, self->size * element_size);
 	if ((self->capacity_and_flags & 0x80000000) == 0)
 	{
-		g_memory_2d88a0->release_block(self->data, (self->capacity_and_flags & 0x7fffffff) * element_size, 0x12);
+		g_havok_block_allocator->release_block(self->data, (self->capacity_and_flags & 0x7fffffff) * element_size, 0x12);
 	}
 	self->data = data;
 	self->capacity_and_flags = capacity;

@@ -73,8 +73,8 @@ dword vector3d_pack(vector3f const *arg_0);
 
 __forceinline real decal_random_fraction(void)
 {
-    g_4e7408->seed = g_4e7408->seed * 0x19660d + 0x3c6ef35f;
-    return (real)(g_4e7408->seed >> 16) * 1.5259021893143654e-05f;
+    g_random_seeds->seed = g_random_seeds->seed * 0x19660d + 0x3c6ef35f;
+    return (real)(g_random_seeds->seed >> 16) * 1.5259021893143654e-05f;
 }
 __forceinline void decal_transform_point(transform4x3f const *arg_0, point3f *arg_1)
 {
@@ -111,7 +111,7 @@ long __stdcall decal_create_from_polygons(s_decal_projection_settings const *arg
     s_decal_quad_vertex local_0[1024];
     if (arg_5->field_5802 <= 0 || arg_5->field_5000 <= 0 || arg_3->cluster_index == NONE) return NONE;
     {
-        byte const *local_2 = g_4e3b44[arg_2 & 0xffff].bytes;
+        byte const *local_2 = g_tag_instances[arg_2 & 0xffff].bytes;
         vector3f local_3 = {0.0f, 0.0f, 0.0f};
         long quad_total = 0;
         if (arg_0->field_8c[0].hi - arg_0->field_8c[0].lo <= 0.5f &&
@@ -126,13 +126,13 @@ long __stdcall decal_create_from_polygons(s_decal_projection_settings const *arg
         for (short strip_index = 0; strip_index < arg_5->field_5802; strip_index++)
             quad_total += (arg_5->field_5002[strip_index] - 1) / 2;
         s_decal_block_request const request = {(short)quad_total * sizeof(s_decal_quad_vertex[4]), 1};
-        long block_index = physical_memory_allocator_reserve((s_physical_object *)g_509448, request.bytes, request.type);
+        long block_index = physical_memory_allocator_reserve((s_physical_object *)g_decal_vertex_cache, request.bytes, request.type);
         if (block_index != NONE)
         {
             long local_6 = decal_create(block_index, NONE, arg_3->cluster_index, *(short *)(local_2 + 4), arg_4);
             if (local_6 != NONE)
             {
-                byte *local_7 = g_4ea950->data + (local_6 & 0xffff) * 0x40;
+                byte *local_7 = g_decals->data + (local_6 & 0xffff) * 0x40;
                 s_decal_quad_vertex *local_8 = (s_decal_quad_vertex *)decal_vertex_cache_get_vertices(block_index);
                 if (local_8)
                 {
@@ -163,7 +163,7 @@ long __stdcall decal_create_from_polygons(s_decal_projection_settings const *arg
                         }
                     }
                     *(point3f *)(local_7 + 0xc) = arg_3->point;
-                    *(long *)(local_7 + 0x18) = g_510c54->game_time;
+                    *(long *)(local_7 + 0x18) = g_game_time_globals->game_time;
                     local_7[0x29] = arg_0->field_100;
                     if (!arg_6->field_0)
                     {
@@ -205,7 +205,7 @@ long __stdcall decal_create_from_polygons(s_decal_projection_settings const *arg
                     return local_1;
                 }
             }
-            ((s_physical_object *)g_509448)->block_delete(block_index);
+            ((s_physical_object *)g_decal_vertex_cache)->block_delete(block_index);
         }
     }
     return NONE;

@@ -14,7 +14,7 @@ long script_list_head_object(long list_index, long *reference_index)
 	long object_index = NONE;
 	if (list_index != NONE)
 	{
-		*reference_index = ((s_script_object_list *)g_4f55d8->data)[list_index & 0xffff].first_reference_index;
+		*reference_index = ((s_script_object_list *)g_object_list_headers->data)[list_index & 0xffff].first_reference_index;
 		object_index = object_list_advance_reference(reference_index);
 	}
 	return object_index;

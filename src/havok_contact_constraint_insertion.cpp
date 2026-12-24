@@ -2,8 +2,8 @@
 // Contact storage insertion and its material/notification path.
 #include "contact_manager_318c10.h"
 
-static __forceinline lane_b_contact_point *havok_constraint_append_contact_point(
-	lane_b_contact_constraint_prefix::point_array &points)
+static __forceinline s_havok_solver_contact_point *havok_constraint_append_contact_point(
+	s_havok_contact_constraint_prefix::point_array &points)
 {
 	long index = points.size;
 	long count = index + 1;
@@ -11,7 +11,7 @@ static __forceinline lane_b_contact_point *havok_constraint_append_contact_point
 	if (capacity < count)
 	{
 		capacity *= 2;
-		havok_array_set_capacity(&points, count >= capacity ? count : capacity, sizeof(lane_b_contact_point));
+		havok_array_set_capacity(&points, count >= capacity ? count : capacity, sizeof(s_havok_solver_contact_point));
 	}
 	points.size = count;
 	return points.data + index;
@@ -24,13 +24,13 @@ static __forceinline void havok_contact_properties_reserve(contact_properties_31
 	if (capacity < request)
 	{
 		long const doubled = capacity * 2;
-		havok_array_set_capacity(elements, request < doubled ? doubled : request, sizeof(lane_b_contact_property));
+		havok_array_set_capacity(elements, request < doubled ? doubled : request, sizeof(s_havok_contact_property));
 	}
 }
 
 // copies `count` properties, the last first
-static __forceinline void havok_contact_properties_copy_backward(lane_b_contact_property *to,
-	lane_b_contact_property const *from, long count)
+static __forceinline void havok_contact_properties_copy_backward(s_havok_contact_property *to,
+	s_havok_contact_property const *from, long count)
 {
 	for (long i = count - 1; i >= 0; i--)
 	{
@@ -39,15 +39,15 @@ static __forceinline void havok_contact_properties_copy_backward(lane_b_contact_
 }
 
 // the property `offset` bytes into the storage
-static __forceinline lane_b_contact_property *havok_contact_property_at_offset(contact_properties_315510 *elements, long offset)
+static __forceinline s_havok_contact_property *havok_contact_property_at_offset(contact_properties_315510 *elements, long offset)
 {
-	return (lane_b_contact_property *)((char *)elements->data + offset);
+	return (s_havok_contact_property *)((char *)elements->data + offset);
 }
 
 // makes room for `count` properties at `index`, the later ones moving up;
 // gives the first of them (the same insertion as 0x2e96a0's: the outer test
 // against the capacity and the reserve's own test are both kept)
-static __forceinline lane_b_contact_property *havok_contact_properties_insert_space(contact_properties_315510 *elements,
+static __forceinline s_havok_contact_property *havok_contact_properties_insert_space(contact_properties_315510 *elements,
 	long index, long count)
 {
 	long const new_size = count + elements->size;
@@ -56,7 +56,7 @@ static __forceinline lane_b_contact_property *havok_contact_properties_insert_sp
 	{
 		havok_contact_properties_reserve(elements, new_size);
 	}
-	long const offset = index * (long)sizeof(lane_b_contact_property);
+	long const offset = index * (long)sizeof(s_havok_contact_property);
 	havok_contact_properties_copy_backward(havok_contact_property_at_offset(elements, offset) + count,
 		havok_contact_property_at_offset(elements, offset), tail);
 	elements->size = new_size;
@@ -68,10 +68,10 @@ static __forceinline lane_b_contact_property *havok_contact_properties_insert_sp
 // grow call as in retail; the gap is addressed by its byte offset, which is
 // reloaded after the move loop as in retail.
 // @retail 0x31be80
-long lane_b_contact_constraint_prefix::add(lane_b_contact_point **point,
-	lane_b_contact_property **property)
+long s_havok_contact_constraint_prefix::add(s_havok_solver_contact_point **point,
+	s_havok_contact_property **property)
 {
-	lane_b_constraint_sizes sizes;
+	s_havok_constraint_sizes sizes;
 	sizes.term_bytes = 0;
 	sizes.op_bytes = 0;
 	sizes.results = 0;
@@ -88,8 +88,8 @@ long lane_b_contact_constraint_prefix::add(lane_b_contact_point **point,
 	owner->add(this, &sizes);
 	solver_data.flags |= 6;
 	long index = points.size;
-	lane_b_contact_point *added_point = havok_constraint_append_contact_point(points);
-	lane_b_contact_property *added_property = havok_contact_properties_insert_space(
+	s_havok_solver_contact_point *added_point = havok_constraint_append_contact_point(points);
+	s_havok_contact_property *added_property = havok_contact_properties_insert_space(
 		(contact_properties_315510 *)&properties, index, 1);
 	added_property->impulse = 0;
 	added_property->bias = 0;

@@ -166,7 +166,7 @@ class Run:
 def test_owner_gathering(solver_images, precision, grow, alias, mutate):
     retail, compiled, mapping = solver_images
     entries = [0x30d480, symbol(mapping, 'havok_world_collect_references')]
-    allocators = [0x480118, symbol(mapping, 'g_480118')]
+    allocators = [0x480118, symbol(mapping, 'g_havok_memory_allocator')]
     helpers = [(0x30c650, 'insert', 's_havok_object_pointer_array::havok_pointer_array_insert_range'),
                (0x30ced0, 'first', 'havok_world_collect_bodies'),
                (0x30cf70, 'parts', 'havok_world_collect_noncontact_constraints'),

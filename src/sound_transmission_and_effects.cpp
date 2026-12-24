@@ -64,7 +64,7 @@ bool sound_listener_is_unreachable(long listener_index, s_sound_transmission_vie
 				short camera_cluster = camera->index;
 				if (camera_cluster != NONE &&
 					(*(long *)camera->unknown00 == sound->bsp_index || camera_cluster == cluster_index ||
-					 sound_cluster_pair_distance((s_structure_bsp_view *)g_4e0348, camera_cluster, cluster_index) * scale < 256.0f))
+					 sound_cluster_pair_distance((s_structure_bsp_view *)g_loaded_level_section, camera_cluster, cluster_index) * scale < 256.0f))
 					result = false;
 			}
 		}
@@ -357,7 +357,7 @@ struct s_sound_effect_request
 
 /* the voice effect settings (include/network_voice.h) */
 struct s_voice_effects;
-extern s_voice_effects *g_510c90;
+extern s_voice_effects *g_sound_effects_image;
 
 struct s_sound_class_definition;
 void *sound_get_platform_playback(long tag_index, long handle);
@@ -393,7 +393,7 @@ void sound_effect_set_request_routing(long tag_index, s_sound_effect_request *re
 
 		if (definition_tag_index != NONE)
 		{
-			s_sound_effect_definition *definition = (s_sound_effect_definition *)g_4e3b44[definition_tag_index & 0xffff].bytes;
+			s_sound_effect_definition *definition = (s_sound_effect_definition *)g_tag_instances[definition_tag_index & 0xffff].bytes;
 
 			if (definition->entry_count > 0)
 			{
@@ -401,7 +401,7 @@ void sound_effect_set_request_routing(long tag_index, s_sound_effect_request *re
 
 				if (entry->name == 0x1300012d)
 				{
-					short voice_effect_index = ((short *)g_510c90)[3];
+					short voice_effect_index = ((short *)g_sound_effects_image)[3];
 
 					if (voice_effect_index != NONE)
 					{
@@ -497,7 +497,7 @@ static inline s_playback_sound_effect const *playback_sound_effect_valid(s_playb
 
 static inline s_effect_components *sound_effect_tag_get_components(long tag_index)
 {
-	return ((s_sound_effect_tag_view *)g_4e3b44[tag_index & 0xffff].bytes)->components;
+	return ((s_sound_effect_tag_view *)g_tag_instances[tag_index & 0xffff].bytes)->components;
 }
 
 /* the effects of a sound played through its class and its playback */
@@ -608,7 +608,7 @@ struct s_sound_environment_bsp_view
 // @retail 0x222150
 void sound_portal_get_attenuation(long cluster_index, real const *values, point3f const *point, point3f const *listener, long index, real *result)
 {
-	s_sound_environment_bsp_view *bsp = (s_sound_environment_bsp_view *)g_4e0348;
+	s_sound_environment_bsp_view *bsp = (s_sound_environment_bsp_view *)g_loaded_level_section;
 	real distance;
 	long environment_index = sound_cluster_find_nearest_portal(cluster_index, point, &distance);
 
@@ -653,8 +653,8 @@ struct s_sound_cluster_environment_path
 
 struct s_collision_bsp_test_vector_result;
 struct s_slot_entry_list;
-extern s_slot_entry_list *g_4e0340;
-extern byte *g_4ed280;
+extern s_slot_entry_list *g_structure_collision_bsp;
+extern byte *g_breakable_surface_state;
 bool collision_bsp_trace_segment(dword arg_0, s_slot_entry_list *arg_1, s_collision_bsp_test_vector_result *arg_2,
 	real arg_3, long arg_4, byte const *arg_5, point3f const *arg_6, vector3f const *arg_7);
 void sound_portal_get_attenuation(long arg_0, real const *arg_2, point3f const *arg_1,
@@ -676,18 +676,18 @@ void sound_voice_test_source_transmission(s_sound_voice_obstruction_test *arg_0,
 	if (*(long const *)arg_2->unknown00 != arg_0->field_40)
 	{
 		real local_0 = 0.0f;
-		s_structure_bsp_view *local_13 = (s_structure_bsp_view *)g_4e0348;
+		s_structure_bsp_view *local_13 = (s_structure_bsp_view *)g_loaded_level_section;
 		if (!arg_0->field_47)
 		{
 			s_sound_obstruction_trace_result local_1, local_2;
 			vector3f ray, reverse_ray;
-			byte const *local_5 = g_4ed280 + g_4686c4 * 0x20 + 1;
+			byte const *local_5 = g_breakable_surface_state + g_scenario_loaded_structure * 0x20 + 1;
 			vector3d_from_points3d(&arg_2->position, &arg_0->field_24, &ray);
-			if (collision_bsp_trace_segment(1, g_4e0340, (s_collision_bsp_test_vector_result *)&local_1,
+			if (collision_bsp_trace_segment(1, g_structure_collision_bsp, (s_collision_bsp_test_vector_result *)&local_1,
 				1.0f, 0x100, local_5, &arg_2->position, &ray))
 			{
 				vector3f_negate(&ray, &reverse_ray);
-				if (collision_bsp_trace_segment(1, g_4e0340, (s_collision_bsp_test_vector_result *)&local_2,
+				if (collision_bsp_trace_segment(1, g_structure_collision_bsp, (s_collision_bsp_test_vector_result *)&local_2,
 					1.0f, 0x100, local_5, &arg_0->field_24, &reverse_ray))
 				{
 					local_0 = 1.0f - local_2.field_0 - local_1.field_0;
@@ -779,7 +779,7 @@ void __stdcall sound_listener_test_voice_obstruction(long arg_0, s_voice_positio
 	s_local_camera *local_0 = local_camera_get(arg_0);
 	if (local_0 && local_0->index != NONE)
 	{
-		s_structure_bsp_view *local_1 = (s_structure_bsp_view *)g_4e0348;
+		s_structure_bsp_view *local_1 = (s_structure_bsp_view *)g_loaded_level_section;
 		s_cluster_gain_table local_13;
 		real *local_2 = local_13.clear();
 		if (local_1->audibility_count > 0)

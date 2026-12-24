@@ -1,4 +1,4 @@
-/* GAME_ENGINE_SHARED_RULES.H: lane Q's view of the game engine globals (g_4e9ae8,
+/* GAME_ENGINE_SHARED_RULES.H: lane Q's view of the game engine globals (g_multiplayer_match_state,
    0xc9c bytes) and the small inline helpers the game engine files share.
    globals.h's s_mp_globals is the same data; this view adds the fields the
    game engine code reads. */
@@ -94,12 +94,12 @@ struct s_game_engine_globals
 
 static inline s_game_engine_globals *game_engine_multiplayer_state()
 {
-	return (s_game_engine_globals *)g_4e9ae8;
+	return (s_game_engine_globals *)g_multiplayer_match_state;
 }
 
 static inline c_engine_peer *game_engine_get()
 {
-	return g_55e4d0[game_engine_multiplayer_state()->engine_index];
+	return g_game_engine_table[game_engine_multiplayer_state()->engine_index];
 }
 
 static inline bool game_engine_is_team_variant()
@@ -108,7 +108,7 @@ static inline bool game_engine_is_team_variant()
 
 	if (game_engine_get())
 	{
-		result = TEST_FIELD_BIT(g_4e6948->flags184.bit0);
+		result = TEST_FIELD_BIT(g_current_game_options->flags184.bit0);
 	}
 	return result;
 }

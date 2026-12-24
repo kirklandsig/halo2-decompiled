@@ -24,13 +24,13 @@
 void unit_get_body_marker_position(long unit_index, point3f *position);
 bool juggernaut_is(short player_index);
 
-c_voice_xhv g_476fc8;
-s_voice_globals g_4c9878;
+c_voice_xhv g_voice_xhv;
+s_voice_globals g_voice_globals;
 
-XHV_PROCESSING_MODE g_52731c[4];
+XHV_PROCESSING_MODE g_voice_processing_mode_table[4];
 
 /* the voice masks a port can use */
-const XHV_VOICE_MASK g_43fe48[2] = { XHV_VOICE_MASK_NONE, XHV_VOICE_MASK_ANONYMOUS };
+const XHV_VOICE_MASK g_voice_port_mask_table[2] = { XHV_VOICE_MASK_NONE, XHV_VOICE_MASK_ANONYMOUS };
 
 /* src/network_session_leader_query.cpp */
 bool network_session_manager_get_party(c_network_game_session **session);
@@ -38,7 +38,7 @@ bool network_session_manager_get_match(c_network_game_session **session);
 
 static inline bool voice_available(void)
 {
-	return *(volatile bool *)&g_4c9878.initialized && *(volatile bool *)&g_476fc8.initialized;
+	return *(volatile bool *)&g_voice_globals.initialized && *(volatile bool *)&g_voice_xhv.initialized;
 }
 
 /* the players of a session's membership: player_count, player_mask and players of c_network_game_session
@@ -71,8 +71,8 @@ static inline s_network_session_player *voice_player_records(void *players)
 static inline long voice_get_mode(void)
 {
 	long result = 0;
-	if (g_4c9878.initialized && g_476fc8.initialized)
-		result = g_4c9878.mode;
+	if (g_voice_globals.initialized && g_voice_xhv.initialized)
+		result = g_voice_globals.mode;
 	return result;
 }
 
@@ -150,7 +150,7 @@ void voice_xhv_reset_port_modes(c_voice_xhv *xhv)
 bool voice_xhv_get_runtime_parameters(XHV_RUNTIME_PARAMS *parameters, c_voice_xhv *xhv)
 {
 	bool result = false;
-	DSEFFECTIMAGEDESC *effects = g_510c90->description;
+	DSEFFECTIMAGEDESC *effects = g_sound_effects_image->description;
 	if (effects)
 	{
 		DWORD remote_talkers = 0;
@@ -200,7 +200,7 @@ bool voice_xhv_create(c_voice_xhv *xhv)
         for (DWORD mode = 0; mode < 4; mode++)
         {
             if (xhv->unknown0c & (1 << mode))
-                error = (*engine)->EnableProcessingMode(g_52731c[mode]);
+                error = (*engine)->EnableProcessingMode(g_voice_processing_mode_table[mode]);
         }
         if (SUCCEEDED(error))
         {
@@ -213,7 +213,7 @@ bool voice_xhv_create(c_voice_xhv *xhv)
                 {
                     XHV_LOCAL_TALKER_STATUS status;
                     (*engine)->RegisterLocalTalker(port);
-                    (*engine)->SetProcessingMode(port, g_52731c[xhv->port_modes[port]]);
+                    (*engine)->SetProcessingMode(port, g_voice_processing_mode_table[xhv->port_modes[port]]);
                     (*engine)->GetLocalTalkerStatus(port, &status);
                     xhv->communicator_present[port] = status.communicatorStatus == XHV_VOICE_COMMUNICATOR_STATUS_INSERTED;
                     xhv->chat_data_ready[port] = false;
@@ -447,8 +447,8 @@ HRESULT c_voice_xhv::MicrophoneRawDataReady(DWORD port, DWORD size, VOID *data, 
 // @retail 0x537f0
 long voice_get_port_mode(long port)
 {
-	if (g_476fc8.initialized)
-		return g_476fc8.port_modes[port];
+	if (g_voice_xhv.initialized)
+		return g_voice_xhv.port_modes[port];
 	return 0;
 }
 
@@ -457,7 +457,7 @@ long voice_get_session_kind(void)
 {
 	long result = 0;
 	if (voice_available())
-		result = g_4c9878.session_kind;
+		result = g_voice_globals.session_kind;
 	return result;
 }
 
@@ -466,7 +466,7 @@ long voice_get_unknownEE(void)
 {
 	long result = 0;
 	if (voice_available())
-		result = g_4c9878.unknownEE;
+		result = g_voice_globals.unknownEE;
 	return result;
 }
 
@@ -475,7 +475,7 @@ long voice_get_unknownEE(void)
 void voice_set_port_state(long controller_index, long voice_through_tv)
 {
 	if (voice_available())
-		g_4c9878.port_states[controller_index] = voice_through_tv;
+		g_voice_globals.port_states[controller_index] = voice_through_tv;
 }
 
 // @retail 0x54f90
@@ -483,7 +483,7 @@ long voice_get_port_state(long port)
 {
 	long result = 0;
 	if (voice_available())
-		result = g_4c9878.port_states[port];
+		result = g_voice_globals.port_states[port];
 	return result;
 }
 
@@ -492,7 +492,7 @@ inline bool voice_is_enabled(void)
 {
 	bool result = false;
 	if (voice_available())
-		result = g_4c9878.mode != 0;
+		result = g_voice_globals.mode != 0;
 	return result;
 }
 
@@ -501,7 +501,7 @@ bool voice_mode_is_1(void)
 {
 	bool result = false;
 	if (voice_available())
-		result = g_4c9878.mode == 1;
+		result = g_voice_globals.mode == 1;
 	return result;
 }
 
@@ -534,9 +534,9 @@ void voice_mail_stop(long port)
 {
 	if (voice_available())
 	{
-		if (g_476fc8.port_modes[port] == 3)
-			g_476fc8.engine->VoiceMailStop(port);
-		g_476fc8.voice_mail_active[port] = false;
+		if (g_voice_xhv.port_modes[port] == 3)
+			g_voice_xhv.engine->VoiceMailStop(port);
+		g_voice_xhv.voice_mail_active[port] = false;
 	}
 }
 
@@ -545,9 +545,9 @@ void voice_mail_stop_if_present(long port)
 {
 	if (voice_available())
 	{
-		if (g_476fc8.port_modes[port] == 3 && g_476fc8.communicator_present[port])
-			g_476fc8.engine->VoiceMailStop(port);
-		g_476fc8.voice_mail_active[port] = false;
+		if (g_voice_xhv.port_modes[port] == 3 && g_voice_xhv.communicator_present[port])
+			g_voice_xhv.engine->VoiceMailStop(port);
+		g_voice_xhv.voice_mail_active[port] = false;
 	}
 }
 
@@ -556,8 +556,8 @@ void voice_set_port_mode(long port, long mode)
 {
 	if (voice_available())
 	{
-		if (SUCCEEDED(g_476fc8.engine->SetProcessingMode(port, g_52731c[mode])))
-			g_476fc8.port_modes[port] = mode;
+		if (SUCCEEDED(g_voice_xhv.engine->SetProcessingMode(port, g_voice_processing_mode_table[mode])))
+			g_voice_xhv.port_modes[port] = mode;
 	}
 }
 
@@ -566,7 +566,7 @@ void voice_set_port_mode(long port, long mode)
 void voice_apply_player_voice_mask(long voice_mask, long controller_index)
 {
 	if (voice_available())
-		voice_xhv_set_voice_mask(&g_476fc8, controller_index, &g_43fe48[voice_mask]);
+		voice_xhv_set_voice_mask(&g_voice_xhv, controller_index, &g_voice_port_mask_table[voice_mask]);
 }
 
 // @retail 0x53850
@@ -574,7 +574,7 @@ bool voice_test_unknownF0(long port, long bit)
 {
 	bool result = false;
 	if (voice_available())
-		result = (g_4c9878.unknownF0[port] & (1 << bit)) != 0;
+		result = (g_voice_globals.unknownF0[port] & (1 << bit)) != 0;
 	return result;
 }
 
@@ -583,7 +583,7 @@ bool voice_has_remote_talker(long id)
 {
 	bool result = false;
 	if (voice_available())
-		result = voice_xhv_has_remote_talker(&g_476fc8, id);
+		result = voice_xhv_has_remote_talker(&g_voice_xhv, id);
 	return result;
 }
 
@@ -593,7 +593,7 @@ bool voice_get_session(c_network_game_session **session)
 	bool result = false;
 	if (voice_is_enabled())
 	{
-		switch (g_4c9878.session_kind)
+		switch (g_voice_globals.session_kind)
 		{
 		case 1:
 			result = network_session_manager_get_party(session);
@@ -657,7 +657,7 @@ dword voice_get_port_flags(long port)
 		if (membership)
 			player_mask = voice_membership_get_players(membership)->player_mask;
 		if (player_mask & (1 << port))
-			result = g_4c9878.unknown110[port];
+			result = g_voice_globals.unknown110[port];
 	}
 	return result;
 }
@@ -667,7 +667,7 @@ dword voice_get_port_flags(long port)
 inline bool voice_port_flag1(long port)
 {
 	bool result = false;
-	if (g_4c9878.initialized && g_476fc8.initialized)
+	if (g_voice_globals.initialized && g_voice_xhv.initialized)
 		result = (voice_get_port_flags(port) >> 1) & 1;
 	return result;
 }
@@ -702,9 +702,9 @@ bool network_session_manager_get_session(c_network_game_session **session);
 void voice_update_session_kind(void)
 {
 	c_network_game_session *session;
-	g_4c9878.session_kind = 0;
+	g_voice_globals.session_kind = 0;
 	if (network_session_manager_get_session(&session))
-		g_4c9878.session_kind = (session->value14 == 2) + 1;
+		g_voice_globals.session_kind = (session->value14 == 2) + 1;
 }
 
 // @retail 0x54a20
@@ -744,7 +744,7 @@ bool voice_current_member_is_unknown00(void)
 			return false;
 		long unknown00 = 0;
 		if (voice_available())
-			unknown00 = g_4c9878.unknown00;
+			unknown00 = g_voice_globals.unknown00;
 		if (member == unknown00)
 			result = true;
 		else
@@ -802,7 +802,7 @@ void loop_free(s_loop_allocator *loop, void **pointer);
 #include "texture_cache_memory_source.h"
 
 /* the memory source of the second pool */
-c_memory_source *g_46dd54 = (c_memory_source *)&g_47d8e4;
+c_memory_source *g_voice_menu_pool_memory_source = (c_memory_source *)&g_texture_cache_memory_source;
 
 // @retail 0x53290
 void *voice_allocate(long size, long attributes)
@@ -811,10 +811,10 @@ void *voice_allocate(long size, long attributes)
 	long const *unused = &attributes;
 	if (!size)
 		size = 0x200;
-	if (g_4c9878.use_pool2)
-		loop_allocate(g_4c9878.pool2, &result, size, NULL, 0);
+	if (g_voice_globals.use_pool2)
+		loop_allocate(g_voice_globals.pool2, &result, size, NULL, 0);
 	else
-		loop_allocate(g_4c9878.pool, &result, size, NULL, 0);
+		loop_allocate(g_voice_globals.pool, &result, size, NULL, 0);
 	return result;
 }
 
@@ -824,23 +824,23 @@ void voice_free(void *pointer, long attributes)
 	long const *unused = &attributes;
 	if (pointer)
 	{
-		if (g_4c9878.use_pool2)
-			loop_free(g_4c9878.pool2, &pointer);
+		if (g_voice_globals.use_pool2)
+			loop_free(g_voice_globals.pool2, &pointer);
 		else
-			loop_free(g_4c9878.pool, &pointer);
+			loop_free(g_voice_globals.pool, &pointer);
 	}
 }
 
 // @retail 0x53510
 void voice_start_engine(void)
 {
-	if (g_4c9878.initialized)
+	if (g_voice_globals.initialized)
 	{
-		long mode = g_4c9878.pool_mode;
-		if (mode == 2 || g_4e6948->state == 1 && mode == 1)
+		long mode = g_voice_globals.pool_mode;
+		if (mode == 2 || g_current_game_options->state == 1 && mode == 1)
 		{
-			if (!g_476fc8.initialized)
-				voice_xhv_initialize(&g_476fc8, mode);
+			if (!g_voice_xhv.initialized)
+				voice_xhv_initialize(&g_voice_xhv, mode);
 		}
 	}
 }
@@ -850,15 +850,15 @@ inline void voice_stop_engine(void)
 {
 	if (voice_available())
 	{
-		voice_xhv_dispose(&g_476fc8);
-		g_4c9878.unknownEE = 0;
+		voice_xhv_dispose(&g_voice_xhv);
+		g_voice_globals.unknownEE = 0;
 	}
 }
 
 PRIVATE __forceinline s_loop_allocator *voice_pool_allocate(c_memory_source *arg_0, long arg_1, const char *arg_2)
 {
 	if (!arg_0)
-		arg_0 = (c_memory_source *)g_468758;
+		arg_0 = (c_memory_source *)g_memory_virtual_allocator;
 	s_loop_allocator *local_0 = (s_loop_allocator *)arg_0->allocate(arg_1 + 0x50);
 	if (local_0)
 		loop_allocator_initialize(local_0, arg_1, arg_2, arg_0);
@@ -868,15 +868,15 @@ PRIVATE __forceinline s_loop_allocator *voice_pool_allocate(c_memory_source *arg
 // @retail 0x53420
 void voice_initialize_menu_pool(void)
 {
-	if (g_4c9878.type == 1)
+	if (g_voice_globals.type == 1)
 	{
-		g_4c9878.use_pool2 = true;
-		g_4c9878.pool2 = voice_pool_allocate(g_46dd54, 0x61800, "voice y menu pool");
-		if (g_4c9878.pool2)
+		g_voice_globals.use_pool2 = true;
+		g_voice_globals.pool2 = voice_pool_allocate(g_voice_menu_pool_memory_source, 0x61800, "voice y menu pool");
+		if (g_voice_globals.pool2)
 		{
-			g_4c9878.pool2->field3c = true;
-			g_4c9878.pool2->field3d = true;
-			g_4c9878.pool2->field3e = true;
+			g_voice_globals.pool2->field3c = true;
+			g_voice_globals.pool2->field3d = true;
+			g_voice_globals.pool2->field3e = true;
 			voice_start_engine();
 		}
 	}
@@ -892,15 +892,15 @@ PRIVATE __forceinline void voice_menu_pool_release(s_loop_allocator *arg_0)
 // @retail 0x534a0
 void voice_dispose_menu_pool(void)
 {
-	if (g_4c9878.type == 1)
+	if (g_voice_globals.type == 1)
 	{
-		if (g_4c9878.pool2)
+		if (g_voice_globals.pool2)
 		{
 			voice_stop_engine();
-			voice_menu_pool_release(g_4c9878.pool2);
-			g_4c9878.pool2 = NULL;
+			voice_menu_pool_release(g_voice_globals.pool2);
+			g_voice_globals.pool2 = NULL;
 		}
-		g_4c9878.use_pool2 = false;
+		g_voice_globals.use_pool2 = false;
 	}
 }
 
@@ -911,10 +911,10 @@ void voice_do_work(void)
 	{
 		_control87(0x9001f, 0x8001f);
 		_mm_setcsr(_mm_getcsr() | 0x1f80);
-		if (g_476fc8.initialized)
+		if (g_voice_xhv.initialized)
 		{
-			memset(g_476fc8.chat_data_ready, 0, sizeof(g_476fc8.chat_data_ready));
-			g_476fc8.engine->DoWork();
+			memset(g_voice_xhv.chat_data_ready, 0, sizeof(g_voice_xhv.chat_data_ready));
+			g_voice_xhv.engine->DoWork();
 		}
 		_mm_setcsr(_mm_getcsr() & ~0x3f);
 		_clearfp();
@@ -925,11 +925,11 @@ void voice_do_work(void)
 // @retail 0x53fb0
 void voice_reset_talkers(void)
 {
-	g_4c9878.unknownEE = 0;
-	g_4c9878.unknown20 = 0;
-	memset(g_4c9878.unknown24, 0, sizeof(g_4c9878.unknown24));
-	memset(g_4c9878.unknownF0, 0, 0x20);
-	memset(g_4c9878.unknown110, 0, 0x20);
+	g_voice_globals.unknownEE = 0;
+	g_voice_globals.unknown20 = 0;
+	memset(g_voice_globals.unknown24, 0, sizeof(g_voice_globals.unknown24));
+	memset(g_voice_globals.unknownF0, 0, 0x20);
+	memset(g_voice_globals.unknown110, 0, 0x20);
 }
 
 /* src/player_slot_state.cpp */
@@ -943,9 +943,9 @@ bool voice_port_can_talk(long port)
 	bool allowed = true;
 	if (voice_available())
 	{
-		present = g_476fc8.communicator_present[port];
-		not_muted = g_4c9878.port_states[port] != 3;
-		if (TEST_FIELD_BIT(g_54e8e0[port].flag5))
+		present = g_voice_xhv.communicator_present[port];
+		not_muted = g_voice_globals.port_states[port] != 3;
+		if (TEST_FIELD_BIT(g_player_slots[port].flag5))
 			allowed = player_slot_can_use_voice(port);
 	}
 	return present && not_muted && allowed;
@@ -956,12 +956,12 @@ void voice_play_voice_mail(long port, const long *data, long size)
 {
 	if (voice_available())
 	{
-		long state = g_4c9878.port_states[port];
+		long state = g_voice_globals.port_states[port];
 		bool force = false;
 		if (state == 1 || !voice_port_can_talk(port))
 			force = true;
 		if (state != 3 && data && size > 0)
-			voice_xhv_play_voice_mail(port, &g_476fc8, data, size, force);
+			voice_xhv_play_voice_mail(port, &g_voice_xhv, data, size, force);
 	}
 }
 
@@ -969,7 +969,7 @@ void voice_play_voice_mail(long port, const long *data, long size)
 void voice_record_voice_mail(long port, DWORD maximum_time, DWORD buffer_size, BYTE *buffer, DWORD *size, DWORD *duration)
 {
 	if (voice_available())
-		voice_xhv_record_voice_mail(port, &g_476fc8, maximum_time, buffer, buffer_size, size, duration);
+		voice_xhv_record_voice_mail(port, &g_voice_xhv, maximum_time, buffer, buffer_size, size, duration);
 }
 
 /* ---- the players of the voice session ---- */
@@ -977,8 +977,8 @@ void voice_record_voice_mail(long port, DWORD maximum_time, DWORD buffer_size, B
 static inline long voice_get_unknown00(void)
 {
 	long result = 0;
-	if (g_4c9878.initialized && g_476fc8.initialized)
-		result = g_4c9878.unknown00;
+	if (g_voice_globals.initialized && g_voice_xhv.initialized)
+		result = g_voice_globals.unknown00;
 	return result;
 }
 
@@ -1066,18 +1066,18 @@ bool voice_unknown00_valid(void)
 long voice_get_mode_value(void)
 {
 	long result = 0;
-	if (g_4c9878.initialized)
+	if (g_voice_globals.initialized)
 	{
-		if (!g_476fc8.initialized)
+		if (!g_voice_xhv.initialized)
 			return 0;
-		switch (g_4c9878.mode)
+		switch (g_voice_globals.mode)
 		{
 		case 1:
-			result = g_4c9878.unknown08;
+			result = g_voice_globals.unknown08;
 			break;
 		case 2:
 		case 3:
-			result = g_4c9878.unknown0c;
+			result = g_voice_globals.unknown0c;
 			break;
 		default:
 			return 0;
@@ -1097,8 +1097,8 @@ dword voice_get_player_flags(long unknown14)
 		word low = 0;
 		if (index != NONE)
 		{
-			low = g_4c9878.unknownF0[index];
-			high = g_4c9878.unknown110[index];
+			low = g_voice_globals.unknownF0[index];
+			high = g_voice_globals.unknown110[index];
 		}
 		result = (high << 16) | low;
 	}
@@ -1167,7 +1167,7 @@ void voice_submit_incoming_packet(long id, void *data, long size)
 	if (voice_is_enabled() && voice_has_remote_talker(id))
 	{
 		voice_fpu_enter();
-		voice_xhv_submit_packet(&g_476fc8, id, data, size);
+		voice_xhv_submit_packet(&g_voice_xhv, id, data, size);
 		voice_fpu_leave();
 	}
 }
@@ -1467,11 +1467,11 @@ long voice_channels_write_packet(byte *output, s_voice_channels *channels, long 
 
 /* ---- the voice settings of the players (0x527108) ---- */
 
-s_voice_player_values g_5259b8;
-s_voice_channels g_525a00;
+s_voice_player_values g_voice_recipient_mask_table;
+s_voice_channels g_voice_channels;
 /* the routes of the voice packets (0x527104; s_voice_routing is in
    globals.h) */
-s_voice_routing g_527104;
+s_voice_routing g_voice_routing;
 
 long voice_player_settings_get_active_value(s_voice_player_settings *settings, long player);
 dword voice_player_settings_get_passive_value(s_voice_player_settings *settings, long player);
@@ -1482,7 +1482,7 @@ static __forceinline bool voice_player_has_muted(long arg_0, long arg_1);
 static inline bool voice_mode_is_active(void)
 {
 	bool result = false;
-	if (g_4c9878.initialized && g_476fc8.initialized)
+	if (g_voice_globals.initialized && g_voice_xhv.initialized)
 		result = voice_get_mode() == 1;
 	return result;
 }
@@ -1490,8 +1490,8 @@ static inline bool voice_mode_is_active(void)
 static inline bool voice_mode_is_passive(void)
 {
 	bool result = false;
-	if (g_4c9878.initialized && g_476fc8.initialized)
-		result = g_4c9878.mode == 2 || g_4c9878.mode == 3;
+	if (g_voice_globals.initialized && g_voice_xhv.initialized)
+		result = g_voice_globals.mode == 2 || g_voice_globals.mode == 3;
 	return result;
 }
 
@@ -1508,7 +1508,7 @@ void voice_player_values_update(s_voice_player_values *values)
 		dword remote = players & ~local;
 		dword active = 0;
 		if (voice_available())
-			active = g_4c9878.unknownEE;
+			active = g_voice_globals.unknownEE;
 		memset(values->values, 0, sizeof(values->values));
 		for (long i = 0; i < 16; i++)
 		{
@@ -1516,13 +1516,13 @@ void voice_player_values_update(s_voice_player_values *values)
 			if ((local & bit) && (active & bit))
 			{
 				dword muted = 0;
-				if (g_4c9878.initialized && g_476fc8.initialized)
-					muted = g_4c9878.unknownF0[i];
+				if (g_voice_globals.initialized && g_voice_xhv.initialized)
+					muted = g_voice_globals.unknownF0[i];
 				dword mask = remote & ~muted;
 				if (voice_mode_is_active())
-					mask &= voice_player_settings_get_active_value(&g_527104.settings, i);
+					mask &= voice_player_settings_get_active_value(&g_voice_routing.settings, i);
 				else if (voice_mode_is_passive())
-					mask &= voice_player_settings_get_passive_value(&g_527104.settings, i);
+					mask &= voice_player_settings_get_passive_value(&g_voice_routing.settings, i);
 				/* retail tests the muted bit, then the first port flag, then expands the second port flag's
 				   query here (its only expanded site), with the query's own result byte */
 				for (long j = 0; j < 16; j++)
@@ -1577,22 +1577,22 @@ long voice_player_settings_get_unknown84(s_voice_player_settings *settings, long
 // @retail 0x53210
 void voice_reset_globals(void)
 {
-	memset(&g_4c9878, 0, sizeof(g_4c9878));
-	memset(g_5259b8.values, 0, sizeof(g_5259b8.values));
-	g_4c9878.unknown00 = NONE;
-	g_4c9878.unknown04 = 0;
-	g_4c9878.mode = 0;
-	g_4c9878.session_kind = 0;
-	g_4c9878.pool_mode = 0;
-	g_4c9878.type = 0;
-	g_4c9878.pool = NULL;
-	g_4c9878.pool2 = NULL;
-	g_4c9878.use_pool2 = false;
-	g_5259b8.enabled = true;
-	g_527104.enabled = true;
-	voice_channels_initialize(&g_525a00);
-	voice_player_settings_initialize(&g_527104.settings);
-	g_4c9878.initialized = true;
+	memset(&g_voice_globals, 0, sizeof(g_voice_globals));
+	memset(g_voice_recipient_mask_table.values, 0, sizeof(g_voice_recipient_mask_table.values));
+	g_voice_globals.unknown00 = NONE;
+	g_voice_globals.unknown04 = 0;
+	g_voice_globals.mode = 0;
+	g_voice_globals.session_kind = 0;
+	g_voice_globals.pool_mode = 0;
+	g_voice_globals.type = 0;
+	g_voice_globals.pool = NULL;
+	g_voice_globals.pool2 = NULL;
+	g_voice_globals.use_pool2 = false;
+	g_voice_recipient_mask_table.enabled = true;
+	g_voice_routing.enabled = true;
+	voice_channels_initialize(&g_voice_channels);
+	voice_player_settings_initialize(&g_voice_routing.settings);
+	g_voice_globals.initialized = true;
 }
 
 /* the header of a voice packet: the players it goes to */
@@ -1678,8 +1678,8 @@ static inline dword voice_get_player_mask_inlined(void)
 static inline bool voice_has_remote_talker_inlined(long id)
 {
 	bool result = false;
-	if (g_4c9878.initialized && g_476fc8.initialized)
-		result = voice_xhv_has_remote_talker(&g_476fc8, id);
+	if (g_voice_globals.initialized && g_voice_xhv.initialized)
+		result = voice_xhv_has_remote_talker(&g_voice_xhv, id);
 	return result;
 }
 
@@ -1730,7 +1730,7 @@ bool voice_player_has_channel(long player)
 {
 	bool result = false;
 	if (voice_is_enabled())
-		result = voice_channels_have_player(&g_525a00, player);
+		result = voice_channels_have_player(&g_voice_channels, player);
 	return result;
 }
 
@@ -1750,13 +1750,13 @@ bool voice_member_is_route_target(long member)
 		{
 			if ((local_9b462b & (1 << i)) && !voice_port_flag1(i) && !voice_port_flag2(i))
 			{
-				dword players = voice_player_values_get(&g_5259b8, i);
+				dword players = voice_player_values_get(&g_voice_recipient_mask_table, i);
 				if (players)
 				{
 					s_voice_route route;
 					route.members = 0;
 					route.unknown02 = 0;
-					voice_routing_get_route(&g_527104, players, &route);
+					voice_routing_get_route(&g_voice_routing, players, &route);
 					if (route.members & (1 << member))
 					{
 						result = true;
@@ -1774,27 +1774,27 @@ done:
 void voice_update_remote_talker(long player)
 {
 	s_network_session_player *players = voice_get_players_inlined();
-	g_4c9878.unknownF0[player] = *(word *)((byte *)&players[player] + 0x138);
-	g_4c9878.unknown110[player] = *(word *)((byte *)&players[player] + 0x13a);
+	g_voice_globals.unknownF0[player] = *(word *)((byte *)&players[player] + 0x138);
+	g_voice_globals.unknown110[player] = *(word *)((byte *)&players[player] + 0x13a);
 	bool desired = voice_port_flag0_only(player);
 	bool const *desired_reference = &desired;
 	bool registered = false;
 	if (voice_available())
-		registered = voice_xhv_has_remote_talker(&g_476fc8, player);
+		registered = voice_xhv_has_remote_talker(&g_voice_xhv, player);
 	if (registered != desired)
 	{
-		bool success = voice_xhv_set_remote_talker(&g_476fc8, player, *desired_reference);
+		bool success = voice_xhv_set_remote_talker(&g_voice_xhv, player, *desired_reference);
 		if (desired && success)
-			g_4c9878.unknownEE |= 1 << player;
+			g_voice_globals.unknownEE |= 1 << player;
 		else
-			g_4c9878.unknownEE &= ~(1 << player);
+			g_voice_globals.unknownEE &= ~(1 << player);
 	}
 	else
 	{
 		if (desired)
-			g_4c9878.unknownEE |= 1 << player;
+			g_voice_globals.unknownEE |= 1 << player;
 		else
-			g_4c9878.unknownEE &= ~(1 << player);
+			g_voice_globals.unknownEE &= ~(1 << player);
 	}
 }
 
@@ -1803,7 +1803,7 @@ long voice_player_get_bandwidth(long player)
 {
 	long result = 0;
 	if (voice_is_enabled())
-		result = voice_channels_get_bandwidth(&g_525a00, player);
+		result = voice_channels_get_bandwidth(&g_voice_channels, player);
 	return result;
 }
 
@@ -1829,11 +1829,11 @@ bool voice_player_is_speaking(long player)
 		{
 			long port = voice_get_player_unknown14(player);
 			if (port != NONE)
-				result = voice_xhv_chat_data_ready(&g_476fc8, port);
+				result = voice_xhv_chat_data_ready(&g_voice_xhv, port);
 		}
 		else
 		{
-			result = voice_xhv_is_talking(&g_476fc8, player);
+			result = voice_xhv_is_talking(&g_voice_xhv, player);
 		}
 	}
 	return result;
@@ -1849,7 +1849,7 @@ void __stdcall voice_send_local_chat_data(DWORD port, VOID *data, DWORD size)
 		long player = voice_find_player(port);
 		if (player != NONE && !voice_port_flag1(player) && !voice_port_flag2(player))
 		{
-			dword players = voice_player_values_get(&g_5259b8, player);
+			dword players = voice_player_values_get(&g_voice_recipient_mask_table, player);
 			if (players)
 			{
 				s_voice_route route;
@@ -1857,15 +1857,15 @@ void __stdcall voice_send_local_chat_data(DWORD port, VOID *data, DWORD size)
 				route.members = 0;
 				route.unknown02 = 0;
 				flag = false;
-				voice_routing_get_route(&g_527104, players, &route);
+				voice_routing_get_route(&g_voice_routing, players, &route);
 				if (route.members)
 				{
 					long channel = voice_find_player(port);
 					if (channel != NONE)
 					{
-						if (g_527104.settings.initialized && g_527104.settings.unknown44[channel])
+						if (g_voice_routing.settings.initialized && g_voice_routing.settings.unknown44[channel])
 							flag = true;
-						voice_channels_add_packet(&g_525a00, channel, (s_voice_packet_header *)&route, data, size, &flag);
+						voice_channels_add_packet(&g_voice_channels, channel, (s_voice_packet_header *)&route, data, size, &flag);
 					}
 				}
 			}
@@ -1890,7 +1890,7 @@ long network_session_find_member(c_network_game_session *session, const s_sessio
 dword voice_get_shared_session_members(void)
 {
 	dword mask = 0;
-	if (voice_available() && g_4c9878.session_kind == 2)
+	if (voice_available() && g_voice_globals.session_kind == 2)
 	{
 		c_network_game_session *session;
 		c_network_game_session *other;
@@ -1929,8 +1929,8 @@ inline bool voice_game_is_juggernaut(void)
 bool voice_game_has_sides(void)
 {
 	bool flag = false;
-	if (g_55e4d0[g_4e9ae8->engine_index])
-		flag = TEST_FIELD_BIT(g_4e6948->flags184.bit0);
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
+		flag = TEST_FIELD_BIT(g_current_game_options->flags184.bit0);
 	bool other = voice_game_is_juggernaut();
 	if (flag || other)
 		return true;
@@ -1945,9 +1945,9 @@ bool simulation_world_player_is_confirmed(c_simulation_world_state *world, long 
 bool voice_player_is_in_world(long player_index)
 {
 	bool result = false;
-	if (voice_available() && g_4e6948 && g_4e6948->flag1120)
+	if (voice_available() && g_current_game_options && g_current_game_options->flag1120)
 	{
-		c_simulation_world_state *world = (c_simulation_world_state *)g_4cf77c;
+		c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
 		if (world)
 			result = world_player_get(world, player_index) && simulation_world_player_is_confirmed(world, player_index);
 	}
@@ -1963,10 +1963,10 @@ byte *voice_get_world_player(long player_index)
 		long datum_index = NONE;
 		if (player_index != NONE)
 		{
-			byte *datum = g_4e8c24->data + g_4e8c24->size * player_index;
+			byte *datum = g_player_records->data + g_player_records->size * player_index;
 			datum_index = (*(short *)datum << 16) | player_index;
 		}
-		result = g_4e8c24->data + (datum_index & 0xffff) * 0x21c;
+		result = g_player_records->data + (datum_index & 0xffff) * 0x21c;
 	}
 	return result;
 }
@@ -1986,9 +1986,9 @@ bool voice_player_is_alive(long player_index)
 			else
 			{
 				long previous_object = *(long *)(player + 0x30);
-				byte *object = *(byte **)(g_4e0300->data + (previous_object & 0xffff) * 12 + 8);
-				long elapsed = g_510c54->game_time - *(long *)(object + 0x2e0);
-				real seconds = (real)elapsed * g_510c54->rate;
+				byte *object = *(byte **)(g_object_headers->data + (previous_object & 0xffff) * 12 + 8);
+				long elapsed = g_game_time_globals->game_time - *(long *)(object + 0x2e0);
+				real seconds = (real)elapsed * g_game_time_globals->rate;
 				if (1.0f >= seconds)
 					result = true;
 			}
@@ -2005,19 +2005,19 @@ long voice_player_settings_get_active_value(s_voice_player_settings *settings, l
 	{
 		bool active = false;
 		if (voice_available())
-			active = g_4c9878.mode == 1;
+			active = g_voice_globals.mode == 1;
 		if (active && voice_player_is_in_world(player) && voice_get_world_player(player))
 		{
 			if (!voice_player_is_alive(player))
-				result = voice_player_settings_get_unknown84(&g_527104.settings, player);
+				result = voice_player_settings_get_unknown84(&g_voice_routing.settings, player);
 			else
 			{
 				long first = 0;
-				if (g_527104.settings.initialized)
-					first = g_527104.settings.unknown04[player];
+				if (g_voice_routing.settings.initialized)
+					first = g_voice_routing.settings.unknown04[player];
 				long second = 0;
-				if (g_527104.settings.initialized)
-					second = g_527104.settings.unknown44[player];
+				if (g_voice_routing.settings.initialized)
+					second = g_voice_routing.settings.unknown44[player];
 				result = first | second;
 			}
 		}
@@ -2034,18 +2034,18 @@ bool simulation_is_running(void);
 void voice_update_mode(void)
 {
 	long state = 0;
-	if (g_527330.initialized)
-		state = g_527330.state;
+	if (g_session_lifecycle_state.initialized)
+		state = g_session_lifecycle_state.state;
 	switch (state)
 	{
 	case 3:
 		if (!game_loop_running() || !simulation_is_running())
 		{
-			g_4c9878.mode = 2;
+			g_voice_globals.mode = 2;
 			break;
 		}
 local_0:
-		g_4c9878.mode = 1;
+		g_voice_globals.mode = 1;
 		break;
 	case 1:
 	case 2:
@@ -2053,7 +2053,7 @@ local_0:
 	case 5:
 	case 6:
 	case 9:
-		g_4c9878.mode = 2;
+		g_voice_globals.mode = 2;
 		break;
 	case 8:
 		if (game_loop_running() && simulation_is_running())
@@ -2064,13 +2064,13 @@ local_0:
 		{
 			byte *data = network_session_interface_get_data_4db0();
 			if (data && (data[0x48] & 1))
-				g_4c9878.mode = 3;
+				g_voice_globals.mode = 3;
 			else
-				g_4c9878.mode = 2;
+				g_voice_globals.mode = 2;
 		}
 		break;
 	default:
-		g_4c9878.mode = 0;
+		g_voice_globals.mode = 0;
 		break;
 	}
 }
@@ -2080,7 +2080,7 @@ local_0:
 // @retail 0x57b60
 long voice_players_share_team(long other, long player)
 {
-	bool early = !voice_available() || g_4c9878.mode != 3;
+	bool early = !voice_available() || g_voice_globals.mode != 3;
 	if (!early)
 	{
 		s_network_session_player *players = NULL;
@@ -2108,11 +2108,11 @@ extern "C" void _ReadWriteBarrier(void);
 dword voice_player_settings_get_passive_value(s_voice_player_settings *settings, long player)
 {
 	dword result = 0;
-	if (settings->initialized && g_4c9878.initialized && g_476fc8.initialized)
+	if (settings->initialized && g_voice_globals.initialized && g_voice_xhv.initialized)
 	{
-		if (g_4c9878.mode == 2 || g_4c9878.mode == 3)
+		if (g_voice_globals.mode == 2 || g_voice_globals.mode == 3)
 		{
-			long mode = g_4c9878.mode;
+			long mode = g_voice_globals.mode;
 			dword mask = 0;
 			/* retail's link treats the session lookup below as writing the voice globals */
 			_ReadWriteBarrier();
@@ -2227,7 +2227,7 @@ static __forceinline long voice_session_get_relay_member(c_network_game_session 
 // @retail 0x53e30
 void voice_choose_relay_member(void)
 {
-	g_4c9878.unknown00 = NONE;
+	g_voice_globals.unknown00 = NONE;
 	if (voice_available())
 	{
 		c_network_game_session *session = 0;
@@ -2259,10 +2259,10 @@ void voice_choose_relay_member(void)
 						selected = current;
 					if (voice_session_get_relay_member(session) != selected)
 						session->set_value_5e20(selected);
-					g_4c9878.unknown00 = selected;
+					g_voice_globals.unknown00 = selected;
 				}
 				else
-					g_4c9878.unknown00 = voice_session_get_relay_member(session);
+					g_voice_globals.unknown00 = voice_session_get_relay_member(session);
 			}
 		}
 	}
@@ -2312,15 +2312,15 @@ static __forceinline bool voice_test_unknownF0_inlined(long player, long other)
 {
 	bool result = false;
 	if (voice_available())
-		result = (g_4c9878.unknownF0[player] & (1 << other)) != 0;
+		result = (g_voice_globals.unknownF0[player] & (1 << other)) != 0;
 	return result;
 }
 
 static __forceinline bool voice_player_has_muted(long arg_0, long arg_1)
 {
     bool local_0 = false;
-    if (g_4c9878.initialized && g_476fc8.initialized)
-        local_0 = (g_4c9878.unknownF0[arg_0] & (1 << arg_1)) != 0;
+    if (g_voice_globals.initialized && g_voice_xhv.initialized)
+        local_0 = (g_voice_globals.unknownF0[arg_0] & (1 << arg_1)) != 0;
     return local_0;
 }
 
@@ -2445,13 +2445,13 @@ void voice_talker_set_headset_listeners(s_voice_player_settings *settings, dword
 			bins.lpMixBinVolumePairs = &pair;
 			pair.dwMixBin = 2;
 			pair.lVolume = 0;
-			if (g_476fc8.initialized)
-				g_476fc8.engine->SetMixBinMapping(voice_xuid(talker), 4, &bins);
-			if (g_476fc8.initialized)
-				g_476fc8.engine->SetPlaybackPriority(voice_xuid(talker), port, (XHV_PLAYBACK_PRIORITY)0);
+			if (g_voice_xhv.initialized)
+				g_voice_xhv.engine->SetMixBinMapping(voice_xuid(talker), 4, &bins);
+			if (g_voice_xhv.initialized)
+				g_voice_xhv.engine->SetPlaybackPriority(voice_xuid(talker), port, (XHV_PLAYBACK_PRIORITY)0);
 		}
-		else if (g_476fc8.initialized)
-			g_476fc8.engine->SetPlaybackPriority(voice_xuid(talker), port, (XHV_PLAYBACK_PRIORITY)-1);
+		else if (g_voice_xhv.initialized)
+			g_voice_xhv.engine->SetPlaybackPriority(voice_xuid(talker), port, (XHV_PLAYBACK_PRIORITY)-1);
 	}
 }
 
@@ -2516,8 +2516,8 @@ void __stdcall voice_player_settings_update_proximity(s_voice_player_values *val
 							squared += x * x;
 							squared += y * y;
 							real range = 8.0f;
-							if (g_510c94)
-								range = g_510c94->motion_sensor_range;
+							if (g_hud_tag_settings)
+								range = g_hud_tag_settings->motion_sensor_range;
 							if (sqrtf(squared) <= range + 1.5f)
 								values->values[i] |= bit;
 						}
@@ -2565,7 +2565,7 @@ long __stdcall voice_write_packet(long player, byte *output, long capacity)
 {
  long result = 0;
  if (voice_is_enabled())
-  result = voice_channels_write_packet(output, &g_525a00, player, capacity);
+  result = voice_channels_write_packet(output, &g_voice_channels, player, capacity);
  return result;
 }
 
@@ -2582,8 +2582,8 @@ void __stdcall voice_routing_build_route(s_voice_routing *routing, dword remaini
  bool preserve = voice_unknown00_valid();
  long preferred = voice_get_unknown00();
  long mode = 0;
- if (g_4c9878.initialized)
-  mode = g_4c9878.unknown04;
+ if (g_voice_globals.initialized)
+  mode = g_voice_globals.unknown04;
  dword eligible = voice_get_current_member_value();
  word selected = output->members;
  bool blocked = false;
@@ -2651,7 +2651,7 @@ void voice_channels_reset_on_player_change(void)
  reason[0] = 0;
  dword empty[3];
  memset(empty, 0, sizeof(empty));
- if ((dword)g_4c9878.unknown20 != mask)
+ if ((dword)g_voice_globals.unknown20 != mask)
  {
   strncpy(reason, "session player mask change", sizeof(reason));
   reason[sizeof(reason) - 1] = 0;
@@ -2661,7 +2661,7 @@ void voice_channels_reset_on_player_change(void)
   bool changed = false;
   for (long i = 0; i < 16; i++)
   {
-   const long *previous = &g_4c9878.unknown24[i * 3];
+   const long *previous = &g_voice_globals.unknown24[i * 3];
    const void *identity = mask & (1 << i) ? (const void *)&players[i] : empty;
    if (memcmp(previous, identity, sizeof(empty)))
    {
@@ -2673,15 +2673,15 @@ void voice_channels_reset_on_player_change(void)
    return;
   voice_sprintf(reason, "player identifier change");
  }
- g_4c9878.unknown20 = mask;
+ g_voice_globals.unknown20 = mask;
  for (long i = 0; i < 16; i++)
  {
   if (mask & (1 << i))
-   memcpy(&g_4c9878.unknown24[i * 3], &players[i], sizeof(empty));
+   memcpy(&g_voice_globals.unknown24[i * 3], &players[i], sizeof(empty));
   else
-   memcpy(&g_4c9878.unknown24[i * 3], empty, sizeof(empty));
+   memcpy(&g_voice_globals.unknown24[i * 3], empty, sizeof(empty));
  }
- voice_channels_reset(&g_525a00);
+ voice_channels_reset(&g_voice_channels);
 }
 
 struct s_online_mutelist_globals
@@ -2691,7 +2691,7 @@ struct s_online_mutelist_globals
  XONLINE_MUTELISTUSER users[4][MAX_MUTELISTUSERS];
  long user_counts[4];
 };
-extern s_online_mutelist_globals g_4c99c0;
+extern s_online_mutelist_globals g_online_mutelist_globals;
 void voice_update_local_properties(long controller_index);
 
 // Updates a local player's port mode, talking flags and mute list, and publishes them to the session.
@@ -2703,10 +2703,10 @@ void __stdcall voice_update_local_talker(long player)
  if (port != NONE)
  {
   s_network_session_player *players = voice_get_players_inlined();
-  bool disabled = g_4c9878.port_states[port] == 3;
+  bool disabled = g_voice_globals.port_states[port] == 3;
   bool allowed = true;
-  long mode = g_476fc8.initialized ? g_476fc8.port_modes[port] : 0;
-  if (TEST_FIELD_BIT(g_54e8e0[port].flag5))
+  long mode = g_voice_xhv.initialized ? g_voice_xhv.port_modes[port] : 0;
+  if (TEST_FIELD_BIT(g_player_slots[port].flag5))
    allowed = player_slot_can_use_voice(port);
   talking = voice_port_can_talk(port) && !disabled && allowed;
   if (!disabled && allowed)
@@ -2717,24 +2717,24 @@ void __stdcall voice_update_local_talker(long player)
   else if (mode == 2)
    voice_set_port_mode(port, 0);
   if (disabled)
-   g_4c9878.unknown110[player] |= 2;
+   g_voice_globals.unknown110[player] |= 2;
   else
-   g_4c9878.unknown110[player] &= ~2;
+   g_voice_globals.unknown110[player] &= ~2;
   if (talking)
-   g_4c9878.unknown110[player] |= 1;
+   g_voice_globals.unknown110[player] |= 1;
   else
-   g_4c9878.unknown110[player] &= ~1;
+   g_voice_globals.unknown110[player] &= ~1;
   if (!allowed)
-   g_4c9878.unknown110[player] |= 4;
+   g_voice_globals.unknown110[player] |= 4;
   else
-   g_4c9878.unknown110[player] &= ~4;
-  if (TEST_FIELD_BIT(g_54e8e0[port].flag5))
+   g_voice_globals.unknown110[player] &= ~4;
+  if (TEST_FIELD_BIT(g_player_slots[port].flag5))
   {
    XONLINE_MUTELISTUSER *users = 0;
-   long count = g_4c99c0.user_counts[port];
+   long count = g_online_mutelist_globals.user_counts[port];
    if (count != NONE)
    {
-    users = g_4c99c0.users[port];
+    users = g_online_mutelist_globals.users[port];
     if (!users)
      goto publish_properties;
     dword player_mask = voice_get_player_mask();
@@ -2751,9 +2751,9 @@ void __stdcall voice_update_local_talker(long player)
         break;
        }
       if (muted)
-       g_4c9878.unknownF0[player] |= (word)(1 << other);
+       g_voice_globals.unknownF0[player] |= (word)(1 << other);
       else
-       g_4c9878.unknownF0[player] &= (word)~(1 << other);
+       g_voice_globals.unknownF0[player] &= (word)~(1 << other);
      }
     }
    }
@@ -2762,9 +2762,9 @@ publish_properties:
   voice_update_local_properties(port);
  }
  if (talking)
-  g_4c9878.unknownEE |= (word)(1 << player);
+  g_voice_globals.unknownEE |= (word)(1 << player);
  else
-  g_4c9878.unknownEE &= (word)~(1 << player);
+  g_voice_globals.unknownEE &= (word)~(1 << player);
 }
 
 // Updates each session player as a local or remote talker, and unregisters the talkers that have left.
@@ -2782,8 +2782,8 @@ void voice_update_talkers(void)
     if (local & (1 << i))
     {
      if (voice_has_remote_talker_inlined(i) &&
-      g_476fc8.initialized && (g_476fc8.unknown0c & 4))
-      g_476fc8.engine->UnregisterRemoteTalker(voice_xuid(i));
+      g_voice_xhv.initialized && (g_voice_xhv.unknown0c & 4))
+      g_voice_xhv.engine->UnregisterRemoteTalker(voice_xuid(i));
      voice_update_local_talker(i);
     }
     else
@@ -2792,9 +2792,9 @@ void voice_update_talkers(void)
    else
    {
     if (voice_has_remote_talker_inlined(i) &&
-     g_476fc8.initialized && (g_476fc8.unknown0c & 4))
-     g_476fc8.engine->UnregisterRemoteTalker(voice_xuid(i));
-    g_4c9878.unknownEE &= ~(1 << i);
+     g_voice_xhv.initialized && (g_voice_xhv.unknown0c & 4))
+     g_voice_xhv.engine->UnregisterRemoteTalker(voice_xuid(i));
+    g_voice_globals.unknownEE &= ~(1 << i);
    }
   }
  }
@@ -2810,8 +2810,8 @@ void voice_talker_set_speaker_mix(long talker, long mode, c_voice_observer *obse
 {
 	if (mode == 0)
 	{
-		if (g_476fc8.initialized)
-			g_476fc8.engine->SetPlaybackPriority(voice_xuid(talker), 4, (XHV_PLAYBACK_PRIORITY)-1);
+		if (g_voice_xhv.initialized)
+			g_voice_xhv.engine->SetPlaybackPriority(voice_xuid(talker), 4, (XHV_PLAYBACK_PRIORITY)-1);
 		return;
 	}
 	if (mode == 2)
@@ -2826,7 +2826,7 @@ void voice_talker_set_speaker_mix(long talker, long mode, c_voice_observer *obse
 		pairs[1].lVolume = 0;
 		pairs[2].dwMixBin = 2;
 		pairs[2].lVolume = 0;
-		voice_xhv_set_mix_bins(&g_476fc8, talker, 4, &bins);
+		voice_xhv_set_mix_bins(&g_voice_xhv, talker, 4, &bins);
 	}
 	else if (mode == 3)
 	{
@@ -2841,12 +2841,12 @@ void voice_talker_set_speaker_mix(long talker, long mode, c_voice_observer *obse
 				DSMIXBINVOLUMEPAIR pairs[4] = {0};
 				bins.lpMixBinVolumePairs = pairs;
 				voice_observer_compute_mix_bins(player, observer, (long *)&bins.dwMixBinCount, pairs, &position);
-				voice_xhv_set_mix_bins(&g_476fc8, talker, 4, &bins);
+				voice_xhv_set_mix_bins(&g_voice_xhv, talker, 4, &bins);
 			}
 		}
 	}
-	if (g_476fc8.initialized)
-		g_476fc8.engine->SetPlaybackPriority(voice_xuid(talker), 4, (XHV_PLAYBACK_PRIORITY)0);
+	if (g_voice_xhv.initialized)
+		g_voice_xhv.engine->SetPlaybackPriority(voice_xuid(talker), 4, (XHV_PLAYBACK_PRIORITY)0);
 }
 
 struct s_voice_route_choice
@@ -2896,15 +2896,15 @@ void voice_talker_apply_routes(s_voice_player_settings *settings, long talker,
 		pairs[0].lVolume = 0;
 		pairs[1].lVolume = 0;
 		pairs[2].lVolume = 0;
-		if (g_476fc8.initialized)
-			g_476fc8.engine->SetMixBinMapping(voice_xuid(talker), 4, &bins);
-		if (g_476fc8.initialized)
-			g_476fc8.engine->SetPlaybackPriority(voice_xuid(talker), 4, (XHV_PLAYBACK_PRIORITY)0);
+		if (g_voice_xhv.initialized)
+			g_voice_xhv.engine->SetMixBinMapping(voice_xuid(talker), 4, &bins);
+		if (g_voice_xhv.initialized)
+			g_voice_xhv.engine->SetPlaybackPriority(voice_xuid(talker), 4, (XHV_PLAYBACK_PRIORITY)0);
 	}
 	else if (nearest != NONE)
 		voice_talker_set_speaker_mix(talker, 3, (c_voice_observer *)settings, choices[nearest].player);
-	else if (g_476fc8.initialized)
-		g_476fc8.engine->SetPlaybackPriority(voice_xuid(talker), 4, (XHV_PLAYBACK_PRIORITY)-1);
+	else if (g_voice_xhv.initialized)
+		g_voice_xhv.engine->SetPlaybackPriority(voice_xuid(talker), 4, (XHV_PLAYBACK_PRIORITY)-1);
 }
 
 extern "C" void _ReadWriteBarrier(void);
@@ -2916,13 +2916,13 @@ void __stdcall voice_player_settings_update_passive(s_voice_player_settings *set
 	dword local = voice_get_local_player_mask();
 	dword enabled = 0;
 	if (voice_available())
-		enabled = g_4c9878.unknownEE;
+		enabled = g_voice_globals.unknownEE;
 	settings->unknownc4 = 0;
 	for (long talker = 0; talker < 16; talker++)
 	{
 		dword bit = 1 << talker;
 		if (!(local & bit) && (enabled & bit) && voice_available() &&
-			voice_xhv_has_remote_talker(&g_476fc8, talker))
+			voice_xhv_has_remote_talker(&g_voice_xhv, talker))
 		{
 			s_voice_route_choice choices[16] = {0};
 			long *local_0 = &choices[0].mode;
@@ -2952,9 +2952,9 @@ void __stdcall voice_player_settings_update_passive(s_voice_player_settings *set
 void __stdcall voice_talker_update_active_routes(s_voice_player_settings *settings, long talker, long mode)
 {
 	bool active = false;
-	if (settings->initialized && g_4c9878.initialized && g_476fc8.initialized)
+	if (settings->initialized && g_voice_globals.initialized && g_voice_xhv.initialized)
 		active = voice_get_mode() == 1;
-	if (active && voice_xhv_has_remote_talker(&g_476fc8, talker))
+	if (active && voice_xhv_has_remote_talker(&g_voice_xhv, talker))
 	{
 		dword local = voice_get_local_player_mask();
 		bool valid = voice_player_is_in_world(talker);
@@ -2967,7 +2967,7 @@ void __stdcall voice_talker_update_active_routes(s_voice_player_settings *settin
 			{
 				long requested = voice_player_settings_choose_route(settings, player, talker, mode);
 				long result = voice_route_apply_port_state(requested, player, talker);
-				if (requested == 1) settings->unknown148[talker] = g_510c54->game_time;
+				if (requested == 1) settings->unknown148[talker] = g_game_time_globals->game_time;
 				if (result == 3) choice->distance = voice_get_player_distance(player, talker);
 				route = result;
 				if (route) settings->unknownc4 |= 1 << talker;
@@ -3008,26 +3008,26 @@ void voice_run_frame(void)
 	if (voice_available())
 	{
 		voice_do_work();
-		if (g_4c9878.pool_mode == 2)
+		if (g_voice_globals.pool_mode == 2)
 		{
 			voice_update_session_kind();
 			voice_update_mode();
 			long kind = 0;
-			if (voice_available()) kind = g_4c9878.session_kind;
-			if (!kind) g_4c9878.mode = 0;
+			if (voice_available()) kind = g_voice_globals.session_kind;
+			if (!kind) g_voice_globals.mode = 0;
 			voice_channels_reset_on_player_change();
 			bool (*query_enabled)(void) = voice_is_enabled;
 			if (!query_enabled())
 			{
-				voice_xhv_unregister_remote_talkers(&g_476fc8);
+				voice_xhv_unregister_remote_talkers(&g_voice_xhv);
 				voice_reset_talkers();
 			}
 			else
 			{
 				voice_update_talkers();
 				voice_choose_relay_member();
-				voice_player_settings_update(&g_527104.settings);
-				if (g_5259b8.enabled) voice_player_values_update(&g_5259b8);
+				voice_player_settings_update(&g_voice_routing.settings);
+				if (g_voice_recipient_mask_table.enabled) voice_player_values_update(&g_voice_recipient_mask_table);
 			}
 		}
 	}
@@ -3069,7 +3069,7 @@ long __stdcall voice_channel_read_entries(s_voice_channel *channel, byte *data, 
 				{
 					if (voice_has_remote_talker(channel->index))
 					{
-						voice_talker_update_active_routes(&g_527104.settings, channel->index, packet[0]);
+						voice_talker_update_active_routes(&g_voice_routing.settings, channel->index, packet[0]);
 						voice_submit_incoming_packet(channel->index, packet + 3, 10);
 					}
 					members &= ~(1 << member);
@@ -3079,7 +3079,7 @@ long __stdcall voice_channel_read_entries(s_voice_channel *channel, byte *data, 
 					s_voice_route route;
 					route.members = 0;
 					route.unknown02 = 0;
-					voice_routing_build_route(&g_527104, members, &route);
+					voice_routing_build_route(&g_voice_routing, members, &route);
 					voice_channel_add_packet(channel, (const s_voice_packet_header *)&route,
 						packet + 3, 10, (const bool *)packet);
 				}
@@ -3089,7 +3089,7 @@ long __stdcall voice_channel_read_entries(s_voice_channel *channel, byte *data, 
 				if (packet[0] >= 2) { consumed = NONE; break; }
 				if (voice_has_remote_talker_inlined(channel->index))
 				{
-					voice_talker_update_active_routes(&g_527104.settings, channel->index, packet[0]);
+					voice_talker_update_active_routes(&g_voice_routing.settings, channel->index, packet[0]);
 					voice_submit_incoming_packet(channel->index, packet + 1, 10);
 				}
 			}
@@ -3131,5 +3131,5 @@ void voice_channels_read_packet(s_voice_channels *channels, byte *data, long siz
 void __stdcall voice_receive_packet(void const *data, long size)
 {
  if (voice_is_enabled())
-  voice_channels_read_packet(&g_525a00, (byte *)data, size);
+  voice_channels_read_packet(&g_voice_channels, (byte *)data, size);
 }

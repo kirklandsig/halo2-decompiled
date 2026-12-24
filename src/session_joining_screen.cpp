@@ -57,7 +57,7 @@ c_ui_screen *__stdcall session_joining_screen_load(s_screen_parameters *paramete
 c_session_joining_screen::c_session_joining_screen(long a, long b, word user_flags) :
 	c_ui_screen(0xe7, a, b, user_flags)
 {
-	if (g_4e6948->state == _game_state_multiplayer)
+	if (g_current_game_options->state == _game_state_multiplayer)
 	{
 		struct { long gain_bits; real duration; } fade;
 		fade.gain_bits = sound_gain_to_decibels(0.0f);
@@ -70,7 +70,7 @@ c_session_joining_screen::c_session_joining_screen(long a, long b, word user_fla
 // @retail 0x25229e
 c_session_joining_screen::~c_session_joining_screen()
 {
-	if (g_4e6948->state == _game_state_multiplayer)
+	if (g_current_game_options->state == _game_state_multiplayer)
 	{
 		struct { long gain_bits; real duration; } fade;
 		fade.gain_bits = sound_gain_to_decibels(1.0f);

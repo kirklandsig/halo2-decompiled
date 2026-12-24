@@ -9,7 +9,7 @@ bool bit_vector_has_bit(const dword *flags, long bit);
 bool game_engine_is_opposing_team(short a, short b);
 
 struct s_game_allegiance_globals;
-extern s_game_allegiance_globals *g_4f55ec;
+extern s_game_allegiance_globals *g_game_allegiance_globals;
 
 struct s_ai_team_alliance_view
 {
@@ -27,14 +27,14 @@ long ai_team_get_side(short team)
 		if (team == NONE)
 			return 1;
 
-		long mode = g_4e6948->state;
+		long mode = g_current_game_options->state;
 		bool ally;
 
 		if (mode == 1)
 		{
 			if (team < 0 || team >= 16)
 				return 1;
-			ally = bit_vector_has_bit(((s_ai_team_alliance_view *)g_4f55ec)->ally_bits, team * 16 + 1);
+			ally = bit_vector_has_bit(((s_ai_team_alliance_view *)g_game_allegiance_globals)->ally_bits, team * 16 + 1);
 		}
 		else if (mode == 2)
 		{

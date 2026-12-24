@@ -12,7 +12,7 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
     long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
 short scenery_get_lightmap_policy(long object_index);
 bool object_get_lightmap_models(long object_index, long *render_index, long *animation_index);
-extern vector3f *g_4687bc;
+extern vector3f *g_real_math_down3d;
 
 /* a range of a section's triangles: the cluster (or instance definition)
    it is in, and its first triangle reference (8 bytes) */
@@ -160,9 +160,9 @@ bool __stdcall render_model_get_lightmap_triangle(s_structure_collision_result c
 /* whether the current structure bsp is loaded and its collision usable */
 static __forceinline bool structure_bsp_collision_available()
 {
-    return g_4e0344 && g_4e0344->count > 0 && g_4e0348 &&
-        *(long const *)((byte const *)g_4e0344->bsp + 0x1c) != NONE &&
-        *(long const *)((byte const *)g_4e0344->bsp + 4) == *(long const *)((byte const *)g_4e0348 + 8);
+    return g_level_baked_lighting && g_level_baked_lighting->count > 0 && g_loaded_level_section &&
+        *(long const *)((byte const *)g_level_baked_lighting->bsp + 0x1c) != NONE &&
+        *(long const *)((byte const *)g_level_baked_lighting->bsp + 4) == *(long const *)((byte const *)g_loaded_level_section + 8);
 }
 
 // Finds the model or structure triangle at a collision point for a lighting sample.
@@ -182,7 +182,7 @@ bool lightmap_triangle_from_collision(s_structure_collision_result const *collis
     long object_index = *(long const *)((byte const *)collision + 0x40);
     if (object_index != NONE)
     {
-        byte *object = *(byte **)(g_4e0300->data + (object_index & 0xffff) * 12 + 8);
+        byte *object = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
         bool excluded = object[0xaa] == 6 && scenery_get_lightmap_policy(object_index) != 2;
         hit = false;
         bool found = !excluded && object_get_lightmap_models(object_index, (long *)((byte *)triangle + 0xc),
@@ -191,7 +191,7 @@ bool lightmap_triangle_from_collision(s_structure_collision_result const *collis
         {
             if (!(excluded | found))
             {
-                hit = collision_trace_line(0x4800005, &collision->point, g_4687bc, NONE, NONE,
+                hit = collision_trace_line(0x4800005, &collision->point, g_real_math_down3d, NONE, NONE,
                     (s_collision_test_result *)local_collision);
                 collision = (s_structure_collision_result const *)local_collision;
             }
@@ -247,7 +247,7 @@ bool structure_get_lightmap_triangle(s_structure_collision_result const *collisi
 {
 	point3f point = collision->point;
 	bool result = false;
-	s_structure_bsp_view *bsp = (s_structure_bsp_view *)g_4e0348;
+	s_structure_bsp_view *bsp = (s_structure_bsp_view *)g_loaded_level_section;
 	long surface_range_index = collision->surface_range_index;
 	long plane_index = collision->plane_index & 0x7fff;
 	s_structure_instanced_geometry_definition *definition = NULL;
@@ -384,7 +384,7 @@ bool __stdcall render_model_get_lightmap_triangle(s_structure_collision_result c
 		triangle->lightmap_part_index = NONE;
 		*(long *)((byte *)triangle + 0xc) = NONE;
 		*(long *)((byte *)triangle + 0x10) = NONE;
-		byte *model = g_4e3b44[model_index & 0xffff].bytes;
+		byte *model = g_tag_instances[model_index & 0xffff].bytes;
 		byte *regions;
 		long region_count;
 		object_get_region_arrays(COLLISION_OBJECT_14A8E0, &region_count, &regions, NULL, NULL);
@@ -401,7 +401,7 @@ bool __stdcall render_model_get_lightmap_triangle(s_structure_collision_result c
 		byte *section = *(byte **)(model + 0x28) + section_index * 0x5c;
 		s_vertex_position_bounds const *bounds = *(s_vertex_position_bounds const **)(model + 0x18);
 		if (!geometry_cache_block_acquire((s_geometry_block_info *)(section + 0x38), 3)) goto done;
-		byte *object = *(byte **)(g_4e0300->data + (COLLISION_OBJECT_14A8E0 & 0xffff) * 12 + 8);
+		byte *object = *(byte **)(g_object_headers->data + (COLLISION_OBJECT_14A8E0 & 0xffff) * 12 + 8);
 		point3f point = collision->point;
 		long transform_count = *(short *)(object + 0x114) / sizeof(transform4x3f);
 		if (transform_count > 0)
@@ -517,8 +517,8 @@ bool lightmap_trace_triangle(bool include_objects, point3f const *point, vector3
         bool hit = true;
         if (object_index != NONE)
         {
-            byte *object = *(byte **)(g_4e0300->data + (object_index & 0xffff) * 12 + 8);
-            excluded = object[0xaa] == 6 && *(short *)(g_4e3b44[*(long *)object & 0xffff].bytes + 0xc0) != 2;
+            byte *object = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
+            excluded = object[0xaa] == 6 && *(short *)(g_tag_instances[*(long *)object & 0xffff].bytes + 0xc0) != 2;
             hit = false;
             bool found = !excluded && object_get_lightmap_models(object_index, (long *)((byte *)triangle + 0xc),
                 (long *)((byte *)triangle + 0x10));

@@ -15,10 +15,10 @@ struct s_cache_file
 
 #include "cache_file_table.h"
 
-s_cache_copy_globals g_55b4f0;
+s_cache_copy_globals g_cache_copy_globals;
 
-long const g_448fd4[7] = {0, 2, 2, 2, 2, 2, 2};
-long const g_448ff0[7] = {0x40000, 0x100000, 0x100000, 0x100000, 0x100000, 0x100000, 0x100000};
+long const g_cache_copy_io_priority_table[7] = {0, 2, 2, 2, 2, 2, 2};
+long const g_cache_copy_buffer_size_table[7] = {0x40000, 0x100000, 0x100000, 0x100000, 0x100000, 0x100000, 0x100000};
 
 bool cache_header_verify(s_cache_header const *header);
 void file_ref_clock_time(FILETIME *time);
@@ -37,53 +37,53 @@ void __stdcall cache_copy_record_use(char const *map_name);
 // @retail 0x2141f0
 bool cache_copy_advance(void)
 {
-	long priority = g_448fd4[g_55b4f0.requests[0].priority];
-	long state = g_55b4f0.state;
+	long priority = g_cache_copy_io_priority_table[g_cache_copy_globals.requests[0].priority];
+	long state = g_cache_copy_globals.state;
 	bool success = true;
 
 	switch (state)
 	{
 	case 0:
-		if (g_55b4f0.requests[1].map_name[0] &&
-			!cache_copy_complete(g_55b4f0.requests[1].map_name) &&
-			map_location_get(g_55b4f0.requests[1].map_name) != 3)
+		if (g_cache_copy_globals.requests[1].map_name[0] &&
+			!cache_copy_complete(g_cache_copy_globals.requests[1].map_name) &&
+			map_location_get(g_cache_copy_globals.requests[1].map_name) != 3)
 		{
-			((s_map_name const *)g_55b4f0.requests[1].map_name)->map_file_path_get(g_55b4f0.path);
-			g_55b4f0.requests[0] = g_55b4f0.requests[1];
+			((s_map_name const *)g_cache_copy_globals.requests[1].map_name)->map_file_path_get(g_cache_copy_globals.path);
+			g_cache_copy_globals.requests[0] = g_cache_copy_globals.requests[1];
 			state = 1;
 		}
-		memset(&g_55b4f0.requests[1], 0, sizeof(g_55b4f0.requests[1]));
-		g_55b4f0.result = 0;
+		memset(&g_cache_copy_globals.requests[1], 0, sizeof(g_cache_copy_globals.requests[1]));
+		g_cache_copy_globals.result = 0;
 		break;
 	case 1:
-		g_55b4f0.task = async_open_queue_task(g_55b4f0.path, 1, 0, 1, 1, priority, &g_55b4f0.file, &g_55b4f0.done);
+		g_cache_copy_globals.task = async_open_queue_task(g_cache_copy_globals.path, 1, 0, 1, 1, priority, &g_cache_copy_globals.file, &g_cache_copy_globals.done);
 		state = 2;
 		break;
 	case 2:
-		success = g_55b4f0.file.handle != INVALID_HANDLE_VALUE;
+		success = g_cache_copy_globals.file.handle != INVALID_HANDLE_VALUE;
 		state = 3;
 		break;
 	case 3:
-		memset(&g_55b4f0.header, 0, sizeof(g_55b4f0.header));
-		g_55b4f0.task = async_read_queue_task(g_55b4f0.file, &g_55b4f0.header, 0x800, 0, 1, priority, &g_55b4f0.transfer_size, &g_55b4f0.done);
+		memset(&g_cache_copy_globals.header, 0, sizeof(g_cache_copy_globals.header));
+		g_cache_copy_globals.task = async_read_queue_task(g_cache_copy_globals.file, &g_cache_copy_globals.header, 0x800, 0, 1, priority, &g_cache_copy_globals.transfer_size, &g_cache_copy_globals.done);
 		state = 4;
 		break;
 	case 4:
 		{
-			file_ref_clock_time(&g_55b4f0.header.last_used);
-			strncpy(g_55b4f0.header.path, g_55b4f0.path, 0x100);
-			g_55b4f0.header.path[0xff] = 0;
-			success = g_55b4f0.transfer_size == 0x800 && cache_header_verify((s_cache_header const *)&g_55b4f0.header);
+			file_ref_clock_time(&g_cache_copy_globals.header.last_used);
+			strncpy(g_cache_copy_globals.header.path, g_cache_copy_globals.path, 0x100);
+			g_cache_copy_globals.header.path[0xff] = 0;
+			success = g_cache_copy_globals.transfer_size == 0x800 && cache_header_verify((s_cache_header const *)&g_cache_copy_globals.header);
 			if (success)
 			{
 				for (long type = 0; type < 3; type++)
 				{
-					if (g_55b4f0.header.dependencies_required[type])
+					if (g_cache_copy_globals.header.dependencies_required[type])
 					{
 						long slot = cache_file_slot_from_type(type);
 
-						if (!g_557c90.files[slot].header.path[0] ||
-							CompareFileTime(&g_557c90.files[slot].header.source_time, &g_55b4f0.header.dependency_times[type]) != 0)
+						if (!g_cache_file_table.files[slot].header.path[0] ||
+							CompareFileTime(&g_cache_file_table.files[slot].header.source_time, &g_cache_copy_globals.header.dependency_times[type]) != 0)
 						{
 							success = false;
 						}
@@ -94,57 +94,57 @@ bool cache_copy_advance(void)
 		}
 		break;
 	case 5:
-		g_55b4f0.task = async_size_queue_task(g_55b4f0.file, 1, priority, (dword *)&g_55b4f0.progress.total, &g_55b4f0.done);
+		g_cache_copy_globals.task = async_size_queue_task(g_cache_copy_globals.file, 1, priority, (dword *)&g_cache_copy_globals.progress.total, &g_cache_copy_globals.done);
 		state = 6;
 		break;
 	case 6:
 		{
-			bool size_known = g_55b4f0.progress.total != (dword)NONE;
-			success = size_known && g_55b4f0.progress.total > 0x800;
+			bool size_known = g_cache_copy_globals.progress.total != (dword)NONE;
+			success = size_known && g_cache_copy_globals.progress.total > 0x800;
 		}
-		g_55b4f0.checksum = 0;
+		g_cache_copy_globals.checksum = 0;
 		state = 7;
 		break;
 	case 7:
 		{
-			long slot = cache_file_choose_slot(g_55b4f0.header.type, g_55b4f0.header.size);
+			long slot = cache_file_choose_slot(g_cache_copy_globals.header.type, g_cache_copy_globals.header.size);
 			if (slot != NONE)
 			{
-				s_cache_file *file = &g_557c90.files[slot];
+				s_cache_file *file = &g_cache_file_table.files[slot];
 
-				g_55b4f0.slot = slot;
+				g_cache_copy_globals.slot = slot;
 				memset(&file->header, 0, sizeof(file->header));
-				g_55b4f0.task = function_1a1050_no_flush(file->file, &file->header, 0x800, 0, 1, priority, &g_55b4f0.transfer_size, &g_55b4f0.done);
+				g_cache_copy_globals.task = function_1a1050_no_flush(file->file, &file->header, 0x800, 0, 1, priority, &g_cache_copy_globals.transfer_size, &g_cache_copy_globals.done);
 				state = 8;
 			}
 		}
 		break;
 	case 8:
-		success = g_55b4f0.transfer_size == 0x800;
+		success = g_cache_copy_globals.transfer_size == 0x800;
 		state = 9;
 		break;
 	case 9:
 		{
-			s_cache_file *file = &g_557c90.files[g_55b4f0.slot];
+			s_cache_file *file = &g_cache_file_table.files[g_cache_copy_globals.slot];
 
-			g_55b4f0.task = async_flush_file(file->file, 1, priority, &g_55b4f0.done);
+			g_cache_copy_globals.task = async_flush_file(file->file, 1, priority, &g_cache_copy_globals.done);
 		}
 		state = 10;
 		break;
 	case 10:
-		g_55b4f0.transfer_size = 0;
-		g_55b4f0.progress.completed = 0x800;
+		g_cache_copy_globals.transfer_size = 0;
+		g_cache_copy_globals.progress.completed = 0x800;
 		state = 11;
 		break;
 	case 11:
-		cache_copy_buffer_resize(g_448ff0[g_55b4f0.requests[0].priority]);
-		if (g_55b4f0.buffer)
+		cache_copy_buffer_resize(g_cache_copy_buffer_size_table[g_cache_copy_globals.requests[0].priority]);
+		if (g_cache_copy_globals.buffer)
 		{
-			long remaining = g_55b4f0.progress.total - g_55b4f0.progress.completed;
-			long chunk = g_55b4f0.buffer_size <= remaining ? g_55b4f0.buffer_size : remaining;
-			g_55b4f0.chunk_size = chunk;
-			g_55b4f0.task = async_copy_position(g_55b4f0.file, g_557c90.files[g_55b4f0.slot].file, (void *)g_55b4f0.buffer,
-				chunk, g_55b4f0.progress.completed, g_55b4f0.progress.completed, 1, priority, &g_55b4f0.transfer_size, &g_55b4f0.done);
+			long remaining = g_cache_copy_globals.progress.total - g_cache_copy_globals.progress.completed;
+			long chunk = g_cache_copy_globals.buffer_size <= remaining ? g_cache_copy_globals.buffer_size : remaining;
+			g_cache_copy_globals.chunk_size = chunk;
+			g_cache_copy_globals.task = async_copy_position(g_cache_copy_globals.file, g_cache_file_table.files[g_cache_copy_globals.slot].file, (void *)g_cache_copy_globals.buffer,
+				chunk, g_cache_copy_globals.progress.completed, g_cache_copy_globals.progress.completed, 1, priority, &g_cache_copy_globals.transfer_size, &g_cache_copy_globals.done);
 			state = 12;
 		}
 		else
@@ -153,14 +153,14 @@ bool cache_copy_advance(void)
 		}
 		break;
 	case 12:
-		success = (dword)g_55b4f0.chunk_size == g_55b4f0.transfer_size;
-		g_55b4f0.checksum ^= checksum_buffer_mmx((void const *)g_55b4f0.buffer, g_55b4f0.transfer_size);
+		success = (dword)g_cache_copy_globals.chunk_size == g_cache_copy_globals.transfer_size;
+		g_cache_copy_globals.checksum ^= checksum_buffer_mmx((void const *)g_cache_copy_globals.buffer, g_cache_copy_globals.transfer_size);
 		if (success)
 		{
-			g_55b4f0.progress.completed += g_55b4f0.transfer_size;
-			if ((dword)g_55b4f0.progress.completed >= g_55b4f0.progress.total)
+			g_cache_copy_globals.progress.completed += g_cache_copy_globals.transfer_size;
+			if ((dword)g_cache_copy_globals.progress.completed >= g_cache_copy_globals.progress.total)
 			{
-				success = g_55b4f0.checksum == g_55b4f0.header.checksum;
+				success = g_cache_copy_globals.checksum == g_cache_copy_globals.header.checksum;
 				state = 13;
 			}
 			else
@@ -168,59 +168,59 @@ bool cache_copy_advance(void)
 				state = 11;
 			}
 		}
-		if (g_55b4f0.reclaim_requested)
+		if (g_cache_copy_globals.reclaim_requested)
 		{
 			cache_copy_buffer_release();
-			g_55b4f0.reclaim_requested = false;
+			g_cache_copy_globals.reclaim_requested = false;
 		}
 		break;
 	case 13:
 		{
-			s_cache_file *file = &g_557c90.files[g_55b4f0.slot];
+			s_cache_file *file = &g_cache_file_table.files[g_cache_copy_globals.slot];
 
-			g_55b4f0.task = async_flush_file(file->file, 1, priority, &g_55b4f0.done);
+			g_cache_copy_globals.task = async_flush_file(file->file, 1, priority, &g_cache_copy_globals.done);
 		}
 		state = 14;
 		break;
 	case 14:
 		{
-			s_cache_file *file = &g_557c90.files[g_55b4f0.slot];
-			file_ref_clock_time(&g_55b4f0.header.last_used);
-			g_55b4f0.task = function_1a1050_no_flush(file->file, &g_55b4f0.header, 0x800, 0, 1, 0, &g_55b4f0.transfer_size, &g_55b4f0.done);
+			s_cache_file *file = &g_cache_file_table.files[g_cache_copy_globals.slot];
+			file_ref_clock_time(&g_cache_copy_globals.header.last_used);
+			g_cache_copy_globals.task = function_1a1050_no_flush(file->file, &g_cache_copy_globals.header, 0x800, 0, 1, 0, &g_cache_copy_globals.transfer_size, &g_cache_copy_globals.done);
 			state = 15;
 		}
 		break;
 	case 15:
-		success = g_55b4f0.transfer_size == 0x800;
+		success = g_cache_copy_globals.transfer_size == 0x800;
 		state = 16;
 		break;
 	case 16:
-		memcpy(&g_557c90.files[g_55b4f0.slot].header, &g_55b4f0.header, sizeof(g_55b4f0.header));
-		memset(&g_55b4f0.header, 0, sizeof(g_55b4f0.header));
-		g_55b4f0.result = 1;
+		memcpy(&g_cache_file_table.files[g_cache_copy_globals.slot].header, &g_cache_copy_globals.header, sizeof(g_cache_copy_globals.header));
+		memset(&g_cache_copy_globals.header, 0, sizeof(g_cache_copy_globals.header));
+		g_cache_copy_globals.result = 1;
 		state = 17;
 		break;
 	case 17:
 		state = 18;
 		break;
 	case 18:
-		if (g_55b4f0.file.handle != INVALID_HANDLE_VALUE)
+		if (g_cache_copy_globals.file.handle != INVALID_HANDLE_VALUE)
 		{
-			g_55b4f0.task = async_close_queue_task(g_55b4f0.file, 0, 6, &g_55b4f0.done);
+			g_cache_copy_globals.task = async_close_queue_task(g_cache_copy_globals.file, 0, 6, &g_cache_copy_globals.done);
 		}
 		state = 19;
 		break;
 	case 19:
 		{
-			s_cache_copy_request request = g_55b4f0.requests[0];
+			s_cache_copy_request request = g_cache_copy_globals.requests[0];
 
 			cache_copy_buffer_release();
-			g_55b4f0.slot = NONE;
-			memset(&g_55b4f0.header, 0, sizeof(g_55b4f0.header));
-			memset(&g_55b4f0.requests[0], 0, sizeof(g_55b4f0.requests[0]));
-			g_55b4f0.path[0] = 0;
-			g_55b4f0.file.handle = INVALID_HANDLE_VALUE;
-			switch (g_55b4f0.result)
+			g_cache_copy_globals.slot = NONE;
+			memset(&g_cache_copy_globals.header, 0, sizeof(g_cache_copy_globals.header));
+			memset(&g_cache_copy_globals.requests[0], 0, sizeof(g_cache_copy_globals.requests[0]));
+			g_cache_copy_globals.path[0] = 0;
+			g_cache_copy_globals.file.handle = INVALID_HANDLE_VALUE;
+			switch (g_cache_copy_globals.result)
 			{
 			case 1:
 				cache_copy_forget(request.map_name);
@@ -240,13 +240,13 @@ bool cache_copy_advance(void)
 	}
 	if (success)
 	{
-		g_55b4f0.state = state;
+		g_cache_copy_globals.state = state;
 	}
 	else
 	{
-		cache_copy_record_use(g_55b4f0.path);
-		g_55b4f0.state = 17;
-		g_55b4f0.result = 3;
+		cache_copy_record_use(g_cache_copy_globals.path);
+		g_cache_copy_globals.state = 17;
+		g_cache_copy_globals.result = 3;
 	}
 	return success;
 }

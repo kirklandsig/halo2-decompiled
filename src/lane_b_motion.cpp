@@ -2,10 +2,10 @@
 #define MOTION_STEP_LOCAL_MASK
 #include "motion_31ad80.h"
 #include <string.h>
-inline void lane_b_clear_w(__m128 &value)
+inline void havok_clear_w(__m128 &value)
 {
 	__m128 mask;
-	memcpy(&mask, g_415120, sizeof(mask));
+	memcpy(&mask, g_havok_motion_xyz_mask, sizeof(mask));
 	value = _mm_and_ps(value, mask);
 }
 // Advances a body with diagonal inertia using the solver velocities and saves the final velocities.
@@ -21,7 +21,7 @@ s_havok_solver_motion_result const *c_havok_diagonal_inertia_motion::havok_diago
 	as_vector_319f70(field_60)(3) = field_c * *step * as_vector_319f70(field_50).xyz_length();
 	c_havok_rotation_quaternion spin;
 	as_vector_319f70(spin.vector).set_mul(broadcast_319f70(0.5f), field_50);
-	lane_b_clear_w(spin.vector);
+	havok_clear_w(spin.vector);
 	c_havok_rotation_quaternion change;
 	change.havok_quaternion_multiply(spin, *(c_havok_rotation_quaternion const *)&rotation);
 	rotation = _mm_add_ps(rotation, _mm_mul_ps(broadcast_319f70(*step), change.vector));
@@ -31,7 +31,7 @@ s_havok_solver_motion_result const *c_havok_diagonal_inertia_motion::havok_diago
 	as_vector_319f70(field_70)(3) = 1.0f;
 	field_40 = result->next_linear;
 	field_50 = rotate_319f70(transform_rotation, result->next_angular);
-	lane_b_clear_w(field_40);
-	lane_b_clear_w(field_50);
+	havok_clear_w(field_40);
+	havok_clear_w(field_50);
 	return result + 1;
 }

@@ -1,7 +1,7 @@
 #ifndef REFERENCE_COUNTED_2D88A0_H
 #define REFERENCE_COUNTED_2D88A0_H
 // Havok (third-party physics library): the allocator interface it reaches
-// through g_480118, and its reference-counted object base: a vtable, the
+// through g_havok_memory_allocator, and its reference-counted object base: a vtable, the
 // block's size and a reference count.
 #include "globals.h"
 
@@ -54,7 +54,7 @@ public:
 	}
 };
 
-#define g_memory_2d88a0 ((c_havok_memory_allocator *)g_480118)
+#define g_havok_block_allocator ((c_havok_memory_allocator *)g_havok_memory_allocator)
 
 class c_havok_referenced_object
 {
@@ -76,7 +76,7 @@ public:
 // its size recorded in the object
 #define REFERENCED_ALLOCATION_BODY(tag) \
 	{ \
-		c_havok_referenced_object *object = (c_havok_referenced_object *)g_memory_2d88a0->allocate_block(size, tag); \
+		c_havok_referenced_object *object = (c_havok_referenced_object *)g_havok_block_allocator->allocate_block(size, tag); \
 		object->memory_size = (unsigned short)size; \
 		return object; \
 	}
@@ -85,7 +85,7 @@ public:
 #define REFERENCED_SIZED_DELETE(tag) \
 	static void operator delete(void *object) \
 	{ \
-		g_memory_2d88a0->release_block(object, ((c_havok_referenced_object *)object)->memory_size, tag); \
+		g_havok_block_allocator->release_block(object, ((c_havok_referenced_object *)object)->memory_size, tag); \
 	}
 
 // Give this class matching allocation and release operators for one tag.

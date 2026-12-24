@@ -13,7 +13,7 @@ public:
 	virtual void *havok_shape_create_swept_child(long arg_0, long arg_1) = 0;
 };
 
-extern c_shape_owner *g_51e9d4;
+extern c_shape_owner *g_havok_bsp_shape_owner;
 
 inline c_shape_owner::c_shape_owner(c_havok_reference_counted *arg_0, long arg_1)
  : c_shape_library_base_a(arg_0, arg_1), object(arg_0)
@@ -25,9 +25,9 @@ inline c_shape_owner::c_shape_owner(c_havok_reference_counted *arg_0, long arg_1
 // @retail 0x1c3b20
 c_shape_owner *havok_bsp_create_shape_owner(c_havok_reference_counted *arg_0)
 {
- void *local_0 = ((c_havok_block_allocator *)g_480118)->havok_shape_create_swept_child(0x18, 0x22);
+ void *local_0 = ((c_havok_block_allocator *)g_havok_memory_allocator)->havok_shape_create_swept_child(0x18, 0x22);
  ((c_shape_library_base_a *)local_0)->flags = 0x18;
- c_shape_owner *local_1 = new (local_0) c_shape_owner(arg_0, *(long *)((byte *)g_4e0348 + 0x1e4));
- g_51e9d4 = local_1;
+ c_shape_owner *local_1 = new (local_0) c_shape_owner(arg_0, *(long *)((byte *)g_loaded_level_section + 0x1e4));
+ g_havok_bsp_shape_owner = local_1;
  return local_1;
 }

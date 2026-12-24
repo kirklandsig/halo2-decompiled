@@ -41,7 +41,7 @@ typedef char assert_object_attachment_view_parent_node[(offsetof(s_object_attach
 typedef char assert_object_attachment_view_position[(offsetof(s_object_attachment_view, position) == 0x64) ? 1 : -1];
 typedef char assert_object_attachment_view_flags[(offsetof(s_object_attachment_view, flags) == 0xc0) ? 1 : -1];
 
-/* an element of the object header data (g_4e0300): the object pointer */
+/* an element of the object header data (g_object_headers): the object pointer */
 struct s_object_attachment_header
 {
 	byte unknown00[8];

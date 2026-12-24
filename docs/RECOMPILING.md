@@ -36,7 +36,7 @@ r1625:
   and the two library functions it calls, `0x2cb640` and `0x2cb960`, joined it.
 - **Named globals: 2723 to 2725**, 8 of them still not at retail's value, the
   same 8 as before. The tool prints 2 that differ, not 1: the second is
-  `g_44a23c`, a constant of 4 bytes that holds retail's value. The link map
+  `g_sound_driver_channel_silence`, a constant of 4 bytes that holds retail's value. The link map
   does not name the constants that follow it, so the check compares 100 bytes
   there, and those constants stand in another order in the game build.
 - **Source files: 1892 to 1895**, the 62 stub files included.
@@ -49,9 +49,9 @@ to #2295), since the 2026-12-21 column, measured at batch r1577:
 - **Unreachable functions: 8 to 5.** The three that only other unreachable
   functions called are in the image now.
 - **Globals that differ: 8 to 1.** Codex lane P's rounds 752 to 754 set the
-  three angle limits `g_55e5bc`, `g_55e5c8` and `g_55e5cc`, and `g_5234c8`,
-  `g_5234dc`, `g_525924` and `g_525930`, in startup code as retail does, so the
-  image holds zero there like retail's. Only `g_5259b4` (2 pi) is left.
+  three angle limits `g_actor_idle_look_pitch_limit`, `g_actor_idle_look_yaw_range` and `g_actor_idle_look_pitch_range`, and `g_visibility_byte_scale`,
+  `g_view_default_horizontal_fov`, `g_placement_octree_leaf_radius` and `g_placement_octree_search_radius`, in startup code as retail does, so the
+  image holds zero there like retail's. Only `g_placement_full_turn_radians` (2 pi) is left.
 - **Named globals: 2739 to 2723.** The tool's count needs no correction any
   more: it prints 1 that differs, not 13.
 - **Source files: 1890 to 1892**, the 62 stub files included.
@@ -60,8 +60,8 @@ On 2026-12-21, at batch r1577 (batches 686 and 687, #2218 and #2219,
 DigitalEpidemic's #2199, and Scarlet-Noble's #2220 and #2221), since the
 2026-12-20 column, measured at batch r1572, every row reads the same except
 that there is one named global fewer: batch 686 matches `0x2e9e0`, whose saved
-records and their count are now one record, `g_4c19c4`, in place of the two
-globals `g_4c19c4` and `g_4c1a04` (see [The globals](#the-globals)). The same 8
+records and their count are now one record, `g_lens_flare_glow_list`, in place of the two
+globals `g_lens_flare_glow_list` and `g_4c1a04` (see [The globals](#the-globals)). The same 8
 functions are not reachable.
 
 On 2026-12-20, at batch r1572 (batches 681 to 685, #2208 and #2212 to #2215,
@@ -80,7 +80,7 @@ On 2026-12-18, at batch r1560 (batch 678, #2191, and andrewnakas's #2190,
 #2193, #2194 and #2197), since the 2026-12-17 column, measured at batch r1548
 (batch 673, #2175, andrewnakas's #2173 and the port merge #2174), every row
 read the same except the globals: there were two named globals fewer, because
-#2194, the first body of 0x195a40, reads `g_510ca4` and `g_510ca8` as fields
+#2194, the first body of 0x195a40, reads `g_game_results_event_index` and `g_game_results_last_holder_event_time` as fields
 of the results object they belong to.
 
 On 2026-12-17, since the 2026-12-16 column, measured at batch r1538 (batch
@@ -102,7 +102,7 @@ of the two objects they belong to, and the physics library's allocator
 object no longer differs. On 2026-12-15, since the 2026-12-14 column,
 measured at batch r1501 (batch 638, #2106), every row read the same except
 the globals: Codex lane B round 630 (batch 644, #2116) defines the
-physics library's allocator object `g_4798b0` with its 16 KiB startup stack,
+physics library's allocator object `g_havok_game_allocator` with its 16 KiB startup stack,
 so there is one more named global, and one word of it differs from retail's
 (see [The globals](#the-globals)). On 2026-12-14, since the 2026-12-13
 column, measured at batch r1485 (batch 622, #2085), one more object
@@ -153,7 +153,7 @@ All 18 are library code, which this project does not decompile (see
 
 No game function is unresolved any more. The 8 game functions that were
 missing on 2026-12-04 now have code in the game build (some as drafts, see
-below), and `g_444ae0` is defined for the game build (#1845). The console
+below), and `g_sound_source_default_gain` is defined for the game build (#1845). The console
 build takes the library code from the SDK's libraries, and the native port
 replaces it.
 
@@ -174,9 +174,9 @@ functions have source, but nothing in the build points at them yet:
 
 Of the 2725 named `g_` globals in the game image, 2627 hold retail's starting
 value, 90 match except for a pointer value that is not verified yet, 1 differs
-(`g_5259b4`, 2 pi), and 7 are zero where retail's value is not (2026-12-24,
+(`g_placement_full_turn_radians`, 2 pi), and 7 are zero where retail's value is not (2026-12-24,
 batch r1645). `tools/game_build.py` prints 2626 and 2 that differ, because it
-compares more than the 4 bytes of `g_44a23c` (see the top of this page's
+compares more than the 4 bytes of `g_sound_driver_channel_silence` (see the top of this page's
 measurement). On 2026-12-23, of 2723 named globals, 2625 held retail's value and
 the other counts were the same (batch r1625).
 
@@ -186,7 +186,7 @@ differed, and 7 were zero where retail's value is not (batch r1577;
 one fewer than on 2026-12-18 to 2026-12-20, when `g_4c1a04` was its own global).
 `tools/game_build.py` printed 2629 and 13 that differ, for the reason the next
 paragraph gives. The five that differed beyond the 2026-12-16 count were
-`g_5234c8`, `g_5234dc`, `g_525924`, `g_525930` and `g_5259b4`, of the same
+`g_visibility_byte_scale`, `g_view_default_horizontal_fov`, `g_placement_octree_leaf_radius`, `g_placement_octree_search_radius` and `g_placement_full_turn_radians`, of the same
 kind as the angle limits below: retail's image holds zero there and its
 startup code stores 1/255, 70 degrees, 4, 40 and 2 pi, while the game build
 gets the same values when it is built, since batch 670 (#2167) gives them
@@ -200,8 +200,8 @@ its end and counts one pointer there wrong. The eight named globals more than
 on 2026-12-16 are the nine constants these start-up values copy from and the
 registration record, less two that batch 673 (#2175) reads as parts of their
 objects (a field of the presence-name cache, and the profile kept in the
-player slots). On 2026-12-18 there are two fewer: #2194 reads `g_510ca4`
-and `g_510ca8` as two fields of the results object (the next slot of its
+player slots). On 2026-12-18 there are two fewer: #2194 reads `g_game_results_event_index`
+and `g_game_results_last_holder_event_time` as two fields of the results object (the next slot of its
 samples, and the time of its last event of one kind), so they are no longer
 symbols of their own.
 
@@ -209,18 +209,18 @@ On 2026-12-16 (batch r1538 and #2151), of 2734 named globals, 2635 held
 retail's starting value, 89 matched except for a pointer value that was not
 verified yet, 3 differed, and 7 were zero where retail's value is not.
 `tools/game_build.py` printed 2630 and 8 that differ: five more
-globals (`g_43f408`, `g_43fa1c`, `g_4406f0`, `g_44aee8` and `g_44f6a4`) are
+globals (`g_vertex_stream_descriptor_table`, `g_render_mode_pass_table`, `g_surface_lighting_ray_table`, `g_actor_default_team_table` and `g_44f6a4`) are
 each followed in the link by an object the link map does not name, so the
 check compares past their end into it. Their own bytes match retail's; the
 check takes each global's size from where the next named object starts, and
 in this link an unnamed one sits between. The six named globals fewer than
-at batch r1509 are `g_4ba014`, `g_4ba018`, `g_4ba019`, `g_510ca0`,
-`g_510ca1` and `g_510ca2`, now read as fields of the two objects they belong
+at batch r1509 are `g_render_light_flags`, `g_4ba018`, `g_4ba019`, `g_game_results_enabled`,
+`g_game_results_locked` and `g_game_results_received_from_host`, now read as fields of the two objects they belong
 to (Codex lane F round 623, and andrewnakas's #2126 and #2128). The physics
-library's allocator object `g_4798b0` now counts with the 89: the check by
+library's allocator object `g_havok_game_allocator` now counts with the 89: the check by
 content finds its pointer right. At batch r1509 the counts were 2641, 88, 4
 and 7 of 2740, and the fourth that differed was new: Codex lane B round 630 (batch 644, #2116)
-defines the physics library's allocator object `g_4798b0`, whose constructor
+defines the physics library's allocator object `g_havok_game_allocator`, whose constructor
 gives it its 16 KiB startup stack. The one word of it that differs from
 retail's is its pointer to its table of virtual functions. At batch r1501
 the counts were 2640, 89, 3 and 7 of 2739; at batch r1494 (the same since
@@ -229,9 +229,9 @@ The two named globals fewer than at batch r1474 (2740, 2637 at retail's
 value) are the texture table entry's two fields that batch 622 (#2085) reads
 through the table.
 Batch 599 (#2054) answers two of the port's stops in the game source.
-`g_4e9c8c` becomes the local players' view state inside `g_4e9bd4`, where
+`g_4e9c8c` becomes the local players' view state inside `g_camera_observer_cameras`, where
 retail keeps it, so there is one named global fewer. The four view limits
-`g_54e854` to `g_54e860` get the values retail's startup code gives them: the
+`g_camera_default_fov` to `g_camera_maximum_distance` get the values retail's startup code gives them: the
 default field of view of 70 degrees, its range of 1 to 110 degrees, and the
 largest scale. Retail's image holds zero there and its startup code stores
 the values; the game build stores them when it is built, so these four count
@@ -239,8 +239,8 @@ as differing although the game sees the same values from its first frame.
 Since batch 637 (#2105) they no longer differ: Codex lane P round 744 moves
 them to `src/view_limits.cpp`, where one startup object stores the values
 when the game starts, as retail does, so the image holds zero there like
-retail's. The three that still differ, `g_55e5bc`, `g_55e5c8` and
-`g_55e5cc`, are angle limits of 10, 10 and 5 degrees of the same kind:
+retail's. The three that still differ, `g_actor_idle_look_pitch_limit`, `g_actor_idle_look_yaw_range` and
+`g_actor_idle_look_pitch_range`, are angle limits of 10, 10 and 5 degrees of the same kind:
 retail's startup code stores them and the game build stores them when it is
 built.
 After batch r1446 the counts were 2642, 89, 3 and 7 of 2741.
@@ -265,7 +265,7 @@ counts were 2671, 93, 3 and 7 of 2774: its Claude lane 7 round 294 reaches ten r
 the one object retail keeps there (a field of a larger object, or the global
 another file already defines) instead of a separate global of their own, so the
 named globals go from 2783 to 2774 and no compared value changes. After #1992,
-which defines `g_480bb8` beside its caller so that, as in retail, it is zero
+which defines `g_havok_shared_deactivator` beside its caller so that, as in retail, it is zero
 in the image and built at startup (this also makes `0x3192c0` reachable), the
 counts were 2680, 93, 3 and 7 of 2783.
 After #1981 and #1990 the counts were 2679, 93, 4 and 7 of 2783: #1990
@@ -274,8 +274,8 @@ definition at retail's addresses with the descriptive names kept as aliases,
 and gives three constant tables public linkage, so the pointers to them
 verify. After #1988, which stores five actor behaviour handlers and two of
 their child tables at retail's addresses with the descriptive names kept as
-aliases, so the pointers to them in `g_46eeb8`, `g_47e548`, `g_47d930` and
-`g_47ebf8` are verified, the counts were 2669, 98, 4 and 7 of 2778 (#1986
+aliases, so the pointers to them in `g_actor_behavior_handler_table`, `g_actor_behavior_root`, `g_actor_behavior_default` and
+`g_actor_behavior_wait` are verified, the counts were 2669, 98, 4 and 7 of 2778 (#1986
 left them as they were). After batch 568, #1976, which
 brings Codex lane P's round 736: fourteen constant tables,
 among them the gamepad button tables, the five elapsed-time limit pairs and
@@ -304,23 +304,23 @@ values and verified one more pointer. Of the 20 that stopped differing after
   bytes belong to data that no global in our source covers yet, or to a type
   that is shorter than retail's. The comparison now stops at the end of the
   declared type, so those bytes no longer count against the global.
-- **2 point into objects the link map does not list.** `g_473468` (the 1,053
-  external global pointers) and `g_4670ec` hold the same pointer values as
+- **2 point into objects the link map does not list.** `g_hs_builtin_global_lookup_table` (the 1,053
+  external global pointers) and `g_render_builtin_vertex_shader_table` hold the same pointer values as
   retail, but they point into a `static` array and a `const` table, which the
   linker gives no public name, so the comparison cannot check where they
   point. They now count as unverified instead of differing.
-- **2 now hold retail's values:** `g_55c2d0` and `g_4f938c` (#1936).
+- **2 now hold retail's values:** `g_impact_matching_normal_cosine` and `g_hs_running_thread_index` (#1936).
 
-The one that still differs (2026-12-23) is `g_5259b4` (2 pi). On 2026-12-17 to
-2026-12-21 there were 8: the angle limits `g_55e5bc`,
-`g_55e5c8` and `g_55e5cc`, which retail fills at startup from two angle
+The one that still differs (2026-12-23) is `g_placement_full_turn_radians` (2 pi). On 2026-12-17 to
+2026-12-21 there were 8: the angle limits `g_actor_idle_look_pitch_limit`,
+`g_actor_idle_look_yaw_range` and `g_actor_idle_look_pitch_range`, which retail fills at startup from two angle
 constants while link-time code generation folded ours into fixed values
-(#1936 lists what was tried), and, since batch 670 (#2167), `g_5234c8`,
-`g_5234dc`, `g_525924`, `g_525930` and `g_5259b4`: retail fills them at
+(#1936 lists what was tried), and, since batch 670 (#2167), `g_visibility_byte_scale`,
+`g_view_default_horizontal_fov`, `g_placement_octree_leaf_radius`, `g_placement_octree_search_radius` and `g_placement_full_turn_radians`: retail fills them at
 startup from constants as well, and the game build's image already held
 the values. Since Codex lane P's rounds 752 to 754 a startup initializer sets
 the other seven, as retail does.
-`g_480bb8` no longer differs since #1992: retail's is zero in the image and
+`g_havok_shared_deactivator` no longer differs since #1992: retail's is zero in the image and
 built by a startup initializer that calls `0x3192c0`, and ours now is too,
 because it is defined in `src/havok_entity_deactivator_selection.cpp` beside the function that
 uses it. `g_44f6a4`, a script function definition, no longer counts as
@@ -343,24 +343,24 @@ retail's table holds. That leaves no pointer unexplained (1 in 1 after #1992,
 2 in 2 after #1981 and #1990, 8 in 8 after #1988, 15 in 11 on 2026-12-08,
 after #1983):
 
-- **No virtual table with slots that differ any more.** `g_47d8f0` (the
+- **No virtual table with slots that differ any more.** `g_juggernaut_engine` (the
   juggernaut engine) matches retail's table slot for slot, all 51 slots,
   since #1985 put slots 7 and 34 in retail's order. The table at
-  `g_477088 + 0x4` does since #1986, and `g_479854` (the game engine event)
+  `g_session_searches + 0x4` does since #1986, and `g_simulation_event_game_engine` (the game engine event)
   since #1983.
-- **None point at objects with no retail address any more.** `g_467420`,
-  `g_479860` and `g_479864` (a constant table in `src/animation_cache.cpp`),
-  `g_468630` (the sound emitter type definition), `g_477058` (the network
-  configuration) and `g_4670ec` (an unnamed constant table) point where
-  retail's do since #1990, and the behaviour handler objects `g_46eeb8` and
-  `g_47e548` since #1988.
-- **`g_480bb8`** is no longer on this list: it used to point at a virtual
+- **None point at objects with no retail address any more.** `g_damage_owner_none`,
+  `g_virtual_memory_allocator` and `g_null_memory_allocator` (a constant table in `src/animation_cache.cpp`),
+  `g_object_type_definition_table` (the sound emitter type definition), `g_network_configuration_online_file` (the network
+  configuration) and `g_render_builtin_vertex_shader_table` (an unnamed constant table) point where
+  retail's do since #1990, and the behaviour handler objects `g_actor_behavior_handler_table` and
+  `g_actor_behavior_root` since #1988.
+- **`g_havok_shared_deactivator`** is no longer on this list: it used to point at a virtual
   table where retail's value is zero, and since #1992 it is zero in the image
   like retail's.
 
 13 more globals are left out of these counts since 2026-12-07: the game build
 declares them as references to fields of another object (the eight
-`g_510cb0` to `g_510e30` names are fields of the results object from #1866),
+`g_game_results_valid` to `g_game_results_variant_flags` names are fields of the results object from #1866),
 so they have no bytes of their own to compare. The earlier counts included
 them, which put two of them among the differing globals and the other 11 among
 those with an unverified pointer. The total falls as separate globals move into
@@ -513,9 +513,9 @@ pointers are right (see
     and copy it at startup from a constant at its retail address, as retail's
     initialisers at `0x3779a0` to `0x377de0` do (#1929), and the last four
     handlers in `src/swarm_behaviors.cpp` and `src/actor_behavior_provoke_ally.cpp` the same
-    way (#1932): globals that differ from retail 74 to 29, then 25. `g_55c2d0`
+    way (#1932): globals that differ from retail 74 to 29, then 25. `g_impact_matching_normal_cosine`
     is computed at startup the way retail's initialiser at `0x378170` does, and
-    `g_4f938c` starts at zero as in retail (#1936). The Havok table at
+    `g_hs_running_thread_index` starts at zero as in retail (#1936). The Havok table at
     `0x414fd0` comes from its class `c_havok_simulation_island`, which has retail's six
     virtuals in order and its five slot bodies as members, with the code
     unchanged (#1941); the image carries the table with all six slots agreeing
@@ -544,8 +544,8 @@ pointers are right (see
     brought five functions into the image (55 to 50).
   - @NiceLikeTryce: the game state allocator built in place with retail's
     table at `0x453498` (#1837), the HaloScript external globals table with
-    all 1,053 of retail's entries (#1838), `g_444ae0` for the game build
-    (#1845), `g_4153f4` holding retail's text (#1906) at retail's 16 bytes
+    all 1,053 of retail's entries (#1838), `g_sound_source_default_gain` for the game build
+    (#1845), `g_havok_solver_jacobian_count_label` holding retail's text (#1906) at retail's 16 bytes
     (#1912), the two tables in `0x81f80` written with their real virtual
     table pointers (#1907), and the cache file table at `0x557c90` built by a
     static initializer that calls `0x2135c0`, as retail's initializer at
@@ -553,9 +553,9 @@ pointers are right (see
     Havok table at `0x4122f0` comes from the class `c_havok_swept_shape`, with retail's
     17 virtuals in order and its matched entries as members (#1943). With
     #1945, that brought 17 functions into the image (79 to 62). The script
-    tables in `src/hs_script_execution.cpp` give `g_47137c` external linkage, fill
+    tables in `src/hs_script_execution.cpp` give `g_hs_external_global_definitions_table` external linkage, fill
     its 49 nonzero address fields with retail's targets, and name the 14
-    usage strings of the type entries `g_44b098` to `g_44b218` at retail's
+    usage strings of the type entries `g_hs_sequence_signature` to `g_hs_unit_filter_signature` at retail's
     addresses (#1963). The measurement after it compares 36 more globals than
     the one after #1956 and verifies 26 more pointers. The Havok shape tables
     `0x455dc8` and `0x455eb8` come from their classes, `c_shape_reference`
@@ -624,16 +624,16 @@ Roughly in order of how much of the game each item brings into the image:
    another global or function, or a structure with its fields in retail's
    order. The 90 that match except for a pointer need that pointer checked
    against retail's target; a check by content finds all of them right
-   (see [The globals](#the-globals)). Done so far: `g_47d8f0`, the
-   juggernaut engine's virtual table, slot for slot (#1985), `g_480bb8`,
+   (see [The globals](#the-globals)). Done so far: `g_juggernaut_engine`, the
+   juggernaut engine's virtual table, slot for slot (#1985), `g_havok_shared_deactivator`,
    now zero in the image and built at startup (#1992), the
    six pointers to the animation table,
    the sound emitter type definition, the network configuration and a
    constant table (#1990), the behaviour handler objects (#1988), the table
-   at `g_477088 + 0x4` (#1986), `g_479854`, the game engine event's virtual
+   at `g_session_searches + 0x4` (#1986), `g_simulation_event_game_engine`, the game engine event's virtual
    table (#1983), the 45 behaviour slot handler masks (#1929, #1932),
    their seven `+0x4c` fields, which turned out to be padding (#1936), and
-   `g_4674ac`, `g_47e548` and `g_44a2a0`, which hold retail's tables (#1924).
+   `g_object_widget_dispose_table`, `g_actor_behavior_root` and `g_sound_driver_default_reverb`, which hold retail's tables (#1924).
 3. **Shared objects.** Some globals that retail keeps as fields of one object
    are separate in our source, so the image allocates them on their own.
    Moving each into its object at retail's offset makes reads and writes land

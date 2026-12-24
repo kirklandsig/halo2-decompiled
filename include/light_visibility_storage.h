@@ -3,6 +3,6 @@
 
 #include "visibility_storage.h"
 
-extern s_bit_vector_pool g_54aa68;
+extern s_bit_vector_pool g_visibility_light_query;
 
 #endif

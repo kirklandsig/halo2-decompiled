@@ -6,7 +6,7 @@
 // @flags /O2 /arch:SSE /Gr
 
 /* the planes of the icosahedron's twenty faces */
-plane3f g_475340[20] =
+plane3f g_icosahedron_face_planes_table[20] =
 {
 	{ 0.356822014f, 0.934171975f, 0.0f, 1.51152301f },
 	{ -0.356822014f, 0.934171975f, 0.0f, 1.51152301f },
@@ -32,7 +32,7 @@ plane3f g_475340[20] =
 
 /* the faces that can be nearest a direction in each octant (bit 0: x not
    positive, bit 1: y, bit 2: z) */
-long g_475a70[8][4] =
+long g_icosahedron_octant_faces_table[8][4] =
 {
 	{ 0, 2, 3, 16 },
 	{ 1, 2, 4, 18 },
@@ -54,8 +54,8 @@ long icosahedron_nearest_face(vector3f const *direction, real *cosine)
 
 	for (long i = 0; i < 4; i++)
 	{
-		long face = g_475a70[octant][i];
-		plane3f const *plane = &g_475340[face];
+		long face = g_icosahedron_octant_faces_table[octant][i];
+		plane3f const *plane = &g_icosahedron_face_planes_table[face];
 		real dot = direction->i * plane->i + plane->j * direction->j + plane->k * direction->k;
 
 		if (dot > best)

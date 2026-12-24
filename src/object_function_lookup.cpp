@@ -68,7 +68,7 @@ bool __stdcall object_find_named_value(long object_index, long name, real *value
     bool enabled = false;
     long index;
     *value = 0.0f;
-    s_object_header const *headers = (s_object_header const *)g_4e0300->data;
+    s_object_header const *headers = (s_object_header const *)g_object_headers->data;
     s_object *object = headers[object_index & 0xffff].object;
     if ((bool)(((dword)object->flags_c0 >> 9) & 1) && object_interpolated_value_get(object_index, name, value, &index))
         return true;
@@ -92,8 +92,8 @@ bool __stdcall object_find_named_value(long object_index, long name, real *value
         found = object_dispatch_query_function_value(object_index, name, value, &enabled);
         if (!found)
         {
-            object = ((s_object_header *)g_4e0300->data)[object_index & 0xffff].object;
-            s_object_functions_definition_ab *definition = (s_object_functions_definition_ab *)g_4e3b44[*(long *)object & 0xffff].bytes;
+            object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+            s_object_functions_definition_ab *definition = (s_object_functions_definition_ab *)g_tag_instances[*(long *)object & 0xffff].bytes;
             for (long i = 0; i < definition->count; ++i)
             {
                 s_object_function_ab *function = &definition->functions[i];

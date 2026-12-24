@@ -8,8 +8,8 @@
    "game-results" message carries, game_results_record_and_updates.cpp) that the postgame
    carnage report reads (postgame_statistics.cpp), and the two calls that store a
    player's and a team's score and standing while the game runs. A query
-   answers only once the results are both valid (g_510cb0) and final
-   (g_510cb1); a store happens only while they are kept (g_510ca0) and not
+   answers only once the results are both valid (g_game_results_valid) and final
+   (g_game_results_final); a store happens only while they are kept (g_game_results_enabled) and not
    yet final. The players' entries are reached through input_device() */
 
 /* the teams' entries: active, standing (unknown01) and score (value) */
@@ -20,9 +20,9 @@
 long game_results_get_player_category_statistic(long player, long statistic, long category)
 {
 	long lookup_hit_value = -1;
-	if (g_510cb0 && g_510cb1)
+	if (g_game_results_valid && g_game_results_final)
 	{
-		lookup_hit_value = g_511c90[player * 0x1b5 + statistic + category * 8].value;
+		lookup_hit_value = g_game_results_category_counters[player * 0x1b5 + statistic + category * 8].value;
 	}
 	return lookup_hit_value;
 }
@@ -32,9 +32,9 @@ long game_results_get_player_category_statistic(long player, long statistic, lon
 long game_results_get_player_medal_count(long player, long medal)
 {
 	long medal_count = -1;
-	if (g_510cb0 && g_510cb1)
+	if (g_game_results_valid && g_game_results_final)
 	{
-		medal_count = g_511c4e[player * 0x1b5 + medal].value;
+		medal_count = g_game_results_medal_counters[player * 0x1b5 + medal].value;
 	}
 	return medal_count;
 }
@@ -44,9 +44,9 @@ long game_results_get_player_medal_count(long player, long medal)
 long game_results_get_player_versus_statistic(long player, long opponent, long statistic)
 {
 	long value = -1;
-	if (g_510cb0 && g_510cb1)
+	if (g_game_results_valid && g_game_results_final)
 	{
-		value = g_515294[(player * 16 + opponent) * 2 + statistic].value;
+		value = g_game_results_versus_counters[(player * 16 + opponent) * 2 + statistic].value;
 	}
 	return value;
 }
@@ -56,9 +56,9 @@ long game_results_get_player_versus_statistic(long player, long opponent, long s
 long game_results_get_game_type()
 {
 	long game_type = 0;
-	if (g_510cb0 && g_510cb1)
+	if (g_game_results_valid && g_game_results_final)
 	{
-		game_type = g_510e2c;
+		game_type = g_game_results_game_type;
 	}
 	return game_type;
 }
@@ -66,7 +66,7 @@ long game_results_get_game_type()
 // @retail 0x00196ab0
 void game_results_set_player_score(long player, long score, short standing)
 {
-	if (g_510ca0 && !g_510cb1 && player != NONE && input_device(player)->active)
+	if (g_game_results_enabled && !g_game_results_final && player != NONE && input_device(player)->active)
 	{
 		input_device(player)->axis = score;
 		input_device(player)->button = standing;
@@ -77,7 +77,7 @@ void game_results_set_player_score(long player, long score, short standing)
 // @retail 0x00196b00
 void game_results_set_team_score(long team, long score, char standing)
 {
-	if (g_510ca0 && !g_510cb1 && team >= 0 && team < 8 && g_511a74[team].active)
+	if (g_game_results_enabled && !g_game_results_final && team >= 0 && team < 8 && g_game_results_teams[team].active)
 	{
 		if (score < -0x8000)
 		{
@@ -87,8 +87,8 @@ void game_results_set_team_score(long team, long score, char standing)
 		{
 			score = 0x7fff;
 		}
-		g_511a74[team].value = (word)score;
-		g_511a74[team].unknown01 = standing;
+		g_game_results_teams[team].value = (word)score;
+		g_game_results_teams[team].unknown01 = standing;
 	}
 }
 
@@ -96,7 +96,7 @@ void game_results_set_team_score(long team, long score, char standing)
 long game_results_get_player_score(long player)
 {
 	long score = 0;
-	if (g_510cb0 && g_510cb1 && player != NONE && input_device(player)->active)
+	if (g_game_results_valid && g_game_results_final && player != NONE && input_device(player)->active)
 	{
 		score = input_device(player)->axis;
 	}
@@ -107,30 +107,30 @@ long game_results_get_player_score(long player)
 long game_results_get_team_score(long team)
 {
 	long score = 0;
-	if (g_510cb0 && g_510cb1 && team >= 0 && team < 8 && g_511a74[team].active)
+	if (g_game_results_valid && g_game_results_final && team >= 0 && team < 8 && g_game_results_teams[team].active)
 	{
-		score = (short)g_511a74[team].value;
+		score = (short)g_game_results_teams[team].value;
 	}
 	return score;
 }
 
-/* a player's standing; in a team game (g_510e30 bit 0) its team's */
+/* a player's standing; in a team game (g_game_results_variant_flags bit 0) its team's */
 // @retail 0x00196bf0
 long game_results_get_player_standing(long player)
 {
 	long standing = -1;
-	if (g_510cb0 && g_510cb1 && player != NONE && input_device(player)->active)
+	if (g_game_results_valid && g_game_results_final && player != NONE && input_device(player)->active)
 	{
-		if (g_510e30 & 1)
+		if (g_game_results_variant_flags & 1)
 		{
 			long team = input_device(player)->slot;
 			if (team == NONE)
 			{
 				return NONE;
 			}
-			if (team >= 0 && team < 16 && g_511a74[team].active)
+			if (team >= 0 && team < 16 && g_game_results_teams[team].active)
 			{
-				standing = (char)g_511a74[team].unknown01;
+				standing = (char)g_game_results_teams[team].unknown01;
 			}
 		}
 		else
@@ -145,9 +145,9 @@ long game_results_get_player_standing(long player)
 long game_results_get_team_standing(long team)
 {
 	long standing = 0;
-	if (g_510cb0 && g_510cb1 && team >= 0 && team < 8 && g_511a74[team].active)
+	if (g_game_results_valid && g_game_results_final && team >= 0 && team < 8 && g_game_results_teams[team].active)
 	{
-		standing = (char)g_511a74[team].unknown01;
+		standing = (char)g_game_results_teams[team].unknown01;
 	}
 	return standing;
 }
@@ -157,7 +157,7 @@ long game_results_get_team_standing(long team)
 void *game_results_get_player_name(long player)
 {
 	void *name = (void *)L"";  /* the empty string at 0x450aac */
-	if (g_510cb0 && g_510cb1 && player != NONE && input_device(player)->active)
+	if (g_game_results_valid && g_game_results_final && player != NONE && input_device(player)->active)
 	{
 		name = input_device(player)->data;
 	}
@@ -169,7 +169,7 @@ void *game_results_get_player_name(long player)
 void *game_results_get_player_identifier(long player)
 {
 	void *identifier = 0;
-	if (g_510cb0 && g_510cb1 && player != NONE && input_device(player)->active)
+	if (g_game_results_valid && g_game_results_final && player != NONE && input_device(player)->active)
 	{
 		identifier = input_device(player)->unknown02;
 	}

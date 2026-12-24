@@ -181,9 +181,9 @@ bool replication_entity_replace_older(c_replication_entity_channel *self, long h
 static inline void free_block(void *block)
 {
 	long info;
-	if (!g_4d87f8->allocator->get_info(block, &info))
+	if (!g_network_heap_allocator->allocator->get_info(block, &info))
 		info = NONE;
-	allocator_globals_release(g_4d87f8, block);
+	allocator_globals_release(g_network_heap_allocator, block);
 }
 
 __declspec(noinline) long replication_entity_next_uncreated(long handle, c_replication_entity_channel *self);
@@ -379,10 +379,10 @@ struct s_sender
 static __forceinline void replication_node_data_free(void *arg_0)
 {
 	long local_0;
-	if (!g_4d87f8->allocator->get_info(arg_0, &local_0))
+	if (!g_network_heap_allocator->allocator->get_info(arg_0, &local_0))
 		local_0 = NONE;
-	c_allocator *local_1 = g_4d87f8->allocator;
-	s_allocator_globals *local_2 = g_4d87f8;
+	c_allocator *local_1 = g_network_heap_allocator->allocator;
+	s_allocator_globals *local_2 = g_network_heap_allocator;
 	local_1->release(arg_0, NONE);
 	if (arg_0 != 0)
 		local_2->count--;

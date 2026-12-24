@@ -149,8 +149,8 @@ class Planner:
         if self.lots is not None and key == self.key:
             return None
         self.lots, self.ways = None, None
-        lots = [(src.Mesh.polygons(memory, memory.pointer("g_4e0340")), None)]
-        structure, read = memory.pointer("g_4e0348"), {}
+        lots = [(src.Mesh.polygons(memory, memory.pointer("g_structure_collision_bsp")), None)]
+        structure, read = memory.pointer("g_loaded_level_section"), {}
         count, data = memory.get(structure + src.INSTANCES, "<iI") or (0, 0)
         sections = memory.word(structure + src.SECTIONS)
         for i in range(max(0, min(count, 4096))):

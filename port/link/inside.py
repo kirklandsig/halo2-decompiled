@@ -2,9 +2,9 @@
 """Names that lie inside another object, for port/link.py.
 
 The game's source says where each global is in retail: config/globals.csv, or
-its name while it has no other (g_4e6950). Where one
+its name while it has no other (g_interface_draw_inputs). Where one
 file defines a record at that address and another file defines a variable of
-its own at an address inside the record (g_4e6978, 0x28 bytes on), the game
+its own at an address inside the record (g_widget_shader_texture_group, 0x28 bytes on), the game
 has one piece of memory and a link of the two objects has two: what is
 written through the record is never seen through the name. This module finds
 every such pair by the names' addresses and the objects' own sizes (plan),
@@ -17,7 +17,7 @@ It reads and writes 32-bit ELF and COFF objects itself (Elf, Coff), so the
 Linux and the Windows image are treated alike and no tool's options matter.
 A record named without an address (g_frame_storage) has one all the same
 where a file defines a name with an address as a field of it ("#define
-g_48574c (g_frame_storage.field_14c.value)"): the compiler says how far into
+g_fog_mode (g_frame_storage.field_14c.value)"): the compiler says how far into
 the record the field lies (field_text, field_places), so the record begins
 that much before the name's address (bases_of).
 port/link/README.md ("Names inside another object") says how a record is
@@ -460,7 +460,7 @@ def address_said(ident):
 
 def named_address(ident, alignment=None):
     """The retail address a name gives, or None. A name with a word before
-    the number (g_storage_4e8c38) may carry a number of another kind: it is
+    the number (g_camera_modes) may carry a number of another kind: it is
     an address only where the object could lie there, at a multiple of four
     when its object asks for four or more."""
     word, a = address_said(ident) or ("", None)

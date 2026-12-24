@@ -82,15 +82,15 @@ EXTRAS = 0x7c, 0x84                                      # the rules' grenades, 
 PAGE_AT, PAGES = 0x680, (0x684, 0x1540, 0x23fc, 0x32b8, 0x4178, 0x5034)
 RESULTS = (0x10, 0xb9)
 # the results' own list: how many players, and for each a record with its place (0 the first; players who tie share one)
-ROWS, ROW_COUNT, ROW_SIZE, ROW_STANDING = "g_55caf0", "g_51ec08", 0x114, 0x70
+ROWS, ROW_COUNT, ROW_SIZE, ROW_STANDING = "g_postgame_players", "g_postgame_player_count", 0x114, 0x70
 # a player's count of points, wins and lives (s_score_table): fourteen words, two of them before the points of the round
 SCORE_TABLE, SCORE_WORDS = 0x304, 14
 # the campaign's kept state (s_game_state_globals, include/game_state_memory.h) and the difficulty in the game options
 STORE, STORE_SAVED, STORE_TIME, DIFFICULTY, MAP_NAME = "g_allocator_storage", 0x2, 0x2518, 0x132, 0x24
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-HUDS, HUD_SIZE, HUD_SENSOR = "g_4e69d0", 0x270, 0x3f      # what each gamepad's player is shown; whether the motion sensor is
+HUDS, HUD_SIZE, HUD_SENSOR = "g_new_hud_drawn_statuses", 0x270, 0x3f      # what each gamepad's player is shown; whether the motion sensor is
 # the campaign's subtitles: the line that is on (cutscene_draw_subtitle draws it), and how the last text on the screen was drawn
-LINE, SCENE_AT, LINE_AT, TEXT, TEXT_SIZE = "g_510c50", 0x5, 0x18, "g_4e73a0", 0x20      # (SCENE_AT: a scene runs)
+LINE, SCENE_AT, LINE_AT, TEXT, TEXT_SIZE = "g_cutscene_globals", 0x5, 0x18, "g_text_draw_state", 0x20      # (SCENE_AT: a scene runs)
 # (text_set_color darkens a colour that is brighter than 0.68 in all three parts)
 LINE_COLOUR = tuple(x * 0.68 / 0.76078433 for x in (0.76078433, 0.92941177, 1.0))
 NAMES = (OPTIONS, ENGINE, PLAYERS, STORE, HUDS, LINE, TEXT, ROWS, ROW_COUNT)

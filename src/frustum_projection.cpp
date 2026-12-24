@@ -24,10 +24,10 @@ void new_hud_draw_player_icon(s_bitmap_quad_bounds const *bounds, long tag_index
 // @retail 0x163400
 void score_row_draw_icon(s_text_widget_a const *widget)
 {
-	if (g_4e034c && g_4e034c->index != NONE && widget->valid)
+	if (g_globals_tag && g_globals_tag->index != NONE && widget->valid)
 	{
 		s_bitmap_quad_bounds bounds = *(s_bitmap_quad_bounds const *)&widget->bounds;
-		byte *definition = g_4e3b44[g_4e034c->index & 0xffff].bytes;
+		byte *definition = g_tag_instances[g_globals_tag->index & 0xffff].bytes;
 		byte *data = *(byte **)(definition + 0xc);
 		bounds.left += g_render_view_storage.camera.left;
 		bounds.right += g_render_view_storage.camera.left;
@@ -138,7 +138,7 @@ struct s_loading_map_view
 char *campaign_get_next_map_path()
 {
 	char *result = 0;
-	s_loading_map_view *map = (s_loading_map_view *)&g_4e6948->state;
+	s_loading_map_view *map = (s_loading_map_view *)&g_current_game_options->state;
 	if (map && map->state == 1)
 	{
 		long key0 = map->position_a;
@@ -262,8 +262,8 @@ struct s_bounds3d
 };
 
 /* retail's points at the empty bounds at 0x5476cc (src/camera_observer_motion.cpp) */
-extern s_bounds3d g_5476cc;
-s_bounds3d *g_4687e0 = &g_5476cc;
+extern s_bounds3d g_math_empty_bounds;
+s_bounds3d *g_real_math_empty_bounds3d = &g_math_empty_bounds;
 
 static void transform_point(const transform4x3f *matrix, const point3f *point, point3f *out)
 {
@@ -364,7 +364,7 @@ box3f *box3f_include_points(box3f *rectangle, long count, point3f const points[]
 int __stdcall matrix4x3_apply_to_point_array(transform4x3f const *matrix, long count, point3f const *source, point3f *destination);
 real vector3f_normalize_get_length(vector3f *vector);
 
-bool g_47ff86 = true;
+bool g_frustum_plane_error_warn_once = true;
 
 PRIVATE inline void plane_transform_by_matrix(transform4x3f const *matrix, s_plane const *source, s_plane *plane)
 {
@@ -438,7 +438,7 @@ bool frustum_build_from_camera(s_frustum_camera_view const *camera, long identif
 		real_point3d_set(&result->points[2], x1, y1, 0.0f - camera->depth);
 		matrix4x3_apply_to_point_array(&camera->matrix, 4, points, points);
 		result->points[4] = camera->matrix.position;
-		result->bounds = *g_4687e0;
+		result->bounds = *g_real_math_empty_bounds3d;
 		box3f_include_points((box3f *)&result->bounds, 5, result->points);
 		vector3f_assign(&result->planes[0].normal, -1.0f, 0.0f, 0.0f - result->rectangle.x0);
 		vector3f_normalize_get_length(&result->planes[0].normal);
@@ -498,8 +498,8 @@ bool frustum_build_from_camera(s_frustum_camera_view const *camera, long identif
 			plane_get_absolute_distance(&result->planes[2], &result->points[4]) < 0.01f &&
 			plane_get_absolute_distance(&result->planes[3], &result->points[4]) < 0.01f))
 			error = "_pyramid_tip world-vertex off planes";
-		if (g_47ff86 && error)
-			g_47ff86 = false;
+		if (g_frustum_plane_error_warn_once && error)
+			g_frustum_plane_error_warn_once = false;
 		valid = true;
 	}
 	return valid;
@@ -569,7 +569,7 @@ bool frustum_project_onto_view(s_view_frustum const *source, s_view *view,
 	long edge_count;
 	if (source->plane_index != NONE)
 	{
-		s_plane const *plane = &((s_structure_planes_view *)g_4e0348)->block->planes[source->plane_index];
+		s_plane const *plane = &((s_structure_planes_view *)g_loaded_level_section)->block->planes[source->plane_index];
 		for (long i = 0; i < 4; i++)
 		{
 			real distance = ray_get_plane_distance(&source->points[4], &source->directions[i], plane);
@@ -587,7 +587,7 @@ bool frustum_project_onto_view(s_view_frustum const *source, s_view *view,
 	}
 	long point_count = 0;
 	real margin = 1.52588e-5f > (*clip_reference)->margin ? 1.52588e-5f : (*clip_reference)->margin;
-	s_bounds3d bounds = *g_4687e0;
+	s_bounds3d bounds = *g_real_math_empty_bounds3d;
 	point3f segments[24];
 	point3f projected[24];
 	short projected_count;
@@ -597,8 +597,8 @@ bool frustum_project_onto_view(s_view_frustum const *source, s_view *view,
 		segments[point_count++] = points[edges[i][1]];
 	}
 	view_clip_and_project_segments((*view_reference), margin, segments, point_count, projected, &projected_count, &bounds, true, true);
-	result->bounds = *g_4687e0;
-	result->unknown18 = *g_4687e0;
+	result->bounds = *g_real_math_empty_bounds3d;
+	result->unknown18 = *g_real_math_empty_bounds3d;
 	result->hull_count = 0;
 	if (projected_count >= 4)
 	{
@@ -631,7 +631,7 @@ bool view_clip_and_project_segments(s_view *view, real margin, const point3f *po
 	bool culled = true;
 
 	use_plane1 &= (view->flag84 || view->flag85);
-	*bounds = *g_4687e0;
+	*bounds = *g_real_math_empty_bounds3d;
 
 	memset(segment_culled, 0, sizeof(segment_culled));
 
@@ -751,10 +751,10 @@ bool view_clip_and_project_segments(s_view *view, real margin, const point3f *po
 
 /* the colors of the connection bars: the frame, then good, fair and poor */
 struct s_default_color_view;
-extern s_default_color_view *g_4686d4;
-color4f *g_4686d8 = (color4f *)&g_440a10;
-color4f *g_4686dc = (color4f *)&g_440a20;
-color4f *g_4686e8 = (color4f *)&g_440a50;
+extern s_default_color_view *g_color_argb_black;
+color4f *g_color_argb_red = (color4f *)&g_color_opaque_red;
+color4f *g_color_argb_green = (color4f *)&g_color_opaque_green;
+color4f *g_color_argb_yellow = (color4f *)&g_color_opaque_yellow;
 
 void solid_rectangle_draw(s_short_rectangle const *rectangle, color4f const *color);
 
@@ -782,7 +782,7 @@ void connection_widget_draw(s_text_widget_c const *widget)
 		{
 			bar_count = widget->text[0];
 		}
-		color = *(color4f *)g_4686d4;
+		color = *(color4f *)g_color_argb_black;
 		bounds.left = widget->bounds.left + 1;
 		bounds.right = widget->bounds.right - 1;
 		color.alpha = widget->color_b.alpha;
@@ -796,15 +796,15 @@ void connection_widget_draw(s_text_widget_c const *widget)
 		bounds.bottom = widget->bounds.bottom - 1;
 		if (bar_count >= 4)
 		{
-			color = *g_4686dc;
+			color = *g_color_argb_green;
 		}
 		else if (bar_count >= 2)
 		{
-			color = *g_4686e8;
+			color = *g_color_argb_yellow;
 		}
 		else
 		{
-			color = *g_4686d8;
+			color = *g_color_argb_red;
 		}
 		color.alpha = widget->color_b.alpha;
 		for (i = bar_count; i > 0; i--)

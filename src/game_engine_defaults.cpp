@@ -12,7 +12,7 @@
 #include "view_context_storage.h"
 
 /* The table at 0x45c750 is the vtable of a game engine class; the other
-   engine objects (reached through g_55e4d0) are viewed through c_engine_peer. */
+   engine objects (reached through g_game_engine_table) are viewed through c_engine_peer. */
 
 /* ---- globals (pointers to the data they name) ---- */
 
@@ -111,8 +111,8 @@ struct s_tag_a
 	s_tag_b *b;
 };
 
-s_game_engine_data *g_51ecc4;
-point3f g_468d18 = { 0.0f, 0.0f, 500.0f };
+s_game_engine_data *g_oddball_game_state;
+point3f g_game_engine_invalid_death_position = { 0.0f, 0.0f, 500.0f };
 
 /* callees not decompiled yet (stubs in src/stubs/multiplayer_mode_classes.cpp) */
 bool game_engine_add_player_score(long, long);
@@ -133,16 +133,16 @@ void localized_text_copy(long tag_index, long string_handle, word *buffer);
 
 static inline s_game_options_view *options()
 {
-	return g_4e6948;
+	return g_current_game_options;
 }
 
 static inline s_player *player_try_get(long index)
 {
 	s_player *player = 0;
 
-	if (index != NONE && index >= 0 && index < g_4e8c24->high_water_index)
+	if (index != NONE && index >= 0 && index < g_player_records->high_water_index)
 	{
-		s_player *p = (s_player *)(g_4e8c24->data + g_4e8c24->size * index);
+		s_player *p = (s_player *)(g_player_records->data + g_player_records->size * index);
 		if (p->identifier != 0)
 			player = p;
 	}
@@ -151,7 +151,7 @@ static inline s_player *player_try_get(long index)
 
 static inline s_player *player_get(long index)
 {
-	return (s_player *)(g_4e8c24->data + (index & 0xffff) * 0x21c);
+	return (s_player *)(g_player_records->data + (index & 0xffff) * 0x21c);
 }
 
 /* ---- the markers of the ball and its carriers ---- */
@@ -167,7 +167,7 @@ struct s_team_entry_view
 
 static inline c_engine_peer *current_engine_peer()
 {
-	return g_55e4d0[g_4e9ae8->engine_index];
+	return g_game_engine_table[g_multiplayer_match_state->engine_index];
 }
 
 /* whether the engine counts the two teams as friends */
@@ -195,7 +195,7 @@ static inline bool game_is_team_game()
 	return result;
 }
 
-extern color3f *g_468714;
+extern color3f *g_color_rgb_gray;
 color3f team_get_color(short team_index);
 void item_get_carried_position(long item_index, point3f *position);
 
@@ -250,7 +250,7 @@ void team_marker_color(long team, s_color_bits *color)
 
 		if (player_index == NONE)
 		{
-			*color = *(s_color_bits *)g_468714;
+			*color = *(s_color_bits *)g_color_rgb_gray;
 		}
 		else if (game_is_team_game())
 		{
@@ -262,19 +262,19 @@ void team_marker_color(long team, s_color_bits *color)
 		}
 		else
 		{
-			s_color_bits *marker = (s_color_bits *)&g_468c80[0].red;
+			s_color_bits *marker = (s_color_bits *)&g_hud_marker_style_colors[0].red;
 
 			if (g_render_view_storage.view_context.local_user != NONE)
 			{
-				long local_player_index = g_4e8c20->entries[g_render_view_storage.view_context.local_user];
+				long local_player_index = g_local_player_assignments->entries[g_render_view_storage.view_context.local_user];
 
 				if (local_player_index != NONE)
 				{
-					byte *player = (byte *)(g_4e8c24->data + (local_player_index & 0xffff) * 0x21c);
+					byte *player = (byte *)(g_player_records->data + (local_player_index & 0xffff) * 0x21c);
 
 					if (player[0x88] == 1 || player[0x88] == 3)
 					{
-						marker = (s_color_bits *)&g_468c80[1].red;
+						marker = (s_color_bits *)&g_hud_marker_style_colors[1].red;
 					}
 				}
 			}
@@ -283,7 +283,7 @@ void team_marker_color(long team, s_color_bits *color)
 	}
 	else
 	{
-		*color = *(s_color_bits *)g_468714;
+		*color = *(s_color_bits *)g_color_rgb_gray;
 	}
 }
 
@@ -432,7 +432,7 @@ void c_game_engine::v11(s_engine_settings *settings)
 // @retail 0x24e360
 void c_game_engine::v12(byte mask, dword *changed, s_engine_settings *settings)
 {
-	s_mp_globals *g = g_4e9ae8;
+	s_mp_globals *g = g_multiplayer_match_state;
 
 	if (mask & 1)
 	{
@@ -488,7 +488,7 @@ bool c_game_engine::v13(byte mask, s_engine_settings *settings)
 {
 	if (mask & 1)
 	{
-		s_mp_globals *g = g_4e9ae8;
+		s_mp_globals *g = g_multiplayer_match_state;
 		g->w6 = settings->w0;
 		g->w8 = settings->w2;
 		g->wa = settings->w4;
@@ -498,13 +498,13 @@ bool c_game_engine::v13(byte mask, s_engine_settings *settings)
 		players_reapply_configurations();
 		game_results_mark_active_teams();
 	}
-	s_mp_globals *g = g_4e9ae8;
+	s_mp_globals *g = g_multiplayer_match_state;
 	if (mask & 2)
 	{
 		if (g->w6c != settings->b1c)
 		{
 			game_engine_on_round_state_changed(settings->b1c);
-			g = g_4e9ae8;
+			g = g_multiplayer_match_state;
 			g->w6c = settings->b1c;
 		}
 	}
@@ -529,20 +529,20 @@ bool c_game_engine::v19(short player_index, dword mask, long, s_player_update *u
 		if (mask & 1)
 		{
 			player->l164 = update->l4;
-			g_4e9ae8->players[index].w10 = (word)update->l4;
-			g_4e9ae8->players[index].w12 = (word)update->l4;
-			g_4e9ae8->players[index].v = update->v8;
-			if (fabs(g_4e9ae8->players[index].v.x - g_468d18.x) < 0.0001f &&
-				fabs(g_4e9ae8->players[index].v.y - g_468d18.y) < 0.0001f &&
-				fabs(g_4e9ae8->players[index].v.z - g_468d18.z) < 0.0001f)
-				g_4e9ae8->players[index].b0 = 0;
+			g_multiplayer_match_state->players[index].w10 = (word)update->l4;
+			g_multiplayer_match_state->players[index].w12 = (word)update->l4;
+			g_multiplayer_match_state->players[index].v = update->v8;
+			if (fabs(g_multiplayer_match_state->players[index].v.x - g_game_engine_invalid_death_position.x) < 0.0001f &&
+				fabs(g_multiplayer_match_state->players[index].v.y - g_game_engine_invalid_death_position.y) < 0.0001f &&
+				fabs(g_multiplayer_match_state->players[index].v.z - g_game_engine_invalid_death_position.z) < 0.0001f)
+				g_multiplayer_match_state->players[index].b0 = 0;
 			else
-				g_4e9ae8->players[index].b0 = 1;
+				g_multiplayer_match_state->players[index].b0 = 1;
 		}
 		if (mask & 2)
 			player->l19c = update->l14;
 		if (mask & 4)
-			g_4e9ae8->players[index].b14 = update->b0;
+			g_multiplayer_match_state->players[index].b14 = update->b0;
 		if (mask & 8)
 		{
 			if (update->b18)
@@ -551,7 +551,7 @@ bool c_game_engine::v19(short player_index, dword mask, long, s_player_update *u
 				player->flags &= ~0x4;
 		}
 		if (mask & 0x10)
-			memcpy(&g_4e9ae8->l6dc[index * 4], update->w26, 16);
+			memcpy(&g_multiplayer_match_state->l6dc[index * 4], update->w26, 16);
 		if (mask & 0x20)
 			player->s1ac = update->s1a;
 		if (mask & 0x40)
@@ -563,7 +563,7 @@ bool c_game_engine::v19(short player_index, dword mask, long, s_player_update *u
 			{
 				value = NONE;
 				if (owner != NONE)
-					value = (((s_player *)(g_4e8c24->data + g_4e8c24->size * owner))->identifier << 16) | owner;
+					value = (((s_player *)(g_player_records->data + g_player_records->size * owner))->identifier << 16) | owner;
 			}
 			player->l1b0 = value;
 		}
@@ -648,9 +648,9 @@ void c_kill_scoring_engine::v0(long killer, long victim, bool suicide_or_betraya
 // @retail 0x2bc2e0
 bool c_ball_possession_engine::v23()
 {
-	s_stats *stats = &g_4e9ae8->stats;
+	s_stats *stats = &g_multiplayer_match_state->stats;
 	memset(stats, 0, sizeof(s_stats));
-	g_51ecc4 = (s_game_engine_data *)stats;
+	g_oddball_game_state = (s_game_engine_data *)stats;
 	long *p = (long *)((byte *)stats + 0xc);
 	p[0] = NONE;
 	p[1] = NONE;
@@ -705,12 +705,12 @@ real c_ball_possession_engine::v41(long a)
 // @retail 0x2bc420
 void c_ball_possession_engine::v45(long a, long b)
 {
-	s_record_pool *objects = g_4e0300;
+	s_record_pool *objects = g_object_headers;
 	long index = ((s_object_header *)objects->data)[a & 0xffff].object->s17e;
 
 	if (index >= 0 && index < 3)
 	{
-		g_51ecc4->bytes18[index] = (char)g_510c54->field_2_3;
+		g_oddball_game_state->bytes18[index] = (char)g_game_time_globals->field_2_3;
 		if (b != NONE)
 		{
 			s_object *object = ((s_object_header *)objects->data)[b & 0xffff].object;
@@ -732,7 +732,7 @@ void c_ball_possession_engine::v45(long a, long b)
 // @retail 0x2bc4f0
 void c_ball_possession_engine::v46(long a, long b)
 {
-	s_object_header *headers = (s_object_header *)g_4e0300->data;
+	s_object_header *headers = (s_object_header *)g_object_headers->data;
 	long index = headers[a & 0xffff].object->s17e;
 
 	if (index >= 0 && index < 3)
@@ -752,7 +752,7 @@ void c_ball_possession_engine::v46(long a, long b)
 				game_engine_event_send(&e);
 			}
 		}
-		g_51ecc4->bytes18[index] = NONE;
+		g_oddball_game_state->bytes18[index] = NONE;
 	}
 }
 
@@ -763,7 +763,7 @@ void c_ball_possession_engine::v37(long a)
 	{
 		if (player_find_unit_item_of_type(a, 2) != NONE)
 		{
-			c_engine_peer *engine = g_55e4d0[g_4e9ae8->engine_index];
+			c_engine_peer *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
 			if (!engine->p35(a, 1))
 			{
 				if (options()->mode != 4)
@@ -780,7 +780,7 @@ void c_ball_possession_engine::v40()
 	{
 		for (long i = 0; i < options()->s230; i++)
 		{
-			if (((s_stats_state *)g_51ecc4)->l0c[i] != NONE)
+			if (((s_stats_state *)g_oddball_game_state)->l0c[i] != NONE)
 			{
 				if (game_engine_find_team_entry((short)i))
 					oddball_update_ball(i);
@@ -794,11 +794,11 @@ void c_ball_possession_engine::v40()
 // @retail 0x2bd910
 void c_oddball_hill_engine_base::v50(long a)
 {
-	s_tag_header_globals *view = g_4e034c;
+	s_tag_header_globals *view = g_globals_tag;
 
 	if (view && view->index != NONE)
 	{
-		s_tag_a *tag = (s_tag_a *)g_4e3b44[view->index & 0xffff].data;
+		s_tag_a *tag = (s_tag_a *)g_tag_instances[view->index & 0xffff].data;
 		long value = tag->b->value;
 		if (value != NONE)
 			localized_text_copy(value, 0x7000232, (word *)a);
@@ -822,7 +822,7 @@ void c_ball_possession_engine::v36(long local_player)
 
 	if (local_player != NONE)
 	{
-		player_index = g_4e8c20->entries[local_player];
+		player_index = g_local_player_assignments->entries[local_player];
 	}
 	s_player *player = player_get(player_index);
 	long mode = options()->s236;
@@ -864,7 +864,7 @@ void c_ball_possession_engine::v36(long local_player)
 	{
 		s_player_iterator_view iterator;
 
-		iterator.array = g_4e8c24;
+		iterator.array = g_player_records;
 		iterator.next = NONE;
 		iterator.index = NONE;
 		while (player_iterator_next((long *)&iterator))
@@ -881,7 +881,7 @@ void c_ball_possession_engine::v36(long local_player)
 
 						if (unit != NONE && mode != 3)
 						{
-							long team = ((s_object_header *)g_4e0300->data)[unit & 0xffff].object->s17e;
+							long team = ((s_object_header *)g_object_headers->data)[unit & 0xffff].object->s17e;
 
 							team_marker_color(team, &color);
 							marker_list_add_point(&list, &color);

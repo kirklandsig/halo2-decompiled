@@ -9,8 +9,8 @@
 #include "physical_memory.h"
 #include "texture_cache_update.h"
 
-extern s_physical_object *g_4e6464;
-extern long g_4e6488;
+extern s_physical_object *g_texture_cache_physical_memory;
+extern long g_texture_cache_frame_index;
 
 void texture_cache_forget_recent_textures(void);
 
@@ -18,11 +18,11 @@ void texture_cache_forget_recent_textures(void);
 // @retail 0x12c5b0
 void texture_cache_advance_frame(void)
 {
-	if (++g_4e6488 == 0)
+	if (++g_texture_cache_frame_index == 0)
 	{
 		texture_cache_forget_recent_textures();
 	}
-	physical_memory_new_frame(g_4e6464);
+	physical_memory_new_frame(g_texture_cache_physical_memory);
 }
 
 /* updates the locks and the loads, and every 200 milliseconds the scale */

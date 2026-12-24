@@ -81,7 +81,7 @@ void __stdcall actor_behavior_patrol_set_pace(long actor_index, s_slot *slot)
 		actor->unknown4b4 = 0.6f;
 }
 
-s_slot_handler_2 g_47e1c0 =
+s_slot_handler_2 g_actor_behavior_patrol =
 {
 	{
 		0x6d, 2, 0xfff, -2, 0,
@@ -137,7 +137,7 @@ bool __stdcall actor_patrol_select_destination(long actor_index, s_squad_choice 
 		if (!(choice->tried & (1 << current)))
 		{
 			word encounter = *(word *)(iterator.unknown00 + 6);
-			byte *encounters = *(byte **)((byte *)g_4e0350 + 0x16c);
+			byte *encounters = *(byte **)((byte *)g_scenario + 0x16c);
 			byte *squads = *(byte **)(encounters + encounter * 0x38 + 0x34);
 			s_path_node_position *target = (s_path_node_position *)(squads + squad * 0x88 + 0x24);
 			point3f point;
@@ -179,7 +179,7 @@ bool __stdcall actor_patrol_select_destination(long actor_index, s_squad_choice 
 	long i = 0;
 	do
 	{
-		actor->unknown400[i].reference = g_470fa0;
+		actor->unknown400[i].reference = g_firing_position_none;
 		i++;
 	} while (i < 4);
 	actor_patrol_select_destination(actor_index, choice);
@@ -196,7 +196,7 @@ bool __stdcall actor_behavior_patrol_move(long actor_index, s_slot *slot)
     s_actor_view *actor = actor_get(actor_index);
     if (actor_get(actor_index)->unknown040)
     {
-        if (!REFERENCE_EQUAL(actor->unknown418, g_470fa0) &&
+        if (!REFERENCE_EQUAL(actor->unknown418, g_firing_position_none) &&
             (actor->unknown504 == 2 || actor_get_remaining_path_length(actor_index) < 0.6f))
         {
             actor_remember_firing_position(actor_index, actor->unknown418, false);
@@ -219,7 +219,7 @@ bool __stdcall actor_behavior_patrol_move(long actor_index, s_slot *slot)
         long other_index;
         bool unknown;
         s_reference reference = actor_find_firing_position(actor_index, &request, 0, &other_index, scratch, &unknown);
-        if (REFERENCE_EQUAL(reference, g_470fa0))
+        if (REFERENCE_EQUAL(reference, g_firing_position_none))
         {
             actor_get(actor_index)->unknown040 = false;
             result = false;
@@ -228,7 +228,7 @@ bool __stdcall actor_behavior_patrol_move(long actor_index, s_slot *slot)
         {
             s_reference selected = reference;
             reference = actor_adopt_firing_position(actor_index, selected, other_index, scratch, unknown, true);
-            if (REFERENCE_EQUAL(reference, g_470fa0))
+            if (REFERENCE_EQUAL(reference, g_firing_position_none))
             {
                 if (actor->unknown5b4 > 4 || (actor->unknown26c != NONE && actor->unknown5b4 > 2))
                     actor_remember_firing_position(actor_index, selected, false);

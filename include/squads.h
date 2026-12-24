@@ -9,7 +9,7 @@
 #include "object_queries.h"
 #include <stddef.h>
 
-/* the squad groups (g_51e9dc), 0x38 bytes each: a tree of groups, each with
+/* the squad groups (g_squad_groups), 0x38 bytes each: a tree of groups, each with
    a list of squads */
 struct s_squad_group_datum
 {
@@ -23,7 +23,7 @@ struct s_squad_group_datum
 	byte unknown2e[0x38 - 0x2e];
 };
 
-/* the squads (g_51e9d8), 0x98 bytes each */
+/* the squads (g_squads), 0x98 bytes each */
 struct s_squad_datum
 {
 	byte unknown00[2];
@@ -51,7 +51,7 @@ struct s_squad_datum
 	dword enabled_types[5];        /* a set of 0x83 slot types; all set when the squad is created */
 };
 
-/* the actors (g_4f55f0), 0x888 bytes each; slot_handler.h's s_actor_view
+/* the actors (g_actors), 0x888 bytes each; slot_handler.h's s_actor_view
    (actor_get) is another view of the same array */
 struct s_actor_datum
 {
@@ -122,21 +122,21 @@ typedef char assert_actor_datum_flag225[(offsetof(s_actor_datum, flag225) == 0x2
 typedef char assert_actor_datum_character_index[(offsetof(s_actor_datum, character_index) == 0x54) ? 1 : -1];
 typedef char assert_actor_datum_value620[(offsetof(s_actor_datum, value620) == 0x620) ? 1 : -1];
 
-extern s_record_pool *g_51e9dc;
+extern s_record_pool *g_squad_groups;
 
 inline s_squad_group_datum *squad_group_get(long squad_group_index)
 {
-	return (s_squad_group_datum *)g_51e9dc->data + (squad_group_index & 0xffff);
+	return (s_squad_group_datum *)g_squad_groups->data + (squad_group_index & 0xffff);
 }
 
 inline s_squad_datum *squad_get(long squad_index)
 {
-	return (s_squad_datum *)g_51e9d8->data + (squad_index & 0xffff);
+	return (s_squad_datum *)g_squads->data + (squad_index & 0xffff);
 }
 
 inline s_actor_datum *actor_datum_get(long actor_index)
 {
-	return (s_actor_datum *)g_4f55f0->data + (actor_index & 0xffff);
+	return (s_actor_datum *)g_actors->data + (actor_index & 0xffff);
 }
 
 /* walks the actors of a squad (or all actors, for NONE) */
@@ -161,12 +161,12 @@ struct s_squad_group_iterator
    also inlines into callers such as 0x1c7bb0 */
 inline void squad_actors_begin(s_squad_actor_iterator *iterator, long squad_index)
 {
-	if (g_4f55d0->active)
+	if (g_ai_shared_state->active)
 	{
 		iterator->squad_index = squad_index;
 		iterator->actor_index = NONE;
 		if (squad_index == NONE)
-			iterator->next_actor_index = g_4f55d0->unknown14;
+			iterator->next_actor_index = g_ai_shared_state->unknown14;
 		else
 			iterator->next_actor_index = squad_get(squad_index)->first_actor_index;
 	}
@@ -175,7 +175,7 @@ inline void squad_actors_begin(s_squad_actor_iterator *iterator, long squad_inde
 inline s_actor_datum *squad_actors_next(s_squad_actor_iterator *iterator)
 {
 	s_actor_datum *actor = NULL;
-	if (g_4f55d0->active && iterator->next_actor_index != NONE)
+	if (g_ai_shared_state->active && iterator->next_actor_index != NONE)
 	{
 		actor = actor_datum_get(iterator->next_actor_index);
 		iterator->actor_index = iterator->next_actor_index;

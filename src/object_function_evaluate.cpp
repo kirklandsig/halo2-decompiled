@@ -20,7 +20,7 @@ bool object_function_evaluate(s_object_function_ab const *function, long object_
     real value = 0.0f;
     bool periodic = function->curve.address[0] == 3;
     long input_name = function->input_name;
-    s_object *object = ((s_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+    s_object *object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
     if ((bool)(((dword)object->flags_c0 >> 9) & 1))
     {
         long index;
@@ -38,7 +38,7 @@ bool object_function_evaluate(s_object_function_ab const *function, long object_
     }
     else if (periodic)
     {
-        real time = g_510c54->game_time * g_510c54->rate;
+        real time = g_game_time_globals->game_time * g_game_time_globals->rate;
         if (function->flags & 8)
         {
             dword random = ((dword)object_index * 0x19660d + 0x3c6ef35f) >> 16;

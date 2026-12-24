@@ -70,7 +70,7 @@ long __stdcall havok_component_build_from_model(s_havok_component *arg_0, bool a
  char local_4[64];
  s_havok_model_body_result local_5[32];
  s_havok_node_body_groups local_6;
- byte *local_7 = (byte *)g_4e0300->data + (arg_0->object_index & 0xffff) * 12;
+ byte *local_7 = (byte *)g_object_headers->data + (arg_0->object_index & 0xffff) * 12;
  if (!(local_7[2] & 1) && !((1 << local_7[3]) & 0x80))
   arg_1 = true;
  if (object_model_bind_transforms((s_physics_node_matrices *)&local_3, arg_0->object_index))

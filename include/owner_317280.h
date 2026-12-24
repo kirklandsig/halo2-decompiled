@@ -33,7 +33,7 @@ struct s_havok_constraint_storage_requirements
 // storage given back to the allocator
 inline void release_317280(void *data, long size)
 {
-	g_memory_2d88a0->release_block(data, size, 0x12);
+	g_havok_block_allocator->release_block(data, size, 0x12);
 }
 
 // an array whose capacity's top bit says it does not own its storage; it

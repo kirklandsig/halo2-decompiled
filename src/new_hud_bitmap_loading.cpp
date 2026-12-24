@@ -34,7 +34,7 @@ bool new_hud_bitmap_is_ready(long index, byte const *unused, s_new_hud_bitmap_wi
 		new_hud_get_widget_bitmap(index, widget, &index, &width, &height, &bounds);
 		if (index != NONE)
 		{
-			byte *tag = g_4e3b44[widget->bitmap_tag & 0xffff].bytes;
+			byte *tag = g_tag_instances[widget->bitmap_tag & 0xffff].bytes;
 			if (!bitmap_predict_texture((s_bitmap_data *)(*(byte **)(tag + 0x48) + index * 0x74)))
 				result = false;
 		}

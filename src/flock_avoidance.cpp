@@ -54,7 +54,7 @@ __forceinline void vector3f_accumulate_scaled(vector3f *arg_0, real arg_1, vecto
 void flock_compute_avoidance(s_flock_avoidance_state const *arg_0, s_flock_avoidance_settings const *arg_1, point3f const *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5)
 {
-	*arg_3 = *g_4687a4;
+	*arg_3 = *g_real_math_zero_vector3d;
 	real local_0 = 0.0f;
 	real local_1 = 3.0f;
 	if (arg_1->field_6c > 0.0f)
@@ -62,7 +62,7 @@ void flock_compute_avoidance(s_flock_avoidance_state const *arg_0, s_flock_avoid
 	if (arg_0->field_12 > 0)
 	{
 		s_record_pool_iterator local_2;
-		local_2.data = g_4e8c24;
+		local_2.data = g_player_records;
 		local_2.index = NONE;
 		byte *local_3;
 		while ((local_3 = data_iterator_next_inlined(&local_2)) != NULL)

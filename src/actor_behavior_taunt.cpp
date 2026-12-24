@@ -30,8 +30,8 @@ struct s_actor_79_view
 	real unknown318;
 };
 
-short g_470c48 = -1;
-short g_470c4c = -2;
+short g_actor_behavior_taunt_done = -1;
+short g_actor_behavior_taunt_continue = -2;
 
 long character_taunt_settings_get(long index);
 bool unit_animation_get_current_names(long object_index, long *first, long *second);
@@ -41,7 +41,7 @@ short __stdcall actor_behavior_taunt_priority(long actor_index);
 short __stdcall actor_behavior_taunt_evaluate(long actor_index, s_slot *slot, bool active);
 bool __stdcall actor_behavior_taunt_start(long actor_index, s_slot *slot);
 
-s_slot_handler_2 g_47fa48 =
+s_slot_handler_2 g_actor_behavior_taunt =
 {
 	{
 		0x79, 2, NONE, -2, 0,
@@ -51,9 +51,9 @@ s_slot_handler_2 g_47fa48 =
 	0, 0, slot_proc_nothing
 };
 
-short g_470c50 = -1;
+short g_actor_behavior_choose_weapon_done = -1;
 short __stdcall actor_behavior_choose_weapon_trigger(long arg_0, s_slot *arg_1);
-s_slot_handler_0 g_47fa94 = {0x7b, 0, 0x7ff, -2, 0, actor_behavior_choose_weapon_trigger};
+s_slot_handler_0 g_actor_behavior_choose_weapon = {0x7b, 0, 0x7ff, -2, 0, actor_behavior_choose_weapon_trigger};
 bool prop_has_strong_actor(long arg_0);
 void *actor_get_character_weapon_settings(long actor_index, long key);
 short actor_behavior_find_level(long owner_index, short type);
@@ -118,7 +118,7 @@ short __stdcall actor_behavior_choose_weapon_trigger(long arg_0, s_slot *arg_1)
 		local_1[0x217] = 0xff;
 	}
 done:
-	return g_470c50;
+	return g_actor_behavior_choose_weapon_done;
 }
 
 // Rates the behavior: 3 when the unit is free to act and the actor's value is over its character's limit.
@@ -163,11 +163,11 @@ bool __stdcall actor_behavior_taunt_start(long actor_index, s_slot *slot)
 		((s_actor_79_view *)actor)->unknown318 = 0.f;
 		if (character->duration > 0.f)
 		{
-			state->timer = (short)real_to_long(g_510c54->field_2_3 * character->duration);
+			state->timer = (short)real_to_long(g_game_time_globals->field_2_3 * character->duration);
 			return true;
 		}
 
-		state->timer = (short)real_to_long(g_510c54->field_2_3 * 5.f);
+		state->timer = (short)real_to_long(g_game_time_globals->field_2_3 * 5.f);
 	}
 	return true;
 }
@@ -176,7 +176,7 @@ bool __stdcall actor_behavior_taunt_start(long actor_index, s_slot *slot)
 // @retail 0x257290
 short __stdcall actor_behavior_taunt_evaluate(long actor_index, s_slot *slot, bool active)
 {
-	short result = g_470c4c;
+	short result = g_actor_behavior_taunt_continue;
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_79_state *state = (s_slot_79_state *)slot;
 	long first;
@@ -193,7 +193,7 @@ short __stdcall actor_behavior_taunt_evaluate(long actor_index, s_slot *slot, bo
 		{
 			if (state->timer <= 0)
 			{
-				return g_470c48;
+				return g_actor_behavior_taunt_done;
 			}
 			unit_request_by_type(actor->unknown018, 0x34);
 		}

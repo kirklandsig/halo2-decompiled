@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* GAME_ENGINE_SCOREBOARD.CPP: the end of the game engine code (0x1600f0..0x163080):
-   queries on the multiplayer globals (g_4e9ae8) and the current engine
-   object (g_55e4d0), and the time text the engines draw */
+   queries on the multiplayer globals (g_multiplayer_match_state) and the current engine
+   object (g_game_engine_table), and the time text the engines draw */
 
 #include "base_definitions.h"
 #include "camera_storage.h"
@@ -58,7 +58,7 @@ void localized_text_copy(long tag_index, long string_handle, word *buffer);
 
 static inline c_engine_peer *game_engine_get(void)
 {
-	return g_55e4d0[g_4e9ae8->engine_index];
+	return g_game_engine_table[g_multiplayer_match_state->engine_index];
 }
 
 __forceinline s_game_engine_player *score_player_get(long player_index)
@@ -66,7 +66,7 @@ __forceinline s_game_engine_player *score_player_get(long player_index)
 	s_game_engine_player *result = NULL;
 	if (player_index != NONE)
 	{
-		result = &((s_game_engine_player *)g_4e8c24->data)[player_index & 0xffff];
+		result = &((s_game_engine_player *)g_player_records->data)[player_index & 0xffff];
 	}
 	return result;
 }
@@ -85,7 +85,7 @@ bool game_engine_can_draw_hud(long player_index)
 
 		if (local_user_index != NONE)
 		{
-			real fraction = (real)g_4e9af0.timers[local_user_index] * g_510c54->rate * 4.0f;
+			real fraction = (real)g_game_engine_local_state.timers[local_user_index] * g_game_time_globals->rate * 4.0f;
 
 			if (PIN(fraction, 0.0f, 1.0f) >= 1.0f)
 			{
@@ -143,7 +143,7 @@ struct s_score_header_tag
 
 PRIVATE __forceinline s_score_header_tag *scoreboard_tag_lookup(long tag_index)
 {
-	return (s_score_header_tag *)g_4e3b44[tag_index & 0xffff].bytes;
+	return (s_score_header_tag *)g_tag_instances[tag_index & 0xffff].bytes;
 }
 
 PRIVATE __forceinline s_score_header_strings *score_header_strings_get(s_score_header_tag *tag, long index)
@@ -155,7 +155,7 @@ PRIVATE __forceinline s_score_header_strings *score_header_strings_get(s_score_h
 // @retail 0x161ef0
 void game_engine_get_localized_text(long string_handle, word *buffer)
 {
-	s_tag_header_globals *globals = g_4e034c;
+	s_tag_header_globals *globals = g_globals_tag;
 
 	if (globals && globals->index != NONE)
 	{
@@ -175,11 +175,11 @@ void game_engine_clear_simulation_entities(void)
 {
 	long i;
 
-	g_4e9ae8->value24 = NONE;
-	g_4e9ae8->value28 = NONE;
+	g_multiplayer_match_state->value24 = NONE;
+	g_multiplayer_match_state->value28 = NONE;
 	for (i = 0; i < 16; i++)
 	{
-		g_4e9ae8->slots[i] = NONE;
+		g_multiplayer_match_state->slots[i] = NONE;
 	}
 }
 
@@ -189,10 +189,10 @@ bool game_engine_is_assault_bomb(long object_index)
 {
 	bool result = false;
 
-	if (g_4e6948->mode_180 == 9 && object_index != NONE)
+	if (g_current_game_options->mode_180 == 9 && object_index != NONE)
 	{
-		s_game_engine_object *object = ((s_game_engine_object_header *)g_4e0300->data)[object_index & 0xffff].object;
-		s_game_engine_object_definition *definition = (s_game_engine_object_definition *)g_4e3b44[object->definition_index & 0xffff].bytes;
+		s_game_engine_object *object = ((s_game_engine_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+		s_game_engine_object_definition *definition = (s_game_engine_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 
 		if (definition->unknown290 == 1)
 		{
@@ -206,7 +206,7 @@ bool game_engine_is_assault_bomb(long object_index)
 // @retail 0x162b70
 real assault_bomb_get_arming_progress(long object_index)
 {
-	if (g_4e6948->mode_180 == 9)
+	if (g_current_game_options->mode_180 == 9)
 	{
 		return assault_bomb_charge_fraction(object_index);
 	}
@@ -221,7 +221,7 @@ bool game_engine_is_blackout_held(long index)
 
 	if (game_engine_get())
 	{
-		result = (((s_mp_globals_view *)g_4e9ae8)->flagsf4 & (1 << index)) != 0;
+		result = (((s_mp_globals_view *)g_multiplayer_match_state)->flagsf4 & (1 << index)) != 0;
 	}
 	return result;
 }
@@ -298,7 +298,7 @@ void simulation_entity_mark_changed(long index, dword mask);
 
 static inline s_game_engine_respawn_player *game_engine_player_get(long player_index)
 {
-	return (s_game_engine_respawn_player *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c);
+	return (s_game_engine_respawn_player *)(g_player_records->data + (player_index & 0xffff) * 0x21c);
 }
 
 /* the multiplayer globals' per player entries (0x18 bytes at +0x558) */
@@ -320,9 +320,9 @@ struct s_game_engine_player_info
 void player_marker_update(long player_index)
 {
 	long index = player_index & 0xffff;
-	s_game_engine_player_info *info = (s_game_engine_player_info *)&g_4e9ae8->players[index];
+	s_game_engine_player_info *info = (s_game_engine_player_info *)&g_multiplayer_match_state->players[index];
 
-	if (g_4e6948->mode != 4)
+	if (g_current_game_options->mode != 4)
 	{
 		long previous = info->state;
 
@@ -331,7 +331,7 @@ void player_marker_update(long player_index)
 			if (info->next_state != 0)
 			{
 				info->state = info->next_state;
-				info->state_ticks = (byte)real_to_long(g_510c54->field_2_3 * 0.5f);
+				info->state_ticks = (byte)real_to_long(g_game_time_globals->field_2_3 * 0.5f);
 				info->next_state = 0;
 			}
 			else
@@ -342,7 +342,7 @@ void player_marker_update(long player_index)
 		}
 		if (previous != info->state && game_engine_get())
 		{
-			long slot = g_4e9ae8->slots[(short)index];
+			long slot = g_multiplayer_match_state->slots[(short)index];
 
 			if (slot != NONE)
 			{
@@ -376,7 +376,7 @@ void game_engine_record_betrayer(long player_index, long spectated_player_index)
 		player->spectated_player_index = spectated_player_index;
 		if (game_engine_get())
 		{
-			long slot = g_4e9ae8->slots[(short)player_index];
+			long slot = g_multiplayer_match_state->slots[(short)player_index];
 
 			if (slot != NONE)
 			{
@@ -401,18 +401,18 @@ bool game_engine_has_betrayal_prompt(long player_index, long *spectated_player_i
 
 		if (other_index != NONE)
 		{
-			s_game_engine_player_view *other = (s_game_engine_player_view *)record_pool_lookup(g_4e8c24, other_index);
+			s_game_engine_player_view *other = (s_game_engine_player_view *)record_pool_lookup(g_player_records, other_index);
 
 			if (other && other->active && other->local_user_index == NONE && !(other->flags & 2))
 			{
-				long ticks = g_510c54->field_2_3 * 10;
+				long ticks = g_game_time_globals->field_2_3 * 10;
 
 				if (!(player->flags & 0x1000))
 				{
 					player->flags |= 0x1000;
-					player->respawn_time = g_510c54->game_time;
+					player->respawn_time = g_game_time_globals->game_time;
 				}
-				if (g_510c54->game_time - player->respawn_time < ticks)
+				if (g_game_time_globals->game_time - player->respawn_time < ticks)
 				{
 					*spectated_player_index = other_index;
 					result = true;
@@ -448,12 +448,12 @@ long voice_get_recent_talker(long index)
 	long result = NONE;
 	short best = 0x7fff;
 
-	iterator.data = g_4e8c24;
+	iterator.data = g_player_records;
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
 	while (player_iterator_next((long *)&iterator))
 	{
-		long value = g_4e9af0.talking_frames[index][iterator.datum_index & 0xffff];
+		long value = g_game_engine_local_state.talking_frames[index][iterator.datum_index & 0xffff];
 
 		if (value >= 4 && value < best)
 		{
@@ -466,10 +466,10 @@ long voice_get_recent_talker(long index)
 
 /* the voice state (lane D's network code): whether it runs, and per player
    the masks of the players heard */
-/* the voice object's initialized flag at 0x476fcc (g_476fc8 + 4, after its interface's table pointer;
+/* the voice object's initialized flag at 0x476fcc (g_voice_xhv + 4, after its interface's table pointer;
    include/network_voice.h) */
 class c_voice_xhv;
-extern c_voice_xhv g_476fc8;
+extern c_voice_xhv g_voice_xhv;
 bool voice_player_is_speaking(long player_index);
 
 
@@ -481,7 +481,7 @@ static inline long voice_next_local_user(long user_index)
 
 	for (long i = start; i < 4; i++)
 	{
-		if (g_4e8c20->entries[i] != NONE)
+		if (g_local_player_assignments->entries[i] != NONE)
 		{
 			result = i;
 			break;
@@ -494,19 +494,19 @@ static inline bool voice_listener_has_talker_route(long listener_index, long tal
 {
 	dword muted = 0;
 
-	if (g_527104.settings.initialized)
-		muted = g_527104.settings.unknownc8[listener_index];
+	if (g_voice_routing.settings.initialized)
+		muted = g_voice_routing.settings.unknownc8[listener_index];
 
 	dword heard = 0;
 
-	if (g_527104.settings.initialized)
-		heard = g_527104.settings.unknown108[listener_index];
+	if (g_voice_routing.settings.initialized)
+		heard = g_voice_routing.settings.unknown108[listener_index];
 	return ((muted | heard) & (1 << talker_index)) != 0;
 }
 
 static inline bool voice_is_talker_audible(long listener_index, long talker_index)
 {
-	if (!g_4c9878.initialized || !(*(bool *)((byte *)&g_476fc8 + 4)))
+	if (!g_voice_globals.initialized || !(*(bool *)((byte *)&g_voice_xhv + 4)))
 		return false;
 	if (!voice_player_is_speaking(talker_index))
 		return false;
@@ -525,7 +525,7 @@ void voice_update_talking_frames(void)
 	{
 		if (user_index != NONE)
 		{
-			long player_index = g_4e8c20->entries[user_index];
+			long player_index = g_local_player_assignments->entries[user_index];
 
 			if (player_index != NONE)
 			{
@@ -534,7 +534,7 @@ void voice_update_talking_frames(void)
 				state.iterator.index = NONE;
 				state.iterator.datum_index = NONE;
 				state.talking = 0;
-				state.iterator.data = g_4e8c24;
+				state.iterator.data = g_player_records;
 				while (player_iterator_next((long *)&state.iterator))
 				{
 					long talker = state.iterator.datum_index;
@@ -543,7 +543,7 @@ void voice_update_talking_frames(void)
 					{
 						if (voice_is_talker_audible(player_index & 0xffff, talker & 0xffff))
 						{
-							g_4e9af0.talking_frames[user_index][talker & 0xffff]++;
+							g_game_engine_local_state.talking_frames[user_index][talker & 0xffff]++;
 							state.talking |= 1 << (talker & 0xffff);
 						}
 					}
@@ -552,7 +552,7 @@ void voice_update_talking_frames(void)
 				{
 					if (!((word)state.talking & (1 << other_index)))
 					{
-						g_4e9af0.talking_frames[user_index][other_index] = 0;
+						g_game_engine_local_state.talking_frames[user_index][other_index] = 0;
 					}
 				}
 				state.users |= 1 << user_index;
@@ -561,7 +561,7 @@ void voice_update_talking_frames(void)
 	}
 	short (*row)[16];
 
-	for (user_index = 0, row = g_4e9af0.talking_frames; user_index < 4; user_index++, row++)
+	for (user_index = 0, row = g_game_engine_local_state.talking_frames; user_index < 4; user_index++, row++)
 	{
 		if (!((word)state.users & (1 << user_index)))
 		{
@@ -582,7 +582,7 @@ struct s_mp_globals_time_view
 	long start_time;
 };
 
-bool g_55e754;
+bool g_game_engine_clock_change_announced;
 
 #include "game_engine_events.h"
 #include "data_array.h"
@@ -591,32 +591,32 @@ bool g_55e754;
 // @retail 0x162470
 long game_engine_round_ticks_remaining(bool flag)
 {
-	long time_limit = ((s_game_options_time_view *)g_4e6948)->time_limit;
-	long elapsed = FLOOR(g_510c54->game_time - ((s_mp_globals_time_view *)g_4e9ae8)->start_time, 0);
-	long time_left = FLOOR(g_510c54->field_2_3 * time_limit - elapsed, 0);
+	long time_limit = ((s_game_options_time_view *)g_current_game_options)->time_limit;
+	long elapsed = FLOOR(g_game_time_globals->game_time - ((s_mp_globals_time_view *)g_multiplayer_match_state)->start_time, 0);
+	long time_left = FLOOR(g_game_time_globals->field_2_3 * time_limit - elapsed, 0);
 	long previous_time_left = time_left;
 
-	time_left = g_55e4d0[g_4e9ae8->engine_index]->p25(time_left, flag, true);
+	time_left = g_game_engine_table[g_multiplayer_match_state->engine_index]->p25(time_left, flag, true);
 	if (flag)
 	{
 		if (time_left != previous_time_left)
 		{
-			if (!g_55e754)
+			if (!g_game_engine_clock_change_announced)
 			{
 				s_event event;
 
 				game_engine_event_initialize_inline(&event, 0, 0x25);
-				if (g_4e6948->mode != 4)
+				if (g_current_game_options->mode != 4)
 				{
 					simulation_event_send_game_engine(&event);
 					game_engine_event_dispatch(&event);
 				}
-				g_55e754 = true;
+				g_game_engine_clock_change_announced = true;
 			}
 		}
 		else
 		{
-			g_55e754 = false;
+			g_game_engine_clock_change_announced = false;
 		}
 	}
 	return time_left;
@@ -642,13 +642,13 @@ bool object_has_approaching_player(long object_index)
 	bool result = false;
 
 	object_get_world_position(object_index, &position);
-	iterator.data = g_4e8c24;
+	iterator.data = g_player_records;
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
 	while (player_iterator_next_with_unit((long *)&iterator))
 	{
 		long unit_index = ((s_game_engine_respawn_player *)iterator.datum)->unit_index;
-		s_game_engine_unit_view *unit = (s_game_engine_unit_view *)((s_game_engine_object_header *)g_4e0300->data)[unit_index & 0xffff].object;
+		s_game_engine_unit_view *unit = (s_game_engine_unit_view *)((s_game_engine_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
 		vector3f direction;
 		vector3f velocity = unit->velocity;
 		point3f unit_position;
@@ -683,10 +683,10 @@ struct s_game_engine_player_time_view
 // @retail 0x161f30
 void player_name_update_target_fade(long player_index)
 {
-	s_game_engine_player_time_view *player = (s_game_engine_player_time_view *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c);
+	s_game_engine_player_time_view *player = (s_game_engine_player_time_view *)(g_player_records->data + (player_index & 0xffff) * 0x21c);
 	long target_index = NONE;
-	long fast_ticks = real_to_long(256.0f / (g_510c54->field_2_3 * 0.25f));
-	long slow_ticks = real_to_long(256.0f / g_510c54->field_2_3);
+	long fast_ticks = real_to_long(256.0f / (g_game_time_globals->field_2_3 * 0.25f));
+	long slow_ticks = real_to_long(256.0f / g_game_time_globals->field_2_3);
 	if (player->local_user_index != NONE)
 	{
 		target_index = player_control_find_aimed_player(player->local_user_index);
@@ -726,9 +726,9 @@ void player_name_update_target_fade(long player_index)
 void player_marker_set_activity(long player_index, char state)
 {
 	long index = player_index & 0xffff;
-	s_game_engine_player_info *info = (s_game_engine_player_info *)&g_4e9ae8->players[index];
+	s_game_engine_player_info *info = (s_game_engine_player_info *)&g_multiplayer_match_state->players[index];
 
-	if (g_4e6948->mode != 4)
+	if (g_current_game_options->mode != 4)
 	{
 		long previous = info->state;
 
@@ -741,7 +741,7 @@ void player_marker_set_activity(long player_index, char state)
 		else if (info->state == 0)
 		{
 			info->state = state;
-			info->state_ticks = (byte)real_to_long(g_510c54->field_2_3 * 0.5f);
+			info->state_ticks = (byte)real_to_long(g_game_time_globals->field_2_3 * 0.5f);
 		}
 		else if (state != info->state)
 		{
@@ -756,7 +756,7 @@ void player_marker_set_activity(long player_index, char state)
 					if (info->state != 3)
 					{
 						info->state = info->next_state;
-						info->state_ticks = (byte)real_to_long(g_510c54->field_2_3 * 0.5f);
+						info->state_ticks = (byte)real_to_long(g_game_time_globals->field_2_3 * 0.5f);
 					}
 					info->next_state = state;
 				}
@@ -764,11 +764,11 @@ void player_marker_set_activity(long player_index, char state)
 		}
 		else if (state == 3 || info->next_state != 3)
 		{
-			info->state_ticks = (byte)real_to_long(g_510c54->field_2_3 * 0.5f);
+			info->state_ticks = (byte)real_to_long(g_game_time_globals->field_2_3 * 0.5f);
 		}
 		if (previous != info->state && game_engine_get())
 		{
-			long slot = g_4e9ae8->slots[(short)index];
+			long slot = g_multiplayer_match_state->slots[(short)index];
 
 			if (slot != NONE)
 			{
@@ -783,7 +783,7 @@ struct s_session_machine_address;
 long network_session_find_member_by_machine(c_network_game_session *session, const s_session_machine_address *address);
 bool network_session_host_boot_member(c_network_game_session *session, long member_index);
 
-/* the simulation watcher (g_4cf780), as read here */
+/* the simulation watcher (g_simulation_session_tracker), as read here */
 struct s_simulation_watcher_session_view
 {
 	byte unknown00[0xc];
@@ -793,7 +793,7 @@ struct s_simulation_watcher_session_view
 // @retail 0x162d00
 void game_engine_boot_player(long player_index)
 {
-	byte *player = datum_get_inlined(g_4e8c24, player_index);
+	byte *player = datum_get_inlined(g_player_records, player_index);
 
 	if (player)
 	{
@@ -804,7 +804,7 @@ void game_engine_boot_player(long player_index)
 		game_engine_event_initialize_inline(&event, 0, 0x26);
 		game_engine_event_set_effect_player_inline(&event, player_index);
 		game_engine_event_send_inline(&event);
-		session = ((s_simulation_watcher_session_view *)g_4cf780)->session;
+		session = ((s_simulation_watcher_session_view *)g_simulation_session_tracker)->session;
 		member_index = network_session_find_member_by_machine(session, (s_session_machine_address const *)(player + 0x14));
 		if (member_index != NONE)
 		{
@@ -834,7 +834,7 @@ void item_get_carried_position(long item_index, point3f *position);
 bool item_is_below_kill_plane(long item_index)
 {
 	bool result = false;
-	s_scenario_kill_planes_view *scenario = (s_scenario_kill_planes_view *)g_4e0350;
+	s_scenario_kill_planes_view *scenario = (s_scenario_kill_planes_view *)g_scenario;
 
 	if (scenario->kill_plane_count > 0)
 	{
@@ -941,7 +941,7 @@ void game_engine_score_row_build(short const *position, s_score_row_columns cons
 
 	if (time_width)
 	{
-		long mode = ((s_scoreboard_game_options *)g_4e6948)->mode;
+		long mode = ((s_scoreboard_game_options *)g_current_game_options)->mode;
 
 		if (mode >= 3 && (mode <= 4 || mode == 8))
 		{
@@ -1117,7 +1117,7 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 	if (!hide_connection)
 	{
 		quality = 1;
-		if (simulation_connection_get_quality(&((s_game_engine_globals_connections_view *)g_4e9ae8)->connections[player_index & 0xffff],
+		if (simulation_connection_get_quality(&((s_game_engine_globals_connections_view *)g_multiplayer_match_state)->connections[player_index & 0xffff],
 			&quality))
 		{
 			bounds.left = position[0] + (short)time_width + (short)name_width + (short)score_width + 0x2d;
@@ -1210,7 +1210,7 @@ struct s_short_point2d
 
 PRIVATE __forceinline void score_panel_set_score_columns(s_game_engine_scoreboard *panel)
 {
-	if (*(long *)((byte *)g_4e6948 + 0x188))
+	if (*(long *)((byte *)g_current_game_options + 0x188))
 	{
 		panel->score = true;
 		panel->alternate_score = !game_engine_is_team_game();
@@ -1227,23 +1227,23 @@ PRIVATE __forceinline void score_panel_set_score_columns(s_game_engine_scoreboar
 void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_scoreboard *panel, real alpha)
 {
 	s_game_engine_player *local_player =
-		&((s_game_engine_player *)g_4e8c24->data)[player_index & 0xffff];
+		&((s_game_engine_player *)g_player_records->data)[player_index & 0xffff];
 	byte *scores = NULL;
 	if (game_engine_get())
-		scores = (byte *)g_4e9ae8 + 0x304;
+		scores = (byte *)g_multiplayer_match_state + 0x304;
 	s_score_display display;
-	game_engine_build_standings(&display, g_4e6948->flag1128 != false, true);
+	game_engine_build_standings(&display, g_current_game_options->flag1128 != false, true);
 	long total_rows = display.team_count + display.player_count + 2;
 	long height = (display.team_count ? 0x15 : 0) +
 		(display.team_count + display.player_count) * 0x14 + 0x2c;
-	if (g_4e6948->flag1128)
+	if (g_current_game_options->flag1128)
 	{
 		panel->time = true;
 		score_panel_set_score_columns(panel);
 	}
 	else
 	{
-		panel->time = g_4e6948->score_to_win != 1;
+		panel->time = g_current_game_options->score_to_win != 1;
 		score_panel_set_score_columns(panel);
 	}
 	short width = (short)(g_render_view_storage.camera.outer.right - g_render_view_storage.camera.outer.left);
@@ -1251,12 +1251,12 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 	s_short_point2d origin;
 	origin.x = (short)(width / 2 - g_render_view_storage.camera.left + g_render_view_storage.camera.outer.left - 0x86);
 	if (height < screen_height)
-		(real &)g_4e9af0.unknown04[4 + local_player->local_user_index * 4] = 0.0f;
+		(real &)g_game_engine_local_state.unknown04[4 + local_player->local_user_index * 4] = 0.0f;
 	else
-		(real &)g_4e9af0.unknown04[4 + local_player->local_user_index * 4] =
-			PIN((real &)g_4e9af0.unknown04[4 + local_player->local_user_index * 4], 0.0f, (real)(height - screen_height));
+		(real &)g_game_engine_local_state.unknown04[4 + local_player->local_user_index * 4] =
+			PIN((real &)g_game_engine_local_state.unknown04[4 + local_player->local_user_index * 4], 0.0f, (real)(height - screen_height));
 	origin.y = (short)(g_render_view_storage.camera.outer.top -
-		(long)(real &)g_4e9af0.unknown04[4 + local_player->local_user_index * 4] - g_render_view_storage.camera.top);
+		(long)(real &)g_game_engine_local_state.unknown04[4 + local_player->local_user_index * 4] - g_render_view_storage.camera.top);
 	s_short_point2d row_position = origin;
 	long row_number = 0;
 	word title[0x50];
@@ -1346,13 +1346,13 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 		color3f color;
 		color = team_get_color((short)team);
 		short seconds;
-		if (g_4e6948->flag1128)
+		if (g_current_game_options->flag1128)
 			seconds = *(short *)(scores + team * 0x12 + 0x1c6);
 		else
 			seconds = *(short *)(scores + team * 0x12 + 0x1c4);
 		bool active = false;
 		if (game_engine_is_team_game() && team >= 0 && team < 8)
-			active = (g_4e9ae8->wc & (1 << team)) != 0;
+			active = (g_multiplayer_match_state->wc & (1 << team)) != 0;
 		game_engine_score_row_build(&row_position.x, (s_score_row_columns const *)panel, &color, row_alpha, name.text,
 			display.team_ranks[team_row] / 2 + 1, *(short *)(scores + team * 0x12 + 0x1d2), seconds,
 			!active, &panel->teams[team_row]);
@@ -1362,7 +1362,7 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 	for (long player_row = 0; player_row < display.player_count; ++player_row)
 	{
 		long row_player = display.players[player_row];
-		byte *player = g_4e8c24->data + (row_player & 0xffff) * 0x21c;
+		byte *player = g_player_records->data + (row_player & 0xffff) * 0x21c;
 		real row_frac = (real)row_number / (real)total_rows;
 		real row_alpha = PIN((alpha - row_frac * 0.5f) * 2.0f, 0.0f, 1.0f);
 		++row_number;
@@ -1388,7 +1388,7 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 		s_player_row_columns *columns = (s_player_row_columns *)panel;
 		game_engine_player_row_build(&row_position.x, row_alpha, row_player, (word *)(player + 0x44), place,
 			*(short *)(scores + (row_player & 0xffff) * 0x1c + 0x12),
-			g_4e6948->flag1128 ? *(short *)(scores + (row_player & 0xffff) * 0x1c + 6) : *(short *)(scores + (row_player & 0xffff) * 0x1c + 4),
+			g_current_game_options->flag1128 ? *(short *)(scores + (row_player & 0xffff) * 0x1c + 6) : *(short *)(scores + (row_player & 0xffff) * 0x1c + 4),
 			(bool)((flags >> 1) & 1),
 			team != NONE && *(long *)(player + 0x2c) == NONE && !(flags & 2),
 			team == NONE,
@@ -1413,7 +1413,7 @@ void solid_rectangle_begin(void);
 void solid_rectangle_draw(s_short_rectangle const *rectangle, color4f const *color);
 void text_set_color(color4f const *color);
 struct s_default_color_view;
-extern s_default_color_view *g_4686d4;
+extern s_default_color_view *g_color_argb_black;
 
 
 PRIVATE __forceinline void scoreboard_draw_cell_background(byte const *widget, long valid)
@@ -1426,9 +1426,9 @@ PRIVATE __forceinline void scoreboard_draw_cell_text(byte const *widget, long va
 {
     if (widget[valid])
     {
-        g_4e73a0.style = NONE;
-        g_4e73a0.flags = 0;
-        g_4e73a0.justification = widget[8] ? 2 : 0;
+        g_text_draw_state.style = NONE;
+        g_text_draw_state.flags = 0;
+        g_text_draw_state.justification = widget[8] ? 2 : 0;
         text_set_color((color4f const *)(widget + 0x24));
         text_draw_string((short_rectangle2d const *)(widget + 0xa), (word const *)(widget + 0x38), NULL, NULL, 0, 1.0f, 0, NULL);
     }
@@ -1470,20 +1470,20 @@ scoreboard_draw_cell_background(data + 0x270, 0x60);
         connection_widget_draw((s_text_widget_c const *)(row + 0x184));
         if (row[0x1c4]) score_panel_draw_row_border((s_engine_border_state const *)row);
     }
-    s_default_color_view const *backdrop_tint = g_4686d4;
-    color4f const *label_tint = g_4686cc;
-    font_get(g_4e28f4[6]);
-    g_4e73a0.font = 6;
+    s_default_color_view const *backdrop_tint = g_color_argb_black;
+    color4f const *label_tint = g_color_argb_white;
+    font_get(g_font_index_table[6]);
+    g_text_draw_state.font = 6;
     text_set_color(label_tint);
     if (backdrop_tint)
     {
-        g_4e73a0.shadow = true;
-        g_4e73a0.field_24 = *(color4f const *)backdrop_tint;
+        g_text_draw_state.shadow = true;
+        g_text_draw_state.field_24 = *(color4f const *)backdrop_tint;
     }
-    else g_4e73a0.shadow = false;
-    g_4e73a0.style = NONE;
-    g_4e73a0.justification = 0;
-    g_4e73a0.flags = 0;
+    else g_text_draw_state.shadow = false;
+    g_text_draw_state.style = NONE;
+    g_text_draw_state.justification = 0;
+    g_text_draw_state.flags = 0;
     scoreboard_draw_cell_text(data + 4, 0xd8);
     scoreboard_draw_cell_text(data + 0xe0, 0x60);
 scoreboard_draw_cell_text(data + 0x144, 0x60);

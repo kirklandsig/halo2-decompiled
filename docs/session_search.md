@@ -33,7 +33,7 @@ names describe behaviour and are offered for whoever decompiles the range.
 
 | Caller | What it does with the range |
 | --- | --- |
-| `0x199b33` (lane H) | `session_search_open(0x20, &g_47d92c, flag)`: a list of 32 entries, allocated through the allocator at `0x47d92c`. `flag` selects the online search |
+| `0x199b33` (lane H) | `session_search_open(0x20, &g_ui_pool_allocator, flag)`: a list of 32 entries, allocated through the allocator at `0x47d92c`. `flag` selects the online search |
 | `0x199b45`, `0x199b5b` (lane H) | Stop (`0xb35a0`), and restart or pause (`0xb35d0`, which calls `0xb3610` or `0xb3670`) |
 | `0x199b6a`, `0x199ba5`, `0x199bbf` (lane H) | Walk the list with `0xb35e0`. `0x199bbf` returns the entry's description (`entry + 0x70`) when the description's `+0xbc` short is 0..16 |
 | `0x8d9f0` | Network initialise. Copies the dword at `0x510568` to `0x4d8eb0`, zeroes `0x4d8ecc`..`0x4d8f03` and `0x4d8f04`..`0x4d8f1b`, and sets `0x4d8ef0` and `0x4d8ef4` to -1 |
@@ -88,8 +88,8 @@ link at `0x4d8eb0`, and the reply uses the handler's `link` (`+0xc`).
 | `0x4d8f14` | long | Entry count of the allocated list (`g_4d8f14`) |
 | `0x4d8f18` | pointer | The allocated list (`g_4d8f18`). Both searches use this block: `0xb3610` passes it as the list base |
 
-Times are milliseconds: `GetTickCount` (`0x3314b0`), or `g_51054c` when
-`g_510548` is set. Every time comparison here subtracts with 32-bit
+Times are milliseconds: `GetTickCount` (`0x3314b0`), or `g_network_time_fixed_value` when
+`g_network_time_is_fixed` is set. Every time comparison here subtracts with 32-bit
 wrapping and compares the difference as signed.
 
 ## The list entry
@@ -133,14 +133,14 @@ and every caller in retail. "stack" arguments are listed in argument order.
 | `0xb2fc0` | `system_link_search_store_reply` | stack: reply; `ret 4` | Nothing while inactive or with a count of 0 or less. Picks a slot: the first entry in use whose description address equals the reply's (`reply + 0x7c`), or else the first free entry, or else the **last** entry in use that the reply may replace. A reply may replace an entry when its own `field9e` is nonzero, its `field14` is 0, and its `field9e` is less than the entry's (signed shorts). With no slot, it returns. A slot that did not match is zeroed. If the reply's description (`reply + 0xc`) differs from the entry's, it copies the `0x714` bytes and sets `+0x6c` and `0x4d8eb5`. Then sets `+0x0`, `+0x44` and the time `+0x4` |
 | `0xb3100` | `online_search_start` | eax list base, esi count; `ret`; returns the active byte in al | If already active, returns. Otherwise zeroes the input at `0x4d8ed0`, sets its first dword to -1, and starts `0x8fa80` (`online_match_search`) with it into `0x4d8ef0`. When the task index is valid: sets active, stores the capacity and base, and zeroes the list. Always stamps `0x4d8f00` after a start attempt |
 | `0xb31b0` | `online_search_stop` | no arguments; `ret` | Closes the search task with `0x6b640` and releases the QoS lookup with `0x7b650` (`qos_release`), resetting each handle to -1 when it was valid. Clears `0x4d8ecc`, `0x4d8ef8` and `0x4d8efc` |
-| `0xb3200` | `online_search_update` | no arguments; `ret` | **Search task.** By `0x6b5d0` (`online_task_poll`): 0 or 1 waits. 2 copies up to the capacity's results into `0x68`-byte records with `0x8fb30` (edx task; stack: records, count pointer), zeroes the whole list and fills one entry per record with `0xb3500`. It then releases any earlier QoS lookup and, if there are results, starts `0x7b4c0` (`qos_lookup`) with kind 0, the result count, 65536 bits per second and targets of `{ entry+0x8, entry+0x10, entry+0x20 }` (`s_qos_target`, `0x3c` bytes). For status 2 or any other status except 0 and 1, it closes the task (`0x6b640`). **QoS.** While a lookup exists, it reads the target count from the lookup's `XNQOS` (0 when the handle is invalid or `g_4cf8d4` is clear). For each target whose `0x7b720` status changed, it stores the status in `+0x48`. Status 4 sets `+0x44`. Status 2 or 5 sets `+0x44`, stores `0x7b7b0`'s result in `+0x4c` and its success in `+0x45`, and, when data came back, decodes a description from it with `0x7c530` (esi data, ecx size; stack: output). On success it copies the description to `+0x70` and sets `+0x6c`. Either way, it then clears `+0x64` and `+0x68`. It releases the lookup when no probe is pending, the handle is invalid, or `g_4cf8d4` is clear |
+| `0xb3200` | `online_search_update` | no arguments; `ret` | **Search task.** By `0x6b5d0` (`online_task_poll`): 0 or 1 waits. 2 copies up to the capacity's results into `0x68`-byte records with `0x8fb30` (edx task; stack: records, count pointer), zeroes the whole list and fills one entry per record with `0xb3500`. It then releases any earlier QoS lookup and, if there are results, starts `0x7b4c0` (`qos_lookup`) with kind 0, the result count, 65536 bits per second and targets of `{ entry+0x8, entry+0x10, entry+0x20 }` (`s_qos_target`, `0x3c` bytes). For status 2 or any other status except 0 and 1, it closes the task (`0x6b640`). **QoS.** While a lookup exists, it reads the target count from the lookup's `XNQOS` (0 when the handle is invalid or `g_qos_attempts_available` is clear). For each target whose `0x7b720` status changed, it stores the status in `+0x48`. Status 4 sets `+0x44`. Status 2 or 5 sets `+0x44`, stores `0x7b7b0`'s result in `+0x4c` and its success in `+0x45`, and, when data came back, decodes a description from it with `0x7c530` (esi data, ecx size; stack: output). On success it copies the description to `+0x70` and sets `+0x6c`. Either way, it then clears `+0x64` and `+0x68`. It releases the lookup when no probe is pending, the handle is invalid, or `g_qos_attempts_available` is clear |
 | `0xb3500` | `online_search_fill_entry` | eax record, ebx entry; `ret` | Zeroes the entry, sets `+0x0`, stamps `+0x4`, then copies record `+0x10` (8 bytes) to `+0x8`, record `+0x0` (16 bytes) to `+0x10`, and record `+0x18` (36 bytes) to `+0x20`. The rest of the record (`+0x3c`..`+0x67`) is not copied. This fits `s_online_match_session_info` in `src/online_matchmaking.cpp` (`key`, `session_id`, `address`) |
 | `0xb3610` | `session_search_begin` | no arguments; `ret`; returns bool | If `0x4d8f18` is null, allocates `0x4d8f0c * 0x784` bytes with the allocator's first virtual function into it, returning false on failure. Sets `0x4d8f14` to `0x4d8f0c`. Then returns the result of `0xb3100` (online mode) or `0xb2e30` (system link), with eax the list and esi the count |
 | `0xb3670` | `session_search_end` | no arguments; `ret` | Online mode: `0xb31b0`. System link: clears `0x4d8eb4` if it is set. Then, if the list exists, frees it with the allocator's second virtual function and clears `0x4d8f18` and `0x4d8f14` |
 
 ## Notes on existing declarations
 
-- `g_4d8eb4` (`s_system_link_globals` in `src/session_message_dispatch.cpp`) is
+- `g_system_link_search` (`s_system_link_globals` in `src/session_message_dispatch.cpp`) is
   described as "whether this machine advertises a game, and the game's
   session". In retail it is the local system link **search**: `0xb2e30`
   sets `active` when a search starts (from `0xb3610`), and fills the field

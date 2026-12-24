@@ -9,10 +9,10 @@ public:
 	REFERENCED_NEW_2D88A0(0x29)
 	c_havok_keyframed_motion *source;
 
-	virtual void integrate(lane_a_motion_step const *step);
+	virtual void integrate(s_havok_motion_step const *step);
 	virtual void apply_accumulated(float const *, __m128 const *) {}
-	virtual void *write_state(lane_a_motion_step const *, __m128 const *, lane_a_motion_output *out);
-	virtual void const *read_state(lane_a_motion_step const *, float, s_havok_sphere_solver_result const *);
+	virtual void *write_state(s_havok_motion_step const *, __m128 const *, s_havok_motion_output *out);
+	virtual void const *read_state(s_havok_motion_step const *, float, s_havok_sphere_solver_result const *);
 	virtual long output_size() { return c_motion_dispatch::output_size(); }
 	virtual long kind() { return 6; }
 	virtual void inertia(__m128 *out) const;
@@ -30,11 +30,11 @@ public:
 	virtual void interpolate(float, float) {}
 	virtual void set_source(c_havok_keyframed_motion *value);
 
-	char *export_state(long step, long gravity, lane_a_motion_output *out)
+	char *export_state(long step, long gravity, s_havok_motion_output *out)
 	{
-		return (char *)write_state((lane_a_motion_step const *)step, (__m128 const *)gravity, out);
+		return (char *)write_state((s_havok_motion_step const *)step, (__m128 const *)gravity, out);
 	}
-	char *integrate_output(lane_a_motion_step const *step, float scale, lane_a_motion_output *out)
+	char *integrate_output(s_havok_motion_step const *step, float scale, s_havok_motion_output *out)
 	{
 		return (char *)read_state(step, scale, (s_havok_sphere_solver_result const *)out);
 	}
@@ -44,12 +44,12 @@ class c_havok_fixed_motion : public c_havok_keyframed_motion
 {
 public:
 	c_havok_fixed_motion(void const *position, void const *orientation);
-	virtual void integrate(lane_a_motion_step const *) {}
-	virtual void *write_state(lane_a_motion_step const *, __m128 const *, lane_a_motion_output *out);
-	virtual void const *read_state(lane_a_motion_step const *step, float scale, s_havok_sphere_solver_result const *result);
+	virtual void integrate(s_havok_motion_step const *) {}
+	virtual void *write_state(s_havok_motion_step const *, __m128 const *, s_havok_motion_output *out);
+	virtual void const *read_state(s_havok_motion_step const *step, float scale, s_havok_sphere_solver_result const *result);
 	virtual void snapshot_into(c_motion_dispatch *out) const;
 
-	char const *next_result(lane_a_motion_step const *step, float scale, char const *base);
+	char const *next_result(s_havok_motion_step const *step, float scale, char const *base);
 	// Trivial folded default; canonical 0x9b910 is marked in src/simulation_item_events.cpp.
 	virtual long kind() { return 7; }
 };

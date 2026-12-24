@@ -114,7 +114,7 @@ void __stdcall liquids_update(real);
 /* folded with retail 0x24dc50 (ret 8; c_game_engine::v2(long, long) in src/game_engine_defaults.cpp) */
 static void __stdcall widget_null_callback(long, long) {}
 
-s_widget_type g_467498[3] =
+s_widget_type g_object_widget_type_table[3] =
 {
 	{
 		0x616e7421,
@@ -172,7 +172,7 @@ PRIVATE short widget_type_find(long key)
 
 	for (i = 0; i < 3; i++)
 	{
-		if (g_467498[i].key == key)
+		if (g_object_widget_type_table[i].key == key)
 			return i;
 	}
 
@@ -185,12 +185,12 @@ void object_widgets_initialize(void)
 {
 	short i;
 
-	g_4e0320 = data_new_inlined("widget", 0x40, sizeof(s_widget), 0, g_510c2c);
+	g_object_widgets = data_new_inlined("widget", 0x40, sizeof(s_widget), 0, g_game_state_allocator);
 
 	for (i = 0; i < 3; i++)
 	{
-		if (g_467498[i].initialize)
-			g_467498[i].initialize();
+		if (g_object_widget_type_table[i].initialize)
+			g_object_widget_type_table[i].initialize();
 	}
 }
 
@@ -200,13 +200,13 @@ void object_widgets_on_map_load(void)
 {
 	short i;
 
-	g_4e0320->valid = 1;
-	record_pool_release_all(g_4e0320);
+	g_object_widgets->valid = 1;
+	record_pool_release_all(g_object_widgets);
 
 	for (i = 0; i < 3; i++)
 	{
-		if (g_467498[i].field_c_5)
-			g_467498[i].field_c_5();
+		if (g_object_widget_type_table[i].field_c_5)
+			g_object_widget_type_table[i].field_c_5();
 	}
 }
 
@@ -218,11 +218,11 @@ void object_widgets_on_map_unload(void)
 
 	for (i = 0; i < 3; i++)
 	{
-		if (g_467498[i].field_10_2)
-			g_467498[i].field_10_2();
+		if (g_object_widget_type_table[i].field_10_2)
+			g_object_widget_type_table[i].field_10_2();
 	}
 
-	g_4e0320->valid = 0;
+	g_object_widgets->valid = 0;
 }
 
 // Passes the elapsed frame time to each widget type with an update callback.
@@ -230,7 +230,7 @@ void object_widgets_on_map_unload(void)
 void __stdcall object_widgets_update_frame(long object_index)
 {
 	long const *index_reference = &object_index;
-	s_widget_type *entry = g_467498;
+	s_widget_type *entry = g_object_widget_type_table;
 
 	for (long remaining = 3; remaining != 0; --remaining, ++entry)
 	{
@@ -242,9 +242,9 @@ void __stdcall object_widgets_update_frame(long object_index)
 // @retail 0xd4900
 void object_widgets_new(long object_index)
 {
-	s_widget_object_header *header = (s_widget_object_header *)(g_4e0300->data + (object_index & 0xffff) * 12);
+	s_widget_object_header *header = (s_widget_object_header *)(g_object_headers->data + (object_index & 0xffff) * 12);
 	s_widget_object *object = (s_widget_object *)header->object;
-	s_widget_object_tag_data *field_4_7 = (s_widget_object_tag_data *)g_4e3b44[object->tag_index & 0xffff].bytes;
+	s_widget_object_tag_data *field_4_7 = (s_widget_object_tag_data *)g_tag_instances[object->tag_index & 0xffff].bytes;
 	short i;
 
 	object->widget_head = NONE;
@@ -256,12 +256,12 @@ void object_widgets_new(long object_index)
 
 		if (type != NONE && reference->arg != NONE)
 		{
-			s_widget_type *widget_type = &g_467498[type];
-			long widget_index = record_pool_allocate(g_4e0320);
+			s_widget_type *widget_type = &g_object_widget_type_table[type];
+			long widget_index = record_pool_allocate(g_object_widgets);
 
 			if (widget_index != NONE)
 			{
-				s_widget *widget = (s_widget *)(g_4e0320->data + (widget_index & 0xffff) * 12);
+				s_widget *widget = (s_widget *)(g_object_widgets->data + (widget_index & 0xffff) * 12);
 
 				widget->type = type;
 
@@ -276,7 +276,7 @@ void object_widgets_new(long object_index)
 					}
 					else
 					{
-						record_pool_release(g_4e0320, widget_index);
+						record_pool_release(g_object_widgets, widget_index);
 					}
 				}
 				else
@@ -293,19 +293,19 @@ void object_widgets_new(long object_index)
 // @retail 0xd4a60
 void object_widgets_delete(long object_index)
 {
-	s_widget_object_header *header = (s_widget_object_header *)(g_4e0300->data + (object_index & 0xffff) * 12);
+	s_widget_object_header *header = (s_widget_object_header *)(g_object_headers->data + (object_index & 0xffff) * 12);
 	s_widget_object *object = (s_widget_object *)header->object;
 	long widget_index = object->widget_head;
 
 	while (widget_index != NONE)
 	{
-		s_widget *widget = (s_widget *)(g_4e0320->data + (widget_index & 0xffff) * 12);
+		s_widget *widget = (s_widget *)(g_object_widgets->data + (widget_index & 0xffff) * 12);
 		long next = widget->next;
 
 		if (widget->handle != NONE)
-			g_467498[widget->type].dispose(widget->handle);
+			g_object_widget_type_table[widget->type].dispose(widget->handle);
 
-		record_pool_release(g_4e0320, widget_index);
+		record_pool_release(g_object_widgets, widget_index);
 		widget_index = next;
 	}
 
@@ -317,39 +317,39 @@ void object_widget_delete(long object_index, long handle)
 {
     if (handle != NONE)
     {
-        s_widget_object_header *header = (s_widget_object_header *)(g_4e0300->data + (object_index & 0xffff) * 12);
+        s_widget_object_header *header = (s_widget_object_header *)(g_object_headers->data + (object_index & 0xffff) * 12);
         s_widget_object *object = (s_widget_object *)header->object;
         long widget_index = object->widget_head;
 
         if (widget_index != NONE)
         {
-            s_widget *widget = (s_widget *)(g_4e0320->data + (widget_index & 0xffff) * 12);
+            s_widget *widget = (s_widget *)(g_object_widgets->data + (widget_index & 0xffff) * 12);
 
             if (widget->handle == handle)
             {
-                s_widget_type *widget_type = &g_467498[widget->type];
+                s_widget_type *widget_type = &g_object_widget_type_table[widget->type];
                 object->widget_head = widget->next;
 
                 if (widget->handle != NONE)
                     widget_type->dispose(widget->handle);
 
-                record_pool_release(g_4e0320, widget_index);
+                record_pool_release(g_object_widgets, widget_index);
             }
             else
             {
                 while (widget_index != NONE)
                 {
-                    s_widget *previous = (s_widget *)(g_4e0320->data + (widget_index & 0xffff) * 12);
+                    s_widget *previous = (s_widget *)(g_object_widgets->data + (widget_index & 0xffff) * 12);
                     long next_index = previous->next;
                     if (next_index == NONE)
                         break;
-                    widget = (s_widget *)(g_4e0320->data + (next_index & 0xffff) * 12);
+                    widget = (s_widget *)(g_object_widgets->data + (next_index & 0xffff) * 12);
                     if (widget->handle == handle)
                     {
                         previous->next = widget->next;
                         if (widget->handle != NONE)
-                            g_467498[widget->type].dispose(widget->handle);
-                        record_pool_release(g_4e0320, next_index);
+                            g_object_widget_type_table[widget->type].dispose(widget->handle);
+                        record_pool_release(g_object_widgets, next_index);
                         break;
                     }
                     widget_index = next_index;
@@ -377,16 +377,16 @@ bool __stdcall render_queue_fill_surface_record(long tag, long context, long pas
 	if (result)
 	{
 		long const *reference;
-		dword kind = *(dword *)g_4e3b44[(short)tag].unknown00;
+		dword kind = *(dword *)g_tag_instances[(short)tag].unknown00;
 		if (kind == 0x5052544d || kind == 0x70727433)
 			reference = particle_get_tag_interface(tag)->particle_get_material_parameters();
 		else
-			reference = *(long **)(g_4e3b44[tag & 0xffff].bytes + 0x24);
-		byte *groups = *(byte **)(g_4e3b44[*reference & 0xffff].bytes + 0x5c);
+			reference = *(long **)(g_tag_instances[tag & 0xffff].bytes + 0x24);
+		byte *groups = *(byte **)(g_tag_instances[*reference & 0xffff].bytes + 0x5c);
 		long group = *(word *)(*(byte **)(groups + 4) + pass * 10) & 0x1ff;
 		long first = (*(word **)(groups + 0xc))[group + stage] & 0x1ff;
 		long material = *(long *)(*(byte **)(groups + 0x14) + (first + entry) * 10 + 4);
-		byte *data = *(byte **)(*(byte **)(g_4e3b44[material & 0xffff].bytes + 0x20) + 4);
+		byte *data = *(byte **)(*(byte **)(g_tag_instances[material & 0xffff].bytes + 0x20) + 4);
 		out->value10 = (dword)data;
 		out->value08 = 0;
 		out->unknown14 = 0;
@@ -401,13 +401,13 @@ bool __stdcall render_queue_fill_surface_record(long tag, long context, long pas
 void __stdcall object_widgets_submit_for_draw(long object_index, short group, dword flags)
 {
     dword const *flags_reference = &flags;
-    s_widget_object_header *header = (s_widget_object_header *)(g_4e0300->data + (object_index & 0xffff) * 12);
+    s_widget_object_header *header = (s_widget_object_header *)(g_object_headers->data + (object_index & 0xffff) * 12);
     s_widget_object *object = (s_widget_object *)header->object;
     long index = object->widget_head;
     while (index != NONE)
     {
-        s_widget *widget = (s_widget *)(g_4e0320->data + (index & 0xffff) * 12);
-        s_widget_type *type = &g_467498[widget->type];
+        s_widget *widget = (s_widget *)(g_object_widgets->data + (index & 0xffff) * 12);
+        s_widget_type *type = &g_object_widget_type_table[widget->type];
         if ((group != 2 || (*flags_reference & 0x2000)) &&
             (group != 1 || (*flags_reference & 0x1000)))
         {

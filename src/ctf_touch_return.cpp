@@ -7,7 +7,7 @@
 #include "game_engine_events.h"
 #include "game_engine_markers.h"
 
-extern s_slot_table *g_51ec80;
+extern s_slot_table *g_ctf_objective_table;
 
 void game_results_add_statistic(long a, long c, long b, long delta);
 void game_results_add_medal(long b, long a, long delta);
@@ -25,16 +25,16 @@ void c_game_engine_markers::v39(long player_index, long unit_index)
 {
 	s_event_player *player = event_player_get(player_index);
 	long absolute_index = player_index & 0xffff;
-	byte *unit = *(byte **)(g_4e0300->data + (unit_index & 0xffff) * 12 + 8);
+	byte *unit = *(byte **)(g_object_headers->data + (unit_index & 0xffff) * 12 + 8);
 	long team = *(short *)(unit + 0x17e);
 	if (team == NONE || team == 8)
 		return;
-	s_game_options_view *options = g_4e6948;
+	s_game_options_view *options = g_current_game_options;
 	if ((options->mode_180 != 9 && team == player->team) || (options->mode_180 == 9 && team != player->team))
 	{
 		if (options->flags22c & 4)
 		{
-			if (options->mode != 4 && !options->flag1128 && (g_51ec80->flags[team] & 1))
+			if (options->mode != 4 && !options->flag1128 && (g_ctf_objective_table->flags[team] & 1))
 			{
 				if (options->mode_180 == 9)
 					game_results_add_statistic(absolute_index, player->team, 0x16, 1);
@@ -50,7 +50,7 @@ void c_game_engine_markers::v39(long player_index, long unit_index)
 				ctf_return_objective_home(unit_index, false);
 			}
 		}
-		else if (g_51ec80->flags[team] & 1)
+		else if (g_ctf_objective_table->flags[team] & 1)
 			ctf_warn_action_blocked(player_index, false);
 	}
 }
@@ -64,8 +64,8 @@ bool lights_engine_enabled(bool respect_engine)
 	bool enabled = true;
 	if (respect_engine)
 	{
-		s_mp_globals *globals = g_4e9ae8;
-		if (g_55e4d0[globals->engine_index])
+		s_mp_globals *globals = g_multiplayer_match_state;
+		if (g_game_engine_table[globals->engine_index])
 			enabled = !(bool)((*(dword *)globals >> 1) & 1);
 	}
 	return enabled;

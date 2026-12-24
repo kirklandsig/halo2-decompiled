@@ -111,9 +111,9 @@ struct s_object_header_view
 	s_object_view *object;
 };
 
-#define OBJECT_HEADER_GET(index) (&((s_object_header_view *)g_4e0300->data)[(index) & 0xffff])
+#define OBJECT_HEADER_GET(index) (&((s_object_header_view *)g_object_headers->data)[(index) & 0xffff])
 #define OBJECT_GET(index) (OBJECT_HEADER_GET(index)->object)
-#define TAG_DATA(type, index) ((type *)g_4e3b44[(index) & 0xffff].bytes)
+#define TAG_DATA(type, index) ((type *)g_tag_instances[(index) & 0xffff].bytes)
 
 bool item_is_held_in_hand(long item_index);
 long render_model_marker_group_index(long render_model_index, long marker_name);
@@ -243,7 +243,7 @@ void __stdcall object_set_physics_at_rest(long object_index, bool disable)
 		if (!disable)
 		{
 			// the pool's elements bound by reference: retail loads them before it scales the index
-			s_havok_component *const &components = (s_havok_component *)g_51e9b8->data;
+			s_havok_component *const &components = (s_havok_component *)g_havok_components->data;
 			havok_component_rigid_bodies_activate(&components[object->havok_component_index & 0xffff]);
 		}
 	}
@@ -379,7 +379,7 @@ void object_hide_or_show(long object_index, bool flag)
     }
 }
 
-/* the list of objects that count (g_4de2f4, object_base_type.cpp) */
+/* the list of objects that count (g_object_globals, object_base_type.cpp) */
 struct s_object_list_view
 {
 	byte unknown00[4];
@@ -387,7 +387,7 @@ struct s_object_list_view
 };
 
 struct s_object_list;
-extern s_object_list *g_4de2f4;
+extern s_object_list *g_object_globals;
 void havok_object_on_activation(long object_index);
 
 /* marks an object without a parent as connected (header flag 0) */
@@ -406,7 +406,7 @@ void object_make_active(long object_index)
 			if ((1 << header->type) & 0x1883)
 				havok_object_on_activation(object_index);
 			if (TEST_FIELD_BIT(object->flag14))
-				((s_object_list_view *)g_4de2f4)->count++;
+				((s_object_list_view *)g_object_globals)->count++;
 		}
 	}
 }
@@ -426,7 +426,7 @@ void object_make_inactive(long object_index)
 		if ((1 << header->type) & 0x1883)
 			havok_object_on_deactivation(object_index);
 		if (TEST_FIELD_BIT(object->flag14))
-			((s_object_list_view *)g_4de2f4)->count--;
+			((s_object_list_view *)g_object_globals)->count--;
 	}
 }
 
@@ -516,7 +516,7 @@ void __stdcall object_detach_by_type(long object_index)
     }
 }
 
-extern void (__stdcall *g_468664[8])(long object_index);
+extern void (__stdcall *g_object_deletion_callback_table[8])(long object_index);
 void __stdcall object_request_deletion(long object_index);
 
 // Runs the removal callbacks for an object and its children, and detaches children the host still controls.
@@ -526,14 +526,14 @@ void __stdcall object_prepare_for_freeing(long object_index, bool unused)
     s_object_view *object = OBJECT_GET(object_index);
     object_request_deletion(object_index);
     for (dword i = 0; i < 8; i++)
-        g_468664[i](object_index);
+        g_object_deletion_callback_table[i](object_index);
     long child = *(long *)((byte *)object + 0x10);
     while (child != NONE)
     {
         s_object_view *local_f86fb0 = OBJECT_GET(child);
         long next = *(long *)((byte *)local_f86fb0 + 0xc);
         bool attached = false;
-        if (g_4e6948->mode == 4)
+        if (g_current_game_options->mode == 4)
             attached = local_f86fb0->field_x10a40f != NONE;
         if (attached)
             {
@@ -660,21 +660,21 @@ bool object_is_seen_by_player(long object_index)
         if (!(((byte *)header)[2] & 1) || !(bool)((*(dword *)(root_object + 4) >> 8) & 1) || (bool)((*(dword *)(root_object + 4) >> 18) & 1))
             goto done;
         s_object_link_iterator links;
-        dword const *visible_clusters = (dword const *)((byte *)g_4e6948 + 0x1138);
+        dword const *visible_clusters = (dword const *)((byte *)g_current_game_options + 0x1138);
         short cluster = object_cluster_walk_begin(root, &links);
         while (cluster != NONE)
         {
             if (bit_vector_test(visible_clusters, cluster))
             {
                 byte *object = (byte *)OBJECT_GET(object_index);
-                s_object_definition *definition = (s_object_definition *)g_4e3b44[*(long *)object & 0xffff].bytes;
+                s_object_definition *definition = (s_object_definition *)g_tag_instances[*(long *)object & 0xffff].bytes;
                 s_object_definition *const &kept_definition = definition;
                 long model_index = kept_definition->model_tag_index;
                 real radius_squared = *(real *)(object + 0x3c) * *(real *)(object + 0x3c);
                 real range_squared;
                 if (model_index != NONE)
                 {
-                    byte *model = g_4e3b44[model_index & 0xffff].bytes;
+                    byte *model = g_tag_instances[model_index & 0xffff].bytes;
                     byte *const &kept_model = model;
                     real range = *(real *)(kept_model + 0x28);
                     if (range > 0.0f)
@@ -687,10 +687,10 @@ bool object_is_seen_by_player(long object_index)
                 }
                 else
                     range_squared = 0.0f;
-                long player_index = object_query_next_ab(g_4e8c24, NONE);
+                long player_index = object_query_next_ab(g_player_records, NONE);
                 while (player_index != NONE)
                 {
-                    byte *player = g_4e8c24->data + (player_index & 0xffff) * 0x21c;
+                    byte *player = g_player_records->data + (player_index & 0xffff) * 0x21c;
                     long unit_index = *(long *)(player + 0x2c);
                     if (unit_index != NONE)
                     {
@@ -727,7 +727,7 @@ bool object_is_seen_by_player(long object_index)
                             }
                         }
                     }
-                    player_index = object_query_next_ab(g_4e8c24, player_index);
+                    player_index = object_query_next_ab(g_player_records, player_index);
                 }
                 break;
             }
@@ -840,7 +840,7 @@ void __stdcall havok_object_attach(long object_index);
 // @retail 0xb73b0
 void object_reset_after_teleport(long object_index)
 {
-    vector3f const *velocity = g_4687a4;
+    vector3f const *velocity = g_real_math_zero_vector3d;
     object_change_velocities_and_wake(object_index, velocity, velocity);
     object_set_physics_at_rest(object_index, false);
     bool active = TEST_FIELD_BIT(OBJECT_GET(object_index)->physics_active);
@@ -1041,7 +1041,7 @@ void __stdcall object_place_relative_to_matrix(long object_index, transform4x3f 
 #include "object_queries.h"
 #include <string.h>
 struct s_object_list;
-extern s_object_list *g_4de2f4;
+extern s_object_list *g_object_globals;
 void lights_disconnect_unattached();
 void object_dispatch_structure_unloading(long object_index);
 
@@ -1080,17 +1080,17 @@ void objects_leave_structure_bsp()
             byte *current = (byte *)OBJECT_GET(index);
             header->flags = flags & ~5;
             if ((1 << header->type) & 0x1883) havok_object_on_deactivation(index);
-            if ((bool)((s_object_flags *)current)->flag14) --*(short *)((byte *)g_4de2f4 + 4);
+            if ((bool)((s_object_flags *)current)->flag14) --*(short *)((byte *)g_object_globals + 4);
         }
         if ((bool)((s_object_flags *)iteration.object)->flag8) object_remove_from_clusters(index);
         object_dispatch_structure_unloading(index);
         *(short *)((byte *)header + 4) = NONE;
         *(long *)(iteration.object + 0x28) = NONE;
         *(short *)(iteration.object + 0x2c) = NONE;
-        *(short *)(iteration.object + 0x2e) = g_4686c4;
+        *(short *)(iteration.object + 0x2e) = g_scenario_loaded_structure;
         iteration.object = (byte *)object_advance_walk(&iteration.iterator);
     }
-    *(byte *)g_4de2f4 = 0;
+    *(byte *)g_object_globals = 0;
 }
 
 struct s_partition_location;
@@ -1139,7 +1139,7 @@ void __stdcall object_add_to_clusters(long object_index, long supplied_location)
     dword *bits = 0;
     if ((bool)((*(dword *)(object + 4) >> 21) & 1))
     {
-        long size = (*(long *)((byte *)g_4e0348 + 0x9c) + 31) >> 5;
+        long size = (*(long *)((byte *)g_loaded_level_section + 0x9c) + 31) >> 5;
         memset(cluster_bits, 0xff, size * sizeof(dword));
         bits = cluster_bits;
     }
@@ -1155,7 +1155,7 @@ void __stdcall object_add_to_clusters(long object_index, long supplied_location)
     *(dword *)(object + 4) |= 0x100;
     header->flags |= 0x40;
     object_relink_attached_lights(object_index, 0, 1, 0, false);
-    if (object_is_in_clusters(object_index, (dword *)((byte *)g_4e6948 + 0x11b8)))
+    if (object_is_in_clusters(object_index, (dword *)((byte *)g_current_game_options + 0x11b8)))
         object_make_active(object_index);
     else if (TEST_FIELD_BIT(((s_object_delete_inactive_flag *)(object + 4))->field_17) && !simulation_object_is_client_copy(object_index))
         object_request_deletion(object_index);
@@ -1179,7 +1179,7 @@ long contrail_create_for_attachment(long object_index, short marker_index, long 
 void __stdcall object_start_attachments(long object_index)
 {
     byte *object = (byte *)OBJECT_GET(object_index);
-    byte *definition = g_4e3b44[*(long *)object & 0xffff].bytes;
+    byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
     if (*(long *)(definition + 0x94) > 0)
     {
         byte *attachments = object + *(short *)(object + 0x11e);
@@ -1239,7 +1239,7 @@ void objects_enter_structure_bsp()
         dword flag7 : 1;
         dword unknown8 : 24;
     };
-    *(byte *)g_4de2f4 = 1;
+    *(byte *)g_object_globals = 1;
     struct
     {
         byte *object;
@@ -1349,7 +1349,7 @@ struct s_scenario_block;
 struct s_object_placement_data;
 struct s_effect_object_placement;
 long __stdcall object_new_from_placement(void *creation);
-extern long *g_4de2d0;
+extern long *g_object_indices_by_name;
 bool object_placement_build_from_scenario(s_scenario_block *palette, long type, long index,
     s_scenario_object_placement const *datum, bool enabled, s_object_placement_data *data);
 bool simulation_object_can_create_here(s_effect_object_placement *data);
@@ -1370,7 +1370,7 @@ long object_create_from_scenario(s_scenario_object_placement const *datum, long 
     byte const *fields = (byte const *)datum;
     if (*(short *)fields == NONE) goto done;
     name = *(short *)(fields + 2);
-    if (name != NONE && name >= 0 && name < 0x280 && g_4de2d0[name] != NONE) goto done;
+    if (name != NONE && name >= 0 && name < 0x280 && g_object_indices_by_name[name] != NONE) goto done;
     if (!object_placement_build_from_scenario(palette, type, index, datum, enabled, (s_object_placement_data *)creation)) goto done;
     if (test_placement && !simulation_object_can_create_here((s_effect_object_placement *)creation)) goto done;
     result = object_new_from_placement(creation);
@@ -1393,7 +1393,7 @@ done:
 // @retail 0xbb670
 long __stdcall object_create_by_scenario_name(short name_index, bool force)
 {
-    long existing = name_index >= 0 && name_index < 0x280 ? g_4de2d0[name_index] : NONE;
+    long existing = name_index >= 0 && name_index < 0x280 ? g_object_indices_by_name[name_index] : NONE;
     long result = NONE;
     if (force && existing != NONE)
     {
@@ -1402,22 +1402,22 @@ long __stdcall object_create_by_scenario_name(short name_index, bool force)
         long type = header->type;
         object_release_scenario_name(existing);
         *(short *)(object + 0x1a) = NONE;
-        *(long *)((byte *)g_4de2f4 + 0x18) += 1;
+        *(long *)((byte *)g_object_globals + 0x18) += 1;
         object[0xaa] = (byte)type;
         object[0xab] = 2;
         *(short *)(object + 0xa8) = NONE;
-        *(long *)(object + 0xa4) = *(long *)((byte *)g_4de2f4 + 0x18);
+        *(long *)(object + 0xa4) = *(long *)((byte *)g_object_globals + 0x18);
         object[0xb0] = 0;
     }
     else if (existing != NONE) return result;
-    byte *scenario = (byte *)g_4e0350;
+    byte *scenario = (byte *)g_scenario;
     byte *name = *(byte **)(scenario + 0x4c) + name_index * 0x24;
     short placement_index = *(short *)(name + 0x22);
     if (placement_index != NONE)
     {
         long type = *(short *)(name + 0x20);
-        long palette_offset = *(short *)((byte *)g_468630[type] + 0xc);
-        byte *definition = (byte *)g_468630[*(short *)(name + 0x20)];
+        long palette_offset = *(short *)((byte *)g_object_type_definition_table[type] + 0xc);
+        byte *definition = (byte *)g_object_type_definition_table[*(short *)(name + 0x20)];
         long placement_size = *(short *)(definition + 0xe);
         long placement_offset = *(short *)(definition + 0xa);
         byte *placements = *(byte **)(scenario + placement_offset + 4);
@@ -1432,14 +1432,14 @@ long __stdcall object_create_by_scenario_name(short name_index, bool force)
 // @retail 0xa73b0
 long __stdcall simulation_object_create_from_scenario(s_entity_info *info)
 {
-    long type = *(short *)g_4e3b44[info->definition_index & 0xffff].bytes;
-    byte *definition = (byte *)g_468630[type];
+    long type = *(short *)g_tag_instances[info->definition_index & 0xffff].bytes;
+    byte *definition = (byte *)g_object_type_definition_table[type];
     long result = NONE;
     if (*(short *)(definition + 0xa) != NONE && *(short *)(definition + 0xc) != NONE)
     {
-        byte *scenario = (byte *)g_4e0350;
-        byte *placements = scenario + *(short *)((byte *)g_468630[type] + 0xa);
-        long stride = *(short *)((byte *)g_468630[type] + 0xe);
+        byte *scenario = (byte *)g_scenario;
+        byte *placements = scenario + *(short *)((byte *)g_object_type_definition_table[type] + 0xa);
+        long stride = *(short *)((byte *)g_object_type_definition_table[type] + 0xe);
         long const &index = info->field0;
         long clamped = index < 0 ? 0 : index > *(long *)placements - 1 ? *(long *)placements - 1 : index;
         if (clamped == index)
@@ -1447,7 +1447,7 @@ long __stdcall simulation_object_create_from_scenario(s_entity_info *info)
             byte *datum = *(byte **)(placements + 4) + index * stride;
             long old_object = object_find_by_identifier((long const *)(datum + 0x28));
             if (old_object != NONE) simulation_object_delete_keep_entity(old_object);
-            definition = (byte *)g_468630[type];
+            definition = (byte *)g_object_type_definition_table[type];
             byte *palette = scenario + *(short *)(definition + 0xc);
             short palette_index = *(short *)datum;
             if (palette_index != NONE)
@@ -1512,13 +1512,13 @@ void __stdcall object_copy_physics_motion(long index)
                     }
                     object_store_velocities(index, &linear, angular_pointer, false);
                 }
-                else object_store_velocities(index, g_4687a4, g_4687a4, false);
+                else object_store_velocities(index, g_real_math_zero_vector3d, g_real_math_zero_vector3d, false);
             }
-            else object_store_velocities(index, g_4687a4, g_4687a4, false);
+            else object_store_velocities(index, g_real_math_zero_vector3d, g_real_math_zero_vector3d, false);
         }
     motion_done:
         disabled = !active;
-        if (((byte *)g_4e6948)[0xc] != 4 && TEST_FIELD_BIT(object->flag11c0))
+        if (((byte *)g_current_game_options)[0xc] != 4 && TEST_FIELD_BIT(object->flag11c0))
         {
             havok_component_apply_collision_damage(object->havok_component_index);
             ((byte *)object)[0xc1] &= ~8;
@@ -1563,7 +1563,7 @@ void dword_flag_set(dword *flags, long bit, bool value);
 // @retail 0xb93b0
 void __stdcall object_link_to_parent_node(long parent_index, long index, short node)
 {
-    s_record_pool *pool = g_4e0300;
+    s_record_pool *pool = g_object_headers;
     long offset = (index & 0xffff) * 12;
     byte *object = *(byte **)(pool->data + offset + 8);
     bool allowed = true;
@@ -1580,7 +1580,7 @@ void __stdcall object_link_to_parent_node(long parent_index, long index, short n
         if ((bool)((*(dword *)(object + 4) >> 7) & 1))
         {
             dword_flag_set((dword *)(object + 4), 7, false);
-            if (!(bool)((*(dword *)(object + 4) >> 8) & 1) && g_4de2f4 && *(byte *)g_4de2f4) object_add_to_clusters(index, 0);
+            if (!(bool)((*(dword *)(object + 4) >> 8) & 1) && g_object_globals && *(byte *)g_object_globals) object_add_to_clusters(index, 0);
         }
         object_make_inactive(index);
         if ((bool)((*(dword *)(object + 4) >> 8) & 1)) object_remove_from_clusters(index);
@@ -1594,7 +1594,7 @@ void __stdcall object_link_to_parent_node(long parent_index, long index, short n
         header->flags |= 0x80;
         *(long *)(object + 0x28) = NONE;
         *(short *)(object + 0x2c) = NONE;
-        *(short *)(object + 0x2e) = g_4686c4;
+        *(short *)(object + 0x2e) = g_scenario_loaded_structure;
         transform4x3f inverse;
         matrix4x3_invert(&parent_matrices[node_index], &inverse);
         point3f position;
@@ -1611,7 +1611,7 @@ void __stdcall object_link_to_parent_node(long parent_index, long index, short n
         long root = object_get_root(index);
         s_object_header_view *root_header = OBJECT_HEADER_GET(root);
         if (!(root_header->flags & 1) && root_header->unknown04 != NONE &&
-            bit_vector_test((dword const *)((byte *)g_4e6948 + 0x11b8), OBJECT_HEADER_GET(root)->unknown04)) object_make_active(root);
+            bit_vector_test((dword const *)((byte *)g_current_game_options + 0x11b8), OBJECT_HEADER_GET(root)->unknown04)) object_make_active(root);
         if (was_active && !(root_header->flags & 4)) object_request_late_update(root);
         object_wake_with_parents(parent_index);
         object_wake_with_parents(index);
@@ -1661,8 +1661,8 @@ void __stdcall object_create_variant_objects(long index)
     byte *object = (byte *)OBJECT_GET(index);
     signed char variant_index = (signed char)object[0xb1];
     if (variant_index == NONE) return;
-    byte *definition = g_4e3b44[*(long *)object & 0xffff].bytes;
-    byte *model = g_4e3b44[*(long *)(definition + 0x38) & 0xffff].bytes;
+    byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
+    byte *model = g_tag_instances[*(long *)(definition + 0x38) & 0xffff].bytes;
     byte *variant = *(byte **)(model + 0x54) + variant_index * 0x38;
     for (long i = 0; i < *(long *)(variant + 0x1c); ++i)
     {

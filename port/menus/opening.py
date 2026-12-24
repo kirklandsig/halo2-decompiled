@@ -27,10 +27,10 @@ import films  # noqa: E402  (port/menus/films.py)
 
 # the window manager (include/window_channels.h): the interface's own time, its
 # time as the map was opened, the shared window's screen, the music asked for
-MANAGER = "g_54d598"
+MANAGER = "g_window_manager"
 TIME, OPENED, TITLE, MUSIC = 0x20, 0x28, 0x19c, 0x1248
-OPTIONS, RUNNING, STATE, MENU = "g_4e6948", 0x1120, 8, 3     # the map that runs, and the menu's kind
-INPUT = "g_4e61b8"                  # its first byte is 1 once the game reads its gamepads
+OPTIONS, RUNNING, STATE, MENU = "g_current_game_options", 0x1120, 8, 3     # the map that runs, and the menu's kind
+INPUT = "g_input_globals"                  # its first byte is 1 once the game reads its gamepads
 BLACK, FADED = 3000, 4000           # window_manager_render: black so long from the map's opening, then a second's fade
 EVERY = 0.01                        # seconds between two looks
 AFTER, LONGEST = 1.0, 30.0          # how long the menu is watched past its fade; and past the film at the most

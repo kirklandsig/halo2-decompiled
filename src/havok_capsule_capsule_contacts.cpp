@@ -50,7 +50,7 @@ c_havok_capsule_capsule_agent *__cdecl havok_capsule_capsule_agent_create(long a
 	return new c_havok_capsule_capsule_agent(value);
 }
 
-static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
 // three axes and a position
 struct s_havok_capsule_segment_frame
@@ -207,7 +207,7 @@ __forceinline void havok_capsule_segment_find_contacts(s_havok_capsule_segment_b
 	if (along < 0.0f)
 	{
 		cosine = -along;
-		direction = _mm_xor_ps(direction, *(__m128 const *)g_4124a0);
+		direction = _mm_xor_ps(direction, *(__m128 const *)g_havok_vector_sign_mask);
 		__m128 const swapped = ends[0];
 		ends[0] = ends[1];
 		ends[1] = swapped;
@@ -398,8 +398,8 @@ found:
 			end_point = ends[1];
 			other_end_point = segment[1];
 			other_projection = other_length_squared - other_projection - cosine;
-			direction = _mm_xor_ps(direction, *(__m128 const *)g_4124a0);
-			other_direction = _mm_xor_ps(other_direction, *(__m128 const *)g_4124a0);
+			direction = _mm_xor_ps(direction, *(__m128 const *)g_havok_vector_sign_mask);
+			other_direction = _mm_xor_ps(other_direction, *(__m128 const *)g_havok_vector_sign_mask);
 			projection = length_squared - projection - cosine;
 			point++;
 			end++;

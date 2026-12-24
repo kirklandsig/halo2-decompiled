@@ -32,12 +32,12 @@ void vocalization_queue_remove_speaker(long object_index);
 void __stdcall vocalization_on_player_death(long value);
 void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, bool filter, s_ai_unit_event *event);
 long clump_find_object_prop(long clump_index, long prop_index);
-extern s_record_pool *g_502420;
+extern s_record_pool *g_clumps;
 /* reports an event from arg_1's responsible unit to the object's actor */
 // @retail 0x1c95d0
 void ai_on_unit_killed(long arg_0, long arg_1, short arg_2, real arg_3)
 {
- if (g_4f55d0->active)
+ if (g_ai_shared_state->active)
  {
   s_ai_death_event_unit *local_0 = (s_ai_death_event_unit *)object_get(arg_0);
   if (local_0->field_12c != NONE || local_0->field_13c != NONE)
@@ -55,7 +55,7 @@ void ai_on_unit_killed(long arg_0, long arg_1, short arg_2, real arg_3)
      bool local_6 = false;
      bool local_7 = true;
      if (local_4->unknown07c != NONE)
-      local_6 = ((s_ai_death_event_clump *)g_502420->data)[local_4->unknown07c & 0xffff].field_26 < 3;
+      local_6 = ((s_ai_death_event_clump *)g_clumps->data)[local_4->unknown07c & 0xffff].field_26 < 3;
      switch (arg_2)
      {
      case 3:
@@ -100,7 +100,7 @@ void ai_on_unit_killed(long arg_0, long arg_1, short arg_2, real arg_3)
      long local_10 = clump_find_object_prop(local_9, local_1);
      if (local_10 != NONE)
      {
-      s_ai_damage_prop *local_11 = &((s_ai_damage_prop *)g_50241c->data)[local_10 & 0xffff];
+      s_ai_damage_prop *local_11 = &((s_ai_damage_prop *)g_props->data)[local_10 & 0xffff];
       local_11->field_2c += arg_3 > 1.0f ? 1.0f : arg_3;
      }
     }

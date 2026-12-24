@@ -106,7 +106,7 @@ struct s_scripted_unit_header
 
 inline s_scripted_unit *scripted_unit_get(long object_index)
 {
-	return ((s_scripted_unit_header *)g_4e0300->data)[object_index & 0xffff].object;
+	return ((s_scripted_unit_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
 struct s_blend_counter;
@@ -145,7 +145,7 @@ void object_list_set_health_limits(long list_index, real maximum_body_vitality, 
 }
 
 struct s_damage_owner;
-extern s_damage_owner const *g_467420;
+extern s_damage_owner const *g_damage_owner_none;
 void object_mark_shield_depleted(long object_index);
 void __stdcall object_mark_body_depleted(long object_index, s_damage_owner const *owner, bool notify_parent, bool unknown);
 
@@ -180,7 +180,7 @@ void object_set_health_and_shield(long object_index, real body_vitality, real sh
 			object->shield_vitality = shield;
 
 			if (object->body_vitality > 0.0f && body_vitality <= 0.0f)
-				object_mark_body_depleted(object_index, g_467420, true, false);
+				object_mark_body_depleted(object_index, g_damage_owner_none, true, false);
 			object->body_vitality = body_vitality;
 		}
 	}
@@ -207,7 +207,7 @@ bool unit_is_holding_weapon_type(long unit_index, long definition_index)
 
 	if (unit_index != NONE && definition_index != NONE)
 	{
-		s_record_pool *globals = g_4e0300;
+		s_record_pool *globals = g_object_headers;
 		s_scripted_unit *unit = scripted_unit_get(unit_index);
 		short weapon_index = unit->weapon_index_a;
 		if (weapon_index != NONE)
@@ -270,7 +270,7 @@ void unit_set_motion_stopped(long unit_index, bool flag)
 	{
 		s_scripted_unit *unit = scripted_unit_get(unit_index);
 		SET_FLAG(unit->unit_flags, 20, flag);
-		unit->vector88 = *g_4687a4;
+		unit->vector88 = *g_real_math_zero_vector3d;
 		if (unit->object_type == 0)
 		{
 			s_scripted_unit::s_scripted_biped_flags *flags = &scripted_unit_get(unit_index)->flags348;
@@ -299,7 +299,7 @@ void unit_set_camouflage_over_time(long unit_index, bool flag, real seconds)
 {
 	if (unit_index != NONE)
 	{
-		real minimum = g_510c54->rate;
+		real minimum = g_game_time_globals->rate;
 		if (!(seconds > minimum))
 			seconds = minimum;
 		real rate = 1.0f / (seconds * 0.25f);
@@ -387,7 +387,7 @@ struct s_unit_seats_definition_view
 
 inline s_unit_seats_definition_view *scripted_unit_get_definition(s_scripted_unit *unit)
 {
-	return (s_unit_seats_definition_view *)g_4e3b44[unit->definition_index & 0xffff].bytes;
+	return (s_unit_seats_definition_view *)g_tag_instances[unit->definition_index & 0xffff].bytes;
 }
 
 /* an iteration over the units: the current unit, then the object iterator */
@@ -664,7 +664,7 @@ long players_first_active_local_player(void);
 bool local_player_is_active(long local_player_index);
 long player_get_index(long local_player_index);
 
-/* the players (g_4e8c24, a local view) */
+/* the players (g_player_records, a local view) */
 struct s_scripted_player
 {
 	byte unknown000[0x2c];
@@ -680,7 +680,7 @@ void local_player_force_melee(void)
 	if (local_player_is_active(local_player_index))
 	{
 		long player_index = player_get_index(local_player_index);
-		long unit_index = ((s_scripted_player *)g_4e8c24->data)[player_index & 0xffff].unit_index;
+		long unit_index = ((s_scripted_player *)g_player_records->data)[player_index & 0xffff].unit_index;
 		if (unit_index != NONE)
 		{
 			s_unit_request request;
@@ -775,7 +775,7 @@ bool unit_start_scripted_animation(long unit_index, long animation_graph_index, 
 	if (unit_index != NONE && animation_graph_index != NONE)
 	{
 		s_scripted_unit *unit = scripted_unit_get(unit_index);
-		bool global_flag = ((s_object_globals_animation_flag_view *)g_4de2f4)->flag80;
+		bool global_flag = ((s_object_globals_animation_flag_view *)g_object_globals)->flag80;
 		if (unit_animation_play_from_graph(animation_graph_index, unit_index, animation_name, flag, global_flag))
 		{
 			struct s_flags_view
@@ -811,13 +811,13 @@ bool unit_start_scripted_animation(long unit_index, long animation_graph_index, 
 				};
 				if (TEST_FIELD_BIT(((s_c0_view *)unit)->flag_c0_6))
 					object_physics_remove_from_world(unit_index);
-				object_set_position_and_axes(unit_index, g_468788, g_4687a8, g_4687b0, NULL, false);
-				object_change_velocities_and_wake(unit_index, g_4687a4, g_4687a4);
+				object_set_position_and_axes(unit_index, g_real_math_origin3d, g_real_math_forward3d, g_real_math_up3d, NULL, false);
+				object_change_velocities_and_wake(unit_index, g_real_math_zero_vector3d, g_real_math_zero_vector3d);
 				object_wake_with_parents(unit_index);
 
 				s_object_default_placement_view *placed = object_default_placement_get(unit_index);
 				placed->hidden = false;
-				if (!TEST_FIELD_BIT(placed->flag8) && g_4de2f4 && *(byte *)g_4de2f4)
+				if (!TEST_FIELD_BIT(placed->flag8) && g_object_globals && *(byte *)g_object_globals)
 					object_add_to_clusters(unit_index, 0);
 				object_make_active(unit_index);
 			}
@@ -928,7 +928,7 @@ void unit_end_scripted_animation(long unit_index, long field_7c)
 				long weapon_index = unit->weapon_object_indices[unit->weapon_index_a];
 				if (weapon_index != NONE)
 				{
-					byte *definition = g_4e3b44[scripted_unit_get(weapon_index)->definition_index & 0xffff].bytes;
+					byte *definition = g_tag_instances[scripted_unit_get(weapon_index)->definition_index & 0xffff].bytes;
 					state_name = dual_wielding ? 0x400054b : *(long *)(definition + 0x288);
 					weapon_name = *(long *)(definition + 0x28c);
 				}
@@ -942,7 +942,7 @@ void unit_end_scripted_animation(long unit_index, long field_7c)
 				long weapon_index = unit->weapon_object_indices[unit->weapon_index_b];
 				if (weapon_index != NONE)
 				{
-					byte *definition = g_4e3b44[scripted_unit_get(weapon_index)->definition_index & 0xffff].bytes;
+					byte *definition = g_tag_instances[scripted_unit_get(weapon_index)->definition_index & 0xffff].bytes;
 					long secondary_state_name = dual_wielding ? 0x400054b : *(long *)(definition + 0x288);
 					unit_animation_set_weapon(unit_index, *(long *)(definition + 0x28c), secondary_state_name, false);
 				}
@@ -953,13 +953,13 @@ void unit_end_scripted_animation(long unit_index, long field_7c)
 				transform4x3f matrix;
 				object_cancel_pose_blend(unit_index);
 				byte *model = (byte *)render_model_get_model_definition(
-					*(long *)(g_4e3b44[unit->definition_index & 0xffff].bytes + 0x38));
+					*(long *)(g_tag_instances[unit->definition_index & 0xffff].bytes + 0x38));
 				matrix4x3_concatenate(object_node_transform(unit_index, 0), (transform4x3f *)(*(byte **)(model + 0x4c) + 0x28), &matrix);
 				object->flag7 = false;
 				if (unit->parent_index == NONE)
 				{
 					object_set_position_and_axes(unit_index, &matrix.position, &matrix.forward, &matrix.up, NULL, false);
-					object_change_velocities_and_wake(unit_index, g_4687a4, g_4687a4);
+					object_change_velocities_and_wake(unit_index, g_real_math_zero_vector3d, g_real_math_zero_vector3d);
 					object_physics_add_to_world(unit_index);
 				}
 			}

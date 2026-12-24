@@ -110,7 +110,7 @@ void ui_preload_bitmap_group(long tag_index)
 {
 	if (tag_index != NONE)
 	{
-		s_bitmap_group_view *group = (s_bitmap_group_view *)g_4e3b44[tag_index & 0xffff].bytes;
+		s_bitmap_group_view *group = (s_bitmap_group_view *)g_tag_instances[tag_index & 0xffff].bytes;
 		long count = group->bitmap_count;
 
 		for (long i = 0; i < count; i++)
@@ -132,7 +132,7 @@ void ui_play_sound(long sound)
 		long tag_index = sound < 13 ? globals->sounds[sound].index : NONE;
 		if (tag_index != NONE)
 		{
-			s_sound_tag_view *tag = (s_sound_tag_view *)g_4e3b44[tag_index & 0xffff].bytes;
+			s_sound_tag_view *tag = (s_sound_tag_view *)g_tag_instances[tag_index & 0xffff].bytes;
 			if (tag->flags & 0x80)
 			{
 				long name;
@@ -171,7 +171,7 @@ void ui_play_sound(long sound)
 
 				for (long i = 0; i < tag->set_count; i++)
 				{
-					if (((s_sound_globals_view *)g_51ebd4)->names[((s_sound_globals_view *)g_51ebd4)->sets[tag->first_set + i].name] == name)
+					if (((s_sound_globals_view *)g_sound_globals_definition)->names[((s_sound_globals_view *)g_sound_globals_definition)->sets[tag->first_set + i].name] == name)
 					{
 						set[0] = (byte)i;
 						set[1] = (byte)sound_pitch_range_next_permutation(i, (s_sound_definition const *)tag);
@@ -230,10 +230,10 @@ void ui_project_point(point3f *point, short_rectangle2d const *bounds)
 {
 	real half_width = (real)(bounds->right - bounds->left) * 0.5f;
 	real half_height = (real)(bounds->bottom - bounds->top) * 0.5f;
-	real depth = g_54d598.color14.green;
+	real depth = g_window_manager.color14.green;
 	real scale;
 
-	if (real_is_tiny(g_54d598.color14.green))
+	if (real_is_tiny(g_window_manager.color14.green))
 	{
 		depth = 1.0f;
 	}
@@ -366,21 +366,21 @@ void __stdcall player_slots_list_local_players(void *c, void *a, void *b)
 	s_machine_address *address = (s_machine_address *)a;
 	long *count = (long *)b;
 
-	*address = *(s_machine_address *)g_4cf7cc;
+	*address = *(s_machine_address *)g_transport_hardware_address;
 	long entry_count = 0;
 	memset(entries, 0, 16 * sizeof(s_local_player_entry));
 	s_local_player_entry *cursor = entries;
 	long index = 0;
 	do
 	{
-		if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_54e8e0)[index].signed_in))
+		if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[index].signed_in))
 		{
 			entry_count++;
 			s_local_player_entry *entry = cursor++;
 
 			entry->valid = true;
 			entry->address = *address;
-			entry->value02 = (short)((s_player_slot_view_04 *)g_54e8e0)[index].value04;
+			entry->value02 = (short)((s_player_slot_view_04 *)g_player_slots)[index].value04;
 			entry->index = index;
 			player_slot_get_session_record(index, (dword *)entry->xuid, (s_profile_record *)entry->record);
 		}
@@ -426,9 +426,9 @@ void main_request_map_change(s_game_options const *options);
 // @retail 0x23643f
 void campaign_start_selected_map(void)
 {
-	long volatile value18 = g_54e7c4;
-	long value12a = g_54e7c8;
-	long value14 = g_54e7c0;
+	long volatile value18 = g_window_manager_campaign_map_id;
+	long value12a = g_window_manager_campaign_difficulty;
+	long value14 = g_window_manager_campaign_id;
 	s_entry_a *entry = window_manager_get_campaign_map();
 	char const *map_name;
 

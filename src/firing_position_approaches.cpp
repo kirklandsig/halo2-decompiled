@@ -117,7 +117,7 @@ void path_collect_area_flight_points(s_flight_point_list *list, short block_inde
 {
 	if (list->field_b4 < 30)
 	{
-		byte *scenario = (byte *)g_4e0350;
+		byte *scenario = (byte *)g_scenario;
 		if (block_index < 0 || block_index >= *(long *)(scenario + 0x168))
 			return;
 		s_firing_zone_area_table *local_0 = &(*(s_firing_zone_area_table **)(scenario + 0x16c))[block_index];

@@ -47,10 +47,10 @@ public:
 	union { __m128 field_f0; __m128 force; };
 	union { __m128 field_100; __m128 torque; };
 
-	virtual void integrate(lane_a_motion_step const *step);
+	virtual void integrate(s_havok_motion_step const *step);
 	virtual void apply_accumulated(float const *step, __m128 const *gravity);
-	virtual void *write_state(lane_a_motion_step const *step, __m128 const *gravity, lane_a_motion_output *out);
-	virtual void const *read_state(lane_a_motion_step const *step, float scale, s_havok_sphere_solver_result const *result);
+	virtual void *write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out);
+	virtual void const *read_state(s_havok_motion_step const *step, float scale, s_havok_sphere_solver_result const *result);
 	virtual long output_size() { return c_motion_dispatch::output_size(); }
 	virtual long kind() { return 4; }
 	virtual void set_mass(float value);
@@ -84,7 +84,7 @@ public:
 	c_havok_mean_velocity_motion(void const *position, void const *orientation);
 	using c_motion_dispatch::operator delete;
 
-	virtual void const *read_state(lane_a_motion_step const *step, float scale, s_havok_sphere_solver_result const *result);
+	virtual void const *read_state(s_havok_motion_step const *step, float scale, s_havok_sphere_solver_result const *result);
 	s_havok_solver_motion_result const *havok_mean_velocity_motion_advance(float const *step, float scale, s_havok_solver_motion_result const *result);
 	virtual long kind();
 };

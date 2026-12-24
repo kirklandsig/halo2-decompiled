@@ -125,7 +125,7 @@ struct s_scenario_machine_placement
 };
 
 /* the structure bsp's portals, and the portals' references to them, as a
-   machine reads them (g_4e0348) */
+   machine reads them (g_loaded_level_section) */
 struct s_machine_portal
 {
 	short front_cluster_index;
@@ -158,12 +158,12 @@ struct s_physics_node_matrices
 	transform4x3f *field_50;
 };
 
-#define MACHINE_GET(index) (((s_machine_header *)g_4e0300->data)[(index) & 0xffff].machine)
-#define MACHINE_HEADER_GET(index) (&((s_machine_header *)g_4e0300->data)[(index) & 0xffff])
-#define MACHINE_DEFINITION_GET(index) ((s_machine_definition *)g_4e3b44[(index) & 0xffff].bytes)
-#define MACHINE_STRUCTURE_BSP ((s_machine_structure_bsp_view *)g_4e0348)
-#define MACHINE_PORTAL_SCALES (g_4ed288->scales)
-#define MACHINE_PORTAL_BITS ((dword *)g_4f93a4)
+#define MACHINE_GET(index) (((s_machine_header *)g_object_headers->data)[(index) & 0xffff].machine)
+#define MACHINE_HEADER_GET(index) (&((s_machine_header *)g_object_headers->data)[(index) & 0xffff])
+#define MACHINE_DEFINITION_GET(index) ((s_machine_definition *)g_tag_instances[(index) & 0xffff].bytes)
+#define MACHINE_STRUCTURE_BSP ((s_machine_structure_bsp_view *)g_loaded_level_section)
+#define MACHINE_PORTAL_SCALES (g_object_looping_sound_globals->scales)
+#define MACHINE_PORTAL_BITS ((dword *)g_machine_portal_open_bits)
 
 enum
 {
@@ -183,7 +183,7 @@ struct s_device_group_view
 	real desired_value;
 };
 
-#define MACHINE_DEVICE_GROUP_GET(index) (&((s_device_group_view *)g_4e0328.groups->data)[(index) & 0xffff])
+#define MACHINE_DEVICE_GROUP_GET(index) (&((s_device_group_view *)g_device_groups.groups->data)[(index) & 0xffff])
 
 void object_refresh_cluster_record(long object_index);
 long pathfinding_get_current_block(void);
@@ -207,7 +207,7 @@ void havok_component_rigid_body_matrix_set(long rigid_body_index, s_havok_compon
 	transform4x3f const *matrix);
 void havok_component_keyframe_body(long rigid_body_index, s_havok_component *component, transform4x3f const *matrix);
 void __stdcall object_play_animation_event(long user, real frame, s_animation_frame_event const *event);
-extern vector3f *g_4687a4;
+extern vector3f *g_real_math_zero_vector3d;
 
 /* a float to a short, rounded (fld, fistp) */
 __forceinline short machine_round(real value)
@@ -279,9 +279,9 @@ void __stdcall machine_place(long machine_index, s_scenario_machine_placement *s
 	switch (policy)
 	{
 	case 1:
-		if (g_4686c4 >= 0 && g_4686c4 < scenario_machine->portal_count)
+		if (g_scenario_loaded_structure >= 0 && g_scenario_loaded_structure < scenario_machine->portal_count)
 		{
-			s_scenario_machine_placement::s_portal_entry const *portal = &scenario_machine->portals[g_4686c4];
+			s_scenario_machine_placement::s_portal_entry const *portal = &scenario_machine->portals[g_scenario_loaded_structure];
 
 			machine->placement_index = portal->portal_index;
 			if (portal->portal_index != NONE)
@@ -413,7 +413,7 @@ bool __stdcall machine_tick(long machine_index)
 
 		if (fabs(velocity) > 0.0001f)
 		{
-			machine->power += g_510c54->rate * velocity;
+			machine->power += g_game_time_globals->rate * velocity;
 			if (machine->power >= 1.0f)
 			{
 				machine->power -= 1.0f;
@@ -440,7 +440,7 @@ bool __stdcall machine_tick(long machine_index)
 	if (!(machine->flags & 1) && definition->type == _machine_door)
 	{
 		changed = true;
-		if (!((g_510c54->game_time + machine_index) & 3) && g_4e6948->mode != 4)
+		if (!((g_game_time_globals->game_time + machine_index) & 3) && g_current_game_options->mode != 4)
 		{
 			bool open = false;
 			real radius = 0.0001f > definition->automatic_activation_radius ? machine->radius :
@@ -454,7 +454,7 @@ bool __stdcall machine_tick(long machine_index)
 				s_machine_header *header = MACHINE_HEADER_GET(object_indices[i]);
 				s_machine *unit = header->machine;
 				s_machine_unit_definition_view *local_98b918 =
-					(s_machine_unit_definition_view *)g_4e3b44[unit->definition_index & 0xffff].bytes;
+					(s_machine_unit_definition_view *)g_tag_instances[unit->definition_index & 0xffff].bytes;
 				bool can_open = true;
 
 				if (((1 << header->type) & 2) && !(TEST_FIELD_BIT((local_98b918->unit_flags >> 20) & 1)))
@@ -518,9 +518,9 @@ bool __stdcall machine_tick(long machine_index)
 			MACHINE_PORTAL_SCALES[i] = machine_round(PIN(obstruction, 0.0f, 1.0f) * 65535.0f);
 		}
 
-		if (machine->power == 1.0f && !(machine->flags & 2) && g_4e6948->mode != 4)
+		if (machine->power == 1.0f && !(machine->flags & 2) && g_current_game_options->mode != 4)
 		{
-			if ((real)++machine->door_open_ticks * g_510c54->rate > definition->door_open_seconds &&
+			if ((real)++machine->door_open_ticks * g_game_time_globals->rate > definition->door_open_seconds &&
 				machine->power_group_index != NONE)
 			{
 				device_group_request_value(machine->power_group_index, 0.0f);
@@ -616,8 +616,8 @@ PRIVATE void machine_keyframe_rigid_bodies(long machine_index, bool keyframed)
 
 			if (keyframed)
 			{
-				havok_component_rigid_body_linear_velocity_set(i, component, g_4687a4);
-				havok_component_rigid_body_angular_velocity_set(i, component, g_4687a4);
+				havok_component_rigid_body_linear_velocity_set(i, component, g_real_math_zero_vector3d);
+				havok_component_rigid_body_angular_velocity_set(i, component, g_real_math_zero_vector3d);
 				long node_index = *node_mapping;
 				havok_component_rigid_body_matrix_set(i, component,
 					node_index == NONE ? &matrices.root_matrix : &matrices.field_50[node_index]);
@@ -650,8 +650,8 @@ PRIVATE void machine_release_rigid_bodies(long machine_index)
 		{
 			if (havok_component_rigid_body_get(i, component)->m_motion->kind_code() == 6)
 			{
-				havok_component_rigid_body_linear_velocity_set(i, component, g_4687a4);
-				havok_component_rigid_body_angular_velocity_set(i, component, g_4687a4);
+				havok_component_rigid_body_linear_velocity_set(i, component, g_real_math_zero_vector3d);
+				havok_component_rigid_body_angular_velocity_set(i, component, g_real_math_zero_vector3d);
 			}
 		}
 		machine->flags &= ~0x40;
@@ -676,7 +676,7 @@ bool __stdcall machine_query_function_value(long object_index, long key, long va
 	bool result = false;
 	if (machine->havok_component_index != NONE)
 	{
-		s_component_property_view *component = (s_component_property_view *)((byte *)g_51e9b8->data + (machine->havok_component_index & 0xffff) * 0xa0);
+		s_component_property_view *component = (s_component_property_view *)((byte *)g_havok_components->data + (machine->havok_component_index & 0xffff) * 0xa0);
 		if (component->havok_component_query_phantom_activity(key, (bool *)positive, (real *)value))
 			result = true;
 	}
@@ -709,12 +709,12 @@ struct s_machine_type_definition
 
 void __stdcall callback_ignore_argument(dword value);
 struct s_object_base_type_definition;
-extern s_object_base_type_definition g_4678e8;
+extern s_object_base_type_definition g_object_type_base;
 struct s_device_type_definition;
-extern s_device_type_definition g_468248;
-extern s_machine_type_definition g_468310;
+extern s_device_type_definition g_object_type_device;
+extern s_machine_type_definition g_object_type_machine;
 
-s_machine_type_definition g_468310 =
+s_machine_type_definition g_object_type_machine =
 {
 	"machine",
 	'mach',
@@ -732,7 +732,7 @@ s_machine_type_definition g_468310 =
 	machine_query_function_value,
 	{ 0 },
 	callback_ignore_argument,
-	{ &g_4678e8, &g_468248, &g_468310 }
+	{ &g_object_type_base, &g_object_type_device, &g_object_type_machine }
 };
 
 
@@ -749,7 +749,7 @@ void __stdcall object_play_animation_event(long user, real frame, s_animation_fr
 {
     if (event->category == 1 && event->tag_index != NONE)
     {
-        byte *header = g_4e0300->data + (user & 0xffff) * 12;
+        byte *header = g_object_headers->data + (user & 0xffff) * 12;
         byte *object = *(byte **)(header + 8);
         dword type_mask = 1u << object[0xaa];
         long player = NONE;
@@ -766,8 +766,8 @@ void __stdcall object_play_animation_event(long user, real frame, s_animation_fr
                 || !object_find_markers(user, event->marker_name, &marker, 1, false))
             {
                 marker.node_index = 0;
-                marker.node_matrix.position = *g_468788;
-                marker.node_matrix.forward = *g_4687a8;
+                marker.node_matrix.position = *g_real_math_origin3d;
+                marker.node_matrix.forward = *g_real_math_forward3d;
             }
             sound_play_on_node(user, marker.node_index, &marker.node_matrix.position, &marker.node_matrix.forward,
                 1.0f, event->tag_index);
@@ -777,7 +777,7 @@ void __stdcall object_play_animation_event(long user, real frame, s_animation_fr
         effect_start_at_object_position(user, 0, 0.0f, event->tag_index, 0.0f, 0, 0);
     else
     {
-        byte *header = g_4e0300->data + (user & 0xffff) * 12;
+        byte *header = g_object_headers->data + (user & 0xffff) * 12;
         if (!header[3]) biped_on_footstep_event(user, event);
     }
 }

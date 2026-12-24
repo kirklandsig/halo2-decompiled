@@ -36,7 +36,7 @@ struct s_scenario_light_fixture_view
 void __stdcall light_fixture_place_from_scenario(long object_index, s_scenario_light_fixture_view *placement)
 {
 	s_light_fixture_object_view *local_d958a2 =
-		((s_light_fixture_header_view *)g_4e0300->data)[object_index & 0xffff].object;
+		((s_light_fixture_header_view *)g_object_headers->data)[object_index & 0xffff].object;
 	local_d958a2->color = placement->color;
 	local_d958a2->intensity = placement->intensity;
 	local_d958a2->falloff_angle = placement->falloff_angle;
@@ -62,17 +62,17 @@ struct s_light_fixture_type_definition_view
 };
 
 struct s_object_base_type_definition;
-extern s_object_base_type_definition g_4678e8;
+extern s_object_base_type_definition g_object_type_base;
 struct s_device_type_definition;
-extern s_device_type_definition g_468248;
-extern s_light_fixture_type_definition_view g_4684a0;
+extern s_device_type_definition g_object_type_device;
+extern s_light_fixture_type_definition_view g_object_type_light_fixture;
 
-s_light_fixture_type_definition_view g_4684a0 =
+s_light_fixture_type_definition_view g_object_type_light_fixture =
 {
 	"light_fixture", 'lifi', 0x1e4, 0xc8, 0xd0, 0x54,
 	{ NULL, NULL, NULL, NULL, NULL, NULL, NULL },
 	NULL,
 	light_fixture_place_from_scenario,
 	{ NULL },
-	{ &g_4678e8, &g_468248, &g_4684a0 }
+	{ &g_object_type_base, &g_object_type_device, &g_object_type_light_fixture }
 };

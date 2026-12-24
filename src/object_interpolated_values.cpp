@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* OBJECT_INTERPOLATED_VALUES.CPP: the interpolated values of g_5107f4
+/* OBJECT_INTERPOLATED_VALUES.CPP: the interpolated values of g_object_interpolated_values
    (object_interpolated_values_setup.cpp): each of its 32 entries blends from one value to
    another over a time, for one object and name */
 
@@ -32,7 +32,7 @@ bool object_interpolated_value_get(long object_index, long name, real *value, lo
 	*index = NONE;
 	if (object_index != NONE)
 	{
-		s_interpolated_values *values = (s_interpolated_values *)g_5107f4;
+		s_interpolated_values *values = (s_interpolated_values *)g_object_interpolated_values;
 
 		for (long i = 0; i < sizeof(values->object_indices) / sizeof(values->object_indices[0]); i++)
 		{
@@ -42,7 +42,7 @@ bool object_interpolated_value_get(long object_index, long name, real *value, lo
 				real initial_value = entry->initial_value;
 				real final_value = entry->final_value;
 				long duration = entry->duration;
-				long elapsed = g_510c54->game_time - entry->start_time;
+				long elapsed = g_game_time_globals->game_time - entry->start_time;
 
 				if (elapsed < duration && duration)
 					*value = (real)elapsed / (real)duration * (final_value - initial_value) + initial_value;
@@ -72,7 +72,7 @@ struct s_interpolating_object_header
 };
 
 /* the interpolated values, read through the global at each use */
-#define INTERPOLATED_VALUES ((s_interpolated_values *)g_5107f4)
+#define INTERPOLATED_VALUES ((s_interpolated_values *)g_object_interpolated_values)
 
 static __forceinline long real_to_long(real value);
 static inline long real_to_long(real value)
@@ -122,14 +122,14 @@ void object_interpolated_value_start(long object_index, long name, real value, r
 				index = oldest_index;
 		}
 
-		s_interpolating_object_view *object = ((s_interpolating_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+		s_interpolating_object_view *object = ((s_interpolating_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 
 		INTERPOLATED_VALUES->object_indices[index] = object_index;
 		INTERPOLATED_VALUES->entries[index].name = name;
 		INTERPOLATED_VALUES->entries[index].initial_value = initial_value;
 		INTERPOLATED_VALUES->entries[index].final_value = value;
-		INTERPOLATED_VALUES->entries[index].start_time = g_510c54->game_time;
-		INTERPOLATED_VALUES->entries[index].duration = real_to_long((real)g_510c54->field_2_3 * (0.0f > seconds ? 0.0f : seconds));
+		INTERPOLATED_VALUES->entries[index].start_time = g_game_time_globals->game_time;
+		INTERPOLATED_VALUES->entries[index].duration = real_to_long((real)g_game_time_globals->field_2_3 * (0.0f > seconds ? 0.0f : seconds));
 		object->interpolating = true;
 	}
 }

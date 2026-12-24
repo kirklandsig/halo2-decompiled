@@ -561,7 +561,7 @@ void saved_game_file_get_path(const s_saved_game_file *file, char *path)
 	}
 }
 
-s_thread_stack g_4fa0c8;
+s_thread_stack g_async_scratch_buffer;
 
 enum
 {
@@ -592,15 +592,15 @@ struct s_signed_file_read_parameters
    use */
 __forceinline byte *job_thread_buffer_claim(s_async_task *task)
 {
-	g_4fa0c8.owner = task;
-	g_4fa0c8.external = g_4fa0c8.buffer != g_4fa0c8.storage;
-	return g_4fa0c8.buffer;
+	g_async_scratch_buffer.owner = task;
+	g_async_scratch_buffer.external = g_async_scratch_buffer.buffer != g_async_scratch_buffer.storage;
+	return g_async_scratch_buffer.buffer;
 }
 
 /* the size of the job thread's scratch buffer */
 __forceinline dword job_thread_buffer_size()
 {
-	return g_4fa0c8.size;
+	return g_async_scratch_buffer.size;
 }
 
 /* one step of a signed read: opens the file and reads the header, then reads
@@ -796,7 +796,7 @@ PRIVATE long __stdcall signed_file_write_work(s_async_task *task, void *paramete
 
 			byte *buffer = job_thread_buffer_claim(task);
 			dword buffer_size = job_thread_buffer_size();
-			memset(g_4fa0c8.buffer, 0, MIN(g_4fa0c8.size, parameters->header_size));
+			memset(g_async_scratch_buffer.buffer, 0, MIN(g_async_scratch_buffer.size, parameters->header_size));
 
 			bool success = true;
 			for (dword offset = 0; offset < parameters->header_size && success; offset += buffer_size)
@@ -818,9 +818,9 @@ PRIVATE long __stdcall signed_file_write_work(s_async_task *task, void *paramete
 		{
 			byte *buffer = job_thread_buffer_claim(task);
 			dword size = job_thread_buffer_size();
-			long offset = parameters->body_size - g_4fa0c8.size + parameters->header_size;
+			long offset = parameters->body_size - g_async_scratch_buffer.size + parameters->header_size;
 			offset = offset > 0 ? offset : 0;
-			memset(g_4fa0c8.buffer, 0, g_4fa0c8.size);
+			memset(g_async_scratch_buffer.buffer, 0, g_async_scratch_buffer.size);
 			size = MIN(parameters->body_size - offset + parameters->header_size, size);
 			dword bytes;
 			if (SetFilePointer(parameters->file, offset, NULL, FILE_BEGIN) == offset &&

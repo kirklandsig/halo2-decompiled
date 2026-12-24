@@ -64,13 +64,13 @@ struct s_game_object_header
 };
 
 
-#define OBJECT(index) (((s_game_object_header *)(g_4e0300->data) + ((index) & 0xffff))->object)
+#define OBJECT(index) (((s_game_object_header *)(g_object_headers->data) + ((index) & 0xffff))->object)
 
 // Starts an actor iterator at the first member of the clump.
 // @retail 0x26bda0
 void clump_actor_iterator_begin(long clump_index, s_iterator *iterator)
 {
-	s_clump_view *clump = (s_clump_view *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump_view));
+	s_clump_view *clump = (s_clump_view *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump_view));
 	iterator->next = clump->first_object;
 }
 
@@ -83,7 +83,7 @@ s_clump_object_view *clump_advance_member_walk(s_iterator *iterator)
 
 	if (index != NONE)
 	{
-		object = (s_clump_object_view *)(g_4f55f0->data + (index & 0xffff) * sizeof(s_clump_object_view));
+		object = (s_clump_object_view *)(g_actors->data + (index & 0xffff) * sizeof(s_clump_object_view));
 		iterator->index = index;
 		iterator->next = object->next;
 	}
@@ -95,7 +95,7 @@ s_clump_object_view *clump_advance_member_walk(s_iterator *iterator)
 // @retail 0x26be00
 void actor_prop_iterator_begin(long clump_index, s_iterator *iterator)
 {
-	s_clump_object_view *object = (s_clump_object_view *)(g_4f55f0->data + (clump_index & 0xffff) * sizeof(s_clump_object_view));
+	s_clump_object_view *object = (s_clump_object_view *)(g_actors->data + (clump_index & 0xffff) * sizeof(s_clump_object_view));
 	iterator->next = object->value58;
 }
 
@@ -108,7 +108,7 @@ s_node_view *actor_advance_contact_walk(s_iterator *iterator)
 
 	if (index != NONE)
 	{
-		node = (s_node_view *)(g_502418->data + (index & 0xffff) * sizeof(s_node_view));
+		node = (s_node_view *)(g_prop_references->data + (index & 0xffff) * sizeof(s_node_view));
 		iterator->index = index;
 		iterator->next = node->next;
 	}
@@ -182,7 +182,7 @@ bool path_can_use_ground_contact(long object_index)
     switch (type)
     {
     case 0:
-        if (object->value354 != NONE || object->time350 == g_510c54->game_time)
+        if (object->value354 != NONE || object->time350 == g_game_time_globals->game_time)
             root_check_outcome = true;
         break;
     case 12:

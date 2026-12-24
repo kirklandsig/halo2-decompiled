@@ -1,6 +1,6 @@
 #include "transport_and_player_cache.h"
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* ONLINE_TASKS.CPP: the online tasks (the data array g_4cf78c, 24 tasks of
+/* ONLINE_TASKS.CPP: the online tasks (the data array g_online_tasks, 24 tasks of
    0x14 bytes) (lane D) */
 
 #include "base_definitions.h"
@@ -17,26 +17,26 @@
 
 /* the presence-name cache (online_presence_cache.h); its task index starts
    as NONE */
-s_presence_name_cache g_4771c8 = { { 0 }, NONE, 0 };
+s_presence_name_cache g_online_presence_name_cache = { { 0 }, NONE, 0 };
 
-/* the two development addresses the local machine's address (g_4cf7cc,
+/* the two development addresses the local machine's address (g_transport_hardware_address,
    globals.h) is compared with */
-const s_online_address g_43ff84[2] =
+const s_online_address g_online_development_address_table[2] =
 {
 	{ 0x00, 0x0d, 0x3a, 0x5d, 0xd1, 0xf1 },
 	{ 0x00, 0x50, 0xf2, 0x10, 0x52, 0x20 },
 };
-bool g_50944e;
+bool g_online_is_development_machine;
 
 // @retail 0x6b3e0
 void online_tasks_initialize(void)
 {
-	g_4cf78c = data_new_inlined("online tasks", 24, sizeof(s_online_operation_record), 0, g_468758);
-	g_4cf78c->valid = true;
-	record_pool_release_all(g_4cf78c);
+	g_online_tasks = data_new_inlined("online tasks", 24, sizeof(s_online_operation_record), 0, g_memory_virtual_allocator);
+	g_online_tasks->valid = true;
+	record_pool_release_all(g_online_tasks);
 	online_check_development_address();
-	memset(g_4771c8.entries, 0, sizeof(g_4771c8.entries));
-	g_4771c8.task_index = NONE;
+	memset(g_online_presence_name_cache.entries, 0, sizeof(g_online_presence_name_cache.entries));
+	g_online_presence_name_cache.task_index = NONE;
 }
 
 // @retail 0x6b5d0
@@ -63,11 +63,11 @@ long online_task_poll(long task_index)
 // @retail 0x6b6f0
 inline long online_task_new(void)
 {
-	long task_index = record_pool_allocate(g_4cf78c);
+	long task_index = record_pool_allocate(g_online_tasks);
 
 	if (task_index != NONE)
 	{
-		s_online_operation_record *task = (s_online_operation_record *)g_4cf78c->data + (task_index & 0xffff);
+		s_online_operation_record *task = (s_online_operation_record *)g_online_tasks->data + (task_index & 0xffff);
 		task->handle = 0;
 		task->type = NONE;
 		task->controller_index = NONE;
@@ -79,13 +79,13 @@ inline long online_task_new(void)
 // @retail 0x6b7e0
 long online_task_get_type(long task_index)
 {
-	return ((s_online_operation_record *)g_4cf78c->data)[task_index & 0xffff].type;
+	return ((s_online_operation_record *)g_online_tasks->data)[task_index & 0xffff].type;
 }
 
 /* retail inlines the data iterator here (record_pool.cpp is built /Ob1) */
 static inline void online_task_iterator_new(s_record_pool_iterator *iterator)
 {
-	iterator->data = g_4cf78c;
+	iterator->data = g_online_tasks;
 	iterator->index = NONE;
 	iterator->datum_index = NONE;
 }
@@ -181,7 +181,7 @@ struct s_online_task_iterator
 static __forceinline void online_task_iterator_begin(s_online_task_iterator *iterator)
 {
 	online_task_iterator_new(&iterator->iterator);
-	iterator->data = g_4cf78c;
+	iterator->data = g_online_tasks;
 }
 
 static __forceinline s_online_operation_record *online_task_iterator_step(s_online_task_iterator *iterator)
@@ -209,7 +209,7 @@ static __forceinline s_online_operation_record *online_task_iterator_step(s_onli
 // @retail 0x6b950
 void online_tasks_dispose_all(void)
 {
-	while (g_4cf78c->actual_count > 0)
+	while (g_online_tasks->actual_count > 0)
 	{
 		s_online_task_iterator iterator;
 		s_online_operation_record *task;
@@ -222,19 +222,19 @@ void online_tasks_dispose_all(void)
 			switch (task->type)
 			{
 			case 0:
-				dispose = g_4cf78c->actual_count == 1;
+				dispose = g_online_tasks->actual_count == 1;
 				break;
 			case 1:
-				dispose = g_4cf78c->actual_count <= 2;
+				dispose = g_online_tasks->actual_count <= 2;
 				break;
 			case 2:
-				dispose = g_4cf78c->actual_count <= 3;
+				dispose = g_online_tasks->actual_count <= 3;
 				break;
 			case 11:
 				dispose = !online_task_exists(12, 0xff);
 				break;
 			case 33:
-				dispose = g_4cf78c->actual_count <= 4;
+				dispose = g_online_tasks->actual_count <= 4;
 				break;
 			case 3:
 			case 4:
@@ -291,11 +291,11 @@ void online_tasks_dispose_all(void)
 void online_tasks_dispose(void)
 {
 	online_tasks_dispose_all();
-	data_dispose(g_4cf78c);
-	if (g_4771c8.task_index != NONE)
+	data_dispose(g_online_tasks);
+	if (g_online_presence_name_cache.task_index != NONE)
 	{
-		online_task_close(g_4771c8.task_index);
-		g_4771c8.task_index = NONE;
+		online_task_close(g_online_presence_name_cache.task_index);
+		g_online_presence_name_cache.task_index = NONE;
 	}
 }
 
@@ -617,15 +617,15 @@ void online_check_development_address(void)
 {
 	bool development = false;
 
-	for (dword i = 0; i < sizeof(g_43ff84) / sizeof(g_43ff84[0]); i++)
+	for (dword i = 0; i < sizeof(g_online_development_address_table) / sizeof(g_online_development_address_table[0]); i++)
 	{
-		if (!memcmp(g_4cf7cc, &g_43ff84[i], sizeof(s_online_address)))
+		if (!memcmp(g_transport_hardware_address, &g_online_development_address_table[i], sizeof(s_online_address)))
 		{
 			development = true;
 			break;
 		}
 	}
-	g_50944e = development;
+	g_online_is_development_machine = development;
 }
 
 /* src/transport_state.cpp, src/online_presence.cpp */
@@ -633,9 +633,9 @@ bool transport_is_started(void);
 void online_presence_task_clear(long task_index);
 
 
-long g_467214 = NONE;
-long g_467218 = 10;
-bool g_50944f;
+long g_online_logon_task_index = NONE;
+long g_online_last_logon_status = 10;
+bool g_online_logon_message_waiting;
 
 // @retail 0x6cd50
 long online_task_get_logon_status(long task_index)
@@ -645,12 +645,12 @@ long online_task_get_logon_status(long task_index)
 	void *handle;
 	if (task_index == NONE)
 	{
-		result = g_467218;
+		result = g_online_last_logon_status;
 		goto local_0;
 	}
 	task = online_task_from_index(task_index);
 	if (!task)
-		return g_467218;
+		return g_online_last_logon_status;
 	if (task->type == 1) return task->result;
 	if (task->flag_bits.failed) return task->result;
 	handle = task->handle;
@@ -675,7 +675,7 @@ long online_task_get_logon_status(long task_index)
 	case XONLINE_E_LOGON_SERVERS_TOO_BUSY: result = 8; break;
 	case XONLINE_E_LOGON_UPDATE_REQUIRED: result = 3; break;
 	case XONLINE_E_LOGON_USER_ACCOUNT_REQUIRES_MANAGEMENT: result = 2; break;
-	case XONLINE_S_LOGON_USER_HAS_MESSAGE: g_50944f = true;
+	case XONLINE_S_LOGON_USER_HAS_MESSAGE: g_online_logon_message_waiting = true;
 	default: result = 10; break;
 	case XONLINE_S_LOGON_CONNECTION_ESTABLISHED: result = 1; goto local_1;
 	case S_OK: result = 0; goto local_1;
@@ -683,7 +683,7 @@ long online_task_get_logon_status(long task_index)
 	task->flag_bits.failed = true;
 	task->result = result;
 local_1:
-	g_467218 = result;
+	g_online_last_logon_status = result;
 local_0:
 	return result;
 }
@@ -764,7 +764,7 @@ void online_task_close(long task_index)
 			XOnlineTaskClose((XONLINETASK_HANDLE)task->handle);
 			task->handle = 0;
 		}
-		record_pool_release(g_4cf78c, task_index);
+		record_pool_release(g_online_tasks, task_index);
 	}
 }
 
@@ -779,12 +779,12 @@ long online_task_new_if_logged_on(void)
 // @retail 0x6b780
 void online_task_restart(long task_index)
 {
-	s_online_operation_record *task = (s_online_operation_record *)g_4cf78c->data + (task_index & 0xffff);
+	s_online_operation_record *task = (s_online_operation_record *)g_online_tasks->data + (task_index & 0xffff);
 	long type = task->type;
 	long controller_index = task->controller_index;
 	online_task_close(task_index);
-	long new_index = datum_new_at_index_with_salt(g_4cf78c, task_index);
-	s_online_operation_record *new_task = (s_online_operation_record *)g_4cf78c->data + (new_index & 0xffff);
+	long new_index = datum_new_at_index_with_salt(g_online_tasks, task_index);
+	s_online_operation_record *new_task = (s_online_operation_record *)g_online_tasks->data + (new_index & 0xffff);
 	new_task->type = type;
 	new_task->controller_index = controller_index;
 	new_task->flags = 0;
@@ -793,8 +793,8 @@ void online_task_restart(long task_index)
 // @retail 0x6c7c0
 bool online_get_logon_status(long *status)
 {
-	bool valid = g_467214 != NONE;
-	*status = online_task_get_logon_status(g_467214);
+	bool valid = g_online_logon_task_index != NONE;
+	*status = online_task_get_logon_status(g_online_logon_task_index);
 	return valid;
 }
 
@@ -923,8 +923,8 @@ bool online_logon_task_update(s_online_operation_record *task, long task_index)
 		case 1:
 			if (!task->flag_bits.running)
 			{
-				g_4cf8e4->flag4e00 = true;
-				g_4cf95c = true;
+				g_bandwidth_estimate_observer->flag4e00 = true;
+				g_bandwidth_estimate_enabled = true;
 				bandwidth_estimate_recalculate();
 				transport_reset();
 				if (online_logon_finish(task))
@@ -1000,7 +1000,7 @@ bool online_change_logon_task_update(s_online_operation_record *task)
 }
 
 
-extern bool g_51055d;
+extern bool g_online_offering_has_unseen_downloads;
 long online_friends_startup(void);
 void online_file_task_finished(long result, long task_index);
 
@@ -1040,7 +1040,7 @@ bool online_task_update_by_type(s_online_operation_record *task, long task_index
    {
     HRESULT status = online_task_update(task);
     if ((task->flags & 4) && status == 0x153101)
-     g_51055d = true;
+     g_online_offering_has_unseen_downloads = true;
    }
    break;
   default:
@@ -1104,21 +1104,21 @@ static __forceinline s_online_operation_record *online_task_next(s_record_pool_i
 // @retail 0x6b4a0
 void online_tasks_update(void)
 {
- if (g_467214 != NONE)
+ if (g_online_logon_task_index != NONE)
  {
-  long status = online_task_get_logon_status(g_467214);
+  long status = online_task_get_logon_status(g_online_logon_task_index);
   if (status >= 0 && status <= 1)
   {
    s_record_pool_iterator iterator;
    s_online_operation_record *task;
    online_task_iterator_new(&iterator);
-   s_record_pool *data = g_4cf78c;
+   s_record_pool *data = g_online_tasks;
    while ((task = online_task_next(&iterator, data)) != 0)
    {
     if (!online_task_update_by_type(task, iterator.datum_index))
      break;
    }
-   presence_name_cache_update(&g_4771c8);
+   presence_name_cache_update(&g_online_presence_name_cache);
   }
  }
 }

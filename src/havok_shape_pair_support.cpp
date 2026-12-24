@@ -5,8 +5,8 @@
 // point placed in the first shape's frame.
 #include <xmmintrin.h>
 
-extern __declspec(align(16)) const unsigned long g_4124a0[4];
-#define sign_mask_309300 g_4124a0
+extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
+#define sign_mask_309300 g_havok_vector_sign_mask
 
 class c_havok_support_shape
 {

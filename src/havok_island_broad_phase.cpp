@@ -168,9 +168,9 @@ void c_havok_island_pair_collector::havok_island_update_pairs(s_havok_stack_pair
 		if ((entries.capacity_and_flags & 0x80000000) == 0)
 		{
 			s_havok_island_cache_entry *const block = entries.data;
-			g_memory_2d88a0->release_block(block, (0x7fffffff & entries.capacity_and_flags) * sizeof(s_havok_island_cache_entry), 0x12);
+			g_havok_block_allocator->release_block(block, (0x7fffffff & entries.capacity_and_flags) * sizeof(s_havok_island_cache_entry), 0x12);
 		}
-		entries.data = (s_havok_island_cache_entry *)g_memory_2d88a0->allocate_block(kept.size * sizeof(s_havok_island_cache_entry), 0x12);
+		entries.data = (s_havok_island_cache_entry *)g_havok_block_allocator->allocate_block(kept.size * sizeof(s_havok_island_cache_entry), 0x12);
 		entries.capacity_and_flags = kept.size;
 	}
 	havok_island_replace_pair_records(entries, kept);
@@ -178,7 +178,7 @@ void c_havok_island_pair_collector::havok_island_update_pairs(s_havok_stack_pair
 
 __forceinline void havok_broad_phase_add_timer(char const *label)
 {
-	bool const room = g_480154 < g_480158;
+	bool const room = g_havok_timing_buffer_cursor < g_havok_timing_buffer_limit;
 	if (room)
 		timer_append_2ebc80(label);
 }
@@ -300,8 +300,8 @@ void c_havok_island_narrow_phase::havok_broad_phase_sweep_island(void const *ste
 		}
 		pending_count = 0;
 	}
-	g_memory_2d88a0->release_stack(handles, handles_size);
-	g_memory_2d88a0->release_stack(bounds, extent_bytes);
+	g_havok_block_allocator->release_stack(handles, handles_size);
+	g_havok_block_allocator->release_stack(bounds, extent_bytes);
 	havok_island_update_pairs(added.data, added.size, removed.data, removed.size);
 	examined = true;
 	havok_broad_phase_add_timer("lt");

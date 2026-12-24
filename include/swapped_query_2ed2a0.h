@@ -22,9 +22,9 @@ struct s_havok_swapped_cast_query
 	long field_24;
 };
 
-typedef lane_b_flip_cast_collector swapped_collector_2ed2a0;
+typedef c_havok_flip_cast_collector swapped_collector_2ed2a0;
 
-extern __declspec(align(16)) const unsigned long g_4124a0[4];
+extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
 // the query with its direction turned around
 inline void swap_query_2ed2a0(s_havok_swapped_cast_query *swapped, s_havok_swapped_cast_query const *query)
@@ -32,7 +32,7 @@ inline void swap_query_2ed2a0(s_havok_swapped_cast_query *swapped, s_havok_swapp
 	swapped->header = query->header;
 	swapped->field_20 = query->field_20;
 	swapped->field_24 = query->field_24;
-	swapped->direction = _mm_xor_ps(query->direction, *(__m128 const *)g_4124a0);
+	swapped->direction = _mm_xor_ps(query->direction, *(__m128 const *)g_havok_vector_sign_mask);
 }
 
 #endif

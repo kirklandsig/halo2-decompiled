@@ -17,8 +17,8 @@ bool network_session_find_reservation(s_reservation_session *session, const void
 
 static inline long network_clock_now(void)
 {
-	if (g_510548)
-		return g_51054c;
+	if (g_network_time_is_fixed)
+		return g_network_time_fixed_value;
 	return GetTickCount();
 }
 
@@ -640,7 +640,7 @@ void __stdcall session_summary_encode(void *part, s_bitstream *stream)
 	for (long i = 0; i < summary->machine_count; i++)
 	{
 		bitstream_write_buffer(stream, &summary->machine_ids[i], 64);
-		bool has_user = memcmp(&summary->machine_users[i], g_440070, sizeof(XUID)) != 0;
+		bool has_user = memcmp(&summary->machine_users[i], g_network_empty_identifier, sizeof(XUID)) != 0;
 		stream_write_bit(stream, has_user);
 		if (has_user)
 			bitstream_write_buffer(stream, &summary->machine_users[i], 96);

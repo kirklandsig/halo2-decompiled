@@ -3,7 +3,7 @@
 
 /* outside the region */
 
-/* the other object deletion callbacks (g_468664) */
+/* the other object deletion callbacks (g_object_deletion_callback_table) */
 
 
 

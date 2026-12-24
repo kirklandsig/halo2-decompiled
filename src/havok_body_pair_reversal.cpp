@@ -4,7 +4,7 @@
 #include "lane_b_flip_collectors.h"
 
 // @retail 0x3018d0
-void lane_b_flip_body_pair_collector::add(s_havok_child_query_body const *a, s_havok_child_query_body const *b)
+void c_havok_flip_body_pair_collector::add(s_havok_child_query_body const *a, s_havok_child_query_body const *b)
 {
 	collector->add(b, a);
 }

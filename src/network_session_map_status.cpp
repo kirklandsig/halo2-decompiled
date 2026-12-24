@@ -60,7 +60,7 @@ struct s_session_interface_globals
 	void *session_manager;
 };
 
-extern s_session_interface_globals g_4cd868;
+extern s_session_interface_globals g_network_session_interface_globals;
 
 #define SESSION_STATE_IS_LIVE(state) ((state) > 2 && (state) <= 8)
 
@@ -73,16 +73,16 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode);
 static __forceinline bool network_session_interface_get_active_session(c_network_game_session **out)
 {
  long state = 0;
- if (g_527330.initialized)
-  state = g_527330.state;
+ if (g_session_lifecycle_state.initialized)
+  state = g_session_lifecycle_state.state;
  switch (state)
  {
  case 1: case 2: case 3: case 4:
   {
    bool result = false;
-   if (g_527330.initialized)
+   if (g_session_lifecycle_state.initialized)
    {
-    c_network_game_session *current = (c_network_game_session *)g_527330.session_a;
+    c_network_game_session *current = (c_network_game_session *)g_session_lifecycle_state.session_a;
     if (current->state) { *out = current; result = true; }
    }
    return result;
@@ -90,9 +90,9 @@ static __forceinline bool network_session_interface_get_active_session(c_network
  case 6: case 7: case 8: case 9:
   {
    bool result = false;
-   if (g_527330.initialized)
+   if (g_session_lifecycle_state.initialized)
    {
-    c_network_game_session *current = (c_network_game_session *)g_527330.session_b;
+    c_network_game_session *current = (c_network_game_session *)g_session_lifecycle_state.session_b;
     if (current->state) { *out = current; result = true; }
    }
    return result;
@@ -119,9 +119,9 @@ void network_session_interface_update_map_status(void)
 		if (session->get_values_4d08(&first_id, &second_id, &name) &&
 			second_id != NONE && name[0])
 		{
-			if (game_loop_running() && g_4e6948->position_a == first_id &&
-				g_4e6948->position_b == second_id &&
-				!strncmp((char const *)name, g_4e6948->name, 0x104))
+			if (game_loop_running() && g_current_game_options->position_a == first_id &&
+				g_current_game_options->position_b == second_id &&
+				!strncmp((char const *)name, g_current_game_options->name, 0x104))
 			{
 				status = 4;
 				progress = 1.0f;
@@ -146,12 +146,12 @@ void network_session_interface_update_map_status(void)
 			session_variant = session->value49c8;
 		variant_index = session_variant;
 	}
-	g_4cd868.unknown90 = status;
-	g_4cd868.unknown94 = (long)(progress * 100.0f);
-	g_4cd868.unknown98 = variant_index;
+	g_network_session_interface_globals.unknown90 = status;
+	g_network_session_interface_globals.unknown94 = (long)(progress * 100.0f);
+	g_network_session_interface_globals.unknown98 = variant_index;
 	for (long i = 0; i < 4; i++)
 	{
-		if (g_4cd868.users[i].valid)
+		if (g_network_session_interface_globals.users[i].valid)
 			network_session_interface_update_ratings(i);
 	}
 }

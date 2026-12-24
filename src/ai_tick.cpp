@@ -14,25 +14,25 @@ void actor_on_ai_disabled();
 // @retail 0x1c83c0
 void ai_run_tick()
 {
- if (g_4f55d0->active && g_4e6948->mode != 4)
+ if (g_ai_shared_state->active && g_current_game_options->mode != 4)
  {
-  if (g_4f55d0->enabled)
+  if (g_ai_shared_state->enabled)
   {
    ai_players_update_vehicles();
-   short local_0 = g_4f55d0->unknown22;
+   short local_0 = g_ai_shared_state->unknown22;
    if (local_0 > 0)
-    g_4f55d0->unknown22 = local_0 - 1;
+    g_ai_shared_state->unknown22 = local_0 - 1;
    squad_update_all();
    clump_update_all();
    actor_update_all();
    vocalization_queues_update();
    flock_update_all();
-   g_4f55d0->unknown02 = true;
+   g_ai_shared_state->unknown02 = true;
   }
-  else if (g_4f55d0->unknown02)
+  else if (g_ai_shared_state->unknown02)
   {
    actor_on_ai_disabled();
-   g_4f55d0->unknown02 = false;
+   g_ai_shared_state->unknown02 = false;
   }
  }
 }

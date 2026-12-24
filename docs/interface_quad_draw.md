@@ -5,7 +5,7 @@ Retail range covered: `0x52020`–`0x52d33`. This is two inventory entries,
 draws one screen-space quad textured with up to three bitmaps, and `0x52020`
 (24 bytes), the callback that copies the quad's four vertices into the push
 buffer. The first sets the render state and the vertex-shader constants, loads
-three texture stages, builds a register-combiner program in `g_484f68`, binds
+three texture stages, builds a register-combiner program in `g_render_pixel_shader_definition`, binds
 it and draws the quad through `push_buffer_draw_vertices`. **Analysis only:** this
 document adds no source, and nothing in it has been built or checked against
 retail with the original compiler. Names are provisional. The `function_<va>`
@@ -148,7 +148,7 @@ request with `rep stosd` (0x26 dwords) and stores 1.0 in the reals at `+0x28`,
 
 | Caller | Call at | Bytes | Source | What it passes |
 | --- | --- | --- | --- | --- |
-| `0x13c050` | `0x13c1d1` | 396 | `src/unknown_13c050.cpp` | A rectangle sampling a bitmap of tag data with u = v = 0 on all four vertices; blend mode 0; the bitmap is the tag data's `+0x48` pointer plus `0x74` (`0x13c143`–`0x13c151`). Skipped unless `g_4e0350` is not 0 (`0x13c05c`–`0x13c066`) |
+| `0x13c050` | `0x13c1d1` | 396 | `src/unknown_13c050.cpp` | A rectangle sampling a bitmap of tag data with u = v = 0 on all four vertices; blend mode 0; the bitmap is the tag data's `+0x48` pointer plus `0x74` (`0x13c143`–`0x13c151`). Skipped unless `g_scenario` is not 0 (`0x13c05c`–`0x13c066`) |
 | `0x13e703` | `0x13e890` | 411 | `src/interface_quads.cpp` | A rotated and scaled bitmap draw; blend mode 7 (`0x13e887`); the bitmap is `esi` (`0x13e88d`) |
 | `0x23675a` | `0x23686b` | 285 | `src/ui_drawing_and_resources.cpp` | A textured rectangle; the blend mode is its mode argument (`0x236832`–`0x236836`), the bitmap its `+0x70` argument (`0x23683a`); skipped when `bitmap_request_texture` (bitmap, 0.0) returns 0 (`0x236854`) |
 
@@ -207,7 +207,7 @@ fade overlay is only a guess).
 | `+0x14` | Dword | `PSConstant1[3]`, and the value of `D3DRS_BLENDCOLOR` |
 | `+0x18` | Real | The top byte of `PSConstant1[0]`: `n` = `fistp` (255.0 × (1.0 / max(1.0, value × 8.0))), as under path A |
 
-**The program** `g_484f68` is a `D3DPIXELSHADERDEF`
+**The program** `g_render_pixel_shader_definition` is a `D3DPIXELSHADERDEF`
 (`src/render_device.cpp:15`). The names below are the ones `interface_quad_set_material`
 uses; the addresses are those of element 0, from the stores in this function
 (the layout is inferred from them).
@@ -233,21 +233,21 @@ and output word layouts (the low nibble of an input byte is the register, with
 | Name or address | What it is |
 | --- | --- |
 | `g_485602` | Short; if it is not 0 the function returns at once (`src/render_device.cpp:474`). `interface_quad_set_material` and `interface_quad_draw_corners` test it too |
-| `g_485648`, `g_48564a`, `g_48564c`, `g_48564e` | Words, the viewport rectangle (`src/render_filters_and_visibility.cpp:106`–`109`); width = (short)(`g_48564e` − `g_48564a`), height = (short)(`g_48564c` − `g_485648`) |
-| `g_4b81fc[state]` | The game's cache of render states (`src/render_filters_and_visibility.cpp:110`). Slots written here: `0x4b8448` CULLMODE (state 0x93), `0x4b8308` COLORWRITEENABLE (0x43), `0x4b82e8` ALPHABLENDENABLE (0x3b), `0x4b82ec` ALPHATESTENABLE (0x3c), `0x4b82f4` SRCBLEND (0x3e), `0x4b8438` ZENABLE (0x8f), `0x4b8450` ZBIAS (0x95) |
+| `g_render_frame_top`, `g_render_frame_left`, `g_render_frame_bottom`, `g_render_frame_right` | Words, the viewport rectangle (`src/render_filters_and_visibility.cpp:106`–`109`); width = (short)(`g_render_frame_right` − `g_render_frame_left`), height = (short)(`g_render_frame_bottom` − `g_render_frame_top`) |
+| `g_render_state_cache[state]` | The game's cache of render states (`src/render_filters_and_visibility.cpp:110`). Slots written here: `0x4b8448` CULLMODE (state 0x93), `0x4b8308` COLORWRITEENABLE (0x43), `0x4b82e8` ALPHABLENDENABLE (0x3b), `0x4b82ec` ALPHATESTENABLE (0x3c), `0x4b82f4` SRCBLEND (0x3e), `0x4b8438` ZENABLE (0x8f), `0x4b8450` ZBIAS (0x95) |
 | `0x407488` | The Direct3D device pointer (inferred). `[device]` is the push-buffer write pointer and `[device+4]` its limit (inferred from use) |
 | `0x407490` | The dirty-flags word (inferred); bit 0 is stage 0's, and the texture loop sets bit `stage` |
 | `0x407498` + 4 × state | The Direct3D library's own copy of each render state (inferred); every state set here is also written to its copy |
 | `0x404dd0` + stage × 0x80 + 4 × type | The texture-stage-state array |
 | `0x404fe0`, `0x404fe4`, `0x404fe8` | Push pointer, limit and a flag byte of the device object (inferred) |
 | `0x408248`, `0x408298` | Shadow copies of vertex-shader constant registers 81 and 86 (inferred: 16 bytes per register, 5 registers apart) |
-| `g_51f0f0` | The shader cache (`s_shader_cache`, `src/render_device.cpp:1182`): `wanted[0]` at `0x51f17c`, `current[0]` at `0x51f1bc`, `descriptors_changed` at `0x51f2fc` |
+| `g_vertex_shader_binding_cache` | The shader cache (`s_shader_cache`, `src/render_device.cpp:1182`): `wanted[0]` at `0x51f17c`, `current[0]` at `0x51f1bc`, `descriptors_changed` at `0x51f2fc` |
 | `g_51f3c8[2][4]` | The textures: `[1][stage]` (`0x51f3d8` + 4 × stage) is set here; `texture_stages_apply` binds the ones that differ from `[0]` |
 | `g_485af4[4]`, `g_485b04[4]` | Long arrays; the bitmap's two shorts (`+4`, `+6`) per stage (`src/render_device.cpp:568`) |
-| `g_485a80` | Pointer; its dword at `+0x5c` points to 8-byte shader slots (`s_shader_slot`, `src/render_device.cpp:1318`), with the tag at `+4`. Slot 14 is used |
-| `g_468710` | Pointer (`src/player_hud_markers.cpp:26`) to the default colour, three 1.0 reals (`0x4409e4`) |
-| `g_43f408[36]` | The immediate vertex descriptor of format 36 (`0x43f6fc`; `src/render_device.cpp:1547`) |
-| `g_43fdc0` | `push_buffer_draw_vertices`'s primitive table, {1, 2, 5, 8, 6} |
+| `g_render_globals_definition` | Pointer; its dword at `+0x5c` points to 8-byte shader slots (`s_shader_slot`, `src/render_device.cpp:1318`), with the tag at `+4`. Slot 14 is used |
+| `g_color_rgb_white` | Pointer (`src/player_hud_markers.cpp:26`) to the default colour, three 1.0 reals (`0x4409e4`) |
+| `g_vertex_stream_descriptor_table[36]` | The immediate vertex descriptor of format 36 (`0x43f6fc`; `src/render_device.cpp:1547`) |
+| `g_push_buffer_primitive_code_table` | `push_buffer_draw_vertices`'s primitive table, {1, 2, 5, 8, 6} |
 
 **Constants** read from `.rdata`: `0x45dc0c` (2.0), `0x45df10` (-2.0),
 `0x45dbc0` (1.0), `0x45dbbc` (0.5), `0x45dc18` (8.0) and `0x45dc38` (255.0).
@@ -264,7 +264,7 @@ is not 0; (2) set a fixed render state and the request's blend mode; (3) build
 the screen-to-clip `transform` and the per-draw `constants` and upload them to
 vertex-shader registers 81 to 91; (4) fetch the textures and set the
 texture-stage states for stages 0 to 2; (5) select the vertex shader in slot 14
-and the vertex descriptor 36; (6) build the program in `g_484f68`, along path A
+and the vertex descriptor 36; (6) build the program in `g_render_pixel_shader_definition`, along path A
 (a fixed four-stage program from a record, when request `+0` is non-null) or
 path B (texture 0 times colour 0 times the vertex colour, with bitmaps 1 and 2
 optionally combined by two selector words); (7) bind it, set the cull mode and
@@ -303,19 +303,19 @@ dwords is fixed in the callback and fits the single draw call of
    (`0x52047`) and zeroes `edi` (`0x5204f`). If the word `g_485602` is not 0 it
    jumps to the shared epilogue (`0x52051`–`0x52058`), where only `edi` and
    `ebp` are restored; nothing is drawn or written.
-2. CULLMODE = 0: `g_4b8448` = 0 (`0x52061`), `push edi`, call `0x3f53d0`
+2. CULLMODE = 0: `g_render_state_cull_mode` = 0 (`0x52061`), `push edi`, call `0x3f53d0`
    (`0x52067`).
-3. COLORWRITEENABLE = `0x10101`: `g_4b8308` (`0x52078`); `0x3f5cf0` with `ecx`
+3. COLORWRITEENABLE = `0x10101`: `g_render_state_color_write_mask` (`0x52078`); `0x3f5cf0` with `ecx`
    = `0x40358` and `edx` = `0x10101` (`0x5207e`); the library copy at
    `0x4075a4` (`0x52083`). This is red, green and blue without alpha (inferred:
    the all-channel value elsewhere is `0x1010101`,
    `src/render_device.cpp:144`–`145`).
-4. ALPHABLENDENABLE = 1: `g_4b82e8` (`0x52095`); `0x3f5cf0` with `ecx` =
+4. ALPHABLENDENABLE = 1: `g_render_state_alpha_blend_enabled` (`0x52095`); `0x3f5cf0` with `ecx` =
    `0x40304`, `edx` = 1 (`0x5209b`); the copy at `0x407584` (`0x520a7`).
-   ALPHATESTENABLE = 0: `g_4b82ec` (`0x520ad`); `0x3f5cf0` with `ecx` =
+   ALPHATESTENABLE = 0: `g_render_state_alpha_test_enabled` (`0x520ad`); `0x3f5cf0` with `ecx` =
    `0x40300`, `edx` = 0 (`0x520b3`); the copy at `0x407588` (`0x520be`).
 5. ZENABLE = 0, inline: the body of `0x3f54f0` for the value 0 (compare
-   [A depth-range pixel shader](depth_range_pixel_shader.md)). `g_4b8438` = 0
+   [A depth-range pixel shader](depth_range_pixel_shader.md)). `g_render_state_depth_mode` = 0
    (`0x520c4`); `esi` is the device (`0x520b8`). If `[esi]` is not below
    `[esi+4]` it calls `0x3faae0` for room (`0x520ca`–`0x520db`). It writes
    method `0x4030c` ← 0 and method `0x41d78` ← `[0x4075e0]` (the library copy
@@ -325,7 +325,7 @@ dwords is fixed in the callback and fits the single draw call of
    `0x5210c`) it calls `0x3f6840` and `0x3f6f40`, makes room again, and calls
    `0x3f6390` and `0x3f6190`, storing the new pointer to `[esi]`
    (`0x5210e`–`0x5213b`).
-6. ZBIAS = 0: `g_4b8450` = 0 (`0x5213e`); `push edi` and call `0x3f59b0`
+6. ZBIAS = 0: `g_render_state_depth_bias` = 0 (`0x5213e`); `push edi` and call `0x3f59b0`
    (`0x52144`).
 7. The blend mode: `ax` = the word at request `+0x94`; call `render_state_set_blend_mode`
    (`0x52149`–`0x52150`). It sets ALPHABLENDENABLE to (mode is not 10) again,
@@ -337,8 +337,8 @@ dwords is fixed in the callback and fits the single draw call of
 
 ### The vertex-shader constants (`0x52155`–`0x524a4`)
 
-1. width = (short)(`g_48564e` − `g_48564a`) (`0x52155`, `0x5216a`); height =
-   (short)(`g_48564c` − `g_485648`) (`0x5215b`, `0x52161`, `0x5217c`).
+1. width = (short)(`g_render_frame_right` − `g_render_frame_left`) (`0x52155`, `0x5216a`); height =
+   (short)(`g_render_frame_bottom` − `g_render_frame_top`) (`0x5215b`, `0x52161`, `0x5217c`).
 2. `offset` is the pointer at request `+4` (`0x52167`). x = offset ? offset[0]
    × 2.0 / width : 0 (`0x52180`–`0x52197`); y = offset ? offset[1] × -2.0 /
    height : 0 (`0x5219a`–`0x521bc`). `inverse_x` = 1.0 / width (`0x521d6`);
@@ -407,21 +407,21 @@ MAXMIPLEVEL first (`:5059`–`5063`).
 
 ### The vertex shader and the descriptor (`0x52616`–`0x52665`)
 
-1. `eax` = `g_485a80`; `eax` = the dword at `+0x5c`, plus `0x70`; `eax` = the
+1. `eax` = `g_render_globals_definition`; `eax` = the dword at `+0x5c`, plus `0x70`; `eax` = the
    dword at `+4` there, the tag of shader slot 14 (`0x52616`–`0x52621`).
-   `push ebx` (the index, 0), `esi` = `g_51f0f0`, and call `vertex_shader_load`
+   `push ebx` (the index, 0), `esi` = `g_vertex_shader_binding_cache`, and call `vertex_shader_load`
    (state in `esi`, tag in `eax`, index on the stack; `0x52624`–`0x5262a`).
 2. The inlined `select_immediate_descriptor(36)`
    (`src/render_device.cpp:2420`–`2429`): `edx` = `esi` and call
    `vertex_streams_reset` (`0x5262f`–`0x52631`); then `wanted[0]` (`0x51f17c`) =
-   `0x43f6fc`, the address of `g_43f408[36]` (`0x5263c`–`0x52643`); if
+   `0x43f6fc`, the address of `g_vertex_stream_descriptor_table[36]` (`0x5263c`–`0x52643`); if
    `current[0]` (`0x51f1bc`) is not `0x43f6fc`, `descriptors_changed`
    (`0x51f2fc`) = 1 (`0x52636`, `0x52641`, `0x52648`–`0x5264a`). Then
    `push 0x51f0f0` and call `vertex_shader_apply` twice (`0x52651`–`0x52660`). The
    pair is the inline select's own `vertex_shader_apply` and an explicit
-   `vertex_shader_apply(g_51f0f0)` (inferred from retail `0x35b00`, at
+   `vertex_shader_apply(g_vertex_shader_binding_cache)` (inferred from retail `0x35b00`, at
    `0x35b4e`–`0x35b5d`, whose source has `select_immediate_descriptor` followed
-   by `vertex_shader_apply(g_51f0f0)`; `0x35b00` is `todo`, so that source is
+   by `vertex_shader_apply(g_vertex_shader_binding_cache)`; `0x35b00` is `todo`, so that source is
    unproven). There is no texture flush here; that happens at `0x52cc6`.
 3. `ebx` = the dword at request `+0`; if it is 0 the function jumps to path B
    at `0x52857`, otherwise it runs path A (`0x52665`–`0x5266a`).
@@ -432,15 +432,15 @@ No known caller reaches this path. `ebx` points to the read-only record
 described under Data.
 
 1. `ebp` = 1 (`0x52670`); the request is not read again on this path.
-2. State: ALPHABLENDENABLE = 1 again (`g_4b82e8` at `0x5267c`; `0x3f5cf0` with
+2. State: ALPHABLENDENABLE = 1 again (`g_render_state_alpha_blend_enabled` at `0x5267c`; `0x3f5cf0` with
    `ecx` = `0x40304`, `edx` = 1 at `0x52682`; the copy `0x407584` at
    `0x52693`). SRCBLEND (0x3e) = `0x8001` (`D3DBLEND_CONSTANTCOLOR`):
-   `g_4b82f4` (`0x52699`); `0x3f5cf0` with `ecx` = `0x40344`, `edx` = `0x8001`
+   `g_render_state_source_blend` (`0x52699`); `0x3f5cf0` with `ecx` = `0x40344`, `edx` = `0x8001`
    (`0x5269f`); the copy `0x407590` (`0x526a4`). `device_state_write_cached` (state in
    `esi`, value in `edi`) then sets DESTBLEND (0x3f) = `0x302` (SRCALPHA) at
    `0x526b4`, BLENDCOLOR (0x4b) = the dword at record `+0x14` at `0x526c1`, and
    BLENDOP (0x4a) = `0x8006` (ADD) at `0x526d0`.
-3. `[0x407490]` is ORed with 1 (`0x526d5`–`0x526e4`). `g_484f68` is cleared
+3. `[0x407490]` is ORed with 1 (`0x526d5`–`0x526e4`). `g_render_pixel_shader_definition` is cleared
    with `rep stosd` (0x3c dwords, `0x526e9`–`0x526f5`). The texture-stage word
    `0x404dfc` (stage 0, `+0x2c`) is set to 4 (`0x526f7`; the alpha-kill enable,
    inferred; it is reset to 0 at `0x52cf5`).
@@ -473,8 +473,8 @@ All three known callers run only this path, with bitmap 0 set and nothing else.
 
 1. **The guard** (`0x52857`–`0x528a0`). `eax` = bitmap 0 (`[ebp+0xc]`). If it
    is null the function jumps to `0x52c62` (`0x5285c`): nothing is built, and
-   whatever `g_484f68` already holds is bound and drawn (`interface_quad_set_material` binds
-   only inside its equivalent guard). Otherwise `g_484f68` is cleared with
+   whatever `g_render_pixel_shader_definition` already holds is bound and drawn (`interface_quad_set_material` binds
+   only inside its equivalent guard). Otherwise `g_render_pixel_shader_definition` is cleared with
    `rep stosd` (0x3c dwords, `0x52862`–`0x5286e`) and `PSTextureModes`
    (`0x485040`) is set to ((bitmap 2 is set) << 10) \| ((bitmap 1 is set) << 5)
    \| (bitmap 0 is set), with bitmap 1 at `[ebp+0x10]`, bitmap 2 at
@@ -575,14 +575,14 @@ The paths join at `0x52c62` (also the target of the bitmap-0 skip at
 1. **Bind** (`0x52c62`–`0x52c86`). `ecx` = `[0x407488]` (the device); `eax` =
    `ecx` + `0x924`; the dword at `[eax]` = 1, `[ecx+0x928]` = 0 (`edi`) and
    `[ecx+0x92c]` = `0x484f68`; then call `0x3fa3d0` with `eax` = that object.
-   This is `D3DDevice_SetPixelShaderProgram(&g_484f68)` inlined, with the same
+   This is `D3DDevice_SetPixelShaderProgram(&g_render_pixel_shader_definition)` inlined, with the same
    stores as matched `combiner_program_set` (`0x1518a`–`0x151a6`) and
    `pixel_shader_apply` (`0x1ccfa`–`0x1cd16`; `src/render_device.cpp:962`, `975`),
    and the pointer folded to the constant.
-2. **The cull mode** (`0x52c8b`–`0x52c9a`). `push 0x901`; `g_4b8448` = `0x901`;
+2. **The cull mode** (`0x52c8b`–`0x52c9a`). `push 0x901`; `g_render_state_cull_mode` = `0x901`;
    call `0x3f53d0`. (The other value, 0, is the first state, at `0x52067`.)
 3. **The shader and the descriptor again** (`0x52c9f`–`0x52cc6`). The slot-14
-   tag is loaded again (`ecx` = `g_485a80`, `edx` = `[ecx+0x5c]`, `eax` =
+   tag is loaded again (`ecx` = `g_render_globals_definition`, `edx` = `[ecx+0x5c]`, `eax` =
    `[edx+0x74]`), `push edi` (0), `esi` = `0x51f0f0`, and call `vertex_shader_load`
    (`0x52c9f`–`0x52cb1`). `eax` = `0x24`; call `vertex_format_select_immediate` (the format 36,
    that is `select_immediate_descriptor(36)`, which itself calls
@@ -598,7 +598,7 @@ The paths join at `0x52c62` (also the target of the bitmap-0 skip at
    `src/render_device.cpp:2253`), which this call does not use.
    `push_buffer_draw_vertices` (`src/render_device.cpp:2251`, `todo`) does nothing unless
    its first stack argument is 0; forms the byte count `ecx` × its third stack
-   argument = 0x14 × 4 = 80 (`0x4b22d`–`0x4b22f`); indexes `g_43fdc0` = {1, 2,
+   argument = 0x14 × 4 = 80 (`0x4b22d`–`0x4b22f`); indexes `g_push_buffer_primitive_code_table` = {1, 2,
    5, 8, 6} with the second (3 gives 8, the `D3DPT_QUADLIST` value that
    `immediate_primitive_begin` stores for `D3DDevice::Begin(D3DPT_QUADLIST)` at `0x1ef40`,
    `src/render_filters_and_visibility.cpp:921`); begins a push-buffer run; calls the fill
@@ -617,12 +617,12 @@ then it pops `ebx`, `edi` and `ebp`, adds `0xbc` to `esp` and returns with
 `ret 8` (`0x52cfb`–`0x52d04`).
 
 What is left set for later draws: cull mode `0x901`, colour write `0x10101`, Z
-test off, z-bias 0, alpha test off, the program in `g_484f68`, vertex-shader
+test off, z-bias 0, alpha test off, the program in `g_render_pixel_shader_definition`, vertex-shader
 slot 14 with descriptor 36, and texture stages 0 to 2 (with their `g_51f3c8`,
 `g_485af4` and `g_485b04` slots). The blend state follows the request's mode on
 path B; path A leaves the constant-colour blend (SRCBLEND `0x8001`, DESTBLEND
 `0x302`, BLENDOP `0x8006`, BLENDCOLOR from record `+0x14`). Unlike
-`interface_quad_set_material` and `transparent_item_draw_geometry`, this function neither writes `g_4670bc`
+`interface_quad_set_material` and `transparent_item_draw_geometry`, this function neither writes `g_render_shader_state_dirty`
 nor calls `shader_state_reset`.
 
 ### The jump tables (`0x52d07`–`0x52d33`)
@@ -651,7 +651,7 @@ them; `0x3f7330` and `0x3fa3d0` are described here only.
 
 | Retail | Convention | What it does here |
 | --- | --- | --- |
-| `0x3f53d0` | value on the stack (`ret 4`) | Sets the cull mode: 0 (`0x52067`), then `0x901` (`0x52c9a`). The game cache `g_4b8448` is stored before the call |
+| `0x3f53d0` | value on the stack (`ret 4`) | Sets the cull mode: 0 (`0x52067`), then `0x901` (`0x52c9a`). The game cache `g_render_state_cull_mode` is stored before the call |
 | `0x3f59b0` | value on the stack (`ret 4`) | Sets ZBIAS to 0 (`0x52144`); emits methods `0x40384`, `0x40388`, `0x40330`, `0x40334` and `0x40338` through `0x3f5cf0` |
 | `0x3f5cf0` | method header in `ecx`, value in `edx`; plain `ret` | Appends one method and its value to the push buffer, through the pointer and limit at `0x404fe0` and `0x404fe4`. Called five times: `0x5207e`, `0x5209b`, `0x520b3`, `0x52682`, `0x5269f` |
 | `0x3faae0` | `eax` = `[0x408648]`, one stack argument (`[0x408648]` >> 1; `ret 4`) | Makes room in the push buffer and returns the new write pointer in `eax`. Called at `0x520db` and `0x52129` |
@@ -737,7 +737,7 @@ void __stdcall interface_quad_draw(s_interface_draw_request const *request,
 
 ## Texture format data dependency
 
-Texture request validation exposed an initialized-data gap: `g_450768` was an
+Texture request validation exposed an initialized-data gap: `g_texture_hardware_format_table` was an
 uninitialized `long[8][24]`. The retail executable contains two 24-entry rows
 at `0x450768` and `0x4507c8`; unrelated data begins at `0x450828`. The first
 row supplies ordinary texture formats and the second supplies linear formats.
@@ -787,7 +787,7 @@ helpers execute without replacements. Full headers agree; surrounding memory,
 input records, common/data/lock fields and stack cleanup are checked separately.
 
 The earlier concern about an absent bits-per-pixel table was not reproduced:
-`g_453550` is already initialized, and all 24 entries equal retail. Zeroing the
+`g_bitmap_bits_per_pixel_table` is already initialized, and all 24 entries equal retail. Zeroing the
 hardware-format table in a temporary test image is rejected by the portable
 probe, including replacing a previous successful report with a failure.
 

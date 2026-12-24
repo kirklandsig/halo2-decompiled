@@ -42,7 +42,7 @@ void __stdcall object_shadow_bounds_extend(long index, point3f const *origin, ve
 {
 	if (index != NONE)
 	{
-		s_object_hierarchy_bounds_view *object = ((s_object_hierarchy_header_view *)g_4e0300->data)[index & 0xffff].object;
+		s_object_hierarchy_bounds_view *object = ((s_object_hierarchy_header_view *)g_object_headers->data)[index & 0xffff].object;
 		vector3f perpendicular;
 		vector3f parallel;
 		vector3f delta;
@@ -65,7 +65,7 @@ void __stdcall object_shadow_bounds_extend(long index, point3f const *origin, ve
 
 /* ---- globals ---- */
 #define BIT(n) ((bool)((g_render_view_storage.flags >> (n)) & 1))
-long g_4ba134;
+long g_object_shadow_marker_count;
 
 /* the vector scaled and rotated into the camera's frame (no translation) */
 __inline void transform_vector(s_camera const *camera, vector3f const *v, vector3f *out)
@@ -231,7 +231,7 @@ bool render_project_displacement(vector3f const *d, point3f const *a, s_camera c
 	real inv_a = 0.f;
 	real inv_b = 0.f;
 	if (!a)
-		a = g_468788;
+		a = g_real_math_origin3d;
 	if (!camera)
 		camera = &g_render_view_storage.projection.camera;
 	if (!scale)
@@ -306,7 +306,7 @@ inline real vector3f_normalize_get_length(vector3f *v)
 // @retail 0x30c60
 void object_center_and_radius(dword handle, point3f *position, long *out)
 {
-	s_obj *obj = ((s_obj_array *)g_4e0300->data)->elements[handle & 0xffff].obj;
+	s_obj *obj = ((s_obj_array *)g_object_headers->data)->elements[handle & 0xffff].obj;
 	*position = obj->position;
 	*out = obj->unknown3c;
 }
@@ -388,7 +388,7 @@ void object_shadow_marker_set(long key, long value, bool add, real x)
 {
 	if (key == NONE)
 		return;
-	long count = g_4ba134;
+	long count = g_object_shadow_marker_count;
 	long i;
 	for (i = 0; i < count; i++)
 	{
@@ -403,7 +403,7 @@ void object_shadow_marker_set(long key, long value, bool add, real x)
 			else
 			{
 				count--;
-				g_4ba134 = count;
+				g_object_shadow_marker_count = count;
 				if (i < count)
 					g_flags_storage.entries[i] = g_flags_storage.entries[count];
 			}
@@ -413,7 +413,7 @@ void object_shadow_marker_set(long key, long value, bool add, real x)
 	if (add && (dword)count < 16)
 	{
 		s_flag_entry *entry = &g_flags_storage.entries[count];
-		g_4ba134 = count + 1;
+		g_object_shadow_marker_count = count + 1;
 		entry->key = key;
 		entry->value = value;
 		entry->x = x;
@@ -434,7 +434,7 @@ real vector3f_make_perpendicular_to_axis(vector3f const *axis, vector3f *vector)
 	return vector3f_normalize_get_length(vector);
 }
 
-extern s_record_pool *g_4e030c;
+extern s_record_pool *g_lights;
 
 struct s_render_entry_110
 {
@@ -522,8 +522,8 @@ static __forceinline void index_state_flags_update_31660(s_visibility_lists_flag
 void light_mark_shadow_casters(long index, long tag, s_visibility_lists_flags_view *state,
     long first_group, long second_group, bool skip, bool *output)
 {
-    s_render_entry_110 *entry = &((s_render_entry_110 *)g_4e030c->data)[index & 0xffff];
-    dword const *definition = (dword const *)g_4e3b44[tag & 0xffff].bytes;
+    s_render_entry_110 *entry = &((s_render_entry_110 *)g_lights->data)[index & 0xffff];
+    dword const *definition = (dword const *)g_tag_instances[tag & 0xffff].bytes;
     if (*definition & 0x10000)
         index_state_flags_update_31660(state, NONE, NONE, false, true, false, true);
     if (*definition & 0x20000)

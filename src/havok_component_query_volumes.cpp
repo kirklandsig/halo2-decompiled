@@ -4,7 +4,7 @@
 #include <new>
 // @flags /O2 /arch:SSE /Gr
 
-extern hkWorld *g_51e9a4;
+extern hkWorld *g_physics_simulation_world;
 
 
 long __stdcall havok_component_build_from_model(s_havok_component *component, bool first, bool second, bool third);
@@ -36,8 +36,8 @@ __declspec(noinline) void havok_component_build_vehicle_bodies(s_havok_component
 // @retail 0x1d56f0
 void havok_component_build_vehicle_bodies(s_havok_component *component)
 {
-    byte *object = *(byte **)((byte *)g_4e0300->data + (component->object_index & 0xffff) * 12 + 8);
-    byte *definition = g_4e3b44[*(long *)object & 0xffff].bytes;
+    byte *object = *(byte **)((byte *)g_object_headers->data + (component->object_index & 0xffff) * 12 + 8);
+    byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
     bool enabled = (bool)((object[0x348] >> 2) & 1);
     component->unknown1c = (byte)havok_component_build_from_model(component, enabled, false, true);
     char index = component->unknown18;
@@ -108,7 +108,7 @@ bool s_havok_component::havok_component_adjust_body_height(long arg_1, long arg_
   local_3.filter = ((object_index + 1) << 16) | arg_2;
   local_2 = new c_contact_query_transform_volume(&local_3);
  }
- ((c_contact_query_world *)g_51e9a4)->add(local_2);
+ ((c_contact_query_world *)g_physics_simulation_world)->add(local_2);
  c_contact_presence local_6;
  bool local_4 = arg_5 > 0;
  long local_5 = arg_5 - (local_4 ? 1 : -1);
@@ -137,7 +137,7 @@ bool s_havok_component::havok_component_adjust_body_height(long arg_1, long arg_
   else
    local_5++;
  }
- ((c_contact_query_world *)g_51e9a4)->remove(local_2);
+ ((c_contact_query_world *)g_physics_simulation_world)->remove(local_2);
  havok_reference_remove((c_havok_reference_counted *)local_2);
  _mm_setcsr(_mm_getcsr() & 0xffffffc0);
  _clearfp();

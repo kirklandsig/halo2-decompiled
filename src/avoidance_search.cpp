@@ -534,7 +534,7 @@ bool avoidance_search(s_pathfinding_data const *pathfinding, s_avoidance_search 
 	s_avoidance_limits const *limits, byte value04, s_obstacle_list *obstacles, real radius,
 	point2f const *start, long sector, point2f const *goal, long target_sector, bool allow_partial, bool value29)
 {
-	avoidance_search_begin(search, value04, obstacles, g_4e0348, radius, start, sector, goal, target_sector, value29);
+	avoidance_search_begin(search, value04, obstacles, g_loaded_level_section, radius, start, sector, goal, target_sector, value29);
 	while (avoidance_search_step(search, pathfinding, allow_partial))
 	{
 	}
@@ -675,9 +675,9 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 				{
 					flags |= 0x20;
 				}
-				if (avoid && g_46eeb8[9]->unknown8 != g_46f348 &&
-					(g_46eeb8[9]->mask & g_4ee4ec) == g_4ee4ec &&
-					(bool)((g_557c40[9 >> 5] >> (9 & 31)) & 1))
+				if (avoid && g_actor_behavior_handler_table[9]->unknown8 != g_actor_behavior_decision_stamp &&
+					(g_actor_behavior_handler_table[9]->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask &&
+					(bool)((g_actor_behavior_allowed_types[9 >> 5] >> (9 & 31)) & 1))
 				{
 					flags |= 0x40;
 				}

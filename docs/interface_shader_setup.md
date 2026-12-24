@@ -30,7 +30,7 @@ bitmap through `0x143c0` and configures stage 0:
   cached value is not within the retail tolerance, using `0x1c290` and the
   public Direct3D API.
 
-Shader-cache selection uses the value at `g_485a80->field_5c + 0x24` and
+Shader-cache selection uses the value at `g_render_globals_definition->field_5c + 0x24` and
 `0x1c590`. The routine uploads three four-float constants starting at public
 vertex constant register **78**. The default is a 3-by-4 identity matrix.
 Flag `0x20` instead uploads the transpose of the nine floats at `g_4856c4`,

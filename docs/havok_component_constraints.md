@@ -22,7 +22,7 @@ for whoever decompiles it.
    `havok_constraint_resolve_body_frames`, and looks up an override strength.
 4. It builds the constraint data of the element's kind in a local.
 5. It constructs a Havok constraint from that local, in a block from Havok's
-   thread memory (`g_480118`).
+   thread memory (`g_havok_memory_allocator`).
 6. It adds the constraint to the component's `unknown7c` with
    `havok_component_add_constraint`.
 
@@ -32,7 +32,7 @@ case to its name (see [Retail's own names](#retails-own-names)).
 
 At the end it sets or clears the component's `flag10` (bit 10 of `+4`). It sets
 it when one of the component's constraints has the physics world's body
-`havok_world_get_fixed_body(g_51e9a4)` as its second entity.
+`havok_world_get_fixed_body(g_physics_simulation_world)` as its second entity.
 
 It uses the names of:
 
@@ -57,8 +57,8 @@ It uses the names of:
 - `src/havok_joint_frames.cpp` and `src/havok_stiff_spring.cpp`: the five builders of
   the constraint data, and the placeholder structs they are members of.
 - `src/damage.cpp`: `damage_constraint_is_broken` and `damage_get_connected_nodes`.
-- `src/havok_world.cpp`: `g_51e9a4`, the physics world.
-- `include/globals.h`: `g_480118` (`c_allocator`), `g_4e3b44` and `g_45dbd8`.
+- `src/havok_world.cpp`: `g_physics_simulation_world`, the physics world.
+- `include/globals.h`: `g_havok_memory_allocator` (`c_allocator`), `g_tag_instances` and `g_math_real_zero`.
 - `include/havok_memory_pools.h`: `c_havok_abstract_allocator` (`allocate16`).
 - `include/havok_reference.h`: `c_havok_reference_counted` (`allocation_size`,
   `reference_count`).
@@ -194,7 +194,7 @@ down:
 
 | Offset | What it holds | Use here |
 | --- | --- | --- |
-| `+0x44` | The model's tag data, which `object_model_bind_transforms` stores there. Its `+0x24` is `physics_model_index` (`s_component_collision_model_link`, `src/havok_components.cpp:1145`) | The iterator's `physics` is that tag's data, through `g_4e3b44` (`0x1d77f5`–`0x1d7811`) |
+| `+0x44` | The model's tag data, which `object_model_bind_transforms` stores there. Its `+0x24` is `physics_model_index` (`s_component_collision_model_link`, `src/havok_components.cpp:1145`) | The iterator's `physics` is that tag's data, through `g_tag_instances` (`0x1d77f5`–`0x1d7811`) |
 | `+0x48` | The same physics model's tag data, which `object_model_bind_transforms` also stores | The cases read their records through it (`0x1d79ef`, `0x1d7af1`, `0x1d7c94`, `0x1d7d6f`), and the override reads its `+0x34` (`0x1d790b`) |
 
 ### The physics model
@@ -255,10 +255,10 @@ The retail executable's strings include `hkHingeConstraint`,
 
 | Where | Use here |
 | --- | --- |
-| `g_480118` (`c_allocator`, `include/globals.h:504`) | Its fifth virtual slot (`+0x10`) is called with the size and `0x27` pushed, and returns the new block. It pops both (`ret 8`); the stack depth agrees at every join. `c_allocator` calls the slot `slot4`; the repository's `c_havok_abstract_allocator` names it `allocate16(long size, long memory_class)` (`include/havok_memory_pools.h:39`) |
-| `g_51e9a4` (`hkWorld *`, `src/havok_world.cpp:520`) | The physics world. `havok_world_get_fixed_body` (`third:havok`, 4 bytes) returns its `+0x38`: `mov eax, [ecx+0x38]`. `havok_constraint_resolve_body_frames` makes that the second body when an element has no second body (`src/havok_components.cpp:2580`). This document calls it the world's body; that it is Havok's fixed body is inferred |
+| `g_havok_memory_allocator` (`c_allocator`, `include/globals.h:504`) | Its fifth virtual slot (`+0x10`) is called with the size and `0x27` pushed, and returns the new block. It pops both (`ret 8`); the stack depth agrees at every join. `c_allocator` calls the slot `slot4`; the repository's `c_havok_abstract_allocator` names it `allocate16(long size, long memory_class)` (`include/havok_memory_pools.h:39`) |
+| `g_physics_simulation_world` (`hkWorld *`, `src/havok_world.cpp:520`) | The physics world. `havok_world_get_fixed_body` (`third:havok`, 4 bytes) returns its `+0x38`: `mov eax, [ecx+0x38]`. `havok_constraint_resolve_body_frames` makes that the second body when an element has no second body (`src/havok_components.cpp:2580`). This document calls it the world's body; that it is Havok's fixed body is inferred |
 | `0x45dc54` | π/180, which converts the angle limits to radians |
-| `g_45dbd8` (`include/globals.h:507`) | 0.0, compared with the override strength |
+| `g_math_real_zero` (`include/globals.h:507`) | 0.0, compared with the override strength |
 
 ## The function
 
@@ -339,7 +339,7 @@ matching group wins (`0x1d3647`–`0x1d367f`).
 **The steps.** Each kind:
 1. Initializes its local with a library routine (`ecx` = the local).
 2. Fills it with a builder, except kind 4, which fills it inline.
-3. Allocates a block of its size from `g_480118` (`allocate16`).
+3. Allocates a block of its size from `g_havok_memory_allocator` (`allocate16`).
 4. Stores the size in the block's word `+4`
    (`c_havok_reference_counted::allocation_size`, `include/havok_reference.h:16`).
 5. Constructs the constraint in the block from the local (`ecx` = the block,
@@ -435,7 +435,7 @@ That appends `{type, index, NONE, constraint}` to the component's
 2. If `unknown7c` is empty, it returns (`0x1d7e5a` to `0x1d7ecb`; the `ret` is
    at `0x1d7ed1`).
 3. For each element (`0x1d7e60`–`0x1d7e8b`), it compares the constraint's
-   `entity_b` (`+0x10`, `0x1d7e70`) with `havok_world_get_fixed_body(g_51e9a4)`
+   `entity_b` (`+0x10`, `0x1d7e70`) with `havok_world_get_fixed_body(g_physics_simulation_world)`
    (`0x1d7e73`).
 4. If none matches, it returns with `flag10` clear (`0x1d7e93`).
 5. On the first match, it checks `unknown18`. If that is not NONE, and

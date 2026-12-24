@@ -19,11 +19,11 @@ void __stdcall havok_object_on_deactivation(long arg_0)
 {
  long const *local_5 = &arg_0;
  long local_6 = *local_5 & 0xffff;
- byte *local_2 = ((s_havok_deactivation_header *)g_4e0300->data)[local_6].field_8;
- s_havok_deactivation_header *local_1 = &((s_havok_deactivation_header *)g_4e0300->data)[local_6];
+ byte *local_2 = ((s_havok_deactivation_header *)g_object_headers->data)[local_6].field_8;
+ s_havok_deactivation_header *local_1 = &((s_havok_deactivation_header *)g_object_headers->data)[local_6];
  if ((1 << local_1->field_3) & 1)
  {
-  byte *local_3 = ((s_havok_deactivation_header *)g_4e0300->data)[local_6].field_8;
+  byte *local_3 = ((s_havok_deactivation_header *)g_object_headers->data)[local_6].field_8;
   if (local_3[0x34b] == 1 && local_3[0x3dc] == 3)
    biped_exit_ragdoll(*local_5, 0);
  }

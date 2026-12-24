@@ -47,7 +47,7 @@ void actor_reset_unit_controls(long actor_index)
 	actor->flags = 0;
 	actor->field_820 = 0.0f;
 	actor->field_824 = 0.0f;
-	actor->field_814 = *g_4687a4;
+	actor->field_814 = *g_real_math_zero_vector3d;
 	actor->field_800 = NONE;
 	actor->field_7fc = 0x6000086;
 }
@@ -139,7 +139,7 @@ bool game_is_team_hostile(short first, short second);
 PRIVATE __forceinline s_actor_point_group *actor_point_next_group(s_actor_point_request *request)
 {
 	s_actor_point_group *result = NULL;
-	if (g_4f55d0->active)
+	if (g_ai_shared_state->active)
 	{
 		s_record_pool *pool = request->pool;
 		long index = record_pool_get_next_used_index(pool, request->datum_index + 1);
@@ -190,7 +190,7 @@ s_actor_moving *actor_find_next_nearby(s_actor_point_request *request)
 					if (sqrt(length_sq3f(&delta)) < request->radius + 6.0)
 					{
 						request->index = request->group_index;
-						request->actors.next_index = ((s_actor_point_group *)g_502420->data)[request->index & 0xffff].first_actor;
+						request->actors.next_index = ((s_actor_point_group *)g_clumps->data)[request->index & 0xffff].first_actor;
 						break;
 					}
 				}
@@ -221,9 +221,9 @@ done:
 
 __forceinline void actor_point_iterator_initialize(s_record_pool_iterator *iterator)
 {
-	if (g_4f55d0->active)
+	if (g_ai_shared_state->active)
 	{
-		iterator->data = g_502420;
+		iterator->data = g_clumps;
 		iterator->index = NONE;
 		iterator->datum_index = NONE;
 	}
@@ -279,7 +279,7 @@ void actor_record_impulse(long actor_index, const vector3f *direction, real magn
 		actor->magnitude = magnitude;
 		actor->direction = *direction;
 		if (vector3f_normalize_get_length(&actor->direction) == 0.0f)
-			actor->direction = *g_4687a8;
+			actor->direction = *g_real_math_forward3d;
 	}
 }
 
@@ -323,7 +323,7 @@ short actor_behavior_find_level(long owner_index, short type);
 bool actor_get_firing_direction(long actor_index, vector3f *direction)
 {
 	const long *index_reference = &actor_index;
-	s_actor_moving *actor = (s_actor_moving *)(g_4f55f0->data + (*index_reference & 0xffff) * sizeof(s_actor_moving));
+	s_actor_moving *actor = (s_actor_moving *)(g_actors->data + (*index_reference & 0xffff) * sizeof(s_actor_moving));
 	bool result = false;
 	if (actor->prop_index != NONE)
 	{
@@ -375,29 +375,29 @@ void actor_schedule_periodic_updates(long actor_index)
 	bool eligible = actor_can_update_path_location(actor_index);
 	if (eligible)
 	{
-		s_game_time_globals *time = g_510c54;
-		if (!((s_ai_periodic_view *)g_4f55d0)->first_used && actor->first_ticks > ((s_ai_periodic_view *)g_4f55d0)->first_threshold &&
+		s_game_time_globals *time = g_game_time_globals;
+		if (!((s_ai_periodic_view *)g_ai_shared_state)->first_used && actor->first_ticks > ((s_ai_periodic_view *)g_ai_shared_state)->first_threshold &&
 			actor->first_ticks * time->rate > 0.5f)
 		{
 			actor->first_ticks = 0;
-			((s_ai_periodic_view *)g_4f55d0)->first_used = true;
+			((s_ai_periodic_view *)g_ai_shared_state)->first_used = true;
 			first = true;
 		}
-		else if (actor->first_ticks > ((s_ai_periodic_view *)g_4f55d0)->first_maximum)
-			((s_ai_periodic_view *)g_4f55d0)->first_maximum = actor->first_ticks;
+		else if (actor->first_ticks > ((s_ai_periodic_view *)g_ai_shared_state)->first_maximum)
+			((s_ai_periodic_view *)g_ai_shared_state)->first_maximum = actor->first_ticks;
 	}
 	actor->update_first = first;
 	bool second = false;
-	s_game_time_globals *time = g_510c54;
-	if (!((s_ai_periodic_view *)g_4f55d0)->second_used && actor->second_ticks > ((s_ai_periodic_view *)g_4f55d0)->second_threshold &&
+	s_game_time_globals *time = g_game_time_globals;
+	if (!((s_ai_periodic_view *)g_ai_shared_state)->second_used && actor->second_ticks > ((s_ai_periodic_view *)g_ai_shared_state)->second_threshold &&
 		actor->second_ticks * time->rate > 0.5f)
 	{
 		actor->second_ticks = 0;
-		((s_ai_periodic_view *)g_4f55d0)->second_used = true;
+		((s_ai_periodic_view *)g_ai_shared_state)->second_used = true;
 		second = true;
 	}
-	else if (actor->second_ticks > ((s_ai_periodic_view *)g_4f55d0)->second_maximum)
-		((s_ai_periodic_view *)g_4f55d0)->second_maximum = actor->second_ticks;
+	else if (actor->second_ticks > ((s_ai_periodic_view *)g_ai_shared_state)->second_maximum)
+		((s_ai_periodic_view *)g_ai_shared_state)->second_maximum = actor->second_ticks;
 	actor->update_second = second;
 }
 
@@ -434,7 +434,7 @@ real actor_get_jump_speed(long actor_index)
 	{
 		short index = (height_index < 6 ? height_index : 6) - 1;
 		real height = 0.0f;
-		s_height_globals *globals = (s_height_globals *)g_4e034c;
+		s_height_globals *globals = (s_height_globals *)g_globals_tag;
 		if (index >= 0 && index < 6 && globals && globals->count > 0)
 			height = globals->table->heights[index];
 		result = (real)sqrt((height * 2.0f) * 6.417322635650635f);
@@ -500,7 +500,7 @@ void actor_apply_unit_controls(long actor_index)
 {
 	s_actor_control_view *actor = (s_actor_control_view *)actor_moving_get(actor_index);
 	s_unit_control_view *unit = (s_unit_control_view *)moving_object_get(actor->unit_index);
-	if (unit->player_index == NONE || *((byte *)g_4e8c20 + 6))
+	if (unit->player_index == NONE || *((byte *)g_local_player_assignments + 6))
 	{
 		s_actor_control_request state;
 		unit_control_state_set_defaults((s_unit_control_input *)&state);
@@ -520,8 +520,8 @@ void actor_apply_unit_controls(long actor_index)
 			actor->reset = false;
 		}
 		unit_apply_control_state(actor->unit_index, &state);
-		if (unit->simulation_index != NONE && !g_4cf772 && *(long *)((byte *)g_4cf77c + 8) != 0)
-			simulation_world_set_actor_control((c_simulation_world_state *)g_4cf77c, unit->simulation_index, (const dword *)&state);
+		if (unit->simulation_index != NONE && !g_simulation_halted && *(long *)((byte *)g_simulation_shared_game + 8) != 0)
+			simulation_world_set_actor_control((c_simulation_world_state *)g_simulation_shared_game, unit->simulation_index, (const dword *)&state);
 	}
 }
 
@@ -588,13 +588,13 @@ void actor_refresh_movement_state(long actor_index)
 		{
 			long resolved = carrier;
 			long root = object_get_controlling_parent(carrier);
-			if (((s_moving_object_header *)g_4e0300->data)[root & 0xffff].type == 1)
+			if (((s_moving_object_header *)g_object_headers->data)[root & 0xffff].type == 1)
 				resolved = root;
 			byte *carrier_object = (byte *)moving_object_get(resolved);
 			actor->unknown26c = resolved;
 			if (*(long *)(carrier_object + 0x248) == actor->unit_index)
 			{
-				byte *definition = g_4e3b44[*(long *)carrier_object & 0xffff].bytes;
+				byte *definition = g_tag_instances[*(long *)carrier_object & 0xffff].bytes;
 				if (*(short *)(definition + 0x1f0) != 6)
 				{
 					actor->unknown266 = true;
@@ -621,7 +621,7 @@ void actor_refresh_movement_state(long actor_index)
 		parent_index = *(long *)(object + 0x14);
 		if (parent_index != NONE)
 		{
-			s_moving_object_header *header = &((s_moving_object_header *)g_4e0300->data)[parent_index & 0xffff];
+			s_moving_object_header *header = &((s_moving_object_header *)g_object_headers->data)[parent_index & 0xffff];
 			if ((1 << header->type) & 3)
 			{
 				parent = header->object;
@@ -637,7 +637,7 @@ void actor_refresh_movement_state(long actor_index)
 				}
 				if (!actor->unknown268 && !actor->unknown266 && *(short *)(object + 0x1fc) != NONE)
 				{
-					s_unit_definition const *definition = (s_unit_definition const *)g_4e3b44[*(long *)parent & 0xffff].bytes;
+					s_unit_definition const *definition = (s_unit_definition const *)g_tag_instances[*(long *)parent & 0xffff].bytes;
 					actor_bytes[0x269] = (byte)((*(dword *)((byte *)definition->unit.seats.address + *(short *)(object + 0x1fc) * 0xb0) >> 11) & 1);
 				}
 			}
@@ -653,7 +653,7 @@ void actor_refresh_movement_state(long actor_index)
 		if (*(byte *)(object + 0xaa) == 0 && actor->unknown26c == NONE)
 		{
 			byte *unit = (byte *)moving_object_get(actor->unit_index);
-			if (*(signed char *)(unit + 0x399) * g_510c54->rate >= 0.2f &&
+			if (*(signed char *)(unit + 0x399) * g_game_time_globals->rate >= 0.2f &&
 				*(short *)(unit + *(short *)(unit + 0x346) + 0x36) == 0)
 				actor->unknown264 = true;
 		}
@@ -666,16 +666,16 @@ void actor_refresh_movement_state(long actor_index)
 			if (normalize2d((point2f *)&actor->unknown290) > 0.0f)
 				actor->unknown290.k = 0.0f;
 			else
-				actor->unknown290 = *g_4687a8;
+				actor->unknown290 = *g_real_math_forward3d;
 		}
 		if (actor->unknown268)
 		{
 			long held_index = actor->unknown274;
-			s_moving_object_header *header = &((s_moving_object_header *)g_4e0300->data)[held_index & 0xffff];
+			s_moving_object_header *header = &((s_moving_object_header *)g_object_headers->data)[held_index & 0xffff];
 			byte *held = header->object;
 			byte held_bit = 0;
 			if (header->type == 1)
-				held_bit = (byte)((*(dword *)(g_4e3b44[*(long *)held & 0xffff].bytes + 0x1ec) >> 8) & 1);
+				held_bit = (byte)((*(dword *)(g_tag_instances[*(long *)held & 0xffff].bytes + 0x1ec) >> 8) & 1);
 			if (held_bit)
 				object_get_facing_vector(held_index, (vector3f *)(actor_bytes + 0x29c));
 			else
@@ -686,7 +686,7 @@ void actor_refresh_movement_state(long actor_index)
 		*(vector3f *)(actor_bytes + 0x2a8) = *(vector3f *)(object + 0x18c);
 		vector3f *left = (vector3f *)(actor_bytes + 0x2b4);
 		vector3f *forward = (vector3f *)(actor_bytes + 0x2c0);
-		cross3f_staged(g_4687b0, (vector3f *)(actor_bytes + 0x2a8), left);
+		cross3f_staged(g_real_math_up3d, (vector3f *)(actor_bytes + 0x2a8), left);
 		vector3f_normalize_get_length(left);
 		cross3f_staged((vector3f *)(actor_bytes + 0x2a8), left, forward);
 		*(long *)(actor_bytes + 0x2d0) = *(long *)(object + 0xec);
@@ -727,7 +727,7 @@ void __stdcall actor_on_damage(long actor_index, word type, long object_index, r
 		if (prop_ref_index != NONE)
 		{
 			s_prop_datum *reference = prop_ref_get(prop_ref_index);
-			if (reference->tracking_index == NONE && g_470f10[reference->type].unknown8 == 2)
+			if (reference->tracking_index == NONE && g_ai_prop_types_table[reference->type].unknown8 == 2)
 				prop_tracking_ensure(actor_index, prop_ref_index, 3);
 			actor_force_prop_update(actor_index, prop_ref_index);
 			s_prop_tracking_view *view = NULL;
@@ -762,7 +762,7 @@ void __stdcall actor_on_damage(long actor_index, word type, long object_index, r
 						if (player == actor->unknown31c || player == NONE)
 						{
 							actor->unknown31c = player;
-							actor->unknown31e += (short)real_to_long((real)g_510c54->field_2_3 * 0.6f);
+							actor->unknown31e += (short)real_to_long((real)g_game_time_globals->field_2_3 * 0.6f);
 						}
 					}
 				}
@@ -773,10 +773,10 @@ void __stdcall actor_on_damage(long actor_index, word type, long object_index, r
 	s_actor_view *actor = actor_get(actor_index);
 	if (amount > 0.0f)
 	{
-		long time = g_510c54->game_time;
+		long time = g_game_time_globals->game_time;
 		/* the interval test looks the actor up again (retail forms the actor pointer with a lea) */
 		if (*(long *)((byte *)actor_get(actor_index) + 0x308) == NONE
-			|| time - *(long *)((byte *)actor_get(actor_index) + 0x308) > g_510c54->field_2_3)
+			|| time - *(long *)((byte *)actor_get(actor_index) + 0x308) > g_game_time_globals->field_2_3)
 		{
 			if (actor->unknown018 != NONE)
 				vocalization_request(3, actor->unknown018, object_index, NONE, type, NULL);
@@ -786,7 +786,7 @@ void __stdcall actor_on_damage(long actor_index, word type, long object_index, r
 		if (actor->unknown018 != NONE)
 		{
 			actor = actor_get(actor_index);
-			short ticks = g_510c54->field_2_3 * 2;
+			short ticks = g_game_time_globals->field_2_3 * 2;
 			unit_animation_channel_blend_set(actor->unknown018, 12, 1.0f, 0.5f);
 			*(short *)((byte *)actor + 0x6ce) = ticks;
 		}
@@ -805,7 +805,7 @@ void __stdcall actor_on_damage(long actor_index, word type, long object_index, r
 				s_slot_object_view *child = object_get(child_index);
 				if (child->type == 5)
 				{
-					s_actor_child_limit_view *definition = (s_actor_child_limit_view *)g_4e3b44[child->tag_index & 0xffff].bytes;
+					s_actor_child_limit_view *definition = (s_actor_child_limit_view *)g_tag_instances[child->tag_index & 0xffff].bytes;
 					if (TEST_FIELD_BIT(definition->limited))
 					{
 						if (!first_definition)
@@ -831,18 +831,18 @@ void __fastcall actor_on_weapon_trade(long actor_index, long old_weapon, long pl
 {
  long const *player_reference = &player_index;
  long const *weapon_reference = &new_weapon;
- byte *player = g_4e8c24->data + (*player_reference & 0xffff) * 0x21c;
+ byte *player = g_player_records->data + (*player_reference & 0xffff) * 0x21c;
  real old_value = 0.0f;
  real new_value = 0.0f;
  if (old_weapon != NONE)
  {
-  byte *object = *(byte **)(g_4e0300->data + (old_weapon & 0xffff) * 12 + 8);
-  old_value = *(real *)(g_4e3b44[*(long *)object & 0xffff].bytes + 0x238);
+  byte *object = *(byte **)(g_object_headers->data + (old_weapon & 0xffff) * 12 + 8);
+  old_value = *(real *)(g_tag_instances[*(long *)object & 0xffff].bytes + 0x238);
  }
  if (*weapon_reference != NONE)
  {
-  byte *object = *(byte **)(g_4e0300->data + (*weapon_reference & 0xffff) * 12 + 8);
-  new_value = *(real *)(g_4e3b44[*(long *)object & 0xffff].bytes + 0x238);
+  byte *object = *(byte **)(g_object_headers->data + (*weapon_reference & 0xffff) * 12 + 8);
+  new_value = *(real *)(g_tag_instances[*(long *)object & 0xffff].bytes + 0x238);
  }
  if (new_value > old_value)
  {
@@ -902,10 +902,10 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 {
 	long actor_index = NONE;
 	{
-		byte *definition = g_4e3b44[character_index & 0xffff].bytes;
+		byte *definition = g_tag_instances[character_index & 0xffff].bytes;
 		long unit_index = NONE, perception_index = NONE;
 		byte *flags = (byte *)character_general_settings_get(character_index);
-		byte *squad = squad_index == NONE ? NULL : *(byte **)((byte *)g_4e0350 + 0x164) + (squad_index & 0xffff) * 0x74;
+		byte *squad = squad_index == NONE ? NULL : *(byte **)((byte *)g_scenario + 0x164) + (squad_index & 0xffff) * 0x74;
 		if (substitute && squad && squad_index != NONE)
 		{
 			bool replace = true;
@@ -919,7 +919,7 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 				if (replace)
 				{
 					character_index = *(long *)(definition + 0x28);
-					definition = g_4e3b44[character_index & 0xffff].bytes;
+					definition = g_tag_instances[character_index & 0xffff].bytes;
 					flags = (byte *)character_general_settings_get(character_index);
 				}
 			}
@@ -947,7 +947,7 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 				{
 					long primary = NONE, secondary = NONE;
 					short grenade = NONE;
-					byte *scenario = (byte *)g_4e0350;
+					byte *scenario = (byte *)g_scenario;
 					long primary_index = NONE;
 					if (*(short *)(data + 0x22) != NONE) primary_index = *(short *)(data + 0x22);
 					else if (squad && *(short *)(squad + 0x3c) != NONE) primary_index = *(short *)(squad + 0x3c);
@@ -1018,7 +1018,7 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 				{
 					long weapon = unit_inventory_weapon_index(actor->unknown018, ai_object_get(actor->unknown018)->current_weapon);
 					if (weapon != NONE &&
-						*(long *)(g_4e3b44[ai_object_get(weapon)->definition_index & 0xffff].bytes + 0x2f4) != NONE)
+						*(long *)(g_tag_instances[ai_object_get(weapon)->definition_index & 0xffff].bytes + 0x2f4) != NONE)
 						actor->unknown22a = true;
 				}
 				if (actor->unknown018 != NONE && (data[0x1c] & 0x10))
@@ -1042,7 +1042,7 @@ void actor_initialize_unit_loadout(long primary_tag, long character_index, long 
 	real *limits = (real *)character_vitality_settings_get(character_index);
 	if (limits)
 	{
-		short difficulty = g_4e6948->state == 1 ? g_4e6948->difficulty : (short)1;
+		short difficulty = g_current_game_options->state == 1 ? g_current_game_options->difficulty : (short)1;
 		real body, shield;
 		switch (difficulty)
 		{
@@ -1072,7 +1072,7 @@ void actor_initialize_unit_loadout(long primary_tag, long character_index, long 
 			shield = limits[2];
 			break;
 		}
-		if (g_4e6948->state == 1 && g_4f55dc[12])
+		if (g_current_game_options->state == 1 && g_campaign_modifiers_active[12])
 		{
 			body *= 2.0f;
 			shield *= 2.0f;
@@ -1108,7 +1108,7 @@ void actor_initialize_unit_loadout(long primary_tag, long character_index, long 
 		{
 			short lower = *(short *)(settings + 0x34);
 			short upper = (short)(*(short *)(settings + 0x36) + 1);
-			long count = ((random_next(&g_4e7408->unknown0) * (upper - lower)) >> 16) + lower;
+			long count = ((random_next(&g_random_seeds->unknown0) * (upper - lower)) >> 16) + lower;
 			unit_give_grenades(unit_index, grenade_type, count);
 		}
 	}
@@ -1117,7 +1117,7 @@ void actor_initialize_unit_loadout(long primary_tag, long character_index, long 
 bool __stdcall actor_update_object_knowledge(long actor_index, long object_index, long type,
 	long prop_index, long unknown, long reference_index);
 
-extern long g_46fc80;
+extern long g_ai_current_actor_index;
 void actor_behavior_stamp_running(long actor_index);
 void actor_schedule_periodic_updates(long actor_index);
 void actor_refresh_sight_and_memory(long actor_index);
@@ -1147,7 +1147,7 @@ void actor_refresh_movement_state(long actor_index);
 void actor_run_behavior_tick(long actor_index)
 {
 	byte *actor = (byte *)actor_get(actor_index);
-	g_46fc80 = actor_index;
+	g_ai_current_actor_index = actor_index;
 	if (actor[6])
 	{
 		actor_behavior_stamp_running(actor_index);
@@ -1181,14 +1181,14 @@ void actor_run_behavior_tick(long actor_index)
 			actor_apply_unit_controls(actor_index);
 		}
 	}
-	g_46fc80 = NONE;
+	g_ai_current_actor_index = NONE;
 }
 
 // Schedules active actors, removes those marked for deletion and refreshes movement before behavior.
 // @retail 0x1e2f50
 void actor_update_all()
 {
-	byte *globals = (byte *)g_4f55d0;
+	byte *globals = (byte *)g_ai_shared_state;
 	*(short *)(globals + 6) = *(short *)(globals + 8);
 	globals[3] = false;
 	globals[4] = false;
@@ -1202,7 +1202,7 @@ void actor_update_all()
 	s_actor_iterator iterator;
 	if (globals[1])
 	{
-		iterator.iterator.data = g_4f55f0;
+		iterator.iterator.data = g_actors;
 		iterator.iterator.index = NONE;
 		iterator.iterator.datum_index = NONE;
 		iterator.active_only = true;
@@ -1211,7 +1211,7 @@ void actor_update_all()
 	while ((actor = (byte *)actor_iterator_advance(&iterator)) != NULL) actor[0x48] = false;
 	if (globals[1])
 	{
-		iterator.iterator.data = g_4f55f0;
+		iterator.iterator.data = g_actors;
 		iterator.iterator.index = NONE;
 		iterator.iterator.datum_index = NONE;
 		iterator.active_only = true;
@@ -1226,7 +1226,7 @@ void actor_update_all()
 	{
 		if (globals[1])
 		{
-			iterator.iterator.data = g_4f55f0;
+			iterator.iterator.data = g_actors;
 			iterator.iterator.index = NONE;
 			iterator.iterator.datum_index = NONE;
 			iterator.active_only = true;
@@ -1258,7 +1258,7 @@ void actor_update_all()
 		else if (*(short *)(actor + 0x84) > 0)
 		{
 			long index = iterator.actor_index;
-			g_46fc80 = index;
+			g_ai_current_actor_index = index;
 			if (actor_can_update(index)) actor_refresh_movement_state(index);
 		}
 	}
@@ -1295,7 +1295,7 @@ void swarm_apply_impulse(long perception_index, vector3f const *velocity);
 // @retail 0x1e0fe0
 long actor_spawn_on_unit_death(point3f const *point, long unit_index, long character_index, short mode)
 {
-	byte *object = *(byte **)(g_4e0300->data + (unit_index & 0xffff) * 12 + 8);
+	byte *object = *(byte **)(g_object_headers->data + (unit_index & 0xffff) * 12 + 8);
 	short const *mode_reference = &mode;
 	long squad_index = NONE;
 	byte cleanup = false;
@@ -1320,7 +1320,7 @@ long actor_spawn_on_unit_death(point3f const *point, long unit_index, long chara
 		byte *actor = (byte *)actor_get(result);
 		if (*(long *)(actor + 0x30) == NONE)
 		{
-			*(short *)(actor + 0x2c) = g_510c54->field_2_3;
+			*(short *)(actor + 0x2c) = g_game_time_globals->field_2_3;
 			actor[0x3c] = true;
 			actor_change_activation(result, true);
 		}
@@ -1347,7 +1347,7 @@ void __stdcall actor_on_projectile_attached(long object_index, long actor_index)
 {
 	long const *actor_reference = &actor_index;
 	s_ai_object *object = ai_object_get(object_index);
-	if (*(real *)(g_4e3b44[object->definition_index & 0xffff].bytes + 0xd0) > 0.0f)
+	if (*(real *)(g_tag_instances[object->definition_index & 0xffff].bytes + 0xd0) > 0.0f)
 		actor_update_object_knowledge(*actor_reference, object_index, 4, NONE, NONE, NONE);
 }
 
@@ -1385,7 +1385,7 @@ bool actor_can_update(long actor_index)
 	}
 	else
 		*((byte *)actor + 0x506) = 0;
-	if (*(short *)((byte *)actor + 0x3e) != g_4686c4 && !actor_update_bsp_locations(actor_index))
+	if (*(short *)((byte *)actor + 0x3e) != g_scenario_loaded_structure && !actor_update_bsp_locations(actor_index))
 	{
 		*(long *)((byte *)actor + 0x34) = actor->unknown030;
 		squad_remove_actor(actor_index, false);
@@ -1394,8 +1394,8 @@ bool actor_can_update(long actor_index)
 		if (current->unknown009)
 		{
 			current->unknown009 = false;
-			*(long *)((byte *)current + 0x10) = g_510c54->game_time;
-			--*(short *)((byte *)g_4f55d0 + 0x36a);
+			*(long *)((byte *)current + 0x10) = g_game_time_globals->game_time;
+			--*(short *)((byte *)g_ai_shared_state + 0x36a);
 		}
 		result = false;
 	}
@@ -1453,7 +1453,7 @@ void actor_remove_and_adjust_drops(long actor_index)
 	if (actor->unknown084 == 4 && actor->unknown086 >= 3 && actor->unknown018 != NONE)
 	{
 		s_ai_object *unit = ai_object_get(actor->unknown018);
-		s_record_pool *objects = g_4e0300;
+		s_record_pool *objects = g_object_headers;
 		if ((unit->flags134 & 1) && *(signed char *)((byte *)unit + 0x1f5) > 0 &&
 			(unit_inventory_weapon_index(actor->unknown018, ((s_ai_object_header *)objects->data)[actor->unknown018 & 0xffff].object->current_weapon) != NONE ||
 			unit_inventory_weapon_index(actor->unknown018, *((signed char *)((s_ai_object_header *)objects->data)[actor->unknown018 & 0xffff].object + 0x213)) != NONE))
@@ -1474,7 +1474,7 @@ void actor_remove_and_adjust_drops(long actor_index)
 					increased = 0.6f;
 				probability = probability > increased ? probability : increased;
 			}
-			if (probability > random_draw_fraction(&g_4e7408->unknown0))
+			if (probability > random_draw_fraction(&g_random_seeds->unknown0))
 			{
 				real delay;
 				if (weapon_options && *(real *)(weapon_options + 0x5c) != 0.0f)
@@ -1483,7 +1483,7 @@ void actor_remove_and_adjust_drops(long actor_index)
 						(*(real *)(weapon_options + 0x5c) > 1.3f ? 1.3f : *(real *)(weapon_options + 0x5c));
 				}
 				else
-					delay = random_real_between(&g_4e7408->unknown0, NULL, 0, 0.8f, 1.3f);
+					delay = random_real_between(&g_random_seeds->unknown0, NULL, 0, 0.8f, 1.3f);
 				long ticks = game_time_seconds_to_ticks(delay);
 				unit_force_buttons_for_ticks(actor->unknown018, (short)ticks, 0x210000);
 				((byte *)unit)[0x1f5] = (byte)ticks;
@@ -1499,7 +1499,7 @@ void actor_remove_and_adjust_drops(long actor_index)
 		for (long s = 0; s < 2; s++)
 		{
 			long const *unit_index = &actor->unknown018;
-			s_record_pool *objects = g_4e0300;
+			s_record_pool *objects = g_object_headers;
 			short slot = (&((s_ai_object_header *)objects->data)[*unit_index & 0xffff].object->current_weapon)[s];
 			long weapon = NONE;
 			if (slot != NONE)
@@ -1507,8 +1507,8 @@ void actor_remove_and_adjust_drops(long actor_index)
 			weapons[s] = weapon;
 		}
 		if (!function_2ac270_get(9) &&
-			(!g_4f55d0->unknown340 || (grenade_options &&
-			*(real *)(grenade_options + 0x38) > random_next_real(&g_4e7408->unknown0, NULL, 0))))
+			(!g_ai_shared_state->unknown340 || (grenade_options &&
+			*(real *)(grenade_options + 0x38) > random_next_real(&g_random_seeds->unknown0, NULL, 0))))
 			*(short *)((byte *)unit + 0x23e) = 0;
 		if (weapon_options)
 		{
@@ -1518,9 +1518,9 @@ void actor_remove_and_adjust_drops(long actor_index)
 				{
 					if (*(real *)(weapon_options + 0x8c) > 0.0f || *(real *)(weapon_options + 0x90) > 0.0f)
 					{
-						real fraction = random_real_between(&g_4e7408->unknown0, NULL, 0,
+						real fraction = random_real_between(&g_random_seeds->unknown0, NULL, 0,
 							*(real *)(weapon_options + 0x8c), *(real *)(weapon_options + 0x90));
-						if (g_4e6948->state == 1 && g_4f55dc[4])
+						if (g_current_game_options->state == 1 && g_campaign_modifiers_active[4])
 							fraction *= 0.5f;
 						weapon_set_ammunition_fraction(weapons[i], fraction);
 					}
@@ -1530,8 +1530,8 @@ void actor_remove_and_adjust_drops(long actor_index)
 						short upper = (short)(*(short *)(weapon_options + 0x96) + 1);
 						short rounds[2];
 						memset(rounds, 0, sizeof(rounds));
-						rounds[0] = (short)((((upper - minimum) * random_next(&g_4e7408->unknown0)) >> 16) + minimum);
-						if (g_4e6948->state == 1 && g_4f55dc[4])
+						rounds[0] = (short)((((upper - minimum) * random_next(&g_random_seeds->unknown0)) >> 16) + minimum);
+						if (g_current_game_options->state == 1 && g_campaign_modifiers_active[4])
 							rounds[0] = (short)(rounds[0] * 0.5f);
 						weapon_assign_ammunition_per_magazine(weapons[i], rounds);
 					}

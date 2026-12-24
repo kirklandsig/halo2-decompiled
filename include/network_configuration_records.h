@@ -7,7 +7,7 @@
 // The network configuration (retail 0x4ce040, 0x1730 bytes): the tuning values of the
 // network session, the simulation and the bandwidth controller. network_configuration_set_defaults
 // fills it in; it can be replaced by a .dat configuration file (the wide string in
-// src/network_tuning_defaults.cpp), downloaded from Xbox Live title storage through the online file g_477058. The field names give their offsets.
+// src/network_tuning_defaults.cpp), downloaded from Xbox Live title storage through the online file g_network_configuration_online_file. The field names give their offsets.
 
 struct s_connection_config
 {
@@ -438,36 +438,36 @@ struct s_online_file
 	long unknown2c;
 };
 
-extern s_network_configuration g_4ce040;
-#define g_network_configuration g_4ce040
-extern s_online_file g_477058;
+extern s_network_configuration g_network_tuning_configuration;
+#define g_network_configuration g_network_tuning_configuration
+extern s_online_file g_network_configuration_online_file;
 
 /* The event senders read the timeout at +4 in each 0x14-byte entry. */
-#define g_4ced64 (g_network_configuration.entries_d20[0].value4)
-#define g_4ced78 (g_network_configuration.entries_d20[1].value4)
-#define g_4ced8c (g_network_configuration.entries_d20[2].value4)
-#define g_4ceda0 (g_network_configuration.entries_d20[3].value4)
-#define g_4cedb4 (g_network_configuration.entries_d20[4].value4)
-#define g_4cedc8 (g_network_configuration.entries_d20[5].value4)
-#define g_4ceddc (g_network_configuration.entries_d20[6].value4)
-#define g_4cedf0 (g_network_configuration.entries_d20[7].value4)
-#define g_4cee04 (g_network_configuration.entries_d20[8].value4)
-#define g_4cee18 (g_network_configuration.entries_d20[9].value4)
-#define g_4cee2c (g_network_configuration.entries_d20[10].value4)
-#define g_4cee40 (g_network_configuration.entries_d20[11].value4)
-#define g_4cee54 (g_network_configuration.entries_d20[12].value4)
-#define g_4cee68 (g_network_configuration.entries_d20[13].value4)
-#define g_4cee7c (g_network_configuration.entries_d20[14].value4)
-#define g_4cee90 (g_network_configuration.entries_d20[15].value4)
-#define g_4ceea4 (g_network_configuration.entries_d20[16].value4)
-#define g_4ceeb8 (g_network_configuration.entries_d20[17].value4)
-#define g_4ceecc (g_network_configuration.entries_d20[18].value4)
-#define g_4ceee0 (g_network_configuration.entries_d20[19].value4)
-#define g_4ceef4 (g_network_configuration.entries_d20[20].value4)
-#define g_4cef08 (g_network_configuration.entries_d20[21].value4)
-#define g_4cef1c (g_network_configuration.entries_d20[22].value4)
-#define g_4cef44 (g_network_configuration.entries_d20[24].value4)
-#define g_4cef58 (g_network_configuration.entries_d20[25].value4)
+#define g_simulation_event_damage_aftermath_timeout (g_network_configuration.entries_d20[0].value4)
+#define g_simulation_event_section_damage_timeout (g_network_configuration.entries_d20[1].value4)
+#define g_simulation_event_surface_damage_timeout (g_network_configuration.entries_d20[2].value4)
+#define g_simulation_event_projectile_attached_timeout (g_network_configuration.entries_d20[3].value4)
+#define g_simulation_event_projectile_effect_timeout (g_network_configuration.entries_d20[4].value4)
+#define g_simulation_event_projectile_impact_timeout (g_network_configuration.entries_d20[5].value4)
+#define g_simulation_event_projectile_object_impact_timeout (g_network_configuration.entries_d20[6].value4)
+#define g_simulation_event_game_engine_timeout (g_network_configuration.entries_d20[7].value4)
+#define g_simulation_event_vehicle_board_timeout (g_network_configuration.entries_d20[8].value4)
+#define g_simulation_event_pickup_timeout (g_network_configuration.entries_d20[9].value4)
+#define g_simulation_event_weapon_effect_timeout (g_network_configuration.entries_d20[10].value4)
+#define g_simulation_event_vehicle_exit_timeout (g_network_configuration.entries_d20[11].value4)
+#define g_simulation_event_weapon_fire_timeout (g_network_configuration.entries_d20[12].value4)
+#define g_simulation_event_weapon_reload_timeout (g_network_configuration.entries_d20[13].value4)
+#define g_simulation_event_grenade_start_timeout (g_network_configuration.entries_d20[14].value4)
+#define g_simulation_event_melee_start_timeout (g_network_configuration.entries_d20[15].value4)
+#define g_simulation_event_weapon_pickup_timeout (g_network_configuration.entries_d20[16].value4)
+#define g_simulation_event_weapon_put_away_timeout (g_network_configuration.entries_d20[17].value4)
+#define g_simulation_event_weapon_drop_timeout (g_network_configuration.entries_d20[18].value4)
+#define g_simulation_event_vehicle_flip_timeout (g_network_configuration.entries_d20[19].value4)
+#define g_simulation_event_vehicle_trick_timeout (g_network_configuration.entries_d20[20].value4)
+#define g_simulation_event_device_touch_timeout (g_network_configuration.entries_d20[21].value4)
+#define g_simulation_event_grenade_release_timeout (g_network_configuration.entries_d20[22].value4)
+#define g_simulation_event_vehicle_entry_timeout (g_network_configuration.entries_d20[24].value4)
+#define g_simulation_event_player_boot_timeout (g_network_configuration.entries_d20[25].value4)
 
 void network_configuration_initialize();
 void network_configuration_set_defaults();

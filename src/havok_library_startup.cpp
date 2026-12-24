@@ -24,8 +24,8 @@ public:
 	virtual void initialize() = 0;
 };
 // Populated by service registration; its registration records are not modeled here.
-c_havok_startup_service *g_480148;
-extern unsigned char g_48014c;
+c_havok_startup_service *g_havok_startup_service;
+extern unsigned char g_havok_library_started;
 class c_havok_output_stream_source;
 class c_havok_error_handler_interface;
 c_havok_abstract_allocator *__fastcall havok_get_game_allocator();
@@ -45,15 +45,15 @@ void __cdecl havok_registered_services_create();
 // @retail 0x2d8780
 int __cdecl havok_library_start_up()
 {
-	if (s_havok_boolean_flag(g_48014c == 0).value)
+	if (s_havok_boolean_flag(g_havok_library_started == 0).value)
 	{
 		havok_set_memory_allocator(havok_get_game_allocator());
 		havok_set_stream_factory((c_sized_reference_base *)new c_havok_file_stream_factory);
 		havok_set_output_streams((c_havok_output_stream_source *)new c_havok_standard_streams);
 		havok_set_error_handler((c_havok_error_handler_interface *)new c_havok_default_error_handler);
 		havok_registered_services_create();
-		g_480148->initialize();
-		g_48014c = 1;
+		g_havok_startup_service->initialize();
+		g_havok_library_started = 1;
 	}
 	return 0;
 }

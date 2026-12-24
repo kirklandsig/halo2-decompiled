@@ -16,8 +16,8 @@ static inline void crc_new_inlined(dword *crc_reference)
 	*crc_reference = 0xffffffff;
 }
 
-long g_4d8ba8[2][16] = {};
-s_pending_message g_4d8c28[32] = {};
+long g_pending_message_queues[2][16] = {};
+s_pending_message g_pending_messages[32] = {};
 
 // @retail 0x8e1e0
 long pending_message_find_free(void)
@@ -29,7 +29,7 @@ long pending_message_find_free(void)
 	{
 		if (i >= 32)
 			break;
-		index = !g_4d8c28[i].header ? i : index;
+		index = !g_pending_messages[i].header ? i : index;
 		i++;
 	} while (index == NONE);
 	return index;
@@ -37,7 +37,7 @@ long pending_message_find_free(void)
 
 static __forceinline void pending_message_clear(long arg_0)
 {
- s_pending_message *local_0 = g_4d8c28 + arg_0;
+ s_pending_message *local_0 = g_pending_messages + arg_0;
  local_0->header = 0;
  local_0->task_index = NONE;
  local_0->size = 0;
@@ -47,7 +47,7 @@ static __forceinline void pending_message_clear(long arg_0)
 // @retail 0x8e210
 void pending_messages_reset(void)
 {
-	memset(g_4d8ba8, NONE, sizeof(g_4d8ba8));
+	memset(g_pending_message_queues, NONE, sizeof(g_pending_message_queues));
 	long i = 0;
 	do
 	{
@@ -67,7 +67,7 @@ long pending_message_add(long size, s_pending_message_header *header, void *data
 	{
 		if (i >= 16)
 			break;
-		slot = g_4d8ba8[0][i] == NONE ? i : slot;
+		slot = g_pending_message_queues[0][i] == NONE ? i : slot;
 		i++;
 	} while (slot == NONE);
 	if (header->kind == 1 || header->kind == 2)
@@ -75,11 +75,11 @@ long pending_message_add(long size, s_pending_message_header *header, void *data
 		crc_new_inlined((dword *)data);
 		crc32_add_bytes((dword *)data, data, size);
 	}
-	g_4d8c28[index].size = size;
-	g_4d8c28[index].data = data;
-	g_4d8c28[index].header = header;
-	g_4d8c28[index].task_index = NONE;
-	g_4d8ba8[0][slot] = index;
+	g_pending_messages[index].size = size;
+	g_pending_messages[index].data = data;
+	g_pending_messages[index].header = header;
+	g_pending_messages[index].task_index = NONE;
+	g_pending_message_queues[0][slot] = index;
 	return index;
 }
 
@@ -94,15 +94,15 @@ long pending_message_add_received(s_pending_message_header *header, void *data, 
 	{
 		if (i >= 16)
 			break;
-		slot = g_4d8ba8[1][i] == NONE ? i : slot;
+		slot = g_pending_message_queues[1][i] == NONE ? i : slot;
 		i++;
 	} while (slot == NONE);
-	g_4d8c28[index].task_index = NONE;
+	g_pending_messages[index].task_index = NONE;
 	long local_0 = *(long volatile *)&size;
-	g_4d8c28[index].header = header;
-	g_4d8c28[index].size = local_0;
-	g_4d8c28[index].data = data;
-	g_4d8ba8[1][slot] = index;
+	g_pending_messages[index].header = header;
+	g_pending_messages[index].size = local_0;
+	g_pending_messages[index].data = data;
+	g_pending_message_queues[1][slot] = index;
 	return index;
 }
 
@@ -115,10 +115,10 @@ void __stdcall pending_message_finish(long index, long result);
 #pragma optimize("g", off)
 PRIVATE __forceinline void pending_message_free_payload(long offset)
 {
- s_pending_message_header *header = ((s_pending_message_header **)g_4d8c28)[offset];
+ s_pending_message_header *header = ((s_pending_message_header **)g_pending_messages)[offset];
  if (header->kind && header->pending_index != NONE)
   pending_message_finish(header->pending_index, 13);
- header = ((s_pending_message_header **)g_4d8c28)[offset];
+ header = ((s_pending_message_header **)g_pending_messages)[offset];
  void *allocation = header->data;
  if (allocation)
  {
@@ -133,25 +133,25 @@ PRIVATE __forceinline void pending_message_free_payload(long offset)
 void __stdcall pending_message_finish(long index, long result)
 {
  long offset = index * 5;
- if (((s_pending_message_header **)g_4d8c28)[offset])
+ if (((s_pending_message_header **)g_pending_messages)[offset])
  {
-  if (((long *)g_4d8c28)[offset + 1] != NONE)
-   online_task_close(((long *)g_4d8c28)[offset + 1]);
-  pending_message_request_finish(((s_pending_message_header **)g_4d8c28)[offset], result);
-  s_pending_message_header *header = ((s_pending_message_header **)g_4d8c28)[offset];
+  if (((long *)g_pending_messages)[offset + 1] != NONE)
+   online_task_close(((long *)g_pending_messages)[offset + 1]);
+  pending_message_request_finish(((s_pending_message_header **)g_pending_messages)[offset], result);
+  s_pending_message_header *header = ((s_pending_message_header **)g_pending_messages)[offset];
   if (header->kind == 4)
   {
    long local_0 = header->pending_index;
    if (local_0 == NONE)
     pending_message_free_payload(offset);
   }
-  ((s_pending_message_header **)g_4d8c28)[offset] = 0;
-  ((long *)g_4d8c28)[offset + 1] = NONE;
-  ((long *)g_4d8c28)[offset + 2] = 0;
-  ((void **)g_4d8c28)[offset + 3] = 0;
+  ((s_pending_message_header **)g_pending_messages)[offset] = 0;
+  ((long *)g_pending_messages)[offset + 1] = NONE;
+  ((long *)g_pending_messages)[offset + 2] = 0;
+  ((void **)g_pending_messages)[offset + 3] = 0;
   for (long row = 0; row < 2; row++)
   {
-   long *queue = g_4d8ba8[row];
+   long *queue = g_pending_message_queues[row];
    long slot = 0;
    do
    {
@@ -179,13 +179,13 @@ void pending_message_transfer_finished(long status, long task_index)
  long index = NONE;
  for (long i = 0; i < 32; i++)
  {
-  if (g_4d8c28[i].header && g_4d8c28[i].task_index == task_index)
+  if (g_pending_messages[i].header && g_pending_messages[i].task_index == task_index)
   {
    index = i;
    break;
   }
  }
- s_pending_message *message = &g_4d8c28[index];
+ s_pending_message *message = &g_pending_messages[index];
  long type = online_task_get_unchecked(message->task_index)->type;
  dword size = 0;
  dword transferred = 0;
@@ -233,7 +233,7 @@ struct s_pending_transfer_definition
  dword version;
  const char *directory;
 };
-const long g_4402a4[2] = { 1, 1 };
+const long g_pending_messages_transfer_limit_table[2] = { 1, 1 };
 
 // Starts the upload and the download of the next queued messages, one of each at a time.
 // @retail 0x8e240
@@ -241,11 +241,11 @@ void pending_messages_start_transfers(void)
 {
  for (long queue = 0; queue < 2; queue++)
  {
-  long *indices = g_4d8ba8[queue];
-  long maximum = g_4402a4[queue];
+  long *indices = g_pending_message_queues[queue];
+  long maximum = g_pending_messages_transfer_limit_table[queue];
   long active = 0;
   for (long i = 0; i < 16; i++)
-   if (indices[i] != NONE && g_4d8c28[indices[i]].task_index != NONE)
+   if (indices[i] != NONE && g_pending_messages[indices[i]].task_index != NONE)
     active++;
   long slot = 0;
   bool failed = false;
@@ -254,7 +254,7 @@ void pending_messages_start_transfers(void)
    long index = indices[slot];
    if (index != NONE)
    {
-    s_pending_message *message = &g_4d8c28[index];
+    s_pending_message *message = &g_pending_messages[index];
     if (message->task_index == NONE)
     {
      s_pending_message_header *header = message->header;

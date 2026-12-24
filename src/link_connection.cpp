@@ -40,8 +40,8 @@ s_link_connection::s_link_connection()
 	link_connection_reset_timers(this);
 }
 
-bool g_4d8ba0;                  /* the connection pool exists */
-s_connection_counter g_4e6398;  /* the counter every connection timer copies */
+bool g_network_subsystems_running;                  /* the connection pool exists */
+s_connection_counter g_main_time_last_frame_vblank_count;  /* the counter every connection timer copies */
 
 
 void unreliable_stream_reset(s_network_stream_header *stream);
@@ -49,8 +49,8 @@ void reliable_stream_reset(s_network_stream_header *stream);
 
 static inline long network_time_now(void)
 {
-	if (g_510548)
-		return g_51054c;
+	if (g_network_time_is_fixed)
+		return g_network_time_fixed_value;
 	return GetTickCount();
 }
 
@@ -76,9 +76,9 @@ long network_reliable_stream_allocate(long owner)
 {
 	long result = NONE;
 
-	if (g_4d8ba0 && g_4d87d0 > 0)
+	if (g_network_subsystems_running && g_link_connection_capacity > 0)
 	{
-		for (long i = 0; i < g_4d87d0; i++)
+		for (long i = 0; i < g_link_connection_capacity; i++)
 		{
 			if (!network_reliable_stream_get(i)->active)
 			{
@@ -100,9 +100,9 @@ long network_stream_allocate(long owner)
 {
 	long result = NONE;
 
-	if (g_4d8ba0 && g_4d87d0 > 0)
+	if (g_network_subsystems_running && g_link_connection_capacity > 0)
 	{
-		for (long i = 0; i < g_4d87d0; i++)
+		for (long i = 0; i < g_link_connection_capacity; i++)
 		{
 			if (!network_stream_get(i)->active)
 			{
@@ -110,7 +110,7 @@ long network_stream_allocate(long owner)
 				unreliable_stream_reset(stream);
 				stream->owner = owner;
 				stream->active = true;
-				stream->unknown0c = &g_528000.collection;
+				stream->unknown0c = &g_network_runtime_objects.collection;
 				result = i;
 				break;
 			}
@@ -193,7 +193,7 @@ void link_connection_reset_timers(s_link_connection *connection)
 	for (long i = 0; i < k_link_connection_timer_count; i++)
 	{
 		connection->timers[i].time = network_time_now();
-		connection->timers[i].counter = g_4e6398;
+		connection->timers[i].counter = g_main_time_last_frame_vblank_count;
 	}
 }
 
@@ -202,7 +202,7 @@ void link_connection_reset_timers(s_link_connection *connection)
 void link_connection_reset_timer(s_link_connection *connection, long index)
 {
 	connection->timers[index].time = network_time_now();
-	connection->timers[index].counter = g_4e6398;
+	connection->timers[index].counter = g_main_time_last_frame_vblank_count;
 }
 
 /* the bytes the reliable stream has sent and not had acknowledged */
@@ -509,7 +509,7 @@ void link_connection_update_reliable_stream(s_link_connection *connection)
 			if (event == 4 || event == 1)
 			{
 				connection->timers[_link_connection_timer_acknowledged].time = network_time_now();
-				connection->timers[_link_connection_timer_acknowledged].counter = g_4e6398;
+				connection->timers[_link_connection_timer_acknowledged].counter = g_main_time_last_frame_vblank_count;
 				if (connection->state == _link_connection_state_establishing)
 					connection->state = _link_connection_state_established;
 				if (connection->owner)
@@ -752,14 +752,14 @@ long link_connection_allocate(long unused_owner, dword flags)
 	long result = NONE;
 	dword const *flags_reference = &flags;
 	long const *owner_reference = &unused_owner;
-	if (g_4d8ba0 && g_4d87d0 > 0)
+	if (g_network_subsystems_running && g_link_connection_capacity > 0)
 	{
-		for (long i = 0; i < g_4d87d0; i++)
+		for (long i = 0; i < g_link_connection_capacity; i++)
 		{
 			if (link_connection_get(i)->state == _link_connection_state_free)
 			{
-				if (link_connection_initialize(link_connection_get(i), i, flags, (s_link *)&g_528000.link,
-					&g_528000.gateway, (c_session_message_dispatcher *)&g_528000.handler, &g_network_configuration.connection))
+				if (link_connection_initialize(link_connection_get(i), i, flags, (s_link *)&g_network_runtime_objects.link,
+					&g_network_runtime_objects.gateway, (c_session_message_dispatcher *)&g_network_runtime_objects.handler, &g_network_configuration.connection))
 					result = i;
 				break;
 			}

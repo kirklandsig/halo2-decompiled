@@ -42,7 +42,7 @@ void particle_location_move_emitters(s_particle_location_datum *particle_locatio
 	location->flags = field_b4;
 	for (; emitter_index != NONE && index < definition->count; index++)
 	{
-		s_particle_emitter_link *emitter = &((s_particle_emitter_link *)g_51ec88->data)[emitter_index & 0xffff];
+		s_particle_emitter_link *emitter = &((s_particle_emitter_link *)g_particle_emitter_pool->data)[emitter_index & 0xffff];
 		particle_emitter_set_transform((s_particle_emitter_offsets *)(definition->objects + index * 0xb8),
 			(s_particle_emitter_frame *)emitter, matrix);
 		emitter_index = emitter->next_index;

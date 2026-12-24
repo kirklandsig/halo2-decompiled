@@ -31,7 +31,7 @@ void animation_blend_counter_set(s_blend_counter *p, char flag, real x)
 	long n;
 	long q;
 
-	x = g_510c54->field_2_3 * x;
+	x = g_game_time_globals->field_2_3 * x;
 	q = real_to_long(x);
 	n = q;
 
@@ -128,7 +128,7 @@ real animation_blend_seconds_remaining(s_blend_counter const *p)
 		{
 			local_0 = p->value;
 		}
-		result = (real)local_0 * g_510c54->rate;
+		result = (real)local_0 * g_game_time_globals->rate;
 	}
 	return result;
 }

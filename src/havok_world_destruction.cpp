@@ -110,9 +110,9 @@ c_havok_world::~c_havok_world()
 	}
 	havok_world_release_reference(counted_d0);
 	void *settings_block = settings->block;
-	g_memory_2d88a0->release_block(settings_block, 0x20, 0x1a);
+	g_havok_block_allocator->release_block(settings_block, 0x20, 0x1a);
 	settings_310a70 *settings_itself = settings;
-	g_memory_2d88a0->release_block(settings_itself, 0x10, 0x1a);
+	g_havok_block_allocator->release_block(settings_itself, 0x10, 0x1a);
 	if (owned_254 != 0)
 	{
 		owned_254->destroy(1);

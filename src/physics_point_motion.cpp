@@ -44,8 +44,8 @@ struct s_collision_test_result
 	byte unknown38[0x5c - 0x38];
 };
 
-extern real g_4f93ac;
-extern real g_4f93b0;
+extern real g_physics_water_unit_mass;
+extern real g_physics_air_unit_mass;
 
 void particle_direction_sample_cell(short index, real const *position, byte flags, vector3f *out);
 bool particle_direction_sample_location(byte const *location, real const *position, byte flags, vector3f *out);
@@ -95,15 +95,15 @@ long physics_move_point(dword flags, void const *mover_settings, s_location *loc
 		real coefficient;
 		if (medium_unknown4)
 		{
-			total_unit_mass = g_4f93ac + unit_mass;
-			gravity_scale = 1.0f - physics->density * 2.0f / (g_51e9c4->unknown4 + physics->density);
+			total_unit_mass = g_physics_water_unit_mass + unit_mass;
+			gravity_scale = 1.0f - physics->density * 2.0f / (g_physics_globals->unknown4 + physics->density);
 			coefficient = physics->drag_unknown4 * radius_squared;
 			result = 2;
 		}
 		else
 		{
-			total_unit_mass = g_4f93b0 + unit_mass;
-			gravity_scale = 1.0f - physics->density * 2.0f / (g_51e9c4->unknown8 + physics->density);
+			total_unit_mass = g_physics_air_unit_mass + unit_mass;
+			gravity_scale = 1.0f - physics->density * 2.0f / (g_physics_globals->unknown8 + physics->density);
 			coefficient = physics->drag_unknown8 * radius_squared;
 			result = 1;
 		}
@@ -132,7 +132,7 @@ long physics_move_point(dword flags, void const *mover_settings, s_location *loc
 			drag = coefficient != 0.0f ? 1.0f : 0.0f;
 		}
 
-		velocity->k += g_51e9c4->unknown0 * gravity_scale * dt;
+		velocity->k += g_physics_globals->unknown0 * gravity_scale * dt;
 		velocity->i += (cell.i - velocity->i) * drag;
 		velocity->j += (cell.j - velocity->j) * drag;
 		velocity->k += (cell.k - velocity->k) * drag;

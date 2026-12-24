@@ -19,8 +19,8 @@
 #define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : CEILING((n),(ceiling)))
 
 struct s_slot_entry_list;
-extern s_slot_entry_list *g_4e0340;
-bool g_46dd50 = true;
+extern s_slot_entry_list *g_structure_collision_bsp;
+bool g_breakable_surface_effects_enabled = true;
 
 struct s_bsp3d;
 
@@ -141,7 +141,7 @@ bool polygon2d_is_point_inside(point2f const *points, short count, point2f const
 plane3f *bsp3d_get_plane(s_bsp3d const *bsp, long plane_index, plane3f *plane);
 inline void decal_flatten_point(real const *point, short axis, bool side, point2f *out);
 
-extern real const g_45dbc0;
+extern real const g_math_real_one;
 
 /* Breaks a breakable surface: `index` is the instanced geometry (or NONE for the structure itself), `breakable_index`
    the surface's number in its bsp. Starting at the surface that was hit, every connected surface of the same breakable
@@ -155,16 +155,16 @@ void __stdcall breakable_surface_play_effects(long index, long breakable_index, 
 	point2f projected_points[8];
 	box3f bounds;
 
-	if (!g_46dd50)
+	if (!g_breakable_surface_effects_enabled)
 		return;
 
-	s_structure_bsp_view const *structure = (s_structure_bsp_view const *)g_4e0348;
+	s_structure_bsp_view const *structure = (s_structure_bsp_view const *)g_loaded_level_section;
 	transform4x3f const *matrix;
 	s_bsp_part const *bsp;
 
 	if (index == NONE)
 	{
-		bsp = (s_bsp_part const *)g_4e0340;
+		bsp = (s_bsp_part const *)g_structure_collision_bsp;
 		matrix = NULL;
 	}
 	else
@@ -270,7 +270,7 @@ void __stdcall breakable_surface_play_effects(long index, long breakable_index, 
 			if (system_index == NONE)
 				continue;
 
-			s_particle_system_datum *system = DATUM(g_510c74, s_particle_system_datum, system_index);
+			s_particle_system_datum *system = DATUM(g_particle_system_pool, s_particle_system_datum, system_index);
 			real spacing = definition->particle_density;
 
 			if (fabs(spacing) < 0.0001f)
@@ -305,8 +305,8 @@ void __stdcall breakable_surface_play_effects(long index, long breakable_index, 
 					point3f point = origin;
 					point2f jitter;
 
-					jitter.x = random_real_between(&g_4e7408->seed, __FILE__, __LINE__, -0.75f, 0.75f);
-					jitter.y = random_real_between(&g_4e7408->seed, __FILE__, __LINE__, -0.75f, 0.75f);
+					jitter.x = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__, -0.75f, 0.75f);
+					jitter.y = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__, -0.75f, 0.75f);
 					point_offset_along_vector(&point, &u_plane.n, ((real)x + jitter.x) * spacing, &point);
 					point_offset_along_vector(&point, &v_plane.n, ((real)y + jitter.y) * spacing, &point);
 					point2f projected;
@@ -315,7 +315,7 @@ void __stdcall breakable_surface_play_effects(long index, long breakable_index, 
 					if (!polygon2d_is_point_inside(projected_points, (short)point_count, &projected, 0.0f))
 						continue;
 
-					vector3f velocity = *g_4687a4;
+					vector3f velocity = *g_real_math_zero_vector3d;
 					s_damage_breaking_effect const *breaking = &TAG_GET(s_damage_effect_view, input->definition_index)->breaking_effect;
 					vector3f offset;
 					vector3d_from_points3d(&input->position, &point, &offset);
@@ -350,9 +350,9 @@ void __stdcall breakable_surface_play_effects(long index, long breakable_index, 
 		s_sound_position sound;
 
 		box3f_center(&bounds, &sound.position);
-		sound.compressed_forward = vector3d_compress(g_4687a8);
-		sound.velocity = *g_4687a4;
+		sound.compressed_forward = vector3d_compress(g_real_math_forward3d);
+		sound.velocity = *g_real_math_zero_vector3d;
 		sound.location = input->location;
-		sound_play_at_position(&sound, g_45dbc0, definition->sound_tag_index);
+		sound_play_at_position(&sound, g_math_real_one, definition->sound_tag_index);
 	}
 }

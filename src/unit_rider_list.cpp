@@ -33,7 +33,7 @@ long object_list_new_from_riders(long object_index)
 
 	if (object_index != NONE)
 	{
-		s_record_pool *objects = g_4e0300;
+		s_record_pool *objects = g_object_headers;
 		s_rider_object_view *object = ((s_rider_object_header *)objects->data)[object_index & 0xffff].object;
 
 		list_index = object_list_create();

@@ -13,7 +13,7 @@ struct s_vocalization_context
 };
 struct s_node_owner;
 struct s_audio_queue;
-extern s_audio_queue *g_4f939c;
+extern s_audio_queue *g_vocalization_queues;
 long __declspec(noinline) ai_team_get_side(short arg_0);
 void sound_choose_permutation(long arg_0, s_sound_permutation_reference *arg_1, bool *arg_2);
 bool sound_set_cooldown(long arg_0, real arg_1);
@@ -42,20 +42,20 @@ long vocalization_create_queued_record(short arg_1, long arg_0, long arg_2, long
     (void)&arg_3;
     (void)&arg_4;
     (void)&arg_5;
-    long local_0 = record_pool_allocate(g_4f9398);
+    long local_0 = record_pool_allocate(g_vocalization_records);
     if (local_0 != NONE)
     {
         byte *local_1 = NULL;
-        byte *local_2 = (byte *)g_4e034c;
+        byte *local_2 = (byte *)g_globals_tag;
         if (local_2 && *(long *)(local_2 + 0xc8) > 0)
         {
             long local_3 = *(long *)(*(byte **)(local_2 + 0xcc) + 0x64);
             if (local_3 != NONE)
-                local_1 = g_4e3b44[local_3 & 0xffff].bytes;
+                local_1 = g_tag_instances[local_3 & 0xffff].bytes;
         }
-        byte *local_4 = g_4f9398->data + (local_0 & 0xffff) * 0x54;
+        byte *local_4 = g_vocalization_records->data + (local_0 & 0xffff) * 0x54;
         byte *local_5 = *(byte **)(local_1 + 4) + arg_1 * 0x60;
-        byte *local_6 = *(byte **)(g_4e0300->data + (arg_2 & 0xffff) * 12 + 8);
+        byte *local_6 = *(byte **)(g_object_headers->data + (arg_2 & 0xffff) * 12 + 8);
         *(long *)(local_4 + 0x50) = NONE;
         *(long *)(local_4 + 4) = arg_2;
         *(short *)(local_4 + 2) = arg_1;
@@ -65,7 +65,7 @@ long vocalization_create_queued_record(short arg_1, long arg_0, long arg_2, long
         short local_8 = (short)ai_team_get_side(*(short *)(local_6 + 0x138));
         *(short *)(local_4 + 0xc) = local_8;
         if (arg_4 != NONE)
-            local_4[0xe] = *(short *)(g_4f9398->data + (arg_4 & 0xffff) * 0x54 + 0xc) == local_8;
+            local_4[0xe] = *(short *)(g_vocalization_records->data + (arg_4 & 0xffff) * 0x54 + 0xc) == local_8;
         local_4[0x40] = false;
         local_4[0x41] = false;
         *(long *)(local_4 + 0x44) = arg_4;
@@ -84,24 +84,24 @@ long vocalization_create_queued_record(short arg_1, long arg_0, long arg_2, long
                 goto local_19;
             }
         }
-        *(long *)(local_4 + 0x10) = arg_3 + vocalization_round_ticks(g_510c54->field_2_3 * *(real *)(local_5 + 0x24));
+        *(long *)(local_4 + 0x10) = arg_3 + vocalization_round_ticks(g_game_time_globals->field_2_3 * *(real *)(local_5 + 0x24));
         *(long *)(local_4 + 0x14) = *(long *)(local_4 + 0x10);
-        *(short *)(local_4 + 0x18) = (short)vocalization_round_ticks(g_510c54->field_2_3 * *(real *)(local_5 + 0x28));
-        *(short *)(local_4 + 0x1a) = (short)vocalization_round_ticks(g_510c54->field_2_3 * *(real *)(local_5 + 0x2c));
-        *(short *)(local_4 + 0x1e) = (short)vocalization_round_ticks(g_510c54->field_2_3 * *(real *)(local_5 + 0x20));
+        *(short *)(local_4 + 0x18) = (short)vocalization_round_ticks(g_game_time_globals->field_2_3 * *(real *)(local_5 + 0x28));
+        *(short *)(local_4 + 0x1a) = (short)vocalization_round_ticks(g_game_time_globals->field_2_3 * *(real *)(local_5 + 0x2c));
+        *(short *)(local_4 + 0x1e) = (short)vocalization_round_ticks(g_game_time_globals->field_2_3 * *(real *)(local_5 + 0x20));
         *(short *)(local_4 + 0x1c) = dialogue_sound_get_duration_ticks(*(long *)(local_4 + 8), local_9, *(short *)(local_4 + 0x22)) + *(short *)(local_4 + 0x1a);
         *(s_vocalization_context *)(local_4 + 0x24) = *arg_5;
         if (arg_4 != NONE && !local_4[0xe])
-            *(short *)(local_4 + 0x1e) = (short)vocalization_round_ticks(g_510c54->field_2_3 * 0.25f);
+            *(short *)(local_4 + 0x1e) = (short)vocalization_round_ticks(g_game_time_globals->field_2_3 * 0.25f);
         *(long *)(local_4 + 0x4c) = unit_dialogue_get_name(arg_2);
         short local_14 = *(short *)(local_6 + 0x138);
-        s_node_owner *local_13 = (s_node_owner *)((byte *)g_4f939c + (short)ai_team_get_side(local_14) * 0x7dc);
+        s_node_owner *local_13 = (s_node_owner *)((byte *)g_vocalization_queues + (short)ai_team_get_side(local_14) * 0x7dc);
         if (vocalization_queue_insert(local_13, local_0))
         {
             goto local_20;
         }
 local_19:
-        record_pool_release(g_4f9398, local_0);
+        record_pool_release(g_vocalization_records, local_0);
         local_0 = NONE;
     }
 local_20:

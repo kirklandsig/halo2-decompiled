@@ -22,6 +22,6 @@ private:
 	__declspec(align(16)) byte stack_storage[0x4000];
 };
 
-extern c_game_havok_memory g_4798b0;
+extern c_game_havok_memory g_havok_game_allocator;
 
 #endif

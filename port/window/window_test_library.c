@@ -761,7 +761,7 @@ static void full_screen_and_back(void)
 /* The game's time: a level is there, it stands still, and at +8 its updates.
    The game's name for it, as window_room.c looks for it */
 static unsigned char time_record[16];
-unsigned char *volatile level_time __asm__("?g_510c54@@3PAUs_game_time_globals@@A") = NULL;
+unsigned char *volatile level_time __asm__("?g_game_time_globals@@3PAUs_game_time_globals@@A") = NULL;
 
 static void updates_pass(int count)
 {
@@ -1599,7 +1599,7 @@ static void part_follow(void)
    played (1 a campaign level, 2 a split screen game, 3 the menus) and the
    main loop's request to leave it */
 static unsigned char options[64];
-unsigned char *volatile test_options __asm__("?g_4e6948@@3PAUs_game_options_view@@A") = options;
+unsigned char *volatile test_options __asm__("?g_current_game_options@@3PAUs_game_options_view@@A") = options;
 unsigned char test_requests[0x54] __asm__("?main_globals@@3Us_main_globals@@A");
 #define QUIT test_requests[0x49]
 

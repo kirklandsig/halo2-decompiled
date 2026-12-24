@@ -60,13 +60,13 @@ struct s_hud_marker_pointer_placement
 real hud_marker_draw_pointer(s_hud_marker_pointer_view const *marker, s_hud_marker_pointer_placement const *placement)
 {
 	real result = 0.0f;
-	if (g_510c94 && marker->kind >= 0 && marker->kind < ((s_hud_marker_pointer_table *)g_510c94)->count)
+	if (g_hud_tag_settings && marker->kind >= 0 && marker->kind < ((s_hud_marker_pointer_table *)g_hud_tag_settings)->count)
 	{
-		s_hud_marker_pointer_definition *kind = &((s_hud_marker_pointer_table *)g_510c94)->entries[marker->kind];
+		s_hud_marker_pointer_definition *kind = &((s_hud_marker_pointer_table *)g_hud_tag_settings)->entries[marker->kind];
 		long bitmap_index = kind->bitmap_index;
 		if (bitmap_index != NONE && kind->shader_index != NONE)
 		{
-			s_bitmap_sequence_tag_view *group = (s_bitmap_sequence_tag_view *)g_4e3b44[bitmap_index & 0xffff].bytes;
+			s_bitmap_sequence_tag_view *group = (s_bitmap_sequence_tag_view *)g_tag_instances[bitmap_index & 0xffff].bytes;
 			short sequence_index = kind->sequence_index;
 			box2f bounds;
 			long first_bitmap = NONE;
@@ -126,18 +126,18 @@ real hud_marker_draw_pointer(s_hud_marker_pointer_view const *marker, s_hud_mark
 				offset_y = -((real)half_width * across.y);
 				points[3].x += offset_x;
 				points[3].y += offset_y;
-				g_4e6950.field_0 = marker->color;
-				g_4e6950.field_c = marker->point;
-				g_4e6950.value18 = 0.0f;
-				g_4e6950.value24 = marker->value40;
+				g_interface_draw_inputs.field_0 = marker->color;
+				g_interface_draw_inputs.field_c = marker->point;
+				g_interface_draw_inputs.value18 = 0.0f;
+				g_interface_draw_inputs.value24 = marker->value40;
 				real alpha;
 				if (marker->use_full_alpha)
-					alpha = g_4e6950.user_values[g_render_view_storage.view_context.local_user] * marker->alpha;
+					alpha = g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user] * marker->alpha;
 				else if (!placement->hidden)
-					alpha = (1.0f - placement->fade) * g_4e6950.user_values[g_render_view_storage.view_context.local_user] * marker->alpha;
+					alpha = (1.0f - placement->fade) * g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user] * marker->alpha;
 				else
 					alpha = 0.0f;
-				g_4e6950.value1c = alpha;
+				g_interface_draw_inputs.value1c = alpha;
 				interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)&bounds,
 					bitmap_index, first_bitmap, kind->shader_index);
 			}

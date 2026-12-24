@@ -79,7 +79,7 @@ bool fog_state_find_plane(s_fog_state *state, long cluster_index, point3f const 
 {
 	bool result = false;
 	s_fog_state_plane_fields *fog = (s_fog_state_plane_fields *)state;
-	s_fog_plane_cluster_view *cluster = &((s_fog_plane_bsp_view *)g_4e0348)->field_a0[cluster_index];
+	s_fog_plane_cluster_view *cluster = &((s_fog_plane_bsp_view *)g_loaded_level_section)->field_a0[cluster_index];
 	fog->field_f4.n = *normal;
 	plane3f *local_0 = &fog->field_f4;
 	real local_1 = local_0->k * point->z;
@@ -90,8 +90,8 @@ bool fog_state_find_plane(s_fog_state *state, long cluster_index, point3f const 
 		long definition_index;
 		if (cluster->field_71 != NONE)
 		{
-			s_bsp_fog_plane *local_plane = &((s_fog_plane_bsp_view *)g_4e0348)->field_68[cluster->field_71];
-			s_fog_plane_scenario_view *scenario = (s_fog_plane_scenario_view *)g_4e0350;
+			s_bsp_fog_plane *local_plane = &((s_fog_plane_bsp_view *)g_loaded_level_section)->field_68[cluster->field_71];
+			s_fog_plane_scenario_view *scenario = (s_fog_plane_scenario_view *)g_scenario;
 			long local_index = local_plane->field_0;
 			byte *local_entry = NULL;
 			if (scenario && local_index >= 0 && local_index < scenario->field_348)
@@ -114,7 +114,7 @@ bool fog_state_find_plane(s_fog_state *state, long cluster_index, point3f const 
 		}
 		if (definition_index != NONE)
 		{
-			s_plane_fog_definition *definition = (s_plane_fog_definition *)g_4e3b44[definition_index & 0xffff].bytes;
+			s_plane_fog_definition *definition = (s_plane_fog_definition *)g_tag_instances[definition_index & 0xffff].bytes;
 			bool local_inside = result;
 			fog->field_c0 = true;
 			if (fog->field_104)

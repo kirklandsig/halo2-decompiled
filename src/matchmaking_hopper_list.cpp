@@ -11,14 +11,14 @@
 #include "game_variant_validation.h"
 #include "physical_memory.h"
 
-extern wchar_t const g_453e04[];
-extern char const g_453e34[];
-extern char const g_453e60[];
+extern wchar_t const g_matchmaking_hopper_download_filename[];
+extern char const g_matchmaking_hopper_descriptions_path_literal[];
+extern char const g_matchmaking_hopper_cache_filename[];
 
-extern struct s_hopper_file_request_definition g_46dd64;
+extern struct s_hopper_file_request_definition g_matchmaking_hopper_file_request;
 /* retail's data at 0x47d8f4 (docs/online_logon_finish.md, Data) */
-s_game_variant_globals g_47d8f4 = { (dword)&g_46dd64, 0, 4, 0, 0, NONE, { NONE, NONE, 0 }, NONE, 0, 0, 0x20000 };
-s_surface_description g_551ae8[16];
+s_game_variant_globals g_matchmaking_hopper_request = { (dword)&g_matchmaking_hopper_file_request, 0, 4, 0, 0, NONE, { NONE, NONE, 0 }, NONE, 0, 0, 0x20000 };
+s_surface_description g_matchmaking_hoppers[16];
 // Gets the fewest players a game of the hopper needs.
 // @retail 0x001932c0
 long matchmaking_hopper_get_minimum_players(s_surface_description* p)
@@ -320,18 +320,18 @@ bool matchmaking_is_available(void)
 
 bool pending_message_request_get_progress(s_pending_message_header *header, real *progress);
 
-/* g_47d8f4 starts with a pending message request (pending_message_requests.cpp) */
+/* g_matchmaking_hopper_request starts with a pending message request (pending_message_requests.cpp) */
 // @retail 0x193f70
 bool matchmaking_hopper_file_is_downloading(real *progress)
 {
 	bool result = false;
 
-	if (g_47d8f4.count && g_47d8f4.state == 1)
+	if (g_matchmaking_hopper_request.count && g_matchmaking_hopper_request.state == 1)
 	{
 		result = true;
 		if (progress)
 		{
-			pending_message_request_get_progress((s_pending_message_header *)&g_47d8f4, progress);
+			pending_message_request_get_progress((s_pending_message_header *)&g_matchmaking_hopper_request, progress);
 		}
 	}
 	return result;
@@ -345,7 +345,7 @@ long matchmaking_hopper_get_required_level(long index)
 
 	if (matchmaking_hopper_valid(index))
 	{
-		result = g_551ae8[index].field_5e4;
+		result = g_matchmaking_hoppers[index].field_5e4;
 	}
 	return result;
 }
@@ -358,13 +358,13 @@ bool matchmaking_hopper_is_always_listed(long index)
 
 	if (matchmaking_hopper_valid(index))
 	{
-		result = g_551ae8[index].flag_5e8;
+		result = g_matchmaking_hoppers[index].flag_5e8;
 	}
 	return result;
 }
 
-char const *g_46dd5c = g_453e60;
-char const *g_46dd60 = g_453e34;
+char const *g_matchmaking_hopper_filename = g_matchmaking_hopper_cache_filename;
+char const *g_matchmaking_hopper_descriptions_path = g_matchmaking_hopper_descriptions_path_literal;
 
 // Builds the reference to the hopper file on the cache drive.
 // @retail 0x193fa0
@@ -378,7 +378,7 @@ void matchmaking_hopper_file_get_reference(s_file_path_record *file)
 	{
 		file_path_string_cut_last_part(file->path);
 	}
-	file_path_append_name(file->path, g_46dd5c);
+	file_path_append_name(file->path, g_matchmaking_hopper_filename);
 	file->flags |= 1;
 }
 
@@ -434,7 +434,7 @@ bool game_variants_file_write(s_game_variants_file *variants_file)
 		if (!result)
 			file_ref_delete(&file);
 		else
-			memcpy(g_551ae8, variants_file->variants, sizeof(g_551ae8));
+			memcpy(g_matchmaking_hoppers, variants_file->variants, sizeof(g_matchmaking_hoppers));
 	}
 
 	return result;
@@ -445,7 +445,7 @@ bool game_variant_block_read(long index, s_game_variant_block *block)
 {
 	bool result = false;
 
-	if (matchmaking_hoppers_available() && matchmaking_hopper_is_valid(&g_551ae8[index]))
+	if (matchmaking_hoppers_available() && matchmaking_hopper_is_valid(&g_matchmaking_hoppers[index]))
 	{
 		s_file_path_record file;
 		dword error;
@@ -453,7 +453,7 @@ bool game_variant_block_read(long index, s_game_variant_block *block)
 		matchmaking_hopper_file_get_reference(&file);
 		if (file_ref_open(&file, 1, &error))
 		{
-			if (file_ref_seek(&file, sizeof(g_551ae8) + index * sizeof(s_game_variant_block), true) &&
+			if (file_ref_seek(&file, sizeof(g_matchmaking_hoppers) + index * sizeof(s_game_variant_block), true) &&
 				file_ref_read(&file, sizeof(*block), block, true))
 			{
 				result = true;
@@ -474,7 +474,7 @@ bool game_variant_get_name(long index, word *name)
 
 	if (matchmaking_hopper_valid(index))
 	{
-		utf8_string_to_utf16_string(g_551ae8[index].names[get_current_language()], name, 0x10);
+		utf8_string_to_utf16_string(g_matchmaking_hoppers[index].names[get_current_language()], name, 0x10);
 		result = true;
 	}
 	return result;
@@ -487,7 +487,7 @@ bool game_variant_get_description(long index, word *description)
 
 	if (matchmaking_hopper_valid(index))
 	{
-		utf8_string_to_utf16_string(g_551ae8[index].descriptions[get_current_language()], description, 0x80);
+		utf8_string_to_utf16_string(g_matchmaking_hoppers[index].descriptions[get_current_language()], description, 0x80);
 		result = true;
 	}
 	return result;
@@ -519,7 +519,7 @@ long game_variant_check_maps(long index)
 		}
 	}
 
-	g_551ae8[index].map_status = status;
+	g_matchmaking_hoppers[index].map_status = status;
 	return status;
 }
 
@@ -532,7 +532,7 @@ long game_variant_get_map_status(long index)
 	{
 		if (matchmaking_hopper_valid(index))
 		{
-			s_surface_description *variant = &g_551ae8[index];
+			s_surface_description *variant = &g_matchmaking_hoppers[index];
 
 			if (matchmaking_hopper_is_valid(variant) && variant->map_status == 0)
 				game_variant_check_maps(index);
@@ -585,7 +585,7 @@ bool game_variant_choose_map(long index, long *map_id, byte *settings)
 
 		if (total > 0)
 		{
-			long choice = random_range(&g_4e7408->seed, 1, (short)(total + 1));
+			long choice = random_range(&g_random_seeds->seed, 1, (short)(total + 1));
 			long sum = 0;
 
 			for (i = 0; i < block.map_count && selected == NONE; i++)
@@ -614,7 +614,7 @@ struct s_hopper_map_name
     char name[64];
 };
 
-extern s_hopper_map_name const g_444cd0[11] = {
+extern s_hopper_map_name const g_matchmaking_hopper_map_name_table[11] = {
     { 50, { 76, 0, 111, 0, 99, 0, 107, 0, 111, 0, 117, 0, 116, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
     { 20, { 77, 0, 105, 0, 100, 0, 115, 0, 104, 0, 105, 0, 112, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
     { 10, { 67, 0, 121, 0, 99, 0, 108, 0, 111, 0, 116, 0, 114, 0, 111, 0, 110, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
@@ -630,14 +630,14 @@ extern s_hopper_map_name const g_444cd0[11] = {
 
 struct s_hopper_default_map { long preset; long map_id; long weight; };
 /* The two short preset lists serve types 11 and 12, then type 2. */
-extern s_hopper_default_map const g_445218[5] = {
+extern s_hopper_default_map const g_matchmaking_team_slayer_map_table[5] = {
     { 2, 10, 8 },
     { 2, 40, 4 },
     { 2, 50, 6 },
     { 2, 30, 1 },
     { 4, 10, 1 },
 };
-extern s_hopper_default_map const g_445258[6] = {
+extern s_hopper_default_map const g_matchmaking_duel_map_table[6] = {
     { 0, 50, 16 },
     { 0, 80, 12 },
     { 0, 20, 6 },
@@ -645,7 +645,7 @@ extern s_hopper_default_map const g_445258[6] = {
     { 9, 50, 1 },
     { 9, 20, 1 },
 };
-extern s_hopper_default_map const g_444fc0[14] = {
+extern s_hopper_default_map const g_matchmaking_solo_map_table[14] = {
     { 1, 10, 16 },
     { 1, 50, 14 },
     { 1, 70, 12 },
@@ -661,7 +661,7 @@ extern s_hopper_default_map const g_444fc0[14] = {
     { 24, 80, 1 },
     { 22, 80, 1 },
 };
-extern s_hopper_default_map const g_445068[24] = {
+extern s_hopper_default_map const g_matchmaking_small_team_map_table[24] = {
     { 15, 30, 10 },
     { 13, 70, 6 },
     { 19, 60, 5 },
@@ -687,7 +687,7 @@ extern s_hopper_default_map const g_445068[24] = {
     { 26, 80, 1 },
     { 16, 80, 1 },
 };
-extern s_hopper_default_map const g_445188[12] = {
+extern s_hopper_default_map const g_matchmaking_large_team_map_table[12] = {
     { 15, 800, 8 },
     { 18, 800, 4 },
     { 15, 30, 4 },
@@ -728,27 +728,27 @@ void matchmaking_hopper_build_default_maps(s_game_variant_block *block, long typ
     memset(block, 0, sizeof(*block));
     if (type == 2)
     {
-        presets = g_445258;
+        presets = g_matchmaking_duel_map_table;
         count = 6;
     }
     else if (type == 0 || type == 13)
     {
-        presets = g_444fc0;
+        presets = g_matchmaking_solo_map_table;
         count = 14;
     }
     else if (type == 1 || type == 6 || type == 14 || type == 4)
     {
-        presets = g_445068;
+        presets = g_matchmaking_small_team_map_table;
         count = 24;
     }
     else if (type == 3 || type == 15 || type == 5)
     {
-        presets = g_445188;
+        presets = g_matchmaking_large_team_map_table;
         count = 12;
     }
     else if (type == 11 || type == 12)
     {
-        presets = g_445218;
+        presets = g_matchmaking_team_slayer_map_table;
         count = 5;
     }
     if (presets)
@@ -761,9 +761,9 @@ void matchmaking_hopper_build_default_maps(s_game_variant_block *block, long typ
         memset(name, 0, sizeof(name));
         for (dword j = 0; j < 11; j++)
         {
-            if (g_444cd0[j].map_id == map->map_id)
+            if (g_matchmaking_hopper_map_name_table[j].map_id == map->map_id)
             {
-                memcpy(name, g_444cd0[j].name, sizeof(name));
+                memcpy(name, g_matchmaking_hopper_map_name_table[j].name, sizeof(name));
                 break;
             }
         }
@@ -809,7 +809,7 @@ void game_variants_file_initialize(s_game_variants_file *variants_file)
 	}
 }
 
-extern s_physical_object *g_4e6464;
+extern s_physical_object *g_texture_cache_physical_memory;
 long __stdcall texture_cache_borrow_memory(long size, long user_data, long update, long release);
 void texture_cache_update_frame(void);
 void texture_cache_take_back_block(long address);
@@ -823,7 +823,7 @@ static __forceinline s_game_variants_file *variants_buffer_allocate(void)
 {
 	s_game_variants_file *result = NULL;
 	__int64 start = timing_read_timestamp_counter();
-	if (g_4e6464->page_count > 0)
+	if (g_texture_cache_physical_memory->page_count > 0)
 	{
 		long retries = 0;
 		do
@@ -910,8 +910,8 @@ struct s_hopper_file_request_definition
 	} handlers[2];
 };
 
-s_hopper_file_request_definition g_46dd64 =
+s_hopper_file_request_definition g_matchmaking_hopper_file_request =
 {
-	0, g_453e04, 4,
+	0, g_matchmaking_hopper_download_filename, 4,
 	{ { 0, game_variants_retry }, { 0, game_variants_received } }
 };

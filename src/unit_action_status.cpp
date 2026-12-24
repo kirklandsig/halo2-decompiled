@@ -30,7 +30,7 @@ struct s_unit_actions_view
 // @retail 0xe6fe0
 bool unit_action_active(long unit_index, long action_type)
 {
-	s_unit_actions_view *unit = (s_unit_actions_view *)((s_unit_action_object_header *)g_4e0300->data)[unit_index & 0xffff].object;
+	s_unit_actions_view *unit = (s_unit_actions_view *)((s_unit_action_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
 	s_unit_actions *actions = (s_unit_actions *)((byte *)unit + unit->actions_offset);
 
 	return (actions->active[action_type >> 5] & (1 << (action_type & 31))) != 0;

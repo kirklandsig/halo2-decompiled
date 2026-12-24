@@ -27,7 +27,7 @@ void scenario_object_name_encode(long object_name, s_bitstream *stream)
 	if (object_name != NONE)
 	{
 		long key = object_name;
-		s_object_name_scenario_view *scenario = (s_object_name_scenario_view *)g_4e0350;
+		s_object_name_scenario_view *scenario = (s_object_name_scenario_view *)g_scenario;
 		index = NONE;
 		if (scenario && scenario->object_name_count > 0)
 			index = binary_search_elements(&key, scenario->object_names, scenario->object_name_count, sizeof(long), cache_tag_group_compare, 0);

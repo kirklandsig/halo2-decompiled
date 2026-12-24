@@ -5,7 +5,7 @@
 #include "lane_b_bv_agents.h"
 
 // @retail 0x3019f0
-void lane_b_flag_body_pair_collector::add(s_havok_child_query_body const *, s_havok_child_query_body const *)
+void c_havok_flag_body_pair_collector::add(s_havok_child_query_body const *, s_havok_child_query_body const *)
 {
     field_4 = true;
 }

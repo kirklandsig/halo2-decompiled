@@ -24,7 +24,7 @@ PRIVATE __forceinline bool actor_can_use_delayed_special(s_actor_moving *arg_0)
     s_combat_prop_view *local_1;
     local_0 = arg_0->unknown722 == 0 && arg_0->prop_index != NONE &&
         (local_1 = (s_combat_prop_view *)prop_view_get_by_index(arg_0->prop_index)) != 0 && local_1->state >= 4 &&
-        (real)arg_0->unknown350 * g_510c54->rate >= 2.5f;
+        (real)arg_0->unknown350 * g_game_time_globals->rate >= 2.5f;
     return local_0;
 }
 
@@ -81,7 +81,7 @@ s_type_67e06b *actor_lookup_equipped_weapon_tag(long actor_index)
 	{
 		s_moving_object *weapon = moving_object_get(weapon_index);
 
-		result = (s_type_67e06b *)g_4e3b44[weapon->tag_index & 0xffff].bytes;
+		result = (s_type_67e06b *)g_tag_instances[weapon->tag_index & 0xffff].bytes;
 	}
 	return result;
 }
@@ -107,10 +107,10 @@ bool actor_start_initial_fire_delay(long actor_index, s_combat_delay const *dela
 		engaged = true;
 	if (!engaged && delay)
 	{
-		real seconds = random_real_between(&g_4e7408->unknown0, __FILE__, __LINE__, delay->delay_lower, delay->delay_upper);
+		real seconds = random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, delay->delay_lower, delay->delay_upper);
 
-		seconds *= game_lookup_difficulty_modifier(g_4e6948->state == 1 ? g_4e6948->difficulty : 1, 13);
-		actor->unknown700 = (short)real_to_long(seconds * (real)g_510c54->field_2_3);
+		seconds *= game_lookup_difficulty_modifier(g_current_game_options->state == 1 ? g_current_game_options->difficulty : 1, 13);
+		actor->unknown700 = (short)real_to_long(seconds * (real)g_game_time_globals->field_2_3);
 	}
 	else
 	{
@@ -138,7 +138,7 @@ void actor_set_recovery_time(long actor_index, s_combat_wait_range const *range)
 	double lower = range->lower;
 	real seconds = (real)(lower + (upper - lower) * slot_random());
 	seconds *= game_get_allegiance_modifier(14, *(short *)((byte *)actor + 0x24));
-	actor->unknown700 = (short)real_to_long((real)g_510c54->field_2_3 * seconds);
+	actor->unknown700 = (short)real_to_long((real)g_game_time_globals->field_2_3 * seconds);
 }
 
 void object_get_facing_vector(long object_index, vector3f *forward);
@@ -165,7 +165,7 @@ void actor_resolve_aim_direction(long actor_index, vector3f *direction)
 			if (header->type == 1)
 			{
 				s_moving_object *object = (s_moving_object *)header->object;
-				s_aim_definition *definition = (s_aim_definition *)g_4e3b44[object->tag_index & 0xffff].bytes;
+				s_aim_definition *definition = (s_aim_definition *)g_tag_instances[object->tag_index & 0xffff].bytes;
 				if ((bool)((definition->flags >> 8) & 1))
 				{
 					object_get_facing_vector(actor->unknown274, direction);
@@ -261,7 +261,7 @@ PRIVATE __forceinline bool actor_has_special_fire_target(long arg_0)
 	s_actor_object_observation *state = prop_state_get_from_ref((s_prop_datum *)node);
 	if (state->unknown3c != NONE)
 		return true;
-	byte *prop = g_50241c->data + (node->unknown08 & 0xffff) * 0xc4;
+	byte *prop = g_props->data + (node->unknown08 & 0xffff) * 0xc4;
 	if (prop[0x25])
 		return false;
 	short count = 0;
@@ -393,17 +393,17 @@ struct s_point_collision
 };
 bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
     long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
-extern vector3f *g_4687b0;
+extern vector3f *g_real_math_up3d;
 
 // Offsets the aim point in a random horizontal direction and shortens the offset at obstructions.
 // @retail 0x1fe410
 void actor_scatter_aim_point(point3f *point, real distance)
 {
     point3f start;
-    start.x = g_4687b0->i * 1.5f + point->x;
-    start.y = g_4687b0->j * 1.5f + point->y;
-    start.z = g_4687b0->k * 1.5f + point->z;
-    real angle = random_real_between(&g_4e7408->unknown0, __FILE__, __LINE__, -3.1415927410125732f, 3.1415927410125732f);
+    start.x = g_real_math_up3d->i * 1.5f + point->x;
+    start.y = g_real_math_up3d->j * 1.5f + point->y;
+    start.z = g_real_math_up3d->k * 1.5f + point->z;
+    real angle = random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, -3.1415927410125732f, 3.1415927410125732f);
     vector3f radial;
     radial.i = (real)cos(angle);
     radial.j = (real)sin(angle);

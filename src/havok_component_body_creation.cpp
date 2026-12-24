@@ -55,7 +55,7 @@ bool havok_component_build_model_body(s_havok_component *arg_0, s_physics_model_
   local_16.m_translation = local_17;
   word local_18 = *(word *)(local_11 + 0x18);
   volatile bool local_19;
-  if ((local_18 & 1) || ((1 << g_4e0300->data[(arg_0->object_index & 0xffff) * 12 + 3]) & 2)) local_19 = true;
+  if ((local_18 & 1) || ((1 << g_object_headers->data[(arg_0->object_index & 0xffff) * 12 + 3]) & 2)) local_19 = true;
   else local_19 = false;
   s_havok_sweep_body_view *local_20 = (s_havok_sweep_body_view *)havok_component_create_rigid_body(arg_0, (s_havok_shape_wrapper *)local_9,
    *(long *)(local_10 + 0x38) == 1, local_12 == 7 || local_12 == 6, &local_7, 1.0f, 0.0f,
@@ -73,7 +73,7 @@ bool havok_component_build_model_body(s_havok_component *arg_0, s_physics_model_
  return local_0;
 }
 
-extern transform4x3f *g_4687d0;
+extern transform4x3f *g_real_math_identity_matrix4x3;
 point3f *object_get_world_position(long, point3f *);
 bool __stdcall biped_get_lunge_height_offset(long, real *);
 void havok_component_rigid_body_add(hkRigidBody *, s_havok_component *, byte const *, long, bool);
@@ -142,8 +142,8 @@ void __stdcall havok_component_add_character_body(s_havok_component *arg_0, void
   return;
  }
  long local_1 = arg_0->object_index;
- long local_2 = (~((long)g_4e0300->data[(local_1 & 0xffff) * 12 + 2] << 1) & 2) | 5;
- transform4x3f local_3 = *g_4687d0;
+ long local_2 = (~((long)g_object_headers->data[(local_1 & 0xffff) * 12 + 2] << 1) & 2) | 5;
+ transform4x3f local_3 = *g_real_math_identity_matrix4x3;
  byte local_4 = 0xff;
  hkVector4 local_5;
  local_5.set(0.0f, 0.0f, 0.0f);
@@ -163,7 +163,7 @@ void __stdcall havok_component_add_character_body(s_havok_component *arg_0, void
  else
  {
   object_get_world_position(local_1, &local_3.position);
-  if ((1 << g_4e0300->data[(local_1 & 0xffff) * 12 + 3]) & 1)
+  if ((1 << g_object_headers->data[(local_1 & 0xffff) * 12 + 3]) & 1)
   {
    real local_9;
    if (biped_get_lunge_height_offset(arg_0->object_index, &local_9)) local_3.position.z -= local_9;
@@ -192,9 +192,9 @@ void __stdcall havok_component_add_character_body(s_havok_component *arg_0, void
  else if (local_6->function_5() == 0x15) local_5.m_quad = *(__m128 *)((byte *)local_6 + 0x40);
  else
  {
-  ((real *)&local_5)[0] = g_468788->x;
-  ((real *)&local_5)[1] = g_468788->y;
-  ((real *)&local_5)[2] = g_468788->z;
+  ((real *)&local_5)[0] = g_real_math_origin3d->x;
+  ((real *)&local_5)[1] = g_real_math_origin3d->y;
+  ((real *)&local_5)[2] = g_real_math_origin3d->z;
   ((real *)&local_5)[3] = 0.0f;
  }
  long local_12;

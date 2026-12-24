@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* GAMEPAD_RUMBLE.CPP: the gamepad rumble of the local players (g_502120:
+/* GAMEPAD_RUMBLE.CPP: the gamepad rumble of the local players (g_rumble_state:
    per player 8 playing rumble effects, their timers and a constant level)
    and the lifecycle callbacks of entry 48 */
 
@@ -10,7 +10,7 @@
 
 void rumble_clear_all(void);
 
-s_speed_table *g_502120;
+s_speed_table *g_rumble_state;
 
 #define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
 
@@ -23,7 +23,7 @@ struct s_rumble_state
 
 /* the input globals (input_gamepads.cpp): the rumble levels at +0x19c */
 struct s_input_globals;
-extern s_input_globals g_4e61b8;
+extern s_input_globals g_input_globals;
 
 struct s_input_globals_rumble_view
 {
@@ -58,7 +58,7 @@ struct s_rumble_player
 	long gamepad_index;
 };
 
-bool g_509340;
+bool g_main_loop_suspended;
 
 real tag_function_evaluate_fraction(void const *function, real input, real scale);
 void input_set_gamepad_rumble(short gamepad_index, word left, word right);
@@ -69,18 +69,18 @@ PRIVATE inline void input_set_gamepad_rumbler_state_inline(short gamepad_index, 
 {
 	bool enabled = true;
 
-	if (TEST_FIELD_BIT(g_54e8e0[gamepad_index].flag4))
-		enabled = !TEST_FIELD_BIT(g_54e8e0[gamepad_index].settings.vibration_disabled);
+	if (TEST_FIELD_BIT(g_player_slots[gamepad_index].flag4))
+		enabled = !TEST_FIELD_BIT(g_player_slots[gamepad_index].settings.vibration_disabled);
 
 	if (enabled)
 	{
-		((s_input_globals_rumble_view *)&g_4e61b8)->rumble[gamepad_index].left = left;
-		((s_input_globals_rumble_view *)&g_4e61b8)->rumble[gamepad_index].right = right;
+		((s_input_globals_rumble_view *)&g_input_globals)->rumble[gamepad_index].left = left;
+		((s_input_globals_rumble_view *)&g_input_globals)->rumble[gamepad_index].right = right;
 	}
 	else
 	{
-		((s_input_globals_rumble_view *)&g_4e61b8)->rumble[gamepad_index].left = 0;
-		((s_input_globals_rumble_view *)&g_4e61b8)->rumble[gamepad_index].right = 0;
+		((s_input_globals_rumble_view *)&g_input_globals)->rumble[gamepad_index].left = 0;
+		((s_input_globals_rumble_view *)&g_input_globals)->rumble[gamepad_index].right = 0;
 	}
 }
 
@@ -90,9 +90,9 @@ PRIVATE inline bool simulation_world_is_remote(void)
 {
 	bool result = false;
 
-	if (g_4cf770 && !g_4cf772)
+	if (g_simulation_initialized && !g_simulation_halted)
 	{
-		long *world = (long *)g_4cf77c;
+		long *world = (long *)g_simulation_shared_game;
 
 		if (world[2])
 			result = world[6] != 4;
@@ -116,14 +116,14 @@ PRIVATE __forceinline word real_to_word_round(real value)
 // @retail 0x2229d0
 void rumble_allocate_player_states(void)
 {
-	g_502120 = (s_speed_table *)game_state_reserve_block("unknown", "unknown", sizeof(s_speed_table));
+	g_rumble_state = (s_speed_table *)game_state_reserve_block("unknown", "unknown", sizeof(s_speed_table));
 }
 
 // Clears motor levels and timers and marks every player effect slot empty with a scale of one.
 // @retail 0x222a10
 void rumble_reset_player_effects(void)
 {
-	s_speed_table *data = g_502120;
+	s_speed_table *data = g_rumble_state;
 
 	memset(data, 0, sizeof(*data));
 	for (long i = 0; i < 4; i++)
@@ -147,7 +147,7 @@ void rumble_stop_on_map_exit(void)
 // @retail 0x222d80
 void rumble_clear_all(void)
 {
-	s_speed_table *data = g_502120;
+	s_speed_table *data = g_rumble_state;
 	long gamepad_index;
 
 	memset(data, 0, sizeof(*data));
@@ -173,7 +173,7 @@ void rumble_player_play_effect(
 {
 	if (definition_index != NONE && effect_index != NONE)
 	{
-		s_speed_table_entry *entry = &g_502120->entries[player_index];
+		s_speed_table_entry *entry = &g_rumble_state->entries[player_index];
 		long oldest = 0;
 		real oldest_time = entry->timers[0];
 		long i;
@@ -221,7 +221,7 @@ s_rumble_state rumble_player_evaluate(
 
 		if (item->a != NONE && item->b != NONE)
 		{
-			s_rumble_definition *definition = (s_rumble_definition *)g_4e3b44[item->a & 0xffff].bytes;
+			s_rumble_definition *definition = (s_rumble_definition *)g_tag_instances[item->a & 0xffff].bytes;
 			real time = entry->timers[i];
 
 			if (item->b >= 0 && item->b < definition->effect_count)
@@ -244,10 +244,10 @@ s_rumble_state rumble_player_evaluate(
 			}
 		}
 	}
-	if (g_502120->value228 != 0.0f)
+	if (g_rumble_state->value228 != 0.0f)
 	{
-		motors[0] += g_502120->value220 * g_502120->value228;
-		motors[1] += g_502120->value224 * g_502120->value228;
+		motors[0] += g_rumble_state->value220 * g_rumble_state->value228;
+		motors[1] += g_rumble_state->value224 * g_rumble_state->value228;
 	}
 	motors[0] *= 65535.0f;
 	result.left = real_to_word_round(PIN(motors[0], 0.0f, 65535.0f));
@@ -265,11 +265,11 @@ void rumble_advance_gamepad_effects(
 	memset(updated, 0, sizeof(updated));
 	long gamepad_index;
 
-	if (!g_509340 && !simulation_world_is_remote())
+	if (!g_main_loop_suspended && !simulation_world_is_remote())
 	{
 		long i = 0;
-		real *local_0 = g_502120->entries[0].timers + 1;
-		long const *local_1 = g_4e8c20->entries;
+		real *local_0 = g_rumble_state->entries[0].timers + 1;
+		long const *local_1 = g_local_player_assignments->entries;
 
 		for (; i < 4; i++, local_1++, local_0 += sizeof(s_speed_table_entry) / sizeof(real))
 		{
@@ -285,14 +285,14 @@ void rumble_advance_gamepad_effects(
 
 			if (player_index != NONE)
 			{
-				s_rumble_player *player = (s_rumble_player *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c);
+				s_rumble_player *player = (s_rumble_player *)(g_player_records->data + (player_index & 0xffff) * 0x21c);
 
 				if (player->gamepad_index != NONE)
 				{
 					bool enabled = true;
 
-					if (TEST_FIELD_BIT(g_54e8e0[player->gamepad_index].flag4))
-						enabled = !TEST_FIELD_BIT(g_54e8e0[player->gamepad_index].settings.vibration_disabled);
+					if (TEST_FIELD_BIT(g_player_slots[player->gamepad_index].flag4))
+						enabled = !TEST_FIELD_BIT(g_player_slots[player->gamepad_index].settings.vibration_disabled);
 					if (enabled)
 					{
 						input_set_gamepad_rumble((short)player->gamepad_index, state.left, state.right);

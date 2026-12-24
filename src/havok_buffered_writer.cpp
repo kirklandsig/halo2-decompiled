@@ -29,7 +29,7 @@ c_havok_buffered_writer::~c_havok_buffered_writer()
 	}
 	if (owns_buffer)
 	{
-		g_memory_2d88a0->release_aligned(buffer);
+		g_havok_block_allocator->release_aligned(buffer);
 	}
 }
 
@@ -47,7 +47,7 @@ c_havok_buffered_writer::c_havok_buffered_writer(c_havok_stream_writer *stream_,
 	{
 		stream->reference_count++;
 	}
-	buffer = (char *)g_memory_2d88a0->allocate_aligned(0x40, capacity_, 0x15);
+	buffer = (char *)g_havok_block_allocator->allocate_aligned(0x40, capacity_, 0x15);
 	capacity = capacity_;
 	size = 0;
 }

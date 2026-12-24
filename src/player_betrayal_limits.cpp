@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* PLAYER_BETRAYAL_LIMITS.CPP: two decaying per-console levels raised by the players
    (global_preferences_globals.current.decaying_level, a real level, and global_preferences_globals.current.decaying_count, a count), lowered over time, and
-   the times of their last changes (g_502124); a lifecycle callback (entry
+   the times of their last changes (g_player_betrayal_timers); a lifecycle callback (entry
    15, initialize) resets the times */
 
 #include "base_definitions.h"
@@ -19,14 +19,14 @@ struct s_player_betrayal_timers
 	dword update_time;
 };
 
-/* a player (g_4e8c24) as seen here: its gamepad */
+/* a player (g_player_records) as seen here: its gamepad */
 struct s_player_gamepad_view
 {
 	byte unknown00[0x24];
 	long gamepad_index;
 };
 
-/* the player slots (g_54e8e0) as seen here */
+/* the player slots (g_player_slots) as seen here */
 struct s_player_betrayal_slot
 {
 	byte unknown000[0x46c];
@@ -34,7 +34,7 @@ struct s_player_betrayal_slot
 	byte unknown46d[0xc70 - 0x46d];
 };
 
-s_player_betrayal_timers g_502124;
+s_player_betrayal_timers g_player_betrayal_timers;
 
 /* the tuning values */
 
@@ -42,7 +42,7 @@ void player_slot_send_session_record(long gamepad_index);
 
 PRIVATE inline s_player_gamepad_view *player_betrayal_get_player(long player_index)
 {
-	return (s_player_gamepad_view *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c);
+	return (s_player_gamepad_view *)(g_player_records->data + (player_index & 0xffff) * 0x21c);
 }
 
 PRIVATE inline s_player_betrayal_timers *player_betrayal_get_timers(long player_index)
@@ -54,7 +54,7 @@ PRIVATE inline s_player_betrayal_timers *player_betrayal_get_timers(long player_
 		s_player_gamepad_view *player = player_betrayal_get_player(player_index);
 
 		if (((volatile s_player_gamepad_view *)player)->gamepad_index != NONE)
-			result = &g_502124;
+			result = &g_player_betrayal_timers;
 	}
 	return result;
 }
@@ -63,8 +63,8 @@ PRIVATE inline s_player_betrayal_timers *player_betrayal_get_timers(long player_
 // @retail 0x225700
 void player_betrayal_timers_initialize(void)
 {
-	memset(&g_502124, 0, sizeof(g_502124));
-	g_502124.unknown8 = NONE;
+	memset(&g_player_betrayal_timers, 0, sizeof(g_player_betrayal_timers));
+	g_player_betrayal_timers.unknown8 = NONE;
 }
 
 long players_first_active_local_player(void);
@@ -86,30 +86,30 @@ void player_betrayal_limits_update(void)
 		{
 			bool changed = true;
 
-			if (global_preferences_globals.current.decaying_level > 0.0f && time - g_502124.level_time > g_network_configuration.value170c)
+			if (global_preferences_globals.current.decaying_level > 0.0f && time - g_player_betrayal_timers.level_time > g_network_configuration.value170c)
 			{
 				real level = global_preferences_globals.current.decaying_level - 1.0f;
 
 				if (!(level > 0.0f))
 					level = 0.0f;
-				g_502124.level_time = time;
+				g_player_betrayal_timers.level_time = time;
 				global_preferences_globals.current.decaying_level = level;
 				global_preferences_globals.dirty = changed;
 				if (g_network_configuration.real1714 > level)
 				{
-					((s_player_betrayal_slot *)g_54e8e0)[player->gamepad_index].level_reached = false;
+					((s_player_betrayal_slot *)g_player_slots)[player->gamepad_index].level_reached = false;
 					player_slot_send_session_record(player->gamepad_index);
 				}
 			}
-			if (global_preferences_globals.current.decaying_count > 0 && time - g_502124.count_time > g_network_configuration.value1710)
+			if (global_preferences_globals.current.decaying_count > 0 && time - g_player_betrayal_timers.count_time > g_network_configuration.value1710)
 			{
 				long count = global_preferences_globals.current.decaying_count - 1;
 
-				g_502124.count_time = time;
+				g_player_betrayal_timers.count_time = time;
 				global_preferences_globals.dirty = changed;
 				global_preferences_globals.current.decaying_count = count > 0 ? count : 0;
 			}
-			g_502124.update_time = time;
+			g_player_betrayal_timers.update_time = time;
 			return;
 		}
 	}
@@ -131,7 +131,7 @@ void player_betrayal_record_kill(
 		level = (long)((long)global_preferences_globals.current.decaying_level + 1.0f);
 		if ((real)level >= g_network_configuration.real1714)
 		{
-			((s_player_betrayal_slot *)g_54e8e0)[player->gamepad_index].level_reached = true;
+			((s_player_betrayal_slot *)g_player_slots)[player->gamepad_index].level_reached = true;
 			player_slot_send_session_record(player->gamepad_index);
 		}
 		global_preferences_globals.current.decaying_level = (real)level;
@@ -155,7 +155,7 @@ void player_betrayal_record_assist(
 		level = (long)((long)global_preferences_globals.current.decaying_level + g_network_configuration.real171c);
 		if ((real)level >= g_network_configuration.real1714)
 		{
-			((s_player_betrayal_slot *)g_54e8e0)[player->gamepad_index].level_reached = true;
+			((s_player_betrayal_slot *)g_player_slots)[player->gamepad_index].level_reached = true;
 			player_slot_send_session_record(player->gamepad_index);
 		}
 		global_preferences_globals.current.decaying_level = (real)level;

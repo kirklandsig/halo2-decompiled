@@ -44,7 +44,7 @@ struct s_event_player
 
 static inline s_event_player *event_player_get(long player_index)
 {
-	return (s_event_player *)(g_4e8c24->data + (player_index & 0xffff) * sizeof(s_event_player));
+	return (s_event_player *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_event_player));
 }
 
 void simulation_event_send_game_engine(s_event *event);
@@ -73,7 +73,7 @@ inline void game_engine_event_set_effect_player_inline(s_event *event, long play
 
 inline void game_engine_event_send_inline(s_event *event)
 {
-	if (g_4e6948->mode != 4)
+	if (g_current_game_options->mode != 4)
 	{
 		simulation_event_send_game_engine(event);
 		game_engine_event_dispatch(event);

@@ -123,7 +123,7 @@ point3f *object_get_world_position(long object_index, point3f *result);
 real vector3f_normalize_get_length(vector3f *v);
 real vector2f_signed_angle_between(vector2f const *a, vector2f const *b);
 
-/* an element of g_502424 as slot type 0x4c sees it */
+/* an element of g_joint_states as slot type 0x4c sees it */
 struct s_4c_element
 {
 	byte unknown00[0x7c];
@@ -222,7 +222,7 @@ bool actor_vehicle_seat_is_reserved(long actor_index, long object_index, short s
 	{
 		for (short i = 0; i < MAXIMUM_AI_PLAYERS; i++)
 		{
-			s_ai_player *entry = &g_4f55cc[i];
+			s_ai_player *entry = &g_ai_player_records[i];
 
 			if (entry->player_index != NONE && entry->unit_index == object_index && entry->unknown08 == seat_index &&
 				entry->unknown0a > 0)
@@ -321,7 +321,7 @@ bool vehicle_is_free_of_enemies(long actor_index, long object_index)
 			if (child->actor_index != NONE)
 				team = actor_get(child->actor_index)->unknown024;
 			else if (child->player_index != NONE)
-				team = ((s_player_view *)g_4e8c24->data)[child->player_index & 0xffff].team;
+				team = ((s_player_view *)g_player_records->data)[child->player_index & 0xffff].team;
 			result = !game_is_team_hostile(team, actor->unknown024);
 			if (!result)
 				break;
@@ -371,7 +371,7 @@ PRIVATE __forceinline void object_get_world_forward(long arg_0, vector3f *arg_1)
 bool vehicle_gun_can_face_prop(long object_index, long prop_index)
 {
 	s_slot_object_view *object = object_get(object_index);
-	s_vehicle_tag_view *tag = (s_vehicle_tag_view *)g_4e3b44[object->tag_index & 0xffff].bytes;
+	s_vehicle_tag_view *tag = (s_vehicle_tag_view *)g_tag_instances[object->tag_index & 0xffff].bytes;
 	bool result = false;
 
 	if (prop_index != NONE && tag->unknown1f0 == 6 && object->parent_index == NONE)
@@ -408,7 +408,7 @@ bool vehicle_gun_can_face_prop(long object_index, long prop_index)
 					direction.i = state->position.x - position.x;
 					direction.j = state->position.y - position.y;
 					direction.k = 0.0f;
-					if (vector3f_normalize_get_length(&direction) > g_45dbd8)
+					if (vector3f_normalize_get_length(&direction) > g_math_real_zero)
 					{
 						real angle = vector2f_signed_angle_between((vector2f *)&forward, (vector2f *)&direction);
 
@@ -451,7 +451,7 @@ bool actor_vehicle_should_drive(long actor_index)
 // @retail 0x1b94c0
 short __stdcall actor_behavior_vehicle_patrol_trigger(long actor_index, s_slot *slot)
 {
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 
 	if (actor_vehicle_should_drive(actor_index) && actor_behavior_patrol_priority(actor_index) > 0)
 		result = 0x6d;
@@ -462,7 +462,7 @@ short __stdcall actor_behavior_vehicle_patrol_trigger(long actor_index, s_slot *
 // @retail 0x1b9500
 short __stdcall actor_behavior_vehicle_area_trigger(long actor_index, s_slot *slot)
 {
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 
 	if (actor_vehicle_should_drive(actor_index) && actor_behavior_squad_area_priority(actor_index) > 0)
 		result = 0x6b;
@@ -483,7 +483,7 @@ short __stdcall actor_behavior_vehicle_crouch_trigger(long actor_index, s_slot *
 	{
 		if (wanted)
 		{
-			real elapsed = (real)(g_510c54->game_time - actor->unknown2f8) * g_510c54->rate;
+			real elapsed = (real)(g_game_time_globals->game_time - actor->unknown2f8) * g_game_time_globals->rate;
 
 			if (element->unknowna8 > elapsed)
 			{
@@ -504,7 +504,7 @@ short __stdcall actor_behavior_vehicle_crouch_trigger(long actor_index, s_slot *
 		else if (vehicle->unknown100 > element->unknowna4)
 		{
 			wanted = true;
-			actor->unknown2f8 = g_510c54->game_time;
+			actor->unknown2f8 = g_game_time_globals->game_time;
 		}
 	}
 	else
@@ -513,7 +513,7 @@ short __stdcall actor_behavior_vehicle_crouch_trigger(long actor_index, s_slot *
 	}
 	actor->unknown44a = wanted;
 	actor->unknown449 = wanted;
-	return g_46fbe4;
+	return g_actor_behavior_result_none;
 }
 
 // Returns the priority for accepting an invitation to get into a vehicle.
@@ -591,7 +591,7 @@ void __stdcall actor_behavior_vehicle_enter_leave(long actor_index, s_slot *slot
 void __stdcall actor_behavior_vehicle_enter_control(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
 	long absolute_index = actor_index & 0xffff;
-	s_actor_view *actors = (s_actor_view *)g_4f55f0->data;
+	s_actor_view *actors = (s_actor_view *)g_actors->data;
 	s_slot_4c *state = (s_slot_4c *)slot_state_get(slot);
 	s_actor_view *actor = &actors[absolute_index];
 
@@ -729,7 +729,7 @@ void path_source_assign_origin(s_path_source *source, s_path_node_position const
 short __stdcall actor_behavior_vehicle_seek_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 	if (!actor->unknown224 && !actor->unknown225 && actor->unknown040 && actor->unknown858 == NONE &&
 		actor_can_update_path_location(actor_index) && actor->prop_index != NONE)
 	{
@@ -752,7 +752,7 @@ short __stdcall actor_behavior_vehicle_seek_trigger(long actor_index, s_slot *sl
 				if (node->type == 4 && node->unknown24 >= 1 && node->unknown24 <= 2)
 				{
 					s_slot_object_view *vehicle = object_get(node->object_index);
-					s_vehicle_tag_view *tag = (s_vehicle_tag_view *)g_4e3b44[vehicle->tag_index & 0xffff].bytes;
+					s_vehicle_tag_view *tag = (s_vehicle_tag_view *)g_tag_instances[vehicle->tag_index & 0xffff].bytes;
 					if (!TEST_FIELD_BIT(((s_vehicle_object_flags *)((byte *)vehicle + 0x10a))->bit2) &&
 						!TEST_FIELD_BIT(((s_vehicle_definition_flags *)((byte *)tag + 0x1ec))->bit18) &&
 						vehicle->unknown3a0 != NONE && actor_vehicle_has_free_seat(actor_index, node->object_index))
@@ -843,7 +843,7 @@ short __stdcall actor_behavior_vehicle_seek_trigger(long actor_index, s_slot *sl
 short __stdcall actor_behavior_player_vehicle_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 
 	if (!actor->unknown224 && !actor->unknown225 && actor->unknown858 == NONE)
 	{
@@ -852,7 +852,7 @@ short __stdcall actor_behavior_player_vehicle_trigger(long actor_index, s_slot *
 		real far_radius = FLT_MAX;
 		s_data_datum_iterator iterator;
 
-		iterator.data = g_4e8c24;
+		iterator.data = g_player_records;
 		iterator.index = NONE;
 		iterator.datum_index = NONE;
 		while (data_datum_iterator_next(&iterator))
@@ -909,7 +909,7 @@ short __stdcall actor_behavior_player_vehicle_trigger(long actor_index, s_slot *
 short __stdcall actor_behavior_vehicle_reentry_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 
 	if (!actor->unknown224 && !actor->unknown225 && actor->unknown858 == NONE)
 	{
@@ -992,54 +992,54 @@ void __stdcall actor_behavior_vehicle_enter_release(long actor_index, s_slot *sl
 	}
 }
 
-s_slot_handler_0 g_47e954 =
+s_slot_handler_0 g_actor_behavior_vehicle_patrol =
 {
 	0x5f, 0, 0xbff, -2, 0, actor_behavior_vehicle_patrol_trigger
 };
 
-s_slot_handler_0 g_47e968 =
+s_slot_handler_0 g_actor_behavior_vehicle_area =
 {
 	0x60, 0, 0xbff, -2, 0, actor_behavior_vehicle_area_trigger
 };
 
-long g_46fb8c = 0xbfe;
+long g_actor_behavior_vehicle_crouch_trigger_mask = 0xbfe;
 
 // retail sets mask at start-up (0x377cf0) from the constant at 0x46fb8c
-s_slot_handler_0 g_47e97c =
+s_slot_handler_0 g_actor_behavior_vehicle_crouch =
 {
 	0x5e, 0, 0, -2, 0, actor_behavior_vehicle_crouch_trigger
 };
-static c_slot_mask_initializer initialize_mask_47e97c(g_47e97c.mask, g_46fb8c);
+static c_slot_mask_initializer initialize_mask_47e97c(g_actor_behavior_vehicle_crouch.mask, g_actor_behavior_vehicle_crouch_trigger_mask);
 
-long g_46fb90 = 0x7fe;
+long g_actor_behavior_vehicle_entry_trigger_mask = 0x7fe;
 
 // retail sets mask at start-up (0x377d00) from the constant at 0x46fb90
-s_slot_handler_0 g_47e990 =
+s_slot_handler_0 g_actor_behavior_player_vehicle =
 {
 	0x4d, 0, 0, -2, 0, actor_behavior_player_vehicle_trigger
 };
-static c_slot_mask_initializer initialize_mask_47e990(g_47e990.mask, g_46fb90);
+static c_slot_mask_initializer initialize_mask_47e990(g_actor_behavior_player_vehicle.mask, g_actor_behavior_vehicle_entry_trigger_mask);
 
 // retail sets mask at start-up (0x377d10) from the constant at 0x46fb90
-s_slot_handler_0 g_47e9a4 =
+s_slot_handler_0 g_actor_behavior_vehicle_reentry =
 {
 	0x4e, 0, 0, -2, 0, actor_behavior_vehicle_reentry_trigger
 };
-static c_slot_mask_initializer initialize_mask_47e9a4(g_47e9a4.mask, g_46fb90);
+static c_slot_mask_initializer initialize_mask_47e9a4(g_actor_behavior_vehicle_reentry.mask, g_actor_behavior_vehicle_entry_trigger_mask);
 
-long g_46fb94 = 0x7fe;
+long g_actor_behavior_vehicle_seek_trigger_mask = 0x7fe;
 
 // retail sets mask at start-up (0x377d20) from the constant at 0x46fb94
-s_slot_handler_0 g_47e9b8 =
+s_slot_handler_0 g_actor_behavior_vehicle_seek =
 {
 	0x4f, 0, 0, -2, 0, actor_behavior_vehicle_seek_trigger
 };
-static c_slot_mask_initializer initialize_mask_47e9b8(g_47e9b8.mask, g_46fb94);
+static c_slot_mask_initializer initialize_mask_47e9b8(g_actor_behavior_vehicle_seek.mask, g_actor_behavior_vehicle_seek_trigger_mask);
 
-long g_46fb98 = 0x1ffe;
+long g_actor_behavior_vehicle_enter_mask = 0x1ffe;
 
 // retail sets mask at start-up (0x377d30) from the constant at 0x46fb98
-s_slot_handler_2x_6c g_47e9d0 =
+s_slot_handler_2x_6c g_actor_behavior_vehicle_enter =
 {
 	{
 		{
@@ -1052,7 +1052,7 @@ s_slot_handler_2x_6c g_47e9d0 =
 	(t_slot_proc)actor_behavior_vehicle_enter_join, (t_slot_release)actor_behavior_vehicle_enter_leave, (t_slot_release)actor_behavior_vehicle_enter_move, slot_release_nothing, actor_behavior_vehicle_enter_control, (t_slot_proc4)actor_behavior_vehicle_enter_invite,
 	1, 10, 1.5f
 };
-static c_slot_mask_initializer initialize_mask_47e9d0(g_47e9d0.base.head.mask, g_46fb98);
+static c_slot_mask_initializer initialize_mask_47e9d0(g_actor_behavior_vehicle_enter.base.head.mask, g_actor_behavior_vehicle_enter_mask);
 
 /* slot type 0x4c's evaluate: fails when the element or its target is gone or ten seconds
    have passed; an actor in a vehicle finishes, unless the element has more than one member
@@ -1060,24 +1060,24 @@ static c_slot_mask_initializer initialize_mask_47e9d0(g_47e9d0.base.head.mask, g
 // @retail 0x1ba4e0
 short __stdcall actor_behavior_vehicle_enter_evaluate(long actor_index, s_slot *slot, bool active)
 {
-	short result = g_46fbe8;
+	short result = g_actor_behavior_result_continue;
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_4c *state = (s_slot_4c *)slot;
 	s_4c_element *element = (s_4c_element *)element_502424_get(state->element_index);
 
 	state->unknown24++;
 	if (element->object_index == NONE || state->unknown1c == NONE ||
-		state->unknown24 > real_to_long(g_510c54->field_2_3 * 10.0f))
+		state->unknown24 > real_to_long(g_game_time_globals->field_2_3 * 10.0f))
 	{
-		result = g_46fbe4;
+		result = g_actor_behavior_result_none;
 	}
 	else if (actor->unknown26c != NONE)
 	{
-		result = g_46fbe4;
+		result = g_actor_behavior_result_none;
 		if (element->unknown7c > 1)
 		{
 			if (actor->unknown266)
-				result = g_46fbe8;
+				result = g_actor_behavior_result_continue;
 			if (!element->unknown84)
 				ai_dialogue_request_actor_line(0x39, actor_index, NULL, NONE, NONE);
 		}
@@ -1146,7 +1146,7 @@ bool actor_score_seat_approach(long actor_index, long object_index, short seat_i
 			}
 			s_slot_object_view *object = object_get(object_index);
 			if (object->type == 1 && !ignore_bonus && unit_seat_steers(object_index, seat_index) &&
-					TEST_FIELD_BIT(((s_vehicle_tag_view *)g_4e3b44[object->tag_index & 0xffff].bytes)->flags1ec.bit11))
+					TEST_FIELD_BIT(((s_vehicle_tag_view *)g_tag_instances[object->tag_index & 0xffff].bytes)->flags1ec.bit11))
 				bonus = 50.0f;
 			real dot = actor->unknown290.i * direction.i + actor->unknown290.j * direction.j;
 			bool close = distance < 0.4f;
@@ -1361,7 +1361,7 @@ long __stdcall actor_behavior_vehicle_enter_join(long actor_index, s_slot *slot)
             {
                 if (!actor_update_seat_selection(actor_index, selection, true, element, 0) || selection->object_index == NONE || selection->seat_index == NONE)
                     goto failed;
-                s_vehicle_tag_view *definition = (s_vehicle_tag_view *)g_4e3b44[object_get(selection->object_index)->tag_index & 0xffff].bytes;
+                s_vehicle_tag_view *definition = (s_vehicle_tag_view *)g_tag_instances[object_get(selection->object_index)->tag_index & 0xffff].bytes;
                 s_vehicle_seat_definition *seat = &definition->seats[selection->seat_index];
                 if (actor->unknown26c == NONE)
                 {
@@ -1406,7 +1406,7 @@ void squad_assign_vehicle(long squad_index, long object_index);
 // @retail 0x1bb570
 void __stdcall ai_actor_vehicle_entered(long vehicle_index, long actor_index)
 {
-    if (g_4f55d0->active)
+    if (g_ai_shared_state->active)
     {
         s_actor_view *actor = actor_get(actor_index);
         bool driver = *(long *)((byte *)object_get(vehicle_index) + 0x248) == actor->unknown018;
@@ -1416,7 +1416,7 @@ void __stdcall ai_actor_vehicle_entered(long vehicle_index, long actor_index)
             *(long *)((byte *)actor + 0x28) = actor->unknown030;
         long root_vehicle = vehicle_index;
         long root_index = object_get_controlling_parent(root_vehicle);
-        if (g_4e0300->data[(root_index & 0xffff) * 12 + 3] == 1)
+        if (g_object_headers->data[(root_index & 0xffff) * 12 + 3] == 1)
             root_vehicle = root_index;
         byte *vehicle = (byte *)object_get(root_vehicle);
         if (actor->unknown030 != *(long *)(vehicle + 0x3a0))
@@ -1425,7 +1425,7 @@ void __stdcall ai_actor_vehicle_entered(long vehicle_index, long actor_index)
                 goto event;
             byte *squad = NULL;
             if (*(long *)(vehicle + 0x3a0) != NONE)
-                squad = g_51e9d8->data + (*(long *)(vehicle + 0x3a0) & 0xffff) * 0x98;
+                squad = g_squads->data + (*(long *)(vehicle + 0x3a0) & 0xffff) * 0x98;
             if (squad && !game_is_team_hostile(*(signed char *)(squad + 0x76), actor->unknown024))
                 actor_reassign_squad_membership(actor_index, *(word *)(vehicle + 0x3a0));
             else if (driver)
@@ -1445,7 +1445,7 @@ void __stdcall ai_actor_vehicle_entered(long vehicle_index, long actor_index)
                 else
                 {
                     s_slot_object_view *unit = object_get(actor->unknown018);
-                    s_vehicle_tag_view *definition = (s_vehicle_tag_view *)g_4e3b44[object_get(*(long *)((byte *)unit + 0x14))->tag_index & 0xffff].bytes;
+                    s_vehicle_tag_view *definition = (s_vehicle_tag_view *)g_tag_instances[object_get(*(long *)((byte *)unit + 0x14))->tag_index & 0xffff].bytes;
                     if (!TEST_FIELD_BIT(definition->seats[unit->unknown1fc].flags.bit11))
                     {
                         unit_request_by_type(actor->unknown018, 0x1d);
@@ -1490,7 +1490,7 @@ event:
             s_slot_object_view *unit = object_get(actor->unknown018);
             if (unit->unknown1fc != NONE)
             {
-                s_vehicle_tag_view *definition = (s_vehicle_tag_view *)g_4e3b44[*(long *)vehicle & 0xffff].bytes;
+                s_vehicle_tag_view *definition = (s_vehicle_tag_view *)g_tag_instances[*(long *)vehicle & 0xffff].bytes;
                 if (!TEST_FIELD_BIT(definition->seats[unit->unknown1fc].flags.bit11))
                     ai_dialogue_request_actor_line(0x66, actor_index, 0, root_vehicle, NONE);
             }
@@ -1500,7 +1500,7 @@ done:
         actor->unknown2ec = NONE;
         *(short *)actor->unknown2ee = NONE;
         actor->unknown2f0 = false;
-        *(short *)((byte *)actor + 0x2f4) = (short)real_to_long((real)g_510c54->field_2_3 * 10.0f);
+        *(short *)((byte *)actor + 0x2f4) = (short)real_to_long((real)g_game_time_globals->field_2_3 * 10.0f);
         actor = actor_get(actor_index);
         *((bool *)actor + 0x5d4) = false;
         *(dword *)((byte *)actor + 0x810) &= ~1;
@@ -1550,7 +1550,7 @@ bool __stdcall actor_behavior_vehicle_enter_move(long arg_0, s_slot *arg_1, long
     if (local_5.approaching)
     {
         ++*(short *)((byte *)((s_slot_4c *)((byte *)local_2 - 0x1c)) + 0x30);
-        if ((real)*(short *)((byte *)((s_slot_4c *)((byte *)local_2 - 0x1c)) + 0x30) * g_510c54->rate >= 1.0f)
+        if ((real)*(short *)((byte *)((s_slot_4c *)((byte *)local_2 - 0x1c)) + 0x30) * g_game_time_globals->rate >= 1.0f)
             goto submit_request;
     }
     else

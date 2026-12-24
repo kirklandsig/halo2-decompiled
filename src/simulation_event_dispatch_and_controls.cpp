@@ -37,7 +37,7 @@ void c_control_replicator::v3(s_replication_event_node *node, long a2, long a3, 
 		stream->checkpoint_count--;
 		active_mask &= ~(1 << index);
 		unknown718 &= ~(1 << index);
-		times[index] = g_510548 ? g_51054c : GetTickCount();
+		times[index] = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 	}
 }
 
@@ -72,7 +72,7 @@ void simulation_aim_target_to_entity(s_object_relevance_source *source, s_object
 		long index = source->object_index;
 		if (index != NONE && object_try_get(index, (dword)NONE))
 		{
-			long mode = ((long *)g_4cf77c)[2];
+			long mode = ((long *)g_simulation_shared_game)[2];
 			long mapped;
 			if (mode != 3 && mode != 5)
 				mapped = simulation_object_get_owned_entity(index);
@@ -126,8 +126,8 @@ long c_simulation_event_dispatcher::v0(long index, long a2, long a3, long *count
 				{
 					s_allocator_globals * globals;
 					unsigned long info;
-					g_4d87f8->allocator->get_info(block, &info);
-					globals = g_4d87f8;
+					g_network_heap_allocator->allocator->get_info(block, &info);
+					globals = g_network_heap_allocator;
 					globals->allocator->release(block, NONE);
 					globals->count--;
 				}
@@ -162,8 +162,8 @@ void c_simulation_event_dispatcher::v1(long index, long a2, long a3, s_replicati
 	if (data != 0)
 	{
 		long result;
-		g_4d87f8->allocator->get_info(data, &result);
-		s_allocator_globals *globals = g_4d87f8;
+		g_network_heap_allocator->allocator->get_info(data, &result);
+		s_allocator_globals *globals = g_network_heap_allocator;
 		globals->allocator->release(data, NONE);
 		globals->count--;
 	}
@@ -203,7 +203,7 @@ void c_simulation_event_dispatcher::v4(s_simulation_event_header *a1, s_simulati
 	if (handler->v5(a1, a2))
 	{
 		handler->v6(a1, a2, a4);
-		s_simulation_event_configuration *definition = &g_4ced60[a1->type];
+		s_simulation_event_configuration *definition = &g_simulation_event_configuration_table[a1->type];
 		real value;
 		if (definition->unknown00 > 0.0f)
 		{
@@ -252,7 +252,7 @@ void c_simulation_event_dispatcher::v5(s_simulation_event_header *a1, long a2, l
 {
 	c_simulation_event_definition *handler = handlers->handlers[a1->type];
 	long index = handler->v0();
-	handler->v8(a1, a2, g_4ced60[index].unknown08, a3, a4);
+	handler->v8(a1, a2, g_simulation_event_configuration_table[index].unknown08, a3, a4);
 }
 
 // @retail 0x8b870
@@ -381,9 +381,9 @@ bool simulation_read_player_motion(s_bitstream *stream, s_z_transform_state *sta
 
 static __forceinline void release_input_block(void *block, long *size)
 {
- if (!g_4d87f8->allocator->get_info(block, size))
+ if (!g_network_heap_allocator->allocator->get_info(block, size))
   *size = NONE;
- s_allocator_globals *globals = g_4d87f8;
+ s_allocator_globals *globals = g_network_heap_allocator;
  globals->allocator->release(block, NONE);
  globals->count--;
 }
@@ -515,12 +515,12 @@ bool __stdcall simulation_world_actor_get_control(s_simulation_world_actor *acto
     dword state[0x1f];
     simulation_control_to_actor_state((const s_weapon_activity_result *)&activity, (s_unit_control_input *)state);
     memcpy(actor->state, state, sizeof(state));
-    actor->time = g_510c54->game_time;
+    actor->time = g_game_time_globals->game_time;
    }
   }
  }
  if (actor->time != NONE &&
-  (g_510c54->game_time - actor->time) * g_510c54->rate < g_4ced44)
+  (g_game_time_globals->game_time - actor->time) * g_game_time_globals->rate < g_simulation_control_timeout)
  {
   *object_index = actor->unknown04;
   memcpy(output, actor->state, sizeof(actor->state));

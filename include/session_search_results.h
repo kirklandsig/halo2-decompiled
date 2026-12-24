@@ -70,6 +70,6 @@ struct s_network_search_globals
 	s_session_search_result *sessions;
 };
 typedef char assert_network_search_globals_size[(sizeof(s_network_search_globals) == 0x18) ? 1 : -1];
-extern s_network_search_globals g_4d8f04_globals;
+extern s_network_search_globals g_session_search_globals;
 
 #endif

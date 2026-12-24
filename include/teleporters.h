@@ -19,7 +19,7 @@ enum e_teleporter_player_flags
 	_teleporter_player_teleported_bit = 8,          /* went through and has not left the entrance since */
 };
 
-/* a player (0x21c bytes, the g_4e8c24 data) as the teleporters see it */
+/* a player (0x21c bytes, the g_player_records data) as the teleporters see it */
 struct s_teleporter_player
 {
 	short identifier;
@@ -56,7 +56,7 @@ struct s_teleporter_player_iterator
 };
 typedef char assert_teleporter_player_iterator_size[(sizeof(s_teleporter_player_iterator) == 0x10) ? 1 : -1];
 
-/* an object (g_4e0300's object pointers) as the teleporters read it */
+/* an object (g_object_headers's object pointers) as the teleporters read it */
 struct s_teleporter_object
 {
 	byte unknown00[0x14];
@@ -77,7 +77,7 @@ typedef char assert_teleporter_object_forward[(offsetof(s_teleporter_object, for
 typedef char assert_teleporter_object_type[(offsetof(s_teleporter_object, type) == 0xaa) ? 1 : -1];
 typedef char assert_teleporter_object_player[(offsetof(s_teleporter_object, player_index) == 0x13c) ? 1 : -1];
 
-/* an element (0xc bytes) of the object header data (g_4e0300) */
+/* an element (0xc bytes) of the object header data (g_object_headers) */
 struct s_teleporter_object_header
 {
 	byte unknown00[8];
@@ -113,7 +113,7 @@ struct s_teleporter_runtime
 };
 typedef char assert_teleporter_runtime_constants[(offsetof(s_teleporter_runtime, constants) == 0x534) ? 1 : -1];
 
-/* the multiplayer globals tag (g_4e3b44[g_4e034c->index]) as the
+/* the multiplayer globals tag (g_tag_instances[g_globals_tag->index]) as the
    teleporters read it */
 struct s_teleporter_globals_definition
 {

@@ -45,41 +45,41 @@ void animation_codec_uncompressed_translation_sample(void);
 void animation_codec_uncompressed_scale_sample(void);
 char __stdcall function_28d170(long a, long b, long c, long d);
 
-extern char const g_45a8c4[] = "_blend_screen_codec";
-extern char const g_45a89c[] = "reverse_word_keyframe_lightly_quantized";
-extern char const g_45a874[] = "reverse_byte_keyframe_lightly_quantized";
-extern char const g_45a854[] = "word_keyframe_lightly_quantized";
-extern char const g_45a834[] = "byte_keyframe_lightly_quantized";
-extern char const g_45a80c[] = "_8byte_quantized_rotation_only_codec";
-extern char const g_45a7e8[] = "_uncompressed_animated_data_codec";
-extern char const g_45a7c8[] = "_uncompressed_static_data_codec";
-extern char const g_45a7b0[] = "_no_compression_codec";
+extern char const g_animation_codec_blend_screen_name[] = "_blend_screen_codec";
+extern char const g_animation_codec_reverse_word_keyframe_name[] = "reverse_word_keyframe_lightly_quantized";
+extern char const g_animation_codec_reverse_byte_keyframe_name[] = "reverse_byte_keyframe_lightly_quantized";
+extern char const g_animation_codec_word_keyframe_name[] = "word_keyframe_lightly_quantized";
+extern char const g_animation_codec_byte_keyframe_name[] = "byte_keyframe_lightly_quantized";
+extern char const g_animation_codec_quantized_rotation_name[] = "_8byte_quantized_rotation_only_codec";
+extern char const g_animation_codec_animated_uncompressed_name[] = "_uncompressed_animated_data_codec";
+extern char const g_animation_codec_static_uncompressed_name[] = "_uncompressed_static_data_codec";
+extern char const g_animation_codec_no_compression_name[] = "_no_compression_codec";
 
-s_animation_codec const g_47fb18[9] =
+s_animation_codec const g_animation_codec_table[9] =
 {
-	{ g_45a7b0, 1, 0, { { NULL, NULL, NULL }, { NULL, NULL, NULL } }, function_28d170 },
-	{ g_45a7c8, 0, 0,
+	{ g_animation_codec_no_compression_name, 1, 0, { { NULL, NULL, NULL }, { NULL, NULL, NULL } }, function_28d170 },
+	{ g_animation_codec_static_uncompressed_name, 0, 0,
 		{ { animation_codec_static_rotation_sample, animation_codec_static_translation_sample, animation_codec_static_scale_sample }, { animation_codec_static_rotation_sample, animation_codec_static_translation_sample, animation_codec_static_scale_sample } },
 		function_28d170 },
-	{ g_45a7e8, 1, 0,
+	{ g_animation_codec_animated_uncompressed_name, 1, 0,
 		{ { animation_codec_uncompressed_rotation_sample, animation_codec_uncompressed_translation_sample, animation_codec_uncompressed_scale_sample }, { animation_codec_uncompressed_rotation_sample, animation_codec_uncompressed_translation_sample, animation_codec_uncompressed_scale_sample } },
 		function_28d170 },
-	{ g_45a80c, 1, 0,
+	{ g_animation_codec_quantized_rotation_name, 1, 0,
 		{ { animation_codec_quantized_rotation_sample, animation_codec_translation_sample, animation_codec_uncompressed_scale_sample }, { animation_codec_quantized_rotation_interpolate, animation_codec_quantized_translation_interpolate, animation_codec_scale_interpolate } },
 		function_28d170 },
-	{ g_45a834, 2, 1,
+	{ g_animation_codec_byte_keyframe_name, 2, 1,
 		{ { animation_codec_byte_keyframe_rotation_sample, animation_codec_byte_keyframe_translation_sample, animation_codec_byte_keyframe_scale_sample }, { animation_codec_byte_keyframe_rotation_interpolate, animation_codec_byte_keyframe_translation_interpolate, animation_codec_byte_keyframe_scale_interpolate } },
 		function_28d170 },
-	{ g_45a854, 2, 2,
+	{ g_animation_codec_word_keyframe_name, 2, 2,
 		{ { animation_codec_word_keyframe_rotation_sample, animation_codec_word_keyframe_translation_sample, animation_codec_word_keyframe_scale_sample }, { animation_codec_word_keyframe_rotation_interpolate, animation_codec_word_keyframe_translation_interpolate, animation_codec_word_keyframe_scale_interpolate } },
 		function_28d170 },
-	{ g_45a874, 2, 1,
+	{ g_animation_codec_reverse_byte_keyframe_name, 2, 1,
 		{ { animation_codec_byte_keyframe_rotation_sample, animation_codec_byte_keyframe_translation_sample, animation_codec_byte_keyframe_scale_sample }, { animation_codec_byte_keyframe_rotation_interpolate, animation_codec_byte_keyframe_translation_interpolate, animation_codec_byte_keyframe_scale_interpolate } },
 		function_28d170 },
-	{ g_45a89c, 2, 2,
+	{ g_animation_codec_reverse_word_keyframe_name, 2, 2,
 		{ { animation_codec_word_keyframe_rotation_sample, animation_codec_word_keyframe_translation_sample, animation_codec_word_keyframe_scale_sample }, { animation_codec_word_keyframe_rotation_interpolate, animation_codec_word_keyframe_translation_interpolate, animation_codec_word_keyframe_scale_interpolate } },
 		function_28d170 },
-	{ g_45a8c4, 1, 0,
+	{ g_animation_codec_blend_screen_name, 1, 0,
 		{ { animation_codec_blend_screen_rotation_sample, animation_codec_translation_sample, animation_codec_uncompressed_scale_sample }, { animation_codec_blend_screen_rotation_interpolate, animation_codec_blend_screen_translation_interpolate, animation_codec_scale_interpolate } },
 		function_28d170 },
 };
@@ -89,12 +89,12 @@ s_animation_sampling_settings g_sampling_settings;
 
 /* the nodes the object-space parent nodes set: rotation, translation and
    scale */
-dword g_55e530[8];
-dword g_55e550[8];
-dword g_55e570[8];
+dword g_animation_corrected_rotation_nodes[8];
+dword g_animation_corrected_translation_nodes[8];
+dword g_animation_corrected_scale_nodes[8];
 
 /* the combination of two node masks */
-dword g_55e590[8];
+dword g_animation_combined_node_mask[8];
 
 /* the samplers' dispatcher (below) */
 void animation_dispatch_node_sampler(void);
@@ -131,9 +131,9 @@ void animation_sample_clip_nodes(s_animation_data *data, real frame, real weight
 		long frame_index = real_truncate(frame);
 		long last_frame = animation->frame_count - 1;
 
-		node_mask_clear(g_55e530);
-		node_mask_clear(g_55e550);
-		node_mask_clear(g_55e570);
+		node_mask_clear(g_animation_corrected_rotation_nodes);
+		node_mask_clear(g_animation_corrected_translation_nodes);
+		node_mask_clear(g_animation_corrected_scale_nodes);
 		g_sampling_settings.node_count = node_count;
 		g_sampling_settings.destination_node_count = node_count;
 		frame_index = PIN(frame_index, 0, last_frame);
@@ -220,7 +220,7 @@ void animation_sample_clip_nodes(s_animation_data *data, real frame, real weight
 			byte *static_data = data->data;
 
 			g_sampling_settings.field_30 = (struct s_animation_data *)static_data;
-			g_sampling_settings.decompressors = g_47fb18[*static_data].samplers[0];
+			g_sampling_settings.decompressors = g_animation_codec_table[*static_data].samplers[0];
 			g_sampling_settings.rotation_bit_flags = data->data + data->sizes->static_data_size + data->sizes->animated_data_size;
 			flags_size = ((data->node_count + 31) >> 3) & ~3;
 			g_sampling_settings.translation_bit_flags = data->data + data->sizes->static_data_size + data->sizes->animated_data_size + flags_size;
@@ -240,7 +240,7 @@ void animation_sample_clip_nodes(s_animation_data *data, real frame, real weight
 			}
 			animated_data = data->data + data->sizes->static_data_size;
 			g_sampling_settings.field_30 = (struct s_animation_data *)animated_data;
-			g_sampling_settings.decompressors = g_47fb18[*animated_data].samplers[interpolate ? 1 : 0];
+			g_sampling_settings.decompressors = g_animation_codec_table[*animated_data].samplers[interpolate ? 1 : 0];
 			g_sampling_settings.rotation_bit_flags = data->data + data->sizes->static_data_size + data->sizes->animated_data_size +
 				data->sizes->static_node_flags_size;
 			flags_size = ((data->node_count + 31) >> 3) & ~3;
@@ -265,9 +265,9 @@ dword const *node_masks_combine(dword const *mask, dword const *other)
 	{
 		if (other && mask != other)
 		{
-			memcpy(g_55e590, mask, sizeof(g_55e590));
-			node_mask_and(g_55e590, other);
-			result = g_55e590;
+			memcpy(g_animation_combined_node_mask, mask, sizeof(g_animation_combined_node_mask));
+			node_mask_and(g_animation_combined_node_mask, other);
+			result = g_animation_combined_node_mask;
 		}
 		else
 		{
@@ -446,7 +446,7 @@ __forceinline void quantized_transform_decompress(s_quantized_transform const *i
 
 /* the transforms of the nodes the object-space parent nodes set */
 /* 16-byte aligned, as retail places it (0x502430): the animation pass reads it with aligned SSE loads */
-__declspec(align(16)) real_quaternion_transform g_502430[255];
+__declspec(align(16)) real_quaternion_transform g_animation_parent_corrections[255];
 
 /* the transform helpers (quaternion_and_segment_math.cpp) */
 void quaternion_transform_multiply(real_quaternion_transform const *a, real_quaternion_transform *out,
@@ -509,10 +509,10 @@ bool __stdcall animation_prepare_parent_corrections(s_graph_tag *graph, s_animat
 			{
 				if (child_index < node_count)
 				{
-					g_502430[child_index] = object_space;
-					NODE_MASK_SET(g_55e530, child_index, TEST_FIELD_BIT(entry->rotation_flag));
-					NODE_MASK_SET(g_55e550, child_index, TEST_FIELD_BIT(entry->translation_flag));
-					NODE_MASK_SET(g_55e570, child_index, TEST_FIELD_BIT(entry->scale_flag));
+					g_animation_parent_corrections[child_index] = object_space;
+					NODE_MASK_SET(g_animation_corrected_rotation_nodes, child_index, TEST_FIELD_BIT(entry->rotation_flag));
+					NODE_MASK_SET(g_animation_corrected_translation_nodes, child_index, TEST_FIELD_BIT(entry->translation_flag));
+					NODE_MASK_SET(g_animation_corrected_scale_nodes, child_index, TEST_FIELD_BIT(entry->scale_flag));
 					result = true;
 				}
 			}
@@ -1079,11 +1079,11 @@ void animation_dispatch_node_sampler(void)
 
 /* the two decoded orientations of an interpolation: the second frame's, and
    the first frame's when the method blends */
-PRIVATE __declspec(align(16)) s_animation_output g_504410;
-PRIVATE __declspec(align(16)) s_animation_output g_504430;
+PRIVATE __declspec(align(16)) s_animation_output g_animation_second_frame_output;
+PRIVATE __declspec(align(16)) s_animation_output g_animation_first_frame_output;
 
 /* the sign bit of the first lane */
-static __declspec(align(16)) dword const g_47ffc0[4] = { 0x80000000, 0, 0, 0 };
+static __declspec(align(16)) dword const g_animation_quaternion_sign_mask[4] = { 0x80000000, 0, 0, 0 };
 
 /* the normalized linear blend of two quaternions, along the shorter arc */
 __forceinline void quaternion_blend(quaternionf *destination, quaternionf const *source, real fraction)
@@ -1103,7 +1103,7 @@ __forceinline void quaternion_blend(quaternionf *destination, quaternionf const 
 		addss xmm0, xmm1
 		movss xmm3, fraction
 		shufps xmm3, xmm3, 0
-		andps xmm0, g_47ffc0
+		andps xmm0, g_animation_quaternion_sign_mask
 		shufps xmm0, xmm0, 0
 		xorps xmm2, xmm0
 		subps xmm2, xmm7
@@ -1234,17 +1234,17 @@ __forceinline void component_interpolate(long component)
 {
 	if (component == 0)
 	{
-		quaternion_blend(&g_504430.rotation, &g_504410.rotation, g_sampling_settings.blend_fraction);
+		quaternion_blend(&g_animation_first_frame_output.rotation, &g_animation_second_frame_output.rotation, g_sampling_settings.blend_fraction);
 	}
 	else if (component == 1)
 	{
-		g_504430.vector.i = interpolate_real(g_504430.vector.i, g_504410.vector.i, g_sampling_settings.blend_fraction);
-		g_504430.vector.j = interpolate_real(g_504430.vector.j, g_504410.vector.j, g_sampling_settings.blend_fraction);
-		g_504430.vector.k = interpolate_real(g_504430.vector.k, g_504410.vector.k, g_sampling_settings.blend_fraction);
+		g_animation_first_frame_output.vector.i = interpolate_real(g_animation_first_frame_output.vector.i, g_animation_second_frame_output.vector.i, g_sampling_settings.blend_fraction);
+		g_animation_first_frame_output.vector.j = interpolate_real(g_animation_first_frame_output.vector.j, g_animation_second_frame_output.vector.j, g_sampling_settings.blend_fraction);
+		g_animation_first_frame_output.vector.k = interpolate_real(g_animation_first_frame_output.vector.k, g_animation_second_frame_output.vector.k, g_sampling_settings.blend_fraction);
 	}
 	else
 	{
-		orientation_scale_blend(&g_504430, &g_504410, g_sampling_settings.blend_fraction);
+		orientation_scale_blend(&g_animation_first_frame_output, &g_animation_second_frame_output, g_sampling_settings.blend_fraction);
 	}
 }
 
@@ -1254,7 +1254,7 @@ __forceinline void root_offset_scale(long node_kind, long component, long node_i
 {
 	if (component == 1 && node_kind != 0 && node_index == 0)
 	{
-		g_504430.vector.k = g_sampling_settings.inheritance->root_z_offset * g_504430.vector.k;
+		g_animation_first_frame_output.vector.k = g_sampling_settings.inheritance->root_z_offset * g_animation_first_frame_output.vector.k;
 	}
 }
 
@@ -1265,32 +1265,32 @@ __forceinline void component_apply(long blend_method, long component, s_animatio
 	{
 		if (component == 0)
 		{
-			quaternion_blend(&destination->rotation, &g_504430.rotation, g_sampling_settings.blend_weight);
+			quaternion_blend(&destination->rotation, &g_animation_first_frame_output.rotation, g_sampling_settings.blend_weight);
 		}
 		else if (component == 1)
 		{
-			orientation_vector_blend(destination, &g_504430, g_sampling_settings.blend_weight);
+			orientation_vector_blend(destination, &g_animation_first_frame_output, g_sampling_settings.blend_weight);
 		}
 		else
 		{
-			orientation_scale_blend(destination, &g_504430, g_sampling_settings.blend_weight);
+			orientation_scale_blend(destination, &g_animation_first_frame_output, g_sampling_settings.blend_weight);
 		}
 	}
 	else if (blend_method == 2)
 	{
 		if (component == 0)
 		{
-			quaternion_multiply(&destination->rotation, &g_504430.rotation, &destination->rotation);
+			quaternion_multiply(&destination->rotation, &g_animation_first_frame_output.rotation, &destination->rotation);
 		}
 		else if (component == 1)
 		{
-			destination->vector.i = destination->vector.i + g_504430.vector.i;
-			destination->vector.j = destination->vector.j + g_504430.vector.j;
-			destination->vector.k = destination->vector.k + g_504430.vector.k;
+			destination->vector.i = destination->vector.i + g_animation_first_frame_output.vector.i;
+			destination->vector.j = destination->vector.j + g_animation_first_frame_output.vector.j;
+			destination->vector.k = destination->vector.k + g_animation_first_frame_output.vector.k;
 		}
 		else
 		{
-			destination->scale = destination->scale * g_504430.scale;
+			destination->scale = destination->scale * g_animation_first_frame_output.scale;
 		}
 	}
 	else if (blend_method == 3)
@@ -1303,53 +1303,53 @@ __forceinline void component_apply(long blend_method, long component, s_animatio
 			real one = 1.0f;
 			real fraction = g_sampling_settings.blend_weight;
 
-			*(dword *)&one |= *(dword *)&g_504430.rotation.w & 0x80000000;
-			g_504430.rotation.w -= one;
-			g_504430.rotation.i *= fraction;
-			g_504430.rotation.j *= fraction;
-			g_504430.rotation.k *= fraction;
-			g_504430.rotation.w *= fraction;
-			g_504430.rotation.w += one;
-			quaternion_multiply(&destination->rotation, &g_504430.rotation, &destination->rotation);
+			*(dword *)&one |= *(dword *)&g_animation_first_frame_output.rotation.w & 0x80000000;
+			g_animation_first_frame_output.rotation.w -= one;
+			g_animation_first_frame_output.rotation.i *= fraction;
+			g_animation_first_frame_output.rotation.j *= fraction;
+			g_animation_first_frame_output.rotation.k *= fraction;
+			g_animation_first_frame_output.rotation.w *= fraction;
+			g_animation_first_frame_output.rotation.w += one;
+			quaternion_multiply(&destination->rotation, &g_animation_first_frame_output.rotation, &destination->rotation);
 		}
 		else if (component == 1)
 		{
-			destination->vector.i = g_sampling_settings.blend_weight * g_504430.vector.i + destination->vector.i;
-			destination->vector.j = g_sampling_settings.blend_weight * g_504430.vector.j + destination->vector.j;
-			destination->vector.k = g_sampling_settings.blend_weight * g_504430.vector.k + destination->vector.k;
+			destination->vector.i = g_sampling_settings.blend_weight * g_animation_first_frame_output.vector.i + destination->vector.i;
+			destination->vector.j = g_sampling_settings.blend_weight * g_animation_first_frame_output.vector.j + destination->vector.j;
+			destination->vector.k = g_sampling_settings.blend_weight * g_animation_first_frame_output.vector.k + destination->vector.k;
 		}
 		else
 		{
-			destination->scale = ((g_504430.scale - 1.0f) * g_sampling_settings.blend_weight + 1.0f) * destination->scale;
+			destination->scale = ((g_animation_first_frame_output.scale - 1.0f) * g_sampling_settings.blend_weight + 1.0f) * destination->scale;
 		}
 	}
 	else if (blend_method == 4)
 	{
 		if (component == 0)
 		{
-			if (node_flags_test(g_55e530, node_index))
+			if (node_flags_test(g_animation_corrected_rotation_nodes, node_index))
 			{
-				quaternion_multiply(&g_502430[node_index].rotation, &g_5044c0->rotation, &g_5044c0->rotation);
+				quaternion_multiply(&g_animation_parent_corrections[node_index].rotation, &g_animation_decode_output->rotation, &g_animation_decode_output->rotation);
 			}
 		}
 		else if (component == 1)
 		{
-			if (node_flags_test(g_55e550, node_index))
+			if (node_flags_test(g_animation_corrected_translation_nodes, node_index))
 			{
-				s_animation_output *current = g_5044c0;
+				s_animation_output *current = g_animation_decode_output;
 
-				current->vector.i = g_502430[node_index].position.x + current->vector.i;
-				current->vector.i = g_502430[node_index].position.y + current->vector.i;
-				current->vector.i = g_502430[node_index].position.z + current->vector.i;
+				current->vector.i = g_animation_parent_corrections[node_index].position.x + current->vector.i;
+				current->vector.i = g_animation_parent_corrections[node_index].position.y + current->vector.i;
+				current->vector.i = g_animation_parent_corrections[node_index].position.z + current->vector.i;
 			}
 		}
 		else
 		{
-			if (node_flags_test(g_55e570, node_index))
+			if (node_flags_test(g_animation_corrected_scale_nodes, node_index))
 			{
-				real scale = g_502430[node_index].scale;
+				real scale = g_animation_parent_corrections[node_index].scale;
 
-				g_5044c0->scale = scale * g_5044c0->scale;
+				g_animation_decode_output->scale = scale * g_animation_decode_output->scale;
 			}
 		}
 	}
@@ -1360,7 +1360,7 @@ __forceinline void compute_component_orientations(long blend_method, long node_k
 	bool in_place = blend_method == 0 || blend_method == 4;
 	s_animation_output *destination = (s_animation_output *)g_sampling_settings.field_4c;
 
-	g_5044c0 = in_place ? destination : &g_504430;
+	g_animation_decode_output = in_place ? destination : &g_animation_first_frame_output;
 	bit_flags = component == 0 ? g_sampling_settings.rotation_bit_flags : (component == 1 ? g_sampling_settings.translation_bit_flags : g_sampling_settings.scale_bit_flags);
 	for (node_index = 0; node_index < node_count; )
 	{
@@ -1373,7 +1373,7 @@ __forceinline void compute_component_orientations(long blend_method, long node_k
 			{
 				if (in_place)
 				{
-					g_5044c0 += 8;
+					g_animation_decode_output += 8;
 				}
 				else
 				{
@@ -1399,7 +1399,7 @@ __forceinline void compute_component_orientations(long blend_method, long node_k
 							destination = (s_animation_output *)g_sampling_settings.field_4c + destination_index;
 							if (in_place)
 							{
-								g_5044c0 = destination;
+								g_animation_decode_output = destination;
 							}
 						}
 						component_decompress(component);
@@ -1419,7 +1419,7 @@ __forceinline void compute_component_orientations(long blend_method, long node_k
 							g_sampling_settings.frame_index = g_sampling_settings.blend_frame_index;
 							g_sampling_settings.next_frame_index = g_sampling_settings.blend_next_frame_index;
 							g_sampling_settings.frame_fraction = g_sampling_settings.blend_frame_fraction;
-							g_5044c0 = &g_504410;
+							g_animation_decode_output = &g_animation_second_frame_output;
 							component_decompress(component);
 							component_interpolate(component);
 							if (blend_method != 4)
@@ -1437,27 +1437,27 @@ __forceinline void compute_component_orientations(long blend_method, long node_k
 							g_sampling_settings.frame_index = frame_index;
 							g_sampling_settings.next_frame_index = frame_index2;
 							g_sampling_settings.frame_fraction = frame_fraction;
-							g_5044c0 = &g_504430;
+							g_animation_decode_output = &g_animation_first_frame_output;
 						}
 					}
 					if (component == 0)
 					{
-						g_5044b4++;
+						g_animation_rotation_channel_index++;
 					}
 					else if (component == 1)
 					{
-						g_5044b8++;
+						g_animation_translation_channel_index++;
 					}
 					else
 					{
-						g_5044bc++;
+						g_animation_scale_channel_index++;
 					}
 				}
 				if (node_kind == 0)
 				{
 					if (in_place)
 					{
-						g_5044c0++;
+						g_animation_decode_output++;
 					}
 					else
 					{
@@ -1476,9 +1476,9 @@ __forceinline void compute_orientations(long blend_method, long node_kind, bool 
 	byte const *bit_flags;
 	long node_count = g_sampling_settings.node_count;
 
-	g_5044b4 = 0;
-	g_5044b8 = 0;
-	g_5044bc = 0;
+	g_animation_rotation_channel_index = 0;
+	g_animation_translation_channel_index = 0;
+	g_animation_scale_channel_index = 0;
 	compute_component_orientations(blend_method, node_kind, destination_mask, interpolate, 0, bit_flags, node_index, node_count, g_sampling_settings.inheritance);
 	if (node_kind == 2 && node_count > 1)
 	{
@@ -1494,32 +1494,32 @@ __forceinline void animation_apply_decoded_component(long arg_0, long arg_1, s_a
 	{
 		if (arg_1 == 0)
 		{
-			quaternion_blend(&arg_2->rotation, &g_504430.rotation, g_sampling_settings.blend_weight);
+			quaternion_blend(&arg_2->rotation, &g_animation_first_frame_output.rotation, g_sampling_settings.blend_weight);
 		}
 		else if (arg_1 == 1)
 		{
-			orientation_vector_blend(arg_2, &g_504430, g_sampling_settings.blend_weight);
+			orientation_vector_blend(arg_2, &g_animation_first_frame_output, g_sampling_settings.blend_weight);
 		}
 		else
 		{
-			orientation_scale_blend(arg_2, &g_504430, g_sampling_settings.blend_weight);
+			orientation_scale_blend(arg_2, &g_animation_first_frame_output, g_sampling_settings.blend_weight);
 		}
 	}
 	else if (arg_0 == 2)
 	{
 		if (arg_1 == 0)
 		{
-			quaternion_multiply(&arg_2->rotation, &g_504430.rotation, &arg_2->rotation);
+			quaternion_multiply(&arg_2->rotation, &g_animation_first_frame_output.rotation, &arg_2->rotation);
 		}
 		else if (arg_1 == 1)
 		{
-			arg_2->vector.i = arg_2->vector.i + g_504430.vector.i;
-			arg_2->vector.j = arg_2->vector.j + g_504430.vector.j;
-			arg_2->vector.k = arg_2->vector.k + g_504430.vector.k;
+			arg_2->vector.i = arg_2->vector.i + g_animation_first_frame_output.vector.i;
+			arg_2->vector.j = arg_2->vector.j + g_animation_first_frame_output.vector.j;
+			arg_2->vector.k = arg_2->vector.k + g_animation_first_frame_output.vector.k;
 		}
 		else
 		{
-			arg_2->scale = arg_2->scale * g_504430.scale;
+			arg_2->scale = arg_2->scale * g_animation_first_frame_output.scale;
 		}
 	}
 	else if (arg_0 == 3)
@@ -1532,52 +1532,52 @@ __forceinline void animation_apply_decoded_component(long arg_0, long arg_1, s_a
 			real one = 1.0f;
 			real fraction = g_sampling_settings.blend_weight;
 
-			*(dword *)&one |= *(dword *)&g_504430.rotation.w & 0x80000000;
-			g_504430.rotation.w -= one;
-			g_504430.rotation.i *= fraction;
-			g_504430.rotation.j *= fraction;
-			g_504430.rotation.k *= fraction;
-			g_504430.rotation.w *= fraction;
-			g_504430.rotation.w += one;
-			quaternion_multiply(&arg_2->rotation, &g_504430.rotation, &arg_2->rotation);
+			*(dword *)&one |= *(dword *)&g_animation_first_frame_output.rotation.w & 0x80000000;
+			g_animation_first_frame_output.rotation.w -= one;
+			g_animation_first_frame_output.rotation.i *= fraction;
+			g_animation_first_frame_output.rotation.j *= fraction;
+			g_animation_first_frame_output.rotation.k *= fraction;
+			g_animation_first_frame_output.rotation.w *= fraction;
+			g_animation_first_frame_output.rotation.w += one;
+			quaternion_multiply(&arg_2->rotation, &g_animation_first_frame_output.rotation, &arg_2->rotation);
 		}
 		else if (arg_1 == 1)
 		{
-			arg_2->vector.i = g_sampling_settings.blend_weight * g_504430.vector.i + arg_2->vector.i;
-			arg_2->vector.j = g_sampling_settings.blend_weight * g_504430.vector.j + arg_2->vector.j;
-			arg_2->vector.k = g_sampling_settings.blend_weight * g_504430.vector.k + arg_2->vector.k;
+			arg_2->vector.i = g_sampling_settings.blend_weight * g_animation_first_frame_output.vector.i + arg_2->vector.i;
+			arg_2->vector.j = g_sampling_settings.blend_weight * g_animation_first_frame_output.vector.j + arg_2->vector.j;
+			arg_2->vector.k = g_sampling_settings.blend_weight * g_animation_first_frame_output.vector.k + arg_2->vector.k;
 		}
 		else
 		{
-			arg_2->scale = ((g_504430.scale - 1.0f) * g_sampling_settings.blend_weight + 1.0f) * arg_2->scale;
+			arg_2->scale = ((g_animation_first_frame_output.scale - 1.0f) * g_sampling_settings.blend_weight + 1.0f) * arg_2->scale;
 		}
 	}
 	else if (arg_0 == 4)
 	{
 		if (arg_1 == 0)
 		{
-			if (node_flags_test(g_55e530, arg_3))
+			if (node_flags_test(g_animation_corrected_rotation_nodes, arg_3))
 			{
-				quaternion_multiply(&g_502430[arg_3].rotation, &g_5044c0->rotation, &g_5044c0->rotation);
+				quaternion_multiply(&g_animation_parent_corrections[arg_3].rotation, &g_animation_decode_output->rotation, &g_animation_decode_output->rotation);
 			}
 		}
 		else if (arg_1 == 1)
 		{
-			if (node_flags_test(g_55e550, arg_3))
+			if (node_flags_test(g_animation_corrected_translation_nodes, arg_3))
 			{
-				s_animation_output *local_0 = g_5044c0;
+				s_animation_output *local_0 = g_animation_decode_output;
 
-				local_0->vector.i = g_502430[arg_3].position.x + local_0->vector.i;
-				local_0->vector.i = g_502430[arg_3].position.y + local_0->vector.i;
-				local_0->vector.i = g_502430[arg_3].position.z + local_0->vector.i;
+				local_0->vector.i = g_animation_parent_corrections[arg_3].position.x + local_0->vector.i;
+				local_0->vector.i = g_animation_parent_corrections[arg_3].position.y + local_0->vector.i;
+				local_0->vector.i = g_animation_parent_corrections[arg_3].position.z + local_0->vector.i;
 			}
 		}
 		else
 		{
-			if (node_flags_test(g_55e570, arg_3))
+			if (node_flags_test(g_animation_corrected_scale_nodes, arg_3))
 			{
-				s_animation_output *local_0 = g_5044c0;
-				real local_1 = g_502430[arg_3].scale;
+				s_animation_output *local_0 = g_animation_decode_output;
+				real local_1 = g_animation_parent_corrections[arg_3].scale;
 
 				local_0->scale = local_0->scale * local_1;
 			}
@@ -1593,7 +1593,7 @@ __forceinline void animation_apply_decoded_component(long arg_0, long arg_1, s_a
 { \
 	bool in_place = blend_method == 0 || blend_method == 4; \
 	s_animation_output *destination = (s_animation_output *)g_sampling_settings.field_4c; \
-	g_5044c0 = in_place ? destination : &g_504430; \
+	g_animation_decode_output = in_place ? destination : &g_animation_first_frame_output; \
 	bit_flags = component == 0 ? g_sampling_settings.rotation_bit_flags : (component == 1 ? g_sampling_settings.translation_bit_flags : g_sampling_settings.scale_bit_flags); \
 	for (node_index = 0; node_index < node_count; ) \
 	{ \
@@ -1605,7 +1605,7 @@ __forceinline void animation_apply_decoded_component(long arg_0, long arg_1, s_a
 			{ \
 				if (in_place) \
 				{ \
-					g_5044c0 += 8; \
+					g_animation_decode_output += 8; \
 				} \
 				else \
 				{ \
@@ -1629,7 +1629,7 @@ __forceinline void animation_apply_decoded_component(long arg_0, long arg_1, s_a
 							destination = (s_animation_output *)g_sampling_settings.field_4c + destination_index; \
 							if (in_place) \
 							{ \
-								g_5044c0 = destination; \
+								g_animation_decode_output = destination; \
 							} \
 						} \
 						component_decompress(component); \
@@ -1645,7 +1645,7 @@ __forceinline void animation_apply_decoded_component(long arg_0, long arg_1, s_a
 							g_sampling_settings.frame_index = g_sampling_settings.blend_frame_index; \
 							g_sampling_settings.next_frame_index = g_sampling_settings.blend_next_frame_index; \
 							g_sampling_settings.frame_fraction = g_sampling_settings.blend_frame_fraction; \
-							g_5044c0 = &g_504410; \
+							g_animation_decode_output = &g_animation_second_frame_output; \
 							component_decompress(component); \
 							component_interpolate(component); \
 							if (blend_method != 4) \
@@ -1656,7 +1656,7 @@ __forceinline void animation_apply_decoded_component(long arg_0, long arg_1, s_a
 							g_sampling_settings.frame_index = saved_frame_index; \
 							g_sampling_settings.next_frame_index = saved_next_frame_index; \
 							g_sampling_settings.frame_fraction = saved_frame_fraction; \
-							g_5044c0 = &g_504430; \
+							g_animation_decode_output = &g_animation_first_frame_output; \
 						} \
 						else \
 						{ \
@@ -1665,22 +1665,22 @@ __forceinline void animation_apply_decoded_component(long arg_0, long arg_1, s_a
 					} \
 					if (component == 0) \
 					{ \
-						g_5044b4++; \
+						g_animation_rotation_channel_index++; \
 					} \
 					else if (component == 1) \
 					{ \
-						g_5044b8++; \
+						g_animation_translation_channel_index++; \
 					} \
 					else \
 					{ \
-						g_5044bc++; \
+						g_animation_scale_channel_index++; \
 					} \
 				} \
 				if (node_kind == 0) \
 				{ \
 					if (in_place) \
 					{ \
-						g_5044c0++; \
+						g_animation_decode_output++; \
 					} \
 					else \
 					{ \
@@ -1702,9 +1702,9 @@ __forceinline void animation_sample_transform_channels(long arg_0, long arg_1, b
 	byte const *local_1;
 	long local_2 = g_sampling_settings.node_count;
 
-	g_5044b4 = 0;
-	g_5044b8 = 0;
-	g_5044bc = 0;
+	g_animation_rotation_channel_index = 0;
+	g_animation_translation_channel_index = 0;
+	g_animation_scale_channel_index = 0;
 	FUNCTION_288572(arg_0, arg_1, arg_2, arg_3, 0, local_0, local_1, local_2, g_sampling_settings.inheritance);
 	if (arg_1 == 2 && local_2 > 1)
 	{
@@ -1723,9 +1723,9 @@ __forceinline void compute_orientations_split(long blend_method, long node_kind,
 	byte const *bit_flags;
 	long node_count = g_sampling_settings.node_count;
 
-	g_5044b4 = 0;
-	g_5044b8 = 0;
-	g_5044bc = 0;
+	g_animation_rotation_channel_index = 0;
+	g_animation_translation_channel_index = 0;
+	g_animation_scale_channel_index = 0;
 	compute_component_orientations(blend_method, node_kind, destination_mask, interpolate, 0, bit_flags, rotation_index, node_count, g_sampling_settings.inheritance);
 	if (node_kind == 2 && node_count > 1)
 	{
@@ -1745,7 +1745,7 @@ __forceinline void compute_component_orientations_shared(long blend_method, long
 	bool in_place = blend_method == 0 || blend_method == 4;
 	s_animation_output *destination = (s_animation_output *)g_sampling_settings.field_4c;
 
-	g_5044c0 = in_place ? destination : &g_504430;
+	g_animation_decode_output = in_place ? destination : &g_animation_first_frame_output;
 	bit_flags = component == 0 ? g_sampling_settings.rotation_bit_flags : (component == 1 ? g_sampling_settings.translation_bit_flags : g_sampling_settings.scale_bit_flags);
 	for (node_index = 0; node_index < node_count; )
 	{
@@ -1758,7 +1758,7 @@ __forceinline void compute_component_orientations_shared(long blend_method, long
 			{
 				if (in_place)
 				{
-					g_5044c0 += 8;
+					g_animation_decode_output += 8;
 				}
 				else
 				{
@@ -1782,7 +1782,7 @@ __forceinline void compute_component_orientations_shared(long blend_method, long
 							destination = (s_animation_output *)g_sampling_settings.field_4c + destination_index;
 							if (in_place)
 							{
-								g_5044c0 = destination;
+								g_animation_decode_output = destination;
 							}
 						}
 						component_decompress(component);
@@ -1799,7 +1799,7 @@ __forceinline void compute_component_orientations_shared(long blend_method, long
 							g_sampling_settings.frame_index = g_sampling_settings.blend_frame_index;
 							g_sampling_settings.next_frame_index = g_sampling_settings.blend_next_frame_index;
 							g_sampling_settings.frame_fraction = g_sampling_settings.blend_frame_fraction;
-							g_5044c0 = &g_504410;
+							g_animation_decode_output = &g_animation_second_frame_output;
 							component_decompress(component);
 							component_interpolate(component);
 							if (blend_method != 4)
@@ -1814,7 +1814,7 @@ __forceinline void compute_component_orientations_shared(long blend_method, long
 							g_sampling_settings.frame_index = frame_index;
 							g_sampling_settings.next_frame_index = frame_index2;
 							g_sampling_settings.frame_fraction = frame_fraction;
-							g_5044c0 = &g_504430;
+							g_animation_decode_output = &g_animation_first_frame_output;
 						}
 						else
 						{
@@ -1823,22 +1823,22 @@ __forceinline void compute_component_orientations_shared(long blend_method, long
 					}
 					if (component == 0)
 					{
-						g_5044b4++;
+						g_animation_rotation_channel_index++;
 					}
 					else if (component == 1)
 					{
-						g_5044b8++;
+						g_animation_translation_channel_index++;
 					}
 					else
 					{
-						g_5044bc++;
+						g_animation_scale_channel_index++;
 					}
 				}
 				if (node_kind == 0)
 				{
 					if (in_place)
 					{
-						g_5044c0++;
+						g_animation_decode_output++;
 					}
 					else
 					{
@@ -1864,9 +1864,9 @@ __forceinline void compute_orientations_split_index_last(long blend_method, long
 	long scale_last;
 	long node_count = g_sampling_settings.node_count;
 
-	g_5044b4 = 0;
-	g_5044b8 = 0;
-	g_5044bc = 0;
+	g_animation_rotation_channel_index = 0;
+	g_animation_translation_channel_index = 0;
+	g_animation_scale_channel_index = 0;
 	compute_component_orientations_shared(blend_method, node_kind, destination_mask, interpolate, 0, node_count, rotation_node_index, bit_flags, destination_index, flags, rotation_last);
 	if (node_kind == 2 && node_count > 1)
 	{
@@ -1884,9 +1884,9 @@ __forceinline void compute_orientations_component_count(long blend_method, long 
 	byte const *bit_flags;
 	long node_count = g_sampling_settings.node_count;
 
-	g_5044b4 = 0;
-	g_5044b8 = 0;
-	g_5044bc = 0;
+	g_animation_rotation_channel_index = 0;
+	g_animation_translation_channel_index = 0;
+	g_animation_scale_channel_index = 0;
 	compute_component_orientations(blend_method, node_kind, destination_mask, interpolate, 0, bit_flags, node_index, node_count, g_sampling_settings.inheritance);
 	long component_count = node_kind == 2 && node_count > 1 ? 1 : node_count;
 	compute_component_orientations(blend_method, node_kind, destination_mask, interpolate, 1, bit_flags, node_index, component_count, g_sampling_settings.inheritance);
@@ -2154,9 +2154,9 @@ void animation_overlay_restricted_frames(void)
 	long node_count = g_sampling_settings.node_count;
 	long translation_count = node_count;
 
-	g_5044b4 = 0;
-	g_5044b8 = 0;
-	g_5044bc = 0;
+	g_animation_rotation_channel_index = 0;
+	g_animation_translation_channel_index = 0;
+	g_animation_scale_channel_index = 0;
 	compute_component_orientations_shared(2, 2, false, true, 0, node_count, node_index, bit_flags, rotation_destination_index, rotation_flags, rotation_last);
 	if (translation_count > 1)
 	{
@@ -2304,9 +2304,9 @@ void animation_rebase_masked_inherited_frames(void)
 	long scale_last;
 	long node_count = g_sampling_settings.node_count;
 
-	g_5044b4 = 0;
-	g_5044b8 = 0;
-	g_5044bc = 0;
+	g_animation_rotation_channel_index = 0;
+	g_animation_translation_channel_index = 0;
+	g_animation_scale_channel_index = 0;
 	compute_component_orientations_shared(4, 1, true, true, 0, node_count, node_index, bit_flags, rotation_destination_index, rotation_flags, rotation_last);
 	compute_component_orientations_shared(4, 1, true, true, 1, node_count, node_index, bit_flags, translation_destination_index, translation_flags, translation_last);
 	compute_component_orientations_shared(4, 1, true, true, 2, node_count, node_index, bit_flags, scale_destination_index, scale_flags, scale_last);
@@ -2389,7 +2389,7 @@ __forceinline void compute_component_orientations_mapping(long blend_method, lon
 	bool in_place = blend_method == 0 || blend_method == 4;
 	s_animation_output *destination = (s_animation_output *)g_sampling_settings.field_4c;
 
-	g_5044c0 = in_place ? destination : &g_504430;
+	g_animation_decode_output = in_place ? destination : &g_animation_first_frame_output;
 	bit_flags = component == 0 ? g_sampling_settings.rotation_bit_flags : (component == 1 ? g_sampling_settings.translation_bit_flags : g_sampling_settings.scale_bit_flags);
 	for (node_index = 0; node_index < node_count; )
 	{
@@ -2402,7 +2402,7 @@ __forceinline void compute_component_orientations_mapping(long blend_method, lon
 			{
 				if (in_place)
 				{
-					g_5044c0 += 8;
+					g_animation_decode_output += 8;
 				}
 				else
 				{
@@ -2430,7 +2430,7 @@ __forceinline void compute_component_orientations_mapping(long blend_method, lon
 							destination = (s_animation_output *)g_sampling_settings.field_4c + destination_index;
 							if (in_place)
 							{
-								g_5044c0 = destination;
+								g_animation_decode_output = destination;
 							}
 						}
 						component_decompress(component);
@@ -2447,7 +2447,7 @@ __forceinline void compute_component_orientations_mapping(long blend_method, lon
 							g_sampling_settings.frame_index = g_sampling_settings.blend_frame_index;
 							g_sampling_settings.next_frame_index = g_sampling_settings.blend_next_frame_index;
 							g_sampling_settings.frame_fraction = g_sampling_settings.blend_frame_fraction;
-							g_5044c0 = &g_504410;
+							g_animation_decode_output = &g_animation_second_frame_output;
 							component_decompress(component);
 							component_interpolate(component);
 							if (blend_method != 4)
@@ -2462,7 +2462,7 @@ __forceinline void compute_component_orientations_mapping(long blend_method, lon
 							g_sampling_settings.frame_index = frame_index;
 							g_sampling_settings.next_frame_index = frame_index2;
 							g_sampling_settings.frame_fraction = frame_fraction;
-							g_5044c0 = &g_504430;
+							g_animation_decode_output = &g_animation_first_frame_output;
 						}
 						else
 						{
@@ -2471,22 +2471,22 @@ __forceinline void compute_component_orientations_mapping(long blend_method, lon
 					}
 					if (component == 0)
 					{
-						g_5044b4++;
+						g_animation_rotation_channel_index++;
 					}
 					else if (component == 1)
 					{
-						g_5044b8++;
+						g_animation_translation_channel_index++;
 					}
 					else
 					{
-						g_5044bc++;
+						g_animation_scale_channel_index++;
 					}
 				}
 				if (node_kind == 0)
 				{
 					if (in_place)
 					{
-						g_5044c0++;
+						g_animation_decode_output++;
 					}
 					else
 					{
@@ -2506,9 +2506,9 @@ __forceinline void compute_orientations_inheritance_mapping(long blend_method, l
 	byte const *bit_flags;
 	long node_count = g_sampling_settings.node_count;
 
-	g_5044b4 = 0;
-	g_5044b8 = 0;
-	g_5044bc = 0;
+	g_animation_rotation_channel_index = 0;
+	g_animation_translation_channel_index = 0;
+	g_animation_scale_channel_index = 0;
 	compute_component_orientations_mapping(blend_method, node_kind, destination_mask, interpolate, 0, bit_flags, node_index, node_count, inheritance);
 	if (node_kind == 2 && node_count > 1)
 	{

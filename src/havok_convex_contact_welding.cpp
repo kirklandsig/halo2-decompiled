@@ -14,8 +14,8 @@
 // a mark in the timing stream, when there is room for it
 __forceinline void timer_add_2fa2f0(char const *label)
 {
-	s_havok_timer_mark *mark = (s_havok_timer_mark *)g_480154;
-	bool const room = (char *)mark < g_480158;
+	s_havok_timer_mark *mark = (s_havok_timer_mark *)g_havok_timing_buffer_cursor;
+	bool const room = (char *)mark < g_havok_timing_buffer_limit;
 	if (room)
 	{
 		mark->label = label;
@@ -26,7 +26,7 @@ __forceinline void timer_add_2fa2f0(char const *label)
 			mov time, eax
 		}
 		mark->time = time;
-		g_480154 = (char *)(mark + 1);
+		g_havok_timing_buffer_cursor = (char *)(mark + 1);
 	}
 }
 
@@ -117,7 +117,7 @@ struct s_havok_pair_test_result
 
 struct s_havok_pair_create_table;
 typedef s_havok_pair_test_result (__cdecl *t_havok_pair_test_callback)(s_havok_pair_create_table const *dispatcher, long first, long second);
-extern t_havok_pair_test_callback g_461f0c;
+extern t_havok_pair_test_callback g_havok_convex_pair_test_callback;
 
 struct s_havok_weld_limits;
 
@@ -305,7 +305,7 @@ void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void con
 		}
 		c_havok_weld_shape const *shape = container->child->part(entry->key, buffers.data[i].bytes);
 		part.set_shape(shape, entry->key);
-		if (g_461f0c(input->dispatcher, a->shape->kind(), shape->kind()).value)
+		if (g_havok_convex_pair_test_callback(input->dispatcher, a->shape->kind(), shape->kind()).value)
 		{
 			c_havok_weld_part_agent *agent = entry->agent;
 			s_havok_convex_part_contact contact;

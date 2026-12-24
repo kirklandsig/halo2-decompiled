@@ -29,7 +29,7 @@ struct s_footstep_biped_header
 	s_footstep_biped *biped;
 };
 
-#define FOOTSTEP_BIPED_GET(index) (((s_footstep_biped_header *)g_4e0300->data)[(index) & 0xffff].biped)
+#define FOOTSTEP_BIPED_GET(index) (((s_footstep_biped_header *)g_object_headers->data)[(index) & 0xffff].biped)
 
 /* s_animation_state::blend_fraction_get's body (0x1cdf00), which retail
    inlines here */
@@ -46,14 +46,14 @@ void __stdcall biped_play_footstep_effect(long arg_159e6d, long type, real scale
    0 and 1), 9 and 10 other footsteps at marker 2. A slow biped (moving at
    most 1.5 a second, or mostly blended out of its animation) plays kind 0.
 
-   local_header is never read. With it the build reads g_4e0300's data
+   local_header is never read. With it the build reads g_object_headers's data
    pointer and the biped again after the animation state test (0xe5063), as
    retail does; without it the second lookup reuses the first. */
 // @retail 0xe5040
 void __stdcall biped_on_footstep_event(long arg_159e6d_4, s_animation_frame_event const *event)
 {
 	s_footstep_biped *local_biped = FOOTSTEP_BIPED_GET(arg_159e6d_4);
-	s_footstep_biped_header *local_header = &((s_footstep_biped_header *)g_4e0300->data)[arg_159e6d_4 & 0xffff];
+	s_footstep_biped_header *local_header = &((s_footstep_biped_header *)g_object_headers->data)[arg_159e6d_4 & 0xffff];
 
 	if (local_biped->animation_state_offset != NONE)
 	{

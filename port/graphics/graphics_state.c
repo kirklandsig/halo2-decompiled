@@ -168,7 +168,7 @@ void WINAPI port_D3DDevice_SetPixelShader(DWORD handle)
 
 /* D3DDevice_SetPixelShaderProgram(definition): combiner_program_set,
    shader_state_apply_pixel_program, pixel_shader_apply and others pass a 0xf0-byte definition
-   (often on their stack, or the shared g_484f68 they fill again for the
+   (often on their stack, or the shared g_render_pixel_shader_definition they fill again for the
    next draw), or null. Copied, so later changes to the caller's words do
    not reach the draws already made; its final combiner constants become
    the final combiner's (graphics_pixel.c runs the program per pixel). */
@@ -218,7 +218,7 @@ void WINAPI port_D3DDevice_SetVertexShaderConstantFast(int address, void const *
 
 /* D3DDevice_LoadVertexShaderProgram(program, address): vertex_shader_load
    loads a compiled program at address 0 (from the shader tags, or the
-   game's built-in g_43f2b0 through vertex_shader_get_program); nothing read back. The
+   game's built-in g_vertex_shader_builtin_code through vertex_shader_get_program); nothing read back. The
    pointer is kept, and the program's instructions go into the vertex
    stage's program memory (graphics_program.c). */
 PORT_GFX_EXPORT(D3DDevice_LoadVertexShaderProgram, "_D3DDevice_LoadVertexShaderProgram@8");
@@ -268,7 +268,7 @@ void WINAPI port_D3DDevice_SetVertexShaderInputDirect(D3DVERTEXATTRIBUTEFORMAT *
 }
 
 /* D3DDevice_SetStipple(pattern): the game passes one of its own patterns
-   (opacity_mask_for_value's, g_487288's), which stay; kept. */
+   (opacity_mask_for_value's, g_stipple_patterns's), which stay; kept. */
 PORT_GFX_EXPORT(D3DDevice_SetStipple, "_D3DDevice_SetStipple@4");
 void WINAPI port_D3DDevice_SetStipple(DWORD *pattern)
 {
@@ -288,7 +288,7 @@ void WINAPI port_D3DDevice_SetScissors(DWORD count, BOOL exclusive, void const *
 }
 
 /* D3DDevice_SetDepthClipPlanes(near, far, flags): three game files pass
-   g_485adc and g_485ae0 (scaled for the first person view) with the
+   g_render_near_depth and g_render_far_depth (scaled for the first person view) with the
    vertex program flag. Stored where the game's build stores them, at the
    device's +0x1c10 and +0x1c14 with the flag ORed into +0x1c18
    (depth_range_apply_parameters's inline form), once the words written before are read
@@ -307,7 +307,7 @@ void WINAPI port_D3DDevice_SetDepthClipPlanes(float near_plane, float far_plane,
 
 /* D3DDevice_SetTexture(stage, texture) and D3DDevice_SetPalette(stage,
    palette): stages 0 to 3 (texture_stages_apply and texture_stages_apply_all set
-   textures; render_device_initialize sets g_484dbc on all four palettes,
+   textures; render_device_initialize sets g_render_default_palette on all four palettes,
    lightmap_palette_select and lightmap_palettes_load a map's); nothing read back. Kept,
    without a reference (the game keeps its own; one it releases while it
    is set stays until the stage gets another, port_resource_unset of

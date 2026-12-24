@@ -24,9 +24,9 @@ struct s_animation_data
 void animation_codec_uncompressed_rotation_sample()
 {
 	s_animation_data *data = g_sampling_settings.field_30;
-	quaternionf *quaternions = (quaternionf *)(data->rotations + data->rotation_stride * g_5044b4);
+	quaternionf *quaternions = (quaternionf *)(data->rotations + data->rotation_stride * g_animation_rotation_channel_index);
 
-	g_5044c0->rotation = quaternions[g_sampling_settings.frame_index];
+	g_animation_decode_output->rotation = quaternions[g_sampling_settings.frame_index];
 }
 
 // Copies the current frame vector from the selected translation track into the node transform.
@@ -34,9 +34,9 @@ void animation_codec_uncompressed_rotation_sample()
 void animation_codec_uncompressed_translation_sample()
 {
 	s_animation_data *data = g_sampling_settings.field_30;
-	vector3f *vectors = (vector3f *)((byte *)data + data->vector_stride * g_5044b8 + g_sampling_settings.frame_index * 12 + data->vector_offset);
+	vector3f *vectors = (vector3f *)((byte *)data + data->vector_stride * g_animation_translation_channel_index + g_sampling_settings.frame_index * 12 + data->vector_offset);
 
-	g_5044c0->vector = *vectors;
+	g_animation_decode_output->vector = *vectors;
 }
 
 // Copies the current frame value from the selected scale track into the node transform.
@@ -45,5 +45,5 @@ void animation_codec_uncompressed_scale_sample()
 {
 	s_animation_data *scale_track_header = g_sampling_settings.field_30;
 
-	g_5044c0->scale = *(real *)((byte *)scale_track_header + scale_track_header->scale_stride * g_5044bc + g_sampling_settings.frame_index * 4 + scale_track_header->scale_offset);
+	g_animation_decode_output->scale = *(real *)((byte *)scale_track_header + scale_track_header->scale_stride * g_animation_scale_channel_index + g_sampling_settings.frame_index * 4 + scale_track_header->scale_offset);
 }

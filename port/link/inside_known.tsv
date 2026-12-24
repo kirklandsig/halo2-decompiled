@@ -8,10 +8,10 @@
 # inside it); its offset ('-' for '*'); why. A row whose size or offset no longer fits is not used: the pair is new.
 # When the game's source corrects one, delete its row; add a row only for a pair read through and explained.
 verdict	record	bytes	name	at	why
-joined	g_4670ec	20	g_4670fc	0x10	the shader program table's one entry ends with this number, its start value the same; the fade writes it by its own name
-joined	g_4677c8	240	g_467840	0x78	entry 30 of the unit requests' table, its start value the same address
-joined	g_4b6280	20	g_4b6291	0x11	the cache record's state: its second flag
+joined	g_render_builtin_vertex_shader_table	20	g_weather_fade_current	0x10	the shader program table's one entry ends with this number, its start value the same; the fade writes it by its own name
+joined	g_unit_request_definition_table	240	g_unit_request_exit_immediate_slot	0x78	entry 30 of the unit requests' table, its start value the same address
+joined	g_transparent_queue	20	g_4b6291	0x11	the cache record's state: its second flag
 joined	g_reset_storage	8772	*	-	the drawing's state: values other files name, in the gaps the record leaves for them; one of the gaps is written through it
 apart	g_415448	64	*	-	declared longer than the object; left apart
-apart	g_4b9a04	680	*	-	declared with five views; the game has four, and other objects begin after them
-apart	g_4c5700	4096	*	-	declared with 256 entries; g_4c62f8 begins inside it
+apart	g_layered_fog_view_states	680	*	-	declared with five views; the game has four, and other objects begin after them
+apart	g_placement_visible_cells	4096	*	-	declared with 256 entries; g_first_person_light_cache begins inside it

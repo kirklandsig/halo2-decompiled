@@ -17,9 +17,9 @@ long matchmaking_get_stage(c_session_state_matchmaking *state);
 long network_session_manager_matchmaking_stage(void)
 {
 	long result = 0;
-	switch (g_527330.state)
+	switch (g_session_lifecycle_state.state)
 	{
-	case 6: return matchmaking_get_stage(&g_527330.state_matchmaking);
+	case 6: return matchmaking_get_stage(&g_session_lifecycle_state.state_matchmaking);
 	case 7: result = 5; break;
 	}
 	return result;

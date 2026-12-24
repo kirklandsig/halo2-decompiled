@@ -183,7 +183,7 @@ public:
 	virtual c_havok_text_stream *slot_1() { return 0; }
 };
 
-c_havok_output_stream_source *g_48017c;
+c_havok_output_stream_source *g_havok_output_streams;
 
 struct c_havok_text_stream_flush_view
 {
@@ -323,8 +323,8 @@ void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_posit
 			commands = p + 5;
 			break;
 		default:
-			g_48017c->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", op);
-			((c_havok_text_stream_flush_view *)g_48017c->slot_1())->havok_text_stream_flush_target();
+			g_havok_output_streams->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", op);
+			((c_havok_text_stream_flush_view *)g_havok_output_streams->slot_1())->havok_text_stream_flush_target();
 			*(long *)0 = 0;
 			return;
 		case 0x00:
@@ -456,8 +456,8 @@ void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_posi
 			commands = p + 5;
 			break;
 		default:
-			g_48017c->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", op);
-			((c_havok_text_stream_flush_view *)g_48017c->slot_1())->havok_text_stream_flush_target();
+			g_havok_output_streams->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", op);
+			((c_havok_text_stream_flush_view *)g_havok_output_streams->slot_1())->havok_text_stream_flush_target();
 			*(long *)0 = 0;
 			return;
 		case 0x00:

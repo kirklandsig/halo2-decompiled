@@ -10,9 +10,9 @@
 #include "globals.h"
 
 struct s_new_hud_visibility_view;
-extern s_new_hud_visibility_view *g_510c4c;
+extern s_new_hud_visibility_view *g_new_hud_state;
 
-/* the parts of the new hud's game state (g_510c4c) read here */
+/* the parts of the new hud's game state (g_new_hud_state) read here */
 struct s_new_hud_anchor_view
 {
 	byte unknown000[0x1bc];
@@ -76,7 +76,7 @@ void new_hud_get_anchor_position(long a, point2f *point)
 	{
 		long unit_index;
 		if (local_player_is_active(g_render_view_storage.view_context.local_user))
-			unit_index = *(long *)(g_4e8c24->data + (player_get_index(g_render_view_storage.view_context.local_user) & 0xffff) * 0x21c + 0x2c);
+			unit_index = *(long *)(g_player_records->data + (player_get_index(g_render_view_storage.view_context.local_user) & 0xffff) * 0x21c + 0x2c);
 		else
 			unit_index = NONE;
 		point->x = (real)((g_render_view_storage.camera.outer.left + g_render_view_storage.camera.outer.right) / 2);
@@ -105,7 +105,7 @@ void new_hud_get_anchor_position(long a, point2f *point)
 	}
 	default:
 	{
-		s_hud_lock_anchor_view *anchor = (s_hud_lock_anchor_view *)((s_new_hud_anchor_view *)g_510c4c)->anchor;
+		s_hud_lock_anchor_view *anchor = (s_hud_lock_anchor_view *)((s_new_hud_anchor_view *)g_new_hud_state)->anchor;
 		if (anchor->flag_ad || anchor->flag_ae)
 		{
 			point3f transformed;

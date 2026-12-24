@@ -13,9 +13,9 @@
      at 0xf0000000 + p, for p from 0x3145000 to 0x4000000: the part of the
      console's 64 MB above the game's own (physical_memory_reserve_game_range maps 0x61000 to
      0x3145000 for itself, kept by port/runtime).
-   - Sizes come from the game's own tables: g_450768 maps the game's
+   - Sizes come from the game's own tables: g_texture_hardware_format_table maps the game's
      bitmap formats to the device's (row 0 swizzled, row 1 linear) and
-     g_453550 gives each bitmap format's bits per pixel; bitmap_format_from_surface_format
+     g_bitmap_bits_per_pixel_table gives each bitmap format's bits per pixel; bitmap_format_from_surface_format
      lists the linear formats; the compressed ones are those whose bitmaps
      round their sizes up to 4 (bitmap_from_surface flags bitmap formats 14 to
      16, bitmap_level_count_pixels rounds when that flag is set).
@@ -199,13 +199,13 @@ void *port_video_pointer(DWORD physical)
 
 /* ---- formats ---- */
 
-/* g_450768 (texture_creation.cpp): the device format of each of the game's
+/* g_texture_hardware_format_table (texture_creation.cpp): the device format of each of the game's
    24 bitmap formats, swizzled (row 0) and linear (row 1), -1 for none */
 static long const port_format_table[2][24] = {
 	{0x19, 0, 1, 0x1a, -1, -1, 5, -1, 2, 4, 7, 6, -1, -1, 0xc, 0xe, 0xf, 0xb, 0xb, -1, -1, -1, 0x28, 0x28},
 	{0x1f, 0x13, 0x1b, 0x20, -1, -1, 0x11, -1, 0x10, 0x1d, 0x1e, 0x12, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 0x17, 0x17}
 };
-/* g_453550 (bitmap_pixels.cpp): bits per pixel of each bitmap format */
+/* g_bitmap_bits_per_pixel_table (bitmap_pixels.cpp): bits per pixel of each bitmap format */
 static short const port_bitmap_bits[24] = {8, 8, 8, 16, 0, 0, 16, 0, 16, 16, 32, 32, 0, 0, 4, 8, 8, 8, 8, 128, 96, 48, 16, 16};
 
 int port_format_bits(DWORD format)

@@ -10,13 +10,13 @@
 void *game_state_reserve_block(char const *name, char const *type, long size);
 
 /* each objective's e_mission_objective_state (hs_game_evaluators.cpp) */
-extern long *g_502248;
+extern long *g_mission_objective_states;
 
 /* allocates the objectives' states in the game state */
 // @retail 0x22c033
 void mission_objectives_init()
 {
-	g_502248 = (long *)game_state_reserve_block("unknown 22c033", NULL, k_mission_objective_count * sizeof(long));
+	g_mission_objective_states = (long *)game_state_reserve_block("unknown 22c033", NULL, k_mission_objective_count * sizeof(long));
 }
 
 /* shows every hidden objective up to and including this one (script
@@ -28,9 +28,9 @@ void mission_objectives_reveal_through(long last_index)
 	{
 		for (long index = 0; index <= last_index; index++)
 		{
-			if (!g_502248[index])
+			if (!g_mission_objective_states[index])
 			{
-				g_502248[index] = _mission_objective_state_shown;
+				g_mission_objective_states[index] = _mission_objective_state_shown;
 			}
 		}
 	}
@@ -44,7 +44,7 @@ long mission_objectives_state(long index)
 
 	if (PIN(index, 0, k_mission_objective_count - 1) == index)
 	{
-		state = g_502248[index];
+		state = g_mission_objective_states[index];
 	}
 	return state;
 }

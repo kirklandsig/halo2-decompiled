@@ -82,7 +82,7 @@ struct s_chain_bitmap_view
 	s_chain_sequence *sequences;
 };
 
-s_record_pool *g_4e0334;
+s_record_pool *g_antennas;
 struct s_bitmap_element;
 s_bitmap_element *bitmap_tag_get_bitmap(long group_index, short bitmap_index);
 void location_find_for_position(s_location *location, point3f const *point);
@@ -97,30 +97,30 @@ void antenna_follow_marker(s_chain_record *record, s_chain_definition *definitio
 // @retail 0x115d10
 void __stdcall antennas_pool_create()
 {
-	g_4e0334 = data_new_inlined("antenna", 12, sizeof(s_chain_record), 0, g_510c2c);
+	g_antennas = data_new_inlined("antenna", 12, sizeof(s_chain_record), 0, g_game_state_allocator);
 }
 
 // Makes the antenna pool valid and empties it.
 // @retail 0x115d50
 void __stdcall antennas_activate()
 {
-	g_4e0334->valid = 1;
-	record_pool_release_all(g_4e0334);
+	g_antennas->valid = 1;
+	record_pool_release_all(g_antennas);
 }
 
 // Marks the antenna pool as not valid.
 // @retail 0x115d70
 void __stdcall antennas_deactivate()
 {
-	g_4e0334->valid = 0;
+	g_antennas->valid = 0;
 }
 
 // Forgets the antenna pool.
 // @retail 0x115d80
 void __stdcall antennas_pool_forget()
 {
-	if (g_4e0334)
-		g_4e0334 = 0;
+	if (g_antennas)
+		g_antennas = 0;
 }
 
 // Creates an antenna on an object, with its nodes laid out along the segments of its definition.
@@ -130,11 +130,11 @@ long __stdcall antenna_chain_create(long tag_index, long object_index)
 	long result = NONE;
 	if (tag_index != NONE && object_index != NONE)
 	{
-		s_chain_definition *definition = (s_chain_definition *)g_4e3b44[tag_index & 0xffff].bytes;
-		result = record_pool_allocate(g_4e0334);
+		s_chain_definition *definition = (s_chain_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+		result = record_pool_allocate(g_antennas);
 		if (result != NONE)
 		{
-			s_chain_record *record = (s_chain_record *)(g_4e0334->data + (result & 0xffff) * sizeof(s_chain_record));
+			s_chain_record *record = (s_chain_record *)(g_antennas->data + (result & 0xffff) * sizeof(s_chain_record));
 			record->unknown04 = 0;
 			record->fixed = definition->segment_count < 2;
 			point3f *origin = &record->origin;
@@ -154,7 +154,7 @@ long __stdcall antenna_chain_create(long tag_index, long object_index)
 				node->texture_scale = 0.f;
 				if (definition->bitmap_index != NONE)
 				{
-					s_chain_bitmap_view *bitmap = (s_chain_bitmap_view *)g_4e3b44[definition->bitmap_index & 0xffff].bytes;
+					s_chain_bitmap_view *bitmap = (s_chain_bitmap_view *)g_tag_instances[definition->bitmap_index & 0xffff].bytes;
 					if (segment->sequence >= 0 && segment->sequence < bitmap->sequence_count)
 					{
 						s_chain_sequence *sequence = &bitmap->sequences[segment->sequence];
@@ -183,15 +183,15 @@ long __stdcall antenna_chain_create(long tag_index, long object_index)
 // @retail 0x115ff0
 void __stdcall antenna_chain_release(long index)
 {
-	record_pool_release(g_4e0334, index);
+	record_pool_release(g_antennas, index);
 }
 
 // Runs three steps for an antenna that was not updated for a while, and marks it as in use.
 // @retail 0x116010
 void __stdcall antenna_catch_up(long unused, long index)
 {
-	s_chain_record *record = (s_chain_record *)(g_4e0334->data + (index & 0xffff) * sizeof(s_chain_record));
-	s_chain_definition *definition = (s_chain_definition *)g_4e3b44[record->tag_index & 0xffff].bytes;
+	s_chain_record *record = (s_chain_record *)(g_antennas->data + (index & 0xffff) * sizeof(s_chain_record));
+	s_chain_definition *definition = (s_chain_definition *)g_tag_instances[record->tag_index & 0xffff].bytes;
 	if (!record->fixed)
 	{
 		if (record->idle_ticks > 5)
@@ -217,7 +217,7 @@ void __stdcall antenna_queue_draw(short mode, long index)
 {
 	if (mode == 0)
 	{
-		s_chain_record *record = (s_chain_record *)(g_4e0334->data + (index & 0xffff) * sizeof(s_chain_record));
+		s_chain_record *record = (s_chain_record *)(g_antennas->data + (index & 0xffff) * sizeof(s_chain_record));
 		transparent_queue_add_object_callback(record->object_index, index, &record->origin, chain_draw_empty);
 	}
 }
@@ -226,12 +226,12 @@ void __stdcall antenna_queue_draw(short mode, long index)
 // @retail 0x1160c0
 void __stdcall antennas_chains_advance_all(real dt)
 {
-	long index = data_datum_index(g_4e0334, record_pool_get_next_used_index(g_4e0334, 0));
+	long index = data_datum_index(g_antennas, record_pool_get_next_used_index(g_antennas, 0));
 	while (index != NONE)
 	{
 		long slot = index & 0xffff;
-		s_chain_record *record = (s_chain_record *)(g_4e0334->data + slot * sizeof(s_chain_record));
-		s_chain_definition *definition = (s_chain_definition *)g_4e3b44[record->tag_index & 0xffff].bytes;
+		s_chain_record *record = (s_chain_record *)(g_antennas->data + slot * sizeof(s_chain_record));
+		s_chain_definition *definition = (s_chain_definition *)g_tag_instances[record->tag_index & 0xffff].bytes;
 		if (!record->fixed)
 		{
 			++record->idle_ticks;
@@ -240,7 +240,7 @@ void __stdcall antennas_chains_advance_all(real dt)
 				antenna_simulate(record, definition, dt > .06666667f ? .06666667f : dt);
 			}
 		}
-		index = data_datum_index(g_4e0334, data_find_index(g_4e0334, index == NONE ? 0 : slot + 1));
+		index = data_datum_index(g_antennas, data_find_index(g_antennas, index == NONE ? 0 : slot + 1));
 	}
 }
 
@@ -274,7 +274,7 @@ void __stdcall antenna_simulate(s_chain_record *record, s_chain_definition *defi
 			{
 				position = node->position;
 				if (definition->physics_index != NONE)
-					physics_move_point(0, g_4e3b44[definition->physics_index & 0xffff].bytes, &location, NONE, &position, &node->velocity, 0, 0, 0, .02f, dt);
+					physics_move_point(0, g_tag_instances[definition->physics_index & 0xffff].bytes, &location, NONE, &position, &node->velocity, 0, 0, 0, .02f, dt);
 				vector3f delta = { position.x - previous.x, position.y - previous.y, position.z - previous.z };
 				real scale = (real)(segment->length / sqrt(length_sq3f(&delta)));
 				point3f target;
@@ -290,7 +290,7 @@ void __stdcall antenna_simulate(s_chain_record *record, s_chain_definition *defi
 			vector3f axis;
 			cross3f(&vertical, &direction, &axis);
 			if (normalize3d(&axis) == 0.f)
-				axis = *g_4687ac;
+				axis = *g_real_math_left3d;
 			vector3f offset = segment->rest_offset;
 			real angle = vector3f_angle_between(&vertical, &direction);
 			vector3d_rotate_about_axis(&offset, &axis, (real)sin(angle), (real)cos(angle));

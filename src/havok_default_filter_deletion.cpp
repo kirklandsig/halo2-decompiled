@@ -36,8 +36,8 @@ c_havok_default_collision_filter *c_havok_ray_child_filter::havok_default_filter
    every reference-counted object, and the filter's own descriptor, which start-up (0x379690) builds. Nothing in the
    game asks a descriptor to create a filter, so its operations are left out. */
 struct s_havok_filter_class;
-extern s_havok_filter_class g_48057c;
-c_havok_type_descriptor g_484b4c(0, (long)&g_48057c, 0, 1, 0, 0, 0, 0);
+extern s_havok_filter_class g_havok_filter_type;
+c_havok_type_descriptor g_havok_default_filter_type(0, (long)&g_havok_filter_type, 0, 1, 0, 0, 0, 0);
 
 unsigned int c_havok_filter_reference_base::v1(char *buffer, unsigned int size)
 {
@@ -51,7 +51,7 @@ void c_havok_filter_reference_base::v2(char const *name)
 
 void *c_havok_filter_reference_base::v3()
 {
-	return &g_484b4c;
+	return &g_havok_default_filter_type;
 }
 #endif
 
@@ -66,7 +66,7 @@ c_havok_default_collision_filter *c_havok_default_collision_filter::havok_defaul
 	havok_collision_filter_destroy_bases((c_havok_collision_filter_bases *)this);
 	if (flags & 1)
 	{
-		g_memory_2d88a0->release_block(this, memory_size, 0x22);
+		g_havok_block_allocator->release_block(this, memory_size, 0x22);
 	}
 	return this;
 }

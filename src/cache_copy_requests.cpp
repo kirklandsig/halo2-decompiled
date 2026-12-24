@@ -23,7 +23,7 @@ struct s_cache_file
 
 #include "cache_file_table.h"
 
-#define cache_file_map_name(index) ((char const *)&g_557c90.files[index] + 0x24)
+#define cache_file_map_name(index) ((char const *)&g_cache_file_table.files[index] + 0x24)
 
 /* the map being copied and the two maps waiting to be */
 
@@ -129,7 +129,7 @@ s_cache_copy *cache_copy_find(char const *map_name)
 	((s_map_name const *)map_name)->map_file_path_get(path);
 	for (index = 0; index < MAXIMUM_CACHE_COPIES; index++)
 	{
-		s_cache_copy *copy = &g_557c90.copies[index];
+		s_cache_copy *copy = &g_cache_file_table.copies[index];
 
 		if (!strcmp(path, copy->path))
 		{
@@ -166,7 +166,7 @@ void __stdcall cache_copy_record_use(char const *map_name)
 
 		for (index = 0; index < MAXIMUM_CACHE_COPIES; index++)
 		{
-			s_cache_copy *candidate = &g_557c90.copies[index];
+			s_cache_copy *candidate = &g_cache_file_table.copies[index];
 
 			if (!candidate->path[0])
 			{
@@ -213,21 +213,21 @@ bool cache_copy_advance(void);
 // @retail 0x214030
 void cache_copy_buffer_release(void)
 {
-	if (g_55b4f0.buffer)
+	if (g_cache_copy_globals.buffer)
 	{
-		texture_cache_take_back_block(g_55b4f0.buffer);
-		g_55b4f0.buffer = 0;
-		g_55b4f0.buffer_size = 0;
+		texture_cache_take_back_block(g_cache_copy_globals.buffer);
+		g_cache_copy_globals.buffer = 0;
+		g_cache_copy_globals.buffer_size = 0;
 	}
 }
 
 // @retail 0x213fa0
 void __stdcall cache_copy_buffer_reclaim(long address, long user_data)
 {
-	while (g_55b4f0.buffer)
+	while (g_cache_copy_globals.buffer)
 	{
-		g_55b4f0.reclaim_requested = true;
-		if (g_55b4f0.done)
+		g_cache_copy_globals.reclaim_requested = true;
+		if (g_cache_copy_globals.done)
 		{
 			cache_copy_advance();
 		}
@@ -237,13 +237,13 @@ void __stdcall cache_copy_buffer_reclaim(long address, long user_data)
 // @retail 0x213fe0
 void cache_copy_buffer_resize(long size)
 {
-	if (g_55b4f0.buffer_size != size)
+	if (g_cache_copy_globals.buffer_size != size)
 	{
 		cache_copy_buffer_release();
-		g_55b4f0.buffer = texture_cache_borrow_memory_with_timeout(0, size, 0, 0, (long)cache_copy_buffer_reclaim);
-		if (g_55b4f0.buffer)
+		g_cache_copy_globals.buffer = texture_cache_borrow_memory_with_timeout(0, size, 0, 0, (long)cache_copy_buffer_reclaim);
+		if (g_cache_copy_globals.buffer)
 		{
-			g_55b4f0.buffer_size = size;
+			g_cache_copy_globals.buffer_size = size;
 		}
 	}
 }
@@ -258,10 +258,10 @@ long cache_copy_current_priority(char const *map_name)
 	path.text[0] = 0;
 	path.get(map_name);
 	current_path.text[0] = 0;
-	current_path.get(g_55b4f0.path);
+	current_path.get(g_cache_copy_globals.path);
 	if (!string_compare_ignore_case(path.text, current_path.text))
 	{
-		result = g_55b4f0.requests[0].priority;
+		result = g_cache_copy_globals.requests[0].priority;
 	}
 	return result;
 }
@@ -276,10 +276,10 @@ long cache_copy_queued_priority(char const *map_name)
 	path.text[0] = 0;
 	path.get(map_name);
 	queued_path.text[0] = 0;
-	queued_path.get(g_55b4f0.requests[1].map_name);
+	queued_path.get(g_cache_copy_globals.requests[1].map_name);
 	if (!string_compare_ignore_case(path.text, queued_path.text))
 	{
-		result = g_55b4f0.requests[1].priority;
+		result = g_cache_copy_globals.requests[1].priority;
 	}
 	return result;
 }
@@ -344,10 +344,10 @@ bool map_names_equal(char const *map_name, char const *other_map_name)
 // @retail 0x214990
 void cache_copy_hurry(void)
 {
-	if (g_55b4f0.state && g_55b4f0.state < 0x11)
+	if (g_cache_copy_globals.state && g_cache_copy_globals.state < 0x11)
 	{
-		g_55b4f0.result = 2;
-		g_55b4f0.state = 0x11;
+		g_cache_copy_globals.result = 2;
+		g_cache_copy_globals.state = 0x11;
 	}
 }
 
@@ -362,28 +362,28 @@ bool map_copy_request(char const *map_name, long priority)
 	((s_map_name const *)map_name)->map_file_path_get(path);
 	if (location == _map_location_none)
 	{
-		if (!g_55b4f0.requests[1].map_name[0] || priority >= g_55b4f0.requests[1].priority)
+		if (!g_cache_copy_globals.requests[1].map_name[0] || priority >= g_cache_copy_globals.requests[1].priority)
 		{
-			memset(&g_55b4f0.requests[1], 0, sizeof(g_55b4f0.requests[1]));
-			strncpy(g_55b4f0.requests[1].map_name, path, 0x100);
-			g_55b4f0.requests[1].map_name[0xff] = 0;
-			g_55b4f0.requests[1].priority = priority;
+			memset(&g_cache_copy_globals.requests[1], 0, sizeof(g_cache_copy_globals.requests[1]));
+			strncpy(g_cache_copy_globals.requests[1].map_name, path, 0x100);
+			g_cache_copy_globals.requests[1].map_name[0xff] = 0;
+			g_cache_copy_globals.requests[1].priority = priority;
 			result = true;
 		}
 	}
 	else if (location == _map_location_copying)
 	{
-		if (map_names_equal(path, g_55b4f0.requests[0].map_name))
+		if (map_names_equal(path, g_cache_copy_globals.requests[0].map_name))
 		{
-			g_55b4f0.requests[0].priority = priority;
+			g_cache_copy_globals.requests[0].priority = priority;
 		}
 		result = true;
 	}
 	else if (location == _map_location_queued)
 	{
-		if (map_names_equal(path, g_55b4f0.requests[1].map_name))
+		if (map_names_equal(path, g_cache_copy_globals.requests[1].map_name))
 		{
-			g_55b4f0.requests[1].priority = priority;
+			g_cache_copy_globals.requests[1].priority = priority;
 		}
 		result = true;
 	}
@@ -391,7 +391,7 @@ bool map_copy_request(char const *map_name, long priority)
 	{
 		result = true;
 	}
-	if (g_55b4f0.requests[0].map_name[0] && g_55b4f0.requests[1].map_name[0] && g_55b4f0.requests[1].priority >= g_55b4f0.requests[0].priority)
+	if (g_cache_copy_globals.requests[0].map_name[0] && g_cache_copy_globals.requests[1].map_name[0] && g_cache_copy_globals.requests[1].priority >= g_cache_copy_globals.requests[0].priority)
 	{
 		cache_copy_hurry();
 	}

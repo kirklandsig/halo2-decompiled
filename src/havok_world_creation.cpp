@@ -17,7 +17,7 @@ public:
 
 PRIVATE __forceinline void *havok_allocate_sized_block(long arg_0, long arg_1)
 {
- void *local_0 = ((c_havok_world_allocator *)g_480118)->function_1c2d45(arg_0, arg_1);
+ void *local_0 = ((c_havok_world_allocator *)g_havok_memory_allocator)->function_1c2d45(arg_0, arg_1);
  ((c_havok_reference_counted *)local_0)->allocation_size = (word)arg_0;
  return local_0;
 }
@@ -94,15 +94,15 @@ public:
  c_havok_overlap_listener(c_havok_boundary_world_view *arg_0);
  byte field_0[0x14];
 };
-extern hkWorld *g_51e9a4;
-extern c_havok_reference_counted *g_51e9a8;
-extern c_havok_reference_counted *g_51e9ac;
-extern byte *g_51eca8;
-extern byte g_47f06f;
-extern real g_47f05c;
-byte g_47f06e = 1;
-byte g_47f07d = 1;
-real g_47f074 = -0.009840000420808792f;
+extern hkWorld *g_physics_simulation_world;
+extern c_havok_reference_counted *g_havok_island_listener;
+extern c_havok_reference_counted *g_havok_overlap_listener;
+extern byte *g_havok_component_listener;
+extern byte g_havok_swept_collision_enabled;
+extern real g_havok_contact_margin;
+byte g_havok_contact_threshold_enabled = 1;
+byte g_havok_island_listener_enabled = 1;
+real g_havok_contact_penetration_limit = -0.009840000420808792f;
 byte *__fastcall havok_world_get_fixed_body(hkWorld *world);
 void __cdecl havok_array_set_capacity(void *array, long capacity, long element_size);
 void __cdecl havok_contact_speed_limiter_create(hkWorld *arg_0);
@@ -129,7 +129,7 @@ void havok_world_create()
  c_havok_bsp_collision_filter *local_0 = new c_havok_bsp_collision_filter;
  s_havok_world_settings local_1;
  local_1.field_0.m_quad = _mm_setzero_ps();
- real const *local_2 = (real const *)((byte *)g_4e0348 + 0x1ec);
+ real const *local_2 = (real const *)((byte *)g_loaded_level_section + 0x1ec);
  hkVector4 local_3;
  local_3.set(64.0f, 64.0f, 64.0f);
  local_1.field_20.set(local_2[0], local_2[1], local_2[2]);
@@ -138,14 +138,14 @@ void havok_world_create()
  local_1.field_30.m_quad = _mm_add_ps(local_1.field_30.m_quad, local_3.m_quad);
  local_1.field_44 = 0.6f;
  local_1.field_48 = 1.0f;
- local_1.field_60 = g_47f05c;
- local_1.field_54 = g_47f074;
+ local_1.field_60 = g_havok_contact_margin;
+ local_1.field_54 = g_havok_contact_penetration_limit;
  local_1.field_6c *= 0.328f;
  local_1.field_4c = 8;
  local_1.field_68 *= 0.328f;
  local_1.field_74 = 0.995f;
  c_havok_world *local_4 = new (havok_allocate_sized_block(0x260, 0x2a)) c_havok_world(local_1, 0x4f4c);
- g_51e9a4 = (hkWorld *)local_4;
+ g_physics_simulation_world = (hkWorld *)local_4;
  s_havok_axis_sweep_arrays *local_5 = local_4->field_c4;
  havok_array_reserve(&local_5->field_40, 0x400, 0x10);
  s_havok_array *local_6 = local_5->field_4c;
@@ -155,19 +155,19 @@ void havok_world_create()
   havok_array_reserve(local_6, 0x800, 4);
   ++local_6;
  } while (--local_7);
- hkEntity *local_8 = (hkEntity *)havok_world_get_fixed_body(g_51e9a4);
+ hkEntity *local_8 = (hkEntity *)havok_world_get_fixed_body(g_physics_simulation_world);
  s_havok_property_word local_9(NONE);
  if (havok_entity_has_property(local_8, 0x2001))
   local_8->entity_property_erase(0x2001);
  local_8->entity_property_put(0x2001, local_9);
- g_51e9ac = (c_havok_reference_counted *)new (havok_allocate_sized_block(0x14, 0x10)) c_havok_overlap_listener((c_havok_boundary_world_view *)g_51e9a4);
- if (g_47f06e)
+ g_havok_overlap_listener = (c_havok_reference_counted *)new (havok_allocate_sized_block(0x14, 0x10)) c_havok_overlap_listener((c_havok_boundary_world_view *)g_physics_simulation_world);
+ if (g_havok_contact_threshold_enabled)
  {
-  ((c_havok_world *)g_51e9a4)->havok_world_set_pair_filter(g_51eca8 + 0x1c);
-  ((c_havok_world *)g_51e9a4)->havok_world_enable_contact_threshold(s_havok_world_option(true));
+  ((c_havok_world *)g_physics_simulation_world)->havok_world_set_pair_filter(g_havok_component_listener + 0x1c);
+  ((c_havok_world *)g_physics_simulation_world)->havok_world_enable_contact_threshold(s_havok_world_option(true));
  }
  else
-  ((c_havok_world *)g_51e9a4)->havok_world_disable_contact_threshold();
+  ((c_havok_world *)g_physics_simulation_world)->havok_world_disable_contact_threshold();
  local_0->havok_mask_filter_enable_groups(NONE, NONE);
  local_0->havok_mask_filter_disable_pair(4, 15);
  local_0->havok_mask_filter_disable_pair(4, 9);
@@ -216,15 +216,15 @@ void havok_world_create()
  local_0->havok_mask_filter_disable_pair(2, 7);
  local_0->havok_mask_filter_disable_pair(2, 14);
  local_0->havok_mask_filter_disable_pair(13, 9);
- ((c_havok_world *)g_51e9a4)->havok_world_set_collision_filter(local_0, s_havok_world_option(false));
+ ((c_havok_world *)g_physics_simulation_world)->havok_world_set_collision_filter(local_0, s_havok_world_option(false));
  havok_reference_remove((c_havok_reference_counted *)local_0);
- havok_register_collision_agents(((c_havok_world *)g_51e9a4)->field_c8);
- if (g_47f06f)
-  havok_contact_speed_limiter_create(g_51e9a4);
- if (g_47f07d)
+ havok_register_collision_agents(((c_havok_world *)g_physics_simulation_world)->field_c8);
+ if (g_havok_swept_collision_enabled)
+  havok_contact_speed_limiter_create(g_physics_simulation_world);
+ if (g_havok_island_listener_enabled)
  {
   c_havok_island_listener *local_10 = new c_havok_island_listener;
-  g_51e9a8 = (c_havok_reference_counted *)local_10;
-  ((c_havok_world *)g_51e9a4)->havok_world_add_island_listener(local_10);
+  g_havok_island_listener = (c_havok_reference_counted *)local_10;
+  ((c_havok_world *)g_physics_simulation_world)->havok_world_add_island_listener(local_10);
  }
 }

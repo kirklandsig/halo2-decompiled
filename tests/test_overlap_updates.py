@@ -206,7 +206,7 @@ class Run:
 def test_overlap_updates(solver_images, precision, overflow, mutate):
     retail, compiled, mapping = solver_images
     entries = [0x30dce0, symbol(mapping, 'c_havok_volume_refilter::havok_world_refilter_volume_overlaps')]
-    allocators = [0x480118, symbol(mapping, 'g_480118')]
+    allocators = [0x480118, symbol(mapping, 'g_havok_memory_allocator')]
     names = {0x30d870: 'construct', 0x30d900: 'destroy', 0x2d91d0: 'grow', 0x2d8db0: 'copy'}
     compiled_helpers = {symbol(mapping, name): label for name, label in [
         ('s_havok_stack_pair_array::s_havok_stack_pair_array', 'construct'), ('s_havok_stack_pair_array::~s_havok_stack_pair_array', 'destroy'),

@@ -55,7 +55,7 @@ static inline void object_identifier_clear(s_object_hide_identifier *identifier)
 // @retail 0xb8540
 void __stdcall object_request_deletion(long object_index)
 {
-	s_object_hide_header *header = (s_object_hide_header *)g_4e0300->data + (object_index & 0xffff);
+	s_object_hide_header *header = (s_object_hide_header *)g_object_headers->data + (object_index & 0xffff);
 	s_object_hide_view *object = header->object;
 
 	if (!object_or_parent_hidden(object_index) && object_root_is_in_clusters(object_index))

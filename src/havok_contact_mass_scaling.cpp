@@ -11,7 +11,7 @@
 extern real const g_45df78;
 
 // retail sets this at start-up (0x377750) from the constant at 0x45df78
-real g_54e870 = g_45df78;
+real g_havok_minimum_mass_ratio = g_45df78;
 
 // Checks whether two masses of at least 0.001 have a ratio outside the allowed range.
 // @retail 0x181e90
@@ -20,7 +20,7 @@ bool havok_mass_ratio_is_extreme(real numerator, real denominator)
 	if (!(numerator < 0.001f) && !(denominator < 0.001f))
 	{
 		real ratio = numerator / denominator;
-		real pinned = ratio < g_54e870 ? g_54e870 : (ratio > 16.0f ? 16.0f : ratio);
+		real pinned = ratio < g_havok_minimum_mass_ratio ? g_havok_minimum_mass_ratio : (ratio > 16.0f ? 16.0f : ratio);
 		if (pinned != ratio)
 		{
 			return true;
@@ -68,9 +68,9 @@ void __cdecl havok_contact_compute_mass_scales(s_scale_owner const *a, s_scale_o
 		real ratio = inverse_a / inverse_b;
 		if (ratio > 0.001f)
 		{
-			if (ratio < g_54e870)
+			if (ratio < g_havok_minimum_mass_ratio)
 			{
-				*scale_a = ratio / g_54e870;
+				*scale_a = ratio / g_havok_minimum_mass_ratio;
 				*scale_b = 1.0f;
 			}
 			else if (ratio > 16.0f)
@@ -134,8 +134,8 @@ bool shader_get_scroll_speeds(long tag, long index, real *first, real *second);
 // @retail 0x181db0
 bool structure_get_surface_velocity(long index, vector3f *result)
 {
-	s_motion_entry *entry = &((s_motion_globals_view *)g_4e0348)->entries[index];
-	s_motion_globals_view *globals = (s_motion_globals_view *)g_4e0348;
+	s_motion_entry *entry = &((s_motion_globals_view *)g_loaded_level_section)->entries[index];
+	s_motion_globals_view *globals = (s_motion_globals_view *)g_loaded_level_section;
 	bool valid = false;
 	if (entry->basis_index != NONE && globals->basis_count > entry->basis_index)
 	{

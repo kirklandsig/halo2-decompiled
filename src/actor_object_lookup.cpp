@@ -36,7 +36,7 @@ struct s_actor_creature
 long actor_get_for_object(long object_index)
 {
 	long result = NONE;
-	s_actor_object *object = ((s_actor_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+	s_actor_object *object = ((s_actor_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 
 	if ((1 << object->type) & 3)
 	{

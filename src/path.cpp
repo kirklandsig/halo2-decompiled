@@ -374,7 +374,7 @@ bool path_estimate_distance(byte *buffer, long unknown, s_actor_point_target con
 		}
 		if (direction)
 		{
-			*direction = *g_4687a4;
+			*direction = *g_real_math_zero_vector3d;
 		}
 		*distance = FLT_MAX;
 	}
@@ -549,7 +549,7 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 {
 	byte *actor = NULL;
 	if (actor_index != NONE)
-		actor = g_4f55f0->data + (actor_index & 0xffff) * 0x888;
+		actor = g_actors->data + (actor_index & 0xffff) * 0x888;
 	s_path_input_view const *input = (s_path_input_view *)&state->source;
 	s_path_destination_view const *destination = (s_path_destination_view *)state;
 	s_path_closest_view const *closest = (s_path_closest_view *)state;
@@ -600,7 +600,7 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 					result->type = (short)type;
 					if (object_index != NONE && actor_index != NONE && (short)type == 6)
 					{
-						real duration = (real)g_510c54->field_2_3 * 0.2f;
+						real duration = (real)g_game_time_globals->field_2_3 * 0.2f;
 						long ticks;
 						__asm { fld duration }
 						__asm { fistp ticks }
@@ -1213,7 +1213,7 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 					link->flags = nodes[link->node_index].flags | 1;
 					link->point.point = *point;
 					link->point.output_index = output_index;
-					link->vector = *g_4687a4;
+					link->vector = *g_real_math_zero_vector3d;
 					link->unknown2c = true;
 					link->unknown2d = true;
 					link->unknown2e = surface->unknown0a == 3;
@@ -1247,7 +1247,7 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 					link->flags = nodes[link->node_index].flags;
 					link->point.point = *point;
 					link->point.output_index = output_index;
-					link->vector = *g_4687a4;
+					link->vector = *g_real_math_zero_vector3d;
 					link->unknown2c = true;
 					link->unknown2d = true;
 					link->unknown2e = false;
@@ -1378,7 +1378,7 @@ PRIVATE real path_segment_cost_modifier(s_path_search_state const *state, s_path
 	vector3d_from_points3d(&start->point, &local_end, &delta);
 	real length_squared = squared_length_kij(&delta);
 	point3f closest;
-	if (length_squared > g_45dbd8)
+	if (length_squared > g_math_real_zero)
 	{
 		vector3f offset;
 		vector3d_from_points3d(&local_attractor, &start->point, &offset);

@@ -30,7 +30,7 @@ dword texture_pack_format(bool linear, bool alternate, dword format, long width,
 	return format;
 }
 
-word const g_450840[64] =
+word const g_bitmap_swizzle_bits_table[64] =
 {
 	0x000, 0x001, 0x004, 0x005, 0x010, 0x011, 0x014, 0x015,
 	0x040, 0x041, 0x044, 0x045, 0x050, 0x051, 0x054, 0x055,
@@ -82,16 +82,16 @@ void bitmap_get_swizzled_offsets(short width, short x, short y, short height, dw
 		long low_mask = mask;
 		x_value = x;
 		y_value = y;
-		x_bits = g_450840[x_value & low_mask];
-		y_bits = g_450840[y_value & low_mask];
+		x_bits = g_bitmap_swizzle_bits_table[x_value & low_mask];
+		y_bits = g_bitmap_swizzle_bits_table[y_value & low_mask];
 	}
 	else
 	{
 		long high_mask = mask >> 6;
 		x_value = x;
 		y_value = y;
-		x_bits = (g_450840[(x_value >> 6) & high_mask] << 12) | g_450840[x_value & 63];
-		y_bits = (g_450840[(y_value >> 6) & high_mask] << 12) | g_450840[y_value & 63];
+		x_bits = (g_bitmap_swizzle_bits_table[(x_value >> 6) & high_mask] << 12) | g_bitmap_swizzle_bits_table[x_value & 63];
+		y_bits = (g_bitmap_swizzle_bits_table[(y_value >> 6) & high_mask] << 12) | g_bitmap_swizzle_bits_table[y_value & 63];
 	}
 	y_bits <<= 1;
 	if (width_bits > common_bits)

@@ -4,7 +4,7 @@
 #include "growable_array_2d91d0.h"
 // Prefix needed by listener append. Avoid importing unrelated description
 // classes into the game's already-defined bounds-description translation unit.
-struct lane_a_listener_array
+struct s_havok_listener_array
 {
 	void **data;
 	long size;
@@ -13,7 +13,7 @@ struct lane_a_listener_array
 class c_havok_overlap_volume_view : public c_havok_world_object
 {
 public:
-	lane_a_listener_array field_3c;
+	s_havok_listener_array field_3c;
 	void havok_volume_add_overlap_listener(void *listener);
 };
 #endif

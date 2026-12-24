@@ -5,8 +5,8 @@
 #include "globals.h"
 #include "simulation_event_dispatch_and_controls.h"
 
-extern short g_485ac0;
-extern s_connection_counter g_4e6398;
+extern short g_video_refresh_rate;
+extern s_connection_counter g_main_time_last_frame_vblank_count;
 
 bool network_observer_channel_has_host(s_network_observer *arg_0, long arg_1);
 bool network_observer_channel_has_voice(long arg_0, bool arg_1, long *arg_2);
@@ -96,7 +96,7 @@ bool s_network_observer::connection_v05(long arg_1,
 		long local_9;
 		bool local_10 = network_observer_channel_has_voice(local_0, false, &local_9);
 		long local_11 = time_now();
-		__int64 counter_snapshot = *(__int64 *)&g_4e6398;
+		__int64 counter_snapshot = *(__int64 *)&g_main_time_last_frame_vblank_count;
 		long local_13 = NONE;
 		bool local_14 = (local_3->callback || local_10) && !local_8;
 		bool local_15 = ((s_channel_send_limits_view *)&arg_0->channels[local_0])->field_48c;
@@ -151,13 +151,13 @@ bool s_network_observer::connection_v05(long arg_1,
 			local_5 = local_15 ? ((s_channel_send_limits_view *)&arg_0->channels[local_0])->field_498 : ((s_channel_send_limits_view *)&arg_0->channels[local_0])->field_488;
 			arg_4 = true;
 		}
-		long local_23 = g_4e6398.low - (long)counter->field_478;
-		long local_24 = g_485ac0;
+		long local_23 = g_main_time_last_frame_vblank_count.low - (long)counter->field_478;
+		long local_24 = g_video_refresh_rate;
 		if (local_24 <= 0)
 			local_24 = 60;
 		if (local_23 < 0)
 		{
-			counter->field_478 = *(__int64 *)&g_4e6398;
+			counter->field_478 = *(__int64 *)&g_main_time_last_frame_vblank_count;
 			counter->field_470 = local_11;
 			local_23 = 0;
 		}

@@ -19,7 +19,7 @@ bool controller_reconnect_dialog_allowed(void)
 	{
 		result = false;
 	}
-	if (game_loop_running() && g_4e6948->state == 3)
+	if (game_loop_running() && g_current_game_options->state == 3)
 	{
 		result = true;
 	}

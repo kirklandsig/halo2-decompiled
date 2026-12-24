@@ -21,7 +21,7 @@ bool game_engine_is_large_match(void)
 {
 	bool result = false;
 
-	if (g_55e4d0[g_4e9ae8->engine_index])
-		result = ((s_match_size_flags *)g_4e9ae8)->flag0;
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
+		result = ((s_match_size_flags *)g_multiplayer_match_state)->flag0;
 	return result;
 }

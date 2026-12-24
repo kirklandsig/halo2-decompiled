@@ -82,7 +82,7 @@ real magnitude3d(vector3f const *vector);
 
 inline s_collision_object *collision_object_get(long object_index)
 {
-	return ((s_collision_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+	return ((s_collision_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
 PRIVATE inline real havok_rigid_body_clamped_mass(hkRigidBody *body)
@@ -127,7 +127,7 @@ void havok_component_apply_collision_damage(long component_index)
 		return;
 	}
 
-	s_collision_object_header *headers = (s_collision_object_header *)g_4e0300->data;
+	s_collision_object_header *headers = (s_collision_object_header *)g_object_headers->data;
 
 	if (component->object_index == NONE ||
 		!((1 << headers[component->object_index & 0xffff].type) & 1) ||
@@ -140,13 +140,13 @@ void havok_component_apply_collision_damage(long component_index)
 		vector_constructor_iterator(entries, sizeof(s_collision_damage_entry), MAXIMUM_COLLISIONS, collision_damage_entry_initialize);
 
 		s_collision_object_header *object_entry =
-			&((s_collision_object_header *)g_4e0300->data)[object_index & 0xffff];
+			&((s_collision_object_header *)g_object_headers->data)[object_index & 0xffff];
 		s_collision_object *object = object_entry->object;
 		long entry_count = 0;
 		long world_collision_count = 0;
 		long definition_index = collision_object_get(object_index)->definition_index;
 		s_object_definition const *definition =
-			(s_object_definition const *)g_4e3b44[definition_index & 0xffff].bytes;
+			(s_object_definition const *)g_tag_instances[definition_index & 0xffff].bytes;
 		s_havok_component_rigid_body const *main_body = &component->rigid_bodies[0];
 		vector3f const *velocity = &main_body->linear_velocity;
 		real speed = magnitude3d(velocity);
@@ -201,7 +201,7 @@ void havok_component_apply_collision_damage(long component_index)
 			}
 			if (other_object_index != NONE)
 			{
-				other_collision_damage = !TEST_FIELD_BIT(((s_object_definition const *)g_4e3b44[
+				other_collision_damage = !TEST_FIELD_BIT(((s_object_definition const *)g_tag_instances[
 					collision_object_get(other_object_index)->definition_index & 0xffff].bytes)->flags &
 					(1 << OBJECT_NO_COLLISION_DAMAGE_BIT));
 			}
@@ -249,7 +249,7 @@ void havok_component_apply_collision_damage(long component_index)
 				world_collisions[world_collision_count].position = component->unknown88.data[best_index].position;
 				world_collisions[world_collision_count].other_object_index = other_object_index;
 				world_collisions[world_collision_count].impulse = 0.0f;
-				world_collisions[world_collision_count].velocity = *g_4687a4;
+				world_collisions[world_collision_count].velocity = *g_real_math_zero_vector3d;
 				world_collisions[world_collision_count].object_index = object_index;
 				world_collisions[world_collision_count].speed_b = speed_b;
 				world_collisions[world_collision_count].speed_a = speed_a;
@@ -282,7 +282,7 @@ void havok_component_apply_collision_damage(long component_index)
 		}
 		if ((world_impulse >= 0.001f || object_impulse >= 0.0f) && !TEST_FIELD_BIT(object->body_depleted) &&
 			definition->model_tag_index != NONE &&
-			((s_model_materials_view *)g_4e3b44[definition->model_tag_index & 0xffff].bytes)->material_count > 0)
+			((s_model_materials_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes)->material_count > 0)
 		{
 			long object_contact_index = NONE;
 			long contact_index = NONE;

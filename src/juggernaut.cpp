@@ -11,7 +11,7 @@
 
 /* JUGGERNAUT.CPP: the juggernaut game engine, the static engine object at
    0x47d8f0 whose vtable is at 0x453d38. The juggernauts are a mask of
-   players (g_510c9c, kept in the multiplayer globals at +0xfc), together with
+   players (g_juggernaut_globals, kept in the multiplayer globals at +0xfc), together with
    the mask of their teams. Killing a juggernaut makes the killer the next
    one; when a juggernaut dies otherwise, a random player takes over.
 
@@ -24,7 +24,7 @@ struct s_juggernaut_globals
 	word teams;
 };
 
-s_juggernaut_globals *g_510c9c;
+s_juggernaut_globals *g_juggernaut_globals;
 
 /* the players (0x21c bytes each), as these functions see them */
 struct s_juggernaut_player
@@ -64,7 +64,7 @@ bool player_respawn_is_queued(long player_index);
 bool player_is_out_of_lives(long player_index);
 void game_results_add_statistic(long a, long c, long b, long delta);
 
-extern s_game_time_globals *g_510c54;
+extern s_game_time_globals *g_game_time_globals;
 
 class c_juggernaut_engine : public c_game_engine
 {
@@ -94,19 +94,19 @@ public:
 // vtable folds to the same functions as retail's. Each alone keeps every match; both together flip 0x54590 (a layout
 // flipper, see src/network_voice.cpp) whatever their order or form, so it is the size they add, not how they are written.
 /* Retail stores this engine object at 0x47d8f0. */
-c_juggernaut_engine g_47d8f0;
-/* the engine pointer that start-up (0x378500) copies into g_55e4d0 */
-c_game_engine *g_46dd58 = &g_47d8f0;
+c_juggernaut_engine g_juggernaut_engine;
+/* the engine pointer that start-up (0x378500) copies into g_game_engine_table */
+c_game_engine *g_juggernaut_game_engine = &g_juggernaut_engine;
 
 static inline s_juggernaut_player *juggernaut_player_get(long player_index)
 {
-	return (s_juggernaut_player *)(g_4e8c24->data + (player_index & 0xffff) * sizeof(s_juggernaut_player));
+	return (s_juggernaut_player *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_juggernaut_player));
 }
 
 static inline void juggernaut_globals_changed()
 {
-	if (g_55e4d0[g_4e9ae8->engine_index] && g_4e9ae8->value24 != NONE)
-		simulation_entity_mark_changed(g_4e9ae8->value24, 0x20);
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->value24 != NONE)
+		simulation_entity_mark_changed(g_multiplayer_match_state->value24, 0x20);
 }
 
 void juggernaut_choose_random(long excluded_player_index);
@@ -116,21 +116,21 @@ void juggernaut_update_teams()
 {
 	s_player_iterator iterator;
 
-	iterator.data = g_4e8c24;
-	g_510c9c->teams = 0;
+	iterator.data = g_player_records;
+	g_juggernaut_globals->teams = 0;
 	iterator.absolute_index = NONE;
 	iterator.index = NONE;
 	while (player_iterator_next((long *)&iterator))
 	{
-		if (g_510c9c->players & (1 << (char)iterator.index))
-			g_510c9c->teams |= 1 << iterator.player->team;
+		if (g_juggernaut_globals->players & (1 << (char)iterator.index))
+			g_juggernaut_globals->teams |= 1 << iterator.player->team;
 	}
 }
 
 // @retail 0x192950
 bool juggernaut_is(short player_index)
 {
-	return (bool)(g_510c9c->players & (1 << player_index));
+	return (bool)(g_juggernaut_globals->players & (1 << player_index));
 }
 
 // @retail 0x192970
@@ -151,16 +151,16 @@ void juggernaut_set(long player_index, bool juggernaut)
 		event.effect_team = NONE;
 		event.f = 0;
 		event.g = NONE;
-		if (g_4e6948->mode != 4)
+		if (g_current_game_options->mode != 4)
 		{
 			simulation_event_send_game_engine(&event);
 			game_engine_event_dispatch(&event);
 		}
-		g_510c9c->players |= 1 << absolute_index;
+		g_juggernaut_globals->players |= 1 << absolute_index;
 	}
 	else
 	{
-		g_510c9c->players &= ~(1 << absolute_index);
+		g_juggernaut_globals->players &= ~(1 << absolute_index);
 	}
 
 	juggernaut_globals_changed();
@@ -175,14 +175,14 @@ void juggernaut_choose_random(long excluded_player_index)
 	long candidates[16];
 	long count = 0;
 
-	iterator.data = g_4e8c24;
+	iterator.data = g_player_records;
 	iterator.absolute_index = NONE;
 	iterator.index = NONE;
 	while (player_iterator_next((long *)&iterator))
 	{
 		long player_index = iterator.index;
 
-		if (!(g_510c9c->players & (1 << (player_index & 0xffff))) && excluded_player_index != player_index)
+		if (!(g_juggernaut_globals->players & (1 << (player_index & 0xffff))) && excluded_player_index != player_index)
 		{
 			s_juggernaut_player *player = iterator.player;
 			bool waiting = player_respawn_is_queued(player_index) || player_is_out_of_lives(player_index);
@@ -193,14 +193,14 @@ void juggernaut_choose_random(long excluded_player_index)
 	}
 
 	if (count > 0)
-		juggernaut_set(candidates[(long)_random(&g_4e7408->unknown0, __FILE__, __LINE__) % count], true);
+		juggernaut_set(candidates[(long)_random(&g_random_seeds->unknown0, __FILE__, __LINE__) % count], true);
 }
 
 // @retail 0x1921d0
 bool c_juggernaut_engine::v23()
 {
-	g_510c9c = (s_juggernaut_globals *)&g_4e9ae8->stats;
-	memset(g_510c9c, 0, sizeof(s_juggernaut_globals));
+	g_juggernaut_globals = (s_juggernaut_globals *)&g_multiplayer_match_state->stats;
+	memset(g_juggernaut_globals, 0, sizeof(s_juggernaut_globals));
 	return true;
 }
 
@@ -209,9 +209,9 @@ void c_juggernaut_engine::v27(long player_index_)
 {
 	short player_index = (short)player_index_;
 
-	if (g_4e6948->mode != 4)
+	if (g_current_game_options->mode != 4)
 	{
-		g_510c9c->players &= ~(1 << player_index);
+		g_juggernaut_globals->players &= ~(1 << player_index);
 		juggernaut_globals_changed();
 		juggernaut_update_teams();
 	}
@@ -222,9 +222,9 @@ void c_juggernaut_engine::v29(long player_index_)
 {
 	short player_index = (short)player_index_;
 
-	if (g_4e6948->mode != 4)
+	if (g_current_game_options->mode != 4)
 	{
-		g_510c9c->players &= ~(1 << player_index);
+		g_juggernaut_globals->players &= ~(1 << player_index);
 		juggernaut_globals_changed();
 		juggernaut_update_teams();
 	}
@@ -247,7 +247,7 @@ bool c_juggernaut_engine::v4(long a)
 // @retail 0x192240
 void c_juggernaut_engine::v28(long a)
 {
-	if (g_4e6948->mode != 4)
+	if (g_current_game_options->mode != 4)
 	{
 		s_event event;
 
@@ -269,13 +269,13 @@ void c_juggernaut_engine::v28(long a)
 // @retail 0x192420
 void c_juggernaut_engine::v37(long player_index)
 {
-	if (g_55e4d0[g_4e9ae8->engine_index] && g_4e9ae8->w6c == 1 &&
-		(g_4e6948->mode == 4 || g_4e9ae8->lc04 == 1) &&
-		g_510c54->game_time % g_510c54->field_2_3 == 0)
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->w6c == 1 &&
+		(g_current_game_options->mode == 4 || g_multiplayer_match_state->lc04 == 1) &&
+		g_game_time_globals->game_time % g_game_time_globals->field_2_3 == 0)
 	{
 		long absolute_index = player_index & 0xffff;
 
-		if (g_510c9c->players & (1 << absolute_index) &&
+		if (g_juggernaut_globals->players & (1 << absolute_index) &&
 			juggernaut_player_get(player_index)->unit_index != NONE)
 		{
 			game_results_add_statistic(absolute_index, NONE, 0x28, 1);
@@ -286,13 +286,13 @@ void c_juggernaut_engine::v37(long player_index)
 // @retail 0x192530
 void c_juggernaut_engine::v40()
 {
-	if (g_4e6948->mode != 4)
+	if (g_current_game_options->mode != 4)
 	{
 		s_player_iterator iterator;
 		word players = 0;
 		long count = 0;
 
-		iterator.data = g_4e8c24;
+		iterator.data = g_player_records;
 		iterator.absolute_index = NONE;
 		iterator.index = NONE;
 		while (player_iterator_next((long *)&iterator))
@@ -300,7 +300,7 @@ void c_juggernaut_engine::v40()
 			long player_index = iterator.index;
 			long absolute_index = player_index & 0xffff;
 
-			if (g_510c9c->players & (1 << absolute_index))
+			if (g_juggernaut_globals->players & (1 << absolute_index))
 			{
 				word flags = iterator.player->flags;
 
@@ -317,10 +317,10 @@ void c_juggernaut_engine::v40()
 			}
 		}
 
-		word difference = g_510c9c->players ^ players;
+		word difference = g_juggernaut_globals->players ^ players;
 		if (difference)
 		{
-			g_510c9c->players = players;
+			g_juggernaut_globals->players = players;
 			juggernaut_globals_changed();
 		}
 
@@ -336,9 +336,9 @@ real c_juggernaut_engine::v41(long player_index_)
 
 	real result = 1.0f;
 
-	if (g_510c9c->players & (1 << player_index))
+	if (g_juggernaut_globals->players & (1 << player_index))
 	{
-		switch (g_4e6948->s230)
+		switch (g_current_game_options->s230)
 		{
 		case 0:
 			result = 0.75f;
@@ -361,7 +361,7 @@ bool c_juggernaut_engine::v49(short team_a, short team_b)
 	if (team_a == team_b)
 		return false;
 
-	word teams = g_510c9c->teams;
+	word teams = g_juggernaut_globals->teams;
 	if (!teams)
 		return true;
 
@@ -373,9 +373,9 @@ bool c_juggernaut_engine::v49(short team_a, short team_b)
 // @retail 0x1922a0
 void c_juggernaut_engine::v0(long killer, long victim, bool, long)
 {
-	if (g_4e6948->mode != 4)
+	if (g_current_game_options->mode != 4)
 	{
-		if (killer != victim && victim != NONE && g_510c9c->players & (1 << (char)victim))
+		if (killer != victim && victim != NONE && g_juggernaut_globals->players & (1 << (char)victim))
 		{
 			s_event event;
 
@@ -398,18 +398,18 @@ void c_juggernaut_engine::v0(long killer, long victim, bool, long)
 				game_results_add_statistic(killer & 0xffff, NONE, 0x26, 1);
 			}
 		}
-		else if (killer != NONE && g_510c9c->players & (1 << (killer & 0xffff)) &&
+		else if (killer != NONE && g_juggernaut_globals->players & (1 << (killer & 0xffff)) &&
 			killer != victim && victim != NONE)
 		{
 			game_engine_add_player_score(1, killer);
 			game_results_add_statistic(killer & 0xffff, NONE, 0x27, 1);
 		}
-		else if (g_4e6948->flags22c_bits.bit3 && killer != NONE && victim != NONE && killer != victim &&
+		else if (g_current_game_options->flags22c_bits.bit3 && killer != NONE && victim != NONE && killer != victim &&
 			!juggernaut_is(killer) && !juggernaut_is(victim))
 		{
 			game_engine_add_player_score(NONE, killer);
 		}
-		else if (victim != NONE && g_510c9c->players & (1 << (char)victim))
+		else if (victim != NONE && g_juggernaut_globals->players & (1 << (char)victim))
 		{
 			juggernaut_set(victim, false);
 			juggernaut_choose_random(victim);
@@ -425,11 +425,11 @@ bool c_juggernaut_engine::v5(long player_index, long type)
 	if (juggernaut_is((short)player_index))
 	{
 		if (type == 1)
-			result = g_4e6948->flags22c_bits.bit2;
+			result = g_current_game_options->flags22c_bits.bit2;
 		else if (type == 2)
-			result = g_4e6948->flags22c_bits.bit4;
+			result = g_current_game_options->flags22c_bits.bit4;
 		else if (type == 3)
-			result = g_4e6948->flags22c_bits.bit6;
+			result = g_current_game_options->flags22c_bits.bit6;
 	}
 	else
 	{
@@ -448,7 +448,7 @@ long c_juggernaut_engine::v7(long player_index_, byte *flag)
 	long result = NONE;
 
 	*flag = 1;
-	if (g_510c9c->players & (1 << player_index))
+	if (g_juggernaut_globals->players & (1 << player_index))
 		result = 0xf;
 
 	return result;
@@ -475,7 +475,7 @@ void c_juggernaut_engine::v15(dword *flags, long, long update_)
 
 	if (*flags & 0x20)
 	{
-		word players = g_510c9c->players;
+		word players = g_juggernaut_globals->players;
 
 		if (update->players != players)
 		{
@@ -501,9 +501,9 @@ bool c_juggernaut_engine::v16(dword flags, long, long update_)
 	{
 		word players = update->players;
 
-		if (g_510c9c->players != players)
+		if (g_juggernaut_globals->players != players)
 		{
-			g_510c9c->players = players;
+			g_juggernaut_globals->players = players;
 			juggernaut_update_teams();
 		}
 	}
@@ -513,7 +513,7 @@ bool c_juggernaut_engine::v16(dword flags, long, long update_)
 
 static inline bool game_engine_teams_p27(short team_a, short team_b)
 {
-	c_engine_peer *engine = g_55e4d0[g_4e9ae8->engine_index];
+	c_engine_peer *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
 
 	return engine && engine->p27(team_a, team_b);
 }
@@ -523,9 +523,9 @@ void c_juggernaut_engine::v36(long local_index)
 {
 	if (local_index != NONE)
 	{
-		long player_index = g_4e8c20->entries[local_index];
+		long player_index = g_local_player_assignments->entries[local_index];
 
-		if (player_index != NONE && !(g_510c9c->players & (1 << (player_index & 0xffff))))
+		if (player_index != NONE && !(g_juggernaut_globals->players & (1 << (player_index & 0xffff))))
 		{
 			s_juggernaut_player *player = juggernaut_player_get(player_index);
 
@@ -533,7 +533,7 @@ void c_juggernaut_engine::v36(long local_index)
 			{
 				s_player_iterator iterator;
 
-				iterator.data = g_4e8c24;
+				iterator.data = g_player_records;
 				iterator.absolute_index = NONE;
 				iterator.index = NONE;
 				while (player_iterator_next((long *)&iterator))

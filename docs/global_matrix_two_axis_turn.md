@@ -59,7 +59,7 @@ here normalizes them.
 `0x137ed0` is the only caller. When its time step (its stack argument) is
 positive, it runs several updates, stores the step at `0x485b20` and calls
 `0x39e50` with it. In every case it then calls `0x176f60` and adds the step
-to the double `g_4ba040`.
+to the double `g_render_time`.
 
 ### Retail's evaluation
 
@@ -142,7 +142,7 @@ m[8] = t34 * t46 + t36 * t45 + t33 * t44;
 
 At `e02c566` nothing declares, stubs or calls `0x39e50` in the source, and
 the globals `0x467104`, `0x485624`, `0x485630` and `0x485b20` are not
-declared. `g_4ba040`, the caller's time total, is defined in
+declared. `g_render_time`, the caller's time total, is defined in
 `src/object_render_cache.cpp`.
 
 ## Evidence

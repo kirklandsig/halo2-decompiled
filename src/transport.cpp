@@ -14,7 +14,7 @@
 s_transport_globals g_transport_globals;
 
 /* the last Ethernet link status seen */
-DWORD g_55e704;
+DWORD g_transport_ethernet_link_status;
 
 /* the XNet key registry (network_session_codecs.cpp) */
 struct s_xnet_registry_entry
@@ -52,8 +52,8 @@ static inline void transport_data_make_valid(s_record_pool *data)
 static inline bool transport_link_up(void)
 {
 	DWORD status = XNetGetEthernetLinkStatus();
-	if (g_55e704 != status)
-		g_55e704 = status;
+	if (g_transport_ethernet_link_status != status)
+		g_transport_ethernet_link_status = status;
 	return (status & XNET_ETHERNET_LINK_ACTIVE) != 0;
 }
 
@@ -76,10 +76,10 @@ void transport_dispose(void)
 	{
 		transport_shutdown();
 		qos_attempts_release_all();
-		if (g_4cf8d8)
+		if (g_qos_attempts)
 		{
-			data_dispose(g_4cf8d8);
-			g_4cf8d8 = 0;
+			data_dispose(g_qos_attempts);
+			g_qos_attempts = 0;
 		}
 		g_transport_globals.transition_function_count = 0;
 		g_transport_globals.initialized = false;
@@ -122,7 +122,7 @@ void transport_update(void)
 			else
 				transport_shutdown();
 		}
-		if (g_transport_globals.link_up && !g_4cf791)
+		if (g_transport_globals.link_up && !g_transport_title_address_resolved)
 			transport_title_address_update();
 	}
 }
@@ -159,10 +159,10 @@ void transport_start_network_libraries(void)
 					g_transport_globals.started = true;
 					transport_store_hardware_address();
 					transport_title_address_update();
-					if (!g_4cf8d4)
+					if (!g_qos_attempts_available)
 					{
-						transport_data_make_valid(g_4cf8d8);
-						g_4cf8d4 = true;
+						transport_data_make_valid(g_qos_attempts);
+						g_qos_attempts_available = true;
 					}
 					for (long i = 0; i < g_transport_globals.transition_function_count; i++)
 					{
@@ -197,7 +197,7 @@ void transport_shutdown(void)
 		qos_attempts_release_all();
 		for (long key = 0; key < 8; key++)
 		{
-			s_xnet_registry_entry *entry = &g_4cf7d4[key];
+			s_xnet_registry_entry *entry = &g_transport_key_registry[key];
 			if (entry->valid)
 			{
 				XNetUnregisterKey(&entry->kid);
@@ -217,9 +217,9 @@ void __stdcall transport_title_address_forget(long unused);
 // @retail 0x7a840
 void transport_address_cache_initialize(void)
 {
-    memset(&g_4cf790, 0, 0x144);
+    memset(&g_transport_address_cache_initialized, 0, 0x144);
     transport_register_transition_functions(0,
         (transport_transition_function)transport_title_address_forget,
         (transport_transition_function)transport_title_address_forget, 0);
-    g_4cf790 = 1;
+    g_transport_address_cache_initialized = 1;
 }

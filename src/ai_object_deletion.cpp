@@ -42,13 +42,13 @@ void joint_clear_references(long joint_index);
 void actor_on_object_deleted(long actor_index, long object_index);
 void swarm_spawn_slots_clear_object(long key);
 void ai_players_unit_deleted(long unit_index);
-extern s_record_pool *g_502414;
+extern s_record_pool *g_prop_trackings;
 
 // Clears references to the deleted object from actors, squads, tracking records, joints, swarms and players.
 // @retail 0x1c9f30
 void __stdcall ai_on_object_deleted(long arg_0)
 {
- if (g_4f55d0->active)
+ if (g_ai_shared_state->active)
  {
   s_ai_cleanup_unit *local_0 = (s_ai_cleanup_unit *)object_get(arg_0);
   short local_1 = local_0->field_aa;
@@ -66,7 +66,7 @@ void __stdcall ai_on_object_deleted(long arg_0)
     if (local_3->field_aa == 1 && local_3->field_3a0 != NONE)
      squad_unlink_vehicle_member(local_3->field_3a0, arg_0);
     s_data_datum_iterator local_4;
-    local_4.data = g_502414;
+    local_4.data = g_prop_trackings;
     local_4.index = NONE;
     local_4.datum_index = NONE;
     while (data_datum_iterator_next(&local_4))
@@ -79,7 +79,7 @@ void __stdcall ai_on_object_deleted(long arg_0)
       local_5->field_69 = false;
      }
     }
-    s_ai_unit_list *local_6 = (s_ai_unit_list *)g_4f55d0;
+    s_ai_unit_list *local_6 = (s_ai_unit_list *)g_ai_shared_state;
     for (short local_7 = 0; local_7 < local_6->field_342; ++local_7)
     {
      long *local_8 = &local_6->field_344[local_7];

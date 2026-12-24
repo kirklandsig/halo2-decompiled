@@ -1270,12 +1270,12 @@ def watch_pieces():
     # the first player's unit: its handle in the players' data,
     # its centre through the object headers, at the image's base
     got, bad = run.watch_specs(["player"])
-    assert [g[0] for g in got] == ["g_4e8c24->0x44->0x2c:unit"] and not bad, got
+    assert [g[0] for g in got] == ["g_player_records->0x44->0x2c:unit"] and not bad, got
     w = run.Watcher.__new__(run.Watcher)
     mem = ScriptMemory()
     w.mem, w.base = mem, 0x10000000
     d = w.base - run.IMAGE_BASE
-    w.addresses = {"g_4e8c24": 0x410000, run.UNIT_HEADERS: 0x410010}
+    w.addresses = {"g_player_records": 0x410000, run.UNIT_HEADERS: 0x410010}
     mem.word(0x410000 + d, 0x600000)            # the players' pool
     mem.word(0x600000 + 0x44, 0x610000)         # its data: the first player
     mem.word(0x410010 + d, 0x620000)            # the object headers' pool
@@ -1298,7 +1298,7 @@ def watch_pieces():
     mem = ScriptMemory()
     w.mem, w.base = mem, 0x10000000
     d = w.base - run.IMAGE_BASE
-    w.addresses = {"g_n": 0x410000, "g_4e0300": 0x410010, "g_4e0328": 0x410020, "g_4e3b44": 0x410030}
+    w.addresses = {"g_n": 0x410000, "g_object_headers": 0x410010, "g_device_groups": 0x410020, "g_tag_instances": 0x410030}
     mem.word(0x410000 + d, 0x500000)            # the object-name table
     mem.word(0x500000 + 0x74c, 0x00120007)      # name 467: object 7
     mem.word(0x410010 + d, 0x620000)            # the object headers' pool
@@ -1322,7 +1322,7 @@ def watch_pieces():
     mem.word(0x500000 + 0x74c, 0x00120009)      # an object whose header holds nothing
     assert w.value(got[0]) is None and w.value(got[2]) is None
     mem.word(0x500000 + 0x74c, 0x00120007)
-    w.addresses["g_4e3b44"] = None              # a map without the tag table
+    w.addresses["g_tag_instances"] = None              # a map without the tag table
     assert w.value(got[3]) is None and w.value(got[0]) == 0.75
     # port/link.py's count of the game's sound work calls: a C name in the map
     got, bad = run.watch_specs(["sound-work"])
@@ -1454,11 +1454,11 @@ SCRIPT_MAP = """ image
 
  0001:00000100       ?function_test_inside@@YAXXZ 0000000000401100     a.obj
  0001:00000200       ?function_test_sleep@@YAXXZ 0000000000401200     a.obj
- 0003:00000000       ?g_4f9384@@3PAUs_record_pool@@A 0000000000410000     a.obj
- 0003:00000004       ?g_4f9394@@3PAUs_record_pool@@A 0000000000410004     a.obj
- 0003:00000008       ?g_510c54@@3PAUs_game_time_globals@@A 0000000000410008     a.obj
- 0003:00000010       ?g_4e0350@@3PAUs_scenario@@A 0000000000410010     a.obj
- 0003:00000100       ?g_4744e0@@3PAPAUs_function@@A 0000000000410100     a.obj
+ 0003:00000000       ?g_hs_threads@@3PAUs_record_pool@@A 0000000000410000     a.obj
+ 0003:00000004       ?g_hs_expression_nodes@@3PAUs_record_pool@@A 0000000000410004     a.obj
+ 0003:00000008       ?g_game_time_globals@@3PAUs_game_time_globals@@A 0000000000410008     a.obj
+ 0003:00000010       ?g_scenario@@3PAUs_scenario@@A 0000000000410010     a.obj
+ 0003:00000100       ?g_hs_functions_table@@3PAPAUs_function@@A 0000000000410100     a.obj
 """
 
 
@@ -1471,22 +1471,22 @@ def script_world(link, mem, base, waiting=True, scenario=True):
     global 5 (WAITING), or of function 12 (function_test_sleep) on a long
     60; the nodes' pool; the function table; the scenario's two scripts."""
     d = base - 0x400000
-    g = dict((n, a + d) for n, a in (("g_4f9384", 0x410000), ("g_4f9394", 0x410004), ("g_510c54", 0x410008),
-                                     (link.SCENARIO_GLOBAL, 0x410010), ("g_4744e0", 0x410100)))
-    mem.word(g["g_510c54"], 0x500000)
+    g = dict((n, a + d) for n, a in (("g_hs_threads", 0x410000), ("g_hs_expression_nodes", 0x410004), ("g_game_time_globals", 0x410008),
+                                     (link.SCENARIO_GLOBAL, 0x410010), ("g_hs_functions_table", 0x410100)))
+    mem.word(g["g_game_time_globals"], 0x500000)
     mem.word(0x500000 + link.GAME_TIME_OFFSET, 900)
     # the nodes: 0 the call (name node 1); 1 the name, its next the first
     # argument; 2 and 3 the arguments; 4 to 7 the same for function 12
     nodes = [(34, 0, -1, 1), (34, 0, 2, 0), (7, 1, 3, 3), (0, 5, -1, 5),
              (12, 0, -1, 5), (12, 0, 6, 0), (8, 1, -1, 60), (0, 1, -1, 0)]
-    mem.word(g["g_4f9394"], 0x510000)
+    mem.word(g["g_hs_expression_nodes"], 0x510000)
     mem.word(0x510000 + link.POOL_SIZE, link.HS_NODE_SIZE)
     mem.word(0x510000 + link.POOL_HIGH_WATER, len(nodes))
     mem.word(0x510000 + link.POOL_DATA, 0x520000)
     for i, (fi, flags, nxt, value) in enumerate(nodes):
         mem.put(0x520000 + i * link.HS_NODE_SIZE, struct.pack("<hhhBBiii", i, fi, 0, flags, 0, nxt, 0, value))
     # the threads: one, its bottom frame at the stack's start
-    mem.word(g["g_4f9384"], 0x530000)
+    mem.word(g["g_hs_threads"], 0x530000)
     mem.word(0x530000 + link.POOL_SIZE, link.HS_THREAD_SIZE)
     mem.word(0x530000 + link.POOL_HIGH_WATER, 1)
     mem.word(0x530000 + link.POOL_DATA, 0x540000)
@@ -1497,7 +1497,7 @@ def script_world(link, mem, base, waiting=True, scenario=True):
     mem.put(0x540000, bytes(thread))
     # the function table: the global itself, each entry's evaluator at +4
     for fi, entry, evaluator in ((34, 0x550000, 0x401100 + d), (12, 0x550010, 0x401200 + d)):
-        mem.word(g["g_4744e0"] + 4 * fi, entry)
+        mem.word(g["g_hs_functions_table"] + 4 * fi, entry)
         mem.word(entry + 4, evaluator)
     if scenario:
         mem.word(g[link.SCENARIO_GLOBAL], 0x560000)
@@ -1607,12 +1607,12 @@ def script_reader():
         # a map without the runtime's globals
         bare = os.path.join(d, "bare.map")
         with open(bare, "w") as f:
-            f.write(SCRIPT_MAP.replace("g_4f9384", "g_0f9384"))
+            f.write(SCRIPT_MAP.replace("g_hs_threads", "g_0f9384"))
         none = run.ScriptReader(link, bare, 2.0)
         w2 = Watched()
         w2.mem, w2.base = mem, base
         none.poll(w2, now, 1.0)
-        assert none.problem and "g_4f9384" in none.problem and not none.sampler.samples, none.problem
+        assert none.problem and "g_hs_threads" in none.problem and not none.sampler.samples, none.problem
         assert "lacks the script runtime's globals" in "\n".join(run.scripts_text(none.write(d)))
         # the reader's own faults: counted, then no more reads
         faulty = run.ScriptReader(link, map_file, 0.2)
@@ -2140,7 +2140,7 @@ def device_answer():
         s = d.summary()
         assert s["group first read"] == 0.0 and s["group highest"] == 1.0 and s["group indices"] == (151, 6), s
         assert s["position group value"] == 1.0 and s["usable from run second"] is not None, s
-        assert d.watcher.asked[:2] == ["g_4e0328->0x44->0x718:f32", "g_4e0328->0x44->0x716:u16"], d.watcher.asked[:2]
+        assert d.watcher.asked[:2] == ["g_device_groups->0x44->0x718:f32", "g_device_groups->0x44->0x716:u16"], d.watcher.asked[:2]
         text = "\n".join(run.answer_text(dict(a.summary(), **{"walks from run second": 1.0})))
         assert "the group set at run second" in text and "| Run second | What | Answered | Turned |" in text, text
         assert "The device answer (--answer-device, object 79, group 6)" in text, text
@@ -2197,8 +2197,8 @@ def device_answer():
     # the watches the answer adds: port/play's chains for object 79, group 6
     # and flag 1
     specs = run.device_specs()
-    assert specs["flag"] == "g_4e0350->0x1e4->0x5c:f32x3" and specs["group"] == "g_4e0328->0x44->0x4c:f32", specs
-    assert specs["centre"] == "g_4e0300->0x44->0x3bc->0x30:f32x3" and specs["type"] == "g_4e0300->0x44->0x3b7:u8"
+    assert specs["flag"] == "g_scenario->0x1e4->0x5c:f32x3" and specs["group"] == "g_device_groups->0x44->0x4c:f32", specs
+    assert specs["centre"] == "g_object_headers->0x44->0x3bc->0x30:f32x3" and specs["type"] == "g_object_headers->0x44->0x3b7:u8"
     got, bad = run.watch_specs(list(specs.values()))
     assert not bad and len(got) == len(specs), bad
     return "; ".join(notes)
@@ -2357,7 +2357,7 @@ def follow_answer():
     # the watches: the guide's place and type by its header (12 bytes
     # each, the object at +8, the type at +3)
     specs = run.follow_specs()
-    assert specs == {"guide": "g_4e0300->0x44->0x7e8->0x64:f32x3", "guide type": "g_4e0300->0x44->0x7e3:u8"}, specs
+    assert specs == {"guide": "g_object_headers->0x44->0x7e8->0x64:f32x3", "guide type": "g_object_headers->0x44->0x7e3:u8"}, specs
     got, bad = run.watch_specs(list(specs.values()))
     assert not bad and len(got) == 2, bad
     stage = Stage()
@@ -2379,7 +2379,7 @@ def follow_answer():
         settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
         assert status == 0 and settings["answer_follow"] == {"object": 68, "near": 1.5, "press": True,
                                                              "buttons": ["x-button"], "every": 10.0}, out + err
-        assert "g_4e0300->0x44->0x338->0x64:f32x3" in settings["watch"] and "the action button)" in out, out
+        assert "g_object_headers->0x44->0x338->0x64:f32x3" in settings["watch"] and "the action button)" in out, out
         status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
                                               "--answer-device", "--follow-press"), stage.env())
         assert status != 0 and "--follow-press needs --answer-follow" in err, err
@@ -2694,13 +2694,13 @@ def volume_answer():
     # the watches: the scenario's trigger volumes (0x44 bytes each, at
     # +0x10c; their count at +0x108), the unit's centre and the global
     specs = run.volume_specs()
-    assert specs == {"volume count": "g_4e0350->0x108:i32", "volume object": "g_4e0350->0x10c->0x4:u16",
-                     "volume forward": "g_4e0350->0x10c->0xc:f32x3", "volume up": "g_4e0350->0x10c->0x18:f32x3",
-                     "volume position": "g_4e0350->0x10c->0x24:f32x3",
-                     "volume extents": "g_4e0350->0x10c->0x30:f32x3",
-                     "unit centre": "g_4e0300->0x44->0x7d0->0x30:f32x3",
-                     "hint global": "g_4f9380->0x44->0x2244:i32"}, specs
-    assert run.volume_specs(5, 166, -1)["volume extents"] == "g_4e0350->0x10c->0x184:f32x3" and \
+    assert specs == {"volume count": "g_scenario->0x108:i32", "volume object": "g_scenario->0x10c->0x4:u16",
+                     "volume forward": "g_scenario->0x10c->0xc:f32x3", "volume up": "g_scenario->0x10c->0x18:f32x3",
+                     "volume position": "g_scenario->0x10c->0x24:f32x3",
+                     "volume extents": "g_scenario->0x10c->0x30:f32x3",
+                     "unit centre": "g_object_headers->0x44->0x7d0->0x30:f32x3",
+                     "hint global": "g_hs_global_values->0x44->0x2244:i32"}, specs
+    assert run.volume_specs(5, 166, -1)["volume extents"] == "g_scenario->0x10c->0x184:f32x3" and \
         "hint global" not in run.volume_specs(5, 166, -1)
     got, bad = run.watch_specs(list(specs.values()))
     assert not bad and len(got) == len(specs), bad
@@ -2718,12 +2718,12 @@ def volume_answer():
                                    stage.env())
         settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
         assert status == 0 and settings["answer_volume"]["index"] == 2 and "(trigger volume 2, at once)" in out, out
-        assert "g_4e0350->0x10c->0xb8:f32x3" in settings["watch"], settings["watch"]
+        assert "g_scenario->0x10c->0xb8:f32x3" in settings["watch"], settings["watch"]
         status, out, err = capture(stage.argv(*(base + ("--answer-volume", "--volume-next"))), stage.env())
         settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
         assert status == 0 and settings["answer_volume"]["next"] and "the nearest volume on the new floor" in out, \
             out + err
-        assert "g_4e0350->0x10c->0x%x:f32x3" % (0x44 * 15 + 0x30) in settings["watch"], settings["watch"]
+        assert "g_scenario->0x10c->0x%x:f32x3" % (0x44 * 15 + 0x30) in settings["watch"], settings["watch"]
         for bad, why in ((("--dry-run", "--no-data", "--pad", "follow", "--answer-view", "--answer-volume"),
                           "--answer-volume needs --answer-device"),
                          (base + ("--volume-next",), "--volume-next needs --answer-volume"),
@@ -3132,8 +3132,8 @@ def level_answer():
                                                       "--level-tests", "34,0x30"))), stage.env())
         assert status == 0 and '"answer_level": {"cell": 1.0, "fine": 0.5, "tests": [34, 48], "way": null}' in o and \
             "a search for a way round over cells 1 wide, a finer one (0.5) near a box on another floor" in o and \
-            "g_4686c4:u16" in o and "g_4e0350->0x130:i32" in o and "the way file" not in o and \
-            "g_4e8c24->0x44->0x2c:unit" in o and "then, in another level, the level answer's" in o, err + o
+            "g_scenario_loaded_structure:u16" in o and "g_scenario->0x130:i32" in o and "the way file" not in o and \
+            "g_player_records->0x44->0x2c:unit" in o and "then, in another level, the level answer's" in o, err + o
         # --level-way: the kept file named in the settings; refused without the level
         # answer, for a file that is not there and for one with a line that is none of a way file's
         level = base + ("--answer-volume", "--scripts", "--answer-level")
@@ -3447,8 +3447,8 @@ def level_structure():
     assert run.structure_wanted(("call", 13, None, [("call", 510, None, []), ("value", 5, 2)])) == 2 and \
         run.structure_wanted(("call", 2, None, [("call", 13, None, [("value", 5, 3), ("call", 510, None, [])])])) \
         == 3 and run.structure_wanted(("call", 34, None, [("value", 5, 9), ("call", 500, None, [])])) is None
-    assert run.structure_specs() == ["g_4686c4:u16", "g_4e0350->0x130:i32", "g_4f55ec->0xc6:u16"] and \
-        run.STRUCTURE_ROWS % (run.STRUCTURE_ROW * 3 + 4) == "g_4e0350->0x134->0x2e:u16"
+    assert run.structure_specs() == ["g_scenario_loaded_structure:u16", "g_scenario->0x130:i32", "g_game_allegiance_globals->0xc6:u16"] and \
+        run.STRUCTURE_ROWS % (run.STRUCTURE_ROW * 3 + 4) == "g_scenario->0x134->0x2e:u16"
     assert not run.watch_specs(run.structure_specs() + [run.STRUCTURE_ROWS % 0x2e])[1]
     w, a = level_world_run(limit=700.0, boxes=boxes, waits=(9,), kind=StructureWorld, table=table)
     lv = a.level
@@ -3754,7 +3754,7 @@ def level_way():
     there = run.frame_to_world(frame, [2.0, 1.0, 0.5])
     assert all(abs(a - b) < 1e-9 for a, b in zip(there, [0.5, 0.0, 1.5])), there
     assert all(abs(a - b) < 1e-9 for a, b in zip(run.world_to_frame(frame, there), [2.0, 1.0, 0.5]))
-    assert run.script_global_spec(37) == "g_4f9380->0x44->0x2214:i32" and \
+    assert run.script_global_spec(37) == "g_hs_global_values->0x44->0x2214:i32" and \
         not run.watch_specs([run.script_global_spec(37)])[1]
     # the stand-in stair level: round the platform's east end, under the
     # deck to the lower flight's foot, up it to the landing, across, and up
@@ -5811,9 +5811,9 @@ def level_doors():
         path = os.path.join(d, "image.map")
         with open(path, "w") as f:
             f.write("".join(" 0001:0000%04x       ?%s@@3PAXA       00%06x     a.obj\n" % (16 * k, name, 0x402000 + 16 * k)
-                            for k, name in enumerate(["g_4e0300", "g_4e3b44"])))
+                            for k, name in enumerate(["g_object_headers", "g_tag_instances"])))
         w = run.Watcher(os.path.join(d, "image.exe"), path, [])
-    assert w.addresses == {"g_4e0300": 0x402000, "g_4e3b44": 0x402010} and not w.missing(), (w.addresses, w.missing())
+    assert w.addresses == {"g_object_headers": 0x402000, "g_tag_instances": 0x402010} and not w.missing(), (w.addresses, w.missing())
 
     class DoorWatcher(FightWatcher):
         """FightWatcher with four machines: the door at 1.5 3.0 (it opens
@@ -7487,7 +7487,7 @@ class Mesh:
             self.floors[(int(x / CELL + 0.5), int(y / CELL + 0.5))] = [corners[0][2]]
     def stand(self): pass
     @staticmethod
-    def where(memory): return (1,) if memory.pointer("g_4e0340") else None
+    def where(memory): return (1,) if memory.pointer("g_structure_collision_bsp") else None
 class Ways:
     def __init__(self, mesh): self.mesh, self.worse, self.held = mesh, {}, []
     def height(self, p): return self.mesh.floors[p[:2]][p[2]]
@@ -7535,7 +7535,7 @@ def level_plan():
                 memory.write(struct.pack("<3I", 0, 0, loaded))
                 memory.flush()
                 text = "".join(json.dumps(x) + "\n" for x in [
-                    {"file": memory.fileno(), "moved": 4, "symbols": {"g_4e0340": 4, "g_4e0348": 0}}] + requests)
+                    {"file": memory.fileno(), "moved": 4, "symbols": {"g_structure_collision_bsp": 4, "g_loaded_level_section": 0}}] + requests)
                 done = subprocess.run([sys.executable, os.path.join(HERE, "plan.py"), source], input=text, text=True,
                                       capture_output=True, timeout=120, pass_fds=(memory.fileno(),),
                                       env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
@@ -8787,7 +8787,7 @@ def level_carried():
 
         def __init__(self, world):
             LevelWatcher.__init__(self, world)
-            self.addresses = {"g_4de2d0": 0x1000, "g_4e3b44": 0x1004, "g_4e0350": 0x1008}
+            self.addresses = {"g_object_indices_by_name": 0x1000, "g_tag_instances": 0x1004, "g_scenario": 0x1008}
 
         def object_address(self, handle):
             return thing if handle & 0xffff == 7 else None
@@ -8981,7 +8981,7 @@ def level_on_board():
 
         def __init__(self, world):
             FightWatcher.__init__(self, world)
-            self.addresses = {"g_4de2d0": 0x800000, "g_4e3b44": 0x800004, "g_4e0350": 0x800008}
+            self.addresses = {"g_object_indices_by_name": 0x800000, "g_tag_instances": 0x800004, "g_scenario": 0x800008}
 
         def object_address(self, handle):
             return thing if handle & 0xffff == 7 else FightWatcher.object_address(self, handle)

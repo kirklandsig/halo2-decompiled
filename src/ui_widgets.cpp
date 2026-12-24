@@ -22,9 +22,9 @@ void text_measure_string(word const *text, short_rectangle2d const *bounds,
 
 static inline void text_draw_state_set_format(long style, long justification, long flags)
 {
-	g_4e73a0.style = style;
-	g_4e73a0.justification = justification;
-	g_4e73a0.flags = flags;
+	g_text_draw_state.style = style;
+	g_text_draw_state.justification = justification;
+	g_text_draw_state.flags = flags;
 }
 
 // Expands and measures a string prefix in screen space to find its cursor and selection rectangles.
@@ -68,7 +68,7 @@ void widget_text_measure_prefix(c_ui_text_base *text, short_rectangle2d const *b
 }
 
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern dword g_54d5b8;
+extern dword g_window_manager_time_ms;
 #endif
 
 struct s_name_buffer;
@@ -96,7 +96,7 @@ struct s_display_setup
     byte flag;
     short_rect_pair rects;
 };
-extern s_display_setup g_unknown_485a88;
+extern s_display_setup g_render_display_setup;
 
 // Maintains parent and child links, bounds, animation, input and focus for UI elements.
 // @retail 0x22e27b abstract
@@ -141,7 +141,7 @@ c_ui_widget::~c_ui_widget()
 // @retail 0x22e391
 void c_ui_widget::v3()
 {
-	update(g_54d5b8);
+	update(g_window_manager_time_ms);
 	for (c_ui_widget *widget = child; widget; widget = widget->next)
 	{
 		widget->v3();
@@ -185,7 +185,7 @@ void c_ui_widget::update(dword time)
 	bool restart = false;
 	bool dispose;
 
-	if (animation.value8 > 0 && animation.value20 > 0 && animation.end_time <= g_54d5b8)
+	if (animation.value8 > 0 && animation.value20 > 0 && animation.end_time <= g_window_manager_time_ms)
 	{
 		word playback_flags = animation.valuee;
 		long elapsed;
@@ -375,7 +375,7 @@ void c_ui_widget::delete_children()
 // @retail 0x22e89c
 void c_ui_widget::set_animation(s_ui_transition_state *definition)
 {
-	long time = g_54d598.m20;
+	long time = g_window_manager.m20;
 	long direction;
 
 	animation.type = definition->type;
@@ -812,11 +812,11 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 			long value;
 			short count;
 			short frames;
-			void *keys = g_54d598.default_window.get_transition(index, &value, &count, &frames);
+			void *keys = g_window_manager.default_window.get_transition(index, &value, &count, &frames);
 			short direction = (count ? (count >= 0 ? 1 : -1) : 0) >= 0 ? 1 : -1;
 
 			animation->direction = direction;
-			animation->end_time = g_54d598.m20;
+			animation->end_time = g_window_manager.m20;
 			animation->value20 = value;
 			animation->value8 = frames;
 			animation->target = (long)keys;
@@ -915,7 +915,7 @@ void c_ui_widget::start_animation(long type)
 // @retail 0x22e3b4
 bool c_ui_widget::v16()
 {
-	return value6d && value6e && animation.end_time <= g_54d5b8;
+	return value6d && value6e && animation.end_time <= g_window_manager_time_ms;
 }
 
 void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget);
@@ -1179,7 +1179,7 @@ c_ui_screen::c_ui_screen(long screen_id, long a, long b, word user_flags) :
 	type = 0;
 	value0c = ++next_widget_id;
 	value6d = true;
-	*(s_screen_bounds *)&bounds = *(s_screen_bounds *)&g_unknown_485a88.rects.b;
+	*(s_screen_bounds *)&bounds = *(s_screen_bounds *)&g_render_display_setup.rects.b;
 }
 
 // Manages a list of selectable items, their focus, skin and selection callbacks.
@@ -1372,7 +1372,7 @@ void c_ui_list_entry::v14()
 		{
 			s_ui_transition_state animation;
 
-			if (!previous && g_54d5b8 - this->animation.end_time <= 1)
+			if (!previous && g_window_manager_time_ms - this->animation.end_time <= 1)
 			{
 				memset(&animation, 0, sizeof(animation));
 				animation.type = 4;
@@ -1483,7 +1483,7 @@ bool text_string_is_ready(word const *string, long font);
 void ui_draw_rectangle_outline(short_rectangle2d const *rectangle, real depth,
 	short_rectangle2d const *screen, color4f const *color);
 
-byte g_51ec04;
+byte g_widget_text_outline_enabled;
 
 /* Draws widget text with cursor progression, projection and tab stops. */
 // @retail 0x22cd48
@@ -1501,7 +1501,7 @@ void widget_text_draw(c_ui_text_base *text, short_rectangle2d const *bounds,
 		short const cursor_position = text->cursor;
 		if (cursor_position >= 0)
 		{
-			dword time = g_54d5b8;
+			dword time = g_window_manager_time_ms;
 			long cursor = 0x3fe;
 			if (cursor_position <= (short)cursor)
 				cursor = cursor_position;
@@ -1529,7 +1529,7 @@ void widget_text_draw(c_ui_text_base *text, short_rectangle2d const *bounds,
 		}
 		parse_text_substitutions(buffer, 0x400);
 		if (text->value14 & 1)
-			alpha *= (real)((cos(g_54d5b8 * 0.003f) + 1.0f) * 0.5f);
+			alpha *= (real)((cos(g_window_manager_time_ms * 0.003f) + 1.0f) * 0.5f);
 		if (text->value14 & 2)
 			unicode_string_upper(buffer, 0x400);
 		text_set_font(text->value04);
@@ -1592,10 +1592,10 @@ void widget_text_draw(c_ui_text_base *text, short_rectangle2d const *bounds,
 			text_set_tab_stops(0, 0);
 		}
 		real scale = (last.x - first.x) * text->value20 / (real)(bounds->right - bounds->left);
-		if (text_string_is_ready(buffer, g_4e73a0.font))
+		if (text_string_is_ready(buffer, g_text_draw_state.font))
 			text_draw_string(&projected, (word const *)buffer, &projected_clip, 0, 0, scale, 0, 0);
 	}
-	if (g_51ec04)
+	if (g_widget_text_outline_enabled)
 	{
 		color4f outline = { alpha, 1.0f, 1.0f, 1.0f };
 		ui_draw_rectangle_outline(bounds, depth, screen, &outline);
@@ -1625,8 +1625,8 @@ void __stdcall widget_text_set_if_ready(c_ui_widget *widget, long string_handle)
     }
 }
 
-extern point3f *g_468720;
-extern color4f *g_4686dc;
+extern point3f *g_color_rgb_green;
+extern color4f *g_color_argb_green;
 void unicode_string_snprintf(word *buffer, long maximum_count, word const *format, ...);
 
 // @retail 0x2538f5
@@ -1635,7 +1635,7 @@ void c_label_widget_base::v4(long screen_rect_address)
     short_rectangle2d const *screen = (short_rectangle2d const *)screen_rect_address;
     real alpha = animation.scale;
     real depth = get_depth();
-    byte debug = g_54d598.unknown05[2];
+    byte debug = g_window_manager.unknown05[2];
     short x, y;
     ui_get_split_screen_offset(screen, &x, &y);
     short_rectangle2d rectangle;
@@ -1662,8 +1662,8 @@ void c_label_widget_base::v4(long screen_rect_address)
         word buffer[16];
         unicode_string_snprintf(buffer, 16, (word const *)L"%d", value0a);
         c_ui_text_base *label_text = &label;
-        label_text->setup(buffer, 0, (color3f const *)g_468720, 0, NONE, 0, NONE);
+        label_text->setup(buffer, 0, (color3f const *)g_color_rgb_green, 0, NONE, 0, NONE);
         widget_text_draw(label_text, &rectangle, &rectangle, depth, alpha, screen);
-        ui_draw_rectangle_outline(&rectangle, depth, screen, g_4686dc);
+        ui_draw_rectangle_outline(&rectangle, depth, screen, g_color_argb_green);
     }
 }

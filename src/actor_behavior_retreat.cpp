@@ -31,12 +31,12 @@ void __stdcall actor_behavior_3a_update48(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_retreat_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_slot_3a *state = (s_slot_3a *)slot;
-	short result = g_46fbe8;
+	short result = g_actor_behavior_result_continue;
 
 	if (state->unknown15 || state->unknown16)
 	{
-		g_46eeb8[0x3a]->unknown8 = g_46f348;
-		result = g_46fbe4;
+		g_actor_behavior_handler_table[0x3a]->unknown8 = g_actor_behavior_decision_stamp;
+		result = g_actor_behavior_result_none;
 	}
 	return result;
 }
@@ -48,13 +48,13 @@ void __stdcall actor_behavior_retreat_forget(long actor_index, s_slot *slot, boo
 	s_slot_3a *state = (s_slot_3a *)slot;
 
 	if (!active || (state->reference.unknown2 & 0x8000))
-		state->reference = g_470fa0;
+		state->reference = g_firing_position_none;
 }
 
-long g_46f664 = 0xfff;
+long g_actor_behavior_retreat_mask = 0xfff;
 
 // retail sets mask at start-up (0x377af0) from the constant at 0x46f664
-s_slot_handler_2 g_47dec0 =
+s_slot_handler_2 g_actor_behavior_retreat =
 {
 	{
 		0x3a, 2, 0, -2, 0,
@@ -63,17 +63,17 @@ s_slot_handler_2 g_47dec0 =
 	},
 	(t_slot_proc)actor_behavior_retreat_move, actor_behavior_retreat_tick, actor_behavior_3a_update48
 };
-static c_slot_mask_initializer initialize_mask_47dec0(g_47dec0.head.mask, g_46f664);
+static c_slot_mask_initializer initialize_mask_47dec0(g_actor_behavior_retreat.head.mask, g_actor_behavior_retreat_mask);
 
 /* Whether the actor has arrived at its reference and is free of a waiting prop. */
 // @retail 0x1b02a0
 bool actor_has_reached_retreat_position(long actor_index)
 {
 	bool result = false;
-	s_record_pool *actors = g_4f55f0;
+	s_record_pool *actors = g_actors;
 	s_actor_view *actor = (s_actor_view *)(actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
 
-	if (!REFERENCE_EQUAL(actor->unknown418, g_470fa0))
+	if (!REFERENCE_EQUAL(actor->unknown418, g_firing_position_none))
 	{
 		s_path_node_position *target = (s_path_node_position *)firing_position_resolve_reference(actor->unknown418);
 
@@ -184,7 +184,7 @@ void actor_find_retreat_position(long actor_index, s_follow_search_state *state)
 	bool unknown;
 	state->reference = actor_find_firing_position(actor_index, &request, &entry, &other_index, scratch, &unknown);
 	state->reference = actor_adopt_firing_position(actor_index, state->reference, other_index, scratch, unknown, false);
-	state->flag8 = !REFERENCE_EQUAL(state->reference, g_470fa0) && !unknown;
+	state->flag8 = !REFERENCE_EQUAL(state->reference, g_firing_position_none) && !unknown;
 	state->flag3 = false;
 	ai_scratch_buffer_release(scratch);
 }
@@ -196,12 +196,12 @@ bool unit_submit_entry_request(short fallback_index, short entry_index, long uni
 // @retail 0x1b0020
 void __stdcall actor_behavior_retreat_tick(long actor_index, s_slot *slot)
 {
-    s_actor_view *actor = (s_actor_view *)(g_4f55f0->data + (actor_index & 0xffff) * sizeof(s_actor_view));
+    s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
     ++*(long *)((byte *)slot + 0x18);
     if (*(short *)((byte *)slot + 0xc) > 0)
         --*(short *)((byte *)slot + 0xc);
     long unit_index = actor->unknown018;
-    byte *unit = (byte *)((s_object_header_view *)g_4e0300->data)[unit_index & 0xffff].object;
+    byte *unit = (byte *)((s_object_header_view *)g_object_headers->data)[unit_index & 0xffff].object;
     if (*(short *)(unit + *(short *)(unit + 0x342) + 0xc) <= 0)
     {
         if (*(short *)((byte *)slot + 0x22) > 0)
@@ -209,10 +209,10 @@ void __stdcall actor_behavior_retreat_tick(long actor_index, s_slot *slot)
         else
         {
             unit_submit_entry_request(0xc, NONE, unit_index, 0xd, 0);
-            dword *local_0 = &g_4e7408->unknown0;
+            dword *local_0 = &g_random_seeds->unknown0;
             *local_0 = 1664525 * *local_0 + 1013904223;
             real local_1 = (real)(*local_0 >> 16) * (1.f / 65535.f);
-            *(short *)((byte *)slot + 0x22) = (short)real_to_long((0.5f + (1.5f - 0.5f) * local_1) * g_510c54->field_2_3);
+            *(short *)((byte *)slot + 0x22) = (short)real_to_long((0.5f + (1.5f - 0.5f) * local_1) * g_game_time_globals->field_2_3);
         }
     }
 }
@@ -232,7 +232,7 @@ bool actor_retreat_position_is_exposed(long arg_0, s_follow_search_state *arg_1)
     bool local_1 = false;
     s_actor_object_observation *state;
     s_firing_position_definition_view *entry;
-    if (local_0->unknown344 != NONE && !REFERENCE_EQUAL(arg_1->reference, g_470fa0))
+    if (local_0->unknown344 != NONE && !REFERENCE_EQUAL(arg_1->reference, g_firing_position_none))
     {
         entry = firing_position_resolve_reference(arg_1->reference);
         if (entry)
@@ -243,7 +243,7 @@ bool actor_retreat_position_is_exposed(long arg_0, s_follow_search_state *arg_1)
             point3f local_6;
             path_point_get_world_position((s_path_node_position const *)entry, &local_5);
             if (((s_path_node_position const *)entry)->output_index != NONE)
-                structure_find_cluster_above_point(g_4e0348, &local_5);
+                structure_find_cluster_above_point(g_loaded_level_section, &local_5);
             actor_predict_aim_origin(local_0->unknown018, 2, &local_5, NULL, NULL, &local_6);
             long local_7 = local_3->object_index;
             byte *local_8 = (byte *)object_get(local_7);

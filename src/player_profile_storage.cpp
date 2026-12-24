@@ -15,7 +15,7 @@
 #include <string.h>
 #include <wchar.h>
 
-/* the tag header globals (g_4e034c) as this file reads them: a table of
+/* the tag header globals (g_globals_tag) as this file reads them: a table of
    colors */
 struct s_color_table_view
 {
@@ -40,11 +40,11 @@ s_entry_b *level_find_campaign_definition(long key);
 // @retail 0x1a06a0
 color3f player_color_from_index(long index)
 {
-	color3f result = *(color3f *)g_468710;
+	color3f result = *(color3f *)g_color_rgb_white;
 
-	if (g_4e0350)
+	if (g_scenario)
 	{
-		s_color_table_view *table = (s_color_table_view *)g_4e034c;
+		s_color_table_view *table = (s_color_table_view *)g_globals_tag;
 
 		if (index >= 0 && index < table->color_count)
 			result = table->colors[index];
@@ -227,11 +227,11 @@ bool player_profile_find_by_name(wchar_t const *name, s_player_profile_settings 
 long saved_game_file_allocate_disk_slot(long type, wchar_t const *name);
 void __stdcall saved_game_file_remove_from_storage(long file_index);
 
-/* the next value of g_4e7408's seed, modulo a range */
+/* the next value of g_random_seeds's seed, modulo a range */
 PRIVATE inline long player_profile_random(long range)
 {
-	g_4e7408->seed = g_4e7408->seed * 1664525 + 1013904223;
-	return (long)(g_4e7408->seed >> 16) % range;
+	g_random_seeds->seed = g_random_seeds->seed * 1664525 + 1013904223;
+	return (long)(g_random_seeds->seed >> 16) % range;
 }
 
 /* creates a profile file under a name, with the defaults and a random

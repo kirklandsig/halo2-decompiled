@@ -16,9 +16,9 @@ struct s_sky_clusters_view
 
 static __forceinline bool cluster_selection_matches(long cluster_index, long index)
 {
-    if (index != NONE && g_4686c4 != NONE)
+    if (index != NONE && g_scenario_loaded_structure != NONE)
     {
-        s_sky_clusters_view *bsp = (s_sky_clusters_view *)g_4e0348;
+        s_sky_clusters_view *bsp = (s_sky_clusters_view *)g_loaded_level_section;
         if (bsp->cluster_count > 0 && bsp->clusters[index] == cluster_index)
             return true;
     }

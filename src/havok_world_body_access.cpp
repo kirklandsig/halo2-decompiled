@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): returns a block to the game's
-// allocator (g_480118, slot 5) with its 16-bit size and the pool tag 0x28.
+// allocator (g_havok_memory_allocator, slot 5) with its 16-bit size and the pool tag 0x28.
 #include "globals.h"
 
 struct s_havok_entity_allocation_header
@@ -13,7 +13,7 @@ struct s_havok_entity_allocation_header
 // @retail 0x30c150
 void __cdecl havok_entity_free_block(s_havok_entity_allocation_header *block)
 {
-    g_480118->allocate((long)block, block->size, 0x28);
+    g_havok_memory_allocator->allocate((long)block, block->size, 0x28);
 }
 
 // Three field accessors. The game code calls the first as a fastcall free

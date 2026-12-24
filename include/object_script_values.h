@@ -1,5 +1,5 @@
 /* OBJECT_SCRIPT_VALUES.H: object values the script functions change: an object's
-   interpolated values (g_5107f4, set in object_interpolated_values.cpp) and its fade
+   interpolated values (g_object_interpolated_values, set in object_interpolated_values.cpp) and its fade
    (src/object_value_fades.cpp). The scripts' attachment helpers are in
    object_attachments.cpp. */
 
@@ -14,7 +14,7 @@
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 #endif
 
-/* g_5107f4 seen as its interpolated values: each entry blends one named value
+/* g_object_interpolated_values seen as its interpolated values: each entry blends one named value
    of one object (object_interpolated_values.cpp) */
 struct s_interpolated_value
 {
@@ -37,7 +37,7 @@ struct s_scripted_object
 {
 	byte unknown000[0xc0];
 	word : 9;
-	word has_interpolated_values : 1; /* entries of g_5107f4 name the object */
+	word has_interpolated_values : 1; /* entries of g_object_interpolated_values name the object */
 	word : 6;
 	byte unknown0c2[0xf4 - 0xc2];
 	real fade_value;
@@ -61,7 +61,7 @@ struct s_scripted_object_header
 };
 
 // Read the object pointer from the slot used by the script.
-#define SCRIPTED_OBJECT_GET(index) (((s_scripted_object_header *)g_4e0300->data)[(index) & 0xffff].object)
+#define SCRIPTED_OBJECT_GET(index) (((s_scripted_object_header *)g_object_headers->data)[(index) & 0xffff].object)
 
 void object_interpolated_value_clear(long object_index, long name);
 void object_interpolated_values_clear_all(long object_index);

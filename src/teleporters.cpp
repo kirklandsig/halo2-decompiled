@@ -33,17 +33,17 @@ void teleporter_display_blocked_message(long player_index)
 	word text[0x100];
 
 	text[0] = 0;
-	player = (s_teleporter_player *)(g_4e8c24->data + (player_index & 0xffff) * sizeof(s_teleporter_player));
+	player = (s_teleporter_player *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_teleporter_player));
 	wcsncpy(text, L"", 0xff);
 	text[0xff] = 0;
-	definition = (s_teleporter_globals_definition *)g_4e3b44[g_4e034c->index & 0xffff].bytes;
+	definition = (s_teleporter_globals_definition *)g_tag_instances[g_globals_tag->index & 0xffff].bytes;
 	if (definition->runtime_count)
 	{
 		long string_handle = definition->runtime->constants->blocked_message;
 
 		text[0] = 0;
-		if (g_510c94 && g_510c94->string_list != NONE)
-			localized_text_copy(g_510c94->string_list, string_handle, text);
+		if (g_hud_tag_settings && g_hud_tag_settings->string_list != NONE)
+			localized_text_copy(g_hud_tag_settings->string_list, string_handle, text);
 	}
 	hud_message_queue_text(player->local_index, text);
 }
@@ -71,7 +71,7 @@ bool teleporter_find_markers(s_teleporter *teleporter, long key)
 // @retail 0x19cad0
 void teleporters_initialize()
 {
-	s_mp_globals *globals = g_4e9ae8;
+	s_mp_globals *globals = g_multiplayer_match_state;
 	long key;
 
 	globals->teleporter_count = 0;
@@ -94,11 +94,11 @@ void teleporter_mark_players_near_entrance(s_teleporter *teleporter)
 {
 	if (!teleporter->recharge_ticks)
 	{
-		s_marker_entry const &entrance = g_4e0350->marker_entries[teleporter->entrance_marker_index];
+		s_marker_entry const &entrance = g_scenario->marker_entries[teleporter->entrance_marker_index];
 		point3f position = entrance.position;
 		s_teleporter_player_iterator iterator;
 
-		iterator.data = g_4e8c24;
+		iterator.data = g_player_records;
 		iterator.index = NONE;
 		iterator.datum_index = NONE;
 		while (player_iterator_next_with_unit((long *)&iterator))
@@ -110,7 +110,7 @@ void teleporter_mark_players_near_entrance(s_teleporter *teleporter)
 
 			object_get_world_position(unit_index, &unit_position);
 			vector3d_from_points3d(&position, &unit_position, &delta);
-			if (((s_teleporter_object_header *)g_4e0300->data)[unit_index & 0xffff].object->parent_index == NONE &&
+			if (((s_teleporter_object_header *)g_object_headers->data)[unit_index & 0xffff].object->parent_index == NONE &&
 				delta.j * delta.j + delta.i * delta.i + delta.k * delta.k < g_teleporter_entrance_radius_squared)
 			{
 				player->near_entrance = true;
@@ -133,8 +133,8 @@ void __stdcall game_engine_player_mark_changed(short player_index, dword mask);
 bool teleporter_exit_blocked(s_teleporter *teleporter, long player_index)
 {
 	bool blocked = false;
-	s_teleporter_player *player = (s_teleporter_player *)(g_4e8c24->data + (player_index & 0xffff) * sizeof(s_teleporter_player));
-	s_marker_entry const &exit = g_4e0350->marker_entries[teleporter->exit_marker_index];
+	s_teleporter_player *player = (s_teleporter_player *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_teleporter_player));
+	s_marker_entry const &exit = g_scenario->marker_entries[teleporter->exit_marker_index];
 	point3f destination = exit.position;
 	point3f center;
 	real radius;
@@ -154,13 +154,13 @@ bool teleporter_exit_blocked(s_teleporter *teleporter, long player_index)
 	long object_index = shape.object_index;
 	if (object_index != NONE)
 	{
-		s_teleporter_object *object = ((s_teleporter_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+		s_teleporter_object *object = ((s_teleporter_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 		if ((1 << object->type) & 3)
 		{
 			long blocking_player_index = object->player_index;
 			if (blocking_player_index != NONE)
 			{
-				byte *blocking_player = g_4e8c24->data + (blocking_player_index & 0xffff) * sizeof(s_teleporter_player);
+				byte *blocking_player = g_player_records->data + (blocking_player_index & 0xffff) * sizeof(s_teleporter_player);
 				((s_teleporter_player *)blocking_player)->blocking_teleporter = true;
 				game_engine_player_mark_changed(object->player_index_short, 8);
 			}
@@ -185,12 +185,12 @@ void __stdcall teleporter_update(s_teleporter *teleporter)
 	if (!teleporter->recharge_ticks)
 	{
 		real closest_distance = g_teleporter_entrance_radius_squared;
-		s_marker_entry const &entrance = g_4e0350->marker_entries[teleporter->entrance_marker_index];
+		s_marker_entry const &entrance = g_scenario->marker_entries[teleporter->entrance_marker_index];
 		point3f position = entrance.position;
 		real entrance_angle = *(real *)entrance.unknown0c;
 		long closest_player = NONE;
 		s_teleporter_player_iterator iterator;
-		iterator.data = g_4e8c24;
+		iterator.data = g_player_records;
 		iterator.index = NONE;
 		iterator.datum_index = NONE;
 		while (player_iterator_next_with_unit((long *)&iterator))
@@ -201,7 +201,7 @@ void __stdcall teleporter_update(s_teleporter *teleporter)
 			vector3f delta;
 			vector3d_from_points3d(&position, &unit_position, &delta);
 			real distance = delta.i * delta.i + delta.j * delta.j + delta.k * delta.k;
-			if (((s_teleporter_object_header *)g_4e0300->data)[unit_index & 0xffff].object->parent_index == NONE &&
+			if (((s_teleporter_object_header *)g_object_headers->data)[unit_index & 0xffff].object->parent_index == NONE &&
 				closest_distance > distance)
 			{
 				closest_player = iterator.datum_index;
@@ -210,12 +210,12 @@ void __stdcall teleporter_update(s_teleporter *teleporter)
 		}
 		if (closest_player != NONE)
 		{
-			s_teleporter_player *player = (s_teleporter_player *)(g_4e8c24->data + (closest_player & 0xffff) * sizeof(s_teleporter_player));
+			s_teleporter_player *player = (s_teleporter_player *)(g_player_records->data + (closest_player & 0xffff) * sizeof(s_teleporter_player));
 			if (!(player->flags & (1 << _teleporter_player_teleported_bit)))
 			{
 				if (!teleporter_exit_blocked(teleporter, closest_player))
 				{
-					s_teleporter_object *object = ((s_teleporter_object_header *)g_4e0300->data)[player->unit_index & 0xffff].object;
+					s_teleporter_object *object = ((s_teleporter_object_header *)g_object_headers->data)[player->unit_index & 0xffff].object;
 					vector3f forward = object->forward;
 					point3f destination;
 					real exit_angle;
@@ -232,20 +232,20 @@ void __stdcall teleporter_update(s_teleporter *teleporter)
 					forward.k = 0.0f;
 					vector3f_normalize_get_length(&forward);
 					object_detach_by_type(player->unit_index);
-					object_set_position_and_axes(player->unit_index, &destination, &forward, g_4687b0, NULL, false);
+					object_set_position_and_axes(player->unit_index, &destination, &forward, g_real_math_up3d, NULL, false);
 					if (player->local_index != NONE)
 						player_control_point_view(player->local_index, &forward);
-					s_teleporter_globals_definition *definition = (s_teleporter_globals_definition *)g_4e3b44[g_4e034c->index & 0xffff].bytes;
-					teleporter->recharge_ticks = real_to_long(g_510c54->field_2_3 * definition->runtime->constants->recharge_seconds);
+					s_teleporter_globals_definition *definition = (s_teleporter_globals_definition *)g_tag_instances[g_globals_tag->index & 0xffff].bytes;
+					teleporter->recharge_ticks = real_to_long(g_game_time_globals->field_2_3 * definition->runtime->constants->recharge_seconds);
 				}
 				else
 				{
-					player = (s_teleporter_player *)(g_4e8c24->data + (closest_player & 0xffff) * sizeof(s_teleporter_player));
+					player = (s_teleporter_player *)(g_player_records->data + (closest_player & 0xffff) * sizeof(s_teleporter_player));
 					if (teleporter->blocked_message_ticks > 0)
 						teleporter->blocked_message_ticks--;
 					else
 					{
-						teleporter->blocked_message_ticks = g_510c54->field_2_3 * 4;
+						teleporter->blocked_message_ticks = g_game_time_globals->field_2_3 * 4;
 						if (player->local_index != NONE)
 							teleporter_display_blocked_message(closest_player);
 						simulation_event_send_teleporter_blocked(player->unit_index);
@@ -264,14 +264,14 @@ void __stdcall teleporter_update(s_teleporter *teleporter)
 // @retail 0x19cd10
 void teleporters_update(void)
 {
-	s_record_pool *data = g_4e8c24;
+	s_record_pool *data = g_player_records;
 	s_teleporter_player_iterator iterator;
 	iterator.data = data;
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
 	while (player_iterator_next_with_unit((long *)&iterator))
 		iterator.player->near_entrance = false;
-	s_mp_globals *globals = g_4e9ae8;
+	s_mp_globals *globals = g_multiplayer_match_state;
 	for (long i = 0; i < globals->teleporter_count; i++)
 		teleporter_mark_players_near_entrance(&globals->teleporters[i]);
 	iterator.data = data;
@@ -285,6 +285,6 @@ void teleporters_update(void)
 	for (long j = 0; j < globals->teleporter_count; j++)
 	{
 		teleporter_update(&globals->teleporters[j]);
-		globals = g_4e9ae8;
+		globals = g_multiplayer_match_state;
 	}
 }

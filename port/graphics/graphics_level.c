@@ -47,11 +47,11 @@
    game's own definitions take their place, and in a program without the
    game there is no level. A game built with names of another form leaves
    them null, and its shapes are made at their draws. */
-unsigned char *volatile port_level_tags __asm__("?g_4e3b44@@3PAUs_tag_instance@@A") __attribute__((weak)) = NULL;
-unsigned char *volatile port_level_lightmap __asm__("?g_4e0344@@3PAUs_structure_bsp_globals@@A") __attribute__((weak)) = NULL;
-unsigned char *volatile port_level_structure __asm__("?g_4e0348@@3PAUs_match_globals@@A") __attribute__((weak)) = NULL;
-unsigned char *volatile port_level_scenario __asm__("?g_4e0350@@3PAUs_palette_source_globals@@A") __attribute__((weak)) = NULL;
-unsigned char *volatile port_level_globals __asm__("?g_485a80@@3PAEA") __attribute__((weak)) = NULL;
+unsigned char *volatile port_level_tags __asm__("?g_tag_instances@@3PAUs_tag_instance@@A") __attribute__((weak)) = NULL;
+unsigned char *volatile port_level_lightmap __asm__("?g_level_baked_lighting@@3PAUs_structure_bsp_globals@@A") __attribute__((weak)) = NULL;
+unsigned char *volatile port_level_structure __asm__("?g_loaded_level_section@@3PAUs_match_globals@@A") __attribute__((weak)) = NULL;
+unsigned char *volatile port_level_scenario __asm__("?g_scenario@@3PAUs_palette_source_globals@@A") __attribute__((weak)) = NULL;
+unsigned char *volatile port_level_globals __asm__("?g_render_globals_definition@@3PAEA") __attribute__((weak)) = NULL;
 
 #define PORT_LEVEL_TAGS 32768            /* the most tags gone through */
 #define PORT_LEVEL_ENTRIES 8192          /* the most different passes kept */
@@ -164,7 +164,7 @@ static unsigned char const *port_level_tag(DWORD handle, DWORD *data)
 /* ---- the textures ---- */
 
 /* the hardware's formats for the game's bitmap formats, swizzled and
-   linear (g_450768); 0xff where it has none */
+   linear (g_texture_hardware_format_table); 0xff where it has none */
 static unsigned char const port_level_formats[2][24] = {
 	{0x19, 0x00, 0x01, 0x1a, 0xff, 0xff, 0x05, 0xff, 0x02, 0x04, 0x07, 0x06,
 	 0xff, 0xff, 0x0c, 0x0e, 0x0f, 0x0b, 0x0b, 0xff, 0xff, 0xff, 0x28, 0x28},

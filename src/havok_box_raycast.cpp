@@ -3,7 +3,7 @@
 // centred on the origin, clipping it against each face it crosses.
 #include <xmmintrin.h>
 
-static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
 // the one-byte answer of a cast, returned through a hidden pointer
 struct s_havok_box_cast_result
@@ -44,7 +44,7 @@ public:
 s_havok_box_cast_result c_havok_box_ray_query::havok_box_cast_ray(s_havok_box_cast_segment const *segment, s_havok_box_ray_hit *hit) const
 {
 	__m128 const extents = half_extents;
-	__m128 const negative_extents = _mm_xor_ps(extents, *(__m128 const *)g_4124a0);
+	__m128 const negative_extents = _mm_xor_ps(extents, *(__m128 const *)g_havok_vector_sign_mask);
 	int const start_above = _mm_movemask_ps(_mm_cmple_ps(extents, segment->start)) & 7;
 	int const start_below = _mm_movemask_ps(_mm_cmple_ps(segment->start, negative_extents)) & 7;
 	int const end_above = _mm_movemask_ps(_mm_cmple_ps(extents, segment->end)) & 7;

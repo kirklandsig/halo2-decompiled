@@ -174,7 +174,7 @@ struct s_session_states
 	s_session_states();
 };
 
-extern s_session_states g_527330;
+extern s_session_states g_session_lifecycle_state;
 
 /* sets up a state of the owner */
 inline void session_state_initialize(s_session_state_view *state, s_session_owner_view *owner, long index, bool unknown0d, bool skip_cleanup)

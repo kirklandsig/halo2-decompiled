@@ -8,7 +8,7 @@
 #include "side_swap_collectors_2eb1d0.h"
 #include "swapped_query_2ed2a0.h"
 
-typedef lane_b_flip_body_pair_collector c_havok_capsule_sphere_swap_collector;
+typedef c_havok_flip_body_pair_collector c_havok_capsule_sphere_swap_collector;
 
 // Reports the pair of the agent when the sphere and the capsule overlap.
 // @retail 0x2f0b00

@@ -120,7 +120,7 @@ sign-in on (HALO2_PORT_AUTO_LOGON=1 and the account among
 PORT_ONLINE_ACCOUNTS), is signed in at once by A, and with no service to
 answer, that sign-in ends in the network problems dialog. The
 game tries its automatic sign-in once a run (online_find_automatic_signin_user sets
-g_51ec90, which nothing clears; online_can_sign_in_automatically then answers no). So when
+g_online_auto_signin_attempted, which nothing clears; online_can_sign_in_automatically then answers no). So when
 the plan goes on to the main menu (its next step is the list of
 accounts), the step answers the dialog with Cancel, where its focus
 starts, presses START on the title and takes the same profile again: the
@@ -420,7 +420,7 @@ class Names:
 
 # ---------------------------------------------------------------- screens
 
-WINDOW_MANAGER = "g_54d598"         # the game's window manager (include/window_channels.h)
+WINDOW_MANAGER = "g_window_manager"         # the game's window manager (include/window_channels.h)
 VTABLE_RE = re.compile(r"^\?\?_7([A-Za-z_]\w*)[@~][@~]6B[@~]$")
 
 
@@ -865,13 +865,13 @@ class ResultsScreen(ProfileList):
         return None if flag is None else flag != b"\0"
 
 
-# The session manager's owner state (g_527330, s_session_states: the
+# The session manager's owner state (g_session_lifecycle_state, s_session_states: the
 # initialized byte, then the state at +4), read with the screens:
 # 1 the pre-game state (the lobby), 2 the game's start, 3 in the
 # game, 4 the post-game state (the results), 5 joining. Each change goes
 # to <copy>/session.txt and the summary, and the copy's history gets the
 # mark "=state N" with the time the state began, for the plans' steps.
-SESSION_MANAGER = "g_527330"
+SESSION_MANAGER = "g_session_lifecycle_state"
 SESSION_STATE = 4                 # s_session_states::state
 # whether the copy leads its session, as network_session_manager_is_leader decides
 # it: the session (s_session_states::session_a) is live (its state over 2,
@@ -885,7 +885,7 @@ SESSION_LEADER = 0x50             # c_network_game_session::value50
 SESSION_LEADS = "=leads"
 # the session's machines, players and game variant (c_network_game_session's
 # member_count, player_count and data4db0, the variant's type at +0x44 and its
-# team bit at +0x48), and the machine's own controllers (g_54e8e0, a
+# team bit at +0x48), and the machine's own controllers (g_player_slots, a
 # s_player_slot_view each: the signed-in bit, and the session's user it is).
 # Each change goes to <copy>/session.txt and the summary
 SESSION_MEMBERS = 0x54
@@ -893,11 +893,11 @@ SESSION_PLAYERS = 0x1118
 SESSION_TYPE = 0x4db0 + 0x44
 SESSION_TEAMS = 0x4db0 + 0x48
 SESSION_LIVE_STATES = range(3, 9)
-SLOTS = "g_54e8e0"
+SLOTS = "g_player_slots"
 SLOT_SIZE = 0xc70
 SLOT_SIGNED_IN = 0x10
-# the map the copy has loaded (g_4e6948, the game's options: its name)
-MAP_OPTIONS = "g_4e6948"
+# the map the copy has loaded (g_current_game_options, the game's options: its name)
+MAP_OPTIONS = "g_current_game_options"
 MAP_NAME = 0x24                   # its name
 SESSION_NAMES = {0: "none", 1: "pre-game (the lobby)", 2: "the game's start", 3: "in the game",
                  4: "post-game (the results)", 5: "joining", 6: "matchmaking"}
@@ -1037,15 +1037,15 @@ class Session:
 
 # The results the post-game statistics screen shows, as the
 # game keeps them for it (postgame_statistics_build_rows fills them from the game's
-# results): the number of players (g_51ec08), the game's type (g_50224c)
-# and a row for each player (g_55caf0, s_postgame_player, 0x114 bytes):
+# results): the number of players (g_postgame_player_count), the game's type (g_postgame_statistics_game_type)
+# and a row for each player (g_postgame_players, s_postgame_player, 0x114 bytes):
 # the name at +0 (32 wide characters), the score's text at +0x40 (16), the
 # standing at +0x70 and the place's text at +0xe0 (16). Read while a copy
 # shows the results screen; each change goes to <copy>/results.txt and the
 # summary.
-RESULTS_COUNT = "g_51ec08"
-RESULTS_TYPE = "g_50224c"
-RESULTS_ROWS = "g_55caf0"
+RESULTS_COUNT = "g_postgame_player_count"
+RESULTS_TYPE = "g_postgame_statistics_game_type"
+RESULTS_ROWS = "g_postgame_players"
 RESULTS_ROW_SIZE = 0x114
 RESULTS_ROW_NAME = 0
 RESULTS_ROW_SCORE = 0x40
@@ -1827,7 +1827,7 @@ class Planner:
                 if after is not None and after[0] == "accounts" and not self.profile_retaken:
                     # the plan goes on to the main menu, which this sign-in cannot reach
                     # here (no service answers). The game tries its automatic sign-in once a run:
-                    # online_find_automatic_signin_user sets g_51ec90, which nothing clears, and online_can_sign_in_automatically then
+                    # online_find_automatic_signin_user sets g_online_auto_signin_attempted, which nothing clears, and online_can_sign_in_automatically then
                     # answers no. So Cancel on the dialog (its focus starts there), START
                     # on the title, and the same profile again: now the list of accounts follows
                     # (online_open_account_picker), and the plan's next step answers it ("Don't sign in")
@@ -3346,7 +3346,7 @@ def summarise_fight(copy):
     options hold, each score as it changed, and how each game ended."""
     out = []
     for k, g in enumerate(copy.fighter.games if copy.fighter else []):
-        out.append("  fight %d: the score to win %s, the time limit %s seconds (g_4e6948, the game's options); "
+        out.append("  fight %d: the score to win %s, the time limit %s seconds (g_current_game_options, the game's options); "
                    "%d deaths, %d frames of fire, %d melee blows, held in place %d times, %d steer lines" % (
                        k + 1, "-" if g["limits"] is None else g["limits"][0],
                        "-" if g["limits"] is None else g["limits"][1], g["deaths"], g["shots"], g["strikes"],

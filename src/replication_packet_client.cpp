@@ -84,9 +84,9 @@ long c_replication_packet_client::v5(dword *source, s_request *request)
 			{
 				c_child *object = block->items[j].object;
 				long result;
-				if (!g_4d87f8->allocator->get_info(object, &result))
+				if (!g_network_heap_allocator->allocator->get_info(object, &result))
 					result = NONE;
-				allocator_globals_release(g_4d87f8, object);
+				allocator_globals_release(g_network_heap_allocator, object);
 				block->items[j].object = 0;
 			}
 		}

@@ -34,9 +34,9 @@ void game_engine_get_standing_text(long index, word *buffer)
 	{
 		string_handle = handles[index];
 	}
-	if (g_4e034c && g_4e034c->index != NONE)
+	if (g_globals_tag && g_globals_tag->index != NONE)
 	{
-		s_engine_label_globals *labels = (s_engine_label_globals *)g_4e3b44[g_4e034c->index & 0xffff].bytes;
+		s_engine_label_globals *labels = (s_engine_label_globals *)g_tag_instances[g_globals_tag->index & 0xffff].bytes;
 		long string_list_index = labels->data->string_list_index;
 
 		if (string_list_index != NONE)

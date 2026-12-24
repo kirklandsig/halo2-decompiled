@@ -15,7 +15,7 @@ struct s_havok_convex_description : s_havok_shape_description
 };
 
 // the default 0.05 the constructor below copies
-float g_461eec = 0.05f;
+float g_havok_default_convex_radius = 0.05f;
 
 struct s_havok_radius_description : s_havok_convex_description
 {
@@ -28,5 +28,5 @@ struct s_havok_radius_description : s_havok_convex_description
 // @retail 0x2df1a0
 s_havok_radius_description::s_havok_radius_description()
 {
-	field_4 = g_461eec;
+	field_4 = g_havok_default_convex_radius;
 }

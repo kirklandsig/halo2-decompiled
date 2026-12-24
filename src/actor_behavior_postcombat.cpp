@@ -86,20 +86,20 @@ void *actor_get_character_search_settings(long actor_index);
 short __stdcall actor_behavior_body_visit_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_slot_64 *state = (s_slot_64 *)slot;
-	short result = g_46fbe8;
+	short result = g_actor_behavior_result_continue;
 
 	if (state->prop_index == NONE)
 	{
-		result = g_46fbe4;
+		result = g_actor_behavior_result_none;
 	}
 	else if (state->unknown17 && actor_get(actor_index)->unknown504 == 2 || state->unknown18)
 	{
 		if (--state->unknown10 <= 0)
-			result = g_46fbe4;
+			result = g_actor_behavior_result_none;
 	}
 	else if (--state->unknown12 <= 0)
 	{
-		result = g_46fbe4;
+		result = g_actor_behavior_result_none;
 	}
 	return result;
 }
@@ -172,8 +172,8 @@ bool __stdcall actor_behavior_enemy_body_start(long actor_index, s_slot *slot)
     byte *local_4 = &object_get(local_1->object_index)->unknownb2;
     *local_4 |= 1;
     memset(local_3, 0, sizeof(*local_3));
-    local_3->field_6 = (short)real_to_long(g_510c54->field_2_3 * 15.0f);
-    local_3->field_4 = (short)real_to_long(g_510c54->field_2_3 * 4.0f);
+    local_3->field_6 = (short)real_to_long(g_game_time_globals->field_2_3 * 15.0f);
+    local_3->field_4 = (short)real_to_long(g_game_time_globals->field_2_3 * 4.0f);
     local_3->field_0 = local_0->prop_index;
     local_3->field_24 = 1.5f;
     prop_update_path_location(local_0->prop_index);
@@ -192,7 +192,7 @@ short __stdcall actor_behavior_enemy_body_evaluate(long actor_index, s_slot *slo
 {
 	short result = actor_behavior_body_visit_evaluate(actor_index, slot, active);
 
-	if (result == g_46fbe8)
+	if (result == g_actor_behavior_result_continue)
 	{
 		s_slot_64 *state = (s_slot_64 *)slot;
 
@@ -211,7 +211,7 @@ void __stdcall actor_behavior_enemy_body_control(long actor_index, s_slot *volat
 
 	if (actor->prop_index != NONE)
 	{
-		s_prop_node_view *node = (s_prop_node_view *)datum_get_inlined(g_502418, actor->prop_index);
+		s_prop_node_view *node = (s_prop_node_view *)datum_get_inlined(g_prop_references, actor->prop_index);
 		s_path_node_position *target = &((s_slot_64 *)slot)->unknown1c;
 		real distance_squared;
 
@@ -257,8 +257,8 @@ void __stdcall actor_behavior_enemy_body_control(long actor_index, s_slot *volat
 short __stdcall actor_behavior_ally_body_priority(long actor_index)
 {
 	long result = 0;
-	s_record_pool *object_pool = g_4e0300;
-	s_record_pool *node_pool = g_502418;
+	s_record_pool *object_pool = g_object_headers;
+	s_record_pool *node_pool = g_prop_references;
 
 	long prop_index = actor_get(actor_index)->first_prop_index;
 
@@ -306,8 +306,8 @@ bool __stdcall actor_behavior_ally_body_start(long actor_index, s_slot *slot)
         byte *local_5 = &object_get(local_3->object_index)->unknownb2;
         *local_5 |= 1;
         memset(local_0, 0, sizeof(*local_0));
-        local_0->field_6 = (short)real_to_long(g_510c54->field_2_3 * 15.0f);
-        local_0->field_4 = (short)real_to_long(g_510c54->field_2_3 * 4.0f);
+        local_0->field_6 = (short)real_to_long(g_game_time_globals->field_2_3 * 15.0f);
+        local_0->field_4 = (short)real_to_long(g_game_time_globals->field_2_3 * 4.0f);
         local_0->field_0 = local_2;
         local_0->field_24 = 1.0f;
         prop_update_path_location(local_2);
@@ -335,7 +335,7 @@ short __stdcall actor_behavior_postcombat_choose(long actor_index, short level, 
 	if (actor->unknown07c != NONE && element_502420_get(actor->unknown07c)->unknown26 != 1 &&
 		(actor->slots[level].unknown4 == NONE || actor->slots[level + 1].type == 5))
 	{
-		result = g_46fbe4;
+		result = g_actor_behavior_result_none;
 	}
 	return result;
 }
@@ -371,15 +371,15 @@ bool __stdcall actor_behavior_regroup_start(long actor_index, s_slot *slot)
 short __stdcall actor_behavior_regroup_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_slot_66 *state = (s_slot_66 *)slot;
-	short result = g_46fbe8;
+	short result = g_actor_behavior_result_continue;
 
 	if (state->unknown0c && state->unknown10 == NONE)
-		return g_46fbe4;
+		return g_actor_behavior_result_none;
 	if (actor_get(actor_index)->unknown504 == 2)
 	{
 		if (state->unknown10 != NONE)
 			ai_dialogue_request_actor_line(0x63, actor_index, NULL, actor_get(state->unknown10)->unknown018, NONE);
-		return g_46fbe4;
+		return g_actor_behavior_result_none;
 	}
 	return result;
 }
@@ -390,14 +390,14 @@ bool __stdcall actor_behavior_postcombat_start(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_64_data *state = (s_slot_64_data *)slot->unknownc;
-	real seconds = random_real_between(&g_4e7408->unknown0, NULL, 0, 10.0f, 15.0f);
+	real seconds = random_real_between(&g_random_seeds->unknown0, NULL, 0, 10.0f, 15.0f);
 
 	actor_request_unit_vocalization(actor_index, 0x61);
 	state->unknown04 = 0;
 	state->unknown0a = false;
 	state->prop_index = actor->prop_index;
 	state->unknown0d = false;
-	state->unknown06 = (short)real_to_long(g_510c54->field_2_3 * seconds);
+	state->unknown06 = (short)real_to_long(g_game_time_globals->field_2_3 * seconds);
 	memset(&actor->unknown314, 0, sizeof(actor->unknown314));
 	return true;
 }
@@ -407,7 +407,7 @@ bool __stdcall actor_behavior_postcombat_start(long actor_index, s_slot *slot)
 short __stdcall actor_behavior_postcombat_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_slot_64 *state = (s_slot_64 *)slot;
-	short result = g_46fbe8;
+	short result = g_actor_behavior_result_continue;
 
 	if (state->unknown19)
 		result = 0x63;
@@ -452,7 +452,7 @@ short __stdcall actor_behavior_postcombat_choose_initial(long actor_index, short
 		if (((volatile s_slot_64 *)state)->header.unknown4 != NONE && actor->slots[level + 1].type == 5)
 			state->unknown19 = true;
 	}
-	if (state->unknown10 >= g_510c54->field_2_3 * 8 && !state->unknown16 && actor->unknown07c != NONE)
+	if (state->unknown10 >= g_game_time_globals->field_2_3 * 8 && !state->unknown16 && actor->unknown07c != NONE)
 	{
 		short type;
 		switch ((short)clump_classify_side_losses(actor->unknown07c))
@@ -486,17 +486,17 @@ bool __stdcall actor_behavior_postcombat_allies_start(long actor_index, s_slot *
 short __stdcall actor_behavior_inspect_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 
 	if (actor_get_character_search_settings(actor_index) && actor->prop_index != NONE && prop_node_view(prop_node_get(actor->prop_index)))
 		result = 0x23;
 	return result;
 }
 
-long g_46f6dc = 0x7fe;
+long g_actor_behavior_enemy_body_mask = 0x7fe;
 
 // retail sets mask at start-up (0x377b40) from the constant at 0x46f6dc
-s_slot_handler_2 g_47e210 =
+s_slot_handler_2 g_actor_behavior_enemy_body =
 {
 	{
 		0x65, 2, 0, -2, 0,
@@ -505,12 +505,12 @@ s_slot_handler_2 g_47e210 =
 	},
 	(t_slot_proc)actor_behavior_body_visit_move, 0, actor_behavior_enemy_body_control
 };
-static c_slot_mask_initializer initialize_mask_47e210(g_47e210.head.mask, g_46f6dc);
+static c_slot_mask_initializer initialize_mask_47e210(g_actor_behavior_enemy_body.head.mask, g_actor_behavior_enemy_body_mask);
 
-long g_46f6e0 = 0x7fe;
+long g_actor_behavior_ally_body_mask = 0x7fe;
 
 // retail sets mask at start-up (0x377b50) from the constant at 0x46f6e0
-s_slot_handler_2 g_47e260 =
+s_slot_handler_2 g_actor_behavior_ally_body =
 {
 	{
 		0x64, 2, 0, -2, 0,
@@ -519,9 +519,9 @@ s_slot_handler_2 g_47e260 =
 	},
 	(t_slot_proc)actor_behavior_body_visit_move, 0, actor_behavior_64_update48
 };
-static c_slot_mask_initializer initialize_mask_47e260(g_47e260.head.mask, g_46f6e0);
+static c_slot_mask_initializer initialize_mask_47e260(g_actor_behavior_ally_body.head.mask, g_actor_behavior_ally_body_mask);
 
-s_slot_handler_2 g_47e2b0 =
+s_slot_handler_2 g_actor_behavior_regroup =
 {
 	{
 		0x66, 2, 0x7ff, -2, 0,
@@ -532,28 +532,28 @@ s_slot_handler_2 g_47e2b0 =
 };
 
 /* the children of slot group 0x62 */
-s_slot_child g_46f6e4[2] =
+s_slot_child g_actor_behavior_postcombat_child_table[2] =
 {
 	{0x65, 0, -2, {0}, -1.0f, 0, 0},
 	{5, 0, NONE, {0}, 0.0f, 0, 0},
 };
 
-long g_46f70c = 0x1c0f;
+long g_actor_behavior_postcombat_mask = 0x1c0f;
 
 // retail sets mask at start-up (0x377b60) from the constant at 0x46f70c
-s_slot_handler_1 g_47e300 =
+s_slot_handler_1 g_actor_behavior_postcombat =
 {
 	{
 		0x62, 1, 0, -2, 0,
 		actor_behavior_postcombat_priority, actor_behavior_postcombat_evaluate, actor_behavior_postcombat_start, 0, NONE, {0},
 		0, actor_behavior_release_prop, 0, actor_behavior_postcombat_reset, 0, 0, 0
 	},
-	actor_behavior_postcombat_choose_initial, 2, g_46f6e4
+	actor_behavior_postcombat_choose_initial, 2, g_actor_behavior_postcombat_child_table
 };
-static c_slot_mask_initializer initialize_mask_47e300(g_47e300.head.mask, g_46f70c);
+static c_slot_mask_initializer initialize_mask_47e300(g_actor_behavior_postcombat.head.mask, g_actor_behavior_postcombat_mask);
 
 /* the children of slot group 0x63 */
-s_slot_child g_46f710[3] =
+s_slot_child g_actor_behavior_postcombat_allies_child_table[3] =
 {
 	{0x64, 0, NONE, {0}, 0.0f, 0, 0},
 	{0x66, 0, NONE, {0}, 0.0f, 0, 0},
@@ -561,34 +561,34 @@ s_slot_child g_46f710[3] =
 };
 
 // retail sets mask at start-up (0x377b70) from the constant at 0x46f70c
-s_slot_handler_1 g_47e350 =
+s_slot_handler_1 g_actor_behavior_postcombat_allies =
 {
 	{
 		0x63, 1, 0, -2, 0,
 		0, 0, actor_behavior_postcombat_allies_start, 0, NONE, {0},
 		0, actor_behavior_release_prop, 0, actor_behavior_postcombat_reset, 0, 0, 0
 	},
-	actor_behavior_postcombat_choose, 3, g_46f710
+	actor_behavior_postcombat_choose, 3, g_actor_behavior_postcombat_allies_child_table
 };
-static c_slot_mask_initializer initialize_mask_47e350(g_47e350.head.mask, g_46f70c);
+static c_slot_mask_initializer initialize_mask_47e350(g_actor_behavior_postcombat_allies.head.mask, g_actor_behavior_postcombat_mask);
 
-long g_46f74c = 0x7fc;
+long g_actor_behavior_inspect_trigger_mask = 0x7fc;
 
 // retail sets mask at start-up (0x377b80) from the constant at 0x46f74c
-s_slot_handler_0 g_47e39c =
+s_slot_handler_0 g_actor_behavior_inspect_trigger =
 {
 	0x1c, 0, 0, -2, 0, actor_behavior_inspect_trigger
 };
-static c_slot_mask_initializer initialize_mask_47e39c(g_47e39c.mask, g_46f74c);
+static c_slot_mask_initializer initialize_mask_47e39c(g_actor_behavior_inspect_trigger.mask, g_actor_behavior_inspect_trigger_mask);
 
-long g_46f750 = 0x7f0;
+long g_actor_behavior_grenade_probe_trigger_mask = 0x7f0;
 
 // retail sets mask at start-up (0x377b90) from the constant at 0x46f750
-s_slot_handler_0 g_47e3b0 =
+s_slot_handler_0 g_actor_behavior_grenade_probe =
 {
 	0x1f, 0, 0, -2, 0, actor_behavior_grenade_probe_trigger
 };
-static c_slot_mask_initializer initialize_mask_47e3b0(g_47e3b0.mask, g_46f750);
+static c_slot_mask_initializer initialize_mask_47e3b0(g_actor_behavior_grenade_probe.mask, g_actor_behavior_grenade_probe_trigger_mask);
 
 long character_movement_settings_get(long index);
 void actor_update_path_location(long actor_index);
@@ -677,7 +677,7 @@ short __stdcall actor_behavior_grenade_probe_trigger(long actor_index, s_slot *s
     s_actor_view *actor = actor_get(actor_index);
     long object_index;
     if (actor->prop_index != NONE &&
-        (object_index = actor->unknown018, !unit_animation_blocks_new_action(object_index)) && g_4f55d0->unknown340)
+        (object_index = actor->unknown018, !unit_animation_blocks_new_action(object_index)) && g_ai_shared_state->unknown340)
     {
         s_prop_node_view *node = prop_node_get(actor->prop_index);
 #pragma inline_depth(0)
@@ -688,13 +688,13 @@ short __stdcall actor_behavior_grenade_probe_trigger(long actor_index, s_slot *s
             byte *entry = (byte *)actor_get_current_grenade_settings(actor_index);
             if (entry && *(short *)(entry + 6) != NONE &&
                 (*(long *)((byte *)actor + 0x7c8) == NONE ||
-                 (g_510c54->game_time - *(long *)((byte *)actor + 0x7c8)) * g_510c54->rate >= *(real *)(entry + 0x28)) &&
-                random_draw_fraction(&g_4e7408->unknown0) < *(real *)(entry + 0x2c) && actor->unknown07c != NONE &&
+                 (g_game_time_globals->game_time - *(long *)((byte *)actor + 0x7c8)) * g_game_time_globals->rate >= *(real *)(entry + 0x28)) &&
+                random_draw_fraction(&g_random_seeds->unknown0) < *(real *)(entry + 0x2c) && actor->unknown07c != NONE &&
                 actor_plan_grenade_throw(actor_index, &view->unknown18, NONE, false))
             {
                 ai_dialogue_request_actor_line(0x21, actor_index, 0, node->object_index, NONE);
             }
         }
     }
-    return g_46fbe4;
+    return g_actor_behavior_result_none;
 }

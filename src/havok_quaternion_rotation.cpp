@@ -4,8 +4,8 @@
 // non-negative scalar part, and a vector rotated by one.
 #include <xmmintrin.h>
 
-extern __declspec(align(16)) const unsigned long g_4124a0[4];
-#define sign_mask_2db630 g_4124a0
+extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
+#define sign_mask_2db630 g_havok_vector_sign_mask
 
 // a vector of four copies of a float
 inline __m128 havok_vector_from_one_number(float value)

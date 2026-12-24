@@ -15,9 +15,9 @@ char *csprintf_256(char *buffer, const char *format, ...);
 void bink_playback_open_movie(char const *name, dword flags);
 bool bink_playback_has_open_movie(void);
 
-extern dword g_51ebec;
+extern dword g_attract_mode_idle_start_time;
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern dword g_54d5b8;
+extern dword g_window_manager_time_ms;
 #endif
 
 bool game_loop_running();
@@ -28,7 +28,7 @@ dword main_menu_music_silence_time(void);
 
 /* whether the main menu may count down to the attract movie (main menu
    music reads it), and how long it waits (in milliseconds) */
-bool g_4701b8 = true;
+bool g_attract_mode_music_allowed = true;
 dword g_attract_mode_delay = 75000;
 
 /* whether the attract movie should start: the main menu has been idle for
@@ -38,14 +38,14 @@ bool attract_movie_due(void)
 {
 	bool result = false;
 
-	if (game_loop_running() && g_4e6948->state == 3 && map_copy_is_idle() && !network_session_manager_session_unready() &&
+	if (game_loop_running() && g_current_game_options->state == 3 && map_copy_is_idle() && !network_session_manager_session_unready() &&
 		!bink_playback_has_open_movie())
 	{
-		dword idle_time = g_54d5b8 - (g_51ebec > g_54d5bc ? g_51ebec : g_54d5bc);
+		dword idle_time = g_window_manager_time_ms - (g_attract_mode_idle_start_time > g_window_manager_last_input_time ? g_attract_mode_idle_start_time : g_window_manager_last_input_time);
 		bool idle_screen = window_manager_focused_screen_id() == 9 || window_manager_focused_screen_id() == 6;
 		dword delay = main_menu_music_silence_time();
 
-		g_4701b8 = !(idle_time >= g_attract_mode_delay - delay && idle_screen);
+		g_attract_mode_music_allowed = !(idle_time >= g_attract_mode_delay - delay && idle_screen);
 		if (idle_time >= g_attract_mode_delay && idle_screen)
 		{
 			result = true;
@@ -85,7 +85,7 @@ bool attract_mode_movie_path_by_type(long type, char *path)
 void attract_mode_play_movie(void)
 {
 	char path[256];
-	long type = random_index(&g_4e7408->seed, 1);
+	long type = random_index(&g_random_seeds->seed, 1);
 
 	path[0] = 0;
 	if (attract_mode_movie_path_by_type(type, path))
@@ -94,6 +94,6 @@ void attract_mode_play_movie(void)
 	}
 	if (!bink_playback_has_open_movie())
 	{
-		g_51ebec = g_54d5b8;
+		g_attract_mode_idle_start_time = g_window_manager_time_ms;
 	}
 }

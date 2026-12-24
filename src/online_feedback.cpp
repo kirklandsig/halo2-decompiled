@@ -3,7 +3,7 @@
    content check (type 13) (lane D) */
 
 #include "base_definitions.h"
-#if GAME_BUILD // for the window manager, of which the whole game has g_54e7f8 as a field
+#if GAME_BUILD // for the window manager, of which the whole game has g_main_menu_content_error_pending as a field
 #include "window_channels.h"
 #endif
 #include <xtl.h>
@@ -13,7 +13,7 @@
 #include "online_tasks.h"
 
 /* set when the new content check finds new content */
-bool g_51055d;
+bool g_online_offering_has_unseen_downloads;
 
 // @retail 0x8d3d0
 void online_feedback_send(const XUID *xuid, DWORD controller_index, long kind)
@@ -61,7 +61,7 @@ long online_offering_check_new_content(void)
 		s_online_operation_record *task = online_task_try_get(task_index);
 		if (task)
 		{
-			g_51055d = false;
+			g_online_offering_has_unseen_downloads = false;
 			if (SUCCEEDED(XOnlineOfferingIsNewContentAvailable(0xffffffff, NULL, (PXONLINETASK_HANDLE)&task->handle)))
 			{
 				task->flags = 9;
@@ -89,7 +89,7 @@ struct s_content_item
 
 /* set when a content enumeration fails for any reason other than running out */
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-bool g_54e7f8;
+bool g_main_menu_content_error_pending;
 #endif
 
 // @retail 0x8d550
@@ -113,7 +113,7 @@ bool content_find_first(s_content_item *item, HANDLE *find_handle)
 	if (handle == INVALID_HANDLE_VALUE)
 	{
 		if (GetLastError() != ERROR_FILE_NOT_FOUND)
-			g_54e7f8 = true;
+			g_main_menu_content_error_pending = true;
 		return false;
 	}
 	content_item_from_find_data(&data, item);
@@ -135,7 +135,7 @@ bool content_find_next(HANDLE find_handle, s_content_item *item)
 	else
 	{
 		if (GetLastError() != ERROR_NO_MORE_FILES)
-			g_54e7f8 = true;
+			g_main_menu_content_error_pending = true;
 		XFindClose(find_handle);
 	}
 	return result;

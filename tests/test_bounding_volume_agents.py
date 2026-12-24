@@ -20,21 +20,21 @@ TYPE, CREATE, QUERY, CAST, CLEAN, FILTER, RESUME = [STOP + x for x in (0x10, 0x2
 FREE_QUERY, FREE_CAST = STOP + 0x80, STOP + 0x90
 QUERY_CLOSEST, QUERY_PROCESS, HANDLERS = STOP + 0xa0, STOP + 0xb0, STOP + 0x1000
 ENTRIES = {
-    0x2e6d70: 'lane_b_bv_agent::lane_b_bv_agent',
-    0x2e6e90: 'lane_b_bv_agent::process_collision',
-    0x2e7030: 'lane_b_bv_agent::linear_cast',
+    0x2e6d70: 'c_havok_bounding_volume_agent::c_havok_bounding_volume_agent',
+    0x2e6e90: 'c_havok_bounding_volume_agent::process_collision',
+    0x2e7030: 'c_havok_bounding_volume_agent::linear_cast',
     0x2e71f0: 'havok_bounding_volume_query_linear_cast',
-    0x2e7370: 'lane_b_bv_agent::get_closest_points',
+    0x2e7370: 'c_havok_bounding_volume_agent::get_closest_points',
     0x2e7510: 'havok_bounding_volume_query_closest_points',
-    0x2e7670: 'lane_b_bv_agent::get_penetrations',
+    0x2e7670: 'c_havok_bounding_volume_agent::get_penetrations',
     0x2e7710: 'havok_bounding_volume_query_penetrations',
-    0x2e77d0: 'lane_b_bv_agent::update_filter',
+    0x2e77d0: 'c_havok_bounding_volume_agent::update_filter',
 }
 
 
 def symbol(symbols, name):
     found = {s.va for s in symbols.find(name)}
-    if name == 'lane_b_bv_agent::lane_b_bv_agent':
+    if name == 'c_havok_bounding_volume_agent::c_havok_bounding_volume_agent':
         found = {s.va for s in symbols.find(name) if 'PBUs_havok_child_query_body@@' in s.name}
     assert len(found) == 1, (name, found)
     return found.pop()
@@ -257,7 +257,7 @@ def configurations(solver_images):
     entries = {va: symbol(symbols, name) for va, name in ENTRIES.items()}
     table = next(s.va for s in symbols.symbols if s.name == '??_7lane_b_bv_agent@@6B@')
     return [(retail, {va: va for va in ENTRIES}, 0x480154, 0x480158, 0x4129dc),
-            (compiled, entries, symbol(symbols, 'g_480154'), symbol(symbols, 'g_480158'), table)]
+            (compiled, entries, symbol(symbols, 'g_havok_timing_buffer_cursor'), symbol(symbols, 'g_havok_timing_buffer_limit'), table)]
 
 
 @pytest.mark.parametrize('precision', [0x007f, 0x027f, 0x037f])

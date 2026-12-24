@@ -55,7 +55,7 @@ struct s_view_context_storage
 };
 
 #include "render_view_storage.h"
-#define g_4b9ed8 (g_render_view_storage.view_context.local_user)
+#define g_render_local_player_index (g_render_view_storage.view_context.local_user)
 typedef char assert_view_context_offset_0[(offsetof(s_view_context_storage, player_index) == 0x0) ? 1 : -1];
 typedef char assert_view_context_offset_4[(offsetof(s_view_context_storage, local_user) == 0x4) ? 1 : -1];
 typedef char assert_view_context_offset_8[(offsetof(s_view_context_storage, object_index) == 0x8) ? 1 : -1];

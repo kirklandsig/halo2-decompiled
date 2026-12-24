@@ -209,7 +209,7 @@ s_globals_element *global_material_get_by_key(long key);
 long physics_model_get_body_material(long tag_index, long body_index, short *material_index)
 {
  __m128 buffer[16];
- byte *definition = g_4e3b44[tag_index & 0xffff].bytes;
+ byte *definition = g_tag_instances[tag_index & 0xffff].bytes;
  byte *body = *(byte **)(definition + 0x3c) + body_index * 0x90;
  c_material_shape *shape = *(c_material_shape **)(body + 0x38);
  byte *volatile definition_home = definition;
@@ -269,7 +269,7 @@ void *physics_model_resolve_shape_key(short type, s_shape_block_table *table, sh
 // @retail 0x1ea9c0
 void physics_model_construct_shapes(long tag_index, bool restore)
 {
-	byte *definition = g_4e3b44[tag_index & 0xffff].bytes;
+	byte *definition = g_tag_instances[tag_index & 0xffff].bytes;
 	s_shape_block_table *table = (s_shape_block_table *)definition;
 
 	if (!restore)

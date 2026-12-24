@@ -32,7 +32,7 @@ struct s_mapped_gamepad_state
 
 bool input_is_using_flight_controls(long arg_0);
 
-PRIVATE real const g_4570a0[4] =
+PRIVATE real const g_input_stick_diagonal_angle_table[4] =
 {
     0.7853981852531433f, 2.356194496154785f,
     -0.7853981852531433f, -2.356194496154785f
@@ -71,14 +71,14 @@ void input_apply_layouts(void)
     while (local_0 != NONE)
     {
         s_input_state *local_1 = NULL;
-        if (g_4e61cc[(short)local_0])
-            local_1 = g_4e61b9 ? &g_4e630c : &g_4e61dc[(short)local_0];
+        if (g_input_gamepad_handles[(short)local_0])
+            local_1 = g_input_suppressed ? &g_input_suppressed_gamepad_state : &g_input_gamepad_states[(short)local_0];
         if (local_1)
         {
             point2f first_axes;
             point2f second_axes;
-            s_mapped_gamepad_state *local_21 = &((s_mapped_gamepad_state *)(g_51ea18 + 0x70))[local_0];
-            s_gamepad_preferences *local_20 = &((s_gamepad_preferences *)g_51ea18)[local_0];
+            s_mapped_gamepad_state *local_21 = &((s_mapped_gamepad_state *)(g_input_gamepad_globals + 0x70))[local_0];
+            s_gamepad_preferences *local_20 = &((s_gamepad_preferences *)g_input_gamepad_globals)[local_0];
             real first_angle = (real)atan2((real)local_1->thumbsticks[1], (real)local_1->thumbsticks[0]);
             real local_6 = (real)fabs(sin(first_angle));
             real local_7 = (real)fabs(cos(first_angle));
@@ -129,8 +129,8 @@ void input_apply_layouts(void)
             {
                 short first_quadrant = (first_axes.x < 0.0f ? 1 : 0) | (first_axes.y < 0.0f ? 2 : 0);
                 short second_quadrant = (second_axes.x < 0.0f ? 1 : 0) | (second_axes.y < 0.0f ? 2 : 0);
-                real first_offset = first_angle - g_4570a0[first_quadrant];
-                real second_offset = second_angle - g_4570a0[second_quadrant];
+                real first_offset = first_angle - g_input_stick_diagonal_angle_table[first_quadrant];
+                real second_offset = second_angle - g_input_stick_diagonal_angle_table[second_quadrant];
                 real first_magnitude = (real)sqrt(first_axes.y * first_axes.y + first_axes.x * first_axes.x);
                 real second_magnitude = (real)sqrt(second_axes.y * second_axes.y + second_axes.x * second_axes.x);
                 if ((real)fabs(first_offset) < 0.6108652353286743f)
@@ -227,11 +227,11 @@ void input_apply_layouts(void)
                 local_21->field_44 = (local_28 ? -k_stick_limit : k_stick_limit) * second_axes.y;
                 break;
             }
-            if (!g_51ebcc[local_0])
-                g_51ebcc[local_0] = true;
+            if (!g_input_gamepad_connected[local_0])
+                g_input_gamepad_connected[local_0] = true;
         }
         else
-            g_51ebcc[local_0] = false;
+            g_input_gamepad_connected[local_0] = false;
         long next = NONE;
         if (local_0 >= 0 && local_0 < 3)
             next = local_0 + 1;

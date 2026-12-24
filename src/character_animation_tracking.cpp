@@ -43,7 +43,7 @@ static inline void local_rigid_body_linear_velocity_get(long rigid_body_index, s
 	}
 	else
 	{
-		*velocity = *g_4687a4;
+		*velocity = *g_real_math_zero_vector3d;
 	}
 }
 
@@ -68,10 +68,10 @@ struct s_tracked_point
 // @retail 0x1fc2f0
 void character_physics_begin_animation_tracking(s_tracked_point *tracked, point3f const *point, bool unknown)
 {
-	tracked->offset = *g_4687a4;
+	tracked->offset = *g_real_math_zero_vector3d;
 	tracked->point = *point;
 	tracked->unknown29 = false;
-	tracked->velocity = *g_4687a4;
+	tracked->velocity = *g_real_math_zero_vector3d;
 	*(volatile bool *)&tracked->unknown28 = unknown;
 	*(volatile short *)&tracked->location.unknown0 = NONE;
 	*(volatile short *)&tracked->location.unknown2 = NONE;
@@ -213,20 +213,20 @@ void character_physics_track_animation_motion(s_tracked_point *tracked, s_tracki
 
 	s_tracked_point *const *tracked_reference = &tracked;
 	character_physics_check_animation_alignment(*tracked_reference, state, output);
-	real rate = g_510c54->rate;
-	long ticks = g_510c54->field_2_3;
+	real rate = g_game_time_globals->rate;
+	long ticks = g_game_time_globals->field_2_3;
 	vector3f_add_scaled((vector3f const *)&state->unknown38, &state->velocity, rate, &velocity);
 	vector3d_from_points3d(&state->unknown2c, (point3f const *)&velocity, &velocity);
 	local_scale3d(&velocity, (real)ticks, &velocity);
 	vector3d_from_points3d((point3f const *)&state->velocity, (point3f const *)&velocity, &delta);
 	(void)delta.i; /* no-code read: retail gives the i change its own register ahead of j and k; match-only form */
 	real length_squared = length_sq3f(&delta);
-	limit = g_510c54->rate * 0.5f;
+	limit = g_game_time_globals->rate * 0.5f;
 	if (!(limit * limit > length_squared) &&
 		tracked->location.unknown0 == state->location.unknown0 &&
 		tracked->location.unknown2 == state->location.unknown2)
 	{
-		real scale = limit / ((real)sqrt(length_squared) * g_510c54->rate);
+		real scale = limit / ((real)sqrt(length_squared) * g_game_time_globals->rate);
 
 		vector3f correction;
 		local_scale3d(&delta, scale, &correction);

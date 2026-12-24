@@ -1,4 +1,4 @@
-/* SESSION_SEARCHES.H: the two searches of the session manager (g_477088, src/session_searches.cpp):
+/* SESSION_SEARCHES.H: the two searches of the session manager (g_session_searches, src/session_searches.cpp):
    each is a helper object (a vtable, then the fields of c_helper_a); the first is a c_helper_b, the
    second a c_helper_update. Bodies: src/online_session_and_ratings.cpp, and v5 in src/session_listing_description.cpp. */
 
@@ -114,6 +114,6 @@ struct s_session_searches
 	c_helper_update search_b;
 };
 
-extern s_session_searches g_477088;
+extern s_session_searches g_session_searches;
 
 #endif

@@ -12,8 +12,8 @@ at the end of this page.
 ### The game's own wide setting
 
 It is bit 0 (value 1) of the console's video flags: `HALO2_PORT_VIDEO_FLAGS=1` turns it on in the port, and the default is
-off. 0x123b0 reads the flags once at start-up into `g_485ac2`. (Value 8 is the progressive picture, `g_485ac5` and
-`g_485ac6`; value 0x10 goes into `g_485ac3`, which nothing reads; value 0x40 makes the 50 Hz standard 60 Hz.) The game
+off. 0x123b0 reads the flags once at start-up into `g_video_widescreen_enabled`. (Value 8 is the progressive picture, `g_video_480p_enabled` and
+`g_video_progressive_enabled`; value 0x10 goes into `g_video_letterbox_enabled`, which nothing reads; value 0x40 makes the 50 Hz standard 60 Hz.) The game
 goes on drawing 640 by 480 dots and expects the television to stretch them to 16:9. **These six places are all it
 changes:**
 
@@ -48,13 +48,13 @@ covered by the wide setting unless it says so.
 | 0x14600 | render_device.cpp | headers that read front, back and depth picture as textures: 640 by 480, 2,560 bytes a row, written as numbers | effects read skewed rows | effects read a ninth of the picture, skewed | - |
 | 0x1df20, 0x1db10, 0x1dc40, 0x1dd60, 0x1de50, 0x1d770 | render_targets.cpp | the 27 images drawn into, by number. 1, 18: 640 by 480. 5, 6, 19, 23, 25 to 27: 320 by 240 (glow, blur, distortion). 7, 8: 160 by 120. They share memory by fixed byte places (307,200, 92,160, 524,288, 65,536) | images of the old shape: glow and blur end short or stretch | the same, and glow and distortion a third as fine as the picture | - |
 | the same | render_targets.cpp | images with a size of their own: 9: 512 by 512 (shadow); 10 to 12: 128 by 128; 13: 256 by 256 with 3 levels; 15: 64 by 64; 21, 22: 512 by 256 (water's reflection and what is under it) | - | shadows and water look coarse beside the picture | - |
-| 0x14ac0, 0x14b60, 0x14bc0 | render_device.cpp | the part of an image drawn into: whole picture 640 by 480, 128 by 128, or the window times `g_4670c8` (1/16 to 1) | the right side stays empty | only the top left ninth is drawn | - |
+| 0x14ac0, 0x14b60, 0x14bc0 | render_device.cpp | the part of an image drawn into: whole picture 640 by 480, 128 by 128, or the window times `g_render_viewport_scale` (1/16 to 1) | the right side stays empty | only the top left ninth is drawn | - |
 | 0x19530 | render_device.cpp | an image's size, 640 by 480 when it has none | as 0x14bc0 | as 0x14bc0 | - |
 | 0x13b90 | render_device.cpp | copies the picture to image 18 | copy cut off | copy cut off | - |
 | 0x13f10 | render_device.cpp | shows the finished picture; can copy it into a bitmap first, no more of it than the bitmap holds | - | - | - |
 | 0x13d80 | render_device.cpp | writes a grey image into the picture; not outside 640 by 480 | not drawn at the right | not drawn past 640, 480 | - |
 | 0x22710 | render_filters_and_visibility.cpp | whether one player's window covers the whole picture: exactly 640 by 480. 0x13680 asks it before the effects over the whole picture and before the level's own colour filters | answers no: they are left out, as with several players | the same | - |
-| 0x12a50 | render_device.cpp | begins a picture; a timed change of its brightness (`g_4e6738`) only with one player in a window of exactly 640 by 480 | the change is not seen | the same | - |
+| 0x12a50 | render_device.cpp | begins a picture; a timed change of its brightness (`g_fog_gamma_weight`) only with one player in a window of exactly 640 by 480 | the change is not seen | the same | - |
 | 0x12fa0 | render_device.cpp | the dots' scale for the vertex programs, by the window; 128 by 128 for the small images | - | - | - |
 | 0x3bd00 | render_sky_reflection.cpp | draws the water's reflection into 512 by 256 with the view's own projection turned over | - | coarse | - |
 | 0x48ee0 | light_shadow_constants.cpp | a shadow's image, 128 to 512 dots by the object's size | - | coarse shadows | - |
@@ -107,17 +107,17 @@ code's numbers is not enough: a larger or wider picture needs one scale and one 
 
 ### Angle of view
 
-The maps and `g_54e854` give the angle across a 4:3 picture. 0x171d90 turns it into the height's angle with 4:3 as a number, and
+The maps and `g_camera_default_fov` give the angle across a 4:3 picture. 0x171d90 turns it into the height's angle with 4:3 as a number, and
 the projection (0x2fb70) goes by the height, so a wider picture shows more at the sides by itself. **Leave that 4:3 as it is**:
 with the picture's own shape there, the view would lose height in place of gaining width.
 
 | Address | File | What it does | Wider view |
 |---|---|---|---|
-| 0x187130 | player_control_view.cpp | the player's angle: the unit's from the maps, else `g_54e854`; divided by the scope's magnification. **The place for a setting of the player's angle** (before the magnification, so that the scope keeps its own) | - |
-| 0x170fd0 | camera_observer_motion.cpp | holds a camera's angle between `g_54e858` and `g_54e85c`; 4:3 as a number | the limit cuts the angle |
-| 0x1726d0, 0x171d90 | camera_observer_motion.cpp | the width's angle into the height's, with 4:3 as a number; the angle over `g_54e854`, by which distances count (`g_4b9dcc`) | - |
+| 0x187130 | player_control_view.cpp | the player's angle: the unit's from the maps, else `g_camera_default_fov`; divided by the scope's magnification. **The place for a setting of the player's angle** (before the magnification, so that the scope keeps its own) | - |
+| 0x170fd0 | camera_observer_motion.cpp | holds a camera's angle between `g_camera_minimum_fov` and `g_camera_maximum_fov`; 4:3 as a number | the limit cuts the angle |
+| 0x1726d0, 0x171d90 | camera_observer_motion.cpp | the width's angle into the height's, with 4:3 as a number; the angle over `g_camera_default_fov`, by which distances count (`g_4b9dcc`) | - |
 | 0x23bd70, 0x23c110, 0x23cbb0, 0x23d260, 0x23d790, 0x23da00, 0x23de50, 0x16c840 | unit_cameras.cpp, camera_free_and_orbit.cpp, camera_director_and_spectator.cpp, cutscene_camera_motion.cpp | the angles of the other cameras (free, following, dead, cutscene) | leave the cutscene's as it is: the scenes are made for it |
-| 0x2f800 | view_projection_and_weather.cpp | the angle where there is no camera, `g_5234dc` with 3/4 as a number; the windows' factors | - |
+| 0x2f800 | view_projection_and_weather.cpp | the angle where there is no camera, `g_view_default_horizontal_fov` with 3/4 as a number; the windows' factors | - |
 | 0x27aa0, 0x37260 | view_projection_and_weather.cpp, render_lights_shadows_sky.cpp | layers of weather and fog sized by the angle's tangent | - (they follow) |
 | 0x3ca90 | render_queue.cpp | the sheet of water; half the angle counts up to 0.78 (44.7 degrees) | above it the sheet ends inside the picture |
 | 0x4bcc0, 0x4c450 | object_render_setup.cpp, render_lights_shadows_sky.cpp | which model by distance times `g_4b9dcc`, the angle's scale | a wider angle takes coarser models nearer, as it should |
@@ -131,7 +131,7 @@ where the arms end. They need an angle of their own.
 |---|---|---|---|---|---|
 | 0x133790, 0x133520 | visible_object_submit.cpp, visibility_query.cpp | an object's size in dots, by half the window's height (`g_4b9ed0`). Small scenery comes in between 25 and 32 dots | - | scenery stays to three times the distance: right for the picture, more to draw | scenery goes sooner |
 | 0x4baf0 | render_lights_shadows_sky.cpp | fades objects by distance times the angle's scale | - | they go where they did, and it shows more | they go sooner |
-| 0x1bf50, 0x41490 | render_queue.cpp | the shader's detail by size in dots (`g_485b28`). Some callers give 640 for "large": 0xd4cf0, 0x244630, 0x2be670, 0x4b2d0, 0x1bbf0 | - | finer shaders farther away: more to draw | - |
+| 0x1bf50, 0x41490 | render_queue.cpp | the shader's detail by size in dots (`g_material_detail_scales`). Some callers give 640 for "large": 0xd4cf0, 0x244630, 0x2be670, 0x4b2d0, 0x1bbf0 | - | finer shaders farther away: more to draw | - |
 | 0x2cbf0 | visible_geometry_add.cpp | keeps the size in dots, a quarter of it, in one byte | - | everything over 1,020 dots counts as equal | - |
 | 0x3dfe0 | object_lighting_update.cpp | how often an object's light is made new, by its dots (400, 200, 100, 50, 10) | - | more often: more work | - |
 | 0x391f0 | view_projection_and_weather.cpp | rain and snow; lines so many dots wide | - | lines a third as wide | - |
@@ -143,7 +143,7 @@ where the arms end. They need an angle of their own.
 ### How the game keeps time
 
 - **The main loop** (0x12b450, main_loop_frame.cpp) makes one picture a turn. 0x12b0e0 (main_frame_timing.cpp) gives the time
-  since the last one, counted in the display's refreshes over the display's rate (`g_485ac0`, 60 or 50). In a game it
+  since the last one, counted in the display's refreshes over the display's rate (`g_video_refresh_rate`, 60 or 50). In a game it
   waits for at least two refreshes, which is what holds the game to **30 pictures a second**; 0x12b2e0 does the
   waiting. The menus' screens behind the main menu wait for one, so they are drawn up to 60 times a second as they are.
 - **Updates**: 0x146660 (game_time_and_random.cpp) turns that time into 30 updates a second. It keeps what is left over for the
@@ -198,7 +198,7 @@ with it had the thing, and the row is from the source alone.
 | **Camera** | 0x1554b0 (camera_modes.cpp) and the camera it calls; 0x16f280 (resource_requests.cpp) blends from one to the next |
 | **Effects**: particles, trails, screen effects, fog and weather's strength | 0x137ed0 (game_loop.cpp) hands the time to 0x176f60, 0x174990, 0x17bc40, 0x39e50, 0x398d0, 0xc3f90 (arcs), `scenario_ramps_update` |
 | **Rumble** | 0x222a70 (gamepad_rumble.cpp) |
-| **Menus** | 0x1479c3 and everything that reads `g_54d5b8`; a held direction repeats by milliseconds |
+| **Menus** | 0x1479c3 and everything that reads `g_window_manager_time_ms`; a held direction repeats by milliseconds |
 | **Sound** | 0x125b40 (sound_playback.cpp) once a picture, by the clock of its own (`sound_system_update_time`); 0x18c060 with the time |
 | **Films** | 0x155f80 (movie_player.cpp) asks the film whether its next picture is due |
 

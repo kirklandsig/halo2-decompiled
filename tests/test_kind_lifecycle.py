@@ -120,7 +120,7 @@ def test_kind_object_lifetime_matches_retail(solver_images,factory,deleting):
             factory=address(symbols,'havok_deactivator_create_no_sleep'),
             destructor=address(symbols,'c_havok_typed_reference_base::~c_havok_typed_reference_base'),
             deleting=address(symbols,"c_havok_shared_deactivator::`deleting destructor'"),
-            allocator=address(symbols,'g_480118'),unregister=address(symbols,'c_a::v2'),
+            allocator=address(symbols,'g_havok_memory_allocator'),unregister=address(symbols,'c_a::v2'),
             table=table('c_havok_shared_deactivator'),base_table=table('c_sized_reference'))
     for seed in range(96):
         expected=run(retail,ra,seed,factory,deleting)

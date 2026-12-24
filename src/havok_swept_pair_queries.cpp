@@ -28,7 +28,7 @@ s_havok_pair_test_result __cdecl havok_dispatcher_uses_convex_agent(s_havok_pair
 // the test the pair table uses for whether a pair has a handler; registering
 // the handlers below puts the one above in place
 typedef s_havok_pair_test_result (__cdecl *t_havok_pair_test_callback)(s_havok_pair_create_table const *dispatcher, long first, long second);
-t_havok_pair_test_callback g_461f0c = havok_dispatcher_uses_convex_agent;
+t_havok_pair_test_callback g_havok_convex_pair_test_callback = havok_dispatcher_uses_convex_agent;
 
 // Tells whether a pair of shape kinds gets the swept pair object or passes the earlier test.
 // @retail 0x2daec0
@@ -58,7 +58,7 @@ void __cdecl havok_swept_pair_register(s_havok_collision_dispatcher *table)
 	table->havok_agent_table_register_pair(&handlers, 23, 1);
 	table->havok_agent_table_register_pair(&handlers, 1, 23);
 	table->havok_agent_table_register_pair(&handlers, 23, 23);
-	g_461f0c = havok_shape_kinds_use_convex_pair;
+	g_havok_convex_pair_test_callback = havok_shape_kinds_use_convex_pair;
 }
 
 class hkEntity;

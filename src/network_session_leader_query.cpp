@@ -28,8 +28,8 @@ PRIVATE __forceinline bool network_session_is_led_locally(const c_network_game_s
 bool network_session_manager_is_leader(void)
 {
 	bool result = false;
-	if (g_527330.initialized)
-		result = network_session_is_led_locally((const c_network_game_session *)g_527330.session_a);
+	if (g_session_lifecycle_state.initialized)
+		result = network_session_is_led_locally((const c_network_game_session *)g_session_lifecycle_state.session_a);
 	return result;
 }
 

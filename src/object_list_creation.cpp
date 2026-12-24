@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-/* OBJECT_LIST_CREATION.CPP: the script engine's object lists. A list (g_4f55d8, 12
-   bytes each) heads a chain of references (g_4f55d4), each naming one object. */
+/* OBJECT_LIST_CREATION.CPP: the script engine's object lists. A list (g_object_list_headers, 12
+   bytes each) heads a chain of references (g_object_list_references), each naming one object. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -23,8 +23,8 @@ struct s_object_list_reference
 	long next_reference_index;
 };
 
-extern s_record_pool *g_4f55d8;
-extern s_record_pool *g_4f55d4;
+extern s_record_pool *g_object_list_headers;
+extern s_record_pool *g_object_list_references;
 
 void object_lists_garbage_collect(void);
 
@@ -32,7 +32,7 @@ void object_lists_garbage_collect(void);
 // @retail 0x1ded60
 long object_list_create(void)
 {
-	s_record_pool *lists = g_4f55d8;
+	s_record_pool *lists = g_object_list_headers;
 	long list_index = record_pool_allocate(lists);
 
 	if (list_index == NONE)
@@ -55,12 +55,12 @@ long object_list_create(void)
 // @retail 0x1dedb0
 void object_list_prepend(long list_index, long object_index)
 {
-	s_object_list *list = &((s_object_list *)g_4f55d8->data)[list_index & 0xffff];
-	long reference_index = record_pool_allocate(g_4f55d4);
+	s_object_list *list = &((s_object_list *)g_object_list_headers->data)[list_index & 0xffff];
+	long reference_index = record_pool_allocate(g_object_list_references);
 
 	if (reference_index != NONE)
 	{
-		s_object_list_reference *reference = (s_object_list_reference *)(g_4f55d4->data + (reference_index & 0xffff) * g_4f55d4->size);
+		s_object_list_reference *reference = (s_object_list_reference *)(g_object_list_references->data + (reference_index & 0xffff) * g_object_list_references->size);
 		reference->object_index = object_index;
 		reference->next_reference_index = list->first_reference_index;
 		list->first_reference_index = reference_index;

@@ -35,10 +35,10 @@ static __forceinline long real_to_long(real value);
 // @retail 0xe4050
 bool biped_is_airborne(long object_index)
 {
-	s_biped_airborne_view *object = ((s_biped_airborne_header *)g_4e0300->data)[object_index & 0xffff].object;
+	s_biped_airborne_view *object = ((s_biped_airborne_header *)g_object_headers->data)[object_index & 0xffff].object;
 
 	return !TEST_FIELD_BIT(object->flag_c1_0) && TEST_FIELD_BIT(object->flag_348_0) &&
-		object->value_399 >= real_to_long(g_510c54->field_2_3 * 0.18f) &&
+		object->value_399 >= real_to_long(g_game_time_globals->field_2_3 * 0.18f) &&
 		(object->state_3dc == 1 || object->state_3dc == 3) &&
 		object->parent_index == NONE;
 }
@@ -79,7 +79,7 @@ c_particle_tag_interface *particle_get_tag_interface(long tag_index)
 bool game_engine_is_opposing_team(short a, short b)
 {
 	bool result = false;
-	c_engine_peer *engine = g_55e4d0[g_4e9ae8->engine_index];
+	c_engine_peer *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
 
 	if (engine)
 		result = engine->p27(a, b);

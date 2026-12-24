@@ -11,7 +11,7 @@ void __stdcall ai_event_on_unit_contact(long arg_0, long arg_1);
 // @retail 0x1c9c00
 void ai_on_unit_contact(long arg_0, long arg_1)
 {
- if (g_4f55d0->active && arg_0 != NONE)
+ if (g_ai_shared_state->active && arg_0 != NONE)
  {
   byte *local_0 = (byte *)object_try_get(arg_0, 3);
   if (local_0)

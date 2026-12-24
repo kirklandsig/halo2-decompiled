@@ -1013,8 +1013,8 @@ with open(os.path.join(out, "run.txt"), "w") as f:
     f.write("pad\truntime\t13.00 s (line 9, tick 525 of level 3): pad 2: a-button tap (at 13.5 s of the run)\t\t\n")
     f.write("pad\truntime\t14.00 s (line 8, level 3, its tick 0): mark (at 14.5 s of the run)\t\t\n")
     f.write("signal\t11\thavok_island_solve_constraints+0x2d (src/havok_island_constraint_solver.cpp)\ta write at address 0x10\t\n")
-    f.write("stack\t\tfunction_3193c0+0x88 (src/lane_a_motion_leaves.cpp)\t\t\n")
-    f.write("frame\t1\tfunction_3193c0+0x88 (src/lane_a_motion_leaves.cpp)\t\t\n")
+    f.write("stack\t\tfunction_3193c0+0x88 (src/havok_motion_leaves.cpp)\t\t\n")
+    f.write("frame\t1\tfunction_3193c0+0x88 (src/havok_motion_leaves.cpp)\t\t\n")
     f.write("frame\t2\tc_havok_island_integrator::havok_island_integrate+0x1f1 (src/havok_island_integration.cpp)\t\t\n")
 with open(os.path.join(out, "script-bodies.txt"), "w") as f:
     f.write("script 0 type 0 return 4\n")
@@ -3087,10 +3087,10 @@ def driver_toy_world():
     rf = {drive.UNIT_INDEX: 0xe1230007 - (1 << 32)}
     rf.update((w, 0xe2000010 + k) for k, w in enumerate(w for w in drive.sight_specs(4) if w.startswith("p4r")))
     for k, (what, state) in enumerate(((0xe1000003, 0x02000003), (0xe1230007, 0x01000003), (0xffffffff, 0))):
-        rf["g_502418->0x44->0x20+[p4r%d&0xffff]*60" % k] = what
-        rf["g_502418->0x44->0x24+[p4r%d&0xffff]*60" % k] = state
+        rf["g_prop_references->0x44->0x20+[p4r%d&0xffff]*60" % k] = what
+        rf["g_prop_references->0x44->0x24+[p4r%d&0xffff]*60" % k] = state
     assert drive.sight(rf, 4) == 1 and drive.sight(rf, 5) is None and drive.sight({}, 4) is None
-    rf["g_502418->0x44->0x24+[p4r1&0xffff]*60"] = 0x00000003
+    rf["g_prop_references->0x44->0x24+[p4r1&0xffff]*60"] = 0x00000003
     assert drive.sight(rf, 4) == 0
     # (a chain that ends without the unit: the actor knows nothing of it; one that begins at none: of nothing)
     rf[drive.sight_specs(4)[3]] = 0xffffffff

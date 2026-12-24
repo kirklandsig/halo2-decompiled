@@ -7,8 +7,8 @@
 #include <string.h>
 
 struct s_new_hud_visibility_view;
-extern s_new_hud_visibility_view *g_510c4c;
-extern point3f *g_468720;
+extern s_new_hud_visibility_view *g_new_hud_state;
+extern point3f *g_color_rgb_green;
 extern real const g_45dc0c;
 
 struct s_shader_player_values
@@ -22,7 +22,7 @@ struct s_shader_player_values
     byte unknown28[0x70 - 0x28];
     real user_values[4];
 };
-extern s_shader_player_values g_4e6950;
+extern s_shader_player_values g_interface_draw_inputs;
 
 struct s_interface_pulse
 {
@@ -52,18 +52,18 @@ void interface_render_textured_widget(s_widget_quad const *arg_0, s_float_rect c
 // @retail 0x200462
 void new_hud_warning_icons_draw(long arg_0)
 {
-    byte *local_0 = (byte *)g_510c4c + arg_0 * 0x6c;
+    byte *local_0 = (byte *)g_new_hud_state + arg_0 * 0x6c;
     real local_2 = 0.0f;
     dword local_3 = 0;
     long entry_index;
     for (entry_index = 0; entry_index < 9; entry_index++)
     {
         s_interface_pulse *local_6 = (s_interface_pulse *)(local_0 + 0x2c) + entry_index;
-        byte *local_5 = *(byte **)((byte *)g_510c94 + 0x404) + entry_index * 0x1c;
+        byte *local_5 = *(byte **)((byte *)g_hud_tag_settings + 0x404) + entry_index * 0x1c;
         if (*(long *)(local_5 + 4) == NONE || *(long *)(local_5 + 0xc) == NONE ||
             (!local_6->delay && !local_6->ticks))
             continue;
-        byte *local_7 = g_4e3b44[*(long *)(local_5 + 4) & 0xffff].bytes;
+        byte *local_7 = g_tag_instances[*(long *)(local_5 + 4) & 0xffff].bytes;
         long sprite_index = NONE;
         real local_9 = 1.0f;
         if (*(short *)(local_5 + 0x10) >= 0 && *(short *)(local_5 + 0x10) < *(long *)(local_7 + 0x3c))
@@ -92,10 +92,10 @@ void new_hud_warning_icons_draw(long arg_0)
     local_14.y += 50.0f;
     for (entry_index = 0; entry_index < 9; entry_index++)
     {
-        byte *local_16 = *(byte **)((byte *)g_510c94 + 0x404) + entry_index * 0x1c;
+        byte *local_16 = *(byte **)((byte *)g_hud_tag_settings + 0x404) + entry_index * 0x1c;
         if (!(local_3 & (1 << entry_index)))
             continue;
-        byte *local_17 = g_4e3b44[*(long *)(local_16 + 4) & 0xffff].bytes;
+        byte *local_17 = g_tag_instances[*(long *)(local_16 + 4) & 0xffff].bytes;
         short local_18 = *(short *)(local_16 + 0x10);
         long bitmap_index = NONE;
         s_float_rect local_19 = {0.0f, 1.0f, 0.0f, 1.0f};
@@ -128,11 +128,11 @@ void new_hud_warning_icons_draw(long arg_0)
         local_27[2].y = local_14.y + local_25;
         local_27[3].x = local_14.x - local_24;
         local_27[3].y = local_14.y + local_25;
-        g_4e6950.field_0 = *player_get_marker_color(g_render_view_storage.view_context.local_user);
-        g_4e6950.field_c = *g_468720;
-        g_4e6950.value18 = 0.0f;
-        g_4e6950.value20 = (real)local_22->delay * g_510c54->rate * g_45dc0c;
-        g_4e6950.value1c = new_hud_icon_pulse_fraction(local_22, false) * g_4e6950.user_values[g_render_view_storage.view_context.local_user];
+        g_interface_draw_inputs.field_0 = *player_get_marker_color(g_render_view_storage.view_context.local_user);
+        g_interface_draw_inputs.field_c = *g_color_rgb_green;
+        g_interface_draw_inputs.value18 = 0.0f;
+        g_interface_draw_inputs.value20 = (real)local_22->delay * g_game_time_globals->rate * g_45dc0c;
+        g_interface_draw_inputs.value1c = new_hud_icon_pulse_fraction(local_22, false) * g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user];
         interface_render_textured_widget((s_widget_quad const *)local_27, &local_19,
             *(long *)(local_16 + 4), bitmap_index, *(long *)(local_16 + 0xc));
         local_14.x += local_24 * local_23;

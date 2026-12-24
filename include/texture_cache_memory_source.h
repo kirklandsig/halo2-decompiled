@@ -21,4 +21,4 @@ public:
 	s_key key;
 };
 
-extern c_resource_lock g_47d8e4;
+extern c_resource_lock g_texture_cache_memory_source;

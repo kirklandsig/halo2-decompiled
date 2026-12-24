@@ -111,18 +111,18 @@ bool __stdcall path_find_firing_position_detour(point3f const *arg_0, long arg_1
     short local_2 = NONE;
     real best_distance = 3.402823466e38f;
     bool local_4 = false;
-    s_structure_flight_paths_view *local_5 = (s_structure_flight_paths_view *)g_4e0348;
+    s_structure_flight_paths_view *local_5 = (s_structure_flight_paths_view *)g_loaded_level_section;
     s_pathfinding_flight_block *local_6 = NULL;
     if (local_5->field_c4 > 0) local_6 = local_5->field_c8;
     if (local_6 && local_6->field_6c > 0 && !(arg_2.unknown2 & 0x8000) && arg_2.unknown2 >= 0)
     {
-        if (arg_2.unknown2 < ((s_scenario_flight_zones *)g_4e0350)->field_168)
+        if (arg_2.unknown2 < ((s_scenario_flight_zones *)g_scenario)->field_168)
         {
             s_firing_position_definition_view *local_8 = firing_position_resolve_reference(arg_2);
             if (local_8)
             {
-                s_flight_path_zone *local_9 = &((s_scenario_flight_zones *)g_4e0350)->field_16c[(word)arg_2.unknown2];
-                if (local_8->unknown10 >= 0 && local_8->unknown10 < local_9->field_30 && local_9->field_24 == g_4686c4)
+                s_flight_path_zone *local_9 = &((s_scenario_flight_zones *)g_scenario)->field_16c[(word)arg_2.unknown2];
+                if (local_8->unknown10 >= 0 && local_8->unknown10 < local_9->field_30 && local_9->field_24 == g_scenario_loaded_structure)
                 {
                     s_firing_area_flight_links *local_10 = &local_9->field_34[local_8->unknown10];
                     s_flight_path_group_table *local_11 = local_6->field_70;
@@ -268,7 +268,7 @@ bool __stdcall path_build_flight_route(s_actor_flight_request *arg_0, long arg_1
     long arg_6, s_flight_path_result *arg_7)
 {
     bool local_0 = false;
-    s_flight_path_actor_view *local_1 = (s_flight_path_actor_view *)(g_4f55f0->data + (arg_1 & 0xffff) * 0x888);
+    s_flight_path_actor_view *local_1 = (s_flight_path_actor_view *)(g_actors->data + (arg_1 & 0xffff) * 0x888);
     long local_2;
     if (local_1->field_18 != NONE)
         local_2 = object_get_root(local_1->field_18);
@@ -358,7 +358,7 @@ local_21:
     }
     else
     {
-        if (REFERENCE_EQUAL(arg_4, g_470fa0) || (arg_4.unknown2 & 0x8000))
+        if (REFERENCE_EQUAL(arg_4, g_firing_position_none) || (arg_4.unknown2 & 0x8000))
         {
             local_13 = false;
         }
@@ -401,7 +401,7 @@ local_21:
     arg_7->field_0 = local_13;
     if (!local_13)
     {
-        short *local_23 = (short *)(g_4f55f0->data + (arg_1 & 0xffff) * 0x888 + 0x5b4);
+        short *local_23 = (short *)(g_actors->data + (arg_1 & 0xffff) * 0x888 + 0x5b4);
         if (++*local_23 > 32) *local_23 = 0;
     }
     return arg_7->field_0;

@@ -13,8 +13,8 @@
 
 #include "test.h"
 
-static void *g_device; /* the game's g_5093b0 */
-static D3DPalette *g_palette; /* the game's g_484dbc */
+static void *g_device; /* the game's g_render_device */
+static D3DPalette *g_palette; /* the game's g_render_default_palette */
 
 static D3DPRESENT_PARAMETERS first_parameters(void)
 {
@@ -95,8 +95,8 @@ int main()
 		D3DPRESENT_PARAMETERS parameters = first_parameters();
 		Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters,
 			(D3DDevice **)&g_device);
-		TEST_CHECK("Direct3D_CreateDevice", "gives a device (g_5093b0 not null)", g_device != NULL);
-		TEST_CHECK("D3D__pDevice", "the created device (g_5093b0's object)", D3D__pDevice == g_device);
+		TEST_CHECK("Direct3D_CreateDevice", "gives a device (g_render_device not null)", g_device != NULL);
+		TEST_CHECK("D3D__pDevice", "the created device (g_render_device's object)", D3D__pDevice == g_device);
 		DWORD *words = (DWORD *)D3D__pDevice;
 		TEST_CHECK("Direct3D_CreateDevice", "push pointer below the push limit",
 			words && words[0] && words[1] && words[0] < words[1]);
@@ -130,8 +130,8 @@ int main()
 
 	/* ---- device_palette_new and palette_create_from_colors: the palette ---- */
 	{
-		static const long sizes[4] = { 3, 2, 1, 0 };      /* g_43e8d8 */
-		static const long colours[4] = { 32, 64, 128, 256 }; /* g_43e8e8 */
+		static const long sizes[4] = { 3, 2, 1, 0 };      /* g_device_palette_size_table */
+		static const long colours[4] = { 32, 64, 128, 256 }; /* g_palette_color_count_table */
 		D3DPalette *palettes[4];
 		bool all = true, locked = true, physical = true, typed = true;
 		for (int i = 0; i < 4; i++)
@@ -288,8 +288,8 @@ int main()
 
 	/* ---- small_render_targets_create and placeholder_textures_create: render textures ---- */
 	{
-		/* texture_create_2d(11, 0, 64, 64, 0, 1): format g_450768[0][11] = 6,
-		   one level, usage g_43e8a8[1] = 1 */
+		/* texture_create_2d(11, 0, 64, 64, 0, 1): format g_texture_hardware_format_table[0][11] = 6,
+		   one level, usage g_texture_usage_flags_table[1] = 1 */
 		D3DTexture *texture = D3DDevice_CreateTexture2(64, 64, 1, 1, 1, 6, D3DRTYPE_TEXTURE);
 		TEST_CHECK("D3DDevice_CreateTexture2", "a 64 x 64 texture (small_render_targets_create)", texture != NULL);
 		TEST_CHECK("D3DDevice_CreateTexture2", "the game's created-texture common word 0x1040001",

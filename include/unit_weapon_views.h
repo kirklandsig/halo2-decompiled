@@ -8,7 +8,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 
-/* an object header of g_4e0300 (12 bytes, the object at +8) */
+/* an object header of g_object_headers (12 bytes, the object at +8) */
 struct s_object_header_weapon_view
 {
 	byte unknown00[8];
@@ -34,7 +34,7 @@ struct s_unit_weapon_view
 
 inline s_unit_weapon_view *unit_weapon_view_get(long object_index)
 {
-	return (s_unit_weapon_view *)((s_object_header_weapon_view *)g_4e0300->data)[object_index & 0xffff].object;
+	return (s_unit_weapon_view *)((s_object_header_weapon_view *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
 /* the weapon a unit holds */

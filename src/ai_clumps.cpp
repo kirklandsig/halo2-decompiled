@@ -40,7 +40,7 @@ __declspec(noinline) void clump_regroup_all();
 static __forceinline long real_to_long(real value);
 PRIVATE __forceinline s_actor_view *clump_next_actor(s_iterator *iterator);
 
-/* walks the clumps of g_502420, only while the ai is active (0x255d60's walk) */
+/* walks the clumps of g_clumps, only while the ai is active (0x255d60's walk) */
 struct s_clump_datum_walk
 {
 	s_data_datum_iterator iterator;
@@ -49,9 +49,9 @@ struct s_clump_datum_walk
 
 static inline void clump_datum_walk_new(s_clump_datum_walk *iterator)
 {
-	if (g_4f55d0->active)
+	if (g_ai_shared_state->active)
 	{
-		iterator->iterator.data = g_502420;
+		iterator->iterator.data = g_clumps;
 		iterator->iterator.index = NONE;
 		iterator->iterator.datum_index = NONE;
 	}
@@ -103,18 +103,18 @@ PRIVATE __forceinline byte *clump_datum_walk_step(s_clump_datum_walk *iterator, 
 // @retail 0x268510
 void clump_update_all()
 {
-	short interval = (short)real_to_long((real)g_510c54->field_2_3);
-	short slice_interval = (short)real_to_long((real)g_510c54->field_2_3 * 0.1f);
+	short interval = (short)real_to_long((real)g_game_time_globals->field_2_3);
+	short slice_interval = (short)real_to_long((real)g_game_time_globals->field_2_3 * 0.1f);
 	s_clump_datum_walk clumps;
 	byte *clump;
 
 	clump_datum_walk_new(&clumps);
-	while ((clump = clump_datum_walk_next(&clumps, g_4f55d0->active)) != NULL)
+	while ((clump = clump_datum_walk_next(&clumps, g_ai_shared_state->active)) != NULL)
 	{
 		if (clump[0x1c])
 			clump_remove_invalid_props(clumps.clump_index);
 	}
-	long time = g_510c54->game_time;
+	long time = g_game_time_globals->game_time;
 	if (time % interval == 0)
 		clump_regroup_all();
 	else if (time % slice_interval == 0)
@@ -123,11 +123,11 @@ void clump_update_all()
 		bool updated = false;
 
 		clump_datum_walk_new(&clumps);
-		while ((clump = clump_datum_walk_step(&clumps, g_4f55d0->active)) != NULL)
+		while ((clump = clump_datum_walk_step(&clumps, g_ai_shared_state->active)) != NULL)
 		{
 			if (clump[0x1c])
 			{
-				if (*(short *)(clump + 0x1e) == *(long *)((byte *)g_4f55d0 + 0x18) && !updated)
+				if (*(short *)(clump + 0x1e) == *(long *)((byte *)g_ai_shared_state + 0x18) && !updated)
 				{
 					clump_update_prop_list(clumps.clump_index);
 					clump_refresh_prop_states(clumps.clump_index);
@@ -145,7 +145,7 @@ void clump_update_all()
 			else
 				*(short *)(clump + 0x1e) = 0;
 		}
-		*(long *)((byte *)g_4f55d0 + 0x18) = maximum;
+		*(long *)((byte *)g_ai_shared_state + 0x18) = maximum;
 	}
 }
 
@@ -157,7 +157,7 @@ void clump_regroup_all()
 	s_clump_datum_walk clumps;
 	clump_datum_walk_new(&clumps);
 	byte *clump;
-	while ((clump = clump_datum_walk_next(&clumps, g_4f55d0->active)) != NULL)
+	while ((clump = clump_datum_walk_next(&clumps, g_ai_shared_state->active)) != NULL)
 	{
 		if (clump[0x1c])
 		{
@@ -176,10 +176,10 @@ void clump_cull_marked_actors()
 	s_clump_datum_walk clumps;
 	clump_datum_walk_new(&clumps);
 	byte *clump;
-	while ((clump = clump_datum_walk_next(&clumps, g_4f55d0->active)) != NULL)
+	while ((clump = clump_datum_walk_next(&clumps, g_ai_shared_state->active)) != NULL)
 	{
 		if (clump[0x3c] && (*(long *)(clump + 0x38) == NONE ||
-			*(long *)(clump + 0x38) + real_to_long((real)g_510c54->field_2_3 * 10.0f) < g_510c54->game_time))
+			*(long *)(clump + 0x38) + real_to_long((real)g_game_time_globals->field_2_3 * 10.0f) < g_game_time_globals->game_time))
 		{
 			clump[0x3c] = 0;
 			s_iterator actors;
@@ -193,7 +193,7 @@ void clump_cull_marked_actors()
 				{
 					bool keep = false;
 					s_record_pool_iterator players;
-					players.data = g_4e8c24;
+					players.data = g_player_records;
 					players.index = NONE;
 					byte *player;
 					while ((player = data_iterator_next_inlined(&players)) != NULL)
@@ -238,7 +238,7 @@ void clump_cull_marked_actors()
 							bool delete_extra = true;
 							while (unit_rider_iterator_next(&children))
 							{
-								byte *child = *(byte **)(g_4e0300->data + (children.child_index & 0xffff) * 12 + 8);
+								byte *child = *(byte **)(g_object_headers->data + (children.child_index & 0xffff) * 12 + 8);
 								if (!child[0xaa])
 								{
 									delete_extra = false;
@@ -275,7 +275,7 @@ bool __stdcall clump_can_enter_alert(long clump_index, real *b, real *a);
 short __stdcall clump_combat_update(long clump_index, real *b, real *a);
 bool __stdcall clump_can_enter_combat(long clump_index, real *b, real *a);
 
-s_clump_state_entry g_470fac[4] =
+s_clump_state_entry g_ai_clump_states_table[4] =
 {
 	{0, 0, clump_idle_update},
 	{1, 0, clump_postcombat_update},
@@ -287,13 +287,13 @@ s_clump_state_entry g_470fac[4] =
 // @retail 0x26b230
 long clump_find_object_prop(long clump_index, long prop_index)
 {
-	s_clump *clump = (s_clump *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump));
+	s_clump *clump = (s_clump *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump));
 	long result = NONE;
 	long index = clump->first_prop;
 
 	while (index != NONE)
 	{
-		s_clump_prop *prop = (s_clump_prop *)(g_50241c->data + (index & 0xffff) * sizeof(s_clump_prop));
+		s_clump_prop *prop = (s_clump_prop *)(g_props->data + (index & 0xffff) * sizeof(s_clump_prop));
 		if (prop->type == prop_index)
 		{
 			result = index;
@@ -311,7 +311,7 @@ PRIVATE __forceinline s_actor_view *clump_next_actor(s_iterator *iterator);
 // @retail 0x26b290
 void clump_evaluate_alertness(long clump_index)
 {
-	s_clump *clump = (s_clump *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump));
+	s_clump *clump = (s_clump *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump));
 	real a[13];
 	real b[13];
 	s_iterator objects;
@@ -349,7 +349,7 @@ void clump_evaluate_alertness(long clump_index)
 	short new_state = NONE;
 	for (state = 3; state > clump->state; state--)
 	{
-		t_transition_test test = g_470fac[state].test;
+		t_transition_test test = g_ai_clump_states_table[state].test;
 		if (test && test(clump_index, b, a))
 		{
 			new_state = state;
@@ -358,12 +358,12 @@ void clump_evaluate_alertness(long clump_index)
 	}
 	if (new_state == NONE)
 	{
-		new_state = g_470fac[clump->state].update(clump_index, b, a);
+		new_state = g_ai_clump_states_table[clump->state].update(clump_index, b, a);
 	}
 
 	if (new_state != NONE && new_state != clump->state)
 	{
-		clump->state_time = g_510c54->game_time;
+		clump->state_time = g_game_time_globals->game_time;
 		clump->state = new_state;
 	}
 }
@@ -372,7 +372,7 @@ void clump_evaluate_alertness(long clump_index)
 // @retail 0x26b630
 short __stdcall clump_idle_update(long clump_index, real *b, real *a)
 {
-	s_clump *clump = (s_clump *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump));
+	s_clump *clump = (s_clump *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump));
 	clump->unknown3e = 0;
 	return NONE;
 }
@@ -381,8 +381,8 @@ short __stdcall clump_idle_update(long clump_index, real *b, real *a)
 // @retail 0x26b660
 short __stdcall clump_postcombat_update(long clump_index, real *b, real *a)
 {
-	s_clump *clump = (s_clump *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump));
-	if ((real)(g_510c54->game_time - clump->state_time) * g_510c54->rate > 30.0f)
+	s_clump *clump = (s_clump *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump));
+	if ((real)(g_game_time_globals->game_time - clump->state_time) * g_game_time_globals->rate > 30.0f)
 	{
 		clump->unknown30 = 0;
 		return 0;
@@ -432,7 +432,7 @@ PRIVATE __forceinline s_clump_node *clump_next_node(s_iterator *iterator)
 	long index = iterator->next;
 	if (index != NONE)
 	{
-		node = (s_clump_node *)(g_502418->data + (index & 0xffff) * sizeof(s_clump_node));
+		node = (s_clump_node *)(g_prop_references->data + (index & 0xffff) * sizeof(s_clump_node));
 		iterator->index = index;
 		iterator->next = node->next;
 	}
@@ -444,7 +444,7 @@ PRIVATE __forceinline s_clump_node *clump_next_node(s_iterator *iterator)
 bool clump_prop_has_other_observer(long prop_index, long actor_index)
 {
 	bool result = false;
-	s_clump_prop *prop = (s_clump_prop *)(g_50241c->data + (prop_index & 0xffff) * sizeof(s_clump_prop));
+	s_clump_prop *prop = (s_clump_prop *)(g_props->data + (prop_index & 0xffff) * sizeof(s_clump_prop));
 	s_iterator iterator;
 	iterator.next = prop->first_node;
 	s_clump_node *node;
@@ -470,7 +470,7 @@ struct s_clump_pool_iterator
 PRIVATE __forceinline bool next_clump_in_pool(s_clump_pool_iterator *iterator)
 {
 	s_clump *result = NULL;
-	if (g_4f55d0->active)
+	if (g_ai_shared_state->active)
 		result = (s_clump *)data_iterator_next_calling(&iterator->pool);
 	iterator->current = result;
 	return result != NULL;
@@ -483,15 +483,15 @@ long clump_side_has_other_observer(long prop_index, long actor_index, long clump
 	bool result = clump_prop_has_other_observer(prop_index, actor_index);
 	if (!result)
 	{
-		s_clump *clump = (s_clump *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump));
+		s_clump *clump = (s_clump *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump));
 		__assume(clump != NULL);
 		short team = clump->team;
 		short side = (short)ai_team_get_side(team);
-		s_clump_prop *prop = (s_clump_prop *)(g_50241c->data + (prop_index & 0xffff) * sizeof(s_clump_prop));
+		s_clump_prop *prop = (s_clump_prop *)(g_props->data + (prop_index & 0xffff) * sizeof(s_clump_prop));
 		s_clump_datum_walk iterator;
 		clump_datum_walk_new(&iterator);
 		s_clump *other_clump;
-		while ((other_clump = (s_clump *)clump_datum_walk_next_calling(&iterator, g_4f55d0->active)) != NULL)
+		while ((other_clump = (s_clump *)clump_datum_walk_next_calling(&iterator, g_ai_shared_state->active)) != NULL)
 		{
 			if (clump_index != iterator.clump_index && side == (short)ai_team_get_side(other_clump->team))
 			{
@@ -512,24 +512,24 @@ long clump_side_has_other_observer(long prop_index, long actor_index, long clump
 bool clump_can_announce_search(long prop_index, long actor_index, long clump_index)
 {
 	bool result = false;
-	s_clump_prop *prop = (s_clump_prop *)(g_50241c->data + (prop_index & 0xffff) * sizeof(s_clump_prop));
+	s_clump_prop *prop = (s_clump_prop *)(g_props->data + (prop_index & 0xffff) * sizeof(s_clump_prop));
 
 	if (!prop->unknown34)
 	{
-		if (TEST_FIELD_BIT(((s_clump_prop_object_header *)g_4e0300->data)[prop->type & 0xffff].object->flag10a_2))
+		if (TEST_FIELD_BIT(((s_clump_prop_object_header *)g_object_headers->data)[prop->type & 0xffff].object->flag10a_2))
 			result = false;
 		else if (clump_index != NONE)
 		{
-			s_clump *clump = (s_clump *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump));
+			s_clump *clump = (s_clump *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump));
 			if (!team_is_enemy(clump->team, 1))
 			{
-				s_game_time_globals *game_time_globals = g_510c54;
+				s_game_time_globals *game_time_globals = g_game_time_globals;
 				long game_time = game_time_globals->game_time;
 				s_data_datum_iterator players;
 
 				/* true unless a player's time stamp is too recent or an actor's prop node is in state 1 or 2 */
 				result = true;
-				players.data = g_4e8c24;
+				players.data = g_player_records;
 				players.index = NONE;
 				players.datum_index = NONE;
 				while (data_datum_iterator_next(&players))
@@ -549,7 +549,7 @@ bool clump_can_announce_search(long prop_index, long actor_index, long clump_ind
 					{
 						if (actor->prop_index != NONE)
 						{
-							s_clump_node *node = (s_clump_node *)(g_502418->data + (actor->prop_index & 0xffff) * sizeof(s_clump_node));
+							s_clump_node *node = (s_clump_node *)(g_prop_references->data + (actor->prop_index & 0xffff) * sizeof(s_clump_node));
 							if (node->state < 1 || node->state > 2)
 								continue;
 
@@ -624,11 +624,11 @@ PRIVATE __forceinline void clump_add_position(point3f const *a, point3f const *b
 // @retail 0x2687a0
 void clump_refresh_activity(long clump_index)
 {
-	s_clump_activity_view *clump = &((s_clump_activity_view *)g_502420->data)[clump_index & 0xffff];
+	s_clump_activity_view *clump = &((s_clump_activity_view *)g_clumps->data)[clump_index & 0xffff];
 	if (clump->active)
 	{
 		s_iterator iterator;
-		iterator.next = ((s_clump_activity_view *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump_activity_view)))->first_actor;
+		iterator.next = ((s_clump_activity_view *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump_activity_view)))->first_actor;
 		s_actor_view *actor;
 		while ((actor = clump_next_actor(&iterator)) != NULL)
 		{
@@ -638,11 +638,11 @@ void clump_refresh_activity(long clump_index)
 		if (!actor)
 		{
 			clump->active = false;
-			clump->active_time = g_510c54->game_time - 1;
+			clump->active_time = g_game_time_globals->game_time - 1;
 		}
 		else
 		{
-			clump->active_time = g_510c54->game_time;
+			clump->active_time = g_game_time_globals->game_time;
 		}
 	}
 }
@@ -651,7 +651,7 @@ void clump_refresh_activity(long clump_index)
 // @retail 0x268810
 void clump_wake(long clump_index)
 {
-	s_clump_activity_view *clump = (s_clump_activity_view *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump_activity_view));
+	s_clump_activity_view *clump = (s_clump_activity_view *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump_activity_view));
 	clump->active = true;
 	clump->update_state = 1;
 }
@@ -660,13 +660,13 @@ void clump_wake(long clump_index)
 // @retail 0x268900
 void clump_recalculate_center(long clump_index)
 {
-	s_clump_activity_view *clump = (s_clump_activity_view *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump_activity_view));
+	s_clump_activity_view *clump = (s_clump_activity_view *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump_activity_view));
 	clump->center.x = 0.0f;
 	clump->center.y = 0.0f;
 	clump->center.z = 0.0f;
 	clump->count = 0;
 	s_iterator iterator;
-	iterator.next = ((s_clump_activity_view *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump_activity_view)))->first_actor;
+	iterator.next = ((s_clump_activity_view *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump_activity_view)))->first_actor;
 	s_actor_view *actor;
 	while ((actor = clump_next_actor(&iterator)) != NULL)
 	{
@@ -686,8 +686,8 @@ void clump_recalculate_center(long clump_index)
 // @retail 0x268c60
 void clump_record_player_contact(long clump_index)
 {
-	s_clump_activity_view *clump = (s_clump_activity_view *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump_activity_view));
-	clump->time38 = g_510c54->game_time;
+	s_clump_activity_view *clump = (s_clump_activity_view *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump_activity_view));
+	clump->time38 = g_game_time_globals->game_time;
 }
 
 void actor_on_prop_removed(long actor_index, long object_index);
@@ -705,13 +705,13 @@ void clump_unlink_actor_reference(s_clump_link_view *node)
 	}
 	else
 	{
-		s_clump_link_view *previous = (s_clump_link_view *)(g_502418->data + (*(long *)((byte *)node + 0x30) & 0xffff) * sizeof(s_clump_link_view));
+		s_clump_link_view *previous = (s_clump_link_view *)(g_prop_references->data + (*(long *)((byte *)node + 0x30) & 0xffff) * sizeof(s_clump_link_view));
 		removed = *(long *)((byte *)previous + 0x2c);
 		*(long *)((byte *)previous + 0x2c) = *(long *)((byte *)node + 0x2c);
 	}
 	if (*(long *)((byte *)node + 0x2c) != NONE)
 	{
-		s_clump_link_view *next = (s_clump_link_view *)(g_502418->data + (*(long *)((byte *)node + 0x2c) & 0xffff) * sizeof(s_clump_link_view));
+		s_clump_link_view *next = (s_clump_link_view *)(g_prop_references->data + (*(long *)((byte *)node + 0x2c) & 0xffff) * sizeof(s_clump_link_view));
 		*(long *)((byte *)next + 0x30) = *(long *)((byte *)node + 0x30);
 	}
 	actor_on_prop_removed(node->actor_index, removed);
@@ -726,17 +726,17 @@ void clump_unlink_prop_reference(s_clump_link_view *node)
 {
 	if (node->previous == NONE)
 	{
-		s_clump_prop *prop = (s_clump_prop *)(g_50241c->data + (node->prop_index & 0xffff) * sizeof(s_clump_prop));
+		s_clump_prop *prop = (s_clump_prop *)(g_props->data + (node->prop_index & 0xffff) * sizeof(s_clump_prop));
 		prop->first_node = node->next;
 	}
 	else
 	{
-		s_clump_link_view *previous = (s_clump_link_view *)(g_502418->data + (node->previous & 0xffff) * sizeof(s_clump_link_view));
+		s_clump_link_view *previous = (s_clump_link_view *)(g_prop_references->data + (node->previous & 0xffff) * sizeof(s_clump_link_view));
 		previous->next = node->next;
 	}
 	if (node->next != NONE)
 	{
-		s_clump_link_view *next = (s_clump_link_view *)(g_502418->data + (node->next & 0xffff) * sizeof(s_clump_link_view));
+		s_clump_link_view *next = (s_clump_link_view *)(g_prop_references->data + (node->next & 0xffff) * sizeof(s_clump_link_view));
 		next->previous = node->previous;
 	}
 	node->prop_index = NONE;
@@ -767,7 +767,7 @@ void clump_prune_unnoticed_references(long actor_index)
 		if (node->unknown24 <= 0)
 		{
 			clump_unlink_actor_reference((s_clump_link_view *)node);
-			record_pool_release(g_502418, iterator.index);
+			record_pool_release(g_prop_references, iterator.index);
 		}
 	}
 }
@@ -782,20 +782,20 @@ void clump_prop_release_tracked_object(s_clump *clump, long prop_index)
 	long index = *(long *)((byte *)prop_get(prop_index) + 0x18);
 	while (index != NONE)
 	{
-		s_clump_link_view *node = (s_clump_link_view *)(g_502418->data + (index & 0xffff) * sizeof(s_clump_link_view));
+		s_clump_link_view *node = (s_clump_link_view *)(g_prop_references->data + (index & 0xffff) * sizeof(s_clump_link_view));
 		long next = node->next;
 		clump_unlink_actor_reference(node);
 		clump_unlink_prop_reference(node);
 		long tracking = ((s_prop_datum *)node)->tracking_index;
-		if (tracking != NONE) record_pool_release(g_502414, tracking);
-		record_pool_release(g_502418, index);
+		if (tracking != NONE) record_pool_release(g_prop_trackings, tracking);
+		record_pool_release(g_prop_references, index);
 		index = next;
 	}
 	long *link = &(*clump_reference)->first_prop;
 	while (*link != NONE)
 	{
 		long current = *link & 0xffff;
-		s_clump_prop *prop = (s_clump_prop *)(g_50241c->data + current * sizeof(s_clump_prop));
+		s_clump_prop *prop = (s_clump_prop *)(g_props->data + current * sizeof(s_clump_prop));
 		if (current == slot)
 		{
 			*link = prop->next;
@@ -803,14 +803,14 @@ void clump_prop_release_tracked_object(s_clump *clump, long prop_index)
 		}
 		link = &prop->next;
 	}
-	record_pool_release(g_50241c, *prop_reference);
+	record_pool_release(g_props, *prop_reference);
 }
 
 void clump_detach_member(long clump_index, long actor_index);
 
 PRIVATE inline s_clump *clump_get(long clump_index)
 {
-	return (s_clump *)((clump_index & 0xffff) * 0x50 + g_502420->data);
+	return (s_clump *)((clump_index & 0xffff) * 0x50 + g_clumps->data);
 }
 
 // Removes and counts props below the given minimum priority.
@@ -846,9 +846,9 @@ void clump_remove_invalid_props(long clump_index)
 	{
 		long object_index = *(long *)((byte *)prop + 8);
 		byte *object = NULL;
-		if (object_index != NONE && (object_index & 0xffff) < g_4e0300->high_water_index)
+		if (object_index != NONE && (object_index & 0xffff) < g_object_headers->high_water_index)
 		{
-			s_object_header_view *header = (s_object_header_view *)(g_4e0300->data + g_4e0300->size * (object_index & 0xffff));
+			s_object_header_view *header = (s_object_header_view *)(g_object_headers->data + g_object_headers->size * (object_index & 0xffff));
 			if (header->salt && header->salt == (object_index >> 16) && ((1 << header->type) & -1))
 				object = header->object;
 		}
@@ -867,10 +867,10 @@ void clump_release_group(long clump_index)
 	while (clump_next_prop(&props) != NULL)
 		clump_prop_release_tracked_object(clump, props.index);
 	s_iterator actors;
-	actors.next = ((s_clump *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump)))->first_object;
+	actors.next = ((s_clump *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump)))->first_object;
 	while (clump_next_actor(&actors) != NULL)
 		clump_detach_member(*clump_reference, actors.index);
-	record_pool_release(g_502420, *clump_reference);
+	record_pool_release(g_clumps, *clump_reference);
 }
 
 struct s_object;
@@ -914,7 +914,7 @@ short clump_score_prop_candidate(long object_index, s_clump_activity_view const 
 			g_object_masks_storage.marks[object_slot] = g_object_masks_storage.stamp;
 		}
 		if (prop_index != NONE)
-			force = prop_get(prop_index)->unknown10 > g_510c54->game_time;
+			force = prop_get(prop_index)->unknown10 > g_game_time_globals->game_time;
 		point3f point;
 		object_get_world_position(*object_reference, &point);
 		vector3f delta;
@@ -942,7 +942,7 @@ short clump_score_prop_candidate(long object_index, s_clump_activity_view const 
 						team = actor_get(object->actor_index)->unknown024;
 					else if (object->player_index != NONE)
 					{
-						team = *(char *)(g_4e8c24->data + (object->player_index & 0xffff) * 0x21c + 0xc0);
+						team = *(char *)(g_player_records->data + (object->player_index & 0xffff) * 0x21c + 0xc0);
 						player = true;
 					}
 					else
@@ -992,7 +992,7 @@ short clump_score_prop_candidate(long object_index, s_clump_activity_view const 
 				break;
 			case 5:
 				{
-					byte *tag = g_4e3b44[object->tag_index & 0xffff].bytes;
+					byte *tag = g_tag_instances[object->tag_index & 0xffff].bytes;
 					if (*(real *)(tag + 0xd0) > 0.0f &&
 						(object->parent_index == NONE || (bool)((*(dword *)((byte *)object + 0x12c) >> 5) & 1)))
 					{
@@ -1052,7 +1052,7 @@ void __stdcall clump_collect_prop_candidates(long object_index, s_clump_activity
 bool clump_prop_is_known(long prop_index)
 {
 	bool result = false;
-	s_clump_prop *const props = (s_clump_prop *)g_50241c->data;
+	s_clump_prop *const props = (s_clump_prop *)g_props->data;
     s_clump_prop *const *props_reference = &props;
     s_clump_prop *prop = &(*props_reference)[prop_index & 0xffff];
 	if (*(short *)((byte *)prop + 4) >= 1)
@@ -1102,8 +1102,8 @@ void clump_record_grenade_throw(long clump_index)
 {
 	if (clump_index != NONE)
 	{
-		s_clump_activity_view *clump = (s_clump_activity_view *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump_activity_view));
-		clump->time40 = g_510c54->game_time;
+		s_clump_activity_view *clump = (s_clump_activity_view *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump_activity_view));
+		clump->time40 = g_game_time_globals->game_time;
 	}
 }
 
@@ -1134,7 +1134,7 @@ PRIVATE __forceinline s_prop_node_view *clump_member_prop_next(s_iterator *itera
 // @retail 0x2694d0
 void clump_detach_member(long clump_index, long actor_index)
 {
-	s_clump *clump = (s_clump *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump));
+	s_clump *clump = (s_clump *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump));
 	long *link = &clump->first_object;
 	while (*link != NONE)
 	{
@@ -1210,7 +1210,7 @@ void clump_prop_initialize(s_prop_copy_view *prop, short type, long object_index
 	prop->object_index = object_index;
 	prop->field14 = NONE;
 	prop->field0c = value;
-	prop->state = g_470f10[type].unknown4 == 0;
+	prop->state = g_ai_prop_types_table[type].unknown4 == 0;
 	prop->field10 = NONE;
 	prop->field18 = NONE;
 	s_slot_object_view volatile *object = object_get(object_index);
@@ -1303,8 +1303,8 @@ void clump_prop_copy_observations(s_prop_copy_view *destination, s_prop_copy_vie
 // @retail 0x26a8d0
 long clump_create_prop_reference(long prop_index)
 {
-	s_prop_copy_view *prop = (s_prop_copy_view *)(g_50241c->data + (prop_index & 0xffff) * sizeof(s_prop_copy_view));
-	long index = record_pool_allocate(g_502418);
+	s_prop_copy_view *prop = (s_prop_copy_view *)(g_props->data + (prop_index & 0xffff) * sizeof(s_prop_copy_view));
+	long index = record_pool_allocate(g_prop_references);
 	if (index != NONE)
 	{
 		s_prop_datum *node = prop_ref_get(index);
@@ -1361,7 +1361,7 @@ struct s_clump_owner_object_view
 
 PRIVATE __forceinline long clump_object_actor_index(long object_index)
 {
-	s_clump_owner_object_view *object = (s_clump_owner_object_view *)((s_object_header_view *)g_4e0300->data)[object_index & 0xffff].object;
+	s_clump_owner_object_view *object = (s_clump_owner_object_view *)((s_object_header_view *)g_object_headers->data)[object_index & 0xffff].object;
 	long result = NONE;
 	if (object->type == 0xc)
 	{
@@ -1392,7 +1392,7 @@ long clump_find_prop_including_swarm(long clump_index, long object_index)
 	long result = NONE;
 	long actor_index = clump_object_actor_index(object_index);
 	s_iterator iterator;
-	iterator.next = ((s_clump *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump)))->first_prop;
+	iterator.next = ((s_clump *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump)))->first_prop;
 	s_ai_prop *prop;
 	while ((prop = clump_next_prop(&iterator)) != NULL)
 	{
@@ -1410,16 +1410,16 @@ long clump_find_prop_including_swarm(long clump_index, long object_index)
 // @retail 0x26b7a0
 void clump_record_enemy_sighting(long prop_index, long clump_index, bool immediate, bool *available, bool *first, bool *notify)
 {
-	s_clump *clump = (s_clump *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump));
+	s_clump *clump = (s_clump *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump));
 	s_ai_prop *prop = prop_get(prop_index);
-	long time = g_510c54->game_time;
+	long time = g_game_time_globals->game_time;
 	*available = prop->unknown23;
 	if (prop->unknown23 && !((s_prop_copy_view *)prop)->field30)
 	{
 		*first = !clump->unknown30;
 		if (prop->unknown25 || immediate)
 			*notify = true;
-		else if (*(long *)((byte *)clump + 0x34) == NONE || (real)(time - *(long *)((byte *)clump + 0x34)) * g_510c54->rate > 5.0f)
+		else if (*(long *)((byte *)clump + 0x34) == NONE || (real)(time - *(long *)((byte *)clump + 0x34)) * g_game_time_globals->rate > 5.0f)
 			*notify = clump->state < 3;
 		else
 			*notify = false;
@@ -1456,7 +1456,7 @@ real clump_score_actor_fit(s_clump_activity_view const *clump, s_actor_view cons
 // @retail 0x26a960
 void clump_share_object_with_members(s_clump *clump, long prop_index)
 {
-	s_clump_prop *prop = (s_clump_prop *)(g_50241c->data + (prop_index & 0xffff) * sizeof(s_clump_prop));
+	s_clump_prop *prop = (s_clump_prop *)(g_props->data + (prop_index & 0xffff) * sizeof(s_clump_prop));
 	prop->next = clump->first_prop;
 	clump->first_prop = prop_index;
 	s_iterator iterator;
@@ -1466,7 +1466,7 @@ void clump_share_object_with_members(s_clump *clump, long prop_index)
 		long node_index = clump_create_prop_reference(prop_index);
 		if (node_index != NONE)
 		{
-			prop = (s_clump_prop *)(g_50241c->data + (prop_index & 0xffff) * sizeof(s_clump_prop));
+			prop = (s_clump_prop *)(g_props->data + (prop_index & 0xffff) * sizeof(s_clump_prop));
 			s_prop_datum *node = prop_ref_get(node_index);
 			long previous = prop->first_node;
 			if (previous != NONE)
@@ -1484,7 +1484,7 @@ void clump_share_object_with_members(s_clump *clump, long prop_index)
 // @retail 0x26bc60
 long clump_classify_side_losses(long clump_index)
 {
-	s_clump *clump = (s_clump *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump));
+	s_clump *clump = (s_clump *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump));
 	__assume(clump != NULL);
 	struct
 	{
@@ -1497,15 +1497,15 @@ long clump_classify_side_losses(long clump_index)
 	state.value = 0.0f;
 	state.team = clump->team;
 	long side = ai_team_get_side((short)state.team);
-	if (g_4f55d0->active)
+	if (g_ai_shared_state->active)
 	{
-		state.iterator.pool.data = g_502420;
+		state.iterator.pool.data = g_clumps;
 		state.iterator.pool.index = NONE;
 	}
 	for (;;)
 	{
 		s_clump *other = NULL;
-		if (g_4f55d0->active)
+		if (g_ai_shared_state->active)
 			other = (s_clump *)data_iterator_next_inlined(&state.iterator.pool);
 		state.iterator.current = other;
 		if (!other)
@@ -1529,7 +1529,7 @@ long clump_classify_side_losses(long clump_index)
 // @retail 0x269040
 long clump_create(point3f const *center, short team)
 {
-	long result = record_pool_allocate(g_502420);
+	long result = record_pool_allocate(g_clumps);
 	if (result == NONE)
 	{
 		s_clump_datum_walk clumps;
@@ -1537,7 +1537,7 @@ long clump_create(point3f const *center, short team)
 		long oldest = NONE;
 		long oldest_time = 0x7fffffff;
 		s_clump_activity_view *clump;
-		while ((clump = (s_clump_activity_view *)clump_datum_walk_next_calling(&clumps, g_4f55d0->active)) != NULL)
+		while ((clump = (s_clump_activity_view *)clump_datum_walk_next_calling(&clumps, g_ai_shared_state->active)) != NULL)
 		{
 			if (clump->active_time < oldest_time)
 			{
@@ -1548,12 +1548,12 @@ long clump_create(point3f const *center, short team)
 		if (oldest != NONE)
 		{
 			clump_release_group(oldest);
-			result = record_pool_allocate(g_502420);
+			result = record_pool_allocate(g_clumps);
 		}
 	}
 	if (result != NONE)
 	{
-		s_clump_activity_view *clump = (s_clump_activity_view *)(g_502420->data + (result & 0xffff) * sizeof(s_clump_activity_view));
+		s_clump_activity_view *clump = (s_clump_activity_view *)(g_clumps->data + (result & 0xffff) * sizeof(s_clump_activity_view));
 		real_point3d_set(&clump->center, center->x, center->y, center->z);
 		clump->team = team;
 		clump->count = 0;
@@ -1561,9 +1561,9 @@ long clump_create(point3f const *center, short team)
 		clump->first_prop = NONE;
 		clump->active = true;
 		*(short *)((byte *)clump + 0x1e) = 0;
-		clump->active_time = g_510c54->game_time;
+		clump->active_time = g_game_time_globals->game_time;
 		clump->state = 0;
-		clump->state_time = g_510c54->game_time;
+		clump->state_time = g_game_time_globals->game_time;
 		*(bool *)((byte *)clump + 0x30) = false;
 		*(long *)((byte *)clump + 0x34) = NONE;
 		clump->time38 = NONE;
@@ -1587,10 +1587,10 @@ long clump_prop_allocate(s_clump_activity_view *clump, short priority)
 	long result = NONE;
 	if (priority >= clump->update_state)
 	{
-		result = record_pool_allocate(g_50241c);
+		result = record_pool_allocate(g_props);
 		if (result == NONE)
 		{
-			long time = g_510c54->game_time;
+			long time = g_game_time_globals->game_time;
 			short removed = 0;
 			long selected;
 			do
@@ -1600,12 +1600,12 @@ long clump_prop_allocate(s_clump_activity_view *clump, short priority)
 				selected = NONE;
 				clump_datum_walk_new(&iterator);
 				s_clump_activity_view *other;
-				while ((other = (s_clump_activity_view *)clump_datum_walk_next(&iterator, g_4f55d0->active)) != NULL)
+				while ((other = (s_clump_activity_view *)clump_datum_walk_next(&iterator, g_ai_shared_state->active)) != NULL)
 				{
 					if (other->update_state >= 4 || (other == clump && priority <= other->update_state + 1))
 						continue;
 					real score = (real)(3 - other->update_state) * 5.0f + (!other->active
-						? (PIN((real)(time - other->active_time) * g_510c54->rate * 0.0033333334140479565f, 0.0f, 1.0f) * 10.100000381469727f + 8.0f)
+						? (PIN((real)(time - other->active_time) * g_game_time_globals->rate * 0.0033333334140479565f, 0.0f, 1.0f) * 10.100000381469727f + 8.0f)
 						: (PIN((real)(3 - other->state) * 0.3333333432674408f, 0.0f, 1.0f) * 2.0f));
 					if (score > best_score)
 					{
@@ -1615,12 +1615,12 @@ long clump_prop_allocate(s_clump_activity_view *clump, short priority)
 				}
 				if (selected != NONE)
 				{
-					s_clump_activity_view *other = (s_clump_activity_view *)(g_502420->data + (selected & 0xffff) * sizeof(s_clump_activity_view));
+					s_clump_activity_view *other = (s_clump_activity_view *)(g_clumps->data + (selected & 0xffff) * sizeof(s_clump_activity_view));
 					other->update_state++;
 					removed = clump_prune_low_priority_props(selected, other->update_state);
 				}
 			} while (selected != NONE && removed <= 0);
-			if (removed > 0) result = record_pool_allocate(g_50241c);
+			if (removed > 0) result = record_pool_allocate(g_props);
 		}
 	}
 	return result;
@@ -1633,7 +1633,7 @@ long clump_create_prop_from_candidate(s_clump_activity_view *clump, s_prop_candi
 	long result = clump_prop_allocate(clump, candidate->priority);
 	if (result != NONE)
 	{
-		s_prop_copy_view *prop = (s_prop_copy_view *)(g_50241c->data + (result & 0xffff) * sizeof(s_prop_copy_view));
+		s_prop_copy_view *prop = (s_prop_copy_view *)(g_props->data + (result & 0xffff) * sizeof(s_prop_copy_view));
 		clump_prop_initialize(prop, candidate->type, candidate->object_index, (s_clump *)clump, candidate->priority);
 	}
 	return result;
@@ -1647,7 +1647,7 @@ long clump_prop_clone(s_clump_activity_view *clump, s_prop_copy_view const *sour
 	long result = clump_prop_allocate(clump, source->field0c);
 	if (result != NONE)
 	{
-		s_prop_copy_view *prop = (s_prop_copy_view *)(g_50241c->data + (result & 0xffff) * sizeof(s_prop_copy_view));
+		s_prop_copy_view *prop = (s_prop_copy_view *)(g_props->data + (result & 0xffff) * sizeof(s_prop_copy_view));
 		clump_prop_initialize(prop, copy.type, copy.object_index, (s_clump *)clump, copy.field0c);
 		clump_prop_copy_observations(prop, &copy);
 	}
@@ -1670,12 +1670,12 @@ long clump_create_object_prop(long object_index, s_clump_activity_view *clump)
 // @retail 0x269580
 void clump_merge_knowledge(long destination_index, long source_index)
 {
-	s_clump_activity_view *destination = (s_clump_activity_view *)(g_502420->data + (destination_index & 0xffff) * sizeof(s_clump_activity_view));
-	s_clump_activity_view *source = (s_clump_activity_view *)(g_502420->data + (source_index & 0xffff) * sizeof(s_clump_activity_view));
+	s_clump_activity_view *destination = (s_clump_activity_view *)(g_clumps->data + (destination_index & 0xffff) * sizeof(s_clump_activity_view));
+	s_clump_activity_view *source = (s_clump_activity_view *)(g_clumps->data + (source_index & 0xffff) * sizeof(s_clump_activity_view));
 	g_object_masks_storage.stamp++;
 	g_object_masks_storage.active = true;
 	s_iterator iterator;
-	iterator.next = ((s_clump_activity_view *)(g_502420->data + (destination_index & 0xffff) * sizeof(s_clump_activity_view)))->first_prop;
+	iterator.next = ((s_clump_activity_view *)(g_clumps->data + (destination_index & 0xffff) * sizeof(s_clump_activity_view)))->first_prop;
 	s_ai_prop *prop;
 	while ((prop = clump_next_prop(&iterator)) != NULL)
 	{
@@ -1704,7 +1704,7 @@ void clump_merge_knowledge(long destination_index, long source_index)
 	}
 	long indices[50];
 	short count = 0;
-	iterator.next = ((s_clump_activity_view *)(g_502420->data + (source_index & 0xffff) * sizeof(s_clump_activity_view)))->first_prop;
+	iterator.next = ((s_clump_activity_view *)(g_clumps->data + (source_index & 0xffff) * sizeof(s_clump_activity_view)))->first_prop;
 	while (clump_next_prop(&iterator)) indices[count++] = iterator.index;
 	short remaining = count;
 	if (remaining > 0)
@@ -1713,9 +1713,9 @@ void clump_merge_knowledge(long destination_index, long source_index)
 		for (; remaining > 0; --remaining)
 		{
 			long index = *cursor;
-			if (index != NONE && (index & 0xffff) < g_50241c->high_water_index)
+			if (index != NONE && (index & 0xffff) < g_props->high_water_index)
 			{
-				s_prop_copy_view *copy = (s_prop_copy_view *)(g_50241c->data + g_50241c->size * (index & 0xffff));
+				s_prop_copy_view *copy = (s_prop_copy_view *)(g_props->data + g_props->size * (index & 0xffff));
 				if (copy->salt && copy->salt == (index >> 16))
 				{
 					long object_index = copy->object_index;
@@ -1755,14 +1755,14 @@ long clump_ensure_actor_prop_reference(long object_index, long actor_index, shor
 	long result = NONE;
 	if (actor->unknown07c != NONE)
 	{
-		s_clump_activity_view *clump = (s_clump_activity_view *)(g_502420->data + (actor->unknown07c & 0xffff) * sizeof(s_clump_activity_view));
+		s_clump_activity_view *clump = (s_clump_activity_view *)(g_clumps->data + (actor->unknown07c & 0xffff) * sizeof(s_clump_activity_view));
 		long prop_index = clump_find_prop_including_swarm(actor->unknown07c, object_index);
 		if (prop_index == NONE)
 		{
 			prop_index = clump_create_object_prop(object_index, clump);
 			if (prop_index != NONE)
 			{
-				((s_prop_copy_view *)(g_50241c->data + (prop_index & 0xffff) * sizeof(s_prop_copy_view)))->field0c = type;
+				((s_prop_copy_view *)(g_props->data + (prop_index & 0xffff) * sizeof(s_prop_copy_view)))->field0c = type;
 				clump_share_object_with_members((s_clump *)clump, prop_index);
 			}
 			else
@@ -1771,7 +1771,7 @@ long clump_ensure_actor_prop_reference(long object_index, long actor_index, shor
 			}
 		}
 		s_iterator nodes;
-		nodes.next = ((s_clump_prop *)(g_50241c->data + (prop_index & 0xffff) * sizeof(s_clump_prop)))->first_node;
+		nodes.next = ((s_clump_prop *)(g_props->data + (prop_index & 0xffff) * sizeof(s_clump_prop)))->first_node;
 		s_clump_node *node;
 		while ((node = clump_next_node(&nodes)) != NULL)
 		{
@@ -1799,7 +1799,7 @@ void clump_assign_active_actors(void)
 	{
 		s_clump_datum_walk groups;
 		clump_datum_walk_new(&groups);
-		bool active = g_4f55d0->active;
+		bool active = g_ai_shared_state->active;
 		long selected = NONE;
 		real best = 0.0f;
 		s_clump_activity_view *group;
@@ -1851,7 +1851,7 @@ void clump_assign_active_actors(void)
 void clump_enroll_member(long clump_index, long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_clump_activity_view *clump = (s_clump_activity_view *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump_activity_view));
+	s_clump_activity_view *clump = (s_clump_activity_view *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump_activity_view));
 	clump->count++;
 	clump_prune_unnoticed_references(actor_index);
 	actor->unknown07c = clump_index;
@@ -1859,7 +1859,7 @@ void clump_enroll_member(long clump_index, long actor_index)
 	clump->first_actor = actor_index;
 	if (actor->unknown009 && !clump->active)
 	{
-		s_clump_activity_view *updated = (s_clump_activity_view *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump_activity_view));
+		s_clump_activity_view *updated = (s_clump_activity_view *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump_activity_view));
 		updated->active = true;
 		updated->update_state = 1;
 	}
@@ -1878,7 +1878,7 @@ void clump_enroll_member(long clump_index, long actor_index)
 		long prop_index = clump_find_prop_including_swarm(clump_index, node->object_index);
 		if (prop_index != NONE)
 		{
-			s_clump_prop *prop = (s_clump_prop *)(g_50241c->data + (prop_index & 0xffff) * sizeof(s_clump_prop));
+			s_clump_prop *prop = (s_clump_prop *)(g_props->data + (prop_index & 0xffff) * sizeof(s_clump_prop));
 			s_clump_link_view *link = (s_clump_link_view *)prop_ref_get(nodes.index);
 			long first = prop->first_node;
 			if (first != NONE)
@@ -1890,12 +1890,12 @@ void clump_enroll_member(long clump_index, long actor_index)
 		else
 		{
 			clump_unlink_actor_reference((s_clump_link_view *)node);
-			if (node->view_index != NONE) record_pool_release(g_502414, node->view_index);
-			record_pool_release(g_502418, nodes.index);
+			if (node->view_index != NONE) record_pool_release(g_prop_trackings, node->view_index);
+			record_pool_release(g_prop_references, nodes.index);
 		}
 	}
 	s_clump_prop_walk props;
-	props.iterator.next = ((s_clump *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump)))->first_prop;
+	props.iterator.next = ((s_clump *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump)))->first_prop;
 	while ((props.prop = clump_next_prop(&props.iterator)) != NULL)
 	{
 		long slot = *(long *)((byte *)props.prop + 8) & 0xffff;
@@ -1905,7 +1905,7 @@ void clump_enroll_member(long clump_index, long actor_index)
 			long index = clump_create_prop_reference(props.iterator.index);
 			if (index != NONE)
 			{
-				s_clump_prop *current = (s_clump_prop *)(g_50241c->data + (props.iterator.index & 0xffff) * sizeof(s_clump_prop));
+				s_clump_prop *current = (s_clump_prop *)(g_props->data + (props.iterator.index & 0xffff) * sizeof(s_clump_prop));
 				s_clump_link_view *link = (s_clump_link_view *)prop_ref_get(index);
 				long first = current->first_node;
 				if (first != NONE)
@@ -1960,11 +1960,11 @@ void clump_on_object_deleted(long object_index)
 	s_clump_datum_walk groups;
 	byte *group;
 	clump_datum_walk_new(&groups);
-	while ((group = clump_datum_walk_next(&groups, g_4f55d0->active)) != NULL)
+	while ((group = clump_datum_walk_next(&groups, g_ai_shared_state->active)) != NULL)
 	{
 		bool changed = false;
 		s_iterator props;
-		props.next = ((s_clump *)(g_502420->data + (groups.clump_index & 0xffff) * sizeof(s_clump)))->first_prop;
+		props.next = ((s_clump *)(g_clumps->data + (groups.clump_index & 0xffff) * sizeof(s_clump)))->first_prop;
 		s_ai_prop *prop;
 		while ((prop = clump_next_prop(&props)) != NULL)
 		{
@@ -1988,7 +1988,7 @@ void clump_on_object_deleted(long object_index)
 			if (prop && group_object && prop->unknown22)
 			{
 				s_iterator nodes;
-				nodes.next = ((s_clump_prop *)(g_50241c->data + (props.index & 0xffff) * sizeof(s_clump_prop)))->first_node;
+				nodes.next = ((s_clump_prop *)(g_props->data + (props.index & 0xffff) * sizeof(s_clump_prop)))->first_node;
 				s_clump_node *node;
 				while ((node = clump_next_node(&nodes)) != NULL)
 				{
@@ -2005,7 +2005,7 @@ void clump_on_object_deleted(long object_index)
 	if (object->type == 1)
 	{
 		s_record_pool_iterator trackings;
-		trackings.data = g_502414;
+		trackings.data = g_prop_trackings;
 		trackings.index = NONE;
 		byte *tracking;
 		while ((tracking = data_iterator_next_inlined(&trackings)) != NULL)
@@ -2036,7 +2036,7 @@ void clump_refresh_prop_states(long clump_index)
             if (prop->unknown23)
                 *((bool *)prop + 0xbf) = (bool)((*(dword *)((byte *)object + 0x134) >> 8) & 1);
         }
-        if (g_470f10[*(short *)((byte *)prop + 2)].kind == 0 && prop->unknown04 == 1)
+        if (g_ai_prop_types_table[*(short *)((byte *)prop + 2)].kind == 0 && prop->unknown04 == 1)
             prop_state_update_from_object(&prop->state, object_index, NONE, NULL);
     }
 }
@@ -2050,7 +2050,7 @@ void *actor_get_character_situation_entry(long actor_index);
 void clump_update_prop_list(long clump_index)
 {
     s_clump_activity_view *clump = (s_clump_activity_view *)clump_get(clump_index);
-    byte *structure = (byte *)g_4e0348;
+    byte *structure = (byte *)g_loaded_level_section;
     short count = 0, cursor = 0, selected = 0;
     real distance = 50.0f;
     s_iterator actors;
@@ -2078,7 +2078,7 @@ void clump_update_prop_list(long clump_index)
         {
             *(long *)((byte *)actor + 0x250) = NONE;
             *(short *)((byte *)actor + 0x254) = NONE;
-            *(short *)((byte *)actor + 0x256) = g_4686c4;
+            *(short *)((byte *)actor + 0x256) = g_scenario_loaded_structure;
         }
     }
     ++g_object_masks_storage.stamp;
@@ -2155,14 +2155,14 @@ void clump_update_prop_list(long clump_index)
         }
         else
         {
-            s_prop_copy_view *existing = (s_prop_copy_view *)datum_get_inlined(g_50241c, candidate->prop_index);
+            s_prop_copy_view *existing = (s_prop_copy_view *)datum_get_inlined(g_props, candidate->prop_index);
             if (existing)
             {
                 existing->field0c = candidate->priority;
                 if (existing->type != candidate->type)
                 {
                     s_actor_object_observation *state = NULL;
-                    short operation = g_470f10[candidate->type].unknown4;
+                    short operation = g_ai_prop_types_table[candidate->type].unknown4;
                     if (operation != 0)
                     {
                         if (operation != 1)
@@ -2199,7 +2199,7 @@ void clump_update_prop_list(long clump_index)
     while (cursor < count)
     {
         long index = candidate->prop_index;
-        if (index != NONE && datum_get_inlined(g_50241c, index))
+        if (index != NONE && datum_get_inlined(g_props, index))
             clump_prop_release_tracked_object((s_clump *)clump, index);
         ++cursor;
         candidate = &candidates[cursor];

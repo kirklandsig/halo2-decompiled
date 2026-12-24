@@ -107,7 +107,7 @@ bool c_weapon_fire_event::v11(long a, long const *entities, long c, void const *
 
     if (entity != NONE)
     {
-        s_z_event_header *header = (s_z_event_header *)g_4e0300->data + (entity & 0xffff);
+        s_z_event_header *header = (s_z_event_header *)g_object_headers->data + (entity & 0xffff);
         long type = header->type;
         s_weapon_fire_event_data const *event = (s_weapon_fire_event_data const *)data;
         long unit_index = NONE;
@@ -127,14 +127,14 @@ bool c_weapon_fire_event::v11(long a, long const *entities, long c, void const *
         }
         if (weapon_index != NONE)
         {
-            s_fire_event_weapon *weapon = (s_fire_event_weapon *)((s_z_event_header *)g_4e0300->data)[weapon_index & 0xffff].object;
-            byte *definition = g_4e3b44[weapon->definition_index & 0xffff].bytes;
+            s_fire_event_weapon *weapon = (s_fire_event_weapon *)((s_z_event_header *)g_object_headers->data)[weapon_index & 0xffff].object;
+            byte *definition = g_tag_instances[weapon->definition_index & 0xffff].bytes;
 
             if (event->definition_index == weapon->definition_index && event->barrel >= 0 && event->barrel < *(long *)(definition + 0x2d0))
             {
                 if (unit_index != NONE)
                 {
-                    s_fire_event_unit *unit = (s_fire_event_unit *)((s_z_event_header *)g_4e0300->data)[unit_index & 0xffff].object;
+                    s_fire_event_unit *unit = (s_fire_event_unit *)((s_z_event_header *)g_object_headers->data)[unit_index & 0xffff].object;
                     s_object_relevance_source source;
 
                     source.object_index = NONE;
@@ -179,7 +179,7 @@ bool c_weapon_fire_event::v11(long a, long const *entities, long c, void const *
                 weapon_fire_pending_barrels(weapon_index);
                 if (unit_index != NONE && event->field_c)
                 {
-                    s_fire_event_unit *unit = (s_fire_event_unit *)((s_z_event_header *)g_4e0300->data)[unit_index & 0xffff].object;
+                    s_fire_event_unit *unit = (s_fire_event_unit *)((s_z_event_header *)g_object_headers->data)[unit_index & 0xffff].object;
                     s_object_relevance_source *relevance = &unit->unknown1c8;
 
                     relevance->flags &= ~2;

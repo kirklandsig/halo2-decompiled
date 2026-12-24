@@ -136,6 +136,6 @@ static inline void approach_126660(real *value, real delta, real maximum)
 }
 
 // The low half of the index selects the playback record.
-#define SOUND_PLAYBACK_GET(index) (&((s_sound_playback *)g_4e637c->data)[(index) & 0xffff])
+#define SOUND_PLAYBACK_GET(index) (&((s_sound_playback *)g_sound_sources->data)[(index) & 0xffff])
 
 #endif

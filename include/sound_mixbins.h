@@ -27,7 +27,7 @@ struct s_decibel_constant
 };
 
 /* silence, -64 dB (sound_level_constants.cpp) */
-extern s_decibel_constant const g_44a0b4;
+extern s_decibel_constant const g_sound_silence_db;
 
 /* a level in decibels, passed and returned by value; constant levels are
    built from their bits (s_decibels(0ul), or 0xc2800000ul for -64) */
@@ -54,18 +54,18 @@ struct s_decibels : s_decibel_constant
 		return value > other.value;
 	}
 
-	/* against silence too: 0x2195f0 and 0x2197f0 compare with g_44a0b4 itself */
+	/* against silence too: 0x2195f0 and 0x2197f0 compare with g_sound_silence_db itself */
 	bool operator<(s_decibel_constant const &other) const
 	{
 		return value < other.value;
 	}
 };
 
-extern s_decibels const g_44f70c;
-extern s_decibels const g_44f710;
+extern s_decibels const g_sound_effect_send_unity_gain;
+extern s_decibels const g_sound_mixbin_muted_level;
 
 /* a sound class's volume fade toward a target level, 16 bytes
-   (g_502118, src/sound_driver_voices_and_fades.cpp); the flags word at 0xc holds the fade
+   (g_sound_class_fades, src/sound_driver_voices_and_fades.cpp); the flags word at 0xc holds the fade
    flag in bit 0: set_fade_flag writes that bit by name, sound_class_apply_ducking reads
    the flags byte (retail does byte operations on both) */
 struct s_sound_class_fade
@@ -85,7 +85,7 @@ struct s_sound_class_fade
 	byte unknownd[2];
 };
 
-extern s_sound_class_fade *g_502118;
+extern s_sound_class_fade *g_sound_class_fades;
 
 real real_inverse_lerp_clamped(real a, real b, real c, bool flag);
 

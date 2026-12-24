@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* OBJECT_LOOPING_SOUND_PLAYBACK.CPP: object looping sound queries: the time left on a
-   slot of g_4ed288, and the flags of the looping sound data (g_4ed28c) */
+   slot of g_object_looping_sound_globals, and the flags of the looping sound data (g_object_looping_sounds) */
 
 #include "base_definitions.h"
 #include "x87_round.h"
@@ -53,13 +53,13 @@ struct s_looping_sound_definition
 
 static inline s_looping_sound *looping_sound_get(long datum_index)
 {
-	return (s_looping_sound *)g_4ed28c->data + (datum_index & 0xffff);
+	return (s_looping_sound *)g_object_looping_sounds->data + (datum_index & 0xffff);
 }
 
 static inline long looping_sound_slot_find(long datum_index)
 {
 	long i = 0;
-	s_looping_sound_slot *slot = g_4ed288->slots;
+	s_looping_sound_slot *slot = g_object_looping_sound_globals->slots;
 
 	for (; i < 16; i++, slot++)
 	{
@@ -76,7 +76,7 @@ real sound_permutation_reference_duration(long definition_index, s_sound_permuta
 void sound_playback_fade_out(long sound_index); /* sound_playback.cpp */
 void sound_choose_permutation(long definition_index, s_sound_permutation_reference *reference, bool *all_used); /* sound_permutations.cpp */
 
-/* takes the slot of g_4ed288 that plays a sound (stopping what it plays), or
+/* takes the slot of g_object_looping_sound_globals that plays a sound (stopping what it plays), or
    a free one, and chooses the permutation it plays next */
 // @retail 0x189ee0
 long sound_impulse_slot_acquire(long tag_index)
@@ -86,7 +86,7 @@ long sound_impulse_slot_acquire(long tag_index)
 
 	for (long i = 0; i < 16; i++)
 	{
-		s_looping_sound_slot *slot = &g_4ed288->slots[i];
+		s_looping_sound_slot *slot = &g_object_looping_sound_globals->slots[i];
 
 		if (slot->datum_index == tag_index)
 		{
@@ -105,9 +105,9 @@ long sound_impulse_slot_acquire(long tag_index)
 			else
 			{
 				real duration = sound_permutation_reference_duration(slot->datum_index, &slot->permutation);
-				long ticks = real_to_long((real)g_510c54->field_2_3 * duration);
+				long ticks = real_to_long((real)g_game_time_globals->field_2_3 * duration);
 
-				if (slot->end_time + ticks <= g_510c54->game_time)
+				if (slot->end_time + ticks <= g_game_time_globals->game_time)
 				{
 					free_index = i;
 				}
@@ -125,9 +125,9 @@ long sound_impulse_slot_acquire(long tag_index)
 	}
 
 	{
-		s_looping_sound_slot *slot = &g_4ed288->slots[result];
+		s_looping_sound_slot *slot = &g_object_looping_sound_globals->slots[result];
 		sound_choose_permutation(tag_index, &slot->permutation, NULL);
-		slot->end_time = g_510c54->game_time;
+		slot->end_time = g_game_time_globals->game_time;
 		slot->datum_index = tag_index;
 		slot->active = false;
 	}
@@ -146,9 +146,9 @@ long sound_impulse_permutation_time_left(long tag_index)
 		long index = looping_sound_slot_find(tag_index);
 		if (index != NONE)
 		{
-			s_looping_sound_slot *slot = &g_4ed288->slots[index];
+			s_looping_sound_slot *slot = &g_object_looping_sound_globals->slots[index];
 			real duration = sound_permutation_reference_duration(tag_index, &slot->permutation);
-			s_game_time_globals *game_time = g_510c54;
+			s_game_time_globals *game_time = g_game_time_globals;
 			long ticks = real_to_long((real)game_time->field_2_3 * duration);
 
 			result = (real)(slot->end_time - game_time->game_time + ticks) * game_time->rate;
@@ -169,10 +169,10 @@ long sound_impulse_get_remaining_ticks(long datum_index, long seconds)
 		long index = looping_sound_slot_find(datum_index);
 		if (index != NONE)
 		{
-			s_game_time_globals *game_time = g_510c54;
+			s_game_time_globals *game_time = g_game_time_globals;
 			real scaled = (real)seconds * (1.0f / 30.0f);
 			long ticks = real_to_long(scaled * (real)game_time->field_2_3);
-			long remaining = g_4ed288->slots[index].end_time - game_time->game_time + ticks;
+			long remaining = g_object_looping_sound_globals->slots[index].end_time - game_time->game_time + ticks;
 			result = remaining > 0 ? remaining : 0;
 		}
 	}
@@ -190,7 +190,7 @@ void sound_impulse_slot_fade_and_release(long datum_index)
 		long index = looping_sound_slot_find(datum_index);
 		if (index != NONE)
 		{
-			s_looping_sound_slot *slot = &g_4ed288->slots[index];
+			s_looping_sound_slot *slot = &g_object_looping_sound_globals->slots[index];
 			sound_playback_fade_out(slot->source_index);
 			slot->source_index = NONE;
 			slot->end_time = NONE;
@@ -243,7 +243,7 @@ long looping_sound_new_attached(long tag_index, long object_index, short marker_
 
 	if (tag_index != NONE)
 	{
-		datum_index = record_pool_allocate(g_4ed28c);
+		datum_index = record_pool_allocate(g_object_looping_sounds);
 		if (datum_index != NONE)
 		{
 			s_looping_sound *const &sound = looping_sound_get(datum_index);
@@ -302,10 +302,10 @@ long looping_sound_create_timed_source(long tag_index, real value)
 
 	if (tag_index != NONE)
 	{
-		datum_index = record_pool_allocate(g_4ed28c);
+		datum_index = record_pool_allocate(g_object_looping_sounds);
 		if (datum_index != NONE)
 		{
-			s_looping_sound_definition *definition = (s_looping_sound_definition *)g_4e3b44[tag_index & 0xffff].bytes;
+			s_looping_sound_definition *definition = (s_looping_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes;
 			s_looping_sound *sound = looping_sound_get(datum_index);
 
 			sound->type = 4;
@@ -318,9 +318,9 @@ long looping_sound_create_timed_source(long tag_index, real value)
 			word_flags_set(&sound->flags, 0, true);
 			if (definition->duration > 0.0f)
 			{
-				s_game_time_globals *local_0 = g_510c54;
+				s_game_time_globals *local_0 = g_game_time_globals;
 				long local_1 = local_0->game_time;
-				sound->value10 = local_1 + real_to_long((real)g_510c54->field_2_3 * definition->duration);
+				sound->value10 = local_1 + real_to_long((real)g_game_time_globals->field_2_3 * definition->duration);
 			}
 			else
 			{
@@ -339,7 +339,7 @@ long looping_sound_attach_to_impact(long tag_index, long value)
 
 	if (tag_index != NONE)
 	{
-		datum_index = record_pool_allocate(g_4ed28c);
+		datum_index = record_pool_allocate(g_object_looping_sounds);
 		if (datum_index != NONE)
 		{
 			s_looping_sound *sound = looping_sound_get(datum_index);
@@ -366,7 +366,7 @@ long looping_sound_attach_to_effect(long tag_index, long value)
 
 	if (tag_index != NONE)
 	{
-		datum_index = record_pool_allocate(g_4ed28c);
+		datum_index = record_pool_allocate(g_object_looping_sounds);
 		if (datum_index != NONE)
 		{
 			s_looping_sound *sound = looping_sound_get(datum_index);
@@ -446,16 +446,16 @@ struct s_sound_duration_view
 // @retail 0x18a1c0
 long sound_impulse_tag_time_left(long datum_index)
 {
-	s_sound_duration_view *sound = (s_sound_duration_view *)g_4e3b44[datum_index & 0xffff].bytes;
+	s_sound_duration_view *sound = (s_sound_duration_view *)g_tag_instances[datum_index & 0xffff].bytes;
 	real duration = (real)sound->duration * 0.001f;
 	long seconds = real_to_long(duration * 30.0f);
 	long ticks = sound_impulse_get_remaining_ticks(datum_index, seconds);
 
-	return real_to_long((real)ticks * g_510c54->rate * 30.0f);
+	return real_to_long((real)ticks * g_game_time_globals->rate * 30.0f);
 }
 
 struct s_cutscene_globals;
-extern s_cutscene_globals *g_510c50;
+extern s_cutscene_globals *g_cutscene_globals;
 
 struct s_looping_sound_cutscene_view
 {
@@ -482,7 +482,7 @@ void __stdcall looping_sound_start_by_tag(long tag_index, long object_index, rea
 	real const *scale_reference = &scale;
 	if (*tag_index_pointer != NONE)
 	{
-		s_looping_sound_tag_flags *sound = (s_looping_sound_tag_flags *)g_4e3b44[tag_index & 0xffff].bytes;
+		s_looping_sound_tag_flags *sound = (s_looping_sound_tag_flags *)g_tag_instances[tag_index & 0xffff].bytes;
 		bool detached;
 		long datum_index;
 
@@ -503,7 +503,7 @@ void __stdcall looping_sound_start_by_tag(long tag_index, long object_index, rea
 		if (datum_index != NONE)
 		{
 			looping_sound_set_active_instance(tag_index, datum_index);
-			if (detached && g_510c50 && ((s_looping_sound_cutscene_view *)g_510c50)->enabled)
+			if (detached && g_cutscene_globals && ((s_looping_sound_cutscene_view *)g_cutscene_globals)->enabled)
 			{
 				looping_sound_get(datum_index)->flags |= 0x40;
 			}
@@ -550,7 +550,7 @@ void __stdcall object_looping_sound_update(long datum_index)
 {
 	s_looping_sound *sound = looping_sound_get(datum_index);
 	byte *local_0 = (byte *)sound;
-	s_loop_update_definition *definition = (s_loop_update_definition *)g_4e3b44[sound->tag_index & 0xffff].bytes;
+	s_loop_update_definition *definition = (s_loop_update_definition *)g_tag_instances[sound->tag_index & 0xffff].bytes;
 	bool active;
 	real scale = sound->value8;
 	bool previous = TEST_FIELD_BIT(sound->flag_bits.bit8);
@@ -599,8 +599,8 @@ void __stdcall object_looping_sound_update(long datum_index)
 		{
 			if (active)
 			{
-				bool resume = g_510c50 && ((s_looping_sound_cutscene_view *)g_510c50)->enabled && sound->type == 1 &&
-					((1 << ((s_loop_update_object_header *)g_4e0300->data)[sound->value10 & 0xffff].type) & 2);
+				bool resume = g_cutscene_globals && ((s_looping_sound_cutscene_view *)g_cutscene_globals)->enabled && sound->type == 1 &&
+					((1 << ((s_loop_update_object_header *)g_object_headers->data)[sound->value10 & 0xffff].type) & 2);
 				long state;
 				if (resume || ((1 << sound->value2) & 3))
 				{
@@ -655,6 +655,6 @@ void __stdcall object_looping_sound_update(long datum_index)
 				if (other->tag_index == tag) other->flag_bits.bit5 = false;
 			}
 		}
-		record_pool_release(g_4ed28c, datum_index);
+		record_pool_release(g_object_looping_sounds, datum_index);
 	}
 }

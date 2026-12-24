@@ -47,8 +47,8 @@ def test_motion_registry_and_deleting_destructor(solver_images, kind):
             uc.mem_write(HEAP, bytes(65536))
             construct(uc, retail_ctor if original else symbol_address(symbols, prefix), kind, seed)
             uc.mem_write(OBJECT + 4, struct.pack('<H', 0x60 | (0x8000 if seed & 1 else 0)))
-            uc.mem_write(0x480118 if original else address(symbols, 'g_480118'), struct.pack('<I', ALLOCATOR))
-            uc.mem_write(0x48011c if original else address(symbols, 'g_48011c'), struct.pack('<I', REGISTRY))
+            uc.mem_write(0x480118 if original else address(symbols, 'g_havok_memory_allocator'), struct.pack('<I', ALLOCATOR))
+            uc.mem_write(0x48011c if original else address(symbols, 'g_havok_object_name_registry'), struct.pack('<I', REGISTRY))
             uc.mem_write(ALLOCATOR, struct.pack('<I', TABLE))
             uc.mem_write(TABLE + 0x14, struct.pack('<I', RELEASE))
             uc.mem_write(NAME, b'motion-test\0')
@@ -126,7 +126,7 @@ def test_motion_registry_and_deleting_destructor(solver_images, kind):
             call(2, [name])
             assert call(1, [BUFFER, length], True) == (11 if name else 0)
             registration = call(3, [])
-            assert registration == (0x4806f8 if original else address(symbols, 'g_4806f8'))
+            assert registration == (0x4806f8 if original else address(symbols, 'g_havok_motion_deactivator_type'))
             call(4, [seed])
             assert call(7, [], True) == 2
             flags = [0, 1, 2, 3, 0x80000001, 0xffffffff][seed % 6]

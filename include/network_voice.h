@@ -49,9 +49,9 @@ struct s_voice_effects
 };
 
 /* sound_effects_image.cpp */
-extern s_voice_effects *g_510c90;
+extern s_voice_effects *g_sound_effects_image;
 
-extern c_voice_xhv g_476fc8;
-extern XHV_PROCESSING_MODE g_52731c[4];
+extern c_voice_xhv g_voice_xhv;
+extern XHV_PROCESSING_MODE g_voice_processing_mode_table[4];
 
 #endif

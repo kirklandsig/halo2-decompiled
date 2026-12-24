@@ -6,7 +6,7 @@
 
 char *__cdecl havok_string_allocate_copy(char const *string);
 
-c_reference_name_registry *g_48011c;
+c_reference_name_registry *g_havok_object_name_registry;
 
 // @retail 0x2d7270
 c_reference_name_registry::c_reference_name_registry()
@@ -24,11 +24,11 @@ c_reference_name_registry *__cdecl havok_object_name_registry_create()
 // @retail 0x2d7100
 void __cdecl havok_service_free(void *object)
 {
-	g_memory_2d88a0->release_block(object,
+	g_havok_block_allocator->release_block(object,
 		((c_reference_name_registry *)object)->memory_size, 0x13);
 }
 
-// @retail 0x2d70f0 destructor lane_a_name_table
+// @retail 0x2d70f0 destructor s_havok_name_table
 
 // @retail 0x2d72c0 deleting c_reference_name_registry
 
@@ -44,7 +44,7 @@ c_reference_name_registry::~c_reference_name_registry()
 			break;
 		}
 		void *name = (void *)names.word_at(index);
-		((c_havok_abstract_allocator *)g_480118)->deallocate(name);
+		((c_havok_abstract_allocator *)g_havok_memory_allocator)->deallocate(name);
 		index = names.next(index);
 	}
 }
@@ -71,7 +71,7 @@ void c_reference_name_registry::set_name(c_a const *object, char const *name)
 	if (valid.value)
 	{
 		void *old_name = (void *)names.word_at(index);
-		((c_havok_abstract_allocator *)g_480118)->deallocate(old_name);
+		((c_havok_abstract_allocator *)g_havok_memory_allocator)->deallocate(old_name);
 		if (name)
 		{
 			names.store_word_at(index, (unsigned long)havok_string_allocate_copy(name));
@@ -92,7 +92,7 @@ unsigned int c_a::v1(char *buffer, unsigned int size)
 {
 	if (flags & 0x8000)
 	{
-		return g_48011c->copy_name(this, buffer, size);
+		return g_havok_object_name_registry->copy_name(this, buffer, size);
 	}
 	return 0;
 }
@@ -100,7 +100,7 @@ unsigned int c_a::v1(char *buffer, unsigned int size)
 // @retail 0x2d7240
 void c_a::v2(char const *name)
 {
-	g_48011c->set_name(this, name);
+	g_havok_object_name_registry->set_name(this, name);
 	if (name)
 	{
 		flags |= 0x8000;

@@ -41,7 +41,7 @@ The listener vtable at `0x450e10` holds `0x76670`, `0x76640`, `0x76720`,
 
 ## Units
 
-`GetTickCount` (XAPI `0x3314b0`, or the override in `g_510548`/`g_51054c`)
+`GetTickCount` (XAPI `0x3314b0`, or the override in `g_network_time_is_fixed`/`g_network_time_fixed_value`)
 counts milliseconds. Sent and received rates are `bytes * 8000 / elapsed`
 (`0x79560`, `0x795b0`), so rates and budgets are bits per second. Burst
 sizes are bytes: `0x78e60` and `0x79850` size them as

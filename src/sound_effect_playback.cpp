@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* SOUND_EFFECT_PLAYBACK.CPP: the sound effects in g_51ebe0 ("sounds effects",
+/* SOUND_EFFECT_PLAYBACK.CPP: the sound effects in g_sound_effects ("sounds effects",
    0x10 elements of 0x14 bytes): a sound started through an effect plays from
-   the effect's source table g_44a1c0, which wraps the sound's own source and
+   the effect's source table g_sound_effect_source_callback_table, which wraps the sound's own source and
    keeps a sound record for it */
 
 #include "base_definitions.h"
@@ -12,8 +12,8 @@
 #include <stddef.h>
 
 /* Playback states indexed by the effect mode and the looping sound repeat state. */
-extern long const g_44a200[] = { 0, 1, 2 };
-extern long const g_44a20c[] = { 0, 1, 2, 2 };
+extern long const g_sound_effect_mode_state_table[] = { 0, 1, 2 };
+extern long const g_sound_effect_repeat_state_table[] = { 0, 1, 2, 2 };
 
 /* the permutations a sound effect plays (0x2c..0x34 of a sound class or
    platform playback) */
@@ -105,7 +105,7 @@ struct s_sound
 	byte unknown3c[8];
 };
 
-/* a playing sound in g_4e637c (0xbc bytes) */
+/* a playing sound in g_sound_sources (0xbc bytes) */
 struct s_playing_sound
 {
 	byte unknown00[0xc];
@@ -127,10 +127,10 @@ struct s_sound_system_effect_view
 };
 
 struct s_sound_system_clock_view;
-extern s_sound_system_clock_view *g_4e6380;
-extern s_record_pool *g_4e637c;
-extern void *g_51ebd8;
-extern void *g_51ebe0;
+extern s_sound_system_clock_view *g_sound_system_globals;
+extern s_record_pool *g_sound_sources;
+extern void *g_looping_sound_controllers;
+extern void *g_sound_effects;
 
 void *sound_get_platform_playback(long tag_index, long handle);
 struct s_sound_class_definition;
@@ -146,17 +146,17 @@ bool sound_playback_update_source(long sound_index, s_sound_source_callbacks con
 void __stdcall sound_effect_play_entries(long effect_index, long mode);
 void object_looping_sound_get_location(long looping_sound_index, s_sound_source_location *location);
 
-extern s_sound_source_callbacks const g_44a1c0;
+extern s_sound_source_callbacks const g_sound_effect_source_callback_table;
 
 static inline bool sound_system_available(void)
 {
-	s_sound_system_effect_view *sound_system = (s_sound_system_effect_view *)g_4e6380;
+	s_sound_system_effect_view *sound_system = (s_sound_system_effect_view *)g_sound_system_globals;
 	return sound_system->initialized && sound_system->hardware_available && sound_system->enabled;
 }
 
 static inline s_record_pool *sound_effect_get_pool(void)
 {
-	return (s_record_pool *)g_51ebe0;
+	return (s_record_pool *)g_sound_effects;
 }
 
 static inline s_sound_effect *sound_effect_get(long effect_index)
@@ -166,7 +166,7 @@ static inline s_sound_effect *sound_effect_get(long effect_index)
 
 static inline s_playing_sound *playing_sound_get(long sound_index)
 {
-	return &((s_playing_sound *)g_4e637c->data)[sound_index & 0xffff];
+	return &((s_playing_sound *)g_sound_sources->data)[sound_index & 0xffff];
 }
 
 static inline long sound_effect_get_sound_index(long effect_index, s_sound_effect *effect)
@@ -258,7 +258,7 @@ void sound_effect_attach(long effect_index, s_sound_play_state *state)
 		state->effect_marker.link.source = NULL;
 	}
 	*local_0 = effect_index;
-	state->source = &g_44a1c0;
+	state->source = &g_sound_effect_source_callback_table;
 	state->flags |= 0x20;
 	if (state->flags & 0x10)
 	{
@@ -293,7 +293,7 @@ PRIVATE __forceinline void sound_effect_release_from_pool(long arg_0, s_record_p
 // @retail 0x21dcf0
 void __cdecl sound_effect_delete(long effect_index)
 {
-    sound_effect_release_from_pool(effect_index, (s_record_pool *)g_51ebe0);
+    sound_effect_release_from_pool(effect_index, (s_record_pool *)g_sound_effects);
 }
 #pragma inline_depth(255)
 
@@ -469,14 +469,14 @@ void sound_effects_update(void)
 // @retail 0x21d490
 bool sound_effects_initialize(void)
 {
-	g_51ebe0 = record_pool_new_in_static_memory(0x10, "sounds effects", sizeof(s_sound_effect));
-	if (g_51ebe0)
+	g_sound_effects = record_pool_new_in_static_memory(0x10, "sounds effects", sizeof(s_sound_effect));
+	if (g_sound_effects)
 	{
 		s_record_pool *effects = sound_effect_get_pool();
 		effects->valid = true;
 		record_pool_release_all(effects);
 	}
-	return g_51ebe0 != NULL;
+	return g_sound_effects != NULL;
 }
 
 // Deletes every active sound effect and releases its controller reference.
@@ -623,15 +623,15 @@ void __stdcall sound_effect_source_stop(long object_index, long sound_index, lon
 void __stdcall sound_effect_source_detach(long object_index, long sound_index)
 {
 	sound_effect_source_stop(object_index, sound_index, 1);
-	s_playing_sound *sound = &((s_playing_sound *)g_4e637c->data)[sound_index & 0xffff];
+	s_playing_sound *sound = &((s_playing_sound *)g_sound_sources->data)[sound_index & 0xffff];
 	s_sound_effect_link *link = &sound->marker.link;
 	sound->source = link->source;
 	memset(link, 0, sizeof(*link));
 }
 #pragma inline_depth(255)
 
-extern s_sound_source_callbacks const g_44a1c0 = { sound_effect_source_update, sound_effect_source_proc1, sound_effect_source_proc2, sound_effect_source_spatialize, sound_effect_source_stop, sound_effect_source_detach, NULL, NULL };
-extern s_sound_source_callbacks const g_44a1e0 = { sound_effect_only_update, NULL, NULL, NULL, NULL, NULL, NULL, NULL };
+extern s_sound_source_callbacks const g_sound_effect_source_callback_table = { sound_effect_source_update, sound_effect_source_proc1, sound_effect_source_proc2, sound_effect_source_spatialize, sound_effect_source_stop, sound_effect_source_detach, NULL, NULL };
+extern s_sound_source_callbacks const g_sound_effect_entry_callback_table = { sound_effect_only_update, NULL, NULL, NULL, NULL, NULL, NULL, NULL };
 
 struct s_effect_controller_view
 {
@@ -654,7 +654,7 @@ typedef char check_effect_controller_size[sizeof(s_effect_controller_view) == 0x
 typedef char check_effect_looping_size[sizeof(s_effect_looping_view) == 0x18 ? 1 : -1];
 typedef char check_effect_request_gain_offset[offsetof(s_sound_play_state, gain) == 0x94 ? 1 : -1];
 
-extern void *g_51ebdc;
+extern void *g_sound_playback_fallback_controller;
 bool looping_sound_start_or_continue(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_sound_source_location *source, long state, dword flags, real fade_duration);
 
@@ -670,9 +670,9 @@ struct s_effect_loop_snapshot
 void __stdcall sound_effect_play_entries(long effect_index, long mode)
 {
 	s_sound_effect *effect = sound_effect_get(effect_index);
-	s_effect_controller_view *controller = (s_effect_controller_view *)g_51ebdc;
+	s_effect_controller_view *controller = (s_effect_controller_view *)g_sound_playback_fallback_controller;
 	if (effect->record_index != NONE)
-		controller = &((s_effect_controller_view *)((s_record_pool *)g_51ebd8)->data)[effect->record_index & 0xffff];
+		controller = &((s_effect_controller_view *)((s_record_pool *)g_looping_sound_controllers)->data)[effect->record_index & 0xffff];
 	long controller_definition_index = controller->definition_index;
 	s_sound_source_location location;
 	location.flags = 0;
@@ -680,7 +680,7 @@ void __stdcall sound_effect_play_entries(long effect_index, long mode)
 	s_effect_loop_snapshot loop_snapshot;
 	if (effect->type == 2)
 	{
-		s_effect_looping_view *looping = &((s_effect_looping_view *)g_4ed28c->data)[effect->sound_index & 0xffff];
+		s_effect_looping_view *looping = &((s_effect_looping_view *)g_object_looping_sounds->data)[effect->sound_index & 0xffff];
 		loop_snapshot.alternate = (bool)((looping->flags >> 4) & 1);
 		loop_snapshot.repeat_state = looping->state;
 	}
@@ -704,14 +704,14 @@ void __stdcall sound_effect_play_entries(long effect_index, long mode)
 				{
 					state.flags |= 0x20;
 					state.effect_index = controller_definition_index;
-					state.source = &g_44a1e0;
+					state.source = &g_sound_effect_entry_callback_table;
 					memset(state.source_data, 0, sizeof(state.source_data));
 					state.source_data_size = sizeof(state.source_data);
 					state.effect_marker.link.effect_index = effect_index;
 				}
 				*(long *)&state.gain = *(long *)&entry->gain;
 				state.flags |= 0x80;
-				s_sound_system_effect_view *sound_system = (s_sound_system_effect_view *)g_4e6380;
+				s_sound_system_effect_view *sound_system = (s_sound_system_effect_view *)g_sound_system_globals;
 				if (sound_system->initialized && sound_system->hardware_available && sound_system->enabled)
 				{
 					long listener_index;
@@ -725,9 +725,9 @@ void __stdcall sound_effect_play_entries(long effect_index, long mode)
 		case 0x6c736e64:
 			{
 				dword entry_flags = entry->flags;
-				dword *tag_flags = (dword *)g_4e3b44[tag_index & 0xffff].bytes;
+				dword *tag_flags = (dword *)g_tag_instances[tag_index & 0xffff].bytes;
 				bool use_loop_state = (entry_flags & 0x20) && effect->type == 2;
-				long state = use_loop_state ? g_44a20c[loop_snapshot.repeat_state] : g_44a200[mode];
+				long state = use_loop_state ? g_sound_effect_repeat_state_table[loop_snapshot.repeat_state] : g_sound_effect_mode_state_table[mode];
 				bool alternate = use_loop_state ? loop_snapshot.alternate : (entry_flags & 8) ||
 					((bool)effect->flag4 && (bool)effect->flag1 && (entry_flags & 0x10));
 				dword sound_flags = (word)effect->priority;

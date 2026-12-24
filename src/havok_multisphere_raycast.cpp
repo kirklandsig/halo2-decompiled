@@ -4,7 +4,7 @@
 #include <math.h>
 #include "sphere_set_shape.h"
 
-extern __declspec(align(16)) const float g_412420[4];
+extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
 
 // three-term dot product of two vectors
 inline float dot3_2fc670(__m128 const &a, __m128 const &b)
@@ -86,7 +86,7 @@ s_havok_sphere_set_hit c_havok_multisphere_ray_query::havok_multisphere_cast_ray
 			hit->fraction = fraction;
 			found = true;
 			__m128 const scale = _mm_set_ps1(fraction);
-			__m128 const point = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_412420, scale), start), _mm_mul_ps(scale, end));
+			__m128 const point = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, scale), start), _mm_mul_ps(scale, end));
 			hit->normal = point;
 			__m128 const inverse_radius = _mm_set_ss(1.0f / spheres[i].radius);
 			hit->part = i;

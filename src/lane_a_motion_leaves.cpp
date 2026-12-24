@@ -15,7 +15,7 @@ struct c_component_rotation
 	hkVector4 value;
 	void set(hkRotation const &);
 };
-inline __m128 lane_a_broadcast(float value)
+inline __m128 havok_broadcast(float value)
 {
 	__m128 single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single,single,0);
@@ -47,7 +47,7 @@ void c_motion_dispatch::set_mass(float value)
 	havok_motion_set_inverse_mass(inverse);
 }
 // @retail 0x319430
-void *c_havok_keyframed_motion::write_state(lane_a_motion_step const *, __m128 const *, lane_a_motion_output *out)
+void *c_havok_keyframed_motion::write_state(s_havok_motion_step const *, __m128 const *, s_havok_motion_output *out)
 {
 	__m128 zero = _mm_setzero_ps();
 	out->kind = 2;
@@ -118,7 +118,7 @@ void c_motion_dispatch::set_position_rotation(__m128 const *position, __m128 con
 	{ \
 		c_havok_rotation_quaternion omega, product; \
 		as_vector_319f70(omega.vector).set_mul(broadcast_319f70(0.5f), field_50); \
-		omega.vector = _mm_and_ps(omega.vector, *(__m128 const *)g_415120); \
+		omega.vector = _mm_and_ps(omega.vector, *(__m128 const *)g_havok_motion_xyz_mask); \
 		product.havok_quaternion_multiply(omega, *(c_havok_rotation_quaternion const *)&rotation); \
 		rotation = _mm_add_ps(rotation, _mm_mul_ps(broadcast_319f70(step->delta_time), product.vector)); \
 		((s_havok_rotation_quaternion *)&rotation)->havok_quaternion_normalize(); \
@@ -131,12 +131,12 @@ void c_motion_dispatch::set_position_rotation(__m128 const *position, __m128 con
 	} \
 	as_vector_319f70(field_70)(3) = 1.0f;
 // @retail 0x3195d0
-void c_havok_keyframed_motion::integrate(lane_a_motion_step const *step)
+void c_havok_keyframed_motion::integrate(s_havok_motion_step const *step)
 {
 	LANE_A_INTEGRATE_COMPUTATIONS
 }
 // @retail 0x319490
-void const *c_havok_keyframed_motion::read_state(lane_a_motion_step const *step,float,s_havok_sphere_solver_result const *out)
+void const *c_havok_keyframed_motion::read_state(s_havok_motion_step const *step,float,s_havok_sphere_solver_result const *out)
 {
 	LANE_A_INTEGRATE_COMPUTATIONS
 	return (char *)out+0x80;

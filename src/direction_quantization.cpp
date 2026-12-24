@@ -6,7 +6,7 @@
 long icosahedron_nearest_face(vector3f const *direction, real *cosine);
 
 /* The planes used to project a direction onto its nearest face. */
-extern plane3f g_475340[20];
+extern plane3f g_icosahedron_face_planes_table[20];
 
 PRIVATE __forceinline void direction_face_inverse(s_direction_face const *face, vector3f const *point, vector3f *out)
 {
@@ -48,9 +48,9 @@ long __fastcall direction_pack_unit_vector(vector3f const *direction)
 	real cosine;
 	long index = icosahedron_nearest_face(direction, &cosine);
 	vector3f point;
-	real scale = g_475340[index].d / cosine;
+	real scale = g_icosahedron_face_planes_table[index].d / cosine;
 	direction_scale(direction, scale, &point);
-	direction_face_inverse(&g_475480[index], &point, &point);
+	direction_face_inverse(&g_icosahedron_face_frames_table[index], &point, &point);
 	direction_scale(&point, 0.5f, &point);
 	return (((index << 6) | ((long)(point.j * 63.f) & 0x3f)) << 6) |
 		((long)(point.i * 63.f) & 0x3f);

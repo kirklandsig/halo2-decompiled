@@ -13,7 +13,7 @@
 
 inline void decal_flatten_point(real const *point, short axis, bool side, point2f *out);
 
-long g_47ff34 = -1;
+long g_console_cached_region = -1;
 
 void quaternion_make_unit(quaternionf *q);
 void quaternion_product(quaternionf const *a, quaternionf const *b, quaternionf *out);
@@ -60,7 +60,7 @@ char const *language_get_code(
 // @retail 0x11cbb0
 long console_get_region()
 {
-	if (g_47ff34 == NONE)
+	if (g_console_cached_region == NONE)
 	{
 		long region = 0;
 
@@ -79,9 +79,9 @@ long console_get_region()
 			region = 3;
 			break;
 		}
-		g_47ff34 = region;
+		g_console_cached_region = region;
 	}
-	return g_47ff34;
+	return g_console_cached_region;
 }
 
 // Mixes two quaternions linearly along the shorter way and normalizes the result.

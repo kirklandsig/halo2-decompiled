@@ -20,7 +20,7 @@ struct s_havok_long_array
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(long), 0x12);
+			g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(long), 0x12);
 		}
 	}
 };
@@ -38,7 +38,7 @@ struct s_havok_stack_long_array : s_havok_long_array
 // slot when the area is too small
 __forceinline void *take_stack_2e1090(long size)
 {
-	c_havok_memory_allocator *memory = g_memory_2d88a0;
+	c_havok_memory_allocator *memory = g_havok_block_allocator;
 	long const free = memory->stack_free;
 	if (size > free)
 	{
@@ -197,7 +197,7 @@ __forceinline void search_boxes_2e1090(c_havok_axis_sweep *sweep, s_havok_sweep_
 
 	// of those, the ones that overlap on y and z too
 	gather_overlaps_2e1090(sweep, first_owner, bits, range, pairs, found, mode);
-	g_memory_2d88a0->release_stack(bits, (words * sizeof(long) + 15) & ~15);
+	g_havok_block_allocator->release_stack(bits, (words * sizeof(long) + 15) & ~15);
 }
 
 // sorts entries from low to high (both included) by key (src/havok_sweep_origin_shift.cpp)

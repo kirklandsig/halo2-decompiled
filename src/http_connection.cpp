@@ -259,7 +259,7 @@ void http_upload_build_headers(s_upload_ab *upload)
 }
 
 
-static char g_4530e8[] = "Content-Length: ";
+static char g_http_content_length_header[] = "Content-Length: ";
 
 // Finds the body of a response by its content length and tells whether the server answered DONE.
 // @retail 0xb5f10
@@ -270,11 +270,11 @@ bool http_response_check_done(char const *response, bool *complete)
     char body[0x200];
     bool result = false;
     upload_copy_ab(buffer.bytes, response, sizeof(buffer));
-    long begin = buffer.find(0, g_4530e8);
+    long begin = buffer.find(0, g_http_content_length_header);
     *complete = false;
     if (begin != NONE)
     {
-        begin += strlen(g_4530e8);
+        begin += strlen(g_http_content_length_header);
         long end = buffer.find(begin, "\r\n");
         if (end != NONE)
         {
@@ -386,7 +386,7 @@ void transport_register_transition_functions(transport_transition_function start
 
 /* an idle connection, with its close (http_connection_on_transport_shutdown) registered as a transport shutdown
    function; retail expands transport_register_transition_functions (src/transport.cpp) here.
-   Retail's only caller is the dynamic initializer of the upload connection g_546a8c
+   Retail's only caller is the dynamic initializer of the upload connection g_online_result_upload_connection
    (src/online_storage.cpp), 0x376bf0, which passes the connection in edi */
 // @retail 0xb5cd0
 s_http_connection_ab::s_http_connection_ab()

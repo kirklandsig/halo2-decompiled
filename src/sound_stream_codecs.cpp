@@ -13,8 +13,8 @@
 #include "sound_mixbins.h"
 
 // retail .rdata 0x44f70c, 0x44f710
-extern s_decibels const g_44f70c = 0.0f;
-extern s_decibels const g_44f710 = -64.0f;
+extern s_decibels const g_sound_effect_send_unity_gain = 0.0f;
+extern s_decibels const g_sound_mixbin_muted_level = -64.0f;
 
 /* the sound globals (movie_player.h), viewed for their DirectSound object */
 struct s_sound_globals_view
@@ -61,8 +61,8 @@ public:
 	virtual bool can_submit(s_sound_stream *stream, bool submitted);
 };
 
-c_wma_codec g_47f0d0;
-c_pcm_codec g_47f0f0;
+c_wma_codec g_sound_stream_wma_codec;
+c_pcm_codec g_sound_stream_pcm_codec;
 
 PRIVATE DWORD CALLBACK wma_codec_read_callback(LPVOID context, DWORD offset, DWORD byte_count, LPVOID *data);
 
@@ -286,7 +286,7 @@ bool sound_stream_create(s_sound_stream *stream, c_sound_stream_codec *codec, DS
 	stream->codec = codec;
 	codec->attach(stream);
 	description->dwFlags |= 0x20000000;
-	IDirectSound *direct_sound = ((s_sound_globals_view *)g_51ebe4)->direct_sound;
+	IDirectSound *direct_sound = ((s_sound_globals_view *)g_sound_driver_globals)->direct_sound;
 	bool success = false;
 	if (SUCCEEDED(IDirectSound_CreateSoundStream(direct_sound, description, &stream->stream, NULL)))
 	{
@@ -629,7 +629,7 @@ void c_sound_effects::initialize(s_sound_effect_settings *settings, s_sound_effe
 /* the level of the effect sends: none in mode 0 */
 inline s_decibels sound_effects_send_level(c_sound_effects *effects, s_sound_send_parameters *parameters, long mode)
 {
-	return mode == 1 ? (TEST_FIELD_BIT(parameters->flag6) ? g_44f70c : effects->m_settings.level2c) : effects->m_settings.level10;
+	return mode == 1 ? (TEST_FIELD_BIT(parameters->flag6) ? g_sound_effect_send_unity_gain : effects->m_settings.level2c) : effects->m_settings.level10;
 }
 
 // @retail 0x2aefe0
@@ -833,11 +833,11 @@ void c_sound_effects::add_source_mixbins(s_sound_mixbin_source *source, bool rea
 			s_decibels level = attenuation;
 			level.value -= 6.0206f;
 			sound_mixbins_add(mixbins, left, level);
-			sound_mixbins_add(mixbins, left, g_44f710);
+			sound_mixbins_add(mixbins, left, g_sound_mixbin_muted_level);
 			level = attenuation;
 			level.value -= 6.0206f;
 			sound_mixbins_add(mixbins, right, level);
-			sound_mixbins_add(mixbins, right, g_44f710);
+			sound_mixbins_add(mixbins, right, g_sound_mixbin_muted_level);
 		}
 		break;
 	}

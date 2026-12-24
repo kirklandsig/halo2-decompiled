@@ -324,7 +324,7 @@ typedef struct port_xonline_team_properties
 } XONLINE_TEAM_PROPERTIES;
 
 /* a clan: 0x6a2 bytes, 2-byte aligned (online_team_get_details 0xabdb0
-   clears 0x1a8 dwords and a word; the window manager's g_54d598 holds one
+   clears 0x1a8 dwords and a word; the window manager's g_window_manager holds one
    at +0x754 and a member right after it at +0xdf6; s_player_slot_view's
    copy runs from +0x4e0 to +0xb82), its description at +0xc
    (presence_name_cache_update 0x8bf70) */
@@ -348,7 +348,7 @@ typedef struct port_xonline_team_member_properties
 #pragma pack(pop)
 
 /* a clan member: 0x92 bytes, 2-byte aligned (online_team_member_get_details
-   0xac250 clears 0x24 dwords and a word; g_54d598 holds one at +0xdf6, and
+   0xac250 clears 0x24 dwords and a word; g_window_manager holds one at +0xdf6, and
    the slot view in player_slots_update.cpp, whose size the game asserts, one
    at +0xb82 with a long right after it at +0xc14), its id at +0, name at
    +0xc and standing at +0x1c (online_team_member_set_rank) */
@@ -364,7 +364,7 @@ typedef struct port_xonline_team_member
 
 /* ---- matchmaking ------------------------------------------------------- */
 
-/* the game's own table g_44050c holds { 0, 8 } seven times: a type and a
+/* the game's own table g_online_match_attribute_spec_table holds { 0, 8 } seven times: a type and a
    length, one dword each. The game names the tag (online_attributes.h). */
 typedef struct _XONLINE_ATTRIBUTE_SPEC
 {
@@ -372,7 +372,7 @@ typedef struct _XONLINE_ATTRIBUTE_SPEC
 	DWORD port_length;
 } XONLINE_ATTRIBUTE_SPEC;
 
-/* attribute types (g_44050c; online_match_search_build_parameters 0xb4a90
+/* attribute types (g_online_match_attribute_spec_table; online_match_search_build_parameters 0xb4a90
    writes 0xf00000 for an absent value) */
 #define X_ATTRIBUTE_DATATYPE_INTEGER 0x00000000
 #define X_ATTRIBUTE_DATATYPE_NULL 0x00f00000
@@ -513,7 +513,7 @@ typedef struct port_xonline_feedback_params
    the machine's accounts are the port's setting (PORT_ONLINE_ACCOUNTS,
    port/online/online_host.h), and with none every answer is the offline
    one below. A sign-in with one of them gets a task (online_logon_add_user
-   keeps it as g_467214) that runs for a second, XONLINETASK_S_RUNNING
+   keeps it as g_online_logon_task_index) that runs for a second, XONLINETASK_S_RUNNING
    from both calls (online_task_get_logon_status 0x6cd50: status 0, the
    online task screen waits), and then ends with
    XONLINE_E_LOGON_CANNOT_ACCESS_SERVICE (status 4): online_logon_task_update
@@ -535,7 +535,7 @@ typedef struct port_xonline_feedback_params
 
    Offline, from the callers. The transport never starts (xtl_net.h,
    XNetGetEthernetLinkStatus), so sign-in never starts (online_logon_add_user
-   0x6c8b0 needs the transport), the sign-in task g_467214 stays NONE and
+   0x6c8b0 needs the transport), the sign-in task g_online_logon_task_index stays NONE and
    online_logon_connected() is false.
    - Every task-starting call (one taking a PXONLINETASK_HANDLE) is behind
      that test: online_task_new_if_logged_on 0x6b730, or online_task_allocate_if_logged_on's

@@ -35,8 +35,8 @@ real animation_blend_seconds_remaining(s_blend_counter const *p);
 void animation_blend_node_orientations(s_blend_counter const *p, long count, dword const *mask, s_blend_orientation const *targets,
 	s_blend_orientation *orientations);
 
-bool g_46fbf4 = true;
-bool g_46fbf5 = true;
+bool g_animation_movement_blend_enabled = true;
+bool g_animation_transitions_enabled = true;
 
 inline bool channel_valid(c_animation_channel const *channel)
 {
@@ -149,7 +149,7 @@ void s_animation_state::update_blend_flags()
 {
  dword flags0 = channels[0].flags;
  dword flags1 = channels[1].flags;
- if (!g_46fbf4 || !channel_valid(&channels[1]) || 0.45f > unknown80)
+ if (!g_animation_movement_blend_enabled || !channel_valid(&channels[1]) || 0.45f > unknown80)
  {
   flags &= ~0x20;
   long local_0 = channels[0].graph_tag_index;
@@ -203,11 +203,11 @@ c_animation_in_graph s_animation_state::current_animation_get()
 {
 	c_animation_in_graph none;
 
-	if (g_46fbf5 && channel_valid(&channels[2]))
+	if (g_animation_transitions_enabled && channel_valid(&channels[2]))
 	{
 		none = channels[2].animation_id;
 	}
-	else if (g_46fbf4 && channel_valid(&channels[1]) && unknown80 >= 0.9999f)
+	else if (g_animation_movement_blend_enabled && channel_valid(&channels[1]) && unknown80 >= 0.9999f)
 	{
 		none = channels[1].animation_id;
 	}
@@ -270,7 +270,7 @@ void s_animation_state::names_resolve(s_animation_names *names, long mode, long 
 		names->weapon_type = 0x30000d9;
 	}
 	resolved_weapon_class = names->weapon_class;
-	entry = (s_graph_name_entry *)sorted_array_find_by_key((s_sorted_array *)&((s_graph_tag *)g_4e3b44[graph_tag_index & 0xffff].bytes)->weapons, names->weapon_type, sizeof(s_graph_name_entry));
+	entry = (s_graph_name_entry *)sorted_array_find_by_key((s_sorted_array *)&((s_graph_tag *)g_tag_instances[graph_tag_index & 0xffff].bytes)->weapons, names->weapon_type, sizeof(s_graph_name_entry));
 	if (entry && entry->weapon_class != NONE && entry->weapon_class != 0x30000d9 && resolved_weapon_class != 0x400054b)
 	{
 		resolved_weapon_class = entry->weapon_class;
@@ -587,7 +587,7 @@ struct s_transition_set
 	long transition_set;
 };
 
-s_transition_set g_46fbf8[4] =
+s_transition_set g_animation_blend_set_table[4] =
 {
 	{ 0xa000014, 0xa000521 },
 	{ 0x9000015, 0x9000522 },
@@ -601,9 +601,9 @@ PRIVATE __forceinline long transition_set_get(long set)
 
 	for (i = 0; i < 4; i++)
 	{
-		if (set == g_46fbf8[i].set)
+		if (set == g_animation_blend_set_table[i].set)
 		{
-			return g_46fbf8[i].transition_set;
+			return g_animation_blend_set_table[i].transition_set;
 		}
 	}
 	return NONE;
@@ -617,7 +617,7 @@ c_animation_in_graph s_animation_state::transition_lookup(long set, long mode, l
 	long found_set = transition_set_get(set);
 
 	*transition_set = NONE;
-	if (g_46fbf4 && found_set != NONE)
+	if (g_animation_movement_blend_enabled && found_set != NONE)
 	{
 		s_animation_names found;
 		s_animation_names names;
@@ -682,12 +682,12 @@ c_animation_in_graph s_animation_state::transition_find(long mode, long set, boo
 	c_animation_in_graph local_0;
 
 	*blend = false;
-	if (g_46fbf5)
+	if (g_animation_transitions_enabled)
 	{
 		long name = unknown7c;
 		real fraction = blend_fraction(unknown80);
 
-		if (g_46fbf4 && channel_valid(&channels[1]) && fraction > 0.55f)
+		if (g_animation_movement_blend_enabled && channel_valid(&channels[1]) && fraction > 0.55f)
 		{
 			long transition_set = transition_set_get(name);
 
@@ -954,7 +954,7 @@ bool s_animation_state::initialize(long graph_tag_index, long model_tag_index, b
 }
 
 /* the identity transform (arg_0e6cbc.cpp) */
-extern real_quaternion_transform *g_4687d8;
+extern real_quaternion_transform *g_real_math_identity_transform;
 
 
 // @retail 0x1cbec0
@@ -979,7 +979,7 @@ void s_animation_state::animation_matrix_get(c_animation_in_graph animation_id, 
 {
 	// Taking the address keeps the unused model argument in its retail stack slot.
 	long const *unused_reference = &unused;
-	__declspec(align(16)) real_quaternion_transform transform = *g_4687d8;
+	__declspec(align(16)) real_quaternion_transform transform = *g_real_math_identity_transform;
 
 	animation_transform_get(animation_id, seconds, &transform);
 	matrix3x3_from_quaternion(&matrix->rotation, &transform.rotation);
@@ -1003,8 +1003,8 @@ void s_animation_state::animation_velocity_get(c_animation_in_graph animation_id
 	{
 		seconds = 1.0f / 30.0f;
 	}
-	previous = *g_4687d8;
-	current = *g_4687d8;
+	previous = *g_real_math_identity_transform;
+	current = *g_real_math_identity_transform;
 	animation_transform_get(animation_id, seconds - 1.0f / 30.0f, &previous);
 	animation_transform_get(animation_id, seconds, &current);
 	scale = rate * 30.0f;
@@ -1016,12 +1016,12 @@ void s_animation_state::animation_velocity_get(c_animation_in_graph animation_id
 // @retail 0x1ce010
 void s_animation_state::transition_offset_compute()
 {
-	unknown84 = *g_4687a4;
+	unknown84 = *g_real_math_zero_vector3d;
 	unknown6e &= ~2;
 	if (channel_valid(&channels[2]) && channel_valid(&channels[0]) && channels[2].is_unflagged6())
 	{
-		__declspec(align(16)) real_quaternion_transform transition = *g_4687d8;
-		__declspec(align(16)) real_quaternion_transform current = *g_4687d8;
+		__declspec(align(16)) real_quaternion_transform transition = *g_real_math_identity_transform;
+		__declspec(align(16)) real_quaternion_transform current = *g_real_math_identity_transform;
 
 		c_animation_in_graph animation_id = channels[2].animation_id;
 		animation_transform_get(animation_id, channels[2].get_duration(), &transition);
@@ -1118,7 +1118,7 @@ bool s_animation_state::update(animation_event_callback callback, long user, lon
 		}
 	}
 	update_blend_flags();
-	if (g_46fbf4 && channel_valid(&channels[1]))
+	if (g_animation_movement_blend_enabled && channel_valid(&channels[1]))
 	{
 		s_animation *animation = channels[0].animation_channel_get_clip();
 		real ratio = 0.0f;
@@ -1187,7 +1187,7 @@ bool s_animation_state::blend_counters_update()
 void s_animation_state::sample(long unused1, real weight, dword const *node_mask, real_quaternion_transform *transforms,
 	long unused5, long unused6, long node_count)
 {
-	if (g_46fbf5 && channel_valid(&channels[2]))
+	if (g_animation_transitions_enabled && channel_valid(&channels[2]))
 	{
 		channels[2].sample((void const *)unused1, weight, node_mask, node_count, transforms, unused5, unused6);
 		if (node_count > 0 && (!node_mask || (node_mask[0] & 1)))
@@ -1195,11 +1195,11 @@ void s_animation_state::sample(long unused1, real weight, dword const *node_mask
 			translation_apply((s_animation_node_orientation *)transforms, weight);
 		}
 	}
-	else if (g_46fbf4 && channel_valid(&channels[1]) && unknown80 >= 0.9999f)
+	else if (g_animation_movement_blend_enabled && channel_valid(&channels[1]) && unknown80 >= 0.9999f)
 	{
 		channels[1].sample((void const *)unused1, weight, node_mask, node_count, transforms, unused5, unused6);
 	}
-	else if (g_46fbf4 && channel_valid(&channels[1]) && !(0.0001f >= unknown80 || unknown80 >= 0.9999f))
+	else if (g_animation_movement_blend_enabled && channel_valid(&channels[1]) && !(0.0001f >= unknown80 || unknown80 >= 0.9999f))
 	{
 		real fraction = blend_fraction_get();
 
@@ -1228,19 +1228,19 @@ struct s_animated_object_header
 // @retail 0x1cd6c0
 void s_animation_state::movement_rate_get(long object_index, vector3f *vector, real *value)
 {
-	bool frozen = object_index != NONE && ((s_animated_object_header *)g_4e0300->data)[object_index & 0xffff].object->unknownb3 > 0;
+	bool frozen = object_index != NONE && ((s_animated_object_header *)g_object_headers->data)[object_index & 0xffff].object->unknownb3 > 0;
 
 	if (!frozen)
 	{
-		if (g_46fbf5 && channel_valid(&channels[2]))
+		if (g_animation_transitions_enabled && channel_valid(&channels[2]))
 		{
 			channels[2].movement_rate_get(vector, value);
 		}
-		else if (g_46fbf4 && channel_valid(&channels[1]) && unknown80 >= 0.9999f)
+		else if (g_animation_movement_blend_enabled && channel_valid(&channels[1]) && unknown80 >= 0.9999f)
 		{
 			channels[1].movement_rate_get(vector, value);
 		}
-		else if (g_46fbf4 && channel_valid(&channels[1]) && !(0.0001f >= unknown80) && !(unknown80 >= 0.9999f))
+		else if (g_animation_movement_blend_enabled && channel_valid(&channels[1]) && !(0.0001f >= unknown80) && !(unknown80 >= 0.9999f))
 		{
 			real fraction = blend_fraction_get();
 			real blend_value;
@@ -1261,13 +1261,13 @@ void s_animation_state::movement_rate_get(long object_index, vector3f *vector, r
 		}
 		else
 		{
-			*vector = *g_4687a4;
+			*vector = *g_real_math_zero_vector3d;
 			*value = 0.0f;
 		}
 	}
 	else
 	{
-		*vector = *g_4687a4;
+		*vector = *g_real_math_zero_vector3d;
 		*value = 0.0f;
 	}
 }
@@ -1275,15 +1275,15 @@ void s_animation_state::movement_rate_get(long object_index, vector3f *vector, r
 // @retail 0x1cdcd0
 bool s_animation_state::velocity_get(vector3f *delta, vector3f *velocity)
 {
-	if (g_46fbf5 && channel_valid(&channels[2]))
+	if (g_animation_transitions_enabled && channel_valid(&channels[2]))
 	{
 		return channels[2].velocity_get(delta, velocity);
 	}
-	else if (g_46fbf4 && channel_valid(&channels[1]) && unknown80 >= 0.9999f)
+	else if (g_animation_movement_blend_enabled && channel_valid(&channels[1]) && unknown80 >= 0.9999f)
 	{
 		return channels[1].velocity_get(delta, velocity);
 	}
-	else if (g_46fbf4 && channel_valid(&channels[1]) && !(0.0001f >= unknown80) && !(unknown80 >= 0.9999f))
+	else if (g_animation_movement_blend_enabled && channel_valid(&channels[1]) && !(0.0001f >= unknown80) && !(unknown80 >= 0.9999f))
 	{
 		real fraction = blend_fraction_get();
 		vector3f blend_velocity;
@@ -1537,8 +1537,8 @@ s_animation const *animation_find_weapon_set_entry(s_animation_state *state, lon
 }
 
 /* the next item and animation index to try when a set has none at an index */
-short g_46fc18[11] = { 2, 0, 1, 1, 3, 0, 5, 1, 7, 0, 9 };
-short const g_4454a0[4] = { 1, 3, 0, 2 };
+short g_animation_index_fallback_table[11] = { 2, 0, 1, 1, 3, 0, 5, 1, 7, 0, 9 };
+short const g_animation_side_fallback_table[4] = { 1, 3, 0, 2 };
 
 // @retail 0x1cbb50
 bool s_animation_state::channel_play_indexed(c_animation_channel *channel, long set, short item_index,
@@ -1576,12 +1576,12 @@ bool s_animation_state::channel_play_indexed(c_animation_channel *channel, long 
 				searching = false;
 				break;
 			}
-			animation_index = g_46fc18[animation_index];
+			animation_index = g_animation_index_fallback_table[animation_index];
 		}
 		while (animation_index != first_animation_index);
 		if (animation_id.index == NONE)
 		{
-			item_index = g_4454a0[item_index];
+			item_index = g_animation_side_fallback_table[item_index];
 			if (item_index == first_item_index)
 			{
 				return false;
@@ -1650,13 +1650,13 @@ real magnitude3d(vector3f const *vector);
 bool __stdcall animation_blend_by_speed(s_animation_state *state, long object_index, vector3f const *velocity)
 {
     bool result = false;
-    if ((object_index == NONE || !(((s_animated_object_header *)g_4e0300->data)[object_index & 0xffff].object->unknownb3 > 0)) &&
+    if ((object_index == NONE || !(((s_animated_object_header *)g_object_headers->data)[object_index & 0xffff].object->unknownb3 > 0)) &&
         !(state->unknown6e & 1))
     {
     c_animation_channel *primary = &state->channels[0];
     c_animation_channel *secondary;
     s_animation *animation;
-    if (g_46fbf4 && channel_valid(primary) && (animation = primary->animation_channel_get_clip()) != NULL &&
+    if (g_animation_movement_blend_enabled && channel_valid(primary) && (animation = primary->animation_channel_get_clip()) != NULL &&
         animation->frame_info_type && animation_channel_has_animation((s_index_pair const *)(secondary = &state->channels[1])) &&
         secondary->animation_channel_get_clip() && secondary->animation_channel_get_clip()->frame_count > 0)
     {

@@ -9,9 +9,9 @@ struct s_havok_entity_release_queue;
 void havok_release_queued_entities(s_havok_entity_release_queue *references);
 void havok_memory_relieve_pressure();
 void havok_recover_pending_islands();
-extern byte *g_51eca8;
-extern hkWorld *g_51e9a4;
-extern long *g_51e9a0;
+extern byte *g_havok_component_listener;
+extern hkWorld *g_physics_simulation_world;
+extern long *g_havok_object_count;
 struct s_havok_pending_pairs_view
 {
  byte field_0[0x24];
@@ -46,7 +46,7 @@ PRIVATE __forceinline void havok_object_uncount(long object_index)
  if (TEST_FIELD_BIT(object->havok_flag))
  {
   object->havok_flag = 0;
-  (*g_51e9a0)--;
+  (*g_havok_object_count)--;
  }
 }
 
@@ -55,7 +55,7 @@ PRIVATE __forceinline void havok_component_destroy_and_uncount(long arg_0)
  s_havok_component *local_0 = havok_component_get(arg_0);
  long local_1 = local_0->object_index;
  local_0->~s_havok_component();
- record_pool_release(g_51e9b8, arg_0);
+ record_pool_release(g_havok_components, arg_0);
  havok_object_uncount(local_1);
 }
 
@@ -63,10 +63,10 @@ PRIVATE __forceinline void havok_component_destroy_and_uncount(long arg_0)
 // @retail 0x1c2b10
 void havok_objects_detach_all()
 {
- havok_release_queued_entities((s_havok_entity_release_queue *)g_51eca8);
+ havok_release_queued_entities((s_havok_entity_release_queue *)g_havok_component_listener);
  havok_memory_relieve_pressure();
- if (((s_havok_pending_pairs_view *)g_51e9a4)->field_24 > 0)
-  ((s_havok_pending_pairs_view *)g_51e9a4)->field_24 = 0;
+ if (((s_havok_pending_pairs_view *)g_physics_simulation_world)->field_24 > 0)
+  ((s_havok_pending_pairs_view *)g_physics_simulation_world)->field_24 = 0;
  {
   long local_0 = 0;
   while (local_0 < 3)
@@ -99,7 +99,7 @@ void havok_objects_detach_all()
     }
    }
    ++local_0;
-   if (g_51e9b8 && g_51e9b8->actual_count)
+   if (g_havok_components && g_havok_components->actual_count)
     continue;
    break;
   }
@@ -110,7 +110,7 @@ void havok_objects_detach_all()
   _mm_setcsr(_mm_getcsr() | 0x1f80);
   local_7.field_0 = 0.01f;
   local_7.field_4 = 100.0f;
-  ((c_havok_world_stepper *)g_51e9a4)->havok_world_simulate_step(&local_7);
+  ((c_havok_world_stepper *)g_physics_simulation_world)->havok_world_simulate_step(&local_7);
   _mm_setcsr(_mm_getcsr() & 0xffffffc0);
  }
  _clearfp();

@@ -90,7 +90,7 @@ void hud_player_status_build(byte *arg_1, long arg_2)
     long local_1 = player_get_index(arg_2);
     if (local_1 != NONE)
     {
-        byte const *local_2 = g_4e8c24->data + (local_1 & 0xffff) * 0x21c;
+        byte const *local_2 = g_player_records->data + (local_1 & 0xffff) * 0x21c;
         if (*(long *)(local_2 + 0x2c) != NONE)
         {
             byte const *local_3 = (byte const *)OBJECT_DATUM_GET(*(long *)(local_2 + 0x2c));
@@ -124,16 +124,16 @@ void hud_player_status_build(byte *arg_1, long arg_2)
             arg_1[0x3f] = game_engine_player_has_motion_sensor(local_1);
             arg_1[0x40] = game_engine_player_has_shields(local_1);
             *(real *)(arg_1 + 0x44) = unit_camouflage_get_spent_fraction(*(long *)(local_2 + 0x2c));
-            *(long *)arg_1 = new_hud_get_unit_layout((s_new_hud_unit_definition const *)g_4e3b44[*(long *)local_3 & 0xffff].bytes,
-                g_4e6948->state == 2);
+            *(long *)arg_1 = new_hud_get_unit_layout((s_new_hud_unit_definition const *)g_tag_instances[*(long *)local_3 & 0xffff].bytes,
+                g_current_game_options->state == 2);
             if (*(long *)(local_3 + 0x14) != NONE && *(short *)(local_3 + 0x1fc) != NONE)
             {
                 byte const *local_7 = (byte const *)OBJECT_DATUM_GET(*(long *)(unit + 0x14));
-                byte const *local_8 = g_4e3b44[*(long *)local_7 & 0xffff].bytes;
+                byte const *local_8 = g_tag_instances[*(long *)local_7 & 0xffff].bytes;
                 byte const *local_9 = *(byte *const *)(local_8 + 0x1cc) + *(short *)(local_3 + 0x1fc) * 0xb0;
                 arg_1[0x48] = true;
-                *(long *)(arg_1 + 4) = new_hud_get_seat_layout((s_new_hud_seat_table const *)g_4e3b44[*(long *)local_7 & 0xffff].bytes,
-                    *(short *)(local_3 + 0x1fc), g_4e6948->state == 2);
+                *(long *)(arg_1 + 4) = new_hud_get_seat_layout((s_new_hud_seat_table const *)g_tag_instances[*(long *)local_7 & 0xffff].bytes,
+                    *(short *)(local_3 + 0x1fc), g_current_game_options->state == 2);
                 if (!(bool)((*(dword *)local_9 >> 5) & 1)) local_5 = true;
                 if ((bool)((*(dword *)local_9 >> 3) & 1))
                 {
@@ -147,7 +147,7 @@ void hud_player_status_build(byte *arg_1, long arg_2)
                             byte const *local_12 = (byte const *)OBJECT_DATUM_GET(local_11);
                             if ((bool)((*(dword *)(local_12 + 4) >> 26) & 1)
                                 && ((1 << local_12[0xaa]) & 3)
-                                && (bool)((*(dword *)(g_4e3b44[*(long *)local_12 & 0xffff].bytes + 0xbc) >> 26) & 1))
+                                && (bool)((*(dword *)(g_tag_instances[*(long *)local_12 & 0xffff].bytes + 0xbc) >> 26) & 1))
                             {
                                 local_10 = unit_inventory_weapon_index(local_11, *(signed char *)(local_12 + 0x212));
                                 if (local_10 != NONE) break;
@@ -205,7 +205,7 @@ void hud_player_status_build(byte *arg_1, long arg_2)
         }
         if (game_engine_is_active())
         {
-            byte const *local_17 = *(byte **)(g_4e3b44[*(long *)((byte *)g_4e034c + 0x16c) & 0xffff].bytes + 0xc);
+            byte const *local_17 = *(byte **)(g_tag_instances[*(long *)((byte *)g_globals_tag + 0x16c) & 0xffff].bytes + 0xc);
             arg_1[0x131] = 2 + (game_engine_is_team_game() ? 1 : 0);
             s_player_score_display local_18;
             if (game_engine_build_score_display(arg_2, &local_18))

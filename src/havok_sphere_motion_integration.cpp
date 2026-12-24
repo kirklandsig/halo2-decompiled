@@ -5,10 +5,10 @@
 // and normalized, and the transform rebuilt from them.
 #include "sphere_motion.h"
 
-extern __declspec(align(16)) const unsigned long g_415120[4] = {0xffffffff, 0xffffffff, 0xffffffff, 0};
+extern __declspec(align(16)) const unsigned long g_havok_motion_xyz_mask[4] = {0xffffffff, 0xffffffff, 0xffffffff, 0};
 
 // @retail 0x319f70
-void c_havok_sphere_motion::integrate(lane_a_motion_step const *step)
+void c_havok_sphere_motion::integrate(s_havok_motion_step const *step)
 {
 	step_319f70(step);
 }

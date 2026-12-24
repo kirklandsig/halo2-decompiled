@@ -5,7 +5,7 @@
 
 #include "sound_mixbins.h"
 
-s_decibel_constant const g_44a0b4 = { -64.0f };
-extern real const g_45dbc0 = 1.0f;
+s_decibel_constant const g_sound_silence_db = { -64.0f };
+extern real const g_math_real_one = 1.0f;
 /* 0x200747 multiplies the pulse interval by this read-only word. */
 extern real const g_45dc0c = 2.0f;

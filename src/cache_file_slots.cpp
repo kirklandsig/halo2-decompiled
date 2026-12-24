@@ -41,7 +41,7 @@ s_cache_file *cache_file_from_type(long type)
 
 	if (slot != NONE)
 	{
-		result = &g_557c90.files[slot];
+		result = &g_cache_file_table.files[slot];
 	}
 	return result;
 }
@@ -53,7 +53,7 @@ struct s_cache_file_limits
 	long size;
 };
 
-const s_cache_file_limits g_448f98[5] =
+const s_cache_file_limits g_cache_file_limits_table[5] =
 {
 	{2, 2, 0x5000000},
 	{0, 0, 0xb400000},
@@ -69,7 +69,7 @@ static __forceinline s_cache_file_limits const *cache_file_limits_find(long inde
 
 	for (i = 0; i < 5; i++)
 	{
-		s_cache_file_limits const *limits = &g_448f98[i];
+		s_cache_file_limits const *limits = &g_cache_file_limits_table[i];
 
 		if (index >= limits->first && index <= limits->last)
 		{
@@ -102,7 +102,7 @@ long cache_file_size_limit_out_of_line(long index)
 	return cache_file_size_limit(index);
 }
 
-char const *g_46880c = ".map";
+char const *g_map_slot_suffix = ".map";
 
 char *string_format_bounded(char *buffer, long maximum_count, char const *format, ...);
 
@@ -125,7 +125,7 @@ void cache_file_path_from_slot(long index, char *path, long path_size)
 		{
 			drive = "n:\\";
 		}
-		string_format_bounded(path, path_size, "%scache%03d%s", drive, index, g_46880c);
+		string_format_bounded(path, path_size, "%scache%03d%s", drive, index, g_map_slot_suffix);
 	}
 }
 
@@ -139,7 +139,7 @@ __forceinline s_cache_header *cache_file_get_header(s_cache_file *file)
 // @retail 0x2149c0
 bool cache_file_header_read(long index)
 {
-	s_cache_file *file = &g_557c90.files[index];
+	s_cache_file *file = &g_cache_file_table.files[index];
 	bool volatile done = false;
 	dword volatile bytes_read = 0;
 	bool volatile result = false;
@@ -192,8 +192,8 @@ bool cache_file_slot_precedes(long first_index, long second_index)
 		result = false;
 		goto done;
 	}
-	s_cache_file const *first = &g_557c90.files[first_index];
-	s_cache_file const *second = &g_557c90.files[second_index];
+	s_cache_file const *first = &g_cache_file_table.files[first_index];
+	s_cache_file const *second = &g_cache_file_table.files[second_index];
 
 	if (CompareFileTime(cache_file_time(first), &now) > 0)
 	{
@@ -245,7 +245,7 @@ long cache_file_choose_slot(short type, dword size)
 	}
 	for (long index = first; index <= last; index++)
 	{
-		if (g_557c90.current != index && (dword)cache_file_size_limit(index) >= size && cache_file_slot_precedes(result, index))
+		if (g_cache_file_table.current != index && (dword)cache_file_size_limit(index) >= size && cache_file_slot_precedes(result, index))
 		{
 			result = index;
 		}

@@ -21,18 +21,18 @@ struct s_render_camera_viewport;
 struct short_rect { short v0, v1, v2, v3; };
 struct short_rect_pair { short_rect a, b; };
 
-extern long g_4ba038;
-extern dword g_4ba034, g_467014, g_467018;
-extern point3f *g_468718;
+extern long g_render_world_view_count;
+extern dword g_render_frame_number, g_render_default_near_clip, g_render_default_far_clip;
+extern point3f *g_color_rgb_black;
 struct s_display_setup
 {
     byte flag;
     short_rect_pair rects;
 };
-extern s_display_setup g_unknown_485a88;
-extern char const *g_4e9bb8;
-long g_4ba030;
-long g_46701c = NONE;
+extern s_display_setup g_render_display_setup;
+extern char const *g_loading_awaited_map_name;
+long g_render_active_frame_mode;
+long g_render_view_stack_top = NONE;
 
 void view_compute_projection_matrices(s_view_camera_fields const *view, box2f const *clip, byte *out);
 bool render_camera_get_clip_bounds(s_render_camera_viewport const *view, real *out);
@@ -106,8 +106,8 @@ void __stdcall render_interface_view(byte const *source)
     view_compute_projection_matrices((s_view_camera_fields const *)frame.view, 0, frame.projection);
     frame.mode = 0;
     if (*(long const *)source == 1) frame.location = 0;
-    else { frame.location = 1; frame.position = *g_468718; }
-    long saved_index = ++g_46701c;
+    else { frame.location = 1; frame.position = *g_color_rgb_black; }
+    long saved_index = ++g_render_view_stack_top;
     frame.index = NONE;
     g_saved_frames_storage.frames[saved_index] = frame;
     view_stack_activate_frame(&g_saved_frames_storage.frames[saved_index]);
@@ -133,20 +133,20 @@ void render_frame_with_callback(point3f const *position, t_aux_view_callback cal
             mode = frame_mode;
         }
     };
-    ++g_4ba034;
+    ++g_render_frame_number;
     frame_apply_parameters(&s_mode_parameters(2));
     s_saved_frame_view frame;
     memset(&frame, 0, sizeof(frame));
     frame.mode = 0;
     point3f const *source;
-    if (!position) source = g_468718;
+    if (!position) source = g_color_rgb_black;
     else source = position;
     frame.position = *source;
     frame.location = 1;
     view_camera_from_placement((s_view_camera_fields *)frame.view, 0, 0, 0);
-    memcpy(frame.view + 0x30, &g_unknown_485a88.rects, sizeof(g_unknown_485a88.rects));
+    memcpy(frame.view + 0x30, &g_render_display_setup.rects, sizeof(g_render_display_setup.rects));
     view_compute_projection_matrices((s_view_camera_fields const *)frame.view, 0, frame.projection);
-    long saved_index = ++g_46701c;
+    long saved_index = ++g_render_view_stack_top;
     g_render_view_storage.camera = *(s_camera_storage const *)frame.view;
     g_saved_frames_storage.frames[saved_index] = frame;
     view_stack_activate_frame(&g_saved_frames_storage.frames[saved_index]);
@@ -160,8 +160,8 @@ void render_frame_with_callback(point3f const *position, t_aux_view_callback cal
 void __stdcall render_interface_frame(byte const *source)
 {
     s_render_frame_parameters parameters;
-    g_4ba030 = 1;
-    ++g_4ba034;
+    g_render_active_frame_mode = 1;
+    ++g_render_frame_number;
     memset(&parameters, 0, sizeof(parameters));
     parameters.mode = 1;
     frame_apply_parameters(&parameters);
@@ -171,23 +171,23 @@ void __stdcall render_interface_frame(byte const *source)
     view_compute_projection_matrices((s_view_camera_fields const *)&g_camera_storage, 0, (byte *)&g_projection_storage);
     memcpy(frame.view, source + 0x80, sizeof(frame.view));
     view_compute_projection_matrices((s_view_camera_fields const *)frame.view, 0, frame.projection);
-    frame.position = *g_468718;
+    frame.position = *g_color_rgb_black;
     frame.mode = 0;
     frame.location = 1;
-    long saved_index = ++g_46701c;
-    g_4850d0[saved_index] = frame;
-    view_stack_activate_frame(&g_4850d0[saved_index]);
-    if (g_4e9194) bink_playback_present_frame();
-    *(long *)g_54d598.unknown00 = NONE;
+    long saved_index = ++g_render_view_stack_top;
+    g_view_stack_frames[saved_index] = frame;
+    view_stack_activate_frame(&g_view_stack_frames[saved_index]);
+    if (g_bink_movie) bink_playback_present_frame();
+    *(long *)g_window_manager.unknown00 = NONE;
     window_manager_render(4, NONE, (c_render_window *)(source + 0xb0));
-    if (g_4e9bb8)
+    if (g_loading_awaited_map_name)
     {
-        long location = map_location_get(g_4e9bb8);
-        if (location != 3 && location != 4) cache_copy_progress_for_map(g_4e9bb8);
+        long location = map_location_get(g_loading_awaited_map_name);
+        if (location != 3 && location != 4) cache_copy_progress_for_map(g_loading_awaited_map_name);
     }
     view_stack_pop();
     render_device_unbind_resources();
-    g_4ba030 = 0;
+    g_render_active_frame_mode = 0;
 }
 
 // Draws the scene from a given camera into a rectangle of the screen, for models shown in the interface.
@@ -203,8 +203,8 @@ void render_scene_in_rectangle(short left, short top, short right, short bottom,
     *(point3f *)frame.view = *position;
     frame.view[0x24] = false;
     /* the two clip distances are reals: read them as such (retail copies them with movss) */
-    *(real *)(frame.view + 0x40) = *(real const *)&g_467014;
-    *(real *)(frame.view + 0x44) = *(real const *)&g_467018;
+    *(real *)(frame.view + 0x40) = *(real const *)&g_render_default_near_clip;
+    *(real *)(frame.view + 0x44) = *(real const *)&g_render_default_far_clip;
     *(real *)(frame.view + 0x28) = angle;
     *(real *)(frame.view + 0x2c) = 1.0f;
     *(short *)(frame.view + 0x32) = left;
@@ -223,7 +223,7 @@ void render_scene_in_rectangle(short left, short top, short right, short bottom,
     render_camera_get_clip_bounds((s_render_camera_viewport const *)frame.view, clip);
     view_compute_projection_matrices((s_view_camera_fields const *)frame.view, (box2f const *)clip, frame.projection);
     g_render_view_storage.field_279 = true;
-    ++g_4ba038;
+    ++g_render_world_view_count;
     g_render_view_storage.view_context.player_index = frame.index;
     g_render_view_storage.view_context.cluster = 0; g_render_view_storage.view_context.leaf = 0; g_render_view_storage.view_context.invalid = false;
     g_render_view_storage.view_context.local_user = NONE; g_render_view_storage.view_context.object_index = NONE; g_render_view_storage.view_context.sky_index = NONE; g_render_view_storage.view_context.kind = false;
@@ -232,7 +232,7 @@ void render_scene_in_rectangle(short left, short top, short right, short bottom,
     memcpy(&g_render_view_storage.camera, frame.view, sizeof(g_render_view_storage.camera));
     view_compute_projection_matrices((s_view_camera_fields const *)&g_render_view_storage.camera, (box2f const *)clip, (byte *)&g_render_view_storage.projection);
     first_person_render_models_update(); sky_model_build_nodes(); lights_update_distance_fades();
-    long saved_index = ++g_46701c;
+    long saved_index = ++g_render_view_stack_top;
     g_saved_frames_storage.frames[saved_index] = frame;
     view_stack_activate_frame(&g_saved_frames_storage.frames[saved_index]);
     render_view_passes(2, 1, false, 0, 0, 0, 0.0f);

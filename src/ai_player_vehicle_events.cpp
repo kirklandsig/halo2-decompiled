@@ -26,10 +26,10 @@ void ai_players_update_vehicles()
  long local_1 = 2;
  do
  {
-  s_ai_player *local_2 = &g_4f55cc[local_0];
+  s_ai_player *local_2 = &g_ai_player_records[local_0];
   if (local_2->player_index != NONE)
   {
-   byte *local_3 = g_4e8c24->data + (local_2->player_index & 0xffff) * 0x21c;
+   byte *local_3 = g_player_records->data + (local_2->player_index & 0xffff) * 0x21c;
    if (*(long *)(local_3 + 0x2c) != NONE)
    {
     byte *local_4 = (byte *)havok_object_get(*(long *)(local_3 + 0x2c));
@@ -47,7 +47,7 @@ void ai_players_update_vehicles()
      }
     }
     else local_2->unknown0a = 0;
-    if (*(short *)(local_4 + 0x1fc) != NONE && g_4e0300->data[(*(long *)(local_4 + 0x14) & 0xffff)*12 + 3] == 1)
+    if (*(short *)(local_4 + 0x1fc) != NONE && g_object_headers->data[(*(long *)(local_4 + 0x14) & 0xffff)*12 + 3] == 1)
     {
      long local_9 = *(long const volatile *)(local_4 + 0x14);
      byte *local_10 = (byte *)havok_object_get(local_9);
@@ -56,7 +56,7 @@ void ai_players_update_vehicles()
      object_get_facing_in_world(local_9, &local_12, &local_11);
      if (*(long *)(local_10 + 0x248) == *(long *)(local_3 + 0x2c))
      {
-      if (local_10[0x34f] > 0 && (signed char)((byte *)local_2)[0x18] > g_510c54->field_2_3 && local_11.k > 0.7071067690849304f)
+      if (local_10[0x34f] > 0 && (signed char)((byte *)local_2)[0x18] > g_game_time_globals->field_2_3 && local_11.k > 0.7071067690849304f)
        vocalization_request(0x55, *(long *)(local_3 + 0x2c), NONE, NONE, NONE, NULL);
       else if (local_11.k < 0.0f && !((byte *)local_2)[0x19])
        ((byte *)local_2)[0x19] = vocalization_request(0x57, *(long *)(local_3 + 0x2c), NONE, NONE, NONE, NULL);

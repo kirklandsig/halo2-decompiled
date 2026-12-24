@@ -15,9 +15,9 @@ public:
 	virtual void deallocate(void *block);
 };
 
-c_user_interface_allocator g_47d92c;
+c_user_interface_allocator g_ui_pool_allocator;
 
-extern s_loop_allocator *g_51e998;
+extern s_loop_allocator *g_ui_heap;
 bool loop_allocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line);
 void window_manager_release_previous_screens(void);
 void *__stdcall user_interface_memory_allocate_retry(long size, char const *file, long line);
@@ -41,10 +41,10 @@ void *__stdcall user_interface_memory_allocate_retry(long size, char const *file
 {
 	void *pointer;
 
-	if (!loop_allocate(g_51e998, &pointer, size, file, line))
+	if (!loop_allocate(g_ui_heap, &pointer, size, file, line))
 	{
 		window_manager_release_previous_screens();
-		if (!loop_allocate(g_51e998, &pointer, size, file, line))
+		if (!loop_allocate(g_ui_heap, &pointer, size, file, line))
 		{
 			pointer = 0;
 		}
@@ -62,5 +62,5 @@ void *__stdcall user_interface_memory_allocate(unsigned int size)
 // @retail 0x1a480d
 s_record_pool *user_interface_data_new(const char *name, long maximum_count, long size)
 {
-	return data_new(name, maximum_count, size, 0, &g_47d92c);
+	return data_new(name, maximum_count, size, 0, &g_ui_pool_allocator);
 }

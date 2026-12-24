@@ -9,7 +9,7 @@ static __forceinline long slot_find(long value)
 
 	for (i = 0; i < 9; i++)
 	{
-		if (g_51ec80->b[i] == value || g_51ec80->c[i] == value)
+		if (g_ctf_objective_table->b[i] == value || g_ctf_objective_table->c[i] == value)
 			break;
 	}
 
@@ -19,7 +19,7 @@ static __forceinline long slot_find(long value)
 static inline long slot_name(long slot)
 {
 	if (slot < 9)
-		return (short)g_4e9ae8->name.c[slot];
+		return (short)g_multiplayer_match_state->name.c[slot];
 	return NONE;
 }
 

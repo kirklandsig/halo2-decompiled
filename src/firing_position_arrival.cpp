@@ -46,7 +46,7 @@ bool firing_position_get_landing_target(s_reference reference, point3f *point, v
 	{
 		path_point_get_world_position(node, point);
 		if (facing)
-			*facing = *g_4687b0;
+			*facing = *g_real_math_up3d;
 		result = true;
 	}
 

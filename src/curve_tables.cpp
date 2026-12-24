@@ -6,7 +6,7 @@
 #include <math.h>
 
 /* the periodic curves (0x468d48) */
-byte g_468d48[12][1024] =
+byte g_curve_periodic_sample_table[12][1024] =
 {
 	{
 		0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
@@ -419,7 +419,7 @@ byte g_468d48[12][1024] =
 };
 
 /* curve 0..6 lookup tables (curve 7 is empty) */
-byte g_46bd48[8][1024] =
+byte g_curve_transition_sample_table[8][1024] =
 {
 	{
 		0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x01, 0x01, 0x01, 0x02, 0x02, 0x02, 0x02, 0x03, 0x03, 0x03, 0x03, 0x04, 0x04, 0x04, 0x04, 0x05, 0x05, 0x05, 0x05, 0x06, 0x06, 0x06, 0x06, 0x07, 0x07, 0x07,
@@ -678,7 +678,7 @@ real curve_evaluate_periodic(short function_type, real input)
 	scaled -= fraction;
 
 	long index = real_to_long(scaled) & 0x3ff;
-	byte const *table = g_468d48[function_type];
+	byte const *table = g_curve_periodic_sample_table[function_type];
 	real a = table[index] * (1.0f / 255.0f);
 	real b = table[(index + 1) & 0x3ff] * (1.0f / 255.0f);
 
@@ -707,7 +707,7 @@ real curve_evaluate_transition(real x, short curve)
 
 	if (curve)
 	{
-		byte const *table = g_46bd48[curve];
+		byte const *table = g_curve_transition_sample_table[curve];
 		real scaled = x * 1023.0f;
 		real fraction = fmod(scaled, 1.0f);
 		short i = (short)real_to_long(scaled - 0.1f);

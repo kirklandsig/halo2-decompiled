@@ -244,7 +244,7 @@ The event's player is NONE in mode 4, where the event goes out only when the
 shooter's player has a user index (`0xa76b0`). In mode 5 it is the shooter's
 player index (`+0x13c`) for a biped or vehicle, or that object's `+0x24c`
 unit's when its own is NONE; any other object gives NONE. `0xb5a70` acts only
-when the simulation world mode (`g_4cf77c +0x8`) is 4 or 5. It turns the
+when the simulation world mode (`g_simulation_shared_game +0x8`) is 4 or 5. It turns the
 objects into entity ids (`0xa5930` returns an entity's id when its flag 4 is
 set, `0xa5980` when it is clear), and in mode 4 only, for a player with a
 machine index, builds a mask of every machine but one (inferred: the sender's).

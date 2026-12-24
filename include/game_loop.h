@@ -9,7 +9,7 @@
 #include "object_queries.h"
 #include <stddef.h>
 
-/* g_4e6948->state, as these functions test it. The state is the main menu
+/* g_current_game_options->state, as these functions test it. The state is the main menu
    when the window manager's main menu code checks it (147f6d) */
 enum e_game_loop_state
 {
@@ -24,7 +24,7 @@ __forceinline short game_options_difficulty(s_game_options_view const *options)
 	return options->state == _game_state_campaign ? options->difficulty : 0;
 }
 
-/* the kinds of thing the game focuses on (g_4e6948->value11fa); the scripts
+/* the kinds of thing the game focuses on (g_current_game_options->value11fa); the scripts
    set _game_focus_object with an object index (hs_game_evaluators) */
 enum e_game_focus
 {
@@ -38,7 +38,7 @@ enum e_game_focus
 #define k_game_finish_countdown_seconds 7.0f
 #define k_game_finish_sound_fade_seconds 2.0f
 
-/* the per tick timer at g_510c6c (camera_lifecycle.cpp, 0x78 bytes), as the
+/* the per tick timer at g_camera_scripting_globals (camera_lifecycle.cpp, 0x78 bytes), as the
    tick reads it */
 struct s_game_loop_tick_timer
 {
@@ -51,7 +51,7 @@ typedef char assert_game_loop_tick_timer_elapsed[(offsetof(s_game_loop_tick_time
 typedef char assert_game_loop_tick_timer_ticks[(offsetof(s_game_loop_tick_timer, ticks_left) == 0x14) ? 1 : -1];
 typedef char assert_game_loop_tick_timer_size[(sizeof(s_game_loop_tick_timer) == 0x18) ? 1 : -1];
 
-/* the structure bsp (g_4e0348) as the cluster masks read it: for each of
+/* the structure bsp (g_loaded_level_section) as the cluster masks read it: for each of
    its cluster_count clusters, a row of (cluster_count + 31) / 32 dwords
    holding the clusters it sees */
 struct s_game_cluster_bsp
@@ -64,7 +64,7 @@ struct s_game_cluster_bsp
 typedef char assert_game_cluster_bsp_visibility[(offsetof(s_game_cluster_bsp, cluster_visibility) == 0x58) ? 1 : -1];
 typedef char assert_game_cluster_bsp_size[(sizeof(s_game_cluster_bsp) == 0xa0) ? 1 : -1];
 
-/* the players globals (g_4e8c20) as the revert countdown reads them: two
+/* the players globals (g_local_player_assignments) as the revert countdown reads them: two
    requests to run it, then the player index of each local player at +0xc */
 struct s_game_players_view
 {
@@ -78,7 +78,7 @@ typedef char assert_game_players_view_requested[(offsetof(s_game_players_view, r
 typedef char assert_game_players_view_indices[(offsetof(s_game_players_view, local_player_indices) == 0xc) ? 1 : -1];
 typedef char assert_game_players_view_size[(sizeof(s_game_players_view) == 0x1c) ? 1 : -1];
 
-/* a local player's view state (g_4e9bd4[i].state): its position, then where
+/* a local player's view state (g_camera_observer_cameras[i].state): its position, then where
    it is */
 struct s_game_local_player_location
 {
@@ -96,7 +96,7 @@ struct s_scenario_point
 };
 typedef char assert_scenario_point_size[(sizeof(s_scenario_point) == 0x40) ? 1 : -1];
 
-/* the scenario (g_4e0350) as the focus reads it */
+/* the scenario (g_scenario) as the focus reads it */
 struct s_scenario_points_view
 {
 	byte unknown00[0x1ec];
@@ -116,7 +116,7 @@ struct s_object_location_view
 };
 typedef char assert_object_location_view_location[(offsetof(s_object_location_view, location) == 0x28) ? 1 : -1];
 
-/* an object header (g_4e0300's 12 byte elements) */
+/* an object header (g_object_headers's 12 byte elements) */
 struct s_object_header_location_view
 {
 	byte unknown00[8];

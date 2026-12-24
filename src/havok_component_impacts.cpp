@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* HAVOK_COMPONENT_IMPACTS.CPP: the impacts of a havok component: each component may
-   own a list (g_51ec00) of up to 15 impacts (g_51ebfc, at most 0x20) */
+   own a list (g_impact_arrays) of up to 15 impacts (g_impacts, at most 0x20) */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -10,10 +10,10 @@
 
 #define MAXIMUM_IMPACTS 0x20
 
-extern s_record_pool *g_51ebfc;
-extern long g_502138; /* impacts.cpp */
+extern s_record_pool *g_impacts;
+extern long g_impact_lowest_sorted_position; /* impacts.cpp */
 
-/* an impact (g_51ebfc, 0xa0 bytes) */
+/* an impact (g_impacts, 0xa0 bytes) */
 struct s_havok_impact
 {
 	short identifier;
@@ -34,7 +34,7 @@ long impacts_last_sorted(void);
 
 static inline s_havok_impact *havok_impact_get(long impact_index)
 {
-	return &((s_havok_impact *)g_51ebfc->data)[impact_index & 0xffff];
+	return &((s_havok_impact *)g_impacts->data)[impact_index & 0xffff];
 }
 
 static inline long havok_component_impact_count(s_havok_component const *component)
@@ -88,24 +88,24 @@ bool havok_component_impact_make_room(long rigid_body_index, s_havok_component *
 		{
 			impact_delete(havok_impact_list_get(component->unknown20)->impact_indices[weakest]);
 		}
-		else if (g_51ebfc->actual_count == MAXIMUM_IMPACTS)
+		else if (g_impacts->actual_count == MAXIMUM_IMPACTS)
 		{
 			long impact_index = impacts_last_sorted();
 
 			if (impact_index != NONE && havok_impact_get(impact_index)->unknown04 > strength)
 			{
 				impact_delete(impact_index);
-				if (g_502138 > 0)
+				if (g_impact_lowest_sorted_position > 0)
 				{
-					g_502138--;
+					g_impact_lowest_sorted_position--;
 				}
 				else
 				{
-					g_502138 = NONE;
+					g_impact_lowest_sorted_position = NONE;
 				}
 			}
 		}
-		result = g_51ebfc->actual_count < MAXIMUM_IMPACTS &&
+		result = g_impacts->actual_count < MAXIMUM_IMPACTS &&
 			havok_component_impact_count(component) < MAXIMUM_IMPACTS_PER_COMPONENT;
 	}
 done:

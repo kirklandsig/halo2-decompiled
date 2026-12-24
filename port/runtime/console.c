@@ -1351,7 +1351,7 @@ void WINAPI port_XFindClose(HANDLE handle)
    package's directory has no backslash at its end. "None" must fail with
    ERROR_FILE_NOT_FOUND and the end of the list with ERROR_NO_MORE_FILES:
    content_find_first and content_find_next take any other error as a
-   failed read (g_54e7f8). The game copies the display name but does not
+   failed read (g_main_menu_content_error_pending). The game copies the display name but does not
    use it here.
 
    The port's choice: each folder in the root's "content" folder

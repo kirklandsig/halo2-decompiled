@@ -39,7 +39,7 @@ struct s_font_cache_entry
 };
 
 /* the font indices of the font table */
-extern long g_4e28f4[11];
+extern long g_font_index_table[11];
 
 s_font_header *font_get(long font_index);
 

@@ -1,4 +1,4 @@
-/* OBJECT_LIST.H: g_5107f0, the list of moving objects whose velocity carries
+/* OBJECT_LIST.H: g_object_carrier_list, the list of moving objects whose velocity carries
    the objects attached to them (defined in src/object_list.cpp, queried in
    src/moving_platform_velocity.cpp), and the point velocity of such an object */
 
@@ -30,7 +30,7 @@ struct s_object_list_state
 	bool locked;
 };
 
-extern s_object_list_state *g_5107f0;
+extern s_object_list_state *g_object_carrier_list;
 
 /* the velocity at point of a body moving about center with the given linear
    and angular velocities: linear + angular x (point - center); the cross

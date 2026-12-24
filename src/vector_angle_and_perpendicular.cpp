@@ -43,7 +43,7 @@ real vector2f_angle_between(
 		c = c < -1.f ? -1.f : c > 1.f ? 1.f : c;
 		result = arccosine_pinned(c) * 0.5f;
 		if (d < 0.f)
-			result = g_5476c4 - result;
+			result = g_vector_half_turn_radians - result;
 	}
 	return result;
 }
@@ -63,7 +63,7 @@ real vector3f_angle_between(
 		c = c < -1.f ? -1.f : c > 1.f ? 1.f : c;
 		result = arccosine_pinned(c) * 0.5f;
 		if (d < 0.f)
-			result = g_5476c4 - result;
+			result = g_vector_half_turn_radians - result;
 	}
 	return result;
 }
@@ -136,7 +136,7 @@ vector3f *vector3f_get_up_for_forward(
 	else
 		length = 0.f;
 	if (length == 0.f)
-		w = *g_4687a8;
+		w = *g_real_math_forward3d;
 	real local_0 = w.i * v->j - v->i * w.j;
 	real local_1 = v->i * w.k - v->k * w.i;
 	real local_2 = v->k * w.j - w.k * v->j;

@@ -7,8 +7,8 @@
 // @retail 0x188850
 void object_looping_sounds_dispose(void)
 {
-	if (g_4ed28c)
+	if (g_object_looping_sounds)
 	{
-		g_4ed28c = 0;
+		g_object_looping_sounds = 0;
 	}
 }

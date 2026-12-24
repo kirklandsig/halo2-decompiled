@@ -15,10 +15,10 @@ void online_logon_end(void);
 
 /* whether the demos and the downloader are on the disc, and whether that
    still has to be checked */
-bool g_47ffb5 = true;
-bool g_47ffb4 = true;
-bool g_55e782;
-bool g_55e781;
+bool g_xbox_disc_demos_unchecked = true;
+bool g_xbox_disc_downloader_unchecked = true;
+bool g_xbox_disc_demos_found;
+bool g_xbox_disc_downloader_found;
 
 /* shuts the game down before another image is launched */
 // @retail 0x22376b
@@ -36,17 +36,17 @@ void xbox_prepare_image_launch(long type)
 // @retail 0x223784
 bool xbox_disc_has_demos(void)
 {
-	if (g_47ffb5)
+	if (g_xbox_disc_demos_unchecked)
 	{
 		s_file_path_record file;
 
 		if (file_ref_create(&file, false, "d:\\XDemos\\XDemos.xbe") && file_ref_exists(&file))
 		{
-			g_55e782 = true;
+			g_xbox_disc_demos_found = true;
 		}
-		g_47ffb5 = false;
+		g_xbox_disc_demos_unchecked = false;
 	}
-	return g_55e782;
+	return g_xbox_disc_demos_found;
 }
 
 /* launches the demos */
@@ -70,17 +70,17 @@ void xbox_start_disc_demo_menu(void)
 // @retail 0x22382b
 bool xbox_disc_has_downloader(void)
 {
-	if (g_47ffb4)
+	if (g_xbox_disc_downloader_unchecked)
 	{
 		s_file_path_record file;
 
 		if (file_ref_create(&file, false, "d:\\Downloader.xbe") && file_ref_exists(&file))
 		{
-			g_55e781 = true;
+			g_xbox_disc_downloader_found = true;
 		}
-		g_47ffb4 = false;
+		g_xbox_disc_downloader_unchecked = false;
 	}
-	return g_55e781;
+	return g_xbox_disc_downloader_found;
 }
 
 // Launches the disc downloader if present and passes the saved online logon state when available.

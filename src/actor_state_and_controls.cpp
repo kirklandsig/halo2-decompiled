@@ -145,7 +145,7 @@ bool actor_request_grenade_throw(long actor_index)
 	bool result = false;
 	if (unit_request_simple(0x16, actor->unknown018))
 	{
-		*(long *)((byte *)actor + 0x7c8) = g_510c54->game_time;
+		*(long *)((byte *)actor + 0x7c8) = g_game_time_globals->game_time;
 		result = true;
 	}
 	return result;
@@ -162,7 +162,7 @@ void actor_on_actor_removed(long actor_index, long object_index)
 	for (short i = 0; i <= actor->current; i++)
 	{
 		s_slot *slot = &actor->slots[i];
-		t_slot_release callback = g_46eeb8[slot->type]->release24;
+		t_slot_release callback = g_actor_behavior_handler_table[slot->type]->release24;
 		if (callback)
 			callback(actor_index, i < 4 ? &actor->slots[i] : NULL, *object_reference);
 	}
@@ -258,18 +258,18 @@ bool actor_change_activation(long actor_index, bool active)
    if (actor_can_activate(actor_index))
    {
     long clump_index = actor->unknown07c;
-    if (clump_index != NONE && !*(bool *)(g_502420->data + (clump_index & 0xffff) * 0x50 + 0x1c))
+    if (clump_index != NONE && !*(bool *)(g_clumps->data + (clump_index & 0xffff) * 0x50 + 0x1c))
      clump_wake(clump_index);
     actor->unknown009 = true;
-    ++*(short *)((byte *)g_4f55d0 + 0x36a);
+    ++*(short *)((byte *)g_ai_shared_state + 0x36a);
    }
    else result = false;
   }
   else
   {
    actor->unknown009 = false;
-   *(long *)((byte *)actor + 0x10) = g_510c54->game_time;
-   --*(short *)((byte *)g_4f55d0 + 0x36a);
+   *(long *)((byte *)actor + 0x10) = g_game_time_globals->game_time;
+   --*(short *)((byte *)g_ai_shared_state + 0x36a);
   }
  }
  return result;
@@ -335,7 +335,7 @@ void actor_apply_squad_orders(long actor_index, const s_actor_options *options)
  bool second = false;
  bool first = second;
  bool third = second;
- actor_claim_firing_position(*index_reference, g_470fa0);
+ actor_claim_firing_position(*index_reference, g_firing_position_none);
  *((bool *)actor + 0x227) = false;
  if (options)
  {

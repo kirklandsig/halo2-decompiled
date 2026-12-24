@@ -75,7 +75,7 @@ def test_contact_manager_construction(solver_images, factory):
         results = []
         for uc, original in [(retail, True), (compiled, False)]:
             calls = []
-            uc.mem_write(0x480118 if original else address(symbols, 'g_480118'), struct.pack('<I', ALLOCATOR))
+            uc.mem_write(0x480118 if original else address(symbols, 'g_havok_memory_allocator'), struct.pack('<I', ALLOCATOR))
 
             def allocate(machine, va, size, user):
                 args = words(machine, machine.reg_read(UC_X86_REG_ESP) + 4, 2)
@@ -138,7 +138,7 @@ def test_contact_teardown(solver_images, routine):
         results = []
         for uc, original in [(retail, True), (compiled, False)]:
             calls = []
-            uc.mem_write(0x480118 if original else address(symbols, 'g_480118'), struct.pack('<I', ALLOCATOR))
+            uc.mem_write(0x480118 if original else address(symbols, 'g_havok_memory_allocator'), struct.pack('<I', ALLOCATOR))
 
             def release(machine, va, size, user):
                 calls.append(('release', machine.reg_read(UC_X86_REG_ECX),
@@ -161,7 +161,7 @@ def test_contact_teardown(solver_images, routine):
 
             hooks = [(RELEASE, release),
                      (0x30ca30 if original else address(symbols, 'c_havok_component_removal_view::havok_world_remove_constraint'), notify),
-                     (0x31b9e0 if original else address(symbols, 'lane_a_constraint::~lane_a_constraint'), base_destroy)]
+                     (0x31b9e0 if original else address(symbols, 'c_havok_constraint::~c_havok_constraint'), base_destroy)]
             args = [] if routine == 'manager' else [flags]
             result = bytearray(execute(uc, retail_va if original else target, data, args,
                                       OBJECT + (8 if routine == 'adjust_contact' else 0), hooks))
@@ -212,7 +212,7 @@ def test_construct_destroy_roundtrip(solver_images):
             result = bytearray(execute(uc, 0x3190a0 if original else destructor, constructed, [], OBJECT, hooks))
             normalize_table(result, OBJECT - HEAP, original, symbols, 'c_havok_referenced_object', 0x452c30)
             normalize_table(result, OBJECT - HEAP + 0x10, original, symbols, 'c_sized_reference', 0x452c30)
-            normalize_table(result, OBJECT - HEAP + 0x18, original, symbols, 'lane_a_constraint_interface', 0x415340)
+            normalize_table(result, OBJECT - HEAP + 0x18, original, symbols, 's_havok_constraint_interface', 0x415340)
             assert result[A - HEAP + 6:A - HEAP + 8] == data[A - HEAP + 6:A - HEAP + 8]
             assert result[B - HEAP + 6:B - HEAP + 8] == data[B - HEAP + 6:B - HEAP + 8]
             results.append((result, calls))

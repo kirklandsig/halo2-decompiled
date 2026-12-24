@@ -31,7 +31,7 @@ void creature_set_controlled(long arg_0, bool arg_1);
 bool swarm_add_creature(long arg_0, long arg_1)
 {
 	bool local_2 = false;
-	byte *local_4 = g_5044c8->data;
+	byte *local_4 = g_swarms->data;
 	long local_5 = (arg_0 & 0xffff) * sizeof(s_swarm_chain_view);
 	s_swarm_chain_view *local_0 = (s_swarm_chain_view *)(local_4 + local_5);
 	s_handler_object_view *local_1 = handler_object_get(arg_1);
@@ -68,18 +68,18 @@ inline long render_sort_type_from_flags(bool first, bool second)
 // @retail 0x662f0
 void network_configuration_initialize()
 {
-	if (g_477058.definition && g_477058.definition->initialize_defaults)
+	if (g_network_configuration_online_file.definition && g_network_configuration_online_file.definition->initialize_defaults)
 	{
-		bool success = g_477058.definition->initialize_defaults(&g_477058);
+		bool success = g_network_configuration_online_file.definition->initialize_defaults(&g_network_configuration_online_file);
 
 		if (success)
-			g_477058.field_4 |= (1 << 1);
+			g_network_configuration_online_file.field_4 |= (1 << 1);
 		else
-			g_477058.field_4 &= ~(1 << 1);
+			g_network_configuration_online_file.field_4 &= ~(1 << 1);
 		if (success)
-			g_477058.field_4 |= (1 << 3);
+			g_network_configuration_online_file.field_4 |= (1 << 3);
 		else
-			g_477058.field_4 &= ~(1 << 3);
+			g_network_configuration_online_file.field_4 &= ~(1 << 3);
 	}
 }
 

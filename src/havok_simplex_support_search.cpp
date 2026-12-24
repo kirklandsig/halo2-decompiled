@@ -8,7 +8,7 @@
 #include <math.h>
 #include <xmmintrin.h>
 
-extern __declspec(align(16)) const unsigned long g_4124a0[4];
+extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
 // a packed vector with native copy operations
 struct s_havok_simplex_vector
@@ -137,7 +137,7 @@ public:
 // @retail 0x3093e0
 void c_havok_simplex_support_search::havok_simplex_choose_farther_support(__m128 const *direction, __m128 const *origin, s_havok_projected_support_point *out)
 {
-	__m128 const opposite = _mm_xor_ps(*direction, *(__m128 const *)g_4124a0);
+	__m128 const opposite = _mm_xor_ps(*direction, *(__m128 const *)g_havok_vector_sign_mask);
 	s_havok_shape_pair_support along;
 	((c_havok_pair_support_query *)this)->havok_pair_get_support_points(direction, &along);
 	((c_havok_pair_support_query *)this)->havok_pair_get_support_points(&opposite, &out->support);
@@ -159,7 +159,7 @@ void c_havok_simplex_support_search::havok_simplex_choose_farther_support(__m128
 // @retail 0x3094d0
 c_havok_simplex_test_result c_havok_simplex_support_search::havok_simplex_add_first_vertex(s_havok_penetration_result *out)
 {
-	__m128 direction = _mm_xor_ps(position, *(__m128 const *)g_4124a0);
+	__m128 direction = _mm_xor_ps(position, *(__m128 const *)g_havok_vector_sign_mask);
 	if (dot3_3093e0(direction, direction) <= 0.001f)
 	{
 		direction.m128_f32[0] = 0.0f;
@@ -192,7 +192,7 @@ void c_havok_simplex_support_search::havok_simplex_add_second_vertex()
 	((c_havok_pair_support_query *)this)->havok_pair_get_support_points(direction, &along);
 	__m128 const along_offset = _mm_sub_ps(_mm_sub_ps(along.first, along.second_placed), differences[0]);
 	float const along_distance = dot3_3093e0(along_offset, along_offset);
-	__m128 const opposite = _mm_xor_ps(*direction, *(__m128 const *)g_4124a0);
+	__m128 const opposite = _mm_xor_ps(*direction, *(__m128 const *)g_havok_vector_sign_mask);
 	s_havok_shape_pair_support against;
 	((c_havok_pair_support_query *)this)->havok_pair_get_support_points(&opposite, &against);
 	__m128 const against_offset = _mm_sub_ps(_mm_sub_ps(against.first, against.second_placed), differences[0]);

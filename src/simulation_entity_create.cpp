@@ -61,7 +61,7 @@ void replication_table_update_chain(s_handle_peers *peers, long handle);
 // @retail 0xb57d0
 long simulation_entity_new(long handler_index, long object_index)
 {
-	s_world *world = (s_world *)g_4cf77c;
+	s_world *world = (s_world *)g_simulation_shared_game;
 	long state = world->state;
 	long result = NONE;
 	if (state == 4 || state == 5)
@@ -82,7 +82,7 @@ long simulation_entity_new(long handler_index, long object_index)
 bool simulation_entities_new(long *identifiers, long count, long const *handler_indices, long const *object_indices)
 {
 	bool result = false;
-	s_world *world = (s_world *)g_4cf77c;
+	s_world *world = (s_world *)g_simulation_shared_game;
 	long state = world->state;
 	if (state == 4 || state == 5)
 	{
@@ -106,7 +106,7 @@ bool simulation_entities_new(long *identifiers, long count, long const *handler_
 // @retail 0xb5920
 void simulation_entity_delete(long identifier, long object_index)
 {
-	s_world *world = (s_world *)g_4cf77c;
+	s_world *world = (s_world *)g_simulation_shared_game;
 	long state = world->state;
 	if (state == 4 || state == 5)
 	{
@@ -163,7 +163,7 @@ struct s_object_header
 void simulation_entity_mark_changed(long index, dword mask)
 {
 	long const *index_reference = &index;
-	s_world *world = (s_world *)g_4cf77c;
+	s_world *world = (s_world *)g_simulation_shared_game;
 	long state = world->state;
 
 	if (state == 4 || state == 5)
@@ -185,7 +185,7 @@ void simulation_entity_mark_changed(long index, dword mask)
 // @retail 0xb7360
 void object_wake_with_parents(long object_index)
 {
-	s_record_pool *data = g_4e0300;
+	s_record_pool *data = g_object_headers;
 	s_object_header *headers = (s_object_header *)data->data;
 	s_object_header *header = &headers[object_index & 0xffff];
 
@@ -222,7 +222,7 @@ PRIVATE __forceinline point3f *transform_parent_point(transform4x3f const *matri
 // @retail 0xb9dd0
 point3f *object_get_world_position(long object_index, point3f *result)
 {
-    s_object_header *headers = (s_object_header *)g_4e0300->data;
+    s_object_header *headers = (s_object_header *)g_object_headers->data;
     s_object *object = headers[object_index & 0xffff].object;
     if (object->parent_index == NONE)
     {
@@ -252,7 +252,7 @@ struct s_entity_model_ab
 // @retail 0xb5990
 long simulation_entity_type_from_definition(long tag_index, bool flag)
 {
-    s_entity_definition_ab *definition = (s_entity_definition_ab *)g_4e3b44[tag_index & 0xffff].bytes;
+    s_entity_definition_ab *definition = (s_entity_definition_ab *)g_tag_instances[tag_index & 0xffff].bytes;
     long result = NONE;
     switch (definition->kind)
     {
@@ -269,7 +269,7 @@ long simulation_entity_type_from_definition(long tag_index, bool flag)
     case 6:
         if (definition->model_index != NONE)
         {
-            s_entity_model_ab *model = (s_entity_model_ab *)g_4e3b44[definition->model_index & 0xffff].bytes;
+            s_entity_model_ab *model = (s_entity_model_ab *)g_tag_instances[definition->model_index & 0xffff].bytes;
             if (model->count > 0 && (*(long *)(model->entries + 0xbc) > 0 || *(long *)(model->entries + 0xe0) > 0))
                 goto model_kind;
         }
@@ -298,7 +298,7 @@ void __stdcall simulation_event_send_excluding_player(long player_index, long ty
     long size, void const *data, long timeout)
 {
     long entities[2];
-    s_world *world = (s_world *)g_4cf77c;
+    s_world *world = (s_world *)g_simulation_shared_game;
     long state = world->state;
     if (state == 4 || state == 5)
     {
@@ -315,11 +315,11 @@ void __stdcall simulation_event_send_excluding_player(long player_index, long ty
             dword mask = NONE;
             if (state != 3 && state != 5 && player_index != NONE)
             {
-                byte *player = g_4e8c24->data + (player_index & 0xffff) * 0x21c;
+                byte *player = g_player_records->data + (player_index & 0xffff) * 0x21c;
                 if (*(short *)(player + 0x1a) != NONE)
                 {
-                    s_machine_address const *address = (s_machine_address const *)((byte *)g_4e8c20 + 0x30) + *(short *)(player + 0x1a);
-                    long index = simulation_watcher_find_machine(*(s_simulation_world_owner **)g_4cf77c, address);
+                    s_machine_address const *address = (s_machine_address const *)((byte *)g_local_player_assignments + 0x30) + *(short *)(player + 0x1a);
+                    long index = simulation_watcher_find_machine(*(s_simulation_world_owner **)g_simulation_shared_game, address);
                     if (index != NONE)
                         mask = ~(1 << index);
                 }
@@ -335,7 +335,7 @@ void __stdcall simulation_event_send_to_player(long player_index, long type, lon
     long size, void const *data, long timeout)
 {
     long entities[2];
-    s_world *world = (s_world *)g_4cf77c;
+    s_world *world = (s_world *)g_simulation_shared_game;
     long state = world->state;
     if (state == 4 || state == 5)
     {
@@ -351,11 +351,11 @@ void __stdcall simulation_event_send_to_player(long player_index, long type, lon
         {
             if (state != 3 && state != 5 && player_index != NONE)
             {
-                byte *player = g_4e8c24->data + (player_index & 0xffff) * 0x21c;
+                byte *player = g_player_records->data + (player_index & 0xffff) * 0x21c;
                 if (*(short *)(player + 0x1a) != NONE)
                 {
-                    s_machine_address const *address = (s_machine_address const *)((byte *)g_4e8c20 + 0x30) + *(short *)(player + 0x1a);
-                    long index = simulation_watcher_find_machine(*(s_simulation_world_owner **)g_4cf77c, address);
+                    s_machine_address const *address = (s_machine_address const *)((byte *)g_local_player_assignments + 0x30) + *(short *)(player + 0x1a);
+                    long index = simulation_watcher_find_machine(*(s_simulation_world_owner **)g_simulation_shared_game, address);
                     if (index != NONE)
                         simulation_event_send_to_machines(distribution, type, count, count > 0 ? entities : 0,
                             1 << index, size, data, timeout);

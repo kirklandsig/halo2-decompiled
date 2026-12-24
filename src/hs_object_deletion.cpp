@@ -30,7 +30,7 @@ void __stdcall hs_objects_delete_by_type(long arg_0)
     if (arg_0 & 2)
     {
         s_record_pool_iterator local_0;
-        local_0.data = g_4e8c24;
+        local_0.data = g_player_records;
         local_0.index = NONE;
         s_hs_deletion_player *local_1;
         while ((local_1 = (s_hs_deletion_player *)data_iterator_next_inlined(&local_0)) != NULL)

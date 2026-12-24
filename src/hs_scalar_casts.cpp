@@ -90,10 +90,10 @@ script_value __stdcall hs_cast_narrow_integer(script_value v)
 	return v;
 }
 
-// Slots of the type cast table g_4f5770 (hs_evaluation.cpp), wanted type * 62 + returned type; they start at
+// Slots of the type cast table g_hs_type_cast_table (hs_evaluation.cpp), wanted type * 62 + returned type; they start at
 // zero, as in retail, and hs_cast_table_initialize (hs_cast_table.cpp) stores these casts into them at run time
 // (verified at 0x20a1b7..0x20a252: its stores go to 0x4f5c60, 0x4f5c64, ... inside the table at 0x4f5770). The
 // names are the table's own slots, not storage of their own.
 typedef script_value (__stdcall *script_cast_proc)(script_value);
 typedef long (__stdcall *t_runtime_cast)(long);
-extern t_runtime_cast g_4f5770[0x3e * 0x3e];
+extern t_runtime_cast g_hs_type_cast_table[0x3e * 0x3e];

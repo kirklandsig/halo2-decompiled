@@ -32,8 +32,8 @@ struct s_effect_beam_material_record
 	void *state;
 };
 
-s_effect_beam_render_entry g_4e92e8[64];
-long g_4e92e0;
+s_effect_beam_render_entry g_effect_beam_queue[64];
+long g_effect_beam_queue_count;
 
 struct s_tag_data { long size; byte *address; };
 struct s_shader_cache;
@@ -41,7 +41,7 @@ struct s_cache_record;
 struct s_sort_record;
 
 #if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
-extern dword g_4b8348;
+extern dword g_render_state_stipple_enabled;
 #endif
 
 real tag_function_evaluate_fraction(void const *function, real input, real range);
@@ -69,10 +69,10 @@ void __stdcall effect_beam_draw_pass(byte *definition, point3f const *position, 
 
 static __forceinline long const *effect_beam_get_material_reference(long tag)
 {
-	dword group = *(dword *)((byte *)g_4e3b44 + (short)tag * 16);
+	dword group = *(dword *)((byte *)g_tag_instances + (short)tag * 16);
 	if (group == 'PRTM' || group == 'prt3')
 		return particle_get_tag_interface(tag)->particle_get_material_parameters();
-	byte *definition = *(byte **)((byte *)g_4e3b44 + (tag & 0xffff) * 16 + 8);
+	byte *definition = *(byte **)((byte *)g_tag_instances + (tag & 0xffff) * 16 + 8);
 	return *(long const **)(definition + 0x24);
 }
 
@@ -81,7 +81,7 @@ static __forceinline long const *effect_beam_get_material_reference(long tag)
 void __stdcall effect_beam_on_material_draw(long unused0, long unused1, long row, long column,
 	long element, long entry, void *unused6)
 {
-	s_effect_beam_render_entry *render = &g_4e92e8[entry];
+	s_effect_beam_render_entry *render = &g_effect_beam_queue[entry];
 	effect_beam_draw_pass(render->definition, &render->position, &render->forward, render->value,
 		row, column, element, entry);
 }
@@ -92,7 +92,7 @@ long __stdcall effect_beam_fill_material_record(long tag, long unused1, long row
 	long element, long unused5, s_effect_beam_material_record *material)
 {
 	long model = *effect_beam_get_material_reference(tag);
-	byte *local_0f244f = *(byte **)((byte *)g_4e3b44 + (model & 0xffff) * 16 + 8);
+	byte *local_0f244f = *(byte **)((byte *)g_tag_instances + (model & 0xffff) * 16 + 8);
 	byte *tables = *(byte **)(local_0f244f + 0x5c);
 	word *rows = *(word **)(tables + 4);
 	word *columns = *(word **)(tables + 0xc);
@@ -100,7 +100,7 @@ long __stdcall effect_beam_fill_material_record(long tag, long unused1, long row
 	long column_index = (rows[row * 5] & 0x1ff) + column;
 	long element_index = (columns[column_index] & 0x1ff) + element;
 	long selected = *(long *)(elements + element_index * 10 + 4);
-	byte *selected_definition = *(byte **)((byte *)g_4e3b44 + (selected & 0xffff) * 16 + 8);
+	byte *selected_definition = *(byte **)((byte *)g_tag_instances + (selected & 0xffff) * 16 + 8);
 	byte *definition = *(byte **)(*(byte **)(selected_definition + 0x20) + 4);
 	material->definition = definition;
 	material->mode = 3;
@@ -112,7 +112,7 @@ long __stdcall effect_beam_fill_material_record(long tag, long unused1, long row
 	long dependency = *(long *)(material->definition + 0x100);
 	if (dependency != NONE)
 	{
-		byte *dependency_definition = *(byte **)((byte *)g_4e3b44 + (dependency & 0xffff) * 16 + 8);
+		byte *dependency_definition = *(byte **)((byte *)g_tag_instances + (dependency & 0xffff) * 16 + 8);
 		if (*(dword *)(dependency_definition + 4) > 8)
 		{
 			byte *data = *(byte **)(dependency_definition + 8);
@@ -127,9 +127,9 @@ long __stdcall effect_beam_fill_material_record(long tag, long unused1, long row
 // @retail 0x156e10
 void __stdcall effect_beam_on_transparent_draw(long const *entry)
 {
-	s_effect_beam_render_entry *render = &g_4e92e8[*entry];
+	s_effect_beam_render_entry *render = &g_effect_beam_queue[*entry];
 	long model = *effect_beam_get_material_reference(*(long *)(render->definition + 4));
-	byte *definition = *(byte **)((byte *)g_4e3b44 + (model & 0xffff) * 16 + 8);
+	byte *definition = *(byte **)((byte *)g_tag_instances + (model & 0xffff) * 16 + 8);
 	byte *tables = *(byte **)(definition + 0x5c);
 	word *rows = *(word **)(tables + 4);
 	word *columns = *(word **)(tables + 0xc);
@@ -169,7 +169,7 @@ void __stdcall effect_beam_draw_pass(byte *definition, point3f const *position, 
 	real value, long row, long column, long element, long entry)
 {
 	long model = *effect_beam_get_material_reference(*(long *)(definition + 4));
-	byte *local_0f244f = *(byte **)((byte *)g_4e3b44 + (model & 0xffff) * 16 + 8);
+	byte *local_0f244f = *(byte **)((byte *)g_tag_instances + (model & 0xffff) * 16 + 8);
 	byte *tables = *(byte **)(local_0f244f + 0x5c);
 	word *rows = *(word **)(tables + 4);
 	word *columns = *(word **)(tables + 0xc);
@@ -177,7 +177,7 @@ void __stdcall effect_beam_draw_pass(byte *definition, point3f const *position, 
 	long column_index = (rows[row * 5] & 0x1ff) + column;
 	long element_index = (columns[column_index] & 0x1ff) + element;
 	long selected = *(long *)(elements + element_index * 10 + 4);
-	byte *selected_definition = *(byte **)((byte *)g_4e3b44 + (selected & 0xffff) * 16 + 8);
+	byte *selected_definition = *(byte **)((byte *)g_tag_instances + (selected & 0xffff) * 16 + 8);
 	byte *material = *(byte **)(*(byte **)(selected_definition + 0x20) + 4);
 	s_tag_data const *width_curve = (s_tag_data *)(definition + 0x1c);
 	real width = tag_function_evaluate_fraction(width_curve, value, 0.0f);
@@ -191,14 +191,14 @@ void __stdcall effect_beam_draw_pass(byte *definition, point3f const *position, 
 	if (color_curve->address && color_curve->size > 0)
 		unpack_color3f(tag_function_get_packed_color(color_curve, color_value), (color3f *)&color.red);
 	else
-		*(color3f *)&color.red = *(color3f const *)&g_4686cc->red;
+		*(color3f *)&color.red = *(color3f const *)&g_color_argb_white->red;
 	color.alpha = effect_beam_evaluate_curve((s_tag_data *)(definition + 0x14), value);
 	effect_beam_clamp_color_component(&color.alpha);
 	effect_beam_clamp_color_component(&color.red);
 	effect_beam_clamp_color_component(&color.green);
 	effect_beam_clamp_color_component(&color.blue);
 	real attributes[8] = {0.0f, 0.0f, 1.0f, 1.0f, 0.0f, width * -0.5f, length, width};
-	g_4b8348 = 0;
+	g_render_state_stipple_enabled = 0;
 	D3DDevice_SetRenderState(D3DRS_STIPPLEENABLE, 0);
 	real matrix[12] = {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
 	D3DDevice_SetVertexShaderConstant(0x4e, matrix, 3);
@@ -208,8 +208,8 @@ void __stdcall effect_beam_draw_pass(byte *definition, point3f const *position, 
 	texture_stages_apply();
 	vertex_shader_load((s_shader_cache *)g_shader_storage.data, *(long *)(material + 0x100), 8);
 	vertex_streams_reset(g_shader_storage.data);
-	*(byte const **)(g_shader_storage.data + 0x8c) = g_43f408[43];
-	if (*(byte const **)(g_shader_storage.data + 0xcc) != g_43f408[43])
+	*(byte const **)(g_shader_storage.data + 0x8c) = g_vertex_stream_descriptor_table[43];
+	if (*(byte const **)(g_shader_storage.data + 0xcc) != g_vertex_stream_descriptor_table[43])
 		g_shader_storage.data[0x20c] = 1;
 	vertex_shader_apply(g_shader_storage.data);
 	effect_sprite_upload_shader_constants();
@@ -223,13 +223,13 @@ void __stdcall effect_beam_draw_pass(byte *definition, point3f const *position, 
 void effect_beam_queue_draw(s_effect_beam *beam, real progress, transform4x3f const *matrix)
 {
 	byte *definition = (byte *)beam;
-	if (*(long *)(definition + 4) == NONE || g_4e92e0 >= 64)
+	if (*(long *)(definition + 4) == NONE || g_effect_beam_queue_count >= 64)
 		return;
 	long model = *effect_beam_get_material_reference(*(long *)(definition + 4));
-	byte *local_0f244f = *(byte **)((byte *)g_4e3b44 + (model & 0xffff) * 16 + 8);
+	byte *local_0f244f = *(byte **)((byte *)g_tag_instances + (model & 0xffff) * 16 + 8);
 	byte *tables = *(byte **)(local_0f244f + 0x5c);
 	dword flags = *(dword *)(*(byte **)(tables + 4) + 2);
-	s_effect_beam_render_entry *entry = &g_4e92e8[g_4e92e0];
+	s_effect_beam_render_entry *entry = &g_effect_beam_queue[g_effect_beam_queue_count];
 	real yaw = effect_beam_evaluate_curve((s_tag_data *)(definition + 0x2c), progress) * 0.01745329238474369f;
 	real pitch = effect_beam_evaluate_curve((s_tag_data *)(definition + 0x34), progress) * 0.01745329238474369f;
 	entry->definition = definition;
@@ -247,7 +247,7 @@ void effect_beam_queue_draw(s_effect_beam *beam, real progress, transform4x3f co
 		byte *record = (byte *)transparent_queue_new_item();
 		if (record)
 		{
-			*(long *)(record + 0x24) = g_4e92e0;
+			*(long *)(record + 0x24) = g_effect_beam_queue_count;
 			vector3f delta;
 
 			vector3d_from_points3d(&g_frame_storage.camera.position, &entry->position, &delta);
@@ -260,8 +260,8 @@ void effect_beam_queue_draw(s_effect_beam *beam, real progress, transform4x3f co
 	}
 	if (flags & 0xffff7fff)
 		render_queue_add_material(0, *(long *)(definition + 4), 10000.0f, 5, NONE, 0xffffffff, 0,
-			(t_record_fill)effect_beam_fill_material_record, (dword)effect_beam_on_material_draw, (void *)g_4e92e0);
-	++g_4e92e0;
+			(t_record_fill)effect_beam_fill_material_record, (dword)effect_beam_on_material_draw, (void *)g_effect_beam_queue_count);
+	++g_effect_beam_queue_count;
 }
 
 s_function_context_storage g_function_context_storage;

@@ -106,7 +106,7 @@ void __stdcall physics_model_build_link_mask(s_havok_component *component, s_phy
 long havok_component_select_collision_layer(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {
 	long object_index = component->object_index;
-	long type = ((s_physics_object_header *)g_4e0300->data)[object_index & 0xffff].type;
+	long type = ((s_physics_object_header *)g_object_headers->data)[object_index & 0xffff].type;
 	s_physics_rigid_body *rigid_body = &owner->model->rigid_bodies[rigid_body_index];
 	long result;
 
@@ -374,7 +374,7 @@ public:
 long __cdecl havok_parts_sum_mass_and_inertia(s_physics_mass_array const *array, s_physics_mass *result);
 void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
 int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *out);
-extern transform4x3f *g_4687d0;
+extern transform4x3f *g_real_math_identity_matrix4x3;
 
 PRIVATE __forceinline void physics_mass_frame(transform4x3f const *matrix, hkTransform *out)
 {
@@ -449,9 +449,9 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
         {
             byte *first = (byte *)owner->model->rigid_bodies + first_index * 0x90;
             byte *model = *(byte **)((byte *)owner + 0x44);
-            byte *render = g_4e3b44[*(long *)(model + 4) & 0xffff].bytes;
+            byte *render = g_tag_instances[*(long *)(model + 4) & 0xffff].bytes;
             transform4x3f const *root = *(short *)first != NONE ?
-                (transform4x3f *)(*(byte **)(render + 0x4c) + *(short *)first * 0x60 + 0x28) : g_4687d0;
+                (transform4x3f *)(*(byte **)(render + 0x4c) + *(short *)first * 0x60 + 0x28) : g_real_math_identity_matrix4x3;
             c_havok_reference_counted *shapes[64];
             shapes[0] = *(c_havok_reference_counted **)(first + 0x38);
             if (!preserve_wrapper && ((c_physics_shape_view *)shapes[0])->type() == 0x13)
@@ -459,7 +459,7 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
             shapes[0]->reference_count++;
             if (first[0x8e] & 1)
                 *special = true;
-            c_physics_allocation_view *allocator = (c_physics_allocation_view *)g_480118;
+            c_physics_allocation_view *allocator = (c_physics_allocation_view *)g_havok_memory_allocator;
             s_physics_mass_array array;
             long entries = *output_count;
             array.data = (s_physics_mass_entry *)allocator->allocate(entries * 0x90, 0x12);
@@ -500,7 +500,7 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
                     child = *(c_physics_shape_view **)((byte *)child + 0xc);
                 if (transformed)
                 {
-                    void *storage = ((c_physics_allocation_view *)g_480118)->allocate(0x50, 0x22);
+                    void *storage = ((c_physics_allocation_view *)g_havok_memory_allocator)->allocate(0x50, 0x22);
                     c_child_transform *wrapper = storage ? new (storage) c_child_transform(child) : NULL;
                     wrapper->transform = transform;
                     child = (c_physics_shape_view *)wrapper;
@@ -519,7 +519,7 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
             havok_parts_sum_mass_and_inertia(&array, &aggregate);
             *mass = aggregate.mass;
             *center = aggregate.center;
-            c_physics_allocation_view *list_allocator = (c_physics_allocation_view *)g_480118;
+            c_physics_allocation_view *list_allocator = (c_physics_allocation_view *)g_havok_memory_allocator;
             *inertia = aggregate.inertia;
             void *storage = list_allocator->allocate(0x38, 0x22);
             *(word *)((byte *)storage + 4) = 0x38;
@@ -527,7 +527,7 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
             for (long i = 0; i < *output_count; i++)
                 havok_reference_remove(shapes[i]);
             if (!(array.capacity & 0x80000000))
-                ((c_physics_allocation_view *)g_480118)->release(array.data, (array.capacity & 0x7fffffff) * 0x90, 0x12);
+                ((c_physics_allocation_view *)g_havok_memory_allocator)->release(array.data, (array.capacity & 0x7fffffff) * 0x90, 0x12);
         }
         *mixed = flagged != *output_count;
         return result;

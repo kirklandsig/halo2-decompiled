@@ -14,7 +14,7 @@ void hs_thread_return_value(long thread_index, long value);
 long *__stdcall hs_evaluate_frame_collect_parameters(long thread_index, short parameter_count, short const *parameter_types, bool initialize);
 
 /* a constant 0 of code not decompiled yet, defined beside the stubs */
-extern long const g_444ae0;
+extern long const g_sound_source_default_gain;
 
 /* callees not decompiled yet (stubs in src/stubs/lane_a.cpp) */
 void __stdcall hs_objects_delete_by_type(long index);

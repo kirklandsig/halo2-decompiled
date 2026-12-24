@@ -12,21 +12,21 @@
 /* the static memory pool (defined with the sound code, sound_driver_voices_and_fades.cpp) */
 
 /* xmemalloc_overrides.cpp */
-extern void *g_510c3c;
-extern bool g_510c40;
+extern void *g_sound_driver_static_block;
+extern bool g_sound_driver_static_block_used;
 
 // Takes a small aligned block from the static memory pool and marks it free.
 // @retail 0x12c040
 void sound_driver_static_block_initialize(void)
 {
-	byte *top = (byte *)(g_pool_storage.size + g_pool_storage.base);
+	byte *top = (byte *)(g_game_state_block.size + g_game_state_block.base);
 	byte *memory = (byte *)(((dword)top + 15) & ~15);
 	long aligned_size = (memory - top) + 0xcc;
 
-	g_pool_storage.size += aligned_size;
-	crc32_add_bytes(&g_pool_storage.checksum, &aligned_size, sizeof(aligned_size));
-	g_510c3c = memory;
-	g_510c40 = false;
+	g_game_state_block.size += aligned_size;
+	crc32_add_bytes(&g_game_state_block.checksum, &aligned_size, sizeof(aligned_size));
+	g_sound_driver_static_block = memory;
+	g_sound_driver_static_block_used = false;
 }
 
 // Hands out the static block for the first object type and uses the default allocator for all others.
@@ -37,9 +37,9 @@ LPVOID WINAPI sound_driver_static_block_allocate(SIZE_T dwSize, DWORD dwAllocAtt
 
 	if (attributes->dwObjectType == 1)
 	{
-		void *block = g_510c3c;
+		void *block = g_sound_driver_static_block;
 
-		g_510c40 = true;
+		g_sound_driver_static_block_used = true;
 		if (attributes->dwZeroInitialize)
 		{
 			memset(block, 0, 0xcc);

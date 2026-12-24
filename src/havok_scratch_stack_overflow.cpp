@@ -8,7 +8,7 @@
 void *c_havok_abstract_allocator::method9(long size)
 {
 	long capacity = size > 0x1000 ? size : 0x1000;
-	char *page = (char *)((c_havok_abstract_allocator *)g_480118)->allocate16(capacity + 16, 0x12);
+	char *page = (char *)((c_havok_abstract_allocator *)g_havok_memory_allocator)->allocate16(capacity + 16, 0x12);
 	memcpy(page, m_unknown08, sizeof(m_unknown08));
 	char *payload = page + 16;
 	m_unknown08[3] = (long)payload;
@@ -24,5 +24,5 @@ void c_havok_abstract_allocator::method10(void *block, long size)
 	char *page = (char *)m_unknown08[3] - 16;
 	long capacity = m_unknown08[1] + size + 16;
 	memcpy(m_unknown08, page, sizeof(m_unknown08));
-	((c_havok_abstract_allocator *)g_480118)->deallocate16(page, capacity, 0x12);
+	((c_havok_abstract_allocator *)g_havok_memory_allocator)->deallocate16(page, capacity, 0x12);
 }

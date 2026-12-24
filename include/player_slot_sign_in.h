@@ -60,7 +60,7 @@ struct s_player_slot_view_04
 
 inline s_player_slot_profile *player_slot_profile_get(long player)
 {
-	return &((s_player_slot_sign_in_view *)g_54e8e0)[player].profile;
+	return &((s_player_slot_sign_in_view *)g_player_slots)[player].profile;
 }
 
 /* the next controller after this one (NONE after the last) */

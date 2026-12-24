@@ -53,7 +53,7 @@ long cache_file_get_maximum_size(long type);
 
 s_cache_file_globals cache_file_globals;
 
-#define CACHE_TAG_INSTANCES ((s_cache_tag_instance *)g_4e3b44)
+#define CACHE_TAG_INSTANCES ((s_cache_tag_instance *)g_tag_instances)
 
 // @retail 0x122870
 bool cache_header_verify(s_cache_header const *header)
@@ -93,25 +93,25 @@ bool __stdcall version_is_compatible(char const *version);
 #if GAME_BUILD // fields of the saved preferences in the whole game
 #include "saved_preferences.h"
 #else
-long g_510a08;
-extern bool g_510819;
+long g_global_preferences_map_cache_version;
+extern bool g_global_preferences_dirty;
 #endif
 
 /* the scenario tag of the loaded map */
-extern long g_4686c0;
+extern long g_loaded_scenario_datum;
 
 /* takes size bytes, rounded up to whole pages, from the bottom of the
    current physical memory stage; NULL when it is full */
 static __forceinline void *physical_memory_malloc_low(long size, dword protect)
 {
 	void *result = NULL;
-	long stage = g_global_f9ae07.field_0;
-	long *bottom = &g_global_f9ae07.field_c_6[stage];
+	long stage = g_physical_memory_stages.field_0;
+	long *bottom = &g_physical_memory_stages.field_c_6[stage];
 	long aligned_size = (size + 0xfff) & 0xfffff000;
-	long address = g_global_f9ae07.field_c_6[stage];
+	long address = g_physical_memory_stages.field_c_6[stage];
 	long top = address + aligned_size;
 
-	if (top <= g_global_f9ae07.field_20[stage])
+	if (top <= g_physical_memory_stages.field_20[stage])
 	{
 		*bottom = top;
 		result = (void *)address;
@@ -141,8 +141,8 @@ bool cache_files_load_map(char const *map_name)
 	long scenario_index = NONE;
 	bool result = false;
 
-	g_557c90.current = cache_file_find(map_name);
-	s_cache_file *file = &g_557c90.files[g_557c90.current];
+	g_cache_file_table.current = cache_file_find(map_name);
+	s_cache_file *file = &g_cache_file_table.files[g_cache_file_table.current];
 	cache_file_globals.header = *(s_cache_header *)file->unknown04;
 	if (cache_header_verify(&cache_file_globals.header) && version_is_compatible(cache_file_globals.header.build_version))
 	{
@@ -154,8 +154,8 @@ bool cache_files_load_map(char const *map_name)
 				cache_file_sector_align(cache_file_globals.header.tag_data_size), cache_file_globals.field_4_7);
 			if (!result)
 			{
-				g_510a08 = 0;
-				g_510819 = true;
+				g_global_preferences_map_cache_version = 0;
+				g_global_preferences_dirty = true;
 			}
 			else
 			{
@@ -164,8 +164,8 @@ bool cache_files_load_map(char const *map_name)
 					(byte *)cache_file_globals.field_4_7 - cache_file_globals.header.unknown18 + cache_file_globals.header.unknown1c);
 				if (!result)
 				{
-					g_510a08 = 0;
-					g_510819 = true;
+					g_global_preferences_map_cache_version = 0;
+					g_global_preferences_dirty = true;
 				}
 				else
 				{
@@ -176,15 +176,15 @@ bool cache_files_load_map(char const *map_name)
 					if (result)
 					{
 						cache_file_globals.tags = tags;
-						g_4e3b44 = (s_tag_instance *)tags->instances;
+						g_tag_instances = (s_tag_instance *)tags->instances;
 						result = true;
 						cache_file_globals.loaded = result;
 						scenario_index = tags->scenario_index;
 					}
 					else
 					{
-						g_510a08 = 0;
-						g_510819 = true;
+						g_global_preferences_map_cache_version = 0;
+						g_global_preferences_dirty = true;
 					}
 				}
 			}
@@ -194,20 +194,20 @@ bool cache_files_load_map(char const *map_name)
 	{
 		if (cache_file_globals.field_4_7)
 			cache_file_globals.field_4_7 = NULL;
-		if (g_557c90.current != NONE)
+		if (g_cache_file_table.current != NONE)
 		{
 			cache_files_wait_for_reads();
-			g_557c90.current = NONE;
+			g_cache_file_table.current = NONE;
 		}
 		/* a statement the release build compiles out: retail keeps the
 		   close's join as its own block (the instance table is reloaded there) */
 		do {} while (false);
 	}
-	g_4686c0 = scenario_index;
+	g_loaded_scenario_datum = scenario_index;
 	if (scenario_index != NONE)
 	{
-		g_4e0350 = (s_palette_source_globals *)CACHE_TAG_INSTANCES[scenario_index & 0xffff].address;
-		g_4e034c = (s_tag_header_globals *)CACHE_TAG_INSTANCES[cache_file_globals.tags->globals_index & 0xffff].address;
+		g_scenario = (s_palette_source_globals *)CACHE_TAG_INSTANCES[scenario_index & 0xffff].address;
+		g_globals_tag = (s_tag_header_globals *)CACHE_TAG_INSTANCES[cache_file_globals.tags->globals_index & 0xffff].address;
 		return true;
 	}
 	return result;
@@ -216,15 +216,15 @@ bool cache_files_load_map(char const *map_name)
 // @retail 0x122af0
 void cache_files_dispose_map(void)
 {
-	if (g_557c90.current != NONE)
+	if (g_cache_file_table.current != NONE)
 	{
 		cache_files_wait_for_reads();
-		g_557c90.current = NONE;
+		g_cache_file_table.current = NONE;
 	}
 	cache_file_globals.loaded = false;
 	cache_file_globals.field_4_7 = NULL;
 	memset(&cache_file_globals.header, 0, sizeof(cache_file_globals.header));
-	g_4e3b44 = NULL;
+	g_tag_instances = NULL;
 	cache_file_globals.tags = NULL;
 	cache_file_globals.bsp = NULL;
 }
@@ -372,10 +372,10 @@ bool cache_file_read_and_wait(unsigned __int64 location, long size, void *buffer
 long map_location_get(char const *map_name);
 bool map_names_equal(char const *map_name, char const *other_map_name);
 bool cache_copy_is_pending(real *progress);
-extern char const *g_4687fc;
-extern char const *g_468800;
-extern char const *g_468804;
-extern char const *g_468808;
+extern char const *g_map_shared_path;
+extern char const *g_map_campaign_shared_path;
+extern char const *g_map_main_menu_path;
+extern char const *g_map_introduction_path;
 
 static __forceinline void cache_map_progress(char const *name, real *output)
 {
@@ -387,7 +387,7 @@ static __forceinline void cache_map_progress(char const *name, real *output)
 	}
 	else if (location == 2)
 	{
-		if (map_names_equal(g_55b4f0.path, name))
+		if (map_names_equal(g_cache_copy_globals.path, name))
 			cache_copy_is_pending(output);
 	}
 	else
@@ -406,27 +406,27 @@ real __stdcall map_load_get_progress(byte *map_name, long mode, long type)
 	real map_progress;
 	cache_map_progress((char const *)map_name, &map_progress);
 	real menu_query;
-	cache_map_progress(g_468804, &menu_query);
+	cache_map_progress(g_map_main_menu_path, &menu_query);
 	real menu_progress = menu_query;
 	real shared_query;
-	cache_map_progress(g_4687fc, &shared_query);
+	cache_map_progress(g_map_shared_path, &shared_query);
 	real shared_progress = shared_query;
 	real campaign_query;
-	cache_map_progress(g_468800, &campaign_query);
+	cache_map_progress(g_map_campaign_shared_path, &campaign_query);
 	real campaign_progress = campaign_query;
-	if (!strcmp((char const *)map_name, g_468808))
+	if (!strcmp((char const *)map_name, g_map_introduction_path))
 		map_weight = 90.0f;
 	else if (type == 0)
 		map_weight = 280.0f;
 	else if (type == 1)
 		map_weight = 100.0f;
-	long menu_state = map_location_get(g_468804);
-	long shared_state = map_location_get(g_4687fc);
-	long campaign_state = map_location_get(g_468800);
+	long menu_state = map_location_get(g_map_main_menu_path);
+	long shared_state = map_location_get(g_map_shared_path);
+	long campaign_state = map_location_get(g_map_campaign_shared_path);
 	if (menu_state == 4) menu_progress = 1.0f;
 	if (shared_state == 4) shared_progress = 1.0f;
 	if (campaign_state == 4) campaign_progress = 1.0f;
-	if (!strcmp((char const *)map_name, g_468808)) campaign_progress = 1.0f;
+	if (!strcmp((char const *)map_name, g_map_introduction_path)) campaign_progress = 1.0f;
 	real weight = 0.0f;
 	switch (type)
 	{

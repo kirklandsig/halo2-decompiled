@@ -54,7 +54,7 @@ void c_havok_reversed_bounded_agent::process_collision(void const *a, void const
 	for (; i < collector->hits->size; i++)
 	{
 		__m128 *normal = &collector->hits->data[i].normal;
-		*normal = _mm_xor_ps(*normal, *(const __m128 *)g_4124a0);
+		*normal = _mm_xor_ps(*normal, *(const __m128 *)g_havok_vector_sign_mask);
 	}
 }
 

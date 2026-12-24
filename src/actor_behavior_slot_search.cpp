@@ -24,7 +24,7 @@ s_slot_memory_entry *joint_next_unexpired_invitation(s_slot_entry_iterator *iter
 		for (; iterator->reference.unknown0 < 4; iterator->reference.unknown0++)
 		{
 			s_slot_memory_entry *entry = &actor->memory[iterator->reference.unknown0];
-			if (entry->type == iterator->reference.unknown2 && entry->time > g_510c54->game_time)
+			if (entry->type == iterator->reference.unknown2 && entry->time > g_game_time_globals->game_time)
 			{
 				result = entry;
 				break;

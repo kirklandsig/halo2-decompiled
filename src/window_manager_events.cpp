@@ -52,25 +52,25 @@ bool window_manager_channel_window_in_use(long channel, long index)
 	switch (channel)
 	{
 	case 0:
-		channel_slot_busy = index == 4 && WINDOW_IN_USE(&g_54d598.window_0);
+		channel_slot_busy = index == 4 && WINDOW_IN_USE(&g_window_manager.window_0);
 		break;
 	case 1:
-		channel_slot_busy = WINDOW_IN_USE(&g_54d598.windows_1[index]);
+		channel_slot_busy = WINDOW_IN_USE(&g_window_manager.windows_1[index]);
 		break;
 	case 2:
-		channel_slot_busy = index == 4 && WINDOW_IN_USE(&g_54d598.window_2);
+		channel_slot_busy = index == 4 && WINDOW_IN_USE(&g_window_manager.window_2);
 		break;
 	case 3:
-		channel_slot_busy = WINDOW_IN_USE(&g_54d598.windows_3[index]);
+		channel_slot_busy = WINDOW_IN_USE(&g_window_manager.windows_3[index]);
 		break;
 	case 4:
-		channel_slot_busy = index == 4 && WINDOW_IN_USE(&g_54d598.window_4);
+		channel_slot_busy = index == 4 && WINDOW_IN_USE(&g_window_manager.window_4);
 		break;
 	case 5:
-		channel_slot_busy = WINDOW_IN_USE(&g_54d598.windows_5[index]);
+		channel_slot_busy = WINDOW_IN_USE(&g_window_manager.windows_5[index]);
 		break;
 	default:
-		channel_slot_busy = index == 4 && WINDOW_IN_USE(&g_54d598.default_window);
+		channel_slot_busy = index == 4 && WINDOW_IN_USE(&g_window_manager.default_window);
 		break;
 	}
 	return channel_slot_busy;
@@ -87,28 +87,28 @@ bool window_manager_channel_in_use(long channel)
 		switch (channel)
 		{
 		case 0:
-			result = WINDOW_IN_USE(&g_54d598.window_0);
+			result = WINDOW_IN_USE(&g_window_manager.window_0);
 			index = 5;
 			break;
 		case 1:
-			result = WINDOW_IN_USE(&g_54d598.windows_1[index]);
+			result = WINDOW_IN_USE(&g_window_manager.windows_1[index]);
 			break;
 		case 2:
-			result = WINDOW_IN_USE(&g_54d598.window_2);
+			result = WINDOW_IN_USE(&g_window_manager.window_2);
 			index = 5;
 			break;
 		case 3:
-			result = WINDOW_IN_USE(&g_54d598.windows_3[index]);
+			result = WINDOW_IN_USE(&g_window_manager.windows_3[index]);
 			break;
 		case 4:
-			result = WINDOW_IN_USE(&g_54d598.window_4);
+			result = WINDOW_IN_USE(&g_window_manager.window_4);
 			index = 5;
 			break;
 		case 5:
-			result = WINDOW_IN_USE(&g_54d598.windows_5[index]);
+			result = WINDOW_IN_USE(&g_window_manager.windows_5[index]);
 			break;
 		case 6:
-			result = WINDOW_IN_USE(&g_54d598.default_window);
+			result = WINDOW_IN_USE(&g_window_manager.default_window);
 			index = 5;
 			break;
 		}
@@ -225,10 +225,10 @@ void window_manager_online_menu_open(long user_index)
 // @retail 0x1494af
 void window_manager_handle_main_menu_event(s_event const *event)
 {
-	if (event->type == 5 && event->param == 3 && online_is_logged_on() && TEST_FIELD_BIT(g_54e8e0[event->unknown04].flag5) &&
+	if (event->type == 5 && event->param == 3 && online_is_logged_on() && TEST_FIELD_BIT(g_player_slots[event->unknown04].flag5) &&
 		!player_slot_is_guest(event->unknown04) && !window_manager_channel_in_use(4) && !window_manager_channel_in_use(2) &&
 		!window_manager_channel_in_use(0) && !window_manager_channel_in_use(1) && !window_manager_channel_in_use(3) &&
-		session_matchmaking_get_stage() != 6 && session_matchmaking_get_stage() != 7 && !g_4670cd)
+		session_matchmaking_get_stage() != 6 && session_matchmaking_get_stage() != 7 && !g_screen_transition_active)
 	{
 		window_manager_online_menu_open(event->unknown04);
 	}
@@ -260,9 +260,9 @@ c_ui_screen *window_manager_open_channel_5_screen(short user_flags, long load)
 // @retail 0x14a08f
 void window_manager_send_pending_join(void)
 {
-	long join_type = g_54d598.pending_join_type;
+	long join_type = g_window_manager.pending_join_type;
 
-	if (g_54d598.pending_join_type)
+	if (g_window_manager.pending_join_type)
 	{
 		if (online_is_logged_on())
 		{
@@ -287,7 +287,7 @@ void window_manager_send_pending_join(void)
 				}
 			}
 		}
-		g_54d598.pending_join_type = 0;
+		g_window_manager.pending_join_type = 0;
 	}
 }
 
@@ -297,7 +297,7 @@ void window_manager_send_pending_join(void)
 // @retail 0x14a0d7
 bool window_manager_online_menu_can_open(long user_index)
 {
-	if (online_is_logged_on() && TEST_FIELD_BIT(g_54e8e0[user_index].flag5) && !player_slot_is_guest(user_index) &&
+	if (online_is_logged_on() && TEST_FIELD_BIT(g_player_slots[user_index].flag5) && !player_slot_is_guest(user_index) &&
 		!window_manager_channel_in_use(4) && !window_manager_channel_in_use(2) && !window_manager_channel_in_use(0) &&
 		!window_manager_channel_in_use(1) && !window_manager_channel_in_use(3) && window_manager_channel_in_use(5) &&
 		window_manager_can_accept_input(user_index))
@@ -311,23 +311,23 @@ bool window_manager_online_menu_can_open(long user_index)
 // @retail 0x14a152
 void window_manager_reset_all_windows(void)
 {
-	c_window_channel *window = &g_54d598.default_window;
+	c_window_channel *window = &g_window_manager.default_window;
 
 	window->dispose();
 	for (long index = 0; index < 5; index++)
 	{
-		g_54d598.windows_5[index].reset();
-		window = &g_54d598.windows_3[index];
+		g_window_manager.windows_5[index].reset();
+		window = &g_window_manager.windows_3[index];
 		window->reset();
-		window = &g_54d598.windows_1[index];
+		window = &g_window_manager.windows_1[index];
 		window->reset();
 		if (index == 4)
 		{
-			window = &g_54d598.window_0;
+			window = &g_window_manager.window_0;
 			window->dispose();
-			window = &g_54d598.window_4;
+			window = &g_window_manager.window_4;
 			window->dispose();
-			window = &g_54d598.window_2;
+			window = &g_window_manager.window_2;
 			window->dispose();
 		}
 	}
@@ -337,19 +337,19 @@ void window_manager_reset_all_windows(void)
 // @retail 0x14a1c3
 void window_manager_reset_windows_except_channels_1_and_5(void)
 {
-	c_window_channel *window = &g_54d598.default_window;
+	c_window_channel *window = &g_window_manager.default_window;
 
 	window->dispose();
 	for (long index = 0; index < 5; index++)
 	{
-		g_54d598.windows_3[index].reset();
+		g_window_manager.windows_3[index].reset();
 		if (index == 4)
 		{
-			window = &g_54d598.window_0;
+			window = &g_window_manager.window_0;
 			window->dispose();
-			window = &g_54d598.window_4;
+			window = &g_window_manager.window_4;
 			window->dispose();
-			window = &g_54d598.window_2;
+			window = &g_window_manager.window_2;
 			window->dispose();
 		}
 	}
@@ -359,7 +359,7 @@ void window_manager_reset_windows_except_channels_1_and_5(void)
 // @retail 0x14935c
 void window_manager_window_2_start_animation(void)
 {
-	window_channel_close_current_screen(&g_54d598.window_2);
+	window_channel_close_current_screen(&g_window_manager.window_2);
 }
 
 /* whether the game is at the main menu: channel 5's focused screen is the
@@ -369,7 +369,7 @@ bool window_manager_main_menu_focused(void)
 {
 	bool result = false;
 
-	if (game_loop_running() && g_4e6948->state == 3)
+	if (game_loop_running() && g_current_game_options->state == 3)
 	{
 		long screen = window_manager_focused_screen_id();
 
@@ -383,14 +383,14 @@ bool window_manager_main_menu_focused(void)
 
 /* the window manager's clock, in milliseconds */
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern dword g_54d5b8;
+extern dword g_window_manager_time_ms;
 #endif
 
 /* whether the main menu has been left for 200 milliseconds */
 // @retail 0x14a250
 long window_manager_away_from_main_menu(void)
 {
-	if (!window_manager_main_menu_focused() && g_54d5b8 - g_54e7fc >= 200)
+	if (!window_manager_main_menu_focused() && g_window_manager_time_ms - g_main_menu_last_focus_time >= 200)
 	{
 		return true;
 	}
@@ -408,9 +408,9 @@ void online_team_member_get_details(long task_index, XUID const *member_user_id,
 // @retail 0x1495aa
 void window_manager_update_team_task(void)
 {
-	if (g_54d598.team_task != NONE)
+	if (g_window_manager.team_task != NONE)
 	{
-		long status = online_task_poll(g_54d598.team_task);
+		long status = online_task_poll(g_window_manager.team_task);
 		bool finished = status != 0;
 
 		if (status > 0 && status <= 2)
@@ -418,23 +418,23 @@ void window_manager_update_team_task(void)
 			XUID teams[8];
 			DWORD count = 8;
 
-			online_teams_enumerate_get_results(g_54d598.team_task, &count, teams);
+			online_teams_enumerate_get_results(g_window_manager.team_task, &count, teams);
 			if ((long)count > 0)
 			{
 				long controller_index = player_slot_find_signed_in(1);
 
 				if (controller_index >= 0 && controller_index < 4)
 				{
-					online_team_get_details(g_54d598.team_task, &teams[0], (XONLINE_TEAM *)&g_54d598.team_details);
-					g_54d598.team_members_task = online_team_members_enumerate(controller_index, &teams[0]);
+					online_team_get_details(g_window_manager.team_task, &teams[0], (XONLINE_TEAM *)&g_window_manager.team_details);
+					g_window_manager.team_members_task = online_team_members_enumerate(controller_index, &teams[0]);
 				}
 			}
 		}
 
 		if (finished)
 		{
-			online_task_close(g_54d598.team_task);
-			g_54d598.team_task = NONE;
+			online_task_close(g_window_manager.team_task);
+			g_window_manager.team_task = NONE;
 		}
 	}
 }
@@ -444,9 +444,9 @@ void window_manager_update_team_task(void)
 // @retail 0x14963e
 void window_manager_update_team_members_task(void)
 {
-	if (g_54d598.team_members_task != NONE)
+	if (g_window_manager.team_members_task != NONE)
 	{
-		long status = online_task_poll(g_54d598.team_members_task);
+		long status = online_task_poll(g_window_manager.team_members_task);
 		bool finished = status != 0 && status != 1;
 
 		switch (status)
@@ -457,26 +457,26 @@ void window_manager_update_team_members_task(void)
 			XUID members[100];
 			DWORD count;
 
-			switch (g_54d598.settings.data[0])
+			switch (g_window_manager.settings.data[0])
 			{
 			case 1:
-				xuid = (XUID const *)&g_54d598.settings.data[1];
+				xuid = (XUID const *)&g_window_manager.settings.data[1];
 				break;
 			case 2:
-				xuid = (XUID const *)&g_54d598.settings.data[1];
+				xuid = (XUID const *)&g_window_manager.settings.data[1];
 				break;
 			}
 			count = 100;
-			online_team_members_enumerate_get_results(g_54d598.team_members_task, &count, members);
-			online_team_member_get_details(g_54d598.team_members_task, xuid, (XONLINE_TEAM_MEMBER *)&g_54d598.team_member_details);
+			online_team_members_enumerate_get_results(g_window_manager.team_members_task, &count, members);
+			online_team_member_get_details(g_window_manager.team_members_task, xuid, (XONLINE_TEAM_MEMBER *)&g_window_manager.team_member_details);
 			break;
 		}
 		}
 
 		if (finished)
 		{
-			online_task_close(g_54d598.team_members_task);
-			g_54d598.team_members_task = NONE;
+			online_task_close(g_window_manager.team_members_task);
+			g_window_manager.team_members_task = NONE;
 		}
 	}
 }
@@ -488,7 +488,7 @@ bool main_menu_music_silence_done(s_main_menu_music *music);
 // @retail 0x14a217
 bool window_manager_main_menu_music_silence_done(void)
 {
-	return main_menu_music_silence_done((s_main_menu_music *)&g_54d598.main_menu_music);
+	return main_menu_music_silence_done((s_main_menu_music *)&g_window_manager.main_menu_music);
 }
 
 bool online_get_logon_status(long *status);
@@ -540,7 +540,7 @@ void window_manager_handle_campaign_event(s_event const *event)
 		case 12:
 		{
 			long user = event->unknown04;
-			if (((s_player_slot_player_view *)&g_54e8e0[user])->player_index != NONE)
+			if (((s_player_slot_player_view *)&g_player_slots[user])->player_index != NONE)
 			{
 				if (window_manager_has_any_screen())
 				{
@@ -558,7 +558,7 @@ void window_manager_handle_campaign_event(s_event const *event)
 			{
 				for (long i = 0; i < 5; i++)
 				{
-					c_window_channel *window = &g_54d598.windows_5[i];
+					c_window_channel *window = &g_window_manager.windows_5[i];
 					window->dispose();
 				}
 				window_manager_online_menu_open(event->unknown04);
@@ -581,7 +581,7 @@ void window_manager_handle_multiplayer_event(s_event const *event)
 		case 12:
 		{
 			long user = event->unknown04;
-			if (((s_player_slot_player_view *)&g_54e8e0[user])->player_index != NONE)
+			if (((s_player_slot_player_view *)&g_player_slots[user])->player_index != NONE)
 			{
 				if (window_manager_has_any_screen())
 				{
@@ -606,7 +606,7 @@ void window_manager_handle_multiplayer_event(s_event const *event)
 			{
 				for (long i = 0; i < 5; i++)
 				{
-					c_window_channel *window = &g_54d598.windows_5[i];
+					c_window_channel *window = &g_window_manager.windows_5[i];
 					window->dispose();
 				}
 				window_manager_online_menu_open(event->unknown04);
@@ -620,7 +620,7 @@ void window_manager_handle_multiplayer_event(s_event const *event)
 // @retail 0x14954a
 void window_manager_handle_event(s_event const *event)
 {
-	switch (g_54d598.shell_mode)
+	switch (g_window_manager.shell_mode)
 	{
 	case _shell_mode_campaign:
 		window_manager_handle_campaign_event(event);

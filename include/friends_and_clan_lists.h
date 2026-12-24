@@ -48,6 +48,6 @@ struct s_online_player_data_globals
 	s_friend_request_globals friend_request;
 };
 
-extern s_online_player_data_globals g_global_4acf62;
+extern s_online_player_data_globals g_online_player_data;
 
 #endif

@@ -26,7 +26,7 @@ public:
 	enum allocation_category { block_category = 0x22 };
 	static void *operator new(unsigned int size, allocation_category category = block_category)
 	{
-		return g_memory_2d88a0->allocate_block(size, category);
+		return g_havok_block_allocator->allocate_block(size, category);
 	}
 	static void __cdecl operator delete(void *object, allocation_category)
 	{
@@ -36,9 +36,9 @@ public:
 	{
 #if GAME_BUILD
 		/* operator new records no size here, so the block is given back by the constant size, as retail's 0x1c24a0 does */
-		g_memory_2d88a0->release_block(object, 0x50, 0x22);
+		g_havok_block_allocator->release_block(object, 0x50, 0x22);
 #else
-		g_memory_2d88a0->release_block(object, ((c_havok_referenced_object *)object)->memory_size, 0x22);
+		g_havok_block_allocator->release_block(object, ((c_havok_referenced_object *)object)->memory_size, 0x22);
 #endif
 	}
 

@@ -31,7 +31,7 @@ struct s_fog_cluster
 	byte unknown94[0xb0 - 0x94];
 };
 
-/* the structure bsp (g_4e0348), as the clusters are walked */
+/* the structure bsp (g_loaded_level_section), as the clusters are walked */
 struct s_fog_structure_bsp
 {
 	byte unknown00[0x60];
@@ -61,7 +61,7 @@ real structure_portal_distance_to_point(s_structure_bsp_planes_view const *owner
 // @retail 0x12e960
 long scenario_fog_clusters_find(long cluster_index, point3f const *point, s_fog_cluster_distance *clusters)
 {
-	s_fog_structure_bsp *local_9e9b6e = (s_fog_structure_bsp *)g_4e0348;
+	s_fog_structure_bsp *local_9e9b6e = (s_fog_structure_bsp *)g_loaded_level_section;
 	dword visited[MAXIMUM_CLUSTERS / 32];
 	short indices[MAXIMUM_CLUSTERS];
 	long current = 0;

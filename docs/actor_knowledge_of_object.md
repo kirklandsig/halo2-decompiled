@@ -73,7 +73,7 @@ It uses the names of:
   - `s_prop_tracking_view` (`unknown3a`, `unknown8e`, `unknown94`, `unknowna2`,
     `unknowna4`);
   - `s_prop_tracking` (`state`, `view`);
-  - `g_470f10` (`kind`, `unknown8`), `prop_ref_get` and `tracking_get`.
+  - `g_ai_prop_types_table` (`kind`, `unknown8`), `prop_ref_get` and `tracking_get`.
 - `include/props.h`, for the prop: `s_ai_prop` (`unknown23`, `unknown25`,
   `unknown32` to `unknown34`).
 - `include/slot_handler.h`: `s_prop_node_view` (`view_index`, `unknown24`),
@@ -81,8 +81,8 @@ It uses the names of:
   `unknown07c`, `unknown267`, `unknown268`, `prop_index`).
 - `include/ai_clumps.h`: `s_clump_node` (`state`).
 - `include/prop_tracking_samples.h`: `s_prop_motion_sample` and `s_actor_perception_origin` (`field_c`).
-- `include/globals.h`: `g_510c54` (`s_game_time_globals`: `field_2_3`,
-  `game_time`), `g_4687a4`, `g_502414` and `g_502418`
+- `include/globals.h`: `g_game_time_globals` (`s_game_time_globals`: `field_2_3`,
+  `game_time`), `g_real_math_zero_vector3d`, `g_prop_trackings` and `g_prop_references`
   (`g_prop_pool_storage`).
 - `include/data_array.h`: `s_record_pool` (`data`).
 - `include/real_math_types.h` and `src/random_real_between.cpp`: `distance3d`,
@@ -217,7 +217,7 @@ retail's pushes.
 ### The prop_ref
 
 The prop_ref is `ebp`: `prop_ref_get(arg4)`. That is the `data` of
-`g_502418` (`+0x44` of `s_record_pool`) plus (`arg4` & 0xffff) × 0x3c
+`g_prop_references` (`+0x44` of `s_record_pool`) plus (`arg4` & 0xffff) × 0x3c
 (`0x25d090`–`0x25d0a9`). The reference's datum is found the same way
 (`0x25d044`–`0x25d05a`).
 
@@ -276,7 +276,7 @@ at the top, follow from these (inferred).
 
 `prop_state_get_from_ref` takes the datum in `ecx` and returns a state
 (`src/actor_props.cpp:610`–`621`):
-- the prop's own state, when the type's `kind` in `g_470f10` is 1;
+- the prop's own state, when the type's `kind` in `g_ai_prop_types_table` is 1;
 - otherwise the tracking element's state, when there is a tracking;
 - otherwise the prop's.
 
@@ -290,7 +290,7 @@ The state is 0x6c bytes.
 
 ### The tracking element and its view (`s_prop_tracking`, `include/props.h:150`)
 
-The view is `ebx`. It is the element at `g_502414`'s data plus
+The view is `ebx`. It is the element at `g_prop_trackings`'s data plus
 (`tracking_index` & 0xffff) × 0x124, plus 0x70: `lea ebx, [eax + 0x70]` at
 `0x25d0db` and `0x25d130`. It is NULL when `tracking_index` is NONE or the
 element's address is 0.
@@ -303,7 +303,7 @@ function calls `prop_view_get_from_node` instead (`0x25d19e`).
 | --- | --- | --- |
 | `+0x3c` | inside `unknown3a[]`; `s_prop_view_fields` calls it `unknown3c` (`include/slot_handler.h:352`) | The score from `actor_score_target` (`0x25d3fb`) |
 | `+0x8e` | `unknown8e` (short) | The countdown: (short) round(`field_2_3` × 30.0) (`0x25d1f8`–`0x25d229`). That is 30 seconds in ticks, the shape of `ai_seconds_to_ticks(30.0f)` ("game ticks in the given number of seconds, rounded", `src/ai.cpp:896`); `game_time_seconds_to_ticks` does the same out of line (`src/game_time_conversion.cpp:9`) |
-| `+0x94` | `unknown94` (`vector3f`) | The direction of the last move: the reference view's (`0x25d1a7`–`0x25d1bf`), the move normalised (`0x25d33d`–`0x25d378`), or the vector at `g_4687a4` (`0x25d37f`–`0x25d398`) |
+| `+0x94` | `unknown94` (`vector3f`) | The direction of the last move: the reference view's (`0x25d1a7`–`0x25d1bf`), the move normalised (`0x25d33d`–`0x25d378`), or the vector at `g_real_math_zero_vector3d` (`0x25d37f`–`0x25d398`) |
 | `+0xa2` | `unknowna2` (bool) | Set when `unknowna4` holds a point (`0x25d3b4`) |
 | `+0xa4` | `unknowna4` (`point3f`) | The remembered point (`0x25d39b`–`0x25d3b1`) |
 
@@ -314,10 +314,10 @@ remembered (`src/actor_props.cpp:937`–`966`).
 
 | Where | Repository name | Use here |
 | --- | --- | --- |
-| `0x502418` | `g_502418`, defined as `g_prop_pool_storage.field_2418` (`include/globals.h:1288`); the "prop_ref" array (`include/props.h:6`) | The prop_refs (`0x25d044`, `0x25d090`) |
-| `0x502414` | `g_502414` (`s_record_pool *`, `include/globals.h:754`); the "tracking" array (`include/props.h:8`) | The tracking elements (`0x25d0c3`, `0x25d118`) |
-| `0x510c54` | `g_510c54` (`s_game_time_globals *`, `include/globals.h:27`) | `field_2_3` (`+2`, a short) for the countdown (`0x25d1fe`); `game_time` (`+8`) against the state's `unknown00` (`0x25d248`) |
-| `0x4687a4` | `g_4687a4` (`vector3f *`, `include/globals.h:423`, "a default vector") | It points to (0, 0, 0) at `0x440af4`, which is copied to `unknown94` (`0x25d37f`) |
+| `0x502418` | `g_prop_references`, defined as `g_prop_pool_storage.field_2418` (`include/globals.h:1288`); the "prop_ref" array (`include/props.h:6`) | The prop_refs (`0x25d044`, `0x25d090`) |
+| `0x502414` | `g_prop_trackings` (`s_record_pool *`, `include/globals.h:754`); the "tracking" array (`include/props.h:8`) | The tracking elements (`0x25d0c3`, `0x25d118`) |
+| `0x510c54` | `g_game_time_globals` (`s_game_time_globals *`, `include/globals.h:27`) | `field_2_3` (`+2`, a short) for the countdown (`0x25d1fe`); `game_time` (`+8`) against the state's `unknown00` (`0x25d248`) |
+| `0x4687a4` | `g_real_math_zero_vector3d` (`vector3f *`, `include/globals.h:423`, "a default vector") | It points to (0, 0, 0) at `0x440af4`, which is copied to `unknown94` (`0x25d37f`) |
 | `0x45dcfc` | none | 30.0, the countdown's seconds (`0x25d206`) |
 | `0x45dc00` | none | 10.0, where the radius starts to grow (`0x25d221`, `0x25d2a1`) |
 | `0x43ff08` | none | 1.5, the radius below 10 (`0x25d236`) |
@@ -385,7 +385,7 @@ stored as a float (`0x25d29e`–`0x25d2b7`).
    `src/actor_props.cpp:1394`–`1423`):
    - copies the prop's type (its word `+2`) to the datum, raises `unknown1a`
      to the priority, and sets the state to 1;
-   - when the type's `unknown8` in `g_470f10` is 2 and there is no tracking,
+   - when the type's `unknown8` in `g_ai_prop_types_table` is 2 and there is no tracking,
      starts one with `prop_tracking_allocate`;
    - when the state was not 1 or 2, makes a first perception update
      (`prop_sample_object_motion`, `actor_get_perception_origin`, and `prop_ref_update_tracking` with
@@ -459,7 +459,7 @@ stored as a float (`0x25d29e`–`0x25d2b7`).
     6. With `unknowna2` set, `unknown94` = the position − `unknowna4`
        (`0x25d33d`–`0x25d373`). `vector3f_normalize_get_length` normalises it (`eax` =
        `&unknown94`, `0x25d378`), and its result is not read. Otherwise
-       `unknown94` = the vector at `g_4687a4` (`0x25d37f`–`0x25d398`).
+       `unknown94` = the vector at `g_real_math_zero_vector3d` (`0x25d37f`–`0x25d398`).
     7. `unknowna4` = the position and `unknowna2` = 1
        (`0x25d39b`–`0x25d3b4`).
 
@@ -615,9 +615,9 @@ The draft declares seven of them again itself
 - **The fourth parameter is a prop_ref index.**
   - Three declarations call it `prop_index` (`src/actor_lifecycle.cpp:1115`,
     `src/ai_event_dispatch.cpp:49`, `src/prop_tracking_and_hazards.cpp:36`).
-  - Retail indexes `g_502418`, the prop_refs, with it
+  - Retail indexes `g_prop_references`, the prop_refs, with it
     (`0x25d099`–`0x25d0a9`). `s_prop_datum`'s own `prop_index` (`+8`) indexes
-    `g_50241c`, the props.
+    `g_props`, the props.
   - `actor_score_target` also calls its prop_ref parameter `prop_index`
     (`src/actor_threat_assessment.cpp:98`), and reads it with `prop_ref_get`.
 - **The fifth and sixth parameters.** Two callers with source pass something

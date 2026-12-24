@@ -1,6 +1,6 @@
 // @flags /O1 /Ob1 /arch:SSE /Gr
 /* HUD_MESSAGE_DISPLAY.CPP: list walkers and the state of the first-person HUD
-   (g_5023f4) */
+   (g_hud_state) */
 
 #include <math.h>
 #include "camera_storage.h"
@@ -131,8 +131,8 @@ struct s_entry_globals_view
 };
 
 
-s_hud_state *g_5023f4;
-s_view_globals *g_510c98;
+s_hud_state *g_hud_state;
+s_view_globals *g_hud_visibility_flags;
 
 // Calls each delegate in order with the same argument, such as a focused record or an input event.
 // @retail 0x24c7c1
@@ -160,7 +160,7 @@ void delegate_broadcast_widget_activation(void *list_pointer, s_event **event, l
 s_hud_globals_definition *hud_get_globals_definition(void)
 {
 	s_hud_globals_definition *local_0 = 0;
-	s_hud_globals_definition *local_1 = g_510c94;
+	s_hud_globals_definition *local_1 = g_hud_tag_settings;
 	if (local_1)
 		local_0 = (s_hud_globals_definition *)local_1->unknown00;
 	return local_0;
@@ -170,12 +170,12 @@ s_hud_globals_definition *hud_get_globals_definition(void)
 // @retail 0x24c831
 void hud_set_tutorial_message(short index)
 {
-	s_entry_globals_view *globals = (s_entry_globals_view *)g_4e0350;
+	s_entry_globals_view *globals = (s_entry_globals_view *)g_scenario;
 
-	if (g_510c98->flag && globals->tag_index != NONE)
+	if (g_hud_visibility_flags->flag && globals->tag_index != NONE)
 	{
-		long tag_index = globals->tag_index;		s_hud_tag_data *data = (s_hud_tag_data *)g_4e3b44[tag_index & 0xffff].bytes;
-		g_5023f4->element_138c = data->elements + index;
+		long tag_index = globals->tag_index;		s_hud_tag_data *data = (s_hud_tag_data *)g_tag_instances[tag_index & 0xffff].bytes;
+		g_hud_state->element_138c = data->elements + index;
 	}
 }
 
@@ -183,17 +183,17 @@ void hud_set_tutorial_message(short index)
 // @retail 0x24c878
 void hud_start_timed_message(short index)
 {
-	long tag_index = ((s_entry_globals_view *)g_4e0350)->tag_index;
+	long tag_index = ((s_entry_globals_view *)g_scenario)->tag_index;
 
 	if (tag_index != NONE)
 	{
-		s_hud_tag_data *data = (s_hud_tag_data *)g_4e3b44[tag_index & 0xffff].bytes;
+		s_hud_tag_data *data = (s_hud_tag_data *)g_tag_instances[tag_index & 0xffff].bytes;
 		s_hud_element *element = data->elements + index;
 
 		if (element->state == 1 && *(byte *)(data->flags + element->flag_index) == 0)
 		{
-			s_hud_globals_definition *view = g_510c94;
-			s_hud_state *hud = g_5023f4;
+			s_hud_globals_definition *view = g_hud_tag_settings;
+			s_hud_state *hud = g_hud_state;
 
 			hud->element_1390 = element;
 			hud->value_1394 = view->timed_message.value_1e + view->timed_message.value_1c;
@@ -205,37 +205,37 @@ void hud_start_timed_message(short index)
 // @retail 0x24c8e2
 void hud_timer_start(short a, short b)
 {
-	short ticks = (short)(a * 0x3c + b) * g_510c54->field_2_3;
+	short ticks = (short)(a * 0x3c + b) * g_game_time_globals->field_2_3;
 
-	g_5023f4->ticks_139c = ticks;
-	g_5023f4->flag_13a6 = 0;
-	g_5023f4->flag_13a7 = 1;
-	g_5023f4->time_1398 = g_510c54->game_time;
+	g_hud_state->ticks_139c = ticks;
+	g_hud_state->flag_13a6 = 0;
+	g_hud_state->flag_13a7 = 1;
+	g_hud_state->time_1398 = g_game_time_globals->game_time;
 
-	short value = g_5023f4->value_13a4;
-	g_5023f4->value_13a4 = (value < 0) ? 0 : (value > 4) ? 4 : value;
+	short value = g_hud_state->value_13a4;
+	g_hud_state->value_13a4 = (value < 0) ? 0 : (value > 4) ? 4 : value;
 }
 
 // Pauses or resumes the HUD countdown by adjusting the stored ticks for elapsed game time.
 // @retail 0x24c93f
 void hud_timer_set_paused(bool flag)
 {
-	g_5023f4->flag_13a6 = flag;
+	g_hud_state->flag_13a6 = flag;
 
-	short ticks = g_5023f4->ticks_139c;
+	short ticks = g_hud_state->ticks_139c;
 	if (ticks > 0)
 	{
 		if (flag)
 		{
-			word delta = (word)g_5023f4->time_1398;
-			delta -= (word)g_510c54->game_time;
-			g_5023f4->ticks_139c = delta + ticks;
+			word delta = (word)g_hud_state->time_1398;
+			delta -= (word)g_game_time_globals->game_time;
+			g_hud_state->ticks_139c = delta + ticks;
 		}
 		else
 		{
-			short delta = (short)g_510c54->game_time;
-			delta -= (short)g_5023f4->time_1398;
-			g_5023f4->ticks_139c = delta + ticks;
+			short delta = (short)g_game_time_globals->game_time;
+			delta -= (short)g_hud_state->time_1398;
+			g_hud_state->ticks_139c = delta + ticks;
 		}
 	}
 }
@@ -244,7 +244,7 @@ void hud_timer_set_paused(bool flag)
 // @retail 0x24c98c
 void hud_prompt_set_visible(long index, bool flag)
 {
-	s_hud_player *player = (s_hud_player *)g_5023f4 + index;
+	s_hud_player *player = (s_hud_player *)g_hud_state + index;
 
 	player->flag_44e |= (player->flag_444 != flag);
 	player->flag_444 = flag;
@@ -269,7 +269,7 @@ long sound_play_nonspatial(real scale, long tag_index);
 
 static inline s_hud_player *hud_player_get(long index)
 {
-	return &g_5023f4->players[index];
+	return &g_hud_state->players[index];
 }
 
 // Sets the action prompt and restarts its flash when the prompt key changes, playing a sound if due.
@@ -285,7 +285,7 @@ void hud_prompt_set_text(long player_index, word const *text, long sound, long t
 
 	if (player->sound_448 != sound)
 	{
-		if (player->sound_448 == NONE && player->ticks_446 > g_510c54->field_2_3 / 4 && tag_index != NONE)
+		if (player->sound_448 == NONE && player->ticks_446 > g_game_time_globals->field_2_3 / 4 && tag_index != NONE)
 			sound_play_nonspatial(1.0f, tag_index);
 		player->sound_448 = sound;
 		player->ticks_446 = 0;
@@ -350,9 +350,9 @@ void hud_message_add_count(long player_index, word const *text, word const *plur
 		unicode_string_copy(message->text, message->count > 1 ? plural_text : text, 0x3f);
 		message->counted = true;
 		message->expired = false;
-		message->time = g_510c54->game_time;
+		message->time = g_game_time_globals->game_time;
 		message->active = true;
-		message->sequence = g_5023f4->next_sequence++;
+		message->sequence = g_hud_state->next_sequence++;
 		player->flag_44e = false;
 	}
 }
@@ -386,11 +386,11 @@ void hud_message_queue_text(long player_index, word const *text)
 		s_hud_message *message = hud_message_select_slot(player, NULL, NULL);
 
 		unicode_string_copy(message->text, text, 0x3f);
-		message->time = g_510c54->game_time;
+		message->time = g_game_time_globals->game_time;
 		message->active = true;
 		message->counted = false;
 		message->expired = false;
-		message->sequence = g_5023f4->next_sequence++;
+		message->sequence = g_hud_state->next_sequence++;
 		player->flag_44e = false;
 	}
 }
@@ -416,10 +416,10 @@ void hud_set_timed_event_text(long player_index, word const *text, long value)
 
 		unicode_string_copy(player->text_454, text, 0x3f);
 		s_hud_player volatile *local_0 = player;
-		local_0->time_450 = g_510c54->game_time;
+		local_0->time_450 = g_game_time_globals->game_time;
 		local_0->flag_4d2 = true;
-		local_0->sequence_4d3 = g_5023f4->next_sequence++;
-		local_0->time_4d8 = g_510c54->game_time;
+		local_0->sequence_4d3 = g_hud_state->next_sequence++;
+		local_0->time_4d8 = g_game_time_globals->game_time;
 		local_0->value_4dc = value;
 	}
 }
@@ -449,7 +449,7 @@ void __fastcall hud_messages_clear_all(void)
 	for (long i = 0; i < 4; i++)
 	{
 		for (long j = 0; j < 4; j++)
-			g_5023f4->players[i].messages[j].active = false;
+			g_hud_state->players[i].messages[j].active = false;
 	}
 }
 
@@ -461,7 +461,7 @@ void hud_messages_update(long player_index)
 
 	if (view && player_index != NONE && !cutscene_is_playing() && game_engine_can_draw_hud(player_get_index(player_index)))
 	{
-		s_hud_state *hud = g_5023f4;
+		s_hud_state *hud = g_hud_state;
 		s_hud_player *player = &hud->players[player_index];
 		short *ticks;
 		long value;
@@ -479,7 +479,7 @@ void hud_messages_update(long player_index)
 		{
 			s_hud_message *message = &player->messages[i];
 
-			if (message->active && (real)(g_510c54->game_time - message->time) * g_510c54->rate >= view->display_time + view->fade_time)
+			if (message->active && (real)(g_game_time_globals->game_time - message->time) * g_game_time_globals->rate >= view->display_time + view->fade_time)
 			{
 				message->time = NONE;
 				message->active = false;
@@ -533,8 +533,8 @@ struct s_new_hud_globals_view
 
 struct s_default_color_view;
 
-extern s_new_hud_visibility_view *g_510c4c;
-extern s_default_color_view *g_4686d4;
+extern s_new_hud_visibility_view *g_new_hud_state;
+extern s_default_color_view *g_color_argb_black;
 
 /* the frame the HUD draws in */
 
@@ -578,7 +578,7 @@ void hud_draw_player_messages(long local_player_index)
 
 	if (view && local_player_index != NONE && !cutscene_is_playing() && game_engine_can_draw_hud(player_get_index(local_player_index)))
 	{
-		bool split_screen = ((s_local_player_table_view *)g_4e8c20)->count > 1;
+		bool split_screen = ((s_local_player_table_view *)g_local_player_assignments)->count > 1;
 		long font = split_screen ? 5 : 6;
 		long line_height = font_table_entry_line_spacing(font);
 		point2f origin;
@@ -597,9 +597,9 @@ void hud_draw_player_messages(long local_player_index)
 
 		s_hud_player *player = hud_player_get(local_player_index);
 		short count = 4 - (split_screen != 0);
-		s_hud_state *hud = g_5023f4;
+		s_hud_state *hud = g_hud_state;
 		bool timer_message = hud->element_1390 && hud->value_1394;
-		bool tutorial_message = g_510c98->flag && hud->element_138c;
+		bool tutorial_message = g_hud_visibility_flags->flag && hud->element_138c;
 		bool scripted_message = player->flag_444 && (player->value_440 || player->text[0]);
 		long height = 0;
 
@@ -609,7 +609,7 @@ void hud_draw_player_messages(long local_player_index)
 			color4f field_24;
 			if (timer_message)
 			{
-				s_hud_timed_message_definition const *timed = &g_510c94->timed_message;
+				s_hud_timed_message_definition const *timed = &g_hud_tag_settings->timed_message;
 				real fraction;
 
 				unpack_color4f(timed->color, &color);
@@ -619,20 +619,20 @@ void hud_draw_player_messages(long local_player_index)
 			}
 			else if (tutorial_message)
 			{
-				s_hud_globals_definition *globals = g_510c94;
+				s_hud_globals_definition *globals = g_hud_tag_settings;
 
 				unpack_color4f(hud->flag_1384 ? globals->color_a4 : (!(globals->flags_b6 & 1) ? globals->color_a4 : globals->color_a8), &color);
 			}
 			else
 			{
-				unpack_color3f(g_510c94->color_a4, (color3f *)&color.red);
+				unpack_color3f(g_hud_tag_settings->color_a4, (color3f *)&color.red);
 				color.alpha = 1.0f;
 			}
 
 			*(s_color_bits *)&color.red = *player_get_marker_color(local_player_index);
 			color.alpha = new_hud_get_opacity(local_player_index);
-			long fade_ticks = g_510c54->field_2_3 / 4;
-			color3f const *white = (color3f *)g_468718;
+			long fade_ticks = g_game_time_globals->field_2_3 / 4;
+			color3f const *white = (color3f *)g_color_rgb_black;
 			*(color3f *)&field_24.red = *white;
 			field_24.alpha = color.alpha;
 
@@ -653,8 +653,8 @@ void hud_draw_player_messages(long local_player_index)
 				field_24.red = (1.0f - flash) * field_24.red + 0.5f * flash;
 				field_24.green = (1.0f - flash) * field_24.red + 0.5f * flash;
 				field_24.blue = (1.0f - flash) * field_24.red + 0.5f * flash;
-				g_4e73a0.vertex_proc = hud_prompt_on_quad_draw;
-				g_4e73a0.vertex_proc_parameter = *(long *)&flash;
+				g_text_draw_state.vertex_proc = hud_prompt_on_quad_draw;
+				g_text_draw_state.vertex_proc_parameter = *(long *)&flash;
 			}
 
 			bounds.left = position.x;
@@ -669,17 +669,17 @@ void hud_draw_player_messages(long local_player_index)
 			{
 				unicode_string_copy(text, player->text, 0x100);
 				parse_text_substitutions(text, 0x100);
-				if (text_string_is_ready(text, g_4e73a0.font))
+				if (text_string_is_ready(text, g_text_draw_state.font))
 				{
 					hud_measure_message_text(position.x, top, &bounds, &text_bounds, text);
 					text_draw_string_in_bounds(&bounds, text);
 				}
 			}
 
-			g_4e73a0.unknown5e = 0;
-			g_4e73a0.unknown60 = 0;
-			g_4e73a0.vertex_proc = 0;
-			g_4e73a0.vertex_proc_parameter = 0;
+			g_text_draw_state.unknown5e = 0;
+			g_text_draw_state.unknown60 = 0;
+			g_text_draw_state.vertex_proc = 0;
+			g_text_draw_state.vertex_proc_parameter = 0;
 
 			long text_height = text_bounds.bottom - top;
 			if (text_height >= 0)
@@ -698,16 +698,16 @@ void hud_draw_player_messages(long local_player_index)
 
 			if (!message->active)
 				break;
-			long game_time = g_510c54->game_time;
+			long game_time = g_game_time_globals->game_time;
 
 			if (game_engine_is_blackout_held(local_player_index))
 				message->time++;
 
-			real age = (real)(game_time - message->time) * g_510c54->rate;
+			real age = (real)(game_time - message->time) * g_game_time_globals->rate;
 
 			*(s_color_bits *)&color.red = *player_get_marker_color(local_player_index);
 			color.alpha = new_hud_get_opacity(local_player_index);
-			color4f const *shadow = (color4f *)g_4686d4;
+			color4f const *shadow = (color4f *)g_color_argb_black;
 			field_24 = *shadow;
 			field_24.alpha = new_hud_get_opacity(local_player_index);
 
@@ -729,9 +729,9 @@ void hud_draw_player_messages(long local_player_index)
 				if (message->count)
 				{
 					unicode_string_copy(text, message->text, 0x100);
-					((s_new_hud_globals_view *)g_510c4c)->text_count = message->count;
+					((s_new_hud_globals_view *)g_new_hud_state)->text_count = message->count;
 					parse_text_substitutions(text, 0x100);
-					if (text_string_is_ready(text, g_4e73a0.font))
+					if (text_string_is_ready(text, g_text_draw_state.font))
 					{
 						hud_measure_message_text(position.x, top, &bounds, &text_bounds, text);
 						message_height = (short)(bounds.bottom - bounds.top);
@@ -758,9 +758,9 @@ void hud_draw_player_messages(long local_player_index)
 		color4f color;
 		color4f field_24;
 		s_hud_player *status_player = hud_player_get(local_player_index);
-		color4f const *shadow = (color4f *)g_4686d4;
+		color4f const *shadow = (color4f *)g_color_argb_black;
 		field_24 = *shadow;
-		long game_time = g_510c54->game_time;
+		long game_time = g_game_time_globals->game_time;
 		long local_2 = g_render_view_storage.camera.outer.bottom - g_render_view_storage.camera.top - 0x28;
 		*(s_color_bits *)&color.red = *player_get_marker_color(local_player_index);
 		bounds.left = g_render_view_storage.camera.outer.left - g_render_view_storage.camera.left;
@@ -790,7 +790,7 @@ void hud_draw_player_messages(long local_player_index)
 		if (game_engine_get_status_text(player_get_index(local_player_index), text, 0x100, 1))
 		{
 			text_set_style(font, NONE, 2, 0, &color, &field_24);
-			if (text_string_is_ready(text, g_4e73a0.font))
+			if (text_string_is_ready(text, g_text_draw_state.font))
 				text_draw_string_in_bounds(&bounds, text);
 		}
 	}

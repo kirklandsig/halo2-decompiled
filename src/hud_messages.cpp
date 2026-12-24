@@ -5,7 +5,7 @@
 #include "globals.h"
 
 /* whether each message has been shown (hs_game_evaluators.cpp) */
-extern bool g_4f55dc[16];
+extern bool g_campaign_modifiers_active[16];
 
 /* the message string of each index */
 long const g_hud_message_string_ids[15] =
@@ -14,7 +14,7 @@ long const g_hud_message_string_ids[15] =
 	0x100006fe, 0x110006ff, 0x11000700, 0x11000701, 0x11000702, 0x11000703, 0
 };
 
-/* the sounds g_4e034c names */
+/* the sounds g_globals_tag names */
 struct s_hud_message_sounds
 {
 	byte unknown000[0x118];
@@ -39,15 +39,15 @@ long sound_play_nonspatial(real scale, long tag_index);
 // @retail 0x1df3e0
 void hud_message_show_once(long message_index)
 {
-	if (message_index >= 0 && message_index < 15 && !g_4f55dc[message_index])
+	if (message_index >= 0 && message_index < 15 && !g_campaign_modifiers_active[message_index])
 	{
 		long sound_index;
 
-		g_4f55dc[message_index] = true;
+		g_campaign_modifiers_active[message_index] = true;
 		hud_messages_clear_all();
 		hud_message_queue_string_id(players_first_active_local_player(), g_hud_message_string_ids[message_index]);
 		screen_fade_from_color(1.0f, 20, 1.0f, 1.0f);
-		sound_index = ((s_hud_message_globals *)g_4e034c)->sounds->message_sound_index;
+		sound_index = ((s_hud_message_globals *)g_globals_tag)->sounds->message_sound_index;
 		if (sound_index != NONE)
 		{
 			sound_play_nonspatial(1.0f, sound_index);

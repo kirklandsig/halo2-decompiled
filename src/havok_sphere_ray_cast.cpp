@@ -5,7 +5,7 @@
 #include <xmmintrin.h>
 #include "sphere_2deda0.h"
 
-static __declspec(align(16)) const float g_ones_412420[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+static __declspec(align(16)) const float g_havok_vector_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
 // three-term dot product of two vectors
 inline float dot3_2deda0(__m128 const &a, __m128 const &b)
@@ -38,7 +38,7 @@ s_havok_sphere_cast_answer c_havok_sphere_cast_view::havok_sphere_cast_segment(s
 		projection = -projection;
 		float fraction = projection / length_squared;
 		__m128 scale = _mm_set_ps1(fraction);
-		origin = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_ones_412420, scale), start), _mm_mul_ps(scale, end));
+		origin = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_vector_ones, scale), start), _mm_mul_ps(scale, end));
 		coefficient = 0.0f;
 	}
 	else
@@ -58,7 +58,7 @@ s_havok_sphere_cast_answer c_havok_sphere_cast_view::havok_sphere_cast_segment(s
 	float fraction = numerator / length_squared;
 	hit->fraction = fraction;
 	__m128 scale = _mm_set_ps1(fraction);
-	__m128 point = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_ones_412420, scale), segment->start), _mm_mul_ps(scale, segment->end));
+	__m128 point = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_vector_ones, scale), segment->start), _mm_mul_ps(scale, segment->end));
 	hit->normal = point;
 	float inverse_radius = 1.0f / radius;
 	hit->part = -1;

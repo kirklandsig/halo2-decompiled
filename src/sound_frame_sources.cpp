@@ -6,9 +6,9 @@
 
 struct s_cutscene_globals;
 struct s_object;
-extern s_cutscene_globals *g_510c50;
-extern s_record_pool *g_4ed28c;
-extern dword g_54e8a0[16];
+extern s_cutscene_globals *g_cutscene_globals;
+extern s_record_pool *g_object_looping_sounds;
+extern dword g_sound_audible_clusters[16];
 
 struct s_looping_sound_frame_view
 {
@@ -64,9 +64,9 @@ bool object_root_is_in_clusters(long arg_0);
 // @retail 0x18c060
 void __stdcall game_looping_sounds_update(real arg_0)
 {
-	if (((s_sound_system_update_flags *)g_4e6380)->field_78 &&
-		((s_sound_system_update_flags *)g_4e6380)->field_79 &&
-		((s_sound_system_update_flags *)g_4e6380)->field_7a)
+	if (((s_sound_system_update_flags *)g_sound_system_globals)->field_78 &&
+		((s_sound_system_update_flags *)g_sound_system_globals)->field_79 &&
+		((s_sound_system_update_flags *)g_sound_system_globals)->field_7a)
 		sound_listeners_update(false);
 
 	sound_audible_clusters_update();
@@ -74,14 +74,14 @@ void __stdcall game_looping_sounds_update(real arg_0)
 	sound_effect_tracks_update(arg_0);
 	sound_impulse_update_unit_animations();
 	long local_0 = NONE;
-	if (g_510c50 && ((s_sound_ambience_cutscene_view *)g_510c50)->field_5)
+	if (g_cutscene_globals && ((s_sound_ambience_cutscene_view *)g_cutscene_globals)->field_5)
 		local_0 = 0;
-	else if (g_4ed288->value24 >= g_510c54->game_time)
+	else if (g_object_looping_sound_globals->value24 >= g_game_time_globals->game_time)
 		local_0 = 1;
 	sound_set_ambience(local_0);
 
 	s_data_datum_iterator local_2;
-	local_2.data = g_4ed28c;
+	local_2.data = g_object_looping_sounds;
 	local_2.index = NONE;
 	s_looping_sound_frame_view *local_3;
 	for (;;)
@@ -110,9 +110,9 @@ void __stdcall game_looping_sounds_update(real arg_0)
 		local_2.index = local_10;
 		local_2.datum_index = (local_3->field_0 << 16) | local_10;
 		if (local_3->field_3 == 4 && local_3->field_10 != NONE &&
-			local_3->field_10 <= g_510c54->game_time)
+			local_3->field_10 <= g_game_time_globals->game_time)
 		{
-			((s_looping_sound_frame_view *)g_4ed28c->data)[local_2.datum_index & 0xffff].flags |= 2;
+			((s_looping_sound_frame_view *)g_object_looping_sounds->data)[local_2.datum_index & 0xffff].flags |= 2;
 		}
 		if (local_3->field_3 != 1)
 		{
@@ -126,19 +126,19 @@ void __stdcall game_looping_sounds_update(real arg_0)
 				long local_6 = looping_sound_find_by_tag(local_5);
 				if (local_6 != NONE)
 				{
-					s_looping_sound_frame_view *local_7 = (s_looping_sound_frame_view *)g_4ed28c->data + (local_6 & 0xffff);
+					s_looping_sound_frame_view *local_7 = (s_looping_sound_frame_view *)g_object_looping_sounds->data + (local_6 & 0xffff);
 					if (local_7->field_c == local_5)
 						local_7->field_4 &= ~0x20;
 				}
 			}
-			record_pool_release(g_4ed28c, local_2.datum_index);
+			record_pool_release(g_object_looping_sounds, local_2.datum_index);
 		}
 		else if (object_root_is_in_clusters(local_3->field_10))
 		{
 			s_location local_8;
 			object_get_root_location(local_3->field_10, &local_8);
 			if (local_8.cluster_index != NONE &&
-				(g_54e8a0[local_8.cluster_index >> 5] & (1 << (local_8.cluster_index & 0x1f))))
+				(g_sound_audible_clusters[local_8.cluster_index >> 5] & (1 << (local_8.cluster_index & 0x1f))))
 			{
 				object_looping_sound_update(local_2.datum_index);
 			}
@@ -146,7 +146,7 @@ void __stdcall game_looping_sounds_update(real arg_0)
 				local_3->field_5 &= ~1;
 		}
 	}
-	((s_sound_system_update_flags *)g_4e6380)->field_7e = true;
+	((s_sound_system_update_flags *)g_sound_system_globals)->field_7e = true;
 	sound_effects_update();
 }
 #pragma inline_depth(255)

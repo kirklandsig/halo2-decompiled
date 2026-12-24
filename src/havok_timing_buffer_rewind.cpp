@@ -7,5 +7,5 @@
 // @retail 0x2d8890
 void __cdecl havok_timing_buffer_clear()
 {
-	g_480154 = g_480150;
+	g_havok_timing_buffer_cursor = g_havok_timing_buffer_start;
 }

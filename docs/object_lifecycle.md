@@ -75,12 +75,12 @@ every entry by one function:
 | 4 | `0x137d40` | for a new structure bsp |
 | 5 | `0x137da0` | when the structure bsp is unloaded, in reverse |
 | 6 | `0x11c1b0` | at a structure bsp switch, with the new bsp index |
-| 7 | `0x138c10` | when the vector at `g_4e6948` `+0x1138` changes |
-| 8 | `0x138c10` | when the vector at `g_4e6948` `+0x11b8` changes |
+| 7 | `0x138c10` | when the vector at `g_current_game_options` `+0x1138` changes |
+| 8 | `0x138c10` | when the vector at `g_current_game_options` `+0x11b8` changes |
 
 `0x138c10` is called by the game tick, `0x137fe0`. For slots 7 and 8 it
 passes a copy of the previous vector, the current vector, and a count from
-`g_4e0348`.
+`g_loaded_level_section`.
 
 The object system is entry 27, at `0x4411a4`: `0xb67c0`, `0xb68c0`, `0xb69d0`,
 `0xb6ab0`, `0xb6bb0`, `0xb6c50`, two NULL slots, and `0xb6df0`, the only
@@ -91,7 +91,7 @@ slots, and entry 28 holds `0x109300`–`0x109380`, matched in
 ### Object globals
 
 `0xb67c0` takes 0x84 bytes of game state for the object globals at
-`g_4de2f4`, zeroed. The fields this range uses:
+`g_object_globals`, zeroed. The fields this range uses:
 
 | Offset | Meaning |
 | --- | --- |
@@ -104,7 +104,7 @@ slots, and entry 28 holds `0x109300`–`0x109380`, matched in
 | `+0x18` | the unique id counter (part 1) |
 | `+0x80`, `+0x81` | bytes reset by `0xb69d0` |
 
-It also takes 0xa00 bytes at `g_4de2d0`: the object for each of 640 names,
+It also takes 0xa00 bytes at `g_object_indices_by_name`: the object for each of 640 names,
 which part 2's `0xbf050` records and `0xb69d0` fills with NONE.
 
 ### Header flags
@@ -130,15 +130,15 @@ and how this range uses them:
 `0xb67c0` runs at startup. It calls `object_widgets_initialize`, `object_type_list_link` and
 the lights' `0xbffa0` first, then creates:
 
-- the object headers, `g_4e0300 = data_new("object", 0x800, 0xc, 0,
-  g_510c2c)`: 2048 headers of 12 bytes (the retail string "object" at
+- the object headers, `g_object_headers = data_new("object", 0x800, 0xc, 0,
+  g_game_state_allocator)`: 2048 headers of 12 bytes (the retail string "object" at
   `0x45322c`);
-- the object memory, `g_4de2ec = game_state_loop_allocator_new(0x100000,
-  "objects")`, and clears `g_4de2f0`;
-- the object globals, 0x84 bytes of game state, zeroed, at `g_4de2f4`;
+- the object memory, `g_object_memory = game_state_loop_allocator_new(0x100000,
+  "objects")`, and clears `g_object_storage_needs_disposal`;
+- the object globals, 0x84 bytes of game state, zeroed, at `g_object_globals`;
 - zeroes the 0x2008 bytes from `g_4de2f8` up to `0x4e0300`, which hold
   `g_4de2fc` and part 2's stamps at `g_4de300`;
-- 0xa00 bytes of game state for the names at `g_4de2d0`;
+- 0xa00 bytes of game state for the names at `g_object_indices_by_name`;
 - the two cluster partitions of part 1:
   `0x1cabc0(&g_4de2e0, "collideable object", 0x14)` and
   `0x1cabc0(&g_4de2d4, "noncollideable object", 0x14)`.
@@ -146,18 +146,18 @@ the lights' `0xbffa0` first, then creates:
 The game state blocks come from an inlined `game_state_reserve_block`, as part 3's
 light globals do. `objects_system_shut_down`, matched, releases all of
 it in reverse. Its branch that frees the object memory and calls
-`data_dispose` depends on `g_4de2f0`, which is only ever cleared, so it never
+`data_dispose` depends on `g_object_storage_needs_disposal`, which is only ever cleared, so it never
 runs in retail.
 
 ### `0xb69d0` and `0xb6ab0`: a new map and the old one
 
 `0xb69d0` calls `object_widgets_on_map_load`, then the `+0x18` slot of each object type
-definition, then the lights' `0xc0040`. It makes `g_4e0300` valid and empty,
-fills the 640 names at `g_4de2d0` with NONE, empties both partitions, and
+definition, then the lights' `0xc0040`. It makes `g_object_headers` valid and empty,
+fills the 640 names at `g_object_indices_by_name` with NONE, empties both partitions, and
 resets the globals listed above. The source in `src/object_lifecycle.cpp`
 agrees with retail step for step.
 
-`objects_system_end_map`, matched, runs the callbacks registered at `g_4e0330`, makes
+`objects_system_end_map`, matched, runs the callbacks registered at `g_object_type_list`, makes
 the lights and the light partition's arrays invalid, and frees every object.
 
 ### `0xb6bb0` and `0xb6c50`: structure bsps
@@ -170,14 +170,14 @@ for every object without a parent and without object flag bit 7 calls part
 
 Unlike step 19 of part 1's `0xb7b40`, it passes the location even when
 `0xbf510` found no cluster. And because `0x137d40` has just zeroed the vector
-at `g_4e6948` `+0x11b8`, the `0xb6d60` test inside `0xb8600` sees no cluster
+at `g_current_game_options` `+0x11b8`, the `0xb6d60` test inside `0xb8600` sees no cluster
 yet: objects are activated by cluster later, through slot 8.
 
 `0xb6c50` runs before the structure bsp is unloaded. It calls the lights'
 `0xc0110` first. Then, for every object, it deactivates it (an inlined
 `0xb7300`), disconnects it with `0xb87b0` when it is connected, calls
 `object_dispatch_structure_unloading` (type handler slot `+0x24`), and sets the header's cluster
-and the location's leaf and cluster to NONE and its bsp to `g_4686c4`, which
+and the location's leaf and cluster to NONE and its bsp to `g_scenario_loaded_structure`, which
 still names the old bsp at that point. Last, it clears the active byte.
 
 ### `0xb6d60` and `0xb6df0`: activation by cluster
@@ -190,11 +190,11 @@ is NONE. Its callers are `0xb6df0` and part 1's `0xb8600`. The source in
 `src/object_lifecycle.cpp` agrees with retail.
 
 `0xb6df0` is slot 8. Of its three arguments it uses only the second, the
-current vector at `g_4e6948` `+0x11b8`. It walks every object (an inlined
+current vector at `g_current_game_options` `+0x11b8`. It walks every object (an inlined
 `record_pool_get_next_used_index`) and looks only at connected ones (header flag `0x40`):
 
 - an active object outside the set clusters is left alone when the game
-  options' `mode` (`g_4e6948`, `+0xc`) is 4 and the object has a simulation
+  options' `mode` (`g_current_game_options`, `+0xc`) is 4 and the object has a simulation
   entity (`+0xd4`). Otherwise it is deleted with `0xb8540` when it has object
   flag bit 17, or deactivated with `0xb7300` and
   `havok_component_contacts_mark2`;
@@ -208,12 +208,12 @@ already returns true for such objects.
 
 The game tick, `0x137fe0`, calls `0xb6f10` (`0x138050`), `0x1c3d30`
 (`0x138055`), `0xb7060` (`0x13805a`) and `0xb7150` (`0x13805f`), in that order
-and unconditionally. `0x1c3d30` runs on the havok world (`g_51e9a4`). Each pass
+and unconditionally. `0x1c3d30` runs on the havok world (`g_physics_simulation_world`). Each pass
 sets the globals' byte at `+0x3` on entry and clears it on every exit.
 
 `0xb6f10` updates the objects:
 
-1. First the objects in the list at `g_5107f0` (`object_indices` at `+0x1d00`,
+1. First the objects in the list at `g_object_carrier_list` (`object_indices` at `+0x1d00`,
    count at `+0x1d80`). Each with header flags `0x01` and `0x02` and without
    `0x08` gets part 2's `0xbc470` (`0xb6f69`). If it is then woken (`0x04`)
    and still lacks `0x08`, `0x109580` (`0xb6f7a`) finds the objects it
@@ -262,7 +262,7 @@ counterpart, with neither test. With the object in `edx`, it returns unless
 ancestors (part 1).
 
 `0xb73b0`, with the object in `eax`, resets an object after it is teleported:
-it calls part 1's `0xb77d0` with the zero vector `*g_4687a4` as both
+it calls part 1's `0xb77d0` with the zero vector `*g_real_math_zero_vector3d` as both
 velocities, `object_set_physics_at_rest(object, false)`, the detach sequence of part 1's
 `0xb8460` (`havok_memory_relieve_pressure`, `havok_object_detach`, `0x278f00`), type
 handler slot `0x78` through `function_1091b0` (`0xb7408`), and then

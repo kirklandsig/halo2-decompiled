@@ -52,7 +52,7 @@ enum
 	_font_character_state_ready,
 };
 
-extern s_record_pool *g_54d574;
+extern s_record_pool *g_font_glyph_records;
 
 /* an entry of the ring of characters drawn into the font bitmap */
 static inline s_font_render_entry *font_render_entry_get(long index)
@@ -62,7 +62,7 @@ static inline s_font_render_entry *font_render_entry_get(long index)
 
 static inline s_font_character *font_character_at_index(long character_index)
 {
-	return (s_font_character *)(g_54d574->data + (character_index & 0xffff) * sizeof(s_font_character));
+	return (s_font_character *)(g_font_glyph_records->data + (character_index & 0xffff) * sizeof(s_font_character));
 }
 
 /* the character's header, once it is read */

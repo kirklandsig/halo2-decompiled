@@ -17,7 +17,7 @@
 
    What the game's code shows:
    - The clear covers the viewport: render_target_clear calls render_target_clear_full_screen
-     first when the picture is letterboxed (g_485607), which sets the
+     first when the picture is letterboxed (g_render_frame_scaled), which sets the
      viewport to the whole 640 x 480, clears, and sets the saved viewport
      back before the caller's own clear. Every caller passes no rectangles
      (count 0, a null pointer).
@@ -38,7 +38,7 @@
      buffer's words over the depth buffer's data as a colour target), so a
      target is known by where its data is, not by its header.
    - The depth and stencil buffer is format 0x2a (render_device_create_basic, and
-     render_device_configure unless g_485ac8 asks for 0x2b), 32 bits a pixel
+     render_device_configure unless g_render_device_mode_flags asks for 0x2b), 32 bits a pixel
      (back_buffer_swap reads it at 4 bytes a pixel); the clear's depth is a
      float from 0 to 1 (every caller passes 1.0, render_target_clear passes its
      caller's) and its stencil a byte (render_target_clear's argument). The
@@ -66,7 +66,7 @@ struct port_target_counts port_target_counts;
 /* ---- targets ---- */
 
 /* the linear 32-bit colour formats: 0x12 and 0x1e, the linear twins of
-   the game's bitmap formats 11 and 10 in g_450768 (render_device_create_basic asks
+   the game's bitmap formats 11 and 10 in g_texture_hardware_format_table (render_device_create_basic asks
    for the back buffer in 6, whose twin is 0x12; frame_buffers_create's views of
    the frame buffers carry 0x12; back_buffer_swap reads frame buffer rows
    into bitmaps of formats 10 and 11) */
@@ -1165,7 +1165,7 @@ static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_vertex_o
 	}
 	/* round 345: with the depth test on z and D3DRS_DEPTHCLIPCONTROL's
 	   bit 0 set (the light passes that draw the casters into the shadow
-	   map: shadow_map_states_begin sets 1, or 0x10 when g_4ba014's bit 4 is set;
+	   map: shadow_map_states_begin sets 1, or 0x10 when g_render_light_flags's bit 4 is set;
 	   shadow_compare_states_begin sets 0x10 for the passes that read the map, and
 	   shadow_map_states_end, depth_range_apply_parameters and shadow_compare_states_end 0), a pixel
 	   whose depth lies outside 0 to the largest is left out: the

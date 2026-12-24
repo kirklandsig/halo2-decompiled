@@ -138,12 +138,12 @@ public:
 };
 
 // the corner flips tried in turn (each a bit pattern of the corner nibble)
-#define g_corner_flips_413690 g_413690
-extern const unsigned short g_413690[7];
+#define g_havok_box_corner_flips g_havok_box_corner_flip_table
+extern const unsigned short g_havok_box_corner_flip_table[7];
 
 /* the absolute-value mask (verified at 0x455940) */
-extern __declspec(align(16)) const unsigned long g_455940[4];
-#define absolute_mask_455940 g_455940
+extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4];
+#define absolute_mask_455940 g_havok_vector_absolute_value_mask
 
 struct s_havok_second_box_corner;
 struct s_havok_second_corner_key;
@@ -255,7 +255,7 @@ void c_havok_box_contact_generator::havok_box_test_second_corners(c_havok_box_fe
 {
 	for (int k = 0; k < 7; k++)
 	{
-		unsigned short const flip = g_corner_flips_413690[k];
+		unsigned short const flip = g_havok_box_corner_flips[k];
 		if ((flip & mask) != 0)
 		{
 			continue;
@@ -291,7 +291,7 @@ void c_havok_box_contact_generator::havok_box_test_first_corners(c_havok_box_fea
 {
 	for (int k = 0; k < 7; k++)
 	{
-		unsigned short const flip = g_corner_flips_413690[k];
+		unsigned short const flip = g_havok_box_corner_flips[k];
 		if ((flip & mask) != 0)
 		{
 			continue;

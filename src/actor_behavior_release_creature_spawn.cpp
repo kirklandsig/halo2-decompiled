@@ -32,8 +32,8 @@ typedef char assert_256bd0_placement_facing[(offsetof(s_actor_position_state, fa
 typedef char assert_256bd0_placement_field2e[(offsetof(s_actor_position_state, field2e) == 0x2e) ? 1 : -1];
 struct s_swarm_placement;
 struct s_squad_starting_location;
-extern short g_470c40, g_470c44;
-extern vector2f *g_468778;
+extern short g_actor_behavior_group_assault_done, g_actor_behavior_group_assault_continue;
+extern vector2f *g_real_math_unit_i2d;
 real vector3f_normalize_get_length(vector3f *vector);
 real vector2f_signed_angle_between(vector2f const *a, vector2f const *b);
 long character_general_settings_get(long index);
@@ -49,7 +49,7 @@ real distance_sq3f(point3f const *a, point3f const *b);
 static inline byte *perception_iterator_next_256bd0(s_swarm_iterator *iterator)
 {
 	byte *entry = NULL;
-	if (g_4f55d0->active)
+	if (g_ai_shared_state->active)
 	{
 		/* one plain read of the parameter through its address: retail reads the activity byte again on every pass */
 		s_swarm_iterator *const *reference = &iterator;
@@ -71,8 +71,8 @@ struct s_creature_release_flags
 // @retail 0x256bd0
 short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slot *slot, bool active)
 {
-	byte *actor = g_4f55f0->data + (actor_index & 0xffff) * 0x888;
-	short result = g_470c44;
+	byte *actor = g_actors->data + (actor_index & 0xffff) * 0x888;
+	short result = g_actor_behavior_group_assault_continue;
 	short *timer = (short *)slot->unknownc;
 	--*timer;
 	if (*timer <= 0)
@@ -88,23 +88,23 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 		if (direction.k != 0.0f)
 		{
 			direction.k = 0.0f;
-			if (vector3f_normalize_get_length(&direction) == g_45dbd8)
-				direction = *g_4687a8;
+			if (vector3f_normalize_get_length(&direction) == g_math_real_zero)
+				direction = *g_real_math_forward3d;
 		}
 		s_actor_position_state placement;
 		placement.position = position;
 		placement.field10 = NONE;
-		vector2f const *forward = (vector2f const *)g_468778;
+		vector2f const *forward = (vector2f const *)g_real_math_unit_i2d;
 		placement.facing = vector2f_signed_angle_between(forward, (vector2f const *)&direction);
 		placement.field18 = 0.0f;
 		placement.field1c = 4;
 		placement.field2e = 1;
-		byte *unit = *(byte **)(g_4e0300->data + (*(long *)(actor + 0x18) & 0xffff) * 12 + 8);
-		byte *definition = g_4e3b44[*(long *)unit & 0xffff].bytes;
+		byte *unit = *(byte **)(g_object_headers->data + (*(long *)(actor + 0x18) & 0xffff) * 12 + 8);
+		byte *definition = g_tag_instances[*(long *)unit & 0xffff].bytes;
 		long definition_index = *(long *)(definition + 0x30c);
 		if (definition_index != NONE)
 		{
-			long variant = *(long *)(g_4e3b44[definition_index & 0xffff].bytes + 0x18);
+			long variant = *(long *)(g_tag_instances[definition_index & 0xffff].bytes + 0x18);
 			if (variant != NONE)
 			{
 				long object_index = NONE;
@@ -135,12 +135,12 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 					long spawned = actor_create_from_placement(definition_index, *(long *)(actor + 0x30), (s_squad_starting_location const *)&placement, false);
 					if (spawned != NONE)
 					{
-						byte *other = g_4f55f0->data + (spawned & 0xffff) * 0x888;
+						byte *other = g_actors->data + (spawned & 0xffff) * 0x888;
 						if (*(long *)(actor + 0x30) == NONE)
 							actor_change_activation(spawned, true);
 						long perception = *(long *)(other + 0x1c);
 						if (perception != NONE)
-							object_index = *(long *)(g_5044c8->data + (perception & 0xffff) * 0x34 + 0x18);
+							object_index = *(long *)(g_swarms->data + (perception & 0xffff) * 0x34 + 0x18);
 					}
 				}
 				if (object_index != NONE)
@@ -151,7 +151,7 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 				}
 			}
 		}
-		actor = g_4f55f0->data + (actor_index & 0xffff) * 0x888;
+		actor = g_actors->data + (actor_index & 0xffff) * 0x888;
 		if (actor[7])
 		{
 			long perception = *(long *)(actor + 0x1c);
@@ -161,11 +161,11 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 		else
 		{
 			long unit_index = *(long *)(actor + 0x18);
-			s_creature_release_flags *flags = (s_creature_release_flags *)(*(byte **)(g_4e0300->data + (unit_index & 0xffff) * 12 + 8) + 0x10a);
+			s_creature_release_flags *flags = (s_creature_release_flags *)(*(byte **)(g_object_headers->data + (unit_index & 0xffff) * 12 + 8) + 0x10a);
 			flags->bit6 = true;
 			object_wake_with_parents(*(long *)(actor + 0x18));
 		}
-		return g_470c40;
+		return g_actor_behavior_group_assault_done;
 	}
 	return result;
 }

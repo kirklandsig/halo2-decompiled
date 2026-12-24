@@ -112,7 +112,7 @@ void c_havok_segment_point_query::havok_segment_closest_point(__m128 const &poin
 #include "counted_reference_objects.h"
 #include "havok_simd_scalar.h"
 
-static __declspec(align(16)) const float g_412420[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+static __declspec(align(16)) const float g_havok_interpolation_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
 
 // the sphere an end cap is cast as (src/havok_sphere_shape.cpp; its base's
@@ -174,7 +174,7 @@ __forceinline __m128 inverse_sqrt_single_2de1b0(__m128 const &value)
 __forceinline __m128 interpolate_2de1b0(__m128 const &a, __m128 const &b, float fraction)
 {
 	__m128 const scale = _mm_set_ps1(fraction);
-	__m128 first = _mm_sub_ps(*(__m128 const *)g_412420, scale);
+	__m128 first = _mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, scale);
 	first = _mm_mul_ps(first, a);
 	__m128 const second = _mm_mul_ps(scale, b);
 	return _mm_add_ps(first, second);
@@ -267,7 +267,7 @@ s_havok_sphere_cast_answer c_havok_capsule_cast_view::havok_capsule_cast_segment
 		s_havok_simd_scalar const fraction(entry_along / axis_length);
 		__m128 const scale = _mm_shuffle_ps(fraction.field_0, fraction.field_0, 0);
 		__m128 const second = _mm_mul_ps(scale, b);
-		__m128 const first = _mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_412420, scale), a);
+		__m128 const first = _mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, scale), a);
 		__m128 const on_axis = _mm_add_ps(first, second);
 		__m128 const outward = _mm_sub_ps(entry, on_axis);
 		__m128 const inverse = inverse_sqrt_2de1b0(length_squared_2de1b0(outward));

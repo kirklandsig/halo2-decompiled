@@ -130,7 +130,7 @@ def machines():
             pytest.skip("full build does not contain the island grouping batch")
         assert len(candidates) == 1
         entries[va] = candidates[0].va
-    allocator = mapping.find("g_480118")
+    allocator = mapping.find("g_havok_memory_allocator")
     assert len(allocator) == 1
     return [Machine(Xbe(path), {v: v for v in TARGETS}, 0x480118),
             Machine(Pe(ROOT / "build/halo2.exe"), entries, allocator[0].va)]

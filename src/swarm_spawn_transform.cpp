@@ -60,7 +60,7 @@ transform4x3f *object_nodes_get(long object_index, long *node_count);
 bool swarm_build_spawn_placement(long arg_0, short arg_1, transform4x3f const *arg_2, s_actor_position_state *arg_3)
 {
 	bool result = true;
-	point3f local_0 = *g_468788;
+	point3f local_0 = *g_real_math_origin3d;
 	vector3f local_1;
 	if (arg_0 != NONE)
 	{

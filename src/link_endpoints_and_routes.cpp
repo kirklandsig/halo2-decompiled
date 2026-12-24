@@ -17,8 +17,8 @@
 
 static inline dword network_time_now(void)
 {
-	if (g_510548)
-		return g_51054c;
+	if (g_network_time_is_fixed)
+		return g_network_time_fixed_value;
 	return GetTickCount();
 }
 

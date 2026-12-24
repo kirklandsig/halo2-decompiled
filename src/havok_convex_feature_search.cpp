@@ -4,7 +4,7 @@
 #include <float.h>
 #include <string.h>
 
-static const signed char g_cycles_4136b0[5] = {2, 0, 1, 2, 0};
+static const signed char g_havok_triangle_corner_cycle[5] = {2, 0, 1, 2, 0};
 
 inline float dot3_303110(__m128 const &a, __m128 const &b)
 {
@@ -24,8 +24,8 @@ static int __cdecl havok_tetrahedron_break_face_ties(__m128 const *vertices, __m
 	__m128 const *origin = vertices;
 	for (; face < 3; ++face, ++origin)
 	{
-		int const next = g_cycles_4136b0[face + 2];
-		int const previous = g_cycles_4136b0[face];
+		int const next = g_havok_triangle_corner_cycle[face + 2];
+		int const previous = g_havok_triangle_corner_cycle[face];
 		if (scores[next] >= 0.0f && scores[previous] >= 0.0f)
 		{
 			__m128 const base = *origin;
@@ -135,7 +135,7 @@ inline bool search_points_close(__m128 const &first, __m128 const &second, __m12
 {
 	__m128 difference = _mm_sub_ps(first, second);
 	difference = _mm_and_ps(difference, mask);
-	int const bits = _mm_movemask_ps(_mm_cmplt_ps(g_4801e0, difference));
+	int const bits = _mm_movemask_ps(_mm_cmplt_ps(g_havok_zero_vector, difference));
 	return !(bits & 7);
 }
 struct s_havok_penetration_transform;

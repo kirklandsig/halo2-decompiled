@@ -1,4 +1,4 @@
-/* PATHFINDING_SURFACES.H: the pathfinding data of the structure bsp (g_4e0348
+/* PATHFINDING_SURFACES.H: the pathfinding data of the structure bsp (g_loaded_level_section
    +0xc4) and the lookups of src/pathfinding_surfaces.cpp on it */
 
 #ifndef PATHFINDING_SURFACES_H

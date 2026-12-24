@@ -235,19 +235,19 @@ public:
 	s_simulation_event_entity_table *datums;
 };
 
-#define g_4ced44 (g_network_configuration.reald04)
+#define g_simulation_control_timeout (g_network_configuration.reald04)
 
-/* g_4ced60: a table of 20-byte definitions indexed by the handler's v0 */
-#define g_4ced60 (g_network_configuration.event_definitions)
+/* g_simulation_event_configuration_table: a table of 20-byte definitions indexed by the handler's v0 */
+#define g_simulation_event_configuration_table (g_network_configuration.event_definitions)
 
 /* a global tunable of 0x450c94 and the time source */
-#define g_4cf474 (g_network_configuration.value1434)
+#define g_replication_event_irrelevant_timeout (g_network_configuration.value1434)
 
 
 inline long time_now()
 {
-	if (g_510548)
-		return g_51054c;
+	if (g_network_time_is_fixed)
+		return g_network_time_fixed_value;
 	return GetTickCount();
 }
 

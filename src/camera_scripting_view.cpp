@@ -60,7 +60,7 @@ long data_last_index(s_record_pool *data)
 struct s_object;
 s_object *object_try_get(long object_index, dword type_mask);
 
-/* the state at g_510c6c (camera_lifecycle.cpp), as read here */
+/* the state at g_camera_scripting_globals (camera_lifecycle.cpp), as read here */
 struct s_camera_scripting_object_view
 {
 	bool active;
@@ -71,21 +71,21 @@ struct s_camera_scripting_object_view
 };
 
 struct s_unknown_78;
-extern s_unknown_78 *g_510c6c;
+extern s_unknown_78 *g_camera_scripting_globals;
 
 // Returns the unit through whose eyes the scripted camera looks, or -1.
 // @retail 0x16c2b0
 long camera_scripting_get_first_person_unit(void)
 {
 	long result = NONE;
-	s_camera_scripting_object_view *state = (s_camera_scripting_object_view *)g_510c6c;
+	s_camera_scripting_object_view *state = (s_camera_scripting_object_view *)g_camera_scripting_globals;
 
 	if (state->active && state->mode == 4 && object_try_get(state->object_index, 3))
 		result = state->object_index;
 	return result;
 }
 
-extern transform4x3f *g_4687d0;
+extern transform4x3f *g_real_math_identity_matrix4x3;
 
 /* an object, as read here: the offset of its matrix at +0x116 */
 struct s_object_matrix_offset_view
@@ -106,17 +106,17 @@ void object_get_root_matrix(long object_index, transform4x3f *matrix)
 {
 	if (object_try_get(object_index, NONE))
 	{
-		s_object_matrix_offset_view *object = ((s_object_matrix_header_view *)g_4e0300->data)[object_index & 0xffff].object;
+		s_object_matrix_offset_view *object = ((s_object_matrix_header_view *)g_object_headers->data)[object_index & 0xffff].object;
 
 		*matrix = *(transform4x3f *)((byte *)object + object->matrix_offset);
 	}
 	else
 	{
-		*matrix = *g_4687d0;
+		*matrix = *g_real_math_identity_matrix4x3;
 	}
 }
 
-/* the field of view interpolation of the state at g_510c6c */
+/* the field of view interpolation of the state at g_camera_scripting_globals */
 struct s_field_of_view_transition
 {
 	byte unknown00[4];
@@ -133,10 +133,10 @@ struct s_cutscene_active_view
 };
 
 struct s_cutscene_globals;
-extern s_cutscene_globals *g_510c50;
-extern real g_54e854;
-extern real g_54e858;
-extern real g_54e85c;
+extern s_cutscene_globals *g_cutscene_globals;
+extern real g_camera_default_fov;
+extern real g_camera_minimum_fov;
+extern real g_camera_maximum_fov;
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
@@ -147,8 +147,8 @@ static inline bool real_is_finite(real value)
 
 __forceinline real field_of_view_current(s_field_of_view_transition *state)
 {
-	real current = g_54e854;
-	if (g_510c50 && ((s_cutscene_active_view *)g_510c50)->active && state->target != 0.0f)
+	real current = g_camera_default_fov;
+	if (g_cutscene_globals && ((s_cutscene_active_view *)g_cutscene_globals)->active && state->target != 0.0f)
 	{
 		if (state->time >= state->duration)
 		{
@@ -171,11 +171,11 @@ __forceinline real field_of_view_current(s_field_of_view_transition *state)
 // @retail 0x16c740
 void __stdcall camera_scripting_set_field_of_view(real value, short ticks)
 {
-	s_field_of_view_transition *state = (s_field_of_view_transition *)g_510c6c;
+	s_field_of_view_transition *state = (s_field_of_view_transition *)g_camera_scripting_globals;
 
 	if (state->current == 0.0f)
 	{
-		state->current = g_54e854;
+		state->current = g_camera_default_fov;
 	}
 	real current = field_of_view_current(state);
 	real *transition = &state->time;
@@ -183,7 +183,7 @@ void __stdcall camera_scripting_set_field_of_view(real value, short ticks)
 	state->duration = (real)ticks * (1.0f / 30.0f);
 	state->target = value * 0.017453292f;
 	state->time = 0.0f;
-	if (!(real_is_finite(state->target) && state->target >= g_54e858 && state->target <= g_54e85c))
+	if (!(real_is_finite(state->target) && state->target >= g_camera_minimum_fov && state->target <= g_camera_maximum_fov))
 	{
 		memset(transition, 0, 4 * sizeof(real));
 	}

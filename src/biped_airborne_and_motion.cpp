@@ -16,7 +16,7 @@ struct s_biped_movement_header
 	byte *biped;
 };
 
-#define E57E0_BIPED_GET(index) (((s_biped_movement_header *)g_4e0300->data)[(index) & 0xffff].biped)
+#define E57E0_BIPED_GET(index) (((s_biped_movement_header *)g_object_headers->data)[(index) & 0xffff].biped)
 
 void __stdcall object_set_physics_at_rest(long object_index, bool disable);
 void object_set_position_and_axes(long object_index, point3f const *point, vector3f const *forward, vector3f const *up,
@@ -46,7 +46,7 @@ void __stdcall biped_mark_airborne(long object_index)
 	byte *biped = E57E0_BIPED_GET(object_index);
 
 	*(word *)(biped + 0x348) |= 1;
-	biped[0x399] = (byte)e57e0_round(g_510c54->field_2_3 * 0.18f);
+	biped[0x399] = (byte)e57e0_round(g_game_time_globals->field_2_3 * 0.18f);
 	object_set_physics_at_rest(object_index, false);
 }
 

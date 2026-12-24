@@ -3,7 +3,7 @@
 // pair run with the sides the other way round.
 #include "pair_agents_2eab70.h"
 
-extern __declspec(align(16)) const unsigned long g_4124a0[4];
+extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
 // with the two sides the other way round, the normals of the hits it adds
 // flipped back
@@ -15,6 +15,6 @@ void c_havok_multiray_update_view::havok_convex_multiray_agent_update(void const
 	for (; i < collector->hits->size; i++)
 	{
 		__m128 *normal = &collector->hits->data[i].normal;
-		*normal = _mm_xor_ps(*normal, *(const __m128 *)g_4124a0);
+		*normal = _mm_xor_ps(*normal, *(const __m128 *)g_havok_vector_sign_mask);
 	}
 }

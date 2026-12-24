@@ -9,14 +9,14 @@ struct s_game_options_map_path
 	char field_1c[1];
 };
 
-bool g_4e9bbc;
-dword g_4e9bc0;
+bool g_main_map_load_in_progress;
+dword g_main_map_load_start_time;
 /* the main loop's request flag at 0x547f29 (main_globals + 1, include/main_globals.h) */
 #include "main_globals.h"
-extern bool g_51ea00;
-extern bool g_4ed39d;
-extern bool g_4ed39e;
-extern dword g_4ed3a0;
+extern bool g_disc_error_active;
+extern bool g_main_map_change_pending;
+extern bool g_main_map_unload_requested;
+extern dword g_main_map_change_request_time;
 long map_location_get(char const *arg_0);
 bool __stdcall main_wait_for_map_copy(char const *arg_0);
 void main_map_enter_loading_state(bool arg_0);
@@ -45,29 +45,29 @@ bool main_load_from_options(s_game_options_map_path const *arg_0)
 		if (!main_wait_for_map_copy(local_1)) goto local_3;
 	case 3:
 	local_2:
-		g_4e9bbc = true;
-		g_4e9bc0 = GetTickCount();
+		g_main_map_load_in_progress = true;
+		g_main_map_load_start_time = GetTickCount();
 		main_map_enter_loading_state(false);
 		if (cache_files_load_map(local_1))
 		{
 			map_construct_physics_shapes();
 			main_map_activate_caches(false, local_1);
 			local_0 = true;
-			g_4e9bbc = false;
+			g_main_map_load_in_progress = false;
 			return true;
 		}
 		else
 			main_map_release_memory_stage(false);
-		g_4e9bbc = false;
+		g_main_map_load_in_progress = false;
 		break;
 	case 4:
 	local_3:
-		g_51ea00 = true;
+		g_disc_error_active = true;
 		main_globals.unknown29 = true;
-		g_4ed39e = true;
-		g_4ed39d = true;
-		g_4ed3a0 = GetTickCount();
-		if (g_527330.initialized && (g_527330.state == 3 || g_527330.state == 8))
+		g_main_map_unload_requested = true;
+		g_main_map_change_pending = true;
+		g_main_map_change_request_time = GetTickCount();
+		if (g_session_lifecycle_state.initialized && (g_session_lifecycle_state.state == 3 || g_session_lifecycle_state.state == 8))
 			network_session_manager_reset();
 		break;
 	default:

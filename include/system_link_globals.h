@@ -13,4 +13,4 @@ struct s_network_link_globals
 	long unknown1c;
 	void *unknown20;
 };
-extern s_network_link_globals g_4d8ea8;
+extern s_network_link_globals g_network_link_globals;

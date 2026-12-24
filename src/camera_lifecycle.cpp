@@ -12,24 +12,24 @@ struct s_unknown_78
 	byte unknown00[0x78];
 };
 
-s_camera_mode_globals g_storage_4e8c38;
-s_unknown_78 *g_510c6c;
+s_camera_mode_globals g_camera_modes;
+s_unknown_78 *g_camera_scripting_globals;
 
 // Clears the local camera entries and allocates the scripted camera state and its enable flag.
 // @retail 0x1552e0
 void camera_initialize(void)
 {
-	memset(g_storage_4e8c38.data, 0, sizeof(g_storage_4e8c38.data));
+	memset(g_camera_modes.data, 0, sizeof(g_camera_modes.data));
 	byte *flag = (byte *)game_state_reserve_block("unknown", "unknown", 4);
 	*flag = 0;
-	g_4e8c34 = flag;
-	g_510c6c = (s_unknown_78 *)game_state_reserve_block("unknown", "unknown", sizeof(s_unknown_78));
+	g_camera_scripting_enabled = flag;
+	g_camera_scripting_globals = (s_unknown_78 *)game_state_reserve_block("unknown", "unknown", sizeof(s_unknown_78));
 }
 
 // Resets the local camera entries and disables scripted camera control when leaving a map.
 // @retail 0x155490
 void camera_clear_map_state(void)
 {
-	memset(g_storage_4e8c38.data, 0, sizeof(g_storage_4e8c38.data));
-	*g_4e8c34 = 0;
+	memset(g_camera_modes.data, 0, sizeof(g_camera_modes.data));
+	*g_camera_scripting_enabled = 0;
 }

@@ -28,7 +28,7 @@
    not in that draw's pixels. */
 
 #include "test.h"
-#include "game_program.h"   /* g_43f2b0's words as game_program (test.py) */
+#include "game_program.h"   /* g_vertex_shader_builtin_code's words as game_program (test.py) */
 
 extern "C" int __cdecl memcmp(const void *a, const void *b, unsigned int size);
 /* the host C library's clock: seconds and nanoseconds, 32 bits each */

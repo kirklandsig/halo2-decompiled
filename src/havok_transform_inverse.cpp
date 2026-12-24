@@ -4,7 +4,7 @@
 #include "havok_components.h"
 #include "havok_shape_extents.h"
 
-extern __declspec(align(16)) const unsigned long g_4124a0[4];
+extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
 class c_havok_transposed_matrix
 {
@@ -18,7 +18,7 @@ public:
 void hkTransform::transform_set_to_inverse(hkTransform const &t)
 {
 	((c_havok_transposed_matrix *)this)->set_transpose(*(c_havok_transposed_matrix const *)&t);
-	__m128 p = _mm_xor_ps(t.m_translation.m_quad, *(const __m128 *)g_4124a0);
+	__m128 p = _mm_xor_ps(t.m_translation.m_quad, *(const __m128 *)g_havok_vector_sign_mask);
 	m_translation.m_quad = _mm_add_ps(_mm_add_ps(
 		_mm_mul_ps(m_rotation.m_col0.m_quad, _mm_shuffle_ps(p, p, 0x00)),
 		_mm_mul_ps(m_rotation.m_col1.m_quad, _mm_shuffle_ps(p, p, 0x55))),

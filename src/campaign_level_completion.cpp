@@ -38,7 +38,7 @@ struct s_campaign_options_snapshot
         double field_8;
     };
 };
-char const g_453060[] = "application/x-halo2campaign";
+char const g_campaign_upload_content_type[] = "application/x-halo2campaign";
 void packed_clc_write(s_clc_source const *arg_0, s_packed_clc *arg_1);
 bool __stdcall online_result_upload_start(s_packed_clc const *arg_0, long arg_1, char const *arg_2);
 void game_options_store_players(s_player_settings_snapshot *arg_0);
@@ -54,14 +54,14 @@ void campaign_advance_to_next_map(void)
 {
     s_campaign_result_buffer local_0;
     s_campaign_options_snapshot local_1;
-    local_1.field_0 = *(s_campaign_transition_options *)((byte *)g_4e6948 + 8);
-    if (g_467214 != NONE)
+    local_1.field_0 = *(s_campaign_transition_options *)((byte *)g_current_game_options + 8);
+    if (g_online_logon_task_index != NONE)
     {
-        switch (online_task_get_logon_status(g_467214))
+        switch (online_task_get_logon_status(g_online_logon_task_index))
         {
         case 1:
             packed_clc_write((s_clc_source const *)&local_1.field_0, (s_packed_clc *)&local_0);
-            online_result_upload_start((s_packed_clc const *)&local_0, 0x33b, g_453060);
+            online_result_upload_start((s_packed_clc const *)&local_0, 0x33b, g_campaign_upload_content_type);
             break;
         }
     }

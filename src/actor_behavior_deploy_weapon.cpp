@@ -7,7 +7,7 @@
 
 __forceinline s_firing_position *firing_position_get(long reference);
 
-/* slot handler 0x82 (g_47ef58), and the firing position search it uses */
+/* slot handler 0x82 (g_actor_behavior_deploy_weapon), and the firing position search it uses */
 
 struct s_slot_82
 {
@@ -70,7 +70,7 @@ struct s_vehicle_tag_view
 };
 
 /* the farthest a firing position may be from the actor */
-real g_46fbdc = 25.0f;
+real g_actor_behavior_deploy_max_range = 25.0f;
 
 /* a point target's position: its point, or where path_node_point_to_world puts the
    target of its type */
@@ -92,7 +92,7 @@ bool actor_choose_deployment_position(long actor_index, long const *excluded, sh
 
 	if (actor->prop_index != NONE)
 	{
-		s_scenario_firing_view *scenario = (s_scenario_firing_view *)g_4e0350;
+		s_scenario_firing_view *scenario = (s_scenario_firing_view *)g_scenario;
 		point3f *prop_position = &((s_prop_state_point *)prop_node_state(prop_node_get(actor->prop_index)))->position;
 
 		if (scenario->zone_set_count > 0)
@@ -106,7 +106,7 @@ bool actor_choose_deployment_position(long actor_index, long const *excluded, sh
 
 			actor_initialize_path_source(actor_index, &source);
 			source.unknown45 = true;
-			source.unknown48 = g_46fbdc;
+			source.unknown48 = g_actor_behavior_deploy_max_range;
 			actor_build_path_settings(actor_index, &settings);
 			buffer = ai_scratch_buffer_get();
 			path_search_initialize((s_path_search_state *)buffer, NULL, &settings, &source, 0);
@@ -115,7 +115,7 @@ bool actor_choose_deployment_position(long actor_index, long const *excluded, sh
 			{
 				s_firing_zone *zone = &zone_set->zones[zone_index];
 
-				if ((zone->flags & 2) && zone->bsp_index == g_4686c4)
+				if ((zone->flags & 2) && zone->bsp_index == g_scenario_loaded_structure)
 				{
 					short position_index;
 
@@ -150,7 +150,7 @@ bool actor_choose_deployment_position(long actor_index, long const *excluded, sh
 							vector3d_from_points3d(&point, &actor->position, &vector);
 							range_squared = length_sq3f(&vector);
 						}
-						if (!(range_squared < g_46fbdc * g_46fbdc))
+						if (!(range_squared < g_actor_behavior_deploy_max_range * g_actor_behavior_deploy_max_range))
 						{
 							continue;
 						}
@@ -273,7 +273,7 @@ bool __stdcall actor_behavior_deploy_weapon_start(long actor_index, s_slot *slot
 // @retail 0x1c1160
 short __stdcall actor_behavior_deploy_weapon_evaluate(long actor_index, s_slot *slot, bool active)
 {
-	short result = g_46fbe8;
+	short result = g_actor_behavior_result_continue;
 	s_slot_82_data *state = (s_slot_82_data *)slot->unknownc;
 
 	if (actor_get(actor_index)->unknown504 == 2)
@@ -313,10 +313,10 @@ short __stdcall actor_behavior_deploy_weapon_evaluate(long actor_index, s_slot *
 			{
 				long vehicle_index = state->unknown04;
 
-				result = g_46fbe4;
+				result = g_actor_behavior_result_none;
 				if (vehicle_index != NONE)
 				{
-					s_vehicle_tag_view *tag = (s_vehicle_tag_view *)g_4e3b44[object_get(vehicle_index)->tag_index & 0xffff].bytes;
+					s_vehicle_tag_view *tag = (s_vehicle_tag_view *)g_tag_instances[object_get(vehicle_index)->tag_index & 0xffff].bytes;
 					short seat_index;
 
 					for (seat_index = 0; seat_index < tag->seat_count; seat_index++)
@@ -432,7 +432,7 @@ void __stdcall actor_behavior_release_object(long actor_index, s_slot *slot, lon
 	}
 }
 
-s_slot_handler_2 g_47ef58 =
+s_slot_handler_2 g_actor_behavior_deploy_weapon =
 {
 	{
 		0x82, 2, 0x1ff8, -2, 0,

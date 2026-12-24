@@ -13,7 +13,7 @@ s_surface_description *matchmaking_hopper_get(long index)
 
 	if (matchmaking_hopper_valid(index))
 	{
-		result = &g_551ae8[index];
+		result = &g_matchmaking_hoppers[index];
 	}
 	return result;
 }

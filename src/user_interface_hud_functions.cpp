@@ -25,9 +25,9 @@ struct s_shader_player_values
 	real user_values[4];
 };
 
-extern s_shader_player_values g_4e6950;
+extern s_shader_player_values g_interface_draw_inputs;
 struct s_new_hud_visibility_view;
-extern s_new_hud_visibility_view *g_510c4c;
+extern s_new_hud_visibility_view *g_new_hud_state;
 
 typedef char check_interface_value_view_size[sizeof(s_shader_player_values) == 0x80 ? 1 : -1];
 typedef char check_interface_color_offset[offsetof(s_shader_player_values, color) == 0x30 ? 1 : -1];
@@ -48,31 +48,31 @@ real __stdcall new_hud_function_evaluate(long context, long name)
 		result = new_hud_is_alternate_style(g_render_view_storage.view_context.local_user) ? 1.0f : 0.0f;
 		break;
 	case 0x0a0005cf:
-		result = g_4e6950.color.alpha;
+		result = g_interface_draw_inputs.color.alpha;
 		break;
 	case 0x0a0005d0:
-		result = g_4e6950.color.red;
+		result = g_interface_draw_inputs.color.red;
 		break;
 	case 0x0a0005d1:
-		result = g_4e6950.color.green;
+		result = g_interface_draw_inputs.color.green;
 		break;
 	case 0x0a0005d2:
-		result = g_4e6950.color.blue;
+		result = g_interface_draw_inputs.color.blue;
 		break;
 	case 0x0c0005cb:
-		result = g_4e6950.value1c;
+		result = g_interface_draw_inputs.value1c;
 		break;
 	case 0x0c0005cc:
-		result = g_4e6950.value20;
+		result = g_interface_draw_inputs.value20;
 		break;
 	case 0x0d0005ca:
-		result = g_4e6950.value18;
+		result = g_interface_draw_inputs.value18;
 		break;
 	case 0x0e0005cd:
-		result = g_4e6950.value24;
+		result = g_interface_draw_inputs.value24;
 		break;
 	case 0x11000600:
-		result = ((s_new_hud_function_inputs *)g_510c4c)->quantity * (1.0f / 64.0f);
+		result = ((s_new_hud_function_inputs *)g_new_hud_state)->quantity * (1.0f / 64.0f);
 		break;
 	case 0x0d0005ff:
 	case 0x170005fa:
@@ -81,7 +81,7 @@ real __stdcall new_hud_function_evaluate(long context, long name)
 	case 0x1d0005fd:
 	case 0x1d0005fe:
 		{
-			s_new_hud_function_inputs *inputs = (s_new_hud_function_inputs *)g_510c4c;
+			s_new_hud_function_inputs *inputs = (s_new_hud_function_inputs *)g_new_hud_state;
 			if (inputs->player_index != NONE)
 				player_get_function_value(inputs->player_index, name, &result);
 			else
@@ -101,14 +101,14 @@ struct s_interface_function_context
 	byte unknown08[0x70];
 };
 
-s_interface_function_context g_5021d0;
+s_interface_function_context g_new_hud_function_context;
 void render_context_initialize(s_interface_function_context *context);
 
 /* sets up the hud's function context */
 // @retail 0x22a648
 void new_hud_function_context_initialize(void)
 {
-	render_context_initialize(&g_5021d0);
-	g_5021d0.index = NONE;
-	g_5021d0.evaluate = new_hud_function_evaluate;
+	render_context_initialize(&g_new_hud_function_context);
+	g_new_hud_function_context.index = NONE;
+	g_new_hud_function_context.evaluate = new_hud_function_evaluate;
 }

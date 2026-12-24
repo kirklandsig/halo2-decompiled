@@ -161,7 +161,7 @@ extern "C" void __cdecl port_assume_reached(const char *file, int line, const ch
    the whole game and says which of them are not listed here. */
 #if defined(__cplusplus) && defined(__clang__)
 #define PORT_WAITS __attribute__((optnone, noinline))
-void __stdcall cache_copy_buffer_reclaim(long address, long user_data) PORT_WAITS; /* g_55b4f0.done */
+void __stdcall cache_copy_buffer_reclaim(long address, long user_data) PORT_WAITS; /* g_cache_copy_globals.done */
 #endif
 
 /* A function the port's library folder has whole (port/library/encode.c),

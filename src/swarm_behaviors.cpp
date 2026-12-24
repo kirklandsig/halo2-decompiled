@@ -28,10 +28,10 @@ struct s_character_76_view
 	real duration;
 };
 
-s_record_pool *g_5044c8;
+s_record_pool *g_swarms;
 
-short g_470be8 = -1;
-short g_470bec = -2;
+short g_actor_behavior_swarm_done = -1;
+short g_actor_behavior_swarm_continue = -2;
 
 void *actor_get_character_swarm_settings(long actor_index);
 short actor_behavior_find_level(long owner_index, short type);
@@ -50,10 +50,10 @@ void __stdcall actor_behavior_swarm_hold_distance_update_movement(long actor_ind
 short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_swarm_choose(long actor_index, short level, t_slot_choice_argument active);
 
-long g_470b60 = 0x7f8;
+long g_actor_behavior_swarm_scatter_mask = 0x7f8;
 
 // retail sets mask at start-up (0x378580) from the constant at 0x470b60
-s_slot_handler_2 g_47f858 =
+s_slot_handler_2 g_actor_behavior_swarm_scatter =
 {
 	{
 		0x76, 2, 0, -2, 0,
@@ -62,12 +62,12 @@ s_slot_handler_2 g_47f858 =
 	},
 	0, 0, actor_behavior_swarm_scatter_update_movement
 };
-static c_slot_mask_initializer initialize_mask_47f858(g_47f858.head.mask, g_470b60);
+static c_slot_mask_initializer initialize_mask_47f858(g_actor_behavior_swarm_scatter.head.mask, g_actor_behavior_swarm_scatter_mask);
 
-long g_470b64 = 0x7f8;
+long g_actor_behavior_swarm_attack_mask = 0x7f8;
 
 // retail sets mask at start-up (0x378590) from the constant at 0x470b64
-s_slot_handler_2 g_47f8a8 =
+s_slot_handler_2 g_actor_behavior_swarm_attack =
 {
 	{
 		0x73, 2, 0, -2, 0,
@@ -76,12 +76,12 @@ s_slot_handler_2 g_47f8a8 =
 	},
 	0, 0, actor_behavior_swarm_attack_update_movement
 };
-static c_slot_mask_initializer initialize_mask_47f8a8(g_47f8a8.head.mask, g_470b64);
+static c_slot_mask_initializer initialize_mask_47f8a8(g_actor_behavior_swarm_attack.head.mask, g_actor_behavior_swarm_attack_mask);
 
-long g_470b68 = 0x7f8;
+long g_actor_behavior_swarm_hold_distance_mask = 0x7f8;
 
 // retail sets mask at start-up (0x3785a0) from the constant at 0x470b68
-s_slot_handler_2 g_47f8f8 =
+s_slot_handler_2 g_actor_behavior_swarm_hold_distance =
 {
 	{
 		0x74, 2, 0, -2, 0,
@@ -90,18 +90,18 @@ s_slot_handler_2 g_47f8f8 =
 	},
 	0, 0, actor_behavior_swarm_hold_distance_update_movement
 };
-static c_slot_mask_initializer initialize_mask_47f8f8(g_47f8f8.head.mask, g_470b68);
+static c_slot_mask_initializer initialize_mask_47f8f8(g_actor_behavior_swarm_hold_distance.head.mask, g_actor_behavior_swarm_hold_distance_mask);
 
-long g_470b6c = 0x7f8;
+long g_actor_behavior_swarm_claim_body_mask = 0x7f8;
 
 // retail sets mask at start-up (0x3785b0) from the constant at 0x470b6c
-s_slot_handler_0 g_47f944 =
+s_slot_handler_0 g_actor_behavior_swarm_claim_body =
 {
 	0x75, 0, 0, -2, 0, actor_behavior_swarm_claim_body_trigger
 };
-static c_slot_mask_initializer initialize_mask_47f944(g_47f944.mask, g_470b6c);
+static c_slot_mask_initializer initialize_mask_47f944(g_actor_behavior_swarm_claim_body.mask, g_actor_behavior_swarm_claim_body_mask);
 
-s_slot_child g_470b70[6] =
+s_slot_child g_actor_behavior_swarm_children_table[6] =
 {
 	{4, 1, -1, {0}, 0.f, 0, 0},
 	{0x75, 1, 0, {0}, 1.f, 0, 0},
@@ -111,14 +111,14 @@ s_slot_child g_470b70[6] =
 	{5, 1, -1, {0}, 0.f, 0, 0},
 };
 
-s_slot_handler_1 g_47f958 =
+s_slot_handler_1 g_actor_behavior_swarm_root =
 {
 	{
 		0x72, 1, NONE, -2, 0,
 		actor_behavior_priority_minimum, 0, 0, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	actor_behavior_swarm_choose, 6, g_470b70
+	actor_behavior_swarm_choose, 6, g_actor_behavior_swarm_children_table
 };
 
 // Rates the behavior: 3 when the swarm has lately lost more creatures than its character allows.
@@ -153,7 +153,7 @@ void __stdcall actor_behavior_swarm_scatter_stop(long actor_index, s_slot *slot)
 // @retail 0x256300
 short __stdcall actor_behavior_swarm_scatter_evaluate(long actor_index, s_slot *slot, bool active)
 {
-	s_actor_view *actor = ((s_actor_view *)(g_4f55f0->data + (actor_index & 0xffff) * sizeof(s_actor_view)));
+	s_actor_view *actor = ((s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view)));
 	s_slot_76_state *state = (s_slot_76_state *)slot;
 	short result;
 
@@ -163,13 +163,13 @@ short __stdcall actor_behavior_swarm_scatter_evaluate(long actor_index, s_slot *
 
 		if (character)
 		{
-			result = g_470bec;
+			result = g_actor_behavior_swarm_continue;
 			if (state->started)
 			{
 				state->timer++;
-				if (state->timer * g_510c54->rate >= character->duration)
+				if (state->timer * g_game_time_globals->rate >= character->duration)
 				{
-					result = g_470be8;
+					result = g_actor_behavior_swarm_done;
 				}
 			}
 			else
@@ -180,7 +180,7 @@ short __stdcall actor_behavior_swarm_scatter_evaluate(long actor_index, s_slot *
 				s_handler_object_view *object;
 
 				iterator.index = NONE;
-				iterator.next_index = ((s_perception_datum *)(g_5044c8->data + (((s_handler_actor_view *)actor)->perception_index & 0xffff) * sizeof(s_perception_datum)))->object_index;
+				iterator.next_index = ((s_perception_datum *)(g_swarms->data + (((s_handler_actor_view *)actor)->perception_index & 0xffff) * sizeof(s_perception_datum)))->object_index;
 
 				while ((object = swarm_creature_iterator_next(&iterator)) != NULL)
 				{
@@ -208,12 +208,12 @@ short __stdcall actor_behavior_swarm_scatter_evaluate(long actor_index, s_slot *
 		}
 		else
 		{
-			result = g_470be8;
+			result = g_actor_behavior_swarm_done;
 		}
 	}
 	else
 	{
-		result = g_470be8;
+		result = g_actor_behavior_swarm_done;
 	}
 	return result;
 }
@@ -234,11 +234,11 @@ void __stdcall actor_behavior_swarm_scatter_update_movement(long actor_index, s_
 // @retail 0x2564a0
 short __stdcall actor_behavior_swarm_attack_evaluate(long actor_index, s_slot *slot, bool active)
 {
-	short result = g_470be8;
+	short result = g_actor_behavior_swarm_done;
 
 	if (actor_get(actor_index)->prop_index != NONE)
 	{
-		result = g_470bec;
+		result = g_actor_behavior_swarm_continue;
 	}
 	return result;
 }
@@ -324,11 +324,11 @@ short __stdcall actor_behavior_swarm_hold_distance_priority(long actor_index)
 // @retail 0x256650
 short __stdcall actor_behavior_swarm_hold_distance_evaluate(long actor_index, s_slot *slot, bool active)
 {
-	short result = g_470bec;
+	short result = g_actor_behavior_swarm_continue;
 
 	if (!actor_has_ally_fighting_target(actor_index, 6.f))
 	{
-		result = g_470be8;
+		result = g_actor_behavior_swarm_done;
 	}
 	return result;
 }
@@ -388,13 +388,13 @@ bool object_find_upward_marker(s_object_marker *markers, long object_index, bool
 	bool front = false;
 
 	if (object_find_markers(object_index, 0xf0005b4, markers, 1, false) > 0 &&
-		dot3f(&marker->forward, g_4687b0) > 0.f)
+		dot3f(&marker->forward, g_real_math_up3d) > 0.f)
 	{
 		result = true;
 		front = true;
 	}
 	else if (object_find_markers(object_index, 0xe0005b5, markers, 1, false) > 0 &&
-		dot3f(&marker->forward, g_4687b0) > 0.f)
+		dot3f(&marker->forward, g_real_math_up3d) > 0.f)
 	{
 		result = true;
 		front = false;
@@ -423,7 +423,7 @@ struct s_prop_body_object_view
 
 PRIVATE __forceinline s_prop_datum *prop_ref_get_unchecked(long arg_0)
 {
-	return (s_prop_datum *)(g_502418->data + (arg_0 & 0xffff) * sizeof(s_prop_datum));
+	return (s_prop_datum *)(g_prop_references->data + (arg_0 & 0xffff) * sizeof(s_prop_datum));
 }
 
 PRIVATE __forceinline bool object_body_is_depleted(s_prop_body_object_view *arg_0)
@@ -459,7 +459,7 @@ s_node_view *actor_advance_contact_walk(s_iterator *iterator);
 // @retail 0x256810
 short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot *slot)
 {
-	if (g_4f55d0->active && ((s_ai_active_actor_count *)g_4f55d0)->unknown36a <= 0xd)
+	if (g_ai_shared_state->active && ((s_ai_active_actor_count *)g_ai_shared_state)->unknown36a <= 0xd)
 	{
 		long best_prop_ref_index = NONE;
 		short front;
@@ -535,5 +535,5 @@ short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot
 			}
 		}
 	}
-	return g_470be8;
+	return g_actor_behavior_swarm_done;
 }

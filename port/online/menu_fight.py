@@ -32,14 +32,14 @@ import time
 
 # the game's globals this file reads (menu_run.py finds them in the image's
 # symbols by these names)
-SYMBOLS = ("g_4e0348", "g_4e0340", "g_4e8c24", "g_4e8c20", "g_4e0300", "g_4ed284", "g_4e9ae8", "g_4e6948",
-           "g_510c54", "g_render_view_storage", "menu_pad_reads")
+SYMBOLS = ("g_loaded_level_section", "g_structure_collision_bsp", "g_player_records", "g_local_player_assignments", "g_object_headers", "g_player_control_globals", "g_multiplayer_match_state", "g_current_game_options",
+           "g_game_time_globals", "g_render_view_storage", "menu_pad_reads")
 
-# the structure (g_4e0348): its instances' definitions and the instances
+# the structure (g_loaded_level_section): its instances' definitions and the instances
 # (src/collision_queries.cpp's s_structure_instance_sections_view and s_collision_geometry_instance)
 SECTIONS, SECTION_SIZE, SECTION_MESH = 0x13c, 0xc8, 0x70
 INSTANCES, INSTANCE_SIZE, INSTANCE_SECTION = 0x140, 0x58, 0x34
-# a collision mesh (g_4e0340, and a section's + 0x70): planes, surfaces of 8
+# a collision mesh (g_structure_collision_bsp, and a section's + 0x70): planes, surfaces of 8
 # bytes, edges of 12, vertices of 16 (src/decal_placement.cpp's
 # s_decal_mesh_view and its records)
 MESH_PLANES, MESH_FACES, MESH_EDGES, MESH_VERTICES = 0x08, 0x28, 0x30, 0x38
@@ -145,8 +145,8 @@ class Mesh:
         if memory is None:
             return
         self.key = self.where(memory)
-        structure = memory.pointer("g_4e0348")
-        lots = [(self.polygons(memory, memory.pointer("g_4e0340")), None)]
+        structure = memory.pointer("g_loaded_level_section")
+        lots = [(self.polygons(memory, memory.pointer("g_structure_collision_bsp")), None)]
         count, data = memory.get(structure + INSTANCES, "<iI") or (0, 0)
         sections = memory.word(structure + SECTIONS)
         read = {}
@@ -193,8 +193,8 @@ class Mesh:
     def where(memory):
         """What tells one loaded map from another: the mesh's place and
         the counts of its parts."""
-        mesh = memory.pointer("g_4e0340")
-        return (mesh, memory.pointer("g_4e0348"), memory.bytes(mesh, 0x40)) if mesh else None
+        mesh = memory.pointer("g_structure_collision_bsp")
+        return (mesh, memory.pointer("g_loaded_level_section"), memory.bytes(mesh, 0x40)) if mesh else None
 
     @staticmethod
     def polygons(memory, mesh):
@@ -604,7 +604,7 @@ class Fighter:
         unit, = struct.unpack_from("<i", raw, PLAYER_UNIT)
         if unit == -1:
             return Player(index, -1, None, None, 0.0, 0.0, -1)
-        headers = m.word(m.pointer("g_4e0300") + POOL_DATA)
+        headers = m.word(m.pointer("g_object_headers") + POOL_DATA)
         obj = m.word(headers + HEADER_SIZE * (unit & 0xffff) + HEADER_OBJECT)
         raw = m.bytes(obj, OBJECT_VITALITY + 16) if obj else None
         if raw is None:
@@ -618,22 +618,22 @@ class Fighter:
         """Reads the players, the scores and the view; False when the copy
         is not in a map with its player."""
         m = self.memory
-        pool = m.pointer("g_4e8c24")
+        pool = m.pointer("g_player_records")
         if not pool:
             return False
         high, data = m.word(pool + POOL_HIGH), m.word(pool + POOL_DATA)
-        local = m.pointer("g_4e8c20")
+        local = m.pointer("g_local_player_assignments")
         me = m.word(local + 0xc) if local else 0xffffffff
         if not data or high > 16 or me == 0xffffffff:
             return False
         self.me = me & 0xffff
         self.players = dict((i, p) for i, p in ((i, self.player(i, data)) for i in range(high)) if p is not None)
-        engine, options = m.pointer("g_4e9ae8"), m.pointer("g_4e6948")
+        engine, options = m.pointer("g_multiplayer_match_state"), m.pointer("g_current_game_options")
         raw = m.bytes(engine + SCORES, SCORE_SIZE * SCORE_PLAYERS) if engine else None
         if raw:
             self.scores = dict((i, struct.unpack_from("<h", raw, i * SCORE_SIZE)[0]) for i in self.players)
         self.limits = m.get(options + OPTIONS_SCORE, "<2i") if options else None
-        control = m.pointer("g_4ed284")
+        control = m.pointer("g_player_control_globals")
         facing = m.get(control + CONTROL_ENTRY + CONTROL_FACING, "<2f") if control else None
         if facing is None or not all(math.isfinite(a) for a in facing):
             return False
@@ -646,7 +646,7 @@ class Fighter:
             eye = (mine.at[0], mine.at[1], mine.at[2] + EYE)
         self.eye = eye
         self.rounds = 0
-        headers = m.word(m.pointer("g_4e0300") + POOL_DATA)
+        headers = m.word(m.pointer("g_object_headers") + POOL_DATA)
         for weapon in m.get(m.word(headers + HEADER_SIZE * (mine.unit & 0xffff) + HEADER_OBJECT) + UNIT_WEAPONS,
                             "<4i") or ():
             if weapon != -1:
@@ -727,7 +727,7 @@ class Fighter:
         reads = m.word(m.symbols["menu_pad_reads"])
         if reads == self.reads:
             return
-        clock = m.pointer("g_510c54")
+        clock = m.pointer("g_game_time_globals")
         tick = struct.unpack("<i", m.bytes(clock + 8, 4) or b"\0\0\0\0")[0] if clock else 0
         if self.reads is not None and reads > self.reads and tick >= self.tick:
             self.ticks_a_read += 0.2 * ((tick - self.tick) / float(reads - self.reads) - self.ticks_a_read)
@@ -737,7 +737,7 @@ class Fighter:
         if not self.look_round():
             return
         game = self.games[-1] if self.games else None
-        engine = m.pointer("g_4e9ae8")
+        engine = m.pointer("g_multiplayer_match_state")
         state, = (m.get(engine + ROUND_STATE, "<h") if engine else None) or (None,)
         finish, = (m.get(engine + FINISH_STATE, "<i") if engine else None) or (None,)
         if game is not None and game["ended"] is not None:

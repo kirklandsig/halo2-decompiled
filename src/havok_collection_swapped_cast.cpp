@@ -8,7 +8,7 @@
 #include "lane_b_flip_collectors.h"
 #endif
 
-static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
 struct s_havok_collection_query_side;
 struct s_havok_collection_query_input;
@@ -54,7 +54,7 @@ public:
 	/* the whole game calls this slot, whose function is 0x301970, for every hit. verified at 0x41297c */
 	virtual void add_hit(void const *hit)
 	{
-		((lane_b_flip_cast_collector *)(void *)this)->lane_b_flip_cast_collector::add((lane_b_cd_point const *)hit);
+		((c_havok_flip_cast_collector *)(void *)this)->c_havok_flip_cast_collector::add((s_havok_collision_point const *)hit);
 	}
 #endif
 
@@ -70,7 +70,7 @@ void __cdecl havok_collection_query_linear_cast_swapped(s_havok_collection_query
 	flipped.head = query->head;
 	flipped.field_20 = query->field_20;
 	flipped.field_24 = query->field_24;
-	flipped.direction = _mm_xor_ps(query->direction, *(const __m128 *)g_4124a0);
+	flipped.direction = _mm_xor_ps(query->direction, *(const __m128 *)g_havok_vector_sign_mask);
 	c_havok_cast_flip_collector first(query->direction, collector);
 	if (second_collector)
 	{

@@ -1,4 +1,4 @@
-/* ACTOR_PATH_MOVEMENT.H: the actor (0x888 bytes, g_4f55f0) as the movement code of
+/* ACTOR_PATH_MOVEMENT.H: the actor (0x888 bytes, g_actors) as the movement code of
    0x1f0000..0x1fffff sees it (lane B). slot_handler.h's s_actor_view is the
    slot handlers' view of the same element; the two are not folded together
    yet because they disagree at two places: path[3] (0x59c..0x5b8) here covers
@@ -138,10 +138,10 @@ struct s_actor_moving
 
 inline s_actor_moving *actor_moving_get(long actor_index)
 {
-	return (s_actor_moving *)(g_4f55f0->data + (actor_index & 0xffff) * sizeof(s_actor_moving));
+	return (s_actor_moving *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_moving));
 }
 
-/* the objects: g_4e0300 holds 12 byte headers with the object at +8 */
+/* the objects: g_object_headers holds 12 byte headers with the object at +8 */
 struct s_moving_object_header
 {
 	short salt;
@@ -160,7 +160,7 @@ struct s_moving_object
 
 inline s_moving_object *moving_object_get(long object_index)
 {
-	return (s_moving_object *)((s_moving_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+	return (s_moving_object *)((s_moving_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
 /* actor_lifecycle.cpp: the radius within which the actor counts as arrived */

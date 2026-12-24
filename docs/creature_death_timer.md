@@ -72,7 +72,7 @@ bit 12 set (`test dh, 0x10`, `0xd9622`), that is object type 12.
 
 ## Data
 
-**The creature** (the object, `g_4e0300`; `src/creature_object_type.cpp:35`
+**The creature** (the object, `g_object_headers`; `src/creature_object_type.cpp:35`
 `s_forward_object` names the first field):
 
 | Offset | Type | What it holds |
@@ -81,7 +81,7 @@ bit 12 set (`test dh, 0x10`, `0xd9622`), that is object type 12.
 | `+0x134` | long | The controller kind: `NONE`, or a value taken from the tag's short at `+0xb4` (`src/creature_object_type.cpp:603`, `:608`). `creature_controller_on_death` switches on 0 and 1 |
 | `+0x206` | short | A countdown in ticks. `creature_create` zeroes it (`:594`). The creature's update, `creature_update`, counts it down while it is non-zero and calls `damage_destroy_object` when it reaches 0 or less (`:1038`–`1044`) |
 
-**The creature's tag** (`g_4e3b44`, 16-byte instances with the data pointer at
+**The creature's tag** (`g_tag_instances`, 16-byte instances with the data pointer at
 `+8`, `include/globals.h:370`–`385`):
 - `+0x178` and `+0x17c`: two reals. Nothing in the repo names them. The code
   below treats them as a range of seconds: it interpolates between them and
@@ -109,10 +109,10 @@ report's own bit 0 (`:2416`).
 
 | Address | What | Use |
 | --- | --- | --- |
-| `0x4e0300` | `g_4e0300`, object headers | `+0x44` data, 12 bytes each, the object at `+8` (`0x119281`) |
-| `0x4e3b44` | `g_4e3b44`, tag instances | Read at `0x1192ad`; tag data at `+8` of 16 bytes |
-| `0x4e7408` | `g_4e7408`, pointer to `s_random_globals` | `[esi]` is `unknown0`, the deterministic seed (`include/globals.h:782`–`791`) |
-| `0x510c54` | `g_510c54`, `s_game_time_globals` | `field_2_3` (word at `+2`) is the ticks per second (`src/ai.cpp:898` multiplies it by seconds) |
+| `0x4e0300` | `g_object_headers`, object headers | `+0x44` data, 12 bytes each, the object at `+8` (`0x119281`) |
+| `0x4e3b44` | `g_tag_instances`, tag instances | Read at `0x1192ad`; tag data at `+8` of 16 bytes |
+| `0x4e7408` | `g_random_seeds`, pointer to `s_random_globals` | `[esi]` is `unknown0`, the deterministic seed (`include/globals.h:782`–`791`) |
+| `0x510c54` | `g_game_time_globals`, `s_game_time_globals` | `field_2_3` (word at `+2`) is the ticks per second (`src/ai.cpp:898` multiplies it by seconds) |
 | `0x45dbd8` | float 0.0 | The `> 0` test (`0x1192d5`) |
 | `0x45dc50` | float 1.5259022e-05 (1/65535) | Scales the draw (`0x119316`) |
 | `0x45dbb8` | float 4294967296.0 | The unsigned fix-up (`0x119310`), which never runs |
@@ -139,11 +139,11 @@ report's own bit 0 (`:2416`).
    not written.
 6. `0x1192de`–`0x1192e5`: `b` and then `a` are pushed on the x87 stack
    (`fld`, with `push esi` between them). `0x1192eb`–`0x119306`: the draw.
-   `esi = g_4e7408`; `seed = [esi]`; `seed = seed * 0x19660d + 0x3c6ef35f` and
+   `esi = g_random_seeds`; `seed = [esi]`; `seed = seed * 0x19660d + 0x3c6ef35f` and
    the store back (`0x1192f3`–`0x1192ff`); `r = seed >> 16` (`0x119301`).
 7. `0x11930a`–`0x119334`: `t = (real)r * (1/65535)` (`0x11930a`, `0x119316`),
    then `(a + (b - a) * t) * ticks`, with `ticks` the word at
-   `g_510c54 + 2` (sign-extended, `movsx`, `0x119322`) multiplied in as an
+   `g_game_time_globals + 2` (sign-extended, `movsx`, `0x119322`) multiplied in as an
    integer (`fimul`, `0x119334`). The `test ecx, ecx` / `jge` / `fadd 2^32` (`0x119304`,
    `0x11930e`, `0x119310`) is the unsigned-to-real fix-up. A draw is below
    0x10000, so it never runs.
@@ -176,14 +176,14 @@ void creature_on_lethal_damage(long object_index, dword flags, s_damage_report c
 	if (flags & 1)
 	{
 		s_forward_object *creature = /* object_index */;
-		byte *tag = g_4e3b44[creature->definition_index & 0xffff].bytes;
+		byte *tag = g_tag_instances[creature->definition_index & 0xffff].bytes;
 		real a = *(real *)(tag + 0x178);
 		real b = *(real *)(tag + 0x17c);
 
 		if ((a > b ? a : b) > 0.0f)
 		{
-			real t = (real)random_draw_next(&g_4e7408->unknown0) * (1.0f / 65535.0f);
-			real ticks = (a + (b - a) * t) * g_510c54->field_2_3;
+			real t = (real)random_draw_next(&g_random_seeds->unknown0) * (1.0f / 65535.0f);
+			real ticks = (a + (b - a) * t) * g_game_time_globals->field_2_3;
 			/* rounded by fistp, as creature_object_type.cpp:1019-1026 does */
 			*(short *)((byte *)creature + 0x206) = (short)ticks;
 		}

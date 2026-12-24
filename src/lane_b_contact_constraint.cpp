@@ -5,9 +5,9 @@
 #include <string.h>
 
 // @retail 0x31bdf0
-void c_havok_default_contact_constraint::build(lane_a_solver_input const *input, lane_a_solver_output *output)
+void c_havok_default_contact_constraint::build(s_havok_solver_input const *input, s_havok_solver_output *output)
 {
-	lane_b_contact_build(points.data, points.size, properties.data, &solver_data, input, output);
+	havok_contact_build(points.data, points.size, properties.data, &solver_data, input, output);
 }
 
 // The modifier functions read only the primary table of each prototype.
@@ -28,9 +28,9 @@ class c_contact_prototypes
 public:
 	c_contact_prototypes()
 	{
-		g_480770 = primary_table(mass_scales);
-		g_480880 = primary_table(velocity);
-		g_480990 = primary_table(unmodified);
+		g_havok_mass_scaled_contact_table = primary_table(mass_scales);
+		g_havok_velocity_bias_contact_table = primary_table(velocity);
+		g_havok_unmodified_contact_table = primary_table(unmodified);
 	}
 };
 

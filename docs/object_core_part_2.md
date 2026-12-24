@@ -91,14 +91,14 @@ bool) unless the table names another register.
 | `0xbf830` | 83 | `eax` object, `xmm0` shield; stack: 16-bit value (`ret 4`) | | 1 | Sets `shield_vitality` and the 16 bits at `+0x104` |
 | `0xbf890` | 89 | `ebx` object; stack: region bytes (`ret 4`) | | 1 | Passes one byte per region to `0xba6f0` |
 
-The functions that touch objects reach them through `g_4e0300->data`
+The functions that touch objects reach them through `g_object_headers->data`
 (`+0x44`) with 12-byte headers, as in the first part.
 
 ## Data
 
 ### Type definitions and handler slots
 
-Each of the 13 type definitions in `g_468630` has at `+0x84` a NULL-terminated
+Each of the 13 type definitions in `g_object_type_definition_table` has at `+0x84` a NULL-terminated
 list of the definitions whose handlers run for its objects.
 `src/unknown_108a90.cpp` calls the list `handlers`
 (`s_object_type_definition`) and names the slots of each entry
@@ -155,12 +155,12 @@ Additions to the object fields in the first part:
 | Offset | Meaning |
 | --- | --- |
 | `+0x18` | the parent's node the object is attached to (8 bits); `0xbd090` takes the parent's matrix for it |
-| `+0x1c` | the next object in the collectable list, whose head is at `+0x8` of the object globals (`g_4de2f4`) |
+| `+0x1c` | the next object in the collectable list, whose head is at `+0x8` of the object globals (`g_object_globals`) |
 | `+0x20` | the game time from which garbage collection may delete the object (`0xbf2c0`) |
 | `+0x24`–`+0x26` | export values (`0xbc970`); the bytes come from placement data `+0xa8` |
 | `+0x30`, `+0x3c` | the definition's bounding sphere in the world: centre and radius (`0xbdef0`) |
 | `+0x50`, `+0x5c` | a second sphere from the definition's `+0x20` and `+0x24` (`0xbdef0`) |
-| `+0xac` | the scenario object name index, or NONE; `g_4de2d0` maps it back (`0xbf050`, `0xbf090`) |
+| `+0xac` | the scenario object name index, or NONE; `g_object_indices_by_name` maps it back (`0xbf050`, `0xbf090`) |
 | `+0xb1` | the model variant index, or NONE |
 | `+0xb3` | the awake countdown: while it is positive, `0xbc470` decrements it and keeps the object awake |
 | `+0xc0` | bit 2: `0xbc820` moves it into bit 1. It makes `0xbc470` call `0xbba20` |
@@ -206,7 +206,7 @@ result as the index:
 | Kind | Groups | Created by | Flag bit | Deleted by `0xbee60` with |
 | --- | --- | --- | --- | --- |
 | 0 | `ligh` | `0xc0230(tag, object, attachment index, +0x10, +0xc)` | 4 | `0xc3260(index, 1)` |
-| 1 | `lsnd` | `looping_sound_new_attached` (`0x188f90`): tag, object, attachment index, `+0x10` | 5 | `record_pool_release` on `g_4ed28c` |
+| 1 | `lsnd` | `looping_sound_new_attached` (`0x188f90`): tag, object, attachment index, `+0x10` | 5 | `record_pool_release` on `g_object_looping_sounds` |
 | 2 | `effe` | `effect_new_as_object_attachment(object, tag, +0x10, +0x14, +0xc)` | | `effect_finish` |
 | 3 | `cont` | `contrail_create_for_attachment(object, attachment index, tag)` | | `contrail_update(index, true, 0.0)`, after `0xbd090` |
 | 5 | `lens`, `MGS2`, `tdtl` | not created here; the index is NONE | | |
@@ -283,8 +283,8 @@ Callers: `unit_toss_object`, `unit_action_release_grenade` and `projectile_trigg
 
 ### `0xbc280`: allocate an object
 
-Takes a header from `g_4e0300` (`record_pool_allocate`), then the given number
-of bytes from the loop allocator `g_4de2ec` (`loop_allocate`,
+Takes a header from `g_object_headers` (`record_pool_allocate`), then the given number
+of bytes from the loop allocator `g_object_memory` (`loop_allocate`,
 `src/loop_allocator.cpp`) into the header's object pointer (`+0x8`). It
 stores the size in the header (`+0x6`), zeroes the memory and returns the
 object index. When the allocator fails, it releases the header
@@ -326,7 +326,7 @@ Otherwise:
 
 1. It clears header flag `0x04`.
 2. `0xbba20(object)` when `+0xc0` bit 2 is set, and `0xa9570(object)` when the
-   game options' mode (`g_4e6948`, `+0xc`) is 4 or 5 and `+0xd8` bit 0 is
+   game options' mode (`g_current_game_options`, `+0xc`) is 4 or 5 and `+0xd8` bit 0 is
    set.
 3. It collects activity from:
    - `s_animation_state::blend_counters_update` on the object's animation
@@ -348,7 +348,7 @@ Callers: `0xb6f10`, `0xb7150`, and itself.
 
 Without `physics_active`, it only sets `physics_disabled` to the parent's, or
 to true when there is no parent. Otherwise, with the component's element of
-`g_51e9b8`:
+`g_havok_components`:
 
 1. `havok_component_any_rigid_body_active`. When a body is active, it clears
    bit 16 of the component's flags (`+0x4`).
@@ -356,7 +356,7 @@ to true when there is no parent. Otherwise, with the component's element of
    component has rigid bodies:
    - with the component's `flag8`, or when
      `havok_component_main_rigid_body_movable` is false, it sets both
-     velocities to zero through `object_store_velocities` (`*g_4687a4`);
+     velocities to zero through `object_store_velocities` (`*g_real_math_zero_vector3d`);
    - otherwise `0x1d4360` reads the main body's transform into a 0x34-byte
      matrix. Unless the component has `flag1`, `0xb91d0` adjusts the matrix's
      forward and up for the object. Then
@@ -402,7 +402,7 @@ Callers: `0xb7060`, `0xb7150`, and itself.
 
 `0xbcc20` passes six export ids here. `0xbc970` returns false and 0 for an
 object of NONE, and when the object's `+0x26` bit 3 is clear in a campaign
-scenario: one whose type (`g_4e0350`, `+0x10`) is 0, as `src/loading.cpp`
+scenario: one whose type (`g_scenario`, `+0x10`) is 0, as `src/loading.cpp`
 reads it. Otherwise it returns true:
 
 | Id | Value |
@@ -423,7 +423,7 @@ Callers: `0xbcc20`.
 Each returns a float in `xmm0`, and `0xbcc20` is the only caller of each.
 
 - `0xbca70`: 1.0 when the time at `+0x14` of the object globals is 0, or
-  `g_510c54->game_time` has not passed it. Otherwise, with s the seconds since
+  `g_game_time_globals->game_time` has not passed it. Otherwise, with s the seconds since
   that time (the ticks times `rate`), it returns 0 when s is more than 1, 1.0
   when s is more than 20, and else (s - 15) times 0.2. The test for 20 comes
   after the test for 1, so it never succeeds, and the last case is negative;
@@ -513,7 +513,7 @@ Callers: `0xb7430`, `object_change_scale`, `0xb7b40`, `0xb93b0`, `unit_apply_pla
      `+0x16` of the state's animation (`c_animation_channel::animation_channel_get_clip`)
      for step 8.
 7. A render model without nodes (`+0x48`) gets the identity orientation
-   (`*g_4687d8`).
+   (`*g_real_math_identity_transform`).
 8. Node 0, unless the havok component drives it: with the bit from step 6, it
    is orientation 0 as a matrix (`matrix4x3_to`). Otherwise it is the root
    matrix from `0xbdc40` times orientation 0 (`matrix4x3_concatenate`). The root
@@ -634,7 +634,7 @@ Callers: `0xb7b40` and `0xbc820`.
 definition's change colours (`+0xac` count, 16-byte entries at `+0xb0`):
 
 - When bit i of `flags` is set, colour i is `colours[i]`.
-- Otherwise it is white (`*g_468710`), unless the entry has permutations
+- Otherwise it is white (`*g_color_rgb_white`), unless the entry has permutations
   (count `+0x0`, 32-byte elements at `+0x4`: a weight at `+0x0`, two colours
   at `+0x4` and `+0x10`, and a variant name at `+0x1c`). Then it chooses
   among the permutations without a name or with the name of the object's
@@ -778,7 +778,7 @@ Callers: `0xb7b40`, `0xb8540`, `0xb8600`, `0xb87b0`, `0xb93b0`, `0xb9a90`,
 
 ### `0xbf050` and `0xbf090`: object names
 
-`g_4de2d0` holds an object index for each of the scenario's object names, as
+`g_object_indices_by_name` holds an object index for each of the scenario's object names, as
 many as the scenario's count at `+0x48`. `src/object_camera.cpp` reads the
 names themselves at `+0x4c`.
 
@@ -790,7 +790,7 @@ names themselves at `+0x4c`.
 ### `0xbf0f0`: create a scenario object
 
 1. It returns NONE when the datum's `palette_index` is NONE, or when its
-   `name_index` (0 to 0x27f) already has an object in `g_4de2d0`.
+   `name_index` (0 to 0x27f) already has an object in `g_object_indices_by_name`.
 2. `object_placement_build_from_scenario(type, index, flag, datum, palette, &placement)` fills the
    placement data; NONE on failure. With `check`, `0xa7640(&placement)` must
    also be true.
@@ -805,8 +805,8 @@ Callers: `0xa73b0`, `0xbb670`, `object_placement_spawn_map_objects` and `object_
 1. The level:
    - 0 or 1 when collection was requested (the object globals' `+0x1`): 0
      when `+0x2` is also set, else 1;
-   - 3 when the bytes after the last block of `g_4de2ec` are at most 0xcccc,
-     or at most 0x66 headers are free (0x800 minus `g_4e0300`'s
+   - 3 when the bytes after the last block of `g_object_memory` are at most 0xcccc,
+     or at most 0x66 headers are free (0x800 minus `g_object_headers`'s
      `actual_count`);
    - 2 when the 16 bits at `+0x4` of the object globals, the active objects
      with flag bit 14 (first part), are at least 0x32;
@@ -843,7 +843,7 @@ Callers: `0xbf380`.
   `object_list_update(object, false, NONE)`, `0xb83b0(object, true)` and
   `0xb8460(object, true)`. It returns whether it deleted, and sets `again`
   while indices remain.
-- `0xbf360` calls `loop_compact` on `g_4de2ec` and returns 0.
+- `0xbf360` calls `loop_compact` on `g_object_memory` and returns 0.
 
 None of them has a direct caller; see [Pointer tables](#pointer-tables).
 
@@ -851,7 +851,7 @@ None of them has a direct caller; see [Pointer tables](#pointer-tables).
 
 Fills the `s_location` in `edi` with `location_find_for_position` for the bounding
 sphere's centre (`+0x40`). When that has no cluster, `0x1dde10` looks for
-what the bounding sphere touches in `g_4e0340`. When it finds something,
+what the bounding sphere touches in `g_structure_collision_bsp`. When it finds something,
 `0x11be90` makes the location from the first result; otherwise
 `location_find_for_position` uses the position (`+0x64`). It returns whether the location
 has a cluster. `0xb7b40` uses it for the placement's location (first part,
@@ -874,8 +874,8 @@ with the object as the user, and reads the event's `category`:
 - 1, a sound, with a `tag_index`: skipped for a biped or vehicle with a
   `player_index` unless bit 0 of the event's `flags` is set. It plays at the
   marker `marker_name` (`object_find_markers`). When the marker is NONE or
-  `0x0600008a`, or is not found, it uses `*g_468788` (0, 0, 0) and
-  `*g_4687a8` (1, 0, 0) instead. The call is
+  `0x0600008a`, or is not found, it uses `*g_real_math_origin3d` (0, 0, 0) and
+  `*g_real_math_forward3d` (1, 0, 0) instead. The call is
   `sound_play_on_node(object, ..., 1.0, &position, &direction, tag)`.
 - 2, an effect, with a `tag_index`: `effect_start_at_object_position` creates it on the object.
 - Anything else, for a biped: `0xe5040(event)`, with the object in `edi`.
@@ -950,9 +950,9 @@ Two more notes for whoever decompiles the range:
   `0x45dcf0` is 1/12, `0x45dcec` is 1/60, `0x45dc20` is 0.25, `0x45dc2c` is
   0.75, `0x45dc08` is 20, `0x45dbf8` is 15, `0x45dc5c` is 0.2, `0x45e02c` is
   0.01 and `0x45dc6c` is 1/30. `0xbe240`'s numbers use `0x45df34` to
-  `0x45df44` and the double 1.0 at `0x45dcc0`. `*g_4687d8` is the identity
+  `0x45df44` and the double 1.0 at `0x45dcc0`. `*g_real_math_identity_transform` is the identity
   orientation: quaternion (0, 0, 0, 1), no translation, scale 1.
-  `*g_4687a4` and `*g_468788` are zero, and `*g_468710` is (1, 1, 1).
+  `*g_real_math_zero_vector3d` and `*g_real_math_origin3d` are zero, and `*g_color_rgb_white` is (1, 1, 1).
 - The definition names, group tags and the attachment groups are strings and
   values in retail.
 - Callees outside the range are described from their source in the

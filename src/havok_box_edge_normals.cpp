@@ -5,8 +5,8 @@
 #include <xmmintrin.h>
 
 /* the sign mask retail keeps once at 0x4124a0 (defined in src/havok_triangle_distance_queries.cpp) */
-extern __declspec(align(16)) const unsigned long g_4124a0[4];
-#define sign_mask_306e70 g_4124a0
+extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
+#define sign_mask_306e70 g_havok_vector_sign_mask
 
 struct s_havok_edge_axis_pair
 {

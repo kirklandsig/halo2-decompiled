@@ -65,11 +65,11 @@ struct s_tag_instance;
 struct s_structure_bsp_globals;
 struct s_match_globals;
 struct s_palette_source_globals;
-s_tag_instance *g_4e3b44;                   /* the table of loaded tags */
-s_structure_bsp_globals *g_4e0344;          /* the level's structure, for its light map */
-s_match_globals *g_4e0348;                  /* the level's structure */
-s_palette_source_globals *g_4e0350;         /* the level itself */
-unsigned char *g_485a80;                    /* the globals' bitmaps */
+s_tag_instance *g_tag_instances;                   /* the table of loaded tags */
+s_structure_bsp_globals *g_level_baked_lighting;          /* the level's structure, for its light map */
+s_match_globals *g_loaded_level_section;                  /* the level's structure */
+s_palette_source_globals *g_scenario;         /* the level itself */
+unsigned char *g_render_globals_definition;                    /* the globals' bitmaps */
 
 extern "C" void *__cdecl memset(void *block, int value, unsigned int size);
 extern "C" int __cdecl strcmp(const char *a, const char *b);
@@ -434,9 +434,9 @@ static int level_kind;
 static void level_there(DWORD tags)
 {
 	word_at(base + ROOM + 16 + 0x10, level_kind);
-	g_4e3b44 = (s_tag_instance *)tags;
-	g_4e0348 = (s_match_globals *)(tags ? base + ROOM : 0);
-	g_4e0350 = (s_palette_source_globals *)(tags ? base + ROOM + 16 : 0);
+	g_tag_instances = (s_tag_instance *)tags;
+	g_loaded_level_section = (s_match_globals *)(tags ? base + ROOM : 0);
+	g_scenario = (s_palette_source_globals *)(tags ? base + ROOM + 16 : 0);
 }
 
 /* ---- drawing ---- */

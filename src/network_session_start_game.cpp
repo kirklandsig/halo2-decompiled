@@ -150,12 +150,12 @@ bool network_session_start_game(c_network_game_session *arg_0, bool arg_1)
             memcpy(local_22->players, players, sizeof(*players));
             local_22->local_machine_valid = true;
             local_22->local_machine = machine;
-            g_510548 = false;
-            g_51054c = GetTickCount();
+            g_network_time_is_fixed = false;
+            g_network_time_fixed_value = GetTickCount();
             if (session_options_are_valid(local_22) && main_change_map(local_22))
                 local_0 = true;
-            g_510548 = true;
-            g_51054c = GetTickCount();
+            g_network_time_is_fixed = true;
+            g_network_time_fixed_value = GetTickCount();
         }
     }
     return local_0;
@@ -175,8 +175,8 @@ void c_session_state::session_state_launch_game(c_network_game_session *arg_0)
     if (network_session_start_game(arg_0, false))
     {
         s_session_state_game_ids *local_0 = (s_session_state_game_ids *)this;
-        local_0->field_10 = g_4e6948->id_a;
-        local_0->field_14 = g_4e6948->id_b;
+        local_0->field_10 = g_current_game_options->id_a;
+        local_0->field_14 = g_current_game_options->id_b;
     }
     else
     {

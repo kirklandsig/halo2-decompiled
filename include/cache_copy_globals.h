@@ -73,6 +73,6 @@ typedef char assert_cache_copy_globals_path[offsetof(s_cache_copy_globals, path)
 typedef char assert_cache_copy_globals_requests[offsetof(s_cache_copy_globals, requests) == 0x934 ? 1 : -1];
 typedef char assert_cache_copy_globals_size[sizeof(s_cache_copy_globals) == 0xb40 ? 1 : -1];
 
-extern s_cache_copy_globals g_55b4f0;
+extern s_cache_copy_globals g_cache_copy_globals;
 
 #endif

@@ -75,7 +75,7 @@ struct s_sound_promotion_view
 
 static inline s_sound_definition_view *sound_definition_get(long definition_index)
 {
-	return (s_sound_definition_view *)g_4e3b44[definition_index & 0xffff].bytes;
+	return (s_sound_definition_view *)g_tag_instances[definition_index & 0xffff].bytes;
 }
 
 // Returns the stored sample count for a permutation within a pitch range.
@@ -83,9 +83,9 @@ static inline s_sound_definition_view *sound_definition_get(long definition_inde
 real sound_permutation_sample_count(long definition_index, long pitch_range_index, long permutation_index)
 {
 	s_sound_definition_view *definition = sound_definition_get(definition_index);
-	s_sound_pitch_range_view *arg_58ecd0 = &((s_sound_globals_view *)g_51ebd4)->pitch_ranges[definition->first_pitch_range_index + pitch_range_index];
+	s_sound_pitch_range_view *arg_58ecd0 = &((s_sound_globals_view *)g_sound_globals_definition)->pitch_ranges[definition->first_pitch_range_index + pitch_range_index];
 
-	return (real)((s_sound_globals_view *)g_51ebd4)->permutations[arg_58ecd0->first_permutation_index + permutation_index].sample_count;
+	return (real)((s_sound_globals_view *)g_sound_globals_definition)->permutations[arg_58ecd0->first_permutation_index + permutation_index].sample_count;
 }
 
 #pragma inline_depth(0)
@@ -93,12 +93,12 @@ real sound_permutation_sample_count(long definition_index, long pitch_range_inde
 // @retail 0x218d30
 real sound_definition_get_audible_radius(long definition_index)
 {
-	s_sound_definition_view *definition = (s_sound_definition_view *)g_4e3b44[definition_index & 0xffff].bytes;
+	s_sound_definition_view *definition = (s_sound_definition_view *)g_tag_instances[definition_index & 0xffff].bytes;
 	if (definition->flags & 0x800)
 	{
 		return ((s_sound_promotion_view *)sound_class_by_index(definition->promotion_index))->maximum_distance;
 	}
-	return ((s_sound_globals_view *)g_51ebd4)->classes[definition->class_index].maximum_distance;
+	return ((s_sound_globals_view *)g_sound_globals_definition)->classes[definition->class_index].maximum_distance;
 }
 #pragma inline_depth(255)
 
@@ -128,7 +128,7 @@ long sound_definition_gain_lower(s_sound_definition const *definition)
 	s_decibels_view local_0;
 	long local_1;
 	s_decibels_view local_2 = *(s_decibels_view const *)&((s_sound_promotion_view *)sound_class_definition_get(view->promotion_index))->gain_lower;
-	local_1 = ((s_sound_playback_gain_view *)((s_sound_globals_playback_view *)g_51ebd4)->playback_parameters)[view->playback_index].gain_lower;
+	local_1 = ((s_sound_playback_gain_view *)((s_sound_globals_playback_view *)g_sound_globals_definition)->playback_parameters)[view->playback_index].gain_lower;
 	real const *local_3 = (real const *)&local_1;
 	local_0 = local_2;
 	local_0.value = *local_3 + local_0.value;
@@ -143,7 +143,7 @@ long sound_definition_gain_upper(s_sound_definition const *definition)
 	s_decibels_view local_0;
 	long local_1;
 	s_decibels_view local_2 = *(s_decibels_view const *)&((s_sound_promotion_view *)sound_class_definition_get(view->promotion_index))->gain_upper;
-	local_1 = ((s_sound_playback_gain_view *)((s_sound_globals_playback_view *)g_51ebd4)->playback_parameters)[view->playback_index].gain_upper;
+	local_1 = ((s_sound_playback_gain_view *)((s_sound_globals_playback_view *)g_sound_globals_definition)->playback_parameters)[view->playback_index].gain_upper;
 	real const *local_3 = (real const *)&local_1;
 	local_0 = local_2;
 	local_0.value = *local_3 + local_0.value;

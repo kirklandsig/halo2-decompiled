@@ -14,7 +14,7 @@
 #include <xtl.h>
 #include <string.h>
 
-extern char const g_456968[];
+extern char const g_game_state_cache_path_template[];
 
 char *string_format_bounded(char *buffer, long size, const char *format, ...);
 long texture_cache_borrow_memory_with_timeout(long type, long size, long user_data, long update, long release);
@@ -22,9 +22,9 @@ void texture_cache_take_back_block(long address);
 void sound_system_update_while_waiting(void);
 
 /* the name of a slot's cache file */
-char const *g_470050 = g_456968;
+char const *g_game_state_cache_path_format = g_game_state_cache_path_template;
 
-bool g_5020d8;
+bool g_game_state_cache_allocated;
 s_game_state_cache g_game_state_cache;
 
 // @retail 0x214f10
@@ -35,7 +35,7 @@ void *game_state_cache_allocate(long cpu_size, long gpu_size)
 
 	g_game_state_cache.memory = (dword)memory;
 	g_game_state_cache.size = size;
-	g_5020d8 = true;
+	g_game_state_cache_allocated = true;
 	return memory;
 }
 
@@ -51,7 +51,7 @@ void game_state_cache_files_open(void)
 		   back before branching on it */
 		bool volatile success;
 
-		string_format_bounded(path, sizeof(path), g_470050, i);
+		string_format_bounded(path, sizeof(path), g_game_state_cache_path_format, i);
 		async_open_queue_task(path, 3, 3, 0, 8, 6, &g_game_state_cache.files[i], &done);
 		async_wait_until_done(&done, false);
 		success = (long)(g_game_state_cache.files[i].handle != INVALID_HANDLE_VALUE);

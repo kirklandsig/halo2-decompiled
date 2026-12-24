@@ -46,7 +46,7 @@ void *actor_iterator_advance(s_actor_iterator *iterator)
 {
 	void *result = NULL;
 
-	if (g_4f55d0->active)
+	if (g_ai_shared_state->active)
 	{
 		while (actor_data_iterator_next(iterator))
 		{

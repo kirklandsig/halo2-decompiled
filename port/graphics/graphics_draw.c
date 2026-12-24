@@ -177,7 +177,7 @@ static void port_vertex_data(int index, float a, float b, float c, float d)
    values. The two-value forms fill the other two with 0 and 1. The colour
    and byte forms give each byte as a fraction of 255: interface_quad_draw_corners
    gives its colour in register 9 as a colour word, and the game's
-   built-in program (g_43f2b0) moves register 9 straight to the colour
+   built-in program (g_vertex_shader_builtin_code) moves register 9 straight to the colour
    output, whose parts run from 0 to 1. */
 PORT_GFX_EXPORT(D3DDevice_SetVertexData2f, "_D3DDevice_SetVertexData2f@12");
 void WINAPI port_D3DDevice_SetVertexData2f(int index, float a, float b)
@@ -220,7 +220,7 @@ void WINAPI port_D3DDevice_SetVertexDataColor(int index, D3DCOLOR color)
    nothing. What the game writes (push_buffer_draw_vertices, effect_sprite_draw_quad,
    immediate_primitive_end):
    - 0x17fc, begin and end: a primitive's kind begins it (push_buffer_draw_vertices
-     writes g_43fdc0's 1, 2, 5, 8 and 6, the numbers the platform layer
+     writes g_push_buffer_primitive_code_table's 1, 2, 5, 8 and 6, the numbers the platform layer
      gives D3DPT_POINTLIST, LINELIST, TRIANGLELIST, QUADLIST and
      TRIANGLESTRIP), 0 ends it (immediate_primitive_end).
    - 0x1818, the inline vertex array (with bit 30): vertices one after

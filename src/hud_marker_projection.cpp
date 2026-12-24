@@ -42,7 +42,7 @@ static __forceinline long marker_viewer_unit(void)
 	if (local_player_is_active(g_render_view_storage.view_context.local_user))
 	{
 		long player_index = player_get_index(g_render_view_storage.view_context.local_user);
-		unit_index = ((s_player_datum *)(g_4e8c24->data + (player_index & 0xffff) * sizeof(s_player_datum)))->unit_index;
+		unit_index = ((s_player_datum *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_player_datum)))->unit_index;
 	}
 	else
 		unit_index = NONE;
@@ -72,7 +72,7 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 	if (lift > distance * 0.35)
 		lift = (real)(distance * 0.35);
 
-	vector3f const *up = g_4687b0;
+	vector3f const *up = g_real_math_up3d;
 	real height = list->r14 + lift;
 	point3f point;
 	point.x = up->i * height + position->x;

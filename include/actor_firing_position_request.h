@@ -81,7 +81,7 @@ inline void request_initialize(s_firing_position_request *request)
 }
 
 short __stdcall firing_position_collect_candidates(long actor_index, s_firing_position_candidate_view *entries, long maximum_count, s_firing_position_request const *request);
-/* picks the reference the actor should follow, or g_470fa0 */
+/* picks the reference the actor should follow, or g_firing_position_none */
 s_reference actor_find_firing_position(long actor_index, s_firing_position_request const *request, s_firing_position_candidate_view *reported_entry, long *reported_owner, byte *scratch, bool *unknown3);
 
 #endif

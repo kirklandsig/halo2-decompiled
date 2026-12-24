@@ -46,7 +46,7 @@ bool actor_score_seat_approach(long actor_index, long object_index, short seat_i
 // @retail 0x1bf890
 short vehicle_choose_boarding_seat(long actor_index, long object_index, short seat_index, bool vertical)
 {
-	s_vehicle_tag *tag = (s_vehicle_tag *)g_4e3b44[object_get(object_index)->tag_index & 0xffff].bytes;
+	s_vehicle_tag *tag = (s_vehicle_tag *)g_tag_instances[object_get(object_index)->tag_index & 0xffff].bytes;
 	real best_score = 0.0f;
 	short result = NONE;
 	for (short i = 0; i < tag->seat_count; i++)
@@ -78,7 +78,7 @@ short vehicle_choose_boarding_seat(long actor_index, long object_index, short se
 // @retail 0x1bf7f0
 bool vehicle_has_boarding_seat(long actor_index, short seat_index, long object_index)
 {
-	s_vehicle_tag *tag = (s_vehicle_tag *)g_4e3b44[object_get(object_index)->tag_index & 0xffff].bytes;
+	s_vehicle_tag *tag = (s_vehicle_tag *)g_tag_instances[object_get(object_index)->tag_index & 0xffff].bytes;
 	bool result = false;
 
 	for (short i = 0; i < tag->seat_count; i++)

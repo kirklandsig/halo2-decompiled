@@ -55,7 +55,7 @@ struct s_function_spline
 };
 
 /* the number of parameters of each function type, per range */
-extern byte const g_44178c[k_number_of_function_types] = { 0, 1, 2, 4, 6, 20, 32, 12, 4, 3, 12 };
+extern byte const g_tag_function_parameter_count_table[k_number_of_function_types] = { 0, 1, 2, 4, 6, 20, 32, 12, 4, 3, 12 };
 
 real curve_evaluate_periodic(short function_type, real input);
 real curve_evaluate_transition(real x, short curve);
@@ -99,7 +99,7 @@ point2f *tag_function_get_control_point(s_tag_data const *function, byte range_i
 	if (type >= _function_linear && (type <= _function_multi_spline || type == _function_spline2))
 	{
 		s_function_header *header = (s_function_header *)function->address;
-		return (point2f *)((real *)(header + 1) + g_44178c[header->type] * range_index + point_index * 2);
+		return (point2f *)((real *)(header + 1) + g_tag_function_parameter_count_table[header->type] * range_index + point_index * 2);
 	}
 	return NULL;
 }
@@ -326,7 +326,7 @@ real tag_function_evaluate(s_tag_data const *function, real input, real range)
 
 long real_floored_to_long(real value);
 
-extern real const g_47ff50 = 16384.0f;
+extern real const g_tag_function_color_blend_scale = 16384.0f;
 
 /* interpolates two colours channel by channel in fixed point (MMX) */
 static __forceinline dword pixel32_interpolate(real t, dword second, dword first)
@@ -341,7 +341,7 @@ static __forceinline dword pixel32_interpolate(real t, dword second, dword first
 		punpcklbw mm0, zero
 		punpcklbw mm1, zero
 		movss xmm2, t
-		mulss xmm2, g_47ff50
+		mulss xmm2, g_tag_function_color_blend_scale
 		cvtps2pi mm2, xmm2
 		pshufw mm2, mm2, 0
 		psubw mm1, mm0
@@ -448,7 +448,7 @@ local_1:
 color3f *unpack_color3f(dword pixel, color3f *color);
 
 /* the global colours: white first */
-color4f const *g_4686cc = &g_4409e0;
+color4f const *g_color_argb_white = &g_color_opaque_white;
 
 // Turns a value from 0 to 1 into a color of the function as three reals, or white when it has no data.
 // @retail 0x13be80
@@ -460,6 +460,6 @@ void tag_function_get_color(s_tag_data const *function, real input, color3f *col
 	}
 	else
 	{
-		*color = *(color3f const *)&g_4686cc->red;
+		*color = *(color3f const *)&g_color_argb_white->red;
 	}
 }

@@ -10,9 +10,9 @@ typedef char snapshot5_size[(sizeof(c_component_joint_snapshot_5) == 0xa0) ? 1 :
 typedef char motion_description_size[(sizeof(s_havok_deactivation_settings) == 0x14) ? 1 : -1];
 typedef char motion_object_size[(sizeof(c_havok_motion_deactivator) == 0x60) ? 1 : -1];
 typedef char motion_distance_offset[(offsetof(c_havok_motion_deactivator, distance_a) == 0x50) ? 1 : -1];
-typedef char ball_results_offset[(offsetof(lane_a_ball_socket, results) == 0x40) ? 1 : -1];
-typedef char spring_results_offset[(offsetof(lane_a_spring, results) == 0x44) ? 1 : -1];
-typedef char prismatic_results_offset[(offsetof(lane_a_prismatic, results) == 0xac) ? 1 : -1];
+typedef char ball_results_offset[(offsetof(c_havok_ball_socket, results) == 0x40) ? 1 : -1];
+typedef char spring_results_offset[(offsetof(c_havok_spring, results) == 0x44) ? 1 : -1];
+typedef char prismatic_results_offset[(offsetof(c_havok_prismatic, results) == 0xac) ? 1 : -1];
 
 // Explicit aligned stores keep all vector clears before the identity lanes.
 // @retail 0x314bb0
@@ -34,23 +34,23 @@ c_component_joint_snapshot_5::c_component_joint_snapshot_5()
 	friction = 0.0f;
 }
 // @retail 0x3141c0
-void lane_a_ball_socket::export_description(c_component_joint_snapshot_4 *description) const
+void c_havok_ball_socket::export_description(c_component_joint_snapshot_4 *description) const
 {
 	export_base(description);
 	description->pivot_a = pivot_a;
 	description->pivot_b = pivot_b;
 }
 // @retail 0x3142f0
-void lane_a_ball_socket::import_description(c_component_joint_snapshot_4 const *description)
+void c_havok_ball_socket::import_description(c_component_joint_snapshot_4 const *description)
 {
 	import_base(description);
 	pivot_a = description->pivot_a;
 	pivot_b = description->pivot_b;
 }
 // @retail 0x3141b0
-lane_a_solver_result *lane_a_ball_socket::runtime() { return results; }
+s_havok_solver_result *c_havok_ball_socket::runtime() { return results; }
 // @retail 0x3141f0
-void lane_a_ball_socket::info(lane_a_constraint_info *output) const
+void c_havok_ball_socket::info(s_havok_constraint_info *output) const
 {
 	output->maximum = 0;
 	output->result_bytes = 0x24;
@@ -58,7 +58,7 @@ void lane_a_ball_socket::info(lane_a_constraint_info *output) const
 	output->result_count = 3;
 }
 // @retail 0x314980
-void lane_a_spring::export_description(c_component_joint_snapshot_3 *description) const
+void c_havok_spring::export_description(c_component_joint_snapshot_3 *description) const
 {
 	export_base(description);
 	description->pivot_a = pivot_a;
@@ -66,7 +66,7 @@ void lane_a_spring::export_description(c_component_joint_snapshot_3 *description
 	description->length = length;
 }
 // @retail 0x314b50
-void lane_a_spring::import_description(c_component_joint_snapshot_3 const *description)
+void c_havok_spring::import_description(c_component_joint_snapshot_3 const *description)
 {
 	import_base(description);
 	pivot_a = description->pivot_a;
@@ -74,15 +74,15 @@ void lane_a_spring::import_description(c_component_joint_snapshot_3 const *descr
 	length = description->length;
 }
 // @retail 0x314950
-lane_a_solver_result *lane_a_spring::runtime() { return results; }
+s_havok_solver_result *c_havok_spring::runtime() { return results; }
 // @retail 0x314960
-s_havok_matrix_comparison_result lane_a_spring::valid() const
+s_havok_matrix_comparison_result c_havok_spring::valid() const
 {
 	if (length <= 0.0f) return false;
 	return true;
 }
 // @retail 0x3149b0
-void lane_a_spring::info(lane_a_constraint_info *output) const
+void c_havok_spring::info(s_havok_constraint_info *output) const
 {
 	output->maximum = 0;
 	output->result_bytes = 0x1c;
@@ -91,7 +91,7 @@ void lane_a_spring::info(lane_a_constraint_info *output) const
 }
 // Explicit aligned stores retain the retail copy order before virtual validation.
 // @retail 0x314cd0
-void lane_a_prismatic::import_fields(c_component_joint_snapshot_5 const *description)
+void c_havok_prismatic::import_fields(c_component_joint_snapshot_5 const *description)
 {
 	_mm_store_ps(pivot_a.m128_f32, description->pivot_a);
 	_mm_store_ps(pivot_b.m128_f32, description->pivot_b);
@@ -107,7 +107,7 @@ void lane_a_prismatic::import_fields(c_component_joint_snapshot_5 const *descrip
 	valid();
 }
 // @retail 0x314d50
-void lane_a_prismatic::export_description(c_component_joint_snapshot_5 *description) const
+void c_havok_prismatic::export_description(c_component_joint_snapshot_5 *description) const
 {
 	export_base(description);
 	description->pivot_a = pivot_a;
@@ -123,15 +123,15 @@ void lane_a_prismatic::export_description(c_component_joint_snapshot_5 *descript
 	description->friction = friction;
 }
 // @retail 0x314fa0
-void lane_a_prismatic::import_description(c_component_joint_snapshot_5 const *description)
+void c_havok_prismatic::import_description(c_component_joint_snapshot_5 const *description)
 {
 	import_base(description);
 	import_fields(description);
 }
 // @retail 0x314cc0
-lane_a_solver_result *lane_a_prismatic::runtime() { return results; }
+s_havok_solver_result *c_havok_prismatic::runtime() { return results; }
 // @retail 0x314dd0
-void lane_a_prismatic::info(lane_a_constraint_info *output) const
+void c_havok_prismatic::info(s_havok_constraint_info *output) const
 {
 	output->maximum = 0;
 	output->result_bytes = 0x40;
@@ -159,11 +159,11 @@ void c_havok_motion_deactivator::import_description(s_havok_deactivation_setting
 
 // Serialization callbacks use the standard cdecl convention.
 // @retail 0x314090
-void __cdecl havok_ball_socket_export(lane_a_ball_socket *object, c_component_joint_snapshot_4 *description)
+void __cdecl havok_ball_socket_export(c_havok_ball_socket *object, c_component_joint_snapshot_4 *description)
 { object->export_description(description); }
 // Applies the base constraint settings and both pivots to a ball and socket joint.
 // @retail 0x3140a0
-void __cdecl havok_ball_socket_import(lane_a_ball_socket *object, c_component_joint_snapshot_4 const *description)
+void __cdecl havok_ball_socket_import(c_havok_ball_socket *object, c_component_joint_snapshot_4 const *description)
 { object->import_description(description); }
 // Copies the squared radius and both sets of motion thresholds into a deactivation description.
 // @retail 0x314350
@@ -175,19 +175,19 @@ void __cdecl havok_deactivator_import_settings(c_havok_motion_deactivator *objec
 { object->import_description(description); }
 // Copies the spring pivots, length and base joint settings into a description.
 // @retail 0x314830
-void __cdecl havok_spring_export_description(lane_a_spring *object, c_component_joint_snapshot_3 *description)
+void __cdecl havok_spring_export_description(c_havok_spring *object, c_component_joint_snapshot_3 *description)
 { object->export_description(description); }
 // Applies the base constraint settings, both pivots and the spring length from a description.
 // @retail 0x314840
-void __cdecl havok_spring_import_description(lane_a_spring *object, c_component_joint_snapshot_3 const *description)
+void __cdecl havok_spring_import_description(c_havok_spring *object, c_component_joint_snapshot_3 const *description)
 { object->import_description(description); }
 // Copies pivots, axes, frame, travel limits and friction from a prismatic joint into a description.
 // @retail 0x314b80
-void __cdecl havok_prismatic_export_description(lane_a_prismatic *object, c_component_joint_snapshot_5 *description)
+void __cdecl havok_prismatic_export_description(c_havok_prismatic *object, c_component_joint_snapshot_5 *description)
 { object->export_description(description); }
 // Applies a prismatic joint description and checks the axes and travel limits.
 // @retail 0x314b90
-void __cdecl havok_prismatic_import_description(lane_a_prismatic *object, c_component_joint_snapshot_5 const *description)
+void __cdecl havok_prismatic_import_description(c_havok_prismatic *object, c_component_joint_snapshot_5 const *description)
 { object->import_description(description); }
 
 static __forceinline float havok_vector_dot_xyz(__m128 a, __m128 b)
@@ -202,7 +202,7 @@ static __forceinline float havok_vector_dot_xyz(__m128 a, __m128 b)
 	return value;
 }
 // @retail 0x314e00
-s_havok_matrix_comparison_result lane_a_prismatic::valid() const
+s_havok_matrix_comparison_result c_havok_prismatic::valid() const
 {
 	if (!(fabs(fabs(havok_vector_dot_xyz(axis_b, perpendicular_b))) < 1.0e-5f)) return false;
 	if (!(fabs(havok_vector_dot_xyz(perpendicular_b, perpendicular_b) - 1.0f) < 1.0e-5f)) return false;
@@ -282,7 +282,7 @@ public:
 };
 // the identity transform, including the homogeneous position lane; the
 // result uses only the three spatial axes
-extern __declspec(align(16)) const float g_461ea0[16];
+extern __declspec(align(16)) const float g_havok_identity_transform[16];
 
 // Store the squared half-diagonal of the shape's bounds, or -1 without a shape.
 // @retail 0x314650
@@ -291,7 +291,7 @@ float c_havok_motion_deactivator::update_radius_squared(c_havok_deactivation_sha
 	if (shape)
 	{
 		s_havok_deactivation_bounds box;
-		shape->bounds(g_461ea0, 0.0f, &box);
+		shape->bounds(g_havok_identity_transform, 0.0f, &box);
 		__m128 extent = _mm_sub_ps(box.maximum, box.minimum);
 		__m128 scale = _mm_set_ss(0.5f);
 		scale = _mm_shuffle_ps(scale, scale, 0);
@@ -310,16 +310,16 @@ float c_havok_motion_deactivator::update_radius_squared(c_havok_deactivation_sha
 	return radius_squared;
 }
 // @retail 0x3155f0
-void c_havok_velocity_bias_contact::info(lane_a_constraint_info *output) const
+void c_havok_velocity_bias_contact::info(s_havok_constraint_info *output) const
 {
-	lane_b_constraint_sizes *sizes = (lane_b_constraint_sizes *)output;
-	c_havok_default_contact_constraint::info((lane_a_constraint_info *)sizes);
+	s_havok_constraint_sizes *sizes = (s_havok_constraint_sizes *)output;
+	c_havok_default_contact_constraint::info((s_havok_constraint_info *)sizes);
 	sizes->op_bytes += 0x28;
 }
 // @retail 0x315720
-void c_havok_mass_scaled_contact::info(lane_a_constraint_info *output) const
+void c_havok_mass_scaled_contact::info(s_havok_constraint_info *output) const
 {
-	lane_b_constraint_sizes *sizes = (lane_b_constraint_sizes *)output;
-	c_havok_default_contact_constraint::info((lane_a_constraint_info *)sizes);
+	s_havok_constraint_sizes *sizes = (s_havok_constraint_sizes *)output;
+	c_havok_default_contact_constraint::info((s_havok_constraint_info *)sizes);
 	sizes->op_bytes += 0x88;
 }

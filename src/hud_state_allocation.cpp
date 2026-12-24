@@ -7,11 +7,11 @@ game_state_reserve_block rather than inlining it. */
 
 /* the hud state pointer at 0x5023f4 (src/hud_message_display.cpp) is where retail keeps this allocation */
 struct s_hud_state;
-extern s_hud_state *g_5023f4;
+extern s_hud_state *g_hud_state;
 
 // Allocates the shared HUD state for all local players from game state memory.
 // @retail 0x24c819
 void hud_state_allocate(void)
 {
-	g_5023f4 = static_cast<s_hud_state *>(game_state_reserve_block("unknown", "unknown", 0x13a8));
+	g_hud_state = static_cast<s_hud_state *>(game_state_reserve_block("unknown", "unknown", 0x13a8));
 }

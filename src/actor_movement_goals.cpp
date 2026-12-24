@@ -83,7 +83,7 @@ bool actor_set_cover_pose_goal(s_actor_cover_pose const *entries, long actor_ind
     {
         if (!source)
             goto done;
-        s_dynamic_firing_points_view *record = (s_dynamic_firing_points_view *)(g_51eca4->data + (reference.unknown2 & 0x7fff) * sizeof(s_dynamic_firing_points_view));
+        s_dynamic_firing_points_view *record = (s_dynamic_firing_points_view *)(g_ai_dynamic_firing_points->data + (reference.unknown2 & 0x7fff) * sizeof(s_dynamic_firing_points_view));
         if (record->type != 1)
             goto done;
         point3f const *point = &source[reference.unknown0].point;
@@ -215,7 +215,7 @@ bool __stdcall actor_hold_position(long actor_index)
 		point.output_index = NONE;
 		return actor_set_point_goal(actor_index, &point, NONE, NONE, true);
 	}
-	actor_claim_firing_position(actor_index, g_470fa0);
+	actor_claim_firing_position(actor_index, g_firing_position_none);
 	if (actor->unknown4ac != 1)
 		actor->unknown4ac = 1;
 	return actor_plan_path(actor_index, 0);
@@ -235,7 +235,7 @@ bool actor_set_point_goal(long actor_index, s_path_node_position const *point, l
 	}
 	else
 	{
-		actor_claim_firing_position(actor_index, g_470fa0);
+		actor_claim_firing_position(actor_index, g_firing_position_none);
 		if (actor->unknown4ac == 2 && actor->unknown4c8 == target_index &&
 			!(path_point_distance_squared(point, &actor->unknown4b8) > 0.1f * 0.1f))
 		{
@@ -265,7 +265,7 @@ bool actor_set_direct_point_goal(long actor_index, s_path_node_position const *p
 {
 	bool result = true;
 	s_actor_view *actor = actor_get(actor_index);
-	actor_claim_firing_position(actor_index, g_470fa0);
+	actor_claim_firing_position(actor_index, g_firing_position_none);
 	if (actor->unknown4ac == 3 && !(path_point_distance_squared(point, &actor->unknown4b8) > 0.1f * 0.1f))
 	{
 		if (actor->unknown040 && !actor->unknown506)
@@ -377,8 +377,8 @@ void actor_estimate_braking_travel(long actor_index, real *stopping_distance, re
 	{
 		if (actor->unknown270 == 3)
 		{
-			s_stopping_object *vehicle = ((s_stopping_object_header *)g_4e0300->data)[actor->unknown26c & 0xffff].object;
-			s_stopping_vehicle_definition *definition = (s_stopping_vehicle_definition *)g_4e3b44[vehicle->definition_index & 0xffff].bytes;
+			s_stopping_object *vehicle = ((s_stopping_object_header *)g_object_headers->data)[actor->unknown26c & 0xffff].object;
+			s_stopping_vehicle_definition *definition = (s_stopping_vehicle_definition *)g_tag_instances[vehicle->definition_index & 0xffff].bytes;
 
 			speed = dot3f(&vehicle->velocity, &vehicle->forward);
 			maximum_speed = definition->maximum_speed;
@@ -392,7 +392,7 @@ void actor_estimate_braking_travel(long actor_index, real *stopping_distance, re
 
 		if (unit)
 		{
-			s_stopping_unit_definition *definition = (s_stopping_unit_definition *)g_4e3b44[unit->definition_index & 0xffff].bytes;
+			s_stopping_unit_definition *definition = (s_stopping_unit_definition *)g_tag_instances[unit->definition_index & 0xffff].bytes;
 
 			speed = dot3f(&unit->velocity, &unit->forward);
 			if (stopping_object_get_movement_type(unit) == 2)
@@ -432,7 +432,7 @@ bool __stdcall actor_set_prop_goal(long actor_index, long prop_index, real dista
 	s_actor_view *actor = actor_get(actor_index);
 	bool reset = false;
 
-	actor_claim_firing_position(actor_index, g_470fa0);
+	actor_claim_firing_position(actor_index, g_firing_position_none);
 	actor->unknown4ae = unknown;
 	if (actor->unknown4ac == 7 && *(long *)&actor->unknown4b8 == prop_index && actor->unknown4d0 == distance)
 	{

@@ -3,15 +3,15 @@
 #include "contact_constraint_315510.h"
 
 // @retail 0x31bc60
-lane_b_constraint_aggregate::lane_b_constraint_aggregate()
+s_havok_constraint_aggregate::s_havok_constraint_aggregate()
 {
 	havok_noop_constructor(this);
 }
 
 // @retail 0x31bd90
-void c_havok_default_contact_constraint::info(lane_a_constraint_info *output) const
+void c_havok_default_contact_constraint::info(s_havok_constraint_info *output) const
 {
-	lane_b_constraint_sizes *sizes = (lane_b_constraint_sizes *)output;
+	s_havok_constraint_sizes *sizes = (s_havok_constraint_sizes *)output;
 	sizes->total = 0;
 	sizes->term_bytes = 0;
 	sizes->results = 0;
@@ -30,7 +30,7 @@ void c_havok_default_contact_constraint::info(lane_a_constraint_info *output) co
 }
 
 // @retail 0x31be20
-long lane_b_contact_id_array::allocate(unsigned char value)
+long s_havok_contact_id_array::allocate(unsigned char value)
 {
 	for (long i = size - 1; i >= 0; --i)
 	{

@@ -65,7 +65,7 @@ struct s_joint_behavior_state
 	short participant_index;
 };
 
-/* the behavior definitions (g_46eeb8, unknown_1a8080.cpp's s_slot_handler):
+/* the behavior definitions (g_actor_behavior_handler_table, unknown_1a8080.cpp's s_slot_handler):
    joint behaviors come in two layouts past +0x4c */
 typedef long (__stdcall *t_joint_create)(long actor_index, s_joint_behavior_state *behavior);
 typedef void (__stdcall *t_joint_proc)(long actor_index, s_joint_behavior_state *behavior, joint_state *joint);
@@ -99,8 +99,8 @@ struct s_joint_behavior_definition_b
 	real invitation_seconds;
 };
 
-#define JOINT_DEFINITION(type) ((s_joint_behavior_definition *)g_46eeb8[(type)])
-#define JOINT_DEFINITION_B(type) ((s_joint_behavior_definition_b *)g_46eeb8[(type)])
+#define JOINT_DEFINITION(type) ((s_joint_behavior_definition *)g_actor_behavior_handler_table[(type)])
+#define JOINT_DEFINITION_B(type) ((s_joint_behavior_definition_b *)g_actor_behavior_handler_table[(type)])
 
 /* an invitation the leader builds for joint_send_invitations */
 struct s_joint_invitation_request
@@ -110,7 +110,7 @@ struct s_joint_invitation_request
 	s_joint_header invitation;
 };
 
-/* elements of g_51eca4 hold a joint index at +4 */
+/* elements of g_ai_dynamic_firing_points hold a joint index at +4 */
 struct s_joint_reference
 {
 	short salt;
@@ -118,12 +118,12 @@ struct s_joint_reference
 	long joint_index;
 };
 
-s_record_pool *g_502424;
-s_record_pool *g_51eca4;
-short g_470fdc = NONE;
+s_record_pool *g_joint_states;
+s_record_pool *g_ai_dynamic_firing_points;
+short g_ai_joint_behavior_done = NONE;
 
-#define JOINT_STATE(index) ((joint_state *)(g_502424->data + ((index) & 0xffff) * sizeof(joint_state)))
-#define ACTOR_ENTRY(index) ((s_slot_owner_entry *)(g_4f55f0->data + ((index) & 0xffff) * sizeof(s_slot_owner_entry)))
+#define JOINT_STATE(index) ((joint_state *)(g_joint_states->data + ((index) & 0xffff) * sizeof(joint_state)))
+#define ACTOR_ENTRY(index) ((s_slot_owner_entry *)(g_actors->data + ((index) & 0xffff) * sizeof(s_slot_owner_entry)))
 
 // Allocates a joint with the initiating actor as its first accepted participant.
 // @retail 0x26e940
@@ -133,7 +133,7 @@ long joint_create(long actor_index)
 
 	if (ACTOR_ENTRY(actor_index)->joint_index != NONE)
 	{
-		joint_index = record_pool_allocate(g_502424);
+		joint_index = record_pool_allocate(g_joint_states);
 		if (joint_index != NONE)
 		{
 			joint_state *joint = JOINT_STATE(joint_index);
@@ -200,7 +200,7 @@ short joint_choose_invitation_slot(long actor_index, short priority)
 			result = i;
 			break;
 		}
-		if (invitation->expiration_time < g_510c54->game_time)
+		if (invitation->expiration_time < g_game_time_globals->game_time)
 		{
 			joint_decline(actor_index, i);
 			result = i;
@@ -357,7 +357,7 @@ void joint_remove_participant(s_joint_behavior_state *behavior)
 
 			if (participant->actor_index != NONE && participant->status == _participant_invited)
 			{
-				s_slot_owner_entry *actor = (s_slot_owner_entry *)datum_get_inlined(g_4f55f0, participant->actor_index);
+				s_slot_owner_entry *actor = (s_slot_owner_entry *)datum_get_inlined(g_actors, participant->actor_index);
 
 				if (actor)
 				{
@@ -372,7 +372,7 @@ void joint_remove_participant(s_joint_behavior_state *behavior)
 				}
 			}
 		}
-		record_pool_release(g_502424, behavior->state_joint_index);
+		record_pool_release(g_joint_states, behavior->state_joint_index);
 	}
 }
 
@@ -395,7 +395,7 @@ void joint_clear_references(long joint_index)
 	s_record_pool_iterator iterator;
 	s_joint_reference *reference;
 
-	iterator.data = g_51eca4;
+	iterator.data = g_ai_dynamic_firing_points;
 	iterator.index = NONE;
 	while ((reference = (s_joint_reference *)data_iterator_next_inlined(&iterator)) != NULL)
 	{
@@ -556,7 +556,7 @@ void __stdcall joint_deactivate(long actor_index, s_slot *slot)
 
 PRIVATE inline long joint_invitation_ticks(real seconds)
 {
-	real value = g_510c54->field_2_3 * seconds;
+	real value = g_game_time_globals->field_2_3 * seconds;
 	long ticks;
 
 	__asm
@@ -591,7 +591,7 @@ bool __stdcall joint_initiate(long actor_index, s_slot *slot)
 			ticks = joint_invitation_ticks(definition->invitation_seconds) > 2 ? joint_invitation_ticks(definition->invitation_seconds) : 2;
 			request.invitation.joint_index = joint_index;
 			request.invitation.type = behavior->type;
-			request.invitation.expiration_time = g_510c54->game_time + ticks;
+			request.invitation.expiration_time = g_game_time_globals->game_time + ticks;
 
 			result = definition->gather(actor_index, joint_index, behavior, &request) + 1 >= definition->minimum_participants;
 			if (result)
@@ -635,7 +635,7 @@ bool __stdcall joint_initiate_b(long actor_index, s_slot *slot)
 			ticks = joint_invitation_ticks(definition->invitation_seconds) > 2 ? joint_invitation_ticks(definition->invitation_seconds) : 2;
 			request.invitation.joint_index = joint_index;
 			request.invitation.type = behavior->type;
-			request.invitation.expiration_time = g_510c54->game_time + ticks;
+			request.invitation.expiration_time = g_game_time_globals->game_time + ticks;
 
 			result = definition->gather(actor_index, joint_index, behavior, &request) + 1 >= definition->minimum_participants;
 			if (result)
@@ -665,7 +665,7 @@ short __stdcall joint_choose_behavior(long actor_index, short slot_index, t_slot
 
 	if (joint_update_participation(behavior->state_joint_index, definition->minimum_participants, definition->maximum_participants, behavior))
 		return definition->update(actor_index, slot_index, active, JOINT_STATE(behavior->state_joint_index));
-	return g_470fdc;
+	return g_ai_joint_behavior_done;
 }
 
 // @retail 0x26f060
@@ -676,7 +676,7 @@ bool actor_has_joint_invitation(long actor_index, short type)
 
 	for (short i = 0; i < k_maximum_joint_invitations; i++)
 	{
-		if (actor->joint_invitations[i].type == type && actor->joint_invitations[i].expiration_time > g_510c54->game_time)
+		if (actor->joint_invitations[i].type == type && actor->joint_invitations[i].expiration_time > g_game_time_globals->game_time)
 		{
 			result = true;
 			break;

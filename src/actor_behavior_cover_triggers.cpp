@@ -131,7 +131,7 @@ bool __stdcall actor_search_choose_next_point(long actor_index, long prop_index)
                 s_path_node_position *point = &view->unknown78;
                 path_point_get_world_position(point, (point3f *)((byte *)&request + 0x24));
                 short cluster = *(short *)((byte *)view + 0x84) == NONE ?
-                    *(short *)((byte *)view + 0x72) : structure_find_cluster_above_point(g_4e0348, (point3f *)((byte *)&request + 0x24));
+                    *(short *)((byte *)view + 0x72) : structure_find_cluster_above_point(g_loaded_level_section, (point3f *)((byte *)&request + 0x24));
                 *((bool *)&request + 0x20) = true;
                 *(s_path_node_position *)((byte *)&request + 0x30) = *point;
                 *(long *)((byte *)&request + 0x40) = *(long *)((byte *)view + 0x74);
@@ -145,7 +145,7 @@ bool __stdcall actor_search_choose_next_point(long actor_index, long prop_index)
         /* the other index the callee writes lands in the reference's own slot,
            which its result then overwrites, as in retail */
         s_reference reference = actor_find_firing_position(actor_index, &request, (s_firing_position_candidate_view *)&entry, (long *)&reference, scratch, &unknown);
-        if (!REFERENCE_EQUAL(reference, g_470fa0) && !(reference.unknown2 & 0x8000))
+        if (!REFERENCE_EQUAL(reference, g_firing_position_none) && !(reference.unknown2 & 0x8000))
         {
             s_firing_position_source_record const *definition = entry.definition;
             view->unknown70 = 1;
@@ -176,7 +176,7 @@ bool __stdcall actor_search_choose_next_point(long actor_index, long prop_index)
 short __stdcall actor_behavior_search_area_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 
 	if (actor->prop_index != NONE)
 	{
@@ -185,7 +185,7 @@ short __stdcall actor_behavior_search_area_evaluate(long actor_index, s_slot *sl
 		if (node->unknown24 >= 3 && prop_node_view(node))
 		{
 			if (!actor->unknown040)
-				result = g_46fbe8;
+				result = g_actor_behavior_result_continue;
 			else
 			{
 				actor_search_choose_next_point(actor_index, actor->prop_index);
@@ -239,7 +239,7 @@ local_1:
 short __stdcall actor_behavior_cover_outmatched_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 
 	if (actor->prop_index != NONE && !actor->unknown225)
 	{
@@ -249,7 +249,7 @@ short __stdcall actor_behavior_cover_outmatched_trigger(long actor_index, s_slot
 		{
 			s_character_cover_thresholds *character = (s_character_cover_thresholds *)actor_get_character_cover_settings(actor_index);
 
-			if (character && character->unknown3c > g_45dbd8 && view->unknown60 >= character->unknown3c)
+			if (character && character->unknown3c > g_math_real_zero && view->unknown60 >= character->unknown3c)
 				result = 0x2a;
 		}
 	}
@@ -261,7 +261,7 @@ short __stdcall actor_behavior_cover_outmatched_trigger(long actor_index, s_slot
 short __stdcall actor_behavior_cover_unreachable_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 
 	if (actor->prop_index != NONE)
 	{
@@ -278,7 +278,7 @@ short __stdcall actor_behavior_cover_unreachable_trigger(long actor_index, s_slo
 short __stdcall actor_behavior_cover_proximity_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 
 	if (actor->prop_index != NONE && !actor->unknown223 && !actor->unknown225)
 	{
@@ -301,7 +301,7 @@ short __stdcall actor_behavior_cover_vehicle_trigger(long actor_index, s_slot *s
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_object_view *object = object_get(actor->unknown26c);
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 	s_tag_element *element = (s_tag_element *)actor_get_character_vehicle_entry(actor_index, object->tag_index);
 
 	if (element && element->unknown94 > 0.0f && object->unknown100 > element->unknown94)
@@ -311,7 +311,7 @@ short __stdcall actor_behavior_cover_vehicle_trigger(long actor_index, s_slot *s
 
 PRIVATE __forceinline byte actor_cover_is_enabled(long arg_0)
 {
-	return (g_557c40[arg_0 >> 5] >> (arg_0 & 31)) & 1;
+	return (g_actor_behavior_allowed_types[arg_0 >> 5] >> (arg_0 & 31)) & 1;
 }
 
 // Rolls for cover based on threat level after checking health, shields, target range and cooldown.
@@ -319,12 +319,12 @@ PRIVATE __forceinline byte actor_cover_is_enabled(long arg_0)
 short __stdcall actor_behavior_cover_pressure_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 
 	if (actor->prop_index != NONE && !actor->unknown225)
 	{
 		s_character_cover_thresholds *character = (s_character_cover_thresholds *)actor_get_character_cover_settings(actor_index);
-		s_game_time_globals *local_1 = g_510c54;
+		s_game_time_globals *local_1 = g_game_time_globals;
 
 		if ((actor->times[9] == NONE || (real)(local_1->game_time - actor->times[9]) * local_1->rate > character->unknown14) &&
 			actor->unknown3d8 >= character->unknown1c &&
@@ -335,8 +335,8 @@ short __stdcall actor_behavior_cover_pressure_trigger(long actor_index, s_slot *
 
 			if (!(character->unknown30 > node->unknown28) || node->unknown27 < 1)
 			{
-				s_slot_handler *local_0 = g_46eeb8[0x2a];
-				if (local_0->unknown8 != g_46f348 && (local_0->mask & g_4ee4ec) == g_4ee4ec && actor_cover_is_enabled(0x2a) != 0)
+				s_slot_handler *local_0 = g_actor_behavior_handler_table[0x2a];
+				if (local_0->unknown8 != g_actor_behavior_decision_stamp && (local_0->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask && actor_cover_is_enabled(0x2a) != 0)
 				{
 					real t;
 
@@ -352,7 +352,7 @@ short __stdcall actor_behavior_cover_pressure_trigger(long actor_index, s_slot *
 						if (!(0.0f >= range))
 							t = (actor->unknown3d8 - character->unknown1c) / range;
 					}
-					if (ai_probability_per_tick(character->unknown24 + (character->unknown28 - character->unknown24) * t) > random_draw_fraction(&g_4e7408->unknown0))
+					if (ai_probability_per_tick(character->unknown24 + (character->unknown28 - character->unknown24) * t) > random_draw_fraction(&g_random_seeds->unknown0))
 					{
 						actor->times[9] = local_1->game_time;
 						result = 0x2a;
@@ -381,7 +381,7 @@ PRIVATE __forceinline bool actor_cover_unit_is_busy(long arg_0)
 short __stdcall actor_behavior_cover_rear_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 
 	if (actor->prop_index != NONE && !actor_cover_unit_is_busy(actor->unknown018))
 	{
@@ -406,14 +406,14 @@ short __stdcall actor_behavior_priority_zero(long actor_index)
 
 PRIVATE __forceinline byte actor_cover_regroup_is_enabled(long arg_0)
 {
-	return (g_557c40[arg_0 >> 5] >> (arg_0 & 31)) & 1;
+	return (g_actor_behavior_allowed_types[arg_0 >> 5] >> (arg_0 & 31)) & 1;
 }
 
 // Continues while the target is an enemy and switches to regrouping when finished if enabled.
 // @retail 0x1b75b0
 short __stdcall actor_behavior_cover_group_evaluate(long actor_index, s_slot *slot, bool active)
 {
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (actor->prop_index != NONE && !actor->unknown225)
@@ -422,9 +422,9 @@ short __stdcall actor_behavior_cover_group_evaluate(long actor_index, s_slot *sl
 
 		if (state->unknown0d)
 		{
-			s_slot_handler *handler = g_46eeb8[0x36];
+			s_slot_handler *handler = g_actor_behavior_handler_table[0x36];
 
-			if (handler->unknown8 != g_46f348 && (handler->mask & g_4ee4ec) == g_4ee4ec &&
+			if (handler->unknown8 != g_actor_behavior_decision_stamp && (handler->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask &&
 				actor_cover_regroup_is_enabled(0x36) != 0)
 			{
 				result = 0x36;
@@ -432,7 +432,7 @@ short __stdcall actor_behavior_cover_group_evaluate(long actor_index, s_slot *sl
 		}
 		else if (prop_node_get(actor->prop_index)->type == 1)
 		{
-			result = g_46fbe8;
+			result = g_actor_behavior_result_continue;
 		}
 	}
 	return result;
@@ -458,7 +458,7 @@ bool __stdcall actor_behavior_cover_group_start(long actor_index, s_slot *slot)
 
 		actor_again->unknown3fe = 3;
 		for (i = 0; i < 4; i++)
-			actor_again->unknown400[i].reference = g_470fa0;
+			actor_again->unknown400[i].reference = g_firing_position_none;
 		result = true;
 	}
 	return result;
@@ -471,11 +471,11 @@ short __stdcall actor_behavior_cover_group_choose(long actor_index, short level,
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (actor->unknown225)
-		return g_46fbe4;
+		return g_actor_behavior_result_none;
 
 	short result = actor_behavior_choose_prioritized(actor_index, level, active);
 
-	if (result == g_46fbe4)
+	if (result == g_actor_behavior_result_none)
 	{
 		((s_slot_2a *)&actor->slots[level])->unknown0d = true;
 		result = 2;
@@ -483,10 +483,10 @@ short __stdcall actor_behavior_cover_group_choose(long actor_index, short level,
 	return result;
 }
 
-long g_46fac0 = 0xffc;
+long g_actor_behavior_search_area_mask = 0xffc;
 
 // retail sets mask at start-up (0x377c50) from the constant at 0x46fac0
-s_slot_handler_2 g_47e6b8 =
+s_slot_handler_2 g_actor_behavior_search_area =
 {
 	{
 		0x26, 2, 0, -2, 0,
@@ -495,66 +495,66 @@ s_slot_handler_2 g_47e6b8 =
 	},
 	0, 0, actor_behavior_search_area_control
 };
-static c_slot_mask_initializer initialize_mask_47e6b8(g_47e6b8.head.mask, g_46fac0);
+static c_slot_mask_initializer initialize_mask_47e6b8(g_actor_behavior_search_area.head.mask, g_actor_behavior_search_area_mask);
 
-s_slot_handler_0 g_47e704 =
+s_slot_handler_0 g_actor_behavior_cover_outmatched =
 {
 	0x35, 0, 0x7ff, -2, 0, actor_behavior_cover_outmatched_trigger
 };
 
-s_slot_handler_0 g_47e718 =
+s_slot_handler_0 g_actor_behavior_cover_unreachable =
 {
 	0x34, 0, NONE, -2, 0, actor_behavior_cover_unreachable_trigger
 };
 
-long g_46fac4 = 0x780;
+long g_actor_behavior_cover_melee_trigger_mask = 0x780;
 
 // retail sets mask at start-up (0x377c60) from the constant at 0x46fac4
-s_slot_handler_0 g_47e72c =
+s_slot_handler_0 g_actor_behavior_cover_melee =
 {
 	0x32, 0, 0, -2, 0, actor_behavior_cover_melee_trigger
 };
-static c_slot_mask_initializer initialize_mask_47e72c(g_47e72c.mask, g_46fac4);
+static c_slot_mask_initializer initialize_mask_47e72c(g_actor_behavior_cover_melee.mask, g_actor_behavior_cover_melee_trigger_mask);
 
-s_slot_handler_0 g_47e740 =
+s_slot_handler_0 g_actor_behavior_cover_proximity =
 {
 	0x33, 0, 0x7ff, -2, 0, actor_behavior_cover_proximity_trigger
 };
 
-long g_46fac8 = 0xbe0;
+long g_actor_behavior_cover_vehicle_trigger_mask = 0xbe0;
 
 // retail sets mask at start-up (0x377c70) from the constant at 0x46fac8
-s_slot_handler_0 g_47e754 =
+s_slot_handler_0 g_actor_behavior_cover_vehicle =
 {
 	0x55, 0, 0, -2, 0, actor_behavior_cover_vehicle_trigger
 };
-static c_slot_mask_initializer initialize_mask_47e754(g_47e754.mask, g_46fac8);
+static c_slot_mask_initializer initialize_mask_47e754(g_actor_behavior_cover_vehicle.mask, g_actor_behavior_cover_vehicle_trigger_mask);
 
-long g_46facc = 0x7e0;
+long g_actor_behavior_cover_pressure_trigger_mask = 0x7e0;
 
 // retail sets mask at start-up (0x377c80) from the constant at 0x46facc
-s_slot_handler_0 g_47e768 =
+s_slot_handler_0 g_actor_behavior_cover_pressure =
 {
 	0x30, 0, 0, -2, 0, actor_behavior_cover_pressure_trigger
 };
-static c_slot_mask_initializer initialize_mask_47e768(g_47e768.mask, g_46facc);
+static c_slot_mask_initializer initialize_mask_47e768(g_actor_behavior_cover_pressure.mask, g_actor_behavior_cover_pressure_trigger_mask);
 
-s_slot_handler_0 g_47e77c =
+s_slot_handler_0 g_actor_behavior_cover_passenger =
 {
 	0x57, 0, 0xbff, -2, 0, actor_behavior_cover_passenger_trigger
 };
 
-long g_46fad0 = 0xbe0;
+long g_actor_behavior_cover_rear_trigger_mask = 0xbe0;
 
 // retail sets mask at start-up (0x377c90) from the constant at 0x46fad0
-s_slot_handler_0 g_47e790 =
+s_slot_handler_0 g_actor_behavior_cover_rear =
 {
 	0x56, 0, 0, -2, 0, actor_behavior_cover_rear_trigger
 };
-static c_slot_mask_initializer initialize_mask_47e790(g_47e790.mask, g_46fad0);
+static c_slot_mask_initializer initialize_mask_47e790(g_actor_behavior_cover_rear.mask, g_actor_behavior_cover_rear_trigger_mask);
 
 /* the children of slot group 0x2a */
-s_slot_child g_46fad8[8] =
+s_slot_child g_actor_behavior_cover_group_child_table[8] =
 {
 	{0x50, 1, 13, {0}, 1.0f, 0, 0},
 	{0x32, 1, NONE, {0}, 0.0f, 0, 0},
@@ -566,25 +566,25 @@ s_slot_child g_46fad8[8] =
 	{0x2b, 0, NONE, {0}, 0.0f, 0, 0},
 };
 
-long g_46fb78 = 0x1ffc;
+long g_actor_behavior_cover_group_mask = 0x1ffc;
 
 // retail sets mask at start-up (0x377ca0) from the constant at 0x46fb78
-s_slot_handler_1 g_47e7a8 =
+s_slot_handler_1 g_actor_behavior_cover_group =
 {
 	{
 		0x2a, 1, 0, -2, 0,
 		actor_behavior_priority_zero, actor_behavior_cover_group_evaluate, actor_behavior_cover_group_start, 0, 1, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	actor_behavior_cover_group_choose, 8, g_46fad8
+	actor_behavior_cover_group_choose, 8, g_actor_behavior_cover_group_child_table
 };
-static c_slot_mask_initializer initialize_mask_47e7a8(g_47e7a8.head.mask, g_46fb78);
+static c_slot_mask_initializer initialize_mask_47e7a8(g_actor_behavior_cover_group.head.mask, g_actor_behavior_cover_group_mask);
 
 // Selects melee against a close target on foot after a delay scaled by difficulty.
 // @retail 0x1b7000
 short __stdcall actor_behavior_cover_melee_trigger(long actor_index, s_slot *slot)
 {
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (actor->prop_index != NONE)
@@ -595,7 +595,7 @@ short __stdcall actor_behavior_cover_melee_trigger(long actor_index, s_slot *slo
 
 		if (timing)
 		{
-			delay = game_lookup_difficulty_modifier(g_4e6948->state == 1 ? g_4e6948->difficulty : 1, 0x15) * timing->unknown18;
+			delay = game_lookup_difficulty_modifier(g_current_game_options->state == 1 ? g_current_game_options->difficulty : 1, 0x15) * timing->unknown18;
 		}
 
 		if (character)
@@ -607,7 +607,7 @@ short __stdcall actor_behavior_cover_melee_trigger(long actor_index, s_slot *slo
 			{
 				long time = actor->times[3];
 
-				if (time == NONE || (g_510c54->game_time - time) * g_510c54->rate > delay)
+				if (time == NONE || (g_game_time_globals->game_time - time) * g_game_time_globals->rate > delay)
 				{
 					result = 0x10;
 				}
@@ -622,7 +622,7 @@ short __stdcall actor_behavior_cover_melee_trigger(long actor_index, s_slot *slo
 short __stdcall actor_behavior_cover_passenger_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 
 	if (!team_is_enemy(actor->unknown024, 1))
 	{

@@ -7,7 +7,7 @@
 #include <string.h>
 #include "object_markers.h"
 
-/* the object name caption (g_4b9970, defined in hs_game_evaluators.cpp):
+/* the object name caption (g_object_camera, defined in hs_game_evaluators.cpp):
    the object, its name, a string id and how long to show it */
 struct s_object_name_caption
 {
@@ -20,14 +20,14 @@ struct s_object_name_caption
 	byte unknown2e[2];
 };
 
-extern long g_4b9970[12];
-extern byte g_5093fc;
-extern transform4x3f *g_4687d0;
+extern long g_object_camera[12];
+extern byte g_object_camera_replaces_view;
+extern transform4x3f *g_real_math_identity_matrix4x3;
 struct s_object;
 s_object *object_try_get(long object_index, dword type_mask);
 transform4x3f *object_nodes_get(long object_index, long *node_count);
 
-/* the scenario's object names (g_4e0350 +0x4c), 0x24 bytes each */
+/* the scenario's object names (g_scenario +0x4c), 0x24 bytes each */
 struct s_scenario_object_name
 {
 	char name[0x20];
@@ -54,8 +54,8 @@ struct s_object_name_header_view
 
 inline void object_name_caption_reset(void)
 {
-	memset(g_4b9970, 0, sizeof(g_4b9970));
-	g_4b9970[0] = NONE;
+	memset(g_object_camera, 0, sizeof(g_object_camera));
+	g_object_camera[0] = NONE;
 }
 
 // Turns the object camera off and forgets its object.
@@ -63,24 +63,24 @@ inline void object_name_caption_reset(void)
 void object_camera_clear(void)
 {
 	object_name_caption_reset();
-	g_5093fc = false;
+	g_object_camera_replaces_view = false;
 }
 
 // Attaches the object camera to a marker of an object, with a field of view of 10 to 160 degrees.
 // @retail 0x25600
 void object_camera_set(long object_index, long string_handle, real seconds)
 {
-	s_scenario_object_names_view *scenario = (s_scenario_object_names_view *)g_4e0350;
+	s_scenario_object_names_view *scenario = (s_scenario_object_names_view *)g_scenario;
 
 	object_name_caption_reset();
-	g_5093fc = false;
+	g_object_camera_replaces_view = false;
 
 	if (scenario)
 	{
 		if (object_index != NONE)
 		{
-			s_object_name_caption *caption = (s_object_name_caption *)g_4b9970;
-			s_object_name_view *object = ((s_object_name_header_view *)g_4e0300->data)[object_index & 0xffff].object;
+			s_object_name_caption *caption = (s_object_name_caption *)g_object_camera;
+			s_object_name_view *object = ((s_object_name_header_view *)g_object_headers->data)[object_index & 0xffff].object;
 
 			strncpy(caption->name, scenario->object_names[object->name_index].name, sizeof(caption->name));
 			caption->name[sizeof(caption->name) - 1] = 0;
@@ -118,10 +118,10 @@ void object_camera_set(long object_index, long string_handle, real seconds)
 // @retail 0x256f0
 bool object_camera_get_transform(transform4x3f *out)
 {
-	transform4x3f matrix = *g_4687d0;
+	transform4x3f matrix = *g_real_math_identity_matrix4x3;
 	bool result = false;
-	s_object_name_caption *caption = (s_object_name_caption *)g_4b9970;
-	if (g_4e0350 && caption->object_index != NONE)
+	s_object_name_caption *caption = (s_object_name_caption *)g_object_camera;
+	if (g_scenario && caption->object_index != NONE)
 	{
 		long object_index = caption->object_index;
 		s_object_name_view *object = (s_object_name_view *)object_try_get(object_index, (dword)NONE);

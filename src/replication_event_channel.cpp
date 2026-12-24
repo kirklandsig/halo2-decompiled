@@ -9,7 +9,7 @@
 // @retail 0x96e90
 void *network_heap_allocate(long size)
 {
-	s_allocator_globals *globals = g_4d87f8;
+	s_allocator_globals *globals = g_network_heap_allocator;
 	void *block = globals->allocator->allocate(size, 0, 0);
 	if (block == 0)
 	{
@@ -29,11 +29,11 @@ bool c_replication_event_channel::v0()
 
 static __forceinline long replication_node_get_age(s_replication_event_node const *arg_0)
 {
-    bool local_0 = g_510548;
+    bool local_0 = g_network_time_is_fixed;
     long local_1 = arg_0->time;
     long local_2;
     if (local_0)
-        local_2 = g_51054c;
+        local_2 = g_network_time_fixed_value;
     else
         local_2 = GetTickCount();
     return local_2 - local_1;
@@ -103,7 +103,7 @@ long c_replication_event_channel::v1(long a1, long max_count, void *entries)
 					else
 					{
 						long start = node->time;
-						if (time_now() - start >= g_4cf474 && node->timeout == NONE)
+						if (time_now() - start >= g_replication_event_irrelevant_timeout && node->timeout == NONE)
 							node->timeout = 0;
 					}
 				}
@@ -136,9 +136,9 @@ static __forceinline void replication_node_write_data(c_replication_event_channe
 static __forceinline void replication_node_link_free(s_replication_packet_event_link *arg_0)
 {
 	long local_0;
-	if (!g_4d87f8->allocator->get_info(arg_0, &local_0))
+	if (!g_network_heap_allocator->allocator->get_info(arg_0, &local_0))
 		local_0 = NONE;
-	s_allocator_globals *local_1 = g_4d87f8;
+	s_allocator_globals *local_1 = g_network_heap_allocator;
 	local_1->allocator->release(arg_0, NONE);
 	local_1->count--;
 }
@@ -295,9 +295,9 @@ void c_replication_event_channel::v6(s_replication_receive_block *block)
 PRIVATE __forceinline void replication_packet_events_free(s_replication_packet_events *arg_0)
 {
 	long local_0;
-	if (!g_4d87f8->allocator->get_info(arg_0, &local_0))
+	if (!g_network_heap_allocator->allocator->get_info(arg_0, &local_0))
 		local_0 = NONE;
-	s_allocator_globals *local_1 = g_4d87f8;
+	s_allocator_globals *local_1 = g_network_heap_allocator;
 	local_1->allocator->release(arg_0, NONE);
 	local_1->count--;
 }
@@ -338,9 +338,9 @@ void c_replication_event_channel::settle_packet_events(long key, bool flag)
 		}
 
 		long info;
-		if (!g_4d87f8->allocator->get_info(current, &info))
+		if (!g_network_heap_allocator->allocator->get_info(current, &info))
 			info = NONE;
-		s_allocator_globals *globals = g_4d87f8;
+		s_allocator_globals *globals = g_network_heap_allocator;
 		globals->allocator->release(current, NONE);
 		globals->count--;
 		current = next;
@@ -374,17 +374,17 @@ s_replication_observer_set *c_replication_relevance_source::v0()
 	{
 		sub.flag = state->unknown78 == 0;
 		sub.value = state->unknown7c;
-		s_game_options_view *options = g_4e6948;
+		s_game_options_view *options = g_current_game_options;
 		if (options != 0 && options->flag1120 != 0)
 		{
-			s_record_pool *local_1 = g_4e0300;
+			s_record_pool *local_1 = g_object_headers;
 			for (long i = 0; i < 4; i++)
 			{
 				s_replication_world_player *match = simulation_world_find_player_by_controller(table, &key, i);
 				if (match != 0)
 				{
 					long player_index = match->unknown04 & 0xffff;
-					s_relevance_player_view *player = &((s_relevance_player_view *)g_4e8c24->data)[player_index];
+					s_relevance_player_view *player = &((s_relevance_player_view *)g_player_records->data)[player_index];
 					long handle = player->unknown2c;
 					if (handle == NONE)
 					{

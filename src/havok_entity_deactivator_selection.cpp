@@ -7,7 +7,7 @@
 #include "reference_counted_2d88a0.h"
 #include "constraint_helpers_314090.h"
 
-c_havok_shared_deactivator g_480bb8;
+c_havok_shared_deactivator g_havok_shared_deactivator;
 
 class hkEntity;
 
@@ -50,12 +50,12 @@ void c_havok_entity_deactivator_view::update(long value)
 	switch (value)
 	{
 	case 1:
-		g_480bb8.reference_count++;
+		g_havok_shared_deactivator.reference_count++;
 		if (field_54)
 		{
 			havok_reference_remove(field_54);
 		}
-		field_54 = (c_havok_reference_counted *)&g_480bb8;
+		field_54 = (c_havok_reference_counted *)&g_havok_shared_deactivator;
 		break;
 	case 2:
 		{

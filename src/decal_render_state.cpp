@@ -23,14 +23,14 @@ static c_shader_cache_initializer g_shader_cache_initializer;
 
 struct s_render_reset_state;
 struct s_shader_cache;
-extern bool g_4c8780;
-extern byte g_4c8784[4];
-extern long g_4c8788, g_4c878c, g_4c8790;
-extern byte g_4670bc;
-extern long g_4858b8;
-extern byte *g_485a80;
-extern D3DPIXELSHADERDEF g_484f68;
-extern D3DResource *g_509444;
+extern bool g_decal_color_pending;
+extern byte g_decal_current_color[4];
+extern long g_decal_current_bitmap_index, g_decal_current_bitmap_tag_index, g_decal_current_layer;
+extern byte g_render_shader_state_dirty;
+extern long g_render_main_target_index;
+extern byte *g_render_globals_definition;
+extern D3DPIXELSHADERDEF g_render_pixel_shader_definition;
+extern D3DResource *g_decal_vertex_buffer;
 struct s_bitmap_element;
 void shader_state_reset(s_render_reset_state *state);
 s_bitmap_element *bitmap_tag_get_bitmap(long tag, short bitmap);
@@ -41,21 +41,21 @@ bool pixel_shader_apply(D3DPIXELSHADERDEF const *program);
 dword vertex_shader_select_global(long index);
 void vertex_stream_add(s_shader_cache *state, long a, long b, long c, byte const *descriptor);
 void __stdcall vertex_shader_apply(void *state);
-extern byte const g_43f408[63][21];
+extern byte const g_vertex_stream_descriptor_table[63][21];
 
 // Sets the texture, depth, blend and shader states that the decals of one layer are drawn with.
 // @retail 0x43a40
 void __stdcall decal_layer_set_render_state(long mode)
 {
-    g_4c8790 = mode;
-    g_4c878c = NONE;
-    g_4c8788 = 0;
-    *(dword *)g_4c8784 = 0;
-    g_4c8780 = true;
-    g_4670bc = true;
+    g_decal_current_layer = mode;
+    g_decal_current_bitmap_tag_index = NONE;
+    g_decal_current_bitmap_index = 0;
+    *(dword *)g_decal_current_color = 0;
+    g_decal_color_pending = true;
+    g_render_shader_state_dirty = true;
     shader_state_reset((s_render_reset_state *)g_reset_storage.data);
-    surface_select_with_viewport((short)g_4858b8, 0, true);
-    long tag = *(long *)(g_485a80 + 0x64);
+    surface_select_with_viewport((short)g_render_main_target_index, 0, true);
+    long tag = *(long *)(g_render_globals_definition + 0x64);
     if (tag != NONE)
     {
         s_bitmap_element *bitmap = bitmap_tag_get_bitmap(tag, 1);
@@ -95,16 +95,16 @@ void __stdcall decal_layer_set_render_state(long mode)
     {
     case 0:
     case 1:
-        memset(&g_484f68, 0, sizeof(g_484f68));
-        g_484f68.PSTextureModes = 1;
-        g_484f68.PSCombinerCount = 0x11001;
-        g_484f68.PSRGBInputs[0] = 0x8040000;
-        g_484f68.PSRGBOutputs[0] = 0xc0;
-        g_484f68.PSAlphaInputs[0] = 0x18140000;
-        g_484f68.PSAlphaOutputs[0] = 0xc0;
-        g_484f68.PSFinalCombinerInputsABCD = 0xf150000;
-        g_484f68.PSFinalCombinerInputsEFG = 0xc1c1c00;
-        pixel_shader_apply(&g_484f68);
+        memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
+        g_render_pixel_shader_definition.PSTextureModes = 1;
+        g_render_pixel_shader_definition.PSCombinerCount = 0x11001;
+        g_render_pixel_shader_definition.PSRGBInputs[0] = 0x8040000;
+        g_render_pixel_shader_definition.PSRGBOutputs[0] = 0xc0;
+        g_render_pixel_shader_definition.PSAlphaInputs[0] = 0x18140000;
+        g_render_pixel_shader_definition.PSAlphaOutputs[0] = 0xc0;
+        g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0xf150000;
+        g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0xc1c1c00;
+        pixel_shader_apply(&g_render_pixel_shader_definition);
         device_state_write_cached(D3DRS_ALPHABLENDENABLE, 1);
         device_state_write_cached(D3DRS_SRCBLEND, 1);
         device_state_write_cached(D3DRS_DESTBLEND, 0x303);
@@ -112,66 +112,66 @@ void __stdcall decal_layer_set_render_state(long mode)
         break;
     case 2:
     case 3:
-        memset(&g_484f68, 0, sizeof(g_484f68));
-        g_484f68.PSTextureModes = 1;
-        g_484f68.PSCombinerCount = 0x11002;
-        g_484f68.PSAlphaInputs[0] = 0x18140000;
-        g_484f68.PSAlphaOutputs[0] = 0xc0;
-        g_484f68.PSRGBInputs[1] = ((mode == 2 ? 0xa0 : 0x20) << 8) | 0x81c003c;
-        g_484f68.PSRGBOutputs[1] = 0xc00;
-        g_484f68.PSFinalCombinerInputsABCD = 0xc;
-        g_484f68.PSFinalCombinerInputsEFG = 0;
-        pixel_shader_apply(&g_484f68);
+        memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
+        g_render_pixel_shader_definition.PSTextureModes = 1;
+        g_render_pixel_shader_definition.PSCombinerCount = 0x11002;
+        g_render_pixel_shader_definition.PSAlphaInputs[0] = 0x18140000;
+        g_render_pixel_shader_definition.PSAlphaOutputs[0] = 0xc0;
+        g_render_pixel_shader_definition.PSRGBInputs[1] = ((mode == 2 ? 0xa0 : 0x20) << 8) | 0x81c003c;
+        g_render_pixel_shader_definition.PSRGBOutputs[1] = 0xc00;
+        g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0xc;
+        g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0;
+        pixel_shader_apply(&g_render_pixel_shader_definition);
         device_state_write_cached(D3DRS_ALPHABLENDENABLE, 1);
         device_state_write_cached(D3DRS_SRCBLEND, 0x306);
         device_state_write_cached(D3DRS_DESTBLEND, mode == 2 ? 0x300 : 0);
         device_state_write_cached(D3DRS_BLENDOP, 0x8006);
         break;
     case 4:
-        memset(&g_484f68, 0, sizeof(g_484f68));
-        g_484f68.PSTextureModes = 1;
-        g_484f68.PSCombinerCount = 0x11001;
-        g_484f68.PSRGBInputs[0] = 0x8040000;
-        g_484f68.PSRGBOutputs[0] = 0xc0;
-        g_484f68.PSAlphaInputs[0] = 0x18140000;
-        g_484f68.PSAlphaOutputs[0] = 0xc0;
-        g_484f68.PSFinalCombinerInputsABCD = 0xc1c0000;
-        g_484f68.PSFinalCombinerInputsEFG = 0;
-        pixel_shader_apply(&g_484f68);
+        memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
+        g_render_pixel_shader_definition.PSTextureModes = 1;
+        g_render_pixel_shader_definition.PSCombinerCount = 0x11001;
+        g_render_pixel_shader_definition.PSRGBInputs[0] = 0x8040000;
+        g_render_pixel_shader_definition.PSRGBOutputs[0] = 0xc0;
+        g_render_pixel_shader_definition.PSAlphaInputs[0] = 0x18140000;
+        g_render_pixel_shader_definition.PSAlphaOutputs[0] = 0xc0;
+        g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0xc1c0000;
+        g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0;
+        pixel_shader_apply(&g_render_pixel_shader_definition);
         device_state_write_cached(D3DRS_ALPHABLENDENABLE, 1);
         device_state_write_cached(D3DRS_SRCBLEND, 1);
         device_state_write_cached(D3DRS_DESTBLEND, 1);
         device_state_write_cached(D3DRS_BLENDOP, 0x8008);
         break;
     case 5:
-        memset(&g_484f68, 0, sizeof(g_484f68));
-        g_484f68.PSTextureModes = 1;
-        g_484f68.PSCombinerCount = 0x11002;
-        g_484f68.PSConstant0[0] = 0xff;
-        g_484f68.PSRGBInputs[0] = 0x8040501;
-        g_484f68.PSRGBOutputs[0] = 0xcd;
-        g_484f68.PSAlphaInputs[0] = 0x38140000;
-        g_484f68.PSAlphaOutputs[0] = 0xc0;
-        g_484f68.PSRGBInputs[1] = 0x182b200b;
-        g_484f68.PSRGBOutputs[1] = 0xd00;
-        g_484f68.PSAlphaInputs[1] = 0x1c0d0000;
-        g_484f68.PSAlphaOutputs[1] = 0xc0;
-        g_484f68.PSFinalCombinerInputsABCD = 0xf140000;
-        g_484f68.PSFinalCombinerInputsEFG = 0xc0d1c00;
-        pixel_shader_apply(&g_484f68);
+        memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
+        g_render_pixel_shader_definition.PSTextureModes = 1;
+        g_render_pixel_shader_definition.PSCombinerCount = 0x11002;
+        g_render_pixel_shader_definition.PSConstant0[0] = 0xff;
+        g_render_pixel_shader_definition.PSRGBInputs[0] = 0x8040501;
+        g_render_pixel_shader_definition.PSRGBOutputs[0] = 0xcd;
+        g_render_pixel_shader_definition.PSAlphaInputs[0] = 0x38140000;
+        g_render_pixel_shader_definition.PSAlphaOutputs[0] = 0xc0;
+        g_render_pixel_shader_definition.PSRGBInputs[1] = 0x182b200b;
+        g_render_pixel_shader_definition.PSRGBOutputs[1] = 0xd00;
+        g_render_pixel_shader_definition.PSAlphaInputs[1] = 0x1c0d0000;
+        g_render_pixel_shader_definition.PSAlphaOutputs[1] = 0xc0;
+        g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0xf140000;
+        g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0xc0d1c00;
+        pixel_shader_apply(&g_render_pixel_shader_definition);
         device_state_write_cached(D3DRS_ALPHABLENDENABLE, 1);
         device_state_write_cached(D3DRS_SRCBLEND, 1);
         device_state_write_cached(D3DRS_DESTBLEND, 0x303);
         device_state_write_cached(D3DRS_BLENDOP, 0x8006);
         break;
     default:
-        memset(&g_484f68, 0, sizeof(g_484f68));
-        g_484f68.PSTextureModes = 0;
-        g_484f68.PSCombinerCount = 0x11001;
-        g_484f68.PSFinalCombinerConstant0 = 0xff0000;
-        g_484f68.PSFinalCombinerInputsABCD = 1;
-        g_484f68.PSFinalCombinerInputsEFG = 0;
-        pixel_shader_apply(&g_484f68);
+        memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
+        g_render_pixel_shader_definition.PSTextureModes = 0;
+        g_render_pixel_shader_definition.PSCombinerCount = 0x11001;
+        g_render_pixel_shader_definition.PSFinalCombinerConstant0 = 0xff0000;
+        g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 1;
+        g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0;
+        pixel_shader_apply(&g_render_pixel_shader_definition);
         device_state_write_cached(D3DRS_ALPHABLENDENABLE, 0);
         break;
     }
@@ -188,6 +188,6 @@ void __stdcall decal_layer_set_render_state(long mode)
         device_state_write_cached(D3DRS_SOLIDOFFSETENABLE, 0);
     }
     vertex_shader_select_global(3);
-    vertex_stream_add((s_shader_cache *)g_shader_storage.data, (long)g_509444, 16, 0, g_43f408[45]);
+    vertex_stream_add((s_shader_cache *)g_shader_storage.data, (long)g_decal_vertex_buffer, 16, 0, g_vertex_stream_descriptor_table[45]);
     vertex_shader_apply(g_shader_storage.data);
 }

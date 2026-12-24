@@ -102,8 +102,8 @@ void online_message_block_free(s_state_block *block)
 
 void __stdcall object_free(long object_index)
 {
-	block_taken_out(port_checks_test_heap, ((void **)(g_4e0300->data + (object_index & 0xffff) * 12))[2]);
-	record_pool_release(g_4e0300, object_index);
+	block_taken_out(port_checks_test_heap, ((void **)(g_object_headers->data + (object_index & 0xffff) * 12))[2]);
+	record_pool_release(g_object_headers, object_index);
 }
 
 /* the level: a table of 0x300 bytes, structures of up to 0x1800, tags of 0x900 */
@@ -148,9 +148,9 @@ void cache_files_unload_structure_bsp(s_structure_bsp_reference *bsp)
 	(void)bsp;
 }
 
-s_record_pool *g_4e0300;
-byte *g_54d584;
-dword g_4e6460;
-dword g_4e6494;
+s_record_pool *g_object_headers;
+byte *g_font_cache_pixel_buffer;
+dword g_bitmap_pages_address;
+dword g_geometry_cache_memory;
 dword g_animation_cache_memory;
-dword g_502108;
+dword g_sound_cache_memory;

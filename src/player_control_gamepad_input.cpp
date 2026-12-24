@@ -89,8 +89,8 @@ struct s_havok_component;
 struct s_cutscene_globals;
 struct s_player_action;
 struct s_player_action_triggers;
-extern s_cutscene_globals *g_510c50;
-extern byte g_51ea18[];
+extern s_cutscene_globals *g_cutscene_globals;
+extern byte g_input_gamepad_globals[];
 real magnitude3d(vector3f const *arg_0);
 real player_control_sample_response_curve(short arg_0, real const *arg_1, real arg_2);
 real unit_zoom_level_scale(long arg_0, short arg_1);
@@ -106,11 +106,11 @@ void player_control_update_action_flags(s_player_action *arg_0, s_player_action_
 #define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 __forceinline byte *player_control_lookup_object_record(long arg_0)
 {
-    return *(byte **)(g_4e0300->data + (arg_0 & 0xffff) * 12 + 8);
+    return *(byte **)(g_object_headers->data + (arg_0 & 0xffff) * 12 + 8);
 }
 __forceinline bool player_control_is_biped(long arg_0)
 {
-    return arg_0 != NONE && ((1 << g_4e0300->data[(arg_0 & 0xffff) * 12 + 3]) & 1);
+    return arg_0 != NONE && ((1 << g_object_headers->data[(arg_0 & 0xffff) * 12 + 3]) & 1);
 }
 __forceinline void player_control_reset_aim_target(s_aim_target *arg_0)
 {
@@ -145,26 +145,26 @@ static __forceinline void turn_hold_scale_185be0(real *turn, real *hold_time, re
 // @retail 0x185be0
 void __stdcall player_control_read_gamepad(long arg_0, long arg_1, real arg_2, real arg_3, s_player_control_input_context *arg_4, s_player_input_sample *arg_5)
 {
-    byte *local_0 = *(byte **)((byte *)g_4e034c + 0xf4);
-    s_player_control_input_state *local_1 = (s_player_control_input_state *)((byte *)g_4ed284 + 0x14) + arg_1;
+    byte *local_0 = *(byte **)((byte *)g_globals_tag + 0xf4);
+    s_player_control_input_state *local_1 = (s_player_control_input_state *)((byte *)g_player_control_globals + 0x14) + arg_1;
     s_player_control_gamepad_state local_2;
     memset(&local_2, 0, sizeof(local_2));
     memset(arg_5, 0, sizeof(*arg_5));
     s_aim_target *aim = &arg_5->field_28;
     player_control_reset_aim_target(aim);
-    if (arg_0 != NONE && g_4e61cc[(short)arg_0])
+    if (arg_0 != NONE && g_input_gamepad_handles[(short)arg_0])
     {
-        s_input_state *gamepad = g_4e61b9 ? &g_4e630c : &g_4e61dc[(short)arg_0];
+        s_input_state *gamepad = g_input_suppressed ? &g_input_suppressed_gamepad_state : &g_input_gamepad_states[(short)arg_0];
         arg_4->field_0 = gamepad;
         byte local_3[16];
         word local_4[16];
         memset(local_3, 0, sizeof(local_3));
         memset(local_4, 0, sizeof(local_4));
-        s_player_control_gamepad_state const *state = &((s_player_control_gamepad_state *)(g_51ea18 + 0x70))[arg_0];
+        s_player_control_gamepad_state const *state = &((s_player_control_gamepad_state *)(g_input_gamepad_globals + 0x70))[arg_0];
         local_2 = *state;
         s_player_control_angle_pair local_5;
-        local_5.field_0[0] = *(real *)(g_51ea18 + arg_0 * 0x1c) * 0.01745329238474369f;
-        local_5.field_0[1] = *(real *)(g_51ea18 + arg_0 * 0x1c + 4) * 0.01745329238474369f;
+        local_5.field_0[0] = *(real *)(g_input_gamepad_globals + arg_0 * 0x1c) * 0.01745329238474369f;
+        local_5.field_0[1] = *(real *)(g_input_gamepad_globals + arg_0 * 0x1c + 4) * 0.01745329238474369f;
         long local_7 = local_1->field_0;
         if (local_7 != NONE)
         {
@@ -175,7 +175,7 @@ void __stdcall player_control_read_gamepad(long arg_0, long arg_1, real arg_2, r
                 if (*(short *)(local_8 + 0x1fc) != NONE)
                 {
                     byte *local_11 = player_control_lookup_object_record(local_9);
-                    s_unit_seat_definition *local_13 = (s_unit_seat_definition *)((s_unit_definition *)g_4e3b44[*(long *)local_11 & 0xffff].data)->unit.seats.address + *(short *)(local_8 + 0x1fc);
+                    s_unit_seat_definition *local_13 = (s_unit_seat_definition *)((s_unit_definition *)g_tag_instances[*(long *)local_11 & 0xffff].data)->unit.seats.address + *(short *)(local_8 + 0x1fc);
                     real local_14 = local_13->blend_speed_lower;
                     real local_15 = local_13->blend_speed_upper - local_14;
                     real local_16 = 0.0f;
@@ -195,7 +195,7 @@ void __stdcall player_control_read_gamepad(long arg_0, long arg_1, real arg_2, r
         }
         arg_5->field_0 = local_2.field_38;
         arg_5->field_4 = local_2.field_3c;
-        if (!(g_4ed284->flags10 & 1) && (!g_510c54->active || !g_510c54->unknown01))
+        if (!(g_player_control_globals->flags10 & 1) && (!g_game_time_globals->active || !g_game_time_globals->unknown01))
         {
             real local_8 = (real)fabs(local_2.field_44);
             real local_9 = (real)fabs(local_2.field_40);
@@ -223,7 +223,7 @@ void __stdcall player_control_read_gamepad(long arg_0, long arg_1, real arg_2, r
             if (local_1->field_0 != NONE)
             {
                 real local_15 = 1.0f - *(real *)(player_control_lookup_object_record(local_1->field_0) + 0x2e4) *
-                    *(real *)(*(byte **)((byte *)g_4e034c + 0x134) + 0x7c);
+                    *(real *)(*(byte **)((byte *)g_globals_tag + 0x134) + 0x7c);
                 local_13.field_0[0] *= local_15;
                 local_13.field_0[1] *= local_15;
             }
@@ -358,7 +358,7 @@ void __stdcall player_control_read_gamepad(long arg_0, long arg_1, real arg_2, r
         SET_FLAG(arg_5->field_18, 16, local_3[7] != 0);
         SET_FLAG(arg_5->field_18, 21, local_11 != 0);
         SET_FLAG(arg_5->field_18, 17, local_11 != 0);
-        if (g_4e6948->state != 2) SET_FLAG(arg_5->field_18, 29, local_3[local_2.field_4d] != 0);
+        if (g_current_game_options->state != 2) SET_FLAG(arg_5->field_18, 29, local_3[local_2.field_4d] != 0);
         SET_FLAG(arg_5->field_18, 11, local_11 != 0);
         SET_FLAG(arg_5->field_18, 14, local_11 != 0);
         SET_FLAG(arg_5->field_18, 26, local_3[6] != 0);
@@ -367,7 +367,7 @@ void __stdcall player_control_read_gamepad(long arg_0, long arg_1, real arg_2, r
         SET_FLAG(arg_5->field_18, 2, local_3[5] != 0);
         SET_FLAG(arg_5->field_18, 20, local_3[5] != 0);
         SET_FLAG(arg_5->field_18, 25, local_3[5] != 0);
-        local_1->field_93 = (local_3[0] && ((g_510c50 && ((byte *)g_510c50)[5]) || local_1->field_93)) ? 1 : 0;
+        local_1->field_93 = (local_3[0] && ((g_cutscene_globals && ((byte *)g_cutscene_globals)[5]) || local_1->field_93)) ? 1 : 0;
         SET_FLAG(arg_5->field_18, 1, local_3[0] && !local_1->field_93);
         SET_FLAG(arg_5->field_18, 4, local_3[4] != 0);
         SET_FLAG(arg_5->field_18, 5, local_3[4] != 0);
@@ -377,9 +377,9 @@ void __stdcall player_control_read_gamepad(long arg_0, long arg_1, real arg_2, r
         SET_FLAG(arg_5->field_1c, 5, local_3[15] != 0);
         SET_FLAG(arg_5->field_20, 8, local_3[14] == 1);
         s_input_state *local_14 = NULL;
-        if (g_4e61cc[(short)arg_0]) local_14 = g_4e61b9 ? &g_4e630c : &g_4e61dc[(short)arg_0];
+        if (g_input_gamepad_handles[(short)arg_0]) local_14 = g_input_suppressed ? &g_input_suppressed_gamepad_state : &g_input_gamepad_states[(short)arg_0];
         if (local_14 && local_14->button_frames_down[1]) arg_5->field_1c |= 0x40;
-        long local_15 = real_truncate(*(real *)(*(byte **)((byte *)g_4e034c + 0xf4) + 0x7c) * 1000.0f);
+        long local_15 = real_truncate(*(real *)(*(byte **)((byte *)g_globals_tag + 0xf4) + 0x7c) * 1000.0f);
         SET_FLAG(arg_5->field_20, 0, local_3[2] > 0);
         SET_FLAG(arg_5->field_20, 1, local_4[2] >= local_15);
         SET_FLAG(arg_5->field_20, 4, local_3[3] > 0);

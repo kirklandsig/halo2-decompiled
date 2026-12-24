@@ -39,7 +39,7 @@ bool firing_position_is_suitable(long actor_index, s_reference reference, s_prop
 			{
 				byte *candidate = (byte *)&entry;
 				if (reference.unknown2 & 0x8000)
-					*(short *)(candidate + 0x5c) = *(short *)(g_51eca4->data +
+					*(short *)(candidate + 0x5c) = *(short *)(g_ai_dynamic_firing_points->data +
 						(reference.unknown2 & 0x7fff) * 0x484 + reference.unknown0 * 2 + 0x444);
 				else
 				{
@@ -91,7 +91,7 @@ s_reference firing_position_search_with_fallback(s_prop_search *search, long act
 	s_prop_search_request_view *request = (s_prop_search_request_view *)search;
 	s_reference reference;
 
-	if (!REFERENCE_EQUAL(actor->unknown418, g_470fa0) && actor->unknown3f0)
+	if (!REFERENCE_EQUAL(actor->unknown418, g_firing_position_none) && actor->unknown3f0)
 	{
 		request->unknown015 = false;
 	}
@@ -100,7 +100,7 @@ s_reference firing_position_search_with_fallback(s_prop_search *search, long act
 		request->unknown015 = true;
 	}
 	reference = actor_find_firing_position(actor_index, (s_firing_position_request const *)search, entry, b, buffer, c);
-	if (REFERENCE_EQUAL(reference, g_470fa0) && !REFERENCE_EQUAL(actor->unknown418, g_470fa0) && actor->unknown3f0)
+	if (REFERENCE_EQUAL(reference, g_firing_position_none) && !REFERENCE_EQUAL(actor->unknown418, g_firing_position_none) && actor->unknown3f0)
 	{
 		reference = actor->unknown418;
 		if (entry && firing_position_resolve_reference(reference) && firing_position_candidate_initialize(reference, entry))
@@ -115,7 +115,7 @@ s_reference firing_position_search_with_fallback(s_prop_search *search, long act
 			}
 			if (!firing_position_evaluate_fallback(actor_index, search, entry))
 			{
-				reference = g_470fa0;
+				reference = g_firing_position_none;
 			}
 		}
 		*b = NONE;
@@ -165,11 +165,11 @@ bool firing_position_candidate_initialize(s_reference reference, s_firing_positi
 		candidate->reference = reference;
 		candidate->field08 = 0;
 		candidate->distance18 = FLT_MAX;
-		candidate->vector1c = *g_4687a4;
+		candidate->vector1c = *g_real_math_zero_vector3d;
 		candidate->distance28 = FLT_MAX;
-		candidate->vector40 = *g_4687a4;
+		candidate->vector40 = *g_real_math_zero_vector3d;
 		candidate->distance2c = FLT_MAX;
-		candidate->vector34 = *g_4687a4;
+		candidate->vector34 = *g_real_math_zero_vector3d;
 		candidate->distance_squared = 0.0f;
 		candidate->value50 = 0.0f;
 		candidate->value54 = 0.0f;
@@ -300,8 +300,8 @@ short __stdcall firing_position_add_area_candidates(long actor_index, long block
         if (!context || !context->unknown68c ||
             (block_index == context->unknown68e && range_index == context->unknown690))
         {
-            s_candidate_block *block = &(*(s_candidate_block **)((byte *)g_4e0350 + 0x16c))[block_index & 0xffff];
-            if (block->structure_index == g_4686c4)
+            s_candidate_block *block = &(*(s_candidate_block **)((byte *)g_scenario + 0x16c))[block_index & 0xffff];
+            if (block->structure_index == g_scenario_loaded_structure)
             {
                 s_candidate_range *range = &block->ranges[range_index];
                 dword flags = range->flags;
@@ -363,7 +363,7 @@ bool firing_position_evaluate_fallback(long actor_index, s_prop_search *search, 
 {
     s_firing_position_candidate *position = (s_firing_position_candidate *)entry;
     s_firing_position_search_context *context = (s_firing_position_search_context *)search;
-    byte *header = (byte *)g_4e0348;
+    byte *header = (byte *)g_loaded_level_section;
     long count = *(long *)(header + 0xc4);
     long *data = NULL;
     if (count > 0)
@@ -438,8 +438,8 @@ bool squad_has_nearby_firing_position(long actor_index, s_path_node_position con
 {
     s_actor_view *actor = actor_get(actor_index);
     long *pathfinding = NULL;
-    if (*(long *)((byte *)g_4e0348 + 0xc4) > 0)
-        pathfinding = *(long **)((byte *)g_4e0348 + 0xc8);
+    if (*(long *)((byte *)g_loaded_level_section + 0xc4) > 0)
+        pathfinding = *(long **)((byte *)g_loaded_level_section + 0xc8);
     bool result = false;
     if (actor->unknown030 != NONE &&
         ((sector >= 0 && sector < *pathfinding) || *((bool *)actor + 0x229)))
@@ -466,7 +466,7 @@ bool squad_has_nearby_firing_position(long actor_index, s_path_node_position con
         squad_begin_area_search(&iterator, (short)actor->unknown030, 15, actor->unknown26c != NONE);
         while (!result && squad_find_next_area(&iterator) != NONE)
         {
-            s_candidate_positions_block *block = &(*(s_candidate_positions_block **)((byte *)g_4e0350 + 0x16c))[(word)iterator.palette_index];
+            s_candidate_positions_block *block = &(*(s_candidate_positions_block **)((byte *)g_scenario + 0x16c))[(word)iterator.palette_index];
             s_candidate_range *range = &block->ranges[iterator.current];
             for (short index = range->first; index < range->first + range->count; ++index)
             {
@@ -496,7 +496,7 @@ bool squad_has_nearby_firing_position(long actor_index, s_path_node_position con
                             point3f raised;
                             path_point_get_world_position(point, &raised);
                             raised.z += 0.10000000149011612f;
-                            if (firing_position_has_flight_access((byte *)&raised, actor->unknown018, (s_firing_position_source_record *)candidate, g_470fa0, NULL))
+                            if (firing_position_has_flight_access((byte *)&raised, actor->unknown018, (s_firing_position_source_record *)candidate, g_firing_position_none, NULL))
                             {
                                 result = true;
                                 break;
@@ -553,7 +553,7 @@ bool __stdcall firing_position_collect_squad_candidates(long actor_index, long s
     short *const *count_reference = &count;
     long const *maximum_reference = &maximum_count;
     s_prop_search *const *search_reference = &search;
-    byte *squad = g_51e9d8->data + (*squad_reference & 0xffff) * 0x98;
+    byte *squad = g_squads->data + (*squad_reference & 0xffff) * 0x98;
     if (*(long *)(squad + 0x80) != NONE)
     {
         if (*(char *)(squad + 0x30) >= 0)
@@ -567,7 +567,7 @@ bool __stdcall firing_position_collect_squad_candidates(long actor_index, long s
     }
     else if (*(short *)(squad + 0x2a) != NONE)
     {
-        byte *definition = *(byte **)((byte *)g_4e0350 + 0x244) + *(short *)(squad + 0x2a) * 0x7c;
+        byte *definition = *(byte **)((byte *)g_scenario + 0x244) + *(short *)(squad + 0x2a) * 0x7c;
         if ((*(byte *)(definition + 0x24) & 0x20) && *(short *)(definition + 0x4e) != NONE)
         {
             result = firing_position_collect_squad_candidates(*actor_reference, *(short *)(definition + 0x4e),
@@ -613,11 +613,11 @@ bool __stdcall firing_position_collect_squad_candidates(long actor_index, long s
     }
     else
     {
-        short block_index = *(short *)(*(byte **)((byte *)g_4e0350 + 0x164) +
+        short block_index = *(short *)(*(byte **)((byte *)g_scenario + 0x164) +
             (*squad_reference & 0xffff) * 0x74 + 0x38);
         if (block_index != NONE)
         {
-            s_candidate_block *block = &(*(s_candidate_block **)((byte *)g_4e0350 + 0x16c))[(word)block_index];
+            s_candidate_block *block = &(*(s_candidate_block **)((byte *)g_scenario + 0x16c))[(word)block_index];
             for (short index = 0; index < *(long *)((byte *)block + 0x30); ++index)
                 firing_position_add_area_candidates(*actor_reference, block_index, index, *entries_reference,
                     *count_reference, *maximum_reference, *search_reference, 0);
@@ -642,18 +642,18 @@ short __stdcall firing_position_collect_candidates(long actor_index, s_firing_po
     {
         if (request && *(short const *)request == 4 && actor->unknown030 != NONE && (short)count > 0)
         {
-            byte *squad = g_51e9d8->data + (actor->unknown030 & 0xffff) * 0x98;
+            byte *squad = g_squads->data + (actor->unknown030 & 0xffff) * 0x98;
             short definition_index = *(short *)(squad + 0x2a);
             if (definition_index != NONE && !*((bool *)actor + 0x3c))
             {
-                byte *definition = *(byte **)((byte *)g_4e0350 + 0x244) + definition_index * 0x7c;
+                byte *definition = *(byte **)((byte *)g_scenario + 0x244) + definition_index * 0x7c;
                 dword flags = *(dword *)(definition + 0x24);
                 if (((flags & 0x10) || ((flags & 0x20) && *(short *)(definition + 0x4e) != NONE)) &&
                     *(long *)(squad + 0x80) != NONE)
                     goto done;
             }
         }
-        byte *list = g_51eca4->data + (list_index & 0xffff) * 0x484;
+        byte *list = g_ai_dynamic_firing_points->data + (list_index & 0xffff) * 0x484;
         for (short index = 0; index < *(short *)(list + 8) && (short)count < maximum_count; ++index)
         {
             s_reference reference = { index, (word)(list_index | 0x8000) };
@@ -694,7 +694,7 @@ long actor_find_active_weapon(long actor_index);
 bool actor_get_firing_direction(long actor_index, vector3f *direction);
 bool prop_get_firing_direction(long actor_index, long prop_index, vector3f *direction);
 struct s_bsp3d;
-extern s_bsp3d *g_4e033c;
+extern s_bsp3d *g_structure_bsp3d;
 long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
 
 // Sets the search range, target, movement limits and nearby lines of fire for the actor.
@@ -764,8 +764,8 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 				point3f point;
 				path_point_get_world_position((s_path_node_position *)tracking->unknown18, &point);
 				actor_predict_aim_origin(node->object_index, 1, &point, NULL, NULL, (point3f *)((byte *)parameters + 0x638));
-				long leaf = bsp3d_find_leaf(g_4e033c, 0, (point3f *)((byte *)parameters + 0x638));
-				if (leaf != NONE) *(short *)parameters->unknown660 = *(short *)(*(byte **)((byte *)g_4e0348 + 0x30) + leaf * 8);
+				long leaf = bsp3d_find_leaf(g_structure_bsp3d, 0, (point3f *)((byte *)parameters + 0x638));
+				if (leaf != NONE) *(short *)parameters->unknown660 = *(short *)(*(byte **)((byte *)g_loaded_level_section + 0x30) + leaf * 8);
 			}
 			else *(point3f *)((byte *)parameters + 0x638) = *(point3f *)state->unknown10;
 			byte *definition = (byte *)character_vitality_settings_get(actor->unknown054);

@@ -28,8 +28,8 @@ bool transport_security_connect(const s_network_address_and_port *address);
 // @retail 0x75870
 long network_clock_now(void)
 {
-	if (g_510548)
-		return g_51054c;
+	if (g_network_time_is_fixed)
+		return g_network_time_fixed_value;
 	return GetTickCount();
 }
 
@@ -38,16 +38,16 @@ long network_clock_now(void)
 long network_clock_elapsed(long time)
 {
 	long now;
-	if (g_510548)
-		now = g_51054c;
+	if (g_network_time_is_fixed)
+		now = g_network_time_fixed_value;
 	else
 		now = GetTickCount();
 	return now - time;
 }
 
-/* the sessions (g_510550; session_message_dispatch.cpp) */
+/* the sessions (g_session_channel_session_list; session_message_dispatch.cpp) */
 struct s_network_session_list;
-s_network_session_list *g_510550;
+s_network_session_list *g_session_channel_session_list;
 c_network_game_session *network_session_manager_find_session(s_network_session_list *manager, const s_session_id *session_id);
 
 /* how long ago the session with this id started, or 0 */
@@ -55,7 +55,7 @@ c_network_game_session *network_session_manager_find_session(s_network_session_l
 long network_session_time_since_start(const s_session_id *session_id)
 {
 	long result = 0;
-	s_network_session_list *manager = g_510550;
+	s_network_session_list *manager = g_session_channel_session_list;
 	if (manager)
 	{
 		c_network_game_session *session = network_session_manager_find_session(manager, session_id);
@@ -252,8 +252,8 @@ void network_observer_mark_message(s_network_observer *observer, long owner, lon
 /* network_clock_now, which retail inlines here */
 static inline long observer_time_get(void)
 {
-	if (g_510548)
-		return g_51054c;
+	if (g_network_time_is_fixed)
+		return g_network_time_fixed_value;
 	return GetTickCount();
 }
 
@@ -636,8 +636,8 @@ long voice_player_get_bandwidth(long player);
 static inline bool observer_voice_enabled(void)
 {
 	bool result = false;
-	if (g_4c9878.initialized && g_476fc8.initialized)
-		result = g_4c9878.mode != 0;
+	if (g_voice_globals.initialized && g_voice_xhv.initialized)
+		result = g_voice_globals.mode != 0;
 	return result;
 }
 
@@ -650,7 +650,7 @@ bool network_observer_channel_has_voice(long channel_index, bool target, long *b
 	bool found = false;
 	if (observer_voice_enabled())
 	{
-		switch (g_4c9878.session_kind)
+		switch (g_voice_globals.session_kind)
 		{
 		case 1:
 			found = network_session_manager_get_party(&session);
@@ -711,9 +711,9 @@ local_0:
 }
 
 /* the video refresh rate (main_frame_timing.cpp) */
-extern short g_485ac0;
+extern short g_video_refresh_rate;
 
-extern s_connection_counter g_4e6398;
+extern s_connection_counter g_main_time_last_frame_vblank_count;
 void network_samples_reset(s_network_samples *samples);
 
 static inline void observer_statistics_reset(s_network_statistics *statistics);
@@ -811,10 +811,10 @@ void network_observer_update_connection(s_network_observer *observer, long chann
 			*(long *)((byte *)channel + 0x488) = NONE;
 			*(real *)((byte *)channel + 0x484) = -1.0f;
 			*(long *)((byte *)channel + 0x470) = observer_time_get() - 1000;
-			long refresh = g_485ac0;
+			long refresh = g_video_refresh_rate;
 			if (refresh <= 0) refresh = 60;
 			/* the counter read as one 64-bit value (main_frame_timing.cpp's view of it) */
-			*(__int64 *)((byte *)channel + 0x478) = *(__int64 *)&g_4e6398 - refresh;
+			*(__int64 *)((byte *)channel + 0x478) = *(__int64 *)&g_main_time_last_frame_vblank_count - refresh;
 			channel->flags |= 6;
 			channel->unknown10 = connection->local_sequence;
 			for (long i = 0; i < MAXIMUM_OBSERVER_OWNERS; i++)
@@ -952,7 +952,7 @@ long network_observer_attach_channel(s_network_observer *observer, long owner_in
 
 static inline real network_frame_rate(void)
 {
-	long refresh = g_485ac0;
+	long refresh = g_video_refresh_rate;
 	if (refresh <= 0)
 		refresh = 60;
 	return refresh == 50 ? 25.0f : 30.0f;
@@ -2021,10 +2021,10 @@ void network_observer_set_voice_capacities(s_network_observer *observer)
 			found_lower = true;
 		}
 	}
-	if (g_4c9878.initialized)
+	if (g_voice_globals.initialized)
 	{
-		g_4c9878.unknown08 = upper;
-		g_4c9878.unknown0c = lower;
+		g_voice_globals.unknown08 = upper;
+		g_voice_globals.unknown0c = lower;
 	}
 }
 
@@ -2050,8 +2050,8 @@ void network_observer_set_voice_restriction(s_network_observer *observer)
 		mode = 1 + (backoff != false);
 	else if (g_network_configuration.flag16fc && (backoff || limited_callback))
 		mode = 1;
-	if (g_4c9878.initialized)
-		g_4c9878.unknown04 = mode;
+	if (g_voice_globals.initialized)
+		g_voice_globals.unknown04 = mode;
 }
 
 
@@ -2069,9 +2069,9 @@ bool __stdcall probe_priority_compare(long first, long second, const void *conte
 static inline bool observer_session_a_get(c_network_game_session **session)
 {
 	bool result = false;
-	if (g_527330.initialized)
+	if (g_session_lifecycle_state.initialized)
 	{
-		c_network_game_session *current = (c_network_game_session *)g_527330.session_a;
+		c_network_game_session *current = (c_network_game_session *)g_session_lifecycle_state.session_a;
 		if (current->state)
 		{
 			*session = current;
@@ -2084,9 +2084,9 @@ static inline bool observer_session_a_get(c_network_game_session **session)
 static inline bool observer_session_b_get(c_network_game_session **session)
 {
 	bool result = false;
-	if (g_527330.initialized)
+	if (g_session_lifecycle_state.initialized)
 	{
-		c_network_game_session *other = (c_network_game_session *)g_527330.session_b;
+		c_network_game_session *other = (c_network_game_session *)g_session_lifecycle_state.session_b;
 		if (other->state)
 		{
 			*session = other;
@@ -2139,7 +2139,7 @@ void network_observer_control_bandwidth(s_network_observer *observer)
 				bool found = false;
 				if (observer_voice_enabled())
 				{
-					switch (g_4c9878.session_kind)
+					switch (g_voice_globals.session_kind)
 					{
 					case 1: found = observer_session_a_get(&session); break;
 					case 2: found = observer_session_b_get(&session); break;

@@ -59,7 +59,7 @@ int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const
 
 static inline s_render_model_definition *render_model_get(long render_model_index)
 {
-	return (s_render_model_definition *)g_4e3b44[render_model_index & 0xffff].bytes;
+	return (s_render_model_definition *)g_tag_instances[render_model_index & 0xffff].bytes;
 }
 
 /* retail calls this from 0xdbb40, its only caller, instead of inlining it */
@@ -148,7 +148,7 @@ __declspec(noinline) void *render_model_get_model_definition(long render_model_i
 // @retail 0x16ddf0
 void *render_model_get_model_definition(long render_model_index)
 {
-	return g_4e3b44[render_model_get(render_model_index)->model_index & 0xffff].bytes;
+	return g_tag_instances[render_model_get(render_model_index)->model_index & 0xffff].bytes;
 }
 
 void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
@@ -231,7 +231,7 @@ long permutation_choice_pick_weighted(long count, s_permutation_choice const *ch
 		{
 			total = choices[i].weight + total;
 		}
-		random = random_next_real(&g_4e7408->unknown0, NULL, 0);
+		random = random_next_real(&g_random_seeds->unknown0, NULL, 0);
 		random *= total;
 		sum = 0.0f;
 		for (i = 0; i < count; i++)
@@ -306,7 +306,7 @@ void model_variant_region_get_choices(s_variant_region_choices const *region, lo
 
 				if (random && permutation->alternative_count > 0)
 				{
-					real random_value = random_next_real(&g_4e7408->unknown0, NULL, 0);
+					real random_value = random_next_real(&g_random_seeds->unknown0, NULL, 0);
 					real sum = 0.0f;
 					long j;
 
@@ -433,7 +433,7 @@ static inline void permutation_choice_add_default(s_permutation_choice *choice, 
 void render_model_choose_permutations(long render_model_index, long variant_index, char *permutation_indices,
 	s_region_permutation_choice *region_choices, dword fixed_region_mask)
 {
-	s_model_variant_regions_view *definition = (s_model_variant_regions_view *)g_4e3b44[render_model_index & 0xffff].bytes;
+	s_model_variant_regions_view *definition = (s_model_variant_regions_view *)g_tag_instances[render_model_index & 0xffff].bytes;
 	long region_index;
 
 	for (region_index = 0; region_index < definition->region_count; region_index++)
@@ -457,7 +457,7 @@ void render_model_choose_permutations(long render_model_index, long variant_inde
 
 			if (render_model_index != NONE && variant_index != NONE && region_index != NONE)
 			{
-				variant_region_index = ((s_model_variant_regions_view *)g_4e3b44[render_model_index & 0xffff].bytes)->
+				variant_region_index = ((s_model_variant_regions_view *)g_tag_instances[render_model_index & 0xffff].bytes)->
 					variants[variant_index].region_indices[region_index];
 			}
 			if (variant_region_index != NONE)
@@ -518,7 +518,7 @@ void effect_pause_or_finish(long effect_index, bool flag);
 bool object_change_region_permutations(long object_index, long render_model_index, long variant_index, long region_filter,
 	long name, bool force, long bit_index, short bit_mask, char *permutation_indices, s_region_permutation_choice *region_choices)
 {
-	s_model_variant_regions_view *definition = (s_model_variant_regions_view *)g_4e3b44[render_model_index & 0xffff].bytes;
+	s_model_variant_regions_view *definition = (s_model_variant_regions_view *)g_tag_instances[render_model_index & 0xffff].bytes;
 	bool result = false;
 	long region_index;
 
@@ -557,7 +557,7 @@ bool object_change_region_permutations(long object_index, long render_model_inde
 
 			if (render_model_index != NONE && variant_index != NONE && region_index != NONE)
 			{
-				variant_region_index = ((s_model_variant_regions_view *)g_4e3b44[render_model_index & 0xffff].bytes)->
+				variant_region_index = ((s_model_variant_regions_view *)g_tag_instances[render_model_index & 0xffff].bytes)->
 					variants[variant_index].region_indices[region_index];
 			}
 			count = 0;

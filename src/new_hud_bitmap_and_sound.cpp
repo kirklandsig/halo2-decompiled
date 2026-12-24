@@ -27,7 +27,7 @@ void new_hud_get_widget_bitmap(long local_player_index, s_new_hud_bitmap_widget 
 	*bitmap_index = NONE;
 	if (widget->unknown2c != NONE && widget->bitmap_tag != NONE)
 	{
-		s_bitmap_sequence_tag_view const *tag = (s_bitmap_sequence_tag_view const *)g_4e3b44[widget->bitmap_tag & 0xffff].bytes;
+		s_bitmap_sequence_tag_view const *tag = (s_bitmap_sequence_tag_view const *)g_tag_instances[widget->bitmap_tag & 0xffff].bytes;
 		long sequence_index = 0;
 		switch (mode)
 		{

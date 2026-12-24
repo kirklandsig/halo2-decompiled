@@ -42,7 +42,7 @@ def contact_images():
         pytest.skip('requires retail XBE and a full checker build')
     symbols = LinkMap.read(compiled.with_suffix('.map'))
     names = {
-        0x318a90: 'lane_a_simple_contact_manager::add',
+        0x318a90: 'c_havok_simple_contact_manager::add',
         0x318fb0: 'c_havok_contact_constraint_manager::processed',
         0x318320: 'havok_world_notify_contact_created', 0x315d20: 'havok_entity_body_report_new_contact',
         0x318440: 'havok_world_notify_contacts_processed', 0x315e00: 'havok_entity_notify_contacts_updated',

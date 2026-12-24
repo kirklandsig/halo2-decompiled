@@ -1,5 +1,5 @@
 /* SLOT_OWNER.H: the elements (0x888 bytes) of the actor slot-owner data array
-   g_4f55f0, as seen by actor_behavior.cpp (the slots and their entries),
+   g_actors, as seen by actor_behavior.cpp (the slots and their entries),
    actor_path_planning.cpp (the owner state) and ai_joint_behaviors.cpp (the joint
    invitations). Only the fields they touch are
    named. */

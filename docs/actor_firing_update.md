@@ -59,7 +59,7 @@ the unit's control request (`src/actor_lifecycle.cpp:488`–`491`): these are th
 function's outputs. Nothing else in the image refers to `0x1fc7e0`.
 
 Below, "frame `+X`" is `[esp + X]` after the four register pushes (the entry
-`esp` − `0xb4`), and "the actor" is the 0x888-byte element of `g_4f55f0` that
+`esp` − `0xb4`), and "the actor" is the 0x888-byte element of `g_actors` that
 `ebp` holds throughout (`0x1fc7f4`–`0x1fc809`). When a call below takes "the
 actor" in a register, that register holds the actor's index, not the element
 pointer. Where the actor index is needed after `ebx` is reused, it is read
@@ -67,13 +67,13 @@ again from the stack (frame `+0xb8`).
 
 ## Data
 
-**The actor.** The actors are the 0x888-byte elements of `g_4f55f0`. These are
+**The actor.** The actors are the 0x888-byte elements of `g_actors`. These are
 the fields this function uses outside its own block; the names are
 `s_actor_view`'s unless another view is given.
 
 | Offset | Name | Use here |
 | --- | --- | --- |
-| `+0x18` | `unknown018`, the unit | the unit object, through `g_4e0300` |
+| `+0x18` | `unknown018`, the unit | the unit object, through `g_object_headers` |
 | `+0x24` | `unknown024` | a short that `game_get_allegiance_modifier` takes as its team |
 | `+0x7c` | `clump_object_index` (`s_actor_datum`) | passed to `clump_record_grenade_throw` |
 | `+0x86` | `unknown086` (`alert_state` in `s_actor_looking_view`) | `actor_set_weapon_lowered`'s bool: whether it is below 6 |
@@ -212,7 +212,7 @@ from `actor_get_shot_aim`).
 
 ### Setup (`0x1fc7e0`–`0x1fc8dc`)
 
-1. `ebx` = the actor index (`0x1fc7ec`). `ebp` = the actor: `g_4f55f0`'s data
+1. `ebx` = the actor index (`0x1fc7ec`). `ebp` = the actor: `g_actors`'s data
    (`+0x44`) plus the index's low word × 0x888; `esi` keeps that offset
    (`0x1fc7f4`–`0x1fc809`).
 2. The weapon (frame `+0x38`) = `actor_find_active_weapon(actor)`, and frame `+0x54` =
@@ -343,7 +343,7 @@ It runs when entry `+0x78` is positive, the state is not 2, and `+0x708` and
 3. `actor_can_attempt_special_fire(actor, entry +0x7a)`, with the actor in `eax` and the type
    on the stack (`0x1fcd43`–`0x1fcd4c`). When it is false, the special mode
    does nothing more (`0x1fcd53`).
-4. The seconds are `random_real_between` with the seed `g_4e7408` in `ecx` and the
+4. The seconds are `random_real_between` with the seed `g_random_seeds` in `ecx` and the
    bounds 0.0 and 1.5 on the stack, plus entry `+0x80` (`0x1fcd59`–`0x1fcd75`).
    r = `random_draw_fraction(seed)` (`0x1fcd79`). `+0x708` =
    `game_time_seconds_to_ticks(seconds)`, the seconds in ticks (`0x1fcd86`–`0x1fcd90`).
@@ -361,11 +361,11 @@ It runs only while `+0x722` is positive. Otherwise `esi` and `edi` are set to
 the actor index and the entry, and the may-fire gates follow (`0x1fce10`,
 `0x1fd199`).
 
-1. The visibility test's period in ticks is `g_510c54->field_2_3` × 0.33,
+1. The visibility test's period in ticks is `g_game_time_globals->field_2_3` × 0.33,
    rounded by `fistp` into frame `+0x18` (`0x1fce16`–`0x1fce35`): the shape of
    `ai_seconds_to_ticks(0.33f)` (`src/ai.cpp:877`).
 2. A prop (type 1; `0x1fce47`–`0x1fcfe4`). The `prop_ref` element of `+0x724`
-   (`g_502418`, 0x3c bytes each) gives the prop state (`prop_state_get_from_ref`, kept
+   (`g_prop_references`, 0x3c bytes each) gives the prop state (`prop_state_get_from_ref`, kept
    in frame `+0x20`) and the tracking view (`prop_view_get_from_node`, in `ebx`, or
    NULL), each with the element in `ecx`. `+0x754` = the element's `unknown28`
    (`0x1fce77`, `0x1fce85`). `0x200110` writes the target point to frame
@@ -376,7 +376,7 @@ the actor index and the entry, and the may-fire gates follow (`0x1fce10`,
    runs when `+0x734` is a multiple of the period (`0x1fceac`–`0x1fceb9`).
 3. Still for a prop: `+0x739` = the state's `unknown69` (`0x1fcf9d`,
    `0x1fcfa0`). `+0x73c` = 1, unless the state's short `+0x2c` is not NONE;
-   then it is 1 when that bit of the cluster vector at `g_4e6948` `+0x11b8` is
+   then it is 1 when that bit of the cluster vector at `g_current_game_options` `+0x11b8` is
    clear, and 0 when it is set (`0x1fcfa6`–`0x1fcfde`). That vector is the set
    of active clusters of the [object lifecycle](object_lifecycle.md), so `+0x2c`
    is the prop's cluster (inferred).
@@ -463,7 +463,7 @@ the actor index and the entry, and the may-fire gates follow (`0x1fce10`,
    `+0x13` is set; states 1 and 3 give 2 when frame `+0x14` is clear and
    `+0x700` is 0; state 2 gives 3, and state 4 gives 0, when `+0x700` is 0.
 3. Without an entry it goes straight to the transition (`0x1fd472`). With one,
-   the difficulty is `g_4e6948->difficulty` when `g_4e6948->state` is 1, else
+   the difficulty is `g_current_game_options->difficulty` when `g_current_game_options->state` is 1, else
    1, and it picks the entry's `difficulty` element at `+0xa4` for 2, `+0xb0`
    for 3, and `+0x98` otherwise (`0x1fd478`–`0x1fd4ac`). Call its reals a, b
    and c.
@@ -547,9 +547,9 @@ the actor index and the entry, and the may-fire gates follow (`0x1fce10`,
    (`0x1fd9e3`–`0x1fd9f2`).
 2. When frame `+0x15` is set, the rate is blend `field_0`, kept in frame
    `+0x38` (`0x1fda07`, `0x1fda0d`). It is doubled (`0x1fda59`) when
-   `g_4e6948->state` is 1, the byte at `0x4f55e9` is set, and the team
+   `g_current_game_options->state` is 1, the byte at `0x4f55e9` is set, and the team
    (`unknown024`) is NONE, lies outside 0 to 15, or lacks bit 16 plus the team
-   in `g_4f55ec`'s `peace_bits` (`+0xc4`), which `0xbfe60` tests with the bits
+   in `g_game_allegiance_globals`'s `peace_bits` (`+0xc4`), which `0xbfe60` tests with the bits
    on the stack and the bit number in `edx` (`0x1fd9fe`–`0x1fda51`). That is
    the test of `team_is_enemy(1, team)` (`include/slot_handler.h:504`), inlined
    (inferred), and `game_get_allegiance_modifier` reads the same bit as "enemy"

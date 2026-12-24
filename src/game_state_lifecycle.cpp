@@ -15,7 +15,7 @@
 /* The saved game takes the map value and path from the loaded cache header. */
 
 /* the build's version string, kept in the game state header */
-extern char const g_450698[];
+extern char const g_game_state_build_version[];
 
 PRIVATE void csstrncpy(char *destination, char const *source, long size)
 {
@@ -47,18 +47,18 @@ void game_state_map_begin(void)
 	ARENA->checksum = game_state_globals.allocation_size_checksum;
 	ARENA->base_address = (long)game_state_globals.base_address;
 	csstrncpy(ARENA->map_name, cache_file_globals.header.current_map.map_name, sizeof(ARENA->map_name));
-	csstrncpy(ARENA->version, g_450698, sizeof(ARENA->version));
+	csstrncpy(ARENA->version, g_game_state_build_version, sizeof(ARENA->version));
 	ARENA->unknown128 = cache_file_globals.header.current_map.unknown00;
 	/* the session options at +8 of the game options */
-	memcpy(ARENA->field_130_2, (byte *)g_4e6948 + 8, sizeof(ARENA->field_130_2));
+	memcpy(ARENA->field_130_2, (byte *)g_current_game_options + 8, sizeof(ARENA->field_130_2));
 	game_state_globals.arena_flag = false;
 }
 
-/* keeps g_4686c4 in the game state header for the new structure bsp */
+/* keeps g_scenario_loaded_structure in the game state header for the new structure bsp */
 // @retail 0x123d20
 void game_state_bsp_begin(void)
 {
-	ARENA->unknown1248 = g_4686c4;
+	ARENA->unknown1248 = g_scenario_loaded_structure;
 }
 
 /* called as a revert starts: counts reverts made within 8 seconds of the
@@ -69,9 +69,9 @@ void game_state_rollback_done(void)
 {
 	if (game_state_globals.flag2 && game_state_globals.flag3)
 	{
-		dword elapsed = g_510c54->game_time - game_state_globals.time;
+		dword elapsed = g_game_time_globals->game_time - game_state_globals.time;
 
-		if ((real)elapsed * g_510c54->rate < 8.0f)
+		if ((real)elapsed * g_game_time_globals->rate < 8.0f)
 		{
 			if (++game_state_globals.counter >= 5)
 			{

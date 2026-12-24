@@ -17,6 +17,6 @@ struct s_shader_external_vectors
 	vector3f vector54;
 };
 
-extern s_shader_external_vectors *g_485a58;
+extern s_shader_external_vectors *g_shader_input_context;
 
 #endif

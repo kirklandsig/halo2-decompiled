@@ -3,7 +3,7 @@
 #include "globals.h"
 
 struct s_new_hud_visibility_view;
-extern s_new_hud_visibility_view *g_510c4c;
+extern s_new_hud_visibility_view *g_new_hud_state;
 
 struct s_hud_warning_pulse
 {
@@ -35,7 +35,7 @@ void new_hud_flash_warning_icon(long arg_0, long arg_1, long arg_2, long arg_3)
     long const *local_0 = &arg_2;
     long const *local_1 = &arg_3;
     long local_2 = game_time_seconds_to_ticks(0.5f);
-    byte *local_3 = (byte *)g_510c4c + arg_0 * 0x6c;
+    byte *local_3 = (byte *)g_new_hud_state + arg_0 * 0x6c;
     s_hud_warning_pulse *local_4 = (s_hud_warning_pulse *)(local_3 + 0x2c) + arg_1;
     for (long local_5 = 0; local_5 < 9; local_5++)
     {
@@ -43,7 +43,7 @@ void new_hud_flash_warning_icon(long arg_0, long arg_1, long arg_2, long arg_3)
         if (local_5 != arg_1 && local_6->field_0)
         {
             long local_7 = local_6->field_0;
-            if ((real)local_7 * g_510c54->rate < 0.25f)
+            if ((real)local_7 * g_game_time_globals->rate < 0.25f)
                 local_2 += local_7;
             else
                 local_2 = local_7;
@@ -57,9 +57,9 @@ void new_hud_flash_warning_icon(long arg_0, long arg_1, long arg_2, long arg_3)
     }
     else
     {
-        if (arg_1 >= 0 && arg_1 < *(long *)((byte *)g_510c94 + 0x400))
+        if (arg_1 >= 0 && arg_1 < *(long *)((byte *)g_hud_tag_settings + 0x400))
         {
-            s_hud_warning_icon_definition *local_9 = new_hud_get_warning_definition((byte *)g_510c94, arg_1);
+            s_hud_warning_icon_definition *local_9 = new_hud_get_warning_definition((byte *)g_hud_tag_settings, arg_1);
             long local_10 = *(volatile long *)&local_9->field_18;
             if (local_10 != NONE && !local_4->field_1)
                 sound_play_nonspatial(1.0f, local_10);

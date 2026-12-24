@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* SOUND_VOICE_SHARING.CPP: the sound voices (g_502114, "sound voices", 0x6c
+/* SOUND_VOICE_SHARING.CPP: the sound voices (g_sound_voice_pool, "sound voices", 0x6c
    bytes each): playing sounds that share a source, a class and a position
    share one voice, which counts its sounds */
 
@@ -12,7 +12,7 @@
 #include <math.h>
 #include <string.h>
 
-/* a playing sound in g_4e637c (0xbc bytes), as the voices see it */
+/* a playing sound in g_sound_sources (0xbc bytes), as the voices see it */
 struct s_voice_playing_sound
 {
 	byte unknown00[0xc];
@@ -70,12 +70,12 @@ struct s_sound_system_voice_view
 };
 
 struct s_sound_system_clock_view;
-extern s_sound_system_clock_view *g_4e6380;
+extern s_sound_system_clock_view *g_sound_system_globals;
 /* a debug switch that keeps every sound on a voice of its own */
-bool g_55e780;
+bool g_sound_voice_sharing_disabled;
 
 /* sound_playback.cpp */
-extern s_record_pool *g_502114;
+extern s_record_pool *g_sound_voice_pool;
 
 /* structure_location.cpp */
 void location_find_for_position(s_location *location, point3f const *point);
@@ -90,7 +90,7 @@ void sound_channel_clear(short channel_index);
 
 static inline s_sound_voice *sound_voice_get(long voice_index)
 {
-	return &((s_sound_voice *)g_502114->data)[voice_index & 0xffff];
+	return &((s_sound_voice *)g_sound_voice_pool->data)[voice_index & 0xffff];
 }
 
 // @retail 0x21dda0
@@ -98,11 +98,11 @@ bool sound_voices_initialize(s_sound_voice_settings const *settings)
 {
 	bool result = false;
 
-	g_502114 = record_pool_new_in_static_memory(settings->maximum_voice_count, "sound voices", sizeof(s_sound_voice));
-	if (g_502114)
+	g_sound_voice_pool = record_pool_new_in_static_memory(settings->maximum_voice_count, "sound voices", sizeof(s_sound_voice));
+	if (g_sound_voice_pool)
 	{
-		g_502114->valid = true;
-		record_pool_release_all(g_502114);
+		g_sound_voice_pool->valid = true;
+		record_pool_release_all(g_sound_voice_pool);
 		result = true;
 	}
 	return result;
@@ -114,7 +114,7 @@ void sound_voices_update_locations(void)
 	s_record_pool_iterator iterator;
 	s_sound_voice *voice;
 
-	iterator.data = g_502114;
+	iterator.data = g_sound_voice_pool;
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
 	while ((voice = (s_sound_voice *)data_iterator_next_inlined(&iterator)) != NULL)
@@ -149,7 +149,7 @@ long sound_voice_matches(s_voice_playing_sound const *sound, s_sound_voice const
 
 	if (source == sound->source &&
 		voice->ambient == TEST_BIT(sound->location.flags, 0) &&
-		(byte)sound_classes_match((char)voice->sound_class, ((s_sound_tag_class_view *)g_4e3b44[sound->definition_index & 0xffff].bytes)->sound_class))
+		(byte)sound_classes_match((char)voice->sound_class, ((s_sound_tag_class_view *)g_tag_instances[sound->definition_index & 0xffff].bytes)->sound_class))
 	{
 		if (source)
 		{
@@ -171,7 +171,7 @@ long sound_voice_matches(s_voice_playing_sound const *sound, s_sound_voice const
 				fabs(sound->location.spatial.velocity.k - voice->position.velocity.k) < 0.0001f;
 		}
 	}
-	return matched && !g_55e780;
+	return matched && !g_sound_voice_sharing_disabled;
 }
 
 // @retail 0x21dff0
@@ -179,7 +179,7 @@ bool sound_voice_update(s_voice_playing_sound const *sound, bool *orphaned, long
 {
 	bool result = false;
 	s_sound_voice *voice = sound_voice_get(voice_index);
-	dword time = ((s_sound_system_voice_view *)g_4e6380)->time;
+	dword time = ((s_sound_system_voice_view *)g_sound_system_globals)->time;
 
 	*orphaned = voice->time == NONE;
 	if (voice->time != time)
@@ -202,19 +202,19 @@ void sound_voice_release(long voice_index)
 		{
 			if (voice->sound_index != NONE)
 			{
-				dword *bits = ((s_sound_system_voice_view *)g_4e6380)->voice_bits;
+				dword *bits = ((s_sound_system_voice_view *)g_sound_system_globals)->voice_bits;
 				long bit = voice->sound_index;
 
 				bits[bit >> 5] &= ~(1 << (bit & 31));
 			}
-			record_pool_release(g_502114, voice_index);
+			record_pool_release(g_sound_voice_pool, voice_index);
 		}
 	}
 }
 
 static inline s_sound_tag_class_view *sound_tag_get(long definition_index)
 {
-	return (s_sound_tag_class_view *)g_4e3b44[definition_index & 0xffff].bytes;
+	return (s_sound_tag_class_view *)g_tag_instances[definition_index & 0xffff].bytes;
 }
 
 /* the voice a playing sound shares, or a new one; NONE when there are no
@@ -226,7 +226,7 @@ long sound_voice_find_or_create(s_voice_playing_sound const *sound)
 	s_record_pool_iterator iterator;
 	s_sound_voice *voice;
 
-	iterator.data = g_502114;
+	iterator.data = g_sound_voice_pool;
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
 	while ((voice = (s_sound_voice *)data_iterator_next_inlined(&iterator)) != NULL)
@@ -238,13 +238,13 @@ long sound_voice_find_or_create(s_voice_playing_sound const *sound)
 		}
 	}
 
-	if (voice_index == NONE && g_502114->actual_count < g_502114->maximum_count)
+	if (voice_index == NONE && g_sound_voice_pool->actual_count < g_sound_voice_pool->maximum_count)
 	{
 		short sound_index = sound_channel_allocate();
 
 		if (sound_index != NONE)
 		{
-			voice_index = record_pool_allocate(g_502114);
+			voice_index = record_pool_allocate(g_sound_voice_pool);
 			if (voice_index != NONE)
 			{
 				s_sound_tag_class_view *tag;

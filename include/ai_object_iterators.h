@@ -7,9 +7,9 @@
 #include "base_definitions.h"
 #include "slot_handler.h"
 
-/* g_5044c8: the ai's per-actor perception data (0x34 byte elements, from
+/* g_swarms: the ai's per-actor perception data (0x34 byte elements, from
    actor +0x1c) */
-extern s_record_pool *g_5044c8;
+extern s_record_pool *g_swarms;
 
 struct s_perception_datum
 {
@@ -21,10 +21,10 @@ struct s_perception_datum
 
 inline s_perception_datum *perception_get(long index)
 {
-	return (s_perception_datum *)(g_5044c8->data + (index & 0xffff) * sizeof(s_perception_datum));
+	return (s_perception_datum *)(g_swarms->data + (index & 0xffff) * sizeof(s_perception_datum));
 }
 
-/* the object fields these handlers read (the objects of g_4e0300) */
+/* the object fields these handlers read (the objects of g_object_headers) */
 struct s_handler_object_view
 {
 	byte unknown000[0xc];

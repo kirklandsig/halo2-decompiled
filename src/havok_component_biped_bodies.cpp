@@ -16,8 +16,8 @@ void havok_component_build_biped_bodies(s_havok_component *component)
 {
 	long object_index = component->object_index;
 	byte *object = (byte *)havok_object_get(object_index);
-	s_biped_definition *definition = (s_biped_definition *)g_4e3b44[*(long *)object & 0xffff].bytes;
-	byte *model = g_4e3b44[definition->object.model_tag_index & 0xffff].bytes;
+	s_biped_definition *definition = (s_biped_definition *)g_tag_instances[*(long *)object & 0xffff].bytes;
+	byte *model = g_tag_instances[definition->object.model_tag_index & 0xffff].bytes;
 	bool local_4;
 #pragma inline_depth(0)
 	local_4 = (bool)((*(dword *)(object + 0x134) >> 23) & 1) || biped_is_grabbing(object_index);

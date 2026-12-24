@@ -8,7 +8,7 @@
 
 void texture_cache_take_back_block(long a);
 
-c_resource_lock g_47d8e4;
+c_resource_lock g_texture_cache_memory_source;
 
 // @retail 0x18f260
 long c_resource_lock::method0(long handle)

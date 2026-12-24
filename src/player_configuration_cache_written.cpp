@@ -63,7 +63,7 @@ void player_configuration_cache_finish_write(s_cache_property_record *records, l
 					valid++;
 				if (valid == 4)
     {
-     s_player_configuration_cache_entry *local_0 = g_4cf98c + index;
+     s_player_configuration_cache_entry *local_0 = g_player_configuration_cache_entries + index;
      local_0->flags &= ~1;
     }
 			}

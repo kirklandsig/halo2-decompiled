@@ -9,11 +9,11 @@
 class c_packet_link;
 
 /* link_connection.cpp */
-extern bool g_4d8ba0;
+extern bool g_network_subsystems_running;
 
 /* the link and the observer of the network */
-c_packet_link *g_510560;
-s_network_observer *g_510570;
+c_packet_link *g_network_packet_transport;
+s_network_observer *g_network_channel_monitor;
 
 /* link_endpoints_and_routes.cpp */
 bool network_link_open(c_packet_link *link);
@@ -27,9 +27,9 @@ void network_link_close_connections(c_packet_link *link);
 // @retail 0x8e090 standard
 void __stdcall network_link_on_transport_startup(long unused)
 {
-	if (g_4d8ba0)
+	if (g_network_subsystems_running)
 	{
-		c_packet_link *link = g_510560;
+		c_packet_link *link = g_network_packet_transport;
 		if (link)
 			network_link_open(link);
 	}
@@ -39,15 +39,15 @@ void __stdcall network_link_on_transport_startup(long unused)
 // @retail 0x8e0b0 standard
 void __stdcall network_link_on_transport_shutdown(long unused)
 {
-	if (g_4d8ba0)
+	if (g_network_subsystems_running)
 	{
-		if (g_510560)
+		if (g_network_packet_transport)
 		{
-			network_link_close_connections(g_510560);
-			network_link_close(g_510560);
+			network_link_close_connections(g_network_packet_transport);
+			network_link_close(g_network_packet_transport);
 		}
-		if (g_510570)
-			g_510570->flag4e00 = false;
+		if (g_network_channel_monitor)
+			g_network_channel_monitor->flag4e00 = false;
 	}
 }
 
@@ -58,8 +58,8 @@ void __stdcall network_link_on_transport_shutdown(long unused)
 
 struct s_network_message_gateway;
 struct c_entry_table;
-s_network_message_gateway *g_510568;
-c_network_game_session *g_510574;
+s_network_message_gateway *g_network_out_of_band_sender;
+c_network_game_session *g_network_game_sessions;
 void network_session_run_state(c_network_game_session *session);
 void network_observer_update(s_network_observer *observer);
 void entry_table_flush_updates(c_entry_table *table);
@@ -70,24 +70,24 @@ void network_message_gateway_send_pending_messages(s_network_message_gateway *ga
 // @retail 0x8dfc0
 void network_send_frame_updates(void)
 {
- if (g_4d8ba0)
+ if (g_network_subsystems_running)
  {
-  g_510548 = true;
-  g_51054c = GetTickCount();
+  g_network_time_is_fixed = true;
+  g_network_time_fixed_value = GetTickCount();
   for (long offset = 0; offset < 3 * 0x78b8; offset += 0x78b8)
-   network_session_run_state((c_network_game_session *)((byte *)g_510574 + offset));
-  network_observer_update(g_510570);
-  if (!g_4cf772)
+   network_session_run_state((c_network_game_session *)((byte *)g_network_game_sessions + offset));
+  network_observer_update(g_network_channel_monitor);
+  if (!g_simulation_halted)
   {
-   c_simulation_world_state *world = (c_simulation_world_state *)g_4cf77c;
+   c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
    long state = world->state;
-   if (state && g_4e6948 && g_4e6948->flag1120 && (state == 4 || state == 5) && state != 3 && state != 5)
+   if (state && g_current_game_options && g_current_game_options->flag1120 && (state == 4 || state == 5) && state != 3 && state != 5)
     entry_table_flush_updates((c_entry_table *)&world->distribution->field_2098);
   }
-  network_link_update_connections(g_510560);
-  network_message_gateway_send_pending_messages(g_510568);
-  g_510548 = false;
-  g_51054c = GetTickCount();
+  network_link_update_connections(g_network_packet_transport);
+  network_message_gateway_send_pending_messages(g_network_out_of_band_sender);
+  g_network_time_is_fixed = false;
+  g_network_time_fixed_value = GetTickCount();
  }
 }
 
@@ -110,10 +110,10 @@ void online_result_upload_update(void);
 void network_update_services(void)
 {
  transport_update();
- if (g_4d8ba0)
+ if (g_network_subsystems_running)
  {
-  g_510548 = true;
-  g_51054c = GetTickCount();
+  g_network_time_is_fixed = true;
+  g_network_time_fixed_value = GetTickCount();
   bandwidth_estimate_update();
   system_link_search_update();
   online_search_update();
@@ -125,7 +125,7 @@ void network_update_services(void)
   player_configuration_cache_update();
   pending_messages_start_transfers();
   online_result_upload_update();
-  g_510548 = false;
-  g_51054c = GetTickCount();
+  g_network_time_is_fixed = false;
+  g_network_time_fixed_value = GetTickCount();
  }
 }

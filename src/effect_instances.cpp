@@ -16,19 +16,19 @@
 #include "matrix_transform.h"
 #include "vector_products.h"
 
-s_record_pool *g_51ec8c;
-s_record_pool *g_51ec88;
-s_record_pool *g_51ec84;
-s_record_pool *g_510c74;
-s_record_pool *g_4ea93c;
-s_record_pool *g_4ea938;
+s_record_pool *g_particle_location_pool;
+s_record_pool *g_particle_emitter_pool;
+s_record_pool *g_particle_pool;
+s_record_pool *g_particle_system_pool;
+s_record_pool *g_effects;
+s_record_pool *g_effect_locations;
 
 /* the up vector of the effect markers (vector_basis_and_quaternion.cpp) */
-extern vector3f *g_4687bc;
+extern vector3f *g_real_math_down3d;
 
 /* the source of the effect being started (s_effect_parameters::source) */
-s_effect_source *g_510c78;
-bool g_510c7c;
+s_effect_source *g_effect_current_source;
+bool g_effect_dead_biped_parts_enabled;
 
 struct s_object;
 s_object *object_try_get(long object_index, dword type_mask);
@@ -180,13 +180,13 @@ __declspec(noinline) s_player_state *camera_observer_player_get_view_state(long 
 vector3f *vector3f_get_any_perpendicular(vector3f const *v, vector3f *out);
 void effect_apply_accelerations(s_effect_datum *effect);
 void __stdcall effect_create_event_parts(s_effect_datum *effect);
-extern s_record_pool *g_509434;
+extern s_record_pool *g_object_lighting_cache_pool;
 struct s_cutscene_globals;
-extern s_cutscene_globals *g_510c50;
+extern s_cutscene_globals *g_cutscene_globals;
 
 /* the clusters whose effects are visible */
 
-#define OBJECT_GET(index) ((s_effect_object *)((s_effect_object_header *)g_4e0300->data)[(index) & 0xffff].object)
+#define OBJECT_GET(index) ((s_effect_object *)((s_effect_object_header *)g_object_headers->data)[(index) & 0xffff].object)
 /* a location's node index without its high flag bit; NONE stays NONE */
 #define EFFECT_NODE_INDEX(node_index) ((node_index) == NONE ? NONE : (node_index) & 0x7fff)
 
@@ -197,7 +197,7 @@ static inline transform4x3f *effect_object_node_matrix(long object_index, short 
 	return (transform4x3f *)((byte *)object + object->nodes_offset) + node_index;
 }
 
-/* an object looping sound (g_4ed28c, 0x18 bytes) */
+/* an object looping sound (g_object_looping_sounds, 0x18 bytes) */
 struct s_effect_looping_sound
 {
 	short salt;
@@ -208,7 +208,7 @@ struct s_effect_looping_sound
 	byte unknown06[0x18 - 6];
 };
 
-/* a player (g_4e8c24, 0x21c bytes) */
+/* a player (g_player_records, 0x21c bytes) */
 struct s_effect_player
 {
 	byte unknown00[0x28];
@@ -227,7 +227,7 @@ static inline s_effect_datum *effect_try_and_get(long effect_index)
 
 	if (effect_index != NONE)
 	{
-		s_record_pool *data = g_4ea93c;
+		s_record_pool *data = g_effects;
 		long index = effect_index & 0xffff;
 
 		if (index < data->high_water_index)
@@ -242,7 +242,7 @@ static inline s_effect_datum *effect_try_and_get(long effect_index)
 }
 
 struct s_bsp3d;
-extern s_bsp3d *g_4e033c;
+extern s_bsp3d *g_structure_bsp3d;
 long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
 
 struct s_effect_structure_leaf
@@ -260,27 +260,27 @@ struct s_effect_structure_bsp
 /* the leaf and cluster of the structure bsp a point is in */
 static inline void effect_location_from_point(s_location *location, point3f *point)
 {
-	if (g_4686c4 == NONE)
+	if (g_scenario_loaded_structure == NONE)
 	{
 		location->leaf_index = NONE;
 		location->cluster_index = NONE;
 	}
 	else
 	{
-		long leaf_index = bsp3d_find_leaf(g_4e033c, 0, point);
+		long leaf_index = bsp3d_find_leaf(g_structure_bsp3d, 0, point);
 
 		location->leaf_index = leaf_index;
-		long cluster_index = leaf_index != NONE ? ((s_effect_structure_bsp *)g_4e0348)->leaves[leaf_index].cluster_index : NONE;
+		long cluster_index = leaf_index != NONE ? ((s_effect_structure_bsp *)g_loaded_level_section)->leaves[leaf_index].cluster_index : NONE;
 		location->cluster_index = (short)cluster_index;
 	}
-	location->bsp_index = g_4686c4;
+	location->bsp_index = g_scenario_loaded_structure;
 }
 
 static inline void effect_stop_looping_sound(s_effect_datum *effect)
 {
 	if (effect->looping_sound_index != NONE)
 	{
-		DATUM(g_4ed28c, s_effect_looping_sound, effect->looping_sound_index)->flag1 = true;
+		DATUM(g_object_looping_sounds, s_effect_looping_sound, effect->looping_sound_index)->flag1 = true;
 		effect->looping_sound_index = NONE;
 	}
 }
@@ -392,7 +392,7 @@ struct s_effect_object_placement
 };
 
 /* set once an effect part of an unknown type was seen */
-bool g_55e756;
+bool g_effect_unknown_part_type_seen;
 
 void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle, real max_angle, vector3f *result);
 long object_get_controlling_parent(long object_index);
@@ -446,25 +446,25 @@ static inline vector3f *effect_matrix_transform_normal_179880(transform4x3f cons
 // @retail 0x175b50
 void effects_pools_allocate(void)
 {
-	g_4ea93c = data_new_inlined("effect", 0x100, sizeof(s_effect_datum), 0, g_510c2c);
-	g_4ea938 = data_new_inlined("effect location", 0x200, sizeof(s_effect_location_datum), 0, g_510c2c);
+	g_effects = data_new_inlined("effect", 0x100, sizeof(s_effect_datum), 0, g_game_state_allocator);
+	g_effect_locations = data_new_inlined("effect location", 0x200, sizeof(s_effect_location_datum), 0, g_game_state_allocator);
 	particle_allocate_pools();
 }
 
 // @retail 0x175bd0
 void effects_dispose(void)
 {
-	g_51ec8c = 0;
-	g_51ec88 = 0;
-	g_51ec84 = 0;
-	g_510c74 = 0;
-	if (g_4ea93c)
+	g_particle_location_pool = 0;
+	g_particle_emitter_pool = 0;
+	g_particle_pool = 0;
+	g_particle_system_pool = 0;
+	if (g_effects)
 	{
-		g_4ea93c = 0;
+		g_effects = 0;
 	}
-	if (g_4ea938)
+	if (g_effect_locations)
 	{
-		g_4ea938 = 0;
+		g_effect_locations = 0;
 	}
 }
 
@@ -472,20 +472,20 @@ void effects_dispose(void)
 // @retail 0x175c10
 void effects_pools_make_valid(void)
 {
-	data_make_valid_inlined(g_4ea93c);
-	data_make_valid_inlined(g_4ea938);
+	data_make_valid_inlined(g_effects);
+	data_make_valid_inlined(g_effect_locations);
 	particle_pools_reset();
 }
 
 // @retail 0x175c70
 void effects_dispose_from_old_map(void)
 {
-	g_51ec8c->valid = false;
-	g_51ec88->valid = false;
-	g_51ec84->valid = false;
-	g_510c74->valid = false;
-	g_4ea93c->valid = false;
-	g_4ea938->valid = false;
+	g_particle_location_pool->valid = false;
+	g_particle_emitter_pool->valid = false;
+	g_particle_pool->valid = false;
+	g_particle_system_pool->valid = false;
+	g_effects->valid = false;
+	g_effect_locations->valid = false;
 }
 
 PRIVATE __forceinline long data_scan_175cb0(s_record_pool *data, long index)
@@ -527,7 +527,7 @@ void effects_delete_all(void)
 		s_effect_datum *current;
 		s_record_pool_iterator cursor;
 	} iterator;
-	iterator.cursor.data = g_4ea93c;
+	iterator.cursor.data = g_effects;
 	iterator.cursor.index = NONE;
 
 	for (;;)
@@ -558,9 +558,9 @@ PRIVATE __declspec(noinline) s_object *object_get_175d70(long object_index, dwor
 	if (object_index != NONE)
 	{
 		long index = object_index & 0xffff;
-		if (index < g_4e0300->high_water_index)
+		if (index < g_object_headers->high_water_index)
 		{
-			s_effect_owner_object_header *h = (s_effect_owner_object_header *)(g_4e0300->data + g_4e0300->size * index);
+			s_effect_owner_object_header *h = (s_effect_owner_object_header *)(g_object_headers->data + g_object_headers->size * index);
 			if (h->identifier && h->identifier == (object_index >> 16))
 				header = h;
 		}
@@ -576,11 +576,11 @@ PRIVATE __declspec(noinline) s_object *object_get_175d70(long object_index, dwor
 // @retail 0x175d70
 void effects_update_locations(void)
 {
-	long datum = data_datum_index(g_4ea93c, record_pool_get_next_used_index(g_4ea93c, 0));
+	long datum = data_datum_index(g_effects, record_pool_get_next_used_index(g_effects, 0));
 	while (datum != NONE)
 	{
 		long index = datum & 0xffff;
-		s_effect_datum *effect = (s_effect_datum *)g_4ea93c->data + index;
+		s_effect_datum *effect = (s_effect_datum *)g_effects->data + index;
 		if (effect->object_index != NONE)
 		{
 			s_effect_object *object = (s_effect_object *)object_get_175d70(effect->object_index, (dword)NONE);
@@ -589,7 +589,7 @@ void effects_update_locations(void)
 				effect->object_index = NONE;
 				effect->location.leaf_index = NONE;
 				effect->location.cluster_index = NONE;
-				effect->location.bsp_index = g_4686c4;
+				effect->location.bsp_index = g_scenario_loaded_structure;
 				effect_release(datum);
 				goto next;
 			}
@@ -604,14 +604,14 @@ void effects_update_locations(void)
 			long system_index = effect->first_particle_system_index;
 			while (system_index != NONE)
 			{
-				s_particle_system_datum *system = DATUM(g_510c74, s_particle_system_datum, system_index);
+				s_particle_system_datum *system = DATUM(g_particle_system_pool, s_particle_system_datum, system_index);
 				long next_index = system->next_index;
 				system->set_location(&effect->location);
 				system_index = next_index;
 			}
 		}
 next:
-		datum = data_datum_index(g_4ea93c, data_find_index(g_4ea93c, datum == NONE ? 0 : index + 1));
+		datum = data_datum_index(g_effects, data_find_index(g_effects, datum == NONE ? 0 : index + 1));
 	}
 	particle_systems_update_locations();
 }
@@ -633,7 +633,7 @@ bool biped_is_long_dead(long object_index)
 
 	if (object && TEST_FIELD_BIT(object->flag10a_2))
 	{
-		result = object->unknown2e0 != NONE && object->unknown2e0 + g_510c54->field_2_3 < g_510c54->game_time;
+		result = object->unknown2e0 != NONE && object->unknown2e0 + g_game_time_globals->field_2_3 < g_game_time_globals->game_time;
 	}
 	return result;
 }
@@ -642,10 +642,10 @@ bool biped_is_long_dead(long object_index)
 // @retail 0x176330
 void effect_markers_set_vertical(point3f const *point, s_effect_marker *markers)
 {
-	markers[0].forward = *g_4687bc;
+	markers[0].forward = *g_real_math_down3d;
 	markers[0].position = *point;
 	markers[0].name = 0x70000c0;
-	markers[1].forward = *g_4687b0;
+	markers[1].forward = *g_real_math_up3d;
 	markers[1].position = *point;
 	markers[1].name = 0x20000ca;
 }
@@ -691,8 +691,8 @@ void effect_markers_from_impact(point3f const *point, vector3f const *direction,
 
 	normalize3d(unit_direction);
 	markers[0].forward = *normal;
-	markers[4].forward = *g_4687bc;
-	markers[5].forward = *g_4687b0;
+	markers[4].forward = *g_real_math_down3d;
+	markers[5].forward = *g_real_math_up3d;
 }
 
 // Resets the data for a new effect, then sets its tag, its markers and whether it must be created.
@@ -764,7 +764,7 @@ void effect_hide_liquids(s_effect_datum *effect)
 // @retail 0x177310
 void effect_start(long effect_index)
 {
-	s_effect_datum *effect = DATUM(g_4ea93c, s_effect_datum, effect_index);
+	s_effect_datum *effect = DATUM(g_effects, s_effect_datum, effect_index);
 	s_effect_definition *definition = TAG_GET(s_effect_definition, effect->tag_index);
 
 	effect->flag2 = false;
@@ -794,9 +794,9 @@ void effect_delete_locations(long effect_index)
 
 			while (index != NONE)
 			{
-				long next_index = DATUM(g_4ea938, s_effect_location_datum, index)->next_index;
+				long next_index = DATUM(g_effect_locations, s_effect_location_datum, index)->next_index;
 
-				record_pool_release(g_4ea938, index);
+				record_pool_release(g_effect_locations, index);
 				index = next_index;
 			}
 			effect->location_indices[i] = NONE;
@@ -812,7 +812,7 @@ void effect_delete_particle_systems(s_effect_datum *effect)
 
 	while (index != NONE)
 	{
-		s_particle_system_datum *particle_system = DATUM(g_510c74, s_particle_system_datum, index);
+		s_particle_system_datum *particle_system = DATUM(g_particle_system_pool, s_particle_system_datum, index);
 		long previous_index = particle_system->previous_index;
 
 		particle_system_unlink(particle_system, &effect->first_particle_system_index, &effect->last_particle_system_index);
@@ -837,7 +837,7 @@ void effect_release(long effect_index)
 		effect_hide_liquids(effect);
 		effect_delete_locations(effect_index);
 		effect_delete_particle_systems(effect);
-		record_pool_release(g_4ea93c, effect_index);
+		record_pool_release(g_effects, effect_index);
 	}
 }
 
@@ -887,7 +887,7 @@ bool effect_finish(long effect_index)
 		{
 			for (long index = effect->last_particle_system_index; index != NONE; )
 			{
-				s_particle_system_datum *particle_system = DATUM(g_510c74, s_particle_system_datum, index);
+				s_particle_system_datum *particle_system = DATUM(g_particle_system_pool, s_particle_system_datum, index);
 
 				particle_system->flag0 = false;
 				index = particle_system->previous_index;
@@ -907,15 +907,15 @@ __declspec(noinline) dword *effect_choose_random_stream(long tag_index);
 dword *effect_choose_random_stream(long tag_index)
 {
 	if (TEST_FIELD_BIT(TAG_GET(s_effect_definition, tag_index)->flag2))
-		return &g_4e7408->unknown0;
-	return &g_4e7408->seed;
+		return &g_random_seeds->unknown0;
+	return &g_random_seeds->seed;
 }
 
 // Deletes the first effect that is not marked as important, to make room; returns whether it found one.
 // @retail 0x178060
 bool effects_delete_one_cosmetic(void)
 {
-	s_record_pool *array = g_4ea93c;
+	s_record_pool *array = g_effects;
 	bool result = false;
 	long datum = data_datum_index(array, record_pool_get_next_used_index(array, 0));
 
@@ -946,15 +946,15 @@ long effect_create_empty(long tag_index, s_effect_owner const *owner, bool force
 
 		if ((force || !TEST_FIELD_BIT(definition->flag2)) && definition->event_count > 0)
 		{
-			effect_index = record_pool_allocate(g_4ea93c);
+			effect_index = record_pool_allocate(g_effects);
 			if (effect_index == NONE)
 			{
 				if (TEST_FIELD_BIT(definition->flag2) && effects_delete_one_cosmetic())
-					effect_index = record_pool_allocate(g_4ea93c);
+					effect_index = record_pool_allocate(g_effects);
 			}
 			if (effect_index != NONE)
 			{
-				s_effect_datum *effect = DATUM(g_4ea93c, s_effect_datum, effect_index);
+				s_effect_datum *effect = DATUM(g_effects, s_effect_datum, effect_index);
 
 				effect->tag_index = tag_index;
 				if (owner)
@@ -993,7 +993,7 @@ void effect_set_scales_and_color(point3f const *origin, vector3f const *directio
 	effect->scale_a = scale_a;
 	effect->scale_b = scale_b;
 	if (!origin)
-		origin = g_468710;
+		origin = g_color_rgb_white;
 	effect->origin = *origin;
 	if (direction)
 	{
@@ -1056,7 +1056,7 @@ bool effect_update_location(s_effect_datum *effect)
 	}
 	else
 	{
-		effect->location.bsp_index = g_4686c4;
+		effect->location.bsp_index = g_scenario_loaded_structure;
 		effect->location.leaf_index = NONE;
 		effect->location.cluster_index = NONE;
 	}
@@ -1080,7 +1080,7 @@ void effect_clear_event_slots(s_effect_datum *effect)
 // @retail 0x178af0
 bool effect_has_free_event_slot(long effect_index)
 {
-	s_effect_datum *effect = DATUM(g_4ea93c, s_effect_datum, effect_index);
+	s_effect_datum *effect = DATUM(g_effects, s_effect_datum, effect_index);
 	bool result = false;
 
 	for (dword i = 0; i < 16; i++)
@@ -1098,7 +1098,7 @@ bool effect_has_free_event_slot(long effect_index)
 // @retail 0x178b30
 void effect_add_event_slot(long effect_index, long unknown0, long unknown4)
 {
-	s_effect_datum *effect = DATUM(g_4ea93c, s_effect_datum, effect_index);
+	s_effect_datum *effect = DATUM(g_effects, s_effect_datum, effect_index);
 
 	for (dword i = 0; i < 16; i++)
 	{
@@ -1116,7 +1116,7 @@ void effect_add_event_slot(long effect_index, long unknown0, long unknown4)
 // @retail 0x178b80
 void effect_remove_event_slot(long effect_index, long value)
 {
-	s_effect_datum *effect = DATUM(g_4ea93c, s_effect_datum, effect_index);
+	s_effect_datum *effect = DATUM(g_effects, s_effect_datum, effect_index);
 
 	for (dword i = 0; i < 16; i++)
 	{
@@ -1137,7 +1137,7 @@ bool effect_object_is_shown(long object_index, long other_object_index)
 {
 	bool result = false;
 
-	if (((s_effect_object_header *)g_4e0300->data)[object_index & 0xffff].flags & 1)
+	if (((s_effect_object_header *)g_object_headers->data)[object_index & 0xffff].flags & 1)
 	{
 		if (!object_or_parent_hidden(other_object_index))
 			result = true;
@@ -1153,7 +1153,7 @@ void effect_switch_particle_systems(s_effect_datum *effect)
 
 	while (index != NONE)
 	{
-		s_particle_system_datum *particle_system = DATUM(g_510c74, s_particle_system_datum, index);
+		s_particle_system_datum *particle_system = DATUM(g_particle_system_pool, s_particle_system_datum, index);
 
 		if (particle_system->event_index == effect->event_index)
 		{
@@ -1181,7 +1181,7 @@ s_effect_location_datum *__stdcall effect_location_next(s_effect_datum *effect, 
 
 	if (*location_index != NONE)
 	{
-		location = DATUM(g_4ea938, s_effect_location_datum, *location_index);
+		location = DATUM(g_effect_locations, s_effect_location_datum, *location_index);
 		*location_index = location->next_index;
 		bool on_first_person = location->node_index != NONE && (location->node_index & 0x8000);
 		bool wanted = false;
@@ -1208,7 +1208,7 @@ static __forceinline s_effect_location_datum *effect_location_next_inline(s_effe
 
 	if (*location_index != NONE)
 	{
-		location = DATUM(g_4ea938, s_effect_location_datum, *location_index);
+		location = DATUM(g_effect_locations, s_effect_location_datum, *location_index);
 		*location_index = location->next_index;
 		bool on_first_person = location->node_index != NONE && (location->node_index & 0x8000);
 		bool wanted = false;
@@ -1264,8 +1264,8 @@ __declspec(noinline) void effect_remove_particle_system(long effect_index, long 
 // @retail 0x17af80
 void effect_remove_particle_system(long effect_index, long particle_system_index)
 {
-	s_effect_datum *effect = DATUM(g_4ea93c, s_effect_datum, effect_index);
-	s_particle_system_datum *particle_system = DATUM(g_510c74, s_particle_system_datum, particle_system_index);
+	s_effect_datum *effect = DATUM(g_effects, s_effect_datum, effect_index);
+	s_particle_system_datum *particle_system = DATUM(g_particle_system_pool, s_particle_system_datum, particle_system_index);
 
 	particle_system_unlink(particle_system, &effect->first_particle_system_index, &effect->last_particle_system_index);
 	effect_remove_event_slot(effect_index, particle_system_index);
@@ -1276,14 +1276,14 @@ void effect_remove_particle_system(long effect_index, long particle_system_index
 bool effect_is_on_user_unit(long effect_index, long value)
 {
 	bool result = false;
-	s_effect_object *object = (s_effect_object *)object_try_get(DATUM(g_4ea93c, s_effect_datum, effect_index)->object_index, 3);
+	s_effect_object *object = (s_effect_object *)object_try_get(DATUM(g_effects, s_effect_datum, effect_index)->object_index, 3);
 
 	if (object)
 	{
 		long player_index = object->player_index;
 
 		if (player_index != NONE)
-			result = DATUM(g_4e8c24, s_effect_player, player_index)->unknown28 == value;
+			result = DATUM(g_player_records, s_effect_player, player_index)->unknown28 == value;
 	}
 	return result;
 }
@@ -1300,7 +1300,7 @@ PRIVATE __forceinline byte effect_placement_allowed_17b270(s_effect_datum const 
 bool effect_particle_system_is_allowed(s_effect_datum *effect, short const *values, long mode)
 {
 	bool result = effect_placement_allowed_17b270(effect, values[8]) != 0;
-	if (*(short *)&g_4e8c20->unknown00[8] == 1)
+	if (*(short *)&g_local_player_assignments->unknown00[8] == 1)
 	{
 		if (result && (values[9] != 2 || mode == 0) && (values[9] != 1 || mode == 1))
 			return true;
@@ -1329,11 +1329,11 @@ long __stdcall effect_new_from_parameters(s_effect_parameters *parameters)
 		result = effect_index;
 		if (effect_index != NONE)
 		{
-			s_effect_datum *effect = DATUM(g_4ea93c, s_effect_datum, effect_index);
+			s_effect_datum *effect = DATUM(g_effects, s_effect_datum, effect_index);
 			s_effect_definition *definition = TAG_GET(s_effect_definition, effect->tag_index);
 
 			effect->unknown0c = parameters->unknown30;
-			if (g_4e6948->state == 2 && game_engine_is_large_match() && parameters->object_index != NONE)
+			if (g_current_game_options->state == 2 && game_engine_is_large_match() && parameters->object_index != NONE)
 			{
 				s_effect_object *object = OBJECT_GET(parameters->object_index);
 
@@ -1371,7 +1371,7 @@ long __stdcall effect_new_from_parameters(s_effect_parameters *parameters)
 			{
 				effect_set_scales_and_color(parameters->origin, parameters->direction, effect, parameters->scale_a, parameters->scale_b);
 			}
-			if (effect->object_index != NONE && g_510c7c && biped_is_long_dead(effect->object_index))
+			if (effect->object_index != NONE && g_effect_dead_biped_parts_enabled && biped_is_long_dead(effect->object_index))
 				effect->flag5 = true;
 			effect_fill_location_indices(effect->location_indices, NONE);
 			effect_create_locations(effect_index, effect->object_index, effect->unknown58, parameters->markers, parameters->marker_count, parameters->unknown18);
@@ -1386,13 +1386,13 @@ long __stdcall effect_new_from_parameters(s_effect_parameters *parameters)
 				*(long *)&effect->unknown78 = scales[1];
 			}
 			effect_start(effect_index);
-			g_510c78 = parameters->source;
+			g_effect_current_source = parameters->source;
 			if (TEST_FIELD_BIT(definition->flag1) && !TEST_FIELD_BIT(effect->flag1) && !TEST_FIELD_BIT(effect->flag9))
 				effect_advance_single(effect_index, 1.0f);
 			else
 				effect_advance_single(effect_index, 0.0f);
-			g_510c78 = 0;
-			result = record_pool_lookup(g_4ea93c, effect_index) ? effect_index : NONE;
+			g_effect_current_source = 0;
+			result = record_pool_lookup(g_effects, effect_index) ? effect_index : NONE;
 		}
 	}
 	return result;
@@ -1408,7 +1408,7 @@ bool effect_source_is_in_range(s_effect_parameters *parameters)
 	{
 		s_effect_source *source = parameters->source;
 
-		if (source && source->index != NONE && !(g_510c50 && ((byte *)g_510c50)[5]))
+		if (source && source->index != NONE && !(g_cutscene_globals && ((byte *)g_cutscene_globals)[5]))
 		{
 			s_effect_definition *definition = TAG_GET(s_effect_definition, parameters->tag_index);
 			real lower = definition->distance_lower;
@@ -1662,7 +1662,7 @@ static inline long effect_marker_find(s_effect_marker const *markers, long marke
 // @retail 0x178360
 void effect_create_locations(long effect_index, long object_index, long unknown58, s_effect_marker *markers, long marker_count, long unknown18)
 {
-	s_effect_datum *effect = DATUM(g_4ea93c, s_effect_datum, effect_index);
+	s_effect_datum *effect = DATUM(g_effects, s_effect_datum, effect_index);
 	long default_marker_index = effect_marker_find(markers, marker_count, 0x30000d9);
 	s_effect_definition *definition = TAG_GET(s_effect_definition, effect->tag_index);
 	s_effect_marker_source source;
@@ -1732,13 +1732,13 @@ void effect_create_locations(long effect_index, long object_index, long unknown5
 }
 
 /* the last time effect locations ran out */
-long g_47ff8c = -1000;
+long g_effect_location_exhausted_time = -1000;
 
 // Allocates a location for a marker and puts it at the head of the effect's list for that marker name.
 // @retail 0x1785c0
 long effect_add_location(s_effect_object_marker const *marker, s_effect_datum *effect, short location_index, bool field_b4)
 {
-	s_record_pool *locations = g_4ea938;
+	s_record_pool *locations = g_effect_locations;
 	long index = record_pool_allocate(locations);
 
 	if (index != NONE)
@@ -1754,9 +1754,9 @@ long effect_add_location(s_effect_object_marker const *marker, s_effect_datum *e
 			point3f const &position = object->position;
 			vector3f offset;
 
-			offset.i = g_468788->x - position.x;
-			offset.j = g_468788->y - position.y;
-			offset.k = g_468788->z - position.z;
+			offset.i = g_real_math_origin3d->x - position.x;
+			offset.j = g_real_math_origin3d->y - position.y;
+			offset.k = g_real_math_origin3d->z - position.z;
 			sky_transform_matrices(&offset, &location->matrix, &location->matrix, 1);
 		}
 		location->next_index = effect->location_indices[location_index];
@@ -1764,10 +1764,10 @@ long effect_add_location(s_effect_object_marker const *marker, s_effect_datum *e
 	}
 	else
 	{
-		long game_time = g_510c54->game_time;
+		long game_time = g_game_time_globals->game_time;
 
-		if (game_time - g_47ff8c > g_510c54->field_2_3 * 60)
-			g_47ff8c = game_time;
+		if (game_time - g_effect_location_exhausted_time > g_game_time_globals->field_2_3 * 60)
+			g_effect_location_exhausted_time = game_time;
 	}
 	return index;
 }
@@ -1848,9 +1848,9 @@ transform4x3f *effect_location_get_matrix(s_effect_location_datum *location, s_e
 			point3f const &position = object->position;
 			vector3f offset;
 
-			offset.i = g_468788->x - position.x;
-			offset.j = g_468788->y - position.y;
-			offset.k = g_468788->z - position.z;
+			offset.i = g_real_math_origin3d->x - position.x;
+			offset.j = g_real_math_origin3d->y - position.y;
+			offset.k = g_real_math_origin3d->z - position.z;
 			sky_transform_matrices(&offset, matrix, matrix, 1);
 		}
 		return matrix;
@@ -1867,7 +1867,7 @@ static inline bool effect_location_in_zone(s_location const *location, point3f c
 
 	if (cluster_index != NONE)
 	{
-		s_effect_zone_bsp *bsp = (s_effect_zone_bsp *)g_4e0348;
+		s_effect_zone_bsp *bsp = (s_effect_zone_bsp *)g_loaded_level_section;
 		byte zone = bsp->clusters[cluster_index].zone;
 
 		if (zone != 0xff)
@@ -1946,7 +1946,7 @@ void effect_emit_particle_system(real scale, s_effect_datum *effect, s_particle_
 // @retail 0x178eb0
 s_particle_system_datum *effect_create_particle_system(long effect_index, long definition_index)
 {
-	s_effect_datum *effect = DATUM(g_4ea93c, s_effect_datum, effect_index);
+	s_effect_datum *effect = DATUM(g_effects, s_effect_datum, effect_index);
 	s_effect_event *event = &TAG_GET(s_effect_definition, effect->tag_index)->events[effect->event_index];
 	s_effect_particle_system_definition *definition = &event->particle_systems[definition_index];
 	long mode = 0;
@@ -1972,7 +1972,7 @@ s_particle_system_datum *effect_create_particle_system(long effect_index, long d
 
 				if (particle_system_index != NONE)
 				{
-					s_particle_system_datum *particle_system = DATUM(g_510c74, s_particle_system_datum, particle_system_index);
+					s_particle_system_datum *particle_system = DATUM(g_particle_system_pool, s_particle_system_datum, particle_system_index);
 					real delay = effect->event_delay;
 
 					particle_system->flag0 = true;
@@ -2003,7 +2003,7 @@ PRIVATE inline s_particle_system_datum *effect_event_slot_particle_system(s_effe
 
 		if ((s_effect_particle_system_definition const *)slot->unknown0 == definition)
 		{
-			particle_system = DATUM(g_510c74, s_particle_system_datum, slot->unknown4);
+			particle_system = DATUM(g_particle_system_pool, s_particle_system_datum, slot->unknown4);
 			break;
 		}
 	}
@@ -2013,7 +2013,7 @@ PRIVATE inline s_particle_system_datum *effect_event_slot_particle_system(s_effe
 PRIVATE __forceinline bool effect_event_placement_allowed(s_effect_particle_system_definition const *definition, s_effect_datum *effect, long const *mode)
 {
 	bool result = effect_placement_allowed_17b270(effect, definition->unknown10) != 0;
-	if (*(short *)&g_4e8c20->unknown00[8] == 1)
+	if (*(short *)&g_local_player_assignments->unknown00[8] == 1)
 	{
 		if (result && (definition->location_mode != 2 || *mode == 0) && (definition->location_mode != 1 || *mode == 1))
 			return true;
@@ -2026,7 +2026,7 @@ PRIVATE __forceinline bool effect_event_placement_allowed(s_effect_particle_syst
 // @retail 0x179020
 void effect_emit_event_particles(long effect_index, real scale, real unknown)
 {
-	s_effect_datum *effect = DATUM(g_4ea93c, s_effect_datum, effect_index);
+	s_effect_datum *effect = DATUM(g_effects, s_effect_datum, effect_index);
 	s_effect_event *event = &TAG_GET(s_effect_definition, effect->tag_index)->events[effect->event_index];
 	long mode = 0;
 
@@ -2074,7 +2074,7 @@ long effect_choose_next_event(s_effect_datum *effect)
 		real skip_chance = definition->events[event_index].skip_chance;
 		if (!(skip_chance > 0.0f))
 			break;
-		dword *seed = TEST_FIELD_BIT(TAG_GET(s_effect_definition, effect->tag_index)->flag2) ? &g_4e7408->unknown0 : &g_4e7408->seed;
+		dword *seed = TEST_FIELD_BIT(TAG_GET(s_effect_definition, effect->tag_index)->flag2) ? &g_random_seeds->unknown0 : &g_random_seeds->seed;
 		real skip_roll = random_next_real(seed, __FILE__, __LINE__);
 		if (!(skip_roll < definition->events[event_index].skip_chance))
 			break;
@@ -2088,7 +2088,7 @@ long effect_choose_next_event(s_effect_datum *effect)
 // @retail 0x1792b0
 bool effect_advance_events(long effect_index, real dt)
 {
-	s_effect_datum *effect = DATUM(g_4ea93c, s_effect_datum, effect_index);
+	s_effect_datum *effect = DATUM(g_effects, s_effect_datum, effect_index);
 	s_effect_definition *definition = TAG_GET(s_effect_definition, effect->tag_index);
 
 	if (!TEST_FIELD_BIT(effect->flag6))
@@ -2174,7 +2174,7 @@ event_done:
 // @retail 0x1794e0
 bool __stdcall effect_update_from_object(long effect_index)
 {
-	s_effect_datum *effect = DATUM(g_4ea93c, s_effect_datum, effect_index);
+	s_effect_datum *effect = DATUM(g_effects, s_effect_datum, effect_index);
 	s_effect_definition *definition = TAG_GET(s_effect_definition, effect->tag_index);
 
 	if (effect->object_index != NONE && !object_try_get(effect->object_index, NONE))
@@ -2198,7 +2198,7 @@ bool __stdcall effect_update_from_object(long effect_index)
 		{
 			effect->location.leaf_index = NONE;
 			effect->location.cluster_index = NONE;
-			effect->location.bsp_index = g_4686c4;
+			effect->location.bsp_index = g_scenario_loaded_structure;
 		}
 		if (TEST_FIELD_BIT(effect->flag1) || TEST_FIELD_BIT(effect->flag9))
 		{
@@ -2216,7 +2216,7 @@ bool __stdcall effect_update_from_object(long effect_index)
 				effect->scale_a = 0.0f;
 				effect->scale_b = 0.0f;
 				if (effect->unknown18)
-					effect->origin = *g_468710;
+					effect->origin = *g_color_rgb_white;
 				visible = false;
 			}
 			if (!visible)
@@ -2250,7 +2250,7 @@ bool __stdcall effect_update_from_object(long effect_index)
 
 				if (index != NONE)
 				{
-					byte *datum = g_509434->data + (index & 0xffff) * 0x100;
+					byte *datum = g_object_lighting_cache_pool->data + (index & 0xffff) * 0x100;
 
 					if (datum[2])
 					{
@@ -2273,13 +2273,13 @@ static inline bool effect_object_visible_179730(s_effect_datum *effect)
 // @retail 0x179730
 bool effect_hide_or_end_unseen(long effect_index)
 {
-	s_effect_datum *effect = DATUM(g_4ea93c, s_effect_datum, effect_index);
+	s_effect_datum *effect = DATUM(g_effects, s_effect_datum, effect_index);
 	s_effect_definition *definition = TAG_GET(s_effect_definition, effect->tag_index);
 	bool hidden = true;
 
 	if (effect->location.cluster_index != NONE)
 	{
-		if (effect_object_visible_179730(effect) || (g_510c50 && ((byte *)g_510c50)[5]))
+		if (effect_object_visible_179730(effect) || (g_cutscene_globals && ((byte *)g_cutscene_globals)[5]))
 			hidden = false;
 		else if (TEST_FIELD_BIT(definition->flag2))
 			hidden = !location_is_visible_to_players(&effect->location);
@@ -2304,7 +2304,7 @@ bool effect_hide_or_end_unseen(long effect_index)
 // @retail 0x179810
 bool effect_delete_if_finished(long effect_index)
 {
-	s_effect_datum *effect = DATUM(g_4ea93c, s_effect_datum, effect_index);
+	s_effect_datum *effect = DATUM(g_effects, s_effect_datum, effect_index);
 
 	if (TEST_FIELD_BIT(effect->flag6) && effect->first_particle_system_index == NONE)
 	{
@@ -2328,7 +2328,7 @@ static __forceinline s_effect_location_datum *effect_location_next_179fb0(s_effe
 
 	if (*location_index != NONE)
 	{
-		location = DATUM(g_4ea938, s_effect_location_datum, *location_index);
+		location = DATUM(g_effect_locations, s_effect_location_datum, *location_index);
 		*location_index = location->next_index;
 		if (location->node_index != NONE && (location->node_index & 0x8000))
 			location = effect_location_next(effect, location_index, 0);
@@ -2375,7 +2375,7 @@ void effect_apply_accelerations(s_effect_datum *effect)
 					}
 					vector3f impulse;
 
-					random_vector_in_cone(&g_4e7408->unknown0, &direction, acceleration->inner_cone_angle, acceleration->outer_cone_angle, &impulse);
+					random_vector_in_cone(&g_random_seeds->unknown0, &direction, acceleration->inner_cone_angle, acceleration->outer_cone_angle, &impulse);
 					normalize3d(&impulse);
 					vector3f_scale(&impulse, acceleration->acceleration * object_definition->unknown14, &impulse);
 
@@ -2428,7 +2428,7 @@ void effect_part_scatter_direction(s_effect_datum *effect, dword *seed, vector3f
 	{
 		real s = (real)sin(angle);
 		real c = (real)cos(angle);
-		vector3f axis = g_4417f0[random_index(seed, 0x402)];
+		vector3f axis = g_random_unit_vector_table[random_index(seed, 0x402)];
 		real axis_k = axis.k;
 		real t = (direction->i * axis.i + direction->j * axis.j + direction->k * axis_k) * (1.0f - c);
 		real cross_j = direction->k * axis.i - direction->i * axis_k;
@@ -2452,14 +2452,14 @@ void effect_part_draw_spin(s_effect_datum *effect, dword a_scales, dword b_scale
 
 	if (magnitude != 0.0f)
 	{
-		*vector = g_4417f0[random_index(seed, 0x402)];
+		*vector = g_random_unit_vector_table[random_index(seed, 0x402)];
 		vector->i *= magnitude;
 		vector->j *= magnitude;
 		vector->k *= magnitude;
 	}
 	else
 	{
-		*vector = *g_4687a4;
+		*vector = *g_real_math_zero_vector3d;
 	}
 }
 
@@ -2478,7 +2478,7 @@ void effect_create_part(s_effect_location_datum *location, bool detached, s_effe
 		}
 		break;
 	case 'coln':
-		random_real_between(&g_4e7408->seed, __FILE__, __LINE__, part->radius_lower, part->radius_upper);
+		random_real_between(&g_random_seeds->seed, __FILE__, __LINE__, part->radius_lower, part->radius_upper);
 		break;
 	case 'jpt!':
 	{
@@ -2498,7 +2498,7 @@ void effect_create_part(s_effect_location_datum *location, bool detached, s_effe
 	}
 	case 'deca':
 	{
-		s_random_globals *random = g_4e7408;
+		s_random_globals *random = g_random_seeds;
 
 		if (TEST_FIELD_BIT(part->flag4) || camera_observer_is_near_point(1, point, 20.0f) || random_draw_fraction(&random->seed) < 0.25f)
 		{
@@ -2506,7 +2506,7 @@ void effect_create_part(s_effect_location_datum *location, bool detached, s_effe
 			vector3f velocity;
 
 			effect_part_scatter_direction(effect, &random->seed, forward, &direction, &velocity, part->velocity_lower, part->velocity_upper, part->velocity_cone_angle, part->a_scales, part->b_scales);
-			decal_place_at_point(point, g_510c78, part->tag_index, &velocity, random_real_between(&random->seed, __FILE__, __LINE__, part->radius_lower, part->radius_upper), 0, NONE, 0);
+			decal_place_at_point(point, g_effect_current_source, part->tag_index, &velocity, random_real_between(&random->seed, __FILE__, __LINE__, part->radius_lower, part->radius_upper), 0, NONE, 0);
 		}
 		break;
 	}
@@ -2517,7 +2517,7 @@ void effect_create_part(s_effect_location_datum *location, bool detached, s_effe
 		object_placement_set_defaults(&data, part->tag_index, effect->object_index, &effect->owner);
 		if (simulation_object_can_create_here(&data))
 		{
-			dword *seed = &g_4e7408->unknown0;
+			dword *seed = &g_random_seeds->unknown0;
 			vector3f direction;
 
 			data.position = *point;
@@ -2564,7 +2564,7 @@ void effect_create_part(s_effect_location_datum *location, bool detached, s_effe
 
 			position.position = *point;
 			position.compressed_forward = vector3d_compress(forward);
-			position.velocity = *g_4687a4;
+			position.velocity = *g_real_math_zero_vector3d;
 			position.location = effect->location;
 			sound_play_at_position(&position, scale, part->tag_index);
 		}
@@ -2574,8 +2574,8 @@ void effect_create_part(s_effect_location_datum *location, bool detached, s_effe
 	case 'tdtl':
 		break;
 	default:
-		if (!g_55e756)
-			g_55e756 = true;
+		if (!g_effect_unknown_part_type_seen)
+			g_effect_unknown_part_type_seen = true;
 		break;
 	}
 }
@@ -2641,8 +2641,8 @@ void __stdcall effect_create_event_parts(s_effect_datum *effect)
 
 			if (oriented)
 			{
-				forward = *g_4687bc;
-				up = *g_4687a8;
+				forward = *g_real_math_down3d;
+				up = *g_real_math_forward3d;
 			}
 			bool scattered = TEST_FIELD_BIT(part->flag1);
 
@@ -2650,7 +2650,7 @@ void __stdcall effect_create_event_parts(s_effect_datum *effect)
 			{
 				real upper = part->radius_upper;
 				real lower = part->radius_lower;
-				real radius = lower + (upper - lower) * (random_next_real(&g_4e7408->seed, __FILE__, __LINE__));
+				real radius = lower + (upper - lower) * (random_next_real(&g_random_seeds->seed, __FILE__, __LINE__));
 				real scatter_radius;
 				long object_index = effect->object_index;
 
@@ -2690,8 +2690,8 @@ static inline s_effect_location_datum *effect_particle_system_location_next(s_ef
 // @retail 0x177040
 long __stdcall effect_move_particle_system(long particle_system_index, long effect_index)
 {
-	s_effect_datum *effect = DATUM(g_4ea93c, s_effect_datum, effect_index);
-	s_particle_system_datum *particle_system = DATUM(g_510c74, s_particle_system_datum, particle_system_index);
+	s_effect_datum *effect = DATUM(g_effects, s_effect_datum, effect_index);
+	s_particle_system_datum *particle_system = DATUM(g_particle_system_pool, s_particle_system_datum, particle_system_index);
 	long next_index = particle_system->next_index;
 	s_effect_particle_system_definition *definition = particle_system->particle_system_lookup_source_block();
 	long location_index = effect->location_indices[definition->location_index];
@@ -2718,7 +2718,7 @@ long __stdcall effect_move_particle_system(long particle_system_index, long effe
 
 			if (spawn.location_index != NONE)
 			{
-				s_particle_location_datum *particle_location = DATUM(g_51ec8c, s_particle_location_datum, spawn.location_index);
+				s_particle_location_datum *particle_location = DATUM(g_particle_location_pool, s_particle_location_datum, spawn.location_index);
 
 				particle_location_move_emitters(particle_location, particle_system, location_matrix, field_b4);
 				spawn.location_index = particle_location->next_index;
@@ -2751,11 +2751,11 @@ static inline point3f *effect_matrix_transform_point_1778d0(transform4x3f const 
 bool effects_any_near_player(void)
 {
 	bool result = false;
-	long effect_index = data_datum_index(g_4ea93c, record_pool_get_next_used_index(g_4ea93c, 0));
+	long effect_index = data_datum_index(g_effects, record_pool_get_next_used_index(g_effects, 0));
 
 	while (effect_index != NONE)
 	{
-		s_effect_datum *effect = DATUM(g_4ea93c, s_effect_datum, effect_index);
+		s_effect_datum *effect = DATUM(g_effects, s_effect_datum, effect_index);
 		s_effect_definition *definition = TAG_GET(s_effect_definition, effect->tag_index);
 
 		if (!TEST_FIELD_BIT(effect->flag2) && definition->unknown08 != 0.0f)
@@ -2764,12 +2764,12 @@ bool effects_any_near_player(void)
 
 			for (;;)
 			{
-				long next = data_find_index(g_4e8c24, player_index + 1);
+				long next = data_find_index(g_player_records, player_index + 1);
 
 				if (next == NONE)
 					break;
 
-				s_effect_player *player = (s_effect_player *)(g_4e8c24->data + g_4e8c24->size * next);
+				s_effect_player *player = (s_effect_player *)(g_player_records->data + g_player_records->size * next);
 
 				player_index = next;
 				if (!player)
@@ -2809,7 +2809,7 @@ bool effects_any_near_player(void)
 				}
 			}
 		}
-		effect_index = data_datum_index(g_4ea93c, data_find_index(g_4ea93c, effect_index == NONE ? 0 : (effect_index & 0xffff) + 1));
+		effect_index = data_datum_index(g_effects, data_find_index(g_effects, effect_index == NONE ? 0 : (effect_index & 0xffff) + 1));
 	}
 done:
 	return result;
@@ -2857,7 +2857,7 @@ void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effe
 				vector3f forward = location->matrix.forward;
 				vector3f up = location->matrix.up;
 				real scale = 1.0f;
-				color3f color = *(color3f *)&g_4686cc->red;
+				color3f color = *(color3f *)&g_color_argb_white->red;
 				if (part->a_scales & 0x20)
 					scale = effect->scale_a;
 				if (part->b_scales & 0x20)
@@ -2949,18 +2949,18 @@ void __stdcall effect_submit_beams(s_effect_datum *effect)
 // @retail 0x176bb0
 void effects_submit_visible_parts(void)
 {
-	long effect_index = data_datum_index(g_4ea93c, record_pool_get_next_used_index(g_4ea93c, 0));
+	long effect_index = data_datum_index(g_effects, record_pool_get_next_used_index(g_effects, 0));
 
 	while (effect_index != NONE)
 	{
-		s_effect_datum *effect = DATUM(g_4ea93c, s_effect_datum, effect_index);
+		s_effect_datum *effect = DATUM(g_effects, s_effect_datum, effect_index);
 
 		if (TEST_FIELD_BIT(effect->flag0) && !TEST_FIELD_BIT(effect->flag2) && !TEST_FIELD_BIT(effect->flag3) && !TEST_FIELD_BIT(effect->flag6))
 		{
 			effect_submit_flares_and_lights(effect, effect_index);
 			effect_submit_beams(effect);
 		}
-		effect_index = data_datum_index(g_4ea93c, data_find_index(g_4ea93c, effect_index == NONE ? 0 : (effect_index & 0xffff) + 1));
+		effect_index = data_datum_index(g_effects, data_find_index(g_effects, effect_index == NONE ? 0 : (effect_index & 0xffff) + 1));
 	}
 }
 
@@ -2968,8 +2968,8 @@ void effects_submit_visible_parts(void)
 // @retail 0x176e40
 void effects_advance_tick(void)
 {
-	real dt = g_510c54->rate;
-	long effect_index = data_datum_index(g_4ea93c, record_pool_get_next_used_index(g_4ea93c, 0));
+	real dt = g_game_time_globals->rate;
+	long effect_index = data_datum_index(g_effects, record_pool_get_next_used_index(g_effects, 0));
 
 	while (effect_index != NONE)
 	{
@@ -2978,7 +2978,7 @@ void effects_advance_tick(void)
 			bool const &deleted = effect_delete_if_finished(effect_index);
 			if (!deleted) effect_advance_events(effect_index, dt);
 		}
-		effect_index = data_datum_index(g_4ea93c, data_find_index(g_4ea93c, effect_index == NONE ? 0 : (effect_index & 0xffff) + 1));
+		effect_index = data_datum_index(g_effects, data_find_index(g_effects, effect_index == NONE ? 0 : (effect_index & 0xffff) + 1));
 	}
 }
 
@@ -2986,11 +2986,11 @@ void effects_advance_tick(void)
 // @retail 0x176f60
 void effects_advance_frame(real dt)
 {
-	long effect_index = data_datum_index(g_4ea93c, record_pool_get_next_used_index(g_4ea93c, 0));
+	long effect_index = data_datum_index(g_effects, record_pool_get_next_used_index(g_effects, 0));
 
 	while (effect_index != NONE)
 	{
-		long particle_system_index = DATUM(g_4ea93c, s_effect_datum, effect_index)->first_particle_system_index;
+		long particle_system_index = DATUM(g_effects, s_effect_datum, effect_index)->first_particle_system_index;
 
 		if (particle_system_index != NONE)
 		{
@@ -3000,7 +3000,7 @@ void effects_advance_frame(real dt)
 			}
 			while (particle_system_index != NONE);
 		}
-		effect_index = data_datum_index(g_4ea93c, data_find_index(g_4ea93c, effect_index == NONE ? 0 : (effect_index & 0xffff) + 1));
+		effect_index = data_datum_index(g_effects, data_find_index(g_effects, effect_index == NONE ? 0 : (effect_index & 0xffff) + 1));
 	}
 	particle_systems_advance_roots(dt);
 }
@@ -3009,11 +3009,11 @@ void effects_advance_frame(real dt)
 // @retail 0x1776e0
 void effects_set_first_person_weapon(long unknown58, long object_index, bool attach)
 {
-	long effect_index = data_datum_index(g_4ea93c, record_pool_get_next_used_index(g_4ea93c, 0));
+	long effect_index = data_datum_index(g_effects, record_pool_get_next_used_index(g_effects, 0));
 
 	while (effect_index != NONE)
 	{
-		s_effect_datum *effect = DATUM(g_4ea93c, s_effect_datum, effect_index);
+		s_effect_datum *effect = DATUM(g_effects, s_effect_datum, effect_index);
 
 		if (attach)
 		{
@@ -3033,13 +3033,13 @@ void effects_set_first_person_weapon(long unknown58, long object_index, bool att
 
 				while (*location_index != NONE)
 				{
-					s_effect_location_datum *location = DATUM(g_4ea938, s_effect_location_datum, *location_index);
+					s_effect_location_datum *location = DATUM(g_effect_locations, s_effect_location_datum, *location_index);
 
 					if (location->node_index != NONE && (location->node_index & 0x8000))
 					{
 						long next_index = location->next_index;
 
-						record_pool_release(g_4ea938, *location_index);
+						record_pool_release(g_effect_locations, *location_index);
 						*location_index = next_index;
 					}
 					else
@@ -3050,7 +3050,7 @@ void effects_set_first_person_weapon(long unknown58, long object_index, bool att
 			}
 			effect->unknown58 = NONE;
 		}
-		effect_index = data_datum_index(g_4ea93c, data_find_index(g_4ea93c, effect_index == NONE ? 0 : (effect_index & 0xffff) + 1));
+		effect_index = data_datum_index(g_effects, data_find_index(g_effects, effect_index == NONE ? 0 : (effect_index & 0xffff) + 1));
 	}
 }
 
@@ -3058,7 +3058,7 @@ void effects_set_first_person_weapon(long unknown58, long object_index, bool att
 // @retail 0x17b030
 bool effect_sustain_with_motion(long effect_index, vector3f const *velocity, real scale_a, real scale_b, transform4x3f const *matrix, real const *values)
 {
-	s_effect_datum *effect = (s_effect_datum *)record_pool_lookup_checked(g_4ea93c, effect_index);
+	s_effect_datum *effect = (s_effect_datum *)record_pool_lookup_checked(g_effects, effect_index);
 	bool result = false;
 
 	if (effect)
@@ -3083,7 +3083,7 @@ bool effect_sustain_with_motion(long effect_index, vector3f const *velocity, rea
 
 			while (location_index != NONE)
 			{
-				s_effect_location_datum *location = DATUM(g_4ea938, s_effect_location_datum, location_index);
+				s_effect_location_datum *location = DATUM(g_effect_locations, s_effect_location_datum, location_index);
 
 				transform4x3f *location_matrix = &location->matrix;
 
@@ -3111,7 +3111,7 @@ void object_update_effect_locations(long object_index)
 		if (attachments[i].type == 2)
 		{
 			long effect_index = attachments[i].index;
-			s_effect_datum *effect = (s_effect_datum *)record_pool_lookup_checked(g_4ea93c, effect_index);
+			s_effect_datum *effect = (s_effect_datum *)record_pool_lookup_checked(g_effects, effect_index);
 
 			if (effect)
 				effect_create_locations(effect_index, effect->object_index, effect->unknown58, 0, 0, NONE);
@@ -3125,7 +3125,7 @@ void object_update_effect_locations(long object_index)
 bool effect_get_looping_sound_position(long effect_index, point3f *point, vector3f *forward, real *scale)
 {
 	bool result = false;
-	s_effect_datum *effect = DATUM(g_4ea93c, s_effect_datum, effect_index);
+	s_effect_datum *effect = DATUM(g_effects, s_effect_datum, effect_index);
 
 	if (effect)
 	{
@@ -3162,7 +3162,7 @@ static __forceinline s_effect_location_datum *effect_detach_location_next(s_effe
 {
 	if (*location_index == NONE)
 		return 0;
-	location = DATUM(g_4ea938, s_effect_location_datum, *location_index);
+	location = DATUM(g_effect_locations, s_effect_location_datum, *location_index);
 	*location_index = location->next_index;
 	if (location->node_index != NONE && (location->node_index & 0x8000))
 		location = effect_location_next(effect, location_index, 0);
@@ -3173,7 +3173,7 @@ static __forceinline s_effect_location_datum *effect_detach_location_next(s_effe
 // @retail 0x17b490
 bool effect_leave_object(long effect_index)
 {
-	s_effect_datum *effect = DATUM(g_4ea93c, s_effect_datum, effect_index);
+	s_effect_datum *effect = DATUM(g_effects, s_effect_datum, effect_index);
 	bool result = true;
 
 	if (!effect_finish(effect_index))
@@ -3213,7 +3213,7 @@ bool effect_leave_object(long effect_index)
 // @retail 0x17b3c0
 void __stdcall effects_on_object_deleted(long object_index)
 {
-	s_record_pool *effects = g_4ea93c;
+	s_record_pool *effects = g_effects;
 	long effect_index = data_datum_index(effects, record_pool_get_next_used_index(effects, 0));
 
 	while (effect_index != NONE)
@@ -3258,7 +3258,7 @@ void effect_choose_colors(s_effect_datum *effect, long object_index, s_effect_pa
 
 		if (index != NONE)
 		{
-			byte *datum = g_509434->data + (index & 0xffff) * 0x100;
+			byte *datum = g_object_lighting_cache_pool->data + (index & 0xffff) * 0x100;
 
 			if (datum[2])
 			{
@@ -3335,15 +3335,15 @@ PRIVATE __forceinline long data_datum_index_176cb0(s_record_pool *array, long in
 // @retail 0x176cb0
 void effects_submit_for_menu(void)
 {
-	if (g_4e6948 && g_4e6948->flag1120 && g_4e6948->state == 3 && ((s_effect_menu_screen *)g_54d598.windows_5[4].focus))
+	if (g_current_game_options && g_current_game_options->flag1120 && g_current_game_options->state == 3 && ((s_effect_menu_screen *)g_window_manager.windows_5[4].focus))
 	{
-		s_effect_menu_screen *screen = ((s_effect_menu_screen *)g_54d598.windows_5[4].focus)->child;
+		s_effect_menu_screen *screen = ((s_effect_menu_screen *)g_window_manager.windows_5[4].focus)->child;
 		for (;;)
 		{
 			if (!screen)
 			{
-				if (!((s_effect_menu_screen *)g_54d598.windows_5[4].focus)->parent)
-					screen = ((s_effect_menu_screen *)g_54d598.windows_5[4].focus);
+				if (!((s_effect_menu_screen *)g_window_manager.windows_5[4].focus)->parent)
+					screen = ((s_effect_menu_screen *)g_window_manager.windows_5[4].focus);
 				break;
 			}
 			if (!screen->child)
@@ -3352,12 +3352,12 @@ void effects_submit_for_menu(void)
 		}
 		if (screen && (screen->screen_id == 6 || screen->screen_id == 9))
 		{
-			long index = data_datum_index_176cb0(g_4ea93c, record_pool_get_next_used_index(g_4ea93c, 0));
+			long index = data_datum_index_176cb0(g_effects, record_pool_get_next_used_index(g_effects, 0));
 			while (index != NONE)
 			{
-				s_effect_datum *effect = DATUM(g_4ea93c, s_effect_datum, index);
+				s_effect_datum *effect = DATUM(g_effects, s_effect_datum, index);
 				/* the second DATUM lookup is deliberate: it makes the compiler address the effect once, as retail does */
-				long particle_index = DATUM(g_4ea93c, s_effect_datum, index)->first_particle_system_index;
+				long particle_index = DATUM(g_effects, s_effect_datum, index)->first_particle_system_index;
 				if (TEST_FIELD_BIT(effect->flag0) && !TEST_FIELD_BIT(effect->flag2) && !TEST_FIELD_BIT(effect->flag3) && !TEST_FIELD_BIT(effect->flag6))
 				{
 					effect_submit_flares_and_lights(effect, index);
@@ -3365,11 +3365,11 @@ void effects_submit_for_menu(void)
 				}
 				while (particle_index != NONE)
 				{
-					s_particle_system_datum *system = DATUM(g_510c74, s_particle_system_datum, particle_index);
+					s_particle_system_datum *system = DATUM(g_particle_system_pool, s_particle_system_datum, particle_index);
 					particle_system_queue_tree(particle_index, false, false, true);
 					particle_index = system->next_index;
 				}
-				index = data_datum_index_176cb0(g_4ea93c, record_pool_get_next_used_index(g_4ea93c, index == NONE ? 0 : (index & 0xffff) + 1));
+				index = data_datum_index_176cb0(g_effects, record_pool_get_next_used_index(g_effects, index == NONE ? 0 : (index & 0xffff) + 1));
 			}
 		}
 	}

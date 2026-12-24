@@ -32,9 +32,9 @@ extern "C" int __cdecl memcmp(const void *a, const void *b, unsigned int size);
 extern "C" int __cdecl strncmp(const char *a, const char *b, unsigned int size);
 extern "C" char *__cdecl strstr(const char *text, const char *part);
 
-static void *g_device;            /* the game's g_5093b0 */
-static D3DSurface *g_back;        /* g_50935c[0] */
-static D3DSurface *g_depth;       /* g_509364 */
+static void *g_device;            /* the game's g_render_device */
+static D3DSurface *g_back;        /* g_frame_buffer_surfaces[0] */
+static D3DSurface *g_depth;       /* g_frame_buffer_depth_surface */
 
 /* the test's own copy of the back buffer: what the frame must hold */
 static DWORD g_width, g_height;
@@ -529,7 +529,7 @@ int main()
 	}
 
 	/* ---- the game's colour view of the depth buffer as the target
-	   (frame_buffers_create's g_509370: the back buffer's words over the depth
+	   (frame_buffers_create's g_frame_buffer_depth_color_surface: the back buffer's words over the depth
 	   buffer's data; surface_select_with_viewport's case 3), and a target the device
 	   does not work on ---- */
 	{

@@ -302,7 +302,7 @@ short transport_endpoint_send_to(s_transport_endpoint *endpoint, void const *buf
 }
 
 /* 0x48480c: the value connect gives option 5 */
-long g_48480c;
+long g_transport_connect_option_value;
 
 // Opens the endpoint's socket, makes it non-blocking and starts to connect it to an address.
 // @retail 0xb51b0
@@ -317,7 +317,7 @@ bool transport_endpoint_begin_connection(s_transport_endpoint *endpoint, s_netwo
 			transport_endpoint_open_for_type(endpoint, address))
 		{
 			if (endpoint->flags & 0x40)
-				transport_endpoint_set_option(endpoint, 5, g_48480c);
+				transport_endpoint_set_option(endpoint, 5, g_transport_connect_option_value);
 			if (!transport_endpoint_set_nonblocking(endpoint))
 				WSAGetLastError();
 			else

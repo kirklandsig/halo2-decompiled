@@ -87,8 +87,8 @@ struct s_entry_view
 s_object *object_try_get_bounded(long object_index, dword type_mask);
 s_object *object_try_get(long object_index, dword type_mask);
 
-#define OBJECT(index) (((s_object_header *)g_4e0300->data)[(index) & 0xffff].object)
-#define TAG_DATA(index) (g_4e3b44[(index) & 0xffff].bytes)
+#define OBJECT(index) (((s_object_header *)g_object_headers->data)[(index) & 0xffff].object)
+#define TAG_DATA(index) (g_tag_instances[(index) & 0xffff].bytes)
 
 // Gets the object and target marker the unit aims at, if that marker allows a lock on.
 // @retail 0x1061c0
@@ -130,7 +130,7 @@ bool unit_get_lock_on_target(long object_index, long *out_index, byte *out_entry
 bool weapon_get_recent_target(long object_index, long *out_index, byte *out_entry)
 {
 	s_object *unit = (s_object *)OBJECT(object_index);
-	s_game_time_globals *time = g_510c54;
+	s_game_time_globals *time = g_game_time_globals;
 	long now = time->game_time;
 	bool result = false;
 	long ticks = real_to_long((real)time->field_2_3);
@@ -212,20 +212,20 @@ bool weapon_has_charged_shot(long object_index, bool flag)
 // @retail 0x106460
 void device_groups_initialize()
 {
-	g_4e0328.groups = data_new("device groups", 0x400, 12, 0, g_510c2c);
-	g_4e0328.initialized = false;
+	g_device_groups.groups = data_new("device groups", 0x400, 12, 0, g_game_state_allocator);
+	g_device_groups.initialized = false;
 }
 
 // @retail 0x106490
 void device_groups_dispose()
 {
-	if (g_4e0328.initialized)
+	if (g_device_groups.initialized)
 	{
-		if (g_4e0328.groups)
+		if (g_device_groups.groups)
 		{
-			data_dispose(g_4e0328.groups);
-			g_4e0328.groups = 0;
+			data_dispose(g_device_groups.groups);
+			g_device_groups.groups = 0;
 		}
-		g_4e0328.initialized = false;
+		g_device_groups.initialized = false;
 	}
 }

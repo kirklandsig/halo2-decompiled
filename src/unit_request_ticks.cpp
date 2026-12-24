@@ -16,7 +16,7 @@ struct s_unit_request_definition
     t_unit_request_end_proc finished;
     t_unit_request_end_proc interrupted;
 };
-extern s_unit_request_definition *g_4677c8[60];
+extern s_unit_request_definition *g_unit_request_definition_table[60];
 
 struct s_request_owner_object_slot
 {
@@ -34,7 +34,7 @@ struct s_unit_action_flags
 // @retail 0xe6830
 bool __stdcall unit_action_advance_active_requests(long unit_index)
 {
-    byte *object = ((s_request_owner_object_slot *)g_4e0300->data)[unit_index & 0xffff].object;
+    byte *object = ((s_request_owner_object_slot *)g_object_headers->data)[unit_index & 0xffff].object;
     s_unit_action_flags *block = (s_unit_action_flags *)(object + *(short *)(object + 0x346));
     bool result = false;
     for (long type = 0; type < 60; type++)
@@ -42,7 +42,7 @@ bool __stdcall unit_action_advance_active_requests(long unit_index)
         dword mask = 1UL << (type & 31);
         if (block->active[type >> 5] & mask)
         {
-            t_unit_request_update_proc update = g_4677c8[type]->update;
+            t_unit_request_update_proc update = g_unit_request_definition_table[type]->update;
             if (update)
             {
                 if (update(unit_index, type))

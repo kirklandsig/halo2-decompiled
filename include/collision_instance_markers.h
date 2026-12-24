@@ -24,7 +24,7 @@ struct c_marker_base : c_havok_shape_collection_base
     }
     void operator delete(void *block)
     {
-        g_480118->allocate((long)block, ((c_a *)block)->flags, 0x22);
+        g_havok_memory_allocator->allocate((long)block, ((c_a *)block)->flags, 0x22);
     }
 };
 

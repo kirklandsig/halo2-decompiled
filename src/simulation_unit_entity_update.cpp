@@ -50,8 +50,8 @@ bool c_unit_type::v16(long arg_0, long arg_1, long arg_2)
     s_unit_entity_update *local_0 = (s_unit_entity_update *)arg_0;
     s_unit_entity_update *local_1 = (s_unit_entity_update *)arg_1;
     bool local_2 = simulation_object_states_match(arg_0, arg_1, this) && local_0->field_9c.quantized_equal(&local_1->field_9c);
-    local_1->field_9c = *g_4687a4;
-    local_0->field_9c = *g_4687a4;
+    local_1->field_9c = *g_real_math_zero_vector3d;
+    local_0->field_9c = *g_real_math_zero_vector3d;
     long local_3 = 0;
     do
     {
@@ -123,7 +123,7 @@ bool c_unit_type::v19(long arg_0, long arg_1, long arg_2, s_entity_data *arg_3)
         long local_3 = ((long *)arg_1)[1];
         if (local_3 != NONE)
         {
-            byte *local_4 = g_4e3b44[local_3 & 0xffff].bytes;
+            byte *local_4 = g_tag_instances[local_3 & 0xffff].bytes;
             short local_5 = *(short *)(local_4 + 0x1b4);
             if (local_5 >= 0 && local_5 < 2 && *(short *)(local_4 + 0x1b6) >= 0)
                 local_1->field_ec[local_5] = local_4[0x1b6];
@@ -152,7 +152,7 @@ long c_unit_type::v29(long arg_0, s_entity_info *arg_1, long *arg_2, long arg_3,
         local_3 = object_new_from_placement(local_1);
     if (local_3 != NONE)
     {
-        byte *local_4 = (byte *)((s_object_header *)g_4e0300->data)[local_3 & 0xffff].object;
+        byte *local_4 = (byte *)((s_object_header *)g_object_headers->data)[local_3 & 0xffff].object;
         local_4[0xaf] = arg_1->byte8;
         unit_strip_weapons(local_3);
     }
@@ -172,7 +172,7 @@ static __forceinline long unit_update_read_weapon_definition(s_bitstream *arg_0)
     long local_1 = bitstream_read_number(arg_0, 9) - 1;
     if (local_1 != NONE)
     {
-        s_scenario_definition_names_view *local_2 = (s_scenario_definition_names_view *)g_4e0350;
+        s_scenario_definition_names_view *local_2 = (s_scenario_definition_names_view *)g_scenario;
         local_0 = NONE;
         if (local_2 && local_2->field_3d8 > 0)
             if ((local_1 < 0 ? 0 : (local_1 > local_2->field_3d8 - 1 ? local_2->field_3d8 - 1 : local_1)) == local_1)
@@ -447,7 +447,7 @@ void simulation_entity_mark_changed(long arg_0, dword arg_1);
 
 static __forceinline byte *unit_update_get_object(long arg_0)
 {
-    return (byte *)((s_object_header *)g_4e0300->data)[arg_0 & 0xffff].object;
+    return (byte *)((s_object_header *)g_object_headers->data)[arg_0 & 0xffff].object;
 }
 
 // @retail 0x9d950
@@ -460,8 +460,8 @@ void c_unit_type::v31(long arg_0, long arg_1, long arg_2, long arg_3)
     if (local_1 & 0x400)
     {
         long local_4 = NONE;
-        if (datum_get_absolute_inlined(g_4e8c24, local_2->field_90))
-            local_4 = data_datum_index(g_4e8c24, local_2->field_90);
+        if (datum_get_absolute_inlined(g_player_records, local_2->field_90))
+            local_4 = data_datum_index(g_player_records, local_2->field_90);
         long local_5 = local_2->field_92;
         byte *local_6 = unit_update_get_object(arg_0);
         *(long *)(local_6 + 0x2a8) = local_4;
@@ -476,7 +476,7 @@ void c_unit_type::v31(long arg_0, long arg_1, long arg_2, long arg_3)
         {
             byte *local_9 = unit_update_get_object(local_7);
             if (!((1 << local_9[0xaa]) & 3) || local_8 < 0 ||
-                local_8 >= *(long *)(g_4e3b44[*(long *)local_9 & 0xffff].bytes + 0x1c8))
+                local_8 >= *(long *)(g_tag_instances[*(long *)local_9 & 0xffff].bytes + 0x1c8))
             {
                 local_7 = NONE;
                 local_8 = -1;

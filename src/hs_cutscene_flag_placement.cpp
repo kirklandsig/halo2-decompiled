@@ -60,7 +60,7 @@ void __stdcall hs_object_apply_cutscene_flag(long arg_0, short arg_1, bool arg_2
 	if (arg_0 != NONE)
 	{
 		s_object_flag_placement_view *local_0 = (s_object_flag_placement_view *)object_get(arg_0);
-		s_cutscene_flag_pose *local_1 = &((s_hs_teleport_scenario *)g_4e0350)->field_1e4[arg_1];
+		s_cutscene_flag_pose *local_1 = &((s_hs_teleport_scenario *)g_scenario)->field_1e4[arg_1];
 		if (arg_2)
 		{
 			if (local_0->field_14 != NONE)
@@ -72,7 +72,7 @@ void __stdcall hs_object_apply_cutscene_flag(long arg_0, short arg_1, bool arg_2
 				{
 					s_object_default_placement_view *placed = object_default_placement_get(arg_0);
 					placed->hidden = false;
-					if (!TEST_FIELD_BIT(placed->flag8) && g_4de2f4 && *(byte *)g_4de2f4)
+					if (!TEST_FIELD_BIT(placed->flag8) && g_object_globals && *(byte *)g_object_globals)
 						object_add_to_clusters(arg_0, 0);
 				}
 			}

@@ -89,14 +89,14 @@ struct s_section_lists
 
 static inline s_model_object *model_object_get(long object_index)
 {
-	return ((s_model_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+	return ((s_model_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
 // Finds a region by name and reports its active permutation only when that permutation has the given name.
 // @retail 0x181cf0
 void object_model_find_active_permutation(long model_index, long object_index, long *region_index, long region_name, long permutation_name, long *permutation_index)
 {
-	s_model_regions *model = (s_model_regions *)g_4e3b44[model_index & 0xffff].bytes;
+	s_model_regions *model = (s_model_regions *)g_tag_instances[model_index & 0xffff].bytes;
 	s_model_object *object = model_object_get(object_index);
 	long region = NONE;
 	byte *permutations = (byte *)object + object->region_permutations_offset;
@@ -143,15 +143,15 @@ void object_model_find_active_permutation(long model_index, long object_index, l
 s_section_lists *physics_model_build_node_section_lists(s_section_lists *lists, long object_index, bool all_sections)
 {
 	s_model_object *object = model_object_get(object_index);
-	long model_index = ((s_model_object_definition *)g_4e3b44[object->definition_index & 0xffff].bytes)->model_index;
+	long model_index = ((s_model_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes)->model_index;
 
 	lists->count = 0;
 	if (model_index != NONE)
 	{
-		long render_model_index = ((s_model_tag *)g_4e3b44[model_index & 0xffff].bytes)->render_model_index;
+		long render_model_index = ((s_model_tag *)g_tag_instances[model_index & 0xffff].bytes)->render_model_index;
 		if (render_model_index != NONE)
 		{
-			s_render_model_view *render_model = (s_render_model_view *)g_4e3b44[render_model_index & 0xffff].bytes;
+			s_render_model_view *render_model = (s_render_model_view *)g_tag_instances[render_model_index & 0xffff].bytes;
 			long i;
 
 			lists->count = render_model->list_count;
@@ -214,17 +214,17 @@ struct s_list_rigid_bodies
 s_list_rigid_bodies *havok_component_map_node_bodies(long object_index, s_list_rigid_bodies *rigid_bodies)
 {
 	s_model_object *object = model_object_get(object_index);
-	long model_index = ((s_model_object_definition *)g_4e3b44[object->definition_index & 0xffff].bytes)->model_index;
+	long model_index = ((s_model_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes)->model_index;
 
 	rigid_bodies->count = 0;
 	rigid_bodies->unlisted = NONE;
 	if (model_index != NONE)
 	{
-		long render_model_index = ((s_model_tag *)g_4e3b44[model_index & 0xffff].bytes)->render_model_index;
+		long render_model_index = ((s_model_tag *)g_tag_instances[model_index & 0xffff].bytes)->render_model_index;
 		if (render_model_index != NONE)
 		{
-			s_render_model_view *render_model = (s_render_model_view *)g_4e3b44[render_model_index & 0xffff].bytes;
-			s_model_havok_component *component = &((s_model_havok_component *)g_51e9b8->data)[object->havok_component_index & 0xffff];
+			s_render_model_view *render_model = (s_render_model_view *)g_tag_instances[render_model_index & 0xffff].bytes;
+			s_model_havok_component *component = &((s_model_havok_component *)g_havok_components->data)[object->havok_component_index & 0xffff];
 			long i;
 
 			rigid_bodies->count = render_model->list_count;

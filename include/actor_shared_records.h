@@ -43,7 +43,7 @@ struct s_collision_test_result
 	byte unknown26[0x5c - 0x26];
 };
 
-/* the scenario's firing positions: g_4e0350 holds a block (+0x1d8) whose
+/* the scenario's firing positions: g_scenario holds a block (+0x1d8) whose
    first element holds the zones; a position reference is the zone index in
    the high word and the position index in the low word */
 struct s_firing_position
@@ -81,7 +81,7 @@ struct s_scenario_firing_view
 
 inline s_firing_position *firing_position_get(long reference)
 {
-	s_scenario_firing_view *scenario = (s_scenario_firing_view *)g_4e0350;
+	s_scenario_firing_view *scenario = (s_scenario_firing_view *)g_scenario;
 
 	return &scenario->zone_sets->zones[(reference >> 16) & 0xffff].positions[reference & 0xffff];
 }

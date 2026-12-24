@@ -26,7 +26,7 @@ bool firing_position_get_world_facing(vector3f *arg_0, s_reference arg_1)
 	s_firing_position_orientation *local_0 = (s_firing_position_orientation *)firing_position_resolve_reference(arg_1);
 	if (local_0->field_e & 0x80)
 	{
-		*arg_0 = *g_4687b0;
+		*arg_0 = *g_real_math_up3d;
 		return true;
 	}
 	vector3f local_1;

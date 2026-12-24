@@ -3,7 +3,7 @@
 #include "globals.h"
 #include "simulation_objects.h"
 
-c_vehicle_type g_479814;
+c_vehicle_type g_simulation_entity_vehicle;
 
 // @flags /O2 /arch:SSE /Gr
 
@@ -11,14 +11,14 @@ c_vehicle_type g_479814;
    retail copy is first reached through it; the hierarchy is in
    simulation_objects.h */
 
-/* the object header array of g_4e0300 (12 bytes each, the object pointer at
+/* the object header array of g_object_headers (12 bytes each, the object pointer at
    +8), read as bytes */
 #define OBJECT_FROM_INDEX(index) \
-	((byte *)((s_object_header *)g_4e0300->data)[(index) & 0xffff].object)
+	((byte *)((s_object_header *)g_object_headers->data)[(index) & 0xffff].object)
 
-/* the tag data of g_4e3b44 (data pointer at +8) */
+/* the tag data of g_tag_instances (data pointer at +8) */
 #define TAG_DATA_FROM_INDEX(index) \
-	(g_4e3b44[(index) & 0xffff].bytes)
+	(g_tag_instances[(index) & 0xffff].bytes)
 
 struct s_object_data_view
 {
@@ -131,9 +131,9 @@ bool c_object_type_definition::v13(long a, s_entity_info *info, s_bitstream *str
 void c_vehicle_type::v10(s_creation_request *request, long parameter, long size, char *buffer)
 {
 	real relevance = -1.0f;
-	s_creation_weight *entry = &g_4cef68[request->definition_index];
+	s_creation_weight *entry = &g_simulation_entity_priority_table[request->definition_index];
 
-	if (!(entry->weight > g_45dbd8))
+	if (!(entry->weight > g_math_real_zero))
 		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
 	string_format_bounded(buffer, size, "vehicle creation: relevance=%5.3f", relevance);
 }

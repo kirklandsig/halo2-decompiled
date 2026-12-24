@@ -21,7 +21,7 @@ public:
 	virtual void collect(s_batch_contact const *) = 0;
 	static void operator delete(void *block)
 	{
-		g_480118->allocate((long)block, 8, 0x1a);
+		g_havok_memory_allocator->allocate((long)block, 8, 0x1a);
 	}
 	real maximum;
 };
@@ -36,7 +36,7 @@ struct s_query_collector_entries
 	~s_query_collector_entries()
 	{
 		if (!(capacity_and_flags & 0x80000000))
-			g_480118->allocate((long)data, (capacity_and_flags & 0x7fffffff) * 0x30, 0x12);
+			g_havok_memory_allocator->allocate((long)data, (capacity_and_flags & 0x7fffffff) * 0x30, 0x12);
 	}
 };
 
@@ -190,14 +190,14 @@ struct s_query_component
 	long unknown9c;
 };
 
-extern short g_54e898;
+extern short g_havok_default_material_index;
 
 // Finds the nearest ground contact above the slope threshold for each vehicle contact sphere.
 // @retail 0x1821d0
 void __stdcall havok_component_query_ground_contacts(long component_index, real scale,
 	s_query_batch_result *results, long count)
 {
-	s_query_component *component = &((s_query_component *)g_51e9b8->data)[component_index & 0xffff];
+	s_query_component *component = &((s_query_component *)g_havok_components->data)[component_index & 0xffff];
 	c_query_shape *shape = TEST_FIELD_BIT(component->flags.has_shape) ? component->shape : NULL;
 	for (long i = 0; i < count; i++)
 	{
@@ -206,7 +206,7 @@ void __stdcall havok_component_query_ground_contacts(long component_index, real 
 		results[i].index = NONE;
 		results[i].other_index = NONE;
 		// read through a pointer: retail reloads the default material on every pass
-		results[i].material.m_index = *(short const *)&g_54e898;
+		results[i].material.m_index = *(short const *)&g_havok_default_material_index;
 		results[i].flag2c = false;
 	}
 	if (shape)
@@ -364,7 +364,7 @@ struct s_distance_query_collector
 };
 
 class hkWorld;
-extern hkWorld *g_51e9a4;
+extern hkWorld *g_physics_simulation_world;
 void voice_fpu_enter();
 
 __forceinline void havok_get_opposite_contact_point(point3f *arg_0, point3f const *arg_1, __m128 const *arg_2, real arg_3)
@@ -386,11 +386,11 @@ bool __stdcall havok_components_find_closest_points(long component_a, long compo
 	bool result = false;
 	if (component_a != NONE && component_b != NONE)
 	{
-		s_distance_query_component *first = &((s_distance_query_component *)g_51e9b8->data)[component_a & 0xffff];
-		s_distance_query_component *second = &((s_distance_query_component *)g_51e9b8->data)[component_b & 0xffff];
+		s_distance_query_component *first = &((s_distance_query_component *)g_havok_components->data)[component_a & 0xffff];
+		s_distance_query_component *second = &((s_distance_query_component *)g_havok_components->data)[component_b & 0xffff];
 		if (TEST_FIELD_BIT(first->flags.field_4_5) && TEST_FIELD_BIT(second->flags.field_4_5))
 		{
-			s_distance_query_context context = *((s_distance_query_world *)g_51e9a4)->context;
+			s_distance_query_context context = *((s_distance_query_world *)g_physics_simulation_world)->context;
 			voice_fpu_enter();
 			*distance = FLT_MAX;
 			context.maximum = FLT_MAX;
@@ -436,7 +436,7 @@ bool __stdcall havok_components_find_closest_points(long component_a, long compo
 
 class c_material_shape;
 struct s_slot_entry_list;
-extern s_slot_entry_list *g_4e0340;
+extern s_slot_entry_list *g_structure_collision_bsp;
 struct s_lookup_source;
 struct s_bsp3d;
 plane3f *bsp3d_get_plane(s_bsp3d const *bsp, long plane_index, plane3f *plane);
@@ -552,7 +552,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 			{
 			case 5:
 			{
-				byte *bsp = (byte *)g_4e0348;
+				byte *bsp = (byte *)g_loaded_level_section;
 				byte *instance = *(byte **)(bsp + 0x144) + entry * 0x58;
 				byte *definition = *(byte **)(bsp + 0x13c) + *(short *)(instance + 0x34) * 0xc8;
 				short plane_index = *(short *)(*(byte **)(definition + 0x9c) + surface * 8);
@@ -566,8 +566,8 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 			}
 			case 1:
 			{
-				byte *record = *(byte **)((byte *)g_4e0340 + 0x2c) + entry * 8;
-				bsp3d_get_plane((s_bsp3d *)g_4e0340, *(short *)record, &plane);
+				byte *record = *(byte **)((byte *)g_structure_collision_bsp + 0x2c) + entry * 8;
+				bsp3d_get_plane((s_bsp3d *)g_structure_collision_bsp, *(short *)record, &plane);
 				if (record[4] & 0x20)
 					results[key].flag2c = structure_get_surface_velocity(*(short *)(record + 6), &results[key].surface_vector);
 				if (dot3f_jki(&plane.n, (vector3f const *)&origin) - plane.d > 0.0f)

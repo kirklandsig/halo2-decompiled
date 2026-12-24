@@ -1,4 +1,4 @@
-/* PLAYER_SLOTS.H: the four local player slots (g_54e8e0, 0xc70 bytes each,
+/* PLAYER_SLOTS.H: the four local player slots (g_player_slots, 0xc70 bytes each,
    one per controller): the profile each slot is signed in with, its session
    user, online user, identity and online tasks (player_slots.cpp) */
 
@@ -46,7 +46,7 @@ enum e_player_slot_flags
 	_player_slot_flag_profile_unsaved = 0x40
 };
 
-/* a slot of g_54e8e0 */
+/* a slot of g_player_slots */
 struct s_player_slot_view
 {
 	s_player_slot_view();

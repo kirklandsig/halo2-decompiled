@@ -44,7 +44,7 @@ struct s_joint_participant_25
 	real score;
 };
 
-/* an element of g_502424 (a joint) as slot type 0x25 uses it */
+/* an element of g_joint_states (a joint) as slot type 0x25 uses it */
 struct s_shared_sighting_joint
 {
 	short salt;
@@ -149,9 +149,9 @@ long __stdcall actor_behavior_share_sightings_join(long actor_index, s_slot *slo
 						element->unknownb0 = view->unknown94;
 					}
 				}
-				real draw_in_unit_range = random_next_real(&g_4e7408->unknown0, __FILE__, __LINE__);
+				real draw_in_unit_range = random_next_real(&g_random_seeds->unknown0, __FILE__, __LINE__);
 				real draw_per_frame = draw_in_unit_range * 3.0f;
-				long value = real_to_long(draw_per_frame * g_510c54->field_2_3);
+				long value = real_to_long(draw_per_frame * g_game_time_globals->field_2_3);
 				((s_slot_25 *)slot)->unknown1c = (short)value;
 			}
 		}
@@ -170,7 +170,7 @@ struct s_slot_22
 	byte unknown1c[0x40 - 0x1c];
 };
 
-/* the elements of g_50241c (0xc4 bytes) as slot type 0x25 reads them */
+/* the elements of g_props (0xc4 bytes) as slot type 0x25 reads them */
 struct s_prop_search_callout_view
 {
 	byte unknown00[0x33];
@@ -180,14 +180,14 @@ struct s_prop_search_callout_view
 
 inline s_prop_search_callout_view *prop_get_search_callout_view(long index)
 {
-	return (s_prop_search_callout_view *)(g_50241c->data + (index & 0xffff) * sizeof(s_prop_search_callout_view));
+	return (s_prop_search_callout_view *)(g_props->data + (index & 0xffff) * sizeof(s_prop_search_callout_view));
 }
 
 // Waits for invited actors or a timeout and copies the latest group report to the actor when done.
 // @retail 0x1b6450
 short __stdcall actor_behavior_share_sightings_evaluate(long actor_index, s_slot *slot, bool active)
 {
-	short result = g_46fbe8;
+	short result = g_actor_behavior_result_continue;
 	s_actor_view *actor = actor_get(actor_index);
 	s_prop_node_view *node = prop_node_get(actor->prop_index);
 	s_slot_25 *state = (s_slot_25 *)slot;
@@ -202,18 +202,18 @@ short __stdcall actor_behavior_share_sightings_evaluate(long actor_index, s_slot
 		if (--state->unknown1c <= 0)
 			finished = true;
 	}
-	else if (joint->unknown88 < g_510c54->game_time)
+	else if (joint->unknown88 < g_game_time_globals->game_time)
 	{
 		bool found = false;
 
-		joint->unknown88 = g_510c54->game_time;
+		joint->unknown88 = g_game_time_globals->game_time;
 		for (short i = 0; i < 10; i++)
 		{
 			s_joint_participant_25 *participant = &joint->participants[i];
 
 			if (participant->actor_index != NONE && participant->status == 0)
 			{
-				s_actor_view *other = (s_actor_view *)record_pool_lookup(g_4f55f0, participant->actor_index);
+				s_actor_view *other = (s_actor_view *)record_pool_lookup(g_actors, participant->actor_index);
 
 				if (other && other->unknown221 && actor->unknown009)
 				{
@@ -237,7 +237,7 @@ short __stdcall actor_behavior_share_sightings_evaluate(long actor_index, s_slot
 		}
 		else
 		{
-			if (joint->unknown8c > 10 * g_510c54->field_2_3)
+			if (joint->unknown8c > 10 * g_game_time_globals->field_2_3)
 				finished = true;
 			else
 			{
@@ -254,7 +254,7 @@ short __stdcall actor_behavior_share_sightings_evaluate(long actor_index, s_slot
 
 	if (finished)
 	{
-		result = g_46fbe4;
+		result = g_actor_behavior_result_none;
 		joint->unknown80 = true;
 		if (actor->prop_index != NONE)
 		{
@@ -301,7 +301,7 @@ short __stdcall actor_behavior_share_sightings_invite(long actor_index, long lea
 
 					if (state->prop_index != NONE)
 					{
-						s_prop_node_view *other_node = (s_prop_node_view *)record_pool_lookup(g_502418, state->prop_index);
+						s_prop_node_view *other_node = (s_prop_node_view *)record_pool_lookup(g_prop_references, state->prop_index);
 
 						if (other_node && node->object_index == other_node->object_index &&
 							joint_add_candidate(leader_index, other_index, 3, 1.0f))
@@ -344,7 +344,7 @@ void __stdcall actor_behavior_share_sightings_reset(long actor_index, s_slot *sl
 		element->target.unknown4 = NONE;
 }
 
-s_slot_handler_2x g_47e648 =
+s_slot_handler_2x g_actor_behavior_share_sightings =
 {
 	{
 		{

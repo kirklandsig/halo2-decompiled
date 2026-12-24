@@ -89,10 +89,10 @@ void *game_state_cache_allocate(long cpu_size, long gpu_size);
 void game_state_cache_files_open(void);
 void game_state_cache_files_close(void);
 void game_state_cache_write(short slot);
-extern bool g_5020d8;
+extern bool g_game_state_cache_allocated;
 
 /* the time of the last save (copied to the network connection timers) */
-extern s_connection_counter g_4e6398;
+extern s_connection_counter g_main_time_last_frame_vblank_count;
 
 // Allocates and clears the game state memory, opens its files and makes its header and allocator.
 // @retail 0x123b30
@@ -106,10 +106,10 @@ void game_state_allocate_storage(void)
 		game_state_cache_files_open();
 		game_state_globals.arena = (s_arena_header *)game_state_reserve_block("game state header", "header", sizeof(s_arena_header));
 		game_state_globals.initialized = true;
-		g_510c2c = (c_data_allocator *)game_state_reserve_block("game state allocator", "allocator", sizeof(c_game_state_allocator));
-		if (g_510c2c)
+		g_game_state_allocator = (c_data_allocator *)game_state_reserve_block("game state allocator", "allocator", sizeof(c_game_state_allocator));
+		if (g_game_state_allocator)
 		{
-			new (g_510c2c) c_game_state_allocator;
+			new (g_game_state_allocator) c_game_state_allocator;
 		}
 	}
 }
@@ -120,7 +120,7 @@ void game_state_release_storage(void)
 {
 	if (game_state_globals.initialized)
 	{
-		g_5020d8 = false;
+		g_game_state_cache_allocated = false;
 		game_state_cache_files_close();
 		memset(&game_state_globals, 0, sizeof(game_state_globals));
 	}
@@ -133,29 +133,29 @@ void game_state_write_next_copy(void)
 {
 	for (short i = 0; i < 4; i++)
 	{
-		g_46e320[i](0);
+		g_game_state_module_callback_table[i](0);
 	}
 	game_state_globals.counter = 0;
-	game_state_globals.time = g_510c54->game_time;
+	game_state_globals.time = g_game_time_globals->game_time;
 	game_state_globals.flag3 = game_state_globals.flag2;
 	game_state_globals.slot = (game_state_globals.slot + 1) % 2;
 	game_state_cache_write(game_state_globals.slot);
 	game_state_globals.flag2 = true;
 	memcpy(&game_state_globals.saved_headers[game_state_globals.slot], game_state_globals.arena, sizeof(s_arena_header));
-	g_46e320[4](0);
-	g_4e6398 = g_counters_storage.current;
+	g_game_state_module_callback_table[4](0);
+	g_main_time_last_frame_vblank_count = g_counters_storage.current;
 }
 
 /* the texture cache's lent blocks (texture_cache_bitmaps.cpp) */
 void texture_cache_take_back_block(long address);
-extern long g_51ea10;
+extern long g_saved_game_request_count;
 
 /* gives back the texture cache block holding a copy of the game state,
-   unless (g_51ea10) something still needs it */
+   unless (g_saved_game_request_count) something still needs it */
 // @retail 0x124190
 void __stdcall game_state_cache_block_release(void *address, long user_data)
 {
-	if (g_51ea10 <= 0)
+	if (g_saved_game_request_count <= 0)
 	{
 		texture_cache_take_back_block((long)address);
 	}
@@ -280,8 +280,8 @@ void game_state_restore_last_save(dword arg_0)
 			{
 				*((byte *)local_0.field_130_2 + 4) = true;
 				*((byte *)game_state_globals.arena->field_130_2 + 4) = true;
-				if (g_4e6948 && g_4e6948->flag1120 &&
-					session_options_match((s_session_options const *)((byte *)g_4e6948 + 8), (s_session_options const *)local_0.field_130_2) &&
+				if (g_current_game_options && g_current_game_options->flag1120 &&
+					session_options_match((s_session_options const *)((byte *)g_current_game_options + 8), (s_session_options const *)local_0.field_130_2) &&
 					structure_change((short)*(long *)((byte *)&local_0 + 0x1248), true) &&
 					game_state_headers_match(&local_0, game_state_globals.arena))
 				{
@@ -321,8 +321,8 @@ void game_state_load_from_profile(long arg_0)
 		network_session_manager_reset();
 		*((byte *)local_0.field_130_2 + 4) = true;
 		*((byte *)game_state_globals.arena->field_130_2 + 4) = true;
-		if (g_4e6948 && g_4e6948->flag1120 &&
-			session_options_match((s_session_options const *)((byte *)g_4e6948 + 8), (s_session_options const *)local_0.field_130_2) &&
+		if (g_current_game_options && g_current_game_options->flag1120 &&
+			session_options_match((s_session_options const *)((byte *)g_current_game_options + 8), (s_session_options const *)local_0.field_130_2) &&
 			structure_change((short)*(long *)((byte *)&local_0 + 0x1248), true) &&
 			game_state_headers_match(&local_0, game_state_globals.arena))
 		{
@@ -349,8 +349,8 @@ void game_state_restore_from_core_file(char const *arg_0)
 		network_session_manager_reset();
 		*((byte *)local_0.field_130_2 + 4) = true;
 		*((byte *)game_state_globals.arena->field_130_2 + 4) = true;
-		if (!g_4e6948 || !g_4e6948->flag1120 ||
-			!session_options_match((s_session_options const *)((byte *)g_4e6948 + 8), (s_session_options const *)local_0.field_130_2))
+		if (!g_current_game_options || !g_current_game_options->flag1120 ||
+			!session_options_match((s_session_options const *)((byte *)g_current_game_options + 8), (s_session_options const *)local_0.field_130_2))
 		{
 			local_1 = true;
 			if (!main_change_map((s_session_options const *)local_0.field_130_2))
@@ -385,7 +385,7 @@ bool game_state_profile_write(long arg_0, void const *arg_1, long arg_2, long ar
 // @retail 0x1241b0
 void game_state_save_to_profile(s_saved_game_read *arg_0)
 {
-	if (*(long *)((byte *)g_4e6948 + 8) != 1 || *((byte *)g_4e6948 + 0x134))
+	if (*(long *)((byte *)g_current_game_options + 8) != 1 || *((byte *)g_current_game_options + 0x134))
 		return;
 	long local_0 = player_slot_get_single_profile();
 	long local_1 = player_slot_get_single_profile_index();

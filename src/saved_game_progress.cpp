@@ -108,9 +108,9 @@ struct s_storage_request
 };
 
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern dword g_54d5b8;
+extern dword g_window_manager_time_ms;
 #endif
-extern long g_51ea10;
+extern long g_saved_game_request_count;
 bool game_loop_running(void);
 long controller_get_window_index(long controller);
 void *__stdcall user_interface_memory_allocate(unsigned int size);
@@ -124,7 +124,7 @@ long __stdcall saved_game_request_on_poll(void *context, long *description, real
 {
 	long result;
 	s_storage_request *request = (s_storage_request *)context;
-	if (request->done && (byte)saved_game_progress_can_finish(g_54d5b8 - request->started))
+	if (request->done && (byte)saved_game_progress_can_finish(g_window_manager_time_ms - request->started))
 	{
 		if (request->cancelled)
 			*error = 0;
@@ -154,7 +154,7 @@ void saved_game_show_progress(long controller, s_storage_request *request, long 
 {
 	request->controller = (char)controller;
 	long index;
-	if (game_loop_running() && g_4e6948->state == 3)
+	if (game_loop_running() && g_current_game_options->state == 3)
 		index = 4;
 	else
 		index = controller_get_window_index(controller);
@@ -172,12 +172,12 @@ s_storage_request *__stdcall saved_game_request_allocate(c_saved_game_request_gr
 		request = (s_storage_request *)user_interface_memory_allocate(sizeof(s_storage_request));
 		if (request)
 		{
-			g_51ea10++;
+			g_saved_game_request_count++;
 			request->done = true;
 			request->cancelled = false;
 			request->result = 4;
 			request->option = option;
-			request->started = g_54d5b8;
+			request->started = g_window_manager_time_ms;
 		}
 		if (slots && request)
 			slots->saved_game_batch_add_request(request);
@@ -192,7 +192,7 @@ long __stdcall saved_game_batch_on_poll(c_saved_game_request_group *slots, long 
 	c_saved_game_request_group *const *slots_reference = &slots;
 	long result = 0;
 	bool done = (*slots_reference)->saved_game_batch_is_done() == 1;
-	dword elapsed = g_54d5b8 - (*slots_reference)->unknown00;
+	dword elapsed = g_window_manager_time_ms - (*slots_reference)->unknown00;
 	if (done && (byte)saved_game_progress_can_finish(elapsed))
 		result = 1;
 	*description = elapsed > 1000 ? 0x14000718 : 0x15000717;

@@ -2,8 +2,8 @@
 #include "base_definitions.h"
 #include "loop_allocator.h"
 
-c_physical_memory_source g_47d924;
-s_loop_allocator *g_51e998;
+c_physical_memory_source g_ui_physical_memory_source;
+s_loop_allocator *g_ui_heap;
 
 // Creates the user interface memory pool, with a size that depends on the stage the game is in.
 // @retail 0x1a474c
@@ -21,8 +21,8 @@ void __stdcall user_interface_memory_pool_create(long stage)
 		size = (stage > 1) ? 0x18000 : 0x100000;
 	}
 
-	loop = loop_allocator_create(size, &g_47d924, "ui memory pool");
-	g_51e998 = loop;
+	loop = loop_allocator_create(size, &g_ui_physical_memory_source, "ui memory pool");
+	g_ui_heap = loop;
 	if (loop)
 	{
 		loop->field3c = 1;
@@ -34,9 +34,9 @@ void __stdcall user_interface_memory_pool_create(long stage)
 // @retail 0x1a479a
 void user_interface_memory_pool_release(void)
 {
-	if (g_51e998)
+	if (g_ui_heap)
 	{
-		loop_allocator_destroy(g_51e998);
-		g_51e998 = 0;
+		loop_allocator_destroy(g_ui_heap);
+		g_ui_heap = 0;
 	}
 }

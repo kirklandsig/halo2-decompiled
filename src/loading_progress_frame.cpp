@@ -9,8 +9,8 @@ void network_update_services(void);
 void network_send_frame_updates(void);
 void main_time_wait_for_vblank(void);
 void back_buffer_swap(long a, long b);
-extern bool g_4d8ba0;
-extern c_packet_link *g_510560;
+extern bool g_network_subsystems_running;
+extern c_packet_link *g_network_packet_transport;
 
 typedef void (__stdcall *t_aux_view_callback)(void *context);
 void render_frame_with_callback(point3f const *position, t_aux_view_callback callback, void *context);
@@ -25,13 +25,13 @@ static __forceinline void draw_progress_frame(point3f const *color, real progres
 // @retail 0x12b6f0
 void loading_progress_frame_draw(real progress)
 {
-    if (g_4d8ba0)
+    if (g_network_subsystems_running)
     {
-        g_510548 = 1;
-        g_51054c = GetTickCount();
-        network_link_receive(g_510560);
-        g_510548 = 0;
-        g_51054c = GetTickCount();
+        g_network_time_is_fixed = 1;
+        g_network_time_fixed_value = GetTickCount();
+        network_link_receive(g_network_packet_transport);
+        g_network_time_is_fixed = 0;
+        g_network_time_fixed_value = GetTickCount();
     }
     network_update_services();
     network_send_frame_updates();

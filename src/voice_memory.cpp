@@ -5,7 +5,7 @@
 #include "physical_memory_stages.h"
 #include <string.h>
 
-c_physical_memory_source g_476fbc;
+c_physical_memory_source g_voice_physical_memory_source;
 
 // @retail 0x531b0
 void *c_physical_memory_source::allocate(long size)
@@ -25,7 +25,7 @@ void __stdcall voice_memory_initialize(long stage)
 	long type;
 	long size = 0;
 	long mode = 0;
-	c_memory_source *source = &g_476fbc;
+	c_memory_source *source = &g_voice_physical_memory_source;
 	s_loop_allocator *loop;
 
 	if (stage > 1)
@@ -48,8 +48,8 @@ void __stdcall voice_memory_initialize(long stage)
 		break;
 	}
 
-	g_4c9878.type = type;
-	g_4c9878.pool_mode = mode;
+	g_voice_globals.type = type;
+	g_voice_globals.pool_mode = mode;
 
 	if (type == 2)
 	{
@@ -58,18 +58,18 @@ void __stdcall voice_memory_initialize(long stage)
 		{
 			loop_allocator_initialize(loop, size, "voice pool", source);
 		}
-		g_4c9878.pool = loop;
-		g_4c9878.pool->field3c = 1;
-		g_4c9878.pool->field3d = 1;
-		g_4c9878.pool->field3e = 1;
+		g_voice_globals.pool = loop;
+		g_voice_globals.pool->field3c = 1;
+		g_voice_globals.pool->field3d = 1;
+		g_voice_globals.pool->field3e = 1;
 
-		if (!g_476fc8.initialized)
+		if (!g_voice_xhv.initialized)
 		{
-			g_476fc8.engine = 0;
-			g_476fc8.mode = mode;
-			voice_xhv_reset_masks(&g_476fc8);
-			voice_xhv_reset_port_modes(&g_476fc8);
-			g_476fc8.initialized = voice_xhv_create(&g_476fc8);
+			g_voice_xhv.engine = 0;
+			g_voice_xhv.mode = mode;
+			voice_xhv_reset_masks(&g_voice_xhv);
+			voice_xhv_reset_port_modes(&g_voice_xhv);
+			g_voice_xhv.initialized = voice_xhv_create(&g_voice_xhv);
 		}
 	}
 }
@@ -85,10 +85,10 @@ PRIVATE __forceinline void voice_pool_release(s_loop_allocator *arg_0)
 // @retail 0x533e0
 void voice_memory_dispose(void)
 {
-	if (g_4c9878.pool)
+	if (g_voice_globals.pool)
 	{
-		voice_xhv_dispose(&g_476fc8);
-		voice_pool_release(g_4c9878.pool);
-		g_4c9878.pool = 0;
+		voice_xhv_dispose(&g_voice_xhv);
+		voice_pool_release(g_voice_globals.pool);
+		g_voice_globals.pool = 0;
 	}
 }

@@ -23,7 +23,7 @@ public:
 class c_physical_memory_source : public c_memory_source
 {
 public:
-	/* retail's g_476fbc and g_47d924 hold 2 here in the file; this inline
+	/* retail's g_voice_physical_memory_source and g_ui_physical_memory_source hold 2 here in the file; this inline
 	   constructor folds to static data (no run-time initializer) */
 	c_physical_memory_source() : unknown04(2) {}
 	virtual void *allocate(long size);

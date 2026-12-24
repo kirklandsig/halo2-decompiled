@@ -39,7 +39,7 @@ void __cdecl havok_tree_query_closest_points_swapped(s_havok_child_query_body co
 {
 	/* the caller's collector, wrapped in the one that turns what the
 	   swapped query finds back (retail table 0x412970) */
-	lane_b_flip_point_collector collector((lane_b_cd_point_collector *)value);
+	c_havok_flip_point_collector collector((c_havok_collision_point_collector *)value);
 	havok_tree_query_closest_points(b, a, input, &collector);
 }
 

@@ -13,8 +13,8 @@ struct s_slot_70_state
 	byte unknown0e[0x40 - 0xe];
 };
 
-short g_470b58 = -2;
-short g_470b5c = -3;
+short g_actor_behavior_group_pause_continue = -2;
+short g_actor_behavior_group_pause_abort = -3;
 
 short actor_behavior_find_level(long owner_index, short type);
 
@@ -22,7 +22,7 @@ short __stdcall actor_behavior_group_pause_priority(long actor_index);
 short __stdcall actor_behavior_group_pause_evaluate(long actor_index, s_slot *slot, bool active);
 bool __stdcall actor_behavior_group_pause_start(long actor_index, s_slot *slot);
 
-s_slot_handler_2 g_47f808 =
+s_slot_handler_2 g_actor_behavior_group_pause =
 {
 	{
 		0x70, 2, 0x7ff, -2, 0,
@@ -34,7 +34,7 @@ s_slot_handler_2 g_47f808 =
 
 PRIVATE __forceinline s_actor_view *actor_get_unchecked(long arg_0)
 {
-	return (s_actor_view *)(g_4f55f0->data + (arg_0 & 0xffff) * sizeof(s_actor_view));
+	return (s_actor_view *)(g_actors->data + (arg_0 & 0xffff) * sizeof(s_actor_view));
 }
 
 struct s_clump_readiness_iterator
@@ -136,13 +136,13 @@ bool __stdcall actor_behavior_group_pause_start(long actor_index, s_slot *slot)
 short __stdcall actor_behavior_group_pause_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_slot_70_state *state = (s_slot_70_state *)slot;
-	short result = g_470b58;
+	short result = g_actor_behavior_group_pause_continue;
 
 	state->timer++;
 
-	if (state->timer > real_to_long(g_510c54->field_2_3 * 1.5f))
+	if (state->timer > real_to_long(g_game_time_globals->field_2_3 * 1.5f))
 	{
-		result = g_470b5c;
+		result = g_actor_behavior_group_pause_abort;
 	}
 	return result;
 }

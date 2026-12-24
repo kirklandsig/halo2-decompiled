@@ -294,7 +294,7 @@ void file_path_string_separate_parts(char *path, char **a, char **b, char **c, c
 	}
 }
 
-char g_453588[] = "d:\\";
+char g_file_path_default_drive_root[] = "d:\\";
 
 // Copies a path and puts the disc drive in front if it names no drive.
 // @retail 0x1374c0
@@ -304,7 +304,7 @@ void file_path_make_absolute(const char *path, char *dest)
 	char c = path[0];
 	if (!(((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) && path[1] == ':' && path[2] == '\\'))
 	{
-		strncpy(dest, g_453588, MAXIMUM_PATH_SIZE);
+		strncpy(dest, g_file_path_default_drive_root, MAXIMUM_PATH_SIZE);
 		dest[MAXIMUM_PATH_SIZE - 1] = 0;
 	}
 	const char *end = dest;

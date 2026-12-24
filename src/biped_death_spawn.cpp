@@ -21,8 +21,8 @@ long actor_spawn_on_unit_death(point3f const *point, long unit_index, long chara
 // @retail 0xe6460
 void __stdcall biped_spawn_characters_on_death(long object_index)
 {
-    byte *object = ((s_biped_death_spawn_header *)g_4e0300->data)[object_index & 0xffff].object;
-    byte *definition = g_4e3b44[*(long *)object & 0xffff].bytes;
+    byte *object = ((s_biped_death_spawn_header *)g_object_headers->data)[object_index & 0xffff].object;
+    byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
     long character_index = *(long *)(definition + 0x30c);
 
     if (character_index != NONE && TEST_FIELD_BIT((*(dword *)(definition + 0x1f0) >> 8) & 1))

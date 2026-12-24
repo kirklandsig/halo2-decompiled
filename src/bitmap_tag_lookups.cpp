@@ -32,7 +32,7 @@ struct s_bitmap_tag
 // @retail 0x137550
 struct s_bitmap_element *bitmap_tag_get_bitmap(long group_index, short bitmap_index)
 {
-	s_bitmap_tag *group = g_4e3b44[group_index & 0xffff].group;
+	s_bitmap_tag *group = g_tag_instances[group_index & 0xffff].group;
 	s_bitmap_element *result = 0;
 	if (group && bitmap_index >= 0 && bitmap_index < group->bitmap_count)
 	{
@@ -48,7 +48,7 @@ long bitmap_tag_get_sequence_bitmap_index(long group_index, short frame_index, s
 	long result = NONE;
 	if (group_index != NONE)
 	{
-		s_bitmap_tag *group = g_4e3b44[group_index & 0xffff].group;
+		s_bitmap_tag *group = g_tag_instances[group_index & 0xffff].group;
 		if (group)
 		{
 			if (group->sequence_count > 0)
@@ -84,7 +84,7 @@ struct s_bitmap_element *bitmap_tag_get_sequence_bitmap(long group_index, short 
 	long bitmap_index = bitmap_tag_get_sequence_bitmap_index(group_index, frame_index, sequence_index);
 	if (bitmap_index != NONE)
 	{
-		s_bitmap_tag *group = g_4e3b44[group_index & 0xffff].group;
+		s_bitmap_tag *group = g_tag_instances[group_index & 0xffff].group;
 		if (bitmap_index >= 0 && bitmap_index < group->bitmap_count)
 		{
 			result = &group->bitmaps[bitmap_index];

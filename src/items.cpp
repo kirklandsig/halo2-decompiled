@@ -152,7 +152,7 @@ struct s_item_unit
 	long player_index;
 };
 
-#define ITEM_GET(index) (((s_item_header *)g_4e0300->data)[(index) & 0xffff].item)
+#define ITEM_GET(index) (((s_item_header *)g_object_headers->data)[(index) & 0xffff].item)
 
 /* the item's marker of that name; false when it has none */
 static inline bool item_marker_get(long item_index, long marker_name, s_object_marker *marker)
@@ -232,7 +232,7 @@ void item_update_spin(long item_index)
 
 	if (length > 0.001f && !(item->object.flags_c1 & 1))
 	{
-		real angle = length * g_510c54->rate;
+		real angle = length * g_game_time_globals->rate;
 
 		item->item.flag4 = true;
 		/* stored through a pointer: retail sets the flag before the copy */
@@ -269,7 +269,7 @@ struct s_collision_test_result
 
 bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
 	long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
-extern vector3f *g_4687bc;
+extern vector3f *g_real_math_down3d;
 
 // Finds the surface under a resting item again in a new part of the map, or wakes the item.
 // @retail 0x10b190
@@ -277,19 +277,19 @@ void __stdcall item_on_structure_loaded(long item_index)
 {
 	s_item *item = ITEM_GET(item_index);
 
-	if (item->object.parent_index == NONE && (item->object.flags_c1 & 1) && TEST_FIELD_BIT(item->item.flag5) && item->item.rest.surface.bsp_index != g_4686c4)
+	if (item->object.parent_index == NONE && (item->object.flags_c1 & 1) && TEST_FIELD_BIT(item->item.flag5) && item->item.rest.surface.bsp_index != g_scenario_loaded_structure)
 	{
 		vector3f vector;
 		s_collision_test_result collision;
 
-		vector.i = g_4687bc->i * 0.1f;
-		vector.j = g_4687bc->j * 0.1f;
-		vector.k = g_4687bc->k * 0.1f;
+		vector.i = g_real_math_down3d->i * 0.1f;
+		vector.j = g_real_math_down3d->j * 0.1f;
+		vector.k = g_real_math_down3d->k * 0.1f;
 		collision.unknown24 = NONE;
 		if (collision_trace_line(0x24909c0d, &item->object.position, &vector, item->item.ignore_object_index, NONE, &collision) &&
 			(collision.type == 1 || collision.type == 3))
 		{
-			item->item.rest.surface.bsp_index = g_4686c4;
+			item->item.rest.surface.bsp_index = g_scenario_loaded_structure;
 			item->item.rest.surface.instance_index = collision.surface_index;
 			item->item.rest.surface.surface_index = collision.material_index;
 			item->item.rest.surface.surface_flags = collision.value_58;
@@ -315,8 +315,8 @@ bool __stdcall item_create(long item_index, long a, long b)
 	item->item.spin.cosine = 1.0f;
 	item->item.ignore_object_index = NONE;
 	item->item.unit_index = NONE;
-	item->item.spin.axis = *g_4687b0;
-	ITEM_GET(item_index)->item.creation_time = g_510c54->game_time;
+	item->item.spin.axis = *g_real_math_up3d;
+	ITEM_GET(item_index)->item.creation_time = g_game_time_globals->game_time;
 	item_update_scale(item_index);
 	return true;
 }
@@ -338,9 +338,9 @@ struct s_item_type_definition
 void callback_empty();
 bool __stdcall item_advance_tick(long object_index);
 struct s_object_base_type_definition;
-extern s_object_base_type_definition g_4678e8;
+extern s_object_base_type_definition g_object_type_base;
 
-s_item_type_definition g_467c08 =
+s_item_type_definition g_object_type_item =
 {
 	"item",
 	'item',
@@ -353,7 +353,7 @@ s_item_type_definition g_467c08 =
 		NULL, NULL, NULL, NULL,
 		(void *)item_advance_tick
 	},
-	{ &g_4678e8, &g_467c08 }
+	{ &g_object_type_base, &g_object_type_item }
 };
 
 void object_change_scale(long object_index, real scale, real seconds);
@@ -394,8 +394,8 @@ void item_update_scale(long item_index)
 
 	if (!TEST_FIELD_BIT(item->item.flag0))
 	{
-		s_item_definition *definition = (s_item_definition *)g_4e3b44[item->object.definition_index & 0xffff].bytes;
-		real value = g_4e6948->state == 2 ? definition->scale_multiplayer : definition->scale;
+		s_item_definition *definition = (s_item_definition *)g_tag_instances[item->object.definition_index & 0xffff].bytes;
+		real value = g_current_game_options->state == 2 ? definition->scale_multiplayer : definition->scale;
 
 		if (value > 0.0f)
 			scale = value < 0.5f ? 0.5f : (value > 3.0f ? 3.0f : value);
@@ -460,7 +460,7 @@ void item_update_held_by_player(long item_index)
 		item->item.flag3 = true;
 	else
 		item->item.flag3 = false;
-	if (((1 << ((s_item_header *)g_4e0300->data)[item_index & 0xffff].type) & 4) && TEST_FIELD_BIT(item->item.flag16c_6))
+	if (((1 << ((s_item_header *)g_object_headers->data)[item_index & 0xffff].type) & 4) && TEST_FIELD_BIT(item->item.flag16c_6))
 		game_engine_update_objective_holder(item_index);
 }
 
@@ -468,10 +468,10 @@ void item_update_held_by_player(long item_index)
 #include "slot_handler.h"
 static __forceinline long real_to_long(real value);
 
-/* random_real_between (0x259d0) on the first seed of g_4e7408, inlined */
+/* random_real_between (0x259d0) on the first seed of g_random_seeds, inlined */
 inline real item_real_random_range(real lower, real upper)
 {
-	dword *seed = &g_4e7408->unknown0;
+	dword *seed = &g_random_seeds->unknown0;
 	*seed = *seed * 0x19660d + 0x3c6ef35f;
 	return ((upper - lower) * ((real)(*seed >> 16) * (1.0f / 65535.0f)) + lower);
 }
@@ -481,7 +481,7 @@ inline real item_real_random_range(real lower, real upper)
 void item_start_detonation(long item_index)
 {
 	s_item *item = ITEM_GET(item_index);
-	s_item_definition *definition = (s_item_definition *)g_4e3b44[item->object.definition_index & 0xffff].bytes;
+	s_item_definition *definition = (s_item_definition *)g_tag_instances[item->object.definition_index & 0xffff].bytes;
 
 	if (item->item.value_12e == 0)
 	{
@@ -493,7 +493,7 @@ void item_start_detonation(long item_index)
 		owner.unknown0 = owner_item->object.location_c4;
 		owner.unknown8 = owner_item->object.location_c2;
 		effect_start_at_object_position(item_index, &owner, 0.0f, definition->effect_tag_index, 0.0f, NULL, NULL);
-		item->item.value_12e = (short)real_to_long((real)g_510c54->field_2_3 * delay);
+		item->item.value_12e = (short)real_to_long((real)g_game_time_globals->field_2_3 * delay);
 	}
 }
 
@@ -507,7 +507,7 @@ bool object_root_is_in_clusters(long object_index);
 
 struct s_predicted_resource_block;
 struct s_object_list;
-extern s_object_list *g_4de2f4;
+extern s_object_list *g_object_globals;
 bool predicted_resources_request(s_predicted_resource_block const *block, short mode);
 void __stdcall object_add_to_clusters(long object_index, long unknown);
 
@@ -517,11 +517,11 @@ void item_take_out_of_inventory(long object_index)
 {
 	s_item *item = ITEM_GET(object_index);
 	if (item->object.definition_index != NONE)
-		predicted_resources_request((s_predicted_resource_block *)(g_4e3b44[item->object.definition_index & 0xffff].bytes + 0xb4), 1);
+		predicted_resources_request((s_predicted_resource_block *)(g_tag_instances[item->object.definition_index & 0xffff].bytes + 0xb4), 1);
 	item->item.flag1 = false;
 	item = ITEM_GET(object_index);
 	item->object.flags &= ~0x80;
-	if (!(bool)((item->object.flags >> 8) & 1) && g_4de2f4 && *(byte *)g_4de2f4)
+	if (!(bool)((item->object.flags >> 8) & 1) && g_object_globals && *(byte *)g_object_globals)
 		object_add_to_clusters(object_index, 0);
 	item = ITEM_GET(object_index);
 	if (*(byte *)&item->object.flags & 1)
@@ -559,7 +559,7 @@ void item_put_in_inventory(long item_index)
 }
 
 struct s_slot_entry_list;
-extern s_slot_entry_list *g_4e0340;
+extern s_slot_entry_list *g_structure_collision_bsp;
 struct s_bsp3d;
 plane3f *bsp3d_get_plane(s_bsp3d const *bsp, long plane_index, plane3f *plane);
 real vector3f_normalize_get_length(vector3f *vector);
@@ -583,18 +583,18 @@ static inline void item_cross_product(vector3f const *a, vector3f const *b, vect
 void item_stand_upright(long object_index)
 {
 	s_item *item = ITEM_GET(object_index);
-	byte *definition = g_4e3b44[item->object.definition_index & 0xffff].bytes;
+	byte *definition = g_tag_instances[item->object.definition_index & 0xffff].bytes;
 	if (item->object.parent_index == NONE && !TEST_FIELD_BIT(item->object.flag7) &&
 		(definition[0xbc] & 1) && !(fabs(item->object.axes.up.k - 1.0f) < 0.0001f))
 	{
-		item->object.axes.up = *g_4687b0;
+		item->object.axes.up = *g_real_math_up3d;
 		vector3f *up = &item->object.axes.up;
 		vector3f *forward = &item->object.axes.forward;
 		vector3f side;
 		item_cross_product(&item->object.axes.up, &item->object.axes.forward, &side);
 		item_cross_product(&side, up, forward);
 		if (vector3f_normalize_get_length(forward) == 0.0f)
-			*forward = *g_4687a8;
+			*forward = *g_real_math_forward3d;
 		object_set_position_and_axes(object_index, &item->object.position, forward, up, &item->object.location, false);
 	}
 }
@@ -636,12 +636,12 @@ static __forceinline void item_support_plane_10cf80(s_item &item, plane3f &plane
 	short instance_index = item.item.rest.surface.instance_index;
 	if (instance_index == NONE)
 	{
-		s_item_collision_data *collision = (s_item_collision_data *)g_4e0340;
+		s_item_collision_data *collision = (s_item_collision_data *)g_structure_collision_bsp;
 		bsp3d_get_plane((s_bsp3d *)collision, collision->surfaces[item.item.rest.surface.surface_index].plane_index, &plane);
 	}
 	else
 	{
-		s_item_collision_bsp *bsp = (s_item_collision_bsp *)g_4e0348;
+		s_item_collision_bsp *bsp = (s_item_collision_bsp *)g_loaded_level_section;
 		s_item_collision_instance const &instance = bsp->instances[instance_index];
 		s_item_collision_data *collision = (s_item_collision_data *)(bsp->sections + instance.section_index * 0xc8 + 0x70);
 		bsp3d_get_plane((s_bsp3d *)collision, collision->surfaces[item.item.rest.surface.surface_index].plane_index, &plane);
@@ -658,9 +658,9 @@ void item_apply_impulse(vector3f const *impulse, long item_index, bool trigger_e
 	if (TEST_FIELD_BIT(item->item.flag7) || item->object.parent_index != NONE || (item->item.flag_byte & 1))
 		return;
 
-	if (trigger_effect && g_4e6948->state != 2)
+	if (trigger_effect && g_current_game_options->state != 2)
 	{
-		s_item_definition *definition = (s_item_definition *)g_4e3b44[item->object.definition_index & 0xffff].bytes;
+		s_item_definition *definition = (s_item_definition *)g_tag_instances[item->object.definition_index & 0xffff].bytes;
 		if (TEST_FIELD_BIT(definition->flag1))
 			item_start_detonation(item_index);
 	}
@@ -697,20 +697,20 @@ void item_apply_impulse(vector3f const *impulse, long item_index, bool trigger_e
 		if (item_marker_get(item_index, 0xc0000c1, &marker))
 			axis = marker.matrix.up;
 		else
-			axis = *g_4687b0;
-		spin_scale = random_real_between(&g_4e7408->unknown0, __FILE__, __LINE__, -1.5707964f, 1.5707964f);
+			axis = *g_real_math_up3d;
+		spin_scale = random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, -1.5707964f, 1.5707964f);
 		vector3f_scale(&axis, spin_scale, &spin);
 	}
 	else
 	{
-		dword *seed = &g_4e7408->unknown0;
+		dword *seed = &g_random_seeds->unknown0;
 		real speed = (real)sqrt((impulse->j * impulse->j + impulse->k * impulse->k) + impulse->i * impulse->i);
 		if (speed < 0.0001f)
 		{
 			*seed = *seed * 0x19660d + 0x3c6ef35f;
 			speed = (real)(*seed >> 16) * (1.0f / 65535.0f);
 		}
-		cross3f(g_4687b0, impulse, &spin);
+		cross3f(g_real_math_up3d, impulse, &spin);
 		if (!(vector3f_normalize_get_length(&spin) > 0.0f))
 			random_unit_vector(seed, &spin);
 		*seed = *seed * 0x19660d + 0x3c6ef35f;
@@ -775,11 +775,11 @@ long sound_play_at_position(s_sound_position const *position, real scale, long t
 // @retail 0x10c880
 void item_play_impact_effects(long item_index, vector3f const *velocity, s_item_impact const *impact, point3f const *point)
 {
-	s_item_header *headers = (s_item_header *)g_4e0300->data;
+	s_item_header *headers = (s_item_header *)g_object_headers->data;
 	s_item *item = headers[item_index & 0xffff].item;
-	s_item_impact_definition *definition = (s_item_impact_definition *)g_4e3b44[item->object.definition_index & 0xffff].bytes;
+	s_item_impact_definition *definition = (s_item_impact_definition *)g_tag_instances[item->object.definition_index & 0xffff].bytes;
 	vector3f direction = *velocity;
-	real scale = vector3f_normalize_or_default(&direction, g_4687bc) * (1.0f / 3.0f);
+	real scale = vector3f_normalize_or_default(&direction, g_real_math_down3d) * (1.0f / 3.0f);
 	scale = scale < 0.0f ? 0.0f : (scale > 1.0f ? 1.0f : scale);
 	long effect_index = definition->effect_index;
 	if (effect_index != NONE)
@@ -787,7 +787,7 @@ void item_play_impact_effects(long item_index, vector3f const *velocity, s_item_
 		long kind = definition->kind;
 		if (impact->type == 4)
 		{
-			s_item_impact_definition *other_definition = (s_item_impact_definition *)g_4e3b44[headers[impact->object_index & 0xffff].item->object.definition_index & 0xffff].bytes;
+			s_item_impact_definition *other_definition = (s_item_impact_definition *)g_tag_instances[headers[impact->object_index & 0xffff].item->object.definition_index & 0xffff].bytes;
 			kind = definition->kind > other_definition->kind ? other_definition->kind : definition->kind;
 		}
 		material_effects_play(effect_index, item_index, kind + 10, kind, impact->material,
@@ -798,7 +798,7 @@ void item_play_impact_effects(long item_index, vector3f const *velocity, s_item_
 		s_sound_position sound;
 		sound.position = *point;
 		sound.compressed_forward = vector3d_compress(&impact->normal);
-		sound.velocity = *g_4687a4;
+		sound.velocity = *g_real_math_zero_vector3d;
 		sound.location = item->object.location;
 		sound_play_at_position(&sound, scale, definition->sound_index);
 	}
@@ -822,7 +822,7 @@ void weapon_request_animations(long weapon_index, long unit_index);
 void item_set_owner_unit(long object_index, long owner_index)
 {
     long const *owner_reference = &owner_index;
-    s_record_pool *objects = g_4e0300;
+    s_record_pool *objects = g_object_headers;
     byte *data = objects->data;
     s_item *item = *(s_item **)(data + (object_index & 0xffff) * 12 + 8);
     byte *header = objects->data + (object_index & 0xffff) * 12;
@@ -857,10 +857,10 @@ void item_set_owner_unit(long object_index, long owner_index)
         item->item.flag7 = false;
         *(long *)((byte *)item + 0x28) = NONE;
         *(short *)((byte *)item + 0x2c) = NONE;
-        *(short *)((byte *)item + 0x2e) = g_4686c4;
+        *(short *)((byte *)item + 0x2e) = g_scenario_loaded_structure;
         item_update_scale(object_index);
         simulation_object_release_entity(object_index);
-        byte type = g_4e0300->data[(object_index & 0xffff) * 12 + 3];
+        byte type = g_object_headers->data[(object_index & 0xffff) * 12 + 3];
         if ((1 << type) & 4)
         {
             if (TEST_FIELD_BIT(item->item.flag16c_6))
@@ -873,23 +873,23 @@ void item_set_owner_unit(long object_index, long owner_index)
     else
     {
         long old_owner = item->item.unit_index;
-        if (g_4e6948->state == 1)
+        if (g_current_game_options->state == 1)
         {
             bool add = true;
             if (TEST_FIELD_BIT(item->item.flag3) && header[3] == 2 && weapon_has_ammunition(object_index) &&
                 !(((byte *)item)[0x12d] & 1))
                 add = false;
-            object_list_update(object_index, add, real_to_long((real)g_510c54->field_2_3 * 30.0f));
+            object_list_update(object_index, add, real_to_long((real)g_game_time_globals->field_2_3 * 30.0f));
         }
         data = objects->data;
         s_item *current = *(s_item **)(data + (object_index & 0xffff) * 12 + 8);
-        current->item.creation_time = g_510c54->game_time;
+        current->item.creation_time = g_game_time_globals->game_time;
         *item_flags &= 0xf6;
         item->item.unit_index = NONE;
         item_update_scale(object_index);
         simulation_object_create_entities(object_index);
-        byte type = g_4e0300->data[(object_index & 0xffff) * 12 + 3];
-        if (((1 << type) & 4) && TEST_FIELD_BIT(item->item.flag16c_6) && g_55e4d0[g_4e9ae8->engine_index])
+        byte type = g_object_headers->data[(object_index & 0xffff) * 12 + 3];
+        if (((1 << type) & 4) && TEST_FIELD_BIT(item->item.flag16c_6) && g_game_engine_table[g_multiplayer_match_state->engine_index])
             game_engine_on_objective_dropped(object_index, old_owner);
     }
     item_update_held_by_player(object_index);
@@ -951,7 +951,7 @@ void item_attach_to_unit_marker(long weapon_index, long unit_index, long parent_
     item_take_out_of_inventory(weapon_index);
     object_attach_by_markers(unit_index, parent_marker_name, weapon_index, marker_name);
     byte *unit = (byte *)ITEM_GET(unit_index);
-    s_item_definition *definition = (s_item_definition *)g_4e3b44[*(long *)unit & 0xffff].bytes;
+    s_item_definition *definition = (s_item_definition *)g_tag_instances[*(long *)unit & 0xffff].bytes;
     if (TEST_FIELD_BIT(definition->flag5))
     {
         s_item *item = ITEM_GET(weapon_index);
@@ -1013,7 +1013,7 @@ static inline void unreachable_case(void)
 void __stdcall item_update_motion(long object_index)
 {
 	s_item *item = ITEM_GET(object_index);
-	s_item_definition *definition = (s_item_definition *)g_4e3b44[item->object.definition_index & 0xffff].bytes;
+	s_item_definition *definition = (s_item_definition *)g_tag_instances[item->object.definition_index & 0xffff].bytes;
 
 	bool in_motion = bit_vector_test(&item->object.flags, 8);
 	if (in_motion)
@@ -1061,7 +1061,7 @@ void __stdcall item_update_motion(long object_index)
 					break;
 				case 4:
 					{
-						s_item_header *header = &((s_item_header *)g_4e0300->data)[collision.object_index & 0xffff];
+						s_item_header *header = &((s_item_header *)g_object_headers->data)[collision.object_index & 0xffff];
 
 						if ((1 << header->type) & 0x3c0)
 						{
@@ -1070,7 +1070,7 @@ void __stdcall item_update_motion(long object_index)
 						else
 						{
 							s_item *other = header->item;
-							s_object_definition *other_definition = (s_object_definition *)g_4e3b44[other->object.definition_index & 0xffff].bytes;
+							s_object_definition *other_definition = (s_object_definition *)g_tag_instances[other->object.definition_index & 0xffff].bytes;
 
 							can_rest = field_bit_test(other_definition->flags, 6);
 						}
@@ -1082,7 +1082,7 @@ void __stdcall item_update_motion(long object_index)
 					item->item.rest.slow_impact_count = 0;
 					end_point = collision.point;
 					item_align_to_surface(object_index, &collision.normal, &collision.point, &end_point);
-					velocity = *g_4687a4;
+					velocity = *g_real_math_zero_vector3d;
 					moved = false;
 					vector3f_scale(&collision.normal, dot3f(&angular_velocity, &collision.normal), &angular_velocity);
 					item->item.spin.axis = collision.normal;
@@ -1094,7 +1094,7 @@ void __stdcall item_update_motion(long object_index)
 					case 3:
 						word_flags_set(&item->item.flags, 5, true);
 						word_flags_set(&item->item.flags, 6, false);
-						item->item.rest.surface.bsp_index = g_4686c4;
+						item->item.rest.surface.bsp_index = g_scenario_loaded_structure;
 						item->item.rest.surface.instance_index = (short)collision.instance_index;
 						item->item.rest.surface.surface_index = (short)collision.surface_index;
 						item->item.rest.surface.surface_flags = collision.surface_flags;
@@ -1134,7 +1134,7 @@ void __stdcall item_update_motion(long object_index)
 					{
 						vector3f flow;
 
-						if (structure_get_surface_velocity(((s_item_collision_data *)g_4e0340)->surfaces[collision.surface_index].material_index, &flow))
+						if (structure_get_surface_velocity(((s_item_collision_data *)g_structure_collision_bsp)->surfaces[collision.surface_index].material_index, &flow))
 						{
 							real length = vector3f_normalize_get_length(&flow);
 
@@ -1174,7 +1174,7 @@ void __stdcall item_update_motion(long object_index)
 				item_update_spin(object_index);
 			bool keeps_active = bit_vector_test(&item->object.flags, 14);
 			if (keeps_active)
-				object_list_update(object_index, true, real_to_long((real)g_510c54->field_2_3 * 15.0f));
+				object_list_update(object_index, true, real_to_long((real)g_game_time_globals->field_2_3 * 15.0f));
 		}
 		if (TEST_FIELD_BIT(item->item.flag4))
 		{
@@ -1273,7 +1273,7 @@ bool __stdcall item_advance_tick(long object_index)
     s_item *item;
     byte *definition;
     item = ITEM_GET(object_index);
-    definition = g_4e3b44[item->object.definition_index & 0xffff].bytes;
+    definition = g_tag_instances[item->object.definition_index & 0xffff].bytes;
     bool result = false;
     if ((bool)((item->object.flags >> 8) & 1))
     {
@@ -1281,7 +1281,7 @@ bool __stdcall item_advance_tick(long object_index)
         {
             if (!(bool)((*(dword *)(definition + 0xbc) >> 2) & 1))
             {
-                if (TEST_FIELD_BIT(item->item.flag5) && item->item.rest.surface.bsp_index == g_4686c4)
+                if (TEST_FIELD_BIT(item->item.flag5) && item->item.rest.surface.bsp_index == g_scenario_loaded_structure)
                 {
                     if (item->item.rest.surface.surface_flags & 8)
                     {
@@ -1290,7 +1290,7 @@ bool __stdcall item_advance_tick(long object_index)
                             vector3f velocity;
 
                             word_flags_set(&item->item.flags, 5, false);
-                            vector3f_scale(g_4687bc, g_510c54->rate * g_51e9c4->unknown0, &velocity);
+                            vector3f_scale(g_real_math_down3d, g_game_time_globals->rate * g_physics_globals->unknown0, &velocity);
                             item_apply_impulse(&velocity, object_index, false);
                         }
                         result = true;
@@ -1310,7 +1310,7 @@ bool __stdcall item_advance_tick(long object_index)
                     {
                         vector3f velocity;
 
-                        vector3f_scale(g_4687bc, g_510c54->rate * g_51e9c4->unknown0, &velocity);
+                        vector3f_scale(g_real_math_down3d, g_game_time_globals->rate * g_physics_globals->unknown0, &velocity);
                         word_flags_set(&item->item.flags, 6, false);
                         item_apply_impulse(&velocity, object_index, false);
                     }
@@ -1332,7 +1332,7 @@ bool __stdcall item_advance_tick(long object_index)
         if (item->item.value_12e > 0)
         {
             --item->item.value_12e;
-            if (g_4e6948->mode != 4 && item->item.value_12e == 0)
+            if (g_current_game_options->mode != 4 && item->item.value_12e == 0)
             {
                 s_damage_owner owner;
                 object_get_owner(object_index, &owner);

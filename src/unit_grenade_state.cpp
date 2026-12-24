@@ -21,6 +21,6 @@ struct s_zoom_object_header
 // @retail 0xe70e0
 long unit_action_get_grenade_state(long unit_index)
 {
-	s_zoom_unit *unit = ((s_zoom_object_header *)g_4e0300->data)[unit_index & 0xffff].object;
+	s_zoom_unit *unit = ((s_zoom_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
 	return unit->zoom_levels[unit->zoom_index];
 }

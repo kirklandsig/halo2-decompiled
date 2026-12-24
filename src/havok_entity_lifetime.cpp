@@ -35,7 +35,7 @@ struct s_havok_entity_pointer_array
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
 			long *block = data;
-			g_memory_2d88a0->release_block(block, (capacity_and_flags & 0x7fffffff) * sizeof(long), 0x12);
+			g_havok_block_allocator->release_block(block, (capacity_and_flags & 0x7fffffff) * sizeof(long), 0x12);
 		}
 	}
 };
@@ -59,7 +59,7 @@ struct s_havok_inline_entity_observers
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
 			long *block = data;
-			g_memory_2d88a0->release_block(block, (capacity_and_flags & 0x7fffffff) * sizeof(long), 0x12);
+			g_havok_block_allocator->release_block(block, (capacity_and_flags & 0x7fffffff) * sizeof(long), 0x12);
 		}
 	}
 };

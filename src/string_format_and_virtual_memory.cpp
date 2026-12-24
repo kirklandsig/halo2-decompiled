@@ -72,7 +72,7 @@ struct s_memory_callbacks
 };
 
 // retail .rdata 0x453300
-extern const s_memory_callbacks g_453300 =
+extern const s_memory_callbacks g_virtual_memory_callback_table =
 {
 	callback_return_zero,
 	callback_ignore_argument,
@@ -80,8 +80,8 @@ extern const s_memory_callbacks g_453300 =
 	virtual_memory_free,
 };
 
-const void *g_479860 = (const void *)&g_453300.allocate;
-const void *g_479864 = (const void *)&g_453300;
+const void *g_virtual_memory_allocator = (const void *)&g_virtual_memory_callback_table.allocate;
+const void *g_null_memory_allocator = (const void *)&g_virtual_memory_callback_table;
 
 // Turns the console's language setting into the game's own language number, English by default.
 // @retail 0x11ca80

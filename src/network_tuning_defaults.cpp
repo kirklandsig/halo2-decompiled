@@ -5,7 +5,7 @@
 
 // @flags /O2 /arch:SSE /Gr
 
-s_network_configuration g_4ce040;
+s_network_configuration g_network_tuning_configuration;
 
 void network_configuration_set_event_defaults();
 void network_configuration_set_entity_creation_defaults();
@@ -873,11 +873,11 @@ PRIVATE bool __stdcall network_configuration_initialize_defaults(s_online_file *
 	return true;
 }
 
-extern wchar_t const g_450ab0[];
-s_online_file_definition g_467140 =
+extern wchar_t const g_network_configuration_filename[];
+s_online_file_definition g_network_configuration_file_definition =
 {
 	0,
-	g_450ab0,
+	g_network_configuration_filename,
 	0x23,
 	0,
 	network_configuration_initialize_defaults,
@@ -885,9 +885,9 @@ s_online_file_definition g_467140 =
 	0
 };
 
-s_online_file g_477058 =
+s_online_file g_network_configuration_online_file =
 {
-	&g_467140,
+	&g_network_configuration_file_definition,
 	0,
 	{ 0, 0, 0 },
 	1,

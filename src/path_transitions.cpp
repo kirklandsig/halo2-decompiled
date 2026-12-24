@@ -17,7 +17,7 @@ bool projectile_solve_ballistic_arc(real speed, real gravity_scale, point3f cons
     real *minimum_speed, real const *time_scale, real const *forced_speed, bool high_arc,
     vector3f *direction, real *speed_out, real *time_out, real *distance, real *vertical_speed, real *horizontal_speed);
 
-/* Settings read through g_4e034c +0xc8/+0xcc. */
+/* Settings read through g_globals_tag +0xc8/+0xcc. */
 struct s_transition_settings
 {
     byte unknown00[0x80];
@@ -67,13 +67,13 @@ bool path_is_jump_feasible(short type, point3f const *start, point3f const *alte
     point3f const *end, point3f const *alternate_end)
 {
     real speed = 0.f;
-    if (type >= 0 && type < 6 && ((s_transition_globals *)g_4e034c) && ((s_transition_globals *)g_4e034c)->count > 0)
-        speed = ((s_transition_globals *)g_4e034c)->settings->speeds[type];
+    if (type >= 0 && type < 6 && ((s_transition_globals *)g_globals_tag) && ((s_transition_globals *)g_globals_tag)->count > 0)
+        speed = ((s_transition_globals *)g_globals_tag)->settings->speeds[type];
     if (start->z > end->z || (alternate_start && alternate_end && alternate_start->z > alternate_end->z))
     {
         real maximum = 0.f;
-        if (type >= 0 && type < 6 && ((s_transition_globals *)g_4e034c) && ((s_transition_globals *)g_4e034c)->count > 0)
-            maximum = ((s_transition_globals *)g_4e034c)->settings->maximum_drops[type];
+        if (type >= 0 && type < 6 && ((s_transition_globals *)g_globals_tag) && ((s_transition_globals *)g_globals_tag)->count > 0)
+            maximum = ((s_transition_globals *)g_globals_tag)->settings->maximum_drops[type];
         real drop = start->z - end->z;
         if (alternate_start && alternate_end && !(drop > alternate_start->z - alternate_end->z))
             drop = alternate_start->z - alternate_end->z;
@@ -94,7 +94,7 @@ bool path_is_jump_feasible(short type, point3f const *start, point3f const *alte
 real path_get_jump_speed(short type)
 {
     real result = 0.f;
-    s_transition_globals *globals = (s_transition_globals *)g_4e034c;
+    s_transition_globals *globals = (s_transition_globals *)g_globals_tag;
     if (type >= 0 && type < 6 && globals && globals->count > 0)
         result = globals->settings->speeds[type];
     return result;
@@ -108,10 +108,10 @@ bool path_can_climb_height(point3f const *start, point3f const *end, s_path_sett
     long flags = ((dword)settings->unknown04 >> 10) & 6;
     for (short i = 0; i < 3; i++)
     {
-        if ((flags & (1 << i)) && i >= 0 && i < 3 && ((s_transition_globals *)g_4e034c) && ((s_transition_globals *)g_4e034c)->count > 0)
+        if ((flags & (1 << i)) && i >= 0 && i < 3 && ((s_transition_globals *)g_globals_tag) && ((s_transition_globals *)g_globals_tag)->count > 0)
         {
-            real_bounds bounds = { ((s_transition_globals *)g_4e034c)->settings->type_bounds[i].lo,
-                ((s_transition_globals *)g_4e034c)->settings->type_bounds[i].hi };
+            real_bounds bounds = { ((s_transition_globals *)g_globals_tag)->settings->type_bounds[i].lo,
+                ((s_transition_globals *)g_globals_tag)->settings->type_bounds[i].hi };
             real height = end->z - start->z;
             result = height >= bounds.lo && height <= bounds.hi;
             if (result) break;
@@ -126,7 +126,7 @@ bool path_can_vault_height(point3f const *start, point3f const *end, s_path_sett
 {
     bool result = false;
     long flags = settings->unknown04 & 3;
-    s_transition_globals *globals = (s_transition_globals *)g_4e034c;
+    s_transition_globals *globals = (s_transition_globals *)g_globals_tag;
     for (short i = 0; i < 2; i++)
     {
         if ((flags & (1 << i)) && i >= 0 && i < 2 && globals && globals->count > 0)
@@ -145,8 +145,8 @@ bool path_can_vault_height(point3f const *start, point3f const *end, s_path_sett
 bool path_marker_is_upright(s_object_marker const *marker)
 {
     bool result = false;
-    if (g_4687b0->k * marker->matrix.forward.k + g_4687b0->j * marker->matrix.forward.j +
-        marker->matrix.forward.i * g_4687b0->i > 0.95f)
+    if (g_real_math_up3d->k * marker->matrix.forward.k + g_real_math_up3d->j * marker->matrix.forward.j +
+        marker->matrix.forward.i * g_real_math_up3d->i > 0.95f)
         result = true;
     return result;
 }
@@ -241,7 +241,7 @@ bool path_choose_leap_marker(long actor_index, long object_index, real distance,
         for (short i = 0; i < count; i++)
         {
             s_object_marker *marker = &markers[i];
-            real alignment = dot3f(&marker->matrix.forward, g_4687b0);
+            real alignment = dot3f(&marker->matrix.forward, g_real_math_up3d);
             if (alignment > 0.95f)
             {
                 vector3f delta;
@@ -325,7 +325,7 @@ bool path_choose_climb_marker(long actor_index, long object_index, real distance
         short count = path_collect_climb_markers(object_index, markers, 32, character->marker_flags);
         for (short i = 0; i < count; i++)
         {
-            if (dot3f(&markers[i].matrix.forward, g_4687b0) > 0.95f)
+            if (dot3f(&markers[i].matrix.forward, g_real_math_up3d) > 0.95f)
             {
                 vector3f segment;
                 scale_vector3d_bx(&markers[i].matrix.up, markers[i].unknown6c, &segment);
@@ -364,7 +364,7 @@ bool path_choose_vault_marker(long actor_index, long object_index, real distance
         short count = path_collect_vault_markers(object_index, markers, 32, character->marker_flags);
         for (short i = 0; i < count; i++)
         {
-            if (dot3f(&markers[i].matrix.forward, g_4687b0) > 0.95f)
+            if (dot3f(&markers[i].matrix.forward, g_real_math_up3d) > 0.95f)
             {
                 point3f candidate;
                 path_project_onto_marker(&markers[i], &actor->position, distance, &candidate);
@@ -402,7 +402,7 @@ bool path_build_animation_start_transform(long object_index, long mode, long set
     struct { transform4x3f local, world; } matrices;
     if (unit_animation_get_start_matrix(object_index, mode, set, 3, &matrices.local, false))
     {
-        matrix4x3_from_position_and_axes(&matrices.world, position, forward, g_4687b0);
+        matrix4x3_from_position_and_axes(&matrices.world, position, forward, g_real_math_up3d);
         matrix4x3_concatenate(&matrices.world, &matrices.local, out);
         result = true;
     }
@@ -427,12 +427,12 @@ bool path_align_animation_starts(long actor_index, long mode, long set, long tar
         if (out_forward) *out_forward = matrices.local.forward;
         if (location || node_index)
         {
-            s_transition_path_block *block = (s_transition_path_block *)g_4e0348;
+            s_transition_path_block *block = (s_transition_path_block *)g_loaded_level_section;
             s_pathfinding_data *volatile data = NULL;
             if (block->count > 0) data = block->data;
             s_transition_collision collision;
             collision.prefix.unknown24 = NONE;
-            long node = path_probe_ground_along_axis(g_4687b0, &matrices.local.position, location, &collision.prefix);
+            long node = path_probe_ground_along_axis(g_real_math_up3d, &matrices.local.position, location, &collision.prefix);
             if (node_index) *node_index = node;
         }
         result = true;
@@ -458,12 +458,12 @@ bool path_get_animation_start_location(long actor_index, long mode, long set, po
             if (out_forward) *out_forward = matrix.forward;
             if (location || node_index)
             {
-                s_transition_path_block *block = (s_transition_path_block *)g_4e0348;
+                s_transition_path_block *block = (s_transition_path_block *)g_loaded_level_section;
                 s_pathfinding_data *volatile data = NULL;
                 if (block->count > 0) data = block->data;
                 s_transition_collision collision;
                 collision.prefix.unknown24 = NONE;
-                long node = path_probe_ground_along_axis(g_4687b0, &matrix.position, location, &collision.prefix);
+                long node = path_probe_ground_along_axis(g_real_math_up3d, &matrix.position, location, &collision.prefix);
                 if (node_index) *node_index = node;
             }
             result = true;
@@ -475,12 +475,12 @@ bool path_get_animation_start_location(long actor_index, long mode, long set, po
         if (out_forward) *out_forward = *forward;
         if (node_index || location)
         {
-            s_transition_path_block *block = (s_transition_path_block *)g_4e0348;
+            s_transition_path_block *block = (s_transition_path_block *)g_loaded_level_section;
             s_pathfinding_data *volatile data = NULL;
             if (block->count > 0) data = block->data;
             s_transition_collision collision;
             collision.prefix.unknown24 = NONE;
-            long node = path_probe_ground_along_axis(g_4687b0, *position_reference, location, &collision.prefix);
+            long node = path_probe_ground_along_axis(g_real_math_up3d, *position_reference, location, &collision.prefix);
             if (node_index) *node_index = node;
         }
         result = true;

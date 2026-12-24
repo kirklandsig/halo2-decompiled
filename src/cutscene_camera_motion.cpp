@@ -2,7 +2,7 @@
 #include "projection_storage.h"
 /* CUTSCENE_CAMERA_MOTION.CPP: the scripted camera (0x16bd10..0x16c6ea): the
    velocity profile of a camera pan, cutscene camera points, animated
-   cameras. The state lives at g_510c6c (camera_lifecycle.cpp); its mode
+   cameras. The state lives at g_camera_scripting_globals (camera_lifecycle.cpp); its mode
    picks which view of the bytes at +0x40 is current. camera_scripting_view.cpp
    holds three more functions of this file (0x16c2b0, 0x16c6f0, 0x16c740). */
 
@@ -63,7 +63,7 @@ struct s_camera_animation_state
 	short cutscene_flag_index;
 };
 
-/* the scripted camera (g_510c6c, 0x78 bytes) */
+/* the scripted camera (g_camera_scripting_globals, 0x78 bytes) */
 struct s_camera_scripting_state
 {
 	byte unknown00;
@@ -87,8 +87,8 @@ struct s_camera_scripting_state
 };
 
 struct s_unknown_78;
-extern s_unknown_78 *g_510c6c;
-#define camera_scripting_state ((s_camera_scripting_state *)g_510c6c)
+extern s_unknown_78 *g_camera_scripting_globals;
+#define camera_scripting_state ((s_camera_scripting_state *)g_camera_scripting_globals)
 
 /* the scenario's cutscene camera points (0x40 bytes) and flags (0x38 bytes) */
 struct s_cutscene_camera_point
@@ -116,7 +116,7 @@ struct s_camera_scenario_view
 	s_cutscene_camera_point *camera_points;
 };
 
-#define camera_scenario ((s_camera_scenario_view *)g_4e0350)
+#define camera_scenario ((s_camera_scenario_view *)g_scenario)
 
 void matrix4x3_from_euler_angles(real a, real b, real c, transform4x3f *out);
 quaternionf *quaternion_from_matrix3x3(matrix3x3 const *matrix, quaternionf *out);
@@ -134,7 +134,7 @@ bool unit_is_playing_scripted_animation(long unit_index);
 void object_get_root_matrix(long object_index, transform4x3f *matrix);
 long camera_scripting_get_first_person_unit(void);
 s_animation *animation_graph_resolve_and_request(s_graph_tag *graph, c_animation_in_graph animation_id);
-extern point3f *g_468788;
+extern point3f *g_real_math_origin3d;
 void camera_request_visible_resources(transform4x3f const *matrix);
 void camera_modes_update(real elapsed);
 void __stdcall camera_observer_update_all(real dt);
@@ -144,7 +144,7 @@ static __forceinline long real_to_long(real value);
 
 static inline long camera_seconds_to_ticks_round(real seconds)
 {
-	return real_to_long((real)g_510c54->field_2_3 * seconds);
+	return real_to_long((real)g_game_time_globals->field_2_3 * seconds);
 }
 
 /* the cross product a x b, its components computed before the stores (the shared
@@ -283,7 +283,7 @@ void camera_scripting_start_animation(long animation_graph_index, long animation
 				camera->animation.cutscene_flag_index = cutscene_flag_index;
 				camera->animation.graph_tag_index = animation_graph_index;
 				camera->animation.animation_name = animation_name;
-				camera->animation.start_time = g_510c54->game_time;
+				camera->animation.start_time = g_game_time_globals->game_time;
 				camera->ticks = camera_seconds_to_ticks_round(((real)frame_count - 1.0f) * (1.0f / 30.0f));
 				if (unit_index != NONE && object_try_get(unit_index, 3) && unit_is_playing_scripted_animation(unit_index))
 				{
@@ -410,7 +410,7 @@ void camera_scripting_pan_to_point(short camera_point_index, short ticks)
 		rotation.up = matrix.up;
 		rotation.left = matrix.left;
 		quaternion_from_matrix3x3(&rotation, &pan->rotation);
-		pan->start_time = g_510c54->game_time;
+		pan->start_time = g_game_time_globals->game_time;
 		camera_velocity_profile_new(&pan->profile, (real)ticks * (1.0f / 30.0f), 0.0f, 0.0f, 1.0f, 1.0f);
 	}
 	else
@@ -443,7 +443,7 @@ void camera_scripting_pan_between_points(short camera_point_index, short target_
 		pan->position = point->position;
 		matrix4x3_from_euler_angles(point->orientation[0], point->orientation[1], point->orientation[2], &matrix);
 		quaternion_from_matrix3x3(&matrix.rotation, &pan->rotation);
-		pan->start_time = g_510c54->game_time;
+		pan->start_time = g_game_time_globals->game_time;
 	}
 	else
 	{
@@ -467,7 +467,7 @@ struct s_camera_object_header
 
 static inline void *camera_tag_get(long tag_index)
 {
-	return g_4e3b44[tag_index & 0xffff].bytes;
+	return g_tag_instances[tag_index & 0xffff].bytes;
 }
 
 // Requests resources visible at a camera animation frame after applying any object and flag transforms.
@@ -493,7 +493,7 @@ void camera_scripting_frame_request_resources(long animation_graph_index, long a
 			state.animation_matrix_get(animation_id, (real)frame * (1.0f / 30.0f), 0, &matrix);
 			if (*object_index_reference != NONE)
 			{
-				s_camera_object *object = ((s_camera_object_header *)g_4e0300->data)[*object_index_reference & 0xffff].object;
+				s_camera_object *object = ((s_camera_object_header *)g_object_headers->data)[*object_index_reference & 0xffff].object;
 				byte *object_definition = (byte *)camera_tag_get(object->definition_index);
 				byte *model = (byte *)camera_tag_get(*(long *)(object_definition + 0x38));
 				byte *render_model = (byte *)camera_tag_get(*(long *)(model + 0x4));
@@ -578,20 +578,20 @@ bool camera_scripting_animation_matrix_get(transform4x3f *matrix, real *seconds_
 		unit_index = camera_scripting_state->object_index;
 		if (unit_index != NONE && object_try_get(unit_index, 3) && unit_is_playing_scripted_animation(unit_index))
 		{
-			s_camera_unit *unit = ((s_camera_unit_header *)g_4e0300->data)[unit_index & 0xffff].unit;
+			s_camera_unit *unit = ((s_camera_unit_header *)g_object_headers->data)[unit_index & 0xffff].unit;
 			s_camera_unit_animation *unit_animation = (s_camera_unit_animation *)((byte *)unit + unit->animation_offset);
 
 			seconds = camera_unit_animation_seconds(unit_animation);
 		}
 		else
 		{
-			seconds = (real)(g_510c54->game_time - camera_animation->start_time) * g_510c54->rate;
+			seconds = (real)(g_game_time_globals->game_time - camera_animation->start_time) * g_game_time_globals->rate;
 		}
 		*seconds_out = seconds;
 		state.animation_matrix_get(animation_id, seconds, 0, &animation_matrix);
 		if (!point3f_is_in_world_bounds(&animation_matrix.position))
 		{
-			animation_matrix.position = *g_468788;
+			animation_matrix.position = *g_real_math_origin3d;
 		}
 		if (camera_animation->cutscene_flag_index != NONE)
 		{
@@ -618,7 +618,7 @@ bool camera_scripting_animation_matrix_get(transform4x3f *matrix, real *seconds_
 struct s_bsp3d;
 long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
 long structure_leaf_cluster_get(long leaf_index);
-extern s_bsp3d *g_4e033c;
+extern s_bsp3d *g_structure_bsp3d;
 void camera_get_first_person_view(long object_index, point3f *position, vector3f *forward);
 
 struct s_camera_leaf
@@ -635,12 +635,12 @@ struct s_camera_leaves_view
 
 static __forceinline long camera_cluster_from_point(point3f *point)
 {
-	long leaf_index = bsp3d_find_leaf(g_4e033c, 0, point);
+	long leaf_index = bsp3d_find_leaf(g_structure_bsp3d, 0, point);
 	long result;
 
 	if (leaf_index != NONE)
 	{
-		result = ((s_camera_leaves_view *)g_4e0348)->leaves[leaf_index].cluster_index;
+		result = ((s_camera_leaves_view *)g_loaded_level_section)->leaves[leaf_index].cluster_index;
 	}
 	else
 	{
@@ -672,7 +672,7 @@ long camera_scripting_cluster_get(void)
 
 			if (camera_scripting_animation_matrix_get(&matrix, &seconds))
 			{
-				result = structure_leaf_cluster_get(bsp3d_find_leaf(g_4e033c, 0, &matrix.position));
+				result = structure_leaf_cluster_get(bsp3d_find_leaf(g_structure_bsp3d, 0, &matrix.position));
 			}
 		}
 		break;
@@ -686,7 +686,7 @@ long camera_scripting_cluster_get(void)
 				vector3f forward;
 
 				camera_get_first_person_view(object_index, &position, &forward);
-				result = structure_leaf_cluster_get(bsp3d_find_leaf(g_4e033c, 0, &position));
+				result = structure_leaf_cluster_get(bsp3d_find_leaf(g_structure_bsp3d, 0, &position));
 			}
 		}
 		break;
@@ -716,7 +716,7 @@ struct s_observer_command
 	real unknowna4;
 };
 
-extern real g_54e854;
+extern real g_camera_default_fov;
 
 /* retail's call sets up ECX (up), EDX (forward) and then EAX (out): register arguments are set up last to first */
 matrix3x3 *matrix3x3_from_axes(matrix3x3 *out, vector3f const *forward, vector3f const *up);
@@ -728,7 +728,7 @@ bool cutscene_is_playing(void);
 
 PRIVATE inline real game_ticks_to_seconds(long ticks)
 {
-	real seconds = (real)ticks * g_510c54->rate;
+	real seconds = (real)ticks * g_game_time_globals->rate;
 
 	return seconds;
 }
@@ -737,12 +737,12 @@ PRIVATE inline real game_ticks_to_seconds(long ticks)
 // @retail 0x16c840
 void __stdcall camera_scripting_on_director_update(long user_index, long unused, s_observer_command *command)
 {
-	real time_scale = g_510c54->scale;
+	real time_scale = g_game_time_globals->scale;
 	s_camera_scripting_state *camera;
 	real field_of_view;
 
 	command->flags = 8;
-	if (g_510c54->active && g_510c54->unknown01)
+	if (g_game_time_globals->active && g_game_time_globals->unknown01)
 	{
 		command->flags = 0x28;
 	}
@@ -773,9 +773,9 @@ void __stdcall camera_scripting_on_director_update(long user_index, long unused,
 						real length_squared;
 						real t;
 
-						command->object_matrix.forward = *g_4687a8;
-						command->object_matrix.up = *g_4687b0;
-						command->object_matrix.left = *g_4687ac;
+						command->object_matrix.forward = *g_real_math_forward3d;
+						command->object_matrix.up = *g_real_math_up3d;
+						command->object_matrix.left = *g_real_math_left3d;
 						plane.n = camera->point.left;
 						plane.d = dot3f((vector3f *)&command->object_matrix.position, &plane.n);
 						length_squared = dot3f(&plane.n, &camera->point.left);
@@ -791,9 +791,9 @@ void __stdcall camera_scripting_on_director_update(long user_index, long unused,
 					}
 					break;
 				case 1:
-					command->object_matrix.forward = *g_4687a8;
-					command->object_matrix.up = *g_4687b0;
-					command->object_matrix.left = *g_4687ac;
+					command->object_matrix.forward = *g_real_math_forward3d;
+					command->object_matrix.up = *g_real_math_up3d;
+					command->object_matrix.left = *g_real_math_left3d;
 					break;
 				}
 				command->flags |= 0x40;
@@ -813,7 +813,7 @@ void __stdcall camera_scripting_on_director_update(long user_index, long unused,
 				{
 					distance = 0.0f;
 				}
-				command->position = *g_468788;
+				command->position = *g_real_math_origin3d;
 				command->distance = 0.0f - distance;
 				/* retail forms cosine * offset.i ahead of sine * offset.j and keeps the cosine in
 				   the dead argument home (+0x64), the sine at +0x10; the compiler orders the two
@@ -840,7 +840,7 @@ void __stdcall camera_scripting_on_director_update(long user_index, long unused,
 		break;
 	case _camera_scripting_mode_pan:
 		{
-			real t = camera_velocity_profile_evaluate(&camera->pan.profile, g_510c54->game_time - camera->pan.start_time);
+			real t = camera_velocity_profile_evaluate(&camera->pan.profile, g_game_time_globals->game_time - camera->pan.start_time);
 			quaternionf rotation;
 
 			command->timer = 0.0f;
@@ -896,7 +896,7 @@ void __stdcall camera_scripting_on_director_update(long user_index, long unused,
 	}
 
 	camera = camera_scripting_state;
-	field_of_view = g_54e854;
+	field_of_view = g_camera_default_fov;
 	camera->active = false;
 	if (cutscene_is_playing() && camera->field_of_view_target != 0.0f)
 	{

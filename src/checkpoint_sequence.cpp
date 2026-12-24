@@ -1,18 +1,18 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* CHECKPOINT_SEQUENCE.CPP: the checkpoint sequence the scripts start (g_4701ec:
+/* CHECKPOINT_SEQUENCE.CPP: the checkpoint sequence the scripts start (g_checkpoint_sequence_globals:
    when the game may save, retried for a while) and the lifecycle callbacks
-   of entry 66 (g_51ebf8, the time of the last attempt) */
+   of entry 66 (g_checkpoint_last_save_time, the time of the last attempt) */
 
 #include "base_definitions.h"
 #include "game_state_memory.h"
 #include "globals.h"
 #include "slot_handler.h"
 
-long *g_51ebf8;
+long *g_checkpoint_last_save_time;
 
-/* the state at g_510c50 (cutscene_state.cpp) as seen here */
+/* the state at g_cutscene_globals (cutscene_state.cpp) as seen here */
 struct s_cutscene_globals;
-extern s_cutscene_globals *g_510c50;
+extern s_cutscene_globals *g_cutscene_globals;
 
 struct s_checkpoint_cutscene_view
 {
@@ -20,14 +20,14 @@ struct s_checkpoint_cutscene_view
 	bool active;
 };
 
-/* g_4e8c20 as seen here: a flag at +5 */
+/* g_local_player_assignments as seen here: a flag at +5 */
 struct s_checkpoint_players_globals_view
 {
 	byte unknown00[5];
 	bool flag5;
 };
 
-/* the players (g_4e8c24) as seen here: the unit */
+/* the players (g_player_records) as seen here: the unit */
 struct s_checkpoint_player_view
 {
 	byte unknown00[0x2c];
@@ -42,7 +42,7 @@ struct s_checkpoint_unit_view
 	short unknown106;
 };
 
-/* the actors (g_4f55f0) as seen here */
+/* the actors (g_actors) as seen here */
 struct s_checkpoint_actor_view
 {
 	byte unknown000[0x18];
@@ -66,7 +66,7 @@ void main_request_checkpoint_save(void);
 
 PRIVATE inline long game_seconds_to_ticks_round(real seconds)
 {
-	real ticks = g_510c54->field_2_3 * seconds;
+	real ticks = g_game_time_globals->field_2_3 * seconds;
 	long result;
 
 	__asm
@@ -81,7 +81,7 @@ long game_time_clock_tick_count(void);
 
 PRIVATE inline bool checkpoint_cooldown_is_over(void)
 {
-	if (*g_51ebf8 == NONE || game_time_clock_tick_count() > *g_51ebf8 + game_seconds_to_ticks_round(10.0f))
+	if (*g_checkpoint_last_save_time == NONE || game_time_clock_tick_count() > *g_checkpoint_last_save_time + game_seconds_to_ticks_round(10.0f))
 		return true;
 	return false;
 }
@@ -90,15 +90,15 @@ PRIVATE inline bool checkpoint_cooldown_is_over(void)
 // @retail 0x225f80
 void checkpoint_sequence_allocate(void)
 {
-	g_51ebf8 = (long *)game_state_reserve_block("unknown", "unknown", sizeof(long));
+	g_checkpoint_last_save_time = (long *)game_state_reserve_block("unknown", "unknown", sizeof(long));
 }
 
 // Clears the last save time and cancels any pending checkpoint at the start of a map.
 // @retail 0x225fc0
 void checkpoint_sequence_reset(void)
 {
-	*g_51ebf8 = NONE;
-	g_4701ec.stage = 0;
+	*g_checkpoint_last_save_time = NONE;
+	g_checkpoint_sequence_globals.stage = 0;
 }
 
 // Checks that no projectile, detonation, nearby effect, unit action or enemy threat blocks a checkpoint.
@@ -129,7 +129,7 @@ void checkpoint_restore_player_vitality(void)
 	s_record_pool_iterator iterator;
 	s_checkpoint_player_view *player;
 
-	iterator.data = g_4e8c24;
+	iterator.data = g_player_records;
 	iterator.index = NONE;
 	while ((player = (s_checkpoint_player_view *)data_iterator_next_inlined(&iterator)) != NULL)
 	{
@@ -152,7 +152,7 @@ bool checkpoint_can_save(void)
 {
 	bool result = true;
 
-	g_4701ec.unknown10 = NONE;
+	g_checkpoint_sequence_globals.unknown10 = NONE;
 	if (checkpoint_cooldown_is_active())
 	{
 		result = false;
@@ -163,28 +163,28 @@ bool checkpoint_can_save(void)
 
 		if (actor_index != NONE)
 		{
-			g_4701ec.unknown10 = ((s_checkpoint_actor_view *)g_4f55f0->data)[actor_index & 0xffff].unknown18;
+			g_checkpoint_sequence_globals.unknown10 = ((s_checkpoint_actor_view *)g_actors->data)[actor_index & 0xffff].unknown18;
 			result = false;
 		}
-		else if (projectile_find_first(&g_4701ec.unknown10))
+		else if (projectile_find_first(&g_checkpoint_sequence_globals.unknown10))
 			result = false;
-		else if (items_find_detonating(&g_4701ec.unknown10))
+		else if (items_find_detonating(&g_checkpoint_sequence_globals.unknown10))
 			result = false;
 		else if (effects_any_near_player())
 			result = false;
-		else if (units_find_attacking_or_dying(&g_4701ec.unknown10))
+		else if (units_find_attacking_or_dying(&g_checkpoint_sequence_globals.unknown10))
 			result = false;
-		else if (players_find_ungrounded_unit(&g_4701ec.unknown10))
+		else if (players_find_ungrounded_unit(&g_checkpoint_sequence_globals.unknown10))
 			result = false;
-		else if (players_find_shield_depleted_unit(&g_4701ec.unknown10))
+		else if (players_find_shield_depleted_unit(&g_checkpoint_sequence_globals.unknown10))
 			result = false;
-		else if (((s_checkpoint_players_globals_view *)g_4e8c20)->flag5)
+		else if (((s_checkpoint_players_globals_view *)g_local_player_assignments)->flag5)
 			result = false;
-		else if (g_4e6948->flag1121)
+		else if (g_current_game_options->flag1121)
 			result = false;
-		else if (vehicle_find_moving_near_player(&g_4701ec.unknown10))
+		else if (vehicle_find_moving_near_player(&g_checkpoint_sequence_globals.unknown10))
 			result = false;
-		else if (vehicle_find_wreck_pending_damage(&g_4701ec.unknown10))
+		else if (vehicle_find_wreck_pending_damage(&g_checkpoint_sequence_globals.unknown10))
 			result = false;
 	}
 	return result;
@@ -194,33 +194,33 @@ bool checkpoint_can_save(void)
 // @retail 0x226050
 void checkpoint_sequence_update(void)
 {
-	s_checkpoint_cutscene_view *state = (s_checkpoint_cutscene_view *)g_510c50;
+	s_checkpoint_cutscene_view *state = (s_checkpoint_cutscene_view *)g_cutscene_globals;
 
 	if (state && state->active)
 	{
-		if (g_4701ec.stage == 4)
+		if (g_checkpoint_sequence_globals.stage == 4)
 		{
-			if (g_4e6948->flag1121)
+			if (g_current_game_options->flag1121)
 			{
-				g_4701ec.stage = 0;
+				g_checkpoint_sequence_globals.stage = 0;
 			}
 			else
 			{
-				g_4701ec.stage = 0;
+				g_checkpoint_sequence_globals.stage = 0;
 				main_request_checkpoint_save();
 			}
 		}
 	}
-	else if (g_4701ec.stage > 0)
+	else if (g_checkpoint_sequence_globals.stage > 0)
 	{
 		bool save = false;
-		s_game_time_globals *game_time = g_510c54;
+		s_game_time_globals *game_time = g_game_time_globals;
 
-		if (g_4701ec.stage >= 3)
+		if (g_checkpoint_sequence_globals.stage >= 3)
 		{
-			if (g_4e6948->flag1121)
+			if (g_current_game_options->flag1121)
 			{
-				g_4701ec.stage = 0;
+				g_checkpoint_sequence_globals.stage = 0;
 			}
 			else
 			{
@@ -229,37 +229,37 @@ void checkpoint_sequence_update(void)
 		}
 		else
 		{
-			if (g_4701ec.unknown4 > 0)
+			if (g_checkpoint_sequence_globals.unknown4 > 0)
 			{
-				g_4701ec.unknown4--;
+				g_checkpoint_sequence_globals.unknown4--;
 			}
 			else
 			{
 				if (checkpoint_can_save())
 				{
-					if (++g_4701ec.unknownc >= 3)
+					if (++g_checkpoint_sequence_globals.unknownc >= 3)
 						save = true;
 				}
 				else
 				{
-					g_4701ec.unknownc = 0;
+					g_checkpoint_sequence_globals.unknownc = 0;
 				}
-				g_4701ec.unknown4 = real_to_long(game_time->field_2_3 * 0.33f);
+				g_checkpoint_sequence_globals.unknown4 = real_to_long(game_time->field_2_3 * 0.33f);
 			}
 		}
 
 		if (save)
 		{
-			g_4701ec.stage = 0;
+			g_checkpoint_sequence_globals.stage = 0;
 			checkpoint_restore_player_vitality();
 			main_request_checkpoint_save();
-			*g_51ebf8 = g_510c54->game_time;
+			*g_checkpoint_last_save_time = g_game_time_globals->game_time;
 			return;
 		}
-		if (g_4701ec.stage != 2 &&
-			(real)(game_time->game_time - g_4701ec.start_time) * game_time->rate >= 8.0f)
+		if (g_checkpoint_sequence_globals.stage != 2 &&
+			(real)(game_time->game_time - g_checkpoint_sequence_globals.start_time) * game_time->rate >= 8.0f)
 		{
-			g_4701ec.stage = 0;
+			g_checkpoint_sequence_globals.stage = 0;
 		}
 	}
 }

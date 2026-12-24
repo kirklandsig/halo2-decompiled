@@ -107,7 +107,7 @@ PLAY_OUT = os.path.join(ROOT, "build", "play")
 MENUS_OUT = os.path.join(ROOT, "build", "menus")
 SRC = os.path.join(ROOT, "src")
 
-# The window manager (g_54d598, include/window_channels.h; its size and two
+# The window manager (g_window_manager, include/window_channels.h; its size and two
 # field offsets are checked there): the 'current' screen pointer of each
 # window, by channel and index as window_manager_get_channel_window maps them, and the
 # screen's id (c_ui_screen::screen_id, +0x70). Channels from the top
@@ -129,7 +129,7 @@ DIALOG_ID = 0x610
 DIALOG_WINDOWS = [("0", 0x40c), ("1.4", 0x3d4), ("3.4", 0x2bc), ("5.3", 0x15c), ("5.2", 0x11c), ("5.1", 0xdc),
                   ("5.0", 0x9c)]
 DIALOG_SCREENS = (7, 8, 0xf0)
-MANAGER = "g_54d598"
+MANAGER = "g_window_manager"
 # --times: beside a path's table, what was read at each of its frames
 # (frames.py), and the graphics device's own times of each
 FRAMES_KEPT, PARTS_KEPT = ".frames.tsv", ".parts.tsv"
@@ -142,14 +142,14 @@ PARTS_ENV = "HALO2_PORT_GRAPHICS_TIMES"
 # lobby's game options opened, and the setting whose values are listed.
 SCREEN_DETAILS = {0xdd: (0xc9c, "category"), 0xde: (0xc9c, "category"), 0xdf: (0x9b4, "setting")}
 
-# The input globals (g_4e61b8, include/input_gamepads.h, which checks the
+# The input globals (g_input_globals, include/input_gamepads.h, which checks the
 # layout; test.py checks these offsets under the console's layout): four
 # gamepads' states from +0x24, 0x48 bytes each; in each, the frames each
 # analog button has been down from +0x10 (A, B, X, Y first) and each
 # digital button's from +0x18 (d-pad up, down, left, right, start, back).
 # input_read_gamepads adds one a read while the button is down and clears it
 # when it is up; an analog button's count follows its state one read late.
-INPUT = "g_4e61b8"
+INPUT = "g_input_globals"
 INPUT_STATES = 0x24
 INPUT_STATE_SIZE = 0x48
 INPUT_PADS = 4
@@ -205,11 +205,11 @@ GAME_START = "--game-start"
 # --campaign beside it: the script goes through the campaign's menus on
 # purpose, so nothing stops its run.
 CAMPAIGN = "--campaign"
-# The game's time globals (g_510c54 points to them, include/globals.h):
+# The game's time globals (g_game_time_globals points to them, include/globals.h):
 # their first byte is set while a level runs, and the long at +8 counts the
 # level's ticks from 0. The runner reads the tick for its finish countdown
 # lines (read_facts), not for a level's start, which the runtime counts.
-TIME_GLOBALS = "g_510c54"
+TIME_GLOBALS = "g_game_time_globals"
 FILM = showing.FILM
 TIME_ACTIVE = 0x0
 TIME_TICK = 0x8
@@ -313,14 +313,14 @@ GUARD_SCREENS = {0xda: "campaign options", 0xd1: "campaign options", 0xb: "level
 # on the host sets the session's countdown flag at once
 # (network_session_set_countdown, src/network_session_host_and_peers.cpp); the countdown
 # runs 10 s or more, and the map copies after it, before the game starts.
-# The session manager (g_527330, s_session_states,
+# The session manager (g_session_lifecycle_state, s_session_states,
 # include/party_and_match_sessions.h) holds its state (network_session_manager_current_state: 0 none, 1 pre
 # game, 2 start game, 3 in game, 4 post game, 5 joining, 6 matchmaking, 7
 # start match, 8 in match, 9 post match) and its current session
 # (c_network_game_session, include/network_session_records.h: its state, live from 3 to 8, and
 # the countdown flag at +0x49a8). Offsets of the console's layout (test.py
 # checks them with clang).
-SESSION_MANAGER = "g_527330"
+SESSION_MANAGER = "g_session_lifecycle_state"
 MANAGER_INITIALIZED = 0x0
 MANAGER_STATE = 0x4
 MANAGER_SESSION = 0x34
@@ -333,7 +333,7 @@ SESSION_PLAYERS = 0x1118
 SESSION_LIVE = range(3, 9)
 START_STATES = {2: "start game", 3: "in game", 7: "start match", 8: "in match"}
 
-# The four local player slots (g_54e8e0, s_player_slot_view in
+# The four local player slots (g_player_slots, s_player_slot_view in
 # include/player_slots.h, one per controller, 0xc70 bytes apart): the
 # signed-in bit (bit 4 of the flags at +0) and the profile's saved game
 # file handle (+0x1f8; saved_game_list_by_type builds a saved profile's from the
@@ -348,7 +348,7 @@ START_STATES = {2: "start game", 3: "in game", 7: "start match", 8: "in match"}
 # s_player_slot_profile::player, set by initialize; sign_out signs that
 # controller's slot out). Offsets of the console's layout (test.py checks
 # them with clang).
-PLAYER_SLOTS = "g_54e8e0"
+PLAYER_SLOTS = "g_player_slots"
 SLOT_SIZE = 0xc70
 SLOT_FLAGS = 0x0
 SLOT_SIGNED_IN = 1 << 4
@@ -377,12 +377,12 @@ SAVES_EVERY = 1.0
 #   session manager's state is 1, 3 or 5 (mp_pause_game_can_change_teams,
 #   src/mp_pause_game.cpp; session_lobby_is_custom_game), and every engine's default
 #   variant clears bits 5 and 6 (variant_defaults_initialize). The variant
-#   settings write bit 6 as setting 0x16 and bit 5 as 0xd (g_470828's
+#   settings write bit 6 as setting 0x16 and bit 5 as 0xd (g_game_variant_fields_table's
 #   descriptors, src/game_variant_fields.cpp: game_variant_team_switching_field, game_variant_optional_team_field).
 # - each signed-in player slot's team (+0x1fc) and handicap (+0x200, 0 to 3:
 #   c_handicap_settings_edit_list::handle_item), which player_slot_send_session_record sends
 #   to the session with the player's other properties;
-# - the finish countdown (g_4e6948, s_game_options_view in include/globals.h:
+# - the finish countdown (g_current_game_options, s_game_options_view in include/globals.h:
 #   the flag at +0x1128 and the ticks left at +0x112c), which
 #   game_finish_countdown_start sets to 7 s of ticks when a round ends
 #   (game_engine_win_round), for one from game_engine_check_round_survivors when fewer than two
@@ -392,10 +392,10 @@ SAVES_EVERY = 1.0
 #   option list (c_variant_category_options_list::v17: the list at +0x614 of the screen, so its
 #   category at +0xc9c and the option list's pointer at +0xca0; the list's
 #   count at +8 and its references at +0xc, 8 bytes each, the tag index at
-#   +4; the setting's descriptor is that tag's data (g_4e3b44, 16 bytes a tag,
+#   +4; the setting's descriptor is that tag's data (g_tag_instances, 16 bytes a tag,
 #   the data pointer at +8), whose first long is the setting's index), so the
 #   runner keeps each row's setting index (a number, never a name);
-# - the saved game cache's built-in files (g_51ea14, s_saved_game_storage_cache
+# - the saved game cache's built-in files (g_saved_game_storage_cache, s_saved_game_storage_cache
 #   in include/saved_game_storage.h: the count at +0, the files from +4,
 #   0x1e4 bytes each, the file type at +0 and the variant from +4), read every
 #   few seconds: each built-in variant's file type, engine and the three bits.
@@ -406,7 +406,7 @@ VARIANT_BITS = ((0, "teams"), (5, "no-team entry"), (6, "team changes"))
 VARIANT_BIT_MASK = 0x61
 SLOT_TEAM = 0x1fc
 SLOT_HANDICAP = 0x200
-GAME_OPTIONS = "g_4e6948"
+GAME_OPTIONS = "g_current_game_options"
 FINISH_FLAG = 0x1128
 FINISH_TICKS = 0x112c
 OPTION_SCREENS = (0xdd, 0xde)
@@ -417,10 +417,10 @@ OPTION_LIST_REFS = 0xc
 OPTION_REF_SIZE = 8
 OPTION_REF_INDEX = 4
 OPTION_ROWS_MAX = 32
-TAGS = "g_4e3b44"
+TAGS = "g_tag_instances"
 TAG_SIZE = 0x10
 TAG_DATA = 0x8
-SAVED_CACHE = "g_51ea14"
+SAVED_CACHE = "g_saved_game_storage_cache"
 BUILTIN_COUNT = 0x0
 BUILTIN_FILES = 0x4
 BUILTIN_SIZE = 0x1e4
@@ -477,7 +477,7 @@ PROPERTIES_HANDICAP = 0x7d
 # The variant the settings edit: the settings' variant list
 # copies the variant picked, or a new one's defaults, into the window
 # manager's own variant (c_window_manager::edited_variant in
-# include/window_channels.h, at +0xf08 of g_54d598;
+# include/window_channels.h, at +0xf08 of g_window_manager;
 # c_saved_variant_menu::handle_item in src/variant_selection_screens.cpp), and the editing
 # screens' settings read and write it there (variant_settings_get_variant in
 # src/profile_and_variant_screens.cpp: a lobby's game options take the session's variant

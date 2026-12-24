@@ -2,7 +2,7 @@
 /* VISUAL_EFFECTS_PARTICLE_INTERFACES.CPP: the interfaces the particle code
    reads particle ('prt3') and particle model ('PRTM') tags through;
    particle_get_tag_interface picks one by a tag's group and points it at the tag
-   (g_479868 for particles, g_479874 for particle models). Named to link
+   (g_particle_tag_interface for particles, g_particle_model_tag_interface for particle models). Named to link
    after unknown_*.cpp, which keeps 0x73360 matching. */
 
 #include "base_definitions.h"
@@ -103,8 +103,8 @@ public:
 		return (s_particle_tag_view *)definition;
 	}
 };
-c_particle_model_interface g_479874;
-c_particle_interface g_479868;
+c_particle_model_interface g_particle_model_tag_interface;
+c_particle_interface g_particle_tag_interface;
 
 // @retail 0x224cf0
 long c_particle_model_interface::v0()
@@ -167,7 +167,7 @@ long const *c_particle_model_interface::names()
 long const *c_particle_model_interface::shader_reference()
 {
 	s_particle_model_render_tag *render_tag =
-		(s_particle_model_render_tag *)g_4e3b44[model()->render_tag_index & 0xffff].data;
+		(s_particle_model_render_tag *)g_tag_instances[model()->render_tag_index & 0xffff].data;
 	return render_tag->shader_reference;
 }
 
@@ -234,7 +234,7 @@ real c_particle_model_interface::function_maximum()
 void c_particle_model_interface::initialize(long index)
 {
 	tag_index = index;
-	definition = (s_interface_definition *)g_4e3b44[index & 0xffff].data;
+	definition = (s_interface_definition *)g_tag_instances[index & 0xffff].data;
 }
 
 long c_particle_interface::v0()
@@ -347,7 +347,7 @@ real c_particle_interface::function_maximum()
 void c_particle_interface::initialize(long index)
 {
 	tag_index = index;
-	definition = (s_interface_definition *)g_4e3b44[index & 0xffff].data;
+	definition = (s_interface_definition *)g_tag_instances[index & 0xffff].data;
 }
 
 /* a particle system the particle model attaches */

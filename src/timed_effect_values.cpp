@@ -13,7 +13,7 @@ real timed_effect_get_value(long index);
 // @retail 0x204f0
 void timed_effect_value_start(long index, real value, real duration)
 {
-	s_timed_effect_globals *globals = g_5093e0;
+	s_timed_effect_globals *globals = g_timed_effect_globals;
 
 	if (globals && index >= 0 && index < 32)
 	{

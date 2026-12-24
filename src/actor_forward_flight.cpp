@@ -67,8 +67,8 @@ void __stdcall actor_update_forward_flight(long arg_0, long arg_1, vector3f *arg
 		*(long *)(local_0 + 0x7fc) = actor_choose_animation_mode(arg_0);
 	vector3f const *local_3 = (vector3f const *)(local_0 + 0x290);
 	vector3f local_4 = *local_3;
-	vector3f local_5 = *g_4687a4;
-	vector3f local_6 = *g_4687a4;
+	vector3f local_5 = *g_real_math_zero_vector3d;
+	vector3f local_6 = *g_real_math_zero_vector3d;
 	point3f local_7;
 	object_get_world_position(arg_1, &local_7);
 	real local_9 = vector3f_length_or_zero(*arg_2);
@@ -125,7 +125,7 @@ void __stdcall actor_update_forward_flight(long arg_0, long arg_1, vector3f *arg
 			&local_13, &local_20, &local_15, NULL, local_9, false);
 		*arg_6 = false;
 		if (local_30 > local_16) local_30 = local_16;
-		vector3f_scale(&g_440b2c.forward, local_30, &local_5);
+		vector3f_scale(&g_matrix4x3_identity_transform.forward, local_30, &local_5);
 		if (local_2->field_68 > 0.0f)
 		{
 			vector3f const *local_23 = &local_1->velocity;

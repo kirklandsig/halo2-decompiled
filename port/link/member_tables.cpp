@@ -48,8 +48,8 @@
    whose declaration this repeats): four standard calls. The game's two
    allocator objects point into it, and the game calls each as a
    c_data_allocator (include/data_array.h: allocate, then deallocate):
-   g_479860 (behind g_468758) at the third entry, g_479864 (behind
-   g_46875c) at the first. */
+   g_virtual_memory_allocator (behind g_memory_virtual_allocator) at the third entry, g_null_memory_allocator (behind
+   g_memory_noop_allocator) at the first. */
 struct s_memory_callbacks
 {
 	long (__stdcall *function0)(long);
@@ -58,7 +58,7 @@ struct s_memory_callbacks
 	void (__stdcall *free)(void *);
 };
 
-extern const s_memory_callbacks g_453300;
+extern const s_memory_callbacks g_virtual_memory_callback_table;
 
 /* the two members the entries stand for, with these parameters (a change
    of the class in the game source stops this file from compiling) */
@@ -67,18 +67,18 @@ typedef char port_link_check_allocate[
 typedef char port_link_check_deallocate[
 	sizeof(static_cast<void (c_data_allocator::*)(void *)>(&c_data_allocator::deallocate)) ? 1 : -1];
 
-/* g_479860: allocate and deallocate are the table's third and fourth
+/* g_virtual_memory_allocator: allocate and deallocate are the table's third and fourth
    entries */
 static void * __cdecl port_link_479860_allocate(c_data_allocator *object, long size)
 {
 	(void)object;
-	return g_453300.allocate((void *)size);
+	return g_virtual_memory_callback_table.allocate((void *)size);
 }
 
 static void __cdecl port_link_479860_deallocate(c_data_allocator *object, void *block)
 {
 	(void)object;
-	g_453300.free(block);
+	g_virtual_memory_callback_table.free(block);
 }
 
 static const void *const port_link_table_479860[2] =
@@ -87,21 +87,21 @@ static const void *const port_link_table_479860[2] =
 	(const void *)port_link_479860_deallocate,
 };
 
-PORT_LINK_REPLACES(g_479860)
-const void *g_479860 = (const void *)port_link_table_479860;
+PORT_LINK_REPLACES(g_virtual_memory_allocator)
+const void *g_virtual_memory_allocator = (const void *)port_link_table_479860;
 
-/* g_479864: allocate and deallocate are the table's first and second
+/* g_null_memory_allocator: allocate and deallocate are the table's first and second
    entries */
 static void * __cdecl port_link_479864_allocate(c_data_allocator *object, long size)
 {
 	(void)object;
-	return (void *)g_453300.function0(size);
+	return (void *)g_virtual_memory_callback_table.function0(size);
 }
 
 static void __cdecl port_link_479864_deallocate(c_data_allocator *object, void *block)
 {
 	(void)object;
-	g_453300.function1((dword)block);
+	g_virtual_memory_callback_table.function1((dword)block);
 }
 
 static const void *const port_link_table_479864[2] =
@@ -110,7 +110,7 @@ static const void *const port_link_table_479864[2] =
 	(const void *)port_link_479864_deallocate,
 };
 
-PORT_LINK_REPLACES(g_479864)
-const void *g_479864 = (const void *)port_link_table_479864;
+PORT_LINK_REPLACES(g_null_memory_allocator)
+const void *g_null_memory_allocator = (const void *)port_link_table_479864;
 
 #endif

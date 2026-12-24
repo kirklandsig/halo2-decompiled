@@ -21,10 +21,10 @@ bool scenery_animation_begin(long scenery_index, long animation_name, short fram
 	if (scenery_index != NONE && animation_graph_index != NONE && animation_name)
 	{
 		long header_offset = (scenery_index & 0xffff) * sizeof(s_object_header_datum);
-		s_scenery_object_datum *scenery = (s_scenery_object_datum *)((s_object_header_datum *)(g_4e0300->data + header_offset))->object;
-		if (((s_scenery_object_datum *)((s_object_header_datum *)(g_4e0300->data + header_offset))->object)->animation_state_offset != NONE)
+		s_scenery_object_datum *scenery = (s_scenery_object_datum *)((s_object_header_datum *)(g_object_headers->data + header_offset))->object;
+		if (((s_scenery_object_datum *)((s_object_header_datum *)(g_object_headers->data + header_offset))->object)->animation_state_offset != NONE)
 		{
-			s_object_definition *definition = (s_object_definition *)g_4e3b44[scenery->definition_index & 0xffff].bytes;
+			s_object_definition *definition = (s_object_definition *)g_tag_instances[scenery->definition_index & 0xffff].bytes;
 			s_animation_state *state = (s_animation_state *)((byte *)scenery + scenery->animation_state_offset);
 			if (state->graph_tag_index == animation_graph_index ||
 				state->initialize(animation_graph_index, definition->model_tag_index, true))
@@ -49,12 +49,12 @@ bool scenery_animation_begin(long scenery_index, long animation_name, short fram
 							object_detach_by_type(scenery_index);
 							if (TEST_FIELD_BIT(scenery->flag6))
 								object_physics_remove_from_world(scenery_index);
-							object_set_position_and_axes(scenery_index, g_468788, g_4687a8, g_4687b0, NULL, false);
+							object_set_position_and_axes(scenery_index, g_real_math_origin3d, g_real_math_forward3d, g_real_math_up3d, NULL, false);
 							object_wake_with_parents(scenery_index);
 							s_object_default_placement_view *placed = (s_object_default_placement_view *)
-								((s_object_header_datum *)(g_4e0300->data + header_offset))->object;
+								((s_object_header_datum *)(g_object_headers->data + header_offset))->object;
 							placed->hidden = false;
-							if (!TEST_FIELD_BIT(placed->flag8) && g_4de2f4 && *(byte *)g_4de2f4)
+							if (!TEST_FIELD_BIT(placed->flag8) && g_object_globals && *(byte *)g_object_globals)
 								object_add_to_clusters(scenery_index, 0);
 							object_make_active(scenery_index);
 						}

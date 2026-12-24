@@ -33,7 +33,7 @@ bool __stdcall actor_behavior_vehicle_flip_move(long actor_index, s_slot *slot, 
 short __stdcall actor_behavior_vehicle_flip_invite(long actor_index, long joint_index, long a, long b);
 point3f *object_get_world_position(long object_index, point3f *result);
 
-/* an element of g_502424 as slot type 0x5d sees it */
+/* an element of g_joint_states as slot type 0x5d sees it */
 struct s_5d_element
 {
 	short unknown00;
@@ -82,7 +82,7 @@ bool vehicle_flip_trace_position(long object_index, long actor_index, s_path_nod
 	if (element)
 	{
 		real distance = *(real *)((byte *)element + 0x14) * 0.8f;
-		s_trace_path_globals *globals = (s_trace_path_globals *)g_4e0348;
+		s_trace_path_globals *globals = (s_trace_path_globals *)g_loaded_level_section;
 		s_pathfinding_data *pathfinding = NULL;
 		if (globals->count > 0)
 			pathfinding = globals->first;
@@ -287,7 +287,7 @@ long __stdcall actor_behavior_vehicle_flip_join(long actor_index, s_slot *slot)
 				element->object_index = object_index;
 				element->unknown84 = 0;
 				element->unknown94 = 0;
-				element->unknown86 = (((s_5d_object_tag *)g_4e3b44[object_get(object_index)->tag_index & 0xffff].bytes)->unknown244 > 0) ? 3 : 1;
+				element->unknown86 = (((s_5d_object_tag *)g_tag_instances[object_get(object_index)->tag_index & 0xffff].bytes)->unknown244 > 0) ? 3 : 1;
 			}
 			state->flags = (state->flags & ~0x1e) | 1;
 			state->unknown20 = element->object_index;
@@ -301,7 +301,7 @@ done:
 // @retail 0x1bda60
 short __stdcall actor_behavior_vehicle_flip_evaluate(long actor_index, s_slot *slot, bool active)
 {
-	short result = g_46fbe8;
+	short result = g_actor_behavior_result_continue;
 	s_slot_5d *state = (s_slot_5d *)slot;
 	s_5d_element *element = (s_5d_element *)element_502424_get(state->element_index);
 
@@ -309,7 +309,7 @@ short __stdcall actor_behavior_vehicle_flip_evaluate(long actor_index, s_slot *s
 		vehicle_is_overturned(element->object_index)))
 	{
 		element->unknown02 = 2;
-		result = g_46fbe4;
+		result = g_actor_behavior_result_none;
 	}
 	return result;
 }
@@ -471,7 +471,7 @@ void __stdcall actor_behavior_vehicle_flip_control(long actor_index, s_slot *slo
 	}
 }
 
-/* the joint behavior (g_502424) as actor_behavior_vehicle_flip_invite reads it */
+/* the joint behavior (g_joint_states) as actor_behavior_vehicle_flip_invite reads it */
 struct s_vehicle_flip_joint
 {
 	byte unknown00[0x80];
@@ -538,10 +538,10 @@ void __stdcall actor_behavior_vehicle_flip_reset(long actor_index, s_slot *slot)
 	state->unknown38 = 0;
 }
 
-long g_46fbc0 = 0x7fc;
+long g_actor_behavior_vehicle_flip_mask = 0x7fc;
 
 // retail sets mask at start-up (0x377d80) from the constant at 0x46fbc0
-s_slot_handler_2x g_47ec48 =
+s_slot_handler_2x g_actor_behavior_vehicle_flip =
 {
 	{
 		{
@@ -554,4 +554,4 @@ s_slot_handler_2x g_47ec48 =
 	(t_slot_proc)actor_behavior_vehicle_flip_join, 0, (t_slot_release)actor_behavior_vehicle_flip_move, slot_release_nothing, actor_behavior_vehicle_flip_control, (t_slot_proc4)actor_behavior_vehicle_flip_invite,
 	1, 3, 0.2f, 0
 };
-static c_slot_mask_initializer initialize_mask_47ec48(g_47ec48.base.head.mask, g_46fbc0);
+static c_slot_mask_initializer initialize_mask_47ec48(g_actor_behavior_vehicle_flip.base.head.mask, g_actor_behavior_vehicle_flip_mask);

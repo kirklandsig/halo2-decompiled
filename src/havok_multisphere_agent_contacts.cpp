@@ -4,19 +4,19 @@
 
 // Collects the contacts of each sphere through the agent kept for it.
 // @retail 0x2e7dc0
-void lane_a_multisphere_agent::havok_multisphere_agent_collect_contacts(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
+void c_havok_multisphere_agent::havok_multisphere_agent_collect_contacts(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
 {
-	lane_a_multisphere const *shape = (lane_a_multisphere const *)a->shape;
+	s_havok_multisphere const *shape = (s_havok_multisphere const *)a->shape;
 	s_havok_transform_agent_placement placement(*(s_havok_transform_agent_placement const *)a->placement);
 	c_havok_sphere_shape sphere(0.0f);
-	lane_a_sphere_body child(a, &placement);
-	lane_a_sphere_entry const *entry = agents.entries;
+	s_havok_sphere_body child(a, &placement);
+	s_havok_sphere_entry const *entry = agents.entries;
 	for (long i = agents.entry_count - 1; i >= 0; ++entry, --i)
 	{
 		__m128 const &point = shape->spheres[entry->sphere_index];
 		__m128 rotated;
-		lane_a_rotate(rotated, placement.transform, point);
-		lane_a_set_add(placement.transform.rows[3],
+		havok_rotate(rotated, placement.transform, point);
+		havok_set_add(placement.transform.rows[3],
 			((s_havok_transform_agent_placement const *)a->placement)->transform.rows[3], rotated);
 		sphere.radius = ((float const *)&point)[3];
 		child.shape = &sphere;

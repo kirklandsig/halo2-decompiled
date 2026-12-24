@@ -35,7 +35,7 @@ struct s_visibility_query_list
 PRIVATE __forceinline void release_visibility_list(s_visibility_query_list *list)
 {
     if (!(list->capacity & 0x80000000))
-        g_480118->allocate((long)list->indices, (list->capacity & 0x7fffffff) * 4, 0x12);
+        g_havok_memory_allocator->allocate((long)list->indices, (list->capacity & 0x7fffffff) * 4, 0x12);
 }
 
 void __cdecl havok_tree_collect_in_planes(void *data, s_visibility_plane_query const *query,
@@ -60,17 +60,17 @@ struct s_visibility_query_workspace
 /* the geometry data of a visible entry; shared by 0x458d0, 0x45a80, 0x41040 and 0x44e90 */
 PRIVATE __forceinline byte *visible_entry_geometry(long index)
 {
-	s_visible_geometry_entry *entry = &g_4ba138[index];
+	s_visible_geometry_entry *entry = &g_visible_geometry_entries[index];
 	byte *data;
 	if (entry->tag != NONE)
 	{
-		byte *definition = g_4e3b44[entry->tag & 0xffff].bytes;
+		byte *definition = g_tag_instances[entry->tag & 0xffff].bytes;
 		byte *sections = *(byte **)(definition + 0x28);
 		data = *(byte **)(sections + ((entry->flags >> 9) & 0x1ff) * 0x5c + 0x34);
 	}
 	else
 	{
-		byte *structure = (byte *)g_4e0348;
+		byte *structure = (byte *)g_loaded_level_section;
 		if (!((byte)(entry->unknown00 >> 12) & 1))
 		{
 			byte *section = *(byte **)(structure + 0xa0) + ((entry->flags >> 9) & 0x1ff) * 0xb0;
@@ -93,13 +93,13 @@ PRIVATE __forceinline byte *visible_entry_geometry(s_visible_geometry_entry *ent
 	byte *data;
 	if (entry->tag != NONE)
 	{
-		byte *definition = g_4e3b44[entry->tag & 0xffff].bytes;
+		byte *definition = g_tag_instances[entry->tag & 0xffff].bytes;
 		byte *sections = *(byte **)(definition + 0x28);
 		data = *(byte **)(sections + ((entry->flags >> 9) & 0x1ff) * 0x5c + 0x34);
 	}
 	else
 	{
-		byte *structure = (byte *)g_4e0348;
+		byte *structure = (byte *)g_loaded_level_section;
 		if (!((byte)(entry_flags >> 12) & 1))
 		{
 			byte *section = *(byte **)(structure + 0xa0) + ((entry->flags >> 9) & 0x1ff) * 0xb0;

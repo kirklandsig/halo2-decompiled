@@ -25,7 +25,7 @@ struct s_bungienet_user_handler
 	bungienet_user_handler handler;
 };
 
-/* the controllers' state (g_54e8e0, 0xc70 bytes each); this file reads only
+/* the controllers' state (g_player_slots, 0xc70 bytes each); this file reads only
    the voice setting at +0x204 */
 struct s_controller_voice_view
 {
@@ -36,20 +36,20 @@ struct s_controller_voice_view
 
 
 /* The request header and its payload have separate lifetimes. */
-extern s_pending_message_header g_479750;
+extern s_pending_message_header g_bungienet_user_settings_request;
 struct s_user_settings_payload
 {
  dword header[4];
  long voice_setting;
  byte field_14[0x300];
 };
-s_user_settings_payload g_4d8800;
+s_user_settings_payload g_bungienet_user_settings;
 
 void player_slot_send_session_record(long index);
 
 static inline s_controller_voice_view *controller_voice_view_get(long controller_index)
 {
-	return &((s_controller_voice_view *)g_54e8e0)[controller_index];
+	return &((s_controller_voice_view *)g_player_slots)[controller_index];
 }
 
 // @retail 0x8c5b0
@@ -69,7 +69,7 @@ bool __stdcall bungienet_user_voice_reset(s_bungienet_user_request *request)
 
 static inline bool bungienet_block_available(void)
 {
-	if (g_479750.kind != 0 && (g_479750.flags & 2))
+	if (g_bungienet_user_settings_request.kind != 0 && (g_bungienet_user_settings_request.flags & 2))
 		return true;
 	return false;
 }
@@ -83,7 +83,7 @@ static inline long bungienet_user_voice_setting(short kind)
 {
 	long setting;
 	if (kind == 1 && bungienet_block_available())
-		setting = g_4d8800.voice_setting;
+		setting = g_bungienet_user_settings.voice_setting;
 	else if (kind == 6)
 		setting = 1;
 	else
@@ -117,15 +117,15 @@ struct s_user_settings_definition
  s_bungienet_user_handler handlers[2];
 };
 
-s_user_settings_definition g_46729c =
+s_user_settings_definition g_bungienet_user_settings_definition =
 {
  1, L"bungienet_user.dat", 1,
  { {0, bungienet_user_voice_reset}, {0, bungienet_user_voice_apply} }
 };
-s_pending_message_header g_479750 =
+s_pending_message_header g_bungienet_user_settings_request =
 {
- (dword)&g_46729c, 0, 0, 1, 0, 0, NONE,
- {NONE, NONE, 0}, NONE, &g_4d8800, sizeof(g_4d8800)
+ (dword)&g_bungienet_user_settings_definition, 0, 0, 1, 0, 0, NONE,
+ {NONE, NONE, 0}, NONE, &g_bungienet_user_settings, sizeof(g_bungienet_user_settings)
 };
 
 bool pending_message_request_receive(s_pending_message_header *header, long controller,
@@ -154,10 +154,10 @@ static __forceinline long user_settings_next_controller(long index)
 
 static __forceinline void user_settings_request(long controller, XUID *identity)
 {
- if (identity && g_479750.state == 0)
+ if (identity && g_bungienet_user_settings_request.state == 0)
  {
-  g_479750.flags &= ~2;
-  pending_message_request_receive(&g_479750, controller,
+  g_bungienet_user_settings_request.flags &= ~2;
+  pending_message_request_receive(&g_bungienet_user_settings_request, controller,
    *(s_pending_message_values *)identity, 0);
  }
 }

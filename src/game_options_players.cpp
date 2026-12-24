@@ -64,14 +64,14 @@ struct s_player_settings_snapshot
 
 /* Retail reloads the players pool after the bitmap iteration. Reading the
    pool into a local before the find, and using that local for both the find
-   and the record lookup, gives that reload; never read g_4e8c24 through a
+   and the record lookup, gives that reload; never read g_player_records through a
    volatile pointer (it takes the global's address, and 13 matches were lost
    that way). */
 // @retail 0x152450
 void game_options_store_players(s_player_settings_snapshot *snapshot)
 {
 	unsigned long count = 0;
-	s_player_settings_globals *source = (s_player_settings_globals *)g_4e8c20;
+	s_player_settings_globals *source = (s_player_settings_globals *)g_local_player_assignments;
 	snapshot->value268 = source->value2c;
 	memcpy(snapshot->settings, source->settings, sizeof(snapshot->settings));
 	snapshot->value2cc = source->value90;
@@ -81,7 +81,7 @@ void game_options_store_players(s_player_settings_snapshot *snapshot)
 	long index = NONE;
 	for (;;)
 	{
-		s_record_pool *players = g_4e8c24;
+		s_record_pool *players = g_player_records;
 		long next = data_find_index(players, index + 1);
 		if (next == NONE)
 			break;

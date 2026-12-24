@@ -42,7 +42,7 @@ struct s_marker_list
 };
 
 /* the two marker colors, alpha then red, green and blue (ctf_assault.cpp) */
-extern color4f g_468c80[2];
+extern color4f g_hud_marker_style_colors[2];
 
 /* the color of a player's markers (player_marker_color.cpp) */
 __declspec(noinline) s_color_bits *player_get_marker_color(long player_index);

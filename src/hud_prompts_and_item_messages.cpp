@@ -58,7 +58,7 @@ void __stdcall hud_message_item_announce_single(long definition_index, long play
 {
 	if (player_index != NONE)
 	{
-		s_item_message_definition *definition = (s_item_message_definition *)g_4e3b44[definition_index & 0xffff].bytes;
+		s_item_message_definition *definition = (s_item_message_definition *)g_tag_instances[definition_index & 0xffff].bytes;
 		word text[0x100];
 		word plural_text[0x100];
 
@@ -76,7 +76,7 @@ void __stdcall hud_message_item_announce_quantity(long player_index, long defini
 {
 	if (player_index != NONE)
 	{
-		s_item_message_definition *definition = (s_item_message_definition *)g_4e3b44[definition_index & 0xffff].bytes;
+		s_item_message_definition *definition = (s_item_message_definition *)g_tag_instances[definition_index & 0xffff].bytes;
 		word text[0x100];
 		word plural_text[0x100];
 
@@ -94,7 +94,7 @@ void __stdcall hud_message_expire_item_count(long player_index, long definition_
 {
 	if (player_index != NONE)
 	{
-		s_item_message_definition *definition = (s_item_message_definition *)g_4e3b44[definition_index & 0xffff].bytes;
+		s_item_message_definition *definition = (s_item_message_definition *)g_tag_instances[definition_index & 0xffff].bytes;
 		word text[0x100];
 		word plural_text[0x100];
 
@@ -112,7 +112,7 @@ void __stdcall hud_message_show_item_pickup(long definition_index, long player_i
 {
 	if (player_index != NONE)
 	{
-		s_item_message_definition *definition = (s_item_message_definition *)g_4e3b44[definition_index & 0xffff].bytes;
+		s_item_message_definition *definition = (s_item_message_definition *)g_tag_instances[definition_index & 0xffff].bytes;
 
 		hud_message_queue_string_id(player_index, definition->message);
 	}
@@ -143,11 +143,11 @@ void hud_prompt_set_from_string(long player_index, long string_handle, long soun
 struct s_hud_prompt_object_header { byte unknown00[8]; byte *object; };
 static __forceinline byte *object_19188c(long index)
 {
-    return ((s_hud_prompt_object_header *)g_4e0300->data)[index & 0xffff].object;
+    return ((s_hud_prompt_object_header *)g_object_headers->data)[index & 0xffff].object;
 }
 static __forceinline byte *definition_19188c(long index)
 {
-    return g_4e3b44[*(long *)object_19188c(index) & 0xffff].bytes;
+    return g_tag_instances[*(long *)object_19188c(index) & 0xffff].bytes;
 }
 
 // Chooses the prompt for what the player can do now: pick up, swap, enter, use or change weapon.
@@ -155,17 +155,17 @@ static __forceinline byte *definition_19188c(long index)
 void hud_update_action_prompt(long user_index)
 {
     long const &player_index = player_get_index(user_index);
-    byte *player = g_4e8c24->data + (player_index & 0xffff) * 0x21c;
-    short state = *(short *)((byte *)g_4e8c20 + 0x9c);
-    s_target_candidate *candidate = (s_target_candidate *)((byte *)g_4ed284 + user_index * 0x94 + 0x80);
+    byte *player = g_player_records->data + (player_index & 0xffff) * 0x21c;
+    short state = *(short *)((byte *)g_local_player_assignments + 0x9c);
+    s_target_candidate *candidate = (s_target_candidate *)((byte *)g_player_control_globals + user_index * 0x94 + 0x80);
     if (state != 0 && *(long *)(player + 0x2c) == NONE)
     {
         switch (state)
         {
-        case 4: hud_prompt_set_from_string(user_index, 0x1a0006a6, 1, *(long *)((byte *)g_510c94 + 0x42c)); break;
-        case 5: hud_prompt_set_from_string(user_index, 0x1a0006a7, 2, *(long *)((byte *)g_510c94 + 0x42c)); break;
-        case 6: hud_prompt_set_from_string(user_index, 0x1a0006a8, 4, *(long *)((byte *)g_510c94 + 0x42c)); break;
-        case 7: hud_prompt_set_from_string(user_index, 0x1b0006a9, 8, *(long *)((byte *)g_510c94 + 0x42c)); break;
+        case 4: hud_prompt_set_from_string(user_index, 0x1a0006a6, 1, *(long *)((byte *)g_hud_tag_settings + 0x42c)); break;
+        case 5: hud_prompt_set_from_string(user_index, 0x1a0006a7, 2, *(long *)((byte *)g_hud_tag_settings + 0x42c)); break;
+        case 6: hud_prompt_set_from_string(user_index, 0x1a0006a8, 4, *(long *)((byte *)g_hud_tag_settings + 0x42c)); break;
+        case 7: hud_prompt_set_from_string(user_index, 0x1b0006a9, 8, *(long *)((byte *)g_hud_tag_settings + 0x42c)); break;
         }
         return;
     }
@@ -199,12 +199,12 @@ void hud_update_action_prompt(long user_index)
                     long seat_message = *(long *)(seat + 0x18);
                     if (message)
                     {
-                        hud_prompt_set_from_string(user_index, message, (*(long *)(unit + 0x14) & 0xffff) + 0x10000, *(long *)((byte *)g_510c94 + 0x434));
+                        hud_prompt_set_from_string(user_index, message, (*(long *)(unit + 0x14) & 0xffff) + 0x10000, *(long *)((byte *)g_hud_tag_settings + 0x434));
                         return;
                     }
                     if (seat_message)
                     {
-                        hud_prompt_set_from_string(user_index, seat_message, (*(long *)(unit + 0x14) & 0xffff) + 0x8000, *(long *)((byte *)g_510c94 + 0x434));
+                        hud_prompt_set_from_string(user_index, seat_message, (*(long *)(unit + 0x14) & 0xffff) + 0x8000, *(long *)((byte *)g_hud_tag_settings + 0x434));
                         return;
                     }
                 }
@@ -229,7 +229,7 @@ void hud_update_action_prompt(long user_index)
                             weapon_get_status(weapon, (s_weapon_status *)status);
                             if (!weapon_status_is_depleted((s_weapon_rounds_status_view *)status))
                             {
-                                hud_prompt_set_from_string(user_index, *(long *)(definition_19188c(weapon) + 0xec), (weapon & 0xffff) + 0x10, *(long *)((byte *)g_510c94 + 0x434));
+                                hud_prompt_set_from_string(user_index, *(long *)(definition_19188c(weapon) + 0xec), (weapon & 0xffff) + 0x10, *(long *)((byte *)g_hud_tag_settings + 0x434));
                                 return;
                             }
                         }
@@ -248,7 +248,7 @@ void hud_update_action_prompt(long user_index)
         {
             long object_index = candidate->object_index;
             hud_prompt_set_from_string(user_index, *(long *)(definition_19188c(object_index) + 0x21c),
-                (object_index & 0xffff) + 0x1000, *(long *)((byte *)g_510c94 + 0x42c));
+                (object_index & 0xffff) + 0x1000, *(long *)((byte *)g_hud_tag_settings + 0x42c));
         }
         break;
     case 4:
@@ -262,7 +262,7 @@ void hud_update_action_prompt(long user_index)
             long message = 0;
             if (seat >= 0 && seat < *(long *)(definition + 0x1c8))
                 message = *(long *)(*(byte **)(definition + 0x1cc) + seat * 0xb0 + 0x84);
-            hud_prompt_set_from_string(user_index, message, (object_index & 0xffff) + 0x800, *(long *)((byte *)g_510c94 + 0x42c));
+            hud_prompt_set_from_string(user_index, message, (object_index & 0xffff) + 0x800, *(long *)((byte *)g_hud_tag_settings + 0x42c));
         }
         break;
     case 3:
@@ -271,7 +271,7 @@ void hud_update_action_prompt(long user_index)
             long object_index = candidate->object_index;
             long message = control_get_prompt_text(object_index);
             if (message)
-                hud_prompt_set_from_string(user_index, message, (object_index & 0xffff) + 0x400, *(long *)((byte *)g_510c94 + 0x42c));
+                hud_prompt_set_from_string(user_index, message, (object_index & 0xffff) + 0x400, *(long *)((byte *)g_hud_tag_settings + 0x42c));
         }
         break;
     case 2:
@@ -282,7 +282,7 @@ void hud_update_action_prompt(long user_index)
             {
                 long message = *(long *)(definition_19188c(weapon) + 0xf0);
                 if (message && message != NONE)
-                    hud_prompt_set_from_string(user_index, message, (candidate->object_index & 0xffff) + 0x4000, *(long *)((byte *)g_510c94 + 0x42c));
+                    hud_prompt_set_from_string(user_index, message, (candidate->object_index & 0xffff) + 0x4000, *(long *)((byte *)g_hud_tag_settings + 0x42c));
             }
         }
         break;
@@ -315,7 +315,7 @@ void hud_update_action_prompt(long user_index)
                     has_tag = false;
                 }
                 if (has_tag)
-                    tag_index = *(long *)((byte *)g_510c94 + 0x42c);
+                    tag_index = *(long *)((byte *)g_hud_tag_settings + 0x42c);
             }
             else
             {
@@ -323,19 +323,19 @@ void hud_update_action_prompt(long user_index)
                 {
                     message = *(long *)(definition + 0xd4);
                     sound += 0x20;
-                    tag_index = *(long *)((byte *)g_510c94 + 0x434);
+                    tag_index = *(long *)((byte *)g_hud_tag_settings + 0x434);
                 }
                 else if (flags & 2)
                 {
                     message = *(long *)(definition + 0xd8);
                     sound += 0x40;
-                    tag_index = *(long *)((byte *)g_510c94 + 0x434);
+                    tag_index = *(long *)((byte *)g_hud_tag_settings + 0x434);
                 }
                 else
                 {
                     message = *(long *)(definition + 0xdc);
                     sound += 0x80;
-                    tag_index = *(long *)((byte *)g_510c94 + 0x434);
+                    tag_index = *(long *)((byte *)g_hud_tag_settings + 0x434);
                 }
             }
             hud_prompt_set_from_string(user_index, message, sound, tag_index);
@@ -347,7 +347,7 @@ void hud_update_action_prompt(long user_index)
 
 void hud_draw_teammate_markers(long local_player_index);
 struct s_view_globals;
-extern s_view_globals *g_510c98;
+extern s_view_globals *g_hud_visibility_flags;
 bool game_engine_hud_is_visible(long player_index);
 long camera_get_view_type(long local_player_index);
 void hud_nav_points_draw(long local_player_index);
@@ -377,7 +377,7 @@ void hud_draw_teammate_marker(long player_index)
 	// Read the later camera and view values through const pointer views.
 	s_camera const *camera = (s_camera const *)&g_render_view_storage.projection.camera;
 	s_view const *view = (s_view const *)&g_render_view_storage.camera;
-	byte *player = g_4e8c24->data + (player_index & 0xffff) * 0x21c;
+	byte *player = g_player_records->data + (player_index & 0xffff) * 0x21c;
 	point3f position, transformed;
 	point2f projected;
 	unit_locate_head(*(long *)(player + 0x2c), &position);
@@ -421,10 +421,10 @@ void hud_draw_for_current_player(void)
     if (player_index != NONE && game_engine_hud_is_visible(player_index))
     {
         short mode = (short)camera_get_view_type(local_player_index);
-        if (((s_hud_visibility_flags_view *)g_510c98)->draw_items)
+        if (((s_hud_visibility_flags_view *)g_hud_visibility_flags)->draw_items)
         {
             bool draw = false;
-            if (mode != 3 && mode != 2 && *(long *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c + 0x2c) != NONE)
+            if (mode != 3 && mode != 2 && *(long *)(g_player_records->data + (player_index & 0xffff) * 0x21c + 0x2c) != NONE)
                 draw = true;
             hud_update_action_prompt(local_player_index);
             if (draw)
@@ -433,7 +433,7 @@ void hud_draw_for_current_player(void)
                 hud_nav_points_draw(g_render_view_storage.view_context.local_user);
             }
         }
-        if (((s_hud_visibility_flags_view *)g_510c98)->draw_messages)
+        if (((s_hud_visibility_flags_view *)g_hud_visibility_flags)->draw_messages)
             hud_draw_player_messages(g_render_view_storage.view_context.local_user);
     }
     new_hud_render_current_view();
@@ -444,18 +444,18 @@ void hud_draw_for_current_player(void)
 void hud_draw_teammate_markers(long local_player_index)
 {
     long player_index = player_get_index(local_player_index);
-    byte *player = g_4e8c24->data + (player_index & 0xffff) * 0x21c;
-    if (g_4e6948->state == 1 && !cutscene_is_playing())
+    byte *player = g_player_records->data + (player_index & 0xffff) * 0x21c;
+    if (g_current_game_options->state == 1 && !cutscene_is_playing())
     {
         s_data_datum_iterator iterator;
-        iterator.data = g_4e8c24;
+        iterator.data = g_player_records;
         iterator.index = NONE;
         iterator.datum_index = NONE;
         while (data_datum_iterator_next(&iterator))
         {
             byte *other = iterator.datum;
             bool different;
-            if (g_4e6948->state == 1)
+            if (g_current_game_options->state == 1)
                 different = other[0xc0] != player[0xc0];
             else
                 different = game_engine_is_opposing_team((signed char)other[0xc0], (signed char)player[0xc0]);

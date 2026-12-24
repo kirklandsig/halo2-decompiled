@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /GL-
 #include "lane_a_constraints.h"
 // @retail 0x313420
-void lane_a_limited_hinge::import_fields(lane_a_limited_hinge_description const *d)
+void c_havok_limited_hinge::import_fields(s_havok_limited_hinge_description const *d)
 {
 	angle_min = d->angle_min;
 	angle_max = d->angle_max;
@@ -17,7 +17,7 @@ void lane_a_limited_hinge::import_fields(lane_a_limited_hinge_description const 
 	valid();
 }
 // @retail 0x313ea0
-void lane_a_hinge::import_description(lane_a_hinge_description const *d)
+void c_havok_hinge::import_description(s_havok_hinge_description const *d)
 {
 	import_base(d);
 	pivot_a = d->pivot_a;

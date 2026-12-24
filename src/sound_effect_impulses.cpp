@@ -79,7 +79,7 @@ void sound_effect_get_impulse_parameters(long tag_index, long handle, s_looping_
 
 		if (effect_template && effect_template->impulse_tag_index != NONE)
 		{
-			s_sound_impulse_definition *definition = (s_sound_impulse_definition *)g_4e3b44[effect_template->impulse_tag_index & 0xffff].bytes;
+			s_sound_impulse_definition *definition = (s_sound_impulse_definition *)g_tag_instances[effect_template->impulse_tag_index & 0xffff].bytes;
 
 			if (definition->count > 0)
 			{

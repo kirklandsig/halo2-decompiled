@@ -11,7 +11,7 @@ class c_havok_sphere_box_overlap_collector;
 
 void __cdecl havok_sphere_box_penetrations(s_havok_sphere_box_body const *a, s_havok_sphere_box_body const *b, void const *input, c_havok_sphere_box_overlap_collector *collector);
 
-typedef lane_b_flip_body_pair_collector c_havok_box_sphere_swap_collector;
+typedef c_havok_flip_body_pair_collector c_havok_box_sphere_swap_collector;
 
 // Reports the pair of the agent when the sphere and the box overlap.
 // @retail 0x2f2500

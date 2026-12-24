@@ -24,7 +24,7 @@ struct s_object_node_block_header
 // @retail 0xb8c00
 transform4x3f *object_nodes_get(long object_index, long *node_count)
 {
-	s_object_node_block_view *object = ((s_object_node_block_header *)g_4e0300->data)[object_index & 0xffff].object;
+	s_object_node_block_view *object = ((s_object_node_block_header *)g_object_headers->data)[object_index & 0xffff].object;
 
 	*node_count = object->node_matrices_size / sizeof(transform4x3f);
 	return (transform4x3f *)((byte *)object + object->node_matrices_offset);

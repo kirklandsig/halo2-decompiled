@@ -4,12 +4,12 @@
 #include "base_definitions.h"
 #include "data_array.h"
 
-s_record_pool *g_4f9394;
-s_record_pool *g_4f9380;
+s_record_pool *g_hs_expression_nodes;
+s_record_pool *g_hs_global_values;
 
 // @retail 0x20a810
 void script_nodes_dispose(void)
 {
-	data_dispose(g_4f9394);
-	g_4f9380->valid = false;
+	data_dispose(g_hs_expression_nodes);
+	g_hs_global_values->valid = false;
 }

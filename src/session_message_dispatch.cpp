@@ -94,7 +94,7 @@ struct s_system_link_globals
 	s_session_id session_id;
 };
 #include "system_link_globals.h"
-s_network_link_globals g_4d8ea8;
+s_network_link_globals g_network_link_globals;
 
 /* a broadcast query about a session: identifier 2, then the session */
 struct s_network_message_session_query
@@ -233,9 +233,9 @@ void __stdcall network_message_handler_handle_session_query(const s_network_mess
 {
 	const s_network_address_and_port *const *address_reference = &address;
 	(void)*address_reference;
-	if (message->identifier == 2 && g_4d8ea8.system_link.active)
+	if (message->identifier == 2 && g_network_link_globals.system_link.active)
 	{
-		s_session_id id = g_4d8ea8.system_link.session_id;
+		s_session_id id = g_network_link_globals.system_link.session_id;
 		if (memcmp(&message->session_id, &id, sizeof(s_session_id)) == 0)
 			system_link_search_store_reply(message);
 	}
@@ -257,9 +257,9 @@ void __stdcall network_message_handler_answer_search(c_session_message_dispatche
 	if (local_0->identifier == 2)
 	{
 		bool local_7 = false;
-		if (g_4d8ea8.system_link.active)
+		if (g_network_link_globals.system_link.active)
 		{
-			s_session_id local_1 = g_4d8ea8.system_link.session_id;
+			s_session_id local_1 = g_network_link_globals.system_link.session_id;
 			local_7 = memcmp(&local_0->session_id, &local_1, sizeof(local_1)) == 0;
 		}
 		c_network_game_session *local_2;
@@ -270,7 +270,7 @@ void __stdcall network_message_handler_answer_search(c_session_message_dispatche
 			{
 				if (g_transport_globals.initialized && g_transport_globals.started)
 					transport_title_address_update();
-				if (g_4cf792)
+				if (g_transport_has_own_address)
 				{
 					s_system_link_search_reply local_4;
 					memset(&local_4, 0, sizeof(local_4));
@@ -618,7 +618,7 @@ c_simulation_view *simulation_world_find_view_by_channel(c_simulation_world_stat
 bool simulation_world_queue_block(c_simulation_world_state *world, const s_simulation_block_data *data);
 
 
-#define SIMULATION_WORLD ((c_simulation_world_state *)g_4cf77c)
+#define SIMULATION_WORLD ((c_simulation_world_state *)g_simulation_shared_game)
 
 struct s_view_establishment_state
 {
@@ -665,7 +665,7 @@ struct s_network_message_baseline_update
 static inline c_simulation_view *simulation_get_view_by_channel(long channel_index)
 {
 	c_simulation_view *view = 0;
-	if (g_4cf770 && SIMULATION_WORLD->state)
+	if (g_simulation_initialized && SIMULATION_WORLD->state)
 		view = simulation_world_find_view_by_channel(SIMULATION_WORLD, channel_index);
 	return view;
 }
@@ -748,7 +748,7 @@ struct s_connection_end_notice
 	long identifier;
 };
 
-#define CONNECTION(index) (&((s_link_connection *)g_4d87d4)[index])
+#define CONNECTION(index) (&((s_link_connection *)g_link_connections)[index])
 
 static __forceinline void connect_refusal_close_connection(s_connection_refusal const *arg_0, s_link_connection *arg_1)
 {

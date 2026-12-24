@@ -3,14 +3,14 @@
 
 // Serialization callback from retail table 4145f8, not a virtual stub.
 // @retail 0x3128e0
-void __cdecl lane_a_import_ragdoll(lane_a_ragdoll *object, lane_a_ragdoll_description const *d)
+void __cdecl havok_import_ragdoll(c_havok_ragdoll *object, s_havok_ragdoll_description const *d)
 {
 	object->import_description(d);
 }
 // @retail 0x312a20
-lane_a_solver_result *lane_a_ragdoll::runtime() { return results; }
+s_havok_solver_result *c_havok_ragdoll::runtime() { return results; }
 // @retail 0x312a30
-void lane_a_ragdoll::import_fields(lane_a_ragdoll_description const *d)
+void c_havok_ragdoll::import_fields(s_havok_ragdoll_description const *d)
 {
 	pivot_a = d->pivot_a;
 	pivot_b = d->pivot_b;
@@ -26,13 +26,13 @@ void lane_a_ragdoll::import_fields(lane_a_ragdoll_description const *d)
 	friction = d->friction;
 }
 // @retail 0x312de0
-void lane_a_ragdoll::import_description(lane_a_ragdoll_description const *d)
+void c_havok_ragdoll::import_description(s_havok_ragdoll_description const *d)
 {
 	import_base(d);
 	import_fields(d);
 }
 // @retail 0x312b30
-void lane_a_ragdoll::info(lane_a_constraint_info *o) const
+void c_havok_ragdoll::info(s_havok_constraint_info *o) const
 {
 	o->maximum = 0;
 	o->result_bytes = 0x54;
@@ -46,9 +46,9 @@ void lane_a_ragdoll::info(lane_a_constraint_info *o) const
 	}
 }
 // @retail 0x313410
-lane_a_solver_result *lane_a_limited_hinge::runtime() { return results; }
+s_havok_solver_result *c_havok_limited_hinge::runtime() { return results; }
 // @retail 0x313520
-void lane_a_limited_hinge::info(lane_a_constraint_info *o) const
+void c_havok_limited_hinge::info(s_havok_constraint_info *o) const
 {
 	o->maximum = 0;
 	o->result_bytes = 0x44;
@@ -56,9 +56,9 @@ void lane_a_limited_hinge::info(lane_a_constraint_info *o) const
 	o->result_count = 7;
 }
 // @retail 0x313c40
-lane_a_solver_result *lane_a_hinge::runtime() { return results; }
+s_havok_solver_result *c_havok_hinge::runtime() { return results; }
 // @retail 0x313c90
-void lane_a_hinge::info(lane_a_constraint_info *o) const
+void c_havok_hinge::info(s_havok_constraint_info *o) const
 {
 	o->maximum = 0;
 	o->result_bytes = 0x2c;

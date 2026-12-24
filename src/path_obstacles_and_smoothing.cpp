@@ -24,7 +24,7 @@
 #include "scenario_flocks.h"
 
 /* 1.0f, the read-only word of sound_level_constants.cpp */
-extern real const g_45dbc0;
+extern real const g_math_real_one;
 
 inline void point2f_set(point2f *point, real x, real y);
 
@@ -341,7 +341,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
     else
     {
         point3f raised;
-        vector3f_add_scaled((vector3f const *)position, g_4687b0, 0.05f, (vector3f *)&raised);
+        vector3f_add_scaled((vector3f const *)position, g_real_math_up3d, 0.05f, (vector3f *)&raised);
         location_find_for_position(&location, &raised);
     }
     long object_indices[128];
@@ -426,7 +426,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
         }
         else if (type == 7)
         {
-            s_obstacle_device_definition const *device = (s_obstacle_device_definition const *)g_4e3b44[obstacle_object_get(object_index)->definition_index & 0xffff].bytes;
+            s_obstacle_device_definition const *device = (s_obstacle_device_definition const *)g_tag_instances[obstacle_object_get(object_index)->definition_index & 0xffff].bytes;
             if (!(device->flags11e & 1) ||
                 ((device->flags11e & 2) && (obstacle_object_get(object_index)->unknown140 == 1.0f || !(obstacle_object_get(object_index)->unknown1cc & 1))))
                 device_spheres = true;
@@ -443,7 +443,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
         real distance_squared = length_sq3f(&offset);
         if (!(distance_squared <= object_radius * object_radius))
             continue;
-        s_object_definition const *definition = (s_object_definition const *)g_4e3b44[object->definition_index & 0xffff].bytes;
+        s_object_definition const *definition = (s_object_definition const *)g_tag_instances[object->definition_index & 0xffff].bytes;
         if (TEST_FIELD_BIT(((s_obstacle_definition_flags const *)&definition->flags)->no_obstacle))
             continue;
         s_obstacle_ai_properties *motion = NULL;
@@ -572,10 +572,10 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
         }
         if (definition->model_tag_index == NONE)
             continue;
-        s_tag_reference const *model = (s_tag_reference const *)g_4e3b44[definition->model_tag_index & 0xffff].bytes;
+        s_tag_reference const *model = (s_tag_reference const *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
         if (model[1].tag_index == NONE)
             continue;
-        s_obstacle_physics_view *physics = (s_obstacle_physics_view *)g_4e3b44[model[1].tag_index & 0xffff].bytes;
+        s_obstacle_physics_view *physics = (s_obstacle_physics_view *)g_tag_instances[model[1].tag_index & 0xffff].bytes;
         if (physics->count <= 0)
             continue;
         transform4x3f object_matrix;
@@ -600,9 +600,9 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
                 transform4x3f_apply_point(&object_matrix, &sphere->center, &center);
                 bounding_reach = sphere->radius * object_matrix.scale;
             }
-            if (position->z > center.z + bounding_reach + g_45dbc0 && direction->k > -0.2f)
+            if (position->z > center.z + bounding_reach + g_math_real_one && direction->k > -0.2f)
                 continue;
-            if (center.z - bounding_reach - g_45dbc0 > position->z && direction->k < 0.2f)
+            if (center.z - bounding_reach - g_math_real_one > position->z && direction->k < 0.2f)
                 continue;
             vector3f difference;
             vector3d_from_points3d(position, &center, &difference);
@@ -793,7 +793,7 @@ void obstacle_list_group(s_obstacle_list *list, real radius)
 	}
 }
 
-point2f const *g_46877c = (point2f const *)&g_440b2c.left;
+point2f const *g_real_math_unit_j2d = (point2f const *)&g_matrix4x3_identity_transform.left;
 
 PRIVATE __forceinline void scale_offset_direction_2c(real scale, point2f const *v, point2f *out)
 {
@@ -866,7 +866,7 @@ void path_corner_build_waypoint(point2f const *points, point2f const *center, po
     else
         scale_offset_direction_2c(1.0f / magnitude, &direction, &normal);
     if (magnitude == 0.0f)
-        normal = *g_46877c;
+        normal = *g_real_math_unit_j2d;
     result->x = points[0].x + normal.x * radius;
     result->y = points[0].y + normal.y * radius;
 }
@@ -912,7 +912,7 @@ void path_corner_get_tangent_point(point2f const *point, point2f const *center, 
         else
             scale_offset_direction_2c(1.0f / magnitude, &offset, &candidates[0]);
         if (magnitude == 0.0f)
-            candidates[0] = *g_46877c;
+            candidates[0] = *g_real_math_unit_j2d;
         result->x = center->x + candidates[0].x * radius;
         result->y = center->y + candidates[0].y * radius;
     }

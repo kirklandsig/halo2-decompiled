@@ -89,10 +89,10 @@ struct s_havok_hull_plane_array
 		{
 			if ((capacity_and_flags & 0x80000000) == 0)
 			{
-				g_memory_2d88a0->release_block(data, capacity * sizeof(__m128), 0x12);
+				g_havok_block_allocator->release_block(data, capacity * sizeof(__m128), 0x12);
 			}
 			long const plane_count = count;
-			data = (__m128 *)g_memory_2d88a0->allocate_block(plane_count * sizeof(__m128), 0x12);
+			data = (__m128 *)g_havok_block_allocator->allocate_block(plane_count * sizeof(__m128), 0x12);
 			capacity_and_flags = count;
 		}
 		__m128 *const out = data;

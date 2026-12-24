@@ -42,10 +42,10 @@ struct s_ai_object_header
 
 inline s_ai_object *ai_object_get(long object_index)
 {
-	return ((s_ai_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+	return ((s_ai_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
-/* the enabled bits of the slot types (g_557c40, globals.h) as lane M's
+/* the enabled bits of the slot types (g_actor_behavior_allowed_types, globals.h) as lane M's
    callbacks test them: as bitfields, which gives retail's shr/test */
 struct s_slot_type_bits
 {
@@ -58,7 +58,7 @@ struct s_slot_type_bits
 	dword : 12;
 };
 
-#define SLOT_TYPE_BITS ((s_slot_type_bits *)g_557c40)
+#define SLOT_TYPE_BITS ((s_slot_type_bits *)g_actor_behavior_allowed_types)
 
 /* the actor helpers (actor_unit_management.cpp, actor_state_and_controls.cpp,
    character_tag_accessors.cpp, multiplayer_score_tracking.cpp) */

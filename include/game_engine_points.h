@@ -7,7 +7,7 @@
 #include "base_definitions.h"
 #include <stddef.h>
 
-/* a player (0x21c bytes, the g_4e8c24 data) */
+/* a player (0x21c bytes, the g_player_records data) */
 struct s_game_engine_score_player
 {
 	byte unknown00[0xc0];

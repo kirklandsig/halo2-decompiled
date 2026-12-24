@@ -6,7 +6,7 @@
 
 struct s_anim_data;
 struct s_index_pair;
-extern bool g_46fbf4;
+extern bool g_animation_movement_blend_enabled;
 bool animation_channel_has_animation(s_index_pair const *arg_0);
 void c_animation_channel_data_get(c_animation_channel const *arg_0, s_animation_data *arg_1);
 void animation_compute_average_movement(s_anim_data *arg_1, vector3f *arg_0, real *arg_2);
@@ -28,7 +28,7 @@ bool __stdcall animation_blend_by_input(s_animation_state *arg_0, long arg_1, ve
   c_animation_channel *local_1 = &arg_0->channels[0];
   c_animation_channel *local_2;
   s_animation *local_3;
-  if (g_46fbf4 && local_1->graph_tag_index != NONE && local_1->animation_id.index != NONE &&
+  if (g_animation_movement_blend_enabled && local_1->graph_tag_index != NONE && local_1->animation_id.index != NONE &&
    (local_3 = local_1->animation_channel_get_clip()) != NULL && local_3->frame_info_type &&
    animation_channel_has_animation((s_index_pair const *)(local_2 = &arg_0->channels[1])) &&
    local_2->animation_channel_get_clip() && local_2->animation_channel_get_clip()->frame_count > 0)
@@ -46,7 +46,7 @@ bool __stdcall animation_blend_by_input(s_animation_state *arg_0, long arg_1, ve
     real local_8 = local_11;
     if (local_8 < 0.0f) local_8 = 0.0f;
     else if (local_8 > 1.0f) local_8 = 1.0f;
-    real local_9 = (real)g_510c54->field_2_3 * local_8;
+    real local_9 = (real)g_game_time_globals->field_2_3 * local_8;
     vector3f local_10;
     local_10.i = local_5.i * local_9;
     local_10.j = local_5.j * local_9;

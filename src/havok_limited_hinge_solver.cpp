@@ -2,7 +2,7 @@
 #include "joint_builders_312e00.h"
 
 // @retail 0x313810
-void lane_a_limited_hinge::build(lane_a_solver_input const *input, lane_a_solver_output *output)
+void c_havok_limited_hinge::build(s_havok_solver_input const *input, s_havok_solver_output *output)
 {
 	havok_solver_begin_joint((s_havok_joint_solver_pair const *)input, (s_havok_joint_operation_cursors *)output, (long)results, 8);
 	s_havok_joint_body_view const *a = (s_havok_joint_body_view const *)body_a;

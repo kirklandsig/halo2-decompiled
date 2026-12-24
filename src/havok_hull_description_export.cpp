@@ -104,10 +104,10 @@ void c_havok_hull_description_source::havok_hull_export_description(s_havok_conv
 	{
 		if ((out->planes.capacity_and_flags & 0x80000000) == 0)
 		{
-			g_memory_2d88a0->release_block(out->planes.data, capacity * sizeof(__m128), 0x12);
+			g_havok_block_allocator->release_block(out->planes.data, capacity * sizeof(__m128), 0x12);
 		}
 		int const wanted = planes_wanted;
-		out->planes.data = (__m128 *)g_memory_2d88a0->allocate_block(wanted * sizeof(__m128), 0x12);
+		out->planes.data = (__m128 *)g_havok_block_allocator->allocate_block(wanted * sizeof(__m128), 0x12);
 		out->planes.capacity_and_flags = planes_wanted;
 	}
 	out->planes.size = planes_wanted;

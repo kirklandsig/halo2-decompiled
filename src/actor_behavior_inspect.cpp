@@ -151,7 +151,7 @@ void __stdcall actor_behavior_inspect_check_position_look(long actor_index, s_sl
 
 		actor->unknown4a2 = true;
 		if (view->unknown06 != 2)
-			state->unknown02 = g_510c54->field_2_3;
+			state->unknown02 = g_game_time_globals->field_2_3;
 		else if (state->unknown02 > 0)
 			state->unknown02--;
 
@@ -192,17 +192,17 @@ void __stdcall actor_behavior_inspect_check_position_look(long actor_index, s_sl
 short __stdcall actor_behavior_inspect_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_slot_23 *state = (s_slot_23 *)slot;
-	short result = g_46fbe8;
+	short result = g_actor_behavior_result_continue;
 
 	if (state->unknown0c)
-		result = g_46fbe4;
+		result = g_actor_behavior_result_none;
 	return result;
 }
 
-long g_46fb88 = 0xffc;
+long g_actor_behavior_inspect_mask = 0xffc;
 
 // retail sets mask at start-up (0x377ce0) from the constant at 0x46fb88
-s_slot_handler_2 g_47e908 =
+s_slot_handler_2 g_actor_behavior_inspect =
 {
 	{
 		0x23, 2, 0, -2, 0,
@@ -211,7 +211,7 @@ s_slot_handler_2 g_47e908 =
 	},
 	(t_slot_proc)actor_behavior_inspect_move, actor_behavior_inspect_tick, actor_behavior_inspect_check_position_look
 };
-static c_slot_mask_initializer initialize_mask_47e908(g_47e908.head.mask, g_46fb88);
+static c_slot_mask_initializer initialize_mask_47e908(g_actor_behavior_inspect.head.mask, g_actor_behavior_inspect_mask);
 
 void *actor_get_character_crouch_settings(long actor_index);
 bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f const *point,
@@ -262,7 +262,7 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
                 path_point_get_world_position(&view->unknown78, (point3f *)((byte *)&request + 0x24));
                 short sector = *(short *)((byte *)view + 0x84) == NONE ?
                     *(short *)((byte *)view + 0x72) :
-                    structure_find_cluster_above_point(g_4e0348, (point3f *)((byte *)&request + 0x24));
+                    structure_find_cluster_above_point(g_loaded_level_section, (point3f *)((byte *)&request + 0x24));
                 *((bool *)&request + 0x20) = true;
                 *(s_path_node_position *)((byte *)&request + 0x30) = view->unknown78;
                 *(long *)((byte *)&request + 0x40) = *(long *)((byte *)view + 0x74);
@@ -301,7 +301,7 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
         if (actor->unknown50c && actor_get(actor_index)->unknown504 != 2)
         {
             s_reference actor_reference = actor->unknown418;
-            if (!REFERENCE_EQUAL(actor_reference, g_470fa0))
+            if (!REFERENCE_EQUAL(actor_reference, g_firing_position_none))
             {
                 *((bool *)&request + 0x692) = true;
                 *(s_reference *)((byte *)&request + 0x694) = actor_reference;
@@ -315,10 +315,10 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
             bool unknown;
             s_reference reference = firing_position_search_with_fallback((s_prop_search *)&request, actor_index,
                 &entry, &other_actor, scratch, &unknown);
-            if (REFERENCE_EQUAL(reference, g_470fa0) || *(short *)((byte *)&entry + 8) > 1)
+            if (REFERENCE_EQUAL(reference, g_firing_position_none) || *(short *)((byte *)&entry + 8) > 1)
             {
                 state->unknown00 = true;
-                g_46eeb8[0x23]->unknown8 = g_46f348;
+                g_actor_behavior_handler_table[0x23]->unknown8 = g_actor_behavior_decision_stamp;
             }
             else
             {
@@ -338,11 +338,11 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
                         state->unknown10 = false;
                     }
                     else if (available)
-                        reference = g_470fa0;
+                        reference = g_firing_position_none;
                 }
                 if (!available && !success)
                     reference = actor_adopt_firing_position(actor_index, reference, other_actor, scratch, unknown, true);
-                if (!REFERENCE_EQUAL(reference, g_470fa0))
+                if (!REFERENCE_EQUAL(reference, g_firing_position_none))
                 {
                     state->unknown01 = true;
                     actor->unknown4ae = true;
@@ -350,7 +350,7 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
                 else
                 {
                     state->unknown00 = true;
-                    g_46eeb8[0x23]->unknown8 = g_46f348;
+                    g_actor_behavior_handler_table[0x23]->unknown8 = g_actor_behavior_decision_stamp;
                 }
             }
     }

@@ -63,8 +63,8 @@ def make_case(seed):
 
 def run_workspace(uc, entry, solver, globals_, seed, data, args):
     uc.mem_write(HEAP, bytes(data))
-    for name, value in [('g_484b38', SCRATCH), ('g_480118', ALLOCATOR),
-                        ('g_480154', TIMERS), ('g_480158', TIMERS + (16 if seed & 2 else 0))]:
+    for name, value in [('g_484b38', SCRATCH), ('g_havok_memory_allocator', ALLOCATOR),
+                        ('g_havok_timing_buffer_cursor', TIMERS), ('g_havok_timing_buffer_limit', TIMERS + (16 if seed & 2 else 0))]:
         uc.mem_write(globals_[name], struct.pack('<I', value))
     calls = []
 
@@ -122,9 +122,9 @@ def run_workspace(uc, entry, solver, globals_, seed, data, args):
     finally:
         for handle in hooks: uc.hook_del(handle)
     actual = bytearray(uc.mem_read(HEAP, 65536))
-    timer_cursor = words(uc, globals_['g_480154'], 1)[0]
+    timer_cursor = words(uc, globals_['g_havok_timing_buffer_cursor'], 1)[0]
     if seed & 2:
-        assert words(uc, TIMERS, 1)[0] == globals_['g_4153f4']
+        assert words(uc, TIMERS, 1)[0] == globals_['g_havok_solver_jacobian_count_label']
         put(actual, TIMERS, 'I', 0x4153f4)
     assert uc.mem_read(SCRATCH + 16, 1) == b'\0'
     return actual, calls, timer_cursor
@@ -132,8 +132,8 @@ def run_workspace(uc, entry, solver, globals_, seed, data, args):
 
 def test_solver_workspace_against_retail(solver_images):
     retail, compiled, symbols = solver_images
-    globals_ = {'g_484b38': 0x484b38, 'g_480118': 0x480118, 'g_480154': 0x480154,
-                'g_480158': 0x480158, 'g_4153f4': 0x4153f4}
+    globals_ = {'g_484b38': 0x484b38, 'g_havok_memory_allocator': 0x480118, 'g_havok_timing_buffer_cursor': 0x480154,
+                'g_havok_timing_buffer_limit': 0x480158, 'g_havok_solver_jacobian_count_label': 0x4153f4}
     mapped = {name: address(symbols, name) for name in globals_}
     entry = address(symbols, 'havok_island_solve_constraints')
     solver = address(symbols, 'havok_solver_execute_constraints')
@@ -149,7 +149,7 @@ def test_solver_workspace_against_retail(solver_images):
 def test_kind_object_factory_against_retail(solver_images):
     retail, compiled, symbols = solver_images
     entry = address(symbols, 'havok_deactivator_create_no_sleep')
-    allocator = address(symbols, 'g_480118')
+    allocator = address(symbols, 'g_havok_memory_allocator')
     tables = {s.va for s in symbols.symbols if s.name == '??_7kind_object_3192b0@@6B@'}
     assert len(tables) == 1
     table = tables.pop()

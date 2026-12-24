@@ -76,7 +76,7 @@ void __stdcall game_variant_team_limit_field(long *type, long *offset, field_par
 
 // Retail table of field descriptor callbacks, indexed by field id (0x470828).
 // Entries whose functions are not decompiled yet are 0.
-field_info_proc g_470828[0x70] =
+field_info_proc g_game_variant_fields_table[0x70] =
 {
 	game_variant_round_limit_field, game_variant_score_limit_field, game_variant_score_limit_field, game_variant_score_limit_field, game_variant_score_limit_field, game_variant_score_limit_field, game_variant_score_limit_field, game_variant_score_limit_field, game_variant_score_limit_field, game_variant_score_limit_field, game_variant_time_limit_field, game_variant_map_reset_field, game_variant_tiebreaker_field, game_variant_optional_team_field, function_236bbe, function_236be5,
 	game_variant_lives_field, game_variant_respawn_time_field, game_variant_suicide_penalty_field, game_variant_shields_field, game_variant_motion_sensor_field, game_variant_camouflage_field, game_variant_team_switching_field, game_variant_team_scoring_field, game_variant_friendly_fire_field, game_variant_team_respawn_field, game_variant_betrayal_penalty_field, 0, game_variant_slayer_bonus_field, game_variant_objective_overtime_field, game_variant_touch_return_field, 0,
@@ -652,7 +652,7 @@ void game_variant_set_setting(long index, void *base, long field_store_amount)
 	long offset;
 	field_param param;
 
-	proc = (index >= 0 && index < 0x70) ? g_470828[index] : 0;
+	proc = (index >= 0 && index < 0x70) ? g_game_variant_fields_table[index] : 0;
 	if (base && proc)
 	{
 		proc(&type, &offset, &param);
@@ -700,7 +700,7 @@ long game_variant_read_menu_option(void *base, long index)
 	long result = 0;
 	field_info_proc proc;
 
-	proc = (index >= 0 && index < 0x70) ? g_470828[index] : 0;
+	proc = (index >= 0 && index < 0x70) ? g_game_variant_fields_table[index] : 0;
 	if (proc && base)
 	{
 		long type;

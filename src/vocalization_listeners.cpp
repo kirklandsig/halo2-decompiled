@@ -8,7 +8,7 @@
 #include "slot_handler.h"
 #include "ai_dialogue_requests.h"
 
-/* the tag header globals (g_4e034c) as the cue reads them */
+/* the tag header globals (g_globals_tag) as the cue reads them */
 struct s_cue_globals_view
 {
 	byte unknown00[0xc8];
@@ -36,7 +36,7 @@ struct s_cue_tag
 	s_cue_entry *entries;
 };
 
-/* a playing cue (g_4f9398, 0x54 bytes) */
+/* a playing cue (g_vocalization_records, 0x54 bytes) */
 struct s_cue_record
 {
 	byte unknown00[0x1c];
@@ -79,18 +79,18 @@ void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, 
 /* the playing cue at a pool index */
 PRIVATE __forceinline s_cue_record *cue_record_get(long index)
 {
-	return (s_cue_record *)(g_4f9398->data + (index & 0xffff) * sizeof(s_cue_record));
+	return (s_cue_record *)(g_vocalization_records->data + (index & 0xffff) * sizeof(s_cue_record));
 }
 
 // Sends the event to listening actors, requests a reply and directs the target to react to the speaker.
 // @retail 0x20d570
 void __stdcall vocalization_notify_listeners(short arg_1, long arg_0, long arg_2, void *arg_3)
 {
-	if (g_4f55d0->active)
+	if (g_ai_shared_state->active)
 	{
 		s_slot_object_view *object = object_get(arg_2);
 		s_cue_source *source = (s_cue_source *)arg_3;
-		s_cue_globals_view *globals = (s_cue_globals_view *)g_4e034c;
+		s_cue_globals_view *globals = (s_cue_globals_view *)g_globals_tag;
 		s_cue_tag *tag = NULL;
 		long mode = 2;
 		s_cue_entry *entry;
@@ -98,7 +98,7 @@ void __stdcall vocalization_notify_listeners(short arg_1, long arg_0, long arg_2
 		s_ai_event_payload data;
 
 		if (globals && globals->count > 0 && globals->block->tag_index != NONE)
-			tag = (s_cue_tag *)g_4e3b44[globals->block->tag_index & 0xffff].bytes;
+			tag = (s_cue_tag *)g_tag_instances[globals->block->tag_index & 0xffff].bytes;
 		entry = NULL;
 		if (arg_1 != NONE && tag)
 			entry = &tag->entries[arg_1];
@@ -166,7 +166,7 @@ void __stdcall vocalization_notify_listeners(short arg_1, long arg_0, long arg_2
 				if (arg_0 != NONE)
 					record = cue_record_get(arg_0);
 				if (record)
-					seconds = (real)record->ticks * g_510c54->rate + 1.0f;
+					seconds = (real)record->ticks * g_game_time_globals->rate + 1.0f;
 				if (actor->unknown684 <= 0)
 				{
 					actor->unknown686 = (short)game_time_seconds_to_ticks(seconds);
@@ -175,7 +175,7 @@ void __stdcall vocalization_notify_listeners(short arg_1, long arg_0, long arg_2
 					actor->unknown684 = 0;
 				}
 				if (entry && record && entry->channel > 0)
-					actor_blend_dialogue_animation(target->actor_index, entry->channel - 1, g_510c54->field_2_3 + record->ticks);
+					actor_blend_dialogue_animation(target->actor_index, entry->channel - 1, g_game_time_globals->field_2_3 + record->ticks);
 			}
 		}
 	}

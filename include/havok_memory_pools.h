@@ -1,6 +1,6 @@
 /* HAVOK_MEMORY_POOLS.H: the memory Havok allocates from (src/havok_memory_pools.cpp).
    The game builds its allocators in place, in one block of virtual memory
-   (g_479888): a fixed buffer (0x15000 bytes), a Havok pool, and two more
+   (g_havok_memory_block): a fixed buffer (0x15000 bytes), a Havok pool, and two more
    fixed buffers made on demand, one in the ai's scratch buffers and one in
    physical memory. */
 

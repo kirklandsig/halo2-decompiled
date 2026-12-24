@@ -25,7 +25,7 @@ long structure_leaf_cluster_get(long leaf_index)
 
 	if (leaf_index != NONE)
 	{
-		result = ((s_structure_leaves_view *)g_4e0348)->leaves[leaf_index].cluster_index;
+		result = ((s_structure_leaves_view *)g_loaded_level_section)->leaves[leaf_index].cluster_index;
 	}
 	else
 	{
@@ -46,6 +46,6 @@ struct s_structure_cluster_visibility_view
 // @retail 0x11c010
 bool structure_cluster_can_see_cluster(short row, short column)
 {
-	s_structure_cluster_visibility_view *bsp = (s_structure_cluster_visibility_view *)g_4e0348;
+	s_structure_cluster_visibility_view *bsp = (s_structure_cluster_visibility_view *)g_loaded_level_section;
 	return (bsp->bits[((bsp->cluster_count + 31) >> 5) * row + (column >> 5)] & (1 << (column & 31))) != 0;
 }

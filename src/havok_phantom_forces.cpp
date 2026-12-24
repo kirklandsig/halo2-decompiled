@@ -98,9 +98,9 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *arg_0, fl
  if (arg_0->unknown94 && local_0)
  {
   byte *local_4 = (byte *)havok_object_get(arg_0->object_index);
-  const s_object_definition *definition = (const s_object_definition *)g_4e3b44[*(long *)local_4 & 0xffff].bytes;
-  byte *local_6 = g_4e3b44[definition->model.tag_index & 0xffff].bytes;
-  byte *local_7 = g_4e3b44[*(long *)(local_6 + 0x24) & 0xffff].bytes;
+  const s_object_definition *definition = (const s_object_definition *)g_tag_instances[*(long *)local_4 & 0xffff].bytes;
+  byte *local_6 = g_tag_instances[definition->model.tag_index & 0xffff].bytes;
+  byte *local_7 = g_tag_instances[*(long *)(local_6 + 0x24) & 0xffff].bytes;
   for (long local_8 = 0; local_8 < arg_0->unknown94->size; ++local_8)
   {
    s_havok_phantom_body_pair *local_10 = &((s_havok_phantom_body_pair *)arg_0->unknown94->data)[local_8];
@@ -125,8 +125,8 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *arg_0, fl
      if (!object_marker_get(object_index, local_12->field_8, &local_24))
       object_compute_world_transform(arg_0->object_index, &local_24.matrix);
      if (!local_21) continue;
-     vector3f local_25 = *g_4687a4;
-     long local_27 = (g_4e0300->data + (local_14->object_index & 0xffff) * 12)[3];
+     vector3f local_25 = *g_real_math_zero_vector3d;
+     long local_27 = (g_object_headers->data + (local_14->object_index & 0xffff) * 12)[3];
      if ((1 << local_27) & 1) biped_mark_external_force(local_14->object_index);
      else if ((1 << local_27) & 0x1000) creature_mark_pushed(local_14->object_index);
      point3f const *local_76 = (point3f const *)((byte *)havok_component_rigid_body_get(local_10->field_1, local_14)->m_motion + 0x70);
@@ -145,7 +145,7 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *arg_0, fl
       vector3d_from_points3d(&local_28, &local_24.matrix.position, &local_75);
       vector3f local_31 = local_75;
       real local_32 = vector3f_normalize_get_length(&local_31);
-      if (local_32 == 0.0f) local_31 = *g_4687b0;
+      if (local_32 == 0.0f) local_31 = *g_real_math_up3d;
       real local_33 = vector3f_dot_product_double(&local_31, &local_30);
       real local_34;
       real local_35 = havok_phantom_compute_velocity_change(true, local_18, havok_component_rigid_body_mass_get(local_15, local_14),
@@ -239,7 +239,7 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *arg_0, fl
      {
       if (local_12->field_c != 0x7000001)
        object_marker_get(arg_0->object_index, local_12->field_c, &local_24);
-      vector3f local_59 = *g_4687a4;
+      vector3f local_59 = *g_real_math_zero_vector3d;
       if (local_12->field_58 != 0.0f && local_12->field_5c != 0.0f)
       {
        real angular_fraction;
@@ -283,8 +283,8 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *arg_0, fl
   delete arg_0->unknown94;
   arg_0->unknown94 = NULL;
  }
- long local_69 = real_round_to_integer((real)g_510c54->field_2_3 * 0.5f);
- long local_70 = real_round_to_integer((real)g_510c54->field_2_3 * 0.5f);
+ long local_69 = real_round_to_integer((real)g_game_time_globals->field_2_3 * 0.5f);
+ long local_70 = real_round_to_integer((real)g_game_time_globals->field_2_3 * 0.5f);
  long local_71 = ((byte *)arg_0)[0x1a];
  long local_72 = ((byte *)arg_0)[0x1b];
  if (local_2)

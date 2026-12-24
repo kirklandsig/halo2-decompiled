@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* MATERIAL_IMPACT_RESPONSE.CPP: queries on the first local player, and the
-   lookups of the globals' block at +0x150 of g_4e034c (0xb4 byte elements) */
+   lookups of the globals' block at +0x150 of g_globals_tag (0xb4 byte elements) */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -25,7 +25,7 @@ struct s_player_record
 	byte unknown1b;
 };
 
-extern byte g_51ea18[];
+extern byte g_input_gamepad_globals[];
 
 struct s_pitch_object
 {
@@ -41,7 +41,7 @@ struct s_object_header
 
 static inline s_player_datum *player_get(long player_index)
 {
-	return (s_player_datum *)g_4e8c24->data + (player_index & 0xffff);
+	return (s_player_datum *)g_player_records->data + (player_index & 0xffff);
 }
 
 // Checks whether the first local player has enabled inverted look on the controller.
@@ -53,13 +53,13 @@ bool player_control_is_look_inverted(void)
 
 	if (index != NONE)
 	{
-		long player_index = g_4e8c20->entries[index];
+		long player_index = g_local_player_assignments->entries[index];
 		long const &kept = player_index;
 		long record_index = player_get(kept)->index24;
 		if (record_index != NONE)
 		{
 			s_player_record record;
-			record = ((s_player_record *)g_51ea18)[record_index];
+			record = ((s_player_record *)g_input_gamepad_globals)[record_index];
 			result = record.flag1a;
 		}
 	}
@@ -75,14 +75,14 @@ real player_control_get_look_pitch(void)
 
 	if (index != NONE)
 	{
-		long player_index = g_4e8c20->entries[index];
+		long player_index = g_local_player_assignments->entries[index];
 		bool const &valid = player_index != NONE;
 		if (valid)
 		{
 			long unit_index = player_get(player_index)->unit_index;
 			if (unit_index != NONE)
 			{
-				vector3f vector = ((s_object_header *)g_4e0300->data)[unit_index & 0xffff].object->vector;
+				vector3f vector = ((s_object_header *)g_object_headers->data)[unit_index & 0xffff].object->vector;
 				real const &i = vector.i;
 				real const &j = vector.j;
 				real const &k = vector.k;
@@ -93,7 +93,7 @@ real player_control_get_look_pitch(void)
 	return result;
 }
 
-/* the 0xb4 byte elements of the block at +0x150 of g_4e034c */
+/* the 0xb4 byte elements of the block at +0x150 of g_globals_tag */
 struct s_globals_element_value
 {
 	long value;
@@ -160,7 +160,7 @@ inline s_globals_element *global_material_get_by_key(long key);
 // @retail 0x188640
 s_globals_element *global_material_get_by_key(long key)
 {
-	s_globals_element_block_view *globals = (s_globals_element_block_view *)g_4e034c;
+	s_globals_element_block_view *globals = (s_globals_element_block_view *)g_globals_tag;
 
 	long const *local_0 = &key;
 	c_block_index local_1 = global_material_find_index(globals, *local_0);
@@ -173,7 +173,7 @@ s_globals_element *global_material_get_by_index(c_surface_material_index index)
 {
 	short const *local_0 = &index.m_index;
 	long local_1 = *(long const volatile *)local_0;
-	return globals_element_get((s_globals_element_block_view *)g_4e034c, (short)local_1);
+	return globals_element_get((s_globals_element_block_view *)g_globals_tag, (short)local_1);
 }
 /* the entries of a seat's animations, by element of the globals block */
 struct s_seat_animation_entry
@@ -213,9 +213,9 @@ s_seat_animation_entry *material_effects_find_inherited_entry(long type, s_seat_
 	long count = first ? animation->first_count : animation->second_count;
 	c_surface_material_index index = element_index;
 
-	while (globals_element_get((s_globals_element_block_view *)g_4e034c, index.m_index) != NULL)
+	while (globals_element_get((s_globals_element_block_view *)g_globals_tag, index.m_index) != NULL)
 	{
-		s_globals_element *element = globals_element_get((s_globals_element_block_view *)g_4e034c, index.m_index);
+		s_globals_element *element = globals_element_get((s_globals_element_block_view *)g_globals_tag, index.m_index);
 
 		for (long i = 0; i < count; i++)
 		{
@@ -241,7 +241,7 @@ long material_effects_resolve_event(long tag_index, long index, long type)
 
 	if (index != NONE)
 	{
-		s_seat_animations *animations = (s_seat_animations *)g_4e3b44[tag_index & 0xffff].bytes;
+		s_seat_animations *animations = (s_seat_animations *)g_tag_instances[tag_index & 0xffff].bytes;
 		do
 		{
 			if (index < animations->count)
@@ -300,7 +300,7 @@ static inline s_seat_animation_entry *seat_animation_entry_find(long tag_index, 
 
 	if (animation_index != NONE)
 	{
-		s_seat_animations *animations = (s_seat_animations *)g_4e3b44[tag_index & 0xffff].bytes;
+		s_seat_animations *animations = (s_seat_animations *)g_tag_instances[tag_index & 0xffff].bytes;
 		result = material_effects_find_inherited_entry(type, &animations->animations[animation_index], c_surface_material_index(element_index));
 	}
 	return result;
@@ -321,9 +321,9 @@ s_seat_animation_entry *material_effects_find_source_response(long type, c_surfa
 	c_surface_material_index local_0 = element_index;
 	s_seat_animation_entry *result = NULL;
 
-	while (globals_element_get((s_globals_element_block_view *)g_4e034c, local_0.m_index) != NULL)
+	while (globals_element_get((s_globals_element_block_view *)g_globals_tag, local_0.m_index) != NULL)
 	{
-		s_globals_element *element = globals_element_get((s_globals_element_block_view *)g_4e034c, local_0.m_index);
+		s_globals_element *element = globals_element_get((s_globals_element_block_view *)g_globals_tag, local_0.m_index);
 		long tag_index = element->tag_index;
 		if (tag_index != NONE)
 		{
@@ -402,7 +402,7 @@ bool camera_observer_is_near_point(long mode, point3f const *point, real radius)
 void material_effects_select_tags(long tag_index, bool ignore_distance, point3f const *point, c_surface_material_index element_index, c_surface_material_index entry_element_index, long index, long variant,
 	long *first_value04, long *second_value04, long *first_value, long *second_value, long *first_value0c, long *second_value0c)
 {
-	s_globals_element *element = globals_element_get((s_globals_element_block_view *)g_4e034c, entry_element_index.m_index);
+	s_globals_element *element = globals_element_get((s_globals_element_block_view *)g_globals_tag, entry_element_index.m_index);
 	long first_index = index == 13 ? 14 : index;
 	long first04 = NONE;
 	long second04 = NONE;
@@ -499,7 +499,7 @@ void material_effects_select_tags(long tag_index, bool ignore_distance, point3f 
 }
 
 /* a block index of NONE, read where a function takes a block index */
-short g_47d8e0 = NONE;
+short g_surface_material_none = NONE;
 
 dword vector3d_compress(vector3f const *vector);
 #include "effect_new_from_impact.h"
@@ -524,7 +524,7 @@ void material_effects_play(long tag_index, long object_index, long index, long v
 	effect_point.x = forward->i * 0.01f + point->x;
 	effect_point.y = forward->j * 0.01f + point->y;
 	effect_point.z = forward->k * 0.01f + point->z;
-	material_effects_select_tags(tag_index, false, point, c_surface_material_index(g_47d8e0), entry_element_index, index, variant,
+	material_effects_select_tags(tag_index, false, point, c_surface_material_index(g_surface_material_none), entry_element_index, index, variant,
 		&first_values[0], &second_values[0], &first_values[1], &second_values[1], &first_values[2], &second_values[2]);
 
 	for (dword i = 0; i < sizeof(second_values) / sizeof(second_values[0]); i++)
@@ -537,7 +537,7 @@ void material_effects_play(long tag_index, long object_index, long index, long v
 
 	position.position = effect_point;
 	position.compressed_forward = vector3d_compress(forward);
-	position.velocity = *g_4687a4;
+	position.velocity = *g_real_math_zero_vector3d;
 	position.location = *location;
 	for (dword j = 0; j < sizeof(first_values) / sizeof(first_values[0]); j++)
 	{
@@ -590,9 +590,9 @@ short *object_resolve_damage_material(long object_index, short *material_type)
 {
 	struct s_object_material_index { signed short field_0 : 16; };
 	s_object_material_index local_1;
-	local_1.field_0 = g_47d8e0;
-	s_unit_material_object *object = ((s_unit_material_object_header *)g_4e0300->data)[object_index & 0xffff].object;
-	s_unit_material_definition *definition = (s_unit_material_definition *)g_4e3b44[object->definition_index & 0xffff].bytes;
+	local_1.field_0 = g_surface_material_none;
+	s_unit_material_object *object = ((s_unit_material_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+	s_unit_material_definition *definition = (s_unit_material_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 
 	if (object_try_get(object_index, 1))
 	{
@@ -604,14 +604,14 @@ short *object_resolve_damage_material(long object_index, short *material_type)
 		{
 			local_1.field_0 = definition->material_type;
 		}
-		if (local_1.field_0 != g_47d8e0)
+		if (local_1.field_0 != g_surface_material_none)
 		{
 			goto local_0;
 		}
 	}
 	if (definition->model_index != NONE)
 	{
-		s_unit_material_model *model = (s_unit_material_model *)g_4e3b44[definition->model_index & 0xffff].bytes;
+		s_unit_material_model *model = (s_unit_material_model *)g_tag_instances[definition->model_index & 0xffff].bytes;
 		if (model->count)
 		{
 			local_1.field_0 = model->entries->material_type;

@@ -1,5 +1,5 @@
-/* SOUND_RECORDS.H: what the sound effects in g_51ebe0 (sound_effect_playback.cpp)
-   use: the looping sound controllers in g_51ebd8 (looping_sounds.cpp)
+/* SOUND_RECORDS.H: what the sound effects in g_sound_effects (sound_effect_playback.cpp)
+   use: the looping sound controllers in g_looping_sound_controllers (looping_sounds.cpp)
    and the state a sound is started from (s_sound_play_state, with the effect
    marker, in sound_playback.h) */
 #ifndef SOUND_RECORDS_H

@@ -44,7 +44,7 @@ typedef char assert_light_definition_fields[
     offsetof(s_light_definition_defaults, shader_tag) == 0xdc &&
     sizeof(s_light_definition_defaults) == 0xe4 ? 1 : -1];
 
-extern s_light_definition_storage g_0047fda0;
+extern s_light_definition_storage g_light_definition_storage;
 typedef char assert_light_definition_offset_0[(offsetof(s_light_definition_storage, data) == 0x0) ? 1 : -1];
 
 typedef char assert_light_definition_size[(sizeof(s_light_definition_storage) == 0xe4) ? 1 : -1];

@@ -25,22 +25,22 @@ void __cdecl havok_multisphere_agent_register(s_havok_collision_dispatcher *tabl
 	table->havok_agent_table_register_pair(&handlers, 9, -1);
 }
 
-extern bool g_461f08;
+extern bool g_havok_tree_agent_reuse_enabled;
 
 // Sets whether tree agents may keep their children while the bounds have barely moved.
 // @retail 0x2e90a0
 void __cdecl havok_set_tree_agent_reuse(s_havok_tree_reuse_flag arg_0)
 {
-	g_461f08 = arg_0.field_0;
+	g_havok_tree_agent_reuse_enabled = arg_0.field_0;
 }
 
 // Creates the agent for two shapes with the routine registered for their types.
 // @retail 0x2e90f0
 c_havok_part_agent *__cdecl havok_create_pair_agent(void const *a, void const *b, void const *input, void *collector)
 {
-	lane_a_dispatch *table = *(lane_a_dispatch *const *)input;
+	s_havok_dispatch *table = *(s_havok_dispatch *const *)input;
 	long first = ((c_havok_transform_type_view *)((s_havok_child_query_body const *)a)->shape)->type();
 	long second = ((c_havok_transform_type_view *)((s_havok_child_query_body const *)b)->shape)->type();
-	lane_a_create_handler handler = table->create[first][second];
-	return (c_havok_part_agent *)handler((s_havok_child_query_body const *)a, (s_havok_child_query_body const *)b, (lane_a_dispatch *const *)input, collector);
+	havok_create_handler_proc handler = table->create[first][second];
+	return (c_havok_part_agent *)handler((s_havok_child_query_body const *)a, (s_havok_child_query_body const *)b, (s_havok_dispatch *const *)input, collector);
 }

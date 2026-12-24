@@ -13,29 +13,29 @@
 
 /* Retail keeps these definition objects in data. Their vtables retain all
    overrides even when a particular method has no indirect caller yet. */
-c_item_type g_47980c;
-c_projectile_type g_479818;
-c_projectile_attached_event g_47981c;
-c_projectile_effect_event g_479820;
-c_projectile_impact_effect_event g_479824;
-c_weapon_type g_47982c;
-c_weapon_fire_event g_479830;
-c_weapon_pickup_event g_479838;
-c_weapon_put_away_event g_47983c;
-c_weapon_drop_event g_479840;
-c_weapon_effect_event g_479844;
-c_projectile_object_impact_effect_event g_479828;
-c_weapon_reload_event g_479834;
-c_device_type g_47984c;
+c_item_type g_simulation_entity_item;
+c_projectile_type g_simulation_entity_projectile;
+c_projectile_attached_event g_simulation_event_projectile_attached;
+c_projectile_effect_event g_simulation_event_projectile_effect;
+c_projectile_impact_effect_event g_simulation_event_projectile_impact_effect;
+c_weapon_type g_simulation_entity_weapon;
+c_weapon_fire_event g_simulation_event_weapon_fire;
+c_weapon_pickup_event g_simulation_event_weapon_pickup;
+c_weapon_put_away_event g_simulation_event_weapon_put_away;
+c_weapon_drop_event g_simulation_event_weapon_drop;
+c_weapon_effect_event g_simulation_event_weapon_effect;
+c_projectile_object_impact_effect_event g_simulation_event_projectile_object_impact_effect;
+c_weapon_reload_event g_simulation_event_weapon_reload;
+c_device_type g_simulation_entity_device;
 // 2026-12-08: the event's slots 2, 3, 4 and 7 were v2 returning 0 and three empty void functions; retail points them at the
-// shared bodies 0x9d230 (returns 0x24), 0x99810 (returns 0), 0x9bed0 (returns false) and 0xa51e0 (returns g_45dbd8).
+// shared bodies 0x9d230 (returns 0x24), 0x99810 (returns 0), 0x9bed0 (returns false) and 0xa51e0 (returns g_math_real_zero).
 // They now return those values with the base event's types (long, long, bool, real(long, long, long)), and the game
 // image's vtable resolves each slot to the same folded body as retail's.
-c_game_engine_event g_479854;
-c_game_engine_request_boot_player_event g_479858;
+c_game_engine_event g_simulation_event_game_engine;
+c_game_engine_request_boot_player_event g_simulation_event_boot_player_request;
 
 #define OBJECT_FROM_INDEX(index) \
-	((byte *)((s_object_header *)g_4e0300->data)[(index) & 0xffff].object)
+	((byte *)((s_object_header *)g_object_headers->data)[(index) & 0xffff].object)
 
 /* the projectile object, as seen by v26 */
 struct s_projectile_object
@@ -550,7 +550,7 @@ const char *c_game_engine_event::v1()
 
 real c_game_engine_event::v7(long a, long b, long c)
 {
-	return g_45dbd8;
+	return g_math_real_zero;
 }
 
 // @retail 0xa50d0
@@ -668,7 +668,7 @@ public:
 	virtual void v8(long a, long b, long c, long size, char *buffer);
 };
 
-c_device_touch_event g_479850;
+c_device_touch_event g_simulation_event_device_touch;
 
 // @retail 0xa44a0
 const char *c_device_touch_event::v1()
@@ -825,7 +825,7 @@ PRIVATE __forceinline long z_event_read_object_name(s_bitstream *stream)
 	long index = bitstream_read_number(stream, 9) - 1;
 	if (index != NONE)
 	{
-		s_z_event_scenario_view *scenario = (s_z_event_scenario_view *)g_4e0350;
+		s_z_event_scenario_view *scenario = (s_z_event_scenario_view *)g_scenario;
 		long name = NONE;
 		if (scenario && scenario->object_name_count > 0)
 			if ((index < 0 ? 0 : (index > scenario->object_name_count - 1 ? scenario->object_name_count - 1 : index)) == index)
@@ -957,7 +957,7 @@ bool c_game_engine_event::v10(long a, void *data, s_bitstream *stream)
 }
 
 real __fastcall direction_unpack_unit_vector(dword index, vector3f *direction);
-extern short g_47d8e0;
+extern short g_surface_material_none;
 
 // @retail 0xa1700
 bool c_projectile_effect_event::v10(long a, void *data, s_bitstream *stream)
@@ -976,8 +976,8 @@ bool c_projectile_effect_event::v10(long a, void *data, s_bitstream *stream)
  }
  else
  {
-  event->field_2c = g_47d8e0;
-  *(vector3f *)event->secondary_direction = *g_4687b0;
+  event->field_2c = g_surface_material_none;
+  *(vector3f *)event->secondary_direction = *g_real_math_up3d;
  }
  return true;
 }
@@ -1014,9 +1014,9 @@ void game_engine_boot_player(long player_index);
    is out of range or that player slot is free */
 static inline bool event_absolute_player_to_datum_index(long index, long *player_index)
 {
- if (index == NONE || index < 0 || index >= g_4e8c24->high_water_index)
+ if (index == NONE || index < 0 || index >= g_player_records->high_water_index)
   return false;
- byte *player = g_4e8c24->data + g_4e8c24->size * index;
+ byte *player = g_player_records->data + g_player_records->size * index;
  if (!*(short *)player)
   return false;
  *player_index = (*(short *)player << 16) | index;
@@ -1045,7 +1045,7 @@ bool c_game_engine_request_boot_player_event::v11(long a, long const *entities, 
  bool result = false;
  long player_index;
  if (event_absolute_player_to_datum_index(values[0], &player_index) &&
-  event_used_datum_at(g_4e8c24, values[1]))
+  event_used_datum_at(g_player_records, values[1]))
  {
   game_engine_boot_player(player_index);
   result = true;
@@ -1085,11 +1085,11 @@ PRIVATE __forceinline bool z_event_restore_player(long *identifier, long index)
 {
  if (index != NONE)
  {
-  if (index < 0 || index >= g_4e8c24->high_water_index)
+  if (index < 0 || index >= g_player_records->high_water_index)
    return false;
-  if (!*(short *)(g_4e8c24->data + g_4e8c24->size * index))
+  if (!*(short *)(g_player_records->data + g_player_records->size * index))
    return false;
-  *identifier = data_datum_index(g_4e8c24, index);
+  *identifier = data_datum_index(g_player_records, index);
  }
  return true;
 }
@@ -1103,8 +1103,8 @@ bool c_game_engine_event::v11(long a, long const *entities, long c, void const *
   {
    if (index != NONE)
    {
-    if (index < 0 || index >= g_4e8c24->high_water_index) return false;
-    byte *player = g_4e8c24->data + g_4e8c24->size * index;
+    if (index < 0 || index >= g_player_records->high_water_index) return false;
+    byte *player = g_player_records->data + g_player_records->size * index;
     if (!*(short *)player) return false;
     *identifier = (*(short *)player << 16) | index;
    }
@@ -1260,7 +1260,7 @@ bool c_weapon_reload_event::v11(long a, long const *entities, long c, void const
     long index = simulation_entity_get_object(entities[0]);
     if (index != NONE)
     {
-        s_z_event_header *header = (s_z_event_header *)g_4e0300->data + (index & 0xffff);
+        s_z_event_header *header = (s_z_event_header *)g_object_headers->data + (index & 0xffff);
         if (((1 << header->type) & 3) && !((bool)((s_unit_flags *)header->object)->suppressed))
         {
             unit_request_by_type(index, 0);
@@ -1286,13 +1286,13 @@ bool c_device_touch_event::v11(long a, long const *entities, long c, void const 
     long unit = simulation_entity_get_object(entities[1]);
     if (device != NONE && unit != NONE)
     {
-        s_record_pool *pool = g_4e0300;
+        s_record_pool *pool = g_object_headers;
         s_z_event_header *headers = (s_z_event_header *)pool->data;
         if ((1 << headers[device & 0xffff].type) & 0x380)
         {
             if ((1 << ((s_z_event_header *)pool->data)[unit & 0xffff].type) & 3)
             {
-                byte *unit_object = ((s_z_event_header *)g_4e0300->data)[unit & 0xffff].object;
+                byte *unit_object = ((s_z_event_header *)g_object_headers->data)[unit & 0xffff].object;
                 if (!((bool)((s_unit_flags *)unit_object)->suppressed))
                     device_touched_by_unit(device, unit);
             }
@@ -1309,7 +1309,7 @@ bool c_projectile_attached_event::v11(long a, long const *entities, long c, void
     long target = simulation_entity_get_object(entities[1]);
     if (projectile != NONE)
     {
-        s_z_event_header *header = (s_z_event_header *)g_4e0300->data + (projectile & 0xffff);
+        s_z_event_header *header = (s_z_event_header *)g_object_headers->data + (projectile & 0xffff);
         if (header->type == 5 && *(long *)(header->object + 0x14) == NONE)
         {
             byte const *event = (byte const *)data;
@@ -1338,7 +1338,7 @@ bool c_weapon_put_away_event::v11(long a, long const *entities, long c, void con
     long unit = simulation_entity_get_object(entities[0]);
     if (unit != NONE)
     {
-        s_z_event_header *headers = (s_z_event_header *)g_4e0300->data;
+        s_z_event_header *headers = (s_z_event_header *)g_object_headers->data;
         s_z_event_header *header = headers + (unit & 0xffff);
         if (((1 << header->type) & 3) && !((bool)((s_unit_flags *)header->object)->suppressed))
         {
@@ -1368,7 +1368,7 @@ bool c_weapon_drop_event::v11(long a, long const *entities, long c, void const *
     long unit = simulation_entity_get_object(entities[0]);
     if (unit != NONE)
     {
-        s_z_event_header *headers = (s_z_event_header *)g_4e0300->data;
+        s_z_event_header *headers = (s_z_event_header *)g_object_headers->data;
         s_z_event_header *header = headers + (unit & 0xffff);
         if (((1 << header->type) & 3) && !((bool)((s_unit_flags *)header->object)->suppressed))
         {
@@ -1395,8 +1395,8 @@ void __stdcall weapon_fire_pending_barrels(long weapon_index);
 transform4x3f *object_nodes_get(long object_index, long *count);
 point3f *transform4x3f_apply_point(transform4x3f const *matrix, point3f const *point, point3f *result);
 long __stdcall effect_new_from_parameters(s_effect_parameters *parameters);
-extern vector3f *g_4687b0;
-extern vector3f *g_4687bc;
+extern vector3f *g_real_math_up3d;
+extern vector3f *g_real_math_down3d;
 struct s_object_relevance_source
 {
     long object_index, identifier;
@@ -1425,11 +1425,11 @@ bool c_weapon_pickup_event::v11(long a, long const *entities, long c, void const
     long weapon = simulation_entity_get_object(entities[1]);
     if (unit != NONE && weapon != NONE)
     {
-        s_z_event_header *headers = (s_z_event_header *)g_4e0300->data;
+        s_z_event_header *headers = (s_z_event_header *)g_object_headers->data;
         if (((1 << headers[unit & 0xffff].type) & 3) && ((1 << headers[weapon & 0xffff].type) & 4))
         {
-            byte *unit_object = ((s_z_event_header *)g_4e0300->data)[unit & 0xffff].object;
-            byte *weapon_object = ((s_z_event_header *)g_4e0300->data)[weapon & 0xffff].object;
+            byte *unit_object = ((s_z_event_header *)g_object_headers->data)[unit & 0xffff].object;
+            byte *weapon_object = ((s_z_event_header *)g_object_headers->data)[weapon & 0xffff].object;
             if (!((bool)((s_unit_flags *)unit_object)->suppressed) && *(long *)(weapon_object + 0x14c) != unit &&
                 !(weapon_object[0x12c] & 1))
             {

@@ -34,7 +34,7 @@ struct s_scripted_object_header
 /* the object with the given datum index */
 PRIVATE __forceinline s_scripted_object *scripted_object_get(long object_index)
 {
-	s_record_pool *data = g_4e0300;
+	s_record_pool *data = g_object_headers;
 	long absolute_index = object_index & 0xffff;
 	s_scripted_object_header *header = &((s_scripted_object_header *)data->data)[absolute_index];
 	return header->object;

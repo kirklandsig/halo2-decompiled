@@ -1,4 +1,4 @@
-/* SOUND_DRIVER.H: the DirectSound driver globals (g_51ebe4, 0x2ad8 bytes in
+/* SOUND_DRIVER.H: the DirectSound driver globals (g_sound_driver_globals, 0x2ad8 bytes in
    the physical memory pool; src/sound_driver_voices_and_fades.cpp and src/sound_driver_channels.cpp,
    both of retail's sound_driver_channels.cpp). movie_player.h views the same
    globals for their DirectSound object. */
@@ -133,11 +133,11 @@ struct s_sound_effect_parameters
 	real unknown88;
 };
 
-extern s_sound_effect_parameters g_47005c;
+extern s_sound_effect_parameters g_sound_driver_effect_parameters;
 
 struct s_bink_sound_settings;
-extern s_bink_sound_settings *g_51ebe4;
+extern s_bink_sound_settings *g_sound_driver_globals;
 
-#define SOUND_DRIVER_GLOBALS ((s_sound_driver_globals *)g_51ebe4)
+#define SOUND_DRIVER_GLOBALS ((s_sound_driver_globals *)g_sound_driver_globals)
 
 #endif

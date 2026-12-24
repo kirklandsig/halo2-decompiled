@@ -52,12 +52,12 @@ short __stdcall actor_behavior_vehicle_collect_evaluate(long actor_index, s_slot
 // @retail 0x1bc850
 short __stdcall actor_behavior_vehicle_collect_evaluate(long actor_index, s_slot *slot, s_slot *next)
 {
-	short result = g_46fbe8;
+	short result = g_actor_behavior_result_continue;
 	s_slot_59_view *state = (s_slot_59_view *)slot;
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (state->unknown10 == NONE || !actor_behavior_vehicle_collect_priority(actor_index))
-		result = g_46fbe4;
+		result = g_actor_behavior_result_none;
 	else if (state->unknown17)
 	{
 		s_vehicle_element_59 *element = (s_vehicle_element_59 *)actor_get_character_vehicle_entry(actor_index, ai_object_get(actor->unknown26c)->definition_index);
@@ -78,7 +78,7 @@ short __stdcall actor_behavior_vehicle_collect_evaluate(long actor_index, s_slot
 			}
 		}
 		else
-			result = g_46fbe4;
+			result = g_actor_behavior_result_none;
 	}
 	return result;
 }

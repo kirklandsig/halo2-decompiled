@@ -36,6 +36,6 @@ typedef char assert_voice_initialized_offset[(offsetof(s_voice_globals, initiali
 typedef char assert_voice_globals_size[(sizeof(s_voice_globals) == 0x144) ? 1 : -1];
 
 /* Written by voice initialization at 0x5323f and 0x5327f. */
-extern s_voice_globals g_4c9878;
+extern s_voice_globals g_voice_globals;
 
 #endif

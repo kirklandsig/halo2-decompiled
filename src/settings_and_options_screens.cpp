@@ -176,7 +176,7 @@ void bitmap_widget_set_frame(s_picture_widget_view *widget, short index)
 
 	if (tag_index != NONE && index >= 0)
 	{
-		s_bitmap_tag_images_view *tag = (s_bitmap_tag_images_view *)g_4e3b44[tag_index & 0xffff].bytes;
+		s_bitmap_tag_images_view *tag = (s_bitmap_tag_images_view *)g_tag_instances[tag_index & 0xffff].bytes;
 
 		if (index < tag->count)
 			widget->value88 = index;
@@ -224,8 +224,8 @@ void widget_text_draw(c_ui_text_base *text, short_rectangle2d const *bounds,
     short_rectangle2d const *clip, real depth, real alpha, short_rectangle2d const *screen);
 
 /* the window manager's flag at +0x7 (0x54d59f), which its constructor 0x1476c7 clears */
-color3f const *g_46873c = (color3f const *)&g_440a90.red;
-color4f const *g_4686f8 = &g_440a90;
+color3f const *g_color_rgb_orange = (color3f const *)&g_color_opaque_orange.red;
+color4f const *g_color_argb_orange = &g_color_opaque_orange;
 
 // Draws a bitmap widget as a bar in the interface's bar color, with its number when labels are on.
 // @retail 0x2b07e2
@@ -239,7 +239,7 @@ void __stdcall bitmap_widget_draw_progress_bar(c_ui_image *widget, long frame)
     dword color = (((alpha << 8) | red) << 8 | green) << 8 | blue;
     short y, x;
     ui_get_split_screen_offset((short_rectangle2d const *)frame, &x, &y);
-    bool show_label = (*(bool *)&g_54d598.unknown05[2]) && widget->has_screen() && widget->v11() != 6;
+    bool show_label = (*(bool *)&g_window_manager.unknown05[2]) && widget->has_screen() && widget->v11() != 6;
     s_float_rect rectangle;
     widget_project_bounds(widget, &rectangle, (short_rectangle2d const *)frame);
     s_widget_bounds bounds;
@@ -259,7 +259,7 @@ void __stdcall bitmap_widget_draw_progress_bar(c_ui_image *widget, long frame)
         real depth = widget->get_depth();
         word label[16];
         unicode_string_snprintf(label, 16, (word const *)L"%d", widget->value0a);
-        text.setup(label, 0, g_46873c, 0, NONE, 0, NONE);
+        text.setup(label, 0, g_color_rgb_orange, 0, NONE, 0, NONE);
         outline.left = widget->bounds.left;
         outline.right = widget->bounds.right;
         outline.top = widget->bounds.top;
@@ -272,7 +272,7 @@ void __stdcall bitmap_widget_draw_progress_bar(c_ui_image *widget, long frame)
             outline.bottom += y;
             widget_text_draw(&text, (short_rectangle2d const *)&outline, (short_rectangle2d const *)&outline,
                 depth, widget->animation.scale, (short_rectangle2d const *)frame);
-            ui_draw_rectangle_outline((short_rectangle2d const *)&outline, depth, (short_rectangle2d const *)frame, g_4686f8);
+            ui_draw_rectangle_outline((short_rectangle2d const *)&outline, depth, (short_rectangle2d const *)frame, g_color_argb_orange);
         }
     }
 }
@@ -299,7 +299,7 @@ void __stdcall bitmap_widget_draw_bitmap(c_ui_image *widget, long frame)
     real alpha = widget->animation.scale;
     short x, y;
     ui_get_split_screen_offset((short_rectangle2d const *)frame, &x, &y);
-    bool show_label = (*(bool *)&g_54d598.unknown05[2]) && widget->has_screen() && widget->v11() != 6;
+    bool show_label = (*(bool *)&g_window_manager.unknown05[2]) && widget->has_screen() && widget->v11() != 6;
     if (*(long *)((byte *)widget->definition + 0x1c) != NONE)
     {
         long mode = 0;
@@ -344,7 +344,7 @@ void __stdcall bitmap_widget_draw_bitmap(c_ui_image *widget, long frame)
         word label[16];
         unicode_string_snprintf(label, 16, (word const *)L"%d", widget->value0a);
         c_ui_text_base *label_text = &text;
-        label_text->setup(label, 0, g_46873c, 0, NONE, 0, NONE);
+        label_text->setup(label, 0, g_color_rgb_orange, 0, NONE, 0, NONE);
         s_widget_bounds outline;
         outline.left = widget->bounds.left;
         outline.right = widget->bounds.right;
@@ -356,7 +356,7 @@ void __stdcall bitmap_widget_draw_bitmap(c_ui_image *widget, long frame)
         outline.right += x;
         outline.top += y;
         outline.bottom += y;
-        ui_draw_rectangle_outline((short_rectangle2d const *)&outline, depth, (short_rectangle2d const *)frame, g_4686f8);
+        ui_draw_rectangle_outline((short_rectangle2d const *)&outline, depth, (short_rectangle2d const *)frame, g_color_argb_orange);
     }
 }
 
@@ -369,7 +369,7 @@ s_bitmap_element *bitmap_widget_get_bitmap(s_picture_widget_view *widget)
         result = widget->bitmap;
     else
     {
-        s_bitmap_tag_images_view *tag = (s_bitmap_tag_images_view *)g_4e3b44[*(long *)((byte *)widget->definition + 0x1c) & 0xffff].bytes;
+        s_bitmap_tag_images_view *tag = (s_bitmap_tag_images_view *)g_tag_instances[*(long *)((byte *)widget->definition + 0x1c) & 0xffff].bytes;
         short index = widget->value88;
         if (index >= 0 && index < tag->count)
             result = &tag->bitmaps[index];
@@ -737,7 +737,7 @@ void async_wait_until_done(bool volatile *done, bool idle);
 long __stdcall campaign_options_read_progress(c_campaign_options_list *list, long unused, real *fraction, long *error);
 
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern bool g_54e7cc;
+extern bool g_campaign_resume_requested;
 #endif
 
 // @retail 0x2b14dc
@@ -855,10 +855,10 @@ void c_campaign_options_list::v3()
 
 			long difficulty = header.difficulty;
 			long level = header.level;
-			g_54e7c0 = 1;
-			g_54e7c4 = level;
+			g_window_manager_campaign_id = 1;
+			g_window_manager_campaign_map_id = level;
 			window_manager_set_campaign_difficulty(difficulty);
-			g_54d598.m1234 = true;
+			g_window_manager.m1234 = true;
 			parameters.field_c = 0;
 			screen_parameters_initialize((s_message *)&parameters, 0, 0, user_flags, 5, 4, (long)campaign_loading_screen_load);
 			screen = (c_campaign_options_screen *)parameters.load(&parameters);
@@ -1155,7 +1155,7 @@ c_thumbstick_settings_screen::c_thumbstick_settings_screen(long a, long b, word 
 // @retail 0x2b434c
 void c_thumbstick_settings_screen::v19()
 {
-	switch (g_54e5d0.settings.thumbstick_layout)
+	switch (g_profile_edit_state.settings.thumbstick_layout)
 	{
 	case 0:
 		list.select_item(0);
@@ -1264,7 +1264,7 @@ c_look_sensitivity_settings_screen::c_look_sensitivity_settings_screen(long a, l
 // @retail 0x2b444c
 void c_look_sensitivity_settings_screen::v19()
 {
-	byte sensitivity = g_54e5d0.settings.look_sensitivity;
+	byte sensitivity = g_profile_edit_state.settings.look_sensitivity;
 	short item = sensitivity < 1 ? 1 : sensitivity > 10 ? 10 : sensitivity;
 
 	list.select_item(item - 1);
@@ -1322,7 +1322,7 @@ c_invert_look_settings_screen::c_invert_look_settings_screen(long a, long b, wor
 // @retail 0x2b453a
 void c_invert_look_settings_screen::v19()
 {
-	if (TEST_FIELD_BIT(g_54e5d0.settings.controller_flags.invert_look))
+	if (TEST_FIELD_BIT(g_profile_edit_state.settings.controller_flags.invert_look))
 	{
 		list.select_item(0);
 	}
@@ -1426,7 +1426,7 @@ c_button_settings_screen::c_button_settings_screen(long a, long b, word user_fla
 // @retail 0x2b463d
 void c_button_settings_screen::v19()
 {
-	switch (g_54e5d0.settings.button_layout)
+	switch (g_profile_edit_state.settings.button_layout)
 	{
 	case 0:
 		list.select_item(0);
@@ -1498,7 +1498,7 @@ c_auto_level_settings_screen::c_auto_level_settings_screen(long a, long b, word 
 // @retail 0x2b475b
 void c_auto_level_settings_screen::v19()
 {
-	if (TEST_FIELD_BIT(g_54e5d0.settings.controller_flags.auto_level))
+	if (TEST_FIELD_BIT(g_profile_edit_state.settings.controller_flags.auto_level))
 	{
 		list.select_item(0);
 	}
@@ -1560,7 +1560,7 @@ c_vibration_settings_screen::c_vibration_settings_screen(long a, long b, word us
 // @retail 0x2b485f
 void c_vibration_settings_screen::v19()
 {
-	if (!TEST_FIELD_BIT(g_54e5d0.settings.controller_flags.vibration))
+	if (!TEST_FIELD_BIT(g_profile_edit_state.settings.controller_flags.vibration))
 	{
 		list.select_item(0);
 	}
@@ -2103,10 +2103,10 @@ void online_feedback_send(const _XUID *xuid, unsigned long controller_index, lon
 void window_manager_go_back(long channel, long index);
 
 struct s_presence_name_cache;
-extern s_presence_name_cache g_4771c8; /* online_presence_cache.h */
+extern s_presence_name_cache g_online_presence_name_cache; /* online_presence_cache.h */
 
 /* the list waiting for the dialog's answer */
-c_feedback_list *g_51ecbc;
+c_feedback_list *g_online_feedback_pending_list;
 
 // @retail 0x2b86fa
 c_feedback_list::c_feedback_list(word user_flags, long mode) :
@@ -2130,7 +2130,7 @@ c_feedback_list::c_feedback_list(word user_flags, long mode) :
 	this->mode = mode;
 	window_manager_get_target_player((s_window_manager_target_player *)&scratch.target);
 	xuid = feedback_target_xuid(&scratch.target);
-	if (presence_name_cache_find_team(&g_4771c8, 0, xuid, scratch.buffer, &scratch.clan_id) && scratch.clan_id)
+	if (presence_name_cache_find_team(&g_online_presence_name_cache, 0, xuid, scratch.buffer, &scratch.clan_id) && scratch.clan_id)
 	{
 		in_clan = true;
 	}
@@ -2165,7 +2165,7 @@ c_feedback_list::c_feedback_list(word user_flags, long mode) :
 // @retail 0x2b862d
 c_feedback_list::~c_feedback_list()
 {
-	g_51ecbc = 0;
+	g_online_feedback_pending_list = 0;
 }
 
 // @retail 0x2b8670 deleting c_feedback_list
@@ -2224,7 +2224,7 @@ void c_feedback_list::v20(c_ui_widget *widget, long index)
 // @retail 0x2b8989
 bool __stdcall dialog_callback_send_feedback(long controller)
 {
-	if (g_51ecbc)
+	if (g_online_feedback_pending_list)
 	{
 		s_feedback_target target;
 		unsigned __int64 *xuid;
@@ -2233,9 +2233,9 @@ bool __stdcall dialog_callback_send_feedback(long controller)
 		xuid = feedback_target_xuid(&target);
 		if (xuid && *xuid)
 		{
-			online_feedback_send((const _XUID *)xuid, controller, g_51ecbc->kind);
+			online_feedback_send((const _XUID *)xuid, controller, g_online_feedback_pending_list->kind);
 		}
-		window_manager_go_back(g_51ecbc->v11(), g_51ecbc->v12());
+		window_manager_go_back(g_online_feedback_pending_list->v11(), g_online_feedback_pending_list->v12());
 	}
 	return true;
 }
@@ -2258,7 +2258,7 @@ void c_feedback_list::handle_item(s_controller_reference **controller, long *ite
 		{
 			if (feedback > 1)
 			{
-				g_51ecbc = this;
+				g_online_feedback_pending_list = this;
 				dialog_choice_show(1, 0xa5, 4, 1 << (*controller)->controller_index, dialog_callback_send_feedback, 0, 0);
 				return;
 			}
@@ -3133,7 +3133,7 @@ void c_playlist_saved_game_file_list::fill()
 		for (i = 0; i < 16; i++)
 		{
 			if (matchmaking_hopper_index_is_valid(i) &&
-				(matchmaking_hopper_is_always_listed(i) || ((s_player_slot_playlist_access_view *)g_54e8e0)[get_controller_index()].value204 >= matchmaking_hopper_get_required_level(i)))
+				(matchmaking_hopper_is_always_listed(i) || ((s_player_slot_playlist_access_view *)g_player_slots)[get_controller_index()].value204 >= matchmaking_hopper_get_required_level(i)))
 			{
 				byte block[0x15cb8];
 
@@ -3283,14 +3283,14 @@ void player_slot_set_last_playlist(long index, long value);
 void __stdcall saved_game_delete_and_reindex(long index);
 
 /* the profile the dialog below releases when it is chosen */
-long g_50493c;
+long g_playlist_unreadable_file_index;
 
 // Deletes the saved file noted as unreadable once the user has agreed, and forgets it.
 // @retail 0x2b2310
 bool __stdcall dialog_callback_delete_unreadable_playlist(long controller_index)
 {
-	saved_game_delete_and_reindex(g_50493c);
-	g_50493c = NONE;
+	saved_game_delete_and_reindex(g_playlist_unreadable_file_index);
+	g_playlist_unreadable_file_index = NONE;
 	return true;
 }
 
@@ -3605,7 +3605,7 @@ void c_mp_player_settings_game_list::handle_item(s_controller_reference **contro
 			s_player_profile profile;
 			long profile_index;
 
-			if (g_54e5d0.profile_index != NONE)
+			if (g_profile_edit_state.profile_index != NONE)
 			{
 				profile_edit_end();
 			}
@@ -3728,7 +3728,7 @@ bool __stdcall dialog_callback_delete_profile(long controller)
 // @retail 0x2ba8a0
 void actions_list_edit_profile(long controller)
 {
-	if (saved_game_file_is_builtin(g_54e5d0.profile_index))
+	if (saved_game_file_is_builtin(g_profile_edit_state.profile_index))
 	{
 		ui_play_sound(2);
 	}
@@ -3746,7 +3746,7 @@ void actions_list_edit_profile(long controller)
 // @retail 0x2ba8e9
 void actions_list_copy_profile(long controller)
 {
-	long profile_index = g_54e5d0.profile_index;
+	long profile_index = g_profile_edit_state.profile_index;
 	long blocks = saved_game_file_type_size_in_blocks(0);
 
 	if (saved_game_file_is_builtin(profile_index))
@@ -3755,7 +3755,7 @@ void actions_list_copy_profile(long controller)
 	}
 	else if (saved_game_storage_has_free_blocks(blocks))
 	{
-		virtual_keyboard_open(controller, 4, g_54e5d0.settings.name, 0x20);
+		virtual_keyboard_open(controller, 4, g_profile_edit_state.settings.name, 0x20);
 	}
 	else
 	{
@@ -3767,7 +3767,7 @@ void actions_list_copy_profile(long controller)
 // @retail 0x2ba953
 void actions_list_delete_profile(long controller)
 {
-	long profile_index = g_54e5d0.profile_index;
+	long profile_index = g_profile_edit_state.profile_index;
 
 	if (saved_game_file_is_builtin(profile_index))
 	{
@@ -3787,7 +3787,7 @@ void actions_list_delete_profile(long controller)
 // @retail 0x2ba9ab
 void actions_list_edit_game_variant(long controller)
 {
-	if (saved_game_file_is_builtin(g_54e49c))
+	if (saved_game_file_is_builtin(g_game_variant_edit_file_index))
 	{
 		ui_play_sound(2);
 	}
@@ -3807,13 +3807,13 @@ void actions_list_copy_game_variant(long controller)
 {
 	long blocks = saved_game_file_type_size_in_blocks(1);
 
-	if (saved_game_file_is_builtin(g_54e49c))
+	if (saved_game_file_is_builtin(g_game_variant_edit_file_index))
 	{
 		ui_play_sound(2);
 	}
 	else if (saved_game_storage_has_free_blocks(blocks))
 	{
-		virtual_keyboard_open_for_variant(controller, 6, saved_game_file_type_from_variant(&g_54e4a0), (word *)g_54e4a0.name, 0x20);
+		virtual_keyboard_open_for_variant(controller, 6, saved_game_file_type_from_variant(&g_game_variant_edit_buffer), (word *)g_game_variant_edit_buffer.name, 0x20);
 	}
 	else
 	{
@@ -3825,7 +3825,7 @@ void actions_list_copy_game_variant(long controller)
 // @retail 0x2baa60
 void actions_list_delete_game_variant(c_actions_list *list, long controller)
 {
-	if (saved_game_file_is_builtin(g_54e49c))
+	if (saved_game_file_is_builtin(g_game_variant_edit_file_index))
 	{
 		ui_play_sound(2);
 	}
@@ -3978,16 +3978,16 @@ void c_handicap_settings_edit_list::handle_item(s_controller_reference **control
 	switch ((short)*item)
 	{
 	case 0:
-		((s_player_slot_handicap_view *)g_54e8e0)[(*controller)->controller_index].handicap = 0;
+		((s_player_slot_handicap_view *)g_player_slots)[(*controller)->controller_index].handicap = 0;
 		break;
 	case 1:
-		((s_player_slot_handicap_view *)g_54e8e0)[(*controller)->controller_index].handicap = 1;
+		((s_player_slot_handicap_view *)g_player_slots)[(*controller)->controller_index].handicap = 1;
 		break;
 	case 2:
-		((s_player_slot_handicap_view *)g_54e8e0)[(*controller)->controller_index].handicap = 2;
+		((s_player_slot_handicap_view *)g_player_slots)[(*controller)->controller_index].handicap = 2;
 		break;
 	case 3:
-		((s_player_slot_handicap_view *)g_54e8e0)[(*controller)->controller_index].handicap = 3;
+		((s_player_slot_handicap_view *)g_player_slots)[(*controller)->controller_index].handicap = 3;
 		break;
 	}
 	player_slot_send_session_record((*controller)->controller_index);
@@ -4037,7 +4037,7 @@ void c_mp_controller_settings_game_list::handle_item(s_controller_reference **co
 			s_player_profile profile;
 			long profile_index;
 
-			if (g_54e5d0.profile_index != NONE)
+			if (g_profile_edit_state.profile_index != NONE)
 			{
 				profile_edit_end();
 			}
@@ -4101,7 +4101,7 @@ void c_variant_editing_options_list::handle_item(s_controller_reference **contro
 		switch (datum->item)
 		{
 		case 0:
-			switch (g_54e4a0.field_xcb8724)
+			switch (g_game_variant_edit_buffer.field_xcb8724)
 			{
 			case 1:
 				type = 0;
@@ -4132,7 +4132,7 @@ void c_variant_editing_options_list::handle_item(s_controller_reference **contro
 			type = 9;
 			break;
 		case 2:
-			switch (g_54e4a0.field_xcb8724)
+			switch (g_game_variant_edit_buffer.field_xcb8724)
 			{
 			case 1:
 				type = 0x1f;
@@ -4160,7 +4160,7 @@ void c_variant_editing_options_list::handle_item(s_controller_reference **contro
 			}
 			break;
 		case 3:
-			switch (g_54e4a0.field_xcb8724)
+			switch (g_game_variant_edit_buffer.field_xcb8724)
 			{
 			case 1:
 				type = 0xd;
@@ -4941,7 +4941,7 @@ void c_mp_change_teams_list::handle_item(s_controller_reference **controller, lo
 
 			if (team != datum->item)
 			{
-				((s_player_slot_team_view *)g_54e8e0)[(*controller)->controller_index].team = datum->item;
+				((s_player_slot_team_view *)g_player_slots)[(*controller)->controller_index].team = datum->item;
 				player_slot_send_session_record((*controller)->controller_index);
 			}
 		}
@@ -5149,7 +5149,7 @@ void y_menu_player_show_message(c_ui_widget *list, s_controller_reference **cont
 // @retail 0x2b5ef9
 void y_menu_player_join_game(s_controller_reference **controller)
 {
-	if (g_4e6948->state == 1)
+	if (g_current_game_options->state == 1)
 	{
 		dialog_choice_show(1, 9, 4, 1 << (*controller)->controller_index, dialog_callback_join_selected_player, 0, 0);
 	}
@@ -5360,23 +5360,23 @@ long online_get_nat_type(void);
 void session_record_connection_probe(const byte *data, long value);
 
 /* the Live sign in's qos probe (player_slot_sign_in.cpp) */
-extern long g_475338;
+extern long g_online_logon_qos_probe;
 
 /* passes the sign in's qos result on with the NAT type, and releases the
    probe */
 // @retail 0x2bb0e9
 void online_logon_finish_qos_probe(void)
 {
-	if (g_475338 != NONE)
+	if (g_online_logon_qos_probe != NONE)
 	{
 		s_qos_result result;
 
-		if (qos_target_result(g_475338, 0, &result))
+		if (qos_target_result(g_online_logon_qos_probe, 0, &result))
 		{
 			session_record_connection_probe((const byte *)&result, online_get_nat_type());
 		}
-		qos_release(g_475338);
-		g_475338 = NONE;
+		qos_release(g_online_logon_qos_probe);
+		g_online_logon_qos_probe = NONE;
 	}
 }
 
@@ -5461,7 +5461,7 @@ bool object_change_color_store(long object_index, long index, point3f const *poi
 // @retail 0x2b102f
 void model_widget_set_emblem(c_ui_model_view *widget, dword const *value)
 {
-    s_scenario_name_table *table = (s_scenario_name_table *)g_4e0350;
+    s_scenario_name_table *table = (s_scenario_name_table *)g_scenario;
     for (long i = 0; i < ((s_model_widget_names_view *)widget->definition)->count; ++i)
     {
         char const *name = ((s_model_widget_names_view *)widget->definition)->names[i];
@@ -5473,7 +5473,7 @@ void model_widget_set_emblem(c_ui_model_view *widget, dword const *value)
                 long object_index = object_from_scenario_name(index);
                 if (object_index != NONE)
                 {
-                    s_object_slot_view *header = &((s_object_slot_view *)g_4e0300->data)[object_index & 0xffff];
+                    s_object_slot_view *header = &((s_object_slot_view *)g_object_headers->data)[object_index & 0xffff];
                     if (header->type == 0)
                         *(dword *)(header->object + 0x24) = *value;
                 }
@@ -5489,7 +5489,7 @@ void model_widget_play_animation(c_ui_model_view *widget, long mode)
     s_model_widget_names_view *definition = (s_model_widget_names_view *)widget->definition;
     if (definition && definition->count > 0)
     {
-        s_scenario_name_table *table = (s_scenario_name_table *)g_4e0350;
+        s_scenario_name_table *table = (s_scenario_name_table *)g_scenario;
         for (long i = 0; i < definition->count; ++i)
         {
             char const *name = definition->names[i];
@@ -5499,7 +5499,7 @@ void model_widget_play_animation(c_ui_model_view *widget, long mode)
                 if (index != NONE)
                 {
                     long object_index = object_from_scenario_name(index);
-                    if (object_index != NONE && ((s_object_slot_view *)g_4e0300->data)[object_index & 0xffff].type == 0)
+                    if (object_index != NONE && ((s_object_slot_view *)g_object_headers->data)[object_index & 0xffff].type == 0)
                         unit_animation_set_mode(object_index, 0.0f, 2, mode, 0x7000101);
                 }
             }
@@ -5518,15 +5518,15 @@ void model_widget_set_tint_color(c_ui_model_view *widget, long index, point3f co
         char const *name = ((s_model_widget_names_view *)widget->definition)->names[i];
         if (name[0])
         {
-            short named_index = scenario_find_object_name(name, (s_scenario_name_table *)g_4e0350);
+            short named_index = scenario_find_object_name(name, (s_scenario_name_table *)g_scenario);
             if (named_index != NONE)
             {
                 long object_index = object_from_scenario_name(named_index);
-                if (object_index != NONE && ((s_object_slot_view *)g_4e0300->data)[object_index & 0xffff].type == 0)
+                if (object_index != NONE && ((s_object_slot_view *)g_object_headers->data)[object_index & 0xffff].type == 0)
                 {
                     object_change_color_store(object_index, index, point);
-                    long tag = *(long *)((s_object_slot_view *)g_4e0300->data)[object_index & 0xffff].object;
-                    *(dword *)(g_4e3b44[tag & 0xffff].bytes + 0x1c) |= 1;
+                    long tag = *(long *)((s_object_slot_view *)g_object_headers->data)[object_index & 0xffff].object;
+                    *(dword *)(g_tag_instances[tag & 0xffff].bytes + 0x1c) |= 1;
                 }
             }
         }
@@ -5544,10 +5544,10 @@ bool online_logon_update_qos_probe(long task_index, bool *completion)
 {
     bool result = false;
     *completion = false;
-    if (g_475338 != NONE)
+    if (g_online_logon_qos_probe != NONE)
     {
         result = true;
-        bool found = qos_is_complete(g_475338);
+        bool found = qos_is_complete(g_online_logon_qos_probe);
         bool const &kept = found;
         if (kept)
             *completion = true;
@@ -5565,7 +5565,7 @@ bool online_logon_update_qos_probe(long task_index, bool *completion)
                 {
                     if (status == 1)
                     {
-                        g_475338 = qos_service_lookup();
+                        g_online_logon_qos_probe = qos_service_lookup();
                         result = true;
                     }
                     else if (type == 1)
@@ -5618,9 +5618,9 @@ animate:
     get_screen()->start_animation(3);
 }
 
-real g_509330;
-real g_509334;
-dword g_509338;
+real g_campaign_loading_initial_progress;
+real g_campaign_loading_bar_fraction;
+dword g_campaign_loading_update_time;
 void screen_transition_start(long index);
 
 struct s_main_menu_music;
@@ -5636,30 +5636,30 @@ void __stdcall campaign_loading_update_progress(char const *map_name)
 	real step = 1.0f;
 	real duration = (real)(long)main_menu_music_silence_time();
 	dword now = GetTickCount();
-	real elapsed = (real)(now - g_509338);
-	g_509338 = now;
+	real elapsed = (real)(now - g_campaign_loading_update_time);
+	g_campaign_loading_update_time = now;
 	if (duration > 0.0f)
 	{
 		real clamped = elapsed > 0.0 ? elapsed : 0.0;
 		step = clamped / duration;
 	}
-	if (0.0f > g_509330)
-		g_509330 = progress;
-	if (!(0.001f >= 1.0f - g_509330))
+	if (0.0f > g_campaign_loading_initial_progress)
+		g_campaign_loading_initial_progress = progress;
+	if (!(0.001f >= 1.0f - g_campaign_loading_initial_progress))
 	{
-		if (g_509330 > progress) progress = g_509330;
+		if (g_campaign_loading_initial_progress > progress) progress = g_campaign_loading_initial_progress;
 		else if (progress > 1.0f) progress = 1.0f;
-		progress = (progress - g_509330) / (1.0f - g_509330);
+		progress = (progress - g_campaign_loading_initial_progress) / (1.0f - g_campaign_loading_initial_progress);
 		if (0.0f > progress) progress = 0.0f;
 		else if (progress > 1.0f) progress = 1.0f;
 	}
 	else progress = 1.0f;
 	// Read music through the existing canonical member const view at its later use.
-	real target = main_menu_music_silence_fraction((s_main_menu_music const *)&g_54d598.main_menu_music) * 0.3f + progress * 0.7f;
-	if (target >= g_509334)
+	real target = main_menu_music_silence_fraction((s_main_menu_music const *)&g_window_manager.main_menu_music) * 0.3f + progress * 0.7f;
+	if (target >= g_campaign_loading_bar_fraction)
 	{
-		g_509334 += step;
-		if (!(target > g_509334)) g_509334 = target;
+		g_campaign_loading_bar_fraction += step;
+		if (!(target > g_campaign_loading_bar_fraction)) g_campaign_loading_bar_fraction = target;
 	}
 }
 
@@ -5672,10 +5672,10 @@ void c_campaign_options_screen::v18(void *parameters)
     build(&layout);
     c_ui_widget::v2();
     delete_children();
-    g_509330 = -1.0f;
-    g_509334 = 0.0f;
-    g_509338 = GetTickCount();
-    screen_transition_start((long)&g_509334);
+    g_campaign_loading_initial_progress = -1.0f;
+    g_campaign_loading_bar_fraction = 0.0f;
+    g_campaign_loading_update_time = GetTickCount();
+    screen_transition_start((long)&g_campaign_loading_bar_fraction);
     c_ui_widget::v1();
 }
 
@@ -5872,7 +5872,7 @@ void c_emblem_widget::v3()
         bitmap_request_texture((s_bitmap_view *)bitmap, 0.0f);
     long tag = *(long *)((byte *)definition + 0x18);
     if (tag != NONE)
-        predicted_resources_request((s_predicted_resource_block const *)(g_4e3b44[tag & 0xffff].bytes + 0x2c), 0);
+        predicted_resources_request((s_predicted_resource_block const *)(g_tag_instances[tag & 0xffff].bytes + 0x2c), 0);
 }
 
 /* The screen waiting for a map to finish loading. */
@@ -5886,7 +5886,7 @@ s_entry_a *window_manager_get_campaign_map();
 bool window_manager_main_menu_music_silence_done();
 void campaign_start_selected_map();
 void __stdcall campaign_loading_update_progress(char const *map_name);
-extern real g_509334;
+extern real g_campaign_loading_bar_fraction;
 
 // @retail 0x2c542b
 void c_campaign_options_screen::v3()
@@ -5918,7 +5918,7 @@ void c_campaign_options_screen::v3()
             switch (progress)
             {
             case 2:
-                if (window_manager_main_menu_music_silence_done() && fabs(g_509334 - 1.0f) < 0.0001f)
+                if (window_manager_main_menu_music_silence_done() && fabs(g_campaign_loading_bar_fraction - 1.0f) < 0.0001f)
                 {
                     campaign_start_selected_map();
                     start_animation(3);
@@ -5945,7 +5945,7 @@ void c_campaign_options_screen::v3()
                 s_widget_bounds rectangle;
                 bitmap->get_bounds(&rectangle);
                 short local_62a74a = rectangle.right - rectangle.left;
-                rectangle.left = (short)(width * g_509334) - width / 2;
+                rectangle.left = (short)(width * g_campaign_loading_bar_fraction) - width / 2;
                 rectangle.right = rectangle.left + local_62a74a;
                 bitmap->bounds = rectangle;
             }
@@ -5956,7 +5956,7 @@ void c_campaign_options_screen::v3()
 #include "player_team_colors.h"
 
 struct s_new_hud_visibility_view;
-extern s_new_hud_visibility_view *g_510c4c;
+extern s_new_hud_visibility_view *g_new_hud_state;
 
 struct s_emblem_draw_state_view
 {
@@ -5976,7 +5976,7 @@ struct s_shader_player_values
     real value1c;
     byte unknown20[0x80 - 0x20];
 };
-extern s_shader_player_values g_4e6950;
+extern s_shader_player_values g_interface_draw_inputs;
 void shader_state_invalidate();
 void new_hud_set_player_colors(s_player_appearance const *appearance);
 s_float_rect *widget_project_bounds(c_ui_widget *widget, s_float_rect *rect, short_rectangle2d const *frame);
@@ -5995,7 +5995,7 @@ void c_emblem_widget::v4(long frame)
         s_float_rect rectangle;
         widget_project_bounds(this, &rectangle, (short_rectangle2d const *)frame);
         shader_state_invalidate();
-        s_emblem_draw_state_view *state = (s_emblem_draw_state_view *)g_510c4c;
+        s_emblem_draw_state_view *state = (s_emblem_draw_state_view *)g_new_hud_state;
         state->player_index = NONE;
         new_hud_set_player_colors((s_player_appearance const *)value74);
         s_widget_quad quad;
@@ -6008,7 +6008,7 @@ void c_emblem_widget::v4(long frame)
         quad.points[6] = rectangle.x0;
         quad.points[7] = rectangle.y1;
         state->sequence = *(short *)unknown86;
-        g_4e6950.value1c = scale;
+        g_interface_draw_inputs.value1c = scale;
         interface_render_textured_widget(&quad, &coordinates, definition->tag_index,
             *(short *)((byte *)definition + 0xa), *(long *)((byte *)definition + 0x18));
     }
@@ -6016,13 +6016,13 @@ void c_emblem_widget::v4(long frame)
 
 
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern dword g_54d5b8;
+extern dword g_window_manager_time_ms;
 #endif
 
 // @retail 0x2b0328
 void c_ui_image::v3()
 {
- dword now = g_54d5b8;
+ dword now = g_window_manager_time_ms;
  c_ui_widget::v3();
  if (definition)
  {
@@ -6046,7 +6046,7 @@ void c_ui_image::v3()
   {
    if (frame_duration > 0)
    {
-    s_bitmap_tag_images_view *tag = (s_bitmap_tag_images_view *)g_4e3b44[block->tag_index & 0xffff].bytes;
+    s_bitmap_tag_images_view *tag = (s_bitmap_tag_images_view *)g_tag_instances[block->tag_index & 0xffff].bytes;
     sequence = (elapsed / frame_duration) % tag->count;
    }
    s_bitmap_element *data = bitmap_widget_get_bitmap((s_picture_widget_view *)this);
@@ -6083,9 +6083,9 @@ struct s_model_widget_definition
 };
 
 struct s_visibility_object_lists;
-extern color3f *g_46871c;
-extern color4f *g_4686d8;
-static s_visibility_object_lists *const model_visibility_lists = (s_visibility_object_lists *)((byte *)g_547f88.lists - offsetof(s_bit_vector_pool, lists));
+extern color3f *g_color_rgb_red;
+extern color4f *g_color_argb_red;
+static s_visibility_object_lists *const model_visibility_lists = (s_visibility_object_lists *)((byte *)g_visibility_camera_query.lists - offsetof(s_bit_vector_pool, lists));
 void visibility_object_lists_add(long const *, long, s_visibility_object_lists *, long const *, long, bool);
 void object_set_never_fades(long object_index, bool flag);
 long light_find_by_scenario_name(short index);
@@ -6098,7 +6098,7 @@ void render_scene_in_rectangle(short left, short top, short right, short bottom,
 // @retail 0x2b0baa
 void c_ui_model_view::v4(long frame)
 {
-    if (*(long *)g_54d598.unknown00 != 4)
+    if (*(long *)g_window_manager.unknown00 != 4)
         return;
     long object_indices[32];
     long extra_indices[8];
@@ -6109,7 +6109,7 @@ void c_ui_model_view::v4(long frame)
         char const *name = ((s_model_widget_definition *)definition)->objects[i];
         if (*name)
         {
-            short index = scenario_find_object_name(name, (s_scenario_name_table *)g_4e0350);
+            short index = scenario_find_object_name(name, (s_scenario_name_table *)g_scenario);
             if (index != NONE)
             {
                 long object_index = object_from_scenario_name(index);
@@ -6126,7 +6126,7 @@ void c_ui_model_view::v4(long frame)
         char const *name = ((s_model_widget_definition *)definition)->extras[j];
         if (*name)
         {
-            short index = scenario_find_object_name(name, (s_scenario_name_table *)g_4e0350);
+            short index = scenario_find_object_name(name, (s_scenario_name_table *)g_scenario);
             if (index != NONE)
             {
                 long object_index = light_find_by_scenario_name(index);
@@ -6148,7 +6148,7 @@ void c_ui_model_view::v4(long frame)
         real degrees = 1.0f > ((s_model_widget_definition const *)definition)->angle ? 1.0f :
             (((s_model_widget_definition const *)definition)->angle > 359.0f ? 359.0f : ((s_model_widget_definition const *)definition)->angle);
         real angle = degrees * 0.008726646192371845f;
-        bool show_label = (*(bool *)&g_54d598.unknown05[2]) && has_screen() && v11() != 6;
+        bool show_label = (*(bool *)&g_window_manager.unknown05[2]) && has_screen() && v11() != 6;
         short y, x;
         ui_get_split_screen_offset(screen, &x, &y);
         vector3f animation_translation = *(vector3f const *)((byte const *)this + 0x58);
@@ -6160,7 +6160,7 @@ void c_ui_model_view::v4(long frame)
         vector3f forward = { 0.0f, 0.0f, 1.0f };
         vector3f_normalize_get_length(&up);
         vector3f_normalize_get_length(&forward);
-        g_4c0b78.state = (s_visible_geometry_pass *)model_visibility_lists;
+        g_visible_geometry_globals.state = (s_visible_geometry_pass *)model_visibility_lists;
         // The second name lookup fills the first list in the pass storage.
         visibility_object_lists_add(extra_indices, extra_count, model_visibility_lists, object_indices, object_count, false);
         visible_geometry_collect(true);
@@ -6175,7 +6175,7 @@ void c_ui_model_view::v4(long frame)
             word label[16];
             unicode_string_snprintf(label, 16, (word const *)L"%d", value0a);
             c_ui_text_base *label_text = &text;
-            label_text->setup(label, 0, g_46871c, 0, NONE, 0, NONE);
+            label_text->setup(label, 0, g_color_rgb_red, 0, NONE, 0, NONE);
             s_widget_bounds outline;
             outline.left = bounds.left;
             outline.right = bounds.right;
@@ -6187,7 +6187,7 @@ void c_ui_model_view::v4(long frame)
             outline.right += x;
             outline.top += y;
             outline.bottom += y;
-            ui_draw_rectangle_outline((short_rectangle2d const *)&outline, depth, screen, g_4686d8);
+            ui_draw_rectangle_outline((short_rectangle2d const *)&outline, depth, screen, g_color_argb_red);
         }
     }
 }
@@ -6200,14 +6200,14 @@ void c_multiplayer_settings_screen::v3()
 {
 	c_ui_widget::v3();
 	s_widget_item item;
-	memcpy(item.value48, g_54e5d0.settings.colors, sizeof(item.value48));
-	item.value4 = (long)g_54e5d0.settings.name;
+	memcpy(item.value48, g_profile_edit_state.settings.colors, sizeof(item.value48));
+	item.value4 = (long)g_profile_edit_state.settings.name;
 	item.flags = 3;
 	widget_populate_item_groups(&item, this, 1);
 	c_ui_model_view *model = (c_ui_model_view *)find_child(7, 0, false);
 	// Keep the child pointer addressable across both preview updates.
 	c_ui_model_view **model_reference = &model;
-	model_widget_show_player(*model_reference, (dword const *)g_54e5d0.settings.colors, 0);
+	model_widget_show_player(*model_reference, (dword const *)g_profile_edit_state.settings.colors, 0);
 	model = (c_ui_model_view *)find_child(7, 1, false);
-	model_widget_show_player(*model_reference, (dword const *)g_54e5d0.settings.colors, 1);
+	model_widget_show_player(*model_reference, (dword const *)g_profile_edit_state.settings.colors, 1);
 }

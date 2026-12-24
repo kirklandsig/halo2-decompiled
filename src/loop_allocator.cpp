@@ -77,7 +77,7 @@ s_loop_allocator *loop_allocator_create(long size, c_memory_source *source, cons
 
 	if (!source)
 	{
-		source = (c_memory_source *)g_468758;
+		source = (c_memory_source *)g_memory_virtual_allocator;
 	}
 
 	long allocation_size = size + 0x50;

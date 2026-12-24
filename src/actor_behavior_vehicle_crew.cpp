@@ -82,7 +82,7 @@ short __stdcall actor_behavior_vehicle_escape_trigger(long actor_index, s_slot *
 trigger:
 	unit_request_by_type(actor->unknown018, 0x1d);
 done:
-	return g_46fbe4;
+	return g_actor_behavior_result_none;
 }
 
 /* the state of slot type 0x59 */
@@ -120,7 +120,7 @@ short __stdcall actor_behavior_vehicle_halt_priority(long actor_index)
 	{
 		if (actor->unknown31c != NONE)
 		{
-			if (actor->unknown31e > real_to_long(g_510c54->field_2_3 * 2.0f))
+			if (actor->unknown31e > real_to_long(g_game_time_globals->field_2_3 * 2.0f))
 				result = 3;
 		}
 	}
@@ -147,10 +147,10 @@ bool __stdcall actor_behavior_vehicle_halt_start(long actor_index, s_slot *slot)
 short __stdcall actor_behavior_vehicle_halt_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_slot_5a *state = (s_slot_5a *)slot;
-	short result = g_46fbe8;
+	short result = g_actor_behavior_result_continue;
 
 	if (state->unknown0c == NONE || actor_get(actor_index)->unknown31c == NONE)
-		result = g_46fbe4;
+		result = g_actor_behavior_result_none;
 	return result;
 }
 
@@ -337,7 +337,7 @@ bool __stdcall actor_behavior_vehicle_combat_move(long actor_index, s_slot *slot
 		request.type = 0;
 		if (actor->unknown270 == 4 || actor->unknown270 == 5)
 			request.unknown05b = true;
-		if (!REFERENCE_EQUAL(actor->unknown418, g_470fa0) &&
+		if (!REFERENCE_EQUAL(actor->unknown418, g_firing_position_none) &&
 			(!actor_is_following_path(actor_index) || actor_get_remaining_path_length(actor_index) < actor_get_arrival_radius(actor_index) * 2.0f))
 		{
 			actor_remember_firing_position(actor_index, actor->unknown418, false);
@@ -351,7 +351,7 @@ bool __stdcall actor_behavior_vehicle_combat_move(long actor_index, s_slot *slot
 		long other_index;
 		bool unknown;
 		s_reference reference = firing_position_search_with_fallback((s_prop_search *)&request, actor_index, NULL, &other_index, scratch, &unknown);
-		if (REFERENCE_EQUAL(reference, g_470fa0))
+		if (REFERENCE_EQUAL(reference, g_firing_position_none))
 		{
 			result = false;
 		}
@@ -359,7 +359,7 @@ bool __stdcall actor_behavior_vehicle_combat_move(long actor_index, s_slot *slot
 		{
 			s_reference found = reference;
 			reference = actor_adopt_firing_position(actor_index, found, other_index, scratch, unknown, true);
-			if (REFERENCE_EQUAL(reference, g_470fa0))
+			if (REFERENCE_EQUAL(reference, g_firing_position_none))
 				actor_remember_firing_position(actor_index, found, false);
 		}
 		if (!result)
@@ -381,25 +381,25 @@ void __stdcall actor_behavior_vehicle_combat_control(long actor_index, s_slot *s
 	actor->unknown488 = true;
 }
 
-long g_46fb9c = 0x13fe;
+long g_actor_behavior_vehicle_exit_trigger_mask = 0x13fe;
 
 // retail sets mask at start-up (0x377d40) from the constant at 0x46fb9c
-s_slot_handler_0 g_47ea3c =
+s_slot_handler_0 g_actor_behavior_vehicle_exit =
 {
 	0x5b, 0, 0, -2, 0, actor_behavior_vehicle_exit_trigger
 };
-static c_slot_mask_initializer initialize_mask_47ea3c(g_47ea3c.mask, g_46fb9c);
+static c_slot_mask_initializer initialize_mask_47ea3c(g_actor_behavior_vehicle_exit.mask, g_actor_behavior_vehicle_exit_trigger_mask);
 
-long g_46fba0 = 0x1bfe;
+long g_actor_behavior_vehicle_escape_trigger_mask = 0x1bfe;
 
 // retail sets mask at start-up (0x377d50) from the constant at 0x46fba0
-s_slot_handler_0 g_47ea50 =
+s_slot_handler_0 g_actor_behavior_vehicle_escape =
 {
 	0x5c, 0, 0, -2, 0, actor_behavior_vehicle_escape_trigger
 };
-static c_slot_mask_initializer initialize_mask_47ea50(g_47ea50.mask, g_46fba0);
+static c_slot_mask_initializer initialize_mask_47ea50(g_actor_behavior_vehicle_escape.mask, g_actor_behavior_vehicle_escape_trigger_mask);
 
-s_slot_handler_2 g_47ea68 =
+s_slot_handler_2 g_actor_behavior_vehicle_halt =
 {
 	{
 		0x5a, 2, 0xbff, -2, 0,
@@ -409,7 +409,7 @@ s_slot_handler_2 g_47ea68 =
 	(t_slot_proc)slot_start_true, 0, slot_proc_nothing
 };
 
-s_slot_handler_2 g_47eab8 =
+s_slot_handler_2 g_actor_behavior_vehicle_collect =
 {
 	{
 		0x59, 2, 0xbff, -2, 0,
@@ -419,10 +419,10 @@ s_slot_handler_2 g_47eab8 =
 	(t_slot_proc)actor_behavior_vehicle_collect_move, 0, actor_behavior_vehicle_collect_control
 };
 
-long g_46fba4 = 0xb80;
+long g_actor_behavior_vehicle_combat_mask = 0xb80;
 
 // retail sets mask at start-up (0x377d60) from the constant at 0x46fba4
-s_slot_handler_2 g_47eb08 =
+s_slot_handler_2 g_actor_behavior_vehicle_combat =
 {
 	{
 		0x51, 2, 0, -2, 0,
@@ -431,7 +431,7 @@ s_slot_handler_2 g_47eb08 =
 	},
 	(t_slot_proc)actor_behavior_vehicle_combat_move, actor_behavior_vehicle_combat_tick, actor_behavior_vehicle_combat_control
 };
-static c_slot_mask_initializer initialize_mask_47eb08(g_47eb08.head.mask, g_46fba4);
+static c_slot_mask_initializer initialize_mask_47eb08(g_actor_behavior_vehicle_combat.head.mask, g_actor_behavior_vehicle_combat_mask);
 
 s_ai_player *ai_player_get(long player_index);
 short ai_player_index_get(long player_index);
@@ -448,7 +448,7 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
     s_actor_view *actor = actor_get(actor_index);
     if (actor->unknown858 == NONE && actor->unknown26c != NONE && !actor->unknown269)
     {
-        byte *tag = g_4e3b44[object_get(actor->unknown26c)->tag_index & 0xffff].bytes;
+        byte *tag = g_tag_instances[object_get(actor->unknown26c)->tag_index & 0xffff].bytes;
         bool special;
         if (*(short *)(tag + 0x1f0) == 6 && actor->unknown268)
             special = true;
@@ -463,7 +463,7 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
             if (!team_is_enemy(actor->unknown024, 1))
             {
                 s_data_datum_iterator iterator;
-                iterator.data = g_4e8c24;
+                iterator.data = g_player_records;
                 iterator.index = NONE;
                 iterator.datum_index = NONE;
                 while (data_datum_iterator_next(&iterator))
@@ -492,7 +492,7 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
                         real z = unit_point.z - vehicle_point.z;
                         if (x * x + y * y + z * z < 6.25f)
                         {
-                            short minimum = (short)real_to_long((real)g_510c54->field_2_3 * 3.0f);
+                            short minimum = (short)real_to_long((real)g_game_time_globals->field_2_3 * 3.0f);
                             if (*(short *)actor->unknown2f4 < minimum)
                                 *(short *)actor->unknown2f4 = minimum;
                             goto done;
@@ -508,7 +508,7 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
         {
             if (actor->unknown086 >= 3)
             {
-                short minimum = (short)real_to_long((real)g_510c54->field_2_3 * 10.0f);
+                short minimum = (short)real_to_long((real)g_game_time_globals->field_2_3 * 10.0f);
                 if (*(short *)actor->unknown2f4 < minimum)
                     *(short *)actor->unknown2f4 = minimum;
                 allow_exit = false;
@@ -529,5 +529,5 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
             unit_request_by_type(actor->unknown018, 0x1d);
     }
 done:
-    return g_46fbe4;
+    return g_actor_behavior_result_none;
 }

@@ -1,7 +1,7 @@
 /* ANIMATION_CHANNEL_DECODERS.H: the layouts of an animation's codec data, as the
    codecs' channel decoders (src/animation_channel_decoders.cpp and
    src/animation_keyframe_decoders.cpp) read it through
-   g_sampling_settings.field_30. The first byte picks the codec in g_47fb18;
+   g_sampling_settings.field_30. The first byte picks the codec in g_animation_codec_table;
    every other offset is in bytes from the start of the data. */
 
 #ifndef ANIMATION_CHANNEL_DECODERS_H

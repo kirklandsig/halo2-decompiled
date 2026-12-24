@@ -6,13 +6,13 @@
 #include <xtl.h>
 #include "globals.h"
 
-byte g_51ea18[0x6f * 4];
+byte g_input_gamepad_globals[0x6f * 4];
 
 // Clears the gamepad preferences, button states, connection flags and input timer on shutdown.
 // @retail 0x217c20
 void player_input_clear_all(void)
 {
-	memset(g_51ea18, 0, sizeof(g_51ea18));
+	memset(g_input_gamepad_globals, 0, sizeof(g_input_gamepad_globals));
 }
 
 struct s_gamepad_preferences
@@ -26,7 +26,7 @@ struct s_gamepad_preferences
 };
 void input_preferences_set_defaults(s_gamepad_preferences *preferences);
 #if !GAME_BUILD // a field of the input record in the whole game (globals.h)
-extern dword g_51ebc8;
+extern dword g_input_gamepad_change_grace_start_time;
 #endif
 
 /* retail calls the defaults routine, which sits in a translation unit built
@@ -36,18 +36,18 @@ extern dword g_51ebc8;
 // @retail 0x217bc0
 void input_gamepad_state_initialize(void)
 {
-	memset(g_51ea18, 0, sizeof(g_51ea18));
+	memset(g_input_gamepad_globals, 0, sizeof(g_input_gamepad_globals));
 	for (long index = 0; index != NONE; )
 	{
 		long const *index_reference = &index;
-		input_preferences_set_defaults(&((s_gamepad_preferences *)g_51ea18)[*index_reference]);
-		g_51ebcc[index] = g_4e61cc[(short)index] != 0;
+		input_preferences_set_defaults(&((s_gamepad_preferences *)g_input_gamepad_globals)[*index_reference]);
+		g_input_gamepad_connected[index] = g_input_gamepad_handles[(short)index] != 0;
 		long next = NONE;
 		if (index >= 0 && index < 3)
 			next = index + 1;
 		index = next;
 	}
-	g_51ebc8 = GetTickCount();
-	g_51ebd0 = true;
+	g_input_gamepad_change_grace_start_time = GetTickCount();
+	g_input_gamepad_initialized = true;
 }
 #pragma inline_depth()

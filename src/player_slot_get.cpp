@@ -1,5 +1,5 @@
 // @flags /O1 /Oi /Gr /GL-
-/* PLAYER_SLOT_GET.CPP: the slot of g_54e8e0 at an index. Retail compiled it
+/* PLAYER_SLOT_GET.CPP: the slot of g_player_slots at an index. Retail compiled it
    without LTCG: its only caller (0x18fc44) does not inline it and keeps the
    profile index it needs after the call in ebx, as it must around a
    standard __fastcall callee that may clobber edx (lane H) */
@@ -17,7 +17,7 @@ struct c_local_player_slots_initializer
 {
 	c_local_player_slots_initializer()
 	{
-		player_slots_construct((s_player_slot_view *)g_54e8e0);
+		player_slots_construct((s_player_slot_view *)g_player_slots);
 	}
 };
 static c_local_player_slots_initializer initialize_local_player_slots;
@@ -29,7 +29,7 @@ s_player_slot_view *player_slot_get(long index)
 
 	if (index != NONE)
 	{
-		slot = (s_player_slot_view *)&g_54e8e0[index];
+		slot = (s_player_slot_view *)&g_player_slots[index];
 	}
 	return slot;
 }

@@ -2,7 +2,7 @@
 #define CONTACT_ARRAY_STORAGE_H
 #include "physics_allocator.h"
 
-struct lane_b_contact_point;
+struct s_havok_solver_contact_point;
 
 // The sign bit of an array's capacity marks storage it does not own.
 template<class T>
@@ -18,7 +18,7 @@ struct c_contact_id_storage : c_contact_array_storage<unsigned char>
 	~c_contact_id_storage();
 };
 
-struct c_contact_point_storage : c_contact_array_storage<lane_b_contact_point>
+struct c_contact_point_storage : c_contact_array_storage<s_havok_solver_contact_point>
 {
 	~c_contact_point_storage();
 };

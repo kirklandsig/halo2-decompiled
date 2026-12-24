@@ -1,7 +1,7 @@
 /* DATA_ARRAY.H: the engine's data array (handle-addressed element pool;
-   src/record_pool.cpp). This is the one data-array type: g_4cf78c,
-   g_4e8c24, g_4f55f0, g_502418, g_50241c, g_502420 and the object header data
-   g_4e0300 are all views of it.
+   src/record_pool.cpp). This is the one data-array type: g_online_tasks,
+   g_player_records, g_actors, g_prop_references, g_props, g_clumps and the object header data
+   g_object_headers are all views of it.
 
    A data array is a 0x4c byte header, followed (when built in place) by the
    element storage and an occupancy bitmap. A datum index is a 16-bit salt in

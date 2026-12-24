@@ -10,10 +10,10 @@ struct s_text_widget_state;
 struct s_widget_transform_block;
 struct s_interface_function_context;
 struct s_default_color_view;
-extern s_interface_function_context g_5021d0;
-extern s_default_color_view *g_4686d4;
+extern s_interface_function_context g_new_hud_function_context;
+extern s_default_color_view *g_color_argb_black;
 struct s_shader_player_values;
-extern s_shader_player_values g_4e6950;
+extern s_shader_player_values g_interface_draw_inputs;
 class c_text_string
 {
 public:
@@ -47,8 +47,8 @@ void __stdcall new_hud_draw_text_widget(long arg_0, byte const *arg_1, byte cons
 		text[0] = 0;
 		new_hud_prepare_widget_text((s_text_widget const *)arg_2, (s_text_widget_state const *)arg_1,
 			(color4f const *)arg_3, text, &string_index);
-		text_set_style(string_index, NONE, 0, 0, g_4686cc, (color4f const *)g_4686d4);
-		if (text_string_is_ready(text, g_4e73a0.font))
+		text_set_style(string_index, NONE, 0, 0, g_color_argb_white, (color4f const *)g_color_argb_black);
+		if (text_string_is_ready(text, g_text_draw_state.font))
 		{
 			long local_2 = new_hud_get_layout_size(*(word const *)(arg_2 + 0x1c));
 			point2f forward;
@@ -60,12 +60,12 @@ void __stdcall new_hud_draw_text_widget(long arg_0, byte const *arg_1, byte cons
 
 			shader_inputs_mark_light_changed();
 			shader_inputs_set_context(0);
-			shader_inputs_set_context(&g_5021d0);
-			unpack_color3f(*(dword const *)((byte const *)g_510c94 + 0xa4), (color3f *)&g_4e6950);
+			shader_inputs_set_context(&g_new_hud_function_context);
+			unpack_color3f(*(dword const *)((byte const *)g_hud_tag_settings + 0xa4), (color3f *)&g_interface_draw_inputs);
 			shader_pass_set(*(long const *)(arg_2 + 0x24), 0, 1, 0, 0, 100.0f);
 			texture_stages_apply();
-			g_4e73a0.unknown5e = 0;
-			g_4e73a0.unknown60 = 0;
+			g_text_draw_state.unknown5e = 0;
+			g_text_draw_state.unknown60 = 0;
 
 			forward.x = 1.0f;
 			forward.y = 0.0f;
@@ -98,8 +98,8 @@ void __stdcall new_hud_draw_text_widget(long arg_0, byte const *arg_1, byte cons
 			text_measure_string(text, &clip, &text_bounds, &placed_bounds, 1.0f);
 			long width = (short)(text_bounds.right - text_bounds.left);
 			long height = (short)(text_bounds.bottom - text_bounds.top);
-			text_set_color_unlimited(g_4686cc);
-			text_set_shadow_color((color4f const *)g_4686d4);
+			text_set_color_unlimited(g_color_argb_white);
+			text_set_shadow_color((color4f const *)g_color_argb_black);
 			switch (*(word const *)(arg_2 + 0x2c))
 			{
 			case 0:

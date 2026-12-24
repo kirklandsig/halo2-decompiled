@@ -12,9 +12,9 @@
 extern real const g_45df64;
 
 // retail sets this at start-up (0x376d30) from the constant at 0x45df64
-real g_547648 = g_45df64;
+real g_unit_animation_periodic_weight_scale = g_45df64;
 // retail sets this at start-up (0x376d50) from the constant at 0x45df64
-real g_54764c = g_45df64;
+real g_unit_animation_channel_weight_scale = g_45df64;
 
 struct s_unit_sound_layer_decay
 {
@@ -101,7 +101,7 @@ struct s_object_header
 	s_object *object;
 };
 
-#define OBJECT_FROM_INDEX(index) (((s_object_header *)g_4e0300->data)[(index) & 0xFFFF].object)
+#define OBJECT_FROM_INDEX(index) (((s_object_header *)g_object_headers->data)[(index) & 0xFFFF].object)
 #define VIBRATION_STATE(object) ((s_vibration_state *)((byte *)(object) + (object)->offset33e))
 
 static inline s_vibration_state *vibration_state(long object_index)
@@ -115,7 +115,7 @@ bool unit_animation_periodic_layer_update(long object_index)
 {
 	s_object *object = OBJECT_FROM_INDEX(object_index);
 	s_vibration_state *state = VIBRATION_STATE(object);
-	s_unit_sound_layer_decay *tag = (s_unit_sound_layer_decay *)g_4e3b44[object->tag_index & 0xFFFF].bytes;
+	s_unit_sound_layer_decay *tag = (s_unit_sound_layer_decay *)g_tag_instances[object->tag_index & 0xFFFF].bytes;
 	bool result = false;
 
 	if (vibration_state(object_index)->d38 != NONE)
@@ -155,7 +155,7 @@ bool unit_animation_periodic_layer_update(long object_index)
 			{
 				scale = tag->value;
 			}
-			signed char v = real_to_signed_byte((real)state->c50[i] * g_547648 * scale * 128.0f);
+			signed char v = real_to_signed_byte((real)state->c50[i] * g_unit_animation_periodic_weight_scale * scale * 128.0f);
 			state->c50[i] = v;
 			if (v)
 			{
@@ -170,8 +170,8 @@ bool unit_animation_periodic_layer_update(long object_index)
 			}
 			else if (!state->countdown)
 			{
-				g_4e7408->seed = g_4e7408->seed * 0x19660d + 0x3c6ef35f;
-				state->countdown = (byte)(((g_4e7408->seed >> 16) * 225 >> 16) + 30);
+				g_random_seeds->seed = g_random_seeds->seed * 0x19660d + 0x3c6ef35f;
+				state->countdown = (byte)(((g_random_seeds->seed >> 16) * 225 >> 16) + 30);
 			}
 			else
 			{
@@ -250,7 +250,7 @@ void unit_animation_sound_curves_blend(s_vibration_curve_set *set, s_vibration_o
 				long index = output->indices[i];
 				if (index >= 0 && index < curves->channel_count && index < 24)
 				{
-					previous[index] = (real)output->values[i] * g_547648;
+					previous[index] = (real)output->values[i] * g_unit_animation_periodic_weight_scale;
 				}
 			}
 
@@ -402,7 +402,7 @@ void unit_animation_channel_blend_set(long object_index, short channel, real val
 
 		if (time > 0.0f)
 		{
-			state->r60 = 1.0f / ((real)g_510c54->field_2_3 * time);
+			state->r60 = 1.0f / ((real)g_game_time_globals->field_2_3 * time);
 			state->r64 = 0.0f;
 		}
 		else
@@ -443,7 +443,7 @@ bool unit_animation_channel_blend_update(long object_index)
 		real inverse = 1.0f - blend;
 		for (long i = 0; i < 13; i++)
 		{
-			real v = (real)state->b6e[i] * g_54764c;
+			real v = (real)state->b6e[i] * g_unit_animation_channel_weight_scale;
 			if (i == state->s6c)
 			{
 				v = (state->r68 - v) * blend + v;

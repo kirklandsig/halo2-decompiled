@@ -25,7 +25,7 @@ struct shorts_2e4ff0
 		{
 			long count = capacity & 0x7fffffff;
 			short *block = data;
-			c_havok_memory_allocator *allocator = g_memory_2d88a0;
+			c_havok_memory_allocator *allocator = g_havok_block_allocator;
 			allocator->release_block(block, count * sizeof(short), 0x12);
 		}
 	}

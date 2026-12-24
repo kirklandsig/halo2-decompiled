@@ -1,5 +1,5 @@
 /* OBJECT_TAG_DEFINITIONS.H: the object, unit and biped definition tags as the
-   Xbox map lays them out (g_4e3b44[definition_index & 0xffff].bytes)
+   Xbox map lays them out (g_tag_instances[definition_index & 0xffff].bytes)
 
    Field names mostly follow the Halo 2 Editing Kit's (H2EK) tag fields; a few
    are this project's own descriptive names. The layout

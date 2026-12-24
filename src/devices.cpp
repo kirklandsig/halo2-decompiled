@@ -19,7 +19,7 @@
 
 #define DEVICE_TYPE_MASK 0x380
 
-/* a device group (12 bytes, in g_4e0328.groups) */
+/* a device group (12 bytes, in g_device_groups.groups) */
 struct s_device_group
 {
 	short identifier;
@@ -28,7 +28,7 @@ struct s_device_group
 	real desired_value;
 };
 
-/* the scenario's device groups (a view of g_4e0350) */
+/* the scenario's device groups (a view of g_scenario) */
 struct s_scenario_device_group
 {
 	byte unknown00[0x20];
@@ -146,8 +146,8 @@ static inline bool device_iterator_next(s_device_iterator *iterator)
 	return iterator->device != NULL;
 }
 
-#define DEVICE_GET(index) (((s_device_header *)g_4e0300->data)[(index) & 0xffff].device)
-#define DEVICE_GROUP_GET(index) (&((s_device_group *)g_4e0328.groups->data)[(index) & 0xffff])
+#define DEVICE_GET(index) (((s_device_header *)g_object_headers->data)[(index) & 0xffff].device)
+#define DEVICE_GROUP_GET(index) (&((s_device_group *)g_device_groups.groups->data)[(index) & 0xffff])
 
 void object_wake_with_parents(long object_index);
 void simulation_entity_mark_changed(long index, dword mask);
@@ -167,7 +167,7 @@ void device_groups_create_from_scenario(void);
 // @retail 0x1064e0
 void device_groups_open_for_map(void)
 {
-	data_make_valid_inlined(g_4e0328.groups);
+	data_make_valid_inlined(g_device_groups.groups);
 	device_groups_create_from_scenario();
 }
 
@@ -175,7 +175,7 @@ void device_groups_open_for_map(void)
 // @retail 0x106500
 void device_groups_close_with_map(void)
 {
-	data_make_invalid_inlined(g_4e0328.groups);
+	data_make_invalid_inlined(g_device_groups.groups);
 }
 
 // Frees the groups made for this device alone, forgets both groups and stops both motions.
@@ -185,10 +185,10 @@ void __stdcall device_release_groups(long device_index)
 	s_device *device = DEVICE_GET(device_index);
 
 	if (device->position_group_index != NONE && (DEVICE_GROUP_GET(device->position_group_index)->flags & 4))
-		record_pool_release(g_4e0328.groups, device->position_group_index);
+		record_pool_release(g_device_groups.groups, device->position_group_index);
 	device->position_group_index = NONE;
 	if (device->power_group_index != NONE && (DEVICE_GROUP_GET(device->power_group_index)->flags & 4))
-		record_pool_release(g_4e0328.groups, device->power_group_index);
+		record_pool_release(g_device_groups.groups, device->power_group_index);
 	device->power_group_index = NONE;
 	device->motion_14c.position = 0.0f;
 	device->motion_14c.velocity = 0.0f;
@@ -245,11 +245,11 @@ void __stdcall device_on_removal(long device_index)
 long device_group_from_scenario_index(short group_index)
 {
 	long result = NONE;
-	long pinned = group_index < 0 ? 0 : (group_index > ((s_scenario_device_groups_view *)g_4e0350)->device_group_count - 1 ? ((s_scenario_device_groups_view *)g_4e0350)->device_group_count - 1 : group_index);
+	long pinned = group_index < 0 ? 0 : (group_index > ((s_scenario_device_groups_view *)g_scenario)->device_group_count - 1 ? ((s_scenario_device_groups_view *)g_scenario)->device_group_count - 1 : group_index);
 
 	if (pinned == group_index)
 	{
-		result = data_datum_index(g_4e0328.groups, group_index);
+		result = data_datum_index(g_device_groups.groups, group_index);
 		if (DEVICE_GROUP_GET(result)->flags & 4)
 			result = NONE;
 	}
@@ -304,13 +304,13 @@ void device_play_effect(long object_index, long tag_index)
 		owner.unknown4 = device->location_c8;
 		owner.unknown0 = device->location_c4;
 		owner.unknown8 = device->location_c2;
-		switch (((s_tag_group_view *)&g_4e3b44[(short)tag_index])->group_tag)
+		switch (((s_tag_group_view *)&g_tag_instances[(short)tag_index])->group_tag)
 		{
 		case 'effe':
 			effect_start_at_object_position(object_index, &owner, device->power, tag_index, device->position, NULL, NULL);
 			break;
 		case 'snd!':
-			sound_play_on_node(object_index, NONE, g_468788, g_4687a8, 1.0f, tag_index);
+			sound_play_on_node(object_index, NONE, g_real_math_origin3d, g_real_math_forward3d, 1.0f, tag_index);
 			break;
 		}
 	}
@@ -341,7 +341,7 @@ bool __stdcall device_group_request_value(long group_index, real value)
 			while (device_iterator_next(&iterator))
 			{
 				s_device *device = iterator.device;
-				s_device_definition *definition = (s_device_definition *)g_4e3b44[device->definition_index & 0xffff].bytes;
+				s_device_definition *definition = (s_device_definition *)g_tag_instances[device->definition_index & 0xffff].bytes;
 
 				if (device->position_group_index == group_index)
 				{
@@ -401,7 +401,7 @@ void device_groups_reset(void)
 	s_record_pool_iterator iterator;
 	s_device_group *group;
 
-	iterator.data = g_4e0328.groups;
+	iterator.data = g_device_groups.groups;
 	iterator.index = NONE;
 	while ((group = (s_device_group *)data_iterator_next_inlined(&iterator)) != NULL)
 	{
@@ -479,7 +479,7 @@ bool device_can_be_operated(long device_index)
 // @retail 0x107a30
 void device_groups_create_from_scenario(void)
 {
-	s_scenario_device_groups_view *scenario = (s_scenario_device_groups_view *)g_4e0350;
+	s_scenario_device_groups_view *scenario = (s_scenario_device_groups_view *)g_scenario;
 
 	for (long i = 0; i < scenario->device_group_count; i++)
 	{
@@ -491,7 +491,7 @@ void device_groups_create_from_scenario(void)
 			flags = 1;
 		value = scenario_group->initial_value;
 
-		long group_index = record_pool_allocate(g_4e0328.groups);
+		long group_index = record_pool_allocate(g_device_groups.groups);
 		if (group_index != NONE)
 		{
 			s_device_group *group = DEVICE_GROUP_GET(group_index);
@@ -546,7 +546,7 @@ PRIVATE inline bool device_channel_valid(c_animation_channel const *channel)
 /* the length of one game tick in seconds */
 PRIVATE inline real device_tick_length()
 {
-	return g_510c54->rate;
+	return g_game_time_globals->rate;
 }
 
 /* samples a device's two channels */
@@ -568,15 +568,15 @@ void __stdcall device_adjust_node_orientations(long device_index, dword const *n
 	real_quaternion_transform *transforms)
 {
 	s_device *device = DEVICE_GET(device_index);
-	s_device_definition *definition = (s_device_definition *)g_4e3b44[device->definition_index & 0xffff].bytes;
+	s_device_definition *definition = (s_device_definition *)g_tag_instances[device->definition_index & 0xffff].bytes;
 
 	if (definition->model_tag_index != NONE)
 	{
-		s_device_model_definition *model = (s_device_model_definition *)g_4e3b44[definition->model_tag_index & 0xffff].bytes;
+		s_device_model_definition *model = (s_device_model_definition *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
 
 		if (model->render_model_tag_index != NONE)
 		{
-			void const *render_model = g_4e3b44[model->render_model_tag_index & 0xffff].bytes;
+			void const *render_model = g_tag_instances[model->render_model_tag_index & 0xffff].bytes;
 			device_channels_sample(device_index, device, render_model, node_mask, node_count, transforms);
 		}
 	}
@@ -603,7 +603,7 @@ void __stdcall device_apply_scenario_placement(long device_index, s_device_place
 	if (placement->position_group_index == NONE)
 	{
 		real value = (placement->flags & 2) ? 0.0f : 1.0f;
-		long group_index = record_pool_allocate(g_4e0328.groups);
+		long group_index = record_pool_allocate(g_device_groups.groups);
 
 		if (group_index != NONE)
 		{
@@ -623,7 +623,7 @@ void __stdcall device_apply_scenario_placement(long device_index, s_device_place
 	{
 		real value = (placement->flags & 1) ? 1.0f : 0.0f;
 		dword flags = ((placement->flags & 4) | 0x10) >> 2;
-		long group_index = record_pool_allocate(g_4e0328.groups);
+		long group_index = record_pool_allocate(g_device_groups.groups);
 
 		if (group_index != NONE)
 		{
@@ -663,7 +663,7 @@ struct s_device_machine_view
 bool __stdcall device_export_function(long device_index, long name, real *value, bool *active)
 {
 	s_device *device = DEVICE_GET(device_index);
-	s_device_definition *definition = (s_device_definition *)g_4e3b44[device->definition_index & 0xffff].bytes;
+	s_device_definition *definition = (s_device_definition *)g_tag_instances[device->definition_index & 0xffff].bytes;
 	bool result = true;
 	real function_value = 0.0f;
 
@@ -777,10 +777,10 @@ struct s_device_type_definition
 
 void __stdcall callback_ignore_argument(dword value);
 struct s_object_base_type_definition;
-extern s_object_base_type_definition g_4678e8;
-extern s_device_type_definition g_468248;
+extern s_object_base_type_definition g_object_type_base;
+extern s_device_type_definition g_object_type_device;
 
-s_device_type_definition g_468248 =
+s_device_type_definition g_object_type_device =
 {
 	"device",
 	'devi',
@@ -804,7 +804,7 @@ s_device_type_definition g_468248 =
 	device_adjust_node_orientations,
 	{ 0, 0, 0, 0 },
 	callback_ignore_argument,
-	{ &g_4678e8, &g_468248 }
+	{ &g_object_type_base, &g_object_type_device }
 };
 
 void control_touched_by_unit(long control_index, long unit_index);
@@ -1052,13 +1052,13 @@ bool __stdcall device_change_position_animation(long device_index, long name, re
 		s_device *device = (s_device *)object_try_get(device_index, DEVICE_TYPE_MASK);
 		if (device)
 		{
-			s_device_definition *definition = (s_device_definition *)g_4e3b44[device->definition_index & 0xffff].bytes;
+			s_device_definition *definition = (s_device_definition *)g_tag_instances[device->definition_index & 0xffff].bytes;
 			if (definition->model_tag_index != NONE)
 			{
-				s_device_model *model = (s_device_model *)g_4e3b44[definition->model_tag_index & 0xffff].bytes;
+				s_device_model *model = (s_device_model *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
 				if (model->render_model_index != NONE)
 				{
-					long render_model = (long)g_4e3b44[model->render_model_index & 0xffff].bytes;
+					long render_model = (long)g_tag_instances[model->render_model_index & 0xffff].bytes;
 					if (object_has_animation_state(device_index))
 					{
 						s_animation_state *state = device_get_animation_state(device);
@@ -1258,7 +1258,7 @@ bool animation_channel_has_animation(s_index_pair const *pair);
 bool __stdcall device_advance_tick(long device_index)
 {
 	s_device *device = DEVICE_GET(device_index);
-	byte const *saved_definition = g_4e3b44[device->definition_index & 0xffff].bytes;
+	byte const *saved_definition = g_tag_instances[device->definition_index & 0xffff].bytes;
 	bool result = false;
 	s_animation_state *state = NULL;
 	if (device_has_animation_state(device_index))
@@ -1369,7 +1369,7 @@ bool __stdcall device_advance_tick(long device_index)
 	}
 	if (((device->flags & 8) || device->power_group_index != NONE) && (device->flags & 0x80))
 	{
-		if ((1 << ((byte *)g_4e0300->data)[(device_index & 0xffff) * 12 + 3]) & 0x80)
+		if ((1 << ((byte *)g_object_headers->data)[(device_index & 0xffff) * 12 + 3]) & 0x80)
 		{
 			object_refresh_nodes_and_bounds(device_index);
 			machine_keyframe_rigid_bodies(device_index, true);

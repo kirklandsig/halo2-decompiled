@@ -10,13 +10,13 @@
 /* the request that receives the message of the day: its flags (bit 1: there
    is a message) and its kind */
 struct s_message_of_the_day_definition;
-extern s_message_of_the_day_definition g_4672bc;
-s_pending_message_header g_479780 =
+extern s_message_of_the_day_definition g_message_of_the_day_definition;
+s_pending_message_header g_online_daily_message_request =
 {
-	(dword)&g_4672bc, 0, 0, 4, 0, 0, NONE,
+	(dword)&g_message_of_the_day_definition, 0, 0, 4, 0, 0, NONE,
 	{NONE, NONE, 0}, NONE, 0, 0, 0x8000
 };
-char const *g_4672b8 = "message_of_the_day.dat";
+char const *g_message_of_the_day_filename = "message_of_the_day.dat";
 
 static inline void file_ref_clear(s_file_path_record *reference)
 {
@@ -38,13 +38,13 @@ void message_of_the_day_get_file(s_file_path_record *file)
 {
 	file_ref_clear(file);
 	file_path_append_name(file->path, "n:\\");
-	file_ref_set_name(file, g_4672b8);
+	file_ref_set_name(file, g_message_of_the_day_filename);
 }
 
 // @retail 0x8ca50
 bool message_of_the_day_available(void)
 {
-	if (g_479780.kind != 0 && (g_479780.flags & 2))
+	if (g_online_daily_message_request.kind != 0 && (g_online_daily_message_request.flags & 2))
 		return true;
 	return false;
 }
@@ -63,12 +63,12 @@ bool __stdcall message_of_the_day_save(const byte *messages)
 		dword error;
 		if (file_ref_open(&file, 2, &error))
 		{
-			if (g_47ff38 == NONE)
+			if (g_game_language == NONE)
 			{
-				g_47ff38 = language_from_console_setting(XGetLanguage());
+				g_game_language = language_from_console_setting(XGetLanguage());
 			}
-			const byte *local_0 = messages + g_47ff38 * 0x200;
-			long language = g_47ff38;
+			const byte *local_0 = messages + g_game_language * 0x200;
+			long language = g_game_language;
 			if (file_ref_write(&file, 0x200, local_0) &&
 				file_ref_write(&file, 0x4004, messages + 0x1200 + language * 0x4004))
 				result = true;
@@ -142,8 +142,8 @@ bool __stdcall message_of_the_day_read(long mode, s_name_buffer *output)
 						if (list.count <= 32)
 						{
 							short choice_count = (short)list.count;
-							g_4e7408->seed = g_4e7408->seed * 0x19660d + 0x3c6ef35f;
-							short index = (short)(((g_4e7408->seed >> 16) * choice_count) >> 16);
+							g_random_seeds->seed = g_random_seeds->seed * 0x19660d + 0x3c6ef35f;
+							short index = (short)(((g_random_seeds->seed >> 16) * choice_count) >> 16);
 							name_buffer_set(output, list.names[index].name);
 							result = true;
 						}
@@ -167,7 +167,7 @@ bool __stdcall message_of_the_day_read(long mode, s_name_buffer *output)
 
 
 #include "texture_cache_allocation_retry.h"
-extern s_physical_object *g_4e6464;
+extern s_physical_object *g_texture_cache_physical_memory;
 long __stdcall texture_cache_borrow_memory(long size, long user_data, long update, long release);
 void texture_cache_update_frame(void);
 void texture_cache_take_back_block(long memory);
@@ -195,8 +195,8 @@ static bool __stdcall message_of_the_day_skip_retry(const byte *request)
 
 bool __stdcall message_of_the_day_received(const byte *request);
 
-/* the message of the day's handlers, laid out like g_46729c (src/bungienet_user_settings.cpp) */
-s_message_of_the_day_definition g_4672bc =
+/* the message of the day's handlers, laid out like g_bungienet_user_settings_definition (src/bungienet_user_settings.cpp) */
+s_message_of_the_day_definition g_message_of_the_day_definition =
 {
  0, L"message_of_the_day.dat", 1,
  { {0, message_of_the_day_skip_retry}, {0, message_of_the_day_received} }

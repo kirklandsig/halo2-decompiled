@@ -34,7 +34,7 @@ struct s_thread_stack
 };
 
 extern s_async_globals async_globals;
-extern s_thread_stack g_4fa0c8;
+extern s_thread_stack g_async_scratch_buffer;
 
 /* where the last queued file read was, so reads are ordered by position */
 struct s_async_insert_state

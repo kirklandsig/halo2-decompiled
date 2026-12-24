@@ -86,7 +86,7 @@ typedef char assert_character_definition_size[(sizeof(s_character_definition) ==
 /* the character tag of a tag index */
 inline s_character_definition *character_definition_get(long character_index)
 {
-	return (s_character_definition *)g_4e3b44[character_index & 0xffff].bytes;
+	return (s_character_definition *)g_tag_instances[character_index & 0xffff].bytes;
 }
 
 #endif

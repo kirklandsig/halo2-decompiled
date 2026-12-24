@@ -2,7 +2,7 @@
 #include "base_definitions.h"
 #include "physical_memory_stages.h"
 
-extern long g_4ed294;
+extern long g_main_map_state;
 void texture_cache_initialize_for_new_map(void);
 void texture_cache_dispose_from_old_map(void);
 bool __stdcall map_request_and_wait(char const *map_name, long mode);
@@ -13,10 +13,10 @@ bool __stdcall main_wait_for_map_copy(char const *map_name)
 {
 	physical_memory_begin_nested_heap();
 	texture_cache_initialize_for_new_map();
-	g_4ed294 = 5;
+	g_main_map_state = 5;
 	bool result = map_request_and_wait(map_name, 2);
 	texture_cache_dispose_from_old_map();
-	g_global_f9ae07.field_0--;
-	g_4ed294 = 0;
+	g_physical_memory_stages.field_0--;
+	g_main_map_state = 0;
 	return result;
 }

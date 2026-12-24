@@ -32,7 +32,7 @@ bool unit_is_facing_point(long unit_index, point3f const *point, real angle)
 
 	if (unit_index != NONE)
 	{
-		s_unit_facing_view *unit = ((s_unit_facing_header_view *)g_4e0300->data)[unit_index & 0xffff].object;
+		s_unit_facing_view *unit = ((s_unit_facing_header_view *)g_object_headers->data)[unit_index & 0xffff].object;
 		s_object_marker marker;
 		point3f head;
 		vector3f vector;
@@ -71,7 +71,7 @@ struct s_unit_inventory_object_header
 // @retail 0xcd5c0
 bool unit_has_weapon_definition(long unit_index, long definition_index)
 {
-	s_unit_inventory_object_header *headers = (s_unit_inventory_object_header *)g_4e0300->data;
+	s_unit_inventory_object_header *headers = (s_unit_inventory_object_header *)g_object_headers->data;
 	s_unit_weapon_slots_view *unit = (s_unit_weapon_slots_view *)headers[unit_index & 0xffff].object;
 	bool result = false;
 

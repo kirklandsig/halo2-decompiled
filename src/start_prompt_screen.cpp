@@ -38,7 +38,7 @@ static __forceinline void bitmap_tag_load(long tag_index)
 {
 	if (tag_index != NONE)
 	{
-		s_bitmap_group_view *group = (s_bitmap_group_view *)g_4e3b44[tag_index & 0xffff].bytes;
+		s_bitmap_group_view *group = (s_bitmap_group_view *)g_tag_instances[tag_index & 0xffff].bytes;
 		long count = group->bitmap_count;
 
 		for (long i = 0; i < count; i++)
@@ -63,9 +63,9 @@ void window_manager_reset_windows_except_channels_1_and_5(void);
 c_ui_screen *__stdcall main_menu_open(s_screen_parameters *parameters);
 c_ui_screen *__stdcall signin_screen_load_join_invite(s_screen_parameters *parameters);
 
-extern dword g_51ebec;
+extern dword g_attract_mode_idle_start_time;
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern dword g_54d5b8;
+extern dword g_window_manager_time_ms;
 #endif
 
 /* what the name lookups take (unknown_2b2d7d.cpp) */
@@ -192,7 +192,7 @@ void c_press_start_screen::v18(void *parameters)
 	}
 	online_logon_end();
 	player_slots_sign_out_all();
-	g_51ebec = g_54d5b8;
+	g_attract_mode_idle_start_time = g_window_manager_time_ms;
 	window_manager_reset_windows_except_channels_1_and_5();
 }
 
@@ -204,13 +204,13 @@ void c_press_start_screen::v3()
 	s_screen_definition *definition;
 	long bitmap_index;
 
-	if (!window_channel_has_screen(&g_54d598.windows_3[4]) && !widget_is_transitioning((c_widget *)this))
+	if (!window_channel_has_screen(&g_window_manager.windows_3[4]) && !widget_is_transitioning((c_widget *)this))
 	{
 		long user_index = 0;
 
 		do
 		{
-			if (TEST_FIELD_BIT(((s_player_slot_signed_in_view *)&g_54e8e0[user_index])->signed_in))
+			if (TEST_FIELD_BIT(((s_player_slot_signed_in_view *)&g_player_slots[user_index])->signed_in))
 			{
 				s_screen_parameters parameters;
 
@@ -279,10 +279,10 @@ void c_press_start_screen::handle_start(s_controller_reference **controller, lon
 			return;
 		}
 	}
-	if (!TEST_FIELD_BIT(((s_player_slot_signed_in_view *)&g_54e8e0[0])->signed_in) &&
-		!TEST_FIELD_BIT(((s_player_slot_signed_in_view *)&g_54e8e0[1])->signed_in) &&
-		!TEST_FIELD_BIT(((s_player_slot_signed_in_view *)&g_54e8e0[2])->signed_in) &&
-		!TEST_FIELD_BIT(((s_player_slot_signed_in_view *)&g_54e8e0[3])->signed_in))
+	if (!TEST_FIELD_BIT(((s_player_slot_signed_in_view *)&g_player_slots[0])->signed_in) &&
+		!TEST_FIELD_BIT(((s_player_slot_signed_in_view *)&g_player_slots[1])->signed_in) &&
+		!TEST_FIELD_BIT(((s_player_slot_signed_in_view *)&g_player_slots[2])->signed_in) &&
+		!TEST_FIELD_BIT(((s_player_slot_signed_in_view *)&g_player_slots[3])->signed_in))
 	{
 		if (saved_game_storage_has_free_blocks(minimal_storage_size_in_blocks()))
 		{

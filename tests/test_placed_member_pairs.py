@@ -213,7 +213,7 @@ class Run:
 def test_placed_member_pairs(solver_images, precision, overflow, mutate):
     retail, compiled, mapping = solver_images
     entries = [0x30df80, symbol(mapping, 'c_havok_entity_inserter::havok_broadphase_insert_entity')]
-    allocators = [0x480118, symbol(mapping, 'g_480118')]
+    allocators = [0x480118, symbol(mapping, 'g_havok_memory_allocator')]
     dispatches = [0x3728c0, symbol(mapping, 'c_havok_overlap_dispatcher::havok_broadphase_dispatch_pair_changes')]
     collectors = [0x3173f0, symbol(mapping, 'c_havok_island_pair_collector::havok_island_update_pairs')]
     names = {0x30d870: 'construct', 0x30d900: 'destroy', 0x30dad0: 'record_add', 0x30dba0: 'record_remove',

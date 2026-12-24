@@ -137,14 +137,14 @@ direction at `+0x60` and three values at `+0x54`.
    has `physics_active` (`0xb94ed`).
 3. It links the object to the parent (`+0x14`, `+0x18`, the child list,
    header flag `0x80` at `0xb9532`), and resets its location to NONE with the
-   bsp in `g_4686c4`.
+   bsp in `g_scenario_loaded_structure`.
 4. It brings the position, forward and up into the node's space through the
    inverse of the node matrix, then calls `0xb7430`
    ([lifecycle](object_lifecycle.md)) and `object_set_physics_at_rest(object, true)`. If the
    parent's root is connected it calls part 2's `0xbef30(..., 0, 1, 0, 0)`;
    then part 2's `0xbd020`.
 5. It sets header flag `0x20` (`0xb97e4`). It activates the root when the
-   root's cluster is set in the vector at `g_4e6948` `+0x11b8`, and calls
+   root's cluster is set in the vector at `g_current_game_options` `+0x11b8`, and calls
    `object_request_late_update(root)` when the object had been woken.
 6. It calls `object_wake_with_parents` on the parent and the object, and creates any
    missing havok components (`0xb985b`–`0xb9875`).
@@ -286,7 +286,7 @@ the colours of named bipeds.
 `edi` and an origin on the stack, asks havok (`0x183910`) for the nearest
 point and normal on the object's rigid bodies, when it has a havok component
 with component flag bit 5. Otherwise the point is the sphere's centre
-(`+0x30`) and the normal `*g_4687b0`, (0, 0, 1). Area damage (`0xd74e0`) is
+(`+0x30`) and the normal `*g_real_math_up3d`, (0, 0, 1). Area damage (`0xd74e0`) is
 its caller.
 
 ### `0xbb050` and `0xbb430`: queries
@@ -320,7 +320,7 @@ functions call it; none reads the result.
 
 `0xbba80`, with the object in `eax`, returns true when the object is near, or
 in front of, a player's unit. The root must be active, connected, have a
-location, and be in a cluster set in the vector at `g_4e6948` `+0x1138`. Then,
+location, and be in a cluster set in the vector at `g_current_game_options` `+0x1138`. Then,
 for some player's unit, it takes marker `0x4000095`'s position, divides its
 distance to the object's centre by the unit's zoom (`unit_zoom_level_scale`), and
 compares it with the radius at `+0x3c`; or, within the model's `+0x28` times

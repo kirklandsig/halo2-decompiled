@@ -15,24 +15,24 @@ bool cache_copy_is_pending(real *progress)
 	bool result = false;
 	real fraction = 0.0f;
 
-	if (g_55b4f0.state)
+	if (g_cache_copy_globals.state)
 	{
-		if (g_55b4f0.state < 11)
+		if (g_cache_copy_globals.state < 11)
 		{
 			fraction = 0.0f;
 		}
-		else if (g_55b4f0.state > 12)
+		else if (g_cache_copy_globals.state > 12)
 		{
 			fraction = 1.0f;
 		}
-		else if (g_55b4f0.progress.total > 0)
+		else if (g_cache_copy_globals.progress.total > 0)
 		{
 			// + 0.0f: kept only with the match (it loads the count before the total is reread, as retail)
-			fraction = ((real)g_55b4f0.progress.completed + 0.0f) / (real)g_55b4f0.progress.total;
+			fraction = ((real)g_cache_copy_globals.progress.completed + 0.0f) / (real)g_cache_copy_globals.progress.total;
 		}
 		result = true;
 	}
-	else if (g_55b4f0.requests[1].map_name[0])
+	else if (g_cache_copy_globals.requests[1].map_name[0])
 	{
 		fraction = 0.0f;
 		result = true;
@@ -60,7 +60,7 @@ real cache_copy_progress_for_map(char const *map_name)
 	}
 	if (location == 2)
 	{
-		if (map_names_equal(g_55b4f0.path, map_name))
+		if (map_names_equal(g_cache_copy_globals.path, map_name))
 		{
 			cache_copy_is_pending(&result);
 		}

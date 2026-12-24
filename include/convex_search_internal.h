@@ -25,7 +25,7 @@ struct s_havok_segment_closest_points
 int __cdecl havok_segments_find_closest_points(__m128 const *, __m128 const *, __m128 const *, __m128 const *, s_havok_segment_closest_points *);
 // The real tetrahedron reducer, shared with havok_convex_feature_search.cpp.
 int __cdecl havok_tetrahedron_select_separating_face(__m128 const *point, __m128 const *vertices, float orientation);
-extern __m128 g_4801e0;
+extern __m128 g_havok_zero_vector;
 static __declspec(align(16)) const unsigned long search_sign[4] = {0x80000000,0x80000000,0x80000000,0x80000000};
 static __declspec(align(16)) const unsigned long search_magnitude[4] = {0x7fffffff,0x7fffffff,0x7fffffff,0x7fffffff};
 static const signed char search_corner[8] = {-1,0,1,-6,2,-7,-8,-1};
@@ -165,7 +165,7 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &s)
 			int index = search_corner[inside];
 			if (index >= 0)
 			{
-				int previous = g_cycles_4136b0[index], next = g_cycles_4136b0[index+2];
+				int previous = g_havok_triangle_corner_cycle[index], next = g_havok_triangle_corner_cycle[index+2];
 				__m128 delta = _mm_sub_ps(s.a[0],s.b[index]);
 				__m128 before = _mm_sub_ps(s.b[previous],s.b[index]);
 				__m128 after = _mm_sub_ps(s.b[next],s.b[index]);
@@ -228,7 +228,7 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &s)
 			int index = search_corner[inside];
 			if (index >= 0)
 			{
-				int previous = g_cycles_4136b0[index], next = g_cycles_4136b0[index+2];
+				int previous = g_havok_triangle_corner_cycle[index], next = g_havok_triangle_corner_cycle[index+2];
 				__m128 delta = _mm_sub_ps(s.b[0],s.a[index]);
 				__m128 before = _mm_sub_ps(s.a[previous],s.a[index]);
 				__m128 after = _mm_sub_ps(s.a[next],s.a[index]);

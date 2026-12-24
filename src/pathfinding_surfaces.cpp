@@ -40,7 +40,7 @@ void __stdcall character_physics_compute_flight_velocity(long *ticks, s_motion_a
 	vector3f left;
 	vector3f up;
 	vector3f forward;
-	axes_from_forward_and_up(&state->forward, g_4687b0, &forward, &left, &up);
+	axes_from_forward_and_up(&state->forward, g_real_math_up3d, &forward, &left, &up);
 	vector3f target;
 	vector3f_scale(&state->target, state->scale, &target);
 	vector3f desired;
@@ -57,7 +57,7 @@ void __stdcall character_physics_compute_flight_velocity(long *ticks, s_motion_a
 	offset.k = desired.k - state->current.k;
 	vector3f normalized = offset;
 	real length = normalize3d(&normalized);
-	real step = g_510c54->rate * state->rate;
+	real step = g_game_time_globals->rate * state->rate;
 	vector3f motion;
 	if (length > step)
 		vector3f_scale(&normalized, step, &motion);
@@ -202,7 +202,7 @@ bool pathfinding_sector_has_broken_surface(s_pathfinding_data const *pathfinding
 
 		if (record->type == 7)
 		{
-			s_surface_flags *flags = &((s_structure_pathfinding_view *)g_4e0348)->structure->flags[record->index];
+			s_surface_flags *flags = &((s_structure_pathfinding_view *)g_loaded_level_section)->structure->flags[record->index];
 
 			if (flags->flags & 8)
 			{
@@ -266,7 +266,7 @@ found:
 // @retail 0x1fa7f0
 long pathfinding_get_current_block(void)
 {
-	s_structure_pathfinding_view *globals = (s_structure_pathfinding_view *)g_4e0348;
+	s_structure_pathfinding_view *globals = (s_structure_pathfinding_view *)g_loaded_level_section;
 	long result = 0;
 
 	if (globals->count > 0)
@@ -319,8 +319,8 @@ struct s_character_flight_recovery
 // @retail 0x1faf30
 void character_physics_start_flight_recovery(s_character_flight_recovery *timer)
 {
-	timer->ticks = real_to_long((real)g_510c54->field_2_3 * 1.5f);
-	timer->vector = *g_4687a4;
+	timer->ticks = real_to_long((real)g_game_time_globals->field_2_3 * 1.5f);
+	timer->vector = *g_real_math_zero_vector3d;
 }
 
 struct s_contact_surface_range
@@ -354,7 +354,7 @@ struct s_contact_surface_table
 
 struct s_bsp3d;
 struct s_slot_entry_list;
-extern s_slot_entry_list *g_4e0340;
+extern s_slot_entry_list *g_structure_collision_bsp;
 plane3f *bsp3d_get_plane(s_bsp3d const *bsp, long plane_index, plane3f *plane);
 short vector3f_get_dominant_axis(vector3f const *v);
 real *point3f_project_along_axis(real const *point, short axis, byte side, real *out);
@@ -368,7 +368,7 @@ long pathfinding_find_contact_sector(long structure_index, long surface_index, l
     long const *node_reference = &node_index;
     long result = NONE;
     long type = object_index != NONE ? 4 : (structure_index != NONE ? 3 : 1);
-    byte *globals = (byte *)g_4e0348;
+    byte *globals = (byte *)g_loaded_level_section;
     long table_count = *(long *)(globals + 0xc4);
     s_contact_surface_table *table = NULL;
     if (table_count > 0)
@@ -426,7 +426,7 @@ long pathfinding_find_contact_sector(long structure_index, long surface_index, l
             break;
         case 1:
             {
-                s_slot_entry_list *bsp = g_4e0340;
+                s_slot_entry_list *bsp = g_structure_collision_bsp;
                 if (bsp && surface_index != NONE)
                 {
                     long *leaf = pathfinding_get_surface_root((s_tree2d *)table, surface_index, object_index);
@@ -452,7 +452,7 @@ long pathfinding_find_contact_sector(long structure_index, long surface_index, l
 }
 
 extern real const g_45e638;
-real g_557c70 = g_45e638;
+real g_character_physics_flight_rest_turn_rate = g_45e638;
 real vector3f_normalize_get_length(vector3f *v);
 void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate,
     vector3f *velocity, real const *limits, real max_speed, real acceleration);
@@ -470,7 +470,7 @@ bool character_physics_steer_flight(long object_index, void const *settings_poin
     vector3f desired;
     real speed_squared = object->velocity.i * object->velocity.i + object->velocity.j * object->velocity.j +
         object->velocity.k * object->velocity.k;
-    real limit_squared = g_557c70 * g_557c70;
+    real limit_squared = g_character_physics_flight_rest_turn_rate * g_character_physics_flight_rest_turn_rate;
     if (speed_squared < 0.25f &&
         ((vector3f *)object->unknown094)->i * ((vector3f *)object->unknown094)->i + ((vector3f *)object->unknown094)->j * ((vector3f *)object->unknown094)->j + ((vector3f *)object->unknown094)->k * ((vector3f *)object->unknown094)->k < limit_squared &&
         control->i * control->i + control->j * control->j + control->k * control->k < 0.0001f &&
@@ -509,7 +509,7 @@ bool character_physics_steer_flight(long object_index, void const *settings_poin
     }
     else
         fraction = 0.0f;
-    real duration = ((1.0f - fraction) * settings[2] + settings[1] * fraction) * (real)g_510c54->field_2_3;
+    real duration = ((1.0f - fraction) * settings[2] + settings[1] * fraction) * (real)g_game_time_globals->field_2_3;
     if (duration > 0.0f)
         target = (target - *turn) / duration + *turn;
     *turn = target;
@@ -517,7 +517,7 @@ bool character_physics_steer_flight(long object_index, void const *settings_poin
     if (settings[9] == 0.0f)
         *forward = desired;
     else
-        unit_turn_direction_within_limits(NULL, forward, &desired, g_510c54->rate, (vector3f *)object->unknown094, limits, settings[8], settings[9]);
+        unit_turn_direction_within_limits(NULL, forward, &desired, g_game_time_globals->rate, (vector3f *)object->unknown094, limits, settings[8], settings[9]);
     return true;
 }
 
@@ -529,15 +529,15 @@ void character_physics_orient_flyer(vector3f *forward, vector3f *up, byte const 
     {
         *up = *(vector3f const *)(state + 0x100);
         *forward = *(vector3f const *)(state + 0xf4);
-        vector3f const *global_up = g_4687b0;
+        vector3f const *global_up = g_real_math_up3d;
         byte *settings = *(byte **)(state + 8);
         real limits[4] = { -3.1415927410125732f, 3.1415927410125732f, -3.1415927410125732f, 3.1415927410125732f };
         vector3f *velocity = (vector3f *)(ticks + 1);
-        unit_turn_direction_within_limits(NULL, up, global_up, g_510c54->rate, velocity, limits,
+        unit_turn_direction_within_limits(NULL, up, global_up, g_game_time_globals->rate, velocity, limits,
             *(real *)(settings + 0x88), *(real *)(settings + 0x8c));
         vector3f axis = *velocity;
         real length = vector3f_normalize_get_length(&axis);
-        real angle = length * g_510c54->rate;
+        real angle = length * g_game_time_globals->rate;
         real cosine = (real)cos(angle);
         real sine = (real)sin(angle);
         rotate_direction(up, &axis, sine, cosine);
@@ -548,8 +548,8 @@ void character_physics_orient_flyer(vector3f *forward, vector3f *up, byte const 
         forward->k -= offset.k;
         if (vector3f_normalize_get_length(forward) == 0.0f)
         {
-            *up = *g_4687b0;
-            *forward = *g_4687a8;
+            *up = *g_real_math_up3d;
+            *forward = *g_real_math_forward3d;
         }
         if (angle == 0.0f)
             *ticks = 0;
@@ -557,13 +557,13 @@ void character_physics_orient_flyer(vector3f *forward, vector3f *up, byte const 
     else
     {
         vector3f axis;
-        cross3f(forward, g_4687b0, &axis);
+        cross3f(forward, g_real_math_up3d, &axis);
         vector3f base;
         cross3f(&axis, forward, &base);
         if (vector3f_normalize_get_length(&base) == 0.0f)
         {
-            base = *g_4687a8;
-            axis = *g_4687ac;
+            base = *g_real_math_forward3d;
+            axis = *g_real_math_left3d;
         }
         real cosine = (real)cos(*(real const *)(state + 0x28));
         real sine = (real)sin(*(real const *)(state + 0x28));

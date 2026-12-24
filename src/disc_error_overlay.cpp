@@ -19,7 +19,7 @@ struct s_cache_file
 #include <stddef.h>
 #include "cache_file_table.h"
 
-s_cache_file_table g_557c90;
+s_cache_file_table g_cache_file_table;
 
 #include "async.h"
 #include "async_write.h"
@@ -48,18 +48,18 @@ static inline long cache_location_file_type(dword location)
 
 static inline HANDLE cache_file_handle(long type)
 {
-	HANDLE handle = g_557c90.files[g_557c90.current].handle;
+	HANDLE handle = g_cache_file_table.files[g_cache_file_table.current].handle;
 
 	switch (type)
 	{
 	case 0:
-		handle = g_557c90.files[2].handle;
+		handle = g_cache_file_table.files[2].handle;
 		break;
 	case 1:
-		handle = g_557c90.files[0].handle;
+		handle = g_cache_file_table.files[0].handle;
 		break;
 	case 2:
-		handle = g_557c90.files[1].handle;
+		handle = g_cache_file_table.files[1].handle;
 		break;
 	}
 	return handle;
@@ -69,18 +69,18 @@ static inline HANDLE cache_file_handle(long type)
 // @retail 0x213760
 long cache_file_queue_location_read(dword location, long size, void *buffer, dword *bytes_read, bool *done, long type, long priority)
 {
-	HANDLE file = g_557c90.files[g_557c90.current].handle;
+	HANDLE file = g_cache_file_table.files[g_cache_file_table.current].handle;
 	long local_0 = cache_location_file_type(location);
 	switch (local_0)
 	{
 	case 0:
-		file = g_557c90.files[2].handle;
+		file = g_cache_file_table.files[2].handle;
 		break;
 	case 1:
-		file = g_557c90.files[0].handle;
+		file = g_cache_file_table.files[0].handle;
 		break;
 	case 2:
-		file = g_557c90.files[1].handle;
+		file = g_cache_file_table.files[1].handle;
 		break;
 	}
 
@@ -153,7 +153,7 @@ struct s_cache_initial_path
 	s_cache_initial_path() { path[0] = 0; }
 };
 
-/* the 0x385c bytes at 0x557c90 (g_557c90: the files, the current one and the copies): retail's
+/* the 0x385c bytes at 0x557c90 (g_cache_file_table: the files, the current one and the copies): retail's
    static initializer at 0x377f00 constructs them with 0x2135c0, and 0x2136c0
    clears them with one memset */
 struct s_cache_initial_state
@@ -174,10 +174,10 @@ s_cache_initial_state::s_cache_initial_state()
 
 #if GAME_BUILD
 #include <new.h>
-// Only retail's static initializer (0x377f00, by 0x2135c0) constructs g_557c90; left zero, the first use reads it wrong.
+// Only retail's static initializer (0x377f00, by 0x2135c0) constructs g_cache_file_table; left zero, the first use reads it wrong.
 static struct s_cache_initial_state_init
 {
-	s_cache_initial_state_init() { new (&g_557c90) s_cache_initial_state(); }
+	s_cache_initial_state_init() { new (&g_cache_file_table) s_cache_initial_state(); }
 } g_cache_initial_state_init;
 #endif
 
@@ -185,8 +185,8 @@ static struct s_cache_initial_state_init
 #include "camera_storage.h"
 void screen_overlay_set_image(short_rectangle2d const *bounds, long mode, long count);
 void texture_cache_take_back_block(long address);
-long g_51ea04;
-long g_47004c = NONE;
+long g_disc_error_image_buffer;
+long g_disc_error_language = NONE;
 
 #pragma optimize("s", on)
 #pragma optimize("y", off)
@@ -194,28 +194,28 @@ long g_47004c = NONE;
 // @retail 0x21357d
 void __stdcall disc_error_on_buffer_reclaim(long address, long unused)
 {
-    long local_0 = g_51ea04;
+    long local_0 = g_disc_error_image_buffer;
     if (address == local_0)
     {
         short_rectangle2d values;
         memset(&values, 0, sizeof(values));
         screen_overlay_set_image(&values, 0, 0x55);
         texture_cache_take_back_block(local_0);
-        g_51ea04 = 0;
-        g_47004c = NONE;
+        g_disc_error_image_buffer = 0;
+        g_disc_error_language = NONE;
     }
 }
 #pragma optimize("", on)
 
-extern long const g_448eec[9] = { 0x106, 0x106, 0x106, 0x106, 0x106, 0x106, 0x106, 0x106, 0x106 };
+extern long const g_disc_error_width_table[9] = { 0x106, 0x106, 0x106, 0x106, 0x106, 0x106, 0x106, 0x106, 0x106 };
 
-extern long const g_448f10[9] = { 0x84, 0x84, 0x84, 0x84, 0x84, 0x84, 0x84, 0x84, 0x84 };
+extern long const g_disc_error_height_table[9] = { 0x84, 0x84, 0x84, 0x84, 0x84, 0x84, 0x84, 0x84, 0x84 };
 
-extern long const g_448f34[9] = { 0x8718, 0x8718, 0x8718, 0x8718, 0x8718, 0x8718, 0x8718, 0x8718, 0x8718 };
+extern long const g_disc_error_unpacked_size_table[9] = { 0x8718, 0x8718, 0x8718, 0x8718, 0x8718, 0x8718, 0x8718, 0x8718, 0x8718 };
 
-extern long const g_448f58[9] = { 0x53d, 0xa94, 0x4ee, 0x59f, 0x4a5, 0x455, 0x787, 0x951, 0x53d };
+extern long const g_disc_error_compressed_size_table[9] = { 0x53d, 0xa94, 0x4ee, 0x59f, 0x4a5, 0x455, 0x787, 0x951, 0x53d };
 
-extern byte const g_445aa8[1341] = {
+extern byte const g_disc_error_english_image[1341] = {
     0x00, 0x00, 0x87, 0x18, 0x78, 0xda, 0xed, 0x5b, 0x8b, 0xb6, 0xdb, 0x20, 0x0c, 0x43, 0xfe, 0xff,
     0x8f, 0xde, 0x4d, 0x00, 0x5b, 0x26, 0x8f, 0x86, 0xb4, 0xdd, 0xed, 0x3d, 0x95, 0xce, 0xb6, 0xb6,
     0x04, 0x8c, 0x11, 0x60, 0x40, 0x61, 0xa5, 0x08, 0x82, 0x20, 0x08, 0x82, 0x20, 0x08, 0x82, 0x20,
@@ -302,7 +302,7 @@ extern byte const g_445aa8[1341] = {
     0x20, 0x08, 0x82, 0x20, 0x08, 0xc2, 0x7b, 0xf0, 0x0f, 0x45, 0xd7, 0x11, 0x34,
 };
 
-extern byte const g_445fe8[2708] = {
+extern byte const g_disc_error_japanese_image[2708] = {
     0x00, 0x00, 0x87, 0x18, 0x78, 0xda, 0xed, 0x5c, 0xe9, 0xd6, 0xe4, 0xb8, 0x0a, 0xb3, 0x78, 0xff,
     0x87, 0x9e, 0xee, 0x8a, 0x17, 0x09, 0xb0, 0xe3, 0xd4, 0x32, 0x77, 0xee, 0x39, 0xe6, 0x47, 0xf7,
     0x57, 0x4b, 0x2a, 0xb6, 0x02, 0x18, 0x0b, 0x70, 0x29, 0x47, 0x8e, 0x1c, 0x39, 0x72, 0xe4, 0xc8,
@@ -475,7 +475,7 @@ extern byte const g_445fe8[2708] = {
     0x8e, 0x9c, 0x25, 0x62,
 };
 
-extern byte const g_446a80[1262] = {
+extern byte const g_disc_error_german_image[1262] = {
     0x00, 0x00, 0x87, 0x18, 0x78, 0xda, 0xed, 0x5b, 0x8b, 0x92, 0xe3, 0x20, 0x0c, 0x43, 0xfe, 0xff,
     0x8f, 0xbe, 0x36, 0x60, 0x2c, 0xf3, 0x68, 0xd2, 0xde, 0xde, 0xcd, 0xb6, 0x95, 0x66, 0xb6, 0xb4,
     0x84, 0xa7, 0x62, 0x0c, 0x08, 0xb6, 0x14, 0x41, 0x10, 0x04, 0x41, 0x10, 0x04, 0x41, 0x10, 0x04,
@@ -557,7 +557,7 @@ extern byte const g_446a80[1262] = {
     0x41, 0x10, 0x04, 0x41, 0x10, 0x04, 0xe1, 0x7f, 0xe0, 0x0f, 0x84, 0xfb, 0x10, 0x56,
 };
 
-extern byte const g_446f70[1439] = {
+extern byte const g_disc_error_french_image[1439] = {
     0x00, 0x00, 0x87, 0x18, 0x78, 0xda, 0xed, 0x5c, 0x8b, 0x92, 0xe3, 0x20, 0x0c, 0xb3, 0xfc, 0xff,
     0x1f, 0x7d, 0xb3, 0x01, 0x6c, 0x19, 0x92, 0xed, 0x23, 0xd9, 0xdd, 0xf6, 0x2a, 0xcd, 0x74, 0xda,
     0xf2, 0x46, 0x05, 0x03, 0xc2, 0xa9, 0x99, 0x20, 0x08, 0x82, 0x20, 0x08, 0x82, 0x20, 0x08, 0x82,
@@ -650,7 +650,7 @@ extern byte const g_446f70[1439] = {
     0x10, 0x04, 0x41, 0x10, 0x04, 0x41, 0x10, 0x84, 0xa7, 0xf1, 0x0f, 0x4a, 0x4e, 0x13, 0x01,
 };
 
-extern byte const g_447510[1189] = {
+extern byte const g_disc_error_spanish_image[1189] = {
     0x00, 0x00, 0x87, 0x18, 0x78, 0xda, 0xed, 0x5a, 0x81, 0x92, 0xeb, 0x28, 0x0c, 0x43, 0xfe, 0xff,
     0x8f, 0xbe, 0x6e, 0xc0, 0xb6, 0x4c, 0x68, 0x4b, 0xdf, 0x76, 0x76, 0x2f, 0x5b, 0x69, 0xa6, 0x6d,
     0x1a, 0x62, 0x07, 0x14, 0xdb, 0x04, 0x25, 0xad, 0x09, 0x82, 0x20, 0x08, 0x82, 0x20, 0x08, 0x82,
@@ -728,7 +728,7 @@ extern byte const g_447510[1189] = {
     0x07, 0xf7, 0x43, 0x10, 0x24,
 };
 
-extern byte const g_4479b8[1109] = {
+extern byte const g_disc_error_italian_image[1109] = {
     0x00, 0x00, 0x87, 0x18, 0x78, 0xda, 0xed, 0x9a, 0x89, 0x72, 0xc2, 0x30, 0x0c, 0x44, 0xbd, 0xfa,
     0xff, 0x8f, 0x2e, 0xc4, 0x92, 0xb5, 0x72, 0x02, 0x21, 0x10, 0x3a, 0x85, 0xee, 0x9b, 0x69, 0x39,
     0xe2, 0x8b, 0x8d, 0x2c, 0x27, 0xeb, 0xb4, 0x26, 0x84, 0x10, 0x42, 0x08, 0x21, 0x84, 0x10, 0x42,
@@ -801,7 +801,7 @@ extern byte const g_4479b8[1109] = {
     0x00, 0xf2, 0xe9, 0x0e, 0x48,
 };
 
-extern byte const g_447e10[1927] = {
+extern byte const g_disc_error_korean_image[1927] = {
     0x00, 0x00, 0x87, 0x18, 0x78, 0xda, 0xed, 0x5c, 0x81, 0x76, 0xa4, 0x20, 0x0c, 0x74, 0xe6, 0xff,
     0x3f, 0xfa, 0xba, 0x55, 0x30, 0x90, 0x01, 0xa2, 0x6b, 0xaf, 0xbd, 0x5e, 0xf2, 0xde, 0x5d, 0x77,
     0x5d, 0x54, 0x1c, 0x92, 0x90, 0x64, 0x84, 0x6d, 0x4b, 0x49, 0x49, 0x49, 0x49, 0x49, 0x49, 0x49,
@@ -925,7 +925,7 @@ extern byte const g_447e10[1927] = {
     0x2e, 0x7f, 0x00, 0xcb, 0xa8, 0x17, 0x4b,
 };
 
-extern byte const g_448598[2385] = {
+extern byte const g_disc_error_chinese_image[2385] = {
     0x00, 0x00, 0x87, 0x18, 0x78, 0xda, 0xed, 0x5c, 0x89, 0x72, 0xdb, 0x3a, 0x0c, 0xe4, 0xe2, 0xff,
     0x3f, 0xba, 0xb6, 0x78, 0x60, 0x01, 0x82, 0xba, 0xd3, 0xe6, 0xcd, 0x03, 0x66, 0x9a, 0x26, 0xb6,
     0x25, 0x51, 0x2b, 0x9c, 0x0b, 0xd0, 0xa5, 0xa4, 0xa4, 0xa4, 0xa4, 0xa4, 0xa4, 0xa4, 0xa4, 0xa4,
@@ -1078,7 +1078,7 @@ extern byte const g_448598[2385] = {
     0x22,
 };
 
-byte const *g_470028[9] = { g_445aa8, g_445fe8, g_446a80, g_446f70, g_447510, g_4479b8, g_447e10, g_448598, g_445aa8 };
+byte const *g_disc_error_images_table[9] = { g_disc_error_english_image, g_disc_error_japanese_image, g_disc_error_german_image, g_disc_error_french_image, g_disc_error_spanish_image, g_disc_error_italian_image, g_disc_error_korean_image, g_disc_error_chinese_image, g_disc_error_english_image };
 
 struct s_disc_error_image
 {
@@ -1098,11 +1098,11 @@ long disc_error_get_image(long index, s_disc_error_image *image)
     {
         if ((index < 0 ? 0 : index > 8 ? 8 : index) == index)
         {
-            image->width = g_448eec[index];
-            image->height = g_448f10[index];
-            image->format = g_448f34[index];
-            image->size = g_448f58[index];
-            image->data = g_470028[index];
+            image->width = g_disc_error_width_table[index];
+            image->height = g_disc_error_height_table[index];
+            image->format = g_disc_error_unpacked_size_table[index];
+            image->size = g_disc_error_compressed_size_table[index];
+            image->data = g_disc_error_images_table[index];
         }
         if ((index < 0 ? 0 : index > 8 ? 8 : index) == index)
             return 1;
@@ -1112,7 +1112,7 @@ long disc_error_get_image(long index, s_disc_error_image *image)
 #pragma optimize("", on)
 
 
-bool g_51ea00;
+bool g_disc_error_active;
 
 #pragma optimize("s", on)
 #pragma optimize("y", off)
@@ -1120,11 +1120,11 @@ bool g_51ea00;
 // @retail 0x213484
 void disc_error_set_overlay(void)
 {
-    if (g_51ea00)
+    if (g_disc_error_active)
     {
-        long buffer = g_51ea04;
+        long buffer = g_disc_error_image_buffer;
         s_disc_error_image image;
-        if (buffer && (byte)disc_error_get_image(g_47004c, &image))
+        if (buffer && (byte)disc_error_get_image(g_disc_error_language, &image))
         {
             short rectangle[4];
             rectangle[1] = (short)((640 - image.width) / 2);
@@ -1184,12 +1184,12 @@ void cache_files_open_slots(void)
     cache_files_delete_range(6, 20);
     for (long index = 0; index < 6; index++)
     {
-        s_cache_file *file = &g_557c90.files[index];
+        s_cache_file *file = &g_cache_file_table.files[index];
         char path[256];
         cache_file_path_from_slot(index, path, sizeof(path));
         dword expected_size = cache_file_size_limit(index);
         bool volatile done;
-        s_file_handle *handle = (s_file_handle *)&g_557c90.files[index].handle;
+        s_file_handle *handle = (s_file_handle *)&g_cache_file_table.files[index].handle;
         async_open_queue_task(path, 3, 3, 1, 0, 6, handle, &done);
         cache_wait_for_completion(&done);
         bool valid = false;
@@ -1286,23 +1286,23 @@ void xbox_open_system_menu(long page, dword context, dword parameter1, dword par
 // @retail 0x2133a1
 void disc_error_update(void)
 {
-    if (g_51ea00)
+    if (g_disc_error_active)
     {
         static long selected = language_get_current();
-        if (g_51ea04 && g_47004c != selected)
-            disc_error_on_buffer_reclaim(g_51ea04, 0);
-        g_47004c = selected;
+        if (g_disc_error_image_buffer && g_disc_error_language != selected)
+            disc_error_on_buffer_reclaim(g_disc_error_image_buffer, 0);
+        g_disc_error_language = selected;
         s_disc_error_image image;
-        if (!g_51ea04 && (byte)disc_error_get_image(selected, &image))
+        if (!g_disc_error_image_buffer && (byte)disc_error_get_image(selected, &image))
         {
             do
             {
-                g_51ea04 = texture_cache_borrow_memory_with_timeout(2, image.format, 0, 0, (long)disc_error_on_buffer_reclaim);
+                g_disc_error_image_buffer = texture_cache_borrow_memory_with_timeout(2, image.format, 0, 0, (long)disc_error_on_buffer_reclaim);
             }
-            while (!g_51ea04);
+            while (!g_disc_error_image_buffer);
             long size;
-            if (!zlib_block_decompress((byte *)image.data, image.size, (byte *)g_51ea04, &size))
-                disc_error_on_buffer_reclaim(g_51ea04, 0);
+            if (!zlib_block_decompress((byte *)image.data, image.size, (byte *)g_disc_error_image_buffer, &size))
+                disc_error_on_buffer_reclaim(g_disc_error_image_buffer, 0);
         }
         bool changed = false;
         long indices[2] = { 0, 12 };

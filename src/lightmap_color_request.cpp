@@ -31,9 +31,9 @@ struct s_lightmap_color_block_list_view
 // @retail 0x16e5a0
 void lightmap_request_vertex_colors(short bsp_index, long cluster_index)
 {
-	if (bsp_index == g_4686c4)
+	if (bsp_index == g_scenario_loaded_structure)
 	{
-		s_lightmap_color_block_list_view *bsp = (s_lightmap_color_block_list_view *)g_4e0344->bsp;
+		s_lightmap_color_block_list_view *bsp = (s_lightmap_color_block_list_view *)g_level_baked_lighting->bsp;
 
 		if (cluster_index != NONE && PIN(cluster_index, 0, bsp->cluster_count - 1) == cluster_index)
 		{

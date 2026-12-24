@@ -66,7 +66,7 @@ long path_collect_placed_objects(s_path_object_counts *counts, long *objects, lo
 			objects[slot] = state.iterator.object_index;
 		}
 	}
-	short extra_count = *(short *)((byte *)g_4e0348 + 0x140);
+	short extra_count = *(short *)((byte *)g_loaded_level_section + 0x140);
 	for (short i = 0; i < extra_count; i++)
 	{
 		short slot = (short)(path_count_placed_objects(counts) + i);
@@ -175,7 +175,7 @@ s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *ite
 
 /* Object, pool, and tree utilities. */
 
-extern void *g_5047f4;
+extern void *g_ai_assault_state;
 
 struct s_ai_assault_state
 {
@@ -196,7 +196,7 @@ struct s_ai_assault_state
 // @retail 0x295970
 void ai_assault_reset(void)
 {
-	s_ai_assault_state *state = (s_ai_assault_state *)g_5047f4;
+	s_ai_assault_state *state = (s_ai_assault_state *)g_ai_assault_state;
 	state->field00 = 0;
 	state->field02 = 0;
 	state->field08 = 0;
@@ -224,9 +224,9 @@ s_record_pool *reference_list_create_pool(char const *name, long size, long coun
 	long *local_0 = &size;
 	size = *(volatile long *)local_0 + 12;
 	if (size == 32)
-		result = data_new(label, count, size, 5, g_510c2c);
+		result = data_new(label, count, size, 5, g_game_state_allocator);
 	else
-		result = data_new(label, count, size, 0, g_510c2c);
+		result = data_new(label, count, size, 0, g_game_state_allocator);
 	return result;
 }
 
@@ -298,35 +298,35 @@ void ai_assault_schedule_dialogue(bool prefer_selected);
 // @retail 0x2959c0
 void ai_assault_update()
 {
-	s_ai_assault_globals_view *settings = (s_ai_assault_globals_view *)g_4e034c;
-	long game_time = g_510c54->game_time;
+	s_ai_assault_globals_view *settings = (s_ai_assault_globals_view *)g_globals_tag;
+	long game_time = g_game_time_globals->game_time;
 
 	if (settings->field_c8 > 0 && settings->field_cc->field_120 > 0)
 	{
 		real *limits = settings->field_cc->field_124;
 
-		((s_ai_assault_state *)g_5047f4)->field02++;
-		if (((s_ai_assault_state *)g_5047f4)->field02 > 5000)
-			((s_ai_assault_state *)g_5047f4)->field02 = 5000;
-		if (((s_ai_assault_state *)g_5047f4)->field0c != NONE)
+		((s_ai_assault_state *)g_ai_assault_state)->field02++;
+		if (((s_ai_assault_state *)g_ai_assault_state)->field02 > 5000)
+			((s_ai_assault_state *)g_ai_assault_state)->field02 = 5000;
+		if (((s_ai_assault_state *)g_ai_assault_state)->field0c != NONE)
 		{
-			long timeout = real_to_long(g_510c54->field_2_3 * 10.0f);
+			long timeout = real_to_long(g_game_time_globals->field_2_3 * 10.0f);
 
-			if (game_time - ((s_ai_assault_state *)g_5047f4)->field0c > timeout)
+			if (game_time - ((s_ai_assault_state *)g_ai_assault_state)->field0c > timeout)
 			{
-				((s_ai_assault_state *)g_5047f4)->field0c = NONE;
-				((s_ai_assault_state *)g_5047f4)->field08 = 0;
+				((s_ai_assault_state *)g_ai_assault_state)->field0c = NONE;
+				((s_ai_assault_state *)g_ai_assault_state)->field08 = 0;
 			}
 		}
 		for (short i = 0; i < 3; i++)
 		{
-			if (((s_ai_assault_state *)g_5047f4)->counts[i] > 0 && --((s_ai_assault_state *)g_5047f4)->counts[i] == 0)
+			if (((s_ai_assault_state *)g_ai_assault_state)->counts[i] > 0 && --((s_ai_assault_state *)g_ai_assault_state)->counts[i] == 0)
 			{
-				s_actor_view *actor = actor_get(((s_ai_assault_state *)g_5047f4)->indices[i]);
+				s_actor_view *actor = actor_get(((s_ai_assault_state *)g_ai_assault_state)->indices[i]);
 
 				if (actor->unknown018 != NONE)
 				{
-					if (((s_ai_assault_state *)g_5047f4)->field00 == 0)
+					if (((s_ai_assault_state *)g_ai_assault_state)->field00 == 0)
 						unit_submit_entry_request(0x10, NONE, actor->unknown018, 0xe, NULL);
 					else
 						unit_submit_entry_request(0x11, NONE, actor->unknown018, 0xe, NULL);
@@ -334,38 +334,38 @@ void ai_assault_update()
 			}
 		}
 		short mode;
-		switch (((s_ai_assault_state *)g_5047f4)->field00)
+		switch (((s_ai_assault_state *)g_ai_assault_state)->field00)
 		{
 		case 0:
-			if (((s_ai_assault_state *)g_5047f4)->field08 < 3)
+			if (((s_ai_assault_state *)g_ai_assault_state)->field08 < 3)
 				break;
 			mode = 1;
 			ai_assault_schedule_dialogue(false);
 			goto reset;
 		case 1:
-			if (((s_ai_assault_state *)g_5047f4)->field02 > real_to_long(g_510c54->field_2_3 * limits[2]) ||
-				((s_ai_assault_state *)g_5047f4)->field04 > real_to_long(g_510c54->field_2_3 * limits[1]) ||
-				(((s_ai_assault_state *)g_5047f4)->field10 && ((s_ai_assault_state *)g_5047f4)->field04 > real_to_long(g_510c54->field_2_3 * limits[0])))
+			if (((s_ai_assault_state *)g_ai_assault_state)->field02 > real_to_long(g_game_time_globals->field_2_3 * limits[2]) ||
+				((s_ai_assault_state *)g_ai_assault_state)->field04 > real_to_long(g_game_time_globals->field_2_3 * limits[1]) ||
+				(((s_ai_assault_state *)g_ai_assault_state)->field10 && ((s_ai_assault_state *)g_ai_assault_state)->field04 > real_to_long(g_game_time_globals->field_2_3 * limits[0])))
 			{
 				mode = 0;
 				ai_assault_schedule_dialogue(true);
 reset:
-				((s_ai_assault_state *)g_5047f4)->field00 = mode;
-				((s_ai_assault_state *)g_5047f4)->field02 = 0;
-				((s_ai_assault_state *)g_5047f4)->field08 = 0;
-				((s_ai_assault_state *)g_5047f4)->field04 = 0;
+				((s_ai_assault_state *)g_ai_assault_state)->field00 = mode;
+				((s_ai_assault_state *)g_ai_assault_state)->field02 = 0;
+				((s_ai_assault_state *)g_ai_assault_state)->field08 = 0;
+				((s_ai_assault_state *)g_ai_assault_state)->field04 = 0;
 			}
 			break;
 		}
-		if (((s_ai_assault_state *)g_5047f4)->field10)
-			((s_ai_assault_state *)g_5047f4)->field04 = 0;
+		if (((s_ai_assault_state *)g_ai_assault_state)->field10)
+			((s_ai_assault_state *)g_ai_assault_state)->field04 = 0;
 		else
 		{
-			((s_ai_assault_state *)g_5047f4)->field04++;
-			if (((s_ai_assault_state *)g_5047f4)->field04 > 5000)
-				((s_ai_assault_state *)g_5047f4)->field04 = 5000;
+			((s_ai_assault_state *)g_ai_assault_state)->field04++;
+			if (((s_ai_assault_state *)g_ai_assault_state)->field04 > 5000)
+				((s_ai_assault_state *)g_ai_assault_state)->field04 = 5000;
 		}
-		((s_ai_assault_state *)g_5047f4)->field10 = false;
+		((s_ai_assault_state *)g_ai_assault_state)->field10 = false;
 	}
 }
 
@@ -468,7 +468,7 @@ __forceinline s_ai_assault_flags *ai_assault_get_character_flags(long actor_inde
 	long index = actor_get(actor_index)->unknown054;
 	while (index != NONE)
 	{
-		s_ai_assault_character *definition = (s_ai_assault_character *)g_4e3b44[index & 0xffff].bytes;
+		s_ai_assault_character *definition = (s_ai_assault_character *)g_tag_instances[index & 0xffff].bytes;
 		if (definition->count > 0)
 			return definition->entries;
 		index = definition->parent;
@@ -552,7 +552,7 @@ void ai_assault_schedule_dialogue(bool prefer_selected)
 			}
 		}
 	}
-	s_ai_assault_state *state = (s_ai_assault_state *)g_5047f4;
+	s_ai_assault_state *state = (s_ai_assault_state *)g_ai_assault_state;
 	long i = 0;
 	do
 	{
@@ -563,8 +563,8 @@ void ai_assault_schedule_dialogue(bool prefer_selected)
 	while (i < 3);
 	if (count > 0)
 	{
-		s_game_time_globals *clock = g_510c54;
-		dword *seed = &g_4e7408->unknown0;
+		s_game_time_globals *clock = g_game_time_globals;
+		dword *seed = &g_random_seeds->unknown0;
 		for (short i = 0; i < count; i++)
 		{
 			*seed = 1664525 * *seed + 1013904223;
@@ -657,7 +657,7 @@ void path_bind_objects_to_bsp(short arg_0)
 			short mode = 3;
 			if (state.object->definition_index != NONE)
 			{
-				byte *definition = g_4e3b44[state.object->definition_index & 0xffff].bytes;
+				byte *definition = g_tag_instances[state.object->definition_index & 0xffff].bytes;
 				switch (*(short *)(definition + 0x130))
 				{
 				case 0: mode = 2; break;

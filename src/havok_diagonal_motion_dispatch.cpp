@@ -11,12 +11,12 @@ c_havok_mean_velocity_motion::c_havok_mean_velocity_motion(void const *position,
 {
 }
 
-void const *c_havok_diagonal_inertia_motion::read_state(lane_a_motion_step const *step, float scale, s_havok_sphere_solver_result const *result)
+void const *c_havok_diagonal_inertia_motion::read_state(s_havok_motion_step const *step, float scale, s_havok_sphere_solver_result const *result)
 {
 	return havok_diagonal_motion_apply_solution(&step->delta_time, scale, (s_havok_solver_motion_result const *)result);
 }
 
-void const *c_havok_mean_velocity_motion::read_state(lane_a_motion_step const *step, float scale, s_havok_sphere_solver_result const *result)
+void const *c_havok_mean_velocity_motion::read_state(s_havok_motion_step const *step, float scale, s_havok_sphere_solver_result const *result)
 {
 	return havok_mean_velocity_motion_advance(&step->delta_time, scale, (s_havok_solver_motion_result const *)result);
 }

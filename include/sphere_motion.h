@@ -34,10 +34,10 @@ public:
 	s_havok_sphere_motion_vector saved_50;
 	OBJECT_NEW_3114B0_ALLOCATE
 
-	virtual void integrate(lane_a_motion_step const *step);
+	virtual void integrate(s_havok_motion_step const *step);
 	virtual void apply_accumulated(float const *step, __m128 const *gravity);
-	virtual void *write_state(lane_a_motion_step const *step, __m128 const *gravity, lane_a_motion_output *out);
-	virtual void const *read_state(lane_a_motion_step const *step, float scale, s_havok_sphere_solver_result const *result);
+	virtual void *write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out);
+	virtual void const *read_state(s_havok_motion_step const *step, float scale, s_havok_sphere_solver_result const *result);
 	virtual long output_size() { return c_motion_dispatch::output_size(); }
 	virtual long kind() { return 2; }
 	virtual void inertia(__m128 *out) const;
@@ -55,8 +55,8 @@ public:
 
 protected:
 	MOTION_STEP_319F70
-	__forceinline void step_319f70(lane_a_motion_step const *step) { step_319f70(&step->delta_time); }
-	__forceinline void step_2db7a0(lane_a_motion_step const *step) { step_2db7a0(&step->delta_time); }
+	__forceinline void step_319f70(s_havok_motion_step const *step) { step_319f70(&step->delta_time); }
+	__forceinline void step_2db7a0(s_havok_motion_step const *step) { step_2db7a0(&step->delta_time); }
 	void havok_sphere_motion_replay_velocities(float duration, float fraction);
 	void add(__m128 const &vector);
 };
@@ -69,7 +69,7 @@ public:
 	__m128 torque;
 
 	void add(__m128 const &vector);
-	void *write_state(lane_a_motion_step const *step, __m128 const *gravity, lane_a_motion_output *out);
+	void *write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out);
 };
 
 typedef char assert_sphere_force_offset[(offsetof(c_motion_solver_view, force) == offsetof(c_havok_sphere_motion, push)) ? 1 : -1];
@@ -81,7 +81,7 @@ class c_havok_scaled_sphere_motion : public c_havok_sphere_motion
 public:
 	c_havok_scaled_sphere_motion(void const *position, void const *orientation);
 	virtual long kind() { return 3; }
-	virtual void const *read_state(lane_a_motion_step const *step, float scale, s_havok_sphere_solver_result const *result);
+	virtual void const *read_state(s_havok_motion_step const *step, float scale, s_havok_sphere_solver_result const *result);
 };
 
 #endif

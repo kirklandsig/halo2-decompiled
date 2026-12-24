@@ -12,19 +12,19 @@
 
 struct s_physical_object;
 void physical_memory_flush(s_physical_object *arg_0);
-extern s_physical_object *g_4e3b54;
-extern s_record_pool *g_4e3b48;
-extern s_record_pool *g_4e3b4c;
-extern bool g_510c20;
-extern bool g_510c21;
+extern s_physical_object *g_animation_cache_physical_memory;
+extern s_record_pool *g_animation_cache_loads;
+extern s_record_pool *g_animation_cache_requests;
+extern bool g_animation_cache_initialized;
+extern bool g_animation_cache_active;
 
-long g_4ed294;
+long g_main_map_state;
 
 // Marks the map as loading and starts a new memory stage unless the current one is being reused.
 // @retail 0x18ec20
 void main_map_enter_loading_state(bool keep)
 {
-	g_4ed294 = 1;
+	g_main_map_state = 1;
 	if (!keep)
 	{
 		physical_memory_begin_nested_heap();
@@ -39,7 +39,7 @@ void main_map_enter_unloaded_state(void)
 {
 	physical_memory_begin_nested_heap();
 	texture_cache_initialize_for_new_map();
-	g_4ed294 = 5;
+	g_main_map_state = 5;
 }
 
 /* one language's string table in the globals tag (0x1c bytes) */
@@ -67,23 +67,23 @@ void cache_files_dispose_map(void);
 
 struct s_bsp3d;
 struct s_slot_entry_list;
-extern s_bsp3d *g_4e033c;
-extern s_slot_entry_list *g_4e0340;
-long g_4686c0 = NONE;
+extern s_bsp3d *g_structure_bsp3d;
+extern s_slot_entry_list *g_structure_collision_bsp;
+long g_loaded_scenario_datum = NONE;
 
 static inline long current_language()
 {
-	if (g_47ff38 == NONE)
+	if (g_game_language == NONE)
 	{
-		g_47ff38 = language_from_console_setting(XGetLanguage());
+		g_game_language = language_from_console_setting(XGetLanguage());
 	}
-	return g_47ff38;
+	return g_game_language;
 }
 
 /* forgets the current language's string table of the globals tag */
 static inline void main_game_string_table_unload()
 {
-	s_main_game_string_table *table = &((s_main_game_string_tables *)g_4e034c)->tables[current_language()];
+	s_main_game_string_table *table = &((s_main_game_string_tables *)g_globals_tag)->tables[current_language()];
 
 	if (table->loaded)
 	{
@@ -105,13 +105,13 @@ void main_map_release_memory_stage(bool unload)
 		texture_cache_dispose_from_old_map();
 		geometry_cache_dispose_from_old_map();
 
-		long local_0 = g_47ff38;
+		long local_0 = g_game_language;
 		if (local_0 == NONE)
 		{
-			g_47ff38 = language_from_console_setting(XGetLanguage());
-			local_0 = g_47ff38;
+			g_game_language = language_from_console_setting(XGetLanguage());
+			local_0 = g_game_language;
 		}
-		s_main_game_string_table *local_1 = &((s_main_game_string_tables *)g_4e034c)->tables[local_0];
+		s_main_game_string_table *local_1 = &((s_main_game_string_tables *)g_globals_tag)->tables[local_0];
 		if (local_1->loaded)
 		{
 			local_1->references = NULL;
@@ -120,21 +120,21 @@ void main_map_release_memory_stage(bool unload)
 		}
 		animation_cache_deactivate();
 		cache_files_dispose_map();
-		g_4686c0 = NONE;
-		g_4e0350 = NULL;
-		g_4e034c = NULL;
-		g_4686c4 = NONE;
-		g_4e0348 = NULL;
-		g_4e0344 = NULL;
-		g_4e0340 = NULL;
-		g_4e033c = NULL;
+		g_loaded_scenario_datum = NONE;
+		g_scenario = NULL;
+		g_globals_tag = NULL;
+		g_scenario_loaded_structure = NONE;
+		g_loaded_level_section = NULL;
+		g_level_baked_lighting = NULL;
+		g_structure_collision_bsp = NULL;
+		g_structure_bsp3d = NULL;
 	}
-	g_global_f9ae07.field_0--;
-	g_4ed294 = 0;
+	g_physical_memory_stages.field_0--;
+	g_main_map_state = 0;
 }
 #pragma inline_depth(255)
 
-char g_4ed298[0x104];
+char g_main_active_map_path[0x104];
 
 static inline char *string_copy_bounded(char *destination, char const *source, dword size)
 {
@@ -152,31 +152,31 @@ void main_map_unload_caches(void)
 	sound_cache_unload_map();
 	texture_cache_dispose_from_old_map();
 	geometry_cache_dispose_from_old_map();
-	long local_0 = g_47ff38;
+	long local_0 = g_game_language;
 	if (local_0 == NONE)
 	{
-		g_47ff38 = language_from_console_setting(XGetLanguage());
-		local_0 = g_47ff38;
+		g_game_language = language_from_console_setting(XGetLanguage());
+		local_0 = g_game_language;
 	}
-	s_main_game_string_table *local_1 = &((s_main_game_string_tables *)g_4e034c)->tables[local_0];
+	s_main_game_string_table *local_1 = &((s_main_game_string_tables *)g_globals_tag)->tables[local_0];
 	if (local_1->loaded)
 	{
 		local_1->references = NULL;
 		local_1->data = NULL;
 		local_1->loaded = false;
 	}
-	if (g_510c20 && g_510c21)
+	if (g_animation_cache_initialized && g_animation_cache_active)
 	{
-		physical_memory_flush(g_4e3b54);
-		if (g_4e3b48)
-			g_4e3b48->valid = false;
-		if (g_4e3b4c)
-			g_4e3b4c->valid = false;
-		g_510c21 = false;
+		physical_memory_flush(g_animation_cache_physical_memory);
+		if (g_animation_cache_loads)
+			g_animation_cache_loads->valid = false;
+		if (g_animation_cache_requests)
+			g_animation_cache_requests->valid = false;
+		g_animation_cache_active = false;
 	}
-	g_4ed294 = 3;
-	strncpy(g_4ed298, "", sizeof(g_4ed298));
-	g_4ed298[sizeof(g_4ed298) - 1] = 0;
+	g_main_map_state = 3;
+	strncpy(g_main_active_map_path, "", sizeof(g_main_active_map_path));
+	g_main_active_map_path[sizeof(g_main_active_map_path) - 1] = 0;
 }
 #pragma inline_depth(255)
 
@@ -214,8 +214,8 @@ struct s_callback_pair
 	void (__stdcall *initialize)(long stage);
 };
 
-extern s_callback_pair g_453c00[8];
-long g_4ed290;
+extern s_callback_pair g_game_memory_stage_callback_table[8];
+long g_game_memory_stage;
 
 // Replaces the memory stage and restarts its subsystems when the requested game needs a different stage.
 // @retail 0x18ef00
@@ -223,28 +223,28 @@ void game_memory_switch_stage(s_saved_game_header const *header)
 {
 	long stage = game_memory_select_stage(header);
 
-	if (g_4ed290 != stage)
+	if (g_game_memory_stage != stage)
 	{
 		long i;
 
-		if (g_4ed290 > 0)
+		if (g_game_memory_stage > 0)
 		{
-			for (i = 0; i < sizeof(g_453c00) / sizeof(g_453c00[0]); i++)
+			for (i = 0; i < sizeof(g_game_memory_stage_callback_table) / sizeof(g_game_memory_stage_callback_table[0]); i++)
 			{
-				if (g_453c00[i].dispose)
+				if (g_game_memory_stage_callback_table[i].dispose)
 				{
-					g_453c00[i].dispose();
+					g_game_memory_stage_callback_table[i].dispose();
 				}
 			}
-			g_global_f9ae07.field_0--;
+			g_physical_memory_stages.field_0--;
 		}
 		physical_memory_begin_nested_heap();
-		g_4ed290 = stage;
-		for (i = 0; i < sizeof(g_453c00) / sizeof(g_453c00[0]); i++)
+		g_game_memory_stage = stage;
+		for (i = 0; i < sizeof(g_game_memory_stage_callback_table) / sizeof(g_game_memory_stage_callback_table[0]); i++)
 		{
-			if (g_453c00[i].initialize)
+			if (g_game_memory_stage_callback_table[i].initialize)
 			{
-				g_453c00[i].initialize(stage);
+				g_game_memory_stage_callback_table[i].initialize(stage);
 			}
 		}
 	}
@@ -274,7 +274,7 @@ void main_request_map_change(s_game_options const *options);
 void __stdcall main_menu_request(long reason)
 {
 	s_game_options options;
-	if (!g_4e6948 || !g_4e6948->flag1120 || g_4e6948->state != 3)
+	if (!g_current_game_options || !g_current_game_options->flag1120 || g_current_game_options->state != 3)
 	{
 		game_options_set_defaults(&options);
 		options.field_0_2 = 3;
@@ -292,10 +292,10 @@ void __stdcall main_menu_request(long reason)
 #pragma inline_depth(255)
 
 /* main_requests.cpp */
-extern bool g_4ed39d;
-extern bool g_4ed39e;
-extern dword g_4ed3a0;
-s_game_options g_4ed3a8;
+extern bool g_main_map_change_pending;
+extern bool g_main_map_unload_requested;
+extern dword g_main_map_change_request_time;
+s_game_options g_main_pending_game_options;
 
 void network_session_manager_reset(void);
 
@@ -305,13 +305,13 @@ void main_request_map_change(s_game_options const *options)
 {
 	if (options)
 	{
-		g_4ed3a8 = *options;
+		g_main_pending_game_options = *options;
 	}
-	g_4ed39e = options == NULL;
-	g_4ed39d = true;
-	g_4ed3a0 = GetTickCount();
+	g_main_map_unload_requested = options == NULL;
+	g_main_map_change_pending = true;
+	g_main_map_change_request_time = GetTickCount();
 
-	if (g_527330.initialized && (g_527330.state == 3 || g_527330.state == 8))
+	if (g_session_lifecycle_state.initialized && (g_session_lifecycle_state.state == 3 || g_session_lifecycle_state.state == 8))
 	{
 		if (options)
 		{
@@ -349,11 +349,11 @@ bool string_table_load(s_string_table *table);
 void animation_cache_activate(void);
 void geometry_cache_initialize_for_new_map(void);
 void texture_cache_load_shared_data(void);
-extern bool g_4e647b;
-extern bool g_4e6479;
-extern long g_4e6470;
-extern long g_4e6488;
-extern s_record_pool *g_502104;
+extern bool g_texture_cache_shared_data_preferred;
+extern bool g_texture_cache_map_is_closing;
+extern long g_texture_cache_wait_frame_count;
+extern long g_texture_cache_frame_index;
+extern s_record_pool *g_sound_cache_entries;
 
 // Initializes caches and localized strings unless reused, then records the name of the loaded map.
 // @retail 0x18ec60
@@ -362,19 +362,19 @@ void main_map_activate_caches(bool keep, char const *map_name)
 	if (!keep)
 	{
 		animation_cache_activate();
-		string_table_load((s_string_table *)&((s_main_game_string_tables *)g_4e034c)->tables[current_language()]);
+		string_table_load((s_string_table *)&((s_main_game_string_tables *)g_globals_tag)->tables[current_language()]);
 		geometry_cache_initialize_for_new_map();
-		g_4e647b = false;
-		g_4e6479 = false;
-		g_4e6470 = 0;
-		g_4e6488 = 4;
+		g_texture_cache_shared_data_preferred = false;
+		g_texture_cache_map_is_closing = false;
+		g_texture_cache_wait_frame_count = 0;
+		g_texture_cache_frame_index = 4;
 		texture_cache_load_shared_data();
 		texture_cache_initialize_for_new_map();
-		s_record_pool *data = g_502104;
+		s_record_pool *data = g_sound_cache_entries;
 		data->valid = true;
 		record_pool_release_all(data);
 	}
-	g_4ed294 = 2;
-	string_copy_bounded(g_4ed298, map_name, sizeof(g_4ed298));
+	g_main_map_state = 2;
+	string_copy_bounded(g_main_active_map_path, map_name, sizeof(g_main_active_map_path));
 }
 

@@ -2,7 +2,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 
-/* the globals of g_4e034c, as 1e96a0 reads them: the table of reals at +0xfc
+/* the globals of g_globals_tag, as 1e96a0 reads them: the table of reals at +0xfc
    has four columns per row */
 struct s_game_difficulty_globals
 {
@@ -15,7 +15,7 @@ struct s_game_difficulty_globals
 // @retail 0x1e96a0
 real game_lookup_difficulty_modifier(short column, short row)
 {
-	s_game_difficulty_globals *globals = (s_game_difficulty_globals *)g_4e034c;
+	s_game_difficulty_globals *globals = (s_game_difficulty_globals *)g_globals_tag;
 	real result = 1.0f;
 
 	if (globals && globals->table_valid && globals->table)

@@ -25,7 +25,7 @@ struct s_effect_mixbin
 	long parameter;
 };
 
-const s_effect_mixbin g_444c38[5] =
+const s_effect_mixbin g_sound_effect_input_mixbin_table[5] =
 {
 	{ 1, 1 },
 	{ 0xb, 1 },
@@ -68,20 +68,20 @@ static inline long mixbin_from_address(dword address, dword first, dword last)
 // @retail 0x191420
 void sound_effects_create_input_voices(LPDIRECTSOUND direct_sound)
 {
-	if (g_510c90->description->dwEffectCount == 15)
+	if (g_sound_effects_image->description->dwEffectCount == 15)
 	{
-		for (long i = 0; i < sizeof(g_444c38) / sizeof(g_444c38[0]); i++)
+		for (long i = 0; i < sizeof(g_sound_effect_input_mixbin_table) / sizeof(g_sound_effect_input_mixbin_table[0]); i++)
 		{
 			s_effect_state state;
 			dword address;
 			long mixbin;
 
-			IDirectSound_GetEffectData(direct_sound, g_444c38[i].effect, 0, &state, sizeof(state));
-			address = state.input_mixbins[g_444c38[i].parameter];
+			IDirectSound_GetEffectData(direct_sound, g_sound_effect_input_mixbin_table[i].effect, 0, &state, sizeof(state));
+			address = state.input_mixbins[g_sound_effect_input_mixbin_table[i].parameter];
 			mixbin = mixbin_from_address(address, 0xc00, 0xfe0);
 			if (mixbin == NONE)
 				mixbin = mixbin_from_address(address, 0x1400, 0x17e0);
-			if ((1 << g_444c38[i].effect) & 2 && mixbin != NONE)
+			if ((1 << g_sound_effect_input_mixbin_table[i].effect) & 2 && mixbin != NONE)
 				sound_driver_voice_new(0, mixbin);
 		}
 	}
@@ -165,22 +165,22 @@ dword sound_effect_get_dsp_mask(long string_handle, long index)
 	return result;
 }
 
-s_voice_effects *g_510c90;
+s_voice_effects *g_sound_effects_image;
 
 // Puts the saved settings back into the four speaker effects and marks none of them as in use.
 // @retail 0x191270
 void sound_effects_restore_defaults(void)
 {
-	LPDIRECTSOUND direct_sound = (LPDIRECTSOUND)g_51ebe4->direct_sound;
+	LPDIRECTSOUND direct_sound = (LPDIRECTSOUND)g_sound_driver_globals->direct_sound;
 
-	IDirectSound_SetEffectData(direct_sound, 4, 0x20, g_510c90->effects[0], 8, DSFX_IMMEDIATE);
-	IDirectSound_SetEffectData(direct_sound, 5, 0x20, g_510c90->effects[1], 8, DSFX_IMMEDIATE);
-	IDirectSound_SetEffectData(direct_sound, 6, 0x20, g_510c90->effects[2], 8, DSFX_IMMEDIATE);
-	IDirectSound_SetEffectData(direct_sound, 7, 0x20, g_510c90->effects[3], 8, DSFX_IMMEDIATE);
-	if (g_510c90)
+	IDirectSound_SetEffectData(direct_sound, 4, 0x20, g_sound_effects_image->effects[0], 8, DSFX_IMMEDIATE);
+	IDirectSound_SetEffectData(direct_sound, 5, 0x20, g_sound_effects_image->effects[1], 8, DSFX_IMMEDIATE);
+	IDirectSound_SetEffectData(direct_sound, 6, 0x20, g_sound_effects_image->effects[2], 8, DSFX_IMMEDIATE);
+	IDirectSound_SetEffectData(direct_sound, 7, 0x20, g_sound_effects_image->effects[3], 8, DSFX_IMMEDIATE);
+	if (g_sound_effects_image)
 	{
-		g_510c90->previous_changed = 0;
-		g_510c90->changed = 0;
+		g_sound_effects_image->previous_changed = 0;
+		g_sound_effects_image->changed = 0;
 	}
 }
 
@@ -188,19 +188,19 @@ void sound_effects_restore_defaults(void)
 // @retail 0x191550
 void sound_effects_restore_unused(void)
 {
-	dword changed = g_510c90->previous_changed & ~g_510c90->changed;
-	LPDIRECTSOUND direct_sound = (LPDIRECTSOUND)g_51ebe4->direct_sound;
+	dword changed = g_sound_effects_image->previous_changed & ~g_sound_effects_image->changed;
+	LPDIRECTSOUND direct_sound = (LPDIRECTSOUND)g_sound_driver_globals->direct_sound;
 
 	if (changed & 0x10)
-		IDirectSound_SetEffectData(direct_sound, 4, 0x20, g_510c90->effects[0], 8, DSFX_IMMEDIATE);
+		IDirectSound_SetEffectData(direct_sound, 4, 0x20, g_sound_effects_image->effects[0], 8, DSFX_IMMEDIATE);
 	if (changed & 0x20)
-		IDirectSound_SetEffectData(direct_sound, 5, 0x20, g_510c90->effects[1], 8, DSFX_IMMEDIATE);
+		IDirectSound_SetEffectData(direct_sound, 5, 0x20, g_sound_effects_image->effects[1], 8, DSFX_IMMEDIATE);
 	if (changed & 0x40)
-		IDirectSound_SetEffectData(direct_sound, 6, 0x20, g_510c90->effects[2], 8, DSFX_IMMEDIATE);
+		IDirectSound_SetEffectData(direct_sound, 6, 0x20, g_sound_effects_image->effects[2], 8, DSFX_IMMEDIATE);
 	if (changed & 0x80)
-		IDirectSound_SetEffectData(direct_sound, 7, 0x20, g_510c90->effects[3], 8, DSFX_IMMEDIATE);
-	g_510c90->previous_changed = g_510c90->changed;
-	g_510c90->changed = 0;
+		IDirectSound_SetEffectData(direct_sound, 7, 0x20, g_sound_effects_image->effects[3], 8, DSFX_IMMEDIATE);
+	g_sound_effects_image->previous_changed = g_sound_effects_image->changed;
+	g_sound_effects_image->changed = 0;
 }
 
 /* downloads the DSP image again, with the voice engine stopped */
@@ -213,12 +213,12 @@ void sound_effects_reload_image(void)
 
 		location.dwI3DL2ReverbIndex = 9;
 		location.dwCrosstalkIndex = 10;
-		if (g_4c9878.initialized && g_476fc8.initialized)
+		if (g_voice_globals.initialized && g_voice_xhv.initialized)
 		{
-			voice_xhv_dispose(&g_476fc8);
-			g_4c9878.unknownEE = 0;
+			voice_xhv_dispose(&g_voice_xhv);
+			g_voice_globals.unknownEE = 0;
 		}
-		XAudioDownloadEffectsImage("DSPImage", &location, XAUDIO_DOWNLOADFX_XBESECTION, &g_510c90->description);
+		XAudioDownloadEffectsImage("DSPImage", &location, XAUDIO_DOWNLOADFX_XBESECTION, &g_sound_effects_image->description);
 		voice_start_engine();
 		XFreeSection("DSPImage");
 	}
@@ -233,18 +233,18 @@ bool sound_effects_load_image(LPDIRECTSOUND direct_sound)
 
 	if (XLoadSection("DSPImage"))
 	{
-		byte *top = (byte *)(g_pool_storage.size + g_pool_storage.base);
+		byte *top = (byte *)(g_game_state_block.size + g_game_state_block.base);
 		s_voice_effects *effects = (s_voice_effects *)(((dword)top + 3) & ~3);
 		long aligned_size = ((byte *)effects - top) + sizeof(s_voice_effects);
 		DSEFFECTIMAGELOC location;
 
-		g_pool_storage.size += aligned_size;
-		crc32_add_bytes(&g_pool_storage.checksum, &aligned_size, sizeof(aligned_size));
+		g_game_state_block.size += aligned_size;
+		crc32_add_bytes(&g_game_state_block.checksum, &aligned_size, sizeof(aligned_size));
 		memset(effects->indices, 0xff, sizeof(effects->indices));
 		short *changed = (short *)&effects->changed;
 		*changed = 0;
 		effects->previous_changed = 0;
-		g_510c90 = effects;
+		g_sound_effects_image = effects;
 		location.dwI3DL2ReverbIndex = 9;
 		location.dwCrosstalkIndex = 10;
 		if (SUCCEEDED(XAudioDownloadEffectsImage("DSPImage", &location, XAUDIO_DOWNLOADFX_XBESECTION, &effects->description)))
@@ -253,10 +253,10 @@ bool sound_effects_load_image(LPDIRECTSOUND direct_sound)
 
 		if (result)
 		{
-			IDirectSound_GetEffectData(direct_sound, 4, 0x20, g_510c90->effects[0], 8);
-			IDirectSound_GetEffectData(direct_sound, 5, 0x20, g_510c90->effects[1], 8);
-			IDirectSound_GetEffectData(direct_sound, 6, 0x20, g_510c90->effects[2], 8);
-			IDirectSound_GetEffectData(direct_sound, 7, 0x20, g_510c90->effects[3], 8);
+			IDirectSound_GetEffectData(direct_sound, 4, 0x20, g_sound_effects_image->effects[0], 8);
+			IDirectSound_GetEffectData(direct_sound, 5, 0x20, g_sound_effects_image->effects[1], 8);
+			IDirectSound_GetEffectData(direct_sound, 6, 0x20, g_sound_effects_image->effects[2], 8);
+			IDirectSound_GetEffectData(direct_sound, 7, 0x20, g_sound_effects_image->effects[3], 8);
 		}
 	}
 

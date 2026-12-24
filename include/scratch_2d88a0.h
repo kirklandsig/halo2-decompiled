@@ -4,10 +4,10 @@
 // globals, owned by a reference-counted object.
 #include "reference_counted_2d88a0.h"
 
-extern char *g_480150; // start
-extern char *g_480154; // cursor
-extern char *g_480158; // limit, 16 bytes before the end
-extern char *g_48015c; // end
+extern char *g_havok_timing_buffer_start; // start
+extern char *g_havok_timing_buffer_cursor; // cursor
+extern char *g_havok_timing_buffer_limit; // limit, 16 bytes before the end
+extern char *g_havok_timing_buffer_end; // end
 
 class c_havok_timing_buffer_owner : public c_havok_referenced_object
 {
@@ -16,10 +16,10 @@ public:
 
 	c_havok_timing_buffer_owner()
 	{
-		g_480150 = 0;
-		g_48015c = 0;
-		g_480154 = 0;
-		g_480158 = 0;
+		g_havok_timing_buffer_start = 0;
+		g_havok_timing_buffer_end = 0;
+		g_havok_timing_buffer_cursor = 0;
+		g_havok_timing_buffer_limit = 0;
 	}
 	~c_havok_timing_buffer_owner();
 };

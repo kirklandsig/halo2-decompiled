@@ -33,7 +33,7 @@ struct s_unit_dialogue_object_header
 // @retail 0x1130a0
 void unit_eyes_set_follow_player(long unit_index, bool flag)
 {
-	s_unit_dialogue_owner_view *unit = ((s_unit_dialogue_object_header *)g_4e0300->data)[unit_index & 0xffff].object;
+	s_unit_dialogue_owner_view *unit = ((s_unit_dialogue_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
 	if (flag && (unit->index1f6 == NONE || unit->index1f7 == NONE))
 		flag = false;
 	dword *flags = &unit->unit_flags;
@@ -44,7 +44,7 @@ void unit_eyes_set_follow_player(long unit_index, bool flag)
 // @retail 0x114480
 long unit_dialogue_get_definition(long unit_index)
 {
-	s_unit_dialogue_owner_view *unit = ((s_unit_dialogue_object_header *)g_4e0300->data)[unit_index & 0xffff].object;
+	s_unit_dialogue_owner_view *unit = ((s_unit_dialogue_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
 	return *(long *)((byte *)unit + unit->state_offset);
 }
 
@@ -58,10 +58,10 @@ PRIVATE __forceinline long *unit_dialogue_definition_pointer(s_unit_dialogue_own
 long unit_dialogue_get_name(long unit_index)
 {
 	long result = 0;
-	s_unit_dialogue_owner_view *unit = ((s_unit_dialogue_object_header *)g_4e0300->data)[unit_index & 0xffff].object;
+	s_unit_dialogue_owner_view *unit = ((s_unit_dialogue_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
 	long const &index = *unit_dialogue_definition_pointer(unit);
 	if (index != NONE)
-		result = *(long *)(g_4e3b44[index & 0xffff].bytes + 0x14);
+		result = *(long *)(g_tag_instances[index & 0xffff].bytes + 0x14);
 	return result;
 }
 
@@ -84,13 +84,13 @@ bool sound_is_on_cooldown(long definition_index);
 // @retail 0x1144a0
 bool unit_dialogue_find_sound(long unit_index, short entry_index, long *tag_index)
 {
-	s_unit_dialogue_owner_view *unit = ((s_unit_dialogue_object_header *)g_4e0300->data)[unit_index & 0xffff].object;
+	s_unit_dialogue_owner_view *unit = ((s_unit_dialogue_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
 	long const &index = *unit_dialogue_definition_pointer(unit);
 	long found = NONE;
 	bool result = false;
 	if (index != NONE)
 	{
-		s_dialogue_definition_sounds *tag = (s_dialogue_definition_sounds *)g_4e3b44[index & 0xffff].bytes;
+		s_dialogue_definition_sounds *tag = (s_dialogue_definition_sounds *)g_tag_instances[index & 0xffff].bytes;
 		if (entry_index >= 0 && entry_index < tag->count)
 		{
 			found = tag->entries[entry_index].tag_index;
@@ -132,8 +132,8 @@ struct s_model_dialogue_view
 
 PRIVATE __forceinline void unit_dialogue_set_definition(long unit_index, long const &index)
 {
-	long value = *(long *)(g_4e3b44[index & 0xffff].bytes + 0x14);
-	s_unit_dialogue_owner_view *unit = ((s_unit_dialogue_object_header *)g_4e0300->data)[unit_index & 0xffff].object;
+	long value = *(long *)(g_tag_instances[index & 0xffff].bytes + 0x14);
+	s_unit_dialogue_owner_view *unit = ((s_unit_dialogue_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
 	s_unit_dialogue_voice *state = (s_unit_dialogue_voice *)((byte *)unit + unit->state_offset);
 	state->tag_index = index;
 	state->value4 = value;
@@ -143,10 +143,10 @@ PRIVATE __forceinline void unit_dialogue_set_definition(long unit_index, long co
 // @retail 0x114ec0
 void unit_dialogue_choose_definition(long unit_index, long name)
 {
-	s_unit_dialogue_owner_view *unit = ((s_unit_dialogue_object_header *)g_4e0300->data)[unit_index & 0xffff].object;
+	s_unit_dialogue_owner_view *unit = ((s_unit_dialogue_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
 	s_unit_dialogue_voice *state = (s_unit_dialogue_voice *)((byte *)unit + unit->state_offset);
-	long model_index = *(long *)(g_4e3b44[unit->definition_index & 0xffff].bytes + 0x38);
-	s_model_dialogue_view *model = (s_model_dialogue_view *)g_4e3b44[model_index & 0xffff].bytes;
+	long model_index = *(long *)(g_tag_instances[unit->definition_index & 0xffff].bytes + 0x38);
+	s_model_dialogue_view *model = (s_model_dialogue_view *)g_tag_instances[model_index & 0xffff].bytes;
 	state->tag_index = model->tag_index;
 	state->value8 = model->value;
 	for (short i = 0; i < model->variant_count; i++)
@@ -172,7 +172,7 @@ void unit_dialogue_choose_definition(long unit_index, long name)
 // @retail 0x114520
 bool unit_dialogue_can_start(long unit_index, short entry_index, short priority, long *previous, long *tag_index)
 {
-	s_unit_dialogue_owner_view *unit = ((s_unit_dialogue_object_header *)g_4e0300->data)[unit_index & 0xffff].object;
+	s_unit_dialogue_owner_view *unit = ((s_unit_dialogue_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
 	byte *state = (byte *)unit + unit->state_offset;
 	bool result = false;
 	long tag = NONE;
@@ -224,7 +224,7 @@ short dialogue_sound_get_duration_ticks(long definition_index, s_sound_permutati
 // @retail 0x114e80
 void unit_dialogue_stop(long unit_index)
 {
-	s_unit_dialogue_owner_view *unit = ((s_unit_dialogue_object_header *)g_4e0300->data)[unit_index & 0xffff].object;
+	s_unit_dialogue_owner_view *unit = ((s_unit_dialogue_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
 	byte *state = (byte *)unit + unit->state_offset;
 	long sound_index = *(long *)(state + 0x1c);
 	if (sound_index != NONE)
@@ -236,7 +236,7 @@ void unit_dialogue_stop(long unit_index)
 // @retail 0x114680
 void unit_dialogue_start(long unit_index, void const *request)
 {
-	s_unit_dialogue_owner_view *unit = ((s_unit_dialogue_object_header *)g_4e0300->data)[unit_index & 0xffff].object;
+	s_unit_dialogue_owner_view *unit = ((s_unit_dialogue_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
 	byte *state = (byte *)unit + unit->state_offset;
 	if (!TEST_FIELD_BIT(unit->frozen) || *(short const *)request == 15)
 	{

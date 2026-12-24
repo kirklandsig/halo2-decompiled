@@ -9,6 +9,6 @@
 // @retail 0x7a9a0
 void __stdcall transport_title_address_forget(long unused)
 {
-	g_4cf791 = false;
-	g_4cf792 = false;
+	g_transport_title_address_resolved = false;
+	g_transport_has_own_address = false;
 }

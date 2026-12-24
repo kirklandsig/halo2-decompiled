@@ -208,8 +208,8 @@ c_settings_screen::c_settings_screen(long a, long b, word user_flags) :
 	list(user_flags)
 {
 	game_variant_commit_changes();
-	g_54d598.m1224 = NONE;
-	g_54d598.m1220 = false;
+	g_window_manager.m1224 = NONE;
+	g_window_manager.m1220 = false;
 }
 
 // @retail 0x230714
@@ -226,7 +226,7 @@ screen_load_proc c_settings_screen::get_load_proc()
 // @retail 0x2311b1
 bool c_xbox_live_menu_screen::v10(s_widget_event *event)
 {
-	if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_54e8e0)[event->controller_index].signed_in) && event->type == 5)
+	if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[event->controller_index].signed_in) && event->type == 5)
 	{
 		switch (event->param)
 		{
@@ -332,11 +332,11 @@ c_xbox_live_menu_screen::c_xbox_live_menu_screen(long a, long b, word user_flags
 #if GAME_BUILD // fields of the saved preferences in the whole game
 #include "saved_preferences.h"
 #else
-long g_510a18;
+long g_xbox_live_menu_last_item;
 
-extern bool g_510819;
+extern bool g_global_preferences_dirty;
 #endif
-bool g_51ec98;
+bool g_session_lobby_countdown_requested;
 
 struct s_game_variant_block
 {
@@ -377,8 +377,8 @@ void c_xbox_live_menu_list::handle_item(s_controller_reference **controller, lon
 
 		if (index != 3)
 		{
-			g_510a18 = index;
-			g_510819 = true;
+			g_xbox_live_menu_last_item = index;
+			g_global_preferences_dirty = true;
 		}
 		switch (index)
 		{
@@ -397,7 +397,7 @@ void c_xbox_live_menu_list::handle_item(s_controller_reference **controller, lon
 						network_session_interface_set_value49a4(2);
 						window_manager_set_variant_index(player);
 						session_lobby_set_hopper(player);
-						g_51ec98 = true;
+						g_session_lobby_countdown_requested = true;
 					}
 				}
 			}
@@ -435,13 +435,13 @@ word player_slots_signed_in_mask(void);
 // @retail 0x231170
 void c_xbox_live_menu_screen::v19()
 {
-	g_54d598.m1224 = NONE;
-	g_54d598.m1220 = false;
+	g_window_manager.m1224 = NONE;
+	g_window_manager.m1220 = false;
 	set_user_flags(player_slots_signed_in_mask());
 	c_ui_screen::v19();
-	if (g_510a18 >= 0 && g_510a18 < 4)
+	if (g_xbox_live_menu_last_item >= 0 && g_xbox_live_menu_last_item < 4)
 	{
-		list.select_item((short)g_510a18);
+		list.select_item((short)g_xbox_live_menu_last_item);
 	}
 }
 
@@ -558,7 +558,7 @@ c_pause_game_screen::c_pause_game_screen(long a, long b, word user_flags) :
 {
 	if (!(byte)game_time_is_paused())
 	{
-		g_510c54->unknown01 = true;
+		g_game_time_globals->unknown01 = true;
 		sound_system_pause_or_resume(0);
 	}
 }
@@ -598,7 +598,7 @@ bool c_mp_controller_settings_screen::v10(s_widget_event *event)
 		{
 		case 1:
 		case 13:
-			if (g_54e5d0.profile_index != NONE)
+			if (g_profile_edit_state.profile_index != NONE)
 				profile_edit_end();
 			break;
 		}
@@ -642,7 +642,7 @@ bool c_mp_player_settings_screen::v10(s_widget_event *event)
 		{
 		case 1:
 		case 13:
-			if (g_54e5d0.profile_index != NONE)
+			if (g_profile_edit_state.profile_index != NONE)
 				profile_edit_end();
 			break;
 		}
@@ -808,13 +808,13 @@ bool c_profile_edit_menu_screen::v10(s_widget_event *event)
 			{
 				long controller = event->controller_index;
 
-				if (TEST_FIELD_BIT(g_54e8e0[controller].flag4))
+				if (TEST_FIELD_BIT(g_player_slots[controller].flag4))
 				{
-					player_slot_profile_get(controller)->set_profile(g_54e5d0.profile_index);
+					player_slot_profile_get(controller)->set_profile(g_profile_edit_state.profile_index);
 				}
 				else
 				{
-					player_slot_sign_in_profile(controller, g_54e5d0.profile_index);
+					player_slot_sign_in_profile(controller, g_profile_edit_state.profile_index);
 				}
 			}
 			profile_edit_end();
@@ -890,7 +890,7 @@ struct s_text_tab_stop
 	byte value1;
 };
 
-static s_text_tab_stop const g_459130 = { 0x1e, 0 };
+static s_text_tab_stop const g_pause_game_objectives_tab_stop = { 0x1e, 0 };
 
 /* the text object's layout fields */
 struct s_text_object_view
@@ -924,14 +924,14 @@ void pause_game_screen_update_objectives(c_pause_game_screen *screen)
 	if (text && (text_object = (s_text_object_view *)text->widget_get_text_buffer()) != NULL)
 	{
 		long size = sizeof(text_object->layout);
-		memcpy(&text_object->layout, &g_459130, size);
+		memcpy(&text_object->layout, &g_pause_game_objectives_tab_stop, size);
 
 		word *buffer = screen->text.text;
 
 		text_object->value38 = 1;
 		buffer[0] = 0;
 
-		long string_list_index = ((s_objectives_scenario_view *)g_4e0350)->objectives_string_list_index;
+		long string_list_index = ((s_objectives_scenario_view *)g_scenario)->objectives_string_list_index;
 		if (string_list_index != NONE)
 		{
 			for (long i = 0; i < 5; i++)
@@ -979,7 +979,7 @@ void c_pause_game_screen::v3()
 
 		if (controller_index != NONE)
 		{
-			bitmap->value6e = ((s_player_slot_new_messages_view *)g_54e8e0)[controller_index].value46d;
+			bitmap->value6e = ((s_player_slot_new_messages_view *)g_player_slots)[controller_index].value46d;
 		}
 	}
 	c_ui_widget::v3();
@@ -1021,7 +1021,7 @@ void c_handicap_settings_screen::v19()
 
 	if (controller != NONE)
 	{
-		handicap = ((s_handicap_player_slot_view *)g_54e8e0)[controller].handicap;
+		handicap = ((s_handicap_player_slot_view *)g_player_slots)[controller].handicap;
 	}
 	list.select_item((short)handicap);
 	c_ui_screen::v19();

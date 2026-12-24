@@ -61,9 +61,9 @@ struct s_unit_definition
 	s_unit_seat_definition *seats;
 };
 
-#define UNIT_OBJECT_HEADER(index) (&((s_unit_object_header *)g_4e0300->data)[(index) & 0xffff])
+#define UNIT_OBJECT_HEADER(index) (&((s_unit_object_header *)g_object_headers->data)[(index) & 0xffff])
 #define UNIT_OBJECT(index) (UNIT_OBJECT_HEADER(index)->object)
-#define UNIT_DEFINITION(object) ((s_unit_definition *)g_4e3b44[(object)->definition_index & 0xffff].bytes)
+#define UNIT_DEFINITION(object) ((s_unit_definition *)g_tag_instances[(object)->definition_index & 0xffff].bytes)
 
 bool animation_can_request_mode(void *data, long label);
 

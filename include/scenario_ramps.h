@@ -29,7 +29,7 @@ typedef char assert_scenario_interpolator_size[(sizeof(s_scenario_interpolator) 
 typedef char assert_scenario_interpolator_function[(offsetof(s_scenario_interpolator, function) == 0xc) ? 1 : -1];
 typedef char assert_scenario_interpolator_scale_index[(offsetof(s_scenario_interpolator, scale_index) == 0x16) ? 1 : -1];
 
-/* the scenario (g_4e0350) as these functions see it: its interpolator block */
+/* the scenario (g_scenario) as these functions see it: its interpolator block */
 struct s_scenario_interpolators_view
 {
 	byte unknown000[0x3c0];
@@ -57,7 +57,7 @@ struct s_interpolator_state
 typedef char assert_interpolator_state_size[(sizeof(s_interpolator_state) == 0x20) ? 1 : -1];
 typedef char assert_interpolator_state_accumulated_input[(offsetof(s_interpolator_state, accumulated_input) == 0x18) ? 1 : -1];
 
-/* g_4e6740: the name last looked up, then the state of each interpolator */
+/* g_interpolator_globals: the name last looked up, then the state of each interpolator */
 struct s_interpolator_globals
 {
 	long last_name;
@@ -65,7 +65,7 @@ struct s_interpolator_globals
 };
 typedef char assert_interpolator_globals_size[(sizeof(s_interpolator_globals) == 0x204) ? 1 : -1];
 
-extern s_interpolator_globals *g_4e6740;
+extern s_interpolator_globals *g_interpolator_globals;
 
 void scenario_ramps_initialize(void);
 void scenario_ramps_dispose(void);

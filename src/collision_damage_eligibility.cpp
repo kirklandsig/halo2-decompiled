@@ -23,7 +23,7 @@ struct s_animated_object_header
 
 static inline s_animated_object_header *animated_object_header_get(long object_index)
 {
-	return &((s_animated_object_header *)g_4e0300->data)[object_index & 0xffff];
+	return &((s_animated_object_header *)g_object_headers->data)[object_index & 0xffff];
 }
 
 /* a biped in state 6 */

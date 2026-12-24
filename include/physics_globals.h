@@ -16,12 +16,12 @@ struct s_physics_globals
 	long unknown18;
 };
 
-extern s_physics_globals *g_51e9c4;
+extern s_physics_globals *g_physics_globals;
 
 /* the world's gravity (the first value of entry 25's globals) */
 inline real physics_gravity_get(void)
 {
-	return g_51e9c4->unknown0;
+	return g_physics_globals->unknown0;
 }
 
 #endif

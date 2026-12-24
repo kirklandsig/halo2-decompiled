@@ -26,7 +26,7 @@ struct s_trick_object_header
 // @retail 0xf47d0
 bool vehicle_start_trick(long unit_index, long trick)
 {
-	s_unit_trick_view *unit = ((s_trick_object_header *)g_4e0300->data)[unit_index & 0xffff].object;
+	s_unit_trick_view *unit = ((s_trick_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
 	unit->trick = (byte)trick;
 	unit->trick_started = 0;
 	simulation_event_send_vehicle_trick(unit_index, trick);

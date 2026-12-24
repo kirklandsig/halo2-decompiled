@@ -24,8 +24,8 @@ typedef char check_sound_driver_reverbs[offsetof(s_sound_driver_globals, reverbs
    here as data until that class has a header) */
 class c_wma_codec;
 class c_pcm_codec;
-extern c_wma_codec g_47f0d0;
-extern c_pcm_codec g_47f0f0;
+extern c_wma_codec g_sound_stream_wma_codec;
+extern c_pcm_codec g_sound_stream_pcm_codec;
 
 /* which channels are in which state, and which voices are free (0x60 bytes) */
 struct s_sound_driver_channel_usage
@@ -118,7 +118,7 @@ void sound_driver_set_effects(c_sound_driver_effects *effects)
 	}
 	globals->effects = effects;
 	effects->initialize(globals->effect_levels_a, globals->effect_mixbins, globals->surround);
-	SOUND_DRIVER_GLOBALS->effects->set_i3dl2(&g_47005c.room, SOUND_DRIVER_GLOBALS->surround);
+	SOUND_DRIVER_GLOBALS->effects->set_i3dl2(&g_sound_driver_effect_parameters.room, SOUND_DRIVER_GLOBALS->surround);
 }
 
 // Selects a codec and fills the output wave format for the requested stream type.
@@ -138,7 +138,7 @@ void sound_driver_get_stream_format(long type, XBOXADPCMWAVEFORMAT *format, c_so
 		format->wSamplesPerBlock = 64;
 		format->wfx.nBlockAlign = channels * 36;
 		format->wfx.nAvgBytesPerSec = format->wfx.nBlockAlign * 689;
-		*codec = (c_sound_stream_codec *)&g_47f0f0;
+		*codec = (c_sound_stream_codec *)&g_sound_stream_pcm_codec;
 	}
 	else
 	{
@@ -149,7 +149,7 @@ void sound_driver_get_stream_format(long type, XBOXADPCMWAVEFORMAT *format, c_so
 		format->wfx.nBlockAlign = 4;
 		format->wfx.wBitsPerSample = 16;
 		format->wfx.cbSize = 0;
-		*codec = (c_sound_stream_codec *)&g_47f0d0;
+		*codec = (c_sound_stream_codec *)&g_sound_stream_wma_codec;
 	}
 }
 
@@ -400,7 +400,7 @@ public:
 	void release_decoder();
 };
 
-extern void *g_510c3c;
+extern void *g_sound_driver_static_block;
 
 /* the voice effect settings (include/network_voice.h) */
 struct s_voice_effects
@@ -413,7 +413,7 @@ struct s_voice_effects
 	dword effects[4][2];
 };
 
-extern s_voice_effects *g_510c90;
+extern s_voice_effects *g_sound_effects_image;
 
 // Stops channels and releases streams, voice buffers, the sound device and the WMA decoder.
 // @retail 0x21eae0
@@ -461,8 +461,8 @@ void sound_driver_dispose(void)
 		SOUND_DRIVER_GLOBALS->direct_sound = NULL;
 	}
 
-	((c_wma_codec *)&g_47f0d0)->release_decoder();
-	g_510c3c = NULL;
+	((c_wma_codec *)&g_sound_stream_wma_codec)->release_decoder();
+	g_sound_driver_static_block = NULL;
 	SOUND_DRIVER_GLOBALS->unknown0000 = false;
 }
 
@@ -532,15 +532,15 @@ void sound_driver_apply_effect_blocks(dword size, dword const *buffer)
 					{
 						local_2.field_8 = EFFECT_DATA(i)->size;
 						local_2.field_c = EFFECT_DATA(i)->offset;
-						if ((dword)(EFFECT_DATA(i)->offset + EFFECT_DATA(i)->size) <= g_510c90->description->aEffectMaps[effect_index].dwStateSize * 4 &&
-							memcmp(EFFECT_DATA(i)->data, (byte *)g_510c90->description->aEffectMaps[effect_index].lpvStateSegment + local_2.field_c, local_2.field_8) != 0)
+						if ((dword)(EFFECT_DATA(i)->offset + EFFECT_DATA(i)->size) <= g_sound_effects_image->description->aEffectMaps[effect_index].dwStateSize * 4 &&
+							memcmp(EFFECT_DATA(i)->data, (byte *)g_sound_effects_image->description->aEffectMaps[effect_index].lpvStateSegment + local_2.field_c, local_2.field_8) != 0)
 						{
 							IDirectSound_SetEffectData(SOUND_DRIVER_GLOBALS->direct_sound, effect_index, local_2.field_c,
 								EFFECT_DATA(i)->data, local_2.field_8, DSFX_IMMEDIATE);
 						}
 					}
 				}
-				g_510c90->changed |= (word)EFFECT_DATA(i)->effect_mask;
+				g_sound_effects_image->changed |= (word)EFFECT_DATA(i)->effect_mask;
 			}
 		}
 	}
@@ -716,7 +716,7 @@ void sound_driver_apply_channel_effects(long channel_index, s_sound_channel_para
 	}
 }
 
-real g_468834 = 1.0f;
+real g_sound_driver_reverb_gain = 1.0f;
 
 /* programs one environment's reverb into its effect: the levels are decibels
    offset by the global reverb gain */
@@ -725,7 +725,7 @@ void sound_driver_set_reverb(long effect_index, s_sound_driver_reverb const *rev
 {
 	DSFX_HIGH_LEVEL_EFFECT_DESCRIPTION description;
 	description.effectType = DSFX_EFFECT_TYPE_I3DL2REVERB;
-	long gain_bits = sound_gain_to_decibels(g_468834);
+	long gain_bits = sound_gain_to_decibels(g_sound_driver_reverb_gain);
 	s_decibels gain = *(s_decibels *)&gain_bits;
 	description.I3DL2Reverb.lRoom = sound_decibels_to_volume(gain + *(s_decibels const *)&reverb->room);
 	description.I3DL2Reverb.lRoomHF = sound_decibels_to_volume(gain + *(s_decibels const *)&reverb->room_hf);
@@ -744,7 +744,7 @@ void sound_driver_set_reverb(long effect_index, s_sound_driver_reverb const *rev
 	XAudioSetEffectData(effect_index, &description, NULL);
 }
 
-PRIVATE long const g_44a250[] = { 9, 8 };
+PRIVATE long const g_sound_driver_reverb_effect_table[] = { 9, 8 };
 
 void sound_effects_restore_unused(void);
 
@@ -813,16 +813,16 @@ PRIVATE __forceinline long sound_submix_gain_to_volume(real arg_0)
 // @retail 0x21ee80
 void sound_driver_end_frame(void)
 {
-	if (g_47005c.dirty)
+	if (g_sound_driver_effect_parameters.dirty)
 	{
-		SOUND_DRIVER_GLOBALS->effects->set_i3dl2(&g_47005c.room, SOUND_DRIVER_GLOBALS->surround);
-		g_47005c.dirty = false;
+		SOUND_DRIVER_GLOBALS->effects->set_i3dl2(&g_sound_driver_effect_parameters.room, SOUND_DRIVER_GLOBALS->surround);
+		g_sound_driver_effect_parameters.dirty = false;
 	}
 	for (long group = 0; group < k_sound_driver_reverb_count; group++)
 	{
 		if (SOUND_DRIVER_GLOBALS->reverb_dirty[group])
 		{
-			sound_driver_set_reverb(g_44a250[group], &SOUND_DRIVER_GLOBALS->reverbs[group]);
+			sound_driver_set_reverb(g_sound_driver_reverb_effect_table[group], &SOUND_DRIVER_GLOBALS->reverbs[group]);
 			SOUND_DRIVER_GLOBALS->reverb_dirty[group] = false;
 		}
 		if (SOUND_DRIVER_GLOBALS->occlusion_dirty[group])
@@ -874,7 +874,7 @@ void sound_driver_end_frame(void)
 /* ---- the listener ---- */
 
 /* the reverb of no environment */
-extern const s_sound_driver_reverb g_44a2a0 =
+extern const s_sound_driver_reverb g_sound_driver_default_reverb =
 {
 	{ 0, 0, 0, 0, 0, 0x80, 0, 0 },
 	-100.0f, -100.0f, 0.0f, 1.0f, 1.0f, -100.0f, 0.0f, -100.0f, 0.0f, 1.0f, 1.0f, 5000.0f
@@ -960,9 +960,9 @@ void sound_driver_set_listener(s_sound_listener const *listener)
 
 	for (i = environment_count; i < k_sound_driver_reverb_count; i++)
 	{
-		if (memcmp(&g_44a2a0, &SOUND_DRIVER_GLOBALS->reverbs[i], sizeof(s_sound_driver_reverb)) != 0 || !SOUND_DRIVER_GLOBALS->unknown0000)
+		if (memcmp(&g_sound_driver_default_reverb, &SOUND_DRIVER_GLOBALS->reverbs[i], sizeof(s_sound_driver_reverb)) != 0 || !SOUND_DRIVER_GLOBALS->unknown0000)
 		{
-			SOUND_DRIVER_GLOBALS->reverbs[i] = g_44a2a0;
+			SOUND_DRIVER_GLOBALS->reverbs[i] = g_sound_driver_default_reverb;
 			SOUND_DRIVER_GLOBALS->reverb_dirty[i] = true;
 		}
 		if (!(fabs(SOUND_DRIVER_GLOBALS->reverb_scales[i]) < 0.0001f) || !SOUND_DRIVER_GLOBALS->unknown0000)

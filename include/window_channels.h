@@ -222,7 +222,7 @@ struct s_window_manager_1248
    the windows of each channel, three per-controller arrays of five (the
    fifth, index 4, is shared by all controllers) and three single windows
    that only take index 4. window_manager_get_channel_window maps a channel and an index to one
-   of them. The profile being edited (g_54e5d0, at +0x1038) is defined on its
+   of them. The profile being edited (g_profile_edit_state, at +0x1038) is defined on its
    own, as are 0x54d5a0 (value08) and 0x54e7cc (m1234), and
    the other files read them by those names; 0x1476c7 clears them through these
    members, since retail keeps those stores in order with the stores to the
@@ -272,7 +272,7 @@ public:
 		s_game_variant edited_variant;
 		byte mf08[0x130];
 	};
-	/* the profile being edited (g_54e5d0) */
+	/* the profile being edited (g_profile_edit_state) */
 	s_profile_edit profile_edit;
 	bool m1220;
 	byte unknown1221[3];
@@ -280,7 +280,7 @@ public:
 	long m1228;
 	long m122c;
 	long m1230;
-	/* g_54e7cc */
+	/* g_campaign_resume_requested */
 	bool m1234;
 	byte unknown1235;
 	byte m1236[0x10];
@@ -295,8 +295,8 @@ typedef char assert_window_manager_input_time[(offsetof(c_window_manager, last_i
 typedef char assert_window_manager_menu_time[(offsetof(c_window_manager, m1264) == 0x1264) ? 1 : -1];
 typedef char assert_window_manager_size[(sizeof(c_window_manager) == 0x1268) ? 1 : -1];
 
-extern c_window_manager g_54d598;
-#define g_54d5bc (g_54d598.last_input_time)
+extern c_window_manager g_window_manager;
+#define g_window_manager_last_input_time (g_window_manager.last_input_time)
 
 /* The nine words below are fields of the window manager at 0x54d598 in retail. In the game build they are these
    fields, so readers and writers share them; the check build keeps them as separate globals, named for their retail
@@ -310,18 +310,18 @@ typedef char assert_window_manager_fields[
 	offsetof(c_window_manager, profile_edit) == 0x54e5d0 - 0x54d598 && offsetof(c_window_manager, m1234) == 0x54e7cc - 0x54d598 &&
 	offsetof(c_window_manager, unknown1235) == 0x54e7cd - 0x54d598 && offsetof(c_window_manager, unknown125c) == 0x54e7f4 - 0x54d598 ? 1 : -1];
 #endif
-#define g_54e7fc (g_54d598.m1264)
+#define g_main_menu_last_focus_time (g_window_manager.m1264)
 
 /* the session menu values at 0x54e7b8..0x54e7c8 are these window manager
    fields: stores to them may alias other stores, as retail orders them
    (0x2c4ea0) */
-#define g_54e49c (g_54d598.mf04)
-#define g_54e4a0 (g_54d598.edited_variant)
-#define g_54e7b8 (g_54d598.m1220)
-#define g_54e7bc (g_54d598.m1224)
-#define g_54e7c0 (g_54d598.m1228)
-#define g_54e7c4 (g_54d598.m122c)
-#define g_54e7c8 (g_54d598.m1230)
+#define g_game_variant_edit_file_index (g_window_manager.mf04)
+#define g_game_variant_edit_buffer (g_window_manager.edited_variant)
+#define g_window_manager_has_variant (g_window_manager.m1220)
+#define g_window_manager_variant_index (g_window_manager.m1224)
+#define g_window_manager_campaign_id (g_window_manager.m1228)
+#define g_window_manager_campaign_map_id (g_window_manager.m122c)
+#define g_window_manager_campaign_difficulty (g_window_manager.m1230)
 
 struct s_screen_sort_entry
 {

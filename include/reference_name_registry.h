@@ -7,9 +7,9 @@
 
 // Distinct registry member table: retail's EH cleanup uses its implicit
 // forwarding destructor at 0x2d70f0, rather than the base destructor directly.
-struct lane_a_name_table : c_havok_hash_table
+struct s_havok_name_table : c_havok_hash_table
 {
-	lane_a_name_table();
+	s_havok_name_table();
 };
 
 // Polymorphic reference header (8 bytes), followed by the name table.
@@ -23,15 +23,15 @@ public:
 	static void *operator new(unsigned int size)
 	{
 		c_reference_name_registry *object = (c_reference_name_registry *)
-			g_memory_2d88a0->allocate_block(size, 0x13);
+			g_havok_block_allocator->allocate_block(size, 0x13);
 		object->memory_size = (unsigned short)size;
 		return object;
 	}
-	lane_a_name_table names;
+	s_havok_name_table names;
 
 	static void __cdecl operator delete(void *object)
 	{
-		g_memory_2d88a0->release_block(object,
+		g_havok_block_allocator->release_block(object,
 			((c_reference_name_registry *)object)->memory_size, 0x13);
 	}
 
@@ -39,6 +39,6 @@ public:
 	void set_name(c_a const *object, char const *name);
 };
 
-extern c_reference_name_registry *g_48011c;
+extern c_reference_name_registry *g_havok_object_name_registry;
 
 #endif

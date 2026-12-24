@@ -84,46 +84,46 @@ bool __stdcall actor_behavior_suppress_start(long actor_index, s_slot *slot)
 	if (view && view->unknown10 != NONE && character)
 	{
 		s_slot_1e *state = (s_slot_1e *)slot;
-		real sample = random_next_real(&g_4e7408->unknown0, __FILE__, __LINE__);
+		real sample = random_next_real(&g_random_seeds->unknown0, __FILE__, __LINE__);
 		real ticks = character->unknown08 + sample * 2.0f;
 		real upper = character->unknown20;
 		real lower = character->unknown1c;
-		real sample2 = random_next_real(&g_4e7408->unknown0, __FILE__, __LINE__);
+		real sample2 = random_next_real(&g_random_seeds->unknown0, __FILE__, __LINE__);
 		real delay = (real)(lower + (upper - lower) * sample2);
 
 		state->point = view->unknown18;
 		state->point.point.z += s_actor_object_observation->unknown38 - s_actor_object_observation->position.z;
 		actor_reset_movement_goal(actor_index);
-		state->ticks = (short)real_to_long(g_510c54->field_2_3 * ticks);
-		state->start_time = g_510c54->game_time;
-		state->delay = (short)real_to_long(g_510c54->field_2_3 * delay);
+		state->ticks = (short)real_to_long(g_game_time_globals->field_2_3 * ticks);
+		state->start_time = g_game_time_globals->game_time;
+		state->delay = (short)real_to_long(g_game_time_globals->field_2_3 * delay);
 		result = true;
 	}
 	return result;
 }
 
 #pragma inline_depth(0)
-/* the slot's status: continue (g_46fbe8) while the delay runs, or once it is
+/* the slot's status: continue (g_actor_behavior_result_continue) while the delay runs, or once it is
    over while the prop's point is within the character's distance of the
-   prop's object; finished (g_46fbe4) otherwise. Retail calls prop_view_get_from_node out of line here, so
+   prop's object; finished (g_actor_behavior_result_none) otherwise. Retail calls prop_view_get_from_node out of line here, so
    inlining is off for this function and the actor and prop node lookups are
-   written out; the result is one local, as retail reloads g_46fbe8 for it
+   written out; the result is one local, as retail reloads g_actor_behavior_result_continue for it
    after the calls. */
 // @retail 0x1b7b90
 short __stdcall actor_behavior_suppress_evaluate(long actor_index, s_slot *slot, bool active)
 {
-	s_actor_view *actor = (s_actor_view *)(g_4f55f0->data + (actor_index & 0xffff) * sizeof(s_actor_view));
+	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
 	s_character_search_settings *character = (s_character_search_settings *)actor_get_character_search_settings(actor_index);
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 
 	if (character && actor->prop_index != NONE)
 	{
 		s_slot_1e *state = (s_slot_1e *)slot;
 
-		result = g_46fbe8;
-		if (g_510c54->game_time - state->start_time > state->delay)
+		result = g_actor_behavior_result_continue;
+		if (g_game_time_globals->game_time - state->start_time > state->delay)
 		{
-			s_prop_node_view *node = (s_prop_node_view *)(g_502418->data + (actor->prop_index & 0xffff) * sizeof(s_prop_node_view));
+			s_prop_node_view *node = (s_prop_node_view *)(g_prop_references->data + (actor->prop_index & 0xffff) * sizeof(s_prop_node_view));
 			s_prop_view_fields *view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_node *)node);
 
 			if (view)
@@ -132,11 +132,11 @@ short __stdcall actor_behavior_suppress_evaluate(long actor_index, s_slot *slot,
 
 				object_get_world_position(node->object_index, &position);
 				if (path_point_world_distance(&view->unknown18, &position) > character->distance)
-					result = g_46fbe4;
+					result = g_actor_behavior_result_none;
 			}
 			else
 			{
-				result = g_46fbe4;
+				result = g_actor_behavior_result_none;
 			}
 		}
 	}
@@ -159,10 +159,10 @@ void __stdcall actor_behavior_suppress_tick(long actor_index, s_slot *slot)
 	}
 }
 
-long g_46fb80 = 0x1ff8;
+long g_actor_behavior_suppress_mask = 0x1ff8;
 
 // retail sets mask at start-up (0x377cc0) from the constant at 0x46fb80
-s_slot_handler_2 g_47e848 =
+s_slot_handler_2 g_actor_behavior_suppressive_fire =
 {
 	{
 		0x1e, 2, 0, -2, 0,
@@ -171,7 +171,7 @@ s_slot_handler_2 g_47e848 =
 	},
 	0, actor_behavior_suppress_tick, actor_behavior_suppress_covering_fire_aim
 };
-static c_slot_mask_initializer initialize_mask_47e848(g_47e848.head.mask, g_46fb80);
+static c_slot_mask_initializer initialize_mask_47e848(g_actor_behavior_suppressive_fire.head.mask, g_actor_behavior_suppress_mask);
 
 /* how the actor's character uses its weapon, by difficulty */
 struct s_weapon_difficulty_entry
@@ -230,7 +230,7 @@ void __stdcall actor_behavior_suppress_covering_fire_aim(long actor_index, s_slo
 		if (weapon)
 		{
 			s_weapon_difficulty_entry *entry;
-			short local_0 = g_4e6948->state == 1 ? g_4e6948->difficulty : 1;
+			short local_0 = g_current_game_options->state == 1 ? g_current_game_options->difficulty : 1;
 
 			switch (local_0)
 			{

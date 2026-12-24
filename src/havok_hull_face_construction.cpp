@@ -50,7 +50,7 @@ struct s_havok_tetrahedron_edge_layout
 };
 
 // vertex, face and edge sizes are 0x20, 0x50 and 0x10 bytes
-static s_havok_tetrahedron_edge_layout const g_tetrahedron_edges_413700[12] =
+static s_havok_tetrahedron_edge_layout const g_havok_tetrahedron_edges[12] =
 {
 	{0 * 0x20, 2 * 0x50, 2 * 0x10},
 	{2 * 0x20, 3 * 0x50, 0 * 0x10},
@@ -137,7 +137,7 @@ void c_havok_penetration_hull::havok_hull_build_initial_tetrahedron()
 	s_havok_penetration_hull_face *const &base = faces;
 	int &count = face_count;
 	face_count = 4;
-	s_havok_tetrahedron_edge_layout const *entry = g_tetrahedron_edges_413700;
+	s_havok_tetrahedron_edge_layout const *entry = g_havok_tetrahedron_edges;
 	for (s_havok_penetration_hull_face *face = first_face; face != base + count; face++)
 	{
 		s_havok_hull_half_edge *const last = face->edges + 3;

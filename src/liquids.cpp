@@ -1,12 +1,12 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* LIQUIDS.CPP: setting a value on the data (g_4e031c) an object keeps
+/* LIQUIDS.CPP: setting a value on the data (g_liquids) an object keeps
    for a tag. Decompiled by lane R for the effects (0x1771a0). */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
 
-s_record_pool *g_4e031c;
+s_record_pool *g_liquids;
 
 struct s_liquid_instance
 {
@@ -31,14 +31,14 @@ struct s_liquid_kind_view
 // @retail 0xc3a40
 void liquids_initialize()
 {
-	g_4e031c = data_new_inlined("liquid", 64, 0x110, 0, g_510c2c);
+	g_liquids = data_new_inlined("liquid", 64, 0x110, 0, g_game_state_allocator);
 }
 
 // Makes the liquid pool valid and empties it.
 // @retail 0xc3a80
 void liquids_activate()
 {
-	s_record_pool *array = g_4e031c;
+	s_record_pool *array = g_liquids;
 	array->valid = true;
 	record_pool_release_all(array);
 }
@@ -47,22 +47,22 @@ void liquids_activate()
 // @retail 0xc3aa0
 void liquids_deactivate()
 {
-	g_4e031c->valid = false;
+	g_liquids->valid = false;
 }
 
 // Forgets the liquid pool.
 // @retail 0xc3ab0
 void liquids_dispose()
 {
-	if (g_4e031c)
-		g_4e031c = 0;
+	if (g_liquids)
+		g_liquids = 0;
 }
 
 // Frees a liquid.
 // @retail 0xc3cc0
 void __stdcall liquid_delete(long index)
 {
-	s_record_pool *array = g_4e031c;
+	s_record_pool *array = g_liquids;
 	if (array && array->valid && index != NONE)
 		record_pool_release(array, index);
 }
@@ -81,17 +81,17 @@ struct s_liquid_callbacks
     void (__stdcall *release)(long);
     void (__stdcall *update)(real);
 };
-/* They are entry 2 of the widget type table g_467498 (src/object_widgets.cpp), after its key 'tdtl' and a zero
+/* They are entry 2 of the widget type table g_object_widget_type_table (src/object_widgets.cpp), after its key 'tdtl' and a zero
    word, which holds liquids_initialize to liquids_update in this order (verified at 0x467508: 0x7464746c, 0, 0xc3a40,
    0xc3a80, 0xc3aa0, 0xc3ab0, 0xc3ad0, 0xc3cc0, 0xc3f90); the name is that entry's storage, not a copy of it. */
 struct s_widget_type;
-extern s_widget_type g_467498[3];
+extern s_widget_type g_object_widget_type_table[3];
 
 // Returns the noise state of an arc of a liquid, or null when there is no such liquid.
 // @retail 0xc4210
 byte *liquid_get_arc_noise(long index, long element_index)
 {
-	s_record_pool *array = g_4e031c;
+	s_record_pool *array = g_liquids;
 	byte *result = 0;
 	if (array && array->valid && index != NONE)
 	{
@@ -105,7 +105,7 @@ byte *liquid_get_arc_noise(long index, long element_index)
 // @retail 0xc4250
 long liquid_get_object(long index)
 {
-	s_record_pool *array = g_4e031c;
+	s_record_pool *array = g_liquids;
 	long result = NONE;
 	if (array && array->valid && index != NONE)
 		result = ((s_liquid_instance *)array->data)[index & 0xffff].object_index;
@@ -132,7 +132,7 @@ long __stdcall object_tree_find_object(long object_index, long target_index)
 	long result = NONE;
 	if (object_index == target_index)
 		return object_index;
-	s_liquid_object_tree *object = ((s_liquid_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+	s_liquid_object_tree *object = ((s_liquid_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 	if (object->first_child != NONE)
 		result = object_tree_find_object(object->first_child, target_index);
 	if (result == NONE && object->next_sibling != NONE)
@@ -144,11 +144,11 @@ long __stdcall object_tree_find_object(long object_index, long target_index)
 // @retail 0xc40f0
 void liquid_set_opacity_on_object(long tag_index, long object_index, real value)
 {
-	s_record_pool *array = g_4e031c;
+	s_record_pool *array = g_liquids;
 
 	if (array && array->valid && tag_index != NONE && object_index != NONE)
 	{
-		s_liquid_kind_view *definition = (s_liquid_kind_view *)g_4e3b44[tag_index & 0xffff].bytes;
+		s_liquid_kind_view *definition = (s_liquid_kind_view *)g_tag_instances[tag_index & 0xffff].bytes;
 		long datum = data_datum_index(array, record_pool_get_next_used_index(array, 0));
 
 		while (datum != NONE)
@@ -156,7 +156,7 @@ void liquid_set_opacity_on_object(long tag_index, long object_index, real value)
 			s_liquid_instance *element = (s_liquid_instance *)array->data + (datum & 0xffff);
 
 			if (element->object_index == object_index && element->tag_index == tag_index &&
-				((s_liquid_kind_view *)g_4e3b44[element->tag_index & 0xffff].bytes)->unknown02 == 0 &&
+				((s_liquid_kind_view *)g_tag_instances[element->tag_index & 0xffff].bytes)->unknown02 == 0 &&
 				definition->unknown02 == 0)
 			{
 				real clamped;
@@ -219,18 +219,18 @@ extern "C" void _ReadWriteBarrier(void);
 long __stdcall liquid_create_or_retarget(long tag_index, long object_index)
 {
     long result = NONE;
-    s_record_pool *pool = g_4e031c;
+    s_record_pool *pool = g_liquids;
     if (pool && pool->valid && tag_index != NONE && object_index != NONE)
     {
         real time;
-        if (g_510c54 && g_510c54->active)
-            time = g_510c54->game_time * g_510c54->rate;
+        if (g_game_time_globals && g_game_time_globals->active)
+            time = g_game_time_globals->game_time * g_game_time_globals->rate;
         else
             time = 0.0f;
-        s_liquid_definition_ab *definition = (s_liquid_definition_ab *)g_4e3b44[tag_index & 0xffff].bytes;
+        s_liquid_definition_ab *definition = (s_liquid_definition_ab *)g_tag_instances[tag_index & 0xffff].bytes;
         if (definition->kind == 2)
         {
-            s_liquid_creation_header_ab *header = &((s_liquid_creation_header_ab *)g_4e0300->data)[object_index & 0xffff];
+            s_liquid_creation_header_ab *header = &((s_liquid_creation_header_ab *)g_object_headers->data)[object_index & 0xffff];
             if (header->type == 5)
             {
                 long owner = *(long *)(header->object + 0xc8);
@@ -241,7 +241,7 @@ long __stdcall liquid_create_or_retarget(long tag_index, long object_index)
                     while (index != NONE)
                     {
                         s_liquid_instance *liquid = &((s_liquid_instance *)pool->data)[index & 0xffff];
-                        s_liquid_definition_ab *other = (s_liquid_definition_ab *)g_4e3b44[liquid->tag_index & 0xffff].bytes;
+                        s_liquid_definition_ab *other = (s_liquid_definition_ab *)g_tag_instances[liquid->tag_index & 0xffff].bytes;
                         if (other->kind == 1 && object_tree_find_object(tag_index, liquid->object_index) != NONE)
                         {
                             object_get_world_position(object_index, &liquid->point);
@@ -301,19 +301,19 @@ void liquid_queue_draw(byte type, long object_index, long tag_index, long liquid
 // @retail 0xc3cf0
 void __stdcall liquid_submit_for_draw(short pass, long liquid_index)
 {
-    s_record_pool *pool = g_4e031c;
+    s_record_pool *pool = g_liquids;
     if (pool && pool->valid && pass == 0 && liquid_index != NONE)
     {
         real time;
-        if (g_510c54 && g_510c54->active)
-            time = g_510c54->game_time * g_510c54->rate;
+        if (g_game_time_globals && g_game_time_globals->active)
+            time = g_game_time_globals->game_time * g_game_time_globals->rate;
         else
             time = 0.0f;
         s_liquid_instance *liquid = &((s_liquid_instance *)pool->data)[liquid_index & 0xffff];
         if ((liquid->flags & 1) && liquid->object_index != NONE &&
             (liquid->time == -1.0f || liquid->time >= time - (1.0f / 3.0f)))
         {
-            s_liquid_definition_ab *definition = (s_liquid_definition_ab *)g_4e3b44[liquid->tag_index & 0xffff].bytes;
+            s_liquid_definition_ab *definition = (s_liquid_definition_ab *)g_tag_instances[liquid->tag_index & 0xffff].bytes;
             byte local_287b6e = 0;
             s_object_marker marker;
             long count;
@@ -363,7 +363,7 @@ bool item_is_held_in_hand(long object_index);
 // @retail 0xc3e90
 void liquids_submit_visible()
 {
-    s_record_pool *pool = g_4e031c;
+    s_record_pool *pool = g_liquids;
     if (pool && pool->valid)
     {
         long index = liquid_datum_ab(pool, record_pool_get_next_used_index(pool, 0));
@@ -375,7 +375,7 @@ void liquids_submit_visible()
                 long object_index = liquid->object_index;
                 if (object_or_parent_hidden(object_index))
                 {
-                    s_liquid_creation_header_ab *header = &((s_liquid_creation_header_ab *)g_4e0300->data)[object_index & 0xffff];
+                    s_liquid_creation_header_ab *header = &((s_liquid_creation_header_ab *)g_object_headers->data)[object_index & 0xffff];
                     if (!((1 << header->type) & 0x1c) || !item_is_held_in_hand(object_index))
                         goto next;
                 }
@@ -395,18 +395,18 @@ void __stdcall liquid_noise_advance(s_random_draw *draw, const s_random_draw_def
 void __stdcall liquids_update(real step)
 {
     real const *step_reference = &step;
-    if (g_4e031c && g_4e031c->valid)
+    if (g_liquids && g_liquids->valid)
     {
         real time;
-        if (g_510c54 && g_510c54->active)
-            time = (real)g_510c54->game_time * g_510c54->rate;
+        if (g_game_time_globals && g_game_time_globals->active)
+            time = (real)g_game_time_globals->game_time * g_game_time_globals->rate;
         else
             time = 0.0f;
-        long index = liquid_datum_ab(g_4e031c, record_pool_get_next_used_index(g_4e031c, 0));
+        long index = liquid_datum_ab(g_liquids, record_pool_get_next_used_index(g_liquids, 0));
         while (index != NONE)
         {
-            s_liquid_instance *liquid = &((s_liquid_instance *)g_4e031c->data)[index & 0xffff];
-            s_liquid_definition_ab *definition = (s_liquid_definition_ab *)g_4e3b44[liquid->tag_index & 0xffff].bytes;
+            s_liquid_instance *liquid = &((s_liquid_instance *)g_liquids->data)[index & 0xffff];
+            s_liquid_definition_ab *definition = (s_liquid_definition_ab *)g_tag_instances[liquid->tag_index & 0xffff].bytes;
             if (liquid->time > time)
                 liquid->time = time;
             if ((liquid->flags & 1) && liquid->object_index != NONE)
@@ -414,7 +414,7 @@ void __stdcall liquids_update(real step)
                 for (long i = 0; i < definition->count; i++)
                     liquid_noise_advance((s_random_draw *)(liquid->entries + i * 0x50), (const s_random_draw_definition *)&definition->elements[i], *step_reference);
             }
-            index = liquid_datum_ab(g_4e031c, record_pool_get_next_used_index(g_4e031c, index == NONE ? 0 : (index & 0xffff) + 1));
+            index = liquid_datum_ab(g_liquids, record_pool_get_next_used_index(g_liquids, index == NONE ? 0 : (index & 0xffff) + 1));
         }
     }
 }

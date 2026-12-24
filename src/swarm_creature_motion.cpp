@@ -52,7 +52,7 @@ bool swarm_creature_get_script_movement(long arg_0, vector3f *arg_1, vector3f *a
 		if (local_2[0x2b] & 1)
 		{
 			*arg_1 = *(vector3f *)(local_2 + 0x34);
-			*arg_2 = *g_4687a8;
+			*arg_2 = *g_real_math_forward3d;
 			return true;
 		}
 		if (local_2[0x2b] & 0x40)
@@ -64,12 +64,12 @@ bool swarm_creature_get_script_movement(long arg_0, vector3f *arg_1, vector3f *a
 			if (vector3f_normalize_get_length(&local_4) > 0.0f)
 			{
 				*arg_1 = local_4;
-				*arg_2 = *g_4687a8;
+				*arg_2 = *g_real_math_forward3d;
 				return true;
 			}
 		}
 	}
-	*arg_2 = *g_4687a4;
+	*arg_2 = *g_real_math_zero_vector3d;
 	return local_0;
 }
 
@@ -200,7 +200,7 @@ void swarm_creature_apply_wander(long arg_0, long arg_1)
 			s_swarm_wander_settings *local_2 = (s_swarm_wander_settings *)actor_get_character_swarm_settings(arg_0);
 			if (local_2)
 			{
-				vector3f local_3 = *g_4687a4;
+				vector3f local_3 = *g_real_math_zero_vector3d;
 				ai_update_wander_direction((s_ai_wander_state *)((byte *)local_1 + 0x64), true, 1.0f,
 					local_2->field_18, local_2->field_1c, &local_3);
 				real local_4 = *(short *)((byte *)actor_get(arg_0) + 0x86) <= 1 ? local_2->field_20 : local_2->field_24;
@@ -262,7 +262,7 @@ PRIVATE __forceinline void swarm_copy_center_point(point3f const *source, point3
 PRIVATE __forceinline void swarm_recompute_center(s_swarm_center_view *arg_0)
 {
 	long local_2 = arg_0->field_18;
-	swarm_copy_center_point(g_468788, &arg_0->field_8);
+	swarm_copy_center_point(g_real_math_origin3d, &arg_0->field_8);
 	arg_0->field_14 = 0;
 	while (local_2 != NONE)
 	{

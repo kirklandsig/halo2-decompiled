@@ -249,11 +249,11 @@ bool __stdcall dialog_callback_dashboard_network_configuration(long controller_i
 #if GAME_BUILD // fields of the saved preferences and the window manager in the whole game (saved_preferences.h, globals.h)
 #include "saved_preferences.h"
 #else
-extern bool g_54d5a0;
+extern bool g_window_manager_requires_online_play;
 
 /* the main menu's last choice */
 long g_main_menu_last_item;
-bool g_510819;
+bool g_global_preferences_dirty;
 bool g_main_menu_campaign_chosen;
 #endif
 
@@ -261,7 +261,7 @@ bool g_main_menu_campaign_chosen;
 // @retail 0x230888
 void main_menu_list_choose_campaign(s_controller_reference **controller)
 {
-	if (g_54d5a0)
+	if (g_window_manager_requires_online_play)
 	{
 		dialog_ok_show(1, 0x32, 4, 1 << (*controller)->controller_index, 0, 0);
 	}
@@ -321,7 +321,7 @@ void __stdcall main_menu_list_choose_xbox_live(c_main_menu_list *list, s_control
 // @retail 0x2309ec
 void main_menu_list_choose_split_screen(s_controller_reference **controller)
 {
-	if (g_54d5a0)
+	if (g_window_manager_requires_online_play)
 	{
 		dialog_ok_show(1, 0x32, 4, 1 << (*controller)->controller_index, 0, 0);
 	}
@@ -348,7 +348,7 @@ void main_menu_list_choose_system_link(s_controller_reference **controller)
 {
 	bool connected = transport_is_started();
 
-	if (g_54d5a0)
+	if (g_window_manager_requires_online_play)
 	{
 		dialog_ok_show(1, 0x32, 4, 1 << (*controller)->controller_index, 0, 0);
 	}
@@ -391,7 +391,7 @@ void c_main_menu_list::handle_item(s_controller_reference **controller, long *it
 	long index = *item & 0xffff;
 
 	g_main_menu_last_item = index;
-	g_510819 = true;
+	g_global_preferences_dirty = true;
 	switch (index)
 	{
 	case 0:
@@ -422,7 +422,7 @@ void __stdcall main_menu_screen_sign_out_done(long player, bool signed_in)
 }
 
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern bool g_54e7f8;
+extern bool g_main_menu_content_error_pending;
 #endif
 
 void session_lobby_initialize_game(long mode);
@@ -435,11 +435,11 @@ void window_manager_sign_out();
 // @retail 0x230b32
 void c_main_menu_screen::v19()
 {
-	if (g_54e5d0.profile_index != NONE)
+	if (g_profile_edit_state.profile_index != NONE)
 		profile_edit_end();
 	session_lobby_initialize_game(NONE);
-	g_54e7c0 = NONE;
-	g_54e7c4 = NONE;
+	g_window_manager_campaign_id = NONE;
+	g_window_manager_campaign_map_id = NONE;
 	set_user_flags(player_slots_signed_in_mask());
 	c_ui_screen::v19();
 	if (player_slot_count_active() != 1)
@@ -476,10 +476,10 @@ void c_main_menu_screen::v3()
 			pending_live_controller_index = NONE;
 		}
 	}
-	if (g_54e7f8)
+	if (g_main_menu_content_error_pending)
 	{
 		dialog_ok_show(3, 0x2c, 4, player_slots_signed_in_mask(), 0, 0);
-		g_54e7f8 = false;
+		g_main_menu_content_error_pending = false;
 	}
 }
 
@@ -488,13 +488,13 @@ void c_main_menu_screen::v3()
 bool c_main_menu_screen::v10(s_widget_event *event)
 {
 	long controller_index = event->controller_index;
-	if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_54e8e0)[controller_index].signed_in) && event->type == 5)
+	if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[controller_index].signed_in) && event->type == 5)
 	{
 		switch (event->param)
 		{
 		case 1:
 		case 13:
-			((s_player_slot_sign_in_view *)g_54e8e0)[controller_index].profile.show_dialog(main_menu_screen_sign_out_done, 0x30);
+			((s_player_slot_sign_in_view *)g_player_slots)[controller_index].profile.show_dialog(main_menu_screen_sign_out_done, 0x30);
 			return true;
 		}
 	}

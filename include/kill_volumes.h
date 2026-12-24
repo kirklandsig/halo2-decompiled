@@ -11,6 +11,6 @@ struct s_kill_volume_globals
 	bool enabled;
 };
 
-extern s_kill_volume_globals *g_51e9c8;
+extern s_kill_volume_globals *g_kill_volume_globals;
 
 #endif

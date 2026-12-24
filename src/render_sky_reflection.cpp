@@ -9,8 +9,8 @@
 #include <string.h>
 
 struct s_render_reset_state;
-extern long g_4858b8;
-extern byte g_4670bc;
+extern long g_render_main_target_index;
+extern byte g_render_shader_state_dirty;
 
 void shader_state_reset(s_render_reset_state *state);
 void surface_select_with_viewport(short index, short element, bool use_depth);
@@ -32,16 +32,16 @@ struct s_reflection_projection
 // @retail 0x3bd00
 bool __stdcall render_sky_reflection(real height, dword color)
 {
-	long target = g_4858b8;
-	g_4670bc = true;
+	long target = g_render_main_target_index;
+	g_render_shader_state_dirty = true;
 	shader_state_reset((s_render_reset_state *)g_reset_storage.data);
 	s_reflection_projection saved_projection = *(s_reflection_projection const *)g_frame_storage.projection;
 	s_reflection_projection projection = saved_projection;
 	s_frame_camera saved_camera = g_frame_storage.camera;
 	s_frame_camera camera = saved_camera;
-	g_4858b8 = 21;
+	g_render_main_target_index = 21;
 	surface_select_with_viewport(21, 0, false);
-	if (g_frame_storage.scaled && !g_4858b8)
+	if (g_frame_storage.scaled && !g_render_main_target_index)
 		render_target_clear_full_screen();
 	D3DDevice_Clear(0, NULL, 0xf0, color, 1.0f, 0);
 	/* the viewport rectangle: its x range, then its y range */
@@ -59,7 +59,7 @@ bool __stdcall render_sky_reflection(real height, dword color)
 	surface_select_with_viewport((short)target, 0, true);
 	g_frame_storage.camera = saved_camera;
 	memcpy(g_frame_storage.projection, &saved_projection, sizeof(saved_projection));
-	g_4858b8 = target;
+	g_render_main_target_index = target;
 	render_view_set_constants(false, (byte const *)&saved_camera, (real const *)&saved_projection, target);
 	return true;
 }

@@ -61,9 +61,9 @@ c_y_menu_list::c_y_menu_list(word user_flags) :
 	c_list_widget_with_items(user_flags),
 	value88(NONE)
 {
-	if (g_4e0350 && ((s_scenario_type_view *)g_4e0350)->type != 2)
+	if (g_scenario && ((s_scenario_type_view *)g_scenario)->type != 2)
 	{
-		g_4e647b = true;
+		g_texture_cache_shared_data_preferred = true;
 	}
 }
 
@@ -71,7 +71,7 @@ c_y_menu_list::c_y_menu_list(word user_flags) :
 // @retail 0x2b2ebd
 c_y_menu_list::~c_y_menu_list()
 {
-	g_4e647b = false;
+	g_texture_cache_shared_data_preferred = false;
 }
 
 // @retail 0x2b2e9f deleting c_y_menu_list
@@ -83,7 +83,7 @@ c_y_menu_list::~c_y_menu_list()
 // @retail 0x2b2e19
 void c_y_menu_friends_list::v1()
 {
-	data = g_global_4acf62.field_4_4;
+	data = g_online_player_data.field_4_4;
 	item_count = NONE;
 	((c_widget *)this)->m7f = 0;
 	((c_widget *)this)->c_widget::v9();
@@ -93,12 +93,12 @@ void c_y_menu_friends_list::v1()
 // @retail 0x2b2e31
 void c_y_menu_friends_list::v3()
 {
-	data = g_global_4acf62.field_4_4;
-	if (g_global_4acf62.field_4_4)
+	data = g_online_player_data.field_4_4;
+	if (g_online_player_data.field_4_4)
 	{
-		if (item_count != g_global_4acf62.field_4_4->actual_count)
+		if (item_count != g_online_player_data.field_4_4->actual_count)
 		{
-			item_count = g_global_4acf62.field_4_4->actual_count;
+			item_count = g_online_player_data.field_4_4->actual_count;
 			list_assign_initial_records((c_widget *)this);
 		}
 	}
@@ -214,7 +214,7 @@ c_y_menu_recent_players_list::c_y_menu_recent_players_list(word user_flags) :
 
 	data = user_interface_data_new("recent players list", 100, sizeof(s_recent_player_datum));
 	record_pool_activate(data);
-	iterator = g_4cf984;
+	iterator = g_player_configuration_cache_newest_met;
 	for (i = 0; i < 100 && player_configuration_cache_next_recent_player(&player, &iterator); i++)
 	{
 		((s_recent_player_datum *)data->data)[record_pool_allocate(data) & 0xffff].player = player;
@@ -269,13 +269,13 @@ dword friend_get_flags(XUID const *xuid)
 {
 	dword result = 0;
 
-	if (g_global_4acf62.field_4_4)
+	if (g_online_player_data.field_4_4)
 	{
 		s_list_item_iterator iterator;
 
 		iterator.iterator.index = NONE;
 		iterator.iterator.datum_index = NONE;
-		iterator.iterator.data = g_global_4acf62.field_4_4;
+		iterator.iterator.data = g_online_player_data.field_4_4;
 		while (list_item_iterator_next(&iterator))
 		{
 			if (xuid_equal((XUID const *)&((s_friend_list_entry *)iterator.item)->xuid, xuid, false))

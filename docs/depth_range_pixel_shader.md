@@ -2,15 +2,15 @@
 
 Retail range covered: `0x3a5c0`–`0x3b89b`. This is one inventory entry, 4,828
 retail bytes, `todo` with no source: the function that builds an 8-stage
-register-combiner program in `g_484f68` for a range in one of four modes, sets
+register-combiner program in `g_render_pixel_shader_definition` for a range in one of four modes, sets
 the render state for it unless told not to, binds it and gives the start of the
 range. **Analysis only:** this document adds no source, and nothing in it has
 been built or checked against retail with the original compiler. Names are
 provisional. The `function_<va>` form is primary; the descriptions are offered
 for whoever decompiles it.
 
-It uses the names of `src/render_filters_and_visibility.cpp` (`g_484f68`, the render-state
-cache `g_4b81fc` and `device_state_write_cached`, which sets a state and caches it),
+It uses the names of `src/render_filters_and_visibility.cpp` (`g_render_pixel_shader_definition`, the render-state
+cache `g_render_state_cache` and `device_state_write_cached`, which sets a state and caches it),
 `src/fullscreen_passes.cpp` (`fog_sheets_composite_begin` and `fog_flat_begin`, simpler passes
 of the same shape, and the callbacks `fog_layers_vertex` and `fog_sheets_depth_vertex`),
 `src/render_device.cpp` (`surface_select_with_viewport`, `texture_stage_bind_render_target`, `vertex_shader_select_global`,
@@ -57,21 +57,21 @@ The four callers are `todo` with no source, and each passes a different mode:
 | | `0x25e50` | `0x26e50` | `0x37a60` | `0x4f7e0` |
 | --- | --- | --- | --- | --- |
 | Call | `0x25e89` | `0x26ef0` | `0x37db1` | `0x4fb6a` |
-| arg1 | `&g_48574c` | a 0x18-byte block | a 0x34-byte block | −1 |
+| arg1 | `&g_fog_mode` | a 0x18-byte block | a 0x34-byte block | −1 |
 | arg2, arg3 | `g_485778`, `g_48577c` | `g_4857dc`, `g_4857e0` | its argument's `+0x80`, `+0x84` | d − r, d + r |
 | arg4 (mode) | 1 | 2 | 3 | 0 |
 | arg5 to arg8 | 0, 0, 0, 0 | 0, 0, 1, 0 | 0, 0, 1, 1 | 1, 1, 1, 0 |
-| arg9 | `&g_509400` | `&g_509400` | a local | a local |
+| arg9 | `&g_fullscreen_pass_depth` | `&g_fullscreen_pass_depth` | a local | a local |
 
 - `0x25e50` calls it only when `g_48578c` is 0.0 (`0x25e50`–`0x25e66`) and
-  returns true at once on success (`0x25e90`); on failure it stores `g_485ae0`
-  in `g_509400` and goes on (`0x25e96`). `0x25d50` registers `0x25e50` with
-  `0x34420` (in `eax`), beside `fog_layers_vertex`, when `g_485a75` is clear and
-  `g_48574c` is 1, 4 or 5 or the byte at `0x485860` is set, and otherwise, when
-  `g_48574c` is 2 or 3, registers `fog_flat_begin` instead
+  returns true at once on success (`0x25e90`); on failure it stores `g_render_far_depth`
+  in `g_fullscreen_pass_depth` and goes on (`0x25e96`). `0x25d50` registers `0x25e50` with
+  `0x34420` (in `eax`), beside `fog_layers_vertex`, when `g_transparent_objects_rendering` is clear and
+  `g_fog_mode` is 1, 4 or 5 or the byte at `0x485860` is set, and otherwise, when
+  `g_fog_mode` is 2 or 3, registers `fog_flat_begin` instead
   (`0x25d50`–`0x25d98`).
 - `0x26e50` calls it only when `g_4b9d9c` is false (`0x26e59`, `0x26e6d`); on
-  failure it stores `g_485ae0` in `g_509400` (`0x26f81`). Its block holds the
+  failure it stores `g_render_far_depth` in `g_fullscreen_pass_depth` (`0x26f81`). Its block holds the
   reals at `0x4857d4` and `0x4857d8`, a copy of `g_4857bc` at `+8`, and at
   `+0x14` a byte that is 1 when the byte at `0x5093fe` is 0
   (`0x26e53`–`0x26eec`). `0x25dc0` registers it beside `fog_sheets_depth_vertex` when
@@ -131,12 +131,12 @@ modes (from `0x3aafd`). arg4, arg8 and arg9 are never written.
 | 3 | `+0` | byte | chooses `PSRGBInputs[4]` and `PSRGBInputs[5]` | 1 |
 | 3 | `+4`, `+0x10`, `+0x1c`, `+0x28` | `color3f` | `pack_color3f`, into `PSConstant0[4]`, `PSConstant1[4]`, `PSConstant0[5]` and `PSFinalCombinerConstant0` | four pinned colours |
 
-`g_48574c` is declared as a `long` (`src/render_queue.cpp:540`), and
+`g_fog_mode` is declared as a `long` (`src/render_queue.cpp:540`), and
 `0x25d50` compares it with 1 to 5. Yet mode 1 reads `g_485768`, `g_485774`,
 `g_4857a8` and `g_4857b4` through its address, globals the source declares
 separately, so `0x48574c` is probably the start of one structure (inferred).
 
-**The program** is `g_484f68`, the `D3DPIXELSHADERDEF` defined at
+**The program** is `g_render_pixel_shader_definition`, the `D3DPIXELSHADERDEF` defined at
 `src/render_filters_and_visibility.cpp:59`. It is cleared (0xf0 bytes, `0x3a9ee`–`0x3a9f8`),
 and these fields are written. The offsets come from retail stores of functions
 whose source names the field (`blur_shader_set`, `exposure_curve_apply_begin`,
@@ -156,11 +156,11 @@ whose source names the field (`blur_shader_set`, `exposure_curve_apply_begin`,
 
 The repository writes these fields as raw numbers, and so does this document.
 
-**The render states.** `device_state_write_cached` stores the value in `g_4b81fc[state]`
-(`dword g_4b81fc[0xa6]`, `src/render_filters_and_visibility.cpp:58`) and passes both to
+**The render states.** `device_state_write_cached` stores the value in `g_render_state_cache[state]`
+(`dword g_render_state_cache[0xa6]`, `src/render_filters_and_visibility.cpp:58`) and passes both to
 `D3DDevice_SetRenderState` (`src/render_filters_and_visibility.cpp:611`). The states here are
-`g_4b81fc` indices. Their names come from sources that set a named state beside
-its `g_4b81fc` slot: the matched `render_state_set_blend_mode`
+`g_render_state_cache` indices. Their names come from sources that set a named state beside
+its `g_render_state_cache` slot: the matched `render_state_set_blend_mode`
 (`src/render_pass_states.cpp:50`), `light_pass_end` (`src/render_device.cpp:1453`)
 and `src/render_pass_states.cpp:138`–`169`, and the order of `fog_flat_begin`'s
 calls (`src/fullscreen_passes.cpp:896`, `todo`) against its retail stores.
@@ -193,8 +193,8 @@ functions' sources against their retail code.
 out. The real at `0x485658`, which has no repository name, is the least start
 the function reports; the image has three references to it, all reads
 (`0x38093` in `0x37a60`, `0x3b848`, `0x3b869`). Both are 0 in the image and set
-at run time. `g_4858b8` (`long`, `src/render_device.cpp:1342`) is read as a
-word, and `g_51f0f0` (`byte g_51f0f0[0x2d8]`, `src/flexible_surface.cpp:441`)
+at run time. `g_render_main_target_index` (`long`, `src/render_device.cpp:1342`) is read as a
+word, and `g_vertex_shader_binding_cache` (`byte g_vertex_shader_binding_cache[0x2d8]`, `src/flexible_surface.cpp:441`)
 is passed by address.
 
 **Locals.** The slope cap, the cut-off alpha a0 (0.0 until set) and the byte
@@ -258,11 +258,11 @@ B evaluates fl up to three times, as written; each floor is followed by
 
 Unless arg8 is set (`0x3a7c2`, `0x3a7c9`), it makes these calls, in this order,
 and the notes below follow the same order. "inline" marks a state that retail
-sets without calling `device_state_write_cached`: it writes the `g_4b81fc` slot and the
+sets without calling `device_state_write_cached`: it writes the `g_render_state_cache` slot and the
 body of `D3DDevice_SetRenderState` for that state in place.
 
 ```c
-surface_select_with_viewport((short)g_4858b8, 0, true);           /* 0x3a7dc */
+surface_select_with_viewport((short)g_render_main_target_index, 0, true);           /* 0x3a7dc */
 texture_stage_bind_render_target(0, 3);                               /* 0x3a7e3 */
 /* eleven stage-0 texture states, inline: 0x3a7e8-0x3a855 */
 device_state_write_cached(D3DRS_COLORWRITEENABLE, 0x1010101); /* inline, 0x3a85b */
@@ -276,13 +276,13 @@ device_state_write_cached(D3DRS_ZFUNC, D3DCMP_ALWAYS);        /* 0x3a955 */
 device_state_write_cached(D3DRS_ZBIAS, 0);                    /* inline, 0x3a95b */
 device_state_write_cached(D3DRS_DEPTHCLIPCONTROL, 0x10);      /* 0x3a970 */
 vertex_shader_select_global(12);                                 /* 0x3a97a */
-vertex_shader_apply(g_51f0f0);                           /* 0x3a984 */
+vertex_shader_apply(g_vertex_shader_binding_cache);                           /* 0x3a984 */
 ```
 
 1. `surface_select_with_viewport` takes its index and element on the stack and use_depth in
-   `al` (`ret 8`): here the word at `g_4858b8`, 0 and true
+   `al` (`ret 8`): here the word at `g_render_main_target_index`, 0 and true
    (`0x3a7cf`–`0x3a7dc`). `texture_stage_bind_render_target` takes the stage in `bx` (0,
-   `0x3a7e1`) and the index in `di` (3 since `0x3a5f4`). It records `g_509368`,
+   `0x3a7e1`) and the index in `di` (3 since `0x3a5f4`). It records `g_frame_buffer_depth_texture`,
    index 3's texture, as stage 0's in `g_51f3c8[1][0]`, and its size in
    `g_485af4[0]` and `g_485b04[0]` (`src/render_device.cpp:506`).
    `texture_stages_apply` and `texture_stages_apply_all` are the source's functions that pass
@@ -313,7 +313,7 @@ vertex_shader_apply(g_51f0f0);                           /* 0x3a984 */
    (ZBIAS, `0x3a961`), the routines `device_state_write_cached` uses for those states.
 5. `vertex_shader_select_global(12)`, with the index in `edx` (`0x3a975`), passes the tag of
    shader slot 12 (in the array of 8-byte slots, tag at `+4`, that the dword at
-   `g_485a80 +0x5c` points to) to `vertex_shader_load` with `g_51f0f0` and then to
+   `g_render_globals_definition +0x5c` points to) to `vertex_shader_load` with `g_vertex_shader_binding_cache` and then to
    `vertex_shader_get_input_mask` (`src/render_device.cpp:1004`); its result is not read.
    `vertex_shader_apply` is the "Apply pending render state" of
    `docs/flexible_surface.md`.
@@ -324,31 +324,31 @@ vertex_shader_apply(g_51f0f0);                           /* 0x3a984 */
    hi is n >> 8, an arithmetic shift; when hi is above 0xff, both become 0xff
    (`0x3a9ab`–`0x3a9dc`). When "rescaled" is set, c is 5 and e is 4; otherwise
    c is 4 and e is 0x18 (`0x3a9b2`–`0x3a9d3`).
-2. It clears `g_484f68` (`0x3a9ee`–`0x3a9f8`) and writes the stages 0 to 3 that
+2. It clears `g_render_pixel_shader_definition` (`0x3a9ee`–`0x3a9f8`) and writes the stages 0 to 3 that
    every mode uses:
 
 ```c
-g_484f68.PSTextureModes = 1;                    /* 0x3aa40 */
-g_484f68.PSCombinerCount = 0x11108;             /* 0x3aa4a */
-g_484f68.PSRGBInputs[0] = 0x8010802;            /* 0x3aa68 */
-g_484f68.PSRGBOutputs[0] = 0x3045;              /* 0x3aa72 */
-g_484f68.PSConstant0[0] = 0xff0000;             /* 0x3aa54 */
-g_484f68.PSConstant1[0] = 0xff00;               /* 0x3aa5e */
-g_484f68.PSRGBInputs[1] = c << 24 | 0x201140;   /* 0x3aa18 */
-g_484f68.PSRGBOutputs[1] = 0xc00;               /* 0x3aa7c */
-g_484f68.PSAlphaInputs[1] = c << 24 | 0x209140; /* 0x3aa23 */
-g_484f68.PSAlphaOutputs[1] = 0xc00;             /* 0x3aa82 */
-g_484f68.PSConstant0[1] = lo << 24;             /* 0x3aa12 */
-g_484f68.PSRGBInputs[2] = 0x2020;               /* 0x3aa8e */
-g_484f68.PSRGBOutputs[2] = 0x4d00;              /* 0x3aa94 */
-g_484f68.PSAlphaInputs[2] = e << 24 | 0x201140; /* 0x3aa9e */
-g_484f68.PSAlphaOutputs[2] = 0xd00;             /* 0x3aaa4 */
-g_484f68.PSConstant0[2] = hi << 24;             /* 0x3aa88 */
-g_484f68.PSRGBInputs[3] = 0xcc202d20;           /* 0x3aab3 */
-g_484f68.PSRGBOutputs[3] = 0xc00;               /* 0x3aabd */
-g_484f68.PSAlphaInputs[3] = 0xdd202df1;         /* 0x3aac3 */
-g_484f68.PSAlphaOutputs[3] = 0xd00;             /* 0x3aacd */
-g_484f68.PSConstant0[3] = 0x1000000;            /* 0x3aaa9 */
+g_render_pixel_shader_definition.PSTextureModes = 1;                    /* 0x3aa40 */
+g_render_pixel_shader_definition.PSCombinerCount = 0x11108;             /* 0x3aa4a */
+g_render_pixel_shader_definition.PSRGBInputs[0] = 0x8010802;            /* 0x3aa68 */
+g_render_pixel_shader_definition.PSRGBOutputs[0] = 0x3045;              /* 0x3aa72 */
+g_render_pixel_shader_definition.PSConstant0[0] = 0xff0000;             /* 0x3aa54 */
+g_render_pixel_shader_definition.PSConstant1[0] = 0xff00;               /* 0x3aa5e */
+g_render_pixel_shader_definition.PSRGBInputs[1] = c << 24 | 0x201140;   /* 0x3aa18 */
+g_render_pixel_shader_definition.PSRGBOutputs[1] = 0xc00;               /* 0x3aa7c */
+g_render_pixel_shader_definition.PSAlphaInputs[1] = c << 24 | 0x209140; /* 0x3aa23 */
+g_render_pixel_shader_definition.PSAlphaOutputs[1] = 0xc00;             /* 0x3aa82 */
+g_render_pixel_shader_definition.PSConstant0[1] = lo << 24;             /* 0x3aa12 */
+g_render_pixel_shader_definition.PSRGBInputs[2] = 0x2020;               /* 0x3aa8e */
+g_render_pixel_shader_definition.PSRGBOutputs[2] = 0x4d00;              /* 0x3aa94 */
+g_render_pixel_shader_definition.PSAlphaInputs[2] = e << 24 | 0x201140; /* 0x3aa9e */
+g_render_pixel_shader_definition.PSAlphaOutputs[2] = 0xd00;             /* 0x3aaa4 */
+g_render_pixel_shader_definition.PSConstant0[2] = hi << 24;             /* 0x3aa88 */
+g_render_pixel_shader_definition.PSRGBInputs[3] = 0xcc202d20;           /* 0x3aab3 */
+g_render_pixel_shader_definition.PSRGBOutputs[3] = 0xc00;               /* 0x3aabd */
+g_render_pixel_shader_definition.PSAlphaInputs[3] = 0xdd202df1;         /* 0x3aac3 */
+g_render_pixel_shader_definition.PSAlphaOutputs[3] = 0xd00;             /* 0x3aacd */
+g_render_pixel_shader_definition.PSConstant0[3] = 0x1000000;            /* 0x3aaa9 */
 ```
 
 3. k = 0 (`0x3aa3b`). When slope is above 1.0 (`0x3aa3d`, `0x3aad2`), the loop
@@ -391,29 +391,29 @@ device_state_write_cached(D3DRS_ZBIAS, 0);                /* inline */
 5. The stages:
 
 ```c
-g_484f68.PSConstant0[4] = 0x80000000;                    /* 0x3abbe */
-g_484f68.PSRGBInputs[4] = 0x1d201d00 | R(3);             /* 0x3abd4 */
-g_484f68.PSRGBOutputs[4] = S(2, 1);                      /* 0x3ac03 */
-g_484f68.PSAlphaInputs[4] = 0xdd201120;                  /* 0x3ac08 */
-g_484f68.PSAlphaOutputs[4] = 0xc00;                      /* 0x3ac12 */
-g_484f68.PSRGBInputs[5] = 0x2020;                        /* 0x3ac18 */
-g_484f68.PSRGBOutputs[5] = 0x4400;                       /* 0x3ac1e */
-g_484f68.PSAlphaInputs[5] = 0xd200d00 | R(6);            /* 0x3ac35 */
-g_484f68.PSAlphaOutputs[5] = S(5, 4);                    /* 0x3ac63 */
-g_484f68.PSConstant1[6] = pack_alpha(t);            /* 0x3ace3 */
-g_484f68.PSConstant0[6] = 0x7f000000;                    /* 0x3ace8 */
-g_484f68.PSRGBInputs[6] = 0x1d201220;                    /* 0x3acf2 */
-g_484f68.PSRGBOutputs[6] = S(8, 7);                      /* 0x3ad26 */
-g_484f68.PSAlphaInputs[6] = 0x18201120;                  /* 0x3ad2f */
-g_484f68.PSAlphaOutputs[6] = 0xc00;                      /* 0x3ad39 */
-g_484f68.PSConstant1[7] = w;                             /* 0x3ade6 */
-g_484f68.PSRGBOutputs[7] = 0x4500;                       /* 0x3adec */
-g_484f68.PSAlphaInputs[7] = 0xd120c02;                   /* 0x3adf6 */
-g_484f68.PSRGBInputs[7] = rescaled ? 0x2020 : 0x20;      /* 0x3ae12 */
-g_484f68.PSAlphaOutputs[7] = S0;                         /* 0x3ae24 */
-g_484f68.PSFinalCombinerConstant0 = pack_alpha(a0); /* 0x3ae2e */
-g_484f68.PSFinalCombinerInputsABCD = 0x41d1105;          /* 0x3ae3c */
-g_484f68.PSFinalCombinerInputsEFG = f ? 0x1900 : 0x2000; /* 0x3ae51 */
+g_render_pixel_shader_definition.PSConstant0[4] = 0x80000000;                    /* 0x3abbe */
+g_render_pixel_shader_definition.PSRGBInputs[4] = 0x1d201d00 | R(3);             /* 0x3abd4 */
+g_render_pixel_shader_definition.PSRGBOutputs[4] = S(2, 1);                      /* 0x3ac03 */
+g_render_pixel_shader_definition.PSAlphaInputs[4] = 0xdd201120;                  /* 0x3ac08 */
+g_render_pixel_shader_definition.PSAlphaOutputs[4] = 0xc00;                      /* 0x3ac12 */
+g_render_pixel_shader_definition.PSRGBInputs[5] = 0x2020;                        /* 0x3ac18 */
+g_render_pixel_shader_definition.PSRGBOutputs[5] = 0x4400;                       /* 0x3ac1e */
+g_render_pixel_shader_definition.PSAlphaInputs[5] = 0xd200d00 | R(6);            /* 0x3ac35 */
+g_render_pixel_shader_definition.PSAlphaOutputs[5] = S(5, 4);                    /* 0x3ac63 */
+g_render_pixel_shader_definition.PSConstant1[6] = pack_alpha(t);            /* 0x3ace3 */
+g_render_pixel_shader_definition.PSConstant0[6] = 0x7f000000;                    /* 0x3ace8 */
+g_render_pixel_shader_definition.PSRGBInputs[6] = 0x1d201220;                    /* 0x3acf2 */
+g_render_pixel_shader_definition.PSRGBOutputs[6] = S(8, 7);                      /* 0x3ad26 */
+g_render_pixel_shader_definition.PSAlphaInputs[6] = 0x18201120;                  /* 0x3ad2f */
+g_render_pixel_shader_definition.PSAlphaOutputs[6] = 0xc00;                      /* 0x3ad39 */
+g_render_pixel_shader_definition.PSConstant1[7] = w;                             /* 0x3ade6 */
+g_render_pixel_shader_definition.PSRGBOutputs[7] = 0x4500;                       /* 0x3adec */
+g_render_pixel_shader_definition.PSAlphaInputs[7] = 0xd120c02;                   /* 0x3adf6 */
+g_render_pixel_shader_definition.PSRGBInputs[7] = rescaled ? 0x2020 : 0x20;      /* 0x3ae12 */
+g_render_pixel_shader_definition.PSAlphaOutputs[7] = S0;                         /* 0x3ae24 */
+g_render_pixel_shader_definition.PSFinalCombinerConstant0 = pack_alpha(a0); /* 0x3ae2e */
+g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0x41d1105;          /* 0x3ae3c */
+g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = f ? 0x1900 : 0x2000; /* 0x3ae51 */
 ```
 
 Here w divides by the real in the arg5 slot (`0x3ad2b`), and the first floor of
@@ -446,7 +446,7 @@ With the render-state block before them, these leave every state that
 there, after the same `surface_select_with_viewport` call (line 901). The exit may still set
 ZENABLE to 0 afterwards, when arg9 is not NULL, arg8 is clear and the real at
 `0x485658` is not below v, which `0x25e50` allows. `0x25d50` registers
-`fog_flat_begin` in place of `0x25e50` when `g_485a75` is clear, `g_48574c` is
+`fog_flat_begin` in place of `0x25e50` when `g_transparent_objects_rendering` is clear, `g_fog_mode` is
 2 or 3 and the byte at `0x485860` is clear.
 
 3. t is computed as in mode 0, but with A = 4.0 when k > 5, 2.0 when k > 4 and
@@ -455,25 +455,25 @@ ZENABLE to 0 afterwards, when arg9 is not NULL, arg8 is clear and the real at
    stages:
 
 ```c
-g_484f68.PSAlphaInputs[0] = 0x8200000;                   /* 0x3b065 */
-g_484f68.PSAlphaOutputs[0] = 0x40;                       /* 0x3b06f */
-g_484f68.PSAlphaInputs[4] = 0x1d201d00 | R(3);           /* 0x3b086 */
-g_484f68.PSAlphaOutputs[4] = S(2, 1);                    /* 0x3b0b4 */
-g_484f68.PSConstant1[5] = pack_alpha(t);            /* 0x3b131 */
-g_484f68.PSAlphaInputs[5] = 0x1d201220;                  /* 0x3b136 */
-g_484f68.PSAlphaOutputs[5] = S(5, 4);                    /* 0x3b162 */
-g_484f68.PSConstant0[6] = pack_color4f(&colour_a);       /* 0x3b179 */
-g_484f68.PSConstant1[6] = w;                             /* 0x3b21d */
-g_484f68.PSRGBInputs[6] = 0x1341134;                     /* 0x3b223 */
-g_484f68.PSRGBOutputs[6] = 0x45;                         /* 0x3b22d */
-g_484f68.PSAlphaInputs[6] = 0x1d120c02;                  /* 0x3b237 */
-g_484f68.PSAlphaOutputs[6] = S0;                         /* 0x3b24d */
-g_484f68.PSConstant0[7] = pack_color4f(&colour_b);       /* 0x3b25c */
-g_484f68.PSAlphaInputs[7] = 0x11141d05;                  /* 0x3b261 */
-g_484f68.PSAlphaOutputs[7] = 0xc00;                      /* 0x3b26b */
-g_484f68.PSFinalCombinerConstant0 = pack_color4f(&colour_b); /* 0x3b812 */
-g_484f68.PSFinalCombinerInputsABCD = 0x114000f;          /* 0x3b27d */
-g_484f68.PSFinalCombinerInputsEFG = 0x1d041c00;          /* 0x3b287 */
+g_render_pixel_shader_definition.PSAlphaInputs[0] = 0x8200000;                   /* 0x3b065 */
+g_render_pixel_shader_definition.PSAlphaOutputs[0] = 0x40;                       /* 0x3b06f */
+g_render_pixel_shader_definition.PSAlphaInputs[4] = 0x1d201d00 | R(3);           /* 0x3b086 */
+g_render_pixel_shader_definition.PSAlphaOutputs[4] = S(2, 1);                    /* 0x3b0b4 */
+g_render_pixel_shader_definition.PSConstant1[5] = pack_alpha(t);            /* 0x3b131 */
+g_render_pixel_shader_definition.PSAlphaInputs[5] = 0x1d201220;                  /* 0x3b136 */
+g_render_pixel_shader_definition.PSAlphaOutputs[5] = S(5, 4);                    /* 0x3b162 */
+g_render_pixel_shader_definition.PSConstant0[6] = pack_color4f(&colour_a);       /* 0x3b179 */
+g_render_pixel_shader_definition.PSConstant1[6] = w;                             /* 0x3b21d */
+g_render_pixel_shader_definition.PSRGBInputs[6] = 0x1341134;                     /* 0x3b223 */
+g_render_pixel_shader_definition.PSRGBOutputs[6] = 0x45;                         /* 0x3b22d */
+g_render_pixel_shader_definition.PSAlphaInputs[6] = 0x1d120c02;                  /* 0x3b237 */
+g_render_pixel_shader_definition.PSAlphaOutputs[6] = S0;                         /* 0x3b24d */
+g_render_pixel_shader_definition.PSConstant0[7] = pack_color4f(&colour_b);       /* 0x3b25c */
+g_render_pixel_shader_definition.PSAlphaInputs[7] = 0x11141d05;                  /* 0x3b261 */
+g_render_pixel_shader_definition.PSAlphaOutputs[7] = 0xc00;                      /* 0x3b26b */
+g_render_pixel_shader_definition.PSFinalCombinerConstant0 = pack_color4f(&colour_b); /* 0x3b812 */
+g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0x114000f;          /* 0x3b27d */
+g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1d041c00;          /* 0x3b287 */
 ```
 
 `pack_color4f` is called twice on colour B (`0x3b252`, `0x3b275`); the second
@@ -488,23 +488,23 @@ has RGB values.
 2. With r0 and r1 the reals at arg1 `+0` and `+4`:
 
 ```c
-g_484f68.PSTextureModes = 0x21;                          /* 0x3b337 */
-g_484f68.PSConstant0[4] = rescaled ? 0x7f0000ff : 0;     /* 0x3b350 */
-g_484f68.PSRGBInputs[4] = 0x1d201d00 | R(3);             /* 0x3b362 */
-g_484f68.PSRGBOutputs[4] = S(2, 1);                      /* 0x3b389 */
-g_484f68.PSAlphaInputs[4] = 0x18011120;                  /* 0x3b38e */
-g_484f68.PSAlphaOutputs[4] = 0xc00;                      /* 0x3b398 */
-g_484f68.PSConstant0[5] = pack_alpha(r0);           /* 0x3b3aa */
-g_484f68.PSConstant1[5] = pack_alpha(r1);           /* 0x3b3c3 */
-g_484f68.PSRGBInputs[5] = 0x39111912;                    /* 0x3b3c8 */
-g_484f68.PSRGBOutputs[5] = 0xd00;                        /* 0x3b3d2 */
-g_484f68.PSAlphaInputs[5] = 0xd200d00 | R(6);            /* 0x3b3e9 */
-g_484f68.PSAlphaOutputs[5] = S(5, 4);                    /* 0x3b41f */
-g_484f68.PSConstant1[6] = w;                             /* 0x3b4c2 */
-g_484f68.PSAlphaInputs[6] = 0x1d120c02;                  /* 0x3b4c8 */
-g_484f68.PSAlphaInputs[7] = 0x1d0d0d20;                  /* 0x3b4d2 */
-g_484f68.PSAlphaOutputs[7] = 0x4d00;                     /* 0x3b4dc */
-g_484f68.PSAlphaOutputs[6] = S0;                         /* 0x3b4f2 */
+g_render_pixel_shader_definition.PSTextureModes = 0x21;                          /* 0x3b337 */
+g_render_pixel_shader_definition.PSConstant0[4] = rescaled ? 0x7f0000ff : 0;     /* 0x3b350 */
+g_render_pixel_shader_definition.PSRGBInputs[4] = 0x1d201d00 | R(3);             /* 0x3b362 */
+g_render_pixel_shader_definition.PSRGBOutputs[4] = S(2, 1);                      /* 0x3b389 */
+g_render_pixel_shader_definition.PSAlphaInputs[4] = 0x18011120;                  /* 0x3b38e */
+g_render_pixel_shader_definition.PSAlphaOutputs[4] = 0xc00;                      /* 0x3b398 */
+g_render_pixel_shader_definition.PSConstant0[5] = pack_alpha(r0);           /* 0x3b3aa */
+g_render_pixel_shader_definition.PSConstant1[5] = pack_alpha(r1);           /* 0x3b3c3 */
+g_render_pixel_shader_definition.PSRGBInputs[5] = 0x39111912;                    /* 0x3b3c8 */
+g_render_pixel_shader_definition.PSRGBOutputs[5] = 0xd00;                        /* 0x3b3d2 */
+g_render_pixel_shader_definition.PSAlphaInputs[5] = 0xd200d00 | R(6);            /* 0x3b3e9 */
+g_render_pixel_shader_definition.PSAlphaOutputs[5] = S(5, 4);                    /* 0x3b41f */
+g_render_pixel_shader_definition.PSConstant1[6] = w;                             /* 0x3b4c2 */
+g_render_pixel_shader_definition.PSAlphaInputs[6] = 0x1d120c02;                  /* 0x3b4c8 */
+g_render_pixel_shader_definition.PSAlphaInputs[7] = 0x1d0d0d20;                  /* 0x3b4d2 */
+g_render_pixel_shader_definition.PSAlphaOutputs[7] = 0x4d00;                     /* 0x3b4dc */
+g_render_pixel_shader_definition.PSAlphaOutputs[6] = S0;                         /* 0x3b4f2 */
 ```
 
 Here w divides by the integer 1 << k, which the arg6 slot holds (`0x3b424`,
@@ -530,35 +530,35 @@ Here w divides by the integer 1 << k, which the arg6 slot holds (`0x3b424`,
 2. With p = arg1 as a byte pointer and q the byte at p (`0x3b612`, `0x3b699`):
 
 ```c
-g_484f68.PSTextureModes = 0x8421;                        /* 0x3b5f0 */
-g_484f68.PSConstant0[4] = pack_color3f(p + 4);           /* 0x3b603 */
-g_484f68.PSConstant1[4] = pack_color3f(p + 0x10);        /* 0x3b60d */
-g_484f68.PSRGBOutputs[4] = 0x3045;                       /* 0x3b61b */
-g_484f68.PSRGBInputs[4] = q ? 0x19011a02 : 0x09010a02;   /* 0x3b64d */
-g_484f68.PSAlphaInputs[4] = 0x1d201d00 | R(3);           /* 0x3b660 */
-g_484f68.PSAlphaOutputs[4] = S(2, 1);                    /* 0x3b683 */
-g_484f68.PSConstant0[5] = pack_color3f(p + 0x1c);        /* 0x3b694 */
-g_484f68.PSRGBOutputs[5] = 0x1045;                       /* 0x3b69d */
-g_484f68.PSRGBInputs[5] = q ? 0x24251b01 : 0x24250b01;   /* 0x3b6c0 */
-g_484f68.PSAlphaInputs[5] = 0x1d201d00 | R(6);           /* 0x3b6d3 */
-g_484f68.PSAlphaOutputs[5] = S(5, 4);                    /* 0x3b700 */
-g_484f68.PSConstant1[6] = w;                             /* 0x3b7b1 */
-g_484f68.PSRGBInputs[6] = 0x4250000;                     /* 0x3b7b7 */
-g_484f68.PSRGBOutputs[6] = 0xd0;                         /* 0x3b7c1 */
-g_484f68.PSAlphaInputs[6] = 0x1d120c02;                  /* 0x3b7c6 */
-g_484f68.PSAlphaInputs[7] = 0x1d2d0000;                  /* 0x3b7d0 */
-g_484f68.PSAlphaOutputs[6] = S0;                         /* 0x3b7e7 */
-g_484f68.PSAlphaOutputs[7] = 0xd0;                       /* 0x3b7ed */
+g_render_pixel_shader_definition.PSTextureModes = 0x8421;                        /* 0x3b5f0 */
+g_render_pixel_shader_definition.PSConstant0[4] = pack_color3f(p + 4);           /* 0x3b603 */
+g_render_pixel_shader_definition.PSConstant1[4] = pack_color3f(p + 0x10);        /* 0x3b60d */
+g_render_pixel_shader_definition.PSRGBOutputs[4] = 0x3045;                       /* 0x3b61b */
+g_render_pixel_shader_definition.PSRGBInputs[4] = q ? 0x19011a02 : 0x09010a02;   /* 0x3b64d */
+g_render_pixel_shader_definition.PSAlphaInputs[4] = 0x1d201d00 | R(3);           /* 0x3b660 */
+g_render_pixel_shader_definition.PSAlphaOutputs[4] = S(2, 1);                    /* 0x3b683 */
+g_render_pixel_shader_definition.PSConstant0[5] = pack_color3f(p + 0x1c);        /* 0x3b694 */
+g_render_pixel_shader_definition.PSRGBOutputs[5] = 0x1045;                       /* 0x3b69d */
+g_render_pixel_shader_definition.PSRGBInputs[5] = q ? 0x24251b01 : 0x24250b01;   /* 0x3b6c0 */
+g_render_pixel_shader_definition.PSAlphaInputs[5] = 0x1d201d00 | R(6);           /* 0x3b6d3 */
+g_render_pixel_shader_definition.PSAlphaOutputs[5] = S(5, 4);                    /* 0x3b700 */
+g_render_pixel_shader_definition.PSConstant1[6] = w;                             /* 0x3b7b1 */
+g_render_pixel_shader_definition.PSRGBInputs[6] = 0x4250000;                     /* 0x3b7b7 */
+g_render_pixel_shader_definition.PSRGBOutputs[6] = 0xd0;                         /* 0x3b7c1 */
+g_render_pixel_shader_definition.PSAlphaInputs[6] = 0x1d120c02;                  /* 0x3b7c6 */
+g_render_pixel_shader_definition.PSAlphaInputs[7] = 0x1d2d0000;                  /* 0x3b7d0 */
+g_render_pixel_shader_definition.PSAlphaOutputs[6] = S0;                         /* 0x3b7e7 */
+g_render_pixel_shader_definition.PSAlphaOutputs[7] = 0xd0;                       /* 0x3b7ed */
 /* the end that mode 2 shares, 0x3b7f5-0x3b812, with x = p + 0x28 */
-g_484f68.PSFinalCombinerConstant0 = pack_color3f(x);     /* 0x3b812 */
-g_484f68.PSFinalCombinerInputsABCD = 0x1d010000;         /* 0x3b7fe */
-g_484f68.PSFinalCombinerInputsEFG = 0x1d00;              /* 0x3b808 */
+g_render_pixel_shader_definition.PSFinalCombinerConstant0 = pack_color3f(x);     /* 0x3b812 */
+g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0x1d010000;         /* 0x3b7fe */
+g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1d00;              /* 0x3b808 */
 ```
 
 
 ### Binding and the start (`0x3b817`–`0x3b89b`)
 
-1. `pixel_shader_apply(&g_484f68)`, with the pointer in `edx` (`0x3b817`,
+1. `pixel_shader_apply(&g_render_pixel_shader_definition)`, with the pointer in `edx` (`0x3b817`,
    `0x3b81c`), binds the program; its result is not read.
 2. When arg9 is not NULL (`0x3b828`): v = `g_48565c` × start
    (`0x3b830`–`0x3b838`), times 1/256 when "rescaled" is set (`0x3b840`). When
@@ -635,7 +635,7 @@ of `immediate_draw_begin_world` (`src/render_device.cpp:2636`, `todo`) writes on
 calls, and its retail code inlines most of them but keeps two calls (`0x1ea94`,
 `0x1eaa0`); `0x25e50`, `0x26e50` and `0x37a60` keep some too. `fog_sheets_composite_begin`
 and `fog_flat_begin` inline every one of theirs. The matched code at
-`src/render_pass_states.cpp:138`–`169` instead writes the `g_4b81fc` slot under its
+`src/render_pass_states.cpp:138`–`169` instead writes the `g_render_state_cache` slot under its
 own name and calls `D3DDevice_SetRenderState` directly.
 
 ## Evidence

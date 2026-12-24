@@ -118,25 +118,25 @@ struct s_shape_state
 	real unknown70;
 };
 
-transform4x3f *g_4687d0 = (transform4x3f *)&g_440b2c;
-extern short g_47d8e0;
-extern short g_54e898;
+transform4x3f *g_real_math_identity_matrix4x3 = (transform4x3f *)&g_matrix4x3_identity_transform;
+extern short g_surface_material_none;
+extern short g_havok_default_material_index;
 
 // Clears support and movement history and restores the default surface normal, material and transform.
 // @retail 0x1f03e0
 void character_physics_reset_walker(s_shape_state *state)
 {
 	*(volatile long *)&state->unknown0c = NONE;
-	state->point = *(point3f *)g_4687a4;
+	state->point = *(point3f *)g_real_math_zero_vector3d;
 	state->unknown62 = false;
-	state->normal = *g_4687b0;
-	*(volatile short *)&state->material = g_47d8e0;
+	state->normal = *g_real_math_up3d;
+	*(volatile short *)&state->material = g_surface_material_none;
 	*(volatile long *)&state->unknown58 = NONE;
 	state->unknown5c = NONE;
 	state->unknown1c = NONE;
 	state->unknown20 = NONE;
 	state->unknown70 = 0.0f;
-	state->matrix = *g_4687d0;
+	state->matrix = *g_real_math_identity_matrix4x3;
 }
 
 /* the contact at a surface and the side it faces */
@@ -175,7 +175,7 @@ void character_physics_select_step_direction(s_shape_side *side, s_shape_contact
 	}
 }
 
-/* the havok components (g_51e9b8, 0xa0 bytes) and their materials */
+/* the havok components (g_havok_components, 0xa0 bytes) and their materials */
 struct s_component_material
 {
 	byte unknown00[0x12];
@@ -196,13 +196,13 @@ void character_physics_set_ground_surface(s_shape_state *state, long component_i
 {
 	union { short field_0; word field_2; } local_0;
 	local_0.field_0 = 0;
-	s_component *component = (s_component *)(g_51e9b8->data + (component_index & 0xffff) * sizeof(s_component));
+	s_component *component = (s_component *)(g_havok_components->data + (component_index & 0xffff) * sizeof(s_component));
 
 	state->normal = *normal;
 	if (material_index != NONE)
 		local_0.field_0 = component->materials[material_index].material;
 	if (material_index == NONE)
-		state->material = g_54e898;
+		state->material = g_havok_default_material_index;
 	else
 		state->material = (short)local_0.field_2;
 }
@@ -273,13 +273,13 @@ bool character_physics_sample_platform_motion(s_shape_carrier_state *state, s_sh
 	long object_index = contact->object_index;
 	if (object_index != NONE)
 	{
-		s_object_list_state *objects = g_5107f0;
+		s_object_list_state *objects = g_object_carrier_list;
 		for (long i = 0; i < objects->object_count; i++)
 		{
 			if (objects->object_indices[i] == object_index)
 			{
 				struct s_carrier_header { byte unknown00[8]; byte *object; };
-				byte *object = ((s_carrier_header *)g_4e0300->data)[object_index & 0xffff].object;
+				byte *object = ((s_carrier_header *)g_object_headers->data)[object_index & 0xffff].object;
 				result = havok_component_sample_point_motion(*(long *)(object + 0xb4), &state->previous_velocity,
 					&contact->point, &contact->transform, &state->matrix, velocity, delta_velocity, rotation);
 				break;
@@ -316,7 +316,7 @@ bool character_physics_is_contact_reachable(s_shape_ground const *ground, bool m
 
 		if (moving)
 		{
-			real rate = g_510c54->rate;
+			real rate = g_game_time_globals->rate;
 			point.x = velocity->i * rate + point.x;
 			point.y = velocity->j * rate + point.y;
 			point.z = velocity->k * rate + point.z;
@@ -348,7 +348,7 @@ bool character_physics_track_support_body(s_shape_carrier_contact const *contact
 {
     bool result = false;
     byte const *data = (byte const *)contact;
-    byte *components = g_51e9b8->data;
+    byte *components = g_havok_components->data;
     byte *component = components + (*(long *)(data + 0x18) & 0xffff) * 0xa0;
     real top = contact->point.z + *(real *)(*(byte **)(data + 8) + 0xc);
     long count = *(long *)(component + 0x8c);
@@ -384,7 +384,7 @@ bool character_physics_track_support_body(s_shape_carrier_contact const *contact
             {
                 long object_index = *(long *)(entry + 0x18);
                 struct s_contact_object_header { byte unknown0[3]; byte type; byte unknown4[8]; };
-                s_contact_object_header *headers = (s_contact_object_header *)g_4e0300->data;
+                s_contact_object_header *headers = (s_contact_object_header *)g_object_headers->data;
                 if (object_index == NONE || !( (1 << headers[object_index & 0xffff].type) & 2) || vehicle_get_parking_brake_strength(object_index) != 1.0f)
                 {
                     transform4x3f inverse;
@@ -423,7 +423,7 @@ void character_physics_compute_support_normal(byte const *request, bool moving,
 {
     real lowest = 0.0f;
     long selected = NONE;
-    byte *component = g_51e9b8->data + (*(long *)(request + 0x40) & 0xffff) * 0xa0;
+    byte *component = g_havok_components->data + (*(long *)(request + 0x40) & 0xffff) * 0xa0;
     for (long i = 0; i < count; i++)
     {
         byte *entry = *(byte **)(component + 0x88) + indices[i] * 0x48;
@@ -435,7 +435,7 @@ void character_physics_compute_support_normal(byte const *request, bool moving,
             selected = i;
         }
     }
-    *out = *g_4687b0;
+    *out = *g_real_math_up3d;
     switch (count)
     {
     case 1:
@@ -476,13 +476,13 @@ void character_physics_compute_support_normal(byte const *request, bool moving,
         {
             vector3f const *normal = (vector3f *)(*(byte **)(component + 0x88) + indices[selected] * 0x48 + 0x28);
             real vertical = normal->k;
-            vector3f_add_scaled(g_4687b0, normal, -vertical, out);
+            vector3f_add_scaled(g_real_math_up3d, normal, -vertical, out);
         }
         else
-            *out = *g_4687b0;
+            *out = *g_real_math_up3d;
         break;
     }
-    vector3f_normalize_or_default(out, g_4687b0);
+    vector3f_normalize_or_default(out, g_real_math_up3d);
 }
 
 PRIVATE __forceinline byte character_physics_can_follow_surfaces(dword arg_0)
@@ -527,7 +527,7 @@ PRIVATE __forceinline void contact_limit_up(s_shape_carrier_contact const *state
     if (contact_prepare_turn(old_up, normal, up, &axis))
     {
         vector3f limited = *old_up;
-        real angle = g_510c54->rate * 5.235987663269043f;
+        real angle = g_game_time_globals->rate * 5.235987663269043f;
         vector3d_rotate_about_axis(&limited, &axis, (real)sin(angle), (real)cos(angle));
         vector3f cross;
         contact_cross(&limited, up, &cross);
@@ -549,8 +549,8 @@ void character_physics_orient_walker(s_shape_state const *ground, vector3f *up_r
         vector3f forward;
         if (!contact_project_forward(state, &up, &forward))
         {
-            up = *g_4687b0;
-            forward = *g_4687a8;
+            up = *g_real_math_up3d;
+            forward = *g_real_math_forward3d;
         }
         *forward_result = forward;
         *up_result = up;
@@ -558,16 +558,16 @@ void character_physics_orient_walker(s_shape_state const *ground, vector3f *up_r
     else
     {
         *forward_result = state->forward;
-        *up_result = *g_4687b0;
+        *up_result = *g_real_math_up3d;
         forward_result->k = 0.0f;
         if (vector3f_normalize_get_length(forward_result) == 0.0f)
-            *forward_result = *g_4687a8;
+            *forward_result = *g_real_math_forward3d;
     }
 }
 
 struct s_physics_globals;
-extern s_physics_globals *g_51e9c4;
-real g_47ffb0 = 0.5f;
+extern s_physics_globals *g_physics_globals;
+real g_character_walking_accel_margin = 0.5f;
 real normalize2d(point2f *v);
 bool __stdcall vector3f_limit_length(vector3f *vector, real maximum);
 
@@ -645,10 +645,10 @@ void character_physics_compute_walking_velocity(s_shape_state *history, vector3f
             contact_cross(&state->normal, &forward, &left);
             if (vector3f_normalize_get_length(&left) == 0.0f)
             {
-                contact_cross(&state->normal, g_4687b0, &left);
+                contact_cross(&state->normal, g_real_math_up3d, &left);
                 if (vector3f_normalize_get_length(&left) == 0.0f)
                 {
-                    contact_cross(&state->normal, g_4687a8, &left);
+                    contact_cross(&state->normal, g_real_math_forward3d, &left);
                     vector3f_normalize_get_length(&left);
                 }
             }
@@ -673,7 +673,7 @@ void character_physics_compute_walking_velocity(s_shape_state *history, vector3f
                 vector3f left;
                 vector3f forward = state->basis;
                 vector3f const *basis = &state->basis;
-                contact_cross(g_4687b0, basis, &left);
+                contact_cross(g_real_math_up3d, basis, &left);
                 vector3f_normalize_get_length(&left);
                 vector3f_add_scaled(&forward, &state->normal, 0.0f - dot3f(&forward, &state->normal), &forward);
                 vector3f_add_scaled(&left, &state->normal, 0.0f - dot3f(&left, &state->normal), &left);
@@ -716,7 +716,7 @@ void character_physics_compute_walking_velocity(s_shape_state *history, vector3f
             limited = delta;
         if (!limited_step || flying)
             gravity = false;
-        if (!state->flag_a8 && *(long *)((byte *)g_51e9c4 + 0x18) - g_510c54->game_time <= 0)
+        if (!state->flag_a8 && *(long *)((byte *)g_physics_globals + 0x18) - g_game_time_globals->game_time <= 0)
         {
             limited.i -= state->normal.i * 0.234f;
             limited.j -= state->normal.j * 0.234f;
@@ -741,7 +741,7 @@ void character_physics_compute_walking_velocity(s_shape_state *history, vector3f
             vector3d_from_points3d((point3f const *)previous, (point3f const *)&state->input, &difference);
             vector3f change;
             vector3f_add(&out->carrier_velocity, &difference, &change);
-            real maximum = magnitude3d(&change) + g_47ffb0;
+            real maximum = magnitude3d(&change) + g_character_walking_accel_margin;
             vector3f offset;
             vector3d_from_points3d((point3f const *)&out->carrier_velocity, (point3f const *)&state->velocity, &offset);
             vector3f relative;
@@ -782,12 +782,12 @@ void __stdcall character_physics_step_walker(s_shape_state *history, byte *out, 
 {
     byte const *data = (byte const *)contact;
     vector3f current = *(vector3f *)(data + 0x124);
-    byte *component = g_51e9b8->data + (*(long *)(data + 0x18) & 0xffff) * 0xa0;
+    byte *component = g_havok_components->data + (*(long *)(data + 0x18) & 0xffff) * 0xa0;
     history->unknown1c = NONE;
     history->unknown5c = NONE;
     history->unknown20 = NONE;
-    matrix3x3 rotation = *(matrix3x3 *)((byte *)g_4687d0 + 4);
-    vector3f velocity = *g_4687a4;
+    matrix3x3 rotation = *(matrix3x3 *)((byte *)g_real_math_identity_matrix4x3 + 4);
+    vector3f velocity = *g_real_math_zero_vector3d;
     vector3f carrier_velocity, delta_velocity;
     bool override_velocity = *(*(byte **)(component + 0x70) + 0x44) != 0;
     bool carrier = character_physics_sample_platform_motion((s_shape_carrier_state *)history, contact, &carrier_velocity, &delta_velocity, &rotation);
@@ -842,7 +842,7 @@ void __stdcall character_physics_step_walker(s_shape_state *history, byte *out, 
 }
 
 
-extern vector3f *g_4687bc;
+extern vector3f *g_real_math_down3d;
 bool platform_get_velocity(long object_index, vector3f *velocity);
 
 PRIVATE __forceinline real projection_sum(real i, real j, real k)
@@ -902,7 +902,7 @@ bool character_physics_find_walkable_support(byte const *request, vector3f const
     s_havok_component *component = havok_component_get(*(long *)(request + 0x40));
     vector3f relative = *input;
     *speed = 0.0f;
-    *out = *g_4687b0;
+    *out = *g_real_math_up3d;
     *surface = NONE;
     long count = 0;
     *object_index = NONE;
@@ -955,7 +955,7 @@ bool character_physics_find_walkable_support(byte const *request, vector3f const
         if (!((*(dword *)(request + 0x18) & 2) != 0))
         {
             if (*(long *)(request + 8) == *(long *)(request + 4))
-                desired = *g_4687bc;
+                desired = *g_real_math_down3d;
             else if (desired.k < 0.0f)
                 desired.k *= 30.0f;
         }
@@ -964,7 +964,7 @@ bool character_physics_find_walkable_support(byte const *request, vector3f const
                 vector3d_from_points3d((point3f const *)((byte const *)velocity + 0x64), (point3f const *)&desired, &desired);
             }
         else if (length_sq3f((vector3f const *)(request + 0x34)) == 0.0f)
-            desired = *g_4687bc;
+            desired = *g_real_math_down3d;
     }
     if (contact_normalize(&desired) != 0.0f)
     {
@@ -1033,7 +1033,7 @@ bool character_physics_find_walkable_support(byte const *request, vector3f const
                 *speed = projection;
         }
         long object = contact->object_index_b;
-        if (object != NONE && (*object_index == NONE || ((1 << g_4e0300->data[(object & 0xffff) * 12 + 3]) & 1)))
+        if (object != NONE && (*object_index == NONE || ((1 << g_object_headers->data[(object & 0xffff) * 12 + 3]) & 1)))
             *object_index = object;
     }
     return count && out->k > (*(s_biped_movement const *const *)request)->ground_physics.cosine_maximum_slope_angle;
@@ -1050,7 +1050,7 @@ bool havok_component_any_rigid_body_active(s_havok_component *component);
 // @retail 0x1f19c0
 void character_physics_update_ground_contact(byte const *request, s_shape_state *history, byte *out)
 {
-    byte *component = g_51e9b8->data + (*(long *)(request + 0x40) & 0xffff) * 0xa0;
+    byte *component = g_havok_components->data + (*(long *)(request + 0x40) & 0xffff) * 0xa0;
     dword flags = *(dword *)(request + 0x18);
     bool preserve = (flags & 4) || ((flags & 1) && !(flags & 2)) || (flags & 0x18);
     real movement = (real)sqrt(history->point.x * history->point.x + history->point.y * history->point.y + history->point.z * history->point.z);
@@ -1063,9 +1063,9 @@ void character_physics_update_ground_contact(byte const *request, s_shape_state 
         s_havok_array60 const *rigid_bodies = &typed_component->rigid_bodies;
         s_havok_component_rigid_body const *rigid_body = rigid_bodies->data;
         vector3f const *velocity = &rigid_body->linear_velocity;
-        history->normal = *g_4687b0;
+        history->normal = *g_real_math_up3d;
         short *material = &history->material;
-        *material = g_47d8e0;
+        *material = g_surface_material_none;
         history->unknown58 = NONE;
         long selected = NONE;
         long highest = NONE;
@@ -1121,7 +1121,7 @@ void character_physics_update_ground_contact(byte const *request, s_shape_state 
         {
             byte *contact = *(byte **)(component + 0x88) + (short)selected * 0x48;
             vector3f normal = *(vector3f *)(contact + 0x28);
-            vector3f_normalize_or_default(&normal, g_4687b0);
+            vector3f_normalize_or_default(&normal, g_real_math_up3d);
             character_physics_set_ground_surface(history, *(long *)(request + 0x40), (short)selected, &normal);
         }
         else
@@ -1150,8 +1150,8 @@ void character_physics_update_ground_contact(byte const *request, s_shape_state 
         bool airborne = (flags & 8) || (flags & 0x10);
         if ((flags & 2) || airborne)
         {
-            history->normal = *g_4687b0;
-            history->material = g_47d8e0;
+            history->normal = *g_real_math_up3d;
+            history->material = g_surface_material_none;
             history->unknown58 = NONE;
             history->unknown70 = 0.0f;
             if (airborne)
@@ -1162,14 +1162,14 @@ void character_physics_update_ground_contact(byte const *request, s_shape_state 
         *(dword *)(out + 4) &= ~1;
     if (*(long *)(request + 8) == NONE)
     {
-        *(vector3f *)history = *g_4687a4;
+        *(vector3f *)history = *g_real_math_zero_vector3d;
         if (!(*(byte *)(out + 4) & 1) && *(long *)(out + 8) != NONE)
         {
             byte *contact = *(byte **)(component + 0x88) + *(long *)(out + 8) * 0x48;
             if (*(long *)(contact + 0x18) == *(long *)(request + 4) && *(long *)(request + 8) == NONE)
             {
                 *(long *)out = *(long *)(request + 4);
-                *(vector3f *)history = *g_4687a4;
+                *(vector3f *)history = *g_real_math_zero_vector3d;
             }
         }
     }

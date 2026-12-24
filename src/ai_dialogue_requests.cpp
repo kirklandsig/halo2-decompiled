@@ -35,7 +35,7 @@ bool ai_dialogue_request_actor_line(short type, long actor_index, s_ai_event_pay
 		if (type != NONE)
 			return vocalization_request(type, unit_index, target_index, NONE, unknown, data);
 
-		s_ai_dialogue_unit *unit = ((s_ai_dialogue_unit_header *)g_4e0300->data)[unit_index & 0xffff].object;
+		s_ai_dialogue_unit *unit = ((s_ai_dialogue_unit_header *)g_object_headers->data)[unit_index & 0xffff].object;
 		s_ai_unit_event event;
 
 		event.unknown00 = 0;
@@ -48,7 +48,7 @@ bool ai_dialogue_request_actor_line(short type, long actor_index, s_ai_event_pay
 	return result;
 }
 
-/* the squads (g_51e9d8, 0x98 bytes) as ai_dialogue_request_squad_line sees them */
+/* the squads (g_squads, 0x98 bytes) as ai_dialogue_request_squad_line sees them */
 struct s_ai_dialogue_squad
 {
 	byte unknown00[0x76];
@@ -62,7 +62,7 @@ struct s_ai_dialogue_squad
 bool ai_dialogue_request_squad_line(long squad_index, short type)
 {
 	bool result = false;
-	s_ai_dialogue_squad *squad = (s_ai_dialogue_squad *)(g_51e9d8->data + (squad_index & 0xffff) * sizeof(s_ai_dialogue_squad));
+	s_ai_dialogue_squad *squad = (s_ai_dialogue_squad *)(g_squads->data + (squad_index & 0xffff) * sizeof(s_ai_dialogue_squad));
 	bool valid = true;
 
 	if (type == 0x77 || type == 0x78)

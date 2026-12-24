@@ -39,7 +39,7 @@ bool __stdcall network_message_of_band_queue(void *link, long address, long type
 
 PRIVATE __forceinline long search_time(void)
 {
-	return g_510548 ? g_51054c : GetTickCount();
+	return g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 }
 
 struct s_online_search_globals
@@ -54,7 +54,7 @@ struct s_online_search_globals
 	long start_time;
 };
 
-s_online_search_globals g_4d8ecc = { 0 };
+s_online_search_globals g_online_search_globals = { 0 };
 
 
 __declspec(noinline) void online_search_stop(void);
@@ -63,84 +63,84 @@ __declspec(noinline) void online_search_stop(void);
 // @retail 0xb31b0
 void online_search_stop(void)
 {
-	if (g_4d8ecc.task_index != NONE)
+	if (g_online_search_globals.task_index != NONE)
 	{
-		online_task_close(g_4d8ecc.task_index);
-		g_4d8ecc.task_index = NONE;
+		online_task_close(g_online_search_globals.task_index);
+		g_online_search_globals.task_index = NONE;
 	}
-	if (g_4d8ecc.qos_handle != NONE)
+	if (g_online_search_globals.qos_handle != NONE)
 	{
-		qos_release(g_4d8ecc.qos_handle);
-		g_4d8ecc.qos_handle = NONE;
+		qos_release(g_online_search_globals.qos_handle);
+		g_online_search_globals.qos_handle = NONE;
 	}
-	g_4d8ecc.active = false;
-	g_4d8ecc.capacity = 0;
-	g_4d8ecc.entries = NULL;
+	g_online_search_globals.active = false;
+	g_online_search_globals.capacity = 0;
+	g_online_search_globals.entries = NULL;
 }
 
 // Starts looking for sessions on the system link into an emptied list; returns whether a search is active.
 // @retail 0xb2e30
 bool system_link_search_start(void *entries, long count)
 {
-	if (!g_4d8ea8.system_link.active && g_transport_globals.initialized && g_transport_globals.started)
+	if (!g_network_link_globals.system_link.active && g_transport_globals.initialized && g_transport_globals.started)
 	{
-		g_4d8ea8.system_link.active = true;
-		g_4d8ea8.system_link.unknown01[0] = 0;
-		*(dword *)&g_4d8ea8.system_link.unknown01[3] = 0;
-		transport_get_random_identifier((byte *)&g_4d8ea8.system_link.session_id);
-		g_4d8ea8.unknown1c = count;
-		g_4d8ea8.unknown20 = entries;
+		g_network_link_globals.system_link.active = true;
+		g_network_link_globals.system_link.unknown01[0] = 0;
+		*(dword *)&g_network_link_globals.system_link.unknown01[3] = 0;
+		transport_get_random_identifier((byte *)&g_network_link_globals.system_link.session_id);
+		g_network_link_globals.unknown1c = count;
+		g_network_link_globals.unknown20 = entries;
 		// Re-read the stored count so its global write stays ahead of the entry clear.
-		memset(entries, 0, (*(long const *)&g_4d8ea8.unknown1c) * 0x784);
+		memset(entries, 0, (*(long const *)&g_network_link_globals.unknown1c) * 0x784);
 	}
-	return g_4d8ea8.system_link.active;
+	return g_network_link_globals.system_link.active;
 }
 
 // Starts looking for sessions online into an emptied list; returns whether a search is active.
 // @retail 0xb3100
 bool online_search_start(void *entries, long count)
 {
-	if (!g_4d8ecc.active)
+	if (!g_online_search_globals.active)
 	{
-		memset(&g_4d8ecc.input, 0, sizeof(g_4d8ecc.input));
-		g_4d8ecc.input.x = NONE;
-		g_4d8ecc.task_index = online_match_search(&g_4d8ecc.input);
-		if (g_4d8ecc.task_index != NONE)
+		memset(&g_online_search_globals.input, 0, sizeof(g_online_search_globals.input));
+		g_online_search_globals.input.x = NONE;
+		g_online_search_globals.task_index = online_match_search(&g_online_search_globals.input);
+		if (g_online_search_globals.task_index != NONE)
 		{
-			g_4d8ecc.active = true;
-			g_4d8ecc.capacity = count;
-			g_4d8ecc.entries = entries;
+			g_online_search_globals.active = true;
+			g_online_search_globals.capacity = count;
+			g_online_search_globals.entries = entries;
 			memset(entries, 0, count * 0x784);
 		}
-		g_4d8ecc.start_time = g_510548 ? g_51054c : GetTickCount();
+		g_online_search_globals.start_time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 	}
-	return g_4d8ecc.active;
+	return g_online_search_globals.active;
 }
 
 // Broadcasts a query every 1.5 seconds and drops sessions not heard from for 2 seconds.
 // @retail 0xb2ea0
 void system_link_search_update(void)
 {
-	if (g_4d8ea8.system_link.active)
+	if (g_network_link_globals.system_link.active)
 	{
-		long last_query = *(long const *)&g_4d8ea8.system_link.unknown01[3];
+		long last_query = *(long const *)&g_network_link_globals.system_link.unknown01[3];
 		if ((long)(search_time() - last_query) > 1500)
 		{
 			s_network_message_session_query query;
 			memset(&query, 0, sizeof(query));
 			query.identifier = 2;
-			query.session_id = g_4d8ea8.system_link.session_id;
+			query.session_id = g_network_link_globals.system_link.session_id;
 			s_network_address_and_port address;
 			address.address_length = 4;
 			address.ipv4_address = 0xffffffff;
 			address.port = 1001;
-			network_message_of_band_queue(g_4d8ea8.gateway, (long)&address, 2, sizeof(query), &query);
+			network_message_of_band_queue(g_network_link_globals.gateway, (long)&address, 2, sizeof(query), &query);
 			long now = search_time();
-			*(long *)&g_4d8ea8.system_link.unknown01[3] = now;
+			*(long *)&g_network_link_globals.system_link.unknown01[3] = now;
 		}
-		for (long i = 0; i < g_4d8ea8.unknown1c; i++)
+		for (long i = 0; i < g_network_link_globals.unknown1c; i++)
 		{
-			byte *entry = (byte *)g_4d8ea8.unknown20 + i * 0x784;
+			byte *entry = (byte *)g_network_link_globals.unknown20 + i * 0x784;
 			if (entry[0])
             {
                 long previous_time = *(long *)(entry + 4);
@@ -148,7 +148,7 @@ void system_link_search_update(void)
                 if ((long)(current_time - previous_time) > 2000)
                 {
                     memset(entry, 0, 0x784);
-                    g_4d8ea8.system_link.unknown01[0] = 1;
+                    g_network_link_globals.system_link.unknown01[0] = 1;
                 }
             }
 		}
@@ -159,15 +159,15 @@ void system_link_search_update(void)
 // @retail 0xb2fc0
 void __stdcall system_link_search_store_reply(s_network_message_session_query const *message)
 {
-	if (g_4d8ea8.system_link.active)
+	if (g_network_link_globals.system_link.active)
 	{
 		byte const *reply = (byte const *)message;
 		long free_index = NONE;
 		long match = NONE;
 		long replacement = NONE;
-		for (long i = 0; i < g_4d8ea8.unknown1c; i++)
+		for (long i = 0; i < g_network_link_globals.unknown1c; i++)
 		{
-			byte *entry = (byte *)g_4d8ea8.unknown20 + i * 0x784;
+			byte *entry = (byte *)g_network_link_globals.unknown20 + i * 0x784;
 			if (!entry[0])
 			{
 				if (free_index == NONE)
@@ -185,14 +185,14 @@ void __stdcall system_link_search_store_reply(s_network_message_session_query co
 		long index = match != NONE ? match : (free_index != NONE ? free_index : (replacement != NONE ? replacement : NONE));
 		if (index != NONE)
 		{
-			byte *entry = (byte *)g_4d8ea8.unknown20 + index * 0x784;
+			byte *entry = (byte *)g_network_link_globals.unknown20 + index * 0x784;
 			if (index != match)
 				memset(entry, 0, 0x784);
 			if (memcmp(entry + 0x70, reply + 0xc, 0x714) != 0)
 			{
 				memcpy(entry + 0x70, reply + 0xc, 0x714);
 				entry[0x6c] = 1;
-				g_4d8ea8.system_link.unknown01[0] = 1;
+				g_network_link_globals.system_link.unknown01[0] = 1;
 			}
 			entry[0] = 1;
 			*(long *)(entry + 4) = search_time();
@@ -209,15 +209,15 @@ __declspec(noinline) void session_search_end(void);
 bool session_search_begin(void)
 {
 	bool result = false;
-	if (!g_4d8f04_globals.sessions)
-		g_4d8f04_globals.sessions = (s_session_search_result *)g_4d8f04_globals.allocator->allocate(g_4d8f04_globals.session_capacity * 0x784);
-	if (g_4d8f04_globals.sessions)
+	if (!g_session_search_globals.sessions)
+		g_session_search_globals.sessions = (s_session_search_result *)g_session_search_globals.allocator->allocate(g_session_search_globals.session_capacity * 0x784);
+	if (g_session_search_globals.sessions)
 	{
-		g_4d8f04_globals.entry_count = g_4d8f04_globals.session_capacity;
-		if (g_4d8f04_globals.online)
-			result = online_search_start(g_4d8f04_globals.sessions, g_4d8f04_globals.session_capacity);
+		g_session_search_globals.entry_count = g_session_search_globals.session_capacity;
+		if (g_session_search_globals.online)
+			result = online_search_start(g_session_search_globals.sessions, g_session_search_globals.session_capacity);
 		else
-			result = system_link_search_start(g_4d8f04_globals.sessions, g_4d8f04_globals.session_capacity);
+			result = system_link_search_start(g_session_search_globals.sessions, g_session_search_globals.session_capacity);
 	}
 	return result;
 }
@@ -226,15 +226,15 @@ bool session_search_begin(void)
 // @retail 0xb3670
 void session_search_end(void)
 {
-	if (g_4d8f04_globals.online)
+	if (g_session_search_globals.online)
 		online_search_stop();
-	else if (g_4d8ea8.system_link.active)
-		g_4d8ea8.system_link.active = false;
-	if (g_4d8f04_globals.sessions)
+	else if (g_network_link_globals.system_link.active)
+		g_network_link_globals.system_link.active = false;
+	if (g_session_search_globals.sessions)
 	{
-		g_4d8f04_globals.allocator->deallocate(g_4d8f04_globals.sessions);
-		g_4d8f04_globals.sessions = NULL;
-		g_4d8f04_globals.entry_count = 0;
+		g_session_search_globals.allocator->deallocate(g_session_search_globals.sessions);
+		g_session_search_globals.sessions = NULL;
+		g_session_search_globals.entry_count = 0;
 	}
 }
 
@@ -281,9 +281,9 @@ bool qos_is_complete(long handle);
 PRIVATE __forceinline s_qos_handle *search_qos_handle(long handle)
 {
 	s_qos_handle *result = NULL;
-	if (g_4cf8d4 && handle != NONE)
+	if (g_qos_attempts_available && handle != NONE)
 	{
-		s_record_pool *data = g_4cf8d8;
+		s_record_pool *data = g_qos_attempts;
 		long index = handle & 0xffff;
 		if (index < data->high_water_index)
 		{
@@ -305,9 +305,9 @@ void online_search_update(void)
 		s_qos_target targets[64];
 	} buffer;
 	byte description[0x714];
-	if (g_4d8ecc.task_index != NONE)
+	if (g_online_search_globals.task_index != NONE)
 	{
-		switch (online_task_poll(g_4d8ecc.task_index))
+		switch (online_task_poll(g_online_search_globals.task_index))
 		{
 		case 0:
 			break;
@@ -315,56 +315,56 @@ void online_search_update(void)
 			break;
 		case 2:
 		{
-			long capacity = g_4d8ecc.capacity;
-			online_match_search_get_results(g_4d8ecc.task_index, buffer.results, (word *)&capacity);
-			memset(g_4d8ecc.entries, 0, g_4d8ecc.capacity * 0x784);
+			long capacity = g_online_search_globals.capacity;
+			online_match_search_get_results(g_online_search_globals.task_index, buffer.results, (word *)&capacity);
+			memset(g_online_search_globals.entries, 0, g_online_search_globals.capacity * 0x784);
 			long count = (word)capacity;
 			for (long i = 0; i < count; i++)
 				session_search_result_initialize((s_online_match_session_info const *)&buffer.results[i],
-					(s_session_search_result *)((byte *)g_4d8ecc.entries + i * 0x784));
-			if (g_4d8ecc.qos_handle != NONE)
+					(s_session_search_result *)((byte *)g_online_search_globals.entries + i * 0x784));
+			if (g_online_search_globals.qos_handle != NONE)
 			{
-				qos_release(g_4d8ecc.qos_handle);
-				g_4d8ecc.qos_handle = NONE;
+				qos_release(g_online_search_globals.qos_handle);
+				g_online_search_globals.qos_handle = NONE;
 			}
 			if ((word)capacity > 0)
 			{
 				for (long i = 0; i < count; i++)
 				{
-					byte *entry = (byte *)g_4d8ecc.entries + i * 0x784;
+					byte *entry = (byte *)g_online_search_globals.entries + i * 0x784;
 					buffer.targets[i].kid = *(XNKID *)(entry + 8);
 					buffer.targets[i].key = *(XNKEY *)(entry + 0x10);
 					buffer.targets[i].xna = *(XNADDR *)(entry + 0x20);
 				}
-				g_4d8ecc.qos_handle = qos_lookup(0, count, 65536, buffer.targets);
+				g_online_search_globals.qos_handle = qos_lookup(0, count, 65536, buffer.targets);
 			}
 		}
 		default:
-			if (g_4d8ecc.task_index != NONE)
+			if (g_online_search_globals.task_index != NONE)
 			{
-				online_task_close(g_4d8ecc.task_index);
-				g_4d8ecc.task_index = NONE;
+				online_task_close(g_online_search_globals.task_index);
+				g_online_search_globals.task_index = NONE;
 			}
 			break;
 		}
 	}
-	if (g_4d8ecc.qos_handle != NONE)
+	if (g_online_search_globals.qos_handle != NONE)
 	{
 		long count = 0;
-		s_qos_handle *lookup = search_qos_handle(g_4d8ecc.qos_handle);
+		s_qos_handle *lookup = search_qos_handle(g_online_search_globals.qos_handle);
 		if (lookup)
 			count = lookup->qos->cxnqos;
 		for (long i = 0; i < count; i++)
 		{
-			long status = qos_target_status(g_4d8ecc.qos_handle, i);
-			s_session_search_result *entry = (s_session_search_result *)((byte *)g_4d8ecc.entries + i * 0x784);
+			long status = qos_target_status(g_online_search_globals.qos_handle, i);
+			s_session_search_result *entry = (s_session_search_result *)((byte *)g_online_search_globals.entries + i * 0x784);
 			if (status != entry->qos_status)
 			{
 				entry->qos_status = status;
 				if (status == 2 || status == 5)
 				{
 					entry->reply_received = true;
-					entry->qos_valid = qos_target_result(g_4d8ecc.qos_handle, i, &entry->qos);
+					entry->qos_valid = qos_target_result(g_online_search_globals.qos_handle, i, &entry->qos);
 					if (entry->qos_valid && entry->qos.data_size > 0)
 					{
 						if (session_description_decode_buffer(entry->qos.data_size, entry->qos.data, description))
@@ -380,12 +380,12 @@ void online_search_update(void)
 					entry->reply_received = true;
 			}
 		}
-		if (qos_is_complete(g_4d8ecc.qos_handle))
+		if (qos_is_complete(g_online_search_globals.qos_handle))
 		{
-			if (g_4d8ecc.qos_handle != NONE)
+			if (g_online_search_globals.qos_handle != NONE)
 			{
-				qos_release(g_4d8ecc.qos_handle);
-				g_4d8ecc.qos_handle = NONE;
+				qos_release(g_online_search_globals.qos_handle);
+				g_online_search_globals.qos_handle = NONE;
 			}
 		}
 	}
@@ -397,15 +397,15 @@ bool session_search_open(long count, c_data_allocator *allocator, bool flag)
 {
 	bool result;
 
-	if (g_4d8f04_globals.active_count <= 0)
+	if (g_session_search_globals.active_count <= 0)
 	{
-		g_4d8f04_globals.session_capacity = count;
-		g_4d8f04_globals.online = flag;
-		g_4d8f04_globals.allocator = allocator;
+		g_session_search_globals.session_capacity = count;
+		g_session_search_globals.online = flag;
+		g_session_search_globals.allocator = allocator;
 	}
 	result = session_search_begin();
 	if (result)
-		g_4d8f04_globals.active_count++;
+		g_session_search_globals.active_count++;
 	return result;
 }
 
@@ -413,12 +413,12 @@ bool session_search_open(long count, c_data_allocator *allocator, bool flag)
 // @retail 0xb35a0
 void session_search_close(void)
 {
-	g_4d8f04_globals.active_count--;
-	if (g_4d8f04_globals.active_count <= 0)
+	g_session_search_globals.active_count--;
+	if (g_session_search_globals.active_count <= 0)
 	{
 		session_search_end();
-		g_4d8f04_globals.session_capacity = 0;
-		g_4d8f04_globals.allocator = NULL;
+		g_session_search_globals.session_capacity = 0;
+		g_session_search_globals.allocator = NULL;
 	}
 }
 

@@ -314,7 +314,7 @@ struct s_graph_tag
 
 inline s_graph_tag *graph_tag_get(long tag_index)
 {
-	return (s_graph_tag *)g_4e3b44[tag_index & 0xffff].bytes;
+	return (s_graph_tag *)g_tag_instances[tag_index & 0xffff].bytes;
 }
 
 inline s_animation *graph_animation_get(s_graph_tag *graph, long index)

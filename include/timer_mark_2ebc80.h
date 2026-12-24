@@ -3,8 +3,8 @@
 // Havok (third-party physics library): marks added to a timing stream that
 // shares the scratch buffer's cursor and limit (include/scratch_2d88a0.h).
 
-extern char *g_480154; // cursor
-extern char *g_480158; // limit
+extern char *g_havok_timing_buffer_cursor; // cursor
+extern char *g_havok_timing_buffer_limit; // limit
 
 // one mark: a label and the low half of the time stamp counter
 struct s_havok_timer_mark
@@ -16,7 +16,7 @@ struct s_havok_timer_mark
 
 __forceinline void timer_append_2ebc80(char const *label)
 {
- s_havok_timer_mark *mark = (s_havok_timer_mark *)g_480154;
+ s_havok_timer_mark *mark = (s_havok_timer_mark *)g_havok_timing_buffer_cursor;
  mark->label = label;
  unsigned long time;
  __asm
@@ -25,11 +25,11 @@ __forceinline void timer_append_2ebc80(char const *label)
   mov time, eax
  }
  mark->time = time;
- g_480154 = (char *)(mark + 1);
+ g_havok_timing_buffer_cursor = (char *)(mark + 1);
 }
 __forceinline void timer_add_2ebc80(char const *label)
 {
- if (g_480154 < g_480158)
+ if (g_havok_timing_buffer_cursor < g_havok_timing_buffer_limit)
   timer_append_2ebc80(label);
 }
 #endif

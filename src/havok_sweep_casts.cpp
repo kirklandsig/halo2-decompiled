@@ -19,7 +19,7 @@ struct s_havok_byte_array
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(char), 0x12);
+			g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(char), 0x12);
 		}
 	}
 };
@@ -34,7 +34,7 @@ struct s_havok_stack_byte_array : s_havok_byte_array
 };
 
 // the largest quantized corner a moving box may have
-static __declspec(align(16)) const float g_4125f0[4] = {65531.0f, 65531.0f, 65531.0f, 65531.0f};
+static __declspec(align(16)) const float g_havok_sweep_cast_ceiling[4] = {65531.0f, 65531.0f, 65531.0f, 65531.0f};
 
 // the moving box: its centre at the start and at the end, its half extent,
 // and the axes to start from (the sweep's own when null)
@@ -99,7 +99,7 @@ struct s_havok_long_array
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(long), 0x12);
+			g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(long), 0x12);
 		}
 	}
 };
@@ -159,7 +159,7 @@ void c_havok_axis_sweep::havok_sweep_cast_rays(s_havok_sweep_ray_bundle const *r
 	__declspec(align(16)) unsigned long start_words[4];
 	{
 		s_havok_quantized_corner words;
-		quantize_corner_2e1090(rays->start, lower_offset, scale, *(__m128 const *)g_4125e0, *(__m128 const *)g_4125f0, words);
+		quantize_corner_2e1090(rays->start, lower_offset, scale, *(__m128 const *)g_havok_sweep_coordinate_floor, *(__m128 const *)g_havok_sweep_cast_ceiling, words);
 		start_words[0] = words.words[0];
 		start_words[1] = words.words[1];
 		start_words[2] = words.words[2];
@@ -400,12 +400,12 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *ray,
 	__m128 upper = _mm_add_ps(ray->from, ray->extent);
 	{
 		s_havok_quantized_corner words;
-		quantize_corner_2e1090(lower, lower_offset, scale, *(__m128 const *)g_4125e0, *(__m128 const *)g_4125f0, words);
+		quantize_corner_2e1090(lower, lower_offset, scale, *(__m128 const *)g_havok_sweep_coordinate_floor, *(__m128 const *)g_havok_sweep_cast_ceiling, words);
 		lower_words.bits[0] = words.words[0];
 		lower_words.bits[1] = words.words[1];
 		lower_words.bits[2] = words.words[2];
 		lower_words.bits[3] = words.words[3];
-		quantize_corner_2e1090(upper, lower_offset, scale, *(__m128 const *)g_4125e0, *(__m128 const *)g_4125f0, words);
+		quantize_corner_2e1090(upper, lower_offset, scale, *(__m128 const *)g_havok_sweep_coordinate_floor, *(__m128 const *)g_havok_sweep_cast_ceiling, words);
 		upper_words[0] = words.words[0];
 		upper_words[1] = words.words[1];
 		upper_words[2] = words.words[2];

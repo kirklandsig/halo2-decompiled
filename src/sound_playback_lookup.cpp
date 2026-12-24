@@ -83,7 +83,7 @@ byte *sound_definition_get_platform_playback(s_object_ref *ref);
 
 static inline s_tag_instance_view *tag_instances(void)
 {
-	return (s_tag_instance_view *)g_4e3b44;
+	return (s_tag_instance_view *)g_tag_instances;
 }
 
 static inline byte *tag_get_data(long tag_index)
@@ -107,7 +107,7 @@ static __forceinline s_sound_class_definition *sound_class_lookup(long tag_index
 		}
 		else
 		{
-			result = (s_sound_class_definition *)g_51ebd4->entries34 + definition->class_index;
+			result = (s_sound_class_definition *)g_sound_globals_definition->entries34 + definition->class_index;
 		}
 	}
 	return result;
@@ -171,14 +171,14 @@ long sound_platform_playback_from_label(long label)
 			return 0xc0000000;
 		}
 
-		long index = sound_find_platform_playback(((s_scenario_sounds *)g_4e0350)->playback_tag_index, label);
+		long index = sound_find_platform_playback(((s_scenario_sounds *)g_scenario)->playback_tag_index, label);
 		if (index != NONE)
 		{
 			result = (index & 0x3fffffff) | 0x80000000;
 		}
 		if (result == NONE)
 		{
-			s_tag_header_globals_view *globals = (s_tag_header_globals_view *)g_4e034c;
+			s_tag_header_globals_view *globals = (s_tag_header_globals_view *)g_globals_tag;
 			if (globals->header && globals->header_alt)
 			{
 				index = sound_find_platform_playback(globals->header_alt->playback_tag_index, label);
@@ -215,7 +215,7 @@ void *sound_get_platform_playback(long tag_index, long handle)
 			break;
 		case 1:
 			{
-				s_tag_header_globals_view *globals = (s_tag_header_globals_view *)g_4e034c;
+				s_tag_header_globals_view *globals = (s_tag_header_globals_view *)g_globals_tag;
 				if (globals->header && globals->header_alt)
 				{
 					playback_tag_index = globals->header_alt->playback_tag_index;
@@ -228,7 +228,7 @@ void *sound_get_platform_playback(long tag_index, long handle)
 			}
 			break;
 		case 2:
-			playback_tag_index = ((s_scenario_sounds *)g_4e0350)->playback_tag_index;
+			playback_tag_index = ((s_scenario_sounds *)g_scenario)->playback_tag_index;
 			if (playback_tag_index != NONE)
 			{
 				s_platform_playback_block *block = (s_platform_playback_block *)tag_get_data(playback_tag_index);

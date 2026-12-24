@@ -44,7 +44,7 @@ public:
 
 	static void operator delete(void *block)
 	{
-		g_480118->allocate((long)block, ((c_havok_overlap_listener *)block)->allocation_size, 0x10);
+		g_havok_memory_allocator->allocate((long)block, ((c_havok_overlap_listener *)block)->allocation_size, 0x10);
 	}
 };
 

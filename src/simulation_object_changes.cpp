@@ -10,7 +10,7 @@
 
 #define k_real_epsilon 0.0001f
 
-/* the position bounds in the match globals (g_4e0348) */
+/* the position bounds in the match globals (g_loaded_level_section) */
 struct s_position_bounds
 {
 	byte unknown00[0x34];
@@ -86,7 +86,7 @@ struct s_model_constraint_info_view
 	byte *entries;
 };
 
-#define OBJECT(index) (*(s_object_replicated_fields_view **)((byte *)g_4e0300->data + 8 + ((index) & 0xffff) * 12))
+#define OBJECT(index) (*(s_object_replicated_fields_view **)((byte *)g_object_headers->data + 8 + ((index) & 0xffff) * 12))
 
 #define PIN_REAL(value, minimum, maximum) ((minimum) > (value) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 
@@ -129,7 +129,7 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 	{
 		if (flags & 0x2)
 		{
-			s_position_bounds *bounds = (s_position_bounds *)g_4e0348;
+			s_position_bounds *bounds = (s_position_bounds *)g_loaded_level_section;
 			point3f position;
 			position.x = PIN_REAL(object->position.x, bounds->x_min, bounds->x_max);
 			position.y = PIN_REAL(object->position.y, bounds->y_min, bounds->y_max);
@@ -233,11 +233,11 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 
 	if (flags & 0x200)
 	{
-		s_object_state_definition_view *definition = (s_object_state_definition_view *)g_4e3b44[object->tag_index & 0xffff].bytes;
+		s_object_state_definition_view *definition = (s_object_state_definition_view *)g_tag_instances[object->tag_index & 0xffff].bytes;
 		long value = 0;
 		if (definition->child_tag_index != NONE)
 		{
-			s_model_constraint_info_view *child = (s_model_constraint_info_view *)g_4e3b44[definition->child_tag_index & 0xffff].bytes;
+			s_model_constraint_info_view *child = (s_model_constraint_info_view *)g_tag_instances[definition->child_tag_index & 0xffff].bytes;
 			if (child->count > 0)
 			{
 				value = *(long *)(child->entries + 0xe0);
@@ -271,22 +271,22 @@ bool simulation_object_states_match(long state_a, long state_b, c_object_type_de
     s_object_state *a = (s_object_state *)state_a;
     s_object_state *b = (s_object_state *)state_b;
     bool result = simulation_positions_close(16, (real const *)&a->position, (real const *)&b->position);
-    b->position = *g_468788;
+    b->position = *g_real_math_origin3d;
     a->position = b->position;
     result = result && forward_and_up_match(&a->forward, &a->up, &b->forward, &b->up);
-    b->forward = *g_4687a4;
-    a->forward = *g_4687a4;
-    b->up = *g_4687a4;
-    a->up = *g_4687a4;
+    b->forward = *g_real_math_zero_vector3d;
+    a->forward = *g_real_math_zero_vector3d;
+    b->up = *g_real_math_zero_vector3d;
+    a->up = *g_real_math_zero_vector3d;
     result = result && fabs(b->scalar - a->scalar) < 0.07874015718698502f;
     b->scalar = 0.0f;
     a->scalar = 0.0f;
     result = result && vectors_match_when_encoded(&a->vector_a, &b->vector_a, 0.03f, 350.0f, 10);
-    b->vector_a = *g_4687a4;
-    a->vector_a = *g_4687a4;
+    b->vector_a = *g_real_math_zero_vector3d;
+    a->vector_a = *g_real_math_zero_vector3d;
     result = result && vectors_match_when_encoded(&a->vector_b, &b->vector_b, 0.03f, 30.0f, 8);
-    b->vector_b = *g_4687a4;
-    a->vector_b = *g_4687a4;
+    b->vector_b = *g_real_math_zero_vector3d;
+    a->vector_b = *g_real_math_zero_vector3d;
     result = result && fabs(b->bounded_a - a->bounded_a) < 0.007874015718698502f;
     b->bounded_a = 0.0f;
     a->bounded_a = 0.0f;

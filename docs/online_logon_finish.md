@@ -11,14 +11,14 @@ has a declaration (`src/online_tasks.cpp:807`) and a stub that returns
 callers are the logon tasks' update functions in `src/online_tasks.cpp`
 (see [The callers](#the-callers)). It:
 
-1. Gives up with result 5 unless the logon task `g_467214` exists and
+1. Gives up with result 5 unless the logon task `g_online_logon_task_index` exists and
    `online_task_get_logon_status` reports it established (1).
 2. Gives up with result 10 if `XOnlineGetLogonUsers` returns no users.
 3. Reads the users' logon status: from the current users for a logon task
    (`type` 0), from the task's results for a change of users (`type` 1).
-   Status 1 (a user has a message) sets `g_50944f`. Status 2 (an account
+   Status 1 (a user has a message) sets `g_online_logon_message_waiting`. Status 2 (an account
    needs management) marks the task failed and ends with result 2.
-4. Asks `XOnlineGetServiceInfo` about each of the 13 services in `g_467178`
+4. Asks `XOnlineGetServiceInfo` about each of the 13 services in `g_online_logon_service_table`
    and stores the answer in the service's `connect`. A service that fails
    and has `unknown04` set ends the function with result 10.
 5. Refreshes the users' mute lists, clears their presence, starts the voice
@@ -67,7 +67,7 @@ two pushes. The registers through the body:
 | `edi` | the users from `XOnlineGetLogonUsers` (`0x6c017`), then the slot from `player_slot_find_online_user` (`0x6c0b8`) |
 | `esi` | the service table's byte offset in the loop (`0x6c045`–`0x6c0a0`), then each file's header for `0x80f70` |
 
-`eax` carries `g_467214` from `0x6bff0` into `0x6cd50`, which takes its index
+`eax` carries `g_online_logon_task_index` from `0x6bff0` into `0x6cd50`, which takes its index
 in `eax` (see [Existing declarations](#existing-declarations)).
 
 ### The callers
@@ -103,13 +103,13 @@ of `+2`, `or byte ptr [ebp + 2], 0x20`, `0x6c067`) and writes `result`
 (`src/online_logon.cpp:294`) and a change-of-users task with `type` 1
 (`:324`).
 
-**The logon** is `g_467214` (`src/online_tasks.cpp:547`), the index of the
+**The logon** is `g_online_logon_task_index` (`src/online_tasks.cpp:547`), the index of the
 logon task, `NONE` when there is none. The function tests this task's status,
-whichever task it was passed. `g_50944f` (`src/online_tasks.cpp:549`) means a
+whichever task it was passed. `g_online_logon_message_waiting` (`src/online_tasks.cpp:549`) means a
 user has a message: `function_6cd53` sets it (`:575`), `0x6c8b0` clears it
 when a logon starts (`src/online_logon.cpp:289`, `:319`).
 
-**The services** are `g_467178` (`src/online_logon.cpp:26`), 13
+**The services** are `g_online_logon_service_table` (`src/online_logon.cpp:26`), 13
 `s_online_service` records of `0xc` bytes (`:17`): `service_id` at `+0`
 (read at `0x6c047`), `unknown04` at `+4` (`0x6c082`, as `0x46717c` plus the
 offset), `connect` at `+8` (`0x6c059`, `0x6c08a`, as `0x467180` plus the
@@ -124,7 +124,7 @@ repo's comment calls "not a Live service" (`:16`). `0x6d220` later reads
 (`include/pending_messages.h:18`): `state` at `+0xa` (`0x80f73`), `kind` at
 `+8` (`0x80f7a`), `unknown10` at `+0x10` (`0x80f86`), `values` at `+0x14`
 (`0x80f83`–`0x80f9b`). Retail's initial data for the three, and for
-`g_479750` (`src/bungienet_user_settings.cpp:115`), the header the repo does declare as
+`g_bungienet_user_settings_request` (`src/bungienet_user_settings.cpp:115`), the header the repo does declare as
 one, has one shape (dwords from `+0`):
 
 | Global | `+0` definition (its file) | `+4` | `+8` (`kind`, `state`) | `+0xc` | `+0x10` | `+0x14`, `+0x18`, `+0x1c` | `+0x20` | `+0x24` | `+0x28` | `+0x2c` |
@@ -135,9 +135,9 @@ one, has one shape (dwords from `+0`):
 | `0x479750` | `0x46729c` (`bungienet_user.dat`) | 0 | 1, 0 | 0 | -1 | -1, -1, 0 | -1 | `0x4d8800` | `0x314` | 0 |
 
 Each definition's second dword points at the file name, a wide string. The
-repo defines three of the four definitions as wholes: `g_467140`
-(`src/network_tuning_defaults.cpp:854`), `g_46729c` (`src/bungienet_user_settings.cpp:110`) and
-`g_4672bc` (`src/online_daily_message.cpp:202`). Of the hopper's, `0x46dd64`, it
+repo defines three of the four definitions as wholes: `g_network_configuration_file_definition`
+(`src/network_tuning_defaults.cpp:854`), `g_bungienet_user_settings_definition` (`src/bungienet_user_settings.cpp:110`) and
+`g_message_of_the_day_definition` (`src/online_daily_message.cpp:202`). Of the hopper's, `0x46dd64`, it
 names only the two handler slots at `+0x10` and `+0x18` (`g_46dd74`,
 `g_46dd7c`, `src/matchmaking_hopper_list.cpp:944`–`:945`). How the repo names the headers
 themselves is under [Findings](#findings-about-existing-names).
@@ -146,8 +146,8 @@ themselves is under [Findings](#findings-about-existing-names).
 
 ### The logon (`0x6bff0`–`0x6c01b`)
 
-`g_467214 == NONE` jumps to `0x6c157` (result 5). Otherwise `0x6c006` calls
-`online_task_get_logon_status` with `g_467214` still in `eax`, and any result
+`g_online_logon_task_index == NONE` jumps to `0x6c157` (result 5). Otherwise `0x6c006` calls
+`online_task_get_logon_status` with `g_online_logon_task_index` still in `eax`, and any result
 but 1 (`dec eax; jne`, `0x6c00b`) also goes to `0x6c157`. `0x6c012` calls
 `XOnlineGetLogonUsers` (`0x3a0671`); a null pointer goes to `0x6c140`
 (result 10). The pointer is the library's own array, kept in `edi`; it is not
@@ -161,7 +161,7 @@ type calls `online_task_get_change_logon_status` with `task` in `ecx`
 management) (`src/online_logon.cpp:92`–`:133`). `0x6c036` sets `ebx` to 1
 and compares the status against it:
 
-- **1:** `g_50944f = true` (`mov byte ptr [0x50944f], bl`, `0x6c03f`), then
+- **1:** `g_online_logon_message_waiting = true` (`mov byte ptr [0x50944f], bl`, `0x6c03f`), then
   the services.
 - **2** (`0x6c062`): sets `task->flag_bits.failed`, sets `result` to 2, stores
   it in `task->result` twice (`0x6c06d` and `0x6c075`) and returns `false`
@@ -224,7 +224,7 @@ bool __stdcall online_logon_finish(s_online_operation_record *task)
 	long status;
 	long controller;
 
-	if (g_467214 == NONE || online_task_get_logon_status(g_467214) != 1)
+	if (g_online_logon_task_index == NONE || online_task_get_logon_status(g_online_logon_task_index) != 1)
 	{
 		result = 5;
 		goto done;
@@ -239,7 +239,7 @@ bool __stdcall online_logon_finish(s_online_operation_record *task)
 		: online_task_get_change_logon_status(task);
 	result = 1;
 	if (status == 1)
-		g_50944f = true;
+		g_online_logon_message_waiting = true;
 	else if (status == 2)
 	{
 		task->flag_bits.failed = true;
@@ -249,12 +249,12 @@ bool __stdcall online_logon_finish(s_online_operation_record *task)
 	}
 	for (long i = 0; i < k_online_service_count; i++)
 	{
-		if (SUCCEEDED(XOnlineGetServiceInfo(g_467178[i].service_id, NULL)))
-			g_467178[i].connect = true;
+		if (SUCCEEDED(XOnlineGetServiceInfo(g_online_logon_service_table[i].service_id, NULL)))
+			g_online_logon_service_table[i].connect = true;
 		else
 		{
-			g_467178[i].connect = false;
-			if (g_467178[i].unknown04)
+			g_online_logon_service_table[i].connect = false;
+			if (g_online_logon_service_table[i].unknown04)
 			{
 				result = 10;
 				goto done;
@@ -288,7 +288,7 @@ seen as `s_pending_message_header *`; the repo has no such names yet (see
 ### Code-shape notes
 
 - **`result = 1` before the status tests.** `ebx` is set to 1 at `0x6c036`
-  and the status is compared with `cmp eax, ebx`; `g_50944f` is stored from
+  and the status is compared with `cmp eax, ebx`; `g_online_logon_message_waiting` is stored from
   `bl`. The constant may be the compiler's choice, but it fits a `result = 1`
   ahead of the tests.
 - **The double store** at `0x6c06d` (`eax`, the status) and `0x6c075` (`ebx`)
@@ -297,7 +297,7 @@ seen as `s_pending_message_header *`; the repo has no such names yet (see
   (`src/online_tasks.cpp:581`), followed by the shared tail's.
 - **`!= 1`** compiles to `dec eax; jne` (`0x6c00b`).
 - **The loop** is strength-reduced to a byte offset in `esi` against three
-  absolute bases (`0x467178`, `0x46717c`, `0x467180`), as `g_467178[i].<field>`
+  absolute bases (`0x467178`, `0x46717c`, `0x467180`), as `g_online_logon_service_table[i].<field>`
   gives. The test of `unknown04` (`0x6c088`) is scheduled before the
   `connect = 0` store, with the branch after it (`0x6c091`); either an
   `if`/`else` as above or a `connect = false` ahead of a `FAILED` test fits.
@@ -345,21 +345,21 @@ slot from `player_slot_find_online_user`.
 
 - **One header type, four names.** Retail passes `0x477058`, `0x47d8f4` and
   `0x479780` to `0x80f70` as `s_pending_message_header`s, their initial data
-  matches `g_479750`'s field for field ([Data](#data)), and `0x6cb60` clears
+  matches `g_bungienet_user_settings_request`'s field for field ([Data](#data)), and `0x6cb60` clears
   bit 1 of the `+4` flags of all three (`and word ptr [0x479784], ax`,
   `[0x47d8f8]`, `[0x47705c]`; `0x6cbf4`–`0x6cc02`). The repo describes them
   four ways:
-  - `g_479750` as `s_pending_message_header` (`include/pending_messages.h:18`),
+  - `g_bungienet_user_settings_request` as `s_pending_message_header` (`include/pending_messages.h:18`),
     `0x2c` bytes;
-  - `g_477058` as `s_online_file` (`include/network_configuration_records.h:373`), which
+  - `g_network_configuration_online_file` as `s_online_file` (`include/network_configuration_records.h:373`), which
     lines up with the header (`unknown8` the `kind` and `state`, `unknown20`
     the `pending_index`, `buffer` and `buffer_size` the `data` and `size`) and
     adds `unknown2c`;
-  - `g_47d8f4` as `s_game_variant_globals` (`src/matchmaking_hopper_list.cpp:41`, and
+  - `g_matchmaking_hopper_request` as `s_game_variant_globals` (`src/matchmaking_hopper_list.cpp:41`, and
     copies in `src/online_logon.cpp:343` and `src/session_local_users.cpp:1462`):
     its `flags` is the header's `+4`, `count` its `kind` and `state` its
     `state`. The file is `multiplayer_hopper.dat`. The repo half knows this
-    already: `src/matchmaking_hopper_list.cpp:370` says "g_47d8f4 starts with a
+    already: `src/matchmaking_hopper_list.cpp:370` says "g_matchmaking_hopper_request starts with a
     pending message request" and `:381` casts it to
     `s_pending_message_header *`; and the hopper definition's `+0x10` and
     `+0x18` slots, `g_46dd74` and `g_46dd7c` (`:944`–`:945`), hold
@@ -376,12 +376,12 @@ slot from `player_slot_find_online_user`.
     (`src/online_daily_message.cpp:214`, `+8` and `+4`). Nothing in `src/` or
     `include/` names `0x479780`–`0x479783`.
 
-  The repo's `g_47d8f4` (`src/matchmaking_hopper_list.cpp:49`, `0xc` bytes) and
+  The repo's `g_matchmaking_hopper_request` (`src/matchmaking_hopper_list.cpp:49`, `0xc` bytes) and
   `g_479784` (`src/online_daily_message.cpp:17`, 8 bytes) also have no initializer,
   where retail's two `0x30`-byte headers start with the non-zero data in the
   [Data](#data) table.
-- **The header is `0x30` bytes.** `g_479750` and the header at `0x479780` are
-  `0x30` apart, `g_479750`'s `+0x2c` is 0 in retail, and `s_online_file`
+- **The header is `0x30` bytes.** `g_bungienet_user_settings_request` and the header at `0x479780` are
+  `0x30` apart, `g_bungienet_user_settings_request`'s `+0x2c` is 0 in retail, and `s_online_file`
   has the `+0x2c` field (`unknown2c`) that `s_pending_message_header` lacks.
   For the two `kind` 4 files, which have no buffer, `+0x2c` is `0x20000` and
   `0x8000`.

@@ -91,7 +91,7 @@ void c_havok_box_pair_transform::havok_box_compute_relative_transform()
 	first_centre.set_inverse_rotated((s_havok_box_pose const *)relative, &offset.value);
 }
 
-static __declspec(align(16)) const unsigned long g_455940[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
+static __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
 
 // whether two boxes overlap, returned through a hidden pointer
 class c_havok_box_overlap_result
@@ -184,7 +184,7 @@ c_havok_box_overlap_result c_havok_box_box_overlap_view::havok_box_pair_is_overl
 	__m128 const parallel_limit = _mm_set_ss(999.99994f);
 	__m128 const parallel_separation = _mm_set_ss(-1e17f);
 	int separated;
-	__m128 const mask = *(__m128 const *)g_455940;
+	__m128 const mask = *(__m128 const *)g_havok_vector_absolute_value_mask;
 	__m128 a[3];
 	a[0] = _mm_and_ps(axes[0], mask);
 	a[1] = _mm_and_ps(axes[1], mask);
@@ -198,7 +198,7 @@ c_havok_box_overlap_result c_havok_box_box_overlap_view::havok_box_pair_is_overl
 		__m128 const y = _mm_mul_ps(a[1], _mm_shuffle_ps(second, second, 0x55));
 		__m128 const x = _mm_mul_ps(a[0], _mm_shuffle_ps(second, second, 0x00));
 		__m128 const span = _mm_add_ps(_mm_add_ps(_mm_add_ps(x, y), z), first_extents);
-		first_reach.value = _mm_sub_ps(_mm_and_ps(second_centre, *(__m128 const *)g_455940), span);
+		first_reach.value = _mm_sub_ps(_mm_and_ps(second_centre, *(__m128 const *)g_havok_vector_absolute_value_mask), span);
 	}
 	float const limit = tolerance;
 	havok_vector_threshold_mask(&first_reach.value, &limit, &separated);
@@ -226,7 +226,7 @@ c_havok_box_overlap_result c_havok_box_box_overlap_view::havok_box_pair_is_overl
 		__m128 const y = _mm_mul_ps(row_1, _mm_shuffle_ps(first, first, 0x55));
 		__m128 const x = _mm_mul_ps(row_0, _mm_shuffle_ps(first, first, 0x00));
 		__m128 const span = _mm_add_ps(_mm_add_ps(_mm_add_ps(x, y), z), view->second_extents);
-		reach.value = _mm_sub_ps(_mm_and_ps(view->first_centre, *(__m128 const *)g_455940), span);
+		reach.value = _mm_sub_ps(_mm_and_ps(view->first_centre, *(__m128 const *)g_havok_vector_absolute_value_mask), span);
 		havok_vector_threshold_mask(&reach.value, &limit, &separated);
 		if (separated)
 		{

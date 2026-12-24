@@ -57,9 +57,9 @@ extern "C" void __cdecl port_level_state_of(D3DPIXELSHADERDEF *program, D3DBaseT
 struct s_tag_instance;
 struct s_match_globals;
 struct s_palette_source_globals;
-s_tag_instance *g_4e3b44;
-s_match_globals *g_4e0348;
-s_palette_source_globals *g_4e0350;
+s_tag_instance *g_tag_instances;
+s_match_globals *g_loaded_level_section;
+s_palette_source_globals *g_scenario;
 extern "C" void __cdecl port_vulkan_pipeline_counts(unsigned long counts[5]);
 
 static void *g_device;
@@ -454,10 +454,10 @@ int main(int count, char **words)
 	quiet(64);
 	port_vulkan_pipeline_counts(given);
 	levels = port_own_passes(2, rank, count_pass, NULL);
-	g_4e3b44 = (s_tag_instance *)port_video_alloc(4096, 4096);
-	memset(g_4e3b44, 0, 4096);
-	g_4e0348 = (s_match_globals *)g_4e3b44;
-	g_4e0350 = (s_palette_source_globals *)g_4e3b44;
+	g_tag_instances = (s_tag_instance *)port_video_alloc(4096, 4096);
+	memset(g_tag_instances, 0, 4096);
+	g_loaded_level_section = (s_match_globals *)g_tag_instances;
+	g_scenario = (s_palette_source_globals *)g_tag_instances;
 	at_draws = draw_all(sums_again, made);
 	unlike = memcmp(sums, sums_again, sizeof(sums)) != 0;
 	D3DDevice_Swap(0);
@@ -467,11 +467,11 @@ int main(int count, char **words)
 	   as they may be */
 	quiet(24);
 	{
-		s_tag_instance *tags = g_4e3b44;
-		g_4e3b44 = NULL;
+		s_tag_instance *tags = g_tag_instances;
+		g_tag_instances = NULL;
 		D3DDevice_Clear(0, NULL, 0xf3, 0, 1.0f, 0);
 		D3DDevice_Swap(0);
-		g_4e3b44 = tags;
+		g_tag_instances = tags;
 		D3DDevice_Clear(0, NULL, 0xf3, 0, 1.0f, 0);
 	}
 	quiet(16);

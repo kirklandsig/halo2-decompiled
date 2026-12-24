@@ -3,7 +3,7 @@
 
 /* MISSION_OBJECTIVES.H: the campaign's five objectives, as the pause screen lists
    them (an empty box when shown, a checked box when completed). Their
-   states live in the game state at g_502248; the scripts show and complete
+   states live in the game state at g_mission_objective_states; the scripts show and complete
    them up to an index. */
 
 enum e_mission_objective_state

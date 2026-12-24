@@ -1,6 +1,6 @@
 // @flags /O1 /Ob1 /arch:SSE /Gr
 #include "view_context_storage.h"
-/* HUD_SCRIPTED_WAYPOINTS.CPP: the navigation points of the HUD (g_5023f8): four
+/* HUD_SCRIPTED_WAYPOINTS.CPP: the navigation points of the HUD (g_hud_player_waypoints): four
    points for each local user, each naming an object, a type and a team */
 
 #include "base_definitions.h"
@@ -32,17 +32,17 @@ struct s_nav_point_player
 	byte unknownc1[0x21c - 0xc1];
 };
 
-s_nav_points *g_5023f8;
+s_nav_points *g_hud_player_waypoints;
 
 static inline s_nav_point_player *nav_point_player_get(long player_index)
 {
-	return (s_nav_point_player *)(g_4e8c24->data + (player_index & 0xffff) * sizeof(s_nav_point_player));
+	return (s_nav_point_player *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_nav_point_player));
 }
 
 // @retail 0x24d6c7
 void hud_nav_points_initialize()
 {
-	g_5023f8 = (s_nav_points *)game_state_reserve_block("unknown", "unknown", 4 * sizeof(s_nav_points));
+	g_hud_player_waypoints = (s_nav_points *)game_state_reserve_block("unknown", "unknown", 4 * sizeof(s_nav_points));
 }
 
 // Adds a local navigation point or updates its type and height if the object or flag is already marked.
@@ -55,7 +55,7 @@ void hud_nav_set_player_waypoint(long player_index, short type, short team, long
 
 		if (user_index != NONE && object_index != NONE && type != NONE)
 		{
-			s_nav_points *points = &g_5023f8[user_index];
+			s_nav_points *points = &g_hud_player_waypoints[user_index];
 			short free_index = NONE;
 			short i;
 
@@ -92,7 +92,7 @@ void __stdcall hud_set_team_waypoint(short type, short player_team, short is_obj
 {
 	s_data_datum_iterator iterator;
 
-	iterator.data = g_4e8c24;
+	iterator.data = g_player_records;
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
 	while (data_datum_iterator_next(&iterator))
@@ -114,7 +114,7 @@ void hud_nav_remove_player_waypoint(long player_index, short team, long object_i
 
 		if (user_index != NONE && object_index != NONE)
 		{
-			s_nav_points *points = &g_5023f8[user_index];
+			s_nav_points *points = &g_hud_player_waypoints[user_index];
 
 			for (short i = 0; i < 4; i++)
 			{
@@ -138,7 +138,7 @@ void __stdcall hud_remove_team_waypoint(short player_team, short is_object, long
 {
 	s_data_datum_iterator iterator;
 
-	iterator.data = g_4e8c24;
+	iterator.data = g_player_records;
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
 	while (data_datum_iterator_next(&iterator))
@@ -184,12 +184,12 @@ struct s_nav_point_scenario_view
 // @retail 0x24d8d3
 void __stdcall hud_nav_refresh_waypoint_visibility(long local_player_index)
 {
-	s_nav_points *points = &g_5023f8[local_player_index];
+	s_nav_points *points = &g_hud_player_waypoints[local_player_index];
 	long unit_index;
 	if (local_player_is_active(local_player_index))
 	{
 		long player_index = player_get_index(local_player_index);
-		unit_index = *(long *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c + 0x2c);
+		unit_index = *(long *)(g_player_records->data + (player_index & 0xffff) * 0x21c + 0x2c);
 	}
 	else
 		unit_index = NONE;
@@ -207,7 +207,7 @@ void __stdcall hud_nav_refresh_waypoint_visibility(long local_player_index)
 				switch (point->team)
 				{
 				case 0:
-					destination = ((s_nav_point_scenario_view *)g_4e0350)->field_1e4[point->object_index].field_24;
+					destination = ((s_nav_point_scenario_view *)g_scenario)->field_1e4[point->object_index].field_24;
 					break;
 				case 1:
 				{
@@ -248,13 +248,13 @@ void hud_nav_points_draw(long arg_0)
 		if (local_player_is_active(arg_0))
 		{
 			long local_1 = player_get_index(arg_0);
-			local_0 = *(long *)(g_4e8c24->data + (local_1 & 0xffff) * 0x21c + 0x2c);
+			local_0 = *(long *)(g_player_records->data + (local_1 & 0xffff) * 0x21c + 0x2c);
 		}
 		else
 			local_0 = NONE;
-		if (local_0 != NONE && *(long *)((byte *)g_510c94 + 0x120) != NONE)
+		if (local_0 != NONE && *(long *)((byte *)g_hud_tag_settings + 0x120) != NONE)
 		{
-			s_nav_points *local_2 = &g_5023f8[arg_0];
+			s_nav_points *local_2 = &g_hud_player_waypoints[arg_0];
 			for (long local_3 = 0; (short)local_3 < 4; ++local_3)
 			{
 				s_nav_point *local_4 = &local_2->points[(short)local_3];
@@ -265,7 +265,7 @@ void hud_nav_points_draw(long arg_0)
 					switch (local_4->team)
 					{
 					case 0:
-						local_5 = ((s_nav_point_scenario_view *)g_4e0350)->field_1e4[local_4->object_index].field_24;
+						local_5 = ((s_nav_point_scenario_view *)g_scenario)->field_1e4[local_4->object_index].field_24;
 						break;
 					case 1:
 						if (!object_try_get(local_4->object_index, NONE))

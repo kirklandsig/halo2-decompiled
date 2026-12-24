@@ -10,28 +10,28 @@
 #include "data_iterator.h"
 #include "unit_recording_playback.h"
 
-s_record_pool *g_4f5724;
+s_record_pool *g_unit_recording_playbacks;
 
 // Allocates the pool for recorded animation playback.
 // @retail 0x1fb2f0
 void recorded_animation_allocate_pool(void)
 {
-	g_4f5724 = data_new_inlined("recorded animations", 1, sizeof(s_recorded_animation), 0, g_510c2c);
+	g_unit_recording_playbacks = data_new_inlined("recorded animations", 1, sizeof(s_recorded_animation), 0, g_game_state_allocator);
 }
 
 // Enables the recorded animation pool and clears its entries at map start.
 // @retail 0x1fb330
 void recorded_animation_map_begin(void)
 {
-	g_4f5724->valid = true;
-	record_pool_release_all(g_4f5724);
+	g_unit_recording_playbacks->valid = true;
+	record_pool_release_all(g_unit_recording_playbacks);
 }
 
 // Marks the recorded animation pool invalid when the map ends.
 // @retail 0x1fb350
 void recorded_animation_map_end(void)
 {
-	g_4f5724->valid = false;
+	g_unit_recording_playbacks->valid = false;
 }
 
 /* whether a recorded animation that has not finished plays on the object */
@@ -44,10 +44,10 @@ bool recorded_animation_playing(long object_index)
 	s_recorded_animation *animation;
 	bool result = false;
 
-	iterator.data = g_4f5724;
+	iterator.data = g_unit_recording_playbacks;
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
-	while ((animation = (s_recorded_animation *)recorded_animation_iterator_next(&iterator, g_4f5724)) != 0)
+	while ((animation = (s_recorded_animation *)recorded_animation_iterator_next(&iterator, g_unit_recording_playbacks)) != 0)
 	{
 		if (animation->object_index == object_index && !(animation->flags & 1))
 		{
@@ -88,7 +88,7 @@ s_recorded_animation *recorded_animation_find(long *datum_index, long object_ind
 	s_recorded_animation *result = 0;
 	long found_index = NONE;
 
-	iterator.data = g_4f5724;
+	iterator.data = g_unit_recording_playbacks;
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
 	while ((animation = (s_recorded_animation *)recorded_animation_iterator_next(&iterator, iterator.data)) != 0)
@@ -117,7 +117,7 @@ long recorded_animation_get_frames(long object_index)
 
 	if (animation && animation->object_index == object_index)
 	{
-		frames = (real)animation->ticks * g_510c54->rate * 30.0f;
+		frames = (real)animation->ticks * g_game_time_globals->rate * 30.0f;
 		result = real_to_long(frames);
 	}
 
@@ -125,12 +125,12 @@ long recorded_animation_get_frames(long object_index)
 }
 
 /* the codecs of each recording version (1..4) */
-extern s_recorded_animation_version const *const g_46fd5c[4] =
+extern s_recorded_animation_version const *const g_recorded_animation_versions_table[4] =
 {
-	&g_46fd54,
-	&g_46fd54,
-	&g_46fd54,
-	&g_46fd4c
+	&g_recorded_animation_legacy_version,
+	&g_recorded_animation_legacy_version,
+	&g_recorded_animation_legacy_version,
+	&g_recorded_animation_current_version
 };
 
 /* a cutscene recording of the scenario (0x34 bytes) */
@@ -165,7 +165,7 @@ struct s_recorded_animation_object_header
 	s_recorded_animation_object *object;
 };
 
-#define RECORDED_ANIMATION_OBJECT(index) (((s_recorded_animation_object_header *)g_4e0300->data)[(index) & 0xffff].object)
+#define RECORDED_ANIMATION_OBJECT(index) (((s_recorded_animation_object_header *)g_object_headers->data)[(index) & 0xffff].object)
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 
@@ -190,7 +190,7 @@ bool recorded_animation_start(long unit_index, short recording_index, long flags
 
 	if (unit_index != NONE && recording_index != NONE)
 	{
-		s_scenario_recorded_animations_view *scenario = (s_scenario_recorded_animations_view *)g_4e0350;
+		s_scenario_recorded_animations_view *scenario = (s_scenario_recorded_animations_view *)g_scenario;
 
 		if (recording_index < scenario->recorded_animation_count)
 		{
@@ -202,10 +202,10 @@ bool recorded_animation_start(long unit_index, short recording_index, long flags
 			{
 				if (!animation)
 				{
-					long index = record_pool_allocate(g_4f5724);
+					long index = record_pool_allocate(g_unit_recording_playbacks);
 
 					if (index != NONE)
-						animation = &((s_recorded_animation *)g_4f5724->data)[index & 0xffff];
+						animation = &((s_recorded_animation *)g_unit_recording_playbacks->data)[index & 0xffff];
 				}
 
 				if (animation)
@@ -216,14 +216,14 @@ bool recorded_animation_start(long unit_index, short recording_index, long flags
 					animation->cursor = recording->field_30_2;
 					animation->version = recording->version - 1;
 					animation->flags &= ~1;
-					g_46fd5c[animation->version]->initialize((s_recorded_animation_directions *)animation->controller,
+					g_recorded_animation_versions_table[animation->version]->initialize((s_recorded_animation_directions *)animation->controller,
 						(playback_unit_control_view *)animation->control, &animation->cursor, recording->control_version);
 					unit_set_active(unit_index, true);
 					SET_FLAG(animation->flags, 2, unit_is_active(unit_index));
 					long object_offset = (unit_index & 0xffff) * sizeof(s_recorded_animation_object_header);
-					dword *object_flags = &((s_recorded_animation_object_header *)(g_4e0300->data + object_offset))->object->flags;
+					dword *object_flags = &((s_recorded_animation_object_header *)(g_object_headers->data + object_offset))->object->flags;
 					*object_flags &= ~1;
-					object_flags = &((s_recorded_animation_object_header *)(g_4e0300->data + object_offset))->object->flags;
+					object_flags = &((s_recorded_animation_object_header *)(g_object_headers->data + object_offset))->object->flags;
 					*object_flags |= 1 << 22;
 					animation->flags |= (word)flags;
 					result = true;
@@ -249,7 +249,7 @@ struct s_recorded_animation_object_datum
 /* the object's datum, if the object is a unit (types 0 and 1) */
 static inline s_recorded_animation_object_datum *recorded_animation_unit_datum_try_and_get(long object_index)
 {
-	s_recorded_animation_object_datum *datum = (s_recorded_animation_object_datum *)datum_get_inlined(g_4e0300, object_index);
+	s_recorded_animation_object_datum *datum = (s_recorded_animation_object_datum *)datum_get_inlined(g_object_headers, object_index);
 	s_recorded_animation_object_datum *result = 0;
 
 	if (datum && ((1 << datum->type) & 3))
@@ -269,9 +269,9 @@ void vehicle_set_fixed_motion(long vehicle_index, bool set);
 void recorded_animation_update(void)
 {
 	s_data_datum_iterator iterator;
-	iterator.data = g_4f5724;
+	iterator.data = g_unit_recording_playbacks;
 	iterator.index = NONE;
-	s_record_pool *pool = g_4f5724;
+	s_record_pool *pool = g_unit_recording_playbacks;
 	long index;
 
 	while ((index = data_find_index(iterator.data, iterator.index + 1)) != NONE)
@@ -287,7 +287,7 @@ void recorded_animation_update(void)
 				bool finished;
 
 				animation->ticks--;
-				finished = !g_46fd5c[animation->version]->apply((s_recorded_animation_directions *)animation->controller,
+				finished = !g_recorded_animation_versions_table[animation->version]->apply((s_recorded_animation_directions *)animation->controller,
 					(playback_unit_control_view *)animation->control, &animation->remaining_ticks, &animation->cursor);
 				animation->remaining_ticks++;
 				unit_apply_control_state(animation->object_index, animation->control);
@@ -307,12 +307,12 @@ void recorded_animation_update(void)
 				}
 				if (animation->flags & 0x10)
 					vehicle_set_fixed_motion(animation->object_index, true);
-				record_pool_release(g_4f5724, iterator.datum_index);
+				record_pool_release(g_unit_recording_playbacks, iterator.datum_index);
 			}
 		}
 		else
 		{
-			record_pool_release(g_4f5724, iterator.datum_index);
+			record_pool_release(g_unit_recording_playbacks, iterator.datum_index);
 		}
 	}
 }

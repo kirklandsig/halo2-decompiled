@@ -33,7 +33,7 @@ void decals_delete_permanent_in_cluster(short cluster_index);
 // @retail 0x23aa70
 void decals_clear_structure_clusters(void)
 {
-	s_structure_decal_tables *structure = (s_structure_decal_tables *)g_4e0348;
+	s_structure_decal_tables *structure = (s_structure_decal_tables *)g_loaded_level_section;
 
 	if (structure->valuef4)
 	{
@@ -81,7 +81,7 @@ void decal_place_at_point(point3f const *point, s_effect_source *source, long ta
 // @retail 0x23aad0
 void __stdcall decals_update_active_clusters(long previous_address, long current_address, long count)
 {
-	s_structure_decal_tables *structure = (s_structure_decal_tables *)g_4e0348;
+	s_structure_decal_tables *structure = (s_structure_decal_tables *)g_loaded_level_section;
 	if (structure->valuef4)
 	{
 		for (short i = 0; i < count; i++)
@@ -100,7 +100,7 @@ void __stdcall decals_update_active_clusters(long previous_address, long current
 					for (long j = 0; j < cluster->count7e; j++)
 					{
 						s_cluster_decal_placement *entry = &structure->entries[cluster->value7c + j];
-						long tag_index = ((s_decal_types_view *)g_4e0350)->types[entry->palette_index].tag_index;
+						long tag_index = ((s_decal_types_view *)g_scenario)->types[entry->palette_index].tag_index;
 						real yaw = entry->yaw * 0.02473695f;
 						real pitch = entry->pitch * 0.012368475f;
 						vector3f direction;
@@ -206,7 +206,7 @@ void render_model_read_vertex_position(s_mesh_vertex_source const *source, long 
 		}
 		break;
 	default:
-		*point = *g_468788;
+		*point = *g_real_math_origin3d;
 		if (node) *node = 0;
 		break;
 	}

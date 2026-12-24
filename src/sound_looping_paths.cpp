@@ -14,10 +14,10 @@ void __stdcall sound_portal_find_ambient_paths(s_portal_path_bsp *bsp, long clus
 	real range, long *indices, long *gains, long *portals, long *clusters, long *count);
 real structure_portal_distance_to_point(s_structure_bsp_planes_view const *owner, s_bsp3d_disk const *disk, point3f const *point);
 #include "sound_mixbins.h"
-extern real g_4670fc;
-extern long g_509420;
+extern real g_weather_fade_current;
+extern long g_weather_stopped;
 struct s_cutscene_globals;
-extern s_cutscene_globals *g_510c50;
+extern s_cutscene_globals *g_cutscene_globals;
 
 struct s_loop_path_sound
 {
@@ -135,7 +135,7 @@ __forceinline s_decibels loop_path_decibels(s_decibels decibels)
 {
 	s_decibels result;
 
-	if (decibels < g_44a0b4)
+	if (decibels < g_sound_silence_db)
 		result = s_decibels(0xc2800000ul);
 	else if (decibels > s_decibels(0.0f))
 		result = s_decibels(0ul);
@@ -162,14 +162,14 @@ __forceinline s_decibels loop_path_logarithmic(real gain)
 	if (gain > 0.0f)
 	{
 		real raw = (real)(20.0f * log10(value));
-		if (!(s_decibels(raw) < g_44a0b4))
+		if (!(s_decibels(raw) < g_sound_silence_db))
 			decibels = s_decibels(raw) > s_decibels(0.0f) ? 0.0f : raw;
 		else
-			decibels = g_44a0b4.value;
+			decibels = g_sound_silence_db.value;
 	}
 	else
 	{
-		decibels = g_44a0b4.value;
+		decibels = g_sound_silence_db.value;
 	}
 
 	return loop_path_decibels(s_decibels(decibels));
@@ -177,7 +177,7 @@ __forceinline s_decibels loop_path_logarithmic(real gain)
 
 PRIVATE inline real loop_path_fade_time(long source)
 {
-	s_loop_path_sound *definition = &((s_loop_path_bsp *)g_4e0348)->sounds[source];
+	s_loop_path_sound *definition = &((s_loop_path_bsp *)g_loaded_level_section)->sounds[source];
 	real fade_time = 2.0f;
 	if (!(fabs(definition->fade_time) < 0.0001f))
 		fade_time = definition->fade_time;
@@ -271,9 +271,9 @@ void __stdcall sound_ambience_update_loops(s_loop_path_bsp *bsp, long listener, 
 						}
 						if (sound->flags & 8)
 						{
-							real scale = g_4670fc;
+							real scale = g_weather_fade_current;
 							choice->inside *= scale;
-							choice->muted = g_509420 == 0;
+							choice->muted = g_weather_stopped == 0;
 							choice->portal *= scale;
 							choice->outside *= scale;
 						}
@@ -323,7 +323,7 @@ void __stdcall sound_ambience_update_loops(s_loop_path_bsp *bsp, long listener, 
 			target->tag = choice->tag;
 			target->decibels = choice->decibels;
 			target->gain = gain;
-			target->audible = i == 0 && (!g_510c50 || !((byte *)g_510c50)[5] || g_4ed288->flag240);
+			target->audible = i == 0 && (!g_cutscene_globals || !((byte *)g_cutscene_globals)[5] || g_object_looping_sound_globals->flag240);
 			target->cluster = choice->cluster;
 			target->priority = i;
 			target->source = choice->source;
@@ -334,7 +334,7 @@ void __stdcall sound_ambience_update_loops(s_loop_path_bsp *bsp, long listener, 
 	}
 	if (override_tag != NONE)
 	{
-		s_loop_path_override *definition = (s_loop_path_override *)g_4e3b44[override_tag & 0xffff].data;
+		s_loop_path_override *definition = (s_loop_path_override *)g_tag_instances[override_tag & 0xffff].data;
 		for (long i = 0; i < targets.count; i++)
 		{
 			s_decibels gain = loop_path_logarithmic(1.0f - definition->suppression);
@@ -356,7 +356,7 @@ void __stdcall sound_ambience_update_loops(s_loop_path_bsp *bsp, long listener, 
 	existing.count = 0;
 	memset(used, 0, sizeof(used));
 	s_data_datum_iterator iterator;
-	iterator.data = g_4ed28c;
+	iterator.data = g_object_looping_sounds;
 	iterator.index = NONE;
 	while (data_datum_iterator_next_inlined(&iterator))
 	{
@@ -374,7 +374,7 @@ void __stdcall sound_ambience_update_loops(s_loop_path_bsp *bsp, long listener, 
 		for (long j = 0; j < existing.count; j++)
 		{
 			long candidate = existing.elements[j];
-			if (candidate != NONE && loop_path_get(g_4ed28c, candidate)->tag == targets.elements[i].tag)
+			if (candidate != NONE && loop_path_get(g_object_looping_sounds, candidate)->tag == targets.elements[i].tag)
 			{
 				index = candidate;
 				bit_vector_set(used, j, true);
@@ -383,29 +383,29 @@ void __stdcall sound_ambience_update_loops(s_loop_path_bsp *bsp, long listener, 
 		}
 		if (index == NONE)
 		{
-			index = loop_path_start(g_4ed28c, targets.elements[i].tag, targets.elements[i].gain);
+			index = loop_path_start(g_object_looping_sounds, targets.elements[i].tag, targets.elements[i].gain);
 			if (index != NONE)
 			{
-				s_loop_path_datum *started = loop_path_get(g_4ed28c, index);
+				s_loop_path_datum *started = loop_path_get(g_object_looping_sounds, index);
 				started->decibels = s_decibels(0xc2800000ul);
 			}
 		}
 		if (index != NONE)
 		{
-			s_loop_path_datum *sounds = (s_loop_path_datum *)g_4ed28c->data;
+			s_loop_path_datum *sounds = (s_loop_path_datum *)g_object_looping_sounds->data;
 			real current = loop_path_linear(sounds[index & 0xffff].decibels);
 			approach_126660(&current, loop_path_linear(targets.elements[i].decibels) - current, targets.elements[i].step);
 			sounds[index & 0xffff].decibels = loop_path_logarithmic(current);
 			word_flags_set(&sounds[index & 0xffff].flags, 9, true);
 			word_flags_set(&sounds[index & 0xffff].flags, 7, !targets.elements[i].audible);
 			word_flags_set(&sounds[index & 0xffff].flags, 4, targets.elements[i].muted);
-			sounds[index & 0xffff].listener = (char)g_4686c4;
+			sounds[index & 0xffff].listener = (char)g_scenario_loaded_structure;
 			sounds[index & 0xffff].cluster = (short)targets.elements[i].cluster;
 			approach_126660(&sounds[index & 0xffff].gain, targets.elements[i].gain - sounds[index & 0xffff].gain, targets.elements[i].step);
 			sounds[index & 0xffff].source = (char)targets.elements[i].source;
 		}
 	}
-	iterator.data = g_4ed28c;
+	iterator.data = g_object_looping_sounds;
 	iterator.index = NONE;
 	while (data_datum_iterator_next_inlined(&iterator))
 	{
@@ -418,22 +418,22 @@ void __stdcall sound_ambience_update_loops(s_loop_path_bsp *bsp, long listener, 
 			real delta = 0.0f - gain;
 			approach_126660(&gain, delta, step);
 			approach_126660(&sound->gain, 0.0f - sound->gain, step);
-			if (fabs(gain) < 0.0001f) loop_path_get(g_4ed28c, iterator.datum_index)->flags |= 2;
+			if (fabs(gain) < 0.0001f) loop_path_get(g_object_looping_sounds, iterator.datum_index)->flags |= 2;
 			else sound->decibels = loop_path_logarithmic(gain);
 		}
 	}
 	long detail = NONE;
 	if (primary != NONE) detail = bsp->sounds[primary].detail_tag;
-	long *slot = &g_4ed288->indices[listener * 2];
+	long *slot = &g_object_looping_sound_globals->indices[listener * 2];
 	long index = *slot;
-	if (index != NONE && loop_path_get(g_4ed28c, index)->tag != detail)
+	if (index != NONE && loop_path_get(g_object_looping_sounds, index)->tag != detail)
 	{
-		word_flags_set(&loop_path_get(g_4ed28c, index)->flags, 1, true);
+		word_flags_set(&loop_path_get(g_object_looping_sounds, index)->flags, 1, true);
 		*slot = NONE;
 		index = NONE;
 	}
 	if (index == NONE && detail != NONE)
-		g_4ed288->indices[listener * 2] = loop_path_start(g_4ed28c, detail, 1.0f);
+		g_object_looping_sound_globals->indices[listener * 2] = loop_path_start(g_object_looping_sounds, detail, 1.0f);
 }
 #include "local_cameras.h"
 #include "local_players.h"
@@ -482,7 +482,7 @@ PRIVATE inline long sound_first_listener()
 {
 	long first = NONE;
 	for (long i = 0; i < 4; ++i)
-		if (g_4e8c20->entries[i] != NONE) { first = i; break; }
+		if (g_local_player_assignments->entries[i] != NONE) { first = i; break; }
 	return first;
 }
 
@@ -519,7 +519,7 @@ void __stdcall sound_listener_update_environments(real elapsed)
 {
 	long tags[4];
 	memset(tags, 0xff, sizeof(tags));
-	s_portal_path_bsp *bsp = (s_portal_path_bsp *)g_4e0348;
+	s_portal_path_bsp *bsp = (s_portal_path_bsp *)g_loaded_level_section;
 	for (long listener = 0; listener < 4; ++listener)
 	{
 		if (local_player_exists(listener))
@@ -563,7 +563,7 @@ void __stdcall sound_listener_update_environments(real elapsed)
 							real transition = 2.0f;
 							if (index != NONE)
 							{
-								s_listener_environment_definition *definition = &((s_listener_environment_bsp *)g_4e0348)->environments[index];
+								s_listener_environment_definition *definition = &((s_listener_environment_bsp *)g_loaded_level_section)->environments[index];
 								if (!(fabs(definition->transition_time) < 0.0001f))
 									transition = definition->transition_time;
 							}
@@ -589,17 +589,17 @@ void __stdcall sound_listener_update_environments(real elapsed)
 				}
 			}
 			long tag = tags[listener];
-			long *current = &g_4ed288->indices[listener * 2 + 1];
+			long *current = &g_object_looping_sound_globals->indices[listener * 2 + 1];
 			if (*current != tag)
 			{
 				if (*current != NONE)
 				{
-					s_sound_environment_cues *definition = (s_sound_environment_cues *)g_4e3b44[*current & 0xffff].bytes;
+					s_sound_environment_cues *definition = (s_sound_environment_cues *)g_tag_instances[*current & 0xffff].bytes;
 					if (definition->exit_cue != NONE) sound_environment_play_cue(definition->exit_cue);
 				}
 				if (tag != NONE)
 				{
-					s_sound_environment_cues *definition = (s_sound_environment_cues *)g_4e3b44[tag & 0xffff].bytes;
+					s_sound_environment_cues *definition = (s_sound_environment_cues *)g_tag_instances[tag & 0xffff].bytes;
 					if (definition->enter_cue != NONE) sound_environment_play_cue(definition->enter_cue);
 				}
 				*current = tag;

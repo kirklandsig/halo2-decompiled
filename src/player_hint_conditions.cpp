@@ -9,7 +9,7 @@
 #include "object_tag_definitions.h"
 #include <xmmintrin.h>
 
-/* a player (g_4e8c24, 0x21c bytes): +0x28 is its local player slot */
+/* a player (g_player_records, 0x21c bytes): +0x28 is its local player slot */
 struct s_player_request_view
 {
 	byte unknown00[0x28];
@@ -34,7 +34,7 @@ struct s_request_transition
 	short ticks;
 };
 
-/* a local player's state in g_51e9c0 (src/player_request_state.cpp), 0x1b0 bytes:
+/* a local player's state in g_player_request_globals (src/player_request_state.cpp), 0x1b0 bytes:
    the four last unit requests at +0x150 */
 struct s_local_player_state_view
 {
@@ -55,7 +55,7 @@ struct s_local_player_state_view
 };
 
 struct s_player_request_globals;
-extern s_player_request_globals *g_51e9c0;
+extern s_player_request_globals *g_player_request_globals;
 
 struct s_player_hint_definition
 {
@@ -77,7 +77,7 @@ struct s_player_hint_table
 inline s_player_hint_definition *entry_420_get(long index)
 {
 	s_player_hint_definition *result = NULL;
-	s_player_hint_table *table = (s_player_hint_table *)g_510c94;
+	s_player_hint_table *table = (s_player_hint_table *)g_hud_tag_settings;
 	if (table && index >= 0 && index < table->count)
 		result = &table->entries[index];
 	return result;
@@ -170,19 +170,19 @@ s_damage_object *attached_unit_iterator_next(s_unit_child_iterator *iterator);
 // @retail 0x1e7ab0
 bool player_hint_can_start(long local_index, long type)
 {
- s_local_player_state_view *state = &((s_local_player_state_view *)g_51e9c0)[local_index];
+ s_local_player_state_view *state = &((s_local_player_state_view *)g_player_request_globals)[local_index];
  byte *data = (byte *)state;
  bool result = false;
  long player_index = player_get_index(local_index);
  s_player_hint_definition *entry = player_hint_get_definition(type);
  if (player_index != NONE && entry &&
-  (!(*((byte *)entry + 0x10) & 1) || g_4e6948->state != 2))
+  (!(*((byte *)entry + 0x10) & 1) || g_current_game_options->state != 2))
  {
-  s_player_request_view *player = (s_player_request_view *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c);
+  s_player_request_view *player = (s_player_request_view *)(g_player_records->data + (player_index & 0xffff) * 0x21c);
   long unit_index = player->unit_index;
   if (unit_index != NONE)
   {
-   byte *unit = request_unit(unit_index, g_4e0300->data);
+   byte *unit = request_unit(unit_index, g_object_headers->data);
    switch (type)
    {
    case 10:
@@ -217,7 +217,7 @@ bool player_hint_can_start(long local_index, long type)
       short seat = *(short *)(unit + 0x1fc);
       if (seat != NONE)
       {
-       s_unit_definition const *definition = (s_unit_definition const *)g_4e3b44[*(long *)request_unit(parent, g_4e0300->data) & 0xffff].bytes;
+       s_unit_definition const *definition = (s_unit_definition const *)g_tag_instances[*(long *)request_unit(parent, g_object_headers->data) & 0xffff].bytes;
        s_unit_seat_definition const *seat_data = &((s_unit_seat_definition const *)definition->unit.seats.address)[seat];
        if (!((bool)seat_data->flags.bit2) && !((bool)seat_data->flags.bit3) && !((bool)seat_data->flags.bit11))
        {
@@ -237,43 +237,43 @@ bool player_hint_can_start(long local_index, long type)
     }
     break;
    case 15:
-    if (request_weapon(player, false, g_4e0300->data) != NONE && !motion_sensor_enemy_nearby(local_index)) result = true;
+    if (request_weapon(player, false, g_object_headers->data) != NONE && !motion_sensor_enemy_nearby(local_index)) result = true;
     break;
    case 18:
-    if (request_weapon(player, false, g_4e0300->data) != NONE && !motion_sensor_enemy_nearby(local_index) && player_hint_is_complete(local_index, 15)) result = true;
+    if (request_weapon(player, false, g_object_headers->data) != NONE && !motion_sensor_enemy_nearby(local_index) && player_hint_is_complete(local_index, 15)) result = true;
     break;
    case 0: result = (state->field_194 & 1) != 0; break;
    case 1: result = ((state->field_194 >> 1) & 1) != 0; break;
    case 31: result = ((state->field_194 >> 2) & 1) != 0; break;
    case 17: if (state->field_19b > 0 && *(short *)(unit + 0x1fc) == NONE) result = true; break;
    case 30:
-    if (g_4e6948->state == 2 && game_engine_is_team_game() && voice_get_recent_talker(local_index) != NONE)
+    if (g_current_game_options->state == 2 && game_engine_is_team_game() && voice_get_recent_talker(local_index) != NONE)
     {
      long gamepad = *(long *)((byte *)player + 0x24);
      if (gamepad != NONE && voice_port_can_talk(gamepad)) result = true;
     }
     break;
    case 16:
-    if (!motion_sensor_enemy_nearby(local_index) && request_weapon(player, false, g_4e0300->data) != NONE &&
-     request_weapon(player, true, g_4e0300->data) == NONE && weapon_has_zoom(request_weapon(player, false, g_4e0300->data)) &&
-     weapon_get_next_zoom_level(request_weapon(player, false, g_4e0300->data), 0) != NONE)
+    if (!motion_sensor_enemy_nearby(local_index) && request_weapon(player, false, g_object_headers->data) != NONE &&
+     request_weapon(player, true, g_object_headers->data) == NONE && weapon_has_zoom(request_weapon(player, false, g_object_headers->data)) &&
+     weapon_get_next_zoom_level(request_weapon(player, false, g_object_headers->data), 0) != NONE)
     { result = true; if (*(long *)(data + 0x80) != 16) data[0x1a0] = false; }
     break;
    case 20:
     if (motion_sensor_enemy_vehicle_ahead(local_index) && *(short *)(unit + 0x1fc) == NONE) result = true;
     break;
    case 23:
-    if (!motion_sensor_enemy_nearby(local_index) && request_weapon(player, false, g_4e0300->data) != NONE)
+    if (!motion_sensor_enemy_nearby(local_index) && request_weapon(player, false, g_object_headers->data) != NONE)
     {
      s_weapon_status status;
-     weapon_get_status(request_weapon(player, false, g_4e0300->data), &status);
+     weapon_get_status(request_weapon(player, false, g_object_headers->data), &status);
      if (status.magazine_count > 0 && status.magazines[0].loaded_maximum != 0 &&
       status.magazines[0].loaded * 2 <= status.magazines[0].loaded_maximum &&
       status.magazines[0].total_maximum != 0 && status.magazines[0].unloaded > 0) result = true;
     }
     break;
    case 9:
-    if (request_weapon(player, true, g_4e0300->data) != NONE && weapon_has_ammunition(request_weapon(player, true, g_4e0300->data))) result = true;
+    if (request_weapon(player, true, g_object_headers->data) != NONE && weapon_has_ammunition(request_weapon(player, true, g_object_headers->data))) result = true;
     break;
    case 25:
    case 28: if (player_is_driving_vehicle_type(unit_index, 3, false)) result = true; break;
@@ -295,7 +295,7 @@ bool player_hint_can_start(long local_index, long type)
     if (*(word *)(data + 0x140) == 5 && *(word *)(data + 0x148) >= 3)
     {
      byte *target = (byte *)object_try_get(*(long *)(data + 0x144), 2);
-     if (target && *(short *)(g_4e3b44[*(long *)target & 0xffff].bytes + 0x21a) != 0) result = true;
+     if (target && *(short *)(g_tag_instances[*(long *)target & 0xffff].bytes + 0x21a) != 0) result = true;
     }
     break;
    case 7:
@@ -316,17 +316,17 @@ bool player_hint_can_start(long local_index, long type)
 // @retail 0x1e83c0
 bool player_hint_has_met_goal(long local_index, long type)
 {
- s_local_player_state_view *state = &((s_local_player_state_view *)g_51e9c0)[local_index];
+ s_local_player_state_view *state = &((s_local_player_state_view *)g_player_request_globals)[local_index];
  byte *data = (byte *)state;
  bool result = false;
- long player_index = local_index == NONE ? NONE : g_4e8c20->entries[local_index];
+ long player_index = local_index == NONE ? NONE : g_local_player_assignments->entries[local_index];
  if (player_index != NONE)
  {
-  s_player_request_view *player = (s_player_request_view *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c);
+  s_player_request_view *player = (s_player_request_view *)(g_player_records->data + (player_index & 0xffff) * 0x21c);
   long unit_index = player->unit_index;
   if (unit_index != NONE)
   {
-   byte *unit = *(byte **)(g_4e0300->data + (unit_index & 0xffff) * 12 + 8);
+   byte *unit = *(byte **)(g_object_headers->data + (unit_index & 0xffff) * 12 + 8);
    switch (type)
    {
    case 10:
@@ -421,7 +421,7 @@ bool player_hint_has_met_goal(long local_index, long type)
      }
     }
     break;
-   case 4: if (player_request_is_recent(state->requests, 0x1d, g_510c54->field_2_3)) result = true; break;
+   case 4: if (player_request_is_recent(state->requests, 0x1d, g_game_time_globals->field_2_3)) result = true; break;
    case 15: if (state->timer19a > 0) { result = true; state->timer19a = 0; } break;
    case 18: if (state->timer199 > 0) { result = true; state->timer199 = 0; } break;
    case 0:
@@ -432,7 +432,7 @@ bool player_hint_has_met_goal(long local_index, long type)
     break;
    case 31: if (data[0x88] & 4) { result = true; state->field_194 &= ~4; } break;   case 17: if (state->timer198 > 0) { result = true; state->timer198 = 0; } break;
    case 30:
-    if (g_4e6948->state == 2 && game_engine_is_team_game())
+    if (g_current_game_options->state == 2 && game_engine_is_team_game())
     {
      if (*(long *)((byte *)player + 0x24) != NONE)
      {
@@ -449,16 +449,16 @@ bool player_hint_has_met_goal(long local_index, long type)
      {
       if (unit_current_magnification_step(unit_index) != NONE) ++*(long *)(data + 0x1a4);
       else *(long *)(data + 0x1a4) = 0;
-      if (*(long *)(data + 0x1a4) > g_510c54->field_2_3 / 2) result = true;
+      if (*(long *)(data + 0x1a4) > g_game_time_globals->field_2_3 / 2) result = true;
      }
     }
     break;
-   case 20: if (player_request_is_recent(state->requests, 0x1f, g_510c54->field_2_3)) result = true; break;
+   case 20: if (player_request_is_recent(state->requests, 0x1f, g_game_time_globals->field_2_3)) result = true; break;
    case 23:
-    if (unit_inventory_weapon_index(player->unit_index, *(signed char *)(*(byte **)(g_4e0300->data + (player->unit_index & 0xffff) * 12 + 8) + 0x212)) != NONE)
+    if (unit_inventory_weapon_index(player->unit_index, *(signed char *)(*(byte **)(g_object_headers->data + (player->unit_index & 0xffff) * 12 + 8) + 0x212)) != NONE)
     {
      s_weapon_status status;
-     byte *current_unit = *(byte **)(g_4e0300->data + (player->unit_index & 0xffff) * 12 + 8);
+     byte *current_unit = *(byte **)(g_object_headers->data + (player->unit_index & 0xffff) * 12 + 8);
      weapon_get_status(unit_inventory_weapon_index(player->unit_index, *(signed char *)(current_unit + 0x212)), &status);
      if (status.magazine_count > 0 && status.magazines[0].loaded_maximum != 0 &&
       status.magazines[0].loaded < status.magazines[0].loaded_maximum && (*(dword *)(unit + 0x148) & 0x10000000)) result = true;
@@ -476,7 +476,7 @@ bool player_hint_has_met_goal(long local_index, long type)
    case 21: if (*(real *)(unit + 0xf0) >= 0.9999f) result = true; break;
    case 22: if (*(real *)(unit + 0xf0) >= 0.9999f) result = true; break;
    case 5: if (state->field_195 > 0) result = true; break;
-   case 6: if (player_request_is_recent(state->requests, 0x1c, g_510c54->field_2_3)) result = true; break;
+   case 6: if (player_request_is_recent(state->requests, 0x1c, g_game_time_globals->field_2_3)) result = true; break;
    case 7:
     if (*(word *)(data + 0x140) == 1 && ((*(word *)(data + 0x14c) & 1) || (*(word *)(data + 0x14c) & 2)) &&
      *(word *)(data + 0x148) >= 3 && (data[0xa4] & 2)) result = true;

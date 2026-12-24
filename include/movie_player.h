@@ -1,5 +1,5 @@
 /* MOVIE_PLAYER.H: the sound settings Bink plays through (movie_player.cpp
-   defines g_51ebe4; the voice effects of sound_effects_image.cpp and the sound
+   defines g_sound_driver_globals; the voice effects of sound_effects_image.cpp and the sound
    streams of sound_stream_codecs.cpp use its DirectSound object), and the movie
    head the Bink files (movie_player.cpp, bink_frame_display.cpp) read */
 
@@ -16,7 +16,7 @@ struct s_bink_sound_settings
 	void *direct_sound;
 };
 
-extern s_bink_sound_settings *g_51ebe4;
+extern s_bink_sound_settings *g_sound_driver_globals;
 
 /* the head of a Bink movie (HBINK) */
 struct s_bink_movie

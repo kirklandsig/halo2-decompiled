@@ -78,10 +78,10 @@ Scripts 96 and 97 fill the same layout in the object globals: script 96 colour
 1 with direction 1 (also written as direction 0) and 0.8 in both reals, script
 97 colour 2 with direction 2.
 
-**The tag** that `0xd37f0` reads is the scenario's (`g_4e0350`) at `+0x33c`, or
-the globals' (`g_4e034c`) at `+0x184` when that is NONE (`0xd417b`–`0xd4192`).
+**The tag** that `0xd37f0` reads is the scenario's (`g_scenario`) at `+0x33c`, or
+the globals' (`g_globals_tag`) at `+0x184` when that is NONE (`0xd417b`–`0xd4192`).
 The fallback is not checked for NONE. Its data comes from the tag instances
-(`g_4e3b44`, `+8`), and without data `0xd4080` uses its defaults. Neither
+(`g_tag_instances`, `+8`), and without data `0xd4080` uses its defaults. Neither
 offset is declared in the source, and the tag group is not identified. The data
 starts with a block (count `+0`, address `+4`) of 0x90-byte entries:
 
@@ -110,7 +110,7 @@ the same order of operations, with different registers and branches, and unlike
 
 The object type is the short at `+0` of the object's definition, or NONE.
 `0xd4080` treats 0, 1 and 2 (biped, vehicle and weapon, by the group tags of
-`g_468630`'s type definitions) as one class.
+`g_object_type_definition_table`'s type definitions) as one class.
 
 ## The functions
 
@@ -135,7 +135,7 @@ The object type is the short at `+0` of the object's definition, or NONE.
    (`0xd4397`–`0xd43d9`).
 5. Direction 2 is −direction 1 turned 5.0 degrees about (0, 0, 1)
    (`0xd43de`–`0xd4515`). The 5.0 is the real at `0x467494`, converted with
-   π/180 (`0x45dc54`), and the axis is `g_4687b0`'s.
+   π/180 (`0x45dc54`), and the axis is `g_real_math_up3d`'s.
 6. Colour 0 is B, and direction 0 is (−n.x, −n.y, −2 n.z) normalized by
    `vector3f_normalize_get_length` (`0xd455f`), whose result is discarded. With k = 1.18
    (`0x45e2bc`) with the flag or 0.75 (`0x45dc2c`) without, and lum = 0.114 b +
@@ -157,7 +157,7 @@ the sign of n.z (positive for 0), and a horizontal part of length 0.650
 opposite n's ((−0.650, 0) when n's is nearly zero). The 5.0 beside it is
 converted, and so is `0xd37f0`'s own angle, so 15.0 was probably meant in
 degrees (inferred). Both reals are script globals (numbers 355 and 359 of
-`g_473468`'s table, `src/hs_script_execution.cpp:96`), so they can change at run
+`g_hs_builtin_global_lookup_table`'s table, `src/hs_script_execution.cpp:96`), so they can change at run
 time. A matching decompilation passes the 15.0 unconverted.
 
 ### `0xd37f0`: the record from the tag
@@ -203,9 +203,9 @@ two luminances differ: `0xd1e10` also uses the weights 0.3, 0.59 and 0.11, and
 
 ### `0xd47d0`: the lightmap colour under a collision result
 
-It sets the colour to the vector of `g_4686d4`'s default, (0, 0, 0)
+It sets the colour to the vector of `g_color_argb_black`'s default, (0, 0, 0)
 (`0xd47d6`–`0xd47ed`; `s_default_color_view`, `src/shader_external_vector.cpp:22`). When the
-structure bsp globals (`g_4e0344`) are set and
+structure bsp globals (`g_level_baked_lighting`) are set and
 `structure_get_lightmap_triangle` (`0x14ac60`) finds a triangle for the
 collision result, it calls `0xd16d0` (`0xd4816`). That writes the lightmap
 colour, pinned to [0, 1], when it succeeds. `0xd16d0`'s real output is the
@@ -224,11 +224,11 @@ functions need.
 
 - `0x3db00` (397 bytes, lane W) gives the record for an object (`eax`; one real
   on the stack, `ret 4`). Its only call site is `0x4ba21`. It returns the
-  object globals' record (`g_4de2f4 +0x1c`) when the object's flags have bit
-  24, and an entry of `g_4e0348 +0x230` (0x5c bytes each, from `+8`) when the
+  object globals' record (`g_object_globals +0x1c`) when the object's flags have bit
+  24, and an entry of `g_loaded_level_section +0x230` (0x5c bytes each, from `+8`) when the
   object's word `+0xd0` is not NONE. Otherwise it looks up the lighting datum
   of the object's root (`object_get_root`, then `0x3ddd0`), a 0x100-byte datum
-  of `g_509434`, and returns that datum's record at `+0x54`. For the root
+  of `g_object_lighting_cache_pool`, and returns that datum's record at `+0x54`. For the root
   itself it first updates the datum with `0x3dfe0`; for an object below it, it
   copies the root's record and query into the object's own datum, if it has one
   (`0x3dbc1`–`0x3dc10`).
@@ -281,8 +281,8 @@ declared either.
 - Callers come from an image-wide scan for calls, jumps and absolute pointers.
   The one dword equal to `0x3db00` (at `0x43606f`) spans two entries of a table
   of integers, so it is not a pointer. The object type tags are read from
-  `g_468630`'s type definitions (`+4`), and the script global numbers from
-  `g_473468`'s table.
+  `g_object_type_definition_table`'s type definitions (`+4`), and the script global numbers from
+  `g_hs_builtin_global_lookup_table`'s table.
 - Constants are read from retail `.rdata`: `0x45dbc0` (1.0), `0x45dbcc` (−1.0),
   `0x45dbdc` (0.0001), `0x45dc0c` (2.0), `0x45dc54` (0.0174533), `0x45dc68`
   (0.1), `0x44ae8c` (0.6), `0x45dc1c` (0.05), `0x45dd30` (0.4), `0x45dd1c`

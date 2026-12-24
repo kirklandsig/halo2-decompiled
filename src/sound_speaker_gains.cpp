@@ -23,7 +23,7 @@ real sound_distance_get_gain(real a, real b, real c)
 
 /* the five speaker directions: front left, front right, back left, back
    right and center */
-static point3f const g_444c84[5] =
+static point3f const g_sound_speaker_direction_table[5] =
 {
 	{ 0.7071067690849304f, 0.7071067690849304f, 0.0f },
 	{ 0.7071067690849304f, -0.7071067690849304f, 0.0f },
@@ -45,9 +45,9 @@ real sound_speaker_get_gain(point3f const *direction, long speaker, bool linear)
 
 		if (linear)
 		{
-			real x = (direction->x - g_444c84[speaker].x) * 0.5f;
-			real y = (direction->y - g_444c84[speaker].y) * 0.5f;
-			real z = (direction->z - g_444c84[speaker].z) * 0.5f;
+			real x = (direction->x - g_sound_speaker_direction_table[speaker].x) * 0.5f;
+			real y = (direction->y - g_sound_speaker_direction_table[speaker].y) * 0.5f;
+			real z = (direction->z - g_sound_speaker_direction_table[speaker].z) * 0.5f;
 			attenuation = (z * z + y * y) + x * x;
 			if (attenuation < 0.0f)
 				attenuation = 0.0f;
@@ -58,9 +58,9 @@ real sound_speaker_get_gain(point3f const *direction, long speaker, bool linear)
 		{
 			real distance;
 
-			delta.i = direction->x - g_444c84[speaker].x;
-			delta.j = direction->y - g_444c84[speaker].y;
-			delta.k = direction->z - g_444c84[speaker].z;
+			delta.i = direction->x - g_sound_speaker_direction_table[speaker].x;
+			delta.j = direction->y - g_sound_speaker_direction_table[speaker].y;
+			delta.k = direction->z - g_sound_speaker_direction_table[speaker].z;
 			distance = (real)sqrt(length_sq3f(&delta));
 			attenuation = 1.0f - (real)exp((real)pow(2.0, (double)distance) * -0.2f);
 		}

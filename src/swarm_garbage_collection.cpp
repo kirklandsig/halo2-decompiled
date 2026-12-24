@@ -14,13 +14,13 @@ struct s_swarm_collection_record
 	short field_14;
 };
 
-extern s_record_pool *g_5044c8;
+extern s_record_pool *g_swarms;
 void actor_remove_and_adjust_drops(long actor_index);
 void __stdcall object_prepare_for_freeing(long object_index, bool unused);
 void __stdcall object_free_with_children(long object_index, bool detach);
 void __stdcall swarm_delete(long arg_0);
 
-/* walks the swarms of g_5044c8, only while the ai is active */
+/* walks the swarms of g_swarms, only while the ai is active */
 struct s_swarm_datum_walk
 {
 	s_data_datum_iterator iterator;
@@ -29,9 +29,9 @@ struct s_swarm_datum_walk
 
 static inline void swarm_datum_walk_new(s_swarm_datum_walk *walk)
 {
-	if (g_4f55d0->active)
+	if (g_ai_shared_state->active)
 	{
-		walk->iterator.data = g_5044c8;
+		walk->iterator.data = g_swarms;
 		walk->iterator.index = NONE;
 		walk->iterator.datum_index = NONE;
 	}
@@ -60,7 +60,7 @@ long __stdcall garbage_delete_swarms(long arg_0, void *arg_1, long arg_2, bool *
 	s_swarm_collection_record *swarm;
 
 	swarm_datum_walk_new(&swarms);
-	while ((swarm = swarm_datum_walk_next(&swarms, g_4f55d0->active)) != NULL)
+	while ((swarm = swarm_datum_walk_next(&swarms, g_ai_shared_state->active)) != NULL)
 	{
 		long local_7 = swarm->field_4;
 		if (local_7 != NONE)

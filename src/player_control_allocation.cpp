@@ -5,12 +5,12 @@
 #include "game_state_memory.h"
 #include "globals.h"
 
-s_player_control_globals_view *g_4ed284;
+s_player_control_globals_view *g_player_control_globals;
 
 // Allocates local player control state and marks it uninitialized until a map loads.
 // @retail 0x185ab0
 void player_control_allocate_globals(void)
 {
-	g_4ed284 = (s_player_control_globals_view *)game_state_reserve_block("unknown", "unknown", sizeof(s_player_control_globals_view));
-	g_4ed284->flag = 0;
+	g_player_control_globals = (s_player_control_globals_view *)game_state_reserve_block("unknown", "unknown", sizeof(s_player_control_globals_view));
+	g_player_control_globals->flag = 0;
 }

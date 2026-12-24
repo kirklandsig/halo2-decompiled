@@ -19,11 +19,11 @@ extern "C" void _ReadWriteBarrier(void);
 // @retail 0x13c050
 void interface_rectangle_fill(short_rectangle2d const *bounds, dword color)
 {
-	if (g_4e0350)
+	if (g_scenario)
 	{
-		s_interface_rectangle_globals *globals = (s_interface_rectangle_globals *)g_4e034c;
+		s_interface_rectangle_globals *globals = (s_interface_rectangle_globals *)g_globals_tag;
 		s_interface_rectangle_globals_entry *entry = globals->entry_count ? globals->entries : NULL;
-		s_interface_bitmap_tag *bitmap_tag = (s_interface_bitmap_tag *)g_4e3b44[entry->bitmap_tag_index & 0xffff].bytes;
+		s_interface_bitmap_tag *bitmap_tag = (s_interface_bitmap_tag *)g_tag_instances[entry->bitmap_tag_index & 0xffff].bytes;
 		real left = (real)bounds->left;
 		long top = bounds->top;
 		_ReadWriteBarrier();

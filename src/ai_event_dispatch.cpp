@@ -12,8 +12,8 @@
 #include <string.h>
 
 /* the clusters near the last cluster asked about, one bit each */
-dword g_4f5728[0x10];
-extern short g_4f5768; /* ai.cpp resets it */
+dword g_ai_event_audible_clusters[0x10];
+extern short g_ai_event_audible_source_cluster; /* ai.cpp resets it */
 
 #define MACRO_46A44D(count) (((count) + 31) >> 5)
 #define BIT_VECTOR_SIZE_IN_BYTES(count) (4 * MACRO_46A44D(count))
@@ -23,21 +23,21 @@ extern short g_4f5768; /* ai.cpp resets it */
 // @retail 0x1fb940
 dword *ai_event_get_audible_clusters(short cluster_index)
 {
-	if (cluster_index != g_4f5768)
+	if (cluster_index != g_ai_event_audible_source_cluster)
 	{
-		s_structure_bsp_view *bsp = (s_structure_bsp_view *)g_4e0348;
+		s_structure_bsp_view *bsp = (s_structure_bsp_view *)g_loaded_level_section;
 		short i;
 
-		memset(g_4f5728, 0, BIT_VECTOR_SIZE_IN_BYTES(bsp->cluster_count));
+		memset(g_ai_event_audible_clusters, 0, BIT_VECTOR_SIZE_IN_BYTES(bsp->cluster_count));
 		for (i = 0; i < bsp->cluster_count; i++)
 		{
 			if (!sound_cluster_pair_is_blocked(bsp, cluster_index, i) && sound_cluster_pair_distance(bsp, cluster_index, i) < 40.0f)
-				g_4f5728[i >> 5] |= 1 << (i & 31);
+				g_ai_event_audible_clusters[i >> 5] |= 1 << (i & 31);
 		}
-		g_4f5768 = cluster_index;
+		g_ai_event_audible_source_cluster = cluster_index;
 	}
 
-	return g_4f5728;
+	return g_ai_event_audible_clusters;
 }
 
 struct s_perception_origin_view;
@@ -60,7 +60,7 @@ bool ai_event_actor_can_hear(long actor_index, long source_index, s_location con
 	bool result = false;
 
 	if (actor_index != source_index && actor->unknown009 && (*(short *)((byte *)actor + 0x254)) != NONE &&
-		*(short *)((byte *)actor + 0x3e) == g_4686c4)
+		*(short *)((byte *)actor + 0x3e) == g_scenario_loaded_structure)
 	{
 		if (!clusters || (clusters[(*(short *)((byte *)actor + 0x254)) >> 5] & (1 << ((*(short *)((byte *)actor + 0x254)) & 31))))
 		{
@@ -133,7 +133,7 @@ void __stdcall ai_event_on_unit_contact(long object_index, long actor_index)
 		if (*counter == NONE || *counter <= 0)
 		{
 			*counter = 0;
-			*(short *)((byte *)node + 0x1e) = (short)real_to_long((real)g_510c54->field_2_3);
+			*(short *)((byte *)node + 0x1e) = (short)real_to_long((real)g_game_time_globals->field_2_3);
 		}
 		actor_update_object_knowledge(actor_index, object_index, 4, prop_index, NONE, NONE);
 		s_prop_view_fields *view = prop_node_view(node);
@@ -171,11 +171,11 @@ void ai_event_deliver_to_actor(long actor_index, long source_index, long object_
 	bool blocked = false;
 	if (actor->unknown030 != NONE)
 	{
-		s_event_squad *squad = (s_event_squad *)(g_51e9d8->data +
+		s_event_squad *squad = (s_event_squad *)(g_squads->data +
 			(actor->unknown030 & 0xffff) * sizeof(s_event_squad));
 		blocked = (bool)(((dword)squad->flags >> 1) & 1);
 	}
-	if (actor->unknown009 && !blocked && *(short *)((byte *)actor + 0x3e) == g_4686c4)
+	if (actor->unknown009 && !blocked && *(short *)((byte *)actor + 0x3e) == g_scenario_loaded_structure)
 	{
 		switch (event->unknown00)
 		{
@@ -196,7 +196,7 @@ void ai_event_deliver_to_actor(long actor_index, long source_index, long object_
 				if (*counter == NONE || *counter <= 1)
 				{
 					*counter = 1;
-					*(short *)((byte *)node + 0x1e) = (short)real_to_long((real)g_510c54->field_2_3);
+					*(short *)((byte *)node + 0x1e) = (short)real_to_long((real)g_game_time_globals->field_2_3);
 				}
 			}
 			actor_on_hearing_gunfire(actor_index, *prop_reference, source_index);
@@ -223,7 +223,7 @@ void __stdcall ai_event_notify_clump(long clump_index, long source_index, long o
 	bool filter, dword const *clusters, s_ai_unit_event const *event)
 {
 	s_actor_clump *clump = element_502420_get(clump_index);
-	s_object_header_view *local_0 = (s_object_header_view *)g_4e0300->data;
+	s_object_header_view *local_0 = (s_object_header_view *)g_object_headers->data;
 	s_slot_object_view *object = (s_slot_object_view *)local_0[object_index & 0xffff].object;
 	if (event->unknown00 == 0 && (event->data.unknown00 - 1) == 0)
 	{
@@ -242,7 +242,7 @@ void __stdcall ai_event_notify_clump(long clump_index, long source_index, long o
 	long prop_index = clump_find_object_prop(clump_index, object_index);
 	if (prop_index != NONE)
 	{
-		s_clump_prop *prop = (s_clump_prop *)(g_50241c->data +
+		s_clump_prop *prop = (s_clump_prop *)(g_props->data +
 			(prop_index & 0xffff) * sizeof(s_clump_prop));
 		if (!*(byte *)((byte *)prop + 0x26))
 		{
@@ -298,7 +298,7 @@ void __stdcall ai_event_notify_clump(long clump_index, long source_index, long o
 s_ai_player *ai_player_get(long player_index);
 void flock_on_nearby_event(point3f const *point);
 
-/* the clumps an event reaches: a data iteration over g_502420 that runs only
+/* the clumps an event reaches: a data iteration over g_clumps that runs only
    while the ai is active */
 struct s_clump_walk
 {
@@ -308,9 +308,9 @@ struct s_clump_walk
 
 static inline void clump_walk_begin(s_clump_walk *iterator)
 {
-	if (g_4f55d0->active)
+	if (g_ai_shared_state->active)
 	{
-		iterator->iterator.data = g_502420;
+		iterator->iterator.data = g_clumps;
 		iterator->iterator.index = NONE;
 		iterator->iterator.datum_index = NONE;
 	}
@@ -320,7 +320,7 @@ static inline s_actor_clump *clump_walk_step(s_clump_walk *iterator)
 {
 	s_actor_clump *clump = NULL;
 
-	if (g_4f55d0->active)
+	if (g_ai_shared_state->active)
 	{
 		if (data_datum_iterator_next(&iterator->iterator))
 			clump = (s_actor_clump *)iterator->iterator.datum;
@@ -338,7 +338,7 @@ static inline s_actor_clump *clump_walk_step(s_clump_walk *iterator)
 void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, bool filter,
 	s_ai_unit_event *event)
 {
-	s_object_header_view *headers = (s_object_header_view *)g_4e0300->data;
+	s_object_header_view *headers = (s_object_header_view *)g_object_headers->data;
 	s_slot_object_view *unit = (s_slot_object_view *)headers[unit_index & 0xffff].object;
 	short team = NONE;
 	s_actor_view *actor = NULL;
@@ -356,7 +356,7 @@ void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, 
 	}
 	else if (unit->type == 0 && unit->player_index != NONE)
 	{
-		s_player_datum *player = (s_player_datum *)(g_4e8c24->data + (unit->player_index & 0xffff) * sizeof(s_player_datum));
+		s_player_datum *player = (s_player_datum *)(g_player_records->data + (unit->player_index & 0xffff) * sizeof(s_player_datum));
 		team = player->team;
 	}
 
@@ -364,7 +364,7 @@ void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, 
 	{
 		s_ai_player *ai_player = ai_player_get(unit->player_index);
 		if (ai_player)
-			ai_player->unknown0c = g_510c54->game_time;
+			ai_player->unknown0c = g_game_time_globals->game_time;
 	}
 
 	dword const *clusters = NULL;
@@ -416,5 +416,5 @@ void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, 
 	if (event->unknown00 == 3)
 		flock_on_nearby_event(&position);
 	else if (event->unknown00 == 1 && ((1 << unit->type) & 3) && unit->player_index != NONE)
-		g_4f55d0->unknown36c = g_510c54->game_time;
+		g_ai_shared_state->unknown36c = g_game_time_globals->game_time;
 }

@@ -35,7 +35,7 @@ void __cdecl havok_mopp_query_closest_points_swapped(s_havok_child_query_body co
 {
 	/* the caller's collector, wrapped in the one that turns what the
 	   swapped query finds back (retail table 0x412970) */
-	lane_b_flip_point_collector collector((lane_b_cd_point_collector *)value);
+	c_havok_flip_point_collector collector((c_havok_collision_point_collector *)value);
 	havok_tree_query_closest_points(b, a, input, &collector);
 }
 
@@ -53,7 +53,7 @@ struct s_havok_turned_direction
 	void inverse_rotate(const c_query_transform *matrix, const __m128 *direction);
 };
 
-extern __declspec(align(16)) const float g_412420[4];
+extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
 
 // a box given by its two corners
 struct s_havok_mopp_cast_box
@@ -158,7 +158,7 @@ void __cdecl havok_mopp_query_linear_cast(void const *a, void const *b, void con
 	path.inverse_rotate(&second->placement->transform, &cast->path);
 	s_havok_grid_sweep_input walk;
 	__m128 const half = havok_vector_splat(0.5f);
-	walk.start = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_412420, half), bounds.minimum), _mm_mul_ps(half, bounds.maximum));
+	walk.start = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, half), bounds.minimum), _mm_mul_ps(half, bounds.maximum));
 	walk.end = _mm_add_ps(walk.start, path.value);
 	walk.counted = (c_havok_swept_shape_type **)first;
 	walk.holder = (s_havok_sweep_grid_holder **)second;

@@ -35,10 +35,10 @@ void input_on_gamepad_change(dword device_changes)
 {
 	g_changes |= device_changes;
 }
-s_game_options_view *g_4e6948;
-s_game_time_globals *g_510c54;
-#undef g_54e8e0   /* globals.h: the record has the name of its start */
-s_player_slots_storage g_54e8e0;
+s_game_options_view *g_current_game_options;
+s_game_time_globals *g_game_time_globals;
+#undef g_player_slots   /* globals.h: the record has the name of its start */
+s_player_slots_storage g_player_slots;
 
 static s_game_options_view g_options;
 static s_game_time_globals g_time;
@@ -133,8 +133,8 @@ int main()
 	port_gamepad_rumble(0, &left, &right);
 	TEST_CHECK("input_gamepads.cpp", "no rumble while the game options are missing (input_send_rumble)", left == 0 && right == 0);
 	g_options.flag1120 = 1;
-	g_4e6948 = &g_options;
-	g_510c54 = &g_time;
+	g_current_game_options = &g_options;
+	g_game_time_globals = &g_time;
 	input_update_all();
 	port_gamepad_rumble(0, &left, &right);
 	TEST_CHECK("input_gamepads.cpp", "input_set_gamepad_rumble's motor speeds reach the runtime", left == 0x4000 && right == 0x2000);
@@ -151,7 +151,7 @@ int main()
 	}
 	TEST_CHECK("input_gamepads.cpp", "the game asks again each frame (input_send_rumble); the device hears nothing more",
 		!device_event(false, &code, &value) && g_device.uploads == 1);
-	g_4e6948 = NULL;
+	g_current_game_options = NULL;
 	input_update_all();
 	sent = device_event(true, &code, &value);
 	TEST_CHECK("input_gamepads.cpp", "the game's zero speeds when it stops (options gone) stop the effect", sent && value == 0);

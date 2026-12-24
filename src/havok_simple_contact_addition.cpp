@@ -2,10 +2,10 @@
 #include "lane_a_contact_manager.h"
 #include "lane_a_motion_leaves.h"
 
-struct lane_a_contact_point { __m128 position, normal; };
+struct s_havok_contact_point_plane { __m128 position, normal; };
 struct s_havok_simple_contact_event : s_havok_contact_event_header
 {
-	lane_a_contact_point *point;
+	s_havok_contact_point_plane *point;
 	void *properties;
 	float speed;
 	// The retail frame reserves four trailing bytes beyond the speed.
@@ -14,7 +14,7 @@ struct s_havok_simple_contact_event : s_havok_contact_event_header
 void __cdecl havok_world_notify_contact_created(s_havok_contact_event_world *, s_havok_contact_event_header *);
 void __cdecl havok_entity_body_report_new_contact(s_havok_event_listener_groups *, s_havok_contact_event_header *);
 
-static __forceinline c_havok_keyframed_motion *havok_simple_contact_get_motion(lane_a_contact_entity const *entity)
+static __forceinline c_havok_keyframed_motion *havok_simple_contact_get_motion(s_havok_contact_entity const *entity)
 {
 	c_havok_keyframed_motion *motion;
 	memcpy(&motion, (unsigned char const *)entity + 0x3c, sizeof(motion));
@@ -22,8 +22,8 @@ static __forceinline c_havok_keyframed_motion *havok_simple_contact_get_motion(l
 }
 
 // The velocities live in the helper's own block, so the event call does not alias them.
-static __forceinline float havok_contact_get_closing_speed(lane_a_contact_entity const *entity_a,
-	lane_a_contact_entity const *entity_b, lane_a_contact_point const *point)
+static __forceinline float havok_contact_get_closing_speed(s_havok_contact_entity const *entity_a,
+	s_havok_contact_entity const *entity_b, s_havok_contact_point_plane const *point)
 {
 	__m128 velocity_a, velocity_b;
 	havok_simple_contact_get_motion(entity_a)->velocity_at(&point->position, &velocity_a);
@@ -37,17 +37,17 @@ static __forceinline float havok_contact_get_closing_speed(lane_a_contact_entity
 }
 
 // @retail 0x318a90
-unsigned short lane_a_simple_contact_manager::add(lane_a_contact_body const *first,
-	lane_a_contact_body const *second, void const *, lane_a_contact_point const *point)
+unsigned short c_havok_simple_contact_manager::add(s_havok_contact_entity_body const *first,
+	s_havok_contact_entity_body const *second, void const *, s_havok_contact_point_plane const *point)
 {
-	lane_a_contact_entity *entity_a = a;
-	lane_a_contact_entity *entity_b = b;
+	s_havok_contact_entity *entity_a = a;
+	s_havok_contact_entity *entity_b = b;
 	float speed = havok_contact_get_closing_speed(entity_a, entity_b, point);
-	lane_a_contact_point copy;
+	s_havok_contact_point_plane copy;
 	copy.position = point->position;
 	copy.normal = point->normal;
 	s_havok_simple_contact_event event;
-	lane_a_contact_removed_payload payload;
+	s_havok_contact_removed_payload payload;
 	payload.id = 0;
 	payload.manager = this;
 	memcpy(event.unknown0, &payload.id, sizeof(payload.id));

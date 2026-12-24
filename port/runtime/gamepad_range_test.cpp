@@ -39,17 +39,17 @@ bool input_is_using_flight_controls(long)
 {
 	return false;
 }
-s_game_options_view *g_4e6948;
-s_game_time_globals *g_510c54;
-#undef g_54e8e0 /* globals.h: the record has the name of its start */
-s_player_slots_storage g_54e8e0;
-byte g_51ea18[0x1bc];
+s_game_options_view *g_current_game_options;
+s_game_time_globals *g_game_time_globals;
+#undef g_player_slots /* globals.h: the record has the name of its start */
+s_player_slots_storage g_player_slots;
+byte g_input_gamepad_globals[0x1bc];
 
 /* what input_apply_layouts leaves for each player (0x50 bytes, from 0x70 on):
    the step to the front and to the left, the turn to the left and up */
 static float pushed(int offset)
 {
-	return *(float *)(g_51ea18 + 0x70 + offset);
+	return *(float *)(g_input_gamepad_globals + 0x70 + offset);
 }
 enum { STEP_FRONT = 0x38, STEP_LEFT = 0x3c, TURN_LEFT = 0x40, TURN_UP = 0x44, LEFT_TRIGGER = 0x30, RIGHT_TRIGGER = 0x34 };
 

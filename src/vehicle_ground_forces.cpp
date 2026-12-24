@@ -191,10 +191,10 @@ public:
 	bool havok_bounded_ray_find_nearest(s_vehicle_ray *ray, long ignore_index);
 };
 
-extern s_physics_globals *g_51e9c4;
-extern s_record_pool *g_51ebfc;
-extern s_record_pool *g_51ec00;
-extern vector3f *g_4687bc;
+extern s_physics_globals *g_physics_globals;
+extern s_record_pool *g_impacts;
+extern s_record_pool *g_impact_arrays;
+extern vector3f *g_real_math_down3d;
 
 long game_time_clock_tick_count(void);
 void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
@@ -211,12 +211,12 @@ void impact_set_contact_from_component(s_impact *impact);
 
 inline s_hover_object *hover_object_get(long object_index)
 {
-	return ((s_hover_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+	return ((s_hover_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
 inline s_impact *impact_get(long impact_index)
 {
-	return &((s_impact *)g_51ebfc->data)[impact_index & 0xffff];
+	return &((s_impact *)g_impacts->data)[impact_index & 0xffff];
 }
 
 /* the value held between two limits; the same function in matched files: real_pin (src/hs_game_evaluators.cpp),
@@ -348,8 +348,8 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 	vector3f linear_velocity, angular_velocity;
 
 	object_root_read_velocities(state->object_index, &linear_velocity, &angular_velocity);
-	*linear = *g_4687a4;
-	*angular = *g_4687a4;
+	*linear = *g_real_math_zero_vector3d;
+	*angular = *g_real_math_zero_vector3d;
 	for (long i = 0; i < definition->point_count; i++)
 	{
 		s_hover_point *point = &state->points[i];
@@ -376,7 +376,7 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 			height *= scale;
 			s_vehicle_ray ray;
 
-			contact_scale(g_4687bc, radius + height, &ray.vector);
+			contact_scale(g_real_math_down3d, radius + height, &ray.vector);
 			ray.point = point->base.position;
 			if (point->active)
 			{
@@ -455,7 +455,7 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 		{
 			s_friction_point_definition *contact_definition = &definition->contacts[i];
 			bool powered = TEST_FIELD_BIT(contact_definition->flags.powered);
-			vector3f friction = *g_4687a4;
+			vector3f friction = *g_real_math_zero_vector3d;
 			s_query_batch_result *result = &results[i];
 			contact_offset(&state->mass_center, &contact->base.position, &contact->base.offset);
 			contact_count++;
@@ -470,19 +470,19 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 			if (contact->compression > 0.0001f)
 			{
 				real normal_speed = contact_dot(&contact->base.velocity, &contact->normal);
-				vector3f direction = *g_4687b0;
+				vector3f direction = *g_real_math_up3d;
 
 				contact->load = (physics_gravity_get() / definition->ground_depth * contact->compression -
 					definition->ground_damping * normal_speed) * state->mass;
 				contact_scale(&contact->normal, contact->load, &contact->support);
 				long component_index = result->index;
-				if (component_index != NONE && contact->load > g_45dbd8)
+				if (component_index != NONE && contact->load > g_math_real_zero)
 				{
 					s_havok_component *other = havok_component_get(component_index);
 					long body_index = result->other_index;
 					if (!havok_component_rigid_body_get(body_index, other)->m_fixed && !other->rigid_body_keyframed(body_index))
 					{
-						real push_speed = g_510c54->field_2_3 * normal_speed;
+						real push_speed = g_game_time_globals->field_2_3 * normal_speed;
 						hkRigidBody *rigid_body = havok_component_rigid_body_get(body_index, other);
 						real body_mass = MAX(1.0f, rigid_body->m_motion->getMass());
 						real mass = real_pin(body_mass, state->mass * 0.0625f, state->mass * 16.0f);
@@ -500,7 +500,7 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 				vector3f projected_forward;
 				contact_scale(&contact->normal, contact_dot_split(&contact->normal, &contact->base.matrix.forward), &projected_forward);
 				contact_offset((point3f const *)&projected_forward, (point3f const *)&contact->base.matrix.forward, &forward);
-				if (contact_normalize(&forward) != g_45dbd8)
+				if (contact_normalize(&forward) != g_math_real_zero)
 				{
 					vector3f slide;
 					vector3f along;
@@ -557,7 +557,7 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 				{
 					real strength = MAX(0.0f, contact->slip - contact_definition->sliding_speed);
 					if (contact_normalize_direction(&direction) == 0.0f)
-						direction = *g_4687b0;
+						direction = *g_real_math_up3d;
 					point3f position;
 					point_offset_along_vector(&contact->base.position, &contact->normal, 0.0f - (contact_definition->radius - contact->compression - 0.0001f), &position);
 					s_impact_data data;
@@ -603,7 +603,7 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 
 				contact_split(&friction, &contact->base.matrix.forward, &side, &drive);
 				real drive_force = magnitude3d(&drive);
-				bool driving = contact_dot(&contact->base.matrix.forward, &friction) > g_45dbd8;
+				bool driving = contact_dot(&contact->base.matrix.forward, &friction) > g_math_real_zero;
 				if (driving)
 					state->wheel_speed -= drive_force;
 				else

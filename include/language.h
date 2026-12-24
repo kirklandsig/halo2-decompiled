@@ -4,9 +4,9 @@
 #include "base_definitions.h"
 #include <xtl.h>
 
-/* the language the game's text is in, NONE until first asked (g_47ff38,
+/* the language the game's text is in, NONE until first asked (g_game_language,
    globals.cpp); string_format_and_virtual_memory.cpp converts XGetLanguage's value */
-extern long g_47ff38;
+extern long g_game_language;
 
 /* the game's languages: language_from_console_setting maps XGetLanguage's XC_LANGUAGE_*
    values onto these (Portuguese and unknown values become English). The
@@ -28,11 +28,11 @@ long language_from_console_setting(long value);
 
 inline long get_current_language(void)
 {
-	if (g_47ff38 == NONE)
+	if (g_game_language == NONE)
 	{
-		g_47ff38 = language_from_console_setting(XGetLanguage());
+		g_game_language = language_from_console_setting(XGetLanguage());
 	}
-	return g_47ff38;
+	return g_game_language;
 }
 
 #endif

@@ -182,7 +182,7 @@ typedef void (__stdcall *animation_event_handler)(s_recorded_animation_direction
     playback_unit_control_view *, s_recorded_animation_event_header const *, byte const **);
 
 // Retail event dispatch table: type is the header's upper six bits.
-animation_event_handler const g_4710f0[24] =
+animation_event_handler const g_recorded_animation_event_handlers_table[24] =
 {
     NULL,
     NULL,
@@ -258,7 +258,7 @@ bool __stdcall recorded_animation_apply_due_events(s_recorded_animation_directio
         if (*remaining_ticks < ticks || (header->type_and_time >> 2) == 1)
             break;
         *cursor += header_size;
-        animation_event_handler handler = g_4710f0[header->type_and_time >> 2];
+        animation_event_handler handler = g_recorded_animation_event_handlers_table[header->type_and_time >> 2];
         if (handler)
             handler(controller, control, header, cursor);
         *remaining_ticks -= ticks;
@@ -269,7 +269,7 @@ bool __stdcall recorded_animation_apply_due_events(s_recorded_animation_directio
 }
 
 // Retail's current-format codec pair; the legacy pair starts at 0x46fd54.
-extern s_recorded_animation_version const g_46fd4c =
+extern s_recorded_animation_version const g_recorded_animation_current_version =
 {
     recorded_animation_read_initial_state,
     recorded_animation_apply_due_events

@@ -67,7 +67,7 @@ char sound_get_object_spatialization_mode(long tag_index, char audible, long obj
 
 static inline s_sound_object_header *sound_object_header(long object_index)
 {
-	return (s_sound_object_header *)g_4e0300->data + (object_index & 0xffff);
+	return (s_sound_object_header *)g_object_headers->data + (object_index & 0xffff);
 }
 
 static inline vector3f *transform4x3f_apply_normal(transform4x3f const *matrix, vector3f const *vector, vector3f *out)
@@ -112,18 +112,18 @@ bool __stdcall sound_source_update_directional(long object_index, long tag_index
 
 	if (object_index == NONE || result)
 	{
-		s_sound_tag *sound = (s_sound_tag *)((s_tag_instance_view *)g_4e3b44)[tag_index & 0xffff].data;
+		s_sound_tag *sound = (s_sound_tag *)((s_tag_instance_view *)g_tag_instances)[tag_index & 0xffff].data;
 		register long local_0 = sound->class_index;
-		s_sound_class_view *local_1 = ((s_sound_globals_view *)g_51ebd4)->classes;
+		s_sound_class_view *local_1 = ((s_sound_globals_view *)g_sound_globals_definition)->classes;
 		s_sound_class_spatialization *class_spatialization = sound_class_get_spatialization(
 			&local_1[local_0]);
 
 		if (class_spatialization && (class_spatialization->flags & 1))
 		{
 			location->flags |= 1;
-			location->spatial.velocity = *g_4687a4;
-			location->spatial.position = *(point3f *)g_4687a8;
-			vector3d_rotate_about_axis((vector3f *)&location->spatial.position, g_4687b0, (real)sin(class_spatialization->angle), (real)cos(class_spatialization->angle));
+			location->spatial.velocity = *g_real_math_zero_vector3d;
+			location->spatial.position = *(point3f *)g_real_math_forward3d;
+			vector3d_rotate_about_axis((vector3f *)&location->spatial.position, g_real_math_up3d, (real)sin(class_spatialization->angle), (real)cos(class_spatialization->angle));
 			result = true;
 		}
 	}
@@ -140,7 +140,7 @@ bool __stdcall sound_source_update_object(long object_index, long tag_index, s_s
 
 	if (object && !object_or_parent_hidden(object_index))
 	{
-		s_sound_tag_class *sound = (s_sound_tag_class *)g_4e3b44[tag_index & 0xffff].bytes;
+		s_sound_tag_class *sound = (s_sound_tag_class *)g_tag_instances[tag_index & 0xffff].bytes;
 		if (!TEST_FIELD_BIT(object->flag2) || !TEST_FIELD_BIT(((s_sound_class_flags *)sound_class_by_index(sound->class_index))->flag11))
 		{
 			s_location object_location;
@@ -174,7 +174,7 @@ bool __stdcall sound_source_update_object(long object_index, long tag_index, s_s
 							short camera_index = camera->index;
 							if (camera_index != NONE)
 							{
-								s_structure_bsp_view *bsp = (s_structure_bsp_view *)g_4e0348;
+								s_structure_bsp_view *bsp = (s_structure_bsp_view *)g_loaded_level_section;
 								long audibility_index = sound_find_door_by_machine(bsp, machine->machine_index);
 								if (audibility_index != NONE)
 								{
@@ -208,7 +208,7 @@ struct s_sound_unit_view
 // @retail 0x18c9b0
 void unit_animation_smooth_sound_weight(long object_index, real target)
 {
-	if (g_4ed28c->valid && object_try_get(object_index, 3))
+	if (g_object_looping_sounds->valid && object_try_get(object_index, 3))
 	{
 		real *value = &((s_sound_unit_view *)sound_object_header(object_index)->object)->sound_value;
 		real delta = target - *value;
@@ -255,12 +255,12 @@ long sound_cluster_find_nearest_portal(long cluster_index, point3f const *point,
 	long result = NONE;
 	*distance = 3.4028235e38f;
 
-	s_sound_cluster_view *cluster = &((s_sound_bsp_view *)g_4e0348)->clusters[cluster_index];
+	s_sound_cluster_view *cluster = &((s_sound_bsp_view *)g_loaded_level_section)->clusters[cluster_index];
 
 	for (long i = 0; i < cluster->sound_count; i++)
 	{
 		short index = cluster->sounds[i];
-		point3f *position = &((s_sound_bsp_view *)g_4e0348)->environments[index].position;
+		point3f *position = &((s_sound_bsp_view *)g_loaded_level_section)->environments[index].position;
 		vector3f vector;
 		vector3d_from_points3d(position, point, &vector);
 		real length = (real)sqrt(vector.j * vector.j + (vector.k * vector.k + vector.i * vector.i));
@@ -291,7 +291,7 @@ static inline s_sound_promotion *sound_promotion_get(s_sound_promotion_tag const
 
 	if (promotion_index != NONE)
 	{
-		result = &((s_sound_globals_promotion_view *)g_51ebd4)->promotions[promotion_index];
+		result = &((s_sound_globals_promotion_view *)g_sound_globals_definition)->promotions[promotion_index];
 	}
 	return result;
 }
@@ -300,14 +300,14 @@ static inline s_sound_promotion *sound_promotion_get(s_sound_promotion_tag const
 // @retail 0x18c630
 void __stdcall sound_source_on_voice_start(long object_index, long tag_index, long a, long b)
 {
-	s_sound_promotion_tag *sound = (s_sound_promotion_tag *)g_4e3b44[tag_index & 0xffff].bytes;
+	s_sound_promotion_tag *sound = (s_sound_promotion_tag *)g_tag_instances[tag_index & 0xffff].bytes;
 
 	if (object_try_get(object_index, 3) && TEST_FIELD_BIT(((s_sound_class_play_bits *)sound_class_by_index(sound->class_index))->flag1))
 	{
 		short local_0 = sound->promotion_index;
 		s_sound_promotion *promotion = NULL;
 		if (local_0 != NONE)
-			promotion = &((s_sound_globals_promotion_view *)g_51ebd4)->promotions[local_0];
+			promotion = &((s_sound_globals_promotion_view *)g_sound_globals_definition)->promotions[local_0];
 		if (promotion)
 		{
 			geometry_cache_block_acquire(&promotion->block, 2);
@@ -319,13 +319,13 @@ void __stdcall sound_source_on_voice_start(long object_index, long tag_index, lo
 // @retail 0x18ca20
 void __stdcall sound_permutation_apply_unit_curves(long object_index, long tag_index, s_sound_permutation const *permutation, real scale)
 {
-	s_sound_promotion_tag *sound = (s_sound_promotion_tag *)g_4e3b44[tag_index & 0xffff].bytes;
+	s_sound_promotion_tag *sound = (s_sound_promotion_tag *)g_tag_instances[tag_index & 0xffff].bytes;
 	short promotion_index = sound->promotion_index;
-	s_sound_promotion_entry *entry = &((s_sound_globals_promotion_view *)g_51ebd4)->promotions[promotion_index].data->entries[permutation->entry_index];
-	s_sound_promotion_data *data = ((s_sound_globals_promotion_view *)g_51ebd4)->promotions[promotion_index].data;
+	s_sound_promotion_entry *entry = &((s_sound_globals_promotion_view *)g_sound_globals_definition)->promotions[promotion_index].data->entries[permutation->entry_index];
+	s_sound_promotion_data *data = ((s_sound_globals_promotion_view *)g_sound_globals_definition)->promotions[promotion_index].data;
 	long count = entry->data_count;
 
-	if (count > 0 && g_4ed28c->valid && object_try_get(object_index, 3))
+	if (count > 0 && g_object_looping_sounds->valid && object_try_get(object_index, 3))
 	{
 		s_sound_promotion_state curves;
 
@@ -339,20 +339,20 @@ void __stdcall sound_permutation_apply_unit_curves(long object_index, long tag_i
 // @retail 0x18c720
 void sound_animation_follow_time(long tag_index, long object_index, long set_index, long permutation_index, real scale)
 {
-	s_sound_promotion_tag *sound = (s_sound_promotion_tag *)g_4e3b44[tag_index & 0xffff].bytes;
+	s_sound_promotion_tag *sound = (s_sound_promotion_tag *)g_tag_instances[tag_index & 0xffff].bytes;
 
 	if (!(sound->flags & 2) && TEST_FIELD_BIT(((s_sound_class_play_bits *)sound_class_by_index(sound->class_index))->flag1))
 	{
 		short local_0 = sound->promotion_index;
 		s_sound_promotion *promotion = NULL;
 		if (local_0 != NONE)
-			promotion = &((s_sound_globals_promotion_view *)g_51ebd4)->promotions[local_0];
+			promotion = &((s_sound_globals_promotion_view *)g_sound_globals_definition)->promotions[local_0];
 		if (promotion && (geometry_cache_block_acquire(&promotion->block, 2) || promotion->count > 0))
 		{
-			s_sound_permutation_set *set = &((s_sound_globals_promotion_view *)g_51ebd4)->sets[sound->permutation_base + set_index];
+			s_sound_permutation_set *set = &((s_sound_globals_promotion_view *)g_sound_globals_definition)->sets[sound->permutation_base + set_index];
 
 			unit_animation_smooth_sound_weight(object_index, sound_permutation_sample_weight(tag_index, (short)set_index, (short)permutation_index, real_to_long(scale * 30.0f)));
-			sound_permutation_apply_unit_curves(object_index, tag_index, &((s_sound_globals_promotion_view *)g_51ebd4)->permutations[set->first_permutation + permutation_index], scale);
+			sound_permutation_apply_unit_curves(object_index, tag_index, &((s_sound_globals_promotion_view *)g_sound_globals_definition)->permutations[set->first_permutation + permutation_index], scale);
 		}
 	}
 }
@@ -363,9 +363,9 @@ void __stdcall sound_source_on_voice_update(long object_index, long unused, long
 {
 	if (object_index != NONE && permutation && object_try_get(object_index, 3))
 	{
-		s_sound_promotion_tag *sound = (s_sound_promotion_tag *)g_4e3b44[tag_index & 0xffff].bytes;
-		s_sound_permutation_set *set = &((s_sound_globals_promotion_view *)g_51ebd4)->sets[sound->permutation_base + set_index];
-		s_sound_permutation *first = &((s_sound_globals_promotion_view *)g_51ebd4)->permutations[set->first_permutation];
+		s_sound_promotion_tag *sound = (s_sound_promotion_tag *)g_tag_instances[tag_index & 0xffff].bytes;
+		s_sound_permutation_set *set = &((s_sound_globals_promotion_view *)g_sound_globals_definition)->sets[sound->permutation_base + set_index];
+		s_sound_permutation *first = &((s_sound_globals_promotion_view *)g_sound_globals_definition)->permutations[set->first_permutation];
 
 		sound_animation_follow_time(tag_index, object_index, set_index, (s_sound_permutation *)permutation - first, *(real *)&scale);
 	}
@@ -373,7 +373,7 @@ void __stdcall sound_source_on_voice_update(long object_index, long unused, long
 
 real sound_permutation_reference_duration(long definition_index, s_sound_permutation_reference const *reference); /* sound_permutations.cpp */
 
-/* replays the impulse sounds in the slots of g_4ed288 on their objects and
+/* replays the impulse sounds in the slots of g_object_looping_sound_globals on their objects and
    frees the slots whose sounds are over or whose objects are gone */
 #pragma inline_depth(0)
 // Updates unit animation from active impulse slots and frees slots that expired or lost their unit.
@@ -382,17 +382,17 @@ void sound_impulse_update_unit_animations(void)
 {
 	for (long i = 0; i < 16; i++)
 	{
-		s_looping_sound_slot *slot = &g_4ed288->slots[i];
+		s_looping_sound_slot *slot = &g_object_looping_sound_globals->slots[i];
 
 		if (slot->active)
 		{
 			if (object_try_get(slot->source_index, 3))
 			{
-				real elapsed = (real)(g_510c54->game_time - slot->end_time) * g_510c54->rate;
+				real elapsed = (real)(g_game_time_globals->game_time - slot->end_time) * g_game_time_globals->rate;
 				real duration = sound_permutation_reference_duration(slot->datum_index, &slot->permutation);
 
 				sound_animation_follow_time(slot->datum_index, slot->source_index, slot->permutation.pitch_range_index, slot->permutation.permutation_index, elapsed);
-				if (!(elapsed > g_510c54->rate * 10.0f + duration))
+				if (!(elapsed > g_game_time_globals->rate * 10.0f + duration))
 				{
 					continue;
 				}
@@ -420,20 +420,20 @@ struct s_sound_system_listeners_view
 };
 
 struct s_sound_system_clock_view;
-extern s_sound_system_clock_view *g_4e6380;
+extern s_sound_system_clock_view *g_sound_system_globals;
 
 /* the clusters within earshot of a listener */
-dword g_54e8a0[16];
+dword g_sound_audible_clusters[16];
 
 // @retail 0x18cb10
 void sound_audible_clusters_update(void)
 {
-	s_structure_bsp_view *bsp = (s_structure_bsp_view *)g_4e0348;
+	s_structure_bsp_view *bsp = (s_structure_bsp_view *)g_loaded_level_section;
 	s_sound_listener_view *listener;
 	long listener_index;
 
-	memset(g_54e8a0, 0, ((bsp->cluster_count + 31) >> 5) * sizeof(dword));
-	for (listener_index = 0, listener = ((s_sound_system_listeners_view *)g_4e6380)->listeners; listener_index < 4; listener_index++, listener++)
+	memset(g_sound_audible_clusters, 0, ((bsp->cluster_count + 31) >> 5) * sizeof(dword));
+	for (listener_index = 0, listener = ((s_sound_system_listeners_view *)g_sound_system_globals)->listeners; listener_index < 4; listener_index++, listener++)
 	{
 		if (listener->active && listener->cluster_index != NONE)
 		{
@@ -441,7 +441,7 @@ void sound_audible_clusters_update(void)
 			{
 				if (sound_cluster_pair_distance(bsp, cluster_index, listener->cluster_index) < 256.0f)
 				{
-					g_54e8a0[cluster_index >> 5] |= 1 << (cluster_index & 31);
+					g_sound_audible_clusters[cluster_index >> 5] |= 1 << (cluster_index & 31);
 				}
 			}
 		}
@@ -450,9 +450,9 @@ void sound_audible_clusters_update(void)
 #include "object_markers.h"
 #include "object_queries.h"
 
-extern long const g_444ae0;
-extern s_record_pool *g_4ea93c;
-extern s_record_pool *g_51ebfc;
+extern long const g_sound_source_default_gain;
+extern s_record_pool *g_effects;
+extern s_record_pool *g_impacts;
 struct s_impact;
 struct s_impact_sound_location;
 void impact_sound_location_get(s_impact const *impact, s_impact_sound_location *location, real *scale);
@@ -502,18 +502,18 @@ PRIVATE __forceinline void loop_location_clear(s_sound_source_location *location
 	location->flags |= 2;
 	location->scale = 0.0f;
 	memset(&location->spatial, 0, sizeof(location->spatial));
-	location_find_for_position(&location->spatial.location, g_468788);
-	location->spatial.compressed_forward = vector3d_compress(g_4687b0);
+	location_find_for_position(&location->spatial.location, g_real_math_origin3d);
+	location->spatial.compressed_forward = vector3d_compress(g_real_math_up3d);
 }
 
 // Determines the location, scale and audibility of an ambient, attached, impact, effect or detached loop.
 // @retail 0x18cbc0
 void object_looping_sound_get_location(long looping_sound_index, s_sound_source_location *location)
 {
-	s_loop_location_datum *sound = &((s_loop_location_datum *)g_4ed28c->data)[looping_sound_index & 0xffff];
-	byte *definition = g_4e3b44[sound->tag & 0xffff].bytes;
+	s_loop_location_datum *sound = &((s_loop_location_datum *)g_object_looping_sounds->data)[looping_sound_index & 0xffff];
+	byte *definition = g_tag_instances[sound->tag & 0xffff].bytes;
 	location->flags = 0;
-	long top = *(sound->type == 0 ? &sound->owner : &g_444ae0);
+	long top = *(sound->type == 0 ? &sound->owner : &g_sound_source_default_gain);
 	long const &kept_top = top;
 	location->unknown08 = kept_top;
 	byte *unknown02 = &location->unknown02;
@@ -536,7 +536,7 @@ void object_looping_sound_get_location(long looping_sound_index, s_sound_source_
 	case 2:
 		location->audible = 1;
 		if (!TEST_FIELD_BIT(sound->flag1))
-			impact_sound_location_get((s_impact *)((byte *)g_51ebfc->data + (sound->owner & 0xffff) * 0xa0),
+			impact_sound_location_get((s_impact *)((byte *)g_impacts->data + (sound->owner & 0xffff) * 0xa0),
 				(s_impact_sound_location *)&location->spatial, &location->scale);
 		else loop_location_clear(location);
 		return;
@@ -550,7 +550,7 @@ void object_looping_sound_get_location(long looping_sound_index, s_sound_source_
 			if (!failed)
 			{
 				location->spatial.compressed_forward = vector3d_compress(&forward);
-				location->spatial.velocity = *(vector3f *)((byte *)g_4ea93c->data + (sound->owner & 0xffff) * 0x190 + 0x30);
+				location->spatial.velocity = *(vector3f *)((byte *)g_effects->data + (sound->owner & 0xffff) * 0x190 + 0x30);
 				location_find_for_position(&location->spatial.location, &location->spatial.position);
 			}
 			else loop_location_clear(location);

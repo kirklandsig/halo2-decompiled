@@ -33,6 +33,6 @@ struct s_camera_mode_globals
         };
     };
 };
-extern s_camera_mode_globals g_storage_4e8c38;
+extern s_camera_mode_globals g_camera_modes;
 typedef char assert_entry_155760_size[(sizeof(s_camera_mode_state) == 0x140) ? 1 : -1];
 typedef char assert_storage_4e8c38_size[(sizeof(s_camera_mode_globals) == 0x50c) ? 1 : -1];

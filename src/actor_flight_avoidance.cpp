@@ -91,11 +91,11 @@ bool __stdcall actor_flight_avoid_obstacles(long arg_0, long arg_1, vector3f *ar
 		else
 		{
 			local_7 = *arg_2;
-			if (vector3f_normalize_get_length(&local_7) == 0.0f) local_7 = *g_4687a8;
-			cross3f_staged(g_4687b0, &local_7, &local_9);
-			if (vector3f_normalize_get_length(&local_9) == 0.0f) local_9 = *g_4687ac;
+			if (vector3f_normalize_get_length(&local_7) == 0.0f) local_7 = *g_real_math_forward3d;
+			cross3f_staged(g_real_math_up3d, &local_7, &local_9);
+			if (vector3f_normalize_get_length(&local_9) == 0.0f) local_9 = *g_real_math_left3d;
 			cross3f_staged(&local_7, &local_9, &local_8);
-			if (vector3f_normalize_get_length(&local_8) == 0.0f) local_8 = *g_4687b0;
+			if (vector3f_normalize_get_length(&local_8) == 0.0f) local_8 = *g_real_math_up3d;
 			local_10 = &local_7;
 			local_11 = &local_8;
 		}

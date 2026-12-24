@@ -77,7 +77,7 @@ bool new_hud_overlay_is_ready(byte const *arg_1, long arg_2)
     }
     if (reference != NONE && widget->bitmap_tag != NONE)
     {
-        s_new_hud_overlay_bitmap *tag = (s_new_hud_overlay_bitmap *)g_4e3b44[widget->bitmap_tag & 0xffff].bytes;
+        s_new_hud_overlay_bitmap *tag = (s_new_hud_overlay_bitmap *)g_tag_instances[widget->bitmap_tag & 0xffff].bytes;
         long sequence_index = 0;
         switch (mode)
         {

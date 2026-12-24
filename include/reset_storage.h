@@ -5,8 +5,8 @@
 #include "real_math_types.h"
 #include <stddef.h>
 
-/* g_4858b8 (0x4858b8, still a separate global) probably sits in address-taken storage too, just ahead of this block:
-   file-scope pointers to g_4858b8, g_reset_storage.shader and g_reset_storage.unknown_4858c8 moved 0x19530 the same way for all three. */
+/* g_render_main_target_index (0x4858b8, still a separate global) probably sits in address-taken storage too, just ahead of this block:
+   file-scope pointers to g_render_main_target_index, g_reset_storage.shader and g_reset_storage.unknown_4858c8 moved 0x19530 the same way for all three. */
 struct s_light_color_pair
 {
     vector3f first;
@@ -63,26 +63,26 @@ struct s_reset_storage
 };
 
 extern s_reset_storage g_reset_storage;
-#define g_4858c4 (g_reset_storage.shader)
-#define g_4858c8 (g_reset_storage.unknown_4858c8)
-#define g_4858cc (g_reset_storage.unknown_4858cc)
-#define g_4858d0 (g_reset_storage.unknown_4858d0)
-#define g_485934 (g_reset_storage.unknown_485934)
-#define g_485940 (g_reset_storage.unknown_485940)
-#define g_485944 (g_reset_storage.directions.first)
-#define g_485950 (g_reset_storage.directions.second)
-#define g_48595c (g_reset_storage.intensity)
+#define g_light_current_tag_block (g_reset_storage.shader)
+#define g_light_shape_type (g_reset_storage.unknown_4858c8)
+#define g_light_attached_object_index (g_reset_storage.unknown_4858cc)
+#define g_light_has_bounding_sphere (g_reset_storage.unknown_4858d0)
+#define g_light_bounding_center (g_reset_storage.unknown_485934)
+#define g_light_bounding_radius (g_reset_storage.unknown_485940)
+#define g_light_primary_color (g_reset_storage.directions.first)
+#define g_light_secondary_color (g_reset_storage.directions.second)
+#define g_light_intensity (g_reset_storage.intensity)
 #define g_485960 (g_reset_storage.unknown_485960)
-#define g_485964 (g_reset_storage.bounds)
-#define g_48597c (g_reset_storage.view)
-#define g_485a0c (g_reset_storage.vectors)
-#define g_485a2c (g_reset_storage.mode)
-#define g_485a30 (g_reset_storage.alpha)
-#define g_485a34 (g_reset_storage.texture_scale)
-#define g_485a38 (g_reset_storage.first_scale)
-#define g_485a3c (g_reset_storage.second_scale)
-#define g_485a40 (g_reset_storage.unknown_485a40)
-#define g_485a44 (g_reset_storage.enabled)
+#define g_light_screen_bounds (g_reset_storage.bounds)
+#define g_light_projection_constants (g_reset_storage.view)
+#define g_light_unshifted_projection_rows (g_reset_storage.vectors)
+#define g_light_color_halvings (g_reset_storage.mode)
+#define g_light_shadow_opacity (g_reset_storage.alpha)
+#define g_light_shadow_resolution_scale (g_reset_storage.texture_scale)
+#define g_light_primary_color_fade (g_reset_storage.first_scale)
+#define g_light_secondary_color_fade (g_reset_storage.second_scale)
+#define g_light_shadow_filter_fade (g_reset_storage.unknown_485a40)
+#define g_light_casts_shadow (g_reset_storage.enabled)
 
 typedef char assert_reset_size[(sizeof(s_reset_storage) == 0x1fc0 + 0x284) ? 1 : -1];
 

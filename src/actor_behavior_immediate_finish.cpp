@@ -8,10 +8,10 @@
 // @retail 0x1b2d90
 short __stdcall actor_behavior_evaluate_finish(long actor_index, s_slot *slot, bool active)
 {
-	return g_46fbe4;
+	return g_actor_behavior_result_none;
 }
 
-s_slot_handler_2 g_47e120 =
+s_slot_handler_2 g_actor_behavior_immediate_finish =
 {
 	{
 		3, 2, NONE, -2, 0,

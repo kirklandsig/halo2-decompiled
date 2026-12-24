@@ -95,7 +95,7 @@ struct c_vertex_shape : c_havok_sweep_radius_base
 
 	static void operator delete(void *block)
 	{
-		g_480118->allocate((long)block, ((c_a *)block)->flags, 0x22);
+		g_havok_memory_allocator->allocate((long)block, ((c_a *)block)->flags, 0x22);
 	}
 
 	virtual void *v3();
@@ -130,7 +130,7 @@ struct s_shape_vector4
 };
 
 /* the radius every vertex shape is made with (retail reads it from .data and only the constructor does) */
-real g_47f068 = 0.01f;
+real g_havok_bsp_polygon_margin = 0.01f;
 
 PRIVATE inline void shape_transform_point(const transform4x3f *matrix, const point3f *point, point3f *result)
 {
@@ -150,7 +150,7 @@ PRIVATE inline void shape_transform_point(const transform4x3f *matrix, const poi
    the base's argument is read through the global's address. */
 // @retail 0x1edd00
 c_vertex_shape::c_vertex_shape(s_shape_source *source, byte type, long data, long index,
-	long user_data, const transform4x3f *matrix) : c_havok_sweep_radius_base(*(real const *)&g_47f068)
+	long user_data, const transform4x3f *matrix) : c_havok_sweep_radius_base(*(real const *)&g_havok_bsp_polygon_margin)
 {
 	vertex_count = 0;
 	kind = type;
@@ -233,15 +233,15 @@ s_ray_test_hit c_vertex_shape::ray_test(const s_shape_ray *ray, s_shape_ray_resu
 			point3f point;
 			vector3f_add_scaled((vector3f const *)&ray_start, &direction, fraction, (vector3f *)&point);
 			point2f projected;
-			projected.x = point.n[g_440b94[axis * 2 + positive][0]];
-			projected.y = point.n[g_440b94[axis * 2 + positive][1]];
+			projected.x = point.n[g_projection_axis_order_table[axis * 2 + positive][0]];
+			projected.y = point.n[g_projection_axis_order_table[axis * 2 + positive][1]];
 			point2f polygon[8];
 			for (long i = 0; i < vertex_count; ++i)
 			{
 				point2f *vertex2d = &polygon[i];
 				point3f const *vertex = (point3f const *)&vertices_raw[i * 4];
-				vertex2d->x = vertex->n[g_440b94[axis * 2 + positive][0]];
-				vertex2d->y = vertex->n[g_440b94[axis * 2 + positive][1]];
+				vertex2d->x = vertex->n[g_projection_axis_order_table[axis * 2 + positive][0]];
+				vertex2d->y = vertex->n[g_projection_axis_order_table[axis * 2 + positive][1]];
 			}
 			long count = vertex_count;
 			if (polygon2d_is_point_inside(polygon, (short)count, &projected, 0.0f))
@@ -333,7 +333,7 @@ struct s_lookup_source
 	long tag_index;
 };
 
-short g_54e898;
+short g_havok_default_material_index;
 
 // Looks up the surface material in a tag or the current BSP and falls back to the default material.
 // @retail 0x1ee410
@@ -341,15 +341,15 @@ short *havok_surface_get_material_index(const s_lookup_source *source, short *re
 {
     struct { short value; } local;
     long tag_index;
-    local.value = (tag_index = source->tag_index, g_54e898);
+    local.value = (tag_index = source->tag_index, g_havok_default_material_index);
 	if (tag_index != NONE)
 	{
-		s_tag_instance_ref *tags = (s_tag_instance_ref *)g_4e3b44;
+		s_tag_instance_ref *tags = (s_tag_instance_ref *)g_tag_instances;
 		local.value = tags[tag_index & 0xffff].data->entries[source->index].value10;
 	}
 	else if (source->index != NONE)
 	{
-		local.value = g_4e0348->entries[source->index].value08;
+		local.value = g_loaded_level_section->entries[source->index].value08;
 	}
     *result = local.value;
     return result;
@@ -450,7 +450,7 @@ struct c_surface_query_library
 
 #include "havok_bsp_shape_owner.h"
 
-c_shape_owner *g_51e9d4;
+c_shape_owner *g_havok_bsp_shape_owner;
 
 // @retail 0x1ee530 deleting c_shape_owner
 
@@ -459,19 +459,19 @@ c_shape_owner::~c_shape_owner()
 {
 	havok_reference_remove(object);
 	object = 0;
-	g_51e9d4 = 0;
+	g_havok_bsp_shape_owner = 0;
 }
 
 #include "havok_bsp_surface_keys.h"
 
 #include "havok_bsp_rigid_body.h"
 
-c_shape_global_owner *g_51e9d0;
+c_shape_global_owner *g_havok_bsp_shape_collection;
 
 struct s_bounds3d;
 struct s_slot_entry_list;
-extern s_bounds3d *g_4687e0;
-extern s_slot_entry_list *g_4e0340;
+extern s_bounds3d *g_real_math_empty_bounds3d;
+extern s_slot_entry_list *g_structure_collision_bsp;
 
 struct s_bounds_vertex
 {
@@ -495,9 +495,9 @@ PRIVATE __forceinline void bounds_half_extent_set(real maximum, real minimum, re
 c_shape_global_owner::c_shape_global_owner()
 {
 	field_8 = 0;
-	g_51e9d0 = this;
-	box3f bounds = *(box3f *)g_4687e0;
-	s_bounds_source *source = (s_bounds_source *)g_4e0340;
+	g_havok_bsp_shape_collection = this;
+	box3f bounds = *(box3f *)g_real_math_empty_bounds3d;
+	s_bounds_source *source = (s_bounds_source *)g_structure_collision_bsp;
 	for (long i = 0; i < source->count; i++)
 	{
 		box3f_include_point(&bounds, &source->vertices[i].point);
@@ -513,7 +513,7 @@ c_shape_global_owner::c_shape_global_owner()
 // @retail 0x1eefe0 deleting
 c_shape_global_owner::~c_shape_global_owner()
 {
-	g_51e9d0 = 0;
+	g_havok_bsp_shape_collection = 0;
 }
 
 void havok_bsp_filter_surface_keys(s_surface_key_array *array, void *owner);
@@ -614,7 +614,7 @@ void c_shape_owner::query_box(const c_query_transform *matrix, const __m128 *ext
   long instance_index = key & 0xffff;
   if ((key & 0xe0000000) == 0x40000000)
   {
-   s_query_globals *globals = (s_query_globals *)g_4e0348;
+   s_query_globals *globals = (s_query_globals *)g_loaded_level_section;
    s_query_instance *instance = &globals->instances[instance_index];
    s_query_owner *owner = &globals->owners[instance->owner];
    if (owner->surface_count <= 0x2000)
@@ -649,7 +649,7 @@ void havok_bsp_query_sphere(c_shape_owner *owner, const __m128 *sphere, bool exp
    long instance_index = key & 0xffff;
    if ((key & 0xe0000000) == 0x40000000)
    {
-    s_query_globals *globals = (s_query_globals *)g_4e0348;
+    s_query_globals *globals = (s_query_globals *)g_loaded_level_section;
     s_query_instance *instance = &globals->instances[instance_index];
     s_query_owner *definition = &globals->owners[instance->owner];
     if (definition->surface_count <= 0x2000)
@@ -682,7 +682,7 @@ void c_shape_owner::query_bounds(const s_query_bounds *bounds, s_surface_key_arr
   long instance_index = key & 0xffff;
   if ((key & 0xe0000000) == 0x40000000)
   {
-   s_query_globals *globals = (s_query_globals *)g_4e0348;
+   s_query_globals *globals = (s_query_globals *)g_loaded_level_section;
    s_query_instance *instance = &globals->instances[instance_index];
    s_query_owner *owner = &globals->owners[instance->owner];
    if (owner->surface_count <= 0x2000)
@@ -729,7 +729,7 @@ struct s_physics_node_matrices
 };
 
 bool object_model_bind_transforms(s_physics_node_matrices *matrices, long object_index);
-extern long *g_51e9cc;
+extern long *g_havok_scenery_map;
 
 struct c_child_transform : c_havok_reference_counted
 {
@@ -747,21 +747,21 @@ struct c_child_transform : c_havok_reference_counted
 c_child_transform *havok_scenery_make_shape(dword key, void *storage)
 {
  long position = (key >> 16) & 0x1fff;
- long object_index = g_51e9cc[key & 0xffff];
- byte *object = *(byte **)(g_4e0300->data + (object_index & 0xffff) * 12 + 8);
- byte *definition = g_4e3b44[*(long *)object & 0xffff].bytes;
- byte *model = g_4e3b44[*(long *)(definition + 0x38) & 0xffff].bytes;
+ long object_index = g_havok_scenery_map[key & 0xffff];
+ byte *object = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
+ byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
+ byte *model = g_tag_instances[*(long *)(definition + 0x38) & 0xffff].bytes;
  byte *region = *(byte **)(model + 0x74) + (position & 31) * 16;
  byte *choice = *(byte **)(region + 0xc) + ((position >> 5) & 255) * 8;
  if ((key & 0xe0000000) == 0x80000000)
  {
-  byte *collision = g_4e3b44[*(long *)(model + 0xc) & 0xffff].bytes;
+  byte *collision = g_tag_instances[*(long *)(model + 0xc) & 0xffff].bytes;
   byte *group = *(byte **)(collision + 0x20) + *(signed char *)(region + 4) * 12;
   byte *entry = *(byte **)(group + 8) + *(signed char *)(choice + 5) * 20;
   c_havok_reference_counted *child = (c_havok_reference_counted *)(*(byte **)(entry + 0x10) + 0x40);
   c_child_transform *result = new (storage) c_child_transform(child);
   havok_reference_remove(child);
-  object = *(byte **)(g_4e0300->data + (object_index & 0xffff) * 12 + 8);
+  object = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
   const transform4x3f *matrix = (const transform4x3f *)(object + *(short *)(object + 0x116));
   c_query_transform transform;
   query_transform(matrix, &transform);
@@ -809,10 +809,10 @@ void const *c_shape_global_owner::make_shape(dword key, void *storage) const
   long surface = (key >> 16) & 0x1fff;
   long kind = key >> 29;
   if (kind == 1)
-   return new (storage) c_vertex_shape((s_shape_source *)g_4e0340, kind, NONE, index, key, NULL);
+   return new (storage) c_vertex_shape((s_shape_source *)g_structure_collision_bsp, kind, NONE, index, key, NULL);
   else if (kind == 2)
   {
-   s_query_globals *globals = (s_query_globals *)g_4e0348;
+   s_query_globals *globals = (s_query_globals *)g_loaded_level_section;
    s_query_instance *instance = &globals->instances[index];
    c_havok_reference_counted *child = (c_havok_reference_counted *)(globals->owners[instance->owner].shape + 0x40);
    c_child_transform *result = new (storage) c_child_transform(child);
@@ -822,7 +822,7 @@ void const *c_shape_global_owner::make_shape(dword key, void *storage) const
   }
   else if (kind == 5)
   {
-   s_query_globals *globals = (s_query_globals *)g_4e0348;
+   s_query_globals *globals = (s_query_globals *)g_loaded_level_section;
    s_query_instance *instance = &globals->instances[index];
    c_count_interface *owner = (c_count_interface *)globals->owners[instance->owner].shape;
    return owner->make_transformed_shape(surface, key, storage, &instance->matrix);

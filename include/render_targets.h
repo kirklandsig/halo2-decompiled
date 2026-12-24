@@ -20,6 +20,6 @@ struct s_render_target
 	byte unknown96[2];
 };
 
-extern s_render_target g_4b4b58[39];
+extern s_render_target g_render_targets[39];
 
 #endif

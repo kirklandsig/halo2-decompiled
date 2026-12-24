@@ -4,7 +4,7 @@
 // placed by the box's transform.
 #include <xmmintrin.h>
 
-static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
 // a value in all four terms
 inline __m128 splat_306b90(float value)
@@ -80,7 +80,7 @@ void c_havok_box_face_support::havok_box_first_face_support(s_havok_box_face_can
 	else
 	{
 		face->side = 1.0f;
-		normal = _mm_xor_ps(first_direction, *(__m128 const *)g_4124a0);
+		normal = _mm_xor_ps(first_direction, *(__m128 const *)g_havok_vector_sign_mask);
 	}
 	float const side_value = face->side;
 	__m128 const zero = _mm_set_ss(0.0f);
@@ -90,7 +90,7 @@ void c_havok_box_face_support::havok_box_first_face_support(s_havok_box_face_can
 	__m128 const nudge = _mm_or_ps(_mm_and_ps(positive, spread_306d00(tiny)), _mm_andnot_ps(positive, negative_tiny));
 	__m128 signs = _mm_add_ps(axis_direction, _mm_mul_ps(splat_306b90(side_value), nudge));
 	__m128 &kept = signs;
-	kept = _mm_and_ps(kept, *(__m128 const *)g_4124a0);
+	kept = _mm_and_ps(kept, *(__m128 const *)g_havok_vector_sign_mask);
 	normal = _mm_xor_ps(normal, signs);
 	face->first_frame_normal = transform_point_306b90(&transform, &face->second_frame_normal);
 }
@@ -104,7 +104,7 @@ void c_havok_box_face_support::havok_box_second_face_support(s_havok_box_face_ca
 	if (axis_values_c0.m128_f32[axis] < 0.0f)
 	{
 		face->side = -1.0f;
-		face->first_frame_normal = _mm_xor_ps(second_direction, *(__m128 const *)g_4124a0);
+		face->first_frame_normal = _mm_xor_ps(second_direction, *(__m128 const *)g_havok_vector_sign_mask);
 	}
 	else
 	{
@@ -119,7 +119,7 @@ void c_havok_box_face_support::havok_box_second_face_support(s_havok_box_face_ca
 	__m128 const nudge = _mm_or_ps(_mm_and_ps(positive, spread_306d00(tiny)), _mm_andnot_ps(positive, positive_tiny));
 	__m128 push = _mm_mul_ps(spread_306d00(scale), nudge);
 	__m128 &push_kept = push;
-	__m128 const signs = _mm_and_ps(_mm_add_ps(axis_direction, push_kept), *(__m128 const *)g_4124a0);
+	__m128 const signs = _mm_and_ps(_mm_add_ps(axis_direction, push_kept), *(__m128 const *)g_havok_vector_sign_mask);
 	__m128 const normal = _mm_xor_ps(face->first_frame_normal, signs);
 	face->first_frame_normal = normal;
 	// the normal's point seen from the second frame

@@ -82,13 +82,13 @@ public:
 	virtual long v5() = 0;
 };
 
-extern real g_47f05c;
+extern real g_havok_contact_margin;
 
 /* picks how object_index moves to position (0 = ignore, 1 = snap, 2 = physics) */
 // @retail 0xa9f70
 long __stdcall simulation_object_choose_correction(long object_index, long mode, point3f const *position)
 {
-	s_object_view *object = ((s_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+	s_object_view *object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 	bool is_far = false;
 	bool is_near = false;
 	point3f current;
@@ -99,7 +99,7 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 		real near_distance = 0.2f;
 		if (biped_is_moving_freely(object_index))
 		{
-			s_corrected_object_view *active = (s_corrected_object_view *)((s_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+			s_corrected_object_view *active = (s_corrected_object_view *)((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 			near_distance = field_bit_test(active->flags_134, 27) ? 1.5f : 0.8f;
 		}
 		real far_distance;
@@ -160,7 +160,7 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 	}
 	if (check_mask)
 	{
-		s_object_header *header = &((s_object_header *)g_4e0300->data)[object_index & 0xffff];
+		s_object_header *header = &((s_object_header *)g_object_headers->data)[object_index & 0xffff];
 		dword mask = 1 << header->unknown03[0];
 		selection = 2;
 		if (!((mask & 0x3) || (mask & 0x800)))
@@ -168,20 +168,20 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 			selection = 1;
 		}
 	}
-	if (g_4e6948->mode != 4 && position)
+	if (g_current_game_options->mode != 4 && position)
 	{
-		if (((s_object_header *)g_4e0300->data)[object_index & 0xffff].unknown03[0] == 0 && selection == 1)
+		if (((s_object_header *)g_object_headers->data)[object_index & 0xffff].unknown03[0] == 0 && selection == 1)
 		{
-			s_object_view *biped = ((s_object_header *)g_4e0300->data)[object_index & 0xffff].object;
-			s_biped_shapes_definition_view *definition = (s_biped_shapes_definition_view *)g_4e3b44[biped->definition_index & 0xffff].bytes;
+			s_object_view *biped = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+			s_biped_shapes_definition_view *definition = (s_biped_shapes_definition_view *)g_tag_instances[biped->definition_index & 0xffff].bytes;
 			c_z_shape_view *shape = (c_z_shape_view *)definition->part_table.get_shape(0);
 			if (shape->v5() == 7)
 			{
 				c_z_capsule_temp const *capsule_shape = (c_z_capsule_temp const *)shape;
-				real margin = g_47f05c + 0.001f;
+				real margin = g_havok_contact_margin + 0.001f;
 				bool hit;
 				{
-					c_z_capsule_temp capsule(&capsule_shape->first_point, &capsule_shape->second_point, MAX(g_47f05c, capsule_shape->radius - margin));
+					c_z_capsule_temp capsule(&capsule_shape->first_point, &capsule_shape->second_point, MAX(g_havok_contact_margin, capsule_shape->radius - margin));
 					transform4x3f matrix;
 					object_compute_world_transform(object_index, &matrix);
 					matrix.position = *position;

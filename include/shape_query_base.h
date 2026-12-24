@@ -37,7 +37,7 @@ public:
 	virtual void collect_hit(void const *ray, s_shape_query_body const *body, void *collector) const = 0;
 	static void operator delete(void *block)
 	{
-		g_480118->allocate((long)block, ((c_a *)block)->flags, 0x22);
+		g_havok_memory_allocator->allocate((long)block, ((c_a *)block)->flags, 0x22);
 	}
 };
 

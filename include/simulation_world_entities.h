@@ -9,9 +9,9 @@
 #include "globals.h"
 #include "simulation_objects.h"
 
-/* the entity definitions (g_4cf784, src/simulation_setup.cpp): a count, then
+/* the entity definitions (g_simulation_definition_registry, src/simulation_setup.cpp): a count, then
    one definition per entity type */
-extern long g_4cf784;
+extern long g_simulation_definition_registry;
 
 struct s_entity_definitions
 {

@@ -15,28 +15,28 @@
 #include <math.h>
 #include <string.h>
 
-c_breakable_surface_group_entity_definition g_4797dc;
-c_breakable_surface_damage_event_definition g_4797d8;
-c_damage_section_response_event_definition g_4797d4;
+c_breakable_surface_group_entity_definition g_simulation_entity_breakable_surface_group;
+c_breakable_surface_damage_event_definition g_simulation_event_breakable_surface_damage;
+c_damage_section_response_event_definition g_simulation_event_damage_section_response;
 
-c_game_engine_player_entity_definition g_4797c8;
+c_game_engine_player_entity_definition g_simulation_entity_game_engine_player;
 
-c_vehicle_flip_event_definition g_479800;
-c_unit_exit_vehicle_event_definition g_4797e8;
-c_unit_melee_damage_event_definition g_4797fc;
+c_vehicle_flip_event_definition g_simulation_event_vehicle_flip;
+c_unit_exit_vehicle_event_definition g_simulation_event_unit_exit_vehicle;
+c_unit_melee_damage_event_definition g_simulation_event_unit_melee_damage;
 
-c_vehicle_trick_event_definition g_479804;
+c_vehicle_trick_event_definition g_simulation_event_vehicle_trick;
 
-c_damage_aftermath_event_definition g_4797d0;
-c_unit_type g_4797e0;
-c_unit_enter_vehicle_event_definition g_4797e4;
-c_unit_board_vehicle_event_definition g_4797ec;
-c_unit_grenade_initiate_event_definition g_4797f0;
-c_unit_grenade_release_event_definition g_4797f4;
-c_unit_melee_initiate_event_definition g_4797f8;
-c_unit_pickup_event_definition g_479808;
+c_damage_aftermath_event_definition g_simulation_event_damage_aftermath;
+c_unit_type g_simulation_entity_unit;
+c_unit_enter_vehicle_event_definition g_simulation_event_unit_enter_vehicle;
+c_unit_board_vehicle_event_definition g_simulation_event_unit_board_vehicle;
+c_unit_grenade_initiate_event_definition g_simulation_event_unit_grenade_initiate;
+c_unit_grenade_release_event_definition g_simulation_event_unit_grenade_release;
+c_unit_melee_initiate_event_definition g_simulation_event_unit_melee_initiate;
+c_unit_pickup_event_definition g_simulation_event_unit_pickup;
 
-#define OBJECT_HEADER(index) (&((s_object_header *)g_4e0300->data)[(index) & 0xFFFF])
+#define OBJECT_HEADER(index) (&((s_object_header *)g_object_headers->data)[(index) & 0xFFFF])
 #define OBJECT(index) (OBJECT_HEADER(index)->object)
 #define UNIT_OBJECT(index) ((s_unit_object_view *)OBJECT(index))
 
@@ -68,7 +68,7 @@ static long slot_table_identifier(long slot)
 	long id = NONE;
 
 	if (slot >= 0 && slot < 8)
-		id = g_4eca60[slot];
+		id = g_breakable_surface_entity_ids[slot];
 	return id;
 }
 
@@ -77,8 +77,8 @@ static long slot_identifier(short index)
 {
 	long id = NONE;
 
-	if (g_55e4d0[g_4e9ae8->engine_index])
-		id = g_4e9ae8->slots[index];
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
+		id = g_multiplayer_match_state->slots[index];
 	return id;
 }
 
@@ -88,7 +88,7 @@ static long slot_of(c_engine_peer *manager, short index)
 	long id = NONE;
 
 	if (manager)
-		id = g_4e9ae8->slots[index];
+		id = g_multiplayer_match_state->slots[index];
 	return id;
 }
 
@@ -98,7 +98,7 @@ static bool slot_matches(c_engine_peer *manager, short index, s_entity_slot *ent
 
 	if (manager)
 	{
-		long id = g_4e9ae8->slots[index];
+		long id = g_multiplayer_match_state->slots[index];
 
 		if (id != NONE && ((entity->id ^ id) & 0x3ff) == 0)
 			result = true;
@@ -172,8 +172,8 @@ void c_unit_type::v9(long a, long b, long *size)
 void c_unit_type::v10(s_creation_request *request, long parameter, long size, char *buffer)
 {
 	real relevance = -1.0f;
-	s_creation_weight *entry = &g_4cef68[request->definition_index];
-	if (!(entry->weight > g_45dbd8))
+	s_creation_weight *entry = &g_simulation_entity_priority_table[request->definition_index];
+	if (!(entry->weight > g_math_real_zero))
 		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
 	string_format_bounded(buffer, size, "unit creation: relevance=%5.3f", relevance);
 }
@@ -242,7 +242,7 @@ void c_unit_type::v26(long index, long b, s_entity_state *state)
 	memset(&unit_state->field10, 0, sizeof(unit_state->field10));
 	if (first->field13c != NONE)
 	{
-		s_long4 *element = (s_long4 *)(g_4e8c24->data + (first->field13c & 0xffff) * 0x21c + 0x84);
+		s_long4 *element = (s_long4 *)(g_player_records->data + (first->field13c & 0xffff) * 0x21c + 0x84);
 
 		unit_state->field10 = *element;
 	}
@@ -309,8 +309,8 @@ void c_game_engine_player_entity_definition::v9(long a, long b, long *size)
 void c_game_engine_player_entity_definition::v10(s_creation_request *request, long parameter, long size, char *buffer)
 {
 	real relevance = -1.0f;
-	s_creation_weight *entry = &g_4cef68[request->definition_index];
-	if (!(entry->weight > g_45dbd8))
+	s_creation_weight *entry = &g_simulation_entity_priority_table[request->definition_index];
+	if (!(entry->weight > g_math_real_zero))
 		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
 	string_format_bounded(buffer, size, "player creation: relevance=%5.3f", relevance);
 }
@@ -358,7 +358,7 @@ void c_game_engine_player_entity_definition::v18(s_entity_slot *entity, long b, 
 // @retail 0x9afb0
 bool c_game_engine_player_entity_definition::v19(long a, short *b, long c, long d)
 {
-	g_55e4d0[g_4e9ae8->engine_index]->p47(*b, c, d);
+	g_game_engine_table[g_multiplayer_match_state->engine_index]->p47(*b, c, d);
 	return true;
 }
 
@@ -367,7 +367,7 @@ bool c_game_engine_player_entity_definition::v20(s_entity_slot *entity, long b, 
 {
 	bool result = false;
 	long const &id = entity->id;
-	c_engine_peer *manager = g_55e4d0[g_4e9ae8->engine_index];
+	c_engine_peer *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
 	long index;
 
 	for (index = 0; index < 16; index++)
@@ -387,7 +387,7 @@ bool c_game_engine_player_entity_definition::v20(s_entity_slot *entity, long b, 
 void c_game_engine_player_entity_definition::v21(s_entity_slot *entity)
 {
 	long index = 0;
-	c_engine_peer *manager = g_55e4d0[g_4e9ae8->engine_index];
+	c_engine_peer *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
 
 	for (; index < 16; index++)
 	{
@@ -398,7 +398,7 @@ void c_game_engine_player_entity_definition::v21(s_entity_slot *entity)
 	}
 	if (index != 16 && manager)
 	{
-		long *slot = &g_4e9ae8->slots[(short)index];
+		long *slot = &g_multiplayer_match_state->slots[(short)index];
 
 		long local_0 = *slot;
 		if (local_0 != NONE)
@@ -417,8 +417,8 @@ bool c_game_engine_player_entity_definition::v22(s_entity_slot *entity, long b, 
 	short index = *slot;
 
 	if (slot_identifier(index) != NONE)
-		g_4e9ae8->slots[index] = NONE;
-	g_4e9ae8->slots[index] = entity->id;
+		g_multiplayer_match_state->slots[index] = NONE;
+	g_multiplayer_match_state->slots[index] = entity->id;
 	return true;
 }
 
@@ -427,7 +427,7 @@ bool c_game_engine_player_entity_definition::v23(s_entity_slot *entity, long b, 
 {
 	bool result = false;
 	long index = 0;
-	c_engine_peer *manager = g_55e4d0[g_4e9ae8->engine_index];
+	c_engine_peer *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
 	long id = entity->id;
 
 	for (; index < 16; index++)
@@ -448,8 +448,8 @@ bool c_game_engine_player_entity_definition::v24(s_entity_slot *entity)
 {
 	bool result = false;
 	long index = 0;
-	s_mp_globals *local_0 = g_4e9ae8;
-	c_engine_peer *manager = g_55e4d0[local_0->engine_index];
+	s_mp_globals *local_0 = g_multiplayer_match_state;
+	c_engine_peer *manager = g_game_engine_table[local_0->engine_index];
 	long local_1 = entity->id;
 
 	for (; index < 16; index++)
@@ -459,7 +459,7 @@ bool c_game_engine_player_entity_definition::v24(s_entity_slot *entity)
 	}
 	if (index != 16 && local_1 == slot_of(manager, index))
 	{
-		g_4e9ae8->slots[(short)index] = NONE;
+		g_multiplayer_match_state->slots[(short)index] = NONE;
 		result = true;
 	}
 	return result;
@@ -495,8 +495,8 @@ void c_breakable_surface_group_entity_definition::v9(long a, long b, long *size)
 void c_breakable_surface_group_entity_definition::v10(s_creation_request *request, long parameter, long size, char *buffer)
 {
 	real relevance = -1.0f;
-	s_creation_weight *entry = &g_4cef68[request->definition_index];
-	if (!(entry->weight > g_45dbd8))
+	s_creation_weight *entry = &g_simulation_entity_priority_table[request->definition_index];
+	if (!(entry->weight > g_math_real_zero))
 		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
 	string_format_bounded(buffer, size, "breakable surface group creation: relevance=%5.3f", relevance);
 }
@@ -536,7 +536,7 @@ void c_breakable_surface_group_entity_definition::v21(s_entity_slot *entity)
 	long id = slot_table_identifier(slot);
 
 	if (id != NONE && ((entity->id ^ id) & 0x3ff) == 0)
-		g_4eca60[slot] = entity->id;
+		g_breakable_surface_entity_ids[slot] = entity->id;
 }
 
 // @retail 0x9d0e0
@@ -563,8 +563,8 @@ bool c_breakable_surface_group_entity_definition::v25(s_entity_slot *entity)
 	if (slot >= 0 && slot < 8)
 	{
 		if (slot_table_identifier(slot) != NONE)
-			g_4eca60[slot] = NONE;
-		g_4eca60[slot] = entity->id;
+			g_breakable_surface_entity_ids[slot] = NONE;
+		g_breakable_surface_entity_ids[slot] = entity->id;
 	}
 	return true;
 }
@@ -713,7 +713,7 @@ bool c_unit_exit_vehicle_event_definition::v11(long a, long const *entities, lon
 	long vehicle_index = simulation_entity_get_object(entities[1]);
 	if (unit_index != NONE && vehicle_index != NONE)
 	{
-		s_record_pool *object_headers = g_4e0300;
+		s_record_pool *object_headers = g_object_headers;
 		s_typed_object_header *headers = (s_typed_object_header *)object_headers->data;
 		if (((1 << headers[unit_index & 0xffff].type) & 3) && ((1 << ((s_typed_object_header *)object_headers->data)[vehicle_index & 0xffff].type) & 3))
 		{
@@ -761,7 +761,7 @@ bool c_vehicle_trick_event_definition::v11(long a, long const *entities, long c,
 {
 	bool result = false;
 	long unit_index = simulation_entity_get_object(entities[0]);
-	if (unit_index != NONE && ((1 << ((s_typed_object_header *)g_4e0300->data)[unit_index & 0xffff].type) & 2))
+	if (unit_index != NONE && ((1 << ((s_typed_object_header *)g_object_headers->data)[unit_index & 0xffff].type) & 2))
 	{
 		long const &trick = *(long const *)data;
 		long local_0;
@@ -824,8 +824,8 @@ struct s_event_unit_definition
 	s_event_unit_seat *seats;
 };
 
-#define TYPED_OBJECT_HEADER(index) ((s_typed_object_header *)(((index) & 0xffff) * sizeof(s_typed_object_header) + g_4e0300->data))
-#define EVENT_UNIT_DEFINITION(object) ((s_event_unit_definition *)g_4e3b44[(object)->definition_index & 0xffff].bytes)
+#define TYPED_OBJECT_HEADER(index) ((s_typed_object_header *)(((index) & 0xffff) * sizeof(s_typed_object_header) + g_object_headers->data))
+#define EVENT_UNIT_DEFINITION(object) ((s_event_unit_definition *)g_tag_instances[(object)->definition_index & 0xffff].bytes)
 
 /* 0xe6fe0 (src/unit_action_status.cpp): whether a unit is performing an action */
 bool unit_action_active(long unit_index, long action_type);
@@ -1058,7 +1058,7 @@ bool c_unit_melee_initiate_event_definition::v11(long a, long const *entities, l
 	if (unit_index != NONE)
 	{
 		s_event_unit_view *unit = (s_event_unit_view *)OBJECT(unit_index);
-		if (target_index != NONE && !((1 << ((s_typed_object_header *)g_4e0300->data)[target_index & 0xffff].type) & 3))
+		if (target_index != NONE && !((1 << ((s_typed_object_header *)g_object_headers->data)[target_index & 0xffff].type) & 3))
 			target_index = NONE;
 		if (unit->object.type == 0 && !TEST_FIELD_BIT(unit->object.flag2))
 		{
@@ -1082,12 +1082,12 @@ bool c_vehicle_flip_event_definition::v11(long a, long const *entities, long c, 
 	long unit_index = simulation_entity_get_object(entities[1]);
 	if (vehicle_index != NONE && unit_index != NONE)
 	{
-		s_typed_object_header *headers = (s_typed_object_header *)g_4e0300->data;
+		s_typed_object_header *headers = (s_typed_object_header *)g_object_headers->data;
 		if (!((1 << headers[vehicle_index & 0xffff].type) & 2)) goto done;
 		{
 			if (!((1 << headers[unit_index & 0xffff].type) & 3)) goto done;
 			{
-				s_typed_object_header *current_headers = (s_typed_object_header *)g_4e0300->data;
+				s_typed_object_header *current_headers = (s_typed_object_header *)g_object_headers->data;
 				if (!TEST_FIELD_BIT(((s_object_view *)OBJECT(unit_index))->flag2) &&
 					!TEST_FIELD_BIT(((s_object_view *)current_headers[vehicle_index & 0xffff].object)->flag2))
 				{
@@ -1148,7 +1148,7 @@ void c_breakable_surface_damage_event_definition::v6(void *a, long b, long *size
 // @retail 0xa51e0
 real c_breakable_surface_damage_event_definition::v7(long a, long b, long c)
 {
-	return g_45dbd8;
+	return g_math_real_zero;
 }
 
 // @retail 0x9c7d0
@@ -1342,7 +1342,7 @@ bool c_damage_section_response_event_definition::v10(long a, void *data, s_bitst
 
 // ---- the encodings of the "game-engine-player" and "breakable-surface-group" entities ----
 
-extern byte *g_4ed280;
+extern byte *g_breakable_surface_state;
 byte *breakable_surface_intact_mask(long index);
 long breakable_surface_is_intact(long index, long bit);
 
@@ -1586,7 +1586,7 @@ bool c_breakable_surface_group_entity_definition::v20(s_entity_slot *entity, dwo
 		long const &local_4 = entity->slot;
 		long i = 0;
 		long index = local_4 * 32;
-		long *local_1 = (long *)((byte *)g_4eca80 + (local_4 << 8) + 4);
+		long *local_1 = (long *)((byte *)g_breakable_surface_slot_sources + (local_4 << 8) + 4);
 		for (; i < 32; i++, local_1 += 2, index++)
 		{
 			if (index != NONE && index < 0x100)
@@ -1625,11 +1625,11 @@ bool c_breakable_surface_group_entity_definition::v23(s_entity_slot *entity, lon
 			long index = entity->slot * 32 + i;
 			if (index != NONE && index < 0x100)
 			{
-				long bsp = g_4eca80[index].a;
-				long bit = g_4eca80[index].b;
+				long bsp = g_breakable_surface_slot_sources[index].a;
+				long bit = g_breakable_surface_slot_sources[index].b;
 				if (bsp != NONE || bit != bsp)
 				{
-					if ((byte)breakable_surface_is_intact(bsp, bit) && *g_4ed280)
+					if ((byte)breakable_surface_is_intact(bsp, bit) && *g_breakable_surface_state)
 					{
 						dword *bits = (dword *)breakable_surface_intact_mask(bsp);
 						bits[bit >> 5] &= ~(1 << (bit & 31));
@@ -1656,7 +1656,7 @@ __forceinline long event_read_scenario_object_name(s_bitstream *stream)
 	long index = bitstream_read_number(stream, 9) - 1;
 	if (index != NONE)
 	{
-		s_event_scenario_view *scenario = (s_event_scenario_view *)g_4e0350;
+		s_event_scenario_view *scenario = (s_event_scenario_view *)g_scenario;
 		result = NONE;
 		if (scenario && scenario->object_name_count > 0)
 		{
@@ -1782,7 +1782,7 @@ bool c_unit_grenade_release_event_definition::v10(long a, void *data, s_bitstrea
 
 static inline long event_scenario_object_name(long index)
 {
-	s_event_scenario_view *scenario = (s_event_scenario_view *)g_4e0350;
+	s_event_scenario_view *scenario = (s_event_scenario_view *)g_scenario;
 	long result = NONE;
 	if (scenario && scenario->object_name_count > 0)
 	{
@@ -1807,7 +1807,7 @@ bool c_breakable_surface_damage_event_definition::v10(long a, void *data, s_bits
 		direction_unpack_unit_vector(direction, &event->direction);
 	}
 	else
-		event->direction = *g_4687b0;
+		event->direction = *g_real_math_up3d;
 	simulation_read_position(stream, &event->position.i, 13);
 	long object_name = NONE;
 	long index = bitstream_read_number(stream, 9) - 1;
@@ -1908,7 +1908,7 @@ bool c_damage_aftermath_event_definition::v10(long a, void *data, s_bitstream *s
 		direction_unpack_unit_vector(direction, &event->direction);
 	}
 	else
-		event->direction = *g_4687a4;
+		event->direction = *g_real_math_zero_vector3d;
 	event->unknown18 = damage_event_dequantize_real(bitstream_read_number(stream, 5), 31, 0.0f, 2.0f);
 	event->unknown1c = damage_event_dequantize_real(bitstream_read_number(stream, 5), 31, 0.0f, 2.0f);
 	event->flags = 0;
@@ -2014,7 +2014,7 @@ static __forceinline long unit_get_weapon_in_slot(long arg_0, short arg_1)
 	long local_0 = NONE;
 	if (arg_1 != NONE)
 	{
-		byte *local_1 = (byte *)((s_object_header *)g_4e0300->data)[arg_0 & 0xffff].object;
+		byte *local_1 = (byte *)((s_object_header *)g_object_headers->data)[arg_0 & 0xffff].object;
 		local_0 = ((long *)(local_1 + 0x218))[arg_1];
 	}
 	return local_0;
@@ -2026,7 +2026,7 @@ long c_unit_type::v27(long arg_0, long arg_1, long arg_2, long arg_3)
 {
 	s_unit_update_record *local_2 = (s_unit_update_record *)arg_3;
 	long local_18 = (arg_0 & 0xffff) * 12;
-	byte *local_1 = *(byte **)(local_18 + (long)g_4e0300->data + 8);
+	byte *local_1 = *(byte **)(local_18 + (long)g_object_headers->data + 8);
 	dword local_3 = (dword)arg_1;
 	long local_4 = simulation_object_collect_changes(arg_0, local_3 & 0x3ff, arg_3, this);
 	if (local_3 & 0x400)
@@ -2098,11 +2098,11 @@ long c_unit_type::v27(long arg_0, long arg_1, long arg_2, long arg_3)
 			real local_13 = 0.0f;
 			if (local_8 != NONE)
 			{
-				byte *local_14 = (byte *)((s_object_header *)g_4e0300->data)[local_8 & 0xffff].object;
+				byte *local_14 = (byte *)((s_object_header *)g_object_headers->data)[local_8 & 0xffff].object;
 				local_9 = *(long *)local_14;
 				local_10 = *(short *)(local_14 + 0x17e);
 				local_13 = *(real *)(local_14 + 0x184);
-				byte *local_15 = g_4e3b44[local_9 & 0xffff].bytes;
+				byte *local_15 = g_tag_instances[local_9 & 0xffff].bytes;
 				if (*(long *)(local_15 + 0x2c0) > 0)
 				{
 					local_11 = *(short *)(local_14 + 0x22c);

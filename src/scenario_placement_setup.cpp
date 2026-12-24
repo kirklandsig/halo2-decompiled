@@ -10,18 +10,18 @@ struct s_object_placement_globals
 	short unknown2;
 };
 
-s_object_placement_globals *g_4e0324;
+s_object_placement_globals *g_object_placement_globals;
 
 // Allocates the object placement globals in game state memory.
 // @retail 0xd4de0
 void object_placement_allocate_globals(void)
 {
-	g_4e0324 = (s_object_placement_globals *)game_state_reserve_block("object placement", "object placement", sizeof(s_object_placement_globals));
+	g_object_placement_globals = (s_object_placement_globals *)game_state_reserve_block("object placement", "object placement", sizeof(s_object_placement_globals));
 }
 
 // Resets the previous structure BSP index to -1 when a new map loads.
 // @retail 0xd4e20
 void object_placement_on_map_load(void)
 {
-	g_4e0324->unknown0 = NONE;
+	g_object_placement_globals->unknown0 = NONE;
 }

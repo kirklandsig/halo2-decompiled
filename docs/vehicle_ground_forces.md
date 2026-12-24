@@ -159,16 +159,16 @@ that `havok_bounded_ray_find_nearest` reads as an `s_query_result`
 data at `S+0x11c` is an `s_impact_data` (`include/impacts.h:40`), and `S+0x15c`
 holds a list of up to 32 impact indices, counted at `S+0x2c`.
 
-**The globals** are `g_4e0300`, the object headers; `g_51e9b8`, the havok
+**The globals** are `g_object_headers`, the object headers; `g_havok_components`, the havok
 components (0xa0 bytes, `s_havok_component`, `include/havok_components.h:381`);
-`g_510c54`, the `s_game_time_globals` (`include/globals.h:12`); `g_51e9c4`,
-whose first real is gravity, as `src/projectiles.cpp:206` uses it; `g_51ebfc`,
-the impacts (0xa0 bytes, `s_impact`, `src/impacts.cpp:26`); and `g_51ec00`, the
+`g_game_time_globals`, the `s_game_time_globals` (`include/globals.h:12`); `g_physics_globals`,
+whose first real is gravity, as `src/projectiles.cpp:206` uses it; `g_impacts`,
+the impacts (0xa0 bytes, `s_impact`, `src/impacts.cpp:26`); and `g_impact_arrays`, the
 impact lists (0x40 bytes, `s_impact_array`, line 112). Of the game time it
 reads field_2_3 (`+2`), the ticks per second of `game_seconds_to_ticks_round`
 (`src/impacts.cpp:149`); rate (`+4`), which `src/vehicles.cpp:341` calls dt;
-and game_time (`+8`). Through `.data` pointers it reads (0, 0, 0) (`g_4687a4`),
-(0, 0, 1) (`g_4687b0`) and (0, 0, −1) (`g_4687bc`).
+and game_time (`+8`). Through `.data` pointers it reads (0, 0, 0) (`g_real_math_zero_vector3d`),
+(0, 0, 1) (`g_real_math_up3d`) and (0, 0, −1) (`g_real_math_down3d`).
 
 ## The function
 
@@ -183,7 +183,7 @@ early return: both `ret 0xc`, returning true at `0x2078e0` and false at
 
 ### Setup (`0x206090`–`0x206153`)
 
-1. The object is the state's `+0x00` index looked up in `g_4e0300`
+1. The object is the state's `+0x00` index looked up in `g_object_headers`
    (`0x206096`–`0x2060ba`), as `havok_object_get` does
    (`include/havok_components.h:242`). Its havok component is found from object
    `+0xb4` (havok_component_index) as `havok_component_get` does (line 430),
@@ -193,7 +193,7 @@ early return: both `ret 0xc`, returning true at `0x2078e0` and false at
    the stack (`0x2060f9`), gives the linear velocity lin at `S+0xb4` and the
    angular velocity ang at `S+0xc0`; in the source, those of the root object's
    main rigid body (`src/object_queries.cpp:97`).
-3. Both sums are set to (0, 0, 0) from `g_4687a4` (`0x2060fe`–`0x206130`).
+3. Both sums are set to (0, 0, 0) from `g_real_math_zero_vector3d` (`0x2060fe`–`0x206130`).
 4. When point_count is not positive, it goes straight to the contacts
    (`0x20613e`).
 
@@ -276,7 +276,7 @@ kept at `S+0x24`.
 5. When compression is at most 0.0001, it goes to `0x207401` (`0x20695d`).
 6. F = state `+0x6c` × (gravity / definition `+0x08` × compression − definition
    `+0x0c` × (v · n)), with n = contact_normal, into C `+0x88`. C `+0x94` = F ×
-   n, and the impact direction (`S+0x44`) is set to (0, 0, 1) from `g_4687b0`
+   n, and the impact direction (`S+0x44`) is set to (0, 0, 1) from `g_real_math_up3d`
    (`0x206963`–`0x206a29`).
 
 ### The body under the contact (`0x206a31`–`0x206bce`)
@@ -385,7 +385,7 @@ When the result's index (`+0x24`) is not NONE and F > 0 (`0x206a31`,
 
 ### The impact list (`0x207658`–`0x207896`)
 
-The component's unknown20 (`+0x20`) indexes its impact list in `g_51ec00`, as
+The component's unknown20 (`+0x20`) indexes its impact list in `g_impact_arrays`, as
 in `havok_component_impact_add` (`src/havok_component_impact_list.cpp:59`); NONE counts as
 an empty list. For each listed impact j (`S+0x38`), with the impact in `edi`
 and its index at `S+0x40`:

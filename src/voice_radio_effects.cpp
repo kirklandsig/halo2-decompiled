@@ -65,7 +65,7 @@ public:
 
 static inline bool voice_available(void)
 {
-	return g_4c9878.initialized && g_476fc8.initialized;
+	return g_voice_globals.initialized && g_voice_xhv.initialized;
 }
 
 // @retail 0x57530
@@ -77,10 +77,10 @@ void c_voice_observer::play_sound(long player_index, long tag_index)
 	{
 		long state = 0;
 		if (voice_available())
-			state = g_4c9878.port_states[controller_index];
+			state = g_voice_globals.port_states[controller_index];
 		long mask = 0;
 		if (voice_available())
-			mask = g_4c9878.unknownEE;
+			mask = g_voice_globals.unknownEE;
 		if (state != 3 && player_slot_can_use_voice(controller_index))
 		{
 			if (state != 1 && (mask & (1 << player_index)))
@@ -124,7 +124,7 @@ void c_voice_observer::play_sound(long player_index, long tag_index)
 // @retail 0x574e0
 void c_voice_observer::play_radio_effect(long player_index, long radio_effect_index)
 {
-	s_voice_radio_effects *effects = *(s_voice_radio_effects **)(g_4e3b44[g_4e034c->index & 0xffff].bytes + 0xc);
+	s_voice_radio_effects *effects = *(s_voice_radio_effects **)(g_tag_instances[g_globals_tag->index & 0xffff].bytes + 0xc);
 
 	if (radio_effect_index < effects->count)
 	{
@@ -142,7 +142,7 @@ bool voice_observer_talked_recently(c_voice_observer *observer, long player_inde
 
 	if (time)
 	{
-		s_game_time_globals *game_time = g_510c54;
+		s_game_time_globals *game_time = g_game_time_globals;
 		real seconds = (real)(dword)(game_time->game_time - time) * game_time->rate;
 		if (g_network_configuration.real16f8 > seconds)
 			return true;
@@ -159,13 +159,13 @@ void voice_observer_update_talk_button(c_voice_observer *observer, long player, 
 {
 	short const *controller_reference = &controller;
 	s_input_state *input = 0;
-	if (g_4e61cc[*controller_reference])
-		input = g_4e61b9 ? &g_4e630c : &g_4e61dc[*controller_reference];
+	if (g_input_gamepad_handles[*controller_reference])
+		input = g_input_suppressed ? &g_input_suppressed_gamepad_state : &g_input_gamepad_states[*controller_reference];
 	if (input)
 	{
 		bool unavailable = !voice_player_is_alive(player);
 		long start = observer->talk_times[player];
-		long now = g_510c54->game_time;
+		long now = g_game_time_globals->game_time;
 		bool started = start != 0;
 		bool pressed = input->values[5] > 0 || input->values[8] > 0;
 		if (!started)
@@ -177,7 +177,7 @@ void voice_observer_update_talk_button(c_voice_observer *observer, long player, 
 				observer->last_talk_times[player] = now;
 			}
 		}
-		else if ((real)(now - start) * g_510c54->rate >= g_network_configuration.real16f8 || unavailable)
+		else if ((real)(now - start) * g_game_time_globals->rate >= g_network_configuration.real16f8 || unavailable)
 		{
 			if (observer->last_talk_times[player])
 			{
@@ -189,7 +189,7 @@ void voice_observer_update_talk_button(c_voice_observer *observer, long player, 
 		}
 		else if (pressed || voice_player_is_speaking(player))
 			observer->last_talk_times[player] = now;
-		else if ((real)(now - observer->last_talk_times[player]) * g_510c54->rate >= g_network_configuration.real16f4)
+		else if ((real)(now - observer->last_talk_times[player]) * g_game_time_globals->rate >= g_network_configuration.real16f4)
 		{
 			observer->play_radio_effect(player, 1);
 			observer->talk_times[player] = 0;
@@ -220,7 +220,7 @@ void __stdcall voice_observer_play_death_cutoff(c_voice_observer *observer)
 	{
 		if ((mask & (1 << player)) && !(local_mask & (1 << player)) &&
 			voice_player_is_in_world(player) && !voice_player_is_alive(player) &&
-			0.3f > (g_510c54->game_time - observer->recent_times[player]) * g_510c54->rate)
+			0.3f > (g_game_time_globals->game_time - observer->recent_times[player]) * g_game_time_globals->rate)
 		{
 			for (long local = 0; local < 16; local++)
 			{
@@ -263,7 +263,7 @@ void __stdcall voice_observer_update_local_talkers(c_voice_observer *observer)
 		}
 		dword enabled = 0;
 		if (voice_available())
-			enabled = g_4c9878.unknownEE;
+			enabled = g_voice_globals.unknownEE;
 		for (long local = 0; local < 16; local++)
 		{
 			if ((local_mask & (1 << local)) && (enabled & (1 << local)) && voice_player_is_in_world(local))
@@ -307,8 +307,8 @@ void sound_get_five_speaker_gains(point3f const *direction, real *gains, bool li
 static __forceinline real voice_get_proximity_range(void)
 {
  real result = 8.f;
- if (g_510c94)
-  result = g_510c94->motion_sensor_range;
+ if (g_hud_tag_settings)
+  result = g_hud_tag_settings->motion_sensor_range;
  return result;
 }
 

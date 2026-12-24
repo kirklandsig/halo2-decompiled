@@ -16,10 +16,10 @@ bool actor_can_activate(long actor_index);
 void dynamic_firing_points_detach_actor(long actor_index);
 void location_find_for_position(s_location *location, point3f const *point);
 struct s_bsp3d;
-extern s_bsp3d *g_4e033c;
+extern s_bsp3d *g_structure_bsp3d;
 long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
 
-/* the leaves of the structure bsp (g_4e0348) */
+/* the leaves of the structure bsp (g_loaded_level_section) */
 struct s_actor_bsp_leaf
 {
 	short cluster_index;
@@ -33,10 +33,10 @@ struct s_actor_structure_bsp
 	s_actor_bsp_leaf *leaves;
 };
 
-/* moves the actor into the current structure bsp (g_4686c4): drops its
+/* moves the actor into the current structure bsp (g_scenario_loaded_structure): drops its
    location record, and when actor_can_activate succeeds recomputes the
    location of the actor and of each prop it knows from a point a tenth of a
-   unit along g_4687b0 from their positions, and resets the tracked props'
+   unit along g_real_math_up3d from their positions, and resets the tracked props'
    views; returns actor_can_activate's result */
 // @retail 0x1e1500
 bool actor_update_bsp_locations(long actor_index)
@@ -57,11 +57,11 @@ bool actor_update_bsp_locations(long actor_index)
  bool const *result_reference = &result;
  if (*result_reference)
  {
-  actor->bsp_index = g_4686c4;
+  actor->bsp_index = g_scenario_loaded_structure;
   point3f point;
-  point.x = actor->position.x + g_4687b0->i * 0.1f;
-  point.y = actor->position.y + g_4687b0->j * 0.1f;
-  point.z = actor->position.z + g_4687b0->k * 0.1f;
+  point.x = actor->position.x + g_real_math_up3d->i * 0.1f;
+  point.y = actor->position.y + g_real_math_up3d->j * 0.1f;
+  point.z = actor->position.z + g_real_math_up3d->k * 0.1f;
   location_find_for_position(&actor->location, &point);
   long prop_index = actor_get(*index_reference)->first_prop_index;
   struct prop_step
@@ -70,7 +70,7 @@ bool actor_update_bsp_locations(long actor_index)
    {
     long index = *cursor;
     if (index == NONE) return NULL;
-    s_prop_node_view *node = (s_prop_node_view *)(g_502418->data + (index & 0xffff) * 0x3c);
+    s_prop_node_view *node = (s_prop_node_view *)(g_prop_references->data + (index & 0xffff) * 0x3c);
     *cursor = node->next_index;
     return node;
    }
@@ -85,21 +85,21 @@ bool actor_update_bsp_locations(long actor_index)
     s_prop_tracking *tracking = tracking_get(prop->view_index);
     if (tracking) view = &tracking->view;
    }
-   point.x = known_prop->position.x + g_4687b0->i * 0.1f;
-   point.y = known_prop->position.y + g_4687b0->j * 0.1f;
-   point.z = known_prop->position.z + g_4687b0->k * 0.1f;
-   if (g_4686c4 == NONE)
+   point.x = known_prop->position.x + g_real_math_up3d->i * 0.1f;
+   point.y = known_prop->position.y + g_real_math_up3d->j * 0.1f;
+   point.z = known_prop->position.z + g_real_math_up3d->k * 0.1f;
+   if (g_scenario_loaded_structure == NONE)
    {
     known_prop->location.leaf_index = NONE;
     known_prop->location.cluster_index = NONE;
    }
    else
    {
-    long leaf = bsp3d_find_leaf(g_4e033c, 0, &point);
+    long leaf = bsp3d_find_leaf(g_structure_bsp3d, 0, &point);
     known_prop->location.leaf_index = leaf;
-    known_prop->location.cluster_index = leaf != NONE ? ((s_actor_structure_bsp *)g_4e0348)->leaves[leaf].cluster_index : NONE;
+    known_prop->location.cluster_index = leaf != NONE ? ((s_actor_structure_bsp *)g_loaded_level_section)->leaves[leaf].cluster_index : NONE;
    }
-   known_prop->location.bsp_index = g_4686c4;
+   known_prop->location.bsp_index = g_scenario_loaded_structure;
    known_prop->unknown44 = NONE;
    if (view && view->unknown70 == 1)
    {
@@ -118,7 +118,7 @@ bool actor_update_bsp_locations(long actor_index)
  return *result_reference;
 }
 
-/* the units of the actors (a view of the objects of g_4e0300) */
+/* the units of the actors (a view of the objects of g_object_headers) */
 struct s_actor_unit
 {
 	byte unknown000[0xd4];
@@ -139,7 +139,7 @@ struct s_actor_unit_header
 
 inline s_actor_unit *actor_unit_get(long object_index)
 {
-	return ((s_actor_unit_header *)g_4e0300->data)[object_index & 0xffff].object;
+	return ((s_actor_unit_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
 short actor_behavior_find_level(long owner_index, short type);
@@ -158,7 +158,7 @@ bool actor_is_engaged_in_combat(long actor_index)
 	s_actor_datum *actor = actor_datum_get(actor_index);
 	bool result = true;
 
-	if (actor->active && actor->state_level > 2 && actor->state_ticks <= g_510c54->field_2_3 * 20)
+	if (actor->active && actor->state_level > 2 && actor->state_ticks <= g_game_time_globals->field_2_3 * 20)
 	{
 		if (actor_behavior_find_level(actor_index, 0x38) != NONE)
 			result = false;
@@ -204,7 +204,7 @@ void actor_request_death(long actor_index, bool flag, bool keep)
 /* the object of an object index, data first */
 static __forceinline s_actor_unit *actor_unit_get_from_headers(long object_index)
 {
-	s_actor_unit_header *headers = (s_actor_unit_header *)g_4e0300->data;
+	s_actor_unit_header *headers = (s_actor_unit_header *)g_object_headers->data;
 	return headers[object_index & 0xffff].object;
 }
 

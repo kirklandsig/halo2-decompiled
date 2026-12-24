@@ -39,7 +39,7 @@ struct s_path_movement_properties
 	long unknown1c;
 };
 
-/* a squad (g_51e9d8) and its scenario definition (0x7c bytes, its masks at
+/* a squad (g_squads) and its scenario definition (0x7c bytes, its masks at
    +0x6c) */
 struct s_path_squad_view
 {
@@ -69,7 +69,7 @@ inline s_path_squad_definition *path_squad_definition_get(short index)
 
 	if (index != NONE)
 	{
-		result = &((s_path_scenario_view *)g_4e0350)->squad_definitions[index];
+		result = &((s_path_scenario_view *)g_scenario)->squad_definitions[index];
 	}
 	else
 	{
@@ -83,7 +83,7 @@ inline s_path_squad_definition *path_squad_definition_get(short index)
 bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_path_character_tag *character = (s_path_character_tag *)g_4e3b44[actor->unknown054 & 0xffff].bytes;
+	s_path_character_tag *character = (s_path_character_tag *)g_tag_instances[actor->unknown054 & 0xffff].bytes;
 	s_path_mask_tag *style = NULL;
 	s_path_movement_properties *properties;
 	s_command_script *script;
@@ -91,7 +91,7 @@ bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 
 	if (character->style_tag_index != NONE)
 	{
-		style = (s_path_mask_tag *)g_4e3b44[character->style_tag_index & 0xffff].bytes;
+		style = (s_path_mask_tag *)g_tag_instances[character->style_tag_index & 0xffff].bytes;
 	}
 	if (style)
 	{
@@ -110,13 +110,13 @@ bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 	}
 
 	if (actor->unknown858 != NONE && (script = command_script_get(actor->unknown858))->flag86 &&
-		(script_style = (s_path_mask_tag *)g_4e3b44[script->style88 & 0xffff].bytes)->mask_count > 0)
+		(script_style = (s_path_mask_tag *)g_tag_instances[script->style88 & 0xffff].bytes)->mask_count > 0)
 	{
 		settings->flags &= script_style->masks[0] << 1;
 	}
 	else if (actor->unknown030 != NONE)
 	{
-		s_path_squad_view *squad = &((s_path_squad_view *)g_51e9d8->data)[actor->unknown030 & 0xffff];
+		s_path_squad_view *squad = &((s_path_squad_view *)g_squads->data)[actor->unknown030 & 0xffff];
 		s_path_squad_definition *definition = path_squad_definition_get(*(short const volatile *)&squad->definition_index);
 
 		if (definition)

@@ -15,7 +15,7 @@ public:
 	// gives back the size of the interface alone, whatever the object's
 	static void operator delete(void *block)
 	{
-		g_memory_2d88a0->release_block(block, sizeof(c_havok_broadphase_pair_listener), 0x1c);
+		g_havok_block_allocator->release_block(block, sizeof(c_havok_broadphase_pair_listener), 0x1c);
 	}
 	virtual void slot_1(void const *pair) = 0;
 	virtual void slot_2(void const *pair) = 0;
@@ -33,7 +33,7 @@ struct s_havok_recorded_island_array
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_island_pending_additions *), 0x12);
+			g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_island_pending_additions *), 0x12);
 		}
 	}
 };

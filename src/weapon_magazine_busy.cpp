@@ -27,8 +27,8 @@ struct s_weapon_magazine_count_view
 // @retail 0x100880
 bool weapon_magazine_is_busy(long object_index, long slot_index)
 {
-	s_weapon_magazine_states_view *object = *(s_weapon_magazine_states_view **)((byte *)g_4e0300->data + 8 + (object_index & 0xffff) * 12);
-	s_weapon_magazine_count_view *definition = (s_weapon_magazine_count_view *)g_4e3b44[object->tag_index & 0xffff].bytes;
+	s_weapon_magazine_states_view *object = *(s_weapon_magazine_states_view **)((byte *)g_object_headers->data + 8 + (object_index & 0xffff) * 12);
+	s_weapon_magazine_count_view *definition = (s_weapon_magazine_count_view *)g_tag_instances[object->tag_index & 0xffff].bytes;
 	bool result = false;
 	for (long i = 0; i < definition->slot_count; i++)
 	{

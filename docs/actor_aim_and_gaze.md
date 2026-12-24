@@ -8,7 +8,7 @@ bytes. Names are provisional.
 
 - Retail `0x298b60` tests an actor's aiming state and target; `0x298bc0`
   tests its looking state and falls back to the aiming predicate.
-- The surrounding functions use actor array `g_4f55f0`, with stride `0x888`,
+- The surrounding functions use actor array `g_actors`, with stride `0x888`,
   and the same direction, target, and idle-timer fields.
 - `0x296580` updates an actor's aiming-dependent movement flag. The preceding
   `0x296520` traverses a two-dimensional tree and is excluded.
@@ -128,7 +128,7 @@ location data, path-trace results, animation state, output fields, and turn requ
   otherwise the greatest positive collision fraction supplies a fallback.
   Retail still consumes twenty random draws when collision testing is
   disabled, then returns false without writing the output. Both random
-  routines use the deterministic state at `g_4e7408 + 0`, exposed by the
+  routines use the deterministic state at `g_random_seeds + 0`, exposed by the
   existing `unknown0` field.
 
 - Direction decoding handles movement (0), explicit prop reference (1),
@@ -154,8 +154,8 @@ location data, path-trace results, animation state, output fields, and turn requ
   by 0.6. Movement mode 4 chooses the moving angle pair. The local-offset path
   clips yaw and pitch windows before subtracting the current angles. Failed
   sampling writes direction type 4 and the actor's forward vector, returning
-  false. The three mutable angular limits `g_55e5bc`, `g_55e5c8`, and
-  `g_55e5cc` are 10°, 10°, and 5°. Their values were recovered from retail
+  false. The three mutable angular limits `g_actor_idle_look_pitch_limit`, `g_actor_idle_look_yaw_range`, and
+  `g_actor_idle_look_pitch_range` are 10°, 10°, and 5°. Their values were recovered from retail
   startup initializers and checked byte-for-byte against the built globals.
 
 - Attention selection requires no associated object, a clear actor flag at

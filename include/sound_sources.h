@@ -10,7 +10,7 @@
 
 struct s_object;
 
-extern s_record_pool *g_4e637c;
+extern s_record_pool *g_sound_sources;
 
 struct s_looping_sound_source
 {

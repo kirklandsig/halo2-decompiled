@@ -21,8 +21,8 @@ c_havok_sphere_pair_agent *__cdecl havok_sphere_sphere_agent_create(long arg_0, 
 // it to the first, with the separation in the point's fourth term
 
 // the identity transform's first axis
-extern __declspec(align(16)) const float g_461ea0[16];
-#define g_unit_x_461ea0 g_461ea0
+extern __declspec(align(16)) const float g_havok_identity_transform[16];
+#define g_havok_unit_x g_havok_identity_transform
 
 // a vector of four copies of a float
 inline __m128 havok_sphere_pair_splat(float value)
@@ -101,7 +101,7 @@ static __forceinline bool __cdecl havok_sphere_sphere_get_contact(s_havok_sphere
 		else
 		{
 			distance = 0.0f;
-			contact.normal = *(__m128 const *)g_unit_x_461ea0;
+			contact.normal = *(__m128 const *)g_havok_unit_x;
 		}
 		float const radius_a = sphere_a->radius;
 		float const radius_b = sphere_b->radius;

@@ -25,7 +25,7 @@ struct c_shape_global_owner : referenced_bounds_collection
 
 	void operator delete(void *block)
 	{
-		g_480118->allocate((long)block, ((c_shape_global_owner *)block)->flags, 0x22);
+		g_havok_memory_allocator->allocate((long)block, ((c_shape_global_owner *)block)->flags, 0x22);
 	}
 };
 
@@ -55,7 +55,7 @@ public:
 
 	static void *operator new(unsigned int size)
 	{
-		c_havok_child_shape_wrapper *object = (c_havok_child_shape_wrapper *)g_memory_2d88a0->allocate_block(size, 0x22);
+		c_havok_child_shape_wrapper *object = (c_havok_child_shape_wrapper *)g_havok_block_allocator->allocate_block(size, 0x22);
 		object->flags = (word)size;
 		return object;
 	}

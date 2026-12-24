@@ -25,7 +25,7 @@ long marker_find_matching(
 	long *results,
 	real radius)
 {
-	s_palette_source_globals *globals = g_4e0350;
+	s_palette_source_globals *globals = g_scenario;
 	real radius_squared = radius * radius;
 	real best = 0.0f;
 	long count = 0;

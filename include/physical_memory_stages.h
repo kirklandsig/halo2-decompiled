@@ -13,7 +13,7 @@ __declspec(noinline) void physical_memory_reserve_game_range(void);
 /* the bytes left in the current stage */
 __forceinline long physical_memory_available(void)
 {
-	return g_global_f9ae07.field_20[g_global_f9ae07.field_0] - g_global_f9ae07.field_c_6[g_global_f9ae07.field_0];
+	return g_physical_memory_stages.field_20[g_physical_memory_stages.field_0] - g_physical_memory_stages.field_c_6[g_physical_memory_stages.field_0];
 }
 
 /* takes size bytes, rounded up to whole pages, from the top of the current
@@ -21,11 +21,11 @@ __forceinline long physical_memory_available(void)
 __forceinline void *physical_memory_malloc_fixed(long size, dword protect)
 {
 	void *result = NULL;
-	long stage = g_global_f9ae07.field_0;
-	long limit = g_global_f9ae07.field_c_6[stage];
-	long *top = &g_global_f9ae07.field_20[stage];
+	long stage = g_physical_memory_stages.field_0;
+	long limit = g_physical_memory_stages.field_c_6[stage];
+	long *top = &g_physical_memory_stages.field_20[stage];
 	long aligned_size = (size + 0xfff) & 0xfffff000;
-	long address = g_global_f9ae07.field_20[stage] - aligned_size;
+	long address = g_physical_memory_stages.field_20[stage] - aligned_size;
 
 	if (address >= limit)
 	{
@@ -46,11 +46,11 @@ __forceinline void *physical_memory_malloc_fixed(long size, dword protect)
 /* starts a new stage with the bounds of the current one */
 __forceinline void physical_memory_begin_nested_heap(void)
 {
-	long stage = g_global_f9ae07.field_0;
-	long next = g_global_f9ae07.field_0 + 1;
-	g_global_f9ae07.field_c_6[stage + 1] = g_global_f9ae07.field_c_6[stage];
-	g_global_f9ae07.field_20[g_global_f9ae07.field_0 + 1] = g_global_f9ae07.field_20[g_global_f9ae07.field_0];
-	g_global_f9ae07.field_0 = next;
+	long stage = g_physical_memory_stages.field_0;
+	long next = g_physical_memory_stages.field_0 + 1;
+	g_physical_memory_stages.field_c_6[stage + 1] = g_physical_memory_stages.field_c_6[stage];
+	g_physical_memory_stages.field_20[g_physical_memory_stages.field_0 + 1] = g_physical_memory_stages.field_20[g_physical_memory_stages.field_0];
+	g_physical_memory_stages.field_0 = next;
 }
 
 #endif

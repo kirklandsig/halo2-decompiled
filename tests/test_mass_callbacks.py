@@ -72,7 +72,7 @@ def run(uc, entries, memory, control, mxcsr):
 @pytest.mark.parametrize('operation', ['scale', 'restore', 'sequence'])
 def test_mass_callbacks(solver_images, precision, layout, operation):
     retail, compiled, mapping = solver_images
-    scale, restore = symbol(mapping, 'lane_a_scale_masses'), symbol(mapping, 'lane_a_restore_masses')
+    scale, restore = symbol(mapping, 'havok_scale_masses'), symbol(mapping, 'havok_restore_masses')
     entries = {'scale': [(0x315280,), (scale,)],
                'restore': [(0x3152f0,), (restore,)],
                'sequence': [(0x315280, 0x3152f0), (scale, restore)]}[operation]

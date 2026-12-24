@@ -193,7 +193,7 @@ struct s_effect_event_slot
 	long unknown4;
 };
 
-/* the effects (g_4ea93c, 0x190 bytes each) */
+/* the effects (g_effects, 0x190 bytes each) */
 struct s_effect_datum
 {
 	short salt;
@@ -257,7 +257,7 @@ struct s_effect_datum
 	s_effect_event_slot event_slots[16];
 };
 
-/* the effect locations (g_4ea938, 0x3c bytes each): chained per marker of
+/* the effect locations (g_effect_locations, 0x3c bytes each): chained per marker of
    an effect */
 struct s_effect_location_datum
 {
@@ -267,7 +267,7 @@ struct s_effect_location_datum
 	transform4x3f matrix;
 };
 
-/* the particle systems (g_510c74, 0x54 bytes each) */
+/* the particle systems (g_particle_system_pool, 0x54 bytes each) */
 struct s_particle_system_datum
 {
 	short salt;
@@ -308,7 +308,7 @@ struct s_particle_system_datum
 	void particle_system_set_tint(dword color_a, dword color_b, bool multiplied, bool tinted);
 };
 
-/* the particle locations (g_51ec8c, 0x34 bytes each) */
+/* the particle locations (g_particle_location_pool, 0x34 bytes each) */
 struct s_particle_location_datum
 {
 	short salt;
@@ -319,20 +319,20 @@ struct s_particle_location_datum
 	byte unknown1c[0x34 - 0x1c];
 };
 
-extern s_record_pool *g_4ea93c;
-extern s_record_pool *g_4ea938;
-extern s_record_pool *g_510c74;
-extern s_record_pool *g_51ec84;
-extern s_record_pool *g_51ec88;
-extern s_record_pool *g_51ec8c;
+extern s_record_pool *g_effects;
+extern s_record_pool *g_effect_locations;
+extern s_record_pool *g_particle_system_pool;
+extern s_record_pool *g_particle_pool;
+extern s_record_pool *g_particle_emitter_pool;
+extern s_record_pool *g_particle_location_pool;
 
 // The low 16 bits select a record of the given type in the pool.
 #define DATUM(array, type, index) ((type *)((array)->data) + ((index) & 0xffff))
 
 /* the definition (and the group) of a tag */
-#define TAG_GET(type, index) ((type *)g_4e3b44[(index) & 0xffff].bytes)
+#define TAG_GET(type, index) ((type *)g_tag_instances[(index) & 0xffff].bytes)
 // Read the group word at the start of the tag entry.
-#define TAG_GROUP(index) (*(dword *)&g_4e3b44[(short)(index)])
+#define TAG_GROUP(index) (*(dword *)&g_tag_instances[(short)(index)])
 
 /* the datum of an index that may be stale (the salt is checked) */
 static inline byte *record_pool_lookup_checked(s_record_pool *data, long datum_index)
@@ -366,18 +366,18 @@ static inline void data_make_valid_inlined(s_record_pool *data)
    effects' */
 static inline void particle_pools_reset(void)
 {
-	data_make_valid_inlined(g_510c74);
-	data_make_valid_inlined(g_51ec84);
-	data_make_valid_inlined(g_51ec88);
-	data_make_valid_inlined(g_51ec8c);
+	data_make_valid_inlined(g_particle_system_pool);
+	data_make_valid_inlined(g_particle_pool);
+	data_make_valid_inlined(g_particle_emitter_pool);
+	data_make_valid_inlined(g_particle_location_pool);
 }
 
 static inline void particle_pools_invalidate(void)
 {
-	g_51ec8c->valid = false;
-	g_51ec88->valid = false;
-	g_51ec84->valid = false;
-	g_510c74->valid = false;
+	g_particle_location_pool->valid = false;
+	g_particle_emitter_pool->valid = false;
+	g_particle_pool->valid = false;
+	g_particle_system_pool->valid = false;
 }
 
 /* the particle system tags: the objects at 0x479868 and 0x479874 that
@@ -413,8 +413,8 @@ c_particle_tag_interface *particle_get_tag_interface(long tag_index);
 class c_particle_interface;
 class c_particle_model_interface;
 
-extern c_particle_interface g_479868;
-extern c_particle_model_interface g_479874;
+extern c_particle_interface g_particle_tag_interface;
+extern c_particle_model_interface g_particle_model_tag_interface;
 
 /* the particle system object for a tag's group, pointed at the tag (null for
    other groups); particle_get_tag_interface is its out-of-line copy */
@@ -425,10 +425,10 @@ inline c_particle_tag_interface *particle_object_for_tag(long tag_index)
 	switch (TAG_GROUP(tag_index))
 	{
 	case 'prt3':
-		result = (c_particle_tag_interface *)&g_479868;
+		result = (c_particle_tag_interface *)&g_particle_tag_interface;
 		break;
 	case 'PRTM':
-		result = (c_particle_tag_interface *)&g_479874;
+		result = (c_particle_tag_interface *)&g_particle_model_tag_interface;
 		break;
 	}
 	if (result)

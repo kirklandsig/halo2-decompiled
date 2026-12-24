@@ -34,7 +34,7 @@ c_havok_buffered_reader::~c_havok_buffered_reader()
 			}
 		}
 	}
-	g_memory_2d88a0->release_aligned(buffer);
+	g_havok_block_allocator->release_aligned(buffer);
 }
 
 // Buffers bytes from an input stream and keeps a marked position for rewinding within a limit.
@@ -46,7 +46,7 @@ c_havok_buffered_reader::c_havok_buffered_reader(c_havok_stream_reader *source_,
 	: source(source_), position(0), end(0), capacity(size_), mark(-1), mark_limit(-1)
 {
 	source_->reference_count++;
-	buffer = (char *)g_memory_2d88a0->allocate_aligned(0x40, size_, 0x15);
+	buffer = (char *)g_havok_block_allocator->allocate_aligned(0x40, size_, 0x15);
 }
 
 #include "stream_reader_2d9c80.h"

@@ -48,7 +48,7 @@ struct s_palette_tag_view
 // @retail 0x130f60
 long cluster_choose_fog_sky(s_palette_owner const *owner, long *palette_index)
 {
-	s_scenario_palette_view *scenario = (s_scenario_palette_view *)g_4e0350;
+	s_scenario_palette_view *scenario = (s_scenario_palette_view *)g_scenario;
 	long result = NONE;
 	*palette_index = NONE;
 
@@ -67,7 +67,7 @@ long cluster_choose_fog_sky(s_palette_owner const *owner, long *palette_index)
 		if (owner->default_palette_index != NONE && owner->default_palette_index >= 0 && owner->default_palette_index < scenario->palette_count)
 		{
 			s_scenario_palette_entry *entry = &scenario->palette[owner->default_palette_index];
-			if (entry->tag_index != NONE && !(((s_palette_tag_view *)g_4e3b44[entry->tag_index & 0xffff].bytes)->flags & 0x10))
+			if (entry->tag_index != NONE && !(((s_palette_tag_view *)g_tag_instances[entry->tag_index & 0xffff].bytes)->flags & 0x10))
 			{
 				*palette_index = owner->default_palette_index;
 				result = entry->tag_index;
@@ -76,7 +76,7 @@ long cluster_choose_fog_sky(s_palette_owner const *owner, long *palette_index)
 		}
 	}
 
-	s_palette_source_view *source = &scenario->sources[g_4686c4];
+	s_palette_source_view *source = &scenario->sources[g_scenario_loaded_structure];
 	if (source->flags & 1)
 	{
 		short index = source->palette_index;
@@ -216,7 +216,7 @@ __forceinline void fog_accumulate_sample(s_fog_accumulator *out, s_fog_direction
 // @retail 0x131030
 void sky_get_fog_for_direction(long tag_index, vector3f const *view_direction, s_fog_accumulator *first, s_fog_accumulator *second, s_fog_accumulator *third)
 {
-	s_fog_direction_tag *tag = (s_fog_direction_tag *)g_4e3b44[tag_index & 0xffff].bytes;
+	s_fog_direction_tag *tag = (s_fog_direction_tag *)g_tag_instances[tag_index & 0xffff].bytes;
 	memset(first, 0, sizeof(*first));
 	first->remaining = 1.0f;
 	memset(second, 0, sizeof(*second));

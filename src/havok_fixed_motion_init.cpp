@@ -5,7 +5,7 @@
 #include "lane_a_motion_leaves.h"
 
 // @retail 0x31a6a0
-char const *c_havok_fixed_motion::next_result(lane_a_motion_step const *, float, char const *base)
+char const *c_havok_fixed_motion::next_result(s_havok_motion_step const *, float, char const *base)
 {
     return base + 0x80;
 }

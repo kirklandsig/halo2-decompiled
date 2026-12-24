@@ -221,8 +221,8 @@ struct s_session_member_properties
 
 static inline long network_session_time_now(void)
 {
-	if (g_510548)
-		return g_51054c;
+	if (g_network_time_is_fixed)
+		return g_network_time_fixed_value;
 	return GetTickCount();
 }
 
@@ -403,9 +403,9 @@ void network_session_release_key(c_network_game_session *session)
 {
 	if (session->flag24)
 	{
-		if (g_4cf8d4)
+		if (g_qos_attempts_available)
 			XNetQosListen((XNKID *)&session->unknown1c, 0, 0, 0, XNET_QOS_LISTEN_RELEASE);
-		s_xnet_registry_entry *entry = &g_4cf7d4[session->value38];
+		s_xnet_registry_entry *entry = &g_transport_key_registry[session->value38];
 		if (entry->valid)
 		{
 			XNetUnregisterKey(&entry->kid);
@@ -427,7 +427,7 @@ void network_session_set_key(c_network_game_session *session, long local, const 
 	*(XNKEY *)session->data25 = *key;
 	session->value3c = local;
 	network_observer_set_owner_key(session->observer, session->value10, session->value38, session->data25, (const s_network_session_id *)&session->unknown1c, local);
-	if (g_4cf8d4)
+	if (g_qos_attempts_available)
 		XNetQosListen((XNKID *)&session->unknown1c, 0, 0, 0, XNET_QOS_LISTEN_ENABLE);
 }
 
@@ -439,7 +439,7 @@ bool network_session_create_key(c_network_game_session *session, long local, lon
 	network_session_release_key(session);
 	if (transport_security_create_key(local, session->value38, mode == 2))
 	{
-		s_xnet_registry_entry *entry = &g_4cf7d4[session->value38];
+		s_xnet_registry_entry *entry = &g_transport_key_registry[session->value38];
 		if (entry->valid)
 		{
 			XNKID kid = entry->kid;
@@ -3234,8 +3234,8 @@ bool __stdcall network_session_host(c_network_game_session *session, long mode, 
 	{
 		if (g_transport_globals.initialized && g_transport_globals.started)
 			transport_title_address_update();
-		*(XNADDR *)&identity = g_4cf793;
-		if (!g_4cf792)
+		*(XNADDR *)&identity = g_transport_title_xnet_address;
+		if (!g_transport_has_own_address)
 			result = false;
 		else if (kid && key)
 		{
@@ -3644,8 +3644,8 @@ bool __stdcall network_session_join(c_network_game_session *session, long mode, 
   network_session_close(existing);
  if (g_transport_globals.initialized && g_transport_globals.started)
   transport_title_address_update();
- XNADDR identity = g_4cf793;
- if (g_4cf792)
+ XNADDR identity = g_transport_title_xnet_address;
+ if (g_transport_has_own_address)
  {
   network_session_release_key(session);
   if (transport_security_register_key(session->value38, local, false, kid, key))
@@ -4410,7 +4410,7 @@ bool __stdcall network_session_handle_election(c_network_game_session *session, 
     dword bit = 1 << sender;
     transition->pending |= bit;
     transition->failed &= ~bit;
-    transition->times[sender] = g_510548 ? g_51054c : GetTickCount();
+    transition->times[sender] = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
     if (same)
     {
      if (session_peer_map_set_connected(map, remote, true))

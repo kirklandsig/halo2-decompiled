@@ -12,7 +12,7 @@ struct s_havok_sphere_capsule_body;
 
 // a point found between two bodies: its position (w = distance), its normal
 // (pointing from the second body to the first) and the two bodies
-struct lane_b_cd_point
+struct s_havok_collision_point
 {
 	__m128 position;
 	__m128 normal;
@@ -21,15 +21,15 @@ struct lane_b_cd_point
 };
 
 // collects pairs of bodies found overlapping (retail table 0x455580)
-class lane_b_cd_body_pair_collector
+class c_havok_collision_body_pair_collector
 {
 public:
 	static void operator delete(void *block)
 	{
-		g_memory_2d88a0->release_block(block, sizeof(lane_b_cd_body_pair_collector), 0x1a);
+		g_havok_block_allocator->release_block(block, sizeof(c_havok_collision_body_pair_collector), 0x1a);
 	}
-	lane_b_cd_body_pair_collector() : early_out(false) {}
-	virtual ~lane_b_cd_body_pair_collector() {}
+	c_havok_collision_body_pair_collector() : early_out(false) {}
+	virtual ~c_havok_collision_body_pair_collector() {}
 	virtual void add(s_havok_child_query_body const *a, s_havok_child_query_body const *b) = 0;
 	void add_pair(s_havok_sphere_capsule_body const *a, s_havok_sphere_capsule_body const *b)
 	{
@@ -40,62 +40,62 @@ public:
 };
 
 // collects points found between two bodies (retail table 0x453b70)
-class lane_b_cd_point_collector
+class c_havok_collision_point_collector
 {
 public:
 	static void operator delete(void *block)
 	{
-		g_memory_2d88a0->release_block(block, sizeof(lane_b_cd_point_collector), 0x1a);
+		g_havok_block_allocator->release_block(block, sizeof(c_havok_collision_point_collector), 0x1a);
 	}
-	lane_b_cd_point_collector() : early_out(FLT_MAX) {}
-	virtual ~lane_b_cd_point_collector() {}
-	virtual void add(lane_b_cd_point const *point) = 0;
+	c_havok_collision_point_collector() : early_out(FLT_MAX) {}
+	virtual ~c_havok_collision_point_collector() {}
+	virtual void add(s_havok_collision_point const *point) = 0;
 
 	float early_out;
 };
 
 // passes a pair on with its two bodies swapped (retail table 0x412980)
-class lane_b_flip_body_pair_collector : public lane_b_cd_body_pair_collector
+class c_havok_flip_body_pair_collector : public c_havok_collision_body_pair_collector
 {
 public:
-	lane_b_flip_body_pair_collector(lane_b_cd_body_pair_collector *collector_) : collector(collector_) {}
-	lane_b_flip_body_pair_collector(void *collector_) : collector((lane_b_cd_body_pair_collector *)collector_) {}
-	lane_b_flip_body_pair_collector(long collector_) : collector((lane_b_cd_body_pair_collector *)collector_) {}
+	c_havok_flip_body_pair_collector(c_havok_collision_body_pair_collector *collector_) : collector(collector_) {}
+	c_havok_flip_body_pair_collector(void *collector_) : collector((c_havok_collision_body_pair_collector *)collector_) {}
+	c_havok_flip_body_pair_collector(long collector_) : collector((c_havok_collision_body_pair_collector *)collector_) {}
 	virtual void add(s_havok_child_query_body const *a, s_havok_child_query_body const *b);
 
-	lane_b_cd_body_pair_collector *collector;
+	c_havok_collision_body_pair_collector *collector;
 };
 
 // passes a point on seen from the other body (retail table 0x412970)
-class lane_b_flip_point_collector : public lane_b_cd_point_collector
+class c_havok_flip_point_collector : public c_havok_collision_point_collector
 {
 public:
-	lane_b_flip_point_collector(lane_b_cd_point_collector *collector_) : collector(collector_) {}
-	lane_b_flip_point_collector(void *collector_) : collector((lane_b_cd_point_collector *)collector_) {}
-	virtual void add(lane_b_cd_point const *point);
+	c_havok_flip_point_collector(c_havok_collision_point_collector *collector_) : collector(collector_) {}
+	c_havok_flip_point_collector(void *collector_) : collector((c_havok_collision_point_collector *)collector_) {}
+	virtual void add(s_havok_collision_point const *point);
 
-	lane_b_cd_point_collector *collector;
+	c_havok_collision_point_collector *collector;
 };
 
 // the same for a point found casting along a direction (retail table 0x412978)
-class lane_b_flip_cast_collector : public lane_b_cd_point_collector
+class c_havok_flip_cast_collector : public c_havok_collision_point_collector
 {
 public:
-	lane_b_flip_cast_collector(__m128 const &direction_, lane_b_cd_point_collector *collector_)
+	c_havok_flip_cast_collector(__m128 const &direction_, c_havok_collision_point_collector *collector_)
 		: direction(direction_), collector(collector_)
 	{
 	}
-	lane_b_flip_cast_collector(__m128 const &direction_, void *collector_)
-		: direction(direction_), collector((lane_b_cd_point_collector *)collector_)
+	c_havok_flip_cast_collector(__m128 const &direction_, void *collector_)
+		: direction(direction_), collector((c_havok_collision_point_collector *)collector_)
 	{
 	}
-	lane_b_flip_cast_collector(__m128 const &direction_, long collector_)
-		: direction(direction_), collector((lane_b_cd_point_collector *)collector_)
+	c_havok_flip_cast_collector(__m128 const &direction_, long collector_)
+		: direction(direction_), collector((c_havok_collision_point_collector *)collector_)
 	{
 	}
-	virtual void add(lane_b_cd_point const *point);
+	virtual void add(s_havok_collision_point const *point);
 
 	__m128 direction;
-	lane_b_cd_point_collector *collector;
+	c_havok_collision_point_collector *collector;
 };
 #endif

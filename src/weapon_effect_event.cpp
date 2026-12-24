@@ -8,7 +8,7 @@
 #include "object_types_21_2.h"
 #include <string.h>
 
-extern vector3f *g_4687bc;
+extern vector3f *g_real_math_down3d;
 long __stdcall effect_new_from_parameters(s_effect_parameters *parameters);
 
 // @retail 0xa36a0
@@ -17,12 +17,12 @@ bool c_weapon_effect_event::v11(long a, long const *entities, long c, void const
     long object = simulation_entity_get_object(entities[0]);
     if (object != NONE)
     {
-        byte *object_data = (byte *)((s_object_header *)g_4e0300->data)[object & 0xffff].object;
-        byte *definition = g_4e3b44[*(long *)object_data & 0xffff].bytes;
+        byte *object_data = (byte *)((s_object_header *)g_object_headers->data)[object & 0xffff].object;
+        byte *definition = g_tag_instances[*(long *)object_data & 0xffff].bytes;
         if (*(short *)(definition + 0x290) == 1)
         {
-            long global_tag = *(long *)((byte *)g_4e034c + 0x16c);
-            byte *settings = *(byte **)(*(byte **)(g_4e3b44[global_tag & 0xffff].bytes + 0xc) + 0x534);
+            long global_tag = *(long *)((byte *)g_globals_tag + 0x16c);
+            byte *settings = *(byte **)(*(byte **)(g_tag_instances[global_tag & 0xffff].bytes + 0xc) + 0x534);
             byte const *event = (byte const *)data;
             long mode = *(long const *)event, effect;
             switch (mode)
@@ -34,17 +34,17 @@ bool c_weapon_effect_event::v11(long a, long const *entities, long c, void const
             if (effect != NONE)
             {
                 byte const *source_position = event + 4;
-                vector3f up = *g_4687b0;
+                vector3f up = *g_real_math_up3d;
                 s_effect_marker markers[5];
                 markers[0].position = markers[1].position = markers[2].position =
                     markers[3].position = markers[4].position = *(point3f const *)source_position;
-                markers[0].forward = *g_4687b0;
-                markers[1].forward = *g_4687bc;
-                markers[2].forward = *g_4687b0;
+                markers[0].forward = *g_real_math_up3d;
+                markers[1].forward = *g_real_math_down3d;
+                markers[2].forward = *g_real_math_up3d;
                 markers[3].forward.i = 0.0f - up.i;
                 markers[3].forward.j = 0.0f - up.j;
                 markers[3].forward.k = 0.0f - up.k;
-                markers[4].forward = *g_4687b0;
+                markers[4].forward = *g_real_math_up3d;
                 markers[0].name = 0x700054c;
                 markers[1].name = 0x70000c0;
                 markers[2].name = 0x20000ca;

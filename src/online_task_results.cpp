@@ -18,7 +18,7 @@ typedef char assert_online_error_string_size[(sizeof(s_online_error_string) == 8
 
 /* retail's table of the 40 results and their strings; it is the
    executable's data, so the declaration names its address */
-s_online_error_string g_4672e0[40] =
+s_online_error_string g_online_error_string_table[40] =
 {
 	{ 0x80152100, 0x5e },
 	{ 0x80152101, 0x5f },
@@ -72,7 +72,7 @@ bool online_task_transfer_get_fraction_done(long task_index, real *progress)
 	*progress = 0.0f;
 	if (task_index != NONE)
 	{
-		s_record_pool *tasks = g_4cf78c;
+		s_record_pool *tasks = g_online_tasks;
 		long absolute_index = task_index & 0xffff;
 		if (absolute_index < tasks->high_water_index)
 		{
@@ -101,9 +101,9 @@ dword online_result_get_error_string(dword result)
 
 	for (dword i = 0; i < 40; i++)
 	{
-		if (g_4672e0[i].result == result)
+		if (g_online_error_string_table[i].result == result)
 		{
-			string = g_4672e0[i].string;
+			string = g_online_error_string_table[i].string;
 			break;
 		}
 	}

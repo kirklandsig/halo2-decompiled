@@ -13,7 +13,7 @@
 // @retail 0x276d50
 void command_script_start_player_follow(real a, real b, real c)
 {
-	long script_index = g_502410;
+	long script_index = g_command_script_current_index;
 	if (script_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
@@ -28,7 +28,7 @@ void command_script_start_player_follow(real a, real b, real c)
 }
 inline void command_script_set_look(bool enable, short type, long index)
 {
-	long script_index = g_502410;
+	long script_index = g_command_script_current_index;
 	s_command_script *script = command_script_get(script_index);
 	script->flag52 = enable;
 	if (enable)
@@ -41,7 +41,7 @@ inline void command_script_set_look(bool enable, short type, long index)
 
 inline void command_script_set_aim(bool enable, short type, long index)
 {
-	long script_index = g_502410;
+	long script_index = g_command_script_current_index;
 	s_command_script *script = command_script_get(script_index);
 	script->flag46 = enable;
 	if (enable)
@@ -55,7 +55,7 @@ inline void command_script_set_aim(bool enable, short type, long index)
 // @retail 0x276c00
 void command_script_start_object_follow(long object_index, real a, real b, real c)
 {
-	long script_index = g_502410;
+	long script_index = g_command_script_current_index;
 	if (script_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
@@ -87,7 +87,7 @@ void command_script_start_object_follow(long object_index, real a, real b, real 
 // @retail 0x276f80
 void command_script_target_point(bool enable, long point_index)
 {
-	if (g_502410 != NONE)
+	if (g_command_script_current_index != NONE)
 	{
 		command_script_set_look(enable, 2, point_index);
 		command_script_set_aim(enable, 2, point_index);
@@ -96,7 +96,7 @@ void command_script_target_point(bool enable, long point_index)
 
 inline void command_script_set_look_at_object(bool enable, long object_index)
 {
-	long script_index = g_502410;
+	long script_index = g_command_script_current_index;
 	s_command_script *script = command_script_get(script_index);
 	script->flag52 = enable;
 	if (enable)
@@ -109,7 +109,7 @@ inline void command_script_set_look_at_object(bool enable, long object_index)
 }
 
 long actor_find_player_to_watch(long actor_index);
-extern long g_50240c;
+extern long g_command_script_current_actor_index;
 
 /* a command script of the array read once into a local (retail keeps the
    array in ebp across the call to 276dd0) */
@@ -123,15 +123,15 @@ inline s_command_script *command_script_pool_get(s_record_pool *scripts, long in
 // @retail 0x276fd0
 void command_script_target_player(bool enable)
 {
-	long script_index = g_502410;
-	if (script_index != NONE && g_50240c != NONE)
+	long script_index = g_command_script_current_index;
+	if (script_index != NONE && g_command_script_current_actor_index != NONE)
 	{
-		s_record_pool *scripts = g_502408;
+		s_record_pool *scripts = g_command_scripts;
 		s_command_script *script = command_script_pool_get(scripts, script_index);
 		bool looking = false;
 		if (enable)
 		{
-			long object_index = actor_find_player_to_watch(g_50240c);
+			long object_index = actor_find_player_to_watch(g_command_script_current_actor_index);
 			if (object_index != NONE)
 			{
 				script->flag52 = true;
@@ -162,13 +162,13 @@ void command_script_target_player(bool enable)
 // @retail 0x2770c0
 void command_script_aim_at_player(bool enable)
 {
-	long script_index = g_502410;
-	if (script_index != NONE && g_50240c != NONE)
+	long script_index = g_command_script_current_index;
+	if (script_index != NONE && g_command_script_current_actor_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
 		if (enable)
 		{
-			long object_index = actor_find_player_to_watch(g_50240c);
+			long object_index = actor_find_player_to_watch(g_command_script_current_actor_index);
 			if (object_index != NONE)
 			{
 				script->flag46 = true;
@@ -185,7 +185,7 @@ void command_script_aim_at_player(bool enable)
 // @retail 0x277060
 void command_script_target_object(bool enable, long object_index)
 {
-	if (g_502410 != NONE)
+	if (g_command_script_current_index != NONE)
 	{
 		command_script_set_look_at_object(enable, object_index);
 		command_script_set_aim(enable, 1, object_index);
@@ -195,7 +195,7 @@ void command_script_target_object(bool enable, long object_index)
 // @retail 0x277120
 void command_script_move_by_heading(real a, real b, real c)
 {
-	long script_index = g_502410;
+	long script_index = g_command_script_current_index;
 	if (script_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
@@ -217,7 +217,7 @@ void command_script_move_by_heading(real a, real b, real c)
 // @retail 0x2771d0
 void command_script_fire_at_object(bool enable, long object_index)
 {
-	long script_index = g_502410;
+	long script_index = g_command_script_current_index;
 	if (script_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
@@ -236,12 +236,12 @@ void command_script_fire_at_object(bool enable, long object_index)
 // @retail 0x277250
 void command_script_wait_seconds(real seconds)
 {
-	long script_index = g_502410;
+	long script_index = g_command_script_current_index;
 	if (script_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
 		script->type = 0;
-		script->value8 = (real)real_to_long(seconds * (real)g_510c54->field_2_3);
+		script->value8 = (real)real_to_long(seconds * (real)g_game_time_globals->field_2_3);
 	}
 }
 
@@ -249,7 +249,7 @@ void command_script_wait_seconds(real seconds)
 // @retail 0x277210
 void command_script_fire_at_point(bool enable, long point_index)
 {
-	long script_index = g_502410;
+	long script_index = g_command_script_current_index;
 	if (script_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
@@ -265,18 +265,18 @@ void command_script_fire_at_point(bool enable, long point_index)
 }
 
 /* the names of something the command script being run does */
-long g_46fca8[7] = { 0x06000085, 0x06000084, 0x06000086, 0x04000089, 0x07000039, 0x070000c9, 0x0700002c };
+long g_command_script_animation_mode_table[7] = { 0x06000085, 0x06000084, 0x06000086, 0x04000089, 0x07000039, 0x070000c9, 0x0700002c };
 
 // Selects one of seven animation modes by index or clears the override for an invalid index.
 // @retail 0x2775d0
 void command_script_set_animation_mode(short index)
 {
-	long script_index = g_502410;
+	long script_index = g_command_script_current_index;
 	if (script_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
 		if (index >= 0 && index < 7)
-			script->name94 = g_46fca8[index];
+			script->name94 = g_command_script_animation_mode_table[index];
 		else
 			script->name94 = NONE;
 	}
@@ -286,7 +286,7 @@ void command_script_set_animation_mode(short index)
 // @retail 0x277620
 void command_script_set_formation(short value, long index_a, long index_b, long index_c)
 {
-	long script_index = g_502410;
+	long script_index = g_command_script_current_index;
 	if (script_index != NONE && value >= 0 && value < 6)
 	{
 		s_command_script *script = command_script_get(script_index);
@@ -330,14 +330,14 @@ void object_set_velocity_along_axes(long object_index, real forward_speed, real 
 // @retail 0x277680
 void __stdcall command_script_set_vehicle_speed(real value)
 {
-	if (g_50240c != NONE && g_502410 != NONE)
+	if (g_command_script_current_actor_index != NONE && g_command_script_current_index != NONE)
 	{
-		s_actor_vehicle_speed_view *actor = (s_actor_vehicle_speed_view *)actor_datum_get(g_50240c);
-		s_command_script *script = command_script_get(g_502410);
+		s_actor_vehicle_speed_view *actor = (s_actor_vehicle_speed_view *)actor_datum_get(g_command_script_current_actor_index);
+		s_command_script *script = command_script_get(g_command_script_current_index);
 		if (actor->active)
 		{
 			long object_index = actor->object_index;
-			s_unit_forward_speed_view *unit = ((s_vehicle_speed_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+			s_unit_forward_speed_view *unit = ((s_vehicle_speed_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 			object_set_velocity_along_axes(object_index, value, 0.0f, 0.0f);
 			unit->speed = value;
 			script->flag64 = true;

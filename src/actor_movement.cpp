@@ -150,7 +150,7 @@ void actor_update_movement(long actor_index)
 			actor->unknown5da = 0;
 			actor->unknown5dc = actor->position;
 		}
-		if (actor->unknown5da * g_510c54->rate > 2.0f)
+		if (actor->unknown5da * g_game_time_globals->rate > 2.0f)
 		{
 			actor->unknown5d8 = true;
 			if (actor_is_following_path(actor_index))
@@ -170,7 +170,7 @@ void actor_update_movement(long actor_index)
 
 	if (actor->unknown5e8 > 5)
 	{
-		actor_behavior_queue_request(actor_index, 0x81, (short)real_to_long((real)g_510c54->field_2_3), 3, 1, 0x2f, 3);
+		actor_behavior_queue_request(actor_index, 0x81, (short)real_to_long((real)g_game_time_globals->field_2_3), 3, 1, 0x2f, 3);
 		actor->unknown5e8 = 0;
 	}
 	if (actor->unknown5d0)

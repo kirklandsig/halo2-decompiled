@@ -34,12 +34,12 @@ static inline void preference_update(long *field, long value)
 // @retail 0x2136c0
 void cache_files_reset_and_open(void)
 {
-    memset(&g_557c90, 0, sizeof(g_557c90));
-    memset(&g_55b4f0, 0, sizeof(g_55b4f0));
-    g_557c90.current = NONE;
-    g_55b4f0.done = true;
-    g_55b4f0.task = NONE;
-    g_55b4f0.slot = NONE;
+    memset(&g_cache_file_table, 0, sizeof(g_cache_file_table));
+    memset(&g_cache_copy_globals, 0, sizeof(g_cache_copy_globals));
+    g_cache_file_table.current = NONE;
+    g_cache_copy_globals.done = true;
+    g_cache_copy_globals.task = NONE;
+    g_cache_copy_globals.slot = NONE;
     preference_update(&global_preferences_globals.current.unknown18, get_current_language());
     preference_update(&global_preferences_globals.current.unknown1e8, 0x2651);
     cache_files_open_slots();

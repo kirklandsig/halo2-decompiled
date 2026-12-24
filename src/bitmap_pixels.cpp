@@ -32,7 +32,7 @@ enum
 };
 
 /* the bits per pixel of each format */
-extern short const g_453550[_enum_value_e13d3d] = { 8, 8, 8, 16, 0, 0, 16, 0, 16, 16, 32, 32, 0, 0, 4, 8, 8, 8, 8, 128, 96, 48, 16, 16 };
+extern short const g_bitmap_bits_per_pixel_table[_enum_value_e13d3d] = { 8, 8, 8, 16, 0, 0, 16, 0, 16, 16, 32, 32, 0, 0, 4, 8, 8, 8, 8, 128, 96, 48, 16, 16 };
 
 struct s_bitmap_data;
 void texture_cache_bitmap_unload(s_bitmap_data *bitmap);
@@ -70,7 +70,7 @@ short bitmap_format_bit_count(short format)
 	long bits = 0;
 	if (format != NONE)
 	{
-		bits = g_453550[format];
+		bits = g_bitmap_bits_per_pixel_table[format];
 	}
 	return bits;
 }
@@ -134,7 +134,7 @@ PRIVATE __forceinline short bitmap_format_lookup_bits(short arg_1, long arg_2)
 {
 	long local_1 = 0;
 	if (arg_1 != NONE)
-		local_1 = g_453550[arg_2];
+		local_1 = g_bitmap_bits_per_pixel_table[arg_2];
 	return local_1;
 }
 
@@ -281,7 +281,7 @@ void *bitmap_pixel_address_cube(s_bitmap_element const *bitmap, short x, short y
 }
 
 /* Packed normal palette indexed by eight-bit bitmap samples. */
-dword g_468848[256] =
+dword g_bitmap_normal_palette_table[256] =
 {
 	0xff7e7eff, 0xff7e7fff, 0xff7e80ff, 0xff7e81ff, 0xff7f7eff, 0xff7f7fff, 0xff7f80ff, 0xff7f81ff,
 	0xff807eff, 0xff807fff, 0xff8080ff, 0xff8081ff, 0xff817eff, 0xff817fff, 0xff8180ff, 0xff8181ff,
@@ -392,7 +392,7 @@ dword bitmap_decode_pixel(void const *pixels, short format, long index)
 			return (result << 8) | intensity;
 		}
 	case 17:
-		return g_468848[((byte const *)pixels)[index]];
+		return g_bitmap_normal_palette_table[((byte const *)pixels)[index]];
 	case 18:
 		return ((byte const *)pixels)[index];
 	case 19:
@@ -443,7 +443,7 @@ void s3tc_decode_dxt1_pixel(S3TCBlockRGB const *block, S3TC_COLOR *out, short x,
 void DecodeBlockRGBA_explicit__single_pixel(S3TCBlockRGBA_explicit const *block, S3TC_COLOR *out, short x, short y);
 void DecodeBlockRGBA_interpolated__single_pixel(S3TCBlockRGBA_interpolated const *block, S3TC_COLOR *out, short x, short y);
 void bitmap_get_swizzled_offsets(short width, short x, short y, short height, dword *out);
-bool g_55e72c;
+bool g_bitmap_pixel_read_out_of_bounds;
 
 // Reads the color of a pixel of a compressed, swizzled or linear mipmap level.
 // @retail 0x136140
@@ -455,15 +455,15 @@ dword __fastcall bitmap_read_pixel(void const *base, long size, void const *pixe
 	{
 		long bits = 0;
 		if (format != NONE)
-			bits = g_453550[format];
+			bits = g_bitmap_bits_per_pixel_table[format];
 		short block_bytes = (short)((short)bits * 16 / 8);
 		byte const *block = (byte const *)pixels + ((short)(y / 4) * width / 4 + (short)(x / 4)) * block_bytes;
 		x &= 3;
 		y &= 3;
 		if (block < base || block >= (byte const *)base + size)
 		{
-			if (!g_55e72c)
-				g_55e72c = true;
+			if (!g_bitmap_pixel_read_out_of_bounds)
+				g_bitmap_pixel_read_out_of_bounds = true;
 			block = (byte const *)base;
 			x = y = 0;
 		}

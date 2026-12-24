@@ -329,7 +329,7 @@ int __stdcall XNetQosServiceLookup(DWORD zero0, DWORD zero1, XNQOS **result)
    up, XOnlineStartup succeeds (online_native.cpp) and the transport
    starts, so the calls the game makes after start-up reach these
    stand-ins: sign-in fails at once (online_logon_add_user), the sign-in task
-   g_467214 stays NONE, and online_logon_connected() (the sign-in test,
+   g_online_logon_task_index stays NONE, and online_logon_connected() (the sign-in test,
    include/online_tasks.h) is false from then on. Almost every other call
    is behind that test (online_task_new_if_logged_on 0x6b730, or the
    test itself), so it is never reached; its answer is the one a call
@@ -452,7 +452,7 @@ HRESULT __stdcall XOnlineCleanup(void) { return S_OK; }
 /* sign-in: online_logon_add_user 0x6c8b0, from the slot profile's sign_in_live
    0x24b824, once the transport has started (so only with the switch on).
    The failure and no task: it frees the task slot it took (online_task_close),
-   sets g_467214 back to NONE and returns NONE, and sign_in_live then runs
+   sets g_online_logon_task_index back to NONE and returns NONE, and sign_in_live then runs
    sign_in_failed 0x24ba33 (the voice engine restarts, the screen's
    callback gets false). Nobody is signed in. */
 HRESULT __stdcall XOnlineLogon(const XONLINE_USER *users, const DWORD *services, DWORD service_count, HANDLE event, PXONLINETASK_HANDLE task)
@@ -490,7 +490,7 @@ HRESULT __stdcall XOnlineGetUsers(XONLINE_USER *users, DWORD *count)
 #endif
 
 /* online_logon_add_user's second path and online_logon_remove_user 0x6cc10 (sign-out), both
-   only while a sign-in task exists (g_467214 not NONE), which it never
+   only while a sign-in task exists (g_online_logon_task_index not NONE), which it never
    does; reached anyway, the game frees the slot and returns NONE */
 HRESULT __stdcall XOnlineChangeLogonUsers(const XONLINE_USER *users, HANDLE event, PXONLINETASK_HANDLE task)
 {
@@ -515,7 +515,7 @@ HRESULT __stdcall XOnlineChangeLogonUsersTaskGetResults(XONLINETASK_HANDLE task,
 HRESULT __stdcall XOnlineSaveLogonState(XONLINE_LOGON_STATE *state) { PORT_CALLED(XOnlineSaveLogonState); (void)state; return port_offline_failure; }
 
 /* online_connect_to_service_20 0x6d220 (its service 0x14 is not marked to
-   connect in g_467178, so the call is not made) and online_logon_finish 0x6bff0
+   connect in g_online_logon_service_table, so the call is not made) and online_logon_finish 0x6bff0
    after a sign-in: a failure, cleared, and the game connects to nothing
    (no XNetConnect) */
 HRESULT __stdcall XOnlineGetServiceInfo(DWORD service, XONLINE_SERVICE_INFO *info)

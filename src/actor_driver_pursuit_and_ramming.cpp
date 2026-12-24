@@ -84,7 +84,7 @@ struct s_tag_element_52
 	real unknown88;
 };
 
-/* an element of g_50241c (0xc4 bytes) */
+/* an element of g_props (0xc4 bytes) */
 struct s_vehicle_charge_prop
 {
 	byte unknown00[0x25];
@@ -93,7 +93,7 @@ struct s_vehicle_charge_prop
 };
 
 #define object_definition_244(object_index) \
-	((s_definition_244 *)g_4e3b44[ai_object_get(object_index)->definition_index & 0xffff].bytes)
+	((s_definition_244 *)g_tag_instances[ai_object_get(object_index)->definition_index & 0xffff].bytes)
 
 /* ---- slot type 0x53 ---- */
 
@@ -156,13 +156,13 @@ bool __stdcall actor_behavior_vehicle_ram_start(long actor_index, s_slot *slot)
 				vector3d_from_points3d(&actor->position, &state->position, direction);
 			}
 			slot_state->direction.k = 0.0f;
-			if (vector3f_normalize_get_length(direction) > g_45dbd8)
+			if (vector3f_normalize_get_length(direction) > g_math_real_zero)
 			{
 				s_tag_element_53 *element = (s_tag_element_53 *)actor_get_character_vehicle_entry(actor_index, ai_object_get(actor->unknown26c)->definition_index);
 				short ticks;
 				if (!element || (ticks = (short)game_time_seconds_to_ticks(element->unknown8c)) <= 0)
 				{
-					real seconds = (real)g_510c54->field_2_3 * 2.5f;
+					real seconds = (real)g_game_time_globals->field_2_3 * 2.5f;
 					long rounded = real_to_long(seconds);
 					ticks = (short)rounded;
 				}
@@ -181,7 +181,7 @@ short __stdcall actor_behavior_vehicle_ram_evaluate(long actor_index, s_slot *sl
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_53 *state = (s_slot_53 *)slot;
-	short result = g_46fbe8;
+	short result = g_actor_behavior_result_continue;
 
 	if (state->timer == NONE)
 	{
@@ -191,18 +191,18 @@ short __stdcall actor_behavior_vehicle_ram_evaluate(long actor_index, s_slot *sl
 		s_tag_element_53 *element = (s_tag_element_53 *)actor_get_character_vehicle_entry(actor_index, ai_object_get(actor->unknown26c)->definition_index);
 		if (element)
 		{
-			state->timer = (short)real_to_long((real)g_510c54->field_2_3 * element->unknown90);
+			state->timer = (short)real_to_long((real)g_game_time_globals->field_2_3 * element->unknown90);
 		}
 		else
 		{
-			state->timer = g_510c54->field_2_3 * 2;
+			state->timer = g_game_time_globals->field_2_3 * 2;
 		}
 		if (state->timer != 0)
 			return result;
-		return g_46fbe4;
+		return g_actor_behavior_result_none;
 	}
 	if (--state->timer <= 0)
-		return g_46fbe4;
+		return g_actor_behavior_result_none;
 	return result;
 }
 
@@ -258,7 +258,7 @@ bool __stdcall actor_behavior_vehicle_charge_start(long actor_index, s_slot *slo
 // @retail 0x1abd70
 void __stdcall actor_behavior_vehicle_charge_stop(long actor_index, s_slot *slot)
 {
-	actor_get(actor_index)->unknown3e8 = g_510c54->game_time;
+	actor_get(actor_index)->unknown3e8 = g_game_time_globals->game_time;
 }
 
 // Drives toward the target and stops the pursuit if the approach fails.
@@ -380,14 +380,14 @@ short __stdcall actor_behavior_vehicle_charge_priority(long actor_index)
 			s_prop_node_view *prop = prop_node_get(prop_index);
 
 			if ((actor->unknown229 || !((s_prop_state_53 *)prop_node_state(prop))->unknown64) &&
-				(element->unknown84 == g_45dbd8 || element->unknown84 > prop->unknown28) &&
+				(element->unknown84 == g_math_real_zero || element->unknown84 > prop->unknown28) &&
 				prop->unknown27 >= 2 &&
 				actor_vehicle_has_closing_room(actor_index, actor->prop_index, &value) &&
 				actor_vehicle_has_charge_angle(actor_index, actor->prop_index, element, value, false))
 			{
 				long time = actor->unknown3e8;
 
-				if (time == NONE || (real)(g_510c54->game_time - time) * g_510c54->rate > element->unknown7c)
+				if (time == NONE || (real)(g_game_time_globals->game_time - time) * g_game_time_globals->rate > element->unknown7c)
 					result = 4;
 			}
 		}
@@ -399,7 +399,7 @@ short __stdcall actor_behavior_vehicle_charge_priority(long actor_index)
 // @retail 0x1abda0
 short __stdcall actor_behavior_vehicle_charge_evaluate(long actor_index, s_slot *slot, bool active)
 {
-	short result = g_46fbe4;
+	short result = g_actor_behavior_result_none;
 	s_actor_view *actor = actor_get(actor_index);
 	s_tag_element_52 *element = (s_tag_element_52 *)actor_get_character_vehicle_entry(actor_index, ai_object_get(actor->unknown26c)->definition_index);
 
@@ -409,7 +409,7 @@ short __stdcall actor_behavior_vehicle_charge_evaluate(long actor_index, s_slot 
 		s_prop_view_fields *view = prop_node_view(prop);
 
 		if (view && actor->unknown26c != NONE &&
-			(element->unknown88 == g_45dbd8 || element->unknown88 > prop->unknown28) &&
+			(element->unknown88 == g_math_real_zero || element->unknown88 > prop->unknown28) &&
 			view->unknown00 >= 5)
 		{
 			real value;
@@ -422,15 +422,15 @@ short __stdcall actor_behavior_vehicle_charge_evaluate(long actor_index, s_slot 
 			{
 				if (close)
 				{
-					result = g_46fbe8;
+					result = g_actor_behavior_result_continue;
 				}
-				else if (g_46eeb8[0x53]->unknown8 != g_46f348 &&
-					(g_46eeb8[0x53]->mask & g_4ee4ec) == g_4ee4ec &&
+				else if (g_actor_behavior_handler_table[0x53]->unknown8 != g_actor_behavior_decision_stamp &&
+					(g_actor_behavior_handler_table[0x53]->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask &&
 					TEST_FIELD_BIT(SLOT_TYPE_BITS->type53) &&
 					actor_behavior_vehicle_ram_priority(actor_index) > 0 &&
 					(((s_prop_state_view *)prop_node_state(prop))->unknown3c != NONE ||
-					!((s_vehicle_charge_prop *)g_50241c->data)[prop->unknown08 & 0xffff].unknown25 ||
-					(random = random_draw_fraction(&g_4e7408->unknown0), game_get_campaign_modifier(0x1f) > random)))
+					!((s_vehicle_charge_prop *)g_props->data)[prop->unknown08 & 0xffff].unknown25 ||
+					(random = random_draw_fraction(&g_random_seeds->unknown0), game_get_campaign_modifier(0x1f) > random)))
 				{
 					result = 0x53;
 				}
@@ -465,7 +465,7 @@ bool __stdcall actor_behavior_vehicle_ram_move(long actor_index, s_slot *slot)
 		if (actor->unknown27c.unknown10 != NONE)
 		{
 			real radius = actor_get_arrival_radius(actor_index);
-			s_pathfinding_structure_53 *structure = (s_pathfinding_structure_53 *)g_4e0348;
+			s_pathfinding_structure_53 *structure = (s_pathfinding_structure_53 *)g_loaded_level_section;
 			s_pathfinding_data *pathfinding = NULL;
 			vector3f direction;
 			s_path_trace_result trace;
@@ -489,10 +489,10 @@ bool __stdcall actor_behavior_vehicle_ram_move(long actor_index, s_slot *slot)
 
 /* ---- the handlers ---- */
 
-long g_46f3bc = 0xbfe;
+long g_actor_behavior_vehicle_ram_mask = 0xbfe;
 
 // retail sets mask at start-up (0x377a00) from the constant at 0x46f3bc
-s_slot_handler_2 g_47db48 =
+s_slot_handler_2 g_actor_behavior_vehicle_ram =
 {
 	{
 		0x53, 2, 0, -2, 0,
@@ -501,12 +501,12 @@ s_slot_handler_2 g_47db48 =
 	},
 	(t_slot_proc)actor_behavior_vehicle_ram_move, 0, actor_behavior_vehicle_ram_control
 };
-static c_slot_mask_initializer initialize_mask_47db48(g_47db48.head.mask, g_46f3bc);
+static c_slot_mask_initializer initialize_mask_47db48(g_actor_behavior_vehicle_ram.head.mask, g_actor_behavior_vehicle_ram_mask);
 
-long g_46f3c0 = 0xbc0;
+long g_actor_behavior_vehicle_charge_mask = 0xbc0;
 
 // retail sets mask at start-up (0x377a10) from the constant at 0x46f3c0
-s_slot_handler_2 g_47db98 =
+s_slot_handler_2 g_ai_driver_pursuit_slot =
 {
 	{
 		0x52, 2, 0, -2, 0,
@@ -515,4 +515,4 @@ s_slot_handler_2 g_47db98 =
 	},
 	(t_slot_proc)actor_behavior_vehicle_charge_move, 0, actor_behavior_vehicle_driver_aim_during_pursuit
 };
-static c_slot_mask_initializer initialize_mask_47db98(g_47db98.head.mask, g_46f3c0);
+static c_slot_mask_initializer initialize_mask_47db98(g_ai_driver_pursuit_slot.head.mask, g_actor_behavior_vehicle_charge_mask);

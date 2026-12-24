@@ -16,7 +16,7 @@ struct s_havok_deactivator_allocation
 // @retail 0x1d8dd0
 void __cdecl havok_deactivator_free(void *arg_0)
 {
-	g_480118->allocate((long)arg_0, ((s_havok_deactivator_allocation *)arg_0)->field_4, 0x26);
+	g_havok_memory_allocator->allocate((long)arg_0, ((s_havok_deactivator_allocation *)arg_0)->field_4, 0x26);
 }
 
 struct s_havok_body_deactivator_slot
@@ -71,7 +71,7 @@ public:
 	virtual s_havok_sleep_test_result havok_body_can_sleep_relaxed(void *arg_0);
 	static void operator delete(void *arg_0)
 	{
-		g_480118->allocate((long)arg_0, ((c_havok_object_deactivator *)arg_0)->flags, 0x26);
+		g_havok_memory_allocator->allocate((long)arg_0, ((c_havok_object_deactivator *)arg_0)->flags, 0x26);
 	}
 };
 
@@ -104,7 +104,7 @@ bool biped_walker_is_airborne(long arg_0);
 char havok_body_has_sleep_override(c_havok_object_deactivator *arg_0)
 {
  long local_0 = arg_0->field_60;
- s_havok_deactivation_object_header *local_1 = &((s_havok_deactivation_object_header *)g_4e0300->data)[local_0 & 0xffff];
+ s_havok_deactivation_object_header *local_1 = &((s_havok_deactivation_object_header *)g_object_headers->data)[local_0 & 0xffff];
  byte *local_2 = local_1->field_8;
  s_havok_component *local_3 = havok_component_get(*(long *)(local_2 + 0xb4));
  bool local_4 = *((byte *)local_3->rigid_bodies.data + arg_0->field_64 * 0x60 + 0x44) == 1;

@@ -63,8 +63,8 @@ struct s_prism
 /* projects a point on a prism's plane onto the two axes the prism was flattened along */
 PRIVATE void prism_project(real const *q, short axis, byte side, point2f *out)
 {
-	out->x = q[g_440b94[side + axis * 2][0]];
-	out->y = q[g_440b94[side + axis * 2][1]];
+	out->x = q[g_projection_axis_order_table[side + axis * 2][0]];
+	out->y = q[g_projection_axis_order_table[side + axis * 2][1]];
 }
 
 // Checks for a point inside the cylindrical part of a capsule and returns its depth and tangent plane.
@@ -78,7 +78,7 @@ bool collision_point_is_in_cylinder(
 	vector3f d;
 	vector3d_from_points3d(&capsule->origin, point, &d);
 	real dot = dot3f(&capsule->vector, &d);
-	if (dot >= g_45dbd8)
+	if (dot >= g_math_real_zero)
 	{
 		real length2 = length_sq3f(&capsule->vector);
 		if (length2 >= dot)
@@ -86,7 +86,7 @@ bool collision_point_is_in_cylinder(
 			real d2 = length_sq3f(&d);
 			if (d2 * length2 - dot * dot < capsule->radius * capsule->radius * length2)
 			{
-				if (length2 > g_45dbd8)
+				if (length2 > g_math_real_zero)
 				{
 					real t = dot / length2;
 					vector3f scaled;
@@ -218,7 +218,7 @@ PRIVATE inline bool shape_sphere_point(s_sphere const *sphere, point3f const *po
 	if (sphere->radius * sphere->radius > distance_squared)
 	{
 		real distance = (real)sqrt(distance_squared);
-		if (distance > g_45dbd8)
+		if (distance > g_math_real_zero)
 		{
 			real scale = 1.f / distance;
 			shape_scale3d(&d, scale, &plane->n);

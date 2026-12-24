@@ -28,19 +28,19 @@ extern const char * const g_hs_team_names[16] =
 	"default", "player", "human", "covenant", "flood", "sentinel", "heretic", "prophet",
 	"unused8", "unused9", "unused10", "unused11", "unused12", "unused13", "unused14", "unused15"
 };
-extern char const g_455b40[];
+extern char const g_actor_type_prophet_name[];
 static const char * const g_hs_actor_type_names[20] =
 {
 	"elite", "jackal", "grunt", "hunter", "engineer", "assassin",
 	"player", "marine", "crew", "combat_form", "infection_form", "carrier_form",
-	"monitor", "sentinel", "none", "mounted_weapon", "brute", g_455b40,
+	"monitor", "sentinel", "none", "mounted_weapon", "brute", g_actor_type_prophet_name,
 	"bugger", "juggernaut"
 };
 static const char * const g_hs_hud_corner_names[6] = { "top_left", "top_right", "bottom_left", "bottom_right", "center", 0 };
 static const char * const g_hs_model_state_names[5] = { "standard", "minor damage", "medium damage", "major damage", "destroyed" };
 static const char * const g_hs_network_event_names[6] = { "verbose", "status", "message", "warning", "error", "critical" };
 
-__declspec(align(8)) s_hs_enum_names const g_445858[6] =
+__declspec(align(8)) s_hs_enum_names const g_hs_symbolic_value_table[6] =
 {
 	{ 4, g_hs_game_difficulty_names },
 	{ 16, g_hs_team_names },
@@ -96,7 +96,7 @@ void __stdcall hs_string_format(long type, const char *value, char *buffer, long
 // @retail 0x208dd0
 void __stdcall hs_enum_format(short type, short value, char *buffer, long maximum_count)
 {
-	strncpy(buffer, g_445858[type - _hs_type_game_difficulty].names[value], maximum_count);
+	strncpy(buffer, g_hs_symbolic_value_table[type - _hs_type_game_difficulty].names[value], maximum_count);
 	buffer[maximum_count - 1] = 0;
 }
 
@@ -130,154 +130,154 @@ t_hs_value_formatter g_hs_enum_value_formatters[6] =
    [wanted type * k_hs_type_count + returned type] */
 typedef long (__stdcall *t_hs_type_cast_proc)(long value);
 
-s_record_pool *g_4f9384;
-extern s_hs_builtin_signature const g_44b098;
-extern s_hs_builtin_signature const g_44b0a8;
-extern s_hs_builtin_signature const g_44b0b8;
-extern s_hs_builtin_signature const g_44b0c8;
-extern s_hs_builtin_signature const g_44b0d8;
-extern s_hs_builtin_signature const g_44b0e8;
-extern s_hs_builtin_signature const g_44b0f8;
-extern s_hs_builtin_signature const g_44b108;
-extern s_hs_builtin_signature const g_44b118;
-extern s_hs_builtin_signature const g_44b128;
-extern s_hs_builtin_signature const g_44b138;
-extern s_hs_builtin_signature const g_44b148;
-extern s_hs_builtin_signature const g_44b158;
-extern s_hs_builtin_signature const g_44b168;
-extern s_hs_builtin_signature const g_44b178;
-extern s_hs_builtin_signature const g_44b188;
-extern s_hs_builtin_signature const g_44b198;
-extern s_hs_builtin_signature const g_44b1a8;
-extern s_hs_builtin_signature const g_44b1b8;
-extern s_hs_builtin_signature const g_44b1c8;
-extern s_hs_builtin_signature const g_44b1d8;
-extern s_hs_builtin_signature const g_44b1e8;
-extern s_hs_builtin_signature const g_44b1f8;
-extern s_hs_builtin_signature const g_44b208;
-extern s_hs_builtin_signature const g_44b218;
-extern s_hs_builtin_signature const g_44b228;
-extern s_hs_builtin_signature const g_44b23c;
-extern s_hs_builtin_signature const g_44b254;
-extern s_hs_builtin_signature const g_44b268;
-extern s_hs_builtin_signature const g_44b278;
-extern s_hs_builtin_signature const g_44b28c;
-extern s_hs_builtin_signature const g_44b2a0;
-extern s_hs_builtin_signature const g_44b2b4;
-extern s_hs_builtin_signature const g_44b2c8;
-extern s_hs_builtin_signature const g_44b2dc;
-extern s_hs_builtin_signature const g_44b2f0;
-extern s_hs_builtin_signature const g_44b304;
-extern s_hs_builtin_signature const g_44b318;
-extern s_hs_builtin_signature const g_44b32c;
-extern s_hs_builtin_signature const g_44b340;
-extern s_hs_builtin_signature const g_44b354;
-extern s_hs_builtin_signature const g_44b368;
-extern s_hs_builtin_signature const g_44b380;
-extern s_hs_builtin_signature const g_44b394;
-extern s_hs_builtin_signature const g_44b3a8;
-extern s_hs_builtin_signature const g_44b3bc;
-extern s_hs_builtin_signature const g_44b3d0;
-extern s_hs_builtin_signature const g_44b3e4;
-extern s_hs_builtin_signature const g_44b3f8;
-extern s_hs_builtin_signature const g_44b40c;
-extern s_hs_builtin_signature const g_44b420;
-extern s_hs_builtin_signature const g_44b434;
-extern s_hs_builtin_signature const g_44b448;
-extern s_hs_builtin_signature const g_44b45c;
-extern s_hs_builtin_signature const g_44b470;
-extern s_hs_builtin_signature const g_44b480;
-extern s_hs_builtin_signature const g_44b494;
-extern s_hs_builtin_signature const g_44b4a8;
-extern s_hs_builtin_signature const g_44b4bc;
-extern s_hs_builtin_signature const g_44b4d0;
-extern s_hs_builtin_signature const g_44b4e4;
-extern s_hs_builtin_signature const g_44b4fc;
-extern s_hs_builtin_signature const g_44b510;
-extern s_hs_builtin_signature const g_44b524;
-extern s_hs_builtin_signature const g_44b538;
-extern s_hs_builtin_signature const g_44b54c;
-extern s_hs_builtin_signature const g_44b560;
-extern s_hs_builtin_signature const g_44b574;
+s_record_pool *g_hs_threads;
+extern s_hs_builtin_signature const g_hs_sequence_signature;
+extern s_hs_builtin_signature const g_hs_random_sequence_signature;
+extern s_hs_builtin_signature const g_hs_conditional_branch_signature;
+extern s_hs_builtin_signature const g_hs_conditional_pairs_signature;
+extern s_hs_builtin_signature const g_hs_assignment_signature;
+extern s_hs_builtin_signature const g_hs_logical_and_signature;
+extern s_hs_builtin_signature const g_hs_logical_or_signature;
+extern s_hs_builtin_signature const g_hs_addition_signature;
+extern s_hs_builtin_signature const g_hs_subtraction_signature;
+extern s_hs_builtin_signature const g_hs_multiplication_signature;
+extern s_hs_builtin_signature const g_hs_division_signature;
+extern s_hs_builtin_signature const g_hs_minimum_signature;
+extern s_hs_builtin_signature const g_hs_maximum_signature;
+extern s_hs_builtin_signature const g_hs_equality_signature;
+extern s_hs_builtin_signature const g_hs_inequality_signature;
+extern s_hs_builtin_signature const g_hs_greater_than_signature;
+extern s_hs_builtin_signature const g_hs_less_than_signature;
+extern s_hs_builtin_signature const g_hs_greater_or_equal_signature;
+extern s_hs_builtin_signature const g_hs_less_or_equal_signature;
+extern s_hs_builtin_signature const g_hs_script_delay_signature;
+extern s_hs_builtin_signature const g_hs_script_suspend_signature;
+extern s_hs_builtin_signature const g_hs_condition_wait_signature;
+extern s_hs_builtin_signature const g_hs_wake_script_signature;
+extern s_hs_builtin_signature const g_hs_verbose_expression_signature;
+extern s_hs_builtin_signature const g_hs_unit_filter_signature;
+extern s_hs_builtin_signature const g_hs_boolean_negation_signature;
+extern s_hs_builtin_signature const g_hs_real_clamp_signature;
+extern s_hs_builtin_signature const g_hs_discard_string_signature;
+extern s_hs_builtin_signature const g_hs_player_units_signature;
+extern s_hs_builtin_signature const g_hs_enable_kill_volume_signature;
+extern s_hs_builtin_signature const g_hs_disable_kill_volume_signature;
+extern s_hs_builtin_signature const g_hs_teleport_outside_players_signature;
+extern s_hs_builtin_signature const g_hs_volume_has_object_signature;
+extern s_hs_builtin_signature const g_hs_volume_has_any_signature;
+extern s_hs_builtin_signature const g_hs_volume_has_all_signature;
+extern s_hs_builtin_signature const g_hs_volume_objects_signature;
+extern s_hs_builtin_signature const g_hs_typed_volume_objects_signature;
+extern s_hs_builtin_signature const g_hs_list_element_signature;
+extern s_hs_builtin_signature const g_hs_list_count_signature;
+extern s_hs_builtin_signature const g_hs_living_count_signature;
+extern s_hs_builtin_signature const g_hs_flag_effect_signature;
+extern s_hs_builtin_signature const g_hs_marker_effect_signature;
+extern s_hs_builtin_signature const g_hs_flag_damage_signature;
+extern s_hs_builtin_signature const g_hs_single_target_hit_builtin;
+extern s_hs_builtin_signature const g_hs_list_damage_signature;
+extern s_hs_builtin_signature const g_hs_local_player_damage_signature;
+extern s_hs_builtin_signature const g_hs_object_creation_signature;
+extern s_hs_builtin_signature const g_hs_forced_creation_signature;
+extern s_hs_builtin_signature const g_hs_object_recreation_signature;
+extern s_hs_builtin_signature const g_hs_create_by_substring_signature;
+extern s_hs_builtin_signature const g_hs_force_substring_creation_signature;
+extern s_hs_builtin_signature const g_hs_recreate_by_substring_signature;
+extern s_hs_builtin_signature const g_hs_object_deletion_signature;
+extern s_hs_builtin_signature const g_hs_delete_by_substring_signature;
+extern s_hs_builtin_signature const g_hs_delete_all_objects_signature;
+extern s_hs_builtin_signature const g_hs_delete_by_type_signature;
+extern s_hs_builtin_signature const g_hs_delete_by_definition_signature;
+extern s_hs_builtin_signature const g_hs_object_visibility_signature;
+extern s_hs_builtin_signature const g_hs_object_shadows_signature;
+extern s_hs_builtin_signature const g_hs_set_global_value_signature;
+extern s_hs_builtin_signature const g_hs_blend_named_value_signature;
+extern s_hs_builtin_signature const g_hs_clear_named_value_signature;
+extern s_hs_builtin_signature const g_hs_clear_object_values_signature;
+extern s_hs_builtin_signature const g_hs_object_physics_signature;
+extern s_hs_builtin_signature const g_hs_object_force_open_signature;
+extern s_hs_builtin_signature const g_hs_object_wake_signature;
+extern s_hs_builtin_signature const g_hs_actor_firing_block_signature;
+extern s_hs_builtin_signature const g_hs_actor_melee_restriction_signature;
 extern s_hs_builtin_signature const g_44b588;
-extern s_hs_builtin_signature const g_44b598;
-extern s_hs_builtin_signature const g_44b5ac;
-extern s_hs_builtin_signature const g_44b5c0;
-extern s_hs_builtin_signature const g_44b5d8;
-extern s_hs_builtin_signature const g_44b5ec;
-extern s_hs_builtin_signature const g_44b600;
-extern s_hs_builtin_signature const g_44b618;
-extern s_hs_builtin_signature const g_44b62c;
-extern s_hs_builtin_signature const g_44b640;
-extern s_hs_builtin_signature const g_44b658;
-extern s_hs_builtin_signature const g_44b66c;
-extern s_hs_builtin_signature const g_44b684;
-extern s_hs_builtin_signature const g_44b698;
-extern s_hs_builtin_signature const g_44b6ac;
-extern s_hs_builtin_signature const g_44b6c0;
-extern s_hs_builtin_signature const g_44b6d4;
-extern s_hs_builtin_signature const g_44b6ec;
-extern s_hs_builtin_signature const g_44b700;
-extern s_hs_builtin_signature const g_44b714;
-extern s_hs_builtin_signature const g_44b724;
-extern s_hs_builtin_signature const g_44b734;
-extern s_hs_builtin_signature const g_44b744;
-extern s_hs_builtin_signature const g_44b758;
-extern s_hs_builtin_signature const g_44b76c;
-extern s_hs_builtin_signature const g_44b780;
-extern s_hs_builtin_signature const g_44b794;
-extern s_hs_builtin_signature const g_44b7a8;
-extern s_hs_builtin_signature const g_44b7bc;
-extern s_hs_builtin_signature const g_44b7d8;
-extern s_hs_builtin_signature const g_44b7f4;
-extern s_hs_builtin_signature const g_44b80c;
-extern s_hs_builtin_signature const g_44b820;
-extern s_hs_builtin_signature const g_44b834;
-extern s_hs_builtin_signature const g_44b848;
-extern s_hs_builtin_signature const g_44b85c;
-extern s_hs_builtin_signature const g_44b870;
-extern s_hs_builtin_signature const g_44b884;
-extern s_hs_builtin_signature const g_44b898;
-extern s_hs_builtin_signature const g_44b8ac;
-extern s_hs_builtin_signature const g_44b8c0;
-extern s_hs_builtin_signature const g_44b8d4;
-extern s_hs_builtin_signature const g_44b8e8;
-extern s_hs_builtin_signature const g_44b900;
-extern s_hs_builtin_signature const g_44b918;
-extern s_hs_builtin_signature const g_44b930;
-extern s_hs_builtin_signature const g_44b948;
-extern s_hs_builtin_signature const g_44b95c;
+extern s_hs_builtin_signature const g_hs_object_body_vitality_signature;
+extern s_hs_builtin_signature const g_hs_object_shield_vitality_signature;
+extern s_hs_builtin_signature const g_hs_object_fade_signature;
+extern s_hs_builtin_signature const g_hs_physics_on_detach_signature;
+extern s_hs_builtin_signature const g_hs_object_parent_signature;
+extern s_hs_builtin_signature const g_hs_attach_objects_signature;
+extern s_hs_builtin_signature const g_hs_marker_child_signature;
+extern s_hs_builtin_signature const g_hs_detach_object_signature;
+extern s_hs_builtin_signature const g_hs_object_scale_signature;
+extern s_hs_builtin_signature const g_hs_object_forward_speed_signature;
+extern s_hs_builtin_signature const g_hs_object_local_velocity_signature;
+extern s_hs_builtin_signature const g_hs_delete_on_deactivation_signature;
+extern s_hs_builtin_signature const g_hs_discard_object_integer_signature;
+extern s_hs_builtin_signature const g_hs_has_missing_markers_signature;
+extern s_hs_builtin_signature const g_hs_missing_marker_count_signature;
+extern s_hs_builtin_signature const g_hs_region_damage_signature;
+extern s_hs_builtin_signature const g_hs_object_prevent_death_signature;
+extern s_hs_builtin_signature const g_hs_vitality_floor_test_signature;
+extern s_hs_builtin_signature const g_hs_garbage_collection_signature;
+extern s_hs_builtin_signature const g_hs_forced_collection_signature;
+extern s_hs_builtin_signature const g_hs_abandoned_object_cleanup_signature;
+extern s_hs_builtin_signature const g_hs_objects_disable_damage_signature;
+extern s_hs_builtin_signature const g_hs_objects_enable_damage_signature;
+extern s_hs_builtin_signature const g_hs_disable_distance_fading_signature;
+extern s_hs_builtin_signature const g_hs_object_collision_exclusion_signature;
+extern s_hs_builtin_signature const g_hs_object_all_clusters_signature;
+extern s_hs_builtin_signature const g_hs_object_scripted_lighting_signature;
+extern s_hs_builtin_signature const g_hs_primary_light_signature;
+extern s_hs_builtin_signature const g_hs_secondary_light_signature;
+extern s_hs_builtin_signature const g_hs_ambient_light_signature;
+extern s_hs_builtin_signature const g_hs_preload_objects_signature;
+extern s_hs_builtin_signature const g_hs_preload_objects_alias_signature;
+extern s_hs_builtin_signature const g_hs_objects_nontexture_preload_signature;
+extern s_hs_builtin_signature const g_hs_preload_definition_signature;
+extern s_hs_builtin_signature const g_hs_definition_nontexture_preload_signature;
+extern s_hs_builtin_signature const g_hs_preload_definition_alias_signature;
+extern s_hs_builtin_signature const g_hs_place_at_flag_builtin;
+extern s_hs_builtin_signature const g_hs_object_orientation_signature;
+extern s_hs_builtin_signature const g_hs_set_shield_fraction_signature;
+extern s_hs_builtin_signature const g_hs_shield_stun_signature;
+extern s_hs_builtin_signature const g_hs_suspend_shield_recharge_signature;
+extern s_hs_builtin_signature const g_hs_set_region_permutation_signature;
+extern s_hs_builtin_signature const g_hs_set_region_state_signature;
+extern s_hs_builtin_signature const g_hs_can_see_object_signature;
+extern s_hs_builtin_signature const g_hs_can_see_flag_signature;
+extern s_hs_builtin_signature const g_hs_object_distance_signature;
+extern s_hs_builtin_signature const g_hs_flag_distance_signature;
 extern s_hs_builtin_signature const g_44b970;
-extern s_hs_builtin_signature const g_44b980;
-extern s_hs_builtin_signature const g_44b998;
-extern s_hs_builtin_signature const g_44b9ac;
+extern s_hs_builtin_signature const g_hs_cluster_resources_signature;
+extern s_hs_builtin_signature const g_hs_shader_resources_signature;
+extern s_hs_builtin_signature const g_hs_bitmap_resources_signature;
 extern s_hs_builtin_signature const g_44b9c0;
 extern s_hs_builtin_signature const g_44b9d0;
 extern s_hs_builtin_signature const g_44b9e0;
-extern s_hs_builtin_signature const g_44b9f4;
-extern s_hs_builtin_signature const g_44ba04;
-extern s_hs_builtin_signature const g_44ba18;
-extern s_hs_builtin_signature const g_44ba2c;
-extern s_hs_builtin_signature const g_44ba3c;
-extern s_hs_builtin_signature const g_44ba50;
-extern s_hs_builtin_signature const g_44ba68;
+extern s_hs_builtin_signature const g_hs_objective_list_signature;
+extern s_hs_builtin_signature const g_hs_random_short_signature;
+extern s_hs_builtin_signature const g_hs_random_real_signature;
+extern s_hs_builtin_signature const g_hs_physics_reset_signature;
+extern s_hs_builtin_signature const g_hs_gravity_scale_signature;
+extern s_hs_builtin_signature const g_hs_medium_velocity_signature;
+extern s_hs_builtin_signature const g_hs_physics_timeout_signature;
 extern s_hs_builtin_signature const g_44ba7c;
 extern s_hs_builtin_signature const g_44ba8c;
 extern s_hs_builtin_signature const g_44baa0;
 extern s_hs_builtin_signature const g_44bab0;
 extern s_hs_builtin_signature const g_44bac0;
 extern s_hs_builtin_signature const g_44bad0;
-extern s_hs_builtin_signature const g_44bae0;
-extern s_hs_builtin_signature const g_44baf4;
-extern s_hs_builtin_signature const g_44bb04;
-extern s_hs_builtin_signature const g_44bb18;
-extern s_hs_builtin_signature const g_44bb2c;
-extern s_hs_builtin_signature const g_44bb40;
-extern s_hs_builtin_signature const g_44bb54;
-extern s_hs_builtin_signature const g_44bb68;
-extern s_hs_builtin_signature const g_44bb7c;
-extern s_hs_builtin_signature const g_44bb94;
-extern s_hs_builtin_signature const g_44bba4;
+extern s_hs_builtin_signature const g_hs_surface_breaking_signature;
+extern s_hs_builtin_signature const g_hs_restore_surfaces_signature;
+extern s_hs_builtin_signature const g_hs_unit_play_recording_signature;
+extern s_hs_builtin_signature const g_hs_recording_delete_unit_signature;
+extern s_hs_builtin_signature const g_hs_recording_freeze_vehicle_signature;
+extern s_hs_builtin_signature const g_hs_unit_stop_recording_signature;
+extern s_hs_builtin_signature const g_hs_recording_frames_left_signature;
+extern s_hs_builtin_signature const g_hs_set_lights_enabled_signature;
+extern s_hs_builtin_signature const g_hs_set_object_camera_signature;
+extern s_hs_builtin_signature const g_hs_clear_object_camera_signature;
+extern s_hs_builtin_signature const g_hs_shadow_marker_signature;
 extern s_hs_builtin_signature const g_44bbbc;
 extern s_hs_builtin_signature const g_44bbcc;
 extern s_hs_builtin_signature const g_44bbdc;
@@ -315,92 +315,92 @@ extern s_hs_builtin_signature const g_44be30;
 extern s_hs_builtin_signature const g_44be48;
 extern s_hs_builtin_signature const g_44be60;
 extern s_hs_builtin_signature const g_44be78;
-extern s_hs_builtin_signature const g_44be8c;
-extern s_hs_builtin_signature const g_44bea4;
-extern s_hs_builtin_signature const g_44bebc;
-extern s_hs_builtin_signature const g_44bed4;
-extern s_hs_builtin_signature const g_44beec;
-extern s_hs_builtin_signature const g_44bf04;
-extern s_hs_builtin_signature const g_44bf18;
+extern s_hs_builtin_signature const g_hs_scenery_play_animation_signature;
+extern s_hs_builtin_signature const g_hs_scenery_loop_animation_signature;
+extern s_hs_builtin_signature const g_hs_scenery_play_relative_signature;
+extern s_hs_builtin_signature const g_hs_scenery_loop_relative_signature;
+extern s_hs_builtin_signature const g_hs_scenery_start_frame_signature;
+extern s_hs_builtin_signature const g_hs_scenery_default_animation_signature;
+extern s_hs_builtin_signature const g_hs_scenery_frames_left_signature;
 extern s_hs_builtin_signature const g_44bf2c;
-extern s_hs_builtin_signature const g_44bf40;
-extern s_hs_builtin_signature const g_44bf54;
-extern s_hs_builtin_signature const g_44bf6c;
-extern s_hs_builtin_signature const g_44bf80;
-extern s_hs_builtin_signature const g_44bf94;
-extern s_hs_builtin_signature const g_44bfa8;
-extern s_hs_builtin_signature const g_44bfbc;
-extern s_hs_builtin_signature const g_44bfd0;
-extern s_hs_builtin_signature const g_44bfe4;
-extern s_hs_builtin_signature const g_44bff8;
-extern s_hs_builtin_signature const g_44c010;
-extern s_hs_builtin_signature const g_44c028;
-extern s_hs_builtin_signature const g_44c044;
-extern s_hs_builtin_signature const g_44c060;
-extern s_hs_builtin_signature const g_44c078;
-extern s_hs_builtin_signature const g_44c094;
-extern s_hs_builtin_signature const g_44c0a8;
-extern s_hs_builtin_signature const g_44c0bc;
-extern s_hs_builtin_signature const g_44c0d0;
-extern s_hs_builtin_signature const g_44c0e4;
-extern s_hs_builtin_signature const g_44c0f8;
-extern s_hs_builtin_signature const g_44c10c;
-extern s_hs_builtin_signature const g_44c120;
-extern s_hs_builtin_signature const g_44c134;
-extern s_hs_builtin_signature const g_44c148;
-extern s_hs_builtin_signature const g_44c160;
-extern s_hs_builtin_signature const g_44c174;
-extern s_hs_builtin_signature const g_44c188;
-extern s_hs_builtin_signature const g_44c19c;
-extern s_hs_builtin_signature const g_44c1b4;
-extern s_hs_builtin_signature const g_44c1c8;
-extern s_hs_builtin_signature const g_44c1dc;
-extern s_hs_builtin_signature const g_44c1f4;
-extern s_hs_builtin_signature const g_44c20c;
-extern s_hs_builtin_signature const g_44c220;
-extern s_hs_builtin_signature const g_44c234;
-extern s_hs_builtin_signature const g_44c248;
-extern s_hs_builtin_signature const g_44c260;
-extern s_hs_builtin_signature const g_44c278;
-extern s_hs_builtin_signature const g_44c290;
-extern s_hs_builtin_signature const g_44c2a8;
-extern s_hs_builtin_signature const g_44c2c0;
-extern s_hs_builtin_signature const g_44c2d4;
-extern s_hs_builtin_signature const g_44c2e8;
-extern s_hs_builtin_signature const g_44c2f8;
-extern s_hs_builtin_signature const g_44c30c;
-extern s_hs_builtin_signature const g_44c320;
-extern s_hs_builtin_signature const g_44c334;
-extern s_hs_builtin_signature const g_44c348;
-extern s_hs_builtin_signature const g_44c35c;
-extern s_hs_builtin_signature const g_44c370;
-extern s_hs_builtin_signature const g_44c384;
-extern s_hs_builtin_signature const g_44c398;
-extern s_hs_builtin_signature const g_44c3ac;
+extern s_hs_builtin_signature const g_hs_unit_export_alive_signature;
+extern s_hs_builtin_signature const g_hs_unit_fade_camouflage_signature;
+extern s_hs_builtin_signature const g_hs_unit_unpark_signature;
+extern s_hs_builtin_signature const g_hs_unit_park_signature;
+extern s_hs_builtin_signature const g_hs_unit_request_kill_signature;
+extern s_hs_builtin_signature const g_hs_unit_reactionless_kill_signature;
+extern s_hs_builtin_signature const g_hs_unit_is_surprised_signature;
+extern s_hs_builtin_signature const g_hs_unit_animation_time_signature;
+extern s_hs_builtin_signature const g_hs_unit_stop_animation_signature;
+extern s_hs_builtin_signature const g_hs_unit_play_animation_signature;
+extern s_hs_builtin_signature const g_hs_unit_loop_animation_signature;
+extern s_hs_builtin_signature const g_hs_unit_play_relative_signature;
+extern s_hs_builtin_signature const g_hs_unit_loop_relative_signature;
+extern s_hs_builtin_signature const g_hs_units_play_animation_signature;
+extern s_hs_builtin_signature const g_hs_unit_start_frame_signature;
+extern s_hs_builtin_signature const g_hs_unit_animation_playing_signature;
+extern s_hs_builtin_signature const g_hs_animation_hold_end_signature;
+extern s_hs_builtin_signature const g_hs_sound_curve_filter_signature;
+extern s_hs_builtin_signature const g_hs_unit_set_active_signature;
+extern s_hs_builtin_signature const g_hs_unit_team_signature;
+extern s_hs_builtin_signature const g_hs_unit_stationary_turn_signature;
+extern s_hs_builtin_signature const g_hs_vehicle_player_entry_signature;
+extern s_hs_builtin_signature const g_hs_vehicle_entry_blocked_signature;
+extern s_hs_builtin_signature const g_hs_unit_restrict_damage_signature;
+extern s_hs_builtin_signature const g_hs_unit_enter_seat_signature;
+extern s_hs_builtin_signature const g_hs_unit_boarding_request_signature;
+extern s_hs_builtin_signature const g_hs_unit_indexed_channel_signature;
+extern s_hs_builtin_signature const g_hs_unit_named_channel_signature;
+extern s_hs_builtin_signature const g_hs_unit_blend_channel_signature;
+extern s_hs_builtin_signature const g_hs_unit_follow_gaze_signature;
+extern s_hs_builtin_signature const g_hs_unit_is_seated_signature;
+extern s_hs_builtin_signature const g_hs_seat_list_test_signature;
+extern s_hs_builtin_signature const g_hs_seat_has_unit_signature;
+extern s_hs_builtin_signature const g_hs_unit_alternate_camera_signature;
+extern s_hs_builtin_signature const g_hs_unit_request_exit_signature;
+extern s_hs_builtin_signature const g_hs_unit_exit_mode_signature;
+extern s_hs_builtin_signature const g_hs_unit_health_limits_signature;
+extern s_hs_builtin_signature const g_hs_objects_health_limits_signature;
+extern s_hs_builtin_signature const g_hs_unit_set_vitality_signature;
+extern s_hs_builtin_signature const g_hs_objects_set_vitality_signature;
+extern s_hs_builtin_signature const g_hs_vehicle_load_units_signature;
+extern s_hs_builtin_signature const g_hs_vehicle_unload_units_signature;
+extern s_hs_builtin_signature const g_hs_unit_animation_mode_signature;
+extern s_hs_builtin_signature const g_hs_player_force_melee_signature;
+extern s_hs_builtin_signature const g_hs_vehicle_riders_signature;
+extern s_hs_builtin_signature const g_hs_vehicle_driver_signature;
+extern s_hs_builtin_signature const g_hs_vehicle_gunner_signature;
+extern s_hs_builtin_signature const g_hs_unit_body_vitality_signature;
+extern s_hs_builtin_signature const g_hs_unit_shield_vitality_signature;
+extern s_hs_builtin_signature const g_hs_unit_grenade_count_signature;
+extern s_hs_builtin_signature const g_hs_unit_has_weapon_signature;
+extern s_hs_builtin_signature const g_hs_unit_weapon_equipped_signature;
+extern s_hs_builtin_signature const g_hs_unit_second_aim_signature;
+extern s_hs_builtin_signature const g_hs_unit_first_aim_signature;
 extern s_hs_builtin_signature const g_44c3c0;
-extern s_hs_builtin_signature const g_44c3d4;
-extern s_hs_builtin_signature const g_44c3e8;
-extern s_hs_builtin_signature const g_44c3fc;
-extern s_hs_builtin_signature const g_44c410;
-extern s_hs_builtin_signature const g_44c428;
-extern s_hs_builtin_signature const g_44c440;
-extern s_hs_builtin_signature const g_44c454;
-extern s_hs_builtin_signature const g_44c468;
-extern s_hs_builtin_signature const g_44c47c;
-extern s_hs_builtin_signature const g_44c490;
-extern s_hs_builtin_signature const g_44c4a4;
-extern s_hs_builtin_signature const g_44c4b8;
-extern s_hs_builtin_signature const g_44c4cc;
-extern s_hs_builtin_signature const g_44c4e0;
-extern s_hs_builtin_signature const g_44c4f8;
-extern s_hs_builtin_signature const g_44c50c;
-extern s_hs_builtin_signature const g_44c520;
-extern s_hs_builtin_signature const g_44c534;
-extern s_hs_builtin_signature const g_44c548;
-extern s_hs_builtin_signature const g_44c55c;
-extern s_hs_builtin_signature const g_44c574;
-extern s_hs_builtin_signature const g_44c588;
-extern s_hs_builtin_signature const g_44c5a4;
+extern s_hs_builtin_signature const g_hs_units_delete_drops_signature;
+extern s_hs_builtin_signature const g_hs_units_hit_reactions_signature;
+extern s_hs_builtin_signature const g_hs_unit_stop_motion_signature;
+extern s_hs_builtin_signature const g_hs_unit_starting_profile_signature;
+extern s_hs_builtin_signature const g_hs_weapon_force_trigger_signature;
+extern s_hs_builtin_signature const g_hs_weapon_enable_output_signature;
+extern s_hs_builtin_signature const g_hs_machine_lock_override_signature;
+extern s_hs_builtin_signature const g_hs_device_change_power_signature;
+extern s_hs_builtin_signature const g_hs_device_get_power_signature;
+extern s_hs_builtin_signature const g_hs_device_request_position_signature;
+extern s_hs_builtin_signature const g_hs_device_get_position_signature;
+extern s_hs_builtin_signature const g_hs_device_snap_position_signature;
+extern s_hs_builtin_signature const g_hs_device_group_value_signature;
+extern s_hs_builtin_signature const g_hs_device_group_request_signature;
+extern s_hs_builtin_signature const g_hs_device_group_snap_signature;
+extern s_hs_builtin_signature const g_hs_machine_one_sided_signature;
+extern s_hs_builtin_signature const g_hs_door_auto_open_signature;
+extern s_hs_builtin_signature const g_hs_door_auto_close_signature;
+extern s_hs_builtin_signature const g_hs_device_group_limit_signature;
+extern s_hs_builtin_signature const g_hs_device_position_animation_signature;
+extern s_hs_builtin_signature const g_hs_device_power_animation_signature;
+extern s_hs_builtin_signature const g_hs_device_animate_position_signature;
+extern s_hs_builtin_signature const g_hs_device_animate_power_signature;
 extern s_hs_builtin_signature const g_44c5c0;
 extern s_hs_builtin_signature const g_44c5d0;
 extern s_hs_builtin_signature const g_44c5e0;
@@ -409,239 +409,239 @@ extern s_hs_builtin_signature const g_44c600;
 extern s_hs_builtin_signature const g_44c614;
 extern s_hs_builtin_signature const g_44c628;
 extern s_hs_builtin_signature const g_44c638;
-extern s_hs_builtin_signature const g_44c64c;
-extern s_hs_builtin_signature const g_44c660;
-extern s_hs_builtin_signature const g_44c670;
-extern s_hs_builtin_signature const g_44c684;
+extern s_hs_builtin_signature const g_hs_ai_set_enabled_signature;
+extern s_hs_builtin_signature const g_hs_ai_is_enabled_signature;
+extern s_hs_builtin_signature const g_hs_ai_allow_grenades_signature;
+extern s_hs_builtin_signature const g_hs_ai_allow_vocalizations_signature;
 extern s_hs_builtin_signature const g_44c698;
 extern s_hs_builtin_signature const g_44c6a8;
-extern s_hs_builtin_signature const g_44c6bc;
-extern s_hs_builtin_signature const g_44c6d0;
-extern s_hs_builtin_signature const g_44c6e4;
-extern s_hs_builtin_signature const g_44c6f8;
-extern s_hs_builtin_signature const g_44c70c;
-extern s_hs_builtin_signature const g_44c720;
-extern s_hs_builtin_signature const g_44c734;
-extern s_hs_builtin_signature const g_44c748;
-extern s_hs_builtin_signature const g_44c75c;
-extern s_hs_builtin_signature const g_44c770;
-extern s_hs_builtin_signature const g_44c784;
-extern s_hs_builtin_signature const g_44c798;
-extern s_hs_builtin_signature const g_44c7ac;
-extern s_hs_builtin_signature const g_44c7c0;
-extern s_hs_builtin_signature const g_44c7d4;
-extern s_hs_builtin_signature const g_44c7e4;
+extern s_hs_builtin_signature const g_hs_ai_get_object_signature;
+extern s_hs_builtin_signature const g_hs_ai_get_unit_signature;
+extern s_hs_builtin_signature const g_hs_ai_attach_unit_signature;
+extern s_hs_builtin_signature const g_hs_ai_attach_list_signature;
+extern s_hs_builtin_signature const g_hs_ai_detach_unit_signature;
+extern s_hs_builtin_signature const g_hs_ai_detach_list_signature;
+extern s_hs_builtin_signature const g_hs_ai_spawn_signature;
+extern s_hs_builtin_signature const g_hs_ai_spawn_counted_signature;
+extern s_hs_builtin_signature const g_hs_ai_spawn_aboard_signature;
+extern s_hs_builtin_signature const g_hs_ai_prevent_death_signature;
+extern s_hs_builtin_signature const g_hs_ai_vitality_floor_signature;
+extern s_hs_builtin_signature const g_hs_ai_kill_signature;
+extern s_hs_builtin_signature const g_hs_ai_reactionless_kill_signature;
+extern s_hs_builtin_signature const g_hs_ai_erase_signature;
+extern s_hs_builtin_signature const g_hs_ai_erase_all_signature;
+extern s_hs_builtin_signature const g_hs_ai_allow_cleanup_signature;
 extern s_hs_builtin_signature const g_44c7f8;
 extern s_hs_builtin_signature const g_44c80c;
-extern s_hs_builtin_signature const g_44c81c;
-extern s_hs_builtin_signature const g_44c830;
-extern s_hs_builtin_signature const g_44c844;
-extern s_hs_builtin_signature const g_44c858;
-extern s_hs_builtin_signature const g_44c86c;
-extern s_hs_builtin_signature const g_44c880;
-extern s_hs_builtin_signature const g_44c894;
-extern s_hs_builtin_signature const g_44c8a8;
-extern s_hs_builtin_signature const g_44c8bc;
-extern s_hs_builtin_signature const g_44c8d0;
-extern s_hs_builtin_signature const g_44c8e4;
-extern s_hs_builtin_signature const g_44c8f8;
-extern s_hs_builtin_signature const g_44c90c;
-extern s_hs_builtin_signature const g_44c920;
-extern s_hs_builtin_signature const g_44c934;
-extern s_hs_builtin_signature const g_44c948;
+extern s_hs_builtin_signature const g_hs_ai_set_deaf_signature;
+extern s_hs_builtin_signature const g_hs_ai_suppress_perception_signature;
+extern s_hs_builtin_signature const g_hs_ai_reveal_actors_signature;
+extern s_hs_builtin_signature const g_hs_ai_reveal_object_signature;
+extern s_hs_builtin_signature const g_hs_ai_set_camouflage_signature;
+extern s_hs_builtin_signature const g_hs_ai_close_approach_signature;
+extern s_hs_builtin_signature const g_hs_ai_transfer_squad_signature;
+extern s_hs_builtin_signature const g_hs_ai_create_alliance_signature;
+extern s_hs_builtin_signature const g_hs_ai_remove_alliance_signature;
+extern s_hs_builtin_signature const g_hs_ai_actor_control_signature;
+extern s_hs_builtin_signature const g_hs_ai_list_control_signature;
+extern s_hs_builtin_signature const g_hs_ai_ignore_units_signature;
+extern s_hs_builtin_signature const g_hs_ai_target_priority_signature;
+extern s_hs_builtin_signature const g_hs_ai_relocate_disabled_signature;
+extern s_hs_builtin_signature const g_hs_ai_replenish_signature;
+extern s_hs_builtin_signature const g_hs_ai_keep_active_signature;
 extern s_hs_builtin_signature const g_44c95c;
 extern s_hs_builtin_signature const g_44c970;
 extern s_hs_builtin_signature const g_44c984;
-extern s_hs_builtin_signature const g_44c994;
-extern s_hs_builtin_signature const g_44c9a8;
+extern s_hs_builtin_signature const g_hs_ai_enable_pursuit_signature;
+extern s_hs_builtin_signature const g_hs_ai_set_team_signature;
 extern s_hs_builtin_signature const g_44c9bc;
 extern s_hs_builtin_signature const g_44c9d0;
-extern s_hs_builtin_signature const g_44c9e4;
-extern s_hs_builtin_signature const g_44c9f8;
-extern s_hs_builtin_signature const g_44ca0c;
-extern s_hs_builtin_signature const g_44ca20;
-extern s_hs_builtin_signature const g_44ca34;
-extern s_hs_builtin_signature const g_44ca48;
-extern s_hs_builtin_signature const g_44ca5c;
-extern s_hs_builtin_signature const g_44ca70;
-extern s_hs_builtin_signature const g_44ca84;
-extern s_hs_builtin_signature const g_44ca98;
-extern s_hs_builtin_signature const g_44caac;
-extern s_hs_builtin_signature const g_44cac0;
+extern s_hs_builtin_signature const g_hs_ai_combatants_signature;
+extern s_hs_builtin_signature const g_hs_ai_population_signature;
+extern s_hs_builtin_signature const g_hs_ai_population_ratio_signature;
+extern s_hs_builtin_signature const g_hs_ai_vitality_signature;
+extern s_hs_builtin_signature const g_hs_ai_swarm_count_signature;
+extern s_hs_builtin_signature const g_hs_ai_nonswarm_count_signature;
+extern s_hs_builtin_signature const g_hs_ai_objects_signature;
+extern s_hs_builtin_signature const g_hs_alliance_is_broken_signature;
+extern s_hs_builtin_signature const g_hs_ai_assign_orders_signature;
+extern s_hs_builtin_signature const g_hs_ai_spawn_count_signature;
+extern s_hs_builtin_signature const g_hs_ai_from_object_signature;
+extern s_hs_builtin_signature const g_hs_ai_trigger_test_signature;
 extern s_hs_builtin_signature const g_44cad4;
 extern s_hs_builtin_signature const g_44cae4;
-extern s_hs_builtin_signature const g_44caf4;
-extern s_hs_builtin_signature const g_44cb08;
-extern s_hs_builtin_signature const g_44cb1c;
-extern s_hs_builtin_signature const g_44cb34;
-extern s_hs_builtin_signature const g_44cb48;
-extern s_hs_builtin_signature const g_44cb60;
-extern s_hs_builtin_signature const g_44cb74;
-extern s_hs_builtin_signature const g_44cb8c;
-extern s_hs_builtin_signature const g_44cba0;
-extern s_hs_builtin_signature const g_44cbb4;
-extern s_hs_builtin_signature const g_44cbc8;
-extern s_hs_builtin_signature const g_44cbdc;
-extern s_hs_builtin_signature const g_44cbf0;
-extern s_hs_builtin_signature const g_44cc04;
-extern s_hs_builtin_signature const g_44cc18;
-extern s_hs_builtin_signature const g_44cc2c;
-extern s_hs_builtin_signature const g_44cc40;
-extern s_hs_builtin_signature const g_44cc54;
+extern s_hs_builtin_signature const g_hs_ai_actor_transport_signature;
+extern s_hs_builtin_signature const g_hs_ai_starting_vehicle_signature;
+extern s_hs_builtin_signature const g_hs_ai_reserve_seat_signature;
+extern s_hs_builtin_signature const g_hs_reserve_all_seats_signature;
+extern s_hs_builtin_signature const g_hs_ai_board_seats_signature;
+extern s_hs_builtin_signature const g_hs_ai_board_vehicle_signature;
+extern s_hs_builtin_signature const g_hs_ai_load_seats_signature;
+extern s_hs_builtin_signature const g_hs_ai_load_vehicle_signature;
+extern s_hs_builtin_signature const g_hs_ai_squad_boarding_signature;
+extern s_hs_builtin_signature const g_hs_ai_exit_seats_signature;
+extern s_hs_builtin_signature const g_hs_ai_exit_vehicles_signature;
+extern s_hs_builtin_signature const g_hs_vehicle_is_overturned_signature;
+extern s_hs_builtin_signature const g_hs_vehicle_request_flip_signature;
+extern s_hs_builtin_signature const g_hs_ai_maximum_alertness_signature;
+extern s_hs_builtin_signature const g_hs_flock_activate_signature;
+extern s_hs_builtin_signature const g_hs_flock_deactivate_signature;
+extern s_hs_builtin_signature const g_hs_flock_create_signature;
+extern s_hs_builtin_signature const g_hs_flock_delete_signature;
 extern s_hs_builtin_signature const g_44cc68;
-extern s_hs_builtin_signature const g_44cc78;
-extern s_hs_builtin_signature const g_44cc8c;
-extern s_hs_builtin_signature const g_44cca0;
-extern s_hs_builtin_signature const g_44ccb4;
-extern s_hs_builtin_signature const g_44ccc8;
-extern s_hs_builtin_signature const g_44cce0;
-extern s_hs_builtin_signature const g_44ccf8;
-extern s_hs_builtin_signature const g_44cd14;
-extern s_hs_builtin_signature const g_44cd28;
-extern s_hs_builtin_signature const g_44cd3c;
-extern s_hs_builtin_signature const g_44cd50;
-extern s_hs_builtin_signature const g_44cd68;
-extern s_hs_builtin_signature const g_44cd80;
-extern s_hs_builtin_signature const g_44cd94;
-extern s_hs_builtin_signature const g_44cda8;
-extern s_hs_builtin_signature const g_44cdbc;
-extern s_hs_builtin_signature const g_44cdd0;
-extern s_hs_builtin_signature const g_44cde4;
-extern s_hs_builtin_signature const g_44cdf8;
-extern s_hs_builtin_signature const g_44ce0c;
-extern s_hs_builtin_signature const g_44ce20;
-extern s_hs_builtin_signature const g_44ce34;
-extern s_hs_builtin_signature const g_44ce48;
-extern s_hs_builtin_signature const g_44ce5c;
-extern s_hs_builtin_signature const g_44ce74;
-extern s_hs_builtin_signature const g_44ce88;
-extern s_hs_builtin_signature const g_44ce9c;
-extern s_hs_builtin_signature const g_44ceb0;
-extern s_hs_builtin_signature const g_44cec4;
-extern s_hs_builtin_signature const g_44ced8;
-extern s_hs_builtin_signature const g_44cef0;
-extern s_hs_builtin_signature const g_44cf04;
-extern s_hs_builtin_signature const g_44cf18;
-extern s_hs_builtin_signature const g_44cf2c;
-extern s_hs_builtin_signature const g_44cf3c;
-extern s_hs_builtin_signature const g_44cf50;
-extern s_hs_builtin_signature const g_44cf64;
-extern s_hs_builtin_signature const g_44cf78;
-extern s_hs_builtin_signature const g_44cf8c;
-extern s_hs_builtin_signature const g_44cfa0;
-extern s_hs_builtin_signature const g_44cfb4;
-extern s_hs_builtin_signature const g_44cfc8;
-extern s_hs_builtin_signature const g_44cfdc;
-extern s_hs_builtin_signature const g_44cff0;
-extern s_hs_builtin_signature const g_44d008;
-extern s_hs_builtin_signature const g_44d01c;
-extern s_hs_builtin_signature const g_44d030;
-extern s_hs_builtin_signature const g_44d044;
-extern s_hs_builtin_signature const g_44d058;
-extern s_hs_builtin_signature const g_44d06c;
-extern s_hs_builtin_signature const g_44d080;
-extern s_hs_builtin_signature const g_44d094;
-extern s_hs_builtin_signature const g_44d0a8;
-extern s_hs_builtin_signature const g_44d0bc;
-extern s_hs_builtin_signature const g_44d0d0;
-extern s_hs_builtin_signature const g_44d0e4;
-extern s_hs_builtin_signature const g_44d0fc;
-extern s_hs_builtin_signature const g_44d110;
-extern s_hs_builtin_signature const g_44d128;
-extern s_hs_builtin_signature const g_44d138;
-extern s_hs_builtin_signature const g_44d14c;
-extern s_hs_builtin_signature const g_44d160;
-extern s_hs_builtin_signature const g_44d174;
-extern s_hs_builtin_signature const g_44d188;
-extern s_hs_builtin_signature const g_44d19c;
-extern s_hs_builtin_signature const g_44d1b0;
-extern s_hs_builtin_signature const g_44d1c4;
-extern s_hs_builtin_signature const g_44d1d8;
-extern s_hs_builtin_signature const g_44d1ec;
-extern s_hs_builtin_signature const g_44d200;
-extern s_hs_builtin_signature const g_44d218;
-extern s_hs_builtin_signature const g_44d22c;
-extern s_hs_builtin_signature const g_44d244;
-extern s_hs_builtin_signature const g_44d25c;
-extern s_hs_builtin_signature const g_44d274;
-extern s_hs_builtin_signature const g_44d28c;
-extern s_hs_builtin_signature const g_44d29c;
-extern s_hs_builtin_signature const g_44d2b0;
-extern s_hs_builtin_signature const g_44d2c4;
-extern s_hs_builtin_signature const g_44d2d8;
-extern s_hs_builtin_signature const g_44d2ec;
-extern s_hs_builtin_signature const g_44d300;
-extern s_hs_builtin_signature const g_44d314;
-extern s_hs_builtin_signature const g_44d328;
-extern s_hs_builtin_signature const g_44d33c;
-extern s_hs_builtin_signature const g_44d350;
-extern s_hs_builtin_signature const g_44d364;
-extern s_hs_builtin_signature const g_44d378;
-extern s_hs_builtin_signature const g_44d38c;
-extern s_hs_builtin_signature const g_44d3a0;
-extern s_hs_builtin_signature const g_44d3b4;
-extern s_hs_builtin_signature const g_44d3c8;
-extern s_hs_builtin_signature const g_44d3dc;
-extern s_hs_builtin_signature const g_44d3f0;
-extern s_hs_builtin_signature const g_44d408;
-extern s_hs_builtin_signature const g_44d41c;
-extern s_hs_builtin_signature const g_44d434;
-extern s_hs_builtin_signature const g_44d450;
-extern s_hs_builtin_signature const g_44d464;
+extern s_hs_builtin_signature const g_hs_ai_request_cover_signature;
+extern s_hs_builtin_signature const g_hs_ai_speak_signature;
+extern s_hs_builtin_signature const g_hs_ai_address_player_signature;
+extern s_hs_builtin_signature const g_hs_object_speak_signature;
+extern s_hs_builtin_signature const g_hs_ai_solo_scene_signature;
+extern s_hs_builtin_signature const g_hs_ai_pair_scene_signature;
+extern s_hs_builtin_signature const g_hs_ai_trio_scene_signature;
+extern s_hs_builtin_signature const g_hs_ai_replace_scripts_signature;
+extern s_hs_builtin_signature const g_hs_ai_enqueue_script_signature;
+extern s_hs_builtin_signature const g_hs_ai_push_script_signature;
+extern s_hs_builtin_signature const g_hs_ai_pair_script_signature;
+extern s_hs_builtin_signature const g_hs_ai_trio_script_signature;
+extern s_hs_builtin_signature const g_hs_ai_script_running_signature;
+extern s_hs_builtin_signature const g_hs_ai_script_queued_signature;
+extern s_hs_builtin_signature const g_hs_ai_script_count_signature;
+extern s_hs_builtin_signature const g_hs_command_select_role_signature;
+extern s_hs_builtin_signature const g_hs_command_select_participant_signature;
+extern s_hs_builtin_signature const g_hs_command_transfer_replace_signature;
+extern s_hs_builtin_signature const g_hs_command_transfer_push_signature;
+extern s_hs_builtin_signature const g_hs_command_transfer_enqueue_signature;
+extern s_hs_builtin_signature const g_hs_command_approach_point_signature;
+extern s_hs_builtin_signature const g_hs_command_approach_radius_signature;
+extern s_hs_builtin_signature const g_hs_command_approach_turn_signature;
+extern s_hs_builtin_signature const g_hs_approach_turn_radius_signature;
+extern s_hs_builtin_signature const g_hs_command_approach_exact_signature;
+extern s_hs_builtin_signature const g_hs_approach_exact_radius_signature;
+extern s_hs_builtin_signature const g_hs_command_move_point_signature;
+extern s_hs_builtin_signature const g_hs_command_move_speed_signature;
+extern s_hs_builtin_signature const g_hs_command_move_facing_signature;
+extern s_hs_builtin_signature const g_hs_move_facing_speed_signature;
+extern s_hs_builtin_signature const g_hs_command_move_turn_signature;
+extern s_hs_builtin_signature const g_hs_command_start_move_signature;
+extern s_hs_builtin_signature const g_hs_command_move_nearest_signature;
+extern s_hs_builtin_signature const g_hs_command_is_moving_signature;
+extern s_hs_builtin_signature const g_hs_command_aim_point_signature;
+extern s_hs_builtin_signature const g_hs_command_aim_player_signature;
+extern s_hs_builtin_signature const g_hs_command_aim_object_signature;
+extern s_hs_builtin_signature const g_hs_command_target_point_signature;
+extern s_hs_builtin_signature const g_hs_command_target_player_signature;
+extern s_hs_builtin_signature const g_hs_command_target_object_signature;
+extern s_hs_builtin_signature const g_hs_command_face_point_signature;
+extern s_hs_builtin_signature const g_hs_command_face_player_signature;
+extern s_hs_builtin_signature const g_hs_command_face_object_signature;
+extern s_hs_builtin_signature const g_hs_command_move_heading_signature;
+extern s_hs_builtin_signature const g_hs_command_wait_signature;
+extern s_hs_builtin_signature const g_hs_command_set_firing_signature;
+extern s_hs_builtin_signature const g_hs_command_object_fire_signature;
+extern s_hs_builtin_signature const g_hs_command_point_fire_signature;
+extern s_hs_builtin_signature const g_hs_command_set_speed_signature;
+extern s_hs_builtin_signature const g_hs_command_throw_grenade_signature;
+extern s_hs_builtin_signature const g_hs_command_jump_angle_signature;
+extern s_hs_builtin_signature const g_hs_command_jump_velocity_signature;
+extern s_hs_builtin_signature const g_hs_command_dialogue_wait_signature;
+extern s_hs_builtin_signature const g_hs_command_play_sound_signature;
+extern s_hs_builtin_signature const g_hs_command_timed_sound_signature;
+extern s_hs_builtin_signature const g_hs_command_scaled_sound_signature;
+extern s_hs_builtin_signature const g_hs_command_stop_sound_signature;
+extern s_hs_builtin_signature const g_hs_command_play_animation_signature;
+extern s_hs_builtin_signature const g_hs_command_stop_animation_signature;
+extern s_hs_builtin_signature const g_hs_command_speak_signature;
+extern s_hs_builtin_signature const g_hs_command_kill_actor_signature;
+extern s_hs_builtin_signature const g_hs_command_teleport_actor_signature;
+extern s_hs_builtin_signature const g_hs_command_yield_integers_signature;
+extern s_hs_builtin_signature const g_hs_command_animation_mode_signature;
+extern s_hs_builtin_signature const g_hs_command_crouch_signature;
+extern s_hs_builtin_signature const g_hs_command_timed_crouch_signature;
+extern s_hs_builtin_signature const g_hs_command_yield_real_signature;
+extern s_hs_builtin_signature const g_hs_command_enter_vehicle_signature;
+extern s_hs_builtin_signature const g_hs_command_run_behavior_signature;
+extern s_hs_builtin_signature const g_hs_command_set_formation_signature;
+extern s_hs_builtin_signature const g_hs_command_deploy_signature;
+extern s_hs_builtin_signature const g_hs_command_approach_object_signature;
+extern s_hs_builtin_signature const g_hs_command_follow_object_signature;
+extern s_hs_builtin_signature const g_hs_command_approach_player_signature;
+extern s_hs_builtin_signature const g_hs_command_follow_player_signature;
+extern s_hs_builtin_signature const g_hs_command_stop_following_signature;
+extern s_hs_builtin_signature const g_hs_command_ignore_obstacles_signature;
+extern s_hs_builtin_signature const g_hs_command_flight_turn_signature;
+extern s_hs_builtin_signature const g_hs_command_vehicle_speed_signature;
+extern s_hs_builtin_signature const g_hs_command_boost_signature;
+extern s_hs_builtin_signature const g_hs_command_alert_exit_signature;
+extern s_hs_builtin_signature const g_hs_command_damage_exit_signature;
+extern s_hs_builtin_signature const g_hs_command_alert_limit_signature;
+extern s_hs_builtin_signature const g_hs_command_allow_targeting_signature;
+extern s_hs_builtin_signature const g_hs_command_allow_looking_signature;
+extern s_hs_builtin_signature const g_hs_command_allow_movement_signature;
+extern s_hs_builtin_signature const g_hs_command_allow_vocalizations_signature;
+extern s_hs_builtin_signature const g_hs_command_suppress_vocalizations_signature;
+extern s_hs_builtin_signature const g_hs_command_set_style_signature;
+extern s_hs_builtin_signature const g_hs_command_override_alertness_signature;
+extern s_hs_builtin_signature const g_hs_command_retry_path_signature;
+extern s_hs_builtin_signature const g_hs_camera_toggle_control_signature;
+extern s_hs_builtin_signature const g_hs_camera_set_point_signature;
+extern s_hs_builtin_signature const g_hs_camera_relative_point_signature;
+extern s_hs_builtin_signature const g_hs_camera_animation_signature;
+extern s_hs_builtin_signature const g_hs_camera_relative_animation_signature;
+extern s_hs_builtin_signature const g_hs_camera_predict_frame_signature;
+extern s_hs_builtin_signature const g_hs_camera_predict_point_signature;
+extern s_hs_builtin_signature const g_hs_camera_first_person_signature;
 extern s_hs_builtin_signature const g_44d478;
 extern s_hs_builtin_signature const g_44d48c;
-extern s_hs_builtin_signature const g_44d49c;
-extern s_hs_builtin_signature const g_44d4ac;
-extern s_hs_builtin_signature const g_44d4c0;
-extern s_hs_builtin_signature const g_44d4d4;
+extern s_hs_builtin_signature const g_hs_camera_duration_signature;
+extern s_hs_builtin_signature const g_hs_camera_view_angle_signature;
+extern s_hs_builtin_signature const g_hs_camera_constant_pan_signature;
+extern s_hs_builtin_signature const g_hs_camera_profiled_pan_signature;
 extern s_hs_builtin_signature const g_44d4f4;
 extern s_hs_builtin_signature const g_44d504;
 extern s_hs_builtin_signature const g_44d514;
 extern s_hs_builtin_signature const g_44d528;
 extern s_hs_builtin_signature const g_44d53c;
-extern s_hs_builtin_signature const g_44d550;
-extern s_hs_builtin_signature const g_44d560;
-extern s_hs_builtin_signature const g_44d570;
-extern s_hs_builtin_signature const g_44d584;
-extern s_hs_builtin_signature const g_44d598;
-extern s_hs_builtin_signature const g_44d5a8;
-extern s_hs_builtin_signature const g_44d5b8;
-extern s_hs_builtin_signature const g_44d5cc;
-extern s_hs_builtin_signature const g_44d5e0;
-extern s_hs_builtin_signature const g_44d5f0;
-extern s_hs_builtin_signature const g_44d600;
-extern s_hs_builtin_signature const g_44d614;
-extern s_hs_builtin_signature const g_44d624;
-extern s_hs_builtin_signature const g_44d634;
-extern s_hs_builtin_signature const g_44d644;
-extern s_hs_builtin_signature const g_44d654;
-extern s_hs_builtin_signature const g_44d664;
-extern s_hs_builtin_signature const g_44d674;
-extern s_hs_builtin_signature const g_44d684;
-extern s_hs_builtin_signature const g_44d694;
-extern s_hs_builtin_signature const g_44d6a4;
-extern s_hs_builtin_signature const g_44d6b4;
-extern s_hs_builtin_signature const g_44d6c4;
-extern s_hs_builtin_signature const g_44d6d4;
-extern s_hs_builtin_signature const g_44d6e4;
-extern s_hs_builtin_signature const g_44d6f4;
-extern s_hs_builtin_signature const g_44d704;
-extern s_hs_builtin_signature const g_44d714;
-extern s_hs_builtin_signature const g_44d724;
-extern s_hs_builtin_signature const g_44d734;
-extern s_hs_builtin_signature const g_44d744;
-extern s_hs_builtin_signature const g_44d754;
-extern s_hs_builtin_signature const g_44d764;
-extern s_hs_builtin_signature const g_44d774;
-extern s_hs_builtin_signature const g_44d784;
-extern s_hs_builtin_signature const g_44d794;
-extern s_hs_builtin_signature const g_44d7a4;
-extern s_hs_builtin_signature const g_44d7b4;
+extern s_hs_builtin_signature const g_hs_game_clamped_difficulty_signature;
+extern s_hs_builtin_signature const g_hs_game_difficulty_signature;
+extern s_hs_builtin_signature const g_hs_game_focus_object_signature;
+extern s_hs_builtin_signature const g_hs_game_focus_point_signature;
+extern s_hs_builtin_signature const g_hs_game_clear_focus_signature;
+extern s_hs_builtin_signature const g_hs_players_reset_zoom_signature;
+extern s_hs_builtin_signature const g_hs_players_enable_control_signature;
+extern s_hs_builtin_signature const g_hs_player_look_only_signature;
+extern s_hs_builtin_signature const g_hs_player_flashlight_query_signature;
+extern s_hs_builtin_signature const g_hs_player_camouflage_query_signature;
+extern s_hs_builtin_signature const g_hs_player_enable_look_signature;
+extern s_hs_builtin_signature const g_hs_player_reset_actions_signature;
+extern s_hs_builtin_signature const g_hs_player_jump_query_signature;
+extern s_hs_builtin_signature const g_hs_player_trigger_query_signature;
+extern s_hs_builtin_signature const g_hs_player_grenade_throw_signature;
+extern s_hs_builtin_signature const g_hs_player_light_toggle_signature;
+extern s_hs_builtin_signature const g_hs_player_zoom_request_signature;
+extern s_hs_builtin_signature const g_hs_player_weapon_switch_signature;
+extern s_hs_builtin_signature const g_hs_player_grenade_switch_signature;
+extern s_hs_builtin_signature const g_hs_player_melee_query_signature;
+extern s_hs_builtin_signature const g_hs_player_primary_interaction_signature;
+extern s_hs_builtin_signature const g_hs_player_confirm_query_signature;
+extern s_hs_builtin_signature const g_hs_player_cancel_query_signature;
+extern s_hs_builtin_signature const g_hs_player_positive_yaw_signature;
+extern s_hs_builtin_signature const g_hs_player_negative_yaw_signature;
+extern s_hs_builtin_signature const g_hs_player_positive_pitch_signature;
+extern s_hs_builtin_signature const g_hs_player_negative_pitch_signature;
+extern s_hs_builtin_signature const g_hs_player_look_query_signature;
+extern s_hs_builtin_signature const g_hs_player_movement_query_signature;
+extern s_hs_builtin_signature const g_hs_player_left_trigger_signature;
+extern s_hs_builtin_signature const g_hs_player_right_trigger_signature;
+extern s_hs_builtin_signature const g_hs_player_looking_up_signature;
+extern s_hs_builtin_signature const g_hs_player_looking_down_signature;
+extern s_hs_builtin_signature const g_hs_force_positive_yaw_signature;
+extern s_hs_builtin_signature const g_hs_force_negative_yaw_signature;
+extern s_hs_builtin_signature const g_hs_player_unlock_pitch_signature;
+extern s_hs_builtin_signature const g_hs_player_positive_zoom_signature;
+extern s_hs_builtin_signature const g_hs_player_negative_zoom_signature;
 extern s_hs_builtin_signature const g_44d7c4;
 extern s_hs_builtin_signature const g_44d7d8;
-extern s_hs_builtin_signature const g_44d7e8;
-extern s_hs_builtin_signature const g_44d7fc;
-extern s_hs_builtin_signature const g_44d810;
+extern s_hs_builtin_signature const g_hs_bsp_switch_index_signature;
+extern s_hs_builtin_signature const g_hs_bsp_switch_reference_signature;
+extern s_hs_builtin_signature const g_hs_current_bsp_signature;
 extern s_hs_builtin_signature const g_44d820;
 extern s_hs_builtin_signature const g_44d834;
 extern s_hs_builtin_signature const g_44d844;
@@ -661,7 +661,7 @@ extern s_hs_builtin_signature const g_44d948;
 extern s_hs_builtin_signature const g_44d95c;
 extern s_hs_builtin_signature const g_44d970;
 extern s_hs_builtin_signature const g_44d984;
-extern s_hs_builtin_signature const g_44d998;
+extern s_hs_builtin_signature const g_hs_game_speed_ramp_signature;
 extern s_hs_builtin_signature const g_44d9b0;
 extern s_hs_builtin_signature const g_44d9c0;
 extern s_hs_builtin_signature const g_44d9d0;
@@ -683,32 +683,32 @@ extern s_hs_builtin_signature const g_44dad8;
 extern s_hs_builtin_signature const g_44daec;
 extern s_hs_builtin_signature const g_44dafc;
 extern s_hs_builtin_signature const g_44db0c;
-extern s_hs_builtin_signature const g_44db20;
-extern s_hs_builtin_signature const g_44db38;
-extern s_hs_builtin_signature const g_44db50;
-extern s_hs_builtin_signature const g_44db60;
-extern s_hs_builtin_signature const g_44db70;
-extern s_hs_builtin_signature const g_44db80;
-extern s_hs_builtin_signature const g_44db90;
-extern s_hs_builtin_signature const g_44dba4;
-extern s_hs_builtin_signature const g_44dbb8;
-extern s_hs_builtin_signature const g_44dbcc;
-extern s_hs_builtin_signature const g_44dbe0;
-extern s_hs_builtin_signature const g_44dbf4;
+extern s_hs_builtin_signature const g_hs_fade_from_color_signature;
+extern s_hs_builtin_signature const g_hs_fade_to_color_signature;
+extern s_hs_builtin_signature const g_hs_cutscene_begin_signature;
+extern s_hs_builtin_signature const g_hs_cutscene_end_signature;
+extern s_hs_builtin_signature const g_hs_cutscene_allow_revert_signature;
+extern s_hs_builtin_signature const g_hs_cutscene_block_revert_signature;
+extern s_hs_builtin_signature const g_hs_cutscene_set_letterbox_signature;
+extern s_hs_builtin_signature const g_hs_cutscene_snap_letterbox_signature;
+extern s_hs_builtin_signature const g_hs_cutscene_show_title_signature;
+extern s_hs_builtin_signature const g_hs_cutscene_schedule_title_signature;
+extern s_hs_builtin_signature const g_hs_cutscene_skip_placement_signature;
+extern s_hs_builtin_signature const g_hs_cutscene_show_subtitle_signature;
 extern s_hs_builtin_signature const g_44dc08;
 extern s_hs_builtin_signature const g_44dc18;
-extern s_hs_builtin_signature const g_44dc2c;
-extern s_hs_builtin_signature const g_44dc3c;
-extern s_hs_builtin_signature const g_44dc50;
-extern s_hs_builtin_signature const g_44dc60;
+extern s_hs_builtin_signature const g_hs_game_finish_signature;
+extern s_hs_builtin_signature const g_hs_game_revert_countdown_signature;
+extern s_hs_builtin_signature const g_hs_game_request_revert_signature;
+extern s_hs_builtin_signature const g_hs_game_shared_campaign_signature;
 extern s_hs_builtin_signature const g_44dc70;
-extern s_hs_builtin_signature const g_44dc80;
+extern s_hs_builtin_signature const g_hs_lights_set_switch_signature;
 extern s_hs_builtin_signature const g_44dc94;
 extern s_hs_builtin_signature const g_44dca4;
 extern s_hs_builtin_signature const g_44dcb4;
 extern s_hs_builtin_signature const g_44dcc8;
-extern s_hs_builtin_signature const g_44dcdc;
-extern s_hs_builtin_signature const g_44dcec;
+extern s_hs_builtin_signature const g_hs_load_default_core_signature;
+extern s_hs_builtin_signature const g_hs_load_named_core_signature;
 extern s_hs_builtin_signature const g_44dd00;
 extern s_hs_builtin_signature const g_44dd10;
 extern s_hs_builtin_signature const g_44dd24;
@@ -716,65 +716,65 @@ extern s_hs_builtin_signature const g_44dd34;
 extern s_hs_builtin_signature const g_44dd48;
 extern s_hs_builtin_signature const g_44dd5c;
 extern s_hs_builtin_signature const g_44dd70;
-extern s_hs_builtin_signature const g_44dd80;
-extern s_hs_builtin_signature const g_44dd90;
-extern s_hs_builtin_signature const g_44dda0;
-extern s_hs_builtin_signature const g_44ddb0;
-extern s_hs_builtin_signature const g_44ddc0;
-extern s_hs_builtin_signature const g_44ddd0;
-extern s_hs_builtin_signature const g_44dde0;
-extern s_hs_builtin_signature const g_44ddf0;
-extern s_hs_builtin_signature const g_44de00;
+extern s_hs_builtin_signature const g_hs_checkpoint_can_save_signature;
+extern s_hs_builtin_signature const g_hs_checkpoint_projectile_check_signature;
+extern s_hs_builtin_signature const g_hs_checkpoint_combat_check_signature;
+extern s_hs_builtin_signature const g_hs_checkpoint_request_signature;
+extern s_hs_builtin_signature const g_hs_checkpoint_cancel_signature;
+extern s_hs_builtin_signature const g_hs_checkpoint_wait_signature;
+extern s_hs_builtin_signature const g_hs_checkpoint_force_signature;
+extern s_hs_builtin_signature const g_hs_checkpoint_is_pending_signature;
+extern s_hs_builtin_signature const g_hs_checkpoint_is_current_signature;
 extern s_hs_builtin_signature const g_44de10;
-extern s_hs_builtin_signature const g_44de30;
-extern s_hs_builtin_signature const g_44de44;
-extern s_hs_builtin_signature const g_44de5c;
-extern s_hs_builtin_signature const g_44de74;
-extern s_hs_builtin_signature const g_44de90;
-extern s_hs_builtin_signature const g_44dea8;
-extern s_hs_builtin_signature const g_44debc;
-extern s_hs_builtin_signature const g_44ded0;
-extern s_hs_builtin_signature const g_44dee4;
-extern s_hs_builtin_signature const g_44def8;
-extern s_hs_builtin_signature const g_44df10;
-extern s_hs_builtin_signature const g_44df24;
-extern s_hs_builtin_signature const g_44df3c;
-extern s_hs_builtin_signature const g_44df50;
-extern s_hs_builtin_signature const g_44df64;
-extern s_hs_builtin_signature const g_44df78;
+extern s_hs_builtin_signature const g_hs_sound_preload_signature;
+extern s_hs_builtin_signature const g_hs_sound_play_multiple_signature;
+extern s_hs_builtin_signature const g_hs_sound_play_impulse_signature;
+extern s_hs_builtin_signature const g_hs_sound_impulse_gains_signature;
+extern s_hs_builtin_signature const g_hs_sound_labeled_impulse_signature;
+extern s_hs_builtin_signature const g_hs_sound_time_left_signature;
+extern s_hs_builtin_signature const g_hs_sound_interval_remaining_signature;
+extern s_hs_builtin_signature const g_hs_sound_permutation_time_signature;
+extern s_hs_builtin_signature const g_hs_sound_end_impulse_signature;
+extern s_hs_builtin_signature const g_hs_sound_angular_playback_signature;
+extern s_hs_builtin_signature const g_hs_looping_sound_preload_signature;
+extern s_hs_builtin_signature const g_hs_looping_sound_start_signature;
+extern s_hs_builtin_signature const g_hs_looping_sound_stop_signature;
+extern s_hs_builtin_signature const g_hs_looping_sound_fadeout_signature;
+extern s_hs_builtin_signature const g_hs_looping_sound_scale_signature;
+extern s_hs_builtin_signature const g_hs_looping_sound_alternate_signature;
 extern s_hs_builtin_signature const g_44df8c;
 extern s_hs_builtin_signature const g_44df9c;
 extern s_hs_builtin_signature const g_44dfb0;
 extern s_hs_builtin_signature const g_44dfc4;
-extern s_hs_builtin_signature const g_44dfd8;
-extern s_hs_builtin_signature const g_44dff0;
-extern s_hs_builtin_signature const g_44e008;
+extern s_hs_builtin_signature const g_hs_sound_class_gain_signature;
+extern s_hs_builtin_signature const g_hs_sound_class_decibels_signature;
+extern s_hs_builtin_signature const g_hs_sound_class_ducking_signature;
 extern s_hs_builtin_signature const g_44e01c;
-extern s_hs_builtin_signature const g_44e030;
-extern s_hs_builtin_signature const g_44e044;
-extern s_hs_builtin_signature const g_44e058;
+extern s_hs_builtin_signature const g_hs_sound_effect_start_signature;
+extern s_hs_builtin_signature const g_hs_sound_effect_scale_signature;
+extern s_hs_builtin_signature const g_hs_vehicle_fixed_motion_signature;
 extern s_hs_builtin_signature const g_44e06c;
-extern s_hs_builtin_signature const g_44e080;
-extern s_hs_builtin_signature const g_44e094;
-extern s_hs_builtin_signature const g_44e0a8;
-extern s_hs_builtin_signature const g_44e0bc;
-extern s_hs_builtin_signature const g_44e0d0;
-extern s_hs_builtin_signature const g_44e0e4;
-extern s_hs_builtin_signature const g_44e0f8;
-extern s_hs_builtin_signature const g_44e108;
-extern s_hs_builtin_signature const g_44e11c;
-extern s_hs_builtin_signature const g_44e130;
-extern s_hs_builtin_signature const g_44e144;
-extern s_hs_builtin_signature const g_44e154;
-extern s_hs_builtin_signature const g_44e164;
-extern s_hs_builtin_signature const g_44e174;
-extern s_hs_builtin_signature const g_44e18c;
-extern s_hs_builtin_signature const g_44e1a4;
-extern s_hs_builtin_signature const g_44e1bc;
-extern s_hs_builtin_signature const g_44e1d4;
-extern s_hs_builtin_signature const g_44e1e8;
-extern s_hs_builtin_signature const g_44e1fc;
-extern s_hs_builtin_signature const g_44e210;
+extern s_hs_builtin_signature const g_hs_biped_ragdoll_death_signature;
+extern s_hs_builtin_signature const g_hs_hud_fade_signature;
+extern s_hs_builtin_signature const g_hs_hud_visibility_signature;
+extern s_hs_builtin_signature const g_hs_hud_enable_tutorials_signature;
+extern s_hs_builtin_signature const g_hs_hud_enable_messages_signature;
+extern s_hs_builtin_signature const g_hs_hud_tutorial_highlight_signature;
+extern s_hs_builtin_signature const g_hs_hud_highlight_restart_signature;
+extern s_hs_builtin_signature const g_hs_hud_hint_override_signature;
+extern s_hs_builtin_signature const g_hs_hud_hint_text_signature;
+extern s_hs_builtin_signature const g_hs_hud_enable_hints_signature;
+extern s_hs_builtin_signature const g_hs_hud_toggle_hint_signature;
+extern s_hs_builtin_signature const g_hs_hud_crouch_hint_signature;
+extern s_hs_builtin_signature const g_hs_hud_priority_hint_signature;
+extern s_hs_builtin_signature const g_hs_player_mark_flag_signature;
+extern s_hs_builtin_signature const g_hs_player_mark_object_signature;
+extern s_hs_builtin_signature const g_hs_team_mark_flag_signature;
+extern s_hs_builtin_signature const g_hs_team_mark_object_signature;
+extern s_hs_builtin_signature const g_hs_player_unmark_flag_signature;
+extern s_hs_builtin_signature const g_hs_player_unmark_object_signature;
+extern s_hs_builtin_signature const g_hs_team_unmark_flag_signature;
+extern s_hs_builtin_signature const g_hs_team_unmark_object_signature;
 extern s_hs_builtin_signature const g_44e224;
 extern s_hs_builtin_signature const g_44e234;
 extern s_hs_builtin_signature const g_44e248;
@@ -782,11 +782,11 @@ extern s_hs_builtin_signature const g_44e25c;
 extern s_hs_builtin_signature const g_44e270;
 extern s_hs_builtin_signature const g_44e280;
 extern s_hs_builtin_signature const g_44e290;
-extern s_hs_builtin_signature const g_44e2a0;
-extern s_hs_builtin_signature const g_44e2b8;
-extern s_hs_builtin_signature const g_44e2d0;
-extern s_hs_builtin_signature const g_44e2e4;
-extern s_hs_builtin_signature const g_44e2f8;
+extern s_hs_builtin_signature const g_hs_camera_shake_translation_signature;
+extern s_hs_builtin_signature const g_hs_camera_shake_rotation_signature;
+extern s_hs_builtin_signature const g_hs_camera_shake_rumble_signature;
+extern s_hs_builtin_signature const g_hs_camera_shake_start_signature;
+extern s_hs_builtin_signature const g_hs_camera_shake_stop_signature;
 extern s_hs_builtin_signature const g_44e30c;
 extern s_hs_builtin_signature const g_44e320;
 extern s_hs_builtin_signature const g_44e334;
@@ -795,15 +795,15 @@ extern s_hs_builtin_signature const g_44e35c;
 extern s_hs_builtin_signature const g_44e370;
 extern s_hs_builtin_signature const g_44e384;
 extern s_hs_builtin_signature const g_44e398;
-extern s_hs_builtin_signature const g_44e3ac;
-extern s_hs_builtin_signature const g_44e3bc;
-extern s_hs_builtin_signature const g_44e3d0;
-extern s_hs_builtin_signature const g_44e3e4;
-extern s_hs_builtin_signature const g_44e3f8;
-extern s_hs_builtin_signature const g_44e40c;
-extern s_hs_builtin_signature const g_44e424;
-extern s_hs_builtin_signature const g_44e438;
-extern s_hs_builtin_signature const g_44e44c;
+extern s_hs_builtin_signature const g_hs_hud_clear_messages_signature;
+extern s_hs_builtin_signature const g_hs_hud_set_tutorial_signature;
+extern s_hs_builtin_signature const g_hs_hud_start_message_signature;
+extern s_hs_builtin_signature const g_hs_hud_timer_start_signature;
+extern s_hs_builtin_signature const g_hs_hud_secondary_time_signature;
+extern s_hs_builtin_signature const g_hs_hud_timer_position_signature;
+extern s_hs_builtin_signature const g_hs_hud_timer_enable_signature;
+extern s_hs_builtin_signature const g_hs_hud_timer_pause_signature;
+extern s_hs_builtin_signature const g_hs_hud_timer_remaining_signature;
 extern s_hs_builtin_signature const g_44e45c;
 extern s_hs_builtin_signature const g_44e470;
 extern s_hs_builtin_signature const g_44e484;
@@ -835,32 +835,32 @@ extern s_hs_builtin_signature const g_44e6a0;
 extern s_hs_builtin_signature const g_44e6b8;
 extern s_hs_builtin_signature const g_44e6cc;
 extern s_hs_builtin_signature const g_44e6dc;
-extern s_hs_builtin_signature const g_44e6ec;
-extern s_hs_builtin_signature const g_44e700;
-extern s_hs_builtin_signature const g_44e714;
-extern s_hs_builtin_signature const g_44e734;
-extern s_hs_builtin_signature const g_44e748;
-extern s_hs_builtin_signature const g_44e75c;
-extern s_hs_builtin_signature const g_44e76c;
-extern s_hs_builtin_signature const g_44e780;
-extern s_hs_builtin_signature const g_44e794;
-extern s_hs_builtin_signature const g_44e7ac;
-extern s_hs_builtin_signature const g_44e7c0;
-extern s_hs_builtin_signature const g_44e7d0;
-extern s_hs_builtin_signature const g_44e7f0;
-extern s_hs_builtin_signature const g_44e800;
-extern s_hs_builtin_signature const g_44e818;
-extern s_hs_builtin_signature const g_44e82c;
+extern s_hs_builtin_signature const g_hs_effect_channel_scale_signature;
+extern s_hs_builtin_signature const g_hs_effect_begin_signature;
+extern s_hs_builtin_signature const g_hs_effect_depth_blur_signature;
+extern s_hs_builtin_signature const g_hs_effect_frame_fade_signature;
+extern s_hs_builtin_signature const g_hs_effect_fade_exponent_signature;
+extern s_hs_builtin_signature const g_hs_effect_reset_signature;
+extern s_hs_builtin_signature const g_hs_effect_near_depth_signature;
+extern s_hs_builtin_signature const g_hs_effect_far_depth_signature;
+extern s_hs_builtin_signature const g_hs_effect_start_blend_signature;
+extern s_hs_builtin_signature const g_hs_effect_set_bitmap_signature;
+extern s_hs_builtin_signature const g_hs_effect_enable_bitmap_signature;
+extern s_hs_builtin_signature const g_hs_effect_set_colors_signature;
+extern s_hs_builtin_signature const g_hs_effect_disable_colors_signature;
+extern s_hs_builtin_signature const g_hs_effect_animate_value_signature;
+extern s_hs_builtin_signature const g_hs_set_paired_flags_signature;
+extern s_hs_builtin_signature const g_hs_discard_three_reals_signature;
 extern s_hs_builtin_signature const g_44e844;
 extern s_hs_builtin_signature const g_44e860;
 extern s_hs_builtin_signature const g_44e874;
-extern s_hs_builtin_signature const g_44e884;
+extern s_hs_builtin_signature const g_hs_discard_long_signature;
 extern s_hs_builtin_signature const g_44e898;
 extern s_hs_builtin_signature const g_44e8a8;
-extern s_hs_builtin_signature const g_44e8bc;
-extern s_hs_builtin_signature const g_44e8d0;
+extern s_hs_builtin_signature const g_hs_player_invert_look_signature;
+extern s_hs_builtin_signature const g_hs_is_look_inverted_signature;
 extern s_hs_builtin_signature const g_44e8e0;
-extern s_hs_builtin_signature const g_44e8f4;
+extern s_hs_builtin_signature const g_hs_player_selected_level_signature;
 extern s_hs_builtin_signature const g_44e908;
 extern s_hs_builtin_signature const g_44e918;
 extern s_hs_builtin_signature const g_44e92c;
@@ -881,10 +881,10 @@ extern s_hs_builtin_signature const g_44ea40;
 extern s_hs_builtin_signature const g_44ea54;
 extern s_hs_builtin_signature const g_44ea68;
 extern s_hs_builtin_signature const g_44ea80;
-extern s_hs_builtin_signature const g_44ea94;
-extern s_hs_builtin_signature const g_44eaa4;
-extern s_hs_builtin_signature const g_44eab8;
-extern s_hs_builtin_signature const g_44eacc;
+extern s_hs_builtin_signature const g_hs_objectives_reset_signature;
+extern s_hs_builtin_signature const g_hs_objectives_reveal_through_signature;
+extern s_hs_builtin_signature const g_hs_objectives_complete_through_signature;
+extern s_hs_builtin_signature const g_hs_disable_controller_rumble_signature;
 extern s_hs_builtin_signature const g_44eae0;
 extern s_hs_builtin_signature const g_44eaf0;
 extern s_hs_builtin_signature const g_44eb04;
@@ -910,10 +910,10 @@ extern s_hs_builtin_signature const g_44ec58;
 extern s_hs_builtin_signature const g_44ec6c;
 extern s_hs_builtin_signature const g_44ec80;
 extern s_hs_builtin_signature const g_44ec90;
-extern s_hs_builtin_signature const g_44eca4;
-extern s_hs_builtin_signature const g_44ecb4;
-extern s_hs_builtin_signature const g_44ecc4;
-extern s_hs_builtin_signature const g_44ecd8;
+extern s_hs_builtin_signature const g_hs_movie_play_credits_signature;
+extern s_hs_builtin_signature const g_hs_movie_ticks_remaining_signature;
+extern s_hs_builtin_signature const g_hs_discard_real_signature;
+extern s_hs_builtin_signature const g_hs_sound_mixbin_headroom_signature;
 extern s_hs_builtin_signature const g_44ecec;
 extern s_hs_builtin_signature const g_44ed00;
 extern s_hs_builtin_signature const g_44ed14;
@@ -967,7 +967,7 @@ extern s_hs_builtin_signature const g_44f090;
 extern s_hs_builtin_signature const g_44f0a4;
 extern s_hs_builtin_signature const g_44f0b8;
 extern s_hs_builtin_signature const g_44f0cc;
-extern s_hs_builtin_signature const g_44f0e0;
+extern s_hs_builtin_signature const g_hs_object_list_children_signature;
 extern s_hs_builtin_signature const g_44f0f4;
 extern s_hs_builtin_signature const g_44f108;
 extern s_hs_builtin_signature const g_44f11c;
@@ -978,221 +978,221 @@ extern s_hs_builtin_signature const g_44f16c;
 extern s_hs_builtin_signature const g_44f184;
 extern s_hs_builtin_signature const g_44f198;
 extern s_hs_builtin_signature const g_44f1b0;
-extern s_hs_builtin_signature const g_44f1c0;
-extern s_hs_builtin_signature const g_44f1d8;
-extern s_hs_builtin_signature const g_44f1f0;
-extern s_hs_builtin_signature const g_44f204;
-extern s_hs_builtin_signature const g_44f218;
-extern s_hs_builtin_signature const g_44f22c;
-extern s_hs_builtin_signature const g_44f240;
-extern s_hs_builtin_signature const g_44f254;
-extern s_hs_builtin_signature const g_44f268;
-extern s_hs_builtin_signature const g_44f27c;
-extern s_hs_builtin_signature const g_44f290;
-extern s_hs_builtin_signature const g_44f2a4;
-extern s_hs_builtin_signature const g_44f2b8;
-extern s_hs_builtin_signature const g_44f2cc;
-extern s_hs_builtin_signature const g_44f2e0;
-extern s_hs_builtin_signature const g_44f2f8;
-extern s_hs_builtin_signature const g_44f310;
-extern s_hs_builtin_signature const g_44f328;
-extern s_hs_builtin_signature const g_44f340;
-extern s_hs_builtin_signature const g_44f350;
-extern s_hs_builtin_signature const g_44f360;
+extern s_hs_builtin_signature const g_hs_interpolator_start_signature;
+extern s_hs_builtin_signature const g_hs_interpolator_start_eased_signature;
+extern s_hs_builtin_signature const g_hs_interpolator_stop_signature;
+extern s_hs_builtin_signature const g_hs_interpolator_resume_signature;
+extern s_hs_builtin_signature const g_hs_interpolator_is_defined_signature;
+extern s_hs_builtin_signature const g_hs_interpolator_is_defined_alias;
+extern s_hs_builtin_signature const g_hs_interpolator_set_value_signature;
+extern s_hs_builtin_signature const g_hs_interpolator_current_value_signature;
+extern s_hs_builtin_signature const g_hs_interpolator_start_value_signature;
+extern s_hs_builtin_signature const g_hs_interpolator_target_value_signature;
+extern s_hs_builtin_signature const g_hs_interpolator_accumulated_input_signature;
+extern s_hs_builtin_signature const g_hs_interpolator_progress_signature;
+extern s_hs_builtin_signature const g_hs_interpolator_start_time_signature;
+extern s_hs_builtin_signature const g_hs_interpolator_end_time_signature;
+extern s_hs_builtin_signature const g_hs_interpolator_convert_value_signature;
+extern s_hs_builtin_signature const g_hs_interpolator_at_fraction_signature;
+extern s_hs_builtin_signature const g_hs_interpolator_at_time_signature;
+extern s_hs_builtin_signature const g_hs_interpolator_after_delay_signature;
+extern s_hs_builtin_signature const g_hs_interpolators_stop_all_signature;
+extern s_hs_builtin_signature const g_hs_interpolators_resume_all_signature;
+extern s_hs_builtin_signature const g_hs_interpolator_toggle_last_signature;
 extern s_hs_builtin_signature const g_44f370;
-extern s_hs_builtin_signature const g_44f384;
-extern s_hs_builtin_signature const g_44f398;
-extern s_hs_builtin_signature const g_44f3ac;
+extern s_hs_builtin_signature const g_hs_weather_fade_in_signature;
+extern s_hs_builtin_signature const g_hs_weather_fade_out_signature;
+extern s_hs_builtin_signature const g_hs_weather_set_strength_signature;
 extern s_hs_builtin_signature const g_44f3c0;
-extern s_hs_builtin_signature const g_44f3d0;
-extern s_hs_builtin_signature const g_44f3e8;
-extern s_hs_builtin_signature const g_44f400;
-extern s_hs_builtin_signature const g_44f414;
-extern s_hs_builtin_signature const g_44f428;
-extern s_hs_builtin_signature const g_44f43c;
-extern s_hs_builtin_signature const g_44f458;
-extern s_hs_builtin_signature const g_44f468;
-extern s_hs_builtin_signature const g_44f478;
-extern s_hs_builtin_signature const g_44f488;
-extern s_hs_builtin_signature const g_44f49c;
-extern s_hs_builtin_signature const g_44f4b0;
-extern s_hs_builtin_signature const g_44f4c4;
-extern s_hs_builtin_signature const g_44f4dc;
-extern s_hs_builtin_signature const g_44f4f0;
+extern s_hs_builtin_signature const g_hs_attach_player_weapon_signature;
+extern s_hs_builtin_signature const g_hs_object_reattach_children_signature;
+extern s_hs_builtin_signature const g_hs_vehicle_enable_spray_signature;
+extern s_hs_builtin_signature const g_hs_hud_message_once_signature;
+extern s_hs_builtin_signature const g_hs_hud_message_shown_signature;
+extern s_hs_builtin_signature const g_hs_sound_set_volumes_signature;
+extern s_hs_builtin_signature const g_hs_sound_reload_effects_signature;
+extern s_hs_builtin_signature const g_hs_cutscene_checkpoint_request_signature;
+extern s_hs_builtin_signature const g_hs_cutscene_revert_check_signature;
+extern s_hs_builtin_signature const g_hs_sound_cutscene_loops_signature;
+extern s_hs_builtin_signature const g_hs_screen_set_gamma_signature;
+extern s_hs_builtin_signature const g_hs_model_request_resources_signature;
+extern s_hs_builtin_signature const g_hs_structure_request_resources_signature;
+extern s_hs_builtin_signature const g_hs_lightmap_vertex_colors_signature;
+extern s_hs_builtin_signature const g_hs_bitmap_request_image_signature;
 extern s_hs_builtin_signature const g_44f504;
-extern s_hs_builtin_signature const g_44f514;
-extern s_hs_builtin_signature const g_44f528;
-extern s_hs_builtin_signature const g_44f53c;
-extern s_hs_builtin_signature const g_44f550;
-extern s_hs_builtin_signature const g_44f564;
-extern s_hs_builtin_signature const g_44f578;
-extern s_hs_builtin_signature const g_44f58c;
-extern s_hs_builtin_signature const g_44f5a0;
-extern s_hs_builtin_signature const g_44f5b4;
-extern s_hs_builtin_signature const g_44f5c8;
-extern s_hs_builtin_signature const g_44f5dc;
-extern s_hs_builtin_signature const g_44f5f0;
-extern s_hs_builtin_signature const g_44f604;
-extern s_hs_builtin_signature const g_44f614;
+extern s_hs_builtin_signature const g_hs_bloom_enable_overrides_signature;
+extern s_hs_builtin_signature const g_hs_bloom_request_reset_signature;
+extern s_hs_builtin_signature const g_hs_bloom_set_passes_signature;
+extern s_hs_builtin_signature const g_hs_bloom_set_distortion_signature;
+extern s_hs_builtin_signature const g_hs_bloom_set_strength_signature;
+extern s_hs_builtin_signature const g_hs_bloom_set_falloff_signature;
+extern s_hs_builtin_signature const g_hs_bloom_set_scale_signature;
+extern s_hs_builtin_signature const g_hs_bloom_set_blending_signature;
+extern s_hs_builtin_signature const g_hs_bloom_set_preserve_signature;
+extern s_hs_builtin_signature const g_hs_bloom_unused_flag_signature;
+extern s_hs_builtin_signature const g_hs_bloom_set_alpha_signature;
+extern s_hs_builtin_signature const g_hs_bloom_set_offset_signature;
+extern s_hs_builtin_signature const g_hs_resources_request_wait_signature;
+extern s_hs_builtin_signature const g_hs_sound_skip_refresh_signature;
 extern s_hs_builtin_signature const g_44f624;
 extern s_hs_builtin_signature const g_44f638;
 extern s_hs_builtin_signature const g_44f64c;
-extern s_hs_builtin_signature const g_44f660;
-extern s_hs_builtin_signature const g_44f670;
-extern s_hs_builtin_signature const g_44f680;
+extern s_hs_builtin_signature const g_hs_cutscene_disable_shadows_signature;
+extern s_hs_builtin_signature const g_hs_cutscene_enable_shadows_signature;
+extern s_hs_builtin_signature const g_hs_animation_lookup_signature;
 extern s_hs_builtin_signature const g_44f694;
 struct s_hs_three_parameter_function;
 extern s_hs_three_parameter_function const g_44f6a4;
 
-s_hs_builtin_signature *g_4744e0[911] =
+s_hs_builtin_signature *g_hs_functions_table[911] =
 {
-	(s_hs_builtin_signature *)&g_44b098,
-	(s_hs_builtin_signature *)&g_44b0a8,
-	(s_hs_builtin_signature *)&g_44b0b8,
-	(s_hs_builtin_signature *)&g_44b0c8,
-	(s_hs_builtin_signature *)&g_44b0d8,
-	(s_hs_builtin_signature *)&g_44b0e8,
-	(s_hs_builtin_signature *)&g_44b0f8,
-	(s_hs_builtin_signature *)&g_44b108,
-	(s_hs_builtin_signature *)&g_44b118,
-	(s_hs_builtin_signature *)&g_44b128,
-	(s_hs_builtin_signature *)&g_44b138,
-	(s_hs_builtin_signature *)&g_44b148,
-	(s_hs_builtin_signature *)&g_44b158,
-	(s_hs_builtin_signature *)&g_44b168,
-	(s_hs_builtin_signature *)&g_44b178,
-	(s_hs_builtin_signature *)&g_44b188,
-	(s_hs_builtin_signature *)&g_44b198,
-	(s_hs_builtin_signature *)&g_44b1a8,
-	(s_hs_builtin_signature *)&g_44b1b8,
-	(s_hs_builtin_signature *)&g_44b1c8,
-	(s_hs_builtin_signature *)&g_44b1d8,
-	(s_hs_builtin_signature *)&g_44b1e8,
-	(s_hs_builtin_signature *)&g_44b1f8,
-	(s_hs_builtin_signature *)&g_44b208,
-	(s_hs_builtin_signature *)&g_44b218,
-	(s_hs_builtin_signature *)&g_44b228,
-	(s_hs_builtin_signature *)&g_44b23c,
-	(s_hs_builtin_signature *)&g_44b254,
-	(s_hs_builtin_signature *)&g_44b268,
-	(s_hs_builtin_signature *)&g_44b278,
-	(s_hs_builtin_signature *)&g_44b28c,
-	(s_hs_builtin_signature *)&g_44b2a0,
-	(s_hs_builtin_signature *)&g_44b2b4,
-	(s_hs_builtin_signature *)&g_44b2c8,
-	(s_hs_builtin_signature *)&g_44b2dc,
-	(s_hs_builtin_signature *)&g_44b2f0,
-	(s_hs_builtin_signature *)&g_44b304,
-	(s_hs_builtin_signature *)&g_44b318,
-	(s_hs_builtin_signature *)&g_44b32c,
-	(s_hs_builtin_signature *)&g_44b340,
-	(s_hs_builtin_signature *)&g_44b354,
-	(s_hs_builtin_signature *)&g_44b368,
-	(s_hs_builtin_signature *)&g_44b380,
-	(s_hs_builtin_signature *)&g_44b394,
-	(s_hs_builtin_signature *)&g_44b3a8,
-	(s_hs_builtin_signature *)&g_44b3bc,
-	(s_hs_builtin_signature *)&g_44b3d0,
-	(s_hs_builtin_signature *)&g_44b3e4,
-	(s_hs_builtin_signature *)&g_44b3f8,
-	(s_hs_builtin_signature *)&g_44b40c,
-	(s_hs_builtin_signature *)&g_44b420,
-	(s_hs_builtin_signature *)&g_44b434,
-	(s_hs_builtin_signature *)&g_44b448,
-	(s_hs_builtin_signature *)&g_44b45c,
-	(s_hs_builtin_signature *)&g_44b470,
-	(s_hs_builtin_signature *)&g_44b480,
-	(s_hs_builtin_signature *)&g_44b494,
-	(s_hs_builtin_signature *)&g_44b4a8,
-	(s_hs_builtin_signature *)&g_44b4bc,
-	(s_hs_builtin_signature *)&g_44b4d0,
-	(s_hs_builtin_signature *)&g_44b4e4,
-	(s_hs_builtin_signature *)&g_44b4fc,
-	(s_hs_builtin_signature *)&g_44b510,
-	(s_hs_builtin_signature *)&g_44b524,
-	(s_hs_builtin_signature *)&g_44b538,
-	(s_hs_builtin_signature *)&g_44b54c,
-	(s_hs_builtin_signature *)&g_44b560,
-	(s_hs_builtin_signature *)&g_44b574,
+	(s_hs_builtin_signature *)&g_hs_sequence_signature,
+	(s_hs_builtin_signature *)&g_hs_random_sequence_signature,
+	(s_hs_builtin_signature *)&g_hs_conditional_branch_signature,
+	(s_hs_builtin_signature *)&g_hs_conditional_pairs_signature,
+	(s_hs_builtin_signature *)&g_hs_assignment_signature,
+	(s_hs_builtin_signature *)&g_hs_logical_and_signature,
+	(s_hs_builtin_signature *)&g_hs_logical_or_signature,
+	(s_hs_builtin_signature *)&g_hs_addition_signature,
+	(s_hs_builtin_signature *)&g_hs_subtraction_signature,
+	(s_hs_builtin_signature *)&g_hs_multiplication_signature,
+	(s_hs_builtin_signature *)&g_hs_division_signature,
+	(s_hs_builtin_signature *)&g_hs_minimum_signature,
+	(s_hs_builtin_signature *)&g_hs_maximum_signature,
+	(s_hs_builtin_signature *)&g_hs_equality_signature,
+	(s_hs_builtin_signature *)&g_hs_inequality_signature,
+	(s_hs_builtin_signature *)&g_hs_greater_than_signature,
+	(s_hs_builtin_signature *)&g_hs_less_than_signature,
+	(s_hs_builtin_signature *)&g_hs_greater_or_equal_signature,
+	(s_hs_builtin_signature *)&g_hs_less_or_equal_signature,
+	(s_hs_builtin_signature *)&g_hs_script_delay_signature,
+	(s_hs_builtin_signature *)&g_hs_script_suspend_signature,
+	(s_hs_builtin_signature *)&g_hs_condition_wait_signature,
+	(s_hs_builtin_signature *)&g_hs_wake_script_signature,
+	(s_hs_builtin_signature *)&g_hs_verbose_expression_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_filter_signature,
+	(s_hs_builtin_signature *)&g_hs_boolean_negation_signature,
+	(s_hs_builtin_signature *)&g_hs_real_clamp_signature,
+	(s_hs_builtin_signature *)&g_hs_discard_string_signature,
+	(s_hs_builtin_signature *)&g_hs_player_units_signature,
+	(s_hs_builtin_signature *)&g_hs_enable_kill_volume_signature,
+	(s_hs_builtin_signature *)&g_hs_disable_kill_volume_signature,
+	(s_hs_builtin_signature *)&g_hs_teleport_outside_players_signature,
+	(s_hs_builtin_signature *)&g_hs_volume_has_object_signature,
+	(s_hs_builtin_signature *)&g_hs_volume_has_any_signature,
+	(s_hs_builtin_signature *)&g_hs_volume_has_all_signature,
+	(s_hs_builtin_signature *)&g_hs_volume_objects_signature,
+	(s_hs_builtin_signature *)&g_hs_typed_volume_objects_signature,
+	(s_hs_builtin_signature *)&g_hs_list_element_signature,
+	(s_hs_builtin_signature *)&g_hs_list_count_signature,
+	(s_hs_builtin_signature *)&g_hs_living_count_signature,
+	(s_hs_builtin_signature *)&g_hs_flag_effect_signature,
+	(s_hs_builtin_signature *)&g_hs_marker_effect_signature,
+	(s_hs_builtin_signature *)&g_hs_flag_damage_signature,
+	(s_hs_builtin_signature *)&g_hs_single_target_hit_builtin,
+	(s_hs_builtin_signature *)&g_hs_list_damage_signature,
+	(s_hs_builtin_signature *)&g_hs_local_player_damage_signature,
+	(s_hs_builtin_signature *)&g_hs_object_creation_signature,
+	(s_hs_builtin_signature *)&g_hs_forced_creation_signature,
+	(s_hs_builtin_signature *)&g_hs_object_recreation_signature,
+	(s_hs_builtin_signature *)&g_hs_create_by_substring_signature,
+	(s_hs_builtin_signature *)&g_hs_force_substring_creation_signature,
+	(s_hs_builtin_signature *)&g_hs_recreate_by_substring_signature,
+	(s_hs_builtin_signature *)&g_hs_object_deletion_signature,
+	(s_hs_builtin_signature *)&g_hs_delete_by_substring_signature,
+	(s_hs_builtin_signature *)&g_hs_delete_all_objects_signature,
+	(s_hs_builtin_signature *)&g_hs_delete_by_type_signature,
+	(s_hs_builtin_signature *)&g_hs_delete_by_definition_signature,
+	(s_hs_builtin_signature *)&g_hs_object_visibility_signature,
+	(s_hs_builtin_signature *)&g_hs_object_shadows_signature,
+	(s_hs_builtin_signature *)&g_hs_set_global_value_signature,
+	(s_hs_builtin_signature *)&g_hs_blend_named_value_signature,
+	(s_hs_builtin_signature *)&g_hs_clear_named_value_signature,
+	(s_hs_builtin_signature *)&g_hs_clear_object_values_signature,
+	(s_hs_builtin_signature *)&g_hs_object_physics_signature,
+	(s_hs_builtin_signature *)&g_hs_object_force_open_signature,
+	(s_hs_builtin_signature *)&g_hs_object_wake_signature,
+	(s_hs_builtin_signature *)&g_hs_actor_firing_block_signature,
+	(s_hs_builtin_signature *)&g_hs_actor_melee_restriction_signature,
 	(s_hs_builtin_signature *)&g_44b588,
-	(s_hs_builtin_signature *)&g_44b598,
-	(s_hs_builtin_signature *)&g_44b5ac,
-	(s_hs_builtin_signature *)&g_44b5c0,
-	(s_hs_builtin_signature *)&g_44b5d8,
-	(s_hs_builtin_signature *)&g_44b5ec,
-	(s_hs_builtin_signature *)&g_44b600,
-	(s_hs_builtin_signature *)&g_44b618,
-	(s_hs_builtin_signature *)&g_44b62c,
-	(s_hs_builtin_signature *)&g_44b640,
-	(s_hs_builtin_signature *)&g_44b658,
-	(s_hs_builtin_signature *)&g_44b66c,
-	(s_hs_builtin_signature *)&g_44b684,
-	(s_hs_builtin_signature *)&g_44b698,
-	(s_hs_builtin_signature *)&g_44b6ac,
-	(s_hs_builtin_signature *)&g_44b6c0,
-	(s_hs_builtin_signature *)&g_44b6d4,
-	(s_hs_builtin_signature *)&g_44b6ec,
-	(s_hs_builtin_signature *)&g_44b700,
-	(s_hs_builtin_signature *)&g_44b714,
-	(s_hs_builtin_signature *)&g_44b724,
-	(s_hs_builtin_signature *)&g_44b734,
-	(s_hs_builtin_signature *)&g_44b744,
-	(s_hs_builtin_signature *)&g_44b758,
-	(s_hs_builtin_signature *)&g_44b76c,
-	(s_hs_builtin_signature *)&g_44b780,
-	(s_hs_builtin_signature *)&g_44b794,
-	(s_hs_builtin_signature *)&g_44b7a8,
-	(s_hs_builtin_signature *)&g_44b7bc,
-	(s_hs_builtin_signature *)&g_44b7d8,
-	(s_hs_builtin_signature *)&g_44b7f4,
-	(s_hs_builtin_signature *)&g_44b80c,
-	(s_hs_builtin_signature *)&g_44b820,
-	(s_hs_builtin_signature *)&g_44b834,
-	(s_hs_builtin_signature *)&g_44b848,
-	(s_hs_builtin_signature *)&g_44b85c,
-	(s_hs_builtin_signature *)&g_44b870,
-	(s_hs_builtin_signature *)&g_44b884,
-	(s_hs_builtin_signature *)&g_44b898,
-	(s_hs_builtin_signature *)&g_44b8ac,
-	(s_hs_builtin_signature *)&g_44b8c0,
-	(s_hs_builtin_signature *)&g_44b8d4,
-	(s_hs_builtin_signature *)&g_44b8e8,
-	(s_hs_builtin_signature *)&g_44b900,
-	(s_hs_builtin_signature *)&g_44b918,
-	(s_hs_builtin_signature *)&g_44b930,
-	(s_hs_builtin_signature *)&g_44b948,
-	(s_hs_builtin_signature *)&g_44b95c,
+	(s_hs_builtin_signature *)&g_hs_object_body_vitality_signature,
+	(s_hs_builtin_signature *)&g_hs_object_shield_vitality_signature,
+	(s_hs_builtin_signature *)&g_hs_object_fade_signature,
+	(s_hs_builtin_signature *)&g_hs_physics_on_detach_signature,
+	(s_hs_builtin_signature *)&g_hs_object_parent_signature,
+	(s_hs_builtin_signature *)&g_hs_attach_objects_signature,
+	(s_hs_builtin_signature *)&g_hs_marker_child_signature,
+	(s_hs_builtin_signature *)&g_hs_detach_object_signature,
+	(s_hs_builtin_signature *)&g_hs_object_scale_signature,
+	(s_hs_builtin_signature *)&g_hs_object_forward_speed_signature,
+	(s_hs_builtin_signature *)&g_hs_object_local_velocity_signature,
+	(s_hs_builtin_signature *)&g_hs_delete_on_deactivation_signature,
+	(s_hs_builtin_signature *)&g_hs_discard_object_integer_signature,
+	(s_hs_builtin_signature *)&g_hs_has_missing_markers_signature,
+	(s_hs_builtin_signature *)&g_hs_missing_marker_count_signature,
+	(s_hs_builtin_signature *)&g_hs_region_damage_signature,
+	(s_hs_builtin_signature *)&g_hs_object_prevent_death_signature,
+	(s_hs_builtin_signature *)&g_hs_vitality_floor_test_signature,
+	(s_hs_builtin_signature *)&g_hs_garbage_collection_signature,
+	(s_hs_builtin_signature *)&g_hs_forced_collection_signature,
+	(s_hs_builtin_signature *)&g_hs_abandoned_object_cleanup_signature,
+	(s_hs_builtin_signature *)&g_hs_objects_disable_damage_signature,
+	(s_hs_builtin_signature *)&g_hs_objects_enable_damage_signature,
+	(s_hs_builtin_signature *)&g_hs_disable_distance_fading_signature,
+	(s_hs_builtin_signature *)&g_hs_object_collision_exclusion_signature,
+	(s_hs_builtin_signature *)&g_hs_object_all_clusters_signature,
+	(s_hs_builtin_signature *)&g_hs_object_scripted_lighting_signature,
+	(s_hs_builtin_signature *)&g_hs_primary_light_signature,
+	(s_hs_builtin_signature *)&g_hs_secondary_light_signature,
+	(s_hs_builtin_signature *)&g_hs_ambient_light_signature,
+	(s_hs_builtin_signature *)&g_hs_preload_objects_signature,
+	(s_hs_builtin_signature *)&g_hs_preload_objects_alias_signature,
+	(s_hs_builtin_signature *)&g_hs_objects_nontexture_preload_signature,
+	(s_hs_builtin_signature *)&g_hs_preload_definition_signature,
+	(s_hs_builtin_signature *)&g_hs_definition_nontexture_preload_signature,
+	(s_hs_builtin_signature *)&g_hs_preload_definition_alias_signature,
+	(s_hs_builtin_signature *)&g_hs_place_at_flag_builtin,
+	(s_hs_builtin_signature *)&g_hs_object_orientation_signature,
+	(s_hs_builtin_signature *)&g_hs_set_shield_fraction_signature,
+	(s_hs_builtin_signature *)&g_hs_shield_stun_signature,
+	(s_hs_builtin_signature *)&g_hs_suspend_shield_recharge_signature,
+	(s_hs_builtin_signature *)&g_hs_set_region_permutation_signature,
+	(s_hs_builtin_signature *)&g_hs_set_region_state_signature,
+	(s_hs_builtin_signature *)&g_hs_can_see_object_signature,
+	(s_hs_builtin_signature *)&g_hs_can_see_flag_signature,
+	(s_hs_builtin_signature *)&g_hs_object_distance_signature,
+	(s_hs_builtin_signature *)&g_hs_flag_distance_signature,
 	(s_hs_builtin_signature *)&g_44b970,
-	(s_hs_builtin_signature *)&g_44b980,
-	(s_hs_builtin_signature *)&g_44b998,
-	(s_hs_builtin_signature *)&g_44b9ac,
+	(s_hs_builtin_signature *)&g_hs_cluster_resources_signature,
+	(s_hs_builtin_signature *)&g_hs_shader_resources_signature,
+	(s_hs_builtin_signature *)&g_hs_bitmap_resources_signature,
 	(s_hs_builtin_signature *)&g_44b9c0,
 	(s_hs_builtin_signature *)&g_44b9d0,
 	(s_hs_builtin_signature *)&g_44b9e0,
-	(s_hs_builtin_signature *)&g_44b9f4,
-	(s_hs_builtin_signature *)&g_44ba04,
-	(s_hs_builtin_signature *)&g_44ba18,
-	(s_hs_builtin_signature *)&g_44ba2c,
-	(s_hs_builtin_signature *)&g_44ba3c,
-	(s_hs_builtin_signature *)&g_44ba50,
-	(s_hs_builtin_signature *)&g_44ba68,
+	(s_hs_builtin_signature *)&g_hs_objective_list_signature,
+	(s_hs_builtin_signature *)&g_hs_random_short_signature,
+	(s_hs_builtin_signature *)&g_hs_random_real_signature,
+	(s_hs_builtin_signature *)&g_hs_physics_reset_signature,
+	(s_hs_builtin_signature *)&g_hs_gravity_scale_signature,
+	(s_hs_builtin_signature *)&g_hs_medium_velocity_signature,
+	(s_hs_builtin_signature *)&g_hs_physics_timeout_signature,
 	(s_hs_builtin_signature *)&g_44ba7c,
 	(s_hs_builtin_signature *)&g_44ba8c,
 	(s_hs_builtin_signature *)&g_44baa0,
 	(s_hs_builtin_signature *)&g_44bab0,
 	(s_hs_builtin_signature *)&g_44bac0,
 	(s_hs_builtin_signature *)&g_44bad0,
-	(s_hs_builtin_signature *)&g_44bae0,
-	(s_hs_builtin_signature *)&g_44baf4,
-	(s_hs_builtin_signature *)&g_44bb04,
-	(s_hs_builtin_signature *)&g_44bb18,
-	(s_hs_builtin_signature *)&g_44bb2c,
-	(s_hs_builtin_signature *)&g_44bb40,
-	(s_hs_builtin_signature *)&g_44bb54,
-	(s_hs_builtin_signature *)&g_44bb68,
-	(s_hs_builtin_signature *)&g_44bb7c,
-	(s_hs_builtin_signature *)&g_44bb94,
-	(s_hs_builtin_signature *)&g_44bba4,
+	(s_hs_builtin_signature *)&g_hs_surface_breaking_signature,
+	(s_hs_builtin_signature *)&g_hs_restore_surfaces_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_play_recording_signature,
+	(s_hs_builtin_signature *)&g_hs_recording_delete_unit_signature,
+	(s_hs_builtin_signature *)&g_hs_recording_freeze_vehicle_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_stop_recording_signature,
+	(s_hs_builtin_signature *)&g_hs_recording_frames_left_signature,
+	(s_hs_builtin_signature *)&g_hs_set_lights_enabled_signature,
+	(s_hs_builtin_signature *)&g_hs_set_object_camera_signature,
+	(s_hs_builtin_signature *)&g_hs_clear_object_camera_signature,
+	(s_hs_builtin_signature *)&g_hs_shadow_marker_signature,
 	(s_hs_builtin_signature *)&g_44bbbc,
 	(s_hs_builtin_signature *)&g_44bbcc,
 	(s_hs_builtin_signature *)&g_44bbdc,
@@ -1230,92 +1230,92 @@ s_hs_builtin_signature *g_4744e0[911] =
 	(s_hs_builtin_signature *)&g_44be48,
 	(s_hs_builtin_signature *)&g_44be60,
 	(s_hs_builtin_signature *)&g_44be78,
-	(s_hs_builtin_signature *)&g_44be8c,
-	(s_hs_builtin_signature *)&g_44bea4,
-	(s_hs_builtin_signature *)&g_44bebc,
-	(s_hs_builtin_signature *)&g_44bed4,
-	(s_hs_builtin_signature *)&g_44beec,
-	(s_hs_builtin_signature *)&g_44bf04,
-	(s_hs_builtin_signature *)&g_44bf18,
+	(s_hs_builtin_signature *)&g_hs_scenery_play_animation_signature,
+	(s_hs_builtin_signature *)&g_hs_scenery_loop_animation_signature,
+	(s_hs_builtin_signature *)&g_hs_scenery_play_relative_signature,
+	(s_hs_builtin_signature *)&g_hs_scenery_loop_relative_signature,
+	(s_hs_builtin_signature *)&g_hs_scenery_start_frame_signature,
+	(s_hs_builtin_signature *)&g_hs_scenery_default_animation_signature,
+	(s_hs_builtin_signature *)&g_hs_scenery_frames_left_signature,
 	(s_hs_builtin_signature *)&g_44bf2c,
-	(s_hs_builtin_signature *)&g_44bf40,
-	(s_hs_builtin_signature *)&g_44bf54,
-	(s_hs_builtin_signature *)&g_44bf6c,
-	(s_hs_builtin_signature *)&g_44bf80,
-	(s_hs_builtin_signature *)&g_44bf94,
-	(s_hs_builtin_signature *)&g_44bfa8,
-	(s_hs_builtin_signature *)&g_44bfbc,
-	(s_hs_builtin_signature *)&g_44bfd0,
-	(s_hs_builtin_signature *)&g_44bfe4,
-	(s_hs_builtin_signature *)&g_44bff8,
-	(s_hs_builtin_signature *)&g_44c010,
-	(s_hs_builtin_signature *)&g_44c028,
-	(s_hs_builtin_signature *)&g_44c044,
-	(s_hs_builtin_signature *)&g_44c060,
-	(s_hs_builtin_signature *)&g_44c078,
-	(s_hs_builtin_signature *)&g_44c094,
-	(s_hs_builtin_signature *)&g_44c0a8,
-	(s_hs_builtin_signature *)&g_44c0bc,
-	(s_hs_builtin_signature *)&g_44c0d0,
-	(s_hs_builtin_signature *)&g_44c0e4,
-	(s_hs_builtin_signature *)&g_44c0f8,
-	(s_hs_builtin_signature *)&g_44c10c,
-	(s_hs_builtin_signature *)&g_44c120,
-	(s_hs_builtin_signature *)&g_44c134,
-	(s_hs_builtin_signature *)&g_44c148,
-	(s_hs_builtin_signature *)&g_44c160,
-	(s_hs_builtin_signature *)&g_44c174,
-	(s_hs_builtin_signature *)&g_44c188,
-	(s_hs_builtin_signature *)&g_44c19c,
-	(s_hs_builtin_signature *)&g_44c1b4,
-	(s_hs_builtin_signature *)&g_44c1c8,
-	(s_hs_builtin_signature *)&g_44c1dc,
-	(s_hs_builtin_signature *)&g_44c1f4,
-	(s_hs_builtin_signature *)&g_44c20c,
-	(s_hs_builtin_signature *)&g_44c220,
-	(s_hs_builtin_signature *)&g_44c234,
-	(s_hs_builtin_signature *)&g_44c248,
-	(s_hs_builtin_signature *)&g_44c260,
-	(s_hs_builtin_signature *)&g_44c278,
-	(s_hs_builtin_signature *)&g_44c290,
-	(s_hs_builtin_signature *)&g_44c2a8,
-	(s_hs_builtin_signature *)&g_44c2c0,
-	(s_hs_builtin_signature *)&g_44c2d4,
-	(s_hs_builtin_signature *)&g_44c2e8,
-	(s_hs_builtin_signature *)&g_44c2f8,
-	(s_hs_builtin_signature *)&g_44c30c,
-	(s_hs_builtin_signature *)&g_44c320,
-	(s_hs_builtin_signature *)&g_44c334,
-	(s_hs_builtin_signature *)&g_44c348,
-	(s_hs_builtin_signature *)&g_44c35c,
-	(s_hs_builtin_signature *)&g_44c370,
-	(s_hs_builtin_signature *)&g_44c384,
-	(s_hs_builtin_signature *)&g_44c398,
-	(s_hs_builtin_signature *)&g_44c3ac,
+	(s_hs_builtin_signature *)&g_hs_unit_export_alive_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_fade_camouflage_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_unpark_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_park_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_request_kill_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_reactionless_kill_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_is_surprised_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_animation_time_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_stop_animation_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_play_animation_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_loop_animation_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_play_relative_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_loop_relative_signature,
+	(s_hs_builtin_signature *)&g_hs_units_play_animation_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_start_frame_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_animation_playing_signature,
+	(s_hs_builtin_signature *)&g_hs_animation_hold_end_signature,
+	(s_hs_builtin_signature *)&g_hs_sound_curve_filter_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_set_active_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_team_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_stationary_turn_signature,
+	(s_hs_builtin_signature *)&g_hs_vehicle_player_entry_signature,
+	(s_hs_builtin_signature *)&g_hs_vehicle_entry_blocked_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_restrict_damage_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_enter_seat_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_boarding_request_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_indexed_channel_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_named_channel_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_blend_channel_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_follow_gaze_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_is_seated_signature,
+	(s_hs_builtin_signature *)&g_hs_seat_list_test_signature,
+	(s_hs_builtin_signature *)&g_hs_seat_has_unit_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_alternate_camera_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_request_exit_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_exit_mode_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_health_limits_signature,
+	(s_hs_builtin_signature *)&g_hs_objects_health_limits_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_set_vitality_signature,
+	(s_hs_builtin_signature *)&g_hs_objects_set_vitality_signature,
+	(s_hs_builtin_signature *)&g_hs_vehicle_load_units_signature,
+	(s_hs_builtin_signature *)&g_hs_vehicle_unload_units_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_animation_mode_signature,
+	(s_hs_builtin_signature *)&g_hs_player_force_melee_signature,
+	(s_hs_builtin_signature *)&g_hs_vehicle_riders_signature,
+	(s_hs_builtin_signature *)&g_hs_vehicle_driver_signature,
+	(s_hs_builtin_signature *)&g_hs_vehicle_gunner_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_body_vitality_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_shield_vitality_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_grenade_count_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_has_weapon_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_weapon_equipped_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_second_aim_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_first_aim_signature,
 	(s_hs_builtin_signature *)&g_44c3c0,
-	(s_hs_builtin_signature *)&g_44c3d4,
-	(s_hs_builtin_signature *)&g_44c3e8,
-	(s_hs_builtin_signature *)&g_44c3fc,
-	(s_hs_builtin_signature *)&g_44c410,
-	(s_hs_builtin_signature *)&g_44c428,
-	(s_hs_builtin_signature *)&g_44c440,
-	(s_hs_builtin_signature *)&g_44c454,
-	(s_hs_builtin_signature *)&g_44c468,
-	(s_hs_builtin_signature *)&g_44c47c,
-	(s_hs_builtin_signature *)&g_44c490,
-	(s_hs_builtin_signature *)&g_44c4a4,
-	(s_hs_builtin_signature *)&g_44c4b8,
-	(s_hs_builtin_signature *)&g_44c4cc,
-	(s_hs_builtin_signature *)&g_44c4e0,
-	(s_hs_builtin_signature *)&g_44c4f8,
-	(s_hs_builtin_signature *)&g_44c50c,
-	(s_hs_builtin_signature *)&g_44c520,
-	(s_hs_builtin_signature *)&g_44c534,
-	(s_hs_builtin_signature *)&g_44c548,
-	(s_hs_builtin_signature *)&g_44c55c,
-	(s_hs_builtin_signature *)&g_44c574,
-	(s_hs_builtin_signature *)&g_44c588,
-	(s_hs_builtin_signature *)&g_44c5a4,
+	(s_hs_builtin_signature *)&g_hs_units_delete_drops_signature,
+	(s_hs_builtin_signature *)&g_hs_units_hit_reactions_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_stop_motion_signature,
+	(s_hs_builtin_signature *)&g_hs_unit_starting_profile_signature,
+	(s_hs_builtin_signature *)&g_hs_weapon_force_trigger_signature,
+	(s_hs_builtin_signature *)&g_hs_weapon_enable_output_signature,
+	(s_hs_builtin_signature *)&g_hs_machine_lock_override_signature,
+	(s_hs_builtin_signature *)&g_hs_device_change_power_signature,
+	(s_hs_builtin_signature *)&g_hs_device_get_power_signature,
+	(s_hs_builtin_signature *)&g_hs_device_request_position_signature,
+	(s_hs_builtin_signature *)&g_hs_device_get_position_signature,
+	(s_hs_builtin_signature *)&g_hs_device_snap_position_signature,
+	(s_hs_builtin_signature *)&g_hs_device_group_value_signature,
+	(s_hs_builtin_signature *)&g_hs_device_group_request_signature,
+	(s_hs_builtin_signature *)&g_hs_device_group_snap_signature,
+	(s_hs_builtin_signature *)&g_hs_machine_one_sided_signature,
+	(s_hs_builtin_signature *)&g_hs_door_auto_open_signature,
+	(s_hs_builtin_signature *)&g_hs_door_auto_close_signature,
+	(s_hs_builtin_signature *)&g_hs_device_group_limit_signature,
+	(s_hs_builtin_signature *)&g_hs_device_position_animation_signature,
+	(s_hs_builtin_signature *)&g_hs_device_power_animation_signature,
+	(s_hs_builtin_signature *)&g_hs_device_animate_position_signature,
+	(s_hs_builtin_signature *)&g_hs_device_animate_power_signature,
 	(s_hs_builtin_signature *)&g_44c5c0,
 	(s_hs_builtin_signature *)&g_44c5d0,
 	(s_hs_builtin_signature *)&g_44c5e0,
@@ -1324,239 +1324,239 @@ s_hs_builtin_signature *g_4744e0[911] =
 	(s_hs_builtin_signature *)&g_44c614,
 	(s_hs_builtin_signature *)&g_44c628,
 	(s_hs_builtin_signature *)&g_44c638,
-	(s_hs_builtin_signature *)&g_44c64c,
-	(s_hs_builtin_signature *)&g_44c660,
-	(s_hs_builtin_signature *)&g_44c670,
-	(s_hs_builtin_signature *)&g_44c684,
+	(s_hs_builtin_signature *)&g_hs_ai_set_enabled_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_is_enabled_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_allow_grenades_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_allow_vocalizations_signature,
 	(s_hs_builtin_signature *)&g_44c698,
 	(s_hs_builtin_signature *)&g_44c6a8,
-	(s_hs_builtin_signature *)&g_44c6bc,
-	(s_hs_builtin_signature *)&g_44c6d0,
-	(s_hs_builtin_signature *)&g_44c6e4,
-	(s_hs_builtin_signature *)&g_44c6f8,
-	(s_hs_builtin_signature *)&g_44c70c,
-	(s_hs_builtin_signature *)&g_44c720,
-	(s_hs_builtin_signature *)&g_44c734,
-	(s_hs_builtin_signature *)&g_44c748,
-	(s_hs_builtin_signature *)&g_44c75c,
-	(s_hs_builtin_signature *)&g_44c770,
-	(s_hs_builtin_signature *)&g_44c784,
-	(s_hs_builtin_signature *)&g_44c798,
-	(s_hs_builtin_signature *)&g_44c7ac,
-	(s_hs_builtin_signature *)&g_44c7c0,
-	(s_hs_builtin_signature *)&g_44c7d4,
-	(s_hs_builtin_signature *)&g_44c7e4,
+	(s_hs_builtin_signature *)&g_hs_ai_get_object_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_get_unit_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_attach_unit_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_attach_list_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_detach_unit_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_detach_list_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_spawn_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_spawn_counted_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_spawn_aboard_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_prevent_death_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_vitality_floor_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_kill_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_reactionless_kill_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_erase_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_erase_all_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_allow_cleanup_signature,
 	(s_hs_builtin_signature *)&g_44c7f8,
 	(s_hs_builtin_signature *)&g_44c80c,
-	(s_hs_builtin_signature *)&g_44c81c,
-	(s_hs_builtin_signature *)&g_44c830,
-	(s_hs_builtin_signature *)&g_44c844,
-	(s_hs_builtin_signature *)&g_44c858,
-	(s_hs_builtin_signature *)&g_44c86c,
-	(s_hs_builtin_signature *)&g_44c880,
-	(s_hs_builtin_signature *)&g_44c894,
-	(s_hs_builtin_signature *)&g_44c8a8,
-	(s_hs_builtin_signature *)&g_44c8bc,
-	(s_hs_builtin_signature *)&g_44c8d0,
-	(s_hs_builtin_signature *)&g_44c8e4,
-	(s_hs_builtin_signature *)&g_44c8f8,
-	(s_hs_builtin_signature *)&g_44c90c,
-	(s_hs_builtin_signature *)&g_44c920,
-	(s_hs_builtin_signature *)&g_44c934,
-	(s_hs_builtin_signature *)&g_44c948,
+	(s_hs_builtin_signature *)&g_hs_ai_set_deaf_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_suppress_perception_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_reveal_actors_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_reveal_object_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_set_camouflage_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_close_approach_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_transfer_squad_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_create_alliance_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_remove_alliance_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_actor_control_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_list_control_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_ignore_units_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_target_priority_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_relocate_disabled_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_replenish_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_keep_active_signature,
 	(s_hs_builtin_signature *)&g_44c95c,
 	(s_hs_builtin_signature *)&g_44c970,
 	(s_hs_builtin_signature *)&g_44c984,
-	(s_hs_builtin_signature *)&g_44c994,
-	(s_hs_builtin_signature *)&g_44c9a8,
+	(s_hs_builtin_signature *)&g_hs_ai_enable_pursuit_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_set_team_signature,
 	(s_hs_builtin_signature *)&g_44c9bc,
 	(s_hs_builtin_signature *)&g_44c9d0,
-	(s_hs_builtin_signature *)&g_44c9e4,
-	(s_hs_builtin_signature *)&g_44c9f8,
-	(s_hs_builtin_signature *)&g_44ca0c,
-	(s_hs_builtin_signature *)&g_44ca20,
-	(s_hs_builtin_signature *)&g_44ca34,
-	(s_hs_builtin_signature *)&g_44ca48,
-	(s_hs_builtin_signature *)&g_44ca5c,
-	(s_hs_builtin_signature *)&g_44ca70,
-	(s_hs_builtin_signature *)&g_44ca84,
-	(s_hs_builtin_signature *)&g_44ca98,
-	(s_hs_builtin_signature *)&g_44caac,
-	(s_hs_builtin_signature *)&g_44cac0,
+	(s_hs_builtin_signature *)&g_hs_ai_combatants_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_population_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_population_ratio_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_vitality_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_swarm_count_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_nonswarm_count_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_objects_signature,
+	(s_hs_builtin_signature *)&g_hs_alliance_is_broken_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_assign_orders_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_spawn_count_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_from_object_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_trigger_test_signature,
 	(s_hs_builtin_signature *)&g_44cad4,
 	(s_hs_builtin_signature *)&g_44cae4,
-	(s_hs_builtin_signature *)&g_44caf4,
-	(s_hs_builtin_signature *)&g_44cb08,
-	(s_hs_builtin_signature *)&g_44cb1c,
-	(s_hs_builtin_signature *)&g_44cb34,
-	(s_hs_builtin_signature *)&g_44cb48,
-	(s_hs_builtin_signature *)&g_44cb60,
-	(s_hs_builtin_signature *)&g_44cb74,
-	(s_hs_builtin_signature *)&g_44cb8c,
-	(s_hs_builtin_signature *)&g_44cba0,
-	(s_hs_builtin_signature *)&g_44cbb4,
-	(s_hs_builtin_signature *)&g_44cbc8,
-	(s_hs_builtin_signature *)&g_44cbdc,
-	(s_hs_builtin_signature *)&g_44cbf0,
-	(s_hs_builtin_signature *)&g_44cc04,
-	(s_hs_builtin_signature *)&g_44cc18,
-	(s_hs_builtin_signature *)&g_44cc2c,
-	(s_hs_builtin_signature *)&g_44cc40,
-	(s_hs_builtin_signature *)&g_44cc54,
+	(s_hs_builtin_signature *)&g_hs_ai_actor_transport_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_starting_vehicle_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_reserve_seat_signature,
+	(s_hs_builtin_signature *)&g_hs_reserve_all_seats_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_board_seats_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_board_vehicle_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_load_seats_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_load_vehicle_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_squad_boarding_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_exit_seats_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_exit_vehicles_signature,
+	(s_hs_builtin_signature *)&g_hs_vehicle_is_overturned_signature,
+	(s_hs_builtin_signature *)&g_hs_vehicle_request_flip_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_maximum_alertness_signature,
+	(s_hs_builtin_signature *)&g_hs_flock_activate_signature,
+	(s_hs_builtin_signature *)&g_hs_flock_deactivate_signature,
+	(s_hs_builtin_signature *)&g_hs_flock_create_signature,
+	(s_hs_builtin_signature *)&g_hs_flock_delete_signature,
 	(s_hs_builtin_signature *)&g_44cc68,
-	(s_hs_builtin_signature *)&g_44cc78,
-	(s_hs_builtin_signature *)&g_44cc8c,
-	(s_hs_builtin_signature *)&g_44cca0,
-	(s_hs_builtin_signature *)&g_44ccb4,
-	(s_hs_builtin_signature *)&g_44ccc8,
-	(s_hs_builtin_signature *)&g_44cce0,
-	(s_hs_builtin_signature *)&g_44ccf8,
-	(s_hs_builtin_signature *)&g_44cd14,
-	(s_hs_builtin_signature *)&g_44cd28,
-	(s_hs_builtin_signature *)&g_44cd3c,
-	(s_hs_builtin_signature *)&g_44cd50,
-	(s_hs_builtin_signature *)&g_44cd68,
-	(s_hs_builtin_signature *)&g_44cd80,
-	(s_hs_builtin_signature *)&g_44cd94,
-	(s_hs_builtin_signature *)&g_44cda8,
-	(s_hs_builtin_signature *)&g_44cdbc,
-	(s_hs_builtin_signature *)&g_44cdd0,
-	(s_hs_builtin_signature *)&g_44cde4,
-	(s_hs_builtin_signature *)&g_44cdf8,
-	(s_hs_builtin_signature *)&g_44ce0c,
-	(s_hs_builtin_signature *)&g_44ce20,
-	(s_hs_builtin_signature *)&g_44ce34,
-	(s_hs_builtin_signature *)&g_44ce48,
-	(s_hs_builtin_signature *)&g_44ce5c,
-	(s_hs_builtin_signature *)&g_44ce74,
-	(s_hs_builtin_signature *)&g_44ce88,
-	(s_hs_builtin_signature *)&g_44ce9c,
-	(s_hs_builtin_signature *)&g_44ceb0,
-	(s_hs_builtin_signature *)&g_44cec4,
-	(s_hs_builtin_signature *)&g_44ced8,
-	(s_hs_builtin_signature *)&g_44cef0,
-	(s_hs_builtin_signature *)&g_44cf04,
-	(s_hs_builtin_signature *)&g_44cf18,
-	(s_hs_builtin_signature *)&g_44cf2c,
-	(s_hs_builtin_signature *)&g_44cf3c,
-	(s_hs_builtin_signature *)&g_44cf50,
-	(s_hs_builtin_signature *)&g_44cf64,
-	(s_hs_builtin_signature *)&g_44cf78,
-	(s_hs_builtin_signature *)&g_44cf8c,
-	(s_hs_builtin_signature *)&g_44cfa0,
-	(s_hs_builtin_signature *)&g_44cfb4,
-	(s_hs_builtin_signature *)&g_44cfc8,
-	(s_hs_builtin_signature *)&g_44cfdc,
-	(s_hs_builtin_signature *)&g_44cff0,
-	(s_hs_builtin_signature *)&g_44d008,
-	(s_hs_builtin_signature *)&g_44d01c,
-	(s_hs_builtin_signature *)&g_44d030,
-	(s_hs_builtin_signature *)&g_44d044,
-	(s_hs_builtin_signature *)&g_44d058,
-	(s_hs_builtin_signature *)&g_44d06c,
-	(s_hs_builtin_signature *)&g_44d080,
-	(s_hs_builtin_signature *)&g_44d094,
-	(s_hs_builtin_signature *)&g_44d0a8,
-	(s_hs_builtin_signature *)&g_44d0bc,
-	(s_hs_builtin_signature *)&g_44d0d0,
-	(s_hs_builtin_signature *)&g_44d0e4,
-	(s_hs_builtin_signature *)&g_44d0fc,
-	(s_hs_builtin_signature *)&g_44d110,
-	(s_hs_builtin_signature *)&g_44d128,
-	(s_hs_builtin_signature *)&g_44d138,
-	(s_hs_builtin_signature *)&g_44d14c,
-	(s_hs_builtin_signature *)&g_44d160,
-	(s_hs_builtin_signature *)&g_44d174,
-	(s_hs_builtin_signature *)&g_44d188,
-	(s_hs_builtin_signature *)&g_44d19c,
-	(s_hs_builtin_signature *)&g_44d1b0,
-	(s_hs_builtin_signature *)&g_44d1c4,
-	(s_hs_builtin_signature *)&g_44d1d8,
-	(s_hs_builtin_signature *)&g_44d1ec,
-	(s_hs_builtin_signature *)&g_44d200,
-	(s_hs_builtin_signature *)&g_44d218,
-	(s_hs_builtin_signature *)&g_44d22c,
-	(s_hs_builtin_signature *)&g_44d244,
-	(s_hs_builtin_signature *)&g_44d25c,
-	(s_hs_builtin_signature *)&g_44d274,
-	(s_hs_builtin_signature *)&g_44d28c,
-	(s_hs_builtin_signature *)&g_44d29c,
-	(s_hs_builtin_signature *)&g_44d2b0,
-	(s_hs_builtin_signature *)&g_44d2c4,
-	(s_hs_builtin_signature *)&g_44d2d8,
-	(s_hs_builtin_signature *)&g_44d2ec,
-	(s_hs_builtin_signature *)&g_44d300,
-	(s_hs_builtin_signature *)&g_44d314,
-	(s_hs_builtin_signature *)&g_44d328,
-	(s_hs_builtin_signature *)&g_44d33c,
-	(s_hs_builtin_signature *)&g_44d350,
-	(s_hs_builtin_signature *)&g_44d364,
-	(s_hs_builtin_signature *)&g_44d378,
-	(s_hs_builtin_signature *)&g_44d38c,
-	(s_hs_builtin_signature *)&g_44d3a0,
-	(s_hs_builtin_signature *)&g_44d3b4,
-	(s_hs_builtin_signature *)&g_44d3c8,
-	(s_hs_builtin_signature *)&g_44d3dc,
-	(s_hs_builtin_signature *)&g_44d3f0,
-	(s_hs_builtin_signature *)&g_44d408,
-	(s_hs_builtin_signature *)&g_44d41c,
-	(s_hs_builtin_signature *)&g_44d434,
-	(s_hs_builtin_signature *)&g_44d450,
-	(s_hs_builtin_signature *)&g_44d464,
+	(s_hs_builtin_signature *)&g_hs_ai_request_cover_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_speak_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_address_player_signature,
+	(s_hs_builtin_signature *)&g_hs_object_speak_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_solo_scene_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_pair_scene_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_trio_scene_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_replace_scripts_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_enqueue_script_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_push_script_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_pair_script_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_trio_script_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_script_running_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_script_queued_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_script_count_signature,
+	(s_hs_builtin_signature *)&g_hs_command_select_role_signature,
+	(s_hs_builtin_signature *)&g_hs_command_select_participant_signature,
+	(s_hs_builtin_signature *)&g_hs_command_transfer_replace_signature,
+	(s_hs_builtin_signature *)&g_hs_command_transfer_push_signature,
+	(s_hs_builtin_signature *)&g_hs_command_transfer_enqueue_signature,
+	(s_hs_builtin_signature *)&g_hs_command_approach_point_signature,
+	(s_hs_builtin_signature *)&g_hs_command_approach_radius_signature,
+	(s_hs_builtin_signature *)&g_hs_command_approach_turn_signature,
+	(s_hs_builtin_signature *)&g_hs_approach_turn_radius_signature,
+	(s_hs_builtin_signature *)&g_hs_command_approach_exact_signature,
+	(s_hs_builtin_signature *)&g_hs_approach_exact_radius_signature,
+	(s_hs_builtin_signature *)&g_hs_command_move_point_signature,
+	(s_hs_builtin_signature *)&g_hs_command_move_speed_signature,
+	(s_hs_builtin_signature *)&g_hs_command_move_facing_signature,
+	(s_hs_builtin_signature *)&g_hs_move_facing_speed_signature,
+	(s_hs_builtin_signature *)&g_hs_command_move_turn_signature,
+	(s_hs_builtin_signature *)&g_hs_command_start_move_signature,
+	(s_hs_builtin_signature *)&g_hs_command_move_nearest_signature,
+	(s_hs_builtin_signature *)&g_hs_command_is_moving_signature,
+	(s_hs_builtin_signature *)&g_hs_command_aim_point_signature,
+	(s_hs_builtin_signature *)&g_hs_command_aim_player_signature,
+	(s_hs_builtin_signature *)&g_hs_command_aim_object_signature,
+	(s_hs_builtin_signature *)&g_hs_command_target_point_signature,
+	(s_hs_builtin_signature *)&g_hs_command_target_player_signature,
+	(s_hs_builtin_signature *)&g_hs_command_target_object_signature,
+	(s_hs_builtin_signature *)&g_hs_command_face_point_signature,
+	(s_hs_builtin_signature *)&g_hs_command_face_player_signature,
+	(s_hs_builtin_signature *)&g_hs_command_face_object_signature,
+	(s_hs_builtin_signature *)&g_hs_command_move_heading_signature,
+	(s_hs_builtin_signature *)&g_hs_command_wait_signature,
+	(s_hs_builtin_signature *)&g_hs_command_set_firing_signature,
+	(s_hs_builtin_signature *)&g_hs_command_object_fire_signature,
+	(s_hs_builtin_signature *)&g_hs_command_point_fire_signature,
+	(s_hs_builtin_signature *)&g_hs_command_set_speed_signature,
+	(s_hs_builtin_signature *)&g_hs_command_throw_grenade_signature,
+	(s_hs_builtin_signature *)&g_hs_command_jump_angle_signature,
+	(s_hs_builtin_signature *)&g_hs_command_jump_velocity_signature,
+	(s_hs_builtin_signature *)&g_hs_command_dialogue_wait_signature,
+	(s_hs_builtin_signature *)&g_hs_command_play_sound_signature,
+	(s_hs_builtin_signature *)&g_hs_command_timed_sound_signature,
+	(s_hs_builtin_signature *)&g_hs_command_scaled_sound_signature,
+	(s_hs_builtin_signature *)&g_hs_command_stop_sound_signature,
+	(s_hs_builtin_signature *)&g_hs_command_play_animation_signature,
+	(s_hs_builtin_signature *)&g_hs_command_stop_animation_signature,
+	(s_hs_builtin_signature *)&g_hs_command_speak_signature,
+	(s_hs_builtin_signature *)&g_hs_command_kill_actor_signature,
+	(s_hs_builtin_signature *)&g_hs_command_teleport_actor_signature,
+	(s_hs_builtin_signature *)&g_hs_command_yield_integers_signature,
+	(s_hs_builtin_signature *)&g_hs_command_animation_mode_signature,
+	(s_hs_builtin_signature *)&g_hs_command_crouch_signature,
+	(s_hs_builtin_signature *)&g_hs_command_timed_crouch_signature,
+	(s_hs_builtin_signature *)&g_hs_command_yield_real_signature,
+	(s_hs_builtin_signature *)&g_hs_command_enter_vehicle_signature,
+	(s_hs_builtin_signature *)&g_hs_command_run_behavior_signature,
+	(s_hs_builtin_signature *)&g_hs_command_set_formation_signature,
+	(s_hs_builtin_signature *)&g_hs_command_deploy_signature,
+	(s_hs_builtin_signature *)&g_hs_command_approach_object_signature,
+	(s_hs_builtin_signature *)&g_hs_command_follow_object_signature,
+	(s_hs_builtin_signature *)&g_hs_command_approach_player_signature,
+	(s_hs_builtin_signature *)&g_hs_command_follow_player_signature,
+	(s_hs_builtin_signature *)&g_hs_command_stop_following_signature,
+	(s_hs_builtin_signature *)&g_hs_command_ignore_obstacles_signature,
+	(s_hs_builtin_signature *)&g_hs_command_flight_turn_signature,
+	(s_hs_builtin_signature *)&g_hs_command_vehicle_speed_signature,
+	(s_hs_builtin_signature *)&g_hs_command_boost_signature,
+	(s_hs_builtin_signature *)&g_hs_command_alert_exit_signature,
+	(s_hs_builtin_signature *)&g_hs_command_damage_exit_signature,
+	(s_hs_builtin_signature *)&g_hs_command_alert_limit_signature,
+	(s_hs_builtin_signature *)&g_hs_command_allow_targeting_signature,
+	(s_hs_builtin_signature *)&g_hs_command_allow_looking_signature,
+	(s_hs_builtin_signature *)&g_hs_command_allow_movement_signature,
+	(s_hs_builtin_signature *)&g_hs_command_allow_vocalizations_signature,
+	(s_hs_builtin_signature *)&g_hs_command_suppress_vocalizations_signature,
+	(s_hs_builtin_signature *)&g_hs_command_set_style_signature,
+	(s_hs_builtin_signature *)&g_hs_command_override_alertness_signature,
+	(s_hs_builtin_signature *)&g_hs_command_retry_path_signature,
+	(s_hs_builtin_signature *)&g_hs_camera_toggle_control_signature,
+	(s_hs_builtin_signature *)&g_hs_camera_set_point_signature,
+	(s_hs_builtin_signature *)&g_hs_camera_relative_point_signature,
+	(s_hs_builtin_signature *)&g_hs_camera_animation_signature,
+	(s_hs_builtin_signature *)&g_hs_camera_relative_animation_signature,
+	(s_hs_builtin_signature *)&g_hs_camera_predict_frame_signature,
+	(s_hs_builtin_signature *)&g_hs_camera_predict_point_signature,
+	(s_hs_builtin_signature *)&g_hs_camera_first_person_signature,
 	(s_hs_builtin_signature *)&g_44d478,
 	(s_hs_builtin_signature *)&g_44d48c,
-	(s_hs_builtin_signature *)&g_44d49c,
-	(s_hs_builtin_signature *)&g_44d4ac,
-	(s_hs_builtin_signature *)&g_44d4c0,
-	(s_hs_builtin_signature *)&g_44d4d4,
+	(s_hs_builtin_signature *)&g_hs_camera_duration_signature,
+	(s_hs_builtin_signature *)&g_hs_camera_view_angle_signature,
+	(s_hs_builtin_signature *)&g_hs_camera_constant_pan_signature,
+	(s_hs_builtin_signature *)&g_hs_camera_profiled_pan_signature,
 	(s_hs_builtin_signature *)&g_44d4f4,
 	(s_hs_builtin_signature *)&g_44d504,
 	(s_hs_builtin_signature *)&g_44d514,
 	(s_hs_builtin_signature *)&g_44d528,
 	(s_hs_builtin_signature *)&g_44d53c,
-	(s_hs_builtin_signature *)&g_44d550,
-	(s_hs_builtin_signature *)&g_44d560,
-	(s_hs_builtin_signature *)&g_44d570,
-	(s_hs_builtin_signature *)&g_44d584,
-	(s_hs_builtin_signature *)&g_44d598,
-	(s_hs_builtin_signature *)&g_44d5a8,
-	(s_hs_builtin_signature *)&g_44d5b8,
-	(s_hs_builtin_signature *)&g_44d5cc,
-	(s_hs_builtin_signature *)&g_44d5e0,
-	(s_hs_builtin_signature *)&g_44d5f0,
-	(s_hs_builtin_signature *)&g_44d600,
-	(s_hs_builtin_signature *)&g_44d614,
-	(s_hs_builtin_signature *)&g_44d624,
-	(s_hs_builtin_signature *)&g_44d634,
-	(s_hs_builtin_signature *)&g_44d644,
-	(s_hs_builtin_signature *)&g_44d654,
-	(s_hs_builtin_signature *)&g_44d664,
-	(s_hs_builtin_signature *)&g_44d674,
-	(s_hs_builtin_signature *)&g_44d684,
-	(s_hs_builtin_signature *)&g_44d694,
-	(s_hs_builtin_signature *)&g_44d6a4,
-	(s_hs_builtin_signature *)&g_44d6b4,
-	(s_hs_builtin_signature *)&g_44d6c4,
-	(s_hs_builtin_signature *)&g_44d6d4,
-	(s_hs_builtin_signature *)&g_44d6e4,
-	(s_hs_builtin_signature *)&g_44d6f4,
-	(s_hs_builtin_signature *)&g_44d704,
-	(s_hs_builtin_signature *)&g_44d714,
-	(s_hs_builtin_signature *)&g_44d724,
-	(s_hs_builtin_signature *)&g_44d734,
-	(s_hs_builtin_signature *)&g_44d744,
-	(s_hs_builtin_signature *)&g_44d754,
-	(s_hs_builtin_signature *)&g_44d764,
-	(s_hs_builtin_signature *)&g_44d774,
-	(s_hs_builtin_signature *)&g_44d784,
-	(s_hs_builtin_signature *)&g_44d794,
-	(s_hs_builtin_signature *)&g_44d7a4,
-	(s_hs_builtin_signature *)&g_44d7b4,
+	(s_hs_builtin_signature *)&g_hs_game_clamped_difficulty_signature,
+	(s_hs_builtin_signature *)&g_hs_game_difficulty_signature,
+	(s_hs_builtin_signature *)&g_hs_game_focus_object_signature,
+	(s_hs_builtin_signature *)&g_hs_game_focus_point_signature,
+	(s_hs_builtin_signature *)&g_hs_game_clear_focus_signature,
+	(s_hs_builtin_signature *)&g_hs_players_reset_zoom_signature,
+	(s_hs_builtin_signature *)&g_hs_players_enable_control_signature,
+	(s_hs_builtin_signature *)&g_hs_player_look_only_signature,
+	(s_hs_builtin_signature *)&g_hs_player_flashlight_query_signature,
+	(s_hs_builtin_signature *)&g_hs_player_camouflage_query_signature,
+	(s_hs_builtin_signature *)&g_hs_player_enable_look_signature,
+	(s_hs_builtin_signature *)&g_hs_player_reset_actions_signature,
+	(s_hs_builtin_signature *)&g_hs_player_jump_query_signature,
+	(s_hs_builtin_signature *)&g_hs_player_trigger_query_signature,
+	(s_hs_builtin_signature *)&g_hs_player_grenade_throw_signature,
+	(s_hs_builtin_signature *)&g_hs_player_light_toggle_signature,
+	(s_hs_builtin_signature *)&g_hs_player_zoom_request_signature,
+	(s_hs_builtin_signature *)&g_hs_player_weapon_switch_signature,
+	(s_hs_builtin_signature *)&g_hs_player_grenade_switch_signature,
+	(s_hs_builtin_signature *)&g_hs_player_melee_query_signature,
+	(s_hs_builtin_signature *)&g_hs_player_primary_interaction_signature,
+	(s_hs_builtin_signature *)&g_hs_player_confirm_query_signature,
+	(s_hs_builtin_signature *)&g_hs_player_cancel_query_signature,
+	(s_hs_builtin_signature *)&g_hs_player_positive_yaw_signature,
+	(s_hs_builtin_signature *)&g_hs_player_negative_yaw_signature,
+	(s_hs_builtin_signature *)&g_hs_player_positive_pitch_signature,
+	(s_hs_builtin_signature *)&g_hs_player_negative_pitch_signature,
+	(s_hs_builtin_signature *)&g_hs_player_look_query_signature,
+	(s_hs_builtin_signature *)&g_hs_player_movement_query_signature,
+	(s_hs_builtin_signature *)&g_hs_player_left_trigger_signature,
+	(s_hs_builtin_signature *)&g_hs_player_right_trigger_signature,
+	(s_hs_builtin_signature *)&g_hs_player_looking_up_signature,
+	(s_hs_builtin_signature *)&g_hs_player_looking_down_signature,
+	(s_hs_builtin_signature *)&g_hs_force_positive_yaw_signature,
+	(s_hs_builtin_signature *)&g_hs_force_negative_yaw_signature,
+	(s_hs_builtin_signature *)&g_hs_player_unlock_pitch_signature,
+	(s_hs_builtin_signature *)&g_hs_player_positive_zoom_signature,
+	(s_hs_builtin_signature *)&g_hs_player_negative_zoom_signature,
 	(s_hs_builtin_signature *)&g_44d7c4,
 	(s_hs_builtin_signature *)&g_44d7d8,
-	(s_hs_builtin_signature *)&g_44d7e8,
-	(s_hs_builtin_signature *)&g_44d7fc,
-	(s_hs_builtin_signature *)&g_44d810,
+	(s_hs_builtin_signature *)&g_hs_bsp_switch_index_signature,
+	(s_hs_builtin_signature *)&g_hs_bsp_switch_reference_signature,
+	(s_hs_builtin_signature *)&g_hs_current_bsp_signature,
 	(s_hs_builtin_signature *)&g_44d820,
 	(s_hs_builtin_signature *)&g_44d834,
 	(s_hs_builtin_signature *)&g_44d844,
@@ -1576,7 +1576,7 @@ s_hs_builtin_signature *g_4744e0[911] =
 	(s_hs_builtin_signature *)&g_44d95c,
 	(s_hs_builtin_signature *)&g_44d970,
 	(s_hs_builtin_signature *)&g_44d984,
-	(s_hs_builtin_signature *)&g_44d998,
+	(s_hs_builtin_signature *)&g_hs_game_speed_ramp_signature,
 	(s_hs_builtin_signature *)&g_44d9b0,
 	(s_hs_builtin_signature *)&g_44d9c0,
 	(s_hs_builtin_signature *)&g_44d9d0,
@@ -1598,32 +1598,32 @@ s_hs_builtin_signature *g_4744e0[911] =
 	(s_hs_builtin_signature *)&g_44daec,
 	(s_hs_builtin_signature *)&g_44dafc,
 	(s_hs_builtin_signature *)&g_44db0c,
-	(s_hs_builtin_signature *)&g_44db20,
-	(s_hs_builtin_signature *)&g_44db38,
-	(s_hs_builtin_signature *)&g_44db50,
-	(s_hs_builtin_signature *)&g_44db60,
-	(s_hs_builtin_signature *)&g_44db70,
-	(s_hs_builtin_signature *)&g_44db80,
-	(s_hs_builtin_signature *)&g_44db90,
-	(s_hs_builtin_signature *)&g_44dba4,
-	(s_hs_builtin_signature *)&g_44dbb8,
-	(s_hs_builtin_signature *)&g_44dbcc,
-	(s_hs_builtin_signature *)&g_44dbe0,
-	(s_hs_builtin_signature *)&g_44dbf4,
+	(s_hs_builtin_signature *)&g_hs_fade_from_color_signature,
+	(s_hs_builtin_signature *)&g_hs_fade_to_color_signature,
+	(s_hs_builtin_signature *)&g_hs_cutscene_begin_signature,
+	(s_hs_builtin_signature *)&g_hs_cutscene_end_signature,
+	(s_hs_builtin_signature *)&g_hs_cutscene_allow_revert_signature,
+	(s_hs_builtin_signature *)&g_hs_cutscene_block_revert_signature,
+	(s_hs_builtin_signature *)&g_hs_cutscene_set_letterbox_signature,
+	(s_hs_builtin_signature *)&g_hs_cutscene_snap_letterbox_signature,
+	(s_hs_builtin_signature *)&g_hs_cutscene_show_title_signature,
+	(s_hs_builtin_signature *)&g_hs_cutscene_schedule_title_signature,
+	(s_hs_builtin_signature *)&g_hs_cutscene_skip_placement_signature,
+	(s_hs_builtin_signature *)&g_hs_cutscene_show_subtitle_signature,
 	(s_hs_builtin_signature *)&g_44dc08,
 	(s_hs_builtin_signature *)&g_44dc18,
-	(s_hs_builtin_signature *)&g_44dc2c,
-	(s_hs_builtin_signature *)&g_44dc3c,
-	(s_hs_builtin_signature *)&g_44dc50,
-	(s_hs_builtin_signature *)&g_44dc60,
+	(s_hs_builtin_signature *)&g_hs_game_finish_signature,
+	(s_hs_builtin_signature *)&g_hs_game_revert_countdown_signature,
+	(s_hs_builtin_signature *)&g_hs_game_request_revert_signature,
+	(s_hs_builtin_signature *)&g_hs_game_shared_campaign_signature,
 	(s_hs_builtin_signature *)&g_44dc70,
-	(s_hs_builtin_signature *)&g_44dc80,
+	(s_hs_builtin_signature *)&g_hs_lights_set_switch_signature,
 	(s_hs_builtin_signature *)&g_44dc94,
 	(s_hs_builtin_signature *)&g_44dca4,
 	(s_hs_builtin_signature *)&g_44dcb4,
 	(s_hs_builtin_signature *)&g_44dcc8,
-	(s_hs_builtin_signature *)&g_44dcdc,
-	(s_hs_builtin_signature *)&g_44dcec,
+	(s_hs_builtin_signature *)&g_hs_load_default_core_signature,
+	(s_hs_builtin_signature *)&g_hs_load_named_core_signature,
 	(s_hs_builtin_signature *)&g_44dd00,
 	(s_hs_builtin_signature *)&g_44dd10,
 	(s_hs_builtin_signature *)&g_44dd24,
@@ -1631,65 +1631,65 @@ s_hs_builtin_signature *g_4744e0[911] =
 	(s_hs_builtin_signature *)&g_44dd48,
 	(s_hs_builtin_signature *)&g_44dd5c,
 	(s_hs_builtin_signature *)&g_44dd70,
-	(s_hs_builtin_signature *)&g_44dd80,
-	(s_hs_builtin_signature *)&g_44dd90,
-	(s_hs_builtin_signature *)&g_44dda0,
-	(s_hs_builtin_signature *)&g_44ddb0,
-	(s_hs_builtin_signature *)&g_44ddc0,
-	(s_hs_builtin_signature *)&g_44ddd0,
-	(s_hs_builtin_signature *)&g_44dde0,
-	(s_hs_builtin_signature *)&g_44ddf0,
-	(s_hs_builtin_signature *)&g_44de00,
+	(s_hs_builtin_signature *)&g_hs_checkpoint_can_save_signature,
+	(s_hs_builtin_signature *)&g_hs_checkpoint_projectile_check_signature,
+	(s_hs_builtin_signature *)&g_hs_checkpoint_combat_check_signature,
+	(s_hs_builtin_signature *)&g_hs_checkpoint_request_signature,
+	(s_hs_builtin_signature *)&g_hs_checkpoint_cancel_signature,
+	(s_hs_builtin_signature *)&g_hs_checkpoint_wait_signature,
+	(s_hs_builtin_signature *)&g_hs_checkpoint_force_signature,
+	(s_hs_builtin_signature *)&g_hs_checkpoint_is_pending_signature,
+	(s_hs_builtin_signature *)&g_hs_checkpoint_is_current_signature,
 	(s_hs_builtin_signature *)&g_44de10,
-	(s_hs_builtin_signature *)&g_44de30,
-	(s_hs_builtin_signature *)&g_44de44,
-	(s_hs_builtin_signature *)&g_44de5c,
-	(s_hs_builtin_signature *)&g_44de74,
-	(s_hs_builtin_signature *)&g_44de90,
-	(s_hs_builtin_signature *)&g_44dea8,
-	(s_hs_builtin_signature *)&g_44debc,
-	(s_hs_builtin_signature *)&g_44ded0,
-	(s_hs_builtin_signature *)&g_44dee4,
-	(s_hs_builtin_signature *)&g_44def8,
-	(s_hs_builtin_signature *)&g_44df10,
-	(s_hs_builtin_signature *)&g_44df24,
-	(s_hs_builtin_signature *)&g_44df3c,
-	(s_hs_builtin_signature *)&g_44df50,
-	(s_hs_builtin_signature *)&g_44df64,
-	(s_hs_builtin_signature *)&g_44df78,
+	(s_hs_builtin_signature *)&g_hs_sound_preload_signature,
+	(s_hs_builtin_signature *)&g_hs_sound_play_multiple_signature,
+	(s_hs_builtin_signature *)&g_hs_sound_play_impulse_signature,
+	(s_hs_builtin_signature *)&g_hs_sound_impulse_gains_signature,
+	(s_hs_builtin_signature *)&g_hs_sound_labeled_impulse_signature,
+	(s_hs_builtin_signature *)&g_hs_sound_time_left_signature,
+	(s_hs_builtin_signature *)&g_hs_sound_interval_remaining_signature,
+	(s_hs_builtin_signature *)&g_hs_sound_permutation_time_signature,
+	(s_hs_builtin_signature *)&g_hs_sound_end_impulse_signature,
+	(s_hs_builtin_signature *)&g_hs_sound_angular_playback_signature,
+	(s_hs_builtin_signature *)&g_hs_looping_sound_preload_signature,
+	(s_hs_builtin_signature *)&g_hs_looping_sound_start_signature,
+	(s_hs_builtin_signature *)&g_hs_looping_sound_stop_signature,
+	(s_hs_builtin_signature *)&g_hs_looping_sound_fadeout_signature,
+	(s_hs_builtin_signature *)&g_hs_looping_sound_scale_signature,
+	(s_hs_builtin_signature *)&g_hs_looping_sound_alternate_signature,
 	(s_hs_builtin_signature *)&g_44df8c,
 	(s_hs_builtin_signature *)&g_44df9c,
 	(s_hs_builtin_signature *)&g_44dfb0,
 	(s_hs_builtin_signature *)&g_44dfc4,
-	(s_hs_builtin_signature *)&g_44dfd8,
-	(s_hs_builtin_signature *)&g_44dff0,
-	(s_hs_builtin_signature *)&g_44e008,
+	(s_hs_builtin_signature *)&g_hs_sound_class_gain_signature,
+	(s_hs_builtin_signature *)&g_hs_sound_class_decibels_signature,
+	(s_hs_builtin_signature *)&g_hs_sound_class_ducking_signature,
 	(s_hs_builtin_signature *)&g_44e01c,
-	(s_hs_builtin_signature *)&g_44e030,
-	(s_hs_builtin_signature *)&g_44e044,
-	(s_hs_builtin_signature *)&g_44e058,
+	(s_hs_builtin_signature *)&g_hs_sound_effect_start_signature,
+	(s_hs_builtin_signature *)&g_hs_sound_effect_scale_signature,
+	(s_hs_builtin_signature *)&g_hs_vehicle_fixed_motion_signature,
 	(s_hs_builtin_signature *)&g_44e06c,
-	(s_hs_builtin_signature *)&g_44e080,
-	(s_hs_builtin_signature *)&g_44e094,
-	(s_hs_builtin_signature *)&g_44e0a8,
-	(s_hs_builtin_signature *)&g_44e0bc,
-	(s_hs_builtin_signature *)&g_44e0d0,
-	(s_hs_builtin_signature *)&g_44e0e4,
-	(s_hs_builtin_signature *)&g_44e0f8,
-	(s_hs_builtin_signature *)&g_44e108,
-	(s_hs_builtin_signature *)&g_44e11c,
-	(s_hs_builtin_signature *)&g_44e130,
-	(s_hs_builtin_signature *)&g_44e144,
-	(s_hs_builtin_signature *)&g_44e154,
-	(s_hs_builtin_signature *)&g_44e164,
-	(s_hs_builtin_signature *)&g_44e174,
-	(s_hs_builtin_signature *)&g_44e18c,
-	(s_hs_builtin_signature *)&g_44e1a4,
-	(s_hs_builtin_signature *)&g_44e1bc,
-	(s_hs_builtin_signature *)&g_44e1d4,
-	(s_hs_builtin_signature *)&g_44e1e8,
-	(s_hs_builtin_signature *)&g_44e1fc,
-	(s_hs_builtin_signature *)&g_44e210,
+	(s_hs_builtin_signature *)&g_hs_biped_ragdoll_death_signature,
+	(s_hs_builtin_signature *)&g_hs_hud_fade_signature,
+	(s_hs_builtin_signature *)&g_hs_hud_visibility_signature,
+	(s_hs_builtin_signature *)&g_hs_hud_enable_tutorials_signature,
+	(s_hs_builtin_signature *)&g_hs_hud_enable_messages_signature,
+	(s_hs_builtin_signature *)&g_hs_hud_tutorial_highlight_signature,
+	(s_hs_builtin_signature *)&g_hs_hud_highlight_restart_signature,
+	(s_hs_builtin_signature *)&g_hs_hud_hint_override_signature,
+	(s_hs_builtin_signature *)&g_hs_hud_hint_text_signature,
+	(s_hs_builtin_signature *)&g_hs_hud_enable_hints_signature,
+	(s_hs_builtin_signature *)&g_hs_hud_toggle_hint_signature,
+	(s_hs_builtin_signature *)&g_hs_hud_crouch_hint_signature,
+	(s_hs_builtin_signature *)&g_hs_hud_priority_hint_signature,
+	(s_hs_builtin_signature *)&g_hs_player_mark_flag_signature,
+	(s_hs_builtin_signature *)&g_hs_player_mark_object_signature,
+	(s_hs_builtin_signature *)&g_hs_team_mark_flag_signature,
+	(s_hs_builtin_signature *)&g_hs_team_mark_object_signature,
+	(s_hs_builtin_signature *)&g_hs_player_unmark_flag_signature,
+	(s_hs_builtin_signature *)&g_hs_player_unmark_object_signature,
+	(s_hs_builtin_signature *)&g_hs_team_unmark_flag_signature,
+	(s_hs_builtin_signature *)&g_hs_team_unmark_object_signature,
 	(s_hs_builtin_signature *)&g_44e224,
 	(s_hs_builtin_signature *)&g_44e234,
 	(s_hs_builtin_signature *)&g_44e248,
@@ -1697,11 +1697,11 @@ s_hs_builtin_signature *g_4744e0[911] =
 	(s_hs_builtin_signature *)&g_44e270,
 	(s_hs_builtin_signature *)&g_44e280,
 	(s_hs_builtin_signature *)&g_44e290,
-	(s_hs_builtin_signature *)&g_44e2a0,
-	(s_hs_builtin_signature *)&g_44e2b8,
-	(s_hs_builtin_signature *)&g_44e2d0,
-	(s_hs_builtin_signature *)&g_44e2e4,
-	(s_hs_builtin_signature *)&g_44e2f8,
+	(s_hs_builtin_signature *)&g_hs_camera_shake_translation_signature,
+	(s_hs_builtin_signature *)&g_hs_camera_shake_rotation_signature,
+	(s_hs_builtin_signature *)&g_hs_camera_shake_rumble_signature,
+	(s_hs_builtin_signature *)&g_hs_camera_shake_start_signature,
+	(s_hs_builtin_signature *)&g_hs_camera_shake_stop_signature,
 	(s_hs_builtin_signature *)&g_44e30c,
 	(s_hs_builtin_signature *)&g_44e320,
 	(s_hs_builtin_signature *)&g_44e334,
@@ -1710,15 +1710,15 @@ s_hs_builtin_signature *g_4744e0[911] =
 	(s_hs_builtin_signature *)&g_44e370,
 	(s_hs_builtin_signature *)&g_44e384,
 	(s_hs_builtin_signature *)&g_44e398,
-	(s_hs_builtin_signature *)&g_44e3ac,
-	(s_hs_builtin_signature *)&g_44e3bc,
-	(s_hs_builtin_signature *)&g_44e3d0,
-	(s_hs_builtin_signature *)&g_44e3e4,
-	(s_hs_builtin_signature *)&g_44e3f8,
-	(s_hs_builtin_signature *)&g_44e40c,
-	(s_hs_builtin_signature *)&g_44e424,
-	(s_hs_builtin_signature *)&g_44e438,
-	(s_hs_builtin_signature *)&g_44e44c,
+	(s_hs_builtin_signature *)&g_hs_hud_clear_messages_signature,
+	(s_hs_builtin_signature *)&g_hs_hud_set_tutorial_signature,
+	(s_hs_builtin_signature *)&g_hs_hud_start_message_signature,
+	(s_hs_builtin_signature *)&g_hs_hud_timer_start_signature,
+	(s_hs_builtin_signature *)&g_hs_hud_secondary_time_signature,
+	(s_hs_builtin_signature *)&g_hs_hud_timer_position_signature,
+	(s_hs_builtin_signature *)&g_hs_hud_timer_enable_signature,
+	(s_hs_builtin_signature *)&g_hs_hud_timer_pause_signature,
+	(s_hs_builtin_signature *)&g_hs_hud_timer_remaining_signature,
 	(s_hs_builtin_signature *)&g_44e45c,
 	(s_hs_builtin_signature *)&g_44e470,
 	(s_hs_builtin_signature *)&g_44e484,
@@ -1750,32 +1750,32 @@ s_hs_builtin_signature *g_4744e0[911] =
 	(s_hs_builtin_signature *)&g_44e6b8,
 	(s_hs_builtin_signature *)&g_44e6cc,
 	(s_hs_builtin_signature *)&g_44e6dc,
-	(s_hs_builtin_signature *)&g_44e6ec,
-	(s_hs_builtin_signature *)&g_44e700,
-	(s_hs_builtin_signature *)&g_44e714,
-	(s_hs_builtin_signature *)&g_44e734,
-	(s_hs_builtin_signature *)&g_44e748,
-	(s_hs_builtin_signature *)&g_44e75c,
-	(s_hs_builtin_signature *)&g_44e76c,
-	(s_hs_builtin_signature *)&g_44e780,
-	(s_hs_builtin_signature *)&g_44e794,
-	(s_hs_builtin_signature *)&g_44e7ac,
-	(s_hs_builtin_signature *)&g_44e7c0,
-	(s_hs_builtin_signature *)&g_44e7d0,
-	(s_hs_builtin_signature *)&g_44e7f0,
-	(s_hs_builtin_signature *)&g_44e800,
-	(s_hs_builtin_signature *)&g_44e818,
-	(s_hs_builtin_signature *)&g_44e82c,
+	(s_hs_builtin_signature *)&g_hs_effect_channel_scale_signature,
+	(s_hs_builtin_signature *)&g_hs_effect_begin_signature,
+	(s_hs_builtin_signature *)&g_hs_effect_depth_blur_signature,
+	(s_hs_builtin_signature *)&g_hs_effect_frame_fade_signature,
+	(s_hs_builtin_signature *)&g_hs_effect_fade_exponent_signature,
+	(s_hs_builtin_signature *)&g_hs_effect_reset_signature,
+	(s_hs_builtin_signature *)&g_hs_effect_near_depth_signature,
+	(s_hs_builtin_signature *)&g_hs_effect_far_depth_signature,
+	(s_hs_builtin_signature *)&g_hs_effect_start_blend_signature,
+	(s_hs_builtin_signature *)&g_hs_effect_set_bitmap_signature,
+	(s_hs_builtin_signature *)&g_hs_effect_enable_bitmap_signature,
+	(s_hs_builtin_signature *)&g_hs_effect_set_colors_signature,
+	(s_hs_builtin_signature *)&g_hs_effect_disable_colors_signature,
+	(s_hs_builtin_signature *)&g_hs_effect_animate_value_signature,
+	(s_hs_builtin_signature *)&g_hs_set_paired_flags_signature,
+	(s_hs_builtin_signature *)&g_hs_discard_three_reals_signature,
 	(s_hs_builtin_signature *)&g_44e844,
 	(s_hs_builtin_signature *)&g_44e860,
 	(s_hs_builtin_signature *)&g_44e874,
-	(s_hs_builtin_signature *)&g_44e884,
+	(s_hs_builtin_signature *)&g_hs_discard_long_signature,
 	(s_hs_builtin_signature *)&g_44e898,
 	(s_hs_builtin_signature *)&g_44e8a8,
-	(s_hs_builtin_signature *)&g_44e8bc,
-	(s_hs_builtin_signature *)&g_44e8d0,
+	(s_hs_builtin_signature *)&g_hs_player_invert_look_signature,
+	(s_hs_builtin_signature *)&g_hs_is_look_inverted_signature,
 	(s_hs_builtin_signature *)&g_44e8e0,
-	(s_hs_builtin_signature *)&g_44e8f4,
+	(s_hs_builtin_signature *)&g_hs_player_selected_level_signature,
 	(s_hs_builtin_signature *)&g_44e908,
 	(s_hs_builtin_signature *)&g_44e918,
 	(s_hs_builtin_signature *)&g_44e92c,
@@ -1796,10 +1796,10 @@ s_hs_builtin_signature *g_4744e0[911] =
 	(s_hs_builtin_signature *)&g_44ea54,
 	(s_hs_builtin_signature *)&g_44ea68,
 	(s_hs_builtin_signature *)&g_44ea80,
-	(s_hs_builtin_signature *)&g_44ea94,
-	(s_hs_builtin_signature *)&g_44eaa4,
-	(s_hs_builtin_signature *)&g_44eab8,
-	(s_hs_builtin_signature *)&g_44eacc,
+	(s_hs_builtin_signature *)&g_hs_objectives_reset_signature,
+	(s_hs_builtin_signature *)&g_hs_objectives_reveal_through_signature,
+	(s_hs_builtin_signature *)&g_hs_objectives_complete_through_signature,
+	(s_hs_builtin_signature *)&g_hs_disable_controller_rumble_signature,
 	(s_hs_builtin_signature *)&g_44eae0,
 	(s_hs_builtin_signature *)&g_44eaf0,
 	(s_hs_builtin_signature *)&g_44eb04,
@@ -1825,10 +1825,10 @@ s_hs_builtin_signature *g_4744e0[911] =
 	(s_hs_builtin_signature *)&g_44ec6c,
 	(s_hs_builtin_signature *)&g_44ec80,
 	(s_hs_builtin_signature *)&g_44ec90,
-	(s_hs_builtin_signature *)&g_44eca4,
-	(s_hs_builtin_signature *)&g_44ecb4,
-	(s_hs_builtin_signature *)&g_44ecc4,
-	(s_hs_builtin_signature *)&g_44ecd8,
+	(s_hs_builtin_signature *)&g_hs_movie_play_credits_signature,
+	(s_hs_builtin_signature *)&g_hs_movie_ticks_remaining_signature,
+	(s_hs_builtin_signature *)&g_hs_discard_real_signature,
+	(s_hs_builtin_signature *)&g_hs_sound_mixbin_headroom_signature,
 	(s_hs_builtin_signature *)&g_44ecec,
 	(s_hs_builtin_signature *)&g_44ed00,
 	(s_hs_builtin_signature *)&g_44ed14,
@@ -1882,7 +1882,7 @@ s_hs_builtin_signature *g_4744e0[911] =
 	(s_hs_builtin_signature *)&g_44f0a4,
 	(s_hs_builtin_signature *)&g_44f0b8,
 	(s_hs_builtin_signature *)&g_44f0cc,
-	(s_hs_builtin_signature *)&g_44f0e0,
+	(s_hs_builtin_signature *)&g_hs_object_list_children_signature,
 	(s_hs_builtin_signature *)&g_44f0f4,
 	(s_hs_builtin_signature *)&g_44f108,
 	(s_hs_builtin_signature *)&g_44f11c,
@@ -1893,76 +1893,76 @@ s_hs_builtin_signature *g_4744e0[911] =
 	(s_hs_builtin_signature *)&g_44f184,
 	(s_hs_builtin_signature *)&g_44f198,
 	(s_hs_builtin_signature *)&g_44f1b0,
-	(s_hs_builtin_signature *)&g_44f1c0,
-	(s_hs_builtin_signature *)&g_44f1d8,
-	(s_hs_builtin_signature *)&g_44f1f0,
-	(s_hs_builtin_signature *)&g_44f204,
-	(s_hs_builtin_signature *)&g_44f218,
-	(s_hs_builtin_signature *)&g_44f22c,
-	(s_hs_builtin_signature *)&g_44f240,
-	(s_hs_builtin_signature *)&g_44f254,
-	(s_hs_builtin_signature *)&g_44f268,
-	(s_hs_builtin_signature *)&g_44f27c,
-	(s_hs_builtin_signature *)&g_44f290,
-	(s_hs_builtin_signature *)&g_44f2a4,
-	(s_hs_builtin_signature *)&g_44f2b8,
-	(s_hs_builtin_signature *)&g_44f2cc,
-	(s_hs_builtin_signature *)&g_44f2e0,
-	(s_hs_builtin_signature *)&g_44f2f8,
-	(s_hs_builtin_signature *)&g_44f310,
-	(s_hs_builtin_signature *)&g_44f328,
-	(s_hs_builtin_signature *)&g_44f340,
-	(s_hs_builtin_signature *)&g_44f350,
-	(s_hs_builtin_signature *)&g_44f360,
+	(s_hs_builtin_signature *)&g_hs_interpolator_start_signature,
+	(s_hs_builtin_signature *)&g_hs_interpolator_start_eased_signature,
+	(s_hs_builtin_signature *)&g_hs_interpolator_stop_signature,
+	(s_hs_builtin_signature *)&g_hs_interpolator_resume_signature,
+	(s_hs_builtin_signature *)&g_hs_interpolator_is_defined_signature,
+	(s_hs_builtin_signature *)&g_hs_interpolator_is_defined_alias,
+	(s_hs_builtin_signature *)&g_hs_interpolator_set_value_signature,
+	(s_hs_builtin_signature *)&g_hs_interpolator_current_value_signature,
+	(s_hs_builtin_signature *)&g_hs_interpolator_start_value_signature,
+	(s_hs_builtin_signature *)&g_hs_interpolator_target_value_signature,
+	(s_hs_builtin_signature *)&g_hs_interpolator_accumulated_input_signature,
+	(s_hs_builtin_signature *)&g_hs_interpolator_progress_signature,
+	(s_hs_builtin_signature *)&g_hs_interpolator_start_time_signature,
+	(s_hs_builtin_signature *)&g_hs_interpolator_end_time_signature,
+	(s_hs_builtin_signature *)&g_hs_interpolator_convert_value_signature,
+	(s_hs_builtin_signature *)&g_hs_interpolator_at_fraction_signature,
+	(s_hs_builtin_signature *)&g_hs_interpolator_at_time_signature,
+	(s_hs_builtin_signature *)&g_hs_interpolator_after_delay_signature,
+	(s_hs_builtin_signature *)&g_hs_interpolators_stop_all_signature,
+	(s_hs_builtin_signature *)&g_hs_interpolators_resume_all_signature,
+	(s_hs_builtin_signature *)&g_hs_interpolator_toggle_last_signature,
 	(s_hs_builtin_signature *)&g_44f370,
-	(s_hs_builtin_signature *)&g_44f384,
-	(s_hs_builtin_signature *)&g_44f398,
-	(s_hs_builtin_signature *)&g_44f3ac,
+	(s_hs_builtin_signature *)&g_hs_weather_fade_in_signature,
+	(s_hs_builtin_signature *)&g_hs_weather_fade_out_signature,
+	(s_hs_builtin_signature *)&g_hs_weather_set_strength_signature,
 	(s_hs_builtin_signature *)&g_44f3c0,
-	(s_hs_builtin_signature *)&g_44f3d0,
-	(s_hs_builtin_signature *)&g_44f3e8,
-	(s_hs_builtin_signature *)&g_44f400,
-	(s_hs_builtin_signature *)&g_44f414,
-	(s_hs_builtin_signature *)&g_44f428,
-	(s_hs_builtin_signature *)&g_44f43c,
-	(s_hs_builtin_signature *)&g_44f458,
-	(s_hs_builtin_signature *)&g_44f468,
-	(s_hs_builtin_signature *)&g_44f478,
-	(s_hs_builtin_signature *)&g_44f488,
-	(s_hs_builtin_signature *)&g_44f49c,
-	(s_hs_builtin_signature *)&g_44f4b0,
-	(s_hs_builtin_signature *)&g_44f4c4,
-	(s_hs_builtin_signature *)&g_44f4dc,
-	(s_hs_builtin_signature *)&g_44f4f0,
+	(s_hs_builtin_signature *)&g_hs_attach_player_weapon_signature,
+	(s_hs_builtin_signature *)&g_hs_object_reattach_children_signature,
+	(s_hs_builtin_signature *)&g_hs_vehicle_enable_spray_signature,
+	(s_hs_builtin_signature *)&g_hs_hud_message_once_signature,
+	(s_hs_builtin_signature *)&g_hs_hud_message_shown_signature,
+	(s_hs_builtin_signature *)&g_hs_sound_set_volumes_signature,
+	(s_hs_builtin_signature *)&g_hs_sound_reload_effects_signature,
+	(s_hs_builtin_signature *)&g_hs_cutscene_checkpoint_request_signature,
+	(s_hs_builtin_signature *)&g_hs_cutscene_revert_check_signature,
+	(s_hs_builtin_signature *)&g_hs_sound_cutscene_loops_signature,
+	(s_hs_builtin_signature *)&g_hs_screen_set_gamma_signature,
+	(s_hs_builtin_signature *)&g_hs_model_request_resources_signature,
+	(s_hs_builtin_signature *)&g_hs_structure_request_resources_signature,
+	(s_hs_builtin_signature *)&g_hs_lightmap_vertex_colors_signature,
+	(s_hs_builtin_signature *)&g_hs_bitmap_request_image_signature,
 	(s_hs_builtin_signature *)&g_44f504,
-	(s_hs_builtin_signature *)&g_44f514,
-	(s_hs_builtin_signature *)&g_44f528,
-	(s_hs_builtin_signature *)&g_44f53c,
-	(s_hs_builtin_signature *)&g_44f550,
-	(s_hs_builtin_signature *)&g_44f564,
-	(s_hs_builtin_signature *)&g_44f578,
-	(s_hs_builtin_signature *)&g_44f58c,
-	(s_hs_builtin_signature *)&g_44f5a0,
-	(s_hs_builtin_signature *)&g_44f5b4,
-	(s_hs_builtin_signature *)&g_44f5c8,
-	(s_hs_builtin_signature *)&g_44f5dc,
-	(s_hs_builtin_signature *)&g_44f5f0,
-	(s_hs_builtin_signature *)&g_44f604,
-	(s_hs_builtin_signature *)&g_44f614,
+	(s_hs_builtin_signature *)&g_hs_bloom_enable_overrides_signature,
+	(s_hs_builtin_signature *)&g_hs_bloom_request_reset_signature,
+	(s_hs_builtin_signature *)&g_hs_bloom_set_passes_signature,
+	(s_hs_builtin_signature *)&g_hs_bloom_set_distortion_signature,
+	(s_hs_builtin_signature *)&g_hs_bloom_set_strength_signature,
+	(s_hs_builtin_signature *)&g_hs_bloom_set_falloff_signature,
+	(s_hs_builtin_signature *)&g_hs_bloom_set_scale_signature,
+	(s_hs_builtin_signature *)&g_hs_bloom_set_blending_signature,
+	(s_hs_builtin_signature *)&g_hs_bloom_set_preserve_signature,
+	(s_hs_builtin_signature *)&g_hs_bloom_unused_flag_signature,
+	(s_hs_builtin_signature *)&g_hs_bloom_set_alpha_signature,
+	(s_hs_builtin_signature *)&g_hs_bloom_set_offset_signature,
+	(s_hs_builtin_signature *)&g_hs_resources_request_wait_signature,
+	(s_hs_builtin_signature *)&g_hs_sound_skip_refresh_signature,
 	(s_hs_builtin_signature *)&g_44f624,
 	(s_hs_builtin_signature *)&g_44f638,
 	(s_hs_builtin_signature *)&g_44f64c,
-	(s_hs_builtin_signature *)&g_44f660,
-	(s_hs_builtin_signature *)&g_44f670,
-	(s_hs_builtin_signature *)&g_44f680,
+	(s_hs_builtin_signature *)&g_hs_cutscene_disable_shadows_signature,
+	(s_hs_builtin_signature *)&g_hs_cutscene_enable_shadows_signature,
+	(s_hs_builtin_signature *)&g_hs_animation_lookup_signature,
 	(s_hs_builtin_signature *)&g_44f694,
 	(s_hs_builtin_signature *)&g_44f6a4,
 };
-t_hs_type_cast_proc g_4f5770[k_hs_type_count * k_hs_type_count];
+t_hs_type_cast_proc g_hs_type_cast_table[k_hs_type_count * k_hs_type_count];
 
 long object_from_scenario_name(short index);
 #if GAME_BUILD
-extern short const g_445710[62]; /* each type's size in bytes (hs_script_execution.cpp) */
+extern short const g_hs_type_size_table[62]; /* each type's size in bytes (hs_script_execution.cpp) */
 #endif
 
 /* stores a value, cast to the type the parent wants, in the frame below the
@@ -1971,28 +1971,28 @@ extern short const g_445710[62]; /* each type's size in bytes (hs_script_executi
 void hs_thread_return_value(long thread_index, long value)
 {
 	long absolute_index = thread_index & 0xffff;
-	s_hs_thread *thread = &((s_hs_thread *)g_4f9384->data)[absolute_index];
+	s_hs_thread *thread = &((s_hs_thread *)g_hs_threads->data)[absolute_index];
 	short returned_type;
-	s_hs_expression_node *node = &((s_hs_expression_node *)g_4f9394->data)[thread->frame->expression_node_index & 0xffff];
+	s_hs_expression_node *node = &((s_hs_expression_node *)g_hs_expression_nodes->data)[thread->frame->expression_node_index & 0xffff];
 	short wanted_type;
 
 	if (!(node->flags & _hs_expression_node_flag_script_call))
-		returned_type = g_4744e0[node->function_index]->return_type;
+		returned_type = g_hs_functions_table[node->function_index]->return_type;
 	else
-		returned_type = ((s_hs_scenario *)g_4e0350)->scripts[node->script_index].return_type;
+		returned_type = ((s_hs_scenario *)g_scenario)->scripts[node->script_index].return_type;
 	wanted_type = node->type;
 
 #if GAME_BUILD
-	/* A function sets as many bytes of the word as its result's type has (g_445710, the sizes the game's own
+	/* A function sets as many bytes of the word as its result's type has (g_hs_type_size_table, the sizes the game's own
 	   comparison reads); retail stores the others as its stack had them. Here they follow from the bytes that
 	   were set, a byte's as zero and a short's as its sign, so every build stores one word: port/README.md,
 	   "Host differences". A script's own result, and one a function only hands on, went through here when a
 	   function made it. */
 	if (!(node->flags & _hs_expression_node_flag_script_call))
 	{
-		if (g_445710[returned_type] == 1)
+		if (g_hs_type_size_table[returned_type] == 1)
 			value = (byte)value;
-		else if (g_445710[returned_type] == 2)
+		else if (g_hs_type_size_table[returned_type] == 2)
 			value = (short)value;
 	}
 #endif
@@ -2007,7 +2007,7 @@ void hs_thread_return_value(long thread_index, long value)
 			}
 			else
 			{
-				value = g_4f5770[wanted_type * k_hs_type_count + returned_type](value);
+				value = g_hs_type_cast_table[wanted_type * k_hs_type_count + returned_type](value);
 			}
 		}
 		else if (wanted_type > _hs_type_scenery_name)
@@ -2019,13 +2019,13 @@ void hs_thread_return_value(long thread_index, long value)
 			}
 			else
 			{
-				value = g_4f5770[wanted_type * k_hs_type_count + returned_type](value);
+				value = g_hs_type_cast_table[wanted_type * k_hs_type_count + returned_type](value);
 			}
 		}
 	}
 
 	*thread->frame->next->result = value;
-	thread = &((s_hs_thread *)g_4f9384->data)[absolute_index];
+	thread = &((s_hs_thread *)g_hs_threads->data)[absolute_index];
 	thread->frame = thread->frame->next;
 }
 
@@ -2035,7 +2035,7 @@ void hs_thread_return_value(long thread_index, long value)
 // @retail 0x209c60
 void hs_thread_frame_pop(long thread_index)
 {
-	s_hs_thread *thread = &((s_hs_thread *)g_4f9384->data)[thread_index & 0xffff];
+	s_hs_thread *thread = &((s_hs_thread *)g_hs_threads->data)[thread_index & 0xffff];
 	thread->frame = thread->frame->next;
 }
 
@@ -2044,7 +2044,7 @@ void hs_thread_frame_pop(long thread_index)
 // @retail 0x209c80
 void __stdcall hs_thread_wake(long thread_index)
 {
-	s_hs_thread *thread = &((s_hs_thread *)g_4f9384->data)[thread_index & 0xffff];
+	s_hs_thread *thread = &((s_hs_thread *)g_hs_threads->data)[thread_index & 0xffff];
 	if (thread->sleep_until != k_hs_thread_finished)
 	{
 		thread->sleep_until = 0;
@@ -2057,7 +2057,7 @@ void __stdcall hs_thread_wake(long thread_index)
 		{
 			s_hs_frame *frame = thread->frame;
 			if (frame->expression_node_index != NONE &&
-				((s_hs_expression_node *)g_4f9394->data)[frame->expression_node_index & 0xffff].function_index == k_hs_function_sleep_until_condition)
+				((s_hs_expression_node *)g_hs_expression_nodes->data)[frame->expression_node_index & 0xffff].function_index == k_hs_function_sleep_until_condition)
 			{
 				hs_thread_frame_pop(thread_index);
 			}
@@ -2065,7 +2065,7 @@ void __stdcall hs_thread_wake(long thread_index)
 			{
 				frame = frame->next;
 				if (frame && frame->expression_node_index != NONE &&
-					((s_hs_expression_node *)g_4f9394->data)[frame->expression_node_index & 0xffff].function_index == k_hs_function_sleep_until_condition)
+					((s_hs_expression_node *)g_hs_expression_nodes->data)[frame->expression_node_index & 0xffff].function_index == k_hs_function_sleep_until_condition)
 				{
 					hs_thread_frame_pop(thread_index);
 					hs_thread_frame_pop(thread_index);

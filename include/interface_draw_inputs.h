@@ -21,7 +21,7 @@ struct s_shader_player_values
 	real user_values[4];
 };
 
-extern s_shader_player_values g_4e6950;
+extern s_shader_player_values g_interface_draw_inputs;
 
 typedef char assert_interface_draw_inputs_size[(sizeof(s_shader_player_values) == 0x80) ? 1 : -1];
 

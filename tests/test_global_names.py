@@ -1,17 +1,17 @@
+import csv
 import glob
 import os
 import re
 
 import address_fields
-from global_names import ADDRESSED_GLOBAL, global_address, read_globals, write_globals
+from global_names import ADDRESSED_GLOBAL, global_address, read_globals
 from xbe import ROOT
 
 
-def test_a_table_is_read_back_as_written(tmp_path):
+def test_a_table_is_read(tmp_path):
     path = tmp_path / 'globals.csv'
-    write_globals({'g_players': 0x4e8c38, 'g_clock': 0x46e6b8}, path)
+    path.write_text('address,name,description\n0046e6b8,g_clock,"Counts ticks, once a frame."\n004e8c38,g_players,\n')
 
-    assert path.read_text() == 'address,name\n0046e6b8,g_clock\n004e8c38,g_players\n'
     assert read_globals(path) == {'g_players': 0x4e8c38, 'g_clock': 0x46e6b8}
 
 
@@ -24,17 +24,17 @@ def test_an_address_comes_from_the_table_or_from_the_name():
 
 
 def test_the_table_names_variables_of_the_source_one_row_each():
-    lines = open(os.path.join(ROOT, 'config', 'globals.csv'), encoding='utf-8').read().splitlines()
-    rows = [line.split(',') for line in lines[1:]]
+    with open(os.path.join(ROOT, 'config', 'globals.csv'), newline='', encoding='utf-8') as f:
+        header, *rows = csv.reader(f)
     words = set()
     for path in glob.glob(os.path.join(ROOT, 'src', '**', '*.cpp'), recursive=True) + \
             glob.glob(os.path.join(ROOT, 'include', '**', '*.h'), recursive=True):
         words.update(re.findall(r'\w+', open(path, encoding='utf-8', errors='replace').read()))
 
-    assert lines[0] == 'address,name'
+    assert header == ['address', 'name', 'description']
     assert [r[0] for r in rows] == sorted({r[0] for r in rows})  # in order, no address twice
     assert len({r[1] for r in rows}) == len(rows)
-    assert not [name for _, name in rows if name not in words or ADDRESSED_GLOBAL.fullmatch(name)]
+    assert not [name for _, name, _ in rows if name not in words or ADDRESSED_GLOBAL.fullmatch(name)]
 
 
 def test_an_address_is_found_where_matching_functions_agree():

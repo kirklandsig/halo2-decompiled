@@ -62,7 +62,7 @@ void __stdcall render_model_build_child_node_matrices(s_render_model_definition 
 
 PRIVATE inline s_render_model_view *render_model_view_get(long render_model_index)
 {
-	return (s_render_model_view *)g_4e3b44[render_model_index & 0xffff].bytes;
+	return (s_render_model_view *)g_tag_instances[render_model_index & 0xffff].bytes;
 }
 
 /* the index of the render model's marker group with the name, or NONE */

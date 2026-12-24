@@ -63,7 +63,7 @@ struct c_count_interface : bounded_shape_collection
 
 	static void operator delete(void *block)
 	{
-		g_480118->allocate((long)block, ((c_count_interface *)block)->flags, 0x22);
+		g_havok_memory_allocator->allocate((long)block, ((c_count_interface *)block)->flags, 0x22);
 	}
 };
 

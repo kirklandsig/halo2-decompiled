@@ -10,7 +10,7 @@ struct s_float_rect;
 struct s_new_hud_bitmap_widget;
 struct s_widget_transform_block;
 struct s_new_hud_visibility_view;
-extern s_new_hud_visibility_view *g_510c4c;
+extern s_new_hud_visibility_view *g_new_hud_state;
 /* the interface draw inputs: the color at 0x30 and the three colors after it */
 struct s_shader_player_values
 {
@@ -19,7 +19,7 @@ struct s_shader_player_values
 	color3f field_40, field_4c, field_58;
 	byte field_64[0xc];
 };
-extern s_shader_player_values g_4e6950;
+extern s_shader_player_values g_interface_draw_inputs;
 typedef char check_22aff1_color_offset[offsetof(s_shader_player_values, color) == 0x30 ? 1 : -1];
 typedef char check_22aff1_last_color_offset[offsetof(s_shader_player_values, field_58) == 0x58 ? 1 : -1];
 long new_hud_get_layout_size(long);
@@ -116,7 +116,7 @@ void new_hud_draw_bitmap_widget(long arg_0, byte const *arg_1, byte const *arg_2
 				anchor.y = coordinates.y0 + (coordinates.y1 - coordinates.y0) * *(real const *)(arg_2 + 0x54);
 				break;
 			}
-			g_4e6950.color = *(color4f const *)arg_3;
+			g_interface_draw_inputs.color = *(color4f const *)arg_3;
 			new_hud_apply_widget_transform((s_widget_transform_block const *)(arg_2 + 0x58), &origin, &horizontal_axis, &vertical_axis);
 			real vertical_scale = (real)height;
 			long local_13 = 0;
@@ -150,23 +150,23 @@ void new_hud_draw_bitmap_widget(long arg_0, byte const *arg_1, byte const *arg_2
 			{
 			case 1:
 				new_hud_set_colored_player(*(long const *)(arg_1 + 0x188));
-				g_4e6950.field_40 = *(color3f const *)(arg_1 + 0x18c);
+				g_interface_draw_inputs.field_40 = *(color3f const *)(arg_1 + 0x18c);
 				break;
 			case 2:
 				new_hud_set_colored_player(*(long const *)(arg_1 + 0x1d4));
-				g_4e6950.field_40 = *(color3f const *)(arg_1 + 0x1d8);
+				g_interface_draw_inputs.field_40 = *(color3f const *)(arg_1 + 0x1d8);
 				break;
 			case 3:
-				g_4e6950.field_40 = *(color3f const *)(arg_1 + 0x18c);
-				g_4e6950.field_4c = *(color3f const *)(arg_1 + 0x18c);
+				g_interface_draw_inputs.field_40 = *(color3f const *)(arg_1 + 0x18c);
+				g_interface_draw_inputs.field_4c = *(color3f const *)(arg_1 + 0x18c);
 				break;
 			case 4:
-				g_4e6950.field_40 = *(color3f const *)(arg_1 + 0x1d8);
-				g_4e6950.field_4c = *(color3f const *)(arg_1 + 0x1d8);
+				g_interface_draw_inputs.field_40 = *(color3f const *)(arg_1 + 0x1d8);
+				g_interface_draw_inputs.field_4c = *(color3f const *)(arg_1 + 0x1d8);
 				break;
 			case 5:
 			{
-				byte const *local_20 = (byte const *)g_510c4c + arg_0 * 0x6c;
+				byte const *local_20 = (byte const *)g_new_hud_state + arg_0 * 0x6c;
 				drawn = true;
 				dword local_21[5] = {0, 0xff0000, 0xff00, 0xffff00, 0x7f00ff};
 				dword const *palette = local_21;
@@ -179,7 +179,7 @@ void new_hud_draw_bitmap_widget(long arg_0, byte const *arg_1, byte const *arg_2
 					real local_26 = local_25 ? *(real const *)(local_20 + 4) : -1.0f;
 					real local_27 = local_26 < 0.0f ? 0.0f : new_hud_clamp_shield_fraction(1.0f - local_26);
 					color3f local_28;
-					local_28 = *(color3f const *)g_468710;
+					local_28 = *(color3f const *)g_color_rgb_white;
 					local_28.red *= local_27;
 					local_28.green *= local_27;
 					local_28.blue *= local_27;
@@ -187,26 +187,26 @@ void new_hud_draw_bitmap_widget(long arg_0, byte const *arg_1, byte const *arg_2
 						local_24 = local_23;
 					if (local_23 <= 0.0f && local_24 <= 0.0f)
 						break;
-					g_4e6950.color.alpha = local_24;
-					g_4e6950.color.red = local_23;
-					g_4e6950.field_40 = local_28;
+					g_interface_draw_inputs.color.alpha = local_24;
+					g_interface_draw_inputs.color.red = local_23;
+					g_interface_draw_inputs.field_40 = local_28;
 					if (local_47)
 					{
 						if (new_hud_is_alternate_style(arg_0))
 						{
-							unpack_color3f(0x45059a, &g_4e6950.field_4c);
-							unpack_color3f(0x9c46c1, &g_4e6950.field_58);
+							unpack_color3f(0x45059a, &g_interface_draw_inputs.field_4c);
+							unpack_color3f(0x9c46c1, &g_interface_draw_inputs.field_58);
 						}
 						else
 						{
-							unpack_color3f(0x55aa, &g_4e6950.field_4c);
-							unpack_color3f(0x78f0, &g_4e6950.field_58);
+							unpack_color3f(0x55aa, &g_interface_draw_inputs.field_4c);
+							unpack_color3f(0x78f0, &g_interface_draw_inputs.field_58);
 						}
 					}
 					else
 					{
-						unpack_color3f(*palette, &g_4e6950.field_4c);
-						unpack_color3f(*palette, &g_4e6950.field_58);
+						unpack_color3f(*palette, &g_interface_draw_inputs.field_4c);
+						unpack_color3f(*palette, &g_interface_draw_inputs.field_58);
 					}
 					interface_render_textured_widget((s_widget_quad const *)vertices, (s_float_rect const *)&coordinates,
 						*(long const *)(arg_2 + 0x24), bitmap_index, *(long const *)(arg_2 + 0x2c));
@@ -224,11 +224,11 @@ void new_hud_draw_bitmap_widget(long arg_0, byte const *arg_1, byte const *arg_2
 					real local_31 = repeat_span * ((real)(width + 1) * 0.5f);
 					for (long local_32 = 0; local_32 < 4; ++local_32)
 						vertices[local_32].x -= local_31;
-					g_4e6950.field_4c = *(color3f const *)g_468718;
+					g_interface_draw_inputs.field_4c = *(color3f const *)g_color_rgb_black;
 					for (long local_33 = 0; local_33 < *(long const *)(arg_1 + 0x22c); ++local_33)
 					{
-						unpack_color3f(*(dword const *)(arg_1 + 0x230 + local_33 * 4), &g_4e6950.field_40);
-						g_4e6950.color.alpha = *(real const *)(arg_1 + 0x250 + local_33 * 4);
+						unpack_color3f(*(dword const *)(arg_1 + 0x230 + local_33 * 4), &g_interface_draw_inputs.field_40);
+						g_interface_draw_inputs.color.alpha = *(real const *)(arg_1 + 0x250 + local_33 * 4);
 						interface_render_textured_widget((s_widget_quad const *)vertices, (s_float_rect const *)&coordinates,
 							*(long const *)(arg_2 + 0x24), bitmap_index, *(long const *)(arg_2 + 0x2c));
 						for (long local_34 = 0; local_34 < 4; ++local_34)

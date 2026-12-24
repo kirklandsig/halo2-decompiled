@@ -16,11 +16,11 @@
 /* ---- globals ---- */
 
 #if !GAME_BUILD // fields of the window manager in the whole game (globals.h)
-char g_54d5a8;
-extern dword g_54d5b8;
-real g_54d5ac;
-real g_54d5b0;
-real g_54d5b4;
+char g_window_manager_shell_mode;
+extern dword g_window_manager_time_ms;
+real g_window_manager_near_depth;
+real g_window_manager_reference_depth;
+real g_window_manager_far_depth;
 #endif
 
 /* ---- externals ---- */
@@ -145,7 +145,7 @@ void c_window_channel::render(long window)
 	s_ui_globals_definition *globals = ui_definition_get();
 	bool fading = false;
 	real fade = 0.f;
-	short mode = g_54d5a8;
+	short mode = g_window_manager_shell_mode;
 
 	if (previous && screen_higher_channel_window_in_use(previous))
 	{
@@ -398,7 +398,7 @@ void c_menu_background_channel::dispose()
 // @retail 0x234ccd
 void c_menu_background_channel::update()
 {
-	if (g_54d5a8 == 2 && !current)
+	if (g_window_manager_shell_mode == 2 && !current)
 		window_channel_load_menu_background(this);
 
 	c_ui_screen *screen = current;
@@ -486,7 +486,7 @@ void window_channel_load_menu_background(c_window_channel *channel)
 	request.b = 4;
 	memset(&request.id, NONE, sizeof(request.id));
 	request.load = 0;
-	if (g_54d5a8 == 2)
+	if (g_window_manager_shell_mode == 2)
 	{
 		request.load = main_menu_background_screen_load;
 		if (request.load)
@@ -798,7 +798,7 @@ void window_channel_update_notification(c_online_notification_channel *channel)
 {
 	if (channel->m3c)
 	{
-		dword time = g_54d5b8;
+		dword time = g_window_manager_time_ms;
 		long index = 0;
 
 		do
@@ -860,7 +860,7 @@ void window_channel_show_online_prompt(c_online_notification_channel *channel)
 // @retail 0x23586f
 void window_channel_update_online_prompt(c_online_notification_channel *channel)
 {
-	if (!window_channel_has_screen(channel) && online_is_logged_on() && !g_4670cd &&
+	if (!window_channel_has_screen(channel) && online_is_logged_on() && !g_screen_transition_active &&
 		session_matchmaking_get_stage() != 6 && session_matchmaking_get_stage() != 7)
 	{
 		if (!channel->m38)
@@ -896,7 +896,7 @@ void window_channel_poll_notifications(c_online_notification_channel *channel)
 {
 	if (online_is_logged_on())
 	{
-		dword time = g_54d5b8;
+		dword time = g_window_manager_time_ms;
 
 		if (time - channel->m1c0 >= 1000)
 		{
@@ -904,7 +904,7 @@ void window_channel_poll_notifications(c_online_notification_channel *channel)
 
 			do
 			{
-				if (TEST_FIELD_BIT(((s_player_slot_messages_changed_view *)g_54e8e0)[index].live))
+				if (TEST_FIELD_BIT(((s_player_slot_messages_changed_view *)g_player_slots)[index].live))
 				{
 					s_channel_message message;
 
@@ -915,11 +915,11 @@ void window_channel_poll_notifications(c_online_notification_channel *channel)
 							channel->slots[index].message = message;
 						}
 						channel->slots[index].shown = true;
-						((s_player_slot_messages_changed_view *)g_54e8e0)[index].messages_changed = true;
+						((s_player_slot_messages_changed_view *)g_player_slots)[index].messages_changed = true;
 					}
 					else if (channel->slots[index].shown && !channel->slots[index].time)
 					{
-						channel->slots[index].time = g_54d5b8 + 5000;
+						channel->slots[index].time = g_window_manager_time_ms + 5000;
 						channel->slots[index].shown = false;
 					}
 				}
@@ -933,7 +933,7 @@ void window_channel_poll_notifications(c_online_notification_channel *channel)
 // @retail 0x235816
 void c_online_notification_channel::update()
 {
-	if (g_54d5a8 == 2)
+	if (g_window_manager_shell_mode == 2)
 		window_channel_update_online_prompt(this);
 	window_channel_poll_notifications(this);
 	window_channel_update_notification(this);
@@ -1004,7 +1004,7 @@ int __cdecl screen_compare_widget_depth(void const *a, void const *b)
 // @retail 0x2353a5
 void window_channel_draw_screen(c_ui_screen *screen, long window)
 {
-	if (!g_4670cd)
+	if (!g_screen_transition_active)
 	{
 		s_screen_sort_entry entries[256];
 		long count = 0;
@@ -1014,8 +1014,8 @@ void window_channel_draw_screen(c_ui_screen *screen, long window)
 			qsort(entries, count, sizeof(s_screen_sort_entry), screen_compare_widget_depth);
 		screen->v22((void *)window);
 
-		real nearest = g_54d5ac - g_54d5b0;
-		real farthest = g_54d5b4 - g_54d5b0;
+		real nearest = g_window_manager_near_depth - g_window_manager_reference_depth;
+		real farthest = g_window_manager_far_depth - g_window_manager_reference_depth;
 		for (long i = 0; i < count; i++)
 		{
 			if (entries[i].depth >= nearest && farthest >= entries[i].depth)

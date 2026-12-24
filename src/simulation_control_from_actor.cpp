@@ -32,7 +32,7 @@ struct s_control_unit_header_view
 
 static inline s_control_unit_view *control_unit_get(long object_index)
 {
-	return ((s_control_unit_header_view *)g_4e0300->data)[object_index & 0xffff].object;
+	return ((s_control_unit_header_view *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
 struct s_object_relevance_source;

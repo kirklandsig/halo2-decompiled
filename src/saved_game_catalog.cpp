@@ -19,7 +19,7 @@ struct s_location_record_table
 	c_location_record entries[0x1000];
 };
 
-extern void *g_51ea14;
+extern void *g_saved_game_storage_cache;
 bool saved_game_file_get_location(long file_index, void *location);
 
 // @retail 0x215b40
@@ -54,9 +54,9 @@ bool saved_game_has_name_change(long file_index, word const *name)
 bool saved_game_storage_add_location(long unit, c_location_record const *record, long *index)
 {
 	bool result = false;
-	if (g_51ea14)
+	if (g_saved_game_storage_cache)
 	{
-		s_location_record_table *table = (s_location_record_table *)((byte *)g_51ea14 + 0xbef8) + unit;
+		s_location_record_table *table = (s_location_record_table *)((byte *)g_saved_game_storage_cache + 0xbef8) + unit;
 		if (table->count != 0x1000)
 		{
 			long slot = table->count++;
@@ -72,7 +72,7 @@ bool saved_game_storage_add_location(long unit, c_location_record const *record,
 // @retail 0x2169e0
 void saved_game_storage_remove_location(long file_index)
 {
-	if (g_51ea14)
+	if (g_saved_game_storage_cache)
 	{
 		long unit = (file_index >> 4) & 0xf;
 		long index = (file_index >> 8) & 0x1fff;
@@ -97,7 +97,7 @@ long saved_game_reindex_after_removal(long file_index, long removed_index)
 {
 	if (!((bool)(((dword)file_index >> 21) & 1)))
 	{
-		void *storage = g_51ea14;
+		void *storage = g_saved_game_storage_cache;
 		if (storage)
 		{
 			long unit = (file_index >> 4) & 0xf;
@@ -142,7 +142,7 @@ PRIVATE __forceinline word *copy_location_name(word *destination, word const *so
 word *saved_game_copy_file_title(long file_index, word *name)
 {
 	word *result = name;
-	s_cached_location_table *files = (s_cached_location_table *)g_51ea14;
+	s_cached_location_table *files = (s_cached_location_table *)g_saved_game_storage_cache;
 	name[0] = 0;
 	if (files && (bool)(((dword)file_index >> 21) & 1))
 	{
@@ -191,20 +191,20 @@ const word *saved_game_storage_get_default_profile_name(long language);
 // @retail 0x216760
 void saved_game_add_default_profile(void)
 {
-	if (g_51ea14 && ((s_cached_location_table *)g_51ea14)->count != 0x65)
+	if (g_saved_game_storage_cache && ((s_cached_location_table *)g_saved_game_storage_cache)->count != 0x65)
 	{
 		s_cached_location_entry entry;
 		word name[0x100];
 		entry.type = 0;
 		name[0] = 0;
-		word const *default_name = saved_game_storage_get_default_profile_name(g_55c280);
+		word const *default_name = saved_game_storage_get_default_profile_name(g_saved_game_name_language);
 		word const *const *name_reference = &default_name;
 		wcsncpy(name, *name_reference, 0xff);
 		name[0xff] = 0;
 		player_profile_clear_to_defaults((s_player_profile *)entry.data);
 		wcsncpy((word *)(entry.data + 8), name, 0x1f);
 		((word *)(entry.data + 8))[0x1f] = 0;
-		s_cached_location_table *files = (s_cached_location_table *)g_51ea14;
+		s_cached_location_table *files = (s_cached_location_table *)g_saved_game_storage_cache;
 		long index = files->count++;
 		files->entries[index] = entry;
 	}
@@ -217,14 +217,14 @@ long saved_game_file_type_from_variant(s_game_variant *variant);
 void __stdcall saved_game_add_builtin_variant(s_game_variant const *variant)
 {
 	s_game_variant const *const *variant_reference = &variant;
-	if (g_51ea14 && ((s_cached_location_table *)g_51ea14)->count != 0x65)
+	if (g_saved_game_storage_cache && ((s_cached_location_table *)g_saved_game_storage_cache)->count != 0x65)
 	{
 		union
 		{
 			s_cached_location_entry entry;
 			unsigned __int64 words[0x1e8 / 8];
 		} value;
-		s_cached_location_table *files = (s_cached_location_table *)g_51ea14;
+		s_cached_location_table *files = (s_cached_location_table *)g_saved_game_storage_cache;
 		*(s_game_variant *)value.entry.data = **variant_reference;
 		value.entry.type = saved_game_file_type_from_variant((s_game_variant *)value.entry.data);
 		long index = files->count;
@@ -255,7 +255,7 @@ bool __stdcall saved_game_compare_file_indices(long first, long second, void con
 void __stdcall saved_game_list_by_type(long controller, long type, word *capacity, long *indices, bool include_cached)
 {
 	long count;
-	if (g_51ea14)
+	if (g_saved_game_storage_cache)
 	{
 		count = 0;
 		long units = controller == NONE || controller == 0xff ? 1 : 3;
@@ -294,7 +294,7 @@ void __stdcall saved_game_list_by_type(long controller, long type, word *capacit
 		}
 		if (include_cached)
 		{
-			s_cached_location_table *files = (s_cached_location_table *)g_51ea14;
+			s_cached_location_table *files = (s_cached_location_table *)g_saved_game_storage_cache;
 			long index = 0;
 			long cached_count = files->count;
 			for (; count < *capacity && index < cached_count; index++)
@@ -378,7 +378,7 @@ bool __stdcall game_variant_find_by_name(word const *name, s_game_variant *varia
 
 
 struct s_matchmaking_ruleset_entry { word const *name; long index; long type; };
-PRIVATE s_matchmaking_ruleset_entry const g_445958[28] =
+PRIVATE s_matchmaking_ruleset_entry const g_matchmaking_ruleset_table[28] =
 {
     { L"Slayer Duel", 0, 0 },
     { L"Rumble Slayer", 1, 0 },
@@ -416,7 +416,7 @@ void dword_flag_set(dword *flags, long bit, bool value);
 // @retail 0x212f40
 void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant)
 {
-    s_matchmaking_ruleset_entry const *entry = &g_445958[preset];
+    s_matchmaking_ruleset_entry const *entry = &g_matchmaking_ruleset_table[preset];
     word const *source = entry->name;
     game_variant_initialize_defaults(variant, entry->type);
     wchar_t *name = variant->name;
@@ -521,7 +521,7 @@ bool saved_game_get_directory(long file_index, char *path)
         } location;
         location.path[0] = 0;
         location.name[0] = 0;
-        async_wait_until_done(&g_55c14c, true);
+        async_wait_until_done(&g_saved_game_storage_idle, true);
         if (saved_game_file_get_location(file_index, &location))
         {
             strncpy(path, location.path, 0x100);
@@ -543,7 +543,7 @@ void __stdcall saved_game_file_remove_from_storage(long file_index)
 {
     if (file_index != NONE)
     {
-        async_wait_until_done(&g_55c14c, true);
+        async_wait_until_done(&g_saved_game_storage_idle, true);
         long unit = (file_index >> 4) & 15;
         struct
         {
@@ -589,13 +589,13 @@ bool saved_game_storage_has_free_blocks(long blocks);
 long saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name)
 {
     long result = NONE;
-    async_wait_until_done(&g_55c14c, true);
-    if (g_51ea14)
+    async_wait_until_done(&g_saved_game_storage_idle, true);
+    if (g_saved_game_storage_cache)
     {
         long count = saved_game_storage_count_directories(0);
-        if ((!g_51ea14 || *(long *)((byte *)g_51ea14 + 0xbef8) < 0x1000) && count < 0x1000)
+        if ((!g_saved_game_storage_cache || *(long *)((byte *)g_saved_game_storage_cache + 0xbef8) < 0x1000) && count < 0x1000)
         {
-            long index = g_55c280;
+            long index = g_saved_game_name_language;
             s_saved_game_name name;
             name.text[0] = 0;
             if (name.fill(type, display_name, index))
@@ -634,7 +634,7 @@ long saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name)
                         saved_game_file_write_save_image(type, (s_saved_game_file_location *)directory) &&
                         saved_game_storage_add_location(0, (c_location_record const *)&location, &index))
                     {
-                        long generation = *(long *)((byte *)g_51ea14 + 0x4befc);
+                        long generation = *(long *)((byte *)g_saved_game_storage_cache + 0x4befc);
                         result = (((generation & 0x1ff) << 14 | (index & 0x1fff)) << 8) | (type & 15);
                     }
                     else
@@ -646,14 +646,14 @@ long saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name)
                     }
                 }
                 if (result == NONE)
-                    g_55c154 = saved_game_storage_has_free_blocks(saved_game_file_type_size_in_blocks(type)) ? 4 : 2;
+                    g_saved_game_storage_last_error = saved_game_storage_has_free_blocks(saved_game_file_type_size_in_blocks(type)) ? 4 : 2;
                 else
-                    g_55c154 = 0;
+                    g_saved_game_storage_last_error = 0;
             }
         }
         else
         {
-            g_55c154 = 1;
+            g_saved_game_storage_last_error = 1;
         }
     }
     return result;

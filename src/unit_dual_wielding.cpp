@@ -23,7 +23,7 @@ struct s_unit_slots_header
 // @retail 0xcd660
 bool unit_is_dual_wielding(long unit_index)
 {
-	s_unit_slots_view *unit = ((s_unit_slots_header *)g_4e0300->data)[unit_index & 0xffff].unit;
+	s_unit_slots_view *unit = ((s_unit_slots_header *)g_object_headers->data)[unit_index & 0xffff].unit;
 	bool result = false;
 
 	if (unit->weapon_slots[0] != NONE && unit->weapon_slots[1] != NONE)

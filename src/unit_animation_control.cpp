@@ -125,14 +125,14 @@ struct s_unit_animation_model
 	long graph_tag_index;
 };
 
-#define UNIT_ANIMATION_OBJECT(index) (((s_unit_animation_object_header *)g_4e0300->data)[(index) & 0xffff].object)
+#define UNIT_ANIMATION_OBJECT(index) (((s_unit_animation_object_header *)g_object_headers->data)[(index) & 0xffff].object)
 #define UNIT_ANIMATION_STATE(unit) ((s_animation_state *)((byte *)(unit) + (unit)->animation_state_offset))
 #define UNIT_ANIMATION_CONTROL(unit) ((s_unit_animation_control *)((byte *)(unit) + (unit)->control_offset))
-#define TAG_BYTES(index) (g_4e3b44[(index) & 0xffff].bytes)
+#define TAG_BYTES(index) (g_tag_instances[(index) & 0xffff].bytes)
 #define GRAPH_GET(index) ((s_graph_tag *)TAG_BYTES(index))
 
-bool g_5107f8;
-bool g_4686a4 = true;
+bool g_unit_player_animation_transitions_enabled;
+bool g_unit_eye_tracking_enabled = true;
 
 bool unit_animation_is_seat_entry(long object_index);
 
@@ -173,7 +173,7 @@ real sound_permutation_reference_duration(long definition_index, s_sound_permuta
 PRIVATE __forceinline short dialogue_seconds_to_ticks(real seconds)
 {
 	long ticks;
-	seconds *= g_510c54->field_2_3;
+	seconds *= g_game_time_globals->field_2_3;
 	__asm
 	{
 		fld seconds
@@ -203,7 +203,7 @@ bool unit_eyes_can_look(long unit_index)
 	bool result = false;
 	if (!(bool)((definition->flags >> 11) & 1) && state->graph_tag_index != NONE &&
 		state->channels[0].graph_tag_index != NONE && state->channels[0].animation_id.index != NONE &&
-		g_4686a4 && ((unit->flags148 & 0x8000) || (unit->flags137 & 1)) &&
+		g_unit_eye_tracking_enabled && ((unit->flags148 & 0x8000) || (unit->flags137 & 1)) &&
 		(unit->index1f6 != NONE || unit->index1f7 != NONE))
 		result = true;
 	return result;
@@ -340,7 +340,7 @@ bool unit_animation_overlay_holds_end(long unit_index)
 }
 
 /* the names whose animations mirror each other */
-const long g_468684[4][2] =
+const long g_unit_animation_mirror_table[4][2] =
 {
 	{ 0xa000014, 0x9000015 },
 	{ 0x9000015, 0xa000014 },
@@ -576,8 +576,8 @@ static __forceinline long mirrored_name_get(long name)
 {
 	for (long i = 0; i < 4; i++)
 	{
-		if (name == g_468684[i][0])
-			return g_468684[i][1];
+		if (name == g_unit_animation_mirror_table[i][0])
+			return g_unit_animation_mirror_table[i][1];
 	}
 	return NONE;
 }
@@ -866,7 +866,7 @@ bool __stdcall unit_animation_base_change(long unit_index, long mode, long weapo
 		else if (current_set == mirrored_name_get(set))
 			flags |= 0x40;
 	}
-	if (unit->field_13c != NONE && !g_5107f8)
+	if (unit->field_13c != NONE && !g_unit_player_animation_transitions_enabled)
 		flags |= 0x200;
 	if (mode == 0x7000101 && set == 0x7000101)
 		result = true;
@@ -1264,11 +1264,11 @@ bool __stdcall unit_animation_blocks_new_action(long unit_index)
 	bool interruptible = false;
 	if (controlling != NONE)
 	{
-		s_record_pool *first_objects = g_4e0300;
+		s_record_pool *first_objects = g_object_headers;
 		long first = unit_action_pool_hand_weapon_get(first_objects, unit_index, 0);
 		if (first != NONE)
 			depleted = *(short *)((byte *)UNIT_ANIMATION_OBJECT(first) + 0x17c) <= 0;
-		s_record_pool *second_objects = g_4e0300;
+		s_record_pool *second_objects = g_object_headers;
 		long second = unit_action_pool_hand_weapon_get(second_objects, unit_index, 1);
 		if (second != NONE && *(short *)((byte *)UNIT_ANIMATION_OBJECT(second) + 0x17c) > 0)
 			depleted = false;
@@ -1379,8 +1379,8 @@ bool __stdcall unit_animation_blocks_new_action(long unit_index)
 // @retail 0x1103a0
 bool __stdcall unit_animation_can_change_to(long unit_index, long requested, bool allow)
 {
-	s_record_pool *first_objects = g_4e0300;
-	s_record_pool *second_objects = g_4e0300;
+	s_record_pool *first_objects = g_object_headers;
+	s_record_pool *second_objects = g_object_headers;
 	s_unit_animation_object *unit = UNIT_ANIMATION_OBJECT(unit_index);
 	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(unit);
 	s_animation_state *state = UNIT_ANIMATION_STATE(unit);
@@ -1570,7 +1570,7 @@ bool __stdcall unit_animation_can_change_to(long unit_index, long requested, boo
 	return result;
 }
 
-extern point2f *g_4687c4;
+extern point2f *g_real_math_zero_euler2d;
 struct s_unit_seat_definition;
 s_unit_seat_definition *unit_get_seat_definition(long unit_index);
 bool unit_animation_control_channel_playing(long object_index);
@@ -1679,7 +1679,7 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 			if (!bit_vector_test(&definition->unit.flags, 10))
 			{
 				vector2f angles;
-				memcpy(&angles, g_4687c4, sizeof(angles));
+				memcpy(&angles, g_real_math_zero_euler2d, sizeof(angles));
 				transform4x3f matrix;
 				vector3f projected;
 				object_get_facing_in_world(unit_index, &matrix.forward, &matrix.up);
@@ -1931,13 +1931,13 @@ bool unit_dialogue_react_to_damage(long unit_index, bool a, real b, real c, long
 		long actor_index = *(long *)((byte *)unit + 0x12c);
 		bool strong = false;
 		if (actor_index != NONE)
-			strong = *(short *)((byte *)g_4f55f0->data + (actor_index & 0xffff) * 0x888 + 0x86) >= 5;
+			strong = *(short *)((byte *)g_actors->data + (actor_index & 0xffff) * 0x888 + 0x86) >= 5;
 		else if (*(real *)((byte *)unit + 0x100) > b + 0.2f)
 			strong = true;
 		if (type == 7 || special)
 			selection = 3;
 		else if (type == 1)
-			selection = g_4e6948->mode != 4;
+			selection = g_current_game_options->mode != 4;
 		else if (type == 3 || type == 4 || type == 9)
 			selection = 2;
 		else if (!strong && type == 6)
@@ -1958,7 +1958,7 @@ bool unit_dialogue_react_to_damage(long unit_index, bool a, real b, real c, long
 		else if (outside)
 		{
 			if (local_1)
-				selection = random_draw_fraction(&g_4e7408->unknown0) < 0.6667f ? 8 : 9;
+				selection = random_draw_fraction(&g_random_seeds->unknown0) < 0.6667f ? 8 : 9;
 			else
 				selection = 10;
 		}
@@ -1966,7 +1966,7 @@ bool unit_dialogue_react_to_damage(long unit_index, bool a, real b, real c, long
 		{
 			if (*(short *)(state + 0x40) || *(short *)(state + 0x3e) >= 3)
 				goto local_2;
-			if (*(short *)(state + 0xc) && !(random_draw_fraction(&g_4e7408->unknown0) < 0.4f))
+			if (*(short *)(state + 0xc) && !(random_draw_fraction(&g_random_seeds->unknown0) < 0.4f))
 				goto local_2;
 			selection = local_1 ? 7 : 10;
 		}
@@ -2203,7 +2203,7 @@ void weapon_request_animations(long arg_0, long arg_1);
 void object_blend_node_orientations(long arg_0, real arg_1);
 bool unit_animation_periodic_layer_update(long arg_0);
 bool unit_animation_channel_blend_update(long arg_0);
-long g_55e70c;
+long g_unit_animation_request_counter;
 
 PRIVATE __forceinline bool unit_channel_has_animation(c_animation_channel const *arg_0)
 {
@@ -2226,7 +2226,7 @@ static inline bool animation_channel_running(c_animation_channel const *channel)
 // @retail 0x111650
 bool __stdcall unit_animation_advance_channels(long arg_0, long *arg_1)
 {
-    s_unit_animation_object_header *header = &((s_unit_animation_object_header *)g_4e0300->data)[arg_0 & 0xffff];
+    s_unit_animation_object_header *header = &((s_unit_animation_object_header *)g_object_headers->data)[arg_0 & 0xffff];
     s_unit_animation_object *local_0 = header->object;
     s_unit_animation_control *local_1 = UNIT_ANIMATION_CONTROL(local_0);
     s_animation_state *local_2 = UNIT_ANIMATION_STATE(local_0);
@@ -2328,7 +2328,7 @@ bool __stdcall unit_animation_advance_channels(long arg_0, long *arg_1)
                                     vector3d_from_points3d(&local_22, &local_23->position, &local_19);
                                 }
                                 else
-                                    local_19 = *g_4687a4;
+                                    local_19 = *g_real_math_zero_vector3d;
                                 biped_apply_animation_offset(arg_0, &local_19, local_5 != local_14 || local_4 != local_13);
                                 local_6 = local_5 != local_14;
                             }
@@ -2418,7 +2418,7 @@ bool __stdcall unit_animation_advance_channels(long arg_0, long *arg_1)
         if (local_2->graph_tag_index != NONE && unit_channel_has_animation(&local_2->channels[0]) && !unit_animation_state_finished(local_2))
             local_10 = true;
     }
-    else if (!((++g_55e70c ^ arg_0) & 0xf))
+    else if (!((++g_unit_animation_request_counter ^ arg_0) & 0xf))
     {
         if (local_2->graph_tag_index != NONE && !(local_2->flags & 1))
             local_2->resources_request(local_2->unknown70, local_2->unknown74, local_2->unknown78, true, true);
@@ -2512,10 +2512,10 @@ struct s_unit_action_state
 };
 s_unit_action_state unit_action_get_pose_mode(long unit_index);
 bool biped_is_airborne(long object_index);
-const long g_4408f8[8] = { NONE, 0, 1, 2, 2, NONE, NONE, 3 };
-const long g_440918[8] = { NONE, NONE, 0x600008c, 0xc000043, 0xc000043, 0xd000042, 0xc000043, 0xc000043 };
-const long g_440938[8] = { NONE, NONE, NONE, 0x6000086, 0x6000086, 0x6000086, 0x6000086, 0x6000086 };
-const long g_46fc30[4] = { 0x600008b, 0x600008c, 0x600008d, 0x600008e };
+const long g_unit_hit_animation_index_table[8] = { NONE, 0, 1, 2, 2, NONE, NONE, 3 };
+const long g_unit_hit_animation_set_table[8] = { NONE, NONE, 0x600008c, 0xc000043, 0xc000043, 0xd000042, 0xc000043, 0xc000043 };
+const long g_unit_hit_animation_mode_table[8] = { NONE, NONE, NONE, 0x6000086, 0x6000086, 0x6000086, 0x6000086, 0x6000086 };
+const long g_unit_animation_hit_reaction_table[4] = { 0x600008b, 0x600008c, 0x600008d, 0x600008e };
 
 /* the time a channel has played, in seconds (none when it plays nothing) */
 static inline real channel_elapsed_seconds(c_animation_channel const *channel)
@@ -2537,13 +2537,13 @@ bool unit_animation_play_hit_reaction(long unit_index, long type, short side, sh
     s_unit_definition *definition = (s_unit_definition *)TAG_BYTES(unit->definition_index);
     s_animation_state *state = UNIT_ANIMATION_STATE(unit);
     *flag = false;
-    long set = g_440918[type];
-    long mode = g_440938[type];
-    long lookup = g_4408f8[type];
+    long set = g_unit_hit_animation_set_table[type];
+    long mode = g_unit_hit_animation_mode_table[type];
+    long lookup = g_unit_hit_animation_index_table[type];
     bool force_overlay = false;
     bool result = false;
     long animation = NONE;
-    if (lookup != NONE) animation = g_46fc30[lookup];
+    if (lookup != NONE) animation = g_unit_animation_hit_reaction_table[lookup];
     c_animation_channel *overlay;
     if (set != NONE)
     {
@@ -2556,7 +2556,7 @@ bool unit_animation_play_hit_reaction(long unit_index, long type, short side, sh
             else
             {
                 if (unit_action_get_pose_mode(unit_index).value != 0 ||
-                    (*((byte *)g_4e0300->data + (unit_index & 0xffff) * 12 + 3) == 0 && biped_is_airborne(unit_index)))
+                    (*((byte *)g_object_headers->data + (unit_index & 0xffff) * 12 + 3) == 0 && biped_is_airborne(unit_index)))
                     force_overlay = true;
             }
         }

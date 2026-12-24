@@ -32,8 +32,8 @@ long pathfinding_get_current_block(void);
 void unit_begin_wandering(long unit_index);
 bool unit_request_by_type(long unit_index, long type);
 
-short g_470b4c = -1;
-short g_470b50 = -2;
+short g_actor_behavior_flee_projectile_done = -1;
+short g_actor_behavior_flee_projectile_continue = -2;
 
 short __stdcall actor_behavior_flee_projectile_priority(long actor_index);
 short __stdcall actor_behavior_flee_projectile_evaluate(long actor_index, s_slot *slot, bool active);
@@ -41,7 +41,7 @@ bool __stdcall actor_behavior_flee_projectile_start(long actor_index, s_slot *sl
 void __stdcall actor_behavior_flee_projectile_stop(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_flee_projectile_update_movement(long actor_index, s_slot *slot);
 
-s_slot_handler_2 g_47f790 =
+s_slot_handler_2 g_actor_behavior_flee_projectile =
 {
 	{
 		0xc, 2, NONE, -2, 0,
@@ -85,7 +85,7 @@ bool __stdcall actor_behavior_flee_projectile_start(long actor_index, s_slot *sl
 		goto done;
 	}
 
-	state->timer = g_510c54->field_2_3 * 10;
+	state->timer = g_game_time_globals->field_2_3 * 10;
 	*(vector3f *)&state->point = actor->unknown290;
 	state->point.z = 0.f;
 	if (vector3f_normalize_get_length((vector3f *)&state->point) > 0.f)
@@ -108,7 +108,7 @@ bool __stdcall actor_behavior_flee_projectile_start(long actor_index, s_slot *sl
 					vector3f direction = forward;
 					s_path_trace_result trace;
 
-					vector3d_rotate_about_axis(&direction, g_4687b0, (real)sin(angle), (real)cos(angle));
+					vector3d_rotate_about_axis(&direction, g_real_math_up3d, (real)sin(angle), (real)cos(angle));
 					path_trace_sectors(actor->unknown27c.unknown10, &actor->unknown27c.point.point, &trace, pathfinding,
 						&actor->unknown27c.point.point, NONE, &direction, 5.f, 0);
 
@@ -153,15 +153,15 @@ void __stdcall actor_behavior_flee_projectile_stop(long actor_index, s_slot *slo
 short __stdcall actor_behavior_flee_projectile_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_slot_0c_state *state = (s_slot_0c_state *)slot;
-	short result = g_470b50;
+	short result = g_actor_behavior_flee_projectile_continue;
 
 	state->timer--;
 	if (state->timer <= 0)
 	{
-		return g_470b4c;
+		return g_actor_behavior_flee_projectile_done;
 	}
 
-	if (state->timer > real_to_long(g_510c54->field_2_3 * 0.5f))
+	if (state->timer > real_to_long(g_game_time_globals->field_2_3 * 0.5f))
 	{
 		s_actor_view *actor = actor_get(actor_index);
 
@@ -179,7 +179,7 @@ short __stdcall actor_behavior_flee_projectile_evaluate(long actor_index, s_slot
 				child_index = child->next_object_index;
 			}
 
-			state->timer = (short)real_to_long(g_510c54->field_2_3 * 0.5f);
+			state->timer = (short)real_to_long(g_game_time_globals->field_2_3 * 0.5f);
 		}
 	}
 
@@ -245,7 +245,7 @@ struct s_clump_member_view
 
 point3f *object_get_world_position(long object_index, point3f *result);
 
-/* walks the clumps of g_502420, only while the ai is active */
+/* walks the clumps of g_clumps, only while the ai is active */
 struct s_clump_datum_walk
 {
 	s_data_datum_iterator iterator;
@@ -254,9 +254,9 @@ struct s_clump_datum_walk
 
 static inline void clump_datum_walk_new(s_clump_datum_walk *iterator)
 {
-	if (g_4f55d0->active)
+	if (g_ai_shared_state->active)
 	{
-		iterator->iterator.data = g_502420;
+		iterator->iterator.data = g_clumps;
 		iterator->iterator.index = NONE;
 		iterator->iterator.datum_index = NONE;
 	}
@@ -268,7 +268,7 @@ PRIVATE __forceinline s_clump_member_view *clump_datum_walk_next(s_clump_datum_w
 {
 	s_clump_member_view *clump = NULL;
 
-	if (g_4f55d0->active)
+	if (g_ai_shared_state->active)
 	{
 		s_record_pool *data = iterator->iterator.data;
 		long index = data_next_absolute_index_inlined(data, iterator->iterator.index + 1);
@@ -350,7 +350,7 @@ bool actor_has_friend_near_point(long arg_0, point3f const *arg_1, real arg_2, r
 	if (!local_3 && !team_is_enemy(local_0->unknown024, 1))
 	{
 		s_record_pool_iterator local_15;
-		local_15.data = g_4e8c24;
+		local_15.data = g_player_records;
 		local_15.index = NONE;
 		for (;;)
 		{
@@ -424,7 +424,7 @@ bool actor_plan_grenade_throw(long arg_0, s_path_node_position const *arg_1, lon
 	{
 		local_7 = 0x6000086;
 	}
-	c_animation_in_graph local_8 = ((s_graph_tag *)g_4e3b44[local_6->field_68 & 0xffff].bytes)->overlay_get(
+	c_animation_in_graph local_8 = ((s_graph_tag *)g_tag_instances[local_6->field_68 & 0xffff].bytes)->overlay_get(
 		local_7, local_6->field_74, local_6->field_78, 0xd000021, NULL, NULL, NULL);
 	if ((local_8.index != NONE || unit_animation_has_action(local_4, 0x7000101, 0xd000021)) && local_0->unknown07c != NONE)
 	{
@@ -469,7 +469,7 @@ void path_find_root_ground_point(long object_index, long *location_index, s_loca
 bool unit_animation_get_timing(long unit_index, long mode, long set, short *event_ticks, real *distance, short *duration_ticks, real *event_distance);
 short __stdcall actor_behavior_smash_obstacle_trigger(long arg_0, s_slot *arg_1);
 
-s_slot_handler_0 g_47f7dc = {8, 0, 0, -2, 0, actor_behavior_smash_obstacle_trigger};
+s_slot_handler_0 g_actor_behavior_smash_obstacle = {8, 0, 0, -2, 0, actor_behavior_smash_obstacle_trigger};
 
 // Has the unit smash the obstacle in its path ahead or to the clearer side, once it is in reach.
 // @retail 0x255740
@@ -511,7 +511,7 @@ short __stdcall actor_behavior_smash_obstacle_trigger(long arg_0, s_slot *arg_1)
 						{
 							s_slot_object_view *local_12 = object_get(local_0->unknown018);
 							if (local_12->type == 0)
-								local_8 -= ((s_biped_definition *)g_4e3b44[local_12->tag_index & 0xffff].bytes)->biped.physics.radius;
+								local_8 -= ((s_biped_definition *)g_tag_instances[local_12->tag_index & 0xffff].bytes)->biped.physics.radius;
 							local_8 -= local_2->unknown03c;
 							if (dot3f(&local_4, &local_3) > 0.95f)
 							{
@@ -571,5 +571,5 @@ short __stdcall actor_behavior_smash_obstacle_trigger(long arg_0, s_slot *arg_1)
 			}
 		}
 	}
-	return g_470b4c;
+	return g_actor_behavior_flee_projectile_done;
 }

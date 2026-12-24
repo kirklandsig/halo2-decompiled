@@ -78,32 +78,32 @@ void back_buffer_swap(long a, long b);
 void loading_progress_frame_draw(real progress);
 
 /* the maps the game keeps on the utility drive */
-extern char const g_4533b0[];
-extern char const g_453404[];
-extern char const g_453434[];
+extern char const g_map_introduction_path_literal[];
+extern char const g_map_campaign_shared_path_literal[];
+extern char const g_map_shared_path_literal[];
 
-char const *g_4687fc = g_453434;
-char const *g_468800 = g_453404;
-char const *g_468804 = "scenarios\\ui\\mainmenu\\mainmenu";
-char const *g_468808 = g_4533b0;
+char const *g_map_shared_path = g_map_shared_path_literal;
+char const *g_map_campaign_shared_path = g_map_campaign_shared_path_literal;
+char const *g_map_main_menu_path = "scenarios\\ui\\mainmenu\\mainmenu";
+char const *g_map_introduction_path = g_map_introduction_path_literal;
 
-char const *g_4e9bb8;
+char const *g_loading_awaited_map_name;
 
-extern bool g_4d8ba0;
-extern c_packet_link *g_510560;
+extern bool g_network_subsystems_running;
+extern c_packet_link *g_network_packet_transport;
 #if !GAME_BUILD // a field of the input record in the whole game (globals.h)
-extern dword g_51ebc8;
+extern dword g_input_gamepad_change_grace_start_time;
 #endif
 
 // @retail 0x163680
 bool map_load_request_get(s_map_load_request *request)
 {
-	s_loading_scenario_view *scenario = (s_loading_scenario_view *)g_4e0350;
+	s_loading_scenario_view *scenario = (s_loading_scenario_view *)g_scenario;
 	bool local_b608f1 = player_slots_get_campaign_level() == 1;
 	bool has_scenario = scenario != NULL;
 	bool multiplayer = false;
 	bool campaign = false;
-	long location = map_location_get(g_468808);
+	long location = map_location_get(g_map_introduction_path);
 	s_network_session_state_view *session = NULL;
 	s_map_load_request result;
 
@@ -129,14 +129,14 @@ bool map_load_request_get(s_map_load_request *request)
 	result.copy_only = true;
 	result.map_name = NULL;
 	result.priority = 0;
-	if (map_location_get(g_468804) == _map_location_none)
+	if (map_location_get(g_map_main_menu_path) == _map_location_none)
 	{
-		result.map_name = g_468804;
+		result.map_name = g_map_main_menu_path;
 		result.priority = 6;
 	}
-	else if (map_location_get(g_4687fc) == _map_location_none)
+	else if (map_location_get(g_map_shared_path) == _map_location_none)
 	{
-		result.map_name = g_4687fc;
+		result.map_name = g_map_shared_path;
 		result.priority = 5;
 	}
 	else
@@ -144,18 +144,18 @@ bool map_load_request_get(s_map_load_request *request)
 		if ((multiplayer || !has_scenario) && local_b608f1 &&
 			(location == _map_location_none || location == _map_location_queued))
 		{
-			result.map_name = g_468808;
+			result.map_name = g_map_introduction_path;
 			result.priority = 4;
 		}
-		else if (multiplayer && !local_b608f1 && cache_copy_priority(g_468808) == 4)
+		else if (multiplayer && !local_b608f1 && cache_copy_priority(g_map_introduction_path) == 4)
 		{
-			result.map_name = g_468808;
+			result.map_name = g_map_introduction_path;
 			result.copy_only = local_b608f1;
 			result.priority = 0;
 		}
-		else if (map_location_get(g_468800) == _map_location_none)
+		else if (map_location_get(g_map_campaign_shared_path) == _map_location_none)
 		{
-			result.map_name = g_468800;
+			result.map_name = g_map_campaign_shared_path;
 			result.priority = 3;
 		}
 		else
@@ -225,19 +225,19 @@ bool map_copy_is_idle(void)
 
 static inline bool loading_bink_playing(void)
 {
-	return g_4e9188.movie && g_4e9188.initialized;
+	return g_movie_player_state.movie && g_movie_player_state.initialized;
 }
 
 /* keeps the network and the screen alive while the loading screen waits */
 static __forceinline void loading_screen_idle(void)
 {
-	if (g_4d8ba0)
+	if (g_network_subsystems_running)
 	{
-		g_510548 = 1;
-		g_51054c = GetTickCount();
-		network_link_receive(g_510560);
-		g_510548 = 0;
-		g_51054c = GetTickCount();
+		g_network_time_is_fixed = 1;
+		g_network_time_fixed_value = GetTickCount();
+		network_link_receive(g_network_packet_transport);
+		g_network_time_is_fixed = 0;
+		g_network_time_fixed_value = GetTickCount();
 	}
 	network_update_services();
 	network_send_frame_updates();
@@ -290,12 +290,12 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 		}
 		if (wait)
 		{
-			g_4e9bb8 = map_name;
+			g_loading_awaited_map_name = map_name;
 			if (main_globals.unknown28)
 			{
 				char path[256];
 
-				if (g_4e61b8.initialized)
+				if (g_input_globals.initialized)
 				{
 					input_update_device_changes();
 				}
@@ -317,7 +317,7 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 				}
 				else if (current == _map_location_copying)
 				{
-					if (map_names_equal(g_55b4f0.path, map_name))
+					if (map_names_equal(g_cache_copy_globals.path, map_name))
 					{
 						cache_copy_is_pending(&progress);
 					}
@@ -331,7 +331,7 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 				{
 					map_copy_request(map_name, priority);
 				}
-				if (g_55b4f0.done)
+				if (g_cache_copy_globals.done)
 				{
 					cache_copy_advance();
 				}
@@ -348,16 +348,16 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 			}
 			while (location == _map_location_copying || location == _map_location_queued || location == _map_location_none);
 
-			g_51ebc8 = GetTickCount();
+			g_input_gamepad_change_grace_start_time = GetTickCount();
 			input_update_all();
-			g_4e9188.unknown03 = 1;
+			g_movie_player_state.unknown03 = 1;
 			while (loading_bink_playing())
 			{
 				input_update_all();
 				bink_playback_poll_frame_and_skip(false);
 				loading_screen_idle();
 			}
-			g_4e9bb8 = NULL;
+			g_loading_awaited_map_name = NULL;
 			location = map_location_get(map_name);
 		}
 	}

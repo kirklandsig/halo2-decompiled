@@ -12,7 +12,7 @@ static inline long local_player_first_index(void)
 
 	for (long i = 0; i < 4; i++)
 	{
-		if (g_4e8c20->entries[i] != NONE)
+		if (g_local_player_assignments->entries[i] != NONE)
 		{
 			result = i;
 			break;

@@ -12,7 +12,7 @@ struct s_shader_player_values
 	color4f field_30;
 	byte field_40[0x40];
 };
-extern s_shader_player_values g_4e6950;
+extern s_shader_player_values g_interface_draw_inputs;
 struct s_filter_vector;
 
 struct s_new_hud_overlay_widget
@@ -64,7 +64,7 @@ void new_hud_draw_overlay_widget(s_new_hud_overlay_widget const *arg_0, long arg
 	}
 	if (arg_0->field_24 != NONE)
 	{
-		s_bitmap_sequence_tag_view const *tag = (s_bitmap_sequence_tag_view const *)g_4e3b44[arg_0->field_24 & 0xffff].bytes;
+		s_bitmap_sequence_tag_view const *tag = (s_bitmap_sequence_tag_view const *)g_tag_instances[arg_0->field_24 & 0xffff].bytes;
 		if (local_3 >= 0 && local_3 < tag->sequence_count)
 		{
 			s_bitmap_sequence const *sequence = &tag->sequences[local_3];
@@ -130,8 +130,8 @@ void new_hud_draw_overlay_widget(s_new_hud_overlay_widget const *arg_0, long arg
 	local_21[7][3] = local_20;
 	local_21[8][2] = local_18;
 	local_21[8][3] = local_20;
-	g_4e6950.field_28 = arg_0->field_24;
-	g_4e6950.field_2c = local_2;
-	g_4e6950.field_30 = *arg_2;
+	g_interface_draw_inputs.field_28 = arg_0->field_24;
+	g_interface_draw_inputs.field_2c = local_2;
+	g_interface_draw_inputs.field_30 = *arg_2;
 	screen_effect_draw(local_1, (real const *)arg_2, 3, 3, (s_filter_vector const *)local_21);
 }

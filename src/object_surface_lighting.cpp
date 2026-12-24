@@ -50,8 +50,8 @@ long __stdcall object_lighting_sample_sky(long ignore_object_index, point3f cons
         byte *sky = sky_surface_data((short)index);
         if (sky != NULL)
         {
-            vector3f direction = *g_4687a4;
-            color3f color = *(color3f *)g_468718;
+            vector3f direction = *g_real_math_zero_vector3d;
+            color3f color = *(color3f *)g_color_rgb_black;
             real strength = 0.0f;
             if (*(long *)(sky + 0x78) > 0)
             {
@@ -201,8 +201,8 @@ struct s_object_header
 	s_object *object;
 };
 
-#define OBJECT_FROM_INDEX(index) (((s_object_header *)g_4e0300->data)[(index) & 0xffff].object)
-#define TAG_FROM_OBJECT(object) ((s_object_tag *)g_4e3b44[(object)->tag_index & 0xffff].bytes)
+#define OBJECT_FROM_INDEX(index) (((s_object_header *)g_object_headers->data)[(index) & 0xffff].object)
+#define TAG_FROM_OBJECT(object) ((s_object_tag *)g_tag_instances[(object)->tag_index & 0xffff].bytes)
 
 
 /* advances the child iterator to the next child object of type 0 or 1 */
@@ -384,7 +384,7 @@ real unit_weapon_get_barrel_blend(long object_index, long child_index)
 			counter = object->counter1fb;
 			if (counter > 0)
 			{
-				real value = (real)counter * g_510c54->rate * (10.0f / 3.0f);
+				real value = (real)counter * g_game_time_globals->rate * (10.0f / 3.0f);
 				if (0.0f > value)
 					result = 0.0f;
 				else if (value > 1.0f)
@@ -399,7 +399,7 @@ real unit_weapon_get_barrel_blend(long object_index, long child_index)
 		counter = object->counter1fa;
 		if (counter > 0)
 		{
-			real value = (real)counter * g_510c54->rate * (10.0f / 3.0f);
+			real value = (real)counter * g_game_time_globals->rate * (10.0f / 3.0f);
 			if (0.0f > value)
 				result = 0.0f;
 			else if (value > 1.0f)
@@ -555,7 +555,7 @@ long structure_geometry_get_sections(s_structure_geometry_resource *resource);
 bool lightmap_get_triangle_mesh(s_structure_lightmap_triangle const *triangle, s_mesh **out)
 {
 	bool result = false;
-	byte *bsp = (byte *)g_4e0348;
+	byte *bsp = (byte *)g_loaded_level_section;
 	if (triangle->instance_index != NONE)
 	{
 		byte *instances = *(byte **)(bsp + 0x144);
@@ -914,12 +914,12 @@ long __stdcall surface_lighting_sample_triangle(void const *surface, s_effect_co
 struct s_structure_collision_result;
 bool lightmap_triangle_from_collision(s_structure_collision_result const *collision, void *surface);
 
-extern vector3f const g_4406f0[5] =
+extern vector3f const g_surface_lighting_ray_table[5] =
 {
     { -10.0f, 0.0f, 0.0f }, { 10.0f, 0.0f, 0.0f },
     { 0.0f, -10.0f, 0.0f }, { 0.0f, 10.0f, 0.0f }, { 0.0f, 0.0f, -40.0f }
 };
-extern vector3f const g_4406e4 = { 0.0f, 0.0f, -10.0f };
+extern vector3f const g_surface_lighting_default_ray = { 0.0f, 0.0f, -10.0f };
 
 // Traces up to five rays from a point to sample lighting on nearby surfaces.
 // @retail 0xd2a50
@@ -929,16 +929,16 @@ long __stdcall surface_lighting_trace_rays(long flags, long object_index, bool v
     long result = 2;
     vector3f const *directions;
     long count;
-    if (flags & 1) { directions = g_4406f0; count = 5; }
+    if (flags & 1) { directions = g_surface_lighting_ray_table; count = 5; }
     else
     {
-        directions = (flags & 4) ? (vector3f const *)supplied_direction : &g_4406e4;
+        directions = (flags & 4) ? (vector3f const *)supplied_direction : &g_surface_lighting_default_ray;
         count = 1;
     }
-    if (g_4e0344 && g_4e0344->count > 0 && g_4e0348)
+    if (g_level_baked_lighting && g_level_baked_lighting->count > 0 && g_loaded_level_section)
     {
-        byte *bsp = (byte *)g_4e0344->locations;
-        if (*(long *)(bsp + 0x1c) != NONE && *(long *)(bsp + 4) == *(long *)((byte *)g_4e0348 + 8))
+        byte *bsp = (byte *)g_level_baked_lighting->locations;
+        if (*(long *)(bsp + 0x1c) != NONE && *(long *)(bsp + 4) == *(long *)((byte *)g_loaded_level_section + 8))
         {
             vector3f const *direction = directions;
             struct { long i; point3f start, hit_point; byte surface[0x38]; } frame;
@@ -987,10 +987,10 @@ PRIVATE __forceinline bool surface_status_failed(long status)
 long object_lighting_sample_environment(long object_index, bool value, s_effect_color_query *query)
 {
     bool failed = false;
-    if (g_4e0344 && g_4e0344->count > 0 && g_4e0348)
+    if (g_level_baked_lighting && g_level_baked_lighting->count > 0 && g_loaded_level_section)
     {
-        byte *bsp = (byte *)g_4e0344->locations;
-        if (*(long *)(bsp + 0x1c) != NONE && *(long *)(bsp + 4) == *(long *)((byte *)g_4e0348 + 8))
+        byte *bsp = (byte *)g_level_baked_lighting->locations;
+        if (*(long *)(bsp + 0x1c) != NONE && *(long *)(bsp + 4) == *(long *)((byte *)g_loaded_level_section + 8))
         {
             s_object *object = OBJECT_FROM_INDEX(object_index);
             s_object_tag *definition = TAG_FROM_OBJECT(object);
@@ -1012,13 +1012,13 @@ long object_lighting_sample_environment(long object_index, bool value, s_effect_
                     short type = definition->type;
                     if (type == 1)
                     {
-                        byte *unit_tag_bytes = g_4e3b44[OBJECT_FROM_INDEX(object_index)->tag_index & 0xffff].bytes;
+                        byte *unit_tag_bytes = g_tag_instances[OBJECT_FROM_INDEX(object_index)->tag_index & 0xffff].bytes;
                         if (!((1 << unit_tag_bytes[0x1f0]) & 0x28)) goto no_sky;
                     }
                     else if (type == 0) { if (biped_get_physics_mode(object_index) != 2) goto no_sky; }
                     else if (type == 0xc)
                     {
-                        byte *unit_tag_bytes = g_4e3b44[OBJECT_FROM_INDEX(object_index)->tag_index & 0xffff].bytes;
+                        byte *unit_tag_bytes = g_tag_instances[OBJECT_FROM_INDEX(object_index)->tag_index & 0xffff].bytes;
                         if (!(bool)((*(dword *)(unit_tag_bytes + 0xd4) >> 4) & 1)) goto no_sky;
                     }
                     else goto no_sky;
@@ -1080,7 +1080,7 @@ void vector3f_limit_steepness(vector3f const *input, vector3f *output, real angl
 real magnitude3d(vector3f const *vector);
 real tag_function_evaluate_fraction(void const *function, real input, real range);
 real tag_function_scale_to_bounds(s_tag_data const *function, real value); /* the value mapped to the function's bounds */
-extern real const g_45dc54; /* radians in a degree (src/globals.cpp) */
+extern real const g_math_degrees_to_radians; /* radians in a degree (src/globals.cpp) */
 
 #define lighting_pin(value, lower, upper) ((value) < (lower) ? (lower) : (value) > (upper) ? (upper) : (value))
 
@@ -1159,7 +1159,7 @@ bool object_lighting_apply_parameters(long type, s_effect_color_query const *que
 		primary.green = lighting_pinned(adjusted.green, parameters->lower1.green, parameters->upper1.green);
 		primary.blue = lighting_pinned(adjusted.blue, parameters->lower1.blue, parameters->upper1.blue);
 		record->color1 = primary;
-		real angle1 = parameters->angle1 * g_45dc54;
+		real angle1 = parameters->angle1 * g_math_degrees_to_radians;
 		vector3f_limit_steepness(&normal, &record->direction1, angle1);
 		lighting_negate(&record->direction1);
 		real square = length * length;
@@ -1175,7 +1175,7 @@ bool object_lighting_apply_parameters(long type, s_effect_color_query const *que
 		record->color2.blue = (record->color1.blue * inverse_square) + limited_base.blue * limited_lightmap.blue * square * 2.0f;
 		record->direction2 = record->direction1;
 		lighting_negate(&record->direction2);
-		rotate_vector_146320(&record->direction2, g_4687b0, (real)sin(parameters->angle2 * g_45dc54), (real)cos(parameters->angle2 * g_45dc54));
+		rotate_vector_146320(&record->direction2, g_real_math_up3d, (real)sin(parameters->angle2 * g_math_degrees_to_radians), (real)cos(parameters->angle2 * g_math_degrees_to_radians));
 		lighting_pin_color(&adjusted, &parameters->lower0, &parameters->upper0, &record->color0);
 		vector3f_negate_ab(&normal, &record->direction0);
 		if (record->direction0.k > -0.75f)
@@ -1199,8 +1199,8 @@ bool object_lighting_apply_parameters(long type, s_effect_color_query const *que
 	return result;
 }
 
-real g_467484 = 15.0f;
-real g_467494 = 5.0f;
+real g_object_lighting_steepness_limit = 15.0f;
+real g_object_lighting_fill_turn_degrees = 5.0f;
 real vector3f_normalize_get_length(vector3f *vector);
 
 
@@ -1211,7 +1211,7 @@ void object_lighting_build_record(long type, s_effect_color_query const *query, 
 	long const *const flag_reference = &flag;
 	long flag_value = *flag_reference;
 	(void)flag_value;
-	byte *context = (byte *)g_4e0350;
+	byte *context = (byte *)g_scenario;
 	vector3f const *input_normal = (vector3f const *)query;
 	real length = magnitude3d(input_normal);
 	bool mobile = false;
@@ -1226,15 +1226,15 @@ void object_lighting_build_record(long type, s_effect_color_query const *query, 
 	long tag_index = *(long *)(context + 0x33c);
 	s_lighting_parameter_block *block;
 	if (tag_index != NONE)
-		block = (s_lighting_parameter_block *)g_4e3b44[tag_index & 0xffff].bytes;
+		block = (s_lighting_parameter_block *)g_tag_instances[tag_index & 0xffff].bytes;
 	else
-		block = (s_lighting_parameter_block *)g_4e3b44[*(long *)((byte *)g_4e034c + 0x184) & 0xffff].bytes;
+		block = (s_lighting_parameter_block *)g_tag_instances[*(long *)((byte *)g_globals_tag + 0x184) & 0xffff].bytes;
 	bool found = block && object_lighting_apply_parameters(type, query, block, record, &base, &lightmap);
 	if (!found)
 	{
 		color3f *color1 = &record->color1;
 		*color1 = lightmap;
-		vector3f_limit_steepness(&normal, &record->direction1, g_467484);
+		vector3f_limit_steepness(&normal, &record->direction1, g_object_lighting_steepness_limit);
 		lighting_negate(&record->direction1);
 		real square = length * length;
 		color3f limited = base;
@@ -1252,7 +1252,7 @@ void object_lighting_build_record(long type, s_effect_color_query const *query, 
 		record->color2.blue = (1.0f - square) * record->color1.blue + record->color2.blue * square;
 		record->direction2 = record->direction1;
 		lighting_negate(&record->direction2);
-		rotate_vector_146320(&record->direction2, g_4687b0, (real)sin(g_467494 * 0.01745329238474369f), (real)cos(g_467494 * 0.01745329238474369f));
+		rotate_vector_146320(&record->direction2, g_real_math_up3d, (real)sin(g_object_lighting_fill_turn_degrees * 0.01745329238474369f), (real)cos(g_object_lighting_fill_turn_degrees * 0.01745329238474369f));
 		record->color0 = lightmap;
 		vector3f_negate_ab(&normal, &record->direction0);
 		record->direction0.k *= 2.0f;
@@ -1289,7 +1289,7 @@ PRIVATE inline D3DTexture *surface_bitmap_cached(s_bitmap_data *bitmap)
 {
     s_bitmap_predict_view *view = (s_bitmap_predict_view *)bitmap;
     D3DTexture *texture = NULL;
-    if (view->last_frame > g_4e6488)
+    if (view->last_frame > g_texture_cache_frame_index)
         texture = view->texture;
     return texture;
 }
@@ -1349,9 +1349,9 @@ long lightmap_sample_bitmap(long flags, short bitmap_index, long palette_index, 
 {
     long result = 1;
     byte temporary[0x74];
-    if (g_4e0344 && g_4e0344->count > 0)
+    if (g_level_baked_lighting && g_level_baked_lighting->count > 0)
     {
-        byte *bsp = (byte *)g_4e0344->locations;
+        byte *bsp = (byte *)g_level_baked_lighting->locations;
         if (*(long *)(bsp + 0x1c) != NONE)
         {
             s_bitmap_data *bitmap = (s_bitmap_data *)bitmap_tag_get_bitmap(*(long *)(bsp + 0x1c), bitmap_index);
@@ -1412,7 +1412,7 @@ bool surface_sample_base_texture(long tag, long flags, real u, real v, color3f *
     s_bitmap_data *bitmap = NULL;
     if (tag != NONE)
     {
-        byte *definition = g_4e3b44[tag & 0xffff].bytes;
+        byte *definition = g_tag_instances[tag & 0xffff].bytes;
         if (definition && *(long *)(definition + 0x44) > 0)
             bitmap = *(s_bitmap_data **)(definition + 0x48);
     }
@@ -1450,8 +1450,8 @@ struct s_default_color_view
     dword unknown0;
     vector3f vector;
 };
-extern s_default_color_view *g_4686d4;
-extern color3f *g_468714;
+extern s_default_color_view *g_color_argb_black;
+extern color3f *g_color_rgb_gray;
 
 /* an instance's or cluster's lightmap bitmap (4 bytes) */
 struct s_lightmap_bitmap_entry
@@ -1474,7 +1474,7 @@ bool lightmap_sample_triangle(s_structure_lightmap_triangle const *triangle, col
         s_mesh *mesh = NULL;
         if (lightmap_get_triangle_mesh(triangle, &mesh))
         {
-            byte *bsp = (byte *)g_4e0344->locations;
+            byte *bsp = (byte *)g_level_baked_lighting->locations;
             long index = triangle->instance_index;
             real v = 0.0f, u = 0.0f;
             long palette_index;
@@ -1492,7 +1492,7 @@ bool lightmap_sample_triangle(s_structure_lightmap_triangle const *triangle, col
                 bitmap_index = entry->bitmap_index;
             }
 
-            color3f color = *(color3f *)g_468714;
+            color3f color = *(color3f *)g_color_rgb_gray;
             lightmap_interpolate_uv(mesh, triangle->lightmap_part_index, triangle->u, triangle->v, &u, &v);
             if (lightmap_sample_bitmap(0, bitmap_index, palette_index, u, v, &color) == 0)
             {
@@ -1526,8 +1526,8 @@ bool structure_get_lightmap_triangle(s_structure_collision_result const *query, 
 bool __stdcall lightmap_get_collision_color(s_cluster_query const *query, color3f *out)
 {
     s_structure_lightmap_triangle triangle;
-    *out = *(color3f *)&g_4686d4->vector;
-    if (g_4e0344 && structure_get_lightmap_triangle((s_structure_collision_result const *)query, &triangle))
+    *out = *(color3f *)&g_color_argb_black->vector;
+    if (g_level_baked_lighting && structure_get_lightmap_triangle((s_structure_collision_result const *)query, &triangle))
     {
         real weight;
         lightmap_sample_triangle(&triangle, out, &weight);
@@ -1549,8 +1549,8 @@ void *light_transfer_get_vertex_stream(long key, s_light_transfer_definition *de
 real magnitude3d(vector3f const *vector);
 bool geometry_part_skips_lightmap(long type);
 long geometry_material_get_bitmap(s_material_shader_reference const *owner);
-extern color3f const *g_468734;
-extern color3f *g_46872c;
+extern color3f const *g_color_rgb_pink;
+extern color3f *g_color_rgb_yellow;
 
 PRIVATE __forceinline void surface_pin_color(color3f *color)
 {
@@ -1603,12 +1603,12 @@ long __stdcall surface_lighting_sample_triangle(void const *surface, s_effect_co
             }
             real base_v = 0.0f, base_u = 0.0f;
             real v = 0.0f, u = 0.0f;
-            byte *bsp = (byte *)g_4e0344->locations;
+            byte *bsp = (byte *)g_level_baked_lighting->locations;
             long index = triangle->instance_index;
             long bitmap_index = NONE;
             long palette_index = NONE;
             bool per_vertex;
-            if (index != NONE && *(word *)(*(byte **)((byte *)g_4e0348 + 0x144) + triangle->instance_index * 0x58 + 0x56) != 0)
+            if (index != NONE && *(word *)(*(byte **)((byte *)g_loaded_level_section + 0x144) + triangle->instance_index * 0x58 + 0x56) != 0)
                 per_vertex = true;
             else
             {
@@ -1619,10 +1619,10 @@ long __stdcall surface_lighting_sample_triangle(void const *surface, s_effect_co
                 per_vertex = false;
             }
             long material = geometry_material_get_bitmap((s_material_shader_reference const *)(
-                *(byte **)((byte *)g_4e0348 + 0xa8) + *(short *)(part + 4) * 0x20));
-            vector3f normal = *g_4687b0;
-            color3f base = *g_468734;
-            color3f lightmap = *g_46872c;
+                *(byte **)((byte *)g_loaded_level_section + 0xa8) + *(short *)(part + 4) * 0x20));
+            vector3f normal = *g_real_math_up3d;
+            color3f base = *g_color_rgb_pink;
+            color3f lightmap = *g_color_rgb_yellow;
             if (!per_vertex)
             {
                 lightmap_interpolate_uv(mesh, triangle->lightmap_part_index, triangle->u, triangle->v, &u, &v);
@@ -1656,7 +1656,7 @@ long __stdcall surface_lighting_sample_triangle(void const *surface, s_effect_co
         long section_index = *(long const *)(record + 0x14);
         if (section_index != NONE)
         {
-            byte *definition = g_4e3b44[*(long const *)(record + 0xc) & 0xffff].bytes;
+            byte *definition = g_tag_instances[*(long const *)(record + 0xc) & 0xffff].bytes;
             s_mesh *mesh = *(s_mesh **)(*(byte **)(definition + 0x28) + section_index * 0x5c + 0x34);
             word const *vertices = (word const *)((byte *)mesh->triangles + triangle->part_offset * 2);
             bool dynamic_valid = false;
@@ -1770,7 +1770,7 @@ long __stdcall surface_lighting_sample_triangle(void const *surface, s_effect_co
             else
             {
                 query->color_a = query->color_b = 0;
-                *(vector3f *)query = *g_4687b0;
+                *(vector3f *)query = *g_real_math_up3d;
             }
             real u, v;
             surface_interpolate_base_uv(mesh, triangle->lightmap_part_index, triangle->u, triangle->v, &u, &v);

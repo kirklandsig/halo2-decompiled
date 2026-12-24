@@ -1,7 +1,7 @@
-/* SWARM.H: the ai's swarms. A swarm (the "swarm" data array at g_5044c8, 32
+/* SWARM.H: the ai's swarms. A swarm (the "swarm" data array at g_swarms, 32
    entries of 0x34 bytes) is a chain of creature objects (object type 12)
    that one actor drives; each creature keeps its swarm data in the block at
-   its object's ai_offset. g_5044c4 holds the five slots that spawn swarms at
+   its object's ai_offset. g_swarm_spawn_slots holds the five slots that spawn swarms at
    an object's marker. */
 
 #ifndef SWARM_H
@@ -47,10 +47,10 @@ typedef char assert_swarm_spawn_slot_reference[(offsetof(s_swarm, spawn_slot_ref
 
 inline s_swarm *swarm_get(long swarm_handle)
 {
-	return (s_swarm *)(g_5044c8->data + (swarm_handle & 0xffff) * sizeof(s_swarm));
+	return (s_swarm *)(g_swarms->data + (swarm_handle & 0xffff) * sizeof(s_swarm));
 }
 
-/* a slot of the table at g_5044c4 (0x50 bytes): a swarm spawned at a marker
+/* a slot of the table at g_swarm_spawn_slots (0x50 bytes): a swarm spawned at a marker
    of an object (0x2902b0 fills the rest) */
 struct s_swarm_spawn_slot
 {
@@ -67,9 +67,9 @@ enum
 	k_maximum_swarm_spawn_slots = 5
 };
 
-/* g_5044c4: the swarm spawn slots (k_maximum_swarm_spawn_slots, in the game
+/* g_swarm_spawn_slots: the swarm spawn slots (k_maximum_swarm_spawn_slots, in the game
    state); 0x290250, 0x2902b0 and 0x2909b0 read it as well */
-extern s_swarm_spawn_slot *g_5044c4;
+extern s_swarm_spawn_slot *g_swarm_spawn_slots;
 
 /* the swarm data of a creature, at its object's ai_offset */
 struct s_object_ai_data
@@ -129,7 +129,7 @@ struct s_object_orientation_request
 };
 typedef char assert_object_orientation_request_size[(sizeof(s_object_orientation_request) == 0x30) ? 1 : -1];
 
-/* the object fields the swarm code reads (an object of g_4e0300) */
+/* the object fields the swarm code reads (an object of g_object_headers) */
 struct s_swarm_object
 {
 	byte unknown000[0x14];
@@ -164,7 +164,7 @@ struct s_swarm_prop_state
 	vector3f velocity;
 };
 
-/* an object header of g_4e0300 */
+/* an object header of g_object_headers */
 struct s_swarm_object_header
 {
 	byte unknown0[3];
@@ -176,10 +176,10 @@ typedef char assert_swarm_object_header_size[(sizeof(s_swarm_object_header) == 0
 
 inline s_swarm_object_header *swarm_object_header_get(long object_index)
 {
-	return &((s_swarm_object_header *)g_4e0300->data)[object_index & 0xffff];
+	return &((s_swarm_object_header *)g_object_headers->data)[object_index & 0xffff];
 }
 
-/* the actor fields the swarm code reads (an actor of g_4f55f0, 0x888 bytes) */
+/* the actor fields the swarm code reads (an actor of g_actors, 0x888 bytes) */
 struct s_swarm_leader
 {
 	byte unknown000[0xc];
@@ -205,7 +205,7 @@ typedef char assert_swarm_actor_prop_index[(offsetof(s_swarm_leader, prop_index)
 
 inline s_swarm_leader *swarm_leader_get(long actor_index)
 {
-	return &((s_swarm_leader *)g_4f55f0->data)[actor_index & 0xffff];
+	return &((s_swarm_leader *)g_actors->data)[actor_index & 0xffff];
 }
 
 /* the swarm's iterator (swarm_iterator_new; 0x256bd0 steps it) */

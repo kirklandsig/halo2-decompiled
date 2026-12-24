@@ -1536,14 +1536,14 @@ def window_offsets_in_the_consoles_layout():
 def read_buttons_follow_the_games_order():
     """The counts the runner reads are the ones input_read_gamepads keeps for
     the buttons the scripts press: analog button j from the pad's analog
-    byte g_440c38[j], digital button j from the mask g_440c40[j]; the
+    byte g_input_analog_button_index_table[j], digital button j from the mask g_input_digital_button_mask_table[j]; the
     runtime's names put A, B, X, Y first among the analog buttons and the
     d-pad up, down, left, right, start and back at bits 0x01 to 0x20."""
     with open(os.path.join(ROOT, "src", "input_gamepads.cpp")) as f:
         text = f.read()
     import re
-    analog = [int(x, 0) for x in re.search(r"g_440c38\[[^]]*\]\s*=\s*\{([^}]*)\}", text).group(1).split(",")]
-    masks = [int(x, 0) for x in re.search(r"g_440c40\[[^]]*\]\s*=\s*\{([^}]*)\}", text).group(1).split(",")]
+    analog = [int(x, 0) for x in re.search(r"g_input_analog_button_index_table\[[^]]*\]\s*=\s*\{([^}]*)\}", text).group(1).split(",")]
+    masks = [int(x, 0) for x in re.search(r"g_input_digital_button_mask_table\[[^]]*\]\s*=\s*\{([^}]*)\}", text).group(1).split(",")]
     runtime = {"a-button": ("analog", 0), "b-button": ("analog", 1), "x-button": ("analog", 2),
                "y-button": ("analog", 3), "black-button": ("analog", 4), "white-button": ("analog", 5),
                "left-trigger": ("analog", 6), "right-trigger": ("analog", 7), "dpad-up": ("bits", 0x01), "dpad-down": ("bits", 0x02),
@@ -2229,9 +2229,9 @@ STAND_IN = textwrap.dedent('''\
     head = ["seconds", "game time"] + a.watch
     def row(s, top, five, dialog=""):
         vals = [""] * len(a.watch)
-        vals[a.watch.index("g_54d598+0x19c->0x70")] = five
-        vals[a.watch.index("g_54d598+0x3d4->0x70")] = top
-        vals[a.watch.index("g_54d598+0x3d4->0x610")] = dialog
+        vals[a.watch.index("g_window_manager+0x19c->0x70")] = five
+        vals[a.watch.index("g_window_manager+0x3d4->0x70")] = top
+        vals[a.watch.index("g_window_manager+0x3d4->0x610")] = dialog
         return "\\t".join(["%.2f" % s, ""] + vals)
     rows = [row(5, "", "0x9"), row(20, "", "0x6"), row(40, "", "0x13"), row(52, "0x8", "0x13", "0x3b")]
     with open(os.path.join(d, "watch.tsv"), "w") as f:
@@ -2365,7 +2365,7 @@ GAME_C = textwrap.dedent('''\
     #include <unistd.h>
     struct screen { char before[0x70]; long id; };
     static struct screen shown;
-    char g_54d598[0x1268];
+    char g_window_manager[0x1268];
     static void wait_while_parent(pid_t parent, int tenths)
     {
         while (tenths-- > 0 && getppid() == parent)
@@ -2375,7 +2375,7 @@ GAME_C = textwrap.dedent('''\
     {
         pid_t parent = getppid();
         shown.id = 6;
-        *(struct screen **)(g_54d598 + 0x19c) = &shown;
+        *(struct screen **)(g_window_manager + 0x19c) = &shown;
         wait_while_parent(parent, 20);
         shown.id = 0xda;
         wait_while_parent(parent, 600);
@@ -2877,7 +2877,7 @@ def stand_in_ends_with_its_runner():
 
 
 # a stand-in game for the lobby's start: the window manager's shared window
-# of channel 5 shows the lobby (0xe); the session manager (g_527330) holds
+# of channel 5 shows the lobby (0xe); the session manager (g_session_lifecycle_state) holds
 # its pre-game state and a live session, whose countdown flag is set after
 # 2 s, as the lobby's start entry sets it on the host
 LOBBY_GAME_C = textwrap.dedent('''\
@@ -2887,9 +2887,9 @@ LOBBY_GAME_C = textwrap.dedent('''\
     struct screen { char before[0x70]; long id; };
     static struct screen shown;
     static unsigned char session[0x7420];
-    char g_54d598[0x1268];
-    unsigned char g_527330[0x40];
-    unsigned char g_54e8e0[0xc70 * 4];
+    char g_window_manager[0x1268];
+    unsigned char g_session_lifecycle_state[0x40];
+    unsigned char g_player_slots[0xc70 * 4];
     static void wait_while_parent(pid_t parent, int tenths)
     {
         while (tenths-- > 0 && getppid() == parent)
@@ -2899,23 +2899,23 @@ LOBBY_GAME_C = textwrap.dedent('''\
     {
         pid_t parent = getppid();
         shown.id = 0xe;
-        *(struct screen **)(g_54d598 + 0x19c) = &shown;
+        *(struct screen **)(g_window_manager + 0x19c) = &shown;
         *(long *)(session + 0x741c) = 3;
         *(long *)(session + 0x54) = 2;      /* two machines */
         *(long *)(session + 0x1118) = 2;    /* two players */
-        g_527330[0] = 1;
-        *(long *)(g_527330 + 4) = 1;
-        *(unsigned char **)(g_527330 + 0x34) = session;
+        g_session_lifecycle_state[0] = 1;
+        *(long *)(g_session_lifecycle_state + 4) = 1;
+        *(unsigned char **)(g_session_lifecycle_state + 0x34) = session;
         /* the first two player slots signed in (bit 4), with one handle */
-        g_54e8e0[0] = 0x10;
-        *(long *)(g_54e8e0 + 0x1f8) = 0x1ec00000;
-        *(long *)(g_54e8e0 + 0x208) = 0;      /* its sign-in profile's controller */
-        *(long *)(g_54e8e0 + 4) = 0;          /* its session user */
+        g_player_slots[0] = 0x10;
+        *(long *)(g_player_slots + 0x1f8) = 0x1ec00000;
+        *(long *)(g_player_slots + 0x208) = 0;      /* its sign-in profile's controller */
+        *(long *)(g_player_slots + 4) = 0;          /* its session user */
         wait_while_parent(parent, 10);
-        g_54e8e0[0xc70] = 0x10;
-        *(long *)(g_54e8e0 + 0xc70 + 0x1f8) = 0x1ec00000;
-        *(long *)(g_54e8e0 + 0xc70 + 0x208) = 1;
-        *(long *)(g_54e8e0 + 0xc70 + 4) = -1; /* NONE */
+        g_player_slots[0xc70] = 0x10;
+        *(long *)(g_player_slots + 0xc70 + 0x1f8) = 0x1ec00000;
+        *(long *)(g_player_slots + 0xc70 + 0x208) = 1;
+        *(long *)(g_player_slots + 0xc70 + 4) = -1; /* NONE */
         wait_while_parent(parent, 10);
         session[0x49a8] = 1;
         wait_while_parent(parent, 600);
@@ -3101,12 +3101,12 @@ def team_bits_from_the_source():
                      r"TEST_FIELD_BIT\(session->flag6\)", body), body
     with open(os.path.join(ROOT, "src", "game_variant_fields.cpp")) as f:
         settings = f.read()
-    table = settings[settings.index("g_470828[0x70] ="):]
+    table = settings[settings.index("g_game_variant_fields_table[0x70] ="):]
     table = re.findall(r"\b[a-z_]\w+|\b0\b", table[table.index("{"):table.index("};")])
     for index, want in ((0x16, 6), (0xd, 5)):
         name = table[index]
         # the definition, after the table (the forward declarations come first)
-        body = settings[settings.index("void __stdcall %s(" % name, settings.index("g_470828[0x70] =")):]
+        body = settings[settings.index("void __stdcall %s(" % name, settings.index("g_game_variant_fields_table[0x70] =")):]
         body = body[:body.index("\n}")]
         assert "*offset = 0x%x;" % menus.VARIANT_FLAGS in body and "param->i = %d;" % want in body, (index, body)
     with open(os.path.join(ROOT, "include", "game_variant_validation.h")) as f:
@@ -4072,17 +4072,17 @@ GAME_START_C = textwrap.dedent('''\
     struct screen { char before[0x70]; long id; char rest[0x610 - 0x74]; long dialog; };
     static struct screen lobby_screen, pause_screen, dialog_screen, campaign_screen;
     static unsigned char session[0x7420];
-    /* the time globals (g_510c54 points to them): active, the tick at +8 */
+    /* the time globals (g_game_time_globals points to them): active, the tick at +8 */
     struct time_globals { unsigned char active; char pad[7]; long tick; };
     static struct time_globals times;
-    struct time_globals *g_510c54;
-    char g_54d598[0x1268];
-    unsigned char g_527330[0x40];
-    unsigned char g_54e8e0[0xc70 * 4];
+    struct time_globals *g_game_time_globals;
+    char g_window_manager[0x1268];
+    unsigned char g_session_lifecycle_state[0x40];
+    unsigned char g_player_slots[0xc70 * 4];
     /* a lobby's game options screen (its category at +0xc9c, its
        option list at +0xca0), the tag table its rows' settings come from,
-       the finish countdown (g_4e6948: +0x1128, +0x112c) and the saved game
-       cache's built-in files (g_51ea14) */
+       the finish countdown (g_current_game_options: +0x1128, +0x112c) and the saved game
+       cache's built-in files (g_saved_game_storage_cache) */
     struct option_list { long id; long pad; long count; long *refs; };
     struct options_screen { char before[0x70]; long id; char rest[0xc9c - 0x74]; long category;
                             struct option_list *list; };
@@ -4091,12 +4091,12 @@ GAME_START_C = textwrap.dedent('''\
     static long refs[4], settings[2];
     struct tag { long a, b; long *data; long d; };
     static struct tag tags[8];
-    struct tag *g_4e3b44;
+    struct tag *g_tag_instances;
     struct game_options { char before[0x1128]; unsigned char finish; char pad[3]; long finish_ticks; };
     static struct game_options options;
-    struct game_options *g_4e6948;
+    struct game_options *g_current_game_options;
     static unsigned char cache[4 + 3 * 0x1e4];
-    unsigned char *g_51ea14;
+    unsigned char *g_saved_game_storage_cache;
     static void wait_while_parent(pid_t parent, int tenths)
     {
         while (tenths-- > 0 && getppid() == parent)
@@ -4115,16 +4115,16 @@ GAME_START_C = textwrap.dedent('''\
         dialog_screen.id = 7;
         dialog_screen.dialog = 0xaf;
         campaign_screen.id = 0xda;
-        *(struct screen **)(g_54d598 + 0x19c) = &lobby_screen;
+        *(struct screen **)(g_window_manager + 0x19c) = &lobby_screen;
         *(long *)(session + 0x741c) = 5;
         *(long *)(session + 0x54) = 1;
         *(long *)(session + 0x1118) = 1;
         times.active = 1;
         times.tick = 1000;  /* the menus' level, running */
-        g_510c54 = &times;
-        g_527330[0] = 1;
-        *(long *)(g_527330 + 4) = 1;
-        *(unsigned char **)(g_527330 + 0x34) = session;
+        g_game_time_globals = &times;
+        g_session_lifecycle_state[0] = 1;
+        *(long *)(g_session_lifecycle_state + 4) = 1;
+        *(unsigned char **)(g_session_lifecycle_state + 0x34) = session;
         settings[0] = 0x2;
         settings[1] = 0x16;
         tags[5].data = &settings[0];
@@ -4137,8 +4137,8 @@ GAME_START_C = textwrap.dedent('''\
         options_screen.id = 0xde;
         options_screen.category = 0x16;
         options_screen.list = &option_list;
-        g_4e3b44 = tags;
-        *(struct options_screen **)(g_54d598 + 0x2bc) = &options_screen;
+        g_tag_instances = tags;
+        *(struct options_screen **)(g_window_manager + 0x2bc) = &options_screen;
         *(long *)cache = 3;
         *(long *)(cache + 4 + 0x1e4) = 7;
         *(long *)(cache + 4 + 0x1e4 + 4 + 0x44) = 1;
@@ -4146,30 +4146,30 @@ GAME_START_C = textwrap.dedent('''\
         *(long *)(cache + 4 + 2 * 0x1e4) = 1;
         *(long *)(cache + 4 + 2 * 0x1e4 + 4 + 0x44) = 2;
         *(long *)(cache + 4 + 2 * 0x1e4 + 4 + 0x48) = 0xf9a | 0x40;
-        g_51ea14 = cache;
-        g_4e6948 = &options;
+        g_saved_game_storage_cache = cache;
+        g_current_game_options = &options;
         *(long *)(session + 0x4db0 + 0x44) = 2;
-        *(long *)g_54e8e0 = 1 << 4;
+        *(long *)g_player_slots = 1 << 4;
         wait_while_parent(parent, 10);
-        *(struct options_screen **)(g_54d598 + 0x2bc) = 0;
+        *(struct options_screen **)(g_window_manager + 0x2bc) = 0;
         *(long *)(session + 0x4db0 + 0x44) = 1;
         *(long *)(session + 0x4db0 + 0x48) = 0xf9b | 0x40;
         session[0x49a8] = 1;
         wait_while_parent(parent, 5);
-        *(long *)(g_527330 + 4) = 2;
+        *(long *)(g_session_lifecycle_state + 4) = 2;
         wait_while_parent(parent, 5);
-        *(long *)(g_527330 + 4) = 3;
+        *(long *)(g_session_lifecycle_state + 4) = 3;
         times.tick = 0;     /* the game's level: its tick 0 */
-        *(struct screen **)(g_54d598 + 0x19c) = 0;
+        *(struct screen **)(g_window_manager + 0x19c) = 0;
         wait_while_parent(parent, 5);
-        *(struct screen **)(g_54d598 + 0xdc) = &pause_screen;
-        *(long *)(g_54e8e0 + 0x200) = 2;
+        *(struct screen **)(g_window_manager + 0xdc) = &pause_screen;
+        *(long *)(g_player_slots + 0x200) = 2;
         wait_while_parent(parent, 5);
-        *(struct screen **)(g_54d598 + 0xdc) = &dialog_screen;
+        *(struct screen **)(g_window_manager + 0xdc) = &dialog_screen;
         options.finish = 1;
         options.finish_ticks = 210;
         wait_while_parent(parent, 10);
-        *(struct screen **)(g_54d598 + 0x19c) = &campaign_screen;
+        *(struct screen **)(g_window_manager + 0x19c) = &campaign_screen;
         wait_while_parent(parent, 300);
         return 0;
     }
@@ -4188,8 +4188,8 @@ GATE_GAME_C = textwrap.dedent("""\
     #include <time.h>
     struct screen { char before[0x70]; long id; };
     static struct screen shown;
-    char g_54d598[0x1268];
-    unsigned char g_4e61b8[0x1b0];
+    char g_window_manager[0x1268];
+    unsigned char g_input_globals[0x1b0];
     static struct timespec start;
     static double now(void)
     {
@@ -4201,11 +4201,11 @@ GATE_GAME_C = textwrap.dedent("""\
     {
         struct timespec frame = {0, 300000000};
         double hold = atof(getenv("MENUS_TEST_HOLD"));
-        unsigned char *count = (unsigned char *)g_4e61b8 + 0x24 + 0x18;
+        unsigned char *count = (unsigned char *)g_input_globals + 0x24 + 0x18;
         int most = 0, moves = 0;
         FILE *f;
         shown.id = 6;
-        *(struct screen **)(g_54d598 + 0x19c) = &shown;
+        *(struct screen **)(g_window_manager + 0x19c) = &shown;
         clock_gettime(CLOCK_MONOTONIC, &start);
         while (now() < 1.0 + hold + 2.0)
         {
@@ -4381,8 +4381,8 @@ WHOLE_GAME_C = textwrap.dedent("""\
                     unsigned long *bitmap; } pool;
     static short data[8][2];
     static unsigned long bitmap[1];
-    char g_54d598[0x1268];
-    volatile unsigned char g_4e61b8[0x1b0];
+    char g_window_manager[0x1268];
+    volatile unsigned char g_input_globals[0x1b0];
     /* the screen with a list of ROWS rows and the focus on row AT; the pool's
        first entry is not in use */
     static void menu(int screen, int rows, int at)
@@ -4407,16 +4407,16 @@ WHOLE_GAME_C = textwrap.dedent("""\
             items[i].next = i < 4 ? &items[i + 1] : 0;
             items[i].at70 = i < rows ? (data[i + 1][0] << 16) | (i + 1) : -1;
         }
-        *(struct widget **)(g_54d598 + 0x19c + 0x2c) = &items[at - 1];
+        *(struct widget **)(g_window_manager + 0x19c + 0x2c) = &items[at - 1];
         shown.at70 = screen;
-        *(struct widget **)(g_54d598 + 0x19c) = &shown;
+        *(struct widget **)(g_window_manager + 0x19c) = &shown;
     }
     static void press(int place, int screen, int rows, int at)
     {
         usleep(350000);
-        g_4e61b8[place] = 1;
+        g_input_globals[place] = 1;
         usleep(150000);
-        g_4e61b8[place] = 0;
+        g_input_globals[place] = 0;
         menu(screen, rows, at);
     }
     int main(void)
@@ -4637,9 +4637,9 @@ READY_GAME_C = WHOLE_GAME_C.split("static void press(")[0] + textwrap.dedent("""
                 if (presses[j].tap || t < presses[j].until) {
                     fprintf(log, "%d %.2f %s\\n", presses[j].line, t, presses[j].name);
                     fflush(log);
-                    g_4e61b8[presses[j].place] = 1;
+                    g_input_globals[presses[j].place] = 1;
                     usleep(150000);
-                    g_4e61b8[presses[j].place] = 0;
+                    g_input_globals[presses[j].place] = 0;
                     usleep(50000);
                     still = now() + (screen == 9 ? 2.5 : 1.0);
                     if (screen == 9 && presses[j].place == START)
@@ -5746,15 +5746,15 @@ def a_press_right_after_a_move_is_held_to_the_moved_row():
             usleep(5500000); /* a busy machine's runner takes seconds to find its game */
             for (i = 0; i < 12; i++) {
                 usleep(237000);
-                g_4e61b8[UP] = 1;
+                g_input_globals[UP] = 1;
                 usleep(15000);
                 menu(6, 5, 1 + (i + 1) % 2 * 4);
                 usleep(15000);
-                g_4e61b8[UP] = 0;
+                g_input_globals[UP] = 0;
                 usleep(25000);
-                g_4e61b8[A] = i + 1; /* (says which press it is) */
+                g_input_globals[A] = i + 1; /* (says which press it is) */
                 usleep(60000);
-                g_4e61b8[A] = 0;
+                g_input_globals[A] = 0;
             }
             usleep(300000);
             return 0;
@@ -5804,7 +5804,7 @@ def guard_stops_a_run_it_cannot_see():
     """A run whose screens cannot be read (an image without the window
     manager) is stopped: the guard would let the campaign open."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
-        image = build_game(d, GAME_C.replace("g_54d598", "g_000000"))
+        image = build_game(d, GAME_C.replace("g_window_manager", "g_000000"))
         got, _ = watch_in_process(d, image, limit="8", BLIND_AFTER=1.0)
         assert got["guard"] and "could not read the game's screens" in got["guard"]["text"], got["guard"]
         assert os.path.exists(image + ".stopped"), "the run was not stopped"
@@ -5848,7 +5848,7 @@ def the_settings_readings_are_where_the_source_keeps_them():
                          r"\{\s*\*type = (\d+);\s*\*offset = (0x[0-9a-f]+);\s*param->(?:r = 1\.0f|i = (\d+));", text):
         kind = {"0": "bit", "1": "bit", "2": "byte", "3": "byte", "4": "word", "5": "long"}[m.group(2)]
         fields[m.group(1)] = (kind, int(m.group(3), 16)) + ((int(m.group(4)),) if m.group(4) else ())
-    table = re.search(r"g_470828\[0x70\] =\s*\{(.*?)\};", text, re.S).group(1)
+    table = re.search(r"g_game_variant_fields_table\[0x70\] =\s*\{(.*?)\};", text, re.S).group(1)
     table = [x.strip() for x in table.split(",") if x.strip()]
     assert len(table) == 0x70, len(table)
     for setting, field in measuring.FIELDS.items():
@@ -6719,7 +6719,7 @@ def a_tie_is_nobodys_and_settled_only_by_its_setting():
     with open(os.path.join(ROOT, "src", "game_engine_standings.cpp")) as f:
         code = f.read()
     lists = [[int(x, 0) for x in re.search(r"const byte %s\[\] = \{([^}]*)\}" % name, code).group(1).split(",")][:-1]
-             for name in ("g_459cec", "g_459cf8")]
+             for name in ("g_game_engine_final_criteria_table", "g_game_engine_tiebreaker_criteria_table")]
     # (the settled list goes on with the lives; what else it names counts only for players who left, and for teams)
     assert lists[1][-3:] == [7, 8, 9] and [x for x in lists[1] if x not in lists[0]] == [15, 16, 17, 7, 8, 9], lists
     with open(os.path.join(ROOT, "include", "globals.h")) as f:
@@ -6922,9 +6922,9 @@ def a_scenes_lines_are_held_to_the_profiles():
         most = float(re.search(r"#define k_maximum_text_brightness (0\.\d+)f", f.read()).group(1))
     assert min(colour) > most       # (then text_set_color darkens it to that)
     colour = [x * most / min(colour) for x in colour]
-    assert "(byte *)g_510c50 + 0x%x;" % g.LINE_AT in code
+    assert "(byte *)g_cutscene_globals + 0x%x;" % g.LINE_AT in code
     with open(os.path.join(ROOT, "src", "player_control_gamepad_input.cpp")) as f:
-        assert "((byte *)g_510c50)[%d]" % g.SCENE_AT in f.read()
+        assert "((byte *)g_cutscene_globals)[%d]" % g.SCENE_AT in f.read()
 
     def said(choices, drawn, language=0, spoken=0, lines=(5, 6, 7)):
         game = PlayedGame(2, {})

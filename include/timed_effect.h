@@ -1,4 +1,4 @@
-/* TIMED_EFFECT.H: the timed effect globals (g_5093e0; timed_effects.cpp,
+/* TIMED_EFFECT.H: the timed effect globals (g_timed_effect_globals; timed_effects.cpp,
    render_filters_and_visibility.cpp) */
 
 #ifndef TIMED_EFFECT_H
@@ -104,7 +104,7 @@ typedef char assert_frame_parameters_size[(sizeof(s_render_frame_parameters) == 
 
 extern s_render_frame_parameters g_frame_parameters;
 
-extern s_timed_effect_globals *g_5093e0;
-extern long g_4ba04c;
+extern s_timed_effect_globals *g_timed_effect_globals;
+extern long g_render_player_view_count;
 
 #endif

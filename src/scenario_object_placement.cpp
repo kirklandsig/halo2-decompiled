@@ -16,7 +16,7 @@ game. object_placement_allocate_globals and object_placement_on_map_load
 
 typedef long string_handle;
 
-/* the object type definitions' scenario fields (g_468630, by object type) */
+/* the object type definitions' scenario fields (g_object_type_definition_table, by object type) */
 struct s_object_type_placement_view
 {
 	byte unknown00[0xa];
@@ -30,7 +30,7 @@ enum
 	k_object_type_count = 13
 };
 
-/* a block of the scenario (g_4e0350), at the offsets above */
+/* a block of the scenario (g_scenario), at the offsets above */
 struct s_scenario_block
 {
 	long count;
@@ -137,7 +137,7 @@ struct s_placement_object_header
 	s_placement_object *object;
 };
 
-#define PLACEMENT_OBJECT(index) (((s_placement_object_header *)g_4e0300->data)[(index) & 0xffff].object)
+#define PLACEMENT_OBJECT(index) (((s_placement_object_header *)g_object_headers->data)[(index) & 0xffff].object)
 
 struct s_object_placement_globals
 {
@@ -145,20 +145,20 @@ struct s_object_placement_globals
 	short unknown2;
 };
 
-extern s_object_placement_globals *g_4e0324;
+extern s_object_placement_globals *g_object_placement_globals;
 /* the maximum number of each type's scenario objects */
-long g_44074c[k_object_type_count] = { 0x80, 0x100, 0x80, 0x100, 0, 0, 0x7d0, 0x190, 0x64, 0x1f4, 0x100, 0x400, 0x80 };
+long g_object_placement_limit_table[k_object_type_count] = { 0x80, 0x100, 0x80, 0x100, 0, 0, 0x7d0, 0x190, 0x64, 0x1f4, 0x100, 0x400, 0x80 };
 
-#define OBJECT_TYPE_PLACEMENT(type) ((s_object_type_placement_view *)g_468630[type])
-extern short g_4686c4;
+#define OBJECT_TYPE_PLACEMENT(type) ((s_object_type_placement_view *)g_object_type_definition_table[type])
+extern short g_scenario_loaded_structure;
 struct s_object_list;
-extern s_object_list *g_4de2f4;
+extern s_object_list *g_object_globals;
 struct s_cutscene_globals;
-extern s_cutscene_globals *g_510c50;
+extern s_cutscene_globals *g_cutscene_globals;
 struct s_data_header_40;
-extern s_data_header_40 *g_4de2ec;
+extern s_data_header_40 *g_object_memory;
 
-#define SCENARIO_BLOCK(offset) ((s_scenario_block *)((byte *)g_4e0350 + (offset)))
+#define SCENARIO_BLOCK(offset) ((s_scenario_block *)((byte *)g_scenario + (offset)))
 
 #ifndef PIN
 #define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : ((n)>(ceiling)?(ceiling):(n)))
@@ -211,7 +211,7 @@ s_scenario_object_placement *scenario_lookup_spawn_record(long type, long index)
 	if (OBJECT_TYPE_PLACEMENT(type)->scenario_datums_offset != NONE && OBJECT_TYPE_PLACEMENT(type)->scenario_palette_offset != NONE)
 	{
 		long size = OBJECT_TYPE_PLACEMENT(type)->scenario_datum_size;
-		s_scenario_block *block = (s_scenario_block *)((byte *)g_4e0350 + OBJECT_TYPE_PLACEMENT(type)->scenario_datums_offset);
+		s_scenario_block *block = (s_scenario_block *)((byte *)g_scenario + OBJECT_TYPE_PLACEMENT(type)->scenario_datums_offset);
 
 		if (PIN(index, 0, block->count - 1) == index)
 			result = (s_scenario_object_placement *)(block->elements + size * index);
@@ -239,14 +239,14 @@ bool object_placement_can_persist(long type, long tag_index)
 
 	if (!result && (type_mask & 0x40))
 	{
-		byte *definition = g_4e3b44[tag_index & 0xffff].bytes;
+		byte *definition = g_tag_instances[tag_index & 0xffff].bytes;
 
 		if (definition)
 		{
 			long model_index = *(long *)(definition + 0x38);
 
 			if (model_index != NONE)
-				result = *(long *)(g_4e3b44[model_index & 0xffff].bytes + 0x60) > 0;
+				result = *(long *)(g_tag_instances[model_index & 0xffff].bytes + 0x60) > 0;
 		}
 	}
 	return result;
@@ -326,7 +326,7 @@ bool object_placement_is_map_spawn(s_scenario_object_placement const *datum)
 	}
 	else
 	{
-		s_scenario_palette_entry *entry = scenario_get_placement_palette_entry(datum, g_4e0350);
+		s_scenario_palette_entry *entry = scenario_get_placement_palette_entry(datum, g_scenario);
 
 		if (entry && entry->tag_index != NONE)
 			persistent = object_placement_can_persist(datum->type, entry->tag_index);
@@ -348,14 +348,14 @@ bool object_placement_can_spawn_here(s_scenario_object_placement const *datum, b
 	{
 		if (datum->bsp_policy != 2)
 		{
-			bool unplaced = datum->origin_bsp_index == NONE || datum->origin_bsp_index == g_4686c4;
+			bool unplaced = datum->origin_bsp_index == NONE || datum->origin_bsp_index == g_scenario_loaded_structure;
 			bool named = datum->name_index != NONE || object_placement_is_map_spawn(datum);
 
 			if (unplaced || named)
 				return true;
 			return false;
 		}
-		result = (datum->bsp_mask & (1 << g_4686c4)) != 0;
+		result = (datum->bsp_mask & (1 << g_scenario_loaded_structure)) != 0;
 	}
 	return result;
 }
@@ -439,7 +439,7 @@ s_scenario_cluster_reference *cluster_reference_upper_bound(s_scenario_cluster_r
 // @retail 0xd5390
 bool object_can_use_bsp_transition(long object_index, long key)
 {
-	s_scenario_cluster_view *scenario = (s_scenario_cluster_view *)g_4e0350;
+	s_scenario_cluster_view *scenario = (s_scenario_cluster_view *)g_scenario;
 	bool listed = false;
 	bool result = false;
 
@@ -451,7 +451,7 @@ bool object_can_use_bsp_transition(long object_index, long key)
 			cluster_reference_lower_bound(first, last, &key, cluster_reference_less_than_key);
 		s_scenario_cluster_reference *upper =
 			cluster_reference_upper_bound(first, last, &key, cluster_reference_key_less_than);
-		s_record_pool *objects = g_4e0300;
+		s_record_pool *objects = g_object_headers;
 
 		for (s_scenario_cluster_reference *reference = lower; !result && reference < upper; reference++)
 		{
@@ -529,7 +529,7 @@ __forceinline void object_placement_unhide(long object_index)
 	s_placement_object *object = PLACEMENT_OBJECT(object_index);
 
 	object->flags.hidden = false;
-	if (!TEST_FIELD_BIT(object->flags.unknown8) && g_4de2f4 && *(byte *)g_4de2f4)
+	if (!TEST_FIELD_BIT(object->flags.unknown8) && g_object_globals && *(byte *)g_object_globals)
 		object_add_to_clusters(object_index, 0);
 }
 
@@ -537,7 +537,7 @@ __forceinline void object_placement_unhide(long object_index)
 // @retail 0xd52b0
 void object_placement_hide_or_delete(long object_index)
 {
-	s_record_pool *objects = g_4e0300;
+	s_record_pool *objects = g_object_headers;
 	s_placement_object *object = PLACEMENT_OBJECT(object_index);
 	bool persistent = object->unknownac != NONE || object_placement_can_persist(object->type, object->tag_index);
 
@@ -556,7 +556,7 @@ void object_placement_hide_or_delete(long object_index)
 	{
 		bool attached = false;
 
-		if (g_4e6948->mode == 4)
+		if (g_current_game_options->mode == 4)
 			attached = object->unknownd4 != NONE;
 		if (!attached)
 		{
@@ -576,7 +576,7 @@ void object_placement_restore_hidden(long object_index)
 	{
 		object_placement_unhide(object_index);
 		object->flags.hidden_by_bsp = false;
-		object->bsp_index = (char)g_4686c4;
+		object->bsp_index = (char)g_scenario_loaded_structure;
 	}
 }
 
@@ -591,7 +591,7 @@ struct s_placement_object_iterator
 // @retail 0xd4e60
 void __stdcall object_placement_on_bsp_change(short bsp_index)
 {
-	short previous_bsp_index = g_4e0324->unknown0;
+	short previous_bsp_index = g_object_placement_globals->unknown0;
 
 	if (previous_bsp_index != bsp_index)
 	{
@@ -631,7 +631,7 @@ void __stdcall object_placement_on_bsp_change(short bsp_index)
 				iteration.object->bsp_index = (char)bsp_index;
 		}
 	}
-	g_4e0324->unknown0 = bsp_index;
+	g_object_placement_globals->unknown0 = bsp_index;
 }
 
 /* fills in the data a scenario object is made from */
@@ -643,13 +643,13 @@ bool object_placement_build_from_scenario(s_scenario_block *palette, long type, 
 	bool result = false;
 	s_object_type_placement_view *definition = OBJECT_TYPE_PLACEMENT(type);
 
-	if (type == 6 && g_4e6948->state == 2)
+	if (type == 6 && g_current_game_options->state == 2)
 	{
 		word multiplayer_flags = datum->multiplayer_flags;
 
 		if (multiplayer_flags != 0 && multiplayer_flags != 0x7f)
 		{
-			switch (*(long *)((byte *)g_4e6948 + 0x180))
+			switch (*(long *)((byte *)g_current_game_options + 0x180))
 			{
 			case 1:
 				create = (byte)datum->multiplayer_flags & 1;
@@ -718,7 +718,7 @@ bool object_placement_build_from_scenario(s_scenario_block *palette, long type, 
 // @retail 0xd5560
 void object_placement_spawn_map_objects(bool skip_existing)
 {
-	void *scenario = g_4e0350;
+	void *scenario = g_scenario;
 
 	for (long type = 0; type < k_object_type_count; type++)
 	{
@@ -768,14 +768,14 @@ PRIVATE __forceinline bool placement_creatable_d5640(s_scenario_object_placement
 	{
 		if (datum->bsp_policy != 2)
 		{
-			bool unplaced = datum->origin_bsp_index == NONE || datum->origin_bsp_index == g_4686c4;
+			bool unplaced = datum->origin_bsp_index == NONE || datum->origin_bsp_index == g_scenario_loaded_structure;
 			bool named = datum->name_index != NONE || object_placement_is_map_spawn(datum);
 
 			if (unplaced || named)
 				return true;
 			return false;
 		}
-		result = (datum->bsp_mask & (1 << g_4686c4)) != 0;
+		result = (datum->bsp_mask & (1 << g_scenario_loaded_structure)) != 0;
 	}
 	return result;
 }
@@ -785,7 +785,7 @@ PRIVATE __forceinline bool placement_creatable_d5640(s_scenario_object_placement
 // @retail 0xd5640
 void object_placement_spawn_missing_bsp_objects()
 {
-	void *scenario = g_4e0350;
+	void *scenario = g_scenario;
 	long first_bits[k_object_type_count];
 	s_scenario_object_bits existing;
 	long type;
@@ -799,7 +799,7 @@ void object_placement_spawn_missing_bsp_objects()
 		if (definition->scenario_datums_offset != NONE && definition->scenario_palette_offset != NONE)
 		{
 			first_bits[type] = bit_count;
-			bit_count += g_44074c[type];
+			bit_count += g_object_placement_limit_table[type];
 		}
 		else
 		{
@@ -835,7 +835,7 @@ void object_placement_spawn_missing_bsp_objects()
 		long first_bit = first_bits[type];
 
 		objects_collect_garbage();
-		loop_compact((s_loop_allocator *)g_4de2ec);
+		loop_compact((s_loop_allocator *)g_object_memory);
 		for (long i = 0; i < block->count; i++)
 		{
 			long bit = first_bit + i;
@@ -848,7 +848,7 @@ void object_placement_spawn_missing_bsp_objects()
 			if (datum->name_index != NONE)
 				continue;
 
-			s_scenario_palette_entry *entry = scenario_get_placement_palette_entry(datum, g_4e0350);
+			s_scenario_palette_entry *entry = scenario_get_placement_palette_entry(datum, g_scenario);
 
 			if (entry && entry->tag_index != NONE && object_placement_can_persist(datum->type, entry->tag_index))
 				continue;
@@ -866,7 +866,7 @@ void object_placement_spawn_missing_bsp_objects()
 void object_placement_on_bsp_load(void)
 {
 	loading_progress_begin("placing objects on bsp");
-	if (!g_510c50 || !((byte *)g_510c50)[5] || !((byte *)g_510c50)[7])
+	if (!g_cutscene_globals || !((byte *)g_cutscene_globals)[5] || !((byte *)g_cutscene_globals)[7])
 		object_placement_spawn_missing_bsp_objects();
 	loading_progress_end();
 }

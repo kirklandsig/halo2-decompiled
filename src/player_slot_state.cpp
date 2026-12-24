@@ -1,5 +1,5 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* PLAYER_SLOT_STATE.CPP: the four local controllers (g_54e8e0, 0xc70 bytes
+/* PLAYER_SLOT_STATE.CPP: the four local controllers (g_player_slots, 0xc70 bytes
    each): their sign-in state, profiles, online users, presence and the menu
    input they generate (lane H) */
 
@@ -98,7 +98,7 @@ struct s_controller
 
 inline s_controller *controller_get(long index)
 {
-	return (s_controller *)&g_54e8e0[index];
+	return (s_controller *)&g_player_slots[index];
 }
 
 inline long controller_next(long index)
@@ -172,7 +172,7 @@ struct s_controller_input_globals
 	bool active[MAXIMUM_CONTROLLERS];
 };
 
-s_controller_input_globals g_55e758;
+s_controller_input_globals g_controller_menu_directions;
 
 long player_slot_iterate_next(long value);
 void online_task_close(long task_index);
@@ -753,7 +753,7 @@ long player_slots_get_furthest_level(void)
 }
 
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-bool g_54d5a0;
+bool g_window_manager_requires_online_play;
 #endif
 
 bool transport_is_started(void);
@@ -765,7 +765,7 @@ c_ui_screen *__stdcall profile_mode_screen_load_online(s_screen_parameters *para
 // @retail 0x1905bf
 void player_slot_open_profile_screen(long controller, bool flag)
 {
-	if (g_54d5a0 && !transport_is_started())
+	if (g_window_manager_requires_online_play && !transport_is_started())
 	{
 		dialog_ok_show(1, 0x33, 4, player_slots_signed_in_mask(), 0, 0);
 	}
@@ -920,15 +920,15 @@ void controller_send_direction_event(long controller, short *direction, dword ti
 {
 	if (direction[0] == 0 && direction[1] == 0)
 	{
-		g_55e758.last_time[controller] = 0;
+		g_controller_menu_directions.last_time[controller] = 0;
 	}
 	else
 	{
 		short x = direction[0];
 
-		if ((controller_direction_magnitude(x) >= 0x7332 && controller_direction_magnitude(g_55e758.last_direction[controller][0]) < 0x7332) ||
-			(controller_direction_magnitude(direction[1]) >= 0x7332 && controller_direction_magnitude(g_55e758.last_direction[controller][1]) < 0x7332) ||
-			time - g_55e758.last_time[controller] >= 250)
+		if ((controller_direction_magnitude(x) >= 0x7332 && controller_direction_magnitude(g_controller_menu_directions.last_direction[controller][0]) < 0x7332) ||
+			(controller_direction_magnitude(direction[1]) >= 0x7332 && controller_direction_magnitude(g_controller_menu_directions.last_direction[controller][1]) < 0x7332) ||
+			time - g_controller_menu_directions.last_time[controller] >= 250)
 		{
 			s_controller_event event;
 
@@ -949,11 +949,11 @@ void controller_send_direction_event(long controller, short *direction, dword ti
 				event.type = controller_direction_sign(y) <= 0 ? 3 : 1;
 			}
 			window_manager_dispatch_controller_event(&event);
-			g_55e758.last_time[controller] = time;
+			g_controller_menu_directions.last_time[controller] = time;
 		}
 	}
 done:
-	*(dword *)g_55e758.last_direction[controller] = *(dword *)direction;
+	*(dword *)g_controller_menu_directions.last_direction[controller] = *(dword *)direction;
 }
 
 // Sends a menu event for a pressed button of the controller.
@@ -1019,7 +1019,7 @@ void controllers_update_menu_input(dword time)
 	{
 		s_input_controller_sample const *state;
 
-		if (!g_4e61cc[(short)controller])
+		if (!g_input_gamepad_handles[(short)controller])
 		{
 			continue;
 		}
@@ -1141,12 +1141,12 @@ void controllers_update_menu_input(dword time)
 		if (direction[0] != 0 || direction[1] != 0)
 		{
 			controller_send_direction_event(controller, direction, time, value);
-			g_55e758.active[controller] = true;
+			g_controller_menu_directions.active[controller] = true;
 		}
-		else if (g_55e758.active[controller])
+		else if (g_controller_menu_directions.active[controller])
 		{
 			controller_send_direction_event(controller, direction, time, value);
-			g_55e758.active[controller] = false;
+			g_controller_menu_directions.active[controller] = false;
 		}
 	}
 }
@@ -1263,11 +1263,11 @@ struct s_gamepad_preferences
 void input_preferences_set_defaults(s_gamepad_preferences *preferences);
 
 /* the input users' gamepad preferences (player_input_lifecycle.cpp) */
-extern byte g_51ea18[];
+extern byte g_input_gamepad_globals[];
 
 /* the look speeds of the ten sensitivity settings */
-const real g_444bdc[10] = { 40.0f, 50.0f, 60.0f, 70.0f, 80.0f, 90.0f, 100.0f, 110.0f, 120.0f, 130.0f };
-const real g_444c04[10] = { 80.0f, 100.0f, 120.0f, 140.0f, 160.0f, 180.0f, 200.0f, 220.0f, 240.0f, 260.0f };
+const real g_player_slot_vertical_sensitivity_table[10] = { 40.0f, 50.0f, 60.0f, 70.0f, 80.0f, 90.0f, 100.0f, 110.0f, 120.0f, 130.0f };
+const real g_player_slot_horizontal_sensitivity_table[10] = { 80.0f, 100.0f, 120.0f, 140.0f, 160.0f, 180.0f, 200.0f, 220.0f, 240.0f, 260.0f };
 
 #define PIN(value, low, high) ((value) < (low) ? (low) : ((value) > (high) ? (high) : (value)))
 
@@ -1284,8 +1284,8 @@ void player_slot_apply_gamepad_settings(long index)
 	input_preferences_set_defaults(&preferences);
 	vertical_index = PIN(settings->sensitivity, 1, 10) - 1;
 	horizontal_index = PIN(settings->sensitivity, 1, 10) - 1;
-	preferences.look_sensitivity_vertical = g_444bdc[vertical_index];
-	preferences.look_sensitivity_horizontal = g_444c04[horizontal_index];
+	preferences.look_sensitivity_vertical = g_player_slot_vertical_sensitivity_table[vertical_index];
+	preferences.look_sensitivity_horizontal = g_player_slot_horizontal_sensitivity_table[horizontal_index];
 	preferences.unknown18 = settings->look_mode > 3 ? 3 : settings->look_mode;
 	switch (settings->invert)
 	{
@@ -1304,7 +1304,7 @@ void player_slot_apply_gamepad_settings(long index)
 	}
 	preferences.unknown1a = settings->flag0;
 	preferences.unknown1b = settings->flag2;
-	((s_gamepad_preferences *)g_51ea18)[index] = preferences;
+	((s_gamepad_preferences *)g_input_gamepad_globals)[index] = preferences;
 }
 
 // Gets the index of the window that belongs to a controller, or 4 for the one all share.
@@ -1361,9 +1361,9 @@ void controller_flag_for_reconnect(long index)
 			result = false;
 	}
 	if (result)
-		g_551ae0[index] = true;
+		g_controller_unplugged_flags[index] = true;
 	else
-		g_551ae0[index] = false;
+		g_controller_unplugged_flags[index] = false;
 }
 
 /* the choice callback of a dialog: false while a controller that is signed
@@ -1376,15 +1376,15 @@ bool __stdcall controller_reconnect_dialog_accepted(long controller_index)
 
 	for (index = 0; index != NONE; index = controller_next(index))
 	{
-		if ((TEST_FIELD_BIT(controller_get(index)->signed_in) || window_manager_is_controller_required(index)) && !g_4e61cc[(short)index])
+		if ((TEST_FIELD_BIT(controller_get(index)->signed_in) || window_manager_is_controller_required(index)) && !g_input_gamepad_handles[(short)index])
 		{
 			result = false;
 			goto done;
 		}
 	}
-	if (g_4e6948->state == 1)
+	if (g_current_game_options->state == 1)
 	{
-		g_510c54->unknown01 = false;
+		g_game_time_globals->unknown01 = false;
 	}
 done:
 	return result;
@@ -1400,15 +1400,15 @@ bool __stdcall controller_reconnect_dialog_closed(c_ui_screen *screen, long dial
 	for (index = 0; index != NONE; index = controller_next(index))
 	{
 		s_controller const *controller = controller_get(index);
-		if ((TEST_FIELD_BIT(((s_controller const volatile *)controller)->signed_in) || window_manager_is_controller_required(index)) && !g_4e61cc[(short)index])
+		if ((TEST_FIELD_BIT(((s_controller const volatile *)controller)->signed_in) || window_manager_is_controller_required(index)) && !g_input_gamepad_handles[(short)index])
 		{
 			((c_dialog_screen *)screen)->set_dialog(controller_dialog_id(index), false);
 			screen->set_user_flags(1 << index);
 		}
 	}
-	if (g_4e6948->state == 1)
+	if (g_current_game_options->state == 1)
 	{
-		g_510c54->unknown01 = true;
+		g_game_time_globals->unknown01 = true;
 	}
 	return false;
 }
@@ -1451,17 +1451,17 @@ void controller_reconnect_dialog_update(void)
 
 	for (index = 0; index < MAXIMUM_CONTROLLERS; index++)
 	{
-		if (g_551ae0[index])
+		if (g_controller_unplugged_flags[index])
 		{
 			if (!controller_reconnect_dialog_is_shown() && controller_reconnect_dialog_allowed())
 			{
 				short type;
 
 				dialog_ok_show(0, controller_dialog_id(index), 4, 1 << index, controller_reconnect_dialog_accepted, controller_reconnect_dialog_closed);
-				type = g_4e0350 ? ((s_scenario_type_view *)g_4e0350)->type : NONE;
+				type = g_scenario ? ((s_scenario_type_view *)g_scenario)->type : NONE;
 				if (type == 0 && !(byte)game_time_is_paused())
 				{
-					g_510c54->unknown01 = true;
+					g_game_time_globals->unknown01 = true;
 					sound_system_pause_or_resume(0);
 				}
 			}

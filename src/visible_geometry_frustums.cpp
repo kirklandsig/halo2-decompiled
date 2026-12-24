@@ -17,13 +17,13 @@ struct s_visibility_bound_record
 void __stdcall visible_entry_mark_parts_in_frustums(short entry_index, short section_index)
 {
     long index = entry_index;
-    s_visible_geometry_entry *entry = &g_4ba138[index];
+    s_visible_geometry_entry *entry = &g_visible_geometry_entries[index];
     byte *geometry = visible_entry_geometry(index);
-    byte *views = *(byte **)g_4c0b78.state->unknown00;
+    byte *views = *(byte **)g_visible_geometry_globals.state->unknown00;
     byte *view_ranges = views + section_index * 0x1a + 0xa6e;
     if (*(long *)(geometry + 0x30) > 0)
     {
-        bool parts = !g_4c0b78.state->active && (entry->unknown00 & 0x1000) &&
+        bool parts = !g_visible_geometry_globals.state->active && (entry->unknown00 & 0x1000) &&
             *(long *)(geometry + 0x30) > 2 * *(long *)(geometry + 8);
         byte *const &tree = *(byte **)(geometry + 0x2c);
         byte *query_data;
@@ -85,10 +85,10 @@ void __stdcall visible_entry_mark_parts_in_frustums(short entry_index, short sec
     else
     {
         transform4x3f transforms[255];
-        byte *tag = g_4e3b44[entry->tag & 0xffff].bytes;
+        byte *tag = g_tag_instances[entry->tag & 0xffff].bytes;
         dword *visible_bits = *(dword **)(entry->unknown10 + 4);
         long object_index = **(long **)entry->unknown10;
-        byte *object = (byte *)((s_render_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+        byte *object = (byte *)((s_render_object_header *)g_object_headers->data)[object_index & 0xffff].object;
         long node_count = *(short *)(object + 0x114) / sizeof(transform4x3f);
         transform4x3f const *nodes = (transform4x3f *)(object + *(short *)(object + 0x116));
         for (long i = 0; i < node_count; ++i)

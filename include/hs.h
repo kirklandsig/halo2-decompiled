@@ -89,7 +89,7 @@ enum e_hs_type
 typedef void (__stdcall *hs_evaluate_proc)(short function_index, long thread_index, bool initialize);
 
 /* a script function's definition (.rdata 0x44b098 onwards; retail sizes
-   each one to its parameters); the function table g_4744e0 points at one
+   each one to its parameters); the function table g_hs_functions_table points at one
    per script function */
 struct s_hs_builtin_signature
 {
@@ -102,11 +102,11 @@ struct s_hs_builtin_signature
 };
 
 /* the function table, defined beside hs_thread_return_value in hs_evaluation.cpp */
-extern s_hs_builtin_signature *g_4744e0[];
+extern s_hs_builtin_signature *g_hs_functions_table[];
 
 inline s_hs_builtin_signature *hs_lookup_script_function(short function_index)
 {
-	return g_4744e0[function_index];
+	return g_hs_functions_table[function_index];
 }
 
 #endif

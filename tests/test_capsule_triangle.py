@@ -170,7 +170,7 @@ def test_capsule_triangle_queries_match_retail(solver_images, va, precision):
                    'function_'+format(v,'x')) for v in TARGETS}
     ca.update(measures=symbol('havok_triangle_get_normalization_factors'), grow=symbol('havok_array_double_capacity'),
               segments=symbol('havok_segments_find_closest_points'), capsule_edge=symbol('havok_capsule_segment_get_contacts'),
-              timer=[symbol('g_480154'),symbol('g_480158')])
+              timer=[symbol('g_havok_timing_buffer_cursor'),symbol('g_havok_timing_buffer_limit')])
     kinds = set(); helper_paths = set(); empty = False
     for seed in range(128):
         expected = run(retail,ra,va,seed,precision)

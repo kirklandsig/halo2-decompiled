@@ -8,7 +8,7 @@
 #include <xtl.h>
 #include <d3d8.h>
 
-extern s_physical_object *g_4e6464;
+extern s_physical_object *g_texture_cache_physical_memory;
 long __stdcall texture_cache_borrow_memory(long size, long user_data, long update, long release);
 void texture_cache_update_frame(void);
 double timing_ticks_to_seconds(__int64 ticks);
@@ -42,7 +42,7 @@ static __forceinline long texture_cache_borrow_with_timeout(long size, long user
 	long result = 0;
 	if (size > 0)
 	{
-		long page_count = g_4e6464->page_count;
+		long page_count = g_texture_cache_physical_memory->page_count;
 		if (page_count > 0)
 		{
 			long pumps = 0;

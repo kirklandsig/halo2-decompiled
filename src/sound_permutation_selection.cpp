@@ -30,7 +30,7 @@ short sound_choose_unused_permutation(
 	bool *all_used,
 	bool mirror)
 {
-	s_permutation_set *set = &g_51ebd4->sets[ref->base + offset];
+	s_permutation_set *set = &g_sound_globals_definition->sets[ref->base + offset];
 	long count = set->count;
 	long limit = count * 2;
 	long tries;
@@ -68,7 +68,7 @@ short sound_choose_unused_permutation(
 			*all_used = true;
 		}
 
-		real chance = g_51ebd4->chances[set->first_index + index].chance * (1.0f / 65535.0f);
+		real chance = g_sound_globals_definition->chances[set->first_index + index].chance * (1.0f / 65535.0f);
 		if (mirror && chance >= 0.5f)
 		{
 			chance = 1.0f - chance;
@@ -149,9 +149,9 @@ struct s_animation_ref
 
 PRIVATE s_animation_entry *get_animation_entry(s_animation_ref *ref)
 {
-	s_tag_header_globals *globals = g_4e034c;
+	s_tag_header_globals *globals = g_globals_tag;
 	s_tag_header *header = globals->header ? globals->header_alt : 0;
-	return &g_4e3b44[header->datum_index & 0xffff].data->entries[ref->index];
+	return &g_tag_instances[header->datum_index & 0xffff].data->entries[ref->index];
 }
 
 // Records the last selected permutation unless the sound class keeps separate history.
@@ -232,7 +232,7 @@ byte *sound_definition_get_platform_playback(s_object_ref *ref)
 	{
 		return 0;
 	}
-	return g_51ebd4->entries34 + ref->index * 0x34;
+	return g_sound_globals_definition->entries34 + ref->index * 0x34;
 }
 
 struct s_packed_value
@@ -252,7 +252,7 @@ dword sound_permutation_get_used_mask(s_animation_ref *ref, s_packed_value *valu
 	{
 		if (value->bit_count > 1)
 		{
-			memcpy(&result, g_51ebd4->bits + (value->bit_offset >> 3), (dword)(value->bit_count + 7) >> 3);
+			memcpy(&result, g_sound_globals_definition->bits + (value->bit_offset >> 3), (dword)(value->bit_count + 7) >> 3);
 		}
 	}
 	return result;
@@ -266,7 +266,7 @@ void sound_permutation_set_used_mask(s_packed_value *value, s_animation_ref *ref
 	{
 		if (value->bit_count > 1)
 		{
-			memcpy(g_51ebd4->bits + (value->bit_offset >> 3), &data, (dword)(value->bit_count + 7) >> 3);
+			memcpy(g_sound_globals_definition->bits + (value->bit_offset >> 3), &data, (dword)(value->bit_count + 7) >> 3);
 		}
 	}
 }

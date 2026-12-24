@@ -48,8 +48,8 @@ struct s_material_records_storage
 };
 
 extern s_material_records_storage g_material_records_storage;
-#define g_4ba138 (g_material_records_storage.field_0)
-#define g_4c0b78 (g_material_records_storage.positions)
+#define g_visible_geometry_entries (g_material_records_storage.field_0)
+#define g_visible_geometry_globals (g_material_records_storage.positions)
 typedef char assert_material_records_offset_0[(offsetof(s_material_records_storage, field_0) == 0x0) ? 1 : -1];
 typedef char assert_material_records_offset_6a40[(offsetof(s_material_records_storage, positions) == 0x6a40) ? 1 : -1];
 

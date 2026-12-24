@@ -8,7 +8,7 @@
    0x10b850 */
 inline real component_time_step(void)
 {
-	return g_510c54->rate;
+	return g_game_time_globals->rate;
 }
 
 #endif

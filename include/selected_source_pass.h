@@ -10,12 +10,12 @@
 #include "render_modes_storage.h"
 #include "timed_effect.h"
 
-extern byte g_485a75, g_485a76;
-extern bool g_485a74;
-extern long g_467130, g_4858b4, g_4858b8;
-extern void *g_467134;
-extern s_record_sources *g_467138;
-extern bool g_4ba022, g_4ba023, g_4ba024;
+extern byte g_transparent_objects_rendering, g_first_person_rendering;
+extern bool g_bloom_mask_drawn;
+extern long g_render_active_mode, g_render_mode_target, g_render_main_target_index;
+extern void *g_render_active_mode_group;
+extern s_record_sources *g_render_active_mode_sources;
+extern bool g_render_pass_before_lights_enabled, g_render_pass_after_lights_enabled, g_render_glow_pass_enabled;
 void surface_select_with_viewport(short index, short element, bool use_depth);
 void __stdcall render_target_clear(dword flags, dword color, real depth, byte stencil);
 void render_state_set_stipple_mode(short mode);
@@ -28,32 +28,32 @@ void shadow_compare_states_begin();
 PRIVATE __forceinline bool render_mode_begin(long mode)
 {
     bool enabled = true;
-    long group = g_43fa1c[mode].group;
-    s_render_mode_pass const *settings = &g_43fa1c[mode];
+    long group = g_render_mode_pass_table[mode].group;
+    s_render_mode_pass const *settings = &g_render_mode_pass_table[mode];
     s_record_sources *sources = &g_render_source_storage.groups[group];
     if ((1 << mode) & 0xbffdee) enabled = (sources->flags & (1 << mode)) != 0;
     if (enabled)
     {
         switch (mode)
         {
-        case 2: enabled = g_4ba023; break;
-        case 8: enabled = g_4ba022; break;
-        case 17: enabled = g_4ba024; break;
+        case 2: enabled = g_render_pass_after_lights_enabled; break;
+        case 8: enabled = g_render_pass_before_lights_enabled; break;
+        case 17: enabled = g_render_glow_pass_enabled; break;
         }
     }
     if (enabled)
     {
-        g_467130 = mode;
-        g_467134 = (void *)group;
-        g_467138 = sources;
+        g_render_active_mode = mode;
+        g_render_active_mode_group = (void *)group;
+        g_render_active_mode_sources = sources;
         long target = settings->target;
         if (target == NONE)
-            target = mode == 10 ? ((bool)((g_render_view_storage.flags >> 4) & 1) && !(bool)((g_render_view_storage.flags >> 5) & 1) ? 10 : 9) : g_4858b8;
-        g_4858b4 = target;
+            target = mode == 10 ? ((bool)((g_render_view_storage.flags >> 4) & 1) && !(bool)((g_render_view_storage.flags >> 5) & 1) ? 10 : 9) : g_render_main_target_index;
+        g_render_mode_target = target;
         surface_select_with_viewport((short)target, 0, true);
         if (settings->clear_flags)
         {
-            if (!g_485a75 && !g_485a76)
+            if (!g_transparent_objects_rendering && !g_first_person_rendering)
                 render_target_clear(settings->clear_flags, settings->field_8_7, settings->clear_depth, settings->clear_stencil);
         }
         else if (mode == 10)
@@ -69,10 +69,10 @@ PRIVATE __forceinline bool render_mode_begin(long mode)
         case 10: enabled = true; shadow_map_states_begin(); break;
         case 11: enabled = true; shadow_compare_states_begin(); break;
         case 3: case 16: enabled = true; break;
-        case 17: g_485a74 = 1; enabled = true; break;
+        case 17: g_bloom_mask_drawn = 1; enabled = true; break;
         }
     }
-    else g_467130 = 0;
+    else g_render_active_mode = 0;
     render_state_set_stencil_mode(mode == 3 || mode == 1);
     return enabled;
 }

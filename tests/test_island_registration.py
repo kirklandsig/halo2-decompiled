@@ -238,7 +238,7 @@ class Run:
 def test_island_registration(solver_images, precision, grow, overflow, mutate):
     retail, compiled, mapping = solver_images
     entries = [0x30f380, symbol(mapping, 'c_havok_entity_inserter::havok_world_reinsert_constrained_entity')]
-    allocators = [0x480118, symbol(mapping, 'g_480118')]
+    allocators = [0x480118, symbol(mapping, 'g_havok_memory_allocator')]
     boundaries = [{0x30c8e0: 'setup_first', 0x30df80: 'setup_second'},
                   {symbol(mapping, 'c_havok_entity_inserter::havok_world_assign_entity_island'): 'setup_first',
                    symbol(mapping, 'c_havok_entity_inserter::havok_broadphase_insert_entity'): 'setup_second'}]

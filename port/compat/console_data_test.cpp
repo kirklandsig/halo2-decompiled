@@ -73,8 +73,8 @@ c_sized_reference_base *__cdecl havok_solver_workspace_create() { return (c_size
 class c_havok_pointer_array_service;
 c_havok_pointer_array_service *__cdecl havok_pointer_array_service_create() { return (c_havok_pointer_array_service *)port_make(7); }
 c_havok_text_record_service *__cdecl havok_text_record_service_create() { return (c_havok_text_record_service *)port_make(8); }
-c_reference_name_registry *g_48011c;
-c_havok_startup_service *g_480148;
+c_reference_name_registry *g_havok_object_name_registry;
+c_havok_startup_service *g_havok_startup_service;
 s_havok_solver_scratch_buffer *g_484b38;
 
 /* Start-up puts each service in front of the ones before it: the console's list goes from the last to the first. */
@@ -82,7 +82,7 @@ static void port_test(void)
 {
 	int count = 0, right = 1;
 
-	for (lane_a_registration *entry = g_480174; entry; entry = entry->next)
+	for (s_havok_registration *entry = g_havok_service_registrations; entry; entry = entry->next)
 		count++;
 	printf("%d services in the list\n", count);
 	port_check(count == 8, "start-up links the console's eight services");

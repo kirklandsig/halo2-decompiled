@@ -26,10 +26,10 @@ struct s_character_dive_settings
 // @retail 0x1a8c30
 short __stdcall actor_behavior_dive_trigger(long arg_0, s_slot *arg_1)
 {
-    volatile short local_1 = g_46fbe4;
-    s_actor_view *local_0 = (s_actor_view *)(g_4f55f0->data + (arg_0 & 0xffff) * sizeof(s_actor_view));
+    volatile short local_1 = g_actor_behavior_result_none;
+    s_actor_view *local_0 = (s_actor_view *)(g_actors->data + (arg_0 & 0xffff) * sizeof(s_actor_view));
     if (local_0->unknown358 == 0 ||
-        ((s_prop_node_view *)g_502418->data)[local_0->unknown368 & 0xffff].unknown24 < 1 || local_0->unknown35e)
+        ((s_prop_node_view *)g_prop_references->data)[local_0->unknown368 & 0xffff].unknown24 < 1 || local_0->unknown35e)
         return (short)local_1;
     real local_2 = local_0->unknown39c + 3.0f;
     if (local_0->unknown398 > local_2 * local_2 || actor_has_uninterruptible_animation(arg_0) || local_0->unknown018 == NONE)
@@ -53,17 +53,17 @@ short __stdcall actor_behavior_dive_trigger(long arg_0, s_slot *arg_1)
         {
         case 2:
             if (local_6 <= 0.0f && *(short *)((byte *)local_0 + 0x3ac) != NONE &&
-                0.66f > (real)*(short *)((byte *)local_0 + 0x3ac) * g_510c54->rate)
+                0.66f > (real)*(short *)((byte *)local_0 + 0x3ac) * g_game_time_globals->rate)
                 local_7 = true;
             break;
         case 4:
             if (local_6 <= 0.0f && *(short *)((byte *)local_0 + 0x3ac) != NONE &&
-                0.66f > (real)*(short *)((byte *)local_0 + 0x3ac) * g_510c54->rate)
+                0.66f > (real)*(short *)((byte *)local_0 + 0x3ac) * g_game_time_globals->rate)
                 local_7 = true;
             break;
         case 1:
             if (local_6 <= 0.0f && *(short *)((byte *)local_0 + 0x3ac) != NONE &&
-                1.0f > (real)*(short *)((byte *)local_0 + 0x3ac) * g_510c54->rate)
+                1.0f > (real)*(short *)((byte *)local_0 + 0x3ac) * g_game_time_globals->rate)
                 local_7 = true;
             break;
         case 3:
@@ -99,7 +99,7 @@ short __stdcall actor_behavior_dive_trigger(long arg_0, s_slot *arg_1)
                 s_character_dive_settings *local_14 = (s_character_dive_settings *)actor_get_character_evasion_settings(arg_0);
                 ai_dialogue_request_actor_line(0x24, arg_0, NULL, NONE, NONE);
                 if (local_14 && local_14->field_10 > 0.0f &&
-                    local_14->field_10 > random_draw_fraction(&g_4e7408->unknown0))
+                    local_14->field_10 > random_draw_fraction(&g_random_seeds->unknown0))
                     local_1 = 0x38;
             }
         }

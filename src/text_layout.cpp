@@ -12,7 +12,7 @@
 #include <string.h>
 
 
-s_draw_string_globals g_4e73a0;
+s_draw_string_globals g_text_draw_state;
 
 struct s_text_bounds
 {
@@ -21,7 +21,7 @@ struct s_text_bounds
 	short descending_height;
 };
 
-s_text_bounds g_4e7394;
+s_text_bounds g_text_measured_bounds;
 
 typedef void (__stdcall *text_glyph_callback)(long, long, long, long, long,
 	real, real, real, real, real, real, real, long, long);
@@ -33,21 +33,21 @@ void __stdcall text_layout_lines(text_glyph_callback callback, short_rectangle2d
 void __stdcall text_measure_add_glyph(long unknown0, long font, long unknown2, long unknown3, long unknown4,
 	real x, real y, real unknown7, real unknown8, real width, real height, real scale, long unknown12, long unknown13)
 {
-	s_font_header *header = font_get(g_4e28f4[font]);
+	s_font_header *header = font_get(g_font_index_table[font]);
 	real right = x + width * scale + 1.0f;
 	real bottom = y + height * scale + 1.0f;
-	if (g_4e7394.rectangle.left > x)
-		g_4e7394.rectangle.left = (short)x;
-	if (g_4e7394.rectangle.top > y)
-		g_4e7394.rectangle.top = (short)y;
-	if (right > g_4e7394.rectangle.right)
-		g_4e7394.rectangle.right = (short)right;
-	if (bottom > g_4e7394.rectangle.bottom)
-		g_4e7394.rectangle.bottom = (short)bottom;
+	if (g_text_measured_bounds.rectangle.left > x)
+		g_text_measured_bounds.rectangle.left = (short)x;
+	if (g_text_measured_bounds.rectangle.top > y)
+		g_text_measured_bounds.rectangle.top = (short)y;
+	if (right > g_text_measured_bounds.rectangle.right)
+		g_text_measured_bounds.rectangle.right = (short)right;
+	if (bottom > g_text_measured_bounds.rectangle.bottom)
+		g_text_measured_bounds.rectangle.bottom = (short)bottom;
 	if (header)
 	{
-		g_4e7394.ascending_height = header->ascending_height;
-		g_4e7394.descending_height = header->descending_height;
+		g_text_measured_bounds.ascending_height = header->ascending_height;
+		g_text_measured_bounds.descending_height = header->descending_height;
 	}
 }
 
@@ -57,22 +57,22 @@ void text_measure_characters(short_rectangle2d const *bounds, short_rectangle2d 
 	short_rectangle2d *line_bounds, dword const *text, real scale)
 {
 	short position[2];
-	s_font_header *header = font_get(g_4e28f4[g_4e73a0.font]);
-	g_4e7394.rectangle.top = 32767;
-	g_4e7394.rectangle.left = 32767;
-	g_4e7394.rectangle.bottom = -32768;
-	g_4e7394.rectangle.right = -32768;
+	s_font_header *header = font_get(g_font_index_table[g_text_draw_state.font]);
+	g_text_measured_bounds.rectangle.top = 32767;
+	g_text_measured_bounds.rectangle.left = 32767;
+	g_text_measured_bounds.rectangle.bottom = -32768;
+	g_text_measured_bounds.rectangle.right = -32768;
 	if (header)
 	{
-		g_4e7394.ascending_height = header->ascending_height;
-		g_4e7394.descending_height = header->descending_height;
+		g_text_measured_bounds.ascending_height = header->ascending_height;
+		g_text_measured_bounds.descending_height = header->descending_height;
 	}
 	text_layout_lines(text_measure_add_glyph, bounds, position, NULL, 0, scale, text);
 	line_bounds->left = position[0];
 	line_bounds->right = position[0] + 1;
-	line_bounds->top = position[1] - g_4e7394.ascending_height;
-	line_bounds->bottom = position[1] + g_4e7394.descending_height;
-	*ink_bounds = g_4e7394.rectangle;
+	line_bounds->top = position[1] - g_text_measured_bounds.ascending_height;
+	line_bounds->bottom = position[1] + g_text_measured_bounds.descending_height;
+	*ink_bounds = g_text_measured_bounds.rectangle;
 }
 
 void text_set_color_unlimited(color4f const *color);
@@ -117,10 +117,10 @@ void text_style_reset()
 // @retail 0x13eb20
 void text_set_tab_stops(short const *tab_stops, short count)
 {
-	g_4e73a0.tab_stop_count = count > 16 ? 16 : count;
-	if (g_4e73a0.tab_stop_count > 0)
+	g_text_draw_state.tab_stop_count = count > 16 ? 16 : count;
+	if (g_text_draw_state.tab_stop_count > 0)
 	{
-		memcpy(g_4e73a0.tab_stops, tab_stops, g_4e73a0.tab_stop_count * sizeof(short));
+		memcpy(g_text_draw_state.tab_stops, tab_stops, g_text_draw_state.tab_stop_count * sizeof(short));
 	}
 }
 
@@ -134,25 +134,25 @@ void text_set_color_unlimited(color4f const *color)
 		color->green >= 0.0f && 1.0f >= color->green &&
 		color->blue >= 0.0f && 1.0f >= color->blue;
 
-	g_4e73a0.color = *color;
+	g_text_draw_state.color = *color;
 	if (!valid)
 	{
-		if (0.0f > g_4e73a0.color.alpha)
-			g_4e73a0.color.alpha = 0.0f;
-		else if (g_4e73a0.color.alpha > 1.0f)
-			g_4e73a0.color.alpha = 1.0f;
-		if (0.0f > g_4e73a0.color.red)
-			g_4e73a0.color.red = 0.0f;
-		else if (g_4e73a0.color.red > 1.0f)
-			g_4e73a0.color.red = 1.0f;
-		if (0.0f > g_4e73a0.color.green)
-			g_4e73a0.color.green = 0.0f;
-		else if (g_4e73a0.color.green > 1.0f)
-			g_4e73a0.color.green = 1.0f;
-		if (0.0f > g_4e73a0.color.blue)
-			g_4e73a0.color.blue = 0.0f;
-		else if (g_4e73a0.color.blue > 1.0f)
-			g_4e73a0.color.blue = 1.0f;
+		if (0.0f > g_text_draw_state.color.alpha)
+			g_text_draw_state.color.alpha = 0.0f;
+		else if (g_text_draw_state.color.alpha > 1.0f)
+			g_text_draw_state.color.alpha = 1.0f;
+		if (0.0f > g_text_draw_state.color.red)
+			g_text_draw_state.color.red = 0.0f;
+		else if (g_text_draw_state.color.red > 1.0f)
+			g_text_draw_state.color.red = 1.0f;
+		if (0.0f > g_text_draw_state.color.green)
+			g_text_draw_state.color.green = 0.0f;
+		else if (g_text_draw_state.color.green > 1.0f)
+			g_text_draw_state.color.green = 1.0f;
+		if (0.0f > g_text_draw_state.color.blue)
+			g_text_draw_state.color.blue = 0.0f;
+		else if (g_text_draw_state.color.blue > 1.0f)
+			g_text_draw_state.color.blue = 1.0f;
 	}
 }
 
@@ -162,12 +162,12 @@ void text_set_shadow_color(color4f const *field_24)
 {
 	if (field_24)
 	{
-		g_4e73a0.shadow = true;
-		g_4e73a0.field_24 = *field_24;
+		g_text_draw_state.shadow = true;
+		g_text_draw_state.field_24 = *field_24;
 	}
 	else
 	{
-		g_4e73a0.shadow = false;
+		g_text_draw_state.shadow = false;
 	}
 }
 
@@ -175,29 +175,29 @@ void text_set_shadow_color(color4f const *field_24)
 // @retail 0x13ed90
 void text_set_font(long font)
 {
-	font_get(g_4e28f4[font]);
-	g_4e73a0.font = font;
+	font_get(g_font_index_table[font]);
+	g_text_draw_state.font = font;
 }
 
 // Sets font, style, justification, flags, color and shadow of the text that follows.
 // @retail 0x13edb0
 void text_set_style(long font, long style, long justification, dword flags, color4f const *color, color4f const *field_24)
 {
-	font_get(g_4e28f4[font]);
-	g_4e73a0.font = font;
+	font_get(g_font_index_table[font]);
+	g_text_draw_state.font = font;
 	text_set_color(color);
 	if (field_24)
 	{
-		g_4e73a0.shadow = true;
-		g_4e73a0.field_24 = *field_24;
+		g_text_draw_state.shadow = true;
+		g_text_draw_state.field_24 = *field_24;
 	}
 	else
 	{
-		g_4e73a0.shadow = false;
+		g_text_draw_state.shadow = false;
 	}
-	g_4e73a0.style = style;
-	g_4e73a0.justification = justification;
-	g_4e73a0.flags = flags;
+	g_text_draw_state.style = style;
+	g_text_draw_state.justification = justification;
+	g_text_draw_state.flags = flags;
 }
 
 /* ---- string iteration ---- */
@@ -265,7 +265,7 @@ bool text_iterator_initialize(s_text_iterator *iterator, long font, short justif
 	iterator->font = font;
 	iterator->index = 0;
 	iterator->can_break = false;
-	iterator->check_breaks = (bool)(g_4e73a0.flags & 1);
+	iterator->check_breaks = (bool)(g_text_draw_state.flags & 1);
 	iterator->color = alpha_rgb_to_pixel32(color->alpha, &color->red);
 	if (*shadow)
 	{
@@ -276,7 +276,7 @@ bool text_iterator_initialize(s_text_iterator *iterator, long font, short justif
 	{
 		iterator->field_24 = 0;
 	}
-	iterator->field_4_3 = font_get(g_4e28f4[font]);
+	iterator->field_4_3 = font_get(g_font_index_table[font]);
 	return iterator->field_4_3 != NULL;
 }
 
@@ -352,7 +352,7 @@ bool text_characters_are_ready(dword const *string, long font)
 	bool result = true;
 	s_text_iterator iterator;
 
-	if (text_iterator_initialize(&iterator, font, (short)g_4e73a0.justification, string, (short)g_4e73a0.style, &g_4e73a0.color, &g_4e73a0.shadow, &g_4e73a0.field_24))
+	if (text_iterator_initialize(&iterator, font, (short)g_text_draw_state.justification, string, (short)g_text_draw_state.style, &g_text_draw_state.color, &g_text_draw_state.shadow, &g_text_draw_state.field_24))
 	{
 		for (;;)
 		{
@@ -428,7 +428,7 @@ bool text_string_is_ready(word const *string, long font)
 // @retail 0x13ef30
 bool text_string_is_ready_as_styled(word const *string)
 {
-	return text_string_is_ready(string, g_4e73a0.font);
+	return text_string_is_ready(string, g_text_draw_state.font);
 }
 /* whether a private use character is drawn as a glyph (rather than being a
    formatting code) */
@@ -499,7 +499,7 @@ struct s_text_cached_character
 	byte unknown2c[0xc];
 };
 
-extern s_record_pool *g_54d574;
+extern s_record_pool *g_font_glyph_records;
 struct s_font_cache_flags
 {
 	dword wait : 1;
@@ -550,7 +550,7 @@ s_text_line_measurement text_measure_line(s_text_iterator *iterator, point2f con
 				}
 				if (!(bounds->x1 > position->x + edge_advance + offset + kerning + width) && count)
 				{
-					if (g_4e73a0.flags & 1)
+					if (g_text_draw_state.flags & 1)
 					{
 						if (break_index > 0)
 						{
@@ -604,8 +604,8 @@ void text_layout_line_characters(box2f const *bounds, box2f const *clip, short f
 	if (right > left && bottom > top)
 	{
 		s_text_iterator iterator;
-		if (text_iterator_initialize(&iterator, g_4e73a0.font, (short)g_4e73a0.justification, text,
-			(short)g_4e73a0.style, &g_4e73a0.color, &g_4e73a0.shadow, &g_4e73a0.field_24))
+		if (text_iterator_initialize(&iterator, g_text_draw_state.font, (short)g_text_draw_state.justification, text,
+			(short)g_text_draw_state.style, &g_text_draw_state.color, &g_text_draw_state.shadow, &g_text_draw_state.field_24))
 		{
 			iterator.index = first;
 			while (iterator.index < last)
@@ -648,7 +648,7 @@ void text_layout_line_characters(box2f const *bounds, box2f const *clip, short f
 							if (text_character_is_colored_icon(codepoint)) pixel |= 0xffffff;
 							callback((long)&iterator, iterator.font, iterator.character, pixel, shadow,
 								x, y, source_x, source_y, width, height, scale,
-								(long)g_4e73a0.vertex_proc, g_4e73a0.vertex_proc_parameter);
+								(long)g_text_draw_state.vertex_proc, g_text_draw_state.vertex_proc_parameter);
 						}
 						position->x = (short)header->unknown00 * scale + position->x + offset + kerning;
 					}
@@ -669,34 +669,34 @@ void __stdcall text_layout_lines(text_glyph_callback callback, short_rectangle2d
 	long wrapped_line = 0;
 	point2f position = { (real)bounds->left, (real)bounds->top };
 	s_text_iterator iterator;
-	if (!text_iterator_initialize(&iterator, g_4e73a0.font, (short)g_4e73a0.justification, text,
-		(short)g_4e73a0.style, &g_4e73a0.color, &g_4e73a0.shadow, &g_4e73a0.field_24))
+	if (!text_iterator_initialize(&iterator, g_text_draw_state.font, (short)g_text_draw_state.justification, text,
+		(short)g_text_draw_state.style, &g_text_draw_state.color, &g_text_draw_state.shadow, &g_text_draw_state.field_24))
 		goto done;
 	do
 	{
 		long first = iterator.index;
 		long justification = iterator.justification;
 		box2f line_bounds = { (real)bounds->left, (real)bounds->right, (real)bounds->top, (real)bounds->bottom };
-		if (g_4e73a0.tab_stop_count > 0)
+		if (g_text_draw_state.tab_stop_count > 0)
 		{
 			if ((short)tab != 0)
-				line_bounds.x0 = g_4e73a0.tab_stops[(short)tab - 1] * scale;
+				line_bounds.x0 = g_text_draw_state.tab_stops[(short)tab - 1] * scale;
 			else
 			{
 				if ((short)line != 0)
-					line_bounds.x0 += g_4e73a0.unknown60 * scale;
+					line_bounds.x0 += g_text_draw_state.unknown60 * scale;
 				else
-					line_bounds.x0 += g_4e73a0.unknown5e * scale;
+					line_bounds.x0 += g_text_draw_state.unknown5e * scale;
 			}
-			if ((short)tab < g_4e73a0.tab_stop_count)
-				line_bounds.x1 = g_4e73a0.tab_stops[(short)tab] * scale;
+			if ((short)tab < g_text_draw_state.tab_stop_count)
+				line_bounds.x1 = g_text_draw_state.tab_stops[(short)tab] * scale;
 		}
 		else
 		{
 			if ((short)line != 0)
-				line_bounds.x0 += g_4e73a0.unknown60 * scale;
+				line_bounds.x0 += g_text_draw_state.unknown60 * scale;
 			else
-				line_bounds.x0 += g_4e73a0.unknown5e * scale;
+				line_bounds.x0 += g_text_draw_state.unknown5e * scale;
 		}
 		s_font_header *header = iterator.field_4_3;
 		position.x = *(short *)header->unknown0a * scale + line_bounds.x0;
@@ -741,7 +741,7 @@ void __stdcall text_layout_lines(text_glyph_callback callback, short_rectangle2d
 				maximum_lines = wrapped_line;
 			break;
 		case _text_token_tab:
-			if ((short)tab < g_4e73a0.tab_stop_count)
+			if ((short)tab < g_text_draw_state.tab_stop_count)
 			{
 				tab++;
 				wrapped_line = 0;

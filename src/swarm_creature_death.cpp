@@ -35,7 +35,7 @@ void swarm_on_creature_death(long arg_0, word arg_1, long arg_2)
 		s_swarm_loss_history *local_2 = (s_swarm_loss_history *)perception_get(local_1->field_8);
 		long local_3 = ai_resolve_damage_source(arg_2, *local_4 != 9);
 		local_2->field_1c++;
-		local_2->field_20 = g_510c54->game_time;
-		actor_on_damage(local_1->field_4, *local_4, local_3, 1.0f / local_2->field_14, (long)g_4687a4);
+		local_2->field_20 = g_game_time_globals->game_time;
+		actor_on_damage(local_1->field_4, *local_4, local_3, 1.0f / local_2->field_14, (long)g_real_math_zero_vector3d);
 	}
 }

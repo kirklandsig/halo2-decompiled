@@ -81,10 +81,10 @@ bool collision_trace_cluster_instances(long cluster_index, point3f const *point,
     dword flags, dword test_flags, s_collision_test_result *result)
 {
     bool found = false;
-    byte *cluster = *(byte **)((byte *)g_4e0348 + 0xa0) + cluster_index * 0xb0;
+    byte *cluster = *(byte **)((byte *)g_loaded_level_section + 0xa0) + cluster_index * 0xb0;
     if (*(long *)(cluster + 0xa8) > 0)
     {
-        c_marker_object reference((dword)cluster, (dword)g_4e0348);
+        c_marker_object reference((dword)cluster, (dword)g_loaded_level_section);
         c_shape_library_base_a query((c_havok_reference_counted *)&reference, *(long *)(cluster + 0xac));
         point3f end;
         s_havok_ray_workspace workspace;

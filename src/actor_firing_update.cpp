@@ -130,7 +130,7 @@ typedef char assert_actor_combat_view_size[(sizeof(s_actor_combat_view) == 0x888
 
 static inline s_actor_combat_view *actor_combat_get(long actor_index)
 {
-	return (s_actor_combat_view *)(g_4f55f0->data + (actor_index & 0xffff) * sizeof(s_actor_combat_view));
+	return (s_actor_combat_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_combat_view));
 }
 
 /* the unit object as the update reads it */
@@ -158,7 +158,7 @@ struct s_combat_weapon_object_view
 
 static inline s_combat_unit_view *combat_unit_get(long object_index)
 {
-	return (s_combat_unit_view *)((s_moving_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+	return (s_combat_unit_view *)((s_moving_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
 /* a ramp of the blend factor per difficulty */
@@ -352,7 +352,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 		actor->value620--;
 
 	if (unit && unit->parent_index != NONE && unit->parent_seat_index != NONE &&
-		field_bit_test(*(dword const *)&((s_unit_seat_definition *)((s_unit_definition *)g_4e3b44[combat_unit_get(unit->parent_index)->tag_index & 0xffff].bytes)->unit.seats.address)
+		field_bit_test(*(dword const *)&((s_unit_seat_definition *)((s_unit_definition *)g_tag_instances[combat_unit_get(unit->parent_index)->tag_index & 0xffff].bytes)->unit.seats.address)
 			[unit->parent_seat_index].flags, 12) &&
 		field_bit_test(combat_unit_get(actor->unit_index)->flags_134, 25))
 	{
@@ -440,8 +440,8 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 				}
 				if (allowed && actor_can_attempt_special_fire(actor_index, settings->type))
 				{
-					real delay = random_real_between(&g_4e7408->unknown0, __FILE__, __LINE__, 0.0f, 1.5f) + settings->special_delay;
-					real roll = random_draw_fraction(&g_4e7408->unknown0);
+					real delay = random_real_between(&g_random_seeds->unknown0, __FILE__, __LINE__, 0.0f, 1.5f) + settings->special_delay;
+					real roll = random_draw_fraction(&g_random_seeds->unknown0);
 
 					actor->special_cooldown = (short)game_time_seconds_to_ticks(delay);
 					if (settings->special_chance > roll && actor_can_commit_special_fire(actor_index, settings->type))
@@ -463,7 +463,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 
 			if (actor->target_type > 0)
 			{
-				long interval = real_to_long((real)g_510c54->field_2_3 * 0.33f);
+				long interval = real_to_long((real)g_game_time_globals->field_2_3 * 0.33f);
 
 				if (actor->target_type == 1)
 				{
@@ -483,7 +483,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 					actor->unknown739 = target_state->unknown69;
 					actor->unknown73c = true;
 					if (target_state->location.cluster_index != NONE)
-						actor->unknown73c = !TEST_FIELD_BIT(g_4e6948->active_clusters[target_state->location.cluster_index >> 5] & (1 << (target_state->location.cluster_index & 31)));
+						actor->unknown73c = !TEST_FIELD_BIT(g_current_game_options->active_clusters[target_state->location.cluster_index >> 5] & (1 << (target_state->location.cluster_index & 31)));
 				}
 				else
 				{
@@ -557,7 +557,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 
 			if (barrel->projectile_definition_index != NONE)
 			{
-				real radius = ((s_combat_projectile_definition *)g_4e3b44[barrel->projectile_definition_index & 0xffff].bytes)->unknownd0;
+				real radius = ((s_combat_projectile_definition *)g_tag_instances[barrel->projectile_definition_index & 0xffff].bytes)->unknownd0;
 
 				if (radius > 0.0f && actor_has_friend_near_point(actor_index, &aim_position, 0.0f, radius + 1.0f, NULL))
 					fire = false;
@@ -594,7 +594,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 
 	if (settings)
 	{
-		short difficulty = g_4e6948->state == 1 ? g_4e6948->difficulty : 1;
+		short difficulty = g_current_game_options->state == 1 ? g_current_game_options->difficulty : 1;
 		s_combat_ramp *ramp;
 
 		switch (difficulty)
@@ -610,7 +610,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 			break;
 		}
 		if (!target_changed && actor->state != 1 && actor->state != 4 && actor->state != 0)
-			actor->blend += (ramp->end - ramp->start) / ((real)g_510c54->field_2_3 * ramp->seconds);
+			actor->blend += (ramp->end - ramp->start) / ((real)g_game_time_globals->field_2_3 * ramp->seconds);
 		else
 			actor->blend = ramp->start;
 		actor->blend = PIN(actor->blend, 0.0f, ramp->end);
@@ -729,7 +729,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 			}
 			else
 			{
-				if (actor->blocked_ticks < g_510c54->field_2_3 * 60)
+				if (actor->blocked_ticks < g_game_time_globals->field_2_3 * 60)
 					actor->blocked_ticks++;
 				actor->timer++;
 			}
@@ -743,7 +743,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 		{
 			real rate = values.field_0;
 
-			if (g_4e6948->state == 1 && g_4f55dc[13] && team_is_enemy(1, actor->team))
+			if (g_current_game_options->state == 1 && g_campaign_modifiers_active[13] && team_is_enemy(1, actor->team))
 				rate = values.field_0 * 2.0f;
 			if (actor->special_pending)
 			{

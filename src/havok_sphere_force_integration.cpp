@@ -64,7 +64,7 @@ void c_havok_sphere_motion::add_force(__m128 const &vector)
 	((c_motion_solver_view *)this)->add(vector);
 }
 
-void *c_havok_sphere_motion::write_state(lane_a_motion_step const *step, __m128 const *gravity, lane_a_motion_output *out)
+void *c_havok_sphere_motion::write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out)
 {
 	return ((c_motion_solver_view *)this)->write_state(step, gravity, out);
 }

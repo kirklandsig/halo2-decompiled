@@ -7,7 +7,7 @@
 
 static __declspec(align(16)) const unsigned long absolute_mask_305b30[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
 
-__declspec(align(16)) const float g_corner_signs_413610[8][4] = {
+__declspec(align(16)) const float g_havok_box_corner_signs[8][4] = {
 	{1.0f, 1.0f, 1.0f, 0.0f},
 	{-1.0f, 1.0f, 1.0f, 0.0f},
 	{1.0f, -1.0f, 1.0f, 0.0f},
@@ -125,7 +125,7 @@ void c_havok_second_corner_decoder::havok_box_decode_second_corner(s_havok_secon
 	float tagged = 1.0f;
 	*(long *)&tagged |= (key->word >> 8) << 28;
 	out->tagged_one = tagged;
-	out->local.set_product(half_extents, *(__m128 const *)((char const *)g_corner_signs_413610 + (key->corner & 0xf0)));
+	out->local.set_product(half_extents, *(__m128 const *)((char const *)g_havok_box_corner_signs + (key->corner & 0xf0)));
 	place(&out->world, &out->local.value);
 }
 
@@ -245,7 +245,7 @@ void c_havok_first_corner_decoder::havok_box_decode_first_corner(s_havok_first_b
 	float tagged = 1.0f;
 	*(long *)&tagged |= (key->word >> 8) << 28;
 	out->tagged_one = tagged;
-	out->own = _mm_mul_ps(half_extents, *(__m128 const *)((char const *)g_corner_signs_413610 + (key->corner & 0xf0)));
+	out->own = _mm_mul_ps(half_extents, *(__m128 const *)((char const *)g_havok_box_corner_signs + (key->corner & 0xf0)));
 	__m128 const d = _mm_sub_ps(out->own, position);
 	__m128 row0 = axes[0];
 	__m128 row1 = axes[1];

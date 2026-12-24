@@ -26,7 +26,7 @@ struct c_contact_query_bounds_info
     __forceinline ~c_contact_query_bounds_info()
     {
         if (!(properties.capacity_and_flags & 0x80000000))
-            g_480118->allocate((long)properties.data, (properties.capacity_and_flags & 0x7fffffff) * 8, 0x12);
+            g_havok_memory_allocator->allocate((long)properties.data, (properties.capacity_and_flags & 0x7fffffff) * 8, 0x12);
     }
 };
 
@@ -41,7 +41,7 @@ public:
     byte unknown88[8];
     static void *operator new(size_t arg_0)
     {
-        void *local_0 = ((c_contact_query_allocator *)g_480118)->allocate(arg_0, 0x2c);
+        void *local_0 = ((c_contact_query_allocator *)g_havok_memory_allocator)->allocate(arg_0, 0x2c);
         ((c_havok_reference_counted *)local_0)->allocation_size = (word)arg_0;
         return local_0;
     }

@@ -53,10 +53,10 @@ struct s_bit_vector_pool
 	void submit_object_with_children(s_object_render_request *entry, bool arg_3, bool arg_4, bool arg_5);
 };
 
-extern s_bit_vector_pool g_547f88;
+extern s_bit_vector_pool g_visibility_camera_query;
 
-#define g_547f94 (g_547f88.legacy_lists.visible)
-#define g_547f98 (g_547f88.legacy_lists.filtered)
+#define g_visibility_cluster_list (g_visibility_camera_query.legacy_lists.visible)
+#define g_visibility_light_list (g_visibility_camera_query.legacy_lists.filtered)
 
 typedef char assert_visibility_size[(sizeof(s_bit_vector_pool) == 0x2ae0) ? 1 : -1];
 typedef char assert_visibility_visible[(offsetof(s_bit_vector_pool, legacy_lists.visible) == 0xc) ? 1 : -1];

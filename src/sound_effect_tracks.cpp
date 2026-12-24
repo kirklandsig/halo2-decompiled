@@ -15,20 +15,20 @@ struct s_sound_effect_tracks
 	long values[10];
 };
 
-s_sound_effect_tracks *g_51ebf4;
+s_sound_effect_tracks *g_sound_effect_tracks;
 
 // Allocates space in the game state for the two sound effect tracks.
 // @retail 0x225a40
 void sound_effect_tracks_allocate(void)
 {
-	g_51ebf4 = (s_sound_effect_tracks *)game_state_reserve_block("unknown", "unknown", sizeof(s_sound_effect_tracks));
+	g_sound_effect_tracks = (s_sound_effect_tracks *)game_state_reserve_block("unknown", "unknown", sizeof(s_sound_effect_tracks));
 }
 
 // Clears both sound effect tracks at the start of a map.
 // @retail 0x225a80
 void sound_effect_tracks_reset(void)
 {
-	memset(g_51ebf4, 0, sizeof(*g_51ebf4));
+	memset(g_sound_effect_tracks, 0, sizeof(*g_sound_effect_tracks));
 }
 
 /* a sound track (0x14 bytes) */
@@ -46,7 +46,7 @@ struct s_sound_track
 	};
 };
 
-#define SOUND_TRACKS ((s_sound_track *)g_51ebf4)
+#define SOUND_TRACKS ((s_sound_track *)g_sound_effect_tracks)
 
 /* a tag function's data, as the evaluator reads it */
 struct s_sound_track_function
@@ -89,7 +89,7 @@ static inline s_sound_track_definition_entry *sound_track_definition_entry(s_sou
 	if (track->active)
 	{
 		entry = (s_sound_track_definition_entry *)tag_block_entry_address(
-			&((s_sound_track_definition *)g_4e3b44[track->label & 0xffff].bytes)->entries,
+			&((s_sound_track_definition *)g_tag_instances[track->label & 0xffff].bytes)->entries,
 			track->entry_index, sizeof(s_sound_track_definition_entry));
 	}
 	return entry;
@@ -181,7 +181,7 @@ static inline real sound_track_function_evaluate(s_sound_track_function const *f
 void sound_effect_start_damage_track(long tag_index, long entry_index)
 {
 	s_sound_track_definition_entry *entry = (s_sound_track_definition_entry *)tag_block_entry_address(
-		&((s_sound_track_definition *)g_4e3b44[tag_index & 0xffff].bytes)->entries, entry_index, sizeof(s_sound_track_definition_entry));
+		&((s_sound_track_definition *)g_tag_instances[tag_index & 0xffff].bytes)->entries, entry_index, sizeof(s_sound_track_definition_entry));
 	long handle = sound_platform_playback_from_label(entry->label);
 
 	if (handle != NONE)
@@ -249,7 +249,7 @@ struct s_track_effect_view
 
 typedef char check_track_effect_view_size[sizeof(s_track_effect_view) == 0x14 ? 1 : -1];
 
-extern void *g_51ebe0;
+extern void *g_sound_effects;
 void *sound_get_platform_playback(long tag_index, long handle);
 void sound_platform_build_effect_buffer(long handle, s_sound_effect_buffer *buffer, s_effect_inputs const *inputs);
 void sound_driver_apply_effect_blocks(dword size, dword const *buffer);
@@ -313,7 +313,7 @@ void __stdcall sound_effect_tracks_update(real elapsed)
 				break;
 			}
 			if (track->effect_index != NONE)
-				((s_track_effect_view *)((s_record_pool *)g_51ebe0)->data)[track->effect_index & 0xffff].scale = update.scale;
+				((s_track_effect_view *)((s_record_pool *)g_sound_effects)->data)[track->effect_index & 0xffff].scale = update.scale;
 			if (sound_get_platform_playback(NONE, update.handle))
 			{
 				s_sound_effect_buffer buffer = {0};
@@ -322,7 +322,7 @@ void __stdcall sound_effect_tracks_update(real elapsed)
 				inputs.values[1] = track->unknown08;
 				inputs.values[2] = update.scale;
 				inputs.values[3] = 1.0f;
-				inputs.direction = *(vector3f *)g_468788;
+				inputs.direction = *(vector3f *)g_real_math_origin3d;
 				sound_platform_build_effect_buffer(update.handle, &buffer, &inputs);
 				if (buffer.size > 0)
 					output = buffer;
@@ -333,7 +333,7 @@ void __stdcall sound_effect_tracks_update(real elapsed)
 				long local_0 = track->effect_index;
 				if (local_0 != NONE)
 				{
-					s_track_effect_view *effect = &((s_track_effect_view *)((s_record_pool *)g_51ebe0)->data)[local_0 & 0xffff];
+					s_track_effect_view *effect = &((s_track_effect_view *)((s_record_pool *)g_sound_effects)->data)[local_0 & 0xffff];
 					((s_sound_effect_stop_flags *)effect)->field_5 = 3;
 					sound_effect_play_entries(local_0, 2);
 					effect->flags |= 1;

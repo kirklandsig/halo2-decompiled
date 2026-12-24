@@ -5,8 +5,8 @@
 // hit's normal faces the ray's start and comes back normalized.
 #include "triangle_shape.h"
 
-extern __declspec(align(16)) const float g_412420[4];
-extern __declspec(align(16)) const unsigned long g_4124a0[4];
+extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
+extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
 struct s_havok_convex_ray_input
 {
@@ -84,7 +84,7 @@ s_havok_convex_ray_result c_triangle_shape::cast_ray(s_havok_convex_ray_input co
 			float const length_squared = dot3_2fcc80(normal, normal);
 			float const tolerance = length_squared * -0.0001f;
 			__m128 const f = _mm_set1_ps(fraction);
-			__m128 const point = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_412420, f), input->from), _mm_mul_ps(f, input->to));
+			__m128 const point = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, f), input->from), _mm_mul_ps(f, input->to));
 			__m128 const a = _mm_sub_ps(corners[0], point);
 			__m128 const b = _mm_sub_ps(corners[1], point);
 			if (dot3_2fcc80(cross_2fcc80(a, b), normal) >= tolerance)
@@ -96,7 +96,7 @@ s_havok_convex_ray_result c_triangle_shape::cast_ray(s_havok_convex_ray_input co
 					output->fraction = fraction;
 					if (!(from_side > 0.0f))
 					{
-						output->normal.value = _mm_xor_ps(normal, *(__m128 const *)g_4124a0);
+						output->normal.value = _mm_xor_ps(normal, *(__m128 const *)g_havok_vector_sign_mask);
 					}
 					else
 					{

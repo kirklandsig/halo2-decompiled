@@ -8,8 +8,8 @@
 #include "havok_components.h"
 
 // every bit but the sign bit, in four lanes
-extern __declspec(align(16)) const unsigned long g_455940[4];
-#define absolute_mask_455940 g_455940
+extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4];
+#define absolute_mask_455940 g_havok_vector_absolute_value_mask
 
 // Builds a collidable from object settings and releases its shape reference on destruction.
 // @retail 0x312590

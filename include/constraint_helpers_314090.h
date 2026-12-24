@@ -7,18 +7,18 @@ void __cdecl havok_deactivator_free(void *block);
 
 // Description layouts follow the retail constructors and import/export copies.
 // The base occupies twelve bytes, followed by aligned vector fields.
-struct c_component_joint_snapshot_3 : lane_b_rigid_constraint_description
+struct c_component_joint_snapshot_3 : s_havok_rigid_constraint_description
 {
 	__m128 pivot_a, pivot_b;
 	float length;
 	c_component_joint_snapshot_3();
 };
-struct c_component_joint_snapshot_4 : lane_b_rigid_constraint_description
+struct c_component_joint_snapshot_4 : s_havok_rigid_constraint_description
 {
 	__m128 pivot_a, pivot_b;
 	c_component_joint_snapshot_4();
 };
-struct c_component_joint_snapshot_5 : lane_b_rigid_constraint_description
+struct c_component_joint_snapshot_5 : s_havok_rigid_constraint_description
 {
 	__m128 pivot_a, pivot_b, axis_a, axis_b, perpendicular_b;
 	__m128 frame_b[3];
@@ -30,60 +30,60 @@ struct c_component_joint_snapshot_5 : lane_b_rigid_constraint_description
 // 0x41498c, spring 0x414b4c, prismatic 0x414ca4) give each one's result count
 // and kind; the ball and socket's validity slot is the shared 0x31bc80, which
 // always passes.
-class lane_a_ball_socket : public lane_b_rigid_constraint
+class c_havok_ball_socket : public havok_rigid_constraint
 {
 public:
-	lane_a_ball_socket(c_component_joint_snapshot_4 const *description);
+	c_havok_ball_socket(c_component_joint_snapshot_4 const *description);
 	virtual void *v3();
 	__m128 pivot_a, pivot_b;
-	lane_a_solver_result results[3];
-	virtual lane_a_solver_result *runtime();
-	virtual void build(lane_a_solver_input const *input, lane_a_solver_output *output);
+	s_havok_solver_result results[3];
+	virtual s_havok_solver_result *runtime();
+	virtual void build(s_havok_solver_input const *input, s_havok_solver_output *output);
 	virtual long result_count() const { return 3; }
 	virtual s_havok_matrix_comparison_result valid() const { return true; }
 	virtual long kind() const { return 0; }
 	void export_description(c_component_joint_snapshot_4 *description) const;
 	void import_description(c_component_joint_snapshot_4 const *description);
-	virtual void info(lane_a_constraint_info *output) const;
+	virtual void info(s_havok_constraint_info *output) const;
 };
-class lane_a_spring : public lane_b_rigid_constraint
+class c_havok_spring : public havok_rigid_constraint
 {
 public:
-	lane_a_spring(c_component_joint_snapshot_3 const *description);
+	c_havok_spring(c_component_joint_snapshot_3 const *description);
 	virtual void *v3();
 	__m128 pivot_a, pivot_b;
 	float length;
-	lane_a_solver_result results[1];
-	virtual lane_a_solver_result *runtime();
-	virtual void build(lane_a_solver_input const *input, lane_a_solver_output *output);
+	s_havok_solver_result results[1];
+	virtual s_havok_solver_result *runtime();
+	virtual void build(s_havok_solver_input const *input, s_havok_solver_output *output);
 	virtual long result_count() const { return 1; }
 	virtual s_havok_matrix_comparison_result valid() const;
 	virtual long kind() const { return 8; }
 	void export_description(c_component_joint_snapshot_3 *description) const;
 	void import_description(c_component_joint_snapshot_3 const *description);
-	virtual void info(lane_a_constraint_info *output) const;
+	virtual void info(s_havok_constraint_info *output) const;
 };
-class lane_a_prismatic : public lane_b_rigid_constraint
+class c_havok_prismatic : public havok_rigid_constraint
 {
 public:
-	lane_a_prismatic(c_component_joint_snapshot_5 const *description);
+	c_havok_prismatic(c_component_joint_snapshot_5 const *description);
 	virtual void *v3();
 	__m128 pivot_a, pivot_b, axis_a, axis_b, perpendicular_b;
 	__m128 frame_b[3];
 	float minimum, maximum, friction;
-	lane_a_solver_result results[7];
-	virtual lane_a_solver_result *runtime();
-	virtual void build(lane_a_solver_input const *input, lane_a_solver_output *output);
+	s_havok_solver_result results[7];
+	virtual s_havok_solver_result *runtime();
+	virtual void build(s_havok_solver_input const *input, s_havok_solver_output *output);
 	virtual long result_count() const { return 7; }
 	virtual s_havok_matrix_comparison_result valid() const;
 	virtual long kind() const { return 6; }
 	void import_fields(c_component_joint_snapshot_5 const *description);
 	void export_description(c_component_joint_snapshot_5 *description) const;
 	void import_description(c_component_joint_snapshot_5 const *description);
-	virtual void info(lane_a_constraint_info *output) const;
+	virtual void info(s_havok_constraint_info *output) const;
 };
 
-struct s_havok_deactivation_settings : lane_b_constraint_aggregate
+struct s_havok_deactivation_settings : s_havok_constraint_aggregate
 {
 	long field_0;
 	real field_4, field_8, field_c, field_10;
