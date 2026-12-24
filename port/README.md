@@ -161,6 +161,10 @@ on all of them. If you and the others still do not find each other, keep it to o
 address on *their* network into `settings.txt` ("Settings"), as in `PORT_ONLINE_ADDRESS = 192.0.2.7`.
 On Windows `ipconfig` in a command prompt shows it as "IPv4 Address"; on Linux `ip -4 address` does.
 
+**Over the internet:** a program that joins PCs in different places into one private network makes System
+Link work between them. A tester did it with Radmin VPN and no setting: make a room, let every PC join it,
+and the game appears in the list.
+
 ## Where the saves are
 
 The console's own drives are folders on the PC. All of them lie in one place:
@@ -584,9 +588,8 @@ The game's source relies on these. clang with Microsoft's layout and the flags a
 ## Another processor: ARM
 
 The [ARM build](compat/README.md#another-processor-arm) keeps Microsoft's layout for member
-pointers and session states. The game links and runs on 32-bit ARM Linux in an emulator.
-For [64-bit ARM with four-byte addresses](compat/not_x86/README.md) the game's files compile,
-but the port's own code and the link are unfinished.
+pointers and session states. In an emulator the game runs on ARM Linux, 32-bit and
+[64-bit with four-byte addresses](compat/not_x86/README.md), from the menus into the first level.
 
 ## `__assume(0)`: places the game says it never reaches
 

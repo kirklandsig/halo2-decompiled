@@ -325,18 +325,23 @@ unused compression stream calls have stand-ins that stop the program if called.
 
 The small mixed program passes at both optimisation levels. The runtime and
 C library pass 1,683 checks together. The room and close hooks, library, software
-drawing, sound and offline fixtures pass. With sockets refused on this machine
-the native online test passed 229 of 367 checks. The empty-drive start reports
-missing physics values and asks for `mainmenu.map`, `shared.map` and
-`single_player_shared.map`. The first frame was blank. Frame 296 of a minute's
-run showed the disc error message at 640 by 480. The time limit ends the run
-(124). A menu picture and play remain untested on this target.
+drawing, sound and offline fixtures pass. The native online test passes 372 of
+378 checks. The empty-drive start asks for its first maps and shows the disc
+error message.
+
+With a player's own copy of the game the program goes through the menus by the
+script `port/play/scripts/campaign.txt`: title, a new profile, main menu, the
+campaign's options, level and difficulty. It then plays the opening scene of the
+first level, frame 810 after nine minutes in the emulator, with the software
+picture and no sound. The scene looks as on a PC; no frame was compared yet.
 
 ### Still to do
 
-1. Check a start with data, compare frames and tick sums with a PC run and test
-   native networking where loopback works. The headless fixtures cover only part
-   of the PC suites. They omit generated x86 instructions and real device output.
+1. Compare frames and tick sums with a PC run. The headless fixtures cover only
+   part of the PC suites. They omit generated x86 instructions and real device
+   output. Two faults are known: the data a host sends with its answers to the
+   probes of a connection's quality does not arrive (six checks of the native
+   online test), and a gamepad the user may not read is not named in the log.
 2. Give back stacks after thread exit, keep future heap and stack growth clear
    of other mappings, and check callbacks from threads started inside libraries.
    The test allocator has fixed limits. A high pointer stored without checking
